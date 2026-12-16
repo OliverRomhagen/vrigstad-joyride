@@ -88,7 +88,7 @@ import { GameLoop } from './loop';
 import { installCaptureHook } from './capture-hook';
 import { installTestHook } from './test-hook';
 import { esc, MenuPlate, menuOwnsKey, menuSharesKey } from './menu';
-import { PanelId, Panels } from './panels.svelte';
+import { PanelId, PanelKind, Panels } from './panels.svelte';
 import { PauseMenu, pauseWhenHidden } from './pause-menu';
 import { Settings, SETTINGS } from './settings.svelte';
 import { Mixer } from './audio/mixer.svelte';
@@ -109,6 +109,7 @@ import { VOICE_BUDGET } from './sim/sounds/voices';
 import InventoryButton from './ui/InventoryButton.svelte';
 import InventoryScreenView from './ui/InventoryScreen.svelte';
 import SettingsPanel from './ui/SettingsPanel.svelte';
+import TunePanel from './ui/TunePanel.svelte';
 import AboutPanel from './ui/AboutPanel.svelte';
 import { KioskCatMenus } from './kiosk-cat-menus';
 import { Pets } from './pets';
@@ -158,6 +159,7 @@ import { type CarType, specFor } from './sim/vehicle-spec';
 import { Tunables } from './sim/tunables';
 import { registerCarTunables } from './sim/car-tunables';
 import { registerPhysicsTunables } from './sim/physics-tunables';
+import { registerRapierDriveTunables } from './sim/rapier-drive-tunables';   // statically, though it's ?lab=rapier-drive's: it must register before ?tune= applies
 import { registerGunFeelTunables } from './sim/gun-feel';
 import { registerTunableCommands } from './sim/tunable-commands';
 import { Items, registerInventoryCommands, take } from './sim/inventory';
@@ -415,6 +417,7 @@ const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const tunables = new Tunables();
 registerCarTunables(tunables);
 registerPhysicsTunables(tunables);   // physics.*: gravity and the street furniture's join and respawn distances (#54)
+if (lab.on('rapier-drive')) registerRapierDriveTunables(tunables);   // physics.drive.*: the Rapier car's numbers (#787)
 // feel.*: the lab's kick, puff and punch when you fire (src/game/sim/gun-feel.ts). Imported statically, not with the lab's
 // import(): ?tune= is applied just below, once, and would refuse feel.* keys registered after it as unknown
 if (lab.on('pickadoll')) registerGunFeelTunables(tunables);
@@ -647,7 +650,23 @@ const firstPerson = new FirstPerson({ camera, game, view, player, shadowCamera: 
 firstPerson.registerCommands(commands);
 registerCarDamageCommand(commands, () => (game.inCar ? game.pcar : null));
 if (lab.on('pickadoll')) registerFlatTyreCommand(commands, () => (game.inCar ? game.pcar : null));   // flat <wheel|off>: the lab's fotanglar are what burst a tyre, so without the flag nothing can
-registerTunableCommands(commands, tunables);
+// tune panel (#277, #358): a slider per tunable, dev mode only; `tune panel` shows it, and the game keeps running behind it
+const tuneRoot = document.createElement('div');
+tuneRoot.hidden = true;
+document.body.append(tuneRoot);
+let tunePanelMounted = false;
+const TUNE_CLOSE_KEY = 'Escape';   // the key code that closes it, as the console closes on
+// a window in the panels store: the mouse is free while it's open, a screen (pause, garage) closes it, and so does Esc.
+// The car still drives behind it (WASD, Space, E), but a module's own keys and M for the map wait, as they need the mouse free of windows
+const closeTunePanel = () => { if (tuneRoot.hidden) return; tuneRoot.hidden = true; canvas.focus(); panels.close(PanelId.TUNE); };   // focus back to the game, as the console gives it
+const tunePanelKey = (e: KeyboardEvent) => { if (tuneRoot.hidden || e.code !== TUNE_CLOSE_KEY || e.repeat) return false; e.preventDefault(); closeTunePanel(); return true; };
+if (DEV) panels.register({ id: PanelId.TUNE, kind: PanelKind.WINDOW, needsCursor: true, takeKey: tunePanelKey, close: closeTunePanel });
+registerTunableCommands(commands, tunables, DEV ? () => {
+  if (!tunePanelMounted) { mount(TunePanel, { target: tuneRoot, props: { tunables, close: closeTunePanel, takeKey: tunePanelKey } }); tunePanelMounted = true; }
+  tuneRoot.hidden = false;
+  panels.open(PanelId.TUNE);
+  return 'Tuning panel open: changes apply at once, and tune panel opens it again.';
+} : undefined);
 registerEmoteCommand(commands, player, whyCantEmote);   // emote dance, emote kiss, …
 registerSettingsCommands(commands, settings);   // settings outlines off, settings reset: as the pause menu does, saved
 // lab on <id> writes ?lab= and loads the page again, with ?at= so you start where you stand (or where the car you drive does)
