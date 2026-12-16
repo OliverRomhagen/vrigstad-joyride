@@ -11,8 +11,22 @@ export type LookSlot = (typeof LookSlot)[keyof typeof LookSlot];
 /** A colour for each slot. */
 export type Paint = Record<LookSlot, string>;
 
-/** One box of a part: its size, its centre from the part's pivot (m), and the slot of the look it's painted in. */
-export type BodyBox = readonly [sx: number, sy: number, sz: number, x: number, y: number, z: number, slot: LookSlot];
+/** A colour of a box's own (sRGB, `#rrggbb`), which no look changes: a badge, a camo patch, a strap. */
+type OwnColour = `#${string}`;
+/**
+ * One box of a part: its size, its centre from the part's pivot (m), and what it's painted in: a slot of the look, or a
+ * colour of its own. The instanced crowd (instanced-crowd.ts) draws only slot boxes, so a plan for the crowd keeps to
+ * those.
+ */
+export type BodyBox = readonly [
+  sx: number,
+  sy: number,
+  sz: number,
+  x: number,
+  y: number,
+  z: number,
+  paint: LookSlot | OwnColour,
+];
 
 /** The parts a body can have. Kebab-case: they're read as names in the workbench and the poses. */
 export const BodyPartName = {
@@ -61,13 +75,15 @@ export function partOf(plan: BodyPlan, name: BodyPartName): BodyPart {
 
 /**
  * The boxes of `parts` in `paint`'s colours, as boxGeo takes them: each part's boxes from its own pivot, or, with
- * `atPivot` false, moved by it, so parts that don't move (a pedestrian's arms) merge into one mesh with the body.
+ * `atPivot` false, moved by it, so parts that don't move (a pedestrian's arms) merge into one mesh with the body. A box
+ * with a colour of its own keeps it.
  */
 export function paintedBoxes(parts: readonly BodyPart[], paint: Paint, atPivot = true): BoxPart[] {
   return parts.flatMap(({ pivot: [px, py, pz], boxes }) =>
-    boxes.map(([sx, sy, sz, x, y, z, slot]): BoxPart => {
+    boxes.map(([sx, sy, sz, x, y, z, colour]): BoxPart => {
       const at = atPivot ? [x, y, z] : [x + px, y + py, z + pz];
-      return [sx, sy, sz, at[0], at[1], at[2], paint[slot]];
+      return [sx, sy, sz, at[0], at[1], at[2], isOwnColour(colour) ? colour : paint[colour]];
     }),
   );
 }
+const isOwnColour = (paint: BodyBox[6]): paint is OwnColour => paint.startsWith('#');
