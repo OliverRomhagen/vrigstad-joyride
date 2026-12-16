@@ -7,6 +7,7 @@ import { engine } from './engine';
 import { IMPACT, IMPACTS, type ImpactMember } from './impacts';
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { BUS, definePatch, OUT, type Patch, PRIORITY } from './patch';
+import { STEPS, StepGround, stepLand } from './steps';
 import { turboKickBlue, turboKickOrange, turboLevelUpBlue, turboLevelUpOrange } from './turbo';
 import { tyres } from './tyres';
 import { flatTyre, wade } from './wheels';
@@ -145,6 +146,16 @@ export const SOUND = {
   AMBIENCE_LAKE: 'ambience-lake',
   /** the wind over open ground */
   AMBIENCE_WIND: 'ambience-wind',
+  /** your footsteps on foot, by what you step on (steps.ts) */
+  STEP_HARD: 'step-hard',
+  STEP_GRAVEL: 'step-gravel',
+  STEP_GRASS: 'step-grass',
+  /** on a car's roof or bonnet */
+  STEP_METAL: 'step-metal',
+  /** wading */
+  STEP_WATER: 'step-water',
+  /** landing from a jump */
+  STEP_LAND: 'step-land',
 } as const;
 /** A sound's id, as people type it. */
 export type SoundId = (typeof SOUND)[keyof typeof SOUND];
@@ -199,6 +210,13 @@ export const SOUNDS = {
   [SOUND.AMBIENCE_FOREST]: forest,
   [SOUND.AMBIENCE_LAKE]: lake,
   [SOUND.AMBIENCE_WIND]: wind,
+  // your feet, one family by what they land on (steps.ts)
+  [SOUND.STEP_HARD]: STEPS[StepGround.HARD],
+  [SOUND.STEP_GRAVEL]: STEPS[StepGround.GRAVEL],
+  [SOUND.STEP_GRASS]: STEPS[StepGround.GRASS],
+  [SOUND.STEP_METAL]: STEPS[StepGround.METAL],
+  [SOUND.STEP_WATER]: STEPS[StepGround.WATER],
+  [SOUND.STEP_LAND]: stepLand,
 } as const satisfies Record<SoundId, Patch>;
 
 /** Each impact's sound. */
@@ -212,6 +230,15 @@ export const IMPACT_SOUND: Readonly<Record<ImpactMember, SoundId>> = {
   [IMPACT.WOOD]: SOUND.PROP_WOOD,
   [IMPACT.SOFT]: SOUND.PROP_SOFT,
   [IMPACT.SPLASH]: SOUND.SPLASH,
+};
+
+/** Each ground's step. */
+export const STEP_SOUND: Readonly<Record<StepGround, SoundId>> = {
+  [StepGround.HARD]: SOUND.STEP_HARD,
+  [StepGround.GRAVEL]: SOUND.STEP_GRAVEL,
+  [StepGround.GRASS]: SOUND.STEP_GRASS,
+  [StepGround.METAL]: SOUND.STEP_METAL,
+  [StepGround.WATER]: SOUND.STEP_WATER,
 };
 
 /** Each car type's engine. */
