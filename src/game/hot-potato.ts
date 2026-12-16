@@ -31,7 +31,7 @@ export interface HotPotatoDeps {
 /** One round of het potatis. Not running until start(). */
 export class HotPotato {
   playing = false;
-  holder = -1; // index into POTATO_NAMES; -1 between rounds
+  holder = -1; // index into POTATO_NAMES; only means something while playing
   fuse = 0; // s until the bomb goes off, secret
   hold = 0; // s until the village player holding it passes it on, or until you can
   aliveByPlayer: boolean[] = [];
