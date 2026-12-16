@@ -258,6 +258,20 @@ describe('drive', () => {
     expect(police.drift).toBe(0);
   });
 
+  it('caps the sideways pull of a full-lock turn at speed, but only for the player', () => {
+    const { cars } = fleet();
+    const you = car('volvo', 0, 800, 0, CarMode.PLAYER),
+      police = car('polis', 0, 600, 0, CarMode.POLICE);
+    you.v = police.v = 40;
+    for (let t = 0; t < 1; t += DT) {
+      you.v = police.v = 40; // hold the speed, so only the turn differs
+      cars.drive(you, 0, 1, false, DT, true);
+      cars.drive(police, 0, 1, false, DT);
+    }
+    expect(Math.abs(you.yr)).toBeLessThanOrEqual(DRIVING.LAT_MAX_MS2 / you.v + 1e-9);
+    expect(Math.abs(police.yr)).toBeGreaterThan(DRIVING.LAT_MAX_MS2 / police.v);
+  });
+
   it('slides a motocross bike less sideways than a car, and still charges its mini-turbo (#299)', () => {
     const { cars } = fleet();
     const bike = car('crosser', 0, 800, 0, CarMode.PLAYER),
@@ -303,6 +317,19 @@ describe('drive', () => {
     cars.drive(c, 1, 0, false, DT, true);
     expect(c.drift).toBe(0);
     expect(c.boost).toBeGreaterThan(0);
+  });
+
+  it('keeps less sideways grip on the dirt than on grass', () => {
+    // off the road, a car's line of travel catches up with its nose at the grip's rate: slower on the dirt
+    const slipAfterOneStep = (onTrack: boolean) => {
+      const { cars } = fleet({ r: [MAIN_ROAD] }, undefined, undefined, () => onTrack);
+      const c = car('volvo', 300, 0, 0, CarMode.PLAYER);
+      c.v = 10;
+      c.vh = -0.3; // the line of travel is off the nose
+      cars.drive(c, 0, 0, false, DT, true);
+      return Math.abs(c.slip);
+    };
+    expect(slipAfterOneStep(true)).toBeGreaterThan(slipAfterOneStep(false));
   });
 
   it('only rolls when it is wrecked', () => {
