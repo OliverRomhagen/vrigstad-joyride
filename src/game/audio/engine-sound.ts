@@ -3,7 +3,7 @@
 // below its idle until it catches, flares and settles (startRevs); getting out, it is switched off with a shudder. It
 // sounds from under the car's bonnet, so it is heard where the car is seen. It reads the car and never writes it, as
 // the drawing does. Other cars' engines play through the same class, one per car heard (other-cars.ts).
-import { type Car, TURBO_S } from '#game/cars';
+import { type Car, CarMode, TURBO_S } from '#game/cars';
 import { DMG_MAX } from '#game/health';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { engineSoundFor, SOUND, type SoundId } from '#game/sim/sounds/library';
@@ -87,6 +87,7 @@ export type EngineCar = Pick<
   | 'z'
   | 'h'
   | 'vh'
+  | 'mode'
 >;
 
 /**
@@ -252,11 +253,13 @@ export class EngineSound {
     }
   }
 
-  // How hard the engine works: the slope is read from the ground either side of the car, along its line of travel
+  // How hard the engine works: the slope is read from the ground either side of the car, along its line of travel,
+  // which for traffic is where its nose points (it steers by h alone, and never moves vh)
   private loadOf(car: EngineCar, now: number, dt: number): number {
     const { loading } = this;
-    const dx = Math.sin(car.vh) * GRADE_REACH_M;
-    const dz = -Math.cos(car.vh) * GRADE_REACH_M;
+    const travel = car.mode === CarMode.AI ? car.h : car.vh;
+    const dx = Math.sin(travel) * GRADE_REACH_M;
+    const dz = -Math.cos(travel) * GRADE_REACH_M;
     const rise = this.groundAt(car.x + dx, car.z + dz) - this.groundAt(car.x - dx, car.z - dz);
     loading.throttle = car.thr;
     loading.speedMs = car.v;

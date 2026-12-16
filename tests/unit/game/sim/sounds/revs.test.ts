@@ -239,6 +239,14 @@ describe('followLoad', () => {
     expect(run(5, { throttle: 0 })).toBe(0);
   });
 
+  it('doesn’t swell to full load as traffic rolls to a stop with its pedal down', () => {
+    const state = newEngineLoad();
+    let load = 0;
+    // from 6 m/s to a standstill over 3 s, slowing gently enough to keep the brake lights off
+    for (let t = 0; t < 2.9; t += DT) load = followLoad(state, input({ speedMs: 6 - 2 * t }), DT);
+    expect(load).toBeLessThan(CRUISE_LOAD.CRUISE + CRUISE_LOAD.WANDER_LOAD);
+  });
+
   it('wanders a little at a cruise, and not at all while pulling', () => {
     const state = newEngineLoad();
     const loads: number[] = [];

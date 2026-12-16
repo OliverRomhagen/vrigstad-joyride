@@ -4,7 +4,7 @@ import { Mixer } from '#game/audio/mixer.svelte';
 import type { WorldPoint } from '#game/audio/place';
 import type { PlayingSound } from '#game/audio/player';
 import type { InputShares } from '#game/audio/voice';
-import { TURBO_AT, TURBO_S } from '#game/cars';
+import { CarMode, TURBO_AT, TURBO_S } from '#game/cars';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { SOUND } from '#game/sim/sounds/library';
 import { BUS } from '#game/sim/sounds/patch';
@@ -84,6 +84,7 @@ const car = (
   h: 0,
   // its line of travel: north, along the ground's contour (it rises to the east), so no slope works on its engine
   vh: 0,
+  mode: CarMode.PLAYER as CarMode,
   ...more,
 });
 

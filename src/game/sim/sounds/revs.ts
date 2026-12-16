@@ -319,8 +319,12 @@ export const CRUISE_LOAD = {
   /** how fast the load climbs to full and eases back to the cruise (s): pulling is heard at once, easing off slowly */
   RISE_S: 0.08,
   FALL_S: 0.9,
-  /** below this speed (m/s) the engine pulls whatever it does: pressed against a wall, it strains rather than cruises */
+  /**
+   * below this speed (m/s) the engine pulls whatever it does, unless the car is losing speed faster than LOSING_MS2:
+   * pressed against a wall, it strains rather than cruises, but traffic rolling to a stop in a queue doesn't swell
+   */
   MOVING_MS: 3,
+  LOSING_MS2: 0.5,
   /** the foot's wander at a cruise, as a share of full load and of the rev range: a breath on the pedal, over seconds */
   WANDER_LOAD: 0.08,
   WANDER_REVS: 0.02,
@@ -377,7 +381,7 @@ export function followLoad(state: EngineLoad, d: LoadInput, dt: number): number 
   }
   state.lastSpeedMs = speed;
   const pull =
-    d.isSliding || speed < C.MOVING_MS
+    d.isSliding || (speed < C.MOVING_MS && state.accelMs2 > -C.LOSING_MS2)
       ? 1
       : share(state.accelMs2 / (C.PULL_FULL_SHARE * Math.max(0.1, d.fullAccelMs2)));
   // how much of the load is a cruise rather than a pull: the slope and the wander are heard there
