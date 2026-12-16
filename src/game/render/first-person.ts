@@ -33,6 +33,7 @@ export interface FirstPersonDeps {
   readonly jolt: Readonly<{ x: number; y: number; z: number }>; // m the game's camera shakes this frame (camera-rig.ts)
   readonly inside: boolean; // in a safehouse
   readonly showroom: boolean; // the garage is open
+  readonly posing: boolean; // the character builder is open: the camera frames your front, so your body has to show
   waterLevelAt(x: number, z: number): number; // the water's surface (m) where it is wet, -Infinity where it is dry
 }
 
@@ -104,7 +105,7 @@ export class FirstPerson {
 
   private get onFoot() {
     const { game } = this.g;
-    return game.started && !game.inCar && !this.g.inside && !this.g.showroom;
+    return game.started && !game.inCar && !this.g.inside && !this.g.showroom && !this.g.posing;
   }
 
   private enter() {

@@ -1,12 +1,19 @@
 // The console's way into the tunables registry (#357): tune set, get, list and reset work on every entry, so no tunable
 // registers a command of its own. They sit under `tune`, so `list` and `reset` stay free for other areas. Pure: no
 // DOM, no three.js. docs/console.md, step 3.
-import { type Arg, choice, command, described, group, num, optional } from '../command-args';
-import { type Commands, UsageError } from '../commands';
+import { type Arg, choice, command, described, group, num, optional } from '#game/command-args';
+import { type Commands, UsageError } from '#game/commands';
 import type { TunableInfo, Tunables } from './tunables';
 
-/** Adds `tune`, with set, get, list and reset under it, over every number in `tunables`. */
-export function registerTunableCommands(commands: Pick<Commands, 'register'>, tunables: Tunables): void {
+/**
+ * Adds `tune`, with set, get, list and reset under it, over every number in `tunables`. `openPanel` (the page's tuning
+ * panel, #277) makes `tune panel` open it.
+ */
+export function registerTunableCommands(
+  commands: Pick<Commands, 'register'>,
+  tunables: Tunables,
+  openPanel?: () => string,
+): void {
   const tunableArg = () => choice('tunable', () => tunables.keys());
   const show = (k: string) => `${k} = ${fmt(tunables.get(k))} ${info(tunables, k).unit}`;
 
@@ -84,12 +91,22 @@ export function registerTunableCommands(commands: Pick<Commands, 'register'>, tu
     },
   });
 
+  // only in a page that has the panel (dev mode): without it, `tune panel` is no subcommand at all
+  const subcommands: Record<string, typeof set> = { set, get, list, reset };
+  if (openPanel)
+    subcommands.panel = command({
+      help: 'open the tuning panel: a slider for every gameplay number',
+      examples: ['tune panel'],
+      args: [],
+      run: () => openPanel(),
+    });
+
   commands.register(
     'tune',
     group({
       help: 'set, get, list and reset gameplay numbers while the game runs',
       examples: ['tune list', 'tune set driving.grip 8'],
-      subcommands: { set, get, list, reset },
+      subcommands,
     }),
   );
 }
