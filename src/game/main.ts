@@ -673,21 +673,20 @@ const pause = new PauseMenu({ root: $('pause'), tabsEl: $('menu-tabs'), panelsEl
 // Play: Resume, back to Torget, and the counts that left the HUD; on touch the Pets plate too, closing the menu as it opens the pets
 pause.addTab({ id: MenuTab.PLAY, title: 'Play', icon: Gamepad2, mount: el => {
   el.innerHTML = '<button type="button" id="resume">Resume</button><button type="button" class="menu-action" id="to-torget">Back to Torget<kbd>R</kbd></button>';
+  el.querySelector('#resume')!.addEventListener('click', pause.resume);
   el.querySelector('#to-torget')!.addEventListener('click', () => { pause.resume(); actions.backToTorget(); });
   el.append($('count'), $('triss'), $('treats'));
   if (coarse) { el.append($('pets')); el.addEventListener('click', e => { if (e.target instanceof Element && e.target.closest('#pets')) pause.resume(); }, { capture: true }); }
-  return undefined;
 } });
-pause.addTab({ id: MenuTab.SETTINGS, title: 'Settings', icon: SettingsIcon, mount: el => { mount(SettingsPanel, { target: el, props: { settings, reload: () => location.reload() } }); return undefined; } });
+pause.addTab({ id: MenuTab.SETTINGS, title: 'Settings', icon: SettingsIcon, mount: el => { mount(SettingsPanel, { target: el, props: { settings, reload: () => location.reload() } }); } });
 // Help: the intro card's controls, the one list of them; #1472 reads them from the input in use and links to the wiki
-pause.addTab({ id: MenuTab.HELP, title: 'Help', icon: CircleQuestionMark, mount: el => { el.append($('card').querySelector('dl')!.cloneNode(true)); return undefined; } });
+pause.addTab({ id: MenuTab.HELP, title: 'Help', icon: CircleQuestionMark, mount: el => { el.append($('card').querySelector('dl')!.cloneNode(true)); } });
 // About: what it is drawn with and the build, then the intro card's credits and map attribution
 pause.addTab({ id: MenuTab.ABOUT, title: 'About', icon: Info, mount: el => {
   const about = el.appendChild(document.createElement('div'));
   about.id = 'pause-about';
   mount(AboutPanel, { target: about, props: { renderer: drawnWith, build: __BUILD__ } });
   el.append($('card').querySelector('.fine')!.cloneNode(true));
-  return undefined;
 } });
 $('build').textContent = __BUILD__;
 // The map already pauses the game; opening the pause menu under it would make closing the map lock the mouse over the menu.

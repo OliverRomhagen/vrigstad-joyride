@@ -235,7 +235,15 @@ export class Input {
     });
     win.addEventListener('blur', () => this.releaseKeys());
     doc.addEventListener('pointerlockchange', () => {
-      if (this.locked()) return;
+      if (this.locked()) {
+        // a lock asked for just before a window took the cursor (Start with ?menu=, #1471) arrives over that window: let
+        // it go again, and lock once the last window closes
+        if (this.cursorHeld) {
+          this.relock = true;
+          doc.exitPointerLock();
+        }
+        return;
+      }
       // A menu or Esc took the lock, and the button may be let go over something else than the game, where its
       // pointerup never comes here: no control is held by the mouse any more
       this.mouseButtons = 0;

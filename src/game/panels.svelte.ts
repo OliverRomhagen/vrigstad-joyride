@@ -31,7 +31,8 @@ export type PanelKind = (typeof PanelKind)[keyof typeof PanelKind];
 export interface Panel<Id extends string = string> {
   readonly id: Id;
   readonly title: string;
-  mount(el: HTMLElement): undefined | (() => void);
+  // biome-ignore lint/suspicious/noConfusingVoidType: a panel with nothing to undo returns nothing, as docs/console.md's do
+  mount(el: HTMLElement): void | (() => void);
 }
 
 /** What a window or screen tells the store when it registers. */

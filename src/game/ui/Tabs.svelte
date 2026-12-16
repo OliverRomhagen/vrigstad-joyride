@@ -2,7 +2,7 @@
 // The menu's tab bar (#1471): a real tab list, down the left on a wide screen and along the top on a phone. Arrow keys
 // move between the tabs, Home and End go to the first and last, and only the open tab is in the Tab order. Each tab is
 // its Lucide icon and a text label. One bar for the menu and, later, the windows' tabs (docs/plans/panels.md).
-import type { MenuTab } from '#game/menu-tab';
+import { type MenuTab, panelElementId, tabElementId } from '#game/menu-tab';
 import type { MenuTabs } from '#game/menu-tabs.svelte';
 
 const { tabs, select, label }: { tabs: MenuTabs; select: (id: MenuTab) => void; label: string } = $props();
@@ -23,7 +23,7 @@ function step(e: KeyboardEvent & { currentTarget: HTMLElement }, i: number) {
   e.preventDefault();
   const next = tabs.list[to(i, tabs.list.length)];
   select(next.id);
-  e.currentTarget.parentElement?.querySelector<HTMLElement>(`#tab-${next.id}`)?.focus();
+  e.currentTarget.parentElement?.querySelector<HTMLElement>(`#${tabElementId(next.id)}`)?.focus();
 }
 </script>
 
@@ -32,8 +32,8 @@ function step(e: KeyboardEvent & { currentTarget: HTMLElement }, i: number) {
     <button
       type="button"
       role="tab"
-      id="tab-{tab.id}"
-      aria-controls="panel-{tab.id}"
+      id={tabElementId(tab.id)}
+      aria-controls={panelElementId(tab.id)}
       aria-selected={tab.id === tabs.selected}
       tabindex={tab.id === tabs.selected ? 0 : -1}
       onclick={() => select(tab.id)}

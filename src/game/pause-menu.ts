@@ -1,9 +1,9 @@
 // The menu (#78, #1471; docs/plans/panels.md, "The menu: one screen with tabs"): Esc, or the Menu button, stops the
 // game and shows one screen with tabs, Play, Settings, Help and About, where the pause card was. DOM over the canvas.
 // Each tab is a panel (Panel, panels.svelte.ts) that mounts itself into its own section; the bar is Tabs.svelte.
-import { mount } from 'svelte';
+import { flushSync, mount } from 'svelte';
 import type { Input } from './input';
-import { MenuTab } from './menu-tab';
+import { MenuTab, panelElementId, tabElementId } from './menu-tab';
 import { MenuTabs, type TabLabel } from './menu-tabs.svelte';
 import { type Panel, PanelId, PanelKind, type Panels } from './panels.svelte';
 import type { GameState } from './state';
@@ -36,10 +36,6 @@ export class PauseMenu {
 
   constructor(g: PauseMenuDeps) {
     this.g = g;
-    // Resume is part of the Play tab's panel, which may be mounted later
-    g.root.addEventListener('click', e => {
-      if (e.target instanceof Element && e.target.closest('#resume')) this.resume();
-    });
     mount(Tabs, { target: g.tabsEl, props: { tabs: this.tabs, select: this.select, label: 'Menu' } });
     g.panels.register({
       id: PanelId.PAUSE,
@@ -62,9 +58,9 @@ export class PauseMenu {
   /** Adds a tab, after the ones added before it: its panel mounts into a section of its own, hidden until picked. */
   addTab(panel: MenuPanel) {
     const section = this.g.root.ownerDocument.createElement('section');
-    section.id = `panel-${panel.id}`;
+    section.id = panelElementId(panel.id);
     section.setAttribute('role', 'tabpanel');
-    section.setAttribute('aria-labelledby', `tab-${panel.id}`);
+    section.setAttribute('aria-labelledby', tabElementId(panel.id));
     section.hidden = this.tabs.list.length > 0;
     this.g.panelsEl.append(section);
     this.sections.set(panel.id, section);
@@ -93,7 +89,9 @@ export class PauseMenu {
     this.select(tab ?? this.firstTab());
     root.hidden = false;
     for (const el of this.g.behind) el.inert = true;
-    root.querySelector<HTMLElement>(`#tab-${this.tabs.selected}`)?.focus();
+    // the bar draws a new tab on Svelte's next flush, and a replayed Start tap can open the menu before it has
+    flushSync();
+    if (this.tabs.selected) root.querySelector<HTMLElement>(`#${tabElementId(this.tabs.selected)}`)?.focus();
   }
 
   resume = () => {

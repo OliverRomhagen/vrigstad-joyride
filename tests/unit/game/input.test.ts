@@ -229,6 +229,18 @@ describe('Input', () => {
     expect(canvas.locks).toBe(1);
   });
 
+  it('lets go of a lock that arrives after a window took the cursor, and locks again when it closes', () => {
+    const { i, canvas, doc } = input();
+    i.holdCursor(); // the menu, opened by ?menu= just after Start asked for the lock
+    doc.pointerLockElement = canvas; // the lock arrives over it
+    fire(doc, 'pointerlockchange');
+    expect(doc.unlocks).toBe(1);
+    doc.pointerLockElement = null;
+    fire(doc, 'pointerlockchange');
+    i.releaseCursor();
+    expect(canvas.locks).toBe(1);
+  });
+
   it('leaves the cursor as it was before the first window, whichever of two closes first', () => {
     for (const lastFirst of [false, true]) {
       const { i, canvas, doc } = input();

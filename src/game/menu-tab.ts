@@ -7,5 +7,9 @@ export type MenuTab = (typeof MenuTab)[keyof typeof MenuTab];
 
 const TABS: readonly string[] = Object.values(MenuTab);
 
+/** The ids of a tab's button and of its section: the tab bar and the menu both build them, so they can't drift apart. */
+export const tabElementId = (tab: MenuTab) => `tab-${tab}`;
+export const panelElementId = (tab: MenuTab) => `panel-${tab}`;
+
 /** Whether a value from the address names a tab. */
 export const isMenuTab = (value: string | null): value is MenuTab => value !== null && TABS.includes(value);
