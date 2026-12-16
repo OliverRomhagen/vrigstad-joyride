@@ -15,6 +15,18 @@ const rect = (w: number, h: number) => {
 const startLine = Array.from({ length: 11 }, (_, k) => [-20 + 2 * k, 0]).flat();
 const ground = { heightAt: () => 10 };
 const flatBase = 10 + TRACK_LIFT_M;
+// the largest change in height between neighbouring points 1 cm apart from (x0, z0) to (x1, z1)
+const worstStep = (index: RaceTrackIndex, x0: number, z0: number, x1: number, z1: number) => {
+  const n = Math.round(Math.hypot(x1 - x0, z1 - z0) / 0.01);
+  let worst = 0,
+    prev = index.heightAt(x0, z0);
+  for (let k = 1; k <= n; k++) {
+    const h = index.heightAt(x0 + ((x1 - x0) * k) / n, z0 + ((z1 - z0) * k) / n);
+    worst = Math.max(worst, Math.abs(h - prev));
+    prev = h;
+  }
+  return worst;
+};
 
 describe('RaceTrackIndex: the dirt', () => {
   const index = new RaceTrackIndex([{ i: 1, loop: rect(100, 40), start: startLine }], ground);
@@ -147,6 +159,31 @@ describe('RaceTrackIndex: a hairpin', () => {
       }
     }
   });
+
+  it('has no step round the bermed bend, across both legs of the hairpin', () => {
+    // the legs' aprons overlap, and the berm round the bend reaches both: walk across them, and along, every 0.5 m
+    let worst = 0;
+    for (let x = L - 12; x <= L + R + 6; x += 0.5) worst = Math.max(worst, worstStep(index, x, -7, x, 2 * R + 7));
+    for (let z = -7; z <= 2 * R + 7; z += 0.5) worst = Math.max(worst, worstStep(index, L - 12, z, L + R + 6, z));
+    expect(worst).toBeLessThan(0.02);
+  });
+});
+
+describe('RaceTrackIndex: a loop that is all bend', () => {
+  it('banks the whole of a small circle on its outside', () => {
+    // a 10 m circle, sampled about every 2 m: one corner run that is the whole loop, longer than half of it
+    const R = 10,
+      n = 31;
+    const loop = Array.from({ length: n }, (_, k) => [
+      R * Math.cos((2 * Math.PI * k) / n),
+      R * Math.sin((2 * Math.PI * k) / n),
+    ]).flat();
+    const index = new RaceTrackIndex([{ i: 1, loop }], ground);
+    for (let a = 0; a < 2 * Math.PI; a += 0.25) {
+      expect(index.heightAt((R + 2.5) * Math.cos(a), (R + 2.5) * Math.sin(a))).toBeGreaterThan(flatBase + 0.2);
+      expect(index.heightAt((R - 2) * Math.cos(a), (R - 2) * Math.sin(a))).toBeCloseTo(flatBase, 1);
+    }
+  });
 });
 
 describe('RaceTrackIndex: the apron', () => {
@@ -166,18 +203,6 @@ describe('RaceTrackIndex: the apron', () => {
 });
 
 describe('RaceTrackIndex: two stretches close together', () => {
-  // the largest change in height between neighbouring points 1 cm apart from (x0, z0) to (x1, z1)
-  const worstStep = (index: RaceTrackIndex, x0: number, z0: number, x1: number, z1: number) => {
-    const n = Math.round(Math.hypot(x1 - x0, z1 - z0) / 0.01);
-    let worst = 0,
-      prev = index.heightAt(x0, z0);
-    for (let k = 1; k <= n; k++) {
-      const h = index.heightAt(x0 + ((x1 - x0) * k) / n, z0 + ((z1 - z0) * k) / n);
-      worst = Math.max(worst, Math.abs(h - prev));
-      prev = h;
-    }
-    return worst;
-  };
   // a straight along z = -9, from x0 to x1, sampled every 2 m: 9 m off the loop's first side, so their aprons overlap
   const beside = (x0: number, x1: number) =>
     Array.from({ length: (x1 - x0) / 2 + 1 }, (_, k) => [x0 + 2 * k, -9]).flat();
