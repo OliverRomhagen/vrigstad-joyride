@@ -19,15 +19,15 @@ const viewNote = (inDriverSeat: boolean) =>
   '<span class="also"><kbd>V</kbd>' + (inDriverSeat ? 'Behind the car' : 'Driver’s seat') + '</span>';
 
 /** The key that shows who a named character is (#1476): one constant for the key and the letter the prompt shows. */
-export const WHO_KEY = { code: 'KeyB', label: 'B' } as const;
+export const WHO_KEY = { CODE: 'KeyB', LABEL: 'B' } as const;
 
 // Lucide's external-link and circle-question-mark (ISC), inline: the prompt is plain HTML, not a Svelte component
-const ICON = (paths: string) =>
+const lucideIcon = (paths: string) =>
   `<svg class="icon" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
-const LEAVES_ICON = ICON(
+const EXTERNAL_LINK_ICON = lucideIcon(
   '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
 );
-const WHO_ICON = ICON(
+const WHO_ICON = lucideIcon(
   '<circle cx="12" cy="12" r="10"/><path d="M9 9.5a3 2.5 0 016 0c0 2-2 2-3 3.5"/><path d="M12 17h.01"/>',
 );
 
@@ -38,7 +38,7 @@ const WHO_ICON = ICON(
 const whoNote = (name: string, coarse: boolean) =>
   coarse
     ? `<button type="button" class="who" data-who aria-label="Who’s ${name}? Opens the wiki in a new tab" title="Who’s this?">${WHO_ICON}</button>`
-    : `<span class="also"><kbd>${WHO_KEY.label}</kbd>Who’s this? ${LEAVES_ICON}</span>`;
+    : `<span class="also"><kbd>${WHO_KEY.LABEL}</kbd>Who’s this? ${EXTERNAL_LINK_ICON}</span>`;
 
 /** What the prompt reads from the rest of the game. The getters are read every time it is drawn. */
 export interface ActionPromptDeps {
@@ -67,8 +67,8 @@ export interface ActionPromptDeps {
 /** Redraws the prompt and the plates; the loop calls `update` a few times a second. */
 export class ActionPrompt {
   private readonly g: ActionPromptDeps;
-  /** the named character the prompt is beside, whose page B opens; null when it is beside none */
-  who: NamedCharacter | null = null;
+  // the named character the prompt is beside, whose page B opens; null when it is beside none
+  private whoNear: NamedCharacter | null = null;
   // what the prompt last showed: it is drawn a few times a second, and rewriting the same HTML would swap the who
   // chip out from under a finger
   private shown = '';
@@ -76,14 +76,23 @@ export class ActionPrompt {
   constructor(g: ActionPromptDeps) {
     this.g = g;
     g.$('prompt').addEventListener('click', e => {
-      if (this.who && e.target instanceof Element && e.target.closest('[data-who]')) g.showWho(this.who);
+      const chip = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-who]') : null;
+      if (!chip || !this.whoNear) return;
+      g.showWho(this.whoNear);
+      chip.blur(); // or Enter, the game's action key, would also press the chip again
     });
+  }
+
+  /** the named character the prompt is beside, whose page B opens; null when it is beside none */
+  get who() {
+    return this.whoNear;
   }
 
   private show(pr: HTMLElement, html: string) {
     if (html === this.shown) return;
     this.shown = html;
     pr.innerHTML = html;
+    pr.classList.toggle('with-who', html.includes('data-who')); // lifted above the joystick on touch, for the chip
   }
 
   update() {
@@ -110,7 +119,7 @@ export class ActionPrompt {
       kt = game.started ? nearCat() : null,
       c = game.started && !game.inCar && !places.inside ? nearestCar() : null,
       liftKr = game.inCar ? skrotenLiftRepairKr() : null;
-    this.who = null;
+    this.whoNear = null;
     $('hide').hidden = !places.inside;
     if (places.inside) {
       $('hide').innerHTML = wanted.stars
@@ -139,8 +148,8 @@ export class ActionPrompt {
       this.show(pr, '<kbd>E</kbd>Pet ' + DOG_NAME);
     } else if (game.started && nearOwner()) {
       pr.hidden = this.g.menuOpen;
-      this.who = NamedCharacter.PLAT_PELLE;
-      const { name } = CHARACTERS[this.who];
+      this.whoNear = NamedCharacter.PLAT_PELLE;
+      const { name } = CHARACTERS[this.whoNear];
       this.show(
         pr,
         coarse
