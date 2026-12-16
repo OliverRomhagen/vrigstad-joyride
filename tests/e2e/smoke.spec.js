@@ -333,22 +333,38 @@ test.describe('game (index.html)', () => {
       expect(errors).toEqual([]);
     });
 
-  test("V puts the camera in the driver's seat, with ?lab=cockpit (#473)", async ({ page }, testInfo) => {
+  test("V or zooming in puts the camera in the driver's seat, and the old ?lab=cockpit is ignored (#473)", async ({
+    page,
+  }, testInfo) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
-    await page.goto('/play/?lab=cockpit');
+    await page.goto('/play/?lab=cockpit'); // the retired flag: the driver's view is on for everyone, with or without it
     await expectWebGL(page);
     await page.locator('#go').click();
     await expect(page.locator('#p-view')).toBeHidden();
     await page.keyboard.press('KeyV'); // on foot must not arm the next car's view
     await getInParkedCar(page);
     await expect(page.locator('#p-view')).toHaveJSProperty('hidden', false);
-    expect(await state(page)).toMatchObject({ lab: ['cockpit'], cockpit: false }); // behind the car until you press V
+    expect(await state(page)).toMatchObject({ lab: [], cockpit: false }); // behind the car until you press V
+    await expect(page.locator('#prompt')).toContainText('Driver’s seat'); // the hint beside "Get out"
     await page.keyboard.press('KeyV');
     await expect.poll(async () => (await state(page)).cockpit).toBe(true);
+    await expect(page.locator('#prompt')).toContainText('Behind the car');
     await frames(page, 3);
     await page.screenshot({ path: testInfo.outputPath('cockpit.png') });
     await page.keyboard.press('KeyV');
+    await expect.poll(async () => (await state(page)).cockpit).toBe(false);
+    // the wheel towards you: closer, to the closest camera and then into the seat, for as long as it takes
+    await page.mouse.move(320, 180);
+    await expect
+      .poll(async () => {
+        if ((await state(page)).cockpit) return true;
+        await page.mouse.wheel(0, -300);
+        await frames(page, 1);
+        return false;
+      })
+      .toBe(true);
+    await page.mouse.wheel(0, 300); // away from you: back behind the car
     await expect.poll(async () => (await state(page)).cockpit).toBe(false);
     await page.keyboard.press('KeyE');
     await expect.poll(async () => (await state(page)).inCar).toBe(false);
