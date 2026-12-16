@@ -114,6 +114,8 @@ export class BuildMode {
   private selectedFurniture: FurnitureSpot | null = null;
   /** where a dragged bench, lamp or bin is right now, before the drop is recorded */
   private furnitureDraft: { x: number; z: number } | null = null;
+  /** Where the pointer's ground point lies from the picked piece, so a drag moves it by how far the pointer moved. */
+  private furnitureGrab = { dx: 0, dz: 0 };
   private drag: { cx: number; cz: number; startX: number; startY: number; anchor: { x: number; y: number } } | null =
     null;
   /** a Ctrl or ⌘ drag on a house: it turns about its centre by the pointer's angle from where it began */
@@ -563,14 +565,16 @@ export class BuildMode {
     if (e.button !== 0) return;
     this.aim(e.clientX, e.clientY);
     const ground = this.groundHit(this.ray.ray);
-    const spot = ground && this.furnitureNear(ground);
-    if (spot) {
-      // a bench, lamp or bin: it follows the pointer's ground point, snapped, until the button comes up
+    const hit = this.pickAimed();
+    // a click on a house picks the house: its ray meets the ground behind it, where furniture may stand
+    const spot = !hit && ground ? this.furnitureNear(ground) : null;
+    if (spot && ground) {
+      // a bench, lamp or bin: it moves by how far the pointer's ground point moves, snapped, until the button comes up
       this.selectFurniture(spot);
       this.furnitureDraft = { x: spot.x, z: spot.z };
+      this.furnitureGrab = { dx: spot.x - ground.x, dz: spot.z - ground.z };
       return;
     }
-    const hit = this.pickAimed();
     if (!hit) {
       // empty ground: a left-drag pans the view, as a right-drag does
       this.look = { mode: LookMode.PAN, x: e.clientX, y: e.clientY };
@@ -606,7 +610,10 @@ export class BuildMode {
       this.aim(e.clientX, e.clientY);
       const g = this.groundHit(this.ray.ray);
       if (!g) return;
-      this.furnitureDraft = { x: place(g.x, e.altKey), z: place(g.z, e.altKey) };
+      this.furnitureDraft = {
+        x: place(g.x + this.furnitureGrab.dx, e.altKey),
+        z: place(g.z + this.furnitureGrab.dz, e.altKey),
+      };
       this.refresh();
       return;
     }
@@ -707,9 +714,10 @@ export class BuildMode {
       e.preventDefault();
       this.aim();
       const ground = this.groundHit(this.ray.ray);
-      const spot = ground && this.furnitureNear(ground);
+      const hit = this.pickAimed();
+      const spot = !hit && ground ? this.furnitureNear(ground) : null;
       if (spot) this.selectFurniture(spot);
-      else this.select(this.pickAimed());
+      else this.select(hit);
     }
   }
 
