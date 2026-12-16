@@ -319,6 +319,19 @@ describe('drive', () => {
     expect(c.boost).toBeGreaterThan(0);
   });
 
+  it('keeps less sideways grip on the dirt than on grass', () => {
+    // off the road, a car's line of travel catches up with its nose at the grip's rate: slower on the dirt
+    const slipAfterOneStep = (onTrack: boolean) => {
+      const { cars } = fleet({ r: [MAIN_ROAD] }, undefined, undefined, () => onTrack);
+      const c = car('volvo', 300, 0, 0, CarMode.PLAYER);
+      c.v = 10;
+      c.vh = -0.3; // the line of travel is off the nose
+      cars.drive(c, 0, 0, false, DT, true);
+      return Math.abs(c.slip);
+    };
+    expect(slipAfterOneStep(true)).toBeGreaterThan(slipAfterOneStep(false));
+  });
+
   it('only rolls when it is wrecked', () => {
     const { cars } = fleet();
     const c = car('volvo', 0, 800, 0, CarMode.PLAYER);
