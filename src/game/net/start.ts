@@ -133,12 +133,18 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     } catch (err) {
       running = false;
       clearInterval(backup);
-      closePanel?.(); // or it would still hand out codes for the connection leaving closes
       console.warn('Lab: multiplayer stopped', err);
       try {
         session.leave();
       } catch (e) {
         console.warn('Lab: multiplayer could not leave', e);
+      }
+      // after the leave, so a panel that fails to go can't keep the session in the room; left up, it would still hand
+      // out codes for the connection the leave closed
+      try {
+        closePanel?.();
+      } catch (e) {
+        console.warn('Lab: multiplayer could not take its invite panel away', e);
       }
     }
   }
