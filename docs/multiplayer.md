@@ -402,10 +402,10 @@ the host model (#734). What is still rough:
   "Crashes between players" proposes.
 - **The world** isn't checked beyond the build, so `?vehicle=` gives different cars under the same ids.
 - **The host is a player's browser.** It can't be stopped from cheating; a room is for friends (#1).
-- **What comes in** is checked for shape and range, unchecked booleans included. Not yet as the security section
-  proposes: codes never expire; a peer may offer a link again at most every 5 s, but nothing limits how fast it
-  sends anything else; and a peer's snapshot, once checked, is kept and copied (`Object.assign`) as it came, not
-  into a fixed shape.
+- **What comes in** is checked for shape and range, booleans as booleans. Not yet as the security section
+  proposes: times are checked only as numbers (see below); codes never expire; a peer may offer a link again at
+  most every 5 s, but nothing limits how fast it sends anything else; and a peer's snapshot, once checked, is kept
+  and copied (`Object.assign`) as it came, not into a fixed shape.
 
 Open the game in **two windows side by side** (a tab in the background stops its frames) with `?lab=multiplayer`;
 add `&room=<name>` for a room of your own. Each window shows the other's player in a blue shirt on foot, and the car
