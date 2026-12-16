@@ -210,8 +210,9 @@ export class EngineSound {
     this.charging(now, shares);
     this.boosting(running, now, shares);
     if (this.turnedAt !== null) this.starting(now - this.turnedAt, running.thr !== 0, shares);
-    // the crackle: the throttle lifted, or a drift's step popping while the engine half pulls; not over a boost
-    // still running from the last drift, which has opened the throttle again
+    // the throttle lifted, or a drift's step while the engine half pulls; not over a boost still running from the last
+    // drift, which has opened the throttle again. It fed the overrun crackle, which is gone (#1416): no sound reads it
+    // now, and #1423 decides whether it stays
     const isPopping = this.isLettingOff && running.boost <= 0;
     shares[GAME_INPUT.OVERRUN] = isPopping ? 1 : 1 - shares[GAME_INPUT.THROTTLE];
     const at = this.place(running);

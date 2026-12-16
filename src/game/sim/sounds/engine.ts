@@ -284,7 +284,8 @@ export const engine = ({
       // the ramp squared, once: a swell that peaks at each firing, in step with the bang, and dips between them. Not
       // the bang's eighth power, a click, nor a square, whose edges click and at 7 Hz sound like a beeper
       'starter-load': { kind: KIND.GAIN, gain: 0 },
-      // above the engine's crank band (450 Hz), not on it
+      // above the engine's crank band, not on it: the crank's is 350 Hz at q 0.8, about 200 to 630 Hz at half power,
+      // and this one about 650 to 1250 Hz
       'grind-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 900, q: 1.5 },
       'grind-depth': { kind: KIND.GAIN, gain: 0.65 },
       grind: { kind: KIND.GAIN, gain: 0.35 },
@@ -507,7 +508,6 @@ export const engine = ({
       'grit-level': { kind: KIND.GAIN, gain: 0 },
     }),
     ...(clatter && {
-      // white noise in the knock's band, let through only on each bang: a tick a firing
       // a tight band let through for a moment each firing: a metallic tick inside the engine. Broad pink noise, opened
       // wider, was heard as a "paper fart" on top of it
       knock: { kind: KIND.NOISE, colour: NOISE.PINK },

@@ -143,7 +143,9 @@ export class Voice {
             osc.detune.setTargetAtTime(value(KNOB.DETUNE_CENTS) + 1200 * Math.log2(value(KNOB.RATIO)), at, GLIDE_S);
             return true;
           },
+          // a firing pattern is played in place of the wave, so a wave chosen for it isn't heard, now or next play
           choose: () => {
+            if (mod.pattern) return false;
             shape();
             return true;
           },
@@ -425,7 +427,8 @@ export class Voice {
   /**
    * Changes one choice while it plays (`field` as the module names it: an oscillator's or an LFO's `wave`, a filter's
    * `type`, an input's `input` or `curve`). True when it is heard at once; false when only the next play has it (a
-   * noise's colour, whose buffer is picked as the voice is built), or the module has no such choice or option.
+   * noise's colour, whose buffer is picked as the voice is built), when it isn't heard at all (the wave of an oscillator
+   * that plays a firing pattern instead), or the module has no such choice or option.
    */
   setChoice(name: string, field: string, value: string): boolean {
     const mod = this.modules[name];
