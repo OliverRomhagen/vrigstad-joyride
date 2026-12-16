@@ -769,7 +769,7 @@ const pause = new PauseMenu({ root: $('pause'), canvas, behind: [$('ui'), $('kme
 pauseWhenHidden(document, { open: () => { if (!mapOverlay.open && !inventoryScreen.isOpen && !buildMode.active) pause.open(); } });   // the map and the bag pause the game already; a pause menu over them would resume it under them
 mount(SettingsPanel, { target: $('pause-settings'), props: { settings, reload: () => location.reload() } });
 mount(AboutPanel, { target: $('pause-about'), props: { renderer: drawnWith, build: __BUILD__ } });
-$('menu').addEventListener('click', () => pause.open());
+$('menu').addEventListener('click', () => { if (!buildMode.active) pause.open(); });
 
 // ---------- sound: the library's patches played as Web Audio (src/game/audio/, #580) ----------
 // the audio context is made by the first click once the game has started, which is Start's own: a browser lets sound begin

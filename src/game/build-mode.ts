@@ -199,6 +199,12 @@ export class BuildMode {
     }
     this.d.setPaused(false);
     this.d.closeScreen();
+    // a drag or turn still going has no pointer-up to record it: drop it, so the house isn't left drawn where it was dragged
+    this.drag = null;
+    this.turning = null;
+    this.dragOffset = { dx: 0, dz: 0 };
+    this.turnOffset = 0;
+    this.housesDirty();
     this.clearSelection();
     return 'Build mode off. Unsaved changes stay until you save or discard them.';
   }
