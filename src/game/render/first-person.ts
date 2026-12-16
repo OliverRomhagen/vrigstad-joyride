@@ -7,20 +7,9 @@ import { command, optional, toggle } from '#game/command-args';
 import { type Commands, refuse } from '#game/commands';
 import type { GameState, ViewState } from '#game/state';
 import { clamp, wrap } from '#world/math';
-import {
-  EYE_ABOVE_WATER_M,
-  EYE_M,
-  LOOK_PITCH_K,
-  LOOK_PITCH_MAX_RAD,
-  LOOK_YAW_K,
-  ZOOM_MAX,
-  ZOOM_MIN,
-} from './camera-rig';
+import { EYE_ABOVE_WATER_M, EYE_M, LOOK_PITCH_K, LOOK_PITCH_MAX_RAD, LOOK_YAW_K, ZOOM_MIN } from './camera-rig';
+import { ZoomSwitch } from './zoom-switch';
 
-// zooming out leaves first person once it adds up past this (times the distance), and zooming in at the camera's closest
-// enters it once it adds up past its inverse: a pinch's fingers jitter, so a single move a hair either side of 1
-// mid-pinch would flick it off and on; one wheel notch is about 1.16
-const SWITCH_ZOOM = 1.05;
 /** Why `first-person on` refused, for code that matches on it. */
 export const FIRST_PERSON_REFUSAL = {
   /** you aren't on foot in the open: not started, in a car, a house or the garage */
@@ -53,8 +42,7 @@ export class FirstPerson {
   private isChosen = false; // zoomed in to first person; it shows whenever you are on foot
   /** rad above level: the weapons lab's aim hands its own back when you stop aiming, so the view doesn't jump */
   pitch = 0;
-  private zoomedOut = 1; // how far zooming out has added up since you came into first person, times the distance
-  private zoomedIn = 1; // how far zooming in has added up at the camera's closest, times the distance
+  private readonly zoomSwitch: ZoomSwitch;
   private isHiding = false; // the body was moved to BODY_LAYER here, and is put back on layer 0 here
   private hasNear = false; // the near plane is first person's, and is put back here
   private readonly near: number;
@@ -62,6 +50,7 @@ export class FirstPerson {
   constructor(g: FirstPersonDeps) {
     this.g = g;
     this.near = g.camera.near;
+    this.zoomSwitch = new ZoomSwitch(g.view);
   }
 
   /** Whether the camera is at your eyes this frame. */
@@ -75,21 +64,15 @@ export class FirstPerson {
    */
   zoom(factor: number): boolean {
     if (this.on) {
-      this.zoomedOut = Math.max(1, this.zoomedOut * factor); // zooming in again takes back what a jitter added
-      if (this.zoomedOut > SWITCH_ZOOM) {
-        // the camera starts that far out from its closest, so a jitter back in doesn't put you straight back here
-        this.isChosen = false;
-        this.g.view.zoom = Math.min(ZOOM_MIN * this.zoomedOut, ZOOM_MAX); // within the camera's own limit
-      }
+      if (this.zoomSwitch.leaves(factor)) this.isChosen = false;
       return true;
     }
-    if (this.isChosen || this.g.view.zoom > ZOOM_MIN + 1e-6 || !this.onFoot) {
-      this.zoomedIn = 1;
+    if (this.isChosen || !this.zoomSwitch.atClosest || !this.onFoot) {
+      this.zoomSwitch.reset();
       return false;
     }
-    this.zoomedIn = Math.min(1, this.zoomedIn * factor); // zooming out again takes back what a jitter took off
     // at its closest a zoom in wouldn't move the camera, so it is taken here; a zoom out goes on to the camera
-    if (this.zoomedIn * SWITCH_ZOOM >= 1) return factor < 1;
+    if (!this.zoomSwitch.enters(factor)) return factor < 1;
     this.enter();
     return true;
   }
@@ -126,8 +109,7 @@ export class FirstPerson {
 
   private enter() {
     this.isChosen = true;
-    this.zoomedOut = 1;
-    this.zoomedIn = 1;
+    this.zoomSwitch.reset();
     this.pitch = 0;
   }
 
@@ -146,7 +128,10 @@ export class FirstPerson {
   update() {
     const { camera, player, view, shadowCamera } = this.g;
     if (!this.on) {
-      this.zoomedOut = 1; // a pinch from before a car or a house doesn't count once you are back on foot
+      // a pinch out from before a car or a house doesn't count once you are back on foot. Away from your feet a pinch in
+      // goes too: the driver's view takes a car's zooms before this does (main.ts), so zoom() can't forget it itself
+      if (this.onFoot) this.zoomSwitch.resetOut();
+      else this.zoomSwitch.reset();
       this.pitch = 0; // and you step out of one looking level, not at the tilt you had before
       if (this.isHiding) {
         setLayer(player.mesh, 0, player.mesh.blob);
