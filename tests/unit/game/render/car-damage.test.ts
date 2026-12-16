@@ -8,7 +8,7 @@ describe('car-damage', () => {
 
   it('imports without a DOM: the crack and smoke textures are drawn when a CarDamageFx is made, not at import', async () => {
     expect(typeof document).toBe('undefined');
-    const { CarDamageFx } = await import('../../../../src/game/render/car-damage');
+    const { CarDamageFx } = await import('#game/render/car-damage');
     expect(CarDamageFx).toBeTypeOf('function');
   });
 
@@ -16,7 +16,7 @@ describe('car-damage', () => {
     // the crack and smoke textures draw on a canvas whose 2D context draws nothing
     const ctx = new Proxy({}, { get: () => () => ({ addColorStop: () => {} }) });
     vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
-    const { CarDamageFx } = await import('../../../../src/game/render/car-damage');
+    const { CarDamageFx } = await import('#game/render/car-damage');
     const cab = {
       glass: [
         [0, 1],
@@ -28,7 +28,17 @@ describe('car-damage', () => {
     };
     const mesh = new THREE.Group(),
       find = vi.spyOn(mesh, 'getObjectByName');
-    const tractor = { type: 'traktor', dmg: CRACK_AT[2], x: 0, z: 0, h: 0, wet: false, mesh, body: new THREE.Mesh() };
+    const tractor = {
+      type: 'traktor',
+      T: { twoWheel: false },
+      dmg: CRACK_AT[2],
+      x: 0,
+      z: 0,
+      h: 0,
+      wet: false,
+      mesh,
+      body: new THREE.Mesh(),
+    };
     const fx = new CarDamageFx({
       scene: new THREE.Scene(),
       groundAt: () => 0,
