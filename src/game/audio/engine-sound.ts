@@ -21,14 +21,17 @@ import {
   type EngineShares,
   engineShares,
   followBurnout,
+  followLoad,
+  type LoadInput,
   newBurnoutRevs,
+  newEngineLoad,
   newEngineShares,
   newGearbox,
   newStartShares,
   startShares,
 } from '#game/sim/sounds/revs';
 import { burnout, type Sliding, TURBO_SPARK, type TurboSpark, turboSpark } from '#game/sim/sounds/tyres';
-import { topSpeedOf } from '#game/sim/upgrades';
+import { accelOf, topSpeedOf } from '#game/sim/upgrades';
 import type { Mixer } from './mixer.svelte';
 import type { WorldPoint } from './place';
 import type { PlayingSound, SoundPlayer } from './player';
@@ -57,6 +60,9 @@ const BOOST_REFIRED_S = 0.05;
 /** the longest a frame counts for in the burnout's rise and fall (s) */
 const MAX_DT_S = 0.1;
 
+/** how far ahead of and behind the car the ground is read for the slope its engine works against (m) */
+const GRADE_REACH_M = 4;
+
 /** the engine is this far ahead of the car's middle, and this far above the ground under it (m) */
 const ENGINE_AHEAD_M = 1.4;
 const ENGINE_UP_M = 0.7;
@@ -80,6 +86,7 @@ export type EngineCar = Pick<
   | 'x'
   | 'z'
   | 'h'
+  | 'vh'
 >;
 
 /**
@@ -131,6 +138,17 @@ export class EngineSound {
   private isLettingOff = false;
   // what the car is doing, filled in each frame rather than made anew
   private readonly driving: Driving = { speedMs: 0, topMs: 0, throttle: 0, damageShare: 0 };
+  // how hard the engine works, which its sound's throttle is: full pulling, easing to a cruise holding a speed
+  private readonly load = newEngineLoad();
+  private readonly loading: LoadInput = {
+    throttle: 0,
+    speedMs: 0,
+    fullAccelMs2: 0,
+    grade: 0,
+    isSliding: false,
+    nowS: 0,
+    phaseS: 0,
+  };
   // the engines' fader: quiet while the game stands still under the pause menu, where no frame moves the sound
   private readonly bus: { muted: boolean };
   private readonly at: WorldPoint = { x: 0, y: 0, z: 0 };
@@ -189,6 +207,9 @@ export class EngineSound {
       this.letOffUntil = 0;
       this.liftedSpark = TURBO_SPARK.NONE;
       this.isLettingOff = false;
+      Object.assign(this.load, newEngineLoad());
+      // each car's foot wanders on its own: where it starts comes from where the car is
+      this.loading.phaseS = running ? Math.abs(running.x * 0.37 + running.z * 0.21) % 60 : 0;
     }
     if (!running) return;
     const now = this.now();
@@ -204,12 +225,13 @@ export class EngineSound {
     const { driving } = this;
     driving.speedMs = running.v;
     driving.topMs = topSpeedOf(running);
-    driving.throttle = running.thr;
     driving.damageShare = running.dmg / DMG_MAX;
-    const shares = engineShares(this.gearbox, driving, this.shares);
     // held to a few frames' worth: the clock runs on while the key waits, and the burnout's revs mustn't jump
     const dt = this.lastS === null ? 0 : Math.min(MAX_DT_S, Math.max(0, now - this.lastS));
     this.lastS = now;
+    driving.throttle = Math.sign(running.thr) * this.loadOf(running, now, dt);
+    const shares = engineShares(this.gearbox, driving, this.shares);
+    shares[GAME_INPUT.REVS] = Math.min(1, Math.max(0, shares[GAME_INPUT.REVS] + this.load.revsWander));
     this.burning(running, dt, shares);
     this.charging(now, shares);
     this.boosting(running, now, shares);
@@ -228,6 +250,21 @@ export class EngineSound {
       this.voice = this.player.play(this.soundOf(running), shares, at);
       this.retryIn = RETRY_FRAMES;
     }
+  }
+
+  // How hard the engine works: the slope is read from the ground either side of the car, along its line of travel
+  private loadOf(car: EngineCar, now: number, dt: number): number {
+    const { loading } = this;
+    const dx = Math.sin(car.vh) * GRADE_REACH_M;
+    const dz = -Math.cos(car.vh) * GRADE_REACH_M;
+    const rise = this.groundAt(car.x + dx, car.z + dz) - this.groundAt(car.x - dx, car.z - dz);
+    loading.throttle = car.thr;
+    loading.speedMs = car.v;
+    loading.fullAccelMs2 = accelOf(car);
+    loading.grade = ((car.v < 0 ? -1 : 1) * rise) / (2 * GRADE_REACH_M);
+    loading.isSliding = car.drift !== 0;
+    loading.nowS = now;
+    return followLoad(this.load, loading, dt);
   }
 
   // A burnout (#1182): the wheels spinning against the brake rev the engine, rising and falling at their own pace

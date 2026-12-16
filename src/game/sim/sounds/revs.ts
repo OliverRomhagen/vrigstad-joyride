@@ -296,3 +296,97 @@ export function boostShares(spark: BoostSpark, phase: BoostPhase, out: EngineSha
       : 0;
   return out;
 }
+
+/**
+ * The engine's load: how hard it works, which is what its sound's throttle is. A driver flat out on a country road
+ * isn't at full load: once the car stops gaining speed the engine only holds it, works harder up a rise and less down
+ * a dip, and a foot is never quite still. The cars' speed ignores the hills, so the slope is heard, not felt. Shares
+ * of full load; to be tuned by ear.
+ */
+export const CRUISE_LOAD = {
+  /** the load holding a speed on the flat with the pedal down: about half, as a real car's cruise is part-throttle */
+  CRUISE: 0.5,
+  /**
+   * gaining speed at this share of the car's acceleration from standstill or more is full load: any real pull is heard
+   * flat out, and only holding a speed eases off
+   */
+  PULL_FULL_SHARE: 0.2,
+  /** the load a rise adds per unit of grade (rise over run): 5 % uphill is a quarter more, 5 % downhill a quarter less */
+  PER_GRADE: 5,
+  /** how fast the measured acceleration and the slope settle (s): a frame's jitter isn't heard as a stab of the pedal */
+  ACCEL_SMOOTH_S: 0.15,
+  GRADE_SMOOTH_S: 0.6,
+  /** how fast the load climbs to full and eases back to the cruise (s): pulling is heard at once, easing off slowly */
+  RISE_S: 0.08,
+  FALL_S: 0.9,
+  /** below this speed (m/s) the engine pulls whatever it does: pressed against a wall, it strains rather than cruises */
+  MOVING_MS: 3,
+  /** the foot's wander at a cruise, as a share of full load and of the rev range: a breath on the pedal, over seconds */
+  WANDER_LOAD: 0.08,
+  WANDER_REVS: 0.02,
+} as const;
+
+/** One engine's load as it follows the car; one per car that sounds. */
+export interface EngineLoad {
+  /** m/s at the last frame, or null before the first */
+  lastSpeedMs: number | null;
+  /** m/s², smoothed */
+  accelMs2: number;
+  /** rise over run along the car's travel, smoothed */
+  grade: number;
+  load: number;
+  /** what the wander adds to the revs now, a share of the rev range */
+  revsWander: number;
+}
+
+export const newEngineLoad = (): EngineLoad => ({ lastSpeedMs: null, accelMs2: 0, grade: 0, load: 1, revsWander: 0 });
+
+/** What the load reads of a car in one frame. */
+export interface LoadInput {
+  /** the throttle as the car answers it, −1 (reverse) to 1 */
+  throttle: number;
+  /** m/s, either way */
+  speedMs: number;
+  /** the car's acceleration from standstill (m/s²) */
+  fullAccelMs2: number;
+  /** rise over run along the car's travel, unsmoothed: up is positive */
+  grade: number;
+  /** whether the wheels slide under power (a drift): the engine works whatever the speed does */
+  isSliding: boolean;
+  /** a clock (s) for the wander, and where on it this car's wander starts, so two cars don't breathe together */
+  nowS: number;
+  phaseS: number;
+}
+
+// three slow waves that never line up, so the wander doesn't repeat audibly: −1 to 1
+const wander = (t: number) => Math.sin(t * 0.83) * 0.5 + Math.sin(t * 1.97 + 1.3) * 0.3 + Math.sin(t * 4.1 + 2.1) * 0.2;
+const smooth = (from: number, to: number, dt: number, s: number) => from + (to - from) * (1 - Math.exp(-dt / s));
+
+/**
+ * The engine's load, 0 to 1, after `dt` more seconds: the pedal's share, full while the car gains speed or slides,
+ * easing to the cruise as it holds its speed, up a rise and down a dip, wandering a little at a cruise. Also leaves
+ * the revs' wander in `state.revsWander`.
+ */
+export function followLoad(state: EngineLoad, d: LoadInput, dt: number): number {
+  const C = CRUISE_LOAD;
+  const pedal = share(Math.abs(d.throttle));
+  const speed = Math.abs(d.speedMs);
+  if (state.lastSpeedMs !== null && dt > 0) {
+    state.accelMs2 = smooth(state.accelMs2, (speed - state.lastSpeedMs) / dt, dt, C.ACCEL_SMOOTH_S);
+    state.grade = smooth(state.grade, d.grade, dt, C.GRADE_SMOOTH_S);
+  }
+  state.lastSpeedMs = speed;
+  const pull =
+    d.isSliding || speed < C.MOVING_MS
+      ? 1
+      : share(state.accelMs2 / (C.PULL_FULL_SHARE * Math.max(0.1, d.fullAccelMs2)));
+  // how much of the load is a cruise rather than a pull: the slope and the wander are heard there
+  const cruising = 1 - pull;
+  const t = d.nowS + d.phaseS;
+  const target = share(pedal * (pull + cruising * (C.CRUISE + C.PER_GRADE * state.grade + C.WANDER_LOAD * wander(t))));
+  // the slow fall is only the cruise settling: a lifted foot is heard at once (the pedal has its own glide, in cars.ts)
+  const settled = dt > 0 ? smooth(state.load, target, dt, target > state.load ? C.RISE_S : C.FALL_S) : target;
+  state.load = Math.min(pedal, settled);
+  state.revsWander = pedal * cruising * C.WANDER_REVS * wander(t * 0.7 + 5);
+  return state.load;
+}
