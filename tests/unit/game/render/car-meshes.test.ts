@@ -138,6 +138,21 @@ describe("a two-wheeler's blob shadow (#299)", () => {
     expect(size.z).toBeLessThan(2.5);
   });
 
+  it("is lifted by the game's airtime off a lip, not by its drawn arc as well, its shadow on the ground (#117 part 3)", () => {
+    const tilt = new THREE.Quaternion(),
+      m = meshes(byEnd, { lift: () => 1, tilt: c => (c.T.twoWheel ? tilt : null), shift: () => null }),
+      bike = { ...car('crosser'), T: { suspension: {}, twoWheel: true } } as unknown as Car,
+      c = m.attach(bike, undefined),
+      shadow = blobs.at(-1)!;
+    m.placeCar(c);
+    expect(c.mesh.position.y).toBe(1); // on its own arc, off a crest
+    c.air = 0.5;
+    m.placeCar(c);
+    c.mesh.updateMatrixWorld(true);
+    expect(c.mesh.position.y).toBe(0.5); // off a lip: the game's air alone
+    expect(shadow.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(0.06, 5);
+  });
+
   it('stays under the bike in a wheelie, which turns about the rear tyre', () => {
     const tilt = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.6, 0, 0)),
       rear = new THREE.Vector3(0, 0, 0.74),
