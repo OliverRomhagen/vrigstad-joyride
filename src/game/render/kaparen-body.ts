@@ -7,16 +7,7 @@ import * as THREE from 'three';
 import { DEFAULT_HAIR, SKIN } from '#game/appearance-colours';
 import { INK_FLAG } from './ink-flag';
 import { blob, blobParts, boxGeo, type Person, paintMat } from './models';
-import {
-  type BodyBox,
-  type BodyPart,
-  BodyPartName,
-  type BodyPlan,
-  LookSlot,
-  type Paint,
-  paintedBoxes,
-  partOf,
-} from './person-body';
+import { type BodyBox, BodyPartName, type BodyPlan, LookSlot, type Paint, paintedBoxes, partOf } from './person-body';
 
 // his own colours, which no look changes: "black pirate camo" in olives and stone, lifted off the ink's black as the
 // people drafts' dark cloth is, and bone white, the colour nobody else in the village wears
@@ -39,12 +30,13 @@ function jollyRoger(x: number, y: number, z: number, w: number, dir: 1 | -1, pla
     at = (dz: number) => z + dir * dz;
   return [
     [0.16 * k, 0.13 * k, plate, x, y + 0.04 * k, at(0), BONE], // the skull
-    [0.1 * k, 0.05 * k, plate, x, y - 0.045 * k, at(0), BONE], // its jaw
+    // the jaw and the knuckles overlap the skull and the bar: 2 mm prouder, so the ink of one face never fights another's
+    [0.1 * k, 0.05 * k, plate, x, y - 0.045 * k, at(0.002), BONE], // its jaw
     ...[-1, 1].map((s): BodyBox => [0.045 * k, 0.045 * k, plate, x + s * 0.04 * k, y + 0.05 * k, at(0.004), BLACKENED]),
     [0.02 * k, 0.03 * k, plate, x, y + 0.005 * k, at(0.004), BLACKENED], // the nose
     [0.07 * k, 0.012 * k, plate, x, y - 0.045 * k, at(0.004), BLACKENED], // the teeth
     [0.3 * k, 0.035 * k, plate, x, y - 0.11 * k, at(0), BONE], // the crossed bones, as one bar,
-    ...[-1, 1].map((s): BodyBox => [0.035 * k, 0.07 * k, plate, x + s * 0.15 * k, y - 0.11 * k, at(0), BONE]), // knuckled
+    ...[-1, 1].map((s): BodyBox => [0.035 * k, 0.07 * k, plate, x + s * 0.15 * k, y - 0.11 * k, at(0.002), BONE]), // knuckled
   ];
 }
 const mirrored = (b: BodyBox): BodyBox[] => [b, [b[0], b[1], b[2], -b[3], b[4], b[5], b[6]]];
@@ -54,9 +46,10 @@ const mirrored = (b: BodyBox): BodyBox[] => [b, [b[0], b[1], b[2], -b[3], b[4], 
 const RIFLE_X = -0.2,
   RIFLE_Z = -0.29;
 const RIFLE: BodyBox[] = [
-  [0.05, 0.3, 0.12, RIFLE_X, 0.78, RIFLE_Z + 0.01, CAMO_OLIVE], // the stock,
-  [0.052, 0.08, 0.06, RIFLE_X, 0.86, RIFLE_Z + 0.04, '#6b4a30'], // worn through to the walnut
-  [0.055, 0.05, 0.13, RIFLE_X, 0.645, RIFLE_Z + 0.01, BLACKENED],
+  // the stock ends above 0.72 m, so it stays above the ground when he sits
+  [0.05, 0.22, 0.12, RIFLE_X, 0.86, RIFLE_Z + 0.01, CAMO_OLIVE], // the stock,
+  [0.052, 0.08, 0.06, RIFLE_X, 0.9, RIFLE_Z + 0.04, '#6b4a30'], // worn through to the walnut
+  [0.055, 0.04, 0.13, RIFLE_X, 0.74, RIFLE_Z + 0.01, BLACKENED],
   [0.05, 0.34, 0.07, RIFLE_X, 1.1, RIFLE_Z, SHIRT], // the action
   [0.06, 0.36, 0.07, RIFLE_X, 1.45, RIFLE_Z, CAMO_OLIVE], // the handguard, wrapped in strips
   [0.065, 0.05, 0.075, RIFLE_X, 1.36, RIFLE_Z, CAMO_STONE],
@@ -68,7 +61,7 @@ const RIFLE: BodyBox[] = [
   [0.058, 0.05, 0.058, RIFLE_X, 1.08, RIFLE_Z - 0.07, BLACKENED],
   [0.07, 0.025, 0.025, RIFLE_X - 0.05, 1.15, RIFLE_Z + 0.02, BONE], // the antler bolt
   [0.025, 0.05, 0.025, RIFLE_X - 0.08, 1.17, RIFLE_Z + 0.02, BONE],
-  ...[0.72, 1.6].map((y): BodyBox => [0.062, 0.03, 0.075, RIFLE_X, y, RIFLE_Z, TWINE]), // the sling's ties
+  ...[0.8, 1.6].map((y): BodyBox => [0.062, 0.03, 0.075, RIFLE_X, y, RIFLE_Z, TWINE]), // the sling's ties
 ];
 
 const BODY: BodyBox[] = [
@@ -81,13 +74,14 @@ const BODY: BodyBox[] = [
   [0.82, 0.16, 0.42, 0, 1.47, -0.01, CAMO_OLIVE], // the cape's mantle over his shoulders and arms,
   [0.2, 0.1, 0.012, -0.2, 1.47, 0.206, CAMO_BLACK], // camo patches on it
   [0.16, 0.08, 0.012, 0.22, 1.5, 0.206, CAMO_STONE],
-  [0.62, 0.8, 0.05, 0, 1.03, -0.2, CAMO_OLIVE], // the cape, to mid-thigh, clear of his swinging legs,
-  [0.2, 0.12, 0.05, -0.2, 0.6, -0.2, CAMO_OLIVE], // in a ragged hem
-  [0.16, 0.16, 0.05, 0.02, 0.58, -0.2, CAMO_OLIVE],
-  [0.18, 0.08, 0.05, 0.21, 0.62, -0.2, CAMO_OLIVE],
-  [0.22, 0.26, 0.012, 0.16, 0.8, -0.231, CAMO_DARK], // camo patches on the back
+  // The cape ends at his hips, its ragged hem too, everything above 0.72 m: lower, his legs would swing through it
+  // walking, and the sit emote, which lowers him 0.7 m, would sink it into the ground behind him.
+  [0.62, 0.66, 0.05, 0, 1.1, -0.2, CAMO_OLIVE], // the cape,
+  [0.2, 0.05, 0.05, -0.2, 0.755, -0.2, CAMO_OLIVE], // in a ragged hem
+  [0.16, 0.07, 0.05, 0.03, 0.755, -0.2, CAMO_OLIVE],
+  [0.22, 0.22, 0.012, 0.16, 0.92, -0.231, CAMO_DARK], // camo patches on the back
   [0.16, 0.2, 0.012, -0.18, 1.3, -0.231, CAMO_BLACK],
-  [0.14, 0.2, 0.012, -0.12, 0.76, -0.231, CAMO_STONE],
+  [0.14, 0.16, 0.012, -0.12, 0.88, -0.231, CAMO_STONE],
   ...jollyRoger(0.04, 1.1, -0.231, 0.3, -1), // the crew's skull, where the chase camera sees it
   [0.26, 0.28, 0.26, 0, 1.64, 0, S], // the head,
   ...mirrored([0.045, 0.03, 0.01, 0.06, 1.665, 0.133, '#1d1d1d']), // eyes, squinting
@@ -135,17 +129,23 @@ const PAINT: Paint = { shirt: SHIRT, pants: CAMO_DARK, hair: DEFAULT_HAIR, skin:
 /** Kaparen as the player's model: a body, and arms and legs that swing from their pivots, as personParts gives the box
  * person with its arms. Built once, for the player only, so nothing here is cached. */
 export function kaparenParts(castsShadow: boolean): Person {
-  const part = (name: BodyPartName) => partOf(KAPAREN, name),
-    mesh = (p: BodyPart) => {
-      const m = new THREE.Mesh(boxGeo(paintedBoxes([p], PAINT)), paintMat);
-      m.position.set(...p.pivot);
+  const geometry = (name: BodyPartName) => boxGeo(paintedBoxes([partOf(KAPAREN, name)], PAINT)),
+    // both legs are the same boxes, and both arms: one geometry each pair, as personParts shares them
+    shared = {
+      [BodyPartName.BODY]: geometry(BodyPartName.BODY),
+      leg: geometry(BodyPartName.LEFT_LEG),
+      arm: geometry(BodyPartName.LEFT_ARM),
+    },
+    mesh = (name: BodyPartName, geo: THREE.BufferGeometry) => {
+      const m = new THREE.Mesh(geo, paintMat);
+      m.position.set(...partOf(KAPAREN, name).pivot);
       m.castShadow = castsShadow;
       return m;
     };
   const g = new THREE.Group() as Person,
-    body = mesh(part(BodyPartName.BODY)),
-    legs = [mesh(part(BodyPartName.LEFT_LEG)), mesh(part(BodyPartName.RIGHT_LEG))],
-    arms = [mesh(part(BodyPartName.LEFT_ARM)), mesh(part(BodyPartName.RIGHT_ARM))];
+    body = mesh(BodyPartName.BODY, shared[BodyPartName.BODY]),
+    legs = [mesh(BodyPartName.LEFT_LEG, shared.leg), mesh(BodyPartName.RIGHT_LEG, shared.leg)],
+    arms = [mesh(BodyPartName.LEFT_ARM, shared.arm), mesh(BodyPartName.RIGHT_ARM, shared.arm)];
   g.add(body, ...legs, ...arms);
   g.legs = legs;
   g.arms = arms;

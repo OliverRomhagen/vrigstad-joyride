@@ -16,6 +16,11 @@ describe('Kaparen', () => {
       expect(partOf(KAPAREN, name).pivot).toEqual(partOf(BOX_PERSON, name).pivot);
   });
 
+  it('keeps his body above 0.7 m, so the sit emote, which lowers him that far, sinks nothing into the ground', () => {
+    const lowest = Math.min(...partOf(KAPAREN, BodyPartName.BODY).boxes.map(b => b[4] - b[1] / 2));
+    expect(lowest).toBeGreaterThan(0.7);
+  });
+
   it('takes nothing from the look but his skin: every other box keeps its own colour', () => {
     const fromLook = KAPAREN.flatMap(p => p.boxes.map(b => b[6])).filter(paint => !paint.startsWith('#'));
     expect(new Set(fromLook)).toEqual(new Set([LookSlot.SKIN]));
