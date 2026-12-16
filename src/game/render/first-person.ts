@@ -128,7 +128,10 @@ export class FirstPerson {
   update() {
     const { camera, player, view, shadowCamera } = this.g;
     if (!this.on) {
-      this.zoomSwitch.resetOut(); // a pinch from before a car or a house doesn't count once you are back on foot
+      // a pinch out from before a car or a house doesn't count once you are back on foot. Away from your feet a pinch in
+      // goes too: the driver's view takes a car's zooms before this does (main.ts), so zoom() can't forget it itself
+      if (this.onFoot) this.zoomSwitch.resetOut();
+      else this.zoomSwitch.reset();
       this.pitch = 0; // and you step out of one looking level, not at the tilt you had before
       if (this.isHiding) {
         setLayer(player.mesh, 0, player.mesh.blob);
