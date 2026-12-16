@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUILT_IN_MACROS } from '#game/built-in-macros';
+import { BUILT_IN_MACROS, MODES } from '#game/built-in-macros';
 import { choice, command } from '#game/command-args';
 import { type Call, Commands, REFUSAL, reloading, splitLines } from '#game/commands';
 import { makeClock, makePace, registerDayCommands } from '#game/day-cycle';
@@ -221,6 +221,18 @@ describe('built-in macros', () => {
       expect(splitLines(m.lines).length).toBeGreaterThan(0);
       expect(m.help).not.toContain('\n');
     }
+  });
+
+  it('keep every mode a link may name: release notes link to them, so a name never goes away', () => {
+    // add a mode here when one is added; never take one out
+    expect(MODES).toEqual(expect.arrayContaining(['hagabanan']));
+  });
+
+  it('leave a mode on the page it starts, and the browser as it was: no line of one reloads or saves', () => {
+    // a mode's lines run as a script, past the hook that refuses these from a link, for anyone who opens its link
+    for (const m of BUILT_IN_MACROS.filter(b => b.showcase))
+      for (const line of splitLines(m.lines))
+        expect(line, m.name).not.toMatch(/^(url|lab|settings|macro\s+(add|remove))\b/i);
   });
 
   it('run to the end against the real commands, so renaming a command or one of its words fails here', () => {

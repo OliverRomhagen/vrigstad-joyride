@@ -327,8 +327,11 @@ order and shows each line's answer; `macro list` (or `macro` alone) shows them, 
   still to build (#360).
 - **A built-in in a link:** `?dev&cmd=macro hagabanan` runs one at Start (step 7). `hagabanan` puts you on the
   motocross at the track's start gate, for a preview of anything at Hagabanan.
-- Not built: macros with arguments (`macro goto <place>`), sharing your own between browsers, and a link that starts
-  one for a player, without `?dev`.
+- **Modes** are the built-ins marked `showcase`: `?mode=hagabanan` runs one at Start for any player, without `?dev`,
+  before any `?cmd=` lines. It runs only a mode, never typed lines or your own macros, and stays in the address, so a
+  reload starts the same mode; so a mode never loads the page itself. Release notes link to modes (#1516), so a mode's
+  name never changes or goes away. A `feat` PR that adds something to try brings one (AGENTS.md, Workflow).
+- Not built: macros with arguments (`macro goto <place>`), and sharing your own between browsers.
 
 ### Commands that take time
 

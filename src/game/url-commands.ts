@@ -9,6 +9,7 @@ import { DetailLevel } from '#world/mesh/tree-models';
 import { VegetationQuality } from '#world/mesh/vegetation-renderer';
 import { PlaceSetting } from './audio/place';
 import { SpaceSetting } from './audio/space';
+import { MODES } from './built-in-macros';
 import { LightsMode } from './car-lamps';
 import { num } from './command-args';
 import { type Commands, reloading, UsageError } from './commands';
@@ -90,6 +91,7 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
     { key: 'seed', help: 'the trisslott seed: a whole number' },
     { key: 'capture', help: 'the camera hook the trailer rig uses, with any value' },
     { key: 'cmd', help: 'with dev, console lines to run once at Start, split on ;' },
+    { key: 'mode', values: MODES, help: 'start in a mode, for any player: a showcase macro run at Start' },
     // the pause menu's settings, under their ids: for this visit, not saved (src/game/settings.svelte.ts)
     ...Object.values(SETTINGS).map(s =>
       s.kind === SettingKind.TOGGLE
