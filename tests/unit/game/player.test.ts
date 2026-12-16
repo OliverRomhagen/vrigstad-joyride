@@ -18,7 +18,7 @@ import {
 import { specFor } from '#game/sim/vehicle-spec';
 import type { WorldBounds } from '#world/data';
 
-const you = (x = 0, z = 0): PlayerState => ({ x, z, y: 0, vy: 0, floor: 0, h: 0, speed: 0, phase: 0 });
+const you = (x = 0, z = 0): PlayerState => ({ x, z, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0 });
 const car = (x: number, z: number, mode: CarMode = CarMode.PARKED, h = 0, v = 0) => ({ x, z, h, v, mode });
 const onFoot = { run: false, wet: false, still: false };
 // walks `secs` in 10 ms frames
@@ -184,11 +184,22 @@ describe('player', () => {
     }
   });
 
+  it('records the speed you land at, exactly, whatever the frame rate: a hop comes down as fast as it went up', () => {
+    for (const dt of [1 / 30, 1 / 144, 1 / 15]) {
+      const p = you();
+      hop(p, dt, true);
+      while (p.y > 0) hop(p, dt, false);
+      expect(p.landedMs).toBeCloseTo(-5.2, 6);
+    }
+  });
+
   it('stands you on the ground, out of a jump', () => {
     const p = you();
     hop(p, 0.1, true);
+    while (p.y > 0) hop(p, 0.1, false);
+    hop(p, 0.1, true);
     standAt(p, 5, 6);
-    expect(p).toMatchObject({ x: 5, z: 6, y: 0, vy: 0 });
+    expect(p).toMatchObject({ x: 5, z: 6, y: 0, vy: 0, landedMs: 0 });
   });
 });
 

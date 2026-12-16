@@ -176,6 +176,14 @@ describe('your cat rides along', () => {
     });
   }
 
+  it("doesn't board a two-wheeler", () => {
+    const { c, cat, car, player } = getIn('crosser');
+    car.T = { twoWheel: true };
+    run(c, player, 3);
+    expect(cat.ride).toBeNull();
+    expect(car.cat).toBeFalsy();
+  });
+
   it('gets out when you do, and follows you again', () => {
     const { c, cat, car, player, drive } = getIn('volvo');
     run(c, player, 3);
@@ -711,6 +719,16 @@ describe('your cat and Bulten', () => {
       run(t.c, t.player, 10);
     }
     expect(hid).toBe(true);
+  });
+
+  it("doesn't hide under a two-wheeler: a bike has no underside", () => {
+    const t = yours();
+    t.drive.cars.push({ type: 'crosser', x: -3, z: 0, h: 0, v: 0, mode: CarMode.PARKED, T: { twoWheel: true } });
+    for (let i = 0; i < 30; i++) {
+      t.c.scare(DOG);
+      expect(t.cat.state).not.toBe('under');
+      run(t.c, t.player, 10);
+    }
   });
 
   it("doesn't hide under a car someone drives", () => {
