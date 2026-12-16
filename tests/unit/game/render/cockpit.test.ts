@@ -4,6 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ClippingGroup } from 'three/webgpu';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { ZOOM_MAX, ZOOM_MIN } from '#game/render/camera-rig';
 import type { RenderedCar } from '#game/render/car-meshes';
 import { Cockpit, type CockpitDeps, needleAngle } from '#game/render/cockpit';
 import { DECAL_NODE } from '#game/render/paint-decals';
@@ -34,7 +35,7 @@ function volvo(h = 0, x = 0, z = 0) {
   mesh.add(fallback, root);
   mesh.position.set(x, 0, z);
   mesh.rotation.y = -h;
-  const car = { mesh, body: fallback, st: 0, type: 'volvo', x, z, h } as unknown as RenderedCar;
+  const car = { mesh, body: fallback, st: 0, type: 'volvo', x, z, h, T: {} } as unknown as RenderedCar;
   return { car, sprung, body };
 }
 
@@ -46,7 +47,7 @@ function cockpit(
 ) {
   const camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.8, 4200);
   const game = { inCar, pcar: car };
-  const view = { lookOff: 0, camPitch: 0.34 };
+  const view = { lookOff: 0, camPitch: 0.34, zoom: 1 };
   const renderer = { localClippingEnabled: false };
   const profiles = {
     volvo: {
@@ -84,7 +85,7 @@ const inFrameOf = (o: THREE.Object3D, p: THREE.Vector3) => {
   return p.clone().applyMatrix4(o.matrixWorld.clone().invert());
 };
 
-describe('Cockpit (the driver’s view, lab: cockpit)', () => {
+describe('Cockpit (the driver’s view)', () => {
   it('puts the camera in the driver’s seat, left of the middle, between the belt line and the roof', () => {
     const { car, sprung } = volvo();
     const { k, camera } = cockpit(car);
@@ -426,6 +427,73 @@ describe('Cockpit (the driver’s view, lab: cockpit)', () => {
       if (o instanceof THREE.Mesh && o.geometry instanceof THREE.TorusGeometry) ring = o;
     });
     expect(ring?.parent?.rotation.z).toBeLessThan(-1); // seen from the seat, behind it: clockwise
+  });
+
+  describe('zoom', () => {
+    const notch = Math.exp(100 * 0.0015); // a wheel notch is about 100 px (input.ts)
+
+    it('enters the seat on a zoom in past the closest camera, and leaves it on a zoom out', () => {
+      const { car } = volvo();
+      const { k, view } = cockpit(car);
+      view.zoom = ZOOM_MIN * 1.2;
+      expect(k.zoom(1 / notch)).toBe(false); // the camera still has room to come closer: it takes the zoom
+      view.zoom = ZOOM_MIN;
+      expect(k.zoom(1 / notch)).toBe(true);
+      k.update();
+      expect(k.inside).toBe(true);
+      expect(k.zoom(notch)).toBe(true);
+      k.update();
+      expect(k.inside).toBe(false);
+      expect(view.zoom).toBeCloseTo(ZOOM_MIN * notch); // back behind, a notch out from the closest
+    });
+
+    it('lets a zoom out at the closest camera go on to the camera, and takes a pinch’s jitter without switching', () => {
+      const { car } = volvo();
+      const { k, view } = cockpit(car);
+      view.zoom = ZOOM_MIN;
+      expect(k.zoom(1.2)).toBe(false);
+      expect(k.zoom(0.99)).toBe(true); // at the closest, a zoom in is taken, though too small to enter yet
+      k.update();
+      expect(k.inside).toBe(false);
+      k.toggle();
+      k.update();
+      expect(k.inside).toBe(true);
+      expect(k.zoom(1.02)).toBe(true);
+      expect(k.zoom(1.02)).toBe(true);
+      k.update();
+      expect(k.inside).toBe(true); // a hair either side of 1 doesn't leave
+      expect(k.zoom(Math.exp(900 * 0.0015))).toBe(true); // a fast spin leaves, within the camera's limit
+      expect(view.zoom).toBe(ZOOM_MAX);
+    });
+
+    it('goes back to the distance V entered from, not the closest camera', () => {
+      const { car } = volvo();
+      const { k, view } = cockpit(car);
+      view.zoom = 1.5;
+      k.toggle();
+      expect(k.zoom(notch)).toBe(true);
+      expect(view.zoom).toBe(1.5);
+    });
+
+    it('leaves the zoom and V to the rest of the game on the motocross bike, which has no seat to look from', () => {
+      const { car } = volvo();
+      (car as { T: { twoWheel?: true } }).T = { twoWheel: true };
+      const { k, view } = cockpit(car);
+      view.zoom = ZOOM_MIN;
+      expect(k.offered).toBe(false);
+      expect(k.zoom(1 / notch)).toBe(false);
+      k.toggle();
+      k.update();
+      expect(k.inside).toBe(false);
+      expect(k.zoom(1 / notch)).toBe(false); // V armed nothing that would swallow the next zoom
+    });
+
+    it('leaves the zoom to the rest of the game on foot', () => {
+      const { car } = volvo();
+      const { k, view } = cockpit(car, false);
+      view.zoom = ZOOM_MIN;
+      expect(k.zoom(1 / notch)).toBe(false);
+    });
   });
 
   it('leaves the camera alone on foot, and while the view is behind the car', () => {

@@ -17,6 +17,7 @@ import type { Emoting } from './emotes';
 import type { Health } from './health';
 import type { PlayerState } from './player';
 import type { RapierLabState } from './rapier-lab';
+import type { BikeRider } from './render/bike-rider';
 import type { GpuBackend } from './render/gpu-backend';
 import type { Sky } from './render/sky';
 import type { StreetLights } from './render/street-lights';
@@ -34,7 +35,8 @@ export interface TestHookDeps {
   readonly mapOpen: boolean; // the map over the game is shown (#707)
   readonly inventoryOpen: boolean; // the inventory screen is shown (#713)
   readonly waypoint: { x: number; z: number } | null; // the spot set on the map, or none
-  readonly cockpit: boolean; // the camera is in the driver's seat (lab: cockpit, #473)
+  readonly cockpit: boolean; // the camera is in the driver's seat (#473)
+  readonly rider: BikeRider['state']; // you on the motocross bike: getting on, riding, off, and how high it flies (#299)
   readonly firstPerson: boolean; // the camera is at your eyes on foot
   readonly styled: boolean; // frames are drawn through the cel-shaded style (#206): on unless the player turned it off in Graphics
   readonly remotePlayers: number | null; // other players shown (lab: multiplayer); null until its code has loaded
@@ -47,7 +49,12 @@ export interface TestHookDeps {
     readonly voices: number;
     readonly started: number;
     readonly walls: { readonly leftM: number; readonly rightM: number };
-  }; // the audio context's state ('none' until Start makes it), the voices playing, the sounds started so far (src/game/audio/player.ts), and the nearest house on each side that sound comes back off (Infinity with none in range)
+    readonly ambience: {
+      readonly around: { readonly water: number; readonly trees: number; readonly built: number };
+      readonly playing: readonly string[];
+    };
+    readonly steps: number;
+  }; // the audio context's state ('none' until Start makes it), the voices playing, the sounds started so far (src/game/audio/player.ts), the nearest house on each side that sound comes back off (Infinity with none in range), what is around the camera with the ambient beds playing there (src/game/audio/ambience-sound.ts), and the footsteps and landings that started a sound (src/game/audio/step-sound.ts)
   readonly stars: number;
   readonly cats: number;
   readonly ownCat: boolean;
@@ -270,6 +277,7 @@ export function installTestHook(g: TestHookDeps) {
         paused: game.paused,
         lab: g.labs,
         cockpit: g.cockpit,
+        rider: g.rider,
         firstPerson: g.firstPerson,
         styled: g.styled,
         remotePlayers: g.remotePlayers,
@@ -335,6 +343,7 @@ export function installTestHook(g: TestHookDeps) {
         remoteCars: cars.filter(c => c.mode === CarMode.REMOTE).map(c => ({ x: c.x, z: c.z })),
         startGapM,
         lift: g.lift && { x: g.lift.x, z: g.lift.z, inX: g.lift.inX, inZ: g.lift.inZ },
+        bike: (b => (b ? { x: b.x, z: b.z } : null))(cars.find(c => c.T.twoWheel && c.mode === CarMode.PARKED)), // the motocross bike parked by Torget (#299), null once ridden off
         forSale: cars.filter(c => c.saleKr).map(c => ({ x: c.x, z: c.z, h: c.h, kr: c.saleKr })), // Skroten's lot
         traffic: cars.filter(c => c.mode === CarMode.AI).map(c => ({ type: c.type, vehicle: vehicleVisuals.state(c) })),
         clouds: skyDome.state(),
