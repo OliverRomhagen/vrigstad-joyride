@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { BuildingIndex } from '../../../src/world/buildings';
-import { LandUse, RoadClass, WaterwayKind, type WorldData } from '../../../src/world/data';
-import { Heightfield } from '../../../src/world/heightfield';
-import { RoadNetwork } from '../../../src/world/roads';
+import { BuildingIndex } from '#world/buildings';
+import { LandUse, RoadClass, WaterwayKind, type WorldData } from '#world/data';
+import { Heightfield } from '#world/heightfield';
+import { RoadNetwork } from '#world/roads';
 import {
   placeVegetation,
   TEMPLATES,
@@ -12,8 +12,8 @@ import {
   type VegetationInput,
   VegetationKind,
   VegetationPriority,
-} from '../../../src/world/vegetation';
-import { Water } from '../../../src/world/water';
+} from '#world/vegetation';
+import { Water } from '#world/water';
 import { makeValley, square } from './fixture';
 
 // Torget's label at (-60, -120): no road draws it, so it is the fallback circle round the label. A river runs along
