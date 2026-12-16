@@ -12,7 +12,9 @@ export const PanelId = {
   MENU_PLATE: 'menu-plate',
   GARAGE: 'garage',
   BUILD: 'build',
+  LOOK: 'look',
   INVENTORY: 'inventory',
+  TUNE: 'tune',
 } as const;
 export type PanelId = (typeof PanelId)[keyof typeof PanelId];
 

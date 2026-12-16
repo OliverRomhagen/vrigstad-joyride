@@ -399,6 +399,52 @@ describe('SoundPlayer', () => {
     expect(player.play('door')).not.toBeNull();
   });
 
+  // the place's beds read these three to start only into a free voice, never over the console's audition of
+  // themselves, and to come back at once after sound is switched off and on, rather than waiting as after a voice taken
+  it('has room only with a voice free, counting a loop that is fading out until it ends', () => {
+    const { ctx, player } = playerOf({ hum: drone(PRIORITY.AMBIENT), buzz: drone(PRIORITY.AMBIENT) }, 2);
+    player.unlock();
+    expect(player.hasRoom).toBe(true);
+    const hum = player.play('hum');
+    expect(player.hasRoom).toBe(true);
+    player.play('buzz');
+    expect(player.hasRoom).toBe(false);
+
+    hum?.stop();
+    expect(player.hasRoom).toBe(false);
+    ctx.endSources();
+    expect(player.hasRoom).toBe(true);
+  });
+
+  it('says a sound is playing while a voice of it plays, fading out or not, and by its id only', () => {
+    const { ctx, player } = playerOf({ hum: drone(PRIORITY.AMBIENT), buzz: drone(PRIORITY.AMBIENT) });
+    player.unlock();
+    expect(player.isPlaying('hum')).toBe(false);
+    const hum = player.play('hum');
+    expect(player.isPlaying('hum')).toBe(true);
+    expect(player.isPlaying('buzz')).toBe(false);
+
+    hum?.stop();
+    expect(player.isPlaying('hum')).toBe(true);
+    ctx.endSources();
+    expect(player.isPlaying('hum')).toBe(false);
+  });
+
+  it('counts each time sound is switched off, and not a voice taken for one that matters more', () => {
+    const { player } = playerOf({ bed: drone(PRIORITY.AMBIENT), engine: drone(PRIORITY.OWN_ACTION) }, 1);
+    player.unlock();
+    player.play('bed');
+    expect(player.play('engine')).not.toBeNull(); // takes the bed's voice
+    expect(player.isPlaying('bed')).toBe(false);
+    expect(player.timesSwitchedOff).toBe(0);
+
+    player.enabled = false;
+    player.enabled = true;
+    expect(player.timesSwitchedOff).toBe(1);
+    player.enabled = true; // already on: not switched off again
+    expect(player.timesSwitchedOff).toBe(1);
+  });
+
   it('stops a loop through what play gives back', () => {
     const { ctx, player } = playerOf({ hum: drone(PRIORITY.OWN_ACTION) });
     player.unlock();

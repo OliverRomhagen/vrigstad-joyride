@@ -1,7 +1,7 @@
 // The cars' numbers in the tunables registry (#217): the driving model (DRIVING in cars.ts), the steering lock (STEERING
 // in handling.ts), each car type's speed and response (vehicle-spec.ts) and Plåt-Pelle's upgrades (upgrades.ts). The first slice of #217; other areas follow.
 // Pure: no DOM, no three.js.
-import { DRIVING } from '../cars';
+import { DRIVING } from '#game/cars';
 import { STEERING } from './handling';
 import type { TunableSpec, Tunables } from './tunables';
 import { UPGRADES } from './upgrades';
@@ -20,6 +20,13 @@ export function registerCarTunables(t: Tunables): void {
     },
     GRIP: { name: 'grip', unit: '1/s', min: 0.5, max: 50, help: 'how fast the line of travel follows the nose' },
     DRIFT_GRIP: { name: 'drift-grip', unit: '1/s', min: 0.1, max: 20, help: 'the same, in a drift' },
+    LAT_MAX_MS2: {
+      name: 'max-sideways-accel',
+      unit: 'm/s²',
+      min: 3,
+      max: 30,
+      help: 'the most sideways pull in a turn, before the car takes a wider line',
+    },
     DRIFT_YAW: { name: 'drift-yaw', unit: '×', min: 0.5, max: 4, help: 'how much faster the nose turns in a drift' },
     DRIFT_MAX_SLIP: {
       name: 'drift-max-slip',
@@ -79,6 +86,13 @@ export function registerCarTunables(t: Tunables): void {
       help: 'of full lock a flat tyre steers towards its side',
     },
     FLAT_TOP: { name: 'flat-top-speed', unit: '×', min: 0.1, max: 1, help: 'top speed with a flat tyre' },
+    DIRT_SHARE: {
+      name: 'dirt-top-speed',
+      unit: 'share',
+      min: 0,
+      max: 1,
+      help: "of the way from the off-road top speed to the road's, on the raceway dirt",
+    },
   });
   t.addFields('steering', STEERING, {
     MAX_LOCK_RAD: {

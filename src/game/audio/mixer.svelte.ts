@@ -67,14 +67,20 @@ export class Mixer {
     [BUS.AMBIENCE]: new Strip(),
     [BUS.UI]: new Strip(),
   };
-  /** where the world's buses are heard: everything but the menus comes back off the houses near you */
+  /** where the world's buses are heard: everything but the menus and the place's beds comes back off the houses near you */
   readonly space = new Space();
   /** the driver's seat: the world through the car's body, ahead of the space */
   readonly cabin = new Cabin();
+  /**
+   * the driver's seat for the place's beds, which skip the space: a bed is the place itself, its own space in it (the
+   * wood's echo), and the houses' echo on it would be a second copy of the place, panned to a wall
+   */
+  private readonly placeCabin = new Cabin();
   private inputByBus: Record<Bus, GainNode> | null = null;
 
   /**
-   * Makes the nodes in `ctx`: the world's buses through the cabin and the space into the master, the menus' straight into it, and
+   * Makes the nodes in `ctx`: the world's buses through the cabin and the space into the master, the ambience bus through
+   * a cabin of its own straight into it, the menus' straight into it, and
    * the master through the limiter to the speakers, or to `destination` when one is given (the studio meters the mix).
    */
   connect(ctx: BaseAudioContext, destination: AudioNode = ctx.destination) {
@@ -91,8 +97,10 @@ export class Mixer {
     const master = this.master.connect(ctx, headroom);
     const inputs = {} as Record<Bus, GainNode>;
     const world = this.cabin.connect(ctx, this.space.connect(ctx, master));
+    const place = this.placeCabin.connect(ctx, master);
     // the menus are no place in the village: they play straight into the master
-    for (const bus of Object.values(BUS)) inputs[bus] = this.buses[bus].connect(ctx, bus === BUS.UI ? master : world);
+    const into = (bus: Bus) => (bus === BUS.UI ? master : bus === BUS.AMBIENCE ? place : world);
+    for (const bus of Object.values(BUS)) inputs[bus] = this.buses[bus].connect(ctx, into(bus));
     this.inputByBus = inputs;
   }
 
@@ -102,6 +110,7 @@ export class Mixer {
   }
   set inside(on: boolean) {
     this.cabin.inside = on;
+    this.placeCabin.inside = on;
     this.space.inside = on;
   }
 

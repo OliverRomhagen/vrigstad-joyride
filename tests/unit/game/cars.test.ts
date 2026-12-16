@@ -43,6 +43,7 @@ function fleet(
   world: Partial<WorldData> = { r: [MAIN_ROAD] },
   canPark = (_x: number, _z: number) => true,
   boundariesTouching = (_x: number, _z: number, _r: number) => 0,
+  onTrack?: (x: number, z: number) => boolean,
 ) {
   const data = makeWorld({ bounds: centred(SIZE_M), ...world });
   const roads = new RoadNetwork(data, { heightAt: () => 0 });
@@ -62,6 +63,7 @@ function fleet(
   const player = { x: 0, z: -800 };
   const cars: Fleet = new Fleet({
     roads,
+    onTrack,
     buildings: new BuildingIndex(data),
     water: new Water(data, roads),
     bounds: centred(SIZE_M),
@@ -220,6 +222,23 @@ describe('drive', () => {
     expect(c.v).toBeLessThanOrEqual(c.T.max * c.T.off);
   });
 
+  it("tops out between the off-road and the road's speed on the raceway dirt", () => {
+    const { cars } = fleet(undefined, undefined, undefined, () => true);
+    const c = car('volvo', 300, 800, 0, CarMode.PLAYER);
+    driveFor(cars, c, 30, 1, 0, false);
+    const dirtTop = c.T.max * (c.T.off + (1 - c.T.off) * DRIVING.DIRT_SHARE);
+    expect(c.v).toBeLessThanOrEqual(dirtTop);
+    expect(c.v).toBeGreaterThan(dirtTop * 0.95);
+    expect(c.v).toBeGreaterThan(c.T.max * c.T.off); // faster than on grass
+  });
+
+  it('keeps the road speed on a road over the raceway dirt', () => {
+    const { cars } = fleet(undefined, undefined, undefined, () => true);
+    const c = car('volvo', 0, 800, 0, CarMode.PLAYER);
+    driveFor(cars, c, 20, 1, 0, false);
+    expect(c.v).toBeGreaterThan(c.T.max * (c.T.off + (1 - c.T.off) * DRIVING.DIRT_SHARE)); // the road wins over the dirt
+  });
+
   it('brakes to a stop', () => {
     const { cars } = fleet();
     const c = car('volvo', 0, 800, 0, CarMode.PLAYER);
@@ -237,6 +256,20 @@ describe('drive', () => {
     cars.drive(police, 0, 1, true, DT);
     expect(you.drift).toBe(1);
     expect(police.drift).toBe(0);
+  });
+
+  it('caps the sideways pull of a full-lock turn at speed, but only for the player', () => {
+    const { cars } = fleet();
+    const you = car('volvo', 0, 800, 0, CarMode.PLAYER),
+      police = car('polis', 0, 600, 0, CarMode.POLICE);
+    you.v = police.v = 40;
+    for (let t = 0; t < 1; t += DT) {
+      you.v = police.v = 40; // hold the speed, so only the turn differs
+      cars.drive(you, 0, 1, false, DT, true);
+      cars.drive(police, 0, 1, false, DT);
+    }
+    expect(Math.abs(you.yr)).toBeLessThanOrEqual(DRIVING.LAT_MAX_MS2 / you.v + 1e-9);
+    expect(Math.abs(police.yr)).toBeGreaterThan(DRIVING.LAT_MAX_MS2 / police.v);
   });
 
   it('slides a motocross bike less sideways than a car, and still charges its mini-turbo (#299)', () => {

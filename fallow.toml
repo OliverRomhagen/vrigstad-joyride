@@ -101,6 +101,7 @@ patterns = [
   "src/game/coords-line.ts",
   "src/game/pickadoll.ts",
   "src/game/garage-hud.ts",
+  "src/game/look-builder-hud.ts",
   "src/game/settings.svelte.ts",
   "src/game/panels.svelte.ts",
   "src/game/inventory-screen.svelte.ts",
