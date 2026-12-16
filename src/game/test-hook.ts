@@ -48,7 +48,11 @@ export interface TestHookDeps {
     readonly voices: number;
     readonly started: number;
     readonly walls: { readonly leftM: number; readonly rightM: number };
-  }; // the audio context's state ('none' until Start makes it), the voices playing, the sounds started so far (src/game/audio/player.ts), and the nearest house on each side that sound comes back off (Infinity with none in range)
+    readonly ambience: {
+      readonly around: { readonly water: number; readonly trees: number; readonly built: number };
+      readonly playing: readonly string[];
+    };
+  }; // the audio context's state ('none' until Start makes it), the voices playing, the sounds started so far (src/game/audio/player.ts), the nearest house on each side that sound comes back off (Infinity with none in range), and what is around the camera with the ambient beds playing there (src/game/audio/ambience-sound.ts)
   readonly stars: number;
   readonly cats: number;
   readonly ownCat: boolean;

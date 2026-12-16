@@ -440,7 +440,13 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#intro')).toBeHidden();
     expect(await state(page)).toMatchObject({ started: true, styled: true }); // cel-shaded with no flag (#206)
     // Start's own click makes the audio context and is the first sound: nothing hears it here, so the hook says it started
-    await expect.poll(async () => (await state(page)).sound).toMatchObject({ context: 'running', started: 1 });
+    await expect.poll(async () => (await state(page)).sound).toMatchObject({ context: 'running' });
+    // the place's own sound starts with the game: at Torget, the wind past the houses (#131). Torget's start reads about
+    // half built up, so the wind's presence there is about 0.19, well over its 0.04 start
+    await expect.poll(async () => (await state(page)).sound.ambience.playing).toContain('ambience-wind');
+    // and Start's click is the only other sound started: a doubled click would show here
+    const { started, ambience } = (await state(page)).sound;
+    expect(started - ambience.playing.length).toBe(1);
     await expect(page.locator('#toast')).toContainText('Find a car'); // only Start shows this
     await expect(page.locator('#sign')).toBeVisible();
     await expect(page.locator('#street')).toContainText('Torget');
@@ -683,8 +689,14 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#dmg')).toHaveAttribute('aria-valuenow', '0'); // the car's damage bar, empty
     const s = await state(page);
     expect(s).toMatchObject({ inCar: true, car: 'volvo', carDmg: 0 });
-    // its engine is running: the one voice that plays on, where the menus' clicks are over in a moment (#580)
-    await expect.poll(async () => (await state(page)).sound.voices).toBe(1);
+    // its engine is running: the one voice that plays on besides the place's own beds, where the menus' clicks are over
+    // in a moment (#580)
+    await expect
+      .poll(async () => {
+        const { voices, ambience } = (await state(page)).sound;
+        return voices - ambience.playing.length;
+      })
+      .toBe(1);
     // a neighbour sees a parked car taken on rnd() < 0.35, so whether this one does depends on how many rolls the world
     // took before it: any change to world generation can flip it (AGENTS.md rule 5). A carjack would be a star for
     // sure, but getInVolvo already made sure the car was a parked one.
