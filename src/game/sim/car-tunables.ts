@@ -28,6 +28,13 @@ export function registerCarTunables(t: Tunables): void {
       max: 1,
       help: 'share of the grip a car keeps on the raceway dirt',
     },
+    LAT_MAX_MS2: {
+      name: 'max-sideways-accel',
+      unit: 'm/s²',
+      min: 3,
+      max: 30,
+      help: 'the most sideways pull in a turn, before the car takes a wider line',
+    },
     DRIFT_YAW: { name: 'drift-yaw', unit: '×', min: 0.5, max: 4, help: 'how much faster the nose turns in a drift' },
     DRIFT_MAX_SLIP: {
       name: 'drift-max-slip',
