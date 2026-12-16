@@ -19,7 +19,7 @@ export const AppearancePart = {
   BOTTOM: 'bottom',
   HAT: 'hat',
 } as const;
-type AppearancePart = (typeof AppearancePart)[keyof typeof AppearancePart];
+export type AppearancePart = (typeof AppearancePart)[keyof typeof AppearancePart];
 
 // Frozen, so nothing can add an option to the set that parseAppearance accepts.
 export const PART_OPTIONS = Object.freeze({
