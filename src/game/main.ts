@@ -673,12 +673,14 @@ debugOverlay?.registerCommands(commands);
 registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(dayClock, sky)); streetLights.land(lightLevel(dayClock, lightsMode), game.clockS); });   // time <hour>: the lamps land lit or dark at once, as a paused game's lamps can't strike
 
 // ---------- the menu: Esc or the Menu button stops the game and shows its tabs (src/game/pause-menu.ts, #1471) ----------
-const pause = new PauseMenu({ root: $('pause'), tabsEl: $('menu-tabs'), panelsEl: $('menu-panels'), canvas, behind: [$('ui'), $('kmenu')], game, get input() { return input; }, panels, storage: () => localStorage });
+const pause = new PauseMenu({ root: $('pause'), tabsEl: $('menu-tabs'), panelsEl: $('menu-panels'), titleEl: $('menu-title'), subtitleEl: $('menu-subtitle'), canvas, behind: [$('ui'), $('kmenu')], game, get input() { return input; }, panels, storage: () => localStorage });
 // Play: Resume, back to Torget, and the counts that left the HUD; on touch the Pets plate too, closing the menu as it opens the pets
-pause.addTab({ id: MenuTab.PLAY, title: 'Play', icon: PlayIcon, mount: el => { mount(PlayPanel, { target: el, props: { tabs: pause.tabs, counts: playCounts,
-  status: () => ({ where: hud.street, time: hud.clockLabel, stars: wanted.stars, hasPets: !!colony.owned }),
-  resume: pause.resume, backToTorget: () => { pause.resume(); actions.backToTorget(); },
-  openPets: coarse ? () => { pause.resume(); $('pets').click(); } : null } }); } });   // on touch the Pets plate folds into Play (index.html hides it there)
+// Play: where you are and how you stand in its header line, this run's counts, and where you can go
+pause.addTab({ id: MenuTab.PLAY, title: 'Play', icon: PlayIcon,
+  subtitle: () => [hud.street, hud.clockLabel, wanted.stars ? `Wanted, ${wanted.stars} ${wanted.stars === 1 ? 'star' : 'stars'}` : 'Not wanted'].join(' · '),
+  mount: el => { mount(PlayPanel, { target: el, props: { tabs: pause.tabs, counts: playCounts, hasPets: () => !!colony.owned,
+    backToTorget: () => { pause.resume(); actions.backToTorget(); },
+    openPets: coarse ? () => { pause.resume(); $('pets').click(); } : null } }); } });   // on touch the Pets plate folds into Play (index.html hides it there)
 pause.addTab({ id: MenuTab.SETTINGS, title: 'Settings', icon: SettingsIcon, mount: el => { mount(SettingsPanel, { target: el, props: { settings, reload: () => location.reload() } }); } });
 // Help: the intro card's controls, the one list of them; #1472 reads them from the input in use and links to the wiki
 pause.addTab({ id: MenuTab.HELP, title: 'Help', icon: CircleQuestionMark, mount: el => { el.append($('card').querySelector('dl')!.cloneNode(true)); } });

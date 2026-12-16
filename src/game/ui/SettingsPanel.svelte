@@ -69,14 +69,20 @@ const waiting = $derived(names.format(settings.waitingForReload.map(s => s.label
 
 <style>
 .group {
-  margin-top: 14px;
+  margin-top: 8px;
 }
 ul {
   margin: 0;
   padding: 0;
   list-style: none;
-  display: grid;
-  gap: 10px;
+}
+/* rows, as Help's and About's are: a line between each, none after the last */
+ul > :global(li) {
+  padding: 12px 0;
+  border-bottom: 1px solid rgba(244, 241, 230, 0.08);
+}
+ul > :global(li:last-child) {
+  border-bottom: 0;
 }
 .note {
   margin: 14px 0 0;

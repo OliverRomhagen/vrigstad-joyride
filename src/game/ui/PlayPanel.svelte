@@ -1,182 +1,165 @@
 <script lang="ts">
-// The menu's Play tab (#1471): where you are and how you stand, read afresh each time the menu opens; then what you can
-// do from here, Resume first; then your counts, which used to be HUD plates. Hearts and money stay on the HUD, controls
-// are Help's, and what you've found is the atlas's (#1480).
+// The menu's Play tab (#1471): this run's counts, which used to be HUD plates, then where you can go from here. Where
+// you are and how you stand is its line in the menu's header, and Resume sits at the foot of the tabs. Hearts and money
+// stay on the HUD, the controls are Help's, and what you've found is the atlas's (#1480).
 import Car from '@lucide/svelte/icons/car';
-import Clock from '@lucide/svelte/icons/clock';
+import ChevronRight from '@lucide/svelte/icons/chevron-right';
 import Fish from '@lucide/svelte/icons/fish';
 import House from '@lucide/svelte/icons/house';
-import MapPin from '@lucide/svelte/icons/map-pin';
 import PawPrint from '@lucide/svelte/icons/paw-print';
-import Play from '@lucide/svelte/icons/play';
-import Siren from '@lucide/svelte/icons/siren';
 import Ticket from '@lucide/svelte/icons/ticket';
 import { fmtKr } from '#game/economy';
 import type { MenuTabs, PlayCounts } from '#game/menu-tabs.svelte';
 
-/** The game as it is when the menu opens. */
-export interface PlayStatus {
-  where: string;
-  time: string;
-  stars: number;
-  /** you have a pet to call: the Pets action shows, on touch, where its plate folds into the menu */
-  hasPets: boolean;
-}
-
 const {
   tabs,
   counts,
-  status,
-  resume,
+  hasPets,
   backToTorget,
   openPets,
 }: {
   tabs: Pick<MenuTabs, 'opens'>;
   counts: PlayCounts;
-  /** called with how many times the menu has opened, so it runs again on each: the game doesn't move while it's open */
-  status: (opens: number) => PlayStatus;
-  resume: () => void;
+  /** called with how many times the menu has opened, so it's asked again on each: whether you have a pet to call */
+  hasPets: (opens: number) => boolean;
   backToTorget: () => void;
   /** null where the Pets plate stays on the HUD, as on a keyboard */
   openPets: (() => void) | null;
 } = $props();
-
-const now = $derived(status(tabs.opens));
-const stars = $derived('★'.repeat(now.stars));
 </script>
 
 <!-- only once the menu has opened: the game's state isn't all made when the tab mounts, at startup -->
 {#if tabs.opens > 0}
-  <p class="status">
-    <span><MapPin size="1em" aria-hidden="true" />{now.where}</span>
-    <span><Clock size="1em" aria-hidden="true" />{now.time}</span>
-    {#if now.stars > 0}
-      <span class="wanted">
-        <Siren size="1em" aria-hidden="true" /><span aria-hidden="true">{stars}</span>
-        wanted{now.stars > 1 ? `, ${now.stars} stars` : ''}
-      </span>
-    {/if}
-  </p>
-
-  <div class="actions">
-    <button type="button" class="action primary" onclick={resume}>
-      <Play size="1em" aria-hidden="true" />Resume<kbd aria-hidden="true">Esc</kbd>
-    </button>
-    <button type="button" class="action" onclick={backToTorget}>
-      <House size="1em" aria-hidden="true" />Back to Torget<kbd aria-hidden="true">R</kbd>
-    </button>
-    {#if openPets && now.hasPets}
-      <button type="button" class="action" onclick={openPets}><PawPrint size="1em" aria-hidden="true" />Pets</button>
-    {/if}
-  </div>
-
-  <ul class="counts">
-    <li>
-      <Car size="1.2em" aria-hidden="true" />
-      {#if counts.stolen > 0}
-        <b>{counts.stolen}</b><span>{counts.stolen === 1 ? 'car stolen' : 'cars stolen'}</span>
-      {:else}
-        <span>No cars yet</span>
-      {/if}
-    </li>
-    {#if counts.trisslott}
+  <section aria-labelledby="play-run">
+    <h3 id="play-run">This run</h3>
+    <ul class="counts">
       <li>
-        <Ticket size="1.2em" aria-hidden="true" />
-        <b>{counts.trisslott.won} of {counts.trisslott.bought}</b
-        ><span>trisslotter won, {fmtKr(counts.trisslott.wonKr)}</span>
+        <Car aria-hidden="true" />
+        {#if counts.stolen > 0}
+          <b>{counts.stolen}</b><span>{counts.stolen === 1 ? 'car stolen' : 'cars stolen'}</span>
+        {:else}
+          <span>No cars stolen yet</span>
+        {/if}
       </li>
-    {/if}
-    {#if counts.treats !== null}
-      <li><Fish size="1.2em" aria-hidden="true" /><b>{counts.treats}</b><span>cat treats</span></li>
-    {/if}
-  </ul>
+      {#if counts.trisslott}
+        <li>
+          <Ticket aria-hidden="true" />
+          <b>{counts.trisslott.won}/{counts.trisslott.bought}</b>
+          <span>trisslotter won, {fmtKr(counts.trisslott.wonKr)}</span>
+        </li>
+      {/if}
+      {#if counts.treats !== null}
+        <li><Fish aria-hidden="true" /><b>{counts.treats}</b><span>cat treats</span></li>
+      {/if}
+    </ul>
+  </section>
+
+  <section aria-labelledby="play-go">
+    <h3 id="play-go">Go</h3>
+    <div class="rows">
+      <button type="button" onclick={backToTorget}>
+        <House aria-hidden="true" /><span>Back to Torget</span><kbd aria-hidden="true">R</kbd>
+        <ChevronRight class="go" aria-hidden="true" />
+      </button>
+      {#if openPets && hasPets(tabs.opens)}
+        <button type="button" onclick={openPets}>
+          <PawPrint aria-hidden="true" /><span>Call your pets</span><ChevronRight class="go" aria-hidden="true" />
+        </button>
+      {/if}
+    </div>
+  </section>
 {/if}
 
 <style>
-.status {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  margin: 0 0 12px;
+section + section {
+  margin-top: 24px; /* twice the room between groups as within them */
+}
+h3 {
+  margin: 0 0 10px;
   color: var(--dim);
-  font: 500 13px var(--body);
-}
-.status > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.wanted {
-  color: var(--ink);
-}
-.actions {
-  display: grid;
-  gap: 8px;
-}
-.action {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: rgba(244, 241, 230, 0.08);
-  color: var(--ink);
-  font: 600 17px var(--display);
-  letter-spacing: 0.03em;
-  text-align: left;
-  cursor: pointer;
-}
-.action kbd {
-  margin-left: auto;
-  font: 700 12px var(--display);
-  opacity: 0.6;
-}
-/* a touch screen has no keys to name */
-@media (pointer: coarse) {
-  .action kbd {
-    display: none;
-  }
-}
-/* Resume first, outlined in gold: the way back, without shouting over the rest */
-.primary {
-  border-color: rgba(242, 194, 48, 0.7);
-}
-.action:focus-visible {
-  outline: 2px solid var(--gold);
-  outline-offset: 2px;
-}
-@media (hover: hover) {
-  .action:hover {
-    background: rgba(244, 241, 230, 0.16);
-  }
+  font: 600 12px var(--display);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 .counts {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
   gap: 8px;
-  margin: 16px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 .counts li {
   display: grid;
   grid-template-columns: auto 1fr;
-  grid-template-rows: auto auto;
-  column-gap: 8px;
   align-items: center;
-  padding: 8px 10px;
-  border-radius: 4px;
+  column-gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
   background: rgba(244, 241, 230, 0.05);
-  font: 500 12px var(--body);
   color: var(--dim);
+  font: 500 12px / 1.3 var(--body);
 }
-.counts li > :global(svg) {
+.counts li :global(svg) {
   grid-row: span 2;
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.75;
   color: var(--gold);
 }
 .counts b {
   color: var(--ink);
-  font: 700 18px var(--display);
+  font: 700 22px / 1 var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.rows {
+  display: grid;
+  gap: 4px;
+}
+.rows button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 10px 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(244, 241, 230, 0.05);
+  color: var(--ink);
+  font: 600 16px var(--display);
+  letter-spacing: 0.03em;
+  text-align: left;
+  cursor: pointer;
+}
+.rows button :global(svg) {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.75;
+}
+.rows span {
+  flex: 1;
+}
+.rows kbd {
+  font: 700 11px var(--display);
+  color: var(--dim);
+}
+.rows :global(.go) {
+  color: var(--dim);
+}
+.rows button:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .rows button:hover {
+    background: rgba(244, 241, 230, 0.09);
+  }
+}
+/* a touch screen has no keys to name */
+@media (pointer: coarse) {
+  .rows kbd {
+    display: none;
+  }
 }
 </style>

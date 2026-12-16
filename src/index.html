@@ -122,15 +122,15 @@ body { isolation: isolate; }
 #card h1 { margin: 0; font: 700 clamp(44px, 12vw, 68px)/.9 var(--display); text-transform: uppercase; letter-spacing: .01em; text-wrap: balance; }
 #card h1 span { color: var(--gold); }
 #card p { margin: 10px 0 0; }
-:is(#card, #menu-panels) dl { margin: 14px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; font-size: 13px; }
-:is(#card, #menu-panels) dt { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--gold); white-space: nowrap; }
-:is(#card, #menu-panels) dd { margin: 0; }
+#card dl { margin: 14px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; font-size: 13px; }
+#card dt { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--gold); white-space: nowrap; }
+#card dd { margin: 0; }
 #go { margin-top: 18px; width: 100%; padding: 12px; border: 0; border-radius: 4px; background: var(--gold); color: #1a1a14; cursor: pointer;
   font: 700 22px var(--display); letter-spacing: .06em; text-transform: uppercase; }
 #go:hover { filter: brightness(1.08); }
 #go:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 #card .fine { font-size: 12px; color: var(--dim); margin-top: 12px; }
-:is(#card, #menu-panels) .fine a { color: inherit; }
+:is(#card, #menu-panels) .fine a { color: inherit; text-underline-position: from-font; }
 #fail { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; font-size: 15px; color: #16201c; }
 #stage.lost > :not(#gl, #fail) { display: none; } /* a lost WebGL context: only the message, whatever opens after it */
 /* the pickadoll lab's crosshair: 35% down is 0.3 of half the height above the middle (CROSSHAIR_NDC_Y); gold over a person or a car */
@@ -178,26 +178,55 @@ body { isolation: isolate; }
 .lab-weapon svg { width: 1.15em; height: 1.15em; margin-right: 5px; flex: none; opacity: .85; }
 #pets kbd, #menu kbd, .lab-weapon kbd, .bag kbd { font-size: 12px; min-width: 16px; padding: 0 4px; }
 @media (pointer: coarse) { #pets kbd, #menu kbd, .lab-weapon kbd, .bag kbd { display: none; } #pets, #menu, .lab-weapon, .bag { min-height: 44px; padding: 0 16px; } }   /* a finger-sized target */
-#pause { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(12, 18, 16, .55); }
-/* the menu (#1471): the tabs down the left beside the open one on a wide screen; on a phone, the whole screen, tabs along the top */
-#pause > div { width: min(100%, 560px); height: min(100%, 460px); overflow: hidden; padding: 16px 20px 20px; border-top: 6px solid var(--gold);
-  box-sizing: border-box; background: rgba(16, 22, 20, .94); display: grid; grid-template-columns: 136px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
-  grid-template-areas: "title title" "tabs panel"; gap: 6px 18px; }   /* one size for every tab, so switching tabs doesn't move the card's edges */
-#pause h2 { grid-area: title; margin: 0 0 4px; font: 700 34px/1 var(--display); text-transform: uppercase; letter-spacing: .02em; }
-#menu-tabs { grid-area: tabs; align-self: start; }
-#menu-panels { grid-area: panel; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain;   /* only the open tab's content scrolls */
-  scrollbar-gutter: stable; padding-inline-end: 14px; scrollbar-width: thin; scrollbar-color: rgba(244, 241, 230, .25) transparent; }   /* room between the switches and the scrollbar, the same on every tab */
+#pause { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; background: rgba(8, 12, 11, .5); }
+/* The menu (#1471): one surface in two panes, the tabs in a darker rail with Resume at its foot (the way back, in the
+   same place on every tab), and the open tab under a header that names it. One size for every tab, so switching
+   doesn't move its edges; only the open tab's content scrolls. Depth from layered shadows, not borders. */
+#pause .menu { --menu-surface: rgba(17, 23, 21, .97); --menu-rail: rgba(0, 0, 0, .22); --menu-line: rgba(244, 241, 230, .08);
+  --menu-raise: rgba(244, 241, 230, .06); --menu-raise-on: rgba(244, 241, 230, .1); --menu-radius: 14px; --menu-item-radius: 8px;
+  width: min(100%, 680px); height: min(100%, 480px); box-sizing: border-box; display: grid; grid-template-columns: 188px minmax(0, 1fr);
+  overflow: hidden; border-radius: var(--menu-radius); border-top: 3px solid var(--gold); background: var(--menu-surface); color: var(--ink);
+  box-shadow: 0 0 0 1px rgba(244, 241, 230, .06), 0 2px 6px rgba(0, 0, 0, .25), 0 24px 56px rgba(0, 0, 0, .45); }
+.menu-rail { display: flex; flex-direction: column; gap: 14px; min-height: 0; padding: 18px 10px 10px; background: var(--menu-rail); }
+.menu-kicker { margin: 0 0 0 12px; font: 600 12px var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+.menu-resume { margin-top: auto; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px 0 14px; border: 0;
+  border-radius: var(--menu-item-radius); background: var(--gold); color: #1a1a14; font: 700 16px var(--display); letter-spacing: .04em; cursor: pointer; }
+.menu-resume kbd { margin-left: auto; font: 700 11px var(--display); letter-spacing: .04em; opacity: .55; }
+.menu-resume:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.menu-pane { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; }
+.menu-head { padding: 18px 24px 14px; border-bottom: 1px solid var(--menu-line); }
+.menu-head h2 { margin: 0; font: 700 26px/1.05 var(--display); letter-spacing: .02em; text-transform: uppercase; text-wrap: balance; }
+.menu-head p { margin: 5px 0 0; color: var(--dim); font: 500 13px var(--body); font-variant-numeric: tabular-nums; }
+.menu-head p:empty { display: none; }
+/* only the open tab's content scrolls, with room between it and the scrollbar */
+#menu-panels { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 12px 24px 24px;
+  scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: rgba(244, 241, 230, .22) transparent; }
+#menu-panels .fine { margin-top: 20px; font-size: 12px; line-height: 1.5; color: var(--dim); text-wrap: pretty; }
+/* Help's controls and About's details: rows, as the settings are */
+#menu-panels dl { margin: 0; display: grid; grid-template-columns: minmax(120px, auto) 1fr; font-size: 13px; }
+#menu-panels :is(dt, dd) { margin: 0; padding: 10px 0; border-bottom: 1px solid var(--menu-line); }
+#menu-panels dt { padding-right: 16px; }
+#menu-panels dd { text-wrap: pretty; }
 @media (pointer: coarse) { #pets { display: none; } }   /* on touch the Pets plate folds into the menu's Play tab */
-#menu-panels .fine { margin-top: 14px; font-size: 12px; line-height: 1.4; opacity: .7; }
-#menu-panels dl { margin-top: 0; }
+/* a press you can feel, and the open tab fading in: quick, as the menu is opened often, and no open animation for it */
+@media (prefers-reduced-motion: no-preference) {
+  .menu-resume, #menu-panels button { transition: scale .15s ease-out, background-color .15s ease-out; }
+  .menu-resume:active, #menu-panels button:active { scale: .97; }
+  #menu-panels > [role="tabpanel"]:not([hidden]) { animation: menu-pane-in .14s ease-out; }
+  @keyframes menu-pane-in { from { opacity: 0; } }
+}
+/* a phone held upright: the whole screen; the header at the top, Resume and the tabs at the bottom, under the thumb */
 @media (max-width: 560px) {
   #pause { padding: 0; }
-  #pause > div { width: 100%; height: 100%; border-radius: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr);
-    grid-template-areas: "title" "tabs" "panel"; padding: max(14px, env(safe-area-inset-top, 0px)) 16px max(16px, env(safe-area-inset-bottom, 0px)); }
-}
-@media (prefers-reduced-motion: no-preference) {
-  #pause:not([hidden]) > div { animation: menu-in .16s ease-out; }   /* in with a short rise; out at once, plainer than in */
-  @keyframes menu-in { from { opacity: 0; transform: translateY(6px); } }
+  #pause .menu { width: 100%; height: 100%; border-radius: 0; border-top: 0; box-shadow: none; background: #121816;   /* opaque: nothing of the HUD shows through on the whole screen */
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto; grid-template-areas: "head" "panels" "resume" "tabs"; }
+  .menu-rail, .menu-pane { display: contents; }
+  .menu-kicker { display: none; }
+  .menu-head { grid-area: head; padding: max(16px, env(safe-area-inset-top, 0px)) 16px 12px; }
+  #menu-panels { grid-area: panels; padding: 14px 16px 20px; }
+  .menu-resume { grid-area: resume; margin: 10px 16px; min-height: 48px; justify-content: center; }
+  .menu-resume kbd { display: none; }
+  #menu-tabs { grid-area: tabs; padding: 6px 8px max(6px, env(safe-area-inset-bottom, 0px)); background: var(--menu-rail); border-top: 1px solid var(--menu-line); }
 }
 /* the build, a dim second line on the Menu button, where a player reporting a bug looks (#387) */
 #menu .build { display: block; margin-top: 1px; font: 500 11px var(--body); letter-spacing: .02em; opacity: .55; text-align: right; }
@@ -319,10 +348,16 @@ body.in-garage #gl:active { cursor: grabbing; }
   <!-- the bag, after the title card like the pause menu; it pauses the game itself, so the pause menu never opens over it -->
   <div id="inventory" hidden></div>
   <!-- after the title card, so it paints over a Gripen! card that is up when the game pauses -->
-  <div id="pause" role="dialog" aria-modal="true" aria-labelledby="pause-t" hidden><div class="plate">
-    <h2 id="pause-t">Paused</h2>
-    <div id="menu-tabs"></div>
-    <div id="menu-panels"></div>
+  <div id="pause" role="dialog" aria-modal="true" aria-labelledby="pause-t" hidden><div class="menu">
+    <div class="menu-rail">
+      <p class="menu-kicker" id="pause-t">Paused</p>
+      <div id="menu-tabs"></div>
+      <button type="button" id="resume" class="menu-resume">Resume<kbd aria-hidden="true">Esc</kbd></button>
+    </div>
+    <div class="menu-pane">
+      <div class="menu-head"><h2 id="menu-title"></h2><p id="menu-subtitle"></p></div>
+      <div id="menu-panels"></div>
+    </div>
   </div></div>
   <div id="intro">
     <div id="card">

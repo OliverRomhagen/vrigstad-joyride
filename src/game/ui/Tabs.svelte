@@ -65,27 +65,46 @@ function step(e: KeyboardEvent & { currentTarget: HTMLElement }, i: number) {
 .tabs {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 button {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 12px;
   border: 0;
-  border-radius: 3px;
+  border-radius: 8px;
   background: transparent;
-  color: var(--ink);
-  font: 600 16px var(--display);
+  color: var(--dim);
+  font: 600 15px var(--display);
   letter-spacing: 0.03em;
   text-align: left;
   white-space: nowrap;
-  opacity: 0.7;
   cursor: pointer;
 }
+button :global(svg) {
+  flex: none;
+  stroke-width: 1.75;
+}
 button[aria-selected="true"] {
-  background: rgba(244, 241, 230, 0.1);
-  opacity: 1;
+  background: rgba(244, 241, 230, 0.08);
+  color: var(--ink);
+}
+/* the open tab's marker: a short gold bar at its edge, tying it to the pane it shows */
+.main button[aria-selected="true"]::before {
+  content: "";
+  position: absolute;
+  left: -10px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--gold);
+}
+.main button[aria-selected="true"] :global(svg) {
+  color: var(--gold);
 }
 button:focus-visible {
   outline: 2px solid var(--gold);
@@ -93,37 +112,79 @@ button:focus-visible {
 }
 @media (hover: hover) {
   button:hover {
-    opacity: 1;
+    color: var(--ink);
+  }
+  button:not([aria-selected="true"]):hover {
+    background: rgba(244, 241, 230, 0.04);
   }
 }
-/* a tab's own sub-tabs: a row of small chips at its top, scrolling sideways if they don't fit */
+@media (prefers-reduced-motion: no-preference) {
+  button {
+    transition:
+      background-color 0.15s ease-out,
+      color 0.15s ease-out,
+      scale 0.15s ease-out;
+  }
+  button:active {
+    scale: 0.97;
+  }
+}
+/* a tab's own sub-tabs: a segmented row at its top, scrolling sideways if they don't fit */
 .sub {
   flex-direction: row;
-  gap: 6px;
+  gap: 2px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.22);
   overflow-x: auto;
   scrollbar-width: none;
 }
 .sub button {
-  padding: 5px 10px;
-  border: 1px solid rgba(244, 241, 230, 0.12);
-  border-radius: 999px;
+  gap: 7px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 7px;
   font-size: 14px;
 }
 .sub button[aria-selected="true"] {
-  border-color: rgba(242, 194, 48, 0.6);
+  background: rgba(244, 241, 230, 0.12);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
-/* a phone held upright: the menu's bar along the top, the icon over its label */
+/* a phone held upright: the menu's tabs are a bar along the bottom, each its icon over its label */
 @media (max-width: 560px) {
   .main {
     flex-direction: row;
+    gap: 0;
   }
   .main button {
     flex: 1;
     flex-direction: column;
+    justify-content: center;
     gap: 3px;
-    padding: 8px 4px;
-    font-size: 13px;
+    min-height: 52px;
+    padding: 4px;
+    font-size: 12px;
+    letter-spacing: 0.04em;
     text-align: center;
+  }
+  .main button :global(svg) {
+    width: 20px;
+    height: 20px;
+  }
+  .main button[aria-selected="true"] {
+    background: transparent;
+    color: var(--gold);
+  }
+  .main button[aria-selected="true"]::before {
+    left: 30%;
+    right: 30%;
+    top: 0;
+    bottom: auto;
+    width: auto;
+    height: 3px;
+    border-radius: 0 0 3px 3px;
   }
 }
 </style>
