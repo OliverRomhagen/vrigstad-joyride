@@ -29,6 +29,7 @@ const ROLLER_WAVE_M = 6;
 // a straight is a stretch with a radius over this (m); the heading is measured over WINDOW samples either side (2 m apart)
 const STRAIGHT_R_M = 200;
 const WINDOW = 5;
+const SAMPLE_M = 2; // process.py resamples the racing line this often (m)
 // the racing line is sampled every 2 m, so a sample reaches the track's edge when it's this close
 const REACH_M = Math.hypot(TRACK_HALF_W_M, 1);
 // and its apron's foot. A stretch must reach its apron's foot before it drops out of a height lookup, or the height steps
@@ -63,6 +64,7 @@ export class RaceTrackIndex {
   private readonly nextAt: number[] = []; // the next and previous samples along the line: a height is interpolated between them
   private readonly prevAt: number[] = [];
   private readonly bermAmp: number[] = []; // 0 to 1: how far a berm has risen at this sample, easing in and out
+  private readonly launches: boolean[] = []; // true on a table's take-off ramp: the lip a car can leave the ground from
   // the samples' bounding box, grown by APRON_REACH_M: outside it nothing is on the track, so most lookups cost four compares
   private minX = Number.POSITIVE_INFINITY;
   private maxX = Number.NEGATIVE_INFINITY;
@@ -100,6 +102,7 @@ export class RaceTrackIndex {
       this.maxZ = Math.max(this.maxZ, flat[2 * i + 1] + APRON_REACH_M);
       this.lifts.push(0);
       this.bermSide.push(0);
+      this.launches.push(false);
       this.bermAmp.push(0);
       this.nextAt.push(base + (closed ? (i + 1) % n : Math.min(n - 1, i + 1)));
       this.prevAt.push(base + (closed ? (i - 1 + n) % n : Math.max(0, i - 1)));
@@ -198,6 +201,8 @@ export class RaceTrackIndex {
                 ? TABLE_H_M
                 : TABLE_H_M * smooth((span - u) / TABLE_RAMP_DOWN_M);
           this.lifts[at(i)] += h;
+          // the ramp and the first sample past the lip: a car about to leave the lip is often nearer that one
+          if (u < TABLE_RAMP_UP_M + SAMPLE_M) this.launches[at(i)] = true;
         }
       } else if (len >= ROLLER_MIN_RUN_M) {
         for (let k = 0; k < run.count; k++) {
@@ -323,6 +328,13 @@ export class RaceTrackIndex {
           if (r > rise) rise = r;
         }
     return base + rise;
+  }
+
+  /** True on a take-off lip, where a car can leave the ground (#117 part 3). */
+  launchAt(x: number, z: number) {
+    if (x < this.minX || x > this.maxX || z < this.minZ || z > this.maxZ) return false;
+    const p = this.nearest(x, z);
+    return p !== null && this.launches[p];
   }
 
   /** The height of the dirt or its apron at (x, z), or null away from the track. */

@@ -5,6 +5,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import D from '../../data/vrigstad.json';
 import '../fonts/barlow';
 import { BuildingIndex } from '#world/buildings';
+import { DEPA_GRAVEL } from '#world/hagabanan-layout';
 import { ROAD_WIDTH_M as ROAD_W } from '#world/data';
 import { BridgeIndex } from '#world/bridges';
 import { Heightfield } from '#world/heightfield';
@@ -211,6 +212,8 @@ function paint(pal) {
     for (const l of D.l) if (l.k === k) trace(l.p, true);
     ctx.fill();
   }
+  // Hagabanan's depå gravel (#117), as the game paints it: in the palette's see-through gravel, under the contours
+  { const [gx0, gz0, gx1, gz1] = DEPA_GRAVEL; ctx.fillStyle = pal.gravel; ctx.fillRect(PX(gx0), PZ(gz0), (gx1 - gx0) * K, (gz1 - gz0) * K); }
   ctx.strokeStyle = pal.contour; ctx.lineWidth = Math.max(1, 0.9 * K); contours(5);
   ctx.strokeStyle = pal.waterLine;
   for (const w of D.ww) { ctx.lineWidth = (w.k === 0 ? 7 : 2.5) * K; ctx.beginPath(); trace(w.p); ctx.stroke(); }
