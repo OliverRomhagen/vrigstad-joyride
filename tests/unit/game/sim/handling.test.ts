@@ -6,7 +6,7 @@ describe('yawRate', () => {
     // at 13 m/s the lock has halved: 0.6 rad · 1 / 2
     expect(yawRate(13, 1, 2.75)).toBeCloseTo((13 / 2.75) * Math.tan(0.3), 10);
   });
-  it('keeps a fast car at full lock under 3.5 g sideways, so a correction at speed stays small', () => {
+  it('keeps the uncapped full lock under 3.5 g sideways (the ceiling for police cars; limitYawRate caps the player lower)', () => {
     for (const v of [20, 30, 38]) expect((v * yawRate(v, 1, 2.65)) / 9.81).toBeLessThan(3.5);
   });
   it('turns a longer car wider at the same speed and stick', () => {

@@ -40,8 +40,11 @@ export function rearPivotShift(hOld: number, hNew: number, rearAxleM: number, ou
   return out;
 }
 
+/** below this speed (m/s) the cap is worked out as at this speed: it only keeps the division from blowing up near a stop */
+const MIN_CAP_SPEED_MS = 1;
+
 /** Caps the yaw rate (rad/s) so the sideways load at speed v (m/s) stays within maxLatMS2 (m/s²); the cap eases the turn at speed. */
 export function limitYawRate(yr: number, v: number, maxLatMS2: number): number {
-  const cap = maxLatMS2 / Math.max(Math.abs(v), 1); // at a crawl the cap is far above any yaw, so it only bites at speed
+  const cap = maxLatMS2 / Math.max(Math.abs(v), MIN_CAP_SPEED_MS); // at a crawl the cap is far above any yaw, so it only bites at speed
   return Math.max(-cap, Math.min(cap, yr));
 }
