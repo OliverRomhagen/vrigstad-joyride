@@ -112,7 +112,7 @@ export interface InputDeps {
   action(): void; // E, F, Enter or the touch action button
   respawn(): void; // R
   rain(): void; // L: låt det regna
-  toggleView(): void; // V, or the touch View button: the driver's view in a car, where the lab has it (#473)
+  toggleView(): void; // V, or the touch View button: the driver's view in a car (#473)
   jump(): void; // a fresh Space / touch Brake press; main.ts decides whether a jump can start
   look(dx: number, dy: number): void; // turns the camera by this many pixels: a drag's own, or a locked mouse's scaled by LOCK_K
   zoom(factor: number): void; // multiplies the camera distance: above 1 is further out

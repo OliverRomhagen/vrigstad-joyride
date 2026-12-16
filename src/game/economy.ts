@@ -22,7 +22,13 @@ export const FINE_PER_STAR_KR = 100;
 
 // Skroten buys stolen cars: by the model a car wears, else by its type; damage takes the price down to SCRAP_KR. It never buys a police car.
 export const SCRAP_KR = 100; // a wrecked car is still worth this much as scrap
-const CAR_KR_BY_TYPE: Readonly<Record<string, number>> = { volvo: 800, saab: 1000, epa: 500, traktor: 1200 };
+const CAR_KR_BY_TYPE: Readonly<Record<string, number>> = {
+  volvo: 800,
+  saab: 1000,
+  epa: 500,
+  traktor: 1200,
+  crosser: 700,
+};
 const CAR_KR_BY_MODEL: Readonly<Record<string, number>> = {
   volvo240: 800,
   saab900: 1000,
@@ -30,6 +36,7 @@ const CAR_KR_BY_MODEL: Readonly<Record<string, number>> = {
   impala1970: 1600, // a raggarbil: a collector pays for it
   'micra-k11': 400,
   'duett-epa': 600,
+  'husqvarna-250cr': 900, // a 1983 works crosser: worth more than an old Volvo to the right buyer (#299)
 };
 const SALE_MARKUP = 2.5; // Plåt-Pelle sells a car on his lot for this many times what he pays for one whole
 // Plåt-Pelle mends a car on the workshop's lift for a share of what he pays for one whole, by how damaged it is
