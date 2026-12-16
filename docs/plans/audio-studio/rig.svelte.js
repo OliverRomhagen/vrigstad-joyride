@@ -12,7 +12,7 @@ import { CarMode, Fleet, NO_FLAT, newCar, TURBO_AT, WHEEL } from '#game/cars';
 import { VEHICLES, vehicleDefinition } from '#game/render/vehicle-registry';
 import { FixedStep, STEP_S } from '#game/sim/fixed-step';
 import { SoundBank } from '#game/sim/sounds/bank';
-import { ENGINE_BY_CAR, ENGINE_BY_MODEL, engineSoundFor, SOUND, SOUNDS } from '#game/sim/sounds/library';
+import { engineSoundFor, SOUND, SOUNDS } from '#game/sim/sounds/library';
 import { engineShares, newEngineShares, newGearbox } from '#game/sim/sounds/revs';
 import { TyreGround, turboCharge, turboSpark, tyreSkid } from '#game/sim/sounds/tyres';
 import { VOICE_BUDGET } from '#game/sim/sounds/voices';
@@ -25,8 +25,6 @@ import { followPatch } from './player.js';
 
 /** the models the rig can drive, by their ids in the vehicle registry: each plays its own engine, as in the game */
 export const RIG_CARS = VEHICLES.map(v => v.id);
-/** every engine some car plays, by its type or its model */
-const ENGINES = new Set([...Object.values(ENGINE_BY_CAR), ...Object.values(ENGINE_BY_MODEL)]);
 /** where the ears are behind the car (m): the chase camera sits 10 to 13 m back */
 export const RIG_CAMERA_M = { MIN: 4, MAX: 30, START: 11 };
 /** the chase camera looks down on the car from this far above the horizon (rad), and sits this far over its roof (m) */
@@ -128,7 +126,8 @@ export class CarRig {
 
   /** whether the rig plays a sound of this id: the engines, the tyres, a flat tyre and the wading */
   plays(id) {
-    return RIG_LOOPS.has(id) || ENGINES.has(id);
+    // only the engine its own model plays: another engine opened in the studio plays from the deck, not silently
+    return RIG_LOOPS.has(id) || id === engineSoundFor({ type: this.#definition().archetype, model: this.model });
   }
 
   /**
@@ -252,8 +251,13 @@ export class CarRig {
     this.#restartWanted.clear();
   }
 
+  /** the picked model's entry in the vehicle registry */
+  #definition() {
+    return vehicleDefinition(this.model) ?? VEHICLES[0];
+  }
+
   #newCar(x, z, h) {
-    const definition = vehicleDefinition(this.model) ?? VEHICLES[0];
+    const definition = this.#definition();
     const type = definition.archetype;
     const spec = specFor(type, definition);
     this.#car = newCar(type, x, z, h, CarMode.PLAYER, spec, spec.cols[0], this.model);
