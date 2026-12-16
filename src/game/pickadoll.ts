@@ -92,7 +92,8 @@ const SCOPE_FWD_M = 0.3, // the camera sits this far ahead of your middle, clear
 const TARGET_UP_M = 1; // the soft lock aims this far above its target's feet
 // weapons only their own character holds (PickadollDeps.ownWeapons)
 const OWN_WEAPONS: ReadonlySet<WeaponId> = new Set([WeaponId.TYSTA_TORA, WeaponId.ENTRAHAKEN]);
-const LINE_TIE_M = 1.2; // Entrahaken's line pulls on him this high above his feet: his hands, up the line
+const LINE_TIE_M = 1.2, // Entrahaken's line pulls on him this high above his feet: his hands, up the line
+  TELEPORT_M = 3; // moved further than this between two of its pulls, something else moved him: the line lets go
 // the weapon you start with
 const START_WEAPON = WEAPONS.findIndex(w => w.id === WeaponId.PICKADOLL);
 // hold to aim (the right mouse button, C, or the Aim button): the camera tucks in over your right shoulder and turns
@@ -325,6 +326,7 @@ export class Pickadoll {
   private hookShot: Shot | null = null;
   private readonly hookFrom = { x: 0, y: 0, z: 0 };
   private reel: Reel | null = null;
+  private readonly pulledTo = { x: 0, z: 0 }; // where the reel last put you, to tell when something else moved you
   private reelCar: { car: RenderedCar; dx: number; dy: number; dz: number } | null = null;
   private carVx = 0; // the speed of the car you fire from, which its shots keep (m/s); 0 on foot
   private carVz = 0;
@@ -669,7 +671,7 @@ export class Pickadoll {
       LAB_COMMANDS.WEAPON,
       command({
         help: 'change to the next weapon, Hands among them, the one before, or the one you name',
-        examples: ['weapon', 'weapon ' + WEAPON_BACK, 'weapon ' + WeaponId.MINIGUN, 'weapon ' + HANDS],
+        examples: ['weapon', 'weapon ' + WEAPON_BACK, 'weapon ' + WeaponId.HAGELBOSSA, 'weapon ' + HANDS], // one everyone holds
         access: 'player',
         args: [optional(choice('weapon', [HANDS, WEAPON_BACK, ...this.arsenal.map(i => WEAPONS[i].id)]))],
         run: ({ weapon }) => {
@@ -1036,10 +1038,17 @@ export class Pickadoll {
       const step = stepShot(s, dt, this.world, this.hit);
       // Entrahaken's hook: it flies until it catches or runs out of line, and catching starts the reel. No splat
       if ('hook' in WEAPONS[s.weapon]) {
-        const from = this.hookFrom;
-        if (step === ShotStep.FLYING && Math.hypot(s.x - from.x, s.y - from.y, s.z - from.z) <= HOOK_REACH_M) continue;
-        if (step === ShotStep.HIT) this.catchHook(this.hit);
-        if (this.hookShot === s) this.hookShot = null;
+        // only the latest hook flies on and catches: a new one, or a let-go line, lets an older one fall away
+        const from = this.hookFrom,
+          isLatest = this.hookShot === s;
+        if (
+          isLatest &&
+          step === ShotStep.FLYING &&
+          Math.hypot(s.x - from.x, s.y - from.y, s.z - from.z) <= HOOK_REACH_M
+        )
+          continue;
+        if (isLatest && step === ShotStep.HIT) this.catchHook(this.hit);
+        if (isLatest) this.hookShot = null;
       } else if (step === ShotStep.FLYING) {
         // without room for every smaller one it flies on whole: each carries only its share, so fewer would hit for less.
         // It is still in the pool while they go in
@@ -1237,19 +1246,30 @@ export class Pickadoll {
 
   // Entrahaken's reel pulls you along the line, through the air; in a car the line lets go
   private reelIn(dt: number, car: RenderedCar | null) {
-    const { reel } = this;
-    if (!reel) return;
-    if (car) {
+    const { player, world, game, inside } = this.g;
+    // the line lets go in a car, with another weapon or none in hand, under a title card (Gripen!, a respawn) or in a
+    // safehouse, and when something else moved you since its last pull (a respawn, the console's place commands)
+    const moved = Math.hypot(player.x - this.pulledTo.x, player.z - this.pulledTo.z) > TELEPORT_M;
+    if (car || this.holstered || !('hook' in WEAPONS[this.weapon]) || game.titleCardT > 0 || inside) {
+      this.hookShot = null;
       this.reel = this.reelCar = null;
       return;
     }
-    const { player, world } = this.g,
-      on = this.reelCar;
+    const { reel } = this;
+    if (!reel) return;
+    if (moved && reel.pulledS > 0) {
+      this.reel = this.reelCar = null;
+      return;
+    }
+    const on = this.reelCar;
     if (on) {
       reel.at.x = on.car.x + on.dx;
       reel.at.y = world.groundAt(on.car.x, on.car.z) + on.dy;
       reel.at.z = on.car.z + on.dz;
     }
+    // the line is tied at his hands, so a hook lower than that (on the ground, a low prop) is reached at his hands'
+    // height: else he never comes within reach of it and hangs over it
+    reel.at.y = Math.max(reel.at.y, world.groundAt(reel.at.x, reel.at.z) + LINE_TIE_M);
     const tie = { x: player.x, y: world.groundAt(player.x, player.z) + player.y + LINE_TIE_M, z: player.z },
       letGoUpMs = stepReel(reel, tie, dt);
     player.x = tie.x;
@@ -1257,6 +1277,8 @@ export class Pickadoll {
     player.y = Math.max(0, tie.y - LINE_TIE_M - world.groundAt(tie.x, tie.z));
     player.vy = 0;
     player.h = Math.atan2(reel.at.x - tie.x, -(reel.at.z - tie.z)); // facing the hook
+    this.pulledTo.x = player.x;
+    this.pulledTo.z = player.z;
     if (letGoUpMs === null) return;
     player.vy = letGoUpMs;
     this.reel = this.reelCar = null;
