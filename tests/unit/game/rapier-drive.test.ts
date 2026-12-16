@@ -169,6 +169,25 @@ describe('rapier drive', () => {
     }
   });
 
+  it('a car left on foot keeps the mass it was made with when the mass is tuned', async () => {
+    const drive = await createRapierDrive(flat);
+    const first = car();
+    const next = { ...car(), x: 0, z: -20, mode: CarMode.PARKED } as Car;
+    const was = RAPIER_DRIVE.MASS_KG;
+    try {
+      drive.step(first, 0, 0, false, 1 / 60, [next]);
+      RAPIER_DRIVE.MASS_KG = was * 2; // the slider moved while the player is on foot
+      RAPIER_DRIVE.generation++;
+      drive.step(next, 0, 0, false, 1 / 60, [first]);
+      // the parked bodies are private; the test reads the one body it needs
+      const parked = (drive as unknown as { parked: Map<Car, { body: { mass(): number } }> }).parked;
+      expect(parked.get(first)?.body.mass()).toBeCloseTo(was, 3);
+    } finally {
+      RAPIER_DRIVE.MASS_KG = was;
+      RAPIER_DRIVE.generation++;
+    }
+  });
+
   it('a removed parked car no longer pushes the player, and removing the driven car drops its body', async () => {
     const drive = await createRapierDrive(flat);
     const inWay = { ...car(), x: 0, z: -20, mode: CarMode.PARKED } as Car;

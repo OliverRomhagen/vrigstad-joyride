@@ -129,9 +129,9 @@ export class RapierDrive {
       if (this.controller) this.world.removeVehicleController(this.controller);
       this.controller = null;
       // a car left before the change (tuned on foot) keeps its body as a parked car, roll and all, as place() does
-      // when you switch cars; it keeps the numbers it was made with
+      // when you switch cars; it keeps the mass it was made with, as the parked cars already there do
       if (c !== this.bound && this.bound) {
-        this.fullHeight(old, this.bound);
+        this.fullHeight(old, this.bound, old.mass()); // read before fullHeight takes its colliders, which hold the mass
         this.parked.set(this.bound, { body: old, x: this.bound.x, z: this.bound.z });
       } else this.world.removeRigidBody(old);
       this.body = null;
@@ -308,12 +308,12 @@ export class RapierDrive {
 
   // a car's whole height as its one collider (replacing the driven chassis box): from its wheels' bottom to its roof, so
   // it rests on the ground and rolls onto its roof instead of sinking
-  private fullHeight(body: RAPIER.RigidBody, o: Car) {
+  private fullHeight(body: RAPIER.RigidBody, o: Car, massKg = RAPIER_DRIVE.MASS_KG) {
     for (let i = body.numColliders() - 1; i >= 0; i--) this.world.removeCollider(body.collider(i), false);
     this.world.createCollider(
       this.R.ColliderDesc.cuboid(o.T.widthM / 2, 0.7, o.T.lengthM / 2)
         .setTranslation(0, -0.03, 0)
-        .setMass(RAPIER_DRIVE.MASS_KG),
+        .setMass(massKg),
       body,
     );
   }
