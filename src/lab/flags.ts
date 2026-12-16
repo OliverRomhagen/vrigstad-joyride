@@ -27,11 +27,6 @@ export const LAB_EXPERIMENTS = [
     cost: 'No download; about 0.1 ms a frame for the line of sight, 0.3 ms more for a held minigun, and a few hundred more quads once you have painted a street',
   },
   {
-    id: 'cockpit',
-    name: "Driver's view",
-    cost: "A small download; in the driver's seat (V in a car), a simple interior of a few dozen meshes",
-  },
-  {
     id: 'multiplayer',
     name: 'Multiplayer',
     cost: 'Nothing to download: shows the players of other tabs of this browser (?room= names the room), with &net=webrtc a friend you swap invite codes with, or with &net=relay everyone with the link, through our relay server',

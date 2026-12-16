@@ -16,7 +16,8 @@ const BACKUP_MS = 200; // with no frame for this long, the session runs on a tim
 const STOPPED_MS = 1000;
 // How many paints the others may bring for cars made here. Each car type in each paint is a geometry kept for good
 // (carGeo in render/models.ts), so a peer that sends new colours without end would fill this window's memory; past
-// this, a new paint is drawn as the first one brought
+// this, a new paint is drawn as the first one brought. A paint this window already keeps for that type isn't counted,
+// so the village's own colours never run out, and a car only changes colour for a peer that sends dozens of new ones
 const MAX_PAINTS = 32;
 
 /** What multiplayer reads from the game, and the few things it does to it. */
@@ -33,11 +34,13 @@ export interface MultiplayerDeps {
   seededAt: readonly Pose[];
   /** the car the village parked in place of `c` when this player sold it, if any */
   replacementOf: (c: Car) => Car | null;
-  /** whether a car standing at (x, z) can be sold now: at Skroten, while it is open */
+  /** whether a car standing at (x, z) is where it can be sold: at Skroten, whatever this player's clock says of its hours */
   canSell: (x: number, z: number) => boolean;
   remotes: RemotePlayersDeps;
   /** the vehicle id of a car's model, if it wears one */
   modelOf: (c: Car) => string | null;
+  /** whether this window already keeps a geometry for a car of this type in this paint */
+  knownPaint: (type: string, color: string) => boolean;
   /** makes a car nobody drives, as another player's looks, and adds it to the village */
   addCar: (look: CarLook, x: number, z: number, h: number) => Car;
   removeCar: (c: Car) => void;
@@ -73,8 +76,8 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
   let lastFrame = performance.now(); // never set back, as the computer's own clock can be
   const still = () => g.game.paused || performance.now() - lastFrame > STOPPED_MS;
   const paints = new Set<string>();
-  const paintOf = (color: string) => {
-    if (paints.has(color)) return color;
+  const paintOf = (type: string, color: string) => {
+    if (paints.has(color) || g.knownPaint(type, color)) return color;
     if (paints.size >= MAX_PAINTS) return paints.values().next().value!;
     paints.add(color);
     return color;
@@ -98,7 +101,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
       canSell: g.canSell,
       driven,
       look: c => ({ type: c.type, model: g.modelOf(c), color: c.color }),
-      addCar: (look, x, z, h) => g.addCar({ ...look, color: paintOf(look.color) }, x, z, h),
+      addCar: (look, x, z, h) => g.addCar({ ...look, color: paintOf(look.type, look.color) }, x, z, h),
       removeCar: g.removeCar,
       placeCar: g.placeCar,
       lostCar: () => {

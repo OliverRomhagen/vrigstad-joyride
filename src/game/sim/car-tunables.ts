@@ -79,6 +79,13 @@ export function registerCarTunables(t: Tunables): void {
       help: 'of full lock a flat tyre steers towards its side',
     },
     FLAT_TOP: { name: 'flat-top-speed', unit: '×', min: 0.1, max: 1, help: 'top speed with a flat tyre' },
+    DIRT_SHARE: {
+      name: 'dirt-top-speed',
+      unit: 'share',
+      min: 0,
+      max: 1,
+      help: "of the way from the off-road top speed to the road's, on the raceway dirt",
+    },
   });
   t.addFields('steering', STEERING, {
     MAX_LOCK_RAD: {
@@ -135,6 +142,19 @@ const RESPONSE: Record<'steerResponseS' | 'throttleResponseS', TunableSpec & { n
   },
 };
 
+// A type that drifts its own way (a two-wheeler's `drift`): its numbers in place of DRIVING's, so `driving.drift-yaw`
+// doesn't reach it and these do
+const DRIFT: Record<'maxSlipRad' | 'yaw', TunableSpec & { name: string }> = {
+  maxSlipRad: {
+    name: 'drift-max-slip',
+    unit: 'rad',
+    min: 0.1,
+    max: 1.5,
+    help: 'the most the nose points off the line',
+  },
+  yaw: { name: 'drift-yaw', unit: '×', min: 0.5, max: 4, help: 'how much faster the nose turns in a drift' },
+};
+
 // Each number is written to every spec of the type (specsOfType, tuneResponse), so it reaches cars already driving and
 // every model. A model may bring its own response times: a set value, even the type's default, wins over them, and only a
 // reset gives each model its own back.
@@ -160,6 +180,19 @@ function registerType(t: Tunables, type: CarType): void {
       () => base.handling[field],
       v => tuneResponse(type, field, v, defaultValue),
       () => tuneResponse(type, field, undefined, defaultValue),
+    );
+  }
+  const drift = base.drift;
+  if (!drift) return;
+  for (const field of Object.keys(DRIFT) as (keyof typeof DRIFT)[]) {
+    const { name, ...spec } = DRIFT[field];
+    t.add(
+      `vehicle.${type}.${name}`,
+      spec,
+      () => drift[field],
+      v => {
+        for (const s of specsOfType(type)) if (s.drift) s.drift[field] = v; // every spec of the type, whatever its model
+      },
     );
   }
 }

@@ -26,10 +26,14 @@ try {
     writeFileSync(merged, glb);
     const destination = join(output, basename(file));
     // The redraws have dense curved glass and repeated wheels; bound the delivery cost without moving border vertices.
+    // The bike is light already: quantized, not simplified.
+    const quantize = ['-vp', '16', '-vn', '10', '-vpf'];
     const quality =
       file === 'xc70-civilian.glb' || file === 'xc70-police.glb'
-        ? ['-si', '0.5', '-se', '0.0005', '-slb', '-vp', '16', '-vn', '10', '-vpf']
-        : ['-noq'];
+        ? ['-si', '0.5', '-se', '0.0005', '-slb', ...quantize]
+        : file === 'husqvarna-250cr.glb'
+          ? quantize
+          : ['-noq'];
     execFileSync(process.execPath, [cli, '-i', merged, '-o', destination, '-c', '-kn', '-km', ...quality], {
       stdio: 'inherit',
     });
