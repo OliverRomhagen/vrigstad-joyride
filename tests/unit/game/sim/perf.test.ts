@@ -9,14 +9,14 @@ function makePerf(on = true) {
   return { perf: new Perf(() => clock.t, on), clock };
 }
 
-/** One frame: each [section, ms] in turn, booked by a lap after it. */
-function frame(perf: Perf, clock: { t: number }, laps: readonly [PerfSection, number][]) {
+/** One frame of `steps` fixed steps: each [section, ms] in turn, booked by a lap after it. */
+function frame(perf: Perf, clock: { t: number }, laps: readonly [PerfSection, number][], steps = 1) {
   let at = perf.startFrame();
   for (const [section, ms] of laps) {
     clock.t += ms;
     at = perf.lap(section, at);
   }
-  perf.endFrame();
+  perf.endFrame(steps);
 }
 
 describe('Perf', () => {
@@ -66,6 +66,27 @@ describe('Perf', () => {
     expect(perf.sections[0]).toEqual({ section: PerfSection.RENDER, ms: 2, peakMs: 2 });
   });
 
+  it('starts a new window after a frame that never ended, so a pause doesn’t mix the frames before it with those after', () => {
+    const { perf, clock } = makePerf();
+    frame(perf, clock, [[PerfSection.RENDER, 20]]); // before the pause
+    perf.startFrame(); // drawn while paused
+    clock.t += PERF_WINDOW_MS;
+    frame(perf, clock, [[PerfSection.RENDER, 2]]); // the window starts again here
+    expect(perf.sections).toEqual([]);
+    clock.t += PERF_WINDOW_MS;
+    frame(perf, clock, [[PerfSection.RENDER, 2]]);
+    expect(perf.sections[0]).toEqual({ section: PerfSection.RENDER, ms: 2, peakMs: 2 });
+  });
+
+  it('publishes the fixed steps a frame ran, which the rules’ sections are per frame at', () => {
+    const { perf, clock } = makePerf();
+    frame(perf, clock, [], 0);
+    frame(perf, clock, [], 1);
+    clock.t += PERF_WINDOW_MS;
+    frame(perf, clock, [], 2);
+    expect(perf.stepsPerFrame).toBe(1);
+  });
+
   it('measures nothing and reads no clock when off', () => {
     let reads = 0;
     const perf = new Perf(() => ++reads, false);
@@ -108,7 +129,8 @@ describe('perf top', () => {
     expect(lines[0]).toMatch(/^section\s+average\s+peak \(ms\)$/);
     expect(lines[1]).toMatch(/^render\s+3\.00\s+3\.0$/);
     expect(lines[2]).toMatch(/^hud\s+1\.00\s+1\.0$/);
-    expect(lines.at(-1)).toMatch(/^total\s+4\.00$/);
+    expect(lines.at(-2)).toMatch(/^total\s+4\.00$/);
+    expect(lines.at(-1)).toBe('1.00 fixed steps a frame');
   });
 
   it('says frames are measured in dev mode only when off', () => {

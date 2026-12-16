@@ -83,6 +83,7 @@ export interface GameLoopDeps {
   drawCarAt(c: Car, at: Readonly<Pose>): void; // puts the car's meshes at a pose between two steps
   updatePlaces(dt: number): void; // spins the places' gems
   updateDriftFx(c: Car | null, at: Readonly<Pose>): void; // at: where c is drawn
+  updateLights(): void; // the street lamps and the lit windows, for the time of day: before the cars, whose lamps follow the same dark
   updateVehicles(T: Point, dt: number): void;
   updateSmoke(dt: number, T: Point): void;
   updateBanknotes(dt: number): void; // from låt det regna and a big trisslott win
@@ -193,8 +194,11 @@ export class GameLoop {
     this.frameUpdates.push({ update, section });
   }
 
-  // books the time since the last lap to `section`
-  private lap(section: PerfSection) {
+  /**
+   * Books the time since the last lap to `section` (#359). The loop laps after each part of the frame; the cel-shaded
+   * style laps inside its render, so the walk it does before three draws is told apart from three's own.
+   */
+  lap(section: PerfSection) {
     this.lapAt = this.g.perf.lap(section, this.lapAt);
   }
 
@@ -320,10 +324,11 @@ export class GameLoop {
       // swept from where they were hit
       for (const npc of g.npcs) if (npc.down) this.smoothing.forget(npc);
       this.playerYBefore = player.y;
+      this.lap(PerfSection.CROWD_MESHES); // the crowd's meshes are most of what is remembered
       this.step(STEP_S, mx, my);
     }
     this.drawFrame(now, dt, steps * STEP_S);
-    g.perf.endFrame();
+    g.perf.endFrame(steps);
     g.timeFrame(workStart);
   };
 
@@ -349,7 +354,7 @@ export class GameLoop {
     }
     if (game.ramCool > 0) game.ramCool -= dt;
     g.updateTrisslott(dt);
-    this.lap(PerfSection.OTHER); // with the smoothing's memory from before the step
+    this.lap(PerfSection.OTHER);
 
     const jump = game.jumpQ;
     game.jumpQ = false;
@@ -485,6 +490,8 @@ export class GameLoop {
     this.lap(PerfSection.CROWD_MESHES);
     g.updatePlaces(dt);
     this.lap(PerfSection.EFFECTS);
+    g.updateLights();
+    this.lap(PerfSection.LIGHTS);
     g.updateDriftFx(game.inCar ? game.pcar : null, at); // at: your car as drawn, from above
     g.updateVehicles(T, dt);
     this.lap(PerfSection.CAR_MESHES);

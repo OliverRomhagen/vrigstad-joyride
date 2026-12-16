@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PerfSection } from '#game/sim/perf';
 import { col } from '#world/three-legacy';
 import { GROUND_RELIEF_MATERIAL } from './ground-materials';
 import { HOUSE_SHELLS_MATERIAL } from './house-materials';
@@ -168,6 +169,7 @@ export class ToonStyle {
   // with the WebGPU renderer: the pass that draws the ink over the screen instead of lines on every mesh, made on the first frame
   // for the scene and camera drawn then, and again if the camera changes. Each mesh's kind of ink is worked out once
   private readonly makeScreenInk: MakeScreenInk | null;
+  private readonly lap: ((section: PerfSection) => void) | null; // see the constructor
   private screenInk: ScreenInk | null = null;
   private screenInkCamera: THREE.Camera | null = null;
   // set when the pass threw while it was built, drawn or freed: the world is then drawn plainly, without ink, rather than
@@ -314,18 +316,22 @@ export class ToonStyle {
   /**
    * `coarse`: a touch screen, where a small thing's ink is drawn less far (INK_NEAR_COARSE_M).
    * `screenInk`: draws the ink in one pass over the screen instead (with the WebGPU renderer), and no mesh gets lines.
+   * `lap`: books the frame's time so far to a section (#359), so the walk before three draws is timed apart from three.
    */
   constructor(
     private readonly renderer: Renderer,
     {
       coarse = false,
       screenInk,
+      lap,
     }: {
       coarse?: boolean;
       screenInk?: MakeScreenInk;
+      lap?: (section: PerfSection) => void;
     } = {},
   ) {
     this.makeScreenInk = screenInk ?? null;
+    this.lap = lap ?? null;
     this.inkMaterial = new THREE.LineBasicMaterial({
       color: col(INK_COLOR), // the frames' rims and the board seams draw this colour in sRGB too; colour management is off
       transparent: true,
@@ -359,6 +365,7 @@ export class ToonStyle {
       const screenInk = this.inkOn ? this.screenInkFor(scene, camera) : null;
       this.drawsScreenInk = screenInk !== null;
       this.visit(scene, false); // inside the try: a throw halfway through the swap is put back too
+      this.lap?.(PerfSection.SCENE_WALK);
       if (!screenInk || !this.drewScreenInk(screenInk)) this.renderer.render(scene, camera);
     } finally {
       scene.matrixWorldAutoUpdate = autoUpdate;

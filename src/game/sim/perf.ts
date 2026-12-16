@@ -3,6 +3,10 @@
 // averages and peaks are published for the fps overlay, the `perf` command and the test hook to read. One source, so no
 // reader times the frame its own way. It only measures, never changes the game; the clock is passed in, so a test
 // feeds it made-up times. Off (outside dev mode) every lap returns at once without reading the clock.
+//
+// The rules' sections (player to physics) run once a fixed step, and a frame runs 0 to 4 steps (fixed-step.ts): their
+// time a frame changes with the frame rate, so the steps a frame are published beside them, and two readings compare
+// only at the same rate.
 
 /** What a frame's time is booked to. A system that wants its own line adds it here. */
 export const PerfSection = {
@@ -16,10 +20,12 @@ export const PerfSection = {
   POLICE: 'police',
   /** Rapier's world, once it has loaded */
   PHYSICS: 'physics',
-  /** placing the cars' meshes between two steps, their lamps, suspension, drivers and drift marks */
+  /** placing the cars' meshes between two steps, their lamps, suspension, drivers and drift marks, the garage, the bike */
   CAR_MESHES: 'car-meshes',
-  /** posing the pedestrians and the cats between two steps */
+  /** remembering where the pedestrians, cats and cars were before each step, and posing the crowd and cats between two */
   CROWD_MESHES: 'crowd-meshes',
+  /** the street lamps, the lit windows and their light on the ground, for the time of day */
+  LIGHTS: 'lights',
   /** the places' gems, smoke, banknotes and confetti */
   EFFECTS: 'effects',
   /** the ragdolls and the weapons lab */
@@ -30,7 +36,9 @@ export const PerfSection = {
   CAMERA: 'camera',
   /** the HUD, the prompt, the street sign and the minimap */
   HUD: 'hud',
-  /** handing the scene to the renderer: the time to send it to the GPU, not the GPU's own time */
+  /** before three draws: the scene's matrices, and the cel-shaded style's walk that swaps its materials and readies the ink */
+  SCENE_WALK: 'scene-walk',
+  /** three's own render, on the CPU: culling, sorting, the shadow pass and handing the draws to the GPU, not the GPU's time */
   RENDER: 'render',
   /** the rest: the clock, the day, the trisslott, the yard's gate and dog */
   OTHER: 'other',
@@ -64,8 +72,11 @@ export class Perf {
   private readonly totalMs = new Float64Array(SECTIONS.length);
   private readonly peakMs = new Float64Array(SECTIONS.length);
   private frames = 0;
+  private steps = 0; // the fixed steps the window's frames ran
   private windowStart = -1; // when the window began (ms); -1 before the first frame ends
+  private frameOpen = false; // a frame started and hasn't ended
   private published: readonly PerfLine[] = [];
+  private publishedSteps = 0;
 
   /** `now` is the clock (ms, performance.now in the page). Off, nothing is measured. */
   constructor(now: () => number, on: boolean) {
@@ -78,9 +89,15 @@ export class Perf {
     return this.isOn;
   }
 
-  /** Starts a frame's timing, dropping a frame that didn't end, and returns the time (ms) the first lap counts from. */
+  /**
+   * Starts a frame's timing and returns the time (ms) the first lap counts from. A frame before it that didn't end (drawn
+   * while paused) is dropped, and so is the window it would have joined: the next window starts with this frame, rather
+   * than averaging the frames before a pause with the ones after it.
+   */
   startFrame(): number {
     if (!this.isOn) return 0;
+    if (this.frameOpen) this.restartWindow();
+    this.frameOpen = true;
     this.frameMs.fill(0);
     return this.now();
   }
@@ -93,9 +110,10 @@ export class Perf {
     return t;
   }
 
-  /** Adds the frame to the window, and publishes the window once it is PERF_WINDOW_MS long. */
-  endFrame(): void {
+  /** Adds the frame, which ran `steps` fixed steps, to the window, and publishes the window once it is PERF_WINDOW_MS long. */
+  endFrame(steps: number): void {
     if (!this.isOn) return;
+    this.frameOpen = false;
     const t = this.now();
     if (this.windowStart < 0) this.windowStart = t;
     for (let i = 0; i < SECTIONS.length; i++) {
@@ -103,21 +121,34 @@ export class Perf {
       if (this.frameMs[i] > this.peakMs[i]) this.peakMs[i] = this.frameMs[i];
     }
     this.frames++;
+    this.steps += steps;
     if (t - this.windowStart < PERF_WINDOW_MS) return;
     this.published = SECTIONS.map((section, i) => ({
       section,
       ms: this.totalMs[i] / this.frames,
       peakMs: this.peakMs[i],
     })).sort((a, b) => b.ms - a.ms);
+    this.publishedSteps = this.steps / this.frames;
+    this.restartWindow();
+    this.windowStart = t;
+  }
+
+  private restartWindow() {
     this.totalMs.fill(0);
     this.peakMs.fill(0);
     this.frames = 0;
-    this.windowStart = t;
+    this.steps = 0;
+    this.windowStart = -1;
   }
 
   /** Every section over the last published window, costliest first; empty before a window has been measured. */
   get sections(): readonly PerfLine[] {
     return this.published;
+  }
+
+  /** The fixed steps a frame ran on average over the last published window: the rules' sections are per frame at this. */
+  get stepsPerFrame(): number {
+    return this.publishedSteps;
   }
 }
 
