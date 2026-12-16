@@ -22,9 +22,9 @@ function setup(search: string) {
 
 describe('url command', () => {
   it('lists the parameters alone, with what is set now, and loads nothing', () => {
-    const { commands, page } = setup('?lab=toon,cockpit');
+    const { commands, page } = setup('?lab=toon,grain');
     const list = commands.run('url').split('\n');
-    expect(list[0]).toBe('Now: ?lab=toon,cockpit');
+    expect(list[0]).toBe('Now: ?lab=toon,grain');
     expect(list).toContain('cycle=off: hold the clock');
     expect(list).toContain('vehicle=volvo240|saab900: the car parked at Torget');
     expect(page.loaded).toBeUndefined();
@@ -99,11 +99,11 @@ describe('url command', () => {
 
   it('refuses a lab id no experiment has, and takes the known ones in any case', () => {
     const { commands, page } = setup('');
-    expect(commands.run('url lab=cokpit')).toContain('No lab experiment called cokpit.');
-    expect(commands.execute('url lab=cockpit,nope')).toMatchObject({ ok: false, code: 'usage' });
+    expect(commands.run('url lab=grian')).toContain('No lab experiment called grian.');
+    expect(commands.execute('url lab=grain,nope')).toMatchObject({ ok: false, code: 'usage' });
     expect(page.loaded).toBeUndefined();
-    commands.run('url lab=Cockpit,hello at=0,0');
-    expect(page.loaded).toBe('?lab=Cockpit,hello&at=0,0');
+    commands.run('url lab=Grain,hello at=0,0');
+    expect(page.loaded).toBe('?lab=Grain,hello&at=0,0');
   });
 
   it('writes a clock time as a short hour, and says key= removes a parameter it refuses a value for', () => {
