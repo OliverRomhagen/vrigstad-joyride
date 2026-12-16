@@ -9,21 +9,24 @@ import { CONTEXT_STATE, SoundPlayer } from '#game/audio/player';
 import { TyreSound } from '#game/audio/tyre-sound';
 import { WheelSound } from '#game/audio/wheel-sound';
 import { CarMode, Fleet, NO_FLAT, newCar, TURBO_AT, WHEEL } from '#game/cars';
+import { VEHICLES, vehicleDefinition } from '#game/render/vehicle-registry';
 import { FixedStep, STEP_S } from '#game/sim/fixed-step';
 import { SoundBank } from '#game/sim/sounds/bank';
-import { ENGINE_BY_CAR, SOUND, SOUNDS } from '#game/sim/sounds/library';
+import { ENGINE_BY_CAR, ENGINE_BY_MODEL, engineSoundFor, SOUND, SOUNDS } from '#game/sim/sounds/library';
 import { engineShares, newEngineShares, newGearbox } from '#game/sim/sounds/revs';
 import { TyreGround, turboCharge, turboSpark, tyreSkid } from '#game/sim/sounds/tyres';
 import { VOICE_BUDGET } from '#game/sim/sounds/voices';
 import { topSpeedOf } from '#game/sim/upgrades';
-import { specFor, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
+import { specFor } from '#game/sim/vehicle-spec';
 import { Surface } from '#world/data';
 import { makeRnd } from '#world/random';
 import { GAME_INPUT } from './kinds.js';
 import { followPatch } from './player.js';
 
-/** the car types the rig can drive, as the game names them */
-export const RIG_CARS = Object.keys(VEHICLE_SPECS);
+/** the models the rig can drive, by their ids in the vehicle registry: each plays its own engine, as in the game */
+export const RIG_CARS = VEHICLES.map(v => v.id);
+/** every engine some car plays, by its type or its model */
+const ENGINES = new Set([...Object.values(ENGINE_BY_CAR), ...Object.values(ENGINE_BY_MODEL)]);
 /** where the ears are behind the car (m): the chase camera sits 10 to 13 m back */
 export const RIG_CAMERA_M = { MIN: 4, MAX: 30, START: 11 };
 /** the chase camera looks down on the car from this far above the horizon (rad), and sits this far over its roof (m) */
@@ -67,7 +70,7 @@ const RIG_LOOPS = new Set([SOUND.TYRES, SOUND.FLAT_TYRE, SOUND.WADE]);
 const flat = () => 0;
 
 export class CarRig {
-  type = $state(RIG_CARS[0]);
+  model = $state(RIG_CARS[0]);
   ground = $state(TyreGround.HARD);
   /** the front right tyre is burst, and thumps once a turn */
   isFlat = $state(false);
@@ -125,7 +128,7 @@ export class CarRig {
 
   /** whether the rig plays a sound of this id: the engines, the tyres, a flat tyre and the wading */
   plays(id) {
-    return RIG_LOOPS.has(id) || Object.values(ENGINE_BY_CAR).includes(id);
+    return RIG_LOOPS.has(id) || ENGINES.has(id);
   }
 
   /**
@@ -186,9 +189,9 @@ export class CarRig {
     if (!hidden && this.#ctx && this.#ctx.state !== CONTEXT_STATE.RUNNING) this.#ctx.resume().catch(() => {});
   }
 
-  /** Another car type, where this one stands, at a standstill: its own engine starts. */
-  setType(type) {
-    this.type = type;
+  /** Another model, where this one stands, at a standstill: its own engine starts. */
+  setModel(model) {
+    this.model = model;
     const c = this.#car;
     if (c) this.#newCar(c.x, c.z, c.h);
   }
@@ -244,14 +247,16 @@ export class CarRig {
     for (const id of this.#restartWanted) {
       if (id === SOUND.TYRES) this.#tyres?.update(null, false);
       else if (id === SOUND.FLAT_TYRE || id === SOUND.WADE) this.#wheels?.update(null, false);
-      else if (this.#car && id === ENGINE_BY_CAR[this.#car.type]) this.#engine?.restart();
+      else if (this.#car && id === engineSoundFor(this.#car)) this.#engine?.restart();
     }
     this.#restartWanted.clear();
   }
 
   #newCar(x, z, h) {
-    const spec = specFor(this.type);
-    this.#car = newCar(this.type, x, z, h, CarMode.PLAYER, spec, spec.cols[0]);
+    const definition = vehicleDefinition(this.model) ?? VEHICLES[0];
+    const type = definition.archetype;
+    const spec = specFor(type, definition);
+    this.#car = newCar(type, x, z, h, CarMode.PLAYER, spec, spec.cols[0], this.model);
     this.#gearbox.gear = 0;
   }
 

@@ -383,7 +383,7 @@ export const ENGINE_BY_CAR: Readonly<Record<CarType, SoundId>> = {
 };
 
 /** Each model's engine, by its id in the vehicle registry (src/game/render/vehicle-registry.ts). */
-const ENGINE_BY_MODEL: Readonly<Record<string, SoundId>> = {
+export const ENGINE_BY_MODEL: Readonly<Record<string, SoundId>> = {
   volvo240: SOUND.ENGINE_VOLVO,
   saab900: SOUND.ENGINE_SAAB,
   xc70: SOUND.ENGINE_XC70,

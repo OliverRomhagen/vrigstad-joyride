@@ -14,7 +14,7 @@ const REVS_AFTER_SHIFT = 0.45;
  * out most of the time, and at 1 every engine screamed all the way across the village (a playtest, #1415). The lower
  * gears still rev out, so pulling away is still heard
  */
-const TOP_GEAR_REVS = 0.8;
+export const TOP_GEAR_REVS = 0.8;
 /**
  * a change down waits until the speed is this far, as a share of top speed, under where the change up came, so a car
  * held at that speed doesn't hunt between two gears

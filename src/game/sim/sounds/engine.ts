@@ -107,6 +107,9 @@ export const engine = ({
   clatter,
   passing = false,
 }: EngineVoice): Patch => {
+  // one step a cylinder: the pattern plays once a cam turn, so a shorter one repeats and its rhythm is never heard
+  if (firing && firing.length !== cylinders)
+    throw new Error(`engine: a firing pattern of ${firing.length} steps for ${cylinders} cylinders`);
   const base = definePatch({
     modules: {
       revs: {
@@ -401,13 +404,13 @@ export const engine = ({
         label: 'idle pitch',
         group: 'Running',
         help: 'the firing rate at idle: low is a big engine',
-        targets: [{ module: 'revs', knob: KNOB.TO_MIN, from: 18, to: 45 }],
+        targets: [{ module: 'revs', knob: KNOB.TO_MIN, from: 15, to: 45 }],
       },
       {
         label: 'top pitch',
         group: 'Running',
         help: 'the firing rate at the top of the rev range: an EPA tops out near 105 Hz, a Volvo near 120',
-        targets: [{ module: 'revs', knob: KNOB.TO_MAX, from: 80, to: 300 }],
+        targets: [{ module: 'revs', knob: KNOB.TO_MAX, from: 70, to: 300 }],
       },
       {
         label: 'brightness',
@@ -453,8 +456,9 @@ export const engine = ({
         group: 'Running',
         help: 'how unsteady the pitch and loudness are, most at idle: 0 is a machine',
         targets: [
+          // both at their tuned levels at the top of the slider, so it moves them together: a gain stops at 4
           { module: 'jitter-hz', knob: KNOB.GAIN, from: 0, to: 4 },
-          { module: 'jitter-swell', knob: KNOB.GAIN, from: 0, to: 0.6 },
+          { module: 'jitter-swell', knob: KNOB.GAIN, from: 0, to: 0.375 },
         ],
       },
       {
