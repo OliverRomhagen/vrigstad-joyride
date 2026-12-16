@@ -403,9 +403,9 @@ the host model (#734). What is still rough:
 - **The world** isn't checked beyond the build, so `?vehicle=` gives different cars under the same ids.
 - **The host is a player's browser.** It can't be stopped from cheating; a room is for friends (#1).
 - **What comes in** is checked for shape and range, booleans as booleans. Not yet as the security section
-  proposes: times are checked only as numbers (see below); codes never expire; a peer may offer a link again at
-  most every 5 s, but nothing limits how fast it sends anything else; and a peer's snapshot, once checked, is kept
-  and copied (`Object.assign`) as it came, not into a fixed shape.
+  proposes: a snapshot's time is checked only as a number, not against that sender's learned offset; codes never
+  expire; a peer may offer a link again at most every 5 s, but nothing limits how fast it sends anything else; and
+  a peer's snapshot, once checked, is kept and copied (`Object.assign`) as it came, not into a fixed shape.
 
 Open the game in **two windows side by side** (a tab in the background stops its frames) with `?lab=multiplayer`;
 add `&room=<name>` for a room of your own. Each window shows the other's player in a blue shirt on foot, and the car
@@ -507,8 +507,7 @@ What it leaves out, on purpose:
 - The loser of a car still gets the star and the "cars stolen" count for it.
 - No name tags and no shared time of day.
 - Messages are checked for shape, numbers in range (inside the map, real speeds, damage), colours and known car
-  types, not for sense: a peer can still say it is anywhere, in any car. A snapshot's time is checked only as a
-  number, not yet against that sender's learned offset as "Security and privacy" proposes.
+  types, not for sense: a peer can still say it is anywhere, in any car.
 - Remote cars don't knock down your pedestrians, and a teleport (to a safehouse, or the console's) is blended
   across the village between two snapshots.
 - Snapshots go out before Start is pressed: the others see you standing at Torget on the title screen.
