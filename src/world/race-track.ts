@@ -37,6 +37,8 @@ const NO_SAMPLES: readonly number[] = []; // an empty cell, shared so a lookup a
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** wraps a distance along a loop of length `len` to (-len/2, len/2] */
 const wrapDist = (d: number, len: number) => d - len * Math.round(d / len);
+/** the distance forward along a loop of length `len`, in [0, len): a run's length, which can be more than half the loop */
+const aheadDist = (d: number, len: number) => ((d % len) + len) % len;
 
 /** smooth 0 → 1 over t in [0, 1] */
 const smooth = (t: number) => t * t * (3 - 2 * t);
@@ -143,7 +145,7 @@ export class RaceTrackIndex {
         b = (i + WINDOW) % n;
       let turn = 0;
       for (let k = 0; k < 2 * WINDOW; k++) turn += step[(a + k) % n];
-      const span = wrapDist(arc[b] - arc[a], total) || 1;
+      const span = aheadDist(arc[b] - arc[a], total) || 1;
       kappa.push(turn / span);
     }
     // the stretches where keep holds, walked from a sample where it doesn't, so a run across the loop's start is one run
@@ -161,16 +163,17 @@ export class RaceTrackIndex {
       return out;
     };
     const at = (i: number) => (base + i) as number;
-    const runLength = (start: number, count: number) => wrapDist(arc[(start + count - 1) % n] - arc[start], total) || 0;
+    const runLength = (start: number, count: number) =>
+      count === n ? total : aheadDist(arc[(start + count - 1) % n] - arc[start], total);
     const sign = (i: number) => (kappa[i] > 0 ? 1 : -1);
 
     for (const run of runs(i => Math.abs(kappa[i]) > 1 / BERM_R_M)) {
       if (runLength(run.start, run.count) < BERM_MIN_ARC_M) continue;
       for (let k = 0; k < run.count; k++) {
         const i = (run.start + k) % n;
-        const fromStart = wrapDist(arc[i] - arc[run.start], total);
-        const toEnd = wrapDist(arc[(run.start + run.count - 1) % n] - arc[i], total);
-        const e = Math.min(1, Math.min(fromStart, toEnd) / BERM_EASE_M);
+        const fromStart = aheadDist(arc[i] - arc[run.start], total);
+        const toEnd = aheadDist(arc[(run.start + run.count - 1) % n] - arc[i], total);
+        const e = run.count === n ? 1 : Math.min(1, Math.min(fromStart, toEnd) / BERM_EASE_M); // a loop that is all bend has no ends
         this.bermSide[at(i)] = -sign(i); // the outer side: away from the turn
         this.bermAmp[at(i)] = smooth(e);
       }
