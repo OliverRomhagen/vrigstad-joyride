@@ -77,7 +77,7 @@ export function registerBuilderCommands(
     caller(): { x: number; z: number };
     save(edits: BuildingEdit[]): Promise<void>;
     /** `build` with no words: opens or closes the build mode (build-mode.ts) */
-    toggleMode(): string;
+    toggleMode(on?: boolean): string;
   },
 ): void {
   let selected: NearestBuilding | null = null;
@@ -92,10 +92,10 @@ export function registerBuilderCommands(
     return editLine(edit) + '\n(build save writes it to src/world/edits.ts)';
   };
   commands.register('build', {
-    usage: 'near | move <dx> <dz> [note] | colour <#hex> [note] | save',
+    usage: 'on | off | near | move <dx> <dz> [note] | colour <#hex> [note] | save',
     help: 'pick the building nearest you, then print or save the edit that changes it',
     examples: ['build near', 'build move 2 0 moved to the plot line', 'build colour #c8a060 survey 2026', 'build save'],
-    run: () => deps.toggleMode(),
+    run: a => deps.toggleMode(a[0] === 'on' ? true : a[0] === 'off' ? false : undefined),
     subcommands: {
       near: {
         help: 'select the building nearest you',

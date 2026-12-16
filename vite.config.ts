@@ -121,9 +121,13 @@ function builderSave(): Plugin {
             };
             const houseEdits = parseBuildingEdits(buildings);
             const furnitureEdits = parseFurnitureEdits(furniture, worldBounds());
-            if (houseEdits.length) writeFileSync(file, insertBuildingEdits(readFileSync(file, 'utf8'), houseEdits));
-            if (furnitureEdits.length)
-              writeFileSync(overridesFile, insertFurnitureEdits(readFileSync(overridesFile, 'utf8'), furnitureEdits));
+            // both texts are built before either file is written, so a failure in one leaves both untouched
+            const housesText = houseEdits.length ? insertBuildingEdits(readFileSync(file, 'utf8'), houseEdits) : null;
+            const furnitureText = furnitureEdits.length
+              ? insertFurnitureEdits(readFileSync(overridesFile, 'utf8'), furnitureEdits)
+              : null;
+            if (housesText !== null) writeFileSync(file, housesText);
+            if (furnitureText !== null) writeFileSync(overridesFile, furnitureText);
             // The page already shows these edits, so the save must not reload it: the files are no longer watched
             // (see configureServer). Their cached copies are marked stale instead, so a later reload reads the new text.
             for (const f of [

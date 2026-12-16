@@ -742,7 +742,7 @@ registerBuilderCommands(commands, {
     appliedEdits.push(...edits);
     buildingsChanged(buildMode.pending);
   },
-  toggleMode: () => buildMode.toggle(),
+  toggleMode: on => buildMode.toggle(on),
 });
 registerEmoteCommand(commands, player, whyCantEmote);   // emote dance, emote kiss, …
 registerSettingsCommands(commands, settings);   // settings outlines off, settings reset: as the pause menu does, saved

@@ -377,7 +377,7 @@ export class BuildMode {
     if (this.saving) return;
     if (this.selectedFurniture) {
       const s = this.selectedFurniture;
-      this.moveFurniture(s, s.x, s.z, s.rotationY + rad);
+      this.moveFurniture(s, s.x, s.z, s.rotationY - rad); // a piece's turn is counter-clockwise seen from above, a house's clockwise
       return;
     }
     if (!this.selected) return;
@@ -727,6 +727,11 @@ export class BuildMode {
       ArrowDown: [0, step],
       KeyS: [0, step],
     };
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      this.close();
+      return;
+    }
     const move = moves[e.code];
     if (move) {
       e.preventDefault();
