@@ -332,6 +332,7 @@ export class RaceTrackIndex {
 
   /** True on a take-off lip, where a car can leave the ground (#117 part 3). */
   launchAt(x: number, z: number) {
+    if (x < this.minX || x > this.maxX || z < this.minZ || z > this.maxZ) return false;
     const p = this.nearest(x, z);
     return p !== null && this.launches[p];
   }

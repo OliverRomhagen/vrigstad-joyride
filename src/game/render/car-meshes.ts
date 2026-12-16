@@ -1,12 +1,12 @@
 // What a car looks like: its procedural body, the police light bar, a model when it has one, all placed on the ground.
 // Moved from src/game/main.ts (#177); main.ts passes in the models and what the meshes read from the rest of the game.
 import * as THREE from 'three';
-import { makeRnd } from '../../world/random';
-import { col } from '../../world/three-legacy';
-import type { LampState } from '../car-lamps';
-import type { Car } from '../cars';
-import { DECALS, type Decal } from '../sim/paint-jobs';
-import type { CarType } from '../sim/vehicle-spec';
+import type { LampState } from '#game/car-lamps';
+import type { Car } from '#game/cars';
+import { DECALS, type Decal } from '#game/sim/paint-jobs';
+import type { CarType } from '#game/sim/vehicle-spec';
+import { makeRnd } from '#world/random';
+import { col } from '#world/three-legacy';
 import type { BodyMotion } from './body-motion';
 import { INK_FLAG } from './ink-flag';
 import { carShellGeo } from './models';
