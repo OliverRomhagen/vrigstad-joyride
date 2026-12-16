@@ -114,8 +114,11 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
   });
   const { invites, roomLink } = transport,
     panel = { stage: g.stage, peers: () => session.peers };
-  if (invites) (await import('./invite-panel')).showInvitePanel(panel, invites);
-  else if (roomLink) (await import('./invite-panel')).showRoomLinkPanel(panel, roomLink);
+  const closePanel = invites
+    ? (await import('./invite-panel')).showInvitePanel(panel, invites)
+    : roomLink
+      ? (await import('./invite-panel')).showRoomLinkPanel(panel, roomLink)
+      : null;
 
   let running = true,
     lastUpdate = performance.now(); // never set back, as the computer's own clock can be
@@ -145,6 +148,13 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
         session.leave();
       } catch (e) {
         console.warn('Lab: multiplayer could not leave', e);
+      }
+      // after the leave, so a panel that fails to go can't keep the session in the room; left up, it would still hand
+      // out codes for the connection the leave closed
+      try {
+        closePanel?.();
+      } catch (e) {
+        console.warn('Lab: multiplayer could not take its invite panel away', e);
       }
     }
   }
