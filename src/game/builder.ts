@@ -96,9 +96,10 @@ export function registerBuilderCommands(
     help: 'pick the building nearest you, then print or save the edit that changes it',
     examples: ['build near', 'build move 2 0 moved to the plot line', 'build colour #c8a060 survey 2026', 'build save'],
     run: a => {
-      if (a.length && a[0] !== 'on' && a[0] !== 'off')
+      const word = a[0]?.toLowerCase();
+      if (a.length && word !== 'on' && word !== 'off')
         throw new UsageError('build takes on, off, near, move, colour or save');
-      return deps.toggleMode(a[0] === 'on' ? true : a[0] === 'off' ? false : undefined);
+      return deps.toggleMode(word === 'on' ? true : word === 'off' ? false : undefined);
     },
     subcommands: {
       near: {
