@@ -154,6 +154,21 @@ describe('rapier drive', () => {
     expect(drive.poseOf(first)).not.toBeNull(); // the car left still has its body, roll and all
   });
 
+  it('a rebuild tuned on foot parks the car left instead of dropping its body', async () => {
+    const drive = await createRapierDrive(flat);
+    const first = car();
+    const next = { ...car(), x: 0, z: -20, mode: CarMode.PARKED } as Car;
+    try {
+      drive.step(first, 0, 0, false, 1 / 60, [next]);
+      RAPIER_DRIVE.generation++; // a mass or chassis change while the player is on foot
+      drive.step(next, 0, 0, false, 1 / 60, [first]); // the player gets into another car
+      expect(drive.poseOf(first)).not.toBeNull();
+      expect(drive.poseOf(next)).not.toBeNull();
+    } finally {
+      RAPIER_DRIVE.generation++;
+    }
+  });
+
   it('a removed parked car no longer pushes the player, and removing the driven car drops its body', async () => {
     const drive = await createRapierDrive(flat);
     const inWay = { ...car(), x: 0, z: -20, mode: CarMode.PARKED } as Car;

@@ -128,7 +128,12 @@ export class RapierDrive {
         };
       if (this.controller) this.world.removeVehicleController(this.controller);
       this.controller = null;
-      this.world.removeRigidBody(old);
+      // a car left before the change (tuned on foot) keeps its body as a parked car, roll and all, as place() does
+      // when you switch cars; it keeps the numbers it was made with
+      if (c !== this.bound && this.bound) {
+        this.fullHeight(old, this.bound);
+        this.parked.set(this.bound, { body: old, x: this.bound.x, z: this.bound.z });
+      } else this.world.removeRigidBody(old);
       this.body = null;
       this.bound = null;
     }
