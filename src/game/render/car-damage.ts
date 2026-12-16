@@ -1,9 +1,9 @@
 // Car damage you can see: cracked glass, worse at each crackLevel, and smoke from the bonnet, grey past half damage and
 // black when nearly wrecked. Moved from src/game/main.ts (#177); main.ts passes in what the effects read from the rest of the game.
 import * as THREE from 'three';
-import { makeRnd } from '../../world/random';
-import { col } from '../../world/three-legacy';
-import { crackLevel, smokeLevel } from '../health';
+import { crackLevel, smokeLevel } from '#game/health';
+import { makeRnd } from '#world/random';
+import { col } from '#world/three-legacy';
 import type { RenderedCar } from './car-meshes';
 import { modelCrackGeometry } from './model-cracks';
 import { drawnHeading } from './smoothing';
