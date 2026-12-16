@@ -58,7 +58,7 @@ const {
     <h3 id="play-go">Go</h3>
     <div class="rows">
       <button type="button" onclick={backToTorget}>
-        <House aria-hidden="true" /><span>Back to Torget</span><kbd aria-hidden="true">R</kbd>
+        <House aria-hidden="true" /><span>Back to Torget</span>
         <ChevronRight class="go" aria-hidden="true" />
       </button>
       {#if openPets && hasPets(tabs.opens)}
@@ -140,10 +140,6 @@ h3 {
 .rows span {
   flex: 1;
 }
-.rows kbd {
-  font: 700 11px var(--display);
-  color: var(--dim);
-}
 .rows :global(.go) {
   color: var(--dim);
 }
@@ -164,12 +160,6 @@ h3 {
 @media (hover: hover) {
   .rows button:hover {
     background: rgba(244, 241, 230, 0.09);
-  }
-}
-/* a touch screen has no keys to name */
-@media (pointer: coarse) {
-  .rows kbd {
-    display: none;
   }
 }
 </style>
