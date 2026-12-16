@@ -239,6 +239,41 @@ describe('drive', () => {
     expect(police.drift).toBe(0);
   });
 
+  it('slides a motocross bike less sideways than a car, and still charges its mini-turbo (#299)', () => {
+    const { cars } = fleet();
+    const bike = car('crosser', 0, 800, 0, CarMode.PLAYER),
+      volvo = car('volvo', 0, 600, 0, CarMode.PLAYER);
+    bike.v = volvo.v = 20;
+    let bikeSlip = 0,
+      volvoSlip = 0;
+    for (let t = 0; t < 2; t += DT) {
+      cars.drive(bike, 1, 1, true, DT, true);
+      cars.drive(volvo, 1, 1, true, DT, true);
+      bikeSlip = Math.max(bikeSlip, Math.abs(bike.slip));
+      volvoSlip = Math.max(volvoSlip, Math.abs(volvo.slip));
+    }
+    expect(bike.drift).toBe(1);
+    expect(bikeSlip).toBeLessThanOrEqual(0.55);
+    expect(bikeSlip).toBeLessThan(volvoSlip);
+    expect(bike.charge).toBeGreaterThan(TURBO_AT[0]);
+  });
+
+  it("makes Space a slide on the bike, never a brake, and always a car's brake (#299)", () => {
+    const { cars } = fleet();
+    const bike = car('crosser', 0, 800, 0, CarMode.PLAYER),
+      volvo = car('volvo', 0, 600, 0, CarMode.PLAYER);
+    bike.v = volvo.v = 20;
+    expect(cars.spaceBrakes(volvo, true, 0)).toBe(true);
+    expect(cars.spaceBrakes(bike, true, 0)).toBe(false); // straight on: a hop, not a brake
+    expect(cars.spaceBrakes(bike, true, 1)).toBe(true); // steering at speed: a slide
+    bike.v = 3;
+    expect(cars.spaceBrakes(bike, true, 1)).toBe(false); // too slow to slide
+    expect(cars.spaceBrakes(bike, false, 1)).toBe(false);
+    bike.v = 20;
+    bike.wet = true;
+    expect(cars.spaceBrakes(bike, true, 1)).toBe(false); // no slide starts in water, so no brake either
+  });
+
   it('fires a mini-turbo when a long enough slide ends', () => {
     const { cars } = fleet();
     const c = car('volvo', 0, 800, 0, CarMode.PLAYER);

@@ -132,6 +132,9 @@ const TRAKTOR: EngineVoice = {
   boomHz: 120,
   clatter: { hz: 2400, idle: 0.6, onLoad: 0.3 },
 };
+// the motocross bike, a 250 cc two-stroke: buzzy, revving high (#299). Its first guess, as it came in, not yet heard
+// against its real engine as the cars above were
+const CROSSER: EngineVoice = { idleHz: 34, topHz: 220, roughness: 0.3, brightHz: 1900 };
 
 /** how many other cars are heard at once, the nearest (other-cars.ts): an engine each, and a squeal while one slides */
 export const OTHER_CARS_HEARD = 2;
@@ -244,6 +247,7 @@ export const SOUND = {
   ENGINE_XC70: 'engine-xc70',
   ENGINE_IMPALA: 'engine-impala',
   ENGINE_MICRA: 'engine-micra',
+  ENGINE_CROSSER: 'engine-crosser',
   /** the same engines in the cars that pass you, traffic and the police (#1181) */
   OTHER_ENGINE_VOLVO: 'other-engine-volvo',
   OTHER_ENGINE_SAAB: 'other-engine-saab',
@@ -331,6 +335,7 @@ export const SOUNDS = {
   [SOUND.ENGINE_MICRA]: engine(MICRA),
   [SOUND.ENGINE_EPA]: engine(EPA),
   [SOUND.ENGINE_TRAKTOR]: engine(TRAKTOR),
+  [SOUND.ENGINE_CROSSER]: engine(CROSSER),
   [SOUND.OTHER_ENGINE_VOLVO]: fromAnotherCar(engine({ ...VOLVO, passing: true })),
   [SOUND.OTHER_ENGINE_SAAB]: fromAnotherCar(engine({ ...SAAB, passing: true })),
   [SOUND.OTHER_ENGINE_XC70]: fromAnotherCar(engine({ ...XC70, passing: true })),
@@ -409,6 +414,7 @@ export const ENGINE_BY_CAR: Readonly<Record<CarType, SoundId>> = {
   epa: SOUND.ENGINE_EPA,
   traktor: SOUND.ENGINE_TRAKTOR,
   polis: SOUND.ENGINE_POLIS,
+  crosser: SOUND.ENGINE_CROSSER,
 };
 
 /** Each model's engine, by its id in the vehicle registry (src/game/render/vehicle-registry.ts). */
@@ -421,6 +427,7 @@ const ENGINE_BY_MODEL: Readonly<Record<string, SoundId>> = {
   'micra-k11': SOUND.ENGINE_MICRA,
   'duett-epa': SOUND.ENGINE_EPA,
   jd6820: SOUND.ENGINE_TRAKTOR,
+  'husqvarna-250cr': SOUND.ENGINE_CROSSER,
 };
 
 /** The engine a car plays: its model's, or its type's when it has no model. */
