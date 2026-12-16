@@ -114,6 +114,41 @@ describe('RaceTrackIndex: continuous height', () => {
   });
 });
 
+describe('RaceTrackIndex: a hairpin', () => {
+  // a stadium with 4 m bends: each bend turns 180 degrees inside the 20 m window, where a single wrapped difference
+  // of the headings would read as no turn, or the wrong way, and put the berm on the inside
+  const R = 4,
+    L = 60,
+    arcN = 6;
+  const loop: number[] = [];
+  for (let k = 0; k < L / 2; k++) loop.push(2 * k, 0);
+  for (let k = 0; k < arcN; k++) {
+    const a = -Math.PI / 2 + (Math.PI * k) / arcN;
+    loop.push(L + R * Math.cos(a), R + R * Math.sin(a));
+  }
+  for (let k = 0; k < L / 2; k++) loop.push(L - 2 * k, 2 * R);
+  for (let k = 0; k < arcN; k++) {
+    const a = Math.PI / 2 + (Math.PI * k) / arcN;
+    loop.push(R * Math.cos(a), R + R * Math.sin(a));
+  }
+  const index = new RaceTrackIndex([{ i: 1, loop }], ground);
+
+  it('raises the outside of the bend and not the inside, all the way round', () => {
+    for (const [cx, first] of [
+      [L, -Math.PI / 2],
+      [0, Math.PI / 2],
+    ]) {
+      // the middle of the bend, clear of the straights that join it
+      for (let a = first + 0.6; a <= first + Math.PI - 0.6; a += 0.1) {
+        const outside = index.heightAt(cx + (R + 2.5) * Math.cos(a), R + (R + 2.5) * Math.sin(a));
+        const inside = index.heightAt(cx + (R - 2) * Math.cos(a), R + (R - 2) * Math.sin(a));
+        expect(outside).toBeGreaterThan(flatBase + 0.2);
+        expect(inside).toBeCloseTo(flatBase, 1);
+      }
+    }
+  });
+});
+
 describe('RaceTrackIndex: the apron', () => {
   const index = new RaceTrackIndex([{ i: 1, loop: rect(100, 40) }], ground);
   const top = flatBase + TABLE_H_M;
