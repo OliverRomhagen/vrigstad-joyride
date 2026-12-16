@@ -11,21 +11,21 @@ import { type BodyBox, BodyPartName, type BodyPlan, LookSlot, type Paint, painte
 
 // his own colours, which no look changes: "black pirate camo" in olives and stone, lifted off the ink's black as the
 // people drafts' dark cloth is, and bone white, the colour nobody else in the village wears
-const CAMO_OLIVE = '#4a4f3e',
+export const CAMO_OLIVE = '#4a4f3e',
   CAMO_DARK = '#3c4036',
   CAMO_STONE = '#5f6150',
   CAMO_BLACK = '#33362f',
   BLACKENED = '#2b2c2e', // gloves, the bandana, the rifle's steel
   BONE = '#e6e0cf',
   TWINE = '#e8742a', // Jaktlaget's orange baler twine: the rifle's sling, the only orange he'll wear
-  VEST = '#4a3f38',
-  SHIRT = '#3a3d38',
+  VEST = '#4a3f38'; // and his saddlebags' leather (kaparen-bike.ts)
+const SHIRT = '#3a3d38',
   BOOTS = '#2e2f2c';
 const S = LookSlot.SKIN;
 
 // Drawn facing +z with his right at -x, as the drafts are, and turned to face -z as the game's people do (turned below).
 // The crew's skull and crossbones, `w` wide, centred at (x, y) on a face at `z` looking along `dir` on z.
-function jollyRoger(x: number, y: number, z: number, w: number, dir: 1 | -1, plate = 0.01): BodyBox[] {
+export function jollyRoger(x: number, y: number, z: number, w: number, dir: 1 | -1, plate = 0.01): BodyBox[] {
   const k = w / 0.3,
     at = (dz: number) => z + dir * dz;
   return [

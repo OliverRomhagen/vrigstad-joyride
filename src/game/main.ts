@@ -11,6 +11,7 @@ import { PedestrianMeshes } from './render/pedestrian-meshes';
 import { BOX_PERSON } from './render/person-body';
 // imported, not import()ed behind its gate: the player's model is built as the page starts, before anything is drawn
 import { kaparenParts } from './render/kaparen-body';
+import { dressKaparenBike } from './render/kaparen-bike';
 import { startOnCanvas, type WebGPUStart } from './render/webgpu-renderer';
 import { screenInk } from './render/ink-pass';
 import { forceWebGL2, GpuBackend } from './render/gpu-backend';
@@ -365,7 +366,10 @@ const bodyMotion = new BodyMotion(c => carMeshes.rideY(c as RenderedCar)); // ca
 const lightsMode = lightsModeOf(dayQs.get('lights'));
 let dark = 0;
 const lamps = lampsOff(), noLamps = lampsOff(), lampsOf = (c: Car) => lampState(c, dark, game.clockS, lamps), carGlow = new CarGlow({ scene, doc: document }), carBeams = new CarBeams({ scene, doc: document, groundAt }), carHeadlight = new CarHeadlight(scene);
-const vehicleVisuals = new VehicleVisuals(coarse, (c, body) => bodyMotion.addNode(c as RenderedCar, body), c => lampsOf(c as RenderedCar));
+const vehicleVisuals = new VehicleVisuals(coarse, (c, body) => {
+  bodyMotion.addNode(c as RenderedCar, body);
+  if (lab.on('kaparen') && (c as RenderedCar).T.twoWheel && body.parent) dressKaparenBike(body.parent, body);   // his camo crosser (#1484)
+}, c => lampsOf(c as RenderedCar));
 // the motocross bike's rider, flight and lean (#299, src/game/render/bike-rider.ts); its getters name things declared further down
 const bikeRider = new BikeRider({ person: () => player.mesh, ridden: () => (game.inCar && game.pcar?.T.twoWheel ? meshed(game.pcar) : null), groundY: (c, at) => carMeshes.groundY(meshed(c), at), place: (c, at) => placeCar(meshed(c), 0, at), springs: c => bodyMotion.state(meshed(c)), bars: c => vehicleVisuals.steeringOf(meshed(c)), hidden: () => cockpit.inside, spaceHeld: () => !!input.keys.brake, wheelieHeld: () => !!input.keys.run });
 const carMeshes = new CarMeshes({ scene, groundAt, normalAt, carGeo, lampGeo, carMat: carMatFor, blob, barGeo, barMat, vehicleVisuals, bodyMotion, repainted: c => cockpit.reclip(c), bike: bikeRider });
