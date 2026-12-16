@@ -110,6 +110,8 @@ export class BuildMode {
   pending: BuildingEdit[] = [];
   /** the saved-to-be changes to street furniture: absolute moves, removals and additions */
   pendingFurniture: FurnitureOverride[] = [];
+  /** a save is under way: edits wait for it, since Save empties the lists it sent when it's done */
+  private saving = false;
   private selected: NearestBuilding | null = null;
   private selectedFurniture: FurnitureSpot | null = null;
   /** where a dragged bench, lamp or bin is right now, before the drop is recorded */
@@ -307,6 +309,7 @@ export class BuildMode {
 
   /** Puts a new house or piece of furniture at the crosshair, on the half-metre grid, and selects it to move or turn. */
   private addHere() {
+    if (this.saving) return;
     this.aim();
     const g = this.groundHit(this.ray.ray);
     if (!g) return;
@@ -357,6 +360,7 @@ export class BuildMode {
 
   /** Records a furniture move as an absolute spot, replacing the earlier move of the same piece. */
   private moveFurniture(spot: FurnitureSpot, x: number, z: number, rotationY: number) {
+    if (this.saving) return;
     const rest = this.pendingFurniture.filter(o => !(o.op === 'move' && o.id === spot.id));
     this.pendingFurniture = [...rest, { op: 'move', id: spot.id, x, z, rotationY, note: 'builder move' }];
     this.furnitureDirty();
@@ -365,6 +369,7 @@ export class BuildMode {
 
   /** Turns the selected house or piece of furniture by `rad` (R is a quarter round, , and . are 45°), as a pending edit. */
   private turnBy(rad: number) {
+    if (this.saving) return;
     if (this.selectedFurniture) {
       const s = this.selectedFurniture;
       this.moveFurniture(s, s.x, s.z, s.rotationY + rad);
@@ -379,6 +384,7 @@ export class BuildMode {
 
   /** Removes the selected bench, lamp or bin. One added and not yet saved is just taken back out; any other gets a remove. */
   private removeFurniture() {
+    if (this.saving) return;
     const s = this.selectedFurniture;
     if (!s) return;
     const key = s.id.startsWith(OVERRIDE_PREFIX) ? s.id.slice(OVERRIDE_PREFIX.length) : null;
@@ -478,8 +484,8 @@ export class BuildMode {
     this.ui.colour.value = house?.colour || DEFAULT_COLOUR;
     this.ui.colour.disabled = !house;
     this.ui.turn.disabled = !house && !furn;
-    this.ui.save.disabled = unsaved === 0;
-    this.ui.discard.disabled = unsaved === 0;
+    this.ui.save.disabled = this.saving || unsaved === 0;
+    this.ui.discard.disabled = this.saving || unsaved === 0;
     this.ui.copy.disabled = unsaved === 0;
     this.ui.download.disabled = unsaved === 0;
     this.ui.changes.replaceChildren(
@@ -562,7 +568,7 @@ export class BuildMode {
       this.look = { mode: LookMode.ORBIT, x: e.clientX, y: e.clientY };
       return;
     }
-    if (e.button !== 0) return;
+    if (e.button !== 0 || this.saving) return; // a pick could start a drag, an edit the save would then empty away
     this.aim(e.clientX, e.clientY);
     const ground = this.groundHit(this.ray.ray);
     const hit = this.pickAimed();
@@ -664,6 +670,7 @@ export class BuildMode {
   }
 
   private nudge(dx: number, dz: number) {
+    if (this.saving) return;
     if (this.selectedFurniture) {
       const s = this.selectedFurniture;
       this.moveFurniture(s, s.x + dx, s.z + dz, s.rotationY);
@@ -677,6 +684,7 @@ export class BuildMode {
   }
 
   private paint(colour: string) {
+    if (this.saving) return;
     if (!this.selected) return;
     const at = keyPoint(this.selected.key);
     this.pending = mergePendingEdit(this.pending, { op: 'recolour', at, colour, note: 'builder paint' });
@@ -724,16 +732,20 @@ export class BuildMode {
 
   /** The game already shows the pending edits, so nothing is redrawn: the game keeps them as saved, and the lists empty. */
   private async save() {
-    if (!this.unsavedCount()) return;
-    this.ui.save.disabled = true;
+    if (this.saving || !this.unsavedCount()) return;
+    // edits are held off until the request ends: one made meanwhile would be emptied from the lists without being written
+    this.saving = true;
+    this.refresh();
     try {
       await this.d.save(this.pending, this.pendingFurniture);
     } catch (err) {
       // nothing is lost: the changes stay pending, so Save can be tried again
+      this.saving = false;
       this.refresh();
       this.ui.title.textContent = `Save failed: ${err instanceof Error ? err.message : String(err)}. Your changes are still here.`;
       return;
     }
+    this.saving = false;
     this.pending = [];
     this.pendingFurniture = [];
     this.refresh();
@@ -765,6 +777,7 @@ export class BuildMode {
   }
 
   private discard() {
+    if (this.saving) return;
     this.pending = [];
     this.pendingFurniture = [];
     this.housesDirty();
