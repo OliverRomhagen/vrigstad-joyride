@@ -104,6 +104,7 @@ export const SOUND = {
   ENGINE_EPA: 'engine-epa',
   ENGINE_TRAKTOR: 'engine-traktor',
   ENGINE_POLIS: 'engine-polis',
+  ENGINE_CROSSER: 'engine-crosser',
   /** the squeal of the tyres of the car you drive */
   TYRES: 'tyres',
   /** the driver's door, opened and shut as you get in or out */
@@ -170,6 +171,7 @@ export const SOUNDS = {
   [SOUND.ENGINE_EPA]: engine({ idleHz: 22, topHz: 85, roughness: 0.22, brightHz: 1100 }), // geared down to 30 km/h: it screams at walking pace
   [SOUND.ENGINE_TRAKTOR]: engine({ idleHz: 16, topHz: 62, roughness: 0.32, brightHz: 850 }), // a slow diesel that lopes
   [SOUND.ENGINE_POLIS]: engine({ idleHz: 27, topHz: 170, roughness: 0.07, brightHz: 1350 }), // new, even and sharp
+  [SOUND.ENGINE_CROSSER]: engine({ idleHz: 34, topHz: 220, roughness: 0.3, brightHz: 1900 }), // a 250 cc two-stroke: buzzy, revs high (#299)
   // rubber sliding on the road: a drift, a hard stop, a burnout (tyres.ts)
   [SOUND.TYRES]: tyres,
   // getting into a car and out of it (car-doors.ts): the driver's door, the starter, and the engine switched off
@@ -219,4 +221,5 @@ export const ENGINE_BY_CAR: Readonly<Record<CarType, SoundId>> = {
   epa: SOUND.ENGINE_EPA,
   traktor: SOUND.ENGINE_TRAKTOR,
   polis: SOUND.ENGINE_POLIS,
+  crosser: SOUND.ENGINE_CROSSER,
 };
