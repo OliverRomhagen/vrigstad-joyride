@@ -51,8 +51,9 @@ export interface EngineVoice {
 
 /**
  * How much louder the bangs are than the tone they run into, by how fast they come (Hz): 3 at the Volvo's 21 Hz idle,
- * 1.1 at its 120 Hz flat out, between and beyond on the same curve. By the firing rate, not the revs' share, so a
- * governed diesel flat out at 78 Hz still thuds, while an engine at 200 Hz would be a tone.
+ * 1.1 at its 120 Hz at the top of the rev range, between and beyond on the same curve. By the firing rate, not the
+ * revs' share, so a governed diesel at the top of its range, 78 Hz, still thuds, while an engine at 200 Hz would be a
+ * tone.
  */
 const evenAt = (hz: number) => Math.min(3, Math.max(0.8, 3 * (1.1 / 3) ** (Math.log(hz / 21) / Math.log(120 / 21))));
 

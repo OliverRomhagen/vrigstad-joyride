@@ -143,7 +143,6 @@ function backfire(b: Backfire): Patch {
       { from: BANG.BODY_BAND, to: BANG.BODY_LEVEL },
       { from: BANG.BODY_AMP, to: BANG.BODY_LEVEL, knob: KNOB.GAIN },
       { from: BANG.BODY_AGAIN, to: BANG.BODY_LEVEL, knob: KNOB.GAIN },
-      // after the level, so the grit follows the bang's loudness: hardest at its front
       { from: BANG.BODY_LEVEL, to: BANG.BODY_LIFT },
       { from: BANG.BODY_LIFT, to: BANG.PIPE },
       { from: BANG.CRACK, to: BANG.CRACK_BAND },
