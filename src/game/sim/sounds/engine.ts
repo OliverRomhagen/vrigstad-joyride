@@ -44,7 +44,7 @@ export interface EngineVoice {
   clatter?: { hz: number; idle: number; onLoad: number };
   /**
    * another car's engine heard as it passes (#1181), not the one you drive: darker (air and distance take the top),
-   * no grit (it means nothing to you), 6 dB under yours from nearer, on a road rush from its speed
+   * no boost kick (it means nothing to you), 6 dB under yours from nearer, on a road rush from its speed
    */
   passing?: boolean;
 }
@@ -60,8 +60,8 @@ const evenAt = (hz: number) => Math.min(3, Math.max(0.8, 3 * (1.1 / 3) ** (Math.
 const BOOST_OPENS = 1.5;
 /** how much of the engine's own pull is added again at the top of the boost's kick, its surge (revs.ts, boostKick) */
 const KICK_PULL = 0.7;
-/** the kick's thump through the car's own exhaust, at its top: brown noise under the boom, then gritted */
-const KICK_THUMP = 0.15;
+/** the kick's thump through the car's own exhaust, at its top: brown noise under the boom */
+const KICK_THUMP = 2;
 
 // A four-stroke four-cylinder fires twice a revolution, so its firing frequency is rpm / 30: 800 to 6000 rpm is 27 to
 // 200 Hz. Each firing is one short bang, not a wave: a triangle at half the firing rate raised to its eighth power is
@@ -175,14 +175,6 @@ export const engine = ({
         input: GAME_INPUT.THROTTLE,
         toMin: 0.25,
         toMax: 0.65,
-        curve: CURVE.LINEAR,
-        smoothS: 0.08,
-      },
-      'throttle-grit': {
-        kind: KIND.INPUT,
-        input: GAME_INPUT.THROTTLE,
-        toMin: 0,
-        toMax: passing ? 0 : 0.25,
         curve: CURVE.LINEAR,
         smoothS: 0.08,
       },
@@ -468,12 +460,6 @@ export const engine = ({
         targets: [{ module: 'pipe', knob: KNOB.MIX, from: 0, to: 0.8 }],
       },
       {
-        label: 'grit',
-        group: 'Body',
-        help: 'the bite under load, louder with throttle',
-        targets: [{ module: 'throttle-grit', knob: KNOB.TO_MAX, from: 0, to: 1.2 }],
-      },
-      {
         label: 'pistons',
         group: 'Running',
         help: 'how unlike each other the cylinders fire: 0 is a turbine',
@@ -506,16 +492,12 @@ export const engine = ({
   });
   // the parts only some engines have, added to the rest: an engine without them makes none of their nodes
   const parts: Record<string, Module> = {
-    // the grit, in the car you drive only: a passing car's is silent, and its shaper runs oversampled all the same.
-    // A gentle rounding, the bite under load as warmth (at drive 0.3 it squared the engine into a fuzz on top); the
-    // body peaks several times ±1, which the shaper holds at its ends, so it is brought within the curve first
+    // No grit: a waveshaper on the body, the bite under load, held the firings' loudest peaks at its ends, and a
+    // playtest heard those now and then as a digital crackle. The overtones come from the bangs and the rasp instead
     ...(!passing && {
-      'grit-in': { kind: KIND.GAIN, gain: 0.2 },
-      grit: { kind: KIND.SHAPER, drive: 0.06 },
-      'grit-level': { kind: KIND.GAIN, gain: 0 },
       // the boost's kick as it fires (revs.ts, boostKick), in the car you drive only: its own pull surging, and a
       // thump sent into its own pipe, so it rings in that car's boom, block and rasp. A boom of its own beside the
-      // engine, at the engine's loudness and in its band, was lost under it. Gritted, so a phone hears its overtones
+      // engine, at the engine's loudness and in its band, was lost under it
       kick: {
         kind: KIND.INPUT,
         input: GAME_INPUT.KICK,
@@ -536,7 +518,6 @@ export const engine = ({
       'kick-thump': { kind: KIND.NOISE, colour: NOISE.BROWN },
       'kick-band': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: boomHz * 2, q: 0.71 },
       'kick-in': { kind: KIND.GAIN, gain: 0 },
-      'kick-grit': { kind: KIND.SHAPER, drive: 0.3 },
     }),
     ...(clatter && {
       // a tight band let through for a moment each firing: a metallic tick inside the engine. Broad pink noise, opened
@@ -556,15 +537,9 @@ export const engine = ({
     }),
   };
   const partWires: Wire<string>[] = [
-    // grit on the engine's body only, before the pipe: a shaper lifts quiet sounds
     ...(passing
       ? []
       : [
-          { from: 'pull', to: 'grit-in' },
-          { from: 'grit-in', to: 'grit' },
-          { from: 'grit', to: 'grit-level' },
-          { from: 'throttle-grit', to: 'grit-level', knob: KNOB.GAIN },
-          { from: 'grit-level', to: 'pipe' },
           // the surge: the pull again, beside itself, as an input sets the pull's own gain outright
           { from: 'pull', to: 'kick-pull' },
           { from: 'kick', to: 'kick-pull', knob: KNOB.GAIN },
@@ -572,8 +547,7 @@ export const engine = ({
           { from: 'kick-thump', to: 'kick-band' },
           { from: 'kick-band', to: 'kick-in' },
           { from: 'kick-depth', to: 'kick-in', knob: KNOB.GAIN },
-          { from: 'kick-in', to: 'kick-grit' },
-          { from: 'kick-grit', to: 'pipe' },
+          { from: 'kick-in', to: 'pipe' },
         ]),
     ...(clatter
       ? [

@@ -160,7 +160,7 @@ export const turboKickOrange = whoff({
 const BANG = {
   BODY: 'body',
   BODY_BAND: 'body-band',
-  BODY_GRIT: 'body-grit',
+  BODY_LIFT: 'body-lift',
   BODY_LEVEL: 'body-level',
   BODY_AMP: 'body-amp',
   BODY_AGAIN: 'body-again',
@@ -202,8 +202,8 @@ function backfire(b: Backfire): Patch {
     modules: {
       [BANG.BODY]: { kind: KIND.NOISE, colour: NOISE.BROWN },
       [BANG.BODY_BAND]: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: b.bodyHz, q: 0.9 },
-      // a little: after the level, so the grit follows the bang's loudness; much more squares the whole fall off
-      [BANG.BODY_GRIT]: { kind: KIND.SHAPER, drive: 0.1 },
+      // a plain lift where a waveshaper was: its grit was heard as a digital crackle in a playtest, and its gain is kept
+      [BANG.BODY_LIFT]: { kind: KIND.GAIN, gain: 3 },
       [BANG.BODY_LEVEL]: { kind: KIND.GAIN, gain: 0 },
       // short: a backfire pops, where a longer fall is a thud, such as a person knocked down
       [BANG.BODY_AMP]: bang(0, b.body, 0.07),
@@ -235,8 +235,8 @@ function backfire(b: Backfire): Patch {
       { from: BANG.BODY_AMP, to: BANG.BODY_LEVEL, knob: KNOB.GAIN },
       { from: BANG.BODY_AGAIN, to: BANG.BODY_LEVEL, knob: KNOB.GAIN },
       // after the level, so the grit follows the bang's loudness: hardest at its front
-      { from: BANG.BODY_LEVEL, to: BANG.BODY_GRIT },
-      { from: BANG.BODY_GRIT, to: BANG.PIPE },
+      { from: BANG.BODY_LEVEL, to: BANG.BODY_LIFT },
+      { from: BANG.BODY_LIFT, to: BANG.PIPE },
       { from: BANG.CRACK, to: BANG.CRACK_BAND },
       { from: BANG.CRACK_BAND, to: BANG.CRACK_LEVEL },
       { from: BANG.CRACK_AMP, to: BANG.CRACK_LEVEL, knob: KNOB.GAIN },
@@ -275,7 +275,7 @@ function backfire(b: Backfire): Patch {
 /** The blue spark reached: one backfire. */
 export const turboLevelUpBlue = backfire({
   bodyHz: 200,
-  body: 1.2,
+  body: 1.6,
   crack: 0.25,
   snap: 2.4,
   snapS: 0.012,
@@ -286,7 +286,7 @@ export const turboLevelUpBlue = backfire({
 /** The orange: a deeper, louder bang, and a second after it. */
 export const turboLevelUpOrange = backfire({
   bodyHz: 150,
-  body: 1.6,
+  body: 2.1,
   crack: 0.35,
   snap: 3.2,
   snapS: 0.015,
