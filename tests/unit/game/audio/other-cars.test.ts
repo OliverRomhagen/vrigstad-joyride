@@ -94,9 +94,10 @@ describe('other cars’ sounds', () => {
       expect(other.mix).toMatchObject({ priority: PRIORITY.WORLD, maxVoices: OTHER_CARS_HEARD + 1 });
       const own = SOUNDS[engineSoundFor(car)];
       expect(own.mix.priority).toBe(PRIORITY.OWN_ACTION);
-      // the same engine, module for module, heard from farther and darker, and without the grit it wouldn't sound
-      const grit = ['grit-in', 'grit', 'grit-level'];
-      expect(Object.keys(other.modules)).toEqual(Object.keys(own.modules).filter(name => !grit.includes(name)));
+      // the same engine, module for module, heard from farther and darker, and without the boost's kick, which is
+      // the car you drive's own (#1416)
+      const ownOnly = ['kick', 'kick-pull'];
+      expect(Object.keys(other.modules)).toEqual(Object.keys(own.modules).filter(name => !ownOnly.includes(name)));
       expect(other.mix.gainDb).toBeLessThan(own.mix.gainDb);
     }
     expect(SOUNDS[SOUND.OTHER_TYRES].mix.priority).toBe(PRIORITY.WORLD);
