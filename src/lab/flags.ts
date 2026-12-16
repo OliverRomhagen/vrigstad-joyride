@@ -36,6 +36,11 @@ export const LAB_EXPERIMENTS = [
     name: 'Generated normal maps: relief on the ground',
     cost: 'No download; a texture made at start, about 1.3 MB of GPU memory with its mipmaps (a quarter of that on a touch screen), and one more texture read on every pixel of the ground. The ground gets a toon ramp of its own, smooth rather than banded, so the relief shows at any hour',
   },
+  {
+    id: 'kaparen',
+    name: 'Play as Kaparen, the pirate sniper',
+    cost: 'Nothing to download; his model has more boxes than the box person, about 1,100 triangles against 60, drawn once',
+  },
 ] as const satisfies readonly LabExperiment[];
 
 export type LabId = (typeof LAB_EXPERIMENTS)[number]['id'];
