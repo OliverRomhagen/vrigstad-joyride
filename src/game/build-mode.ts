@@ -114,8 +114,8 @@ export class BuildMode {
   private selectedFurniture: FurnitureSpot | null = null;
   /** where a dragged bench, lamp or bin is right now, before the drop is recorded */
   private furnitureDraft: { x: number; z: number } | null = null;
-  /** Where the pointer's ground point lies from the picked piece, so a drag moves it by how far the pointer moved. */
-  private furnitureGrab = { x: 0, z: 0, fromX: 0, fromZ: 0 };
+  /** where a furniture drag began: the pointer's ground point and the piece's position, so the piece moves by how far the pointer moved, snapped */
+  private furnitureGrab = { pointerX: 0, pointerZ: 0, pieceX: 0, pieceZ: 0 };
   private drag: { cx: number; cz: number; startX: number; startY: number; anchor: { x: number; y: number } } | null =
     null;
   /** a Ctrl or ⌘ drag on a house: it turns about its centre by the pointer's angle from where it began */
@@ -572,7 +572,7 @@ export class BuildMode {
       // a bench, lamp or bin: it moves by how far the pointer's ground point moves, snapped, until the button comes up
       this.selectFurniture(spot);
       this.furnitureDraft = { x: spot.x, z: spot.z };
-      this.furnitureGrab = { x: ground.x, z: ground.z, fromX: spot.x, fromZ: spot.z };
+      this.furnitureGrab = { pointerX: ground.x, pointerZ: ground.z, pieceX: spot.x, pieceZ: spot.z };
       return;
     }
     if (!hit) {
@@ -612,8 +612,8 @@ export class BuildMode {
       if (!g) return;
       const grab = this.furnitureGrab;
       this.furnitureDraft = {
-        x: grab.fromX + place(g.x - grab.x, e.altKey),
-        z: grab.fromZ + place(g.z - grab.z, e.altKey),
+        x: grab.pieceX + place(g.x - grab.pointerX, e.altKey),
+        z: grab.pieceZ + place(g.z - grab.pointerZ, e.altKey),
       };
       this.refresh();
       return;
