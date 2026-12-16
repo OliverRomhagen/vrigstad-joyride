@@ -15,6 +15,18 @@ const rect = (w: number, h: number) => {
 const startLine = Array.from({ length: 11 }, (_, k) => [-20 + 2 * k, 0]).flat();
 const ground = { heightAt: () => 10 };
 const flatBase = 10 + TRACK_LIFT_M;
+// the largest change in height between neighbouring points 1 cm apart from (x0, z0) to (x1, z1)
+const worstStep = (index: RaceTrackIndex, x0: number, z0: number, x1: number, z1: number) => {
+  const n = Math.round(Math.hypot(x1 - x0, z1 - z0) / 0.01);
+  let worst = 0,
+    prev = index.heightAt(x0, z0);
+  for (let k = 1; k <= n; k++) {
+    const h = index.heightAt(x0 + ((x1 - x0) * k) / n, z0 + ((z1 - z0) * k) / n);
+    worst = Math.max(worst, Math.abs(h - prev));
+    prev = h;
+  }
+  return worst;
+};
 
 describe('RaceTrackIndex: the dirt', () => {
   const index = new RaceTrackIndex([{ i: 1, loop: rect(100, 40), start: startLine }], ground);
@@ -160,6 +172,62 @@ describe('RaceTrackIndex: a hairpin', () => {
       }
     }
   });
+
+  it('has no step round the bermed bend, across both legs of the hairpin', () => {
+    // the legs' aprons overlap, and the berm round the bend reaches both: walk across them, and along, every 0.5 m
+    let worst = 0;
+    for (let x = L - 12; x <= L + R + 6; x += 0.5) worst = Math.max(worst, worstStep(index, x, -7, x, 2 * R + 7));
+    for (let z = -7; z <= 2 * R + 7; z += 0.5) worst = Math.max(worst, worstStep(index, L - 12, z, L + R + 6, z));
+    expect(worst).toBeLessThan(0.02);
+  });
+});
+
+describe('RaceTrackIndex: a loop that is all bend', () => {
+  it('banks the whole of a small circle on its outside', () => {
+    // a 10 m circle, sampled about every 2 m: one corner run that is the whole loop, longer than half of it
+    const R = 10,
+      n = 31;
+    const loop = Array.from({ length: n }, (_, k) => [
+      R * Math.cos((2 * Math.PI * k) / n),
+      R * Math.sin((2 * Math.PI * k) / n),
+    ]).flat();
+    const index = new RaceTrackIndex([{ i: 1, loop }], ground);
+    for (let a = 0; a < 2 * Math.PI; a += 0.25) {
+      expect(index.heightAt((R + 2.5) * Math.cos(a), (R + 2.5) * Math.sin(a))).toBeGreaterThan(flatBase + 0.2);
+      expect(index.heightAt((R - 2) * Math.cos(a), (R - 2) * Math.sin(a))).toBeCloseTo(flatBase, 1);
+    }
+  });
+});
+
+describe('RaceTrackIndex: a loop that is mostly bend', () => {
+  // three quarters of a 10 m circle sampled every metre, closed by a 14 m chord: the bend is a run longer than half the
+  // loop, with a start and an end, and the chord is the straight that ends it
+  const R = 10,
+    arcN = 47,
+    chordN = 14;
+  const angle = (k: number) => (Math.PI / 4) * (1 + (6 * k) / arcN); // from 45 deg to 315 deg
+  const a0 = angle(0),
+    a1 = angle(arcN);
+  const loop: number[] = [];
+  for (let k = 0; k < arcN; k++) loop.push(R * Math.cos(angle(k)), R * Math.sin(angle(k)));
+  for (let k = 0; k < chordN; k++) {
+    const t = k / chordN;
+    loop.push(
+      R * Math.cos(a1) + t * (R * Math.cos(a0) - R * Math.cos(a1)),
+      R * Math.sin(a1) + t * (R * Math.sin(a0) - R * Math.sin(a1)),
+    );
+  }
+  const index = new RaceTrackIndex([{ i: 1, loop }], ground);
+
+  it('banks the bend on its outside from end to end, and eases to nothing at the straight', () => {
+    for (let a = a0 - 0.3; a <= a1 + 0.3; a += 0.1) {
+      const h = index.heightAt((R + 2.5) * Math.cos(a), (R + 2.5) * Math.sin(a));
+      if (a > a0 + 0.5 && a < a1 - 0.5) expect(h).toBeGreaterThan(flatBase + 0.2);
+      expect(h).toBeLessThan(flatBase + 1.5); // the berm's own height, never the runaway an ease below 0 gives
+    }
+    // the middle of the chord is on the x = R cos(45 deg) line, 4 m of berm clear of the bend
+    expect(index.heightAt(R * Math.cos(a0) + 2.5, 0)).toBeCloseTo(flatBase, 1);
+  });
 });
 
 describe('RaceTrackIndex: the apron', () => {
@@ -179,18 +247,6 @@ describe('RaceTrackIndex: the apron', () => {
 });
 
 describe('RaceTrackIndex: two stretches close together', () => {
-  // the largest change in height between neighbouring points 1 cm apart from (x0, z0) to (x1, z1)
-  const worstStep = (index: RaceTrackIndex, x0: number, z0: number, x1: number, z1: number) => {
-    const n = Math.round(Math.hypot(x1 - x0, z1 - z0) / 0.01);
-    let worst = 0,
-      prev = index.heightAt(x0, z0);
-    for (let k = 1; k <= n; k++) {
-      const h = index.heightAt(x0 + ((x1 - x0) * k) / n, z0 + ((z1 - z0) * k) / n);
-      worst = Math.max(worst, Math.abs(h - prev));
-      prev = h;
-    }
-    return worst;
-  };
   // a straight along z = -9, from x0 to x1, sampled every 2 m: 9 m off the loop's first side, so their aprons overlap
   const beside = (x0: number, x1: number) =>
     Array.from({ length: (x1 - x0) / 2 + 1 }, (_, k) => [x0 + 2 * k, -9]).flat();
