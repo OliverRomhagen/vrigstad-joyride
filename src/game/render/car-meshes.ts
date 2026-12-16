@@ -1,12 +1,12 @@
 // What a car looks like: its procedural body, the police light bar, a model when it has one, all placed on the ground.
 // Moved from src/game/main.ts (#177); main.ts passes in the models and what the meshes read from the rest of the game.
 import * as THREE from 'three';
-import { makeRnd } from '../../world/random';
-import { col } from '../../world/three-legacy';
-import type { LampState } from '../car-lamps';
-import type { Car } from '../cars';
-import { DECALS, type Decal } from '../sim/paint-jobs';
-import type { CarType } from '../sim/vehicle-spec';
+import type { LampState } from '#game/car-lamps';
+import type { Car } from '#game/cars';
+import { DECALS, type Decal } from '#game/sim/paint-jobs';
+import type { CarType } from '#game/sim/vehicle-spec';
+import { makeRnd } from '#world/random';
+import { col } from '#world/three-legacy';
 import type { BodyMotion } from './body-motion';
 import { INK_FLAG } from './ink-flag';
 import { carShellGeo } from './models';
@@ -110,7 +110,7 @@ export class CarMeshes {
     const shadow = this.bikeBlobs.get(c);
     if (shadow && tilt) {
       // undo the lean, the wheelie's shift and the lift, so it lies flat on the ground, and shrink it as the bike flies
-      const lift = this.g.bike!.lift(c);
+      const lift = this.lift(c);
       _undo.copy(tilt).invert();
       shadow.blob.quaternion.copy(_undo);
       shadow.blob.position.set(0, shadow.y - lift, 0);
@@ -123,9 +123,14 @@ export class CarMeshes {
     if (look && (look.paint !== c.color || look.decal !== c.decal)) this.repaint(c, look);
     if (wheels) vehicleVisuals.sync(c, at);
   }
-  /** How high the car's mesh sits at `at` (m): on the ground, or sunk into water, and a bike in the air above that. */
+  /** How high the car's mesh sits at `at` (m): on the ground, or sunk into water, and how far it is in the air above that. */
   rideY(c: RenderedCar, at: Readonly<Pose> = c) {
-    return this.groundY(c, at) + (this.g.bike?.lift(c) ?? 0);
+    return this.groundY(c, at) + this.lift(c);
+  }
+  // how far the car is in the air (m): off a lip the game's own airtime owns it (c.air, #117 part 3), so a bike isn't lifted
+  // twice; else the bike's drawn arc (render/bike-air.ts), which still hops it and flies it off the crests the game rides over
+  private lift(c: Car) {
+    return c.air > 0 ? c.air : (this.g.bike?.lift(c) ?? 0);
   }
   /** Where the car's wheels touch at `at` (m): the ground, or under the water's surface. */
   groundY(c: RenderedCar, at: Readonly<Pose> = c) {

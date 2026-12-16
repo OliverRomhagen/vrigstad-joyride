@@ -431,7 +431,7 @@ export class GameLoop {
     this.carsToPlace.clear();
     if (game.inCar && game.pcar) {
       this.smoothing.between(game.pcar, alpha, at);
-      focus.floor = focus.y = 0;
+      focus.floor = focus.y = game.pcar.air; // off a lip the camera rises with the car (#117 part 3), easing after it
       this.groundY = g.groundAt(at.x, at.z); // the car as drawn: player.x and z stay where you got in
     } else {
       this.smoothing.between(player, alpha, at);
