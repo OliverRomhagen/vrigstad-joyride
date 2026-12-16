@@ -13,7 +13,11 @@ beforeAll(async () => {
 });
 
 /** CarMeshes with stubs for everything but the lamps: a car is only placed, never drawn. */
-function meshes(lampGeo: (type: string, end: 1 | -1) => THREE.BufferGeometry | null) {
+const blobs: THREE.Mesh[] = []; // every blob shadow made, in its parent as models.ts blob() puts it
+function meshes(
+  lampGeo: (type: string, end: 1 | -1) => THREE.BufferGeometry | null,
+  bike?: { lift(c: Car): number; tilt(c: Car): THREE.Quaternion | null; shift(c: Car): THREE.Vector3 | null },
+) {
   return new CarMeshes({
     scene: new THREE.Scene(),
     groundAt: () => 0,
@@ -21,12 +25,20 @@ function meshes(lampGeo: (type: string, end: 1 | -1) => THREE.BufferGeometry | n
     carGeo: () => new THREE.BufferGeometry(),
     lampGeo,
     carMat: () => new THREE.MeshBasicMaterial(),
-    blob: () => new THREE.Mesh(),
+    blob: (parent, w, l) => {
+      const b = new THREE.Mesh();
+      b.scale.set(w, 1, l);
+      b.position.y = 0.06;
+      parent.add(b);
+      blobs.push(b);
+      return b;
+    },
     barGeo: new THREE.BufferGeometry(),
     barMat: new THREE.MeshBasicMaterial(),
     vehicleVisuals: { sync() {}, attach() {}, dispose() {}, paint() {}, decorate() {} } as never,
     bodyMotion: { add() {}, remove() {} } as never,
     repainted: () => {},
+    bike,
   });
 }
 const car = (type = 'volvo') =>
@@ -102,5 +114,42 @@ describe('CarMeshes.updateLamps (#304)', () => {
     m.updateLamps([modelled, tractor], lit({ brake: 1 }));
     expect(lampOf(modelled)).toBeUndefined();
     expect(lampOf(tractor)).toBeUndefined();
+  });
+});
+
+describe("a two-wheeler's blob shadow (#299)", () => {
+  it('lies flat on the ground under a bike that leans and flies, about the size of the bike', () => {
+    const tilt = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.3, 0, 0.6)), // nose up and leaning hard left
+      m = meshes(byEnd, { lift: () => 1, tilt: c => (c.T.twoWheel ? tilt : null), shift: () => null }),
+      bike = { ...car('crosser'), T: { suspension: {}, twoWheel: true } } as unknown as Car,
+      c = m.attach(bike, undefined),
+      shadow = blobs.at(-1)!;
+    m.placeCar(c);
+    c.mesh.updateMatrixWorld(true);
+    const at = shadow.getWorldPosition(new THREE.Vector3()),
+      up = new THREE.Vector3(0, 1, 0).applyQuaternion(shadow.getWorldQuaternion(new THREE.Quaternion())),
+      size = shadow.getWorldScale(new THREE.Vector3());
+    expect(c.mesh.position.y).toBe(1); // the bike a metre up...
+    expect(at.y).toBeCloseTo(0.06, 5); // ...its shadow on the ground under it
+    expect(at.x).toBeCloseTo(0, 5);
+    expect(at.z).toBeCloseTo(0, 5);
+    expect(up.y).toBeCloseTo(1, 5); // and flat
+    expect(size.x).toBeLessThan(1.2); // a bike's width, shrunk as it flies
+    expect(size.z).toBeLessThan(2.5);
+  });
+
+  it('stays under the bike in a wheelie, which turns about the rear tyre', () => {
+    const tilt = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.6, 0, 0)),
+      rear = new THREE.Vector3(0, 0, 0.74),
+      shift = rear.clone().sub(rear.clone().applyQuaternion(tilt)), // as BikeRider.shift
+      m = meshes(byEnd, { lift: () => 0, tilt: c => (c.T.twoWheel ? tilt : null), shift: () => shift }),
+      bike = { ...car('crosser'), T: { suspension: {}, twoWheel: true } } as unknown as Car,
+      c = m.attach(bike, undefined),
+      shadow = blobs.at(-1)!;
+    m.placeCar(c);
+    c.mesh.updateMatrixWorld(true);
+    expect(c.mesh.localToWorld(rear.clone()).distanceTo(rear)).toBeLessThan(1e-6); // the rear tyre stays where it was
+    const at = shadow.getWorldPosition(new THREE.Vector3());
+    expect(at.distanceTo(new THREE.Vector3(0, 0.06, 0))).toBeLessThan(1e-6); // and so does the shadow
   });
 });

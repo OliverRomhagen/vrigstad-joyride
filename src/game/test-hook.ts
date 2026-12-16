@@ -17,6 +17,7 @@ import type { Emoting } from './emotes';
 import type { Health } from './health';
 import type { PlayerState } from './player';
 import type { RapierLabState } from './rapier-lab';
+import type { BikeRider } from './render/bike-rider';
 import type { GpuBackend } from './render/gpu-backend';
 import type { Sky } from './render/sky';
 import type { StreetLights } from './render/street-lights';
@@ -35,6 +36,7 @@ export interface TestHookDeps {
   readonly inventoryOpen: boolean; // the inventory screen is shown (#713)
   readonly waypoint: { x: number; z: number } | null; // the spot set on the map, or none
   readonly cockpit: boolean; // the camera is in the driver's seat (lab: cockpit, #473)
+  readonly rider: BikeRider['state']; // you on the motocross bike: getting on, riding, off, and how high it flies (#299)
   readonly firstPerson: boolean; // the camera is at your eyes on foot
   readonly styled: boolean; // frames are drawn through the cel-shaded style (#206): on unless the player turned it off in Graphics
   readonly ragdolls: number; // people knocked over right now
@@ -269,6 +271,7 @@ export function installTestHook(g: TestHookDeps) {
         paused: game.paused,
         lab: g.labs,
         cockpit: g.cockpit,
+        rider: g.rider,
         firstPerson: g.firstPerson,
         styled: g.styled,
         sound: g.sound,
@@ -331,6 +334,7 @@ export function installTestHook(g: TestHookDeps) {
         wheelbase: (game.pcar || displayCar)?.T.handling.wheelbaseM ?? 0,
         startGapM,
         lift: g.lift && { x: g.lift.x, z: g.lift.z, inX: g.lift.inX, inZ: g.lift.inZ },
+        bike: (b => (b ? { x: b.x, z: b.z } : null))(cars.find(c => c.T.twoWheel && c.mode === CarMode.PARKED)), // the motocross bike parked by Torget (#299), null once ridden off
         forSale: cars.filter(c => c.saleKr).map(c => ({ x: c.x, z: c.z, h: c.h, kr: c.saleKr })), // Skroten's lot
         traffic: cars.filter(c => c.mode === CarMode.AI).map(c => ({ type: c.type, vehicle: vehicleVisuals.state(c) })),
         clouds: skyDome.state(),
