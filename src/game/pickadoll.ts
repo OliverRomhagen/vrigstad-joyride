@@ -89,6 +89,8 @@ const SCOPE_FWD_M = 0.3, // the camera sits this far ahead of your middle, clear
   SCOPE_SIGHT_M = 420,
   SCOPE_ON_K = 0.6; // the scope's edge and cross show, and you are hidden, from this far into the aim
 const TARGET_UP_M = 1; // the soft lock aims this far above its target's feet
+// weapons only their own character holds (PickadollDeps.ownWeapon)
+const OWN_WEAPONS: ReadonlySet<WeaponId> = new Set([WeaponId.TYSTA_TORA]);
 // the weapon you start with
 const START_WEAPON = WEAPONS.findIndex(w => w.id === WeaponId.PICKADOLL);
 // hold to aim (the right mouse button, C, or the Aim button): the camera tucks in over your right shoulder and turns
@@ -209,6 +211,7 @@ const GUN_M: Record<WeaponId, readonly [number, number]> = {
   [WeaponId.KNALLEN]: [0.36, 0.09], // a long barrel
   [WeaponId.LUFTGEVAR]: [0.95, 0.05],
   [WeaponId.ALGSTUDSARE]: [1.1, 0.07],
+  [WeaponId.TYSTA_TORA]: [1.42, 0.07], // the Älgstudsare with a suppressor (its look: gunLook, in PickadollDeps)
   [WeaponId.GRANAT]: [0.14, 0.14],
   [WeaponId.FOTANGLAR]: [0.12, 0.16],
 };
@@ -266,6 +269,10 @@ export interface PickadollDeps {
   // you look from your own eyes: the crosshair is in the middle, aiming stays at your eyes, and the aim's pitch is
   // handed back as you stop, so the view doesn't jump
   readonly firstPerson: { readonly on: boolean; pitch: number };
+  /** A character's own weapon, which takes the place of the one it was made from: Kaparen's Tysta Tora (?lab=kaparen). */
+  ownWeapon?: { weapon: WeaponId; replaces: WeaponId };
+  /** The model of the gun in your hand for a weapon, or null for the placeholder box; also told when the gun goes away. */
+  gunLook?(weapon: WeaponId | null): Object3D | null;
   now(): number; // the game's time (s) as the frame draws it, for the limping and dancing hops: it stops while paused
 }
 
@@ -362,7 +369,10 @@ export class Pickadoll {
   // the wheel: its slots (every weapon is yours in the lab), what you held before, how long Q or the weapon button
   // went down, and where its pointer is
   private readonly wheel: WeaponWheel;
-  private slots = ownedSlots(DEFAULT_SLOTS, () => true); // a slot's ammo changes from the wheel's fan
+  private slots: Loadout[]; // a slot's ammo changes from the wheel's fan
+  // the weapons you can hold, as indices in WEAPONS, in the order Q goes through them: every one, but a character's own
+  // weapon only for that character, in place of the one it was made from (PickadollDeps.ownWeapon)
+  private readonly arsenal: number[];
   private readonly history: LoadoutHistory = { now: DEFAULT_SLOTS[0], last: null };
   private isStepBack = false; // Shift was held as Q went down: a tap steps back
   private scopeTimes: number = WEAPONS[START_WEAPON].scope; // the scope's magnification now, which the wheel changes
@@ -376,6 +386,15 @@ export class Pickadoll {
 
   constructor(g: PickadollDeps) {
     this.g = g;
+    const own = g.ownWeapon,
+      swap = (id: WeaponId) => (own && id === own.replaces ? own.weapon : id);
+    this.arsenal = WEAPONS.flatMap((w, i) =>
+      (OWN_WEAPONS.has(w.id) ? w.id === own?.weapon : w.id !== own?.replaces) ? [i] : [],
+    );
+    this.slots = ownedSlots(
+      DEFAULT_SLOTS.map(l => (l.weapon ? { ...l, weapon: swap(l.weapon) } : l)),
+      () => true,
+    );
     this.world = { groundAt: g.world.groundAt, collide: g.world.collide, people: g.crowd.npcs, cars: [] };
     this.spikeWorld = {
       cars: g.cars,
@@ -578,8 +597,10 @@ export class Pickadoll {
   private drawHud() {
     this.hud.weapon = this.weaponName;
     this.hud.ammo = this.ammoLabel;
-    const [lengthM, thickM] = GUN_M[WEAPONS[this.weapon].id];
+    const { id } = WEAPONS[this.weapon],
+      [lengthM, thickM] = GUN_M[id];
     this.g.fx.sizeGun(lengthM, thickM);
+    this.g.fx.lookGun(this.g.gunLook?.(this.holstered ? null : id) ?? null);
     changeTo(this.history, this.loadout); // every change of weapon or ammo passes here
   }
 
@@ -641,19 +662,21 @@ export class Pickadoll {
         help: 'change to the next weapon, Hands among them, the one before, or the one you name',
         examples: ['weapon', 'weapon ' + WEAPON_BACK, 'weapon ' + WeaponId.MINIGUN, 'weapon ' + HANDS],
         access: 'player',
-        args: [optional(choice('weapon', [HANDS, WEAPON_BACK, ...WEAPONS.map(w => w.id)]))],
+        args: [optional(choice('weapon', [HANDS, WEAPON_BACK, ...this.arsenal.map(i => WEAPONS[i].id)]))],
         run: ({ weapon }) => {
+          const { arsenal } = this,
+            at = arsenal.indexOf(this.weapon);
           if (weapon === HANDS) this.holster(true);
           // the one before in the cycle: from Hands the last weapon, and from the first weapon Hands again
           else if (weapon === WEAPON_BACK) {
-            if (this.holstered) this.pickWeapon(WEAPONS.length - 1);
-            else if (this.weapon === 0) this.holster(true);
-            else this.pickWeapon(this.weapon - 1);
+            if (this.holstered) this.pickWeapon(arsenal[arsenal.length - 1]);
+            else if (at <= 0) this.holster(true);
+            else this.pickWeapon(arsenal[at - 1]);
           } else if (weapon !== undefined) this.pickWeapon(WEAPONS.findIndex(w => w.id === weapon));
           // the next in the cycle: from Hands the first weapon, and from the last weapon Hands again
-          else if (this.holstered) this.pickWeapon(0);
-          else if (this.weapon === WEAPONS.length - 1) this.holster(true);
-          else this.pickWeapon(this.weapon + 1);
+          else if (this.holstered) this.pickWeapon(arsenal[0]);
+          else if (at === arsenal.length - 1) this.holster(true);
+          else this.pickWeapon(arsenal[at + 1]);
           return 'Weapon: ' + this.weaponName + '.';
         },
       }),
@@ -1225,16 +1248,18 @@ export class Pickadoll {
       dz = -Math.cos(yaw) * cp,
       reach = car ? PUFF_FROM_CAR_M : this.g.fx.gunReachM - this.kickUp * GUN_FEEL.GUN_BACK_M_PER_RAD,
       { muzzle } = this;
-    this.g.fx.puff(
-      muzzle.x + dx * reach,
-      muzzle.y + dy * reach,
-      muzzle.z + dz * reach,
-      dx,
-      dy,
-      dz,
-      puffOf(weapon),
-      this.colourOf({ seed: last?.seed ?? 0, ammo }),
-    );
+    // a suppressed weapon's shot leaves no puff, so nobody sees where it came from
+    if (!('suppressed' in weapon && weapon.suppressed))
+      this.g.fx.puff(
+        muzzle.x + dx * reach,
+        muzzle.y + dy * reach,
+        muzzle.z + dz * reach,
+        dx,
+        dy,
+        dz,
+        puffOf(weapon),
+        this.colourOf({ seed: last?.seed ?? 0, ammo }),
+      );
     // feel() ran before this shot, so the gun jerks back now, in the frame the arm tips up and the puff shows
     this.g.fx.kickGun(this.kickUp * GUN_FEEL.GUN_BACK_M_PER_RAD);
   }

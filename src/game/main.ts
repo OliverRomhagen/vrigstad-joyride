@@ -10,7 +10,8 @@ import { InstancedCrowd } from './render/instanced-crowd';
 import { PedestrianMeshes } from './render/pedestrian-meshes';
 import { BOX_PERSON } from './render/person-body';
 // imported, not import()ed behind its gate: the player's model is built as the page starts, before anything is drawn
-import { kaparenParts } from './render/kaparen-body';
+import { kaparenParts, tystaToraInHand } from './render/kaparen-body';
+import { WeaponId } from './sim/shots';
 import { dressKaparenBike } from './render/kaparen-bike';
 import { startOnCanvas, type WebGPUStart } from './render/webgpu-renderer';
 import { screenInk } from './render/ink-pass';
@@ -512,7 +513,8 @@ function drawTreats() { const el = $('treats'); el.hidden = false; el.textConten
 function inventoryChanged(id: string) { if (id === CAT_TREAT.id) drawTreats(); inventoryScreen.refresh(); }
 
 // ---------- player (walking, jumping, getting out: src/game/player.ts) ----------
-const player = { x: HOME.x, z: HOME.z, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0, emote: null as Emoting['emote'], mesh: lab.on('kaparen') ? kaparenParts(true) : personParts('#f2c230', '#2b3a55', null, true, true) };   // y: metres above the ground; floor: how high what you stand on is (#451); ?lab=kaparen plays as Kaparen (#1484)
+const kaparen = lab.on('kaparen') ? kaparenParts(true) : null;   // ?lab=kaparen plays as Kaparen (#1484)
+const player = { x: HOME.x, z: HOME.z, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0, emote: null as Emoting['emote'], mesh: kaparen ?? personParts('#f2c230', '#2b3a55', null, true, true) };   // y: metres above the ground; floor: how high what you stand on is (#451)
 collide(player, 0.6); scene.add(player.mesh);
 const playerPose = new PlayerPose(player.mesh);   // walking, jumping and emotes (src/game/render/player-pose.ts)
 // why you can't start an emote now (src/game/emotes.ts), or null: the states the loop stops one in, and wading, where sit would sink your head
@@ -843,7 +845,10 @@ if (document.readyState === 'complete') startRapier(); else addEventListener('lo
 // ?lab=pickadoll: weapons to try, and three answers to what a hit does (#17: src/game/pickadoll.ts). Stepped after the crowd, above
 let pickadoll: Pickadoll | null = null;
 if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/shot-fx')]).then(([m, fx]) => {
-  pickadoll = new m.Pickadoll({ input, commands, canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, firstPerson, get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
+  // as Kaparen, his Tysta Tora takes the Älgstudsare's place, and leaves his back while it's in his hand (#1484)
+  const ownRifle = kaparen && { weapon: WeaponId.TYSTA_TORA, replaces: WeaponId.ALGSTUDSARE, model: tystaToraInHand(true) };
+  const gunLook = ownRifle ? (weapon: WeaponId | null) => { const held = weapon === ownRifle.weapon; ownRifle.model.visible = held; if (kaparen) kaparen.backRifle.visible = !held; return held ? ownRifle.model : null; } : undefined;
+  pickadoll = new m.Pickadoll({ ownWeapon: ownRifle || undefined, gunLook, input, commands, canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, firstPerson, get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
     fx: new fx.ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null });
 }).catch(err => console.warn('Lab: pickadoll failed', err));
 // the WebGPU renderer: the sky's and the water's TSL ports in, and what can't be drawn yet out, before the first frame

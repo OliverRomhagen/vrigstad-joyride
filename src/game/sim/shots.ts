@@ -17,6 +17,7 @@ export const WeaponId = {
   KNALLEN: 'knallen',
   LUFTGEVAR: 'luftgevar',
   ALGSTUDSARE: 'algstudsare',
+  TYSTA_TORA: 'tysta-tora',
   GRANAT: 'granat',
   FOTANGLAR: 'fotanglar',
 } as const;
@@ -46,6 +47,7 @@ export interface Weapon extends AmmoRule {
   // ones that rain on, out and down: the Ärtpuffra's twist. 0 for never
   scatterNearM: number;
   scatterInto: number;
+  suppressed?: true; // a shot leaves no puff at the muzzle, and no streak: nobody sees where it came from
 }
 
 /**
@@ -264,6 +266,32 @@ export const WEAPONS = [
     scatterNearM: 0,
     scatterInto: 0,
     ammo: null,
+  },
+  // Kaparen's own (?lab=kaparen, #1484): the club's Älgstudsare he took to the woods, blacked over, with a suppressor and
+  // a stronger scope. The same shot; slower to work its bolt, and nobody sees where the shot came from
+  {
+    id: WeaponId.TYSTA_TORA,
+    name: 'Tysta Tora',
+    speedMs: 912,
+    coolS: 1.8,
+    auto: false,
+    pellets: 1,
+    burst: 1,
+    spreadRad: 0,
+    shotMassKg: 0.2192,
+    damage: 10,
+    splatM: 0.5,
+    blastM: 0,
+    bounces: 0,
+    thrown: false,
+    fuseS: 0,
+    shotM: 0.04,
+    streakM: 0,
+    scope: 12,
+    scatterNearM: 0,
+    scatterInto: 0,
+    ammo: null,
+    suppressed: true,
   },
   // throwables (#17): lobbed by hand
   {

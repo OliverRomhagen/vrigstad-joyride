@@ -158,6 +158,9 @@ export class ShotFx {
   private readonly arc: THREE.InstancedMesh;
   private readonly arcEnd: THREE.Mesh;
   private readonly gun: THREE.Mesh;
+  private gunLook: THREE.Object3D | null = null; // a model drawn in the gun's place (lookGun)
+  private isGunAway = false;
+  private gunBackM = 0; // how far the last shot's recoil has the gun back along the arm
   private readonly quad = new THREE.PlaneGeometry(1, 1);
   private readonly texture: THREE.CanvasTexture;
   private readonly stuckMats = new Map<string, THREE.Material>();
@@ -565,7 +568,22 @@ export class ShotFx {
 
   /** Puts the gun away, out of sight, or draws it again. */
   holsterGun(away: boolean) {
-    this.gun.visible = !away;
+    this.isGunAway = away;
+    this.gun.visible = !away && !this.gunLook;
+    if (this.gunLook) this.gunLook.visible = !away;
+  }
+
+  /**
+   * Draws the gun in the hand as `model` instead of the placeholder box, or as the box again (null). The model's
+   * origin is the end of its stock and its barrel runs down -y, as the box lies along the arm; it isn't freed here.
+   */
+  lookGun(model: THREE.Object3D | null) {
+    if (model === this.gunLook) return;
+    this.gunLook?.removeFromParent();
+    this.gunLook = model;
+    if (model) this.gun.parent?.add(model);
+    this.holsterGun(this.isGunAway);
+    this.kickGun(this.gunBackM);
   }
 
   /** The gun's length and thickness (m), for the weapon held. */
@@ -578,12 +596,12 @@ export class ShotFx {
 
   /** The gun jerked `backM` metres back along the arm, towards the shoulder, by a shot's recoil; 0 in the hand. */
   kickGun(backM: number) {
+    this.gunBackM = backM;
     // on top of the hand when the arm is raised (the arm's -z is up then), so it shows over the arm from behind
-    this.gun.position.set(
-      0,
-      -ARM_M - this.gunLengthM / 2 + GUN_GRIP_M * 2 + backM,
-      -(ARM_HALF_THICK_M + this.gunThickM / 2),
-    );
+    const stockY = -ARM_M + GUN_GRIP_M * 2 + backM,
+      onTopZ = -(ARM_HALF_THICK_M + this.gunThickM / 2);
+    this.gun.position.set(0, stockY - this.gunLengthM / 2, onTopZ);
+    this.gunLook?.position.set(0, stockY, onTopZ);
   }
 
   /** Where the gun's far end is, as a distance from the shoulder along the arm (m): a muzzle puff goes there. */

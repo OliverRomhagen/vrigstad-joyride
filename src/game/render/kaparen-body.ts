@@ -93,7 +93,6 @@ const BODY: BodyBox[] = [
   ...mirrored([0.04, 0.34, 0.31, 0.155, 1.64, -0.02, CAMO_OLIVE]),
   [0.34, 0.36, 0.05, 0, 1.64, -0.165, CAMO_OLIVE],
   [0.3, 0.04, 0.05, 0, 1.8, 0.14, CAMO_DARK], // its peak
-  ...RIFLE,
 ];
 // an arm from the shoulder: the cape's sleeve, a fingerless glove
 const ARM: BodyBox[] = [
@@ -128,7 +127,31 @@ const PAINT: Paint = { shirt: SHIRT, pants: CAMO_DARK, hair: DEFAULT_HAIR, skin:
 
 /** Kaparen as the player's model: a body, and arms and legs that swing from their pivots, as personParts gives the box
  * person with its arms. Built once, for the player only, so nothing here is cached. */
-export function kaparenParts(castsShadow: boolean): Person {
+// the rifle in the game's frame, as it hangs on his back (turned to face -z, as his body is)
+const RIFLE_ON_BACK = turned(RIFLE);
+// the bottom of the stock, on his back: where the rifle in his hands starts
+const STOCK_END_Y = Math.min(...RIFLE.map(b => b[4] - b[1] / 2));
+
+/** Kaparen as the player's model, with the rifle on his back a mesh of its own, so it can leave while he holds it. */
+export type KaparenMesh = Person & { backRifle: THREE.Mesh };
+
+/**
+ * Tysta Tora as the gun in his hand (ShotFx.lookGun): the rifle off his back, its stock's end at the origin and the
+ * barrel down -y, the scope on the -z side, which is up while the arm aims. Built once and kept for the page's life.
+ */
+export function tystaToraInHand(castsShadow: boolean): THREE.Mesh {
+  const boxes = RIFLE.map(
+    ([sx, sy, sz, x, y, z, paint]): BodyBox => [sx, sy, sz, x - RIFLE_X, STOCK_END_Y - y, z - RIFLE_Z, paint],
+  );
+  const m = new THREE.Mesh(
+    boxGeo(paintedBoxes([{ name: BodyPartName.BODY, pivot: [0, 0, 0], boxes }], PAINT)),
+    paintMat,
+  );
+  m.castShadow = castsShadow;
+  return m;
+}
+
+export function kaparenParts(castsShadow: boolean): KaparenMesh {
   const geometry = (name: BodyPartName) => boxGeo(paintedBoxes([partOf(KAPAREN, name)], PAINT)),
     // both legs are the same boxes, and both arms: one geometry each pair, as personParts shares them
     shared = {
@@ -142,11 +165,18 @@ export function kaparenParts(castsShadow: boolean): Person {
       m.castShadow = castsShadow;
       return m;
     };
-  const g = new THREE.Group() as Person,
+  const g = new THREE.Group() as KaparenMesh,
     body = mesh(BodyPartName.BODY, shared[BodyPartName.BODY]),
+    backRifle = new THREE.Mesh(
+      boxGeo(paintedBoxes([{ name: BodyPartName.BODY, pivot: [0, 0, 0], boxes: RIFLE_ON_BACK }], PAINT)),
+      paintMat,
+    ),
     legs = [mesh(BodyPartName.LEFT_LEG, shared.leg), mesh(BodyPartName.RIGHT_LEG, shared.leg)],
     arms = [mesh(BodyPartName.LEFT_ARM, shared.arm), mesh(BodyPartName.RIGHT_ARM, shared.arm)];
+  backRifle.castShadow = castsShadow;
+  body.add(backRifle); // with the body, so it leans as the body does
   g.add(body, ...legs, ...arms);
+  g.backRifle = backRifle;
   g.legs = legs;
   g.arms = arms;
   g.blob = blob(g, blobParts.personBlobM, blobParts.personBlobM);
