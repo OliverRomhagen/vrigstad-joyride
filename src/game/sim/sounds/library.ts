@@ -68,15 +68,18 @@ const POLIS: EngineVoice = {
 };
 // Chevrolet Impala 1970, the 350 small-block: a cross-plane V8, 1-8-4-3-6-5-7-2, the banks firing L R R L R L L R,
 // idle ~650 and ~5000 rpm. One bank's manifold and crossover run longer to its single exhaust, so its pulses arrive
-// weaker, and the uneven pulses each bank sends are its burble. Long pipes and a big silencer boom lowest of the set
+// weaker, and the uneven pulses each bank sends are its burble. Long pipes and a big silencer boom lowest of the set.
+// Flat out well under the scaling rule's 200 Hz, below the Micra's scream: at 200 the bangs ran into one even tone and
+// a playtest heard an F1 car, not a burble. A lazy small-block on a three-speed automatic changes up early anyway.
+// Its brightness stays the Volvo's, dark, for the same reason
 const IMPALA: EngineVoice = {
   pipeS: 0.014,
   blockHz: 240,
   raspHz: 480,
   idleHz: 32,
-  topHz: 200,
+  topHz: 130,
   roughness: 0.08,
-  brightHz: 1200,
+  brightHz: 800,
   boom: 1.4,
   pistons: 0.32,
   cylinders: 8,
