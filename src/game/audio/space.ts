@@ -28,9 +28,10 @@ const MAX_DELAY_S = (2 * SPACE_RANGE_M) / SOUND_MS + 0.05;
 const TIME_GLIDE_S = 0.5;
 const LEVEL_GLIDE_S = 0.12;
 /**
- * the most a heard echo's time may glide (s): a delay that changes while sound runs through it bends its pitch, and
- * 20 ms over a quarter second is a few percent, heard as a house passing. A bigger jump, the nearest wall now another
- * house, is made under a duck instead
+ * the most a heard echo's time may glide (s): a delay that changes while sound runs through it bends its pitch by the
+ * rate it changes at. 6 ms over a half-second glide (TIME_GLIDE_S) bends it about 1 % at the start and less after, too
+ * little to hear under an engine; 20 ms over a quarter second bent it 8 %, heard as a house passing. A bigger jump, the
+ * nearest wall now another house, is made under a duck instead
  */
 const GLIDE_MAX_S = 0.006;
 /** how long the echo is ducked to silence while its delay jumps (s): short enough to pass as the walls changing */

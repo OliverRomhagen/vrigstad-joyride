@@ -83,8 +83,8 @@ export const GAME_INPUT = {
   REVS: 'revs',
   THROTTLE: 'throttle',
   /**
-   * how far the throttle is lifted, for the overrun crackle: 1 less the throttle, except at a drift's step up, where
-   * the engine pops while it still pulls (revs.ts, CHARGE_LET_OFF_S), so it doesn't go dull as the spark lands
+   * how far the throttle is lifted: 1 less the throttle, except at a drift's step up (revs.ts, CHARGE_LET_OFF_S). It was
+   * for the overrun crackle, which is gone (#1416): no sound reads it now, and #1423 decides whether it stays
    */
   OVERRUN: 'overrun',
   /**
