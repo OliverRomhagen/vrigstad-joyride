@@ -239,6 +239,20 @@ describe('drive', () => {
     expect(police.drift).toBe(0);
   });
 
+  it('caps the sideways pull of a full-lock turn at speed, but only for the player', () => {
+    const { cars } = fleet();
+    const you = car('volvo', 0, 800, 0, CarMode.PLAYER),
+      police = car('polis', 0, 600, 0, CarMode.POLICE);
+    you.v = police.v = 40;
+    for (let t = 0; t < 1; t += DT) {
+      you.v = police.v = 40; // hold the speed, so only the turn differs
+      cars.drive(you, 0, 1, false, DT, true);
+      cars.drive(police, 0, 1, false, DT);
+    }
+    expect(Math.abs(you.yr)).toBeLessThanOrEqual(DRIVING.LAT_MAX_MS2 / you.v + 1e-9);
+    expect(Math.abs(police.yr)).toBeGreaterThan(DRIVING.LAT_MAX_MS2 / police.v);
+  });
+
   it('slides a motocross bike less sideways than a car, and still charges its mini-turbo (#299)', () => {
     const { cars } = fleet();
     const bike = car('crosser', 0, 800, 0, CarMode.PLAYER),
