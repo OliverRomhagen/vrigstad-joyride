@@ -1,6 +1,6 @@
 # Multiplayer: a first design to argue with
 
-**Status: draft for discussion. One decision is made: a room has a host (#732).** The rest is the baseline for #1:
+**Status: draft for discussion. Two decisions are made: a room has a host (#732), and the host is the player who made the room.** The rest is the baseline for #1:
 what the code allows today, the direction proposed, and the questions still open. The two-tab prototype was first
 built without a host and then rebuilt on one (#734); "Trying the two-tab prototype" says what it does. Claims about outside services
 and libraries are marked *(unverified)* where nobody has checked them against current documentation.
@@ -35,12 +35,15 @@ What is in the way:
 - **"The player" is singular everywhere.** One `player`, one `game.inCar` and `game.pcar` (`src/game/state.ts`), one
   `Wanted.stars`. Traffic, pedestrians, cats and the police each take one target `T` ("spawn 260 m from you", "chase
   you"). This is the largest piece of work, and it is independent of every network choice.
-- **The loop steps on the frame time** (`src/game/loop.ts`), not a fixed step (#49).
+- **The rules step only inside the page.** They already run on a fixed step of 1/60 s (`FixedStep` in
+  `src/game/sim/fixed-step.ts`, run by `src/game/loop.ts`), but that step is the page's loop, over the page's state:
+  nothing can step the world without a browser drawing it yet (#49).
 - **World generation and runtime rolls share one `rnd()` stream.** Traffic rolls it every frame (spawns, junctions,
   car types), so two clients' streams differ within the first second of play. Anything shared that is made while
   playing (police, traffic, pedestrians) has to travel as state from its owner, or roll its own stream from
   `makeRnd(seed)`; the same seed alone won't keep it in step.
-- **No backend exists.** The game is a static page on GitHub Pages; three.js is the only runtime dependency.
+- **No backend exists.** The game is a static page on GitHub Pages. Its runtime dependencies are three.js, Rapier,
+  Svelte, the Lucide icons and two fonts; none of them talks to a network.
 
 ## How state is kept in step
 
@@ -52,12 +55,12 @@ Three models, and why the second-simplest is proposed.
 | Server authority | A server runs the sim; clients predict and correct | Later, as an opt-in backend ability |
 | **Ownership, with a host** | Each thing has one owner who simulates it and sends it; the rest draw it. A host settles what two players can want at once | **Decided (#732)** |
 
-**Why not lockstep.** `ARCHITECTURE.md` says multiplayer "needs only the commands in". That holds for a replay on one
-machine. Between machines it is fragile: the rules call `Math.sin`, `Math.cos` and `Math.hypot` about 40 times, and
+**Why not lockstep.** `ARCHITECTURE.md` used to say multiplayer "needs only the commands in". That holds for a replay
+on one machine. Between machines it is fragile: the rules call `Math.sin`, `Math.cos` and `Math.hypot` about 40 times, and
 the language does not promise the same last bit from every browser, so one differing bit is a permanent desync. A
 late joiner needs a full snapshot anyway, and the slowest phone sets everyone's pace. The commands and determinism
-work (#49, #361, #366) stays worth doing for replays, tests and tutorials; the sentence in `ARCHITECTURE.md` should say
-that multiplayer sends state, not only commands.
+work (#49, #361, #366) stays worth doing for replays, tests and tutorials; `ARCHITECTURE.md` now says that
+multiplayer sends state, not only commands.
 
 **Why not a server first.** It needs hosting, and prediction code so your own car doesn't feel late. Cheating doesn't
 matter among friends. It fits later, as one ability a backend can offer (below).
@@ -67,7 +70,7 @@ matter among friends. It fits later, as one ability a backend can offer (below).
 Every moving thing has exactly one owner. The owner simulates it with the code we have, and sends its state about 15
 times a second. Everyone else draws it, a little in the past, and never changes it.
 
-One player in each room is the **host**: the one who made it, whose world it is (#741). The host is a peer like the
+One player in each room is the **host**: the one who made it, whose world it is (#741; decided, not only proposed). The host is a peer like the
 others, and also settles everything two players could want at once. Without one, each client would settle those
 alone from numbers the others made up, and the prototype showed how that goes wrong: two players could each count
 themselves first into a car, and with three players the room's clock went round in a circle (#411's review).
@@ -161,9 +164,9 @@ computer corrects its time, as `Date.now` does, and doesn't give away its wall c
 original sender's offset from the snapshots themselves: the smallest gap between a stamp and its arrival over the
 last few seconds, eased toward each new reading so remote cars never jump. That is all drawing in the past needs,
 and no player can move anyone else's clock. Times that matter to the room (who got in first, the time of day) are
-the host's. The time of day isn't stepped by each client every frame, which runs slow below 20 fps (`loop.ts` caps
-a frame at 50 ms): the host sends the hour with its own stamp, and each client works the hour out from that and the
-host's offset.
+the host's. The time of day isn't left to each client's own fixed step, whose game time runs slow below 15 fps
+(`fixed-step.ts` caps a frame at four steps of 1/60 s, about 67 ms): the host sends the hour with its own stamp, and
+each client works the hour out from that and the host's offset.
 
 ## The layers
 
@@ -238,7 +241,7 @@ A backend joins a room as a peer, and says what it can do. A feature asks for a 
 | `relay` | Messages go through it; peers don't see each other's IP | Peers connect directly |
 | `turn` | WebRTC works on networks that block direct connections | Those players can't join by WebRTC |
 | `authority` | It orders contested requests, and can check claims, on a machine no player controls | The host does both, in a player's browser |
-| `world` | It simulates traffic, police and pedestrians for everyone (needs #49) | Each owner simulates their own |
+| `world` | It simulates traffic, police and pedestrians for everyone (needs the rules to step outside the page, #49) | Each owner simulates their own |
 | `persistence` | Scores and rooms outlive a session | Nothing is saved |
 
 The host is a player's browser offering `authority`. A backend that offers it takes the host's place, so the game
@@ -337,7 +340,8 @@ A first list, for whoever takes this part:
   is 2.2 km wide, so a coarse grid is enough. The session does this; connectors don't change.
 - **Drawing is a limit**: 50 cars with models, on a phone.
 - **Local traffic stops being believable** in a big lobby: fifty players each with their own eighteen cars. That is
-  where the `world` capability is needed, and it needs the sim to run outside the page (#49).
+  where the `world` capability is needed, and it needs the rules, which already step at a fixed rate, to step
+  outside the page (#49).
 - **Topology** is a star at every size: the host for a few, a relay or backend beyond that. The `Transport`
   interface hides which.
 
@@ -394,11 +398,14 @@ the host model (#734). What is still rough:
 
 - **A push or damage to a standing car** shows in one window only: the host doesn't yet send where a crash moved
   a car nobody drives (#1306).
-- **Crashes** use the speed a peer reports, up to 150 m/s.
+- **Crashes** use the speed a peer reports, up to 150 m/s, not the one worked out from their snapshots that
+  "Crashes between players" proposes.
 - **The world** isn't checked beyond the build, so `?vehicle=` gives different cars under the same ids.
 - **The host is a player's browser.** It can't be stopped from cheating; a room is for friends (#1).
-- Unchecked booleans are fixed; codes that never expire, no rate limit, and `Object.assign` copying a peer's
-  snapshot as it came are not.
+- **What comes in** is checked for shape and range, booleans as booleans. Not yet as the security section
+  proposes: a snapshot's time is checked only as a number, not against that sender's learned offset; codes never
+  expire; a peer may offer a link again at most every 5 s, but nothing limits how fast it sends anything else; and
+  a peer's snapshot, once checked, is kept and copied (`Object.assign`) as it came, not into a fixed shape.
 
 Open the game in **two windows side by side** (a tab in the background stops its frames) with `?lab=multiplayer`;
 add `&room=<name>` for a room of your own. Each window shows the other's player in a blue shirt on foot, and the car
@@ -424,8 +431,9 @@ What it is, in `src/game/net/`, in the layers described above:
 
 The message hooks (`net.use`) and the capabilities are not built yet.
 
-**The host.** Every window starts as the host of a room of one. When two hosts meet, the one more players follow
-keeps the place, and between two players alone, the lower id; each works it out from what the others say (every
+**The host.** The prototype doesn't follow the decision yet that the one who made the room is its host, nor the
+proposal that the room ends when they leave. Every window starts as the host of a room of one. When two hosts meet,
+the one more players follow keeps the place, and between two players alone, the lower id; each works it out from what the others say (every
 message names whose word its sender follows), so the two agree. The one who gives way tells the new host where it
 left cars, which the host takes for any car it has no word of its own about. When the host leaves, each guest hosts
 again, and they meet as above: the room carries on, with every car where it last stood. There is no shared clock:
@@ -554,13 +562,11 @@ Cars are the same car in every window:
 
 What it leaves out, on purpose:
 
-- A parked car that is pushed, or damaged while nobody drives it, changes only in the window where it happened,
-  until someone drives it.
 - Traffic and the police stay each window's own, so a friend can be chased by police you can't see.
 - The loser of a car still gets the star and the "cars stolen" count for it.
 - No name tags and no shared time of day.
-- Messages are checked for shape, numbers in range (inside the map, real speeds, damage, times near the room's
-  now), colours and known car types, not for sense: a peer can still say it is anywhere, in any car.
+- Messages are checked for shape, numbers in range (inside the map, real speeds, damage), colours and known car
+  types, not for sense: a peer can still say it is anywhere, in any car.
 - Remote cars don't knock down your pedestrians, and a teleport (to a safehouse, or the console's) is blended
   across the village between two snapshots.
 - Snapshots go out before Start is pressed: the others see you standing at Torget on the title screen.
@@ -585,7 +591,8 @@ What it leaves out, on purpose:
    than two players join the host by one link (#735).
 3. **Playing together.** Riding along, finding each other, shared police chases, one simple mode.
 4. **A shared world.** `T` becomes a list of players (#723); the host, or a backend with `world`, simulates
-   traffic, police and pedestrians for everyone (#737). Needs #49, so the host steps them at a fixed rate.
+   traffic, police and pedestrians for everyone (#737). The host steps them on the game's fixed step, as it steps
+   its own; a backend needs them to step outside the page (#49).
 5. **Scale.** Interest management, a hub, the backend's capabilities.
 
 ## Worth doing now, whichever way this goes
@@ -594,7 +601,6 @@ What it leaves out, on purpose:
 - Keep a player's state (stars, health, treats, cash) apart from the world's.
 - Give world generation its own `rnd()` stream, apart from runtime rolls, so "the same world from the seed" stays
   true whatever happens while playing.
-- Change the "only the commands in" sentence in `ARCHITECTURE.md` once this direction is agreed.
 
 ## Known rough edges
 
@@ -606,7 +612,8 @@ What it leaves out, on purpose:
   and a browser may freeze a tab left in the background for minutes, which stops the whole room. When the host's
   frames stop, guests show "the host is away" instead of dropping it after 3 s.
 - **When the host leaves**, the room ends, as proposed for now: the world is the host's (#741), and each guest goes
-  on playing alone in their own copy. Handing the host's role to a guest is an open question.
+  on playing alone in their own copy. Handing the host's role to a guest is an open question. The prototype does
+  hand it on: its guests pick a new host among themselves ("Trying the two-tab prototype", "The host").
 - No reconnect: a link that fails needs a new swap of codes (webrtc) or a reload (relay), and a player who rejoins
   gets a new id.
 - A build mismatch is refused at the hello, with a message saying who must reload.
