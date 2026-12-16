@@ -341,7 +341,7 @@ export class GameLoop {
     const jump = game.jumpQ;
     game.jumpQ = false;
     if (game.inCar && game.pcar) {
-      g.drive(game.pcar, my, mx, !!keys.brake, dt, true);
+      g.drive(game.pcar, my, mx, !!keys.brake && !game.pcar.T.twoWheel, dt, true); // on the motocross Space hops instead (render/bike-rider.ts)
       ride(player, game.pcar);
       player.emote = null;
       this.hold.car = this.stood = this.left = null;
