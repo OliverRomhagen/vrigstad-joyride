@@ -27,11 +27,6 @@ export const LAB_EXPERIMENTS = [
     cost: 'No download; about 0.1 ms a frame for the line of sight, 0.3 ms more for a held minigun, and a few hundred more quads once you have painted a street',
   },
   {
-    id: 'cockpit',
-    name: "Driver's view",
-    cost: "A small download; in the driver's seat (V in a car), a simple interior of a few dozen meshes",
-  },
-  {
     id: 'grain',
     name: 'ISO 800 film grain',
     cost: 'A full-screen layer blended over the game and the HUD, its texture shifting 4 to 12 times a second',
