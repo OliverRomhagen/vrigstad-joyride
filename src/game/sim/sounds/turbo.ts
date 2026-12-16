@@ -1,10 +1,11 @@
 // The drift's mini-turbo (#1186), as the player hears it step up and fire: each level has sounds of its own, as a
 // real car's would. Charging, at each spark it reaches, the engine half lifts and its own overrun crackles, then it
 // steps up a little higher (chargeShares and CHARGE_LET_OFF_S in revs.ts), and the exhaust backfires with a crack,
-// once at the blue and twice, deeper, at the orange (turboLevelUpBlue, turboLevelUpOrange). Firing, the engine itself kicks (its `kick`, engine.ts) under a
-// short breath of air, the orange's longer and louder than the blue's (turboKickBlue, turboKickOrange). While the
-// boost runs the engine lifts its revs and opens up, and crackles as it runs out (boostShares in revs.ts, the engine's `boost-open`). Levels set by measuring; to be tuned by ear. Plain data.
-import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
+// once at the blue and twice, deeper, at the orange (turboLevelUpBlue, turboLevelUpOrange). Firing, the engine itself
+// kicks (its `kick`, engine.ts) under a short breath of air, the orange's longer and louder than the blue's
+// (turboKickBlue, turboKickOrange). While the boost runs the engine lifts its revs and opens up, and crackles as it
+// runs out (boostShares in revs.ts, the engine's `boost-open`). Levels set by measuring; to be tuned by ear. Plain data.
+import { FILTER, KIND, KNOB, NOISE } from './kinds';
 import { BUS, definePatch, OUT, type Patch, PRIORITY } from './patch';
 
 /** The whoff's modules, by the name `sound set` types. */
