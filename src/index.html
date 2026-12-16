@@ -177,23 +177,24 @@ body { isolation: isolate; }
 .lab-weapon { display: inline-flex; align-items: center; touch-action: none; }   /* the key, the ammo's icon and its name, their middles level; a drag from the weapon button points into the wheel, not pans */
 .lab-weapon svg { width: 1.15em; height: 1.15em; margin-right: 5px; flex: none; opacity: .85; }
 #pets kbd, #menu kbd, .lab-weapon kbd, .bag kbd { font-size: 12px; min-width: 16px; padding: 0 4px; }
-@media (pointer: coarse) { #pets kbd, #menu kbd, .lab-weapon kbd, .bag kbd { display: none; } #pets, #menu, .lab-weapon, .bag { min-height: 44px; padding: 0 16px; } }   /* a finger-sized target */
+@media (pointer: coarse) { #pets kbd, #menu kbd, .lab-weapon kbd, .bag kbd, .menu-resume kbd { display: none; } #pets, #menu, .lab-weapon, .bag { min-height: 44px; padding: 0 16px; } }   /* a finger-sized target */
 #pause { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; background: rgba(8, 12, 11, .5); }
 /* The menu (#1471): one surface in two panes, the tabs in a darker rail with Resume at its foot (the way back, in the
    same place on every tab), and the open tab under a header that names it. One size for every tab, so switching
    doesn't move its edges; only the open tab's content scrolls. Depth from layered shadows, not borders. */
 #pause .menu { --menu-surface: rgba(17, 23, 21, .97); --menu-rail: rgba(0, 0, 0, .22); --menu-line: rgba(244, 241, 230, .08);
-  --menu-raise: rgba(244, 241, 230, .06); --menu-raise-on: rgba(244, 241, 230, .1); --menu-radius: 14px; --menu-item-radius: 8px;
+  --menu-radius: 14px; --menu-item-radius: 8px;
   width: min(100%, 680px); height: min(100%, 480px); box-sizing: border-box; display: grid; grid-template-columns: 188px minmax(0, 1fr);
-  overflow: hidden; border-radius: var(--menu-radius); border-top: 3px solid var(--gold); background: var(--menu-surface); color: var(--ink);
+  grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; border-radius: var(--menu-radius); border-top: 3px solid var(--gold); background: var(--menu-surface); color: var(--ink);
   box-shadow: 0 0 0 1px rgba(244, 241, 230, .06), 0 2px 6px rgba(0, 0, 0, .25), 0 24px 56px rgba(0, 0, 0, .45); }
-.menu-rail { display: flex; flex-direction: column; gap: 14px; min-height: 0; padding: 18px 10px 10px; background: var(--menu-rail); }
+/* the rail runs the card's height, Resume laid over its foot: it comes last in the markup, after the open tab */
+.menu-rail { grid-area: 1 / 1 / 3 / 2; display: flex; flex-direction: column; gap: 14px; min-height: 0; padding: 18px 10px 10px; background: var(--menu-rail); }
 .menu-kicker { margin: 0 0 0 12px; font: 600 12px var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
-.menu-resume { margin-top: auto; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px 0 14px; border: 0;
+.menu-resume { grid-area: 2 / 1; position: relative; margin: 0 10px 10px; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px 0 14px; border: 0;
   border-radius: var(--menu-item-radius); background: var(--gold); color: #1a1a14; font: 700 16px var(--display); letter-spacing: .04em; cursor: pointer; }
 .menu-resume kbd { margin-left: auto; font: 700 11px var(--display); letter-spacing: .04em; opacity: .55; }
 .menu-resume:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
-.menu-pane { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; }
+.menu-pane { grid-area: 1 / 2 / 3 / 3; display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; }
 .menu-head { padding: 18px 24px 14px; border-bottom: 1px solid var(--menu-line); }
 .menu-head h2 { margin: 0; font: 700 26px/1.05 var(--display); letter-spacing: .02em; text-transform: uppercase; text-wrap: balance; }
 .menu-head p { margin: 5px 0 0; color: var(--dim); font: 500 13px var(--body); font-variant-numeric: tabular-nums; }
@@ -205,13 +206,15 @@ body { isolation: isolate; }
 /* Help's controls and About's details: rows, as the settings are */
 #menu-panels dl { margin: 0; display: grid; grid-template-columns: minmax(120px, auto) 1fr; font-size: 13px; }
 #menu-panels :is(dt, dd) { margin: 0; padding: 10px 0; border-bottom: 1px solid var(--menu-line); }
+#menu-panels dl > :nth-last-child(-n + 2) { border-bottom: 0; }   /* no line after the last row, as the settings have none */
 #menu-panels dt { padding-right: 16px; }
 #menu-panels dd { text-wrap: pretty; }
 @media (pointer: coarse) { #pets { display: none; } }   /* on touch the Pets plate folds into the menu's Play tab */
-/* a press you can feel, and the open tab fading in: quick, as the menu is opened often, and no open animation for it */
+/* a press you can feel, and the open tab fading in, on a switch and as the menu opens: 140 ms of opacity, as the menu
+   is opened often; the card itself doesn't animate */
 @media (prefers-reduced-motion: no-preference) {
-  .menu-resume, #menu-panels button { transition: scale .15s ease-out, background-color .15s ease-out; }
-  .menu-resume:active, #menu-panels button:active { scale: .97; }
+  .menu-resume { transition: scale .15s ease-out; }
+  .menu-resume:active { scale: .97; }
   #menu-panels > [role="tabpanel"]:not([hidden]) { animation: menu-pane-in .14s ease-out; }
   @keyframes menu-pane-in { from { opacity: 0; } }
 }
@@ -226,6 +229,7 @@ body { isolation: isolate; }
   #menu-panels { grid-area: panels; padding: 14px 16px 20px; }
   .menu-resume { grid-area: resume; margin: 10px 16px; min-height: 48px; justify-content: center; }
   .menu-resume kbd { display: none; }
+  .menu-pane, .menu-rail { grid-area: auto; }
   #menu-tabs { grid-area: tabs; padding: 6px 8px max(6px, env(safe-area-inset-bottom, 0px)); background: var(--menu-rail); border-top: 1px solid var(--menu-line); }
 }
 /* the build, a dim second line on the Menu button, where a player reporting a bug looks (#387) */
@@ -352,12 +356,12 @@ body.in-garage #gl:active { cursor: grabbing; }
     <div class="menu-rail">
       <p class="menu-kicker" id="pause-t">Paused</p>
       <div id="menu-tabs"></div>
-      <button type="button" id="resume" class="menu-resume">Resume<kbd aria-hidden="true">Esc</kbd></button>
     </div>
     <div class="menu-pane">
       <div class="menu-head"><h2 id="menu-title"></h2><p id="menu-subtitle"></p></div>
       <div id="menu-panels"></div>
     </div>
+    <button type="button" id="resume" class="menu-resume">Resume<kbd aria-hidden="true">Esc</kbd></button>
   </div></div>
   <div id="intro">
     <div id="card">

@@ -151,6 +151,16 @@ h3 {
   outline: 2px solid var(--gold);
   outline-offset: 2px;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .rows button {
+    transition:
+      scale 0.15s ease-out,
+      background-color 0.15s ease-out;
+  }
+  .rows button:active {
+    scale: 0.97;
+  }
+}
 @media (hover: hover) {
   .rows button:hover {
     background: rgba(244, 241, 230, 0.09);

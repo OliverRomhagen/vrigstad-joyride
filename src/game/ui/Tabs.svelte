@@ -1,7 +1,7 @@
 <script lang="ts" generics="Id extends string">
 // A tab bar (#1471): a real tab list. Arrow keys move between the tabs, Home and End go to the first and last, and
 // only the open tab is in the Tab order. Each tab is its Lucide icon and a text label. The menu's bar runs down the left
-// on a wide screen and along the top on a phone; a tab's own sub-tabs (Settings' groups) are a smaller row at its top,
+// on a wide screen and along the bottom on a phone; a tab's own sub-tabs (Settings' groups) are a smaller row at its top,
 // which scrolls sideways when they don't fit. One bar for all of them, and later for the windows' tabs.
 import { TabSize } from '#game/menu-tab';
 import type { TabsState } from '#game/menu-tabs.svelte';
@@ -127,6 +127,12 @@ button:focus-visible {
   }
   button:active {
     scale: 0.97;
+  }
+}
+/* a finger-sized target on a touch screen, whatever its width */
+@media (pointer: coarse) {
+  .main button {
+    min-height: 44px;
   }
 }
 /* a tab's own sub-tabs: a segmented row at its top, scrolling sideways if they don't fit */

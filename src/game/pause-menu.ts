@@ -15,7 +15,8 @@ const MENU_SEEN_KEY = 'vrigstad-joyride.menu-seen';
 
 /** What the menu reads from the rest of the game. */
 export interface PauseMenuDeps {
-  root: HTMLElement; // #pause, with #resume inside
+  root: HTMLElement; // #pause
+  resumeEl: HTMLElement; // Resume, in the same place on every tab
   tabsEl: HTMLElement; // where the tab bar goes
   panelsEl: HTMLElement; // where each tab's section goes
   titleEl: HTMLElement; // the header's name of the open tab
@@ -41,11 +42,11 @@ export class PauseMenu {
   /** the bar's state; its count of openings tells a tab to read the game afresh */
   readonly tabs = new MenuTabs();
   private readonly sections = new Map<MenuTab, HTMLElement>();
-  private readonly added = new Map<MenuTab, MenuPanel>();
+  private readonly panelsByTab = new Map<MenuTab, MenuPanel>();
 
   constructor(g: PauseMenuDeps) {
     this.g = g;
-    g.root.querySelector('#resume')!.addEventListener('click', this.resume);
+    g.resumeEl.addEventListener('click', this.resume);
     mount(Tabs, {
       target: g.tabsEl,
       props: { tabs: this.tabs, select: this.select, label: 'Menu', tabId: tabElementId, panelId: panelElementId },
@@ -77,7 +78,7 @@ export class PauseMenu {
     section.hidden = this.tabs.list.length > 0;
     this.g.panelsEl.append(section);
     this.sections.set(panel.id, section);
-    this.added.set(panel.id, panel);
+    this.panelsByTab.set(panel.id, panel);
     this.tabs.list.push({ id: panel.id, title: panel.title, icon: panel.icon });
     this.tabs.selected ??= panel.id;
     panel.mount(section);
@@ -87,7 +88,7 @@ export class PauseMenu {
   select = (tab: MenuTab) => {
     for (const [id, section] of this.sections) section.hidden = id !== tab;
     this.tabs.selected = tab;
-    const panel = this.added.get(tab);
+    const panel = this.panelsByTab.get(tab);
     this.g.titleEl.textContent = panel?.title ?? '';
     this.g.subtitleEl.textContent = panel?.subtitle?.() ?? '';
   };
