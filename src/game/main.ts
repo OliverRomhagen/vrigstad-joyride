@@ -314,7 +314,11 @@ const terrainMesh = addTerrain(scene, heightfield, texture, relief);
 const roads = new RoadNetwork(D, heightfield, bridges), { lines: R } = roads;
 // Hagabanan's motocross track (#117): flat dirt on the terrain, which the ground and the cars' speed read
 const raceTrack = new RaceTrackIndex(D.rc ?? [], heightfield);
-scene.add(raceTrackMesh(D.rc ?? [], heightfield, new THREE.MeshLambertMaterial({ color: col(0x7a4a33), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 })));
+// the dirt: vertex-coloured (its ruts and apron), double-sided so the earth under a jump is seen from below, and it casts and takes shadows, which show the lip
+const trackMesh = raceTrackMesh(D.rc ?? [], { heightAt: (x, z) => raceTrack.heightAt(x, z), groundAt: (x, z) => heightfield.heightAt(x, z) }, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+trackMesh.castShadow = trackMesh.receiveShadow = true;
+(trackMesh.material as THREE.Material).shadowSide = THREE.FrontSide;   // only the top faces go into the shadow map: both faces of a double-sided sheet would shadow itself
+scene.add(trackMesh);
 let streetIndex: StreetscapeIndex | null = null;   // the streetscape's walkable height, built further down once the buildings and trees are known
 // what people, cats and cars stand on: the road, or the curb, pavement or parking area above it
 let floorAt: (x: number, z: number) => number | null = () => null;   // Skroten's workshop floor, set once its yard is laid out further down
@@ -580,7 +584,7 @@ requestAnimationFrame(() => setTimeout(() => { try {
 const VEG_DEBUG_TINT = { [VegetationContext.TOWN_GREEN]: col(0xe0a020), [VegetationContext.RIVERSIDE]: col(0x2080e0), [VegetationContext.OPEN_GRASS]: col(0xd040c0) };
 const vegetation = (function () {
   const t0 = performance.now(), params = new URLSearchParams(location.search);
-  const layout = placeVegetation({ data: D, roads, buildings, heightfield, water, trees: allTreeSpots, furniture: furniture.layout.placements, street: streetIndex ?? undefined });
+  const layout = placeVegetation({ data: D, roads, buildings, heightfield, water, trees: allTreeSpots, furniture: furniture.layout.placements, street: streetIndex ?? undefined, track: raceTrack });
   const asked = params.get('veg'), quality = Object.values(VegetationQuality).find(q => q === asked) ?? (coarse ? VegetationQuality.LOW : VegetationQuality.HIGH);
   const lod = detailLevelNamed(params.get('lod'));
   const debug = params.get('debug') === DebugView.VEGETATION;
@@ -989,7 +993,7 @@ loop.addFrameUpdate(() => stepSound.update(game.inCar ? null : player, game.paus
 loop.start();
 
 // ---------- test hook: read-only state for the smoke tests (src/game/test-hook.ts) ----------
-installTestHook({ game, view, player, health, cars, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get styled() { return loop.styled; }, get cockpit() { return cockpit.inside; }, get rider() { return bikeRider.state; }, get firstPerson() { return firstPerson.on; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: gpu ? gpu.backend : null, get sound() { return { ...sounds.state, walls: wallsNow, ambience: ambienceSound.state, steps: stepSound.heard }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
+installTestHook({ game, view, player, health, cars, track: raceTrack, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get styled() { return loop.styled; }, get cockpit() { return cockpit.inside; }, get rider() { return bikeRider.state; }, get firstPerson() { return firstPerson.on; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: gpu ? gpu.backend : null, get sound() { return { ...sounds.state, walls: wallsNow, ambience: ambienceSound.state, steps: stepSound.heard }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
   vehicleVisuals: { state: c => vehicleVisuals.state(meshed(c)) }, crackShown: c => carDamage.crackShown(meshed(c)), bodyMotion: { state: c => bodyMotion.state(meshed(c)) }, skyDome, street, debugStreetscape: DEBUG_STREETSCAPE, bridges: { index: bridges, draw: bridgeMeshes, groundAt }, furniture, vegetation, water: { bodies: waterBodies, surface: waterLook.surface, props: waterLook.props, shore, terrainTriangles: terrainMesh.triangles, refinedCells: heightfield.refinedCells, buildMs: waterCutMs + waterMeshMs, inWater, hAt }, debugFurniture: DEBUG_FURNITURE, plots, debugPlots: DEBUG_PLOTS, nearestCar,
   get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; } }, dog: yardDog.dog, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, get windows() { return litWindows.count; }, get windowsShown() { return litWindows.shown; }, get windowCones() { return windowSpill.count; }, beams: { get front() { return carBeams.front; }, get rear() { return carBeams.rear; } }, get headlight() { return carHeadlight.on; }, street: streetLights }, sunStreaks });
 })();

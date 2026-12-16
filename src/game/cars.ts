@@ -44,6 +44,7 @@ export const DRIVING = {
   DRIFT_KEEP_V: 4,
   GRIP: 12,
   DRIFT_GRIP: 1.6,
+  DIRT_GRIP: 0.8, // the share of its sideways grip a car keeps on Hagabanan's dirt, so a slide comes cheap
   DRIFT_YAW: 1.7,
   LAT_MAX_MS2: 12, // about 1.2 g of sideways pull: past it a road car's tyres give, so a fast car takes a wider line
   DRIFT_MAX_SLIP: 1.0, // low enough that a drift never becomes a spin-out
@@ -684,7 +685,7 @@ export class Fleet {
       c.spin *= Math.exp(-DRIVING.SPIN_DECAY * dt);
     } else c.spin = 0;
     c.h = wrap(c.h + (c.yr * c.spin > 0 ? (Math.abs(c.yr) > Math.abs(c.spin) ? c.yr : c.spin) : c.yr + c.spin) * dt); // steering into the slide doesn't stack on the carried yaw; counter-steer cancels it
-    const full = DRIVING.GRIP * gripShare(c.mods), // sport springs grip harder
+    const full = DRIVING.GRIP * gripShare(c.mods) * (dirt ? DRIVING.DIRT_GRIP : 1), // sport springs grip harder
       grip = c.drift
         ? DRIVING.DRIFT_GRIP
         : c.loose > 0

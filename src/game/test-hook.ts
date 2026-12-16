@@ -55,6 +55,7 @@ export interface TestHookDeps {
     readonly steps: number;
   }; // the audio context's state ('none' until Start makes it), the voices playing, the sounds started so far (src/game/audio/player.ts), the nearest house on each side that sound comes back off (Infinity with none in range), what is around the camera with the ambient beds playing there (src/game/audio/ambience-sound.ts), and the footsteps and landings that started a sound (src/game/audio/step-sound.ts)
   readonly stars: number;
+  readonly track: { onTrack(x: number, z: number): boolean }; // Hagabanan's dirt (#117), read by the smoke tests
   readonly cats: number;
   readonly ownCat: boolean;
   readonly displayCar: Car | null; // the car parked by Torget at the start, ?vehicle= picks it
@@ -126,7 +127,7 @@ export interface TestHookDeps {
 
 /** Puts the hook on `window.__joyride`. */
 export function installTestHook(g: TestHookDeps) {
-  const { game, view, player, health, cars, vehicleVisuals, bodyMotion, skyDome, street } = g;
+  const { game, view, player, health, cars, vehicleVisuals, bodyMotion, skyDome, street, track } = g;
   // installed before the first frame, while every car still stands where it was placed: the smallest gap between two (#409). Skroten's
   // lot is left out of it: its cars stand side by side on purpose, FRESH_GAP_M apart (src/game/skroten-yard.ts)
   let startGapM = Infinity;
@@ -269,6 +270,7 @@ export function installTestHook(g: TestHookDeps) {
       const n = g.nearestCar(),
         displayCar = g.displayCar;
       return {
+        hagabanan: { onTrack: track.onTrack(player.x, player.z) },
         started: game.started,
         mapOpen: g.mapOpen,
         inventoryOpen: g.inventoryOpen,
