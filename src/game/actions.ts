@@ -152,6 +152,7 @@ export class Actions {
     const c = game.pcar!;
     c.mode = CarMode.IDLE;
     c.v = c.slip = c.drift = c.boost = c.thr = c.st = 0;
+    c.air = c.vy = c.airT = 0; // out of a jump too: nothing lands an idle car
     placeCar(c);
     game.pcar = null;
     game.inCar = false;
