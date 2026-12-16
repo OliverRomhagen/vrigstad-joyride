@@ -2,6 +2,7 @@
 // so what the engine's sound follows is worked out here. Revs climb with speed inside a gear and drop at each gear
 // change, and that rise and drop is most of what makes a sound read as a car. Plain data and functions: only the sound
 // reads them, the driving doesn't.
+import type { Tunables } from '#game/sim/tunables';
 import { GAME_INPUT, type GameInput } from './kinds';
 import { TURBO_SPARK, type TurboSpark } from './tyres';
 
@@ -301,7 +302,8 @@ export function boostShares(spark: BoostSpark, phase: BoostPhase, out: EngineSha
  * The engine's load: how hard it works, which is what its sound's throttle is. A driver flat out on a country road
  * isn't at full load: once the car stops gaining speed the engine only holds it, works harder up a rise and less down
  * a dip, and a foot is never quite still. The cars' speed ignores the hills, so the slope is heard, not felt. Shares
- * of full load; to be tuned by ear.
+ * of full load; to be tuned by ear. Not `as const`: the console's `tune` changes the numbers registered in
+ * registerEngineTunables while you play, and followLoad reads them every frame.
  */
 export const CRUISE_LOAD = {
   /** the load holding a speed on the flat with the pedal down: about half, as a real car's cruise is part-throttle */
@@ -328,7 +330,19 @@ export const CRUISE_LOAD = {
   /** the foot's wander at a cruise, as a share of full load and of the rev range: a breath on the pedal, over seconds */
   WANDER_LOAD: 0.08,
   WANDER_REVS: 0.02,
-} as const;
+};
+
+/** Adds the engine's load to the tunables registry, as `engine.*`, so `tune` and `?tune=` change it while you play. */
+export function registerEngineTunables(t: Tunables): void {
+  t.addFields('engine', CRUISE_LOAD, {
+    CRUISE: { name: 'cruise', unit: 'share', min: 0, max: 1, help: 'load holding a speed on the flat, pedal down' },
+    PER_GRADE: { name: 'slope', unit: '× grade', min: 0, max: 20, help: 'load a rise adds and a dip takes away' },
+    WANDER_LOAD: { name: 'wander-load', unit: 'share', min: 0, max: 0.5, help: "the foot's wander at a cruise" },
+    WANDER_REVS: { name: 'wander-revs', unit: 'share', min: 0, max: 0.2, help: 'the revs’ wander at a cruise' },
+    RISE_S: { name: 'load-rise', unit: 's', min: 0.01, max: 2, help: 'how fast the load climbs to a pull' },
+    FALL_S: { name: 'load-fall', unit: 's', min: 0.05, max: 5, help: 'how fast it eases back to the cruise' },
+  });
+}
 
 /** One engine's load as it follows the car; one per car that sounds. */
 export interface EngineLoad {

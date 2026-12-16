@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import {
   BOOST_KICK,
@@ -20,10 +20,12 @@ import {
   newEngineShares,
   newGearbox,
   newStartShares,
+  registerEngineTunables,
   START,
   startShares,
 } from '#game/sim/sounds/revs';
 import { TURBO_SPARK } from '#game/sim/sounds/tyres';
+import { Tunables } from '#game/sim/tunables';
 
 // a car with a top speed of 30 m/s, so each of its three gears spans 10 m/s
 const at = (speedMs: number, more: Partial<Driving> = {}): Driving => ({
@@ -257,5 +259,47 @@ describe('followLoad', () => {
     const pulling = newEngineLoad();
     for (let t = 0; t < 3; t += DT) followLoad(pulling, input({ nowS: t, speedMs: 20 + 4 * t }), DT);
     expect(pulling.revsWander).toBeCloseTo(0, 3);
+  });
+});
+
+describe('registerEngineTunables', () => {
+  const t = new Tunables();
+  registerEngineTunables(t);
+  afterEach(() => t.reset());
+  // ten seconds holding 20 m/s on the flat, at the moment the wander passes through 0
+  const cruiseLoad = () => {
+    const state = newEngineLoad();
+    const holding: LoadInput = {
+      throttle: 1,
+      speedMs: 20,
+      fullAccelMs2: 7,
+      grade: 0,
+      isSliding: false,
+      nowS: 0,
+      phaseS: 0,
+    };
+    let load = 0;
+    for (let i = 0; i < 600; i++) load = followLoad(state, holding, 1 / 60);
+    return load;
+  };
+
+  it('registers the cruise, the slope, the wander and the glides as engine.*', () => {
+    expect(t.keys().filter(k => k.startsWith('engine.'))).toEqual([
+      'engine.cruise',
+      'engine.load-fall',
+      'engine.load-rise',
+      'engine.slope',
+      'engine.wander-load',
+      'engine.wander-revs',
+    ]);
+    expect(t.get('engine.cruise')).toBe(CRUISE_LOAD.CRUISE);
+  });
+
+  it('changes the load at once, and puts it back on reset', () => {
+    const before = cruiseLoad();
+    t.set('engine.cruise', 0.3);
+    expect(cruiseLoad()).toBeCloseTo(before - 0.2, 2);
+    t.reset();
+    expect(cruiseLoad()).toBeCloseTo(before, 5);
   });
 });
