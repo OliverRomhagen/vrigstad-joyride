@@ -19,6 +19,7 @@ import {
   VEST,
 } from './kaparen-body';
 import { boxGeo, paintMat } from './models';
+import { STEERING_NODE, vehicleDefinition } from './vehicle-registry';
 
 const CAMO_PAINTS = [CAMO_OLIVE, CAMO_DARK, CAMO_STONE, CAMO_BLACK];
 const CAMO_CELL_M = 0.09; // the camo comes in blocks this size, as his cape's patches do
@@ -58,16 +59,16 @@ function camo(source: THREE.BufferGeometry) {
 
 // on the sprung body, so they roll and pitch with it
 const EXTRAS: BoxPart[] = [
-  [0.2, 0.03, 0.5, 0, 0.36, 0.02, '#5a5d58'], // a bash plate under the engine
-  ...[-1, 1].flatMap((s): BoxPart[] => [
-    [0.05, 0.06, 0.15, s * 0.39, 1.22, -0.25, CAMO_STONE], // hand guards over the grips
-    [0.09, 0.22, 0.34, s * 0.23, 0.82, 0.5, VEST], // leather saddlebags
-  ]),
+  [0.2, 0.02, 0.5, 0, 0.39, 0.02, '#5a5d58'], // a bash plate on the engine's skid plate, above the ground clearance
+  ...[-1, 1].map((s): BoxPart => [0.09, 0.22, 0.34, s * 0.23, 0.82, 0.5, VEST]), // leather saddlebags
   [0.5, 0.16, 0.16, 0, 1.06, 0.78, CAMO_OLIVE], // a bedroll across the back,
   ...[-0.14, 0.14].map((x): BoxPart => [0.03, 0.17, 0.17, x, 1.06, 0.78, TWINE]), // tied with baler twine
   [0.1, 0.26, 0.18, -0.3, 0.86, 0.05, '#4f5a3a'], // a jerrycan on the left, in the hunting club's green
   [0.03, 0.04, 0.1, -0.3, 1.01, 0.05, BLACKENED],
 ];
+// hand guards, on the bars so they turn with them: out past the grips and a little ahead of them (the bike's frame;
+// the grips are at x ±0.34, y 1.222, z -0.19, as bike-rider.ts holds them)
+const HAND_GUARDS: BoxPart[] = [-1, 1].map((s): BoxPart => [0.04, 0.07, 0.14, s * 0.43, 1.23, -0.29, CAMO_STONE]);
 // the speedway whip, a thin pole off the rear fender in the club's twine orange, and the crew's flag at its top
 const WHIP = { x: 0.16, z: 0.92, bottom: 0.92, top: 2.45 },
   FLAG = { w: 0.5, h: 0.34, skullW: 0.26 },
@@ -75,60 +76,85 @@ const WHIP = { x: 0.16, z: 0.92, bottom: 0.92, top: 2.45 },
   // only ever see its edge
   FLAG_OUT_RAD = 0.55;
 const WHIP_POLE: BoxPart = [0.016, WHIP.top - WHIP.bottom, 0.016, WHIP.x, (WHIP.top + WHIP.bottom) / 2, WHIP.z, TWINE];
-// the flag, turning about the whip: drawn flying straight back (+z) from it, a skull on each face
-function flag() {
+// The flag in its own frame, turning about the whip: flying straight back (+z) from it, with the skull on each face.
+// The skull is drawn on a plate facing +z (jollyRoger), so each face's copy is it turned a quarter about the vertical:
+// to the right, x becomes z and z becomes -x; to the left, x becomes -z and z becomes x.
+function flagBoxes(): BoxPart[] {
   const at = WHIP.top - FLAG.h / 2 - 0.02,
     back = FLAG.w / 2 + 0.015,
-    g = new THREE.Group(),
-    cloth = new THREE.Mesh(boxGeo([[0.01, FLAG.h, FLAG.w, 0, at, back, BLACKENED]]), paintMat);
-  cloth.castShadow = true;
-  g.add(cloth);
-  for (const side of [1, -1]) {
-    // drawn on a plate facing +z, then turned to lie flat on the flag's face
-    const skull = new THREE.Mesh(
-      boxGeo(jollyRoger(0, 0, 0.008, FLAG.skullW, 1, 0.006).map((b): BoxPart => [...b])),
-      paintMat,
-    );
-    skull.rotation.y = (side * Math.PI) / 2;
-    skull.position.set(0, at, back);
-    g.add(skull);
-  }
-  g.position.set(WHIP.x, 0, WHIP.z);
-  g.rotation.y = FLAG_OUT_RAD;
-  return g;
+    skull = jollyRoger(0, 0, 0.008, FLAG.skullW, 1, 0.006);
+  return [
+    [0.01, FLAG.h, FLAG.w, 0, at, back, BLACKENED],
+    ...[1, -1].flatMap(side =>
+      skull.map(([sx, sy, sz, x, y, z, paint]): BoxPart => [sz, sy, sx, side * z, at + y, back - side * x, paint]),
+    ),
+  ];
 }
+// the steering node's rake (vehicle-registry.ts): the number plate on the fork leans back this far, its face looking
+// forward and a little up
+const HUSQVARNA = vehicleDefinition('husqvarna-250cr');
+const RAKE_RAD = THREE.MathUtils.degToRad(HUSQVARNA && 'rakeDeg' in HUSQVARNA ? HUSQVARNA.rakeDeg : 0),
+  PLATE_HALF_THICK_M = 0.008,
+  LAMP: readonly [w: number, h: number, d: number] = [0.07, 0.06, 0.04];
 
 /**
- * Dresses a loaded Husqvarna as Kaparen's: `model` is the whole model, repainted, and `sprung` its sprung body
- * (VehicleVisuals' onBody), which takes the extras. Its materials and camo geometry are its own copies, kept for the
- * page's life, as there is one such bike.
+ * Dresses a loaded Husqvarna as Kaparen's: `model` is the whole model, `sprung` its sprung body (VehicleVisuals'
+ * onBody), and `castShadow` whether its parts cast the sun's shadow, as the model's own do (not on a phone, where the
+ * bike has a blob instead). Returns what frees its copies of the materials and geometry, for when the bike goes.
  */
-export function dressKaparenBike(model: THREE.Object3D, sprung: THREE.Object3D) {
+export function dressKaparenBike(model: THREE.Object3D, sprung: THREE.Object3D, castShadow: boolean) {
+  const owned: { dispose(): void }[] = [],
+    steering = model.getObjectByName(STEERING_NODE);
   model.traverse(node => {
     if (!(node instanceof THREE.Mesh) || Array.isArray(node.material)) return;
     const material = node.material as THREE.MeshStandardMaterial,
-      paint = REPAINT.find(([words]) => words.test(material.name.toLowerCase()))?.[1];
+      name = material.name.toLowerCase(),
+      paint = REPAINT.find(([words]) => words.test(name))?.[1];
     if (!paint) return;
     const own = material.clone();
+    owned.push(own);
     if (paint === Repaint.CAMO) {
       node.geometry = camo(node.geometry);
+      owned.push(node.geometry);
       own.vertexColors = true;
       own.color.set(0xffffff);
     } else own.color.copy(col(paint));
     node.material = own;
-    // two lamps on the number plate, which turns with the bars: in its own frame, on its front face
-    if (/plate white/.test(material.name.toLowerCase())) node.add(plateLamps(node.geometry));
+    // the number plate, on the fork (the badges on the seat's sides share its white): two lamps on its face
+    if (/plate white/.test(name) && node.parent === steering) node.add(plateLamps(node.geometry, owned, castShadow));
   });
-  const extras = new THREE.Mesh(boxGeo([...EXTRAS, WHIP_POLE]), paintMat);
-  extras.castShadow = extras.receiveShadow = true;
-  sprung.add(extras, flag());
+  const part = (parent: THREE.Object3D, boxes: BoxPart[]) => {
+    const m = new THREE.Mesh(boxGeo(boxes), paintMat);
+    m.castShadow = castShadow;
+    m.receiveShadow = true;
+    owned.push(m.geometry);
+    parent.add(m);
+    return m;
+  };
+  part(sprung, [...EXTRAS, WHIP_POLE]);
+  const flag = part(sprung, flagBoxes());
+  flag.position.set(WHIP.x, 0, WHIP.z);
+  flag.rotation.y = FLAG_OUT_RAD;
+  if (steering) {
+    // in the steering node's frame: the bike's, moved to where the node sits
+    const guards = part(steering, HAND_GUARDS);
+    guards.position.copy(steering.position).negate();
+  }
+  return () => {
+    for (const o of owned) o.dispose();
+  };
 }
-function plateLamps(plate: THREE.BufferGeometry) {
+// two lamps on the plate's face, leaning back with it: on a group at the plate's middle, turned by the rake, so -z is
+// the way the face looks
+function plateLamps(plate: THREE.BufferGeometry, owned: { dispose(): void }[], castShadow: boolean) {
   plate.computeBoundingBox();
-  const box = plate.boundingBox!,
-    y = (box.min.y + box.max.y) / 2;
-  return new THREE.Mesh(
-    boxGeo([-0.055, 0.055].map((x): BoxPart => [0.07, 0.06, 0.04, x, y, box.min.z - 0.015, '#fff6c8'])),
-    paintMat,
-  );
+  const middle = plate.boundingBox!.getCenter(new THREE.Vector3()),
+    out = PLATE_HALF_THICK_M + LAMP[2] / 2,
+    lamps = new THREE.Mesh(boxGeo([-0.055, 0.055].map((x): BoxPart => [...LAMP, x, 0, -out, '#fff6c8'])), paintMat);
+  owned.push(lamps.geometry);
+  lamps.position.copy(middle);
+  lamps.rotation.x = RAKE_RAD;
+  lamps.castShadow = castShadow;
+  lamps.receiveShadow = true;
+  return lamps;
 }
