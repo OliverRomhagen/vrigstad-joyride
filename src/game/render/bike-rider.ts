@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import type { Car } from '#game/cars';
 import { clamp, wrap } from '#world/math';
 import { makeRnd } from '#world/random';
-import { type BikeAir, clearance, flyStep, restingAir, settle, type Wheels } from './bike-air';
+import { type BikeAir, clearance, flyStep, HOP_MS, restingAir, settle, type Wheels } from './bike-air';
 import type { Person } from './models';
 import type { Pose } from './smoothing';
 
@@ -43,6 +43,27 @@ const MOUNT_S = 0.5, // a hop onto the bike, the far leg swung over the seat
   MOUNT_HOP_M = 0.35,
   LEG_OVER_RAD = 1.2,
   TOO_FAR_M = 6; // got off further away than this (busted, a respawn): there's nothing to hop down from
+// Space on the bike (cars.ts spaceBrakes): held with the steering at speed it slides; otherwise letting go pops a hop,
+// a tap this share of a full one, and a hold of HOP_PRELOAD_S or more, with the rider crouched for it, the whole of it
+const TAP_HOP_SHARE = 0.6,
+  HOP_PRELOAD_S = 0.3,
+  PRELOAD_SQUAT_M = 0.1;
+// Shift on the bike lifts the front wheel to its balance point, as long as the throttle holds it there; at low speed
+// full throttle takes it past the point, and it drops back to both wheels. Hard braking at speed lifts the rear instead.
+const WHEELIE_RAD = 0.6, // the balance point: the front wheel about 0.8 m up
+  WHEELIE_MIN_MS = 2,
+  WHEELIE_SLOW_MS = 6, // below this, throttle lifts it further, up to WHEELIE_OVER_RAD more
+  WHEELIE_OVER_RAD = 0.35,
+  LOOP_RAD = 0.85, // past this it would go over: it comes down
+  DROP_S = 0.6, // and can't be lifted again for this long
+  STOPPIE_RAD = 0.3,
+  STOPPIE_MIN_MS = 8,
+  WHEELIE_HZ = 2.2, // the front end's spring: how fast it rises and falls,
+  WHEELIE_DAMPING = 0.55, // how little it overshoots,
+  WHEELIE_BOUNCE = 0.3; // and the share of its speed a wheel bounces back up with
+// In a slide the inside foot comes off its peg and down onto the ground this far out and ahead of the bike's middle
+const FOOT_OUT_M = 0.55,
+  FOOT_AHEAD_M = 0.35;
 const TRICK_MIN_M = 0.7, // a trick once the bike is this high, fully thrown by TRICK_FULL_M
   TRICK_FULL_M = 1.4,
   TRICK_K = 7;
@@ -119,6 +140,10 @@ export interface BikeRiderDeps {
   bars(c: Car): THREE.Object3D | null;
   /** While nobody should see the rider: from the driver's seat (?lab=cockpit). */
   hidden(): boolean;
+  /** Whether Space (or the touch Brake button) is down: let go, it hops the bike, unless it slid it. */
+  spaceHeld(): boolean;
+  /** Whether the wheelie key (Shift) is down. */
+  wheelieHeld(): boolean;
 }
 
 // a body's pose to blend from or to: where it is, how it's turned, and its limbs' turns and lengths
@@ -139,7 +164,9 @@ const _frame = new THREE.Matrix4(),
   _v = new THREE.Vector3(),
   _w = new THREE.Vector3(),
   _s = new THREE.Vector3(),
-  _hip = new THREE.Vector3();
+  _hip = new THREE.Vector3(),
+  _shift = new THREE.Vector3(),
+  _pivot = new THREE.Vector3();
 const _ahead: Pose = { x: 0, z: 0, h: 0 }, // where the front and rear wheels touch, to measure the slope between them
   _behind: Pose = { x: 0, z: 0, h: 0 },
   _wheels: Wheels = { frontY: 0, rearY: 0, wheelbaseM: 1 };
@@ -159,7 +186,16 @@ export class BikeRider {
   private t = 0; // s into the mount or dismount
   private side = -1; // which side you got on or off: -1 left, 1 right
   private readonly air: BikeAir = restingAir();
-  private hopQ = false;
+  private hopMs = 0; // a hop to pop on the next frame (m/s), 0 for none
+  private holdS = 0; // s Space has been down
+  private pressed = false; // Space went down since the last frame
+  private slid = false; // whether this press of Space slid the bike, so letting go doesn't hop it
+  private wheelie = 0; // rad the front wheel is up; − the rear, in a stoppie
+  private wheelieV = 0;
+  private dropT = 0; // s before a wheelie that went too far can be lifted again
+  private slide = 0; // 0 to 1: the inside foot down in a slide
+  private slideSide = 1; // the slide's inside: -1 left, 1 right
+  private drawnH = 0; // the bike's heading as drawn this frame
   private lean = 0; // rad, the bike's lean: − into a right turn
   private pitch = 0; // rad, its nose in the air
   private parkLean = 0;
@@ -181,10 +217,13 @@ export class BikeRider {
 
   constructor(private readonly g: BikeRiderDeps) {}
 
-  /** Space on the bike: pops a hop if its wheels are down. True while you ride one, so Space does nothing else. */
-  hop() {
+  /**
+   * A fresh press of Space: true while you ride, when the bike takes it, so it doesn't queue a jump on foot. Counted
+   * here as well as by spaceHeld, so a tap let go before the next frame still hops.
+   */
+  takeSpace() {
     if (this.mode !== RideMode.RIDE && this.mode !== RideMode.MOUNT) return false;
-    if (!this.air.air) this.hopQ = true;
+    this.pressed = true;
     return true;
   }
 
@@ -197,8 +236,21 @@ export class BikeRider {
   tilt(c: Car): THREE.Quaternion | null {
     if (!c.T.twoWheel) return null;
     const lean = c === this.bike ? this.lean : c === this.parked ? this.parkLean : KICKSTAND_RAD,
-      pitch = c === this.bike ? this.pitch : 0;
+      pitch = c === this.bike ? this.pitch + this.wheelie : 0;
     return this.tiltQ.setFromEuler(_e.set(pitch, 0, lean));
+  }
+
+  /**
+   * How far to move the bike you ride in its frame, after tilt turns it about its middle, else null: so a wheelie turns
+   * it about the rear tyre's contact and a stoppie about the front's, and that tyre stays on the ground.
+   */
+  // fallow-ignore-next-line unused-class-member
+  shift(c: Car): THREE.Vector3 | null {
+    if (c !== this.bike || Math.abs(this.wheelie) < 1e-4) return null;
+    // where the tyres touch, in the bike's frame (−Z forward): a wheelie turns about the rear one, a stoppie the front
+    const { rearAxleM, wheelbaseM } = c.T.handling;
+    _pivot.set(0, 0, this.wheelie > 0 ? rearAxleM : rearAxleM - wheelbaseM);
+    return _shift.copy(_pivot).sub(_v.copy(_pivot).applyQuaternion(this.tilt(c)!));
   }
 
   /** What the test hook shows. */
@@ -208,6 +260,8 @@ export class BikeRider {
       air: this.air.air,
       clearance: clearance(this.air),
       lean: this.lean,
+      wheelie: this.wheelie,
+      footDown: this.slide > 0.5,
       trick: this.trickK > 0.5 ? (this.trick?.name ?? null) : null,
     };
   }
@@ -267,6 +321,8 @@ export class BikeRider {
     this.t = 0;
     this.lean = this.parked === c ? this.parkLean : KICKSTAND_RAD;
     this.pitch = this.squat = this.squatV = this.stand = this.trickK = 0;
+    this.wheelie = this.wheelieV = this.dropT = this.slide = this.holdS = this.hopMs = 0;
+    this.slid = this.g.spaceHeld(); // a press from before you got on doesn't hop the bike
     this.trick = null;
     settle(this.air, this.g.groundY(c, at));
     this.lastH = at.h;
@@ -279,7 +335,9 @@ export class BikeRider {
     const a = this.air,
       ground = this.g.groundY(c, at);
     if (Math.hypot(at.x - this.lastX, at.z - this.lastZ) > 20) settle(a, ground); // a teleport, not a jump
+    this.drawnH = at.h;
     if (dt <= 0) return;
+    this.space(c, dt);
     // the ground's slope between the wheels, and how fast that makes it rise under the bike at its speed
     const half = c.T.handling.wheelbaseM / 2,
       fx = Math.sin(at.h) * half,
@@ -292,8 +350,12 @@ export class BikeRider {
     _wheels.frontY = this.g.groundY(c, _ahead);
     _wheels.rearY = this.g.groundY(c, _behind);
     _wheels.wheelbaseM = 2 * half;
-    flyStep(a, _wheels, c.v, dt, this.hopQ && this.mode === RideMode.RIDE);
-    this.hopQ = false;
+    flyStep(a, _wheels, c.v, dt, this.hopMs);
+    this.hopMs = 0;
+    this.raise(c, a, dt);
+    // the inside foot comes down as the rear steps out, and up again as it grips
+    if (c.drift) this.slideSide = c.drift;
+    this.slide += ((c.drift ? between(0.08, 0.3, Math.abs(c.slip)) : 0) - this.slide) * follow(10, dt);
     // into the turn, as far as the speed and the turn ask (tan lean = v·ω / g); in the air it holds what it had
     const turn = wrap(at.h - this.lastH) / dt,
       want = a.air ? this.lean : clamp(-Math.atan((c.v * turn) / 9.81), -MAX_LEAN_RAD, MAX_LEAN_RAD);
@@ -324,6 +386,44 @@ export class BikeRider {
     this.lastZ = at.z;
   }
 
+  // Space: a slide while the bike slides, else a hop when it's let go, the higher the longer it was held
+  private space(c: Car, dt: number) {
+    const tapped = this.pressed;
+    this.pressed = false;
+    if (this.g.spaceHeld() || (tapped && this.holdS === 0)) {
+      this.holdS += this.g.spaceHeld() ? dt : 1e-3; // a tap already let go counts as one, let go now
+      if (c.drift) this.slid = true;
+      if (this.g.spaceHeld()) return;
+    }
+    if (this.holdS > 0 && !this.slid && this.mode === RideMode.RIDE && !this.air.air)
+      this.hopMs = HOP_MS * (TAP_HOP_SHARE + (1 - TAP_HOP_SHARE) * Math.min(1, this.holdS / HOP_PRELOAD_S));
+    this.holdS = 0;
+    this.slid = false;
+  }
+
+  // the front wheel up on Shift and the throttle, or the rear up under hard braking, on a spring that bounces as it lands
+  private raise(c: Car, a: BikeAir, dt: number) {
+    if (this.dropT > 0) this.dropT -= dt;
+    const up = this.g.wheelieHeld() && !a.air && c.v > WHEELIE_MIN_MS && c.thr > 0.1 && this.dropT <= 0,
+      stoppie = !a.air && c.thr < -0.5 && c.v > STOPPIE_MIN_MS,
+      slow = Math.max(0, (WHEELIE_SLOW_MS - c.v) / WHEELIE_SLOW_MS),
+      want = up
+        ? WHEELIE_RAD + (c.thr - 0.7) * 0.5 + slow * WHEELIE_OVER_RAD * c.thr + 0.04 * Math.sin(this.t * 5) // it wobbles at the point
+        : stoppie
+          ? -STOPPIE_RAD
+          : 0;
+    const w = 2 * Math.PI * WHEELIE_HZ,
+      was = this.wheelie;
+    this.wheelieV += (w * w * (want - this.wheelie) - 2 * WHEELIE_DAMPING * w * this.wheelieV) * dt;
+    this.wheelie += this.wheelieV * dt;
+    if (this.wheelie > LOOP_RAD) this.dropT = DROP_S; // going over: it comes down
+    // a wheel coming down meets the ground and bounces: it doesn't go through to lift the other one
+    if ((was > 0 && this.wheelie < 0 && want >= 0) || (was < 0 && this.wheelie > 0 && want <= 0)) {
+      this.wheelie = 0;
+      this.wheelieV *= -WHEELIE_BOUNCE;
+    }
+  }
+
   // the rider on the bike this frame, into this.rode: hips on the seat, hands to the grips and feet to the pegs, or a trick's
   private pose(c: Bike) {
     const s = this.g.springs(c),
@@ -334,15 +434,29 @@ export class BikeRider {
     _frame.copy(c.mesh.matrixWorld);
     if (s)
       _frame.multiply(_m.compose(_v.set(0, s.heave, 0), _q.setFromEuler(_e.set(s.pitch, 0, s.roll)), _s.set(1, 1, 1)));
-    let hipY = SEAT_Y_M + this.stand * STAND_UP_M - this.squat,
+    const preload = this.holdS > 0 && !this.slid ? Math.min(1, this.holdS / HOP_PRELOAD_S) * PRELOAD_SQUAT_M : 0;
+    let hipY = SEAT_Y_M + this.stand * STAND_UP_M - this.squat - preload,
       hipZ = SEAT_Z_M + this.stand * STAND_BACK_M,
-      lean = -(SEATED_LEAN_RAD + tuck + this.stand * STAND_LEAN_RAD) - this.squat * 1.5; // a landing folds the chest down
+      // a landing folds the chest down; in a wheelie the body leans into it, against the bike, and back in a stoppie
+      lean =
+        -(SEATED_LEAN_RAD + tuck + this.stand * STAND_LEAN_RAD) - (this.squat + preload) * 1.5 - 0.4 * this.wheelie;
     const bars = this.g.bars(c);
     for (let i = 0; i < 2; i++) {
       const side = i ? 1 : -1;
       _feet[i]!.set(side * PEG.x, PEG.y, PEG.z);
       if (tr && k > 0) _feet[i]!.lerp(tr.feet[i]!, k);
       _feet[i]!.applyMatrix4(_frame);
+      if (side === this.slideSide && this.slide > 0.001) {
+        // the inside foot down on the ground, out and ahead of the bike
+        const h = this.drawnH,
+          p = c.mesh.position;
+        _w.set(
+          p.x + Math.cos(h) * side * FOOT_OUT_M + Math.sin(h) * FOOT_AHEAD_M,
+          this.air.ground + 0.05,
+          p.z + Math.sin(h) * side * FOOT_OUT_M - Math.cos(h) * FOOT_AHEAD_M,
+        );
+        _feet[i]!.lerp(_w, this.slide);
+      }
       _hands[i]!.set(side * GRIP.x, GRIP.y, GRIP.z);
       if (bars)
         _hands[i]!.sub(BARS_ORIGIN).applyMatrix4(bars.matrixWorld); // on the grips, wherever the bars are turned

@@ -231,6 +231,15 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('Space');
     await expect.poll(async () => (await state(page)).rider.air, { timeout: 5000, intervals: [16] }).toBe(true);
     await expect.poll(async () => (await state(page)).rider.air).toBe(false);
+    // Shift and the throttle lift the front wheel; S brings it to a stop to get off
+    await page.keyboard.down('ShiftLeft');
+    await page.keyboard.down('KeyW');
+    await expect.poll(async () => (await state(page)).rider.wheelie, { timeout: 10000 }).toBeGreaterThan(0.3);
+    await page.keyboard.up('KeyW');
+    await page.keyboard.up('ShiftLeft');
+    await page.keyboard.down('KeyS');
+    await expect.poll(async () => Math.abs((await state(page)).speed), { intervals: [16] }).toBeLessThan(2);
+    await page.keyboard.up('KeyS');
     await page.keyboard.press('KeyE');
     await expect.poll(async () => (await state(page)).rider.mode).not.toBe('ride');
     expect(errors).toEqual([]);

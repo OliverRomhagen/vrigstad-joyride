@@ -51,8 +51,10 @@ export type VehicleSpec = {
   tyresM?: TyresM;
   /** How the body moves on its springs; only rendering reads it. */
   suspension: Suspension;
-  /** A two-wheeler (#299): it doesn't drift, has no glass to crack, and its rider is part of its procedural model. */
+  /** A two-wheeler (#299): it has no glass to crack, its rider is drawn on it, and Space slides it rather than braking. */
   twoWheel?: true;
+  /** How it drifts, where not as a car (DRIVING): the most its nose points off its line (rad), and how much faster than gripping it swings. */
+  drift?: { maxSlipRad: number; yaw: number };
 };
 
 // Wheelbase and rear axle are where the procedural model draws its wheels, and length and width its body (render/models.ts;
@@ -134,10 +136,12 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
     },
   },
   // A two-wheeler (#299): the same kinematic model as a car, rendered as a bike with its rider. Short wheelbase, quick
-  // response, and it keeps most of its speed off the road. It doesn't drift, and it has no roof to stand on.
+  // response, and it keeps most of its speed off the road. It drifts less sideways than a car (`drift`), and it has no
+  // roof to stand on.
   crosser: {
     name: 'Motocross',
     twoWheel: true,
+    drift: { maxSlipRad: 0.55, yaw: 1.35 }, // the rear steps out, a bike's length short of a car's sideways slide
     max: 25,
     acc: 8.5,
     off: 0.95,

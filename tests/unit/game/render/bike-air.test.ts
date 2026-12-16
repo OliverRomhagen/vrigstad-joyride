@@ -21,7 +21,7 @@ function ride(ground: (x: number) => number, speedMs: number, s: number, fps = 6
     landMs = 0;
   for (let t = 0; t < s; t += dt) {
     x += speedMs * dt;
-    flyStep(a, wheels(ground, x), speedMs, dt, hopAt >= 0 && t >= hopAt && t < hopAt + dt);
+    flyStep(a, wheels(ground, x), speedMs, dt, hopAt >= 0 && t >= hopAt && t < hopAt + dt ? HOP_MS : 0);
     top = Math.max(top, clearance(a));
     if (a.air) airS += dt;
     landMs = Math.max(landMs, a.landMs);
@@ -75,7 +75,7 @@ describe('the motocross bike in the air (#299)', () => {
     let x = 0;
     for (let i = 0; i < 30; i++) {
       x += 15 / 60;
-      flyStep(a, wheels(cliff, x), 15, 1 / 60, false);
+      flyStep(a, wheels(cliff, x), 15, 1 / 60);
     }
     // it left as its front wheel passed the edge, at x = 5 - 0.74, and has fallen on its arc since, not the 5 m at once
     const t = (x - (5 - 0.74)) / 15;

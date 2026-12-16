@@ -4,7 +4,7 @@
 
 /** Gravity for the bike's arc (m/s²): a little under real, so an air off a crest lasts long enough to see. */
 export const BIKE_GRAVITY_MS2 = 13;
-/** How fast a hop leaves the ground (m/s): about 0.6 m up, 0.6 s in the air. */
+/** How fast a full hop leaves the ground (m/s): about 0.6 m up, 0.6 s in the air. */
 export const HOP_MS = 4;
 /** Slower than this (m/s) the bike follows the ground over any crest: a wheel at walking pace doesn't take off. */
 export const LAUNCH_MIN_MS = 7;
@@ -58,19 +58,20 @@ export function settle(a: BikeAir, ground: number) {
 }
 
 /**
- * One frame of `dt` s over the ground under `w`, at `speedMs`. `hop` pops it off the ground if it stands on it. On the
- * ground the bike follows it, and leaves it where the ground falls away faster than the bike can fall; in the air it falls
- * on its arc, exactly for constant gravity, so the jump is the same at any frame rate. Mutates and returns `a`.
+ * One frame of `dt` s over the ground under `w`, at `speedMs`. `hopMs` (m/s, 0 for none) pops it off the ground at that
+ * speed if it stands on it. On the ground the bike follows it, and leaves it where the ground falls away faster than the
+ * bike can fall; in the air it falls on its arc, exactly for constant gravity, so the jump is the same at any frame rate.
+ * Mutates and returns `a`.
  */
-export function flyStep(a: BikeAir, w: Readonly<Wheels>, speedMs: number, dt: number, hop: boolean) {
+export function flyStep(a: BikeAir, w: Readonly<Wheels>, speedMs: number, dt: number, hopMs = 0) {
   if (dt <= 0) return a;
   const g = BIKE_GRAVITY_MS2,
     ground = (w.frontY + w.rearY) / 2,
     groundVy = Math.max(-MAX_GROUND_VY_MS, Math.min(MAX_GROUND_VY_MS, (speedMs * (w.frontY - w.rearY)) / w.wheelbaseM));
   a.landMs = 0;
   if (!a.air) {
-    if (hop) {
-      a.vy = Math.max(0, a.groundVy) + HOP_MS;
+    if (hopMs > 0) {
+      a.vy = Math.max(0, a.groundVy) + hopMs;
       a.air = true;
     } else if (Math.abs(speedMs) >= LAUNCH_MIN_MS && a.groundVy - groundVy > g * dt + TAKEOFF_SLACK_MS) {
       a.vy = a.groundVy;

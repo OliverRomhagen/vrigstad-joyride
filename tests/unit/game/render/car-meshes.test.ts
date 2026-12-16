@@ -16,7 +16,7 @@ beforeAll(async () => {
 const blobs: THREE.Mesh[] = []; // every blob shadow made, in its parent as models.ts blob() puts it
 function meshes(
   lampGeo: (type: string, end: 1 | -1) => THREE.BufferGeometry | null,
-  bike?: { lift(c: Car): number; tilt(c: Car): THREE.Quaternion | null },
+  bike?: { lift(c: Car): number; tilt(c: Car): THREE.Quaternion | null; shift(c: Car): THREE.Vector3 | null },
 ) {
   return new CarMeshes({
     scene: new THREE.Scene(),
@@ -120,7 +120,7 @@ describe('CarMeshes.updateLamps (#304)', () => {
 describe("a two-wheeler's blob shadow (#299)", () => {
   it('lies flat on the ground under a bike that leans and flies, about the size of the bike', () => {
     const tilt = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.3, 0, 0.6)), // nose up and leaning hard left
-      m = meshes(byEnd, { lift: () => 1, tilt: c => (c.T.twoWheel ? tilt : null) }),
+      m = meshes(byEnd, { lift: () => 1, tilt: c => (c.T.twoWheel ? tilt : null), shift: () => null }),
       bike = { ...car('crosser'), T: { suspension: {}, twoWheel: true } } as unknown as Car,
       c = m.attach(bike, undefined),
       shadow = blobs.at(-1)!;
@@ -136,5 +136,20 @@ describe("a two-wheeler's blob shadow (#299)", () => {
     expect(up.y).toBeCloseTo(1, 5); // and flat
     expect(size.x).toBeLessThan(1.2); // a bike's width, shrunk as it flies
     expect(size.z).toBeLessThan(2.5);
+  });
+
+  it('stays under the bike in a wheelie, which turns about the rear tyre', () => {
+    const tilt = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.6, 0, 0)),
+      rear = new THREE.Vector3(0, 0, 0.74),
+      shift = rear.clone().sub(rear.clone().applyQuaternion(tilt)), // as BikeRider.shift
+      m = meshes(byEnd, { lift: () => 0, tilt: c => (c.T.twoWheel ? tilt : null), shift: () => shift }),
+      bike = { ...car('crosser'), T: { suspension: {}, twoWheel: true } } as unknown as Car,
+      c = m.attach(bike, undefined),
+      shadow = blobs.at(-1)!;
+    m.placeCar(c);
+    c.mesh.updateMatrixWorld(true);
+    expect(c.mesh.localToWorld(rear.clone()).distanceTo(rear)).toBeLessThan(1e-6); // the rear tyre stays where it was
+    const at = shadow.getWorldPosition(new THREE.Vector3());
+    expect(at.distanceTo(new THREE.Vector3(0, 0.06, 0))).toBeLessThan(1e-6); // and so does the shadow
   });
 });
