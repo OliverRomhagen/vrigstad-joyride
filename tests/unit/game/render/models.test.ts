@@ -1,14 +1,14 @@
 import type * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { WORKSHOP_PAINTS } from '../../../../src/game/sim/paint-jobs';
-import '../../../../src/world/three-legacy';
+import { WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
+import '#world/three-legacy';
 
 // models.ts draws its blob shadow on a canvas as it loads: one whose 2D context draws nothing, as the look is checked in the game
-let models: typeof import('../../../../src/game/render/models');
+let models: typeof import('#game/render/models');
 beforeAll(async () => {
   const ctx = new Proxy({}, { get: () => () => ({ addColorStop: () => {} }) });
   vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
-  models = await import('../../../../src/game/render/models');
+  models = await import('#game/render/models');
 });
 
 const gold = WORKSHOP_PAINTS.find(p => p.metallic)!.paint;
@@ -26,6 +26,16 @@ describe('the procedural stand-in in a metallic paint', () => {
       expect(painted).toBeGreaterThan(0);
       expect(painted).toBeLessThan(count);
     }
+  });
+
+  it('builds the motocross as one bike about 2.1 m long, with its rider on top (#299)', () => {
+    const g = models.carGeo('crosser', '#e05a1a');
+    g.computeBoundingBox();
+    const { min, max } = g.boundingBox!;
+    expect(max.z - min.z).toBeGreaterThan(2);
+    expect(max.z - min.z).toBeLessThan(2.3);
+    expect(max.y).toBeGreaterThan(1.6); // the rider's head
+    expect(models.lampGeo('crosser', 1)).toBeNull(); // no lamps of its own, as the tractor
   });
 
   it('stays one geometry with the glossy material in any other paint', () => {

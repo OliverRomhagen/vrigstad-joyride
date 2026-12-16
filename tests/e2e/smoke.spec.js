@@ -193,6 +193,31 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('gets on the motocross bike parked by Torget with E, and off again (#299)', async ({ page }, testInfo) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    // the bike parks on the first spot by Torget clear of every car, so ask where, then start standing on it
+    await page.goto('/play/');
+    await expectWebGL(page);
+    const { bike } = await state(page);
+    expect(bike).not.toBeNull();
+    await page.goto(`/play/?at=${bike.x},${bike.z},0,0`);
+    await expectWebGL(page);
+    await page.locator('#go').click();
+    // E gets on it, standing still lets you off again
+    await expect.poll(async () => (await state(page)).near, { timeout: 60000 }).not.toBeNull();
+    await page.keyboard.press('KeyE');
+    await expect.poll(async () => (await state(page)).car).toBe('crosser');
+    // it wears the Husqvarna's model, not the procedural bike
+    await expect
+      .poll(async () => (await state(page)).activeVehicle, { timeout: 60000 })
+      .toMatchObject({ id: 'husqvarna-250cr', detailed: true });
+    await page.screenshot({ path: testInfo.outputPath('game-motocross.png') });
+    await page.keyboard.press('KeyE');
+    await expect.poll(async () => (await state(page)).inCar).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
   test('places street lamps, benches and bins, and hedges, fences and walls round the plots, also in the debug view', async ({
     page,
   }, testInfo) => {
