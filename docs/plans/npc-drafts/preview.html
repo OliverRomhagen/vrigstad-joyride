@@ -493,7 +493,7 @@ import { FURNITURE_MODELS } from '/src/world/mesh/street-furniture.ts';
 import { col, srgb } from '/src/world/three-legacy.ts';
 import { EffectLayer, shotEffectFor } from '../paintball-pistol/comic-fx.ts';
 import * as weapons from '../paintball-pistol/pickadoll-model.ts'; // the weapon drafts (#868)
-import { ANIMAL_IDS, animalName, draftAnimal } from './animals-model.ts';
+import { ANIMAL_IDS, AnimalId, animalName, draftAnimal } from './animals-model.ts';
 import {
   EFFECT_GROUP_NAMES,
   EFFECT_STYLE_NAMES,
@@ -504,17 +504,27 @@ import {
   TICK_EFFECTS,
 } from './effects-model.ts';
 import {
+  BONE,
   BodyKind,
+  CAMO_BLACK,
+  CAMO_DARK,
+  CAMO_OLIVE,
+  CAMO_STONE,
   draftPerson,
   EDGES_NAMES,
   Edges,
+  GLOVE,
   handOf,
   headOf,
+  jollyRoger,
   KINDS,
   kindName,
   kindsOf,
+  TWINE,
   trianglesOf,
 } from './people-model.ts';
+
+const KAPAREN_SCENE = 'kaparen'; // Kaparen beside his bike, in the scenes
 
 const K = BodyKind;
 const q = new URLSearchParams(location.search);
@@ -588,6 +598,7 @@ const FAMILIES = [
     ],
   ],
   ['The crowd', [K.JOGGER, K.PRAM_PARENT, K.FARMER, K.JKPG, K.CHILD]],
+  ['Player characters', [K.KAPAREN]],
 ];
 const PERSON_NOTES = {
   [K.RAGGARE_LEGEND]: 'Also a Pigga Pensionär',
@@ -601,6 +612,7 @@ const PERSON_NOTES = {
   [K.POLICE_DUNK]: 'Before the stars',
   [K.POLICE_SWAT]: "When Värnamo doesn't come",
   [K.LANDSFISKAL]: 'For unpaid fines',
+  [K.KAPAREN]: 'Left Jaktlaget for the woods; rides for his own pirate crew',
 };
 // the weapon drafts by gun, each with who makes it, and each draft's id and name (#868)
 const WEAPON_FAMILIES = [
@@ -748,21 +760,31 @@ const LIBRARY = [
     status: Status.DRAFT,
     note: 'Three villagers, a house and street props beside one of the game’s cars',
   })),
+  {
+    id: KAPAREN_SCENE,
+    name: 'Kaparen and his crosser',
+    category: Category.SCENES,
+    family: 'Player characters',
+    status: Status.DRAFT,
+    note: 'The game’s Husqvarna in camo, specced up, with the crew’s flag on a whip',
+  },
 ];
 const ENTRIES = new Map(LIBRARY.map(e => [e.id, e]));
 const CAST = kindsOf('d'); // the whole cast in the order it stands, each neighbour a contrast
-// one id that shows a set of entries in a lineup, or null when they don't make one: people (in the cast's order),
-// animals or props
+// one id that shows a set of entries in a lineup, or null when they don't make one: people (in the cast's order, then
+// those outside the cast, such as the player characters), animals or props
 function lineupOf(entries) {
   const kinds = entries.filter(e => e.kind).map(e => e.kind);
-  if (kinds.length > 1) return `g:${CAST.filter(k => kinds.includes(k)).join(',')}`;
+  if (kinds.length > 1)
+    return `g:${[...CAST.filter(k => kinds.includes(k)), ...kinds.filter(k => !CAST.includes(k))].join(',')}`;
   for (const prefix of ['a:', 'prop:'])
     if (entries.length > 1 && entries.every(e => e.id.startsWith(prefix)))
       return `${prefix}${entries.map(e => e.id.slice(prefix.length)).join(',')}`;
   return null;
 }
 // what a lineup is called, from the button that showed it: "Everyone", "EPA-gänget", "Every animal"
-const lineupNames = new Map([[`g:${CAST.join(',')}`, 'Everyone']]);
+const EVERYONE = lineupOf(LIBRARY.filter(e => e.kind)); // every person in the library, the player characters too
+const lineupNames = new Map([[EVERYONE, 'Everyone']]);
 
 // each villager's maker's weapon, and the hand it's in (the hand's centre). A gun's muzzle is along -z with its grip at
 // the origin, so it is turned to face the way the person does (+z). Only those whose story gives them one are armed
@@ -842,7 +864,7 @@ scene.add(ground);
 // and dark parts
 const Test = { COLOUR: 'colour', SILHOUETTE: 'silhouette', GRAY: 'gray' };
 const state = {
-  id: q.get('model') ?? `g:${kindsOf('d').join(',')}`,
+  id: q.get('model') ?? EVERYONE,
   // the weapon in the people's hands: ?armed their own, ?weapon=<draft id> one for everyone, else none
   weapon: q.has('armed') ? Held.OWN : WEAPON_IDS.includes(q.get('weapon')) ? q.get('weapon') : Held.NONE,
   page: Math.max(0, (Number(q.get('page')) || 1) - 1), // a lineup's page, from 0
@@ -1024,6 +1046,152 @@ async function inContext(carId) {
   };
 }
 
+// ---------- Kaparen and his crosser: the player's own character, a draft ----------
+// The game's Husqvarna 250 CR (the motocross bike, #299), as its GLB loads, repainted and specced up for a man who lives in
+// the woods: its white plastics in blocky camo, the frame, rims and seat blacked out, a bash plate, hand guards, two
+// lamps on the number plate, a bedroll and a jerrycan on the back, and the crew's flag on a speedway whip (#1481).
+const HUSQVARNA = 'husqvarna-250cr';
+const CAMO = [CAMO_OLIVE, CAMO_DARK, CAMO_STONE, CAMO_BLACK].map(c => col(c));
+// what each of the model's materials becomes, by its name (tools/vehicles/husqvarna_250cr.py): a colour, or camo
+const CAMO_PAINT = 'camo';
+const BIKE_REPAINT = [
+  [/white plastic|plate white/, CAMO_PAINT],
+  [/frame/, '#2e302c'],
+  [/seat/, '#2b2722'],
+  [/rim/, '#2f3032'],
+  [/tank stripe yellow|plate ring|spring/, BONE],
+  [/tank stripe blue/, GLOVE],
+];
+// a hash of a 9 cm cell, so the camo comes in blocks, as the people's boxes do, and the same block on every reload
+const cellHash = (x, y, z) => {
+  const n =
+    Math.sin(Math.floor(x / 0.09) * 127.1 + Math.floor(y / 0.09) * 311.7 + Math.floor(z / 0.09) * 74.7) * 43758.5;
+  return n - Math.floor(n);
+};
+// each triangle one camo colour, from the cell its middle is in: painted into the vertex colours, no texture, so it draws
+// through the toon pass as the people's grime does
+function camoGeometry(source) {
+  const g = source.index ? source.toNonIndexed() : source.clone(),
+    pos = g.attributes.position,
+    colours = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i += 3) {
+    const cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3,
+      cy = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3,
+      cz = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3,
+      c = CAMO[Math.floor(cellHash(cx, cy, cz) * CAMO.length)];
+    for (let k = 0; k < 3; k++) colours.set([c.r, c.g, c.b], (i + k) * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+  return g;
+}
+// the extras, in the bike's frame (nose to -z, x to its right, y up from the ground)
+const BIKE_EXTRAS = [
+  [0.2, 0.03, 0.5, 0, 0.36, 0.02, '#5a5d58'], // a bash plate under the engine
+  ...[-1, 1].flatMap(s => [
+    [0.05, 0.06, 0.15, s * 0.39, 1.22, -0.25, CAMO_STONE], // hand guards over the grips
+    [0.09, 0.22, 0.34, s * 0.23, 0.82, 0.5, '#4a3f38'], // leather saddlebags
+  ]),
+  [0.5, 0.16, 0.16, 0, 1.06, 0.78, CAMO_OLIVE], // a bedroll across the back,
+  ...[-0.14, 0.14].map(x => [0.03, 0.17, 0.17, x, 1.06, 0.78, TWINE]), // tied with baler twine
+  [0.1, 0.26, 0.18, -0.3, 0.86, 0.05, '#4f5a3a'], // a jerrycan on the left, hunter green
+  [0.03, 0.04, 0.1, -0.3, 1.01, 0.05, GLOVE],
+];
+// the speedway whip: a thin pole off the rear fender, and the flag at its top, flying back
+const WHIP = { x: 0.16, z: 0.92, bottom: 0.92, top: 2.45 },
+  FLAG = { w: 0.5, h: 0.34 };
+function bikeFlag() {
+  const at = WHIP.top - FLAG.h / 2 - 0.02,
+    back = WHIP.z + FLAG.w / 2 + 0.015,
+    // the skull on each side of the flag, as a plate on its z face would be: turned to lie in the flag's plane
+    side = dir => {
+      const skull = new THREE.Group();
+      skull.add(new THREE.Mesh(boxGeo(jollyRoger(0, 0, 0.008, 0.26, 1, 0.006)), paintMat));
+      skull.rotation.y = (dir * Math.PI) / 2;
+      skull.position.set(WHIP.x, at, back);
+      return skull;
+    };
+  const g = new THREE.Group();
+  g.add(
+    new THREE.Mesh(
+      boxGeo([
+        [0.016, WHIP.top - WHIP.bottom, 0.016, WHIP.x, (WHIP.top + WHIP.bottom) / 2, WHIP.z, TWINE],
+        [0.01, FLAG.h, FLAG.w, WHIP.x, at, back, '#2b2c2e'],
+      ]),
+      paintMat,
+    ),
+    side(1),
+    side(-1),
+  );
+  return g;
+}
+async function kaparenBike() {
+  const def = vehicleDefinition(HUSQVARNA),
+    bike = (await vehicles.template({ id: def.id, url: `${import.meta.env.BASE_URL}${def.url}` })).clone(true);
+  // its geometry and materials are the loader's, shared by every clone: freed with nothing but its repaint and camo
+  bike.userData.shared = true;
+  bike.userData.owned = [];
+  bike.traverse(n => {
+    if (!n.isMesh) return;
+    const name = n.material.name.toLowerCase(),
+      paint = BIKE_REPAINT.find(([re]) => re.test(name))?.[1];
+    if (!paint) return;
+    n.material = n.material.clone();
+    bike.userData.owned.push(n.material);
+    if (paint === CAMO_PAINT) {
+      n.geometry = camoGeometry(n.geometry);
+      n.material.vertexColors = true;
+      n.material.color.set(0xffffff);
+      bike.userData.owned.push(n.geometry);
+    } else n.material.color.copy(col(paint));
+  });
+  // two lamps on the front number plate, which turns with the bars, so they're its children. Searched for under the
+  // bars: the body holds the same white in the badges on the seat's sides
+  const plate = [];
+  bike.getObjectByName('steering')?.traverse(n => n.isMesh && /^plate white/i.test(n.material.name) && plate.push(n));
+  if (plate[0]) {
+    const box = new THREE.Box3().setFromObject(plate[0]),
+      lamps = new THREE.Mesh(
+        boxGeo(
+          [-0.055, 0.055].map(x => [0.07, 0.06, 0.04, x, (box.min.y + box.max.y) / 2, box.min.z - 0.015, '#fff6c8']),
+        ),
+        paintMat,
+      );
+    plate[0].parent.attach(lamps); // the box is in the bike's frame; attach keeps it there under the bars
+  }
+  bike.add(new THREE.Mesh(boxGeo(BIKE_EXTRAS), paintMat), bikeFlag());
+  // the extras' own geometry goes with the scene too; boxGeo makes it new each time
+  bike.traverse(n => n.isMesh && n.material === paintMat && bike.userData.owned.push(n.geometry));
+  // and its shadows: prepareTree skips a shared model, and the traverse above ran before the extras were added
+  bike.traverse(n => {
+    if (n.isMesh) n.castShadow = n.receiveShadow = true;
+  });
+  bike.rotation.z = 0.08; // leant onto its kickstand, as a parked bike is (render/bike-rider.ts)
+  return bike;
+}
+async function kaparenScene() {
+  const g = new THREE.Group(),
+    man = villager('d', K.KAPAREN),
+    bike = await kaparenBike(),
+    crow = draftAnimal(AnimalId.HOFMASTAREN);
+  // Hofmästaren on his left shoulder, on the cape's mantle: the right one has the rifle, whose suppressor would merge
+  // with him from behind
+  crow.position.set(0.29, 1.55, -0.02);
+  man.add(crow);
+  bike.rotation.y = -Math.PI / 2; // side-on to the camera, nose to +x
+  bike.position.set(0.45, 0, -0.8);
+  man.position.set(-0.95, 0, 0.75);
+  man.rotation.y = 0.3;
+  g.add(man, bike);
+  return {
+    model: g,
+    caption:
+      'Kaparen and Hofmästaren, his crow: left Jaktlaget for the woods, rides speedway for his own pirate crew. The game’s Husqvarna, in camo and specced up',
+    context: true,
+    fit: [man, bike],
+    fitK: 2.6,
+  };
+}
+
 const PERSON_KINDS = new Set(Object.values(K));
 const inMenu = id => ENTRIES.has(id);
 // a lineup shows a page of at most 8 (3 on a phone), so nobody in it is too small to judge
@@ -1082,6 +1250,7 @@ function build(id) {
     };
   }
   if (kind === 'ctx' && CONTEXT_CARS.some(c => c.id === rest)) return inContext(rest);
+  if (id === KAPAREN_SCENE) return kaparenScene();
   if (kind === 'prop' && kinds.every(k => PROP_IDS.includes(k))) {
     const page = paged(kinds),
       props = page.map(k => named(prop(k), propName(k)));
@@ -1412,7 +1581,7 @@ function renderLibrary() {
     title.append(el('span', 'count', String(inCat.length)));
     const everyone = lineupOf(inCat);
     if (everyone) {
-      const name = everyone === `g:${CAST.join(',')}` ? 'Everyone' : `Every ${CATEGORY_NAMES[cat].toLowerCase()}`;
+      const name = everyone === EVERYONE ? 'Everyone' : `Every ${CATEGORY_NAMES[cat].toLowerCase()}`;
       title.append(showAll(everyone, name));
     }
     list.append(title);
