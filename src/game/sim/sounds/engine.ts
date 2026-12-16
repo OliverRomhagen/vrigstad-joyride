@@ -7,7 +7,10 @@ import { BUS, definePatch, type Module, OUT, type Patch, PRIORITY, type Wire } f
 export interface EngineVoice {
   /** the firing rate at idle (Hz): low is a big, slow engine */
   idleHz: number;
-  /** the firing rate flat out (Hz): an EPA-traktor's tops out near 90, a Volvo's near 200 */
+  /**
+   * the firing rate at the top of the rev range (Hz), reached just before each change up; top gear cruises below it
+   * (TOP_GEAR_REVS in revs.ts). An EPA-traktor's tops out near 105, a Volvo's near 120
+   */
   topHz: number;
   /** how unevenly it runs before any damage, 0 to 0.45: a tractor lopes, a police car doesn't */
   roughness: number;
@@ -41,20 +44,28 @@ export interface EngineVoice {
   clatter?: { hz: number; idle: number; onLoad: number };
   /**
    * another car's engine heard as it passes (#1181), not the one you drive: darker (air and distance take the top),
-   * no grit (it means nothing to you), 6 dB under yours from nearer, on a road rush from its speed
+   * no boost kick (it means nothing to you), 6 dB under yours from nearer, on a road rush from its speed
    */
   passing?: boolean;
 }
 
 /**
  * How much louder the bangs are than the tone they run into, by how fast they come (Hz): 3 at the Volvo's 21 Hz idle,
- * 1.1 at its 120 Hz flat out, between and beyond on the same curve. By the firing rate, not the revs' share, so a
- * governed diesel flat out at 78 Hz still thuds and a V8 at 200 Hz is a tone.
+ * 1.1 at its 120 Hz at the top of the rev range, between and beyond on the same curve. By the firing rate, not the
+ * revs' share, so a governed diesel at the top of its range, 78 Hz, still thuds, while an engine at 200 Hz would be a
+ * tone.
  */
 const evenAt = (hz: number) => Math.min(3, Math.max(0.8, 3 * (1.1 / 3) ** (Math.log(hz / 21) / Math.log(120 / 21))));
 
 /** how much of its own sound above the throttle's low-pass a full boost lets through, beside the rest */
 const BOOST_OPENS = 1.5;
+/** how much of the engine's own pull is added again at the top of the boost's kick, its surge (revs.ts, boostKick) */
+const KICK_PULL = 2.2;
+/**
+ * how the kick follows its input (s): set once a frame, it needs a glide of a frame or more at 30 fps, or its fall
+ * steps at the frame rate and flutters
+ */
+const KICK_SMOOTH_S = 0.06;
 
 // A four-stroke four-cylinder fires twice a revolution, so its firing frequency is rpm / 30: 800 to 6000 rpm is 27 to
 // 200 Hz. Each firing is one short bang, not a wave: a triangle at half the firing rate raised to its eighth power is
@@ -96,6 +107,9 @@ export const engine = ({
   clatter,
   passing = false,
 }: EngineVoice): Patch => {
+  // one step a cylinder: the pattern plays once a cam turn, so a shorter one repeats and its rhythm is never heard
+  if (firing && firing.length !== cylinders)
+    throw new Error(`engine: a firing pattern of ${firing.length} steps for ${cylinders} cylinders`);
   const base = definePatch({
     modules: {
       revs: {
@@ -168,14 +182,6 @@ export const engine = ({
         input: GAME_INPUT.THROTTLE,
         toMin: 0.25,
         toMax: 0.65,
-        curve: CURVE.LINEAR,
-        smoothS: 0.08,
-      },
-      'throttle-grit': {
-        kind: KIND.INPUT,
-        input: GAME_INPUT.THROTTLE,
-        toMin: 0,
-        toMax: passing ? 0 : 0.25,
         curve: CURVE.LINEAR,
         smoothS: 0.08,
       },
@@ -398,13 +404,13 @@ export const engine = ({
         label: 'idle pitch',
         group: 'Running',
         help: 'the firing rate at idle: low is a big engine',
-        targets: [{ module: 'revs', knob: KNOB.TO_MIN, from: 18, to: 45 }],
+        targets: [{ module: 'revs', knob: KNOB.TO_MIN, from: 15, to: 45 }],
       },
       {
         label: 'top pitch',
         group: 'Running',
-        help: 'the firing rate flat out: an EPA tops out near 90 Hz, a Volvo near 250',
-        targets: [{ module: 'revs', knob: KNOB.TO_MAX, from: 80, to: 300 }],
+        help: 'the firing rate at the top of the rev range: an EPA tops out near 105 Hz, a Volvo near 120',
+        targets: [{ module: 'revs', knob: KNOB.TO_MAX, from: 70, to: 300 }],
       },
       {
         label: 'brightness',
@@ -450,8 +456,9 @@ export const engine = ({
         group: 'Running',
         help: 'how unsteady the pitch and loudness are, most at idle: 0 is a machine',
         targets: [
+          // both at their tuned levels at the top of the slider, so it moves them together: a gain stops at 4
           { module: 'jitter-hz', knob: KNOB.GAIN, from: 0, to: 4 },
-          { module: 'jitter-swell', knob: KNOB.GAIN, from: 0, to: 0.6 },
+          { module: 'jitter-swell', knob: KNOB.GAIN, from: 0, to: 0.375 },
         ],
       },
       {
@@ -459,12 +466,6 @@ export const engine = ({
         group: 'Exhaust',
         help: 'the ring of the pipe, which makes it a car',
         targets: [{ module: 'pipe', knob: KNOB.MIX, from: 0, to: 0.8 }],
-      },
-      {
-        label: 'grit',
-        group: 'Body',
-        help: 'the bite under load, louder with throttle',
-        targets: [{ module: 'throttle-grit', knob: KNOB.TO_MAX, from: 0, to: 1.2 }],
       },
       {
         label: 'pistons',
@@ -499,13 +500,21 @@ export const engine = ({
   });
   // the parts only some engines have, added to the rest: an engine without them makes none of their nodes
   const parts: Record<string, Module> = {
-    // the grit, in the car you drive only: a passing car's is silent, and its shaper runs oversampled all the same.
-    // A gentle rounding, the bite under load as warmth (at drive 0.3 it squared the engine into a fuzz on top); the
-    // body peaks several times ±1, which the shaper holds at its ends, so it is brought within the curve first
+    // No grit: a waveshaper on the body, the bite under load, held the firings' loudest peaks at its ends, and a
+    // playtest heard those now and then as a digital crackle. The overtones come from the bangs and the rasp instead
     ...(!passing && {
-      'grit-in': { kind: KIND.GAIN, gain: 0.2 },
-      grit: { kind: KIND.SHAPER, drive: 0.06 },
-      'grit-level': { kind: KIND.GAIN, gain: 0 },
+      // the boost's kick as it fires (revs.ts, boostKick), in the car you drive only: its own firings surging, in its
+      // own rhythm and pitch, through its own pipe and boom. A boom of its own beside the engine, at the engine's
+      // loudness and in its band, was lost under it; a noise thump in the pipe was heard as a thud beside the car
+      kick: {
+        kind: KIND.INPUT,
+        input: GAME_INPUT.KICK,
+        toMin: 0,
+        toMax: KICK_PULL,
+        curve: CURVE.LINEAR,
+        smoothS: KICK_SMOOTH_S,
+      },
+      'kick-pull': { kind: KIND.GAIN, gain: 0 },
     }),
     ...(clatter && {
       // a tight band let through for a moment each firing: a metallic tick inside the engine. Broad pink noise, opened
@@ -525,15 +534,13 @@ export const engine = ({
     }),
   };
   const partWires: Wire<string>[] = [
-    // grit on the engine's body only, before the pipe: a shaper lifts quiet sounds
     ...(passing
       ? []
       : [
-          { from: 'pull', to: 'grit-in' },
-          { from: 'grit-in', to: 'grit' },
-          { from: 'grit', to: 'grit-level' },
-          { from: 'throttle-grit', to: 'grit-level', knob: KNOB.GAIN },
-          { from: 'grit-level', to: 'pipe' },
+          // the surge: the pull again, beside itself, as an input sets the pull's own gain outright
+          { from: 'pull', to: 'kick-pull' },
+          { from: 'kick', to: 'kick-pull', knob: KNOB.GAIN },
+          { from: 'kick-pull', to: 'pipe' },
         ]),
     ...(clatter
       ? [

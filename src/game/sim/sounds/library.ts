@@ -14,7 +14,8 @@ import { flatTyre, wade } from './wheels';
 
 // The engines: one recipe (engine.ts), one voice a model, each from the real engine the model has (#1415). The Volvo
 // is the anchor, tuned by ear: the game plays a real firing rate at about 0.8 of itself at idle and 0.6 flat out,
-// and every other voice is scaled the same way from its engine's real idle and redline. Firing rate is rpm × cylinders
+// and every other voice is scaled the same way from its engine's real idle and redline, except where its comment says
+// why not. Firing rate is rpm × cylinders
 // / 120. Researched from manufacturer data, workshop manuals and engine references; still to be tuned by ear.
 // Volvo 240, B230F: a 2.3 eight-valve four, 1-3-4-2, idle ~800 and ~6000 rpm. Picked by ear from four try-outs, deep
 // and with its pistons heard: the mellow, hollow redblock
@@ -68,15 +69,18 @@ const POLIS: EngineVoice = {
 };
 // Chevrolet Impala 1970, the 350 small-block: a cross-plane V8, 1-8-4-3-6-5-7-2, the banks firing L R R L R L L R,
 // idle ~650 and ~5000 rpm. One bank's manifold and crossover run longer to its single exhaust, so its pulses arrive
-// weaker, and the uneven pulses each bank sends are its burble. Long pipes and a big silencer boom lowest of the set
+// weaker, and the uneven pulses each bank sends are its burble. Long pipes and a big silencer boom lowest of the set.
+// Flat out well under the scaling rule's 200 Hz, below the Micra's scream: at 200 the bangs ran into one even tone and
+// a playtest heard an F1 car, not a burble. A lazy small-block on a three-speed automatic changes up early anyway.
+// Its brightness stays the Volvo's, dark, for the same reason
 const IMPALA: EngineVoice = {
   pipeS: 0.014,
   blockHz: 240,
   raspHz: 480,
   idleHz: 32,
-  topHz: 200,
+  topHz: 130,
   roughness: 0.08,
-  brightHz: 1200,
+  brightHz: 800,
   boom: 1.4,
   pistons: 0.32,
   cylinders: 8,
@@ -418,7 +422,7 @@ export const ENGINE_BY_CAR: Readonly<Record<CarType, SoundId>> = {
 };
 
 /** Each model's engine, by its id in the vehicle registry (src/game/render/vehicle-registry.ts). */
-const ENGINE_BY_MODEL: Readonly<Record<string, SoundId>> = {
+export const ENGINE_BY_MODEL: Readonly<Record<string, SoundId>> = {
   volvo240: SOUND.ENGINE_VOLVO,
   saab900: SOUND.ENGINE_SAAB,
   xc70: SOUND.ENGINE_XC70,

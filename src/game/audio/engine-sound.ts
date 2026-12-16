@@ -12,6 +12,7 @@ import {
   BOOST_PHASE,
   BOOST_REVS,
   type BoostSpark,
+  boostKick,
   boostShares,
   CHARGE_LET_OFF_S,
   CHARGE_LET_OFF_THROTTLE,
@@ -116,9 +117,11 @@ export class EngineSound {
   private readonly sliding: Sliding = { speedMs: 0, throttle: 0, braking: false, slipRad: 0, wet: false, chargeS: 0 };
   // the clock at the last frame, for the burnout's rise and fall; null before the first
   private lastS: number | null = null;
-  // the boost: how much was left last frame, which spark fired it, and when its crackle ends, on `now`'s clock (s)
+  // the boost: how much was left last frame, which spark fired it, when it fired and when its crackle ends, on `now`'s
+  // clock (s)
   private lastBoost = 0;
   private spark: BoostSpark = TURBO_SPARK.BLUE;
+  private firedAt = Number.NEGATIVE_INFINITY;
   private crackleUntil = 0;
   // the drift's charge: the spark it had reached last frame, and when the let-off at the last step ends, on `now`'s clock
   private lastSpark: TurboSpark = TURBO_SPARK.NONE;
@@ -180,6 +183,7 @@ export class EngineSound {
       this.spin.revs = 0;
       this.lastS = null;
       this.lastBoost = running?.boost ?? 0;
+      this.firedAt = Number.NEGATIVE_INFINITY;
       this.crackleUntil = 0;
       this.lastSpark = TURBO_SPARK.NONE;
       this.letOffUntil = 0;
@@ -265,11 +269,13 @@ export class EngineSound {
       this.spark = boost > TURBO_S[0] ? TURBO_SPARK.ORANGE : TURBO_SPARK.BLUE;
       const kick = this.spark === TURBO_SPARK.ORANGE ? SOUND.TURBO_KICK_ORANGE : SOUND.TURBO_KICK_BLUE;
       this.player.play(kick, {}, this.place(car));
+      this.firedAt = now;
     } else if (boost <= 0 && this.lastBoost > 0 && this.lastBoost < BOOST_RAN_OUT_S)
       this.crackleUntil = now + BOOST_REVS.CRACKLE_S;
     this.lastBoost = boost;
     const phase = boost > 0 ? BOOST_PHASE.FIRING : now < this.crackleUntil ? BOOST_PHASE.CRACKLING : BOOST_PHASE.NONE;
     boostShares(this.spark, phase, shares);
+    shares[GAME_INPUT.KICK] = boostKick(this.spark, now - this.firedAt);
   }
 
   /**
