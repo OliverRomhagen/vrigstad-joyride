@@ -1,4 +1,4 @@
-// Multiplayer prototype (lab: multiplayer, docs/multiplayer.md): what a connector gives the session. A transport
+// Multiplayer prototype (lab: multiplayer, the design in #1457): what a connector gives the session. A transport
 // only moves messages between the players of one room; it knows nothing of the game. Connectors implement it:
 // tabs-transport.ts (the tabs of one browser), webrtc-transport.ts (friends who swap codes), relay-transport.ts (a
 // server passes the messages on) and loopback.ts (in memory, for tests).

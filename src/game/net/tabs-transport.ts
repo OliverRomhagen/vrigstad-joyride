@@ -1,4 +1,4 @@
-// Multiplayer prototype (lab: multiplayer, docs/multiplayer.md): the tabs connector. Every tab of this browser with
+// Multiplayer prototype (lab: multiplayer, the design in #1457): the tabs connector. Every tab of this browser with
 // the same room is in it, over a BroadcastChannel: nothing leaves the computer, and every message arrives, in order.
 // Page code: it uses the channel and the page's events.
 import { randomId } from './random-id';

@@ -1,4 +1,4 @@
-// Multiplayer prototype (lab: multiplayer, docs/multiplayer.md): copying or sharing what a player sends a friend, an
+// Multiplayer prototype (lab: multiplayer, the design in #1457): copying or sharing what a player sends a friend, an
 // invite code or a room's link. Page code: it uses the clipboard and the share sheet.
 
 /** the browser can hand text to another app, as phones do: the quickest way to a chat */

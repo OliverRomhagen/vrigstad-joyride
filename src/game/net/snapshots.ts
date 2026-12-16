@@ -1,4 +1,4 @@
-// Multiplayer prototype (lab: multiplayer, docs/multiplayer.md): what one player sends about themselves, and how the
+// Multiplayer prototype (lab: multiplayer, the design in #1457): what one player sends about themselves, and how the
 // others turn what arrives into smooth movement. Plain data, so it can cross a channel as it is.
 
 import type { CarType } from '#game/sim/vehicle-spec';

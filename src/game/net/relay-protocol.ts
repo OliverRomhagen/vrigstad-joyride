@@ -1,4 +1,4 @@
-// Multiplayer prototype (lab: multiplayer, docs/multiplayer.md): what the relay and the game say to each other. The
+// Multiplayer prototype (lab: multiplayer, the design in #1457): what the relay and the game say to each other. The
 // relay (server/relay/) passes each player's messages on to the rest of their room, and both ends share this file, so
 // the two can't drift. Plain rules, no DOM: the relay runs it on Cloudflare, the game in the page.
 //

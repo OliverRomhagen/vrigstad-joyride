@@ -1,4 +1,4 @@
-// Multiplayer prototype (lab: multiplayer, docs/multiplayer.md): the loopback connector, a room in memory. It can
+// Multiplayer prototype (lab: multiplayer, the design in #1457): the loopback connector, a room in memory. It can
 // be as bad as a real network (late, uneven, lossy), on a clock the caller moves, so a test of two sessions in one
 // process gives the same result every run.
 import { makeRnd } from '#world/random';

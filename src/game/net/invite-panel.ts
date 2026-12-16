@@ -1,4 +1,4 @@
-// Multiplayer prototype (lab: multiplayer, docs/multiplayer.md): the panel for inviting friends, by codes the players
+// Multiplayer prototype (lab: multiplayer, the design in #1457): the panel for inviting friends, by codes the players
 // pass each other by hand (the webrtc connector) or by the room's link (the relay). The panel is
 // src/game/ui/InvitePanel.svelte; the steps of a swap of codes are in ./invite-swap.svelte.ts, and sharing the link in
 // ./room-link.svelte.ts. Page code: it mounts the panel over the game.

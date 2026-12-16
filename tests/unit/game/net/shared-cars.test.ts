@@ -7,15 +7,23 @@ import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 const look: CarLook = { type: 'volvo', model: null, color: '#27406b' };
 const parked = (x: number) => newCar('volvo', x, 0, 0, 'parked', VEHICLE_SPECS.volvo, look.color);
 
-/** One player's client: a village of two parked cars, 10 m apart, as every client builds it. */
-function client(me: string, hosting: boolean) {
+/**
+ * One player's client: a village of two parked cars, 10 m apart, as every client builds it. `beforeJoining` runs
+ * between building the village and joining the room.
+ */
+function client(me: string, hosting: boolean, beforeJoining: (cars: Car[]) => void = () => {}) {
   const cars: Car[] = [parked(0), parked(10)],
     sent: CarMessage[] = [],
-    state = { driven: null as Car | null, lost: 0, hosting, x: 0 };
+    state = { driven: null as Car | null, lost: 0, hosting, x: 0, replacements: new Map<Car, Car>(), canSell: true };
+  const seededAt = cars.map(c => ({ x: c.x, z: c.z, h: c.h, dmg: c.dmg }));
+  beforeJoining(cars);
   const shared = new SharedCars({
     me,
     cars,
     seeded: [...cars],
+    seededAt,
+    replacementOf: c => state.replacements.get(c) ?? null,
+    canSell: () => state.canSell,
     driven: () => state.driven,
     look: () => look,
     addCar: (_look, x, z, h) => {
@@ -44,7 +52,12 @@ function client(me: string, hosting: boolean) {
   };
   /** what this player sent since the last call */
   const take = () => sent.splice(0);
-  return { cars, state, shared, getIn, snap, take };
+  /** gets out of the car they drive, where it stands */
+  const getOut = () => {
+    state.driven!.mode = 'idle';
+    state.driven = null;
+  };
+  return { cars, state, shared, getIn, getOut, snap, take };
 }
 
 /** A host and a guest, and delivery between them: everything sent so far reaches the other side, in order. */
@@ -61,7 +74,16 @@ function pair() {
       moved = up.length + down.length > 0;
     }
   };
-  return { host, guest, deliver, link };
+  /** the guest gets into car `i` where it stands and out again: the host has settled a request of theirs since */
+  const settleOne = (i: number) => {
+    guest.getIn(guest.cars[i]);
+    guest.snap(guest.cars[i].x);
+    deliver();
+    guest.getOut();
+    guest.snap(guest.cars[i].x);
+    deliver();
+  };
+  return { host, guest, deliver, link, settleOne };
 }
 
 describe('SharedCars', () => {
@@ -117,25 +139,61 @@ describe('SharedCars', () => {
     expect(host.cars[1]).toMatchObject({ mode: 'parked', x: 10 });
   });
 
-  it('takes where cars stand only from a guest who just handed over hosting, not from any guest', () => {
+  it('takes where a guest who just gave way left cars only for cars it has never seen, and from no other guest', () => {
     const { host } = pair();
-    const rest = { id: 'p1', x: 200, z: 0, h: 0, dmg: 0, look, gone: true };
-    host.shared.fromGuest('b', { cars: [rest] }, { x: 0, z: 0 }, false);
+    const theirs = { id: 'b:0', x: 40, z: 0, h: 0, dmg: 0, look, gone: false };
+    host.shared.fromGuest('b', { cars: [theirs] }, { x: 0, z: 0 }, false);
     expect(host.cars).toHaveLength(2);
-    host.shared.fromGuest('b', { cars: [rest] }, { x: 0, z: 0 }, true);
-    expect(host.cars).toHaveLength(1);
+    // the village's own cars have ids anyone can guess: a peer saying it gave way can't sell or move them
+    const sold = { ...theirs, id: 'p1', gone: true },
+      moved = { ...theirs, id: 'p0', x: 300 };
+    host.shared.fromGuest('b', { cars: [sold, moved, theirs] }, { x: 0, z: 0 }, true);
+    expect(host.cars.map(c => c.x)).toEqual([0, 10, 40]);
   });
 
-  it('refuses a request from a guest it has not seen yet', () => {
+  it('holds a request from a guest it has no snapshot of yet, and settles it when one comes', () => {
     const { host } = pair();
     host.shared.fromGuest('b', { enter: { seq: 0, car: { id: 'p0', dmg: 0, look }, x: 0, z: 0, h: 0 } }, null, false);
-    host.getIn(host.cars[0]);
-    host.snap();
-    expect(host.state.lost).toBe(0);
+    expect(host.take()).toEqual([]);
+    host.shared.seen('b', { x: 0, z: 0 }, false);
+    expect(host.take()).toMatchObject([{ drivers: { table: [['p0', 'b']], settled: [['b', 0]] } }]);
+  });
+
+  it('waits for a fresh snapshot before dropping where a guest says they left a car, after snapshots were lost', () => {
+    const { host, guest, deliver } = pair();
+    guest.getIn(guest.cars[1]);
+    host.shared.show('b', guest.snap(10));
+    deliver();
+    guest.cars[1].x = 10 + ENTER_REACH_M + 20; // driven on while every snapshot was lost
+    guest.getOut();
+    guest.snap(guest.cars[1].x);
+    for (const m of guest.take()) host.shared.fromGuest('b', m, { x: 10, z: 0 }, false);
+    expect(host.cars[1].x).toBe(10);
+    host.shared.seen('b', { x: guest.cars[1].x, z: 0 }, false); // the next snapshot, on foot beside the car
+    expect(host.cars[1].x).toBe(guest.cars[1].x);
+  });
+
+  it('gives a guest the car they first ask for, wherever the host has it, and checks later requests against it', () => {
+    const { guest, deliver } = pair();
+    const far = 10 + ENTER_REACH_M + 5;
+    guest.cars[1].x = far; // driven there alone, before joining
+    guest.getIn(guest.cars[1]);
+    guest.snap(far);
+    deliver();
+    expect(guest.state.lost).toBe(0);
+    guest.getOut();
+    guest.snap(far);
+    deliver();
+    guest.cars[0].x = far; // the guest's copy of the other car is off where the host's isn't
+    guest.getIn(guest.cars[0]);
+    guest.snap(far);
+    deliver();
+    expect(guest.state.lost).toBe(1);
   });
 
   it('refuses a request for a car further off than a guest can reach', () => {
-    const { host, guest, deliver } = pair();
+    const { host, guest, deliver, settleOne } = pair();
+    settleOne(0);
     host.cars[1].x = 10 + ENTER_REACH_M + 5; // the host has the car somewhere the guest has not seen yet
     guest.getIn(guest.cars[1]);
     guest.snap(10);
@@ -144,7 +202,8 @@ describe('SharedCars', () => {
   });
 
   it('puts a car nobody has left anywhere back where the village started it, when the host refuses a guest it', () => {
-    const { guest, deliver } = pair();
+    const { guest, deliver, settleOne } = pair();
+    settleOne(1);
     const far = ENTER_REACH_M + 20;
     guest.cars[0].x = far; // the guest's copy is off where the host's, never moved, isn't
     guest.getIn(guest.cars[0]);
@@ -225,8 +284,21 @@ describe('SharedCars', () => {
     expect(host.take().flatMap(m => m.cars ?? [])).toMatchObject([{ id: 'p1', x: 50 }]);
   });
 
+  it('takes where the village started a car from when it was built, not from when the room was joined', () => {
+    const g = client('b', false, cars => {
+      cars[0].x = 7; // pushed by traffic before the connector was ready
+    });
+    g.cars[0].x = ENTER_REACH_M + 20;
+    g.getIn(g.cars[0]);
+    g.snap();
+    g.shared.fromHost({ drivers: { table: [], settled: [['b', 0]] } });
+    expect(g.state.lost).toBe(1);
+    expect(g.cars[0].x).toBe(0);
+  });
+
   it('puts a car where the host said, when the word came while a guest got in and the host refuses them', () => {
-    const { host, guest, deliver } = pair();
+    const { host, guest, deliver, settleOne } = pair();
+    settleOne(0);
     host.getIn(host.cars[1]);
     host.snap();
     host.cars[1].x = 60; // the host parks it far off; the guest hasn't heard yet
@@ -255,12 +327,15 @@ describe('SharedCars', () => {
     expect(told()).toEqual([]);
   });
 
-  it('keeps its own word when two hosts meet, and takes the other one’s for cars it had none about', () => {
+  it('takes the new host’s word for the village’s cars when two hosts meet, and the other one’s for cars only it had', () => {
     const { host, guest, deliver, link } = pair();
     guest.state.hosting = true; // b hosted alone before the two met
+    const traffic = newCar('volvo', 30, 0, 0, 'ai', VEHICLE_SPECS.volvo, look.color);
+    guest.cars.push(traffic);
     for (const [c, x] of [
       [guest.cars[0], 70],
       [guest.cars[1], 80],
+      [traffic, 40],
     ] as const) {
       guest.getIn(c);
       guest.snap();
@@ -282,8 +357,141 @@ describe('SharedCars', () => {
     guest.shared.becomeGuest();
     for (const m of host.shared.welcome()) guest.shared.fromHost(m); // the session welcomes a new guest first
     deliver();
-    expect(host.cars.map(c => c.x)).toEqual([5, 80]);
-    expect(guest.cars.map(c => c.x)).toEqual([5, 80]);
+    expect(host.cars.map(c => c.x)).toEqual([5, 10, 40]);
+    expect(guest.cars.map(c => c.x)).toEqual([5, 10, 40]);
+  });
+
+  it('keeps the sale of a car taken from traffic for a player who joins later', () => {
+    const h = client('a', true);
+    const traffic = newCar('volvo', 40, 5, 1, 'ai', VEHICLE_SPECS.volvo, look.color);
+    h.cars.push(traffic);
+    h.getIn(traffic);
+    h.snap();
+    h.cars.splice(h.cars.indexOf(traffic), 1); // sold at Skroten while driving it
+    h.state.driven = null;
+    h.snap();
+    expect(h.shared.welcome().flatMap(m => m.cars ?? [])).toMatchObject([{ id: 'a:0', gone: true }]);
+  });
+
+  it('gives everyone the car the village parked in place of one sold, whoever sold it', () => {
+    const { host, guest, deliver } = pair();
+    const sell = (c: typeof host, i: number, x: number) => {
+      const sold = c.cars[i];
+      c.getIn(sold);
+      c.snap(sold.x);
+      deliver();
+      c.cars.splice(c.cars.indexOf(sold), 1);
+      c.state.replacements.set(sold, parked(x));
+      c.cars.push(c.state.replacements.get(sold)!);
+      c.state.driven = null;
+      c.snap(sold.x);
+      deliver();
+    };
+    sell(host, 1, 300);
+    expect(guest.cars.map(c => c.x)).toEqual([0, 300]);
+    sell(guest, 0, 400);
+    expect(host.cars.map(c => c.x).sort()).toEqual([300, 400]);
+    expect(guest.cars.map(c => c.x).sort()).toEqual([300, 400]);
+  });
+
+  it('refuses a car the host sold, to a guest who got into it before they heard, and keeps it sold', () => {
+    const { host, guest, deliver, settleOne } = pair();
+    settleOne(0);
+    host.getIn(host.cars[1]);
+    host.snap(10);
+    host.cars.splice(1, 1); // sold
+    host.state.driven = null;
+    host.snap(10);
+    guest.getIn(guest.cars[1]); // before the sale reached them
+    guest.snap(10);
+    deliver();
+    expect(guest.state.lost).toBe(1);
+    expect(host.cars).toHaveLength(1);
+    expect(guest.cars).toHaveLength(1);
+  });
+
+  it('tells nobody where a car someone drives now was parked before, when a player joins', () => {
+    const { host, guest, deliver } = pair();
+    guest.getIn(guest.cars[1]);
+    host.shared.show('b', guest.snap(10));
+    deliver();
+    guest.cars[1].x = 30;
+    guest.getOut();
+    host.shared.show('b', guest.snap(30));
+    deliver();
+    guest.getIn(guest.cars[1]);
+    host.shared.show('b', guest.snap(30));
+    deliver();
+    expect(host.shared.welcome().flatMap(m => m.cars ?? [])).toEqual([]);
+  });
+
+  it('takes a sale only where a car can be sold, and no car parked in its place otherwise', () => {
+    const { host, guest, deliver } = pair();
+    host.state.canSell = false; // not at Skroten, or it is shut
+    guest.getIn(guest.cars[0]);
+    guest.snap(0);
+    deliver();
+    const sold = guest.cars[0];
+    guest.cars.splice(0, 1);
+    guest.state.replacements.set(sold, parked(300));
+    guest.cars.push(guest.state.replacements.get(sold)!);
+    guest.state.driven = null;
+    guest.snap(0);
+    deliver();
+    expect(host.cars.map(c => c.x)).toEqual([0, 10]);
+    expect(guest.cars.map(c => c.x).sort()).toEqual([0, 10, 300]); // theirs back, where the host has it
+  });
+
+  it("checks a guest's first request against the car as drawn here when it has a word about that car", () => {
+    const { host, guest, deliver } = pair();
+    host.getIn(host.cars[1]);
+    host.snap(10);
+    host.cars[1].x = 10 + ENTER_REACH_M + 20; // parked far off; the guest hasn't heard yet
+    host.state.driven = null;
+    host.cars[1].mode = 'idle';
+    host.snap();
+    host.take();
+    guest.getIn(guest.cars[1]);
+    guest.snap(10);
+    deliver();
+    expect(guest.state.lost).toBe(1);
+  });
+
+  it('retries a waiting exit only on a snapshot newer than the one it was checked against', () => {
+    const { host, guest, deliver } = pair();
+    guest.getIn(guest.cars[1]);
+    host.shared.show('b', guest.snap(10));
+    deliver();
+    const far = 10 + ENTER_REACH_M + 20;
+    guest.cars[1].x = far;
+    guest.getOut();
+    guest.snap(far);
+    guest.getIn(guest.cars[0]); // straight into the other car, before a snapshot reaches the host
+    guest.snap(0);
+    for (const m of guest.take()) host.shared.fromGuest('b', m, { x: 10, z: 0 }, false);
+    expect(host.cars[1].x).toBe(10);
+    host.shared.seen('b', { x: far, z: 0 }, false);
+    expect(host.cars[1].x).toBe(far);
+  });
+
+  it('sends where cars stand in pieces any data channel carries', () => {
+    const h = client('a', true);
+    const many = Array.from({ length: 450 }, (_, i) => ({
+      id: 'x'.repeat(70) + i,
+      x: i,
+      z: 0,
+      h: 0,
+      dmg: 0,
+      look,
+      gone: false,
+    }));
+    h.state.hosting = false;
+    h.shared.fromHost({ cars: many });
+    h.state.hosting = true;
+    const pieces = h.shared.welcome().filter(m => m.cars);
+    expect(pieces.flatMap(m => m.cars ?? [])).toHaveLength(MAX_ADDED_CARS);
+    for (const m of pieces) expect(JSON.stringify(m).length).toBeLessThan(16_384);
+    expect(pieces.length).toBeGreaterThan(1);
   });
 
   it('makes a shared car again when the game took it away (the far-car prune) and another player drives it', () => {

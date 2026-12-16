@@ -29,6 +29,9 @@ function room(link: Partial<Link> = {}) {
       cars: {
         cars,
         seeded: [...cars],
+        seededAt: cars.map(c => ({ x: c.x, z: c.z, h: c.h, dmg: c.dmg })),
+        replacementOf: () => null,
+        canSell: () => true,
         driven: () => p.driven,
         look: () => look,
         addCar: (_look, x, z, h) => {
@@ -334,6 +337,9 @@ describe('Session over the loopback connector', () => {
           cars: {
             cars: [],
             seeded: [],
+            seededAt: [],
+            replacementOf: () => null,
+            canSell: () => true,
             driven: () => null,
             look: () => look,
             addCar: () => {
@@ -370,6 +376,9 @@ describe('Session over the loopback connector', () => {
       cars: {
         cars,
         seeded: [],
+        seededAt: [],
+        replacementOf: () => null,
+        canSell: () => true,
         driven: () => null,
         look: () => look,
         addCar: () => {

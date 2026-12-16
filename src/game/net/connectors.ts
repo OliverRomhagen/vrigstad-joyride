@@ -1,4 +1,4 @@
-// Multiplayer prototype (lab: multiplayer, docs/multiplayer.md): the connectors by name. Each one is loaded only
+// Multiplayer prototype (lab: multiplayer, the design in #1457): the connectors by name. Each one is loaded only
 // when it is picked, so a connector nobody uses costs no download. A new one (webrtc, relay, a backend) is a file
 // that makes a Transport, a name in ./connector-names.ts and a line here. Page code: the connectors use the page's
 // network.

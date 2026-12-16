@@ -90,7 +90,7 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
     { key: 'tune', help: 'tunables, key:value,…: tune list has the keys' },
     { key: 'seed', help: 'the trisslott seed: a whole number' },
     { key: 'capture', help: 'the camera hook the trailer rig uses, with any value' },
-    // the multiplayer lab's (src/game/net/start.ts, docs/multiplayer.md)
+    // the multiplayer lab's (src/game/net/start.ts, the design in #1457)
     {
       key: NetParam.NET,
       values: Object.values(Connector),

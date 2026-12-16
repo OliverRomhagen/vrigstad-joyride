@@ -1,4 +1,4 @@
-// Multiplayer prototype (lab: multiplayer, docs/multiplayer.md): the relay connector. Everyone who opens the same
+// Multiplayer prototype (lab: multiplayer, the design in #1457): the relay connector. Everyone who opens the same
 // link is in one room on the relay (server/relay/), which passes each player's messages on to the rest. It works on
 // any network a web page works on, and the players don't see each other's addresses; the relay's owner does.
 // Page code: it uses a WebSocket, the page's address and its events.
