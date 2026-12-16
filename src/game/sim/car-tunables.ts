@@ -1,7 +1,7 @@
 // The cars' numbers in the tunables registry (#217): the driving model (DRIVING in cars.ts), the jumps (AIRTIME in
 // airtime.ts), the steering lock (STEERING in handling.ts), each car type's speed and response (vehicle-spec.ts) and Plåt-Pelle's upgrades (upgrades.ts). The first slice of #217; other areas follow.
 // Pure: no DOM, no three.js.
-import { DRIVING } from '../cars';
+import { DRIVING } from '#game/cars';
 import { AIRTIME } from './airtime';
 import { STEERING } from './handling';
 import type { TunableSpec, Tunables } from './tunables';
