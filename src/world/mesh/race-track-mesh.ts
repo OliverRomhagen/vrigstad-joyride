@@ -6,6 +6,8 @@ import { col } from '#world/three-legacy';
 // a bend sharper than this between one 2 m sample and the next gets a disc of dirt, so its outside is round (rad)
 const TIGHT_BEND_RAD = 0.35;
 const DISC_SEGMENTS = 16;
+// a disc lies this far above the strip under it (m), or the two z-fight where their colours differ
+const DISC_LIFT_M = 0.02;
 
 /**
  * The raceway's dirt as one mesh: a strip either side of each racing line, following the terrain, with an apron of earth
@@ -50,13 +52,13 @@ export function raceTrackMesh(
   };
   const addDisc = (x: number, z: number) => {
     const centre = positions.length / 3;
-    positions.push(x, ground.heightAt(x, z), z);
+    positions.push(x, ground.heightAt(x, z) + DISC_LIFT_M, z);
     colors.push(DIRT.r, DIRT.g, DIRT.b);
     for (let k = 0; k < DISC_SEGMENTS; k++) {
       const t = (2 * Math.PI * k) / DISC_SEGMENTS,
         px = x + Math.cos(t) * TRACK_HALF_W_M,
         pz = z + Math.sin(t) * TRACK_HALF_W_M;
-      positions.push(px, ground.heightAt(px, pz), pz);
+      positions.push(px, ground.heightAt(px, pz) + DISC_LIFT_M, pz);
       colors.push(DIRT.r, DIRT.g, DIRT.b);
     }
     for (let k = 0; k < DISC_SEGMENTS; k++) upTriangle(centre, centre + 1 + k, centre + 1 + ((k + 1) % DISC_SEGMENTS));

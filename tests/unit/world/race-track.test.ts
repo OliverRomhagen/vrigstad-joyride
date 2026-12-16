@@ -120,6 +120,41 @@ describe('RaceTrackIndex: continuous height', () => {
   });
 });
 
+describe('RaceTrackIndex: a hairpin', () => {
+  // a stadium with 4 m bends: each bend turns 180 degrees inside the 20 m window, where a single wrapped difference
+  // of the headings would read as no turn, or the wrong way, and put the berm on the inside
+  const R = 4,
+    L = 60,
+    arcN = 6;
+  const loop: number[] = [];
+  for (let k = 0; k < L / 2; k++) loop.push(2 * k, 0);
+  for (let k = 0; k < arcN; k++) {
+    const a = -Math.PI / 2 + (Math.PI * k) / arcN;
+    loop.push(L + R * Math.cos(a), R + R * Math.sin(a));
+  }
+  for (let k = 0; k < L / 2; k++) loop.push(L - 2 * k, 2 * R);
+  for (let k = 0; k < arcN; k++) {
+    const a = Math.PI / 2 + (Math.PI * k) / arcN;
+    loop.push(R * Math.cos(a), R + R * Math.sin(a));
+  }
+  const index = new RaceTrackIndex([{ i: 1, loop }], ground);
+
+  it('raises the outside of the bend and not the inside, all the way round', () => {
+    for (const [cx, first] of [
+      [L, -Math.PI / 2],
+      [0, Math.PI / 2],
+    ]) {
+      // the middle of the bend, clear of the straights that join it
+      for (let a = first + 0.6; a <= first + Math.PI - 0.6; a += 0.1) {
+        const outside = index.heightAt(cx + (R + 2.5) * Math.cos(a), R + (R + 2.5) * Math.sin(a));
+        const inside = index.heightAt(cx + (R - 2) * Math.cos(a), R + (R - 2) * Math.sin(a));
+        expect(outside).toBeGreaterThan(flatBase + 0.2);
+        expect(inside).toBeCloseTo(flatBase, 1);
+      }
+    }
+  });
+});
+
 describe('RaceTrackIndex: the apron', () => {
   const index = new RaceTrackIndex([{ i: 1, loop: rect(100, 40) }], ground);
   const top = flatBase + TABLE_H_M;
@@ -133,5 +168,41 @@ describe('RaceTrackIndex: the apron', () => {
 
   it('puts nothing past the apron', () => {
     expect(index.surfaceAt(50, TRACK_HALF_W_M + TRACK_APRON_M + 1)).toBeNull();
+  });
+});
+
+describe('RaceTrackIndex: two stretches close together', () => {
+  // the largest change in height between neighbouring points 1 cm apart from (x0, z0) to (x1, z1)
+  const worstStep = (index: RaceTrackIndex, x0: number, z0: number, x1: number, z1: number) => {
+    const n = Math.round(Math.hypot(x1 - x0, z1 - z0) / 0.01);
+    let worst = 0,
+      prev = index.heightAt(x0, z0);
+    for (let k = 1; k <= n; k++) {
+      const h = index.heightAt(x0 + ((x1 - x0) * k) / n, z0 + ((z1 - z0) * k) / n);
+      worst = Math.max(worst, Math.abs(h - prev));
+      prev = h;
+    }
+    return worst;
+  };
+  // a straight along z = -9, from x0 to x1, sampled every 2 m: 9 m off the loop's first side, so their aprons overlap
+  const beside = (x0: number, x1: number) =>
+    Array.from({ length: (x1 - x0) / 2 + 1 }, (_, k) => [x0 + 2 * k, -9]).flat();
+
+  it('has no step between a table and a flat stretch 9 m beside it', () => {
+    const index = new RaceTrackIndex([{ i: 1, loop: rect(100, 40), start: beside(30, 70) }], ground);
+    expect(index.heightAt(50, 0)).toBeCloseTo(flatBase + TABLE_H_M, 1); // the table is still there
+    expect(index.heightAt(50, -9)).toBeCloseTo(flatBase, 1); // and the start straight still flat
+    // an apron falls about 0.53 m per m, 5 mm per cm: a switch from one stretch to the other stepped by over 1 m
+    let worst = 0;
+    for (let x = 40; x <= 60; x += 1) worst = Math.max(worst, worstStep(index, x, 0, x, -9));
+    expect(worst).toBeLessThan(0.02);
+  });
+
+  it('has no step between a bermed corner and a flat stretch beside it', () => {
+    // the corner at (100, 0) has its berm outside, towards z < 0, where the straight passes
+    const index = new RaceTrackIndex([{ i: 1, loop: rect(100, 40), start: beside(84, 116) }], ground);
+    let worst = 0;
+    for (let x = 92; x <= 108; x += 0.5) worst = Math.max(worst, worstStep(index, x, 0, x, -9));
+    expect(worst).toBeLessThan(0.02);
   });
 });
