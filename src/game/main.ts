@@ -26,7 +26,8 @@ import { FirstPerson } from './render/first-person';
 import { ShoutingDrivers } from './render/shouting-drivers';
 import data from '../../data/vrigstad.json';
 import '../fonts/barlow';
-import { type RapierLabState, startRapierLab } from './rapier-lab';
+import type { RapierDrive } from './rapier-drive';
+import { loadRapier, type RapierLabState, startRapierLab } from './rapier-lab';
 import { grainAsLab, LabFlags } from '#lab/flags';
 import { registerUrlCommand } from './url-commands';
 import { registerLabCommands } from '#lab/lab-commands';
@@ -129,6 +130,8 @@ import { CAT_SCRATCH_HP, canHurt, crackLevel, LOW_HP, hurt, newHealth, registerC
 import { HOME } from './player';
 import { EMOTE_REFUSAL, type EmoteRefusal, type Emoting, registerEmoteCommand } from './emotes';
 import { PlayerPose } from './render/player-pose';
+import { BikeRider } from './render/bike-rider';
+import type { Pose } from './render/smoothing';
 import { Wanted } from './police';
 import { Ragdolls } from './ragdolls';
 import type { Pickadoll } from './pickadoll';
@@ -263,6 +266,9 @@ setUpRenderer(renderer, drawPixelRatio);
 const { scene, camera, hemi, sun, skyDome } = buildStage(coarse, location.search);
 const maxAnisotropy = gpu ? gpu.maxAnisotropy : renderer.capabilities.getMaxAnisotropy();
 
+// the Rapier car's drive, once its code has loaded (?lab=rapier-drive); roadLift is set below, once the ground is known
+let rapierDrive: RapierDrive | null = null;
+let roadLift = (_x: number, _z: number) => 0;
 if (lab.on('hello')) console.info('Lab: hello is on.'); // the smallest gate, for trying the flags
 // ?lab=grain lays the ISO 800 grain over the whole page; static, as it covers the title screen too
 const filmGrain = new FilmGrain(document.body, lab.on('grain'));
@@ -294,6 +300,7 @@ let streetIndex: StreetscapeIndex | null = null;   // the streetscape's walkable
 // what people, cats and cars stand on: the road, or the curb, pavement or parking area above it
 let floorAt: (x: number, z: number) => number | null = () => null;   // Skroten's workshop floor, set once its yard is laid out further down
 const groundAt = (x: number, z: number) => { const f = floorAt(x, z); if (f !== null) return f; const g = roads.groundAt(x, z), s = streetIndex && streetIndex.surfaceAt(x, z); return s !== null && s > g ? s : g; };
+roadLift = (x, z) => groundAt(x, z) - hAt(x, z); // the physics ground is the terrain: a road stands above it
 const roadRibbons = addRoadRibbons(scene, roads, heightfield, maxAnisotropy, bridges);
 
 // ---------- water: wet where the cut ground is under a lake's or river's level; surfaces, reeds and stones ----------
@@ -348,9 +355,30 @@ const lightsMode = lightsModeOf(dayQs.get('lights'));
 let dark = 0;
 const lamps = lampsOff(), noLamps = lampsOff(), lampsOf = (c: Car) => lampState(c, dark, game.clockS, lamps), carGlow = new CarGlow({ scene, doc: document }), carBeams = new CarBeams({ scene, doc: document, groundAt }), carHeadlight = new CarHeadlight(scene);
 const vehicleVisuals = new VehicleVisuals(coarse, (c, body) => bodyMotion.addNode(c as RenderedCar, body), c => lampsOf(c as RenderedCar));
-const carMeshes = new CarMeshes({ scene, groundAt, normalAt, carGeo, lampGeo, carMat: carMatFor, blob, barGeo, barMat, vehicleVisuals, bodyMotion, repainted: c => cockpit?.reclip(c) });
+// the motocross bike's rider, flight and lean (#299, src/game/render/bike-rider.ts); its getters name things declared further down
+const bikeRider = new BikeRider({ person: () => player.mesh, ridden: () => (game.inCar && game.pcar?.T.twoWheel ? meshed(game.pcar) : null), groundY: (c, at) => carMeshes.groundY(meshed(c), at), place: (c, at) => placeCar(meshed(c), 0, at), springs: c => bodyMotion.state(meshed(c)), bars: c => vehicleVisuals.steeringOf(meshed(c)), hidden: () => !!cockpit?.inside, spaceHeld: () => !!input.keys.brake, wheelieHeld: () => !!input.keys.run });
+const carMeshes = new CarMeshes({ scene, groundAt, normalAt, carGeo, lampGeo, carMat: carMatFor, blob, barGeo, barMat, vehicleVisuals, bodyMotion, repainted: c => cockpit?.reclip(c), bike: bikeRider });
 const flakeWarmer = new FlakeWarmer({ renderer, scene, camera, standInGeo: carGeo, standInMat: carMatFor });   // compiles the metallic paint's shader while Skroten offers it
-const placeCar = carMeshes.placeCar.bind(carMeshes);
+// the Rapier car (?lab=rapier-drive): its body is the car while it has one, so a car that rolled stays rolled when left,
+// and its model is placed with the body's own pose (rapier-drive.ts). The model's forward is the body's backward (the body's
+// +z is the car's forward, the model's −z): turned half a turn about y. Until its code has loaded, the car is placed as before
+const _flip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+const _q = new THREE.Quaternion();
+function placeCarMesh(c: Car, turn = 0, at?: Readonly<Pose>, wheels = false) {
+  carMeshes.placeCar(c as RenderedCar, turn, at, wheels); // the turntable, the respray and the wheels, as for any car
+  const pose = turn ? null : rapierDrive?.poseOf(c); // a Rapier-driven car is drawn at its body's own pose, not between steps
+  if (!pose) return;
+  const { position: p, rotation: r } = pose;
+  _q.set(r.x, r.y, r.z, r.w);
+  const m = (c as RenderedCar).mesh;
+  m.quaternion.copy(_q).multiply(_flip);
+  m.position.set(p.x, p.y + roadLift(p.x, p.z), p.z);
+}
+const placeCar = placeCarMesh;
+const placeMoved = (o: Car) => loop.placeAfterSteps(o);   // a function of its own, so the step makes no closure
+if (lab.on('rapier-drive')) Promise.all([import('./rapier-drive'), loadRapier()])   // the Rapier the shared world loads, not a second copy
+  .then(([m, { R }]) => { rapierDrive = m.makeRapierDrive(R, { heightAt: hAt, bounds: BOUNDS, nx: heightfield.nx, nz: heightfield.nz, buildings: D.b }); })
+  .catch(err => console.warn('Lab: rapier-drive failed', err));
 // every car has its meshes: addCar attaches them before the Fleet holds it, so the sim's Car is a RenderedCar here
 const meshed = (c: Car) => c as RenderedCar;
 // the car gets its meshes, then the Fleet holds it, so a car in the list always has them; the rolls keep their order: the model (its own stream), then the colour (rnd)
@@ -359,7 +387,7 @@ function addCar(type: CarType, x: number, z: number, h: number, mode: CarMode, a
   const T = specFor(type, vehicleDefinition(assetId ?? null));
   return fleet.add(carMeshes.attach(newCar(type, x, z, h, mode, T, colour ?? pick(T.cols)), assetId ?? undefined));
 }
-function removeCar(c: Car) { carMeshes.detach(meshed(c)); fleet.remove(c); }
+function removeCar(c: Car) { rapierDrive?.remove(c); carMeshes.detach(meshed(c)); fleet.remove(c); }
 let boundaryIndex: BoundaryIndex | null = null;   // the hedges, fences and walls cars drive into, once the plots are laid out further down (#401)
 const fleet = new Fleet({ roads, buildings, water, bounds: BOUNDS, rnd, pick, addCar: (t, x, z, h, m, model, colour) => addCar(t, x, z, h, m, model as VehicleId | null | undefined, colour), placeCar: c => loop.placeAfterSteps(c), crash: (c, o, impact, at) => { const cracks = crackLevel(c.dmg) + (o ? crackLevel(o.dmg) : 0); crashes.crash(c, o, impact); impactSound.crash(c, o, impact, at, crackLevel(c.dmg) + (o ? crackLevel(o.dmg) : 0) > cracks); },   // the glass is heard breaking when the hit cracks it
   canPark: (x, z) => streetIndex!.surfaceAt(x, z) === null,   // streetIndex is built before parkCars runs
@@ -385,11 +413,13 @@ const tuneParam = new URLSearchParams(location.search).get('tune');
 if (tuneParam && !DEV) console.warn('?tune= works in dev mode only: add ?dev');
 else for (const err of tunables.override(tuneParam ?? '')) console.warn('?tune=', err);
 let displayCar: RenderedCar | null = null;
+const BIKE_CLEAR_M = 7;   // the bike's gap to every other car at the start: the smallest the smoke test allows (#409)
 function carName(c: Car) { return vehicleVisuals.definition(meshed(c))?.name || c.T.name; }
 // the car parked by Torget, next to where you start; first, so the parked cars and traffic keep clear of it (#409)
 (function () { const o = { x: HOME.x + 7, z: HOME.z + 3 }; collide(o, 2.6); displayCar = addCar(selectedVehicle?.archetype || 'volvo', o.x, o.z, 0.6, CarMode.PARKED, selectedVehicle?.id ?? 'volvo240'); })();
 fleet.parkCars();   // parked cars along streets and driveways
 for (let i = 0; i < 18; i++) spawnTraffic(null);
+(function () { const clear = (o: { x: number; z: number }) => cars.every(c => Math.hypot(c.x - o.x, c.z - o.z) >= BIKE_CLEAR_M); let o = { x: HOME.x - 3, z: HOME.z + 4 }; for (let r = 0; r < 40 && !clear(o); r++) { const a = r * 2.4, d = 4 + r; o = { x: HOME.x - 3 + Math.cos(a) * d, z: HOME.z + 4 + Math.sin(a) * d }; collide(o, 1.5); } collide(o, 1.5); addCar('crosser', o.x, o.z, 0.6, CarMode.PARKED, 'husqvarna-250cr', specFor('crosser').cols[0]); })(); // a motocross bike to take, by Torget (#299), in the Husqvarna's model; parked after the others, and with no model or colour roll, so the village's cars fall as they did without it; it takes the first spot spiralling out from there that is BIKE_CLEAR_M from every car
 // Skroten's cars for sale (src/game/skroten.ts): real cars on its lot, in the paint the yard gave them; only the tractor rolls, once, for its model
 fleet.parkForSale(carsForSale(yard.forSale, id => CIVILIAN_CAR_TYPES.get(id)));
 
@@ -696,7 +726,7 @@ const mapOverlay = new MapOverlay({ doc: document, ground: tex2d, Px, Pz, K, bou
 const input = new Input({ win: window, doc: document, canvas, $, coarse, menuKey: panels.takeKey, keyTaken: code => consoleOwnsKey(code) || menuOwnsKey(code) || code === INVENTORY_KEY.CODE, keyShared: menuSharesKey,
   get started() { return game.started; }, get mapOpen() { return mapOverlay.open; }, map: () => { if (mapOverlay.open || !inGarage()) mapOverlay.toggle(); },   // the garage tells the store it's open a frame late, so M in that frame is refused here
   action: () => { player.emote = null; action(); }, respawn: () => actions.backToTorget(), rain: () => cashRain.makeItRain(), toggleView: () => { if (!inGarage()) cockpit?.toggle(); },   // E and the Use button stop an emote at once, whatever E does next (#296)
-  jump: () => { if (jumpOk()) game.jumpQ = true; },   // queue only where a jump can start (see jumpOk)
+  jump: () => { if (bikeRider.takeSpace()) return; if (jumpOk()) game.jumpQ = true; },   // on the motocross Space hops the bike; else queue only where a jump can start (see jumpOk)
   look: (dx, dy) => { if (game.paused) return; // a drag that began before the pause would turn the camera all at once on Resume
     if (pickadoll?.wheelLook(dx, dy)) return;   // the lab's weapon wheel points with the raw move: up is up, whatever invert Y says
     const lookSpeed = settings.get(SETTINGS.LOOK_SPEED); dx *= lookSpeed; dy *= settings.get(SETTINGS.INVERT_LOOK) ? -lookSpeed : lookSpeed;
@@ -750,9 +780,11 @@ function hurtPlayer(n: number) { if (!canHurt(health, n)) return; const was = he
 // ---------- the E prompt and the speed plate (src/game/prompt.ts) ----------
 const prompt = new ActionPrompt({ $, game, places, wanted, get menuOpen() { return !kmenu.hidden; }, coarse, nearPlace, skrotenBuys: () => skroten.buys(), skrotenLiftRepairKr: () => skroten.liftRepairKr(), skrotenDeals: () => skroten.deals(), nearOwner: () => skroten.nearOwner(nearestCar()), nearDog: () => yardDog.canPet(OWNER_AT, nearestCar()), nearCat, nearestCar, catFirst, carName, esc });
 
+// ?lab=rapier-drive drives the player's car with Rapier's vehicle (src/game/rapier-drive.ts) once Rapier has loaded from
+// vendor/rapier.mjs, as the shared world's does; until then, and for traffic and police always, the car runs on drive() as before
 // ---------- main loop (src/game/loop.ts) ----------
 const loop = new GameLoop({ $, renderer, scene, camera, canvas, coarse, bounds: BOUNDS, game, view, player, pose: playerPose, health, input, places, wanted, cars, startCam: START_CAM, barMat, barColours: [BAR_BLUE, BAR_RED], cameraRig: { update: placeCamera },
-  get toasting() { return hud.toasting; }, inWater, collide, groundAt, drive: (c, thr, steer, brake, dt, canDrift) => (inGarage() ? drive(c, 0, 0, true, dt, canDrift) : drive(c, thr, steer, brake, dt, canDrift)), updateTraffic, pruneCars: T => fleet.pruneAbandoned(T, game.lastCar, c => { colony.hopOffCar(meshed(c)); removeCar(c); }), knockedOut, hurtPlayer, runOver: (x, z, speedMs) => impactSound.knockDown(x, z, speedMs), shake, toast, hideTitleCard: () => hud.hideTitleCard(),
+  get toasting() { return hud.toasting; }, inWater, collide, groundAt, spaceBrakes: (c, held, steer) => fleet.spaceBrakes(c, held, steer), drive: (c, thr, steer, brake, dt, canDrift) => inGarage() ? drive(c, 0, 0, true, dt, canDrift) : rapierDrive && canDrift ? (rapierDrive.step(c, thr, steer, brake, dt, cars), rapierDrive.forEachMoved(placeMoved), loop.placeAfterSteps(c)) : drive(c, thr, steer, brake, dt, canDrift), updateTraffic, pruneCars: T => fleet.pruneAbandoned(T, game.lastCar, c => { colony.hopOffCar(meshed(c)); removeCar(c); }), knockedOut, hurtPlayer, runOver: (x, z, speedMs) => impactSound.knockDown(x, z, speedMs), shake, toast, hideTitleCard: () => hud.hideTitleCard(),
   stepDay, updateTrisslott: dt => trisslott.update(dt), updateClosingTime: dt => closingTime.update(dt), updatePlaces: dt => { placeMeshes.update(dt); skrotenMeshes.update(dt, player, skrotenGate.closedShare); }, updateDriftFx, updateVehicles: (T, dt) => { dark = lightLevel(dayClock, lightsMode); streetLights.update(dark, game.clockS); litWindows.update(dark); windowSpill.update(dark); vehicleVisuals.update(T, dt); priceTags.update(); garage.settle(); placeGarage(); garageHud.update(); }, updateSmoke, updateBanknotes: dt => banknotes.update(dt), updateConfetti: dt => confetti.update(dt), updateNpcs, updateRagdolls: dt => { ragdolls.update(dt); ragdollMeshes.update(); pickadoll?.update(dt); }, updateCats, drawCats: (dt, between) => catMeshes.update(dt, between), cats, rememberNpcs: () => npcMeshes.remember(), drawNpcs: (pose, alpha) => npcMeshes.update(pose, alpha), npcs: crowd.npcs, drawCarAt: (c, at) => placeCar(meshed(c), 0, at, true),
   updateDrivers: (T, dt) => drivers.update(T, dt), updateBodies: (T, dt) => { bodyMotion.update(T, dt); carMeshes.updateLamps(cars, lampsOf); carGlow.update(cars, dark, lampsOf, T); carBeams.update(cars, dark, lampsOf, T); carHeadlight.update(game.inCar && game.pcar ? meshed(game.pcar) : null, dark, game.inCar && game.pcar ? lampsOf(game.pcar) : noLamps); }, updateDaylight, drawHearts, updateHud: dt => hud.update(dt), drawMini,
   updateSign: T => { updateSign(T); coordsLine.update(); }, catRideLines: () => crashes.catRideLines(), closeMenuIfLeft: () => menuPlate.closeIfLeft(), updatePrompt: () => prompt.update(), drawHealth,
@@ -763,6 +795,8 @@ settings.watch(SETTINGS.LIMIT_FPS, on => { loop.capFps = on ? LIMITED_FPS : 0; }
 loop.addStepUpdate(dt => skrotenGate.update(dt));   // the gate is a barrier the steps collide with, so it slides with them, not with the frames
 loop.addStepUpdate(dt => { yardDogMesh.remember(); if (game.started) yardDog.update(dt); });   // remembered first, so he is drawn between where the step starts and leaves him
 loop.addFrameUpdate(yardDogMesh.draw);
+let bikeDrawnS = 0;   // the bike flies by the game's drawn time, so it stops in the air while paused
+loop.addFrameUpdate(() => { const now = loop.drawnS, dt = clamp(now - bikeDrawnS, 0, 0.1); bikeDrawnS = now; bikeRider.frame(dt, loop.cameraTarget); });
 $('go').addEventListener('click', loop.startGame);
 commands.use((_call, next) => { try { return next(); } finally { loop.redraw(); } });   // a command run while paused shows what it changed (time, go, car, tp, …)
 if (startTap) loop.startGame(startTap);
@@ -835,7 +869,7 @@ loop.addFrameUpdate(() => wheelSound.update(game.inCar ? game.pcar : null, game.
 loop.start();
 
 // ---------- test hook: read-only state for the smoke tests (src/game/test-hook.ts) ----------
-installTestHook({ game, view, player, health, cars, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get styled() { return loop.styled; }, get cockpit() { return !!cockpit?.inside; }, get firstPerson() { return firstPerson.on; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: gpu ? gpu.backend : null, get sound() { return { ...sounds.state, walls: wallsNow }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
+installTestHook({ game, view, player, health, cars, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get styled() { return loop.styled; }, get cockpit() { return !!cockpit?.inside; }, get rider() { return bikeRider.state; }, get firstPerson() { return firstPerson.on; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: gpu ? gpu.backend : null, get sound() { return { ...sounds.state, walls: wallsNow }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
   vehicleVisuals: { state: c => vehicleVisuals.state(meshed(c)) }, crackShown: c => carDamage.crackShown(meshed(c)), bodyMotion: { state: c => bodyMotion.state(meshed(c)) }, skyDome, street, debugStreetscape: DEBUG_STREETSCAPE, bridges: { index: bridges, draw: bridgeMeshes, groundAt }, furniture, vegetation, water: { bodies: waterBodies, surface: waterLook.surface, props: waterLook.props, shore, terrainTriangles: terrainMesh.triangles, refinedCells: heightfield.refinedCells, buildMs: waterCutMs + waterMeshMs, inWater, hAt }, debugFurniture: DEBUG_FURNITURE, plots, debugPlots: DEBUG_PLOTS, nearestCar,
   get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; } }, dog: yardDog.dog, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, get windows() { return litWindows.count; }, get windowsShown() { return litWindows.shown; }, get windowCones() { return windowSpill.count; }, beams: { get front() { return carBeams.front; }, get rear() { return carBeams.rear; } }, get headlight() { return carHeadlight.on; }, street: streetLights }, sunStreaks });
 })();

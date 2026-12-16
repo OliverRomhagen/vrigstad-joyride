@@ -1,7 +1,7 @@
 // The studio's Simple mode: a fixed synth with no wiring, as a classic synth plugin is. Two tones and a noise go
 // through a filter and a volume envelope; a pitch bend, a filter sweep and a wobble shape them. Every knob is a slider,
 // and the synth is built as an ordinary patch (#1092's format), so it plays, copies and opens in the rack like any other.
-import { BUS, CURVE, FILTER, GAME_INPUT, KIND, KNOB, NOISE, OUT, SHELF_Q_MAX, WAVE } from './kinds.js';
+import { BUS, CURVE, FILTER, GAME_INPUT, KIND, KNOB, NOISE, OUT, PRIORITY, SHELF_Q_MAX, WAVE } from './kinds.js';
 import { PICTURE_KIND } from './pictures.js';
 
 /** what the wobble moves */
@@ -395,7 +395,7 @@ export function buildSimplePatch(p, mix) {
       gainDb: 0, // the synth's levels already leave room: at -6 dB its boards played half as loud as the rack's
       positional: false,
       maxVoices: 2,
-      priority: 5,
+      priority: PRIORITY.OWN_ACTION,
     },
   };
 }

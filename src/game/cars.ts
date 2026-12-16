@@ -65,6 +65,8 @@ export const DRIVING = {
 };
 /** the fastest a car goes in water (m/s): it wades */
 export const WATER_TOP_MS = 2.5;
+/** Whether braking with this much steering (-1 to 1) would break the rear loose: fast enough, turning, and not in water. */
+const startsDrift = (c: Car, steer: number) => c.v > DRIVING.DRIFT_MIN_V && Math.abs(steer) > 0.3 && !c.wet;
 export const TURBO_AT = [1, 2.2] as const; // s of sliding for a blue / an orange spark
 export const TURBO_S = [0.7, 1.3] as const; // s each of those boosts lasts
 // a flat tyre (c.flat) takes off top speed, for the player, the police and traffic alike
@@ -589,6 +591,15 @@ export class Fleet {
     this.g.placeCar(c);
   }
   // shared driving model for the player and the police; only the player passes canDrift
+  /**
+   * On a two-wheeler Space slides rather than brakes (#299): held with the steering at drift speed it starts a slide,
+   * and holding it keeps one going. A tap, or Space held without steering, pops a hop instead (render/bike-rider.ts), and
+   * S brakes. A car brakes whenever Space is down. Returns the `brake` to drive with.
+   */
+  spaceBrakes(c: Car, held: boolean, steer: number) {
+    if (!c.T.twoWheel) return held;
+    return held && (c.drift !== 0 || startsDrift(c, steer));
+  }
   drive(c: Car, thr: number, steer: number, brake: boolean, dt: number, canDrift = false) {
     const { roads, water, bounds, crash, rammed, placeCar } = this.g,
       cars = this.cars,
@@ -612,7 +623,7 @@ export class Fleet {
         c.loose = DRIVING.RECOVER_S;
         c.spin = c.yr;
       }
-    } else if (canDrift && brake && c.v > DRIVING.DRIFT_MIN_V && Math.abs(steer) > 0.3 && !c.wet) {
+    } else if (canDrift && brake && startsDrift(c, steer)) {
       c.drift = Math.sign(steer);
       c.charge = 0;
     }
@@ -661,7 +672,7 @@ export class Fleet {
     // not the slowing itself, which off-road drag, water and the speed cap do with no foot on the pedal
     c.brk = brake || (thr < 0 && v0 > 0.5);
     const s = c.drift ? c.drift * (0.6 + 0.4 * c.st * c.drift) : c.st; // in a drift the nose always swings the drift's way; steering tightens or widens it
-    c.yr = yawRate(c.v, s, c.T.handling.wheelbaseM) * (c.drift ? DRIVING.DRIFT_YAW : 1); // rad/s
+    c.yr = yawRate(c.v, s, c.T.handling.wheelbaseM) * (c.drift ? (c.T.drift?.yaw ?? DRIVING.DRIFT_YAW) : 1); // rad/s
     if (!c.drift) c.yr = limitYawRate(c.yr, c.v, DRIVING.LAT_MAX_MS2); // a drift keeps its own slide
     const h0 = c.h;
     if (c.loose > 0) {
@@ -680,7 +691,8 @@ export class Fleet {
         k = c.loose > 0 ? DRIVING.CATCH * Math.max(0, -steer * Math.sign(c.slip)) : 0;
       c.h = wrap(c.h - fix * k);
       c.vh = wrap(c.vh + fix * (1 - k)); // counter-steer catches the slide: the car straightens along its line instead of carving on
-      c.slip = clamp(wrap(c.h - c.vh), -DRIVING.DRIFT_MAX_SLIP, DRIVING.DRIFT_MAX_SLIP);
+      const most = c.T.drift?.maxSlipRad ?? DRIVING.DRIFT_MAX_SLIP;
+      c.slip = clamp(wrap(c.h - c.vh), -most, most);
       c.vh = wrap(c.h - c.slip);
     } else {
       c.vh = c.h;
