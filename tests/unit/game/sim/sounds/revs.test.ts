@@ -54,8 +54,9 @@ describe('engineShares', () => {
     expect(box.gear).toBe(1);
     expect(revs(15)).toBeCloseTo(0.725);
     expect(revs(20)).toBeCloseTo(0.45); // third
-    expect(revs(30)).toBe(1); // flat out in top gear
-    expect(revs(40)).toBe(1); // a mini-turbo takes the car past its top speed: the revs stay at the top
+    expect(revs(25)).toBeCloseTo(0.625); // top gear climbs more slowly, to a cruise
+    expect(revs(30)).toBeCloseTo(0.8); // flat out in top gear: a cruise, not the limiter
+    expect(revs(40)).toBeCloseTo(0.8); // a mini-turbo takes the car past its top speed: the revs stay there
     expect(box.gear).toBe(2);
   });
 

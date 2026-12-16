@@ -10,6 +10,12 @@ const GEARS = 3;
 /** where the revs land after a change up, as a share of the rev range: the drop that is heard as the change */
 const REVS_AFTER_SHIFT = 0.45;
 /**
+ * where top gear's revs end at top speed, as a share of the rev range: a cruise, not the limiter. Players drive flat
+ * out most of the time, and at 1 every engine screamed all the way across the village (a playtest, #1415). The lower
+ * gears still rev out, so pulling away is still heard
+ */
+const TOP_GEAR_REVS = 0.8;
+/**
  * a change down waits until the speed is this far, as a share of top speed, under where the change up came, so a car
  * held at that speed doesn't hunt between two gears
  */
@@ -156,7 +162,8 @@ export function engineShares(box: Gearbox, d: Driving, out: EngineShares): Engin
   // how far through the gear the speed is; under 0 just after the change down's margin
   const through = share((speed - box.gear * span) / span);
   const low = box.gear === 0 ? 0 : REVS_AFTER_SHIFT;
-  const fromSpeed = low + (1 - low) * through;
+  const high = box.gear === GEARS - 1 ? TOP_GEAR_REVS : 1;
+  const fromSpeed = low + (high - low) * through;
   // standing still, the throttle revs the engine before the car has moved; the speed takes over as it gathers
   const free = box.gear === 0 ? FREE_REVS * throttle * (1 - through) : 0;
   out[GAME_INPUT.REVS] = share(Math.max(fromSpeed, free));
