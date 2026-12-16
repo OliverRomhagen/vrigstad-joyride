@@ -10,14 +10,17 @@ import type { Building } from '#world/data';
 import {
   type AppliedBuildingEdits,
   type BuildingEdit,
+  BuildingEditOp,
   buildingKey,
   centroid,
+  editKey,
   footprintRect,
   mergePendingEdit,
+  parseEditKey,
   wrapDegrees,
 } from '#world/edits';
 import type { FurnitureKind } from '#world/furniture/definitions';
-import { CATALOGUE_KINDS, type FurnitureOverride, OVERRIDE_PREFIX } from '#world/furniture/overrides';
+import { CATALOGUE_KINDS, FurnitureOp, type FurnitureOverride, OVERRIDE_PREFIX } from '#world/furniture/overrides';
 import type { FurniturePlacement } from '#world/furniture/placer';
 import { buildingOnRay, type NearestBuilding } from './builder';
 import { describeBuildingEdit, describeFurnitureEdit, editsSource } from './builder-changes';
@@ -97,8 +100,6 @@ interface EditorView {
 const snap = (v: number) => Math.round(v / STEP_M) * STEP_M;
 /** A drag's position: on the half-metre grid, or (Alt or Option held) to the centimetre. */
 const place = (v: number, free: boolean) => (free ? Math.round(v * 100) / 100 : snap(v));
-const keyPoint = (key: string): [number, number] => key.split(',').map(Number) as [number, number];
-const pointKey = (at: readonly [number, number]) => `${at[0]},${at[1]}`;
 
 /** What a drag does to the editor camera: pan it, or orbit it. */
 const LookMode = { PAN: 'pan', ORBIT: 'orbit' } as const;
@@ -171,7 +172,6 @@ export class BuildMode {
     this.ui.save.addEventListener('click', () => this.save());
     this.ui.discard.addEventListener('click', () => this.discard());
     this.ui.done.addEventListener('click', () => this.close());
-    window.addEventListener('keydown', e => this.key(e));
     d.canvas.addEventListener('pointerdown', e => this.pointerDown(e));
     d.canvas.addEventListener('pointermove', e => this.pointerMove(e));
     d.canvas.addEventListener('pointerup', () => this.pointerUp());
@@ -266,12 +266,17 @@ export class BuildMode {
   /** The pending edits with the drag or free turn under way as more edits, so the house follows the pointer before the drop. */
   private withDrag(): BuildingEdit[] {
     if (!this.selected) return this.pending;
-    const at = keyPoint(this.selected.key);
+    const at = parseEditKey(this.selected.key);
     let edits = this.pending;
     const { dx, dz } = this.dragOffset;
-    if (dx || dz) edits = mergePendingEdit(edits, { op: 'translate', at, dx, dz, note: 'builder drag' });
+    if (dx || dz) edits = mergePendingEdit(edits, { op: BuildingEditOp.TRANSLATE, at, dx, dz, note: 'builder drag' });
     if (this.turnOffset)
-      edits = mergePendingEdit(edits, { op: 'rotate', at, degrees: this.turnOffset, note: 'builder turn' });
+      edits = mergePendingEdit(edits, {
+        op: BuildingEditOp.ROTATE,
+        at,
+        degrees: this.turnOffset,
+        note: 'builder turn',
+      });
     return edits;
   }
 
@@ -284,8 +289,8 @@ export class BuildMode {
   private spotOf(p: FurniturePlacement): FurnitureSpot | null {
     let spot: FurnitureSpot = { id: p.id, kind: p.kind, x: p.x, z: p.z, rotationY: p.rotationY };
     for (const o of this.pendingFurniture) {
-      if (o.op === 'remove' && o.id === p.id) return null;
-      if (o.op === 'move' && o.id === p.id)
+      if (o.op === FurnitureOp.REMOVE && o.id === p.id) return null;
+      if (o.op === FurnitureOp.MOVE && o.id === p.id)
         spot = { ...spot, x: o.x, z: o.z, rotationY: o.rotationY ?? spot.rotationY };
     }
     return spot;
@@ -321,7 +326,7 @@ export class BuildMode {
     const kind = KINDS[choice] ?? KINDS.house;
     const at: [number, number] = [snap(g.x), snap(g.z)];
     const { buildings, keys } = this.d.pickable();
-    const here = keys.indexOf(pointKey(at));
+    const here = keys.indexOf(editKey(at));
     if (here >= 0) {
       const [cx, cz] = centroid(buildings[here].p);
       if (Math.hypot(cx - at[0], cz - at[1]) > STEP_M) {
@@ -333,12 +338,12 @@ export class BuildMode {
       this.select({ index: here, key: keys[here], building: buildings[here] });
       return;
     }
-    const edit: BuildingEdit = { op: 'add', at, ...kind, colour: undefined, note: 'builder add' };
+    const edit: BuildingEdit = { op: BuildingEditOp.ADD, at, ...kind, colour: undefined, note: 'builder add' };
     this.pending = mergePendingEdit(this.pending, edit);
     this.housesDirty();
     this.select({
       index: -1,
-      key: pointKey(at),
+      key: editKey(at),
       building: { p: footprintRect(at[0], at[1], kind.w, kind.d), h: kind.h, k: 0 },
     });
   }
@@ -347,7 +352,7 @@ export class BuildMode {
     const key = `${kind}-${Date.now().toString(36)}`; // unique for each add, and a valid override key
     this.pendingFurniture = [
       ...this.pendingFurniture,
-      { op: 'add', key, kind, x, z, rotationY: 0, note: 'builder add' },
+      { op: FurnitureOp.ADD, key, kind, x, z, rotationY: 0, note: 'builder add' },
     ];
     this.furnitureDirty();
     this.selectFurniture({ id: `${OVERRIDE_PREFIX}${key}`, kind, x, z, rotationY: 0 });
@@ -361,8 +366,8 @@ export class BuildMode {
   /** Records a furniture move as an absolute spot, replacing the earlier move of the same piece. */
   private moveFurniture(spot: FurnitureSpot, x: number, z: number, rotationY: number) {
     if (this.saving) return;
-    const rest = this.pendingFurniture.filter(o => !(o.op === 'move' && o.id === spot.id));
-    this.pendingFurniture = [...rest, { op: 'move', id: spot.id, x, z, rotationY, note: 'builder move' }];
+    const rest = this.pendingFurniture.filter(o => !(o.op === FurnitureOp.MOVE && o.id === spot.id));
+    this.pendingFurniture = [...rest, { op: FurnitureOp.MOVE, id: spot.id, x, z, rotationY, note: 'builder move' }];
     this.furnitureDirty();
     this.selectFurniture({ ...spot, x, z, rotationY });
   }
@@ -376,8 +381,13 @@ export class BuildMode {
       return;
     }
     if (!this.selected) return;
-    const at = keyPoint(this.selected.key);
-    this.pending = mergePendingEdit(this.pending, { op: 'rotate', at, degrees: toDegrees(rad), note: 'builder turn' });
+    const at = parseEditKey(this.selected.key);
+    this.pending = mergePendingEdit(this.pending, {
+      op: BuildingEditOp.ROTATE,
+      at,
+      degrees: toDegrees(rad),
+      note: 'builder turn',
+    });
     this.housesDirty();
     this.refresh();
   }
@@ -389,15 +399,15 @@ export class BuildMode {
     if (!s) return;
     const key = s.id.startsWith(OVERRIDE_PREFIX) ? s.id.slice(OVERRIDE_PREFIX.length) : null;
     // an id with the prefix is also a piece a saved edit added, so only a pending add counts as one to take back
-    const addedNow = key !== null && this.pendingFurniture.some(o => o.op === 'add' && o.key === key);
+    const addedNow = key !== null && this.pendingFurniture.some(o => o.op === FurnitureOp.ADD && o.key === key);
     if (addedNow) {
       this.pendingFurniture = this.pendingFurniture.filter(
-        o => !(o.op === 'add' && o.key === key) && !(o.op === 'move' && o.id === s.id),
+        o => !(o.op === FurnitureOp.ADD && o.key === key) && !(o.op === FurnitureOp.MOVE && o.id === s.id),
       );
     } else {
       this.pendingFurniture = [
-        ...this.pendingFurniture.filter(o => !(o.op === 'move' && o.id === s.id)),
-        { op: 'remove', id: s.id, note: 'builder remove' },
+        ...this.pendingFurniture.filter(o => !(o.op === FurnitureOp.MOVE && o.id === s.id)),
+        { op: FurnitureOp.REMOVE, id: s.id, note: 'builder remove' },
       ];
     }
     this.furnitureDirty();
@@ -502,7 +512,8 @@ export class BuildMode {
     const kinds = new Map<string, FurnitureKind>();
     if (this.pendingFurniture.length) {
       for (const p of this.d.furniture()) kinds.set(p.id, p.kind);
-      for (const o of this.pendingFurniture) if (o.op === 'add') kinds.set(`${OVERRIDE_PREFIX}${o.key}`, o.kind);
+      for (const o of this.pendingFurniture)
+        if (o.op === FurnitureOp.ADD) kinds.set(`${OVERRIDE_PREFIX}${o.key}`, o.kind);
     }
     return [
       ...this.pending.map(describeBuildingEdit),
@@ -595,7 +606,7 @@ export class BuildMode {
     }
     // The drag is anchored at the house's ground centre, not the pointer: a pointer on a wall points above the ground,
     // so its ray would never meet the ground. The house moves by where the pointer moved on screen, from that centre.
-    const [cx, cz] = keyPoint(buildingKey(hit.building.p));
+    const [cx, cz] = parseEditKey(buildingKey(hit.building.p));
     const cy = this.d.groundAt(cx, cz);
     this.drag = { cx, cz, startX: e.clientX, startY: e.clientY, anchor: this.clientOf(cx, cy, cz) };
   }
@@ -677,8 +688,8 @@ export class BuildMode {
       return;
     }
     if (!this.selected) return;
-    const at = keyPoint(this.selected.key);
-    this.pending = mergePendingEdit(this.pending, { op: 'translate', at, dx, dz, note: 'builder nudge' });
+    const at = parseEditKey(this.selected.key);
+    this.pending = mergePendingEdit(this.pending, { op: BuildingEditOp.TRANSLATE, at, dx, dz, note: 'builder nudge' });
     this.housesDirty();
     this.refresh();
   }
@@ -686,14 +697,24 @@ export class BuildMode {
   private paint(colour: string) {
     if (this.saving) return;
     if (!this.selected) return;
-    const at = keyPoint(this.selected.key);
-    this.pending = mergePendingEdit(this.pending, { op: 'recolour', at, colour, note: 'builder paint' });
+    const at = parseEditKey(this.selected.key);
+    this.pending = mergePendingEdit(this.pending, { op: BuildingEditOp.RECOLOUR, at, colour, note: 'builder paint' });
     this.housesDirty();
     this.refresh();
   }
 
-  private key(e: KeyboardEvent) {
-    if (!this.active || e.ctrlKey || e.metaKey || e.altKey) return;
+  /**
+   * Sees each key before the game does, through the panels (src/game/panels.svelte.ts). True while build mode is open, so
+   * no key reaches the game under it, whether or not the builder used it.
+   */
+  takeKey(e: KeyboardEvent): boolean {
+    if (!this.active) return false;
+    this.useKey(e);
+    return true;
+  }
+
+  private useKey(e: KeyboardEvent) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target instanceof HTMLInputElement && e.target.type !== 'color') return; // the console keeps its own keys
     const step = e.shiftKey ? BIG_STEP_M : STEP_M;
     const moves: Record<string, [number, number]> = {

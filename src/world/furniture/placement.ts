@@ -10,7 +10,7 @@ import type { TorgetArea } from './context';
 import { FURNITURE, type FurnitureKind, SHORT_LAMP_EMITTER, SHORT_LAMP_MODEL } from './definitions';
 import { placeHomeItems } from './homes';
 import { lampCandidates } from './lamps';
-import { type FurnitureOverride, OVERRIDE_PREFIX } from './overrides';
+import { FurnitureOp, type FurnitureOverride, OVERRIDE_PREFIX } from './overrides';
 import {
   byOrder,
   type CandidateOrigin,
@@ -55,7 +55,7 @@ export const furnitureExclusions = (places: readonly { x: number; z: number }[])
 export function placeFurniture(input: FurnitureInput): FurnitureLayout {
   const placer = new Placer(input);
   placeMapped(placer);
-  for (const o of input.overrides ?? []) if (o.op === 'add') placer.placeAuthoritative(overrideAddition(o));
+  for (const o of input.overrides ?? []) if (o.op === FurnitureOp.ADD) placer.placeAuthoritative(overrideAddition(o));
   for (const c of lampCandidates(placer).sort(byOrder)) placer.tryPlace(c);
   const { torgetBenches, busBins } = placeBenches(placer);
   placeBins(placer, torgetBenches, busBins);
@@ -93,7 +93,7 @@ function placeMapped(placer: Placer) {
   }
 }
 
-function overrideAddition(o: Extract<FurnitureOverride, { op: 'add' }>): FurniturePlacement {
+function overrideAddition(o: Extract<FurnitureOverride, { op: typeof FurnitureOp.ADD }>): FurniturePlacement {
   return {
     id: `${OVERRIDE_PREFIX}${o.key}`,
     kind: o.kind,
@@ -122,12 +122,12 @@ function applyOverrideEdits(placed: readonly FurniturePlacement[], overrides: re
     }),
   );
   for (const o of overrides) {
-    if (o.op === 'remove')
+    if (o.op === FurnitureOp.REMOVE)
       result = withoutStackedOn(
         o.id,
         result.filter(p => p.id !== o.id),
       );
-    else if (o.op === 'move')
+    else if (o.op === FurnitureOp.MOVE)
       result = withoutStackedOn(
         o.id,
         result.map(p => (p.id === o.id ? { ...movedTo(p, o.x, o.z), rotationY: o.rotationY ?? p.rotationY } : p)),
@@ -172,7 +172,7 @@ export function previewFurniture(
   placements: readonly FurniturePlacement[],
   edits: readonly FurnitureOverride[],
 ): FurniturePlacement[] {
-  const added = edits.flatMap(o => (o.op === 'add' ? [overrideAddition(o)] : []));
+  const added = edits.flatMap(o => (o.op === FurnitureOp.ADD ? [overrideAddition(o)] : []));
   return applyOverrideEdits([...placements, ...added], edits);
 }
 

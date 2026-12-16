@@ -1,7 +1,7 @@
 // The builder's console commands (#779): pick the building nearest you, print the edit that changes it, and save it to
 // src/world/edits.ts. Dev mode only. A saved edit shows at once: the houses are redrawn in place, without a reload.
 import type { Building, WorldData } from '#world/data';
-import { type BuildingEdit, buildingKey, editLine } from '#world/edits';
+import { type BuildingEdit, BuildingEditOp, buildingKey, editLine, parseEditKey } from '#world/edits';
 import { pointInPolygon } from '#world/polygon';
 import type { Commands } from './commands';
 import { UsageError } from './commands';
@@ -19,7 +19,7 @@ export function nearestBuilding(buildings: readonly Building[], x: number, z: nu
   for (let index = 0; index < buildings.length; index++) {
     const building = buildings[index];
     const key = buildingKey(building.p);
-    const [cx, cz] = key.split(',').map(Number);
+    const [cx, cz] = parseEditKey(key);
     const d2 = (cx - x) ** 2 + (cz - z) ** 2;
     if (d2 < bestD2) {
       bestD2 = d2;
@@ -114,8 +114,8 @@ export function registerBuilderCommands(
           const { key } = needSelection();
           const [dx, dz] = [Number(a[0]), Number(a[1])];
           if (!Number.isFinite(dx) || !Number.isFinite(dz)) throw new UsageError('build move needs two numbers: dx dz');
-          const at = key.split(',').map(Number) as [number, number];
-          return print({ op: 'translate', at, dx, dz, note: noteFrom(a.slice(2)) });
+          const at = parseEditKey(key);
+          return print({ op: BuildingEditOp.TRANSLATE, at, dx, dz, note: noteFrom(a.slice(2)) });
         },
       },
       colour: {
@@ -124,8 +124,8 @@ export function registerBuilderCommands(
         run: a => {
           const { key } = needSelection();
           if (!/^#[0-9a-f]{6}$/i.test(a[0] ?? '')) throw new UsageError('build colour needs a colour like #c8a060');
-          const at = key.split(',').map(Number) as [number, number];
-          return print({ op: 'recolour', at, colour: a[0], note: noteFrom(a.slice(1)) });
+          const at = parseEditKey(key);
+          return print({ op: BuildingEditOp.RECOLOUR, at, colour: a[0], note: noteFrom(a.slice(1)) });
         },
       },
       save: {

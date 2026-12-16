@@ -675,8 +675,8 @@ function buildingsChanged(pending: readonly BuildingEdit[]) {
   for (const k of was.keys()) buildings.stopColliding(footprintByKey.get(k)!);   // a discarded add: no house has its key now
 }
 // the build mode (#779): `build` opens it; the panel is in index.html
-// the build mode is a screen (the world stops, the cursor is free, the console closes); its keys are its own (build-mode.ts)
-panels.register({ id: PanelId.BUILD, kind: PanelKind.SCREEN, needsCursor: true, takeKey: () => buildMode.active, close: () => buildMode.toggle(false) });
+// the build mode is a screen (the world stops, the cursor is free, the console closes); its keys come through the panels to buildMode.takeKey
+panels.register({ id: PanelId.BUILD, kind: PanelKind.SCREEN, needsCursor: true, takeKey: e => buildMode.takeKey(e), close: () => buildMode.toggle(false) });
 const buildMode = new BuildMode({
   pickable: () => shownHouses, buildingsChanged, scene, camera, canvas, panel: $('build-panel'),
   furniture: () => furniture.layout.placements,

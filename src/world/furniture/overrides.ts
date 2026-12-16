@@ -1,14 +1,27 @@
 // Local knowledge that isn't in OpenStreetMap yet (#144): add, remove or move street furniture. Mapping it in OSM is
 // the better fix; an entry here says why it is needed. The builder's save (#779) writes new entries above
 // FURNITURE_MARKER, the same way house edits go into src/world/edits.ts.
+import { insideBounds } from '../bounds';
+import type { WorldBounds } from '../data';
 import type { FurnitureKind } from './definitions';
 
 export type FurnitureOverride =
-  | { op: 'add'; key: string; kind: FurnitureKind; x: number; z: number; rotationY: number; note: string }
+  | {
+      op: typeof FurnitureOp.ADD;
+      key: string;
+      kind: FurnitureKind;
+      x: number;
+      z: number;
+      rotationY: number;
+      note: string;
+    }
   /** a generated placement's id, as the hook and ?debug=furniture show it */
-  | { op: 'remove'; id: string; note: string }
+  | { op: typeof FurnitureOp.REMOVE; id: string; note: string }
   /** rotationY is optional: left out, the placement keeps its own turn */
-  | { op: 'move'; id: string; x: number; z: number; rotationY?: number; note: string };
+  | { op: typeof FurnitureOp.MOVE; id: string; x: number; z: number; rotationY?: number; note: string };
+
+/** What a furniture override does. The values are what the saved lines in `FURNITURE_OVERRIDES` and the save request carry. */
+export const FurnitureOp = { ADD: 'add', REMOVE: 'remove', MOVE: 'move' } as const;
 
 /** The id prefix of a placement an override adds (`ovr:<key>`), as the game, the hook and the builder all name it. */
 export const OVERRIDE_PREFIX = 'ovr:';
@@ -23,22 +36,21 @@ export const FURNITURE_OVERRIDES: readonly FurnitureOverride[] = [
 /** The kinds a builder can add, as the catalogue lists them. */
 export const CATALOGUE_KINDS: readonly FurnitureKind[] = ['street-lamp', 'bench', 'waste-bin'];
 
-const MAX_WORLD_M = 1100; // the playable square is -1100 to 1100 m on each side (AGENTS.md, data and coordinates)
 const MAX_NOTE = 200;
 
 /** The override as the line to paste into FURNITURE_OVERRIDES. */
 export function furnitureEditLine(o: FurnitureOverride): string {
   const note = `'${o.note.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
-  if (o.op === 'remove') return `{ op: 'remove', id: '${o.id}', note: ${note} },`;
-  if (o.op === 'move') {
+  if (o.op === FurnitureOp.REMOVE) return `{ op: '${FurnitureOp.REMOVE}', id: '${o.id}', note: ${note} },`;
+  if (o.op === FurnitureOp.MOVE) {
     const turn = o.rotationY === undefined ? '' : `, rotationY: ${o.rotationY}`;
-    return `{ op: 'move', id: '${o.id}', x: ${o.x}, z: ${o.z}${turn}, note: ${note} },`;
+    return `{ op: '${FurnitureOp.MOVE}', id: '${o.id}', x: ${o.x}, z: ${o.z}${turn}, note: ${note} },`;
   }
-  return `{ op: 'add', key: '${o.key}', kind: '${o.kind}', x: ${o.x}, z: ${o.z}, rotationY: ${o.rotationY}, note: ${note} },`;
+  return `{ op: '${FurnitureOp.ADD}', key: '${o.key}', kind: '${o.kind}', x: ${o.x}, z: ${o.z}, rotationY: ${o.rotationY}, note: ${note} },`;
 }
 
-/** Checks a save's furniture edits before anything is written. Throws with the reason when one isn't valid. */
-export function parseFurnitureEdits(input: unknown): FurnitureOverride[] {
+/** Checks a save's furniture edits before anything is written, against the world's `bounds` (WorldData.bounds). Throws with the reason when one isn't valid. */
+export function parseFurnitureEdits(input: unknown, bounds: WorldBounds): FurnitureOverride[] {
   if (!Array.isArray(input)) throw new Error('furniture is a list of edits');
   return input.map(raw => {
     const e = raw as Record<string, unknown>;
@@ -46,24 +58,24 @@ export function parseFurnitureEdits(input: unknown): FurnitureOverride[] {
     if (!e || typeof e !== 'object') throw new Error('a furniture edit is an object');
     if (typeof e.note !== 'string' || e.note.length > MAX_NOTE)
       throw new Error(`note is text, at most ${MAX_NOTE} characters`);
-    if (e.op === 'remove') {
+    if (e.op === FurnitureOp.REMOVE) {
       if (typeof e.id !== 'string' || !/^[\w:./-]+$/.test(e.id)) throw new Error('remove needs the placement id');
-      return { op: 'remove', id: e.id, note: e.note };
+      return { op: FurnitureOp.REMOVE, id: e.id, note: e.note };
     }
-    if (!finite(e.x) || !finite(e.z) || Math.abs(e.x as number) > MAX_WORLD_M || Math.abs(e.z as number) > MAX_WORLD_M)
-      throw new Error(`x and z are within ${MAX_WORLD_M} m`);
+    if (!finite(e.x) || !finite(e.z) || !insideBounds(bounds, e.x as number, e.z as number))
+      throw new Error('x and z are inside the world');
     if (e.rotationY !== undefined && !finite(e.rotationY)) throw new Error('rotationY is a number');
-    if (e.op === 'move') {
+    if (e.op === FurnitureOp.MOVE) {
       if (typeof e.id !== 'string' || !/^[\w:./-]+$/.test(e.id)) throw new Error('move needs the placement id');
       const rotationY = e.rotationY === undefined ? undefined : (e.rotationY as number);
-      return { op: 'move', id: e.id, x: e.x as number, z: e.z as number, rotationY, note: e.note };
+      return { op: FurnitureOp.MOVE, id: e.id, x: e.x as number, z: e.z as number, rotationY, note: e.note };
     }
-    if (e.op === 'add') {
+    if (e.op === FurnitureOp.ADD) {
       if (typeof e.key !== 'string' || !/^[\w.-]+$/.test(e.key)) throw new Error('add needs a key');
       if (!CATALOGUE_KINDS.includes(e.kind as FurnitureKind)) throw new Error('kind is in the catalogue');
       if (!finite(e.rotationY)) throw new Error('rotationY is a number');
       return {
-        op: 'add',
+        op: FurnitureOp.ADD,
         key: e.key,
         kind: e.kind as FurnitureKind,
         x: e.x as number,

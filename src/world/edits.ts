@@ -8,10 +8,27 @@ import type { Building, WorldData } from './data';
  * the house it makes by the same key, so later edits can change it.
  */
 export type BuildingEdit =
-  | { op: 'recolour'; at: readonly [number, number]; colour: string; note: string }
-  | { op: 'translate'; at: readonly [number, number]; dx: number; dz: number; note: string }
-  | { op: 'rotate'; at: readonly [number, number]; degrees: number; note: string }
-  | { op: 'add'; at: readonly [number, number]; w: number; d: number; h: number; colour?: string; note: string };
+  | { op: typeof BuildingEditOp.RECOLOUR; at: readonly [number, number]; colour: string; note: string }
+  | { op: typeof BuildingEditOp.TRANSLATE; at: readonly [number, number]; dx: number; dz: number; note: string }
+  | { op: typeof BuildingEditOp.ROTATE; at: readonly [number, number]; degrees: number; note: string }
+  | {
+      op: typeof BuildingEditOp.ADD;
+      at: readonly [number, number];
+      w: number;
+      d: number;
+      h: number;
+      colour?: string;
+      note: string;
+    };
+
+/** What a building edit does. The values are what the saved lines in `BUILDING_EDITS` and the save request carry. */
+export const BuildingEditOp = { RECOLOUR: 'recolour', TRANSLATE: 'translate', ROTATE: 'rotate', ADD: 'add' } as const;
+
+/** The key a building edit names its house by (`at`): "x,z". The one place the key is built. */
+export const editKey = (at: readonly [number, number]): string => `${at[0]},${at[1]}`;
+
+/** The point a key names: the inverse of `editKey`. */
+export const parseEditKey = (key: string): [number, number] => key.split(',').map(Number) as [number, number];
 
 /** The line the builder's save inserts new edits above. Keep it inside the array, and keep its text unchanged. */
 export const BUILDER_MARKER = '// builder: new edits are added above this line';
@@ -41,7 +58,7 @@ export function buildingKey(p: readonly number[]): string {
     x += p[i];
     z += p[i + 1];
   }
-  return `${Math.round((x / n) * 2) / 2},${Math.round((z / n) * 2) / 2}`;
+  return editKey([Math.round((x / n) * 2) / 2, Math.round((z / n) * 2) / 2]);
 }
 
 /** A rectangle footprint centred on (x, z), as a flat [x, z, ...] outline. Its key is (x, z) exactly when x, z are half metres. */
@@ -101,8 +118,8 @@ export function applyBuildingEdits(
   const out = buildings.map(b => ({ ...b }));
   const unmatched: BuildingEdit[] = [];
   for (const edit of edits) {
-    const key = `${edit.at[0]},${edit.at[1]}`;
-    if (edit.op === 'add') {
+    const key = editKey(edit.at);
+    if (edit.op === BuildingEditOp.ADD) {
       if (byKey.has(key)) {
         unmatched.push(edit); // a house already stands there
         continue;
@@ -118,9 +135,9 @@ export function applyBuildingEdits(
       continue;
     }
     const b = out[i];
-    if (edit.op === 'recolour') {
+    if (edit.op === BuildingEditOp.RECOLOUR) {
       b.colour = edit.colour;
-    } else if (edit.op === 'rotate') {
+    } else if (edit.op === BuildingEditOp.ROTATE) {
       const [cx, cz] = centroid(b.p);
       if (b.g) b.g = turnRidge(b.g, cx, cz, edit.degrees);
       b.p = rotateFootprint(b.p, edit.degrees);
@@ -159,16 +176,16 @@ export function editLine(edit: BuildingEdit): string {
   const at = `[${edit.at[0]}, ${edit.at[1]}]`;
   const note = `'${edit.note.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`; // a quote in the note must not break the pasted line
   switch (edit.op) {
-    case 'recolour':
-      return `{ op: 'recolour', at: ${at}, colour: '${edit.colour}', note: ${note} },`;
-    case 'rotate':
-      return `{ op: 'rotate', at: ${at}, degrees: ${edit.degrees}, note: ${note} },`;
-    case 'add': {
+    case BuildingEditOp.RECOLOUR:
+      return `{ op: '${BuildingEditOp.RECOLOUR}', at: ${at}, colour: '${edit.colour}', note: ${note} },`;
+    case BuildingEditOp.ROTATE:
+      return `{ op: '${BuildingEditOp.ROTATE}', at: ${at}, degrees: ${edit.degrees}, note: ${note} },`;
+    case BuildingEditOp.ADD: {
       const colour = edit.colour ? `, colour: '${edit.colour}'` : '';
-      return `{ op: 'add', at: ${at}, w: ${edit.w}, d: ${edit.d}, h: ${edit.h}${colour}, note: ${note} },`;
+      return `{ op: '${BuildingEditOp.ADD}', at: ${at}, w: ${edit.w}, d: ${edit.d}, h: ${edit.h}${colour}, note: ${note} },`;
     }
     default:
-      return `{ op: 'translate', at: ${at}, dx: ${edit.dx}, dz: ${edit.dz}, note: ${note} },`;
+      return `{ op: '${BuildingEditOp.TRANSLATE}', at: ${at}, dx: ${edit.dx}, dz: ${edit.dz}, note: ${note} },`;
   }
 }
 
@@ -188,27 +205,27 @@ export function parseBuildingEdit(input: unknown): BuildingEdit {
     throw new Error(`note is text, at most ${MAX_NOTE} characters`);
   const at = [e.at[0], e.at[1]] as [number, number];
   const hex = typeof e.colour === 'string' && /^#[0-9a-f]{6}$/i.test(e.colour);
-  if (e.op === 'recolour') {
+  if (e.op === BuildingEditOp.RECOLOUR) {
     if (!hex) throw new Error('colour is #rrggbb');
-    return { op: 'recolour', at, colour: e.colour as string, note: e.note };
+    return { op: BuildingEditOp.RECOLOUR, at, colour: e.colour as string, note: e.note };
   }
-  if (e.op === 'translate') {
+  if (e.op === BuildingEditOp.TRANSLATE) {
     if (!finite(e.dx) || !finite(e.dz)) throw new Error('dx and dz are numbers');
     if (Math.abs(e.dx as number) > MAX_SHIFT_M || Math.abs(e.dz as number) > MAX_SHIFT_M)
       throw new Error(`a move is at most ${MAX_SHIFT_M} m`);
-    return { op: 'translate', at, dx: e.dx as number, dz: e.dz as number, note: e.note };
+    return { op: BuildingEditOp.TRANSLATE, at, dx: e.dx as number, dz: e.dz as number, note: e.note };
   }
-  if (e.op === 'rotate') {
+  if (e.op === BuildingEditOp.ROTATE) {
     if (!finite(e.degrees) || Math.abs(e.degrees as number) > 360) throw new Error('degrees is a turn of at most 360');
-    return { op: 'rotate', at, degrees: e.degrees as number, note: e.note };
+    return { op: BuildingEditOp.ROTATE, at, degrees: e.degrees as number, note: e.note };
   }
-  if (e.op === 'add') {
+  if (e.op === BuildingEditOp.ADD) {
     const size = (v: unknown, max: number) => finite(v) && (v as number) >= 2 && (v as number) <= max;
     if (!size(e.w, MAX_HOUSE_M) || !size(e.d, MAX_HOUSE_M)) throw new Error(`w and d are 2 to ${MAX_HOUSE_M} m`);
     if (!size(e.h, MAX_WALL_M)) throw new Error(`h is 2 to ${MAX_WALL_M} m`);
     if (e.colour !== undefined && !hex) throw new Error('colour is #rrggbb');
     const colour = e.colour === undefined ? undefined : (e.colour as string);
-    return { op: 'add', at, w: e.w as number, d: e.d as number, h: e.h as number, colour, note: e.note };
+    return { op: BuildingEditOp.ADD, at, w: e.w as number, d: e.d as number, h: e.h as number, colour, note: e.note };
   }
   throw new Error('op is recolour, translate, rotate or add');
 }
@@ -241,18 +258,18 @@ const MAX_SAVE_EDITS = 200;
  * shows the net change only. A new house is always its own entry.
  */
 export function mergePendingEdit(pending: readonly BuildingEdit[], edit: BuildingEdit): BuildingEdit[] {
-  if (edit.op === 'add') return [...pending, edit];
+  if (edit.op === BuildingEditOp.ADD) return [...pending, edit];
   const same = (e: BuildingEdit) => e.op === edit.op && e.at[0] === edit.at[0] && e.at[1] === edit.at[1];
   const prev = pending.find(same);
   if (!prev) return [...pending, edit];
-  if (edit.op === 'recolour') return pending.map(e => (e === prev ? edit : e));
-  if (edit.op === 'rotate') {
+  if (edit.op === BuildingEditOp.RECOLOUR) return pending.map(e => (e === prev ? edit : e));
+  if (edit.op === BuildingEditOp.ROTATE) {
     // to 0.01°, so the sums stay tidy in the saved file
     const degrees = Math.round(wrapDegrees((prev as { degrees: number }).degrees + edit.degrees) * 100) / 100;
     if (degrees === 0) return pending.filter(e => e !== prev);
     return pending.map(e => (e === prev ? { ...edit, degrees } : e));
   }
-  const old = prev as Extract<BuildingEdit, { op: 'translate' }>;
+  const old = prev as Extract<BuildingEdit, { op: typeof BuildingEditOp.TRANSLATE }>;
   const dx = old.dx + edit.dx;
   const dz = old.dz + edit.dz;
   if (dx === 0 && dz === 0) return pending.filter(e => e !== prev);

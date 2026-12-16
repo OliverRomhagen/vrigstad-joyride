@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
+import type { WorldBounds } from './src/world/data';
 import { insertBuildingEdits, parseBuildingEdits } from './src/world/edits';
 import { insertFurnitureEdits, parseFurnitureEdits } from './src/world/furniture/overrides';
 import { fromGamePage, isJsonBody } from './tools/builder-request';
@@ -79,6 +80,14 @@ function rapierAsFile(): Plugin {
 // one request; the server checks them and inserts each above its marker (src/world/edits.ts, src/world/furniture/overrides.ts).
 // Only the game's own page may call it (tools/builder-request.ts).
 function builderSave(): Plugin {
+  const dataFile = fileURLToPath(new URL('./data/vrigstad.json', import.meta.url));
+  // read at each save, so a rebuilt data file's edges apply without restarting the dev server
+  const worldBounds = (): WorldBounds =>
+    (
+      JSON.parse(readFileSync(dataFile, 'utf8')) as {
+        bounds: WorldBounds;
+      }
+    ).bounds;
   const file = fileURLToPath(new URL('./src/world/edits.ts', import.meta.url));
   const overridesFile = fileURLToPath(new URL('./src/world/furniture/overrides.ts', import.meta.url));
   return {
@@ -111,7 +120,7 @@ function builderSave(): Plugin {
               furniture?: unknown;
             };
             const houseEdits = parseBuildingEdits(buildings);
-            const furnitureEdits = parseFurnitureEdits(furniture);
+            const furnitureEdits = parseFurnitureEdits(furniture, worldBounds());
             if (houseEdits.length) writeFileSync(file, insertBuildingEdits(readFileSync(file, 'utf8'), houseEdits));
             if (furnitureEdits.length)
               writeFileSync(overridesFile, insertFurnitureEdits(readFileSync(overridesFile, 'utf8'), furnitureEdits));
