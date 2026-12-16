@@ -4,7 +4,7 @@ import type { Label } from '#world/data';
 import type { RoadNetwork, Point as RoutePoint } from '#world/roads';
 import { CarMode } from './cars';
 import { clockText, type DayClock, hudMinute } from './day-cycle';
-import { fmtKr, TRISS_KR } from './economy';
+import { fmtKr } from './economy';
 import { LOW_HP } from './health';
 import { MAX_STARS } from './police';
 import type { RouteGuide } from './route-guide';
@@ -128,17 +128,6 @@ export class Hud {
     if (minute === this.shownMinute) return;
     this.shownMinute = minute;
     this.g.$('clock').textContent = clockText(minute / 60);
-  }
-
-  /** The trisslott plate: tickets bought and won, and the money in and out. */
-  drawTrisslott(bought: number, won: number, wonKr: number) {
-    const el = this.g.$('triss');
-    el.hidden = false;
-    el.replaceChildren(
-      'Trisslotter: ' + bought + ' · Vinster: ' + won,
-      el.ownerDocument.createElement('br'),
-      'Insatt: ' + fmtKr(bought * TRISS_KR) + ' · Vunnit: ' + fmtKr(wonKr),
-    );
   }
 
   /** The title card (Gripen!, Däckad!); it replaces any line from the same moment. The caller times it. */

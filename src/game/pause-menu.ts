@@ -31,12 +31,16 @@ export type MenuPanel = Panel<MenuTab> & Pick<TabLabel, 'icon'>;
 
 export class PauseMenu {
   private readonly g: PauseMenuDeps;
-  private readonly tabs = new MenuTabs();
+  /** the bar's state; its count of openings tells a tab to read the game afresh */
+  readonly tabs = new MenuTabs();
   private readonly sections = new Map<MenuTab, HTMLElement>();
 
   constructor(g: PauseMenuDeps) {
     this.g = g;
-    mount(Tabs, { target: g.tabsEl, props: { tabs: this.tabs, select: this.select, label: 'Menu' } });
+    mount(Tabs, {
+      target: g.tabsEl,
+      props: { tabs: this.tabs, select: this.select, label: 'Menu', tabId: tabElementId, panelId: panelElementId },
+    });
     g.panels.register({
       id: PanelId.PAUSE,
       kind: PanelKind.SCREEN,
@@ -87,6 +91,7 @@ export class PauseMenu {
     game.paused = true;
     input.releaseKeys();
     this.select(tab ?? this.firstTab());
+    this.tabs.opens++;
     root.hidden = false;
     for (const el of this.g.behind) el.inert = true;
     // the bar draws a new tab on Svelte's next flush, and a replayed Start tap can open the menu before it has

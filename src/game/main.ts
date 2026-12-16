@@ -91,7 +91,7 @@ import { esc, MenuPlate, menuOwnsKey, menuSharesKey } from './menu';
 import { PanelId, Panels } from './panels.svelte';
 import { PauseMenu, pauseWhenHidden } from './pause-menu';
 import { isMenuTab, MenuTab } from './menu-tab';
-import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
+import PlayIcon from '@lucide/svelte/icons/play';
 import SettingsIcon from '@lucide/svelte/icons/settings';
 import CircleQuestionMark from '@lucide/svelte/icons/circle-question-mark';
 import Info from '@lucide/svelte/icons/info';
@@ -115,6 +115,8 @@ import InventoryButton from './ui/InventoryButton.svelte';
 import InventoryScreenView from './ui/InventoryScreen.svelte';
 import SettingsPanel from './ui/SettingsPanel.svelte';
 import AboutPanel from './ui/AboutPanel.svelte';
+import PlayPanel from './ui/PlayPanel.svelte';
+import { PlayCounts } from './menu-tabs.svelte';
 import { KioskCatMenus } from './kiosk-cat-menus';
 import { Pets } from './pets';
 import { Commands } from './commands';
@@ -505,7 +507,9 @@ const openPets = pets.open.bind(pets), drawPets = pets.draw.bind(pets);
 // ---------- the adopt heart: hovers over a stray once it has had a good pet, a third fuller for each good pet in a row (src/game/render/adopt-heart.ts) ----------
 const adoptHearts = new AdoptHearts({ scene, colony, meshOf: k => catMeshes.meshOf(k) }), showHeart = adoptHearts.show.bind(adoptHearts), drawHearts = adoptHearts.update.bind(adoptHearts);
 $('pets').addEventListener('click', () => { if (menuPlate.menuKind === 'pets') closeMenu(); else openPets(); canvas.focus(); });   // from the kiosk or adopt menu too
-function drawTreats() { const el = $('treats'); el.hidden = false; el.textContent = 'Cat treats: ' + treatsOf(game.inventory); }
+// the counts the menu's Play tab shows (#1471), kept as they change: they were HUD plates
+const playCounts = new PlayCounts();
+function drawTreats() { playCounts.treats = treatsOf(game.inventory); }
 // after anything changed what you own or hold: the bag shows every item; the treats plate shows once you have had treats, so only they draw it
 function inventoryChanged(id: string) { if (id === CAT_TREAT.id) drawTreats(); inventoryScreen.refresh(); }
 
@@ -632,7 +636,7 @@ const confetti = new Confetti($('confetti') as HTMLCanvasElement, cashRnd, calmM
 const trissRnd = makeRnd(trisslottSeed(new URLSearchParams(location.search), () => crypto.getRandomValues(new Uint32Array(1))[0]));
 const trisslott = new Trisslott({ random: trissRnd, pick, now: () => game.clockS, toast, wallet,
   celebrate: kr => confetti.celebrate(kr), rainNotes: () => cashRain.showerWin(),
-  draw: (bought, won, wonKr) => hud.drawTrisslott(bought, won, wonKr) });
+  draw: (bought, won, wonKr) => { playCounts.trisslott = { bought, won, wonKr }; } });
 // ?at=x,z[,yaw[,pitch]] starts the player there, looking that way: for review screenshots, such as the streetscape's (#187)
 (function () { const at = (new URLSearchParams(location.search).get('at') || '').split(',').map(Number);
   if (at.length < 2 || !at.every(Number.isFinite)) return; player.x = at[0]; player.z = at[1]; if (at.length > 2) view.camYaw = START_CAM[0] = at[2]; if (at.length > 3) START_CAM[1] = clamp(at[3], 0.06, 1.25); })();
@@ -671,13 +675,10 @@ registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(da
 // ---------- the menu: Esc or the Menu button stops the game and shows its tabs (src/game/pause-menu.ts, #1471) ----------
 const pause = new PauseMenu({ root: $('pause'), tabsEl: $('menu-tabs'), panelsEl: $('menu-panels'), canvas, behind: [$('ui'), $('kmenu')], game, get input() { return input; }, panels, storage: () => localStorage });
 // Play: Resume, back to Torget, and the counts that left the HUD; on touch the Pets plate too, closing the menu as it opens the pets
-pause.addTab({ id: MenuTab.PLAY, title: 'Play', icon: Gamepad2, mount: el => {
-  el.innerHTML = '<button type="button" id="resume">Resume</button><button type="button" class="menu-action" id="to-torget">Back to Torget<kbd>R</kbd></button>';
-  el.querySelector('#resume')!.addEventListener('click', pause.resume);
-  el.querySelector('#to-torget')!.addEventListener('click', () => { pause.resume(); actions.backToTorget(); });
-  el.append($('count'), $('triss'), $('treats'));
-  if (coarse) { el.append($('pets')); el.addEventListener('click', e => { if (e.target instanceof Element && e.target.closest('#pets')) pause.resume(); }, { capture: true }); }
-} });
+pause.addTab({ id: MenuTab.PLAY, title: 'Play', icon: PlayIcon, mount: el => { mount(PlayPanel, { target: el, props: { tabs: pause.tabs, counts: playCounts,
+  status: () => ({ where: $('street').textContent || 'Vrigstad', time: $('clock').textContent || '', stars: wanted.stars, hasPets: !$('pets').hidden }),
+  resume: pause.resume, backToTorget: () => { pause.resume(); actions.backToTorget(); },
+  openPets: coarse ? () => { pause.resume(); $('pets').click(); } : null } }); } });   // on touch the Pets plate folds into Play (index.html hides it there)
 pause.addTab({ id: MenuTab.SETTINGS, title: 'Settings', icon: SettingsIcon, mount: el => { mount(SettingsPanel, { target: el, props: { settings, reload: () => location.reload() } }); } });
 // Help: the intro card's controls, the one list of them; #1472 reads them from the input in use and links to the wiki
 pause.addTab({ id: MenuTab.HELP, title: 'Help', icon: CircleQuestionMark, mount: el => { el.append($('card').querySelector('dl')!.cloneNode(true)); } });
@@ -792,7 +793,7 @@ registerCoordsCommands(commands, coordsLine);
 const drivers = new ShoutingDrivers({ scene, groundAt, personParts, pick }), driverOut = drivers.driverOut;
 // what E does, and putting you back on your feet after Gripen! or a knock-out (src/game/actions.ts)
 const actions = new Actions({ game, view, player, cars, places, wanted, health, wallet, commands, menuOpen: () => panels.screenOpen, closeMenu, showPlayer: v => { player.mesh.visible = v; }, nearPlace, openSkroten: skroten.open, nearOwner: () => skroten.nearOwner(nearestCar()), talkToOwner: skroten.talk, nearDog: () => yardDog.canPet(OWNER_AT, nearestCar()), petDog: yardDog.pet, offerCar: skroten.offerCar, enterHouse, leaveHouse, nearCat, catFirst, openOwnCat, petCat, openKiosk, collide, inWater, placeCar, rnd, pick, toast, carName,
-  spokenName: c => vehicleVisuals.definition(meshed(c))?.spokenName, driverOut, replaceTaken: (c, p) => fleet.replaceTaken(c, p), drawStolen: () => { $('count').textContent = 'Cars stolen: ' + game.stolen; }, drawHealth, titleCard, sayLater: line => loop.sayLater(line), pickLine });
+  spokenName: c => vehicleVisuals.definition(meshed(c))?.spokenName, driverOut, replaceTaken: (c, p) => fleet.replaceTaken(c, p), drawStolen: () => { playCounts.stolen = game.stolen; }, drawHealth, titleCard, sayLater: line => loop.sayLater(line), pickLine });
 const { nearestCar, action, busted, knockedOut } = actions;
 actions.registerCommands(commands);   // enter, exit: what E runs at a car
 // macro: lines saved under a name; storage is a getter, as for the pause menu: reading localStorage can throw
