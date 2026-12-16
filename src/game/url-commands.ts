@@ -89,6 +89,7 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
     { key: 'tune', help: 'tunables, key:value,…: tune list has the keys' },
     { key: 'seed', help: 'the trisslott seed: a whole number' },
     { key: 'capture', help: 'the camera hook the trailer rig uses, with any value' },
+    { key: 'cmd', help: 'with dev, console lines to run once at Start, split on ;' },
     // the pause menu's settings, under their ids: for this visit, not saved (src/game/settings.svelte.ts)
     ...Object.values(SETTINGS).map(s =>
       s.kind === SettingKind.TOGGLE
@@ -127,6 +128,26 @@ function readable(search: string): string {
 }
 
 /** Adds `url`: alone it lists the parameters, with `key=value` words it loads the page again with them. */
+/**
+ * The commands a link's `?cmd=` lines may not run, by name, each with the subcommands that save (null: all of it): they
+ * save in the player's browser, so what a link changed would outlast the visit. A setting for one visit is a URL parameter.
+ */
+const SAVES_IN_BROWSER = new Map<string, readonly string[] | null>([
+  ['settings', null],
+  ['macro', ['add', 'remove']],
+]);
+
+/** Refuses a line from a link (source `url`) that would save in the player's browser: their settings or their own macros. */
+export function refuseSavesFromLinks(commands: Pick<Commands, 'use'>): void {
+  commands.use((call, next) => {
+    const subcommands = call.source === 'url' ? SAVES_IN_BROWSER.get(call.name) : undefined;
+    if (subcommands === undefined) return next();
+    if (subcommands === null || subcommands.includes(call.args[0]?.toLowerCase() ?? ''))
+      return `Not from a link: ${call.name} would save in this browser.`;
+    return next();
+  });
+}
+
 export function registerUrlCommand(commands: Pick<Commands, 'register'>, deps: UrlCommandDeps): void {
   const params = urlParams(deps.vehicleIds);
   // by the key in lower case: Tab matches `cloudq` to cloudQuality, so typing it so is taken too

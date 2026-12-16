@@ -17,6 +17,13 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   { name: 'noon', lines: 'time noon; time hold', help: 'midday light, the clock held' },
   { name: 'calm', lines: 'god on; stars 0', help: 'no harm, and the police called off' },
   { name: 'chase', lines: 'god on; stars 3', help: 'three stars to drive from, without getting caught' },
+  // there on foot first, so the bike is the car in reach that enter takes; then go again on it, which carries the vehicle
+  // you ride and turns it down the straight, where car parks it facing the camera
+  {
+    name: 'hagabanan',
+    lines: 'go hagabanan; car husqvarna-250cr; enter; go hagabanan',
+    help: 'on the motocross at the start gate of Hagabanan, the dirt track',
+  },
   // these load the page again, as `url` does, so `url` is their last line: lines after it would not run
   {
     name: 'low-spec',
