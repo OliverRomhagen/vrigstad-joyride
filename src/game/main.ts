@@ -780,9 +780,9 @@ const prompt = new ActionPrompt({ $, game, places, wanted, get menuOpen() { retu
 // ---------- multiplayer prototype: ?lab=multiplayer shows the players of this browser's other tabs; with &net=webrtc, a friend's on another computer (src/game/net/start.ts, the design in #1457) ----------
 let net: { update(): void; readonly peers: number } | null = null;
 if (lab.on('multiplayer')) { const seeded = cars.filter(c => c.mode === CarMode.PARKED), seededAt = seeded.map(c => ({ x: c.x, z: c.z, h: c.h, dmg: c.dmg }));   // now, before anyone takes or pushes one: the import below comes back later
-  import('./net/start').then(m => m.startMultiplayer({ stage: $('stage'), game, player, inside: () => !!places.inside, cars, seeded, seededAt, replacementOf: c => replacedBy.get(c) ?? null, canSell: (x, z) => skrotenOpen() && !!places.skrotenAt(x, z),
+  import('./net/start').then(m => m.startMultiplayer({ stage: $('stage'), game, player, inside: () => !!places.inside, cars, seeded, seededAt, replacementOf: c => replacedBy.get(c) ?? null, canSell: (x, z) => !!places.skrotenAt(x, z),   // the place only: each player's clock is their own until the room shares one (#1307), so the hours are the seller's to check
     remotes: { scene, groundAt, makePerson: () => personParts('#58c4dd', '#3a3f45') },
-    modelOf: c => vehicleVisuals.definition(meshed(c))?.id ?? null,
+    modelOf: c => vehicleVisuals.definition(meshed(c))?.id ?? null, knownPaint: (type, color) => type + color in geoCache,
     addCar: (look, x, z, h) => { const model = vehicleDefinition(look.model)?.id; return fleet.add(carMeshes.attach(newCar(look.type, x, z, h, CarMode.IDLE, specFor(look.type, vehicleDefinition(model ?? null)), look.color), model), { replaced: false }); },
     removeCar: c => { colony.hopOffCar(meshed(c)); removeCar(c); }, placeCar: c => placeCar(meshed(c)), getOut: () => { if (!commands.execute('exit', 'input').ok) actions.getOut(); }, toast }))   // the exit command, so its hooks run; when it refuses (too fast, a menu open, as the pause menu is whenever the tab is hidden) out all the same: someone else has the car now
     .then(started => { net = started; }).catch(err => console.warn('Lab: multiplayer failed', err)); }

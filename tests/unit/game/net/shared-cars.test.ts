@@ -427,7 +427,7 @@ describe('SharedCars', () => {
 
   it('takes a sale only where a car can be sold, and no car parked in its place otherwise', () => {
     const { host, guest, deliver } = pair();
-    host.state.canSell = false; // not at Skroten, or it is shut
+    host.state.canSell = false; // not at Skroten
     guest.getIn(guest.cars[0]);
     guest.snap(0);
     deliver();

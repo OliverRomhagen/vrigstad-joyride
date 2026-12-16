@@ -65,7 +65,7 @@ export interface SharedCarsDeps {
   seededAt: readonly Pose[];
   /** the car the village parked in place of `c` when this player sold it, if any */
   replacementOf: (c: Car) => Car | null;
-  /** whether a car standing at (x, z) can be sold now: at Skroten, while it is open */
+  /** whether a car standing at (x, z) is where it can be sold: at Skroten, whatever this player's clock says of its hours */
   canSell: (x: number, z: number) => boolean;
   /** the car this player drives */
   driven: () => Car | null;
