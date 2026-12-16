@@ -6,7 +6,7 @@ import { CAMERA_FOV_DEG } from '#game/render/stage';
 import { newGameState, newViewState } from '#game/state';
 
 // a rig on flat ground at height 0, following you on foot; `camY` is where the camera stands after a frame
-function rig(calm = true) {
+function rig(calm = true, posing = false) {
   const game = { ...newGameState(), started: true };
   const camera = new THREE.PerspectiveCamera();
   const r = new CameraRig({
@@ -22,6 +22,7 @@ function rig(calm = true) {
     rnd: () => 0.5,
     calmMotion: { matches: calm },
     sunIntensity: 1,
+    posing,
   });
   return { r, game, camera, camY: () => camera.position.y };
 }
@@ -73,6 +74,25 @@ describe('CameraRig', () => {
     expect(lift).toBeGreaterThan(0.05);
     expect(lift).toBeLessThan(0.3 * 0.85); // a share of the 0.85 m hop, eased, so less than the share itself
     expect(hopPeak(true)).toBe(0);
+  });
+
+  it('comes in close while the character builder is open, and aims at your face zoomed in, your middle zoomed out', () => {
+    const offAt = (posing: boolean) => {
+      const { r, camera } = rig(true, posing);
+      r.update({ x: 0, z: 0 }, 0, DT);
+      return Math.hypot(camera.position.x, camera.position.z);
+    };
+    expect(offAt(true)).toBeLessThan(offAt(false) / 1.5);
+    const aimY = (zoom: number) => {
+      const { r, camera } = rig(true, true);
+      r.zoom(zoom);
+      r.update({ x: 0, z: 0 }, 0, DT);
+      const ahead = camera.getWorldDirection(new THREE.Vector3()),
+        off = Math.hypot(camera.position.x, camera.position.z);
+      return camera.position.y + (ahead.y / Math.hypot(ahead.x, ahead.z)) * off; // where the view's line passes over you
+    };
+    expect(aimY(0.1)).toBeCloseTo(1.6, 1); // zoomed all the way in
+    expect(aimY(10)).toBeCloseTo(1, 1); // and all the way out
   });
 
   it('hands an eye placed after it (first person) the same lift: a roof eased, a share of a hop, none with less motion', () => {

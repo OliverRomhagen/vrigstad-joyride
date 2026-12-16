@@ -4,9 +4,9 @@
 // Jönköpingsbo. Nothing here is decided. The face looks along +z; metres, feet at y = 0.
 import * as THREE from 'three';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
+import { SKIN } from '../../../src/game/appearance-colours';
 import type { BoxPart } from '../../../src/game/box-part';
 import { boxGeo, mergeGeo, paintMat, personParts } from '../../../src/game/render/models';
-import { SKIN } from '../../../src/game/render/person-body';
 
 /** One kind of villager, with the colours each variant dresses them in. */
 interface Villager {
@@ -546,6 +546,7 @@ export const BodyKind = {
   POLICE_DUNK: 'police-dunk',
   POLICE_SWAT: 'police-swat',
   LANDSFISKAL: 'landsfiskal',
+  KAPAREN: 'kaparen',
 } as const;
 type AnyKind = (typeof BodyKind)[keyof typeof BodyKind];
 // ordered so each neighbour contrasts, and the EPA gang stands together, as they go about in threes
@@ -614,6 +615,8 @@ const BODY_NAMES: Partial<Record<AnyKind, string>> = {
   [BodyKind.POLICE_DUNK]: 'Konstapel Dunk',
   [BodyKind.POLICE_SWAT]: 'Bygdestyrkan',
   [BodyKind.LANDSFISKAL]: 'Landsfiskalen',
+  // the player's own character (a draft): a kapare is a privateer, a pirate with a letter that makes it legal
+  [BodyKind.KAPAREN]: 'Kaparen',
 };
 
 // The jägare's jämthund: grey, pricked ears, the tail curled over its back, the hunting club's orange collar. Feet at
@@ -794,6 +797,63 @@ const EPA_KID_ARMED: BoxPart[] = [
   [0.01, 0.11, 0.01, 0.03, 0.765, 0.141, EPA_GREEN], // his brother's key on a green lanyard, under his arm
   [0.03, 0.05, 0.012, 0.03, 0.685, 0.142, '#b8bcc0'], // steel, never gold
 ];
+
+// ---------- Kaparen: the player's own character, a draft ----------
+// A stealth sniper who rides speedway for his own pirate crew: a hooded camo cape over a leather vest, a black
+// bandana over the nose, the rifle slung upright on his back with its suppressor above his shoulder, and the crew's
+// skull and crossbones on the cape, the buckle and the bike's flag. His family's colour is bone white: nobody else
+// wears it. The camo is "black pirate camo", dark olives and stone, lifted off the ink like every dark cloth here.
+export const BONE = '#e6e0cf';
+export const CAMO_OLIVE = '#4a4f3e',
+  CAMO_DARK = '#3c4036',
+  CAMO_STONE = '#5f6150',
+  CAMO_BLACK = '#33362f',
+  GLOVE = '#2b2c2e';
+const VEST_LEATHER = '#4a3f38';
+/** The crew's skull and crossbones in bone plates, `w` wide, centred at (x, y) on a face at `z` that looks along `dir`
+ * on z. The eye sockets and the teeth are dark plates a few millimetres prouder. */
+export function jollyRoger(x: number, y: number, z: number, w: number, dir: 1 | -1, plate = 0.01): BoxPart[] {
+  const k = w / 0.3,
+    at = (dz: number) => z + dir * dz;
+  return [
+    [0.16 * k, 0.13 * k, plate, x, y + 0.04 * k, at(0), BONE], // the skull
+    [0.1 * k, 0.05 * k, plate, x, y - 0.045 * k, at(0), BONE], // its jaw
+    ...[-1, 1].map((s): BoxPart => [0.045 * k, 0.045 * k, plate, x + s * 0.04 * k, y + 0.05 * k, at(0.004), GLOVE]),
+    [0.02 * k, 0.03 * k, plate, x, y + 0.005 * k, at(0.004), GLOVE], // the nose
+    [0.07 * k, 0.012 * k, plate, x, y - 0.045 * k, at(0.004), GLOVE], // the teeth's line
+    [0.3 * k, 0.035 * k, plate, x, y - 0.11 * k, at(0), BONE], // the crossed bones, as one bar under the skull,
+    ...[-1, 1].map((s): BoxPart => [0.035 * k, 0.07 * k, plate, x + s * 0.15 * k, y - 0.11 * k, at(0), BONE]), // knuckled
+  ];
+}
+// His rifle, upright on his back, muzzle up behind his right shoulder: Jaktlaget's Älgstudsare (the weapon drafts, #868),
+// the one he took with him when he walked out of the club to live in the woods. He blacked it over, wrapped it in camo
+// strips and screwed a long suppressor on, but the maker still shows: the walnut where the paint wore off, the antler
+// tine of its bolt handle and the club's orange baler twine for a sling.
+export const TWINE = '#e8742a'; // Jaktlaget's baler twine, a shade off the club's vest orange
+const RIFLE_X = -0.2,
+  RIFLE_Z = -0.27;
+const KAPAREN_RIFLE: BoxPart[] = [
+  [0.05, 0.3, 0.12, RIFLE_X, 0.78, RIFLE_Z + 0.01, CAMO_OLIVE], // the stock, painted over
+  [0.052, 0.08, 0.06, RIFLE_X, 0.86, RIFLE_Z + 0.04, '#6b4a30'], // the walnut where it wore through
+  [0.055, 0.05, 0.13, RIFLE_X, 0.645, RIFLE_Z + 0.01, GLOVE], // its butt pad
+  [0.05, 0.34, 0.07, RIFLE_X, 1.1, RIFLE_Z, '#3a3d38'], // the action
+  [0.05, 0.08, 0.04, RIFLE_X, 1.0, RIFLE_Z + 0.05, GLOVE], // the grip
+  [0.06, 0.36, 0.07, RIFLE_X, 1.45, RIFLE_Z, CAMO_OLIVE], // the handguard,
+  [0.065, 0.05, 0.075, RIFLE_X, 1.36, RIFLE_Z, CAMO_STONE], // wrapped in strips
+  [0.065, 0.05, 0.075, RIFLE_X, 1.52, RIFLE_Z, CAMO_BLACK],
+  [0.028, 0.22, 0.028, RIFLE_X, 1.74, RIFLE_Z, GLOVE], // the barrel
+  [0.055, 0.3, 0.055, RIFLE_X, 1.99, RIFLE_Z, '#3a3d38'], // the suppressor, above his shoulder
+  [0.045, 0.36, 0.045, RIFLE_X, 1.24, RIFLE_Z - 0.07, GLOVE], // the scope, on the side away from him
+  [0.065, 0.06, 0.065, RIFLE_X, 1.44, RIFLE_Z - 0.07, GLOVE],
+  [0.058, 0.05, 0.058, RIFLE_X, 1.08, RIFLE_Z - 0.07, GLOVE],
+  [0.07, 0.025, 0.025, RIFLE_X - 0.05, 1.15, RIFLE_Z + 0.02, BONE], // the bolt's handle, an antler's tine,
+  [0.025, 0.05, 0.025, RIFLE_X - 0.08, 1.17, RIFLE_Z + 0.02, BONE], // forked at its end
+  ...[0.72, 1.6].map((y): BoxPart => [0.062, 0.03, 0.075, RIFLE_X, y, RIFLE_Z, TWINE]), // where the sling is tied on
+];
+// the sling of baler twine, from his left shoulder to his right hip across his chest, in steps
+const KAPAREN_SLING: BoxPart[] = [0, 1, 2, 3, 4].map(
+  (i): BoxPart => [0.08, 0.11, 0.012, 0.16 - i * 0.075, 1.42 - i * 0.1, 0.138, TWINE],
+);
 
 const BODIES: Record<AnyKind, Body> = {
   // 1.85 m, a square: wide and low, a belly under the vest, a felt hat's wide brim; dark with one orange band
@@ -1688,6 +1748,52 @@ const BODIES: Record<AnyKind, Body> = {
       [0.13, 0.13, 0.11, 0.42, 1.015, 0.02, CREAM],
     ],
   },
+  // Kaparen, 1.86 m and lean, 2.15 m to the suppressor's tip: the rifle above his shoulder is his outline from far off.
+  // The hood up and the bandana up, so only his eyes show; the cape hangs to his knees in a ragged hem, and the skull
+  // on its back is what the chase camera sees.
+  [BodyKind.KAPAREN]: {
+    hipY: 0.88,
+    legX: 0.1,
+    leg: [
+      [0.16, 0.5, 0.18, 0, -0.25, 0, CAMO_DARK], // camo cargo trousers,
+      [0.12, 0.16, 0.012, 0.01, -0.22, 0.094, CAMO_STONE], // a patch on the thigh,
+      [0.165, 0.08, 0.19, 0, -0.38, 0, CAMO_OLIVE], // tucked into
+      [0.19, 0.4, 0.22, 0, -0.66, 0, '#2e2f2c'], // tall riding boots,
+      [0.2, 0.06, 0.32, 0, -0.85, 0.05, '#2e2f2c'],
+      [0.2, 0.04, 0.02, 0, -0.62, 0.112, '#6a6d68'], // a buckle across each
+    ],
+    body: [
+      [0.38, 0.12, 0.24, 0, 0.92, 0, CAMO_DARK],
+      [0.42, 0.06, 0.26, 0, 0.97, 0, '#2b2722'], // the belt,
+      ...jollyRoger(0, 0.97, 0.136, 0.12, 1, 0.012), // its skull buckle
+      [0.4, 0.5, 0.26, 0, 1.25, 0, '#3a3d38'], // a dark shirt,
+      ...mirrored([0.12, 0.48, 0.012, 0.13, 1.25, 0.136, VEST_LEATHER]), // under an open leather vest
+      ...KAPAREN_SLING,
+      [0.6, 0.16, 0.4, 0, 1.47, -0.01, CAMO_OLIVE], // the cape's mantle over his shoulders,
+      [0.2, 0.1, 0.012, -0.16, 1.47, 0.196, CAMO_BLACK], // camo patches on it
+      [0.16, 0.08, 0.012, 0.18, 1.5, 0.196, CAMO_STONE],
+      [0.58, 0.9, 0.05, 0, 0.98, -0.2, CAMO_OLIVE], // and the cape, to the knee,
+      [0.2, 0.14, 0.05, -0.19, 0.48, -0.2, CAMO_OLIVE], // in a ragged hem
+      [0.16, 0.2, 0.05, 0.02, 0.45, -0.2, CAMO_OLIVE],
+      [0.18, 0.1, 0.05, 0.2, 0.5, -0.2, CAMO_OLIVE],
+      [0.22, 0.3, 0.012, 0.16, 0.72, -0.231, CAMO_DARK], // camo patches on the back
+      [0.16, 0.2, 0.012, -0.18, 1.3, -0.231, CAMO_BLACK],
+      [0.14, 0.24, 0.012, -0.12, 0.66, -0.231, CAMO_STONE],
+      ...jollyRoger(0.04, 1.1, -0.231, 0.3, -1), // the crew's skull, where the chase camera sees it
+      ...mirrored([0.12, 0.5, 0.14, 0.27, 1.17, 0, CAMO_DARK]), // the cape's arms
+      ...mirrored([0.11, 0.1, 0.11, 0.27, 0.87, 0.01, GLOVE]), // fingerless gloves,
+      ...mirrored([0.08, 0.025, 0.112, 0.27, 0.835, 0.01, SKIN]), // the fingers out of them
+      [0.26, 0.28, 0.26, 0, 1.64, 0, SKIN], // the head,
+      [0.2, 0.05, 0.03, 0, 1.75, 0.125, '#3b2e24'], // shaggy hair over the brow, out of the hood
+      [0.29, 0.15, 0.34, 0, 1.565, 0.01, GLOVE], // the bandana over his nose,
+      ...jollyRoger(0, 1.55, 0.185, 0.1, 1, 0.006), // with a small skull on it where his mouth is
+      [0.34, 0.08, 0.34, 0, 1.82, -0.02, CAMO_OLIVE], // the hood,
+      ...mirrored([0.04, 0.34, 0.31, 0.155, 1.64, -0.02, CAMO_OLIVE]),
+      [0.34, 0.36, 0.05, 0, 1.64, -0.165, CAMO_OLIVE],
+      [0.3, 0.04, 0.05, 0, 1.8, 0.14, CAMO_DARK], // its peak, shading his eyes
+      ...KAPAREN_RIFLE,
+    ],
+  },
 };
 
 // ---------- the cast's shared refinements ----------
@@ -1814,6 +1920,7 @@ interface Face {
   browDy?: number; // m: below 0, both sit low over the eyes
   browCock?: number; // m: raises the right brow (+x) alone
   eyes?: boolean; // false where something covers them
+  nose?: boolean; // false where something covers it
   eyeH?: number; // a share of the eye's height: 0.5 is a squint
   glasses?: string; // a rim across the tops of both eyes, in this colour
   mouth?: [w: number, h: number, dx: number]; // shares of the head's width and height, and a shift sideways
@@ -1841,7 +1948,7 @@ function face([w, h, d, x, y, z]: BoxPart, f: Face): BoxPart[] {
       by = y + 0.28 * h + 0.01 + (f.browDy ?? 0); // a centimetre up from the eyes: low flat brows make a cast that scowls
     parts.push([bw, bh, 0.01, -ex, by, front, f.brow], [bw, bh, 0.01, ex, by + (f.browCock ?? 0), front, f.brow]);
   }
-  parts.push([0.18 * w, 0.2 * h, 0.05, x, y - 0.06 * h, front + 0.02, f.shade ?? SKIN_SHADE]); // the nose: the profile
+  if (f.nose !== false) parts.push([0.18 * w, 0.2 * h, 0.05, x, y - 0.06 * h, front + 0.02, f.shade ?? SKIN_SHADE]); // the nose: the profile
   // warm by default: a smile line where no mouth is drawn, a frown or a squint only where a character needs it
   if (!f.mouth && f.smile !== false) parts.push([0.08, 0.015, 0.01, x, y - 0.27 * h, front, MOUTH]);
   if (f.mouth) {
@@ -1884,6 +1991,7 @@ const HEADS: Record<AnyKind, BoxPart> = {
   [BodyKind.POLICE_DUNK]: [0.3, 0.28, 0.29, 0, 1.42, 0.01, SKIN],
   [BodyKind.POLICE_SWAT]: [0.27, 0.29, 0.27, 0, 1.58, 0, SKIN],
   [BodyKind.LANDSFISKAL]: [0.27, 0.29, 0.27, 0, 2.02, 0.01, SKIN],
+  [BodyKind.KAPAREN]: [0.26, 0.28, 0.26, 0, 1.64, 0, SKIN],
 };
 
 const FACES: Record<AnyKind, Face | null> = {
@@ -1964,6 +2072,8 @@ const FACES: Record<AnyKind, Face | null> = {
     eyeH: 0.5,
     mouth: [0.3, 0.03, 0],
   },
+  // only the eyes show between the hood's peak and the bandana: brows low, a squint down the scope
+  [BodyKind.KAPAREN]: { brow: '#3b2e24', browH: 0.035, browDy: -0.02, eyeH: 0.55, nose: false, smile: false },
 };
 
 // ---------- grime, painted into the vertex colours ----------
@@ -2016,6 +2126,7 @@ const GRIME: Record<AnyKind, Grime> = {
   [BodyKind.POLICE_DUNK]: { mudM: 0.1, mud: 0.15, wear: 0.12 },
   [BodyKind.POLICE_SWAT]: { mudM: 0.3, mud: 0.4, wear: 0.12 },
   [BodyKind.LANDSFISKAL]: { mudM: 0, mud: 0, wear: 0.02 }, // new from the kommun
+  [BodyKind.KAPAREN]: { mudM: 0.45, mud: 0.55, wear: 0.16 }, // shale and mud from the track to the knee
 };
 
 const MUD = new THREE.Color('#4a3a28').convertSRGBToLinear();
