@@ -33,6 +33,7 @@ import {
 import { pointInPolygon } from '#world/polygon';
 import { makeRnd } from '#world/random';
 import { col, srgb } from '#world/three-legacy';
+import { oilTexture } from './car-damage';
 import { boxGeo, carGeo, mergeGeo, type Person, paintMat, personParts } from './models';
 import { ringMaterial, SKROT_COLOUR } from './places';
 import { HAND_FONT } from './price-tags';
@@ -460,24 +461,8 @@ export class SkrotenMeshes {
 // more between the lift's posts, where the cars drip most
 function oilStains(scene: THREE.Scene, ws: Workshop) {
   const rnd = makeRnd(313),
-    cv = document.createElement('canvas'),
-    c = cv.getContext('2d')!;
-  cv.width = cv.height = 128;
-  for (const [x, y, r] of [
-    [64, 64, 52],
-    [46, 70, 30],
-    [84, 56, 28],
-  ]) {
-    const g = c.createRadialGradient(x, y, r * 0.2, x, y, r);
-    g.addColorStop(0, 'rgba(12,12,14,0.8)');
-    g.addColorStop(1, 'rgba(12,12,14,0)');
-    c.fillStyle = g;
-    c.beginPath();
-    c.arc(x, y, r, 0, Math.PI * 2);
-    c.fill();
-  }
-  const mat = new THREE.MeshBasicMaterial({
-      map: new THREE.CanvasTexture(cv),
+    mat = new THREE.MeshBasicMaterial({
+      map: oilTexture(),
       transparent: true,
       depthWrite: false,
       polygonOffset: true,

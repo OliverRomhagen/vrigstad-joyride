@@ -118,6 +118,27 @@ function smokeTexture() {
   return new THREE.CanvasTexture(cv);
 }
 
+/** A dark oil pool: a few soft blobs overlapping, on a transparent square. Shared by the floors that cars drip on. */
+export function oilTexture() {
+  const cv = document.createElement('canvas'),
+    c = cv.getContext('2d')!;
+  cv.width = cv.height = 128;
+  for (const [x, y, r] of [
+    [64, 64, 52],
+    [46, 70, 30],
+    [84, 56, 28],
+  ]) {
+    const g = c.createRadialGradient(x, y, r * 0.2, x, y, r);
+    g.addColorStop(0, 'rgba(12,12,14,0.8)');
+    g.addColorStop(1, 'rgba(12,12,14,0)');
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(x, y, r, 0, Math.PI * 2);
+    c.fill();
+  }
+  return new THREE.CanvasTexture(cv);
+}
+
 // whole glass again: the crack meshes stay on the car, hidden, for the next crash
 function mendGlass(v: DamageView) {
   if (v.crackMesh) v.crackMesh.visible = false;
