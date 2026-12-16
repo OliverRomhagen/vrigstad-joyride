@@ -3,9 +3,12 @@ import type { WorldPoint } from '#game/audio/place';
 import type { PlayingSound } from '#game/audio/player';
 import { StepSound } from '#game/audio/step-sound';
 import type { InputShares } from '#game/audio/voice';
+import { hop, type PlayerState, standAt } from '#game/player';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { SOUND } from '#game/sim/sounds/library';
 import { Surface } from '#world/data';
+
+const DT = 1 / 60;
 
 // a stub player: it remembers each sound it was asked for, with its inputs and its place
 function stubPlayer() {
@@ -195,5 +198,18 @@ describe('StepSound', () => {
     steps.update(you({ y: 2 }), false);
     steps.update(you({ x: -9, z: 30, landedMs: -9 }), false);
     expect(player.played).toEqual([]);
+  });
+
+  it('hears no landing when you start over where you are while in the air, after an earlier hop', () => {
+    const { player, steps } = stepsOf();
+    const p: PlayerState = { x: 20, z: 5, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0 };
+    hop(p, DT, true);
+    for (steps.update(p, false); p.y > 0; steps.update(p, false)) hop(p, DT, false);
+    expect(player.played.map(s => s.id)).toEqual([SOUND.STEP_LAND]);
+    hop(p, DT, true); // and up again
+    steps.update(p, false);
+    standAt(p, p.x, p.z); // R: back to where you are, a few cm off at most
+    steps.update(p, false);
+    expect(player.played).toHaveLength(1);
   });
 });
