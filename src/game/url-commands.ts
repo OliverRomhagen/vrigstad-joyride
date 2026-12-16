@@ -15,6 +15,7 @@ import { num } from './command-args';
 import { type Commands, reloading, UsageError } from './commands';
 import { CycleSetting, clockTime, DAWN_H, DUSK_H, SunraysSetting } from './day-cycle';
 import { DebugView } from './debug-view';
+import { SUBCOMMAND } from './macros';
 import { GPU_PARAM, GpuBackend } from './render/gpu-backend';
 import { SETTINGS, SettingKind, wordOf } from './settings.svelte';
 
@@ -129,14 +130,13 @@ function readable(search: string): string {
   }
 }
 
-/** Adds `url`: alone it lists the parameters, with `key=value` words it loads the page again with them. */
 /**
  * The commands a link's `?cmd=` lines may not run, by name, each with the subcommands that save (null: all of it): they
  * save in the player's browser, so what a link changed would outlast the visit. A setting for one visit is a URL parameter.
  */
 const SAVES_IN_BROWSER = new Map<string, readonly string[] | null>([
   ['settings', null],
-  ['macro', ['add', 'remove']],
+  ['macro', [SUBCOMMAND.ADD, SUBCOMMAND.REMOVE]],
 ]);
 
 /** Refuses a line from a link (source `url`) that would save in the player's browser: their settings or their own macros. */
@@ -150,6 +150,7 @@ export function refuseSavesFromLinks(commands: Pick<Commands, 'use'>): void {
   });
 }
 
+/** Adds `url`: alone it lists the parameters, with `key=value` words it loads the page again with them. */
 export function registerUrlCommand(commands: Pick<Commands, 'register'>, deps: UrlCommandDeps): void {
   const params = urlParams(deps.vehicleIds);
   // by the key in lower case: Tab matches `cloudq` to cloudQuality, so typing it so is taken too
