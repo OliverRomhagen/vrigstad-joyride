@@ -307,6 +307,7 @@ const raceTrack = new RaceTrackIndex(D.rc ?? [], heightfield);
 // the dirt: vertex-coloured (its ruts and apron), double-sided so the earth under a jump is seen from below, and it casts and takes shadows, which show the lip
 const trackMesh = raceTrackMesh(D.rc ?? [], { heightAt: (x, z) => raceTrack.heightAt(x, z), groundAt: (x, z) => heightfield.heightAt(x, z) }, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
 trackMesh.castShadow = trackMesh.receiveShadow = true;
+(trackMesh.material as THREE.Material).shadowSide = THREE.FrontSide;   // only the top faces go into the shadow map: both faces of a double-sided sheet would shadow itself
 scene.add(trackMesh);
 let streetIndex: StreetscapeIndex | null = null;   // the streetscape's walkable height, built further down once the buildings and trees are known
 // what people, cats and cars stand on: the road, or the curb, pavement or parking area above it

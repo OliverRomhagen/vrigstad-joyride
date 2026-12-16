@@ -129,11 +129,18 @@ export class RaceTrackIndex {
 
   /** Berms on the tight corners, a table or rollers on the straights. `base` is the loop's first sample in the index. */
   private addFeatures(base: number, n: number, tgx: number[], tgz: number[], arc: number[], total: number) {
+    // the heading change from each sample to the next, each wrapped on its own, so a window's sum never wraps at a hairpin
+    const step: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      step.push(wrapAngle(Math.atan2(tgz[j], tgx[j]) - Math.atan2(tgz[i], tgx[i])));
+    }
     const kappa: number[] = []; // turn per metre: positive turns towards the normal
     for (let i = 0; i < n; i++) {
       const a = (i - WINDOW + n) % n,
         b = (i + WINDOW) % n;
-      const turn = wrapAngle(Math.atan2(tgz[b], tgx[b]) - Math.atan2(tgz[a], tgx[a]));
+      let turn = 0;
+      for (let k = 0; k < 2 * WINDOW; k++) turn += step[(a + k) % n];
       const span = wrapDist(arc[b] - arc[a], total) || 1;
       kappa.push(turn / span);
     }
