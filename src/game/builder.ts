@@ -95,7 +95,11 @@ export function registerBuilderCommands(
     usage: 'on | off | near | move <dx> <dz> [note] | colour <#hex> [note] | save',
     help: 'pick the building nearest you, then print or save the edit that changes it',
     examples: ['build near', 'build move 2 0 moved to the plot line', 'build colour #c8a060 survey 2026', 'build save'],
-    run: a => deps.toggleMode(a[0] === 'on' ? true : a[0] === 'off' ? false : undefined),
+    run: a => {
+      if (a.length && a[0] !== 'on' && a[0] !== 'off')
+        throw new UsageError('build takes on, off, near, move, colour or save');
+      return deps.toggleMode(a[0] === 'on' ? true : a[0] === 'off' ? false : undefined);
+    },
     subcommands: {
       near: {
         help: 'select the building nearest you',
