@@ -32,7 +32,9 @@ const WINDOW = 5;
 const SAMPLE_M = 2; // process.py resamples the racing line this often (m)
 // the racing line is sampled every 2 m, so a sample reaches the track's edge when it's this close
 const REACH_M = Math.hypot(TRACK_HALF_W_M, 1);
-const APRON_REACH_M = Math.hypot(TRACK_HALF_W_M + TRACK_APRON_M, 1); // and the apron's foot
+// and its apron's foot. A stretch must reach its apron's foot before it drops out of a height lookup, or the height steps
+// there, and "every 2 m" is up to 3.6 m at Hagabanan, so this allows samples up to 4 m apart
+const APRON_REACH_M = Math.hypot(TRACK_HALF_W_M + TRACK_APRON_M, 2);
 const CELL_M = 20;
 const NO_SAMPLES: readonly number[] = []; // an empty cell, shared so a lookup allocates nothing
 
@@ -61,7 +63,7 @@ export class RaceTrackIndex {
   private readonly prevAt: number[] = [];
   private readonly bermAmp: number[] = []; // 0 to 1: how far a berm has risen at this sample, easing in and out
   private readonly launches: boolean[] = []; // true on a table's take-off ramp: the lip a car can leave the ground from
-  // the samples' bounding box, grown by REACH_M: outside it nothing is on the track, so most lookups cost four compares
+  // the samples' bounding box, grown by APRON_REACH_M: outside it nothing is on the track, so most lookups cost four compares
   private minX = Number.POSITIVE_INFINITY;
   private maxX = Number.NEGATIVE_INFINITY;
   private minZ = Number.POSITIVE_INFINITY;
@@ -92,10 +94,10 @@ export class RaceTrackIndex {
     for (let i = 0; i < n; i++) {
       this.xs.push(flat[2 * i]);
       this.zs.push(flat[2 * i + 1]);
-      this.minX = Math.min(this.minX, flat[2 * i] - REACH_M);
-      this.maxX = Math.max(this.maxX, flat[2 * i] + REACH_M);
-      this.minZ = Math.min(this.minZ, flat[2 * i + 1] - REACH_M);
-      this.maxZ = Math.max(this.maxZ, flat[2 * i + 1] + REACH_M);
+      this.minX = Math.min(this.minX, flat[2 * i] - APRON_REACH_M);
+      this.maxX = Math.max(this.maxX, flat[2 * i] + APRON_REACH_M);
+      this.minZ = Math.min(this.minZ, flat[2 * i + 1] - APRON_REACH_M);
+      this.maxZ = Math.max(this.maxZ, flat[2 * i + 1] + APRON_REACH_M);
       this.lifts.push(0);
       this.bermSide.push(0);
       this.launches.push(false);
@@ -136,11 +138,18 @@ export class RaceTrackIndex {
 
   /** Berms on the tight corners, a table or rollers on the straights. `base` is the loop's first sample in the index. */
   private addFeatures(base: number, n: number, tgx: number[], tgz: number[], arc: number[], total: number) {
+    // the heading change from each sample to the next, each wrapped on its own, so a window's sum never wraps at a hairpin
+    const step: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      step.push(wrapAngle(Math.atan2(tgz[j], tgx[j]) - Math.atan2(tgz[i], tgx[i])));
+    }
     const kappa: number[] = []; // turn per metre: positive turns towards the normal
     for (let i = 0; i < n; i++) {
       const a = (i - WINDOW + n) % n,
         b = (i + WINDOW) % n;
-      const turn = wrapAngle(Math.atan2(tgz[b], tgx[b]) - Math.atan2(tgz[a], tgx[a]));
+      let turn = 0;
+      for (let k = 0; k < 2 * WINDOW; k++) turn += step[(a + k) % n];
       const span = wrapDist(arc[b] - arc[a], total) || 1;
       kappa.push(turn / span);
     }
@@ -242,30 +251,80 @@ export class RaceTrackIndex {
     return side !== 0 && l * side > 0 ? BERM_H_M * this.bermAmp[p] * Math.min(1, Math.abs(l) / TRACK_HALF_W_M) : 0;
   }
 
+  /** The squared distance from sample `p` to (x, z) (m²). */
+  private dist2(p: number, x: number, z: number) {
+    const dx = this.xs[p] - x,
+      dz = this.zs[p] - z;
+    return dx * dx + dz * dz;
+  }
+
+  /** How far along the chord from sample `p` to `q` (x, z) lies, 0 to 1: 0 beside p or behind it, and when q is p. */
+  private alongChord(p: number, q: number, x: number, z: number) {
+    const cx = this.xs[q] - this.xs[p],
+      cz = this.zs[q] - this.zs[p];
+    return Math.min(1, Math.max(0, ((x - this.xs[p]) * cx + (z - this.zs[p]) * cz) / (cx * cx + cz * cz || 1)));
+  }
+
+  /** How far (x, z) is from the point `f` along the chord from sample `p` to `q` (m). */
+  private fromChord(p: number, q: number, f: number, x: number, z: number) {
+    return Math.hypot(x - this.xs[p] - (this.xs[q] - this.xs[p]) * f, z - this.zs[p] - (this.zs[q] - this.zs[p]) * f);
+  }
+
+  /**
+   * The rise above the dirt's base at (x, z) that the stretch of line round sample `p` makes (m): its table, roller or
+   * berm, interpolated along the chords to `p`'s neighbours, sloping to 0 across the apron.
+   */
+  private riseFrom(p: number, x: number, z: number) {
+    // the lift and the berm are interpolated along the chord to the next sample and the one to the previous, so the
+    // height is continuous: a car crossing a 2 m sample would otherwise see a step and be thrown off a table. Off the
+    // inside of a bend (x, z) lies along both chords, and the two are weighted by how far along each it is, so neither
+    // takes over at once; past the outside it lies along neither, and p alone counts
+    const next = this.nextAt[p],
+      prev = this.prevAt[p];
+    const fn = this.alongChord(p, next, x, z),
+      fp = this.alongChord(p, prev, x, z);
+    const rp = this.lifts[p] + this.bermAt(p, x, z);
+    let rise = rp,
+      // the distance out from the chords, not along p's normal: the same from either end of a chord, and at the apron's
+      // foot before p is out of reach, even past a corner's outside, so a stretch's rise is 0 by the time it stops counting
+      out = Math.hypot(x - this.xs[p], z - this.zs[p]);
+    if (fn + fp > 0) {
+      const rn = fn > 0 ? rp + (this.lifts[next] + this.bermAt(next, x, z) - rp) * fn : rp,
+        rb = fp > 0 ? rp + (this.lifts[prev] + this.bermAt(prev, x, z) - rp) * fp : rp;
+      rise = (rn * fn + rb * fp) / (fn + fp);
+      out = (this.fromChord(p, next, fn, x, z) * fn + this.fromChord(p, prev, fp, x, z) * fp) / (fn + fp);
+    }
+    const apron = Math.min(1, Math.max(0, (out - TRACK_HALF_W_M) / TRACK_APRON_M)); // 0 on the dirt, 1 at the apron's foot
+    return rise * (1 - apron);
+  }
+
   /**
    * The dirt's height at (x, z) (m): the terrain, the dirt above it, and any table, roller or berm there. On the apron
    * either side the features slope down to the terrain, as the mesh draws them, so a car leaving a table sideways rolls
    * down the earth instead of floating beside it.
+   *
+   * Where two stretches of line are within reach (the start straight beside the loop, the legs of a hairpin), each
+   * stretch's rise is taken from its own nearest sample, a sample nearer than both its neighbours, and the highest wins:
+   * one stretch's rise falls to 0 at its apron's foot, so the height never steps when (x, z) moves from one to the other,
+   * as it did when only the single nearest sample counted.
    */
   heightAt(x: number, z: number) {
+    if (x < this.minX || x > this.maxX || z < this.minZ || z > this.maxZ)
+      return this.ground.heightAt(x, z) + TRACK_LIFT_M;
     const base = this.ground.heightAt(x, z) + TRACK_LIFT_M;
-    const p = this.nearest(x, z, APRON_REACH_M);
-    if (p === null) return base;
-    // the lift and the berm are interpolated between this sample and the next along the line, so the height is
-    // continuous: a car crossing a 2 m sample would otherwise see a step and be thrown off a table
-    const t = (x - this.xs[p]) * this.nzs[p] + (z - this.zs[p]) * -this.nxs[p]; // metres along the line from this sample
-    const q = t >= 0 ? this.nextAt[p] : this.prevAt[p];
-    let rise = this.lifts[p] + this.bermAt(p, x, z);
-    if (q !== p) {
-      // how far along the chord from p to q: a half at the boundary where q becomes the nearest, from either side
-      const cx = this.xs[q] - this.xs[p],
-        cz = this.zs[q] - this.zs[p];
-      const f = ((x - this.xs[p]) * cx + (z - this.zs[p]) * cz) / (cx * cx + cz * cz || 1);
-      rise += (this.lifts[q] + this.bermAt(q, x, z) - rise) * Math.min(1, Math.max(0, f));
-    }
-    const out = Math.abs(this.outFrom(p, x, z));
-    const apron = Math.min(1, Math.max(0, (out - TRACK_HALF_W_M) / TRACK_APRON_M)); // 0 on the dirt, 1 at the apron's foot
-    return base + rise * (1 - apron);
+    const cx = Math.floor(x / CELL_M),
+      cz = Math.floor(z / CELL_M);
+    const reach2 = APRON_REACH_M * APRON_REACH_M;
+    let rise = 0;
+    for (let i = cx - 1; i <= cx + 1; i++)
+      for (let j = cz - 1; j <= cz + 1; j++)
+        for (const p of this.cells.get(this.key(i, j)) ?? NO_SAMPLES) {
+          const d = this.dist2(p, x, z);
+          if (d > reach2 || d > this.dist2(this.nextAt[p], x, z) || d > this.dist2(this.prevAt[p], x, z)) continue;
+          const r = this.riseFrom(p, x, z);
+          if (r > rise) rise = r;
+        }
+    return base + rise;
   }
 
   /** True on a take-off lip, where a car can leave the ground (#117 part 3). */
@@ -276,6 +335,7 @@ export class RaceTrackIndex {
 
   /** The height of the dirt or its apron at (x, z), or null away from the track. */
   surfaceAt(x: number, z: number) {
+    if (x < this.minX || x > this.maxX || z < this.minZ || z > this.maxZ) return null;
     return this.nearest(x, z, APRON_REACH_M) === null ? null : this.heightAt(x, z);
   }
 }

@@ -58,6 +58,7 @@ export interface GameLoopDeps {
   collide(o: Point, r: number): unknown;
   groundAt(x: number, z: number): number;
   drive: Fleet['drive'];
+  spaceBrakes: Fleet['spaceBrakes']; // whether Space brakes the car you drive, or slides or hops a bike
   updateTraffic: Fleet['updateTraffic'];
   pruneCars(T: Point): void; // takes away the cars left far behind (#70)
   knockedOut(): void;
@@ -341,7 +342,7 @@ export class GameLoop {
     const jump = game.jumpQ;
     game.jumpQ = false;
     if (game.inCar && game.pcar) {
-      g.drive(game.pcar, my, mx, !!keys.brake, dt, true);
+      g.drive(game.pcar, my, mx, g.spaceBrakes(game.pcar, !!keys.brake, mx), dt, true); // on the motocross Space slides or hops (cars.ts)
       ride(player, game.pcar);
       player.emote = null;
       this.hold.car = this.stood = this.left = null;

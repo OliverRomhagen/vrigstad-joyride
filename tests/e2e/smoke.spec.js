@@ -32,6 +32,22 @@ const keysNow = (page, events) =>
   }, events);
 
 // From Start, walks to the parked car next to Torget (the Volvo 240, or the model `?vehicle=` picks) and gets in.
+// Starts the game standing on the motocross bike parked by Torget (#299) and gets on it with E. The bike parks on the
+// first spot by Torget clear of every car, so this asks where, then starts there.
+async function getOnBike(page) {
+  await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+  await page.goto('/play/');
+  await expectWebGL(page);
+  const { bike } = await state(page);
+  expect(bike).not.toBeNull();
+  await page.goto(`/play/?at=${bike.x},${bike.z},0,0`);
+  await expectWebGL(page);
+  await page.locator('#go').click();
+  await expect.poll(async () => (await state(page)).near, { timeout: 60000 }).not.toBeNull();
+  await page.keyboard.press('KeyE');
+  await expect.poll(async () => (await state(page)).car).toBe('crosser');
+}
+
 async function getInParkedCar(page, name = 'Volvo 240') {
   // With the camera as Start leaves it, the parked Volvo is about 7 m to the player's right.
   // Release D as soon as any car is in reach, so a slow runner can't walk past it between polls.
@@ -195,6 +211,42 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('gets on the motocross bike parked by Torget with E, and off again (#299)', async ({ page }, testInfo) => {
+    const errors = watchErrors(page);
+    // E gets on it, standing still lets you off again
+    await getOnBike(page);
+    // it wears the Husqvarna's model, not the procedural bike
+    await expect
+      .poll(async () => (await state(page)).activeVehicle, { timeout: 60000 })
+      .toMatchObject({ id: 'husqvarna-250cr', detailed: true });
+    await page.screenshot({ path: testInfo.outputPath('game-motocross.png') });
+    await page.keyboard.press('KeyE');
+    await expect.poll(async () => (await state(page)).inCar).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  test('rides the motocross bike in your own body, and Space hops it (#299)', async ({ page }) => {
+    const errors = watchErrors(page);
+    await getOnBike(page);
+    // your body hops on and sits on it (render/bike-rider.ts), whichever of its models shows
+    await expect.poll(async () => (await state(page)).rider.mode).toBe('ride');
+    await page.keyboard.press('Space');
+    await expect.poll(async () => (await state(page)).rider.air, { timeout: 5000, intervals: [16] }).toBe(true);
+    await expect.poll(async () => (await state(page)).rider.air).toBe(false);
+    // Shift and the throttle lift the front wheel; S brings it to a stop to get off
+    await page.keyboard.down('ShiftLeft');
+    await page.keyboard.down('KeyW');
+    await expect.poll(async () => (await state(page)).rider.wheelie, { timeout: 10000 }).toBeGreaterThan(0.3);
+    await page.keyboard.up('KeyW');
+    await page.keyboard.up('ShiftLeft');
+    await page.keyboard.down('KeyS');
+    await expect.poll(async () => Math.abs((await state(page)).speed), { intervals: [16] }).toBeLessThan(2);
+    await page.keyboard.up('KeyS');
+    await page.keyboard.press('KeyE');
+    await expect.poll(async () => (await state(page)).rider.mode).not.toBe('ride');
+    expect(errors).toEqual([]);
+  });
+
   test('places street lamps, benches and bins, and hedges, fences and walls round the plots, also in the debug view', async ({
     page,
   }, testInfo) => {
@@ -283,22 +335,38 @@ test.describe('game (index.html)', () => {
       expect(errors).toEqual([]);
     });
 
-  test("V puts the camera in the driver's seat, with ?lab=cockpit (#473)", async ({ page }, testInfo) => {
+  test("V or zooming in puts the camera in the driver's seat, and the old ?lab=cockpit is ignored (#473)", async ({
+    page,
+  }, testInfo) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
-    await page.goto('/play/?lab=cockpit');
+    await page.goto('/play/?lab=cockpit'); // the retired flag: the driver's view is on for everyone, with or without it
     await expectWebGL(page);
     await page.locator('#go').click();
     await expect(page.locator('#p-view')).toBeHidden();
     await page.keyboard.press('KeyV'); // on foot must not arm the next car's view
     await getInParkedCar(page);
     await expect(page.locator('#p-view')).toHaveJSProperty('hidden', false);
-    expect(await state(page)).toMatchObject({ lab: ['cockpit'], cockpit: false }); // behind the car until you press V
+    expect(await state(page)).toMatchObject({ lab: [], cockpit: false }); // behind the car until you press V
+    await expect(page.locator('#prompt')).toContainText('Driver’s seat'); // the hint beside "Get out"
     await page.keyboard.press('KeyV');
     await expect.poll(async () => (await state(page)).cockpit).toBe(true);
+    await expect(page.locator('#prompt')).toContainText('Behind the car');
     await frames(page, 3);
     await page.screenshot({ path: testInfo.outputPath('cockpit.png') });
     await page.keyboard.press('KeyV');
+    await expect.poll(async () => (await state(page)).cockpit).toBe(false);
+    // the wheel towards you: closer, to the closest camera and then into the seat, for as long as it takes
+    await page.mouse.move(320, 180);
+    await expect
+      .poll(async () => {
+        if ((await state(page)).cockpit) return true;
+        await page.mouse.wheel(0, -300);
+        await frames(page, 1);
+        return false;
+      })
+      .toBe(true);
+    await page.mouse.wheel(0, 300); // away from you: back behind the car
     await expect.poll(async () => (await state(page)).cockpit).toBe(false);
     await page.keyboard.press('KeyE');
     await expect.poll(async () => (await state(page)).inCar).toBe(false);
@@ -374,7 +442,13 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#intro')).toBeHidden();
     expect(await state(page)).toMatchObject({ started: true, styled: true }); // cel-shaded with no flag (#206)
     // Start's own click makes the audio context and is the first sound: nothing hears it here, so the hook says it started
-    await expect.poll(async () => (await state(page)).sound).toMatchObject({ context: 'running', started: 1 });
+    await expect.poll(async () => (await state(page)).sound).toMatchObject({ context: 'running' });
+    // the place's own sound starts with the game: at Torget, the wind past the houses (#131). Torget's start reads about
+    // half built up, so the wind's presence there is about 0.19, well over its 0.04 start
+    await expect.poll(async () => (await state(page)).sound.ambience.playing).toContain('ambience-wind');
+    // and Start's click is the only other sound started: a doubled click would show here
+    const { started, ambience } = (await state(page)).sound;
+    expect(started - ambience.playing.length).toBe(1);
     await expect(page.locator('#toast')).toContainText('Find a car'); // only Start shows this
     await expect(page.locator('#sign')).toBeVisible();
     await expect(page.locator('#street')).toContainText('Torget');
@@ -608,6 +682,8 @@ test.describe('game (index.html)', () => {
         return Math.hypot(s.x - from.x, s.z - from.z);
       })
       .toBeGreaterThan(1);
+    // and your feet are heard on Torget's paving (#1411)
+    await expect.poll(async () => (await state(page)).sound.steps).toBeGreaterThan(0);
     await page.keyboard.up('KeyW');
     await page.keyboard.press('KeyR'); // back to the spawn point at Torget
 
@@ -617,8 +693,14 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#dmg')).toHaveAttribute('aria-valuenow', '0'); // the car's damage bar, empty
     const s = await state(page);
     expect(s).toMatchObject({ inCar: true, car: 'volvo', carDmg: 0 });
-    // its engine is running: the one voice that plays on, where the menus' clicks are over in a moment (#580)
-    await expect.poll(async () => (await state(page)).sound.voices).toBe(1);
+    // its engine is running: the one voice that plays on besides the place's own beds, where the menus' clicks are over
+    // in a moment (#580)
+    await expect
+      .poll(async () => {
+        const { voices, ambience } = (await state(page)).sound;
+        return voices - ambience.playing.length;
+      })
+      .toBe(1);
     // a neighbour sees a parked car taken on rnd() < 0.35, so whether this one does depends on how many rolls the world
     // took before it: any change to world generation can flip it (AGENTS.md rule 5). A carjack would be a star for
     // sure, but getInVolvo already made sure the car was a parked one.

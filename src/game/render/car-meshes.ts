@@ -36,7 +36,11 @@ const WET_SINK_M = 0.55; // how deep a car in water sits: its wheels on the bed
 
 const _f = new THREE.Vector3(),
   _r = new THREE.Vector3(),
-  _m = new THREE.Matrix4();
+  _m = new THREE.Matrix4(),
+  _undo = new THREE.Quaternion(),
+  _shift = new THREE.Vector3();
+const BIKE_BLOB_W_M = 1.2, // a two-wheeler's blob shadow: about its own width and length, not a car's (#299)
+  BIKE_BLOB_L_M = 2.5;
 const IDENTITY = new THREE.Matrix4(); // the procedural shell is already in the body's frame
 
 /** A car with its meshes: `mesh` is placed on the ground, and `body`, the procedural one, rolls on its springs inside it. */
@@ -63,6 +67,8 @@ export interface CarMeshesDeps {
   vehicleVisuals: VehicleVisuals;
   bodyMotion: BodyMotion;
   repainted(c: RenderedCar): void; // after a respray or a decal: the driver's view clips the new paint and decal (Cockpit.reclip)
+  /** The motocross bike's flight and lean (render/bike-rider.ts): how high off the ground to draw a car (m), and how to turn it in its frame. */
+  bike?: { lift(c: Car): number; tilt(c: Car): THREE.Quaternion | null; shift(c: Car): THREE.Vector3 | null };
 }
 
 /** Makes, places and disposes the meshes of every car. It never adds a car to the list or removes one: the Fleet does (#297). */
@@ -74,6 +80,9 @@ export class CarMeshes {
   // hidden one costs no draw call, so only cars braking, backing, wrecked or driving in the dark pay one
   private readonly rearLamps = new Map<Car, THREE.Mesh>();
   private readonly headLamps = new Map<Car, THREE.Mesh>();
+  // a two-wheeler's blob shadow, and how high it sits in the bike's frame: placeCar lays it flat on the ground under the
+  // wheels however the bike leans or flies (#299), as loop.ts does a person's
+  private readonly bikeBlobs = new Map<Car, { blob: THREE.Mesh; y: number }>();
 
   constructor(g: CarMeshesDeps) {
     this.g = g;
@@ -94,13 +103,36 @@ export class CarMeshes {
     _m.makeBasis(_r, n, _f.negate());
     c.mesh.quaternion.setFromRotationMatrix(_m);
     c.mesh.position.set(at.x, this.rideY(c, at), at.z);
+    const tilt = this.g.bike?.tilt(c),
+      shift = tilt && this.g.bike!.shift(c); // in the car's frame before the tilt: a wheelie keeps its rear tyre down
+    if (shift) c.mesh.position.add(_shift.copy(shift).applyQuaternion(c.mesh.quaternion));
+    if (tilt) c.mesh.quaternion.multiply(tilt);
+    const shadow = this.bikeBlobs.get(c);
+    if (shadow && tilt) {
+      // undo the lean, the wheelie's shift and the lift, so it lies flat on the ground, and shrink it as the bike flies
+      const lift = this.g.bike!.lift(c);
+      _undo.copy(tilt).invert();
+      shadow.blob.quaternion.copy(_undo);
+      shadow.blob.position.set(0, shadow.y - lift, 0);
+      if (shift) shadow.blob.position.sub(shift);
+      shadow.blob.position.applyQuaternion(_undo);
+      const k = 1 / (1 + lift);
+      shadow.blob.scale.set(BIKE_BLOB_W_M * k, 1, BIKE_BLOB_L_M * k); // blob() sizes it by its scale
+    }
     const look = this.looks.get(c);
     if (look && (look.paint !== c.color || look.decal !== c.decal)) this.repaint(c, look);
     if (wheels) vehicleVisuals.sync(c, at);
   }
-  /** How high the car's mesh sits at `at` (m): on the ground, sunk into water, or in the air off a lip (c.air, #117 part 3). */
+  /**
+   * How high the car's mesh sits at `at` (m): on the ground, or sunk into water, a bike in the air above that, and in the
+   * air off a lip (c.air, #117 part 3).
+   */
   rideY(c: RenderedCar, at: Readonly<Pose> = c) {
-    return this.g.groundAt(at.x, at.z) - (c.wet ? WET_SINK_M : 0) + c.air;
+    return this.groundY(c, at) + (this.g.bike?.lift(c) ?? 0) + c.air;
+  }
+  /** Where the car's wheels touch at `at` (m): the ground, or under the water's surface. */
+  groundY(c: RenderedCar, at: Readonly<Pose> = c) {
+    return this.g.groundAt(at.x, at.z) - (c.wet ? WET_SINK_M : 0);
   }
   // a respray: the procedural body's geometry carries its paint (cached by type and colour, so the old one isn't disposed), the model its materials
   // the decal is projected onto the procedural body's painted shell, and hung on it, so it rolls with it; the model gets its own
@@ -164,7 +196,9 @@ export class CarMeshes {
       mesh = new THREE.Group();
     fallback.castShadow = true;
     mesh.add(fallback);
-    blob(mesh, 2.8, 5.8); // the fallback sits apart from the blob, so it can roll on its springs
+    // the fallback sits apart from the blob, so it can roll on its springs
+    const shadow = T.twoWheel ? blob(mesh, BIKE_BLOB_W_M, BIKE_BLOB_L_M) : blob(mesh, 2.8, 5.8);
+    if (T.twoWheel) this.bikeBlobs.set(car, { blob: shadow, y: shadow.position.y });
     if (type === 'polis') {
       const bar = new THREE.Mesh(barGeo, barMat);
       bar.position.set(0, 1.62, 0.2);
@@ -187,6 +221,7 @@ export class CarMeshes {
     this.looks.delete(c);
     this.rearLamps.delete(c); // its meshes go with the car's; the geometry and materials are shared
     this.headLamps.delete(c);
+    this.bikeBlobs.delete(c);
     bodyMotion.remove(c);
     scene.remove(c.mesh);
   }
