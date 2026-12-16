@@ -90,6 +90,11 @@ import { installTestHook } from './test-hook';
 import { esc, MenuPlate, menuOwnsKey, menuSharesKey } from './menu';
 import { PanelId, Panels } from './panels.svelte';
 import { PauseMenu, pauseWhenHidden } from './pause-menu';
+import { isMenuTab, MenuTab } from './menu-tab';
+import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
+import SettingsIcon from '@lucide/svelte/icons/settings';
+import CircleQuestionMark from '@lucide/svelte/icons/circle-question-mark';
+import Info from '@lucide/svelte/icons/info';
 import { Settings, SETTINGS } from './settings.svelte';
 import { Mixer } from './audio/mixer.svelte';
 import { DoorSound } from './audio/door-sound';
@@ -663,12 +668,30 @@ fleet.registerCommands(commands, CIVILIAN_CAR_TYPES, paintsByName([...CIVILIAN_C
 debugOverlay?.registerCommands(commands);
 registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(dayClock, sky)); streetLights.land(lightLevel(dayClock, lightsMode), game.clockS); });   // time <hour>: the lamps land lit or dark at once, as a paused game's lamps can't strike
 
-// ---------- pause menu: Esc or the Menu button stops the game and shows the settings (src/game/pause-menu.ts) ----------
-const pause = new PauseMenu({ root: $('pause'), canvas, behind: [$('ui'), $('kmenu')], game, get input() { return input; }, panels });
+// ---------- the menu: Esc or the Menu button stops the game and shows its tabs (src/game/pause-menu.ts, #1471) ----------
+const pause = new PauseMenu({ root: $('pause'), tabsEl: $('menu-tabs'), panelsEl: $('menu-panels'), canvas, behind: [$('ui'), $('kmenu')], game, get input() { return input; }, panels, storage: () => localStorage });
+// Play: Resume, back to Torget, and the counts that left the HUD; on touch the Pets plate too, closing the menu as it opens the pets
+pause.addTab({ id: MenuTab.PLAY, title: 'Play', icon: Gamepad2, mount: el => {
+  el.innerHTML = '<button type="button" id="resume">Resume</button><button type="button" class="menu-action" id="to-torget">Back to Torget<kbd>R</kbd></button>';
+  el.querySelector('#to-torget')!.addEventListener('click', () => { pause.resume(); actions.backToTorget(); });
+  el.append($('count'), $('triss'), $('treats'));
+  if (coarse) { el.append($('pets')); el.addEventListener('click', e => { if (e.target instanceof Element && e.target.closest('#pets')) pause.resume(); }, { capture: true }); }
+  return undefined;
+} });
+pause.addTab({ id: MenuTab.SETTINGS, title: 'Settings', icon: SettingsIcon, mount: el => { mount(SettingsPanel, { target: el, props: { settings, reload: () => location.reload() } }); return undefined; } });
+// Help: the intro card's controls, the one list of them; #1472 reads them from the input in use and links to the wiki
+pause.addTab({ id: MenuTab.HELP, title: 'Help', icon: CircleQuestionMark, mount: el => { el.append($('card').querySelector('dl')!.cloneNode(true)); return undefined; } });
+// About: what it is drawn with and the build, then the intro card's credits and map attribution
+pause.addTab({ id: MenuTab.ABOUT, title: 'About', icon: Info, mount: el => {
+  const about = el.appendChild(document.createElement('div'));
+  about.id = 'pause-about';
+  mount(AboutPanel, { target: about, props: { renderer: drawnWith, build: __BUILD__ } });
+  el.append($('card').querySelector('.fine')!.cloneNode(true));
+  return undefined;
+} });
+$('build').textContent = __BUILD__;
 // The map already pauses the game; opening the pause menu under it would make closing the map lock the mouse over the menu.
-pauseWhenHidden(document, { open: () => { if (!mapOverlay.open && !inventoryScreen.isOpen) pause.open(); } });   // the map and the bag pause the game already; a pause menu over them would resume it under them
-mount(SettingsPanel, { target: $('pause-settings'), props: { settings, reload: () => location.reload() } });
-mount(AboutPanel, { target: $('pause-about'), props: { renderer: drawnWith, build: __BUILD__ } });
+pauseWhenHidden(document, { open: (lockLost, tab) => { if (!mapOverlay.open && !inventoryScreen.isOpen) pause.open(lockLost, tab); } });   // the map and the bag pause the game already; a pause menu over them would resume it under them
 $('menu').addEventListener('click', () => pause.open());
 
 // ---------- sound: the library's patches played as Web Audio (src/game/audio/, #580) ----------
@@ -805,9 +828,12 @@ loop.addStepUpdate(dt => { yardDogMesh.remember(); if (game.started) yardDog.upd
 loop.addFrameUpdate(yardDogMesh.draw);
 let bikeDrawnS = 0;   // the bike flies by the game's drawn time, so it stops in the air while paused
 loop.addFrameUpdate(() => { const now = loop.drawnS, dt = clamp(now - bikeDrawnS, 0, 0.1); bikeDrawnS = now; bikeRider.frame(dt, loop.cameraTarget); });
-$('go').addEventListener('click', loop.startGame);
+// ?menu=settings opens the menu on that tab once Start is pressed (#1471), for links, screenshots and the smoke tests
+const menuAtStart = new URLSearchParams(location.search).get('menu');
+function startGame(e: MouseEvent) { loop.startGame(e); if (isMenuTab(menuAtStart)) pause.open(false, menuAtStart); }
+$('go').addEventListener('click', startGame);
 commands.use((_call, next) => { try { return next(); } finally { loop.redraw(); } });   // a command run while paused shows what it changed (time, go, car, tp, …)
-if (startTap) loop.startGame(startTap);
+if (startTap) startGame(startTap);
 // ---------- capture hook: with ?capture, the game's internals for the teaser and poster rig (src/game/capture-hook.ts, tools/trailer) ----------
 // before the first frame, so the rig's camera is in place for it
 installCaptureHook({ THREE, renderer, camera, game, view, player, cameraTarget: () => loop.cameraTarget, cars, keys: input.keys, joy: input.joy, D, R, nodes: roads.junctions, nodeKey, driveable: roads.driveable, hAt,
@@ -886,7 +912,7 @@ loop.addFrameUpdate(() => stepSound.update(game.inCar ? null : player, game.paus
 loop.start();
 
 // ---------- test hook: read-only state for the smoke tests (src/game/test-hook.ts) ----------
-installTestHook({ game, view, player, health, cars, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get styled() { return loop.styled; }, get cockpit() { return cockpit.inside; }, get rider() { return bikeRider.state; }, get firstPerson() { return firstPerson.on; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: gpu ? gpu.backend : null, get sound() { return { ...sounds.state, walls: wallsNow, ambience: ambienceSound.state, steps: stepSound.heard }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
+installTestHook({ game, view, player, health, cars, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get menuTab() { return pause.tab; }, get styled() { return loop.styled; }, get cockpit() { return cockpit.inside; }, get rider() { return bikeRider.state; }, get firstPerson() { return firstPerson.on; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: gpu ? gpu.backend : null, get sound() { return { ...sounds.state, walls: wallsNow, ambience: ambienceSound.state, steps: stepSound.heard }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
   vehicleVisuals: { state: c => vehicleVisuals.state(meshed(c)) }, crackShown: c => carDamage.crackShown(meshed(c)), bodyMotion: { state: c => bodyMotion.state(meshed(c)) }, skyDome, street, debugStreetscape: DEBUG_STREETSCAPE, bridges: { index: bridges, draw: bridgeMeshes, groundAt }, furniture, vegetation, water: { bodies: waterBodies, surface: waterLook.surface, props: waterLook.props, shore, terrainTriangles: terrainMesh.triangles, refinedCells: heightfield.refinedCells, buildMs: waterCutMs + waterMeshMs, inWater, hAt }, debugFurniture: DEBUG_FURNITURE, plots, debugPlots: DEBUG_PLOTS, nearestCar,
   get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; } }, dog: yardDog.dog, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, get windows() { return litWindows.count; }, get windowsShown() { return litWindows.shown; }, get windowCones() { return windowSpill.count; }, beams: { get front() { return carBeams.front; }, get rear() { return carBeams.rear; } }, get headlight() { return carHeadlight.on; }, street: streetLights }, sunStreaks });
 })();
