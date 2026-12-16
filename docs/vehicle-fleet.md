@@ -116,6 +116,21 @@ wheels (0.6705 m radius, the rear 0.868 m) spin by their own `frontRadius`; its 
 registry's `bakedPaint` keeps it from being recoloured. Skroten's wrecked tractor keeps
 the procedural shape.
 
+## The motocross bike
+
+`husqvarna-250cr.glb`, the `crosser`'s model (#299), is not one of the authored fleet either: it is the repository's own,
+under its LICENSE, written by `python3 tools/vehicles/husqvarna_250cr.py` (standard library only, no Blender). It is
+built to the 1983 brochure (wheelbase 1480 mm, length 2180, height 1240, seat 1100, clearance 360, 21"/18" wheels, 29°
+rake); the script fails if the length or height drift more than 15 mm, and reports whether the fork, bars, fender and
+front wheel clear the tank, frame and exhaust from −40° to +40° of steering (`--debug` lists what touches at rest).
+
+Nodes: `body`; `steering` (fork, bars, fender, plate), whose origin is on the steering axis, with the front wheel
+`wheel_fl` inside it; and the rear wheel `wheel_rl`. The game names four wheels, so `wheel_fr` and `wheel_rr` are empty
+nodes on the same hubs. A model with a `steering` node turns it about its registry `rakeDeg` axis, and the wheels
+inside it with it, rather than turning each front wheel about the vertical. The livery is modelled part by part, so it
+is `bakedPaint`, and it has no lamps (`hasLamps`). Compressed without simplification (`-vp 16 -vn 10 -vpf`): 12,440
+triangles in 127 kB.
+
 ## Compression
 
 `gltfpack` is pinned to 1.3.0 in the dev dependencies. The runtime uses the

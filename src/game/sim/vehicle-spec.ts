@@ -2,7 +2,7 @@
 // render/vehicle-registry.ts can override parts of it. Pure data and functions, no three.js.
 import type { Handling } from './handling';
 
-export type CarType = 'volvo' | 'saab' | 'epa' | 'traktor' | 'polis';
+export type CarType = 'volvo' | 'saab' | 'epa' | 'traktor' | 'polis' | 'crosser';
 
 export type Suspension = {
   /** Natural frequency of the springs in Hz; lower is softer and floatier. */
@@ -51,6 +51,10 @@ export type VehicleSpec = {
   tyresM?: TyresM;
   /** How the body moves on its springs; only rendering reads it. */
   suspension: Suspension;
+  /** A two-wheeler (#299): it has no glass to crack, its rider is drawn on it, and Space slides it rather than braking. */
+  twoWheel?: true;
+  /** How it drifts, where not as a car (DRIVING): the most its nose points off its line (rad), and how much faster than gripping it swings. */
+  drift?: { maxSlipRad: number; yaw: number };
 };
 
 // Wheelbase and rear axle are where the procedural model draws its wheels, and length and width its body (render/models.ts;
@@ -129,6 +133,35 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
       maxPitchRad: 0.05,
       heavePerAcc: 0.005,
       maxHeaveM: 0.07,
+    },
+  },
+  // A two-wheeler (#299): the same kinematic model as a car, rendered as a bike with its rider. Short wheelbase, quick
+  // response, and it keeps most of its speed off the road. It drifts less sideways than a car (`drift`), and it has no
+  // roof to stand on.
+  crosser: {
+    name: 'Motocross',
+    twoWheel: true,
+    drift: { maxSlipRad: 0.55, yaw: 1.35 }, // the rear steps out, a bike's length short of a car's sideways slide
+    max: 25,
+    acc: 8.5,
+    off: 0.95,
+    cols: ['#2b2f3a', '#1d4f9c', '#f2f2f0'], // charcoal, blue and white: none near a workshop paint (paint-jobs.ts)
+    lengthM: 2.1,
+    widthM: 0.8,
+    deckM: 0,
+    roofM: 0,
+    roofRearM: 0,
+    roofFrontM: 0,
+    handling: { wheelbaseM: 1.48, rearAxleM: 0.74, steerResponseS: 0.06, throttleResponseS: 0.1 },
+    suspension: {
+      freqHz: 1.4,
+      damping: 0.45,
+      rollPerAcc: 0.004,
+      maxRollRad: 0.2,
+      pitchPerAcc: 0.004,
+      maxPitchRad: 0.12,
+      heavePerAcc: 0.006,
+      maxHeaveM: 0.1,
     },
   },
   traktor: {
