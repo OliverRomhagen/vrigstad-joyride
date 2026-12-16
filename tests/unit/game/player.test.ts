@@ -196,8 +196,10 @@ describe('player', () => {
   it('stands you on the ground, out of a jump', () => {
     const p = you();
     hop(p, 0.1, true);
+    while (p.y > 0) hop(p, 0.1, false);
+    hop(p, 0.1, true);
     standAt(p, 5, 6);
-    expect(p).toMatchObject({ x: 5, z: 6, y: 0, vy: 0 });
+    expect(p).toMatchObject({ x: 5, z: 6, y: 0, vy: 0, landedMs: 0 });
   });
 });
 
