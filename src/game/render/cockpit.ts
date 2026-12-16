@@ -4,6 +4,7 @@
 // between the windscreen and the rear window; the interior builds the cabin's frame there. Reads the car and the view, never changes them.
 import * as THREE from 'three';
 import type { GameState, ViewState } from '#game/state';
+import { col } from '#world/three-legacy';
 import type { RenderedCar } from './car-meshes';
 import { DECAL_NODE } from './paint-decals';
 import { BODY_NODE, COCKPIT_NODE, isPaintedPanel, STAND_IN_FLAG } from './vehicle-registry';
@@ -51,10 +52,11 @@ const DIALS_W_M = 0.36;
 /** a needle sweeps this far from its rest, from lower left to lower right (rad) */
 const NEEDLE_SWEEP_RAD = (270 * Math.PI) / 180;
 
-const DASH = '#141516';
-const SEAT = '#3b3530';
-const HEADLINER = '#b9b3a6';
-const PILLAR = '#1d1f20';
+// What the first, raw values drew as (#141516 for the dash), so the look stayed: the darker ones hide the wheel's shape
+const DASH = '#4f5153';
+const SEAT = '#847e78';
+const HEADLINER = '#dddad3';
+const PILLAR = '#5f6263';
 
 const _q = new THREE.Quaternion();
 const _e = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -205,7 +207,7 @@ function drawDials(ctx: CanvasRenderingContext2D, kmh: number, turbo: number, ho
  */
 function buildInterior(cabin: Cabin, eye: THREE.Vector3, doc: Pick<Document, 'createElement'>) {
   const { halfW, belt, roof, front, rear } = cabin;
-  const lit = [DASH, SEAT, HEADLINER, PILLAR].map(c => new THREE.MeshLambertMaterial({ color: c }));
+  const lit = [DASH, SEAT, HEADLINER, PILLAR].map(c => new THREE.MeshLambertMaterial({ color: col(c) }));
   const [dash, seat, headliner, pillar] = lit;
   const canvas = doc.createElement('canvas');
   canvas.width = DIALS_W_PX;
