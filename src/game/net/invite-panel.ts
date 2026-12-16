@@ -1,4 +1,4 @@
-// Multiplayer prototype (lab: multiplayer, docs/multiplayer.md): the panel for a connector that joins by codes the
+// Multiplayer prototype (lab: multiplayer, the design in #1457): the panel for a connector that joins by codes the
 // players pass each other by hand (the webrtc one). The panel is src/game/ui/InvitePanel.svelte, and the steps of the
 // swap it shows are in ./invite-swap.svelte.ts. Page code: it mounts the panel over the game.
 import { mount } from 'svelte';

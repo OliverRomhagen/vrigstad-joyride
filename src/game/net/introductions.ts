@@ -1,4 +1,4 @@
-// Multiplayer prototype (lab: multiplayer, docs/multiplayer.md): players introduce each other over the links they
+// Multiplayer prototype (lab: multiplayer, the design in #1457): players introduce each other over the links they
 // already have, so a friend invited by one player meets the whole room without swapping codes with each of them.
 // Whenever a link opens, both ends tell every player they are linked to who they are linked to (a roster). A player
 // who hears of someone they have no link to, and whose id is the lower of the two, offers them a link, through the

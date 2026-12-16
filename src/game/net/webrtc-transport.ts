@@ -1,4 +1,4 @@
-// Multiplayer prototype (lab: multiplayer, docs/multiplayer.md): the webrtc connector. Two browsers talk straight to
+// Multiplayer prototype (lab: multiplayer, the design in #1457): the webrtc connector. Two browsers talk straight to
 // each other, with no server of ours in between. To find each other they need to swap a description of how to be
 // reached; here the players carry it by hand, as a code one pastes to the other and a reply code back.
 // Page code: it uses RTCPeerConnection.
@@ -88,7 +88,8 @@ async function unpack(code: string, type: Signal['type']): Promise<Signal> {
   } catch {
     throw wrong;
   }
-  const isStr = (v: unknown) => typeof v === 'string' && v.length < 80;
+  // non-empty, as introductions.ts wants every id in a roster: one empty id would spoil every roster this player sends
+  const isStr = (v: unknown) => typeof v === 'string' && v.length > 0 && v.length < 80;
   if (!s || !isStr(s.from) || !isStr(s.invite) || s.type !== type || typeof s.sdp !== 'string') throw wrong;
   if (s.build !== __BUILD__)
     throw new Error('That code is from another version of the game. Both of you reload the page, then start again.');

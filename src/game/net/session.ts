@@ -1,4 +1,4 @@
-// Multiplayer prototype (lab: multiplayer, docs/multiplayer.md): the session. It sends this player's snapshots over
+// Multiplayer prototype (lab: multiplayer, the design in #1457): the session. It sends this player's snapshots over
 // a transport, draws the others' a little in the past, and keeps the shared cars. A room has a host (#732), who
 // settles who drives which car and where cars nobody drives stand; every other player is a guest. It knows the
 // game's messages and nothing of how they travel, so any connector can carry it. No three.js or DOM here.
@@ -86,7 +86,11 @@ const isSnap = (s: Snapshot) =>
 const isResting = (r: RestingCar) =>
   isPose(r) && isStr(r.id) && typeof r.gone === 'boolean' && isDmg(r.dmg) && isLook(r.look);
 const isEnter = (e: Enter) => isPose(e) && isSeq(e.seq) && isRef(e.car);
-const isExit = (x: Exit) => !!x && isSeq(x.seq) && (x.rest === null || isResting(x.rest));
+const isExit = (x: Exit) =>
+  !!x &&
+  isSeq(x.seq) &&
+  (x.rest === null || isResting(x.rest)) &&
+  (x.replacement === undefined || isResting(x.replacement));
 const isPairs = (v: unknown, second: (v: unknown) => boolean) =>
   Array.isArray(v) &&
   v.length <= MAX_CARS &&
@@ -222,8 +226,12 @@ export class Session {
     let delay = Infinity;
     for (const d of delays) delay = Math.min(delay, d.ms);
     peer.delay = delay;
-    if (snap.t > peer.buffer.newest) peer.at = { x: snap.x, z: snap.z };
+    const newer = snap.t > peer.buffer.newest;
+    if (newer) peer.at = { x: snap.x, z: snap.z };
     peer.buffer.push(snap);
+    // a guest's requests for cars that waited for where they are
+    if (newer && this.hosting && this.hostByPeer.get(from) === this.g.transport.me)
+      this.cars.seen(from, peer.at, clock <= (this.handoverUntil.get(from) ?? -Infinity));
   }
 
   // the player is gone from the room

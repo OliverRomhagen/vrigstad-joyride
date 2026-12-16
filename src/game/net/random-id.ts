@@ -1,4 +1,4 @@
-// Multiplayer prototype (lab: multiplayer, docs/multiplayer.md): ids for players and invites, which nobody may guess.
+// Multiplayer prototype (lab: multiplayer, the design in #1457): ids for players and invites, which nobody may guess.
 // Page code: it uses the browser's crypto.
 
 const ID_BYTES = 16; // as many random bits as a UUID's, and a few more

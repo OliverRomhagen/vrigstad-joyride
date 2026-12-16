@@ -431,9 +431,13 @@ export class Fleet {
    * Replaces `sold` with a car parked on a street at least SPAWN_AWAY_M from `farFrom`, out of sight, so Skroten's sales don't empty
    * the village. A car the car command made gets none, nor does traffic you took (see replaceTaken).
    */
-  replaceSold(sold: Car, farFrom: Point) {
-    if (this.noReplacement.has(sold)) return;
-    for (let tries = 0; tries < PARK_AWAY_TRIES; tries++) if (this.parkOne(farFrom)) return;
+  replaceSold(sold: Car, farFrom: Point): Car | null {
+    if (this.noReplacement.has(sold)) return null;
+    for (let tries = 0; tries < PARK_AWAY_TRIES; tries++) {
+      const c = this.parkOne(farFrom);
+      if (c) return c;
+    }
+    return null;
   }
   // no car within SPAWN_CLEAR_M of (x, z), so a new one there doesn't stand inside it
   private isClear(x: number, z: number) {
@@ -448,8 +452,8 @@ export class Fleet {
     });
     return on;
   }
-  // one try at a kerbside spot; with farFrom, only one at least SPAWN_AWAY_M from it
-  private parkOne(farFrom: Point | null): boolean {
+  // one try at a kerbside spot, the car parked there or null; with farFrom, only one at least SPAWN_AWAY_M from it
+  private parkOne(farFrom: Point | null): Car | null {
     const {
       rnd,
       pick,
@@ -460,26 +464,25 @@ export class Fleet {
       canPark,
     } = this.g;
     const r = pick(R);
-    if (r.c !== 2 && r.c !== 3) return false;
+    if (r.c !== 2 && r.c !== 3) return null;
     const i = 1 + Math.floor(rnd() * (r.p.length - 1)),
       a = r.p[i - 1],
       b = r.p[i],
       L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (L < 6) return false;
+    if (L < 6) return null;
     const t = rnd(),
       dx = (b[0] - a[0]) / L,
       dz = (b[1] - a[1]) / L,
       side = rnd() < 0.5 ? 1 : -1,
       off = (ROAD_W[r.c] / 2 + 1.35) * side;
     const o = { x: a[0] + (b[0] - a[0]) * t - dz * off, z: a[1] + (b[1] - a[1]) * t + dx * off };
-    if (!insideBounds(bounds, o.x, o.z, 20)) return false;
+    if (!insideBounds(bounds, o.x, o.z, 20)) return null;
     const ox = o.x,
       oz = o.z;
-    if (buildings.collide(o, PARK_CLEAR_M) || water.inWater(ox, oz) || !canPark(ox, oz)) return false;
-    if (farFrom && Math.hypot(ox - farFrom.x, oz - farFrom.z) < SPAWN_AWAY_M) return false;
-    if (!this.isClear(ox, oz) || this.onOtherRoad(ox, oz, r)) return false;
-    this.g.addCar(this.civType(), ox, oz, Math.atan2(dx, -dz) + (side < 0 ? Math.PI : 0), CarMode.PARKED);
-    return true;
+    if (buildings.collide(o, PARK_CLEAR_M) || water.inWater(ox, oz) || !canPark(ox, oz)) return null;
+    if (farFrom && Math.hypot(ox - farFrom.x, oz - farFrom.z) < SPAWN_AWAY_M) return null;
+    if (!this.isClear(ox, oz) || this.onOtherRoad(ox, oz, r)) return null;
+    return this.g.addCar(this.civType(), ox, oz, Math.atan2(dx, -dz) + (side < 0 ? Math.PI : 0), CarMode.PARKED);
   }
   // traffic that follows the street network, or walkers on their own `graph`: only traffic keeps to one-way roads (#851)
   advance(c: OnRoad, graph?: Map<string, number[]>) {

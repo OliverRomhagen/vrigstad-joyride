@@ -14,6 +14,7 @@ import { num } from './command-args';
 import { type Commands, reloading, UsageError } from './commands';
 import { CycleSetting, clockTime, DAWN_H, DUSK_H, SunraysSetting } from './day-cycle';
 import { DebugView } from './debug-view';
+import { Connector } from './net/connector';
 import { GPU_PARAM, GpuBackend } from './render/gpu-backend';
 import { SETTINGS, SettingKind, wordOf } from './settings.svelte';
 
@@ -89,8 +90,8 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
     { key: 'tune', help: 'tunables, key:value,…: tune list has the keys' },
     { key: 'seed', help: 'the trisslott seed: a whole number' },
     { key: 'capture', help: 'the camera hook the trailer rig uses, with any value' },
-    // the multiplayer lab's (src/game/net/start.ts, docs/multiplayer.md)
-    { key: 'net', values: ['tabs', 'webrtc'], help: 'multiplayer lab: other tabs, or a friend by invite codes' },
+    // the multiplayer lab's (src/game/net/start.ts, the design in #1457)
+    { key: 'net', values: Object.values(Connector), help: 'multiplayer lab: other tabs, or a friend by invite codes' },
     { key: 'room', help: 'multiplayer lab: which tabs play together, a name' },
     { key: 'stun', help: 'multiplayer lab: the STUN server as host:port, or off' },
     // the pause menu's settings, under their ids: for this visit, not saved (src/game/settings.svelte.ts)

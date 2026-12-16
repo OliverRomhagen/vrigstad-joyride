@@ -1,16 +1,22 @@
-// Multiplayer prototype (lab: multiplayer, docs/multiplayer.md): joins the room the page's address names and connects
+// Multiplayer prototype (lab: multiplayer, the design in #1457): joins the room the page's address names and connects
 // the session to the game. ?net= picks the connector (tabs by default, or webrtc) and ?room= the room (torget).
 // Page code: it reads the address, and shows the invite panel for a connector that joins by codes.
 import type { Car } from '#game/cars';
 import { RemotePlayers, type RemotePlayersDeps } from '#game/render/remote-players';
 import type { GameState } from '#game/state';
+import { Connector } from './connector';
 import { connect } from './connectors';
 import { Session } from './session';
+import type { Pose } from './shared-cars';
 import type { CarLook } from './snapshots';
 
 const BACKUP_MS = 200; // with no frame for this long, the session runs on a timer instead (ms)
 // with no frame for this long the game has stopped, paused or not (the GPU lost, say), so the player stands still (ms)
 const STOPPED_MS = 1000;
+// How many paints the others may bring for cars made here. Each car type in each paint is a geometry kept for good
+// (carGeo in render/models.ts), so a peer that sends new colours without end would fill this window's memory; past
+// this, a new paint is drawn as the first one brought
+const MAX_PAINTS = 32;
 
 /** What multiplayer reads from the game, and the few things it does to it. */
 export interface MultiplayerDeps {
@@ -22,6 +28,12 @@ export interface MultiplayerDeps {
   cars: readonly Car[];
   /** the cars parked when the village was built, taken before anyone could drive one */
   seeded: readonly Car[];
+  /** where each of `seeded` stood then */
+  seededAt: readonly Pose[];
+  /** the car the village parked in place of `c` when this player sold it, if any */
+  replacementOf: (c: Car) => Car | null;
+  /** whether a car standing at (x, z) can be sold now: at Skroten, while it is open */
+  canSell: (x: number, z: number) => boolean;
   remotes: RemotePlayersDeps;
   /** the vehicle id of a car's model, if it wears one */
   modelOf: (c: Car) => string | null;
@@ -45,7 +57,7 @@ export interface Multiplayer {
 /** Joins the room, and shows the invite panel when the connector needs one. */
 export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer> {
   const query = new URLSearchParams(location.search),
-    transport = await connect(query.get('net') || 'tabs', query.get('room') || 'torget'),
+    transport = await connect(query.get('net') || Connector.TABS, query.get('room') || 'torget'),
     driven = () => (g.game.inCar ? g.game.pcar : null);
   // while the game is paused the speed is 0, whatever it was when the game stopped, or the others would coast the player
   // on past where they stand, and pull them back at each snapshot. The pause, not a gap between frames: below five
@@ -53,6 +65,13 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
   // stopped without the pause (its GPU lost) stands still as well, once no frame has run for STOPPED_MS
   let lastFrame = performance.now(); // never set back, as the computer's own clock can be
   const still = () => g.game.paused || performance.now() - lastFrame > STOPPED_MS;
+  const paints = new Set<string>();
+  const paintOf = (color: string) => {
+    if (paints.has(color)) return color;
+    if (paints.size >= MAX_PAINTS) return paints.values().next().value!;
+    paints.add(color);
+    return color;
+  };
   const session = new Session({
     clock: () => performance.now(), // never set back or forward, as the computer's own clock can be
     transport,
@@ -67,9 +86,12 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     cars: {
       cars: g.cars,
       seeded: g.seeded,
+      seededAt: g.seededAt,
+      replacementOf: g.replacementOf,
+      canSell: g.canSell,
       driven,
       look: c => ({ type: c.type, model: g.modelOf(c), color: c.color }),
-      addCar: g.addCar,
+      addCar: (look, x, z, h) => g.addCar({ ...look, color: paintOf(look.color) }, x, z, h),
       removeCar: g.removeCar,
       placeCar: g.placeCar,
       lostCar: () => {

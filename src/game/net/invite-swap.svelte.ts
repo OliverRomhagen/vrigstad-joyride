@@ -1,4 +1,4 @@
-// Multiplayer prototype (lab: multiplayer, docs/multiplayer.md): the steps of swapping codes with a friend, for a
+// Multiplayer prototype (lab: multiplayer, the design in #1457): the steps of swapping codes with a friend, for a
 // connector that joins by codes the players pass each other by hand (the webrtc one). One player makes an invite code,
 // the friend pastes it and gets a reply code, and the first pastes that. The invite panel
 // (src/game/ui/InvitePanel.svelte) shows this state and calls its steps. Page code: it uses the clipboard.

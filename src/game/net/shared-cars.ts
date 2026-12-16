@@ -1,4 +1,4 @@
-// Multiplayer prototype (lab: multiplayer, docs/multiplayer.md): the cars every player sees as the same car.
+// Multiplayer prototype (lab: multiplayer, the design in #1457): the cars every player sees as the same car.
 // A car has one id on every client: the cars parked when the village is built get theirs from the order they were
 // made in, which the seed makes the same everywhere; any other car gets one from the player who first drives it.
 // The driver's client moves the car; the others put it where the driver's snapshots say (mode 'remote').
@@ -28,10 +28,14 @@ export interface Enter {
   h: number;
 }
 
-/** A guest got out of a car, which they left as `rest`; null when they got out of none the host gave them. */
+/**
+ * A guest got out of a car, which they left as `rest`; null when they got out of none the host gave them. When they
+ * sold it, `replacement` is the car the village parked in its place on their screen, for everyone to have.
+ */
 export interface Exit {
   seq: number;
   rest: RestingCar | null;
+  replacement?: RestingCar;
 }
 
 /**
@@ -57,6 +61,12 @@ export interface SharedCarsDeps {
   cars: readonly Car[];
   /** the cars parked when the village was built, in the order they were made: the same on every client */
   seeded: readonly Car[];
+  /** where each of `seeded` stood when the village was built, taken then: by the time the room is joined, one may have moved */
+  seededAt: readonly Pose[];
+  /** the car the village parked in place of `c` when this player sold it, if any */
+  replacementOf: (c: Car) => Car | null;
+  /** whether a car standing at (x, z) can be sold now: at Skroten, while it is open */
+  canSell: (x: number, z: number) => boolean;
   /** the car this player drives */
   driven: () => Car | null;
   look: (c: Car) => CarLook;
@@ -76,11 +86,62 @@ export interface SharedCarsDeps {
 // limit on what a peer that sends new ids without end can make this player build
 export const MAX_ADDED_CARS = 200;
 export const MAX_CARS = 500; // more resting cars than this in one message is not a village: sent in pieces
+// and no piece longer than this as JSON, in bytes: 16 KiB is what every browser's data channel carries in one message
+const MAX_PIECE_BYTES = 16_000;
+// requests of one guest waiting for a snapshot to check them against; a newer one pushes the oldest out
+const MAX_WAITING = 8;
 // How far from where the host has a car a guest may say they got into it, and how far from the car a guest may say
 // they left it: a car moves a little between a guest's snapshots, and a cheat can't take a car across the village
 export const ENTER_REACH_M = 25;
 const isDriven = (c: Car) => c.mode === CarMode.PLAYER || c.mode === CarMode.REMOTE;
 const NONE = -1; // no request settled yet
+
+/** Where a car stands, and how damaged it is. */
+export interface Pose {
+  x: number;
+  z: number;
+  h: number;
+  dmg: number;
+}
+
+/** A guest's request the host holds until a snapshot of theirs can be checked against it. */
+interface Waiting {
+  enter?: Enter;
+  exit?: Exit;
+  /** an exit already checked once against a stale position, and waiting for a fresh one */
+  checked: boolean;
+}
+
+// how many bytes a string takes in UTF-8, as a data channel sends it (TextEncoder is the page's, not the sim's)
+function utf8Bytes(text: string) {
+  let n = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c >= 0xd800 && c < 0xdc00) {
+      n += 4; // a surrogate pair: one character past the first 65 536, four bytes
+      i++;
+    } else n += c < 0x80 ? 1 : c < 0x800 ? 2 : 3;
+  }
+  return n;
+}
+// resting cars in pieces of at most MAX_CARS, and short enough for any data channel
+function pieces(cars: readonly RestingCar[]) {
+  const out: RestingCar[][] = [];
+  let piece: RestingCar[] = [],
+    chars = 0;
+  for (const r of cars) {
+    const n = utf8Bytes(JSON.stringify(r)) + 1;
+    if (piece.length && (piece.length >= MAX_CARS || chars + n > MAX_PIECE_BYTES)) {
+      out.push(piece);
+      piece = [];
+      chars = 0;
+    }
+    piece.push(r);
+    chars += n;
+  }
+  if (piece.length) out.push(piece);
+  return out;
+}
 
 /** Which car is which across the players, who drives each, and where the ones nobody drives were left. */
 export class SharedCars {
@@ -102,18 +163,21 @@ export class SharedCars {
   private askNext = false;
   private made = 0;
   private readonly madeHere = new Set<Car>(); // cars made here for another player's id, at most MAX_ADDED_CARS
-  // the ids of cars made here and sold since, oldest first, at most MAX_ADDED_CARS: their word in `resting` is kept,
-  // so the sale still reaches a player who joins later
+  // the ids of cars sold since, other than the village's own, oldest first, at most MAX_ADDED_CARS: their word in
+  // `resting` is kept, so the sale still reaches a player who joins later
   private readonly soldHere = new Set<string>();
   // where each car the village started with stood, by id: the word about one nobody has left anywhere yet
-  private readonly startById = new Map<string, { x: number; z: number; h: number; dmg: number }>();
+  private readonly startById = new Map<string, Pose>();
+  // on the host: each guest's requests that wait for a snapshot of theirs, oldest first
+  private readonly waitingByPeer = new Map<string, Waiting[]>();
 
   constructor(g: SharedCarsDeps) {
     this.g = g;
     // traffic gets no id here: it drives differently on every client
     for (const [i, c] of g.seeded.entries()) {
       this.name(c, 'p' + i);
-      this.startById.set('p' + i, { x: c.x, z: c.z, h: c.h, dmg: c.dmg });
+      const { x, z, h, dmg } = g.seededAt[i];
+      this.startById.set('p' + i, { x, z, h, dmg });
     }
   }
 
@@ -150,6 +214,8 @@ export class SharedCars {
   private car(id: string, look: CarLook, x: number, z: number, h: number) {
     const known = this.inVillage(id);
     if (known) return known;
+    // one of the village's own, made again: there are only so many, so they don't count against the limit
+    if (this.startById.has(id)) return this.name(this.g.addCar(look, x, z, h), id);
     // cars made here that the game took away since free their places. Once a set, not a search per car: a peer can
     // send hundreds of new ids at a time, each landing here while the cars made here are at the limit
     if (this.madeHere.size >= MAX_ADDED_CARS) {
@@ -213,14 +279,17 @@ export class SharedCars {
     const id = this.ids.get(c);
     if (!id) return;
     const rest = this.restOf(c, id);
+    // sold, and the village parked another in its place: everyone gets that one, or each sale leaves the others a car short
+    const added = rest.gone ? this.g.replacementOf(c) : null,
+      replacement = added ? this.restOf(added, this.ref(added).id) : undefined;
+    this.keep(rest);
+    if (replacement) this.keep(replacement);
     if (!this.g.hosting()) {
-      this.keep(rest);
-      this.g.send({ exit: { seq: ++this.seq, rest } });
+      this.g.send({ exit: { seq: ++this.seq, rest, replacement } });
       return;
     }
     if (this.driverByCar.get(id) === this.g.me) this.driverByCar.delete(id);
-    this.keep(rest);
-    this.g.send({ cars: [rest] });
+    this.g.send({ cars: replacement ? [rest, replacement] : [rest] });
     this.tellDrivers();
   }
 
@@ -242,8 +311,10 @@ export class SharedCars {
   private keep(r: RestingCar) {
     this.resting.set(r.id, r);
     if (!r.gone) this.soldHere.delete(r.id); // back: made again, and counted with the cars made here
-    const c = this.inVillage(r.id);
-    if (!c || !isDriven(c)) this.put(r);
+    // a sale goes through even when the game has taken the car away already (the seller's own), which inVillage would
+    // read as a car the game took away, and take its word with it
+    const c = r.gone ? this.byId.get(r.id) : this.inVillage(r.id);
+    if (!c || !isDriven(c) || !this.g.cars.includes(c)) this.put(r);
   }
 
   /** Puts the car the player `peer` drives where their snapshot says, and lets go of the one they drove before. */
@@ -292,6 +363,7 @@ export class SharedCars {
     const shown = this.shownByPeer.get(peer);
     if (shown) this.release(peer, shown);
     this.settledByPlayer.delete(peer);
+    this.waitingByPeer.delete(peer);
     const left: RestingCar[] = [];
     let changed = false;
     for (const [id, p] of this.driverByCar) {
@@ -312,10 +384,10 @@ export class SharedCars {
   /** As the host: everything a player who just joined needs, the whole table and every car's resting place. */
   welcome(): CarMessage[] {
     for (const id of [...this.resting.keys()]) this.inVillage(id); // lets go of the cars the game took away
-    const known = [...this.resting.values()],
-      out: CarMessage[] = [{ drivers: this.drivers() }];
-    for (let i = 0; i < known.length; i += MAX_CARS) out.push({ cars: known.slice(i, i + MAX_CARS) });
-    return out;
+    // not where a car someone drives now was left before: the welcome reaches the players already here too, who would
+    // read it as new, and put the car back there when its driver vanishes. Its driver's snapshots say where it is
+    const known = [...this.resting.values()].filter(r => !this.driverByCar.has(r.id));
+    return [{ drivers: this.drivers() }, ...pieces(known).map(cars => ({ cars }))];
   }
 
   /**
@@ -324,8 +396,19 @@ export class SharedCars {
    */
   becomeGuest() {
     this.settledByPlayer.clear();
-    const known = [...this.resting.values()];
-    for (let i = 0; i < known.length; i += MAX_CARS) this.g.send({ cars: known.slice(i, i + MAX_CARS) });
+    this.waitingByPeer.clear();
+    // The village's own cars take the new host's word, which its welcome brings: until then they stand where the
+    // village started them, as they do for a host with no word about them. The host takes no guest's word about them:
+    // their ids are the same everywhere, and any peer could say they had just given way
+    for (const [id, r] of [...this.resting]) {
+      const at = this.startById.get(id);
+      if (!at || (this.mine && this.ids.get(this.mine) === id)) continue;
+      this.resting.delete(id);
+      const c = this.inVillage(id);
+      if (!c || !isDriven(c)) this.put({ ...r, ...at, gone: false });
+    }
+    const known = [...this.resting.values()].filter(r => !this.startById.has(r.id) && !r.gone);
+    for (const cars of pieces(known)) this.g.send({ cars });
     this.askNext = true;
   }
 
@@ -362,54 +445,108 @@ export class SharedCars {
    */
   fromGuest(peer: string, m: CarMessage, at: { x: number; z: number } | null, handingOver: boolean) {
     if (m.cars && handingOver) this.merge(m.cars);
-    if (m.enter) this.settleEnter(peer, m.enter, at, handingOver);
-    if (m.exit) this.settleExit(peer, m.exit, at);
+    if (!m.enter && !m.exit) return;
+    // A request travels reliably, a snapshot may be lost: one that comes before any snapshot, or behind others still
+    // waiting, waits for the guest's next snapshot. Behind others, not settled now: an exit already checked against
+    // this snapshot waits for a newer one
+    const waiting = this.waitingByPeer.get(peer) ?? [],
+      queued = waiting.length > 0;
+    this.waitingByPeer.set(peer, waiting);
+    waiting.push({ enter: m.enter, exit: m.exit, checked: false });
+    if (waiting.length > MAX_WAITING) waiting.shift();
+    if (at && !queued) this.seen(peer, at, handingOver);
+  }
+
+  /**
+   * As the host: a newer snapshot put the guest `peer` at `at`. Their requests waiting for one are settled, as from a
+   * guest who has just given way to this player if `handingOver` holds now.
+   */
+  seen(peer: string, at: { x: number; z: number }, handingOver: boolean) {
+    const waiting = this.waitingByPeer.get(peer);
+    while (waiting?.length) {
+      const w = waiting[0];
+      if (w.enter) this.settleEnter(peer, w.enter, at, handingOver);
+      w.enter = undefined;
+      if (w.exit && !this.settleExit(peer, w.exit, at, w.checked)) {
+        w.checked = true;
+        return;
+      }
+      waiting.shift();
+    }
+    this.waitingByPeer.delete(peer);
   }
 
   private near(a: { x: number; z: number } | null, b: { x: number; z: number }) {
     return !a || Math.hypot(a.x - b.x, a.z - b.z) <= ENTER_REACH_M;
   }
 
-  private settleEnter(peer: string, e: Enter, at: { x: number; z: number } | null, handingOver: boolean) {
+  private settleEnter(peer: string, e: Enter, at: { x: number; z: number }, handingOver: boolean) {
     const { id } = e.car,
       known = this.inVillage(id),
       holder = this.driverByCar.get(id);
-    // a host who just gave way may have driven the car far from where this player has it, in a room of their own
-    const reached = handingOver || this.near(known ?? null, e);
-    const free = (!holder || holder === peer) && !!at && reached && this.near(at, e);
+    // A guest whose first request this is may have driven a car this player has no word about (so it is where the
+    // village started it here) far off: alone, or in a room that just gave way to this one, or under a host that
+    // left. Any other request is checked against the car as drawn here
+    const first = !this.settledByPlayer.has(peer) && !this.resting.has(id);
+    const reached = handingOver || first || this.near(known ?? null, e);
+    // a car the host's word says was sold stays sold: a request sent before the guest heard of it can't undo the sale
+    const sold = !known && !!this.resting.get(id)?.gone;
+    const free = (!holder || holder === peer) && !sold && reached && this.near(at, e);
     if (free && this.car(id, e.car.look, e.x, e.z, e.h)) this.take(peer, id);
     this.settledByPlayer.set(peer, e.seq);
     this.tellDrivers();
   }
 
-  private settleExit(peer: string, x: Exit, at: { x: number; z: number } | null) {
+  // False when where they left it is far from both the car as drawn here and the guest's last snapshot, and `last`
+  // isn't set: it waits for a fresher snapshot, as a few lost ones leave both a while behind
+  private settleExit(peer: string, x: Exit, at: { x: number; z: number }, last: boolean) {
     const r = x.rest;
     // on foot: no car is theirs any more
     if (!r) for (const [car, p] of this.driverByCar) if (p === peer) this.driverByCar.delete(car);
     if (r && this.driverByCar.get(r.id) === peer) {
-      this.driverByCar.delete(r.id);
       const c = this.inVillage(r.id);
       // near the car as drawn here, or as the guest last said: the car drawn here is a moment behind
-      if (this.near(c ?? null, r) || (at && this.near(at, r))) {
-        this.keep(r);
-        this.g.send({ cars: [r] });
-      }
+      const near = this.near(c ?? null, r) || this.near(at, r);
+      if (!near && !last) return false;
+      this.driverByCar.delete(r.id);
+      // sold only where a car can be sold, by the car as drawn here: anywhere else, it was parked
+      const sale = r.gone && this.g.canSell(c?.x ?? r.x, c?.z ?? r.z);
+      if (near) this.leftHere(r.gone && !sale ? { ...r, gone: false } : r, sale ? x.replacement : undefined);
+      // refused: the guest has it where they said, so they hear where this player has it
+      else if (c) this.g.send({ cars: [this.restOf(c, r.id)] });
     }
     this.settledByPlayer.set(peer, x.seq);
     this.tellDrivers();
+    return true;
   }
 
-  // As the host: where a guest who was a host themselves left cars. Its own word stays where the two differ; a car
-  // it has no word about takes the guest's, and the others hear it
+  // As the host: a guest left a car as `r`, and, when they sold it, the village parked `replacement` in its place on
+  // their screen. That one is taken only if it is new to this player: it can't move or take away a car there is
+  private leftHere(r: RestingCar, replacement: RestingCar | undefined) {
+    const told = [r];
+    this.keep(r);
+    const n = r.gone ? replacement : undefined;
+    if (n && !n.gone && !this.startById.has(n.id) && !this.resting.has(n.id) && !this.inVillage(n.id)) {
+      if (this.car(n.id, n.look, n.x, n.z, n.h)) {
+        this.keep(n);
+        told.push(n);
+      }
+    }
+    this.g.send({ cars: told });
+  }
+
+  // As the host: where a guest who was a host themselves left cars, taken only for cars this player has never seen.
+  // Any peer can say they just gave way, so no word that would move or take away a car this player has is taken: not
+  // about the village's own, whose ids anyone can guess, nor any other here. The others hear the ones taken
   private merge(cars: readonly RestingCar[]) {
     const taken: RestingCar[] = [];
     for (const r of cars) {
-      if (this.resting.has(r.id) || this.driverByCar.has(r.id)) continue;
-      if (!this.inVillage(r.id) && (r.gone || !this.car(r.id, r.look, r.x, r.z, r.h))) continue;
+      if (r.gone || this.startById.has(r.id) || this.resting.has(r.id) || this.driverByCar.has(r.id)) continue;
+      if (this.inVillage(r.id) || !this.car(r.id, r.look, r.x, r.z, r.h)) continue;
       this.keep(r);
       taken.push(r);
     }
-    if (taken.length) this.g.send({ cars: taken });
+    for (const piece of pieces(taken)) this.g.send({ cars: piece });
   }
 
   /** As a guest: the host's word about cars, which is the room's. */
@@ -472,12 +609,10 @@ export class SharedCars {
   // makes the car as r says: gone, or standing there
   private put(r: RestingCar) {
     const { g } = this;
-    let c = this.inVillage(r.id);
     if (r.gone) {
-      if (!c) return;
-      // a car made here for another player's id frees its place once sold, and its sale is kept among the last
-      // MAX_ADDED_CARS, so making and selling cars without end doesn't grow the list either
-      if (this.madeHere.has(c)) {
+      // a sale of any car but the village's own is kept among the last MAX_ADDED_CARS, so making and selling cars
+      // without end doesn't grow the list sent to every player who joins
+      if (!this.startById.has(r.id)) {
         this.soldHere.add(r.id);
         if (this.soldHere.size > MAX_ADDED_CARS) {
           const [oldest] = this.soldHere;
@@ -485,11 +620,14 @@ export class SharedCars {
           this.resting.delete(oldest);
         }
       }
-      this.forget(c, r.id);
-      g.removeCar(c);
+      // not inVillage: the seller's own car their game took away already, which would take its word with it
+      const sold = this.byId.get(r.id);
+      if (!sold) return;
+      this.forget(sold, r.id); // a car made here frees its place
+      if (g.cars.includes(sold)) g.removeCar(sold);
       return;
     }
-    c ??= this.car(r.id, r.look, r.x, r.z, r.h) ?? undefined;
+    const c = this.inVillage(r.id) ?? this.car(r.id, r.look, r.x, r.z, r.h);
     if (!c) return;
     c.x = r.x;
     c.z = r.z;

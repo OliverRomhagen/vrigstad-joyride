@@ -1,4 +1,4 @@
-// The two-tab multiplayer prototype (?lab=multiplayer, docs/multiplayer.md): two pages of one browser see each other.
+// The two-tab multiplayer prototype (?lab=multiplayer, the design in #1457): two pages of one browser see each other.
 import { expect, test } from '@playwright/test';
 import { watchErrors } from './render-helpers.js';
 

@@ -1,4 +1,4 @@
-// Multiplayer prototype (lab: multiplayer, docs/multiplayer.md): the other players on foot, drawn where their
+// Multiplayer prototype (lab: multiplayer, the design in #1457): the other players on foot, drawn where their
 // snapshots say. The car a player drives is a car of the village, moved by net/shared-cars.ts.
 import type { RemoteView } from '#game/net/session';
 import type { Snapshot } from '#game/net/snapshots';
