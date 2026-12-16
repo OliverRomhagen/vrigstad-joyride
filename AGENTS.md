@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Instructions for AI coding agents (and a quick start for humans) working on Vrigstad Joyride. Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing structure; read [README.md](README.md) for what the game is.
+Instructions for AI coding agents (and a quick start for humans) working on Vrigstad Joyride. Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing structure; read [README.md](README.md) for what the game is. Multiplayer's design, and what is decided of it, is in [docs/multiplayer.md](docs/multiplayer.md).
 
 ## The project in one paragraph
 
