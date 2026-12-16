@@ -138,7 +138,7 @@ export interface BikeRiderDeps {
   springs(c: Car): Springs | null;
   /** The model's bars (its steering node) while it shows, else null: the hands hold them as they turn. */
   bars(c: Car): THREE.Object3D | null;
-  /** While nobody should see the rider: from the driver's seat (?lab=cockpit). */
+  /** While nobody should see the rider: from the driver's seat (cockpit.ts, #473). */
   hidden(): boolean;
   /** Whether Space (or the touch Brake button) is down: let go, it hops the bike, unless it slid it. */
   spaceHeld(): boolean;
