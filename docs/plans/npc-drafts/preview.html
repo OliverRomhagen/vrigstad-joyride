@@ -493,7 +493,7 @@ import { FURNITURE_MODELS } from '/src/world/mesh/street-furniture.ts';
 import { col, srgb } from '/src/world/three-legacy.ts';
 import { EffectLayer, shotEffectFor } from '../paintball-pistol/comic-fx.ts';
 import * as weapons from '../paintball-pistol/pickadoll-model.ts'; // the weapon drafts (#868)
-import { ANIMAL_IDS, animalName, draftAnimal } from './animals-model.ts';
+import { AnimalId, ANIMAL_IDS, animalName, draftAnimal } from './animals-model.ts';
 import {
   EFFECT_GROUP_NAMES,
   EFFECT_STYLE_NAMES,
@@ -1165,7 +1165,12 @@ async function kaparenBike() {
 async function kaparenScene() {
   const g = new THREE.Group(),
     man = villager('d', K.KAPAREN),
-    bike = await kaparenBike();
+    bike = await kaparenBike(),
+    crow = draftAnimal(AnimalId.HOFMASTAREN);
+  // Hofmästaren on his left shoulder, on the cape's mantle: the right one has the rifle, whose suppressor would merge
+  // with him from behind
+  crow.position.set(0.29, 1.55, -0.02);
+  man.add(crow);
   bike.rotation.y = -Math.PI / 2; // side-on to the camera, nose to +x
   bike.position.set(0.45, 0, -0.8);
   man.position.set(-0.95, 0, 0.75);
@@ -1174,7 +1179,7 @@ async function kaparenScene() {
   return {
     model: g,
     caption:
-      'Kaparen: left Jaktlaget for the woods, rides speedway for his own pirate crew. The game’s Husqvarna, in camo and specced up',
+      'Kaparen and Hofmästaren, his crow: left Jaktlaget for the woods, rides speedway for his own pirate crew. The game’s Husqvarna, in camo and specced up',
     context: true,
     fit: [man, bike],
     fitK: 2.6,

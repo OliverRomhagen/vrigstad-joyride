@@ -15,6 +15,11 @@ He grew up in Motala on summer nights at the speedway, with the home team's pira
 where the skull and crossbones on everything he owns comes from. Work brought him down to Småland, and the woods kept
 him there. He joined Jaktlaget, the village's hunting club, for the woods and the rifle, and lasted one season.
 
+**Or so he says.** He can't leave a pun alone: every second thing he says is a play on words, groan-worthy and
+delivered with a straight face. Anyone in Småland knows what that means. Nobody from Motala talks like that; it's the
+mark of a Gothenburger, and the village has its suspicions. Ask him straight out and he changes the subject, with
+another pun.
+
 **Why he left:** the club's rule is an orange vest and an orange cap in the woods, so nobody shoots you by mistake. A
 sniper who wants to be seen by nobody would not wear one. The meeting about it went on for three hours. He walked out
 of the clubhouse with the club's Älgstudsare over his shoulder, "on loan", and has been "returning it soon" ever since.
@@ -40,6 +45,28 @@ Everything he owns was someone else's first, and the makers still show (the make
   **flag** on his speedway whip is a hunting vest dyed black, with the same skull. Bone white is his colour: nobody
   else in the village wears it.
 - **The bandana** stays up. Some say it's for the dust off the track; he says it's for the mosquitoes.
+- **Tysta Tora** is what he calls the rifle now: with the suppressor on, nobody sees where its shot came from.
+
+## Hofmästaren
+
+His crow, and the only other member of his crew. A pirate is meant to have a parrot on his shoulder; the woods' answer
+is a hooded crow who carries himself like a head waiter. Hooded crows are already dressed for it: a black hood, black
+wings and tail over a grey body, a tailcoat over a waistcoat. Hofmästaren stands at attention on Kaparen's left
+shoulder, chin up, in a starched shirt front of the crew's bone white and a bow tie Kaparen tied for him from the
+hunting club's orange baler twine. On the bike he rides on the handlebars, the crosser's figurehead.
+
+![Hofmästaren](hofmastaren.png)
+
+- **Why the left shoulder:** the rifle hangs on the right, and its suppressor would merge with him from behind.
+- **His manner:** dignified, a little disapproving of everything, never flustered. He announces Kaparen's arrival
+  with one dry caw, and looks away from the puns.
+- **What he doesn't have:** no eyepatch, tricorn or parrot gags (Kaparen is the pirate; the crow is staff), no top
+  hat or monocle (the shirt front is the one butler mark), and no skull (the bone white already says crew).
+- **The rule for the crew:** bone white marks a member of his crew; the club's twine shows only where Kaparen tied it.
+  Anyone who joins them later follows it.
+
+The model is a draft in `animals-model.ts` (`AnimalId.HOFMASTAREN`), on his shoulder in the workbench's scene of him
+(`preview.html?model=kaparen`), from the `art-director` agent's design.
 
 ## The village and him
 
@@ -56,8 +83,14 @@ Everything he owns was someone else's first, and the makers still show (the make
 - *"Orange väst? Då kan jag lika gärna ringa älgen och säga att jag kommer."*
 - *"Bössan? Den är på lån. Långtidslån."*
 - *"Spår av mig? Nej. Det är det som är grejen."*
+- More of his puns, the Gothenburg kind, are for the `writer` to write: one in every other line, never explained.
 
-## In the game, some day
+## In the game
+
+**Now, behind a lab flag** (#1484): `?lab=kaparen` plays as him, on his camo crosser with the flag, and with
+`?lab=kaparen,pickadoll` he fires Tysta Tora, in place of the club's Älgstudsare. Hofmästaren isn't in the game yet.
+
+**Some day:**
 
 - **Your character:** a whole outfit in the character builder (#18, Oliver's), not seven parts: the cape, the
   hood, the rifle on his back and the skull come as one. The look is saved in the browser as every look is, so he's
