@@ -1,8 +1,8 @@
 // Local knowledge that isn't in OpenStreetMap yet (#144): add, remove or move street furniture. Mapping it in OSM is
 // the better fix; an entry here says why it is needed. The builder's save (#779) writes new entries above
 // FURNITURE_MARKER, the same way house edits go into src/world/edits.ts.
-import { insideBounds } from '../bounds';
-import type { WorldBounds } from '../data';
+import { insideBounds } from '#world/bounds';
+import type { WorldBounds } from '#world/data';
 import type { FurnitureKind } from './definitions';
 
 export type FurnitureOverride =
