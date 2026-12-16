@@ -733,7 +733,15 @@ export class BuildMode {
   /** The game already shows the pending edits, so nothing is redrawn: the game keeps them as saved, and the lists empty. */
   private async save() {
     if (this.saving || !this.unsavedCount()) return;
-    // edits are held off until the request ends: one made meanwhile would be emptied from the lists without being written
+    // edits are held off until the request ends: one made meanwhile would be emptied from the lists without being written.
+    // A drag or turn under way is dropped too (released over the panel, or Save pressed with Enter mid-drag): its house or
+    // piece goes back to where the edits being saved put it
+    this.drag = null;
+    this.turning = null;
+    this.dragOffset = { dx: 0, dz: 0 };
+    this.turnOffset = 0;
+    this.furnitureDraft = null;
+    this.housesDirty();
     this.saving = true;
     this.refresh();
     try {
