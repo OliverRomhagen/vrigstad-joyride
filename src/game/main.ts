@@ -691,7 +691,7 @@ places.registerCommands(commands, (x, z, name, h) => { leaveHouse(); const c = g
 // source `url`, so a hook can refuse a line from a link. Taken out of the address first, so `url` and `lab on`, which load
 // the page again with its parameters, don't run them a second time
 refuseSavesFromLinks(commands);   // a link can't change your saved settings or macros
-let linkLines = DEV ?new URLSearchParams(location.search).get('cmd') : null;
+let linkLines = DEV ? new URLSearchParams(location.search).get('cmd') : null;
 function runLinkLines() { if (!linkLines) return; const lines = linkLines; linkLines = null;   // once, whatever Start does next
   history.replaceState(history.state, '', location.pathname + withParam(location.search, 'cmd', null) + location.hash);
   for (const run of commands.executeLines(lines, 'url')) if (!run.outcome.ok) console.warn(`?cmd= stopped at ${run.line}: ${run.outcome.text}`); }
