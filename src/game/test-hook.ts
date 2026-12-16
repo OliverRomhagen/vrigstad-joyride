@@ -22,6 +22,7 @@ import type { GpuBackend } from './render/gpu-backend';
 import type { Sky } from './render/sky';
 import type { StreetLights } from './render/street-lights';
 import type { SunStreaks } from './render/sun-streaks';
+import type { PerfLine } from './sim/perf';
 import type { GameState, ViewState } from './state';
 
 /** What the smoke tests can read. The getters are read when a test asks. */
@@ -107,6 +108,7 @@ export interface TestHookDeps {
   readonly devcon: boolean; // the dev console is open
   build: string; // the commit the page was built from (vite.config.ts)
   readonly fps: boolean; // the console's frame times show
+  readonly perf: readonly PerfLine[]; // where the frames' time went over the last second, costliest first (src/game/sim/perf.ts): empty outside dev mode and in the first second
   readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts), its hour through the night skip too (hourOf), and the sun's share of its light
   readonly skroten: { readonly open: boolean; readonly gateClosedShare: number }; // its hours, and how far its gate has slid across: 0 open, 1 shut
   readonly dog: { readonly mode: number; readonly x: number; readonly z: number }; // Bulten, Skroten's yard dog: his DogMode (src/game/yard-dog.ts) and where he is
@@ -324,6 +326,7 @@ export function installTestHook(g: TestHookDeps) {
         devcon: g.devcon,
         build: g.build,
         fps: g.fps,
+        perf: g.perf,
         hp: health.hp,
         carDmg: game.pcar ? game.pcar.dmg : null,
         carCrack: game.pcar ? g.crackShown(game.pcar) : null,
