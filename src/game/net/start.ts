@@ -106,8 +106,9 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     },
   });
   const { invites } = transport;
-  if (invites)
-    (await import('./invite-panel')).showInvitePanel({ stage: g.stage, invites, peers: () => session.peers });
+  const closePanel = invites
+    ? (await import('./invite-panel')).showInvitePanel({ stage: g.stage, invites, peers: () => session.peers })
+    : null;
 
   let running = true,
     lastUpdate = performance.now(); // never set back, as the computer's own clock can be
@@ -132,6 +133,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     } catch (err) {
       running = false;
       clearInterval(backup);
+      closePanel?.(); // or it would still hand out codes for the connection leaving closes
       console.warn('Lab: multiplayer stopped', err);
       try {
         session.leave();
