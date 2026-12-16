@@ -92,15 +92,17 @@ button[aria-selected="true"] {
   background: rgba(244, 241, 230, 0.08);
   color: var(--ink);
 }
-/* the open tab's marker: a short gold bar at its edge, tying it to the pane it shows */
+/* the open tab's marker: its whole left side in gold, one shape with its highlight, rounded by its corners */
+.main button {
+  overflow: hidden;
+}
 .main button[aria-selected="true"]::before {
   content: "";
   position: absolute;
-  left: -10px;
-  top: 10px;
-  bottom: 10px;
+  left: 0;
+  top: 0;
+  bottom: 0;
   width: 3px;
-  border-radius: 0 3px 3px 0;
   background: var(--gold);
 }
 .main button[aria-selected="true"] :global(svg) {
