@@ -5,7 +5,7 @@ import { carDoor, engineOff, engineStart } from './car-doors';
 import { engine } from './engine';
 import { IMPACT, IMPACTS, type ImpactMember } from './impacts';
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
-import { BUS, definePatch, OUT, type Patch } from './patch';
+import { BUS, definePatch, OUT, type Patch, PRIORITY } from './patch';
 import { turboKickBlue, turboKickOrange, turboLevelUpBlue, turboLevelUpOrange } from './turbo';
 import { tyres } from './tyres';
 import { flatTyre, wade } from './wheels';
@@ -79,8 +79,10 @@ const press = ({ toneHz, bendHz, bendS, toneReleaseS, tickHz, tickReleaseS, pitc
         targets: [{ module: 'tone-amp', knob: KNOB.DEPTH, from: 0, to: 0.8 }],
       },
     ],
-    // a narrow tick passes little energy, so it sits at 0 dB; a press repeated faster than this is one sound
-    mix: { bus: BUS.UI, gainDb: 0, positional: false, maxVoices: 2, cooldownS: 0.03, priority: 1 },
+    // a narrow tick passes little energy, so it sits at 0 dB; a press repeated faster than this is one sound.
+    // Ambient, though it is a press: flat at 0 m, it would beat every placed one-shot of its own tier, the car door
+    // and the crash included, and the button shows the press anyway
+    mix: { bus: BUS.UI, gainDb: 0, positional: false, maxVoices: 2, cooldownS: 0.03, priority: PRIORITY.AMBIENT },
   });
 
 // A switch thrown: the click's bigger sibling, lower and a little longer, so it lands as a clunk. Which way it went
@@ -101,6 +103,7 @@ export const SOUND = {
   ENGINE_EPA: 'engine-epa',
   ENGINE_TRAKTOR: 'engine-traktor',
   ENGINE_POLIS: 'engine-polis',
+  ENGINE_CROSSER: 'engine-crosser',
   /** the squeal of the tyres of the car you drive */
   TYRES: 'tyres',
   /** the driver's door, opened and shut as you get in or out */
@@ -161,6 +164,7 @@ export const SOUNDS = {
   [SOUND.ENGINE_EPA]: engine({ idleHz: 22, topHz: 85, roughness: 0.22, brightHz: 1100 }), // geared down to 30 km/h: it screams at walking pace
   [SOUND.ENGINE_TRAKTOR]: engine({ idleHz: 16, topHz: 62, roughness: 0.32, brightHz: 850 }), // a slow diesel that lopes
   [SOUND.ENGINE_POLIS]: engine({ idleHz: 27, topHz: 170, roughness: 0.07, brightHz: 1350 }), // new, even and sharp
+  [SOUND.ENGINE_CROSSER]: engine({ idleHz: 34, topHz: 220, roughness: 0.3, brightHz: 1900 }), // a 250 cc two-stroke: buzzy, revs high (#299)
   // rubber sliding on the road: a drift, a hard stop, a burnout (tyres.ts)
   [SOUND.TYRES]: tyres,
   // getting into a car and out of it (car-doors.ts): the driver's door, the starter, and the engine switched off
@@ -206,4 +210,5 @@ export const ENGINE_BY_CAR: Readonly<Record<CarType, SoundId>> = {
   epa: SOUND.ENGINE_EPA,
   traktor: SOUND.ENGINE_TRAKTOR,
   polis: SOUND.ENGINE_POLIS,
+  crosser: SOUND.ENGINE_CROSSER,
 };

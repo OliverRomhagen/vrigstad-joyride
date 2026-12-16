@@ -15,6 +15,7 @@ import {
   NOISE,
   OUT,
   OUTPUT,
+  PRIORITY,
   SHELF_Q_MAX,
   targetOf,
   WAVE,
@@ -181,6 +182,7 @@ const CONSTS = {
   curve: ['CURVE', CURVE],
   input: ['GAME_INPUT', GAME_INPUT],
   bus: ['BUS', BUS],
+  priority: ['PRIORITY', PRIORITY],
   knob: ['KNOB', KNOB],
 };
 const constRef = (field, value) => {
