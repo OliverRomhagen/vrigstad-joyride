@@ -1920,6 +1920,7 @@ interface Face {
   browDy?: number; // m: below 0, both sit low over the eyes
   browCock?: number; // m: raises the right brow (+x) alone
   eyes?: boolean; // false where something covers them
+  nose?: boolean; // false where something covers it
   eyeH?: number; // a share of the eye's height: 0.5 is a squint
   glasses?: string; // a rim across the tops of both eyes, in this colour
   mouth?: [w: number, h: number, dx: number]; // shares of the head's width and height, and a shift sideways
@@ -1947,7 +1948,7 @@ function face([w, h, d, x, y, z]: BoxPart, f: Face): BoxPart[] {
       by = y + 0.28 * h + 0.01 + (f.browDy ?? 0); // a centimetre up from the eyes: low flat brows make a cast that scowls
     parts.push([bw, bh, 0.01, -ex, by, front, f.brow], [bw, bh, 0.01, ex, by + (f.browCock ?? 0), front, f.brow]);
   }
-  parts.push([0.18 * w, 0.2 * h, 0.05, x, y - 0.06 * h, front + 0.02, f.shade ?? SKIN_SHADE]); // the nose: the profile
+  if (f.nose !== false) parts.push([0.18 * w, 0.2 * h, 0.05, x, y - 0.06 * h, front + 0.02, f.shade ?? SKIN_SHADE]); // the nose: the profile
   // warm by default: a smile line where no mouth is drawn, a frown or a squint only where a character needs it
   if (!f.mouth && f.smile !== false) parts.push([0.08, 0.015, 0.01, x, y - 0.27 * h, front, MOUTH]);
   if (f.mouth) {
@@ -2072,7 +2073,7 @@ const FACES: Record<AnyKind, Face | null> = {
     mouth: [0.3, 0.03, 0],
   },
   // only the eyes show between the hood's peak and the bandana: brows low, a squint down the scope
-  [BodyKind.KAPAREN]: { brow: '#3b2e24', browH: 0.035, browDy: -0.02, eyeH: 0.55, smile: false },
+  [BodyKind.KAPAREN]: { brow: '#3b2e24', browH: 0.035, browDy: -0.02, eyeH: 0.55, nose: false, smile: false },
 };
 
 // ---------- grime, painted into the vertex colours ----------

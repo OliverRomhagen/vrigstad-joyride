@@ -493,7 +493,7 @@ import { FURNITURE_MODELS } from '/src/world/mesh/street-furniture.ts';
 import { col, srgb } from '/src/world/three-legacy.ts';
 import { EffectLayer, shotEffectFor } from '../paintball-pistol/comic-fx.ts';
 import * as weapons from '../paintball-pistol/pickadoll-model.ts'; // the weapon drafts (#868)
-import { AnimalId, ANIMAL_IDS, animalName, draftAnimal } from './animals-model.ts';
+import { ANIMAL_IDS, AnimalId, animalName, draftAnimal } from './animals-model.ts';
 import {
   EFFECT_GROUP_NAMES,
   EFFECT_STYLE_NAMES,
@@ -771,18 +771,20 @@ const LIBRARY = [
 ];
 const ENTRIES = new Map(LIBRARY.map(e => [e.id, e]));
 const CAST = kindsOf('d'); // the whole cast in the order it stands, each neighbour a contrast
-// one id that shows a set of entries in a lineup, or null when they don't make one: people (in the cast's order),
-// animals or props
+// one id that shows a set of entries in a lineup, or null when they don't make one: people (in the cast's order, then
+// those outside the cast, such as the player characters), animals or props
 function lineupOf(entries) {
   const kinds = entries.filter(e => e.kind).map(e => e.kind);
-  if (kinds.length > 1) return `g:${CAST.filter(k => kinds.includes(k)).join(',')}`;
+  if (kinds.length > 1)
+    return `g:${[...CAST.filter(k => kinds.includes(k)), ...kinds.filter(k => !CAST.includes(k))].join(',')}`;
   for (const prefix of ['a:', 'prop:'])
     if (entries.length > 1 && entries.every(e => e.id.startsWith(prefix)))
       return `${prefix}${entries.map(e => e.id.slice(prefix.length)).join(',')}`;
   return null;
 }
 // what a lineup is called, from the button that showed it: "Everyone", "EPA-gänget", "Every animal"
-const lineupNames = new Map([[`g:${CAST.join(',')}`, 'Everyone']]);
+const EVERYONE = lineupOf(LIBRARY.filter(e => e.kind)); // every person in the library, the player characters too
+const lineupNames = new Map([[EVERYONE, 'Everyone']]);
 
 // each villager's maker's weapon, and the hand it's in (the hand's centre). A gun's muzzle is along -z with its grip at
 // the origin, so it is turned to face the way the person does (+z). Only those whose story gives them one are armed
@@ -862,7 +864,7 @@ scene.add(ground);
 // and dark parts
 const Test = { COLOUR: 'colour', SILHOUETTE: 'silhouette', GRAY: 'gray' };
 const state = {
-  id: q.get('model') ?? `g:${kindsOf('d').join(',')}`,
+  id: q.get('model') ?? EVERYONE,
   // the weapon in the people's hands: ?armed their own, ?weapon=<draft id> one for everyone, else none
   weapon: q.has('armed') ? Held.OWN : WEAPON_IDS.includes(q.get('weapon')) ? q.get('weapon') : Held.NONE,
   page: Math.max(0, (Number(q.get('page')) || 1) - 1), // a lineup's page, from 0
@@ -1130,7 +1132,6 @@ async function kaparenBike() {
   bike.userData.owned = [];
   bike.traverse(n => {
     if (!n.isMesh) return;
-    n.castShadow = n.receiveShadow = true;
     const name = n.material.name.toLowerCase(),
       paint = BIKE_REPAINT.find(([re]) => re.test(name))?.[1];
     if (!paint) return;
@@ -1143,9 +1144,10 @@ async function kaparenBike() {
       bike.userData.owned.push(n.geometry);
     } else n.material.color.copy(col(paint));
   });
-  // two lamps on the front number plate, which turns with the bars, so they're its children
+  // two lamps on the front number plate, which turns with the bars, so they're its children. Searched for under the
+  // bars: the body holds the same white in the badges on the seat's sides
   const plate = [];
-  bike.traverse(n => n.isMesh && /^plate white/i.test(n.material.name) && plate.push(n));
+  bike.getObjectByName('steering')?.traverse(n => n.isMesh && /^plate white/i.test(n.material.name) && plate.push(n));
   if (plate[0]) {
     const box = new THREE.Box3().setFromObject(plate[0]),
       lamps = new THREE.Mesh(
@@ -1159,6 +1161,10 @@ async function kaparenBike() {
   bike.add(new THREE.Mesh(boxGeo(BIKE_EXTRAS), paintMat), bikeFlag());
   // the extras' own geometry goes with the scene too; boxGeo makes it new each time
   bike.traverse(n => n.isMesh && n.material === paintMat && bike.userData.owned.push(n.geometry));
+  // and its shadows: prepareTree skips a shared model, and the traverse above ran before the extras were added
+  bike.traverse(n => {
+    if (n.isMesh) n.castShadow = n.receiveShadow = true;
+  });
   bike.rotation.z = 0.08; // leant onto its kickstand, as a parked bike is (render/bike-rider.ts)
   return bike;
 }
@@ -1575,7 +1581,7 @@ function renderLibrary() {
     title.append(el('span', 'count', String(inCat.length)));
     const everyone = lineupOf(inCat);
     if (everyone) {
-      const name = everyone === `g:${CAST.join(',')}` ? 'Everyone' : `Every ${CATEGORY_NAMES[cat].toLowerCase()}`;
+      const name = everyone === EVERYONE ? 'Everyone' : `Every ${CATEGORY_NAMES[cat].toLowerCase()}`;
       title.append(showAll(everyone, name));
     }
     list.append(title);
