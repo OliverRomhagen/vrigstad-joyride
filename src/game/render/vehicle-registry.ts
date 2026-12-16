@@ -9,6 +9,11 @@ import type { CarType } from '#game/sim/vehicle-spec';
 // the car (share of its length from the nose), `lift` up (m).
 export const BODY_NODE = 'body';
 export const WHEEL_NODES = ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'] as const;
+/**
+ * A model's fork and bars, with its front wheels inside it: where a model has one, it turns about its `rakeDeg` axis,
+ * up through its origin and leaning back, rather than each front wheel turning about the vertical. A bike's (#299).
+ */
+export const STEERING_NODE = 'steering';
 export const GLASS_PREFIX = 'glass_';
 /** The driver's view's interior (cockpit.ts), hung on the sprung body while you sit in it: not part of the model. */
 export const COCKPIT_NODE = 'cockpit';
@@ -225,6 +230,26 @@ export const VEHICLES = [
     lamps: { head: [], rear: [] }, // one baked mesh with one material: no lamp of its own to light
     police: false,
   },
+  {
+    id: 'husqvarna-250cr',
+    spokenName: 'crossen',
+    name: 'Husqvarna 250 CR 1983',
+    archetype: 'crosser',
+    url: 'media/vehicles/husqvarna-250cr.glb',
+    // a car's four wheel nodes: the bike's are wheel_fl, inside its `steering` node, and wheel_rl, and the right pair are
+    // empty nodes on the same hubs. 21 and 18 in rims with 3.00 and 4.00 in tyres (tools/vehicles/husqvarna_250cr.py)
+    radius: 0.335,
+    frontRadius: 0.35,
+    wheelbase: 1.48,
+    rearAxle: 0.74,
+    length: 2.19,
+    bodyAhead: 0.005, // the front fender reaches a little further forward than the tail back
+    width: 0.84, // across the handlebar
+    bakedPaint: true, // the brochure's livery is modelled, part by part: it isn't one paint to respray
+    lamps: { head: [], rear: [] }, // a crosser has no lights (hasLamps)
+    rakeDeg: 29, // its steering axis leans back this far from the vertical
+    police: false,
+  },
 ] as const satisfies readonly (Record<string, unknown> & { archetype: CarType })[];
 export type VehicleId = (typeof VEHICLES)[number]['id'];
 export const vehicleDefinition = (id: string | null) => VEHICLES.find(v => v.id === id);
@@ -247,6 +272,7 @@ export const VEHICLE_VARIANTS: Readonly<Partial<Record<CarType, readonly (readon
   epa: [['duett-epa', 1]],
   polis: [['xc70-police', 1]],
   traktor: [['jd6820', 1]],
+  crosser: [['husqvarna-250cr', 1]],
 };
 // roll is in [0, 1); a type without a model would get none and keep the procedural mesh.
 export function pickVariant(type: CarType, roll: number): VehicleId | undefined {

@@ -114,6 +114,12 @@ describe('what Skroten pays for a car', () => {
     expect(carPrice('traktor', undefined, 0)).toBe(1200);
   });
 
+  it('buys and mends the motocross bike rather than taking it for a police car (#299)', () => {
+    expect(carPrice('crosser', 'husqvarna-250cr', 0)).toBe(900);
+    expect(carPrice('crosser', undefined, 0)).toBe(700);
+    expect(repairPrice('crosser', 'husqvarna-250cr', DMG_MAX / 2)).not.toBeNull();
+  });
+
   it('takes damage off, down to the scrap price for a wreck, in round tens', () => {
     expect(carPrice('volvo', 'volvo240', DMG_MAX / 2)).toBe(450);
     expect(carPrice('volvo', 'volvo240', 33)).toBe(570);
