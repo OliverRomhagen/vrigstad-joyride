@@ -29,7 +29,7 @@ type Walker = Pick<PlayerState, 'x' | 'z' | 'y' | 'floor' | 'landedMs' | 'speed'
 export class StepSound {
   private lastPhase = 0;
   private wasInAir = false;
-  /** how fast you were falling the last frame you were in the air (m/s, below 0 is down), and how high you were then */
+  /** you were on foot last frame too, so this frame's move and touchdown follow on from it, rather than starting afresh */
   private isFollowing = false;
   /**
    * no footfall until the walk cycle passes this, after a landing. Cleared once the cycle runs back (standing still
