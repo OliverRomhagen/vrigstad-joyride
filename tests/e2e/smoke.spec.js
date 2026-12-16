@@ -31,7 +31,6 @@ const keysNow = (page, events) =>
     for (const [type, code] of events) document.body.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
   }, events);
 
-// From Start, walks to the parked car next to Torget (the Volvo 240, or the model `?vehicle=` picks) and gets in.
 // Starts the game standing on the motocross bike parked by Torget (#299) and gets on it with E. The bike parks on the
 // first spot by Torget clear of every car, so this asks where, then starts there.
 async function getOnBike(page) {
@@ -48,6 +47,7 @@ async function getOnBike(page) {
   await expect.poll(async () => (await state(page)).car).toBe('crosser');
 }
 
+// From Start, walks to the parked car next to Torget (the Volvo 240, or the model `?vehicle=` picks) and gets in.
 async function getInParkedCar(page, name = 'Volvo 240') {
   // With the camera as Start leaves it, the parked Volvo is about 7 m to the player's right.
   // Release D as soon as any car is in reach, so a slow runner can't walk past it between polls.
