@@ -252,9 +252,9 @@ export function chargeShares(spark: TurboSpark, out: EngineShares): EngineShares
 }
 
 /**
- * The boost's kick as it fires: the engine's own pull surging and a thump through its own exhaust (the engine's
- * `kick`), so the boom is each car's own and comes through over its engine, where a boom of its own beside it was
- * heard under the engine, at the same loudness and in the same band. To be tuned by ear.
+ * The boost's kick as it fires: the engine's own pull surging, through its own exhaust (the engine's `kick`), so the
+ * boom is each car's own and comes through over its engine, where a boom of its own beside it was heard under the
+ * engine, at the same loudness and in the same band. To be tuned by ear.
  */
 export const BOOST_KICK = {
   /** how long the kick takes to die away (s): the orange's longer, as its whoff is */
@@ -265,15 +265,15 @@ export const BOOST_KICK = {
 } as const;
 
 /**
- * The kick `sinceFireS` after a boost from `spark` fired, 0 to 1: full the moment it fires, then falling away fast,
- * as the square of what is left of it, so it is a hit, not a swell. 0 before it fires and once it has died away.
+ * The kick `sinceFireS` after a boost from `spark` fired, 0 to 1: full the moment it fires, then falling away in a
+ * straight line; the engine's glide on it (KICK_SMOOTH_S in engine.ts) rounds the fall off into a hit's tail. 0 before
+ * it fires and once it has died away.
  */
 export function boostKick(spark: BoostSpark, sinceFireS: number): number {
   const orange = spark === TURBO_SPARK.ORANGE;
   const lengthS = orange ? BOOST_KICK.ORANGE_S : BOOST_KICK.BLUE_S;
   if (!(sinceFireS >= 0 && sinceFireS < lengthS)) return 0;
-  const left = 1 - sinceFireS / lengthS;
-  return left * left * (orange ? 1 : BOOST_KICK.BLUE_SHARE);
+  return (1 - sinceFireS / lengthS) * (orange ? 1 : BOOST_KICK.BLUE_SHARE);
 }
 
 /** The spark a boost was fired from: a boost only ever comes from one (tyres.ts). */

@@ -94,7 +94,7 @@ export const GAME_INPUT = {
   BOOST: 'boost',
   /**
    * the boost's kick as it fires, 1 at the moment it fires and gone within a third of a second (revs.ts, boostKick):
-   * the engine's own pull surges and a thump goes through its own exhaust, so each car booms in its own voice
+   * the engine's own pull surges through its own exhaust, so each car booms in its own voice
    */
   KICK: 'kick',
   SPEED: 'speed',

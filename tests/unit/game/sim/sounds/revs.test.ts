@@ -140,7 +140,7 @@ describe('followBurnout', () => {
 describe('boostKick', () => {
   it('hits at full the moment the boost fires and dies away fast, the blue’s shorter and softer', () => {
     expect(boostKick(TURBO_SPARK.ORANGE, 0)).toBe(1);
-    expect(boostKick(TURBO_SPARK.ORANGE, BOOST_KICK.ORANGE_S / 2)).toBeCloseTo(0.25); // the square of what is left
+    expect(boostKick(TURBO_SPARK.ORANGE, BOOST_KICK.ORANGE_S / 2)).toBeCloseTo(0.5); // a straight fall, which the engine's glide rounds off
     expect(boostKick(TURBO_SPARK.ORANGE, BOOST_KICK.ORANGE_S)).toBe(0);
     expect(boostKick(TURBO_SPARK.BLUE, 0)).toBe(BOOST_KICK.BLUE_SHARE);
     expect(boostKick(TURBO_SPARK.BLUE, BOOST_KICK.BLUE_S)).toBe(0);
