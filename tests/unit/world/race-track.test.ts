@@ -186,6 +186,37 @@ describe('RaceTrackIndex: a loop that is all bend', () => {
   });
 });
 
+describe('RaceTrackIndex: a loop that is mostly bend', () => {
+  // three quarters of a 10 m circle sampled every metre, closed by a 14 m chord: the bend is a run longer than half the
+  // loop, with a start and an end, and the chord is the straight that ends it
+  const R = 10,
+    arcN = 47,
+    chordN = 14;
+  const angle = (k: number) => (Math.PI / 4) * (1 + (6 * k) / arcN); // from 45 deg to 315 deg
+  const a0 = angle(0),
+    a1 = angle(arcN);
+  const loop: number[] = [];
+  for (let k = 0; k < arcN; k++) loop.push(R * Math.cos(angle(k)), R * Math.sin(angle(k)));
+  for (let k = 0; k < chordN; k++) {
+    const t = k / chordN;
+    loop.push(
+      R * Math.cos(a1) + t * (R * Math.cos(a0) - R * Math.cos(a1)),
+      R * Math.sin(a1) + t * (R * Math.sin(a0) - R * Math.sin(a1)),
+    );
+  }
+  const index = new RaceTrackIndex([{ i: 1, loop }], ground);
+
+  it('banks the bend on its outside from end to end, and eases to nothing at the straight', () => {
+    for (let a = a0 - 0.3; a <= a1 + 0.3; a += 0.1) {
+      const h = index.heightAt((R + 2.5) * Math.cos(a), (R + 2.5) * Math.sin(a));
+      if (a > a0 + 0.5 && a < a1 - 0.5) expect(h).toBeGreaterThan(flatBase + 0.2);
+      expect(h).toBeLessThan(flatBase + 1.5); // the berm's own height, never the runaway an ease below 0 gives
+    }
+    // the middle of the chord is on the x = R cos(45 deg) line, 4 m of berm clear of the bend
+    expect(index.heightAt(R * Math.cos(a0) + 2.5, 0)).toBeCloseTo(flatBase, 1);
+  });
+});
+
 describe('RaceTrackIndex: the apron', () => {
   const index = new RaceTrackIndex([{ i: 1, loop: rect(100, 40) }], ground);
   const top = flatBase + TABLE_H_M;
