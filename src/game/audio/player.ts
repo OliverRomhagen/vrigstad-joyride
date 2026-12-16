@@ -71,6 +71,7 @@ export class SoundPlayer {
   // which resume is the latest: an earlier one that settles late doesn't close a later one's window
   private resumes = 0;
   private nextId = 1;
+  private offs = 0;
   private startedCount = 0;
   private readonly playing = new Map<number, { slot: VoiceSlot; voice: Voice }>();
   private readonly lastStartedBySound = new Map<string, number>();
@@ -92,6 +93,7 @@ export class SoundPlayer {
       // switched on in the pause menu, which is a click: the context can be made or woken here
       if (this.unlocked) this.unlock();
     } else {
+      this.offs++;
       this.cutAll();
       this.lastStartedBySound.clear(); // the clock is about to stand still, and a cooldown would outlast the silence
       // asleep only once the cut voices have faded: put to sleep mid-fade, their last moment would sound as it wakes
@@ -175,10 +177,21 @@ export class SoundPlayer {
     // its noise is made before the clock is read: made after, the time it takes would put its start in the past
     for (const colour of noiseColours(patch)) noise.buffer(colour);
     const nowS = ctx.currentTime;
-    const slots = [...this.playing.values()].map(p => p.slot);
+    // a loop told to stop is fading out, and a fade cut short is heard as nothing: it keeps its voice only as a one-shot
+    // would, or a fading engine would refuse the door shut after it
+    const slots = [...this.playing.values()].map(({ slot, voice }) =>
+      slot.isLoop && voice.isEnding ? { ...slot, isLoop: false } : slot,
+    );
     const placed = at && patch.mix.positional && this.placing !== PlaceSetting.OFF ? at : null;
     const distanceM = placed ? this.ears.distanceTo(placed) : 0;
-    const request = { sound: id, mix: patch.mix, nowS, lastStartedS: this.lastStartedBySound.get(id), distanceM };
+    const request = {
+      sound: id,
+      mix: patch.mix,
+      nowS,
+      lastStartedS: this.lastStartedBySound.get(id),
+      distanceM,
+      isLoop: patch.isLoop,
+    };
     const { admitted, stop } = admit(slots, request, this.deps.budget);
     if (!admitted) return null;
     for (const taken of stop) {
@@ -199,7 +212,14 @@ export class SoundPlayer {
       placement,
     );
     voice.ended = () => this.playing.delete(voiceId);
-    const slot = { id: voiceId, sound: id, priority: patch.mix.priority, distanceM, startedS: nowS };
+    const slot = {
+      id: voiceId,
+      sound: id,
+      priority: patch.mix.priority,
+      isLoop: patch.isLoop,
+      distanceM,
+      startedS: nowS,
+    };
     this.playing.set(voiceId, { slot, voice });
     this.lastStartedBySound.set(id, nowS);
     this.startedCount++;
@@ -234,6 +254,25 @@ export class SoundPlayer {
     let heard = false;
     for (const { slot, voice } of this.playing.values()) if (slot.sound === id && voice.setLevel(db)) heard = true;
     return heard;
+  }
+
+  /**
+   * Whether a voice is free: a sound that should never take another's voice, such as the place's beds, which would
+   * otherwise take each other's in turn as they ask again, starts only then.
+   */
+  get hasRoom(): boolean {
+    return this.playing.size < this.deps.budget;
+  }
+
+  /** How many times sound has been switched off: a voice cut by that, rather than taken, may come back at once. */
+  get timesSwitchedOff(): number {
+    return this.offs;
+  }
+
+  /** Whether a voice of sound `id` plays now, fading out or not: a place's bed waits while the console auditions it. */
+  isPlaying(id: string): boolean {
+    for (const { slot } of this.playing.values()) if (slot.sound === id) return true;
+    return false;
   }
 
   /** For the test hook: the context's state, the voices playing now, and how many sounds have started. */

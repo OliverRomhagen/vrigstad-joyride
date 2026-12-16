@@ -104,8 +104,8 @@ interface Patch {
     maxM?: number;
     maxVoices: number;
     cooldownS?: number;
-    /** higher is kept longer when the voices run out */
-    priority: number;
+    /** its tier when the voices run out: warning, reward, own-action, world or ambient (PRIORITY) */
+    priority: Priority;
   };
 }
 
@@ -124,7 +124,7 @@ const siren = definePatch({
     { from: 'band', to: OUT },
   ],
   isLoop: true,
-  mix: { bus: BUS.EFFECTS, gainDb: -6, positional: true, referenceM: 15, maxM: 400, maxVoices: 3, priority: 9 },
+  mix: { bus: BUS.EFFECTS, gainDb: -6, positional: true, referenceM: 15, maxM: 400, maxVoices: 3, priority: PRIORITY.WARNING },
 });
 
 // the part of an engine that opens up with throttle: a game input is a module too, with the range it maps to
@@ -242,9 +242,11 @@ Rules the player follows from the first sound:
 - The audio context is made on the Start button (browsers need a gesture), suspended when the tab is hidden, and
   resumed on iOS's `interrupted` state.
 - Buses (engine, effects, voice, ambience, UI) into a master with a limiter.
-- A voice budget (a first guess: 16 on desktop, 8 on phones). When full, the voice with the lowest priority stops,
-  the most distant one first among equals. The siren has the highest priority of the world's sounds, so it is the last
-  to go.
+- A voice budget (a first guess: 16 on desktop, 8 on phones). When full, the voice with the lowest priority stops.
+  Among equals a one-shot goes before a loop, then the most distant: a playing loop never gives way to a new sound of
+  its own tier, and a new loop takes a one-shot's voice of its tier, since a loop cut off is a gap everyone hears. A
+  loop that is fading out counts as a one-shot. The siren has the highest priority of the world's sounds, so it is the
+  last to go.
 - A loop past its maximum distance is stopped, not muted. The siren's is 400 m, well past the 170 m it takes to evade.
 - Variation uses its own `makeRnd` stream: it is cosmetic and must not shift gameplay rolls.
 - Positional sound uses a `PannerNode` with equal-power panning, not the costlier HRTF model that three.js's
@@ -326,7 +328,8 @@ The families proposed for the game. Only the first exists; the rest are a starti
 | Vehicles | The one engine patch; doors and horn share a metal-body ring |
 | Impacts (crash, paintball, props) | A noise burst and a thump; length and low end grow with mass |
 | Living things (voices, cats) | The vowel-filter source, used by nothing else |
-| Places | Soft noise beds with no hard attacks |
+| Footsteps | A heel and its toe of pink noise in the 165 to 240 Hz a phone plays, a few ms of the sole's snap above 1.8 kHz, and what the ground adds (gravel's grains and the drips of wading on a random gate, grass brushing the shoe, water pushed aside, a car's hollow comb); as hard as your pace against the fastest you can go there; a landing both feet at 220 Hz. Lowest tier, at the feet, on the effects bus. Built: `step-hard`, `step-gravel`, `step-grass`, `step-metal`, `step-water`, `step-land` in `src/game/sim/sounds/steps.ts` |
+| Places | Soft noise beds with no hard attacks, flat, on the ambience bus, as loud as how much of the place is around you (`src/world/surroundings.ts`). Built: `ambience-forest` (birds, busiest at dawn, and leaves), `ambience-lake` (lapping), `ambience-wind` (over open ground, sheltered by houses and trees) in `src/game/sim/sounds/ambience.ts` |
 
 ## Making a sound
 

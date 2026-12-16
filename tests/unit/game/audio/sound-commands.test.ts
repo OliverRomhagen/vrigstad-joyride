@@ -6,7 +6,7 @@ import { Commands } from '#game/commands';
 import { SoundBank } from '#game/sim/sounds/bank';
 import { KIND, KNOB, type Knob, WAVE } from '#game/sim/sounds/kinds';
 import { SOUND, SOUNDS } from '#game/sim/sounds/library';
-import { BUS, definePatch, OUT } from '#game/sim/sounds/patch';
+import { BUS, definePatch, OUT, PRIORITY } from '#game/sim/sounds/patch';
 
 const hum = definePatch({
   modules: {
@@ -18,7 +18,7 @@ const hum = definePatch({
     { from: 'level', to: OUT },
   ],
   isLoop: true,
-  mix: { bus: BUS.AMBIENCE, gainDb: -6, positional: false, maxVoices: 1, priority: 3 },
+  mix: { bus: BUS.AMBIENCE, gainDb: -6, positional: false, maxVoices: 1, priority: PRIORITY.WORLD },
 });
 
 // the console over a bank of two sounds and a stub player that remembers what it was asked
@@ -82,6 +82,10 @@ describe('sound command', () => {
       grass: 0,
       impact: 0.5,
       wheel: 0.5,
+      // and a place half around you, at a middling hour and wind
+      presence: 0.5,
+      chorus: 0.5,
+      wind: 0.5,
     });
     vi.advanceTimersByTime(2900);
     expect(played[1].stopped).toBe(false);

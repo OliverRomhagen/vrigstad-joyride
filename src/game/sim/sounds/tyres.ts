@@ -4,7 +4,7 @@
 import { TURBO_AT } from '#game/cars';
 import { Surface } from '#world/data';
 import { CURVE, FILTER, GAME_INPUT, KIND, KNOB, NOISE, WAVE } from './kinds';
-import { BUS, definePatch, OUT } from './patch';
+import { BUS, definePatch, OUT, PRIORITY } from './patch';
 
 /** under this speed (m/s, 36 km/h) braking only stops the car; over it the tyres start to squeal: an ordinary stop is
  * quiet, so a squeal means a hard one */
@@ -326,5 +326,13 @@ export const tyres = definePatch({
   // the band the ear hears best, where it was too loud level with it
   // under the engine of the car you drive and the siren; from the car, and gone well before another car's would matter.
   // Full volume only within 4 m, so from the chase camera, several metres back, it is heard out at the car, not in your ear
-  mix: { bus: BUS.EFFECTS, gainDb: -9, positional: true, referenceM: 4, maxM: 120, maxVoices: 2, priority: 6 },
+  mix: {
+    bus: BUS.EFFECTS,
+    gainDb: -9,
+    positional: true,
+    referenceM: 4,
+    maxM: 120,
+    maxVoices: 2,
+    priority: PRIORITY.OWN_ACTION,
+  },
 });

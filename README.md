@@ -25,7 +25,7 @@ Play it at https://vrigstad-joyride.se/play/, or run `npm install && npm run bui
 | Move / drive | W A S D or arrows | Left stick |
 | Steal / get out | E | Use button |
 | Sprint | Shift | Stick sprints on foot |
-| Jump on foot / brake in a car | Space | Jump button, which becomes Brake in a car |
+| Jump on foot / brake in a car / hop the motocross bike | Space | Jump button, which becomes Brake in a car and hops the bike |
 | Look around | Move the mouse (click the game to lock it, Esc frees the cursor) | Drag the view |
 | Back to Torget (Gripen! if the police are after you) | R | |
 | A tuned EPA-traktor's limiter switch | T | Limiter button |

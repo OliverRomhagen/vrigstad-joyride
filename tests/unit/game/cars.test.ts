@@ -43,6 +43,7 @@ function fleet(
   world: Partial<WorldData> = { r: [MAIN_ROAD] },
   canPark = (_x: number, _z: number) => true,
   boundariesTouching = (_x: number, _z: number, _r: number) => 0,
+  onTrack?: (x: number, z: number) => boolean,
 ) {
   const data = makeWorld({ bounds: centred(SIZE_M), ...world });
   const roads = new RoadNetwork(data, { heightAt: () => 0 });
@@ -62,6 +63,7 @@ function fleet(
   const player = { x: 0, z: -800 };
   const cars: Fleet = new Fleet({
     roads,
+    onTrack,
     buildings: new BuildingIndex(data),
     water: new Water(data, roads),
     bounds: centred(SIZE_M),
@@ -220,6 +222,23 @@ describe('drive', () => {
     expect(c.v).toBeLessThanOrEqual(c.T.max * c.T.off);
   });
 
+  it("tops out between the off-road and the road's speed on the raceway dirt", () => {
+    const { cars } = fleet(undefined, undefined, undefined, () => true);
+    const c = car('volvo', 300, 800, 0, CarMode.PLAYER);
+    driveFor(cars, c, 30, 1, 0, false);
+    const dirtTop = c.T.max * (c.T.off + (1 - c.T.off) * DRIVING.DIRT_SHARE);
+    expect(c.v).toBeLessThanOrEqual(dirtTop);
+    expect(c.v).toBeGreaterThan(dirtTop * 0.95);
+    expect(c.v).toBeGreaterThan(c.T.max * c.T.off); // faster than on grass
+  });
+
+  it('keeps the road speed on a road over the raceway dirt', () => {
+    const { cars } = fleet(undefined, undefined, undefined, () => true);
+    const c = car('volvo', 0, 800, 0, CarMode.PLAYER);
+    driveFor(cars, c, 20, 1, 0, false);
+    expect(c.v).toBeGreaterThan(c.T.max * (c.T.off + (1 - c.T.off) * DRIVING.DIRT_SHARE)); // the road wins over the dirt
+  });
+
   it('brakes to a stop', () => {
     const { cars } = fleet();
     const c = car('volvo', 0, 800, 0, CarMode.PLAYER);
@@ -237,6 +256,41 @@ describe('drive', () => {
     cars.drive(police, 0, 1, true, DT);
     expect(you.drift).toBe(1);
     expect(police.drift).toBe(0);
+  });
+
+  it('slides a motocross bike less sideways than a car, and still charges its mini-turbo (#299)', () => {
+    const { cars } = fleet();
+    const bike = car('crosser', 0, 800, 0, CarMode.PLAYER),
+      volvo = car('volvo', 0, 600, 0, CarMode.PLAYER);
+    bike.v = volvo.v = 20;
+    let bikeSlip = 0,
+      volvoSlip = 0;
+    for (let t = 0; t < 2; t += DT) {
+      cars.drive(bike, 1, 1, true, DT, true);
+      cars.drive(volvo, 1, 1, true, DT, true);
+      bikeSlip = Math.max(bikeSlip, Math.abs(bike.slip));
+      volvoSlip = Math.max(volvoSlip, Math.abs(volvo.slip));
+    }
+    expect(bike.drift).toBe(1);
+    expect(bikeSlip).toBeLessThanOrEqual(0.55);
+    expect(bikeSlip).toBeLessThan(volvoSlip);
+    expect(bike.charge).toBeGreaterThan(TURBO_AT[0]);
+  });
+
+  it("makes Space a slide on the bike, never a brake, and always a car's brake (#299)", () => {
+    const { cars } = fleet();
+    const bike = car('crosser', 0, 800, 0, CarMode.PLAYER),
+      volvo = car('volvo', 0, 600, 0, CarMode.PLAYER);
+    bike.v = volvo.v = 20;
+    expect(cars.spaceBrakes(volvo, true, 0)).toBe(true);
+    expect(cars.spaceBrakes(bike, true, 0)).toBe(false); // straight on: a hop, not a brake
+    expect(cars.spaceBrakes(bike, true, 1)).toBe(true); // steering at speed: a slide
+    bike.v = 3;
+    expect(cars.spaceBrakes(bike, true, 1)).toBe(false); // too slow to slide
+    expect(cars.spaceBrakes(bike, false, 1)).toBe(false);
+    bike.v = 20;
+    bike.wet = true;
+    expect(cars.spaceBrakes(bike, true, 1)).toBe(false); // no slide starts in water, so no brake either
   });
 
   it('fires a mini-turbo when a long enough slide ends', () => {

@@ -15,8 +15,10 @@ describe('registerCarTunables', () => {
     const keys = t.keys();
     expect(keys.filter(k => k.startsWith('driving.'))).toHaveLength(Object.keys(DRIVING).length);
     expect(keys.filter(k => k.startsWith('steering.'))).toEqual(['steering.lock-fade-speed', 'steering.max-lock']);
-    for (const type of Object.keys(VEHICLE_SPECS))
-      expect(keys.filter(k => k.startsWith(`vehicle.${type}.`))).toHaveLength(5);
+    // five each, and a type with its own drift (the motocross bike, #299) its two drift numbers too
+    for (const [type, spec] of Object.entries(VEHICLE_SPECS))
+      expect(keys.filter(k => k.startsWith(`vehicle.${type}.`))).toHaveLength(spec.drift ? 7 : 5);
+    expect(t.get('vehicle.crosser.drift-yaw')).toBe(VEHICLE_SPECS.crosser.drift!.yaw);
     expect(t.get('driving.grip')).toBe(DRIVING.GRIP);
     expect(t.get('vehicle.volvo.top-speed')).toBe(VEHICLE_SPECS.volvo.max);
     expect(t.get('vehicle.saab.steer-response')).toBe(VEHICLE_SPECS.saab.handling.steerResponseS);

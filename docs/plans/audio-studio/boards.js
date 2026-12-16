@@ -4,9 +4,9 @@
 // real thing with the modules there are: each draft's comment says what it is modelled on.
 // Random hits come from noise: a low rumble through a hard shaper is a random on/off, wired into a gain's knob. A board isn't a finished sound: Play it, Mutate it, and Copy what you like into a PR.
 import { SOUNDS } from '#game/sim/sounds/library';
-import { BUS, FILTER, KIND, KNOB, NOISE, OUT, WAVE } from './kinds.js';
+import { BUS, FILTER, KIND, KNOB, NOISE, OUT, PRIORITY, WAVE } from './kinds.js';
 
-const UI_MIX = { bus: BUS.UI, gainDb: -6, positional: false, maxVoices: 2, priority: 5 };
+const UI_MIX = { bus: BUS.UI, gainDb: -6, positional: false, maxVoices: 2, priority: PRIORITY.OWN_ACTION };
 
 // An electronic wail, as Swedish police cars run today: a slow triangle sweep from 600 to 1400 Hz over 4.3 s, through
 // a horn speaker (a band-pass and a high-pass). For the yelp in a close chase: swing sawtooth at 3.3 Hz. From memory,
@@ -32,7 +32,15 @@ const siren = {
     { from: 'echo', to: OUT },
   ],
   isLoop: true,
-  mix: { bus: BUS.EFFECTS, gainDb: -6, positional: true, referenceM: 15, maxM: 400, maxVoices: 3, priority: 9 },
+  mix: {
+    bus: BUS.EFFECTS,
+    gainDb: -6,
+    positional: true,
+    referenceM: 15,
+    maxM: 400,
+    maxVoices: 3,
+    priority: PRIORITY.WARNING,
+  },
 };
 
 // Every refusal, one sound: two separate buzzes, the second a minor third down, with the rasp of 50 Hz mains in them
@@ -159,7 +167,15 @@ const crash = {
     { module: 'thump', knob: KNOB.FREQUENCY_HZ, share: 0.15 },
     { module: 'glass-amp', knob: KNOB.DELAY_S, share: 0.3 },
   ],
-  mix: { bus: BUS.EFFECTS, gainDb: -6, positional: true, referenceM: 10, maxM: 150, maxVoices: 4, priority: 7 },
+  mix: {
+    bus: BUS.EFFECTS,
+    gainDb: -6,
+    positional: true,
+    referenceM: 10,
+    maxM: 150,
+    maxVoices: 4,
+    priority: PRIORITY.REWARD,
+  },
 };
 
 // The paintball gun: a puff of air out of a barrel that rings, and a quieter comic thoop under it. The bolt closes the
@@ -197,7 +213,15 @@ const geggaPop = {
   ],
   isLoop: false,
   variation: [{ module: 'tone', knob: KNOB.FREQUENCY_HZ, share: 0.1 }],
-  mix: { bus: BUS.EFFECTS, gainDb: 0, positional: true, referenceM: 5, maxM: 60, maxVoices: 4, priority: 5 },
+  mix: {
+    bus: BUS.EFFECTS,
+    gainDb: 0,
+    positional: true,
+    referenceM: 5,
+    maxM: 60,
+    maxVoices: 4,
+    priority: PRIORITY.OWN_ACTION,
+  },
 };
 
 // A paintball landing: the shell cracks, a wet slap goes dull, a low blob, and droplets after it, landing at random
@@ -253,7 +277,15 @@ const geggaSplat = {
   ],
   isLoop: false,
   variation: [{ module: 'wet', knob: KNOB.CUTOFF_HZ, share: 0.25 }],
-  mix: { bus: BUS.EFFECTS, gainDb: -6, positional: true, referenceM: 5, maxM: 60, maxVoices: 6, priority: 3 },
+  mix: {
+    bus: BUS.EFFECTS,
+    gainDb: -6,
+    positional: true,
+    referenceM: 5,
+    maxM: 60,
+    maxVoices: 6,
+    priority: PRIORITY.WORLD,
+  },
 };
 
 // Money, a win, a bought korv: a two-note door chime a major third apart (659 and 523 Hz). Each note is a chime bar:
@@ -295,7 +327,7 @@ const kioskBell = {
   },
   wires: [{ from: 'strike', to: 'strike-hp' }, ...chimeWires('ding'), ...chimeWires('dong')],
   isLoop: false,
-  mix: { bus: BUS.UI, gainDb: -6, positional: false, maxVoices: 2, priority: 7 },
+  mix: { bus: BUS.UI, gainDb: -6, positional: false, maxVoices: 2, priority: PRIORITY.REWARD },
 };
 
 // A forest at Slättsjön's edge: two birds and the leaves. Each bird sings a trill of chirps from two saws that start
@@ -391,7 +423,15 @@ const forest = {
     { from: 'leaves-level', to: OUT },
   ],
   isLoop: true,
-  mix: { bus: BUS.AMBIENCE, gainDb: -6, positional: true, referenceM: 20, maxM: 200, maxVoices: 2, priority: 1 },
+  mix: {
+    bus: BUS.AMBIENCE,
+    gainDb: -6,
+    positional: true,
+    referenceM: 20,
+    maxM: 200,
+    maxVoices: 2,
+    priority: PRIORITY.AMBIENT,
+  },
 };
 
 // Slättsjön's shore on a calm day: a lake laps, it doesn't break. A swell of brown noise, in a band a phone can play,
@@ -455,7 +495,15 @@ const lake = {
     { from: 'glint-level', to: OUT },
   ],
   isLoop: true,
-  mix: { bus: BUS.AMBIENCE, gainDb: -6, positional: true, referenceM: 10, maxM: 120, maxVoices: 2, priority: 1 },
+  mix: {
+    bus: BUS.AMBIENCE,
+    gainDb: -6,
+    positional: true,
+    referenceM: 10,
+    maxM: 120,
+    maxVoices: 2,
+    priority: PRIORITY.AMBIENT,
+  },
 };
 
 const empty = { modules: {}, wires: [], isLoop: false, mix: UI_MIX };
