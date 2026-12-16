@@ -226,10 +226,11 @@ export class RaceTrackIndex {
     return best < 0 ? null : best;
   }
 
-  /** True when (x, z) is on the dirt (not its apron). */
-  onTrack(x: number, z: number) {
-    if (x < this.minX || x > this.maxX || z < this.minZ || z > this.maxZ) return false;
-    return this.nearest(x, z) !== null;
+  /** True when (x, z) is on the dirt (not its apron), or within `marginM` of its edge. */
+  onTrack(x: number, z: number, marginM = 0) {
+    if (x < this.minX - marginM || x > this.maxX + marginM || z < this.minZ - marginM || z > this.maxZ + marginM)
+      return false;
+    return this.nearest(x, z, REACH_M + marginM) !== null;
   }
 
   /** How far (x, z) is out from sample `p`, along its normal (m). */
