@@ -102,12 +102,16 @@ export class InviteSwap {
       },
     );
 
-  /** the swapped codes didn't become a connection: the swap that waited for it ends, with what to try */
-  failed() {
+  /**
+   * the swapped codes didn't become a connection: the swap that waited for it ends, with the friend's reason when
+   * their end gave one, or what to try
+   */
+  failed(reason = '') {
     if (!this.waiting) return;
     this.reset();
     this.say(
-      "Couldn't connect. A VPN on either computer often stops it: turn it off, both reload, and make a new invite.",
+      reason ||
+        "Couldn't connect. A VPN on either computer often stops it: turn it off, both reload, and make a new invite.",
       true,
     );
   }

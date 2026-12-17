@@ -30,6 +30,12 @@ const REPLY_WAIT_MS = 5 * 60_000;
 // room lets them go and has a place again: a browser calls it failed only some 30 s later. Short blips come back well
 // within it; a phone that suspends the page (#1402) stays out no longer than this either
 const DISCONNECTED_MS = 15_000;
+// a friend this end can't take still gets a connection, only to hear why on it before it closes: long enough for the
+// one message to leave
+const TURN_AWAY_MS = 1000;
+// the one message the connector sends itself, on a link it turns away; the game never sees it
+type Refusal = { refused: 'full' };
+const isRefusal = (d: unknown): d is Refusal => !!d && typeof d === 'object' && (d as Refusal).refused === 'full';
 const MAX_PENDING = 4; // invites out, or replies sent, at once; a fifth closes the oldest, which nobody finished
 
 /**
@@ -137,7 +143,8 @@ export function webrtcTransport(): Transport & { invites: Invites } {
     // links whose codes are both swapped, or whose reply was sent, that haven't opened yet: each holds its place in
     // the room, so a second friend is turned away at the code, before their link can open and be dropped
     connecting = new Set<Link>();
-  let failures = 0, // links whose codes were swapped, and that never opened
+  let failure = '', // why the last failure happened, when the other end said
+    failures = 0, // links whose codes were swapped, and that never opened
     joined = 0; // links whose codes were swapped, and that opened
 
   // both ends make the same two channels, so neither waits for the other to open them
@@ -171,6 +178,22 @@ export function webrtcTransport(): Transport & { invites: Invites } {
   // a friend here, or one on the way, fills the room
   const full = () => links.size + connecting.size >= MAX_FRIENDS;
 
+  // A friend whose reply came when the room was full: the connection is made all the same, so they hear why on it
+  // rather than wait out REPLY_WAIT_MS for a reply that never connects; then it closes. Nothing else is said on it.
+  function turnAway(link: Link, sdp: string) {
+    const bye = () => setTimeout(() => shut(link), TURN_AWAY_MS);
+    link.reliable.onopen = () => {
+      try {
+        link.reliable.send(JSON.stringify({ refused: 'full' } satisfies Refusal));
+      } catch {
+        // closed already: they hear nothing, as before
+      }
+      bye();
+    };
+    setTimeout(() => shut(link), CONNECT_MS);
+    link.pc.setRemoteDescription({ type: 'answer', sdp }).catch(() => shut(link));
+  }
+
   // an id that is this player's or already in the room is refused: a code could otherwise take a player's place
   function refuse(peer: string) {
     if (peer === me) throw new Error('That is your own code. Send it to a friend.');
@@ -189,9 +212,11 @@ export function webrtcTransport(): Transport & { invites: Invites } {
     // the two browsers found no way to each other; a link that opened and then broke is a player who left
     const fail = () => {
       if (opened || !every.has(link) || !final) return;
+      failure = '';
       failures++;
       gone();
     };
+    let counted = false; // joined is counted at the first message, so a friend who turns this one away never was
     const gone = () => {
       shut(link); // also a link that never opened: its friend never pasted the reply
       if (links.get(peer) !== link) return;
@@ -206,6 +231,16 @@ export function webrtcTransport(): Transport & { invites: Invites } {
       } catch {
         return;
       }
+      if (isRefusal(data)) {
+        if (counted) return; // only a link that never carried the game can be turned away
+        failure = FULL;
+        failures++;
+        return gone();
+      }
+      if (!counted && links.get(peer) === link) {
+        counted = true;
+        joined++;
+      }
       transport.receive(peer, data);
     };
     reliable.onmessage = fast.onmessage = hear;
@@ -217,14 +252,21 @@ export function webrtcTransport(): Transport & { invites: Invites } {
       // two codes with one id, both pasted before either connected: the first to connect keeps it. And a room that
       // filled up while this link was being made has no place for it
       if (links.has(peer) || links.size >= MAX_FRIENDS) {
-        // a friend refused for a full room hears why; one already linked by an earlier code of theirs is here, so their
-        // swap is done
-        if (links.has(peer)) joined++;
-        else failures++;
-        return gone();
+        // one already linked by an earlier code of theirs is here, so their swap is done; a friend refused for a room
+        // that filled meanwhile hears why, as a reply that came when it was full does
+        if (links.has(peer)) {
+          joined++;
+          return gone();
+        }
+        try {
+          reliable.send(JSON.stringify({ refused: 'full' } satisfies Refusal));
+        } catch {
+          // closed already
+        }
+        setTimeout(gone, TURN_AWAY_MS);
+        return;
       }
       links.set(peer, link);
-      joined++;
     };
     reliable.onopen = open;
     reliable.onclose = gone;
@@ -258,6 +300,9 @@ export function webrtcTransport(): Transport & { invites: Invites } {
     },
     get failures() {
       return failures;
+    },
+    get failure() {
+      return failure;
     },
     // every link not connected yet: invites out, replies sent, and invites finished and still trying
     cancel() {
@@ -294,6 +339,11 @@ export function webrtcTransport(): Transport & { invites: Invites } {
       const answer = await unpack(code, 'answer'),
         link = pending.get(answer.invite);
       if (!link) throw new Error('That reply is to another invite. Make a new invite and try again.');
+      if (answer.from !== me && !links.has(answer.from) && full()) {
+        pending.delete(answer.invite);
+        turnAway(link, answer.sdp);
+        throw new Error(FULL);
+      }
       try {
         refuse(answer.from);
       } catch (err) {
