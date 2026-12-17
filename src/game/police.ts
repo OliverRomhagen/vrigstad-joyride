@@ -72,6 +72,8 @@ export class Wanted {
   hideLeft = 0; // time left lying low in a safehouse before the police give up (s)
   private readonly leaving: { car: PoliceCar; left: number }[] = []; // police that gave up and are driving away; `left` is the time before they're removed anyway (s)
   private readonly out = { thr: 0, steer: 0, reversing: false }; // steering()'s result, reused so a frame allocates nothing
+  private readonly decoy = { x: 0, z: 0 }; // what the police chase while fooled (fool), in place of you
+  private decoyS = 0; // time left that they chase it (s)
   private readonly g: WantedDeps;
 
   constructor(g: WantedDeps) {
@@ -114,7 +116,18 @@ export class Wanted {
     }
   }
 
+  /**
+   * For `seconds`, the police chase what stands at `at` (an afterimage of you, #1542), as they would you standing still,
+   * instead of you. How near you they are still decides whether you get away or get caught.
+   */
+  fool(at: Point, seconds: number) {
+    this.decoy.x = at.x;
+    this.decoy.z = at.z;
+    this.decoyS = seconds;
+  }
+
   private resetStars() {
+    this.decoyS = 0;
     this.stars = 0;
     this.evade = 0;
     this.bust = 0;
@@ -189,9 +202,12 @@ export class Wanted {
     for (; live < this.stars; live++) this.spawn(target);
     if (this.stars <= 0) return false;
     let md = 1e9;
+    const fooled = this.decoyS > 0;
+    this.decoyS = Math.max(0, this.decoyS - dt);
     for (const p of this.police) {
-      const d = this.chase(p, dt, target, speed, onFoot);
-      if (!wrecked(p)) md = Math.min(md, d);
+      // fooled, they chase the decoy as someone standing still on foot, and you're as far from them as you really are
+      const d = fooled ? this.chase(p, dt, this.decoy, 0, true) : this.chase(p, dt, target, speed, onFoot);
+      if (!wrecked(p)) md = Math.min(md, fooled ? Math.hypot(target.x - p.x, target.z - p.z) : d);
     }
     if (md > EVADE_DIST_M) {
       this.evade += dt;

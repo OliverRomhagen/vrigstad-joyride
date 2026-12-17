@@ -2,7 +2,8 @@
 // Vrigstad is speed on the ground. Jump while running fires his sneakers: a burst of super speed for under a second, from a
 // couple of charges that refill. Jump standing or walking is still a hop.
 // A burst into a wall runs him up it a set height (#1541). A lower wall he runs past the top of, keeping his speed, out
-// over the roof; a higher one he slides back down, unless its edge is close enough at the top to grab.
+// over the roof; a higher one he slides back down, unless its edge is close enough at the top to grab. Each burst leaves
+// an afterimage of him where it starts, which the police chase for a moment instead of him (#1542): the trickster's move.
 // Plain data and functions: no DOM, no three.js. The `?lab=lillebror` page code (lillebror-lab.ts) steps it.
 import type { FootInput, PlayerState } from '#game/player';
 
@@ -25,6 +26,9 @@ export const LILLEBROR = {
   // past the top of a wall, the burst picks up again for this long at least, so he runs on out over the roof
   WALL_PAST_S: 0.35,
   WALL_SLIDE_MS: 2.5, // short of a high wall's top, he slides down it no faster than this
+  // a burst leaves an afterimage the police chase this long (#1542): long enough to round a corner, short of the 18 s it
+  // takes to lose them, so it helps an escape without being one
+  DECOY_S: 2,
 };
 
 /** Where a wall run is: up the wall, or sliding back down a wall too high; NONE off any wall. */

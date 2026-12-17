@@ -72,6 +72,13 @@ export function registerCharacterTunables(t: Tunables, labs: CharacterLabs): voi
         max: 3,
         help: 'how long his burst picks up again at least, once past a wall’s top',
       },
+      DECOY_S: {
+        name: 'afterimage-time',
+        unit: 's',
+        min: 0,
+        max: 20,
+        help: 'how long the police chase the afterimage a burst leaves, instead of him',
+      },
       WALL_SLIDE_MS: {
         name: 'wall-slide-speed',
         unit: 'm/s',

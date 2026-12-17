@@ -1,7 +1,8 @@
 // ?lab=lillebror (#1538): you play EPA-lillebror's sneakers. Jump while running fires a burst of super speed that leaves
 // neon-green prints behind him; a meter under the hearts shows his charges while they refill. The rules are
 // sim/lillebror.ts; this wires them to the loop, the meter and the tracks. His body is render/lillebror-body.ts, which this
-// draws small on foot. A burst into a wall runs him up it, past its top or back down it (#1541).
+// draws small on foot. A burst into a wall runs him up it, past its top or back down it (#1541), and each burst
+// leaves an afterimage the police chase instead of him (#1542).
 
 import type { RoofEdge } from '#world/roofs';
 import { MoveMeter } from './move-meter';
@@ -14,6 +15,7 @@ import {
   type RoofsToStandOn,
   WALL_TOUCH_M,
 } from './player';
+import type { Afterimage } from './render/afterimage';
 import { KID_SCALE } from './render/lillebror-body';
 import { NEON, type SneakerTracks } from './render/sneaker-tracks';
 import { LILLEBROR, newLillebror, paceLillebror, settleLillebror, stepWall, WallRun, wallRun } from './sim/lillebror';
@@ -38,6 +40,9 @@ export interface LillebrorLabDeps {
   readonly riding: boolean;
   /** draws his model this many times its size */
   size(k: number): void;
+  afterimage: Afterimage;
+  /** the police chase what stands at `at` for `seconds`, instead of him (Wanted.fool) */
+  fool(at: { x: number; z: number }, seconds: number): void;
 }
 
 /** His sneakers, as the page sees them. */
@@ -45,6 +50,7 @@ export class LillebrorLab {
   readonly state = newLillebror();
   private readonly meter: MoveMeter;
   private burstsDrawn = 0;
+  private burstsLeft = 0; // bursts that have left their afterimage
   private drawnS = -1;
   private sizeNow = KID_SCALE;
   private readonly was = { x: 0, z: 0 };
@@ -61,7 +67,14 @@ export class LillebrorLab {
       if (Math.hypot(p.x - this.was.x, p.z - this.was.z) > MOVED_M) settleLillebror(this.state);
       this.was.x = p.x;
       this.was.z = p.z;
-      return paceLillebror(this.state, dt, input);
+      const pace = paceLillebror(this.state, dt, input);
+      if (this.state.bursts !== this.burstsLeft) {
+        // a burst starts here: his afterimage stays, as he stands now, and the police go for it
+        this.burstsLeft = this.state.bursts;
+        this.g.afterimage.leave(LILLEBROR.DECOY_S);
+        this.g.fool(p, LILLEBROR.DECOY_S);
+      }
+      return pace;
     },
     hop: (p, _dt, input: FootInput) => {
       this.lay(p);
@@ -84,6 +97,7 @@ export class LillebrorLab {
     const dt = this.drawnS < 0 ? 0 : Math.max(0, nowS - this.drawnS);
     this.drawnS = nowS;
     this.g.tracks.update(dt);
+    this.g.afterimage.update(dt);
     // eased, not snapped, so he doesn't pop in size as he gets on the bike or off it
     const want = this.g.riding ? 1 : KID_SCALE,
       step = ((1 - KID_SCALE) * dt) / SIZE_EASE_S;
