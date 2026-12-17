@@ -7,7 +7,7 @@ A small open-world driving game set in the real village of Vrigstad, Sweden (57.
 
 <p align="center">
   <a href="https://vrigstad-media.mickepunktjohn.workers.dev/teaser.mp4"><img src="https://vrigstad-media.mickepunktjohn.workers.dev/teaser.gif" width="640" alt="Teaser trailer: the village from the air, a red Volvo 240 chased by three police cars, an EPA-traktor at 30 km/h, and the title card"></a><br>
-  <sub><a href="https://vrigstad-media.mickepunktjohn.workers.dev/teaser.mp4">Watch the full teaser with sound (50 s)</a> · <a href="https://vrigstad-joyride.se/play/">Play the game</a></sub>
+  <sub><a href="https://vrigstad-media.mickepunktjohn.workers.dev/teaser.mp4">Watch the full teaser with sound</a> · <a href="https://vrigstad-joyride.se/play/">Play the game</a></sub>
 </p>
 
 <p align="center">
