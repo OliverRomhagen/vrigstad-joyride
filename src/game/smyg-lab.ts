@@ -70,6 +70,8 @@ export class SmygLab {
       this.hidden = false;
       if (!this.g.busy) this.g.show(true);
     }
+    // what else shows your model (the weapons lab's scope, a respawn) doesn't know you're unseen: hidden again here
+    if (this.hidden && !this.g.busy) this.g.show(false);
     this.g.shimmer.update(this.hidden, dt);
     this.meter.show(this.state.charge);
   }

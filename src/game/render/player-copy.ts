@@ -54,12 +54,17 @@ export class PlayerCopy {
     this.ghost = ghost;
   }
 
-  /** Poses the copy as the player stands now: where each part is, how it's turned and stretched, the model's size. */
+  /**
+   * Poses the copy as the player stands now: where each part is, how it's turned and stretched, the model's size, and
+   * what it's made of, since the look builder swaps a part's shape for new clothes or hair (models.ts's dressPerson).
+   */
   pose() {
     for (const { to, from } of this.pairs) {
       to.position.copy(from.position);
       to.quaternion.copy(from.quaternion);
       to.scale.copy(from.scale);
+      if (to instanceof THREE.Mesh && from instanceof THREE.Mesh && to.geometry !== from.geometry)
+        to.geometry = from.geometry; // shared, from the parts' cache: nothing to dispose
     }
   }
 }

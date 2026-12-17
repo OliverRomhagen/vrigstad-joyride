@@ -27,7 +27,7 @@ export class Shimmer {
     transparent: true,
     opacity: OPACITY,
     depthWrite: false,
-    fog: false,
+    fog: true, // it fades into the fog as anyone does, rather than standing out of it
     toneMapped: false,
   });
   private t = 0;
@@ -36,7 +36,9 @@ export class Shimmer {
 
   /** Each frame: shows it where the player stands, posed as they are, while `on`; hides it otherwise. */
   update(on: boolean, dt: number) {
-    if (!on) {
+    // in first person the body is on a layer of its own the camera doesn't draw (first-person.ts): no shimmer round
+    // your own eyes either
+    if (!on || !this.g.source.layers.isEnabled(0)) {
       if (this.copy) this.copy.ghost.visible = false;
       return;
     }
