@@ -52,6 +52,18 @@ describe("EPA-lillebror's sneakers (#1538)", () => {
     }
   });
 
+  it('takes a Jump press during a burst on the ground, and leaves one in the air for another power', () => {
+    const s = newLillebror();
+    paceLillebror(s, DT, running(true));
+    const onGround = running(true),
+      inAir = { ...running(true), standing: false };
+    paceLillebror(s, DT, onGround);
+    paceLillebror(s, DT, inAir);
+    expect(s.burstS).toBeGreaterThan(0);
+    expect(onGround.jump).toBe(false);
+    expect(inAir.jump).toBe(true);
+  });
+
   it('carries him about 19 m in a burst, three times his run', () => {
     const s = newLillebror(),
       p: PlayerState = { x: 0, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0 };

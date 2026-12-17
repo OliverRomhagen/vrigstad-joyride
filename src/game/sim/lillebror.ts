@@ -124,7 +124,9 @@ export function paceLillebror(s: LillebrorState, dt: number, input: FootInput): 
   if (s.burstS > 0) {
     s.burstS = Math.max(0, s.burstS - dt);
     s.sinceBurstS = 0;
-    input.jump = false; // no hop in a burst: at its pace a jump would carry him through a car's body
+    // no hop in a burst: at its pace a jump would carry him through a car's body. In the air the press is left for
+    // another power's move (a boost, with ?lab=powers), as a hop can't start there anyway
+    if (input.standing) input.jump = false;
   } else {
     s.sinceBurstS += dt;
     if (s.wall === WallRun.NONE) s.charges = Math.min(c.CHARGES, s.charges + dt / c.RECHARGE_S); // between bursts, not during one

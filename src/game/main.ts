@@ -230,9 +230,10 @@ const normalAt = (x: number, z: number) => (bridges.onDeck(x, z) ? baseGround : 
 { const search = grainAsLab(location.search); if (search !== location.search) history.replaceState(history.state, '', location.pathname + search + location.hash); }
 const lab = LabFlags.fromSearch(location.search);
 // the powers you move with (docs/plans/powers.md): ?lab=conny is all in on Luft and ?lab=lillebror on Fart, their default
-// builds, and ?lab=powers sets any other with ?powers=luft:10,fart:5 (that build without it), on the box person
+// builds, and ?lab=powers sets any other with ?powers=luft:10,fart:5 (that build without it), on the box person. Their labs
+// load by these levels, so the lab.on('conny') and lab.on('lillebror') gates are here
 const powerLevels = noPowers();
-if (lab.on('powers')) { const parsed = parsePowers(new URLSearchParams(location.search).get('powers') ?? `${Power.LUFT}:${POWERS.MAX_LEVEL},${Power.FART}:5`); Object.assign(powerLevels, parsed.levels); for (const problem of parsed.problems) console.warn(`powers: ${problem}`); }
+if (lab.on('powers')) { const parsed = parsePowers(new URLSearchParams(location.search).get('powers') || `${Power.LUFT}:${POWERS.MAX_LEVEL},${Power.FART}:5`); Object.assign(powerLevels, parsed.levels); for (const problem of parsed.problems) console.warn(`powers: ${problem}`); }
 else if (lab.on('conny')) powerLevels[Power.LUFT] = POWERS.MAX_LEVEL;
 else if (lab.on('lillebror')) powerLevels[Power.FART] = POWERS.MAX_LEVEL;
 const hasPower = (move: Move) => hasMove(powerLevels, move);
@@ -448,7 +449,7 @@ const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
 // overrides them at load, and the console's tune set, get, list and reset change them while you play (#357)
 const tunables = new Tunables();
 registerCarTunables(tunables);
-registerCharacterTunables(tunables, { conny: powerLevels[Power.LUFT] > 0, lillebror: hasPower(Move.BURST) });   // character.*: the box person's hop, and the moves of the characters who have their own (#1527)
+registerCharacterTunables(tunables, { conny: hasPower(Move.BOOST), lillebror: hasPower(Move.BURST) });   // character.*: the box person's hop, and the moves of the characters who have their own (#1527)
 registerPhysicsTunables(tunables);   // physics.*: gravity and the street furniture's join and respawn distances (#54)
 registerPotatoTunables(tunables);   // potato.*: het potatis's rules, which a mode can change (src/game/hot-potato.ts)
 if (lab.on('rapier-drive')) registerRapierDriveTunables(tunables);   // physics.drive.*: the Rapier car's numbers (#787)
@@ -870,7 +871,7 @@ const mapOverlay = new MapOverlay({ doc: document, ground: tex2d, Px, Pz, K, bou
   places: () => places.list, waypoint, onChange: open => { for (const el of [$('ui'), $('kmenu')]) el.inert = open; game.paused = open || pause.isOpen; } });   // #ui and the kiosk menu are inert under the map, as under the pause menu, so it can't open beneath it
 const input = new Input({ win: window, doc: document, canvas, $, coarse, menuKey: panels.takeKey, keyTaken: code => consoleOwnsKey(code) || menuOwnsKey(code) || code === INVENTORY_KEY.CODE, keyShared: menuSharesKey,
   get started() { return game.started; }, get mapOpen() { return mapOverlay.open; }, map: () => { if (mapOverlay.open || !inGarage()) mapOverlay.toggle(); },   // the garage tells the store it's open a frame late, so M in that frame is refused here
-  action: () => { player.emote = null; if (conny?.slam()) return; action(); }, respawn: () => actions.backToTorget(), rain: () => cashRain.makeItRain(), toggleView: () => { if (!inGarage()) cockpit.toggle(); },   // E and the Use button stop an emote at once, whatever E does next (#296), and in the air ?lab=conny's slams him down instead (#1527)
+  action: () => { player.emote = null; if (conny?.slam()) { lillebror?.leaveWall(); return; } action(); }, respawn: () => actions.backToTorget(), rain: () => cashRain.makeItRain(), toggleView: () => { if (!inGarage()) cockpit.toggle(); },   // E and the Use button stop an emote at once, whatever E does next (#296), and in the air ?lab=conny's slams him down instead (#1527)
   jump: () => { if (bikeRider.takeSpace()) return; if (jumpOk()) game.jumpQ = true; },   // on the motocross Space hops the bike; else queue only where a jump can start (see jumpOk)
   look: (dx, dy) => { if (game.paused) return; // a drag that began before the pause would turn the camera all at once on Resume
     if (pickadoll?.wheelLook(dx, dy)) return;   // the lab's weapon wheel points with the raw move: up is up, whatever invert Y says
@@ -987,9 +988,9 @@ if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/sh
 }).catch(err => console.warn('Lab: pickadoll failed', err));
 // ?lab=conny: Conny's farts, a boost, a hover and a slam, on Jump and Use (#1527: src/game/conny-lab.ts, the rules in sim/conny.ts)
 let conny: ConnyLab | null = null;
-if (powerLevels[Power.LUFT] > 0) Promise.all([import('./conny-lab'), import('./render/conny-fx')]).then(([m, fx]) => {
+if (hasPower(Move.BOOST)) Promise.all([import('./conny-lab'), import('./render/conny-fx')]).then(([m, fx]) => {
   conny = new m.ConnyLab({ player, get busy() { return game.inCar || !!places.inside; }, doc: document, hearts: $('hp'), fx: new fx.ConnyFx({ scene, calmMotion }), groundAt,
-    stare: (o, r, s) => crowd.stare(o, r, s), scareCat: o => { const k = colony.owned; if (k && Math.hypot(k.x - o.x, k.z - o.z) < m.CAT_SCARE_M) colony.scare(o); }, shake, has: hasPower });
+    stare: (o, r, s) => crowd.stare(o, r, s), scareCat: o => { const k = colony.owned; if (k && Math.hypot(k.x - o.x, k.z - o.z) < m.CAT_SCARE_M) colony.scare(o); }, shake, has: move => hasPower(move) && (move === Move.SLAM || !lillebror?.onWall) });   // on a wall lillebror's run holds him: only a slam takes him off
   loop.addFrameUpdate(() => conny?.draw(loop.drawnS));
   joinPowers();
 }).catch(err => console.warn('Lab: conny failed', err));
@@ -997,7 +998,7 @@ if (powerLevels[Power.LUFT] > 0) Promise.all([import('./conny-lab'), import('./r
 // the rules in sim/lillebror.ts). With ?lab=conny too, Conny plays and lillebror's lab doesn't load; ?lab=powers can give both
 let lillebror: LillebrorLab | null = null;
 if (hasPower(Move.BURST)) Promise.all([import('./lillebror-lab'), import('./render/sneaker-tracks').then(async t => ({ ...t, ...(await import('./render/afterimage')) }))]).then(([m, fx]) => {
-  lillebror = new m.LillebrorLab({ doc: document, hearts: $('hp'), tracks: new fx.SneakerTracks({ scene, calmMotion }), groundAt, roofs: roofsOnFoot, get riding() { return game.inCar && !!game.pcar?.T.twoWheel; }, size: k => { if (lab.on('lillebror')) player.mesh.scale.setScalar(k); }, afterimage: new fx.Afterimage({ scene, source: player.mesh }), fool: (at, s) => wanted.fool(at, s), has: hasPower, gravityMs2: () => conny?.gravityMs2 ?? HOP.gravityMs2 });
+  lillebror = new m.LillebrorLab({ doc: document, hearts: $('hp'), tracks: new fx.SneakerTracks({ scene, calmMotion }), groundAt, roofs: roofsOnFoot, get riding() { return game.inCar && !!game.pcar?.T.twoWheel; }, size: k => { if (lab.on('lillebror') && !lab.on('conny')) player.mesh.scale.setScalar(k); }, afterimage: new fx.Afterimage({ scene, source: player.mesh }), fool: (at, s) => wanted.fool(at, s), has: hasPower, gravityMs2: () => conny?.gravityMs2 ?? HOP.gravityMs2 });
   loop.addFrameUpdate(() => lillebror?.draw(loop.drawnS));
   joinPowers();
 }).catch(err => console.warn('Lab: lillebror failed', err));

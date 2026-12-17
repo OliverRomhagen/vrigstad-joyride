@@ -116,6 +116,16 @@ export class LillebrorLab {
     return this.g.has?.(move) ?? true;
   }
 
+  /** Whether he's running up a wall or sliding down one: another power's moves in the air wait until he's off it. */
+  get onWall() {
+    return this.state.wall !== WallRun.NONE;
+  }
+
+  /** Lets go of a wall under way: another power's move (a slam) takes him off it. */
+  leaveWall() {
+    this.state.wall = WallRun.NONE;
+  }
+
   /** For the test hook: his charges, whether he's bursting, and how many bursts. */
   get report() {
     const s = this.state;
