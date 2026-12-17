@@ -85,8 +85,11 @@ export interface SharedCarsDeps {
    * car made for another player's id is never the village's, and parks none
    */
   addCar: (look: CarLook, x: number, z: number, h: number, replaceable: boolean) => Car;
-  /** `c`, made as a car whose sale parks no new one, turns out to stand in for a sold one: from now on it parks one */
-  makeReplaceable: (c: Car) => void;
+  /**
+   * whether selling `c`, or the far-car prune taking it, parks a new car in its place from now on: the host's word on
+   * whether it stands in for a sold car, given after the car was made
+   */
+  setReplaceable: (c: Car, replaceable: boolean) => void;
   removeCar: (c: Car) => void;
   /** `made` stands in for `old`, the same car in the look the room has for it: what the game holds of `old` moves to it */
   rebuilt: (old: Car, made: Car) => void;
@@ -369,7 +372,12 @@ export class SharedCars {
     // sold, and the village parked another in its place: everyone gets that one, or each sale leaves the others a car short
     const added = rest.gone ? this.g.replacementOf(c) : null,
       addedId = added && this.ref(added).id;
-    if (addedId) this.replaceable.add(addedId); // the game parked it as replaceable already
+    // the game parked it as replaceable. On a guest it is one only once the host's word says so (hear): a host that
+    // refuses it leaves a car only this screen has, which the prune may take and whose sale parks none
+    if (added && addedId) {
+      if (this.g.hosting()) this.replaceable.add(addedId);
+      else this.g.setReplaceable(added, false);
+    }
     const replacement = added && addedId ? this.restOf(added, addedId) : undefined;
     this.keep(rest);
     if (replacement) this.keep(replacement);
@@ -478,7 +486,8 @@ export class SharedCars {
     for (const id of [...this.resting.keys()]) this.inVillage(id); // lets go of the cars the game took away
     // not where a car someone drives now was left before: the welcome reaches the players already here too, who would
     // read it as new, and put the car back there when its driver vanishes. Its driver's snapshots say where it is
-    const known = [...this.resting.values()].filter(r => !this.driverByCar.has(r.id));
+    // as this player has them now: a word kept while they were a guest can say otherwise about a stand-in
+    const known = [...this.resting.values()].filter(r => !this.driverByCar.has(r.id)).map(r => this.asKnown(r));
     return [{ drivers: this.drivers() }, ...pieces(known).map(cars => ({ cars }))];
   }
 
@@ -499,7 +508,9 @@ export class SharedCars {
       const c = this.inVillage(id);
       if (!c || !isDriven(c)) this.put({ ...r, ...at, gone: false });
     }
-    const known = [...this.resting.values()].filter(r => !this.startById.has(r.id) && !r.gone);
+    const known = [...this.resting.values()]
+      .filter(r => !this.startById.has(r.id) && !r.gone)
+      .map(r => this.asKnown(r));
     for (const cars of pieces(known)) this.g.send({ cars });
     this.askNext = true;
   }
@@ -695,10 +706,15 @@ export class SharedCars {
         if (r.gone) continue; // sold before this player saw it: nothing to take away, or to tell
         c = this.carOf(r) ?? undefined;
         if (!c) continue;
-      } else if (r.standIn && c && !this.isStandIn(r.id) && !this.startById.has(r.id)) {
-        // heard of after it was made: made then as a car whose sale parks none
-        this.replaceable.add(r.id);
-        this.g.makeReplaceable(c);
+      } else if (!r.gone && !this.startById.has(r.id) && !!r.standIn !== this.isStandIn(r.id)) {
+        // The host's word decides whether it stands in for a sold car: one made before the word came, as a car whose
+        // sale parks none, or one this player parked when they sold a car, until the host took it. And no longer one
+        // when the host says otherwise: a host that gave way to another kept its stand-ins, which the new one took as
+        // plain cars (merge). Set before keep, which makes the car when this player has a word but no car, such as
+        // one whose sale here the host refused
+        if (r.standIn) this.replaceable.add(r.id);
+        else this.replaceable.delete(r.id);
+        if (c) this.g.setReplaceable(c, !!r.standIn);
       }
       this.keep(r);
     }
