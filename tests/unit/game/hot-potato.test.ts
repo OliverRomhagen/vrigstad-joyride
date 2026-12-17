@@ -9,7 +9,7 @@ const DEFAULTS = { ...POTATO };
 function round(roll = 0, kr = 1000) {
   POTATO.GATHER_S = 0; // the round starts in a hand; 'waits for the others to walk up' tests the gathering
   const wallet = { kr };
-  const here = { atKiosk: true };
+  const here = { atKiosk: true, moved: 0 };
   const toasts: string[] = [];
   const held = { n: 0 };
   const drawn = { n: 0 };
@@ -21,7 +21,10 @@ function round(roll = 0, kr = 1000) {
     wallet,
     celebrate: k => celebrated.push(k),
     atKiosk: () => here.atKiosk,
-    toKiosk: () => true,
+    toKiosk: () => {
+      here.moved++;
+      return true;
+    },
     draw: () => drawn.n++,
   });
   return { p, wallet, toasts, held, drawn, celebrated, here };
@@ -204,7 +207,9 @@ describe('het potatis', () => {
     expect(c.execute('potato')).toMatchObject({ ok: false, code: POTATO_REFUSAL.RUNNING });
     p.playing = false;
     expect(wallet.kr).toBe(10);
+    const moved = here.moved;
     expect(c.execute('potato')).toMatchObject({ ok: false, code: POTATO_REFUSAL.BROKE });
+    expect(here.moved).toBe(moved); // refused before it took you anywhere
   });
 
   it('registers its rules as potato.* for a mode to change', () => {

@@ -140,10 +140,11 @@ export class HotPotato {
     commands.register('potato', {
       help: 'go to the kiosk on foot and start a round of het potatis, paying its fee',
       run: () => {
-        if (!this.playing && (!this.g.toKiosk() || !this.g.atKiosk()))
-          return refuse(POTATO_REFUSAL.NOT_AT_KIOSK, "Couldn't get you to the kiosk on foot.");
+        // the refusals that need no move come first, so a refused `potato` never takes you out of your car
         if (this.playing) return refuse(POTATO_REFUSAL.RUNNING, 'A round is already running.');
         if (this.g.wallet.kr < POTATO.FEE_KR) return refuse(POTATO_REFUSAL.BROKE, brokeLine(POTATO.FEE_KR));
+        if (!this.g.toKiosk() || !this.g.atKiosk())
+          return refuse(POTATO_REFUSAL.NOT_AT_KIOSK, "Couldn't get you to the kiosk on foot.");
         this.start();
         return 'Het potatis: a round started for ' + fmtKr(POTATO.FEE_KR) + '.';
       },
