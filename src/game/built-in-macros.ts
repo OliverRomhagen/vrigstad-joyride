@@ -22,6 +22,7 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     lines: 'build on',
     help: 'build mode: move, turn and paint the houses, and add houses, benches, lamps and bins',
   },
+  { name: 'hot-potato', lines: 'potato', help: 'a round of het potatis at the kiosk, on foot, its fee paid' },
   // these load the page again, as `url` does, so `url` is their last line: lines after it would not run
   {
     name: 'low-spec',
