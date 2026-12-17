@@ -201,7 +201,7 @@ sawtooth waves, which sounded like a synthesizer: each firing is one short bang 
 eighth power), and resonances for the exhaust, the block and the rasp ring with it. Each car **model** has its own
 voice from research on its real engine (#1415): idle and top pitch, roughness and brightness, and its cylinder count,
 a firing pattern a cam turn (a cross-plane V8's banks), its own pipe, block and rasp bands, and a diesel's knock where
-it has one. Each firing varies a little in loudness and timing at random, as no real engine fires twice alike. The
+it has one. Most models also have a sharper bang (the sixteenth power, its spectrum reaching twice as high) and a louder rasp, which put their character in 150 to 2000 Hz, where an ear tells engines apart and a phone plays; with the eighth power alone all eight sat under 150 Hz and a playtest heard them as one engine (#1416). The Impala's banks also fire unevenly, its gallop. Each firing varies a little in loudness and timing at random, as no real engine fires twice alike. The
 revs come from three gears with a margin before a change down, and the throttle alone lifts them a little at a
 standstill. Top gear ends at a cruise, four fifths of the rev range, not the limiter, since players drive flat
 out. The car you drive sounds from where it is ("Space", below). The recipe's `passing` option makes a darker,

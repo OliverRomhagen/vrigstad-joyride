@@ -43,6 +43,20 @@ export interface EngineVoice {
    */
   clatter?: { hz: number; idle: number; onLoad: number };
   /**
+   * how sharp each bang is: the power of the triangle it is made from. 8 when left out (the Volvo): its spectrum bends
+   * at about 2.5 × the firing rate, so nearly everything is under 150 Hz. 16 bends at about 5 ×, which lifts 500 to
+   * 2000 Hz by some 10 dB, where an ear tells one engine from another (#1416)
+   */
+  sharpness?: 8 | 16;
+  /** how loud the rasp's band is: 0.15 when left out. What a model's exhaust is told by above the boom */
+  rasp?: number;
+  /**
+   * how far each firing lands off the even beat, by its step in `firing`, as a share of a firing's interval: a
+   * cross-plane V8's two banks into one exhaust come unevenly, its gallop, where a difference in level alone reads as
+   * tremolo. Left out, every firing on the beat
+   */
+  bankTiming?: number;
+  /**
    * another car's engine heard as it passes (#1181), not the one you drive: darker (air and distance take the top),
    * no boost kick (it means nothing to you), 6 dB under yours from nearer, on a road rush from its speed
    */
@@ -66,6 +80,42 @@ const KICK_PULL = 2.2;
  * steps at the frame rate and flutters
  */
 const KICK_SMOOTH_S = 0.06;
+/**
+ * the bank timing's bend in Hz, set by the revs in a gain kept under 4 and scaled up after it, in two gains of
+ * BANK_HZ_STEP as a gain stops at 4
+ */
+const BANK_HZ_STEP = 4;
+const BANK_HZ_SCALE = BANK_HZ_STEP * BANK_HZ_STEP;
+
+/**
+ * The ramp's bend for a bank timing: a firing pattern's loud steps land `share` of a firing early and its quiet ones as
+ * late, so the change between firing j − 1 and firing j is a step of the pattern. The ramp's corners, the firings, fall
+ * mid-step, so the change is held for the half step either side of the turn between them: twice the steps. `levels` is
+ * that, as a pattern (stretched to swing ±1 when played), and `hzPerFiringHz` the bend at its full swing, per hertz of
+ * firing rate. Over the time between two firings, 1 / f, a bend of δ Hz on the firing rate gains δ / f of a firing.
+ */
+export const bankShifts = (firing: readonly number[], share: number) => {
+  const low = Math.min(...firing);
+  const span = Math.max(...firing) - low;
+  // +1 for the loudest step, −1 for the quietest: how early it lands, in shares
+  const early = firing.map(v => (2 * (v - low)) / span - 1);
+  const n = firing.length;
+  // the change into firing j, held from the middle of step j − 1 to the middle of step j
+  const change = early.map((e, j) => e - early[(j + n - 1) % n]);
+  const halves = Array.from({ length: 2 * n }, (_, h) => change[Math.ceil(h / 2) % n]);
+  const lowest = Math.min(...halves);
+  const swing = Math.max(...halves) - lowest;
+  return {
+    levels: halves.map(c => (c - lowest) / swing),
+    // played, the pattern spans ±1 over the changes' whole swing, which is a change of swing / 2 at its full
+    hzPerFiringHz: (share * swing) / 2,
+  };
+};
+/**
+ * how much louder a sharper bang is at the top of the revs than the plain bang's curve: once the bangs run together
+ * the narrower one carries less, and without this the engine grew quieter as it was floored
+ */
+const SHARP_TOP_LIFT = 1.35;
 
 // A four-stroke four-cylinder fires twice a revolution, so its firing frequency is rpm / 30: 800 to 6000 rpm is 27 to
 // 200 Hz. Each firing is one short bang, not a wave: a triangle at half the firing rate raised to its eighth power is
@@ -105,8 +155,14 @@ export const engine = ({
   blockHz = 300,
   raspHz = 620,
   clatter,
+  sharpness = 8,
+  rasp = 0.15,
+  bankTiming,
   passing = false,
 }: EngineVoice): Patch => {
+  if (bankTiming && !firing) throw new Error('engine: a bank timing needs a firing pattern to time');
+  const bank = bankTiming && firing ? bankShifts(firing, bankTiming) : null;
+  const sharp = sharpness === 16;
   // one step a cylinder: the pattern plays once a cam turn, so a shorter one repeats and its rhythm is never heard
   if (firing && firing.length !== cylinders)
     throw new Error(`engine: a firing pattern of ${firing.length} steps for ${cylinders} cylinders`);
@@ -190,7 +246,7 @@ export const engine = ({
         kind: KIND.INPUT,
         input: GAME_INPUT.REVS,
         toMin: evenAt(idleHz),
-        toMax: evenAt(topHz),
+        toMax: evenAt(topHz) * (sharp ? SHARP_TOP_LIFT : 1),
         curve: CURVE.EXPONENTIAL,
         smoothS: 0.08,
       },
@@ -227,7 +283,8 @@ export const engine = ({
       // overshoot kept its straight part under full, and its reset dipped mid-bang, about 11 dB lost at idle that the
       // triangle's corner doesn't lose, so the engine keeps the level it was tuned at. Flat out, where the saw lost a
       // little more, the bangs may now stand a touch prouder against idle: one to tune by ear
-      'bang-lift': { kind: KIND.GAIN, gain: 0.6 },
+      // more for a sharper bang (`sharpness`), half as wide, so its low end stays near where it was
+      'bang-lift': { kind: KIND.GAIN, gain: sharp ? 0.75 : 0.6 },
       'fire-level': { kind: KIND.GAIN, gain: 0.8 },
       // one cycle over a cam turn, a step a firing: each cylinder's own loudness
       // left without a firing pattern, the sawtooth the Volvo was tuned by ear on
@@ -264,7 +321,7 @@ export const engine = ({
       block: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: blockHz, q: 2 },
       'block-level': { kind: KIND.GAIN, gain: 0.3 },
       rasp: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: raspHz, q: 1.5 },
-      'rasp-level': { kind: KIND.GAIN, gain: passing ? 0.075 : 0.15 },
+      'rasp-level': { kind: KIND.GAIN, gain: passing ? rasp / 2 : rasp },
       crank: { kind: KIND.NOISE, colour: NOISE.PINK },
       'crank-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 350, q: 0.8 },
       // shut but for a leak: each bang opens it, so the combustion is a burst a firing
@@ -534,6 +591,27 @@ export const engine = ({
         smoothS: 0.1,
       },
     }),
+    ...(sharp && { 'bang-sharp': { kind: KIND.GAIN, gain: 0 } }),
+    ...(bank && {
+      // The ramp's pitch bent by how far each firing moves from the one before (bankShifts): between two firings it
+      // runs fast by as much as the second lands earlier than the first, so a loud bank's firings come early and a
+      // quiet one's late. The shifts sum to nothing over a cam turn, so no firing drifts further than its own. A
+      // pattern of its own, at half steps, as the change falls between two firings, where the cylinders' steps
+      // turn over at a firing. In Hz on the firing rate, so the shift keeps its share of a firing at any revs. Only
+      // the ramp: the sub and the lope are too low to be heard as late or early
+      'bank-wave': { kind: KIND.OSCILLATOR, wave: WAVE.SAW, ratio: 1 / cylinders, pattern: bank.levels },
+      'bank-by-revs': {
+        kind: KIND.INPUT,
+        input: GAME_INPUT.REVS,
+        toMin: (bank.hzPerFiringHz * idleHz) / BANK_HZ_SCALE,
+        toMax: (bank.hzPerFiringHz * topHz) / BANK_HZ_SCALE,
+        curve: CURVE.EXPONENTIAL_BELOW,
+        smoothS: 0.08,
+      },
+      'bank-shift': { kind: KIND.GAIN, gain: 0 },
+      'bank-up': { kind: KIND.GAIN, gain: BANK_HZ_STEP },
+      'bank-hz': { kind: KIND.GAIN, gain: BANK_HZ_STEP },
+    }),
   };
   const partWires: Wire<string>[] = [
     ...(passing
@@ -555,6 +633,30 @@ export const engine = ({
           { from: 'knock-level', to: 'master' },
         ]
       : []),
+    ...(sharp
+      ? [
+          // squared once more, between the bang and its lift: the sixteenth power. The chuff and the knock still open
+          // on the eighth (fire-depth), so they keep their length
+          { from: 'bang', to: 'bang-sharp' },
+          { from: 'bang', to: 'bang-sharp', knob: KNOB.GAIN },
+          { from: 'bang-sharp', to: 'bang-lift' },
+        ]
+      : []),
+    ...(bank
+      ? [
+          // on the cylinders' own pitch and jitter, so the two patterns turn together
+          { from: 'revs', to: 'bank-wave', knob: KNOB.FREQUENCY_HZ },
+          { from: 'jitter-hz', to: 'bank-wave', knob: KNOB.FREQUENCY_HZ },
+          { from: 'timing-jitter', to: 'bank-wave', knob: KNOB.FREQUENCY_HZ },
+          { from: 'bank-wave', to: 'bank-shift' },
+          { from: 'bank-by-revs', to: 'bank-shift', knob: KNOB.GAIN },
+          { from: 'bank-shift', to: 'bank-up' },
+          { from: 'bank-up', to: 'bank-hz' },
+          { from: 'bank-hz', to: 'ramp', knob: KNOB.FREQUENCY_HZ },
+        ]
+      : []),
   ];
-  return { ...base, modules: { ...base.modules, ...parts }, wires: [...base.wires, ...partWires] };
+  // the sharper bang takes the plain bang's place ahead of the lift
+  const wires = sharp ? base.wires.filter(w => !(w.from === 'bang' && w.to === 'bang-lift')) : base.wires;
+  return { ...base, modules: { ...base.modules, ...parts }, wires: [...wires, ...partWires] };
 };
