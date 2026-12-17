@@ -438,6 +438,18 @@ describe('SharedCars', () => {
     expect(guest.state.replaceable.has(remade)).toBe(true);
   });
 
+  it('makes no stand-in from the word of a guest who says they just gave way as host', () => {
+    const { host } = pair();
+    const r = { id: 'b:9', x: 50, z: 0, h: 0, dmg: 0, look, gone: false, standIn: true as const };
+    host.shared.fromGuest('b', { cars: [r] }, null, true);
+    const made = host.cars.find(c => c.x === 50)!;
+    expect(made).toBeDefined(); // taken, as a car the host has never seen
+    expect(host.state.replaceable.has(made)).toBe(false);
+    expect(host.shared.isVillageCar(made)).toBe(false); // the prune may take it, which frees its place
+    const { standIn: _, ...plain } = r;
+    expect(host.take().flatMap(m => m.cars ?? [])).toEqual([plain]); // told on without the flag
+  });
+
   it('takes no guest’s word that a car they left is a stand-in', () => {
     const { host, guest, deliver } = pair();
     guest.getIn(guest.cars[1]);

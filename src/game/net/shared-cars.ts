@@ -630,12 +630,14 @@ export class SharedCars {
 
   // As the host: where a guest who was a host themselves left cars, taken only for cars this player has never seen.
   // Any peer can say they just gave way, so no word that would move or take away a car this player has is taken: not
-  // about the village's own, whose ids anyone can guess, nor any other here. The others hear the ones taken
+  // about the village's own, whose ids anyone can guess, nor any other here. The others hear the ones taken. No word
+  // makes a stand-in here either: the prune spares one, so a peer could fill the cars made here with ones never freed
   private merge(cars: readonly RestingCar[]) {
     const taken: RestingCar[] = [];
-    for (const r of cars) {
+    for (const given of cars) {
+      const r = this.asKnown(given); // a car this player has never seen: no stand-in to it
       if (r.gone || this.startById.has(r.id) || this.resting.has(r.id) || this.driverByCar.has(r.id)) continue;
-      if (this.inVillage(r.id) || !this.carOf(r)) continue;
+      if (this.inVillage(r.id) || !this.car(r.id, r.look, r.x, r.z, r.h)) continue;
       this.keep(r);
       taken.push(r);
     }
@@ -693,8 +695,7 @@ export class SharedCars {
     }
   }
 
-  // the car a word is about, made as a stand-in when the word says it is one: taken from the host, or from a host who
-  // just gave way for a car this player has never seen
+  // the car a word from the host is about, made as a stand-in when the word says it is one
   private carOf(r: RestingCar) {
     const standIn = !!r.standIn && !this.startById.has(r.id);
     if (standIn) this.replaceable.add(r.id);
