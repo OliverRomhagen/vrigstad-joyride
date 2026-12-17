@@ -71,6 +71,7 @@ export interface GameLoopDeps {
   // the rules: stepped every fixed step (sim/fixed-step.ts), in this order
   stepDay(dt: number): void; // the time of day, first: it runs on the game's time like every other rule
   updateTrisslott(dt: number): void;
+  updatePotato(dt: number): void; // het potatis: its fuse runs in the same fixed steps
   updateNpcs(T: Point, dt: number): void; // the pedestrians
   updateCats(T: Point, dt: number): void;
   updateClosingTime(dt: number): void; // Plåt-Pelle's reminders once Skroten has closed; last in the step
@@ -339,6 +340,7 @@ export class GameLoop {
     }
     if (game.ramCool > 0) game.ramCool -= dt;
     g.updateTrisslott(dt);
+    g.updatePotato(dt);
 
     const jump = game.jumpQ;
     game.jumpQ = false;
@@ -431,7 +433,7 @@ export class GameLoop {
     this.carsToPlace.clear();
     if (game.inCar && game.pcar) {
       this.smoothing.between(game.pcar, alpha, at);
-      focus.floor = focus.y = 0;
+      focus.floor = focus.y = game.pcar.air; // off a lip the camera rises with the car (#117 part 3), easing after it
       this.groundY = g.groundAt(at.x, at.z); // the car as drawn: player.x and z stay where you got in
     } else {
       this.smoothing.between(player, alpha, at);
