@@ -68,7 +68,7 @@ async function version(file, v, opts) {
       marks.title = frame;
       await page.evaluate(() => { __X.label(null); __X.mode('cine'); });
       await shoot(page, (i, n, html) => { const X = __X; X.fade(i < 12 ? X.lerp(0, 0.74, i / 12) : i > n - 24 ? X.lerp(0.74, 1, (i - (n - 24)) / 20) : 0.74); X.card(html, X.io(i, 10, n - 4, 10)); },
-        TITLE_F, `<h1>Vrigstad <span>Joyride</span></h1><div class="rule"></div><p>${opts.summary()}</p><div class="url">oliverromhagen.github.io/vrigstad-joyride</div>`);
+        TITLE_F, `<h1>Vrigstad <span>Joyride</span></h1><div class="rule"></div><p>${opts.summary()}</p><div class="url">vrigstad-joyride.se/play/</div>`);
     }
   } finally { await browser.close(); }
 }

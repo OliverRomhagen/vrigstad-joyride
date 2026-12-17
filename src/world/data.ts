@@ -10,6 +10,8 @@ export interface Building {
   g?: [number, number, number, number, number];
   /** spire height above the walls (m) */
   s?: number;
+  /** a builder edit's wall colour (edits.ts); never in the data file */
+  colour?: string;
 }
 
 /** Which way vehicles drive a one-way road: oneway=* or junction=roundabout. The value is the step from vertex to vertex. */
