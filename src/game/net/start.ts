@@ -44,6 +44,8 @@ export interface MultiplayerDeps {
   /** whether selling `c`, or the far-car prune taking it, parks a new car in its place */
   replaces: (c: Car) => boolean;
   addCar: (look: CarLook, x: number, z: number, h: number, replaceable: boolean) => Car;
+  /** `c` turns out to stand in for a sold car: its sale, or the far-car prune, parks a new one from now on */
+  makeReplaceable: (c: Car) => void;
   removeCar: (c: Car) => void;
   /** `made` stands in for `old`, the same shared car in another model: what the game holds of `old` moves to it */
   rebuilt: (old: Car, made: Car) => void;
@@ -118,6 +120,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
       replaces: g.replaces,
       addCar: (look, x, z, h, replaceable) =>
         g.addCar({ ...look, color: paintOf(look.type, look.color) }, x, z, h, replaceable),
+      makeReplaceable: g.makeReplaceable,
       removeCar: g.removeCar,
       rebuilt: g.rebuilt,
       placeCar: g.placeCar,

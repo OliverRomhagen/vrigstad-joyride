@@ -42,6 +42,7 @@ function client(me: string, hosting: boolean, beforeJoining: (cars: Car[]) => vo
       if (replaceable) state.replaceable.add(c);
       return c;
     },
+    makeReplaceable: c => void state.replaceable.add(c),
     removeCar: c => void cars.splice(cars.indexOf(c), 1),
     rebuilt: () => {},
     placeCar: () => {},
@@ -464,6 +465,17 @@ describe('SharedCars', () => {
     guest.snap(40);
     deliver();
     expect(host.cars.map(c => c.x)).toEqual([0, 10]); // sold, and nothing parked in its place
+  });
+
+  it('makes a car it already has replaceable when the host says it stands in for one sold', () => {
+    const g = client('b', false);
+    const word = { id: 'a:3', x: 50, z: 0, h: 0, dmg: 0, look, gone: false };
+    g.shared.fromHost({ cars: [word] });
+    const made = g.cars.find(c => c.x === 50)!;
+    expect(g.state.replaceable.has(made)).toBe(false);
+    g.shared.fromHost({ cars: [{ ...word, standIn: true }] });
+    expect(g.state.replaceable.has(made)).toBe(true);
+    expect(g.shared.isVillageCar(made)).toBe(true);
   });
 
   it('takes no guest’s word that a car they left is a stand-in', () => {

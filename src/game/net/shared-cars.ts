@@ -85,6 +85,8 @@ export interface SharedCarsDeps {
    * car made for another player's id is never the village's, and parks none
    */
   addCar: (look: CarLook, x: number, z: number, h: number, replaceable: boolean) => Car;
+  /** `c`, made as a car whose sale parks no new one, turns out to stand in for a sold one: from now on it parks one */
+  makeReplaceable: (c: Car) => void;
   removeCar: (c: Car) => void;
   /** `made` stands in for `old`, the same car in the look the room has for it: what the game holds of `old` moves to it */
   rebuilt: (old: Car, made: Car) => void;
@@ -693,7 +695,11 @@ export class SharedCars {
         if (r.gone) continue; // sold before this player saw it: nothing to take away, or to tell
         c = this.carOf(r) ?? undefined;
         if (!c) continue;
-      } else if (r.standIn && c && !this.startById.has(r.id)) this.replaceable.add(r.id); // heard of after it was made
+      } else if (r.standIn && c && !this.isStandIn(r.id) && !this.startById.has(r.id)) {
+        // heard of after it was made: made then as a car whose sale parks none
+        this.replaceable.add(r.id);
+        this.g.makeReplaceable(c);
+      }
       this.keep(r);
     }
   }
