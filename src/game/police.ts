@@ -127,6 +127,11 @@ export class Wanted {
     this.decoyS = seconds;
   }
 
+  /** Ends a fooling early: what the police chased can be seen through now (you vanished, then got into a car). */
+  unfool() {
+    this.decoyS = 0;
+  }
+
   private resetStars() {
     this.decoyS = 0;
     this.stars = 0;

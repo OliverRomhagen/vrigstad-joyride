@@ -81,6 +81,17 @@ describe('Wanted', () => {
     expect(Math.abs(steer())).toBeLessThan(0.1); // over: straight at you again
   });
 
+  it('goes straight for you again once the fooling ends early', () => {
+    const { w, driven } = wanted();
+    w.addStar();
+    run(w, 0.01);
+    w.fool({ x: 300, z: -200 }, 5);
+    run(w, 0.5);
+    w.unfool(); // you vanished, then got into a car: seen again
+    run(w, 0.5);
+    expect(Math.abs(driven[driven.length - 1].steer)).toBeLessThan(0.1); // straight at you
+  });
+
   it('leaves no decoy for the next star when you burst while not wanted', () => {
     const { w, driven } = wanted();
     w.fool({ x: 300, z: -200 }, 2); // no stars: nobody to fool

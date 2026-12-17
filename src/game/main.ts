@@ -1007,9 +1007,9 @@ if (hasPower(Move.BURST)) Promise.all([import('./lillebror-lab'), import('./rend
 // the rules in sim/smyg.ts)
 let smyg: SmygLab | null = null;
 if (hasPower(Move.INVISIBILITY)) import('./smyg-lab').then(m => {
-  smyg = new m.SmygLab({ doc: document, hearts: $('hp'), player, get busy() { return game.inCar || !!places.inside; }, show: v => { player.mesh.visible = v; }, fool: (at, s) => wanted.fool(at, s) });
+  smyg = new m.SmygLab({ doc: document, hearts: $('hp'), player, get busy() { return game.inCar || !!places.inside; }, show: v => { player.mesh.visible = v; }, fool: (at, s) => wanted.fool(at, s), unfool: () => wanted.unfool(), get stars() { return wanted.stars; } });
   input.addControl({ codes: ['KeyZ'], press: () => smyg?.vanish() }).hold($('p-smyg'));
-  loop.addFrameUpdate(() => { if (!smyg) return; smyg.draw(loop.drawnS); $('p-smyg').hidden = game.inCar; });
+  loop.addFrameUpdate(() => { if (!smyg) return; smyg.draw(loop.drawnS); $('p-smyg').hidden = game.inCar || !!places.inside; });   // where it can't work, no button
 }).catch(err => console.warn('Lab: powers (smyg) failed', err));
 // with both, one set of moves: Fart's first, so a burst takes its Jump press, then Luft's, which owns the air (sim/powers.ts)
 let bothPowers: FootMoves | null = null;
