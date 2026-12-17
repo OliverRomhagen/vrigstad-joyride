@@ -194,6 +194,14 @@ lines are in [police.md](police.md); a review of the whole cast and the hero bat
 ![The police](police.png)
 ![The old guard, the raid and the law machine](police-classic.png)
 
+### Kaparen
+
+A player character, not a villager: a stealth sniper who left Jaktlaget for the woods, in a hooded camo cape with the
+club's Älgstudsare blacked over on his back, beside the game's Husqvarna in camo with a pirate flag on a speedway whip.
+Bone white is his colour. Who he is, his gear and how he could come into the game are in [kaparen.md](kaparen.md).
+
+![Kaparen beside his crosser](kaparen.png)
+
 ### Every car, and the game's props
 
 **In context** has a street scene for every car the game has (each GLB in the vehicle registry, and the tractor the

@@ -48,6 +48,7 @@ export interface GameLoopDeps {
   health: Health;
   input: Pick<Input, 'keys' | 'joy' | 'lockMouse'>;
   places: Pick<Places, 'inside'>;
+  readonly posing: boolean; // the character builder is open (#18): you stand still to be looked at
   wanted: Pick<Wanted, 'update'>;
   cars: readonly Car[];
   startCam: readonly [yaw: number, pitch: number];
@@ -375,7 +376,7 @@ export class GameLoop {
         {
           run: !!keys.run || joy.on,
           wet: player.floor === 0 && g.inWater(player.x, player.z), // on a car's roof in the lake, you're dry
-          still: game.titleCardT > 0 || !!places.inside,
+          still: game.titleCardT > 0 || !!places.inside || g.posing,
         },
         g.bounds,
       );
@@ -457,7 +458,7 @@ export class GameLoop {
     this.lap(PerfSection.CAR_MESHES);
     if (game.inCar && game.pcar) {
       this.smoothing.between(game.pcar, alpha, at);
-      focus.floor = focus.y = 0;
+      focus.floor = focus.y = game.pcar.air; // off a lip the camera rises with the car (#117 part 3), easing after it
       this.groundY = g.groundAt(at.x, at.z); // the car as drawn: player.x and z stay where you got in
     } else {
       this.smoothing.between(player, alpha, at);

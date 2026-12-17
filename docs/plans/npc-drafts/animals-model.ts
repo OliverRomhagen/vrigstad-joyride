@@ -5,10 +5,18 @@
 import * as THREE from 'three';
 import type { BoxPart } from '../../../src/game/box-part';
 import { boxGeo, paintMat } from '../../../src/game/render/models';
+import { BONE, TWINE } from './people-model';
 
 const mirrored = (p: BoxPart): BoxPart[] => [p, [p[0], p[1], p[2], -p[3], p[4], p[5], p[6]]];
 
-export const AnimalId = { SKATA: 'skata', GRASAND: 'grasand', TRANA: 'trana', HAVSORN: 'havsorn', ALG: 'alg' } as const;
+export const AnimalId = {
+  SKATA: 'skata',
+  GRASAND: 'grasand',
+  TRANA: 'trana',
+  HAVSORN: 'havsorn',
+  ALG: 'alg',
+  HOFMASTAREN: 'hofmastaren',
+} as const;
 type AnimalId = (typeof AnimalId)[keyof typeof AnimalId];
 
 interface Animal {
@@ -21,12 +29,39 @@ interface Animal {
 }
 
 // dark plumage is lifted off the ink's colour, and no red anywhere: next to the pink-red gegga it reads as blood
+const CROW_BLACK = '#33373f', // the cast's lifted black, as the magpie's
+  CROW_GREY = '#9a9c98', // a hooded crow's grey: lighter and cooler than Kaparen's stone camo, so it reads on his cape
+  CROW_BILL = '#2b2f36',
+  CROW_LEG = '#3a3d44';
 const ALG_BODY = '#4d3b2f',
   ALG_DARK = '#3f3128',
   ALG_LEG = '#a39a8a',
   ANTLER = '#c9b48e';
 
 const ANIMALS: Record<AnimalId, Animal> = {
+  // Hofmästaren, Kaparen's crow (kaparen.md): a pirate's pet is meant to be a parrot, and the woods' answer is a crow
+  // who stands like a head waiter. A hooded crow, whose black hood, wings and tail over a grey body already read as a
+  // tailcoat over a waistcoat; at attention, chin up, in the crew's bone-white shirt front, with a bow tie Kaparen tied
+  // from the hunting club's baler twine. Smaller than the magpie's scale: he's read against Kaparen, not on his own.
+  // No eyes: at this size they're smaller than the chase camera shows. From the art-director agent's design.
+  [AnimalId.HOFMASTAREN]: {
+    name: 'Hofmästaren',
+    scale: 1.1,
+    parts: [
+      [0.13, 0.16, 0.13, 0, 0.14, 0, CROW_GREY], // the body, upright: taller than deep
+      [0.09, 0.1, 0.012, 0, 0.17, 0.071, BONE], // the shirt front, standing proud of the breast
+      [0.075, 0.028, 0.014, 0, 0.222, 0.083, TWINE], // the bow tie, of baler twine,
+      [0.024, 0.032, 0.014, 0, 0.222, 0.085, '#b85a22'], // its knot, darker
+      [0.09, 0.06, 0.09, 0, 0.245, 0.015, CROW_BLACK], // the neck, held straight
+      [0.1, 0.1, 0.11, 0, 0.32, 0.025, CROW_BLACK], // the hood
+      [0.04, 0.032, 0.06, 0, 0.33, 0.105, CROW_BILL], // the bill, set high on the face,
+      [0.022, 0.02, 0.04, 0, 0.338, 0.15, CROW_BILL], // its tip lifted: nose in the air
+      ...mirrored([0.025, 0.15, 0.16, 0.0775, 0.165, -0.025, CROW_BLACK]), // folded wings: the tailcoat
+      ...mirrored([0.03, 0.12, 0.03, 0.025, 0.075, -0.085, CROW_BLACK]), // the tail straight down, split: the coat's tails
+      ...mirrored([0.02, 0.06, 0.02, 0.03, 0.03, 0.005, CROW_LEG]),
+      ...mirrored([0.035, 0.012, 0.06, 0.03, 0.006, 0.02, CROW_LEG]),
+    ],
+  },
   // the village's thief: black and white, a tail longer than itself, and a ring-pull from a kiosk can in its beak
   [AnimalId.SKATA]: {
     name: 'Skata',

@@ -39,6 +39,9 @@ import { BuildingIndex } from '#world/buildings';
 import { raceTrackMesh } from '#world/mesh/race-track-mesh';
 import { RaceTrackIndex } from '#world/race-track';
 import { ROAD_WIDTH_M as ROAD_W, type WorldData } from '#world/data';
+import { applyBuildingEdits, BUILDING_EDITS, type BuildingEdit, withBuildingEdits } from '#world/edits';
+import { registerBuilderCommands } from './builder';
+import { BuildMode } from './build-mode';
 import { Heightfield } from '#world/heightfield';
 import { clamp, wrap } from '#world/math';
 import { col } from '#world/three-legacy';
@@ -49,8 +52,8 @@ import { Surroundings } from '#world/surroundings';
 import { parseCloudConfig } from '#world/clouds';
 import { buildStreetscape, sidewalkCentreM, StreetscapeIndex, streetsideBackM } from '#world/streetscape';
 import { STREETSCAPE_OVERRIDES } from '#world/streetscape-overrides';
-import { FURNITURE_OVERRIDES } from '#world/furniture/overrides';
-import { furnitureExclusions, lampEmitters, placeFurniture } from '#world/furniture/placement';
+import { FURNITURE_OVERRIDES, type FurnitureOverride } from '#world/furniture/overrides';
+import { furnitureExclusions, lampEmitters, placeFurniture, previewFurniture } from '#world/furniture/placement';
 import { StreetFurniture } from '#world/mesh/street-furniture';
 import { detailLevelNamed } from '#world/mesh/tree-models';
 import { VegetationQuality, VegetationRenderer } from '#world/mesh/vegetation-renderer';
@@ -88,7 +91,7 @@ import { GameLoop } from './loop';
 import { installCaptureHook } from './capture-hook';
 import { installTestHook } from './test-hook';
 import { esc, MenuPlate, menuOwnsKey, menuSharesKey } from './menu';
-import { PanelId, Panels } from './panels.svelte';
+import { PanelId, PanelKind, Panels } from './panels.svelte';
 import { PauseMenu, pauseWhenHidden } from './pause-menu';
 import { Settings, SETTINGS } from './settings.svelte';
 import { Mixer } from './audio/mixer.svelte';
@@ -109,6 +112,7 @@ import { VOICE_BUDGET } from './sim/sounds/voices';
 import InventoryButton from './ui/InventoryButton.svelte';
 import InventoryScreenView from './ui/InventoryScreen.svelte';
 import SettingsPanel from './ui/SettingsPanel.svelte';
+import TunePanel from './ui/TunePanel.svelte';
 import AboutPanel from './ui/AboutPanel.svelte';
 import { KioskCatMenus } from './kiosk-cat-menus';
 import { Pets } from './pets';
@@ -123,6 +127,9 @@ import { isOpenAt, SKROTEN_HOURS } from './opening-hours';
 import { carsForSale, OWNER_AT, paintsByName, Skroten } from './skroten';
 import { Garage } from './garage';
 import { GarageHud } from './garage-hud';
+import { LookBuilder } from './look-builder';
+import { LookBuilderHud } from './look-builder-hud';
+import { AppearanceStore } from './appearance-store';
 import { Showroom } from './render/showroom';
 import { inYard, SKROT_HALL, yardFloorAt, yardLayout } from './skroten-yard';
 import { YardDog } from './yard-dog';
@@ -145,7 +152,7 @@ import { RagdollMeshes } from './render/ragdoll-meshes';
 import { PlaceMeshes } from './render/places';
 import { GroundTexture } from './render/ground-texture';
 import { FlakeWarmer } from './render/paint-flakes';
-import { BAR_BLUE, BAR_RED, barGeo, barMat, blob, blobParts, blobTex, boxGeo, carGeo, carMatFor, GLASS, geoCache, PROFILES, paintMat, personParts, lampGeo, TRACTOR_CAB } from './render/models';
+import { BAR_BLUE, BAR_RED, barGeo, barMat, blob, blobParts, blobTex, boxGeo, carGeo, carMatFor, dressPerson, GLASS, geoCache, PROFILES, paintMat, personParts, lampGeo, TRACTOR_CAB } from './render/models';
 import { buildStage, pixelRatio, pixelRatioParam, SUN_DIR, setUpRenderer, wantsMsaa } from './render/stage';
 import { type MakeScreenInk, ToonStyle } from './render/toon-style';
 import { LitWindows } from './render/lit-windows';
@@ -158,6 +165,7 @@ import { type CarType, specFor } from './sim/vehicle-spec';
 import { Tunables } from './sim/tunables';
 import { registerCarTunables } from './sim/car-tunables';
 import { registerPhysicsTunables } from './sim/physics-tunables';
+import { registerRapierDriveTunables } from './sim/rapier-drive-tunables';   // statically, though it's ?lab=rapier-drive's: it must register before ?tune= applies
 import { registerGunFeelTunables } from './sim/gun-feel';
 import { registerTunableCommands } from './sim/tunable-commands';
 import { Perf, PerfSection } from './sim/perf';
@@ -174,7 +182,9 @@ import { SunStreaks } from './render/sun-streaks';
 (async function () {
 'use strict';
 // the optional fields are absent from the JSON's inferred type when the snapshot has none, so read it as WorldData
-const D = data as unknown as WorldData;
+const unedited = data as unknown as WorldData;   // the builder's keys and previews start from it (#779)
+const { data: D, unmatched: unmatchedEdits, addedKeys } = withBuildingEdits(unedited);
+if (unmatchedEdits.length) console.warn(`Builder: ${unmatchedEdits.length} building edit(s) match no building`, unmatchedEdits);
 // every id asked for is in index.html
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const BOUNDS = D.bounds;
@@ -306,7 +316,11 @@ const terrainMesh = addTerrain(scene, heightfield, texture, relief);
 const roads = new RoadNetwork(D, heightfield, bridges), { lines: R } = roads;
 // Hagabanan's motocross track (#117): flat dirt on the terrain, which the ground and the cars' speed read
 const raceTrack = new RaceTrackIndex(D.rc ?? [], heightfield);
-scene.add(raceTrackMesh(D.rc ?? [], heightfield, new THREE.MeshLambertMaterial({ color: col(0x7a4a33), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 })));
+// the dirt: vertex-coloured (its ruts and apron), double-sided so the earth under a jump is seen from below, and it casts and takes shadows, which show the lip
+const trackMesh = raceTrackMesh(D.rc ?? [], { heightAt: (x, z) => raceTrack.heightAt(x, z), groundAt: (x, z) => heightfield.heightAt(x, z) }, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+trackMesh.castShadow = trackMesh.receiveShadow = true;
+(trackMesh.material as THREE.Material).shadowSide = THREE.FrontSide;   // only the top faces go into the shadow map: both faces of a double-sided sheet would shadow itself
+scene.add(trackMesh);
 let streetIndex: StreetscapeIndex | null = null;   // the streetscape's walkable height, built further down once the buildings and trees are known
 // what people, cats and cars stand on: the road, or the curb, pavement or parking area above it
 let floorAt: (x: number, z: number) => number | null = () => null;   // Skroten's workshop floor, set once its yard is laid out further down
@@ -327,7 +341,7 @@ const yard = yardLayout(bPolys, hAt); for (const i of yard.passable) buildings.s
 for (const p of yard.outlines) buildings.addSolid(p);   // its fence, workshop walls, hut, wrecks and heaps, before any car parks; solids, so crowds and cats don't take them for houses
 floorAt = (x, z) => yardFloorAt(yard, x, z, hAt);   // everyone stands on the even floor of Skroten's workshop
 const litWindows = new LitWindows(), windowSpill = new WindowSpill(document);
-const windowFrames = addBuildings(scene, D, heightfield, { rnd, pick, maxAnisotropy, skip: [SKROT_HALL], noDoorAt: SAFEHOUSES.map(([, x, z]) => ({ x, z })), roads, flatWalls: celShaded, boardSeams: celShaded, toonWindows: celShaded, windowFramesM: celShaded ? (coarse ? WINDOW_FRAMES_COARSE_M : WINDOW_FRAMES_M) : 0, litWindows, windowSpill });   // rolls rnd() for the house colours, before any tree spot
+const houses = addBuildings(scene, D, heightfield, { rnd, pick, maxAnisotropy, addedKeys, skip: [SKROT_HALL], noDoorAt: SAFEHOUSES.map(([, x, z]) => ({ x, z })), roads, flatWalls: celShaded, boardSeams: celShaded, toonWindows: celShaded, windowFramesM: celShaded ? (coarse ? WINDOW_FRAMES_COARSE_M : WINDOW_FRAMES_M) : 0, litWindows, windowSpill });   // rolls rnd() for the house colours, before any tree spot
 addSigns(scene, planSigns(D, heightfield, roads), maxAnisotropy);   // generic shop signs (#798) on the buildings the POIs in D.poi say are shops, from the data only: no rnd()
 
 // ---------- trees: spruces and birches, each with its own shade, size and lean ----------
@@ -400,7 +414,7 @@ function addCar(type: CarType, x: number, z: number, h: number, mode: CarMode, a
 }
 function removeCar(c: Car) { rapierDrive?.remove(c); carMeshes.detach(meshed(c)); fleet.remove(c); }
 let boundaryIndex: BoundaryIndex | null = null;   // the hedges, fences and walls cars drive into, once the plots are laid out further down (#401)
-const fleet = new Fleet({ roads, buildings, water, bounds: BOUNDS, onTrack: (x, z) => raceTrack.onTrack(x, z), rnd, pick, addCar: (t, x, z, h, m, model, colour) => addCar(t, x, z, h, m, model as VehicleId | null | undefined, colour), placeCar: c => loop.placeAfterSteps(c), crash: (c, o, impact, at) => { const cracks = crackLevel(c.dmg) + (o ? crackLevel(o.dmg) : 0); crashes.crash(c, o, impact); impactSound.crash(c, o, impact, at, crackLevel(c.dmg) + (o ? crackLevel(o.dmg) : 0) > cracks); },   // the glass is heard breaking when the hit cracks it
+const fleet = new Fleet({ roads, buildings, water, bounds: BOUNDS, onTrack: (x, z) => raceTrack.onTrack(x, z), groundAt, canLaunch: (x, z) => raceTrack.launchAt(x, z), rnd, pick, addCar: (t, x, z, h, m, model, colour) => addCar(t, x, z, h, m, model as VehicleId | null | undefined, colour), placeCar: c => loop.placeAfterSteps(c), crash: (c, o, impact, at) => { const cracks = crackLevel(c.dmg) + (o ? crackLevel(o.dmg) : 0); crashes.crash(c, o, impact); impactSound.crash(c, o, impact, at, crackLevel(c.dmg) + (o ? crackLevel(o.dmg) : 0) > cracks); },   // the glass is heard breaking when the hit cracks it
   canPark: (x, z) => streetIndex!.surfaceAt(x, z) === null,   // streetIndex is built before parkCars runs
   boundariesTouching: (x, z, r) => boundaryIndex?.touching(x, z, r) ?? 0,
   rammed: c => { if (c === game.pcar && game.ramCool <= 0) { game.ramCool = 6; wanted.addStar(pickLine(WANTED_LINES) + ' Ramming a police car. That will not help.'); } },
@@ -419,6 +433,7 @@ const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const tunables = new Tunables();
 registerCarTunables(tunables);
 registerPhysicsTunables(tunables);   // physics.*: gravity and the street furniture's join and respawn distances (#54)
+if (lab.on('rapier-drive')) registerRapierDriveTunables(tunables);   // physics.drive.*: the Rapier car's numbers (#787)
 // feel.*: the lab's kick, puff and punch when you fire (src/game/sim/gun-feel.ts). Imported statically, not with the lab's
 // import(): ?tune= is applied just below, once, and would refuse feel.* keys registered after it as unknown
 if (lab.on('pickadoll')) registerGunFeelTunables(tunables);
@@ -441,7 +456,7 @@ fleet.parkForSale(carsForSale(yard.forSale, id => CIVILIAN_CAR_TYPES.get(id)));
 const dmgRnd = makeRnd(808);                   // own stream for the shake and the smoke puffs, which roll every frame
 const cameraRig = new CameraRig({ camera, sun, skyDome, game, view, get dragging() { return input.dragging; }, get inside() { return !!places.inside; },
   groundAt, heightAt: hAt, rnd: dmgRnd, calmMotion, get sunIntensity() { return daylight.sunIntensity; },
-  get showroom() { return inGarage(); }, get showroomCar() { return showroom.size; } });   // the camera circles the car while the garage is open, fitted to its size
+  get showroom() { return inGarage(); }, get showroomCar() { return showroom.size; }, get posing() { return lookBuilder.isOpen; } });   // the camera circles the car while the garage is open, fitted to its size
 const shake = cameraRig.shake;
 // the ISO 800 grain (src/game/presentation/) runs faster while the camera moves; it compares with the camera last frame
 const grainPos = new THREE.Vector3(), grainQuat = new THREE.Quaternion();
@@ -450,8 +465,9 @@ const cockpit = new Cockpit({ camera, game, view, profiles: { ...PROFILES, trakt
 // sunlight streaks and the sun disc (#212, src/game/render/sun-streaks.ts): the day cycle's direct light times the clouds' shade; ?sunrays=off leaves them out
 const sunStreaks = dayQs.get('sunrays') === SunraysSetting.OFF ? null : new SunStreaks({ sunDir: SUN_DIR });
 if (sunStreaks) scene.add(sunStreaks.object);
-function placeCamera(T: { x: number; z: number }, now: number, dt: number) { cameraRig.update(T, now, dt); cockpit.update(inGarage()); firstPerson.update(); pickadoll?.aimCamera();   // the lab's over-the-shoulder aim, last: it wins while you aim (declared at the end)
-  windowFrames?.update(camera.position.x, camera.position.z);   // the toon style's 3D window frames near the camera (#413)
+function placeCamera(T: { x: number; z: number }, now: number, dt: number) { if (buildMode.active) return; // the editor camera is the builder's (build-mode.ts), not the player's
+  cameraRig.update(T, now, dt); cockpit.update(inGarage()); firstPerson.update(); pickadoll?.aimCamera();   // the lab's over-the-shoulder aim, last: it wins while you aim (declared at the end)
+  houses.frames?.update(camera.position.x, camera.position.z);   // the toon style's 3D window frames near the camera (#413); a builder edit replaces them
   vegetation.draw.update(camera.position.x, camera.position.z);   // each chunk of town trees and bank greenery at its level of detail
   sunStreaks?.update(camera, sky.sun * skyDome.sunFactor, skyDome.sunShade, sun.color);
   if (filmGrain.enabled) { filmGrain.setMoving(cameraMoved(grainPos, grainQuat, camera.position, camera.quaternion)); grainPos.copy(camera.position); grainQuat.copy(camera.quaternion); } }
@@ -532,12 +548,15 @@ addFootprint([KIOSK.x - KIOSK.w / 2, KIOSK.z - KIOSK.d / 2, KIOSK.x + KIOSK.w / 
 // ---------- street furniture: lamps, benches and bins from OSM, rules where OSM says nothing (#144, src/world/furniture/) ----------
 // after the trees, the streetscape and the places, which it keeps clear of; the kiosk is a footprint by now
 const DEBUG_FURNITURE = new URLSearchParams(location.search).get('debug') === DebugView.FURNITURE;   // ?debug=furniture tints by source
+// the lamps' glass: one material for every furniture draw, so a draw rebuilt in build mode keeps the glass the street lights light
+const lampGlass = new THREE.MeshLambertMaterial({ vertexColors: true });
 const furniture = (function () {
   const t0 = performance.now(), exclusions = furnitureExclusions(places.list);
   const layout = placeFurniture({ data: D, roads, heightfield, buildings, water, trees: allTreeSpots, street: street.layout, exclusions, overrides: FURNITURE_OVERRIDES });
-  const draw = new StreetFurniture(layout.placements, { groundAt, debugSources: DEBUG_FURNITURE }); scene.add(...draw.meshes);
+  const draw = new StreetFurniture(layout.placements, { groundAt, debugSources: DEBUG_FURNITURE, luminaire: lampGlass }); scene.add(...draw.meshes);
   return { layout, draw, ms: performance.now() - t0 };
 })();
+let furnitureAtLoad = furniture.layout.placements; // the builder's preview starts from this (#779); a save makes the preview it
 // ---------- plots: the ground each house owns, its driveway and the hedges, fences and walls round it, and the fences round industrial land, inferred (#401) ----------
 // after the furniture: the hedges make room for the mailboxes
 const DEBUG_PLOTS = new URLSearchParams(location.search).get('debug') === DebugView.PLOTS;   // ?debug=plots outlines the plots and driveways
@@ -569,7 +588,7 @@ requestAnimationFrame(() => setTimeout(() => { try {
 const VEG_DEBUG_TINT = { [VegetationContext.TOWN_GREEN]: col(0xe0a020), [VegetationContext.RIVERSIDE]: col(0x2080e0), [VegetationContext.OPEN_GRASS]: col(0xd040c0) };
 const vegetation = (function () {
   const t0 = performance.now(), params = new URLSearchParams(location.search);
-  const layout = placeVegetation({ data: D, roads, buildings, heightfield, water, trees: allTreeSpots, furniture: furniture.layout.placements, street: streetIndex ?? undefined });
+  const layout = placeVegetation({ data: D, roads, buildings, heightfield, water, trees: allTreeSpots, furniture: furniture.layout.placements, street: streetIndex ?? undefined, track: raceTrack });
   const asked = params.get('veg'), quality = Object.values(VegetationQuality).find(q => q === asked) ?? (coarse ? VegetationQuality.LOW : VegetationQuality.HIGH);
   const lod = detailLevelNamed(params.get('lod'));
   const debug = params.get('debug') === DebugView.VEGETATION;
@@ -582,7 +601,7 @@ const vegetation = (function () {
   return { layout, draw, quality, ms: performance.now() - t0 };
 })();
 // the lamps light up in the dark, with the cars' lamps (src/game/street-lamps.ts, src/game/render/street-lights.ts, #144 §9)
-const streetLights = new StreetLights({ scene, doc: document, emitters: lampEmitters(furniture.layout.placements), groundAt, luminaire: furniture.draw.materials.luminaire });
+const streetLights = new StreetLights({ scene, doc: document, emitters: lampEmitters(furniture.layout.placements), groundAt, luminaire: lampGlass });
 // the kiosk's and the cats' menus (src/game/kiosk-cat-menus.ts); trisslott is declared further down
 const kioskCatMenus = new KioskCatMenus({ game, items, player, colony, health, openMenu, esc, toast, scratch: () => trisslott.scratch(), wallet, nearPlace, showHeart, drawPets, drawTreats: () => inventoryChanged(CAT_TREAT.id), drawHealth });
 const { openKiosk, petCat, openOwnCat } = kioskCatMenus;
@@ -647,11 +666,94 @@ wanted.registerCommands(commands);
 registerHealthCommands(commands, health, drawHealth);
 registerInventoryCommands(commands, items, game, inventoryChanged);   // hold, stow, give (#713)
 // first person on foot (#923, src/game/render/first-person.ts): zooming in past the closest camera looks from your own eyes; first-person [on|off] in the console
-const firstPerson = new FirstPerson({ camera, game, view, player, shadowCamera: sun.shadow.camera, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, jolt: cameraRig.jolt, get inside() { return !!places.inside; }, get showroom() { return inGarage(); }, waterLevelAt });
+const firstPerson = new FirstPerson({ camera, game, view, player, shadowCamera: sun.shadow.camera, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, jolt: cameraRig.jolt, get inside() { return !!places.inside; }, get showroom() { return inGarage(); }, get posing() { return lookBuilder.isOpen; }, waterLevelAt });
 firstPerson.registerCommands(commands);
 registerCarDamageCommand(commands, () => (game.inCar ? game.pcar : null));
 if (lab.on('pickadoll')) registerFlatTyreCommand(commands, () => (game.inCar ? game.pcar : null));   // flat <wheel|off>: the lab's fotanglar are what burst a tyre, so without the flag nothing can
-registerTunableCommands(commands, tunables);
+// tune panel (#277, #358): a slider per tunable, dev mode only; `tune panel` shows it, and the game keeps running behind it
+const tuneRoot = document.createElement('div');
+tuneRoot.hidden = true;
+document.body.append(tuneRoot);
+let tunePanelMounted = false;
+const TUNE_CLOSE_KEY = 'Escape';   // the key code that closes it, as the console closes on
+// a window in the panels store: the mouse is free while it's open, a screen (pause, garage) closes it, and so does Esc.
+// The car still drives behind it (WASD, Space, E), but a module's own keys and M for the map wait, as they need the mouse free of windows
+const closeTunePanel = () => { if (tuneRoot.hidden) return; tuneRoot.hidden = true; canvas.focus(); panels.close(PanelId.TUNE); };   // focus back to the game, as the console gives it
+const tunePanelKey = (e: KeyboardEvent) => { if (tuneRoot.hidden || e.code !== TUNE_CLOSE_KEY || e.repeat) return false; e.preventDefault(); closeTunePanel(); return true; };
+if (DEV) panels.register({ id: PanelId.TUNE, kind: PanelKind.WINDOW, needsCursor: true, takeKey: tunePanelKey, close: closeTunePanel });
+registerTunableCommands(commands, tunables, DEV ? () => {
+  if (!tunePanelMounted) { mount(TunePanel, { target: tuneRoot, props: { tunables, close: closeTunePanel, takeKey: tunePanelKey } }); tunePanelMounted = true; }
+  tuneRoot.hidden = false;
+  panels.open(PanelId.TUNE);
+  return 'Tuning panel open: changes apply at once, and tune panel opens it again.';
+} : undefined);
+// the builder (#779): keys come from the unedited data, so the printed edits match the list in world/edits.ts
+// the dev server (vite.config.ts) writes both lists in one request; the page is not reloaded. A build without it, such as a preview, answers 404
+// resolves once the file is written; rejects with the reason when the dev server refuses or can't be reached
+const saveBuildingEdits = async (edits: BuildingEdit[], furnitureEdits: FurnitureOverride[] = []) => {
+  const r = await fetch('/__builder/edit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ buildings: edits, furniture: furnitureEdits }) });
+  if (!r.ok) throw new Error(await r.text());
+  console.info(`Builder: saved ${edits.length} house and ${furnitureEdits.length} furniture edit(s)`);
+};
+// the builder's preview of the houses (#779): the edits saved in the file, those saved this session and the unsaved ones,
+// applied to the unedited data, drawn, collided with and picked from as one list. A save adds to appliedEdits, so the next
+// preview is the same picture
+const appliedEdits: BuildingEdit[] = [...BUILDING_EDITS];
+let shownHouses = applyBuildingEdits(unedited.b, appliedEdits);   // the houses as drawn, by the HouseMeshes' index
+// each house's footprint in the collision index, by its key: the same index for the houses at load (D.b); the kiosk's
+// footprint comes after them, so a house added later gets its own, kept here for when it moves or is discarded
+const footprintByKey = new Map(shownHouses.keys.map((k, i) => [k, i]));
+const samePoints = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+function buildingsChanged(pending: readonly BuildingEdit[]) {
+  const was = new Map(shownHouses.keys.map((k, i) => [k, shownHouses.buildings[i].p]));
+  shownHouses = applyBuildingEdits(unedited.b, [...appliedEdits, ...pending]);
+  houses.update(shownHouses.buildings, shownHouses.keys);
+  shownHouses.keys.forEach((k, i) => { const p = shownHouses.buildings[i].p, old = was.get(k), at = footprintByKey.get(k); was.delete(k);
+    if (old && samePoints(old, p)) return;   // a house left where it was keeps its footprint, so Skroten's passable halls stay passable
+    if (at === undefined) footprintByKey.set(k, buildings.addFootprint(p)); else buildings.replaceFootprint(at, p); });
+  for (const k of was.keys()) buildings.stopColliding(footprintByKey.get(k)!);   // a discarded add: no house has its key now
+}
+// the build mode (#779): `build` opens it; the panel is in index.html
+// the build mode is a screen (the world stops, the cursor is free, the console closes); its keys come through the panels to buildMode.takeKey
+panels.register({ id: PanelId.BUILD, kind: PanelKind.SCREEN, needsCursor: true, takeKey: e => buildMode.takeKey(e), close: () => buildMode.toggle(false) });
+const buildMode = new BuildMode({
+  pickable: () => shownHouses, buildingsChanged, scene, camera, canvas, panel: $('build-panel'),
+  furniture: () => furniture.layout.placements,
+  // the builder's preview (#779): the furniture as it was at load or last saved, with the unsaved edits applied, redrawn in place
+  furnitureChanged: pending => {
+    const placements = previewFurniture(furnitureAtLoad, pending);
+    const draw = new StreetFurniture(placements, { groundAt, debugSources: DEBUG_FURNITURE, luminaire: lampGlass });
+    for (const mesh of furniture.draw.meshes) scene.remove(mesh);
+    furniture.draw.dispose(); // frees its meshes, geometry and body material; the lamp glass is shared, so it stays
+    scene.add(...draw.meshes);
+    furniture.draw = draw;
+    furniture.layout = { ...furniture.layout, placements };
+  },
+  focus: () => { const c = game.inCar && game.pcar ? game.pcar : player; return { x: c.x, y: groundAt(c.x, c.z) + 1, z: c.z }; },
+  // the game already shows what's saved: it becomes the base the next previews start from, so nothing flashes back
+  // only the dev server can write the edit files; a built page, a player's in a mode among them, copies or downloads them instead
+  save: import.meta.env.DEV ? async (edits, furnitureEdits) => { await saveBuildingEdits(edits, furnitureEdits); appliedEdits.push(...edits); furnitureAtLoad = furniture.layout.placements; } : undefined,
+  groundAt, setPaused: on => { game.paused = on; }, redraw: () => loop.redraw(),
+  openScreen: () => panels.open(PanelId.BUILD),
+  closeScreen: () => panels.close(PanelId.BUILD),
+});
+registerBuilderCommands(commands, {
+  base: data as unknown as WorldData,
+  caller: () => (game.inCar && game.pcar ? game.pcar : player),
+  // the console's save shows at once too: the edit joins the applied list, and the preview is redrawn from it. Only the
+  // dev server can write the file, as for build mode's Save
+  save: import.meta.env.DEV ? async edits => {
+    try {
+      await saveBuildingEdits(edits);
+    } catch (err) {
+      console.warn('Builder: save failed', err);
+      throw err;
+    }
+    appliedEdits.push(...edits);
+    buildingsChanged(buildMode.pending);
+  } : undefined,
+  toggleMode: on => buildMode.toggle(on),
+});
 registerEmoteCommand(commands, player, whyCantEmote);   // emote dance, emote kiss, …
 registerSettingsCommands(commands, settings);   // settings outlines off, settings reset: as the pause menu does, saved
 // lab on <id> writes ?lab= and loads the page again, with ?at= so you start where you stand (or where the car you drive does)
@@ -661,7 +763,7 @@ registerUrlCommand(commands, { search: () => location.search, reload: search => 
 function spotNow(): Viewpoint { const o = game.inCar && game.pcar ? game.pcar : player; return { x: o.x, z: o.z, yaw: view.camYaw, pitch: view.camPitch }; }
 // go <place>: you, or the car you drive, straight there, out of any safehouse first
 places.registerCommands(commands, (x, z, name, h) => { leaveHouse(); const c = game.inCar ? game.pcar : null;
-  if (c) { c.x = x; c.z = z; if (h !== undefined) c.h = h; c.v = c.slip = c.drift = c.boost = 0; c.vh = c.h; placeCar(meshed(c)); } else { player.x = x; player.z = z; player.speed = 0; } return 'You are at ' + name + '.'; },
+  if (c) { c.x = x; c.z = z; if (h !== undefined) c.h = h; c.v = c.slip = c.drift = c.boost = 0; c.air = c.vy = c.airT = 0; c.vh = c.h; placeCar(meshed(c)); } else { player.x = x; player.z = z; player.speed = 0; } return 'You are at ' + name + '.'; },
   yard.workshop ? { verkstan: { x: yard.workshop.bay.x, z: yard.workshop.bay.z, name: "Plåt-Pelle's lift", h: Math.atan2(yard.workshop.bay.inX, -yard.workshop.bay.inZ) } } : {});   // go verkstan: onto the lift, nose in from the door, so the body fits between the posts
 fleet.registerCommands(commands, CIVILIAN_CAR_TYPES, paintsByName([...CIVILIAN_CAR_TYPES.values()].flatMap(t => specFor(t).cols)), () => view.camYaw, c => carName(c), id => vehicleDefinition(id)?.name);   // car [model] [paint]
 debugOverlay?.registerCommands(commands);
@@ -671,10 +773,10 @@ registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(da
 // ---------- pause menu: Esc or the Menu button stops the game and shows the settings (src/game/pause-menu.ts) ----------
 const pause = new PauseMenu({ root: $('pause'), canvas, behind: [$('ui'), $('kmenu')], game, get input() { return input; }, panels });
 // The map already pauses the game; opening the pause menu under it would make closing the map lock the mouse over the menu.
-pauseWhenHidden(document, { open: () => { if (!mapOverlay.open && !inventoryScreen.isOpen) pause.open(); } });   // the map and the bag pause the game already; a pause menu over them would resume it under them
+pauseWhenHidden(document, { open: () => { if (!mapOverlay.open && !inventoryScreen.isOpen && !buildMode.active) pause.open(); } });   // the map and the bag pause the game already; a pause menu over them would resume it under them
 mount(SettingsPanel, { target: $('pause-settings'), props: { settings, reload: () => location.reload() } });
 mount(AboutPanel, { target: $('pause-about'), props: { renderer: drawnWith, build: __BUILD__ } });
-$('menu').addEventListener('click', () => pause.open());
+$('menu').addEventListener('click', () => { if (!buildMode.active) pause.open(); });
 
 // ---------- sound: the library's patches played as Web Audio (src/game/audio/, #580) ----------
 // the audio context is made by the first click once the game has started, which is Start's own: a browser lets sound begin
@@ -748,7 +850,8 @@ const input = new Input({ win: window, doc: document, canvas, $, coarse, menuKey
     if (firstPerson.look(dx, dy)) return;
     if (game.inCar) { view.lookOff = wrap(view.lookOff + dx * LOOK_YAW_K); view.lookIdle = 0; } else view.camYaw = wrap(view.camYaw + dx * LOOK_YAW_K);
     view.camPitch = clamp(view.camPitch + dy * LOOK_PITCH_K, 0.06, 1.25); },
-  zoom: f => { if (!pickadoll?.zoomScope(f) && !(!inGarage() && cockpit.zoom(f)) && !firstPerson.zoom(f)) cameraRig.zoom(f); },   // through the lab's scope the wheel zooms the scope; at the closest camera it enters the driver's seat in a car, first person on foot
+  zoom: (f, at) => { if (buildMode.active) { buildMode.zoomBy(f, at); return; }   // build mode's camera, toward the pointer
+    if (!pickadoll?.zoomScope(f) && !(!inGarage() && cockpit.zoom(f)) && !firstPerson.zoom(f)) cameraRig.zoom(f); },   // through the lab's scope the wheel zooms the scope; at the closest camera it enters the driver's seat in a car, first person on foot
   lockLost: () => pause.open(true), pause: () => pause.open() });
 const { keys, joy } = input;
 
@@ -780,6 +883,12 @@ const { nearestCar, action, busted, knockedOut } = actions;
 actions.registerCommands(commands);   // enter, exit: what E runs at a car
 // macro: lines saved under a name; storage is a getter, as for the pause menu: reading localStorage can throw
 new Macros(() => localStorage).registerCommands(commands);
+// ---------- character builder (#18): `look` opens it, you stand still and the camera comes round to your front (src/game/look-builder.ts, look-builder-hud.ts, render/look-body.ts) ----------
+const appearance = new AppearanceStore(() => localStorage);   // a getter: reading localStorage throws where site data is blocked
+const lookBuilder = new LookBuilder({ look: appearance.load(), save: look => appearance.save(look) });
+new LookBuilderHud({ root: $('look'), body: document.body, builder: lookBuilder, panels, commands, dress: look => dressPerson(player.mesh, look),
+  refusal: () => (game.inCar ? 'Get out of the car first.' : places.inside ? 'Go outside first.' : null),
+  turnCamera: () => { view.camYaw = wrap(player.h + Math.PI); } });   // walking forward faces you the camera's way, so half a turn faces it
 // T: a tuned EPA-traktor's switch under the wheel (src/game/sim/upgrades.ts)
 function flipLimiterSwitch() { const said = flipLimiter(game.inCar ? game.pcar : null); if (said) toast(said, 2.5); }
 input.addControl({ codes: ['KeyT'], press: flipLimiterSwitch }).hold($('p-limiter'));   // a control: no flip with a menu or the console open
@@ -796,7 +905,7 @@ const prompt = new ActionPrompt({ $, game, places, wanted, get menuOpen() { retu
 // ?lab=rapier-drive drives the player's car with Rapier's vehicle (src/game/rapier-drive.ts) once Rapier has loaded from
 // vendor/rapier.mjs, as the shared world's does; until then, and for traffic and police always, the car runs on drive() as before
 // ---------- main loop (src/game/loop.ts) ----------
-const loop = new GameLoop({ $, renderer, scene, camera, canvas, coarse, bounds: BOUNDS, game, view, player, pose: playerPose, health, input, places, wanted, cars, startCam: START_CAM, barMat, barColours: [BAR_BLUE, BAR_RED], cameraRig: { update: placeCamera },
+const loop = new GameLoop({ $, renderer, scene, camera, canvas, coarse, bounds: BOUNDS, game, view, player, pose: playerPose, health, input, places, get posing() { return lookBuilder.isOpen; }, wanted, cars, startCam: START_CAM, barMat, barColours: [BAR_BLUE, BAR_RED], cameraRig: { update: placeCamera },
   get toasting() { return hud.toasting; }, inWater, collide, groundAt, spaceBrakes: (c, held, steer) => fleet.spaceBrakes(c, held, steer), drive: (c, thr, steer, brake, dt, canDrift) => inGarage() ? drive(c, 0, 0, true, dt, canDrift) : rapierDrive && canDrift ? (rapierDrive.step(c, thr, steer, brake, dt, cars), rapierDrive.forEachMoved(placeMoved), loop.placeAfterSteps(c)) : drive(c, thr, steer, brake, dt, canDrift), updateTraffic, pruneCars: T => fleet.pruneAbandoned(T, game.lastCar, c => { colony.hopOffCar(meshed(c)); removeCar(c); }), knockedOut, hurtPlayer, runOver: (x, z, speedMs) => impactSound.knockDown(x, z, speedMs), shake, toast, hideTitleCard: () => hud.hideTitleCard(),
   stepDay, updateTrisslott: dt => trisslott.update(dt), updateClosingTime: dt => closingTime.update(dt), updatePlaces: dt => { placeMeshes.update(dt); skrotenMeshes.update(dt, player, skrotenGate.closedShare); }, updateDriftFx, updateLights: () => { dark = lightLevel(dayClock, lightsMode); streetLights.update(dark, game.clockS); litWindows.update(dark); windowSpill.update(dark); }, updateVehicles: (T, dt) => { vehicleVisuals.update(T, dt); priceTags.update(); garage.settle(); placeGarage(); garageHud.update(); }, updateSmoke, updateBanknotes: dt => banknotes.update(dt), updateConfetti: dt => confetti.update(dt), updateNpcs, updateRagdolls: dt => { ragdolls.update(dt); ragdollMeshes.update(); pickadoll?.update(dt); }, updateCats, drawCats: (dt, between) => catMeshes.update(dt, between), cats, rememberNpcs: () => npcMeshes.remember(), drawNpcs: (pose, alpha) => npcMeshes.update(pose, alpha), npcs: crowd.npcs, drawCarAt: (c, at) => placeCar(meshed(c), 0, at, true),
   updateDrivers: (T, dt) => drivers.update(T, dt), updateBodies: (T, dt) => { bodyMotion.update(T, dt); carMeshes.updateLamps(cars, lampsOf); carGlow.update(cars, dark, lampsOf, T); carBeams.update(cars, dark, lampsOf, T); carHeadlight.update(game.inCar && game.pcar ? meshed(game.pcar) : null, dark, game.inCar && game.pcar ? lampsOf(game.pcar) : noLamps); }, updateDaylight, drawHearts, updateHud: dt => hud.update(dt), drawMini,
@@ -817,7 +926,7 @@ if (startTap) loop.startGame(startTap);
 // before the first frame, so the rig's camera is in place for it
 installCaptureHook({ THREE, renderer, camera, game, view, player, cameraTarget: () => loop.cameraTarget, cars, keys: input.keys, joy: input.joy, D, R, nodes: roads.junctions, nodeKey, driveable: roads.driveable, hAt,
   action, addCar, removeCar, placeCar, carGeo, sun, SUN_DIR, wanted, places, wallet, TRISS_KR, vehicleVisuals: { state: (c: Car) => vehicleVisuals.state(meshed(c)) },
-  followCamera: () => windowFrames?.update(camera.position.x, camera.position.z) }, location.search);
+  followCamera: () => houses.frames?.update(camera.position.x, camera.position.z) }, location.search);
 // the world is drawn cel-shaded (#206), from the first frame, unless the player turned it off; outlines switch live
 if (celShaded) {
   // the ink in one pass over the screen (ink-pass.ts, #1027); the plain WebGLRenderer, drawn when the WebGPU renderer can't start, keeps the lines on every mesh
@@ -834,7 +943,8 @@ let rapierLab: RapierLabState | null = null;
 // the fences' panels join it once they're built, after the first frame (#634)
 // a fence that failed to build leaves Rapier with no panels, not off for everyone
 const NO_FENCES: Pick<PlotBoundaries, 'panels' | 'detach' | 'reattach'> = { panels: [], detach: () => null, reattach: () => false };
-const startRapier = () => fencesBuilt.catch(() => NO_FENCES).then(fences => startRapierLab({ scene, data: D, heightfield, groundAt, placements: furniture.layout.placements, furniture: furniture.draw, fences, yard,
+// build mode rebuilds the furniture draw on each edit, so Rapier asks for the current one each time
+const startRapier = () => fencesBuilt.catch(() => NO_FENCES).then(fences => startRapierLab({ scene, data: D, heightfield, groundAt, placements: furniture.layout.placements, furniture: { detach: (...a) => furniture.draw.detach(...a), reattach: (...a) => furniture.draw.reattach(...a) }, fences, yard,
   cars, people: lab.on('pickadoll') ? crowd.npcs : null, range: lab.on('pickadoll'), player, inCar: () => game.inCar, playerCar: () => game.pcar, addStepUpdate: (update, section) => loop.addStepUpdate(update, section), addFrameUpdate: (update, section) => loop.addFrameUpdate(update, section), knockDown: (id, down) => streetLights.knockDown(id, down), knockedOver: (what, x, z) => impactSound.propDown(what, x, z),
   fenceDown: (k, down) => { if (down) boundaryIndex?.knockOff(k, fences.panels[k]); else boundaryIndex?.putBack(k); } })).then(s => { rapierLab = s; }).catch(err => console.warn('Rapier failed', err));
 if (document.readyState === 'complete') startRapier(); else addEventListener('load', startRapier, { once: true });
@@ -891,7 +1001,7 @@ loop.addFrameUpdate(() => stepSound.update(game.inCar ? null : player, game.paus
 loop.start();
 
 // ---------- test hook: read-only state for the smoke tests (src/game/test-hook.ts) ----------
-installTestHook({ game, view, player, health, cars, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get styled() { return loop.styled; }, get cockpit() { return cockpit.inside; }, get rider() { return bikeRider.state; }, get firstPerson() { return firstPerson.on; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: gpu ? gpu.backend : null, get sound() { return { ...sounds.state, walls: wallsNow, ambience: ambienceSound.state, steps: stepSound.heard }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
+installTestHook({ game, view, player, health, cars, track: raceTrack, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get styled() { return loop.styled; }, get cockpit() { return cockpit.inside; }, get rider() { return bikeRider.state; }, get firstPerson() { return firstPerson.on; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: gpu ? gpu.backend : null, get sound() { return { ...sounds.state, walls: wallsNow, ambience: ambienceSound.state, steps: stepSound.heard }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
   vehicleVisuals: { state: c => vehicleVisuals.state(meshed(c)) }, crackShown: c => carDamage.crackShown(meshed(c)), bodyMotion: { state: c => bodyMotion.state(meshed(c)) }, skyDome, street, debugStreetscape: DEBUG_STREETSCAPE, bridges: { index: bridges, draw: bridgeMeshes, groundAt }, furniture, vegetation, water: { bodies: waterBodies, surface: waterLook.surface, props: waterLook.props, shore, terrainTriangles: terrainMesh.triangles, refinedCells: heightfield.refinedCells, buildMs: waterCutMs + waterMeshMs, inWater, hAt }, debugFurniture: DEBUG_FURNITURE, plots, debugPlots: DEBUG_PLOTS, nearestCar,
   get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, perf: { get sections() { return perf.sections; }, get stepsPerFrame() { return perf.stepsPerFrame; } }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; } }, dog: yardDog.dog, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, get windows() { return litWindows.count; }, get windowsShown() { return litWindows.shown; }, get windowCones() { return windowSpill.count; }, beams: { get front() { return carBeams.front; }, get rear() { return carBeams.rear; } }, get headlight() { return carHeadlight.on; }, street: streetLights }, sunStreaks });
 })();

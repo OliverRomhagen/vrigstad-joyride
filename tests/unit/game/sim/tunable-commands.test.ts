@@ -20,6 +20,21 @@ function console_() {
 }
 
 describe('tunable commands', () => {
+  it('tune panel opens the page panel only when the page gives one', () => {
+    const t = new Tunables();
+    const c = new Commands();
+    let opened = 0;
+    registerTunableCommands(c, t, () => {
+      opened++;
+      return 'open';
+    });
+    expect(c.run('tune panel')).toBe('open');
+    expect(opened).toBe(1);
+    const bare = new Commands();
+    registerTunableCommands(bare, t);
+    expect(bare.run('tune panel')).toContain('No subcommand called panel');
+  });
+
   it('sets a number, says what it was, and reads a decimal comma', () => {
     const { car, c } = console_();
     expect(c.run('tune set car.grip 4')).toBe('car.grip = 4 1/s (was 2)');
