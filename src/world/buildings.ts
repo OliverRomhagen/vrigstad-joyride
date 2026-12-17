@@ -224,9 +224,12 @@ export class BuildingIndex {
     addTo(this.solids, this.solidGrid, p);
   }
 
-  /** Pushes the circle `o` (radius r, m) out of any footprint it overlaps. True on contact. */
-  collide(o: { x: number; z: number }, r: number) {
-    let hit = pushOut(o, r, this.footprints, this.grid);
+  /**
+   * Pushes the circle `o` (radius r, m) out of any footprint it overlaps. True on contact. `over` lets it pass over the
+   * footprints it says are under it, such as a house whose roof you walk on (Roofs.under); solids and barriers stop it still.
+   */
+  collide(o: { x: number; z: number }, r: number, over?: PassesOver) {
+    let hit = pushOut(o, r, this.footprints, this.grid, over);
     if (pushOut(o, r, this.solids, this.solidGrid)) hit = true;
     for (const b of this.barriers) if (b.collide(o, r)) hit = true;
     return hit;
@@ -262,8 +265,33 @@ function addTo(list: Footprint[], grid: Map<string, number[]>, p: number[]) {
   return index;
 }
 
-// pushes the circle o (radius r) out of any outline in list it overlaps, looked up through grid; true on contact
-function pushOut(o: { x: number; z: number }, r: number, list: Footprint[], grid: Map<string, number[]>) {
+/** The point on outline p (flat [x, z, ...]) nearest (x, z), written to `out`; returns how far it is (m). */
+export function nearestOnOutline(p: number[], x: number, z: number, out: PointXZ) {
+  let best = 1e9;
+  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+    const t = segmentParam(x, z, p[j], p[j + 1], p[i], p[i + 1]);
+    const cx = p[j] + (p[i] - p[j]) * t;
+    const cz = p[j + 1] + (p[i + 1] - p[j + 1]) * t;
+    const d = Math.hypot(x - cx, z - cz);
+    if (d < best) {
+      best = d;
+      out.x = cx;
+      out.z = cz;
+    }
+  }
+  return best;
+}
+
+/**
+ * Whether the circle at `o` passes over footprint `index` rather than into its wall: `near` is the outline's point nearest
+ * `o`, and `inside` whether `o` is within the outline. Roofs.under gives one for feet up on a roof.
+ */
+export type PassesOver = (index: number, o: PointXZ, near: PointXZ, inside: boolean) => boolean;
+
+const _near: PointXZ = { x: 0, z: 0 };
+
+// pushes the circle o (radius r) out of any outline in list it overlaps, looked up through grid, but for those `over` passes; true on contact
+function pushOut(o: PointXZ, r: number, list: Footprint[], grid: Map<string, number[]>, over?: PassesOver) {
   let hit = false;
   for (let gx = Math.floor((o.x - r) / BUILDING_CELL_M); gx <= Math.floor((o.x + r) / BUILDING_CELL_M); gx++) {
     for (let gz = Math.floor((o.z - r) / BUILDING_CELL_M); gz <= Math.floor((o.z + r) / BUILDING_CELL_M); gz++) {
@@ -272,23 +300,12 @@ function pushOut(o: { x: number; z: number }, r: number, list: Footprint[], grid
       for (const bi of cell) {
         const b = list[bi]!;
         if (o.x < b.x0 - r || o.x > b.x1 + r || o.z < b.z0 - r || o.z > b.z1 + r) continue;
-        const p = b.p;
-        let best = 1e9;
-        let qx = 0;
-        let qz = 0;
-        for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
-          const t = segmentParam(o.x, o.z, p[j], p[j + 1], p[i], p[i + 1]);
-          const cx = p[j] + (p[i] - p[j]) * t;
-          const cz = p[j + 1] + (p[i + 1] - p[j + 1]) * t;
-          const d = Math.hypot(o.x - cx, o.z - cz);
-          if (d < best) {
-            best = d;
-            qx = cx;
-            qz = cz;
-          }
-        }
-        const inside = pointInPolygon(p, o.x, o.z);
+        const best = nearestOnOutline(b.p, o.x, o.z, _near);
+        const inside = pointInPolygon(b.p, o.x, o.z);
         if (!inside && best >= r) continue;
+        if (over?.(bi, o, _near, inside)) continue;
+        const qx = _near.x;
+        const qz = _near.z;
         let nx = o.x - qx;
         let nz = o.z - qz;
         const length = Math.hypot(nx, nz) || 1;

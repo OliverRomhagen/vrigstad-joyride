@@ -3,6 +3,7 @@
 import { clampInside } from '#world/bounds';
 import type { WorldBounds } from '#world/data';
 import { wrap } from '#world/math';
+import { ROOF_STEP_M, type RoofEdge } from '#world/roofs';
 import { CarMode } from './cars';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 import type { VehicleSpec } from './sim/vehicle-spec';
@@ -244,6 +245,48 @@ export function standOn<C extends CarToStandOn>(
   }
   p.floor = floor;
   return on;
+}
+
+/**
+ * The roofs as standing on them sees them (world/roofs.ts), with heights in m above the ground under the point asked about,
+ * as `p.y` is.
+ */
+export interface RoofsToStandOn {
+  /** how high the roof over (x, z) stands above the ground there (m); -Infinity where no roof is */
+  aboveGround(x: number, z: number): number;
+  /** the roof edge nearest (x, z) within `reach` (m), from outside its building, written to `out`; its `y` above the ground at (x, z) */
+  edgeNear(x: number, z: number, reach: number, out: RoofEdge): RoofEdge | null;
+}
+
+// Standing on roofs (#1526): a roof is a floor like a car's top, reached by pulling yourself up by its edge
+/** how far loop.ts pushes you out of a wall (m): on foot you are this round to the buildings */
+export const WALL_R_M = 0.5;
+const ROOF_IN_M = 0.4; // pulling yourself up onto a roof puts your middle this far in over its edge
+const _edge: RoofEdge = { x: 0, z: 0, nx: 0, nz: 0, y: 0, d: 0 };
+
+/**
+ * How high the roof you stand on, or pull yourself up onto, is above the ground (m); 0 with none, so `p.floor` takes the
+ * higher of it and a car's top. Over a roof up to ROOF_STEP_M above your feet, it's your floor: `standing` (whether you
+ * stood on your floor at the start of the step, before standOn) walks you up and down its pitch with it, and in the air
+ * hop() pulls you up onto it, as when you jump forward up a pitch. In the air beside a wall whose roof's edge is above
+ * your feet and within reach, you pull yourself up by it, unless `mayClimb` is false, as after you leave a roof: then
+ * you'd catch the edge you left by. Below the edge you hang on the wall while hop() pulls you up, and on the step that
+ * gets your feet up to it you're put in over it.
+ */
+export function roofFloor(p: PlayerState, roofs: RoofsToStandOn, dt: number, standing: boolean, mayClimb: boolean) {
+  const roof = roofs.aboveGround(p.x, p.z);
+  if (roof > 0 && p.y >= roof - ROOF_STEP_M) {
+    if (standing) p.y = roof; // walking up or down its pitch
+    return roof;
+  }
+  if (standing || !mayClimb || roof > 0) return 0; // under a roof (inside a safehouse is a place of its own, not this)
+  const edge = roofs.edgeNear(p.x, p.z, WALL_R_M + TOUCH_M, _edge);
+  if (!edge || edge.y <= p.y - LAND_M || edge.y - p.y > MANTLE_M) return 0;
+  if (edge.y - p.y <= CLIMB_MS * dt) {
+    p.x = edge.x + edge.nx * ROOF_IN_M;
+    p.z = edge.z + edge.nz * ROOF_IN_M;
+  }
+  return edge.y;
 }
 
 /** The car you're on and where it was last frame, so it can carry you as it drives and turns (#451). One object, rewritten each frame. */

@@ -23,6 +23,7 @@ function makeLoop(extra: Partial<GameLoopDeps> = {}) {
     input: { keys: {}, joy: { x: 0, y: 0, on: false } },
     wanted: { update: () => false },
     cars: [car],
+    roofs: { aboveGround: () => -Infinity, edgeNear: () => null },
     cats: [],
     npcs: [],
     toasting: false,
