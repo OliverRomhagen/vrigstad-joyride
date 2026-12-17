@@ -261,6 +261,8 @@ export interface RoofsToStandOn {
 // Standing on roofs (#1526): a roof is a floor like a car's top, reached by pulling yourself up by its edge
 /** how far loop.ts pushes you out of a wall (m): on foot you are this round to the buildings */
 export const WALL_R_M = 0.5;
+/** up on a roof this high (m) or higher, nothing below reaches you, nor you it: not E, not the police. A lower one, a shed's, is a hop and a pull up, for an officer too */
+export const OUT_OF_REACH_M = 2.5;
 const ROOF_IN_M = 0.4; // pulling yourself up onto a roof puts your middle this far in over its edge
 const _edge: RoofEdge = { x: 0, z: 0, nx: 0, nz: 0, y: 0, d: 0 };
 

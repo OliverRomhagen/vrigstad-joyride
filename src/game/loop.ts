@@ -17,6 +17,7 @@ import {
   carTopAt,
   holdCar,
   hop,
+  OUT_OF_REACH_M,
   type PlayerState,
   type RoofsToStandOn,
   ride,
@@ -426,8 +427,10 @@ export class GameLoop {
       this.wetNow = wetNow;
       hop(player, dt, jump && !wetNow && !places.inside && game.titleCardT <= 0); // on foot, Space and the touch Brake button jump
       const standing = player.y === player.floor;
-      if (standing) this.fromRoof = isOnRoof;
-      game.onRoof = this.fromRoof;
+      if (standing) {
+        this.fromRoof = isOnRoof;
+        game.onRoof = isOnRoof && player.floor >= OUT_OF_REACH_M;
+      }
       if (this.stood && on !== this.stood) this.left = this.stood; // stepped off it
       if (standing && on !== this.left) this.left = null; // landed: on the ground, or on another car
       this.stood = on && standing ? on : null;
