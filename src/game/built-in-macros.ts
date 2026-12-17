@@ -30,6 +30,7 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'on the motocross at the start gate of Hagabanan, the dirt track',
     showcase: true,
   },
+  { name: 'hot-potato', lines: 'potato', help: 'a round of het potatis at the kiosk, on foot, its fee paid' },
   // these load the page again, as `url` does, so `url` is their last line: lines after it would not run
   {
     name: 'low-spec',
