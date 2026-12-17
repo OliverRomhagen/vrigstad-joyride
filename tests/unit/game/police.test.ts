@@ -81,6 +81,24 @@ describe('Wanted', () => {
     expect(Math.abs(steer())).toBeLessThan(0.1); // over: straight at you again
   });
 
+  it('leaves no decoy for the next star when you burst while not wanted', () => {
+    const { w, driven } = wanted();
+    w.fool({ x: 300, z: -200 }, 2); // no stars: nobody to fool
+    w.addStar();
+    run(w, 0.5);
+    expect(Math.abs(driven[driven.length - 1].steer)).toBeLessThan(0.1); // straight at you
+  });
+
+  it('brakes for you while fooled, so a car going for the decoy behind you doesn’t run you over', () => {
+    const { w, driven } = wanted();
+    w.addStar();
+    run(w, 0.01);
+    Object.assign(w.police[0], { x: 9, z: 0, v: 20 }); // coming at you fast, 9 m off
+    w.fool({ x: -30, z: 0 }, 2); // the afterimage beyond you
+    w.update(0.01, target, 0, true);
+    expect(driven[driven.length - 1]).toMatchObject({ brake: true, thr: 0 });
+  });
+
   it('still catches you while fooled, if a police car happens to be on you', () => {
     const { w, world } = wanted();
     w.addStar();
