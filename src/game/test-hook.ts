@@ -44,6 +44,7 @@ export interface TestHookDeps {
   readonly webgpu: GpuBackend | null; // the WebGPU renderer's backend once it has started: 'webgpu' or 'webgl2'; null on a WebGLRenderer, where it can't start
   readonly pickadoll: object | null; // ?lab=pickadoll once its code runs: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
   readonly conny: object | null; // ?lab=conny once its code runs: the gas meter, hovering, slamming, and the boosts and slams so far
+  readonly lillebror: object | null; // ?lab=lillebror once its code runs: his charges, whether he's bursting, and the bursts so far
   readonly sound: {
     readonly context: string;
     readonly voices: number;
@@ -301,6 +302,7 @@ export function installTestHook(g: TestHookDeps) {
         },
         pickadoll: g.pickadoll,
         conny: g.conny,
+        lillebror: g.lillebror,
         webgpu: g.webgpu,
         x: player.x,
         z: player.z,

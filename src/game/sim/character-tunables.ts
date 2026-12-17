@@ -3,15 +3,42 @@
 // a way of their own adds theirs here, as each car type does in car-tunables.ts. Pure: no DOM, no three.js.
 import { HOP } from '#game/player';
 import { CONNY } from './conny';
+import { LILLEBROR } from './lillebror';
 import type { Tunables } from './tunables';
 
-/** Adds every character's movement numbers to the registry; Conny's only while `?lab=conny` plays him. */
-export function registerCharacterTunables(t: Tunables, conny: boolean): void {
+/** Which characters' labs are on: each one's numbers are registered only while its lab plays them. */
+export interface CharacterLabs {
+  conny: boolean;
+  lillebror: boolean;
+}
+
+/** Adds every character's movement numbers to the registry. */
+export function registerCharacterTunables(t: Tunables, labs: CharacterLabs): void {
   t.addFields('character.box-person', HOP, {
     jumpMs: { name: 'jump-speed', unit: 'm/s', min: 0, max: 30, help: 'how fast you leave the ground on a jump' },
     gravityMs2: { name: 'gravity', unit: 'm/s²', min: 1, max: 50, help: 'how fast you fall' },
   });
-  if (!conny) return;
+  if (labs.lillebror)
+    t.addFields('character.lillebror', LILLEBROR, {
+      BURST_K: {
+        name: 'burst-pace',
+        unit: '×',
+        min: 1,
+        max: 10,
+        help: 'how many times his run a burst is (Jump while running)',
+      },
+      BURST_S: { name: 'burst-time', unit: 's', min: 0.1, max: 5, help: 'how long a burst lasts' },
+      CHARGES: { name: 'charges', unit: 'bursts', min: 1, max: 9, help: 'how many bursts he can make in a row' },
+      RECHARGE_S: { name: 'recharge-time', unit: 's', min: 0.1, max: 60, help: 'how long a burst takes to come back' },
+      PUSH_MIN: {
+        name: 'burst-push',
+        unit: 'share',
+        min: 0,
+        max: 1,
+        help: 'how far the stick must push for a run to burst from',
+      },
+    });
+  if (!labs.conny) return;
   t.addFields('character.conny', CONNY, {
     GRAVITY_MS2: { name: 'gravity', unit: 'm/s²', min: 1, max: 50, help: 'how fast Conny falls' },
     JUMP_MS: { name: 'jump-speed', unit: 'm/s', min: 0, max: 30, help: 'how fast he leaves the ground on a jump' },

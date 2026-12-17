@@ -129,7 +129,7 @@ export function walk(
   mx: number,
   my: number,
   yaw: number,
-  o: { run: boolean; wet: boolean; still: boolean },
+  o: { run: boolean; wet: boolean; still: boolean; pace?: number },
   bounds: WorldBounds,
 ) {
   const mag = Math.min(1, Math.hypot(mx, my));
@@ -139,7 +139,7 @@ export function walk(
       dx = fx * my - fz * mx,
       dz = fz * my + fx * mx,
       L = Math.hypot(dx, dz);
-    const sp = (o.wet ? WADE_MS : o.run ? RUN_MS : WALK_MS) * mag;
+    const sp = (o.wet ? WADE_MS : (o.run ? RUN_MS : WALK_MS) * (o.pace ?? 1)) * mag; // wading, no pace hurries you
     p.x += (dx / L) * sp * dt;
     p.z += (dz / L) * sp * dt;
     clampInside(bounds, p, EDGE_M);
@@ -166,6 +166,33 @@ export interface HopStep {
  * 0.85 m high that lasts 0.65 s. A character with moves of their own (sim/conny.ts) gives hop() theirs, step by step.
  */
 export const HOP = { jumpMs: 5.2, gravityMs2: 16, grabsEdges: true } satisfies HopStep;
+
+/** What a character's moves read of the player's input each step on foot. A move that takes the Jump press (a burst of
+ * speed) clears `jump`, so it doesn't also hop. */
+export interface FootInput {
+  /** a fresh Jump press */
+  jump: boolean;
+  /** Jump held */
+  jumpHeld: boolean;
+  /** running: Shift, or the touch joystick */
+  run: boolean;
+  /** how far the stick or keys push, 0 to 1 */
+  push: number;
+  /** whether you stood on your floor as the step began */
+  standing: boolean;
+  /** standing in water, where no pace hurries you */
+  wading: boolean;
+}
+
+/**
+ * A character's own moves on foot (sim/conny.ts, sim/lillebror.ts), which loop.ts steps around the box person's rules:
+ * `pace`, before the walk, how many times faster than they'd walk or run they move this step; `hop`, before the floor,
+ * this step's hop.
+ */
+export interface FootMoves {
+  pace?(p: PlayerState, dt: number, input: FootInput): number;
+  hop(p: PlayerState, dt: number, input: FootInput): Readonly<HopStep>;
+}
 
 /**
  * Jumping and falling onto `p.floor` (standOn sets it): `jump` takes off when you stand on it, and a floor above your feet

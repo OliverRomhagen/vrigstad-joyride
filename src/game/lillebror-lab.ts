@@ -1,0 +1,72 @@
+// ?lab=lillebror (#1538): you play EPA-lillebror's sneakers. Jump while running fires a burst of super speed that leaves
+// neon-green prints behind him; a meter under the hearts shows his charges while they refill. The rules are
+// sim/lillebror.ts; this wires them to the loop, the meter and the tracks. The box person still plays him: his own body
+// is a follow-up.
+import { MoveMeter } from './move-meter';
+import { type FootInput, type FootMoves, HOP, type PlayerState } from './player';
+import { NEON, type SneakerTracks } from './render/sneaker-tracks';
+import { LILLEBROR, newLillebror, paceLillebror, settleLillebror } from './sim/lillebror';
+
+/** a step that moves him further than this was no move of his own, but a respawn or getting out of a car (m) */
+const MOVED_M = 5;
+
+/** What lillebror's lab reads and calls. */
+export interface LillebrorLabDeps {
+  doc: Document;
+  /** the hearts: his meter goes under them */
+  hearts: HTMLElement;
+  tracks: SneakerTracks;
+  groundAt(x: number, z: number): number;
+}
+
+/** His sneakers, as the page sees them. */
+export class LillebrorLab {
+  readonly state = newLillebror();
+  private readonly meter: MoveMeter;
+  private burstsDrawn = 0;
+  private drawnS = -1;
+  private readonly was = { x: 0, z: 0 };
+
+  /** The loop's footMoves: his pace before the walk, and the box person's hop, which lays his prints while he bursts. */
+  readonly moves: FootMoves = {
+    pace: (p, dt, input) => {
+      // put somewhere else since his last step: a burst under way doesn't go on from there
+      if (Math.hypot(p.x - this.was.x, p.z - this.was.z) > MOVED_M) settleLillebror(this.state);
+      this.was.x = p.x;
+      this.was.z = p.z;
+      return paceLillebror(this.state, dt, input);
+    },
+    hop: (p, _dt, _input: FootInput) => {
+      this.lay(p);
+      return HOP;
+    },
+  };
+
+  constructor(private readonly g: LillebrorLabDeps) {
+    this.meter = new MoveMeter(g.doc, g.hearts, 'Sneakers', NEON);
+  }
+
+  /** Each frame, at `nowS`, the game's time as drawn: the meter and the tracks, which stand still while paused. */
+  draw(nowS: number) {
+    const dt = this.drawnS < 0 ? 0 : Math.max(0, nowS - this.drawnS);
+    this.drawnS = nowS;
+    this.g.tracks.update(dt);
+    this.meter.show(this.state.charges / LILLEBROR.CHARGES);
+  }
+
+  /** For the test hook: his charges, whether he's bursting, and how many bursts. */
+  get report() {
+    const s = this.state;
+    return { charges: s.charges, bursting: s.burstS > 0, bursts: s.bursts };
+  }
+
+  // after the walk: where a burst starts and the prints along it, on what he stands on
+  private lay(p: PlayerState) {
+    const y = this.g.groundAt(p.x, p.z) + p.floor;
+    if (this.state.bursts !== this.burstsDrawn) {
+      this.burstsDrawn = this.state.bursts;
+      this.g.tracks.start(p.x, y, p.z);
+    }
+    if (this.state.burstS > 0 && p.y === p.floor) this.g.tracks.run(p.x, y, p.z, p.h);
+  }
+}
