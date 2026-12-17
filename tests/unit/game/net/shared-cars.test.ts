@@ -549,6 +549,23 @@ describe('SharedCars', () => {
     expect(guest.cars).toHaveLength(2);
   });
 
+  it("tries a model this build can't make once, not at every snapshot", () => {
+    const host = client('a', true),
+      guest = client('b', false);
+    host.getIn(host.cars[1]);
+    host.snap(10);
+    for (const m of host.take()) guest.shared.fromHost(m);
+    const odd = (x: number): Snapshot => {
+      const s = host.snap(x);
+      return { ...s, car: s.car && { ...s.car, look: { ...s.car.look, model: 'no-such-model' } } };
+    };
+    guest.shared.show('a', odd(11)); // made again once, and still comes out without that model
+    const once = guest.cars.find(c => c.x === 11);
+    guest.shared.show('a', odd(12));
+    expect(guest.cars.find(c => c.x === 12)).toBe(once);
+    expect(guest.cars).toHaveLength(2);
+  });
+
   it('makes a shared car again when the game took it away (the far-car prune) and another player drives it', () => {
     const h = client('a', true);
     const pruned = h.cars.splice(0, 1)[0];

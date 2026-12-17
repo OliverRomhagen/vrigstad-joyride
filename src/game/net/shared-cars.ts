@@ -172,6 +172,9 @@ export class SharedCars {
   private readonly startById = new Map<string, Pose>();
   // on the host: each guest's requests that wait for a snapshot of theirs, oldest first
   private readonly waitingByPeer = new Map<string, Waiting[]>();
+  // `id|type|model` of looks a car was made again in and still came out otherwise, as a model this build doesn't have:
+  // tried once, not every frame a peer sends it. Emptied past a few hundred, as a peer can send any number of models
+  private readonly unbuildable = new Set<string>();
 
   constructor(g: SharedCarsDeps) {
     this.g = g;
@@ -230,15 +233,22 @@ export class SharedCars {
     return c;
   }
 
-  // A car this player shows in another model than the room has it, such as the one by Torget under another ?vehicle=
-  // (#1400), is made again in the room's look, where it stands and as hurt, under the same id. Not the one this player
-  // drives: they keep what they sit in. The paint isn't compared, as the paints a window keeps are capped (start.ts)
+  // A car this player shows in another model than the one its driver, or the host settling who drives it, has it in,
+  // such as the one by Torget under another ?vehicle= (#1400), is made again in that look, where it stands and as hurt,
+  // under the same id. Not the one this player drives: they keep what they sit in. The paint isn't compared, as the
+  // paints a window keeps are capped (start.ts). A parked car nobody has driven yet keeps each player's own model
   private lookLike(c: Car, id: string, look: CarLook) {
-    const has = this.g.look(c);
-    if ((has.type === look.type && (has.model ?? null) === (look.model ?? null)) || c === this.g.driven()) return c;
+    const same = (l: CarLook) => l.type === look.type && (l.model ?? null) === (look.model ?? null);
+    const key = `${id}|${look.type}|${look.model ?? ''}`;
+    if (same(this.g.look(c)) || c === this.g.driven() || this.unbuildable.has(key)) return c;
     const made = this.g.addCar(look, c.x, c.z, c.h);
+    if (!same(this.g.look(made))) {
+      if (this.unbuildable.size >= MAX_ADDED_CARS) this.unbuildable.clear();
+      this.unbuildable.add(key);
+    }
     made.mode = c.mode;
     made.dmg = c.dmg;
+    made.flat = c.flat;
     made.v = c.v;
     made.vh = c.vh;
     const wasMadeHere = this.madeHere.has(c);
@@ -250,6 +260,12 @@ export class SharedCars {
     this.g.removeCar(c);
     this.g.rebuilt(c, made);
     return made;
+  }
+
+  /** Whether `c` is one of the cars the village started with, which every player in the room has a word on. */
+  isVillageCar(c: Car) {
+    const id = this.ids.get(c);
+    return id !== undefined && this.startById.has(id);
   }
 
   private ref(c: Car): CarRef {

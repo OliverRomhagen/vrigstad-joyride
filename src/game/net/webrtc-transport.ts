@@ -36,6 +36,10 @@ const TURN_AWAY_MS = 1000;
 // the one message the connector sends itself, on a link it turns away; the game never sees it
 type Refusal = { refused: 'full' };
 const isRefusal = (d: unknown): d is Refusal => !!d && typeof d === 'object' && (d as Refusal).refused === 'full';
+// the other message it sends itself: as a link opens and is kept, so the far end counts the friend as joined whether or
+// not their game is running (a paused game sends no snapshots); the game never sees it
+type Hello = { hello: 1 };
+const isHello = (d: unknown): d is Hello => !!d && typeof d === 'object' && (d as Hello).hello === 1;
 const MAX_PENDING = 4; // invites out, or replies sent, at once; a fifth closes the oldest, which nobody finished
 
 /**
@@ -216,7 +220,7 @@ export function webrtcTransport(): Transport & { invites: Invites } {
       failures++;
       gone();
     };
-    let counted = false; // joined is counted at the first message, so a friend who turns this one away never was
+    let counted = false; // joined is counted at the friend's hello, so a friend who turns this one away never was
     const gone = () => {
       shut(link); // also a link that never opened: its friend never pasted the reply
       if (links.get(peer) !== link) return;
@@ -237,9 +241,15 @@ export function webrtcTransport(): Transport & { invites: Invites } {
         failures++;
         return gone();
       }
-      if (!counted && links.get(peer) === link) {
-        counted = true;
-        joined++;
+      // a link not in the room (one this end is turning away, or a second code of a friend already here) says nothing
+      // to the game: it could otherwise be heard as a player, or as the host
+      if (links.get(peer) !== link) return;
+      if (isHello(data)) {
+        if (!counted) {
+          counted = true;
+          joined++;
+        }
+        return;
       }
       transport.receive(peer, data);
     };
@@ -267,6 +277,11 @@ export function webrtcTransport(): Transport & { invites: Invites } {
         return;
       }
       links.set(peer, link);
+      try {
+        reliable.send(JSON.stringify({ hello: 1 } satisfies Hello));
+      } catch {
+        // closed already: `gone` follows
+      }
     };
     reliable.onopen = open;
     reliable.onclose = gone;

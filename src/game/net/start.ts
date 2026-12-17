@@ -59,6 +59,8 @@ export interface Multiplayer {
   readonly peers: number;
   /** how many of them are drawn on foot now */
   readonly onFoot: number;
+  /** whether `c` is one of the village's own cars, which the room shares */
+  isVillageCar(c: Car): boolean;
 }
 
 /** Joins the room, and shows the invite panel when the connector needs one. */
@@ -175,5 +177,6 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     get onFoot() {
       return running ? remotes.onFoot : 0;
     },
+    isVillageCar: c => running && session.isVillageCar(c),
   };
 }

@@ -2,6 +2,7 @@
 // a transport, draws the others' a little in the past, and keeps the shared cars. A room has a host (#732), who
 // settles who drives which car and where cars nobody drives stand; every other player is a guest. It knows the
 // game's messages and nothing of how they travel, so any connector can carry it. No three.js or DOM here.
+import type { Car } from '#game/cars';
 import { DMG_MAX } from '#game/health';
 import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import {
@@ -149,6 +150,11 @@ export class Session {
   /** how many other players are shown */
   get peers() {
     return this.shown.size;
+  }
+
+  /** Whether `c` is one of the village's own cars, shared in the room: the far-car clearing leaves those (#1404). */
+  isVillageCar(c: Car) {
+    return this.cars.isVillageCar(c);
   }
 
   /** whether this player is the room's host */
