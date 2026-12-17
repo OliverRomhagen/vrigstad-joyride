@@ -1072,7 +1072,7 @@ test.describe('game (index.html)', () => {
     await page.goto('/play/?lab=kiosk-keeper&time=18.5&cycle=off');
     await page.locator('#go').click();
     // null until her code has loaded: a failed import() only warns
-    await expect.poll(async () => (await state(page)).kioskKeeper).toBe('kiosk-keeper-night');
+    await expect.poll(async () => (await state(page)).kioskKeeper?.look).toBe('kiosk-keeper-night');
     expect(errors).toEqual([]);
   });
 

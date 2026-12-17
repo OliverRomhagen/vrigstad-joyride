@@ -89,9 +89,10 @@ describe('the kiosk keeper', () => {
     expect(has(kioskKeeper(true).body.body, korvtang)).toBe(false);
   });
 
-  it('keeps her day look from dawn, and her night side from 18:00 through the night skip', () => {
+  it('keeps her day side from dawn to 17:00, shuts for an hour, and keeps her night side from 18:00 through the night skip', () => {
     const at = (hours: number[]) => hours.map(keeperLookAt);
-    expect(at([5, 10, 17.99])).toEqual([KioskKeeperId.DAY, KioskKeeperId.DAY, KioskKeeperId.DAY]);
+    expect(at([5, 10, 16.99])).toEqual([KioskKeeperId.DAY, KioskKeeperId.DAY, KioskKeeperId.DAY]);
+    expect(at([17, 17.99])).toEqual([null, null]);
     // the hook gives the hour through the skip too: from 19:00 past midnight to 05:00
     expect(at([18, 19, 23.5, 0, 4.99])).toEqual(Array(5).fill(KioskKeeperId.NIGHT));
   });

@@ -113,7 +113,7 @@ function door(
 /** The kiosk's hatch and counter, from its middle (m; the hatch faces +z): where the keeper stands (render/kiosk-keeper.ts). */
 export const KIOSK_HATCH = {
   w: 1.9, // the window's width, and the opening's
-  bottomM: 1.0, // the counter's underside
+  bottomM: 1.1, // the counter's top, so the booth's sill and the counter are one surface
   topM: 2.0,
   depthM: 0.55, // how far the booth behind the open hatch reaches in
   counterTopM: 1.1,
