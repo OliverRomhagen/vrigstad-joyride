@@ -20,13 +20,13 @@ export const PerfSection = {
   POLICE: 'police',
   /** Rapier's world, once it has loaded */
   PHYSICS: 'physics',
-  /** placing the cars' meshes between two steps, their lamps, suspension, drivers and drift marks, the garage, the bike */
+  /** placing the cars' meshes between two steps, their lamps, suspension and drivers, the garage, the bike */
   CAR_MESHES: 'car-meshes',
   /** remembering where the pedestrians, cats and cars were before each step, and posing the crowd and cats between two */
   CROWD_MESHES: 'crowd-meshes',
   /** the street lamps, the lit windows and their light on the ground, for the time of day */
   LIGHTS: 'lights',
-  /** the places' gems, smoke, banknotes and confetti */
+  /** the places' gems, smoke, banknotes and confetti, and the drift's sparks, skid marks and tyre smoke */
   EFFECTS: 'effects',
   /** the ragdolls and the weapons lab */
   RAGDOLLS: 'ragdolls',
