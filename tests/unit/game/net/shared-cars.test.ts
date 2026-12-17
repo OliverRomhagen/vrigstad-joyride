@@ -25,13 +25,14 @@ function client(me: string, hosting: boolean, beforeJoining: (cars: Car[]) => vo
     replacementOf: c => state.replacements.get(c) ?? null,
     canSell: () => state.canSell,
     driven: () => state.driven,
-    look: () => look,
-    addCar: (_look, x, z, h) => {
-      const c = newCar('volvo', x, z, h, 'idle', VEHICLE_SPECS.volvo, look.color);
+    look: c => ({ ...look, type: c.type }),
+    addCar: (l, x, z, h) => {
+      const c = newCar(l.type, x, z, h, 'idle', VEHICLE_SPECS[l.type], l.color);
       cars.push(c);
       return c;
     },
     removeCar: c => void cars.splice(cars.indexOf(c), 1),
+    rebuilt: () => {},
     placeCar: () => {},
     lostCar: () => {
       state.lost++;
@@ -529,6 +530,23 @@ describe('SharedCars', () => {
     host.shared.show('c', c.snap(7));
     host.shared.show('b', late);
     expect(host.cars[0]).toMatchObject({ mode: 'remote', x: 7 });
+  });
+
+  it('shows a car in the model the room has it in, under the same id, where it stands (#1400)', () => {
+    // as ?vehicle= does to the car by Torget: the guest's car 1 is a Saab, the host's a Volvo
+    const host = client('a', true),
+      guest = client('b', false, cars => {
+        cars[1] = newCar('saab', 10, 0, 0, 'parked', VEHICLE_SPECS.saab, look.color);
+      });
+    const saab = guest.cars[1];
+    host.getIn(host.cars[1]);
+    host.snap(10);
+    for (const m of host.take()) guest.shared.fromHost(m);
+    guest.shared.show('a', host.snap(12));
+    const now = guest.cars.find(c => c.x === 12);
+    expect(now).toMatchObject({ type: 'volvo', mode: 'remote' });
+    expect(guest.cars).not.toContain(saab);
+    expect(guest.cars).toHaveLength(2);
   });
 
   it('makes a shared car again when the game took it away (the far-car prune) and another player drives it', () => {

@@ -40,6 +40,7 @@ function room(link: Partial<Link> = {}) {
           return c;
         },
         removeCar: c => void cars.splice(cars.indexOf(c), 1),
+        rebuilt: () => {},
         placeCar: () => {},
         lostCar: () => {
           p.lost++;
@@ -346,6 +347,7 @@ describe('Session over the loopback connector', () => {
               throw new Error('no car is made here');
             },
             removeCar: () => {},
+            rebuilt: () => {},
             placeCar: () => {},
             lostCar: () => {},
           },
@@ -385,6 +387,7 @@ describe('Session over the loopback connector', () => {
           throw new Error('made a car from a bad message');
         },
         removeCar: () => {},
+        rebuilt: () => {},
         placeCar: () => {},
         lostCar: () => {},
       },

@@ -73,6 +73,8 @@ export interface SharedCarsDeps {
   /** makes a car nobody drives and adds it to the village */
   addCar: (look: CarLook, x: number, z: number, h: number) => Car;
   removeCar: (c: Car) => void;
+  /** `made` stands in for `old`, the same car in the look the room has for it: what the game holds of `old` moves to it */
+  rebuilt: (old: Car, made: Car) => void;
   placeCar: (c: Car) => void;
   /** the host gave the car this player drives to another player: this player gets out */
   lostCar: () => void;
@@ -206,14 +208,14 @@ export class SharedCars {
   // a car the game took away: any but the village's own takes its word with it, so cars made, stolen from traffic or
   // taken away without end don't grow the list sent to every player who joins, nor come back for them
   private letGo(c: Car, id: string) {
-    if (!this.g.seeded.includes(c)) this.resting.delete(id);
+    if (!this.startById.has(id)) this.resting.delete(id);
     this.forget(c, id);
   }
 
   // the car with that id, made if this player has never seen it and there is room for one more
   private car(id: string, look: CarLook, x: number, z: number, h: number) {
     const known = this.inVillage(id);
-    if (known) return known;
+    if (known) return this.lookLike(known, id, look);
     // one of the village's own, made again: there are only so many, so they don't count against the limit
     if (this.startById.has(id)) return this.name(this.g.addCar(look, x, z, h), id);
     // cars made here that the game took away since free their places. Once a set, not a search per car: a peer can
@@ -226,6 +228,28 @@ export class SharedCars {
     const c = this.name(this.g.addCar(look, x, z, h), id);
     this.madeHere.add(c);
     return c;
+  }
+
+  // A car this player shows in another model than the room has it, such as the one by Torget under another ?vehicle=
+  // (#1400), is made again in the room's look, where it stands and as hurt, under the same id. Not the one this player
+  // drives: they keep what they sit in. The paint isn't compared, as the paints a window keeps are capped (start.ts)
+  private lookLike(c: Car, id: string, look: CarLook) {
+    const has = this.g.look(c);
+    if ((has.type === look.type && (has.model ?? null) === (look.model ?? null)) || c === this.g.driven()) return c;
+    const made = this.g.addCar(look, c.x, c.z, c.h);
+    made.mode = c.mode;
+    made.dmg = c.dmg;
+    made.v = c.v;
+    made.vh = c.vh;
+    const wasMadeHere = this.madeHere.has(c);
+    this.forget(c, id);
+    this.name(made, id);
+    if (wasMadeHere) this.madeHere.add(made);
+    for (const shown of this.shownByPeer.values()) if (shown.car === c) shown.car = made;
+    if (this.mine === c) this.mine = made;
+    this.g.removeCar(c);
+    this.g.rebuilt(c, made);
+    return made;
   }
 
   private ref(c: Car): CarRef {

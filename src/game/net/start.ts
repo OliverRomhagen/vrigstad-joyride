@@ -43,6 +43,8 @@ export interface MultiplayerDeps {
   /** makes a car nobody drives, as another player's looks, and adds it to the village */
   addCar: (look: CarLook, x: number, z: number, h: number) => Car;
   removeCar: (c: Car) => void;
+  /** `made` stands in for `old`, the same shared car in another model: what the game holds of `old` moves to it */
+  rebuilt: (old: Car, made: Car) => void;
   placeCar: (c: Car) => void;
   /** puts the player back on their feet */
   getOut: () => void;
@@ -110,6 +112,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
       look: c => ({ type: c.type, model: g.modelOf(c), color: c.color }),
       addCar: (look, x, z, h) => g.addCar({ ...look, color: paintOf(look.type, look.color) }, x, z, h),
       removeCar: g.removeCar,
+      rebuilt: g.rebuilt,
       placeCar: g.placeCar,
       lostCar: () => {
         // on foot already: they got out before this player's next snapshot told the host
