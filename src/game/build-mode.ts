@@ -31,6 +31,7 @@ import {
 import type { FurniturePlacement } from '#world/furniture/placer';
 import { buildingOnRay, type NearestBuilding } from './builder';
 import { describeBuildingEdit, describeFurnitureEdit, editsSource } from './builder-changes';
+import { PlacementGhost } from './render/placement-ghost';
 import { SelectionGlow } from './render/selection-glow';
 
 export interface BuildModeDeps {
@@ -102,16 +103,13 @@ const DIST_START_M = 60;
 const PITCH_START = 1; // radians below the horizon at the start: a view down on the village
 const PITCH_MIN = 0.2;
 const PITCH_MAX = 1.5;
-const ZOOM_PER_PX = 0.0015; // wheel pixels to a distance factor
 const PAN_PER_PX = 0.0015; // a drag pixel is this fraction of the distance
 const ORBIT_PER_PX = 0.005; // radians per drag pixel
-const ZOOM_PER_PINCH = 0.01; // a trackpad pinch's wheel deltas are about a tenth of a scroll's
-const MAX_ZOOM_STEP = 0.3; // one wheel event zooms by at most e^0.3, about 1.35×
-const LINE_PX = 16; // a wheel that counts in lines (Firefox's mouse wheel) to pixels
 const KEY_TURN_RAD = Math.PI / 12; // Q or E turns the view 15°
 const KEY_ZOOM = 1.25; // + or - zooms by this factor
 const KEY_PAN_SHARE = 0.1; // an arrow with nothing picked pans this share of the distance
 const BIG_KEY_PAN_SHARE = 0.4; // with Shift
+const TAP_SLOP_PX = 8; // a touch that moves less than this before it lifts is a tap, not a drag
 const FURNITURE_GLOW_M = 1.5; // the height the selection glow takes for a bench, lamp or bin
 
 interface EditorView {
@@ -149,8 +147,12 @@ export class BuildMode {
     null;
   /** a Ctrl or ⌘ drag on a house: it turns about its centre by the pointer's angle from where it began */
   private turning: { cx: number; cz: number; start: number } | null = null;
-  private look: { mode: LookMode; x: number; y: number } | null = null;
-  private pinchFrom: number | null = null; // the distance a Safari pinch started from
+  private readonly ghost: PlacementGhost;
+  private placing = false; // Add was pressed: the new house or piece follows the pointer until a click puts it down
+  private ghostAt: { x: number; z: number; kind: string } | null = null; // where it would go now, on the grid, and what
+  private look: { mode: LookMode; id: number; x: number; y: number } | null = null; // id: the pointer that drags
+  private readonly touches = new Set<number>(); // the fingers down on the canvas, by pointer id
+  private tap: { id: number; x: number; y: number } | null = null; // a touch that places on its way up, if it hardly moved
   private dragOffset = { dx: 0, dz: 0 };
   /** the free turn under way, in degrees, before the drop is recorded */
   private turnOffset = 0;
@@ -193,10 +195,11 @@ export class BuildMode {
       help: q('#bp-help'),
     };
     this.glow = new SelectionGlow(d.scene);
+    this.ghost = new PlacementGhost(d.scene);
     // without a dev server there is no Save, Copy or Download, so the help and the prompts below don't offer them
     this.ui.help.textContent =
       'Drag empty ground to pan, Shift-drag to turn the view, scroll or pinch to zoom; Q and E turn it, + and - zoom, arrows pan when nothing is picked; with a bench, lamp or bin picked, scrolling turns it. ' +
-      'F picks the house in the middle of the screen, or click one. Drag it, or nudge with the arrows or WASD (Shift for 2 m). Add puts a new house in the middle of the screen. ' +
+      'F picks the house in the middle of the screen, or click one. Drag it, or nudge with the arrows or WASD (Shift for 2 m). Add shows the new one under the pointer: click to put it down, Esc to stop. ' +
       (d.save
         ? 'Save writes the changes to the source files; Copy or Download gives the same lines to paste by hand.'
         : 'Changes here last until the page reloads: saving them needs npm run dev.');
@@ -207,7 +210,10 @@ export class BuildMode {
     this.ui.copy.addEventListener('click', () => this.copyEdits());
     this.ui.download.addEventListener('click', () => this.downloadEdits());
     this.ui.colour.addEventListener('input', () => this.paint(this.ui.colour.value));
-    this.ui.add.addEventListener('click', () => this.addHere());
+    this.ui.add.addEventListener('click', () => this.togglePlacing());
+    this.ui.kind.addEventListener('change', () => {
+      if (this.placing) this.moveGhost(); // the ghost takes the new kind's shape where it stands
+    });
     this.ui.turn.addEventListener('click', () => this.turnBy(TURN_RAD));
     this.ui.save.addEventListener('click', () => this.save());
     // the edit lines are only of use to someone with the repo, who saves from npm run dev
@@ -218,26 +224,11 @@ export class BuildMode {
     this.ui.done.addEventListener('click', () => this.close());
     d.canvas.addEventListener('pointerdown', e => this.pointerDown(e));
     d.canvas.addEventListener('pointermove', e => this.pointerMove(e));
-    d.canvas.addEventListener('pointerup', () => this.pointerUp());
-    d.canvas.addEventListener('pointercancel', () => this.pointerUp());
-    // the editor camera: the wheel or a pinch zooms; a drag on empty ground or with the right button pans, and one with
-    // Shift or the middle button turns
+    d.canvas.addEventListener('pointerup', e => this.pointerUp(e));
+    d.canvas.addEventListener('pointercancel', e => this.pointerUp(e));
+    // the editor camera: a drag on empty ground or with the right button pans, and one with Shift or the middle button
+    // turns. The wheel and a pinch zoom through the game's input (zoomBy)
     d.canvas.addEventListener('wheel', e => this.wheel(e), { passive: false });
-    // Safari sends a trackpad pinch as gesture events, not as a wheel with ctrlKey: without them the page itself zooms
-    d.canvas.addEventListener('gesturestart', e => {
-      if (!this.active) return;
-      e.preventDefault();
-      this.pinchFrom = this.view.dist;
-    });
-    d.canvas.addEventListener('gesturechange', e => {
-      if (!this.active || this.pinchFrom === null) return;
-      e.preventDefault();
-      const g = e as Event & { scale?: number; clientX?: number; clientY?: number };
-      this.zoomTo(this.pinchFrom / (g.scale || 1), g.clientX, g.clientY);
-    });
-    d.canvas.addEventListener('gestureend', () => {
-      this.pinchFrom = null;
-    });
     d.canvas.addEventListener('contextmenu', e => {
       if (this.active) e.preventDefault();
     });
@@ -248,7 +239,6 @@ export class BuildMode {
     // asking for the state it's in changes nothing: `build off` must not unpause a game a pause menu holds
     if (on === this.active) return on ? 'Build mode is already on.' : 'Build mode is already off.';
     this.active = on;
-    this.pinchFrom = null; // a pinch cut off before its gestureend would otherwise keep the wheel from zooming
     this.d.panel.hidden = !on;
     if (on) {
       this.startView();
@@ -260,6 +250,7 @@ export class BuildMode {
     }
     this.d.setPaused(false);
     this.d.closeScreen();
+    if (this.placing) this.togglePlacing(false);
     // a drag or turn still going has no pointer-up to record it: drop it, so the house isn't left drawn where it was dragged
     this.drag = null;
     this.turning = null;
@@ -311,23 +302,22 @@ export class BuildMode {
     v.pitch = Math.min(PITCH_MAX, Math.max(PITCH_MIN, v.pitch + dy * ORBIT_PER_PX));
   }
 
+  /**
+   * The wheel turns a picked bench, lamp or bin, a notch about 8°. Otherwise it's left to the game's input (input.ts),
+   * which makes one zoom of the wheel, a trackpad pinch and a two-finger touch pinch, and hands it to zoomBy.
+   */
   private wheel(e: WheelEvent) {
-    if (!this.active) return;
-    e.preventDefault();
-    e.stopImmediatePropagation(); // the game's own wheel zoom on the canvas must not run under the editor
-    if (this.pinchFrom !== null) return; // Safari's pinch is under way as gesture events
-    // a pinch comes as a wheel with ctrlKey (Chrome, Firefox): it always zooms, so it's the way to zoom with a piece picked
-    const pinch = e.ctrlKey;
     const s = this.selectedFurniture;
-    // with a bench, lamp or bin picked, the wheel turns it, a notch about 8°; otherwise it zooms the camera
-    if (s && !pinch) {
-      this.moveFurniture(s, s.x, s.z, s.rotationY + e.deltaY * WHEEL_TURN_RAD_PER_PX);
-      return;
-    }
-    const px = e.deltaY * (e.deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE_PX : 1);
-    // capped, as Ctrl with a mouse wheel also comes with ctrlKey, and a notch at the pinch's rate would be a jump
-    const step = Math.max(-MAX_ZOOM_STEP, Math.min(MAX_ZOOM_STEP, px * (pinch ? ZOOM_PER_PINCH : ZOOM_PER_PX)));
-    this.zoomTo(this.view.dist * Math.exp(step), e.clientX, e.clientY);
+    if (!this.active || !s || e.ctrlKey) return; // ctrlKey: a trackpad pinch, which always zooms
+    e.preventDefault();
+    e.stopImmediatePropagation(); // registered before the game's input, so its zoom doesn't run as well
+    this.moveFurniture(s, s.x, s.z, s.rotationY + e.deltaY * WHEEL_TURN_RAD_PER_PX);
+  }
+
+  /** The game's zoom (wheel or pinch) while build mode is open: toward the pointer it came from, when there is one. */
+  zoomBy(factor: number, at?: { x: number; y: number }) {
+    if (!this.active) return;
+    this.zoomTo(this.view.dist * factor, at?.x, at?.y);
   }
 
   /**
@@ -354,7 +344,7 @@ export class BuildMode {
 
   /** A drag of the view: the canvas keeps the pointer until it's let go, even over the panel or off the page. */
   private startLook(mode: LookMode, e: PointerEvent) {
-    this.look = { mode, x: e.clientX, y: e.clientY };
+    this.look = { mode, id: e.pointerId, x: e.clientX, y: e.clientY };
     try {
       this.d.canvas.setPointerCapture(e.pointerId);
     } catch {
@@ -417,15 +407,55 @@ export class BuildMode {
     return best;
   }
 
-  /** Puts a new house or piece of furniture at the crosshair, on the half-metre grid, and selects it to move or turn. */
-  private addHere() {
-    if (this.saving) return;
-    this.aim();
+  /**
+   * Add starts placing, and pressing it again (its label is then Cancel) stops: while placing, the new house or piece
+   * follows the pointer as a ghost on the grid until a click or F puts it down there, or Esc stops.
+   */
+  private togglePlacing(on = !this.placing) {
+    if (on && this.saving) return;
+    this.placing = on;
+    this.ui.add.textContent = on ? 'Cancel' : 'Add';
+    if (on) {
+      this.clearSelection(); // the arrows then pan, and a click can only place
+      this.aim();
+      this.moveGhost();
+      return;
+    }
+    this.ghostAt = null;
+    this.ghost.hide();
+    this.d.redraw();
+  }
+
+  /** Puts the ghost of what Add would add where the last aimed ray meets the ground, on the half-metre grid. */
+  private moveGhost() {
     const g = this.groundHit(this.ray.ray);
     if (!g) return;
+    const x = snap(g.x);
+    const z = snap(g.z);
+    const choice = this.ui.kind.value;
+    // most pointer moves stay in the same half-metre step: the ghost and its grid only change when the step or kind does
+    const was = this.ghostAt;
+    if (was && was.x === x && was.z === z && was.kind === choice) return;
+    this.ghostAt = { x, z, kind: choice };
+    const kind = Object.hasOwn(KINDS, choice) ? KINDS[choice] : undefined;
+    if (kind) this.ghost.show(footprintRect(x, z, kind.w, kind.d), kind.h, x, z, this.d.groundAt);
+    else this.ghost.show(footprintRect(x, z, 1, 1), FURNITURE_GLOW_M, x, z, this.d.groundAt); // a bench, lamp or bin
+    this.d.redraw();
+  }
+
+  /** Puts down what is being placed, where its ghost stands, and stops placing. */
+  private placeHere() {
+    const at = this.ghostAt;
+    this.togglePlacing(false);
+    if (at) this.addAt(at.x, at.z);
+  }
+
+  /** Puts a new house or piece of furniture at (x, z), on the half-metre grid, and selects it to move or turn. */
+  private addAt(x: number, z: number) {
+    if (this.saving) return;
     const choice = this.ui.kind.value;
     if (isCatalogueKind(choice)) {
-      this.addFurniture(choice, snap(g.x), snap(g.z));
+      this.addFurniture(choice, snap(x), snap(z));
       return;
     }
     const kind = Object.hasOwn(KINDS, choice) ? KINDS[choice] : undefined;
@@ -433,7 +463,7 @@ export class BuildMode {
       this.ui.title.textContent = `Can't add “${choice}”: it isn't a house or a piece of furniture the builder knows.`;
       return;
     }
-    const at: [number, number] = [snap(g.x), snap(g.z)];
+    const at: [number, number] = [snap(x), snap(z)];
     const { buildings, keys } = this.d.pickable();
     const here = keys.indexOf(editKey(at));
     if (here >= 0) {
@@ -586,6 +616,7 @@ export class BuildMode {
     this.ui.colour.disabled = !house;
     this.ui.turn.disabled = !house && !furn;
     this.ui.save.disabled = this.saving || unsaved === 0;
+    this.ui.add.disabled = this.saving; // an add made during a save would be lost (addAt refuses it)
     this.ui.discard.disabled = this.saving || unsaved === 0;
     this.ui.copy.disabled = unsaved === 0;
     this.ui.download.disabled = unsaved === 0;
@@ -665,6 +696,15 @@ export class BuildMode {
 
   private pointerDown(e: PointerEvent) {
     if (!this.active) return;
+    if (e.pointerType === 'touch') {
+      this.touches.add(e.pointerId);
+      if (this.touches.size >= 2) {
+        // a second finger pinches, which the game's input turns into a zoom (zoomBy): the first one's pan or tap stops
+        this.look = null;
+        this.tap = null;
+        return;
+      }
+    }
     // Shift turns the view wherever the drag starts, on a house too: a trackpad has no middle button
     if (e.button === 1 || (e.button === 0 && e.shiftKey)) {
       this.startLook(LookMode.ORBIT, e);
@@ -672,6 +712,19 @@ export class BuildMode {
     }
     if (e.button === 2) {
       this.startLook(LookMode.PAN, e);
+      return;
+    }
+    if (this.placing && e.button === 0) {
+      if (e.pointerType === 'touch') {
+        // a finger has no pointer to follow before it lands: a drag pans to find the spot, a tap puts it down (pointerUp)
+        this.tap = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        this.startLook(LookMode.PAN, e);
+        return;
+      }
+      // a click puts the new one down where it was pressed
+      this.aim(e.clientX, e.clientY);
+      this.moveGhost();
+      this.placeHere();
       return;
     }
     if (e.button !== 0 || this.saving) return; // a pick could start a drag, an edit the save would then empty away
@@ -707,8 +760,9 @@ export class BuildMode {
   }
 
   private pointerMove(e: PointerEvent) {
-    if (!this.active) return;
+    if (!this.active || this.touches.size >= 2) return; // two fingers zoom, through the game's input
     if (this.look) {
+      if (e.pointerId !== this.look.id) return;
       const dx = e.clientX - this.look.x;
       const dy = e.clientY - this.look.y;
       this.look.x = e.clientX;
@@ -716,6 +770,11 @@ export class BuildMode {
       if (this.look.mode === LookMode.PAN) this.pan(dx, dy);
       else this.orbit(dx, dy);
       this.aimCamera();
+      return;
+    }
+    if (this.placing) {
+      this.aim(e.clientX, e.clientY);
+      this.moveGhost();
       return;
     }
     if (this.furnitureDraft) {
@@ -755,7 +814,19 @@ export class BuildMode {
     this.refresh();
   }
 
-  private pointerUp() {
+  private pointerUp(e: PointerEvent) {
+    this.touches.delete(e.pointerId);
+    const tap = this.tap;
+    if (tap && tap.id === e.pointerId) {
+      this.tap = null;
+      if (e.type === 'pointerup' && this.placing && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < TAP_SLOP_PX) {
+        this.look = null;
+        this.aim(e.clientX, e.clientY);
+        this.moveGhost();
+        this.placeHere();
+        return;
+      }
+    }
     this.look = null;
     if (this.furnitureDraft && this.selectedFurniture) {
       const s = this.selectedFurniture;
@@ -824,7 +895,9 @@ export class BuildMode {
     };
     if (e.code === 'Escape') {
       e.preventDefault();
-      this.close();
+      if (this.placing)
+        this.togglePlacing(false); // Esc stops placing first, and closes build mode only after
+      else this.close();
       return;
     }
     const move = moves[e.code];
@@ -855,6 +928,12 @@ export class BuildMode {
     } else if (e.code === 'Delete' || e.code === 'Backspace') {
       e.preventDefault();
       this.removeFurniture();
+    } else if (e.code === 'KeyF' && this.placing) {
+      // for the keyboard: puts it down at the crosshair, in the middle of the screen
+      e.preventDefault();
+      this.aim();
+      this.moveGhost();
+      this.placeHere();
     } else if (e.code === 'KeyF') {
       e.preventDefault();
       this.aim();
@@ -869,6 +948,7 @@ export class BuildMode {
   /** The game already shows the pending edits, so nothing is redrawn: the game keeps them as saved, and the lists empty. */
   private async save() {
     if (!this.d.save || this.saving || !this.unsavedCount()) return;
+    if (this.placing) this.togglePlacing(false); // a placement under way would be refused until the save ends
     // edits are held off until the request ends: one made meanwhile would be emptied from the lists without being written.
     // A drag or turn under way is dropped too (released over the panel, or Save pressed with Enter mid-drag): its house or
     // piece goes back to where the edits being saved put it
