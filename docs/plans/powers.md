@@ -13,12 +13,25 @@ The touchstone is DC Universe Online's way of building a hero: a way to move, a 
 
 ## The powers
 
-Two exist, each in its own lab. Kaparen's Smyg (stealth and his hook, [#1484 "Play as Kaparen, the pirate sniper, with ?lab=kaparen"](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1484)) joins once his lab says what its last move is.
+Two exist, each in its own lab, and can be tried together in `?lab=powers` ([#1599 "feat(player): give the box person any build of powers in a lab"](https://github.com/OliverRomhagen/vrigstad-joyride/pull/1599)).
 
 | Power | Default build | Moves, in the order they unlock | The last move, all in |
 |---|---|---|---|
 | **Luft** (air) | Conny ([#1527 "Play as Conny with ?lab=conny, who farts to boost, hover and slam"](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1527)) | a boost in the air, a hover | the slam: gas rings and dizzy stars |
 | **Fart** (speed: the pun with Conny's farts is a bonus) | EPA-lillebror ([#1538 "Play as EPA-lillebror with ?lab=lillebror, whose sneakers burst fast"](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1538)) | a burst, the wall run | the afterimage the police chase |
+
+### Powers to come
+
+Each from a character or a draft we already have, and each about more than getting around:
+
+| Power | From | Moves, in order | The last move, all in |
+|---|---|---|---|
+| **Smyg** (stealth) | Kaparen ([#1484 "Play as Kaparen, the pirate sniper, with ?lab=kaparen"](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1484)) | quiet steps, his hook pulling you up onto a roof or a car | **invisibility**: for a few seconds nobody sees you, so the police lose sight on the spot and the 18 s evade starts at once |
+| **Dans** | Freddie För Tusan, and the weapons' dance, the players' favourite effect | a song that makes people near you dance, then the police too | *Sista dansen*, from the hero battle: everyone around you dances |
+| **Kraft** (strength) | Wagge and the raggare | a burp that shoves people back, carrying and throwing a bin or a person | tipping a car over |
+| **Kompis** (a companion) | Kaparen's crow, and the spitting snake in Odens öga | a creature that scouts or steals for you | it spits and blinds |
+
+Invisibility needs a gentle tell, so a player can still be found: a shimmer and footprints in gravel, say. Dans's natural button is Use on the ground, which is already E (get in a car, buy at the kiosk): the first real clash between a power and the game's own buttons, to settle before it is built.
 
 The hop is the body's, not a power's: every character jumps, and a power only changes how high (Luft's lower gravity).
 
@@ -70,4 +83,4 @@ The code is heading this way: each character's numbers are one plain-data object
 
 - How many points in all, and how fast they come: is 10 in one power reachable in an evening, or the end of a long road?
 - Are a power's numbers the same for every body, or does a body (a heavy raggare, a small kid) shift them?
-- Smyg's last move, from Kaparen's lab.
+- Which power comes next, and how a power gets a button already taken on the ground (Dans).
