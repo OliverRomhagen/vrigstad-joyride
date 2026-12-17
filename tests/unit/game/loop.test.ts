@@ -106,6 +106,31 @@ describe('GameLoop', () => {
     expect(update.mock.lastCall?.[3]).toBe(true);
   });
 
+  it('knows when you are up on a roof, so the police wait under you, and when you are down again', () => {
+    const update = vi.fn((_dt: number, _target: unknown, _speed: number, _onFoot: boolean, _onRoof: boolean) => false),
+      roof = { m: 5 },
+      player = { x: 0, z: 0, y: 5, vy: 0, floor: 5, landedMs: 0, h: 0, speed: 0, phase: 0, emote: null },
+      roofs = { aboveGround: () => (roof.m > 0 ? roof.m : -Infinity), edgeNear: () => null },
+      { loop, game } = makeLoop({
+        wanted: { update },
+        places: { inside: null },
+        cars: [],
+        player,
+        roofs,
+      } as unknown as Partial<GameLoopDeps>),
+      step = (loop as unknown as { step(dt: number, mx: number, my: number): void }).step.bind(loop);
+    game.inCar = false;
+    game.pcar = null;
+    step(STEP_S, 0, 0);
+    expect(game.onRoof).toBe(true);
+    expect(update.mock.lastCall?.[4]).toBe(true);
+    roof.m = 0; // the roof is gone from under you: you land on the ground
+    player.y = player.floor = 0;
+    step(STEP_S, 0, 0);
+    expect(game.onRoof).toBe(false);
+    expect(update.mock.lastCall?.[4]).toBe(false);
+  });
+
   it("draws every other frame on a 60 Hz screen under a 30 fps cap, and keeps the game's time whole", () => {
     const render = vi.fn(),
       stepDays: number[] = [],
