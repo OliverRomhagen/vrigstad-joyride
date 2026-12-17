@@ -34,6 +34,7 @@ function room(link: Partial<Link> = {}) {
         canSell: () => true,
         driven: () => p.driven,
         look: () => look,
+        modelOf: () => null,
         addCar: (_look, x, z, h) => {
           const c = newCar('volvo', x, z, h, 'idle', VEHICLE_SPECS.volvo, look.color);
           cars.push(c);
@@ -343,6 +344,7 @@ describe('Session over the loopback connector', () => {
             canSell: () => true,
             driven: () => null,
             look: () => look,
+            modelOf: () => null,
             addCar: () => {
               throw new Error('no car is made here');
             },
@@ -383,6 +385,7 @@ describe('Session over the loopback connector', () => {
         canSell: () => true,
         driven: () => null,
         look: () => look,
+        modelOf: () => null,
         addCar: () => {
           throw new Error('made a car from a bad message');
         },

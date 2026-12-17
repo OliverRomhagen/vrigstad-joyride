@@ -34,6 +34,7 @@ function client(me: string, hosting: boolean, beforeJoining: (cars: Car[]) => vo
     canSell: () => state.canSell,
     driven: () => state.driven,
     look: c => ({ ...look, type: c.type }),
+    modelOf: () => null,
     addCar: (l, x, z, h, village) => {
       const c = newCar(l.type, x, z, h, 'idle', VEHICLE_SPECS[l.type], l.color);
       cars.push(c);

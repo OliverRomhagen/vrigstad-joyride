@@ -112,6 +112,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
       canSell: g.canSell,
       driven,
       look: c => ({ type: c.type, model: g.modelOf(c), color: c.color }),
+      modelOf: g.modelOf,
       addCar: (look, x, z, h, village) =>
         g.addCar({ ...look, color: paintOf(look.type, look.color) }, x, z, h, village),
       removeCar: g.removeCar,

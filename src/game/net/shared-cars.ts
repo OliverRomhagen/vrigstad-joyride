@@ -70,6 +70,8 @@ export interface SharedCarsDeps {
   /** the car this player drives */
   driven: () => Car | null;
   look: (c: Car) => CarLook;
+  /** the vehicle id of a car's model, if it wears one: the part of its look checked every frame, without making a look */
+  modelOf: (c: Car) => string | null;
   /**
    * makes a car nobody drives and adds it to the village. `village`: it is one of the cars the village started with,
    * made again, so selling it or the far-car prune parks a new one in its place, as for the car it stands in for; a
@@ -241,12 +243,13 @@ export class SharedCars {
   // such as the one by Torget under another ?vehicle= (#1400), is made again in that look, where it stands and as hurt,
   // under the same id. Not the one this player drives: they keep what they sit in. The paint isn't compared, as the
   // paints a window keeps are capped (start.ts). A parked car nobody has driven yet keeps each player's own model
+  // Runs for each driving peer every frame: the checks that make nothing come first, the key only when the model differs
   private lookLike(c: Car, id: string, look: CarLook) {
-    const same = (l: CarLook) => l.type === look.type && (l.model ?? null) === (look.model ?? null);
+    if (c === this.g.driven() || this.wears(c, look)) return c;
     const key = `${id}|${look.type}|${look.model ?? ''}`;
-    if (same(this.g.look(c)) || c === this.g.driven() || this.unbuildable.has(key)) return c;
+    if (this.unbuildable.has(key)) return c;
     const made = this.g.addCar(look, c.x, c.z, c.h, this.startById.has(id));
-    if (!same(this.g.look(made))) {
+    if (!this.wears(made, look)) {
       if (this.unbuildable.size >= MAX_ADDED_CARS) this.unbuildable.clear();
       this.unbuildable.add(key);
     }
@@ -264,6 +267,10 @@ export class SharedCars {
     this.g.removeCar(c);
     this.g.rebuilt(c, made);
     return made;
+  }
+
+  private wears(c: Car, look: CarLook) {
+    return c.type === look.type && this.g.modelOf(c) === (look.model ?? null);
   }
 
   /** Whether `c` is one of the cars the village started with, which every player in the room has a word on. */
