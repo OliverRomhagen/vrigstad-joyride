@@ -20,11 +20,12 @@ export interface PuffLook {
 /** One puff as the pool keeps it: plain numbers, so stepPuff can be tested without a scene. */
 export type PuffState = Omit<PuffLook, 'color'> & { age: number }; // age: s since it started
 
-/** The puffs an emitter owes after dt at `perS` puffs a second, with what it already owed: whole puffs to make now, and the rest. */
+/**
+ * Whole puffs an emitter makes now, after dt at `perS` puffs a second, with what it already owed. A number, not an object,
+ * as it runs every frame: the caller keeps the rest, `owed + dt * perS - n`.
+ */
 export function puffsOwed(owed: number, dt: number, perS: number) {
-  const o = owed + dt * perS,
-    n = Math.floor(o);
-  return { n, owed: o - n };
+  return Math.floor(owed + dt * perS);
 }
 
 /** Ages a puff by dt; false once its life is over. Moves are returned through `out` (m), so the caller adds them to its sprite. */

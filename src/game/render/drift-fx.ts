@@ -165,9 +165,9 @@ export class DriftFx {
       this.smokeOwed = 0;
       return;
     }
-    const due = puffsOwed(this.smokeOwed, dt, TYRE_SMOKE_PER_S);
-    this.smokeOwed = due.owed;
-    for (let i = 0; i < due.n; i++)
+    const n = puffsOwed(this.smokeOwed, dt, TYRE_SMOKE_PER_S);
+    this.smokeOwed += dt * TYRE_SMOKE_PER_S - n;
+    for (let i = 0; i < n; i++)
       for (let w = 0; w < 2; w++) {
         const side = w ? 0.8 : -0.8,
           x = p!.x - fx * back - fz * side,

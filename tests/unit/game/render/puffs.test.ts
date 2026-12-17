@@ -26,9 +26,9 @@ describe('puffs', () => {
       let owed = 0,
         made = 0;
       for (let f = 0; f < fps * 2; f++) {
-        const due = puffsOwed(owed, 1 / fps, 14);
-        owed = due.owed;
-        made += due.n;
+        const n = puffsOwed(owed, 1 / fps, 14);
+        owed += 14 / fps - n;
+        made += n;
       }
       expect(made).toBeGreaterThanOrEqual(27); // 28 in 2 s, less the one still owed when rounding falls short
       expect(made).toBeLessThanOrEqual(28);
@@ -58,9 +58,9 @@ describe('puffs', () => {
       emitted = 0,
       cut = 0;
     for (let f = 0; f < 120 * 5; f++) {
-      const due = puffsOwed(owed, 1 / 120, 14);
-      owed = due.owed;
-      for (let i = 0; i < due.n * 2; i++) {
+      const n = puffsOwed(owed, 1 / 120, 14);
+      owed += 14 / 120 - n;
+      for (let i = 0; i < n * 2; i++) {
         if (scene.children[emitted % PUFF_N].visible) cut++; // both rear wheels
         pool.emit(0, 0, 0, longest);
         emitted++;
