@@ -146,6 +146,7 @@ import { Wanted } from './police';
 import { Ragdolls } from './ragdolls';
 import type { Pickadoll } from './pickadoll';
 import type { KioskKeeperMeshes } from './render/kiosk-keeper';
+import type { ShutterSound } from './audio/shutter-sound';
 import { KioskSide, kioskSideAt } from './cast/kiosk-keeper';
 import { RagdollMeshes } from './render/ragdoll-meshes';
 import { PlaceMeshes } from './render/places';
@@ -876,10 +877,12 @@ if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/sh
 }).catch(err => console.warn('Lab: pickadoll failed', err));
 // ?lab=kiosk-keeper: the kiosk keeper behind the open hatch, who rolls its shutter down at closing and up on her night side (#1521)
 let kioskKeeper: KioskKeeperMeshes | null = null;
-if (lab.on('kiosk-keeper')) import('./render/kiosk-keeper').then(m => {
+if (lab.on('kiosk-keeper')) Promise.all([import('./render/kiosk-keeper'), import('./audio/shutter-sound')]).then(([m, a]) => {
   kioskKeeper = new m.KioskKeeperMeshes(scene, hAt);
   kioskKeeper.update(hourOf(dayClock), 0);
-  loop.addStepUpdate(dt => kioskKeeper?.update(hourOf(dayClock), dt));   // on the game's steps: the shutter stands still while paused
+  const shutterSound: ShutterSound = new a.ShutterSound(sounds, groundAt);   // heard at the hatch as it starts to roll (src/game/audio/shutter-sound.ts)
+  shutterSound.update(kioskKeeper.shutterDown);
+  loop.addStepUpdate(dt => { if (!kioskKeeper) return; kioskKeeper.update(hourOf(dayClock), dt); shutterSound.update(kioskKeeper.shutterDown); });   // on the game's steps: the shutter stands still while paused
 }).catch(err => console.warn('Lab: kiosk-keeper failed', err));
 // the WebGPU renderer: the sky's and the water's TSL ports in, and what can't be drawn yet out, before the first frame
 if (gpu) try { const hidden = gpu.port(scene, skyDome, waterLook.materials, sunStreaks, streetLights); console.info(`WebGPU renderer draws on ${gpu.backend}${gpu.softwareGpu ? ' in software' : ''}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); } catch (err) { console.warn('WebGPU renderer could not port the scene', err); }
