@@ -723,12 +723,13 @@ let shownHouses = applyBuildingEdits(unedited.b, appliedEdits);   // the houses 
 const footprintByKey = new Map(shownHouses.keys.map((k, i) => [k, i]));
 const samePoints = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((v, i) => v === b[i]);
 function buildingsChanged(pending: readonly BuildingEdit[]) {
-  const was = new Map(shownHouses.keys.map((k, i) => [k, shownHouses.buildings[i].p]));
+  const was = new Map(shownHouses.keys.map((k, i) => [k, shownHouses.buildings[i]]));
   shownHouses = applyBuildingEdits(unedited.b, [...appliedEdits, ...pending]);
   houses.update(shownHouses.buildings, shownHouses.keys);
-  shownHouses.keys.forEach((k, i) => { const p = shownHouses.buildings[i].p, old = was.get(k), at = footprintByKey.get(k); was.delete(k);
-    if (old && samePoints(old, p)) return;   // a house left where it was keeps its footprint, so Skroten's passable halls stay passable
-    if (at === undefined) footprintByKey.set(k, buildings.addFootprint(p)); else buildings.replaceFootprint(at, p); });
+  shownHouses.keys.forEach((k, i) => { const b = shownHouses.buildings[i], old = was.get(k), moved = !old || !samePoints(old.p, b.p); let at = footprintByKey.get(k); was.delete(k);
+    if (!moved && old!.h === b.h) return;   // a house left where it was keeps its footprint, so Skroten's passable halls stay passable
+    if (at === undefined) footprintByKey.set(k, at = buildings.addFootprint(b.p)); else if (moved) buildings.replaceFootprint(at, b.p);
+    roofs.setRoof(at, b); });   // the roof you stand on follows the house you see (#1526)
   for (const k of was.keys()) buildings.stopColliding(footprintByKey.get(k)!);   // a discarded add: no house has its key now
 }
 // the build mode (#779): `build` opens it; the panel is in index.html
