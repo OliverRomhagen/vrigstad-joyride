@@ -238,6 +238,7 @@ describe('built-in macros', () => {
       toast: () => {},
       holdsIt: () => {},
       atKiosk: () => true,
+      toKiosk: () => true,
       wallet: { kr: 200 },
       celebrate: () => {},
       draw: () => {},

@@ -24,6 +24,9 @@ export const POTATO = {
   // hold, 14 % picking 1 s after it), however quick your fingers. Passing the moment you pick won 4 rounds in 5, and 3 in
   // 4 for someone mashing the key even against village players holding it 0.4–1.2 s.
   YOUR_HOLD_S: 2.75,
+  // the village players walk in from round the square before the first pass (render/potato-players.ts): nothing ticks
+  // until they're there
+  GATHER_S: 3,
 };
 
 /** Why `potato` in the console didn't start a round. */
@@ -69,6 +72,13 @@ export function registerPotatoTunables(t: Tunables): void {
       max: 10,
       help: 'how long after it reaches you your pass flies; 0 passes the moment you pick. Keep it well under fuse-min, or every potato you get goes off in your hands',
     },
+    GATHER_S: {
+      name: 'gather',
+      unit: 's',
+      min: 0,
+      max: 30,
+      help: 'how long the others take to walk up before the first pass',
+    },
   });
 }
 
@@ -78,6 +88,7 @@ export interface HotPotatoDeps {
   toast(msg: string, secs?: number, cls?: string): void;
   holdsIt(): void; // the potato has reached you: main opens the menu to pick who gets it
   atKiosk(): boolean; // you're still at the kiosk; leaving it (or driving off) loses the round
+  toKiosk(): boolean; // takes you to the kiosk on foot, out of any car, for `potato` in the console; false when it can't
   wallet: Wallet;
   celebrate(kr: number): void; // a win's effects
   draw(): void; // the round's plate: called whenever who holds it, who is in or who you aim at changes, and when it ends
@@ -88,6 +99,7 @@ export class HotPotato {
   playing = false;
   holder = -1; // index into POTATO_NAMES; only means something while playing
   fuse = 0; // s until the bomb goes off, secret
+  gather = 0; // s until the others have walked up and the first pass; nobody holds it until then
   hold = 0; // s until the village player holding it passes it on, or until your pass flies
   aimedAt = -1; // who you picked to get it, while you hold it and your pass hasn't flown yet; -1 for nobody yet
   aliveByPlayer: boolean[] = [];
@@ -114,18 +126,22 @@ export class HotPotato {
     }
     this.aliveByPlayer = POTATO_NAMES.map(() => true);
     this.playing = true;
-    this.g.toast('Het potatis! Skicka vidare innan dä smäller.', 3);
-    this.round(this.pick(this.living(-1)), -1);
+    this.holder = -1;
+    this.aimedAt = -1;
+    this.gather = POTATO.GATHER_S;
+    this.g.toast('Het potatis! Dom andra kommer…', Math.max(2, POTATO.GATHER_S));
+    this.g.draw();
+    if (this.gather <= 0) this.begin();
     return true;
   }
 
-  /** potato: starts a round, paying its fee, as the kiosk's item does; the hot-potato macro runs it after `go kiosk`. */
+  /** potato: takes you to the kiosk and starts a round, paying its fee, as the kiosk's item does; the hot-potato macro runs it. */
   registerCommands(commands: Pick<Commands, 'register'>) {
     commands.register('potato', {
-      help: 'start a round of het potatis at the kiosk, paying its fee',
+      help: 'go to the kiosk on foot and start a round of het potatis, paying its fee',
       run: () => {
-        if (!this.g.atKiosk())
-          return refuse(POTATO_REFUSAL.NOT_AT_KIOSK, 'Het potatis is played at the kiosk: go kiosk first.');
+        if (!this.playing && (!this.g.toKiosk() || !this.g.atKiosk()))
+          return refuse(POTATO_REFUSAL.NOT_AT_KIOSK, "Couldn't get you to the kiosk on foot.");
         if (this.playing) return refuse(POTATO_REFUSAL.RUNNING, 'A round is already running.');
         if (this.g.wallet.kr < POTATO.FEE_KR) return refuse(POTATO_REFUSAL.BROKE, brokeLine(POTATO.FEE_KR));
         this.start();
@@ -158,6 +174,11 @@ export class HotPotato {
       this.g.draw();
       return;
     }
+    if (this.gather > 0) {
+      this.gather -= dt;
+      if (this.gather <= 0) this.begin();
+      return;
+    }
     this.fuse -= dt;
     if (this.hold > 0) {
       this.hold -= dt;
@@ -167,6 +188,12 @@ export class HotPotato {
       }
     }
     if (this.fuse <= 0) this.boom();
+  }
+
+  // everyone is here: the first fuse starts, in a random hand
+  private begin() {
+    this.g.toast('Skicka vidare innan dä smäller!', 2);
+    this.round(this.pick(this.living(-1)), -1);
   }
 
   // your pass flies to the one you picked

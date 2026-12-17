@@ -7,6 +7,7 @@ const DEFAULTS = { ...POTATO };
 
 // With every roll at 0 the first holder is you, the fuse is its shortest (6 s) and the village passes to the first name in line.
 function round(roll = 0, kr = 1000) {
+  POTATO.GATHER_S = 0; // the round starts in a hand; 'waits for the others to walk up' tests the gathering
   const wallet = { kr };
   const here = { atKiosk: true };
   const toasts: string[] = [];
@@ -20,6 +21,7 @@ function round(roll = 0, kr = 1000) {
     wallet,
     celebrate: k => celebrated.push(k),
     atKiosk: () => here.atKiosk,
+    toKiosk: () => true,
     draw: () => drawn.n++,
   });
   return { p, wallet, toasts, held, drawn, celebrated, here };
@@ -33,6 +35,20 @@ describe('het potatis', () => {
     expect(p.start()).toBe(true);
     expect(wallet.kr).toBe(1000 - POTATO.FEE_KR);
     expect(p.holding).toBe(true);
+  });
+
+  it('waits for the others to walk up before anyone holds it', () => {
+    const { p, held, toasts } = round();
+    POTATO.GATHER_S = 3;
+    p.start();
+    expect(p.holder).toBe(-1);
+    p.update(2.9);
+    expect(p.holder).toBe(-1);
+    expect(held.n).toBe(0);
+    p.update(0.2);
+    expect(p.holding).toBe(true);
+    expect(held.n).toBe(1);
+    expect(toasts.at(-1)).toContain('Potatisen ä din');
   });
 
   it('lets you pick the moment it reaches you, and your pass flies when your hold runs out', () => {
