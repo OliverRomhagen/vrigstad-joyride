@@ -3,6 +3,7 @@ import { BUILT_IN_MACROS } from '#game/built-in-macros';
 import { type Call, Commands, REFUSAL, reloading, splitLines } from '#game/commands';
 import { makeClock, makePace, registerDayCommands } from '#game/day-cycle';
 import { newHealth, registerHealthCommands } from '#game/health';
+import { HotPotato } from '#game/hot-potato';
 import { MACRO_REFUSAL, type MacroStorage, Macros } from '#game/macros';
 import { Places } from '#game/places';
 import { type PoliceCar, Wanted } from '#game/police';
@@ -232,6 +233,16 @@ describe('built-in macros', () => {
     );
     registerDayCommands(commands, makeClock(), makePace(), () => {});
     registerHealthCommands(commands, health, () => {});
+    new HotPotato({
+      random: () => 0,
+      toast: () => {},
+      holdsIt: () => {},
+      atKiosk: () => true,
+      toKiosk: () => true,
+      wallet: { kr: 200 },
+      celebrate: () => {},
+      draw: () => {},
+    }).registerCommands(commands);
     new Wanted({
       roads: { lines: [], driveable: [] },
       rnd: () => 0,

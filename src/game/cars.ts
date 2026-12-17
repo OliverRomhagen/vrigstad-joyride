@@ -12,6 +12,7 @@ import type { Water } from '#world/water';
 import { choice, command, described, optional } from './command-args';
 import { type Commands, refuse } from './commands';
 import { impactSpeed, topSpeedShare, wrecked } from './health';
+import { LandingKind, landingKind, stepAir } from './sim/airtime';
 import {
   bodyRadius,
   bodyReach,
@@ -44,6 +45,7 @@ export const DRIVING = {
   DRIFT_KEEP_V: 4,
   GRIP: 12,
   DRIFT_GRIP: 1.6,
+  DIRT_GRIP: 0.8, // the share of its sideways grip a car keeps on Hagabanan's dirt, so a slide comes cheap
   DRIFT_YAW: 1.7,
   LAT_MAX_MS2: 12, // about 1.2 g of sideways pull: past it a road car's tyres give, so a fast car takes a wider line
   DRIFT_MAX_SLIP: 1.0, // low enough that a drift never becomes a spin-out
@@ -142,6 +144,9 @@ export interface Car extends Point {
   st: number; // steering and throttle as the car answers them, a little behind the input
   thr: number;
   slip: number; // rad the nose points off the line of travel
+  air: number; // m above the ground under it (sim/airtime.ts); 0 on the ground
+  vy: number; // vertical speed, m/s, up positive
+  airT: number; // s in the air this jump
   drift: number; // the side of a drift (-1 or 1), 0 when not drifting
   charge: number; // s of sliding towards a mini-turbo
   yr: number; // yaw rate (rad/s)
@@ -192,6 +197,9 @@ export function newCar(
     st: 0,
     thr: 0,
     slip: 0,
+    air: 0,
+    vy: 0,
+    airT: 0,
     drift: 0,
     charge: 0,
     yr: 0,
@@ -242,6 +250,8 @@ export interface TrafficCar extends Car, OnRoad {
 export interface FleetDeps {
   roads: Pick<RoadNetwork, 'lines' | 'junctions' | 'driveable' | 'nearestRoad' | 'forEachSegmentNear'>;
   onTrack?: (x: number, z: number) => boolean; // on the raceway's dirt (src/world/race-track.ts); absent in tests
+  groundAt?: (x: number, z: number) => number; // the ground a car stands on, for airtime; absent in tests, where cars never leave it
+  canLaunch?: (x: number, z: number) => boolean; // a take-off lip (src/world/race-track.ts launchAt)
   buildings: Pick<BuildingIndex, 'collide'>;
   water: Pick<Water, 'inWater'>;
   bounds: WorldBounds; // the world's [x0, z0, x1, z1] (m)
@@ -684,7 +694,7 @@ export class Fleet {
       c.spin *= Math.exp(-DRIVING.SPIN_DECAY * dt);
     } else c.spin = 0;
     c.h = wrap(c.h + (c.yr * c.spin > 0 ? (Math.abs(c.yr) > Math.abs(c.spin) ? c.yr : c.spin) : c.yr + c.spin) * dt); // steering into the slide doesn't stack on the carried yaw; counter-steer cancels it
-    const full = DRIVING.GRIP * gripShare(c.mods), // sport springs grip harder
+    const full = DRIVING.GRIP * gripShare(c.mods) * (dirt ? DRIVING.DIRT_GRIP : 1), // sport springs grip harder
       grip = c.drift
         ? DRIVING.DRIFT_GRIP
         : c.loose > 0
@@ -702,6 +712,10 @@ export class Fleet {
       c.vh = c.h;
       c.slip = 0;
     }
+    // airtime (#117 part 3): the ground under the car before it moves, and where it was
+    const lx = c.x,
+      lz = c.z,
+      g0 = this.g.groundAt?.(c.x, c.z) ?? 0;
     if (!c.drift && c.loose <= 0) {
       const p = rearPivotShift(h0, c.h, c.T.handling.rearAxleM, _pivot);
       c.x += p.dx;
@@ -710,6 +724,10 @@ export class Fleet {
     c.x += Math.sin(c.vh) * c.v * dt;
     c.z -= Math.cos(c.vh) * c.v * dt;
     clampInside(bounds, c, 4);
+    if (this.g.groundAt && this.g.canLaunch) {
+      const landedMs = stepAir(c, g0, this.g.groundAt(c.x, c.z), dt, this.g.canLaunch(lx, lz));
+      if (landedMs > 0 && landingKind(landedMs) === LandingKind.CRASH) this.g.crash(c, null, landedMs, c); // it lands on its own wheels: the touch is under the car
+    }
     const vx = Math.sin(c.vh) * c.v,
       vz = -Math.cos(c.vh) * c.v,
       bx = c.x,
