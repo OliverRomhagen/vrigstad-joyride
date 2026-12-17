@@ -42,7 +42,7 @@ function client(me: string, hosting: boolean, beforeJoining: (cars: Car[]) => vo
       if (replaceable) state.replaceable.add(c);
       return c;
     },
-    makeReplaceable: c => void state.replaceable.add(c),
+    setReplaceable: (c, replaceable) => void (replaceable ? state.replaceable.add(c) : state.replaceable.delete(c)),
     removeCar: c => void cars.splice(cars.indexOf(c), 1),
     rebuilt: () => {},
     placeCar: () => {},
@@ -465,6 +465,65 @@ describe('SharedCars', () => {
     guest.snap(40);
     deliver();
     expect(host.cars.map(c => c.x)).toEqual([0, 10]); // sold, and nothing parked in its place
+  });
+
+  it('keeps the car parked in place of one a guest sold out of the village until the host takes it as a stand-in', () => {
+    const { host, guest, deliver } = pair();
+    const traffic = newCar('volvo', 40, 5, 1, 'ai', VEHICLE_SPECS.volvo, look.color);
+    guest.cars.push(traffic);
+    guest.getIn(traffic);
+    guest.snap(40);
+    deliver();
+    guest.cars.splice(guest.cars.indexOf(traffic), 1); // sold
+    const standIn = parked(300); // the guest's game parked one, made replaceable, which the host's game doesn't
+    guest.state.replacements.set(traffic, standIn);
+    guest.state.replaceable.add(standIn);
+    guest.cars.push(standIn);
+    guest.state.driven = null;
+    guest.snap(40);
+    deliver();
+    expect(host.cars.map(c => c.x)).toEqual([0, 10]); // the host refused it
+    expect(guest.state.replaceable.has(standIn)).toBe(false); // its sale parks none
+    expect(guest.shared.isVillageCar(standIn)).toBe(false); // the prune may take it
+  });
+
+  it('turns its stand-ins into plain cars when it gives way as host, as the new host takes them', () => {
+    const { host, guest, deliver, link } = pair();
+    guest.state.hosting = true; // b hosted alone before the two met
+    const sold = guest.cars[1];
+    guest.getIn(sold);
+    guest.snap(10);
+    guest.cars.splice(guest.cars.indexOf(sold), 1);
+    const standIn = parked(300);
+    guest.state.replacements.set(sold, standIn);
+    guest.state.replaceable.add(standIn);
+    guest.cars.push(standIn);
+    guest.state.driven = null;
+    guest.snap(10);
+    expect(guest.shared.isVillageCar(standIn)).toBe(true);
+    guest.take();
+    host.take();
+    guest.state.hosting = false;
+    link.handingOver = true;
+    guest.shared.becomeGuest();
+    for (const m of host.shared.welcome()) guest.shared.fromHost(m);
+    deliver();
+    const onHost = host.cars.find(c => c.x === 300)!;
+    expect(host.state.replaceable.has(onHost)).toBe(false);
+    expect(guest.state.replaceable.has(standIn)).toBe(false);
+    expect(guest.shared.isVillageCar(standIn)).toBe(false);
+  });
+
+  it('makes a stand-in whose sale the host refused again as one, from a word it had but no car', () => {
+    const g = client('b', false);
+    const word = { id: 'a:3', x: 50, z: 0, h: 0, dmg: 0, look, gone: false, standIn: true as const };
+    g.shared.fromHost({ cars: [word] });
+    g.shared.fromHost({ cars: [{ ...word, gone: true }] }); // sold: the car goes, its word stays
+    expect(g.cars.some(c => c.x === 50)).toBe(false);
+    g.shared.fromHost({ cars: [word] }); // the host refused the sale: it stands again
+    const again = g.cars.find(c => c.x === 50)!;
+    expect(g.state.replaceable.has(again)).toBe(true);
+    expect(g.shared.isVillageCar(again)).toBe(true);
   });
 
   it('makes a car it already has replaceable when the host says it stands in for one sold', () => {
