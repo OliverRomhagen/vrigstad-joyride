@@ -141,7 +141,7 @@ import { PriceTags } from './render/price-tags';
 import { KIOSK, type Place, Places, SAFEHOUSES } from './places';
 import { flipLimiter } from './sim/upgrades';
 import { RendererKind } from './sim/renderer-kind';
-import { CAT_SCRATCH_HP, canHurt, crackLevel, LOW_HP, hurt, newHealth, registerCarDamageCommand, registerHealthCommands } from './health';
+import { CAT_SCRATCH_HP, canHurt, CRASH_MIN_MS, crackLevel, LOW_HP, hurt, newHealth, registerCarDamageCommand, registerHealthCommands } from './health';
 import { HOME } from './player';
 import { EMOTE_REFUSAL, type EmoteRefusal, type Emoting, registerEmoteCommand } from './emotes';
 import { PlayerPose } from './render/player-pose';
@@ -991,16 +991,20 @@ loop.addFrameUpdate(() => {
 loop.addFrameUpdate(() => engineSound.update(game.inCar ? game.pcar : null, game.paused, game.lastCar ?? soldFrom));
 // hits: crashes, people knocked down and props knocked over, each as hard as it was (src/game/audio/impact-sound.ts)
 const impactSound = new ImpactSound(sounds, groundAt, () => game.clockS, () => cars);
-// lab tree-trunks: the trees' trunks stop cars, people and shots, and a car going fast snaps a thin one, which falls.
+// lab tree-trunks: the trees' trunks stop cars, people and shots, and a car hitting one hard enough for its weight snaps it, and it falls.
 // Added here, after everything placed round the trees (the furniture, the town trees, the parked cars), which asked collide without them
-if (lab.on('tree-trunks')) Promise.all([import('#world/tree-trunks'), import('./sim/tree-snapping'), import('./render/tree-falls')]).then(([{ TreeTrunks }, { snapTreesAhead, SNAP_TRUNK_MAX_M }, { TreeFalls }]) => {
-  // the forests' and the streets' trees, then the town trees and bank trees that every quality draws; the young ones, which a phone thins, stay passable
+if (lab.on('tree-trunks')) Promise.all([import('#world/tree-trunks'), import('./sim/tree-snapping'), import('./render/tree-falls')]).then(([{ TreeTrunks }, { snapTreesAhead }, { TreeFalls }]) => {
+  // the forests' and the streets' trees, which snap, then the town trees and bank trees that every quality draws, which stand as landmarks; the young ones, which a phone thins, stay passable
   const n = allTreeSpots.length / 3, trunkSpecs = [];
-  for (let i = 0; i < n; i++) { const r = drawnTrees[i].trunkR; trunkSpecs.push({ x: allTreeSpots[i * 3], z: allTreeSpots[i * 3 + 1], r, canSnap: r <= SNAP_TRUNK_MAX_M }); }
+  for (let i = 0; i < n; i++) trunkSpecs.push({ x: allTreeSpots[i * 3], z: allTreeSpots[i * 3 + 1], r: drawnTrees[i].trunkR, canSnap: true });
   for (const p of vegetation.layout.placements) if (p.archetype && p.priority === VegetationPriority.LANDMARK) trunkSpecs.push({ x: p.x, z: p.z, r: trunkFootM(p.archetype) * p.scale, canSnap: false });
   const trunks = new TreeTrunks(trunkSpecs), falls = new TreeFalls(drawnTrees);
   buildings.addBarrier(trunks);
-  const snapped = (i: number, dx: number, dz: number) => { falls.topple(i, dx, dz); const t = trunks.trunks[i]; impactSound.propDown(IMPACT.WOOD, t.x, t.z); };
+  // a snap that costs the car enough speed is a crash too, with its damage, sound and jolt: a big spruce, or a birch taken by a light bike
+  const snapped = (c: Car, i: number, dx: number, dz: number, lostMs: number) => {
+    falls.topple(i, dx, dz); const t = trunks.trunks[i]; impactSound.propDown(IMPACT.WOOD, t.x, t.z);
+    if (lostMs < CRASH_MIN_MS) return;
+    const cracks = crackLevel(c.dmg); crashes.crash(c, null, lostMs); impactSound.crash(c, null, lostMs, t, crackLevel(c.dmg) > cracks); };
   loop.addStepUpdate(dt => { for (const c of cars) if (c.mode !== CarMode.AI) snapTreesAhead(c, trunks, dt, snapped); });   // traffic keeps to its lane and isn't pushed out of walls, so it never meets a trunk
   let fallsDrawnS = loop.drawnS;
   loop.addFrameUpdate(() => { const now = loop.drawnS, dt = clamp(now - fallsDrawnS, 0, 0.1); fallsDrawnS = now; falls.update(dt); });

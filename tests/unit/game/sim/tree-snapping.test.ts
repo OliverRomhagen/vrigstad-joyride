@@ -1,44 +1,84 @@
 import { describe, expect, it } from 'vitest';
 import { STEP_S } from '#game/sim/fixed-step';
-import { type SnappingCar, snapTreesAhead } from '#game/sim/tree-snapping';
+import { type SnappingCar, snapTreesAhead, speedAfterSnap, speedToSnap, TREE_PUSH_KG } from '#game/sim/tree-snapping';
+import type { CarType } from '#game/sim/vehicle-spec';
 import { TreeTrunks } from '#world/tree-trunks';
 
 // a 4.8 × 1.8 m car heading north (-z) at `v` m/s, its middle at (0, 0): its nose is at z = -2.4
-const car = (v: number, h = 0): SnappingCar => ({ x: 0, z: 0, h, vh: h, v, T: { lengthM: 4.8, widthM: 1.8 } });
-const thin = (x: number, z: number) => ({ x, z, r: 0.15, canSnap: true });
+const car = (v: number, type: CarType = 'volvo'): SnappingCar => ({
+  x: 0,
+  z: 0,
+  h: 0,
+  vh: 0,
+  v,
+  type,
+  T: { lengthM: 4.8, widthM: 1.8 },
+});
+const trunk = (x: number, z: number, r = 0.15, canSnap = true) => ({ x, z, r, canSnap });
+const none = () => {};
+
+describe('the speed to snap a trunk', () => {
+  it('grows with the trunk and falls with the weight', () => {
+    expect(speedToSnap(0.22, 1300)).toBeCloseTo(6.5); // a birch, at the Volvo's weight: about 23 km/h
+    expect(speedToSnap(0.3, TREE_PUSH_KG.volvo) * 3.6).toBeCloseTo(43.5, 0); // a grown spruce
+    expect(speedToSnap(0.45, TREE_PUSH_KG.volvo)).toBeGreaterThan(38 * 0.5); // the biggest: more than the Volvo makes off the road
+    expect(speedToSnap(0.45, TREE_PUSH_KG.traktor)).toBeLessThan(11); // which the tractor pushes over within its top speed
+    expect(speedToSnap(0.15, TREE_PUSH_KG.traktor)).toBe(2.5); // but not at a crawl
+    expect(speedToSnap(0.15, TREE_PUSH_KG.crosser)).toBeGreaterThan(speedToSnap(0.15, TREE_PUSH_KG.volvo) * 5);
+  });
+});
 
 describe('snapping trees', () => {
-  it('snaps a thin trunk just ahead of a fast car, slows the car, and fells the tree its way', () => {
-    const trunks = new TreeTrunks([thin(0, -2.9)]); // 0.35 m ahead of the nose: 15 m/s covers 0.5 m in two steps
+  it('snaps a trunk just ahead of a fast car, slows the car, and fells the tree its way', () => {
+    const trunks = new TreeTrunks([trunk(0, -2.9)]); // 0.35 m ahead of the nose: 15 m/s covers 0.5 m in two steps
     const c = car(15),
       fell: number[][] = [];
-    expect(snapTreesAhead(c, trunks, STEP_S, (i, dx, dz) => fell.push([i, dx, dz]))).toBe(1);
+    expect(snapTreesAhead(c, trunks, STEP_S, (_c, i, dx, dz, lost) => fell.push([i, dx, dz, lost]))).toBe(1);
     expect(trunks.isStanding(0)).toBe(false);
-    expect(c.v).toBeCloseTo(12);
-    expect(fell[0][0]).toBe(0);
-    expect(fell[0][1]).toBeCloseTo(0);
-    expect(fell[0][2]).toBeCloseTo(-1); // north, as the car goes
+    const [i, dx, dz, lost] = fell[0];
+    expect(i).toBe(0);
+    expect(dx).toBeCloseTo(0);
+    expect(dz).toBeCloseTo(-1); // north, as the car goes
+    expect(c.v).toBeCloseTo(speedAfterSnap(15, speedToSnap(0.15, TREE_PUSH_KG.volvo)));
+    expect(lost).toBeCloseTo(15 - c.v);
+    expect(lost).toBeLessThan(0.5); // a birch costs a fast car next to nothing
   });
 
-  it('leaves it standing when the car is slow, the trunk thick, beside the car, or still far', () => {
-    const slow = new TreeTrunks([thin(0, -2.6)]);
-    expect(snapTreesAhead(car(4), slow, STEP_S, () => {})).toBe(0);
-    const thick = new TreeTrunks([{ x: 0, z: -2.9, r: 0.4, canSnap: false }]);
-    expect(snapTreesAhead(car(15), thick, STEP_S, () => {})).toBe(0);
-    const beside = new TreeTrunks([thin(1.5, -1)]);
-    expect(snapTreesAhead(car(15), beside, STEP_S, () => {})).toBe(0);
+  it('leaves it standing when the car is too slow for it, it is a landmark, beside the car, or still far', () => {
+    expect(snapTreesAhead(car(2), new TreeTrunks([trunk(0, -2.6)]), STEP_S, none)).toBe(0);
+    const spruce = new TreeTrunks([trunk(0, -2.9, 0.4)]); // needs about 77 km/h of a Volvo
+    expect(snapTreesAhead(car(15), spruce, STEP_S, none)).toBe(0);
+    expect(snapTreesAhead(car(15, 'traktor'), spruce, STEP_S, none)).toBe(1); // a tractor's weight takes it at 54 km/h
+    const landmark = new TreeTrunks([trunk(0, -2.9, 0.15, false)]);
+    expect(snapTreesAhead(car(30), landmark, STEP_S, none)).toBe(0);
+    expect(snapTreesAhead(car(15), new TreeTrunks([trunk(1.5, -1)]), STEP_S, none)).toBe(0);
+    expect(snapTreesAhead(car(15), new TreeTrunks([trunk(0, -6)]), STEP_S, none)).toBe(0);
     // within reach of the body, but behind the car's middle: a slide into it is a crash, not a run-down
-    const behind = new TreeTrunks([thin(1, 1.2)]);
-    expect(snapTreesAhead(car(15), behind, STEP_S, () => {})).toBe(0);
+    const behind = new TreeTrunks([trunk(1, 1.2)]);
+    expect(snapTreesAhead(car(15), behind, STEP_S, none)).toBe(0);
     expect(behind.isStanding(0)).toBe(true);
-    const far = new TreeTrunks([thin(0, -6)]);
-    expect(snapTreesAhead(car(15), far, STEP_S, () => {})).toBe(0);
+  });
+
+  it('costs the speed of each trunk in turn, so a slowed car stops at the next', () => {
+    // two spruces side by side across the nose: the first takes all but a little of the speed, the second is then a wall
+    const needed = speedToSnap(0.3, TREE_PUSH_KG.volvo),
+      trunks = new TreeTrunks([trunk(-0.3, -2.9, 0.3), trunk(0.3, -2.9, 0.3)]);
+    const c = car(needed + 1);
+    expect(snapTreesAhead(c, trunks, STEP_S, none)).toBe(1);
+    expect(c.v).toBeCloseTo(Math.sqrt(2 * needed + 1));
+  });
+
+  it('never costs a faster car more than a slower one', () => {
+    expect(speedAfterSnap(10, 10)).toBe(0); // only just fast enough: stopped dead, as by a wall
+    expect(speedAfterSnap(20, 10) / 20).toBeCloseTo(0.866); // twice as fast: keeps most of it
+    for (let v = 10; v < 30; v += 0.5)
+      expect(v - speedAfterSnap(v, 10)).toBeGreaterThan(v + 0.5 - speedAfterSnap(v + 0.5, 10));
   });
 
   it('snaps behind a car going backwards, felling it that way', () => {
-    const trunks = new TreeTrunks([thin(0, 2.9)]);
+    const trunks = new TreeTrunks([trunk(0, 2.7)]); // 0.3 m behind the rear: full reverse covers 0.23 m in two steps
     const fell: number[] = [];
-    expect(snapTreesAhead(car(-15), trunks, STEP_S, (_i, _dx, dz) => fell.push(dz))).toBe(1);
+    expect(snapTreesAhead(car(-7), trunks, STEP_S, (_c, _i, _dx, dz) => fell.push(dz))).toBe(1);
     expect(fell[0]).toBeCloseTo(1);
   });
 });
