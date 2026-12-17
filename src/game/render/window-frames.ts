@@ -4,7 +4,7 @@ import { HOUSE_FRAMES_MATERIAL } from './house-materials';
 import { INK_COLOR } from './ink-flag';
 
 // 3D window frames near the camera, for the toon style (#413): a ring and a sill standing out from the wall over each
-// painted window, so the frames get the toon style's bands and some depth. The village has ~36 500 windows, ~660 of them
+// painted window, so the frames get the toon style's bands and some depth. The village has ~26 300 windows, ~660 of them
 // within 80 m of Torget, so only those are drawn, as one instanced mesh: one draw call, 44 triangles a frame, about
 // 29 000 there. The
 // painted windows stay everywhere, so far houses look as before and a frame appearing doesn't change the window under it.
@@ -272,6 +272,11 @@ export class WindowFrames {
   /** How many frames the mesh has room for. */
   get capacity() {
     return this.mesh.instanceMatrix.count;
+  }
+
+  /** Where the frames were last filled round: Infinity before the first fill. */
+  get filledAt() {
+    return { x: this.filledX, z: this.filledZ };
   }
 
   /** Refills the frames around the camera at (x, z) once it's REFILL_STEP_M from the last refill; a no-op otherwise. */

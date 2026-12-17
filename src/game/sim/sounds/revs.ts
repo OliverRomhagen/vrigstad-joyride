@@ -3,6 +3,7 @@
 // change, and that rise and drop is most of what makes a sound read as a car. Plain data and functions: only the sound
 // reads them, the driving doesn't.
 import { GAME_INPUT, type GameInput } from './kinds';
+import { TURBO_SPARK, type TurboSpark } from './tyres';
 
 /** how many gears the car's top speed is divided into */
 const GEARS = 3;
@@ -110,21 +111,31 @@ export interface Driving {
   damageShare: number;
 }
 
-/** the skid and the ground under it are the tyres' own */
-type TyreInput =
+/**
+ * the inputs the engine doesn't take: the skid and the ground under it are the tyres' own, a hit's hardness the impacts', a wheel's turns the wheels' and
+ * the place, the hour and the wind the ambience's
+ */
+type NotEngineInput =
   | typeof GAME_INPUT.SKID
   | typeof GAME_INPUT.TREAD
   | typeof GAME_INPUT.CHARGE
   | typeof GAME_INPUT.SPARK
   | typeof GAME_INPUT.HARD
   | typeof GAME_INPUT.GRAVEL
-  | typeof GAME_INPUT.GRASS;
+  | typeof GAME_INPUT.GRASS
+  | typeof GAME_INPUT.IMPACT
+  | typeof GAME_INPUT.WHEEL
+  | typeof GAME_INPUT.PRESENCE
+  | typeof GAME_INPUT.CHORUS
+  | typeof GAME_INPUT.WIND;
 /** The game's values for a sound's inputs, each a share from 0 to 1 (kinds.ts). */
-export type EngineShares = Record<Exclude<GameInput, TyreInput>, number>;
+export type EngineShares = Record<Exclude<GameInput, NotEngineInput>, number>;
 
 export const newEngineShares = (): EngineShares => ({
   [GAME_INPUT.REVS]: 0,
   [GAME_INPUT.THROTTLE]: 0,
+  [GAME_INPUT.OVERRUN]: 1,
+  [GAME_INPUT.BOOST]: 0,
   [GAME_INPUT.SPEED]: 0,
   [GAME_INPUT.DAMAGE]: 0,
   [GAME_INPUT.STARTER]: 0,
@@ -150,8 +161,104 @@ export function engineShares(box: Gearbox, d: Driving, out: EngineShares): Engin
   const free = box.gear === 0 ? FREE_REVS * throttle * (1 - through) : 0;
   out[GAME_INPUT.REVS] = share(Math.max(fromSpeed, free));
   out[GAME_INPUT.THROTTLE] = throttle;
+  out[GAME_INPUT.OVERRUN] = 1 - throttle;
+  out[GAME_INPUT.BOOST] = 0; // only a boost opens it (boostShares)
   out[GAME_INPUT.SPEED] = speed;
   out[GAME_INPUT.DAMAGE] = share(d.damageShare);
   out[GAME_INPUT.STARTER] = 0; // only the start turns it on (EngineSound)
+  return out;
+}
+
+/**
+ * A burnout (#1182): the wheels spinning against the brake rev the engine as if the clutch were in first, though the
+ * car stands still. Revs as shares of the rev range; rates per second. Tuned with the sound designer, to be tuned by ear.
+ */
+export const BURNOUT_REVS = {
+  /** the revs as the wheels first break loose, and how far above that their hardest spin takes them */
+  FLOOR: 0.3,
+  SPAN: 0.55,
+  /** how fast they climb, and fall as the tyres bite: a burnout's revs don't jump either way */
+  RISE_PER_S: 1.4,
+  FALL_PER_S: 2.5,
+} as const;
+
+/** The revs a burnout gives the engine, as they follow it; one per car that sounds. */
+export interface BurnoutRevs {
+  revs: number;
+}
+
+export const newBurnoutRevs = (): BurnoutRevs => ({ revs: 0 });
+
+/**
+ * Moves a burnout's revs towards where `spin` (burnout() in tyres.ts, 0 to 1) puts them, over `dt` seconds, and
+ * returns them: back at 0 once the wheels grip, so the driving's revs are the engine's again.
+ */
+export function followBurnout(state: BurnoutRevs, spin: number, dt: number): number {
+  const target = spin > 0 ? BURNOUT_REVS.FLOOR + BURNOUT_REVS.SPAN * spin : 0;
+  const rising = target > state.revs;
+  const step = (rising ? BURNOUT_REVS.RISE_PER_S : BURNOUT_REVS.FALL_PER_S) * dt;
+  state.revs = rising ? Math.min(target, state.revs + step) : Math.max(target, state.revs - step);
+  return state.revs;
+}
+
+/**
+ * The drift's mini-turbo firing (#1186): the revs lift and the throttle opens while it runs, the orange spark's more
+ * than the blue's, and as it runs out the throttle shuts for a moment with the revs still up, so the engine's own
+ * overrun crackles. Tuned with the sound designer, to be tuned by ear.
+ */
+export const BOOST_REVS = {
+  /** how far the orange spark's boost lifts the revs; the blue's lifts them this share of that */
+  LIFT: 0.18,
+  BLUE_SHARE: 0.6,
+  /** the throttle while each boost runs */
+  ORANGE_THROTTLE: 1,
+  BLUE_THROTTLE: 0.85,
+  /** how long the throttle stays shut as a boost runs out (s) */
+  CRACKLE_S: 0.3,
+} as const;
+
+/**
+ * how far a drift charging its mini-turbo lifts the revs at the orange spark; the blue lifts them half that, the
+ * spark's own share (TURBO_SPARK): the engine strains a step harder at each spark, as the car's own sound. Under the
+ * boost's lift (BOOST_REVS.LIFT), so the revs still climb as the boost fires and this lift goes
+ */
+export const CHARGE_REVS_LIFT = 0.1;
+
+/**
+ * how long the engine's overrun crackles as a drift reaches each spark (s), its revs held, while it half pulls: a
+ * "brap" in the car's own voice under the backfire, longer at the orange. Over the crackle's own glide (the engine's
+ * `lift`, 0.15 s), or it barely opens; longer reads as the driver backing out of the drift
+ */
+export const CHARGE_LET_OFF_S = { BLUE: 0.2, ORANGE: 0.28 } as const;
+/**
+ * the throttle at most while it crackles at a drift's step: half lifted, as a driver blips. At full throttle the
+ * engine's pull covers its own pops (measured: they add under 1 dB above 500 Hz); shut, the engine goes dull
+ */
+export const CHARGE_LET_OFF_THROTTLE = 0.5;
+
+/** Writes a drift's charge into the engine's inputs in `out`: the revs a step up at each spark it has reached. */
+export function chargeShares(spark: TurboSpark, out: EngineShares): EngineShares {
+  out[GAME_INPUT.REVS] = share(out[GAME_INPUT.REVS] + CHARGE_REVS_LIFT * spark);
+  return out;
+}
+
+/** The spark a boost was fired from: a boost only ever comes from one (tyres.ts). */
+export type BoostSpark = typeof TURBO_SPARK.BLUE | typeof TURBO_SPARK.ORANGE;
+
+/** Where a boost is: running, just run out (the crackle), or neither. */
+export const BOOST_PHASE = { NONE: 'none', FIRING: 'firing', CRACKLING: 'crackling' } as const;
+export type BoostPhase = (typeof BOOST_PHASE)[keyof typeof BOOST_PHASE];
+
+/** Writes a boost's lift into the engine's inputs in `out`, for a boost from `spark` that is at `phase`. */
+export function boostShares(spark: BoostSpark, phase: BoostPhase, out: EngineShares): EngineShares {
+  if (phase === BOOST_PHASE.NONE) return out;
+  const orange = spark === TURBO_SPARK.ORANGE;
+  // the engine opens up while it runs, the blue's less; not as it runs out, when it crackles
+  out[GAME_INPUT.BOOST] = phase === BOOST_PHASE.FIRING ? (orange ? 1 : BOOST_REVS.BLUE_SHARE) : 0;
+  out[GAME_INPUT.REVS] = share(out[GAME_INPUT.REVS] + BOOST_REVS.LIFT * (orange ? 1 : BOOST_REVS.BLUE_SHARE));
+  out[GAME_INPUT.THROTTLE] =
+    phase === BOOST_PHASE.FIRING
+      ? Math.max(out[GAME_INPUT.THROTTLE], orange ? BOOST_REVS.ORANGE_THROTTLE : BOOST_REVS.BLUE_THROTTLE)
+      : 0;
   return out;
 }

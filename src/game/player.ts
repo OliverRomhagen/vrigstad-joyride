@@ -8,15 +8,15 @@ import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim
 import type { VehicleSpec } from './sim/vehicle-spec';
 
 export const HOME = { x: -8.9, z: 30.1 }; // Torget: you start here, and the police drop you off here
-const WALK_MS = 4.6,
-  RUN_MS = 8,
-  WADE_MS = 1.6; // on foot; running (Shift, or the touch joystick); in water
+const WALK_MS = 4.6; // on foot
+export const RUN_MS = 8, // running (Shift, or the touch joystick)
+  WADE_MS = 1.6; // in water
 const MOVE_MIN = 0.08; // keys or stick below this much don't move you
 const TURN_K = 12; // how fast you turn to face where you walk (1/s)
 const STRIDE_K = 2.1,
   IDLE_PHASE_K = 0.8; // walk cycle phase per metre; standing still keeps this share of it each frame
-const JUMP_V_MS = 5.2,
-  GRAVITY_MS2 = 16; // m/s up at take-off, m/s² down: a hop about 0.85 m high that lasts 0.65 s
+const JUMP_V_MS = 5.2, // m/s up at take-off, m/s² down: a hop about 0.85 m high that lasts 0.65 s
+  GRAVITY_MS2 = 16;
 // Standing on cars (#451): the hop alone tops out at 0.85 m, under a bonnet; you reach a car's top by pulling yourself up
 const MANTLE_M = 0.75, // in the air, a car's top this far above your feet is in reach: a roof from the ground at the hop's top, a cab from a bonnet
   CLIMB_MS = 5, // how fast you pull yourself up (m/s)
@@ -35,12 +35,14 @@ const GET_OUT_MAX_MS = 3,
 type Point = { x: number; z: number };
 /**
  * You on foot. `y` is metres above the ground and `vy` its speed (m/s); `floor` is how high what you stand on is (0 on the
- * ground, a car's top on a car); `h` the heading (rad, 0 is north); `phase` drives the walk cycle.
+ * ground, a car's top on a car); `h` the heading (rad, 0 is north); `phase` drives the walk cycle; `landedMs` is the
+ * speed (m/s, below 0 is down) you last came down onto `floor` at, which hop() records as you land.
  */
 export interface PlayerState extends Point {
   y: number;
   vy: number;
   floor: number;
+  landedMs: number;
   h: number;
   speed: number;
   phase: number;
@@ -113,11 +115,11 @@ export function ride(p: PlayerState, c: CarNearby) {
   p.speed = Math.abs(c.v);
 }
 
-/** Stands you on the ground at (x, z), out of any jump. */
+/** Stands you on the ground at (x, z), out of any jump: you didn't land there, so no landing's speed carries over. */
 export function standAt(p: PlayerState, x: number, z: number) {
   p.x = x;
   p.z = z;
-  p.y = p.vy = p.floor = 0;
+  p.y = p.vy = p.floor = p.landedMs = 0;
 }
 
 /** One frame on foot. `mx` / `my` is the move intent (right / forward, -1..1) relative to the camera's `yaw`; `still` while you
@@ -163,9 +165,13 @@ export function hop(p: PlayerState, dt: number, jump: boolean) {
   }
   if (p.y === p.floor && jump) p.vy = JUMP_V_MS;
   if (p.y > p.floor || p.vy > 0) {
+    const fromY = p.y,
+      fromVy = p.vy;
     p.y += (p.vy - (GRAVITY_MS2 * dt) / 2) * dt;
     p.vy -= GRAVITY_MS2 * dt;
     if (p.y <= p.floor) {
+      // the speed you hit it at, exactly, wherever in the step that was: what the footsteps' thump is weighed by
+      p.landedMs = -Math.sqrt(fromVy ** 2 + 2 * GRAVITY_MS2 * Math.max(0, fromY - p.floor));
       p.y = p.floor;
       p.vy = 0;
     }

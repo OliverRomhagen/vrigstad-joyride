@@ -82,6 +82,16 @@ export const isExponential = (curve: unknown) => curve === CURVE.EXPONENTIAL || 
 export const GAME_INPUT = {
   REVS: 'revs',
   THROTTLE: 'throttle',
+  /**
+   * how far the throttle is lifted, for the overrun crackle: 1 less the throttle, except at a drift's step up, where
+   * the engine pops while it still pulls (revs.ts, CHARGE_LET_OFF_S), so it doesn't go dull as the spark lands
+   */
+  OVERRUN: 'overrun',
+  /**
+   * the drift's mini-turbo running, 0 to 1 (revs.ts, boostShares): the engine opens up past its full throttle, as
+   * the throttle is already down in a drift and can't brighten it any further
+   */
+  BOOST: 'boost',
   SPEED: 'speed',
   DAMAGE: 'damage',
   /** the starter turning the engine over, 0 to 1: on from the key until it catches (revs.ts, START) */
@@ -100,6 +110,22 @@ export const GAME_INPUT = {
   GRAVEL: 'gravel',
   /** or grass, the open ground off the roads */
   GRASS: 'grass',
+  /**
+   * how hard a hit was, 0 to 1 (impacts.ts): given once as a one-shot starts, the first input that isn't followed
+   * every frame, so the sound of one hit is set by that hit
+   */
+  IMPACT: 'impact',
+  /** how fast a wheel turns, from 0 at one turn a second to 1 at 20 (wheels.ts): the flat tyre's thump keeps time with it */
+  WHEEL: 'wheel',
+  /**
+   * how much of a place is around you, 0 to 1 (ambience.ts): the forest's trees, the lake's water, the open ground the
+   * wind blows over
+   */
+  PRESENCE: 'presence',
+  /** how busy the birds are at this hour, 0 at night to 1 in the dawn chorus (ambience.ts) */
+  CHORUS: 'chorus',
+  /** how hard the wind blows, 0 calm to 1 a gale (ambience.ts) */
+  WIND: 'wind',
 } as const;
 export type GameInput = (typeof GAME_INPUT)[keyof typeof GAME_INPUT];
 

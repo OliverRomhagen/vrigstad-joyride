@@ -45,7 +45,10 @@ larger than 20 m do not spin wheels. Police beacons use existing emissive meshes
 no point lights/shadows are added for them. On desktop, only a model's body, its
 tyres and parts with at least 1 m² of surface cast shadows (#405): the merged
 bumpers and trim do, lamps, grilles, rims, beacons and glass don't. Coarse detailed
-meshes do not cast additional shadows. The read-only game hook exposes the selected car's actual
+meshes do not cast additional shadows. Skroten's wrecks are drawn by their own
+instanced meshes once you come near, and those cast only from their painted body
+(#557); the stacked wrecks, the tractor and the far shapes are baked and cast
+whole. The read-only game hook exposes the selected car's actual
 loading/fallback/detail and wheel state for tests.
 
 ## Sources and regeneration
@@ -112,6 +115,21 @@ Then `gltfpack -c -kn -km -vpf -vt 12 -vn 10`: 321 kB and 5 draw calls. Its fron
 wheels (0.6705 m radius, the rear 0.868 m) spin by their own `frontRadius`; its paint is baked, so the
 registry's `bakedPaint` keeps it from being recoloured. Skroten's wrecked tractor keeps
 the procedural shape.
+
+## The motocross bike
+
+`husqvarna-250cr.glb`, the `crosser`'s model (#299), is not one of the authored fleet either: it is the repository's own,
+under its LICENSE, written by `python3 tools/vehicles/husqvarna_250cr.py` (standard library only, no Blender). It is
+built to the 1983 brochure (wheelbase 1480 mm, length 2180, height 1240, seat 1100, clearance 360, 21"/18" wheels, 29°
+rake); the script fails if the length or height drift more than 15 mm, and reports whether the fork, bars, fender and
+front wheel clear the tank, frame and exhaust from −40° to +40° of steering (`--debug` lists what touches at rest).
+
+Nodes: `body`; `steering` (fork, bars, fender, plate), whose origin is on the steering axis, with the front wheel
+`wheel_fl` inside it; and the rear wheel `wheel_rl`. The game names four wheels, so `wheel_fr` and `wheel_rr` are empty
+nodes on the same hubs. A model with a `steering` node turns it about its registry `rakeDeg` axis, and the wheels
+inside it with it, rather than turning each front wheel about the vertical. The livery is modelled part by part, so it
+is `bakedPaint`, and it has no lamps (`hasLamps`). Compressed without simplification (`-vp 16 -vn 10 -vpf`): 12,440
+triangles in 127 kB.
 
 ## Compression
 

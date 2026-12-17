@@ -47,6 +47,7 @@ export interface GameLoopDeps {
   health: Health;
   input: Pick<Input, 'keys' | 'joy' | 'lockMouse'>;
   places: Pick<Places, 'inside'>;
+  readonly posing: boolean; // the character builder is open (#18): you stand still to be looked at
   wanted: Pick<Wanted, 'update'>;
   cars: readonly Car[];
   startCam: readonly [yaw: number, pitch: number];
@@ -58,10 +59,12 @@ export interface GameLoopDeps {
   collide(o: Point, r: number): unknown;
   groundAt(x: number, z: number): number;
   drive: Fleet['drive'];
+  spaceBrakes: Fleet['spaceBrakes']; // whether Space brakes the car you drive, or slides or hops a bike
   updateTraffic: Fleet['updateTraffic'];
   pruneCars(T: Point): void; // takes away the cars left far behind (#70)
   knockedOut(): void;
   hurtPlayer(n: number): void;
+  runOver(x: number, z: number, speedMs: number): void; // a car hit you at (x, z), at speedMs towards you: what you hear
   shake(dmg: number): void;
   toast(msg: string, secs?: number): void;
   hideTitleCard(): void; // when titleCardT runs out
@@ -340,7 +343,7 @@ export class GameLoop {
     const jump = game.jumpQ;
     game.jumpQ = false;
     if (game.inCar && game.pcar) {
-      g.drive(game.pcar, my, mx, !!keys.brake, dt, true);
+      g.drive(game.pcar, my, mx, g.spaceBrakes(game.pcar, !!keys.brake, mx), dt, true); // on the motocross Space slides or hops (cars.ts)
       ride(player, game.pcar);
       player.emote = null;
       this.hold.car = this.stood = this.left = null;
@@ -356,7 +359,7 @@ export class GameLoop {
         {
           run: !!keys.run || joy.on,
           wet: player.floor === 0 && g.inWater(player.x, player.z), // on a car's roof in the lake, you're dry
-          still: game.titleCardT > 0 || !!places.inside,
+          still: game.titleCardT > 0 || !!places.inside || g.posing,
         },
         g.bounds,
       );
@@ -379,9 +382,11 @@ export class GameLoop {
             player.x += (dx / d) * out;
             player.z += (dz / d) * out;
             const a = c.mode === CarMode.AI ? c.h : c.vh,
-              n = runOverHurt(impactSpeed(Math.sin(a) * c.v, -Math.cos(a) * c.v, -dx / d, -dz / d)); // the car's speed towards you
+              towardsMs = impactSpeed(Math.sin(a) * c.v, -Math.cos(a) * c.v, -dx / d, -dz / d), // the car's speed towards you
+              n = runOverHurt(towardsMs);
             if (n > 0 && game.clockS - this.runOverAt >= CRASH_COOL_S) {
               this.runOverAt = game.clockS;
+              g.runOver(player.x, player.z, towardsMs);
               g.hurtPlayer(n);
               g.shake(n);
               if (health.hp <= 0) break;
@@ -410,7 +415,7 @@ export class GameLoop {
     }
     g.updateNpcs(T, dt);
     g.updateCats(T, dt);
-    this.chased = g.wanted.update(dt, T, player.speed);
+    this.chased = g.wanted.update(dt, T, player.speed, !game.inCar && !places.inside); // inside a safehouse the police wait outside, as for a car
     for (const update of this.stepUpdates) update(dt);
     if (game.started) g.updateClosingTime(dt); // last, so he waits for a toast from this step
   }
@@ -426,7 +431,7 @@ export class GameLoop {
     this.carsToPlace.clear();
     if (game.inCar && game.pcar) {
       this.smoothing.between(game.pcar, alpha, at);
-      focus.floor = focus.y = 0;
+      focus.floor = focus.y = game.pcar.air; // off a lip the camera rises with the car (#117 part 3), easing after it
       this.groundY = g.groundAt(at.x, at.z); // the car as drawn: player.x and z stay where you got in
     } else {
       this.smoothing.between(player, alpha, at);

@@ -6,7 +6,7 @@ import { Commands } from '#game/commands';
 import { SoundBank } from '#game/sim/sounds/bank';
 import { KIND, KNOB, type Knob, WAVE } from '#game/sim/sounds/kinds';
 import { SOUND, SOUNDS } from '#game/sim/sounds/library';
-import { BUS, definePatch, OUT } from '#game/sim/sounds/patch';
+import { BUS, definePatch, OUT, PRIORITY } from '#game/sim/sounds/patch';
 
 const hum = definePatch({
   modules: {
@@ -18,7 +18,7 @@ const hum = definePatch({
     { from: 'level', to: OUT },
   ],
   isLoop: true,
-  mix: { bus: BUS.AMBIENCE, gainDb: -6, positional: false, maxVoices: 1, priority: 3 },
+  mix: { bus: BUS.AMBIENCE, gainDb: -6, positional: false, maxVoices: 1, priority: PRIORITY.WORLD },
 });
 
 // the console over a bank of two sounds and a stub player that remembers what it was asked
@@ -61,13 +61,15 @@ describe('sound command', () => {
   it('plays a one-shot, and a loop for a few seconds with its inputs in the middle', () => {
     const { c, played } = console_();
     expect(c.run('sound play click')).toBe('Playing click.');
-    expect(played[0]).toEqual({ id: 'click', shares: undefined, stopped: false });
+    expect(played[0]).toMatchObject({ id: 'click', stopped: false });
 
     expect(c.run('sound play hum')).toBe('Playing hum for 3 s.');
     // and the tyres on a road
     expect(played[1].shares).toEqual({
       revs: 0.5,
       throttle: 0.5,
+      overrun: 0.5,
+      boost: 0.5,
       speed: 0.5,
       starter: 0,
       damage: 0.5,
@@ -78,6 +80,12 @@ describe('sound command', () => {
       hard: 1,
       gravel: 0,
       grass: 0,
+      impact: 0.5,
+      wheel: 0.5,
+      // and a place half around you, at a middling hour and wind
+      presence: 0.5,
+      chorus: 0.5,
+      wind: 0.5,
     });
     vi.advanceTimersByTime(2900);
     expect(played[1].stopped).toBe(false);

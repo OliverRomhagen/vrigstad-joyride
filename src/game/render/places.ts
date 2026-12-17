@@ -4,8 +4,18 @@
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
 import { type Door, KIOSK, type Places } from '#game/places';
+import { DOOR_FRAME_TOP_M, DOOR_FRAME_W_M, DOOR_H_M, DOOR_W_M, STOOP_W_M } from '#world/building-doors';
+import { PLINTH_TOP_M } from '#world/buildings';
+import {
+  DOOR_FRAME_OUT_M,
+  DOOR_LEAF_OUT_M,
+  HOUSE_PLINTH,
+  HOUSE_WHITE,
+  STOOP_DROP_M,
+  STOOP_OUT_M,
+  STOOP_SINK_M,
+} from './house-meshes';
 import { INK_FLAG } from './ink-flag';
-import { PLINTH_OUT_M } from './world-meshes';
 
 const SAFE_COLOUR = 0x4fd27a,
   KIOSK_COLOUR = 0xf2c230;
@@ -29,7 +39,7 @@ const WHITE = '#e8e2d2',
 /** What the places' meshes read from the rest of the game. */
 export interface PlaceMeshDeps {
   scene: THREE.Scene;
-  places: Pick<Places, 'list' | 'doors'>;
+  places: Pick<Places, 'list' | 'doors' | 'outlines'>;
   heightAt(x: number, z: number): number;
   boxGeo(parts: BoxPart[]): THREE.BufferGeometry;
   paintMat: THREE.Material; // vertex colours
@@ -48,8 +58,10 @@ export class PlaceMeshes {
     let doorI = 0;
     for (const p of g.places.list) {
       // each building goes in just before its ring and gem
-      if (p.kind === 'safe') scene.add(door(g.places.doors[doorI++], heightAt, boxGeo, paintMat));
-      else if (p.kind === 'kiosk') scene.add(kiosk(heightAt, boxGeo, paintMat, g.glass));
+      if (p.kind === 'safe') {
+        scene.add(door(g.places.doors[doorI], g.places.outlines[doorI], heightAt, boxGeo, paintMat));
+        doorI++;
+      } else if (p.kind === 'kiosk') scene.add(kiosk(heightAt, boxGeo, paintMat, g.glass));
       const mat = ringMaterial(p.kind === 'safe' ? SAFE_COLOUR : p.kind === 'kiosk' ? KIOSK_COLOUR : SKROT_COLOUR);
       const y = heightAt(p.x, p.z),
         ring = new THREE.Mesh(ringGeo, mat),
@@ -67,19 +79,31 @@ export class PlaceMeshes {
   }
 }
 
-function door(d: Door, heightAt: PlaceMeshDeps['heightAt'], boxGeo: PlaceMeshDeps['boxGeo'], paintMat: THREE.Material) {
-  // centred on the wall line, so each box stands out half its depth: the frame 3 cm and the panel 6 cm past the house's
-  // plinth, which they'd otherwise z-fight with, and the handle 4 cm past the panel
-  const out = (cm: number) => 2 * (PLINTH_OUT_M + cm / 100);
+function door(
+  d: Door,
+  outline: readonly number[],
+  heightAt: PlaceMeshDeps['heightAt'],
+  boxGeo: PlaceMeshDeps['boxGeo'],
+  paintMat: THREE.Material,
+) {
+  // the houses' own front door (world-meshes.ts), from the same numbers: it starts at the plinth's top, PLINTH_TOP_M over
+  // the highest ground under the house, and its stoop runs from there down to the ground. The safehouse's door stays
+  // yellow, so it can be told from the rest. Each box is centred on the wall line, so it stands out half its depth
+  let hi = -Infinity;
+  for (let i = 0; i < outline.length; i += 2) hi = Math.max(hi, heightAt(outline[i], outline[i + 1]));
+  const py = hi + PLINTH_TOP_M,
+    frameH = DOOR_H_M + DOOR_FRAME_TOP_M,
+    low = Math.min(heightAt(d.mx + d.nx * STOOP_OUT_M, d.mz + d.nz * STOOP_OUT_M), py - STOOP_DROP_M) - STOOP_SINK_M,
+    stoopH = py - low;
   const m = new THREE.Mesh(
     boxGeo([
-      [1.4, 2.35, out(3), 0, 1.17, 0, YELLOW],
-      [1.05, 2.1, out(6), 0, 1.05, 0, '#2f5a41'],
-      [0.1, 0.1, out(10), 0.36, 1.05, 0, YELLOW],
+      [DOOR_FRAME_W_M, frameH, 2 * DOOR_FRAME_OUT_M, 0, frameH / 2, 0, HOUSE_WHITE],
+      [DOOR_W_M, DOOR_H_M, 2 * DOOR_LEAF_OUT_M, 0, DOOR_H_M / 2, 0, YELLOW],
+      [STOOP_W_M, stoopH, 2 * STOOP_OUT_M, 0, -stoopH / 2, 0, HOUSE_PLINTH],
     ]),
     paintMat,
   );
-  m.position.set(d.mx, heightAt(d.mx, d.mz), d.mz);
+  m.position.set(d.mx, py, d.mz);
   m.rotation.y = Math.atan2(d.nx, d.nz);
   m.userData[INK_FLAG] = true;
   return m;

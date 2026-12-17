@@ -21,10 +21,10 @@ const SHAKE_S = 0.45,
   SHAKE_MIN_M = 0.08,
   SHAKE_MAX_M = 0.5,
   SHAKE_PER_DMG_M = 1 / 150; // s it lasts; camera offset (m) at the smallest and largest hit, and per point of car damage
-/** the camera's closest zoom (#208), times the normal camera distance; zooming in past it enters first person (lab) */
+/** the camera's closest zoom (#208), times the normal camera distance; zooming in past it enters first person, or the driver's seat in a car */
 export const ZOOM_MIN = 0.6;
 export const ZOOM_MAX = 2; // and its furthest
-// looking from your own eyes, in first person (lab) and through the weapons lab's aim: both use these, so the view
+// looking from your own eyes, in first person and through the weapons lab's aim: both use these, so the view
 // doesn't jump as you start or stop aiming
 /** the eye, above your feet: the head's middle is 1.62 m up (models.ts) */
 export const EYE_M = 1.6;
@@ -60,6 +60,7 @@ export interface CameraRigDeps {
   readonly sunIntensity: number; // the sun's intensity for the time of day under a clear sky (Daylight.sunIntensity)
   readonly showroom?: boolean; // the garage is open (#3); the camera stands still off the car, in the showroom's layer
   readonly showroomCar?: Readonly<{ height: number; length: number }>; // the car on the turntable (m), 0 until measured (render/showroom.ts)
+  readonly posing?: boolean; // the character builder is open (#18): on foot, the camera comes in close to look at you
 }
 const SHOWROOM_DIST_M = 7, // off a Volvo 240, 4.82 m long: the car the framing was tuned on
   SHOWROOM_LOOK_M = -0.4, // aims under the car, which lifts it in the frame, above the stats at the bottom
@@ -72,6 +73,13 @@ const SHOWROOM_DIST_M = 7, // off a Volvo 240, 4.82 m long: the car the framing 
   SHOWROOM_FIT_MAX = 1.6,
   SHOWROOM_SIDE = -Math.PI / 2 - 0.6, // off the car's right front, as it stood when the garage opened: its paint, rims and nose
   SHOWROOM_PITCH = 0.26; // rad; dragging up and down tilts it a little from here (main.ts)
+// the character builder's camera: dragging circles you and the wheel zooms, as on foot, but from closer in; zoomed all the
+// way in (ZOOM_MIN) it stands 1.8 m off and aims at your face, and from 4.5 m out at your middle, so all of you is in view
+const POSE_DIST_M = 3,
+  POSE_FACE_DIST_M = 1.8,
+  POSE_BODY_DIST_M = 4.5,
+  POSE_FACE_Y_M = 1.6,
+  POSE_BODY_Y_M = 1;
 
 /** Places the camera every frame; `shake` jolts it after a crash. */
 export class CameraRig {
@@ -184,9 +192,13 @@ export class CameraRig {
       dist = 10 + Math.abs(game.pcar.v) * 0.09;
     } else {
       if (this.showing) this.leaveShowroom(); // out of the car with the garage open, as a sale or a respawn does
-      dist = this.g.inside ? 15 : 6.2;
+      dist = this.g.posing ? POSE_DIST_M : this.g.inside ? 15 : 6.2;
     }
     if (game.started && !this.showing) dist *= view.zoom; // the showroom keeps its distance: zoomed out, the camera would leave the room
+    if (this.g.posing && game.started && !game.inCar) {
+      const k = clamp((dist - POSE_FACE_DIST_M) / (POSE_BODY_DIST_M - POSE_FACE_DIST_M), 0, 1);
+      lookY = POSE_FACE_Y_M + (POSE_BODY_Y_M - POSE_FACE_Y_M) * k;
+    }
     // driving, the view widens with speed, so top speed reads as fast; everywhere else it stays at the base angle
     // reduced motion keeps it at the base angle; the share is of the car's real top speed, upgrades and the limiter included
     const share =

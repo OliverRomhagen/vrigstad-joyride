@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { checkPatch } from '#game/sim/sounds/check';
 import { CURVE, GAME_INPUT, KIND, KNOB, WAVE } from '#game/sim/sounds/kinds';
 import { SOUNDS } from '#game/sim/sounds/library';
-import { BUS, definePatch, type InputModule, type Mix, OUT } from '#game/sim/sounds/patch';
-import { knobValue, mapInput, oneShotLengthS, rollTake, shaperAt } from '#game/sim/sounds/play';
+import { BUS, definePatch, type InputModule, type Mix, OUT, PRIORITY } from '#game/sim/sounds/patch';
+import { knobValue, mapInput, oneShotLengthS, rollTake, settleInputs, shaperAt } from '#game/sim/sounds/play';
 
-const FLAT: Mix = { bus: BUS.EFFECTS, gainDb: -6, positional: false, maxVoices: 3, priority: 5 };
+const FLAT: Mix = { bus: BUS.EFFECTS, gainDb: -6, positional: false, maxVoices: 3, priority: PRIORITY.OWN_ACTION };
 
 // two tones that vary together, and a third on its own
 const chord = definePatch({
@@ -102,11 +102,66 @@ describe('shaperAt', () => {
   });
 });
 
+describe('settleInputs', () => {
+  const hit = (isLoop: boolean) =>
+    definePatch({
+      modules: {
+        thud: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 100 },
+        level: { kind: KIND.GAIN, gain: 0 },
+        amp: { kind: KIND.ENVELOPE, attackS: 0.01, releaseS: 0.1, depth: 1 },
+        hard: { kind: KIND.INPUT, input: GAME_INPUT.IMPACT, toMin: 0.2, toMax: 1, curve: CURVE.LINEAR },
+      },
+      wires: [
+        { from: 'thud', to: 'level' },
+        { from: 'amp', to: 'level', knob: KNOB.GAIN },
+        { from: 'hard', to: 'amp', knob: KNOB.DEPTH },
+        { from: 'level', to: OUT },
+      ],
+      isLoop,
+      mix: FLAT,
+    });
+
+  it('writes a one-shot’s inputs into the knobs they set, and leaves them out with their wires', () => {
+    const patch = hit(false);
+    const modules = rollTake(patch, () => 0.5);
+    const wires = settleInputs(patch, modules, { [GAME_INPUT.IMPACT]: 0.5 });
+    expect(modules.hard).toBeUndefined();
+    expect(knobValue(modules.amp, KNOB.DEPTH)).toBeCloseTo(0.6);
+    expect(wires.some(w => w.from === 'hard')).toBe(false);
+    expect(wires).toHaveLength(3);
+    expect(patch.modules.hard).toBeDefined(); // the patch itself is as it was
+  });
+
+  it('keeps an input it can’t settle, with all its wires', () => {
+    const patch = hit(false);
+    // a knob the envelope doesn't have, as only an unchecked patch could give
+    const odd = { ...patch, wires: [...patch.wires, { from: 'hard', to: 'thud', knob: KNOB.Q }] };
+    const modules = rollTake(odd, () => 0.5);
+    const wires = settleInputs(odd, modules, { [GAME_INPUT.IMPACT]: 0.5 });
+    expect(wires.filter(wire => wire.from === 'hard')).toHaveLength(2);
+    expect(modules.hard).toBeDefined();
+  });
+
+  it('keeps a loop’s inputs, which follow the game every frame', () => {
+    const patch = hit(true);
+    const modules = rollTake(patch, () => 0.5);
+    expect(settleInputs(patch, modules, { [GAME_INPUT.IMPACT]: 0.5 })).toBe(patch.wires);
+    expect(modules.hard).toBeDefined();
+  });
+});
+
 describe('the library', () => {
   it('holds only patches that can be played, under kebab-case ids', () => {
     for (const [id, patch] of Object.entries(SOUNDS)) {
       expect(checkPatch(patch), id).toEqual([]);
       expect(id).toMatch(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/);
     }
+  });
+
+  it('keeps the warning tier for the siren and the "no", above every other sound it has', () => {
+    // the sounds the tier is for, by their ids once they are in the library; none is yet
+    const WARNINGS: string[] = [];
+    const warnings = Object.entries(SOUNDS).filter(([, patch]) => patch.mix.priority === PRIORITY.WARNING);
+    expect(warnings.map(([id]) => id).filter(id => !WARNINGS.includes(id))).toEqual([]);
   });
 });

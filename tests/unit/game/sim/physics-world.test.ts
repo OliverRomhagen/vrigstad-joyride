@@ -460,6 +460,23 @@ describe('PhysicsWorld', () => {
     }
   });
 
+  it('flies a car in the air over a mailbox it passes above, and knocks it over on the ground', () => {
+    const pass = (air: number) => {
+      const w = world(flat, [mailbox(10, 0)]),
+        c = { ...car(0), air }; // air: m off the ground, off a lip
+      for (let t = 0; t < 1.5; t += STEP_S) {
+        c.x += 20 * STEP_S;
+        w.follow([c], null, c, null);
+        w.step();
+      }
+      const p = w.propPose(0, pose());
+      w.dispose();
+      return Math.hypot(p.x - 10, p.z);
+    };
+    expect(pass(0)).toBeGreaterThan(1);
+    expect(pass(3)).toBeLessThan(0.01); // the capsule's underside is 3 m up, over the 1.3 m mailbox
+  });
+
   it('turns a car that has just come into the world the way it faces, before it ever moves', () => {
     const w = world(flat),
       c = car(0); // facing east

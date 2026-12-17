@@ -4,7 +4,7 @@
 import { TURBO_AT } from '#game/cars';
 import { Surface } from '#world/data';
 import { CURVE, FILTER, GAME_INPUT, KIND, KNOB, NOISE, WAVE } from './kinds';
-import { BUS, definePatch, OUT } from './patch';
+import { BUS, definePatch, OUT, PRIORITY } from './patch';
 
 /** under this speed (m/s, 36 km/h) braking only stops the car; over it the tyres start to squeal: an ordinary stop is
  * quiet, so a squeal means a hard one */
@@ -74,9 +74,13 @@ export function turboCharge(d: Sliding): number {
   return share(d.chargeS / TURBO_AT[1]);
 }
 
-/** The mini-turbo's spark as the screech steps up to it: 0 none yet, 0.5 the blue, 1 the orange. */
-export function turboSpark(d: Sliding): number {
-  return d.chargeS > TURBO_AT[1] ? 1 : d.chargeS > TURBO_AT[0] ? 0.5 : 0;
+/** The mini-turbo's spark, as GAME_INPUT.SPARK gives it: none yet, the blue, the orange. */
+export const TURBO_SPARK = { NONE: 0, BLUE: 0.5, ORANGE: 1 } as const;
+export type TurboSpark = (typeof TURBO_SPARK)[keyof typeof TURBO_SPARK];
+
+/** The mini-turbo's spark as the screech steps up to it. */
+export function turboSpark(d: Sliding): TurboSpark {
+  return d.chargeS > TURBO_AT[1] ? TURBO_SPARK.ORANGE : d.chargeS > TURBO_AT[0] ? TURBO_SPARK.BLUE : TURBO_SPARK.NONE;
 }
 
 /** How far sideways a car slides, 0 (on its line) to 1 (as far as a drift goes). */
@@ -322,5 +326,13 @@ export const tyres = definePatch({
   // the band the ear hears best, where it was too loud level with it
   // under the engine of the car you drive and the siren; from the car, and gone well before another car's would matter.
   // Full volume only within 4 m, so from the chase camera, several metres back, it is heard out at the car, not in your ear
-  mix: { bus: BUS.EFFECTS, gainDb: -9, positional: true, referenceM: 4, maxM: 120, maxVoices: 2, priority: 6 },
+  mix: {
+    bus: BUS.EFFECTS,
+    gainDb: -9,
+    positional: true,
+    referenceM: 4,
+    maxM: 120,
+    maxVoices: 2,
+    priority: PRIORITY.OWN_ACTION,
+  },
 });

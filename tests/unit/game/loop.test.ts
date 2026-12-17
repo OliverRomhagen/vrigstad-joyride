@@ -17,7 +17,7 @@ function makeLoop(extra: Partial<GameLoopDeps> = {}) {
   const car = { x: 0, z: 0, h: 0, vh: 0, v: 0, mode: CarMode.PLAYER };
   const known: Partial<GameLoopDeps> = {
     game: { paused: false, started: false, inCar: true, pcar: car, clockS: 0, titleCardT: 0, ramCool: 0, jumpQ: false },
-    player: { x: 0, z: 0, y: 0, vy: 0, floor: 0, h: 0, speed: 0, phase: 0, emote: null },
+    player: { x: 0, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0, emote: null },
     health: { hp: 3 },
     places: { inside: null },
     input: { keys: {}, joy: { x: 0, y: 0, on: false } },
@@ -89,6 +89,20 @@ describe('GameLoop', () => {
     game.paused = true;
     for (let i = 145; i <= 288; i++) frame((i * 1000) / 144);
     expect(stepDay).toHaveBeenCalledTimes(60);
+  });
+
+  it('chases you by the on-foot rules on foot, and by the car rules inside a safehouse', () => {
+    const update = vi.fn((_dt: number, _target: unknown, _speed: number, _onFoot: boolean) => false),
+      places: { inside: object | null } = { inside: {} },
+      { loop, game } = makeLoop({ wanted: { update }, places, cars: [] } as unknown as Partial<GameLoopDeps>),
+      step = (loop as unknown as { step(dt: number, mx: number, my: number): void }).step.bind(loop); // a step, without drawing you on foot
+    game.inCar = false;
+    game.pcar = null;
+    step(STEP_S, 0, 0);
+    expect(update.mock.lastCall?.[3]).toBe(false);
+    places.inside = null;
+    step(STEP_S, 0, 0);
+    expect(update.mock.lastCall?.[3]).toBe(true);
   });
 
   it("draws every other frame on a 60 Hz screen under a 30 fps cap, and keeps the game's time whole", () => {

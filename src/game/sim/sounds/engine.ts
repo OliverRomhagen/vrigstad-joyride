@@ -1,7 +1,7 @@
 // The engine family (docs/plans/audio.md, "Sound families" and "How the engine would work"): one recipe, tuned in the
 // sound studio's prototype, and the few things one car's engine differs from another's in. Plain data.
 import { CURVE, FILTER, GAME_INPUT, KIND, KNOB, NOISE, WAVE } from './kinds';
-import { BUS, definePatch, OUT } from './patch';
+import { BUS, definePatch, OUT, PRIORITY } from './patch';
 
 /** What tells one car's engine from another's: the rest of the sound is the same for all of them. */
 export interface EngineVoice {
@@ -19,6 +19,9 @@ export interface EngineVoice {
   pistons?: number;
 }
 
+/** how much of its own sound above the throttle's low-pass a full boost lets through, beside the rest */
+const BOOST_OPENS = 2;
+
 // A four-stroke four-cylinder fires twice a revolution, so its firing frequency is rpm / 30: 800 to 6000 rpm is 27 to
 // 200 Hz. Each firing is one short bang, not a wave: a ramp at the firing rate raised to its eighth power is next to
 // nothing but for a spike a twelfth of the cycle wide, where the ramp turns over. At idle those are separate thuds; flat
@@ -31,7 +34,8 @@ export interface EngineVoice {
 // as a real engine settles at high revs) and the loudness by a few percent, and faster noise varies each chuff. Grit
 // comes in with the throttle, for the bite under load. Lifting off at high revs crackles: noise let through in short
 // random bursts, about ten a second, by the eighth power of a low rumble (only its rare peaks stand above nothing),
-// only while the throttle is closed and the revs high, and played down the pipe.
+// while the overrun input is up and the revs high, and played down the pipe. Overrun is the throttle lifted, except
+// at a drift's step up, where it pops while the engine still half pulls (OVERRUN in kinds.ts).
 // The pistons are heard because no two cylinders fire alike: a ramp a quarter as fast as the firing gives each of
 // the four its own loudness, the same four again every two turns of the crank, which is the half-order rumble of a
 // real engine. (A copy of the tone a little sharp, beating against it, did that job at first and sounded big, but as
@@ -65,6 +69,19 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
         curve: CURVE.LINEAR,
         smoothS: 0.05,
       },
+      // a boost opens the tone up past full throttle: the engine's own sound just above where the throttle's low-pass
+      // closes, mixed in beside it, so the drift's mini-turbo is heard as the engine itself getting harder, where the
+      // throttle is already down (the low-pass itself takes one input, the throttle's)
+      'boost-open': {
+        kind: KIND.INPUT,
+        input: GAME_INPUT.BOOST,
+        toMin: 0,
+        toMax: BOOST_OPENS,
+        curve: CURVE.LINEAR,
+        smoothS: 0.1,
+      },
+      'boost-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: brightHz * 1.4, q: 0.7 },
+      'boost-level': { kind: KIND.GAIN, gain: 0 },
       'throttle-pull': {
         kind: KIND.INPUT,
         input: GAME_INPUT.THROTTLE,
@@ -107,19 +124,21 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
         curve: CURVE.LINEAR,
         smoothS: 0.08,
       },
-      // the crackle's two gates: open with the throttle shut, and with the revs up
+      // the crackle's two gates: open with the throttle lifted (its own input, so a drift's step can pop while the
+      // engine still pulls), and with the revs up
       lift: {
         kind: KIND.INPUT,
-        input: GAME_INPUT.THROTTLE,
-        toMin: 1,
-        toMax: 0.01,
+        input: GAME_INPUT.OVERRUN,
+        toMin: 0.01,
+        toMax: 1,
         curve: CURVE.EXPONENTIAL,
         smoothS: 0.15,
       },
+      // from middling revs a little, as these old cars pop on a lift; a drift sits at 0.5 to 1 (#1186)
       'overrun-revs': {
         kind: KIND.INPUT,
         input: GAME_INPUT.REVS,
-        toMin: 0.02,
+        toMin: 0.06,
         toMax: 1,
         curve: CURVE.EXPONENTIAL,
         smoothS: 0.1,
@@ -264,6 +283,10 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
       { from: 'level', to: 'load' },
       { from: 'throttle', to: 'load', knob: KNOB.CUTOFF_HZ },
       { from: 'load', to: 'pull' },
+      { from: 'level', to: 'boost-band' },
+      { from: 'boost-band', to: 'boost-level' },
+      { from: 'boost-open', to: 'boost-level', knob: KNOB.GAIN },
+      { from: 'boost-level', to: 'pull' },
       { from: 'throttle-pull', to: 'pull', knob: KNOB.GAIN },
       { from: 'pull', to: 'pipe' },
       { from: 'pull', to: 'chest' },
@@ -430,5 +453,13 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
     // -12 dB: flat out it averages about a tenth of full level, a bed under everything else and not the whole mix
     // 12 m: the camera follows a car from 10 to 13 m, so the car you drive is at full level and falls off only as you
     // zoom out; 150 m is where another car's engine would be stopped
-    mix: { bus: BUS.ENGINE, gainDb: -12, positional: true, referenceM: 12, maxM: 150, maxVoices: 1, priority: 8 },
+    mix: {
+      bus: BUS.ENGINE,
+      gainDb: -12,
+      positional: true,
+      referenceM: 12,
+      maxM: 150,
+      maxVoices: 1,
+      priority: PRIORITY.OWN_ACTION,
+    },
   });

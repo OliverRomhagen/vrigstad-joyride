@@ -104,8 +104,8 @@ interface Patch {
     maxM?: number;
     maxVoices: number;
     cooldownS?: number;
-    /** higher is kept longer when the voices run out */
-    priority: number;
+    /** its tier when the voices run out: warning, reward, own-action, world or ambient (PRIORITY) */
+    priority: Priority;
   };
 }
 
@@ -124,7 +124,7 @@ const siren = definePatch({
     { from: 'band', to: OUT },
   ],
   isLoop: true,
-  mix: { bus: BUS.EFFECTS, gainDb: -6, positional: true, referenceM: 15, maxM: 400, maxVoices: 3, priority: 9 },
+  mix: { bus: BUS.EFFECTS, gainDb: -6, positional: true, referenceM: 15, maxM: 400, maxVoices: 3, priority: PRIORITY.WARNING },
 });
 
 // the part of an engine that opens up with throttle: a game input is a module too, with the range it maps to
@@ -242,9 +242,11 @@ Rules the player follows from the first sound:
 - The audio context is made on the Start button (browsers need a gesture), suspended when the tab is hidden, and
   resumed on iOS's `interrupted` state.
 - Buses (engine, effects, voice, ambience, UI) into a master with a limiter.
-- A voice budget (a first guess: 16 on desktop, 8 on phones). When full, the voice with the lowest priority stops,
-  the most distant one first among equals. The siren has the highest priority of the world's sounds, so it is the last
-  to go.
+- A voice budget (a first guess: 16 on desktop, 8 on phones). When full, the voice with the lowest priority stops.
+  Among equals a one-shot goes before a loop, then the most distant: a playing loop never gives way to a new sound of
+  its own tier, and a new loop takes a one-shot's voice of its tier, since a loop cut off is a gap everyone hears. A
+  loop that is fading out counts as a one-shot. The siren has the highest priority of the world's sounds, so it is the
+  last to go.
 - A loop past its maximum distance is stopped, not muted. The siren's is 400 m, well past the 170 m it takes to evade.
 - Variation uses its own `makeRnd` stream: it is cosmetic and must not shift gameplay rolls.
 - Positional sound uses a `PannerNode` with equal-power panning, not the costlier HRTF model that three.js's
@@ -326,7 +328,40 @@ The families proposed for the game. Only the first exists; the rest are a starti
 | Vehicles | The one engine patch; doors and horn share a metal-body ring |
 | Impacts (crash, paintball, props) | A noise burst and a thump; length and low end grow with mass |
 | Living things (voices, cats) | The vowel-filter source, used by nothing else |
-| Places | Soft noise beds with no hard attacks |
+| Footsteps | A heel and its toe of pink noise in the 165 to 240 Hz a phone plays, a few ms of the sole's snap above 1.8 kHz, and what the ground adds (gravel's grains and the drips of wading on a random gate, grass brushing the shoe, water pushed aside, a car's hollow comb); as hard as your pace against the fastest you can go there; a landing both feet at 220 Hz. Lowest tier, at the feet, on the effects bus. Built: `step-hard`, `step-gravel`, `step-grass`, `step-metal`, `step-water`, `step-land` in `src/game/sim/sounds/steps.ts` |
+| Places | Soft noise beds with no hard attacks, flat, on the ambience bus, as loud as how much of the place is around you (`src/world/surroundings.ts`). Built: `ambience-forest` (birds, busiest at dawn, and leaves), `ambience-lake` (lapping), `ambience-wind` (over open ground, sheltered by houses and trees) in `src/game/sim/sounds/ambience.ts` |
+
+## Making a sound
+
+The drift's mini-turbo (#1186) took seven rounds of listening, each from a guess at numbers nobody had heard, and
+ended at an acceptable start, not at right: no sound in the game is there yet, and each still needs tuning by ear.
+What follows doesn't make a sound right. It settles before anyone listens what those rounds settled by ear, so the
+listening goes to what only an ear can judge. Do these first:
+
+1. **Ask what a reference stands for.** "Like Mario Kart" meant a sound of its own for each level of the boost, not
+   arcade blips: the chime that came of reading it literally was rejected. When someone names a game or a film, ask
+   which part of it they mean before shaping anything. Without one, a car is a real car, as in GTA: its own engine and
+   exhaust doing something more, subtle, not a cue laid over it.
+2. **Prefer the sound's own source.** A boost heard as the engine opening up, and a spark as the engine's own crackle,
+   belong to the car; a separate effect on top reads as a sample. Reach for an input on the engine (as `overrun` and
+   `boost`) before a new patch, and keep a new patch in the same exhaust (the engine's pipe and pop bands).
+3. **Measure before anyone listens.** `npm run sound:measure -- <id>[:input=share,…] …` (`tools/measure-sounds.mjs`)
+   renders sounds as the game builds them and prints, for each, its loudness in the game and its level in five bands.
+   Put the new sound beside whatever plays at the same moment, at the inputs of that moment, and compare band by band:
+   - anything a phone should hear needs energy from 150 Hz up: a phone plays little below that;
+   - a sound with nothing above about 1 kHz and no sharp front reads as muffled, however loud it measures: the first
+     turbo sounds had their whole energy under 500 Hz, and were;
+   - a sound sharing its band with a louder one is covered there: aim a few dB under the loudest thing in its band
+     at that moment (the drift's backfire crack sits about 6 dB under the tyre squeal above 2 kHz), not under the
+     whole mix;
+   - low end over the engine's own, held for half a second, booms on headphones.
+
+   A short hit measures lower than it sounds: a 15 ms crack averaged over its 0.3 s reads about 15 dB under its peak.
+4. **Look for lookalikes in the library.** A new sound with another's numbers is heard as that one: the first spark
+   backfire had exactly the knock-down's thud (brown noise at 200 Hz, q 0.9, 0.12 s) and would have said "you hit
+   someone" in every drift through Torget. `git grep` its main band and length in `src/game/sim/sounds/`.
+5. **Change what the person asked, and say what else moved.** Every change that reaches other sounds (a new engine
+   input, a level on a shared bus) is named when the sound is handed over, so the next listen judges the right thing.
 
 ## The studio
 

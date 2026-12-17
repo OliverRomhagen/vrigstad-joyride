@@ -17,6 +17,7 @@ import type { Emoting } from './emotes';
 import type { Health } from './health';
 import type { PlayerState } from './player';
 import type { RapierLabState } from './rapier-lab';
+import type { BikeRider } from './render/bike-rider';
 import type { GpuBackend } from './render/gpu-backend';
 import type { Sky } from './render/sky';
 import type { StreetLights } from './render/street-lights';
@@ -34,8 +35,9 @@ export interface TestHookDeps {
   readonly mapOpen: boolean; // the map over the game is shown (#707)
   readonly inventoryOpen: boolean; // the inventory screen is shown (#713)
   readonly waypoint: { x: number; z: number } | null; // the spot set on the map, or none
-  readonly cockpit: boolean; // the camera is in the driver's seat (lab: cockpit, #473)
-  readonly firstPerson: boolean; // the camera is at your eyes on foot (lab: firstperson)
+  readonly cockpit: boolean; // the camera is in the driver's seat (#473)
+  readonly rider: BikeRider['state']; // you on the motocross bike: getting on, riding, off, and how high it flies (#299)
+  readonly firstPerson: boolean; // the camera is at your eyes on foot
   readonly styled: boolean; // frames are drawn through the cel-shaded style (#206): on unless the player turned it off in Graphics
   readonly ragdolls: number; // people knocked over right now
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
@@ -46,8 +48,14 @@ export interface TestHookDeps {
     readonly voices: number;
     readonly started: number;
     readonly walls: { readonly leftM: number; readonly rightM: number };
-  }; // the audio context's state ('none' until Start makes it), the voices playing, the sounds started so far (src/game/audio/player.ts), and the nearest house on each side that sound comes back off (Infinity with none in range)
+    readonly ambience: {
+      readonly around: { readonly water: number; readonly trees: number; readonly built: number };
+      readonly playing: readonly string[];
+    };
+    readonly steps: number;
+  }; // the audio context's state ('none' until Start makes it), the voices playing, the sounds started so far (src/game/audio/player.ts), the nearest house on each side that sound comes back off (Infinity with none in range), what is around the camera with the ambient beds playing there (src/game/audio/ambience-sound.ts), and the footsteps and landings that started a sound (src/game/audio/step-sound.ts)
   readonly stars: number;
+  readonly track: { onTrack(x: number, z: number): boolean }; // Hagabanan's dirt (#117), read by the smoke tests
   readonly cats: number;
   readonly ownCat: boolean;
   readonly displayCar: Car | null; // the car parked by Torget at the start, ?vehicle= picks it
@@ -107,6 +115,9 @@ export interface TestHookDeps {
     readonly mode: string;
     readonly dark: number;
     readonly glow: number;
+    readonly windows: number; // windows with a light on at night (render/lit-windows.ts)
+    readonly windowsShown: boolean; // their panes are being drawn: false by day
+    readonly windowCones: number; // and the cones of light they throw on the ground outside (render/window-spill.ts)
     readonly beams: { readonly front: number; readonly rear: number }; // the beams and pools on the road (render/car-beams.ts)
     readonly headlight: boolean; // the real light on the player's car is on (render/car-headlight.ts)
     readonly street: Pick<StreetLights, 'lit' | 'total' | 'cycling' | 'dead'>;
@@ -116,7 +127,7 @@ export interface TestHookDeps {
 
 /** Puts the hook on `window.__joyride`. */
 export function installTestHook(g: TestHookDeps) {
-  const { game, view, player, health, cars, vehicleVisuals, bodyMotion, skyDome, street } = g;
+  const { game, view, player, health, cars, vehicleVisuals, bodyMotion, skyDome, street, track } = g;
   // installed before the first frame, while every car still stands where it was placed: the smallest gap between two (#409). Skroten's
   // lot is left out of it: its cars stand side by side on purpose, FRESH_GAP_M apart (src/game/skroten-yard.ts)
   let startGapM = Infinity;
@@ -259,6 +270,7 @@ export function installTestHook(g: TestHookDeps) {
       const n = g.nearestCar(),
         displayCar = g.displayCar;
       return {
+        hagabanan: { onTrack: track.onTrack(player.x, player.z) },
         started: game.started,
         mapOpen: g.mapOpen,
         inventoryOpen: g.inventoryOpen,
@@ -266,6 +278,7 @@ export function installTestHook(g: TestHookDeps) {
         paused: game.paused,
         lab: g.labs,
         cockpit: g.cockpit,
+        rider: g.rider,
         firstPerson: g.firstPerson,
         styled: g.styled,
         sound: g.sound,
@@ -328,6 +341,7 @@ export function installTestHook(g: TestHookDeps) {
         wheelbase: (game.pcar || displayCar)?.T.handling.wheelbaseM ?? 0,
         startGapM,
         lift: g.lift && { x: g.lift.x, z: g.lift.z, inX: g.lift.inX, inZ: g.lift.inZ },
+        bike: (b => (b ? { x: b.x, z: b.z } : null))(cars.find(c => c.T.twoWheel && c.mode === CarMode.PARKED)), // the motocross bike parked by Torget (#299), null once ridden off
         forSale: cars.filter(c => c.saleKr).map(c => ({ x: c.x, z: c.z, h: c.h, kr: c.saleKr })), // Skroten's lot
         traffic: cars.filter(c => c.mode === CarMode.AI).map(c => ({ type: c.type, vehicle: vehicleVisuals.state(c) })),
         clouds: skyDome.state(),
@@ -340,6 +354,9 @@ export function installTestHook(g: TestHookDeps) {
           mode: g.lights.mode,
           dark: g.lights.dark,
           glow: g.lights.glow,
+          windows: g.lights.windows,
+          windowsShown: g.lights.windowsShown,
+          windowCones: g.lights.windowCones,
           beams: { front: g.lights.beams.front, rear: g.lights.beams.rear },
           headlight: g.lights.headlight,
           street: {

@@ -1,14 +1,17 @@
 // The low-poly models: merged box and extruded geometry, the procedural cars and tractor, people, and the soft blob shadow under them.
 // Moved from src/game/main.ts (#177); main.ts hands these to the modules that build the cars, people, cats and places.
 import * as THREE from 'three';
+import { DEFAULT_HAIR, SKIN } from '#game/appearance-colours';
 import type { BoxPart } from '#game/box-part';
 import { hasLamps } from '#game/car-lamps';
+import type { Appearance } from '#game/sim/appearance';
 import { isMetallicPaint, takesDecal } from '#game/sim/paint-jobs';
-import type { CarType } from '#game/sim/vehicle-spec';
+import { type CarType, specFor } from '#game/sim/vehicle-spec';
 import { col } from '#world/three-legacy';
 import { INK_FLAG } from './ink-flag';
+import { lookBody } from './look-body';
 import { METALLIC_FINISH, setFlakes } from './paint-flakes';
-import { BOX_PERSON, BodyPartName, type Paint, paintedBoxes, partOf, SKIN } from './person-body';
+import { BOX_PERSON, BodyPartName, type BodyPlan, type Paint, paintedBoxes, partOf } from './person-body';
 
 /** One part of a model: a geometry and its sRGB colour; the colour attribute is left out when the parts have none. */
 type Part = [geometry: THREE.BufferGeometry, colour?: string];
@@ -23,7 +26,7 @@ type Profile = {
   extra?: (c: string) => BoxPart[];
 };
 /** A person's mesh: the legs (and the player's arms) swing as they walk. */
-export type Person = THREE.Group & { legs: THREE.Mesh[]; blob: THREE.Mesh; arms?: THREE.Mesh[] };
+export type Person = THREE.Group & { body: THREE.Mesh; legs: THREE.Mesh[]; blob: THREE.Mesh; arms?: THREE.Mesh[] };
 
 // soft round shadow under cars, people and trees, so nothing looks pasted onto the ground
 export const blobTex = (() => {
@@ -272,8 +275,9 @@ function softTractor(c: string) {
   }
   return mergeGeo(parts);
 }
-function softCar(t: string, c: string) {
+function softCar(t: CarType, c: string) {
   if (t === 'traktor') return softTractor(c);
+  if (specFor(t).twoWheel) return bikeGeo(c);
   const P = PROFILES[t];
   const parts: Part[] = [
     [extrude(P.body, P.w, 0.07), c],
@@ -285,6 +289,23 @@ function softCar(t: string, c: string) {
       parts.push([tyreGeo.clone().translate(x, 0.32, z), TYRE], [hubGeo.clone().translate(x, 0.32, z), '#a3a39e']);
   for (const z of [-1, 1]) parts.push(boxPart([P.w + 0.1, 0.17, 0.18, 0, 0.5, z * (P.len / 2 + 0.05), '#2b2b2b']));
   for (const p of [...lamps(P.len / 2 + 0.07), ...(P.extra ? P.extra(c) : [])]) parts.push(boxPart(p));
+  return mergeGeo(parts);
+}
+// A motocross bike about 2.1 m long (nose at -z, as the cars), with `c` on its tank: the stand-in until the Husqvarna's model
+// loads, or out of its range. Its seat, bars and pegs are where the model's are, as your body rides on either (render/bike-rider.ts).
+function bikeGeo(c: string) {
+  const cyl = (r: number, w: number, y: number, z: number): THREE.BufferGeometry =>
+    new THREE.CylinderGeometry(r, r, w, 14).rotateZ(Math.PI / 2).translate(0, y, z);
+  const parts: Part[] = [
+    [cyl(0.34, 0.12, 0.34, -0.74), TYRE], // front wheel
+    [cyl(0.34, 0.14, 0.34, 0.74), TYRE], // rear wheel
+    boxPart([0.26, 0.2, 0.4, 0, 0.96, -0.12, c]), // tank
+    boxPart([0.26, 0.08, 0.6, 0, 1.03, 0.38, '#1c3a8c']), // seat
+    boxPart([0.3, 0.3, 0.3, 0, 0.55, 0, '#8a8f93']), // engine
+    boxPart([0.06, 0.9, 0.06, 0, 0.75, -0.55, '#8a8f93']), // forks
+    boxPart([0.76, 0.04, 0.04, 0, 1.22, -0.19, '#2b2b2b']), // handlebar
+    boxPart([0.5, 0.03, 0.05, 0, 0.4, 0.08, '#8a8f93']), // footpegs
+  ];
   return mergeGeo(parts);
 }
 /**
@@ -308,7 +329,7 @@ const cached = (key: string, make: () => THREE.BufferGeometry) => {
   geoCache[key] ||= make();
   return geoCache[key];
 };
-export const carGeo = (t: string, c: string) =>
+export const carGeo = (t: CarType, c: string) =>
   cached(t + c, () => (isMetallicPaint(c) ? paintGroups(softCar(t, c), c) : softCar(t, c)));
 // splits a merged stand-in into groups by colour: its parts in `paint` take material 1 (carMatFor's metallic one), the rest 0
 function paintGroups(g: THREE.BufferGeometry, paint: string) {
@@ -343,7 +364,6 @@ export const BAR_BLUE = col(0x2f6bff),
   BAR_RED = col(0xff3b30);
 export const barMat = new THREE.MeshBasicMaterial({ color: BAR_BLUE.clone() }),
   barGeo = new THREE.BoxGeometry(1.1, 0.16, 0.3);
-const DEFAULT_HAIR = '#5a4632';
 /** A box person (person-body.ts) in these clothes, with the legs apart to swing, and the arms too where `arms` asks. */
 export function personParts(shirt: string, pants: string, hair?: string | null, arms?: boolean, castsShadow = false) {
   // arms: separate meshes that swing from the shoulder (two more draw calls, so only the player has them)
@@ -366,6 +386,7 @@ export function personParts(shirt: string, pants: string, hair?: string | null, 
   // shadow pass at Torget went from 278 draw calls to 163 (#425)
   b.castShadow = l.castShadow = r.castShadow = castsShadow;
   g.add(b, l, r);
+  g.body = b;
   g.legs = [l, r];
   g.blob = blob(g, PERSON_BLOB_M, PERSON_BLOB_M);
   g.userData[INK_FLAG] = true; // inked in the toon style, like the cars and houses
@@ -381,3 +402,32 @@ export function personParts(shirt: string, pants: string, hair?: string | null, 
   }
   return g;
 }
+
+/**
+ * Dresses a box person in a look from the character builder (#18, render/look-body.ts): new boxes on the same meshes, so
+ * its pose, its shadow and anything held in its hand stay as they are.
+ */
+export function dressPerson(p: Person, look: Appearance) {
+  const { plan, paint, widthK } = lookBody(look),
+    key = 'look:' + Object.values(look).join(','); // the look's options name its boxes and colours
+  p.body.geometry = cached(key + (p.arms ? ':body' : ':body-arms'), () =>
+    boxGeo(paintedBoxes([partOf(plan, BodyPartName.BODY), ...(p.arms ? [] : armsOf(plan))], paint, false)),
+  );
+  const leg = cached(key + ':leg', () => boxGeo(paintedBoxes([partOf(plan, BodyPartName.LEFT_LEG)], paint)));
+  for (const l of p.legs) l.geometry = leg;
+  if (p.arms) {
+    const arm = cached(key + ':arm', () => boxGeo(paintedBoxes([partOf(plan, BodyPartName.LEFT_ARM)], paint)));
+    for (const a of p.arms) a.geometry = arm;
+  }
+  // the build's width: the body and legs are drawn wider or narrower, and the arms move out with them but keep their own
+  // size, so a gun in a hand is never stretched or sheared
+  p.body.scale.x = widthK;
+  p.legs.forEach((l, i) => {
+    l.scale.x = widthK;
+    l.position.x = partOf(BOX_PERSON, i ? BodyPartName.RIGHT_LEG : BodyPartName.LEFT_LEG).pivot[0] * widthK;
+  });
+  p.arms?.forEach((a, i) => {
+    a.position.x = partOf(BOX_PERSON, i ? BodyPartName.RIGHT_ARM : BodyPartName.LEFT_ARM).pivot[0] * widthK;
+  });
+}
+const armsOf = (plan: BodyPlan) => [partOf(plan, BodyPartName.LEFT_ARM), partOf(plan, BodyPartName.RIGHT_ARM)];

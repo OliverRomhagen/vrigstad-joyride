@@ -16,6 +16,7 @@ import { ShootingRangeMeshes } from './render/shooting-range';
 import { PhysicsWorld, type PhysicsWorldOptions, type PropSpec, type Rapier } from './sim/physics-world';
 import { type RapierRunDeps, runRapierWorld } from './sim/rapier-run';
 import { moverSpecs, rangeBlocks, targetSpecs } from './sim/shooting-range';
+import { FURNITURE_IMPACT, type ImpactMember, PANEL_IMPACT } from './sim/sounds/impacts';
 import type { YardLayout } from './skroten-yard';
 
 /** what a car can knock over, and what each weighs (kg) */
@@ -58,6 +59,8 @@ export interface RapierLabDeps extends RapierRunDeps {
   range: boolean;
   /** puts a street lamp's light out while a car has it off its foot (StreetLights.knockDown) */
   knockDown(id: string, down: boolean): void;
+  /** something was knocked off its foot at (x, z): what it is made of, for the sound of it */
+  knockedOver(what: ImpactMember, x: number, z: number): void;
   /** tells what cars drive into that fence panel k (in `fences.panels`) is off its line, or back on it (BoundaryIndex) */
   fenceDown(k: number, down: boolean): void;
 }
@@ -114,12 +117,24 @@ const modelSize = (() => {
   };
 })();
 
+let rapierLoaded: Promise<{ R: Rapier; loadMs: number }> | null = null;
+/**
+ * Rapier, fetched and initialised once for the page, whoever asks first: the shared world, or a lab that builds on it.
+ * `loadMs` is that one load's time, from asking for the file until Rapier was ready.
+ */
+export function loadRapier(): Promise<{ R: Rapier; loadMs: number }> {
+  rapierLoaded ??= (async () => {
+    const t0 = performance.now();
+    const url = new URL('vendor/rapier.mjs', document.baseURI).href;
+    const R = ((await import(/* @vite-ignore */ url)) as { default: Rapier }).default;
+    await R.init();
+    return { R, loadMs: performance.now() - t0 };
+  })();
+  return rapierLoaded;
+}
+
 export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> {
-  const t0 = performance.now();
-  const url = new URL('vendor/rapier.mjs', document.baseURI).href;
-  const R = ((await import(/* @vite-ignore */ url)) as { default: Rapier }).default;
-  await R.init();
-  const loadMs = performance.now() - t0;
+  const { R, loadMs } = await loadRapier();
 
   const placements: FurniturePlacement[] = [],
     specs: PropSpec[] = [],
@@ -211,11 +226,19 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
         const panel = g.fences.panels[k];
         // its origin at the ground its body starts from, as the furniture's, not at the bottom of the part sunk below it
         const model = g.fences.detach(k, g.groundAt(panel.x, panel.z));
-        if (model) g.fenceDown(k, true);
+        if (model) {
+          g.fenceDown(k, true);
+          const what = PANEL_IMPACT[panel.kind];
+          if (what) g.knockedOver(what, panel.x, panel.z);
+        }
         return model;
       }
       const model = g.furniture.detach(placements[i]);
-      if (model) g.knockDown(placements[i].id, true);
+      if (model) {
+        const p = placements[i];
+        g.knockDown(p.id, true);
+        g.knockedOver(FURNITURE_IMPACT[p.kind], p.x, p.z);
+      }
       return model;
     },
     reattach: i => {
