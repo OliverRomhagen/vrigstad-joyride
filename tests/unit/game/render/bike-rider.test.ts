@@ -264,6 +264,29 @@ describe('you on the motocross bike (#299)', () => {
     expect(rider.state.trick).toBeNull();
   });
 
+  it("leaves a lip on the game's airtime alone: the arc follows it, and doesn't pop the bike up after it lands (#117 part 3)", () => {
+    const { bike, rider, run, getOn } = world(x => (x < 3 ? 0 : -6), Math.PI / 2); // a drop the arc would fly off
+    getOn();
+    run(0.6);
+    const c = bike as Bike & { air: number; vy: number };
+    bike.v = 15;
+    c.air = 0.3; // the game launches it at the lip
+    c.vy = 3;
+    run(1 / 60, 15);
+    expect(rider.state.air).toBe(true);
+    expect(rider.state.clearance).toBeCloseTo(0.3, 5);
+    for (let i = 0; i < 30; i++) run(1 / 60, 15); // over the drop, still on the game's air
+    expect(rider.state.clearance).toBeCloseTo(0.3, 5);
+    c.air = c.vy = 0; // the game lands it
+    run(1 / 60, 15);
+    expect(rider.state.air).toBe(false);
+    expect(rider.state.clearance).toBe(0);
+    for (let i = 0; i < 30; i++) {
+      run(1 / 60, 15);
+      expect(rider.lift(bike)).toBe(0); // no pop back up onto an arc of its own
+    }
+  });
+
   it('hops off to where the game stood you, and hands your body back to the walk', () => {
     const { me, rider, run, getOn, getOff } = world();
     getOn();

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { alongEdge } from '#world/bounds';
 import { HOUSE_MAX_M2, HOUSE_MIN_M2 } from '#world/buildings';
 import { ROAD_WIDTH_M as ROAD_W, type Road, Surface, surfaceOf, type WorldData } from '#world/data';
+import { DEPA_GRAVEL } from '#world/hagabanan-layout';
 import { polygonArea as polyArea } from '#world/polygon';
 import { TRACK_APRON_COLOUR, TRACK_APRON_M, TRACK_DIRT_COLOUR, TRACK_HALF_W_M } from '#world/race-track';
 import { SOFTNESS } from '#world/roads';
@@ -23,6 +24,7 @@ const WATER_PAINT = '#4d7774',
   BANK_EARTH_M = 1.6, // bare earth up a river's banks, past its water (m)
   LAKE_BANK_PAINT_M = 8, // earth inside a lake's mapped shore (m)
   SHORE_BAND_M = 2.6; // the sand or gravel band along a shore stretch (m)
+const DEPA_GRAVEL_PAINT = '#a39a88'; // Hagabanan's depå (#117); the map paints it in its own palette's gravel
 // each road class's asphalt or gravel, from primary to path
 // the road under each ribbon, by its surface (surfaceOf, #399), a shade lighter than the ribbon: one asphalt for every
 // car road, so the paint shows no step at a junction either. The minimap reads the same canvas.
@@ -173,6 +175,12 @@ export class GroundTexture {
       ctx.lineWidth = 2 * LAKE_BANK_PAINT_M * K;
       shoreLines();
       ctx.restore();
+      // Hagabanan's depå (#117): gravel round the club's buildings, under the track
+      {
+        const [gx0, gz0, gx1, gz1] = DEPA_GRAVEL;
+        ctx.fillStyle = DEPA_GRAVEL_PAINT;
+        ctx.fillRect((gx0 - x0) * K, (gz0 - z0) * K, (gx1 - gx0) * K, (gz1 - gz0) * K);
+      }
       // Hagabanan's track (#117): the apron's earth either side of the dirt, in the mesh's colours, under the roads (they
       // don't reach it). In the game the mesh covers it; it shows on the minimap
       for (const t of D.rc ?? [])

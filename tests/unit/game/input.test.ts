@@ -53,7 +53,8 @@ function input(
   });
   const calls: string[] = [],
     looks: [number, number][] = [],
-    zooms: number[] = [];
+    zooms: number[] = [],
+    zoomAts: ({ x: number; y: number } | undefined)[] = [];
   const game = { started: opts.started ?? true, mapOpen: false };
   const deps: InputDeps = {
     win,
@@ -92,8 +93,9 @@ function input(
     look: (dx, dy) => {
       looks.push([dx, dy]);
     },
-    zoom: f => {
+    zoom: (f, at) => {
       zooms.push(f);
+      zoomAts.push(at);
     },
     lockLost: () => {
       calls.push('lockLost');
@@ -102,7 +104,7 @@ function input(
       calls.push('pause');
     },
   };
-  return { i: new Input(deps), win, doc, canvas, els, calls, looks, zooms, game };
+  return { i: new Input(deps), win, doc, canvas, els, calls, looks, zooms, zoomAts, game };
 }
 
 describe('Input', () => {
@@ -332,6 +334,16 @@ describe('Input', () => {
     expect(zooms[0]).toBeCloseTo(Math.exp(0.15));
     expect(zooms[1]).toBeCloseTo(Math.exp(48 * 0.0015));
     expect(zooms[2]).toBeCloseTo(Math.exp(0.04));
+  });
+
+  it('says where a zoom points: the wheel at the pointer, a pinch between the fingers', () => {
+    const { canvas, zoomAts } = input();
+    fire(canvas, 'wheel', { deltaY: 100, deltaMode: 0, ctrlKey: false, clientX: 300, clientY: 200 });
+    expect(zoomAts[0]).toEqual({ x: 300, y: 200 });
+    fire(canvas, 'pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 0, clientY: 40 });
+    fire(canvas, 'pointerdown', { pointerId: 2, pointerType: 'touch', clientX: 100, clientY: 40 });
+    fire(canvas, 'pointermove', { pointerId: 2, pointerType: 'touch', clientX: 200, clientY: 40 });
+    expect(zoomAts[1]).toEqual({ x: 100, y: 40 });
   });
 
   it('pinches with two fingers on the game, which also ends the drag', () => {
