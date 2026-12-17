@@ -85,7 +85,12 @@ const isSnap = (s: Snapshot) =>
   typeof s.hidden === 'boolean' &&
   (s.car === null || isRef(s.car));
 const isResting = (r: RestingCar) =>
-  isPose(r) && isStr(r.id) && typeof r.gone === 'boolean' && isDmg(r.dmg) && isLook(r.look);
+  isPose(r) &&
+  isStr(r.id) &&
+  typeof r.gone === 'boolean' &&
+  isDmg(r.dmg) &&
+  isLook(r.look) &&
+  (r.standIn === undefined || r.standIn === true);
 const isEnter = (e: Enter) => isPose(e) && isSeq(e.seq) && isRef(e.car);
 const isExit = (x: Exit) =>
   !!x &&

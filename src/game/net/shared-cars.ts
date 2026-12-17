@@ -17,6 +17,11 @@ export interface RestingCar {
   dmg: number;
   look: CarLook;
   gone: boolean;
+  /**
+   * parked by the village in place of a car sold: it counts as one of the village's own, so its sale, or the far-car
+   * prune, parks a new one in turn on every screen. Left out for any other car
+   */
+  standIn?: true;
 }
 
 /** A guest got into a car, and asks the host for it. `seq` counts the guest's requests: the host's answer names it. */
@@ -179,7 +184,8 @@ export class SharedCars {
   // where each car the village started with stood, by id: the word about one nobody has left anywhere yet
   private readonly startById = new Map<string, Pose>();
   // the ids of cars whose sale, or the far-car prune, parks a new one in their place, as the game had them: the
-  // village's own but those on Skroten's lot. A car made again under one of them does the same
+  // village's own but those on Skroten's lot, and the stand-ins parked in place of cars sold since (RestingCar.standIn),
+  // as long as they are in the village. A car made again under one of them does the same
   private readonly replaceable = new Set<string>();
   // on the host: each guest's requests that wait for a snapshot of theirs, oldest first
   private readonly waitingByPeer = new Map<string, Waiting[]>();
@@ -223,7 +229,10 @@ export class SharedCars {
   // a car the game took away: any but the village's own takes its word with it, so cars made, stolen from traffic or
   // taken away without end don't grow the list sent to every player who joins, nor come back for them
   private letGo(c: Car, id: string) {
-    if (!this.startById.has(id)) this.resting.delete(id);
+    if (!this.startById.has(id)) {
+      this.resting.delete(id);
+      this.replaceable.delete(id);
+    }
     this.forget(c, id);
   }
 
@@ -240,7 +249,7 @@ export class SharedCars {
       for (const c of this.madeHere) if (!inGame.has(c)) this.letGo(c, this.ids.get(c)!);
     }
     if (this.madeHere.size >= MAX_ADDED_CARS) return null;
-    const c = this.name(this.g.addCar(look, x, z, h, false), id);
+    const c = this.name(this.g.addCar(look, x, z, h, this.replaceable.has(id)), id);
     this.madeHere.add(c);
     return c;
   }
@@ -279,10 +288,27 @@ export class SharedCars {
     return c.type === look.type && this.g.modelOf(c) === (look.model ?? null);
   }
 
-  /** Whether `c` is one of the cars the village started with, which every player in the room has a word on. */
+  /**
+   * Whether `c` is one of the village's own cars, which every player in the room has a word on: one it started with,
+   * or a stand-in parked in place of one sold. The far-car prune spares them in a room, or it would park a new one
+   * only this window has.
+   */
   isVillageCar(c: Car) {
     const id = this.ids.get(c);
-    return id !== undefined && this.startById.has(id);
+    return id !== undefined && (this.startById.has(id) || this.replaceable.has(id));
+  }
+
+  private isStandIn(id: string) {
+    return this.replaceable.has(id) && !this.startById.has(id);
+  }
+
+  // the word `r` as this player has it, with the stand-in flag only on a car this player knows as one: a guest's word
+  // about a car they left doesn't make it one
+  private asKnown(r: RestingCar): RestingCar {
+    const standIn = this.isStandIn(r.id);
+    if (!!r.standIn === standIn) return r;
+    const { standIn: _, ...rest } = r;
+    return standIn ? { ...rest, standIn } : rest;
   }
 
   private ref(c: Car): CarRef {
@@ -296,7 +322,9 @@ export class SharedCars {
 
   private restOf(c: Car, id: string): RestingCar {
     const gone = !this.g.cars.includes(c); // sold
-    return { id, x: c.x, z: c.z, h: c.h, dmg: c.dmg, look: this.g.look(c), gone };
+    const r: RestingCar = { id, x: c.x, z: c.z, h: c.h, dmg: c.dmg, look: this.g.look(c), gone };
+    if (this.isStandIn(id)) r.standIn = true;
+    return r;
   }
 
   /** The car this player drives, to send. Notices getting in and out, and asks the host, or settles it as the host. */
@@ -338,7 +366,9 @@ export class SharedCars {
     const rest = this.restOf(c, id);
     // sold, and the village parked another in its place: everyone gets that one, or each sale leaves the others a car short
     const added = rest.gone ? this.g.replacementOf(c) : null,
-      replacement = added ? this.restOf(added, this.ref(added).id) : undefined;
+      addedId = added && this.ref(added).id;
+    if (addedId) this.replaceable.add(addedId); // the game parked it as replaceable already
+    const replacement = added && addedId ? this.restOf(added, addedId) : undefined;
     this.keep(rest);
     if (replacement) this.keep(replacement);
     if (!this.g.hosting()) {
@@ -582,15 +612,18 @@ export class SharedCars {
 
   // As the host: a guest left a car as `r`, and, when they sold it, the village parked `replacement` in its place on
   // their screen. That one is taken only if it is new to this player: it can't move or take away a car there is
-  private leftHere(r: RestingCar, replacement: RestingCar | undefined) {
-    const told = [r];
+  private leftHere(left: RestingCar, replacement: RestingCar | undefined) {
+    const r = this.asKnown(left),
+      told = [r];
     this.keep(r);
     const n = r.gone ? replacement : undefined;
     if (n && !n.gone && !this.startById.has(n.id) && !this.resting.has(n.id) && !this.inVillage(n.id)) {
+      this.replaceable.add(n.id); // before it is made, so it is made replaceable
       if (this.car(n.id, n.look, n.x, n.z, n.h)) {
-        this.keep(n);
-        told.push(n);
-      }
+        const word: RestingCar = { ...n, standIn: true };
+        this.keep(word);
+        told.push(word);
+      } else this.replaceable.delete(n.id);
     }
     this.g.send({ cars: told });
   }
@@ -602,7 +635,7 @@ export class SharedCars {
     const taken: RestingCar[] = [];
     for (const r of cars) {
       if (r.gone || this.startById.has(r.id) || this.resting.has(r.id) || this.driverByCar.has(r.id)) continue;
-      if (this.inVillage(r.id) || !this.car(r.id, r.look, r.x, r.z, r.h)) continue;
+      if (this.inVillage(r.id) || !this.carOf(r)) continue;
       this.keep(r);
       taken.push(r);
     }
@@ -653,11 +686,21 @@ export class SharedCars {
       let c = this.inVillage(r.id);
       if (!this.resting.has(r.id) && !c) {
         if (r.gone) continue; // sold before this player saw it: nothing to take away, or to tell
-        c = this.car(r.id, r.look, r.x, r.z, r.h) ?? undefined;
+        c = this.carOf(r) ?? undefined;
         if (!c) continue;
-      }
+      } else if (r.standIn && c && !this.startById.has(r.id)) this.replaceable.add(r.id); // heard of after it was made
       this.keep(r);
     }
+  }
+
+  // the car a word is about, made as a stand-in when the word says it is one: taken from the host, or from a host who
+  // just gave way for a car this player has never seen
+  private carOf(r: RestingCar) {
+    const standIn = !!r.standIn && !this.startById.has(r.id);
+    if (standIn) this.replaceable.add(r.id);
+    const c = this.car(r.id, r.look, r.x, r.z, r.h);
+    if (!c && standIn) this.replaceable.delete(r.id);
+    return c;
   }
 
   // a car the village started with, where it started, for one there is no word about yet: everyone has it there
@@ -673,6 +716,7 @@ export class SharedCars {
       // a sale of any car but the village's own is kept among the last MAX_ADDED_CARS, so making and selling cars
       // without end doesn't grow the list sent to every player who joins
       if (!this.startById.has(r.id)) {
+        this.replaceable.delete(r.id);
         this.soldHere.add(r.id);
         if (this.soldHere.size > MAX_ADDED_CARS) {
           const [oldest] = this.soldHere;

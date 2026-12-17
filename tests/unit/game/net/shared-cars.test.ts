@@ -406,6 +406,59 @@ describe('SharedCars', () => {
     expect(guest.cars.map(c => c.x).sort()).toEqual([300, 400]);
   });
 
+  it('makes the car parked in place of one sold a village car on every screen, so selling it parks one in turn', () => {
+    const { host, guest, deliver } = pair();
+    const sold = guest.cars[1];
+    guest.getIn(sold);
+    guest.snap(10);
+    deliver();
+    guest.cars.splice(guest.cars.indexOf(sold), 1);
+    const standIn = parked(300);
+    guest.state.replacements.set(sold, standIn);
+    guest.cars.push(standIn);
+    guest.state.driven = null;
+    guest.snap(10);
+    deliver();
+    const onHost = host.cars.find(c => c.x === 300)!;
+    expect(host.state.replaceable.has(onHost)).toBe(true);
+    expect(host.shared.isVillageCar(onHost)).toBe(true); // the prune spares it in a room
+    expect(guest.shared.isVillageCar(standIn)).toBe(true);
+    // a player who joins later hears it is one
+    const late = client('c', false);
+    for (const m of host.shared.welcome()) late.shared.fromHost(m);
+    expect(late.state.replaceable.has(late.cars.find(c => c.x === 300)!)).toBe(true);
+    // the seller's own, made again in the model the host drives it in, stays replaceable
+    host.getIn(onHost);
+    host.snap(300);
+    for (const m of host.take()) guest.shared.fromHost(m);
+    const s = host.snap(302);
+    guest.shared.show('a', { ...s, car: s.car && { ...s.car, look: { ...s.car.look, type: 'saab' } } });
+    const remade = guest.cars.find(c => c.x === 302)!;
+    expect(remade).toMatchObject({ type: 'saab' });
+    expect(guest.state.replaceable.has(remade)).toBe(true);
+  });
+
+  it('takes no guest’s word that a car they left is a stand-in', () => {
+    const { host, guest, deliver } = pair();
+    guest.getIn(guest.cars[1]);
+    guest.snap(10);
+    deliver();
+    guest.getOut();
+    guest.snap(10);
+    for (const m of guest.take()) {
+      const rest = m.exit?.rest;
+      host.shared.fromGuest(
+        'b',
+        rest ? { exit: { ...m.exit!, rest: { ...rest, standIn: true } } } : m,
+        { x: 10, z: 0 },
+        false,
+      );
+    }
+    const told = host.take().flatMap(m => m.cars ?? []);
+    expect(told.length).toBeGreaterThan(0);
+    expect(told.every(r => r.standIn === undefined)).toBe(true);
+  });
+
   it('refuses a car the host sold, to a guest who got into it before they heard, and keeps it sold', () => {
     const { host, guest, deliver, settleOne } = pair();
     settleOne(0);
