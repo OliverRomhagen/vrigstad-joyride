@@ -14,9 +14,6 @@ import type { GameState } from './state';
 type Point = { x: number; z: number };
 
 /** What the menus read from the rest of the game. */
-/** The kiosk keeper on her night side, until her night sale (#717): not for you, and the night is the point. */
-const KEEPER_NIGHT_LINE = '”Nä. Gå hem å lägg dej, natta ä inte för dej.”';
-
 export interface KioskCatMenusDeps {
   game: Pick<GameState, 'inCar' | 'inventory'>;
   items: Items; // every item there is: the treats' limit is theirs
@@ -50,12 +47,12 @@ export class KioskCatMenus {
     this.g = g;
   }
 
-  // the kiosk's one lucka, on the menu plate; outside its hours, the keeper's word that it's shut, and on her night
-  // side, a word that the night isn't for you (her night sale is #717)
+  // the kiosk's one lucka, on the menu plate; outside its hours, the keeper's word that it's shut: at night too, as
+  // her night side is round the back (kiosk-back-hatch.ts)
   openKiosk = () => {
     const { openMenu, toast, scratch, nearPlace } = this.g;
     if (this.g.kioskSide !== KioskSide.DAY) {
-      toast(this.g.kioskSide === KioskSide.NIGHT ? KEEPER_NIGHT_LINE : closedLine(KIOSK_HOURS), 3.5);
+      toast(closedLine(KIOSK_HOURS), 3.5);
       return;
     }
     openMenu(

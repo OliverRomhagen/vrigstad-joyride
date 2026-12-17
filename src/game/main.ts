@@ -148,6 +148,7 @@ import type { Pickadoll } from './pickadoll';
 import type { KioskKeeperMeshes } from './render/kiosk-keeper';
 import type { ShutterSound } from './audio/shutter-sound';
 import { KioskSide, kioskSideAt } from './cast/kiosk-keeper';
+import { KioskBackHatch } from './kiosk-back-hatch';
 import { RagdollMeshes } from './render/ragdoll-meshes';
 import { PlaceMeshes } from './render/places';
 import { GroundTexture } from './render/ground-texture';
@@ -594,6 +595,7 @@ const vegetation = (function () {
 const streetLights = new StreetLights({ scene, doc: document, emitters: lampEmitters(furniture.layout.placements), groundAt, luminaire: furniture.draw.materials.luminaire });
 // the kiosk's and the cats' menus (src/game/kiosk-cat-menus.ts); trisslott is declared further down
 const kioskSide = () => lab.on('kiosk-keeper') ? kioskSideAt(hourOf(dayClock)) : KioskSide.DAY;   // the kiosk keeps its hours with its keeper (#1521)
+const kioskBack = lab.on('kiosk-keeper') ? new KioskBackHatch({ get side() { return kioskSide(); }, player, get onFoot() { return !game.inCar; } }) : null;   // her night side, round the back (#1521)
 const kioskCatMenus = new KioskCatMenus({ game, items, player, colony, health, openMenu, esc, toast, scratch: () => trisslott.scratch(), wallet, nearPlace, get kioskSide() { return kioskSide(); }, showHeart, drawPets, drawTreats: () => inventoryChanged(CAT_TREAT.id), drawHealth });
 const { openKiosk, petCat, openOwnCat } = kioskCatMenus;
 // Skroten, which buys the car you drive in (src/game/skroten.ts); actions is declared further down
@@ -799,7 +801,7 @@ registerCoordsCommands(commands, coordsLine);
 // the driver of a car you steal gets out, and stands there shouting for a while (src/game/render/shouting-drivers.ts)
 const drivers = new ShoutingDrivers({ scene, groundAt, personParts, pick }), driverOut = drivers.driverOut;
 // what E does, and putting you back on your feet after Gripen! or a knock-out (src/game/actions.ts)
-const actions = new Actions({ game, view, player, cars, places, wanted, health, wallet, commands, menuOpen: () => panels.screenOpen, closeMenu, showPlayer: v => { player.mesh.visible = v; }, nearPlace, openSkroten: skroten.open, nearOwner: () => skroten.nearOwner(nearestCar()), talkToOwner: skroten.talk, nearDog: () => yardDog.canPet(OWNER_AT, nearestCar()), petDog: yardDog.pet, offerCar: skroten.offerCar, enterHouse, leaveHouse, nearCat, catFirst, openOwnCat, petCat, openKiosk, collide, inWater, placeCar, rnd, pick, toast, carName,
+const actions = new Actions({ game, view, player, cars, places, wanted, health, wallet, kioskBack, commands, menuOpen: () => panels.screenOpen, closeMenu, showPlayer: v => { player.mesh.visible = v; }, nearPlace, openSkroten: skroten.open, nearOwner: () => skroten.nearOwner(nearestCar()), talkToOwner: skroten.talk, nearDog: () => yardDog.canPet(OWNER_AT, nearestCar()), petDog: yardDog.pet, offerCar: skroten.offerCar, enterHouse, leaveHouse, nearCat, catFirst, openOwnCat, petCat, openKiosk, collide, inWater, placeCar, rnd, pick, toast, carName,
   spokenName: c => vehicleVisuals.definition(meshed(c))?.spokenName, driverOut, replaceTaken: (c, p) => fleet.replaceTaken(c, p), drawStolen: () => { $('count').textContent = 'Cars stolen: ' + game.stolen; }, drawHealth, titleCard, sayLater: line => loop.sayLater(line), pickLine });
 const { nearestCar, action, busted, knockedOut } = actions;
 actions.registerCommands(commands);   // enter, exit: what E runs at a car
@@ -822,7 +824,7 @@ function hurtPlayer(n: number) { if (!canHurt(health, n)) return; const was = he
   if (was >= LOW_HP && health.hp < LOW_HP && health.hp > 0) loop.sayLater('”Ja behöver nog en korv me brö.”'); }   // a hint at the kiosk
 
 // ---------- the E prompt and the speed plate (src/game/prompt.ts) ----------
-const prompt = new ActionPrompt({ $, game, places, wanted, get kioskSide() { return kioskSide(); }, get menuOpen() { return !kmenu.hidden; }, coarse, get inDriverSeat() { return cockpit.inside; }, get hasDriverSeat() { return cockpit.offered; }, nearPlace, skrotenBuys: () => skroten.buys(), skrotenLiftRepairKr: () => skroten.liftRepairKr(), skrotenDeals: () => skroten.deals(), nearOwner: () => skroten.nearOwner(nearestCar()), nearDog: () => yardDog.canPet(OWNER_AT, nearestCar()), nearCat, nearestCar, catFirst, carName, esc });
+const prompt = new ActionPrompt({ $, game, places, wanted, get kioskSide() { return kioskSide(); }, kioskBack, get menuOpen() { return !kmenu.hidden; }, coarse, get inDriverSeat() { return cockpit.inside; }, get hasDriverSeat() { return cockpit.offered; }, nearPlace, skrotenBuys: () => skroten.buys(), skrotenLiftRepairKr: () => skroten.liftRepairKr(), skrotenDeals: () => skroten.deals(), nearOwner: () => skroten.nearOwner(nearestCar()), nearDog: () => yardDog.canPet(OWNER_AT, nearestCar()), nearCat, nearestCar, catFirst, carName, esc });
 
 // ?lab=rapier-drive drives the player's car with Rapier's vehicle (src/game/rapier-drive.ts) once Rapier has loaded from
 // vendor/rapier.mjs, as the shared world's does; until then, and for traffic and police always, the car runs on drive() as before
@@ -879,10 +881,10 @@ if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/sh
 let kioskKeeper: KioskKeeperMeshes | null = null;
 if (lab.on('kiosk-keeper')) Promise.all([import('./render/kiosk-keeper'), import('./audio/shutter-sound')]).then(([m, a]) => {
   kioskKeeper = new m.KioskKeeperMeshes(scene, hAt);
-  kioskKeeper.update(hourOf(dayClock), 0);
+  kioskKeeper.update(hourOf(dayClock), 0, kioskBack?.open ?? 0);
   const shutterSound: ShutterSound = new a.ShutterSound(sounds, groundAt);   // heard at the hatch as it starts to roll (src/game/audio/shutter-sound.ts)
   shutterSound.update(kioskKeeper.shutterDown);
-  loop.addStepUpdate(dt => { if (!kioskKeeper) return; kioskKeeper.update(hourOf(dayClock), dt); shutterSound.update(kioskKeeper.shutterDown); });   // on the game's steps: the shutter stands still while paused
+  loop.addStepUpdate(dt => { if (!kioskKeeper) return; kioskBack?.update(dt); kioskKeeper.update(hourOf(dayClock), dt, kioskBack?.open ?? 0); shutterSound.update(kioskKeeper.shutterDown); });   // on the game's steps: the shutter stands still while paused
 }).catch(err => console.warn('Lab: kiosk-keeper failed', err));
 // the WebGPU renderer: the sky's and the water's TSL ports in, and what can't be drawn yet out, before the first frame
 if (gpu) try { const hidden = gpu.port(scene, skyDome, waterLook.materials, sunStreaks, streetLights); console.info(`WebGPU renderer draws on ${gpu.backend}${gpu.softwareGpu ? ' in software' : ''}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); } catch (err) { console.warn('WebGPU renderer could not port the scene', err); }
@@ -933,5 +935,5 @@ loop.start();
 // ---------- test hook: read-only state for the smoke tests (src/game/test-hook.ts) ----------
 installTestHook({ game, view, player, health, cars, track: raceTrack, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get styled() { return loop.styled; }, get cockpit() { return cockpit.inside; }, get rider() { return bikeRider.state; }, get firstPerson() { return firstPerson.on; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: gpu ? gpu.backend : null, get sound() { return { ...sounds.state, walls: wallsNow, ambience: ambienceSound.state, steps: stepSound.heard }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
   vehicleVisuals: { state: c => vehicleVisuals.state(meshed(c)) }, crackShown: c => carDamage.crackShown(meshed(c)), bodyMotion: { state: c => bodyMotion.state(meshed(c)) }, skyDome, street, debugStreetscape: DEBUG_STREETSCAPE, bridges: { index: bridges, draw: bridgeMeshes, groundAt }, furniture, vegetation, water: { bodies: waterBodies, surface: waterLook.surface, props: waterLook.props, shore, terrainTriangles: terrainMesh.triangles, refinedCells: heightfield.refinedCells, buildMs: waterCutMs + waterMeshMs, inWater, hAt }, debugFurniture: DEBUG_FURNITURE, plots, debugPlots: DEBUG_PLOTS, nearestCar,
-  get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, get kioskKeeper() { return kioskKeeper && { look: kioskKeeper.look, shutterDown: kioskKeeper.shutterDown }; }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; } }, dog: yardDog.dog, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, get windows() { return litWindows.count; }, get windowsShown() { return litWindows.shown; }, get windowCones() { return windowSpill.count; }, beams: { get front() { return carBeams.front; }, get rear() { return carBeams.rear; } }, get headlight() { return carHeadlight.on; }, street: streetLights }, sunStreaks });
+  get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, get kioskKeeper() { return kioskKeeper && { look: kioskKeeper.look, shutterDown: kioskKeeper.shutterDown, backHatch: kioskBack?.open ?? 0 }; }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; } }, dog: yardDog.dog, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, get windows() { return litWindows.count; }, get windowsShown() { return litWindows.shown; }, get windowCones() { return windowSpill.count; }, beams: { get front() { return carBeams.front; }, get rear() { return carBeams.rear; } }, get headlight() { return carHeadlight.on; }, street: streetLights }, sunStreaks });
 })();

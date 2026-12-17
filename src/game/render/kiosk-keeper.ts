@@ -1,15 +1,16 @@
-// The kiosk keeper behind the open hatch on Torget (#1521): her day look and her night look (#game/cast/kiosk-keeper.ts),
-// and the roller shutter she pulls down when the kiosk shuts and rolls up slowly on her night side. Behind
-// ?lab=kiosk-keeper while the cast is judged in the game (#1024).
+// The kiosk keeper on Torget (#1521): her day look behind the open hatch at the front, and the roller shutter she pulls
+// down when the kiosk shuts, which stays down all night; her night look round the back, behind the secret hatch that
+// slides up when you knock (#game/kiosk-back-hatch.ts). Behind ?lab=kiosk-keeper while the cast is judged in the game
+// (#1024).
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
-import { KIOSK_KEEPER_NIGHT, KioskKeeperId, keeperLookAt, kioskKeeper } from '#game/cast/kiosk-keeper';
+import { KIOSK_KEEPER_NIGHT, KioskKeeperId, KioskSide, kioskKeeper, kioskSideAt } from '#game/cast/kiosk-keeper';
 import { KIOSK } from '#game/places';
 import { castMesh } from './cast-mesh';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
 import { boxGeo, paintMat } from './models';
-import { KIOSK_HATCH } from './places';
+import { KIOSK_BACK_HATCH, KIOSK_HATCH } from './places';
 import { INK_CREASE_DEG } from './toon-style';
 
 /** Where she stands in the kiosk, from its middle (m): her front at the counter's, her forearms lying on its top. */
@@ -17,7 +18,7 @@ const AT_Z_M = KIOSK_HATCH.counterFrontZ - 0.72, // the drafts' stand-in counter
   LIFT_M = KIOSK_HATCH.counterTopM - 1.05; // and its top 1.05 m up, where her forearms lie
 
 // The shutter: steel slats on the front of the hatch, rolled up into a box over it. Outside the front, past her cap's
-// brim, and quick to come down, slow to go up: shutting is plain, opening on her night side is the show.
+// brim, and quick to come down, slow to go up: shutting is plain, opening in the morning is the show.
 const SHUTTER_Z_M = KIOSK.d / 2 + 0.08, // in front of the kiosk's face, clear of her brim
   SHUTTER_DEPTH_M = 0.03,
   SHUTTER_DOWN_S = 1.2, // s of game time
@@ -33,14 +34,23 @@ const SLAT_M = 0.075, // one slat's height, and its pitch: the hatch is twelve o
   SLAT_BOXES = 2, // a slat and the seam over it
   VERTICES_PER_BOX = 36; // boxGeo's boxes aren't indexed
 const SHUTTER_H_M = KIOSK_HATCH.topM - KIOSK_HATCH.counterTopM;
-const LOOK_IDS = Object.values(KioskKeeperId);
 
-/** Both of her looks and the shutter, built once at the kiosk; `update` follows the clock. */
+// Round the back she stands in the niche behind the secret hatch, turned to face it: her front, the coat's flap and
+// what hangs in it, 0.3 m in front of her, just inside the back wall; her back clear of the niche's.
+const BACK_AT_Z_M = -KIOSK.d / 2 + 0.38,
+  BACK_PANEL = '#ddd6c6', // the kiosk's white, a shade off: a hatch you see once you look for it
+  BACK_PANEL_IN_M = 0.04, // set in from the back wall's face
+  NIGHT_SHOWS_FROM = 0.45; // she shows once the hatch is this far up: below, only her hood's crown would
+const BACK_PANEL_H_M = KIOSK_BACK_HATCH.topM - KIOSK_BACK_HATCH.bottomM;
+
+/** Both of her looks, the shutter and the back hatch, built once at the kiosk; `update` follows the clock. */
 export class KioskKeeperMeshes {
   private readonly looks: Record<KioskKeeperId, THREE.Mesh>;
   private readonly shutter: THREE.Mesh;
-  private behind: KioskKeeperId | null = null; // who is behind the hatch; null shut, or before the first update
+  private readonly backPanel: THREE.Mesh;
+  private frontOpen = false; // the kiosk is on its day side, the shutter up or on its way
   private down = 1; // how far down the shutter is: 0 rolled up, 1 down on the counter
+  private backOpen = 0; // how far up the back hatch is, 0 to 1 (kiosk-back-hatch.ts)
   private started = false;
   private readonly ground: number;
 
@@ -50,10 +60,18 @@ export class KioskKeeperMeshes {
     this.looks = { [KioskKeeperId.DAY]: castMesh(kioskKeeper()), [KioskKeeperId.NIGHT]: castMesh(KIOSK_KEEPER_NIGHT) };
     for (const [id, m] of Object.entries(this.looks)) {
       m.name = id;
-      m.position.set(KIOSK.x, ground + LIFT_M, KIOSK.z + AT_Z_M); // the kiosk isn't turned: she faces +z, as its hatch does
       m.castShadow = false; // it would fall inside the kiosk, which takes no shadows: a draw in the shadow pass for nothing
       m.visible = false;
     }
+    // the kiosk isn't turned: by day she faces +z, as its hatch does, and at night she faces the back
+    this.looks[KioskKeeperId.DAY].position.set(KIOSK.x, ground + LIFT_M, KIOSK.z + AT_Z_M);
+    this.looks[KioskKeeperId.NIGHT].position.set(KIOSK.x, ground + LIFT_M, KIOSK.z + BACK_AT_Z_M);
+    this.looks[KioskKeeperId.NIGHT].rotation.y = Math.PI;
+    this.backPanel = new THREE.Mesh(
+      boxGeo([[KIOSK_BACK_HATCH.w + 0.04, BACK_PANEL_H_M, 0.03, 0, 0, 0, BACK_PANEL]]),
+      paintMat,
+    );
+    this.backPanel.position.set(KIOSK.x, 0, KIOSK.z - KIOSK.d / 2 + BACK_PANEL_IN_M);
     this.shutter = new THREE.Mesh(shutterGeo(), paintMat);
     this.shutter.position.set(KIOSK.x, ground + KIOSK_HATCH.topM, KIOSK.z + SHUTTER_Z_M);
     const housing = new THREE.Mesh(
@@ -61,7 +79,7 @@ export class KioskKeeperMeshes {
       paintMat,
     );
     housing.position.set(KIOSK.x, ground, KIOSK.z);
-    for (const m of [...Object.values(this.looks), this.shutter, housing]) {
+    for (const m of [...Object.values(this.looks), this.shutter, housing, this.backPanel]) {
       // the toon style bakes a mesh's ink the first frame it shows, and rebuilds the shared paint's shaders to read it:
       // baked now, what starts hidden comes in with its ink, and without a hitch
       bakeInkEdges(m.geometry, INK_CREASE_DEG);
@@ -70,9 +88,9 @@ export class KioskKeeperMeshes {
     }
   }
 
-  /** Who is behind the hatch: one of her looks, or null while it's shut. */
+  /** Who is behind the front hatch: her day look, or null while the kiosk is shut or on her night side. */
   get look() {
-    return this.behind;
+    return this.frontOpen ? KioskKeeperId.DAY : null;
   }
 
   /** How far down the shutter is: 0 rolled up, 1 down. */
@@ -80,18 +98,15 @@ export class KioskKeeperMeshes {
     return this.down;
   }
 
-  /** Follows the clock's `hour`, `dt` s of game time on: the shutter comes down before she changes, and goes up after. */
-  update(hour: number, dt: number) {
-    const want = keeperLookAt(hour);
-    if (!this.started) {
-      // a page that opens mid-day or mid-night finds the kiosk as it is, not rolling
-      this.started = true;
-      this.behind = want;
-      this.down = want ? 0 : 1;
-    } else if (want !== this.behind) {
-      this.down = Math.min(1, this.down + dt / SHUTTER_DOWN_S);
-      if (this.down === 1) this.behind = want;
-    } else if (want) this.down = Math.max(0, this.down - dt / SHUTTER_UP_S);
+  /** Follows the clock's `hour`, `dt` s of game time on, and the back hatch, `backOpen` up (0 to 1). */
+  update(hour: number, dt: number, backOpen: number) {
+    this.frontOpen = kioskSideAt(hour) === KioskSide.DAY;
+    this.backOpen = backOpen;
+    // a page that opens mid-day or mid-night finds the kiosk as it is, not rolling
+    if (!this.started) this.down = this.frontOpen ? 0 : 1;
+    else if (this.frontOpen) this.down = Math.max(0, this.down - dt / SHUTTER_UP_S);
+    else this.down = Math.min(1, this.down + dt / SHUTTER_DOWN_S);
+    this.started = true;
     this.draw();
   }
 
@@ -104,7 +119,10 @@ export class KioskKeeperMeshes {
     this.shutter.position.y = this.ground + KIOSK_HATCH.topM + SHUTTER_H_M - shownM;
     this.shutter.geometry.setDrawRange(0, slats * SLAT_BOXES * VERTICES_PER_BOX);
     this.shutter.visible = slats > 0;
-    for (const id of LOOK_IDS) this.looks[id].visible = this.behind === id && edgeM > SHOWS_ABOVE_M;
+    this.looks[KioskKeeperId.DAY].visible = edgeM > SHOWS_ABOVE_M;
+    // the back hatch slides up into the wall over it
+    this.backPanel.position.y = this.ground + KIOSK_BACK_HATCH.bottomM + BACK_PANEL_H_M * (0.5 + this.backOpen);
+    this.looks[KioskKeeperId.NIGHT].visible = this.backOpen > NIGHT_SHOWS_FROM;
   }
 }
 

@@ -64,11 +64,11 @@ describe('the kiosk', () => {
     expect(t.calls).toEqual(['toast ”Dä ä stängt. Ja har öppet 5 te 17.”']);
   });
 
-  it("gets the keeper's night word on her night side, not that it's shut, and sells nothing", () => {
+  it('stays shut at the front on her night side too, which is round the back', () => {
     const t = menus({ side: KioskSide.NIGHT });
     t.m.openKiosk();
     expect(t.menu()).toBeNull();
-    expect(t.calls).toEqual(['toast ”Nä. Gå hem å lägg dej, natta ä inte för dej.”']);
+    expect(t.calls).toEqual(['toast ”Dä ä stängt. Ja har öppet 5 te 17.”']);
   });
 
   it('shuts the menu when the shutter comes down, and she says why', () => {

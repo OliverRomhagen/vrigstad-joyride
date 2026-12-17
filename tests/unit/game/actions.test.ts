@@ -45,6 +45,7 @@ function actions(
     skroten?: boolean;
     owner?: boolean;
     dog?: boolean;
+    back?: { canKnock: boolean; canTalk: boolean }; // standing at the kiosk's back hatch
     kr?: number;
   } = {},
 ) {
@@ -103,6 +104,15 @@ function actions(
     nearOwner: () => !!o.owner,
     talkToOwner: () => void calls.push('owner'),
     nearDog: () => !!o.dog,
+    kioskBack: o.back
+      ? {
+          ...o.back,
+          knock: () => {
+            if (o.back?.canKnock) calls.push('knock');
+            return !!o.back?.canKnock;
+          },
+        }
+      : null,
     petDog: () => void calls.push('dog'),
     offerCar: c => void calls.push('offer ' + c.saleKr),
     collide: () => {},
@@ -207,6 +217,16 @@ describe('Actions.action', () => {
     t.a.action();
     expect(t.game.inCar).toBe(false);
     expect(t.calls).toEqual(['owner']);
+  });
+
+  it("E at the kiosk's back wall on her night side knocks, and through the open hatch gets her night word", () => {
+    const knock = actions({ cars: [parked()], back: { canKnock: true, canTalk: false } });
+    knock.a.action();
+    expect(knock.calls).toEqual(['knock']);
+    expect(knock.game.inCar).toBe(false);
+    const talk = actions({ back: { canKnock: false, canTalk: true } });
+    talk.a.action();
+    expect(talk.calls).toEqual(['toast ”Nä. Gå hem å lägg dej, natta ä inte för dej.”']);
   });
 
   it('E on foot next to Bulten pets him, before talking to Plåt-Pelle or getting into a car', () => {

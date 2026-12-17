@@ -6,6 +6,7 @@ import { type Cat, treatsOf } from './cats';
 import { clockText } from './day-cycle';
 import { fmtKr } from './economy';
 import { wrecked } from './health';
+import type { KioskBackHatch } from './kiosk-back-hatch';
 import { KIOSK_HOURS } from './opening-hours';
 import type { Place } from './places';
 import { tooFastToGetOut } from './player';
@@ -22,13 +23,9 @@ const viewNote = (inDriverSeat: boolean) =>
 
 /** What the prompt reads from the rest of the game. The getters are read every time it is drawn. */
 // the kiosk's prompt by its side: no E while the shutter is down, as it sells nothing then (E still gets her word that
-// it's shut), and on her night side, a word with her
+// it's shut); her night side is round the back
 const kioskPrompt = (side: KioskSide) =>
-  side === KioskSide.DAY
-    ? '<kbd>E</kbd>Handla i kiosken'
-    : side === KioskSide.NIGHT
-      ? '<kbd>E</kbd>Talk to the kiosk keeper'
-      : 'Closed · opens ' + clockText(KIOSK_HOURS.opensH);
+  side === KioskSide.DAY ? '<kbd>E</kbd>Handla i kiosken' : 'Closed · opens ' + clockText(KIOSK_HOURS.opensH);
 
 export interface ActionPromptDeps {
   $(id: string): HTMLElement;
@@ -41,6 +38,7 @@ export interface ActionPromptDeps {
   readonly hasDriverSeat: boolean; // what you drive has a seat to look from: not the motocross bike (cockpit.ts)
   nearPlace(): Place | null;
   readonly kioskSide: KioskSide; // the kiosk's day side, shut, or the keeper's night side (?lab=kiosk-keeper)
+  readonly kioskBack: Pick<KioskBackHatch, 'canKnock' | 'canTalk'> | null; // its secret back hatch, with the flag
   skrotenBuys(): boolean; // the car you drive stands on Skroten's ring, and Skroten would buy it
   skrotenLiftRepairKr(): number | null; // the car you drive stands on the workshop's lift: what Plåt-Pelle asks to mend it (0 for a whole car); null when he wouldn't work on it
   skrotenDeals(): boolean; // Plåt-Pelle does business with you now
@@ -106,6 +104,9 @@ export class ActionPrompt {
     } else if (pl) {
       pr.hidden = this.g.menuOpen;
       pr.innerHTML = pl.kind === 'safe' ? '<kbd>E</kbd>Go inside the safehouse' : kioskPrompt(this.g.kioskSide);
+    } else if (game.started && (this.g.kioskBack?.canKnock || this.g.kioskBack?.canTalk)) {
+      pr.hidden = this.g.menuOpen;
+      pr.innerHTML = '<kbd>E</kbd>' + (this.g.kioskBack.canTalk ? 'Talk to the kiosk keeper' : 'Knock');
     } else if (game.started && nearDog()) {
       pr.hidden = this.g.menuOpen;
       pr.innerHTML = '<kbd>E</kbd>Pet ' + DOG_NAME;

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SKIN } from '#game/appearance-colours';
 import type { BoxPart } from '#game/box-part';
 import { allParts, type CastPerson, castParts, INK, refined, SKIN_SHADE } from '#game/cast/body';
-import { KIOSK_KEEPER_NIGHT, KioskKeeperId, keeperLookAt, kioskKeeper } from '#game/cast/kiosk-keeper';
+import { KIOSK_KEEPER_NIGHT, KioskSide, kioskKeeper, kioskSideAt } from '#game/cast/kiosk-keeper';
 
 const top = (parts: BoxPart[]) => Math.max(...parts.map(p => p[4] + p[1] / 2));
 const bottom = (parts: BoxPart[]) => Math.min(...parts.map(p => p[4] - p[1] / 2));
@@ -89,12 +89,12 @@ describe('the kiosk keeper', () => {
     expect(has(kioskKeeper(true).body.body, korvtang)).toBe(false);
   });
 
-  it('keeps her day side from dawn to 17:00, shuts for an hour, and keeps her night side from 18:00 through the night skip', () => {
-    const at = (hours: number[]) => hours.map(keeperLookAt);
-    expect(at([5, 10, 16.99])).toEqual([KioskKeeperId.DAY, KioskKeeperId.DAY, KioskKeeperId.DAY]);
-    expect(at([17, 17.99])).toEqual([null, null]);
+  it('keeps its day side from dawn to 17:00, shuts for an hour, and keeps her night side from 18:00 through the night skip', () => {
+    const at = (hours: number[]) => hours.map(kioskSideAt);
+    expect(at([5, 10, 16.99])).toEqual(Array(3).fill(KioskSide.DAY));
+    expect(at([17, 17.99])).toEqual([KioskSide.SHUT, KioskSide.SHUT]);
     // the hook gives the hour through the skip too: from 19:00 past midnight to 05:00
-    expect(at([18, 19, 23.5, 0, 4.99])).toEqual(Array(5).fill(KioskKeeperId.NIGHT));
+    expect(at([18, 19, 23.5, 0, 4.99])).toEqual(Array(5).fill(KioskSide.NIGHT));
   });
 
   it("is two looks of one person, each with a face and the grime's seed of the drafts'", () => {

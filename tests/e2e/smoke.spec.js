@@ -1064,15 +1064,19 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('with ?lab=kiosk-keeper, the keeper stands behind the kiosk hatch in her night look after dark', async ({
+  test('with ?lab=kiosk-keeper, the kiosk is shut at the front after dark, and a knock on its back opens her hatch', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
-    await page.goto('/play/?lab=kiosk-keeper&time=18.5&cycle=off');
+    // at the knock spot behind the kiosk (BACK_KNOCK_AT in src/game/kiosk-back-hatch.ts), facing its back wall
+    await page.goto('/play/?lab=kiosk-keeper&time=18.5&cycle=off&at=-13,23.7,3.14,0.1');
     await page.locator('#go').click();
     // null until her code has loaded: a failed import() only warns
-    await expect.poll(async () => (await state(page)).kioskKeeper?.look).toBe('kiosk-keeper-night');
+    await expect.poll(async () => (await state(page)).kioskKeeper?.shutterDown).toBe(1);
+    expect((await state(page)).kioskKeeper.look).toBeNull();
+    await page.keyboard.press('KeyE');
+    await expect.poll(async () => (await state(page)).kioskKeeper.backHatch).toBe(1);
     expect(errors).toEqual([]);
   });
 

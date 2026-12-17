@@ -119,17 +119,34 @@ export const KIOSK_HATCH = {
   counterTopM: 1.1,
   counterFrontZ: 1.55,
 } as const;
+/** The secret hatch in the kiosk's back wall (m; it faces -z): small, at her face, and a niche behind it she stands in
+ * on her night side (render/kiosk-keeper.ts). */
+export const KIOSK_BACK_HATCH = {
+  w: 0.7,
+  bottomM: 1.3,
+  topM: 1.95,
+  depthM: 0.6,
+} as const;
 const KIOSK_INSIDE = '#b9ad97'; // the booth's back wall: the kiosk's white, a shade in from the light
 
-// the kiosk's walls: one solid box, or with the hatch open (?lab=kiosk-keeper), a booth behind it for the keeper
+// the kiosk's walls: one solid box, or with the hatch open (?lab=kiosk-keeper), a booth behind it for the keeper and a
+// niche behind the secret hatch in the back wall
 function kioskWalls(open: boolean): BoxPart[] {
   const { w, d, heightM: h } = KIOSK,
     { w: hw, bottomM: lo, topM: hi, depthM: dz } = KIOSK_HATCH,
+    { w: bw, bottomM: blo, topM: bhi, depthM: bdz } = KIOSK_BACK_HATCH,
     front = d / 2 - dz / 2, // the middle of the boxes round the opening
-    jamb = (w - hw) / 2;
+    back = -d / 2 + bdz / 2, // and round the back one
+    jamb = (w - hw) / 2,
+    backJamb = (w - bw) / 2;
   if (!open) return [[w, h, d, 0, h / 2, 0, WHITE]];
   return [
-    [w, h, d - dz, 0, h / 2, -dz / 2, WHITE], // the kiosk behind the booth
+    [w, h, d - dz - bdz, 0, h / 2, (bdz - dz) / 2, WHITE], // the kiosk between the booth and the niche
+    [w, blo, bdz, 0, blo / 2, back, WHITE], // under the back hatch
+    [w, h - bhi, bdz, 0, (h + bhi) / 2, back, WHITE], // over it, where it slides up into
+    [backJamb, bhi - blo, bdz, -(bw + backJamb) / 2, (blo + bhi) / 2, back, WHITE],
+    [backJamb, bhi - blo, bdz, (bw + backJamb) / 2, (blo + bhi) / 2, back, WHITE],
+    [bw, bhi - blo, 0.02, 0, (blo + bhi) / 2, -d / 2 + bdz - 0.01, KIOSK_INSIDE],
     [w, lo, dz, 0, lo / 2, front, WHITE], // under the counter
     [w, h - hi, dz, 0, (h + hi) / 2, front, WHITE], // over the hatch
     [jamb, hi - lo, dz, -(hw + jamb) / 2, (lo + hi) / 2, front, WHITE],

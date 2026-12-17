@@ -10,6 +10,7 @@ import { command } from './command-args';
 import { type Commands, type Outcome, refuse } from './commands';
 import { fine, fmtKr, pay, type Wallet } from './economy';
 import { type Health, HP_MAX, wakeSpot, wrecked } from './health';
+import { KEEPER_NIGHT_LINE, type KioskBackHatch } from './kiosk-back-hatch';
 import type { Place, Places } from './places';
 import { carInReach, HOME, type PlayerState, standAt, stepOut, tooFastToGetOut } from './player';
 import type { Wanted } from './police';
@@ -52,6 +53,7 @@ export interface ActionsDeps {
   nearOwner(): boolean; // you stand on foot next to Plåt-Pelle
   talkToOwner(): void;
   nearDog(): boolean; // you stand on foot next to Bulten, Skroten's yard dog, and can pet him
+  readonly kioskBack: Pick<KioskBackHatch, 'canKnock' | 'canTalk' | 'knock'> | null; // the kiosk's secret back hatch (?lab=kiosk-keeper)
   petDog(): void;
   offerCar(c: Car): void; // Plåt-Pelle's price for a car on Skroten's lot
   collide(o: Point, r: number): unknown;
@@ -211,6 +213,12 @@ export class Actions {
       else openKiosk();
       return;
     }
+    const { kioskBack } = this.g;
+    if (kioskBack?.canTalk) {
+      this.g.toast(KEEPER_NIGHT_LINE, 3.5);
+      return;
+    }
+    if (kioskBack?.knock()) return;
     if (nearDog()) {
       petDog();
       return;
