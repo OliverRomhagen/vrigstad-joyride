@@ -3,15 +3,14 @@
 // them; until then the workbench builds them from its own data with this. Plain data and functions:
 // render/cast-mesh.ts turns a person into a mesh. Metres, feet at y = 0, the face looking along +z, as the drafts draw
 // them.
-import { SKIN } from '#game/appearance-colours';
+import { SKIN, SKIN_DARK } from '#game/appearance-colours';
 import type { BoxPart } from '#game/box-part';
 
 /** The ink's black, for eyes and small dark parts: cloth never goes this dark (DARK_FLOOR). */
 export const INK = '#1d1d1d';
 /** A hand and a nose, a shade darker than the face, so a hand stops reading as a loaf. */
 export const SKIN_SHADE = '#cf9f7c';
-/** A second skin tone, so the village isn't one complexion; skin varies per person, never per family. */
-export const SKIN_DARK = '#8d5a3b';
+/** The dark skin's hand and nose (SKIN_DARK, src/game/appearance-colours.ts); skin varies per person, never per family. */
 export const SKIN_DARK_SHADE = '#74482e';
 
 /** A box and its mirror image across x = 0: a pair of arms, of eyes, of shoes. */

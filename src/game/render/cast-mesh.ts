@@ -1,16 +1,8 @@
 // A drafted person (#game/cast/body.ts) as one mesh, with wear and dirt painted into its vertex colours: the builder
 // the game and the drafts' workbench share (#1520).
 import * as THREE from 'three';
-import { SKIN } from '#game/appearance-colours';
-import {
-  allParts,
-  type CastPerson,
-  castParts,
-  type Grime,
-  SKIN_DARK,
-  SKIN_DARK_SHADE,
-  SKIN_SHADE,
-} from '#game/cast/body';
+import { SKIN, SKIN_DARK } from '#game/appearance-colours';
+import { allParts, type CastPerson, castParts, type Grime, SKIN_DARK_SHADE, SKIN_SHADE } from '#game/cast/body';
 import { col } from '#world/three-legacy';
 import { INK_FLAG } from './ink-flag';
 import { boxGeo, paintMat } from './models';
