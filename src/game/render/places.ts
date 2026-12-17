@@ -6,7 +6,6 @@ import type { BoxPart } from '#game/box-part';
 import { type Door, KIOSK, type Places } from '#game/places';
 import { DOOR_FRAME_TOP_M, DOOR_FRAME_W_M, DOOR_H_M, DOOR_W_M, STOOP_W_M } from '#world/building-doors';
 import { PLINTH_TOP_M } from '#world/buildings';
-import { INK_FLAG } from './ink-flag';
 import {
   DOOR_FRAME_OUT_M,
   DOOR_LEAF_OUT_M,
@@ -15,7 +14,8 @@ import {
   STOOP_DROP_M,
   STOOP_OUT_M,
   STOOP_SINK_M,
-} from './world-meshes';
+} from './house-meshes';
+import { INK_FLAG } from './ink-flag';
 
 const SAFE_COLOUR = 0x4fd27a,
   KIOSK_COLOUR = 0xf2c230;

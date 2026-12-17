@@ -42,6 +42,7 @@ function menus(o: { hp?: number; treats?: number; kr?: number; side?: KioskSide;
     esc: t => t,
     toast: m => void calls.push('toast ' + m),
     scratch: () => void calls.push('scratch'),
+    potato: () => void calls.push('potato'),
     wallet,
     nearPlace: () => (o.atKiosk ? ({ kind: 'kiosk' } as Place) : null),
     get kioskSide() {
@@ -121,6 +122,13 @@ describe('the kiosk', () => {
     t.m.openKiosk();
     t.choose('triss');
     expect(t.calls).toEqual(['scratch']);
+  });
+
+  it('starts a round of het potatis', () => {
+    const t = menus();
+    t.m.openKiosk();
+    t.choose('potato');
+    expect(t.calls).toEqual(['potato']);
   });
 });
 
