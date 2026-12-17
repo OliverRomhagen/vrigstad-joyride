@@ -204,7 +204,7 @@ This is a direction, not a rewrite: code moves when it is touched for another re
 | Lint/format | Biome | #46 |
 | Wiki | SvelteKit, mdsvex, fully prerendered | `wiki/`; #375 |
 | Deploy | GitHub Actions ──► Pages | #45 |
-| Media | Cloudflare R2, served by a Worker | `server/media/`: the teaser, never committed; deployed by hand; #1571 |
+| Media | Cloudflare R2, served by a Worker | `server/media/`: the teaser and its gif, never committed; deployed by hand; #1571 |
 | Data pipeline | Python stdlib | unchanged; #60 for later options |
 
 ## Decisions

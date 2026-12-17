@@ -24,7 +24,7 @@ npm run data:report         # what the streetscape and street furniture rules in
 tools/fetch.sh              # re-download OSM + elevation (rarely needed; hits public APIs)
 ```
 
-Videos never go into the repo (`.gitignore` has `media/*.mp4`): the teaser is served from a Cloudflare R2 bucket by the Worker in `server/media/`, whose `wrangler.jsonc` has the commands to upload a new render and to deploy the Worker, by hand, with access to the maintainers' Cloudflare account.
+Videos and the teaser's gif never go into the repo (`.gitignore` has `media/*.mp4` and `media/*.gif`): the teaser and its gif are served from a Cloudflare R2 bucket by the Worker in `server/media/`, whose `wrangler.jsonc` has the commands to upload a new render and to deploy the Worker, by hand, with access to the maintainers' Cloudflare account.
 
 `npm run data` is only byte-exact on Linux x86-64, which is what CI checks the committed `data/vrigstad.json` against: on macOS the last bit of `math.cos` differs and some lines split into different pieces. To commit regenerated data from a Mac, run it in CI's Ubuntu: `docker run --rm --platform linux/amd64 -v "$PWD":/w -w /w ubuntu:24.04 sh -c "apt-get update -qq && apt-get install -y -qq python3 && python3 tools/process.py data/raw data/vrigstad.json"`.
 
