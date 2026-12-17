@@ -72,9 +72,9 @@ export interface ParsedWear {
 const isItem = (s: string): s is Item => (Object.values(Item) as string[]).includes(s);
 
 /**
- * Reads `raketen:3,dojorna:1`: an item and its tier, comma-separated, or an item alone, at the top tier. A tier is cut
- * to 1–MAX_TIER; an unknown item, a tier that isn't a number, or a second item for a slot already taken is left out,
- * and named in `problems`.
+ * Reads `raketen:3,dojorna:1`: an item and its tier, comma-separated, or an item alone, at the top tier; tier 0 takes
+ * it off. A tier is cut to MAX_TIER; an unknown item, a tier that isn't a number or is below 0, or a second item for a
+ * slot already taken is left out, and named in `problems`, as is an item worn at a tier that gives no move yet.
  */
 export function parseWear(value: string): ParsedWear {
   const worn = nothingWorn(),
@@ -93,8 +93,12 @@ export function parseWear(value: string): ParsedWear {
       problems.push(`"${entry}" needs a tier, 1 to ${MAX_TIER}`);
       continue;
     }
-    if (!Number.isFinite(tier)) {
+    if (!Number.isFinite(tier) || tier < 0) {
       problems.push(`"${entry}" needs a tier, 1 to ${MAX_TIER}`);
+      continue;
+    }
+    if (Math.round(tier) === 0) {
+      worn[name] = 0;
       continue;
     }
     const slot = ITEMS[name].slot,
@@ -104,7 +108,9 @@ export function parseWear(value: string): ParsedWear {
       continue;
     }
     taken.set(slot, name);
-    worn[name] = Math.max(1, Math.min(MAX_TIER, Math.round(tier)));
+    worn[name] = Math.min(MAX_TIER, Math.round(tier));
+    if (!ITEMS[name].moves.some(m => m.tier <= worn[name]))
+      problems.push(`${name} at tier ${worn[name]} gives nothing yet`);
   }
   return { worn, problems };
 }

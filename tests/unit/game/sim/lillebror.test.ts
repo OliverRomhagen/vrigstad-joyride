@@ -64,11 +64,12 @@ describe("EPA-lillebror's sneakers (#1538)", () => {
     expect(inAir.jump).toBe(true);
   });
 
-  it('lets a second Jump in a burst hop, with a rocket on his back to take off with', () => {
+  it('lets a second Jump in a burst hop at a run’s pace, with a rocket on his back to take off with', () => {
     const s = newLillebror();
     paceLillebror(s, DT, running(true), true);
     const again = running(true);
-    expect(paceLillebror(s, DT, again, true)).toBe(LILLEBROR.BURST_K); // still bursting
+    // the hop ends the burst: at its pace he'd fly through a car's body
+    expect(paceLillebror(s, DT, again, true)).toBe(1);
     expect(again.jump).toBe(true); // left for the hop
     expect(s.bursts).toBe(1);
   });

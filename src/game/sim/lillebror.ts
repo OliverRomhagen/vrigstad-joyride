@@ -122,18 +122,22 @@ export function settleLillebror(s: LillebrorState) {
  */
 export function paceLillebror(s: LillebrorState, dt: number, input: FootInput, hopsInBurst = false): number {
   const c = LILLEBROR;
+  let hops = false; // a press that ends a burst in a hop doesn't start the next burst
   if (s.burstS > 0) {
     s.burstS = Math.max(0, s.burstS - dt);
     s.sinceBurstS = 0;
     // no hop in a burst: at its pace a jump would carry him through a car's body. With a rocket on his back
-    // (`hopsInBurst`, ?lab=powers) a second press hops, so the rocket can take off from a run; in the air the press is
-    // left for the rocket's boost, as a hop can't start there anyway
-    if (input.standing && !hopsInBurst) input.jump = false;
+    // (`hopsInBurst`, ?lab=powers) a second press hops and ends the burst, so the rocket takes off from a run at a
+    // run's pace; in the air the press is left for the rocket's boost, as a hop can't start there anyway
+    hops = input.standing && input.jump && hopsInBurst;
+    if (hops) s.burstS = 0;
+    else if (input.standing) input.jump = false;
   } else {
     s.sinceBurstS += dt;
     if (s.wall === WallRun.NONE) s.charges = Math.min(c.CHARGES, s.charges + dt / c.RECHARGE_S); // between bursts, not during one
   }
   if (
+    !hops &&
     input.jump &&
     input.run &&
     input.push >= c.PUSH_MIN &&

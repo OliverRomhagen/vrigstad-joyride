@@ -10,15 +10,19 @@ describe('parseWear', () => {
     expect(parseWear('armbandet').worn[Item.ARMBANDET]).toBe(MAX_TIER);
   });
 
-  it('cuts a tier to 1–3', () => {
+  it('cuts a tier to 3, and takes an item off at 0', () => {
     expect(parseWear('dojorna:7').worn[Item.DOJORNA]).toBe(MAX_TIER);
-    expect(parseWear('dojorna:0').worn[Item.DOJORNA]).toBe(1);
+    expect(parseWear('dojorna:3,dojorna:0')).toEqual({ worn: nothingWorn(), problems: [] });
+  });
+
+  it('says when an item is worn at a tier that gives nothing yet', () => {
+    expect(parseWear('armbandet:1').problems).toEqual(['armbandet at tier 1 gives nothing yet']);
   });
 
   it('leaves out what it cannot use, and names it', () => {
-    const { worn, problems } = parseWear('handskar:2, raketen:abc, raketen:, dojorna:2');
+    const { worn, problems } = parseWear('handskar:2, raketen:abc, raketen:, raketen:-1, dojorna:2');
     expect(worn).toEqual(wearing({ dojorna: 2 }));
-    expect(problems).toHaveLength(3);
+    expect(problems).toHaveLength(4);
   });
 });
 
