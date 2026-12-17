@@ -34,6 +34,21 @@ describe('Roofs', () => {
     expect(roofs.topAt(5, 5)).toBe(-Infinity);
   });
 
+  it("follows a house the builder moves, reshapes or adds, once it's given the new roof", () => {
+    const { index, roofs } = build(),
+      moved = { p: square(40, 0, 10), h: 7, k: BuildingKind.OTHER };
+    index.replaceFootprint(0, moved.p);
+    roofs.setRoof(0, moved);
+    expect(roofs.topAt(5, 5)).toBe(-Infinity); // where it stood
+    expect(roofs.topAt(45, 5)).toBe(7);
+    expect(roofs.edgeNear(50.3, 5, 0.55, edge())?.y).toBe(7);
+    const added = { p: square(60, 0, 10), h: 4, k: BuildingKind.OTHER },
+      at = index.addFootprint(added.p);
+    expect(roofs.topAt(65, 5)).toBe(-Infinity); // no roof until it's given one
+    roofs.setRoof(at, added);
+    expect(roofs.topAt(65, 5)).toBe(4);
+  });
+
   it('finds the roof edge beside you, with the way into the house', () => {
     const { roofs } = build();
     const e = roofs.edgeNear(10.3, 5, 0.55, edge());

@@ -1,5 +1,5 @@
 import { BUILDING_CELL_M, type BuildingIndex, forEachBuilding, nearestOnOutline, type PointXZ } from './buildings';
-import type { WorldData } from './data';
+import type { Building, WorldData } from './data';
 import type { Heightfield } from './heightfield';
 import { pointInPolygon } from './polygon';
 
@@ -32,7 +32,8 @@ const _v: PointXZ = { x: 0, z: 0 },
  * The buildings' roofs as something to stand on (#1526): how high the roof over a point is, the edge to pull yourself up by,
  * and which walls are under your feet, so you walk over them. Heights are the terrain's, as the building meshes are drawn
  * (forEachBuilding), so you stand on the roof you see. Only the buildings in `data` have roofs: the footprints added after
- * them (the kiosk) and those that stopped colliding (Skroten's workshop) have none.
+ * them (the kiosk) and those that stopped colliding (Skroten's workshop) have none, until `setRoof` gives one its roof, as
+ * the builder's preview does for a house it moves, reshapes or adds.
  */
 export class Roofs {
   /** each building's roof height at a point inside it, by its index in `data.b`, which is its footprint's in `index` */
@@ -41,11 +42,18 @@ export class Roofs {
 
   constructor(
     data: WorldData,
-    heightfield: Pick<Heightfield, 'heightAt'>,
+    private readonly heightfield: Pick<Heightfield, 'heightAt'>,
     private readonly index: Pick<BuildingIndex, 'footprints' | 'grid'>,
   ) {
     forEachBuilding(data, heightfield, ({ yAt }) => {
       this.heightAt.push(yAt);
+    });
+  }
+
+  /** Gives the footprint at `index` the roof of `building`: one the builder moved, reshaped or added (#779). */
+  setRoof(index: number, building: Building) {
+    forEachBuilding({ b: [building] }, this.heightfield, ({ yAt }) => {
+      this.heightAt[index] = yAt;
     });
   }
 
