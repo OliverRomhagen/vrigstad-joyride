@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { registerBuilderCommands } from '#game/builder';
 import { BUILT_IN_MACROS } from '#game/built-in-macros';
 import { type Call, Commands, REFUSAL, reloading, splitLines } from '#game/commands';
 import { makeClock, makePace, registerDayCommands } from '#game/day-cycle';
@@ -7,6 +8,7 @@ import { MACRO_REFUSAL, type MacroStorage, Macros } from '#game/macros';
 import { Places } from '#game/places';
 import { type PoliceCar, Wanted } from '#game/police';
 import { registerUrlCommand } from '#game/url-commands';
+import { makeWorld } from '../world/fixture';
 
 /** A storage that keeps what is written, as localStorage does. */
 function memory(initial: Record<string, string> = {}): MacroStorage & { data: Record<string, string> } {
@@ -246,6 +248,12 @@ describe('built-in macros', () => {
       lyingLow: false,
       god: false,
     }).registerCommands(commands);
+    registerBuilderCommands(commands, {
+      base: makeWorld(),
+      caller: () => ({ x: 0, z: 0 }),
+      save: async () => {},
+      toggleMode: on => (on ? 'Build mode on.' : 'Build mode off.'),
+    });
     let loaded: string | undefined;
     registerUrlCommand(commands, {
       search: () => '?dev',
