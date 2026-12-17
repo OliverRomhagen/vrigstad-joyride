@@ -549,7 +549,20 @@ export class GameLoop {
   // through the style when it's on, so pausing keeps the look
   private draw() {
     const { scene, camera, renderer } = this.g;
-    if (this.style) this.style.render(scene, camera);
-    else renderer.render(scene, camera);
+    if (this.style) {
+      this.style.render(scene, camera);
+      return;
+    }
+    // the scene's matrices before three's render, timed as the walk as the style times them, so `render` holds the same
+    // work with the style on or off and two readings compare
+    const autoUpdate = scene.matrixWorldAutoUpdate;
+    if (autoUpdate) scene.updateMatrixWorld();
+    this.lap(PerfSection.SCENE_WALK);
+    try {
+      scene.matrixWorldAutoUpdate = false;
+      renderer.render(scene, camera);
+    } finally {
+      scene.matrixWorldAutoUpdate = autoUpdate;
+    }
   }
 }
