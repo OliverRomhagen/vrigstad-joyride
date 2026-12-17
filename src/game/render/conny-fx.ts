@@ -50,9 +50,10 @@ interface Fading {
 }
 
 // `always`: drawn over what stands in front, as a guide that must show even where the ground slopes up through it
-const flatRing = (inner: number, colour: string, opacity: number, always = false) => {
+const ringGeo = (inner: number) => new THREE.RingGeometry(inner, 1, 48).rotateX(-Math.PI / 2);
+const flatRing = (geo: THREE.BufferGeometry, colour: string, opacity: number, always = false) => {
   const mesh = new THREE.Mesh(
-    new THREE.RingGeometry(inner, 1, 48).rotateX(-Math.PI / 2),
+    geo,
     new THREE.MeshBasicMaterial({
       color: col(colour),
       transparent: true,
@@ -72,7 +73,7 @@ export class ConnyFx {
   private nextPuff = 0;
   private readonly word: Fading;
   private readonly wordFromY = { y: 0 };
-  private readonly ring = flatRing(0.93, GAS, RING_OPACITY, true);
+  private readonly ring = flatRing(ringGeo(0.93), GAS, RING_OPACITY, true);
   private readonly waves: (Fading & { r: number; delayS: number })[] = [];
   private readonly stars: (Fading & { vx: number; vy: number; vz: number; spin: number })[] = [];
 
@@ -97,14 +98,19 @@ export class ConnyFx {
     g.scene.add(word);
     this.word = { mesh: word, leftS: 0 };
     g.scene.add(this.ring);
+    const waveGeo = ringGeo(0.86);
     for (let i = 0; i < WAVES; i++) {
-      const mesh = flatRing(0.86, WAVE_GAS, WAVE_OPACITY);
+      const mesh = flatRing(waveGeo, WAVE_GAS, WAVE_OPACITY);
       g.scene.add(mesh);
       this.waves.push({ mesh, leftS: 0, r: 0, delayS: 0 });
     }
-    const starMat = new THREE.SpriteMaterial({ map: starTexture(), transparent: true, depthWrite: false });
+    const star = starTexture();
     for (let i = 0; i < STARS; i++) {
-      const mesh = new THREE.Sprite(starMat.clone()); // each fades and spins on its own
+      // a material each, as each fades and spins on its own; out of the tone mapping and the fog, so the yellow stays as bright
+      // as it's drawn, as the sun's disc does
+      const mesh = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: star, transparent: true, depthWrite: false, fog: false, toneMapped: false }),
+      );
       mesh.visible = false;
       mesh.renderOrder = 1;
       g.scene.add(mesh);
