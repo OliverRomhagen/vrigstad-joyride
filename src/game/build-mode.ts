@@ -426,21 +426,25 @@ export class BuildMode {
     this.d.redraw();
   }
 
-  /** Puts the ghost of what Add would add where the last aimed ray meets the ground, on the half-metre grid. */
-  private moveGhost() {
+  /**
+   * Puts the ghost of what Add would add where the last aimed ray meets the ground, on the half-metre grid. False when
+   * the ray misses the ground, which leaves the ghost where it was
+   */
+  private moveGhost(): boolean {
     const g = this.groundHit(this.ray.ray);
-    if (!g) return;
+    if (!g) return false; // the ray misses the ground: above the horizon
     const x = snap(g.x);
     const z = snap(g.z);
     const choice = this.ui.kind.value;
     // most pointer moves stay in the same half-metre step: the ghost and its grid only change when the step or kind does
     const was = this.ghostAt;
-    if (was && was.x === x && was.z === z && was.kind === choice) return;
+    if (was && was.x === x && was.z === z && was.kind === choice) return true;
     this.ghostAt = { x, z, kind: choice };
     const kind = Object.hasOwn(KINDS, choice) ? KINDS[choice] : undefined;
     if (kind) this.ghost.show(footprintRect(x, z, kind.w, kind.d), kind.h, x, z, this.d.groundAt);
     else this.ghost.show(footprintRect(x, z, 1, 1), FURNITURE_GLOW_M, x, z, this.d.groundAt); // a bench, lamp or bin
     this.d.redraw();
+    return true;
   }
 
   /** Puts down what is being placed, where its ghost stands, and stops placing. */
@@ -477,7 +481,8 @@ export class BuildMode {
       this.select({ index: here, key: keys[here], building: buildings[here] });
       return;
     }
-    const edit: BuildingEdit = { op: BuildingEditOp.ADD, at, ...kind, colour: undefined, note: 'builder add' };
+    const { w, d, h } = kind; // not its menu label, which is no part of the edit
+    const edit: BuildingEdit = { op: BuildingEditOp.ADD, at, w, d, h, colour: undefined, note: 'builder add' };
     this.pending = mergePendingEdit(this.pending, edit);
     this.housesDirty();
     this.select({
@@ -723,8 +728,7 @@ export class BuildMode {
       }
       // a click puts the new one down where it was pressed
       this.aim(e.clientX, e.clientY);
-      this.moveGhost();
-      this.placeHere();
+      if (this.moveGhost()) this.placeHere(); // not above the horizon, where the ghost couldn't follow
       return;
     }
     if (e.button !== 0 || this.saving) return; // a pick could start a drag, an edit the save would then empty away
@@ -822,8 +826,7 @@ export class BuildMode {
       if (e.type === 'pointerup' && this.placing && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < TAP_SLOP_PX) {
         this.look = null;
         this.aim(e.clientX, e.clientY);
-        this.moveGhost();
-        this.placeHere();
+        if (this.moveGhost()) this.placeHere(); // not above the horizon, where the ghost couldn't follow
         return;
       }
     }
@@ -932,8 +935,7 @@ export class BuildMode {
       // for the keyboard: puts it down at the crosshair, in the middle of the screen
       e.preventDefault();
       this.aim();
-      this.moveGhost();
-      this.placeHere();
+      if (this.moveGhost()) this.placeHere(); // not above the horizon, where the ghost couldn't follow
     } else if (e.code === 'KeyF') {
       e.preventDefault();
       this.aim();

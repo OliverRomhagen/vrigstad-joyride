@@ -789,6 +789,12 @@ function chunkOf(b: Building) {
 const fixedPaint = (b: Building): HousePaint | null =>
   b.k ? { wall: b.k === 2 ? '#9c3a2c' : '#efece3', roof: b.k === 2 ? '#a8573f' : '#3f4447' } : null;
 
+/** A house's front-door roll where it stands now: the same roll world/building-doors.ts takes from its shape's centre. */
+function homeDoorRoll(b: Building): number {
+  const { x0, x1, z0, z1 } = polygonBounds(b.p);
+  return doorRoll({ centre: { x: (x0 + x1) / 2, z: (z0 + z1) / 2 } });
+}
+
 /**
  * The houses as meshes, one set per chunk of the world (world/chunks.ts): shells, window skins and board seams. The
  * first draw and a redraw after a change are the same code, run for every chunk or for the chunks a change touches.
@@ -797,12 +803,6 @@ const fixedPaint = (b: Building): HousePaint | null =>
  * again and rolls nothing. The meshes are added to `scene`; the textures and materials are shared by every chunk and
  * stay, but a chunk's geometry is freed when it's redrawn.
  */
-/** A house's front-door roll where it stands now: the same roll world/building-doors.ts takes from its shape's centre. */
-function homeDoorRoll(b: Building): number {
-  const { x0, x1, z0, z1 } = polygonBounds(b.p);
-  return doorRoll({ centre: { x: (x0 + x1) / 2, z: (z0 + z1) / 2 } });
-}
-
 export class HouseMeshes {
   /** each house's colours by its index in the building list, as rolled or hashed at load, or when it was added */
   readonly paintByIndex: HousePaint[];
