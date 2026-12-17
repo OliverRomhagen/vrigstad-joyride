@@ -43,6 +43,9 @@ const FOV_TOP_ADD_DEG = 12; // at top speed the view is about 70°
 const FOV_K = 3; // 1/s: how fast the view angle follows the speed, so a crash or getting out doesn't snap it: 90% in about 0.75 s
 const RISE_K = 5; // 1/s: how fast the camera follows a new height under your feet (a car's roof, #451): 90% in about 0.45 s
 const HOP_FOLLOW = 0.3; // share of a hop's height the camera lifts with: some life in a jump, without the view bobbing
+// above this over what you stand on, the camera follows all of the rest (#1531): a hop, even Conny's 1.1 m, only lifts it a
+// share, but a hover, a fart boost or a run up a wall would otherwise carry you out of the top of the picture
+const HOP_HIGH_M = 1.2;
 
 /** What the camera reads from the rest of the game. The getters are read every frame. */
 export interface CameraRigDeps {
@@ -136,15 +139,19 @@ export class CameraRig {
   /**
    * Follows T, the player or the car they drive; `now` is the frame's time (ms), for the clouds. On foot, `floor` is how high
    * what you stand on is (a car's roof, #451) and `y` how high you are: the camera eases up and down after the floor, rather
-   * than jumping a metre and a half in a frame as you climb up or step off, and lifts with a share of each hop.
+   * than jumping a metre and a half in a frame as you climb up or step off, and lifts with a share of each hop, and all
+   * of any height above HOP_HIGH_M.
    */
   update(T: Point & { readonly floor?: number; readonly y?: number }, now: number, dt: number) {
     const jolt = this.joltNow;
     jolt.x = jolt.y = jolt.z = 0;
     const { camera, sun, skyDome, game, view, groundAt, heightAt: hAt, rnd: dmgRnd } = this.g,
       floor = T.floor ?? 0,
-      hop = this.g.calmMotion.matches ? 0 : Math.max(0, (T.y ?? 0) - floor); // reduced motion: hops don't move the view
-    this.rise += (floor + HOP_FOLLOW * hop - this.rise) * (1 - Math.exp(-RISE_K * dt));
+      above = Math.max(0, (T.y ?? 0) - floor),
+      // reduced motion: hops don't move the view; high up, it follows still, eased, so you stay in the picture
+      hop =
+        (this.g.calmMotion.matches ? 0 : HOP_FOLLOW * Math.min(above, HOP_HIGH_M)) + Math.max(0, above - HOP_HIGH_M);
+    this.rise += (floor + hop - this.rise) * (1 - Math.exp(-RISE_K * dt));
     let dist: number,
       lookY = 1.5, // m over the ground the camera aims at
       ty = groundAt(T.x, T.z) + this.rise;
