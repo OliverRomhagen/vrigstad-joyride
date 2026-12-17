@@ -1019,7 +1019,7 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('KeyE');
     await expect(page.locator('#kmenu')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('game-kiosk-menu.png') });
-    await page.keyboard.press('Digit2');
+    await page.keyboard.press('Digit3');
     await expect(page.locator('#kmenu')).toBeHidden();
     // the count is in the menu's Play tab (#1471)
     await page.keyboard.press('Escape');
@@ -1038,7 +1038,7 @@ test.describe('game (index.html)', () => {
 
     await page.keyboard.press('KeyE'); // food: at full health the kiosk won't sell it, and health stays full
     await expect(page.locator('#kmenu')).toBeVisible();
-    await page.keyboard.press('Digit3');
+    await page.keyboard.press('Digit4');
     await expect(page.locator('#kmenu')).toBeHidden();
     await expect(page.locator('#toast')).toContainText('mätt');
     expect(await state(page)).toMatchObject({ hp: 100, kr: 195 }); // and it costs nothing

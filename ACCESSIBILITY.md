@@ -1,0 +1,52 @@
+# Accessibility
+
+Vrigstad Joyride is a 3D driving game in the browser, so some barriers come with the genre: the world is drawn on a canvas, and driving takes steering and timing. We want the parts around it (menus, the HUD, settings, the wiki) to work for as many players as we can, and we treat a barrier as a bug.
+
+This page says what works today, what doesn't, and how to report a barrier. It is kept short on purpose: it lists only what the code does now. Change it in the same PR as the change that makes it untrue.
+
+## For players
+
+### What works today
+
+- **Keyboard and mouse** play the whole game (the keys are in the [README](README.md#play)). The menus and the pause menu can be used with the keyboard.
+- **Touch** has a stick and buttons on any touch screen.
+- **Reduced motion.** With `prefers-reduced-motion: reduce` set in your system, the stars' blink, the health beat and the win toast stop, a win throws no confetti, and the camera shake on a crash, the car camera's widening with speed and the adopt heart stay still. The film grain's motion does too, in the lab (`?lab=grain`).
+- **Look controls** in the pause menu: look speed and inverting the look.
+- **Screen readers** get labels on the game view, the minimap, the health and car damage meters, the dialogs (pause, garage, map, console) and the kiosk menu, and a change in the kiosk menu while it is open is announced. The weapon wheel's name is announced too, in the lab (`?lab=pickadoll`).
+- **Hover styles** apply only to pointers that hover in most of the HUD.
+
+### Known limitations
+
+- **The game view isn't readable by a screen reader.** The world, the cars and the people are drawn on a canvas. Driving and the chase are visual.
+- **The map can't be panned or given a waypoint from the keyboard.** Both take a pointer (dragging, and tapping a spot); only its zoom buttons, Centre on me and its close button work from the keyboard.
+- **Opening a menu on the menu plate (the kiosk, cats, pets, Skroten) probably isn't announced:** the menu is written while it is still hidden, and screen readers usually skip that.
+- **The garage and map dialogs don't take focus** when they open, and aren't marked as modal, so a screen reader can wander out of them.
+- **On a touch screen you can't open the map or go back to Torget when stuck:** only the M and R keys do. The garage's car turns only by dragging, and the map's buttons are smaller than 44 px.
+- **Keys can't be remapped yet**, and there is **no gamepad support**. The keys are fixed, and some actions (such as steering and braking at once) need several keys together.
+- **Reduced motion follows only your system's setting;** there is no switch in the game. Some motion ignores it: the camera keeps circling the village behind the title screen, the police cars' light bars and the minimap's police dots still blink, and the red flash on a hit still shows.
+- **Some buttons stay lit on a touch screen after a tap:** the kiosk menu, Start and the 3D map page's tools.
+- **Text size can't be changed in the game, and the game page blocks zoom:** pinch-zoom on phones, and ctrl/⌘ with the wheel or + and − on a computer. Some text is small on a phone, and some is 11 px at any size: the "near …" line under the street sign, and on a wide screen the garage sign's second line.
+- **Colour carries meaning in places**, and not every such place has a second cue (a shape or a word) yet.
+- **Messages aren't read out:** no toast is announced, and the wanted level can't be read at all, as its plate says only "Wanted level" whatever the level ([#884](https://github.com/OliverRomhagen/vrigstad-joyride/issues/884)).
+- **Swedish buttons are read with an English voice** ("Ångra", "Kliv ur", "Spara"), as the page is marked as English.
+- **It needs WebGL**, and a phone or computer that can draw a 3D world. On a slow device the frame rate drops.
+- We haven't tested with every screen reader, browser or assistive device. What is listed above as working was checked in the code, not by people who rely on these tools. If you do, we would like to hear what you find.
+
+### Report a barrier
+
+Open an issue at https://github.com/OliverRomhagen/vrigstad-joyride/issues and add the `accessibility` label if you can (if you can't, we add it). Say what you tried to do, what stopped you, and your browser, device and any assistive technology. You don't need to know the cause. We read them all.
+
+## For contributors
+
+A change that adds something a person sees, hears or touches should keep to these:
+
+- **Everything the HUD or a menu offers works from the keyboard and by touch.** Don't require two simultaneous presses or rapid tapping for something outside moving and driving (sprinting is Shift and a move key).
+- **Motion respects `prefers-reduced-motion`.** CSS animations and transitions go inside `@media (prefers-reduced-motion: no-preference)`; code that moves something by itself checks `matchMedia('(prefers-reduced-motion: reduce)')` (see "UI and motion" in [AGENTS.md](AGENTS.md)). Nothing flashes more than three times a second.
+- **Colour is never the only cue.** Text has at least a 4.5:1 contrast with its background, and other HUD parts 3:1, measured over the brightest scene a see-through plate can sit over (a bright sky).
+- **New text isn't smaller than 12 px** on screen (some existing text still is; see Known limitations).
+- **Touch targets are at least 44 px**, and **a drag has a tap or key alternative**, outside driving and looking.
+- **A dialog takes focus when it opens, is marked `aria-modal`, and gives focus back when it closes.**
+- **DOM controls are real `<button>`s with a `type`**, meters have `role="meter"` and `aria-value*`, decorative elements are `aria-hidden`, and a message that matters goes in an `aria-live` region that is shown before it is written to. Swedish text in the UI is marked `lang="sv"`.
+- **A new setting** goes in `src/game/settings.svelte.ts`, so it shows in the pause menu and is saved.
+
+The `accessibility-specialist` agent ([.claude/agents/accessibility-specialist.md](.claude/agents/accessibility-specialist.md)) reviews a change against these. The standards behind them are [WCAG 2.1](https://www.w3.org/TR/WCAG21/) for the HUD and menus and the [Game Accessibility Guidelines](https://gameaccessibilityguidelines.com/) for play.

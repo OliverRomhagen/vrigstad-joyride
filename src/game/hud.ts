@@ -137,6 +137,42 @@ export class Hud {
     this.g.$('clock').textContent = clockText(minute / 60);
   }
 
+  /** Het potatis's plate while a round runs: everyone's name, the one holding the potato lit, the one you aim it at
+   * underlined, those who are out struck through. */
+  drawPotato(
+    names: readonly string[],
+    holder: number,
+    aimedAt: number,
+    aliveByPlayer: readonly boolean[],
+    playing: boolean,
+  ) {
+    const el = this.g.$('potato');
+    el.hidden = !playing;
+    if (!playing) return;
+    const doc = el.ownerDocument;
+    const row = doc.createElement('span');
+    row.className = 'who';
+    names.forEach((name, i) => {
+      const n = doc.createElement('span');
+      n.textContent = name;
+      // the look says who has it, who you aim at and who is out; the hidden words say it to a screen reader
+      const state = i === holder ? 'has' : i === aimedAt ? 'aim' : aliveByPlayer[i] ? '' : 'out';
+      if (state) {
+        n.className = state;
+        const said = doc.createElement('span');
+        said.className = 'sr';
+        said.textContent = state === 'has' ? ' (has it)' : state === 'aim' ? ' (aimed at)' : ' (out)';
+        n.append(said);
+      }
+      row.append(n);
+    });
+    const head = doc.createElement('b');
+    head.textContent = 'Het potatis';
+    const stay = doc.createElement('small');
+    stay.textContent = 'Stay at the kiosk';
+    el.replaceChildren(head, row, stay);
+  }
+
   /** The title card (Gripen!, Däckad!); it replaces any line from the same moment. The caller times it. */
   showTitleCard(title: string, msg: string) {
     const { $ } = this.g;
