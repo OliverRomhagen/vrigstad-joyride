@@ -84,10 +84,11 @@ export interface GameLoopDeps {
   // drawing: once a frame, in this order
   drawCarAt(c: Car, at: Readonly<Pose>): void; // puts the car's meshes at a pose between two steps
   updatePlaces(dt: number): void; // spins the places' gems
-  updateDriftFx(c: Car | null, at: Readonly<Pose>): void; // at: where c is drawn
+  updateDriftFx(dt: number, c: Car | null, at: Readonly<Pose>): void; // at: where c is drawn
   updateLights(): void; // the street lamps and the lit windows, for the time of day: before the cars, whose lamps follow the same dark
   updateVehicles(T: Point, dt: number): void;
   updateSmoke(dt: number, T: Point): void;
+  updatePuffs(dt: number): void; // ages the smoke puffs, after the drift and the bonnet smoke above have made this frame's puffs
   updateBanknotes(dt: number): void; // from låt det regna and a big trisslott win
   updateConfetti(dt: number): void; // from a trisslott win
   updateRagdolls(dt: number): void; // the ragdolls, which have their own fixed step, and ?lab=pickadoll's weapons
@@ -495,10 +496,11 @@ export class GameLoop {
     this.lap(PerfSection.EFFECTS);
     g.updateLights();
     this.lap(PerfSection.LIGHTS);
-    g.updateDriftFx(game.inCar ? game.pcar : null, at); // at: your car as drawn, from above
+    g.updateDriftFx(dt, game.inCar ? game.pcar : null, at); // at: your car as drawn, from above
     g.updateVehicles(T, dt);
     this.lap(PerfSection.CAR_MESHES);
     g.updateSmoke(dt, T);
+    g.updatePuffs(dt);
     g.updateBanknotes(dt);
     g.updateConfetti(dt);
     this.lap(PerfSection.EFFECTS);
