@@ -145,6 +145,7 @@ interface ChunkDraw {
 function houseDrawing(
   heightfield: Heightfield,
   paintByIndex: readonly HousePaint[],
+  doorRollByIndex: readonly number[],
   {
     maxAnisotropy,
     skip = [],
@@ -384,7 +385,14 @@ function houseDrawing(
     }
   };
   // `lights` is true only for the first draw: the lit panes and their cones are one mesh for the village, made once
-  const details = (shape: BuildingShape, emit: EmitVertex, skins: Skins, frames: number[], lights: boolean) => {
+  const details = (
+    shape: BuildingShape,
+    emit: EmitVertex,
+    skins: Skins,
+    frames: number[],
+    lights: boolean,
+    roll: number,
+  ) => {
     if (!trimmed(shape)) {
       if (boarded(shape)) untrimmedSeams(skins, shape);
       return;
@@ -401,13 +409,13 @@ function houseDrawing(
       return [(wind * (q.z - p.z)) / l, (-wind * (q.x - p.x)) / l];
     };
     const seamStarts = boarded(shape) ? boardStarts(ring) : null;
-    // the front door (world/building-doors.ts, which the shop signs keep clear of), and a roll for its colour; none on
-    // a safehouse, whose door the game draws itself (render/places.ts)
-    const roll = doorRoll(shape),
-      door =
-        streetAt && !noDoorAt.some(s => inPoly(b.p as number[], s.x, s.z))
-          ? frontDoor(shape, streetAt(shape.centre.x, shape.centre.z), roll)
-          : null;
+    // the front door (world/building-doors.ts, which the shop signs keep clear of), with the roll for its place and colour
+    // kept from where the house was first drawn (HouseMeshes); none on a safehouse, whose door the game draws itself
+    // (render/places.ts)
+    const door =
+      streetAt && !noDoorAt.some(s => inPoly(b.p as number[], s.x, s.z))
+        ? frontDoor(shape, streetAt(shape.centre.x, shape.centre.z), roll)
+        : null;
     for (let i = 0; i < m; i++) {
       const a = ring[i],
         d = ring[(i + 1) % m],
@@ -714,7 +722,7 @@ function houseDrawing(
     const shells = new PaintedBuildingShells({ b: buildings as Building[] }, heightfield, {
       material: shellMaterial,
       colours,
-      extra: (shape, emit) => details(shape, emit, skins, frames, lights),
+      extra: (shape, emit, index) => details(shape, emit, skins, frames, lights, doorRollByIndex[index]),
       wallDrop,
       indices,
     }).meshes;
@@ -789,9 +797,20 @@ const fixedPaint = (b: Building): HousePaint | null =>
  * again and rolls nothing. The meshes are added to `scene`; the textures and materials are shared by every chunk and
  * stay, but a chunk's geometry is freed when it's redrawn.
  */
+/** A house's front-door roll where it stands now: the same roll world/building-doors.ts takes from its shape's centre. */
+function homeDoorRoll(b: Building): number {
+  const { x0, x1, z0, z1 } = polygonBounds(b.p);
+  return doorRoll({ centre: { x: (x0 + x1) / 2, z: (z0 + z1) / 2 } });
+}
+
 export class HouseMeshes {
   /** each house's colours by its index in the building list, as rolled or hashed at load, or when it was added */
   readonly paintByIndex: HousePaint[];
+  /**
+   * each house's front-door roll by index, from where it stood when first drawn: a house moved in the builder keeps its
+   * door's place and colour instead of rolling a new one at every step
+   */
+  private readonly doorRollByIndex: number[];
   /** the key of the chunk each house is drawn in, by its index */
   readonly chunkByIndex: string[] = [];
   /** a chunk's objects in the scene: a redraw replaces them, so one that is the same object as before wasn't redrawn */
@@ -824,7 +843,8 @@ export class HouseMeshes {
             }),
     );
     // houseDrawing reads the colours from this very array, so a house added later can have its entry pushed
-    this.draw = houseDrawing(heightfield, this.paintByIndex, drawOptions);
+    this.doorRollByIndex = buildings.map(homeDoorRoll);
+    this.draw = houseDrawing(heightfield, this.paintByIndex, this.doorRollByIndex, drawOptions);
     this.drawn = buildings.map(lookOf);
     buildings.forEach((b, i) => {
       this.join(i, chunkOf(b));
@@ -855,13 +875,16 @@ export class HouseMeshes {
       stale.add(this.chunkByIndex[i]);
     }
     this.drawn.length = Math.min(this.drawn.length, buildings.length);
-    this.paintByIndex.length = this.chunkByIndex.length = this.drawn.length;
+    this.paintByIndex.length = this.doorRollByIndex.length = this.chunkByIndex.length = this.drawn.length;
     buildings.forEach((b, i) => {
       const was = this.drawn[i];
       if (was && sameLook(was, b)) return;
       changed.push(i);
       if (was) stale.add(this.chunkByIndex[i]);
-      else this.paintByIndex[i] = fixedPaint(b) ?? hashedPaint(b, keys[i]);
+      else {
+        this.paintByIndex[i] = fixedPaint(b) ?? hashedPaint(b, keys[i]);
+        this.doorRollByIndex[i] = homeDoorRoll(b);
+      }
       const key = chunkOf(b);
       if (this.chunkByIndex[i] !== key) this.join(i, key);
       stale.add(key);

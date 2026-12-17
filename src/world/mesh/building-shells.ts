@@ -104,7 +104,7 @@ export interface PaintedShellOptions {
   /** only the buildings at these indices of `data.b`, in this order (a chunk's, to redraw it); every building by default */
   indices?: readonly number[];
   /** called after each building's shell, to add triangles to its chunk's mesh (a chimney) or build details of its own */
-  extra?: (shape: BuildingShape, emit: EmitVertex) => void;
+  extra?: (shape: BuildingShape, emit: EmitVertex, index: number) => void;
   /**
    * how far below the roof's edge a building's walls stop (m), for a caller whose `extra` closes the gap with eaves of its
    * own: the roof then meets only the eave along its edge, not the wall too, so no crease is left under the eave's top
@@ -146,7 +146,7 @@ export class PaintedBuildingShells {
           },
           wallDrop?.(shape),
         );
-        extra?.(shape, emit);
+        extra?.(shape, emit, index);
       },
       indices,
     );
