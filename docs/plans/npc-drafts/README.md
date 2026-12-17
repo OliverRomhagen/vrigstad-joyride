@@ -224,6 +224,25 @@ Whether Bulten gets the ink outline in the game is a choice for every animal at 
 ![Plåt-Pelle and Bulten, today and the draft](skroten-pair.png)
 ![The draft pair, close up](skroten-draft.png)
 
+### Kikar-Kerstin
+
+The street's witness ([#1606](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1606)): a pensioner in a mint
+housecoat and curlers who watches her street through binoculars, the hall phone clamped at her ear, and calls the
+police on what she sees. Not in Pigga Pensionärer: she left them for her window. Who she is and her lines are in
+[kikar-kerstin.md](kikar-kerstin.md).
+
+![Kikar-Kerstin](kikar-kerstin.png)
+![Kikar-Kerstin holding a weapon](kikar-kerstin-holding.png)
+
+### Pizza-Patrik and Megaslice
+
+The pizza war's rival ([#333](https://github.com/OliverRomhagen/vrigstad-joyride/issues/333)), made up: a slick
+newcomer from Jönköping in a plum suit, a family pizza box held up on one palm, in front of his shop near Torget,
+*Megaslice, filial 1 av 50*. The village's real pizzerias and their people are never drawn. Who he is, the shop and his
+lines are in [pizza-patrik.md](pizza-patrik.md).
+
+![Pizza-Patrik in front of Megaslice](megaslice.png)
+
 ### Every car, and the game's props
 
 **In context** has a street scene for every car the game has (each GLB in the vehicle registry, and the tractor the

@@ -565,6 +565,8 @@ export const BodyKind = {
   POLICE_SWAT: 'police-swat',
   LANDSFISKAL: 'landsfiskal',
   KAPAREN: 'kaparen',
+  KIKAR_KERSTIN: 'kikar-kerstin',
+  PIZZA_PATRIK: 'pizza-patrik',
 } as const;
 type AnyKind = (typeof BodyKind)[keyof typeof BodyKind];
 // ordered so each neighbour contrasts, and the EPA gang stands together, as they go about in threes
@@ -587,6 +589,7 @@ const BODY_KINDS: readonly AnyKind[] = [
   BodyKind.RAGGARE_LEGEND, // between the raggare and the pensioners: he's the bridge
   BodyKind.PENSIONER,
   BodyKind.PENSIONER_MAN,
+  BodyKind.KIKAR_KERSTIN, // beside the club she left, not in it
   BodyKind.FARMER,
   BodyKind.JKPG,
   BodyKind.KIOSK_KEEPER,
@@ -633,6 +636,10 @@ const BODY_NAMES: Partial<Record<AnyKind, string>> = {
   [BodyKind.LANDSFISKAL]: 'Landsfiskalen',
   // the player's own character (a draft): a kapare is a privateer, a pirate with a letter that makes it legal
   [BodyKind.KAPAREN]: 'Kaparen',
+  // the street's watcher (#1606): kikare is Swedish for binoculars
+  [BodyKind.KIKAR_KERSTIN]: 'Kikar-Kerstin',
+  // the pizza war's rival from Jönköping (#333), made up: the village's real pizzerias and their people are never drawn
+  [BodyKind.PIZZA_PATRIK]: 'Pizza-Patrik',
 };
 
 // The jägare's jämthund: grey, pricked ears, the tail curled over its back, the hunting club's orange collar. Feet at
@@ -811,6 +818,48 @@ const KAPAREN_RIFLE: BoxPart[] = [
 const KAPAREN_SLING: BoxPart[] = [0, 1, 2, 3, 4].map(
   (i): BoxPart => [0.08, 0.11, 0.012, 0.16 - i * 0.075, 1.42 - i * 0.1, 0.138, TWINE],
 );
+
+// Kikar-Kerstin's quilted 1970s housecoat: mint, which nobody else in the cast wears, pale and blue-leaning, far from
+// the EPA gang's green. Her curlers and slippers are one pale pink, never saturated, and she wears no red.
+const MINT = '#8fcbb0';
+const MINT_Q = '#5f9c84'; // the quilting and the belt
+const CURL = '#efc6cf';
+const HAIR_GREY = '#c9c4bc';
+const PHONE = '#ece4cf'; // ivory plastic, the corded phone from the hall, apart from her skin and stockings
+const BINO = '#3a3d44'; // at DARK_FLOOR, so the binoculars stay off the ink's black
+const LENS = '#a9cfe0'; // pale blue, so they glint from the street
+
+// Pizza-Patrik's suit: aubergine, which nobody in the cast wears and no paint colour comes near, so a splat on him
+// still shows; dark where the pensioners' lilac is pale, so the grey test tells them apart. Its cyan is his tie and his
+// shop's neon (MEGASLICE in preview.html), and its white his shirt and the shop's banner.
+export const PLUM = '#7a3a72';
+const PLUM_DARK = '#5e2e5a'; // the trousers, just above DARK_FLOOR
+const PLUM_SATIN = '#8e4a86'; // the lapels
+export const NEON_CYAN = '#2bb8be';
+export const SHIRT_WHITE = '#f4f2ee';
+const HAIR_BLACK = '#2a221e';
+
+// Kikar-Kerstin's arms as she watches: elbows out, the binoculars up. What her armed pose replaces.
+const KERSTIN_WATCHING: BoxPart[] = [
+  ...mirrored([0.16, 0.11, 0.12, 0.31, 1.17, 0.03, MINT]), // elbows out,
+  ...mirrored([0.1, 0.2, 0.11, 0.34, 1.27, 0.07, MINT]),
+  ...mirrored([0.22, 0.1, 0.1, 0.24, 1.36, 0.13, MINT]),
+  ...mirrored([0.08, 0.08, 0.09, 0.1, 1.38, 0.18, SKIN]),
+  ...mirrored([0.065, 0.07, 0.14, 0.055, 1.42, 0.2, BINO]), // the binoculars up,
+  ...mirrored([0.05, 0.05, 0.01, 0.055, 1.42, 0.275, LENS]),
+];
+// Armed: the binoculars drop to her chest on their strap, the right hand holds the weapon at her hip and the left the
+// phone's base, brought from the hall on its cord. The receiver stays at her ear: she reports while she fights.
+const KERSTIN_ARMED: BoxPart[] = [
+  ...mirrored([0.065, 0.12, 0.07, 0.045, 1.12, 0.2, BINO]), // the binoculars on her chest,
+  ...mirrored([0.02, 0.16, 0.01, 0.09, 1.25, 0.165, BINO]), // on their strap
+  ...mirrored([0.12, 0.3, 0.13, 0.3, 1.12, 0, MINT]), // her arms down,
+  [0.1, 0.1, 0.26, -0.3, 0.95, 0.12, MINT], // the right forearm forward,
+  [0.08, 0.08, 0.09, -0.3, 0.95, 0.28, SKIN], // its hand round the grip,
+  [0.1, 0.24, 0.1, 0.3, 0.88, 0.02, MINT], // the left forearm down,
+  [0.08, 0.08, 0.09, 0.3, 0.73, 0.04, SKIN], // its hand
+  [0.16, 0.1, 0.13, 0.3, 0.66, 0.1, PHONE], // under the phone's base
+];
 
 // the people who have moved into the game (src/game/cast/): their data is the game's, and the tables below leave them out
 const IN_GAME = {
@@ -1685,6 +1734,74 @@ const BODIES: Record<DraftKind, CastBody> = {
       ...KAPAREN_RIFLE,
     ],
   },
+  // 1.62 m to the top of her curlers, round and upright where the walker lady stoops. Her hook is the elbows out wide
+  // with the binoculars up, a triangle 0.78 m across at the shoulders, which reads in a window too, where only her head
+  // and shoulders show. Both hands are busy: the binoculars, and the phone's receiver clamped between shoulder and ear,
+  // so she watches and reports at once. Its curly cord runs down her back to the hall.
+  [BodyKind.KIKAR_KERSTIN]: {
+    hipY: 0.72,
+    legX: 0.08,
+    leg: [
+      [0.12, 0.62, 0.14, 0, -0.31, 0, '#c9a48a'], // stockings,
+      [0.15, 0.09, 0.24, 0, -0.675, 0.04, CURL], // slippers in the curlers' pink
+    ],
+    body: [
+      [0.46, 0.52, 0.34, 0, 0.56, 0.01, MINT], // the housecoat, to mid-calf,
+      [0.48, 0.42, 0.32, 0, 1.03, 0, MINT],
+      [0.49, 0.05, 0.33, 0, 0.86, 0, MINT_Q], // its belt
+      [0.47, 0.03, 0.01, 0, 1.1, 0.161, MINT_Q], // and quilting
+      [0.47, 0.03, 0.01, 0, 0.98, 0.161, MINT_Q],
+      [0.09, 0.05, 0.09, 0, 1.25, 0, SKIN],
+      [0.23, 0.24, 0.23, 0, 1.39, 0.01, SKIN],
+      [0.25, 0.07, 0.25, 0, 1.53, 0, HAIR_GREY],
+      ...[-0.08, 0, 0.08].map((x): BoxPart => [0.06, 0.06, 0.12, x, 1.585, 0.02, CURL]), // a row of curlers
+      ...mirrored([0.05, 0.06, 0.06, 0.14, 1.49, -0.04, CURL]),
+      ...KERSTIN_WATCHING,
+      [0.05, 0.22, 0.06, -0.175, 1.35, 0.1, PHONE], // the receiver at her cheek, out past her forearm,
+      [0.08, 0.08, 0.08, -0.175, 1.44, 0.1, PHONE],
+      [0.08, 0.08, 0.08, -0.175, 1.27, 0.1, PHONE],
+      [0.025, 0.45, 0.025, -0.17, 1.02, -0.17, PHONE], // and its cord down her back
+    ],
+  },
+  // 1.78 m and slim, narrow shoulders, a jacket to the hip, cropped trousers and pointed white loafers. His hook is the
+  // pitch held up: the right arm straight up, a family-size pizza box flat on his palm at 2.05 m, off to one side so it
+  // never reads as a police cap. The left gives you a thumbs up. Bare ankles in Småland: the chase camera sees them.
+  [BodyKind.PIZZA_PATRIK]: {
+    hipY: 0.92,
+    legX: 0.09,
+    leg: [
+      [0.15, 0.78, 0.17, 0, -0.39, 0, PLUM_DARK],
+      [0.12, 0.05, 0.13, 0, -0.805, 0, SKIN], // a bare ankle,
+      [0.15, 0.08, 0.32, 0, -0.88, 0.06, SHIRT_WHITE], // a pointed loafer
+    ],
+    body: [
+      [0.34, 0.1, 0.22, 0, 0.95, 0, PLUM_DARK],
+      [0.36, 0.04, 0.23, 0, 1.0, 0, '#2a2a2e'], // the belt,
+      [0.44, 0.44, 0.25, 0, 1.24, 0, PLUM], // the jacket,
+      [0.12, 0.26, 0.01, 0, 1.33, 0.126, SHIRT_WHITE], // the shirt,
+      [0.05, 0.24, 0.012, 0, 1.3, 0.133, NEON_CYAN], // the tie, his shop's neon
+      ...mirrored([0.06, 0.26, 0.012, 0.08, 1.33, 0.13, PLUM_SATIN]), // satin lapels
+      [0.06, 0.04, 0.012, -0.12, 1.36, 0.127, NEON_CYAN], // a pocket square
+      [0.11, 0.28, 0.13, -0.27, 1.3, 0, PLUM], // the left arm, a thumbs up toward you,
+      [0.1, 0.1, 0.26, -0.27, 1.12, 0.1, PLUM],
+      [0.105, 0.105, 0.03, -0.27, 1.12, 0.24, SHIRT_WHITE],
+      [0.1, 0.1, 0.1, -0.27, 1.12, 0.3, SKIN],
+      [0.035, 0.08, 0.035, -0.27, 1.2, 0.3, SKIN],
+      [0.11, 0.3, 0.12, 0.29, 1.56, 0, PLUM], // the right arm, up,
+      [0.1, 0.28, 0.11, 0.31, 1.84, 0, PLUM],
+      [0.105, 0.03, 0.115, 0.31, 1.97, 0, SHIRT_WHITE],
+      [0.14, 0.04, 0.12, 0.31, 2.0, 0, SKIN], // a flat palm,
+      [0.6, 0.07, 0.6, 0.36, 2.055, 0.02, SHIRT_WHITE], // and the box on it,
+      [0.605, 0.03, 0.605, 0.36, 2.065, 0.02, NEON_CYAN], // its band,
+      [0.3, 0.005, 0.3, 0.36, 2.093, 0.02, PLUM], // the logo on its lid, seen from above
+      [0.1, 0.06, 0.1, 0, 1.49, 0, SKIN],
+      [0.25, 0.27, 0.25, 0, 1.6, 0, SKIN],
+      [0.27, 0.06, 0.27, 0, 1.745, -0.01, HAIR_BLACK], // hair slicked back,
+      [0.27, 0.14, 0.04, 0, 1.68, -0.125, HAIR_BLACK],
+      ...mirrored([0.02, 0.12, 0.2, 0.135, 1.68, -0.02, HAIR_BLACK]),
+      [0.06, 0.01, 0.2, 0.05, 1.777, 0, '#5a5a64'], // with its shine
+    ],
+  },
 };
 
 // ---------- the cast's shared refinements ----------
@@ -1702,6 +1819,7 @@ const SOLES: Partial<Record<DraftKind, string>> = {
   [BodyKind.RAGGARE_LEGEND]: '#efe9dc',
   [BodyKind.PENSIONER]: '#9d86a8',
   [BodyKind.PENSIONER_MAN]: '#9d86a8',
+  [BodyKind.PIZZA_PATRIK]: NEON_CYAN,
 };
 // each kind's torso in the cut blocks, [top, bottom] across: the shape the art-director agent gave each
 const TORSOS: Partial<Record<AnyKind, Taper>> = {
@@ -1764,6 +1882,7 @@ const HOLD_POSES: Partial<
     own: EPA_KID_OWN_ARMED,
     hand: [-0.3, 0.815, 0.18],
   }, // on the BMX grip
+  [BodyKind.KIKAR_KERSTIN]: { atRest: KERSTIN_WATCHING, armed: KERSTIN_ARMED, hand: [-0.3, 0.93, 0.28] },
 };
 /** The hand a held thing goes in when the body takes its holding pose, or null when it has none. */
 export const holdHandOf = (kind: string) => HOLD_POSES[kind as AnyKind]?.hand ?? null;
@@ -1818,6 +1937,8 @@ const HEADS: Record<DraftKind, BoxPart> = {
   [BodyKind.POLICE_SWAT]: [0.27, 0.29, 0.27, 0, 1.58, 0, SKIN],
   [BodyKind.LANDSFISKAL]: [0.27, 0.29, 0.27, 0, 2.02, 0.01, SKIN],
   [BodyKind.KAPAREN]: [0.26, 0.28, 0.26, 0, 1.64, 0, SKIN],
+  [BodyKind.KIKAR_KERSTIN]: [0.23, 0.24, 0.23, 0, 1.39, 0.01, SKIN],
+  [BodyKind.PIZZA_PATRIK]: [0.25, 0.27, 0.25, 0, 1.6, 0, SKIN],
 };
 
 const FACES: Record<DraftKind, FaceKit | null> = {
@@ -1891,6 +2012,17 @@ const FACES: Record<DraftKind, FaceKit | null> = {
   },
   // only the eyes show between the hood's peak and the bandana: brows low, a squint down the scope
   [BodyKind.KAPAREN]: { brow: '#3b2e24', browH: 0.035, browDy: -0.02, eyeH: 0.55, nose: false, smile: false },
+  // the binoculars hide her eyes: brows above them, one cocked, and a pursed "oj oj"
+  [BodyKind.KIKAR_KERSTIN]: {
+    eyes: false,
+    brow: HAIR_GREY,
+    browH: 0.035,
+    browDy: 0.02,
+    browCock: 0.015,
+    mouth: [0.12, 0.05, 0],
+    smile: false,
+  },
+  [BodyKind.PIZZA_PATRIK]: { brow: HAIR_BLACK, browCock: 0.02, mouth: [0.46, 0.09, 0.04], teeth: true }, // the sales grin
 };
 
 // ---------- grime, painted into the vertex colours ----------
@@ -1924,6 +2056,8 @@ const GRIME: Record<DraftKind, Grime> = {
   [BodyKind.POLICE_SWAT]: { mudM: 0.3, mud: 0.4, wear: 0.12 },
   [BodyKind.LANDSFISKAL]: { mudM: 0, mud: 0, wear: 0.02 }, // new from the kommun
   [BodyKind.KAPAREN]: { mudM: 0.45, mud: 0.55, wear: 0.16 }, // shale and mud from the track to the knee
+  [BodyKind.KIKAR_KERSTIN]: { mudM: 0, mud: 0, wear: 0.04 }, // she never leaves the house
+  [BodyKind.PIZZA_PATRIK]: { mudM: 0, mud: 0, wear: 0 }, // new in town, and the suit is leased too
 };
 
 /** A person's head box, for what happens to it (the effects' knockout). */

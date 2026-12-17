@@ -521,12 +521,16 @@ import {
   KINDS,
   kindName,
   kindsOf,
+  NEON_CYAN,
+  PLUM,
+  SHIRT_WHITE,
   TWINE,
   trianglesOf,
 } from './people-model.ts';
 import { draftSkroten, SKROTEN_IDS, SkrotenId, skrotenName } from './skroten-model.ts';
 
 const KAPAREN_SCENE = 'kaparen'; // Kaparen beside his bike, in the scenes
+const MEGASLICE_SCENE = 'megaslice'; // Pizza-Patrik in front of his shop (#333)
 
 const K = BodyKind;
 const q = new URLSearchParams(location.search);
@@ -585,6 +589,8 @@ const FAMILIES = [
   ['EPA-gänget', [K.EPA_GIRL, K.EPA, K.EPA_KID, K.EPA_SHORT]],
   ['Raggarna', [K.RAGGARE_BRUD, K.RAGGARE, K.RAGGARE_CONNY, K.RAGGARE_FUSION, K.RAGGARE_LEGEND]],
   ['Pigga Pensionärer', [K.PENSIONER, K.PENSIONER_MAN]],
+  ['Witnesses', [K.KIKAR_KERSTIN]],
+  ['Pizzakriget', [K.PIZZA_PATRIK]],
   ['Kiosken', [K.KIOSK_KEEPER, K.KIOSK_KEEPER_NIGHT]],
   [
     'Polisen',
@@ -615,6 +621,8 @@ const PERSON_NOTES = {
   [K.POLICE_SWAT]: "When Värnamo doesn't come",
   [K.LANDSFISKAL]: 'For unpaid fines',
   [K.KAPAREN]: 'Left Jaktlaget for the woods; rides for his own pirate crew',
+  [K.KIKAR_KERSTIN]: 'Watches her street; phones the police on what she sees',
+  [K.PIZZA_PATRIK]: 'The pizza war’s rival from Jönköping; made up',
 };
 // the weapon drafts by gun, each with who makes it, and each draft's id and name (#868)
 const WEAPON_FAMILIES = [
@@ -798,6 +806,14 @@ const LIBRARY = [
     family: 'Skroten',
     status: Status.DRAFT,
     note: 'Red is their household colour, and the owner’s beard is his dog’s grey',
+  },
+  {
+    id: MEGASLICE_SCENE,
+    name: 'Megaslice, filial 1 av 50',
+    category: Category.SCENES,
+    family: 'Pizzakriget',
+    status: Status.DRAFT,
+    note: 'The rival’s shopfront near Torget, with Pizza-Patrik in front; made up, never a real pizzeria',
   },
 ];
 const ENTRIES = new Map(LIBRARY.map(e => [e.id, e]));
@@ -1219,6 +1235,73 @@ async function kaparenScene() {
   };
 }
 
+// The rival's shopfront (#333), a facade 8 m wide facing +z, feet at y = 0: a slick plum fascia slapped onto the old
+// yellow plaster, 0.2 m too wide on each side. It shares his colours: the fascia is his suit, the neon his tie and the
+// banner his shirt. The neon is only a bright colour here; the drafts can't make a part glow yet, and the sign's name
+// and NYÖPPNAT! want text on a canvas texture.
+const MEGASLICE = (() => {
+  const plum = PLUM,
+    cyan = NEON_CYAN,
+    alu = '#2a2a2e',
+    glass = '#7fa6b4',
+    crust = '#d9a55a',
+    cheese = '#f0c84a';
+  return [
+    [8, 4, 0.3, 0, 2, 0, '#e2d6a8'], // the old village plaster,
+    [8, 0.4, 0.34, 0, 0.2, 0.02, '#8a857c'], // its granite plinth,
+    [8.4, 0.9, 0.18, 0, 3.45, 0.24, plum], // the fascia, overhanging it,
+    [8.4, 0.05, 0.05, 0, 2.98, 0.34, cyan], // the neon under it,
+    [5.2, 0.04, 0.04, 0.4, 3.72, 0.36, cyan], // and round the name,
+    [5.2, 0.04, 0.04, 0.4, 3.18, 0.36, cyan],
+    [0.04, 0.58, 0.04, -2.2, 3.45, 0.36, cyan],
+    [0.04, 0.58, 0.04, 3.0, 3.45, 0.36, cyan],
+    [5.0, 0.45, 0.02, 0.4, 3.45, 0.35, '#ff4fb0'], // the name, magenta, where its text would go
+    [4.4, 2.3, 0.04, 0.9, 1.55, 0.32, glass], // the shop window,
+    [4.6, 0.08, 0.08, 0.9, 2.74, 0.34, alu], // in black aluminium,
+    [4.6, 0.08, 0.08, 0.9, 0.44, 0.34, alu],
+    [0.08, 2.4, 0.08, -1.4, 1.55, 0.34, alu],
+    [0.08, 2.4, 0.08, 0.9, 1.55, 0.34, alu],
+    [0.08, 2.4, 0.08, 3.2, 1.55, 0.34, alu],
+    [1.0, 2.3, 0.06, -2.6, 1.55, 0.32, alu], // the door,
+    [0.8, 1.9, 0.02, -2.6, 1.6, 0.36, glass],
+    [0.04, 0.8, 0.05, -2.25, 1.4, 0.39, '#c0c4c8'], // its chrome bar
+    [3.6, 0.6, 0.02, 0.9, 2.3, 0.36, SHIRT_WHITE], // NYÖPPNAT!, cable-tied over the window
+    [0.06, 0.06, 0.03, -0.92, 2.55, 0.37, cyan],
+    [0.06, 0.06, 0.03, 2.72, 2.55, 0.37, cyan],
+    // Smålands största familjepizza, a 1.6 m cardboard standee by the window, propped up with a stone from Vrigstad
+    [1.6, 0.9, 0.03, 3.1, 1.0, 0.9, crust],
+    [1.1, 1.6, 0.03, 3.1, 1.0, 0.9, crust],
+    [1.36, 1.36, 0.03, 3.1, 1.0, 0.9, crust],
+    [1.3, 0.7, 0.035, 3.1, 1.0, 0.9, cheese],
+    [0.9, 1.2, 0.035, 3.1, 1.0, 0.9, cheese],
+    ...[
+      [-0.3, -0.3],
+      [-0.3, 0.3],
+      [0.3, -0.3],
+      [0.3, 0.3],
+    ].map(([dx, dy]) => [0.18, 0.18, 0.01, 3.1 + dx, 1.0 + dy, 0.92, '#c4523a']), // the only red: on the pizza
+    [0.05, 1.1, 0.05, 3.1, 0.55, 0.6, '#a8784a'], // its brace,
+    [0.4, 0.12, 0.3, 3.1, 0.06, 0.55, '#9a958c'], // and the village paving stone
+  ];
+})();
+function megasliceScene() {
+  const g = new THREE.Group(),
+    man = villager('d', K.PIZZA_PATRIK),
+    shop = new THREE.Mesh(boxGeo(MEGASLICE), paintMat);
+  shop.castShadow = shop.receiveShadow = true;
+  man.position.set(-1.2, 0, 1.8);
+  man.rotation.y = 0.2;
+  g.add(shop, man);
+  return {
+    model: g,
+    caption:
+      'Megaslice, filial 1 av 50: Pizza-Patrik from Jönköping in front of his shop near Torget. Made up, never a real pizzeria',
+    context: true,
+    fit: [shop, man],
+    fitK: 2,
+  };
+}
+
 const PERSON_KINDS = new Set(Object.values(K));
 const inMenu = id => ENTRIES.has(id);
 // a lineup shows a page of at most 8 (3 on a phone), so nobody in it is too small to judge
@@ -1288,6 +1371,7 @@ function build(id) {
   }
   if (kind === 'ctx' && CONTEXT_CARS.some(c => c.id === rest)) return inContext(rest);
   if (id === KAPAREN_SCENE) return kaparenScene();
+  if (id === MEGASLICE_SCENE) return megasliceScene();
   if (kind === 'prop' && kinds.every(k => PROP_IDS.includes(k))) {
     const page = paged(kinds),
       props = page.map(k => named(prop(k), propName(k)));
