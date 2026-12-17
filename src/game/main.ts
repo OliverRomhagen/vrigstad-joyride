@@ -56,9 +56,10 @@ import { STREETSCAPE_OVERRIDES } from '#world/streetscape-overrides';
 import { FURNITURE_OVERRIDES, type FurnitureOverride } from '#world/furniture/overrides';
 import { furnitureExclusions, lampEmitters, placeFurniture, previewFurniture } from '#world/furniture/placement';
 import { StreetFurniture } from '#world/mesh/street-furniture';
-import { detailLevelNamed } from '#world/mesh/tree-models';
+import { detailLevelNamed, trunkFootM } from '#world/mesh/tree-models';
 import { VegetationQuality, VegetationRenderer } from '#world/mesh/vegetation-renderer';
-import { crownRadiusM, placeVegetation, VegetationContext } from '#world/vegetation';
+import { crownRadiusM, placeVegetation, VegetationContext, VegetationPriority } from '#world/vegetation';
+import { IMPACT } from './sim/sounds/impacts';
 import { VEGETATION_PALETTE } from '#world/vegetation-palette';
 import { classifyStreetscape, sideSpecOf } from '#world/streetscape-rules';
 import { houseFronts } from '#world/furniture/houses';
@@ -368,7 +369,7 @@ const walkOffset = (ri: number, side: number) => { const onBridge = bridges.walk
 bridges.fitWalkways(R, (ri, side) => (side < 0 ? street.sides[ri].left : street.sides[ri].right).sidewalk === 'present');
 const bridgeMeshes = addBridges(scene, bridges, heightfield);
 // the forests' trees and the street trees, with a soft shadow under each baked into the ground texture (the minimap shows them too)
-const allTreeSpots = addTrees(scene, forestSpots, street.layout.trees, heightfield, BOUNDS);   // every tree drawn, [x, z, scale, ...]: the street furniture keeps clear of them too
+const { spots: allTreeSpots, trees: drawnTrees } = addTrees(scene, forestSpots, street.layout.trees, heightfield, BOUNDS);   // every tree drawn, [x, z, scale, ...]: the street furniture keeps clear of them too
 ground.bakeTreeShadows(allTreeSpots, blobTex);
 
 // ---------- cars ----------
@@ -990,6 +991,20 @@ loop.addFrameUpdate(() => {
 loop.addFrameUpdate(() => engineSound.update(game.inCar ? game.pcar : null, game.paused, game.lastCar ?? soldFrom));
 // hits: crashes, people knocked down and props knocked over, each as hard as it was (src/game/audio/impact-sound.ts)
 const impactSound = new ImpactSound(sounds, groundAt, () => game.clockS, () => cars);
+// lab tree-trunks: the trees' trunks stop cars, people and shots, and a car going fast snaps a thin one, which falls.
+// Added here, after everything placed round the trees (the furniture, the town trees, the parked cars), which asked collide without them
+if (lab.on('tree-trunks')) Promise.all([import('#world/tree-trunks'), import('./sim/tree-snapping'), import('./render/tree-falls')]).then(([{ TreeTrunks }, { snapTreesAhead, SNAP_TRUNK_MAX_M }, { TreeFalls }]) => {
+  // the forests' and the streets' trees, then the town trees and bank trees that every quality draws; the young ones, which a phone thins, stay passable
+  const n = allTreeSpots.length / 3, trunkSpecs = [];
+  for (let i = 0; i < n; i++) { const r = drawnTrees[i].trunkR; trunkSpecs.push({ x: allTreeSpots[i * 3], z: allTreeSpots[i * 3 + 1], r, canSnap: r <= SNAP_TRUNK_MAX_M }); }
+  for (const p of vegetation.layout.placements) if (p.archetype && p.priority === VegetationPriority.LANDMARK) trunkSpecs.push({ x: p.x, z: p.z, r: trunkFootM(p.archetype) * p.scale, canSnap: false });
+  const trunks = new TreeTrunks(trunkSpecs), falls = new TreeFalls(drawnTrees);
+  buildings.addBarrier(trunks);
+  const snapped = (i: number, dx: number, dz: number) => { falls.topple(i, dx, dz); const t = trunks.trunks[i]; impactSound.propDown(IMPACT.WOOD, t.x, t.z); };
+  loop.addStepUpdate(dt => { for (const c of cars) if (c.mode !== CarMode.AI) snapTreesAhead(c, trunks, dt, snapped); });   // traffic keeps to its lane and isn't pushed out of walls, so it never meets a trunk
+  let fallsDrawnS = loop.drawnS;
+  loop.addFrameUpdate(() => { const now = loop.drawnS, dt = clamp(now - fallsDrawnS, 0, 0.1); fallsDrawnS = now; falls.update(dt); });
+}).catch(err => console.warn('Lab: tree-trunks failed', err));
 // the driver's door, opened and shut as you get in and out (src/game/audio/door-sound.ts)
 const doorSound = new DoorSound(sounds, groundAt);
 loop.addFrameUpdate(() => { doorSound.update(game.inCar ? game.pcar : null, game.lastCar ?? soldFrom); soldFrom = null; });
