@@ -11,7 +11,7 @@ import {
   type CastBody,
   type CastPerson,
   castParts,
-  type Face,
+  type FaceKit,
   type Grime,
   INK,
   mirrored,
@@ -20,7 +20,7 @@ import {
   SKIN_DARK_SHADE,
   SKIN_SHADE,
 } from '../../../src/game/cast/body';
-import { KIOSK_KEEPER_NIGHT, kioskKeeper } from '../../../src/game/cast/kiosk-keeper';
+import { KIOSK_KEEPER_NIGHT, KioskKeeperId, kioskKeeper } from '../../../src/game/cast/kiosk-keeper';
 import { paintGrime } from '../../../src/game/render/cast-mesh';
 import { boxGeo, mergeGeo, paintMat, personParts } from '../../../src/game/render/models';
 
@@ -546,8 +546,8 @@ export const BodyKind = {
   PRAM_PARENT: 'pram-parent',
   FARMER: 'farmer',
   JOGGER: 'jogger',
-  KIOSK_KEEPER: 'kiosk-keeper',
-  KIOSK_KEEPER_NIGHT: 'kiosk-keeper-night',
+  KIOSK_KEEPER: KioskKeeperId.DAY,
+  KIOSK_KEEPER_NIGHT: KioskKeeperId.NIGHT,
   CHILD: 'child',
   POLICE_LOCAL: 'police-local',
   POLICE_CITY: 'police-city',
@@ -1781,7 +1781,7 @@ const HEADS: Record<DraftKind, BoxPart> = {
   [BodyKind.KAPAREN]: [0.26, 0.28, 0.26, 0, 1.64, 0, SKIN],
 };
 
-const FACES: Record<DraftKind, Face | null> = {
+const FACES: Record<DraftKind, FaceKit | null> = {
   [BodyKind.CHILD]: { brow: '#c9a46a' },
   [BodyKind.JAGARE]: { brow: '#9a948a', browH: 0.035, eyeH: 0.5, smile: false }, // squints into the wind; the beard is his mouth
   [BodyKind.EPA_GIRL]: null, // the balaclava's slit is her face

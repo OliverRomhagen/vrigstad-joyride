@@ -27,7 +27,7 @@ export interface CastBody {
 }
 
 /** A face, from the one kit every head shares (faceParts): what this person's has, and how it sits. */
-export interface Face {
+export interface FaceKit {
   brow?: string; // the brows' colour, the hair's; none without one
   browH?: number; // thickness, m: 0.025; bushier is thicker
   browW?: number; // width, a share of the head's: 0.22
@@ -58,7 +58,7 @@ export interface CastPerson {
   body: CastBody;
   /** The head's box, as in the body, for the face to be sized from. */
   head: BoxPart;
-  face: Face | null; // null where something else is the face: a balaclava's slit
+  face: FaceKit | null; // null where something else is the face: a balaclava's slit
   grime: Grime;
   /** The family's colour round the bottom of each shoe, if they have one. */
   sole?: string;
@@ -70,8 +70,9 @@ export interface CastPerson {
 // - no large dark area darker than DARK_FLOOR, so cloth stays off the ink's black (the eyes and small parts keep theirs);
 // - a sole stripe in each family's colour, as the EPA gang's green, which the chase camera sees from behind.
 const DARK_FLOOR = '#3a3d44';
-const HAND_MAX_M = 0.15, // a skin box this small, off the middle, is a hand
-  HAND_OFF_M = 0.1,
+const HAND_MAX_M = 0.15, // a skin box no bigger than this,
+  HAND_OFF_M = 0.1, // and at least this far off the middle (the neck and the head sit at x = 0), is a hand
+  MITTEN_M = [0.11, 0.12, 0.1] as const, // the most a hand is across, up and deep: the 11 × 12 × 10 cm above
   DARK_AREA_M = 0.1; // a box this big is an area the floor holds up; a smaller one keeps its colour
 
 const rgb = (hex: string) => [1, 3, 5].map(i => Number.parseInt(hex.slice(i, i + 2), 16));
@@ -85,7 +86,15 @@ export function refined(p: BoxPart): BoxPart {
     big = Math.max(sx, sy, sz);
   // a hand: skin, off the middle, small; the neck and the head sit at x = 0, forearms are longer
   if (HAND_SHADE[colour] && Math.abs(x) >= HAND_OFF_M && big <= HAND_MAX_M)
-    return [Math.min(sx, 0.11), Math.min(sy, 0.12), Math.min(sz, 0.1), x, y, z, HAND_SHADE[colour]];
+    return [
+      Math.min(sx, MITTEN_M[0]),
+      Math.min(sy, MITTEN_M[1]),
+      Math.min(sz, MITTEN_M[2]),
+      x,
+      y,
+      z,
+      HAND_SHADE[colour],
+    ];
   if (big >= DARK_AREA_M && colour.startsWith('#') && colour.length === 7) {
     const c = rgb(colour),
       l = luma(c);
@@ -119,7 +128,7 @@ const legsOf = (b: CastBody): BoxPart[] =>
 const MOUTH = '#5a3a30'; // brown, never red: no red at a face or a neck beside the gegga
 
 /** The boxes of face `f` on head `head`. */
-function faceParts([w, h, d, x, y, z]: BoxPart, f: Face): BoxPart[] {
+function faceParts([w, h, d, x, y, z]: BoxPart, f: FaceKit): BoxPart[] {
   // a 1 cm plate centred half its depth out, so its back face lies on the head and nothing is buried: a buried edge
   // would draw its ink through the skin, as the ink is pulled a little towards the camera
   const front = z + d / 2 + 0.005,

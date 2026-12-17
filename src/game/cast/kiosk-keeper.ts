@@ -5,6 +5,9 @@ import { SKIN } from '#game/appearance-colours';
 import type { BoxPart } from '#game/box-part';
 import { type CastBody, type CastPerson, mirrored, SKIN_SHADE } from './body';
 
+/** The keeper's two looks, by the drafts' names for them: an id seeds the grime, so the workbench must use these. */
+export const KioskKeeperId = { DAY: 'kiosk-keeper', NIGHT: 'kiosk-keeper-night' } as const;
+
 // ---------- the kiosk's hagelbössa ----------
 // The day keeper's answer to a player who attacks her: a sawn-off double barrel that fires a spray of the dried yellow
 // peas she keeps for the ärtsoppa, the big sister of the puffra she sells after dark. The fore-end is taped in the
@@ -144,7 +147,7 @@ const NIGHT_BODY: CastBody = {
 /** The kiosk keeper by day: the service smile, the korvtång up and the hagelbössa on its hooks under the counter, or
  * `armed`, up over the counter at you instead of the korvtång. */
 export const kioskKeeper = (armed = false): CastPerson => ({
-  id: 'kiosk-keeper',
+  id: KioskKeeperId.DAY,
   body: {
     ...DAY_BODY,
     body: armed
@@ -158,7 +161,7 @@ export const kioskKeeper = (armed = false): CastPerson => ({
 
 /** The kiosk keeper after dark: a squint under the brim, one brow up, and out of the side of her mouth. */
 export const KIOSK_KEEPER_NIGHT: CastPerson = {
-  id: 'kiosk-keeper-night',
+  id: KioskKeeperId.NIGHT,
   body: NIGHT_BODY,
   head: [0.26, 0.26, 0.25, 0, 1.58, 0.06, SKIN],
   face: { brow: '#3a2a22', browDy: -0.015, browCock: 0.02, eyeH: 0.5, mouth: [0.2, 0.05, 0.18] },
