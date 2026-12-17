@@ -121,22 +121,37 @@ test('two pages swap WebRTC invite and reply codes through the panel', async ({ 
   await b.locator('#mp-in').fill(await code(a).inputValue());
   await b.locator('#mp-go').click();
   await expect(code(b)).toHaveValue(/^vj1\./);
+  const staleReply = await code(b).inputValue();
+  // a reply belongs to its invite: pasted into a new invite, it is refused. Checked before the two connect, since a room
+  // is two players for now and a connected player can't make another invite
+  await a.getByRole('button', { name: 'Start over' }).click();
+  await a.getByRole('button', { name: 'Invite a friend' }).click();
+  await expect(code(a)).toHaveValue(/^vj1\./);
+  await a.locator('#mp-in').fill(staleReply);
+  await a.locator('#mp-go').click();
+  await expect(a.locator('#mp-status')).toHaveText('That reply is to another invite. Make a new invite and try again.');
+
+  // the friend starts over with the new invite, which lets go of the place their first reply held
+  await b.getByRole('button', { name: 'Start over' }).click();
+  await b.getByRole('button', { name: 'I have an invite' }).click();
+  await b.locator('#mp-in').fill(await code(a).inputValue());
+  await b.locator('#mp-go').click();
+  await expect(code(b)).toHaveValue(/^vj1\./);
   await info.attach('reply-code', {
     body: await b.screenshot({ path: info.outputPath('reply-code.png') }),
     contentType: 'image/png',
   });
-  const reply = await code(b).inputValue();
-  await a.locator('#mp-in').fill(reply);
+  await a.locator('#mp-in').fill(await code(b).inputValue());
   await a.locator('#mp-go').click();
   // the reply is taken. Whether the two pages then reach each other depends on the network of the computer it runs on
   // (a headless browser on a VPN or in a container often can't reach itself), but the swap ends either way: connected,
   // or given up on after 20 s, with what to try
-  await expect(a.locator('#mp-status')).toHaveText(/^(Connected\.|Couldn't connect\. A VPN)/, { timeout: 40_000 });
-  // a reply can't be used twice: pasted into a new invite, it is refused
-  await a.getByRole('button', { name: 'Invite a friend' }).click();
-  await expect(code(a)).toHaveValue(/^vj1\./);
-  await a.locator('#mp-in').fill(reply);
-  await a.locator('#mp-go').click();
-  await expect(a.locator('#mp-status')).toHaveText('That reply is to another invite. Make a new invite and try again.');
+  const status = a.locator('#mp-status');
+  await expect(status).toHaveText(/^(Connected\.|Couldn't connect\. A VPN)/, { timeout: 40_000 });
+  // connected, the room is full: another invite is refused in words
+  if ((await status.textContent()) === 'Connected.') {
+    await a.getByRole('button', { name: 'Invite a friend' }).click();
+    await expect(status).toHaveText('The room is full: it is two players for now.');
+  }
   expect(errors.flat()).toEqual([]);
 });
