@@ -382,6 +382,9 @@ listening goes to what only an ear can judge. Do these first:
 8. **Pitch carries character only so high.** Firings past about 150 Hz run together into one even tone: a V8 scaled
    from its real redline reached 200 Hz and a playtest heard an F1 car, not a burble. Players drive flat out, so the
    top of the range is what they hear most: keep it where the character survives (#1415).
+9. **A V8's gallop is in its timing, not its level.** Two banks that differ only in loudness are heard as a tremolo,
+   a volume that wobbles. Firing the loud bank a little early and the quiet one as late (`bankTiming: 0.14` on the
+   Impala) spaces the bangs unevenly, and that is the gallop (#1416).
 
 ## The studio
 
