@@ -120,38 +120,38 @@ export const KIOSK_HATCH = {
   counterFrontZ: 1.55,
 } as const;
 /** The secret hatch in the kiosk's back wall (m; it faces -z): small, at her face, and a niche behind it she stands in
- * on her night side (render/kiosk-keeper.ts). */
+ * on her night side (render/kiosk-keeper.ts). Its panel slides up into the wall over it, which is just tall enough. */
 export const KIOSK_BACK_HATCH = {
   w: 0.7,
   bottomM: 1.3,
-  topM: 1.95,
+  topM: 1.8,
   depthM: 0.6,
 } as const;
 const KIOSK_INSIDE = '#b9ad97'; // the booth's back wall: the kiosk's white, a shade in from the light
 
 // the kiosk's walls: one solid box, or with the hatch open (?lab=kiosk-keeper), a booth behind it for the keeper and a
-// niche behind the secret hatch in the back wall
+// niche behind the secret hatch in the back wall. Full-height columns down its sides, and the boxes round each opening
+// only as wide as it: the ink draws a line where one box's edge meets another's face, so a box as wide as the wall
+// would rule a line across it at the opening's sill and lintel, and give the secret hatch away.
 function kioskWalls(open: boolean): BoxPart[] {
   const { w, d, heightM: h } = KIOSK,
     { w: hw, bottomM: lo, topM: hi, depthM: dz } = KIOSK_HATCH,
     { w: bw, bottomM: blo, topM: bhi, depthM: bdz } = KIOSK_BACK_HATCH,
-    front = d / 2 - dz / 2, // the middle of the boxes round the opening
-    back = -d / 2 + bdz / 2, // and round the back one
-    jamb = (w - hw) / 2,
-    backJamb = (w - bw) / 2;
+    side = (w - hw) / 2, // the columns either side of the front hatch, the kiosk's whole depth
+    backSide = (hw - bw) / 2, // and inside them, either side of the back hatch, the niche's depth
+    front = d / 2 - dz / 2, // the middle of the boxes round the front opening
+    back = -d / 2 + bdz / 2; // and round the back one
   if (!open) return [[w, h, d, 0, h / 2, 0, WHITE]];
   return [
-    [w, h, d - dz - bdz, 0, h / 2, (bdz - dz) / 2, WHITE], // the kiosk between the booth and the niche
-    [w, blo, bdz, 0, blo / 2, back, WHITE], // under the back hatch
-    [w, h - bhi, bdz, 0, (h + bhi) / 2, back, WHITE], // over it, where it slides up into
-    [backJamb, bhi - blo, bdz, -(bw + backJamb) / 2, (blo + bhi) / 2, back, WHITE],
-    [backJamb, bhi - blo, bdz, (bw + backJamb) / 2, (blo + bhi) / 2, back, WHITE],
-    [bw, bhi - blo, 0.02, 0, (blo + bhi) / 2, -d / 2 + bdz - 0.01, KIOSK_INSIDE],
-    [w, lo, dz, 0, lo / 2, front, WHITE], // under the counter
-    [w, h - hi, dz, 0, (h + hi) / 2, front, WHITE], // over the hatch
-    [jamb, hi - lo, dz, -(hw + jamb) / 2, (lo + hi) / 2, front, WHITE],
-    [jamb, hi - lo, dz, (hw + jamb) / 2, (lo + hi) / 2, front, WHITE],
+    ...[-1, 1].map((s): BoxPart => [side, h, d, (s * (hw + side)) / 2, h / 2, 0, WHITE]),
+    [hw, h, d - dz - bdz, 0, h / 2, (bdz - dz) / 2, WHITE], // between the booth and the niche
+    [hw, lo, dz, 0, lo / 2, front, WHITE], // under the counter
+    [hw, h - hi, dz, 0, (h + hi) / 2, front, WHITE], // over the hatch
     [hw, hi - lo, 0.02, 0, (lo + hi) / 2, d / 2 - dz + 0.01, KIOSK_INSIDE],
+    ...[-1, 1].map((s): BoxPart => [backSide, h, bdz, (s * (bw + backSide)) / 2, h / 2, back, WHITE]),
+    [bw, blo, bdz, 0, blo / 2, back, WHITE], // under the back hatch
+    [bw, h - bhi, bdz, 0, (h + bhi) / 2, back, WHITE], // over it, where it slides up into
+    [bw, bhi - blo, 0.02, 0, (blo + bhi) / 2, -d / 2 + bdz - 0.01, KIOSK_INSIDE],
   ];
 }
 

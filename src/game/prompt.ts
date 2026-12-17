@@ -38,7 +38,7 @@ export interface ActionPromptDeps {
   readonly hasDriverSeat: boolean; // what you drive has a seat to look from: not the motocross bike (cockpit.ts)
   nearPlace(): Place | null;
   readonly kioskSide: KioskSide; // the kiosk's day side, shut, or the keeper's night side (?lab=kiosk-keeper)
-  readonly kioskBack: Pick<KioskBackHatch, 'canKnock' | 'canTalk'> | null; // its secret back hatch, with the flag
+  readonly kioskBack: Pick<KioskBackHatch, 'canKnock' | 'canTalk' | 'answering'> | null; // its secret back hatch, with the flag
   skrotenBuys(): boolean; // the car you drive stands on Skroten's ring, and Skroten would buy it
   skrotenLiftRepairKr(): number | null; // the car you drive stands on the workshop's lift: what Plåt-Pelle asks to mend it (0 for a whole car); null when he wouldn't work on it
   skrotenDeals(): boolean; // Plåt-Pelle does business with you now
@@ -104,9 +104,18 @@ export class ActionPrompt {
     } else if (pl) {
       pr.hidden = this.g.menuOpen;
       pr.innerHTML = pl.kind === 'safe' ? '<kbd>E</kbd>Go inside the safehouse' : kioskPrompt(this.g.kioskSide);
-    } else if (game.started && (this.g.kioskBack?.canKnock || this.g.kioskBack?.canTalk)) {
+    } else if (
+      game.started &&
+      (this.g.kioskBack?.canKnock || this.g.kioskBack?.canTalk || this.g.kioskBack?.answering)
+    ) {
       pr.hidden = this.g.menuOpen;
-      pr.innerHTML = '<kbd>E</kbd>' + (this.g.kioskBack.canTalk ? 'Talk to the kiosk keeper' : 'Knock');
+      const back = this.g.kioskBack;
+      // no E while she comes: it waits
+      pr.innerHTML = back.canTalk
+        ? '<kbd>E</kbd>Talk to the kiosk keeper'
+        : back.answering
+          ? 'Someone’s coming…'
+          : '<kbd>E</kbd>Knock';
     } else if (game.started && nearDog()) {
       pr.hidden = this.g.menuOpen;
       pr.innerHTML = '<kbd>E</kbd>Pet ' + DOG_NAME;

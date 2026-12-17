@@ -30,6 +30,7 @@ describe("the kiosk's secret back hatch", () => {
     expect(h.canKnock).toBe(false); // once is enough
     run(1);
     expect(h.open).toBe(0); // she is on her way
+    expect(h.answering).toBe(true);
     run(1.5);
     expect(h.open).toBeGreaterThan(0);
     expect(h.open).toBeLessThan(1);
@@ -37,6 +38,7 @@ describe("the kiosk's secret back hatch", () => {
     run(2);
     expect(h.open).toBe(1);
     expect(h.canTalk).toBe(true);
+    expect(h.answering).toBe(false);
   });
 
   it('has nothing to knock on by day or while the kiosk is shut, from a car, or away from the back wall', () => {

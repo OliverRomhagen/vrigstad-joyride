@@ -53,7 +53,7 @@ export interface ActionsDeps {
   nearOwner(): boolean; // you stand on foot next to Plåt-Pelle
   talkToOwner(): void;
   nearDog(): boolean; // you stand on foot next to Bulten, Skroten's yard dog, and can pet him
-  readonly kioskBack: Pick<KioskBackHatch, 'canKnock' | 'canTalk' | 'knock'> | null; // the kiosk's secret back hatch (?lab=kiosk-keeper)
+  readonly kioskBack: Pick<KioskBackHatch, 'canKnock' | 'canTalk' | 'answering' | 'knock'> | null; // the kiosk's secret back hatch (?lab=kiosk-keeper)
   petDog(): void;
   offerCar(c: Car): void; // Plåt-Pelle's price for a car on Skroten's lot
   collide(o: Point, r: number): unknown;
@@ -218,7 +218,7 @@ export class Actions {
       this.g.toast(KEEPER_NIGHT_LINE, 3.5);
       return;
     }
-    if (kioskBack?.knock()) return;
+    if (kioskBack?.answering || kioskBack?.knock()) return; // while she comes, E waits: it would steal a car parked behind
     if (nearDog()) {
       petDog();
       return;

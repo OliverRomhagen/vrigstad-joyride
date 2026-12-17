@@ -122,6 +122,7 @@ export class KioskKeeperMeshes {
     this.looks[KioskKeeperId.DAY].visible = edgeM > SHOWS_ABOVE_M;
     // the back hatch slides up into the wall over it
     this.backPanel.position.y = this.ground + KIOSK_BACK_HATCH.bottomM + BACK_PANEL_H_M * (0.5 + this.backOpen);
+    this.backPanel.visible = this.backOpen < 1; // all the way up, it's inside the wall: a draw for nothing
     this.looks[KioskKeeperId.NIGHT].visible = this.backOpen > NIGHT_SHOWS_FROM;
   }
 }

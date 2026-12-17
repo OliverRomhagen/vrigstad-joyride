@@ -46,6 +46,11 @@ export class KioskBackHatch {
     return this.g.side === KioskSide.NIGHT && this.near(KNOCK_M) && !this.knocked;
   }
 
+  /** You knocked and stand at the hatch while she comes and slides it up: E waits, it does nothing else. */
+  get answering() {
+    return this.knocked && this.up < 1 && this.near(KNOCK_M);
+  }
+
   /** The hatch is up and you stand at it. */
   get canTalk() {
     return this.up === 1 && this.near(KNOCK_M);

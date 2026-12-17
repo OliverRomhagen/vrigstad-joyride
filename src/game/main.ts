@@ -878,6 +878,7 @@ if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/sh
   pickadoll = new m.Pickadoll({ input, commands, canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, firstPerson, get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
     fx: new fx.ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null });
 }).catch(err => console.warn('Lab: pickadoll failed', err));
+if (kioskBack) loop.addStepUpdate(dt => kioskBack.update(dt));   // the back hatch's rules step whether or not her meshes load
 // ?lab=kiosk-keeper: the kiosk keeper behind the open hatch, who rolls its shutter down at closing and up on her night side (#1521)
 let kioskKeeper: KioskKeeperMeshes | null = null;
 if (lab.on('kiosk-keeper')) Promise.all([import('./render/kiosk-keeper'), import('./audio/shutter-sound'), import('./audio/back-hatch-sound')]).then(([m, a, b]) => {
@@ -887,7 +888,7 @@ if (lab.on('kiosk-keeper')) Promise.all([import('./render/kiosk-keeper'), import
   shutterSound.update(kioskKeeper.shutterDown);
   const backSound: BackHatchSound = new b.BackHatchSound(sounds, groundAt);   // the knock on its back wall, and the hatch there sliding up (src/game/audio/back-hatch-sound.ts)
   if (kioskBack) backSound.update(kioskBack);
-  loop.addStepUpdate(dt => { if (!kioskKeeper) return; kioskBack?.update(dt); kioskKeeper.update(hourOf(dayClock), dt, kioskBack?.open ?? 0); shutterSound.update(kioskKeeper.shutterDown); if (kioskBack) backSound.update(kioskBack); });   // on the game's steps: the shutter stands still while paused
+  loop.addStepUpdate(dt => { if (!kioskKeeper) return; kioskKeeper.update(hourOf(dayClock), dt, kioskBack?.open ?? 0); shutterSound.update(kioskKeeper.shutterDown); if (kioskBack) backSound.update(kioskBack); });   // on the game's steps: the shutter stands still while paused
 }).catch(err => console.warn('Lab: kiosk-keeper failed', err));
 // the WebGPU renderer: the sky's and the water's TSL ports in, and what can't be drawn yet out, before the first frame
 if (gpu) try { const hidden = gpu.port(scene, skyDome, waterLook.materials, sunStreaks, streetLights); console.info(`WebGPU renderer draws on ${gpu.backend}${gpu.softwareGpu ? ' in software' : ''}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); } catch (err) { console.warn('WebGPU renderer could not port the scene', err); }
