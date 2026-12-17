@@ -46,6 +46,11 @@ export const LAB_EXPERIMENTS = [
     name: "EPA-lillebror's sneakers: a burst of super speed",
     cost: 'No download; one instanced mesh for his neon prints, a ring, and a small meter in the HUD',
   },
+  {
+    id: 'powers',
+    name: "Powers: Conny's farts and lillebror's sneakers on any build, with ?powers=luft:10,fart:5",
+    cost: "No download; the two characters' effects and meters together, on the box person",
+  },
 ] as const satisfies readonly LabExperiment[];
 
 export type LabId = (typeof LAB_EXPERIMENTS)[number]['id'];

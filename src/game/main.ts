@@ -144,7 +144,7 @@ import { KIOSK, type Place, Places, SAFEHOUSES } from './places';
 import { flipLimiter } from './sim/upgrades';
 import { RendererKind } from './sim/renderer-kind';
 import { CAT_SCRATCH_HP, canHurt, crackLevel, LOW_HP, hurt, newHealth, registerCarDamageCommand, registerHealthCommands } from './health';
-import { HOME } from './player';
+import { type FootMoves, HOME, HOP } from './player';
 import { EMOTE_REFUSAL, type EmoteRefusal, type Emoting, registerEmoteCommand } from './emotes';
 import { PlayerPose } from './render/player-pose';
 import { BikeRider } from './render/bike-rider';
@@ -170,6 +170,7 @@ import { Tunables } from './sim/tunables';
 import { registerCarTunables } from './sim/car-tunables';
 import { registerPhysicsTunables } from './sim/physics-tunables';
 import { registerCharacterTunables } from './sim/character-tunables';
+import { combineMoves, hasMove, Move, noPowers, parsePowers, Power, POWERS } from './sim/powers';
 import type { ConnyLab } from './conny-lab';
 import type { LillebrorLab } from './lillebror-lab';
 import { registerRapierDriveTunables } from './sim/rapier-drive-tunables';   // statically, though it's ?lab=rapier-drive's: it must register before ?tune= applies
@@ -228,6 +229,13 @@ const normalAt = (x: number, z: number) => (bridges.onDeck(x, z) ? baseGround : 
 // flag is off. The older ?grain=on (or iso800) is rewritten as ?lab=grain (grainAsLab) before the flags are read
 { const search = grainAsLab(location.search); if (search !== location.search) history.replaceState(history.state, '', location.pathname + search + location.hash); }
 const lab = LabFlags.fromSearch(location.search);
+// the powers you move with (docs/plans/powers.md): ?lab=conny is all in on Luft and ?lab=lillebror on Fart, their default
+// builds, and ?lab=powers sets any other with ?powers=luft:10,fart:5 (that build without it), on the box person
+const powerLevels = noPowers();
+if (lab.on('powers')) { const parsed = parsePowers(new URLSearchParams(location.search).get('powers') ?? `${Power.LUFT}:${POWERS.MAX_LEVEL},${Power.FART}:5`); Object.assign(powerLevels, parsed.levels); for (const problem of parsed.problems) console.warn(`powers: ${problem}`); }
+else if (lab.on('conny')) powerLevels[Power.LUFT] = POWERS.MAX_LEVEL;
+else if (lab.on('lillebror')) powerLevels[Power.FART] = POWERS.MAX_LEVEL;
+const hasPower = (move: Move) => hasMove(powerLevels, move);
 
 // ---------- renderer and stage: fog, lights, sky and camera (src/game/render/stage.ts) ----------
 let canvas = $('gl') as HTMLCanvasElement;
@@ -440,7 +448,7 @@ const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
 // overrides them at load, and the console's tune set, get, list and reset change them while you play (#357)
 const tunables = new Tunables();
 registerCarTunables(tunables);
-registerCharacterTunables(tunables, { conny: lab.on('conny'), lillebror: lab.on('lillebror') && !lab.on('conny') });   // character.*: the box person's hop, and the moves of the characters who have their own (#1527)
+registerCharacterTunables(tunables, { conny: powerLevels[Power.LUFT] > 0, lillebror: hasPower(Move.BURST) });   // character.*: the box person's hop, and the moves of the characters who have their own (#1527)
 registerPhysicsTunables(tunables);   // physics.*: gravity and the street furniture's join and respawn distances (#54)
 registerPotatoTunables(tunables);   // potato.*: het potatis's rules, which a mode can change (src/game/hot-potato.ts)
 if (lab.on('rapier-drive')) registerRapierDriveTunables(tunables);   // physics.drive.*: the Rapier car's numbers (#787)
@@ -928,7 +936,7 @@ const prompt = new ActionPrompt({ $, game, places, wanted, get menuOpen() { retu
 // vendor/rapier.mjs, as the shared world's does; until then, and for traffic and police always, the car runs on drive() as before
 // ---------- main loop (src/game/loop.ts) ----------
 const loop = new GameLoop({ $, renderer, scene, camera, canvas, coarse, bounds: BOUNDS, game, view, player, pose: playerPose, health, input, places, get posing() { return lookBuilder.isOpen; }, wanted, cars, startCam: START_CAM, barMat, barColours: [BAR_BLUE, BAR_RED], cameraRig: { update: placeCamera },
-  get toasting() { return hud.toasting; }, get footMoves() { return conny?.moves ?? lillebror?.moves ?? null; }, inWater, collide, groundAt, roofs: roofsOnFoot, collideOnFoot: (p, r) => collide(p, r, roofs.under(groundAt(p.x, p.z) + p.y)), spaceBrakes: (c, held, steer) => fleet.spaceBrakes(c, held, steer), drive: (c, thr, steer, brake, dt, canDrift) => inGarage() ? drive(c, 0, 0, true, dt, canDrift) : rapierDrive && canDrift ? (rapierDrive.step(c, thr, steer, brake, dt, cars), rapierDrive.forEachMoved(placeMoved), loop.placeAfterSteps(c)) : drive(c, thr, steer, brake, dt, canDrift), updateTraffic, pruneCars: T => fleet.pruneAbandoned(T, game.lastCar, c => { colony.hopOffCar(meshed(c)); removeCar(c); }), knockedOut, hurtPlayer, runOver: (x, z, speedMs) => impactSound.knockDown(x, z, speedMs), shake, toast, hideTitleCard: () => hud.hideTitleCard(),
+  get toasting() { return hud.toasting; }, get footMoves() { return bothPowers ?? conny?.moves ?? lillebror?.moves ?? null; }, inWater, collide, groundAt, roofs: roofsOnFoot, collideOnFoot: (p, r) => collide(p, r, roofs.under(groundAt(p.x, p.z) + p.y)), spaceBrakes: (c, held, steer) => fleet.spaceBrakes(c, held, steer), drive: (c, thr, steer, brake, dt, canDrift) => inGarage() ? drive(c, 0, 0, true, dt, canDrift) : rapierDrive && canDrift ? (rapierDrive.step(c, thr, steer, brake, dt, cars), rapierDrive.forEachMoved(placeMoved), loop.placeAfterSteps(c)) : drive(c, thr, steer, brake, dt, canDrift), updateTraffic, pruneCars: T => fleet.pruneAbandoned(T, game.lastCar, c => { colony.hopOffCar(meshed(c)); removeCar(c); }), knockedOut, hurtPlayer, runOver: (x, z, speedMs) => impactSound.knockDown(x, z, speedMs), shake, toast, hideTitleCard: () => hud.hideTitleCard(),
   stepDay, updateTrisslott: dt => trisslott.update(dt), updatePotato: dt => hotPotato.update(dt), updateClosingTime: dt => closingTime.update(dt), updatePlaces: dt => { placeMeshes.update(dt); if (!game.paused) potatoPlayers.update(dt, hotPotato); skrotenMeshes.update(dt, player, skrotenGate.closedShare); }, updateDriftFx, updateVehicles: (T, dt) => { dark = lightLevel(dayClock, lightsMode); streetLights.update(dark, game.clockS); litWindows.update(dark); windowSpill.update(dark); vehicleVisuals.update(T, dt); priceTags.update(); garage.settle(); placeGarage(); garageHud.update(); }, updateSmoke, updateBanknotes: dt => banknotes.update(dt), updateConfetti: dt => confetti.update(dt), updateNpcs, updateRagdolls: dt => { ragdolls.update(dt); ragdollMeshes.update(); pickadoll?.update(dt); }, updateCats, drawCats: (dt, between) => catMeshes.update(dt, between), cats, rememberNpcs: () => npcMeshes.remember(), drawNpcs: (pose, alpha) => npcMeshes.update(pose, alpha), npcs: crowd.npcs, drawCarAt: (c, at) => placeCar(meshed(c), 0, at, true),
   updateDrivers: (T, dt) => drivers.update(T, dt), updateBodies: (T, dt) => { bodyMotion.update(T, dt); carMeshes.updateLamps(cars, lampsOf); carGlow.update(cars, dark, lampsOf, T); carBeams.update(cars, dark, lampsOf, T); carHeadlight.update(game.inCar && game.pcar ? meshed(game.pcar) : null, dark, game.inCar && game.pcar ? lampsOf(game.pcar) : noLamps); }, updateDaylight, drawHearts, updateHud: dt => hud.update(dt), drawMini,
   updateSign: T => { updateSign(T); coordsLine.update(); }, catRideLines: () => crashes.catRideLines(), closeMenuIfLeft: () => menuPlate.closeIfLeft(), updatePrompt: () => prompt.update(), drawHealth,
@@ -979,18 +987,23 @@ if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/sh
 }).catch(err => console.warn('Lab: pickadoll failed', err));
 // ?lab=conny: Conny's farts, a boost, a hover and a slam, on Jump and Use (#1527: src/game/conny-lab.ts, the rules in sim/conny.ts)
 let conny: ConnyLab | null = null;
-if (lab.on('conny')) Promise.all([import('./conny-lab'), import('./render/conny-fx')]).then(([m, fx]) => {
+if (powerLevels[Power.LUFT] > 0) Promise.all([import('./conny-lab'), import('./render/conny-fx')]).then(([m, fx]) => {
   conny = new m.ConnyLab({ player, get busy() { return game.inCar || !!places.inside; }, doc: document, hearts: $('hp'), fx: new fx.ConnyFx({ scene, calmMotion }), groundAt,
-    stare: (o, r, s) => crowd.stare(o, r, s), scareCat: o => { const k = colony.owned; if (k && Math.hypot(k.x - o.x, k.z - o.z) < m.CAT_SCARE_M) colony.scare(o); }, shake });
+    stare: (o, r, s) => crowd.stare(o, r, s), scareCat: o => { const k = colony.owned; if (k && Math.hypot(k.x - o.x, k.z - o.z) < m.CAT_SCARE_M) colony.scare(o); }, shake, has: hasPower });
   loop.addFrameUpdate(() => conny?.draw(loop.drawnS));
+  joinPowers();
 }).catch(err => console.warn('Lab: conny failed', err));
 // ?lab=lillebror: EPA-lillebror's sneakers, a burst of super speed on Jump while running (#1538: src/game/lillebror-lab.ts,
-// the rules in sim/lillebror.ts). With ?lab=conny too, Conny plays and lillebror's lab doesn't load
+// the rules in sim/lillebror.ts). With ?lab=conny too, Conny plays and lillebror's lab doesn't load; ?lab=powers can give both
 let lillebror: LillebrorLab | null = null;
-if (lab.on('lillebror') && !lab.on('conny')) Promise.all([import('./lillebror-lab'), import('./render/sneaker-tracks').then(async t => ({ ...t, ...(await import('./render/afterimage')) }))]).then(([m, fx]) => {
-  lillebror = new m.LillebrorLab({ doc: document, hearts: $('hp'), tracks: new fx.SneakerTracks({ scene, calmMotion }), groundAt, roofs: roofsOnFoot, get riding() { return game.inCar && !!game.pcar?.T.twoWheel; }, size: k => player.mesh.scale.setScalar(k), afterimage: new fx.Afterimage({ scene, source: player.mesh }), fool: (at, s) => wanted.fool(at, s) });
+if (hasPower(Move.BURST)) Promise.all([import('./lillebror-lab'), import('./render/sneaker-tracks').then(async t => ({ ...t, ...(await import('./render/afterimage')) }))]).then(([m, fx]) => {
+  lillebror = new m.LillebrorLab({ doc: document, hearts: $('hp'), tracks: new fx.SneakerTracks({ scene, calmMotion }), groundAt, roofs: roofsOnFoot, get riding() { return game.inCar && !!game.pcar?.T.twoWheel; }, size: k => { if (lab.on('lillebror')) player.mesh.scale.setScalar(k); }, afterimage: new fx.Afterimage({ scene, source: player.mesh }), fool: (at, s) => wanted.fool(at, s), has: hasPower, gravityMs2: () => conny?.gravityMs2 ?? HOP.gravityMs2 });
   loop.addFrameUpdate(() => lillebror?.draw(loop.drawnS));
+  joinPowers();
 }).catch(err => console.warn('Lab: lillebror failed', err));
+// with both, one set of moves: Fart's first, so a burst takes its Jump press, then Luft's, which owns the air (sim/powers.ts)
+let bothPowers: FootMoves | null = null;
+function joinPowers() { if (conny && lillebror) bothPowers = combineMoves([lillebror.moves, conny.moves]); }
 // the WebGPU renderer: the sky's and the water's TSL ports in, and what can't be drawn yet out, before the first frame
 if (gpu) try { const hidden = gpu.port(scene, skyDome, waterLook.materials, sunStreaks, streetLights); console.info(`WebGPU renderer draws on ${gpu.backend}${gpu.softwareGpu ? ' in software' : ''}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); } catch (err) { console.warn('WebGPU renderer could not port the scene', err); }
 // the engine of the car you drive follows it every frame, and is quiet under the pause menu (src/game/audio/engine-sound.ts)
@@ -1038,7 +1051,7 @@ loop.addFrameUpdate(() => stepSound.update(game.inCar ? null : player, game.paus
 loop.start();
 
 // ---------- test hook: read-only state for the smoke tests (src/game/test-hook.ts) ----------
-installTestHook({ game, view, player, health, cars, track: raceTrack, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get styled() { return loop.styled; }, get cockpit() { return cockpit.inside; }, get rider() { return bikeRider.state; }, get firstPerson() { return firstPerson.on; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, get conny() { return conny?.report ?? null; }, get lillebror() { return lillebror?.report ?? null; }, webgpu: gpu ? gpu.backend : null, get sound() { return { ...sounds.state, walls: wallsNow, ambience: ambienceSound.state, steps: stepSound.heard }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
+installTestHook({ game, view, player, health, cars, track: raceTrack, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get styled() { return loop.styled; }, get cockpit() { return cockpit.inside; }, get rider() { return bikeRider.state; }, get firstPerson() { return firstPerson.on; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, get conny() { return conny?.report ?? null; }, get lillebror() { return lillebror?.report ?? null; }, powers: { ...powerLevels }, webgpu: gpu ? gpu.backend : null, get sound() { return { ...sounds.state, walls: wallsNow, ambience: ambienceSound.state, steps: stepSound.heard }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
   vehicleVisuals: { state: c => vehicleVisuals.state(meshed(c)) }, crackShown: c => carDamage.crackShown(meshed(c)), bodyMotion: { state: c => bodyMotion.state(meshed(c)) }, skyDome, street, debugStreetscape: DEBUG_STREETSCAPE, bridges: { index: bridges, draw: bridgeMeshes, groundAt }, furniture, vegetation, water: { bodies: waterBodies, surface: waterLook.surface, props: waterLook.props, shore, terrainTriangles: terrainMesh.triangles, refinedCells: heightfield.refinedCells, buildMs: waterCutMs + waterMeshMs, inWater, hAt }, debugFurniture: DEBUG_FURNITURE, plots, debugPlots: DEBUG_PLOTS, nearestCar,
   get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; } }, dog: yardDog.dog, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, get windows() { return litWindows.count; }, get windowsShown() { return litWindows.shown; }, get windowCones() { return windowSpill.count; }, beams: { get front() { return carBeams.front; }, get rear() { return carBeams.rear; } }, get headlight() { return carHeadlight.on; }, street: streetLights }, sunStreaks });
 })();

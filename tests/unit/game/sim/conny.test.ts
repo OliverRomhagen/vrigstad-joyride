@@ -104,7 +104,7 @@ describe("Conny's moves (#1527)", () => {
   it('puts every number in the registry within its range', () => {
     const t = new Tunables();
     registerCharacterTunables(t, { conny: true, lillebror: true }); // throws on a default outside its range
-    expect(t.keys()).toContain('character.conny.boost-speed');
+    expect(t.keys()).toContain('power.luft.boost-speed');
     expect(t.keys()).toContain('character.box-person.gravity');
   });
 });

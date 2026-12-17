@@ -1,12 +1,12 @@
-// The characters' own movement numbers in the tunables registry (#217), one entry each under `character.<id>.*`, so
-// `?tune=` and the console change them while you play (#1527). The box person's hop first; each character who moves in
-// a way of their own adds theirs here, as each car type does in car-tunables.ts. Pure: no DOM, no three.js.
+// The characters' own movement numbers in the tunables registry (#217), so `?tune=` and the console change them while
+// you play (#1527): the body's hop under `character.<id>.*`, and each power's moves under `power.<power>.*`, as a power
+// isn't one character's (docs/plans/powers.md: Luft is Conny's, Fart lillebror's). Pure: no DOM, no three.js.
 import { HOP } from '#game/player';
 import { CONNY } from './conny';
 import { LILLEBROR } from './lillebror';
 import type { Tunables } from './tunables';
 
-/** Which characters' labs are on: each one's numbers are registered only while its lab plays them. */
+/** Which powers' labs are on, by the character who is all in on it: each one's numbers are registered only while played. */
 export interface CharacterLabs {
   conny: boolean;
   lillebror: boolean;
@@ -19,7 +19,7 @@ export function registerCharacterTunables(t: Tunables, labs: CharacterLabs): voi
     gravityMs2: { name: 'gravity', unit: 'm/s²', min: 1, max: 50, help: 'how fast you fall' },
   });
   if (labs.lillebror)
-    t.addFields('character.lillebror', LILLEBROR, {
+    t.addFields('power.fart', LILLEBROR, {
       BURST_K: {
         name: 'burst-pace',
         unit: '×',
@@ -88,7 +88,7 @@ export function registerCharacterTunables(t: Tunables, labs: CharacterLabs): voi
       },
     });
   if (!labs.conny) return;
-  t.addFields('character.conny', CONNY, {
+  t.addFields('power.luft', CONNY, {
     GRAVITY_MS2: { name: 'gravity', unit: 'm/s²', min: 1, max: 50, help: 'how fast Conny falls' },
     JUMP_MS: { name: 'jump-speed', unit: 'm/s', min: 0, max: 30, help: 'how fast he leaves the ground on a jump' },
     BOOST_MS: {

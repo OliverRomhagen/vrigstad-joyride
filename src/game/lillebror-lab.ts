@@ -19,6 +19,7 @@ import type { Afterimage } from './render/afterimage';
 import { KID_SCALE } from './render/lillebror-body';
 import { NEON, type SneakerTracks } from './render/sneaker-tracks';
 import { LILLEBROR, newLillebror, paceLillebror, settleLillebror, stepWall, WallRun, wallRun } from './sim/lillebror';
+import { Move } from './sim/powers';
 
 /** a step that moves him further than this was no move of his own, but a respawn or getting out of a car (m) */
 const MOVED_M = 5;
@@ -43,6 +44,10 @@ export interface LillebrorLabDeps {
   afterimage: Afterimage;
   /** the police chase what stands at `at` for `seconds`, instead of him (Wanted.fool) */
   fool(at: { x: number; z: number }, seconds: number): void;
+  /** whether his points give `move` (?lab=powers); without it, all in: every move (sim/powers.ts) */
+  has?(move: Move): boolean;
+  /** the pull down a wall run is worked out against (m/s²), when another power owns the air; the box person's otherwise */
+  gravityMs2?(): number;
 }
 
 /** His sneakers, as the page sees them. */
@@ -69,8 +74,9 @@ export class LillebrorLab {
       this.was.z = p.z;
       const pace = paceLillebror(this.state, dt, input);
       if (this.state.bursts !== this.burstsLeft) {
-        // a burst starts here: his afterimage stays, as he stands now, and the police go for it
         this.burstsLeft = this.state.bursts;
+        if (!this.has(Move.AFTERIMAGE)) return pace;
+        // a burst starts here: his afterimage stays, as he stands now, and the police go for it
         this.g.afterimage.leave(LILLEBROR.DECOY_S);
         this.g.fool(p, LILLEBROR.DECOY_S);
       }
@@ -79,7 +85,7 @@ export class LillebrorLab {
     hop: (p, _dt, input: FootInput) => {
       this.lay(p);
       const touching = this.g.roofs.edgeNear(p.x, p.z, WALL_TOUCH_M, this.edge);
-      if (touching && input.standing && !input.wading) this.meetWall(p, touching); // not from the water
+      if (touching && input.standing && !input.wading && this.has(Move.WALL_RUN)) this.meetWall(p, touching); // not from the water
       this.layUpWall(p);
       this.how.jumpMs = HOP.jumpMs; // tuned with the box person's
       this.how.gravityMs2 = HOP.gravityMs2;
@@ -106,6 +112,10 @@ export class LillebrorLab {
     this.meter.show(this.state.charges / LILLEBROR.CHARGES);
   }
 
+  private has(move: Move) {
+    return this.g.has?.(move) ?? true;
+  }
+
   /** For the test hook: his charges, whether he's bursting, and how many bursts. */
   get report() {
     const s = this.state;
@@ -117,7 +127,7 @@ export class LillebrorLab {
     if (edge.d <= 1e-6) return; // on the wall's very line there's no way into it to run up
     // his way (heading 0 is north, -z) against the way into the wall
     const facing = Math.sin(p.h) * edge.nx - Math.cos(p.h) * edge.nz,
-      up = wallRun(this.state, edge.y - p.y, p.y, facing, HOP.gravityMs2);
+      up = wallRun(this.state, edge.y - p.y, p.y, facing, this.g.gravityMs2?.() ?? HOP.gravityMs2);
     if (up <= 0) return;
     p.vy = up;
     Object.assign(this.climb, { x: edge.x, z: edge.z, nx: edge.nx, nz: edge.nz });
