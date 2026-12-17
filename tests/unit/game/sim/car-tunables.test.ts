@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { DRIVING } from '#game/cars';
+import { AIRTIME } from '#game/sim/airtime';
 import { registerCarTunables } from '#game/sim/car-tunables';
 import { STEERING, yawRate } from '#game/sim/handling';
 import { Tunables } from '#game/sim/tunables';
@@ -11,9 +12,10 @@ registerCarTunables(t);
 afterEach(() => t.reset());
 
 describe('registerCarTunables', () => {
-  it('registers the driving model, the steering and every car type, with the values the game has', () => {
+  it('registers the driving model, the jumps, the steering and every car type, with the values the game has', () => {
     const keys = t.keys();
     expect(keys.filter(k => k.startsWith('driving.'))).toHaveLength(Object.keys(DRIVING).length);
+    expect(keys.filter(k => k.startsWith('airtime.'))).toHaveLength(Object.keys(AIRTIME).length);
     expect(keys.filter(k => k.startsWith('steering.'))).toEqual(['steering.lock-fade-speed', 'steering.max-lock']);
     // five each, and a type with its own drift (the motocross bike, #299) its two drift numbers too
     for (const [type, spec] of Object.entries(VEHICLE_SPECS))

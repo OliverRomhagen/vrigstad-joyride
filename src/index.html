@@ -102,6 +102,21 @@ body { isolation: isolate; }
 #devcon li.in { color: var(--gold); }
 #devcon .option { white-space: nowrap; }
 #devcon .hint { margin: 4px 0 0; opacity: .7; font-size: .9em; }
+/* the build mode's panel (#779, src/game/build-mode.ts): dev only, so no styling for players to see */
+#build-panel { position: absolute; left: 16px; top: 240px; width: min(300px, calc(100% - 32px)); padding: 12px 14px; display: grid; gap: 8px; font: 14px/1.35 var(--display); }
+#build-panel[hidden] { display: none; }
+/* clicks and drags over the panel's empty space reach the scene (the camera pans there); its controls still take them */
+#build-panel { pointer-events: none; }
+#build-panel button, #build-panel input, #build-panel select, #build-panel label, #bp-changes { pointer-events: auto; }
+/* a phone is too narrow for the panel beside the scene: it becomes a sheet along the bottom, so the houses above it stay in view */
+@media (max-width: 600px) {
+  #build-panel { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 45vh; overflow-y: auto; border-radius: 12px 12px 0 0; }
+}
+#build-panel p { margin: 0; }
+#build-panel .help { opacity: .75; font-size: 12px; }
+#build-panel label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#build-panel .row { display: flex; gap: 8px; flex-wrap: wrap; }
+#build-panel #bp-changes { margin: 0; padding-left: 18px; max-height: 22vh; overflow-y: auto; font-size: 13px; }
 #devcon input { display: block; box-sizing: border-box; width: 100%; margin-top: 6px; padding: 5px 8px; border: 2px solid var(--gold); border-radius: 3px; background: rgba(244, 241, 230, .1); color: var(--ink); font: inherit; outline: none; }
 #toast { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); padding: 8px 16px; max-width: min(86vw, 520px); text-align: center;
   font: 500 15px var(--body); white-space: pre-line; transition: opacity .3s; }
@@ -187,6 +202,16 @@ body { isolation: isolate; }
 @media (pointer: coarse) { #kmenu { bottom: calc(160px + env(safe-area-inset-bottom, 0px)); max-height: calc(100vh - 160px - 12px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px)); max-height: calc(100dvh - 160px - 12px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px)); } }   /* above the joystick and the Use button */
 @media (max-width: 560px) { #mini { width: 108px; height: 108px; } #sign { font-size: 15px; } #speed > b { font-size: 30px; } }
 @media (prefers-reduced-motion: reduce) { #stars.evading b, #hp.bad i, #toast.win { animation: none; } #hp b { transition: none; } }
+/* the character builder (#18, src/game/look-builder-hud.ts): the garage's plates round you, the camera on you in the middle */
+body.in-look #ui, body.in-look #prompt { visibility: hidden; }
+body.in-look #gl { cursor: grab; }   /* dragging looks round you */
+body.in-look #gl:active { cursor: grabbing; }
+#look { position: fixed; inset: 0; box-sizing: border-box; pointer-events: none; color: var(--ink); font: 500 14px/1.4 var(--body);
+  padding: max(14px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(14px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  display: grid; grid-template-columns: 220px minmax(0, 1fr) 260px; grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "top top top" "nav . parts" "keys keys keys"; gap: 10px 22px; }
+#look .g-nav, #look .g-parts { align-self: start; }
+@media (max-width: 560px) { #look { grid-template-columns: 1fr 1fr; grid-template-areas: "top top" "nav parts" "keys keys"; gap: 6px; } #look .g-keys { display: none; } }
 /* Plåt-Pelle's garage (#3) over the canvas (src/game/garage-hud.ts); the plates keep to the edges, the camera circles the car in the middle */
 body.in-garage #ui, body.in-garage #prompt { visibility: hidden; }
 body.in-garage #gl { cursor: grab; }   /* dragging turns the car on its turntable */
@@ -195,14 +220,14 @@ body.in-garage #gl:active { cursor: grabbing; }
   padding: max(14px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(14px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
   display: grid; grid-template-columns: 236px minmax(0, 1fr) 372px; grid-template-rows: auto auto minmax(0, 1fr) auto auto;
   grid-template-areas: "top top top" "tabs tabs tabs" "nav . parts" "nav stats parts" "nav keys parts"; gap: 10px 22px; }
-#garage > * { pointer-events: auto; }
+:is(#garage, #look) > * { pointer-events: auto; }
 #garage .g-view { display: contents; }   /* what each draw rebuilds; its plates are the grid's items */
 #garage .g-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* Plåt-Pelle's line, for screen readers */
-#garage button { font: inherit; color: inherit; cursor: pointer; }
-#garage button:disabled { cursor: not-allowed; }
-#garage :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-#garage kbd { display: inline-block; min-width: 22px; text-align: center; background: var(--ink); color: #161c1a; border-radius: 3px; padding: 0 5px; font: 700 14px var(--display); }
-#garage .plate { background: rgba(16, 22, 20, .86); }
+:is(#garage, #look) button { font: inherit; color: inherit; cursor: pointer; }
+:is(#garage, #look) button:disabled { cursor: not-allowed; }
+:is(#garage, #look) :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+:is(#garage, #look) kbd { display: inline-block; min-width: 22px; text-align: center; background: var(--ink); color: #161c1a; border-radius: 3px; padding: 0 5px; font: 700 14px var(--display); }
+:is(#garage, #look) .plate { background: rgba(16, 22, 20, .86); }
 .g-top { grid-area: top; display: flex; align-items: center; justify-content: space-between; gap: 16px; pointer-events: none; }
 .g-top > * { pointer-events: auto; }
 .g-sign { background: var(--sign); color: #fff; border: 2px solid #fff; border-radius: 4px; padding: 3px 12px 4px; font: 600 20px/1.15 var(--display); letter-spacing: .02em; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
@@ -270,9 +295,9 @@ body.in-garage #gl:active { cursor: grabbing; }
 @media (max-width: 560px) {
   #garage { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr) auto; grid-template-areas: "top" "tabs" "nav" "." "parts"; gap: 6px; }
   .g-top { flex-wrap: wrap; gap: 6px; } .g-car { padding: 4px 10px; }
-  .g-nav { flex-direction: row; overflow: auto hidden; max-height: none; padding: 6px; }
-  .g-row { width: auto; flex: none; } .g-row .g-sub { display: none; }
-  .g-parts { max-height: 55vh; max-height: 55dvh; padding: 10px; }
+  #garage .g-nav { flex-direction: row; overflow: auto hidden; max-height: none; padding: 6px; }
+  #garage .g-row { width: auto; flex: none; } #garage .g-row .g-sub { display: none; }
+  #garage .g-parts { max-height: 55vh; max-height: 55dvh; padding: 10px; }
   .g-pelle { margin: 0; }
 }
 </style>
@@ -294,7 +319,17 @@ body.in-garage #gl:active { cursor: grabbing; }
   <div id="kmenu" class="plate" role="group" aria-labelledby="kmenu-t" aria-live="polite" hidden></div>
   <canvas id="confetti" aria-hidden="true" hidden></canvas>
   <div id="garage" role="dialog" aria-label="Plåt-Pelle’s garage" hidden></div>
+  <div id="look" role="dialog" aria-label="Character builder" hidden></div>
   <div id="toast" class="plate" hidden></div>
+  <div id="build-panel" class="plate" role="region" aria-label="Build mode" hidden>
+    <p id="bp-title">Build mode</p>
+    <label>Wall colour <input type="color" id="bp-colour" value="#c8a060" disabled></label>
+    <div class="row"><select id="bp-kind" aria-label="What to add"></select><button type="button" id="bp-add">Add</button><button type="button" id="bp-turn" disabled>Turn (R)</button></div>
+    <div class="row"><button type="button" id="bp-save" disabled>Save</button><button type="button" id="bp-discard" disabled>Discard</button><button type="button" id="bp-done">Close</button></div>
+    <div class="row"><button type="button" id="bp-copy" disabled>Copy edits</button><button type="button" id="bp-download" disabled>Download edits</button></div>
+    <ol id="bp-changes" aria-label="Unsaved changes"></ol>
+    <p class="help" id="bp-help"></p>
+  </div>
   <div id="devcon" class="plate" role="dialog" aria-label="Dev console" hidden><ol role="log"></ol><input type="text" aria-label="Command" aria-describedby="devcon-hint" placeholder="help · Tab completes · Esc closes" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="hint" id="devcon-hint" hidden></p></div>
   <div id="hide" class="plate" hidden></div>
   <div id="hurt" aria-hidden="true"></div>
