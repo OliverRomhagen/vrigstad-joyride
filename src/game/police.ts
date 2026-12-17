@@ -181,8 +181,9 @@ export class Wanted {
   }
 
   /** One frame: tops up the police to one working car per star (a wreck is out of the chase), chases `target` (you, or the car you drive) and decides whether you got away or got caught.
+   *  `onRoof`: you're up on a roof (#1526), out of their reach, so they wait under you and can't catch you until you come down.
    *  Returns whether you were wanted at the start of the frame. */
-  update(dt: number, target: Point, speed: number, onFoot = false): boolean {
+  update(dt: number, target: Point, speed: number, onFoot = false, onRoof = false): boolean {
     this.driveOff(dt, target);
     let live = 0;
     for (const p of this.police) if (!wrecked(p)) live++;
@@ -208,7 +209,7 @@ export class Wanted {
         this.sendAway();
         this.g.toast('The police gave up. The coast is clear.');
       }
-    } else if (!this.g.god && md < BUST_DIST_M && (onFoot || speed < BUST_SPEED_MS)) {
+    } else if (!this.g.god && !onRoof && md < BUST_DIST_M && (onFoot || speed < BUST_SPEED_MS)) {
       this.bust += dt;
       if (this.bust > BUST_S) {
         const n = this.stars;
