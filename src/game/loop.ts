@@ -19,6 +19,7 @@ import {
   type HopStep,
   holdCar,
   hop,
+  OUT_OF_REACH_M,
   type PlayerState,
   type RoofsToStandOn,
   ride,
@@ -438,7 +439,10 @@ export class GameLoop {
       this.wetNow = wetNow;
       hop(player, dt, jump && !wetNow && live, how); // on foot, Space and the touch Brake button jump
       const standing = player.y === player.floor;
-      if (standing) this.fromRoof = isOnRoof;
+      if (standing) {
+        this.fromRoof = isOnRoof;
+        game.onRoof = isOnRoof && player.floor >= OUT_OF_REACH_M;
+      }
       if (this.stood && on !== this.stood) this.left = this.stood; // stepped off it
       if (standing && on !== this.left) this.left = null; // landed: on the ground, or on another car
       this.stood = on && standing ? on : null;
@@ -457,7 +461,7 @@ export class GameLoop {
     }
     g.updateNpcs(T, dt);
     g.updateCats(T, dt);
-    this.chased = g.wanted.update(dt, T, player.speed, !game.inCar && !places.inside); // inside a safehouse the police wait outside, as for a car
+    this.chased = g.wanted.update(dt, T, player.speed, !game.inCar && !places.inside, !game.inCar && game.onRoof); // inside a safehouse the police wait outside, as for a car; under a roof you're on, too
     for (const update of this.stepUpdates) update(dt);
     if (game.started) g.updateClosingTime(dt); // last, so he waits for a toast from this step
   }
