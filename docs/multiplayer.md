@@ -503,7 +503,6 @@ What it leaves out, on purpose:
   types, not for sense: a peer can still say it is anywhere, in any car.
 - Remote cars don't knock down your pedestrians, and a teleport (to a safehouse, or the console's) is blended
   across the village between two snapshots.
-- Snapshots go out before Start is pressed: the others see you standing at Torget on the title screen.
 
 ## Where the code goes, and tests
 

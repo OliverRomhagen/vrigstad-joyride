@@ -40,8 +40,13 @@ test('two tabs in one room show each other, on foot and in a car', async ({ cont
   const pages = await twoPages(context);
   const errors = pages.map(watchErrors);
   await Promise.all(pages.map(page => load(page, `/play/?lab=multiplayer&${NO_CLOUDS}&${NEAR_VOLVO}&room=${room}`)));
-  for (const page of pages) await page.locator('#go').click();
   const [a, b] = pages;
+  // b starts first: a is in the room but still on its title screen, so b draws nobody at Torget for it (#1399)
+  await b.locator('#go').click();
+  await expect.poll(async () => (await state(b)).remotePlayers).toBe(1);
+  expect((await state(b)).remoteOnFoot).toBe(0);
+  await a.locator('#go').click();
+  await expect.poll(async () => (await state(b)).remoteOnFoot).toBe(1);
   const carCount = (await state(b)).carCount;
   for (const page of pages) await expect.poll(async () => (await state(page)).remotePlayers).toBe(1);
 

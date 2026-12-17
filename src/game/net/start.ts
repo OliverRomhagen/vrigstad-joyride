@@ -22,7 +22,7 @@ const MAX_PAINTS = 32;
 /** What multiplayer reads from the game, and the few things it does to it. */
 export interface MultiplayerDeps {
   stage: HTMLElement;
-  game: Pick<GameState, 'inCar' | 'pcar' | 'paused'>;
+  game: Pick<GameState, 'inCar' | 'pcar' | 'paused' | 'started'>;
   player: { x: number; z: number; h: number; speed: number; y: number; phase: number };
   /** whether the player is inside a safehouse */
   inside: () => boolean;
@@ -55,6 +55,8 @@ export interface Multiplayer {
   update(): void;
   /** how many other players are shown */
   readonly peers: number;
+  /** how many of them are drawn on foot now */
+  readonly onFoot: number;
 }
 
 /** Joins the room, and shows the invite panel when the connector needs one. */
@@ -75,16 +77,28 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     paints.add(color);
     return color;
   };
+  const remotes = new RemotePlayers(g.remotes);
   const session = new Session({
     clock: () => performance.now(), // never set back or forward, as the computer's own clock can be
     transport,
-    remotes: new RemotePlayers(g.remotes),
+    remotes,
     local: () => {
       const c = driven(),
         p = g.player;
       return c
         ? { x: c.x, z: c.z, h: c.h, vh: c.vh, v: still() ? 0 : c.v, y: 0, phase: 0, hidden: false }
-        : { x: p.x, z: p.z, h: p.h, vh: p.h, v: still() ? 0 : p.speed, y: p.y, phase: p.phase, hidden: g.inside() };
+        : // hidden before Start too: snapshots still go out, or the others would drop this player, but nobody stands
+          // at Torget for them while the title screen is up (#1399)
+          {
+            x: p.x,
+            z: p.z,
+            h: p.h,
+            vh: p.h,
+            v: still() ? 0 : p.speed,
+            y: p.y,
+            phase: p.phase,
+            hidden: g.inside() || !g.game.started,
+          };
     },
     cars: {
       cars: g.cars,
@@ -154,6 +168,9 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     update,
     get peers() {
       return running ? session.peers : 0;
+    },
+    get onFoot() {
+      return running ? remotes.onFoot : 0;
     },
   };
 }
