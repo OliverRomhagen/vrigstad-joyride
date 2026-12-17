@@ -28,7 +28,12 @@ const SHUTTER_Z_M = KIOSK.d / 2 + 0.08, // in front of the kiosk's face, clear o
 const SLAT = '#9da3a8',
   SLAT_SEAM = '#7f868c',
   BOX = '#8a9096';
-const SLAT_M = 0.075; // one slat's height
+const SLAT_M = 0.075, // one slat's height, and its pitch: the hatch is twelve of them
+  SEAM_M = 0.008,
+  SLAT_BOXES = 2, // a slat and the seam over it
+  VERTICES_PER_BOX = 36; // boxGeo's boxes aren't indexed
+const SHUTTER_H_M = KIOSK_HATCH.topM - KIOSK_HATCH.counterTopM;
+const LOOK_IDS = Object.values(KioskKeeperId);
 
 /** Both of her looks and the shutter, built once at the kiosk; `update` follows the clock. */
 export class KioskKeeperMeshes {
@@ -37,9 +42,11 @@ export class KioskKeeperMeshes {
   private behind: KioskKeeperId | null = null; // who is behind the hatch; null shut, or before the first update
   private down = 1; // how far down the shutter is: 0 rolled up, 1 down on the counter
   private started = false;
+  private readonly ground: number;
 
   constructor(scene: THREE.Scene, heightAt: (x: number, z: number) => number) {
     const ground = heightAt(KIOSK.x, KIOSK.z);
+    this.ground = ground;
     this.looks = { [KioskKeeperId.DAY]: castMesh(kioskKeeper()), [KioskKeeperId.NIGHT]: castMesh(KIOSK_KEEPER_NIGHT) };
     for (const [id, m] of Object.entries(this.looks)) {
       m.name = id;
@@ -88,20 +95,31 @@ export class KioskKeeperMeshes {
     this.draw();
   }
 
+  // The shutter rolls as a real one does: it rises into its box whole, its slats the size they are, and only the slats
+  // still below the box are drawn. One left partway in hides in the box's front.
   private draw() {
-    const { topM, counterTopM } = KIOSK_HATCH,
-      edgeM = topM - this.down * (topM - counterTopM);
-    this.shutter.visible = this.down > 0;
-    this.shutter.scale.y = Math.max(this.down, 1e-3);
-    for (const id of Object.values(KioskKeeperId)) this.looks[id].visible = this.behind === id && edgeM > SHOWS_ABOVE_M;
+    const shownM = this.down * SHUTTER_H_M, // how much of it hangs below the hatch's top
+      slats = Math.ceil(shownM / SLAT_M - 1e-6),
+      edgeM = KIOSK_HATCH.topM - shownM;
+    this.shutter.position.y = this.ground + KIOSK_HATCH.topM + SHUTTER_H_M - shownM;
+    this.shutter.geometry.setDrawRange(0, slats * SLAT_BOXES * VERTICES_PER_BOX);
+    this.shutter.visible = slats > 0;
+    for (const id of LOOK_IDS) this.looks[id].visible = this.behind === id && edgeM > SHOWS_ABOVE_M;
   }
 }
 
-// the shutter rolled down, hanging from the hatch's top (its origin), slats and the seams between them
+// the shutter down, hanging from the hatch's top (its origin): its slats from the bottom one up, each with the seam over
+// it, so a draw range of the first few is the bottom of the shutter. The seams stand a little proud of the slats, and
+// past their ends, so no face of one lies in a slat's.
 function shutterGeo() {
-  const h = KIOSK_HATCH.topM - KIOSK_HATCH.counterTopM,
-    w = KIOSK_HATCH.w,
-    parts: BoxPart[] = [[w, h, SHUTTER_DEPTH_M, 0, -h / 2, 0, SLAT]];
-  for (let y = SLAT_M; y < h - 0.01; y += SLAT_M) parts.push([w, 0.008, SHUTTER_DEPTH_M + 0.01, 0, -y, 0, SLAT_SEAM]);
+  const w = KIOSK_HATCH.w,
+    parts: BoxPart[] = [];
+  for (let i = 0; i * SLAT_M < SHUTTER_H_M - 1e-6; i++) {
+    const bottom = -SHUTTER_H_M + i * SLAT_M;
+    parts.push(
+      [w, SLAT_M - SEAM_M, SHUTTER_DEPTH_M, 0, bottom + (SLAT_M - SEAM_M) / 2, 0, SLAT],
+      [w + 0.004, SEAM_M, SHUTTER_DEPTH_M + 0.01, 0, bottom + SLAT_M - SEAM_M / 2, 0, SLAT_SEAM],
+    );
+  }
   return boxGeo(parts);
 }

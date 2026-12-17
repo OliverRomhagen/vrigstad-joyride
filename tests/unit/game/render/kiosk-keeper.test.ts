@@ -74,6 +74,23 @@ describe('the kiosk keeper at the kiosk', () => {
     expect([keeper.look, keeper.shutterDown]).toEqual([KioskKeeperId.DAY, 0]);
   });
 
+  it('rolls the shutter into its box with its slats their own size, drawing only those still below the hatch top', () => {
+    const { scene, keeper } = build(),
+      shutter = scene.children.find(m => !LOOKS.includes(m.name) && m.position.z > KIOSK.z) as THREE.Mesh,
+      all = shutter.geometry.attributes.position.count;
+    keeper.update(17.5, 0);
+    expect(shutter.geometry.drawRange.count).toBe(all);
+    expect(shutter.position.y).toBeCloseTo(GROUND_M + hatch.topM, 6);
+    run(keeper, 18, 2.5); // halfway up
+    const halfway = shutter.geometry.drawRange.count;
+    expect(halfway).toBeGreaterThan(0);
+    expect(halfway).toBeLessThan(all);
+    expect(shutter.scale.y).toBe(1);
+    expect(shutter.position.y).toBeGreaterThan(GROUND_M + hatch.topM);
+    run(keeper, 18, 3);
+    expect(shutter.visible).toBe(false);
+  });
+
   it('has her looks and the shutter inked before they show, so none bakes as it comes in', () => {
     const { scene } = build();
     for (const m of scene.children as THREE.Mesh[]) expect(m.geometry.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(true);
