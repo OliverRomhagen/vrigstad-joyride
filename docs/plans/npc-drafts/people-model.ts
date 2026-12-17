@@ -86,7 +86,8 @@ export const kindsOf = (variant: Variant): readonly AnyKind[] => (variant === Va
 export const kindName = (kind: AnyKind) => BODY_NAMES[kind] ?? VILLAGERS[kind as Kind].name;
 
 /** A villager of `kind` as `variant` draws them. */
-// armed: the day kiosk keeper with her hagelbössa up, EPA-lillebror with his Basbazookan; the others' weapons are the weapon drafts', put in their hand
+// armed: the day kiosk keeper with her hagelbössa up, or a body that lists a holding pose (HOLD_POSES) in it; the
+// weapons are the weapon drafts', put in their hand
 export function draftPerson(variant: Variant, kind: AnyKind, edges: Edges = Edges.BOX, armed = false): THREE.Group {
   if (variant === Variant.BODIES) return bodyOf(kind, edges, armed);
   if (!Object.hasOwn(VILLAGERS, kind)) throw new Error(`only D draws a ${kind}`);
@@ -1874,6 +1875,20 @@ const soleStripes = (legs: BoxPart[], colour: string | undefined): BoxPart[] =>
         .map((p): BoxPart => [p[0] + 0.01, 0.025, p[2] + 0.01, p[3], 0.0125, p[5], colour])
     : [];
 
+// A body's pose for holding something it isn't drawn with, a weapon now and tools later: the parts it swaps out (at
+// rest) for its holding ones, and the hand the thing then goes in. Everyone can hold one (decided), each in a pose of
+// their own. The kiosk keeper's hagelbössa is built into her, so she still swaps hers in keeperBody.
+const HOLD_POSES: Partial<Record<AnyKind, { atRest: BoxPart[]; armed: BoxPart[]; hand: [number, number, number] }>> = {
+  [BodyKind.EPA_KID]: { atRest: EPA_KID_AT_REST, armed: EPA_KID_ARMED, hand: [-0.3, 0.815, 0.18] }, // on the BMX grip
+};
+/** The hand a held thing goes in when the body takes its holding pose, or null when it has none. */
+export const holdHandOf = (kind: string) => HOLD_POSES[kind as AnyKind]?.hand ?? null;
+
+function posed(kind: AnyKind, body: BoxPart[], armed: boolean): BoxPart[] {
+  const pose = armed ? HOLD_POSES[kind] : undefined;
+  return pose ? [...body.filter(p => !pose.atRest.includes(p)), ...pose.armed] : body;
+}
+
 function bodyOf(kind: AnyKind, edges: Edges = Edges.BOX, armed = false): THREE.Group {
   const b = BODIES[kind],
     legs = [-b.legX, b.legX].flatMap(x =>
@@ -1884,12 +1899,7 @@ function bodyOf(kind: AnyKind, edges: Edges = Edges.BOX, armed = false): THREE.G
         ? DOG.map((p): BoxPart => [p[0], p[1], p[2], p[3] + DOG_AT[0], p[4] + DOG_AT[1], p[5] + DOG_AT[2], p[6]])
         : [],
     f = FACES[kind],
-    body =
-      kind === BodyKind.KIOSK_KEEPER
-        ? keeperBody(b.body, armed)
-        : kind === BodyKind.EPA_KID && armed
-          ? [...b.body.filter(p => !EPA_KID_AT_REST.includes(p)), ...EPA_KID_ARMED]
-          : b.body,
+    body = kind === BodyKind.KIOSK_KEEPER ? keeperBody(b.body, armed) : posed(kind, b.body, armed),
     refinedBody = body.map(refined),
     refinedLegs = legs.map(refined),
     g = single(

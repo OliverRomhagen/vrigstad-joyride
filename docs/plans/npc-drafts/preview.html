@@ -516,6 +516,7 @@ import {
   GLOVE,
   handOf,
   headOf,
+  holdHandOf,
   jollyRoger,
   KINDS,
   kindName,
@@ -790,8 +791,9 @@ const lineupNames = new Map([[EVERYONE, 'Everyone']]);
 // the origin, so it is turned to face the way the person does (+z). Only those whose story gives them one are armed
 // (decided): the hunting club, the EPA gang and the two kiosk keepers, whose weapons are built into them, and now the
 // raggare as brawlers, with garage tools (raggare-brawlers.md), Freddie with his gun; the pensioners, the
-// Jönköpingsbo, the child and the plain crowd go unarmed.
-const OWN_WEAPON = new Set([K.KIOSK_KEEPER, K.EPA_KID]);
+// Jönköpingsbo, the child and the plain crowd have no weapon of their own, though
+// any of them can hold one they're handed (below).
+const OWN_WEAPON = new Set([K.KIOSK_KEEPER]);
 const ARMED = {
   [K.JAGARE]: { hand: [-0.4, 0.84, 0.05], gun: 'r3' }, // Jaktlaget's Älgstudsare
   [K.JAGARE_SHORT]: { hand: [-0.26, 0.72, 0.05], gun: 'r1' }, // the club's Luftgevär
@@ -799,7 +801,7 @@ const ARMED = {
   // speaker is his.
   [K.EPA_GIRL]: { hand: [-0.3, 0.83, 0.05], gun: 'd1' },
   [K.EPA]: { hand: [-0.27, 0.82, 0.05], gun: 'd2' },
-  [K.EPA_KID]: { hand: [-0.3, 0.815, 0.18], gun: 'd3' }, // on the BMX grip, his arms posed for it (people-model.ts)
+  [K.EPA_KID]: { hand: holdHandOf(K.EPA_KID), gun: 'd3' }, // on the BMX grip, in his holding pose (people-model.ts)
   // Freddie's legendary, Rock-Rullen, a six-shooter in his free left hand; the mic stand stays in his right, and his song
   // fires out of its muzzle (effects-model.ts)
   [K.RAGGARE_LEGEND]: { hand: [0.3, 0.9, 0.15], gun: 'rr' },
@@ -809,28 +811,17 @@ const ARMED = {
   [K.RAGGARE_BRUD]: { hand: handOf(K.RAGGARE_BRUD), gun: 'km' },
 };
 // What the people hold: their own weapon (the one their story gives them, as above), none, or one weapon picked for
-// everyone who will hold it, to try every gun on every character. A picked weapon goes in the hand above where one is
+// everyone, to try every gun on every character. Everyone can hold one, the child and the pensioners too (decided),
+// and later tools and other things, each in a pose of their own where the body lists one (people-model.ts). A picked weapon goes in the hand above where one is
 // tuned, else in the hand the body has (handOf).
 const Held = { OWN: 'own', NONE: 'none' };
 const WEAPON_IDS = WEAPON_FAMILIES.flatMap(([, , drafts]) => drafts.map(([gun]) => gun));
-// the shovel and the raggare's garage tools are swung, the fotanglar thrown; everything else fires something
-const MELEE = new Set(['m1', 'm2', 'm3', 'tj', 'hk', 'dk', 'km']);
-const shoots = gun => !MELEE.has(gun) && !/^f\d/.test(gun);
-// Who won't hold what, and why: drafts of the characters' stories, for the game designer to settle
-const REFUSALS = {
-  [K.CHILD]: () => 'a child: holds no weapon',
-  [K.PRAM_PARENT]: () => 'both hands on the pram',
-  [K.PENSIONER]: gun => shoots(gun) && 'won’t shoot (how the pensioners fight is still open)',
-  [K.PENSIONER_MAN]: gun => shoots(gun) && 'won’t shoot (how the pensioners fight is still open)',
-};
-const refusal = (kind, gun) => REFUSALS[kind]?.(gun) || null;
-// what one villager holds now: { gun, hand, own } or null, and the reason when they turned the picked one down
+// what one villager holds now: { gun, hand, own } or null
 function heldBy(kind) {
   if (state.weapon === Held.NONE) return { held: null };
   if (state.weapon === Held.OWN)
     return { held: ARMED[kind] ? { ...ARMED[kind], own: true } : OWN_WEAPON.has(kind) ? { own: true } : null };
-  const no = refusal(kind, state.weapon);
-  return no ? { held: null, refused: no } : { held: { gun: state.weapon, hand: ARMED[kind]?.hand ?? handOf(kind) } };
+  return { held: { gun: state.weapon, hand: holdHandOf(kind) ?? ARMED[kind]?.hand ?? handOf(kind) } };
 }
 
 // ---------- drawing, by the game's own code ----------
@@ -909,13 +900,13 @@ const COUNTER = [
   [1.06, 0.08, 0.02, 0, 0.92, 0.71, '#f2c230'], // a stripe in the sign's yellow
 ];
 function villager(variant, kind) {
-  const { held, refused } = variant === 'd' ? heldBy(kind) : { held: null },
+  const { held } = variant === 'd' ? heldBy(kind) : { held: null },
     own = !!held?.own,
-    // the day keeper's hagelbössa and lillebror's Basbazookan are their own, built into them
-    p = draftPerson(variant, kind, state.edges, own && OWN_WEAPON.has(kind));
+    // the day keeper's hagelbössa is her own, built into her; a body with a pose for holding takes it for any weapon put
+    // in its hand
+    p = draftPerson(variant, kind, state.edges, (own && OWN_WEAPON.has(kind)) || (!!held?.gun && !!holdHandOf(kind)));
   p.userData.triangles = trianglesOf(p); // the person's own, before a weapon goes in the hand
-  p.userData.label = refused ? `${kindName(kind)} · won’t hold it` : kindName(kind);
-  p.userData.refused = refused;
+  p.userData.label = kindName(kind);
   p.userData.name = kindName(kind);
   // the effects that come out of their own weapon (the Dunken's beat, Freddie's song from his Minigun) only with it
   const fx = effectsFor(kind, own, state.fx, fxOn);
@@ -1681,10 +1672,6 @@ function renderInspector() {
   } else if (shownBuilt?.total) facts.push(['Lineup', `${shownBuilt.total} models`]);
   if (stats.triangles) facts.push(['Triangles', stats.triangles]);
   if (stats.size) facts.push([stats.sizeName, stats.size]);
-  const one = shown?.children.length === 1 ? shown.children[0] : null;
-  if (e?.kind && one?.userData.refused) facts.push(['Holds', `nothing: ${one.userData.refused}`]);
-  const refusers = !e && shown ? shown.children.filter(c => c.userData.refused).map(c => c.userData.name) : [];
-  if (refusers.length) facts.push(['Won’t hold it', refusers.join(', ')]);
   if (e?.note) facts.push(['Note', e.note]);
   const h2 = el('h2', '', name),
     meta = el(
