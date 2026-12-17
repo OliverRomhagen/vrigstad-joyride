@@ -20,7 +20,14 @@ import {
   wrapDegrees,
 } from '#world/edits';
 import type { FurnitureKind } from '#world/furniture/definitions';
-import { CATALOGUE_KINDS, FurnitureOp, type FurnitureOverride, OVERRIDE_PREFIX } from '#world/furniture/overrides';
+import {
+  CATALOGUE_KINDS,
+  type CatalogueKind,
+  FurnitureOp,
+  type FurnitureOverride,
+  isCatalogueKind,
+  OVERRIDE_PREFIX,
+} from '#world/furniture/overrides';
 import type { FurniturePlacement } from '#world/furniture/placer';
 import { buildingOnRay, type NearestBuilding } from './builder';
 import { describeBuildingEdit, describeFurnitureEdit, editsSource } from './builder-changes';
@@ -73,10 +80,16 @@ const PICK_RANGE_M = 500; // the camera zooms out to 400 m, so a house in view c
 const FURNITURE_PICK_M = 2.5; // a click this close to a bench, lamp or bin picks it
 const DEFAULT_COLOUR = '#c8a060';
 // the houses the panel adds: footprint in metres and wall height. Shapes only; the walls, roof and windows are drawn by the game.
-const KINDS: Record<string, { w: number; d: number; h: number }> = {
-  house: { w: 8, d: 10, h: 6 },
-  barn: { w: 12, d: 20, h: 7 },
-  shop: { w: 6, d: 8, h: 5 },
+const KINDS: Record<string, { label: string; w: number; d: number; h: number }> = {
+  house: { label: 'House', w: 8, d: 10, h: 6 },
+  barn: { label: 'Barn', w: 12, d: 20, h: 7 },
+  shop: { label: 'Shop', w: 6, d: 8, h: 5 },
+};
+// the add menu's names for the furniture in CATALOGUE_KINDS; the menu is built from KINDS and that list, so neither can drift from it
+const FURNITURE_LABELS: Record<CatalogueKind, string> = {
+  bench: 'Bench',
+  'street-lamp': 'Street lamp',
+  'waste-bin': 'Waste bin',
 };
 const DIST_MIN_M = 8; // the editor camera's distance from its target
 const DIST_MAX_M = 400;
@@ -164,6 +177,10 @@ export class BuildMode {
       download: q('#bp-download'),
       changes: q('#bp-changes'),
     };
+    this.ui.kind.replaceChildren(
+      ...Object.entries(KINDS).map(([value, k]) => new Option(k.label, value)),
+      ...CATALOGUE_KINDS.map(value => new Option(FURNITURE_LABELS[value], value)),
+    );
     this.ui.copy.addEventListener('click', () => this.copyEdits());
     this.ui.download.addEventListener('click', () => this.downloadEdits());
     this.ui.colour.addEventListener('input', () => this.paint(this.ui.colour.value));
@@ -325,11 +342,15 @@ export class BuildMode {
     const g = this.groundHit(this.ray.ray);
     if (!g) return;
     const choice = this.ui.kind.value;
-    if (CATALOGUE_KINDS.includes(choice as FurnitureKind)) {
-      this.addFurniture(choice as FurnitureKind, snap(g.x), snap(g.z));
+    if (isCatalogueKind(choice)) {
+      this.addFurniture(choice, snap(g.x), snap(g.z));
       return;
     }
-    const kind = KINDS[choice] ?? KINDS.house;
+    const kind = Object.hasOwn(KINDS, choice) ? KINDS[choice] : undefined;
+    if (!kind) {
+      this.ui.title.textContent = `Can't add “${choice}”: it isn't a house or a piece of furniture the builder knows.`;
+      return;
+    }
     const at: [number, number] = [snap(g.x), snap(g.z)];
     const { buildings, keys } = this.d.pickable();
     const here = keys.indexOf(editKey(at));

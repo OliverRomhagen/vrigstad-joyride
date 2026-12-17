@@ -34,7 +34,11 @@ export const FURNITURE_OVERRIDES: readonly FurnitureOverride[] = [
 ];
 
 /** The kinds a builder can add, as the catalogue lists them. */
-export const CATALOGUE_KINDS: readonly FurnitureKind[] = ['street-lamp', 'bench', 'waste-bin'];
+export const CATALOGUE_KINDS = ['bench', 'street-lamp', 'waste-bin'] as const satisfies readonly FurnitureKind[];
+export type CatalogueKind = (typeof CATALOGUE_KINDS)[number];
+/** Whether a kind is one the builder can add. */
+export const isCatalogueKind = (kind: unknown): kind is CatalogueKind =>
+  (CATALOGUE_KINDS as readonly unknown[]).includes(kind);
 
 const MAX_NOTE = 200;
 
@@ -72,7 +76,7 @@ export function parseFurnitureEdits(input: unknown, bounds: WorldBounds): Furnit
     }
     if (e.op === FurnitureOp.ADD) {
       if (typeof e.key !== 'string' || !/^[\w.-]+$/.test(e.key)) throw new Error('add needs a key');
-      if (!CATALOGUE_KINDS.includes(e.kind as FurnitureKind)) throw new Error('kind is in the catalogue');
+      if (!isCatalogueKind(e.kind)) throw new Error('kind is in the catalogue');
       if (!finite(e.rotationY)) throw new Error('rotationY is a number');
       return {
         op: FurnitureOp.ADD,
