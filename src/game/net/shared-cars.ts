@@ -343,6 +343,9 @@ export class SharedCars {
   private release(peer: string, { car: c, word }: { car: Car; word: RestingCar | undefined }) {
     this.shownByPeer.delete(peer);
     if (c.mode !== CarMode.REMOTE) return; // someone else has it by now
+    // another player is shown in it already: the car went from one to the other, and the one who let it go was drawn
+    // after the one who took it (#1398)
+    for (const other of this.shownByPeer.values()) if (other.car === c) return;
     c.mode = CarMode.IDLE;
     c.v = 0;
     c.vh = c.h;

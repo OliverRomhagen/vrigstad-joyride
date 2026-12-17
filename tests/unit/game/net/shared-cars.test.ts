@@ -494,6 +494,43 @@ describe('SharedCars', () => {
     expect(pieces.length).toBeGreaterThan(1);
   });
 
+  it('keeps a car that passed from one guest to another with the new driver, whatever order their snapshots come in', () => {
+    // #1398: a late snapshot from the guest who let a car go mustn't put it back where it was left, under the new driver
+    const host = client('a', true),
+      b = client('b', false),
+      c = client('c', false);
+    const deliver = () => {
+      for (let moved = true; moved; ) {
+        const fromB = b.take(),
+          fromC = c.take(),
+          down = host.take();
+        for (const m of fromB) host.shared.fromGuest('b', m, { x: b.state.x, z: 0 }, false);
+        for (const m of fromC) host.shared.fromGuest('c', m, { x: c.state.x, z: 0 }, false);
+        for (const m of down) {
+          b.shared.fromHost(m);
+          c.shared.fromHost(m);
+        }
+        moved = fromB.length + fromC.length + down.length > 0;
+      }
+    };
+    b.getIn(b.cars[0]);
+    host.shared.show('b', b.snap(0));
+    deliver();
+    host.shared.show('b', b.snap(0));
+    expect(host.cars[0].mode).toBe('remote');
+    b.getOut();
+    const late = b.snap(0); // on foot now: the host draws it only after C's next snapshot
+    deliver();
+    c.getIn(c.cars[0]);
+    host.shared.show('c', c.snap(0));
+    deliver();
+    // the frame where it flickered: C's snapshot in the car first, then one of B's that names no car
+    c.cars[0].x = 7;
+    host.shared.show('c', c.snap(7));
+    host.shared.show('b', late);
+    expect(host.cars[0]).toMatchObject({ mode: 'remote', x: 7 });
+  });
+
   it('makes a shared car again when the game took it away (the far-car prune) and another player drives it', () => {
     const h = client('a', true);
     const pruned = h.cars.splice(0, 1)[0];

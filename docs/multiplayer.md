@@ -549,8 +549,7 @@ What it leaves out, on purpose:
   hand it on: its guests pick a new host among themselves ("Trying the two-tab prototype", "The host").
 - No reconnect: a link that fails needs a new swap of codes, and a player who rejoins gets a new id.
 - A build mismatch is refused at the hello, with a message saying who must reload.
-- Prototype only, gone with the host: two remote players in one car flicker between them, and the Volvo by Torget
-  is whatever `?vehicle=` says under the same id in every window.
+- Prototype only: the Volvo by Torget is whatever `?vehicle=` says under the same id in every window.
 
 ## Open questions
 
