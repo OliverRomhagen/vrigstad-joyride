@@ -10,6 +10,8 @@ import { LILLEBROR, newLillebror, paceLillebror, settleLillebror } from './sim/l
 
 /** a step that moves him further than this was no move of his own, but a respawn or getting out of a car (m) */
 const MOVED_M = 5;
+/** he grows to full size for the bike, and back, over this long: about getting on or off it (s) */
+const SIZE_EASE_S = 0.3;
 
 /** What lillebror's lab reads and calls. */
 export interface LillebrorLabDeps {
@@ -30,6 +32,7 @@ export class LillebrorLab {
   private readonly meter: MoveMeter;
   private burstsDrawn = 0;
   private drawnS = -1;
+  private sizeNow = KID_SCALE;
   private readonly was = { x: 0, z: 0 };
 
   /** The loop's footMoves: his pace before the walk, and the box person's hop, which lays his prints while he bursts. */
@@ -56,7 +59,11 @@ export class LillebrorLab {
     const dt = this.drawnS < 0 ? 0 : Math.max(0, nowS - this.drawnS);
     this.drawnS = nowS;
     this.g.tracks.update(dt);
-    this.g.size(this.g.riding ? 1 : KID_SCALE);
+    // eased, not snapped, so he doesn't pop in size as he gets on the bike or off it
+    const want = this.g.riding ? 1 : KID_SCALE,
+      step = ((1 - KID_SCALE) * dt) / SIZE_EASE_S;
+    this.sizeNow = this.sizeNow < want ? Math.min(want, this.sizeNow + step) : Math.max(want, this.sizeNow - step);
+    this.g.size(this.sizeNow);
     this.meter.show(this.state.charges / LILLEBROR.CHARGES);
   }
 
