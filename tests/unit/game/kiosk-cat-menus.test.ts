@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { KioskSide } from '#game/cast/kiosk-keeper';
 import { CAT_TREAT, type Cat, CatState, treatsOf } from '#game/cats';
 import { brokeLine, KORV_KR, TREATS_KR } from '#game/economy';
 import { HP_MAX, KORV_HP } from '#game/health';
@@ -9,9 +10,9 @@ import { give, Items } from '#game/sim/inventory';
 import { newGameState } from '#game/state';
 
 // The menus with a stub plate: `open` holds the last menu opened, and `choose` picks from it.
-function menus(o: { hp?: number; treats?: number; kr?: number; shut?: boolean; atKiosk?: boolean } = {}) {
+function menus(o: { hp?: number; treats?: number; kr?: number; side?: KioskSide; atKiosk?: boolean } = {}) {
   const calls: string[] = [];
-  const hours = { shut: !!o.shut };
+  const hours = { side: o.side ?? KioskSide.DAY };
   let open: { kind: string; items: MenuItem[]; pick: (k: string) => void; stay?: (() => boolean) | null } | null = null;
   const items = new Items();
   items.register(CAT_TREAT);
@@ -43,8 +44,8 @@ function menus(o: { hp?: number; treats?: number; kr?: number; shut?: boolean; a
     scratch: () => void calls.push('scratch'),
     wallet,
     nearPlace: () => (o.atKiosk ? ({ kind: 'kiosk' } as Place) : null),
-    get kioskOpen() {
-      return !hours.shut;
+    get kioskSide() {
+      return hours.side;
     },
     showHeart: () => void calls.push('heart'),
     drawPets: () => {},
@@ -56,19 +57,28 @@ function menus(o: { hp?: number; treats?: number; kr?: number; shut?: boolean; a
 }
 
 describe('the kiosk', () => {
-  it('turns you away outside its hours with when it opens, and sells nothing', () => {
-    const t = menus({ shut: true });
+  it('turns you away with when it opens while the shutter is down, and sells nothing', () => {
+    const t = menus({ side: KioskSide.SHUT });
     t.m.openKiosk();
     expect(t.menu()).toBeNull();
     expect(t.calls).toEqual(['toast ”Dä ä stängt. Ja har öppet 5 te 17.”']);
   });
 
-  it('shuts the menu in your face when the kiosk shuts', () => {
+  it("gets the keeper's night word on her night side, not that it's shut, and sells nothing", () => {
+    const t = menus({ side: KioskSide.NIGHT });
+    t.m.openKiosk();
+    expect(t.menu()).toBeNull();
+    expect(t.calls).toEqual(['toast ”Nä. Gå hem å lägg dej, natta ä inte för dej.”']);
+  });
+
+  it('shuts the menu when the shutter comes down, and she says why', () => {
     const t = menus({ atKiosk: true });
     t.m.openKiosk();
     expect(t.menu()!.stay!()).toBe(true);
-    t.hours.shut = true;
+    expect(t.calls).toEqual([]);
+    t.hours.side = KioskSide.SHUT;
     expect(t.menu()!.stay!()).toBe(false);
+    expect(t.calls).toEqual(['toast ”Dä ä stängt. Ja har öppet 5 te 17.”']);
   });
 
   it('charges for what it sells, and sells nothing to someone who cannot pay', () => {

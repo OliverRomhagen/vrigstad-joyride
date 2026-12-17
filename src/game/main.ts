@@ -120,7 +120,7 @@ import { consoleOwnsKey, DevConsole } from './devconsole';
 import { newWallet, registerWalletCommands, TRISS_KR } from './economy';
 import { SkrotenGate } from './skroten-gate';
 import { ClosingTime } from './closing-time';
-import { isOpenAt, KIOSK_HOURS, SKROTEN_HOURS } from './opening-hours';
+import { isOpenAt, SKROTEN_HOURS } from './opening-hours';
 import { carsForSale, OWNER_AT, paintsByName, Skroten } from './skroten';
 import { Garage } from './garage';
 import { GarageHud } from './garage-hud';
@@ -146,6 +146,7 @@ import { Wanted } from './police';
 import { Ragdolls } from './ragdolls';
 import type { Pickadoll } from './pickadoll';
 import type { KioskKeeperMeshes } from './render/kiosk-keeper';
+import { KioskSide, kioskSideAt } from './cast/kiosk-keeper';
 import { RagdollMeshes } from './render/ragdoll-meshes';
 import { PlaceMeshes } from './render/places';
 import { GroundTexture } from './render/ground-texture';
@@ -591,8 +592,8 @@ const vegetation = (function () {
 // the lamps light up in the dark, with the cars' lamps (src/game/street-lamps.ts, src/game/render/street-lights.ts, #144 §9)
 const streetLights = new StreetLights({ scene, doc: document, emitters: lampEmitters(furniture.layout.placements), groundAt, luminaire: furniture.draw.materials.luminaire });
 // the kiosk's and the cats' menus (src/game/kiosk-cat-menus.ts); trisslott is declared further down
-const kioskOpen = () => !lab.on('kiosk-keeper') || isOpenAt(KIOSK_HOURS, hourOf(dayClock));   // the kiosk keeps its hours with its keeper (#1521)
-const kioskCatMenus = new KioskCatMenus({ game, items, player, colony, health, openMenu, esc, toast, scratch: () => trisslott.scratch(), wallet, nearPlace, get kioskOpen() { return kioskOpen(); }, showHeart, drawPets, drawTreats: () => inventoryChanged(CAT_TREAT.id), drawHealth });
+const kioskSide = () => lab.on('kiosk-keeper') ? kioskSideAt(hourOf(dayClock)) : KioskSide.DAY;   // the kiosk keeps its hours with its keeper (#1521)
+const kioskCatMenus = new KioskCatMenus({ game, items, player, colony, health, openMenu, esc, toast, scratch: () => trisslott.scratch(), wallet, nearPlace, get kioskSide() { return kioskSide(); }, showHeart, drawPets, drawTreats: () => inventoryChanged(CAT_TREAT.id), drawHealth });
 const { openKiosk, petCat, openOwnCat } = kioskCatMenus;
 // Skroten, which buys the car you drive in (src/game/skroten.ts); actions is declared further down
 const atSkroten = () => !!(game.inCar && game.pcar && places.skrotenAt(game.pcar.x, game.pcar.z));
@@ -820,7 +821,7 @@ function hurtPlayer(n: number) { if (!canHurt(health, n)) return; const was = he
   if (was >= LOW_HP && health.hp < LOW_HP && health.hp > 0) loop.sayLater('”Ja behöver nog en korv me brö.”'); }   // a hint at the kiosk
 
 // ---------- the E prompt and the speed plate (src/game/prompt.ts) ----------
-const prompt = new ActionPrompt({ $, game, places, wanted, get menuOpen() { return !kmenu.hidden; }, coarse, get inDriverSeat() { return cockpit.inside; }, get hasDriverSeat() { return cockpit.offered; }, nearPlace, skrotenBuys: () => skroten.buys(), skrotenLiftRepairKr: () => skroten.liftRepairKr(), skrotenDeals: () => skroten.deals(), nearOwner: () => skroten.nearOwner(nearestCar()), nearDog: () => yardDog.canPet(OWNER_AT, nearestCar()), nearCat, nearestCar, catFirst, carName, esc });
+const prompt = new ActionPrompt({ $, game, places, wanted, get kioskSide() { return kioskSide(); }, get menuOpen() { return !kmenu.hidden; }, coarse, get inDriverSeat() { return cockpit.inside; }, get hasDriverSeat() { return cockpit.offered; }, nearPlace, skrotenBuys: () => skroten.buys(), skrotenLiftRepairKr: () => skroten.liftRepairKr(), skrotenDeals: () => skroten.deals(), nearOwner: () => skroten.nearOwner(nearestCar()), nearDog: () => yardDog.canPet(OWNER_AT, nearestCar()), nearCat, nearestCar, catFirst, carName, esc });
 
 // ?lab=rapier-drive drives the player's car with Rapier's vehicle (src/game/rapier-drive.ts) once Rapier has loaded from
 // vendor/rapier.mjs, as the shared world's does; until then, and for traffic and police always, the car runs on drive() as before

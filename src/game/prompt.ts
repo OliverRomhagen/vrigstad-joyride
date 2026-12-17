@@ -1,9 +1,12 @@
 // The E prompt (what pressing E would do here), the safehouse plate with its lying-low timer, and the speed plate.
 // DOM over the canvas. Moved from src/game/main.ts (#177); main.ts passes in what the prompt asks about.
 import type { Car } from './cars';
+import { KioskSide } from './cast/kiosk-keeper';
 import { type Cat, treatsOf } from './cats';
+import { clockText } from './day-cycle';
 import { fmtKr } from './economy';
 import { wrecked } from './health';
+import { KIOSK_HOURS } from './opening-hours';
 import type { Place } from './places';
 import { tooFastToGetOut } from './player';
 import { hasLimiterSwitch } from './sim/upgrades';
@@ -18,6 +21,15 @@ const viewNote = (inDriverSeat: boolean) =>
   '<span class="also"><kbd>V</kbd>' + (inDriverSeat ? 'Behind the car' : 'Driver’s seat') + '</span>';
 
 /** What the prompt reads from the rest of the game. The getters are read every time it is drawn. */
+// the kiosk's prompt by its side: no E while the shutter is down, as it sells nothing then (E still gets her word that
+// it's shut), and on her night side, a word with her
+const kioskPrompt = (side: KioskSide) =>
+  side === KioskSide.DAY
+    ? '<kbd>E</kbd>Handla i kiosken'
+    : side === KioskSide.NIGHT
+      ? '<kbd>E</kbd>Talk to the kiosk keeper'
+      : 'Closed · opens ' + clockText(KIOSK_HOURS.opensH);
+
 export interface ActionPromptDeps {
   $(id: string): HTMLElement;
   game: Pick<GameState, 'started' | 'inCar' | 'pcar' | 'inventory'>;
@@ -28,6 +40,7 @@ export interface ActionPromptDeps {
   readonly inDriverSeat: boolean; // the camera is in the driver's seat (cockpit.ts)
   readonly hasDriverSeat: boolean; // what you drive has a seat to look from: not the motocross bike (cockpit.ts)
   nearPlace(): Place | null;
+  readonly kioskSide: KioskSide; // the kiosk's day side, shut, or the keeper's night side (?lab=kiosk-keeper)
   skrotenBuys(): boolean; // the car you drive stands on Skroten's ring, and Skroten would buy it
   skrotenLiftRepairKr(): number | null; // the car you drive stands on the workshop's lift: what Plåt-Pelle asks to mend it (0 for a whole car); null when he wouldn't work on it
   skrotenDeals(): boolean; // Plåt-Pelle does business with you now
@@ -92,7 +105,7 @@ export class ActionPrompt {
           : 'Pet the cat' + (treatsOf(game.inventory) ? ' (offer a treat)' : ''));
     } else if (pl) {
       pr.hidden = this.g.menuOpen;
-      pr.innerHTML = '<kbd>E</kbd>' + (pl.kind === 'safe' ? 'Go inside the safehouse' : 'Handla i kiosken');
+      pr.innerHTML = pl.kind === 'safe' ? '<kbd>E</kbd>Go inside the safehouse' : kioskPrompt(this.g.kioskSide);
     } else if (game.started && nearDog()) {
       pr.hidden = this.g.menuOpen;
       pr.innerHTML = '<kbd>E</kbd>Pet ' + DOG_NAME;

@@ -161,11 +161,21 @@ export const kioskKeeper = (armed = false): CastPerson => ({
   grime: { mudM: 0, mud: 0, wear: 0.04 }, // indoors behind the counter
 });
 
-/** Which of her two looks the keeper shows the hatch at `hour` on the game's clock (hourOf in day-cycle.ts): her day
- * side in the kiosk's hours, her night side in its night hours, and none, the shutter down, between them. */
+/** Which side the kiosk shows: its day side with the menu, shut with the shutter down, or her night side. */
+export const KioskSide = { DAY: 'day', SHUT: 'shut', NIGHT: 'night' } as const;
+export type KioskSide = (typeof KioskSide)[keyof typeof KioskSide];
+
+/** The kiosk's side at `hour` on the game's clock (hourOf in day-cycle.ts): the day side in its hours, the night side in
+ * its night hours, and shut between them. */
+export function kioskSideAt(hour: number): KioskSide {
+  if (isOpenAt(KIOSK_HOURS, hour)) return KioskSide.DAY;
+  return isOpenAt(KIOSK_NIGHT_HOURS, hour) ? KioskSide.NIGHT : KioskSide.SHUT;
+}
+
+/** Which of her two looks the keeper shows the hatch at `hour`, or none while it's shut. */
 export function keeperLookAt(hour: number): KioskKeeperId | null {
-  if (isOpenAt(KIOSK_HOURS, hour)) return KioskKeeperId.DAY;
-  return isOpenAt(KIOSK_NIGHT_HOURS, hour) ? KioskKeeperId.NIGHT : null;
+  const side = kioskSideAt(hour);
+  return side === KioskSide.DAY ? KioskKeeperId.DAY : side === KioskSide.NIGHT ? KioskKeeperId.NIGHT : null;
 }
 
 /** The kiosk keeper after dark: a squint under the brim, one brow up, and out of the side of her mouth. */

@@ -1,5 +1,7 @@
 // The kiosk's and the cats' menus, on the menu plate (src/game/menu.ts): what the kiosk sells, petting and adopting a stray, your own cat's menu.
 // Moved from src/game/main.ts (#177); main.ts passes in the plate, the cats, your health and what the HUD draws. No three.js or DOM here.
+
+import { KioskSide } from './cast/kiosk-keeper';
 import { CAT_TREAT, type Cat, type CatColony, canTend, treatsOf } from './cats';
 import { brokeLine, fmtKr, KORV_KR, pay, RULLE_KR, TREAT_BAG, TREATS_KR, TRISS_KR, type Wallet } from './economy';
 import { type Health, HP_MAX, heal, KORV_HP, RULLE_HP } from './health';
@@ -12,6 +14,9 @@ import type { GameState } from './state';
 type Point = { x: number; z: number };
 
 /** What the menus read from the rest of the game. */
+/** The kiosk keeper on her night side, until her night sale (#717): not for you, and the night is the point. */
+const KEEPER_NIGHT_LINE = '”Nä. Gå hem å lägg dej, natta ä inte för dej.”';
+
 export interface KioskCatMenusDeps {
   game: Pick<GameState, 'inCar' | 'inventory'>;
   items: Items; // every item there is: the treats' limit is theirs
@@ -30,7 +35,7 @@ export interface KioskCatMenusDeps {
   scratch(): void; // a trisslott
   wallet: Wallet;
   nearPlace(): Place | null;
-  readonly kioskOpen: boolean; // inside KIOSK_HOURS; always, until the kiosk keeps its hours outside ?lab=kiosk-keeper
+  readonly kioskSide: KioskSide; // by the clock with ?lab=kiosk-keeper (kioskSideAt); always its day side without it
   showHeart(k: Cat): void;
   drawPets(): void;
   drawTreats(): void;
@@ -45,11 +50,12 @@ export class KioskCatMenus {
     this.g = g;
   }
 
-  // the kiosk's one lucka, on the menu plate; outside its hours, the keeper's word that it's shut
+  // the kiosk's one lucka, on the menu plate; outside its hours, the keeper's word that it's shut, and on her night
+  // side, a word that the night isn't for you (her night sale is #717)
   openKiosk = () => {
     const { openMenu, toast, scratch, nearPlace } = this.g;
-    if (!this.g.kioskOpen) {
-      toast(closedLine(KIOSK_HOURS), 3.5);
+    if (this.g.kioskSide !== KioskSide.DAY) {
+      toast(this.g.kioskSide === KioskSide.NIGHT ? KEEPER_NIGHT_LINE : closedLine(KIOSK_HOURS), 3.5);
       return;
     }
     openMenu(
@@ -73,9 +79,15 @@ export class KioskCatMenus {
         else if (k === 'rulle')
           this.eat(RULLE_HP, RULLE_KR, '”En smålandsrulle, tack.”', '”Varsågod, mos å räksallad å allt. Dä ä mat dä!”');
       },
-      () => nearPlace()?.kind === 'kiosk' && this.g.kioskOpen, // shut in your face when the shutter comes down
+      () => nearPlace()?.kind === 'kiosk' && this.stillOpen(),
     );
   };
+  // the menu stays while the kiosk is on its day side; when the shutter comes down on it, she says why
+  private stillOpen() {
+    if (this.g.kioskSide === KioskSide.DAY) return true;
+    this.g.toast(closedLine(KIOSK_HOURS), 3.5);
+    return false;
+  }
   // food from the kiosk; \n puts each speaker on their own line in the toast: you order first, then the kiosk answers
   private eat(n: number, kr: number, order: string, reply: string) {
     const { health, wallet, toast, drawHealth } = this.g;
