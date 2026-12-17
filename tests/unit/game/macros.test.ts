@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { registerBuilderCommands } from '#game/builder';
-import { BUILT_IN_MACROS } from '#game/built-in-macros';
+import { BUILT_IN_MACROS, MODES } from '#game/built-in-macros';
+import { choice, command } from '#game/command-args';
 import { type Call, Commands, REFUSAL, reloading, splitLines } from '#game/commands';
 import { makeClock, makePace, registerDayCommands } from '#game/day-cycle';
 import { newHealth, registerHealthCommands } from '#game/health';
@@ -8,6 +9,7 @@ import { HotPotato } from '#game/hot-potato';
 import { MACRO_REFUSAL, type MacroStorage, Macros } from '#game/macros';
 import { Places } from '#game/places';
 import { type PoliceCar, Wanted } from '#game/police';
+import { CIVILIAN_CAR_TYPES } from '#game/render/vehicle-registry';
 import { registerUrlCommand } from '#game/url-commands';
 import { makeWorld } from '../world/fixture';
 
@@ -224,6 +226,18 @@ describe('built-in macros', () => {
     }
   });
 
+  it('keep every mode a link may name: release notes link to them, so a name never goes away', () => {
+    // add a mode here when one is added; never take one out
+    expect(MODES).toEqual(expect.arrayContaining(['hagabanan']));
+  });
+
+  it('leave a mode on the page it starts, and the browser as it was: no line of one reloads or saves', () => {
+    // a mode's lines run as a script, past the hook that refuses these from a link, for anyone who opens its link
+    for (const m of BUILT_IN_MACROS.filter(b => b.showcase))
+      for (const line of splitLines(m.lines))
+        expect(line, m.name).not.toMatch(/^(url|lab|settings|macro\s+(add|remove))\b/i);
+  });
+
   it('run to the end against the real commands, so renaming a command or one of its words fails here', () => {
     // the commands the built-ins use, each registered by its own module on an empty world: a built-in that uses
     // another command needs it registered here too
@@ -232,7 +246,19 @@ describe('built-in macros', () => {
     new Places({ footprints: [], roads: [], police: [], stars: 0, lieLow: () => {}, toast: () => {} }).registerCommands(
       commands,
       (_x, _z, name) => `You are at ${name}.`,
+      { hagabanan: { x: 0, z: 0, h: 0, name: "Hagabanan's start gate" } }, // main.ts adds it from the track data
     );
+    // car and enter stand in for Fleet's and Actions', which need a whole world; their names are pinned by their own tests
+    // (cars.test.ts, actions.test.ts), and the model a built-in parks has to be one of the game's vehicles
+    commands.register(
+      'car',
+      command({
+        help: 'park a car',
+        args: [choice('model', [...CIVILIAN_CAR_TYPES.keys()])],
+        run: () => 'Parked.',
+      }),
+    );
+    commands.register('enter', command({ help: 'get in', args: [], run: () => 'You are in.' }));
     registerDayCommands(commands, makeClock(), makePace(), () => {});
     registerHealthCommands(commands, health, () => {});
     new HotPotato({
