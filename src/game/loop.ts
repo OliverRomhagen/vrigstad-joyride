@@ -497,6 +497,7 @@ export class GameLoop {
     g.updateLights();
     this.lap(PerfSection.LIGHTS);
     g.updateDriftFx(dt, game.inCar ? game.pcar : null, at); // at: your car as drawn, from above
+    this.lap(PerfSection.EFFECTS); // the drift's sparks, skid marks and tyre smoke
     g.updateVehicles(T, dt);
     this.lap(PerfSection.CAR_MESHES);
     g.updateSmoke(dt, T);
