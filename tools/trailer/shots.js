@@ -151,7 +151,8 @@ const ALL = [
     const cx = 502.8, cz = -775.2, nx = 0.72, nz = -0.70, D = 100, sx = cx - nx * D, sz = cz - nz * D, h0 = Math.atan2(nx, -nz);
     G.player.x = sx; G.player.z = sz; __step(30); for (let t = 0; t < 100 && !G.rapier; t++) await new Promise(r => setTimeout(r, 200));
     const pts = [[sx, sz], [cx + nx * 40, cz + nz * 40]], car = X.makeCar('volvo', '#7a2530', sx, sz, h0); X.getIn(car, true); X.autopilot(pts, { max: 21 }); X.pts = pts;
-const dist = () => Math.hypot(car.x - cx, car.z - cz); while (car.v < 9) __step(1);   // up to speed first: police behind a standing car would bust it
+    const dist = () => Math.hypot(car.x - cx, car.z - cz);
+    for (let t = 0; t < 400 && car.v < 9; t++) __step(1);   // up to speed first: police behind a standing car would bust it; capped, as the rig's other waits, so a blocked car can't hang the capture
     G.wanted.addStar(); G.wanted.addStar(); G.wanted.addStar(); __step(2); X.hideToast(); X.stagePolice(pts, [14, 22, 30]);
     for (let t = 0; t < 400 && dist() > 34; t++) __step(1);
     X.hideToast();
