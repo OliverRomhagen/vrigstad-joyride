@@ -387,6 +387,10 @@ listening goes to what only an ear can judge. Do these first:
 9. **A V8's gallop is in its timing, not its level.** Two banks that differ only in loudness are heard as a tremolo,
    a volume that wobbles. Firing the loud bank a little early and the quiet one as late (`bankTiming: 0.14` on the
    Impala) spaces the bangs unevenly, and that is the gallop (#1416).
+10. **Another car must be nearly as loud as yours to be heard beside it.** Your engine is under the camera, and a car
+    passing beside you is about 10 m off, so it loses level on the way. Played 6 dB under yours, a passing engine sat
+    10 to 11 dB under it in the 150 to 500 Hz they share, and was lost; 3 dB under puts it about 7 dB under: heard,
+    still a step behind the car you drive (#1417).
 
 ## The studio
 
