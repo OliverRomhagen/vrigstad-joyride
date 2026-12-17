@@ -75,7 +75,8 @@ export function registerBuilderCommands(
   deps: {
     base: WorldData;
     caller(): { x: number; z: number };
-    save(edits: BuildingEdit[]): Promise<void>;
+    /** absent on a built page, where no dev server can write the file: `build save` then says it needs npm run dev */
+    save?: (edits: BuildingEdit[]) => Promise<void>;
     /** `build` with no words: opens or closes the build mode (build-mode.ts) */
     toggleMode(on?: boolean): string;
   },
@@ -89,7 +90,7 @@ export function registerBuilderCommands(
   const noteFrom = (words: string[]) => words.join(' ') || 'builder edit';
   const print = (edit: BuildingEdit) => {
     lastEdit = edit;
-    return editLine(edit) + '\n(build save writes it to src/world/edits.ts)';
+    return deps.save ? editLine(edit) + '\n(build save writes it to src/world/edits.ts)' : editLine(edit);
   };
   commands.register('build', {
     usage: 'on | off | near | move <dx> <dz> [note] | colour <#hex> [note] | save',
@@ -136,10 +137,13 @@ export function registerBuilderCommands(
       save: {
         help: 'save the last printed edit to src/world/edits.ts (the house redraws at once)',
         run: () => {
+          const save = deps.save;
+          if (!save)
+            throw new UsageError('Saving needs npm run dev: only the dev server can write src/world/edits.ts.');
           if (!lastEdit) throw new UsageError('Nothing to save yet: build move or build colour first.');
           const edit = lastEdit;
           // the edit is forgotten only once it's saved: a refused save can be tried again
-          deps.save([edit]).then(
+          save([edit]).then(
             () => {
               if (lastEdit === edit) lastEdit = null;
             },

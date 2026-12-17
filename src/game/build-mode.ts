@@ -54,7 +54,11 @@ export interface BuildModeDeps {
   setPaused(on: boolean): void;
   /** the paused game draws only when asked: a camera or edit change asks, or the view stays as it was */
   redraw(): void;
-  save(edits: BuildingEdit[], furniture: FurnitureOverride[]): Promise<void>;
+  /**
+   * writes the edits to the source files, through the dev server. Absent where nothing can write them (a built page: a
+   * preview, the live site): the panel then has no Save, Copy or Download, and the edits last only for the visit
+   */
+  save?: (edits: BuildingEdit[], furniture: FurnitureOverride[]) => Promise<void>;
   /** redraws the street furniture with these unsaved edits on top of the game's list as it was at load */
   furnitureChanged(pending: FurnitureOverride[]): void;
   /** build mode is a screen in the panels store: the cursor is free, and the console closes, while it's open */
@@ -168,6 +172,7 @@ export class BuildMode {
     copy: HTMLButtonElement;
     download: HTMLButtonElement;
     changes: HTMLOListElement;
+    help: HTMLElement;
   };
   private closeArmed = false; // the first Close with unsaved changes asks; the second leaves them
 
@@ -185,8 +190,16 @@ export class BuildMode {
       copy: q('#bp-copy'),
       download: q('#bp-download'),
       changes: q('#bp-changes'),
+      help: q('#bp-help'),
     };
     this.glow = new SelectionGlow(d.scene);
+    // without a dev server there is no Save, Copy or Download, so the help and the prompts below don't offer them
+    this.ui.help.textContent =
+      'Drag empty ground to pan, Shift-drag to turn the view, scroll or pinch to zoom; Q and E turn it, + and - zoom, arrows pan when nothing is picked; with a bench, lamp or bin picked, scrolling turns it. ' +
+      'F picks the house in the middle of the screen, or click one. Drag it, or nudge with the arrows or WASD (Shift for 2 m). Add puts a new house in the middle of the screen. ' +
+      (d.save
+        ? 'Save writes the changes to the source files; Copy or Download gives the same lines to paste by hand.'
+        : 'Changes here last until the page reloads: saving them needs npm run dev.');
     this.ui.kind.replaceChildren(
       ...Object.entries(KINDS).map(([value, k]) => new Option(k.label, value)),
       ...CATALOGUE_KINDS.map(value => new Option(FURNITURE_LABELS[value], value)),
@@ -197,6 +210,10 @@ export class BuildMode {
     this.ui.add.addEventListener('click', () => this.addHere());
     this.ui.turn.addEventListener('click', () => this.turnBy(TURN_RAD));
     this.ui.save.addEventListener('click', () => this.save());
+    // the edit lines are only of use to someone with the repo, who saves from npm run dev
+    this.ui.save.hidden = !d.save;
+    const copyRow = this.ui.copy.parentElement;
+    if (copyRow) copyRow.hidden = !d.save; // Copy and Download, and the row's gap with them
     this.ui.discard.addEventListener('click', () => this.discard());
     this.ui.done.addEventListener('click', () => this.close());
     d.canvas.addEventListener('pointerdown', e => this.pointerDown(e));
@@ -250,7 +267,9 @@ export class BuildMode {
     this.turnOffset = 0;
     this.housesDirty();
     this.clearSelection();
-    return 'Build mode off. Unsaved changes stay until you save or discard them.';
+    return this.d.save
+      ? 'Build mode off. Unsaved changes stay until you save or discard them.'
+      : 'Build mode off. The changes stay until you discard them or the page reloads.';
   }
 
   /** The editor view starts above the player, looking the way the camera already looked. */
@@ -556,7 +575,7 @@ export class BuildMode {
       this.glow.hide();
     }
     const unsaved = this.unsavedCount();
-    const count = `${unsaved} unsaved change${unsaved === 1 ? '' : 's'}`;
+    const count = `${unsaved} ${this.d.save ? 'unsaved ' : ''}change${unsaved === 1 ? '' : 's'}`;
     this.ui.title.textContent =
       sel && house
         ? `House ${sel.key}${house.colour ? ' (painted)' : ''} · ${count}`
@@ -623,11 +642,14 @@ export class BuildMode {
     return hit && { ...hit, key: keys[hit.index] };
   }
 
-  /** Close leaves build mode; with unsaved changes it asks once, the second click leaves them behind. */
+  /**
+   * Close leaves build mode; with unsaved changes it asks once, the second click leaves them behind. Where nothing can
+   * save them it doesn't ask: closing loses nothing, the changes stay until the page reloads
+   */
   private close() {
-    if (this.unsavedCount() && !this.closeArmed) {
+    if (this.d.save && this.unsavedCount() && !this.closeArmed) {
       this.closeArmed = true;
-      this.ui.title.textContent = `${this.unsavedCount()} unsaved change(s). Save, or click Close again to leave them.`;
+      this.ui.title.textContent = `${this.unsavedCount()} unsaved change(s). Save them, or click Close again to leave them.`;
       return;
     }
     this.closeArmed = false;
@@ -846,7 +868,7 @@ export class BuildMode {
 
   /** The game already shows the pending edits, so nothing is redrawn: the game keeps them as saved, and the lists empty. */
   private async save() {
-    if (this.saving || !this.unsavedCount()) return;
+    if (!this.d.save || this.saving || !this.unsavedCount()) return;
     // edits are held off until the request ends: one made meanwhile would be emptied from the lists without being written.
     // A drag or turn under way is dropped too (released over the panel, or Save pressed with Enter mid-drag): its house or
     // piece goes back to where the edits being saved put it

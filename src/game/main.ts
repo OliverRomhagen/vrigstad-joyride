@@ -727,7 +727,8 @@ const buildMode = new BuildMode({
   },
   focus: () => { const c = game.inCar && game.pcar ? game.pcar : player; return { x: c.x, y: groundAt(c.x, c.z) + 1, z: c.z }; },
   // the game already shows what's saved: it becomes the base the next previews start from, so nothing flashes back
-  save: async (edits, furnitureEdits) => { await saveBuildingEdits(edits, furnitureEdits); appliedEdits.push(...edits); furnitureAtLoad = furniture.layout.placements; },
+  // only the dev server can write the edit files; a built page, a player's in a mode among them, copies or downloads them instead
+  save: import.meta.env.DEV ? async (edits, furnitureEdits) => { await saveBuildingEdits(edits, furnitureEdits); appliedEdits.push(...edits); furnitureAtLoad = furniture.layout.placements; } : undefined,
   groundAt, setPaused: on => { game.paused = on; }, redraw: () => loop.redraw(),
   openScreen: () => panels.open(PanelId.BUILD),
   closeScreen: () => panels.close(PanelId.BUILD),
@@ -735,8 +736,9 @@ const buildMode = new BuildMode({
 registerBuilderCommands(commands, {
   base: data as unknown as WorldData,
   caller: () => (game.inCar && game.pcar ? game.pcar : player),
-  // the console's save shows at once too: the edit joins the applied list, and the preview is redrawn from it
-  save: async edits => {
+  // the console's save shows at once too: the edit joins the applied list, and the preview is redrawn from it. Only the
+  // dev server can write the file, as for build mode's Save
+  save: import.meta.env.DEV ? async edits => {
     try {
       await saveBuildingEdits(edits);
     } catch (err) {
@@ -745,7 +747,7 @@ registerBuilderCommands(commands, {
     }
     appliedEdits.push(...edits);
     buildingsChanged(buildMode.pending);
-  },
+  } : undefined,
   toggleMode: on => buildMode.toggle(on),
 });
 registerEmoteCommand(commands, player, whyCantEmote);   // emote dance, emote kiss, …

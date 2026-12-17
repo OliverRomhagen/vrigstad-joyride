@@ -328,7 +328,7 @@ body.in-garage #gl:active { cursor: grabbing; }
     <div class="row"><button type="button" id="bp-save" disabled>Save</button><button type="button" id="bp-discard" disabled>Discard</button><button type="button" id="bp-done">Close</button></div>
     <div class="row"><button type="button" id="bp-copy" disabled>Copy edits</button><button type="button" id="bp-download" disabled>Download edits</button></div>
     <ol id="bp-changes" aria-label="Unsaved changes"></ol>
-    <p class="help">Drag empty ground to pan, Shift-drag to turn the view, scroll or pinch to zoom; Q and E turn it, + and - zoom, arrows pan when nothing is picked; with a bench, lamp or bin picked, scrolling turns it. F picks the house in the middle of the screen, or click one. Drag it, or nudge with the arrows or WASD (Shift for 2 m). Add puts a new house in the middle of the screen. Save writes the changes to the source files; Copy or Download gives the same lines to paste by hand.</p>
+    <p class="help" id="bp-help"></p>
   </div>
   <div id="devcon" class="plate" role="dialog" aria-label="Dev console" hidden><ol role="log"></ol><input type="text" aria-label="Command" aria-describedby="devcon-hint" placeholder="help · Tab completes · Esc closes" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="hint" id="devcon-hint" hidden></p></div>
   <div id="hide" class="plate" hidden></div>
