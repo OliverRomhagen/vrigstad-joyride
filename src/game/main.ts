@@ -144,7 +144,7 @@ import { KIOSK, type Place, Places, SAFEHOUSES } from './places';
 import { flipLimiter } from './sim/upgrades';
 import { RendererKind } from './sim/renderer-kind';
 import { CAT_SCRATCH_HP, canHurt, crackLevel, LOW_HP, hurt, newHealth, registerCarDamageCommand, registerHealthCommands } from './health';
-import { HOME } from './player';
+import { HOME, standAt } from './player';
 import { EMOTE_REFUSAL, type EmoteRefusal, type Emoting, registerEmoteCommand } from './emotes';
 import { PlayerPose } from './render/player-pose';
 import { BikeRider } from './render/bike-rider';
@@ -787,7 +787,7 @@ registerUrlCommand(commands, { search: () => location.search, reload: search => 
 function spotNow(): Viewpoint { const o = game.inCar && game.pcar ? game.pcar : player; return { x: o.x, z: o.z, yaw: view.camYaw, pitch: view.camPitch }; }
 // go <place>: you, or the car you drive, straight there, out of any safehouse first
 places.registerCommands(commands, (x, z, name, h) => { leaveHouse(); const c = game.inCar ? game.pcar : null;
-  if (c) { c.x = x; c.z = z; if (h !== undefined) c.h = h; c.v = c.slip = c.drift = c.boost = 0; c.air = c.vy = c.airT = 0; c.vh = c.h; placeCar(meshed(c)); } else { player.x = x; player.z = z; player.speed = 0; } return 'You are at ' + name + '.'; },
+  if (c) { c.x = x; c.z = z; if (h !== undefined) c.h = h; c.v = c.slip = c.drift = c.boost = 0; c.air = c.vy = c.airT = 0; c.vh = c.h; placeCar(meshed(c)); } else { standAt(player, x, z); player.speed = 0; } return 'You are at ' + name + '.'; },   // on the ground there, not as high as the roof you left (#1526)
   yard.workshop ? { verkstan: { x: yard.workshop.bay.x, z: yard.workshop.bay.z, name: "Plåt-Pelle's lift", h: Math.atan2(yard.workshop.bay.inX, -yard.workshop.bay.inZ) } } : {});   // go verkstan: onto the lift, nose in from the door, so the body fits between the posts
 fleet.registerCommands(commands, CIVILIAN_CAR_TYPES, paintsByName([...CIVILIAN_CAR_TYPES.values()].flatMap(t => specFor(t).cols)), () => view.camYaw, c => carName(c), id => vehicleDefinition(id)?.name);   // car [model] [paint]
 debugOverlay?.registerCommands(commands);
