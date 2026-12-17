@@ -29,7 +29,7 @@ The first three are in the powers lab ([#1599 "feat(player): give the box person
 |---|---|---|---|---|---|
 | **Raketen**, a rocket on the back | back | Raggarna | a boost in the air | a hover | the slam: gas rings and dizzy stars |
 | **Dojorna**, the sneakers | feet | EPA-gänget | a burst of speed | the wall run | the afterimage the police chase |
-| **Armbandet**, the cloaking bracelet | wrist | Kaparen's crew | quiet steps | the vanish comes back twice as fast | invisibility, with its shimmer |
+| **Armbandet**, the cloaking bracelet | wrist | Kaparen's crew | quiet steps | invisibility, with its shimmer | the vanish comes back twice as fast |
 
 The rocket keeps Conny's joke: it runs on what he ate, so its puffs are still gas, green and gross.
 
@@ -42,7 +42,7 @@ On foot the player has Jump (the Brake button on a phone) and Use. Each slot own
 | Slot | Owns |
 |---|---|
 | back | Jump in the air, Use in the air |
-| feet | Jump while running, which bursts instead of hopping; a second Jump during the burst hops, so the rocket can take off from a run |
+| feet | Jump while running, which bursts instead of hopping; a second Jump during the burst hops and ends it, so the rocket takes off from a run, at a run's pace |
 | wrist | a button of its own: Z, and a touch button on foot |
 | shoulder | to be decided |
 
@@ -63,7 +63,7 @@ The hero battle ([#1114 "Pick a gang hero and fight in teams, each gang a role"]
 
 The lab already holds most of this: each power's moves are plain data, gated by level, on any body, and the first two can't step on each other. Moving it to items keeps the moves and changes how you get them:
 
-- **A power becomes an item**, and its three gates become tiers: the lab already unlocks moves at levels 3, 6 and 10 and nothing in between, so those are tiers 1, 2 and 3. `?lab=powers&wear=raketen:3,dojorna:1` replaces `powers=luft:10,fart:5`. The moves and their effects stay as they are.
+- **A power became an item**, and its three gates became tiers: `?lab=powers&wear=raketen:3,dojorna:1`, done in #1599 ("feat(player): wear items that give moves, in a powers lab"). The moves and their effects stayed as they were.
 - **The tunables follow**: `item.raketen.*` in place of `power.luft.*`.
 - **The look is new**: an item is drawn on the body that wears it, built from the same data, as a weapon is from its parts. Lillebror's and Conny's bodies draw theirs already, as part of the body; they'd move to the item.
 
