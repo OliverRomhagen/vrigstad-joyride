@@ -4,12 +4,14 @@ import { brokeLine, KORV_KR, TREATS_KR } from '#game/economy';
 import { HP_MAX, KORV_HP } from '#game/health';
 import { KioskCatMenus, type KioskCatMenusDeps } from '#game/kiosk-cat-menus';
 import type { MenuItem } from '#game/pets';
+import type { Place } from '#game/places';
 import { give, Items } from '#game/sim/inventory';
 import { newGameState } from '#game/state';
 
 // The menus with a stub plate: `open` holds the last menu opened, and `choose` picks from it.
-function menus(o: { hp?: number; treats?: number; kr?: number } = {}) {
+function menus(o: { hp?: number; treats?: number; kr?: number; shut?: boolean; atKiosk?: boolean } = {}) {
   const calls: string[] = [];
+  const hours = { shut: !!o.shut };
   let open: { kind: string; items: MenuItem[]; pick: (k: string) => void; stay?: (() => boolean) | null } | null = null;
   const items = new Items();
   items.register(CAT_TREAT);
@@ -40,17 +42,35 @@ function menus(o: { hp?: number; treats?: number; kr?: number } = {}) {
     toast: m => void calls.push('toast ' + m),
     scratch: () => void calls.push('scratch'),
     wallet,
-    nearPlace: () => null,
+    nearPlace: () => (o.atKiosk ? ({ kind: 'kiosk' } as Place) : null),
+    get kioskOpen() {
+      return !hours.shut;
+    },
     showHeart: () => void calls.push('heart'),
     drawPets: () => {},
     drawTreats: () => void calls.push('treats ' + treats()),
     drawHealth: () => {},
   };
   const choose = (k: string) => open!.pick(k);
-  return { m: new KioskCatMenus(g), calls, game, treats, health, player, wallet, menu: () => open, choose };
+  return { m: new KioskCatMenus(g), hours, calls, game, treats, health, player, wallet, menu: () => open, choose };
 }
 
 describe('the kiosk', () => {
+  it('turns you away outside its hours with when it opens, and sells nothing', () => {
+    const t = menus({ shut: true });
+    t.m.openKiosk();
+    expect(t.menu()).toBeNull();
+    expect(t.calls).toEqual(['toast ”Dä ä stängt. Ja har öppet 5 te 17.”']);
+  });
+
+  it('shuts the menu in your face when the kiosk shuts', () => {
+    const t = menus({ atKiosk: true });
+    t.m.openKiosk();
+    expect(t.menu()!.stay!()).toBe(true);
+    t.hours.shut = true;
+    expect(t.menu()!.stay!()).toBe(false);
+  });
+
   it('charges for what it sells, and sells nothing to someone who cannot pay', () => {
     const t = menus({ hp: 50, kr: KORV_KR + TREATS_KR });
     t.m.openKiosk();

@@ -3,6 +3,7 @@
 import { CAT_TREAT, type Cat, type CatColony, canTend, treatsOf } from './cats';
 import { brokeLine, fmtKr, KORV_KR, pay, RULLE_KR, TREAT_BAG, TREATS_KR, TRISS_KR, type Wallet } from './economy';
 import { type Health, HP_MAX, heal, KORV_HP, RULLE_HP } from './health';
+import { closedLine, KIOSK_HOURS } from './opening-hours';
 import type { MenuItem } from './pets';
 import type { Place } from './places';
 import { give, type Items, roomFor } from './sim/inventory';
@@ -29,6 +30,7 @@ export interface KioskCatMenusDeps {
   scratch(): void; // a trisslott
   wallet: Wallet;
   nearPlace(): Place | null;
+  readonly kioskOpen: boolean; // inside KIOSK_HOURS; always, until the kiosk keeps its hours outside ?lab=kiosk-keeper
   showHeart(k: Cat): void;
   drawPets(): void;
   drawTreats(): void;
@@ -43,9 +45,13 @@ export class KioskCatMenus {
     this.g = g;
   }
 
-  // the kiosk's one lucka, on the menu plate
+  // the kiosk's one lucka, on the menu plate; outside its hours, the keeper's word that it's shut
   openKiosk = () => {
     const { openMenu, toast, scratch, nearPlace } = this.g;
+    if (!this.g.kioskOpen) {
+      toast(closedLine(KIOSK_HOURS), 3.5);
+      return;
+    }
     openMenu(
       'kiosk',
       '”Va ska dä va?”',
@@ -67,7 +73,7 @@ export class KioskCatMenus {
         else if (k === 'rulle')
           this.eat(RULLE_HP, RULLE_KR, '”En smålandsrulle, tack.”', '”Varsågod, mos å räksallad å allt. Dä ä mat dä!”');
       },
-      () => nearPlace()?.kind === 'kiosk',
+      () => nearPlace()?.kind === 'kiosk' && this.g.kioskOpen, // shut in your face when the shutter comes down
     );
   };
   // food from the kiosk; \n puts each speaker on their own line in the toast: you order first, then the kiosk answers
