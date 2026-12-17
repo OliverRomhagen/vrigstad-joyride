@@ -132,7 +132,7 @@ export class GameLoop {
   private stood: Car | null = null; // the car you stood on last step
   private readonly hold: CarHold<Car> = { car: null, x: 0, z: 0, h: 0 }; // the car you were on last step, standing or not, and where it was
   private left: Car | null = null; // the car you last stepped off: you don't climb back onto it before you've landed
-  private fromRoof = false; // whether you last stood on a roof (#1526): in the air after it, you don't catch its edge
+  private fromRoof = false; // whether you last stood on a roof (#1526): in the air after it, you catch no roof's edge until you land
   private readonly clock = new FixedStep();
   private readonly smoothing = new Smoothing();
   /** where the cats are drawn: between their last two steps, as the cars are */
@@ -381,17 +381,17 @@ export class GameLoop {
       );
       g.collideOnFoot(player, WALL_R_M);
       let on: Car | null = null; // the car you stand on, or pull yourself up onto: it neither pushes you off nor runs you over
-      let roofUnder = false; // whether your floor this step is a roof
-      const footing = player.y === player.floor && player.vy <= 0; // on your floor as the step starts: a roof's pitch carries you up and down
+      let isOnRoof = false; // whether your floor this step is a roof
+      const wasOnFloor = player.y === player.floor && player.vy <= 0; // on your floor as the step starts: a roof's pitch carries you up and down
       if (places.inside) player.floor = 0;
       else {
         on = standOn(player, cars, dt, this.left, this.stood);
-        const roof = roofFloor(player, g.roofs, dt, footing, !this.fromRoof);
+        const roof = roofFloor(player, g.roofs, dt, wasOnFloor, !this.fromRoof);
         if (roof > player.floor) {
           player.floor = roof;
           on = null; // up on a roof above the car, it no longer carries you
         }
-        roofUnder = roof > 0 && player.floor === roof;
+        isOnRoof = roof > 0 && player.floor === roof;
       }
       if (!places.inside)
         for (const c of cars) {
@@ -423,7 +423,7 @@ export class GameLoop {
       this.wetNow = wetNow;
       hop(player, dt, jump && !wetNow && !places.inside && game.titleCardT <= 0); // on foot, Space and the touch Brake button jump
       const standing = player.y === player.floor;
-      if (standing) this.fromRoof = roofUnder;
+      if (standing) this.fromRoof = isOnRoof;
       if (this.stood && on !== this.stood) this.left = this.stood; // stepped off it
       if (standing && on !== this.left) this.left = null; // landed: on the ground, or on another car
       this.stood = on && standing ? on : null;
