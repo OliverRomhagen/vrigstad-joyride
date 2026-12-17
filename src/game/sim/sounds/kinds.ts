@@ -117,6 +117,15 @@ export const GAME_INPUT = {
   IMPACT: 'impact',
   /** how fast a wheel turns, from 0 at one turn a second to 1 at 20 (wheels.ts): the flat tyre's thump keeps time with it */
   WHEEL: 'wheel',
+  /**
+   * how much of a place is around you, 0 to 1 (ambience.ts): the forest's trees, the lake's water, the open ground the
+   * wind blows over
+   */
+  PRESENCE: 'presence',
+  /** how busy the birds are at this hour, 0 at night to 1 in the dawn chorus (ambience.ts) */
+  CHORUS: 'chorus',
+  /** how hard the wind blows, 0 calm to 1 a gale (ambience.ts) */
+  WIND: 'wind',
 } as const;
 export type GameInput = (typeof GAME_INPUT)[keyof typeof GAME_INPUT];
 

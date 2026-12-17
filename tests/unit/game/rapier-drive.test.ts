@@ -3,6 +3,7 @@ import { type Car, CarMode } from '#game/cars';
 import { makeRapierDrive, type RapierDeps } from '#game/rapier-drive';
 import { yawRate } from '#game/sim/handling';
 import type { Rapier } from '#game/sim/physics-world';
+import { RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
 import { noMods } from '#game/sim/upgrades';
 
 // the engine as main.ts gets it: loaded once, initialised, then handed to the drive
@@ -153,6 +154,40 @@ describe('rapier drive', () => {
     expect(drive.poseOf(first)).not.toBeNull(); // the car left still has its body, roll and all
   });
 
+  it('a rebuild tuned on foot parks the car left instead of dropping its body', async () => {
+    const drive = await createRapierDrive(flat);
+    const first = car();
+    const next = { ...car(), x: 0, z: -20, mode: CarMode.PARKED } as Car;
+    try {
+      drive.step(first, 0, 0, false, 1 / 60, [next]);
+      RAPIER_DRIVE.generation++; // a mass or chassis change while the player is on foot
+      drive.step(next, 0, 0, false, 1 / 60, [first]); // the player gets into another car
+      expect(drive.poseOf(first)).not.toBeNull();
+      expect(drive.poseOf(next)).not.toBeNull();
+    } finally {
+      RAPIER_DRIVE.generation++;
+    }
+  });
+
+  it('a car left on foot keeps the mass it was made with when the mass is tuned', async () => {
+    const drive = await createRapierDrive(flat);
+    const first = car();
+    const next = { ...car(), x: 0, z: -20, mode: CarMode.PARKED } as Car;
+    const was = RAPIER_DRIVE.MASS_KG;
+    try {
+      drive.step(first, 0, 0, false, 1 / 60, [next]);
+      RAPIER_DRIVE.MASS_KG = was * 2; // the slider moved while the player is on foot
+      RAPIER_DRIVE.generation++;
+      drive.step(next, 0, 0, false, 1 / 60, [first]);
+      // the parked bodies are private; the test reads the one body it needs
+      const parked = (drive as unknown as { parked: Map<Car, { body: { mass(): number } }> }).parked;
+      expect(parked.get(first)?.body.mass()).toBeCloseTo(was, 3);
+    } finally {
+      RAPIER_DRIVE.MASS_KG = was;
+      RAPIER_DRIVE.generation++;
+    }
+  });
+
   it('a removed parked car no longer pushes the player, and removing the driven car drops its body', async () => {
     const drive = await createRapierDrive(flat);
     const inWay = { ...car(), x: 0, z: -20, mode: CarMode.PARKED } as Car;
@@ -190,5 +225,74 @@ describe('rapier drive', () => {
     run(drive, c, 1, 1, 1); // one second: a full-lock turn from rest spins past π after about 2.7 s
     expect(c.h).toBeGreaterThan(0.1);
     expect(c.x).toBeGreaterThan(0.5);
+  });
+
+  it('a change of mass makes the driven body again, with the new mass and no old body left', async () => {
+    const drive = await createRapierDrive(flat);
+    const inner = drive as unknown as { world: { bodies: { len(): number } }; body: { mass(): number } | null };
+    const c = car();
+    const mass = RAPIER_DRIVE.MASS_KG;
+    try {
+      run(drive, c, 1, 0, 1);
+      const bodies = inner.world.bodies.len();
+      expect(inner.body?.mass()).toBeCloseTo(mass, 0);
+      RAPIER_DRIVE.MASS_KG = 2 * mass;
+      RAPIER_DRIVE.generation++;
+      run(drive, c, 1, 0, 1);
+      expect(inner.world.bodies.len()).toBe(bodies);
+      expect(inner.body?.mass()).toBeCloseTo(2 * mass, 0);
+    } finally {
+      RAPIER_DRIVE.MASS_KG = mass;
+      RAPIER_DRIVE.generation++;
+    }
+  });
+
+  it('a car made again every step drives as one that never is: its pose, speed and slide carry over', async () => {
+    // a slide at speed, stepped the same way twice: once as it is, once made again every step, as a slider dragged
+    // across the mass does (the numbers unchanged, so only the rebuild differs)
+    const slide = async (rebuild: boolean) => {
+      const drive = await createRapierDrive(flat);
+      const c = car();
+      for (let i = 0; i < 3000 && c.v < 15; i++) drive.step(c, 1, 0, false, 1 / 60);
+      for (let i = 0; i < 50; i++) {
+        if (rebuild) RAPIER_DRIVE.generation++;
+        drive.step(c, 0.3, 0.5, true, 1 / 60);
+      }
+      return c;
+    };
+    const kept = await slide(false);
+    const remade = await slide(true);
+    expect(kept.drift).not.toBe(0); // it is a slide
+    expect(remade.x).toBeCloseTo(kept.x, 3);
+    expect(remade.z).toBeCloseTo(kept.z, 3);
+    expect(remade.h).toBeCloseTo(kept.h, 3);
+    expect(remade.v).toBeCloseTo(kept.v, 3);
+    expect(remade.drift).toBe(kept.drift);
+  });
+
+  it('brakes as hard at any mass', async () => {
+    const stopsIn = async () => {
+      const drive = await createRapierDrive(flat);
+      const c = car();
+      for (let i = 0; i < 3000 && c.v < 15; i++) drive.step(c, 1, 0, false, 1 / 60);
+      let steps = 0;
+      for (; steps < 600 && c.v > 0.5; steps++) drive.step(c, 0, 0, true, 1 / 60);
+      return steps;
+    };
+    const mass = RAPIER_DRIVE.MASS_KG;
+    try {
+      RAPIER_DRIVE.MASS_KG = 750;
+      RAPIER_DRIVE.generation++;
+      const light = await stopsIn();
+      RAPIER_DRIVE.MASS_KG = 3000;
+      RAPIER_DRIVE.generation++;
+      const heavy = await stopsIn();
+      // a brake fixed at one mass stops the 3000 kg car in about four times the 750 kg one's distance
+      expect(heavy).toBeLessThan(1.05 * light);
+      expect(heavy).toBeGreaterThan(0.95 * light);
+    } finally {
+      RAPIER_DRIVE.MASS_KG = mass;
+      RAPIER_DRIVE.generation++;
+    }
   });
 });

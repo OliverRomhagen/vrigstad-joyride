@@ -10,7 +10,7 @@ function inFirstPerson() {
   return withGame().fp;
 }
 
-function withGame(jolt = { x: 0, y: 0, z: 0 }, world = { bodyY: 2, waterY: -Infinity }) {
+function withGame(jolt = { x: 0, y: 0, z: 0 }, world = { bodyY: 2, waterY: -Infinity }, builder = { isOpen: false }) {
   const view = newViewState(0, 0.3);
   view.zoom = ZOOM_MIN;
   const game = { ...newGameState(), started: true, inCar: false };
@@ -35,6 +35,9 @@ function withGame(jolt = { x: 0, y: 0, z: 0 }, world = { bodyY: 2, waterY: -Infi
     jolt,
     inside: false,
     showroom: false,
+    get posing() {
+      return builder.isOpen;
+    },
     waterLevelAt: () => world.waterY,
   });
   fp.zoom(0.9);
@@ -154,6 +157,18 @@ describe('FirstPerson.zoom', () => {
     expect(fp.on).toBe(true);
   });
 
+  it('adds up a pinch in across frames, one small step a frame', () => {
+    const { fp } = withGame(),
+      c = new Commands();
+    fp.registerCommands(c);
+    c.execute('first-person off'); // the camera at its closest
+    for (let i = 0; i < 5 && !fp.on; i++) {
+      fp.zoom(0.99);
+      fp.update();
+    }
+    expect(fp.on).toBe(true);
+  });
+
   it('comes in on one wheel notch in at the closest camera', () => {
     const { fp } = withGame(),
       c = new Commands();
@@ -237,6 +252,16 @@ describe('FirstPerson.zoom', () => {
     expect(view.zoom).toBe(ZOOM_MAX);
   });
 
+  it('shows your body while the character builder is open, and zooms the camera instead', () => {
+    const builder = { isOpen: false },
+      { fp, view } = withGame(undefined, undefined, builder);
+    expect(fp.on).toBe(true);
+    builder.isOpen = true; // the builder frames your front: first person would hide what you are dressing
+    expect(fp.on).toBe(false);
+    expect(fp.zoom(0.5)).toBe(false); // the wheel goes to the camera
+    expect(view.zoom).toBe(ZOOM_MIN);
+  });
+
   it('looks level again when you step out of a car', () => {
     const { fp, game } = withGame();
     fp.look(0, 100);
@@ -258,5 +283,19 @@ describe('FirstPerson.zoom', () => {
     fp.update();
     fp.zoom(1.02);
     expect(fp.on).toBe(true);
+  });
+
+  it('forgets a pinch in from before a car, whose zooms the driver view took', () => {
+    const { fp, game } = withGame(),
+      c = new Commands();
+    fp.registerCommands(c);
+    c.execute('first-person off'); // the camera at its closest
+    fp.zoom(0.96); // most of the way in
+    game.inCar = true;
+    fp.update(); // in the car, the driver view takes the zooms, so first person sees none
+    game.inCar = false;
+    fp.update();
+    fp.zoom(0.99);
+    expect(fp.on).toBe(false);
   });
 });

@@ -138,7 +138,7 @@ export interface BikeRiderDeps {
   springs(c: Car): Springs | null;
   /** The model's bars (its steering node) while it shows, else null: the hands hold them as they turn. */
   bars(c: Car): THREE.Object3D | null;
-  /** While nobody should see the rider: from the driver's seat (?lab=cockpit). */
+  /** While nobody should see the rider: from the driver's seat (cockpit.ts, #473). */
   hidden(): boolean;
   /** Whether Space (or the touch Brake button) is down: let go, it hops the bike, unless it slid it. */
   spaceHeld(): boolean;
@@ -187,6 +187,7 @@ export class BikeRider {
   private side = -1; // which side you got on or off: -1 left, 1 right
   private readonly air: BikeAir = restingAir();
   private hopMs = 0; // a hop to pop on the next frame (m/s), 0 for none
+  private simVy: number | null = null; // m/s the game's airtime last flew the bike at, while it does (c.air, #117 part 3); else null
   private holdS = 0; // s Space has been down
   private pressed = false; // Space went down since the last frame
   private slid = false; // whether this press of Space slid the bike, so letting go doesn't hop it
@@ -350,7 +351,15 @@ export class BikeRider {
     _wheels.frontY = this.g.groundY(c, _ahead);
     _wheels.rearY = this.g.groundY(c, _behind);
     _wheels.wheelbaseM = 2 * half;
-    flyStep(a, _wheels, c.v, dt, this.hopMs);
+    if (c.air > 0) this.simFly(a, c, dt);
+    else {
+      // the game's airtime just landed it: the arc lands with it, so it can't lift the bike again after
+      const landed = this.simVy;
+      if (landed !== null) settle(a, (_wheels.frontY + _wheels.rearY) / 2);
+      flyStep(a, _wheels, c.v, dt, this.hopMs);
+      if (landed !== null) a.landMs = Math.max(a.landMs, -landed);
+      this.simVy = null;
+    }
     this.hopMs = 0;
     this.raise(c, a, dt);
     // the inside foot comes down as the rear steps out, and up again as it grips
@@ -384,6 +393,17 @@ export class BikeRider {
     this.lastH = at.h;
     this.lastX = at.x;
     this.lastZ = at.z;
+  }
+
+  // off a lip the game's airtime flies the bike (c.air, #117 part 3), and the arc only follows it, rather than flying on its
+  // own: the rider's pitch, standing up and tricks read it as they read the arc's own flight
+  private simFly(a: BikeAir, c: Car, dt: number) {
+    a.ground = (_wheels.frontY + _wheels.rearY) / 2;
+    a.y = a.ground + c.air;
+    a.vy = this.simVy = c.vy;
+    a.groundVy = a.landMs = 0;
+    a.airS = a.air ? a.airS + dt : dt;
+    a.air = true;
   }
 
   // Space: a slide while the bike slides, else a hop when it's let go, the higher the longer it was held

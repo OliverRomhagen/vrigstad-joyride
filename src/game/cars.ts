@@ -12,6 +12,7 @@ import type { Water } from '#world/water';
 import { choice, command, described, optional } from './command-args';
 import { type Commands, refuse } from './commands';
 import { impactSpeed, topSpeedShare, wrecked } from './health';
+import { LandingKind, landingKind, stepAir } from './sim/airtime';
 import {
   bodyRadius,
   bodyReach,
@@ -21,7 +22,7 @@ import {
   spineAhead,
   spineHalf,
 } from './sim/car-body';
-import { approach, rearPivotShift, yawRate } from './sim/handling';
+import { approach, limitYawRate, rearPivotShift, yawRate } from './sim/handling';
 import type { Decal } from './sim/paint-jobs';
 import { accelOf, type CarMods, gripShare, noMods, steerResponseOf, topSpeedOf } from './sim/upgrades';
 import { type CarType, specFor, type VehicleSpec } from './sim/vehicle-spec';
@@ -44,7 +45,9 @@ export const DRIVING = {
   DRIFT_KEEP_V: 4,
   GRIP: 12,
   DRIFT_GRIP: 1.6,
+  DIRT_GRIP: 0.8, // the share of its sideways grip a car keeps on Hagabanan's dirt, so a slide comes cheap
   DRIFT_YAW: 1.7,
+  LAT_MAX_MS2: 12, // about 1.2 g of sideways pull: past it a road car's tyres give, so a fast car takes a wider line
   DRIFT_MAX_SLIP: 1.0, // low enough that a drift never becomes a spin-out
   DRIFT_DRAG: 2.5,
   DRIFT_THR: 0.35,
@@ -61,6 +64,7 @@ export const DRIVING = {
   TURBO_TOP: 1.2,
   FLAT_PULL: 0.15, // enough to feel and correct, not enough to put you in the ditch
   FLAT_TOP: 0.6,
+  DIRT_SHARE: 0.5, // #117: on Hagabanan's dirt, better than grass, worse than asphalt
 };
 /** the fastest a car goes in water (m/s): it wades */
 export const WATER_TOP_MS = 2.5;
@@ -140,6 +144,9 @@ export interface Car extends Point {
   st: number; // steering and throttle as the car answers them, a little behind the input
   thr: number;
   slip: number; // rad the nose points off the line of travel
+  air: number; // m above the ground under it (sim/airtime.ts); 0 on the ground
+  vy: number; // vertical speed, m/s, up positive
+  airT: number; // s in the air this jump
   drift: number; // the side of a drift (-1 or 1), 0 when not drifting
   charge: number; // s of sliding towards a mini-turbo
   yr: number; // yaw rate (rad/s)
@@ -190,6 +197,9 @@ export function newCar(
     st: 0,
     thr: 0,
     slip: 0,
+    air: 0,
+    vy: 0,
+    airT: 0,
     drift: 0,
     charge: 0,
     yr: 0,
@@ -239,6 +249,9 @@ export interface TrafficCar extends Car, OnRoad {
  */
 export interface FleetDeps {
   roads: Pick<RoadNetwork, 'lines' | 'junctions' | 'driveable' | 'nearestRoad' | 'forEachSegmentNear'>;
+  onTrack?: (x: number, z: number) => boolean; // on the raceway's dirt (src/world/race-track.ts); absent in tests
+  groundAt?: (x: number, z: number) => number; // the ground a car stands on, for airtime; absent in tests, where cars never leave it
+  canLaunch?: (x: number, z: number) => boolean; // a take-off lip (src/world/race-track.ts launchAt)
   buildings: Pick<BuildingIndex, 'collide'>;
   water: Pick<Water, 'inWater'>;
   bounds: WorldBounds; // the world's [x0, z0, x1, z1] (m)
@@ -613,6 +626,7 @@ export class Fleet {
     const acc = accelOf(c),
       top = topSpeedOf(c); // with Plåt-Pelle's engine tune
     const road = roads.nearestRoad(c.x, c.z).d < 0.6;
+    const dirt = !road && (this.g.onTrack?.(c.x, c.z) ?? false);
     c.wet = water.inWater(c.x, c.z);
     if (c.drift) {
       if (!brake || c.v < DRIVING.DRIFT_KEEP_V || c.wet) {
@@ -660,7 +674,7 @@ export class Fleet {
       if (c.wet) c.boost = 0;
     } // water puts the turbo out
     const max =
-      (c.wet ? WATER_TOP_MS : top * (road ? 1 : c.T.off)) *
+      (c.wet ? WATER_TOP_MS : top * (road ? 1 : dirt ? c.T.off + (1 - c.T.off) * DRIVING.DIRT_SHARE : c.T.off)) *
       (c.boost > 0 ? DRIVING.TURBO_TOP : 1) *
       topSpeedShare(c.dmg) *
       flatTop(c);
@@ -672,13 +686,15 @@ export class Fleet {
     c.brk = brake || (thr < 0 && v0 > 0.5);
     const s = c.drift ? c.drift * (0.6 + 0.4 * c.st * c.drift) : c.st; // in a drift the nose always swings the drift's way; steering tightens or widens it
     c.yr = yawRate(c.v, s, c.T.handling.wheelbaseM) * (c.drift ? (c.T.drift?.yaw ?? DRIVING.DRIFT_YAW) : 1); // rad/s
+    // the player's car only (canDrift): a police chase never brakes for a turn, so capped it would circle wide. A drift keeps its own slide
+    if (canDrift && !c.drift) c.yr = limitYawRate(c.yr, c.v, DRIVING.LAT_MAX_MS2);
     const h0 = c.h;
     if (c.loose > 0) {
       c.loose -= dt;
       c.spin *= Math.exp(-DRIVING.SPIN_DECAY * dt);
     } else c.spin = 0;
     c.h = wrap(c.h + (c.yr * c.spin > 0 ? (Math.abs(c.yr) > Math.abs(c.spin) ? c.yr : c.spin) : c.yr + c.spin) * dt); // steering into the slide doesn't stack on the carried yaw; counter-steer cancels it
-    const full = DRIVING.GRIP * gripShare(c.mods), // sport springs grip harder
+    const full = DRIVING.GRIP * gripShare(c.mods) * (dirt ? DRIVING.DIRT_GRIP : 1), // sport springs grip harder
       grip = c.drift
         ? DRIVING.DRIFT_GRIP
         : c.loose > 0
@@ -696,6 +712,10 @@ export class Fleet {
       c.vh = c.h;
       c.slip = 0;
     }
+    // airtime (#117 part 3): the ground under the car before it moves, and where it was
+    const lx = c.x,
+      lz = c.z,
+      g0 = this.g.groundAt?.(c.x, c.z) ?? 0;
     if (!c.drift && c.loose <= 0) {
       const p = rearPivotShift(h0, c.h, c.T.handling.rearAxleM, _pivot);
       c.x += p.dx;
@@ -704,6 +724,10 @@ export class Fleet {
     c.x += Math.sin(c.vh) * c.v * dt;
     c.z -= Math.cos(c.vh) * c.v * dt;
     clampInside(bounds, c, 4);
+    if (this.g.groundAt && this.g.canLaunch) {
+      const landedMs = stepAir(c, g0, this.g.groundAt(c.x, c.z), dt, this.g.canLaunch(lx, lz));
+      if (landedMs > 0 && landingKind(landedMs) === LandingKind.CRASH) this.g.crash(c, null, landedMs, c); // it lands on its own wheels: the touch is under the car
+    }
     const vx = Math.sin(c.vh) * c.v,
       vz = -Math.cos(c.vh) * c.v,
       bx = c.x,

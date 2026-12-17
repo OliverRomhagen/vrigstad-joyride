@@ -1,11 +1,13 @@
 // The game's sounds, by the id people type (`sound play click`, once the commands exist): each a patch (patch.ts),
 // tuned in the sound studio's prototype (docs/plans/audio-studio/) and pasted here. Plain data.
 import type { CarType } from '#game/sim/vehicle-spec';
+import { forest, lake, wind } from './ambience';
 import { carDoor, engineOff, engineStart } from './car-doors';
 import { engine } from './engine';
 import { IMPACT, IMPACTS, type ImpactMember } from './impacts';
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { BUS, definePatch, OUT, type Patch, PRIORITY } from './patch';
+import { STEPS, StepGround, stepLand } from './steps';
 import { turboKickBlue, turboKickOrange, turboLevelUpBlue, turboLevelUpOrange } from './turbo';
 import { tyres } from './tyres';
 import { flatTyre, wade } from './wheels';
@@ -138,6 +140,22 @@ export const SOUND = {
   FLAT_TYRE: 'flat-tyre',
   /** a car driving through water */
   WADE: 'wade',
+  /** birds and leaves where the trees are (ambience.ts) */
+  AMBIENCE_FOREST: 'ambience-forest',
+  /** the lake lapping, near it */
+  AMBIENCE_LAKE: 'ambience-lake',
+  /** the wind over open ground */
+  AMBIENCE_WIND: 'ambience-wind',
+  /** your footsteps on foot, by what you step on (steps.ts) */
+  STEP_HARD: 'step-hard',
+  STEP_GRAVEL: 'step-gravel',
+  STEP_GRASS: 'step-grass',
+  /** on a car's roof or bonnet */
+  STEP_METAL: 'step-metal',
+  /** wading */
+  STEP_WATER: 'step-water',
+  /** landing from a jump */
+  STEP_LAND: 'step-land',
 } as const;
 /** A sound's id, as people type it. */
 export type SoundId = (typeof SOUND)[keyof typeof SOUND];
@@ -188,6 +206,17 @@ export const SOUNDS = {
   [SOUND.TURBO_LEVEL_UP_ORANGE]: turboLevelUpOrange,
   [SOUND.FLAT_TYRE]: flatTyre,
   [SOUND.WADE]: wade,
+  // the places around you, each as loud as how much of it there is (ambience.ts)
+  [SOUND.AMBIENCE_FOREST]: forest,
+  [SOUND.AMBIENCE_LAKE]: lake,
+  [SOUND.AMBIENCE_WIND]: wind,
+  // your feet, one family by what they land on (steps.ts)
+  [SOUND.STEP_HARD]: STEPS[StepGround.HARD],
+  [SOUND.STEP_GRAVEL]: STEPS[StepGround.GRAVEL],
+  [SOUND.STEP_GRASS]: STEPS[StepGround.GRASS],
+  [SOUND.STEP_METAL]: STEPS[StepGround.METAL],
+  [SOUND.STEP_WATER]: STEPS[StepGround.WATER],
+  [SOUND.STEP_LAND]: stepLand,
 } as const satisfies Record<SoundId, Patch>;
 
 /** Each impact's sound. */
@@ -201,6 +230,15 @@ export const IMPACT_SOUND: Readonly<Record<ImpactMember, SoundId>> = {
   [IMPACT.WOOD]: SOUND.PROP_WOOD,
   [IMPACT.SOFT]: SOUND.PROP_SOFT,
   [IMPACT.SPLASH]: SOUND.SPLASH,
+};
+
+/** Each ground's step. */
+export const STEP_SOUND: Readonly<Record<StepGround, SoundId>> = {
+  [StepGround.HARD]: SOUND.STEP_HARD,
+  [StepGround.GRAVEL]: SOUND.STEP_GRAVEL,
+  [StepGround.GRASS]: SOUND.STEP_GRASS,
+  [StepGround.METAL]: SOUND.STEP_METAL,
+  [StepGround.WATER]: SOUND.STEP_WATER,
 };
 
 /** Each car type's engine. */
