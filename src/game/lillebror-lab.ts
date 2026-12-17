@@ -14,6 +14,8 @@ import { LILLEBROR, newLillebror, paceLillebror, settleLillebror, wallRun } from
 const MOVED_M = 5;
 /** he grows to full size for the bike, and back, over this long: about getting on or off it (s) */
 const SIZE_EASE_S = 0.3;
+/** his prints up a wall stand this far off it, past the window frames' 6 cm, so a frame doesn't cut through one (m) */
+const OFF_WALL_M = 0.08;
 
 /** What lillebror's lab reads and calls. */
 export interface LillebrorLabDeps {
@@ -53,7 +55,7 @@ export class LillebrorLab {
     },
     hop: (p, _dt, input: FootInput) => {
       this.lay(p);
-      if (input.standing && this.state.burstS > 0) this.meetWall(p);
+      if (input.standing && !input.wading && this.state.burstS > 0) this.meetWall(p); // not from the water
       this.layUpWall(p);
       return HOP;
     },
@@ -85,7 +87,7 @@ export class LillebrorLab {
   // a burst touching a wall: up it, when he runs at it and its roof's edge is low enough
   private meetWall(p: PlayerState) {
     const edge = this.g.roofs.edgeNear(p.x, p.z, WALL_TOUCH_M, this.edge);
-    if (!edge) return;
+    if (!edge || edge.d <= 1e-6) return; // on the wall's very line there's no way into it to run up
     // his way (heading 0 is north, -z) against the way into the wall
     const facing = Math.sin(p.h) * edge.nx - Math.cos(p.h) * edge.nz,
       up = wallRun(this.state, edge.y - p.y, facing, HOP.gravityMs2);
@@ -102,7 +104,7 @@ export class LillebrorLab {
       c.on = false;
       return;
     }
-    this.g.tracks.wall(c.x - c.nx * 0.03, this.g.groundAt(p.x, p.z) + p.y, c.z - c.nz * 0.03, c.nx, c.nz);
+    this.g.tracks.wall(c.x - c.nx * OFF_WALL_M, this.g.groundAt(p.x, p.z) + p.y, c.z - c.nz * OFF_WALL_M, c.nx, c.nz);
   }
 
   // after the walk: where a burst starts and the prints along it, on what he stands on
