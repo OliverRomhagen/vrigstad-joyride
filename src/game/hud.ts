@@ -159,9 +159,15 @@ export class Hud {
     names.forEach((name, i) => {
       const n = doc.createElement('span');
       n.textContent = name;
-      if (i === holder) n.className = 'has';
-      else if (i === aimedAt) n.className = 'aim';
-      else if (!aliveByPlayer[i]) n.className = 'out';
+      // the look says who has it, who you aim at and who is out; the hidden words say it to a screen reader
+      const state = i === holder ? 'has' : i === aimedAt ? 'aim' : aliveByPlayer[i] ? '' : 'out';
+      if (state) {
+        n.className = state;
+        const said = doc.createElement('span');
+        said.className = 'sr';
+        said.textContent = state === 'has' ? ' (has it)' : state === 'aim' ? ' (aimed at)' : ' (out)';
+        n.append(said);
+      }
       row.append(n);
     });
     const head = doc.createElement('b');

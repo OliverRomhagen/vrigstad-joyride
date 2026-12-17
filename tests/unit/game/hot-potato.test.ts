@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { HotPotato, POTATO, registerPotatoTunables } from '#game/hot-potato';
+import { Commands } from '#game/commands';
+import { HotPotato, POTATO, POTATO_REFUSAL, registerPotatoTunables } from '#game/hot-potato';
 import { Tunables } from '#game/sim/tunables';
 
 const DEFAULTS = { ...POTATO };
@@ -173,6 +174,21 @@ describe('het potatis', () => {
     here.atKiosk = false;
     p.update(0.1);
     expect(drawn.n).toBe(atStart + 2);
+  });
+
+  it('starts a round from the console only at the kiosk, once, with the fee in hand', () => {
+    const { p, here, wallet } = round(0, 30);
+    const c = new Commands();
+    p.registerCommands(c);
+    here.atKiosk = false;
+    expect(c.execute('potato')).toMatchObject({ ok: false, code: POTATO_REFUSAL.NOT_AT_KIOSK });
+    here.atKiosk = true;
+    expect(c.execute('potato')).toMatchObject({ ok: true });
+    expect(p.playing).toBe(true);
+    expect(c.execute('potato')).toMatchObject({ ok: false, code: POTATO_REFUSAL.RUNNING });
+    p.playing = false;
+    expect(wallet.kr).toBe(10);
+    expect(c.execute('potato')).toMatchObject({ ok: false, code: POTATO_REFUSAL.BROKE });
   });
 
   it('registers its rules as potato.* for a mode to change', () => {

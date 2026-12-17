@@ -1,5 +1,6 @@
 // Het potatis, the kiosk's second game: a bomb goes round the village folk until its secret fuse runs out, and whoever holds it then is out. The last one left wins.
 // The others are names in toasts for now, with no bodies yet. main.ts passes in the rolls, the toasts, the wallet and the win effects. No three.js or DOM here.
+import { type Commands, refuse } from './commands';
 import { brokeLine, earn, fmtKr, pay, type Wallet } from './economy';
 import type { Tunables } from './sim/tunables';
 
@@ -25,6 +26,13 @@ export const POTATO = {
   YOUR_HOLD_S: 2.75,
 };
 
+/** Why `potato` in the console didn't start a round. */
+export const POTATO_REFUSAL = {
+  NOT_AT_KIOSK: 'not-at-kiosk',
+  RUNNING: 'round-running',
+  BROKE: 'broke',
+} as const;
+
 const PASS_LINES = ['Här, ta dä!', 'Fy, dä ä varmt!', 'Ta dä, va snäll.', 'Nä, dä ä din!', 'Här kommer dä!'];
 
 /** Adds het potatis's numbers to the registry, as `potato.*`. */
@@ -32,7 +40,13 @@ export function registerPotatoTunables(t: Tunables): void {
   t.addFields('potato', POTATO, {
     FEE_KR: { name: 'fee', unit: 'kr', min: 0, max: 500, help: 'what a round costs at the kiosk' },
     PRIZE_KR: { name: 'prize', unit: 'kr', min: 0, max: 5000, help: 'what the last one left wins' },
-    FUSE_MIN_S: { name: 'fuse-min', unit: 's', min: 1, max: 60, help: 'the shortest secret fuse a round draws' },
+    FUSE_MIN_S: {
+      name: 'fuse-min',
+      unit: 's',
+      min: 1,
+      max: 60,
+      help: 'the shortest secret fuse a round draws; above fuse-max, every fuse is this long',
+    },
     FUSE_MAX_S: { name: 'fuse-max', unit: 's', min: 1, max: 60, help: 'the longest secret fuse a round draws' },
     VILLAGE_HOLD_MIN_S: {
       name: 'village-hold-min',
@@ -53,7 +67,7 @@ export function registerPotatoTunables(t: Tunables): void {
       unit: 's',
       min: 0,
       max: 10,
-      help: 'how long after it reaches you your pass flies; 0 passes the moment you pick',
+      help: 'how long after it reaches you your pass flies; 0 passes the moment you pick. Keep it well under fuse-min, or every potato you get goes off in your hands',
     },
   });
 }
@@ -105,6 +119,21 @@ export class HotPotato {
     return true;
   }
 
+  /** potato: starts a round, paying its fee, as the kiosk's item does; the hot-potato macro runs it after `go kiosk`. */
+  registerCommands(commands: Pick<Commands, 'register'>) {
+    commands.register('potato', {
+      help: 'start a round of het potatis at the kiosk, paying its fee',
+      run: () => {
+        if (!this.g.atKiosk())
+          return refuse(POTATO_REFUSAL.NOT_AT_KIOSK, 'Het potatis is played at the kiosk: go kiosk first.');
+        if (this.playing) return refuse(POTATO_REFUSAL.RUNNING, 'A round is already running.');
+        if (this.g.wallet.kr < POTATO.FEE_KR) return refuse(POTATO_REFUSAL.BROKE, brokeLine(POTATO.FEE_KR));
+        this.start();
+        return 'Het potatis: a round started for ' + fmtKr(POTATO.FEE_KR) + '.';
+      },
+    });
+  }
+
   /** The players you can pass to: everyone still in but you. */
   targets(): number[] {
     return this.living(0);
@@ -112,7 +141,7 @@ export class HotPotato {
 
   /** You pick player `to` to get it: it flies once your hold runs out, or now if it has. Ignored unless you hold it and they are still in. */
   pass(to: number) {
-    if (!this.holding || to === 0 || !this.aliveByPlayer[to]) return;
+    if (!this.holding || this.aimedAt >= 0 || to === 0 || !this.aliveByPlayer[to]) return;
     this.aimedAt = to;
     if (this.hold > 0) {
       this.g.toast('Du siktar på ' + POTATO_NAMES[to] + '…', this.hold);
