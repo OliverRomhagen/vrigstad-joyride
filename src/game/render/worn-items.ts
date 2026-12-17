@@ -92,6 +92,20 @@ const boundsOf = (mesh: THREE.Mesh) => {
   return mesh.geometry.boundingBox as THREE.Box3;
 };
 
+// the bottle's height above the ground (m): the back is measured here, not at a hood or a mullet hanging lower or higher
+const BACK_FROM_M = 0.8,
+  BACK_TO_M = 1.45;
+/** How far behind its middle a body's back is, at the bottle's height (m): the deepest corner of a box there. */
+function backOf(body: THREE.Mesh) {
+  const at = body.geometry.attributes.position;
+  let back = 0;
+  for (let i = 0; i < at.count; i++) {
+    const y = at.getY(i);
+    if (y >= BACK_FROM_M && y <= BACK_TO_M) back = Math.max(back, at.getZ(i));
+  }
+  return back || boundsOf(body).max.z;
+}
+
 /** The items a body wears, as meshes on its parts. */
 export class WornItems {
   private readonly rocket: THREE.Mesh | null = null;
@@ -130,7 +144,7 @@ export class WornItems {
   /** Places each item on its part as the part is now: again after the look builder gives the body a new shape. */
   place() {
     const { person } = this;
-    if (this.rocket) this.rocket.position.set(0, 0, boundsOf(person.body).max.z);
+    if (this.rocket) this.rocket.position.set(0, 0, backOf(person.body));
     for (const [i, m] of this.sneakers.entries()) m.position.set(0, boundsOf(person.legs[i]).min.y, 0);
     if (this.cuff) {
       const arm = person.arms?.[0];

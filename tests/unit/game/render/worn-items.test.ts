@@ -1,3 +1,4 @@
+import type { Object3D } from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Person } from '#game/render/models';
 import { type Item, nothingWorn } from '#game/sim/items';
@@ -54,6 +55,19 @@ describe('WornItems', () => {
     };
     expect(at(2)).toBeGreaterThan(at(1));
     expect(at(3)).toBeGreaterThan(at(2));
+  });
+
+  it('keeps them on a copy of the player, as the shimmer and the afterimage draw it, without what else hangs on a part', async () => {
+    const THREE = await import('three'),
+      { PlayerCopy } = await import('#game/render/player-copy'),
+      p = personParts('#fff', '#000', null, true);
+    new WornItems(p, wearing({ raketen: 1, dojorna: 1, armbandet: 2 }), false);
+    p.arms?.[1].add(new THREE.Object3D()); // a gun in the hand
+    const copy = new PlayerCopy(new THREE.Scene(), p, new THREE.MeshBasicMaterial()),
+      ghost = copy.ghost as Person;
+    const parts = (g: Object3D) => g.children.filter(c => !c.userData[WORN_FLAG]);
+    expect(parts(ghost).flatMap(part => wornOn(part)).length).toBe(4); // the rocket, two sneakers, the cuff
+    expect(parts(ghost).flatMap(part => part.children.filter(c => !c.userData[WORN_FLAG]))).toEqual([]);
   });
 
   it('wears nothing that isn’t worn', () => {

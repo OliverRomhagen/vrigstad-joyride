@@ -34,14 +34,25 @@ export class PlayerCopy {
     const to = [ghost, partOf(model.body), ...(model.legs ?? []).map(partOf), ...(model.arms ?? []).map(partOf)];
     from.forEach((f, i) => {
       const t = to[i];
-      if (t) this.pairs.push({ to: t, from: f });
+      if (!t) return;
+      this.pairs.push({ to: t, from: f });
+      // what's worn on the part follows the player's too, as place() moves it after a new look
+      if (t !== ghost)
+        f.children.forEach((item, j) => {
+          const copy = t.children[j];
+          if (item.userData[WORN_FLAG] && copy) this.pairs.push({ to: copy, from: item });
+        });
     });
-    const keep = new Set(this.pairs.map(p => p.to));
+    const keep = new Set(this.pairs.map(p => p.to).filter(o => !o.userData[WORN_FLAG]));
     // only the posed parts and what's worn on them (a rocket, sneakers: part of the silhouette): no blob shadow, no ink
     // lines (the WebGL fallback's), no gun that was in his hand
     for (const part of [...ghost.children]) if (!keep.has(part)) ghost.remove(part);
-    for (const { to: part } of this.pairs)
-      if (part !== ghost) for (const child of [...part.children]) if (!child.userData[WORN_FLAG]) part.remove(child);
+    for (const part of keep)
+      if (part !== ghost)
+        for (const child of [...part.children])
+          if (child.userData[WORN_FLAG])
+            child.clear(); // its ink lines (the WebGL fallback's) go, the item stays
+          else part.remove(child);
     ghost.traverse(o => {
       delete o.userData[INK_FLAG];
       o.layers.set(0); // the main camera's, also when it was copied in first person, which hides the player's own
