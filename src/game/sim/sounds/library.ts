@@ -1,5 +1,6 @@
 // The game's sounds, by the id people type (`sound play click`, once the commands exist): each a patch (patch.ts),
 // tuned in the sound studio's prototype (docs/plans/audio-studio/) and pasted here. Plain data.
+import { MAX_STARS } from '#game/police';
 import type { CarType } from '#game/sim/vehicle-spec';
 import { forest, lake, wind } from './ambience';
 import { carDoor, engineOff, engineStart } from './car-doors';
@@ -140,8 +141,11 @@ const TRAKTOR: EngineVoice = {
 // against its real engine as the cars above were
 const CROSSER: EngineVoice = { idleHz: 34, topHz: 220, roughness: 0.3, brightHz: 1900 };
 
-/** how many other cars are heard at once, the nearest (other-cars.ts): an engine each, and a squeal while one slides */
-export const OTHER_CARS_HEARD = 2;
+/**
+ * how many other cars are heard at once, the nearest (other-cars.ts): an engine each, and a squeal while one slides.
+ * One per star, as each star sends a police car: at three stars every car chasing you is heard
+ */
+export const OTHER_CARS_HEARD = MAX_STARS;
 
 /**
  * Another car's engine or squeal (#1181): the same sound as in the car you drive, on the world tier, below what you

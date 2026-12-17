@@ -14,6 +14,7 @@ import type { PlayingSound } from '#game/audio/player';
 import type { InputShares } from '#game/audio/voice';
 import { type CarMode, CarMode as MODE } from '#game/cars';
 import { DMG_MAX } from '#game/health';
+import { MAX_STARS } from '#game/police';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { engineSoundFor, otherEngineSoundFor, SOUND, SOUNDS } from '#game/sim/sounds/library';
 import { PRIORITY } from '#game/sim/sounds/patch';
@@ -165,6 +166,16 @@ describe('OtherCarsSound', () => {
     expect(engine?.at[0].x).toBeCloseTo(20); // facing north: the bonnet is ahead along z
     // no starter cranks for a car already running
     expect(player.started.some(v => v.id === SOUND.ENGINE_START)).toBe(false);
+  });
+
+  it('hears every police car the most stars send at once', () => {
+    const { player, sound } = soundOf();
+    const chasing = Array.from({ length: MAX_STARS }, (_, i) =>
+      car(10 + 10 * i, { type: 'polis', mode: MODE.POLICE, v: 30, thr: 1 }),
+    );
+    sound.update(chasing, null, 0, 0, false);
+    expect(sound.state.heard).toBe(MAX_STARS);
+    expect(playing(player).filter(id => id === SOUND.OTHER_ENGINE_POLIS)).toHaveLength(MAX_STARS);
   });
 
   it('lets a car go as it drives off, and starts the one that came nearer', () => {
