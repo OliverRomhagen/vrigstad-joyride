@@ -254,7 +254,7 @@ function doorOnFacade(shape: BuildingShape, door: { wall: number; along: number 
 
 /**
  * Where a sign `w` wide goes in its slot (from `from` to `to` m along the facade, wanted at `along`, from `bottom` up, `h`
- * tall) so it doesn't cover the house's front door, which world-meshes.ts draws where frontDoor says. Over the door
+ * tall) so it doesn't cover the house's front door, which render/house-meshes.ts draws where frontDoor says. Over the door
  * first, as a shop's sign hangs over its entrance, when the wall has room under its eave and the next storey's windows;
  * else beside it, within the slot; null when neither fits. A building with no door on this facade keeps the sign as asked.
  */
