@@ -72,12 +72,14 @@ export interface SharedCarsDeps {
   look: (c: Car) => CarLook;
   /** the vehicle id of a car's model, if it wears one: the part of its look checked every frame, without making a look */
   modelOf: (c: Car) => string | null;
+  /** whether selling `c`, or the far-car prune taking it, parks a new car in its place: not for a car on Skroten's lot */
+  replaces: (c: Car) => boolean;
   /**
-   * makes a car nobody drives and adds it to the village. `village`: it is one of the cars the village started with,
-   * made again, so selling it or the far-car prune parks a new one in its place, as for the car it stands in for; a
+   * makes a car nobody drives and adds it to the village. `replaceable`: it stands in for a car whose sale, or the
+   * far-car prune, parks a new one in its place (one of the village's own, not on Skroten's lot), and does the same; a
    * car made for another player's id is never the village's, and parks none
    */
-  addCar: (look: CarLook, x: number, z: number, h: number, village: boolean) => Car;
+  addCar: (look: CarLook, x: number, z: number, h: number, replaceable: boolean) => Car;
   removeCar: (c: Car) => void;
   /** `made` stands in for `old`, the same car in the look the room has for it: what the game holds of `old` moves to it */
   rebuilt: (old: Car, made: Car) => void;
@@ -176,6 +178,9 @@ export class SharedCars {
   private readonly soldHere = new Set<string>();
   // where each car the village started with stood, by id: the word about one nobody has left anywhere yet
   private readonly startById = new Map<string, Pose>();
+  // the ids of cars whose sale, or the far-car prune, parks a new one in their place, as the game had them: the
+  // village's own but those on Skroten's lot. A car made again under one of them does the same
+  private readonly replaceable = new Set<string>();
   // on the host: each guest's requests that wait for a snapshot of theirs, oldest first
   private readonly waitingByPeer = new Map<string, Waiting[]>();
   // `id|type|model` of looks a car was made again in and still came out otherwise, as a model this build doesn't have:
@@ -189,6 +194,7 @@ export class SharedCars {
       this.name(c, 'p' + i);
       const { x, z, h, dmg } = g.seededAt[i];
       this.startById.set('p' + i, { x, z, h, dmg });
+      if (g.replaces(c)) this.replaceable.add('p' + i);
     }
   }
 
@@ -226,7 +232,7 @@ export class SharedCars {
     const known = this.inVillage(id);
     if (known) return this.lookLike(known, id, look);
     // one of the village's own, made again: there are only so many, so they don't count against the limit
-    if (this.startById.has(id)) return this.name(this.g.addCar(look, x, z, h, true), id);
+    if (this.startById.has(id)) return this.name(this.g.addCar(look, x, z, h, this.replaceable.has(id)), id);
     // cars made here that the game took away since free their places. Once a set, not a search per car: a peer can
     // send hundreds of new ids at a time, each landing here while the cars made here are at the limit
     if (this.madeHere.size >= MAX_ADDED_CARS) {
@@ -248,7 +254,7 @@ export class SharedCars {
     if (c === this.g.driven() || this.wears(c, look)) return c;
     const key = `${id}|${look.type}|${look.model ?? ''}`;
     if (this.unbuildable.has(key)) return c;
-    const made = this.g.addCar(look, c.x, c.z, c.h, this.startById.has(id));
+    const made = this.g.addCar(look, c.x, c.z, c.h, this.replaceable.has(id));
     if (!this.wears(made, look)) {
       if (this.unbuildable.size >= MAX_ADDED_CARS) this.unbuildable.clear();
       this.unbuildable.add(key);

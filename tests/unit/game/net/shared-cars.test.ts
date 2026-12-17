@@ -21,7 +21,7 @@ function client(me: string, hosting: boolean, beforeJoining: (cars: Car[]) => vo
       x: 0,
       replacements: new Map<Car, Car>(),
       canSell: true,
-      replaceable: new Set<Car>(), // made as one of the village's own: its sale or the prune parks a new one
+      replaceable: new Set<Car>(), // made as one whose sale or the prune parks a new one
     };
   const seededAt = cars.map(c => ({ x: c.x, z: c.z, h: c.h, dmg: c.dmg }));
   beforeJoining(cars);
@@ -35,10 +35,11 @@ function client(me: string, hosting: boolean, beforeJoining: (cars: Car[]) => vo
     driven: () => state.driven,
     look: c => ({ ...look, type: c.type }),
     modelOf: () => null,
-    addCar: (l, x, z, h, village) => {
+    replaces: c => !c.saleKr, // as the game has it: a car on Skroten's lot parks no new one when sold
+    addCar: (l, x, z, h, replaceable) => {
       const c = newCar(l.type, x, z, h, 'idle', VEHICLE_SPECS[l.type], l.color);
       cars.push(c);
-      if (village) state.replaceable.add(c);
+      if (replaceable) state.replaceable.add(c);
       return c;
     },
     removeCar: c => void cars.splice(cars.indexOf(c), 1),
@@ -570,6 +571,24 @@ describe('SharedCars', () => {
     guest.shared.show('a', host.snap(12));
     const now = guest.cars.find(c => c.x === 12)!;
     expect(guest.state.replaceable.has(now)).toBe(true);
+  });
+
+  it('keeps a car from Skroten’s lot made again in the room’s model from parking a new one when sold', () => {
+    const onLot = (cars: Car[]) => {
+      cars[1].saleKr = 5000;
+    };
+    const host = client('a', true, onLot),
+      guest = client('b', false, cars => {
+        cars[1] = newCar('saab', 10, 0, 0, 'parked', VEHICLE_SPECS.saab, look.color);
+        onLot(cars);
+      });
+    host.getIn(host.cars[1]);
+    host.snap(10);
+    for (const m of host.take()) guest.shared.fromHost(m);
+    guest.shared.show('a', host.snap(12));
+    const now = guest.cars.find(c => c.x === 12)!;
+    expect(now.type).toBe('volvo');
+    expect(guest.state.replaceable.has(now)).toBe(false);
   });
 
   it("tries a model this build can't make once, not at every snapshot", () => {
