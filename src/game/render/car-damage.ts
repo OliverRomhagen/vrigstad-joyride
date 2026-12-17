@@ -6,6 +6,7 @@ import { makeRnd } from '#world/random';
 import { col } from '#world/three-legacy';
 import type { RenderedCar } from './car-meshes';
 import { modelCrackGeometry } from './model-cracks';
+import type { PuffLook, PuffPool } from './puffs';
 import { drawnHeading } from './smoothing';
 import { GLASS_PREFIX } from './vehicle-registry';
 import type { VehicleVisuals } from './vehicle-visuals';
@@ -14,7 +15,6 @@ import type { VehicleVisuals } from './vehicle-visuals';
 type DamageView = { crack: number; crackMesh?: THREE.Mesh; modelCrack?: THREE.Mesh[]; smokeT: number };
 /** The side profile of a car's glass: x is the car's z (front is -z), y is height (m); gw is its width (m). */
 type GlassProfile = { glass: readonly (readonly number[])[]; gw: number };
-type Puff = THREE.Sprite & { age: number };
 
 /** What the damage effects read from the rest of the game. */
 export interface CarDamageFxDeps {
@@ -25,6 +25,7 @@ export interface CarDamageFxDeps {
   vehicleVisuals: VehicleVisuals;
   rnd: () => number; // main.ts's own stream for the shake and the smoke puffs, which roll every frame
   cars: readonly RenderedCar[];
+  puffs: Pick<PuffPool, 'emit'>; // shared with the tyre smoke (render/puffs.ts), which main.ts ages once a frame
   showsMended(c: RenderedCar): boolean; // the garage tries the repair on: the car shows no damage before it's paid for
 }
 
@@ -101,22 +102,19 @@ const CRACK_REAR: Record<string, number> = { saab: 2 }; // index of the glass pr
 // a car model (#176) cracks its own glass: each of its glass_ parts, with texture coordinates added, split like crackGeo into the panes
 // that face forwards or backwards (material 0) and the rest (material 1); the models' glass has no texture coordinates of its own
 // smoke from the bonnet, grey past half damage and black when nearly wrecked
-const SMOKE_N = 48,
-  SMOKE_S = 1.8,
-  SMOKE_NEAR_M = 140,
-  SMOKE_RATE = [0, 8, 12]; // puffs in the pool; s each lasts; only cars this close smoke; puffs/s by smoke level
+const SMOKE_NEAR_M = 140,
+  SMOKE_RATE = [0, 8, 12]; // only cars this close smoke; puffs/s by smoke level
 const SMOKE_COLS = [null, col(0x7c7c78), col(0x2a2826)];
-function smokeTexture() {
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = 64;
-  const g = cv.getContext('2d')!,
-    r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  r.addColorStop(0, 'rgba(255,255,255,1)');
-  r.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = r;
-  g.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(cv);
-}
+const smokeLook: PuffLook = {
+  life: 1.8,
+  rise: 1.3,
+  vx: 0,
+  vz: 0,
+  size: 0.6,
+  grow: 2.4,
+  alpha: 0.75,
+  color: col(0x7c7c78),
+}; // color set per puff
 
 // whole glass again: the crack meshes stay on the car, hidden, for the next crash
 function mendGlass(v: DamageView) {
@@ -130,24 +128,11 @@ export class CarDamageFx {
   private readonly g: CarDamageFxDeps;
   private readonly crackGeoCache: Record<string, THREE.BufferGeometry> = {};
   private readonly modelCrackGeos = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
-  private readonly puffs: Puff[];
-  private puffI = 0;
   private readonly crackMats = crackMaterials();
   private readonly views = new WeakMap<RenderedCar, DamageView>(); // kept here, not on the car: the car stays the game rules' (#49)
 
   constructor(g: CarDamageFxDeps) {
     this.g = g;
-    const smokeTex = smokeTexture();
-    const puffs = Array.from({ length: SMOKE_N }, () => {
-      const p = new THREE.Sprite(
-        new THREE.SpriteMaterial({ map: smokeTex, transparent: true, depthWrite: false }),
-      ) as Puff;
-      p.visible = false;
-      p.age = 0;
-      g.scene.add(p);
-      return p;
-    });
-    this.puffs = puffs;
   }
 
   private crackGeo(t: string) {
@@ -265,8 +250,7 @@ export class CarDamageFx {
 
   /** T is where the camera looks: only the cars near it smoke. */
   updateSmoke(dt: number, T: { x: number; z: number }) {
-    const { cars, vehicleVisuals, groundAt, rnd: dmgRnd, showsMended } = this.g,
-      { puffs } = this;
+    const { cars, vehicleVisuals, groundAt, rnd: dmgRnd, showsMended, puffs } = this.g;
     for (const c of cars) {
       const dmg = showsMended(c) ? 0 : c.dmg,
         cl = crackLevel(dmg);
@@ -282,29 +266,13 @@ export class CarDamageFx {
       const v = this.view(c);
       v.smokeT += dt * SMOKE_RATE[lv];
       for (; v.smokeT >= 1; v.smokeT--) {
-        const p = puffs[this.puffI];
-        this.puffI = (this.puffI + 1) % SMOKE_N; // a ring: the oldest puff goes first
         const fwd = c.type === 'traktor' ? 1.4 : c.T.twoWheel ? 0.5 : 1.7, // a bike's engine sits near its middle
           h = drawnHeading(c.mesh), // from the hood as drawn, between two of the game's steps (render/smoothing.ts)
           x = c.mesh.position.x + Math.sin(h) * fwd + (dmgRnd() - 0.5) * 0.5,
           z = c.mesh.position.z - Math.cos(h) * fwd + (dmgRnd() - 0.5) * 0.5;
-        p.position.set(x, groundAt(x, z) + 1.1, z);
-        p.age = 0;
-        p.visible = true;
-        p.material.color.copy(SMOKE_COLS[lv]!);
+        smokeLook.color = SMOKE_COLS[lv]!;
+        puffs.emit(x, groundAt(x, z) + 1.1, z, smokeLook);
       }
-    }
-    for (const p of puffs) {
-      if (!p.visible) continue;
-      p.age += dt;
-      const t = p.age / SMOKE_S;
-      if (t >= 1) {
-        p.visible = false;
-        continue;
-      }
-      p.position.y += dt * 1.3;
-      p.scale.setScalar(0.6 + t * 2.4);
-      p.material.opacity = 0.75 * (1 - t);
     }
   }
 }
