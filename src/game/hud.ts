@@ -141,6 +141,36 @@ export class Hud {
     );
   }
 
+  /** Het potatis's plate while a round runs: everyone's name, the one holding the potato lit, the one you aim it at
+   * underlined, those who are out struck through. */
+  drawPotato(
+    names: readonly string[],
+    holder: number,
+    aimedAt: number,
+    aliveByPlayer: readonly boolean[],
+    playing: boolean,
+  ) {
+    const el = this.g.$('potato');
+    el.hidden = !playing;
+    if (!playing) return;
+    const doc = el.ownerDocument;
+    const row = doc.createElement('span');
+    row.className = 'who';
+    names.forEach((name, i) => {
+      const n = doc.createElement('span');
+      n.textContent = name;
+      if (i === holder) n.className = 'has';
+      else if (i === aimedAt) n.className = 'aim';
+      else if (!aliveByPlayer[i]) n.className = 'out';
+      row.append(n);
+    });
+    const head = doc.createElement('b');
+    head.textContent = 'Het potatis';
+    const stay = doc.createElement('small');
+    stay.textContent = 'Stay at the kiosk';
+    el.replaceChildren(head, row, stay);
+  }
+
   /** The title card (Gripen!, Däckad!); it replaces any line from the same moment. The caller times it. */
   showTitleCard(title: string, msg: string) {
     const { $ } = this.g;
