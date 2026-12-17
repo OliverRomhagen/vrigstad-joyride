@@ -615,8 +615,11 @@ export class SharedCars {
   private leftHere(left: RestingCar, replacement: RestingCar | undefined) {
     const r = this.asKnown(left),
       told = [r];
+    // only a car whose sale parks a new one has a stand-in: not traffic taken or a car made here, which a cheat could
+    // sell again and again with one attached. Asked before keep, which forgets a sold car's place in the set
+    const replaces = this.replaceable.has(r.id);
     this.keep(r);
-    const n = r.gone ? replacement : undefined;
+    const n = r.gone && replaces ? replacement : undefined;
     if (n && !n.gone && !this.startById.has(n.id) && !this.resting.has(n.id) && !this.inVillage(n.id)) {
       this.replaceable.add(n.id); // before it is made, so it is made replaceable
       if (this.car(n.id, n.look, n.x, n.z, n.h)) {

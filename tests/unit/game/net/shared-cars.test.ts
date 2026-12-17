@@ -450,6 +450,22 @@ describe('SharedCars', () => {
     expect(host.take().flatMap(m => m.cars ?? [])).toEqual([plain]); // told on without the flag
   });
 
+  it('takes no stand-in for a car whose sale parks none, such as one taken from traffic', () => {
+    const { host, guest, deliver } = pair();
+    const traffic = newCar('volvo', 40, 5, 1, 'ai', VEHICLE_SPECS.volvo, look.color);
+    guest.cars.push(traffic);
+    guest.getIn(traffic);
+    guest.snap(40);
+    deliver();
+    guest.cars.splice(guest.cars.indexOf(traffic), 1); // sold
+    guest.state.replacements.set(traffic, parked(300)); // a cheat's stand-in
+    guest.cars.push(guest.state.replacements.get(traffic)!);
+    guest.state.driven = null;
+    guest.snap(40);
+    deliver();
+    expect(host.cars.map(c => c.x)).toEqual([0, 10]); // sold, and nothing parked in its place
+  });
+
   it('takes no guest’s word that a car they left is a stand-in', () => {
     const { host, guest, deliver } = pair();
     guest.getIn(guest.cars[1]);
