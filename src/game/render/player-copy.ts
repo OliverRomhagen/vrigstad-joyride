@@ -3,6 +3,7 @@
 // copied, in one material of the effect's own, with no shadow and no ink: light, not a body.
 import * as THREE from 'three';
 import { INK_FLAG } from './ink-flag';
+import { WORN_FLAG } from './worn-items';
 
 /** The parts of a person that pose: the model, its body, and its legs and arms (render/models.ts's Person). */
 type Posed = THREE.Object3D & {
@@ -36,10 +37,11 @@ export class PlayerCopy {
       if (t) this.pairs.push({ to: t, from: f });
     });
     const keep = new Set(this.pairs.map(p => p.to));
-    // only the posed parts: no blob shadow, no ink lines (the WebGL fallback's), no gun that was in his hand
+    // only the posed parts and what's worn on them (a rocket, sneakers: part of the silhouette): no blob shadow, no ink
+    // lines (the WebGL fallback's), no gun that was in his hand
     for (const part of [...ghost.children]) if (!keep.has(part)) ghost.remove(part);
     for (const { to: part } of this.pairs)
-      if (part !== ghost) for (const child of [...part.children]) part.remove(child);
+      if (part !== ghost) for (const child of [...part.children]) if (!child.userData[WORN_FLAG]) part.remove(child);
     ghost.traverse(o => {
       delete o.userData[INK_FLAG];
       o.layers.set(0); // the main camera's, also when it was copied in first person, which hides the player's own
