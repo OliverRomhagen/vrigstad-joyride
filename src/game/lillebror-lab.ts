@@ -1,12 +1,14 @@
 // ?lab=lillebror (#1538): you play EPA-lillebror's sneakers. Jump while running fires a burst of super speed that leaves
 // neon-green prints behind him; a meter under the hearts shows his charges while they refill. The rules are
 // sim/lillebror.ts; this wires them to the loop, the meter and the tracks. His body is render/lillebror-body.ts, which this
-// draws small on foot.
+// draws small on foot. A burst into a low house's wall runs him up it (#1541).
+
+import type { RoofEdge } from '#world/roofs';
 import { MoveMeter } from './move-meter';
-import { type FootInput, type FootMoves, HOP, type PlayerState } from './player';
+import { type FootInput, type FootMoves, HOP, type PlayerState, type RoofsToStandOn, WALL_TOUCH_M } from './player';
 import { KID_SCALE } from './render/lillebror-body';
 import { NEON, type SneakerTracks } from './render/sneaker-tracks';
-import { LILLEBROR, newLillebror, paceLillebror, settleLillebror } from './sim/lillebror';
+import { LILLEBROR, newLillebror, paceLillebror, settleLillebror, wallRun } from './sim/lillebror';
 
 /** a step that moves him further than this was no move of his own, but a respawn or getting out of a car (m) */
 const MOVED_M = 5;
@@ -20,6 +22,8 @@ export interface LillebrorLabDeps {
   hearts: HTMLElement;
   tracks: SneakerTracks;
   groundAt(x: number, z: number): number;
+  /** the roofs, for the wall a burst meets: heights above the ground where he stands */
+  roofs: RoofsToStandOn;
   /** whether he rides the motocross bike, whose riding pose needs him full size */
   readonly riding: boolean;
   /** draws his model this many times its size */
@@ -34,6 +38,9 @@ export class LillebrorLab {
   private drawnS = -1;
   private sizeNow = KID_SCALE;
   private readonly was = { x: 0, z: 0 };
+  private readonly edge: RoofEdge = { x: 0, z: 0, nx: 0, nz: 0, y: 0, d: 0 };
+  /** the wall he's running up, while he rises: where its foot is and the way into it */
+  private readonly climb = { on: false, x: 0, z: 0, nx: 0, nz: 0 };
 
   /** The loop's footMoves: his pace before the walk, and the box person's hop, which lays his prints while he bursts. */
   readonly moves: FootMoves = {
@@ -44,8 +51,10 @@ export class LillebrorLab {
       this.was.z = p.z;
       return paceLillebror(this.state, dt, input);
     },
-    hop: (p, _dt, _input: FootInput) => {
+    hop: (p, _dt, input: FootInput) => {
       this.lay(p);
+      if (input.standing && this.state.burstS > 0) this.meetWall(p);
+      this.layUpWall(p);
       return HOP;
     },
   };
@@ -70,7 +79,30 @@ export class LillebrorLab {
   /** For the test hook: his charges, whether he's bursting, and how many bursts. */
   get report() {
     const s = this.state;
-    return { charges: s.charges, bursting: s.burstS > 0, bursts: s.bursts };
+    return { charges: s.charges, bursting: s.burstS > 0, bursts: s.bursts, wallRuns: s.wallRuns };
+  }
+
+  // a burst touching a wall: up it, when he runs at it and its roof's edge is low enough
+  private meetWall(p: PlayerState) {
+    const edge = this.g.roofs.edgeNear(p.x, p.z, WALL_TOUCH_M, this.edge);
+    if (!edge) return;
+    // his way (heading 0 is north, -z) against the way into the wall
+    const facing = Math.sin(p.h) * edge.nx - Math.cos(p.h) * edge.nz,
+      up = wallRun(this.state, edge.y - p.y, facing, HOP.gravityMs2);
+    if (up <= 0) return;
+    p.vy = up;
+    Object.assign(this.climb, { on: true, x: edge.x, z: edge.z, nx: edge.nx, nz: edge.nz });
+  }
+
+  // while he runs up a wall: prints up its face, toe up, until he stops rising
+  private layUpWall(p: PlayerState) {
+    const c = this.climb;
+    if (!c.on) return;
+    if (p.vy <= 0) {
+      c.on = false;
+      return;
+    }
+    this.g.tracks.wall(c.x - c.nx * 0.03, this.g.groundAt(p.x, p.z) + p.y, c.z - c.nz * 0.03, c.nx, c.nz);
   }
 
   // after the walk: where a burst starts and the prints along it, on what he stands on

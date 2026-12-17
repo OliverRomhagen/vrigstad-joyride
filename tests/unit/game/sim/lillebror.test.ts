@@ -1,7 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { type FootInput, type PlayerState, RUN_MS, walk } from '#game/player';
-import { LILLEBROR, newLillebror, paceLillebror } from '#game/sim/lillebror';
-import type { WorldBounds } from '#world/data';
+import {
+  type FootInput,
+  HOP,
+  hop,
+  type PlayerState,
+  type RoofsToStandOn,
+  RUN_MS,
+  roofFloor,
+  WALL_R_M,
+  WALL_TOUCH_M,
+  walk,
+} from '#game/player';
+import { LILLEBROR, newLillebror, paceLillebror, wallRun } from '#game/sim/lillebror';
+import { BuildingIndex } from '#world/buildings';
+import { BuildingKind, type WorldBounds } from '#world/data';
+import { Heightfield } from '#world/heightfield';
+import { type RoofEdge, Roofs } from '#world/roofs';
+import { makeWorld, square } from '../../world/fixture';
 
 const DT = 1 / 60;
 const WORLD: WorldBounds = [-1100, -1100, 1500, 1250];
@@ -78,5 +93,47 @@ describe("EPA-lillebror's sneakers (#1538)", () => {
     const left = s.charges;
     paceLillebror(s, DT, running());
     expect(s.charges).toBe(left);
+  });
+
+  it('runs up a wall only in a burst, head-on enough, where the roof edge is between a step and a house’s eaves', () => {
+    const bursting = () => ({ ...newLillebror(), burstS: 0.5 });
+    expect(wallRun(bursting(), 3, 1, HOP.gravityMs2)).toBeGreaterThan(0);
+    expect(wallRun(newLillebror(), 3, 1, HOP.gravityMs2)).toBe(0); // no burst
+    expect(wallRun(bursting(), 3, 0.3, HOP.gravityMs2)).toBe(0); // glancing off it
+    expect(wallRun(bursting(), 0.5, 1, HOP.gravityMs2)).toBe(0); // a step
+    expect(wallRun(bursting(), 6.5, 1, HOP.gravityMs2)).toBe(0); // a two-storey house
+    const s = bursting();
+    wallRun(s, 3, 1, HOP.gravityMs2);
+    expect([s.burstS, s.wallRuns]).toEqual([0, 1]); // it ends the burst
+  });
+
+  it('carries a burst at a 3 m house up its wall and onto its roof, in the game loop’s order', () => {
+    // a flat-roofed house 3 m high over x and z 0..10 on flat ground; he runs west at its east wall from 14 m out
+    const world = makeWorld({ b: [{ p: square(0, 0, 10), h: 3, k: BuildingKind.OTHER }] }),
+      index = new BuildingIndex(world),
+      roofs = new Roofs(world, new Heightfield(world), index),
+      onFoot: RoofsToStandOn = {
+        aboveGround: (x, z) => roofs.topAt(x, z),
+        edgeNear: (x, z, reach, out) => roofs.edgeNear(x, z, reach, out),
+      },
+      edge: RoofEdge = { x: 0, z: 0, nx: 0, nz: 0, y: 0, d: 0 },
+      s = newLillebror(),
+      p: PlayerState = { x: 14, z: 5, y: 0, vy: 0, floor: 0, landedMs: 0, h: -Math.PI / 2, speed: 0, phase: 0 };
+    for (let i = 0; i < 180; i++) {
+      const input = { ...running(i === 0), standing: p.y === p.floor && p.vy <= 0 },
+        pace = paceLillebror(s, DT, input);
+      walk(p, DT, 0, 1, -Math.PI / 2, { run: true, wet: false, still: false, pace }, WORLD); // forward is west
+      index.collide(p, WALL_R_M, roofs.under(p.y)); // the ground is at 0, so his feet are at p.y
+      const near = input.standing && s.burstS > 0 ? roofs.edgeNear(p.x, p.z, WALL_TOUCH_M, edge) : null;
+      if (near) {
+        const up = wallRun(s, near.y - p.y, Math.sin(p.h) * near.nx - Math.cos(p.h) * near.nz, HOP.gravityMs2);
+        if (up > 0) p.vy = up;
+      }
+      p.floor = Math.max(0, roofFloor(p, onFoot, DT, input.standing, true));
+      hop(p, DT, false, HOP);
+    }
+    expect(s.wallRuns).toBe(1);
+    expect(p.y).toBe(3); // on the roof
+    expect(p.x).toBeLessThan(10); // over the house, not beside it
   });
 });

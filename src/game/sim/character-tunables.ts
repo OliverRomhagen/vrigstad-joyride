@@ -37,6 +37,34 @@ export function registerCharacterTunables(t: Tunables, labs: CharacterLabs): voi
         max: 1,
         help: 'how far the stick must push for a run to burst from',
       },
+      WALL_RUN_MAX_M: {
+        name: 'wall-run-height',
+        unit: 'm',
+        min: 0,
+        max: 30,
+        help: 'how high above his feet a roof edge can be for a burst to run him up its wall',
+      },
+      WALL_RUN_MIN_M: {
+        name: 'wall-run-lowest',
+        unit: 'm',
+        min: 0,
+        max: 10,
+        help: 'below this, a wall is a step he stops at',
+      },
+      WALL_RUN_FACING: {
+        name: 'wall-run-facing',
+        unit: 'cos',
+        min: 0,
+        max: 1,
+        help: 'how straight at a wall he must run to run up it: 1 head-on only',
+      },
+      WALL_RUN_OVER_M: {
+        name: 'wall-run-over',
+        unit: 'm',
+        min: 0,
+        max: 2,
+        help: 'how far over the roof edge a wall run takes his feet',
+      },
     });
   if (!labs.conny) return;
   t.addFields('character.conny', CONNY, {

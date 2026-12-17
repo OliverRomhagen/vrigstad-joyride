@@ -893,7 +893,7 @@ if (lab.on('conny')) Promise.all([import('./conny-lab'), import('./render/conny-
 // the rules in sim/lillebror.ts). With ?lab=conny too, Conny plays and lillebror's lab doesn't load
 let lillebror: LillebrorLab | null = null;
 if (lab.on('lillebror') && !lab.on('conny')) Promise.all([import('./lillebror-lab'), import('./render/sneaker-tracks')]).then(([m, fx]) => {
-  lillebror = new m.LillebrorLab({ doc: document, hearts: $('hp'), tracks: new fx.SneakerTracks({ scene, calmMotion }), groundAt, get riding() { return game.inCar && !!game.pcar?.T.twoWheel; }, size: k => player.mesh.scale.setScalar(k) });
+  lillebror = new m.LillebrorLab({ doc: document, hearts: $('hp'), tracks: new fx.SneakerTracks({ scene, calmMotion }), groundAt, roofs: roofsOnFoot, get riding() { return game.inCar && !!game.pcar?.T.twoWheel; }, size: k => player.mesh.scale.setScalar(k) });
   loop.addFrameUpdate(() => lillebror?.draw(loop.drawnS));
 }).catch(err => console.warn('Lab: lillebror failed', err));
 // the WebGPU renderer: the sky's and the water's TSL ports in, and what can't be drawn yet out, before the first frame

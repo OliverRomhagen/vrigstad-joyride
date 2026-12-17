@@ -1,5 +1,5 @@
 // EPA-lillebror's tracks (#1538, ?lab=lillebror): neon-green prints of his sneakers' soles left on the ground behind a
-// burst, left and right, that glow a moment and shrink away, and a quick ring of the same green kicked up where a burst
+// burst, left and right, that glow a moment and shrink away, up the face of a wall he runs up (#1541), and a quick ring of the same green kicked up where a burst
 // starts. The green is the EPA gang's, the stripe on his soles. One instanced mesh for every print. With less motion
 // asked for, the ring doesn't spread: it only fades, as the prints do.
 import * as THREE from 'three';
@@ -32,13 +32,20 @@ interface Print {
   z: number;
   h: number;
   ageS: number;
+  /** on a wall's face, toe up, rather than on the ground: the way into the wall */
+  onWall: boolean;
+  nx: number;
+  nz: number;
 }
 
 const _m = new THREE.Matrix4(),
   _q = new THREE.Quaternion(),
   _p = new THREE.Vector3(),
   _s = new THREE.Vector3(),
-  _up = new THREE.Vector3(0, 1, 0);
+  _up = new THREE.Vector3(0, 1, 0),
+  _out = new THREE.Vector3(),
+  _along = new THREE.Vector3(),
+  _basis = new THREE.Matrix4();
 
 /** His prints and the kick at a burst's start. */
 export class SneakerTracks {
@@ -48,6 +55,9 @@ export class SneakerTracks {
     z: 0,
     h: 0,
     ageS: PRINT_S,
+    onWall: false,
+    nx: 0,
+    nz: 0,
   }));
   private next = 0;
   private live = 0;
@@ -57,6 +67,7 @@ export class SneakerTracks {
   private side = 1;
   private sinceM = 0;
   private readonly last = { x: 0, z: 0, laid: false };
+  private wallY = -Infinity; // how high the last print up a wall was
 
   constructor(private readonly g: SneakerTracksDeps) {
     // a print's outline: flat, lying on the ground along +z, its toe rounded
@@ -116,14 +127,36 @@ export class SneakerTracks {
     if (this.sinceM < PRINT_STEP_M) return;
     this.sinceM = 0;
     this.side = -this.side;
-    const p = this.prints[this.next];
-    this.next = (this.next + 1) % PRINTS_MAX;
+    const p = this.nextPrint();
     // to his side of the line he runs: his right is (cos h, sin h) with x east and z south
     p.x = x + Math.cos(h) * FEET_APART_M * this.side;
     p.z = z + Math.sin(h) * FEET_APART_M * this.side;
     p.y = y + LIFT_M;
     p.h = h;
+    p.onWall = false;
+    this.wallY = -Infinity;
+  }
+
+  /** He ran up a wall to (x, y, z) on its face, the way into it (nx, nz): a print every so far up, left and right. */
+  wall(x: number, y: number, z: number, nx: number, nz: number) {
+    if (y - this.wallY < PRINT_STEP_M) return;
+    this.wallY = y;
+    this.side = -this.side;
+    const p = this.nextPrint();
+    // to his side along the wall: (nz, -nx) is the way along it
+    p.x = x + nz * FEET_APART_M * this.side;
+    p.z = z - nx * FEET_APART_M * this.side;
+    p.y = y + PRINT_L_M / 2;
+    p.nx = nx;
+    p.nz = nz;
+    p.onWall = true;
+  }
+
+  private nextPrint() {
+    const p = this.prints[this.next];
+    this.next = (this.next + 1) % PRINTS_MAX;
     p.ageS = 0;
+    return p;
   }
 
   /** Ages the prints and the kick by `dt` seconds. */
@@ -142,7 +175,12 @@ export class SneakerTracks {
       const left = 1 - p.ageS / PRINT_S,
         k = left >= PRINT_FADE ? 1 : Math.max(0, left / PRINT_FADE);
       if (k <= 0) continue;
-      _q.setFromAxisAngle(_up, Math.PI - p.h); // its toe (+z as drawn) the way he ran: heading 0 is north, -z
+      if (p.onWall) {
+        // the sole's face out of the wall, its toe up: as drawn, x across the sole, y out of its face, z to the toe
+        _out.set(-p.nx, 0, -p.nz);
+        _along.set(p.nz, 0, -p.nx);
+        _q.setFromRotationMatrix(_basis.makeBasis(_along, _out, _up));
+      } else _q.setFromAxisAngle(_up, Math.PI - p.h); // its toe (+z as drawn) the way he ran: heading 0 is north, -z
       _m.compose(_p.set(p.x, p.y, p.z), _q, _s.set(k, 1, k));
       this.mesh.setMatrixAt(n++, _m);
     }
