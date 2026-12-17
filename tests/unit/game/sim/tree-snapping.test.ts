@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { STEP_S } from '#game/sim/fixed-step';
 import {
-  POLICE_SNAP_MAX_M,
+  POLICE_SNAP_MAX_R_M,
   type SnappingCar,
   snapTreesAhead,
   speedAfterSnap,
@@ -84,9 +84,9 @@ describe('snapping trees', () => {
 
   it('lets a police car snap a birch, but never a grown spruce, however fast', () => {
     const birch = new TreeTrunks([trunk(0, -2.9, 0.2)]);
-    expect(snapTreesAhead(car(15, 'polis'), birch, STEP_S, none, POLICE_SNAP_MAX_M)).toBe(1);
+    expect(snapTreesAhead(car(15, 'polis'), birch, STEP_S, none, POLICE_SNAP_MAX_R_M)).toBe(1);
     const spruce = new TreeTrunks([trunk(0, -2.9, 0.3)]);
-    expect(snapTreesAhead(car(30, 'polis'), spruce, STEP_S, none, POLICE_SNAP_MAX_M)).toBe(0);
+    expect(snapTreesAhead(car(30, 'polis'), spruce, STEP_S, none, POLICE_SNAP_MAX_R_M)).toBe(0);
     expect(snapTreesAhead(car(30, 'polis'), spruce, STEP_S, none)).toBe(1); // the same car without the limit would
   });
 
