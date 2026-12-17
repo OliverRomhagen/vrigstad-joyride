@@ -2,6 +2,7 @@
 // a half ring facing the one holding the potato, and walk off when they're out or the round ends. The potato is a box
 // that sits in the holder's hands and arcs to the next. Drawing only: the round's rules are src/game/hot-potato.ts.
 import * as THREE from 'three';
+import { INK_FLAG } from './ink-flag';
 import { boxGeo, type Person, paintMat } from './models';
 
 type Point = { x: number; z: number };
@@ -39,6 +40,8 @@ const LEG_SWING_RAD = 0.6;
 const STRIDE_PER_M = 3; // leg swing phase per metre walked
 const HAND_Y_M = 1.15; // the potato's height in the hands
 const HAND_FWD_M = 0.35; // and how far in front of the chest
+// yours floats just over your head, since the camera is behind you and your body would hide it at your chest
+const YOURS_Y_M = 2.15;
 const TOSS_S = 0.35; // how long a pass is in the air
 const TOSS_ARC_M = 1.2; // how high it arcs over the middle of a pass
 const BOB_HZ = 3; // the potato jiggles in a hand, as it's hot
@@ -69,6 +72,7 @@ export class PotatoPlayers {
       paintMat,
     );
     this.potato.visible = false;
+    this.potato.userData[INK_FLAG] = true; // inked like the other props
     g.scene.add(this.potato);
   }
 
@@ -76,9 +80,11 @@ export class PotatoPlayers {
     this.clock += dt;
     if (r.playing && !this.bodies.length) this.make();
     const { ring, groundAt } = this.g;
-    this.bodies.forEach((b, i) => {
-      const a = SPOT_ANGLES[i];
+    for (let i = 0; i < this.bodies.length; i++) {
+      const b = this.bodies[i],
+        a = SPOT_ANGLES[i];
       const inIt = r.playing && r.aliveByPlayer[i + 1];
+      if (!inIt && !b.visible) continue; // gone home, until the next round calls them
       // where they're headed: their spot while in the round, back to their side of the square once out
       const far = inIt ? SPOT_M : FROM_M;
       const tx = ring.x + Math.sin(a) * far,
@@ -105,7 +111,7 @@ export class PotatoPlayers {
       b.legs[0].rotation.x = swing;
       b.legs[1].rotation.x = -swing;
       b.position.y = groundAt(b.position.x, b.position.z);
-    });
+    }
     this.drawPotato(dt, r);
   }
 
@@ -127,6 +133,7 @@ export class PotatoPlayers {
     const body = holder === 0 ? this.g.you : holder > 0 ? this.bodies[holder - 1] : null;
     if (!body) return null;
     const ry = body.rotation.y;
+    if (holder === 0) return out.set(body.position.x, body.position.y + YOURS_Y_M, body.position.z);
     return out.set(
       body.position.x - Math.sin(ry) * HAND_FWD_M,
       body.position.y + HAND_Y_M,
