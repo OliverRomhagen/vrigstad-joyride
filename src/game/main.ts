@@ -1006,8 +1006,8 @@ if (hasPower(Move.BURST)) Promise.all([import('./lillebror-lab'), import('./rend
 // Smyg all in, with ?lab=powers: Z or the touch Smyg button, and nobody sees you for a few seconds (src/game/smyg-lab.ts,
 // the rules in sim/smyg.ts)
 let smyg: SmygLab | null = null;
-if (hasPower(Move.INVISIBILITY)) import('./smyg-lab').then(m => {
-  smyg = new m.SmygLab({ doc: document, hearts: $('hp'), player, get busy() { return game.inCar || !!places.inside; }, show: v => { player.mesh.visible = v; }, fool: (at, s) => wanted.fool(at, s), unfool: () => wanted.unfool(), get stars() { return wanted.stars; } });
+if (hasPower(Move.INVISIBILITY)) Promise.all([import('./smyg-lab'), import('./render/shimmer')]).then(([m, fx]) => {
+  smyg = new m.SmygLab({ shimmer: new fx.Shimmer({ scene, source: player.mesh, calmMotion }), doc: document, hearts: $('hp'), player, get busy() { return game.inCar || !!places.inside; }, show: v => { player.mesh.visible = v; }, fool: (at, s) => wanted.fool(at, s), unfool: () => wanted.unfool(), get stars() { return wanted.stars; } });
   input.addControl({ codes: ['KeyZ'], press: () => smyg?.vanish() }).hold($('p-smyg'));
   loop.addFrameUpdate(() => { if (!smyg) return; smyg.draw(loop.drawnS); $('p-smyg').hidden = game.inCar || !!places.inside; });   // where it can't work, no button
 }).catch(err => console.warn('Lab: powers (smyg) failed', err));

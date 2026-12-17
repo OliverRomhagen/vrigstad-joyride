@@ -2,6 +2,7 @@
 // sees you for a few seconds. The police chase where you vanished; a meter under the hearts shows the next vanish filling.
 // The rules are sim/smyg.ts; this wires them to the key, the model, the police and the meter.
 import { MoveMeter } from './move-meter';
+import type { Shimmer } from './render/shimmer';
 import { newSmyg, reappear, stepSmyg, vanish } from './sim/smyg';
 
 const BONE = '#d9d2bf'; // the bone white of Kaparen's skulls
@@ -17,6 +18,8 @@ export interface SmygLabDeps {
   readonly busy: boolean;
   /** shows or hides your model */
   show(visible: boolean): void;
+  /** the tell while you're unseen: a faint copy of you, so you can still be found */
+  shimmer: Pick<Shimmer, 'update'>;
   /** the police chase what stands at `at` for `seconds`, instead of you (Wanted.fool) */
   fool(at: { x: number; z: number }, seconds: number): void;
   /** the police see you again, at once (Wanted.unfool) */
@@ -67,6 +70,7 @@ export class SmygLab {
       this.hidden = false;
       if (!this.g.busy) this.g.show(true);
     }
+    this.g.shimmer.update(this.hidden, dt);
     this.meter.show(this.state.charge);
   }
 
