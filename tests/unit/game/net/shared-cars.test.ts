@@ -14,7 +14,15 @@ const parked = (x: number) => newCar('volvo', x, 0, 0, 'parked', VEHICLE_SPECS.v
 function client(me: string, hosting: boolean, beforeJoining: (cars: Car[]) => void = () => {}) {
   const cars: Car[] = [parked(0), parked(10)],
     sent: CarMessage[] = [],
-    state = { driven: null as Car | null, lost: 0, hosting, x: 0, replacements: new Map<Car, Car>(), canSell: true };
+    state = {
+      driven: null as Car | null,
+      lost: 0,
+      hosting,
+      x: 0,
+      replacements: new Map<Car, Car>(),
+      canSell: true,
+      replaceable: new Set<Car>(), // made as one whose sale or the prune parks a new one
+    };
   const seededAt = cars.map(c => ({ x: c.x, z: c.z, h: c.h, dmg: c.dmg }));
   beforeJoining(cars);
   const shared = new SharedCars({
@@ -26,11 +34,15 @@ function client(me: string, hosting: boolean, beforeJoining: (cars: Car[]) => vo
     canSell: () => state.canSell,
     driven: () => state.driven,
     look: c => ({ ...look, type: c.type }),
-    addCar: (l, x, z, h) => {
+    modelOf: () => null,
+    replaces: c => !c.saleKr, // as the game has it: a car on Skroten's lot parks no new one when sold
+    addCar: (l, x, z, h, replaceable) => {
       const c = newCar(l.type, x, z, h, 'idle', VEHICLE_SPECS[l.type], l.color);
       cars.push(c);
+      if (replaceable) state.replaceable.add(c);
       return c;
     },
+    makeReplaceable: c => void state.replaceable.add(c),
     removeCar: c => void cars.splice(cars.indexOf(c), 1),
     rebuilt: () => {},
     placeCar: () => {},
@@ -395,6 +407,98 @@ describe('SharedCars', () => {
     expect(guest.cars.map(c => c.x).sort()).toEqual([300, 400]);
   });
 
+  it('makes the car parked in place of one sold a village car on every screen, so selling it parks one in turn', () => {
+    const { host, guest, deliver } = pair();
+    const sold = guest.cars[1];
+    guest.getIn(sold);
+    guest.snap(10);
+    deliver();
+    guest.cars.splice(guest.cars.indexOf(sold), 1);
+    const standIn = parked(300);
+    guest.state.replacements.set(sold, standIn);
+    guest.cars.push(standIn);
+    guest.state.driven = null;
+    guest.snap(10);
+    deliver();
+    const onHost = host.cars.find(c => c.x === 300)!;
+    expect(host.state.replaceable.has(onHost)).toBe(true);
+    expect(host.shared.isVillageCar(onHost)).toBe(true); // the prune spares it in a room
+    expect(guest.shared.isVillageCar(standIn)).toBe(true);
+    // a player who joins later hears it is one
+    const late = client('c', false);
+    for (const m of host.shared.welcome()) late.shared.fromHost(m);
+    expect(late.state.replaceable.has(late.cars.find(c => c.x === 300)!)).toBe(true);
+    // the seller's own, made again in the model the host drives it in, stays replaceable
+    host.getIn(onHost);
+    host.snap(300);
+    for (const m of host.take()) guest.shared.fromHost(m);
+    const s = host.snap(302);
+    guest.shared.show('a', { ...s, car: s.car && { ...s.car, look: { ...s.car.look, type: 'saab' } } });
+    const remade = guest.cars.find(c => c.x === 302)!;
+    expect(remade).toMatchObject({ type: 'saab' });
+    expect(guest.state.replaceable.has(remade)).toBe(true);
+  });
+
+  it('makes no stand-in from the word of a guest who says they just gave way as host', () => {
+    const { host } = pair();
+    const r = { id: 'b:9', x: 50, z: 0, h: 0, dmg: 0, look, gone: false, standIn: true as const };
+    host.shared.fromGuest('b', { cars: [r] }, null, true);
+    const made = host.cars.find(c => c.x === 50)!;
+    expect(made).toBeDefined(); // taken, as a car the host has never seen
+    expect(host.state.replaceable.has(made)).toBe(false);
+    expect(host.shared.isVillageCar(made)).toBe(false); // the prune may take it, which frees its place
+    const { standIn: _, ...plain } = r;
+    expect(host.take().flatMap(m => m.cars ?? [])).toEqual([plain]); // told on without the flag
+  });
+
+  it('takes no stand-in for a car whose sale parks none, such as one taken from traffic', () => {
+    const { host, guest, deliver } = pair();
+    const traffic = newCar('volvo', 40, 5, 1, 'ai', VEHICLE_SPECS.volvo, look.color);
+    guest.cars.push(traffic);
+    guest.getIn(traffic);
+    guest.snap(40);
+    deliver();
+    guest.cars.splice(guest.cars.indexOf(traffic), 1); // sold
+    guest.state.replacements.set(traffic, parked(300)); // a cheat's stand-in
+    guest.cars.push(guest.state.replacements.get(traffic)!);
+    guest.state.driven = null;
+    guest.snap(40);
+    deliver();
+    expect(host.cars.map(c => c.x)).toEqual([0, 10]); // sold, and nothing parked in its place
+  });
+
+  it('makes a car it already has replaceable when the host says it stands in for one sold', () => {
+    const g = client('b', false);
+    const word = { id: 'a:3', x: 50, z: 0, h: 0, dmg: 0, look, gone: false };
+    g.shared.fromHost({ cars: [word] });
+    const made = g.cars.find(c => c.x === 50)!;
+    expect(g.state.replaceable.has(made)).toBe(false);
+    g.shared.fromHost({ cars: [{ ...word, standIn: true }] });
+    expect(g.state.replaceable.has(made)).toBe(true);
+    expect(g.shared.isVillageCar(made)).toBe(true);
+  });
+
+  it('takes no guest’s word that a car they left is a stand-in', () => {
+    const { host, guest, deliver } = pair();
+    guest.getIn(guest.cars[1]);
+    guest.snap(10);
+    deliver();
+    guest.getOut();
+    guest.snap(10);
+    for (const m of guest.take()) {
+      const rest = m.exit?.rest;
+      host.shared.fromGuest(
+        'b',
+        rest ? { exit: { ...m.exit!, rest: { ...rest, standIn: true } } } : m,
+        { x: 10, z: 0 },
+        false,
+      );
+    }
+    const told = host.take().flatMap(m => m.cars ?? []);
+    expect(told.length).toBeGreaterThan(0);
+    expect(told.every(r => r.standIn === undefined)).toBe(true);
+  });
+
   it('refuses a car the host sold, to a guest who got into it before they heard, and keeps it sold', () => {
     const { host, guest, deliver, settleOne } = pair();
     settleOne(0);
@@ -549,6 +653,37 @@ describe('SharedCars', () => {
     expect(guest.cars).toHaveLength(2);
   });
 
+  it('keeps a village car made again in the room’s model replaceable, as the car it stands in for was', () => {
+    const host = client('a', true),
+      guest = client('b', false, cars => {
+        cars[1] = newCar('saab', 10, 0, 0, 'parked', VEHICLE_SPECS.saab, look.color);
+      });
+    host.getIn(host.cars[1]);
+    host.snap(10);
+    for (const m of host.take()) guest.shared.fromHost(m);
+    guest.shared.show('a', host.snap(12));
+    const now = guest.cars.find(c => c.x === 12)!;
+    expect(guest.state.replaceable.has(now)).toBe(true);
+  });
+
+  it('keeps a car from Skroten’s lot made again in the room’s model from parking a new one when sold', () => {
+    const onLot = (cars: Car[]) => {
+      cars[1].saleKr = 5000;
+    };
+    const host = client('a', true, onLot),
+      guest = client('b', false, cars => {
+        cars[1] = newCar('saab', 10, 0, 0, 'parked', VEHICLE_SPECS.saab, look.color);
+        onLot(cars);
+      });
+    host.getIn(host.cars[1]);
+    host.snap(10);
+    for (const m of host.take()) guest.shared.fromHost(m);
+    guest.shared.show('a', host.snap(12));
+    const now = guest.cars.find(c => c.x === 12)!;
+    expect(now.type).toBe('volvo');
+    expect(guest.state.replaceable.has(now)).toBe(false);
+  });
+
   it("tries a model this build can't make once, not at every snapshot", () => {
     const host = client('a', true),
       guest = client('b', false);
@@ -579,6 +714,7 @@ describe('SharedCars', () => {
     expect(h.cars).toHaveLength(2);
     expect(h.cars[1]).not.toBe(pruned);
     expect(h.cars[1]).toMatchObject({ mode: 'remote', x: 3 });
+    expect(h.state.replaceable.has(h.cars[1])).toBe(true); // still the village's: selling it parks a new one
   });
 
   it('makes at most MAX_ADDED_CARS cars for ids it has never seen, and frees the places of those the game took away', () => {
@@ -594,8 +730,31 @@ describe('SharedCars', () => {
     }));
     g.shared.fromHost({ cars: many });
     expect(g.cars).toHaveLength(2 + MAX_ADDED_CARS);
+    expect(g.cars.some(c => g.state.replaceable.has(c))).toBe(false); // never the village's: selling one parks none
     g.cars.splice(2, 10); // the far-car prune took ten of them
     g.shared.fromHost({ cars: [{ ...many[0], id: 'y:1' }] });
     expect(g.cars).toHaveLength(2 + MAX_ADDED_CARS - 10 + 1);
+  });
+
+  it('counts as the village’s own, which the far-car prune spares in a room, only the cars every player started with', () => {
+    const { host, guest, deliver } = pair();
+    expect(host.shared.isVillageCar(host.cars[0])).toBe(true);
+    const traffic = newCar('volvo', 40, 5, 1, 'ai', VEHICLE_SPECS.volvo, look.color);
+    guest.cars.push(traffic);
+    guest.getIn(traffic);
+    guest.snap(40);
+    deliver();
+    expect(guest.shared.isVillageCar(traffic)).toBe(false); // named b:0 by the guest who took it
+    expect(host.shared.isVillageCar(host.cars[2])).toBe(false); // made on the host for the guest's b:0
+    const pruned = host.cars.splice(0, 1)[0];
+    host.shared.fromGuest(
+      'c',
+      { enter: { seq: 0, car: { id: 'p0', dmg: 0, look }, x: 0, z: 0, h: 0 } },
+      { x: 0, z: 0 },
+      false,
+    );
+    const again = host.cars.at(-1)!;
+    expect(again).not.toBe(pruned);
+    expect(host.shared.isVillageCar(again)).toBe(true); // p0, made again under its id
   });
 });

@@ -405,6 +405,14 @@ export class Fleet {
     if (!replaceWhenGone) this.noReplacement.add(c);
     return c;
   }
+  /** From now on, selling `c`, or the far-car prune taking it, parks a new car in its place. */
+  replaceWhenGone(c: Car) {
+    this.noReplacement.delete(c);
+  }
+  /** Whether selling `c`, or the far-car prune taking it, parks a new car in its place. */
+  replaces(c: Car) {
+    return !this.noReplacement.has(c);
+  }
   remove(c: Car) {
     const i = this.cars.indexOf(c);
     if (i >= 0) this.cars.splice(i, 1);
