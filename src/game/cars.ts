@@ -396,13 +396,13 @@ export class Fleet {
   }
 
   /**
-   * Puts a new car in the village. With `replaced: false` its sale, or the far-car prune, parks no new one: for a car
+   * Puts a new car in the village. With `replaceWhenGone: false` its sale, or the far-car prune, parks no new one: for a car
    * that was never the village's, such as one made for another player (multiplayer), which is made again when they
    * drive it, so a replacement each time would grow the village.
    */
-  add<C extends Car>(c: C, { replaced = true }: { replaced?: boolean } = {}): C {
+  add<C extends Car>(c: C, { replaceWhenGone = true }: { replaceWhenGone?: boolean } = {}): C {
     this.cars.push(c);
-    if (!replaced) this.noReplacement.add(c);
+    if (!replaceWhenGone) this.noReplacement.add(c);
     return c;
   }
   remove(c: Car) {
