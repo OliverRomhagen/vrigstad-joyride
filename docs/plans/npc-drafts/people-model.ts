@@ -4,7 +4,7 @@
 // Jönköpingsbo. Nothing here is decided. The face looks along +z; metres, feet at y = 0.
 import * as THREE from 'three';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
-import { SKIN } from '../../../src/game/appearance-colours';
+import { SKIN, SKIN_DARK } from '../../../src/game/appearance-colours';
 import type { BoxPart } from '../../../src/game/box-part';
 import {
   allParts,
@@ -16,7 +16,6 @@ import {
   INK,
   mirrored,
   refined,
-  SKIN_DARK,
   SKIN_DARK_SHADE,
   SKIN_SHADE,
 } from '../../../src/game/cast/body';
