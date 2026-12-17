@@ -159,7 +159,7 @@ function faceParts([w, h, d, x, y, z]: BoxPart, f: FaceKit): BoxPart[] {
 }
 
 /** A person's boxes as the builder draws them, in groups: the drafts' cut edges taper the body and legs apart. */
-export interface CastParts {
+interface CastParts {
   body: BoxPart[];
   face: BoxPart[];
   legs: BoxPart[];
