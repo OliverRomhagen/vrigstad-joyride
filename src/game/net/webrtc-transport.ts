@@ -22,6 +22,7 @@ const CONNECT_MS = 20_000; // after the reply is pasted, give up on a connection
 // you and one friend: a third player would link to only one of you and never see the other. Rooms of more, met through
 // one link, are stage 2 (#735), which the relay brings
 const MAX_FRIENDS = 1;
+const FULL = 'The room is full: it is two players for now.';
 // after making a reply, give up on a connection not open by then: the friend has to get the reply from a chat and paste
 // it, which can take a while, and this end never hears that they gave up
 const REPLY_WAIT_MS = 5 * 60_000;
@@ -128,7 +129,10 @@ export function webrtcTransport(): Transport & { invites: Invites } {
     links = new Map<string, Link>(), // the players connected, by id
     pending = new Map<string, Link>(), // invites out, by invite id, waiting for their reply
     answered = new Map<string, Link>(), // replies sent, by invite id, waiting for the friend to paste them
-    every = new Set<Link>(); // every link not closed yet, connected or not, for `close`
+    every = new Set<Link>(), // every link not closed yet, connected or not, for `close`
+    // links whose codes are both swapped, or whose reply was sent, that haven't opened yet: each holds its place in
+    // the room, so a second friend is turned away at the code, before their link can open and be dropped
+    connecting = new Set<Link>();
   let failures = 0, // links whose codes were swapped, and that never opened
     joined = 0; // links whose codes were swapped, and that opened
 
@@ -146,6 +150,7 @@ export function webrtcTransport(): Transport & { invites: Invites } {
 
   function shut(link: Link) {
     every.delete(link);
+    connecting.delete(link);
     link.pc.close();
   }
 
@@ -159,11 +164,14 @@ export function webrtcTransport(): Transport & { invites: Invites } {
     }
   }
 
+  // a friend here, or one on the way, fills the room
+  const full = () => links.size + connecting.size >= MAX_FRIENDS;
+
   // an id that is this player's or already in the room is refused: a code could otherwise take a player's place
   function refuse(peer: string) {
     if (peer === me) throw new Error('That is your own code. Send it to a friend.');
     if (links.has(peer)) throw new Error('That friend is already here.');
-    if (links.size >= MAX_FRIENDS) throw new Error('The room is full: it is two players for now.');
+    if (full()) throw new Error(FULL);
   }
 
   // Who the other end is comes from the code they sent, never from a message, and is refused when it is taken: a
@@ -200,11 +208,13 @@ export function webrtcTransport(): Transport & { invites: Invites } {
     const open = () => {
       if (opened) return; // run at once when the channel is open already, and its event may follow
       opened = true;
+      connecting.delete(link);
       for (const [id, l] of answered) if (l === link) answered.delete(id);
       // two codes with one id, both pasted before either connected: the first to connect keeps it. And a room that
       // filled up while this link was being made has no place for it
       if (links.has(peer) || links.size >= MAX_FRIENDS) {
-        // a friend refused for a full room hears why; one already linked another way is here, so their swap is done
+        // a friend refused for a full room hears why; one already linked by an earlier code of theirs is here, so their
+        // swap is done
         if (links.has(peer)) joined++;
         else failures++;
         return gone();
@@ -247,6 +257,7 @@ export function webrtcTransport(): Transport & { invites: Invites } {
       answered.clear();
     },
     async invite() {
+      if (full()) throw new Error(FULL);
       const link = makeLink(),
         invite = randomId();
       await link.pc.setLocalDescription(await link.pc.createOffer());
@@ -264,6 +275,7 @@ export function webrtcTransport(): Transport & { invites: Invites } {
         shut(link);
         throw new Error('That invite code is damaged. Ask for a new one.');
       }
+      connecting.add(link);
       setTimeout(connect(link, offer.from, false), REPLY_WAIT_MS);
       keep(answered, offer.invite, link);
       return pack({ from: me, invite: offer.invite, type: 'answer', sdp: await described(link.pc), build: __BUILD__ });
@@ -285,6 +297,7 @@ export function webrtcTransport(): Transport & { invites: Invites } {
         throw new Error('That reply code is damaged. Ask your friend to make it again.');
       }
       pending.delete(answer.invite);
+      connecting.add(link);
       // a browser can take longer than this to call a connection failed; by then the players have waited long enough
       setTimeout(connect(link, answer.from, true), CONNECT_MS);
     },
