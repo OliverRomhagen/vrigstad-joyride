@@ -41,6 +41,12 @@ const SNAP_MARGIN_M = 0.1;
  * next one, which brings the car up to one step's travel nearer
  */
 const AHEAD_STEPS = 2;
+/**
+ * the thickest trunk a police car snaps, whatever its speed (radius, m): every street tree and about half the forest's
+ * birches, the smaller half, but hardly a spruce, which start at 0.21 m. They follow you through birches, but the
+ * spruce forest stays a way to lose them, through a gap only you can smash
+ */
+export const POLICE_SNAP_MAX_M = 0.22;
 
 /** The speed a vehicle weighing `kg` needs to snap a trunk of radius `trunkR` at its foot (m/s). */
 export function speedToSnap(trunkR: number, kg: number) {
@@ -75,13 +81,15 @@ const byDistanceAhead = (a: number, b: number) => {
 /**
  * Snaps every trunk `c` would reach within AHEAD_STEPS steps of `dt` that it is going fast enough for, slows it for
  * each, and calls `snapped` with the car, the trunk's index, the way it falls (a unit vector along the car's travel) and the
- * speed the car lost (m/s). Returns how many it snapped.
+ * speed the car lost (m/s). A trunk thicker than `maxTrunkM` (radius, m) is a wall to it at any speed. Returns how many
+ * it snapped.
  */
 export function snapTreesAhead<C extends SnappingCar>(
   c: C,
   trunks: TreeTrunks,
   dt: number,
   snapped: (c: C, i: number, dx: number, dz: number, lostMs: number) => void,
+  maxTrunkM = Number.POSITIVE_INFINITY,
 ) {
   const speed = Math.abs(c.v);
   if (speed < SNAP_MIN_MS) return 0;
@@ -109,7 +117,7 @@ export function snapTreesAhead<C extends SnappingCar>(
   let n = 0;
   for (const i of _near) {
     const t = trunks.trunks[i];
-    if (!t.canSnap) continue;
+    if (!t.canSnap || t.r > maxTrunkM) continue;
     const needed = speedToSnap(t.r, kg);
     if (Math.abs(c.v) < needed) continue; // a wall, for this car at this speed: one snapped just before may have slowed it
     // the trunk's distance to the spine, swept from now to `ahead` along the travel: nearest over a few samples

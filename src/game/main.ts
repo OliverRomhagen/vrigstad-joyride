@@ -993,7 +993,7 @@ loop.addFrameUpdate(() => engineSound.update(game.inCar ? game.pcar : null, game
 const impactSound = new ImpactSound(sounds, groundAt, () => game.clockS, () => cars);
 // lab tree-trunks: the trees' trunks stop cars, people and shots, and a car hitting one hard enough for its weight snaps it, and it falls.
 // Added here, after everything placed round the trees (the furniture, the town trees, the parked cars), which asked collide without them
-if (lab.on('tree-trunks')) Promise.all([import('#world/tree-trunks'), import('./sim/tree-snapping'), import('./render/tree-falls')]).then(([{ TreeTrunks }, { snapTreesAhead }, { TreeFalls }]) => {
+if (lab.on('tree-trunks')) Promise.all([import('#world/tree-trunks'), import('./sim/tree-snapping'), import('./render/tree-falls')]).then(([{ TreeTrunks }, { snapTreesAhead, POLICE_SNAP_MAX_M }, { TreeFalls }]) => {
   // the forests' and the streets' trees, which snap, then the town trees and bank trees that every quality draws, which stand as landmarks; the young ones, which a phone thins, stay passable
   const n = allTreeSpots.length / 3, trunkSpecs = [];
   for (let i = 0; i < n; i++) trunkSpecs.push({ x: allTreeSpots[i * 3], z: allTreeSpots[i * 3 + 1], r: drawnTrees[i].trunkR, canSnap: true });
@@ -1005,7 +1005,8 @@ if (lab.on('tree-trunks')) Promise.all([import('#world/tree-trunks'), import('./
     falls.topple(i, dx, dz); const t = trunks.trunks[i]; impactSound.propDown(IMPACT.WOOD, t.x, t.z);
     if (lostMs < CRASH_MIN_MS) return;
     const cracks = crackLevel(c.dmg); crashes.crash(c, null, lostMs); impactSound.crash(c, null, lostMs, t, crackLevel(c.dmg) > cracks); };
-  loop.addStepUpdate(dt => { for (const c of cars) if (c.mode !== CarMode.AI) snapTreesAhead(c, trunks, dt, snapped); });   // traffic keeps to its lane and isn't pushed out of walls, so it never meets a trunk
+  // traffic keeps to its lane and isn't pushed out of walls, so it never meets a trunk; the police snap only thin trees, small birches, so the spruce forest is a way to lose them
+  loop.addStepUpdate(dt => { for (const c of cars) if (c.mode !== CarMode.AI) snapTreesAhead(c, trunks, dt, snapped, c.mode === CarMode.POLICE ? POLICE_SNAP_MAX_M : undefined); });
   let fallsDrawnS = loop.drawnS;
   loop.addFrameUpdate(() => { const now = loop.drawnS, dt = clamp(now - fallsDrawnS, 0, 0.1); fallsDrawnS = now; falls.update(dt); });
 }).catch(err => console.warn('Lab: tree-trunks failed', err));

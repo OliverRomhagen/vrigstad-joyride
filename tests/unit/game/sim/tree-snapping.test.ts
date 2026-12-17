@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { STEP_S } from '#game/sim/fixed-step';
-import { type SnappingCar, snapTreesAhead, speedAfterSnap, speedToSnap, TREE_PUSH_KG } from '#game/sim/tree-snapping';
+import {
+  POLICE_SNAP_MAX_M,
+  type SnappingCar,
+  snapTreesAhead,
+  speedAfterSnap,
+  speedToSnap,
+  TREE_PUSH_KG,
+} from '#game/sim/tree-snapping';
 import type { CarType } from '#game/sim/vehicle-spec';
 import { TreeTrunks } from '#world/tree-trunks';
 
@@ -73,6 +80,14 @@ describe('snapping trees', () => {
     expect(speedAfterSnap(20, 10) / 20).toBeCloseTo(0.866); // twice as fast: keeps most of it
     for (let v = 10; v < 30; v += 0.5)
       expect(v - speedAfterSnap(v, 10)).toBeGreaterThan(v + 0.5 - speedAfterSnap(v + 0.5, 10));
+  });
+
+  it('lets a police car snap a birch, but never a grown spruce, however fast', () => {
+    const birch = new TreeTrunks([trunk(0, -2.9, 0.2)]);
+    expect(snapTreesAhead(car(15, 'polis'), birch, STEP_S, none, POLICE_SNAP_MAX_M)).toBe(1);
+    const spruce = new TreeTrunks([trunk(0, -2.9, 0.3)]);
+    expect(snapTreesAhead(car(30, 'polis'), spruce, STEP_S, none, POLICE_SNAP_MAX_M)).toBe(0);
+    expect(snapTreesAhead(car(30, 'polis'), spruce, STEP_S, none)).toBe(1); // the same car without the limit would
   });
 
   it('snaps behind a car going backwards, felling it that way', () => {
