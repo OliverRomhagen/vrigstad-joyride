@@ -14,7 +14,15 @@ const parked = (x: number) => newCar('volvo', x, 0, 0, 'parked', VEHICLE_SPECS.v
 function client(me: string, hosting: boolean, beforeJoining: (cars: Car[]) => void = () => {}) {
   const cars: Car[] = [parked(0), parked(10)],
     sent: CarMessage[] = [],
-    state = { driven: null as Car | null, lost: 0, hosting, x: 0, replacements: new Map<Car, Car>(), canSell: true };
+    state = {
+      driven: null as Car | null,
+      lost: 0,
+      hosting,
+      x: 0,
+      replacements: new Map<Car, Car>(),
+      canSell: true,
+      replaceable: new Set<Car>(), // made as one of the village's own: its sale or the prune parks a new one
+    };
   const seededAt = cars.map(c => ({ x: c.x, z: c.z, h: c.h, dmg: c.dmg }));
   beforeJoining(cars);
   const shared = new SharedCars({
@@ -26,9 +34,10 @@ function client(me: string, hosting: boolean, beforeJoining: (cars: Car[]) => vo
     canSell: () => state.canSell,
     driven: () => state.driven,
     look: c => ({ ...look, type: c.type }),
-    addCar: (l, x, z, h) => {
+    addCar: (l, x, z, h, village) => {
       const c = newCar(l.type, x, z, h, 'idle', VEHICLE_SPECS[l.type], l.color);
       cars.push(c);
+      if (village) state.replaceable.add(c);
       return c;
     },
     removeCar: c => void cars.splice(cars.indexOf(c), 1),
@@ -549,6 +558,19 @@ describe('SharedCars', () => {
     expect(guest.cars).toHaveLength(2);
   });
 
+  it('keeps a village car made again in the room’s model replaceable, as the car it stands in for was', () => {
+    const host = client('a', true),
+      guest = client('b', false, cars => {
+        cars[1] = newCar('saab', 10, 0, 0, 'parked', VEHICLE_SPECS.saab, look.color);
+      });
+    host.getIn(host.cars[1]);
+    host.snap(10);
+    for (const m of host.take()) guest.shared.fromHost(m);
+    guest.shared.show('a', host.snap(12));
+    const now = guest.cars.find(c => c.x === 12)!;
+    expect(guest.state.replaceable.has(now)).toBe(true);
+  });
+
   it("tries a model this build can't make once, not at every snapshot", () => {
     const host = client('a', true),
       guest = client('b', false);
@@ -579,6 +601,7 @@ describe('SharedCars', () => {
     expect(h.cars).toHaveLength(2);
     expect(h.cars[1]).not.toBe(pruned);
     expect(h.cars[1]).toMatchObject({ mode: 'remote', x: 3 });
+    expect(h.state.replaceable.has(h.cars[1])).toBe(true); // still the village's: selling it parks a new one
   });
 
   it('makes at most MAX_ADDED_CARS cars for ids it has never seen, and frees the places of those the game took away', () => {
@@ -594,6 +617,7 @@ describe('SharedCars', () => {
     }));
     g.shared.fromHost({ cars: many });
     expect(g.cars).toHaveLength(2 + MAX_ADDED_CARS);
+    expect(g.cars.some(c => g.state.replaceable.has(c))).toBe(false); // never the village's: selling one parks none
     g.cars.splice(2, 10); // the far-car prune took ten of them
     g.shared.fromHost({ cars: [{ ...many[0], id: 'y:1' }] });
     expect(g.cars).toHaveLength(2 + MAX_ADDED_CARS - 10 + 1);

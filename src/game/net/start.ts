@@ -41,7 +41,7 @@ export interface MultiplayerDeps {
   /** whether this window already keeps a geometry for a car of this type in this paint */
   knownPaint: (type: string, color: string) => boolean;
   /** makes a car nobody drives, as another player's looks, and adds it to the village */
-  addCar: (look: CarLook, x: number, z: number, h: number) => Car;
+  addCar: (look: CarLook, x: number, z: number, h: number, village: boolean) => Car;
   removeCar: (c: Car) => void;
   /** `made` stands in for `old`, the same shared car in another model: what the game holds of `old` moves to it */
   rebuilt: (old: Car, made: Car) => void;
@@ -112,7 +112,8 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
       canSell: g.canSell,
       driven,
       look: c => ({ type: c.type, model: g.modelOf(c), color: c.color }),
-      addCar: (look, x, z, h) => g.addCar({ ...look, color: paintOf(look.type, look.color) }, x, z, h),
+      addCar: (look, x, z, h, village) =>
+        g.addCar({ ...look, color: paintOf(look.type, look.color) }, x, z, h, village),
       removeCar: g.removeCar,
       rebuilt: g.rebuilt,
       placeCar: g.placeCar,

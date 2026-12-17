@@ -70,8 +70,12 @@ export interface SharedCarsDeps {
   /** the car this player drives */
   driven: () => Car | null;
   look: (c: Car) => CarLook;
-  /** makes a car nobody drives and adds it to the village */
-  addCar: (look: CarLook, x: number, z: number, h: number) => Car;
+  /**
+   * makes a car nobody drives and adds it to the village. `village`: it is one of the cars the village started with,
+   * made again, so selling it or the far-car prune parks a new one in its place, as for the car it stands in for; a
+   * car made for another player's id is never the village's, and parks none
+   */
+  addCar: (look: CarLook, x: number, z: number, h: number, village: boolean) => Car;
   removeCar: (c: Car) => void;
   /** `made` stands in for `old`, the same car in the look the room has for it: what the game holds of `old` moves to it */
   rebuilt: (old: Car, made: Car) => void;
@@ -220,7 +224,7 @@ export class SharedCars {
     const known = this.inVillage(id);
     if (known) return this.lookLike(known, id, look);
     // one of the village's own, made again: there are only so many, so they don't count against the limit
-    if (this.startById.has(id)) return this.name(this.g.addCar(look, x, z, h), id);
+    if (this.startById.has(id)) return this.name(this.g.addCar(look, x, z, h, true), id);
     // cars made here that the game took away since free their places. Once a set, not a search per car: a peer can
     // send hundreds of new ids at a time, each landing here while the cars made here are at the limit
     if (this.madeHere.size >= MAX_ADDED_CARS) {
@@ -228,7 +232,7 @@ export class SharedCars {
       for (const c of this.madeHere) if (!inGame.has(c)) this.letGo(c, this.ids.get(c)!);
     }
     if (this.madeHere.size >= MAX_ADDED_CARS) return null;
-    const c = this.name(this.g.addCar(look, x, z, h), id);
+    const c = this.name(this.g.addCar(look, x, z, h, false), id);
     this.madeHere.add(c);
     return c;
   }
@@ -241,7 +245,7 @@ export class SharedCars {
     const same = (l: CarLook) => l.type === look.type && (l.model ?? null) === (look.model ?? null);
     const key = `${id}|${look.type}|${look.model ?? ''}`;
     if (same(this.g.look(c)) || c === this.g.driven() || this.unbuildable.has(key)) return c;
-    const made = this.g.addCar(look, c.x, c.z, c.h);
+    const made = this.g.addCar(look, c.x, c.z, c.h, this.startById.has(id));
     if (!same(this.g.look(made))) {
       if (this.unbuildable.size >= MAX_ADDED_CARS) this.unbuildable.clear();
       this.unbuildable.add(key);
