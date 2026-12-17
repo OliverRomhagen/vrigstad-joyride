@@ -1,14 +1,22 @@
 // ?lab=lillebror (#1538): you play EPA-lillebror's sneakers. Jump while running fires a burst of super speed that leaves
 // neon-green prints behind him; a meter under the hearts shows his charges while they refill. The rules are
 // sim/lillebror.ts; this wires them to the loop, the meter and the tracks. His body is render/lillebror-body.ts, which this
-// draws small on foot. A burst into a low house's wall runs him up it (#1541).
+// draws small on foot. A burst into a wall runs him up it, past its top or back down it (#1541).
 
 import type { RoofEdge } from '#world/roofs';
 import { MoveMeter } from './move-meter';
-import { type FootInput, type FootMoves, HOP, type PlayerState, type RoofsToStandOn, WALL_TOUCH_M } from './player';
+import {
+  type FootInput,
+  type FootMoves,
+  HOP,
+  type HopStep,
+  type PlayerState,
+  type RoofsToStandOn,
+  WALL_TOUCH_M,
+} from './player';
 import { KID_SCALE } from './render/lillebror-body';
 import { NEON, type SneakerTracks } from './render/sneaker-tracks';
-import { LILLEBROR, newLillebror, paceLillebror, settleLillebror, wallRun } from './sim/lillebror';
+import { LILLEBROR, newLillebror, paceLillebror, settleLillebror, stepWall, WallRun, wallRun } from './sim/lillebror';
 
 /** a step that moves him further than this was no move of his own, but a respawn or getting out of a car (m) */
 const MOVED_M = 5;
@@ -41,8 +49,10 @@ export class LillebrorLab {
   private sizeNow = KID_SCALE;
   private readonly was = { x: 0, z: 0 };
   private readonly edge: RoofEdge = { x: 0, z: 0, nx: 0, nz: 0, y: 0, d: 0 };
-  /** the wall he's running up, while he rises: where its foot is and the way into it */
-  private readonly climb = { on: false, x: 0, z: 0, nx: 0, nz: 0 };
+  /** the wall he's running up: where its foot is and the way into it */
+  private readonly climb = { x: 0, z: 0, nx: 0, nz: 0 };
+  /** the box person's hop, but for the edge-grab, which he runs past on his way up a wall */
+  private readonly how: HopStep = { ...HOP };
 
   /** The loop's footMoves: his pace before the walk, and the box person's hop, which lays his prints while he bursts. */
   readonly moves: FootMoves = {
@@ -55,9 +65,13 @@ export class LillebrorLab {
     },
     hop: (p, _dt, input: FootInput) => {
       this.lay(p);
-      if (input.standing && !input.wading && this.state.burstS > 0) this.meetWall(p); // not from the water
+      const touching = this.g.roofs.edgeNear(p.x, p.z, WALL_TOUCH_M, this.edge);
+      if (touching && input.standing && !input.wading) this.meetWall(p, touching); // not from the water
       this.layUpWall(p);
-      return HOP;
+      this.how.jumpMs = HOP.jumpMs; // tuned with the box person's
+      this.how.gravityMs2 = HOP.gravityMs2;
+      this.how.grabsEdges = stepWall(this.state, p, input.standing, !!touching);
+      return this.how;
     },
   };
 
@@ -84,26 +98,21 @@ export class LillebrorLab {
     return { charges: s.charges, bursting: s.burstS > 0, bursts: s.bursts, wallRuns: s.wallRuns };
   }
 
-  // a burst touching a wall: up it, when he runs at it and its roof's edge is low enough
-  private meetWall(p: PlayerState) {
-    const edge = this.g.roofs.edgeNear(p.x, p.z, WALL_TOUCH_M, this.edge);
-    if (!edge || edge.d <= 1e-6) return; // on the wall's very line there's no way into it to run up
+  // a burst touching a wall, standing: up it, when he runs at it
+  private meetWall(p: PlayerState, edge: RoofEdge) {
+    if (edge.d <= 1e-6) return; // on the wall's very line there's no way into it to run up
     // his way (heading 0 is north, -z) against the way into the wall
     const facing = Math.sin(p.h) * edge.nx - Math.cos(p.h) * edge.nz,
-      up = wallRun(this.state, edge.y - p.y, facing, HOP.gravityMs2);
+      up = wallRun(this.state, edge.y - p.y, p.y, facing, HOP.gravityMs2);
     if (up <= 0) return;
     p.vy = up;
-    Object.assign(this.climb, { on: true, x: edge.x, z: edge.z, nx: edge.nx, nz: edge.nz });
+    Object.assign(this.climb, { x: edge.x, z: edge.z, nx: edge.nx, nz: edge.nz });
   }
 
-  // while he runs up a wall: prints up its face, toe up, until he stops rising
+  // while he runs up a wall: prints up its face, toe up
   private layUpWall(p: PlayerState) {
     const c = this.climb;
-    if (!c.on) return;
-    if (p.vy <= 0) {
-      c.on = false;
-      return;
-    }
+    if (this.state.wall !== WallRun.UP) return;
     this.g.tracks.wall(c.x - c.nx * OFF_WALL_M, this.g.groundAt(p.x, p.z) + p.y, c.z - c.nz * OFF_WALL_M, c.nx, c.nz);
   }
 

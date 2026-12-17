@@ -1,9 +1,10 @@
 // EPA-lillebror's moves (#1538): the EPA gang's youngest, the hardest in the village to pin down, whose own way through
 // Vrigstad is speed on the ground. Jump while running fires his sneakers: a burst of super speed for under a second, from a
-// couple of charges that refill. Jump standing or walking is still a hop. A burst into a house's wall runs him up it,
-// onto the roof when its edge is low enough (#1541): the roofs' own edge-grab (roofFloor) pulls him over.
+// couple of charges that refill. Jump standing or walking is still a hop.
+// A burst into a wall runs him up it a set height (#1541). A lower wall he runs past the top of, keeping his speed, out
+// over the roof; a higher one he slides back down, unless its edge is close enough at the top to grab.
 // Plain data and functions: no DOM, no three.js. The `?lab=lillebror` page code (lillebror-lab.ts) steps it.
-import type { FootInput } from '#game/player';
+import type { FootInput, PlayerState } from '#game/player';
 
 // Each number's unit, range and meaning are in registerCharacterTunables (character-tunables.ts), and only there, so
 // they can't drift apart; the comments here keep the reasons.
@@ -15,45 +16,99 @@ export const LILLEBROR = {
   RECHARGE_S: 3.5, // a charge back in this long: a chase is bursts between runs, never one long sprint
   // pushed at least this far on the stick or keys, a run counts as a run he can burst from
   PUSH_MIN: 0.5,
-  // a burst runs him up a wall whose roof's edge is at most this far above his feet: the village's houses, 5.5 m to the
-  // eaves (a shed's 2.8 m), not a two-storey house's 6.5 m nor a block of flats
-  WALL_RUN_MAX_M: 6,
-  WALL_RUN_MIN_M: 1, // lower, a wall is a step: he stops at it as anyone does
-  // he must run at the wall: the cosine of the most his way may be off straight at it (about 50 degrees)
-  WALL_RUN_FACING: 0.65,
-  WALL_RUN_OVER_M: 0.3, // he's launched to reach this far above the edge, so the edge-grab catches it on the way
+  // every wall run takes him this high: past a house's 5.5 m eaves with speed to spare, a little short of a block of flats
+  WALL_RUN_M: 7,
+  WALL_RUN_MIN_M: 1, // a wall's edge lower than this is a step: he stops at it as anyone does
+  // he runs at the wall within about 65 degrees of straight at it: forgiving, as long as it isn't a glance along it
+  WALL_RUN_FACING: 0.4,
+  WALL_RUN_LATE_S: 0.25, // a wall met this soon after a burst ends still counts, so a burst that falls just short isn't lost
+  // past the top of a wall, the burst picks up again for this long at least, so he runs on out over the roof
+  WALL_PAST_S: 0.35,
+  WALL_SLIDE_MS: 2.5, // short of a high wall's top, he slides down it no faster than this
 };
+
+/** Where a wall run is: up the wall, or sliding back down a wall too high; NONE off any wall. */
+export const WallRun = { NONE: 'none', UP: 'up', SLIDE: 'slide' } as const;
+export type WallRun = (typeof WallRun)[keyof typeof WallRun];
 
 /** His sneakers. `charges` is how many bursts he has, and counts up between whole ones as they refill. */
 export interface LillebrorState {
   charges: number;
   /** seconds of burst left; 0 when he isn't bursting */
   burstS: number;
+  /** seconds since a burst ended */
+  sinceBurstS: number;
   /** how many bursts he has made, ever: what draws the start of one counts them */
   bursts: number;
+  wall: WallRun;
+  /** on a wall: how high its roof's edge is above the ground under him (m) */
+  wallEdgeM: number;
+  /** on a wall: the burst he gets back once past its top (s) */
+  wallKeepS: number;
   /** how many walls he has run up, ever */
   wallRuns: number;
 }
 
-export const newLillebror = (): LillebrorState => ({ charges: LILLEBROR.CHARGES, burstS: 0, bursts: 0, wallRuns: 0 });
+export const newLillebror = (): LillebrorState => ({
+  charges: LILLEBROR.CHARGES,
+  burstS: 0,
+  sinceBurstS: Number.POSITIVE_INFINITY,
+  bursts: 0,
+  wall: WallRun.NONE,
+  wallEdgeM: 0,
+  wallKeepS: 0,
+  wallRuns: 0,
+});
 
 /**
- * A burst meeting a wall, after the walk: whether he runs up it, as the speed up (m/s) that gets his feet just over its
- * roof's edge under `gravityMs2`, or 0. `edgeAboveM` is how high the edge is above his feet; `facing`, the cosine of the
- * angle between his way and straight at the wall. Running up ends the burst.
+ * A burst meeting a wall, standing, after the walk: whether he runs up it, as the speed up (m/s) that takes him
+ * WALL_RUN_M up under `gravityMs2`, or 0. `edgeAboveM` is how high its roof's edge is above his feet, `feetM` how high
+ * his feet are above the ground, and `facing` the cosine of the angle between his way and straight at the wall. The
+ * burst stops while he runs up, and picks up again past the top.
  */
-export function wallRun(s: LillebrorState, edgeAboveM: number, facing: number, gravityMs2: number): number {
+export function wallRun(
+  s: LillebrorState,
+  edgeAboveM: number,
+  feetM: number,
+  facing: number,
+  gravityMs2: number,
+): number {
   const c = LILLEBROR;
-  if (s.burstS <= 0 || facing < c.WALL_RUN_FACING || edgeAboveM < c.WALL_RUN_MIN_M || edgeAboveM > c.WALL_RUN_MAX_M)
-    return 0;
+  const bursting = s.burstS > 0 || s.sinceBurstS <= c.WALL_RUN_LATE_S;
+  if (!bursting || s.wall !== WallRun.NONE || facing < c.WALL_RUN_FACING || edgeAboveM < c.WALL_RUN_MIN_M) return 0;
+  s.wall = WallRun.UP;
+  s.wallEdgeM = feetM + edgeAboveM;
+  s.wallKeepS = Math.max(s.burstS, c.WALL_PAST_S);
   s.burstS = 0;
   s.wallRuns++;
-  return Math.sqrt(2 * gravityMs2 * (edgeAboveM + c.WALL_RUN_OVER_M));
+  return Math.sqrt(2 * gravityMs2 * c.WALL_RUN_M);
 }
 
-/** Ends a burst under way: he was put somewhere else (back at Torget, out of a car), not run there. */
+/**
+ * One step of a wall run, after the walk and before the floor: past the edge, still at the wall, he gets his burst back
+ * and runs on over the roof (not when he ran off its end and past a corner); stopped short of it he slides down, slowly, while `touching` the wall. Returns whether he may grab a roof's
+ * edge this step: not on his way up, when he runs past it instead.
+ */
+export function stepWall(s: LillebrorState, p: PlayerState, standing: boolean, touching: boolean): boolean {
+  const c = LILLEBROR;
+  if (s.wall === WallRun.UP) {
+    if (p.y >= s.wallEdgeM) {
+      s.wall = WallRun.NONE;
+      if (touching) s.burstS = s.wallKeepS; // past the top at the wall: out over the roof at his burst's pace
+    } else if (p.vy <= 0) s.wall = WallRun.SLIDE; // as high as he goes, and still short of the top
+  }
+  if (s.wall === WallRun.SLIDE) {
+    if (standing || !touching) s.wall = WallRun.NONE;
+    else p.vy = Math.max(p.vy, -c.WALL_SLIDE_MS);
+  }
+  return s.wall !== WallRun.UP;
+}
+
+/** Ends a burst or a wall run under way: he was put somewhere else (back at Torget, out of a car), not run there. */
 export function settleLillebror(s: LillebrorState) {
   s.burstS = 0;
+  s.sinceBurstS = Number.POSITIVE_INFINITY;
+  s.wall = WallRun.NONE;
 }
 
 /**
@@ -64,8 +119,12 @@ export function paceLillebror(s: LillebrorState, dt: number, input: FootInput): 
   const c = LILLEBROR;
   if (s.burstS > 0) {
     s.burstS = Math.max(0, s.burstS - dt);
+    s.sinceBurstS = 0;
     input.jump = false; // no hop in a burst: at its pace a jump would carry him through a car's body
-  } else s.charges = Math.min(c.CHARGES, s.charges + dt / c.RECHARGE_S); // they refill between bursts, not during one
+  } else {
+    s.sinceBurstS += dt;
+    if (s.wall === WallRun.NONE) s.charges = Math.min(c.CHARGES, s.charges + dt / c.RECHARGE_S); // between bursts, not during one
+  }
   if (
     input.jump &&
     input.run &&
@@ -73,6 +132,7 @@ export function paceLillebror(s: LillebrorState, dt: number, input: FootInput): 
     input.standing &&
     !input.wading &&
     s.burstS === 0 &&
+    s.wall === WallRun.NONE &&
     s.charges >= 1
   ) {
     s.charges -= 1;

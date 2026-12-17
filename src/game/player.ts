@@ -319,7 +319,14 @@ const _edge: RoofEdge = { x: 0, z: 0, nx: 0, nz: 0, y: 0, d: 0 };
 export function roofFloor(p: PlayerState, roofs: RoofsToStandOn, dt: number, standing: boolean, mayClimb: boolean) {
   const roof = roofs.aboveGround(p.x, p.z);
   if (roof > 0 && p.y >= roof - ROOF_STEP_M) {
-    if (standing) p.y = roof; // walking up or down its pitch
+    if (standing)
+      p.y = roof; // walking up or down its pitch
+    else if (p.y < roof) {
+      // in the air, a pitch rising into you, as running fast over an eave: stepped onto, as when walking, keeping any rise
+      p.y = roof;
+      if (p.vy < 0) p.landedMs = p.vy; // a landing: the footsteps' thump is weighed by it
+      p.vy = Math.max(0, p.vy);
+    }
     return roof;
   }
   if (standing || !mayClimb || roof > 0) return 0; // under a roof (inside a safehouse is a place of its own, not this)

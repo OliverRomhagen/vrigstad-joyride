@@ -37,12 +37,12 @@ export function registerCharacterTunables(t: Tunables, labs: CharacterLabs): voi
         max: 1,
         help: 'how far the stick must push for a run to burst from',
       },
-      WALL_RUN_MAX_M: {
+      WALL_RUN_M: {
         name: 'wall-run-height',
         unit: 'm',
         min: 0,
         max: 30,
-        help: 'how high above his feet a roof edge can be for a burst to run him up its wall',
+        help: 'how high a burst runs him up a wall: past a lower top, back down a higher one',
       },
       WALL_RUN_MIN_M: {
         name: 'wall-run-lowest',
@@ -58,12 +58,26 @@ export function registerCharacterTunables(t: Tunables, labs: CharacterLabs): voi
         max: 1,
         help: 'how straight at a wall he must run to run up it: 1 head-on only',
       },
-      WALL_RUN_OVER_M: {
-        name: 'wall-run-over',
-        unit: 'm',
+      WALL_RUN_LATE_S: {
+        name: 'wall-run-late',
+        unit: 's',
         min: 0,
         max: 2,
-        help: 'how far over the roof edge a wall run takes his feet',
+        help: 'how soon after a burst ends a wall still runs him up it',
+      },
+      WALL_PAST_S: {
+        name: 'wall-past-burst',
+        unit: 's',
+        min: 0,
+        max: 3,
+        help: 'how long his burst picks up again at least, once past a wall’s top',
+      },
+      WALL_SLIDE_MS: {
+        name: 'wall-slide-speed',
+        unit: 'm/s',
+        min: 0.1,
+        max: 30,
+        help: 'how fast he slides down a wall too high to run past',
       },
     });
   if (!labs.conny) return;
