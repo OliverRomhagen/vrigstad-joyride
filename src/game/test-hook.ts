@@ -110,6 +110,7 @@ export interface TestHookDeps {
   readonly fps: boolean; // the console's frame times show
   readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts), its hour through the night skip too (hourOf), and the sun's share of its light
   readonly skroten: { readonly open: boolean; readonly gateClosedShare: number }; // its hours, and how far its gate has slid across: 0 open, 1 shut
+  readonly kioskKeeper: string | null; // ?lab=kiosk-keeper: which look the keeper shows (KioskKeeperId), null until her code has loaded or without the flag
   readonly dog: { readonly mode: number; readonly x: number; readonly z: number }; // Bulten, Skroten's yard dog: his DogMode (src/game/yard-dog.ts) and where he is
   readonly lights: {
     readonly mode: string;
@@ -349,6 +350,7 @@ export function installTestHook(g: TestHookDeps) {
         night: g.day.night,
         sunLight: g.day.sunLight,
         skroten: { open: g.skroten.open, gateClosedShare: g.skroten.gateClosedShare },
+        kioskKeeper: g.kioskKeeper,
         dog: { mode: g.dog.mode, x: g.dog.x, z: g.dog.z },
         lights: {
           mode: g.lights.mode,

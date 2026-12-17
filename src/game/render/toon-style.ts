@@ -62,7 +62,7 @@ export const TOON_FILL_SCALE = 0.4; // 0.52 in the lab; lower, so the walls turn
 // Ink lines, as the lab draws them: along the edges where faces meet at more than this angle, so boxes and car
 // panels get lines and smooth curves don't. Only under objects flagged with INK_FLAG: rigid things, not terrain,
 // roads or trees.
-const INK_CREASE_DEG = 34;
+export const INK_CREASE_DEG = 34;
 const INK_OPACITY = 0.67;
 // Lines are drawn this fraction of their distance closer to the camera, along the line of sight: the same place on
 // screen, but in front of the surface they sit on, so they don't flicker into it. It has to beat more than the depth

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SKIN } from '#game/appearance-colours';
 import type { BoxPart } from '#game/box-part';
 import { allParts, type CastPerson, castParts, INK, refined, SKIN_SHADE } from '#game/cast/body';
-import { KIOSK_KEEPER_NIGHT, kioskKeeper } from '#game/cast/kiosk-keeper';
+import { KIOSK_KEEPER_NIGHT, KioskKeeperId, keeperLookAt, kioskKeeper } from '#game/cast/kiosk-keeper';
 
 const top = (parts: BoxPart[]) => Math.max(...parts.map(p => p[4] + p[1] / 2));
 const bottom = (parts: BoxPart[]) => Math.min(...parts.map(p => p[4] - p[1] / 2));
@@ -87,6 +87,13 @@ describe('the kiosk keeper', () => {
   it('holds the korvtång by day, and puts it down when the hagelbössa comes up', () => {
     expect(has(kioskKeeper().body.body, korvtang)).toBe(true);
     expect(has(kioskKeeper(true).body.body, korvtang)).toBe(false);
+  });
+
+  it('keeps her day look from dawn, and her night side from 18:00 through the night skip', () => {
+    const at = (hours: number[]) => hours.map(keeperLookAt);
+    expect(at([5, 10, 17.99])).toEqual([KioskKeeperId.DAY, KioskKeeperId.DAY, KioskKeeperId.DAY]);
+    // the hook gives the hour through the skip too: from 19:00 past midnight to 05:00
+    expect(at([18, 19, 23.5, 0, 4.99])).toEqual(Array(5).fill(KioskKeeperId.NIGHT));
   });
 
   it("is two looks of one person, each with a face and the grime's seed of the drafts'", () => {

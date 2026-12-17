@@ -3,10 +3,12 @@
 // workbench shares. Plain data: render/cast-mesh.ts draws her. She stands behind the kiosk's counter, the face along +z.
 import { SKIN } from '#game/appearance-colours';
 import type { BoxPart } from '#game/box-part';
+import { isOpenAt, KIOSK_NIGHT_HOURS } from '#game/opening-hours';
 import { type CastBody, type CastPerson, mirrored, SKIN_SHADE } from './body';
 
 /** The keeper's two looks, by the drafts' names for them: an id seeds the grime, so the workbench must use these. */
 export const KioskKeeperId = { DAY: 'kiosk-keeper', NIGHT: 'kiosk-keeper-night' } as const;
+export type KioskKeeperId = (typeof KioskKeeperId)[keyof typeof KioskKeeperId];
 
 // ---------- the kiosk's hagelbössa ----------
 // The day keeper's answer to a player who attacks her: a sawn-off double barrel that fires a spray of the dried yellow
@@ -158,6 +160,11 @@ export const kioskKeeper = (armed = false): CastPerson => ({
   face: { brow: '#3a2a22', mouth: [0.34, 0.06, 0] }, // the service smile
   grime: { mudM: 0, mud: 0, wear: 0.04 }, // indoors behind the counter
 });
+
+/** Which of her two looks the keeper has at `hour` on the game's clock (hourOf in day-cycle.ts): the night side in
+ * the kiosk's night hours. */
+export const keeperLookAt = (hour: number): KioskKeeperId =>
+  isOpenAt(KIOSK_NIGHT_HOURS, hour) ? KioskKeeperId.NIGHT : KioskKeeperId.DAY;
 
 /** The kiosk keeper after dark: a squint under the brim, one brow up, and out of the side of her mouth. */
 export const KIOSK_KEEPER_NIGHT: CastPerson = {

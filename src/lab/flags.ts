@@ -36,6 +36,11 @@ export const LAB_EXPERIMENTS = [
     name: 'Generated normal maps: relief on the ground',
     cost: 'No download; a texture made at start, about 1.3 MB of GPU memory with its mipmaps (a quarter of that on a touch screen), and one more texture read on every pixel of the ground. The ground gets a toon ramp of its own, smooth rather than banded, so the relief shows at any hour',
   },
+  {
+    id: 'kiosk-keeper',
+    name: 'The kiosk keeper behind an open hatch',
+    cost: 'No download; one person of about 80 boxes at the kiosk, her two looks built at the start and one drawn',
+  },
 ] as const satisfies readonly LabExperiment[];
 
 export type LabId = (typeof LAB_EXPERIMENTS)[number]['id'];

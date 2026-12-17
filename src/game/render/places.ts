@@ -44,6 +44,7 @@ export interface PlaceMeshDeps {
   boxGeo(parts: BoxPart[]): THREE.BufferGeometry;
   paintMat: THREE.Material; // vertex colours
   glass: string;
+  openHatch: boolean; // the kiosk's hatch open, for the keeper behind it (?lab=kiosk-keeper)
 }
 
 /** The meshes of the places; `update` spins the gems. */
@@ -61,7 +62,7 @@ export class PlaceMeshes {
       if (p.kind === 'safe') {
         scene.add(door(g.places.doors[doorI], g.places.outlines[doorI], heightAt, boxGeo, paintMat));
         doorI++;
-      } else if (p.kind === 'kiosk') scene.add(kiosk(heightAt, boxGeo, paintMat, g.glass));
+      } else if (p.kind === 'kiosk') scene.add(kiosk(heightAt, boxGeo, paintMat, g.glass, g.openHatch));
       const mat = ringMaterial(p.kind === 'safe' ? SAFE_COLOUR : p.kind === 'kiosk' ? KIOSK_COLOUR : SKROT_COLOUR);
       const y = heightAt(p.x, p.z),
         ring = new THREE.Mesh(ringGeo, mat),
@@ -109,18 +110,47 @@ function door(
   return m;
 }
 
+/** The kiosk's hatch and counter, from its middle (m; the hatch faces +z): where the keeper stands (render/kiosk-keeper.ts). */
+export const KIOSK_HATCH = {
+  w: 1.9, // the window's width, and the opening's
+  bottomM: 1.0, // the counter's underside
+  topM: 2.0,
+  depthM: 0.55, // how far the booth behind the open hatch reaches in
+  counterTopM: 1.1,
+  counterFrontZ: 1.55,
+} as const;
+const KIOSK_INSIDE = '#b9ad97'; // the booth's back wall: the kiosk's white, a shade in from the light
+
+// the kiosk's walls: one solid box, or with the hatch open (?lab=kiosk-keeper), a booth behind it for the keeper
+function kioskWalls(open: boolean): BoxPart[] {
+  const { w, d, heightM: h } = KIOSK,
+    { w: hw, bottomM: lo, topM: hi, depthM: dz } = KIOSK_HATCH,
+    front = d / 2 - dz / 2, // the middle of the boxes round the opening
+    jamb = (w - hw) / 2;
+  if (!open) return [[w, h, d, 0, h / 2, 0, WHITE]];
+  return [
+    [w, h, d - dz, 0, h / 2, -dz / 2, WHITE], // the kiosk behind the booth
+    [w, lo, dz, 0, lo / 2, front, WHITE], // under the counter
+    [w, h - hi, dz, 0, (h + hi) / 2, front, WHITE], // over the hatch
+    [jamb, hi - lo, dz, -(hw + jamb) / 2, (lo + hi) / 2, front, WHITE],
+    [jamb, hi - lo, dz, (hw + jamb) / 2, (lo + hi) / 2, front, WHITE],
+    [hw, hi - lo, 0.02, 0, (lo + hi) / 2, d / 2 - dz + 0.01, KIOSK_INSIDE],
+  ];
+}
+
 function kiosk(
   heightAt: PlaceMeshDeps['heightAt'],
   boxGeo: PlaceMeshDeps['boxGeo'],
   paintMat: THREE.Material,
   glass: string,
+  openHatch: boolean,
 ) {
   const { x, z } = KIOSK;
   const m = new THREE.Mesh(
     boxGeo([
-      [KIOSK.w, KIOSK.heightM, KIOSK.d, 0, KIOSK.heightM / 2, 0, WHITE],
+      ...kioskWalls(openHatch),
       [3.5, 0.18, 3, 0, 2.39, 0.25, RED],
-      [1.9, 0.9, 0.06, 0, 1.55, 1.1, glass],
+      ...(openHatch ? [] : [[1.9, 0.9, 0.06, 0, 1.55, 1.1, glass] satisfies BoxPart]), // the hatch's window, shut
       [2.2, 0.1, 0.5, 0, 1.05, 1.3, '#7a4a3c'],
       [2.4, 0.5, 0.1, 0, 2.75, 1.2, YELLOW],
       [0.5, 2.3, 0.04, -1.25, 1.15, 1.1, RED],
