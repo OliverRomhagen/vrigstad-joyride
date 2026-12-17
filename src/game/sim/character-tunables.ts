@@ -4,12 +4,15 @@
 import { HOP } from '#game/player';
 import { CONNY } from './conny';
 import { LILLEBROR } from './lillebror';
+import { SMYG } from './smyg';
 import type { Tunables } from './tunables';
 
 /** Which powers' labs are on, by the character who is all in on it: each one's numbers are registered only while played. */
 export interface CharacterLabs {
   conny: boolean;
   lillebror: boolean;
+  /** Smyg, all in: no character plays it yet but in ?lab=powers */
+  smyg: boolean;
 }
 
 /** Adds every character's movement numbers to the registry. */
@@ -85,6 +88,23 @@ export function registerCharacterTunables(t: Tunables, labs: CharacterLabs): voi
         min: 0.1,
         max: 30,
         help: 'how fast he slides down a wall too high to run past',
+      },
+    });
+  if (labs.smyg)
+    t.addFields('power.smyg', SMYG, {
+      INVISIBLE_S: {
+        name: 'invisible-time',
+        unit: 's',
+        min: 0.5,
+        max: 30,
+        help: 'how long nobody sees you once you vanish',
+      },
+      RECHARGE_S: {
+        name: 'recharge-time',
+        unit: 's',
+        min: 1,
+        max: 120,
+        help: 'how long the next vanish takes to come back, once you are seen again',
       },
     });
   if (!labs.conny) return;

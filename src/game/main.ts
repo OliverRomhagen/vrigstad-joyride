@@ -173,6 +173,7 @@ import { registerCharacterTunables } from './sim/character-tunables';
 import { combineMoves, hasMove, Move, noPowers, parsePowers, Power, POWERS } from './sim/powers';
 import type { ConnyLab } from './conny-lab';
 import type { LillebrorLab } from './lillebror-lab';
+import type { SmygLab } from './smyg-lab';
 import { registerRapierDriveTunables } from './sim/rapier-drive-tunables';   // statically, though it's ?lab=rapier-drive's: it must register before ?tune= applies
 import { registerGunFeelTunables } from './sim/gun-feel';
 import { registerTunableCommands } from './sim/tunable-commands';
@@ -449,7 +450,7 @@ const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
 // overrides them at load, and the console's tune set, get, list and reset change them while you play (#357)
 const tunables = new Tunables();
 registerCarTunables(tunables);
-registerCharacterTunables(tunables, { conny: hasPower(Move.BOOST), lillebror: hasPower(Move.BURST) });   // character.*: the box person's hop, and the moves of the characters who have their own (#1527)
+registerCharacterTunables(tunables, { conny: hasPower(Move.BOOST), lillebror: hasPower(Move.BURST), smyg: hasPower(Move.INVISIBILITY) });   // character.*: the box person's hop, and the moves of the characters who have their own (#1527)
 registerPhysicsTunables(tunables);   // physics.*: gravity and the street furniture's join and respawn distances (#54)
 registerPotatoTunables(tunables);   // potato.*: het potatis's rules, which a mode can change (src/game/hot-potato.ts)
 if (lab.on('rapier-drive')) registerRapierDriveTunables(tunables);   // physics.drive.*: the Rapier car's numbers (#787)
@@ -1002,6 +1003,14 @@ if (hasPower(Move.BURST)) Promise.all([import('./lillebror-lab'), import('./rend
   loop.addFrameUpdate(() => lillebror?.draw(loop.drawnS));
   joinPowers();
 }).catch(err => console.warn('Lab: lillebror failed', err));
+// Smyg all in, with ?lab=powers: Z or the touch Smyg button, and nobody sees you for a few seconds (src/game/smyg-lab.ts,
+// the rules in sim/smyg.ts)
+let smyg: SmygLab | null = null;
+if (hasPower(Move.INVISIBILITY)) import('./smyg-lab').then(m => {
+  smyg = new m.SmygLab({ doc: document, hearts: $('hp'), player, get busy() { return game.inCar || !!places.inside; }, show: v => { player.mesh.visible = v; }, fool: (at, s) => wanted.fool(at, s) });
+  input.addControl({ codes: ['KeyZ'], press: () => smyg?.vanish() }).hold($('p-smyg'));
+  loop.addFrameUpdate(() => { if (!smyg) return; smyg.draw(loop.drawnS); $('p-smyg').hidden = game.inCar; });
+}).catch(err => console.warn('Lab: powers (smyg) failed', err));
 // with both, one set of moves: Fart's first, so a burst takes its Jump press, then Luft's, which owns the air (sim/powers.ts)
 let bothPowers: FootMoves | null = null;
 function joinPowers() { if (conny && lillebror) bothPowers = combineMoves([lillebror.moves, conny.moves]); }
@@ -1052,7 +1061,7 @@ loop.addFrameUpdate(() => stepSound.update(game.inCar ? null : player, game.paus
 loop.start();
 
 // ---------- test hook: read-only state for the smoke tests (src/game/test-hook.ts) ----------
-installTestHook({ game, view, player, health, cars, track: raceTrack, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get styled() { return loop.styled; }, get cockpit() { return cockpit.inside; }, get rider() { return bikeRider.state; }, get firstPerson() { return firstPerson.on; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, get conny() { return conny?.report ?? null; }, get lillebror() { return lillebror?.report ?? null; }, powers: { ...powerLevels }, webgpu: gpu ? gpu.backend : null, get sound() { return { ...sounds.state, walls: wallsNow, ambience: ambienceSound.state, steps: stepSound.heard }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
+installTestHook({ game, view, player, health, cars, track: raceTrack, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get styled() { return loop.styled; }, get cockpit() { return cockpit.inside; }, get rider() { return bikeRider.state; }, get firstPerson() { return firstPerson.on; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, get conny() { return conny?.report ?? null; }, get lillebror() { return lillebror?.report ?? null; }, get smyg() { return smyg?.report ?? null; }, powers: { ...powerLevels }, webgpu: gpu ? gpu.backend : null, get sound() { return { ...sounds.state, walls: wallsNow, ambience: ambienceSound.state, steps: stepSound.heard }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
   vehicleVisuals: { state: c => vehicleVisuals.state(meshed(c)) }, crackShown: c => carDamage.crackShown(meshed(c)), bodyMotion: { state: c => bodyMotion.state(meshed(c)) }, skyDome, street, debugStreetscape: DEBUG_STREETSCAPE, bridges: { index: bridges, draw: bridgeMeshes, groundAt }, furniture, vegetation, water: { bodies: waterBodies, surface: waterLook.surface, props: waterLook.props, shore, terrainTriangles: terrainMesh.triangles, refinedCells: heightfield.refinedCells, buildMs: waterCutMs + waterMeshMs, inWater, hAt }, debugFurniture: DEBUG_FURNITURE, plots, debugPlots: DEBUG_PLOTS, nearestCar,
   get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; } }, dog: yardDog.dog, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, get windows() { return litWindows.count; }, get windowsShown() { return litWindows.shown; }, get windowCones() { return windowSpill.count; }, beams: { get front() { return carBeams.front; }, get rear() { return carBeams.rear; } }, get headlight() { return carHeadlight.on; }, street: streetLights }, sunStreaks });
 })();

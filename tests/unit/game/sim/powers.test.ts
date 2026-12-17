@@ -15,7 +15,7 @@ describe('parsePowers', () => {
   });
 
   it('leaves out what it cannot use, and names it', () => {
-    const { levels: got, problems } = parsePowers('smyg:4, luft:abc, fart:6');
+    const { levels: got, problems } = parsePowers('kraft:4, luft:abc, fart:6');
     expect(got).toEqual(levels(0, 6));
     expect(problems).toHaveLength(2);
   });
@@ -34,6 +34,8 @@ describe('hasMove', () => {
     expect(hasMove(levels(9, 0), Move.HOVER)).toBe(true);
     expect(hasMove(levels(9, 0), Move.SLAM)).toBe(false);
     expect(hasMove(levels(10, 0), Move.SLAM)).toBe(true);
+    expect(hasMove({ ...noPowers(), [Power.SMYG]: 9 }, Move.INVISIBILITY)).toBe(false);
+    expect(hasMove({ ...noPowers(), [Power.SMYG]: 10 }, Move.INVISIBILITY)).toBe(true);
   });
 
   it('gives a split the first two moves of both, and neither last move', () => {

@@ -4,8 +4,8 @@
 // Plain data and functions: no DOM, no three.js.
 import { type FootInput, type FootMoves, HOP, type HopStep, type PlayerState } from '#game/player';
 
-/** The powers there are. Smyg (Kaparen) joins once his lab has a last move. */
-export const Power = { LUFT: 'luft', FART: 'fart' } as const;
+/** The powers there are: Conny's air, lillebror's speed, and Kaparen's stealth, whose earlier moves come with his lab. */
+export const Power = { LUFT: 'luft', FART: 'fart', SMYG: 'smyg' } as const;
 export type Power = (typeof Power)[keyof typeof Power];
 
 /** Every move a power can give, named as they're typed and read. */
@@ -16,6 +16,7 @@ export const Move = {
   BURST: 'burst',
   WALL_RUN: 'wall-run',
   AFTERIMAGE: 'afterimage',
+  INVISIBILITY: 'invisibility',
 } as const;
 export type Move = (typeof Move)[keyof typeof Move];
 
@@ -38,12 +39,14 @@ const POWER_MOVES: Readonly<Record<Power, readonly { move: Move; level: number }
     { move: Move.WALL_RUN, level: 6 },
     { move: Move.AFTERIMAGE, level: POWERS.MAX_LEVEL },
   ],
+  // quiet steps and Kaparen's hook come first, with his lab
+  [Power.SMYG]: [{ move: Move.INVISIBILITY, level: POWERS.MAX_LEVEL }],
 };
 
 /** The points in each power, 0 to MAX_LEVEL. */
 export type PowerLevels = Record<Power, number>;
 
-export const noPowers = (): PowerLevels => ({ [Power.LUFT]: 0, [Power.FART]: 0 });
+export const noPowers = (): PowerLevels => ({ [Power.LUFT]: 0, [Power.FART]: 0, [Power.SMYG]: 0 });
 
 /** What a `powers=` value gave: the levels, and what in it couldn't be used, to warn about. */
 export interface ParsedPowers {
@@ -70,7 +73,7 @@ export function parsePowers(value: string): ParsedPowers {
     else if (!points || !Number.isFinite(n)) problems.push(`"${entry}" needs a number of points`);
     else levels[name] = Math.max(0, Math.min(POWERS.MAX_LEVEL, Math.round(n)));
   }
-  const sum = levels[Power.LUFT] + levels[Power.FART];
+  const sum = Object.values(levels).reduce((a, n) => a + n, 0);
   if (sum > POWERS.POINTS) problems.push(`${sum} points is more than the ${POWERS.POINTS} a character has`);
   return { levels, problems };
 }

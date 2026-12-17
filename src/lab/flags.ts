@@ -48,8 +48,8 @@ export const LAB_EXPERIMENTS = [
   },
   {
     id: 'powers',
-    name: "Powers: Conny's farts and lillebror's sneakers on any build, with ?powers=luft:10,fart:5",
-    cost: "No download; the two characters' effects and meters together, on the box person",
+    name: "Powers: Conny's farts, lillebror's sneakers and Kaparen's invisibility on any build, with ?powers=luft:10,fart:5",
+    cost: "No download; the characters' effects and meters together, on the box person, and a Smyg button on a touch screen",
   },
 ] as const satisfies readonly LabExperiment[];
 

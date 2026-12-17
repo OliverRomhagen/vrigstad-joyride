@@ -45,6 +45,7 @@ export interface TestHookDeps {
   readonly pickadoll: object | null; // ?lab=pickadoll once its code runs: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
   readonly conny: object | null; // ?lab=conny once its code runs: the gas meter, hovering, slamming, and the boosts and slams so far
   readonly lillebror: object | null; // ?lab=lillebror once its code runs: his charges, whether he's bursting, and the bursts so far
+  readonly smyg: object | null; // ?lab=powers with Smyg all in, once its code runs: whether you're unseen, the next vanish's charge, and the vanishes so far
   readonly powers: object; // the points in each power: ?lab=conny is all in on Luft, ?lab=lillebror on Fart, ?lab=powers any build
   readonly sound: {
     readonly context: string;
@@ -304,6 +305,7 @@ export function installTestHook(g: TestHookDeps) {
         pickadoll: g.pickadoll,
         conny: g.conny,
         lillebror: g.lillebror,
+        smyg: g.smyg,
         powers: g.powers,
         webgpu: g.webgpu,
         x: player.x,

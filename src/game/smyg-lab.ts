@@ -1,0 +1,61 @@
+// Smyg's invisibility, in ?lab=powers with Smyg all in (docs/plans/powers.md): Z, or the touch Smyg button, and nobody
+// sees you for a few seconds. The police chase where you vanished; a meter under the hearts shows the next vanish filling.
+// The rules are sim/smyg.ts; this wires them to the key, the model, the police and the meter.
+import { MoveMeter } from './move-meter';
+import { newSmyg, reappear, SMYG, stepSmyg, vanish } from './sim/smyg';
+
+const BONE = '#d9d2bf'; // the bone white of Kaparen's skulls
+
+/** What Smyg's lab reads and calls. */
+export interface SmygLabDeps {
+  doc: Document;
+  /** the hearts: the meter goes under them */
+  hearts: HTMLElement;
+  /** where you stand */
+  player: { x: number; z: number };
+  /** whether you're in a car or a house, where you're seen as anyone is, and your model is someone else's to show */
+  readonly busy: boolean;
+  /** shows or hides your model */
+  show(visible: boolean): void;
+  /** the police chase what stands at `at` for `seconds`, instead of you (Wanted.fool) */
+  fool(at: { x: number; z: number }, seconds: number): void;
+}
+
+/** Your invisibility, as the page sees it. */
+export class SmygLab {
+  readonly state = newSmyg();
+  private readonly meter: MoveMeter;
+  private drawnS = -1;
+  private hidden = false;
+
+  constructor(private readonly g: SmygLabDeps) {
+    this.meter = new MoveMeter(g.doc, g.hearts, 'Smyg', BONE);
+  }
+
+  /** Z or the Smyg button: vanish, on foot, once the meter is full. */
+  vanish = () => {
+    if (this.g.busy || !vanish(this.state)) return;
+    this.g.fool(this.g.player, SMYG.INVISIBLE_S);
+    this.hidden = true;
+    this.g.show(false);
+  };
+
+  /** Each frame, at `nowS`, the game's time as drawn: the time unseen and the meter, which stand still while paused. */
+  draw(nowS: number) {
+    const dt = this.drawnS < 0 ? 0 : Math.max(0, nowS - this.drawnS);
+    this.drawnS = nowS;
+    if (this.g.busy) reappear(this.state); // in a car or a house you're seen; what shows your model there is theirs
+    stepSmyg(this.state, dt);
+    if (this.hidden && this.state.invisibleS <= 0) {
+      this.hidden = false;
+      if (!this.g.busy) this.g.show(true);
+    }
+    this.meter.show(this.state.charge);
+  }
+
+  /** For the test hook: whether you're unseen, the next vanish's charge, and how many vanishes. */
+  get report() {
+    const s = this.state;
+    return { invisible: s.invisibleS > 0, charge: s.charge, vanishes: s.vanishes };
+  }
+}
