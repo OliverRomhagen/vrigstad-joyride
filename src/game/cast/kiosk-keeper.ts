@@ -161,6 +161,11 @@ export const kioskKeeper = (armed = false): CastPerson => ({
   grime: { mudM: 0, mud: 0, wear: 0.04 }, // indoors behind the counter
 });
 
+/** How long the front shutter takes to come down at closing, and to roll up at dawn (s of game time): quick to shut,
+ * slow to open. The drawing (render/kiosk-keeper.ts) and the sounds (sim/sounds/kiosk-shutter.ts) both keep to them. */
+export const SHUTTER_DOWN_S = 1.2;
+export const SHUTTER_UP_S = 5;
+
 /** Which side the kiosk shows: its day side with the menu at the front, shut, or her night side, round the back
  * (kiosk-back-hatch.ts), the front shut. */
 export const KioskSide = { DAY: 'day', SHUT: 'shut', NIGHT: 'night' } as const;

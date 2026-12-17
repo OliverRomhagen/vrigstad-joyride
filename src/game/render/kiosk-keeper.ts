@@ -4,7 +4,15 @@
 // (#1024).
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
-import { KIOSK_KEEPER_NIGHT, KioskKeeperId, KioskSide, kioskKeeper, kioskSideAt } from '#game/cast/kiosk-keeper';
+import {
+  KIOSK_KEEPER_NIGHT,
+  KioskKeeperId,
+  KioskSide,
+  kioskKeeper,
+  kioskSideAt,
+  SHUTTER_DOWN_S,
+  SHUTTER_UP_S,
+} from '#game/cast/kiosk-keeper';
 import { KIOSK } from '#game/places';
 import { castMesh } from './cast-mesh';
 import { bakeInkEdges } from './ink-edges';
@@ -21,8 +29,6 @@ const AT_Z_M = KIOSK_HATCH.counterFrontZ - 0.72, // the drafts' stand-in counter
 // brim, and quick to come down, slow to go up: shutting is plain, opening in the morning is the show.
 const SHUTTER_Z_M = KIOSK.d / 2 + 0.08, // in front of the kiosk's face, clear of her brim
   SHUTTER_DEPTH_M = 0.03,
-  SHUTTER_DOWN_S = 1.2, // s of game time
-  SHUTTER_UP_S = 5,
   // she shows once the shutter's edge is above her shoulders: below it only her forearms on the counter would be
   // left, reaching through the slats
   SHOWS_ABOVE_M = 1.45;

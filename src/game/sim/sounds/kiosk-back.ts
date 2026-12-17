@@ -1,6 +1,7 @@
 // The kiosk's back wall on her night side (#1521, back-hatch-sound.ts): your knuckles on it, and the small hatch in it
 // sliding up when she comes. First guesses, to be tuned by ear. The booth is sheet metal over plywood, hollow: a knock
 // rings at one note, where a footstep (240 Hz, broad) and a knocked fence (160 Hz thud, a 1400 Hz stutter) don't.
+import { SLIDE_UP_S } from '#game/kiosk-back-hatch';
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { BUS, definePatch, OUT, PRIORITY } from './patch';
 
@@ -30,7 +31,7 @@ const KNOCK_3_S = 0.31;
 export const kioskKnock = definePatch({
   modules: {
     [KNOCK.KNUCKLE]: { kind: KIND.NOISE, colour: NOISE.PINK }, // one source for the panel and the tin
-    [KNOCK.BODY_BAND]: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 420, q: 5 }, // hollow: it rings at a note
+    [KNOCK.BODY_BAND]: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 420, q: 2.5 }, // hollow, and broad: a narrower band was heard as a pitched boop
     [KNOCK.BODY_LEVEL]: { kind: KIND.GAIN, gain: 0 },
     [KNOCK.BODY_1]: { kind: KIND.ENVELOPE, delayS: KNOCK_1_S, attackS: 0.001, releaseS: 0.06, depth: 1.4 },
     [KNOCK.BODY_2]: { kind: KIND.ENVELOPE, delayS: KNOCK_2_S, attackS: 0.001, releaseS: 0.06, depth: 1.5 },
@@ -65,7 +66,7 @@ export const kioskKnock = definePatch({
   // your own doing, at your hand: under the car door, as a knuckle is lighter than a slammed door
   mix: {
     bus: BUS.EFFECTS,
-    gainDb: -1, // a narrow ring passes little: measured about 13 dB under the car door. Loud here, as the checks add every
+    gainDb: 2, // the player's own hand, close by: about 7 dB under the car door (the audio director's review). Loud here, as the checks add every
     // knock's envelope up as if they overlapped, so each knock's depth is kept small enough that their sum stays a gain's 4
     positional: true,
     referenceM: 3,
@@ -93,7 +94,7 @@ const HATCH = {
 } as const;
 
 /** when the hatch reaches the top of its runners (s): it slides up in 1.8 s */
-const HATCH_TOP_S = 1.8;
+const HATCH_TOP_S = SLIDE_UP_S;
 
 // The hatch slid up by hand: a dry wooden scrape in its runners, catching and slipping a few times a second, starting
 // as a crack and slow; under it the runners' lower rub, and a soft wooden tap as it stops at the top.
@@ -137,12 +138,12 @@ export const kioskHatchUp = definePatch({
   // a small hatch, quieter than the shutter's roll: heard up close, at the back wall
   mix: {
     bus: BUS.EFFECTS,
-    gainDb: -26, // measured about 1 dB under the shutter rolling up, and 12 under it rolling down
+    gainDb: -14, // the answer to your knock: about 10 dB under it, or a phone loses it (the audio director's review)
     positional: true,
     referenceM: 3,
     maxM: 30,
     maxVoices: 1,
     cooldownS: 1,
-    priority: PRIORITY.WORLD,
+    priority: PRIORITY.OWN_ACTION, // what you knocked for: never dropped
   },
 });

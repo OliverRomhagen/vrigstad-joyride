@@ -11,7 +11,8 @@ export const KEEPER_NIGHT_LINE = '”Nä. Gå hem å lägg dej, natta ä inte f�
 export const BACK_KNOCK_AT = { x: KIOSK.x, z: KIOSK.z - KIOSK.d / 2 - 0.7 } as const;
 const KNOCK_M = 1.5; // how close to that spot you knock, and talk through the hatch
 const ANSWER_S = 1.6; // she takes a moment to come to it
-const SLIDE_UP_S = 1.8; // and slides it up slowly, a crack at first
+/** How long the hatch takes to slide up (s): slowly, a crack at first. Its sound (sim/sounds/kiosk-back.ts) keeps to it. */
+export const SLIDE_UP_S = 1.8;
 const SLIDE_DOWN_S = 0.5; // shut again, quick
 const LEAVE_M = 7; // she slides it shut once you're this far off
 

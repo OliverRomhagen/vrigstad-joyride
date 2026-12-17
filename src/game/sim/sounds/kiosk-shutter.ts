@@ -1,6 +1,7 @@
 // The kiosk's steel roller shutter (#1521, shutter-sound.ts): rolled down over the hatch at closing, in 1.2 s, and up
 // into its box in 5 s. Shaped by the sound designer from first guesses; to be tuned by ear. A rattle of thin sheet steel
 // in its guides and a landing on the counter, never the flat tyre's 140 Hz flap or a knocked fence's fast stutter.
+import { SHUTTER_DOWN_S, SHUTTER_UP_S } from '#game/cast/kiosk-keeper';
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { BUS, definePatch, type Mix, OUT, PRIORITY } from './patch';
 
@@ -37,8 +38,8 @@ const DOWN = {
   STACK_AMP: 'stack-amp',
 } as const;
 
-/** when the shutter lands on the counter (s): just before the 1.2 s it takes to come down */
-const LANDS_S = 1.18;
+/** when the shutter lands on the counter (s): just before it's all the way down */
+const LANDS_S = SHUTTER_DOWN_S - 0.02;
 
 // Rolled down: the catch lets go, the slats rattle in their guides faster as the shutter falls (7 to 12 a second, under
 // a knocked fence's 17), ringing like sheet steel, and it lands on the counter with the slats stacking on top.
@@ -148,7 +149,7 @@ export const kioskShutterUp = definePatch({
     [UP.CLACK_AMP]: { kind: KIND.ENVELOPE, attackS: 0.05, holdS: 4.6, releaseS: 0.05, depth: 0.6 },
     [UP.STOP_BAND]: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 160, q: 1.2 },
     [UP.STOP_LEVEL]: { kind: KIND.GAIN, gain: 0 },
-    [UP.STOP_AMP]: { kind: KIND.ENVELOPE, delayS: 4.95, attackS: 0.002, releaseS: 0.08, depth: 0.5 },
+    [UP.STOP_AMP]: { kind: KIND.ENVELOPE, delayS: SHUTTER_UP_S - 0.05, attackS: 0.002, releaseS: 0.08, depth: 0.5 },
   },
   wires: [
     { from: UP.COIL, to: UP.COIL_BAND },
