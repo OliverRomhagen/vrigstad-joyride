@@ -458,23 +458,16 @@ The browsers then talk straight to each other. There is no server of ours, and n
   (`stun.cloudflare.com:3478`), which its docs say anyone may use; `&stun=off` asks none (same network only) and
   `&stun=host:port` asks another. The panel names the server before a player makes a code. A server of our own
   would be the only fully private one, and belongs with the opt-in backend.
-- **Who is who** comes from the code a player sent, or for a player the room introduced, from the friend who
-  passed the introduction on, and an id already in the room is refused, so a code can't take a connected player's
-  place. A friend in the middle can speak for a player you haven't met yet, or sit between the two of you: an
-  introduction is only as trusted as that friend. A room stops introducing past 16 players, so made-up ones can't
-  grow it without end.
-- **Everyone in the room sees everyone's address**, from the descriptions passed on when they are introduced, and
-  the friend in the middle sees both. The panel says so before a player makes a code. Codes and messages are size-limited and checked
-  before use, and a code from another build is refused.
+- **Who is who** comes from the code a player sent, and an id already in the room is refused, so a code can't take
+  a connected player's place.
+- **Your friend sees your address**, from the codes. The panel says so before a player makes a code. Codes and
+  messages are size-limited and checked before use, and a code from another build is refused.
 - **A code is only as trusted as the chat it came through.** Whoever swaps a code in the chat becomes the friend.
   A crafted code can also make the browser try to reach addresses it names, as WebRTC always does: send codes over
   a chat you trust.
-- **One swap per friend.** A player swaps codes only with the friend who invites them; the room introduces them
-  to everyone else. Whenever a link opens, both ends tell every player they are linked to who they are linked to,
-  and of each two players who have no link yet, the one with the lower id offers one, through a player linked to
-  both, who passes the offer and the answer on (`src/game/net/introductions.ts`). Who an introduced player is comes
-  from the player in the middle, so they are trusted as far as that friend is. Two players whose networks can't
-  reach each other stay without a link: everyone else sees both, but they don't see each other.
+- **Two players.** A room over WebRTC is you and the friend you swapped codes with (stage 1, #734); a third code is
+  refused, as a third player would link to only one of you and never see the other. Rooms of more, joined from one
+  link, are stage 2 (#735), which the relay brings (#1297).
 - **No TURN.** Two players who are both behind strict networks (some mobile and company networks) won't connect.
 - **Not tested end to end.** The smoke test swaps the codes through the panel; the computer the tests ran on
   could not reach itself over WebRTC, so a live connection is untried.
