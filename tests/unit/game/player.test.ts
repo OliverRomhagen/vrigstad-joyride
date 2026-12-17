@@ -437,6 +437,43 @@ describe('standing on roofs (#1526)', () => {
   });
 });
 
+describe('from a high roof onto a lower one beside it (#1526)', () => {
+  // two flat-roofed houses sharing the wall at x = 10 on flat ground at 0 m: 5 m high over x 0..10, 3 m over x 10..20
+  const world = makeWorld({
+      b: [
+        { p: square(0, 0, 10), h: 5, k: BuildingKind.OTHER },
+        { p: square(10, 0, 10), h: 3, k: BuildingKind.OTHER },
+      ],
+    }),
+    roofs = new Roofs(world, new Heightfield(world), new BuildingIndex(world)),
+    onFoot: RoofsToStandOn = {
+      aboveGround: (x, z) => roofs.topAt(x, z),
+      edgeNear: (x, z, reach, out) => roofs.edgeNear(x, z, reach, out),
+    },
+    DT = 1 / 60;
+
+  it('drops you onto it as a fall, with a landing, not in one step', () => {
+    const p: PlayerState = { ...you(10.2, 5), y: 5, vy: 0, floor: 5 }; // just walked over the shared wall
+    p.floor = roofFloor(p, onFoot, DT, true, false);
+    expect(p.floor).toBe(3);
+    expect(p.y).toBe(5); // still up in the air
+    let steps = 0;
+    for (; steps < 120 && p.y > p.floor; steps++) {
+      hop(p, DT, false);
+      if (p.y > p.floor) p.floor = roofFloor(p, onFoot, DT, false, false);
+    }
+    expect(steps).toBeGreaterThan(5);
+    expect(p.y).toBe(3);
+    expect(p.landedMs).toBeLessThan(0); // a landing, for its thump
+  });
+
+  it('still walks you down a step of the pitch within reach', () => {
+    const p: PlayerState = { ...you(10.2, 5), y: 3.2, vy: 0, floor: 3.2 };
+    expect(roofFloor(p, onFoot, DT, true, false)).toBe(3);
+    expect(p.y).toBe(3);
+  });
+});
+
 describe('on a gabled roof (#1526)', () => {
   // a house 5 m to the eaves over x and z 0..10, on flat ground at 0 m, its ridge along x at z = 5 rising to 8.5 m
   const world = makeWorld({ b: [{ p: square(0, 0, 10), h: 5, k: BuildingKind.OTHER, g: [0, 5, 10, 5, 5] }] }),
