@@ -1,9 +1,10 @@
 // ?lab=lillebror (#1538): you play EPA-lillebror's sneakers. Jump while running fires a burst of super speed that leaves
 // neon-green prints behind him; a meter under the hearts shows his charges while they refill. The rules are
-// sim/lillebror.ts; this wires them to the loop, the meter and the tracks. The box person still plays him: his own body
-// is a follow-up.
+// sim/lillebror.ts; this wires them to the loop, the meter and the tracks. His body is render/lillebror-body.ts, which this
+// draws small on foot.
 import { MoveMeter } from './move-meter';
 import { type FootInput, type FootMoves, HOP, type PlayerState } from './player';
+import { KID_SCALE } from './render/lillebror-body';
 import { NEON, type SneakerTracks } from './render/sneaker-tracks';
 import { LILLEBROR, newLillebror, paceLillebror, settleLillebror } from './sim/lillebror';
 
@@ -17,6 +18,10 @@ export interface LillebrorLabDeps {
   hearts: HTMLElement;
   tracks: SneakerTracks;
   groundAt(x: number, z: number): number;
+  /** whether he rides the motocross bike, whose riding pose needs him full size */
+  readonly riding: boolean;
+  /** draws his model this many times its size */
+  size(k: number): void;
 }
 
 /** His sneakers, as the page sees them. */
@@ -51,6 +56,7 @@ export class LillebrorLab {
     const dt = this.drawnS < 0 ? 0 : Math.max(0, nowS - this.drawnS);
     this.drawnS = nowS;
     this.g.tracks.update(dt);
+    this.g.size(this.g.riding ? 1 : KID_SCALE);
     this.meter.show(this.state.charges / LILLEBROR.CHARGES);
   }
 

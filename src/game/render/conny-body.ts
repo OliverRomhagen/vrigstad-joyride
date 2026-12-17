@@ -4,12 +4,10 @@
 // in the people workbench (docs/plans/npc-drafts/people-model.ts, BodyKind.RAGGARE_CONNY); here he is boxes on the box
 // person's joints (person-body.ts), so he walks, emotes and rides the motocross bike as it does: the bike's pose
 // (bike-rider.ts) is measured on those joints. His colours are his own, so no look from the character builder changes him.
-import * as THREE from 'three';
 import { SKIN } from '#game/appearance-colours';
 import type { BoxPart } from '#game/box-part';
-import { INK_FLAG } from './ink-flag';
-import { blob, blobParts, boxGeo, type Person, paintMat } from './models';
-import { BOX_PERSON, BodyPartName, partOf } from './person-body';
+import type { Person } from './models';
+import { fromDraft, ownBodyParts } from './own-body';
 
 const DENIM = '#3d5a85',
   CUFF = '#8fa9cc', // the jeans turned up
@@ -61,39 +59,8 @@ const LEG: BoxPart[] = [
   [0.21, 0.12, 0.3, 0, 0.06, 0.04, BLACK],
 ];
 
-// from the drafts' facing (+z) to the game's (-z), and from the ground to the part's pivot, which it swings about
-const turned = (boxes: readonly BoxPart[], pivotY: number): BoxPart[] =>
-  boxes.map(([sx, sy, sz, x, y, z, c]) => [sx, sy, sz, -x, y - pivotY, -z, c]);
-const pivotOf = (name: BodyPartName) => partOf(BOX_PERSON, name).pivot;
+/** Conny's boxes, facing -z, on the box person's pivots. */
+export const CONNY_BODY = fromDraft(BODY, ARM, LEG);
 
-/** Conny's boxes, facing -z: his body from the ground, an arm from its shoulder and a leg from its hip, on the box
- * person's pivots (BOX_PERSON). Both arms are the same boxes, and both legs. */
-export const CONNY_BODY = {
-  body: turned(BODY, 0),
-  arm: turned(ARM, pivotOf(BodyPartName.LEFT_ARM)[1]),
-  leg: turned(LEG, pivotOf(BodyPartName.LEFT_LEG)[1]),
-};
-
-/** Conny as the player's model: a body, and arms and legs that swing from the box person's pivots, as personParts gives
- * the box person. Built once, for the player only, so nothing here is cached. */
-export function connyParts(castsShadow: boolean): Person {
-  const mesh = (boxes: BoxPart[], name: BodyPartName | null, geo = boxGeo(boxes)) => {
-      const m = new THREE.Mesh(geo, paintMat);
-      if (name) m.position.set(...pivotOf(name));
-      m.castShadow = castsShadow;
-      return m;
-    },
-    legGeo = boxGeo(CONNY_BODY.leg),
-    armGeo = boxGeo(CONNY_BODY.arm);
-  const g = new THREE.Group() as Person,
-    body = mesh(CONNY_BODY.body, null),
-    legs = [BodyPartName.LEFT_LEG, BodyPartName.RIGHT_LEG].map(n => mesh(CONNY_BODY.leg, n, legGeo)),
-    arms = [BodyPartName.LEFT_ARM, BodyPartName.RIGHT_ARM].map(n => mesh(CONNY_BODY.arm, n, armGeo));
-  g.add(body, ...legs, ...arms);
-  g.body = body;
-  g.legs = legs;
-  g.arms = arms;
-  g.blob = blob(g, blobParts.personBlobM, blobParts.personBlobM);
-  g.userData[INK_FLAG] = true; // inked in the toon style, as personParts' people are
-  return g;
-}
+/** Conny as the player's model. */
+export const connyParts = (castsShadow: boolean): Person => ownBodyParts(CONNY_BODY, castsShadow);
