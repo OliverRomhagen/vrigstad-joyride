@@ -33,7 +33,7 @@ export interface HudDeps {
   places: readonly (Point & { kind: string })[];
   readonly stars: number;
   readonly pcar: unknown; // the player's car, which the minimap leaves out
-  readonly canChangeView: boolean; // the driver’s view is loaded and the player is in a car
+  readonly canChangeView: boolean; // the player is in a car with a seat to look from, where V and the View button switch to it
   readonly blink: boolean; // the police lights' phase, so the minimap blinks with them
   readonly kr: number; // in your wallet: the plate follows it, so nothing that spends has to redraw it
   readonly clock: Readonly<DayClock>; // the time of day, which the clock plate follows
@@ -139,6 +139,42 @@ export class Hud {
       el.ownerDocument.createElement('br'),
       'Insatt: ' + fmtKr(bought * TRISS_KR) + ' · Vunnit: ' + fmtKr(wonKr),
     );
+  }
+
+  /** Het potatis's plate while a round runs: everyone's name, the one holding the potato lit, the one you aim it at
+   * underlined, those who are out struck through. */
+  drawPotato(
+    names: readonly string[],
+    holder: number,
+    aimedAt: number,
+    aliveByPlayer: readonly boolean[],
+    playing: boolean,
+  ) {
+    const el = this.g.$('potato');
+    el.hidden = !playing;
+    if (!playing) return;
+    const doc = el.ownerDocument;
+    const row = doc.createElement('span');
+    row.className = 'who';
+    names.forEach((name, i) => {
+      const n = doc.createElement('span');
+      n.textContent = name;
+      // the look says who has it, who you aim at and who is out; the hidden words say it to a screen reader
+      const state = i === holder ? 'has' : i === aimedAt ? 'aim' : aliveByPlayer[i] ? '' : 'out';
+      if (state) {
+        n.className = state;
+        const said = doc.createElement('span');
+        said.className = 'sr';
+        said.textContent = state === 'has' ? ' (has it)' : state === 'aim' ? ' (aimed at)' : ' (out)';
+        n.append(said);
+      }
+      row.append(n);
+    });
+    const head = doc.createElement('b');
+    head.textContent = 'Het potatis';
+    const stay = doc.createElement('small');
+    stay.textContent = 'Stay at the kiosk';
+    el.replaceChildren(head, row, stay);
   }
 
   /** The title card (Gripen!, Däckad!); it replaces any line from the same moment. The caller times it. */

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { makeRnd } from '#world/random';
 import { SHOWROOM_LAYER } from './camera-rig';
-import { smokeTexture } from './car-damage';
+import { smokeTexture } from './puffs';
 
 const ROOM_R_M = 15, // takes in the camera, which stands 7 m off a Volvo 240 about 10 m off the tractor, and at most 11.2 m (camera-rig.ts)
   ROOM_H_M = 7,
