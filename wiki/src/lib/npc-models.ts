@@ -4,9 +4,9 @@ import type { Object3D } from 'three';
 
 export const NPC_MODELS: Record<string, () => Promise<Object3D>> = {
   'plat-pelle': () => import('#game/render/skroten').then(m => m.platPelle()),
-  // the black cat with a white bib, the one coat with a chest and muzzle of its own
+  // the calico, the coat with the most to see
   cat: () =>
-    Promise.all([import('#game/cats'), import('#game/render/cat-meshes'), import('#game/render/models')]).then(
-      ([{ CAT_COLS }, { catMesh }, models]) => catMesh(CAT_COLS.find(c => c.length === 3) ?? CAT_COLS[0], models),
+    Promise.all([import('#game/cat-coats'), import('#game/render/cat-meshes'), import('#game/render/models')]).then(
+      ([{ CAT_COATS }, { catMesh }, models]) => catMesh(CAT_COATS.find(c => c.id === 'calico') ?? CAT_COATS[0], models),
     ),
 };
