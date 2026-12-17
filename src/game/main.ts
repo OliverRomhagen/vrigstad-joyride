@@ -882,7 +882,7 @@ if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/sh
 let conny: ConnyLab | null = null;
 if (lab.on('conny')) Promise.all([import('./conny-lab'), import('./render/conny-fx')]).then(([m, fx]) => {
   conny = new m.ConnyLab({ player, get busy() { return game.inCar || !!places.inside; }, doc: document, hearts: $('hp'), fx: new fx.ConnyFx({ scene, calmMotion }), groundAt,
-    stare: (o, r, s) => crowd.stare(o, r, s), scareCat: o => { const k = colony.owned; if (k && Math.hypot(k.x - o.x, k.z - o.z) < m.CAT_SCARE_M) colony.scare(o); } });
+    stare: (o, r, s) => crowd.stare(o, r, s), scareCat: o => { const k = colony.owned; if (k && Math.hypot(k.x - o.x, k.z - o.z) < m.CAT_SCARE_M) colony.scare(o); }, shake });
   loop.addFrameUpdate(() => conny?.draw(loop.drawnS));
 }).catch(err => console.warn('Lab: conny failed', err));
 // the WebGPU renderer: the sky's and the water's TSL ports in, and what can't be drawn yet out, before the first frame

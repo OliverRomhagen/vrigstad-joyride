@@ -6,6 +6,7 @@ import { HOP, type HopStep, type PlayerState } from './player';
 import type { ConnyFx } from './render/conny-fx';
 import { CONNY, canSlam, newConny, type Slam, settleConny, stepConny } from './sim/conny';
 
+const SLAM_SHAKE = 10; // as a light knock in a car: about 0.15 m
 const PEOPLE_LOOK_M = 12, // people this near a slam stop and look at him
   PEOPLE_LOOK_S = 2.5; // for this long
 const METER_STEP = 0.01; // the meter is redrawn only once it moves this much
@@ -33,6 +34,8 @@ export interface ConnyLabDeps {
   stare(o: Point, r: number, s: number): void;
   /** frightens your cat, if it's near o */
   scareCat(o: Point): void;
+  /** jolts the camera as a crash of this much car damage would; nothing with less motion asked for */
+  shake(dmg: number): void;
 }
 
 /** Conny's moves, as the page sees them. */
@@ -122,5 +125,6 @@ export class ConnyLab {
     this.g.fx.slam(slam.x, this.g.groundAt(slam.x, slam.z) + p.floor, slam.z, slam.r);
     this.g.stare(slam, PEOPLE_LOOK_M, PEOPLE_LOOK_S);
     this.g.scareCat(slam);
+    this.g.shake(SLAM_SHAKE);
   }
 }
