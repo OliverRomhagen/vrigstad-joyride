@@ -15,6 +15,14 @@ function hatch() {
 }
 
 describe("the kiosk's secret back hatch", () => {
+  it('counts the knocks that land, for their sound, and not the ones refused', () => {
+    const { h } = hatch();
+    expect(h.knocks).toBe(0);
+    h.knock();
+    h.knock(); // once is enough: refused
+    expect(h.knocks).toBe(1);
+  });
+
   it('opens a moment after you knock on her night side, slowly, and then you can talk through it', () => {
     const { h, run } = hatch();
     expect(h.canKnock).toBe(true);

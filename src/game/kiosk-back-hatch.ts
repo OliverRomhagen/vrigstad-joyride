@@ -27,12 +27,18 @@ export class KioskBackHatch {
   private knocked = false; // since the last time she shut it
   private waitS = 0; // until she comes to the hatch
   private up = 0;
+  private knockCount = 0;
 
   constructor(private readonly g: KioskBackHatchDeps) {}
 
   /** How far up the hatch is: 0 shut, 1 open. */
   get open() {
     return this.up;
+  }
+
+  /** How many times you have knocked since the page opened: a sound plays on each new one. */
+  get knocks() {
+    return this.knockCount;
   }
 
   /** You stand at the back wall on her night side, and haven't knocked yet. */
@@ -49,6 +55,7 @@ export class KioskBackHatch {
   knock() {
     if (!this.canKnock) return false;
     this.knocked = true;
+    this.knockCount++;
     this.waitS = ANSWER_S;
     return true;
   }
