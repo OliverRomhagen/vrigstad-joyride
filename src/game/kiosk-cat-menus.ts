@@ -3,6 +3,7 @@
 import { CAT_TREAT, type Cat, type CatColony, canTend, treatsOf } from './cats';
 import { brokeLine, fmtKr, KORV_KR, pay, RULLE_KR, TREAT_BAG, TREATS_KR, TRISS_KR, type Wallet } from './economy';
 import { type Health, HP_MAX, heal, KORV_HP, RULLE_HP } from './health';
+import { POTATO } from './hot-potato';
 import type { MenuItem } from './pets';
 import type { Place } from './places';
 import { give, type Items, roomFor } from './sim/inventory';
@@ -27,6 +28,7 @@ export interface KioskCatMenusDeps {
   esc(t: string): string; // escapes a name for the menu's HTML
   toast(msg: string, secs?: number): void;
   scratch(): void; // a trisslott
+  potato(): void; // a round of het potatis
   wallet: Wallet;
   nearPlace(): Place | null;
   showHeart(k: Cat): void;
@@ -45,12 +47,13 @@ export class KioskCatMenus {
 
   // the kiosk's one lucka, on the menu plate
   openKiosk = () => {
-    const { openMenu, toast, scratch, nearPlace } = this.g;
+    const { openMenu, toast, scratch, potato, nearPlace } = this.g;
     openMenu(
       'kiosk',
       '”Va ska dä va?”',
       [
         ['triss', 'Trisslott <small>' + fmtKr(TRISS_KR) + '</small>'],
+        ['potato', 'Het potatis <small>' + fmtKr(POTATO.FEE_KR) + ' · vinst ' + fmtKr(POTATO.PRIZE_KR) + '</small>'],
         ['treats', 'Kattgodis (' + TREAT_BAG + ' st) <small>' + fmtKr(TREATS_KR) + '</small>'],
         ['korv', 'Korv me brö <small>' + fmtKr(KORV_KR) + ' · +' + KORV_HP + ' health</small>'],
         ['vego', 'Vegokorv me brö <small>' + fmtKr(KORV_KR) + '</small>'],
@@ -59,6 +62,7 @@ export class KioskCatMenus {
       ],
       k => {
         if (k === 'triss') scratch();
+        else if (k === 'potato') potato();
         else if (k === 'treats') this.buyTreats();
         else if (k === 'korv')
           this.eat(KORV_HP, KORV_KR, '”En korv me brö, tack.”', '”Varsågod. Senap å ketchup ä på disken.”');
