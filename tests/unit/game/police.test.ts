@@ -200,6 +200,18 @@ describe('Wanted', () => {
   });
 
   // the car starts 40 m behind a target that moves straight away from it at `speed` (m/s)
+  it('waits under you while you are up on a roof, and catches you once you come down', () => {
+    const { w, world } = wanted();
+    w.addStar();
+    w.update(0.01, target, 0);
+    w.police[0].x = 5;
+    for (let t = 0; t < 5; t += 0.01) w.update(0.01, target, 0, true, true);
+    expect(world.caught).toBe(0);
+    expect(w.bust).toBe(0);
+    for (let t = 0; t < 2 && world.caught === 0; t += 0.01) w.update(0.01, target, 0, true);
+    expect(world.caught).toBe(1);
+  });
+
   for (const [name, speed] of [
     ['walks', 4.6],
     ['runs', 8],
