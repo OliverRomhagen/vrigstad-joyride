@@ -613,7 +613,7 @@ let soldFrom: Car | null = null;
 const replacedBy = new WeakMap<Car, Car>();
 const skroten = new Skroten({ game, player, get stars() { return wanted.stars; }, get isOpen() { return skrotenOpen(); }, openMenu, toast, atSkroten, liftAt: yard.workshop?.bay ?? null,
   modelId: c => vehicleVisuals.definition(meshed(c))?.id, carName, wallet,
-  sellCar: c => { colony.hopOffCar(meshed(c)); actions.getOut(); soldFrom = game.lastCar; game.lastCar = null; removeCar(c); const nc = fleet.replaceSold(c, player); if (nc) replacedBy.set(c, nc); },
+  sellCar: c => { colony.hopOffCar(meshed(c)); actions.getOut(); soldFrom = game.lastCar; game.lastCar = null; removeCar(c); const nc = fleet.replaceSold(c, player); if (nc && lab.on('multiplayer')) replacedBy.set(c, nc); },
   openGarage: c => { if (garage.open(c)) flakeWarmer.warm(c.type, meshed(c).mesh); } });   // warmed on opening, so the first special paint tried on doesn't stall
 // its gate, shut outside its hours (src/game/skroten-gate.ts)
 const skrotenGate = new SkrotenGate({ get isOpen() { return skrotenOpen(); }, you: player, cars, inYard: (x, z) => inYard(yard, x, z) });
@@ -920,7 +920,7 @@ if (lab.on('multiplayer')) { const seeded = cars.filter(c => c.mode === CarMode.
   import('./net/start').then(m => m.startMultiplayer({ stage: $('stage'), game, player, inside: () => !!places.inside, cars, seeded, seededAt, replacementOf: c => replacedBy.get(c) ?? null, canSell: (x, z) => !!places.skrotenAt(x, z),   // the place only: each player's clock is their own until the room shares one (#1307), so the hours are the seller's to check
     remotes: { scene, groundAt, makePerson: () => personParts('#58c4dd', '#3a3f45') },
     modelOf: c => vehicleVisuals.definition(meshed(c))?.id ?? null, knownPaint: (type, color) => type + color in geoCache,
-    addCar: (look, x, z, h) => { const model = vehicleDefinition(look.model)?.id; return fleet.add(carMeshes.attach(newCar(look.type, x, z, h, CarMode.IDLE, specFor(look.type, vehicleDefinition(model ?? null)), look.color), model), { replaced: false }); },
+    addCar: (look, x, z, h) => { const model = vehicleDefinition(look.model)?.id; return fleet.add(carMeshes.attach(newCar(look.type, x, z, h, CarMode.IDLE, specFor(look.type, vehicleDefinition(model ?? null)), look.color), model), { replaceWhenGone: false }); },
     removeCar: c => { colony.hopOffCar(meshed(c)); removeCar(c); }, placeCar: c => placeCar(meshed(c)), getOut: () => { if (!commands.execute('exit', 'input').ok) actions.getOut(); }, toast }))   // the exit command, so its hooks run; when it refuses (too fast, a menu open, as the pause menu is whenever the tab is hidden) out all the same: someone else has the car now
     .then(started => { net = started; }).catch(err => console.warn('Lab: multiplayer failed', err)); }
 
