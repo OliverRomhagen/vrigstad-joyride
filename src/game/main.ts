@@ -791,7 +791,6 @@ registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(da
 
 // ---------- the menu: Esc or the Menu button stops the game and shows its tabs (src/game/pause-menu.ts, #1471) ----------
 const pause = new PauseMenu({ root: $('pause'), resumeEl: $('resume'), tabsEl: $('menu-tabs'), panelsEl: $('menu-panels'), titleEl: $('menu-title'), subtitleEl: $('menu-subtitle'), canvas, behind: [$('ui'), $('kmenu')], game, get input() { return input; }, panels, storage: () => localStorage });
-// Play: Resume, back to Torget, and the counts that left the HUD; on touch the Pets plate too, closing the menu as it opens the pets
 // Play: where you are and how you stand in its header line, this run's counts, and where you can go
 pause.addTab({ id: MenuTab.PLAY, title: 'Play', icon: PlayIcon,
   subtitle: () => [hud.street, hud.clockLabel, wanted.stars ? `Wanted, ${wanted.stars} ${wanted.stars === 1 ? 'star' : 'stars'}` : 'Not wanted'].join(' · '),
