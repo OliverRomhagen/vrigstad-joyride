@@ -1,86 +1,83 @@
-# Powers: a character is a body and the powers it carries
+# Powers as items: what you wear decides how you move
 
-A plan to discuss, nothing decided. It takes the idea in [builds.md](builds.md), that cars and weapons are a base and parts, all plain data, and applies it to the characters' own ways of moving: Conny's farts and EPA-lillebror's sneakers, and Kaparen's hook later. Disagree, add, or cross out, in a PR.
+A plan to discuss, nothing decided. It takes the idea in [builds.md](builds.md), that cars and weapons are a base and parts, all plain data, and applies it to the characters' own ways of moving: Conny's farts, EPA-lillebror's sneakers, Kaparen's invisibility. Disagree, add, or cross out, in a PR.
+
+An earlier draft made these powers on the character, with points to spread over them. This one makes them items you wear: a power is something you have, not something you are.
 
 ## The idea
 
-- **A power is a domain's moves, as data.** Conny's whole way through the air is already one object of numbers (`CONNY` in `src/game/sim/conny.ts`, in the stack under [#1547 "feat(player): leave an EPA-lillebror afterimage the police chase"](https://github.com/OliverRomhagen/vrigstad-joyride/pull/1547)) and a few rules. That object *is* the power Luft.
-- **A character is a body and points spread over the powers.** The body is the look (a plan of parts, [#1043 "Build your own character in a creator worth getting lost in"](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1043)); the points say how much of you goes into each power.
-- **The drafted characters are default builds**, as tiers are for weapons: Conny is all in on Luft, lillebror all in on Fart. Your own character can copy one, or mix.
-- **All in is a choice you feel.** Each power's last move comes only with everything in it. A specialist has that move and a taste of a second power; a hybrid gives it up for more of both.
+- **A power comes from an item.** A rocket strapped to Conny's back, EPA-lillebror's sneakers, Kaparen's cloaking bracelet. Each item is a part, as a gun's barrel is: plain data, made by a maker, with its moves and its numbers.
+- **An item sits in a slot on the body**: back, feet, wrist or shoulder, one item each. What you wear is what you can do.
+- **Any body wears any item.** The body is the look ([#1043 "Build your own character in a creator worth getting lost in"](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1043)); the items are the powers. The box person in a rocket and sneakers is a character the game allows.
+- **The drafted characters come with a kit**: the gear they start in, as a weapon's default build is the parts it starts with. Conny's kit is the rocket, lillebror's the sneakers, Kaparen's the bracelet. Each also has one trait of their own that changes how their gear works for them, so a character is never only their gear: Conny's gut makes the rocket's gas last longer, and lillebror, small, is harder for the police to spot.
+- **Going all in is upgrading one item.** An item has tiers, and each tier adds a move: the sneakers burst, then run up walls, then leave an afterimage. The last tier is the one worth saving up for.
 
-The touchstone is DC Universe Online's way of building a hero: a way to move, a power set, and points spent along trees, with more points than one tree takes, so two heroes with the same powers still play differently. The other is [Odens öga](https://www.mobygames.com/game/58874/odens-oga/) (BigBite Interactive and Decam, with SVT, 1999), the computer game of SVT's Jupiter: comic Vikings after Odin's stolen eye, one who flies by farting, one on a magic carpet, one with a snake that spits. Conny's farts are already its closest cousin here. What to take from it is the comedy of a hero's way of moving being their whole character.
+Why items rather than powers on the character:
 
-## The powers
+- **One system, not two.** Cars and weapons are built from parts already; a bracelet is one more part, with a maker, a slot and a look, and the same garage, workshop and inventory. Where builds.md's parts set or multiply numbers, an item mostly adds moves: its tier says which, and its numbers sit in the tunables registry.
+- **You see what someone can do.** A rocket on a back says "flies" before it flies: the tell the hero battle asks of every move, and room for the makers' look (`art-director`).
+- **Getting a power is play**, not points: you buy it, find it, win it or steal it.
+- **Slots answer the hard questions**: how many powers at once (one per slot), and which button does what (each slot owns its own).
 
-Two exist, each in its own lab, and can be tried together in `?lab=powers` ([#1599 "feat(player): give the box person any build of powers in a lab"](https://github.com/OliverRomhagen/vrigstad-joyride/pull/1599)).
+The touchstones: DC Universe Online's hero building, where gear and powers mix, and [Odens öga](https://www.mobygames.com/game/58874/odens-oga/) (BigBite Interactive and Decam, with SVT, 1999), the computer game of SVT's Jupiter, where each comic Viking flies their own way: farting, on a magic carpet. What to take from it is the comedy of a hero's way of moving being their whole character.
 
-| Power | Default build | Moves, in the order they unlock | The last move, all in |
-|---|---|---|---|
-| **Luft** (air) | Conny ([#1527 "Play as Conny with ?lab=conny, who farts to boost, hover and slam"](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1527)) | a boost in the air, a hover | the slam: gas rings and dizzy stars |
-| **Fart** (speed: the pun with Conny's farts is a bonus) | EPA-lillebror ([#1538 "Play as EPA-lillebror with ?lab=lillebror, whose sneakers burst fast"](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1538)) | a burst, the wall run | the afterimage the police chase |
+## The items
 
-### Powers to come
+The first three are in the powers lab ([#1599 "feat(player): give the box person any build of powers in a lab"](https://github.com/OliverRomhagen/vrigstad-joyride/pull/1599)), as powers for now. Names are working names, for the `writer` agent.
 
-Each from a character or a draft we already have, and each about more than getting around:
+| Item | Slot | Maker | Tier 1 | Tier 2 | Tier 3, all in |
+|---|---|---|---|---|---|
+| **Raketen**, a rocket on the back | back | Raggarna | a boost in the air | a hover | the slam: gas rings and dizzy stars |
+| **Dojorna**, the sneakers | feet | EPA-gänget | a burst of speed | the wall run | the afterimage the police chase |
+| **Armbandet**, the cloaking bracelet | wrist | Kaparen's crew | quiet steps | the vanish comes back twice as fast | invisibility, with its shimmer |
 
-| Power | From | Moves, in order | The last move, all in |
-|---|---|---|---|
-| **Smyg** (stealth) | Kaparen ([#1484 "Play as Kaparen, the pirate sniper, with ?lab=kaparen"](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1484)) | quiet steps, his hook pulling you up onto a roof or a car | **invisibility**: for a few seconds nobody sees you, so the police lose sight on the spot and the 18 s evade starts at once |
-| **Dans** | Freddie För Tusan, and the weapons' dance, the players' favourite effect | a song that makes people near you dance, then the police too | *Sista dansen*, from the hero battle: everyone around you dances |
-| **Kraft** (strength) | Wagge and the raggare | a burp that shoves people back, carrying and throwing a bin or a person | tipping a car over |
-| **Kompis** (a companion) | Kaparen's crow, and the spitting snake in Odens öga | a creature that scouts or steals for you | it spits and blinds |
+The rocket keeps Conny's joke: it runs on what he ate, so its puffs are still gas, green and gross.
 
-Invisibility needs a gentle tell, so a player can still be found: a shimmer and footprints in gravel, say. Dans's natural button is Use on the ground, which is already E (get in a car, buy at the kiosk): the first real clash between a power and the game's own buttons, to settle before it is built.
+More items wait for their slot and button to be decided (Open, below): Kaparen's hook, a radio on the shoulder that makes people dance (Freddie För Tusan's), gloves to shove and throw (Wagge's), and a companion that scouts or spits (Kaparen's crow, the snake in Odens öga).
 
-The hop is the body's, not a power's: every character jumps, and a power only changes how high (Luft's lower gravity).
+## Slots and buttons
 
-## Points
+On foot the player has Jump (the Brake button on a phone) and Use. Each slot owns its buttons, by situation, so two items can never claim the same one:
 
-- **More points than one power holds**: say 15 to place, and at most 10 in one power. All in is 10 and 5: one last move, and the first move of a second power. A 7 and 8 split has the first two moves of both, and neither last move.
-- **Moves unlock at levels 3, 6 and 10.** Which levels is for the `systems-designer` agent.
-- **The numbers move in steps, with the moves**, not a little with every point: a point you can't feel is a point wasted. At level 10 they are today's numbers (Conny's 12 m/s² gravity is Luft at 10), so today's characters stay exactly as they are.
-- **Points come from using a power** (you get better at flying by flying), and **move only at a safehouse**: a choice you can undo anywhere, for free, isn't a choice. To be decided before the points are built, as it is what makes this part of the game rather than a menu.
+| Slot | Owns |
+|---|---|
+| back | Jump in the air, Use in the air |
+| feet | Jump while running, which bursts instead of hopping; a second Jump during the burst hops, so the rocket can take off from a run |
+| wrist | a button of its own: Z, and a touch button on foot |
+| shoulder | to be decided |
 
-```mermaid
-flowchart LR
-  body[Body: the look] --> char
-  points[Points per power] --> resolve
-  powers[Powers: moves, their levels, and their numbers at each step] --> resolve
-  caps[Caps, in the tunables registry] --> resolve
-  resolve[One rule] --> moves[The moves the player has, and their numbers] --> char[A character]
-```
+Use on the ground is already the game's own: get in a car, buy at the kiosk. The radio would want it, so the shoulder needs its button decided before anything is built for it. Kaparen's hook would be a wrist item, competing with the bracelet: a choice you make, as a slot is meant to give. A phone fits three buttons beside the joystick (Jump, Use and one more), so a fourth slot with a button of its own needs a way to share that third place.
 
-This is the same rule as builds.md: each number belongs to one power, which sets it, and it is capped.
+## Getting items, and losing them
 
-## Buttons
-
-On foot the player has Jump (the Brake button on a phone) and Use, so powers share them, by situation:
-
-- **Each move claims one button in one situation**: Luft has Jump in the air and Use in the air; Fart has Jump while running, which then bursts instead of hopping (as lillebror does today). Those don't collide, which is why Conny and lillebror could already be one character.
-- **When two powers claim the same one, the one with more points takes it**, and on a tie, the one you picked as your main. It is builds.md's "each characteristic belongs to one slot", for buttons.
-- **Where you place points shows what each button will do**, so moving one point never changes a button without your seeing it.
+- **Bought, found, won and stolen.** The kiosk's night sale, Skroten, a trisslott's top prize, an item left on a roof for whoever can reach it. Prices are for the `economy-designer` agent.
+- **Upgraded by a maker**, as Plåt-Pelle upgrades a car: the next tier costs money and a part.
+- **Items live in the one inventory** ([#713](https://github.com/OliverRomhagen/vrigstad-joyride/issues/713)), so they save.
+- **Caught by the police, you never lose an item.** A tier-3 item is hours of saving, and getting caught is common: losing it would make players stop, not play more carefully. The police take money instead, or knock an item down a tier for a while.
 
 ## Hero battle
 
-The hero battle ([#1114 "Pick a gang hero and fight in teams, each gang a role"](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1114), plan in [hero-battle.md](hero-battle.md)) has fixed kits and no unlocks, and its lillebror and Conny aren't these: lillebror has a BMX and the Basbazookan, and Conny is half of the tank Tvåvåningsraggarn. So the battle keeps its fixed kits, which keeps it balanced, and points are for the open world. What the two share is the format: a power's moves are written in the battle's columns (wind-up, duration and cooldown, a tell, a counter), so a kit can later take a power's move as it is.
+The hero battle ([#1114 "Pick a gang hero and fight in teams, each gang a role"](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1114), plan in [hero-battle.md](hero-battle.md)) keeps its fixed kits, which keeps it balanced. With items, a hero's kit is a body and fixed gear, written in the battle's columns (wind-up, duration and cooldown, a tell, a counter), so an item's move can join a kit as it is.
 
-## What is already open, and what isn't
+## What the lab has, and what changes
 
-The code is heading this way: each character's numbers are one plain-data object in the tunables registry, and their rules are pure functions. Three things still weld a character to one power:
+The lab already holds most of this: each power's moves are plain data, gated by level, on any body, and the first two can't step on each other. Moving it to items keeps the moves and changes how you get them:
 
-- **One set of moves at a time.** The player takes `conny?.moves ?? lillebror?.moves` (`src/game/main.ts`, in the stack), so with both labs on, Conny wins and lillebror's lab doesn't load.
-- **The body and the moves are chosen together.** Turning on `?lab=conny` both dresses you as Conny and gives you his moves; the character creator can't give the box person his farts.
-- **The registry's keys name characters**, `character.conny.*`. Once powers are separate, they'd be `power.luft.*`. Links with `?tune=` use these keys, so the rename is cheapest before anyone shares one.
+- **A power becomes an item**, and its three gates become tiers: the lab already unlocks moves at levels 3, 6 and 10 and nothing in between, so those are tiers 1, 2 and 3. `?lab=powers&wear=raketen:3,dojorna:1` replaces `powers=luft:10,fart:5`. The moves and their effects stay as they are.
+- **The tunables follow**: `item.raketen.*` in place of `power.luft.*`.
+- **The look is new**: an item is drawn on the body that wears it, built from the same data, as a weapon is from its parts. Lillebror's and Conny's bodies draw theirs already, as part of the body; they'd move to the item.
 
 ## A way in, in steps
 
-1. **Leave it open**, with no change for players: moves become a list the player steps through, chosen separately from the body, and the keys move to `power.*`. A `refactor` PR on the character stack, once it has merged.
-2. **Try it:** a lab that puts powers on any body at set levels, `?lab=powers&powers=luft:10,fart:5`, with the levels and steps above and a console command to change them (`powers luft:7 fart:8`), like `tune`. Play 10 and 5 against 7 and 8: whether the split is fun is the plan's real claim.
-3. **Points in the game:** earned by use, moved at a safehouse, and set in the character creator.
+1. **The lab moves to items**: `wear=` in place of `powers=`, tiers in place of levels, and each slot's buttons as above. Play the rocket against the sneakers, and both against one item at tier 3.
+2. **Items on the body**: each item drawn where it's worn, by its maker, on any body.
+3. **Items in the game**: in the inventory, sold and found, upgraded by a maker.
 
 ## Open
 
-- How many points in all, and how fast they come: is 10 in one power reachable in an evening, or the end of a long road?
-- Are a power's numbers the same for every body, or does a body (a heavy raggare, a small kid) shift them?
-- Which power comes next, and how a power gets a button already taken on the ground (Dans).
+- How many slots, and which: back, feet, wrist and shoulder, or fewer to start? A phone fits one more button beside Jump and Use, so only one slot can have a button of its own at a time.
+- A maker's full set (Raggarna's rocket, belt and boots): does it give something on top, or is upgrading one item enough?
+- Does a character's own trait ever grow, or is everything that grows an item?
+- Can you take an item off and put another on anywhere, or only at a safehouse?
+- When the police catch you: money, or an item down a tier for a while?
+- The bracelet's quiet steps: what do the police and the people hear less of?
