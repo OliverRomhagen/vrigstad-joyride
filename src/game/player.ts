@@ -16,8 +16,6 @@ const MOVE_MIN = 0.08; // keys or stick below this much don't move you
 const TURN_K = 12; // how fast you turn to face where you walk (1/s)
 const STRIDE_K = 2.1,
   IDLE_PHASE_K = 0.8; // walk cycle phase per metre; standing still keeps this share of it each frame
-const JUMP_V_MS = 5.2, // m/s up at take-off, m/s² down: a hop about 0.85 m high that lasts 0.65 s
-  GRAVITY_MS2 = 16;
 // Standing on cars (#451): the hop alone tops out at 0.85 m, under a bonnet; you reach a car's top by pulling yourself up
 const MANTLE_M = 0.75, // in the air, a car's top this far above your feet is in reach: a roof from the ground at the hop's top, a cab from a bonnet
   CLIMB_MS = 5, // how fast you pull yourself up (m/s)
@@ -155,24 +153,40 @@ export function walk(
 }
 
 /**
- * Jumping and falling onto `p.floor` (standOn sets it): `jump` takes off when you stand on it, and a floor above your feet
- * pulls you up to it. Exact for constant gravity, so the hop is the same at any frame rate.
+ * How a hop goes this step: the speed you take off at (m/s), the pull down (m/s², below 0 a push up, as a hover's), and
+ * whether you catch a roof's edge on the way past it (not in a slam's fall).
  */
-export function hop(p: PlayerState, dt: number, jump: boolean) {
+export interface HopStep {
+  jumpMs: number;
+  gravityMs2: number;
+  grabsEdges: boolean;
+}
+/**
+ * The box person's hop, in the tunables registry as `character.box-person.*` (sim/character-tunables.ts): a hop about
+ * 0.85 m high that lasts 0.65 s. A character with moves of their own (sim/conny.ts) gives hop() theirs, step by step.
+ */
+export const HOP = { jumpMs: 5.2, gravityMs2: 16, grabsEdges: true } satisfies HopStep;
+
+/**
+ * Jumping and falling onto `p.floor` (standOn sets it): `jump` takes off when you stand on it, and a floor above your feet
+ * pulls you up to it. Exact for gravity that holds through the step, so the hop is the same at any frame rate.
+ */
+export function hop(p: PlayerState, dt: number, jump: boolean, how: Readonly<HopStep> = HOP) {
   if (p.y < p.floor) {
     p.y = Math.min(p.floor, p.y + CLIMB_MS * dt); // pulling yourself up onto a car
     p.vy = 0;
     return;
   }
-  if (p.y === p.floor && jump) p.vy = JUMP_V_MS;
+  if (p.y === p.floor && jump) p.vy = how.jumpMs;
   if (p.y > p.floor || p.vy > 0) {
     const fromY = p.y,
-      fromVy = p.vy;
-    p.y += (p.vy - (GRAVITY_MS2 * dt) / 2) * dt;
-    p.vy -= GRAVITY_MS2 * dt;
+      fromVy = p.vy,
+      g = how.gravityMs2;
+    p.y += (p.vy - (g * dt) / 2) * dt;
+    p.vy -= g * dt;
     if (p.y <= p.floor) {
       // the speed you hit it at, exactly, wherever in the step that was: what the footsteps' thump is weighed by
-      p.landedMs = -Math.sqrt(fromVy ** 2 + 2 * GRAVITY_MS2 * Math.max(0, fromY - p.floor));
+      p.landedMs = -Math.sqrt(Math.max(0, fromVy ** 2 + 2 * g * Math.max(0, fromY - p.floor)));
       p.y = p.floor;
       p.vy = 0;
     }

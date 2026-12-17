@@ -1,0 +1,126 @@
+// ?lab=conny (#1527): you play Conny's moves, the raggare from Moheda's farts as thrust. Jump in the air boosts him, Jump
+// held there hovers, and Use (E) in the air slams him down. A gas meter shows under the hearts while it isn't full.
+// The rules are sim/conny.ts; this wires them to the loop, E, the meter, the effects and what a slam scares.
+// The box person still plays him: his own body is a follow-up.
+import { HOP, type HopStep, type PlayerState } from './player';
+import type { ConnyFx } from './render/conny-fx';
+import { CONNY, canSlam, newConny, type Slam, settleConny, stepConny } from './sim/conny';
+
+const PEOPLE_LOOK_M = 12, // people this near a slam stop and look at him
+  PEOPLE_LOOK_S = 2.5; // for this long
+const METER_STEP = 0.01; // the meter is redrawn only once it moves this much
+/** a step that moves him further than this was no move of his own, but a respawn or getting out of a car (m) */
+const MOVED_M = 5;
+/** your cat this near a slam takes fright (m) */
+export const CAT_SCARE_M = 12;
+
+interface Point {
+  x: number;
+  z: number;
+}
+
+/** What Conny's lab reads and calls. */
+export interface ConnyLabDeps {
+  player: PlayerState;
+  /** whether you're in a car or a house, where E does what it always does */
+  readonly busy: boolean;
+  doc: Document;
+  /** the hearts: the gas meter goes under them */
+  hearts: HTMLElement;
+  fx: ConnyFx;
+  groundAt(x: number, z: number): number;
+  /** everyone within r m of o stops and stares at him */
+  stare(o: Point, r: number, s: number): void;
+  /** frightens your cat, if it's near o */
+  scareCat(o: Point): void;
+}
+
+/** Conny's moves, as the page sees them. */
+export class ConnyLab {
+  readonly state = newConny();
+  private readonly how: HopStep = { ...HOP };
+  private readonly landed: Slam = { x: 0, z: 0, r: 0 };
+  private boostsDrawn = 0;
+  private slams = 0;
+  private readonly meter: HTMLElement;
+  private readonly fill: HTMLElement;
+  private meterShown = -1;
+  private drawnS = -1;
+  private readonly was = { x: 0, z: 0 };
+
+  constructor(private readonly g: ConnyLabDeps) {
+    const style = g.doc.createElement('style');
+    // a thin bar, see-through, that fades out once full: quicker going than coming, and with less motion asked for, at once
+    style.textContent = `.conny-gas{width:96px;height:5px;border-radius:3px;background:rgb(0 0 0/.28);overflow:hidden;opacity:1}
+.conny-gas.full{opacity:0}
+.conny-gas>i{display:block;height:100%;background:#7d8a2e;transform-origin:left}
+@media (prefers-reduced-motion:no-preference){.conny-gas{transition:opacity .25s ease-out}.conny-gas.full{transition-duration:.15s}}`;
+    g.doc.head.append(style);
+    this.meter = g.doc.createElement('div');
+    this.meter.className = 'conny-gas full';
+    this.meter.setAttribute('role', 'meter');
+    this.meter.setAttribute('aria-label', 'Gas');
+    this.meter.setAttribute('aria-valuemin', '0');
+    this.meter.setAttribute('aria-valuemax', '100');
+    this.meter.setAttribute('aria-hidden', 'true');
+    this.fill = g.doc.createElement('i');
+    this.meter.append(this.fill);
+    g.hearts.after(this.meter);
+  }
+
+  /** The loop's footMoves: steps his moves and gives hop() this step's numbers. */
+  moves = (p: PlayerState, dt: number, jump: boolean, jumpHeld: boolean, standing: boolean): Readonly<HopStep> => {
+    // put somewhere else since his last step (R back to Torget, out of a car): a slam under way doesn't land there
+    if (Math.hypot(p.x - this.was.x, p.z - this.was.z) > MOVED_M) settleConny(this.state);
+    this.was.x = p.x;
+    this.was.z = p.z;
+    const slam = stepConny(this.state, p, dt, { jump, jumpHeld, standing }, this.how, this.landed);
+    if (slam) this.landedSlam(slam, p);
+    if (this.state.boosts !== this.boostsDrawn) {
+      this.boostsDrawn = this.state.boosts;
+      this.g.fx.boost(p.x, this.g.groundAt(p.x, p.z) + p.y, p.z);
+    }
+    return this.how;
+  };
+
+  /** E or the Use button: in the air, a slam instead of what E does. True when it took the press. */
+  slam = () => {
+    if (this.g.busy) return false;
+    if (this.state.slamming) return true; // mid-slam, E is his: no getting into a car on the way down
+    if (!canSlam(this.state, this.g.player)) return false;
+    this.state.slamQ = true;
+    return true;
+  };
+
+  /** Each frame, at `nowS`, the game's time as drawn: the slam's ring, the meter and the effects, which stand still while paused. */
+  draw(nowS: number) {
+    const dt = this.drawnS < 0 ? 0 : Math.max(0, nowS - this.drawnS),
+      { player: p, fx } = this.g;
+    this.drawnS = nowS;
+    if (this.state.slamming && !this.g.busy) fx.aim(p.x, this.g.groundAt(p.x, p.z) + p.floor, p.z, CONNY.SLAM_R_M);
+    else fx.aim(null);
+    fx.update(dt);
+    const gas = this.state.gas;
+    // drawn as it moves, and once more as it fills: a meter that fills slowly ends a step short of full otherwise
+    if (Math.abs(gas - this.meterShown) < METER_STEP && (gas < 1 || this.meterShown >= 1)) return;
+    this.meterShown = gas;
+    const full = gas >= 1;
+    this.meter.classList.toggle('full', full);
+    this.meter.setAttribute('aria-hidden', String(full)); // a full meter is gone for a screen reader too
+    this.meter.setAttribute('aria-valuenow', String(Math.round(gas * 100)));
+    this.fill.style.transform = `scaleX(${gas})`;
+  }
+
+  /** For the test hook: the meter, what he's doing and how many boosts and slams. */
+  get report() {
+    const s = this.state;
+    return { gas: s.gas, hovering: s.hovering, slamming: s.slamming, boosts: s.boosts, slams: this.slams };
+  }
+
+  private landedSlam(slam: Slam, p: PlayerState) {
+    this.slams++;
+    this.g.fx.slam(slam.x, this.g.groundAt(slam.x, slam.z) + p.floor, slam.z, slam.r);
+    this.g.stare(slam, PEOPLE_LOOK_M, PEOPLE_LOOK_S);
+    this.g.scareCat(slam);
+  }
+}
