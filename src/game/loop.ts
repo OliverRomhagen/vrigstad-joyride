@@ -500,7 +500,7 @@ export class GameLoop {
       m.blob.rotation.x = -pose.lean;
       const standY = g.groundAt(at.x, at.z) - (this.wetNow ? 0.95 : 0) + y; // where your feet are drawn, before the pose
       this.groundY = standY - y + (e ? Math.min(0, poseLift) : 0); // a sit takes the eye down with you; a bob or a dance doesn't
-      m.position.set(at.x, standY + pose.lift, at.z);
+      m.position.set(at.x, standY + poseLift, at.z);
       m.rotation.set(pose.lean, -at.h + pose.twist, 0, 'YXZ'); // heading last, so the lean is forward whichever way you face
       focus.floor = player.floor;
       focus.y = y;
