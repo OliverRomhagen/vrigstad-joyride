@@ -33,6 +33,8 @@ const SAAB: EngineVoice = {
   brightHz: 1300,
   boom: 1.2,
   pistons: 0.14,
+  sharpness: 16,
+  rasp: 0.2,
 };
 // Volvo XC70 P2, B5254T2 2.5T: a petrol inline five, 1-2-4-5-3 every 144°, a light-pressure TD04L, idle ~850 and
 // ~6300 rpm. Its crank orders fall between the firing note's harmonics: the five's warble. Petrol was the likelier
@@ -49,6 +51,7 @@ const XC70: EngineVoice = {
   pistons: 0.2,
   cylinders: 5,
   firing: [1, 0.8, 0.93, 0.74, 0.88],
+  rasp: 0.2,
 };
 // the police XC70, D5: a 2.4 diesel five, the engine the Swedish police most often specified, idle ~775, 5000 rpm,
 // a variable-geometry turbo. A dull exhaust, and a knock a firing, loudest idling and at light load:
@@ -87,6 +90,9 @@ const IMPALA: EngineVoice = {
   cylinders: 8,
   firing: [1, 0.72, 0.72, 1, 0.72, 1, 1, 0.72],
   boomHz: 110,
+  sharpness: 16,
+  rasp: 0.6,
+  bankTiming: 0.14,
 };
 // Nissan Micra K11, CG13DE: a 1.3 sixteen-valve aluminium four, idle ~750 and ~6500 rpm. Thin and buzzy, revving
 // freely; a small single pipe, a boom a little above the Volvo's (a weaker, higher one left it in a mower's register). Flat out a little above the scaling rule's 130 Hz, for the
@@ -94,7 +100,7 @@ const IMPALA: EngineVoice = {
 const MICRA: EngineVoice = {
   pipeS: 0.0055,
   blockHz: 380,
-  raspHz: 900,
+  raspHz: 1150,
   idleHz: 22,
   topHz: 140,
   // a worn little engine: its unevenness from the recipe's random firing-to-firing variation, its lope kept low
@@ -104,6 +110,8 @@ const MICRA: EngineVoice = {
   pistons: 0.18,
   firing: [1, 0.95, 0.98, 0.93],
   boomHz: 150,
+  sharpness: 16,
+  rasp: 0.35,
 };
 // Volvo Duett P210 as an EPA, B18: a 1.8 pushrod four, idle ~650; geared to 30 km/h it runs near 5500 rpm, so it
 // screams at walking pace. Busy and tinny, a bright edge on each bang, and a lumpy idle
@@ -118,6 +126,8 @@ const EPA: EngineVoice = {
   boom: 1,
   pistons: 0.22,
   clatter: { hz: 2800, idle: 0.2, onLoad: 0.2 },
+  sharpness: 16,
+  rasp: 0.6,
 };
 // John Deere 6820, 6068T PowerTech: a 6.8 turbo-diesel inline six, 1-5-3-6-2-4 every 120°, 850 idle to a governed
 // 2250 rpm. A six at 850 fires faster than a four idling, so it idles above a car; the governor keeps the pitch in a
@@ -136,6 +146,7 @@ const TRAKTOR: EngineVoice = {
   firing: [1, 0.97, 0.99, 0.96, 1, 0.98],
   boomHz: 120,
   clatter: { hz: 2400, idle: 0.6, onLoad: 0.3 },
+  rasp: 0.25,
 };
 // the motocross bike, a 250 cc two-stroke: buzzy, revving high (#299). Its first guess, as it came in, not yet heard
 // against its real engine as the cars above were

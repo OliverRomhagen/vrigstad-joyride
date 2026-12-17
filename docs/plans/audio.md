@@ -201,7 +201,7 @@ sawtooth waves, which sounded like a synthesizer: each firing is one short bang 
 eighth power), and resonances for the exhaust, the block and the rasp ring with it. Each car **model** has its own
 voice from research on its real engine (#1415): idle and top pitch, roughness and brightness, and its cylinder count,
 a firing pattern a cam turn (a cross-plane V8's banks), its own pipe, block and rasp bands, and a diesel's knock where
-it has one. Each firing varies a little in loudness and timing at random, as no real engine fires twice alike. The
+it has one. Most models also have a sharper bang (the sixteenth power, its spectrum reaching twice as high) and a louder rasp, which put their character in 150 to 2000 Hz, where an ear tells engines apart and a phone plays; with the eighth power alone all eight sat under 150 Hz and a playtest heard them as one engine (#1416). The Impala's banks also fire unevenly, its gallop. Each firing varies a little in loudness and timing at random, as no real engine fires twice alike. The
 revs come from three gears with a margin before a change down, and the throttle alone lifts them a little at a
 standstill. Top gear ends at a cruise, four fifths of the rev range, not the limiter, since players drive flat
 out. The car you drive sounds from where it is ("Space", below). The recipe's `passing` option makes a darker,
@@ -384,6 +384,13 @@ listening goes to what only an ear can judge. Do these first:
 8. **Pitch carries character only so high.** Firings past about 150 Hz run together into one even tone: a V8 scaled
    from its real redline reached 200 Hz and a playtest heard an F1 car, not a burble. Players drive flat out, so the
    top of the range is what they hear most: keep it where the character survives (#1415).
+9. **A V8's gallop is in its timing, not its level.** Two banks that differ only in loudness are heard as a tremolo,
+   a volume that wobbles. Firing the loud bank a little early and the quiet one as late (`bankTiming: 0.14` on the
+   Impala) spaces the bangs unevenly, and that is the gallop (#1416).
+10. **Another car must be nearly as loud as yours to be heard beside it.** Your engine is under the camera, and a car
+    passing beside you is about 10 m off, so it loses level on the way. Played 6 dB under yours, a passing engine sat
+    10 to 11 dB under it in the 150 to 500 Hz they share, and was lost; 3 dB under puts it about 7 dB under: heard,
+    still a step behind the car you drive (#1417).
 
 ## The studio
 
