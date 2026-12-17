@@ -23,7 +23,7 @@ const MAX_PAINTS = 32;
 /** What multiplayer reads from the game, and the few things it does to it. */
 export interface MultiplayerDeps {
   stage: HTMLElement;
-  game: Pick<GameState, 'inCar' | 'pcar' | 'paused'>;
+  game: Pick<GameState, 'inCar' | 'pcar' | 'paused' | 'started'>;
   player: { x: number; z: number; h: number; speed: number; y: number; phase: number };
   /** whether the player is inside a safehouse */
   inside: () => boolean;
@@ -44,6 +44,8 @@ export interface MultiplayerDeps {
   /** makes a car nobody drives, as another player's looks, and adds it to the village */
   addCar: (look: CarLook, x: number, z: number, h: number) => Car;
   removeCar: (c: Car) => void;
+  /** `made` stands in for `old`, the same shared car in another model: what the game holds of `old` moves to it */
+  rebuilt: (old: Car, made: Car) => void;
   placeCar: (c: Car) => void;
   /** puts the player back on their feet */
   getOut: () => void;
@@ -56,6 +58,10 @@ export interface Multiplayer {
   update(): void;
   /** how many other players are shown */
   readonly peers: number;
+  /** how many of them are drawn on foot now */
+  readonly onFoot: number;
+  /** whether `c` is one of the village's own cars, which the room shares */
+  isVillageCar(c: Car): boolean;
 }
 
 /** Joins the room, and shows the invite panel when the connector needs one. */
@@ -82,16 +88,28 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     paints.add(color);
     return color;
   };
+  const remotes = new RemotePlayers(g.remotes);
   const session = new Session({
     clock: () => performance.now(), // never set back or forward, as the computer's own clock can be
     transport,
-    remotes: new RemotePlayers(g.remotes),
+    remotes,
     local: () => {
       const c = driven(),
         p = g.player;
       return c
         ? { x: c.x, z: c.z, h: c.h, vh: c.vh, v: still() ? 0 : c.v, y: 0, phase: 0, hidden: false }
-        : { x: p.x, z: p.z, h: p.h, vh: p.h, v: still() ? 0 : p.speed, y: p.y, phase: p.phase, hidden: g.inside() };
+        : // hidden before Start too: snapshots still go out, or the others would drop this player, but nobody stands
+          // at Torget for them while the title screen is up (#1399)
+          {
+            x: p.x,
+            z: p.z,
+            h: p.h,
+            vh: p.h,
+            v: still() ? 0 : p.speed,
+            y: p.y,
+            phase: p.phase,
+            hidden: g.inside() || !g.game.started,
+          };
     },
     cars: {
       cars: g.cars,
@@ -103,6 +121,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
       look: c => ({ type: c.type, model: g.modelOf(c), color: c.color }),
       addCar: (look, x, z, h) => g.addCar({ ...look, color: paintOf(look.type, look.color) }, x, z, h),
       removeCar: g.removeCar,
+      rebuilt: g.rebuilt,
       placeCar: g.placeCar,
       lostCar: () => {
         // on foot already: they got out before this player's next snapshot told the host
@@ -165,5 +184,9 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     get peers() {
       return running ? session.peers : 0;
     },
+    get onFoot() {
+      return running ? remotes.onFoot : 0;
+    },
+    isVillageCar: c => running && session.isVillageCar(c),
   };
 }

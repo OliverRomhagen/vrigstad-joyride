@@ -32,8 +32,10 @@ export function showInvitePanel(g: InvitePanelDeps, invites: Invites): () => voi
     failed = 0;
   const poll = setInterval(() => {
     const { joined: now, failures } = invites;
+    // a failure first: a friend who turns this one away never counts as joined, but a failure and a join of another
+    // link can land in one poll
+    if (failures > failed) swap.failed(invites.failure);
     if (now > joined) swap.connected();
-    if (failures > failed) swap.failed();
     joined = now;
     failed = failures;
     swap.peers = g.peers();

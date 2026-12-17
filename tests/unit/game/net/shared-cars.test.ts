@@ -25,13 +25,14 @@ function client(me: string, hosting: boolean, beforeJoining: (cars: Car[]) => vo
     replacementOf: c => state.replacements.get(c) ?? null,
     canSell: () => state.canSell,
     driven: () => state.driven,
-    look: () => look,
-    addCar: (_look, x, z, h) => {
-      const c = newCar('volvo', x, z, h, 'idle', VEHICLE_SPECS.volvo, look.color);
+    look: c => ({ ...look, type: c.type }),
+    addCar: (l, x, z, h) => {
+      const c = newCar(l.type, x, z, h, 'idle', VEHICLE_SPECS[l.type], l.color);
       cars.push(c);
       return c;
     },
     removeCar: c => void cars.splice(cars.indexOf(c), 1),
+    rebuilt: () => {},
     placeCar: () => {},
     lostCar: () => {
       state.lost++;
@@ -492,6 +493,77 @@ describe('SharedCars', () => {
     expect(pieces.flatMap(m => m.cars ?? [])).toHaveLength(MAX_ADDED_CARS);
     for (const m of pieces) expect(JSON.stringify(m).length).toBeLessThan(16_384);
     expect(pieces.length).toBeGreaterThan(1);
+  });
+
+  it('keeps a car that passed from one guest to another with the new driver, whatever order their snapshots come in', () => {
+    // #1398: a late snapshot from the guest who let a car go mustn't put it back where it was left, under the new driver
+    const host = client('a', true),
+      b = client('b', false),
+      c = client('c', false);
+    const deliver = () => {
+      for (let moved = true; moved; ) {
+        const fromB = b.take(),
+          fromC = c.take(),
+          down = host.take();
+        for (const m of fromB) host.shared.fromGuest('b', m, { x: b.state.x, z: 0 }, false);
+        for (const m of fromC) host.shared.fromGuest('c', m, { x: c.state.x, z: 0 }, false);
+        for (const m of down) {
+          b.shared.fromHost(m);
+          c.shared.fromHost(m);
+        }
+        moved = fromB.length + fromC.length + down.length > 0;
+      }
+    };
+    b.getIn(b.cars[0]);
+    host.shared.show('b', b.snap(0));
+    deliver();
+    host.shared.show('b', b.snap(0));
+    expect(host.cars[0].mode).toBe('remote');
+    b.getOut();
+    const late = b.snap(0); // on foot now: the host draws it only after C's next snapshot
+    deliver();
+    c.getIn(c.cars[0]);
+    host.shared.show('c', c.snap(0));
+    deliver();
+    // the frame where it flickered: C's snapshot in the car first, then one of B's that names no car
+    c.cars[0].x = 7;
+    host.shared.show('c', c.snap(7));
+    host.shared.show('b', late);
+    expect(host.cars[0]).toMatchObject({ mode: 'remote', x: 7 });
+  });
+
+  it('shows a car in the model the room has it in, under the same id, where it stands (#1400)', () => {
+    // as ?vehicle= does to the car by Torget: the guest's car 1 is a Saab, the host's a Volvo
+    const host = client('a', true),
+      guest = client('b', false, cars => {
+        cars[1] = newCar('saab', 10, 0, 0, 'parked', VEHICLE_SPECS.saab, look.color);
+      });
+    const saab = guest.cars[1];
+    host.getIn(host.cars[1]);
+    host.snap(10);
+    for (const m of host.take()) guest.shared.fromHost(m);
+    guest.shared.show('a', host.snap(12));
+    const now = guest.cars.find(c => c.x === 12);
+    expect(now).toMatchObject({ type: 'volvo', mode: 'remote' });
+    expect(guest.cars).not.toContain(saab);
+    expect(guest.cars).toHaveLength(2);
+  });
+
+  it("tries a model this build can't make once, not at every snapshot", () => {
+    const host = client('a', true),
+      guest = client('b', false);
+    host.getIn(host.cars[1]);
+    host.snap(10);
+    for (const m of host.take()) guest.shared.fromHost(m);
+    const odd = (x: number): Snapshot => {
+      const s = host.snap(x);
+      return { ...s, car: s.car && { ...s.car, look: { ...s.car.look, model: 'no-such-model' } } };
+    };
+    guest.shared.show('a', odd(11)); // made again once, and still comes out without that model
+    const once = guest.cars.find(c => c.x === 11);
+    guest.shared.show('a', odd(12));
+    expect(guest.cars.find(c => c.x === 12)).toBe(once);
+    expect(guest.cars).toHaveLength(2);
   });
 
   it('makes a shared car again when the game took it away (the far-car prune) and another player drives it', () => {

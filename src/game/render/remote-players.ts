@@ -40,6 +40,13 @@ export class RemotePlayers implements RemoteView {
     person.rotation.y = -s.h;
   }
 
+  /** How many other players are drawn on foot now: not in a car, a safehouse or the title screen. */
+  get onFoot(): number {
+    let n = 0;
+    for (const person of this.remotes.values()) if (person.visible) n++;
+    return n;
+  }
+
   /** Takes a player who left out of the scene. */
   remove(id: string) {
     const person = this.remotes.get(id);

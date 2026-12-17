@@ -9,6 +9,7 @@ const invites = (): Invites => ({
   finish: async () => {},
   joined: 0,
   failures: 0,
+  failure: '',
   cancel: () => {},
 });
 
@@ -23,6 +24,16 @@ describe('InviteSwap', () => {
     expect(swap.step).toBe(SwapStep.IDLE);
     expect(swap.isError).toBe(true);
     expect(swap.status).toMatch(/^Couldn't connect\. A VPN/);
+  });
+
+  it("gives the friend's reason when their end said why, such as a room that was full", async () => {
+    const swap = new InviteSwap(invites());
+    swap.join();
+    swap.pasted = 'vj1.invite';
+    await swap.submit();
+    swap.failed('The room is full: it is two players for now.');
+    expect(swap.isError).toBe(true);
+    expect(swap.status).toBe('The room is full: it is two players for now.');
   });
 
   it('tells the one who replied too', async () => {

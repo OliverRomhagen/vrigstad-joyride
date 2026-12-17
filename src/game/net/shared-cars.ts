@@ -73,6 +73,8 @@ export interface SharedCarsDeps {
   /** makes a car nobody drives and adds it to the village */
   addCar: (look: CarLook, x: number, z: number, h: number) => Car;
   removeCar: (c: Car) => void;
+  /** `made` stands in for `old`, the same car in the look the room has for it: what the game holds of `old` moves to it */
+  rebuilt: (old: Car, made: Car) => void;
   placeCar: (c: Car) => void;
   /** the host gave the car this player drives to another player: this player gets out */
   lostCar: () => void;
@@ -170,6 +172,9 @@ export class SharedCars {
   private readonly startById = new Map<string, Pose>();
   // on the host: each guest's requests that wait for a snapshot of theirs, oldest first
   private readonly waitingByPeer = new Map<string, Waiting[]>();
+  // `id|type|model` of looks a car was made again in and still came out otherwise, as a model this build doesn't have:
+  // tried once, not every frame a peer sends it. Emptied past a few hundred, as a peer can send any number of models
+  private readonly unbuildable = new Set<string>();
 
   constructor(g: SharedCarsDeps) {
     this.g = g;
@@ -206,14 +211,14 @@ export class SharedCars {
   // a car the game took away: any but the village's own takes its word with it, so cars made, stolen from traffic or
   // taken away without end don't grow the list sent to every player who joins, nor come back for them
   private letGo(c: Car, id: string) {
-    if (!this.g.seeded.includes(c)) this.resting.delete(id);
+    if (!this.startById.has(id)) this.resting.delete(id);
     this.forget(c, id);
   }
 
   // the car with that id, made if this player has never seen it and there is room for one more
   private car(id: string, look: CarLook, x: number, z: number, h: number) {
     const known = this.inVillage(id);
-    if (known) return known;
+    if (known) return this.lookLike(known, id, look);
     // one of the village's own, made again: there are only so many, so they don't count against the limit
     if (this.startById.has(id)) return this.name(this.g.addCar(look, x, z, h), id);
     // cars made here that the game took away since free their places. Once a set, not a search per car: a peer can
@@ -226,6 +231,41 @@ export class SharedCars {
     const c = this.name(this.g.addCar(look, x, z, h), id);
     this.madeHere.add(c);
     return c;
+  }
+
+  // A car this player shows in another model than the one its driver, or the host settling who drives it, has it in,
+  // such as the one by Torget under another ?vehicle= (#1400), is made again in that look, where it stands and as hurt,
+  // under the same id. Not the one this player drives: they keep what they sit in. The paint isn't compared, as the
+  // paints a window keeps are capped (start.ts). A parked car nobody has driven yet keeps each player's own model
+  private lookLike(c: Car, id: string, look: CarLook) {
+    const same = (l: CarLook) => l.type === look.type && (l.model ?? null) === (look.model ?? null);
+    const key = `${id}|${look.type}|${look.model ?? ''}`;
+    if (same(this.g.look(c)) || c === this.g.driven() || this.unbuildable.has(key)) return c;
+    const made = this.g.addCar(look, c.x, c.z, c.h);
+    if (!same(this.g.look(made))) {
+      if (this.unbuildable.size >= MAX_ADDED_CARS) this.unbuildable.clear();
+      this.unbuildable.add(key);
+    }
+    made.mode = c.mode;
+    made.dmg = c.dmg;
+    made.flat = c.flat;
+    made.v = c.v;
+    made.vh = c.vh;
+    const wasMadeHere = this.madeHere.has(c);
+    this.forget(c, id);
+    this.name(made, id);
+    if (wasMadeHere) this.madeHere.add(made);
+    for (const shown of this.shownByPeer.values()) if (shown.car === c) shown.car = made;
+    if (this.mine === c) this.mine = made;
+    this.g.removeCar(c);
+    this.g.rebuilt(c, made);
+    return made;
+  }
+
+  /** Whether `c` is one of the cars the village started with, which every player in the room has a word on. */
+  isVillageCar(c: Car) {
+    const id = this.ids.get(c);
+    return id !== undefined && this.startById.has(id);
   }
 
   private ref(c: Car): CarRef {
@@ -343,6 +383,9 @@ export class SharedCars {
   private release(peer: string, { car: c, word }: { car: Car; word: RestingCar | undefined }) {
     this.shownByPeer.delete(peer);
     if (c.mode !== CarMode.REMOTE) return; // someone else has it by now
+    // another player is shown in it already: the car went from one to the other, and the one who let it go was drawn
+    // after the one who took it (#1398)
+    for (const other of this.shownByPeer.values()) if (other.car === c) return;
     c.mode = CarMode.IDLE;
     c.v = 0;
     c.vh = c.h;

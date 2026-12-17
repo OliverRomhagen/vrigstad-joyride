@@ -22,6 +22,8 @@ export interface Invites {
   readonly joined: number;
   /** how many swapped codes never became a connection, so far: the panel says so rather than wait on */
   readonly failures: number;
+  /** why the last of them failed, when the friend's end said why (their room was full); '' when nobody knows */
+  readonly failure: string;
   /** drops every link not connected yet: invites out, replies sent, and finished invites still trying */
   cancel(): void;
 }

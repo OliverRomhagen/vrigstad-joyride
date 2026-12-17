@@ -562,7 +562,6 @@ What it leaves out, on purpose:
   types, not for sense: a peer can still say it is anywhere, in any car.
 - Remote cars don't knock down your pedestrians, and a teleport (to a safehouse, or the console's) is blended
   across the village between two snapshots.
-- Snapshots go out before Start is pressed: the others see you standing at Torget on the title screen.
 
 ## Where the code goes, and tests
 
@@ -610,8 +609,6 @@ What it leaves out, on purpose:
 - No reconnect: a link that fails needs a new swap of codes (webrtc) or a reload (relay), and a player who rejoins
   gets a new id.
 - A build mismatch is refused at the hello, with a message saying who must reload.
-- Prototype only, gone with the host: two remote players in one car flicker between them, and the Volvo by Torget
-  is whatever `?vehicle=` says under the same id in every window.
 
 ## Open questions
 

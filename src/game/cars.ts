@@ -414,9 +414,10 @@ export class Fleet {
    * Takes away the cars nobody drives and that are far from `from`: the ones you stole and left, and parked ones you moved, so the
    * list the car loops walk doesn't grow all session (#70). Not `keep` (the car you last got out of, still where you left it), nor
    * one on Skroten's lot, nor one you bought there. `drop` takes each out of the game; it is where the meshes go. A car taken away is
-   * replaced as a sale is, so the village keeps its parked cars.
+   * replaced as a sale is, so the village keeps its parked cars. `spare` keeps a car it says yes to: in a room, the village's
+   * own cars, which the others have a word on (#1404).
    */
-  pruneAbandoned(from: Point, keep: Car | null, drop: (c: Car) => void) {
+  pruneAbandoned(from: Point, keep: Car | null, drop: (c: Car) => void, spare: (c: Car) => boolean = () => false) {
     // backwards, so the removals (and the replacements added at the end) don't shift the cars still to come
     for (let i = this.cars.length - 1; i >= 0; i--) {
       const o = this.cars[i];
@@ -425,7 +426,8 @@ export class Fleet {
         o === keep ||
         o.saleKr ||
         o.bought ||
-        Math.hypot(o.x - from.x, o.z - from.z) <= ABANDONED_FAR_M
+        Math.hypot(o.x - from.x, o.z - from.z) <= ABANDONED_FAR_M ||
+        spare(o)
       )
         continue;
       drop(o);
