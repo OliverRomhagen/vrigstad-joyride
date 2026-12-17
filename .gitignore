@@ -8,3 +8,7 @@ test-results/
 playwright-report/
 dist/
 dist-site/
+.wrangler/
+# videos are served from the media bucket (server/media/), never committed: tools/trailer/ renders the teaser and the
+# time-lapse here
+media/*.mp4

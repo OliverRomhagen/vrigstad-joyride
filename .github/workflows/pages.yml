@@ -41,7 +41,7 @@ jobs:
         run: npm ci --prefix wiki && npm run build --prefix wiki
       - if: steps.wiki.outcome == 'success'
         run: cp -r dist-site/. dist/
-      # media/ holds the teaser the README links to on the live site; .nojekyll serves the files as they are. The repo's CNAME,
+      # media/ holds the teaser's poster and the README's gif (the teaser itself is in the media bucket, server/media/); .nojekyll serves the files as they are. The repo's CNAME,
       # the one place the domain is written, keeps the custom domain with every deploy, rather than trusting the one already on
       # gh-pages: the site is built for its root, and without the domain github.io/vrigstad-joyride/ would serve pages whose
       # links start at / and 404
@@ -53,7 +53,11 @@ jobs:
           # When the site didn't build, nothing is cleaned, so the live site keeps every page of the last one that did, a page
           # added since included, with no list of them to keep up to date. The game's own files are written over as usual.
           clean: ${{ steps.wiki.outcome == 'success' }}
-          clean-exclude: pr-preview
+          # the teaser's old address, which old issues and PRs link to, keeps its last copy now that the video is served from
+          # the media bucket (server/media/) and isn't in the repo
+          clean-exclude: |
+            pr-preview
+            media/teaser.mp4
           # The default force push would drop a preview pushed to gh-pages since the checkout; rebase onto it instead
           force: false
       - if: steps.wiki.outcome == 'failure'

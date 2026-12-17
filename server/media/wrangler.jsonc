@@ -1,0 +1,17 @@
+// The game's media (#1571): the teaser video, kept out of the repo, served from an R2 bucket by this Worker at
+// https://vrigstad-media.mickepunktjohn.workers.dev/<file>. It is a Worker rather than the bucket's own address, which
+// Cloudflare limits and means for testing; a subdomain of the game's site waits for the domain's DNS to be on
+// Cloudflare (#1579). Deployed by hand for now: `npx wrangler@4.171.1 deploy -c server/media/wrangler.jsonc`. A file goes up
+// with `npx wrangler@4.171.1 r2 object put vrigstad-joyride-media/teaser.mp4 --file media/teaser.mp4 --content-type video/mp4
+// --remote`. The account isn't written here: wrangler takes it from CLOUDFLARE_ACCOUNT_ID, or asks, so moving it to
+// another account (#1550) changes nothing in this file but the address. Everything in the bucket is public as soon as it
+// is uploaded, but only videos and pictures are served. wrangler isn't one of the repo's packages: only a deploy by hand
+// needs it, and every CI job would install it and run its dependencies' install scripts.
+{
+  "name": "vrigstad-media",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "vrigstad-joyride-media" }],
+  // nothing about who watches is logged
+  "observability": { "enabled": false }
+}
