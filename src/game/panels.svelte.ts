@@ -11,6 +11,7 @@ export const PanelId = {
   PAUSE: 'pause',
   MENU_PLATE: 'menu-plate',
   GARAGE: 'garage',
+  BUILD: 'build',
   LOOK: 'look',
   INVENTORY: 'inventory',
   TUNE: 'tune',
