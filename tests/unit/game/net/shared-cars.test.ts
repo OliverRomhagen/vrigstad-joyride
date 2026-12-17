@@ -623,4 +623,26 @@ describe('SharedCars', () => {
     g.shared.fromHost({ cars: [{ ...many[0], id: 'y:1' }] });
     expect(g.cars).toHaveLength(2 + MAX_ADDED_CARS - 10 + 1);
   });
+
+  it('counts as the village’s own, which the far-car prune spares in a room, only the cars every player started with', () => {
+    const { host, guest, deliver } = pair();
+    expect(host.shared.isVillageCar(host.cars[0])).toBe(true);
+    const traffic = newCar('volvo', 40, 5, 1, 'ai', VEHICLE_SPECS.volvo, look.color);
+    guest.cars.push(traffic);
+    guest.getIn(traffic);
+    guest.snap(40);
+    deliver();
+    expect(guest.shared.isVillageCar(traffic)).toBe(false); // named b:0 by the guest who took it
+    expect(host.shared.isVillageCar(host.cars[2])).toBe(false); // made on the host for the guest's b:0
+    const pruned = host.cars.splice(0, 1)[0];
+    host.shared.fromGuest(
+      'c',
+      { enter: { seq: 0, car: { id: 'p0', dmg: 0, look }, x: 0, z: 0, h: 0 } },
+      { x: 0, z: 0 },
+      false,
+    );
+    const again = host.cars.at(-1)!;
+    expect(again).not.toBe(pruned);
+    expect(host.shared.isVillageCar(again)).toBe(true); // p0, made again under its id
+  });
 });
