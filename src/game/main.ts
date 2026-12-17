@@ -170,7 +170,7 @@ import { Tunables } from './sim/tunables';
 import { registerCarTunables } from './sim/car-tunables';
 import { registerPhysicsTunables } from './sim/physics-tunables';
 import { registerCharacterTunables } from './sim/character-tunables';
-import { combineMoves, hasMove, Move, noPowers, parsePowers, Power, POWERS } from './sim/powers';
+import { combineMoves, hasMove, Item, MAX_TIER, Move, nothingWorn, parseWear } from './sim/items';
 import type { ConnyLab } from './conny-lab';
 import type { LillebrorLab } from './lillebror-lab';
 import type { SmygLab } from './smyg-lab';
@@ -230,14 +230,14 @@ const normalAt = (x: number, z: number) => (bridges.onDeck(x, z) ? baseGround : 
 // flag is off. The older ?grain=on (or iso800) is rewritten as ?lab=grain (grainAsLab) before the flags are read
 { const search = grainAsLab(location.search); if (search !== location.search) history.replaceState(history.state, '', location.pathname + search + location.hash); }
 const lab = LabFlags.fromSearch(location.search);
-// the powers you move with (docs/plans/powers.md): ?lab=conny is all in on Luft and ?lab=lillebror on Fart, their default
-// builds, and ?lab=powers sets any other with ?powers=luft:10,fart:5 (that build without it), on the box person. Their labs
-// load by these levels, so the lab.on('conny') and lab.on('lillebror') gates are here
-const powerLevels = noPowers();
-if (lab.on('powers')) { const parsed = parsePowers(new URLSearchParams(location.search).get('powers') || `${Power.LUFT}:${POWERS.MAX_LEVEL},${Power.FART}:5`); Object.assign(powerLevels, parsed.levels); for (const problem of parsed.problems) console.warn(`powers: ${problem}`); }
-else if (lab.on('conny')) powerLevels[Power.LUFT] = POWERS.MAX_LEVEL;
-else if (lab.on('lillebror')) powerLevels[Power.FART] = POWERS.MAX_LEVEL;
-const hasPower = (move: Move) => hasMove(powerLevels, move);
+// what you wear decides how you move (docs/plans/powers.md): ?lab=conny wears Conny's kit, the rocket, and ?lab=lillebror
+// his sneakers, each at the top tier, and ?lab=powers puts any items on the box person with ?wear=raketen:3,dojorna:1
+// (that build without it). Their labs load by what's worn, so the lab.on('conny') and lab.on('lillebror') gates are here
+const worn = nothingWorn();
+if (lab.on('powers')) { const parsed = parseWear(new URLSearchParams(location.search).get('wear') || `${Item.RAKETEN}:${MAX_TIER},${Item.DOJORNA}:1`); Object.assign(worn, parsed.worn); for (const problem of parsed.problems) console.warn(`wear: ${problem}`); }
+else if (lab.on('conny')) worn[Item.RAKETEN] = MAX_TIER;
+else if (lab.on('lillebror')) worn[Item.DOJORNA] = MAX_TIER;
+const hasPower = (move: Move) => hasMove(worn, move);
 
 // ---------- renderer and stage: fog, lights, sky and camera (src/game/render/stage.ts) ----------
 let canvas = $('gl') as HTMLCanvasElement;
@@ -999,19 +999,19 @@ if (hasPower(Move.BOOST)) Promise.all([import('./conny-lab'), import('./render/c
 // the rules in sim/lillebror.ts). With ?lab=conny too, Conny plays and lillebror's lab doesn't load; ?lab=powers can give both
 let lillebror: LillebrorLab | null = null;
 if (hasPower(Move.BURST)) Promise.all([import('./lillebror-lab'), import('./render/sneaker-tracks').then(async t => ({ ...t, ...(await import('./render/afterimage')) }))]).then(([m, fx]) => {
-  lillebror = new m.LillebrorLab({ doc: document, hearts: $('hp'), tracks: new fx.SneakerTracks({ scene, calmMotion }), groundAt, roofs: roofsOnFoot, get riding() { return game.inCar && !!game.pcar?.T.twoWheel; }, size: k => { if (lab.on('lillebror') && !lab.on('conny')) player.mesh.scale.setScalar(k); }, afterimage: new fx.Afterimage({ scene, source: player.mesh }), fool: (at, s) => wanted.fool(at, s), has: hasPower, gravityMs2: () => conny?.gravityMs2 ?? HOP.gravityMs2 });
+  lillebror = new m.LillebrorLab({ doc: document, hearts: $('hp'), tracks: new fx.SneakerTracks({ scene, calmMotion }), groundAt, roofs: roofsOnFoot, get riding() { return game.inCar && !!game.pcar?.T.twoWheel; }, size: k => { if (lab.on('lillebror') && !lab.on('conny')) player.mesh.scale.setScalar(k); }, afterimage: new fx.Afterimage({ scene, source: player.mesh }), fool: (at, s) => wanted.fool(at, s), has: hasPower, hopsInBurst: hasPower(Move.BOOST), gravityMs2: () => conny?.gravityMs2 ?? HOP.gravityMs2 });
   loop.addFrameUpdate(() => lillebror?.draw(loop.drawnS));
   joinPowers();
 }).catch(err => console.warn('Lab: lillebror failed', err));
-// Smyg all in, with ?lab=powers: Z or the touch Smyg button, and nobody sees you for a few seconds (src/game/smyg-lab.ts,
-// the rules in sim/smyg.ts)
+// Armbandet, Kaparen's bracelet, with ?lab=powers: Z or the touch Cloak button, and nobody sees you for a few seconds
+// (src/game/smyg-lab.ts, the rules in sim/smyg.ts)
 let smyg: SmygLab | null = null;
 if (hasPower(Move.INVISIBILITY)) Promise.all([import('./smyg-lab'), import('./render/shimmer')]).then(([m, fx]) => {
-  smyg = new m.SmygLab({ shimmer: new fx.Shimmer({ scene, source: player.mesh, calmMotion }), doc: document, hearts: $('hp'), player, get busy() { return game.inCar || !!places.inside; }, show: v => { player.mesh.visible = v; }, fool: (at, s) => wanted.fool(at, s), unfool: () => wanted.unfool(), get stars() { return wanted.stars; } });
+  smyg = new m.SmygLab({ shimmer: new fx.Shimmer({ scene, source: player.mesh, calmMotion }), doc: document, hearts: $('hp'), player, get busy() { return game.inCar || !!places.inside; }, show: v => { player.mesh.visible = v; }, fool: (at, s) => wanted.fool(at, s), unfool: () => wanted.unfool(), get stars() { return wanted.stars; }, quick: hasPower(Move.QUICK_VANISH) });
   input.addControl({ codes: ['KeyZ'], press: () => smyg?.vanish() }).hold($('p-smyg'));
   loop.addFrameUpdate(() => { if (!smyg) return; smyg.draw(loop.drawnS); $('p-smyg').hidden = game.inCar || !!places.inside; });   // where it can't work, no button
-}).catch(err => console.warn('Lab: powers (smyg) failed', err));
-// with both, one set of moves: Fart's first, so a burst takes its Jump press, then Luft's, which owns the air (sim/powers.ts)
+}).catch(err => console.warn('Lab: powers (armbandet) failed', err));
+// with both, one set of moves: the sneakers' first, so a burst takes its Jump press, then the rocket's, which owns the air (sim/items.ts)
 let bothPowers: FootMoves | null = null;
 function joinPowers() { if (conny && lillebror) bothPowers = combineMoves([lillebror.moves, conny.moves]); }
 // the WebGPU renderer: the sky's and the water's TSL ports in, and what can't be drawn yet out, before the first frame
@@ -1061,7 +1061,7 @@ loop.addFrameUpdate(() => stepSound.update(game.inCar ? null : player, game.paus
 loop.start();
 
 // ---------- test hook: read-only state for the smoke tests (src/game/test-hook.ts) ----------
-installTestHook({ game, view, player, health, cars, track: raceTrack, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get styled() { return loop.styled; }, get cockpit() { return cockpit.inside; }, get rider() { return bikeRider.state; }, get firstPerson() { return firstPerson.on; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, get conny() { return conny?.report ?? null; }, get lillebror() { return lillebror?.report ?? null; }, get smyg() { return smyg?.report ?? null; }, powers: { ...powerLevels }, webgpu: gpu ? gpu.backend : null, get sound() { return { ...sounds.state, walls: wallsNow, ambience: ambienceSound.state, steps: stepSound.heard }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
+installTestHook({ game, view, player, health, cars, track: raceTrack, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get styled() { return loop.styled; }, get cockpit() { return cockpit.inside; }, get rider() { return bikeRider.state; }, get firstPerson() { return firstPerson.on; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, get conny() { return conny?.report ?? null; }, get lillebror() { return lillebror?.report ?? null; }, get smyg() { return smyg?.report ?? null; }, worn: { ...worn }, webgpu: gpu ? gpu.backend : null, get sound() { return { ...sounds.state, walls: wallsNow, ambience: ambienceSound.state, steps: stepSound.heard }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
   vehicleVisuals: { state: c => vehicleVisuals.state(meshed(c)) }, crackShown: c => carDamage.crackShown(meshed(c)), bodyMotion: { state: c => bodyMotion.state(meshed(c)) }, skyDome, street, debugStreetscape: DEBUG_STREETSCAPE, bridges: { index: bridges, draw: bridgeMeshes, groundAt }, furniture, vegetation, water: { bodies: waterBodies, surface: waterLook.surface, props: waterLook.props, shore, terrainTriangles: terrainMesh.triangles, refinedCells: heightfield.refinedCells, buildMs: waterCutMs + waterMeshMs, inWater, hAt }, debugFurniture: DEBUG_FURNITURE, plots, debugPlots: DEBUG_PLOTS, nearestCar,
   get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; } }, dog: yardDog.dog, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, get windows() { return litWindows.count; }, get windowsShown() { return litWindows.shown; }, get windowCones() { return windowSpill.count; }, beams: { get front() { return carBeams.front; }, get rear() { return carBeams.rear; } }, get headlight() { return carHeadlight.on; }, street: streetLights }, sunStreaks });
 })();

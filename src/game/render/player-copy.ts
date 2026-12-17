@@ -1,5 +1,5 @@
 // A see-through copy of the player's model, posed as the player is: what EPA-lillebror's afterimage leaves behind
-// (afterimage.ts, #1542) and the shimmer that gives away someone invisible (shimmer.ts, Smyg). Only the posed parts are
+// (afterimage.ts, #1542) and the shimmer that gives away someone invisible (shimmer.ts, Armbandet's). Only the posed parts are
 // copied, in one material of the effect's own, with no shadow and no ink: light, not a body.
 import * as THREE from 'three';
 import { INK_FLAG } from './ink-flag';

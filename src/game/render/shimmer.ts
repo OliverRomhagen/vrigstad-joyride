@@ -1,4 +1,4 @@
-// The tell of someone invisible (Smyg, in ?lab=powers): a faint, pale copy of the player that follows them, posed as
+// The tell of someone invisible (Armbandet, in ?lab=powers): a faint, pale copy of the player that follows them, posed as
 // they are, wavering in strength like air over a hot road. Enough to be found by whoever looks hard; you, watching
 // yourself, always know where you are. With less motion asked for it holds steady.
 import * as THREE from 'three';

@@ -1,5 +1,5 @@
-// Smyg's invisibility, in ?lab=powers with Smyg all in (docs/plans/powers.md): Z, or the touch Smyg button, and nobody
-// sees you for a few seconds. The police chase where you vanished; a meter under the hearts shows the next vanish filling.
+// Armbandet's invisibility, in ?lab=powers with the bracelet worn at tier 2 or more (docs/plans/powers.md): Z, or the
+// touch Cloak button, and nobody sees you for a few seconds. The police chase where you vanished; a meter under the hearts shows the next vanish filling.
 // The rules are sim/smyg.ts; this wires them to the key, the model, the police and the meter.
 import { MoveMeter } from './move-meter';
 import type { Shimmer } from './render/shimmer';
@@ -7,7 +7,7 @@ import { newSmyg, reappear, stepSmyg, vanish } from './sim/smyg';
 
 const BONE = '#d9d2bf'; // the bone white of Kaparen's skulls
 
-/** What Smyg's lab reads and calls. */
+/** What the bracelet's lab reads and calls. */
 export interface SmygLabDeps {
   doc: Document;
   /** the hearts: the meter goes under them */
@@ -26,6 +26,8 @@ export interface SmygLabDeps {
   unfool(): void;
   /** your wanted level: police that come while you're unseen go for where you vanished too */
   readonly stars: number;
+  /** whether the next vanish comes back twice as fast: the bracelet's top tier */
+  readonly quick: boolean;
 }
 
 /** Your invisibility, as the page sees it. */
@@ -39,10 +41,10 @@ export class SmygLab {
   private fooled = false;
 
   constructor(private readonly g: SmygLabDeps) {
-    this.meter = new MoveMeter(g.doc, g.hearts, 'Smyg', BONE);
+    this.meter = new MoveMeter(g.doc, g.hearts, 'Cloak', BONE);
   }
 
-  /** Z or the Smyg button: vanish, on foot, once the meter is full. */
+  /** Z or the Cloak button: vanish, on foot, once the meter is full. */
   vanish = () => {
     if (this.g.busy || !vanish(this.state)) return;
     this.spot.x = this.g.player.x;
@@ -60,7 +62,7 @@ export class SmygLab {
       reappear(this.state); // in a car or a house you're seen; what shows your model there is theirs
       if (this.fooled) this.g.unfool();
     }
-    stepSmyg(this.state, dt);
+    stepSmyg(this.state, dt, this.g.quick);
     // the police, now or once they come, chase where you vanished for the time you're still unseen
     if (this.state.invisibleS > 0 && !this.fooled && this.g.stars > 0) {
       this.g.fool(this.spot, this.state.invisibleS);

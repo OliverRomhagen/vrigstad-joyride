@@ -6,7 +6,7 @@ import { MoveMeter } from './move-meter';
 import { type FootInput, type FootMoves, HOP, type HopStep, type PlayerState } from './player';
 import type { ConnyFx } from './render/conny-fx';
 import { CONNY, canSlam, newConny, type Slam, settleConny, stepConny } from './sim/conny';
-import { Move } from './sim/powers';
+import { Move } from './sim/items';
 
 const GAS_FILL = '#7d8a2e'; // his gas's olive
 const SLAM_SHAKE = 10; // as a light knock in a car: about 0.15 m
@@ -38,7 +38,7 @@ export interface ConnyLabDeps {
   scareCat(o: Point): void;
   /** jolts the camera as a crash of this much car damage would; nothing with less motion asked for */
   shake(dmg: number): void;
-  /** whether his points give `move` (?lab=powers); without it, all in: every move (sim/powers.ts) */
+  /** whether the rocket's tier gives `move` (?lab=powers); without it, the top tier: every move (sim/items.ts) */
   has?(move: Move): boolean;
 }
 
@@ -106,7 +106,7 @@ export class ConnyLab {
     this.meter.show(this.state.gas);
   }
 
-  /** His pull down (m/s²), outside a hover or a slam: what another power's moves work out a rise against. */
+  /** His pull down (m/s²), outside a hover or a slam: what the sneakers' wall run works out a rise against. */
   get gravityMs2() {
     return CONNY.GRAVITY_MS2;
   }

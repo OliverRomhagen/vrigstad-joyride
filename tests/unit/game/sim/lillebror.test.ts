@@ -64,6 +64,15 @@ describe("EPA-lillebror's sneakers (#1538)", () => {
     expect(inAir.jump).toBe(true);
   });
 
+  it('lets a second Jump in a burst hop, with a rocket on his back to take off with', () => {
+    const s = newLillebror();
+    paceLillebror(s, DT, running(true), true);
+    const again = running(true);
+    expect(paceLillebror(s, DT, again, true)).toBe(LILLEBROR.BURST_K); // still bursting
+    expect(again.jump).toBe(true); // left for the hop
+    expect(s.bursts).toBe(1);
+  });
+
   it('carries him about 19 m in a burst, three times his run', () => {
     const s = newLillebror(),
       p: PlayerState = { x: 0, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0 };

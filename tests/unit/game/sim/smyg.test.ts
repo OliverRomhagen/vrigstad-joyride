@@ -25,6 +25,14 @@ describe("Smyg's invisibility", () => {
     expect(s.vanishes).toBe(2);
   });
 
+  it('comes back twice as fast at the top tier', () => {
+    const s = newSmyg();
+    vanish(s);
+    stepSmyg(s, SMYG.INVISIBLE_S, true);
+    stepSmyg(s, SMYG.RECHARGE_S * SMYG.QUICK_RECHARGE_K, true);
+    expect(vanish(s)).toBe(true);
+  });
+
   it('shows you at once when you get into a car or a house', () => {
     const s = newSmyg();
     vanish(s);

@@ -18,8 +18,8 @@ import {
 import type { Afterimage } from './render/afterimage';
 import { KID_SCALE } from './render/lillebror-body';
 import { NEON, type SneakerTracks } from './render/sneaker-tracks';
+import { Move } from './sim/items';
 import { LILLEBROR, newLillebror, paceLillebror, settleLillebror, stepWall, WallRun, wallRun } from './sim/lillebror';
-import { Move } from './sim/powers';
 
 /** a step that moves him further than this was no move of his own, but a respawn or getting out of a car (m) */
 const MOVED_M = 5;
@@ -44,9 +44,11 @@ export interface LillebrorLabDeps {
   afterimage: Afterimage;
   /** the police chase what stands at `at` for `seconds`, instead of him (Wanted.fool) */
   fool(at: { x: number; z: number }, seconds: number): void;
-  /** whether his points give `move` (?lab=powers); without it, all in: every move (sim/powers.ts) */
+  /** whether the sneakers' tier gives `move` (?lab=powers); without it, the top tier: every move (sim/items.ts) */
   has?(move: Move): boolean;
-  /** the pull down a wall run is worked out against (m/s²), when another power owns the air; the box person's otherwise */
+  /** whether a second Jump in a burst hops: a rocket on the back takes off from it */
+  readonly hopsInBurst?: boolean;
+  /** the pull down a wall run is worked out against (m/s²), when a rocket owns the air; the box person's otherwise */
   gravityMs2?(): number;
 }
 
@@ -72,7 +74,7 @@ export class LillebrorLab {
       if (Math.hypot(p.x - this.was.x, p.z - this.was.z) > MOVED_M) settleLillebror(this.state);
       this.was.x = p.x;
       this.was.z = p.z;
-      const pace = paceLillebror(this.state, dt, input);
+      const pace = paceLillebror(this.state, dt, input, this.g.hopsInBurst);
       if (this.state.bursts !== this.burstsLeft) {
         this.burstsLeft = this.state.bursts;
         if (!this.has(Move.AFTERIMAGE)) return pace;
@@ -116,12 +118,12 @@ export class LillebrorLab {
     return this.g.has?.(move) ?? true;
   }
 
-  /** Whether he's running up a wall or sliding down one: another power's moves in the air wait until he's off it. */
+  /** Whether he's running up a wall or sliding down one: a rocket's moves in the air wait until he's off it. */
   get onWall() {
     return this.state.wall !== WallRun.NONE;
   }
 
-  /** Lets go of a wall under way: another power's move (a slam) takes him off it. */
+  /** Lets go of a wall under way: a rocket's slam takes him off it. */
   leaveWall() {
     this.state.wall = WallRun.NONE;
   }

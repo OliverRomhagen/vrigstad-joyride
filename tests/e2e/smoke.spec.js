@@ -166,17 +166,17 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('gives the box person two powers at once with ?lab=powers, and a run bursts', async ({ page }) => {
+  test('puts a rocket and sneakers on the box person with ?lab=powers, and a run bursts', async ({ page }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
-    await page.goto('/play/?lab=powers&powers=luft:10,fart:5');
+    await page.goto('/play/?lab=powers&wear=raketen:3,dojorna:1');
     await expectWebGL(page);
     await page.locator('#go').click();
-    // both labs load (a failed import only warns): Conny's gas and lillebror's sneakers, on one body
+    // both labs load (a failed import only warns): Conny's rocket and lillebror's sneakers, on one body
     await expect.poll(async () => (await state(page)).lillebror, { timeout: 60000 }).not.toBeNull();
     await expect.poll(async () => (await state(page)).conny, { timeout: 60000 }).not.toBeNull();
-    expect((await state(page)).powers).toEqual({ luft: 10, fart: 5 });
-    // running, Jump bursts instead of hopping: Fart takes the press before Luft sees it
+    expect((await state(page)).worn).toEqual({ raketen: 3, dojorna: 1, armbandet: 0 });
+    // running, Jump bursts instead of hopping: the sneakers take the press before the rocket sees it
     await keysNow(page, [
       ['keydown', 'ShiftLeft'],
       ['keydown', 'KeyW'],

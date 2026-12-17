@@ -87,7 +87,7 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
       help: 'sounds the same in both ears, or placed as a head hears them',
     },
     { key: 'tune', help: 'tunables, key:value,…: tune list has the keys' },
-    { key: 'powers', help: 'points in each power, with ?lab=powers: luft:10,fart:5 or smyg:10 (0–10 each, 15 in all)' },
+    { key: 'wear', help: 'items and their tiers, with ?lab=powers: raketen:3,dojorna:1,armbandet:2 (1–3; alone, 3)' },
     { key: 'seed', help: 'the trisslott seed: a whole number' },
     { key: 'capture', help: 'the camera hook the trailer rig uses, with any value' },
     // the pause menu's settings, under their ids: for this visit, not saved (src/game/settings.svelte.ts)

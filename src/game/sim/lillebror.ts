@@ -117,16 +117,18 @@ export function settleLillebror(s: LillebrorState) {
 
 /**
  * One step of his sneakers, before the walk: how many times faster than his run he moves this step. A fresh Jump while
- * he runs on his floor, with a charge, starts a burst and takes the press, so he doesn't also hop.
+ * he runs on his floor, with a charge, starts a burst and takes the press, so he doesn't also hop. `hopsInBurst` lets a
+ * later press in the burst hop, for a rocket that takes off from it.
  */
-export function paceLillebror(s: LillebrorState, dt: number, input: FootInput): number {
+export function paceLillebror(s: LillebrorState, dt: number, input: FootInput, hopsInBurst = false): number {
   const c = LILLEBROR;
   if (s.burstS > 0) {
     s.burstS = Math.max(0, s.burstS - dt);
     s.sinceBurstS = 0;
-    // no hop in a burst: at its pace a jump would carry him through a car's body. In the air the press is left for
-    // another power's move (a boost, with ?lab=powers), as a hop can't start there anyway
-    if (input.standing) input.jump = false;
+    // no hop in a burst: at its pace a jump would carry him through a car's body. With a rocket on his back
+    // (`hopsInBurst`, ?lab=powers) a second press hops, so the rocket can take off from a run; in the air the press is
+    // left for the rocket's boost, as a hop can't start there anyway
+    if (input.standing && !hopsInBurst) input.jump = false;
   } else {
     s.sinceBurstS += dt;
     if (s.wall === WallRun.NONE) s.charges = Math.min(c.CHARGES, s.charges + dt / c.RECHARGE_S); // between bursts, not during one

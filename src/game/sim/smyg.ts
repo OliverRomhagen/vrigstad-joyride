@@ -1,6 +1,6 @@
-// Smyg (docs/plans/powers.md): the power of stealth, Kaparen's, whose last move, all in, is invisibility. For a few seconds
+// Armbandet, Kaparen's cloaking bracelet (docs/plans/powers.md): at tier 2 it makes you invisible. For a few seconds
 // nobody sees you: the police chase the spot where you vanished, as they chase lillebror's afterimage, and you walk away.
-// Its earlier moves (quiet steps, his hook) come with Kaparen's own lab.
+// At tier 3 the next vanish comes back twice as fast. Tier 1, quiet steps, comes with Kaparen's own lab.
 // Plain data and functions: no DOM, no three.js. The page code (smyg-lab.ts) steps it.
 
 // Each number's unit, range and meaning are in registerCharacterTunables (character-tunables.ts), and only there, so
@@ -11,6 +11,7 @@ export const SMYG = {
   INVISIBLE_S: 4,
   // back once a chase has moved on: one vanish per chase, not a way to stay unseen
   RECHARGE_S: 25,
+  QUICK_RECHARGE_K: 0.5, // the top tier's: twice as fast, still once a chase rather than whenever you like
 };
 
 /** Your invisibility. `charge` is a share of the next vanish, 0 to 1, and fills while you're seen. */
@@ -38,8 +39,8 @@ export function reappear(s: SmygState) {
   s.invisibleS = 0;
 }
 
-/** One step: the time unseen runs out, and once you're seen the charge fills. */
-export function stepSmyg(s: SmygState, dt: number) {
+/** One step: the time unseen runs out, and once you're seen the charge fills, faster with `quick` (the top tier). */
+export function stepSmyg(s: SmygState, dt: number, quick = false) {
   if (s.invisibleS > 0) s.invisibleS = Math.max(0, s.invisibleS - dt);
-  else s.charge = Math.min(1, s.charge + dt / SMYG.RECHARGE_S);
+  else s.charge = Math.min(1, s.charge + dt / (SMYG.RECHARGE_S * (quick ? SMYG.QUICK_RECHARGE_K : 1)));
 }
