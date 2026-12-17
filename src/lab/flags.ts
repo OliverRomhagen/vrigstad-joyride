@@ -38,8 +38,8 @@ export const LAB_EXPERIMENTS = [
   },
   {
     id: 'conny',
-    name: "Conny's farts: a boost, a hover and a slam",
-    cost: 'No download; a few see-through meshes for his puffs and rings, and a small meter in the HUD',
+    name: 'Conny: a raggare whose farts boost, hover and slam',
+    cost: 'No download; his own body in place of the box person, a few see-through meshes and sprites for his puffs, rings and stars, and a small meter in the HUD',
   },
 ] as const satisfies readonly LabExperiment[];
 
