@@ -2,9 +2,11 @@
 // Moved as-is from the single-file prototype (#44); it gets types as it is split into modules.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import D from '../../data/vrigstad.json';
+import raw from '../../data/vrigstad.json';
 import '../fonts/barlow';
 import { BuildingIndex } from '#world/buildings';
+import { withBuildingEdits } from '#world/edits';
+import { DEPA_GRAVEL } from '#world/hagabanan-layout';
 import { ROAD_WIDTH_M as ROAD_W } from '#world/data';
 import { BridgeIndex } from '#world/bridges';
 import { Heightfield } from '#world/heightfield';
@@ -15,6 +17,7 @@ import { VegetationRenderer } from '#world/mesh/vegetation-renderer';
 import { WaterMaterial } from '#world/mesh/water-material';
 import { WaterSurface } from '#world/mesh/water-surface';
 import { makeRnd } from '#world/random';
+import { TRACK_APRON_COLOUR, TRACK_APRON_M, TRACK_DIRT_COLOUR, TRACK_HALF_W_M } from '#world/race-track';
 import { BridgeMesh } from '#world/mesh/bridge-mesh';
 import { RoadNetwork } from '#world/roads';
 import { buildStreetscape, StreetscapeIndex } from '#world/streetscape';
@@ -30,6 +33,9 @@ import { MAP_WATER_DARK, MAP_WATER_LIGHT } from '#world/water-palette';
 import { WaterBodies } from '#world/water-shapes';
 import { portMeshes, startOnCanvas } from '#game/render/webgpu-renderer';
 
+const { data: D, unmatched: unmatchedEdits } = withBuildingEdits(raw);
+if (unmatchedEdits.length) console.warn(`Builder: ${unmatchedEdits.length} building edit(s) match no building`, unmatchedEdits);
+
 (async function () {
 'use strict';
 const [X0, Z0, X1, Z1] = D.bounds, NX = D.nx, NZ = D.nz, EX = 2;
@@ -44,12 +50,12 @@ document.getElementById('relief').textContent = Math.round(minE) + '–' + Math.
 const PAL = {
   light: { streetSw: '#9a9a8e', sidewalk: '#e4ded2', parking: '#dcd8cf', crossing: '#ffffff', sky: '#dfe9ea', ground: '#eef0d2', land: ['#f1e9d8', '#f7edb0', '#e3dcd6', '#d5e8b8', '#cfe0bd', '#bcd9a2', '#a9d48f'],
     water: '#9fcdea', waterLine: '#6fb0dc', sand: 'rgba(222,206,160,.9)', gravel: 'rgba(170,165,152,.8)', contour: 'rgba(150,95,50,.42)',
-    road: [['#f0a03c', '#8a5a1e'], ['#f7d774', '#9a8440'], ['#ffffff', '#9a9a8e'], ['#ffffff', '#b0b0a4']], track: '#9c7a52', path: '#6b5a48',
+    road: [['#f0a03c', '#8a5a1e'], ['#f7d774', '#9a8440'], ['#ffffff', '#9a9a8e'], ['#ffffff', '#b0b0a4']], track: '#9c7a52', path: '#6b5a48', raceDirt: TRACK_DIRT_COLOUR, raceApron: TRACK_APRON_COLOUR,
     text: '#2b2b26', halo: 'rgba(255,255,255,.85)', tree: '#5f9150', earth: '#b79f7c',
     wall: '#e9e2d3', roof: '#7b6a5e', lmWall: '#a8392a', lmRoof: '#5b2a22', bridge: '#ffffff' },
   dark: { streetSw: '#5b6660', sidewalk: '#3f4842', parking: '#343b37', crossing: '#9aa39c', sky: '#0e1513', ground: '#232d27', land: ['#2b2f2b', '#353522', '#2e2c2f', '#26372a', '#26352b', '#1c3a26', '#2c4a2c'],
     water: '#163d57', waterLine: '#2a6289', sand: 'rgba(120,108,80,.9)', gravel: 'rgba(90,90,86,.8)', contour: 'rgba(200,150,100,.26)',
-    road: [['#c98a3a', '#3a2a12'], ['#a8914a', '#332d16'], ['#5b6660', '#151a17'], ['#4b5550', '#151a17']], track: '#7a6548', path: '#8a7b68',
+    road: [['#c98a3a', '#3a2a12'], ['#a8914a', '#332d16'], ['#5b6660', '#151a17'], ['#4b5550', '#151a17']], track: '#7a6548', path: '#8a7b68', raceDirt: '#5e4434', raceApron: '#4b372a',
     text: '#dfe5dd', halo: 'rgba(10,14,12,.85)', tree: '#2f5a3a', earth: '#3a3229',
     wall: '#a9a497', roof: '#5f5a55', lmWall: '#c5543f', lmRoof: '#6b3028', bridge: '#8f938e' }
 };
@@ -210,6 +216,8 @@ function paint(pal) {
     for (const l of D.l) if (l.k === k) trace(l.p, true);
     ctx.fill();
   }
+  // Hagabanan's depå gravel (#117), as the game paints it: in the palette's see-through gravel, under the contours
+  { const [gx0, gz0, gx1, gz1] = DEPA_GRAVEL; ctx.fillStyle = pal.gravel; ctx.fillRect(PX(gx0), PZ(gz0), (gx1 - gx0) * K, (gz1 - gz0) * K); }
   ctx.strokeStyle = pal.contour; ctx.lineWidth = Math.max(1, 0.9 * K); contours(5);
   ctx.strokeStyle = pal.waterLine;
   for (const w of D.ww) { ctx.lineWidth = (w.k === 0 ? 7 : 2.5) * K; ctx.beginPath(); trace(w.p); ctx.stroke(); }
@@ -223,6 +231,12 @@ function paint(pal) {
     ctx.strokeStyle = st.type === 'sandy' ? pal.sand : pal.gravel; ctx.beginPath();
     ctx.moveTo(PX(st.x + st.nx - st.tx * 4), PZ(st.z + st.nz - st.tz * 4)); ctx.lineTo(PX(st.x + st.nx + st.tx * 4), PZ(st.z + st.nz + st.tz * 4)); ctx.stroke(); }
   paintStreetscape(pal, true);
+  // Hagabanan's dirt and its verge (#117), as the game paints them
+  for (const t of D.rc ?? []) for (const [line, closed] of [[t.loop, true], [t.start, false]]) {
+    if (!line) continue;
+    ctx.strokeStyle = pal.raceApron; ctx.lineWidth = 2 * (TRACK_HALF_W_M + TRACK_APRON_M) * K; ctx.beginPath(); trace(line, closed); ctx.stroke();
+    ctx.strokeStyle = pal.raceDirt; ctx.lineWidth = 2 * TRACK_HALF_W_M * K; ctx.beginPath(); trace(line, closed); ctx.stroke();
+  }
   // paths and tracks
   ctx.lineCap = 'butt';
   ctx.setLineDash([4 * K, 3 * K]); ctx.strokeStyle = pal.path; ctx.lineWidth = Math.max(1.2, 1.1 * K);
@@ -264,7 +278,14 @@ scene.add(...bridges.meshes);
 const mats = { wall: new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), roof: new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }),
   lmWall: new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), lmRoof: new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }) };
 const HOUSE = { walls: 'wall', roof: 'roof' }, LANDMARK = { walls: 'lmWall', roof: 'lmRoof' };   // landmarks: the church and the inn
-const shells = new BuildingShellsByMaterial(D, heightfield, { materials: mats, materialsFor: b => b.k ? LANDMARK : HOUSE });
+// a house the builder painted (#779) gets a wall material of its own, keyed by its colour; the theme leaves it alone
+const paintedWall = (colour) => {
+  const key = 'paint:' + colour;
+  if (!mats[key]) mats[key] = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, color: colour });
+  return key;
+};
+for (const b of D.b) if (b.colour) paintedWall(b.colour); // the shells group by material keys, so these must exist first
+const shells = new BuildingShellsByMaterial(D, heightfield, { materials: mats, materialsFor: b => b.colour ? { walls: paintedWall(b.colour), roof: 'roof' } : b.k ? LANDMARK : HOUSE });
 scene.add(...shells.meshes);
 
 // ---- trees in mapped woodland ----
@@ -351,7 +372,7 @@ function applyTheme() {
   scene.background = new THREE.Color(pal.sky);
   earthMat.color.set(pal.earth); treeMat.color.set(pal.tree); bridgeMat.color.set(pal.bridge); vegetationMat.color.setScalar(isDark() ? 0.6 : 1);
   waterHorizon.set(pal.sky); for (const w of [lakeWater, riverWater]) w.setColours(isDark() ? MAP_WATER_DARK : MAP_WATER_LIGHT);
-  for (const k in mats) mats[k].color.set(pal[k]);
+  for (const k in mats) if (pal[k]) mats[k].color.set(pal[k]); // the builder's painted walls (paint:…) keep their colour
   paint(pal); legend(pal); requestRender();
 }
 function resize() {
