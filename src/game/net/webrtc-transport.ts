@@ -26,6 +26,10 @@ const FULL = 'The room is full: it is two players for now.';
 // after making a reply, give up on a connection not open by then: the friend has to get the reply from a chat and paste
 // it, which can take a while, and this end never hears that they gave up
 const REPLY_WAIT_MS = 5 * 60_000;
+// a friend's connection gone quiet (their network dropped, their tab crashed) gets this long to come back before the
+// room lets them go and has a place again: a browser calls it failed only some 30 s later. Short blips come back well
+// within it; a phone that suspends the page (#1402) stays out no longer than this either
+const DISCONNECTED_MS = 15_000;
 const MAX_PENDING = 4; // invites out, or replies sent, at once; a fifth closes the oldest, which nobody finished
 
 /**
@@ -224,11 +228,17 @@ export function webrtcTransport(): Transport & { invites: Invites } {
     };
     reliable.onopen = open;
     reliable.onclose = gone;
+    let quiet: ReturnType<typeof setTimeout> | undefined;
     pc.onconnectionstatechange = () => {
+      clearTimeout(quiet);
       if (pc.connectionState === 'failed') {
         if (opened) gone();
         else fail();
       } else if (pc.connectionState === 'closed') gone();
+      else if (pc.connectionState === 'disconnected' && opened)
+        quiet = setTimeout(() => {
+          if (pc.connectionState !== 'connected') gone();
+        }, DISCONNECTED_MS);
     };
     // on a fast network the channel can open while the reply was still being read, before anyone listened
     if (reliable.readyState === 'open') open();
