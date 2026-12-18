@@ -28,6 +28,15 @@ describe('the box person', () => {
     expect(paintedBoxes([leg], paint)).toEqual([[0.19, 0.8, 0.21, 0, -0.4, 0, '#3a3a3a']]);
   });
 
+  it('keeps the colour of a box that has its own, whatever the look', () => {
+    const badge = {
+      name: BodyPartName.BODY,
+      pivot: [0, 1, 0],
+      boxes: [[0.1, 0.1, 0.01, 0, 0.2, 0.15, '#e6e0cf']],
+    } as const;
+    expect(paintedBoxes([badge], paint, false)).toEqual([[0.1, 0.1, 0.01, 0, 1.2, 0.15, '#e6e0cf']]);
+  });
+
   it('says so when a plan has no part of that name', () => {
     expect(() => partOf([], BodyPartName.BODY)).toThrow('a body plan with no body');
   });

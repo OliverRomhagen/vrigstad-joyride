@@ -30,8 +30,9 @@ const load = async (page, url) => {
 // minute under load: in CI its first run ran out of the default 120 s at its last screenshot, and its retry passed in
 // 1.9 min. 180 s leaves room. The WebRTC test takes 56 s on a laptop in software WebGL, about 170 s in CI, where it ran
 // out of 120 s waiting for the panel's buttons to hold still for two frames, so it gets the same. The file is serial, so
-// a failure reruns both tests: at worst 180 + 180 s twice, 12 min, which with setup still fits the job's 15 minutes
-// only when the shard's other tests pass.
+// a failure reruns both tests: at worst 180 + 180 s twice, 12 min, which with a minute of setup fits the job's 15. So
+// this file has a CI runner of its own (.github/workflows/e2e.yml): in a shard with the other tests it took 3 to 5.4 of
+// those minutes when it passed, and got the shard cancelled when it retried (#1082).
 const TWO_PAGES_TIMEOUT_MS = 180_000;
 
 test('two tabs in one room show each other, on foot and in a car', async ({ context }, info) => {
