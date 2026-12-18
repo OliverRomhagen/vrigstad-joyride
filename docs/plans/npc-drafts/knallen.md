@@ -8,8 +8,9 @@ walked between farms, as in *Rasmus på luffen*. And a little of Radagast, the s
 the Rings*: not his look, but a man more at home with animals than people, who might know more than he lets on.
 
 ![Knallen, his pack and his staff](knallen.png)
-![From behind: the rug across the top makes him a T](knallen-back.png) His lines below are drafts for the `writer`
-agent.
+![From behind: the rug across the top makes him a T](knallen-back.png)
+
+His lines below are drafts for the `writer` agent.
 
 ## Who he is
 
