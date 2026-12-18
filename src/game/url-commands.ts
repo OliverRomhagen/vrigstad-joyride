@@ -17,6 +17,7 @@ import { CycleSetting, clockTime, DAWN_H, DUSK_H, SunraysSetting } from './day-c
 import { DebugView } from './debug-view';
 import { SUBCOMMAND } from './macros';
 import { MenuTab } from './menu-tab';
+import { Connector } from './net/connector';
 import { GPU_PARAM, GpuBackend } from './render/gpu-backend';
 import { SETTINGS, SettingKind, wordOf } from './settings.svelte';
 
@@ -94,6 +95,10 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
     { key: 'wear', help: 'items and their tiers, with ?lab=powers: raketen:3,dojorna:1,armbandet:2 (1–3; alone, 3)' },
     { key: 'seed', help: 'the trisslott seed: a whole number' },
     { key: 'capture', help: 'the camera hook the trailer rig uses, with any value' },
+    // the multiplayer lab's (src/game/net/start.ts, the design in #1457)
+    { key: 'net', values: Object.values(Connector), help: 'multiplayer lab: other tabs, or a friend by invite codes' },
+    { key: 'room', help: 'multiplayer lab: which tabs play together, a name' },
+    { key: 'stun', help: 'multiplayer lab: the STUN server as host:port, or off' },
     { key: 'cmd', help: 'with dev, console lines to run once at Start, split on ;' },
     { key: 'mode', values: MODES, help: 'start in a mode, for any player: a showcase macro run at Start' },
     // the pause menu's settings, under their ids: for this visit, not saved (src/game/settings.svelte.ts)

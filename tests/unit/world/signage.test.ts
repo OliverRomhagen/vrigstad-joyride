@@ -188,10 +188,10 @@ describe('planSigns', () => {
   });
 
   it('drops what does not fit, the lower priority first', () => {
-    // a 6 m wall holds two signs of 2.2 m
+    // a 6 m wall holds two signs of 2.2 m beside a door with no canopy over it: this house's roll gives it none
     const signs = plan(
       [poi(1, PoiKind.SHOP, 'florist'), poi(2, PoiKind.FUEL, 'fuel'), poi(3, PoiKind.CAFE, 'cafe')],
-      [house(-3, 5, 6, 10)],
+      [house(-4, 5, 6, 10)],
     );
     expect(signs.map(s => s.text).sort()).toEqual(['Bensin', 'Café']);
   });

@@ -26,9 +26,11 @@ const KEEP_SHARE = 0.75;
 /** What it reads of another car. */
 export type OtherCar = EngineCar & TyreCar & Pick<Car, 'mode'>;
 
-/** Whether a car is driven by someone else and running: traffic or the police, not a wreck, not the car you drive. */
+/** Whether a car is driven by someone else and running: traffic, the police or another player, not a wreck, not the car you drive. */
 export const isDrivenByOthers = (car: OtherCar, driven: OtherCar | null) =>
-  car !== driven && (car.mode === CarMode.AI || car.mode === CarMode.POLICE) && car.dmg < DMG_MAX;
+  car !== driven &&
+  (car.mode === CarMode.AI || car.mode === CarMode.POLICE || car.mode === CarMode.REMOTE) &&
+  car.dmg < DMG_MAX;
 
 /**
  * The cars to hear from (x, z), nearest first, written into `out` (as long as how many are heard), the rest of it null.
