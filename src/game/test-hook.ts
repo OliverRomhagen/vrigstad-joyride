@@ -15,6 +15,7 @@ import { type Car, CarMode } from './cars';
 import { treatsOf } from './cats';
 import type { Emoting } from './emotes';
 import type { Health } from './health';
+import type { MenuTab } from './menu-tab';
 import type { PlayerState } from './player';
 import type { RapierLabState } from './rapier-lab';
 import type { BikeRider } from './render/bike-rider';
@@ -34,6 +35,7 @@ export interface TestHookDeps {
   labs: readonly string[]; // the lab experiments switched on
   readonly mapOpen: boolean; // the map over the game is shown (#707)
   readonly inventoryOpen: boolean; // the inventory screen is shown (#713)
+  readonly menuTab: MenuTab | null; // the menu's open tab, null while it's closed (#1471)
   readonly waypoint: { x: number; z: number } | null; // the spot set on the map, or none
   readonly cockpit: boolean; // the camera is in the driver's seat (#473)
   readonly rider: BikeRider['state']; // you on the motocross bike: getting on, riding, off, and how high it flies (#299)
@@ -53,7 +55,9 @@ export interface TestHookDeps {
       readonly playing: readonly string[];
     };
     readonly steps: number;
-  }; // the audio context's state ('none' until Start makes it), the voices playing, the sounds started so far (src/game/audio/player.ts), the nearest house on each side that sound comes back off (Infinity with none in range), what is around the camera with the ambient beds playing there (src/game/audio/ambience-sound.ts), and the footsteps and landings that started a sound (src/game/audio/step-sound.ts)
+    readonly otherCars: { readonly heard: number; readonly started: number };
+    readonly ownEngine: boolean;
+  }; // the audio context's state ('none' until Start makes it), the voices playing, the sounds started so far (src/game/audio/player.ts), the nearest house on each side that sound comes back off (Infinity with none in range), what is around the camera with the ambient beds playing there (src/game/audio/ambience-sound.ts), the footsteps and landings that started a sound (src/game/audio/step-sound.ts), how many other cars are heard with the sounds they started (src/game/audio/other-cars.ts), and whether the engine of the car you drive plays (src/game/audio/engine-sound.ts)
   readonly stars: number;
   readonly track: { onTrack(x: number, z: number): boolean }; // Hagabanan's dirt (#117), read by the smoke tests
   readonly cats: number;
@@ -279,6 +283,7 @@ export function installTestHook(g: TestHookDeps) {
         started: game.started,
         mapOpen: g.mapOpen,
         inventoryOpen: g.inventoryOpen,
+        menuTab: g.menuTab,
         waypoint: g.waypoint && { x: g.waypoint.x, z: g.waypoint.z },
         paused: game.paused,
         lab: g.labs,

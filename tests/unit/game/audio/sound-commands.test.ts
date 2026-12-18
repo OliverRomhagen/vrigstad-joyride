@@ -70,6 +70,7 @@ describe('sound command', () => {
       throttle: 0.5,
       overrun: 0.5,
       boost: 0.5,
+      kick: 0,
       speed: 0.5,
       starter: 0,
       damage: 0.5,
