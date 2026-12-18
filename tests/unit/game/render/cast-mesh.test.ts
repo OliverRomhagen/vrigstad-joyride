@@ -7,11 +7,14 @@ import { INK_FLAG } from '#game/render/ink-flag';
 import { col } from '#world/three-legacy';
 
 // models.ts draws its blob shadow on a canvas as it loads: one whose 2D context draws nothing, as the look is checked in the game
-let castMesh: typeof import('#game/render/cast-mesh').castMesh;
+let castMesh: typeof import('#game/render/cast-mesh').castMesh,
+  paintGrime: typeof import('#game/render/cast-mesh').paintGrime,
+  boxGeo: typeof import('#game/render/models').boxGeo;
 beforeAll(async () => {
   const ctx = new Proxy({}, { get: () => () => ({ addColorStop: () => {} }) });
   vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
-  ({ castMesh } = await import('#game/render/cast-mesh'));
+  ({ castMesh, paintGrime } = await import('#game/render/cast-mesh'));
+  ({ boxGeo } = await import('#game/render/models'));
 });
 
 const VERTICES_PER_BOX = 36; // six faces of two triangles, not indexed
@@ -26,9 +29,27 @@ describe('a drafted person as a mesh', () => {
     );
   });
 
+  it('is built once per look and shared', () => {
+    expect(castMesh(kioskKeeper()).geometry).toBe(castMesh(kioskKeeper()).geometry);
+    // one id, two looks: the armed keeper has a body of her own
+    expect(castMesh(kioskKeeper(true)).geometry).not.toBe(castMesh(kioskKeeper()).geometry);
+    expect(castMesh(KIOSK_KEEPER_NIGHT).geometry).not.toBe(castMesh(kioskKeeper()).geometry);
+  });
+
+  it('casts no shadow when asked not to, for a crowd', () => {
+    expect(castMesh(kioskKeeper(), { castShadow: false }).castShadow).toBe(false);
+  });
+
   it('wears the same grime every time it is built', () => {
-    const a = castMesh(kioskKeeper()).geometry.attributes.color.array,
-      b = castMesh(kioskKeeper()).geometry.attributes.color.array;
+    // painted twice by hand: castMesh would hand back its cached geometry both times
+    const keeper = kioskKeeper(),
+      painted = () => {
+        const geo = boxGeo(allParts(castParts(keeper)));
+        paintGrime(geo, keeper.grime, keeper.id.length);
+        return geo.attributes.color.array;
+      },
+      a = painted(),
+      b = painted();
     expect(Array.from(a)).toEqual(Array.from(b));
   });
 

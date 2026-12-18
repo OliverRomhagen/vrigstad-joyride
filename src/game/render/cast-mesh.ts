@@ -2,10 +2,11 @@
 // the game and the drafts' workbench share (#1520).
 import * as THREE from 'three';
 import { SKIN, SKIN_DARK } from '#game/appearance-colours';
+import type { BoxPart } from '#game/box-part';
 import { allParts, type CastPerson, castParts, type Grime, SKIN_DARK_SHADE, SKIN_SHADE } from '#game/cast/body';
 import { col } from '#world/three-legacy';
 import { INK_FLAG } from './ink-flag';
-import { boxGeo, paintMat } from './models';
+import { boxGeo, geoCache, paintMat } from './models';
 
 // ---------- grime, painted into the vertex colours ----------
 // Wear and dirt, painted once when a person is built, as the weapon drafts' workshop does (#868): no texture, no
@@ -64,14 +65,29 @@ export function paintGrime(geo: THREE.BufferGeometry, how: Grime, seed: number) 
   colour.needsUpdate = true;
 }
 
-/** Person `p` as one inked mesh that casts a shadow, its feet at its origin and its face along +z. Each call builds a
- * new geometry on the shared `paintMat`, which every box prop uses: the caller disposes the mesh's geometry when done
- * with it, and never its material. The grime's pattern is seeded by the id's length (see `CastPerson.id`). */
-export function castMesh(p: CastPerson): THREE.Mesh {
-  const geo = boxGeo(allParts(castParts(p)));
-  paintGrime(geo, p.grime, p.id.length);
-  const m = new THREE.Mesh(geo, paintMat);
-  m.castShadow = true;
+/** How a drafted person's mesh is drawn. */
+export interface CastMeshOptions {
+  /** Whether it casts a shadow, a draw call each in the shadow pass: on for a named person, off for a crowd. */
+  castShadow?: boolean;
+}
+
+/** Person `p` as one inked mesh, its feet at its origin and its face along +z. The geometry is built once per look and
+ * shared, in models.ts's geoCache, as the cars' and the cats' are: the cache owns it, so a caller never disposes it,
+ * nor the shared `paintMat`. It is keyed by the boxes and the grime that are built, not by the id, since one id can have
+ * several looks (the kiosk keeper, armed or not); an identical person is an identical geometry, as the grime's pattern
+ * is seeded by the id's length (see `CastPerson.id`). */
+export function castMesh(p: CastPerson, { castShadow = true }: CastMeshOptions = {}): THREE.Mesh {
+  const parts = allParts(castParts(p)),
+    key = `cast:${JSON.stringify([parts, p.grime, p.id.length])}`;
+  geoCache[key] ||= paintedCast(parts, p);
+  const m = new THREE.Mesh(geoCache[key], paintMat);
+  m.castShadow = castShadow;
   m.userData[INK_FLAG] = true;
   return m;
+}
+
+function paintedCast(parts: BoxPart[], p: CastPerson) {
+  const geo = boxGeo(parts);
+  paintGrime(geo, p.grime, p.id.length);
+  return geo;
 }
