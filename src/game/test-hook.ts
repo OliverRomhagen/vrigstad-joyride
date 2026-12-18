@@ -42,6 +42,8 @@ export interface TestHookDeps {
   readonly rider: BikeRider['state']; // you on the motocross bike: getting on, riding, off, and how high it flies (#299)
   readonly firstPerson: boolean; // the camera is at your eyes on foot
   readonly styled: boolean; // frames are drawn through the cel-shaded style (#206): on unless the player turned it off in Graphics
+  readonly remotePlayers: number | null; // other players shown (lab: multiplayer); null until its code has loaded
+  readonly remoteOnFoot: number | null; // of them, the ones drawn on foot now: not in a car, a safehouse or on the title screen
   readonly ragdolls: number; // people knocked over right now
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
   readonly webgpu: GpuBackend | null; // the WebGPU renderer's backend once it has started: 'webgpu' or 'webgl2'; null on a WebGLRenderer, where it can't start
@@ -288,6 +290,8 @@ export function installTestHook(g: TestHookDeps) {
         rider: g.rider,
         firstPerson: g.firstPerson,
         styled: g.styled,
+        remotePlayers: g.remotePlayers,
+        remoteOnFoot: g.remoteOnFoot,
         sound: g.sound,
         ragdolls: g.ragdolls,
         rapier: g.rapier && {
@@ -347,6 +351,8 @@ export function installTestHook(g: TestHookDeps) {
         activeVehicle: game.pcar ? vehicleVisuals.state(game.pcar) : null,
         body: game.pcar ? bodyMotion.state(game.pcar) : null,
         wheelbase: (game.pcar || displayCar)?.T.handling.wheelbaseM ?? 0,
+        carCount: cars.length,
+        remoteCars: cars.filter(c => c.mode === CarMode.REMOTE).map(c => ({ x: c.x, z: c.z })),
         startGapM,
         lift: g.lift && { x: g.lift.x, z: g.lift.z, inX: g.lift.inX, inZ: g.lift.inZ },
         bike: (b => (b ? { x: b.x, z: b.z } : null))(cars.find(c => c.T.twoWheel && c.mode === CarMode.PARKED)), // the motocross bike parked by Torget (#299), null once ridden off

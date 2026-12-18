@@ -6,7 +6,7 @@
 // the scene only while it is dark enough to want it: by day nothing is paid, and the recompile comes once at dusk and once
 // at dawn, not each time you get in or out of the car (on foot it stays in the scene at intensity 0).
 import * as THREE from 'three';
-import type { LampState } from '#game/car-lamps';
+import { hasLamps, type LampState } from '#game/car-lamps';
 import { LEGACY_LIGHT } from '#world/three-legacy';
 import { HEAD } from './car-glow';
 import type { RenderedCar } from './car-meshes';
@@ -38,12 +38,12 @@ export class CarHeadlight {
     this.light.name = 'car-headlight';
   }
 
-  /** Once a frame: the light on `car` (null on foot), scaled by `dark` (lightLevel's) and what its headlamps show. */
+  /** Once a frame: the light on `car` (null on foot), scaled by `dark` (lightLevel's) and what its headlamps show; a vehicle with no lamps (hasLamps) lights nothing. */
   update(car: RenderedCar | null, dark: number, lamps: LampState) {
     const inScene = this.light.parent !== null;
     if (!inScene && dark > DARK_ON) this.scene.add(this.light, this.light.target);
     else if (inScene && dark < DARK_OFF) this.scene.remove(this.light, this.light.target);
-    const k = car && !lamps.hazard ? dark * Math.min(1, lamps.head) : 0;
+    const k = car && hasLamps(car.type) && !lamps.hazard ? dark * Math.min(1, lamps.head) : 0;
     this.on = k > 0 && this.light.parent !== null;
     this.light.intensity = INTENSITY * k;
     if (!car) return;
