@@ -503,6 +503,8 @@ test.describe('game (index.html)', () => {
     await page.getByRole('button', { name: 'Menu' }).click();
     // About names the renderer: never WebGLRenderer, which draws only when the WebGPU renderer fails to start
     await expect(page.locator('#pause-about dd').first()).toHaveText(/^(WebGPU|WebGL 2 \(WebGPU fallback\))$/);
+    await page.getByRole('tab', { name: 'Settings' }).click(); // the menu opens on Help the first time (#1471)
+    await page.getByRole('tab', { name: 'Graphics' }).click(); // Settings opens on Controls
     await expect(page.getByRole('switch', { name: /Outlines/ })).toBeEnabled();
     const celShaded = page.getByRole('switch', { name: /Cel-shaded style/ });
     await expect(celShaded).toBeChecked();
@@ -516,21 +518,27 @@ test.describe('game (index.html)', () => {
     await frames(page, 3);
     expect(await state(page)).toMatchObject({ started: true, styled: false }); // the plain look, saved across the reload
     await page.getByRole('button', { name: 'Menu' }).click();
+    await page.getByRole('tab', { name: 'Settings' }).click(); // it opens on Play after the first time
+    await page.getByRole('tab', { name: 'Graphics' }).click();
     await expect(page.getByRole('switch', { name: /Outlines/ })).toBeDisabled(); // no ink in the plain look
     expect(errors).toEqual([]);
   });
 
   // A test of its own: each page load costs CI seconds of software WebGL (AGENTS.md, Tests)
-  test('a setting in the address holds for the visit, and a change to it is written back there', async ({ page }) => {
+  test('a setting in the address holds for the visit, and a change to it is written back there; ?menu= opens a tab', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the menu and the address
     const errors = watchErrors(page);
-    await page.goto('/play/?outlines=off');
+    await page.goto('/play/?outlines=off&menu=settings');
     await page.locator('#go').click();
-    await page.getByRole('button', { name: 'Menu' }).click();
+    // ?menu=settings opens the menu on Settings once Start is pressed (#1471)
+    await expect.poll(async () => (await state(page)).menuTab).toBe('settings');
+    await page.getByRole('tab', { name: 'Graphics' }).click();
     const outlines = page.getByRole('switch', { name: /Outlines/ });
     await expect(outlines).not.toBeChecked();
     await outlines.check();
-    await expect.poll(() => new URL(page.url()).search).toBe('?outlines=on'); // so a reload keeps what you see
+    await expect.poll(() => new URL(page.url()).search).toBe('?outlines=on&menu=settings'); // so a reload keeps what you see
     expect(errors).toEqual([]);
   });
 
@@ -835,7 +843,10 @@ test.describe('game (index.html)', () => {
     await page.keyboard.up('KeyW');
     expect(await state(page)).toMatchObject({ x, z });
 
+    expect(await state(page)).toMatchObject({ menuTab: 'help' }); // the first time it opens on Help (#1471)
+    await page.getByRole('tab', { name: 'Settings' }).click();
     await page.getByLabel('Invert look up/down').check();
+    await page.getByRole('tab', { name: 'Play' }).click();
     await page.getByRole('button', { name: 'Resume' }).click();
     await expect(page.locator('#pause')).toBeHidden();
     expect(await state(page)).toMatchObject({ paused: false });
@@ -843,6 +854,8 @@ test.describe('game (index.html)', () => {
     await page.reload();
     await page.locator('#go').click();
     await page.getByRole('button', { name: 'Menu' }).click();
+    expect(await state(page)).toMatchObject({ menuTab: 'play' }); // and on Play after that
+    await page.getByRole('tab', { name: 'Settings' }).click();
     await expect(page.getByLabel('Invert look up/down')).toBeChecked();
     await page.keyboard.press('Escape');
     await expect(page.locator('#pause')).toBeHidden();
@@ -1004,7 +1017,12 @@ test.describe('game (index.html)', () => {
     await page.screenshot({ path: testInfo.outputPath('game-kiosk-menu.png') });
     await page.keyboard.press('Digit3');
     await expect(page.locator('#kmenu')).toBeHidden();
-    await expect(page.locator('#treats')).toHaveText('Cat treats: 3');
+    // the count is in the menu's Play tab (#1471)
+    await page.keyboard.press('Escape');
+    await page.getByRole('tab', { name: 'Play' }).click();
+    await expect(page.locator('#panel-play')).toContainText(/3\s*cat treats/);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#pause')).toBeHidden();
     expect(await state(page)).toMatchObject({ treats: 3, kr: 195 });
     await expect(page.locator('#kr')).toHaveText('195 riksdaler');
 

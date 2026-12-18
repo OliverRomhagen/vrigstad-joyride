@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { MenuTab } from '#game/menu-tab';
 import { pauseWhenHidden } from '#game/pause-menu';
 
 function fakeDoc() {
@@ -19,7 +20,7 @@ function fakeDoc() {
 }
 
 describe('pauseWhenHidden', () => {
-  it('opens the pause menu when the tab is hidden, not when it is shown', () => {
+  it('opens the menu on Play when the tab is hidden, not when it is shown', () => {
     const { doc, setHidden } = fakeDoc();
     const pause = { open: vi.fn() };
     pauseWhenHidden(doc, pause);
@@ -27,5 +28,6 @@ describe('pauseWhenHidden', () => {
     expect(pause.open).not.toHaveBeenCalled();
     setHidden(true);
     expect(pause.open).toHaveBeenCalledTimes(1);
+    expect(pause.open).toHaveBeenCalledWith(false, MenuTab.PLAY); // you come back to Resume, wherever you were
   });
 });

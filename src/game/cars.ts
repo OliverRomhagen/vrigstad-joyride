@@ -47,7 +47,8 @@ export const DRIVING = {
   DRIFT_GRIP: 1.6,
   DIRT_GRIP: 0.8, // the share of its sideways grip a car keeps on Hagabanan's dirt, so a slide comes cheap
   DRIFT_YAW: 1.7,
-  LAT_MAX_MS2: 12, // about 1.2 g of sideways pull: past it a road car's tyres give, so a fast car takes a wider line
+  LAT_MAX_MS2: 14, // about 1.4 g of sideways pull: past it a road car's tyres give, so a fast car takes a wider line;
+  // 12 felt a little sluggish in #777's playtest
   DRIFT_MAX_SLIP: 1.0, // low enough that a drift never becomes a spin-out
   DRIFT_DRAG: 2.5,
   DRIFT_THR: 0.35,

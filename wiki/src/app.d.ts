@@ -9,6 +9,7 @@ declare global {
     readonly VITE_SITE_LABEL: string;
     readonly VITE_SOURCE_URL: string;
     readonly VITE_DISCORD_URL: string;
+    readonly VITE_MEDIA_URL: string;
   }
   namespace App {
     interface PageState {

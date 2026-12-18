@@ -9,3 +9,7 @@ playwright-report/
 dist/
 dist-site/
 .wrangler/
+# videos and the teaser's gif are served from the media bucket (server/media/), never committed: tools/trailer/ renders
+# the teaser, its gif and the time-lapse here
+media/*.mp4
+media/*.gif
