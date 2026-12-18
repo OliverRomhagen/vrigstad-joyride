@@ -63,10 +63,14 @@ export class KioskKeeperMeshes {
   constructor(scene: THREE.Scene, heightAt: (x: number, z: number) => number) {
     const ground = heightAt(KIOSK.x, KIOSK.z);
     this.ground = ground;
-    this.looks = { [KioskKeeperId.DAY]: castMesh(kioskKeeper()), [KioskKeeperId.NIGHT]: castMesh(KIOSK_KEEPER_NIGHT) };
+    // no shadow: it would fall inside the kiosk, which takes no shadows, a draw in the shadow pass for nothing
+    const unshadowed = { castShadow: false };
+    this.looks = {
+      [KioskKeeperId.DAY]: castMesh(kioskKeeper(), unshadowed),
+      [KioskKeeperId.NIGHT]: castMesh(KIOSK_KEEPER_NIGHT, unshadowed),
+    };
     for (const [id, m] of Object.entries(this.looks)) {
       m.name = id;
-      m.castShadow = false; // it would fall inside the kiosk, which takes no shadows: a draw in the shadow pass for nothing
       m.visible = false;
     }
     // the kiosk isn't turned: by day she faces +z, as its hatch does, and at night she faces the back
