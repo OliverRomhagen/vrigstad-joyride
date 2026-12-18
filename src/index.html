@@ -131,6 +131,8 @@ body { isolation: isolate; }
 @media (max-width: 600px) {
   #build-panel { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 45vh; overflow-y: auto; border-radius: 12px 12px 0 0; }
 }
+/* build mode has no use for the joystick or the touch buttons, and on a phone they sit under its panel */
+body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 #build-panel p { margin: 0; }
 #build-panel .help { opacity: .75; font-size: 12px; }
 #build-panel label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
