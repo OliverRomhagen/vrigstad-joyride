@@ -12,6 +12,7 @@ import {
   NOISE,
 } from '#game/sim/sounds/kinds';
 import { type EnvelopeModule, type InputModule, type Module, OUT, type Patch } from '#game/sim/sounds/patch';
+import { patternHarmonics } from '#game/sim/sounds/pattern';
 import { knobValue, mapInput, oneShotLengthS, shaperAt } from '#game/sim/sounds/play';
 import { NOISE_LENGTH_S, type NoiseBank } from './noise';
 import type { Placement, WorldPoint } from './place';
@@ -124,7 +125,11 @@ export class Voice {
     switch (mod.kind) {
       case KIND.OSCILLATOR: {
         const osc = ctx.createOscillator();
-        osc.type = mod.wave;
+        const shape = () => {
+          if (mod.pattern) osc.setPeriodicWave(patternWave(ctx, mod.pattern));
+          else osc.type = mod.wave;
+        };
+        shape();
         osc.frequency.value = value(KNOB.FREQUENCY_HZ);
         // the ratio scales whatever is wired into the frequency too, as a detune does (kinds.ts)
         osc.detune.value = value(KNOB.DETUNE_CENTS) + 1200 * Math.log2(value(KNOB.RATIO));
@@ -138,8 +143,10 @@ export class Voice {
             osc.detune.setTargetAtTime(value(KNOB.DETUNE_CENTS) + 1200 * Math.log2(value(KNOB.RATIO)), at, GLIDE_S);
             return true;
           },
+          // a firing pattern is played in place of the wave, so a wave chosen for it isn't heard, now or next play
           choose: () => {
-            osc.type = mod.wave;
+            if (mod.pattern) return false;
+            shape();
             return true;
           },
         };
@@ -420,7 +427,8 @@ export class Voice {
   /**
    * Changes one choice while it plays (`field` as the module names it: an oscillator's or an LFO's `wave`, a filter's
    * `type`, an input's `input` or `curve`). True when it is heard at once; false when only the next play has it (a
-   * noise's colour, whose buffer is picked as the voice is built), or the module has no such choice or option.
+   * noise's colour, whose buffer is picked as the voice is built), when it isn't heard at all (the wave of an oscillator
+   * that plays a firing pattern instead), or the module has no such choice or option.
    */
   setChoice(name: string, field: string, value: string): boolean {
     const mod = this.modules[name];
@@ -465,4 +473,24 @@ function holdAt(param: AudioParam, at: number, level?: number) {
     param.cancelScheduledValues(at);
     param.setValueAtTime(level, at);
   }
+}
+
+// a pattern's wave, made once a context: an engine's voice is made each time you get in, and its pattern never changes
+const patternWaves = new WeakMap<BaseAudioContext, Map<string, PeriodicWave>>();
+function patternWave(ctx: BaseAudioContext, levels: readonly number[]): PeriodicWave {
+  let made = patternWaves.get(ctx);
+  if (!made) {
+    made = new Map();
+    patternWaves.set(ctx, made);
+  }
+  const key = levels.join(',');
+  let wave = made.get(key);
+  if (!wave) {
+    const { real, imag } = patternHarmonics(levels);
+    // not normalised: patternHarmonics already swings it −1 to 1 as a sawtooth does, and Web Audio's normalising would
+    // rescale it by the wave's peak, which differs from shape to shape
+    wave = ctx.createPeriodicWave(real, imag, { disableNormalization: true });
+    made.set(key, wave);
+  }
+  return wave;
 }

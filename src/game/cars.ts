@@ -100,6 +100,12 @@ const touchAt = (p: { x: number; z: number }, dx: number, dz: number, r: number)
 
 // Traffic
 const TRAFFIC_LIMIT_MS = [13.9, 11, 8.3] as const; // speed limit (m/s) on a primary road, a secondary one and a street (RoadClass); traffic drives on no other
+/** how far down traffic's pedal is holding its speed, as its engine is heard: a light load, not a lifted foot */
+const TRAFFIC_CRUISE_THROTTLE = 0.3;
+/** traffic gaining speed faster than this share of its acceleration is pulling away: its pedal is down by that share */
+const TRAFFIC_PULL_SHARE = 0.05;
+/** traffic slower than this (m/s) is standing: its foot on the brake, the pedal up */
+const TRAFFIC_ROLLING_MS = 0.5;
 const TRAFFIC_ACC_MS2 = 3,
   TRAFFIC_BRAKE_MS2 = 9; // how fast traffic speeds up to the limit and slows for what's ahead
 // traffic slowing harder than this shows its brake lights (#304): about where a real driver is on the pedal rather than coasting
@@ -147,6 +153,8 @@ export type CarMode = (typeof CarMode)[keyof typeof CarMode];
 /** A car. `h` is where its nose points and `vh` its line of travel (rad, 0 is north; they differ in a slide), `v` its speed along `vh` (m/s). */
 export interface Car extends Point {
   type: CarType;
+  /** which model it is (render/vehicle-registry.ts), or null for the drawn stand-in body: its engine's sound (#1415) */
+  model: string | null;
   T: VehicleSpec;
   h: number;
   vh: number;
@@ -195,9 +203,11 @@ export function newCar(
   mode: CarMode,
   T: VehicleSpec,
   color: string,
+  model: string | null = null,
 ): Car {
   return {
     type,
+    model,
     T,
     x,
     z,
@@ -609,7 +619,16 @@ export class Fleet {
     const v0 = c.v;
     c.v += clamp(target - c.v, -TRAFFIC_BRAKE_MS2 * dt, TRAFFIC_ACC_MS2 * dt);
     // slowing hard, or standing with a foot on the brake behind what holds it up, so a queue shows a row of red
-    c.brk = (dt > 0 && (v0 - c.v) / dt > BRAKE_LIGHT_DECEL_MS2) || (target === 0 && c.v < 0.5);
+    c.brk = (dt > 0 && (v0 - c.v) / dt > BRAKE_LIGHT_DECEL_MS2) || (target === 0 && c.v < TRAFFIC_ROLLING_MS);
+    // the pedal as its engine is heard (#1181): down as it pulls away, a little holding its speed and slowing gently (for
+    // a corner, a car ahead), lifted only as it brakes, or traffic would crackle on every overrun as it passes
+    const pull = dt > 0 ? (c.v - v0) / (TRAFFIC_ACC_MS2 * dt) : 0;
+    c.thr =
+      pull > TRAFFIC_PULL_SHARE
+        ? Math.max(TRAFFIC_CRUISE_THROTTLE, Math.min(1, pull))
+        : c.v > TRAFFIC_ROLLING_MS && !c.brk
+          ? TRAFFIC_CRUISE_THROTTLE
+          : 0;
     c.t += c.v * dt;
     for (let g = 0; c.t >= L && g < 8; g++) {
       c.t -= L;

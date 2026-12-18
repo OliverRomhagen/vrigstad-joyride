@@ -4,6 +4,7 @@
 // as Web Audio needs plain data. In the game this becomes the studio's panel store (#581), on the panels store (#1084).
 import { SvelteSet } from 'svelte/reactivity';
 import { ENGINE_BY_CAR } from '#game/sim/sounds/library';
+import { TOP_GEAR_REVS } from '#game/sim/sounds/revs';
 import { TyreGround } from '#game/sim/sounds/tyres';
 import { BOARDS } from './boards.js';
 import { GAME_INPUT, isShelfQ, KIND, KNOB, knobValue, MODULE_KINDS, OUT, SHELF_Q_MAX } from './kinds.js';
@@ -1450,7 +1451,10 @@ export class Studio {
     const geared = i.speed * DRIVE.GEARS;
     const gear = Math.min(DRIVE.GEARS - 1, Math.floor(geared));
     const within = geared - gear;
-    i.revs = i.speed < 0.02 ? 0.15 + i.throttle * 0.35 : gear === 0 ? 0.15 + 0.85 * within : 0.35 + 0.65 * within;
+    // top gear ends at the game's cruise, not the limiter, as players hear it at top speed (revs.ts)
+    const top = gear === DRIVE.GEARS - 1 ? TOP_GEAR_REVS : 1;
+    i.revs =
+      i.speed < 0.02 ? 0.15 + i.throttle * 0.35 : gear === 0 ? 0.15 + 0.85 * within : 0.35 + (top - 0.35) * within;
     this.gear = gear + 1;
     // a held slide breaks the tyres loose and charges the mini-turbo, which sparks blue, then orange
     const sliding = this.pedals[PEDAL.SLIDE];
