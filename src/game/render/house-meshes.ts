@@ -426,7 +426,7 @@ function houseDrawing(
     // (render/places.ts)
     const door =
       streetAt && !shopfronts?.has(b.p) && !noDoorAt.some(s => inPoly(b.p as number[], s.x, s.z))
-        ? frontDoor(shape, streetAt(b.p, shape.centre.x, shape.centre.z), roll)
+        ? frontDoor(shape, streetAt(b.p), roll)
         : null;
     const shop = shopfronts?.get(b.p);
     const canopy = door && doorCanopy(shape, door); // over the door, from the same roll and fit check the shop signs ask
@@ -847,7 +847,7 @@ function houseDrawing(
 /** The options of `HouseMeshes`: those of `addBuildings`, but for who the builder's houses are, which `baseCount` says. */
 export interface HouseMeshOptions extends Omit<BuildingMeshOptions, 'addedKeys' | 'roads'> {
   /** The street point a house (by its outline) faces, so it gets a front door on the wall towards it; none without it. */
-  streetAt?(outline: readonly number[], x: number, z: number): PointXZ | null;
+  streetAt?(outline: readonly number[]): PointXZ | null;
   /** How many of the buildings are the data's: the ones after them were added in the builder, and take their colours from their keys. */
   baseCount: number;
 }

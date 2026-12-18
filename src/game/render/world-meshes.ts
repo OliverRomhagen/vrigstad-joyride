@@ -20,6 +20,7 @@ import type { StreetscapeLayout } from '#world/streetscape';
 import { col } from '#world/three-legacy';
 import { GAME_WATER } from '#world/water-palette';
 import type { WaterBodies } from '#world/water-shapes';
+import { type DrawnTree, TREE_SUNK_M } from './drawn-trees';
 import { type BuildingMeshOptions, HouseMeshes } from './house-meshes';
 import { mergeGeo } from './models';
 
@@ -222,7 +223,8 @@ export function addStreetscapeMeshes(
 const STREET_TREE_SCALE = 0.75;
 /**
  * The forests' trees (x, z, scale per tree) and the street trees, as instanced meshes. Returns every tree's spot, so
- * main.ts can bake their shadows into the ground texture.
+ * main.ts can bake their shadows into the ground texture, and each tree in the same order as drawn, which the
+ * tree-trunks lab collides with and tips over (TreeFalls).
  */
 export function addTrees(
   scene: THREE.Scene,
@@ -246,6 +248,7 @@ export function addTrees(
     {
       crown: mergeGeo([[cone(3.2, 6.5, 1.4)], [cone(2.5, 5.6, 4.6)], [cone(1.7, 4.6, 7.9)]]),
       trunk: new THREE.CylinderGeometry(0.22, 0.3, 2.2, 7, 1, true).translate(0, 1.1, 0),
+      trunkR: 0.3, // at the foot, as the cylinder above (m)
       bark: '#5a4632',
       leaf: ['#2f5a36', '#4d7d48'],
     }, // spruce
@@ -256,6 +259,7 @@ export function addTrees(
         [new THREE.SphereGeometry(1.6, 6, 4).translate(-1, 7.8, -0.6)],
       ]),
       trunk: new THREE.CylinderGeometry(0.14, 0.2, 6, 6, 1, true).translate(0, 3, 0),
+      trunkR: 0.2,
       bark: '#e9e6dc',
       leaf: ['#5f8f3e', '#93b55a'],
     }, // birch
@@ -273,6 +277,7 @@ export function addTrees(
   const TREE_CELL_M = 400,
     [x0, z0] = bounds,
     cellOf = (v: number, origin: number) => Math.floor((v - origin) / TREE_CELL_M);
+  const trees: DrawnTree[] = new Array(N);
   KINDS.forEach((kd, ki) => {
     const cells = new Map<string, number[]>();
     for (let i = 0; i < N; i++)
@@ -298,10 +303,11 @@ export function addTrees(
           sc = spots[i * 3 + 2];
         e.set((hash(x, z, 2) - 0.5) * 0.1, hash(x, z, 3) * 6.283, (hash(x, z, 4) - 0.5) * 0.1);
         q.setFromEuler(e);
-        m4.compose(v.set(x, hAt(x, z) - 0.3, z), q, s.set(sc, sc * (0.85 + hash(x, z, 5) * 0.3), sc));
+        m4.compose(v.set(x, hAt(x, z) - TREE_SUNK_M, z), q, s.set(sc, sc * (0.85 + hash(x, z, 5) * 0.3), sc));
         crown.setMatrixAt(j, m4);
         trunk.setMatrixAt(j, m4);
         crown.setColorAt(j, c.copy(lo).lerp(hiC, hash(x, z, 6)));
+        trees[i] = { crown, trunk, slot: j, trunkR: kd.trunkR * sc };
       });
       for (const m of [crown, trunk]) {
         m.castShadow = true;
@@ -309,5 +315,5 @@ export function addTrees(
       }
     }
   });
-  return spots;
+  return { spots, trees };
 }

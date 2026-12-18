@@ -334,9 +334,7 @@ function doorOnFacade(shape: BuildingShape, door: { wall: number; along: number 
  * else beside it, within the slot; null when neither fits. A building with no door on this facade keeps the sign as asked.
  */
 function doorClearance(shape: BuildingShape, facade: Facade, streetOf: ReturnType<typeof doorStreets>) {
-  const door = hasHouseTrim(shape)
-    ? frontDoor(shape, streetOf(shape.building.p, shape.centre.x, shape.centre.z), doorRoll(shape))
-    : null;
+  const door = hasHouseTrim(shape) ? frontDoor(shape, streetOf(shape.building.p), doorRoll(shape)) : null;
   const keep = (along: number, bottom: number, h: number) => ({ along, y0: bottom, hh: h });
   // the door is placed along the roof's ring (frontDoor), the facade along the footprint: find the door on the facade
   const at = door && doorOnFacade(shape, door, facade);
