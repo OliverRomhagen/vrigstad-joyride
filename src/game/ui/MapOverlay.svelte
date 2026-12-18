@@ -169,13 +169,14 @@ onMount(() => {
 
 // keyboard focus goes into the map when it opens (its close button) and back to where it was when it closes (#1194)
 let closeButton: HTMLButtonElement | undefined = $state();
+let centreButton: HTMLButtonElement | undefined = $state();
 onMount(() => {
   const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   closeButton?.focus();
   return () => before?.focus();
 });
 // Tab wraps inside the map, so it never reaches the HUD behind it
-function keepFocusInside(e: KeyboardEvent) {
+function keepFocusInside(e: KeyboardEvent & { currentTarget: HTMLDivElement }) {
   if (e.key !== 'Tab') return;
   const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button')];
   const first = buttons[0],
@@ -229,6 +230,8 @@ function setWaypointAt(clientX: number, clientY: number) {
 function clearWaypoint() {
   waypoint.clear();
   spot = null;
+  // the focused button is about to leave the page; keep focus in the map so Tab still wraps
+  centreButton?.focus();
 }
 function zoomBy(factor: number, px = width / 2, py = height / 2) {
   const old = fitScale,
@@ -290,7 +293,7 @@ $effect(() => {
       <div class="footer">
         <span>Tap to set a waypoint · drag to move · scroll to zoom</span>
         <div class="actions">
-          <button type="button" onclick={centre}>Centre on me</button>
+          <button type="button" bind:this={centreButton} onclick={centre}>Centre on me</button>
           {#if spot}
             <button type="button" onclick={clearWaypoint}>Clear waypoint</button>
           {/if}
