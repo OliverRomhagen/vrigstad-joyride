@@ -11,7 +11,7 @@ registers against, what is built, and what comes next. The player-facing story i
  ───────                     ───────────────────────────                 ───────
  DevConsole (typed, Tab) ─┐
  E, touch         (input) │
- ?cmd= at start*    (url) ├─► Commands.run(line, source) ─► hooks ─► Command.run ─► wallet, pets, police, …
+ ?cmd= at start     (url) ├─► Commands.run(line, source) ─► hooks ─► Command.run ─► wallet, pets, police, …
  macro, binds*   (script) │     │ access check                 (outermost first)        (their own API)
  panels*          (panel) │     │ alias → name
  tests             (test) ┘     │
@@ -44,7 +44,7 @@ the registry (help, Tab, the Log, Record) work for them without changes. This se
 flowchart LR
   subgraph page["page code (DOM)"]
     box["DevConsole<br/>typed line, Tab, hint"]
-    url["?cmd= · binds · panels<br/>(not built yet)"]
+    url["?cmd= · binds · panels<br/>(binds and panels not built yet)"]
   end
   subgraph sim["sim code (no DOM, no three.js)"]
     run["Commands.run(line, source)"]
@@ -310,7 +310,7 @@ order and shows each line's answer; `macro list` (or `macro` alone) shows them, 
 (`localStorage`, under `joyride.macros`), and with storage blocked they last for the visit.
 
 - **The lines run through the registry** with `commands.executeLines(text, 'script')`, which splits on `;` and stops
-  after the first line that isn't `ok`. `?cmd=` (step 7) will use the same function.
+  after the first line that isn't `ok`. `?cmd=` (step 7) uses the same function, with source `url`.
 - **A line that isn't done stops the macro**, a refusal named `macro-stopped` whose text ends with the line that
   stopped it. A macro can run another, but one that would run itself, directly or in a circle, is refused
   (`macro-loop`, for it and every macro that ran it), with the circle named.
@@ -323,8 +323,15 @@ order and shows each line's answer; `macro list` (or `macro` alone) shows them, 
 - **A line that loads the page again ends what runs.** `url`, `lab on` and `lab off` return `reloading(…)` (`src/game/commands.ts`)
   when they reload, and `executeLines` refuses the line after one (`after-reload`) rather than run it on a page that
   is going away, which stops the macro. So `url` goes last: the built-ins `low-spec`, `review-light` and `night-lamps`
-  are one `url` line each. Carrying the lines after it across the reload waits for `?cmd=` (step 7).
-- Not built: macros with arguments (`macro goto <place>`), and sharing them between browsers or in a link.
+  are one `url` line each. Carrying the lines after it across the reload, in the `?cmd=` of the address it loads, is
+  still to build (#360).
+- **A built-in in a link:** `?dev&cmd=macro hagabanan` runs one at Start (step 7). `hagabanan` puts you on the
+  motocross at the track's start gate, for a preview of anything at Hagabanan.
+- **Modes** are the built-ins marked `showcase`: `?mode=hagabanan` runs one at Start for any player, without `?dev`,
+  before any `?cmd=` lines. It runs only a mode, never typed lines or your own macros, and stays in the address, so a
+  reload starts the same mode; so a mode never loads the page itself. Release notes link to modes (#1516), so a mode's
+  name never changes or goes away. A `feat` PR that adds something to try brings one (AGENTS.md, Workflow).
+- Not built: macros with arguments (`macro goto <place>`), and sharing your own between browsers.
 
 ### Commands that take time
 
@@ -433,10 +440,13 @@ Each step is a PR of its own, in this order; the first two are what #218 asks fo
    (`commands.use`) times the commands themselves. Heavy measuring, such as `bench pathfind 1000`, runs as a job in a
    worker (or WebAssembly) that the command only starts: `run` answers at once ("started"), and the job posts its result
    to the Log when it is done.
-7. **Lines from outside the box.** `?cmd=god;go torget` runs at start in dev mode, with source `url`, so a preview
+7. **Lines from outside the box.** Built: `?cmd=god;go torget` runs once at Start in dev mode, with source `url`, and
+   leaves the address, so a page loaded again by `url` or `lab on` doesn't run it twice. A line that would save in the
+   player's browser, `settings` or `macro add` and `remove`, is refused from a link (`refuseSavesFromLinks` in
+   `src/game/url-commands.ts`): what a link changes lasts only for the visit. So a preview
    link or a smoke test starts where it needs to; `exec <name>` and `bind <key> <line>` (dev) follow when someone
    wants them. `;` separates lines in all of them. Built: macros (#584, [Macros](#macros)), and with them
-   `commands.executeLines`, which `?cmd=` will use.
+   `commands.executeLines`, which `?cmd=` uses.
 8. **Commands into the sim step** (with #49). Today a command changes state the moment it runs, between frames. Once
    the sim steps on a fixed timestep, a command that changes sim state queues an intent that the next step applies,
    which is what replays and multiplayer need. The contract above stays; only what `run` does inside changes.
