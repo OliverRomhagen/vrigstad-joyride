@@ -547,7 +547,7 @@ export const engine = ({
     mix: {
       bus: BUS.ENGINE,
       // -15: -12 was a little loud against everything else. Another car 3 dB under that: at 6 dB under it was lost
-      // under your own engine as it passed. 10 m from the camera, beside your car, it now sits about 6 dB under yours
+      // under your own engine as it passed. 10 m from the camera, beside your car, it now sits about 7 dB under yours
       // in the band they share (150–500 Hz), and falls away quickly past that
       gainDb: passing ? -18 : -15,
       positional: true,
