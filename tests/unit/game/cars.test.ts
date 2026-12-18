@@ -229,6 +229,15 @@ describe('drive', () => {
     expect(c.v).toBeLessThanOrEqual(c.T.max * c.T.off * 1.01);
   });
 
+  it("still brakes hard to a flat tyre's limit on the road", () => {
+    const { cars } = fleet();
+    const c = car('volvo', 0, 800, 0, CarMode.PLAYER);
+    c.flat = WHEEL.FRONT_LEFT;
+    c.v = c.T.max;
+    driveFor(cars, c, 1, 0, 0, false); // the 14 m/s² brake, not the road's fade
+    expect(c.v).toBeLessThanOrEqual(c.T.max * DRIVING.FLAT_TOP * 1.01);
+  });
+
   it("goes faster with Plåt-Pelle's engine tune, up to the tuned top speed", () => {
     const { cars } = fleet();
     const tuned = car('volvo', 0, 800, 0, CarMode.PLAYER),
