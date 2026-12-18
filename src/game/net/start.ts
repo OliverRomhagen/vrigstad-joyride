@@ -56,6 +56,8 @@ export interface MultiplayerDeps {
   /** puts the player back on their feet */
   getOut: () => void;
   toast: (text: string, seconds: number) => void;
+  /** whether the menu is open on the Friends tab, which shows what a toast would say */
+  isFriendsTabOpen: () => boolean;
 }
 
 /** This player in a room, as the game's loop sees it. */
@@ -77,7 +79,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
       (err: unknown) => {
         // the player asked for a room and gets none: say so, rather than leave them alone in the village, and in the tab
         const why = err instanceof Error ? err.message : String(err);
-        g.toast(why, 6);
+        if (!g.isFriendsTabOpen()) g.toast(why, 6);
         g.friends.stop(why);
         throw err;
       },
@@ -144,7 +146,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     },
   });
   const closePanel = (await import('./invite-panel')).showInvitePanel(
-    { friends: g.friends, peers: () => session.peers, toast: g.toast },
+    { friends: g.friends, peers: () => session.peers, toast: g.toast, isTabOpen: g.isFriendsTabOpen },
     transport,
   );
   g.friends.phase = NetPhase.READY;
@@ -185,7 +187,8 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
       } catch (e) {
         console.warn('Lab: multiplayer could not stop its invite panel', e);
       }
-      g.toast('Multiplayer stopped.', 6);
+      g.friends.stop(); // here too, so the tab says it stopped even when the panel's stop threw
+      if (!g.isFriendsTabOpen()) g.toast('Multiplayer stopped.', 6);
     }
   }
   return {

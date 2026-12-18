@@ -1,5 +1,5 @@
 // Multiplayer prototype (lab: multiplayer, the design in #1457): sharing the room's link, for a connector whose
-// players join by one (the relay). The invite panel (src/game/ui/InvitePanel.svelte) shows this state and calls its
+// players join by one (the relay). The menu's Friends tab (src/game/ui/InvitePanel.svelte) shows this state and calls its
 // steps. Page code: it copies and shares (./share-text.ts).
 import { canShare, copyText, shareText } from './share-text';
 import type { RoomLink } from './transport';

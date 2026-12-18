@@ -5,6 +5,7 @@
 // The menu takes every key while it is open, so typing a code never drives the car.
 import Copy from '@lucide/svelte/icons/copy';
 import Share2 from '@lucide/svelte/icons/share-2';
+import { tick, untrack } from 'svelte';
 import { type Friends, NetPhase } from '#game/net/friends.svelte';
 import type { InviteSwap } from '#game/net/invite-swap.svelte';
 import type { RoomLinkShare } from '#game/net/room-link.svelte';
@@ -13,6 +14,8 @@ const { friends }: { friends: Friends } = $props();
 
 let codeBox: HTMLTextAreaElement | undefined = $state();
 let linkBox: HTMLInputElement | undefined = $state();
+let phaseLine: HTMLElement | undefined = $state();
+let inviting: HTMLElement | undefined = $state();
 
 // typed here, so the static analysis sees what the markup reads of them
 const swap: InviteSwap | null = $derived(friends.swap);
@@ -20,6 +23,22 @@ const link: RoomLinkShare | null = $derived(friends.link);
 const ready = $derived(friends.phase === NetPhase.READY);
 const peers = $derived(friends.peers);
 const playing = $derived(peers ? `Playing with ${peers} ${peers === 1 ? 'friend' : 'friends'}` : 'Playing alone');
+const phaseText = $derived(
+  friends.phase === NetPhase.CONNECTING
+    ? 'Connecting…'
+    : friends.phase === NetPhase.STOPPED
+      ? `Multiplayer stopped. ${friends.problem}`.trim()
+      : playing,
+);
+
+// Once multiplayer stops, the invite steps go: focus on one of their buttons or boxes would fall to the page, so it
+// moves to the line that says it stopped. Before the update, while the focus is still inside them
+$effect.pre(() => {
+  if (friends.phase !== NetPhase.STOPPED) return;
+  untrack(() => {
+    if (inviting?.contains(document.activeElement)) tick().then(() => phaseLine?.focus());
+  });
+});
 
 function copyCode() {
   codeBox?.select();
@@ -34,81 +53,98 @@ function copyLink() {
 
 <section aria-labelledby="friends-room">
   <h3 id="friends-room">Room</h3>
-  {#if friends.phase === NetPhase.CONNECTING}
-    <p id="friends-phase" role="status">Connecting…</p>
-  {:else if friends.phase === NetPhase.STOPPED}
-    <p id="friends-phase" role="status" class="error">
-      Multiplayer stopped.
-      {friends.problem}
-    </p>
-  {:else}
-    <p id="friends-phase" role="status" class="playing">{playing}</p>
-  {/if}
+  <p
+    id="friends-phase"
+    role="status"
+    tabindex="-1"
+    class={{ error: friends.phase === NetPhase.STOPPED, playing: ready }}
+    bind:this={phaseLine}
+  >
+    {phaseText}
+  </p>
 </section>
 
-{#if ready && link}
-  <section aria-labelledby="friends-invite">
-    <h3 id="friends-invite">Invite</h3>
-    <p>Send this link to friends to play together:</p>
-    <input id="mp-link" aria-label="Link to the room" readonly value={link.url} bind:this={linkBox}>
-    <div class="row">
-      {#if link.canShare}
-        <button type="button" onclick={link.share}><Share2 size="1em" aria-hidden="true" />Share</button>
+<div bind:this={inviting}>
+  {#if ready && link}
+    <section aria-labelledby="friends-invite">
+      <h3 id="friends-invite">Invite</h3>
+      <p>Send this link to friends to play together:</p>
+      <input id="mp-link" aria-label="Link to the room" readonly value={link.url} bind:this={linkBox}>
+      <p id="mp-status" role="status" class={{ error: link.isError }}>{link.status}</p>
+      <div class="row">
+        {#if link.canShare}
+          <button type="button" onclick={link.share}><Share2 size="1em" aria-hidden="true" />Share</button>
+        {/if}
+        <button type="button" onclick={copyLink}><Copy size="1em" aria-hidden="true" />Copy link</button>
+      </div>
+      <p id="mp-notice" class="notice">{link.notice}</p>
+    </section>
+  {:else if ready && swap}
+    <section aria-labelledby="friends-invite">
+      <h3 id="friends-invite">Invite</h3>
+      {#if swap.idle}
+        <div class="row">
+          <button type="button" disabled={swap.busy} onclick={swap.invite}>Invite a friend</button>
+          <button type="button" disabled={swap.busy} onclick={swap.join}>I have an invite</button>
+        </div>
       {/if}
-      <button type="button" onclick={copyLink}><Copy size="1em" aria-hidden="true" />Copy link</button>
-    </div>
-    <p id="mp-status" role="status" class={{ error: link.isError }}>{link.status}</p>
-    <p id="mp-notice" class="notice">{link.notice}</p>
-  </section>
-{:else if ready && swap}
-  <section aria-labelledby="friends-invite">
-    <h3 id="friends-invite">Invite</h3>
-    {#if swap.idle}
-      <div class="row">
-        <button type="button" disabled={swap.busy} onclick={swap.invite}>Invite a friend</button>
-        <button type="button" disabled={swap.busy} onclick={swap.join}>I have an invite</button>
-      </div>
-    {/if}
-    {#if swap.sending}
-      <p>
-        {swap.inviting ? '1. Send this invite code to your friend:' : '2. Send this reply code back to your friend:'}
-      </p>
-      <textarea id="mp-out" aria-label="Code to send" readonly value={swap.code} bind:this={codeBox}></textarea>
-      <div class="row">
-        {#if swap.canShare}
-          <button type="button" onclick={swap.share}><Share2 size="1em" aria-hidden="true" />Share</button>
-        {/if}
-        <button type="button" onclick={copyCode}><Copy size="1em" aria-hidden="true" />Copy</button>
-      </div>
-    {/if}
-    {#if swap.pasting}
-      <p>{swap.inviting ? '2. Paste the reply code they send back:' : '1. Paste the invite code from your friend:'}</p>
-      <textarea id="mp-in" aria-label="Code from your friend" spellcheck="false" bind:value={swap.pasted}></textarea>
-    {/if}
-    {#if !swap.idle}
-      <div class="row">
-        {#if swap.pasting}
-          <button type="button" id="mp-go" disabled={swap.busy} onclick={swap.submit}>
-            {swap.inviting ? 'Connect' : 'Make the reply code'}
-          </button>
-        {/if}
-        <button type="button" disabled={swap.busy} onclick={swap.startOver}>Start over</button>
-      </div>
-    {/if}
-    <p id="mp-status" role="status" class={{ error: swap.isError }}>{swap.status}</p>
-    {#if swap.idle}
-      <p id="mp-notice" class="notice">{swap.notice}</p>
-    {/if}
-  </section>
-{:else if ready}
-  <section aria-labelledby="friends-invite">
-    <h3 id="friends-invite">Invite</h3>
-    <p class="notice">Open this page in another tab of this browser: each tab is another player in this room.</p>
-  </section>
-{/if}
+      {#if swap.sending}
+        <p>
+          {swap.inviting ? '1. Send this invite code to your friend:' : '2. Send this reply code back to your friend:'}
+        </p>
+        <textarea
+          id="mp-out"
+          aria-label="Code to send"
+          rows="3"
+          readonly
+          value={swap.code}
+          bind:this={codeBox}
+        ></textarea>
+        <div class="row">
+          {#if swap.canShare}
+            <button type="button" onclick={swap.share}><Share2 size="1em" aria-hidden="true" />Share</button>
+          {/if}
+          <button type="button" onclick={copyCode}><Copy size="1em" aria-hidden="true" />Copy</button>
+        </div>
+      {/if}
+      {#if swap.pasting}
+        <p>
+          {swap.inviting ? '2. Paste the reply code they send back:' : '1. Paste the invite code from your friend:'}
+        </p>
+        <textarea
+          id="mp-in"
+          aria-label="Code from your friend"
+          rows="3"
+          spellcheck="false"
+          bind:value={swap.pasted}
+        ></textarea>
+      {/if}
+      <!-- under the boxes and above the buttons, where it shows without scrolling: Connecting…, or what went wrong -->
+      <p id="mp-status" role="status" class={{ error: swap.isError }}>{swap.status}</p>
+      {#if !swap.idle}
+        <div class="row">
+          {#if swap.pasting}
+            <button type="button" id="mp-go" disabled={swap.busy} onclick={swap.submit}>
+              {swap.inviting ? 'Connect' : 'Make the reply code'}
+            </button>
+          {/if}
+          <button type="button" disabled={swap.busy} onclick={swap.startOver}>Start over</button>
+        </div>
+      {/if}
+      {#if swap.idle}
+        <p id="mp-notice" class="notice">{swap.notice}</p>
+      {/if}
+    </section>
+  {:else if ready}
+    <section aria-labelledby="friends-invite">
+      <h3 id="friends-invite">Invite</h3>
+      <p class="notice">Open this page in another tab of this browser: each tab is another player in this room.</p>
+    </section>
+  {/if}
+</div>
 
 <style>
-section + section {
+section + div > section {
   margin-top: 24px; /* twice the room between groups as within them, as on Play */
 }
 h3 {
@@ -167,7 +203,7 @@ input {
   width: 100%;
   resize: none;
   font:
-    12px / 1.35 ui-monospace,
+    12px / 16px ui-monospace,
     Menlo,
     Consolas,
     monospace;
@@ -182,13 +218,22 @@ input {
   user-select: text;
   -webkit-touch-callout: default;
 }
+/* rows="3": whole lines. A text box shows its overflow in its padding, which showed half a fourth line: the room
+   around the text is a transparent border instead, which clips, and the visible line is an outline just inside it */
+textarea {
+  height: auto;
+  padding: 0 2px;
+  border: 8px solid transparent;
+  outline: 1px solid rgba(244, 241, 230, 0.16);
+  outline-offset: -1px;
+}
 textarea:focus-visible,
 input:focus-visible {
   outline: 2px solid var(--gold);
   outline-offset: 1px;
 }
-textarea {
-  height: 72px;
+#friends-phase:focus {
+  outline: none; /* focused only when multiplayer stops under a button, to keep the place; nothing to press */
 }
 .error {
   color: #ffb4a8;
