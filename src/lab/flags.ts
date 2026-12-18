@@ -41,6 +41,11 @@ export const LAB_EXPERIMENTS = [
     name: 'The kiosk keeper behind an open hatch',
     cost: 'No download; one person of about 80 boxes at the kiosk, her two looks built at the start and one drawn',
   },
+  {
+    id: 'tree-trunks',
+    name: 'Tree trunks you hit, and thin ones you snap',
+    cost: 'No download; a grid of every tree trunk, built at start (a few thousand circles), and one more check each time a car, a person or a cat is pushed out of the walls',
+  },
 ] as const satisfies readonly LabExperiment[];
 
 export type LabId = (typeof LAB_EXPERIMENTS)[number]['id'];
