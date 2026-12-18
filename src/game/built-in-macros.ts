@@ -22,6 +22,12 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   { name: 'noon', lines: 'time noon; time hold', help: 'midday light, the clock held' },
   { name: 'calm', lines: 'god on; stars 0', help: 'no harm, and the police called off' },
   { name: 'chase', lines: 'god on; stars 3', help: 'three stars to drive from, without getting caught' },
+  {
+    name: 'build',
+    lines: 'build on',
+    help: 'build mode: move, turn and paint the houses, and add houses, benches, lamps and bins',
+    showcase: true,
+  },
   // there on foot first, so the bike is the car in reach that enter takes; then go again on it, which carries the vehicle
   // you ride and turns it down the straight, where car parks it facing the camera
   {
