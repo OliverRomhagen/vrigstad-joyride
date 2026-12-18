@@ -93,6 +93,20 @@ export function registerCarTunables(t: Tunables): void {
       max: 40,
       help: "what a grade of 1 (45°) adds or takes off a car's speed each second: downhill is faster, uphill slower",
     },
+    SLOPE_PROBE_M: {
+      name: 'slope-probe',
+      unit: 'm',
+      min: 0.5,
+      max: 10,
+      help: 'how far ahead of a car the ground is read to tell how steep the hill is',
+    },
+    SLOPE_MAX: {
+      name: 'slope-max-grade',
+      unit: 'grade',
+      min: 0.05,
+      max: 1,
+      help: 'the steepest grade (rise over run) a car feels; a curb or a lip steeper than this is not a hill',
+    },
     OVERSPEED_DRAG: {
       name: 'overspeed-drag',
       unit: '1/s',

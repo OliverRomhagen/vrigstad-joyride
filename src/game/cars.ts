@@ -61,15 +61,13 @@ export const DRIVING = {
   TURBO_ACC: 14,
   TURBO_TOP: 1.2,
   SLOPE_MS2: 15, // m/s² at a grade of 1: gravity's 9.8, a little more, so a hill is felt at the grades Vrigstad has (8% adds 1.2 m/s²)
+  SLOPE_PROBE_M: 2, // m ahead of a car that the ground is read, to tell how steeply it rolls
+  SLOPE_MAX: 0.4, // the steepest grade a car feels (rise over run): a step, a curb or a ramp's lip isn't a hill
   OVERSPEED_DRAG: 0.5, // 1/s: on a road, speed over the limit (a turbo that ran out) decays by this share of the excess each second, a time constant of 2 s
   FLAT_PULL: 0.15, // enough to feel and correct, not enough to put you in the ditch
   FLAT_TOP: 0.6,
   DIRT_SHARE: 0.5, // #117: on Hagabanan's dirt, better than grass, worse than asphalt
 };
-/** how far ahead of a car (m) the ground is read, to tell how steeply it rolls */
-const SLOPE_PROBE_M = 2;
-/** the steepest grade a car feels (rise over run): a step, a curb or a ramp's lip isn't a hill */
-const SLOPE_MAX = 0.4;
 /** the fastest a car goes in water (m/s): it wades */
 export const WATER_TOP_MS = 2.5;
 /** Whether braking with this much steering (-1 to 1) would break the rear loose: fast enough, turning, and not in water. */
@@ -726,10 +724,13 @@ export class Fleet {
     // a hill: downhill adds to the speed, past the flat-ground limit, which fades it out again above; uphill takes it off
     if (this.g.groundAt && c.air <= 0 && !c.wet) {
       const { groundAt } = this.g,
-        grade =
-          (groundAt(c.x + Math.sin(c.vh) * SLOPE_PROBE_M, c.z - Math.cos(c.vh) * SLOPE_PROBE_M) - groundAt(c.x, c.z)) /
-          SLOPE_PROBE_M;
-      c.v -= DRIVING.SLOPE_MS2 * clamp(grade, -SLOPE_MAX, SLOPE_MAX) * dt;
+        probe = DRIVING.SLOPE_PROBE_M,
+        grade = (groundAt(c.x + Math.sin(c.vh) * probe, c.z - Math.cos(c.vh) * probe) - groundAt(c.x, c.z)) / probe,
+        pull = DRIVING.SLOPE_MS2 * clamp(grade, -DRIVING.SLOPE_MAX, DRIVING.SLOPE_MAX);
+      // a car standing on the brake or coasting to a halt stays put unless the hill beats the brake or the rolling drag
+      const held =
+        Math.abs(c.v) < 0.05 && (brake || thr === 0) && Math.abs(pull) <= (brake ? DRIVING.BRAKE_MS2 : road ? 2 : 5);
+      if (!held) c.v -= pull * dt;
     }
     if (c.v < -7) c.v = -7;
     // what the driver asks for: the brake, or reverse throttle while still rolling forwards (as the counter-throttle above);

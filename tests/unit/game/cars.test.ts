@@ -249,6 +249,14 @@ describe('drive', () => {
       expect(coast(-0.08)).toBeLessThan(coast(0) - 1);
     });
 
+    it('keeps a braked car standing on a hill still', () => {
+      const { cars } = fleet(undefined, undefined, undefined, undefined, hill(0.08)),
+        c = car('volvo', 0, 800, 0, CarMode.PLAYER);
+      driveFor(cars, c, 5, 0, 0, true);
+      expect(c.z).toBe(800);
+      expect(c.v).toBe(0);
+    });
+
     it('holds the flat-ground top speed on level ground, as before', () => {
       const c = atTop(0);
       expect(c.v).toBeCloseTo(c.T.max, 5);
