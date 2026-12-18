@@ -23,7 +23,7 @@ The touchstones: DC Universe Online's hero building, where gear and powers mix, 
 
 ## The items
 
-The first three are in the powers lab ([#1599 "feat(player): give the box person any build of powers in a lab"](https://github.com/OliverRomhagen/vrigstad-joyride/pull/1599)), as powers for now. Names are working names, for the `writer` agent.
+The first three are in the powers lab ([#1599 "feat(player): wear items that give moves, in a powers lab"](https://github.com/OliverRomhagen/vrigstad-joyride/pull/1599)), as items already, though not yet drawn on the body. Names are working names, for the `writer` agent.
 
 | Item | Slot | Maker | Tier 1 | Tier 2 | Tier 3, all in |
 |---|---|---|---|---|---|
@@ -63,13 +63,13 @@ The hero battle ([#1114 "Pick a gang hero and fight in teams, each gang a role"]
 
 The lab already holds most of this: each power's moves are plain data, gated by level, on any body, and the first two can't step on each other. Moving it to items keeps the moves and changes how you get them:
 
-- **A power became an item**, and its three gates became tiers: `?lab=powers&wear=raketen:3,dojorna:1`, done in #1599 ("feat(player): wear items that give moves, in a powers lab"). The moves and their effects stayed as they were.
-- **The tunables follow**: `item.raketen.*` in place of `power.luft.*`.
-- **The look is new**: an item is drawn on the body that wears it, built from the same data, as a weapon is from its parts. Lillebror's and Conny's bodies draw theirs already, as part of the body; they'd move to the item.
+- **A power became an item**, and its three gates became tiers: `?lab=powers&wear=raketen:3,dojorna:1`: step 1, in #1599. The moves and their effects stayed as they were.
+- **The tunables follow**: `item.raketen.*`, `item.dojorna.*` and `item.armbandet.*` in place of `character.conny.*` and `character.lillebror.*`.
+- **The look is new**: an item is drawn on the body that wears it, built from the same data, as a weapon is from its parts. Lillebror's body draws his sneakers already, as part of the body; they'd move to the item. Conny's gas is an effect, and his body has no rocket yet.
 
 ## A way in, in steps
 
-1. **The lab moves to items**: `wear=` in place of `powers=`, tiers in place of levels, and each slot's buttons as above. Play the rocket against the sneakers, and both against one item at tier 3.
+1. **The lab moves to items**, in #1599: `wear=` in place of `powers=`, tiers in place of levels, and each slot's buttons as above. Play the rocket against the sneakers, and both against one item at tier 3.
 2. **Items on the body**: each item drawn where it's worn, by its maker, on any body.
 3. **Items in the game**: in the inventory, sold and found, upgraded by a maker.
 
