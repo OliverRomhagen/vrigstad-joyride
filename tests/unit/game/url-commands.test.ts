@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Commands } from '#game/commands';
 import { SETTINGS } from '#game/settings.svelte';
-import { hourValue, registerUrlCommand, urlParams } from '#game/url-commands';
+import { hourValue, refuseSavesFromLinks, registerUrlCommand, urlParams } from '#game/url-commands';
 
 /** A registry with `url` over a query string; `loaded` is what the page was loaded again with, if it was. */
 function setup(search: string) {
@@ -147,6 +147,33 @@ describe('url command', () => {
     expect(help).toContain('  - lights (optional): auto|on|off (');
     expect(help).toMatch(/\n {2}- at \(optional\): [^|\n]+\n/); // a free one: what it does, no words
     expect(help).toContain('on foot: the car, your money and the stars are as at a new start');
+  });
+});
+
+describe('refuseSavesFromLinks', () => {
+  // stand-ins that say what ran: the hook goes by the command's name and its first word
+  const setup = () => {
+    const commands = new Commands();
+    refuseSavesFromLinks(commands);
+    for (const name of ['settings', 'macro', 'go'])
+      commands.register(name, { help: name, run: a => `ran ${name} ${a.join(' ')}` });
+    return commands;
+  };
+
+  it("refuses a link's settings and its macro add and remove, which would outlast the visit", () => {
+    const commands = setup();
+    for (const line of ['settings volume 0', 'macro add x go torget', 'macro REMOVE x'])
+      expect(commands.execute(line, 'url'), line).toMatchObject({ ok: false });
+  });
+
+  it('lets a link run a macro and any other command', () => {
+    const commands = setup();
+    expect(commands.execute('macro hagabanan', 'url')).toMatchObject({ ok: true });
+    expect(commands.execute('go torget', 'url')).toMatchObject({ ok: true });
+  });
+
+  it('leaves the same lines alone when typed', () => {
+    expect(setup().execute('settings volume 0')).toMatchObject({ ok: true, text: 'ran settings volume 0' });
   });
 });
 
