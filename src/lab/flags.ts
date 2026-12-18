@@ -41,6 +41,11 @@ export const LAB_EXPERIMENTS = [
     name: 'Recorded Volvo 240 engine',
     cost: "A 400 KB download of two recorded loops; the Volvo 240's engine plays them, two looping sources and a filter, beside its synthesized patch",
   },
+  {
+    id: 'tree-trunks',
+    name: 'Tree trunks you hit, and thin ones you snap',
+    cost: 'No download; a grid of every tree trunk, built at start (a few thousand circles), and one more check each time a car, a person or a cat is pushed out of the walls',
+  },
 ] as const satisfies readonly LabExperiment[];
 
 export type LabId = (typeof LAB_EXPERIMENTS)[number]['id'];

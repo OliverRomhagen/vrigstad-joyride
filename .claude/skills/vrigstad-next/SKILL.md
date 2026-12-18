@@ -19,6 +19,7 @@ Repo: `OliverRomhagen/vrigstad-joyride`. Gather everything first (run the indepe
   ```
 
   A check still running has an empty conclusion, so it counts as pending. `none` means no check has started yet (a PR pushed seconds ago): not green.
+  `statusCheckRollup` lists every run of a check, so a check fixed by a retitle or a re-run still reads as `fail` here: before calling a PR red, look up the newest run of each failing check's name (`gh pr view <n> --json statusCheckRollup`, by `completedAt`). Matrix jobs that never expanded, such as `Smoke tests (Playwright) shard ${{ matrix.shard }}/3`, are stale too.
 - **Review threads and issue priority on them:** one `gh api graphql` query with an aliased `pullRequest(number: n)` per PR above, each asking for `closingIssuesReferences(first:5){nodes{number labels(first:10){nodes{name}}}}` and `reviewThreads(first:50){nodes{isResolved first: comments(first:1){nodes{author{login} body}} last: comments(last:1){nodes{author{login}}}}}`.
   - A PR's priority is the highest `prio:` label among the issues it closes. One that closes none (a `Part of #n` PR, a chore) ranks after those that have one.
   - An unresolved thread waits on me when its last comment isn't mine. When I replied last, it waits on the reviewer: leave it out. Count the threads that wait on me per PR, and say in a line what the oldest asks.
