@@ -223,6 +223,7 @@ describe('planShopfronts', () => {
     expect(door0).toBeGreaterThanOrEqual(SHOP_MARGIN_M + 0.8 - 1e-9);
     expect(f.len - SHOP_MARGIN_M - door1).toBeGreaterThanOrEqual(0.8 - 1e-9);
     expect([1.2, 1.6]).toContain(f.entranceW);
+    expect(f.doubleEntrance).toBe(f.entranceW === 1.6);
     expect(f.entranceH).toBeLessThanOrEqual(2.3);
     expect(f.entranceH).toBeLessThan(f.y1 - f.y0);
   });

@@ -202,6 +202,8 @@ const ENTRANCE_H_M = 2.3,
   ENTRANCE_W_M = 1.2,
   DOUBLE_ENTRANCE_W_M = 1.6,
   TRANSOM_M = 0.15;
+/** an entrance lower than this under the glass's top and its transom is no door to walk through, so the wall gets no shopfront (m) */
+const ENTRANCE_MIN_H_M = 1.9;
 /** the share of shops with double doors */
 const DOUBLE_ENTRANCE_SHARE = 0.4;
 /** the glazing starts this far from the facade's corners, and at least this much of it is on each side of the entrance (m) */
@@ -230,6 +232,8 @@ export interface Shopfront {
   entranceAt: number;
   entranceW: number;
   entranceH: number;
+  /** whether the entrance is a double door, with a meeting stile down its middle */
+  doubleEntrance: boolean;
 }
 
 /** How high a sign on the wall may reach (m): under the eave, and under the next storey's windows where there is one. */
@@ -257,11 +261,12 @@ function shopfrontOf(building: number, shape: BuildingShape, f: Facade): Shopfro
     entranceH = Math.min(ENTRANCE_H_M, y1 - y0 - TRANSOM_M),
     cx = Math.round(shape.centre.x * 10),
     cz = Math.round(shape.centre.z * 10),
-    entranceW = hashInts(cx + DOUBLE_ROLL_SALT, cz) < DOUBLE_ENTRANCE_SHARE ? DOUBLE_ENTRANCE_W_M : ENTRANCE_W_M,
+    doubleEntrance = hashInts(cx + DOUBLE_ROLL_SALT, cz) < DOUBLE_ENTRANCE_SHARE,
+    entranceW = doubleEntrance ? DOUBLE_ENTRANCE_W_M : ENTRANCE_W_M,
     spare = f.len - 2 * SHOP_MARGIN_M - entranceW - 2 * SHOP_MIN_GLASS_M; // what the entrance can move along
-  if (entranceH < 1.9 || spare < 0) return null;
+  if (entranceH < ENTRANCE_MIN_H_M || spare < 0) return null;
   const entranceAt = SHOP_MARGIN_M + SHOP_MIN_GLASS_M + entranceW / 2 + hashInts(cx + ENTRANCE_ROLL_SALT, cz) * spare;
-  return { building, ...f, y0, y1, entranceAt, entranceW, entranceH };
+  return { building, ...f, y0, y1, entranceAt, entranceW, entranceH, doubleEntrance };
 }
 
 /** The indices of the buildings that hold a mapped shop, surely (the same OSM element, or inside the footprint). */

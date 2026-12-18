@@ -8,7 +8,7 @@ import { WINDOW_GLASS } from './window-frames';
 // windows on the street wall, in a dark frame, with the entrance and a step in front of it. One mesh for the village, in
 // vertex colours, like the signs.
 
-/** the glass stands this far off the wall (m): past the painted windows' skin (0.04) and the houses' door leaf (0.065) */
+/** the glass stands this far off the wall (m): past the painted windows' skin (0.04), which it covers */
 const GLASS_OUT_M = 0.06;
 /** the frame's bars stand this far off the wall (m), over the glass */
 const FRAME_OUT_M = 0.09;
@@ -94,7 +94,7 @@ export function addShopfronts(
     for (const s of posts)
       panel(frame, FRAME_OUT_M, Math.max(left0, s - FRAME_W_M / 2), Math.min(right1, s + FRAME_W_M / 2), f.y0, f.y1);
     // a double door has its meeting stile down the middle
-    if (f.entranceW > 1.4)
+    if (f.doubleEntrance)
       panel(frame, FRAME_OUT_M, f.entranceAt - FRAME_W_M / 4, f.entranceAt + FRAME_W_M / 4, f.y0, f.y0 + f.entranceH);
     // the step: its top at the entrance's sill, down to the ground in front of it
     const s0 = doorLeft - STEP_MARGIN_M,
