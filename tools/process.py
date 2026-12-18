@@ -584,8 +584,8 @@ def segments_cross(a, b, c, d):
     return side(a, b, c) * side(a, b, d) < 0 and side(c, d, a) * side(c, d, b) < 0
 
 
-# Hagabanan's track (highway=raceway), kept out of the roads. Until the track is built (#117), a footbridge over it has
-# no deck to stand on and nothing under it to cross, so it is drawn as a plain footway on the ground.
+# Hagabanan's track (highway=raceway), kept out of the roads: the game lays it as dirt of its own (#765). A footbridge
+# over it still has no deck to stand on, so it is drawn as a plain footway on the ground; a deck is for #117.
 RACEWAY_SEGS = [(q[i - 1], q[i]) for q in (geom(e) for e in elements if e.get('tags', {}).get('highway') == 'raceway')
                 for i in range(1, len(q))]
 

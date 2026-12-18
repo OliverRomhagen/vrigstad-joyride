@@ -25,6 +25,7 @@ import {
   ToonStyle,
   toonGradient,
 } from '#game/render/toon-style';
+import { PerfSection } from '#game/sim/perf';
 
 const camera = new THREE.PerspectiveCamera();
 // Records each mesh's material as the renderer sees it, which is only during render().
@@ -174,6 +175,29 @@ test('a mesh the swap fails on leaves the materials and lights as they were, and
   style.render(scene, camera); // the mesh is skipped from then on, so the light isn't scaled twice
   expect(renderer.render).toHaveBeenCalledOnce();
   expect(fill.intensity).toBe(2);
+});
+
+test("the walk and putting its swap back are timed apart from three's render (#359)", () => {
+  const scene = new THREE.Scene(),
+    paint = new THREE.MeshLambertMaterial(),
+    house = new THREE.Mesh(box, paint);
+  scene.add(house);
+  // what each lap saw: whether three was drawing yet, and the house's material then
+  const laps: [PerfSection, boolean, THREE.Material | THREE.Material[]][] = [];
+  const renderer = recordingRenderer(scene),
+    style = new ToonStyle(renderer, {
+      lap: section => laps.push([section, renderer.render.mock.calls.length > 0, house.material]),
+    });
+  style.render(scene, camera);
+  expect(laps.map(([section]) => section)).toEqual([
+    PerfSection.SCENE_WALK,
+    PerfSection.RENDER,
+    PerfSection.SCENE_WALK,
+  ]);
+  expect(laps[0][1]).toBe(false); // the walk is booked before three draws
+  expect(laps[1][1]).toBe(true); // and three's render once it has
+  expect(laps[1][2]).not.toBe(paint); // before the swap is put back
+  expect(laps[2][2]).toBe(paint); // which is booked to the walk again
 });
 
 test("a geometry's ink lines are disposed with it", () => {
