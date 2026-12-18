@@ -86,6 +86,13 @@ export function registerCarTunables(t: Tunables): void {
     },
     TURBO_ACC: { name: 'turbo-acceleration', unit: 'm/s²', min: 0, max: 60, help: 'the mini-turbo push' },
     TURBO_TOP: { name: 'turbo-top-speed', unit: '×', min: 1, max: 3, help: 'top speed while the mini-turbo lasts' },
+    OVERSPEED_DRAG: {
+      name: 'overspeed-drag',
+      unit: '1/s',
+      min: 0.05,
+      max: 10,
+      help: "share of the speed over a road car's limit that fades each second, once a turbo has ended",
+    },
     FLAT_PULL: {
       name: 'flat-pull',
       unit: 'share',

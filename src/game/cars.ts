@@ -60,6 +60,7 @@ export const DRIVING = {
   CATCH: 0.8,
   TURBO_ACC: 14,
   TURBO_TOP: 1.2,
+  OVERSPEED_DRAG: 0.5, // 1/s: on a road, speed over the limit (a turbo that ran out) decays by this share of the excess each second, a time constant of 2 s
   FLAT_PULL: 0.15, // enough to feel and correct, not enough to put you in the ditch
   FLAT_TOP: 0.6,
   DIRT_SHARE: 0.5, // #117: on Hagabanan's dirt, better than grass, worse than asphalt
@@ -710,7 +711,13 @@ export class Fleet {
       topSpeedShare(c.dmg) *
       flatTop(c);
     if (c.boost > 0 && c.v < max) c.v = Math.min(max, c.v + DRIVING.TURBO_ACC * dt); // only up to the limit, so it never cancels the overspeed braking below
-    if (c.v > max) c.v = Math.max(max, c.v - 14 * dt);
+    // on a road, speed over the limit fades out and the throttle adds nothing to it; anywhere else (water, grass, a flat tyre's
+    // top) the limit still brakes the car hard, as the surface would
+    if (c.v > max)
+      c.v =
+        road && !c.wet
+          ? Math.max(max, Math.min(c.v, v0) - Math.max(0, v0 - max) * Math.min(1, DRIVING.OVERSPEED_DRAG * dt))
+          : Math.max(max, c.v - 14 * dt);
     if (c.v < -7) c.v = -7;
     // what the driver asks for: the brake, or reverse throttle while still rolling forwards (as the counter-throttle above);
     // not the slowing itself, which off-road drag, water and the speed cap do with no foot on the pedal
