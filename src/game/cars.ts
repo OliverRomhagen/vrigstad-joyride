@@ -711,8 +711,8 @@ export class Fleet {
       topSpeedShare(c.dmg) *
       flatTop(c);
     if (c.boost > 0 && c.v < max) c.v = Math.min(max, c.v + DRIVING.TURBO_ACC * dt); // only up to the limit, so it never cancels the overspeed braking below
-    // on a road, speed over the limit fades out and the throttle adds nothing to it; anywhere else (water, grass, a flat tyre's
-    // top) the limit still brakes the car hard, as the surface would. On a road a flat tyre's or damage's lower limit fades too
+    // on a road, speed over the limit fades out and the throttle adds nothing to it; off the road (grass, dirt) and in water the
+    // limit still brakes the car hard, as the surface would. A flat tyre's or damage's lower limit fades too, on a road
     if (c.v > max)
       c.v =
         road && !c.wet
