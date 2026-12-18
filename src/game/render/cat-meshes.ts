@@ -3,16 +3,8 @@
 // between the game's last two steps, as the cars and the player are. Reads the cats; never writes them.
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
-import {
-  CAT_HOP_S,
-  CAT_SIZE_MIN,
-  CAT_SIZE_SPREAD,
-  type Cat,
-  type CatCar,
-  CatState,
-  catParts,
-  type Hop,
-} from '#game/cats';
+import { type CatCoat, catParts } from '#game/cat-coats';
+import { CAT_HOP_S, CAT_SIZE_MIN, CAT_SIZE_SPREAD, type Cat, type CatCar, CatState, type Hop } from '#game/cats';
 import type { Pose } from './smoothing';
 
 const BLOB_Y_M = 0.06; // a blob shadow's height above what it lies on (render/models.ts)
@@ -33,12 +25,12 @@ export type CatMeshMaker = {
 };
 
 /**
- * A cat in coat `c` (one of CAT_COLS), `scale` times its parts' size, with its soft shadow: how the colony's cats are drawn,
+ * A cat in coat `c` (one of CAT_COATS), `scale` times its parts' size, with its soft shadow: how the colony's cats are drawn,
  * and the wiki's cat. `scale` defaults to the middle of the strays' sizes. Each coat's geometry is built once, in geoCache,
  * and shared by every cat in that coat.
  */
-export function catMesh(c: readonly string[], g: CatMeshMaker, scale = CAT_SIZE_MIN + CAT_SIZE_SPREAD / 2) {
-  const key = 'cat' + c;
+export function catMesh(c: CatCoat, g: CatMeshMaker, scale = CAT_SIZE_MIN + CAT_SIZE_SPREAD / 2) {
+  const key = 'cat-' + c.id;
   g.geoCache[key] ||= g.boxGeo(catParts(c));
   // no real shadow: the blob below grounds it, and a caster per cat costs a shadow draw call (#239)
   const mesh = new THREE.Mesh(g.geoCache[key], g.paintMat);

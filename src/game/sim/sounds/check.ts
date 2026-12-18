@@ -14,13 +14,13 @@ import {
   OUTPUT,
   SHELF_Q_MAX,
 } from './kinds';
-import { BUS, OUT, type Patch, type Wire } from './patch';
+import { BUS, OUT, type Patch, PRIORITY, type Wire } from './patch';
+import { patternProblem } from './pattern';
 
 const BUSES: readonly string[] = Object.values(BUS);
+const PRIORITIES: readonly string[] = Object.values(PRIORITY);
 // kebab-case, as a tunable key's segment: a module's name is typed in `sound set` and is part of `sound.<id>.<module>.<knob>`
 const MODULE_NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
-const PRIORITY_MIN = 1,
-  PRIORITY_MAX = 9;
 const GAIN_DB_MIN = -60,
   GAIN_DB_MAX = 12;
 const VARIATION_MAX = 0.5; // ±50 %: more and the sound stops being itself
@@ -94,6 +94,7 @@ export function checkPatch(patch: Patch): string[] {
       if (value !== undefined && !c.options.includes(value as string))
         problems.push(`${label(name)}: ${c.field} "${String(value)}" isn't one of ${c.options.join(', ')}`);
     }
+    if (mod.kind === KIND.OSCILLATOR) known.add('pattern');
     for (const field of Object.keys(mod)) if (!known.has(field)) problems.push(`${label(name)} has no "${field}"`);
     problems.push(...moduleRules(name, modules, label));
   }
@@ -181,8 +182,8 @@ export function checkPatch(patch: Patch): string[] {
     problems.push(`mix: gainDb is ${GAIN_DB_MIN} to ${GAIN_DB_MAX}`);
   if (!(Number.isInteger(mix.maxVoices) && mix.maxVoices >= 1))
     problems.push('mix: maxVoices is a whole number, 1 or more');
-  if (!(Number.isInteger(mix.priority) && PRIORITY_MIN <= mix.priority && mix.priority <= PRIORITY_MAX))
-    problems.push(`mix: priority is a whole number from ${PRIORITY_MIN} to ${PRIORITY_MAX}`);
+  if (!PRIORITIES.includes(mix.priority))
+    problems.push(`mix: priority is a tier (${PRIORITIES.join(', ')}), not "${mix.priority}"`);
   if (mix.cooldownS !== undefined && !(isNumber(mix.cooldownS) && mix.cooldownS >= 0))
     problems.push('mix: cooldownS is 0 or more');
   if (
@@ -204,6 +205,8 @@ function moduleRules(name: string, modules: Modules, label: (name: string) => st
     problems.push(`${label(name)}: a ${String(filterType(mod))}'s q above ${SHELF_Q_MAX} rings too loud`);
   if (mod.kind === KIND.INPUT && isExponential(mod.curve) && !(value(KNOB.TO_MIN) > 0 && value(KNOB.TO_MAX) > 0))
     problems.push(`${label(name)}: an exponential curve needs toMin and toMax above 0`);
+  const pattern = mod.kind === KIND.OSCILLATOR && mod.pattern !== undefined ? patternProblem(mod.pattern) : null;
+  if (pattern) problems.push(`${label(name)}: ${pattern}`);
   return problems;
 }
 

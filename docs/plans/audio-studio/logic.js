@@ -15,6 +15,7 @@ import {
   NOISE,
   OUT,
   OUTPUT,
+  PRIORITY,
   SHELF_Q_MAX,
   targetOf,
   WAVE,
@@ -181,6 +182,7 @@ const CONSTS = {
   curve: ['CURVE', CURVE],
   input: ['GAME_INPUT', GAME_INPUT],
   bus: ['BUS', BUS],
+  priority: ['PRIORITY', PRIORITY],
   knob: ['KNOB', KNOB],
 };
 const constRef = (field, value) => {
@@ -189,8 +191,15 @@ const constRef = (field, value) => {
   return key ? `${mapName}.${key}` : `'${value}'`;
 };
 const keyOf = name => (/^[a-z][a-zA-Z0-9]*$/.test(name) ? name : `'${name}'`);
+// a list of numbers (an oscillator's firing `pattern`) keeps its brackets
 const literal = (field, value) =>
-  CONSTS[field] ? constRef(field, value) : typeof value === 'string' ? `'${value}'` : String(value);
+  CONSTS[field]
+    ? constRef(field, value)
+    : typeof value === 'string'
+      ? `'${value}'`
+      : Array.isArray(value)
+        ? `[${value.join(', ')}]`
+        : String(value);
 const objectCode = obj =>
   `{ ${Object.entries(obj)
     .map(([k, v]) => `${k}: ${literal(k, v)}`)

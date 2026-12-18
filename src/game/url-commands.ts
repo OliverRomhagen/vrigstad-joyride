@@ -14,6 +14,7 @@ import { num } from './command-args';
 import { type Commands, reloading, UsageError } from './commands';
 import { CycleSetting, clockTime, DAWN_H, DUSK_H, SunraysSetting } from './day-cycle';
 import { DebugView } from './debug-view';
+import { MenuTab } from './menu-tab';
 import { GPU_PARAM, GpuBackend } from './render/gpu-backend';
 import { SETTINGS, SettingKind, wordOf } from './settings.svelte';
 
@@ -65,6 +66,7 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
     { key: 'wind', help: 'wind from degrees, in m/s: 250,7' },
     { key: 'sunrays', values: Object.values(SunraysSetting), help: 'no sunlight streaks or sun disc' },
     { key: 'lights', values: Object.values(LightsMode), help: 'car lamps lit by the hour, or always on or off' },
+    { key: 'menu', values: Object.values(MenuTab), help: 'open the menu on a tab once Start is pressed' },
     { key: 'veg', values: Object.values(VegetationQuality), help: 'how many town trees and how much greenery' },
     // main.ts reads ?lod= as DetailLevel's names in lower case
     {
@@ -144,7 +146,7 @@ export function registerUrlCommand(commands: Pick<Commands, 'register'>, deps: U
     })),
     details:
       'Alone, it lists them with what is set now. Parameters you leave out stay as they are, and at= is set to where you ' +
-      'stand unless you give it. A value replaces the old one: lab=toon,cockpit sets the whole list. ' +
+      'stand unless you give it. A value replaces the old one: lab=hello,grain sets the whole list. ' +
       'You start again where you stand, on foot: the car, your money and the stars are as at a new start.',
     examples: ['url', 'url clouds=clear time=18', 'url clouds= cycle=off'],
     // key=value for a parameter with set values, key= for a free one: Tab leaves no space after the =. A parameter

@@ -6,6 +6,7 @@ import {
   CarMode,
   DRIVING,
   Fleet,
+  type FleetDeps,
   NO_FLAT,
   newCar,
   PARK_HALF_LENGTH_M,
@@ -22,6 +23,7 @@ import { type CarType, specFor } from '#game/sim/vehicle-spec';
 import { BuildingIndex } from '#world/buildings';
 import { BuildingKind, OneWay, ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
 import { BoundaryIndex, BoundaryKind } from '#world/plot-boundaries';
+import { RaceTrackIndex } from '#world/race-track';
 import { makeRnd } from '#world/random';
 import { nodeKey, RoadNetwork } from '#world/roads';
 import { Water } from '#world/water';
@@ -43,6 +45,8 @@ function fleet(
   world: Partial<WorldData> = { r: [MAIN_ROAD] },
   canPark = (_x: number, _z: number) => true,
   boundariesTouching = (_x: number, _z: number, _r: number) => 0,
+  onTrack?: (x: number, z: number) => boolean,
+  air: Pick<FleetDeps, 'groundAt' | 'canLaunch'> = {}, // airtime (#117): absent, cars never leave the ground
 ) {
   const data = makeWorld({ bounds: centred(SIZE_M), ...world });
   const roads = new RoadNetwork(data, { heightAt: () => 0 });
@@ -62,6 +66,8 @@ function fleet(
   const player = { x: 0, z: -800 };
   const cars: Fleet = new Fleet({
     roads,
+    onTrack,
+    ...air,
     buildings: new BuildingIndex(data),
     water: new Water(data, roads),
     bounds: centred(SIZE_M),
@@ -220,6 +226,52 @@ describe('drive', () => {
     expect(c.v).toBeLessThanOrEqual(c.T.max * c.T.off);
   });
 
+  it("tops out between the off-road and the road's speed on the raceway dirt", () => {
+    const { cars } = fleet(undefined, undefined, undefined, () => true);
+    const c = car('volvo', 300, 800, 0, CarMode.PLAYER);
+    driveFor(cars, c, 30, 1, 0, false);
+    const dirtTop = c.T.max * (c.T.off + (1 - c.T.off) * DRIVING.DIRT_SHARE);
+    expect(c.v).toBeLessThanOrEqual(dirtTop);
+    expect(c.v).toBeGreaterThan(dirtTop * 0.95);
+    expect(c.v).toBeGreaterThan(c.T.max * c.T.off); // faster than on grass
+  });
+
+  it('keeps the road speed on a road over the raceway dirt', () => {
+    const { cars } = fleet(undefined, undefined, undefined, () => true);
+    const c = car('volvo', 0, 800, 0, CarMode.PLAYER);
+    driveFor(cars, c, 20, 1, 0, false);
+    expect(c.v).toBeGreaterThan(c.T.max * (c.T.off + (1 - c.T.off) * DRIVING.DIRT_SHARE)); // the road wins over the dirt
+  });
+
+  it("leaves the ground off a table's lip wherever the track's 2 m samples fall, at any speed", () => {
+    // a rectangular loop 300 m east of the road, its long side along z = 0 with a table in the middle: its width moves
+    // where the samples fall relative to the lip
+    const rectAt = (w: number) => {
+      const pts: number[] = [];
+      for (let x = 0; x < w; x += 2) pts.push(300 + x, 0);
+      for (let z = 2; z <= 40; z += 2) pts.push(300 + w, z);
+      for (let x = w - 2; x >= 0; x -= 2) pts.push(300 + x, 40);
+      for (let z = 38; z >= 2; z -= 2) pts.push(300, z);
+      return pts;
+    };
+    for (const w of [100, 101, 102, 103])
+      for (const v of [12, 18, 24]) {
+        const track = new RaceTrackIndex([{ i: 1, loop: rectAt(w) }], { heightAt: () => 0 });
+        const { cars } = fleet(undefined, undefined, undefined, (x, z) => track.onTrack(x, z), {
+          groundAt: (x, z) => track.surfaceAt(x, z) ?? 0,
+          canLaunch: (x, z) => track.launchAt(x, z),
+        });
+        const c = car('volvo', 315, 0, Math.PI / 2, CarMode.PLAYER); // heading east, along the side
+        c.v = v;
+        let highest = 0;
+        for (let t = 0; t < 4 && c.x < 300 + w - 15; t += DT) {
+          cars.drive(c, 1, 0, false, DT);
+          highest = Math.max(highest, c.air);
+        }
+        expect(highest, `${w} m wide, at ${v} m/s`).toBeGreaterThan(0);
+      }
+  });
+
   it('brakes to a stop', () => {
     const { cars } = fleet();
     const c = car('volvo', 0, 800, 0, CarMode.PLAYER);
@@ -239,6 +291,55 @@ describe('drive', () => {
     expect(police.drift).toBe(0);
   });
 
+  it('caps the sideways pull of a full-lock turn at speed, but only for the player', () => {
+    const { cars } = fleet();
+    const you = car('volvo', 0, 800, 0, CarMode.PLAYER),
+      police = car('polis', 0, 600, 0, CarMode.POLICE);
+    you.v = police.v = 40;
+    for (let t = 0; t < 1; t += DT) {
+      you.v = police.v = 40; // hold the speed, so only the turn differs
+      cars.drive(you, 0, 1, false, DT, true);
+      cars.drive(police, 0, 1, false, DT);
+    }
+    expect(Math.abs(you.yr)).toBeLessThanOrEqual(DRIVING.LAT_MAX_MS2 / you.v + 1e-9);
+    expect(Math.abs(police.yr)).toBeGreaterThan(DRIVING.LAT_MAX_MS2 / police.v);
+  });
+
+  it('slides a motocross bike less sideways than a car, and still charges its mini-turbo (#299)', () => {
+    const { cars } = fleet();
+    const bike = car('crosser', 0, 800, 0, CarMode.PLAYER),
+      volvo = car('volvo', 0, 600, 0, CarMode.PLAYER);
+    bike.v = volvo.v = 20;
+    let bikeSlip = 0,
+      volvoSlip = 0;
+    for (let t = 0; t < 2; t += DT) {
+      cars.drive(bike, 1, 1, true, DT, true);
+      cars.drive(volvo, 1, 1, true, DT, true);
+      bikeSlip = Math.max(bikeSlip, Math.abs(bike.slip));
+      volvoSlip = Math.max(volvoSlip, Math.abs(volvo.slip));
+    }
+    expect(bike.drift).toBe(1);
+    expect(bikeSlip).toBeLessThanOrEqual(0.55);
+    expect(bikeSlip).toBeLessThan(volvoSlip);
+    expect(bike.charge).toBeGreaterThan(TURBO_AT[0]);
+  });
+
+  it("makes Space a slide on the bike, never a brake, and always a car's brake (#299)", () => {
+    const { cars } = fleet();
+    const bike = car('crosser', 0, 800, 0, CarMode.PLAYER),
+      volvo = car('volvo', 0, 600, 0, CarMode.PLAYER);
+    bike.v = volvo.v = 20;
+    expect(cars.spaceBrakes(volvo, true, 0)).toBe(true);
+    expect(cars.spaceBrakes(bike, true, 0)).toBe(false); // straight on: a hop, not a brake
+    expect(cars.spaceBrakes(bike, true, 1)).toBe(true); // steering at speed: a slide
+    bike.v = 3;
+    expect(cars.spaceBrakes(bike, true, 1)).toBe(false); // too slow to slide
+    expect(cars.spaceBrakes(bike, false, 1)).toBe(false);
+    bike.v = 20;
+    bike.wet = true;
+    expect(cars.spaceBrakes(bike, true, 1)).toBe(false); // no slide starts in water, so no brake either
+  });
+
   it('fires a mini-turbo when a long enough slide ends', () => {
     const { cars } = fleet();
     const c = car('volvo', 0, 800, 0, CarMode.PLAYER);
@@ -249,6 +350,19 @@ describe('drive', () => {
     cars.drive(c, 1, 0, false, DT, true);
     expect(c.drift).toBe(0);
     expect(c.boost).toBeGreaterThan(0);
+  });
+
+  it('keeps less sideways grip on the dirt than on grass', () => {
+    // off the road, a car's line of travel catches up with its nose at the grip's rate: slower on the dirt
+    const slipAfterOneStep = (onTrack: boolean) => {
+      const { cars } = fleet({ r: [MAIN_ROAD] }, undefined, undefined, () => onTrack);
+      const c = car('volvo', 300, 0, 0, CarMode.PLAYER);
+      c.v = 10;
+      c.vh = -0.3; // the line of travel is off the nose
+      cars.drive(c, 0, 0, false, DT, true);
+      return Math.abs(c.slip);
+    };
+    expect(slipAfterOneStep(true)).toBeGreaterThan(slipAfterOneStep(false));
   });
 
   it('only rolls when it is wrecked', () => {
@@ -398,6 +512,36 @@ describe('brake lights (#304)', () => {
     for (let t = 0; t < 2; t += DT) cars.updateTraffic(c, DT);
     expect(c.v).toBe(0);
     expect(c.brk).toBe(true);
+  });
+});
+
+describe('traffic throttle (#1181)', () => {
+  const trafficCar = () => {
+    const { cars } = fleet();
+    const c = Object.assign(car('volvo', 0, 500, 0, 'ai'), { ri: 0, a: 0, dir: 1, t: 400, first: true }) as TrafficCar;
+    cars.add(c);
+    return { cars, c };
+  };
+
+  it('is down pulling away and holding its speed', () => {
+    const { cars, c } = trafficCar();
+    cars.updateTraffic(c, DT);
+    expect(c.thr).toBe(1); // pulling away at full traffic acceleration
+    for (let t = 0; t < 6; t += DT) cars.updateTraffic(c, DT); // up to the limit and holding it
+    expect(c.v).toBeGreaterThan(10);
+    expect(c.thr).toBe(1); // still down: the engine's sound eases it to a cruise from the speed (followLoad)
+  });
+
+  it('is up braking for a parked car and standing behind it', () => {
+    const { cars, c } = trafficCar();
+    for (let t = 0; t < 3; t += DT) cars.updateTraffic(c, DT);
+    cars.add(car('saab', c.x + Math.sin(c.h) * 10, c.z - Math.cos(c.h) * 10, c.h, 'parked')); // inside LOOK_CAR_M
+    cars.updateTraffic(c, DT);
+    expect(c.brk).toBe(true);
+    expect(c.thr).toBe(0); // braking
+    for (let t = 0; t < 2; t += DT) cars.updateTraffic(c, DT);
+    expect(c.v).toBe(0);
+    expect(c.thr).toBe(0); // standing
   });
 });
 

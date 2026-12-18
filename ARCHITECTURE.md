@@ -187,7 +187,7 @@ The direction the boundaries above add up to: a small, deterministic sim core wi
 - **Content is a registry**: places, cars and shop items are lists that commands read (a `choice` argument). A new place then completes in the console and works with `go`, without wiring of its own.
 - **Overlays are panels** in one host, the console's (`docs/console.md`, "Panels and plugins"), so the kiosk and cat menus and a future phone ask one owner for the cursor (#335).
 
-Why: once #49 and #361 land, replays and multiplayer need only the commands in, each stamped with its step, and a deterministic step (the seeded `rnd()` of rule 5). Key remapping and accessibility become another mapping. A tutorial waits for a command, and a test runs one. A new reaction to something (a siren, a line, an achievement) is a listener, not an edit to the module where it happens.
+Why: once #49 and #361 land, replays need only the commands in, each stamped with its step, and a deterministic step (the seeded `rnd()` of rule 5). Multiplayer needs them too, but not only them: a room's host settles the commands two players contest, such as two reaching for one car, and the positions of players and cars travel as state ([docs/multiplayer.md](docs/multiplayer.md), #732). Key remapping and accessibility become another mapping. A tutorial waits for a command, and a test runs one. A new reaction to something (a siren, a line, an achievement) is a listener, not an edit to the module where it happens.
 
 This is a direction, not a rewrite: code moves when it is touched for another reason, or in the tickets above.
 
@@ -204,6 +204,7 @@ This is a direction, not a rewrite: code moves when it is touched for another re
 | Lint/format | Biome | #46 |
 | Wiki | SvelteKit, mdsvex, fully prerendered | `wiki/`; #375 |
 | Deploy | GitHub Actions ──► Pages | #45 |
+| Media | Cloudflare R2, served by a Worker | `server/media/`: the teaser and its gif, never committed; deployed by hand; #1571 |
 | Data pipeline | Python stdlib | unchanged; #60 for later options |
 
 ## Decisions

@@ -6,8 +6,8 @@ A small open-world driving game set in the real village of Vrigstad, Sweden (57.
 - **The map** (`src/map.html`) is an interactive 3D terrain model of the same 2.6 × 2.35 km area.
 
 <p align="center">
-  <a href="https://vrigstad-joyride.se/media/teaser.mp4"><img src="media/teaser.gif" width="640" alt="Teaser trailer: the village from the air, a red Volvo 240 chased by three police cars, an EPA-traktor at 30 km/h, and the title card"></a><br>
-  <sub><a href="https://vrigstad-joyride.se/media/teaser.mp4">Watch the full teaser with sound (50 s)</a> · <a href="https://vrigstad-joyride.se/play/">Play the game</a></sub>
+  <a href="https://vrigstad-media.mickepunktjohn.workers.dev/teaser.mp4"><img src="https://vrigstad-media.mickepunktjohn.workers.dev/teaser.gif" width="640" alt="Teaser trailer: the village from the air, a red Volvo 240 chased by three police cars, an EPA-traktor at 30 km/h, and the title card"></a><br>
+  <sub><a href="https://vrigstad-media.mickepunktjohn.workers.dev/teaser.mp4">Watch the full teaser with sound</a> · <a href="https://vrigstad-joyride.se/play/">Play the game</a></sub>
 </p>
 
 <p align="center">
@@ -25,7 +25,9 @@ Play it at https://vrigstad-joyride.se/play/, or run `npm install && npm run bui
 | Move / drive | W A S D or arrows | Left stick |
 | Steal / get out | E | Use button |
 | Sprint | Shift | Stick sprints on foot |
-| Jump on foot / brake in a car | Space | Jump button, which becomes Brake in a car |
+| Jump on foot / brake in a car / hop the motocross bike | Space | Jump button, which becomes Brake in a car and hops the bike |
+| Slide the motocross bike | Hold Space while steering at speed | Hold Brake while steering |
+| Wheelie on the motocross bike | Hold Shift with the throttle | |
 | Look around | Move the mouse (click the game to lock it, Esc frees the cursor) | Drag the view |
 | Back to Torget (Gripen! if the police are after you) | R | |
 | A tuned EPA-traktor's limiter switch | T | Limiter button |

@@ -4,9 +4,24 @@
 // Jönköpingsbo. Nothing here is decided. The face looks along +z; metres, feet at y = 0.
 import * as THREE from 'three';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
+import { SKIN, SKIN_DARK } from '../../../src/game/appearance-colours';
 import type { BoxPart } from '../../../src/game/box-part';
+import {
+  allParts,
+  type CastBody,
+  type CastPerson,
+  castParts,
+  type FaceKit,
+  type Grime,
+  INK,
+  mirrored,
+  refined,
+  SKIN_DARK_SHADE,
+  SKIN_SHADE,
+} from '../../../src/game/cast/body';
+import { KIOSK_KEEPER_NIGHT, KioskKeeperId, kioskKeeper } from '../../../src/game/cast/kiosk-keeper';
+import { paintGrime } from '../../../src/game/render/cast-mesh';
 import { boxGeo, mergeGeo, paintMat, personParts } from '../../../src/game/render/models';
-import { SKIN } from '../../../src/game/render/person-body';
 
 /** One kind of villager, with the colours each variant dresses them in. */
 interface Villager {
@@ -69,15 +84,10 @@ export const VARIANT_NAMES: Record<Variant, string> = {
   [Variant.BODIES]: 'D · A body each',
 };
 
-const INK = '#1d1d1d';
 const ORANGE = '#e8681a';
 // the EPA gang's green, on everything of theirs that is green: clothes, cans, stripes and their effects. The family's
 // one colour; nobody else wears it, and Freddie's notes only borrow it
 export const EPA_GREEN = '#3fd14a';
-const SKIN_SHADE = '#cf9f7c';
-// a second skin tone, so the village isn't one complexion; skin varies per person, never per family
-const SKIN_DARK = '#8d5a3b',
-  SKIN_DARK_SHADE = '#74482e';
 
 /** The kinds `variant` draws, in the order of its lineup. */
 export const kindsOf = (variant: Variant): readonly AnyKind[] => (variant === Variant.BODIES ? BODY_KINDS : KINDS);
@@ -535,8 +545,8 @@ export const BodyKind = {
   PRAM_PARENT: 'pram-parent',
   FARMER: 'farmer',
   JOGGER: 'jogger',
-  KIOSK_KEEPER: 'kiosk-keeper',
-  KIOSK_KEEPER_NIGHT: 'kiosk-keeper-night',
+  KIOSK_KEEPER: KioskKeeperId.DAY,
+  KIOSK_KEEPER_NIGHT: KioskKeeperId.NIGHT,
   CHILD: 'child',
   POLICE_LOCAL: 'police-local',
   POLICE_CITY: 'police-city',
@@ -546,6 +556,7 @@ export const BodyKind = {
   POLICE_DUNK: 'police-dunk',
   POLICE_SWAT: 'police-swat',
   LANDSFISKAL: 'landsfiskal',
+  KAPAREN: 'kaparen',
 } as const;
 type AnyKind = (typeof BodyKind)[keyof typeof BodyKind];
 // ordered so each neighbour contrasts, and the EPA gang stands together, as they go about in threes
@@ -582,8 +593,6 @@ const BODY_KINDS: readonly AnyKind[] = [
   BodyKind.LANDSFISKAL,
 ];
 
-const mirrored = (p: BoxPart): BoxPart[] => [p, [p[0], p[1], p[2], -p[3], p[4], p[5], p[6]]];
-
 const BODY_NAMES: Partial<Record<AnyKind, string>> = {
   [BodyKind.EPA_GIRL]: 'EPA-tjej',
   [BodyKind.EPA_KID]: 'EPA-lillebror',
@@ -614,6 +623,8 @@ const BODY_NAMES: Partial<Record<AnyKind, string>> = {
   [BodyKind.POLICE_DUNK]: 'Konstapel Dunk',
   [BodyKind.POLICE_SWAT]: 'Bygdestyrkan',
   [BodyKind.LANDSFISKAL]: 'Landsfiskalen',
+  // the player's own character (a draft): a kapare is a privateer, a pirate with a letter that makes it legal
+  [BodyKind.KAPAREN]: 'Kaparen',
 };
 
 // The jägare's jämthund: grey, pricked ears, the tail curled over its back, the hunting club's orange collar. Feet at
@@ -692,78 +703,6 @@ const CITY_LEGS: BoxPart[] = [
   [0.21, 0.04, 0.31, 0, -0.98, 0.04, CHECK], // the force's blue sole stripe
 ];
 
-interface Body {
-  hipY: number;
-  legX: number;
-  leg: BoxPart[];
-  body: BoxPart[];
-}
-
-// ---------- the kiosk's hagelbössa ----------
-// The day keeper's answer to a player who attacks her: a sawn-off double barrel that fires a spray of the dried yellow
-// peas she keeps for the ärtsoppa, the big sister of the puffra she sells after dark. The fore-end is taped in the
-// kiosk's yellow, and the stock has a price sticker like everything she sells, the only one in the kiosk crossed out
-// "not for sale" in felt pen. No red on it: no dark red at the chest. From the art-director agent's design.
-// Her forearms on the counter, with the korvtång and its korv: what the gun replaces when it comes up.
-const KEEPER_AT_COUNTER: BoxPart[] = [
-  ...mirrored([0.1, 0.1, 0.28, 0.29, 1.105, 0.2, SKIN]), // forearms on the counter,
-  ...mirrored([0.11, 0.11, 0.12, 0.29, 1.11, 0.4, SKIN_SHADE]), // and mittens at their ends, not 40 cm loaves
-  [0.02, 0.26, 0.03, 0.29, 1.27, 0.42, '#b8bcc0'], // the korvtång, up,
-  [0.035, 0.035, 0.16, 0.29, 1.39, 0.42, '#a8643f'], // with a korv in it
-];
-// Hanging at knee height on two hooks on the counter's back, muzzle to +x: seen side-on and from behind, between her
-// legs. Higher, it would run through her apron and hips.
-const KIOSK_HAGELBOSSA: BoxPart[] = [
-  [0.34, 0.04, 0.04, 0.1, 0.61, 0.129, '#5f656b'], // the barrels, side by side, sawn short
-  [0.34, 0.04, 0.04, 0.1, 0.61, 0.171, '#5f656b'],
-  [0.01, 0.022, 0.022, 0.275, 0.61, 0.129, '#151515'], // their bores
-  [0.01, 0.022, 0.022, 0.275, 0.61, 0.171, '#151515'],
-  [0.025, 0.052, 0.092, 0.23, 0.61, 0.15, '#b8bcc0'], // a hose clamp where they were sawn
-  [0.15, 0.04, 0.07, 0.02, 0.57, 0.15, '#f2c230'], // the fore-end, taped in the kiosk's yellow
-  [0.1, 0.07, 0.09, -0.12, 0.6, 0.15, '#4a4e53'], // the action
-  [0.03, 0.04, 0.02, -0.155, 0.645, 0.122, '#4a4e53'], // two hammers, an old gun
-  [0.03, 0.04, 0.02, -0.155, 0.645, 0.178, '#4a4e53'],
-  [0.06, 0.035, 0.02, -0.14, 0.55, 0.15, '#4a4e53'], // the trigger guard
-  [0.12, 0.06, 0.045, -0.23, 0.58, 0.15, '#7a4a2c'], // the wrist
-  [0.18, 0.12, 0.055, -0.37, 0.55, 0.15, '#7a4a2c'], // the stock
-  [0.02, 0.125, 0.058, -0.47, 0.55, 0.15, '#24201e'], // the butt pad
-  [0.08, 0.06, 0.01, -0.37, 0.55, 0.12, '#f4f1ea'], // a price sticker,
-  [0.06, 0.015, 0.01, -0.37, 0.555, 0.114, '#24201e'], // written over in felt pen
-  // the two hooks it rests on, screwed into the counter's back (the kiosk's, not the gun's)
-  [0.02, 0.02, 0.11, 0.02, 0.54, 0.145, '#9aa0a6'],
-  [0.02, 0.05, 0.015, 0.02, 0.555, 0.0975, '#9aa0a6'],
-  [0.02, 0.02, 0.11, -0.23, 0.54, 0.145, '#9aa0a6'],
-  [0.02, 0.05, 0.015, -0.23, 0.555, 0.0975, '#9aa0a6'],
-];
-// Up over the counter: elbows on it, the gun level on her forearms, the butt against the apron and the muzzle 23 cm
-// past the counter's front, two black holes under her face. Her arms are steps, as a box can't turn.
-const KEEPER_ARMED: BoxPart[] = [
-  [0.1, 0.1, 0.32, -0.29, 1.105, 0.2, SKIN], // the right forearm on the counter,
-  [0.14, 0.1, 0.1, -0.16, 1.17, 0.4, SKIN_SHADE], // its hand turned in round the grip
-  [0.1, 0.1, 0.36, 0.29, 1.105, 0.22, SKIN], // the left forearm, further forward,
-  [0.1, 0.09, 0.12, 0.2, 1.11, 0.44, SKIN], // turned in, in steps, as a box can't turn: an arm, not a slab
-  [0.1, 0.09, 0.12, 0.1, 1.115, 0.54, SKIN],
-  [0.11, 0.07, 0.12, -0.06, 1.135, 0.64, SKIN], // the hand under the fore-end
-  [0.04, 0.04, 0.34, -0.039, 1.23, 0.75, '#5f656b'], // the barrels
-  [0.04, 0.04, 0.34, -0.081, 1.23, 0.75, '#5f656b'],
-  [0.022, 0.022, 0.01, -0.039, 1.23, 0.925, '#151515'], // two black holes, at you
-  [0.022, 0.022, 0.01, -0.081, 1.23, 0.925, '#151515'],
-  [0.092, 0.052, 0.025, -0.06, 1.23, 0.88, '#b8bcc0'], // the hose clamp
-  [0.07, 0.04, 0.15, -0.06, 1.19, 0.67, '#f2c230'], // the yellow-taped fore-end
-  [0.09, 0.07, 0.1, -0.06, 1.22, 0.53, '#4a4e53'], // the action
-  [0.02, 0.04, 0.03, -0.032, 1.265, 0.495, '#4a4e53'], // the hammers, cocked
-  [0.02, 0.04, 0.03, -0.088, 1.265, 0.495, '#4a4e53'],
-  [0.02, 0.035, 0.06, -0.06, 1.17, 0.51, '#4a4e53'], // the trigger guard
-  [0.045, 0.06, 0.12, -0.06, 1.2, 0.42, '#7a4a2c'], // the wrist
-  [0.055, 0.12, 0.18, -0.06, 1.17, 0.28, '#7a4a2c'], // the stock
-  [0.058, 0.125, 0.02, -0.06, 1.17, 0.18, '#24201e'], // the butt pad, against the apron
-  [0.01, 0.06, 0.08, -0.03, 1.17, 0.28, '#f4f1ea'], // the price sticker,
-  [0.01, 0.015, 0.06, -0.024, 1.175, 0.28, '#24201e'], // written over
-];
-// the day keeper's body with the hagelbössa: on its hooks, or up in her hands instead of the korvtång
-const keeperBody = (body: BoxPart[], armed: boolean) =>
-  armed ? [...body.filter(p => !KEEPER_AT_COUNTER.includes(p)), ...KEEPER_ARMED] : [...body, ...KIOSK_HAGELBOSSA];
-
 // ---------- the Basbazookan ----------
 // EPA-lillebror's answer, as decided: the hardest one in the village to beat, quick and agile, with the sub out of the
 // EPA's boot on his shoulder, firing a bass drop whose shockwave knocks you over and rocks cars. A fat grey cube with
@@ -795,7 +734,71 @@ const EPA_KID_ARMED: BoxPart[] = [
   [0.03, 0.05, 0.012, 0.03, 0.685, 0.142, '#b8bcc0'], // steel, never gold
 ];
 
-const BODIES: Record<AnyKind, Body> = {
+// ---------- Kaparen: the player's own character, a draft ----------
+// A stealth sniper who rides speedway for his own pirate crew: a hooded camo cape over a leather vest, a black
+// bandana over the nose, the rifle slung upright on his back with its suppressor above his shoulder, and the crew's
+// skull and crossbones on the cape, the buckle and the bike's flag. His family's colour is bone white: nobody else
+// wears it. The camo is "black pirate camo", dark olives and stone, lifted off the ink like every dark cloth here.
+export const BONE = '#e6e0cf';
+export const CAMO_OLIVE = '#4a4f3e',
+  CAMO_DARK = '#3c4036',
+  CAMO_STONE = '#5f6150',
+  CAMO_BLACK = '#33362f',
+  GLOVE = '#2b2c2e';
+const VEST_LEATHER = '#4a3f38';
+/** The crew's skull and crossbones in bone plates, `w` wide, centred at (x, y) on a face at `z` that looks along `dir`
+ * on z. The eye sockets and the teeth are dark plates a few millimetres prouder. */
+export function jollyRoger(x: number, y: number, z: number, w: number, dir: 1 | -1, plate = 0.01): BoxPart[] {
+  const k = w / 0.3,
+    at = (dz: number) => z + dir * dz;
+  return [
+    [0.16 * k, 0.13 * k, plate, x, y + 0.04 * k, at(0), BONE], // the skull
+    [0.1 * k, 0.05 * k, plate, x, y - 0.045 * k, at(0), BONE], // its jaw
+    ...[-1, 1].map((s): BoxPart => [0.045 * k, 0.045 * k, plate, x + s * 0.04 * k, y + 0.05 * k, at(0.004), GLOVE]),
+    [0.02 * k, 0.03 * k, plate, x, y + 0.005 * k, at(0.004), GLOVE], // the nose
+    [0.07 * k, 0.012 * k, plate, x, y - 0.045 * k, at(0.004), GLOVE], // the teeth's line
+    [0.3 * k, 0.035 * k, plate, x, y - 0.11 * k, at(0), BONE], // the crossed bones, as one bar under the skull,
+    ...[-1, 1].map((s): BoxPart => [0.035 * k, 0.07 * k, plate, x + s * 0.15 * k, y - 0.11 * k, at(0), BONE]), // knuckled
+  ];
+}
+// His rifle, upright on his back, muzzle up behind his right shoulder: Jaktlaget's Älgstudsare (the weapon drafts, #868),
+// the one he took with him when he walked out of the club to live in the woods. He blacked it over, wrapped it in camo
+// strips and screwed a long suppressor on, but the maker still shows: the walnut where the paint wore off, the antler
+// tine of its bolt handle and the club's orange baler twine for a sling.
+export const TWINE = '#e8742a'; // Jaktlaget's baler twine, a shade off the club's vest orange
+const RIFLE_X = -0.2,
+  RIFLE_Z = -0.27;
+const KAPAREN_RIFLE: BoxPart[] = [
+  [0.05, 0.3, 0.12, RIFLE_X, 0.78, RIFLE_Z + 0.01, CAMO_OLIVE], // the stock, painted over
+  [0.052, 0.08, 0.06, RIFLE_X, 0.86, RIFLE_Z + 0.04, '#6b4a30'], // the walnut where it wore through
+  [0.055, 0.05, 0.13, RIFLE_X, 0.645, RIFLE_Z + 0.01, GLOVE], // its butt pad
+  [0.05, 0.34, 0.07, RIFLE_X, 1.1, RIFLE_Z, '#3a3d38'], // the action
+  [0.05, 0.08, 0.04, RIFLE_X, 1.0, RIFLE_Z + 0.05, GLOVE], // the grip
+  [0.06, 0.36, 0.07, RIFLE_X, 1.45, RIFLE_Z, CAMO_OLIVE], // the handguard,
+  [0.065, 0.05, 0.075, RIFLE_X, 1.36, RIFLE_Z, CAMO_STONE], // wrapped in strips
+  [0.065, 0.05, 0.075, RIFLE_X, 1.52, RIFLE_Z, CAMO_BLACK],
+  [0.028, 0.22, 0.028, RIFLE_X, 1.74, RIFLE_Z, GLOVE], // the barrel
+  [0.055, 0.3, 0.055, RIFLE_X, 1.99, RIFLE_Z, '#3a3d38'], // the suppressor, above his shoulder
+  [0.045, 0.36, 0.045, RIFLE_X, 1.24, RIFLE_Z - 0.07, GLOVE], // the scope, on the side away from him
+  [0.065, 0.06, 0.065, RIFLE_X, 1.44, RIFLE_Z - 0.07, GLOVE],
+  [0.058, 0.05, 0.058, RIFLE_X, 1.08, RIFLE_Z - 0.07, GLOVE],
+  [0.07, 0.025, 0.025, RIFLE_X - 0.05, 1.15, RIFLE_Z + 0.02, BONE], // the bolt's handle, an antler's tine,
+  [0.025, 0.05, 0.025, RIFLE_X - 0.08, 1.17, RIFLE_Z + 0.02, BONE], // forked at its end
+  ...[0.72, 1.6].map((y): BoxPart => [0.062, 0.03, 0.075, RIFLE_X, y, RIFLE_Z, TWINE]), // where the sling is tied on
+];
+// the sling of baler twine, from his left shoulder to his right hip across his chest, in steps
+const KAPAREN_SLING: BoxPart[] = [0, 1, 2, 3, 4].map(
+  (i): BoxPart => [0.08, 0.11, 0.012, 0.16 - i * 0.075, 1.42 - i * 0.1, 0.138, TWINE],
+);
+
+// the people who have moved into the game (src/game/cast/): their data is the game's, and the tables below leave them out
+const IN_GAME = {
+  [BodyKind.KIOSK_KEEPER]: (armed: boolean) => kioskKeeper(armed),
+  [BodyKind.KIOSK_KEEPER_NIGHT]: () => KIOSK_KEEPER_NIGHT,
+} as const;
+type DraftKind = Exclude<AnyKind, keyof typeof IN_GAME>;
+
+const BODIES: Record<DraftKind, CastBody> = {
   // 1.85 m, a square: wide and low, a belly under the vest, a felt hat's wide brim; dark with one orange band
   [BodyKind.JAGARE]: {
     hipY: 0.8,
@@ -1263,79 +1266,6 @@ const BODIES: Record<AnyKind, Body> = {
       [0.07, 0.07, 0.01, 0.05, 1.36, 0.116, '#e8ecef'], // a reflex on the zip pull
     ],
   },
-  // 1.79 m with the cap, seen from the chest up through the hatch: the kiosk's own colours on her head, its roof's red
-  // as a glossy plastic cap and its sign's yellow on the brim, so you know who sells what from across Torget. A white
-  // apron with a yellow edge over a dark polo, leaning on the counter, the korvtång up. Red stays on the cap, none at
-  // the chest. A price sticker on the cap, as on everything the kiosk sells.
-  [BodyKind.KIOSK_KEEPER]: {
-    hipY: 0.86,
-    legX: 0.1,
-    leg: [
-      [0.16, 0.76, 0.18, 0, -0.38, 0, '#2b2d33'],
-      [0.16, 0.1, 0.28, 0, -0.81, 0.04, '#1b1b1b'],
-    ],
-    body: [
-      [0.44, 0.14, 0.26, 0, 0.86, 0, '#2b2d33'],
-      [0.48, 0.5, 0.28, 0, 1.17, 0, '#2b2d33'],
-      [0.4, 0.66, 0.03, 0, 1.02, 0.15, '#f0ece2'], // the apron
-      [0.4, 0.03, 0.035, 0, 1.35, 0.15, '#f2c230'], // its edge in the kiosk's yellow
-      ...mirrored([0.14, 0.16, 0.16, 0.31, 1.34, 0, '#2b2d33']),
-      ...mirrored([0.11, 0.14, 0.13, 0.31, 1.2, 0.02, SKIN]),
-      ...KEEPER_AT_COUNTER,
-      [0.11, 0.05, 0.11, 0, 1.445, 0, SKIN],
-      [0.26, 0.26, 0.25, 0, 1.58, 0.01, SKIN],
-      [0.28, 0.16, 0.2, 0, 1.6, -0.04, '#3a2a22'], // a bob under the cap
-      [0.28, 0.09, 0.27, 0, 1.735, 0, '#c8372d'], // the cap, the kiosk roof's red
-      [0.18, 0.012, 0.12, -0.03, 1.786, 0.04, '#e2685c'], // a shine on top: it's plastic
-      [0.26, 0.025, 0.13, 0, 1.7, 0.19, '#f2c230'], // the brim, the sign's yellow
-      [0.07, 0.06, 0.01, 0.06, 1.74, 0.137, '#f4f1ea'], // a price sticker
-    ],
-  },
-  // The same keeper after dark (#717): the same height and the same cap, so you know her from across Torget, but a
-  // hood up over it now, the cap's red front, its price sticker and the yellow brim poking out of it. A long coat she
-  // holds open on one side like a wing: its lining is the kiosk's yellow, with what she sells after dark hanging in it,
-  // lotter, a korv and a puffra with the biggest price sticker in the kiosk. The other forearm lies across the counter:
-  // she leans in. Square by day, one wing by night. The coat is a lifted brown-grey, not near-black, so the game's
-  // darkest light band doesn't lose it in the ink. From the art-director agent's design.
-  [BodyKind.KIOSK_KEEPER_NIGHT]: {
-    hipY: 0.86,
-    legX: 0.1,
-    leg: [
-      [0.16, 0.76, 0.18, 0, -0.38, 0, '#2b2d33'],
-      [0.16, 0.1, 0.28, 0, -0.81, 0.04, '#1b1b1b'],
-    ],
-    body: [
-      [0.5, 0.5, 0.3, 0, 0.72, 0, '#45403a'], // the coat, to the knee
-      [0.52, 0.54, 0.32, 0, 1.18, 0, '#45403a'],
-      [0.22, 0.36, 0.015, 0.13, 1.13, 0.168, '#f0ece2'], // the day's apron, in the open half
-      [0.22, 0.03, 0.02, 0.13, 1.315, 0.17, '#f2c230'], // its yellow edge
-      [0.36, 0.1, 0.3, 0, 1.46, 0, '#45403a'], // the collar, up
-      [0.36, 0.34, 0.26, 0, 1.61, -0.01, '#45403a'], // the hood, up over the cap
-      [0.3, 0.06, 0.22, 0, 1.81, -0.03, '#45403a'], // its crown
-      [0.26, 0.26, 0.25, 0, 1.58, 0.06, SKIN], // the head, leaning in
-      [0.28, 0.095, 0.27, 0, 1.7375, 0.06, '#c8372d'], // the day's cap, its front out of the hood
-      [0.26, 0.025, 0.13, 0, 1.69, 0.255, '#f2c230'], // the brim, the sign's yellow, low
-      [0.07, 0.06, 0.01, 0.06, 1.74, 0.2, '#f4f1ea'], // the price sticker, as by day
-      [0.15, 0.16, 0.17, 0.31, 1.39, 0, '#45403a'], // this shoulder up: it holds the coat open
-      [0.15, 0.15, 0.17, -0.31, 1.35, 0.03, '#45403a'],
-      [0.2, 0.13, 0.15, 0.46, 1.41, 0.03, '#45403a'], // the arm out to the side,
-      [0.12, 0.12, 0.22, 0.6, 1.4, 0.15, '#45403a'], // forward,
-      [0.09, 0.1, 0.08, 0.6, 1.37, 0.29, SKIN], // and the hand on the coat's corner
-      [0.18, 0.4, 0.03, 0.35, 1.13, 0.172, '#45403a'], // the open flap, near the body,
-      [0.17, 0.38, 0.01, 0.35, 1.13, 0.192, '#f2c230'], // its lining
-      [0.2, 0.28, 0.06, 0.54, 1.2, 0.23, '#45403a'], // and swung forward to the hand
-      [0.19, 0.27, 0.01, 0.54, 1.2, 0.265, '#f2c230'],
-      [0.07, 0.22, 0.01, 0.31, 1.2, 0.202, '#9cc3e0'], // a strip of lotter
-      [0.035, 0.15, 0.035, 0.39, 1.21, 0.215, '#a8643f'], // a korv
-      [0.16, 0.045, 0.045, 0.54, 1.25, 0.293, '#9aa0a6'], // the puffra,
-      [0.045, 0.09, 0.04, 0.49, 1.185, 0.29, '#24201e'], // its grip,
-      [0.055, 0.06, 0.05, 0.52, 1.3, 0.295, '#7aa83a'], // a jam jar of peas for a hopper,
-      [0.09, 0.07, 0.01, 0.58, 1.15, 0.275, '#f4f1ea'], // and the kiosk's biggest price sticker
-      [0.13, 0.24, 0.22, -0.33, 1.22, 0.15, '#45403a'], // the other arm down to the counter,
-      [0.32, 0.1, 0.13, -0.21, 1.106, 0.31, '#45403a'], // the forearm across it: she leans in
-      [0.09, 0.07, 0.11, -0.02, 1.09, 0.31, SKIN],
-    ],
-  },
   // 1.90 m, tall and narrow: a light coat to the knee with a scarf, a coffee to go
   [BodyKind.JKPG]: {
     hipY: 0.95,
@@ -1688,15 +1618,60 @@ const BODIES: Record<AnyKind, Body> = {
       [0.13, 0.13, 0.11, 0.42, 1.015, 0.02, CREAM],
     ],
   },
+  // Kaparen, 1.86 m and lean, 2.15 m to the suppressor's tip: the rifle above his shoulder is his outline from far off.
+  // The hood up and the bandana up, so only his eyes show; the cape hangs to his knees in a ragged hem, and the skull
+  // on its back is what the chase camera sees.
+  [BodyKind.KAPAREN]: {
+    hipY: 0.88,
+    legX: 0.1,
+    leg: [
+      [0.16, 0.5, 0.18, 0, -0.25, 0, CAMO_DARK], // camo cargo trousers,
+      [0.12, 0.16, 0.012, 0.01, -0.22, 0.094, CAMO_STONE], // a patch on the thigh,
+      [0.165, 0.08, 0.19, 0, -0.38, 0, CAMO_OLIVE], // tucked into
+      [0.19, 0.4, 0.22, 0, -0.66, 0, '#2e2f2c'], // tall riding boots,
+      [0.2, 0.06, 0.32, 0, -0.85, 0.05, '#2e2f2c'],
+      [0.2, 0.04, 0.02, 0, -0.62, 0.112, '#6a6d68'], // a buckle across each
+    ],
+    body: [
+      [0.38, 0.12, 0.24, 0, 0.92, 0, CAMO_DARK],
+      [0.42, 0.06, 0.26, 0, 0.97, 0, '#2b2722'], // the belt,
+      ...jollyRoger(0, 0.97, 0.136, 0.12, 1, 0.012), // its skull buckle
+      [0.4, 0.5, 0.26, 0, 1.25, 0, '#3a3d38'], // a dark shirt,
+      ...mirrored([0.12, 0.48, 0.012, 0.13, 1.25, 0.136, VEST_LEATHER]), // under an open leather vest
+      ...KAPAREN_SLING,
+      [0.6, 0.16, 0.4, 0, 1.47, -0.01, CAMO_OLIVE], // the cape's mantle over his shoulders,
+      [0.2, 0.1, 0.012, -0.16, 1.47, 0.196, CAMO_BLACK], // camo patches on it
+      [0.16, 0.08, 0.012, 0.18, 1.5, 0.196, CAMO_STONE],
+      [0.58, 0.9, 0.05, 0, 0.98, -0.2, CAMO_OLIVE], // and the cape, to the knee,
+      [0.2, 0.14, 0.05, -0.19, 0.48, -0.2, CAMO_OLIVE], // in a ragged hem
+      [0.16, 0.2, 0.05, 0.02, 0.45, -0.2, CAMO_OLIVE],
+      [0.18, 0.1, 0.05, 0.2, 0.5, -0.2, CAMO_OLIVE],
+      [0.22, 0.3, 0.012, 0.16, 0.72, -0.231, CAMO_DARK], // camo patches on the back
+      [0.16, 0.2, 0.012, -0.18, 1.3, -0.231, CAMO_BLACK],
+      [0.14, 0.24, 0.012, -0.12, 0.66, -0.231, CAMO_STONE],
+      ...jollyRoger(0.04, 1.1, -0.231, 0.3, -1), // the crew's skull, where the chase camera sees it
+      ...mirrored([0.12, 0.5, 0.14, 0.27, 1.17, 0, CAMO_DARK]), // the cape's arms
+      ...mirrored([0.11, 0.1, 0.11, 0.27, 0.87, 0.01, GLOVE]), // fingerless gloves,
+      ...mirrored([0.08, 0.025, 0.112, 0.27, 0.835, 0.01, SKIN]), // the fingers out of them
+      [0.26, 0.28, 0.26, 0, 1.64, 0, SKIN], // the head,
+      [0.2, 0.05, 0.03, 0, 1.75, 0.125, '#3b2e24'], // shaggy hair over the brow, out of the hood
+      [0.29, 0.15, 0.34, 0, 1.565, 0.01, GLOVE], // the bandana over his nose,
+      ...jollyRoger(0, 1.55, 0.185, 0.1, 1, 0.006), // with a small skull on it where his mouth is
+      [0.34, 0.08, 0.34, 0, 1.82, -0.02, CAMO_OLIVE], // the hood,
+      ...mirrored([0.04, 0.34, 0.31, 0.155, 1.64, -0.02, CAMO_OLIVE]),
+      [0.34, 0.36, 0.05, 0, 1.64, -0.165, CAMO_OLIVE],
+      [0.3, 0.04, 0.05, 0, 1.8, 0.14, CAMO_DARK], // its peak, shading his eyes
+      ...KAPAREN_RIFLE,
+    ],
+  },
 };
 
 // ---------- the cast's shared refinements ----------
-// From the art-director agent's review (review.md), the ones that cost nothing per frame:
-// - mitten hands: a hand is at most 11 × 12 × 10 cm and a shade darker than the face, so it stops reading as a loaf;
-// - no large dark area darker than DARK_FLOOR, so cloth stays off the ink's black (the eyes and small parts keep theirs);
-// - a sole stripe in each family's colour, as the EPA gang's green, which the chase camera sees from behind.
-const DARK_FLOOR = '#3a3d44';
-const SOLES: Partial<Record<AnyKind, string>> = {
+// The refinements, the face kit and the grime are the game's builder now (src/game/cast/body.ts and
+// src/game/render/cast-mesh.ts, #1520), so the workbench draws what the game does. What stays here is each drafted
+// kind's data for it, and the edges that aren't decided (bevelled, cut).
+// each family's sole stripe, which the chase camera sees from behind
+const SOLES: Partial<Record<DraftKind, string>> = {
   [BodyKind.JAGARE]: '#f07a22',
   [BodyKind.JAGARE_SHORT]: '#f07a22',
   [BodyKind.RAGGARE]: '#efe9dc',
@@ -1722,9 +1697,8 @@ const TORSOS: Partial<Record<AnyKind, Taper>> = {
 const samePlace = (a: BoxPart, b: BoxPart) => a.slice(0, 6).every((v, i) => v === b[i]);
 
 // which parts taper, and how: tall leg boxes, hanging arms, the head and the big boxes down the middle
-function tapersOf(kind: AnyKind, body: BoxPart[], legs: BoxPart[]): Map<BoxPart, Taper> {
-  const t = new Map<BoxPart, Taper>(),
-    head = HEADS[kind];
+function tapersOf(kind: AnyKind, head: BoxPart, body: BoxPart[], legs: BoxPart[]): Map<BoxPart, Taper> {
+  const t = new Map<BoxPart, Taper>();
   // not a part on the ground: a boot keeps its sole, so the family's sole stripe still fits round it
   for (const p of legs) if (p[1] >= 0.3 && p[4] - p[1] / 2 >= 0.01) t.set(p, LEG_TAPER);
   for (const p of body) {
@@ -1736,126 +1710,47 @@ function tapersOf(kind: AnyKind, body: BoxPart[], legs: BoxPart[]): Map<BoxPart,
   return t;
 }
 
-const rgb = (hex: string) => [1, 3, 5].map(i => Number.parseInt(hex.slice(i, i + 2), 16));
-const luma = ([r, g, b]: number[]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
-const FLOOR_LUMA = luma(rgb(DARK_FLOOR));
-const HAND_SHADE: Record<string, string> = { [SKIN]: SKIN_SHADE, [SKIN_DARK]: SKIN_DARK_SHADE };
-
-function refined(p: BoxPart): BoxPart {
-  const [sx, sy, sz, x, y, z, colour] = p,
-    big = Math.max(sx, sy, sz);
-  // a hand: skin, off the middle, small; the neck and the head sit at x = 0, forearms are longer
-  if (HAND_SHADE[colour] && Math.abs(x) >= 0.1 && big <= 0.15)
-    return [Math.min(sx, 0.11), Math.min(sy, 0.12), Math.min(sz, 0.1), x, y, z, HAND_SHADE[colour]];
-  if (big >= 0.1 && colour.startsWith('#') && colour.length === 7) {
-    const c = rgb(colour),
-      l = luma(c);
-    if (l < FLOOR_LUMA) {
-      // lift it to the floor's lightness, keeping its hue: a near-black stays a dark grey, a navy a navy
-      const k = l > 1 ? FLOOR_LUMA / l : 1,
-        lifted = c.map(v => Math.min(255, Math.round(l > 1 ? v * k : FLOOR_LUMA)));
-      return [sx, sy, sz, x, y, z, `#${lifted.map(v => v.toString(16).padStart(2, '0')).join('')}`];
-    }
-  }
-  return p;
+/** `kind` as the cast's builder takes them: from the game when they have moved in, else from the tables here. */
+function personOf(kind: AnyKind, armed = false): CastPerson {
+  if (Object.hasOwn(IN_GAME, kind)) return IN_GAME[kind as keyof typeof IN_GAME](armed);
+  const k = kind as DraftKind,
+    b = BODIES[k];
+  return {
+    id: kind,
+    body:
+      kind === BodyKind.EPA_KID && armed
+        ? { ...b, body: [...b.body.filter(p => !EPA_KID_AT_REST.includes(p)), ...EPA_KID_ARMED] }
+        : b,
+    head: HEADS[k],
+    face: FACES[k],
+    grime: GRIME[k],
+    sole: SOLES[k],
+  };
 }
 
-// a 2.5 cm band round the bottom of each shoe, in the family's colour
-const soleStripes = (legs: BoxPart[], colour: string | undefined): BoxPart[] =>
-  colour
-    ? legs
-        .filter(p => p[4] - p[1] / 2 < 0.01)
-        .map((p): BoxPart => [p[0] + 0.01, 0.025, p[2] + 0.01, p[3], 0.0125, p[5], colour])
-    : [];
+// the jägare's jämthund at his heel: in his mesh, refined as he is, outside the game's builder
+const DOG_PLACED = DOG.map(
+  (p): BoxPart => [p[0], p[1], p[2], p[3] + DOG_AT[0], p[4] + DOG_AT[1], p[5] + DOG_AT[2], p[6]],
+);
 
 function bodyOf(kind: AnyKind, edges: Edges = Edges.BOX, armed = false): THREE.Group {
-  const b = BODIES[kind],
-    legs = [-b.legX, b.legX].flatMap(x =>
-      b.leg.map((p): BoxPart => [p[0], p[1], p[2], p[3] + x, p[4] + b.hipY, p[5], p[6]]),
-    ),
-    dog =
-      kind === BodyKind.JAGARE
-        ? DOG.map((p): BoxPart => [p[0], p[1], p[2], p[3] + DOG_AT[0], p[4] + DOG_AT[1], p[5] + DOG_AT[2], p[6]])
-        : [],
-    f = FACES[kind],
-    body =
-      kind === BodyKind.KIOSK_KEEPER
-        ? keeperBody(b.body, armed)
-        : kind === BodyKind.EPA_KID && armed
-          ? [...b.body.filter(p => !EPA_KID_AT_REST.includes(p)), ...EPA_KID_ARMED]
-          : b.body,
-    refinedBody = body.map(refined),
-    refinedLegs = legs.map(refined),
+  const person = personOf(kind, armed),
+    parts = castParts(person),
+    dog = kind === BodyKind.JAGARE ? DOG_PLACED.map(refined) : [],
     g = single(
-      [
-        ...refinedBody,
-        ...(f ? face(HEADS[kind], f) : []),
-        ...refinedLegs,
-        ...soleStripes(legs, SOLES[kind]),
-        ...dog.map(refined),
-      ],
+      [...allParts(parts), ...dog],
       edges,
-      HEADS[kind],
-      edges === Edges.CUT ? tapersOf(kind, refinedBody, refinedLegs) : undefined,
+      person.head,
+      edges === Edges.CUT ? tapersOf(kind, person.head, parts.body, parts.legs) : undefined,
     );
-  grime((g.children[0] as THREE.Mesh).geometry, GRIME[kind], kind.length);
+  paintGrime((g.children[0] as THREE.Mesh).geometry, person.grime, person.id.length);
   return g;
 }
 
 // ---------- faces ----------
-// One kit for every head, sized from its box, so a new body gets a face with nothing placed by hand: two eyes, two
-// brows and a nose; a mouth, glasses or a grin only where a kind's character needs one. Flat 1 cm plates on the
-// head's front (+z); the ink lines draw their edges, which is what makes a 4 cm eye read at 10 m. From the
-// art-director agent's design.
-interface Face {
-  brow?: string; // the brows' colour, the hair's; none without one
-  browH?: number; // thickness, m: 0.025; bushier is thicker
-  browW?: number; // width, a share of the head's: 0.26
-  browDy?: number; // m: below 0, both sit low over the eyes
-  browCock?: number; // m: raises the right brow (+x) alone
-  eyes?: boolean; // false where something covers them
-  eyeH?: number; // a share of the eye's height: 0.5 is a squint
-  glasses?: string; // a rim across the tops of both eyes, in this colour
-  mouth?: [w: number, h: number, dx: number]; // shares of the head's width and height, and a shift sideways
-  mouthColour?: string;
-  teeth?: boolean; // a cream plate in the mouth: a grin
-  shade?: string; // the nose, a shade darker than the skin
-  smile?: boolean; // false where a beard, a moustache or a bored face is the character; the smile line is the default
-}
-const MOUTH = '#5a3a30'; // brown, never red: no red at a face or a neck beside the gegga
-
-function face([w, h, d, x, y, z]: BoxPart, f: Face): BoxPart[] {
-  // a 1 cm plate centred half its depth out, so its back face lies on the head and nothing is buried: a buried edge
-  // would draw its ink through the skin, as the ink is pulled a little towards the camera
-  const front = z + d / 2 + 0.005,
-    ex = x + 0.22 * w,
-    ey = y + 0.08 * h,
-    eh = 0.18 * h,
-    parts: BoxPart[] = [];
-  // eyes about 5 cm wide, so they carry a face further
-  if (f.eyes !== false) parts.push(...mirrored([0.2 * w, eh * (f.eyeH ?? 1), 0.01, ex, ey, front, INK]));
-  if (f.glasses) parts.push([0.84 * w, 0.018, 0.01, x, ey + eh / 2, front + 0.004, f.glasses]);
-  if (f.brow) {
-    const bw = (f.browW ?? 0.22) * w,
-      bh = f.browH ?? 0.025,
-      by = y + 0.28 * h + 0.01 + (f.browDy ?? 0); // a centimetre up from the eyes: low flat brows make a cast that scowls
-    parts.push([bw, bh, 0.01, -ex, by, front, f.brow], [bw, bh, 0.01, ex, by + (f.browCock ?? 0), front, f.brow]);
-  }
-  parts.push([0.18 * w, 0.2 * h, 0.05, x, y - 0.06 * h, front + 0.02, f.shade ?? SKIN_SHADE]); // the nose: the profile
-  // warm by default: a smile line where no mouth is drawn, a frown or a squint only where a character needs it
-  if (!f.mouth && f.smile !== false) parts.push([0.08, 0.015, 0.01, x, y - 0.27 * h, front, MOUTH]);
-  if (f.mouth) {
-    const [mw, mh, dx] = f.mouth,
-      my = y - 0.27 * h;
-    parts.push([mw * w, mh * h, 0.01, x + dx * w, my, front, f.mouthColour ?? MOUTH]);
-    if (f.teeth)
-      parts.push([0.86 * mw * w, 0.5 * mh * h, 0.01, x + dx * w, my + 0.2 * mh * h, front + 0.003, '#f2efe6']);
-  }
-  return parts;
-}
-
+// What each kind's face has, for the game's face kit (faceParts in src/game/cast/body.ts).
 // each kind's head box, as in its body, for the face to be sized from
-const HEADS: Record<AnyKind, BoxPart> = {
+const HEADS: Record<DraftKind, BoxPart> = {
   [BodyKind.CHILD]: [0.25, 0.25, 0.24, 0, 0.99, 0, SKIN],
   [BodyKind.JAGARE]: [0.29, 0.27, 0.28, 0, 1.6, 0, SKIN],
   [BodyKind.EPA_GIRL]: [0.25, 0.27, 0.25, 0, 1.49, 0, EPA_GREEN],
@@ -1874,8 +1769,6 @@ const HEADS: Record<AnyKind, BoxPart> = {
   [BodyKind.PRAM_PARENT]: [0.24, 0.26, 0.24, 0, 1.53, 0.01, SKIN],
   [BodyKind.FARMER]: [0.26, 0.24, 0.25, 0, 1.57, 0.01, SKIN],
   [BodyKind.JOGGER]: [0.23, 0.25, 0.23, 0, 1.68, 0.01, SKIN_DARK],
-  [BodyKind.KIOSK_KEEPER]: [0.26, 0.26, 0.25, 0, 1.58, 0.01, SKIN],
-  [BodyKind.KIOSK_KEEPER_NIGHT]: [0.26, 0.26, 0.25, 0, 1.58, 0.06, SKIN],
   [BodyKind.POLICE_LOCAL]: [0.28, 0.26, 0.27, 0, 1.56, 0, SKIN],
   [BodyKind.POLICE_CITY]: [0.25, 0.27, 0.25, 0, 1.71, 0, SKIN],
   [BodyKind.POLICE_RIOT]: [0.25, 0.27, 0.25, 0, 1.71, 0, SKIN],
@@ -1884,9 +1777,10 @@ const HEADS: Record<AnyKind, BoxPart> = {
   [BodyKind.POLICE_DUNK]: [0.3, 0.28, 0.29, 0, 1.42, 0.01, SKIN],
   [BodyKind.POLICE_SWAT]: [0.27, 0.29, 0.27, 0, 1.58, 0, SKIN],
   [BodyKind.LANDSFISKAL]: [0.27, 0.29, 0.27, 0, 2.02, 0.01, SKIN],
+  [BodyKind.KAPAREN]: [0.26, 0.28, 0.26, 0, 1.64, 0, SKIN],
 };
 
-const FACES: Record<AnyKind, Face | null> = {
+const FACES: Record<DraftKind, FaceKit | null> = {
   [BodyKind.CHILD]: { brow: '#c9a46a' },
   [BodyKind.JAGARE]: { brow: '#9a948a', browH: 0.035, eyeH: 0.5, smile: false }, // squints into the wind; the beard is his mouth
   [BodyKind.EPA_GIRL]: null, // the balaclava's slit is her face
@@ -1922,15 +1816,6 @@ const FACES: Record<AnyKind, Face | null> = {
   [BodyKind.PRAM_PARENT]: { brow: '#5a4030', mouth: [0.24, 0.04, 0] },
   [BodyKind.FARMER]: { mouth: [0.2, 0.05, 0.12] }, // the mössa is down over her brows; the mouth holds the straw
   [BodyKind.JOGGER]: { mouth: [0.16, 0.1, 0], shade: SKIN_DARK_SHADE }, // panting; the sweatband is where brows would be
-  [BodyKind.KIOSK_KEEPER]: { brow: '#3a2a22', mouth: [0.34, 0.06, 0] }, // the service smile
-  // a squint under the brim, one brow up, and out of the side of her mouth
-  [BodyKind.KIOSK_KEEPER_NIGHT]: {
-    brow: '#3a2a22',
-    browDy: -0.015,
-    browCock: 0.02,
-    eyeH: 0.5,
-    mouth: [0.2, 0.05, 0.18],
-  },
   [BodyKind.POLICE_LOCAL]: { brow: '#8b8378', browH: 0.04, browDy: 0.01, eyeH: 0.75, smile: false }, // squinting at the readout; the moustache is his mouth
   [BodyKind.POLICE_CITY]: { eyes: false, brow: '#6b4a2e', browDy: -0.01, mouth: [0.2, 0.035, 0] }, // shades on, dead earnest
   [BodyKind.POLICE_RIOT]: { eyes: false, brow: '#6b4a2e', browDy: -0.01, mouth: [0.22, 0.04, 0] }, // behind the visor
@@ -1964,29 +1849,13 @@ const FACES: Record<AnyKind, Face | null> = {
     eyeH: 0.5,
     mouth: [0.3, 0.03, 0],
   },
+  // only the eyes show between the hood's peak and the bandana: brows low, a squint down the scope
+  [BodyKind.KAPAREN]: { brow: '#3b2e24', browH: 0.035, browDy: -0.02, eyeH: 0.55, nose: false, smile: false },
 };
 
 // ---------- grime, painted into the vertex colours ----------
-// Wear and dirt, painted once when a person is built, as the weapon drafts' workshop does (#868): no texture, no
-// shader of our own, so it draws the same in WebGL and WebGPU and costs nothing per frame. Mud rises from the ground to
-// `mudM` (boots, trouser hems); every face is a shade lighter or darker than its neighbours, so a flat colour reads as
-// worn cloth; skin is left clean, or a face would look ill.
-interface Grime {
-  mudM: number; // how high the mud reaches, m
-  mud: number; // how strongly, 0 to 1
-  wear: number; // how far a face's shade wanders, 0 to 1
-}
-
-// Light from above, painted in as the houses get it, from the technical-artist agent's review: tops a touch lighter,
-// faces looking down in shade and tinted towards the sky-and-ground light's ground colour (stage.ts), sides darker
-// towards the feet. Not the sun's direction, which moves with the day. Chance only varies a face's shade a little now.
-const TOP_LIGHT = 1.05,
-  UNDER_SHADE = 0.75,
-  FEET_SHADE = 0.85,
-  GROUND_TINT = 0.08;
-const GROUND = new THREE.Color('#9aa58a').convertSRGBToLinear();
-
-const GRIME: Record<AnyKind, Grime> = {
+// How worn and muddy each kind is, for the game's grime (paintGrime in src/game/render/cast-mesh.ts).
+const GRIME: Record<DraftKind, Grime> = {
   [BodyKind.JAGARE]: { mudM: 0.45, mud: 0.55, wear: 0.1 }, // in the forest every morning
   // the gang's trainers stay spotless: that's the joke
   [BodyKind.EPA]: { mudM: 0, mud: 0, wear: 0.08 },
@@ -2001,8 +1870,6 @@ const GRIME: Record<AnyKind, Grime> = {
   [BodyKind.PRAM_PARENT]: { mudM: 0.2, mud: 0.25, wear: 0.06 }, // the gravel path to förskolan, wheels and all
   [BodyKind.FARMER]: { mudM: 0.55, mud: 0.65, wear: 0.11 }, // the cowshed: muddier than the jägare
   [BodyKind.JOGGER]: { mudM: 0.15, mud: 0.35, wear: 0.05 }, // the forest track round Slättsjön
-  [BodyKind.KIOSK_KEEPER]: { mudM: 0, mud: 0, wear: 0.04 }, // indoors behind the counter
-  [BodyKind.KIOSK_KEEPER_NIGHT]: { mudM: 0, mud: 0, wear: 0.1 }, // still indoors; the coat has hung in the back room for years
   [BodyKind.PENSIONER_MAN]: { mudM: 0.2, mud: 0.3, wear: 0.07 }, // the gravel path every day, the pole tips too
   [BodyKind.RAGGARE]: { mudM: 0.08, mud: 0.15, wear: 0.06 }, // keeps himself as shiny as the car
   [BodyKind.JKPG]: { mudM: 0.05, mud: 0.08, wear: 0.03 }, // from the city: barely a speck
@@ -2016,59 +1883,19 @@ const GRIME: Record<AnyKind, Grime> = {
   [BodyKind.POLICE_DUNK]: { mudM: 0.1, mud: 0.15, wear: 0.12 },
   [BodyKind.POLICE_SWAT]: { mudM: 0.3, mud: 0.4, wear: 0.12 },
   [BodyKind.LANDSFISKAL]: { mudM: 0, mud: 0, wear: 0.02 }, // new from the kommun
+  [BodyKind.KAPAREN]: { mudM: 0.45, mud: 0.55, wear: 0.16 }, // shale and mud from the track to the knee
 };
 
-const MUD = new THREE.Color('#4a3a28').convertSRGBToLinear();
-// skin and the noses' shade stay clean: wear on a face would look ill
-const SKINS_LINEAR = [SKIN, SKIN_DARK, SKIN_SHADE, SKIN_DARK_SHADE].map(s => new THREE.Color(s).convertSRGBToLinear());
-
-function grime(geo: THREE.BufferGeometry, how: Grime, seed: number) {
-  const pos = geo.attributes.position,
-    colour = geo.attributes.color,
-    normal = geo.attributes.normal,
-    c = new THREE.Color();
-  let top = 0;
-  for (let i = 0; i < pos.count; i++) top = Math.max(top, pos.getY(i));
-  // a non-indexed box face is two triangles: six vertices that share their wear
-  for (let face = 0; face < pos.count; face += 6) {
-    let cx = 0,
-      cy = 0,
-      cz = 0;
-    for (let i = face; i < face + 6; i++) {
-      cx += pos.getX(i);
-      cy += pos.getY(i);
-      cz += pos.getZ(i);
-    }
-    const n = Math.sin(cx * 91.7 + cy * 47.3 + cz * 13.1 + seed) * 43758.5453,
-      wear = 1 + (n - Math.floor(n) - 0.5) * how.wear;
-    for (let i = face; i < face + 6; i++) {
-      // the light by each triangle's own normal: a bevelled part's hull puts a top and a side in one group of six
-      const ny = normal ? normal.getY(i - ((i - face) % 3)) : 0,
-        light =
-          ny > 0.5 ? TOP_LIGHT : ny < -0.5 ? UNDER_SHADE : FEET_SHADE + (1 - FEET_SHADE) * Math.min(1, cy / 6 / top);
-      c.fromBufferAttribute(colour, i);
-      if (SKINS_LINEAR.some(s => Math.abs(c.r - s.r) + Math.abs(c.g - s.g) + Math.abs(c.b - s.b) < 0.01)) continue;
-      c.multiplyScalar(light * wear);
-      if (ny < -0.5) c.lerp(GROUND, GROUND_TINT);
-      const y = pos.getY(i);
-      // a box's bottom can sit a hair below 0 m, so the share is clamped rather than divided by a mudM of 0
-      if (how.mud > 0 && y < how.mudM) c.lerp(MUD, how.mud * Math.min(1, 1 - y / how.mudM));
-      colour.setXYZ(i, c.r, c.g, c.b);
-    }
-  }
-  colour.needsUpdate = true;
-}
-
 /** A person's head box, for what happens to it (the effects' knockout). */
-export const headOf = (kind: string): BoxPart => HEADS[kind as AnyKind];
+export const headOf = (kind: string): BoxPart => personOf(kind as AnyKind).head;
 
 /** Where a body's hand is, to put a weapon in it that it wasn't drawn holding: the middle of its lowest hand on its
  * right (-x, where the drafts' weapons go), else its left. A hand is a small skin box out at the end of an arm; a body
  * without one (gloves, a pram's handle) gets a hand at a grown-up's hip. */
 export function handOf(kind: string): [x: number, y: number, z: number] {
-  const hands = (BODIES[kind as AnyKind]?.body ?? []).filter(
-      p => SKINS.has(p[6]) && Math.max(p[0], p[1], p[2]) < 0.14 && Math.abs(p[3]) > 0.12 && p[4] < 1.3,
-    ),
+  const hands = (
+      Object.hasOwn(IN_GAME, kind) || Object.hasOwn(BODIES, kind) ? personOf(kind as AnyKind).body.body : []
+    ).filter(p => SKINS.has(p[6]) && Math.max(p[0], p[1], p[2]) < 0.14 && Math.abs(p[3]) > 0.12 && p[4] < 1.3),
     right = hands.filter(p => p[3] < 0),
     [low] = (right.length ? right : hands).toSorted((a, b) => a[4] - b[4]);
   return low ? [low[3], low[4] - 0.02, low[5]] : [-0.3, 0.85, 0.08];

@@ -194,6 +194,36 @@ lines are in [police.md](police.md); a review of the whole cast and the hero bat
 ![The police](police.png)
 ![The old guard, the raid and the law machine](police-classic.png)
 
+### Kaparen
+
+A player character, not a villager: a stealth sniper who left Jaktlaget for the woods, in a hooded camo cape with the
+club's Älgstudsare blacked over on his back, beside the game's Husqvarna in camo with a pirate flag on a speedway whip.
+Bone white is his colour. Who he is, his gear and how he could come into the game are in [kaparen.md](kaparen.md).
+
+![Kaparen beside his crosser](kaparen.png)
+
+### Plåt-Pelle and Bulten
+
+Skroten's pair, beside how the game draws them today, from the `art-director` agent's review. Today Pelle is a
+pedestrian's body in blue overalls, so he reads as a passer-by, and Bulten's red collar is hidden inside his head.
+
+- **Pelle is the yard's boss,** sizing up your car: arms crossed over a belly, work boots, a big grey beard and a
+  welded patch on one knee in Skroten's orange. His signature is his own price card in his cap band: the man who
+  prices everything has priced himself. He is built by the cast's builder, as the kiosk keeper is
+  (`src/game/cast/plat-pelle.ts`), with a squint and one bushy brow up, and oil to the shins.
+- **Bulten stops looking like a goat:** shorter legs, a bigger head and nose, and whiskers instead of a chin beard.
+  His collar sits below his jaw, wider than his head, so it shows from every side, with a brass nut for a tag
+  ("bulten" is the bolt). His boxes stay in the drafts (`skroten-model.ts`), as the builder makes only people, but he
+  gets the cast's shading and mud to the belly.
+- **They read as a pair:** red is their household's colour, on his cap and its collar and nobody else's, and the
+  owner's beard is the grey of his dog's.
+
+Nothing here is in the game yet: it still draws today's Pelle (`render/skroten.ts`) and Bulten (`yard-dog.ts`).
+Whether Bulten gets the ink outline in the game is a choice for every animal at once, as the cats have none either.
+
+![Plåt-Pelle and Bulten, today and the draft](skroten-pair.png)
+![The draft pair, close up](skroten-draft.png)
+
 ### Every car, and the game's props
 
 **In context** has a street scene for every car the game has (each GLB in the vehicle registry, and the tractor the

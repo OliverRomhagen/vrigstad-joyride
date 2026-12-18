@@ -258,6 +258,60 @@ describe('PhysicsWorld', () => {
     w.dispose();
   });
 
+  it("builds the cells round a knocked prop from the frame after its own, so the knock's frame doesn't pay for both", () => {
+    const CURB_M = 0.15,
+      w = new PhysicsWorld(RAPIER, {
+        data: makeWorld({}),
+        heightfield: flat,
+        groundAt: () => CURB_M,
+        props: [{ ...mailbox(8, 8), baseY: CURB_M, isTarget: true }], // in the middle of cell (0, 0)
+      });
+    // the four cells beside its own, by where a ray down their middles meets the pavement rather than the terrain
+    const besideBuilt = () =>
+      [
+        [-8, 8],
+        [24, 8],
+        [8, -8],
+        [8, 24],
+      ].filter(([x, z]) => (w.castRay(x, 3, z, 0, -1, 0, 10) ?? 10) < 3 - CURB_M / 2).length;
+    // a ray meets what was built only after the next step, which brings Rapier's queries up to date
+    w.knockProp(0, 8, 1.2 + CURB_M, 8, 8, 0, 0);
+    w.step();
+    w.buildRaisedGround(); // the knock's frame: its own cell only
+    w.step();
+    expect(w.castRay(2, 3, 2, 0, -1, 0, 10)).toBeCloseTo(3 - CURB_M, 2); // its own, clear of the mailbox
+    expect(besideBuilt()).toBe(0);
+    w.buildRaisedGround(); // the next frame: one from the queue
+    w.step();
+    expect(besideBuilt()).toBe(1);
+    w.dispose();
+  });
+
+  it('brings a few props into the world a step as a car comes near many, and those within its reach at once', () => {
+    // 24 mailboxes in a ring 11 m round where the car stops, and one 3 m beside it
+    const ring = Array.from({ length: 24 }, (_, k) =>
+        mailbox(11 * Math.cos((k / 24) * 2 * Math.PI), 11 * Math.sin((k / 24) * 2 * Math.PI)),
+      ),
+      w = world(flat, [...ring, mailbox(0, 3)]),
+      c = car(-0.5);
+    w.follow([c], null, c, null);
+    c.x += 0.5; // the car moves: it comes near all of them in one step
+    w.follow([c], null, c, null);
+    expect(w.joined).toContain(24); // the one beside it, however many joined before it
+    expect(w.joined.length).toBe(9); // 8 of the ring, and that one, at once or past the 8
+    w.step();
+    c.x += 0.01;
+    w.follow([c], null, c, null);
+    expect(w.joined.length).toBe(17); // 8 more
+    for (let i = 0; i < 3; i++) {
+      w.step();
+      c.x += 0.01;
+      w.follow([c], null, c, null);
+    }
+    expect(w.joined.length).toBe(25); // the rest over the next steps
+    w.dispose();
+  });
+
   it('lets a prop leave with someone standing beside it, as people knock nothing loose', () => {
     const w = world(flat, [mailbox(10, 0)]),
       c = car(8, 0);
@@ -458,6 +512,23 @@ describe('PhysicsWorld', () => {
     } finally {
       PHYSICS.PROP_JOIN_M = joinM;
     }
+  });
+
+  it('flies a car in the air over a mailbox it passes above, and knocks it over on the ground', () => {
+    const pass = (air: number) => {
+      const w = world(flat, [mailbox(10, 0)]),
+        c = { ...car(0), air }; // air: m off the ground, off a lip
+      for (let t = 0; t < 1.5; t += STEP_S) {
+        c.x += 20 * STEP_S;
+        w.follow([c], null, c, null);
+        w.step();
+      }
+      const p = w.propPose(0, pose());
+      w.dispose();
+      return Math.hypot(p.x - 10, p.z);
+    };
+    expect(pass(0)).toBeGreaterThan(1);
+    expect(pass(3)).toBeLessThan(0.01); // the capsule's underside is 3 m up, over the 1.3 m mailbox
   });
 
   it('turns a car that has just come into the world the way it faces, before it ever moves', () => {

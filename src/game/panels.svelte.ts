@@ -11,7 +11,10 @@ export const PanelId = {
   PAUSE: 'pause',
   MENU_PLATE: 'menu-plate',
   GARAGE: 'garage',
+  BUILD: 'build',
+  LOOK: 'look',
   INVENTORY: 'inventory',
+  TUNE: 'tune',
 } as const;
 export type PanelId = (typeof PanelId)[keyof typeof PanelId];
 
@@ -22,6 +25,18 @@ export type PanelId = (typeof PanelId)[keyof typeof PanelId];
  */
 export const PanelKind = { WINDOW: 'window', SCREEN: 'screen' } as const;
 export type PanelKind = (typeof PanelKind)[keyof typeof PanelKind];
+
+/**
+ * A panel: content that mounts itself into an element it is given, and doesn't know where that is shown. The contract
+ * is docs/console.md's ("Panels and plugins"); the menu's tabs are the first panels (#1471), and the console's come
+ * next. `mount` may return what unmounts it.
+ */
+export interface Panel<Id extends string = string> {
+  readonly id: Id;
+  readonly title: string;
+  // biome-ignore lint/suspicious/noConfusingVoidType: a panel with nothing to undo returns nothing, as docs/console.md's do
+  mount(el: HTMLElement): void | (() => void);
+}
 
 /** What a window or screen tells the store when it registers. */
 export interface PanelEntry {

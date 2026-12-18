@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CarMode } from '#game/cars';
 import { GameLoop, type GameLoopDeps } from '#game/loop';
 import { MAX_STEPS_PER_FRAME, STEP_S } from '#game/sim/fixed-step';
+import { Perf } from '#game/sim/perf';
 
 // GameLoop is page code, but what it promises Rapier (#49) is plain counting: one step update per fixed step, with the
 // step's length, and one frame update per frame. That is what keeps a knocked mailbox flying as far at 20 fps as at 60.
@@ -17,7 +18,7 @@ function makeLoop(extra: Partial<GameLoopDeps> = {}) {
   const car = { x: 0, z: 0, h: 0, vh: 0, v: 0, mode: CarMode.PLAYER };
   const known: Partial<GameLoopDeps> = {
     game: { paused: false, started: false, inCar: true, pcar: car, clockS: 0, titleCardT: 0, ramCool: 0, jumpQ: false },
-    player: { x: 0, z: 0, y: 0, vy: 0, floor: 0, h: 0, speed: 0, phase: 0, emote: null },
+    player: { x: 0, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0, emote: null },
     health: { hp: 3 },
     places: { inside: null },
     input: { keys: {}, joy: { x: 0, y: 0, on: false } },
@@ -28,6 +29,7 @@ function makeLoop(extra: Partial<GameLoopDeps> = {}) {
     toasting: false,
     cameraRig: { update: noop },
     renderer: { render: noop },
+    perf: new Perf(() => 0, false),
     ...extra,
   } as unknown as Partial<GameLoopDeps>;
   const deps = new Proxy(known, {

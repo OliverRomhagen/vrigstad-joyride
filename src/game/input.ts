@@ -112,10 +112,11 @@ export interface InputDeps {
   action(): void; // E, F, Enter or the touch action button
   respawn(): void; // R
   rain(): void; // L: låt det regna
-  toggleView(): void; // V, or the touch View button: the driver's view in a car, where the lab has it (#473)
+  toggleView(): void; // V, or the touch View button: the driver's view in a car (#473)
   jump(): void; // a fresh Space / touch Brake press; main.ts decides whether a jump can start
   look(dx: number, dy: number): void; // turns the camera by this many pixels: a drag's own, or a locked mouse's scaled by LOCK_K
-  zoom(factor: number): void; // multiplies the camera distance: above 1 is further out
+  /** multiplies the camera distance: above 1 is further out. `at` is the pointer it zooms at (client px), when there is one */
+  zoom(factor: number, at?: { x: number; y: number }): void;
   lockLost(): void; // the pointer lock ended while playing with no window holding the cursor and the map closed
   pause(): void; // Esc with the mouse free (a locked mouse's Esc only frees it: see lockLost)
 }
@@ -235,7 +236,15 @@ export class Input {
     });
     win.addEventListener('blur', () => this.releaseKeys());
     doc.addEventListener('pointerlockchange', () => {
-      if (this.locked()) return;
+      if (this.locked()) {
+        // a lock asked for just before a window took the cursor (Start with ?menu=, #1471) arrives over that window: let
+        // it go again, and lock once the last window closes
+        if (this.cursorHeld) {
+          this.relock = true;
+          doc.exitPointerLock();
+        }
+        return;
+      }
       // A menu or Esc took the lock, and the button may be let go over something else than the game, where its
       // pointerup never comes here: no control is held by the mouse any more
       this.mouseButtons = 0;
@@ -313,7 +322,7 @@ export class Input {
         e.preventDefault();
         const px = e.deltaY * (e.deltaMode ? WHEEL_LINE_PX : 1);
         const isPinch = e.ctrlKey && !e.deltaMode && Math.abs(px) < PINCH_MAX_PX;
-        this.g.zoom(Math.exp(px * (isPinch ? PINCH_WHEEL_ZOOM_K : WHEEL_ZOOM_K)));
+        this.g.zoom(Math.exp(px * (isPinch ? PINCH_WHEEL_ZOOM_K : WHEEL_ZOOM_K)), { x: e.clientX, y: e.clientY });
       },
       { passive: false },
     );
@@ -343,7 +352,8 @@ export class Input {
       p.y = e.clientY;
       if (pinch.size !== 2) return;
       const d = spread();
-      if (this.pinchD > 0 && d > 0) this.g.zoom(this.pinchD / d);
+      const [a, b] = pinch.values();
+      if (this.pinchD > 0 && d > 0) this.g.zoom(this.pinchD / d, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
       this.pinchD = d;
     });
     const endPinch = (e: PointerEvent) => {

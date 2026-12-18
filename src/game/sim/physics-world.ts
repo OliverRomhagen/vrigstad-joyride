@@ -52,6 +52,21 @@ const RESPAWN_CHECK_STEPS = 60;
  */
 const PROP_LEAVE_MARGIN_M = 20;
 /**
+ * the joined props are checked for leaving a slice at a time, each slice every RESPAWN_CHECK_STEPS / LEAVE_SLICES
+ * steps, so each is still checked once a second: all of them in one step took up to 3.5 ms at Torget (#1495)
+ */
+const LEAVE_SLICES = 4;
+/**
+ * at most this many props join the world in one step for the cars: a car driving into Torget brings dozens near at
+ * once, and joining them all in one step took up to 3 ms (#1495). The rest join over the next steps
+ */
+const JOINS_PER_STEP = 8;
+/**
+ * but a prop within a car's reach and this much more joins at once, however many have joined: the car could otherwise
+ * reach it before it is in the world, and pass through it. A car at 200 km/h goes under a metre a step (m)
+ */
+const JOIN_AT_ONCE_M = 5;
+/**
  * a standing mover comes loose when its outline comes this near a car, the player or a person, where they'll be at
  * the end of the step: a moose at 4 m/s goes 7 cm a step, and the world's kinematic bodies don't touch each other (m)
  */
@@ -352,6 +367,15 @@ export class PhysicsWorld {
   private readonly raisedBuilt = new Map<number, { body: Body; collider: number }>();
   /** the cells waiting for their raised ground, by cellKey, the nearest to where a prop came loose first */
   private readonly raisedQueue: number[] = [];
+  /**
+   * whether a knock built its prop's own cell since the last buildRaisedGround, which then leaves the queue for the next
+   * frame: the cell and the prop's first fall already take that frame several milliseconds (#1495)
+   */
+  private builtOwnCell = false;
+  /** whether the last buildRaisedGround skipped the queue for a knock: the next doesn't, whatever was knocked */
+  private skippedQueue = false;
+  /** how many props have joined the world in this step, counted from `follow` (JOINS_PER_STEP) */
+  private joinsThisStep = 0;
   /** whether the ground as drawn is the terrain's own, so there is no raised ground to build */
   private readonly flatGround: boolean;
   private readonly seen = new Set<object>();
@@ -484,7 +508,7 @@ export class PhysicsWorld {
    * so a caller that forgets it fails the typecheck instead of silently keeping nothing.
    */
   follow(
-    cars: readonly CarBody[],
+    cars: readonly (CarBody & { readonly air?: number })[], // air: m off the ground, off a lip (#117 part 3)
     player: { x: number; z: number } | null,
     viewer: { x: number; z: number },
     driven: CarBody | null,
@@ -493,6 +517,7 @@ export class PhysicsWorld {
     this.viewerX = viewer.x;
     this.viewerZ = viewer.z;
     seen.clear();
+    this.joinsThisStep = 0;
     this.yours = driven;
     for (const car of cars) {
       seen.add(car);
@@ -503,7 +528,11 @@ export class PhysicsWorld {
         ahead = spineAhead(car);
       if (!body) {
         body = this.world.createRigidBody(
-          R.RigidBodyDesc.kinematicPositionBased().setTranslation(car.x, this.standAt(car.x, car.z) + r, car.z),
+          R.RigidBodyDesc.kinematicPositionBased().setTranslation(
+            car.x,
+            this.standAt(car.x, car.z) + (car.air ?? 0) + r,
+            car.z,
+          ),
         );
         // a capsule lies along the body's z, and the body turns so that z points where the car does; a model whose body
         // sits off its origin has its capsule that far along z too
@@ -521,15 +550,19 @@ export class PhysicsWorld {
         this.carColliders.set(car, collider.handle);
         this.carByCollider.set(collider.handle, car);
       }
-      // the game's heading h points the car at (sin h, -cos h); a turn of π - h about y takes z there
-      const target = this.aim(body, car.x, this.standAt(car.x, car.z) + r, car.z, Math.PI - car.h);
+      // the game's heading h points the car at (sin h, -cos h); a turn of π - h about y takes z there. A car in the air
+      // takes its body up with it, so it flies over what it passes above
+      const target = this.aim(body, car.x, this.standAt(car.x, car.z) + (car.air ?? 0) + r, car.z, Math.PI - car.h);
       target.radius = r;
       target.spine = half;
       target.ahead = ahead;
       target.isDriven = car === this.yours;
       // a parked car has joined what is near it already. Near is from the car's body, not its middle: a long car's
       // nose would otherwise be past a prop before a short join distance brought it into the world
-      if (target.moving) this.joinNear(car.x, car.z, PHYSICS.PROP_JOIN_M + bodyReach(car));
+      if (target.moving) {
+        const reach = bodyReach(car);
+        this.joinNear(car.x, car.z, PHYSICS.PROP_JOIN_M + reach, reach + JOIN_AT_ONCE_M);
+      }
     }
     for (const car of this.carBodies.keys()) {
       const body = this.carBodies.get(car);
@@ -667,8 +700,11 @@ export class PhysicsWorld {
     if (++this.stepCount % RESPAWN_CHECK_STEPS === 0) {
       this.freeRaisedCells();
       this.respawnFarAway();
-      this.leaveFar();
     }
+    // a slice of the joined props at a time, between the respawn checks, so no step pays for all of them
+    const leaveEvery = RESPAWN_CHECK_STEPS / LEAVE_SLICES;
+    if (this.stepCount % leaveEvery === Math.floor(leaveEvery / 2))
+      this.leaveFar(Math.floor(this.stepCount / leaveEvery) % LEAVE_SLICES);
     this.endMoverSteps();
     for (const t of this.targets.values())
       if (t.moving) {
@@ -683,9 +719,14 @@ export class PhysicsWorld {
 
   /**
    * Builds the next of the raised ground's cells a knock has queued: once a frame, not a step, so a slow frame that runs
-   * four steps doesn't build four cells and stall.
+   * four steps doesn't build four cells and stall. Not in a frame whose steps built a knocked prop's own cell, unless
+   * the frame before skipped too: knocks in new cells frame after frame would otherwise hold the queue back for good.
    */
   buildRaisedGround() {
+    const skip = this.builtOwnCell && !this.skippedQueue;
+    this.builtOwnCell = false;
+    this.skippedQueue = skip;
+    if (skip) return;
     for (let k = 0; k < RAISED_CELLS_PER_FRAME && this.raisedQueue.length; k++)
       this.buildRaisedCell(this.raisedQueue.shift()!);
   }
@@ -968,8 +1009,11 @@ export class PhysicsWorld {
     return t;
   }
 
-  /** Brings every prop within PHYSICS.PROP_JOIN_M of (x, z) into the world. */
-  private joinNear(x: number, z: number, join = PHYSICS.PROP_JOIN_M) {
+  /**
+   * Brings every prop within `join` of (x, z) into the world. Given `atOnce`, a car's: past JOINS_PER_STEP in this step,
+   * only the props within `atOnce`, and the others at the car's next steps.
+   */
+  private joinNear(x: number, z: number, join: number, atOnce = Number.POSITIVE_INFINITY) {
     const c0 = Math.floor((x - join) / PROP_CELL_M),
       c1 = Math.floor((x + join) / PROP_CELL_M),
       r0 = Math.floor((z - join) / PROP_CELL_M),
@@ -980,7 +1024,11 @@ export class PhysicsWorld {
         if (!cell) continue;
         for (const i of cell) {
           const p = this.props[i];
-          if (!this.propBodies[i] && Math.hypot(p.x - x, p.z - z) < join) this.join(i);
+          if (this.propBodies[i]) continue;
+          const d = Math.hypot(p.x - x, p.z - z);
+          if (d >= join || (d >= atOnce && this.joinsThisStep >= JOINS_PER_STEP)) continue;
+          this.join(i);
+          this.joinsThisStep++;
         }
       }
   }
@@ -1384,9 +1432,10 @@ export class PhysicsWorld {
 
   /**
    * Takes out of the world every anchored prop that nothing is near any more: back to data, standing where it is drawn,
-   * until a car comes near again. Knocked ones stay until they're back on their stand, and the targets always.
+   * until a car comes near again. Knocked ones stay until they're back on their stand, and the targets always. Only the
+   * props in `slice`: those whose index is that, counted round LEAVE_SLICES.
    */
-  private leaveFar() {
+  private leaveFar(slice: number) {
     const { joined, props } = this,
       keepM = PHYSICS.PROP_JOIN_M + PROP_LEAVE_MARGIN_M,
       shotKeepM = PROP_SHOT_JOIN_M + PROP_LEAVE_MARGIN_M,
@@ -1396,7 +1445,7 @@ export class PhysicsWorld {
       const i = joined[k],
         p = props[i],
         body = this.propBodies[i];
-      if (!body || p.isTarget || p.moves || this.looseByProp[i]) continue;
+      if (i % LEAVE_SLICES !== slice || !body || p.isTarget || p.moves || this.looseByProp[i]) continue;
       if (this.looseNear(p.x, p.z)) continue; // a knocked prop beside it would slide through where it stood
       if (forShots && Math.hypot(p.x - this.viewerX, p.z - this.viewerZ) < shotKeepM) continue;
       let near = false;
@@ -1483,7 +1532,9 @@ export class PhysicsWorld {
       own = cellKey(c0, r0);
     // built now even when an earlier knock nearby queued it: the queue builds one cell a frame, and the prop falls first
     this.raisedCells.add(own);
+    const built = this.raisedBuilt.size;
     this.buildRaisedCell(own);
+    if (this.raisedBuilt.size > built) this.builtOwnCell = true;
     const near: { key: number; d: number }[] = [];
     for (
       let c = Math.floor((x - RAISED_REACH_M) / PROP_CELL_M);

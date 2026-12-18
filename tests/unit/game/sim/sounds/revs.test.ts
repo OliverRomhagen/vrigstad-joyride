@@ -1,23 +1,31 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import {
+  BOOST_KICK,
   BOOST_PHASE,
   BOOST_REVS,
   BURNOUT_REVS,
+  boostKick,
   boostShares,
   CHARGE_REVS_LIFT,
+  CRUISE_LOAD,
   chargeShares,
   type Driving,
   engineShares,
   followBurnout,
+  followLoad,
+  type LoadInput,
   newBurnoutRevs,
+  newEngineLoad,
   newEngineShares,
   newGearbox,
   newStartShares,
+  registerEngineTunables,
   START,
   startShares,
 } from '#game/sim/sounds/revs';
 import { TURBO_SPARK } from '#game/sim/sounds/tyres';
+import { Tunables } from '#game/sim/tunables';
 
 // a car with a top speed of 30 m/s, so each of its three gears spans 10 m/s
 const at = (speedMs: number, more: Partial<Driving> = {}): Driving => ({
@@ -36,6 +44,7 @@ describe('engineShares', () => {
       throttle: 0,
       overrun: 1,
       boost: 0,
+      kick: 0,
       speed: 0,
       damage: 0,
       starter: 0,
@@ -54,8 +63,9 @@ describe('engineShares', () => {
     expect(box.gear).toBe(1);
     expect(revs(15)).toBeCloseTo(0.725);
     expect(revs(20)).toBeCloseTo(0.45); // third
-    expect(revs(30)).toBe(1); // flat out in top gear
-    expect(revs(40)).toBe(1); // a mini-turbo takes the car past its top speed: the revs stay at the top
+    expect(revs(25)).toBeCloseTo(0.625); // top gear climbs more slowly, to a cruise
+    expect(revs(30)).toBeCloseTo(0.8); // flat out in top gear: a cruise, not the limiter
+    expect(revs(40)).toBeCloseTo(0.8); // a mini-turbo takes the car past its top speed: the revs stay there
     expect(box.gear).toBe(2);
   });
 
@@ -80,6 +90,7 @@ describe('engineShares', () => {
       throttle: 0.5,
       overrun: 0.5,
       boost: 0,
+      kick: 0,
       speed: expect.closeTo(0.2, 6),
       damage: 0.4,
       starter: 0,
@@ -89,7 +100,7 @@ describe('engineShares', () => {
   it('writes into the object it is given, and survives a car with no top speed', () => {
     const out = newEngineShares();
     expect(engineShares(newGearbox(), at(5, { topMs: 0, damageShare: 3 }), out)).toBe(out);
-    expect(out).toEqual({ revs: 0, throttle: 0, overrun: 1, boost: 0, speed: 0, damage: 1, starter: 0 });
+    expect(out).toEqual({ revs: 0, throttle: 0, overrun: 1, boost: 0, kick: 0, speed: 0, damage: 1, starter: 0 });
   });
 });
 
@@ -132,6 +143,21 @@ describe('followBurnout', () => {
   });
 });
 
+describe('boostKick', () => {
+  it('hits at full the moment the boost fires and dies away fast, the blue’s shorter and softer', () => {
+    expect(boostKick(TURBO_SPARK.ORANGE, 0)).toBe(1);
+    expect(boostKick(TURBO_SPARK.ORANGE, BOOST_KICK.ORANGE_S / 2)).toBeCloseTo(0.5); // a straight fall, which the engine's glide rounds off
+    expect(boostKick(TURBO_SPARK.ORANGE, BOOST_KICK.ORANGE_S)).toBe(0);
+    expect(boostKick(TURBO_SPARK.BLUE, 0)).toBe(BOOST_KICK.BLUE_SHARE);
+    expect(boostKick(TURBO_SPARK.BLUE, BOOST_KICK.BLUE_S)).toBe(0);
+  });
+
+  it('is silent before a boost has fired', () => {
+    expect(boostKick(TURBO_SPARK.ORANGE, Number.POSITIVE_INFINITY)).toBe(0);
+    expect(boostKick(TURBO_SPARK.ORANGE, -0.1)).toBe(0);
+  });
+});
+
 describe('boostShares', () => {
   const driving = () => {
     const out = newEngineShares();
@@ -170,5 +196,110 @@ describe('chargeShares', () => {
     expect(at(TURBO_SPARK.NONE)).toBe(0.5);
     expect(at(TURBO_SPARK.BLUE)).toBeCloseTo(0.5 + CHARGE_REVS_LIFT / 2);
     expect(at(TURBO_SPARK.ORANGE)).toBeCloseTo(0.5 + CHARGE_REVS_LIFT);
+  });
+});
+
+describe('followLoad', () => {
+  const DT = 1 / 60;
+  // a Volvo at 20 m/s on the flat, pedal down, at the moment the wander passes through 0
+  const input = (more: Partial<LoadInput> = {}): LoadInput => ({
+    throttle: 1,
+    speedMs: 20,
+    fullAccelMs2: 7,
+    grade: 0,
+    isSliding: false,
+    nowS: 0,
+    phaseS: 0,
+    ...more,
+  });
+  // `s` seconds of frames, the speed climbing by `accelMs2` each second; the load at the end
+  const run = (s: number, more: Partial<LoadInput> = {}, accelMs2 = 0) => {
+    const state = newEngineLoad();
+    let load = 0;
+    for (let t = 0; t < s; t += DT) load = followLoad(state, input({ speedMs: 20 + accelMs2 * t, ...more }), DT);
+    return load;
+  };
+  const wanderAtMost = CRUISE_LOAD.WANDER_LOAD;
+
+  it('is full load while the car gains speed', () => {
+    expect(run(3, {}, 4)).toBeCloseTo(1, 2);
+  });
+
+  it('eases to the cruise once the car holds its speed', () => {
+    expect(Math.abs(run(5) - CRUISE_LOAD.CRUISE)).toBeLessThanOrEqual(wanderAtMost + 0.01);
+  });
+
+  it('works harder up a rise and less down a dip', () => {
+    const up = run(5, { grade: 0.05 });
+    const down = run(5, { grade: -0.05 });
+    expect(up - down).toBeCloseTo(2 * 0.05 * CRUISE_LOAD.PER_GRADE, 1);
+  });
+
+  it('stays full in a drift and when it barely moves, and is nothing with the pedal up', () => {
+    expect(run(5, { isSliding: true })).toBeCloseTo(1, 2);
+    expect(run(5, { speedMs: 1 })).toBeCloseTo(1, 2);
+    expect(run(5, { throttle: 0 })).toBe(0);
+  });
+
+  it('doesn’t swell to full load as traffic rolls to a stop with its pedal down', () => {
+    const state = newEngineLoad();
+    let load = 0;
+    // from 6 m/s to a standstill over 3 s, slowing gently enough to keep the brake lights off
+    for (let t = 0; t < 2.9; t += DT) load = followLoad(state, input({ speedMs: 6 - 2 * t }), DT);
+    expect(load).toBeLessThan(CRUISE_LOAD.CRUISE + CRUISE_LOAD.WANDER_LOAD);
+  });
+
+  it('wanders a little at a cruise, and not at all while pulling', () => {
+    const state = newEngineLoad();
+    const loads: number[] = [];
+    for (let t = 0; t < 20; t += DT) loads.push(followLoad(state, input({ nowS: t }), DT));
+    const late = loads.slice(loads.length / 2);
+    expect(Math.max(...late) - Math.min(...late)).toBeGreaterThan(0.03);
+    expect(Math.abs(state.revsWander)).toBeLessThanOrEqual(CRUISE_LOAD.WANDER_REVS);
+    const pulling = newEngineLoad();
+    for (let t = 0; t < 3; t += DT) followLoad(pulling, input({ nowS: t, speedMs: 20 + 4 * t }), DT);
+    expect(pulling.revsWander).toBeCloseTo(0, 3);
+  });
+});
+
+describe('registerEngineTunables', () => {
+  const t = new Tunables();
+  registerEngineTunables(t);
+  afterEach(() => t.reset());
+  // ten seconds holding 20 m/s on the flat, at the moment the wander passes through 0
+  const cruiseLoad = () => {
+    const state = newEngineLoad();
+    const holding: LoadInput = {
+      throttle: 1,
+      speedMs: 20,
+      fullAccelMs2: 7,
+      grade: 0,
+      isSliding: false,
+      nowS: 0,
+      phaseS: 0,
+    };
+    let load = 0;
+    for (let i = 0; i < 600; i++) load = followLoad(state, holding, 1 / 60);
+    return load;
+  };
+
+  it('registers the cruise, the slope, the wander and the glides as engine.*', () => {
+    expect(t.keys().filter(k => k.startsWith('engine.'))).toEqual([
+      'engine.cruise',
+      'engine.load-fall',
+      'engine.load-rise',
+      'engine.slope',
+      'engine.wander-load',
+      'engine.wander-revs',
+    ]);
+    expect(t.get('engine.cruise')).toBe(CRUISE_LOAD.CRUISE);
+  });
+
+  it('changes the load at once, and puts it back on reset', () => {
+    const before = cruiseLoad();
+    t.set('engine.cruise', 0.3);
+    expect(cruiseLoad()).toBeCloseTo(before - 0.2, 2);
+    t.reset();
+    expect(cruiseLoad()).toBeCloseTo(before, 5);
   });
 });

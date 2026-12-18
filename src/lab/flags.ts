@@ -17,14 +17,14 @@ export interface LabExperiment {
 export const LAB_EXPERIMENTS = [
   { id: 'hello', name: 'Hello lab', cost: 'Nothing: logs one line, as the smallest example of a gate' },
   {
+    id: 'rapier-drive',
+    name: 'Rapier driving',
+    cost: 'No download (every player loads the physics engine already); a second physics world of the terrain and the houses, built once at the start and stepped while you drive',
+  },
+  {
     id: 'pickadoll',
     name: 'Pickadoll: weapons and what a hit does',
     cost: 'No download; about 0.1 ms a frame for the line of sight, 0.3 ms more for a held minigun, and a few hundred more quads once you have painted a street',
-  },
-  {
-    id: 'cockpit',
-    name: "Driver's view",
-    cost: "A small download; in the driver's seat (V in a car), a simple interior of a few dozen meshes",
   },
   {
     id: 'grain',
@@ -35,6 +35,11 @@ export const LAB_EXPERIMENTS = [
     id: 'textures',
     name: 'Generated normal maps: relief on the ground',
     cost: 'No download; a texture made at start, about 1.3 MB of GPU memory with its mipmaps (a quarter of that on a touch screen), and one more texture read on every pixel of the ground. The ground gets a toon ramp of its own, smooth rather than banded, so the relief shows at any hour',
+  },
+  {
+    id: 'tree-trunks',
+    name: 'Tree trunks you hit, and thin ones you snap',
+    cost: 'No download; a grid of every tree trunk, built at start (a few thousand circles), and one more check each time a car, a person or a cat is pushed out of the walls',
   },
 ] as const satisfies readonly LabExperiment[];
 
