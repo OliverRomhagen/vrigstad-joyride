@@ -2,7 +2,7 @@
 // held there hovers, and Use (E) in the air slams him down. A gas meter shows under the hearts while it isn't full
 // and he's on foot.
 // The rules are sim/conny.ts; this wires them to the loop, E, the meter, the effects and what a slam scares.
-// The box person still plays him: his own body is a follow-up.
+// His body is render/conny-body.ts, which main.ts draws in place of the box person's while the flag is on.
 import { HOP, type HopStep, type PlayerState } from './player';
 import type { ConnyFx } from './render/conny-fx';
 import { CONNY, type ConnyInput, canSlam, newConny, type Slam, settleConny, stepConny } from './sim/conny';
