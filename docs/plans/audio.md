@@ -189,16 +189,23 @@ The sim has speed and throttle but no engine revs, so the patch's inputs are der
 - **Air.** Filtered noise whose gain follows speed, for wind and tyres.
 - **Damage.** A 25 Hz wobble in loudness whose depth grows with damage.
 
-The five car types are the same patch with different numbers. The player's car gets all layers; the nearest three
-other cars get a one-oscillator variant. Each frame the game only writes a handful of numbers.
+The five car types are the same patch with different numbers. The nearest three other cars, traffic and the police,
+play the same patch as the car you drive, on the world tier and a few at once (`src/game/audio/other-cars.ts`, #1181);
+a cheaper variant for them waits on measuring the cost on a phone (#1406). Each frame the game only writes a handful
+of numbers.
 
 **As built** (`src/game/sim/sounds/engine.ts`, `revs.ts`, `src/game/audio/engine-sound.ts`): the recipe is the one
 tuned in the studio's prototype, which went further than the sketch above (chopped combustion noise, an exhaust pipe,
-a crackle on lift-off), and its tone is no longer sawtooth waves, which sounded like a synthesizer: each firing is one
-short bang, and fixed resonances for the exhaust and the block ring with it, and each car type's engine is that recipe with its own idle and top pitch,
-roughness and brightness. The revs come from three gears with a margin before a change down, and the throttle alone
-lifts them a little at a standstill. Only the car you drive sounds, from where it is ("Space", below); the other
-cars' engines are still to come. One
+at first a crackle on lift-off, removed after a playtest heard it as digital distortion), and its tone is no longer
+sawtooth waves, which sounded like a synthesizer: each firing is one short bang (a triangle's corner raised to the
+eighth power), and resonances for the exhaust, the block and the rasp ring with it. Each car **model** has its own
+voice from research on its real engine (#1415): idle and top pitch, roughness and brightness, and its cylinder count,
+a firing pattern a cam turn (a cross-plane V8's banks), its own pipe, block and rasp bands, and a diesel's knock where
+it has one. Most models also have a sharper bang (the sixteenth power, its spectrum reaching twice as high) and a louder rasp, which put their character in 150 to 2000 Hz, where an ear tells engines apart and a phone plays; with the eighth power alone all eight sat under 150 Hz and a playtest heard them as one engine (#1416). The Impala's banks also fire unevenly, its gallop. Each firing varies a little in loudness and timing at random, as no real engine fires twice alike. The
+revs come from three gears with a margin before a change down, and the throttle alone lifts them a little at a
+standstill. Top gear ends at a cruise, four fifths of the rev range, not the limiter, since players drive flat
+out. The car you drive sounds from where it is ("Space", below). The recipe's `passing` option makes a darker,
+quieter copy of a car's own engine for the nearest other cars, which #1181 plays. One
 engine is 75 Web Audio nodes and took about 3 % of one core of a 2020s laptop, rendered offline.
 
 This is not how big games do it: they play recordings of real engines, sliced and matched to the revs. Synthesis suits
@@ -261,7 +268,7 @@ don't run one either. Each sound gets a few cheap numbers, most of which the map
 | What | From | State |
 |---|---|---|
 | Surroundings: the sound comes back off the nearest house on either side, later the farther the wall, quieter, duller, and from that side; nothing comes back in a field | The building outlines (`src/world/walls.ts`), asked a few times a second where you stand, as the camera sees you | Built: `src/game/audio/space.ts`, one stage for all the world's buses; the menus stay dry. `?space=off` plays without it, to compare |
-| Position: a sound comes from its car, its bell, its cat | The thing's place and the camera's | Built: `src/game/audio/place.ts`. The camera is the ears, and a sound played at a place gets a panner. The engine of the car you drive is the first, from under its bonnet. `?place=off` plays everything flat, to compare, and `?place=hrtf` tries the head's panner. Other cars' engines are not built |
+| Position: a sound comes from its car, its bell, its cat | The thing's place and the camera's | Built: `src/game/audio/place.ts`. The camera is the ears, and a sound played at a place gets a panner. The engine of the car you drive is the first, from under its bonnet, and the nearest three other cars' from under theirs (#1181). `?place=off` plays everything flat, to compare, and `?place=hrtf` tries the head's panner |
 | Distance: quieter, and duller as the air takes the highs | The same | Quieter is built, past the patch's `referenceM`: half at twice the distance. Duller is not: #1138 |
 | Inside or outside: a cabin muffles and adds its own resonance | The cockpit view, a safehouse | The car's cabin is built: `src/game/audio/cabin.ts`, one stage ahead of the echoes. From the driver's seat the world is duller, a little quieter, and the body booms low, and the houses' echoes are fainter. A safehouse is not built |
 | Speed: wind and tyres rise with it; a car passing changes pitch | The cars' speeds | Wind and tyres are in the engine; the pitch change is not built |
@@ -283,7 +290,7 @@ Only a hard top sings. What the rear wheels slide on picks the sound (`tyreGroun
 squeal; on gravel and dirt the slide is a low scrub and a spray of stones, its loudness stuttering as they give way;
 on grass it is a soft swish with no grain. A change of ground blends over a tenth of a second.
 
-Not built: other cars' tyres, and skid marks to go with them.
+The nearest three other cars' tyres squeal too, as they slide (#1181). Not built: skid marks to go with them.
 
 ## Sound families
 
@@ -343,8 +350,10 @@ listening goes to what only an ear can judge. Do these first:
    which part of it they mean before shaping anything. Without one, a car is a real car, as in GTA: its own engine and
    exhaust doing something more, subtle, not a cue laid over it.
 2. **Prefer the sound's own source.** A boost heard as the engine opening up, and a spark as the engine's own crackle,
-   belong to the car; a separate effect on top reads as a sample. Reach for an input on the engine (as `overrun` and
-   `boost`) before a new patch, and keep a new patch in the same exhaust (the engine's pipe and pop bands).
+   belong to the car; a separate effect on top reads as a sample. Reach for an input on the engine (as `boost` and
+   `kick`) before a new patch, and keep a new patch in the same exhaust (the engine's pipe and boom bands). A one-shot
+   beside a loop, at the loop's loudness and in its band, is lost under it: the boost's low whoff was, until the boom
+   became the engine's own `kick` (#1416).
 3. **Measure before anyone listens.** `npm run sound:measure -- <id>[:input=share,…] …` (`tools/measure-sounds.mjs`)
    renders sounds as the game builds them and prints, for each, its loudness in the game and its level in five bands.
    Put the new sound beside whatever plays at the same moment, at the inputs of that moment, and compare band by band:
@@ -357,11 +366,31 @@ listening goes to what only an ear can judge. Do these first:
    - low end over the engine's own, held for half a second, booms on headphones.
 
    A short hit measures lower than it sounds: a 15 ms crack averaged over its 0.3 s reads about 15 dB under its peak.
+   Measure a part on its own before keeping it or tuning it: halving the whoff's low sines changed nothing that
+   measured, so they had never been heard.
 4. **Look for lookalikes in the library.** A new sound with another's numbers is heard as that one: the first spark
    backfire had exactly the knock-down's thud (brown noise at 200 Hz, q 0.9, 0.12 s) and would have said "you hit
    someone" in every drift through Torget. `git grep` its main band and length in `src/game/sim/sounds/`.
 5. **Change what the person asked, and say what else moved.** Every change that reaches other sounds (a new engine
    input, a level on a shared bus) is named when the sound is handed over, so the next listen judges the right thing.
+6. **No grit on what plays all the time.** A waveshaper on a loop (the engine's grit, at a drive of only 0.06) holds
+   its loudest peaks flat, and with peaks that vary at random, as the firings do, a player hears that now and then as
+   a digital crackle. Get the overtones from the source instead: the bangs' shape, a rasp band, a pipe. A shaper also
+   adds level, so when one comes out, measure and keep the loudness with plain gain.
+7. **An input set each frame needs a glide of a frame or more.** The game writes inputs once a frame, 17 to 33 ms
+   apart. A short `smoothS` (0.01 gives a 5 ms glide) reaches each value and waits, so a quick fall steps at the
+   frame rate and flutters. Give anything that moves fast, such as the boost's kick, about 0.06, and a straight fall
+   that the glide rounds off.
+8. **Pitch carries character only so high.** Firings past about 150 Hz run together into one even tone: a V8 scaled
+   from its real redline reached 200 Hz and a playtest heard an F1 car, not a burble. Players drive flat out, so the
+   top of the range is what they hear most: keep it where the character survives (#1415).
+9. **A V8's gallop is in its timing, not its level.** Two banks that differ only in loudness are heard as a tremolo,
+   a volume that wobbles. Firing the loud bank a little early and the quiet one as late (`bankTiming: 0.14` on the
+   Impala) spaces the bangs unevenly, and that is the gallop (#1416).
+10. **Another car must be nearly as loud as yours to be heard beside it.** Your engine is under the camera, and a car
+    passing beside you is about 10 m off, so it loses level on the way. Played 6 dB under yours, a passing engine sat
+    10 to 11 dB under it in the 150 to 500 Hz they share, and was lost; 3 dB under puts it about 7 dB under: heard,
+    still a step behind the car you drive (#1417).
 
 ## The studio
 

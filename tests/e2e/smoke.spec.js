@@ -447,8 +447,8 @@ test.describe('game (index.html)', () => {
     // half built up, so the wind's presence there is about 0.19, well over its 0.04 start
     await expect.poll(async () => (await state(page)).sound.ambience.playing).toContain('ambience-wind');
     // and Start's click is the only other sound started: a doubled click would show here
-    const { started, ambience } = (await state(page)).sound;
-    expect(started - ambience.playing.length).toBe(1);
+    const { started, ambience, otherCars } = (await state(page)).sound;
+    expect(started - ambience.playing.length - otherCars.started).toBe(1);
     await expect(page.locator('#toast')).toContainText('Find a car'); // only Start shows this
     await expect(page.locator('#sign')).toBeVisible();
     await expect(page.locator('#street')).toContainText('Torget');
@@ -468,6 +468,8 @@ test.describe('game (index.html)', () => {
     expect(s.startGapM).toBeGreaterThanOrEqual(7); // no car was placed inside another, the Volvo at Torget included (#409)
     const fleet = { volvo: ['volvo240', 'impala1970'], saab: ['saab900', 'xc70', 'micra-k11'], epa: ['duett-epa'] };
     for (const c of s.traffic) expect(fleet[c.type] ?? [null]).toContain(c.vehicle?.id ?? null);
+    // traffic crossing Torget is heard as it passes (#1181)
+    await expect.poll(async () => (await state(page)).sound.otherCars.heard, { timeout: 20_000 }).toBeGreaterThan(0);
     const notice = await page.request.get('/play/media/vehicles/NOTICE.txt');
     expect(notice.ok()).toBe(true);
     expect(await notice.text()).toContain('Vehicle models by Axel Tidehorn');
@@ -501,6 +503,8 @@ test.describe('game (index.html)', () => {
     await page.getByRole('button', { name: 'Menu' }).click();
     // About names the renderer: never WebGLRenderer, which draws only when the WebGPU renderer fails to start
     await expect(page.locator('#pause-about dd').first()).toHaveText(/^(WebGPU|WebGL 2 \(WebGPU fallback\))$/);
+    await page.getByRole('tab', { name: 'Settings' }).click(); // the menu opens on Help the first time (#1471)
+    await page.getByRole('tab', { name: 'Graphics' }).click(); // Settings opens on Controls
     await expect(page.getByRole('switch', { name: /Outlines/ })).toBeEnabled();
     const celShaded = page.getByRole('switch', { name: /Cel-shaded style/ });
     await expect(celShaded).toBeChecked();
@@ -514,21 +518,27 @@ test.describe('game (index.html)', () => {
     await frames(page, 3);
     expect(await state(page)).toMatchObject({ started: true, styled: false }); // the plain look, saved across the reload
     await page.getByRole('button', { name: 'Menu' }).click();
+    await page.getByRole('tab', { name: 'Settings' }).click(); // it opens on Play after the first time
+    await page.getByRole('tab', { name: 'Graphics' }).click();
     await expect(page.getByRole('switch', { name: /Outlines/ })).toBeDisabled(); // no ink in the plain look
     expect(errors).toEqual([]);
   });
 
   // A test of its own: each page load costs CI seconds of software WebGL (AGENTS.md, Tests)
-  test('a setting in the address holds for the visit, and a change to it is written back there', async ({ page }) => {
+  test('a setting in the address holds for the visit, and a change to it is written back there; ?menu= opens a tab', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the menu and the address
     const errors = watchErrors(page);
-    await page.goto('/play/?outlines=off');
+    await page.goto('/play/?outlines=off&menu=settings');
     await page.locator('#go').click();
-    await page.getByRole('button', { name: 'Menu' }).click();
+    // ?menu=settings opens the menu on Settings once Start is pressed (#1471)
+    await expect.poll(async () => (await state(page)).menuTab).toBe('settings');
+    await page.getByRole('tab', { name: 'Graphics' }).click();
     const outlines = page.getByRole('switch', { name: /Outlines/ });
     await expect(outlines).not.toBeChecked();
     await outlines.check();
-    await expect.poll(() => new URL(page.url()).search).toBe('?outlines=on'); // so a reload keeps what you see
+    await expect.poll(() => new URL(page.url()).search).toBe('?outlines=on&menu=settings'); // so a reload keeps what you see
     expect(errors).toEqual([]);
   });
 
@@ -693,14 +703,8 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#dmg')).toHaveAttribute('aria-valuenow', '0'); // the car's damage bar, empty
     const s = await state(page);
     expect(s).toMatchObject({ inCar: true, car: 'volvo', carDmg: 0 });
-    // its engine is running: the one voice that plays on besides the place's own beds, where the menus' clicks are over
-    // in a moment (#580)
-    await expect
-      .poll(async () => {
-        const { voices, ambience } = (await state(page)).sound;
-        return voices - ambience.playing.length;
-      })
-      .toBe(1);
+    // its engine is running (#580): asked of the engine itself, as the cars passing (#1181) play engines too
+    await expect.poll(async () => (await state(page)).sound.ownEngine).toBe(true);
     // a neighbour sees a parked car taken on rnd() < 0.35, so whether this one does depends on how many rolls the world
     // took before it: any change to world generation can flip it (AGENTS.md rule 5). A carjack would be a star for
     // sure, but getInVolvo already made sure the car was a parked one.
@@ -839,7 +843,10 @@ test.describe('game (index.html)', () => {
     await page.keyboard.up('KeyW');
     expect(await state(page)).toMatchObject({ x, z });
 
+    expect(await state(page)).toMatchObject({ menuTab: 'help' }); // the first time it opens on Help (#1471)
+    await page.getByRole('tab', { name: 'Settings' }).click();
     await page.getByLabel('Invert look up/down').check();
+    await page.getByRole('tab', { name: 'Play' }).click();
     await page.getByRole('button', { name: 'Resume' }).click();
     await expect(page.locator('#pause')).toBeHidden();
     expect(await state(page)).toMatchObject({ paused: false });
@@ -847,6 +854,8 @@ test.describe('game (index.html)', () => {
     await page.reload();
     await page.locator('#go').click();
     await page.getByRole('button', { name: 'Menu' }).click();
+    expect(await state(page)).toMatchObject({ menuTab: 'play' }); // and on Play after that
+    await page.getByRole('tab', { name: 'Settings' }).click();
     await expect(page.getByLabel('Invert look up/down')).toBeChecked();
     await page.keyboard.press('Escape');
     await expect(page.locator('#pause')).toBeHidden();
@@ -1008,7 +1017,12 @@ test.describe('game (index.html)', () => {
     await page.screenshot({ path: testInfo.outputPath('game-kiosk-menu.png') });
     await page.keyboard.press('Digit3');
     await expect(page.locator('#kmenu')).toBeHidden();
-    await expect(page.locator('#treats')).toHaveText('Cat treats: 3');
+    // the count is in the menu's Play tab (#1471)
+    await page.keyboard.press('Escape');
+    await page.getByRole('tab', { name: 'Play' }).click();
+    await expect(page.locator('#panel-play')).toContainText(/3\s*cat treats/);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#pause')).toBeHidden();
     expect(await state(page)).toMatchObject({ treats: 3, kr: 195 });
     await expect(page.locator('#kr')).toHaveText('195 riksdaler');
 
