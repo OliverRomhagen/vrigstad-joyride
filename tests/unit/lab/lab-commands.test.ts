@@ -55,12 +55,12 @@ describe('lab commands', () => {
     expect(reloads).toEqual([]);
   });
 
-  it('names the known ids for one it does not know, and shows the usage for a missing id or another word', () => {
+  it('refuses one it does not know, and shows the usage for a missing id or another word', () => {
     const { c, reloads } = console_();
-    const known = LAB_EXPERIMENTS.map(e => e.id)
-      .sort()
-      .join(', ');
-    expect(c.run('lab on warp')).toBe(`No experiment called warp. Pick one of: ${known}. Usage: lab on <experiment>`);
+    // whether the ids are listed too depends on how many experiments there are, which command-args' tests cover
+    const refusal = c.run('lab on warp');
+    expect(refusal.startsWith('No experiment called warp.')).toBe(true);
+    expect(refusal.endsWith(' Usage: lab on <experiment>')).toBe(true);
     expect(c.run('lab on')).toBe('experiment is missing. Usage: lab on <experiment>');
     expect(c.run('lab grain')).toBe('No subcommand called grain. Usage: lab [on|off <experiment>]');
     expect(reloads).toEqual([]);
