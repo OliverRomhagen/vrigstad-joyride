@@ -8,7 +8,14 @@ import { TURBO_AT, TURBO_S } from '#game/cars';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { SOUND } from '#game/sim/sounds/library';
 import { BUS } from '#game/sim/sounds/patch';
-import { BOOST_REVS, BURNOUT_REVS, CHARGE_LET_OFF_S, CHARGE_LET_OFF_THROTTLE, START } from '#game/sim/sounds/revs';
+import {
+  BOOST_KICK,
+  BOOST_REVS,
+  BURNOUT_REVS,
+  CHARGE_LET_OFF_S,
+  CHARGE_LET_OFF_THROTTLE,
+  START,
+} from '#game/sim/sounds/revs';
 import { noMods } from '#game/sim/upgrades';
 import { type CarType, specFor } from '#game/sim/vehicle-spec';
 
@@ -56,9 +63,11 @@ const car = (
     x?: number;
     z?: number;
     h?: number;
+    model?: string | null;
   } = {},
 ) => ({
   type,
+  model: null as string | null,
   brk: false,
   wet: false,
   drift: 0,
@@ -358,6 +367,10 @@ describe('EngineSound', () => {
     engine.update(volvo, false);
     expect(player.started.some(v => v.id === SOUND.TURBO_KICK_ORANGE)).toBe(true);
     expect(last()[GAME_INPUT.THROTTLE]).toBe(1);
+    expect(last()[GAME_INPUT.KICK]).toBe(1); // the engine's own boom, at its top the moment it fires
+    clock.s += BOOST_KICK.ORANGE_S;
+    engine.update(volvo, false);
+    expect(last()[GAME_INPUT.KICK]).toBeCloseTo(0); // and gone while the boost still runs
     volvo.boost = 0.03;
     engine.update(volvo, false);
     volvo.boost = 0; // ran out by itself
@@ -441,5 +454,18 @@ describe('EngineSound', () => {
     engine.update(volvo, false);
     expect(last()[GAME_INPUT.REVS]).toBe(before);
     expect(last()[GAME_INPUT.OVERRUN]).toBe(0);
+  });
+
+  it('plays its model’s engine, and its type’s when it has no model', () => {
+    for (const [type, model, id] of [
+      ['volvo', 'impala1970', 'engine-impala'],
+      ['saab', 'xc70', 'engine-xc70'],
+      ['saab', 'micra-k11', 'engine-micra'],
+      ['saab', null, 'engine-saab'],
+    ] as const) {
+      const { player, start } = engineOf();
+      start(car(type, { model }));
+      expect(loops(player.started).map(v => v.id)).toEqual([id]);
+    }
   });
 });

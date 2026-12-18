@@ -93,7 +93,7 @@ the club's Älgstudsare. Hofmästaren isn't in the game yet.
 
 **Some day:**
 
-- **Your character:** a whole outfit in the character builder (#18, Oliver's), not seven parts: the cape, the
+- **Your character:** a whole outfit in the character builder (#18), not seven parts: the cape, the
   hood, the rifle on his back and the skull come as one. The look is saved in the browser as every look is, so he's
   there every time you play.
 - **His own, as a joke:** he's the dev's character. Everyone else can meet him in the woods, but wearing him needs a
