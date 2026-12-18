@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { makeRnd } from '#world/random';
 import { SHOWROOM_LAYER, SHOWROOM_SIDE } from './camera-rig';
+import { oilTexture } from './car-damage';
 import { smokeTexture } from './puffs';
 
 const ROOM_R_M = 15, // takes in the camera, which stands 7 m off a Volvo 240 about 10 m off the tractor, and at most 11.2 m (camera-rig.ts)
@@ -39,56 +40,6 @@ const measureMesh = (o: THREE.Object3D) => {
   if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
   _box.union(_part.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld));
 };
-
-// an oil pool, as spilt oil looks, not a shadow: a hard edge, a faint rainbow at the rim where it thins, a near-black middle,
-// and the room reflected in it, with a streak where it catches the light. Overlapping circles make its shape, with a drip or two off the side.
-const OIL_BLOBS = [
-  [128, 128, 92],
-  [88, 146, 56],
-  [168, 106, 50],
-  [196, 168, 16], // drips
-  [52, 96, 11],
-] as const;
-const OIL_RIM_PX = 3; // the rainbow at the rim (px of 256)
-function oilTexture() {
-  const cv = document.createElement('canvas'),
-    c = cv.getContext('2d')!;
-  cv.width = cv.height = 256;
-  const shape = (inset: number) => {
-    c.beginPath();
-    for (const [x, y, r] of OIL_BLOBS) {
-      c.moveTo(x + r - inset, y);
-      c.arc(x, y, r - inset, 0, Math.PI * 2);
-    }
-    c.fill();
-  };
-  // the conic gradient is new to Safari 16.1: without it the rim is one muted colour, as this runs as the page starts
-  const sheen = 'createConicGradient' in c ? c.createConicGradient(0.6, 128, 128) : null;
-  const hues = ['#6a4c7a', '#3f6a78', '#5f7a48', '#7a6a3c', '#7a4a52', '#6a4c7a']; // muted: oil's sheen, not a rainbow
-  if (sheen) for (const [i, col] of hues.entries()) sheen.addColorStop(i / (hues.length - 1), col);
-  c.globalAlpha = 0.4;
-  c.fillStyle = sheen ?? hues[1];
-  shape(0);
-  c.globalAlpha = 0.94;
-  c.fillStyle = '#0c0b0a';
-  shape(OIL_RIM_PX);
-  // the gloss, only on the oil
-  c.globalCompositeOperation = 'source-atop';
-  c.globalAlpha = 1;
-  // the room's floor and wall reflected in it, faintly, on the side towards the light: what makes black read as wet
-  const reflection = c.createLinearGradient(40, 40, 150, 150);
-  reflection.addColorStop(0, 'rgba(150,140,120,0.32)');
-  reflection.addColorStop(1, 'rgba(150,140,120,0)');
-  c.fillStyle = reflection;
-  c.fillRect(0, 0, 256, 256);
-  c.fillStyle = 'rgba(255,255,255,0.5)';
-  c.beginPath();
-  c.ellipse(100, 96, 30, 2.5, -0.5, 0, Math.PI * 2);
-  c.fill();
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace; // as the sign's: read as linear, the near-black came out a pale grey that read as shadow
-  return tex;
-}
 
 /** One dust puffs: where and when it started, and how it drifts from there. */
 interface Puff {
