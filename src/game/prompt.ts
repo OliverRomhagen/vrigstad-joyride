@@ -43,7 +43,7 @@ const whoNote = (name: string, coarse: boolean) =>
 /** What the prompt reads from the rest of the game. The getters are read every time it is drawn. */
 export interface ActionPromptDeps {
   $(id: string): HTMLElement;
-  game: Pick<GameState, 'started' | 'inCar' | 'pcar' | 'inventory'>;
+  game: Pick<GameState, 'started' | 'inCar' | 'onRoof' | 'pcar' | 'inventory'>;
   places: { readonly inside: Place | null };
   wanted: { readonly stars: number; readonly hideLeft: number };
   readonly menuOpen: boolean; // a menu covers the prompt
@@ -115,9 +115,10 @@ export class ActionPrompt {
       esc,
     } = this.g;
     const pr = $('prompt'),
-      pl = game.started && !places.inside ? nearPlace() : null,
-      kt = game.started ? nearCat() : null,
-      c = game.started && !game.inCar && !places.inside ? nearestCar() : null,
+      reach = game.started && !(game.onRoof && !game.inCar), // up on a roof, nothing below is in reach (#1526)
+      pl = reach && !places.inside ? nearPlace() : null,
+      kt = reach ? nearCat() : null,
+      c = reach && !game.inCar && !places.inside ? nearestCar() : null,
       liftKr = game.inCar ? skrotenLiftRepairKr() : null;
     this.whoNear = null;
     $('hide').hidden = !places.inside;
@@ -143,10 +144,10 @@ export class ActionPrompt {
     } else if (pl) {
       pr.hidden = this.g.menuOpen;
       this.show(pr, '<kbd>E</kbd>' + (pl.kind === 'safe' ? 'Go inside the safehouse' : 'Handla i kiosken'));
-    } else if (game.started && nearDog()) {
+    } else if (reach && nearDog()) {
       pr.hidden = this.g.menuOpen;
       this.show(pr, '<kbd>E</kbd>Pet ' + DOG_NAME);
-    } else if (game.started && nearOwner()) {
+    } else if (reach && nearOwner()) {
       pr.hidden = this.g.menuOpen;
       this.whoNear = NamedCharacter.PLAT_PELLE;
       const { name } = CHARACTERS[this.whoNear];
