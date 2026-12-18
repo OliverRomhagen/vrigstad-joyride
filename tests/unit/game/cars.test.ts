@@ -546,13 +546,13 @@ describe('traffic throttle (#1181)', () => {
     return { cars, c };
   };
 
-  it('is down pulling away and light while cruising', () => {
+  it('is down pulling away and holding its speed', () => {
     const { cars, c } = trafficCar();
     cars.updateTraffic(c, DT);
     expect(c.thr).toBe(1); // pulling away at full traffic acceleration
     for (let t = 0; t < 6; t += DT) cars.updateTraffic(c, DT); // up to the limit and holding it
     expect(c.v).toBeGreaterThan(10);
-    expect(c.thr).toBe(0.3); // TRAFFIC_CRUISE_THROTTLE: a light load, not a lifted foot
+    expect(c.thr).toBe(1); // still down: the engine's sound eases it to a cruise from the speed (followLoad)
   });
 
   it('is up braking for a parked car and standing behind it', () => {
