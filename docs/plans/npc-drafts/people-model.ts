@@ -822,24 +822,37 @@ const tagBack = (x: number, y: number, z: number, w = 0.07, h = 0.09): BoxPart =
 const tagSide = (x: number, y: number, z: number): BoxPart => [0.01, 0.09, 0.07, x, y, z, TAG];
 // The bundle on its frame, with what hangs off it. The rug rolled across the top, wider than his shoulders, makes his
 // outline a T from behind, and its tag, the biggest, swings at the middle of his back where the chase camera sees it.
-const KNALLE_PACK: BoxPart[] = [
+const PACK_FRAME: BoxPart[] = [
   ...mirrored([0.05, 1.2, 0.05, 0.2, 1.45, -0.22, WOOD]), // the frame's uprights
   [0.5, 0.05, 0.3, 0, 1.0, -0.4, WOOD], // its shelf
-  ...mirrored([0.06, 0.1, 0.36, 0.12, 1.33, -0.04, VEST_LEATHER]), // the straps over his shoulders,
-  ...mirrored([0.06, 0.3, 0.012, 0.12, 1.15, 0.166, VEST_LEATHER]), // and down his front
   [0.56, 1.0, 0.42, 0, 1.53, -0.45, OCHRE], // the bundle in oilcloth,
   [0.58, 0.04, 0.44, 0, 1.3, -0.45, KNALLE_TWINE], // tied with twine
   [0.58, 0.04, 0.44, 0, 1.8, -0.45, KNALLE_TWINE],
+];
+const PACK_STRAPS: BoxPart[] = [
+  ...mirrored([0.06, 0.1, 0.36, 0.12, 1.33, -0.04, VEST_LEATHER]), // the straps over his shoulders,
+  ...mirrored([0.06, 0.3, 0.012, 0.12, 1.15, 0.166, VEST_LEATHER]), // and down his front
+];
+const PACK_RUG: BoxPart[] = [
   [0.7, 0.16, 0.16, 0, 2.11, -0.45, RAG_RUG], // the rag rug rolled across the top,
   ...mirrored([0.04, 0.165, 0.165, 0.24, 2.11, -0.45, OATMEAL]), // its stripes
   tagBack(0, 1.93, -0.67, 0.12, 0.16), // its tag, the biggest
-  [0.12, 0.03, 0.12, 0.18, 2.205, -0.45, '#8a6e4b'], // a bullfinch's nest in the rug's fold, and the bird on it,
-  [0.07, 0.06, 0.09, 0.18, 2.25, -0.45, '#8a8a8e'], // grey,
-  [0.06, 0.05, 0.01, 0.18, 2.24, -0.4, '#d9603b'], // the cock's red breast,
-  [0.05, 0.05, 0.05, 0.18, 2.29, -0.41, '#1f1f1f'], // a black cap
-  [0.02, 0.06, 0.03, 0.18, 2.24, -0.505, '#1f1f1f'], // and tail
+];
+// the bullfinch's nest in the rug's fold, at y = 0, for the rug or the bundle to lift
+const NEST: BoxPart[] = [
+  [0.12, 0.03, 0.12, 0.18, 0.015, -0.45, '#8a6e4b'], // the nest, and the bird on it,
+  [0.07, 0.06, 0.09, 0.18, 0.06, -0.45, '#8a8a8e'], // grey,
+  [0.06, 0.05, 0.01, 0.18, 0.05, -0.4, '#d9603b'], // the cock's red breast,
+  [0.05, 0.05, 0.05, 0.18, 0.1, -0.41, '#1f1f1f'], // a black cap
+  [0.02, 0.06, 0.03, 0.18, 0.05, -0.505, '#1f1f1f'], // and tail
+];
+const lifted = (parts: BoxPart[], dx: number, dy: number, dz: number) =>
+  parts.map((q): BoxPart => [q[0], q[1], q[2], q[3] + dx, q[4] + dy, q[5] + dz, q[6]]);
+const PACK_BELL: BoxPart[] = [
   [0.02, 0.04, 0.02, -0.33, 2.04, -0.45, TIN], // the tin cowbell, off the rug's end
   [0.07, 0.09, 0.06, -0.33, 1.98, -0.45, TIN],
+];
+const PACK_GOODS: BoxPart[] = [
   [0.16, 0.14, 0.16, 0.36, 1.25, -0.45, KETTLE], // the kettle on his left,
   [0.1, 0.04, 0.04, 0.46, 1.24, -0.45, KETTLE], // its spout
   tagSide(0.445, 1.12, -0.45),
@@ -849,6 +862,15 @@ const KNALLE_PACK: BoxPart[] = [
   [0.015, 0.08, 0.015, 0.12, 1.04, -0.68, KETTLE], // a kerosene lamp off the back
   [0.1, 0.14, 0.1, 0.12, 0.93, -0.68, '#e6c66a'],
   tagBack(0.12, 0.8, -0.7),
+];
+const NEST_ON_RUG = lifted(NEST, 0, 2.19, 0);
+const KNALLE_PACK: BoxPart[] = [
+  ...PACK_FRAME,
+  ...PACK_STRAPS,
+  ...PACK_RUG,
+  ...NEST_ON_RUG,
+  ...PACK_BELL,
+  ...PACK_GOODS,
 ];
 // The knallekäpp: crooked juniper, taller than he is, forked at the top round an old glass fishing float, like a
 // crystal ball: the village half believes he's a klok gubbe, the wise man who knows a little svartkonst, and the staff
@@ -1958,6 +1980,88 @@ function bodyOf(kind: AnyKind, edges: Edges = Edges.BOX, armed = false): THREE.G
     );
   paintGrime((g.children[0] as THREE.Mesh).geometry, person.grime, person.id.length);
   return g;
+}
+
+// ---------- Knallen at a stop: his shop set out ----------
+// What he does at a stop on his round: the pack off and stood on its frame beside him, the rug unrolled on the ground
+// in front of him with the goods laid out on it, each with its tag to you, and his left hand out over them. The day's
+// find stands on a crate at the rug's corner under a cloth: a legendary's part, in the gold leaf only a legendary has.
+// Knallen in the middle, facing +z; the rug's front edge 1.4 m out.
+const GOLD_LEAF = '#d4a52a', // as on the weapon drafts' legendaries
+  SOCKS = ['#7a5a8a', '#4f6d8a', '#a8784a'],
+  RADIO = '#6b6f73',
+  BARREL = '#3a3d38';
+// his left hand out over the goods, palm up: what his arm hanging at rest gives way to
+const KNALLEN_SELLING_ARM: BoxPart[] = [
+  [0.12, 0.26, 0.14, 0.31, 1.14, 0.02, OATMEAL],
+  [0.11, 0.11, 0.26, 0.33, 1.0, 0.17, OATMEAL],
+  [0.12, 0.04, 0.12, 0.33, 1.0, 0.32, SKIN],
+];
+// a tag stood up on the rug in front of a good, facing the customer
+const tagUp = (x: number, z: number): BoxPart => [0.07, 0.09, 0.01, x, 0.065, z, TAG];
+const STALL: BoxPart[] = [
+  // the pack on its frame on the ground, to his left, the bird's nest now on the bundle
+  ...lifted([...PACK_FRAME, ...PACK_BELL, ...lifted(NEST, 0, 2.03, 0)], 0.85, -0.85, 0.3),
+  [1.6, 0.02, 0.9, 0, 0.01, 0.95, RAG_RUG], // the rug, unrolled,
+  ...[-0.6, -0.2, 0.2, 0.6].map((x, i): BoxPart => [0.08, 0.022, 0.9, x, 0.011, 0.95, i % 2 ? OCHRE : OATMEAL]),
+  // the back row: the kettle, the boots, the lamp, the radio
+  [0.16, 0.14, 0.16, -0.6, 0.09, 0.75, KETTLE],
+  [0.1, 0.04, 0.04, -0.5, 0.08, 0.75, KETTLE],
+  tagUp(-0.6, 0.85),
+  ...[-0.33, -0.21].flatMap((x): BoxPart[] => [
+    [0.1, 0.16, 0.1, x, 0.1, 0.72, KNALLE_BOOT],
+    [0.1, 0.06, 0.2, x, 0.05, 0.77, KNALLE_BOOT],
+  ]),
+  tagUp(-0.27, 0.9),
+  [0.1, 0.05, 0.1, 0.05, 0.045, 0.75, KETTLE], // the lamp, standing,
+  [0.08, 0.12, 0.08, 0.05, 0.13, 0.75, '#e6c66a'],
+  [0.06, 0.04, 0.06, 0.05, 0.21, 0.75, KETTLE],
+  tagUp(0.05, 0.83),
+  [0.26, 0.15, 0.09, 0.4, 0.095, 0.72, RADIO], // a radio with one station,
+  [0.1, 0.1, 0.01, 0.34, 0.1, 0.767, '#2b2c2e'],
+  [0.01, 0.2, 0.01, 0.5, 0.27, 0.72, '#b8bcc0'], // its aerial
+  tagUp(0.46, 0.79),
+  // the front row: Adibas, socks, the makers' loose parts
+  ...[-0.62, -0.5].flatMap((x): BoxPart[] => [
+    [0.1, 0.07, 0.22, x, 0.055, 1.1, '#eeeeea'], // Adibas: white trainers,
+    ...[0, 1, 2, 3].map((k): BoxPart => [0.102, 0.04, 0.015, x, 0.06, 1.04 + k * 0.035, '#2b2c2e']), // four stripes
+  ]),
+  tagUp(-0.56, 1.24),
+  ...SOCKS.map((c, i): BoxPart => [0.08, 0.06, 0.08, -0.25 + i * 0.09, 0.05, 1.1, c]), // rolled socks,
+  tagUp(-0.16, 1.18),
+  [0.3, 0.05, 0.05, 0.12, 0.045, 1.12, BARREL], // a gun's barrel,
+  [0.06, 0.06, 0.06, 0.12, 0.045, 1.12, '#b8bcc0'], // its clamp ring
+  [0.06, 0.08, 0.22, 0.38, 0.05, 1.1, WOOD], // a stock,
+  tagUp(0.25, 1.24),
+  // dagens fynd: on a crate at the rug's front corner, under a cloth turned back, in gold
+  [0.34, 0.3, 0.3, 0.95, 0.15, 1.2, WOOD_DARK],
+  [0.36, 0.02, 0.32, 0.95, 0.31, 1.2, TOBACCO],
+  [0.24, 0.07, 0.07, 0.95, 0.355, 1.2, GOLD_LEAF],
+  [0.07, 0.1, 0.07, 1.04, 0.37, 1.2, GOLD_LEAF],
+  [0.09, 0.11, 0.01, 0.95, 0.375, 1.37, TAG],
+];
+/** Knallen with his shop set out at a stop, and the stall itself, apart so a scene can place them. */
+export function knallenSelling(edges: Edges = Edges.BOX): { man: THREE.Group; stall: THREE.Group } {
+  const person = personOf(BodyKind.KNALLEN),
+    away = new Set([
+      ...PACK_FRAME,
+      ...PACK_STRAPS,
+      ...PACK_RUG,
+      ...NEST_ON_RUG,
+      ...PACK_BELL,
+      ...PACK_GOODS,
+      ...KNALLEN_LEFT_ARM,
+    ]),
+    selling: CastPerson = {
+      ...person,
+      body: {
+        ...person.body,
+        body: [...person.body.body.filter(p => !away.has(p)), ...KNALLEN_SELLING_ARM],
+      },
+    },
+    man = single(allParts(castParts(selling)), edges, selling.head);
+  paintGrime((man.children[0] as THREE.Mesh).geometry, selling.grime, selling.id.length);
+  return { man, stall: single(STALL) };
 }
 
 // ---------- faces ----------

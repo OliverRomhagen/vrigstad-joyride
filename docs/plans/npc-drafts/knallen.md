@@ -69,6 +69,16 @@ no robe and no pointed hat, as the cap and the pack keep him a pedlar.
 
 ![Armed: the staff raised](knallen-armed.png)
 
+## At a stop: the shop set out
+
+When he stops, the pack comes off and stands on its frame beside him, the rug unrolls on the ground in front of him and
+the goods go out on it, every one with its tag turned to you: the kettle, the boots, the lamp, a radio with one
+station, Adibas, rolled socks and a maker's loose parts. The day's find stands on a crate at the rug's corner under a
+cloth turned back, in the gold leaf only a legendary has. His left hand is out over the goods, palm up. The workbench
+shows it at `preview.html?model=knallen-shop`.
+
+![Knallen's shop at a stop, Drägen beside him](knallen-shop.png)
+
 ## Drägen, who walks with him
 
 Knallen doesn't always walk alone. Drägen played guitar in the sleaze band the two of them had in Borås in the 80s, and

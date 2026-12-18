@@ -518,6 +518,7 @@ import {
   headOf,
   jollyRoger,
   KINDS,
+  knallenSelling,
   kindName,
   kindsOf,
   TWINE,
@@ -526,6 +527,7 @@ import {
 import { draftSkroten, SKROTEN_IDS, SkrotenId, skrotenName } from './skroten-model.ts';
 
 const KAPAREN_SCENE = 'kaparen'; // Kaparen beside his bike, in the scenes
+const KNALLEN_SCENE = 'knallen-shop'; // Knallen at a stop, his shop set out, in the scenes
 
 const K = BodyKind;
 const q = new URLSearchParams(location.search);
@@ -792,6 +794,14 @@ const LIBRARY = [
     family: 'Player characters',
     status: Status.DRAFT,
     note: 'The game’s Husqvarna in camo, specced up, with the crew’s flag on a whip',
+  },
+  {
+    id: KNALLEN_SCENE,
+    name: 'Knallen’s shop at a stop',
+    category: Category.SCENES,
+    family: 'On the road',
+    status: Status.DRAFT,
+    note: 'The pack off, the rug out and the goods on it, Drägen beside him; the day’s find in gold on a crate',
   },
   {
     id: `sk:${SKROTEN_IDS.join(',')}`,
@@ -1225,6 +1235,27 @@ async function kaparenScene() {
   };
 }
 
+// Knallen in sell mode: the pack stood on its frame, the rug out with the goods on it, and Drägen at its other end
+function knallenScene() {
+  const g = new THREE.Group(),
+    { man, stall } = knallenSelling(state.edges),
+    dragen = villager('d', K.DRAGEN);
+  man.userData.triangles = trianglesOf(man);
+  dragen.position.set(-1.25, 0, 0.35);
+  dragen.rotation.y = 0.5;
+  g.add(man, stall, dragen);
+  g.traverse(n => {
+    if (n.isMesh) n.castShadow = n.receiveShadow = true;
+  });
+  return {
+    model: g,
+    caption: 'Knallen at a stop on his round: the pack off, the rug out, every good tagged. Drägen plays while he sells',
+    context: true,
+    fit: [g],
+    fitK: 3,
+  };
+}
+
 const PERSON_KINDS = new Set(Object.values(K));
 const inMenu = id => ENTRIES.has(id);
 // a lineup shows a page of at most 8 (3 on a phone), so nobody in it is too small to judge
@@ -1294,6 +1325,7 @@ function build(id) {
   }
   if (kind === 'ctx' && CONTEXT_CARS.some(c => c.id === rest)) return inContext(rest);
   if (id === KAPAREN_SCENE) return kaparenScene();
+  if (id === KNALLEN_SCENE) return knallenScene();
   if (kind === 'prop' && kinds.every(k => PROP_IDS.includes(k))) {
     const page = paged(kinds),
       props = page.map(k => named(prop(k), propName(k)));
