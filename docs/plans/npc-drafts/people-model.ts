@@ -2139,11 +2139,13 @@ function seated(person: CastPerson, seatY: number, away: readonly BoxPart[], arm
   const b = person.body,
     dy = seatY - b.hipY,
     [trousers, boot] = b.leg,
-    legs = mirrored(
-      [trousers[0], 0.18, 0.46, b.legX, seatY, 0.2, trousers[6]], // the thighs, forward,
-      [trousers[0], seatY, trousers[2], b.legX, seatY / 2, 0.42, trousers[6]], // the shins, down
-      [boot[0], boot[1], boot[2], b.legX, boot[1] / 2, 0.46, boot[6]], // the boots
-    );
+    legs = (
+      [
+        [trousers[0], 0.18, 0.46, b.legX, seatY, 0.2, trousers[6]], // the thighs, forward,
+        [trousers[0], seatY, trousers[2], b.legX, seatY / 2, 0.42, trousers[6]], // the shins, down
+        [boot[0], boot[1], boot[2], b.legX, boot[1] / 2, 0.46, boot[6]], // the boots
+      ] satisfies BoxPart[]
+    ).flatMap(mirrored);
   return {
     ...person,
     head: lifted([person.head], 0, dy, 0)[0],
