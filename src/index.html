@@ -67,7 +67,7 @@ body { isolation: isolate; }
 #dmg b { width: 0; background: var(--gold); }
 #dmg.bad b { background: var(--alarm); }
 #hurt { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .7s ease-out; box-shadow: inset 0 0 150px 36px rgba(205, 28, 18, .8); }
-#clock, #kr, #count, #triss, #treats, #pets, #menu, .lab-weapon, .bag { padding: 4px 10px; font: 500 13px var(--body); font-variant-numeric: tabular-nums; }
+#clock, #kr, #pets, #menu, .lab-weapon, .bag { padding: 4px 10px; font: 500 13px var(--body); font-variant-numeric: tabular-nums; }
 
 /* het potatis: the round's players in a row; the potato's holder lit, those out struck through (src/game/hud.ts) */
 #potato { padding: 4px 10px 5px; font: 500 13px var(--body); display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
@@ -95,6 +95,16 @@ body { isolation: isolate; }
   font: 600 18px var(--display); letter-spacing: .03em; white-space: nowrap; }
 #prompt .also { margin-left: 16px; opacity: .6; font-size: 15px; }   /* a second key beside the first (V in a car): there, quieter */
 #prompt .also kbd { font-size: 13px; min-width: 18px; }
+#prompt .icon { vertical-align: -0.12em; }   /* a Lucide icon, level with the words beside it */
+/* a named character's who chip on touch (#1476): the one part of the prompt that takes a tap, at least 44 px for a finger,
+   at the left end, away from the pad's Fire button */
+#prompt .who { touch-action: manipulation; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px;
+  margin: -10px 8px -10px -10px; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--ink); font-size: 22px; opacity: .75; cursor: pointer; }
+#prompt .who:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+/* on touch, a prompt with the who chip sits above the joystick and the pad, clear of them stacked two by two as the
+   weapons lab has them: at the prompt's left end the chip would otherwise sit on the joystick. Other prompts stay
+   where they are (#947 is their overlap with the pad) */
+@media (pointer: coarse) { #prompt.with-who { bottom: calc(172px + env(safe-area-inset-bottom, 0px)); } }
 #prompt kbd, #kmenu kbd, #pets kbd, #menu kbd, .lab-weapon kbd, .bag kbd { display: inline-block; min-width: 22px; text-align: center; background: var(--ink); color: #161c1a; border-radius: 3px; padding: 0 5px; margin-right: 6px; font: 700 15px var(--display); }
 #kmenu { position: absolute; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); min-width: 230px; padding: 10px 12px 12px; pointer-events: auto;
   box-sizing: border-box; max-height: calc(100vh - 22px - 12px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px));
@@ -156,7 +166,7 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 #go:hover { filter: brightness(1.08); }
 #go:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 #card .fine { font-size: 12px; color: var(--dim); margin-top: 12px; }
-#card .fine a { color: inherit; }
+:is(#card, #menu-panels) .fine a { color: inherit; text-underline-position: from-font; }
 #fail { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; font-size: 15px; color: #16201c; }
 #stage.lost > :not(#gl, #fail) { display: none; } /* a lost WebGL context: only the message, whatever opens after it */
 /* the pickadoll lab's crosshair: 35% down is 0.3 of half the height above the middle (CROSSHAIR_NDC_Y); gold over a person or a car */
@@ -203,13 +213,62 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 .lab-weapon { display: inline-flex; align-items: center; touch-action: none; }   /* the key, the ammo's icon and its name, their middles level; a drag from the weapon button points into the wheel, not pans */
 .lab-weapon svg { width: 1.15em; height: 1.15em; margin-right: 5px; flex: none; opacity: .85; }
 #pets kbd, #menu kbd, .lab-weapon kbd, .bag kbd { font-size: 12px; min-width: 16px; padding: 0 4px; }
-@media (pointer: coarse) { #pets kbd, #menu kbd, .lab-weapon kbd, .bag kbd { display: none; } #pets, #menu, .lab-weapon, .bag { min-height: 44px; padding: 0 16px; } }   /* a finger-sized target */
-#pause { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(12, 18, 16, .55); }
-#pause > div { width: min(100%, 340px); max-height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 16px 20px 20px; border-top: 6px solid var(--gold); }
-#pause h2 { margin: 0 0 10px; font: 700 34px/1 var(--display); text-transform: uppercase; letter-spacing: .02em; }
-#resume { margin-top: 18px; width: 100%; padding: 10px; border: 0; border-radius: 4px; background: var(--gold); color: #1a1a14; cursor: pointer;
-  font: 700 20px var(--display); letter-spacing: .06em; text-transform: uppercase; }
-#resume:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+@media (pointer: coarse) { #pets kbd, #menu kbd, .lab-weapon kbd, .bag kbd, .menu-resume kbd { display: none; } #pets, #menu, .lab-weapon, .bag { min-height: 44px; padding: 0 16px; } }   /* a finger-sized target */
+#pause { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; background: rgba(8, 12, 11, .5); }
+/* The menu (#1471): one surface in two panes, the tabs in a darker rail with Resume at its foot (the way back, in the
+   same place on every tab), and the open tab under a header that names it. One size for every tab, so switching
+   doesn't move its edges; only the open tab's content scrolls. Depth from layered shadows, not borders. */
+#pause .menu { --menu-surface: rgba(17, 23, 21, .97); --menu-rail: rgba(0, 0, 0, .22); --menu-line: rgba(244, 241, 230, .08);
+  --menu-radius: 14px; --menu-item-radius: 8px;
+  width: min(100%, 680px); height: min(100%, 480px); box-sizing: border-box; display: grid; grid-template-columns: 188px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; border-radius: var(--menu-radius); border-top: 3px solid var(--gold); background: var(--menu-surface); color: var(--ink);
+  box-shadow: 0 0 0 1px rgba(244, 241, 230, .06), 0 2px 6px rgba(0, 0, 0, .25), 0 24px 56px rgba(0, 0, 0, .45); }
+/* the rail runs the card's height, Resume laid over its foot: it comes last in the markup, after the open tab */
+.menu-rail { grid-area: 1 / 1 / 3 / 2; display: flex; flex-direction: column; gap: 14px; min-height: 0; padding: 18px 10px 10px; background: var(--menu-rail); }
+.menu-kicker { margin: 0 0 0 12px; font: 600 12px var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+.menu-resume { grid-area: 2 / 1; position: relative; margin: 0 10px 10px; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px 0 14px; border: 0;
+  border-radius: var(--menu-item-radius); background: var(--gold); color: #1a1a14; font: 700 16px var(--display); letter-spacing: .04em; cursor: pointer; }
+.menu-resume kbd { margin-left: auto; font: 700 11px var(--display); letter-spacing: .04em; opacity: .55; }
+.menu-resume:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.menu-pane { grid-area: 1 / 2 / 3 / 3; display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; }
+.menu-head { padding: 18px 24px 14px; border-bottom: 1px solid var(--menu-line); }
+.menu-head h2 { margin: 0; font: 700 26px/1.05 var(--display); letter-spacing: .02em; text-transform: uppercase; text-wrap: balance; }
+.menu-head p { margin: 5px 0 0; color: var(--dim); font: 500 13px var(--body); font-variant-numeric: tabular-nums; }
+.menu-head p:empty { display: none; }
+/* only the open tab's content scrolls, with room between it and the scrollbar */
+#menu-panels { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 12px 24px 24px;
+  scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: rgba(244, 241, 230, .22) transparent; }
+#menu-panels .fine { margin-top: 20px; font-size: 12px; line-height: 1.5; color: var(--dim); text-wrap: pretty; }
+/* Help's controls and About's details: rows, as the settings are */
+#menu-panels dl { margin: 0; display: grid; grid-template-columns: minmax(120px, auto) 1fr; font-size: 13px; }
+#menu-panels :is(dt, dd) { margin: 0; padding: 10px 0; border-bottom: 1px solid var(--menu-line); }
+#menu-panels dl > :nth-last-child(-n + 2) { border-bottom: 0; }   /* no line after the last row, as the settings have none */
+#menu-panels dt { padding-right: 16px; }
+#menu-panels dd { text-wrap: pretty; }
+/* a press you can feel, and the open tab fading in, on a switch and as the menu opens: 140 ms of opacity, as the menu
+   is opened often; the card itself doesn't animate */
+@media (prefers-reduced-motion: no-preference) {
+  .menu-resume { transition: scale .15s ease-out; }
+  .menu-resume:active { scale: .97; }
+  #menu-panels > [role="tabpanel"]:not([hidden]) { animation: menu-pane-in .14s ease-out; }
+  @keyframes menu-pane-in { from { opacity: 0; } }
+}
+/* a phone held upright: the whole screen; the header at the top, Resume and the tabs at the bottom, under the thumb */
+@media (max-width: 560px) {
+  #pause { padding: 0; }
+  #pause .menu { width: 100%; height: 100%; border-radius: 0; border-top: 0; box-shadow: none; background: #121816;   /* opaque: nothing of the HUD shows through on the whole screen */
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto; grid-template-areas: "head" "panels" "resume" "tabs"; }
+  .menu-rail, .menu-pane { display: contents; }
+  .menu-kicker { display: none; }
+  .menu-head { grid-area: head; padding: max(16px, env(safe-area-inset-top, 0px)) 16px 12px; }
+  #menu-panels { grid-area: panels; padding: 14px 16px 20px; }
+  .menu-resume { grid-area: resume; margin: 10px 16px; min-height: 48px; justify-content: center; }
+  .menu-resume kbd { display: none; }
+  .menu-pane, .menu-rail { grid-area: auto; }
+  #menu-tabs { grid-area: tabs; padding: 6px 8px max(6px, env(safe-area-inset-bottom, 0px)); background: var(--menu-rail); border-top: 1px solid var(--menu-line); }
+}
+/* the build, a dim second line on the Menu button, where a player reporting a bug looks (#387) */
+#menu .build { display: block; margin-top: 1px; font: 500 11px var(--body); letter-spacing: .02em; opacity: .55; text-align: right; }
 @media (pointer: coarse) { #kmenu { bottom: calc(160px + env(safe-area-inset-bottom, 0px)); max-height: calc(100vh - 160px - 12px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px)); max-height: calc(100dvh - 160px - 12px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px)); } }   /* above the joystick and the Use button */
 @media (max-width: 560px) { #mini { width: 108px; height: 108px; } #sign { font-size: 15px; } #speed > b { font-size: 30px; } }
 @media (prefers-reduced-motion: reduce) { #stars.evading b, #hp.bad i, #toast.win { animation: none; } #hp b { transition: none; } }
@@ -319,7 +378,7 @@ body.in-garage #gl:active { cursor: grabbing; }
   <div id="fail" hidden>This game needs WebGL, which this browser or view does not provide.</div>
   <div id="ui">
     <div id="tl"><canvas id="mini" width="296" height="296" aria-label="Minimap"></canvas><div id="sign"><span id="street">Torget</span><small id="near"></small></div><div id="clock" class="plate" role="group" aria-label="Time of day"></div><button type="button" id="coords" class="plate" title="Copy a link to this spot" hidden><span></span><small></small></button></div>
-    <div id="tr"><div id="hp" class="plate" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i><b></b></i></div><div id="stars" class="plate" aria-label="Wanted level"></div><div id="kr" class="plate"></div><div id="count" class="plate">Cars stolen: 0</div><div id="triss" class="plate" hidden></div><div id="potato" class="plate" role="group" aria-label="Het potatis" hidden></div><div id="treats" class="plate" hidden></div><button type="button" id="pets" class="plate" aria-keyshortcuts="P" hidden><kbd aria-hidden="true">P</kbd>Pets</button><button type="button" id="menu" class="plate" aria-keyshortcuts="Escape"><kbd aria-hidden="true">Esc</kbd>Menu</button></div>
+    <div id="tr"><div id="hp" class="plate" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i><b></b></i></div><div id="stars" class="plate" aria-label="Wanted level"></div><div id="kr" class="plate"></div><div id="potato" class="plate" role="group" aria-label="Het potatis" hidden></div><button type="button" id="pets" class="plate" aria-keyshortcuts="P" hidden><kbd aria-hidden="true">P</kbd>Pets</button><button type="button" id="menu" class="plate" aria-keyshortcuts="Escape"><kbd aria-hidden="true">Esc</kbd>Menu<small class="build" id="build" aria-hidden="true"></small></button></div>
     <div id="bl"><div id="joy" hidden><div id="knob"></div></div></div>
     <div id="br">
       <div id="speed" class="plate" hidden><em id="carname"></em><b id="kmh">0</b><span>km/h</span><div id="dmg" class="meter" role="meter" aria-label="Car damage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span>Damage</span><i><b></b></i></div></div>
@@ -348,11 +407,16 @@ body.in-garage #gl:active { cursor: grabbing; }
   <!-- the bag, after the title card like the pause menu; it pauses the game itself, so the pause menu never opens over it -->
   <div id="inventory" hidden></div>
   <!-- after the title card, so it paints over a Gripen! card that is up when the game pauses -->
-  <div id="pause" role="dialog" aria-modal="true" aria-labelledby="pause-t" hidden><div class="plate">
-    <h2 id="pause-t">Paused</h2>
-    <div id="pause-settings"></div>
-    <button type="button" id="resume">Resume</button>
-    <div id="pause-about"></div>
+  <div id="pause" role="dialog" aria-modal="true" aria-labelledby="pause-t" hidden><div class="menu">
+    <div class="menu-rail">
+      <p class="menu-kicker" id="pause-t">Paused</p>
+      <div id="menu-tabs"></div>
+    </div>
+    <div class="menu-pane">
+      <div class="menu-head"><h2 id="menu-title"></h2><p id="menu-subtitle"></p></div>
+      <div id="menu-panels"></div>
+    </div>
+    <button type="button" id="resume" class="menu-resume">Resume<kbd aria-hidden="true">Esc</kbd></button>
   </div></div>
   <div id="intro">
     <div id="card">
@@ -369,7 +433,7 @@ body.in-garage #gl:active { cursor: grabbing; }
         <dt>Back to Torget</dt><dd>R</dd>
       </dl>
       <button type="button" id="go">Start</button>
-      <p class="fine">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Elevation: Mapzen terrain tiles. Vehicle models by Axel Tidehorn, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; tractor model by Axel Tidehorn, created with Meshy, CC BY 4.0 (<a href="media/vehicles/NOTICE.txt">sources and licence</a>).</p>
+      <p class="fine">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Elevation: Mapzen terrain tiles. Vehicle models by Axel Tidehorn, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; tractor model by Axel Tidehorn, created with Meshy, CC BY 4.0 (<a href="media/vehicles/NOTICE.txt" target="_blank" rel="noopener">sources and licence</a>).</p>
     </div>
   </div>
 </div>

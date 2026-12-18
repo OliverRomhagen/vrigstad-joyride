@@ -107,4 +107,29 @@ describe('VegetationRenderer', () => {
     r.dispose();
     for (const s of spies) expect(s).toHaveBeenCalled();
   });
+
+  it('finds where each kept placement is drawn: one slot in its near and medium meshes, its vertices in the far one', () => {
+    const r = new VegetationRenderer(PLACEMENTS, options),
+      m = new THREE.Matrix4(),
+      at = new THREE.Vector3();
+    r.kept.forEach((p, i) => {
+      const { meshes, slot, baked } = r.partsOf(i);
+      for (const mesh of meshes) {
+        mesh.getMatrixAt(slot, m);
+        expect(at.setFromMatrixPosition(m).toArray()).toEqual([p.x, 2, p.z]);
+      }
+      expect(meshes[0].geometry).not.toBe(meshes[1].geometry); // a near and a medium model
+      // its far vertices are its own: they stand round its foot, which a neighbour's, 10 m off, don't
+      const pos = baked.mesh.geometry.getAttribute('position');
+      expect(baked.start + baked.count).toBeLessThanOrEqual(pos.count);
+      let sx = 0,
+        sz = 0;
+      for (let v = baked.start; v < baked.start + baked.count; v++) {
+        sx += pos.getX(v);
+        sz += pos.getZ(v);
+      }
+      expect(Math.hypot(sx / baked.count - p.x, sz / baked.count - p.z)).toBeLessThan(2);
+    });
+    r.dispose();
+  });
 });
