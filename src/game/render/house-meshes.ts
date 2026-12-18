@@ -3,10 +3,16 @@
 // Moved from src/game/render/world-meshes.ts, where `addBuildings` now only creates this (#779).
 import * as THREE from 'three';
 import {
+  CANOPY_BASE_M,
+  CANOPY_DEPTH_M,
+  CANOPY_RISE_M,
+  CANOPY_W_M,
+  CanopyKind,
   DOOR_FRAME_TOP_M,
   DOOR_FRAME_W_M,
   DOOR_H_M,
   DOOR_W_M,
+  doorCanopy,
   doorRoll,
   frontDoor,
   hasHouseTrim,
@@ -413,9 +419,8 @@ function houseDrawing(
     // kept from where the house was first drawn (HouseMeshes); none on a safehouse, whose door the game draws itself
     // (render/places.ts)
     const door =
-      streetAt && !noDoorAt.some(s => inPoly(b.p as number[], s.x, s.z))
-        ? frontDoor(shape, streetAt(shape.centre.x, shape.centre.z), roll)
-        : null;
+      streetAt && !noDoorAt.some(s => inPoly(b.p as number[], s.x, s.z)) ? frontDoor(shape, streetAt(b.p), roll) : null;
+    const canopy = door && doorCanopy(shape, door); // over the door, from the same roll and fit check the shop signs ask
     for (let i = 0; i < m; i++) {
       const a = ring[i],
         d = ring[(i + 1) % m],
@@ -570,6 +575,82 @@ function houseDrawing(
           at(along - ws, STOOP_OUT_M, py),
           at(along - ws, PLINTH_OUT_M, py),
         );
+        if (canopy) {
+          const y0 = py + CANOPY_BASE_M,
+            cw = CANOPY_W_M / 2,
+            k0 = DOOR_FRAME_OUT_M,
+            k1 = CANOPY_DEPTH_M,
+            y1 = y0 + CANOPY_RISE_M[canopy.kind];
+          face(
+            emit,
+            WHITE,
+            DOWN,
+            at(along - cw, k0, y0),
+            at(along + cw, k0, y0),
+            at(along + cw, k1, y0),
+            at(along - cw, k1, y0),
+          );
+          if (canopy.kind === CanopyKind.GABLE) {
+            // the roof's two slopes meet at a ridge out from the wall, and a white gable closes its front
+            const lean = CANOPY_RISE_M[CanopyKind.GABLE];
+            face(
+              emit,
+              c2,
+              [-ux * lean, cw, -uz * lean],
+              at(along - cw, k0, y0),
+              at(along, k0, y1),
+              at(along, k1, y1),
+              at(along - cw, k1, y0),
+            );
+            face(
+              emit,
+              c2,
+              [ux * lean, cw, uz * lean],
+              at(along + cw, k0, y0),
+              at(along, k0, y1),
+              at(along, k1, y1),
+              at(along + cw, k1, y0),
+            );
+            face(
+              emit,
+              WHITE,
+              OUT,
+              at(along - cw, k1, y0),
+              at(along + cw, k1, y0),
+              at(along, k1, y1),
+              at(along, k1, y1),
+            );
+          } else {
+            face(
+              emit,
+              c2,
+              UP,
+              at(along - cw, k0, y1),
+              at(along + cw, k0, y1),
+              at(along + cw, k1, y1),
+              at(along - cw, k1, y1),
+            );
+            face(
+              emit,
+              WHITE,
+              OUT,
+              at(along - cw, k1, y0),
+              at(along + cw, k1, y0),
+              at(along + cw, k1, y1),
+              at(along - cw, k1, y1),
+            );
+            for (const s of [-1, 1])
+              face(
+                emit,
+                WHITE,
+                [s * ux, 0, s * uz],
+                at(along + s * cw, k0, y0),
+                at(along + s * cw, k1, y0),
+                at(along + s * cw, k1, y1),
+                at(along + s * cw, k0, y1),
+              );
+          }
+        }
       }
       // no eave on a wall too short for its mitres, whose eave line would run backwards and come out crossed
       if (b.g && forwards(EAVE_M)) {
@@ -752,8 +833,8 @@ function houseDrawing(
 
 /** The options of `HouseMeshes`: those of `addBuildings`, but for who the builder's houses are, which `baseCount` says. */
 export interface HouseMeshOptions extends Omit<BuildingMeshOptions, 'addedKeys' | 'roads'> {
-  /** The nearest street to a point, so each house gets a front door on the wall that faces it; none without it. */
-  streetAt?(x: number, z: number): PointXZ | null;
+  /** The street point a house (by its outline) faces, so it gets a front door on the wall towards it; none without it. */
+  streetAt?(outline: readonly number[]): PointXZ | null;
   /** How many of the buildings are the data's: the ones after them were added in the builder, and take their colours from their keys. */
   baseCount: number;
 }

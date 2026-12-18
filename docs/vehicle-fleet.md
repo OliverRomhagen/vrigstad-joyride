@@ -111,10 +111,11 @@ hang close, 1.10 at the rear), that isn't green and, above the hub, doesn't face
 mudguard's inside does; hubs fitted to the tread tips on the tyres' lower half. The flat normal map and the near-constant metallic-roughness
 map are dropped (metalness 0, roughness 0.6); the colour map's islands are grown
 into the black padding, so no seams bleed in, and it is reduced to a 1024 px JPEG.
-Then `gltfpack -c -kn -km -vpf -vt 12 -vn 10`: 321 kB and 5 draw calls. Its front
-wheels (0.6705 m radius, the rear 0.868 m) spin by their own `frontRadius`; its paint is baked, so the
-registry's `bakedPaint` keeps it from being recoloured. Skroten's wrecked tractor keeps
-the procedural shape.
+Then `gltfpack -c -kn -km -vpf -vt 12 -vn 10`: 308 kB and 7 draw calls. Its front
+wheels (0.6705 m radius, the rear 0.868 m) spin by their own `frontRadius`. Its body is two meshes (#1065,
+`python3 tools/vehicles/jd6820_split_paint.py`, which sorts the triangles by the texture colour under them): `body`,
+the green ones, on one plain material that a respray and the special paints recolour, and `parts_unpainted`, a child of
+it, with the black, yellow and grey ones still on the texture. Skroten's wrecked tractor keeps the procedural shape.
 
 ## The motocross bike
 

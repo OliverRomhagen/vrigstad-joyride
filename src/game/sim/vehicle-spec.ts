@@ -169,7 +169,7 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
     max: 11,
     acc: 3.5,
     off: 1,
-    cols: ['#367c2b'], // John Deere green, for the procedural fallback: the model's paint is baked in (`bakedPaint`), so one colour, and no respray
+    cols: ['#367c2b', '#b3392b', '#2f5d8a', '#d98a1f'], // John Deere green first, which the model comes in; the rest are what Plåt-Pelle can respray it
     lengthM: 3.8,
     widthM: 1.9,
     deckM: 1.52, // the bonnet; the cab's roof over the rear wheels

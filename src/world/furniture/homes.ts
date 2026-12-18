@@ -1,14 +1,7 @@
 // What a house has at its street (#305): a mailbox at the property line, wheelie bins against the wall facing the
 // street, a shared mailbox stand in the outskirts, and a street cabinet in the verge now and then. Pure: no three.js.
 // Artistic values, not a survey of Vrigstad. houses.ts works out which street each house fronts.
-import {
-  doorRoll,
-  type FrontDoor,
-  frontDoor,
-  hasHouseTrim,
-  nearestStreetPoint,
-  STOOP_W_M,
-} from '#world/building-doors';
+import { doorRoll, doorStreets, type FrontDoor, frontDoor, hasHouseTrim, STOOP_W_M } from '#world/building-doors';
 import { forEachBuilding } from '#world/buildings';
 import { ROAD_WIDTH_M, RoadClass } from '#world/data';
 import { pointAtArc } from '#world/polyline';
@@ -184,15 +177,12 @@ function binsAt(f: HouseFront, wall: Wall, door: FrontDoor | null): Candidate[] 
 }
 
 /** The front door of each house that has one, by its outline: the game draws them where world/building-doors.ts puts them. */
-function frontDoors({ data, input }: Placer) {
+function frontDoors({ data, input }: Placer, fronts: readonly HouseFront[]) {
+  const streetOf = doorStreets(data, input.roads, fronts);
   const doors = new Map<readonly number[], FrontDoor>();
   forEachBuilding(data, input.heightfield, shape => {
     if (!hasHouseTrim(shape)) return;
-    const door = frontDoor(
-      shape,
-      nearestStreetPoint(data, input.roads, shape.centre.x, shape.centre.z),
-      doorRoll(shape),
-    );
+    const door = frontDoor(shape, streetOf(shape.building.p), doorRoll(shape));
     if (door) doors.set(shape.building.p, door);
   });
   return doors;
@@ -200,7 +190,7 @@ function frontDoors({ data, input }: Placer) {
 
 /** Every house's wheelie bins, against the wall nearest its front on the street. */
 function wheelieBins(placer: Placer, fronts: readonly HouseFront[]) {
-  const doors = frontDoors(placer);
+  const doors = frontDoors(placer, fronts);
   return fronts.flatMap(f => {
     const at = pointAtArc(placer.input.roads.lines[f.ri].p, placer.arcLengthsByRoad[f.ri], f.alongM);
     const wall = nearestWall(f.outline, at.x, at.z);
