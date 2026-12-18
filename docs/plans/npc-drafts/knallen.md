@@ -144,6 +144,17 @@ sets the tempo.
 Silence, slow, reveal and a shield are already in the hero battle's list of effects it needs; the swap and the stage
 would be new.
 
+### To play: help Knallen and Dragen out of trouble
+
+`kits.html`, beside the workbench, is a sketch to try the kits in: a yard at dusk with crates, the two of them, and
+police on foot in waves, some with batons and some with paintball guns. You play one and the other fights beside you.
+It's seen from above, the quickest way to see the circles and cones; in the game it would be from behind, as the rest
+of the game is. Every number in it is a first guess. Serve the workbench (`README.md`) and open
+`/docs/plans/npc-drafts/kits.html?as=knallen`, or `?as=dragen`.
+
+It could grow into a minigame of its own, for the party night in `../game-design.md` (friends playing short minigames
+around the village, Mario Party style), or a lab until then.
+
 ## The round
 
 The part from Beetle that's worth taking: he's never in the same place at the same time, but he's never random
