@@ -44,12 +44,12 @@ const whoNote = (name: string, coarse: boolean) =>
     ? `<button type="button" class="who" data-who aria-label="Who’s ${name}? Opens the wiki in a new tab" title="Who’s this?">${WHO_ICON}</button>`
     : `<span class="also"><kbd>${WHO_KEY.LABEL}</kbd>Who’s this? ${EXTERNAL_LINK_ICON}</span>`;
 
-/** What the prompt reads from the rest of the game. The getters are read every time it is drawn. */
 // the kiosk's prompt by its side: no E while the shutter is down, as it sells nothing then (E still gets her word that
 // it's shut); her night side is round the back
 const kioskPrompt = (side: KioskSide) =>
   side === KioskSide.DAY ? '<kbd>E</kbd>Handla i kiosken' : 'Closed · opens ' + clockText(KIOSK_HOURS.opensH);
 
+/** What the prompt reads from the rest of the game. The getters are read every time it is drawn. */
 export interface ActionPromptDeps {
   $(id: string): HTMLElement;
   game: Pick<GameState, 'started' | 'inCar' | 'pcar' | 'inventory'>;
