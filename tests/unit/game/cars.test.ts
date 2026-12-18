@@ -143,6 +143,20 @@ describe('Fleet.pruneAbandoned', () => {
     expect(pruned(cars, last)).toEqual([far]);
   });
 
+  it('spares a car it is told to, such as one of the village a room shares', () => {
+    const { cars } = fleet();
+    const shared = at(cars, 500, CarMode.IDLE),
+      own = at(cars, 600, CarMode.IDLE);
+    const gone: Car[] = [];
+    cars.pruneAbandoned(
+      { x: 0, z: 0 },
+      null,
+      c => void gone.push(c),
+      c => c === shared,
+    );
+    expect(gone).toEqual([own]);
+  });
+
   it('keeps a car for sale on Skroten’s lot, and one you bought there', () => {
     const { cars } = fleet();
     at(cars, 500, CarMode.IDLE).saleKr = 9000;
@@ -157,6 +171,15 @@ describe('Fleet.pruneAbandoned', () => {
     const before = cars.cars.length;
     expect(pruned(cars)).toHaveLength(1);
     expect(cars.cars.length).toBe(before); // one gone, one parked in its place
+  });
+
+  it('parks no new car for one added with replaceWhenGone off, such as one made for another player', () => {
+    const { cars } = fleet({ r: [STREET] });
+    cars.parkCars();
+    cars.add(car('volvo', 500, 0, 0, CarMode.IDLE), { replaceWhenGone: false });
+    const before = cars.cars.length;
+    expect(pruned(cars)).toHaveLength(1);
+    expect(cars.cars.length).toBe(before - 1);
   });
 });
 
@@ -792,12 +815,13 @@ describe('the car command', () => {
     expect(log.colours.at(-1)).toBeUndefined();
   });
 
-  it('gives the tractor no paint but its own, and rolls a model that takes the paint (#662)', () => {
+  it('paints the tractor like any car, now that its model has a paint part (#1065)', () => {
     const { log, c } = withCommand();
-    expect(c.run('car traktor guldmetallic')).toBe('The ' + specFor('traktor').name + ' comes in one paint only.');
-    expect(log.models).toEqual([]);
-    for (let k = 0; k < 20; k++) c.run('car guldmetallic');
-    expect(log.models.every(m => m === 'volvo240')).toBe(true); // never the tractor, which can't wear it
+    expect(c.run('car traktor guldmetallic')).toBe(
+      'Parked a ' + specFor('traktor').name + ' in guldmetallic next to you.',
+    );
+    expect(log.models.at(-1)).toBeUndefined(); // a type: main.ts picks one of its models
+    expect(log.colours.at(-1)).toBe('#d9c25a');
   });
 
   it('rolls a type once, not again for its model, when both are on the list (#662)', () => {
@@ -809,12 +833,11 @@ describe('the car command', () => {
       PAINTS,
       () => 0,
       x => x.T.name,
-      id => (id === 'jd6820' ? 'John Deere 6820' : undefined),
     );
     for (let k = 0; k < 30; k++) c.run('car');
     expect(f.log.models).not.toContain('jd6820'); // the tractor comes as its type, which picks its model
     expect(c.run('car jd6820')).toContain('Parked'); // named, it still parks
-    expect(c.run('car jd6820 guldmetallic')).toBe('The John Deere 6820 comes in one paint only.'); // the model asked for, by name
+    expect(c.run('car jd6820 guldmetallic')).toContain('Parked'); // the model asked for, by name, takes a paint too
   });
 
   it("takes the car's own of the paints a name shares", () => {
