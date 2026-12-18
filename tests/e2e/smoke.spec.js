@@ -31,7 +31,6 @@ const keysNow = (page, events) =>
     for (const [type, code] of events) document.body.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
   }, events);
 
-// From Start, walks to the parked car next to Torget (the Volvo 240, or the model `?vehicle=` picks) and gets in.
 // Starts the game standing on the motocross bike parked by Torget (#299) and gets on it with E. The bike parks on the
 // first spot by Torget clear of every car, so this asks where, then starts there.
 async function getOnBike(page) {
@@ -48,6 +47,7 @@ async function getOnBike(page) {
   await expect.poll(async () => (await state(page)).car).toBe('crosser');
 }
 
+// From Start, walks to the parked car next to Torget (the Volvo 240, or the model `?vehicle=` picks) and gets in.
 async function getInParkedCar(page, name = 'Volvo 240') {
   // With the camera as Start leaves it, the parked Volvo is about 7 m to the player's right.
   // Release D as soon as any car is in reach, so a slow runner can't walk past it between polls.
@@ -447,8 +447,8 @@ test.describe('game (index.html)', () => {
     // half built up, so the wind's presence there is about 0.19, well over its 0.04 start
     await expect.poll(async () => (await state(page)).sound.ambience.playing).toContain('ambience-wind');
     // and Start's click is the only other sound started: a doubled click would show here
-    const { started, ambience } = (await state(page)).sound;
-    expect(started - ambience.playing.length).toBe(1);
+    const { started, ambience, otherCars } = (await state(page)).sound;
+    expect(started - ambience.playing.length - otherCars.started).toBe(1);
     await expect(page.locator('#toast')).toContainText('Find a car'); // only Start shows this
     await expect(page.locator('#sign')).toBeVisible();
     await expect(page.locator('#street')).toContainText('Torget');
@@ -468,6 +468,8 @@ test.describe('game (index.html)', () => {
     expect(s.startGapM).toBeGreaterThanOrEqual(7); // no car was placed inside another, the Volvo at Torget included (#409)
     const fleet = { volvo: ['volvo240', 'impala1970'], saab: ['saab900', 'xc70', 'micra-k11'], epa: ['duett-epa'] };
     for (const c of s.traffic) expect(fleet[c.type] ?? [null]).toContain(c.vehicle?.id ?? null);
+    // traffic crossing Torget is heard as it passes (#1181)
+    await expect.poll(async () => (await state(page)).sound.otherCars.heard, { timeout: 20_000 }).toBeGreaterThan(0);
     const notice = await page.request.get('/play/media/vehicles/NOTICE.txt');
     expect(notice.ok()).toBe(true);
     expect(await notice.text()).toContain('Vehicle models by Axel Tidehorn');
@@ -701,14 +703,8 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#dmg')).toHaveAttribute('aria-valuenow', '0'); // the car's damage bar, empty
     const s = await state(page);
     expect(s).toMatchObject({ inCar: true, car: 'volvo', carDmg: 0 });
-    // its engine is running: the one voice that plays on besides the place's own beds, where the menus' clicks are over
-    // in a moment (#580)
-    await expect
-      .poll(async () => {
-        const { voices, ambience } = (await state(page)).sound;
-        return voices - ambience.playing.length;
-      })
-      .toBe(1);
+    // its engine is running (#580): asked of the engine itself, as the cars passing (#1181) play engines too
+    await expect.poll(async () => (await state(page)).sound.ownEngine).toBe(true);
     // a neighbour sees a parked car taken on rnd() < 0.35, so whether this one does depends on how many rolls the world
     // took before it: any change to world generation can flip it (AGENTS.md rule 5). A carjack would be a star for
     // sure, but getInVolvo already made sure the car was a parked one.
