@@ -1,1 +1,0 @@
-import"./qjmp2c2c.js";
