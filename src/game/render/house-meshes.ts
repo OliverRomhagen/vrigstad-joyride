@@ -462,9 +462,21 @@ function houseDrawing(
         // whether that line still runs from a's end to d's: on a wall shorter than what its mitres at inside corners
         // take off it, its ends swap places
         forwards = (k: number) => len + mitre(prev, 1, k) + mitre(next, -1, k) > 0;
-      // the shopfront's glass is over this wall's ground-floor windows: their frames, panes and light would show through it
+      // the shopfront's glass is over this wall's ground-floor windows: their frames, panes and light would show through
+      // it. Only a wall within the shopfront's own stretch: another on the same line, such as one that runs on past its
+      // end, keeps its windows
       const behindGlass =
-        !!shop && [a, d].every(p => Math.abs((p.x - shop.ax) * shop.nx + (p.z - shop.az) * shop.nz) < SHOP_WALL_TOL_M);
+        !!shop &&
+        [a, d].every(p => {
+          const rx = p.x - shop.ax,
+            rz = p.z - shop.az,
+            along = rx * shop.ux + rz * shop.uz;
+          return (
+            Math.abs(rx * shop.nx + rz * shop.nz) < SHOP_WALL_TOL_M &&
+            along > -SHOP_WALL_TOL_M &&
+            along < shop.len + SHOP_WALL_TOL_M
+          );
+        });
       const run = windowRun(len, area > TIMBER_MAX_M2); // whole windows only, off the corners: the tile stretches a little to fit
       if (run) {
         const nwin = run.count;
