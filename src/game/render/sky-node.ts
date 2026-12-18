@@ -71,7 +71,9 @@ function octaves(p0: N, count: number, layer: (p: N) => N) {
 const STAR_CELLS = Number(NIGHT_DEFINES.STAR_CELLS),
   STAR_SHARE = Number(NIGHT_DEFINES.STAR_SHARE),
   STAR_RADIUS = Number(NIGHT_DEFINES.STAR_RADIUS),
+  STAR_MARGIN = Number(NIGHT_DEFINES.STAR_MARGIN),
   MOON_RADIUS = Number(NIGHT_DEFINES.MOON_RADIUS),
+  MOON_NEAR_COS = Number(NIGHT_DEFINES.MOON_NEAR_COS),
   NIGHT_CLOUD_DIM = Number(NIGHT_DEFINES.NIGHT_CLOUD_DIM);
 
 // stars and moonDisc are sky.ts's GLSL functions of the same names; select in place of their early returns
@@ -80,7 +82,8 @@ function stars(d: N, px: N): N {
   const h: N = hash3(g.add(71.0)).toVar();
   const jitter = vec3(hash3(g.add(13.0)), hash3(g.add(29.0)), hash3(g.add(47.0)));
   const p = normalize(g.add(0.3).add(jitter.mul(0.4)).div(STAR_CELLS));
-  const r: N = max(float(STAR_RADIUS), px.mul(0.75)).toVar();
+  const r: N = max(float(STAR_RADIUS), px.mul(0.75)).min(STAR_MARGIN).toVar();
+  const leaves = length(floor(p.mul(STAR_CELLS)).sub(g)).greaterThan(0.5);
   const k = smoothstep(0.0, r, length(d.sub(p))).oneMinus();
   const bright = pow(max(h.sub(STAR_SHARE), 0.0).div(1 - STAR_SHARE), 2.5)
     .mul(0.9)
@@ -89,7 +92,7 @@ function stars(d: N, px: N): N {
     .mul(bright)
     .mul(STAR_RADIUS * STAR_RADIUS)
     .div(r.mul(r));
-  return select(h.lessThan(STAR_SHARE), float(0), star);
+  return select(h.lessThan(STAR_SHARE).or(leaves), float(0), star);
 }
 
 function moonDisc(d: N, px: N, moonDir: N, realSun: N): { rgb: N; a: N } {
@@ -156,11 +159,20 @@ export function skyNodeMaterial(
     const c = mix(hor, top, pow(max(d.y, 0.0), 0.55)).toVar();
     const s = max(dot(d, sunDir), 0.0).toVar();
     const glow = sunC.mul(pow(s, 48.0).mul(0.6).add(pow(s, 6.0).mul(0.12))).toVar();
-    const moon = moonDisc(d, px, moonDir, realSun);
-    const moonA: N = moon.a.toVar();
-    const above = smoothstep(0.0, 0.08, d.y);
-    c.addAssign(vec3(1.7, 1.75, 2.0).mul(stars(d, px)).mul(night).mul(above).mul(moonA.oneMinus()));
-    c.assign(mix(c, max(c, moon.rgb.mul(mix(0.4, 1.0, night))), moonA.mul(smoothstep(-0.02, 0.03, d.y))));
+    // the GLSL's branches as Ifs, so a sky with no night and no moon near (the lab off) skips the work
+    const moonA: N = float(0).toVar(),
+      moonRgb: N = vec3(0.0).toVar();
+    If(dot(d, moonDir).greaterThan(MOON_NEAR_COS), () => {
+      const moon = moonDisc(d, px, moonDir, realSun);
+      moonA.assign(moon.a);
+      moonRgb.assign(moon.rgb);
+    });
+    If(night.greaterThan(0.0), () => {
+      const above = smoothstep(0.0, 0.08, d.y);
+      c.addAssign(vec3(1.7, 1.75, 2.0).mul(stars(d, px)).mul(night).mul(above).mul(moonA.oneMinus()));
+    });
+    const m = moonRgb.mul(mix(0.4, 1.0, night));
+    c.assign(mix(c, mix(c.add(m.mul(0.6)), max(c, m), night), moonA.mul(smoothstep(-0.02, 0.03, d.y))));
     if (hasClouds)
       If(d.y.greaterThan(0.012), () => {
         const reach = float(ALTITUDE).sub(camPos.y).div(d.y.add(CURVE)).toVar();

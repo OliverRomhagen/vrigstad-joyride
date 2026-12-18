@@ -40,7 +40,9 @@ export const NIGHT_DEFINES = {
   STAR_CELLS: (180).toFixed(1), // grid cells per unit of view direction: about 0.3° each
   STAR_SHARE: (0.993).toFixed(4), // the cells without a star: about 2000 over the whole sky
   STAR_RADIUS: (0.0006).toFixed(5), // a star's true size, in units of view direction; drawn at a pixel at least
+  STAR_MARGIN: (0.3 / 180).toFixed(5), // a star's point is at least this far inside its cell
   MOON_RADIUS: (0.011).toFixed(4), // about 0.63°, a little over twice the real moon's, so its phase reads
+  MOON_NEAR_COS: Math.cos(0.011 * 1.5).toFixed(6), // pixels this close to the moon's direction work out its disc
   NIGHT_CLOUD_DIM: (0.88).toFixed(2), // how much of a cloud's light is gone in the night
 } as const;
 
@@ -69,7 +71,10 @@ float stars(vec3 d, float px) {
   float h = hash3(g + 71.0);
   if (h < STAR_SHARE) return 0.0;
   vec3 p = normalize((g + 0.3 + 0.4 * vec3(hash3(g + 13.0), hash3(g + 29.0), hash3(g + 47.0))) / STAR_CELLS);
-  float r = max(STAR_RADIUS, px * 0.75);
+  // a star whose point leaves its cell on the sphere would be cut in half: it isn't one
+  if (any(notEqual(floor(p * STAR_CELLS), g))) return 0.0;
+  // no wider than the margin to its cell's edge, past which the next cell draws nothing of it
+  float r = min(max(STAR_RADIUS, px * 0.75), STAR_MARGIN);
   float k = 1.0 - smoothstep(0.0, r, length(d - p));
   float bright = pow((h - STAR_SHARE) / (1.0 - STAR_SHARE), 2.5) * 0.9 + 0.1;
   return k * bright * (STAR_RADIUS * STAR_RADIUS) / (r * r);
@@ -117,10 +122,12 @@ void main() {
   float s = max(dot(d, sunDir), 0.0);
   vec3 glow = sunC * (pow(s, 48.0) * 0.6 + pow(s, 6.0) * 0.12);
   // the moon covers the stars behind it; both fade into the haze at the horizon, and the clouds below cover both
-  vec4 moon = moonDisc(d, px);
+  vec4 moon = dot(d, moonDir) > MOON_NEAR_COS ? moonDisc(d, px) : vec4(0.0);
   float above = smoothstep(0.0, 0.08, d.y);
-  c += vec3(1.7, 1.75, 2.0) * stars(d, px) * night * above * (1.0 - moon.a);
-  c = mix(c, max(c, moon.rgb * mix(0.4, 1.0, night)), moon.a * smoothstep(-0.02, 0.03, d.y));
+  if (night > 0.0) c += vec3(1.7, 1.75, 2.0) * stars(d, px) * night * above * (1.0 - moon.a);
+  // by day the moon brightens the blue a little; by night it's the brightest thing there
+  vec3 m = moon.rgb * mix(0.4, 1.0, night);
+  c = mix(c, mix(c + m * 0.6, max(c, m), night), moon.a * smoothstep(-0.02, 0.03, d.y));
 #if CLOUDS
   if (d.y > 0.012) {
     float reach = (ALTITUDE - camPos.y) / (d.y + CURVE);

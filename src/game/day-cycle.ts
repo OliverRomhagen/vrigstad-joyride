@@ -54,6 +54,7 @@ export interface Sky {
   warm: number; // how golden the light and sky are, 1 at a low sun
   light: number; // ambient and sky brightness, 1 at midday
   night: number; // how far into the night, 1 with the sun well below the horizon: the sky's darkness and its stars
+  glow: number; // how bright the glow round the light is: the sun's, fading out at sunset, then the moon's
   moon: number; // direct moonlight, 1 under a high full moon
   moonDir: Direction; // toward the moon, wherever it is
   sunDir: Direction; // toward the sun, wherever it is: the moon's lit side faces it
@@ -68,6 +69,7 @@ export const makeSky = (): Sky => ({
   warm: 0,
   light: 1,
   night: 0,
+  glow: 1,
   moon: 0,
   moonDir: { x: 0, y: -1, z: 0 },
   sunDir: { x: 0, y: 1, z: 0 },
@@ -250,7 +252,11 @@ const DAWN_SKY = skyFor(sunAt(SEASON_DAY, DAWN_H), DAWN_H, makeSky());
 const NIGHT_FROM_DEG = -1,
   NIGHT_FULL_DEG = -12; // from sunset to nautical dusk, when the last of the glow in the sky is gone
 const NIGHT_LIGHT = 0.18; // what's left of the ambient light in the night, × midday's; the lamps carry the rest
+const MOON_RISEN_DEG = -1,
+  MOON_HIGH_DEG = 12; // the moonlight grows from the moon's rising to this height, as it clears the haze
 const MOON_LIGHT = 0.12; // ambient a high full moon adds back, × midday's
+const SUN_GLOW_FULL_DEG = 3; // the sun's glow is whole from this height up, and gone at its setting (NIGHT_FROM_DEG)
+const MOON_GLOW_PER_LIGHT = 2; // the moon's glow is whole at half its brightest light
 const _moon: SunPosition = { x: 0, y: -1, z: 0, elevationDeg: -90 };
 
 /** The light on a real clock's date: the sun's by day, falling to the night's and the moon's after dusk. */
@@ -258,7 +264,7 @@ function realSky(c: DayClock, real: RealDate, out: Sky): Sky {
   const sun = sunAt(real.day, c.hour, _now, real.utcOffsetH);
   const moon = moonAt(utcOf(c, real), _moon);
   const night = smoothstep(NIGHT_FROM_DEG, NIGHT_FULL_DEG, sun.elevationDeg);
-  const moonUp = smoothstep(-1, 12, moon.elevationDeg);
+  const moonUp = smoothstep(MOON_RISEN_DEG, MOON_HIGH_DEG, moon.elevationDeg);
   out.sunDir.x = sun.x;
   out.sunDir.y = sun.y;
   out.sunDir.z = sun.z;
@@ -270,8 +276,12 @@ function realSky(c: DayClock, real: RealDate, out: Sky): Sky {
   out.moon = moonLit(sun, moon) * moonUp * night;
   out.warm *= 1 - night;
   out.light = out.light * (1 - (1 - NIGHT_LIGHT) * night) + MOON_LIGHT * out.moon;
-  // once the sun gives no direct light, the shadows are the moon's: the switch is unseen, as the moonlight starts at 0
-  if (out.sun <= 0) aim(moon.x, moon.y, moon.z, out);
+  // once the sun gives no direct light, the shadows and the glow are the moon's: the switch is unseen, as the
+  // moonlight starts at 0 and the sun's glow has faded out just before it
+  if (out.sun <= 0) {
+    aim(moon.x, moon.y, moon.z, out);
+    out.glow = Math.min(1, MOON_GLOW_PER_LIGHT * out.moon);
+  } else out.glow = smoothstep(NIGHT_FROM_DEG, SUN_GLOW_FULL_DEG, sun.elevationDeg);
   return out;
 }
 
@@ -279,6 +289,7 @@ function realSky(c: DayClock, real: RealDate, out: Sky): Sky {
 export function skyAt(c: DayClock, out: Sky): Sky {
   if (c.real) return realSky(c, c.real, out);
   out.night = 0;
+  out.glow = 1;
   out.moon = 0;
   if (c.night <= 0) return skyFor(sunAt(SEASON_DAY, c.hour, _now), c.hour, out);
   const t = smoothstep(0, 1, c.night),
@@ -320,7 +331,8 @@ export function hudMinute(c: DayClock): number {
 
 // ---------- the dev console's `time` (#575) ----------
 const NOON_H = 12;
-const NIGHT_MID = 0.5; // halfway through the skip, where the light is dimmest
+const NIGHT_MID = 0.5;
+const REAL_NIGHT_H = 23; // where `time night` puts a real clock: tonight, not the night just gone // halfway through the skip, where the light is dimmest
 // the words `time` takes in place of an hour, and where each puts the clock
 const MOMENTS = { DAWN: 'dawn', NOON: 'noon', DUSK: 'dusk', NIGHT: 'night' } as const;
 type Moment = (typeof MOMENTS)[keyof typeof MOMENTS];
@@ -363,15 +375,16 @@ export function registerDayCommands(
     pace.running = running;
     return clockLine(c, pace);
   };
-  // a real clock takes any hour, and `time night` is midnight; jumping or changing the speed leaves Swedish time
+  // a real clock takes any hour, and `time night` is late tonight; jumping or changing the speed leaves Swedish time
   const lastHour = c.real ? DAY_H - 1 / 60 : DUSK_H;
   const firstHour = c.real ? 0 : DAWN_H;
-  const realMoments = c.real ? { ...MOMENT_AT, [MOMENTS.NIGHT]: { hour: 0, night: 0 } } : MOMENT_AT;
+  const moments = c.real ? { ...MOMENT_AT, [MOMENTS.NIGHT]: { hour: REAL_NIGHT_H, night: 0 } } : MOMENT_AT;
   const realCommand = command({
     help: 'follow Swedish time again',
     args: [],
     run: () => {
       pace.real = true;
+      pace.speed = 1;
       return setRunning(true);
     },
   });
@@ -391,7 +404,7 @@ export function registerDayCommands(
       ],
       run: ({ when }) => {
         if (when !== undefined) {
-          const at = typeof when === 'number' ? { hour: when, night: 0 } : realMoments[when];
+          const at = typeof when === 'number' ? { hour: when, night: 0 } : moments[when];
           pace.real = false;
           c.hour = at.hour;
           c.night = at.night;

@@ -76,12 +76,8 @@ export class Daylight {
       .lerp(HOR_LOW, sky.warm * 0.8)
       .multiplyScalar(dim)
       .lerp(HOR_NIGHT, sky.night);
-    // by night the glow is the moon's, as bright as it is lit and high
-    dome.sunC.value
-      .copy(GLOW_DAY)
-      .lerp(GLOW_LOW, sky.warm)
-      .lerp(GLOW_MOON, sky.night)
-      .multiplyScalar(1 - sky.night * (1 - Math.min(1, sky.moon * 2)));
+    // by night the glow is the moon's; sky.glow fades it out and in across the switch (day-cycle.ts)
+    dome.sunC.value.copy(GLOW_DAY).lerp(GLOW_LOW, sky.warm).lerp(GLOW_MOON, sky.night).multiplyScalar(sky.glow);
     fog.copy(dome.hor.value);
     background.copy(fog);
   }

@@ -350,6 +350,15 @@ describe('the real clock (#1677)', () => {
     expect(skyAt(makeRealClock(Date.UTC(2024, 0, 11, 23, 0)), makeSky()).moon).toBe(0);
   });
 
+  it('fades the sun’s glow out before the light turns to the moon, so the glow never jumps across the sky', () => {
+    let before = makeSky();
+    for (let m = 14 * 60; m < 17 * 60; m++) {
+      const s = skyAt(makeRealClock(WINTER_EVENING, m / 60), makeSky());
+      expect(Math.abs(s.glow - before.glow)).toBeLessThan(0.1);
+      before = s;
+    }
+  });
+
   it("takes any hour in the console's time, and `time real` goes back to Swedish time", () => {
     const commands = new Commands();
     const c = makeRealClock(WINTER_EVENING),
@@ -360,7 +369,7 @@ describe('the real clock (#1677)', () => {
     expect(c.hour).toBe(23.5);
     expect(pace.real).toBe(false);
     commands.run('time night');
-    expect(c.hour).toBe(0);
+    expect(c.hour).toBe(23);
     commands.run('time real');
     expect(pace.real).toBe(true);
   });
