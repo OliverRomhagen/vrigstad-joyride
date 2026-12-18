@@ -199,7 +199,8 @@ export class GameLoop {
 
   /**
    * Books the time since the last lap to `section` (#359). The loop laps after each part of the frame; the cel-shaded
-   * style laps inside its render, so the walk it does before three draws is told apart from three's own.
+   * style laps inside its render, so the walk it does before three draws, and putting its swap back after, is told
+   * apart from three's own.
    */
   lap(section: PerfSection) {
     this.lapAt = this.g.perf.lap(section, this.lapAt);
