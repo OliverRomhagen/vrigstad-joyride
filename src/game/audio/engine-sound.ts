@@ -2,11 +2,11 @@
 // you get out. Getting in, the key turns once the door has shut, and the starter turns the engine's own sound over
 // below its idle until it catches, flares and settles (startRevs); getting out, it is switched off with a shudder. It
 // sounds from under the car's bonnet, so it is heard where the car is seen. It reads the car and never writes it, as
-// the drawing does. Other cars' engines are still to come.
+// the drawing does. Other cars' engines play through the same class, one per car heard (other-cars.ts).
 import { type Car, TURBO_S } from '#game/cars';
 import { DMG_MAX } from '#game/health';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
-import { engineSoundFor, SOUND } from '#game/sim/sounds/library';
+import { engineSoundFor, SOUND, type SoundId } from '#game/sim/sounds/library';
 import { BUS } from '#game/sim/sounds/patch';
 import {
   BOOST_PHASE,
@@ -62,7 +62,7 @@ const ENGINE_AHEAD_M = 1.4;
 const ENGINE_UP_M = 0.7;
 
 /** What it reads of a car: what its engine is doing, and where it is. */
-type EngineCar = Pick<
+export type EngineCar = Pick<
   Car,
   | 'type'
   | 'model'
@@ -81,6 +81,21 @@ type EngineCar = Pick<
   | 'z'
   | 'h'
 >;
+
+/**
+ * Whose engine it is: the car you drive's, whose key turns and starter cranks as you get in and which quiets the
+ * engines' bus under the pause menu (only one engine should), or another car's (other-cars.ts), which does neither.
+ */
+export const ENGINE_ROLE = { OWN: 'own', OTHER: 'other' } as const;
+export type EngineRole = (typeof ENGINE_ROLE)[keyof typeof ENGINE_ROLE];
+
+/** How an engine is heard: the car you drive's, or (other-cars.ts) one that passes you. */
+export interface EngineHearing {
+  /** which sound a car's engine plays; its model's when left out */
+  soundOf?: (car: EngineCar) => SoundId;
+  /** whose engine it is; the car you drive's when left out */
+  role?: EngineRole;
+}
 
 export class EngineSound {
   private car: EngineCar | null = null;
@@ -119,7 +134,13 @@ export class EngineSound {
   // the engines' fader: quiet while the game stands still under the pause menu, where no frame moves the sound
   private readonly bus: { muted: boolean };
   private readonly at: WorldPoint = { x: 0, y: 0, z: 0 };
+  private readonly soundOf: (car: EngineCar) => SoundId;
+  private readonly isOwn: boolean;
 
+  /** For the test hook: whether its engine plays now, not fading out. */
+  get isPlaying(): boolean {
+    return this.voice !== null && !this.voice.isEnding;
+  }
   constructor(
     private readonly player: Pick<SoundPlayer, 'play'>,
     mixer: Pick<Mixer, 'buses'>,
@@ -127,8 +148,11 @@ export class EngineSound {
     private readonly groundAt: (x: number, z: number) => number,
     /** a clock in seconds, for the crank's length: frames come at the screen's rate, not a fixed one */
     private readonly now: () => number,
+    { soundOf = engineSoundFor, role = ENGINE_ROLE.OWN }: EngineHearing = {},
   ) {
     this.bus = mixer.buses[BUS.ENGINE];
+    this.soundOf = soundOf;
+    this.isOwn = role === ENGINE_ROLE.OWN;
   }
 
   /**
@@ -137,7 +161,7 @@ export class EngineSound {
    * it off, as nobody turns a key.
    */
   update(car: EngineCar | null, paused: boolean, lastLeft: EngineCar | null = null) {
-    if (paused !== this.wasPaused) {
+    if (this.isOwn && paused !== this.wasPaused) {
       this.bus.muted = paused;
       this.wasPaused = paused;
     }
@@ -155,7 +179,7 @@ export class EngineSound {
       this.gearbox.gear = 0;
       this.retryIn = 0;
       this.turnedAt = null;
-      this.keyAt = gotIn && running ? this.now() + KEY_TURNS_AFTER_S : null;
+      this.keyAt = gotIn && running && this.isOwn ? this.now() + KEY_TURNS_AFTER_S : null;
       this.spin.revs = 0;
       this.lastS = null;
       this.lastBoost = running?.boost ?? 0;
@@ -201,7 +225,7 @@ export class EngineSound {
       this.voice.setInputs(shares);
       this.voice.moveTo(at);
     } else if (--this.retryIn <= 0) {
-      this.voice = this.player.play(engineSoundFor(running), shares, at);
+      this.voice = this.player.play(this.soundOf(running), shares, at);
       this.retryIn = RETRY_FRAMES;
     }
   }

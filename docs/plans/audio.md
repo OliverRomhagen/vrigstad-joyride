@@ -189,8 +189,10 @@ The sim has speed and throttle but no engine revs, so the patch's inputs are der
 - **Air.** Filtered noise whose gain follows speed, for wind and tyres.
 - **Damage.** A 25 Hz wobble in loudness whose depth grows with damage.
 
-The five car types are the same patch with different numbers. The player's car gets all layers; the nearest three
-other cars get a one-oscillator variant. Each frame the game only writes a handful of numbers.
+The five car types are the same patch with different numbers. The nearest three other cars, traffic and the police,
+play the same patch as the car you drive, on the world tier and a few at once (`src/game/audio/other-cars.ts`, #1181);
+a cheaper variant for them waits on measuring the cost on a phone (#1406). Each frame the game only writes a handful
+of numbers.
 
 **As built** (`src/game/sim/sounds/engine.ts`, `revs.ts`, `src/game/audio/engine-sound.ts`): the recipe is the one
 tuned in the studio's prototype, which went further than the sketch above (chopped combustion noise, an exhaust pipe,
@@ -266,7 +268,7 @@ don't run one either. Each sound gets a few cheap numbers, most of which the map
 | What | From | State |
 |---|---|---|
 | Surroundings: the sound comes back off the nearest house on either side, later the farther the wall, quieter, duller, and from that side; nothing comes back in a field | The building outlines (`src/world/walls.ts`), asked a few times a second where you stand, as the camera sees you | Built: `src/game/audio/space.ts`, one stage for all the world's buses; the menus stay dry. `?space=off` plays without it, to compare |
-| Position: a sound comes from its car, its bell, its cat | The thing's place and the camera's | Built: `src/game/audio/place.ts`. The camera is the ears, and a sound played at a place gets a panner. The engine of the car you drive is the first, from under its bonnet. `?place=off` plays everything flat, to compare, and `?place=hrtf` tries the head's panner. Other cars' engines are not built |
+| Position: a sound comes from its car, its bell, its cat | The thing's place and the camera's | Built: `src/game/audio/place.ts`. The camera is the ears, and a sound played at a place gets a panner. The engine of the car you drive is the first, from under its bonnet, and the nearest three other cars' from under theirs (#1181). `?place=off` plays everything flat, to compare, and `?place=hrtf` tries the head's panner |
 | Distance: quieter, and duller as the air takes the highs | The same | Quieter is built, past the patch's `referenceM`: half at twice the distance. Duller is not: #1138 |
 | Inside or outside: a cabin muffles and adds its own resonance | The cockpit view, a safehouse | The car's cabin is built: `src/game/audio/cabin.ts`, one stage ahead of the echoes. From the driver's seat the world is duller, a little quieter, and the body booms low, and the houses' echoes are fainter. A safehouse is not built |
 | Speed: wind and tyres rise with it; a car passing changes pitch | The cars' speeds | Wind and tyres are in the engine; the pitch change is not built |
@@ -288,7 +290,7 @@ Only a hard top sings. What the rear wheels slide on picks the sound (`tyreGroun
 squeal; on gravel and dirt the slide is a low scrub and a spray of stones, its loudness stuttering as they give way;
 on grass it is a soft swish with no grain. A change of ground blends over a tenth of a second.
 
-Not built: other cars' tyres, and skid marks to go with them.
+The nearest three other cars' tyres squeal too, as they slide (#1181). Not built: skid marks to go with them.
 
 ## Sound families
 
@@ -385,6 +387,10 @@ listening goes to what only an ear can judge. Do these first:
 9. **A V8's gallop is in its timing, not its level.** Two banks that differ only in loudness are heard as a tremolo,
    a volume that wobbles. Firing the loud bank a little early and the quiet one as late (`bankTiming: 0.14` on the
    Impala) spaces the bangs unevenly, and that is the gallop (#1416).
+10. **Another car must be nearly as loud as yours to be heard beside it.** Your engine is under the camera, and a car
+    passing beside you is about 10 m off, so it loses level on the way. Played 6 dB under yours, a passing engine sat
+    10 to 11 dB under it in the 150 to 500 Hz they share, and was lost; 3 dB under puts it about 7 dB under: heard,
+    still a step behind the car you drive (#1417).
 
 ## The studio
 

@@ -1,5 +1,6 @@
 // The game's sounds, by the id people type (`sound play click`, once the commands exist): each a patch (patch.ts),
 // tuned in the sound studio's prototype (docs/plans/audio-studio/) and pasted here. Plain data.
+import { MAX_STARS } from '#game/police';
 import type { CarType } from '#game/sim/vehicle-spec';
 import { forest, lake, wind } from './ambience';
 import { carDoor, engineOff, engineStart } from './car-doors';
@@ -151,6 +152,24 @@ const TRAKTOR: EngineVoice = {
 // against its real engine as the cars above were
 const CROSSER: EngineVoice = { idleHz: 34, topHz: 220, roughness: 0.3, brightHz: 1900 };
 
+/**
+ * how many other cars are heard at once, the nearest (other-cars.ts): an engine each, and a squeal while one slides.
+ * One per star, as each star sends a police car: at three stars every car chasing you is heard
+ */
+export const OTHER_CARS_HEARD = MAX_STARS;
+
+/**
+ * Another car's engine or squeal (#1181): the same sound as in the car you drive, on the world tier, below what you
+ * do yourself, so with the voices full the car you drive and its crashes keep theirs and a passing car gives way. A
+ * few at once, each its own voice, rather than the one the car you drive has.
+ */
+const fromAnotherCar = <P extends Patch>(patch: P): P => ({
+  ...patch,
+  // one more than the cars heard: a car let go fades out on its voice while the next starts, and the oldest of a
+  // sound's own is the one stopped, which could be a car still passing
+  mix: { ...patch.mix, priority: PRIORITY.WORLD, maxVoices: OTHER_CARS_HEARD + 1 },
+});
+
 // Sounds with the same job are one family (docs/plans/audio.md, "Sound families"): one recipe, as a function, and
 // the few named things its members differ in, each of which means something.
 
@@ -248,8 +267,19 @@ export const SOUND = {
   ENGINE_IMPALA: 'engine-impala',
   ENGINE_MICRA: 'engine-micra',
   ENGINE_CROSSER: 'engine-crosser',
+  /** the same engines in the cars that pass you, traffic and the police (#1181) */
+  OTHER_ENGINE_VOLVO: 'other-engine-volvo',
+  OTHER_ENGINE_SAAB: 'other-engine-saab',
+  OTHER_ENGINE_EPA: 'other-engine-epa',
+  OTHER_ENGINE_TRAKTOR: 'other-engine-traktor',
+  OTHER_ENGINE_POLIS: 'other-engine-polis',
+  OTHER_ENGINE_XC70: 'other-engine-xc70',
+  OTHER_ENGINE_IMPALA: 'other-engine-impala',
+  OTHER_ENGINE_MICRA: 'other-engine-micra',
   /** the squeal of the tyres of the car you drive */
   TYRES: 'tyres',
+  /** the squeal of another car's tyres */
+  OTHER_TYRES: 'other-tyres',
   /** the driver's door, opened and shut as you get in or out */
   CAR_DOOR: 'car-door',
   /** the starter cranking as you get in, before the engine catches */
@@ -315,7 +345,7 @@ export const SOUNDS = {
   }),
   [SOUND.TOGGLE_ON]: press({ ...CLUNK, toneHz: 640, bendHz: -280, tickHz: 2300 }),
   [SOUND.TOGGLE_OFF]: press({ ...CLUNK, toneHz: 540, bendHz: 450, tickHz: 1900 }),
-  // the engines (above)
+  // the engines (above), in the car you drive and in the cars that pass you
   [SOUND.ENGINE_VOLVO]: engine(VOLVO),
   [SOUND.ENGINE_SAAB]: engine(SAAB),
   [SOUND.ENGINE_XC70]: engine(XC70),
@@ -325,8 +355,21 @@ export const SOUNDS = {
   [SOUND.ENGINE_EPA]: engine(EPA),
   [SOUND.ENGINE_TRAKTOR]: engine(TRAKTOR),
   [SOUND.ENGINE_CROSSER]: engine(CROSSER),
+  [SOUND.OTHER_ENGINE_VOLVO]: fromAnotherCar(engine({ ...VOLVO, passing: true })),
+  [SOUND.OTHER_ENGINE_SAAB]: fromAnotherCar(engine({ ...SAAB, passing: true })),
+  [SOUND.OTHER_ENGINE_XC70]: fromAnotherCar(engine({ ...XC70, passing: true })),
+  [SOUND.OTHER_ENGINE_POLIS]: fromAnotherCar(engine({ ...POLIS, passing: true })),
+  [SOUND.OTHER_ENGINE_IMPALA]: fromAnotherCar(engine({ ...IMPALA, passing: true })),
+  [SOUND.OTHER_ENGINE_MICRA]: fromAnotherCar(engine({ ...MICRA, passing: true })),
+  [SOUND.OTHER_ENGINE_EPA]: fromAnotherCar(engine({ ...EPA, passing: true })),
+  [SOUND.OTHER_ENGINE_TRAKTOR]: fromAnotherCar(engine({ ...TRAKTOR, passing: true })),
   // rubber sliding on the road: a drift, a hard stop, a burnout (tyres.ts)
   [SOUND.TYRES]: tyres,
+  // 6 dB under your own squeal: a police car sliding is heard, not on top of you
+  [SOUND.OTHER_TYRES]: {
+    ...fromAnotherCar(tyres),
+    mix: { ...fromAnotherCar(tyres).mix, gainDb: tyres.mix.gainDb - 6 },
+  },
   // getting into a car and out of it (car-doors.ts): the driver's door, the starter, and the engine switched off
   [SOUND.CAR_DOOR]: carDoor,
   [SOUND.ENGINE_START]: engineStart,
@@ -410,3 +453,19 @@ export const ENGINE_BY_MODEL: Readonly<Record<string, SoundId>> = {
 export const engineSoundFor = (car: { type: CarType; model: string | null }): SoundId =>
   (car.model !== null && Object.hasOwn(ENGINE_BY_MODEL, car.model) ? ENGINE_BY_MODEL[car.model] : undefined) ??
   ENGINE_BY_CAR[car.type];
+
+/** Each engine's copy in a car that passes you (#1181). */
+const OTHER_ENGINE: Readonly<Partial<Record<SoundId, SoundId>>> = {
+  [SOUND.ENGINE_VOLVO]: SOUND.OTHER_ENGINE_VOLVO,
+  [SOUND.ENGINE_SAAB]: SOUND.OTHER_ENGINE_SAAB,
+  [SOUND.ENGINE_XC70]: SOUND.OTHER_ENGINE_XC70,
+  [SOUND.ENGINE_POLIS]: SOUND.OTHER_ENGINE_POLIS,
+  [SOUND.ENGINE_IMPALA]: SOUND.OTHER_ENGINE_IMPALA,
+  [SOUND.ENGINE_MICRA]: SOUND.OTHER_ENGINE_MICRA,
+  [SOUND.ENGINE_EPA]: SOUND.OTHER_ENGINE_EPA,
+  [SOUND.ENGINE_TRAKTOR]: SOUND.OTHER_ENGINE_TRAKTOR,
+};
+
+/** The engine a car that passes you plays: its model's, as another car's (#1181). */
+export const otherEngineSoundFor = (car: { type: CarType; model: string | null }): SoundId =>
+  OTHER_ENGINE[engineSoundFor(car)] ?? SOUND.OTHER_ENGINE_VOLVO;
