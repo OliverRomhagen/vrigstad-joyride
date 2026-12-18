@@ -2,6 +2,7 @@
 // the containers, the cars and the scrap heaps, the arrow signs by the road, and Plåt-Pelle, who turns to watch you come.
 // The layout comes from skroten-yard.ts; the static parts are baked into one mesh, so the yard costs a handful of draw calls.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BoxPart } from '#game/box-part';
 import { SKROTEN_HOURS } from '#game/opening-hours';
 import {
@@ -43,6 +44,8 @@ const LIFT_RING_FLOAT_M = 0.02; // the lift's ring stands this far off the floor
 const LIFT_OIL_N = 3; // oil pools under the lift, besides the four over the floor
 const NEON_PX = { w: 640, h: 200 } as const; // the sign's canvas: the letters at 84 px, with room round them for the glow
 const NEON_M_PER_PX = 3.2 / 512; // the letters as wide as the old board's
+const NEON_UNLIT = 0.55; // the tubes' brightness unlit, by day: pale glass, not lit pink
+const OIL_FLOAT_M = 0.01; // the oil's height over the floor
 const NEON_SPILL_M = { across: 5, out: 2.5 } as const; // the pink on the ground before the door, along the wall and out from it
 const FENCE_COLOURS = ['#8b8f91', '#9a6a4a', '#6f7c86', '#a3a7a3', '#7e4a30', '#86847a'];
 const WIRE_HEIGHTS_M = [2.45, 2.65, 2.85];
@@ -478,7 +481,7 @@ function oilStains(scene: THREE.Scene, ws: Workshop) {
     }),
     { x0, x1, z0, z1 } = ws.bounds,
     outline = [...ws.outline],
-    geo = new THREE.PlaneGeometry(1, 1); // every pool's, scaled to its size
+    pieces: THREE.BufferGeometry[] = [];
   // a pool s across, its middle at x, z, if it lies on the floor
   const pool = (x: number, z: number, s: number) => {
     const h = s / 2,
@@ -489,13 +492,14 @@ function oilStains(scene: THREE.Scene, ws: Workshop) {
         [x - h, z + h],
       ];
     if (!corners.every(([cx, cz]) => pointInPolygon(outline, cx, cz))) return false;
-    // the floor is tilted: lift the level plane over its highest corner so the uphill edge doesn't sink in
-    const y = Math.max(...corners.map(([cx, cz]) => floorLevel(ws, cx, cz))),
-      m = new THREE.Mesh(geo, mat);
-    m.scale.set(s, s, 1);
-    m.rotation.set(-Math.PI / 2, 0, rnd() * Math.PI * 2); // each turned its own way, so the shine doesn't look stamped
-    m.position.set(x, y + 0.01, z);
-    scene.add(m);
+    const geo = new THREE.PlaneGeometry(s, s)
+        .rotateZ(rnd() * Math.PI * 2) // each turned its own way, so the shine doesn't look stamped
+        .rotateX(-Math.PI / 2)
+        .translate(x, 0, z),
+      pos = geo.getAttribute('position');
+    // each corner on the floor, which slopes (some 8 %): a level pool would float at its downhill edge
+    for (let i = 0; i < pos.count; i++) pos.setY(i, floorLevel(ws, pos.getX(i), pos.getZ(i)) + OIL_FLOAT_M);
+    pieces.push(geo);
     return true;
   };
   for (let placed = 0, tries = 0; placed < 4 && tries < 80; tries++)
@@ -506,55 +510,47 @@ function oilStains(scene: THREE.Scene, ws: Workshop) {
       d = Math.sqrt(rnd()) * LIFT_RING_M * 0.7;
     pool(ws.bay.x + Math.cos(a) * d, ws.bay.z + Math.sin(a) * d, 1.2 + rnd() * 1.0);
   }
+  if (!pieces.length) return;
+  const pools = new THREE.Mesh(mergeGeometries(pieces), mat);
+  // drawn before the other see-through things: under the lift's ring, which they cross, whichever is nearer the camera
+  pools.renderOrder = -1;
+  scene.add(pools);
 }
 
 // a neon sign over the workshop's door, its tubes pink. By day it is dim; at night it lights, spills pink on the ground before the door,
 // and now and then a tube buzzes (not for players who asked for less motion). The returned function sets it from the night (0–1), the
 // time (s) and whether to hold it steady.
 function neonSign(scene: THREE.Scene, ws: Workshop, heightAt: SkrotenMeshDeps['heightAt']) {
-  const cv = document.createElement('canvas'),
-    c = cv.getContext('2d')!;
-  cv.width = NEON_PX.w;
-  cv.height = NEON_PX.h;
-  const cx = NEON_PX.w / 2,
-    cy = NEON_PX.h / 2;
-  // a faint haze on the wall round the letters, an ellipse that fades out inside the canvas, so the sign's edges never show
-  const haze = c.createRadialGradient(0, 0, 0, 0, 0, cx);
-  haze.addColorStop(0, 'rgba(255,95,162,0.22)');
-  haze.addColorStop(1, 'rgba(255,95,162,0)');
-  c.save();
-  c.translate(cx, cy);
-  c.scale(1, cy / cx);
-  c.fillStyle = haze;
-  c.fillRect(-cx, -cx, NEON_PX.w, NEON_PX.w);
-  c.restore();
-  // the letters as bent tubes: the glyphs' outlines stroked round, first wide and blurred for the glow, then thin and pale for the tube
-  c.font = '600 84px "Arial Rounded MT Bold", "Varela Round", "Nunito", sans-serif';
-  c.textAlign = 'center';
-  c.textBaseline = 'middle';
-  c.lineJoin = c.lineCap = 'round';
-  c.shadowColor = '#ff5fa2';
-  c.strokeStyle = 'rgba(255,95,162,0.8)';
-  c.shadowBlur = 40;
-  c.lineWidth = 9;
-  c.strokeText('VERKSTAN', cx, cy + 2);
-  c.shadowBlur = 14;
-  c.lineWidth = 5; // thick enough to stay letters, not a pink smear, from across the yard
-  c.strokeStyle = '#ffe2f0';
-  c.strokeText('VERKSTAN', cx, cy + 2);
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }),
-    { doorWall: w, doorFrom, doorTo } = ws,
+  const { doorWall: w, doorFrom, doorTo } = ws,
     mid = (doorFrom + doorTo) / 2,
     x = w.x0 + w.ux * mid,
     z = w.z0 + w.uz * mid,
     y = floorLevel(ws, x, z) + WORKSHOP_DOOR.h + 0.7,
-    sign = new THREE.Mesh(new THREE.PlaneGeometry(NEON_PX.w * NEON_M_PER_PX, NEON_PX.h * NEON_M_PER_PX), mat);
+    plane = new THREE.PlaneGeometry(NEON_PX.w * NEON_M_PER_PX, NEON_PX.h * NEON_M_PER_PX),
+    // the tubes, pale glass by day: drawn as usual
+    tubes = new THREE.MeshBasicMaterial({
+      map: neonTexture(false),
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+    // the glow round them and the haze on the wall: added light, so by day (black) it adds nothing rather than darkening the steel
+    glow = new THREE.MeshBasicMaterial({
+      map: neonTexture(true),
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    }),
+    sign = new THREE.Mesh(plane, tubes),
+    halo = new THREE.Mesh(plane, glow);
   const off = HALL_WALL_M / 2 + 0.02; // just off the steel's outer face
   sign.position.set(x + w.nx * off, y, z + w.nz * off); // facing out to the yard
   sign.lookAt(sign.position.x + w.nx, y, sign.position.z + w.nz);
-  scene.add(sign);
+  halo.position.copy(sign.position);
+  halo.quaternion.copy(sign.quaternion);
+  halo.renderOrder = 1; // over the tubes
+  scene.add(sign, halo);
   // the spill on the ground before the door, lit only at night: a grid laid on the ramp and the ground beyond it, as the ramp is built
   const spillGeo = new THREE.PlaneGeometry(1, 1, 6, 4),
     pos = spillGeo.attributes.position!,
@@ -586,9 +582,48 @@ function neonSign(scene: THREE.Scene, ws: Workshop, heightAt: SkrotenMeshDeps['h
   const spillMat = spill.material;
   return (night: number, t: number, steady: boolean) => {
     const buzz = !steady && night > 0.5 && Math.sin(t * 17) * Math.sin(t * 5.3) > 0.85 ? 0.35 : 1;
-    mat.color.setScalar((0.2 + 0.8 * night) * buzz);
+    tubes.color.setScalar(NEON_UNLIT + (1 - NEON_UNLIT) * night * buzz);
+    glow.color.setScalar(night * buzz);
     spillMat.color.setScalar(night * buzz);
   };
+}
+
+// the sign's canvas: either its pale tubes (the glyphs' outlines stroked round, so the letters read as bent tubes), or the glow round
+// them with a faint haze on the wall, an ellipse that fades out inside the canvas, so the sign's edges never show
+function neonTexture(glow: boolean) {
+  const cv = document.createElement('canvas'),
+    c = cv.getContext('2d')!;
+  cv.width = NEON_PX.w;
+  cv.height = NEON_PX.h;
+  const cx = NEON_PX.w / 2,
+    cy = NEON_PX.h / 2;
+  c.font = '600 84px "Arial Rounded MT Bold", "Varela Round", "Nunito", sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.lineJoin = c.lineCap = 'round';
+  if (glow) {
+    const haze = c.createRadialGradient(0, 0, 0, 0, 0, cx);
+    haze.addColorStop(0, 'rgba(255,95,162,0.22)');
+    haze.addColorStop(1, 'rgba(255,95,162,0)');
+    c.save();
+    c.translate(cx, cy);
+    c.scale(1, cy / cx);
+    c.fillStyle = haze;
+    c.fillRect(-cx, -cx, NEON_PX.w, NEON_PX.w);
+    c.restore();
+    c.shadowColor = '#ff5fa2';
+    c.strokeStyle = 'rgba(255,95,162,0.8)';
+    c.shadowBlur = 40;
+    c.lineWidth = 9;
+    c.strokeText('VERKSTAN', cx, cy + 2);
+    c.shadowBlur = 14;
+  }
+  c.lineWidth = 5; // thick enough to stay letters, not a pink smear, from across the yard
+  c.strokeStyle = '#ffe2f0';
+  c.strokeText('VERKSTAN', cx, cy + 2);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 // the neon's pink on the ground: brightest at the wall, fading out into the yard and to the sides
