@@ -721,6 +721,7 @@ const LIBRARY = [
     category: Category.PEOPLE,
     family: 'Skroten',
     status: Status.DRAFT,
+    source: 'src/game/cast/plat-pelle.ts',
     note: 'A belly, crossed arms, boots and his own price card in his cap band (skroten-model.ts)',
   },
   ...[SkrotenId.BULTEN_NOW, SkrotenId.BULTEN].map(id => ({
@@ -729,6 +730,7 @@ const LIBRARY = [
     category: Category.ANIMALS,
     family: 'Skroten',
     status: id === SkrotenId.BULTEN ? Status.DRAFT : Status.IN_GAME,
+    source: id === SkrotenId.BULTEN ? 'docs/plans/npc-drafts/skroten-model.ts' : 'src/game/yard-dog.ts',
     note:
       id === SkrotenId.BULTEN
         ? 'Shorter legs, a bigger head and nose, his red collar showing and a brass nut for a tag'

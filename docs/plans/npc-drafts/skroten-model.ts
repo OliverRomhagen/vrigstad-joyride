@@ -6,6 +6,7 @@
 // Nothing here is in the game yet.
 // Facing +z, feet at y = 0, metres, as every draft here; the game's own face −z, so they're turned.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BoxPart } from '../../../src/game/box-part';
 import { mirrored, refined } from '../../../src/game/cast/body';
 import { GREY_BEARD, PELLE_RED, PLAT_PELLE } from '../../../src/game/cast/plat-pelle';
@@ -69,15 +70,29 @@ function bultenParts(): BoxPart[] {
 
 const TAIL_UP_RAD = 0.5; // held up calm, as render/yard-dog-mesh.ts draws him
 
-// a dog with his tail up on its pivot; `finished` refines and grimes him as the cast's builder does a person
+// a dog with his tail up on its pivot, which the game turns to wag; `finished` refines and grimes him as the cast's
+// builder does a person. He is grimed whole, his tail where it sits, so the mud line and side shade go by the dog's
+// heights, not the tail's own, and the colours are then copied back to the body and the tail.
 function dog(parts: BoxPart[], tailY: number, finished = false): THREE.Group {
-  const geo = (p: BoxPart[]) => {
-    const g = boxGeo(finished ? p.map(refined) : p);
-    if (finished) paintGrime(g, BULTEN_GRIME, 6);
-    return g;
-  };
-  const body = new THREE.Mesh(geo(parts), paintMat),
-    tail = new THREE.Mesh(geo(dogTailParts()), paintMat);
+  const shape = (p: BoxPart[]) => boxGeo(finished ? p.map(refined) : p),
+    bodyGeo = shape(parts),
+    tailGeo = shape(dogTailParts()),
+    tailPose = new THREE.Matrix4().compose(
+      new THREE.Vector3(0, tailY, DOG_TAIL_AT.z),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(-TAIL_UP_RAD, 0, 0)),
+      new THREE.Vector3(1, 1, 1),
+    );
+  if (finished) {
+    const whole = mergeGeometries([bodyGeo, tailGeo.clone().applyMatrix4(tailPose)]),
+      painted = whole.attributes.color.array,
+      split = bodyGeo.attributes.color.array.length;
+    paintGrime(whole, BULTEN_GRIME, SkrotenId.BULTEN.length); // the seed as castMesh picks it, by the id
+    bodyGeo.attributes.color.array.set(painted.subarray(0, split));
+    tailGeo.attributes.color.array.set(painted.subarray(split));
+    whole.dispose();
+  }
+  const body = new THREE.Mesh(bodyGeo, paintMat),
+    tail = new THREE.Mesh(tailGeo, paintMat);
   tail.position.set(0, tailY, DOG_TAIL_AT.z);
   tail.rotation.x = -TAIL_UP_RAD;
   body.add(tail);
