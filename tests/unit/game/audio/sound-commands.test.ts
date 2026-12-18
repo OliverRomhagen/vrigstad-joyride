@@ -70,6 +70,7 @@ describe('sound command', () => {
       throttle: 0.5,
       overrun: 0.5,
       boost: 0.5,
+      kick: 0,
       speed: 0.5,
       starter: 0,
       damage: 0.5,
@@ -82,6 +83,10 @@ describe('sound command', () => {
       grass: 0,
       impact: 0.5,
       wheel: 0.5,
+      // and a place half around you, at a middling hour and wind
+      presence: 0.5,
+      chorus: 0.5,
+      wind: 0.5,
     });
     vi.advanceTimersByTime(2900);
     expect(played[1].stopped).toBe(false);

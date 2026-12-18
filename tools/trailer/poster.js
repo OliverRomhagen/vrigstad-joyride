@@ -32,7 +32,7 @@ const { open, modelsReady, ROOT } = require('./rig');
       <div class="top"><small>Småland, Sweden · 57.3555° N</small><b>Nothing ever<br>happens here</b></div>
       <div class="bot"><h1>Vrigstad <span>Joyride</span></h1><div class="rule"></div>
         <div class="facts">881 buildings<i>·</i>Every real street<i>·</i>One borrowed Volvo 240</div>
-        <div class="play">Play it free in your browser &nbsp;—&nbsp; <u>oliverromhagen.github.io/vrigstad-joyride</u></div>
+        <div class="play">Play it free in your browser &nbsp;—&nbsp; <u>vrigstad-joyride.se/play/</u></div>
         <div class="fine">Map data © OpenStreetMap contributors. Elevation: Mapzen terrain tiles.</div></div>`;
     document.getElementById('stage').appendChild(po);
     __step(1); });

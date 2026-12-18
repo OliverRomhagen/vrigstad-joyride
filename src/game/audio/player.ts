@@ -91,6 +91,7 @@ export class SoundPlayer {
   // which resume is the latest: an earlier one that settles late doesn't close a later one's window
   private resumes = 0;
   private nextId = 1;
+  private offs = 0;
   private startedCount = 0;
   private readonly playing = new Map<number, { slot: VoiceSlot; voice: Voice | BuiltVoice }>();
   private readonly lastStartedBySound = new Map<string, number>();
@@ -112,6 +113,7 @@ export class SoundPlayer {
       // switched on in the pause menu, which is a click: the context can be made or woken here
       if (this.unlocked) this.unlock();
     } else {
+      this.offs++;
       this.cutAll();
       this.lastStartedBySound.clear(); // the clock is about to stand still, and a cooldown would outlast the silence
       // asleep only once the cut voices have faded: put to sleep mid-fade, their last moment would sound as it wakes
@@ -296,7 +298,8 @@ export class SoundPlayer {
 
   /**
    * Changes one choice in every playing voice of a sound (an oscillator's wave, a filter's type). True when a voice
-   * took it at once; false when none is playing, or the choice is only read as a sound starts (a noise's colour).
+   * took it at once; false when none is playing, the choice is only read as a sound starts (a noise's colour), or it
+   * isn't heard at all (the wave of an oscillator that plays a firing pattern instead).
    */
   setChoice(id: string, module: string, field: string, value: string): boolean {
     let heard = false;
@@ -314,6 +317,25 @@ export class SoundPlayer {
     for (const { slot, voice } of this.playing.values())
       if (slot.sound === id && voice instanceof Voice && voice.setLevel(db, glideS)) heard = true;
     return heard;
+  }
+
+  /**
+   * Whether a voice is free: a sound that should never take another's voice, such as the place's beds, which would
+   * otherwise take each other's in turn as they ask again, starts only then.
+   */
+  get hasRoom(): boolean {
+    return this.playing.size < this.deps.budget;
+  }
+
+  /** How many times sound has been switched off: a voice cut by that, rather than taken, may come back at once. */
+  get timesSwitchedOff(): number {
+    return this.offs;
+  }
+
+  /** Whether a voice of sound `id` plays now, fading out or not: a place's bed waits while the console auditions it. */
+  isPlaying(id: string): boolean {
+    for (const { slot } of this.playing.values()) if (slot.sound === id) return true;
+    return false;
   }
 
   /** For the test hook: the context's state, the voices playing now, and how many sounds have started. */

@@ -49,6 +49,11 @@ function fakeNode(kind: string, context: { currentTime: number }) {
     oversample: '',
     buffer: null as unknown,
     curve: null as Float32Array | null,
+    /** an oscillator's custom wave (setPeriodicWave) */
+    periodicWave: null as unknown,
+    setPeriodicWave(wave: unknown) {
+      node.periodicWave = wave;
+    },
     frequency: fakeParam(),
     detune: fakeParam(),
     gain: fakeParam(),
@@ -108,6 +113,7 @@ export function fakeContext() {
     createWaveShaper: make('shaper'),
     createStereoPanner: make('panner'),
     createPanner: make('place'),
+    createPeriodicWave: (real: Float32Array, imag: Float32Array) => ({ real, imag }),
     /** the ears */
     listener: {
       positionX: fakeParam(),

@@ -14,6 +14,7 @@ import {
   GLASS_PREFIX,
   isPaintedPanel,
   STAND_IN_FLAG,
+  STEERING_NODE,
   type VehicleId,
   type VehicleLamps,
   vehicleDefinition,
@@ -22,7 +23,11 @@ import {
 
 type Car = { mesh: THREE.Object3D; x: number; z: number; h: number; saleKr?: number; flat?: number }; // flat: the burst tyre, as on the sim's Car
 type Definition = NonNullable<ReturnType<typeof vehicleDefinition>>;
-type Wheel = { pivot: THREE.Group; spin: THREE.Group; front: boolean; radius: number; y: number }; // y: the pivot's height with the tyre whole
+// y: the pivot's height with the tyre whole; steered: inside the model's steering node, which turns it
+type Wheel = { pivot: THREE.Group; spin: THREE.Group; front: boolean; radius: number; y: number; steered: boolean };
+/** A model's steering node (STEERING_NODE), how it sits straight ahead, and the axis it turns about, in its own frame. */
+type Steering = { node: THREE.Object3D; rest: THREE.Quaternion; axis: THREE.Vector3 };
+const _turn = new THREE.Quaternion();
 type LampGroup = keyof VehicleLamps;
 /** How a lamp looks: its model's own material, or lit dimly (dipped headlights, rear position lights) or fully. */
 const LampLook = { OFF: 'off', RUN: 'run', FULL: 'full' } as const;
@@ -79,6 +84,8 @@ type View = {
   color?: string;
   decal: Decal | null; // Plåt-Pelle's decal, and its meshes on the loaded model's body
   decals: THREE.Mesh[];
+  steering?: Steering;
+  steer: number; // rad the front wheels are turned, as last synced
 };
 const DETAIL_RANGE_M = 120,
   DETAIL_KEEP_M = 15, // a detailed car keeps its model until it is this much further away than the next candidate, so it doesn't pop back and forth
@@ -177,17 +184,19 @@ export class VehicleVisuals {
         root.updateMatrixWorld(true);
         const nodes = WHEEL_NODES.map(name => root.getObjectByName(name));
         if (nodes.some(n => !n) || !root.getObjectByName(BODY_NODE)) throw new Error('Missing body/wheel nodes');
+        const steer = root.getObjectByName(STEERING_NODE);
         for (let i = 0; i < nodes.length; i++) {
           const node = nodes[i]!,
             pivot = new THREE.Group(),
-            spin = new THREE.Group();
-          root.attach(node); // preserve the supported parent transforms, including scale
+            spin = new THREE.Group(),
+            holder = steer && node.parent === steer ? steer : root; // a front wheel in the fork turns with it
+          holder.attach(node); // preserve the supported parent transforms, including scale
           pivot.position.copy(node.position);
           node.removeFromParent();
           node.position.set(0, 0, 0);
           spin.add(node);
           pivot.add(spin);
-          root.add(pivot);
+          holder.add(pivot);
           const front = i < 2,
             def = view.definition;
           view.wheels.push({
@@ -196,7 +205,17 @@ export class VehicleVisuals {
             front,
             radius: front && 'frontRadius' in def ? def.frontRadius : def.radius,
             y: pivot.position.y,
+            steered: holder !== root,
           });
+        }
+        if (steer) {
+          const rake = THREE.MathUtils.degToRad('rakeDeg' in view.definition ? view.definition.rakeDeg : 0);
+          root.attach(steer);
+          view.steering = {
+            node: steer,
+            rest: steer.quaternion.clone(),
+            axis: new THREE.Vector3(0, Math.cos(rake), Math.sin(rake)), // up, leaning back towards +z
+          };
         }
         view.squashed = NO_FLAT; // the new wheels are whole: update squashes the flat one
         const body = root.getObjectByName(BODY_NODE)!,
@@ -363,6 +382,7 @@ export class VehicleVisuals {
       squashed: NO_FLAT,
       distance: 0,
       color,
+      steer: 0,
     };
     this.views.push(view);
     this.records.set(car, view);
@@ -386,8 +406,11 @@ export class VehicleVisuals {
         ? -Math.max(-0.6, Math.min(0.6, Math.atan((view.definition.wheelbase * dh) / advance)))
         : 0;
     if (distance < 20) view.travel += advance;
+    view.steer = steering;
+    const steer = view.steering;
+    if (steer) steer.node.quaternion.copy(steer.rest).multiply(_turn.setFromAxisAngle(steer.axis, steering));
     for (const w of view.wheels) {
-      w.pivot.rotation.y = w.front ? steering : 0;
+      w.pivot.rotation.y = w.front && !w.steered ? steering : 0;
       w.spin.rotation.x = -view.travel / w.radius;
     }
     view.x = at.x;
@@ -431,6 +454,11 @@ export class VehicleVisuals {
     const root = this.records.get(car)?.root;
     return root?.visible ? root : null;
   }
+  /** The model's steering node while the model shows, else null: a bike's fork and bars, which its rider holds. */
+  steeringOf(car: Car) {
+    const view = this.records.get(car);
+    return view?.root?.visible && view.steering ? view.steering.node : null;
+  }
   definition(car: Car) {
     return this.records.get(car)?.definition;
   }
@@ -442,7 +470,7 @@ export class VehicleVisuals {
           status: view.status,
           detailed: !!view.root?.visible,
           wheels: view.wheels.map(w => ({
-            steer: w.pivot.rotation.y,
+            steer: w.steered ? view.steer : w.pivot.rotation.y, // a wheel in the fork turns with it
             spin: w.spin.rotation.x,
           })),
           fallback: view.fallback.visible,
