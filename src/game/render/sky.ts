@@ -33,6 +33,8 @@ export interface SkyOptions {
   clouds: CloudConfig;
   /** dome radius (m); inside the camera's far plane */
   radius?: number;
+  /** whether the sky draws the night's stars and moon (?lab=real-time, #1677); without, the shader leaves them out */
+  night?: boolean;
 }
 
 /** The night sky's constants (#1677), as the GLSL and its TSL port (sky-node.ts) both read them. */
@@ -52,6 +54,7 @@ uniform vec3 top, hor, sunC, sunDir, camPos, moonDir, realSun;
 uniform vec2 wind, seed;
 uniform float evolve, threshold, softness, cluster, opacity, night;
 varying vec3 vDir;
+#if CLOUDS || NIGHT
 // hash3, vnoise, fbm and the field are src/world/clouds.ts's hash3, valueNoise, fbm and cloudField
 float hash3(vec3 p) {
   p = mod(p, 256.0);
@@ -64,6 +67,7 @@ float vnoise(vec3 x) {
   return mix(mix(mix(hash3(i), hash3(i + vec3(1, 0, 0)), u.x), mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), u.x), u.y),
              mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), u.x), mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), u.x), u.y), u.z);
 }
+#if NIGHT
 // The stars (#1677): a few in each thousand cells of a grid around the camera hold one, at a jittered point in it. Each
 // is drawn at least a pixel wide (px: a pixel's size in d) and dimmed to keep its light, so it doesn't shimmer.
 float stars(vec3 d, float px) {
@@ -95,6 +99,8 @@ vec4 moonDisc(vec3 d, float px) {
   vec3 colour = vec3(1.15, 1.12, 1.02) * maria * lit + vec3(0.06, 0.07, 0.09) * (1.0 - lit);
   return vec4(colour, edge);
 }
+#endif
+#endif
 #if CLOUDS
 float fbm(vec3 p, int octaves) {
   float s = 0.0, a = 0.5, n = 0.0;
@@ -117,10 +123,11 @@ float billow(vec3 p, int octaves) {
 #endif
 void main() {
   vec3 d = normalize(vDir);
-  float px = length(fwidth(d));
   vec3 c = mix(hor, top, pow(max(d.y, 0.0), 0.55));
   float s = max(dot(d, sunDir), 0.0);
   vec3 glow = sunC * (pow(s, 48.0) * 0.6 + pow(s, 6.0) * 0.12);
+#if NIGHT
+  float px = length(fwidth(d));
   // the moon covers the stars behind it; both fade into the haze at the horizon, and the clouds below cover both
   vec4 moon = dot(d, moonDir) > MOON_NEAR_COS ? moonDisc(d, px) : vec4(0.0);
   float above = smoothstep(0.0, 0.08, d.y);
@@ -128,6 +135,7 @@ void main() {
   // by day the moon brightens the blue a little; by night it's the brightest thing there
   vec3 m = moon.rgb * mix(0.4, 1.0, night);
   c = mix(c, mix(c + m * 0.6, max(c, m), night), moon.a * smoothstep(-0.02, 0.03, d.y));
+#endif
 #if CLOUDS
   if (d.y > 0.012) {
     float reach = (ALTITUDE - camPos.y) / (d.y + CURVE);
@@ -150,7 +158,10 @@ void main() {
       float shade = 0.45;
       #endif
       float thick = smoothstep(0.15, 0.9, eroded);
-      vec3 lit = mix(vec3(1.0, 0.975, 0.93), sunC, 0.55) * 1.06 * (1.0 - NIGHT_CLOUD_DIM * night);
+      vec3 lit = mix(vec3(1.0, 0.975, 0.93), sunC, 0.55) * 1.06;
+      #if NIGHT
+      lit *= 1.0 - NIGHT_CLOUD_DIM * night;
+      #endif
       vec3 under = mix(hor, top, 0.3) * vec3(0.8, 0.82, 0.88);
       // thin rims stay light and let the sky through; only the body of a cloud shades its far side and its belly
       vec3 cc = mix(lit, under, clamp((shade * 0.85 + thick * 0.4 - 0.15) * smoothstep(0.04, 0.45, eroded), 0.0, 1.0));
@@ -186,7 +197,7 @@ export class Sky {
   private shade = -1; // -1: not yet set; the first update starts it where it should be, with no fade-in
   private timeS = 0;
 
-  constructor({ top, horizon, sunColour, sunDir, clouds, radius = 3000 }: SkyOptions) {
+  constructor({ top, horizon, sunColour, sunDir, clouds, radius = 3000, night = false }: SkyOptions) {
     this.cfg = { ...clouds };
     this.seed = seedOffset(clouds.seed);
     this.sunDir = sunDir;
@@ -205,6 +216,7 @@ export class Sky {
         FADE: CLOUD_FADE_M.toFixed(1),
         CURVE: CLOUD_CURVE.toFixed(3),
         EROSION: EROSION.toFixed(3),
+        NIGHT: night ? 1 : 0,
         ...NIGHT_DEFINES,
       },
       uniforms: {

@@ -189,7 +189,7 @@ import { newGameState, newViewState } from './state';
 import { Trisslott, trisslottSeed } from './trisslott';
 import { HotPotato, POTATO_NAMES, registerPotatoTunables } from './hot-potato';
 import { PotatoPlayers } from './render/potato-players';
-import { CycleSetting, SunraysSetting, hourOf, makeClock, makePace, makeRealClock, makeSky, registerDayCommands, setToUtc, skyAt, START_H, stepClock } from './day-cycle';
+import { CycleSetting, SunraysSetting, gameMomentOf, hourOf, makeClock, makePace, makeRealClock, makeSky, registerDayCommands, setToUtc, skyAt, START_H, stepClock } from './day-cycle';
 import { DebugView } from './debug-view';
 import { MODES } from './built-in-macros';
 import { Macros } from './macros';
@@ -298,7 +298,7 @@ if (gpu?.backend === GpuBackend.WEBGPU) {
   r.onDeviceLost = info => { stopDrawing(info); showGraphicsLost(); noteDeviceLost(tabStore, Date.now()); document.addEventListener('visibilitychange', reloadInView); reloadInView(); };
 }
 setUpRenderer(renderer, drawPixelRatio);
-const { scene, camera, hemi, sun, skyDome } = buildStage(coarse, location.search);
+const { scene, camera, hemi, sun, skyDome } = buildStage(coarse, location.search, lab.on('real-time'));   // ?lab=real-time: a sky with stars and the moon
 const maxAnisotropy = gpu ? gpu.maxAnisotropy : renderer.capabilities.getMaxAnisotropy();
 
 // the Rapier car's drive, once its code has loaded (?lab=rapier-drive); roadLift is set below, once the ground is known
@@ -322,7 +322,6 @@ daylight.apply(sky);
 // The light follows once a frame, when a step moved it: at 60 steps a second the sun moves 0.1° a step at `time speed 20`, too little to see step
 let dayMoved = false;   // a step moved the clock since the light was last worked out
 function stepDay(dt: number) { if (game.started && stepClock(dayClock, dayPace, dt)) dayMoved = true; }
-const REAL_NIGHT_AS_SKIP = 0.5;   // a real clock's full night, to the ambience: the middle of the skip, when the birds are quiet
 const REAL_SYNC_MS = 1000;   // how often a real clock reads the computer's: the sun moves 0.004° a second
 let realSyncedAt = 0;
 function syncRealClock() { const now = Date.now(); if (dayPace.real && dayPace.running && now - realSyncedAt >= REAL_SYNC_MS) { realSyncedAt = now; setToUtc(dayClock, now); dayMoved = true; } }
@@ -1131,8 +1130,9 @@ loop.addFrameUpdate(() => wheelSound.update(game.inCar ? game.pcar : null, game.
 // the places around you: birds where the trees are, the lake lapping near it, the wind over open ground, heard from the
 // camera once the game has started, each as loud as how much of it is near (src/game/audio/ambience-sound.ts, #131)
 const surroundings = new Surroundings({ lakeAt: (x, z) => waterBodies.lakeAt(x, z), lakes: waterBodies.lakes, trees: allTreeSpots, buildings: buildings.footprints });   // lakes, not rivers: a river doesn't lap
-const ambienceClock = { get hour() { return dayClock.hour; }, get night() { return dayClock.real ? REAL_NIGHT_AS_SKIP * sky.night : dayClock.night; }, windMps: parseCloudConfig(new URLSearchParams(location.search), coarse).windSpeedMps };   // the wind the clouds drift on, ?wind=from°,m/s
-const ambienceSound = new AmbienceSound(sounds, surroundings, () => ambienceClock);
+const ambienceClock = { hour: 0, night: 0, windMps: parseCloudConfig(new URLSearchParams(location.search), coarse).windSpeedMps };   // the wind the clouds drift on, ?wind=from°,m/s
+// a real clock (?lab=real-time) reaches the birds as the game's own day and skip, so its dawn and dusk run smoothly
+const ambienceSound = new AmbienceSound(sounds, surroundings, () => gameMomentOf(dayClock, ambienceClock));
 loop.addFrameUpdate(() => { if (game.started) ambienceSound.update(camera.position.x, camera.position.z, !!places.inside, performance.now() / 1000); }, PerfSection.AUDIO);
 // your footsteps on foot, of what you step on, in time with your feet, and a thump as you land (src/game/audio/step-sound.ts, #1411)
 const stepSound = new StepSound(sounds, groundAt, surfaceUnder, inWater);

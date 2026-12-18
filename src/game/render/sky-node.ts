@@ -145,6 +145,7 @@ export function skyNodeMaterial(
   const def = (name: string) => Number(defines[name]);
   const hasClouds = def('CLOUDS') === 1,
     hasShade = def('SHADE') === 1,
+    hasNight = def('NIGHT') === 1,
     OCTAVES = def('OCTAVES'),
     ALTITUDE = def('ALTITUDE'),
     SCALE = def('SCALE'),
@@ -154,25 +155,28 @@ export function skyNodeMaterial(
 
   const colour = Fn(() => {
     const d = normalize(positionLocal).toVar();
-    // WGSL refuses a derivative inside a branch: taken here, before the clouds' If
-    const px: N = length(fwidth(d)).toVar();
     const c = mix(hor, top, pow(max(d.y, 0.0), 0.55)).toVar();
     const s = max(dot(d, sunDir), 0.0).toVar();
     const glow = sunC.mul(pow(s, 48.0).mul(0.6).add(pow(s, 6.0).mul(0.12))).toVar();
-    // the GLSL's branches as Ifs, so a sky with no night and no moon near (the lab off) skips the work
-    const moonA: N = float(0).toVar(),
-      moonRgb: N = vec3(0.0).toVar();
-    If(dot(d, moonDir).greaterThan(MOON_NEAR_COS), () => {
-      const moon = moonDisc(d, px, moonDir, realSun);
-      moonA.assign(moon.a);
-      moonRgb.assign(moon.rgb);
-    });
-    If(night.greaterThan(0.0), () => {
-      const above = smoothstep(0.0, 0.08, d.y);
-      c.addAssign(vec3(1.7, 1.75, 2.0).mul(stars(d, px)).mul(night).mul(above).mul(moonA.oneMinus()));
-    });
-    const m = moonRgb.mul(mix(0.4, 1.0, night));
-    c.assign(mix(c, mix(c.add(m.mul(0.6)), max(c, m), night), moonA.mul(smoothstep(-0.02, 0.03, d.y))));
+    // the GLSL's #if NIGHT: without the lab, the stars and the moon aren't built into the shader at all
+    if (hasNight) {
+      // WGSL refuses a derivative inside a branch: taken here, before the Ifs
+      const px: N = length(fwidth(d)).toVar();
+      // the GLSL's branches as Ifs, so a sky with no night and no moon near skips the work
+      const moonA: N = float(0).toVar(),
+        moonRgb: N = vec3(0.0).toVar();
+      If(dot(d, moonDir).greaterThan(MOON_NEAR_COS), () => {
+        const moon = moonDisc(d, px, moonDir, realSun);
+        moonA.assign(moon.a);
+        moonRgb.assign(moon.rgb);
+      });
+      If(night.greaterThan(0.0), () => {
+        const above = smoothstep(0.0, 0.08, d.y);
+        c.addAssign(vec3(1.7, 1.75, 2.0).mul(stars(d, px)).mul(night).mul(above).mul(moonA.oneMinus()));
+      });
+      const m = moonRgb.mul(mix(0.4, 1.0, night));
+      c.assign(mix(c, mix(c.add(m.mul(0.6)), max(c, m), night), moonA.mul(smoothstep(-0.02, 0.03, d.y))));
+    }
     if (hasClouds)
       If(d.y.greaterThan(0.012), () => {
         const reach = float(ALTITUDE).sub(camPos.y).div(d.y.add(CURVE)).toVar();
@@ -209,9 +213,8 @@ export function skyNodeMaterial(
               )
             : float(0.45);
           const thick = smoothstep(0.15, 0.9, eroded);
-          const lit = mix(vec3(1.0, 0.975, 0.93), sunC, 0.55)
-            .mul(1.06)
-            .mul(night.mul(NIGHT_CLOUD_DIM).oneMinus());
+          const day = mix(vec3(1.0, 0.975, 0.93), sunC, 0.55).mul(1.06);
+          const lit = hasNight ? day.mul(night.mul(NIGHT_CLOUD_DIM).oneMinus()) : day;
           const under = mix(hor, top, 0.3).mul(vec3(0.8, 0.82, 0.88));
           const cc = mix(
             lit,

@@ -19,7 +19,7 @@ export const LAB_EXPERIMENTS = [
   {
     id: 'real-time',
     name: 'Real time: Swedish time, with a real night, moon and stars',
-    cost: 'No download; the sky works out its stars and the moon on every pixel, a little more shader work by night and by day',
+    cost: 'No download; the sky works out its stars and the moon on every pixel, a little more shader work',
   },
   {
     id: 'rapier-drive',

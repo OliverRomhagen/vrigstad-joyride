@@ -5,6 +5,7 @@ import {
   DAWN_H,
   DAY_S,
   DUSK_H,
+  gameMomentOf,
   hourOf,
   hudMinute,
   makeClock,
@@ -23,6 +24,7 @@ import {
   tickClock,
 } from '#game/day-cycle';
 import { STEP_S } from '#game/sim/fixed-step';
+import { chorusAt } from '#game/sim/sounds/ambience';
 
 const blank = (): Sky => ({ ...makeSky(), sun: 0, light: 0 });
 const DT = 1 / 30;
@@ -295,6 +297,33 @@ describe('the real clock (#1677)', () => {
   const WINTER_EVENING = Date.UTC(2026, 11, 18, 19, 30);
   // 2026-07-15 10:00 UTC is 12:00, summer time
   const SUMMER_NOON = Date.UTC(2026, 6, 15, 10, 0);
+
+  it("reaches the birds as the game's day and skip, so they never jump at a real dawn or dusk", () => {
+    // a December day crowds the game's 14 hours into 7, so its dawn chorus rises about 0.03 a minute; a jump was 0.3 at once
+    const MAX_STEP_PER_MIN = 0.05;
+    for (const at of [WINTER_EVENING, SUMMER_NOON]) {
+      const c = makeRealClock(at, 0);
+      const m = { hour: 0, night: 0 };
+      let last = chorusAt(gameMomentOf(c, m).hour, m.night);
+      let sawNight = false,
+        lastNight = m.night;
+      for (let min = 1; min < 24 * 60; min++) {
+        c.hour = min / 60;
+        gameMomentOf(c, m);
+        const now = chorusAt(m.hour, m.night);
+        expect(Math.abs(now - last)).toBeLessThan(MAX_STEP_PER_MIN);
+        last = now;
+        // and the night's halves meet where the sun is lowest, which a summer night's clock midnight isn't
+        if (m.night > 0 && lastNight > 0) expect(Math.abs(m.night - lastNight)).toBeLessThan(0.02);
+        lastNight = m.night;
+        if (m.night > 0) sawNight = true;
+      }
+      expect(sawNight).toBe(true);
+    }
+    const skip = makeClock(DUSK_H);
+    skip.night = 0.3;
+    expect(gameMomentOf(skip, { hour: 0, night: 0 })).toEqual({ hour: DUSK_H, night: 0.3 });
+  });
 
   it('keeps Swedish winter and summer time, switching at 01:00 UTC on the last Sundays of March and October', () => {
     expect(swedishUtcOffsetH(WINTER_EVENING)).toBe(1);

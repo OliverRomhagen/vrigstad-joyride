@@ -285,6 +285,79 @@ function realSky(c: DayClock, real: RealDate, out: Sky): Sky {
   return out;
 }
 
+/** A moment on the game's own day: the hour between DAWN_H and DUSK_H by day, or how far through the night's skip. */
+export interface GameMoment {
+  hour: number;
+  night: number;
+}
+
+// A real date's sunrise and sunset, as the hours the sun crosses NIGHT_FROM_DEG, where the real night starts and ends.
+// At Vrigstad's latitude the sun crosses it twice every day of the year. Worked out once a date, not every frame.
+const EDGE_SCAN_H = 0.25,
+  EDGE_HALVINGS = 20; // about 0.1 s apart from a quarter of an hour
+const _edge: SunPosition = { x: 0, y: 1, z: 0, elevationDeg: 90 };
+const edges = { year: 0, day: 0, utcOffsetH: 0, rise: DAWN_H, set: DUSK_H, lowest: 0, deepest: 1 };
+const nightAt = (real: RealDate, hour: number) =>
+  smoothstep(NIGHT_FROM_DEG, NIGHT_FULL_DEG, sunAt(real.day, hour, _edge, real.utcOffsetH).elevationDeg);
+const isDay = (real: RealDate, hour: number) =>
+  sunAt(real.day, hour, _edge, real.utcOffsetH).elevationDeg >= NIGHT_FROM_DEG;
+/** the hour between `a` and `b` where isDay turns, when it differs at the two */
+function turnBetween(real: RealDate, a: number, b: number) {
+  const atA = isDay(real, a);
+  for (let i = 0; i < EDGE_HALVINGS; i++) {
+    const m = (a + b) / 2;
+    if (isDay(real, m) === atA) a = m;
+    else b = m;
+  }
+  return (a + b) / 2;
+}
+function dayEdgesOf(real: RealDate) {
+  if (edges.year === real.year && edges.day === real.day && edges.utcOffsetH === real.utcOffsetH) return edges;
+  let noonH = 12,
+    highest = -90;
+  for (let h = 0; h <= DAY_H; h += EDGE_SCAN_H) {
+    const e = sunAt(real.day, h, _edge, real.utcOffsetH).elevationDeg;
+    if (e > highest) [highest, noonH] = [e, h];
+  }
+  Object.assign(edges, {
+    year: real.year,
+    day: real.day,
+    utcOffsetH: real.utcOffsetH,
+    rise: isDay(real, 0) ? 0 : turnBetween(real, 0, noonH),
+    set: isDay(real, DAY_H) ? DAY_H : turnBetween(real, noonH, DAY_H),
+    lowest: (noonH + DAY_H / 2) % DAY_H, // the sun's lowest, where the evening's half of the night meets the morning's
+  });
+  // how deep the night gets, under 1 on a summer night that never gets fully dark
+  edges.deepest = nightAt(real, edges.lowest);
+  return edges;
+}
+
+/**
+ * The clock's moment on the game's own day, for what follows that day and its skip (the birds' chorus, ambience.ts).
+ * A real clock's sunrise to sunset is spread over DAWN_H–DUSK_H, and its night (the sky's `night`, 0 → 1 → 0) is
+ * run through the skip, scaled to the date's deepest: 0 → ½ in the evening, ½ → 1 in the morning, so a real dawn and dusk meet the day smoothly in
+ * every season. Writes into `out`.
+ */
+export function gameMomentOf<T extends GameMoment>(c: DayClock, out: T): T {
+  if (!c.real) {
+    out.hour = c.hour;
+    out.night = c.night;
+    return out;
+  }
+  const { rise, set, lowest, deepest } = dayEdgesOf(c.real);
+  const night = nightAt(c.real, c.hour);
+  if (night <= 0) {
+    out.hour = DAWN_H + clamp((c.hour - rise) / (set - rise), 0, 1) * (DUSK_H - DAWN_H);
+    out.night = 0;
+  } else {
+    out.hour = DUSK_H;
+    const sinceSet = (c.hour - set + DAY_H) % DAY_H;
+    const half = Math.min(1, night / deepest) / 2;
+    out.night = sinceSet < (lowest - set + DAY_H) % DAY_H ? half : 1 - half;
+  }
+  return out;
+}
+
 /** The light for the clock's current time. Writes into `out`. */
 export function skyAt(c: DayClock, out: Sky): Sky {
   if (c.real) return realSky(c, c.real, out);
@@ -331,8 +404,8 @@ export function hudMinute(c: DayClock): number {
 
 // ---------- the dev console's `time` (#575) ----------
 const NOON_H = 12;
-const NIGHT_MID = 0.5;
-const REAL_NIGHT_H = 23; // where `time night` puts a real clock: tonight, not the night just gone // halfway through the skip, where the light is dimmest
+const NIGHT_MID = 0.5; // halfway through the skip, where the light is dimmest
+const REAL_NIGHT_H = 23; // where `time night` puts a real clock: tonight, not the night just gone
 // the words `time` takes in place of an hour, and where each puts the clock
 const MOMENTS = { DAWN: 'dawn', NOON: 'noon', DUSK: 'dusk', NIGHT: 'night' } as const;
 type Moment = (typeof MOMENTS)[keyof typeof MOMENTS];
