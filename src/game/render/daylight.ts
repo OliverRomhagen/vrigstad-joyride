@@ -36,6 +36,7 @@ export interface DaylightTargets {
     sunC: { value: THREE.Color };
     moonDir: { value: THREE.Vector3 };
     realSun: { value: THREE.Vector3 };
+    glowDir: { value: THREE.Vector3 };
     night: { value: number };
   };
   fog: THREE.Color;
@@ -49,6 +50,8 @@ export interface DaylightTargets {
 export class Daylight {
   /** the sun's intensity for the time of day under a clear sky; the clouds' shade (sky.ts) multiplies it, so the camera rig sets sun.intensity */
   sunIntensity = SUN_I * LEGACY_LIGHT;
+  /** how much of the sun's sparkle the water keeps: the sun's, fading with its glow as it sets, then the moon's light */
+  glint = 1;
   constructor(private readonly targets: DaylightTargets) {}
 
   apply(sky: Sky) {
@@ -56,6 +59,8 @@ export class Daylight {
     sunDir.set(sky.x, sky.y, sky.z);
     // by night the light that casts the shadows is the moon's (day-cycle.ts aims it); sky.sun is then 0
     this.sunIntensity = SUN_I * LEGACY_LIGHT * (sky.sun + MOON_I * sky.moon);
+    // both are 0 at the switch (day-cycle.ts), so the glints don't jump from the sun to the moon
+    this.glint = sky.sun > 0 ? sky.glow : MOON_I * sky.moon;
     sun.color.copy(SUN_DAY).lerp(SUN_LOW, sky.warm).lerp(MOON, sky.night);
     hemi.intensity = HEMI_I * LEGACY_LIGHT * sky.light;
     hemi.color
@@ -64,6 +69,9 @@ export class Daylight {
       .lerp(HEMI_NIGHT, sky.night);
     dome.moonDir.value.set(sky.moonDir.x, sky.moonDir.y, sky.moonDir.z);
     dome.realSun.value.set(sky.sunDir.x, sky.sunDir.y, sky.sunDir.z);
+    // the glow is round the light: the sun as the shadows have it, or the moon where it really is, unheld
+    if (sky.sun > 0) dome.glowDir.value.set(sky.x, sky.y, sky.z);
+    else dome.glowDir.value.set(sky.moonDir.x, sky.moonDir.y, sky.moonDir.z);
     dome.night.value = sky.night;
     const dim = 1 - SKY_DIM * (1 - sky.light);
     dome.top.value

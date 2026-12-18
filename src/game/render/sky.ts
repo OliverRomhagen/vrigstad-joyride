@@ -39,10 +39,12 @@ export interface SkyOptions {
 
 /** The night sky's constants (#1677), as the GLSL and its TSL port (sky-node.ts) both read them. */
 export const NIGHT_DEFINES = {
-  STAR_CELLS: (180).toFixed(1), // grid cells per unit of view direction: about 0.3° each
-  STAR_SHARE: (0.993).toFixed(4), // the cells without a star: about 2000 over the whole sky
+  STAR_CELLS: (120).toFixed(1), // grid cells per unit of view direction: about 0.5° each
+  STAR_SHARE: (0.9878).toFixed(4), // the cells without a star, nearest an axis: about 2000 over the whole sky, of the 42% that keep one clear of the edges
+  STAR_SPREAD: (0.8).toFixed(2), // how many more cells get a star furthest from an axis, where fewer keep one clear of the edges
   STAR_RADIUS: (0.0006).toFixed(5), // a star's true size, in units of view direction; drawn at a pixel at least
-  STAR_MARGIN: (0.3 / 180).toFixed(5), // a star's point is at least this far inside its cell
+  STAR_EDGE: (0.3).toFixed(2), // how far inside its cell a star's point must be, in cells: what it may be drawn as wide as
+  STAR_MARGIN: (0.3 / 120).toFixed(5), // STAR_EDGE in units of view direction: a pixel's radius down to about 330 px tall
   MOON_RADIUS: (0.011).toFixed(4), // about 0.63°, a little over twice the real moon's, so its phase reads
   MOON_NEAR_COS: Math.cos(0.011 * 1.5).toFixed(6), // pixels this close to the moon's direction work out its disc
   NIGHT_CLOUD_DIM: (0.88).toFixed(2), // how much of a cloud's light is gone in the night
@@ -50,7 +52,7 @@ export const NIGHT_DEFINES = {
 
 const glsl = String.raw;
 const FRAGMENT = glsl`
-uniform vec3 top, hor, sunC, sunDir, camPos, moonDir, realSun;
+uniform vec3 top, hor, sunC, sunDir, camPos, moonDir, realSun, glowDir;
 uniform vec2 wind, seed;
 uniform float evolve, threshold, softness, cluster, opacity, night;
 varying vec3 vDir;
@@ -72,15 +74,23 @@ float vnoise(vec3 x) {
 // is drawn at least a pixel wide (px: a pixel's size in d) and dimmed to keep its light, so it doesn't shimmer.
 float stars(vec3 d, float px) {
   vec3 g = floor(d * STAR_CELLS);
+  // the further a cell lies from an axis, the fewer keep a star clear of their edges (below): more of them get one,
+  // so the stars spread evenly over the sky, not thicker overhead and at north, east, south and west
+  vec3 axis = abs(normalize(g + 0.5));
+  float off = sqrt(max(1.0 - max(axis.x, max(axis.y, axis.z)), 0.0) / (1.0 - 0.57735));
+  float share = 1.0 - (1.0 - STAR_SHARE) * (1.0 + STAR_SPREAD * off);
   float h = hash3(g + 71.0);
-  if (h < STAR_SHARE) return 0.0;
+  if (h < share) return 0.0;
   vec3 p = normalize((g + 0.3 + 0.4 * vec3(hash3(g + 13.0), hash3(g + 29.0), hash3(g + 47.0))) / STAR_CELLS);
-  // a star whose point leaves its cell on the sphere would be cut in half: it isn't one
-  if (any(notEqual(floor(p * STAR_CELLS), g))) return 0.0;
-  // no wider than the margin to its cell's edge, past which the next cell draws nothing of it
+  // a star drawn past its cell's edge would be cut there, as the next cell draws nothing of it: one whose point leaves
+  // its cell on the sphere, or comes nearer an edge than STAR_EDGE, isn't one. Its disc spreads along an axis by how
+  // far that axis lies across the view, so along the axis the view looks down it needs no room at all
+  vec3 cp = p * STAR_CELLS, f = fract(cp);
+  if (any(notEqual(floor(cp), g)) || any(lessThan(min(f, 1.0 - f), STAR_EDGE * sqrt(max(1.0 - p * p, 0.0))))) return 0.0;
+  // no wider than the margin to its cell's edge
   float r = min(max(STAR_RADIUS, px * 0.75), STAR_MARGIN);
   float k = 1.0 - smoothstep(0.0, r, length(d - p));
-  float bright = pow((h - STAR_SHARE) / (1.0 - STAR_SHARE), 2.5) * 0.9 + 0.1;
+  float bright = pow((h - share) / (1.0 - share), 2.5) * 0.9 + 0.1;
   return k * bright * (STAR_RADIUS * STAR_RADIUS) / (r * r);
 }
 // The moon's disc, lit on the side that faces the sun, so its phase follows from where the two stand. rgb: its colour
@@ -124,7 +134,12 @@ float billow(vec3 p, int octaves) {
 void main() {
   vec3 d = normalize(vDir);
   vec3 c = mix(hor, top, pow(max(d.y, 0.0), 0.55));
+#if NIGHT
+  // round the moon where it really stands: sunDir is held at least 6° up for the shadows
+  float s = max(dot(d, glowDir), 0.0);
+#else
   float s = max(dot(d, sunDir), 0.0);
+#endif
   vec3 glow = sunC * (pow(s, 48.0) * 0.6 + pow(s, 6.0) * 0.12);
 #if NIGHT
   float px = length(fwidth(d));
@@ -135,6 +150,8 @@ void main() {
   // by day the moon brightens the blue a little; by night it's the brightest thing there
   vec3 m = moon.rgb * mix(0.4, 1.0, night);
   c = mix(c, mix(c + m * 0.6, max(c, m), night), moon.a * smoothstep(-0.02, 0.03, d.y));
+  // the glow lies round the disc, not over it, or the moon's dark side reads grey and its phase is lost
+  glow *= 1.0 - moon.a * 0.9 * night;
 #endif
 #if CLOUDS
   if (d.y > 0.012) {
@@ -234,6 +251,7 @@ export class Sky {
         opacity: { value: preset.opacity },
         moonDir: { value: new THREE.Vector3(0, -1, 0) },
         realSun: { value: new THREE.Vector3(0, 1, 0) },
+        glowDir: { value: new THREE.Vector3(0, 1, 0) },
         night: { value: 0 },
       },
       vertexShader:

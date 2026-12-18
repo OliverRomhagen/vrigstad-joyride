@@ -17,6 +17,7 @@ import {
   If,
   length,
   max,
+  min,
   mix,
   mod,
   normalize,
@@ -70,7 +71,9 @@ function octaves(p0: N, count: number, layer: (p: N) => N) {
 }
 const STAR_CELLS = Number(NIGHT_DEFINES.STAR_CELLS),
   STAR_SHARE = Number(NIGHT_DEFINES.STAR_SHARE),
+  STAR_SPREAD = Number(NIGHT_DEFINES.STAR_SPREAD),
   STAR_RADIUS = Number(NIGHT_DEFINES.STAR_RADIUS),
+  STAR_EDGE = Number(NIGHT_DEFINES.STAR_EDGE),
   STAR_MARGIN = Number(NIGHT_DEFINES.STAR_MARGIN),
   MOON_RADIUS = Number(NIGHT_DEFINES.MOON_RADIUS),
   MOON_NEAR_COS = Number(NIGHT_DEFINES.MOON_NEAR_COS),
@@ -79,20 +82,37 @@ const STAR_CELLS = Number(NIGHT_DEFINES.STAR_CELLS),
 // stars and moonDisc are sky.ts's GLSL functions of the same names; select in place of their early returns
 function stars(d: N, px: N): N {
   const g: N = floor(d.mul(STAR_CELLS)).toVar();
+  const axis: N = abs(normalize(g.add(0.5))).toVar();
+  const off = sqrt(max(max(axis.x, max(axis.y, axis.z)).oneMinus(), 0.0).div(1 - 1 / Math.sqrt(3)));
+  const share: N = float(1)
+    .sub(
+      off
+        .mul(STAR_SPREAD)
+        .add(1)
+        .mul(1 - STAR_SHARE),
+    )
+    .toVar();
   const h: N = hash3(g.add(71.0)).toVar();
   const jitter = vec3(hash3(g.add(13.0)), hash3(g.add(29.0)), hash3(g.add(47.0)));
   const p = normalize(g.add(0.3).add(jitter.mul(0.4)).div(STAR_CELLS));
   const r: N = max(float(STAR_RADIUS), px.mul(0.75)).min(STAR_MARGIN).toVar();
-  const leaves = length(floor(p.mul(STAR_CELLS)).sub(g)).greaterThan(0.5);
+  const cp: N = p.mul(STAR_CELLS).toVar();
+  const f: N = fract(cp).toVar();
+  const room: N = min(f, f.oneMinus())
+    .sub(sqrt(max(p.mul(p).oneMinus(), 0.0)).mul(STAR_EDGE))
+    .toVar();
+  const leaves = length(floor(cp).sub(g))
+    .greaterThan(0.5)
+    .or(min(room.x, min(room.y, room.z)).lessThan(0.0));
   const k = smoothstep(0.0, r, length(d.sub(p))).oneMinus();
-  const bright = pow(max(h.sub(STAR_SHARE), 0.0).div(1 - STAR_SHARE), 2.5)
+  const bright = pow(max(h.sub(share), 0.0).div(share.oneMinus()), 2.5)
     .mul(0.9)
     .add(0.1);
   const star = k
     .mul(bright)
     .mul(STAR_RADIUS * STAR_RADIUS)
     .div(r.mul(r));
-  return select(h.lessThan(STAR_SHARE).or(leaves), float(0), star);
+  return select(h.lessThan(share).or(leaves), float(0), star);
 }
 
 function moonDisc(d: N, px: N, moonDir: N, realSun: N): { rgb: N; a: N } {
@@ -141,6 +161,7 @@ export function skyNodeMaterial(
     opacity = u('opacity'),
     moonDir = u('moonDir'),
     realSun = u('realSun'),
+    glowDir = u('glowDir'),
     night = u('night');
   const def = (name: string) => Number(defines[name]);
   const hasClouds = def('CLOUDS') === 1,
@@ -156,7 +177,8 @@ export function skyNodeMaterial(
   const colour = Fn(() => {
     const d = normalize(positionLocal).toVar();
     const c = mix(hor, top, pow(max(d.y, 0.0), 0.55)).toVar();
-    const s = max(dot(d, sunDir), 0.0).toVar();
+    // the GLSL's #if NIGHT: by night the glow is round the moon where it really stands
+    const s = max(dot(d, hasNight ? glowDir : sunDir), 0.0).toVar();
     const glow = sunC.mul(pow(s, 48.0).mul(0.6).add(pow(s, 6.0).mul(0.12))).toVar();
     // the GLSL's #if NIGHT: without the lab, the stars and the moon aren't built into the shader at all
     if (hasNight) {
@@ -176,6 +198,7 @@ export function skyNodeMaterial(
       });
       const m = moonRgb.mul(mix(0.4, 1.0, night));
       c.assign(mix(c, mix(c.add(m.mul(0.6)), max(c, m), night), moonA.mul(smoothstep(-0.02, 0.03, d.y))));
+      glow.mulAssign(moonA.mul(night).mul(0.9).oneMinus());
     }
     if (hasClouds)
       If(d.y.greaterThan(0.012), () => {

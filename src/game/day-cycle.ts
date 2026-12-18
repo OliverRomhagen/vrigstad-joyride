@@ -251,7 +251,7 @@ const DAWN_SKY = skyFor(sunAt(SEASON_DAY, DAWN_H), DAWN_H, makeSky());
 // the stars come out. The moon then gives the direct light, by how much of it is lit and how high it stands.
 const NIGHT_FROM_DEG = -1,
   NIGHT_FULL_DEG = -12; // from sunset to nautical dusk, when the last of the glow in the sky is gone
-const NIGHT_LIGHT = 0.18; // what's left of the ambient light in the night, × midday's; the lamps carry the rest
+const NIGHT_LIGHT = 0.18; // what's left of the ambient light in the night, × the 0.6 of a sunken sun (0.108 × midday's); the lamps carry the rest
 const MOON_RISEN_DEG = -1,
   MOON_HIGH_DEG = 12; // the moonlight grows from the moon's rising to this height, as it clears the haze
 const MOON_LIGHT = 0.12; // ambient a high full moon adds back, × midday's
