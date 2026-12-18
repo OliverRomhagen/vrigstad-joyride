@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { STEP_S } from '#game/sim/fixed-step';
 import {
   POLICE_SNAP_MAX_R_M,
+  SNAP_MIN_MS,
   type SnappingCar,
   snapTreesAhead,
   speedAfterSnap,
@@ -30,8 +31,9 @@ describe('the speed to snap a trunk', () => {
     expect(speedToSnap(0.3, TREE_PUSH_KG.volvo) * 3.6).toBeCloseTo(43.5, 0); // a grown spruce
     expect(speedToSnap(0.45, TREE_PUSH_KG.volvo)).toBeGreaterThan(38 * 0.5); // the biggest: more than the Volvo makes off the road
     expect(speedToSnap(0.45, TREE_PUSH_KG.traktor)).toBeLessThan(11); // which the tractor pushes over within its top speed
-    expect(speedToSnap(0.15, TREE_PUSH_KG.traktor)).toBe(2.5); // but not at a crawl
-    expect(speedToSnap(0.15, TREE_PUSH_KG.crosser)).toBeGreaterThan(speedToSnap(0.15, TREE_PUSH_KG.volvo) * 5);
+    expect(speedToSnap(0.15, TREE_PUSH_KG.traktor)).toBe(SNAP_MIN_MS); // but not at a crawl
+    expect(speedToSnap(0.15, TREE_PUSH_KG.volvo) * 3.6).toBeCloseTo(15, 0); // nor does a car parking against a street tree
+    expect(speedToSnap(0.15, TREE_PUSH_KG.crosser)).toBeGreaterThan(speedToSnap(0.15, TREE_PUSH_KG.volvo) * 4);
   });
 });
 
@@ -48,7 +50,7 @@ describe('snapping trees', () => {
     expect(dz).toBeCloseTo(-1); // north, as the car goes
     expect(c.v).toBeCloseTo(speedAfterSnap(15, speedToSnap(0.15, TREE_PUSH_KG.volvo)));
     expect(lost).toBeCloseTo(15 - c.v);
-    expect(lost).toBeLessThan(0.5); // a birch costs a fast car next to nothing
+    expect(lost).toBeLessThan(1); // a birch costs a fast car little
   });
 
   it('leaves it standing when the car is too slow for it, it is a landmark, beside the car, or still far', () => {
@@ -73,6 +75,24 @@ describe('snapping trees', () => {
     const c = car(needed + 1);
     expect(snapTreesAhead(c, trunks, STEP_S, none)).toBe(1);
     expect(c.v).toBeCloseTo(Math.sqrt(2 * needed + 1));
+  });
+
+  it('stops at the first trunk in the way that it cannot snap, leaving the ones behind it standing', () => {
+    // a police car flat out at a spruce it can't snap, and a birch just behind it, both within reach this step
+    const birchOnly = new TreeTrunks([trunk(0, -3.4)]);
+    expect(snapTreesAhead(car(30, 'polis'), birchOnly, STEP_S, none, POLICE_SNAP_MAX_R_M)).toBe(1);
+    const trunks = new TreeTrunks([trunk(0, -2.8, 0.3), trunk(0, -3.4)]);
+    expect(snapTreesAhead(car(30, 'polis'), trunks, STEP_S, none, POLICE_SNAP_MAX_R_M)).toBe(0);
+    expect(trunks.isStanding(1)).toBe(true);
+    const landmark = new TreeTrunks([trunk(0, -2.8, 0.15, false), trunk(0, -3.4)]);
+    expect(snapTreesAhead(car(30), landmark, STEP_S, none)).toBe(0);
+    // one beside the car, out of its way, doesn't stop it reaching one ahead
+    const beside = new TreeTrunks([trunk(1.5, -2.8, 0.3), trunk(0, -3.4)]);
+    expect(snapTreesAhead(car(30, 'polis'), beside, STEP_S, none, POLICE_SNAP_MAX_R_M)).toBe(1);
+    // nor does one it passes within a few centimetres, inside the snapping margin but not touching
+    const grazed = new TreeTrunks([trunk(1.25, -2.8, 0.3), trunk(0, -3.4)]);
+    expect(snapTreesAhead(car(30, 'polis'), grazed, STEP_S, none, POLICE_SNAP_MAX_R_M)).toBe(1);
+    expect(grazed.isStanding(0)).toBe(true);
   });
 
   it('never costs a faster car more than a slower one', () => {
