@@ -167,6 +167,30 @@ onMount(() => {
   return () => cancelAnimationFrame(frame);
 });
 
+// keyboard focus goes into the map when it opens (its close button) and back to where it was when it closes (#1194)
+let closeButton: HTMLButtonElement | undefined = $state();
+onMount(() => {
+  const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  closeButton?.focus();
+  return () => before?.focus();
+});
+// Tab wraps inside the map, so it never reaches the HUD behind it
+function keepFocusInside(e: KeyboardEvent) {
+  if (e.key !== 'Tab') return;
+  const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button')];
+  const first = buttons[0],
+    last = buttons[buttons.length - 1];
+  if (!first || !last) return;
+  const here = document.activeElement;
+  if (e.shiftKey && (here === first || !buttons.includes(here as HTMLButtonElement))) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && (here === last || !buttons.includes(here as HTMLButtonElement))) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+
 // redraw when the view, the size or the canvas changes
 $effect(() => {
   void [cx, cz, fitScale, width, height, canvas, spot];
@@ -233,7 +257,14 @@ $effect(() => {
 });
 </script>
 
-<div class="map-overlay" role="dialog" aria-label="Map of Vrigstad">
+<div
+  class="map-overlay"
+  role="dialog"
+  aria-modal="true"
+  aria-label="Map of Vrigstad"
+  tabindex="-1"
+  onkeydown={keepFocusInside}
+>
   <div class="phone">
     <div class="screen" bind:clientWidth={width} bind:clientHeight={height}>
       <canvas
@@ -248,7 +279,9 @@ $effect(() => {
       ></canvas>
       <div class="header">
         <span>Map <b>Vrigstad</b></span>
-        <button type="button" onclick={onClose} aria-label="Close map ({MAP_KEY.LABEL})">{MAP_KEY.LABEL}</button>
+        <button type="button" bind:this={closeButton} onclick={onClose} aria-label="Close map ({MAP_KEY.LABEL})">
+          {MAP_KEY.LABEL}
+        </button>
       </div>
       <div class="tools">
         <button type="button" onclick={() => zoomBy(1.5)} aria-label="Zoom in">+</button>
