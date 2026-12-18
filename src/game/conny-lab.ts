@@ -1,5 +1,6 @@
 // ?lab=conny (#1527): you play Conny's moves, the raggare from Moheda's farts as thrust. Jump in the air boosts him, Jump
-// held there hovers, and Use (E) in the air slams him down. A gas meter shows under the hearts while it isn't full.
+// held there hovers, and Use (E) in the air slams him down. A gas meter shows under the hearts while it isn't full
+// and he's on foot.
 // The rules are sim/conny.ts; this wires them to the loop, E, the meter, the effects and what a slam scares.
 // The box person still plays him: his own body is a follow-up.
 import { HOP, type HopStep, type PlayerState } from './player';
@@ -48,6 +49,7 @@ export class ConnyLab {
   private readonly meter: HTMLElement;
   private readonly fill: HTMLElement;
   private meterShown = -1;
+  private meterHidden = true;
   private drawnS = -1;
   private readonly was = { x: 0, z: 0 };
 
@@ -103,13 +105,21 @@ export class ConnyLab {
     if (this.state.slamming && !this.g.busy) fx.aim(p.x, this.g.groundAt(p.x, p.z) + p.floor, p.z, CONNY.SLAM_R_M);
     else fx.aim(null);
     fx.update(dt);
-    const gas = this.state.gas;
+    const gas = this.state.gas,
+      // in a car his moves aren't stepped, so the meter would stand still under the hearts the whole drive: it hides
+      // while he's in a car or a house, where his moves are no use
+      hidden = gas >= 1 || this.g.busy;
     // drawn as it moves, and once more as it fills: a meter that fills slowly ends a step short of full otherwise
-    if (Math.abs(gas - this.meterShown) < METER_STEP && (gas < 1 || this.meterShown >= 1)) return;
+    if (
+      hidden === this.meterHidden &&
+      Math.abs(gas - this.meterShown) < METER_STEP &&
+      (gas < 1 || this.meterShown >= 1)
+    )
+      return;
     this.meterShown = gas;
-    const full = gas >= 1;
-    this.meter.classList.toggle('full', full);
-    this.meter.setAttribute('aria-hidden', String(full)); // a full meter is gone for a screen reader too
+    this.meterHidden = hidden;
+    this.meter.classList.toggle('full', hidden);
+    this.meter.setAttribute('aria-hidden', String(hidden)); // a hidden meter is gone for a screen reader too
     this.meter.setAttribute('aria-valuenow', String(Math.round(gas * 100)));
     this.fill.style.transform = `scaleX(${gas})`;
   }
