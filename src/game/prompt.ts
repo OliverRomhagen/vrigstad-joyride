@@ -92,7 +92,6 @@ export class ActionPrompt {
     if (html === this.shown) return;
     this.shown = html;
     pr.innerHTML = html;
-    pr.classList.toggle('with-who', html.includes('data-who')); // lifted above the joystick on touch, for the chip
   }
 
   update() {

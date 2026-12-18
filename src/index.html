@@ -101,10 +101,9 @@ body { isolation: isolate; }
 #prompt .who { touch-action: manipulation; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px;
   margin: -10px 8px -10px -10px; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--ink); font-size: 22px; opacity: .75; cursor: pointer; }
 #prompt .who:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-/* on touch, a prompt with the who chip sits above the joystick and the pad, clear of them stacked two by two as the
-   weapons lab has them: at the prompt's left end the chip would otherwise sit on the joystick. Other prompts stay
-   where they are (#947 is their overlap with the pad) */
-@media (pointer: coarse) { #prompt.with-who { bottom: calc(172px + env(safe-area-inset-bottom, 0px)); } }
+/* on touch, the prompt sits above the joystick and the pad, clear of them stacked two by two as the weapons lab has
+   them (#947): at the bottom the prompt would lie over the Fire button, and a who chip over the joystick */
+@media (pointer: coarse) { #prompt { bottom: calc(172px + env(safe-area-inset-bottom, 0px)); } }
 #prompt kbd, #kmenu kbd, #pets kbd, #menu kbd, .lab-weapon kbd, .bag kbd { display: inline-block; min-width: 22px; text-align: center; background: var(--ink); color: #161c1a; border-radius: 3px; padding: 0 5px; margin-right: 6px; font: 700 15px var(--display); }
 #kmenu { position: absolute; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); min-width: 230px; padding: 10px 12px 12px; pointer-events: auto;
   box-sizing: border-box; max-height: calc(100vh - 22px - 12px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px));
