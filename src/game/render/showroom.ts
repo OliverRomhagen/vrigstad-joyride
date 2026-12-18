@@ -3,7 +3,7 @@
 // layer 0, out of the picture, so the car stands alone. Dragging turns the car's model and the plate, not the car itself.
 import * as THREE from 'three';
 import { makeRnd } from '#world/random';
-import { SHOWROOM_LAYER } from './camera-rig';
+import { SHOWROOM_LAYER, SHOWROOM_SIDE } from './camera-rig';
 import { smokeTexture } from './puffs';
 
 const ROOM_R_M = 15, // takes in the camera, which stands 7 m off a Volvo 240 about 10 m off the tractor, and at most 11.2 m (camera-rig.ts)
@@ -14,7 +14,13 @@ const ROOM_R_M = 15, // takes in the camera, which stands 7 m off a Volvo 240 ab
   SMOKE_RATE = 12, // dust puffs a second while the plate spins fast
   SMOKE_LIFE_S = 1.1, // how long one hangs about (s)
   SMOKE_N = Math.ceil(SMOKE_RATE * SMOKE_LIFE_S * 1.2 * 1.2), // dust puffs in the pool: rate x longest life (1.2 x SMOKE_LIFE_S) x 1.2 spare
-  SPIN_DUST_RAD_S = 0.8; // a spin faster than this kicks dust off the tyres (rad/s)
+  SPIN_DUST_RAD_S = 0.8, // a spin faster than this kicks dust off the tyres (rad/s)
+  // where the props stand round the room, from the side across the car from the camera (rad; below 0 is left on screen)
+  TYRES_RAD = -0.55,
+  DRUM_RAD = -0.36,
+  SIGN_RAD = 0.12,
+  SIGN_R_M = 10.5, // stood off the wall: the camera looks down, so it sees little of the wall itself (m)
+  OIL_SPREAD_RAD = 0.9; // the oil pools lie this far either side of the far side, where the camera sees the floor
 let meshCount = 0; // meshes on the car, counted as they're put on the showroom's layer: a new one means measure it again
 // one function, not a closure a frame
 const enableShowroom = (o: THREE.Object3D) => {
@@ -88,6 +94,8 @@ export class Showroom {
   private puffsOwed = 0; // the fraction of a puff carried between frames
   private lastYaw = 0;
   private lastT = 0;
+  // the tyres, the drum, the sign and the oil: turned with the car, so they stand beyond it from the camera however the lift faces
+  private readonly dressing = new THREE.Group();
 
   constructor(g: ShowroomDeps) {
     this.g = g;
@@ -165,9 +173,10 @@ export class Showroom {
 
   /**
    * Every frame. `car` is the car mesh on the lift while the garage is open, else null; `yaw` the way its model faces (rad, as
-   * Car.h: 0 is north), so the plate turns with it.
+   * Car.h: 0 is north), so the plate turns with it; `facing` the way the car itself faces (rad, as Car.h), which the camera
+   * stands off (camera-rig.ts).
    */
-  update(car: THREE.Object3D | null, yaw: number) {
+  update(car: THREE.Object3D | null, yaw: number, facing: number) {
     const { scene, groundAt } = this.g;
     if (car !== this.car) {
       this.measuredMeshes = -1;
@@ -185,13 +194,17 @@ export class Showroom {
     const { x, z } = car.position;
     this.room.position.set(x, groundAt(x, z), z);
     this.plate.rotation.y = -yaw;
+    // the camera stands off the car at SHOWROOM_SIDE, so the side across the car from it lies a quarter turn on: the dressing's
+    // angle 0 goes there
+    this.dressing.rotation.y = Math.PI / 2 - facing - SHOWROOM_SIDE;
     this.spinDust(yaw);
   }
 
-  // the workshop round the room, out of the car's way: a stack of tyres and an oil drum by the wall, a sign on the wall across
-  // from them, and oil on the floor. Also the dust pool the spinning plate throws off.
+  // the workshop round the room, beyond the car from the camera (angle 0 in the dressing): a stack of tyres and an oil drum by
+  // the wall on the left, clear of the garage panel on the right of the screen, a sign leant up beyond the car, and oil on the floor. Also the dust pool the
+  // spinning plate throws off. An angle below 0 is left of the car on screen.
   private dress() {
-    const { room } = this,
+    const { room, dressing } = this,
       at = (r: number, a: number) => new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r);
     const tyre = new THREE.MeshStandardMaterial({ color: '#17171a', roughness: 0.9, fog: false }),
       hub = new THREE.MeshStandardMaterial({ color: '#4a4a4f', roughness: 0.8, fog: false }),
@@ -205,13 +218,13 @@ export class Showroom {
       h.position.y = t.position.y;
       stack.add(t, h);
     }
-    stack.position.copy(at(11.2, -2.3));
+    stack.position.copy(at(11.2, TYRES_RAD));
     const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.9, 20), drum);
     barrel.position.set(0, 0.45, 0);
-    barrel.position.add(at(10.6, -1.8));
-    room.add(stack, barrel);
+    barrel.position.add(at(10.6, DRUM_RAD));
+    dressing.add(stack, barrel);
 
-    // the sign on the wall, its face to the middle of the room
+    // the sign, not yet hung: stood on the floor and leant back a little, its face to the middle of the room
     const cv = document.createElement('canvas'),
       c = cv.getContext('2d')!;
     cv.width = 1024;
@@ -225,11 +238,15 @@ export class Showroom {
     c.fillText('SKROTEN · VERKSTAN', 512, 132, 980);
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(4, 1), new THREE.MeshBasicMaterial({ map: tex, fog: false })),
-      sp = at(ROOM_R_M - 0.2, 0.9);
-    sign.position.set(sp.x, 3.6, sp.z);
-    sign.lookAt(0, 3.6, 0);
-    room.add(sign);
+    const sign = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.4, 0.6),
+        new THREE.MeshBasicMaterial({ map: tex, fog: false }),
+      ),
+      sp = at(SIGN_R_M, SIGN_RAD);
+    sign.position.set(sp.x, 0.32, sp.z);
+    sign.lookAt(0, 0.32, 0);
+    sign.rotateX(-0.2); // leant back
+    dressing.add(sign);
 
     // oil pools on the floor between the wall and the plate
     const oil = new THREE.MeshBasicMaterial({
@@ -244,11 +261,12 @@ export class Showroom {
     for (let i = 0; i < 4; i++) {
       const s = 0.9 + this.rnd() * 1.1,
         m = new THREE.Mesh(new THREE.PlaneGeometry(s, s), oil),
-        p = at(5 + this.rnd() * 6.5, this.rnd() * Math.PI * 2);
+        p = at(5 + this.rnd() * 6.5, (this.rnd() * 2 - 1) * OIL_SPREAD_RAD);
       m.rotation.x = -Math.PI / 2;
       m.position.set(p.x, 0.012, p.z);
-      room.add(m);
+      dressing.add(m);
     }
+    room.add(dressing);
 
     // the dust pool: sprites hidden until the plate spins fast
     const puffTex = smokeTexture();
