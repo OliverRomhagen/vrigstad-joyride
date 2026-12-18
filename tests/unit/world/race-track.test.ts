@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RaceTrackIndex, TABLE_H_M, TRACK_APRON_M, TRACK_HALF_W_M, TRACK_LIFT_M } from '#world/race-track';
+import { RaceTrackIndex, startSpot, TABLE_H_M, TRACK_APRON_M, TRACK_HALF_W_M, TRACK_LIFT_M } from '#world/race-track';
 
 // A rectangle sampled every 2 m, as process.py writes a loop (its last point is not repeated). Its corners are sharp, so
 // each gets a berm; its long sides get a table or rollers.
@@ -267,5 +267,25 @@ describe('RaceTrackIndex: two stretches close together', () => {
     let worst = 0;
     for (let x = 92; x <= 108; x += 0.5) worst = Math.max(worst, worstStep(index, x, 0, x, -9));
     expect(worst).toBeLessThan(0.02);
+  });
+});
+
+describe('startSpot', () => {
+  it('stands 6 m past the gate, heading down the straight', () => {
+    // startLine runs east from (-20, 0); east is heading π/2, as a car with heading h points at (sin h, -cos h)
+    expect(startSpot({ i: 1, loop: rect(60, 30), start: startLine })).toEqual({ x: -14, z: 0, h: Math.PI / 2 });
+  });
+
+  it('heads south down a straight that runs south', () => {
+    const south = Array.from({ length: 6 }, (_, k) => [0, 2 * k]).flat();
+    expect(startSpot({ i: 1, loop: [], start: south })?.h).toBeCloseTo(Math.PI);
+  });
+
+  it('stops at the end of a straight shorter than the spot', () => {
+    expect(startSpot({ i: 1, loop: [], start: [0, 0, 2, 0] })).toMatchObject({ x: 2, z: 0 });
+  });
+
+  it('is null without a start straight', () => {
+    expect(startSpot({ i: 1, loop: rect(60, 30) })).toBeNull();
   });
 });
