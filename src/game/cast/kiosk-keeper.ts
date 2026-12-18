@@ -5,7 +5,7 @@ import { SKIN } from '#game/appearance-colours';
 import type { BoxPart } from '#game/box-part';
 import { type CastBody, type CastPerson, mirrored, SKIN_SHADE } from './body';
 
-/** The keeper's two looks, by the drafts' names for them: an id seeds the grime, so the workbench must use these. */
+/** The keeper's two looks, by the drafts' names for them: an id's length seeds the grime, so the workbench must use these. */
 export const KioskKeeperId = { DAY: 'kiosk-keeper', NIGHT: 'kiosk-keeper-night' } as const;
 
 // ---------- the kiosk's hagelbössa ----------
