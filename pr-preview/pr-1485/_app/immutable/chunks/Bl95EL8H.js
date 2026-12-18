@@ -1,1 +1,0 @@
-import{t as e}from"./BbLsZUCJ.js";import"./D1rZA3lR.js";var t=`${e(`/`).replace(/\/?$/,`/`)}play/`,n=`${t}map.html`,r=`https://vrigstad-joyride.se/`,i=`https://github.com/OliverRomhagen/vrigstad-joyride`,a=`https://discord.gg/HcGzsUqY9h`,o=`PR 1485`;function s(e){return`${o} · ${e}`}export{i as a,n as i,t as n,s as o,r,a as t};
