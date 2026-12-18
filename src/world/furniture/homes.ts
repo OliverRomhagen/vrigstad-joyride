@@ -6,6 +6,7 @@ import { forEachBuilding } from '#world/buildings';
 import { ROAD_WIDTH_M, RoadClass } from '#world/data';
 import { pointAtArc } from '#world/polyline';
 import { hash01 } from '#world/random';
+import { planShopfronts } from '#world/signage';
 import { FURNITURE, type FurnitureModelId } from './definitions';
 import { type HouseFront, houseFronts } from './houses';
 import { byOrder, type Candidate, heading, jitterRad, type Placer } from './placer';
@@ -188,10 +189,18 @@ function frontDoors({ data, input }: Placer, fronts: readonly HouseFront[]) {
   return doors;
 }
 
-/** Every house's wheelie bins, against the wall nearest its front on the street. */
+/**
+ * Every house's wheelie bins, against the wall nearest its front on the street. A shop with a glazed front (#1342) gets
+ * none: that wall is mostly glass and its entrance, and a shop's bins stand round the back.
+ */
 function wheelieBins(placer: Placer, fronts: readonly HouseFront[]) {
   const doors = frontDoors(placer, fronts);
+  const { data, input } = placer,
+    shops = new Set<readonly number[]>(
+      planShopfronts(data, input.heightfield, input.roads).map(f => data.b[f.building].p),
+    );
   return fronts.flatMap(f => {
+    if (shops.has(f.outline)) return [];
     const at = pointAtArc(placer.input.roads.lines[f.ri].p, placer.arcLengthsByRoad[f.ri], f.alongM);
     const wall = nearestWall(f.outline, at.x, at.z);
     return wall ? binsAt(f, wall, doors.get(f.outline) ?? null) : [];

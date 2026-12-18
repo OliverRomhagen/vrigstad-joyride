@@ -16,6 +16,8 @@ import {
   LandUse,
   ParkingKind,
   ParkingOrientation,
+  PoiKind,
+  PoiMatch,
   ROAD_WIDTH_M,
   type Road,
   RoadClass,
@@ -415,6 +417,18 @@ describe('placeFurniture: by the houses (#305)', () => {
     const clearM = STOOP_W_M / 2 + FURNITURE['wheelie-bin'].widthM / 2;
     for (const door of doors)
       for (const b of bins) expect(Math.hypot(b.x - door.x, b.z - door.z)).toBeGreaterThanOrEqual(clearM);
+  });
+
+  it('puts no wheelie bins in front of a shop with a glazed front (#1342), only at the houses', () => {
+    const b = houses(3);
+    const shop = { i: 1, k: PoiKind.FOOD_SHOP, s: 'bakery', x: b[1].p[0] + 5, z: 20, b: 1, m: PoiMatch.INSIDE };
+    const { placements } = place({ world: { r: [VILLAGATAN()], b, poi: [shop] } });
+    const bins = kinds(placements, 'wheelie-bin');
+    const at = (h: Building) => bins.filter(p => p.x > h.p[0] && p.x < h.p[2]);
+    expect(at(b[0]).length).toBeGreaterThanOrEqual(1);
+    expect(at(b[1])).toEqual([]);
+    expect(at(b[2]).length).toBeGreaterThanOrEqual(1);
+    expect(kinds(placements, 'mailbox').length).toBe(3); // the shop keeps its mailbox
   });
 
   it('keeps the mailboxes off the sidewalk: past its outer edge', () => {
