@@ -4,12 +4,20 @@ import { Mixer } from '#game/audio/mixer.svelte';
 import type { WorldPoint } from '#game/audio/place';
 import type { PlayingSound } from '#game/audio/player';
 import type { InputShares } from '#game/audio/voice';
-import { TURBO_AT, TURBO_S } from '#game/cars';
+import { CarMode, TURBO_AT, TURBO_S } from '#game/cars';
+import { MAX_STEPS_PER_FRAME, STEP_S } from '#game/sim/fixed-step';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { SOUND } from '#game/sim/sounds/library';
 import { BUS } from '#game/sim/sounds/patch';
-import { BOOST_REVS, BURNOUT_REVS, CHARGE_LET_OFF_S, CHARGE_LET_OFF_THROTTLE, START } from '#game/sim/sounds/revs';
-import { noMods } from '#game/sim/upgrades';
+import {
+  BOOST_KICK,
+  BOOST_REVS,
+  BURNOUT_REVS,
+  CHARGE_LET_OFF_S,
+  CHARGE_LET_OFF_THROTTLE,
+  START,
+} from '#game/sim/sounds/revs';
+import { accelOf, noMods } from '#game/sim/upgrades';
 import { type CarType, specFor } from '#game/sim/vehicle-spec';
 
 // a stub player: it starts what it is asked for unless told to refuse, and remembers what each voice was given
@@ -56,9 +64,13 @@ const car = (
     x?: number;
     z?: number;
     h?: number;
+    vh?: number;
+    mode?: CarMode;
+    model?: string | null;
   } = {},
 ) => ({
   type,
+  model: null as string | null,
   brk: false,
   wet: false,
   drift: 0,
@@ -73,6 +85,9 @@ const car = (
   x: 0,
   z: 0,
   h: 0,
+  // its line of travel: north, along the ground's contour (it rises to the east), so no slope works on its engine
+  vh: 0,
+  mode: CarMode.PLAYER as CarMode,
   ...more,
 });
 
@@ -106,21 +121,25 @@ const loops = <T extends { id: string }>(started: T[]) =>
 
 describe('EngineSound', () => {
   it('starts the car’s own engine as you get in, follows it each frame, and stops it as you get out', () => {
-    const { player, start, engine } = engineOf();
+    const { player, clock, start, engine } = engineOf();
     engine.update(null, false);
     expect(player.started).toEqual([]);
 
     const volvo = car('volvo');
     start(volvo);
     expect(player.started.map(v => v.id)).toEqual(['engine-start', 'engine-volvo']);
-    volvo.v = specFor('volvo').max / 6; // halfway through first gear
     volvo.thr = 1;
-    engine.update(volvo, false);
+    // pulling away for half a second, to halfway through first gear: full load
+    for (let i = 5; i > 0; i--) {
+      volvo.v = specFor('volvo').max / 6 - i + 1;
+      clock.s += 0.1;
+      engine.update(volvo, false);
+    }
     const [loop] = loops(player.started);
     expect(loops(player.started)).toHaveLength(1); // the same voice, moved
     expect(loop.shares.at(-1)).toMatchObject({
       [GAME_INPUT.REVS]: expect.closeTo(0.5, 6),
-      [GAME_INPUT.THROTTLE]: 1,
+      [GAME_INPUT.THROTTLE]: expect.closeTo(1, 1),
     });
 
     engine.update(null, false, volvo); // stepped out
@@ -358,6 +377,10 @@ describe('EngineSound', () => {
     engine.update(volvo, false);
     expect(player.started.some(v => v.id === SOUND.TURBO_KICK_ORANGE)).toBe(true);
     expect(last()[GAME_INPUT.THROTTLE]).toBe(1);
+    expect(last()[GAME_INPUT.KICK]).toBe(1); // the engine's own boom, at its top the moment it fires
+    clock.s += BOOST_KICK.ORANGE_S;
+    engine.update(volvo, false);
+    expect(last()[GAME_INPUT.KICK]).toBeCloseTo(0); // and gone while the boost still runs
     volvo.boost = 0.03;
     engine.update(volvo, false);
     volvo.boost = 0; // ran out by itself
@@ -399,7 +422,7 @@ describe('EngineSound', () => {
       loops(player.started)
         .filter(v => v.id === SOUND.ENGINE_VOLVO)[0]
         .shares.at(-1) ?? {};
-    expect(shares[GAME_INPUT.THROTTLE]).toBe(1);
+    expect(shares[GAME_INPUT.THROTTLE]).toBeGreaterThan(0); // the car's own, at a cruise: not shut, as a crackle shuts it
   });
 
   it('crackles for a moment as a drift reaches each spark, pulling on, then steps the revs up', () => {
@@ -439,7 +462,66 @@ describe('EngineSound', () => {
     volvo.charge = TURBO_AT[1] + 0.1; // the car still holds an orange charge, but isn't drifting
     clock.s += 0.02;
     engine.update(volvo, false);
-    expect(last()[GAME_INPUT.REVS]).toBe(before);
-    expect(last()[GAME_INPUT.OVERRUN]).toBe(0);
+    expect(last()[GAME_INPUT.REVS]).toBeCloseTo(before, 2); // only the cruise's wander, far under a spark's lift
+    expect(last()[GAME_INPUT.OVERRUN]).toBeLessThan(1);
+  });
+
+  it('works harder up the slope than down it at a cruise, along the car’s line of travel', () => {
+    // the test ground rises to the east, one in ten: a heading of a quarter turn is east
+    const atCruise = (more: Parameters<typeof car>[1]) => {
+      const { player, clock, engine, start } = engineOf();
+      const volvo = car('volvo', { v: 15, thr: 1, ...more });
+      start(volvo);
+      for (let i = 0; i < 100; i++) {
+        clock.s += 0.05;
+        engine.update(volvo, false);
+      }
+      return loops(player.started)[0].shares.at(-1)?.[GAME_INPUT.THROTTLE] ?? 0;
+    };
+    const flat = atCruise({});
+    expect(atCruise({ vh: Math.PI / 2 })).toBeGreaterThan(flat + 0.2);
+    expect(atCruise({ vh: -Math.PI / 2 })).toBeLessThan(flat - 0.2);
+    // in reverse it travels against its heading: facing west, it backs up the slope
+    expect(atCruise({ v: -5, thr: -1, vh: -Math.PI / 2 })).toBeGreaterThan(
+      atCruise({ v: -5, thr: -1, vh: Math.PI / 2 }) + 0.4,
+    );
+    // traffic steers by its nose alone and leaves vh as it was: the slope is read along h
+    const trafficUp = atCruise({ mode: CarMode.AI, h: Math.PI / 2, vh: 0 });
+    expect(trafficUp).toBeGreaterThan(flat + 0.2);
+    expect(trafficUp).toBeGreaterThan(atCruise({ mode: CarMode.AI, h: -Math.PI / 2, vh: 0 }) + 0.4);
+  });
+
+  it('reads a pull after a long gap between frames as the pull the rules ran, not a fraction of it', () => {
+    // the rules run at most MAX_STEPS_PER_FRAME steps in a frame, so a 0.5 s hitch (a GC pause, a tab coming back)
+    // gains only that much speed: it must read as the same pull a frame of that length does
+    const pullAfter = (gapS: number) => {
+      const { player, clock, engine, start } = engineOf();
+      const volvo = car('volvo', { v: 15, thr: 1 });
+      start(volvo);
+      clock.s += 0.5 - gapS; // both end at the same moment, so the foot's wander is the same
+      for (let i = 0; i < 100; i++) {
+        clock.s += 0.05;
+        engine.update(volvo, false);
+      }
+      volvo.v += accelOf(volvo) * STEP_S * MAX_STEPS_PER_FRAME;
+      clock.s += gapS;
+      engine.update(volvo, false);
+      return loops(player.started)[0].shares.at(-1)?.[GAME_INPUT.THROTTLE] ?? 0;
+    };
+    const frame = pullAfter(STEP_S * MAX_STEPS_PER_FRAME);
+    expect(pullAfter(0.5)).toBeCloseTo(frame, 2);
+  });
+
+  it('plays its model’s engine, and its type’s when it has no model', () => {
+    for (const [type, model, id] of [
+      ['volvo', 'impala1970', 'engine-impala'],
+      ['saab', 'xc70', 'engine-xc70'],
+      ['saab', 'micra-k11', 'engine-micra'],
+      ['saab', null, 'engine-saab'],
+    ] as const) {
+      const { player, start } = engineOf();
+      start(car(type, { model }));
+      expect(loops(player.started).map(v => v.id)).toEqual([id]);
+    }
   });
 });
