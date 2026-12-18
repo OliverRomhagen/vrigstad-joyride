@@ -53,8 +53,8 @@ export const LAB_EXPERIMENTS = [
   },
   {
     id: 'lillebror',
-    name: "EPA-lillebror's sneakers: a burst of super speed",
-    cost: 'No download; one instanced mesh for his neon prints, a ring, and a small meter in the HUD',
+    name: 'EPA-lillebror: a burst of super speed, a run up walls, and an afterimage the police chase',
+    cost: 'No download; his own body in place of the box person, one instanced mesh for his neon prints, a ring, a see-through copy of him for the afterimage (its shader built at the first burst), and a small meter in the HUD',
   },
 ] as const satisfies readonly LabExperiment[];
 
