@@ -27,6 +27,7 @@ import {
 import { BuildingKind, type Poi, PoiKind, PoiMatch, RoadClass, RoadUse, type WorldData } from '#world/data';
 import type { Heightfield } from '#world/heightfield';
 import { segmentDistance, segmentParam } from '#world/polygon';
+import { hashInts } from '#world/random';
 import type { RoadNetwork } from '#world/roads';
 
 /** a facade shorter than this (m) gets no sign */
@@ -184,6 +185,78 @@ const PRIORITY: readonly PoiKind[] = [
  */
 const signable = (s: BuildingShape) => s.building.k !== BuildingKind.CHURCH && s.area >= HOUSE_MIN_M2;
 
+/** The kinds of POI whose building gets a glazed shopfront: places you walk into to buy something (#1342). */
+const SHOP_KINDS: readonly PoiKind[] = [
+  PoiKind.SHOP,
+  PoiKind.FOOD_SHOP,
+  PoiKind.PHARMACY,
+  PoiKind.CAFE,
+  PoiKind.RESTAURANT,
+];
+/** a shopfront's glazing stands this tall over the plinth where the wall has room for a sign above it (m) */
+export const SHOPFRONT_H_M = 2.6;
+/** its entrance is this tall, a single door this wide, a double one this wide (m); the glass over it keeps a transom */
+const ENTRANCE_H_M = 2.3,
+  ENTRANCE_W_M = 1.2,
+  DOUBLE_ENTRANCE_W_M = 1.6,
+  TRANSOM_M = 0.15;
+/** the share of shops with double doors */
+const DOUBLE_ENTRANCE_SHARE = 0.4;
+/** the glazing starts this far from the facade's corners, and at least this much of it is on each side of the entrance (m) */
+export const SHOP_MARGIN_M = 0.5;
+const SHOP_MIN_GLASS_M = 0.8;
+/** moves the shopfront's rolls off the door's, which hashes the same two numbers */
+const ENTRANCE_ROLL_SALT = 4423,
+  DOUBLE_ROLL_SALT = 6007;
+
+/** A shop's glazed front on its street wall, in place of the ground floor's windows there (#1342). */
+export interface Shopfront {
+  /** its building's index in `WorldData.b` */
+  building: number;
+  /** the wall's start corner, unit direction along it, outward normal, and length (m) */
+  ax: number;
+  az: number;
+  ux: number;
+  uz: number;
+  nx: number;
+  nz: number;
+  len: number;
+  /** the glazing's foot (the plinth's top) and top (m) */
+  y0: number;
+  y1: number;
+  /** the entrance's middle along the wall, its width and its height (m) */
+  entranceAt: number;
+  entranceW: number;
+  entranceH: number;
+}
+
+/**
+ * The top of a shopfront's glazing: SHOPFRONT_H_M over the plinth where a sign still fits above it under the eave, else
+ * no lower than the windows it replaces.
+ */
+function shopfrontTopY(shape: BuildingShape) {
+  const room = shape.top - WALL_EAVE_M - WALL_TOP_MARGIN_M - SIGN_MIN_H_M - SIGN_ABOVE_WINDOWS_M;
+  return Math.max(groundWindowTopY(shape.hi, shape.top), Math.min(shape.hi + PLINTH_TOP_M + SHOPFRONT_H_M, room));
+}
+
+/** A shop building's shopfront on its facade, or null when the wall is too short or too low for an entrance and glass either side. */
+function shopfrontOf(building: number, shape: BuildingShape, f: Facade): Shopfront | null {
+  const y0 = shape.hi + PLINTH_TOP_M,
+    y1 = shopfrontTopY(shape),
+    entranceH = Math.min(ENTRANCE_H_M, y1 - y0 - TRANSOM_M),
+    cx = Math.round(shape.centre.x * 10),
+    cz = Math.round(shape.centre.z * 10),
+    entranceW = hashInts(cx + DOUBLE_ROLL_SALT, cz) < DOUBLE_ENTRANCE_SHARE ? DOUBLE_ENTRANCE_W_M : ENTRANCE_W_M,
+    spare = f.len - 2 * SHOP_MARGIN_M - entranceW - 2 * SHOP_MIN_GLASS_M; // what the entrance can move along
+  if (entranceH < 1.9 || spare < 0) return null;
+  const entranceAt = SHOP_MARGIN_M + SHOP_MIN_GLASS_M + entranceW / 2 + hashInts(cx + ENTRANCE_ROLL_SALT, cz) * spare;
+  return { building, ...f, y0, y1, entranceAt, entranceW, entranceH };
+}
+
+/** The indices of the buildings that hold a mapped shop, surely (the same OSM element, or inside the footprint). */
+const shopBuildings = (pois: readonly Poi[]) =>
+  new Set(pois.flatMap(p => (p.b !== undefined && p.m !== PoiMatch.NEAREST && SHOP_KINDS.includes(p.k) ? [p.b] : [])));
+
 interface Facade {
   /** wall index, its start corner, unit direction along it, outward normal, length (m) */
   i: number;
@@ -297,7 +370,8 @@ function doorClearance(shape: BuildingShape, facade: Facade, streetOf: ReturnTyp
  * facade share it side by side, the ones that don't fit are left out; the same word twice on one building is one sign.
  */
 export function planSigns(data: WorldData, heightfield: Pick<Heightfield, 'heightAt'>, roads: RoadNetwork): Sign[] {
-  const pois = data.poi ?? [];
+  const pois = data.poi ?? [],
+    shops = shopBuildings(pois);
   const byBuilding = new Map<number, number[]>();
   pois.forEach((p, pi) => {
     if (p.b === undefined || p.m === PoiMatch.NEAREST || !signFor(p)) return;
@@ -310,13 +384,21 @@ export function planSigns(data: WorldData, heightfield: Pick<Heightfield, 'heigh
     bi++;
     const list = byBuilding.get(bi);
     if (!list || !signable(shape)) return;
-    const bottom = groundWindowTopY(shape.hi, shape.top) + SIGN_ABOVE_WINDOWS_M;
+    const facade = streetFacade(shape, data, roads);
+    if (!facade) return;
+    // over a shopfront's glass, which has the entrance, so the sign needs no clearance of a house's door
+    const front = shops.has(bi) ? shopfrontOf(bi, shape, facade) : null;
+    const bottom = (front?.y1 ?? groundWindowTopY(shape.hi, shape.top)) + SIGN_ABOVE_WINDOWS_M;
     const room = shape.top - WALL_EAVE_M - WALL_TOP_MARGIN_M - bottom;
     const h = Math.min(SIGN_MAX_H_M, room);
     if (h < SIGN_MIN_H_M) return;
-    const facade = streetFacade(shape, data, roads);
-    if (!facade) return;
-    const clear = doorClearance(shape, facade, streetOf);
+    const clear = front
+      ? (_from: number, _to: number, along: number, _w: number, y: number, height: number) => ({
+          along,
+          y0: y,
+          hh: height,
+        })
+      : doorClearance(shape, facade, streetOf);
     const seen = new Set<string>();
     const chosen = list
       .map(pi => ({ pi, p: pois[pi], sign: signFor(pois[pi]) as NonNullable<ReturnType<typeof signFor>> }))
@@ -351,4 +433,27 @@ export function planSigns(data: WorldData, heightfield: Pick<Heightfield, 'heigh
     });
   });
   return signs;
+}
+
+/**
+ * The glazed front of each building that holds a mapped shop (#1342), on the wall that faces its street, as the shop's
+ * sign is: the ground floor's windows there give way to glass and an entrance. The render code draws them
+ * (render/shopfronts.ts) and leaves the house's own door and canopy off these buildings. A shop with no wall that
+ * takes one keeps its windows and its door.
+ */
+export function planShopfronts(
+  data: WorldData,
+  heightfield: Pick<Heightfield, 'heightAt'>,
+  roads: RoadNetwork,
+): Shopfront[] {
+  const shops = shopBuildings(data.poi ?? []),
+    fronts: Shopfront[] = [];
+  if (!shops.size) return fronts;
+  forEachBuilding(data, heightfield, (shape, bi) => {
+    if (!shops.has(bi) || !signable(shape)) return;
+    const facade = streetFacade(shape, data, roads),
+      front = facade && shopfrontOf(bi, shape, facade);
+    if (front) fronts.push(front);
+  });
+  return fronts;
 }
