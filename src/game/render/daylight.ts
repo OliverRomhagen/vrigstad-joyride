@@ -17,13 +17,27 @@ const HOR_DAY = srgb(0xd6e4e6),
   HOR_LOW = srgb(0xf2c39a);
 const GLOW_DAY = srgb(0xfff1d0),
   GLOW_LOW = srgb(0xffa860);
+// the real night (#1677): a deep blue sky, lighter at the horizon, and a cool moonlight
+const TOP_NIGHT = srgb(0x060b18),
+  HOR_NIGHT = srgb(0x141d30);
+const MOON = lin(0xb8c8ff),
+  HEMI_NIGHT = lin(0x8a9cd0);
+const GLOW_MOON = srgb(0x8f9bb8);
+const MOON_I = 0.32; // a high full moon's direct light, × the midday sun's
 
 /** What the time of day changes in the scene. `sunDir` is shared with the sky dome's shader and the shadow camera. */
 export interface DaylightTargets {
   sun: THREE.DirectionalLight;
   hemi: THREE.HemisphereLight;
   sunDir: THREE.Vector3;
-  dome: { top: { value: THREE.Color }; hor: { value: THREE.Color }; sunC: { value: THREE.Color } };
+  dome: {
+    top: { value: THREE.Color };
+    hor: { value: THREE.Color };
+    sunC: { value: THREE.Color };
+    moonDir: { value: THREE.Vector3 };
+    realSun: { value: THREE.Vector3 };
+    night: { value: number };
+  };
   fog: THREE.Color;
   background: THREE.Color;
 }
@@ -40,20 +54,34 @@ export class Daylight {
   apply(sky: Sky) {
     const { sun, hemi, sunDir, dome, fog, background } = this.targets;
     sunDir.set(sky.x, sky.y, sky.z);
-    this.sunIntensity = SUN_I * LEGACY_LIGHT * sky.sun;
-    sun.color.copy(SUN_DAY).lerp(SUN_LOW, sky.warm);
+    // by night the light that casts the shadows is the moon's (day-cycle.ts aims it); sky.sun is then 0
+    this.sunIntensity = SUN_I * LEGACY_LIGHT * (sky.sun + MOON_I * sky.moon);
+    sun.color.copy(SUN_DAY).lerp(SUN_LOW, sky.warm).lerp(MOON, sky.night);
     hemi.intensity = HEMI_I * LEGACY_LIGHT * sky.light;
-    hemi.color.copy(HEMI_DAY).lerp(HEMI_LOW, sky.warm * 0.5);
+    hemi.color
+      .copy(HEMI_DAY)
+      .lerp(HEMI_LOW, sky.warm * 0.5)
+      .lerp(HEMI_NIGHT, sky.night);
+    dome.moonDir.value.set(sky.moonDir.x, sky.moonDir.y, sky.moonDir.z);
+    dome.realSun.value.set(sky.sunDir.x, sky.sunDir.y, sky.sunDir.z);
+    dome.night.value = sky.night;
     const dim = 1 - SKY_DIM * (1 - sky.light);
     dome.top.value
       .copy(TOP_DAY)
       .lerp(TOP_LOW, sky.warm * 0.7)
-      .multiplyScalar(dim);
+      .multiplyScalar(dim)
+      .lerp(TOP_NIGHT, sky.night);
     dome.hor.value
       .copy(HOR_DAY)
       .lerp(HOR_LOW, sky.warm * 0.8)
-      .multiplyScalar(dim);
-    dome.sunC.value.copy(GLOW_DAY).lerp(GLOW_LOW, sky.warm);
+      .multiplyScalar(dim)
+      .lerp(HOR_NIGHT, sky.night);
+    // by night the glow is the moon's, as bright as it is lit and high
+    dome.sunC.value
+      .copy(GLOW_DAY)
+      .lerp(GLOW_LOW, sky.warm)
+      .lerp(GLOW_MOON, sky.night)
+      .multiplyScalar(1 - sky.night * (1 - Math.min(1, sky.moon * 2)));
     fog.copy(dome.hor.value);
     background.copy(fog);
   }

@@ -1,7 +1,11 @@
 // Time of day (#99). The clock runs from dawn to dusk and then skips the night: over a few seconds the light blends from
 // dusk into the next dawn, dimming a little halfway, so the game never gets dark enough to need headlights.
 // Plain data and functions: src/game/render/daylight.ts turns a Sky into lights and sky colours.
+//
+// A clock with a `real` date (?lab=real-time, #1677) keeps Swedish time instead: it runs at the real pace, through the
+// night, on the real date, with the moon where it really is. The page sets it from the computer's clock.
 import { clamp } from '#world/math';
+import { moonAt, moonLit } from '#world/moon';
 import { type SunPosition, sunAt } from '#world/sun';
 import { arg, choice, command, described, either, group, num, optional } from './command-args';
 import type { Commands } from './commands';
@@ -13,17 +17,35 @@ export const NIGHT_S = 10; // real seconds the light takes to blend from dusk in
 export const START_H = 10;
 // 15 July: the sun is up from about 04:15 to 21:45, so both ends of the day are low, warm sun rather than darkness.
 // The date doesn't advance; in winter 05:00 and 19:00 are black night.
-export const SEASON_DAY = 196;
+const SEASON_DAY = 196;
 const NIGHT_DIM = 0.35; // how far the ambient light dips halfway through the skip, as a hint of night
 const MIN_SUN_Y = 0.1; // about 6°: a lower sun smears its shadows across the whole shadow map
 
-/** `night` is 0 by day, then runs 0 → 1 while the light blends from dusk into dawn. */
+/** `night` is 0 by day, then runs 0 → 1 while the light blends from dusk into dawn. A clock with `real` never skips. */
 export interface DayClock {
   hour: number;
   night: number;
+  real?: RealDate;
 }
 
-/** What the renderer needs. Direction is a unit vector toward the sun (x east, y up, z south); the rest are 0–1. */
+/** The date a real clock is on: `day` of `year` (1 = 1 January), on a clock `utcOffsetH` hours ahead of UTC. */
+export interface RealDate {
+  year: number;
+  day: number;
+  utcOffsetH: number;
+}
+
+/** A unit direction: x east, y up, z south. */
+export interface Direction {
+  x: number;
+  y: number;
+  z: number;
+}
+
+/**
+ * What the renderer needs. Direction is a unit vector toward the light that casts the shadows (x east, y up, z south):
+ * the sun, or the moon at night. The rest are 0–1.
+ */
 export interface Sky {
   x: number;
   y: number;
@@ -31,7 +53,25 @@ export interface Sky {
   sun: number; // direct sunlight, 1 at a high midday sun
   warm: number; // how golden the light and sky are, 1 at a low sun
   light: number; // ambient and sky brightness, 1 at midday
+  night: number; // how far into the night, 1 with the sun well below the horizon: the sky's darkness and its stars
+  moon: number; // direct moonlight, 1 under a high full moon
+  moonDir: Direction; // toward the moon, wherever it is
+  sunDir: Direction; // toward the sun, wherever it is: the moon's lit side faces it
 }
+
+/** A Sky to write into, at a high midday sun. */
+export const makeSky = (): Sky => ({
+  x: 0,
+  y: 1,
+  z: 0,
+  sun: 1,
+  warm: 0,
+  light: 1,
+  night: 0,
+  moon: 0,
+  moonDir: { x: 0, y: -1, z: 0 },
+  sunDir: { x: 0, y: 1, z: 0 },
+});
 
 /** `?cycle=`: `off` holds the clock at the hour the day starts at. */
 export const CycleSetting = { OFF: 'off' } as const;
@@ -43,10 +83,14 @@ export function makeClock(hour = START_H): DayClock {
   return { hour: clamp(Number.isFinite(hour) ? hour : START_H, DAWN_H, DUSK_H), night: 0 };
 }
 
-/** How the clock moves: whether it runs, and how many times faster than DAY_S. Apart from the clock, which is only the time. */
+/**
+ * How the clock moves: whether it runs, and how many times faster than DAY_S (a real clock: than real time). Apart from
+ * the clock, which is only the time. `real`: the page sets the clock from the computer's, and the steps leave it alone.
+ */
 export interface DayPace {
   running: boolean;
   speed: number;
+  real?: boolean;
 }
 const MIN_SPEED = 0.1,
   MAX_SPEED = 200; // × the normal pace; at 200 a day and its night pass in under 4 s
@@ -60,13 +104,14 @@ export function makePace(running = true): DayPace {
  * rules. Returns whether the time moved, so the light is only worked out when it did.
  */
 export function stepClock(c: DayClock, pace: DayPace, dt: number): boolean {
-  if (!pace.running) return false;
+  if (!pace.running || pace.real) return false;
   tickClock(c, dt * pace.speed);
   return true;
 }
 
 /** Advances the clock by dt real seconds. Time past dusk or past the skip carries on, so a long step lands where it should. */
 export function tickClock(c: DayClock, dt: number) {
+  if (c.real) return tickReal(c, c.real, dt);
   let left = dt;
   while (left > 0) {
     if (c.night > 0 || c.hour >= DUSK_H) {
@@ -83,6 +128,72 @@ export function tickClock(c: DayClock, dt: number) {
       left -= used;
     }
   }
+}
+
+// ---------- the real clock (#1677) ----------
+const DAY_H = 24; // hours in a whole day
+const HOUR_S = 3600;
+const DAY_MS = 24 * HOUR_S * 1000;
+const CET_H = 1,
+  CEST_H = 2; // Sweden's winter and summer time, hours ahead of UTC
+const DST_SWITCH_UTC_H = 1; // the EU changes its clocks at 01:00 UTC on the last Sunday of March and of October
+const MARCH = 2,
+  OCTOBER = 9; // Date's months count from 0
+
+const daysIn = (year: number) => (Date.UTC(year + 1, 0, 1) - Date.UTC(year, 0, 1)) / DAY_MS;
+
+/** 01:00 UTC on the last Sunday of `month` (0–11), when the EU's clocks change */
+function lastSundayUtc(year: number, month: number) {
+  const last = Date.UTC(year, month + 1, 0); // the month's last day
+  return last - new Date(last).getUTCDay() * DAY_MS + DST_SWITCH_UTC_H * HOUR_S * 1000;
+}
+
+/** How many hours Swedish time is ahead of UTC at `utcMs`: 2 in summer time, else 1. */
+export function swedishUtcOffsetH(utcMs: number): number {
+  const year = new Date(utcMs).getUTCFullYear();
+  return utcMs >= lastSundayUtc(year, MARCH) && utcMs < lastSundayUtc(year, OCTOBER) ? CEST_H : CET_H;
+}
+
+/** Sets `c` to the Swedish time at `utcMs`, on its date: the page calls it with the computer's clock. */
+export function setToUtc(c: DayClock, utcMs: number) {
+  const utcOffsetH = swedishUtcOffsetH(utcMs);
+  const local = new Date(utcMs + utcOffsetH * HOUR_S * 1000);
+  const year = local.getUTCFullYear();
+  const day = (Date.UTC(year, local.getUTCMonth(), local.getUTCDate()) - Date.UTC(year, 0, 1)) / DAY_MS + 1;
+  c.real = { year, day, utcOffsetH };
+  c.hour = (utcMs + utcOffsetH * HOUR_S * 1000 - Date.UTC(year, 0, day)) / (HOUR_S * 1000);
+  c.night = 0;
+}
+
+/** A real clock at `utcMs`, or at `hour` on that day when one is given (`?time=`). */
+export function makeRealClock(utcMs: number, hour?: number): DayClock {
+  const c: DayClock = { hour: 0, night: 0 };
+  setToUtc(c, utcMs);
+  if (hour !== undefined && Number.isFinite(hour)) c.hour = clamp(hour, 0, DAY_H - 1 / 60);
+  return c;
+}
+
+/** The moment a real clock shows, in ms since 1970 UTC. */
+function utcOf(c: DayClock, real: RealDate): number {
+  return Date.UTC(real.year, 0, real.day) + (c.hour - real.utcOffsetH) * HOUR_S * 1000;
+}
+
+/** A real clock runs one second a second, into the next day and the next year; the offset stays until it's set again. */
+function tickReal(c: DayClock, real: RealDate, dt: number) {
+  c.hour += dt / HOUR_S;
+  while (c.hour >= DAY_H) {
+    c.hour -= DAY_H;
+    real.day += 1;
+    if (real.day > daysIn(real.year)) {
+      real.year += 1;
+      real.day = 1;
+    }
+  }
+}
+
+/** The sun at the clock's time: on the real date, or on SEASON_DAY. Writes into `out`. */
+export function sunOf(c: Pick<DayClock, 'hour' | 'real'>, out: SunPosition): SunPosition {
+  return c.real ? sunAt(c.real.day, c.hour, out, c.real.utcOffsetH) : sunAt(SEASON_DAY, c.hour, out);
 }
 
 const smoothstep = (a: number, b: number, x: number) => {
@@ -131,11 +242,44 @@ function aim(x: number, y: number, z: number, out: Sky) {
 }
 
 // the date is fixed, so dusk and dawn always look the same: worked out once, not every frame of the skip
-const DUSK_SKY = skyFor(sunAt(SEASON_DAY, DUSK_H), DUSK_H, { x: 0, y: 1, z: 0, sun: 1, warm: 0, light: 1 });
-const DAWN_SKY = skyFor(sunAt(SEASON_DAY, DAWN_H), DAWN_H, { x: 0, y: 1, z: 0, sun: 1, warm: 0, light: 1 });
+const DUSK_SKY = skyFor(sunAt(SEASON_DAY, DUSK_H), DUSK_H, makeSky());
+const DAWN_SKY = skyFor(sunAt(SEASON_DAY, DAWN_H), DAWN_H, makeSky());
+
+// The real night: as the sun sinks from just under the horizon to well below it, the ambient light falls to a floor and
+// the stars come out. The moon then gives the direct light, by how much of it is lit and how high it stands.
+const NIGHT_FROM_DEG = -1,
+  NIGHT_FULL_DEG = -12; // from sunset to nautical dusk, when the last of the glow in the sky is gone
+const NIGHT_LIGHT = 0.18; // what's left of the ambient light in the night, × midday's; the lamps carry the rest
+const MOON_LIGHT = 0.12; // ambient a high full moon adds back, × midday's
+const _moon: SunPosition = { x: 0, y: -1, z: 0, elevationDeg: -90 };
+
+/** The light on a real clock's date: the sun's by day, falling to the night's and the moon's after dusk. */
+function realSky(c: DayClock, real: RealDate, out: Sky): Sky {
+  const sun = sunAt(real.day, c.hour, _now, real.utcOffsetH);
+  const moon = moonAt(utcOf(c, real), _moon);
+  const night = smoothstep(NIGHT_FROM_DEG, NIGHT_FULL_DEG, sun.elevationDeg);
+  const moonUp = smoothstep(-1, 12, moon.elevationDeg);
+  out.sunDir.x = sun.x;
+  out.sunDir.y = sun.y;
+  out.sunDir.z = sun.z;
+  out.moonDir.x = moon.x;
+  out.moonDir.y = moon.y;
+  out.moonDir.z = moon.z;
+  skyFor(sun, c.hour, out);
+  out.night = night;
+  out.moon = moonLit(sun, moon) * moonUp * night;
+  out.warm *= 1 - night;
+  out.light = out.light * (1 - (1 - NIGHT_LIGHT) * night) + MOON_LIGHT * out.moon;
+  // once the sun gives no direct light, the shadows are the moon's: the switch is unseen, as the moonlight starts at 0
+  if (out.sun <= 0) aim(moon.x, moon.y, moon.z, out);
+  return out;
+}
 
 /** The light for the clock's current time. Writes into `out`. */
 export function skyAt(c: DayClock, out: Sky): Sky {
+  if (c.real) return realSky(c, c.real, out);
+  out.night = 0;
+  out.moon = 0;
   if (c.night <= 0) return skyFor(sunAt(SEASON_DAY, c.hour, _now), c.hour, out);
   const t = smoothstep(0, 1, c.night),
     mid = Math.sin(Math.PI * c.night);
@@ -150,7 +294,6 @@ export function skyAt(c: DayClock, out: Sky): Sky {
   return out;
 }
 
-const DAY_H = 24; // hours in a whole day
 /** The hour it is, 0 to 24, through the night too: the skip runs the hours from dusk to the next dawn, while `c.hour` stays at dusk. */
 export function hourOf(c: DayClock): number {
   if (c.night <= 0) return c.hour;
@@ -189,9 +332,9 @@ const MOMENT_AT: Readonly<Record<Moment, { hour: number; night: number }>> = {
   [MOMENTS.NIGHT]: { hour: DUSK_H, night: NIGHT_MID },
 };
 
-/** An hour inside the day, as 16.5, 16,5 or 16:30: the console's `time`, and `url time=`. */
-export function clockTime<N extends string>(name: N) {
-  const hour = num(name, { min: DAWN_H, max: DUSK_H }); // for its parsing and its range error
+/** An hour inside the day, as 16.5, 16,5 or 16:30: the console's `time`, and `url time=`. A real clock takes any hour. */
+export function clockTime<N extends string>(name: N, min = DAWN_H, max = DUSK_H) {
+  const hour = num(name, { min, max }); // for its parsing and its range error
   return arg(name, w => {
     const clock = /^(\d{1,2}):([0-5]\d)$/.exec(w);
     return hour.parse(clock ? String(Number(clock[1]) + Number(clock[2]) / 60) : w);
@@ -200,6 +343,7 @@ export function clockTime<N extends string>(name: N) {
 
 function clockLine(c: DayClock, pace: DayPace): string {
   const at = c.night > 0 ? `night, ${Math.round(c.night * 100)}% through` : clockText(c.hour);
+  if (pace.real && pace.running) return `Time: ${at}, Swedish time.`;
   // the speed shows while held too, so `time speed 20` on a held clock says it was taken
   return `Time: ${at}, ${pace.running ? 'running' : 'held'} at ${pace.speed}×.`;
 }
@@ -219,6 +363,18 @@ export function registerDayCommands(
     pace.running = running;
     return clockLine(c, pace);
   };
+  // a real clock takes any hour, and `time night` is midnight; jumping or changing the speed leaves Swedish time
+  const lastHour = c.real ? DAY_H - 1 / 60 : DUSK_H;
+  const firstHour = c.real ? 0 : DAWN_H;
+  const realMoments = c.real ? { ...MOMENT_AT, [MOMENTS.NIGHT]: { hour: 0, night: 0 } } : MOMENT_AT;
+  const realCommand = command({
+    help: 'follow Swedish time again',
+    args: [],
+    run: () => {
+      pace.real = true;
+      return setRunning(true);
+    },
+  });
   commands.register(
     'time',
     group({
@@ -228,14 +384,15 @@ export function registerDayCommands(
       args: [
         optional(
           described(
-            either('when', clockTime('hour'), choice('moment', MOMENT_NAMES)),
-            `an hour from ${DAWN_H} to ${DUSK_H}, as 16.5 or 16:30, or ${MOMENT_NAMES.join(', ')}`,
+            either('when', clockTime('hour', firstHour, lastHour), choice('moment', MOMENT_NAMES)),
+            `an hour from ${firstHour} to ${c.real ? DAY_H : DUSK_H}, as 16.5 or 16:30, or ${MOMENT_NAMES.join(', ')}`,
           ),
         ),
       ],
       run: ({ when }) => {
         if (when !== undefined) {
-          const at = typeof when === 'number' ? { hour: when, night: 0 } : MOMENT_AT[when];
+          const at = typeof when === 'number' ? { hour: when, night: 0 } : realMoments[when];
+          pace.real = false;
           c.hour = at.hour;
           c.night = at.night;
           applyLight();
@@ -251,9 +408,11 @@ export function registerDayCommands(
           args: [num('factor', { min: MIN_SPEED, max: MAX_SPEED })],
           run: ({ factor }) => {
             pace.speed = factor;
+            pace.real = false;
             return clockLine(c, pace);
           },
         }),
+        ...(c.real ? { real: realCommand } : {}),
       },
     }),
   );
