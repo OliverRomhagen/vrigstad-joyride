@@ -3,7 +3,7 @@
 // Moved from src/game/main.ts (#177); main.ts calls these in the same order as before, since the house colours roll rnd().
 import * as THREE from 'three';
 import type { BridgeIndex } from '#world/bridges';
-import { nearestStreetPoint } from '#world/building-doors';
+import { doorStreets } from '#world/building-doors';
 import { Surface, type WorldBounds, type WorldData } from '#world/data';
 import type { Heightfield } from '#world/heightfield';
 import { BridgeMesh } from '#world/mesh/bridge-mesh';
@@ -184,7 +184,7 @@ export function addBuildings(
 ) {
   const baseCount = D.b.length - addedKeys.length;
   const keys = [...new Array<string>(baseCount).fill(''), ...addedKeys];
-  const streetAt = roads && ((x: number, z: number) => nearestStreetPoint(D, roads, x, z));
+  const streetAt = roads && doorStreets(D, roads);
   return new HouseMeshes(scene, D.b, keys, heightfield, { ...options, baseCount, streetAt });
 }
 

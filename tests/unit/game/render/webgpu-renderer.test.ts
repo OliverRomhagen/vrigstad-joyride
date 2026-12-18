@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial, NodeMaterial, PointsNodeMaterial } from 'three/webgpu';
 import { describe, expect, it, vi } from 'vitest';
+import { LitWindows } from '#game/render/lit-windows';
 import { Sky } from '#game/render/sky';
 import { StreetLights } from '#game/render/street-lights';
+import { windowGlowNodeMaterial } from '#game/render/street-lights-node';
 import { SunStreaks } from '#game/render/sun-streaks';
 import {
   holdOutputOff,
@@ -12,6 +14,7 @@ import {
   startOnCanvas,
   type WebGPUStart,
 } from '#game/render/webgpu-renderer';
+import { WindowSpill } from '#game/render/window-spill';
 import { DEFAULT_CLOUDS } from '#world/clouds';
 import { WaterMaterial } from '#world/mesh/water-material';
 import { WaterNodeMaterial } from '#world/mesh/water-node-material';
@@ -201,6 +204,47 @@ describe('portScene: the street lamps', () => {
     expect(pools.material).toBe(before);
     // the halos are still drawn at their size, with three's own fog: a sprite made like their old material
     expect(Object.hasOwn((halos.children[0] as THREE.Sprite).material, 'setupFog')).toBe(false);
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+});
+
+describe('portScene: the lit windows', () => {
+  it('gives the panes a node material that fades to black and keeps following their colour', () => {
+    const { scene, sky, lake } = stage();
+    const windows = new LitWindows();
+    const held = windows as unknown as { material: THREE.Material }; // private: the test reads what the port left
+    const old = held.material as THREE.MeshBasicMaterial;
+    portScene(scene, sky, [lake], null, null, [windows]);
+    const port = held.material as MeshBasicNodeMaterial;
+    expect(port).toBeInstanceOf(MeshBasicNodeMaterial);
+    expect(port.color).toBe(old.color); // update() drives it each frame
+    expect(port.side).toBe(THREE.DoubleSide);
+    expect(Object.hasOwn(port, 'setupFog')).toBe(true);
+  });
+
+  it('does the same for the cones', () => {
+    const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) } as never;
+    const spill = new WindowSpill(doc);
+    const held = spill as unknown as { material: THREE.Material };
+    const old = held.material as THREE.MeshBasicMaterial;
+    spill.portMaterial(source => windowGlowNodeMaterial(source, new THREE.FogExp2(0, 0.01)));
+    const port = held.material as MeshBasicNodeMaterial;
+    expect(port.map).toBe(old.map);
+    expect(port.color).toBe(old.color);
+    expect(Object.hasOwn(port, 'setupFog')).toBe(true);
+  });
+
+  it("keeps three's conversion, and warns, when a port fails", () => {
+    const { scene, sky, lake } = stage();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    portScene(scene, sky, [lake], null, null, [
+      {
+        portMaterial: () => {
+          throw new Error('x');
+        },
+      },
+    ]);
     expect(warn).toHaveBeenCalledOnce();
     warn.mockRestore();
   });
