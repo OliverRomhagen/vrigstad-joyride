@@ -5,6 +5,7 @@ import type { WorldPoint } from '#game/audio/place';
 import type { PlayingSound } from '#game/audio/player';
 import type { InputShares } from '#game/audio/voice';
 import { CarMode, TURBO_AT, TURBO_S } from '#game/cars';
+import { MAX_STEPS_PER_FRAME, STEP_S } from '#game/sim/fixed-step';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { SOUND } from '#game/sim/sounds/library';
 import { BUS } from '#game/sim/sounds/patch';
@@ -490,23 +491,25 @@ describe('EngineSound', () => {
     expect(trafficUp).toBeGreaterThan(atCruise({ mode: CarMode.AI, h: -Math.PI / 2, vh: 0 }) + 0.4);
   });
 
-  it('reads a gentle gain over a long gap between frames as gentle, not as a pull', () => {
-    const { player, clock, engine, start } = engineOf();
-    const volvo = car('volvo', { v: 15, thr: 1 });
-    start(volvo);
-    for (let i = 0; i < 100; i++) {
-      clock.s += 0.05;
+  it('reads a pull after a long gap between frames as the pull the rules ran, not a fraction of it', () => {
+    // the rules run at most MAX_STEPS_PER_FRAME steps in a frame, so a 0.5 s hitch (a GC pause, a tab coming back)
+    // gains only that much speed: it must read as the same pull a frame of that length does
+    const pullAfter = (gapS: number) => {
+      const { player, clock, engine, start } = engineOf();
+      const volvo = car('volvo', { v: 15, thr: 1 });
+      start(volvo);
+      clock.s += 0.5 - gapS; // both end at the same moment, so the foot's wander is the same
+      for (let i = 0; i < 100; i++) {
+        clock.s += 0.05;
+        engine.update(volvo, false);
+      }
+      volvo.v += accelOf(volvo) * STEP_S * MAX_STEPS_PER_FRAME;
+      clock.s += gapS;
       engine.update(volvo, false);
-    }
-    const throttle = () => loops(player.started)[0].shares.at(-1)?.[GAME_INPUT.THROTTLE] ?? 0;
-    const cruise = throttle();
-    // a 0.5 s hitch (a GC pause, a tab coming back) over which the car gained speed at a twentieth of its pull
-    const gapS = 0.5;
-    volvo.v += accelOf(volvo) * 0.05 * gapS;
-    clock.s += gapS;
-    engine.update(volvo, false);
-    // a quarter of the way to a full pull, not all of it, as reading the gain over a tenth of a second gave
-    expect(throttle()).toBeLessThan(cruise + 0.2);
+      return loops(player.started)[0].shares.at(-1)?.[GAME_INPUT.THROTTLE] ?? 0;
+    };
+    const frame = pullAfter(STEP_S * MAX_STEPS_PER_FRAME);
+    expect(pullAfter(0.5)).toBeCloseTo(frame, 2);
   });
 
   it('plays its model’s engine, and its type’s when it has no model', () => {

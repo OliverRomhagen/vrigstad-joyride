@@ -5,6 +5,7 @@
 // the drawing does. Other cars' engines play through the same class, one per car heard (other-cars.ts).
 import { type Car, CarMode, TURBO_S } from '#game/cars';
 import { DMG_MAX } from '#game/health';
+import { MAX_STEPS_PER_FRAME, STEP_S } from '#game/sim/fixed-step';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { engineSoundFor, SOUND, type SoundId } from '#game/sim/sounds/library';
 import { BUS } from '#game/sim/sounds/patch';
@@ -231,9 +232,9 @@ export class EngineSound {
     // held to a few frames' worth: the clock runs on while the key waits, and the burnout's revs mustn't jump
     const dt = Math.min(MAX_DT_S, gap);
     this.lastS = now;
-    // the load takes the whole gap: it reads the acceleration from the speed gained over it, which a held dt would
-    // turn into a pull after a hitch (a GC pause, a tab coming back), and its own easing is exponential, so never jumps
-    driving.throttle = Math.sign(running.thr) * this.loadOf(running, now, gap);
+    // the load reads the acceleration from the speed gained since the last frame, so it takes the game time the rules
+    // ran: after a hitch (a GC pause, a tab coming back) they run only MAX_STEPS_PER_FRAME steps, not the whole gap
+    driving.throttle = Math.sign(running.thr) * this.loadOf(running, now, Math.min(gap, STEP_S * MAX_STEPS_PER_FRAME));
     const shares = engineShares(this.gearbox, driving, this.shares);
     shares[GAME_INPUT.REVS] = Math.min(1, Math.max(0, shares[GAME_INPUT.REVS] + this.load.revsWander));
     this.burning(running, dt, shares);
