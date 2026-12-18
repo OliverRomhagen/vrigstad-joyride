@@ -27,6 +27,11 @@ export const LAB_EXPERIMENTS = [
     cost: 'No download; about 0.1 ms a frame for the line of sight, 0.3 ms more for a held minigun, and a few hundred more quads once you have painted a street',
   },
   {
+    id: 'multiplayer',
+    name: 'Multiplayer',
+    cost: 'Nothing to download: shows the players of other tabs of this browser (?room= names the room), or with &net=webrtc a friend you swap invite codes with',
+  },
+  {
     id: 'grain',
     name: 'ISO 800 film grain',
     cost: 'A full-screen layer blended over the game and the HUD, its texture shifting 4 to 12 times a second',
@@ -35,6 +40,11 @@ export const LAB_EXPERIMENTS = [
     id: 'textures',
     name: 'Generated normal maps: relief on the ground',
     cost: 'No download; a texture made at start, about 1.3 MB of GPU memory with its mipmaps (a quarter of that on a touch screen), and one more texture read on every pixel of the ground. The ground gets a toon ramp of its own, smooth rather than banded, so the relief shows at any hour',
+  },
+  {
+    id: 'tree-trunks',
+    name: 'Tree trunks you hit, and thin ones you snap',
+    cost: 'No download; a grid of every tree trunk, built at start (a few thousand circles), and one more check each time a car, a person or a cat is pushed out of the walls',
   },
 ] as const satisfies readonly LabExperiment[];
 

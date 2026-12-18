@@ -9,12 +9,15 @@ import { DetailLevel } from '#world/mesh/tree-models';
 import { VegetationQuality } from '#world/mesh/vegetation-renderer';
 import { PlaceSetting } from './audio/place';
 import { SpaceSetting } from './audio/space';
+import { MODES } from './built-in-macros';
 import { LightsMode } from './car-lamps';
 import { num } from './command-args';
 import { type Commands, reloading, UsageError } from './commands';
 import { CycleSetting, clockTime, DAWN_H, DUSK_H, SunraysSetting } from './day-cycle';
 import { DebugView } from './debug-view';
+import { SUBCOMMAND } from './macros';
 import { MenuTab } from './menu-tab';
+import { Connector } from './net/connector';
 import { GPU_PARAM, GpuBackend } from './render/gpu-backend';
 import { SETTINGS, SettingKind, wordOf } from './settings.svelte';
 
@@ -91,6 +94,12 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
     { key: 'tune', help: 'tunables, key:value,…: tune list has the keys' },
     { key: 'seed', help: 'the trisslott seed: a whole number' },
     { key: 'capture', help: 'the camera hook the trailer rig uses, with any value' },
+    // the multiplayer lab's (src/game/net/start.ts, the design in #1457)
+    { key: 'net', values: Object.values(Connector), help: 'multiplayer lab: other tabs, or a friend by invite codes' },
+    { key: 'room', help: 'multiplayer lab: which tabs play together, a name' },
+    { key: 'stun', help: 'multiplayer lab: the STUN server as host:port, or off' },
+    { key: 'cmd', help: 'with dev, console lines to run once at Start, split on ;' },
+    { key: 'mode', values: MODES, help: 'start in a mode, for any player: a showcase macro run at Start' },
     // the pause menu's settings, under their ids: for this visit, not saved (src/game/settings.svelte.ts)
     ...Object.values(SETTINGS).map(s =>
       s.kind === SettingKind.TOGGLE
@@ -126,6 +135,26 @@ function readable(search: string): string {
   } catch {
     return search;
   }
+}
+
+/**
+ * The commands a link's `?cmd=` lines may not run, by name, each with the subcommands that save (null: all of it): they
+ * save in the player's browser, so what a link changed would outlast the visit. A setting for one visit is a URL parameter.
+ */
+const SAVES_IN_BROWSER = new Map<string, readonly string[] | null>([
+  ['settings', null],
+  ['macro', [SUBCOMMAND.ADD, SUBCOMMAND.REMOVE]],
+]);
+
+/** Refuses a line from a link (source `url`) that would save in the player's browser: their settings or their own macros. */
+export function refuseSavesFromLinks(commands: Pick<Commands, 'use'>): void {
+  commands.use((call, next) => {
+    const subcommands = call.source === 'url' ? SAVES_IN_BROWSER.get(call.name) : undefined;
+    if (subcommands === undefined) return next();
+    if (subcommands === null || subcommands.includes(call.args[0]?.toLowerCase() ?? ''))
+      return `Not from a link: ${call.name} would save in this browser.`;
+    return next();
+  });
 }
 
 /** Adds `url`: alone it lists the parameters, with `key=value` words it loads the page again with them. */

@@ -82,6 +82,8 @@ export const ACTION_REFUSAL = {
   TITLE_CARD: 'title-card',
   /** you are inside a safehouse */
   INDOORS: 'indoors',
+  /** you are up on a roof (#1526): nothing below is in reach */
+  ON_ROOF: 'on-roof',
   /** a menu is open: the kiosk's, a cat's, Skroten's */
   MENU_OPEN: 'menu-open',
   ALREADY_DRIVING: 'already-driving',
@@ -199,6 +201,7 @@ export class Actions {
       closeMenu();
       return;
     }
+    if (game.onRoof && !game.inCar) return; // up on a roof, nothing below is in reach (#1526), and the prompt offers none
     const pl = nearPlace(),
       kt = nearCat();
     if (catFirst(kt, pl)) {
@@ -259,6 +262,7 @@ export class Actions {
     if (refusal) return refusal;
     if (places.inside) return refuse(ACTION_REFUSAL.INDOORS, 'You are inside a house.');
     if (menuOpen()) return refuse(ACTION_REFUSAL.MENU_OPEN, 'Close the menu first.');
+    if (game.onRoof && !game.inCar) return refuse(ACTION_REFUSAL.ON_ROOF, 'Get down from the roof first.');
     if (game.inCar)
       return refuse(ACTION_REFUSAL.ALREADY_DRIVING, 'You are already in the ' + carName(game.pcar!) + '.');
     const c = this.nearestCar();

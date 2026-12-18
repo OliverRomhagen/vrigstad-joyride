@@ -166,6 +166,18 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('starts you on the roof of the house by Torget with ?at= (#1526)', async ({ page }, testInfo) => {
+    const errors = watchErrors(page);
+    await page.goto('/play/?at=-20.6,52.5,0.6,0.5');
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    await expectWebGL(page);
+    const s = await state(page);
+    expect(s.floor).toBeGreaterThan(2); // up on its roof, not on the ground
+    expect(s.y).toBeCloseTo(s.floor, 5);
+    await page.screenshot({ path: testInfo.outputPath('game-on-a-roof.png') });
+    expect(errors).toEqual([]);
+  });
+
   test('builds the six mapped bridges and starts you on the Jönköpingsvägen deck', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
     await page.goto('/play/?at=-33.9,-8.4,1.6,0.3');
@@ -1587,6 +1599,17 @@ test.describe('game with the pointer locked (faked)', () => {
     ]);
     expect(dTouch).toBeCloseTo(100 * 0.006, 5);
     expect(await isLocked(page)).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test('?mode=build opens build mode at Start for any player, with no Save', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    const errors = watchErrors(page);
+    await page.goto('/play/?mode=build'); // no ?dev: a mode is for every player (#1516)
+    await page.locator('#go').click();
+    await expect(page.locator('#build-panel')).toBeVisible();
+    await expect(page.locator('#bp-save')).toBeHidden(); // saving is for npm run dev only
+    await page.screenshot({ path: testInfo.outputPath('game-mode-build.png') });
     expect(errors).toEqual([]);
   });
 

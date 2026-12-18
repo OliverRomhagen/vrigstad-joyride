@@ -11,7 +11,21 @@ import { CRASH_COOL_S, type Health, impactSpeed, regen, runOverHurt } from './he
 import type { Input } from './input';
 import type { Npc } from './pedestrians';
 import type { Places } from './places';
-import { type CarHold, carry, carTopAt, holdCar, hop, type PlayerState, ride, standOn, walk } from './player';
+import {
+  type CarHold,
+  carry,
+  carTopAt,
+  holdCar,
+  hop,
+  OUT_OF_REACH_M,
+  type PlayerState,
+  type RoofsToStandOn,
+  ride,
+  roofFloor,
+  standOn,
+  WALL_R_M,
+  walk,
+} from './player';
 import type { Wanted } from './police';
 import type { CameraRig } from './render/camera-rig';
 import type { CatsBetween } from './render/cat-meshes';
@@ -58,6 +72,8 @@ export interface GameLoopDeps {
   readonly toasting: boolean;
   inWater(x: number, z: number): boolean;
   collide(o: Point, r: number): unknown;
+  collideOnFoot(p: PlayerState, r: number): unknown; // collide, but walls whose roof is under your feet you pass over (#1526)
+  roofs: RoofsToStandOn;
   groundAt(x: number, z: number): number;
   drive: Fleet['drive'];
   spaceBrakes: Fleet['spaceBrakes']; // whether Space brakes the car you drive, or slides or hops a bike
@@ -91,7 +107,7 @@ export interface GameLoopDeps {
   updatePuffs(dt: number): void; // ages the smoke puffs, after the drift and the bonnet smoke above have made this frame's puffs
   updateBanknotes(dt: number): void; // from låt det regna and a big trisslott win
   updateConfetti(dt: number): void; // from a trisslott win
-  updateRagdolls(dt: number): void; // the ragdolls, which have their own fixed step, and ?lab=pickadoll's weapons
+  updateRagdolls(dt: number): void; // the ragdolls, which have their own fixed step, ?lab=pickadoll's weapons, and ?lab=multiplayer's other players, placed every frame
   updateDrivers(T: Point, dt: number): void;
   // after every car has moved this frame; steppedS is the time this frame's steps covered, 0 when none ran: the suspension
   // reads the cars' speed and turn, which change only on a step, so it moves with the steps rather than in bursts
@@ -122,6 +138,7 @@ export class GameLoop {
   private stood: Car | null = null; // the car you stood on last step
   private readonly hold: CarHold<Car> = { car: null, x: 0, z: 0, h: 0 }; // the car you were on last step, standing or not, and where it was
   private left: Car | null = null; // the car you last stepped off: you don't climb back onto it before you've landed
+  private fromRoof = false; // whether you last stood on a roof (#1526): in the air after it, you catch no roof's edge until you land
   private readonly clock = new FixedStep();
   private readonly smoothing = new Smoothing();
   /** where the cats are drawn: between their last two steps, as the cars are */
@@ -384,10 +401,20 @@ export class GameLoop {
         },
         g.bounds,
       );
-      g.collide(player, 0.5);
+      g.collideOnFoot(player, WALL_R_M);
       let on: Car | null = null; // the car you stand on, or pull yourself up onto: it neither pushes you off nor runs you over
+      let isOnRoof = false; // whether your floor this step is a roof
+      const wasOnFloor = player.y === player.floor && player.vy <= 0; // on your floor as the step starts: a roof's pitch carries you up and down
       if (places.inside) player.floor = 0;
-      else on = standOn(player, cars, dt, this.left, this.stood);
+      else {
+        on = standOn(player, cars, dt, this.left, this.stood);
+        const roof = roofFloor(player, g.roofs, dt, wasOnFloor, !this.fromRoof);
+        if (roof > player.floor) {
+          player.floor = roof;
+          on = null; // up on a roof above the car, it no longer carries you
+        }
+        isOnRoof = roof > 0 && player.floor === roof;
+      }
       if (!places.inside)
         for (const c of cars) {
           if (c === on || player.y >= carTopAt(c, player.x, player.z) - 0.05) continue; // above its body: stepping off it, say
@@ -418,6 +445,10 @@ export class GameLoop {
       this.wetNow = wetNow;
       hop(player, dt, jump && !wetNow && !places.inside && game.titleCardT <= 0); // on foot, Space and the touch Brake button jump
       const standing = player.y === player.floor;
+      if (standing) {
+        this.fromRoof = isOnRoof;
+        game.onRoof = isOnRoof && player.floor >= OUT_OF_REACH_M;
+      }
       if (this.stood && on !== this.stood) this.left = this.stood; // stepped off it
       if (standing && on !== this.left) this.left = null; // landed: on the ground, or on another car
       this.stood = on && standing ? on : null;
@@ -440,7 +471,7 @@ export class GameLoop {
     this.lap(PerfSection.PEOPLE);
     g.updateCats(T, dt);
     this.lap(PerfSection.CATS);
-    this.chased = g.wanted.update(dt, T, player.speed, !game.inCar && !places.inside); // inside a safehouse the police wait outside, as for a car
+    this.chased = g.wanted.update(dt, T, player.speed, !game.inCar && !places.inside, !game.inCar && game.onRoof); // inside a safehouse the police wait outside, as for a car; under a roof you're on, too
     this.lap(PerfSection.POLICE);
     for (const { update, section } of this.stepUpdates) {
       update(dt);

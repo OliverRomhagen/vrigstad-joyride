@@ -3,6 +3,7 @@
 import { clampInside } from '#world/bounds';
 import type { WorldBounds } from '#world/data';
 import { wrap } from '#world/math';
+import { ROOF_STEP_M, type RoofEdge } from '#world/roofs';
 import { CarMode } from './cars';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 import type { VehicleSpec } from './sim/vehicle-spec';
@@ -54,12 +55,12 @@ export interface CarNearby extends Point {
   mode: CarMode;
 }
 
-/** The car you'd get into: the closest one within reach that isn't the police. With `only`, the closest of those that pass it. */
+/** The car you'd get into: the closest one within reach that isn't the police's or another player's. With `only`, the closest of those that pass it. */
 export function carInReach<C extends CarNearby>(p: Point, cars: readonly C[], only?: (c: C) => boolean): C | null {
   let best: C | null = null,
     bd = REACH_M;
   for (const c of cars) {
-    if (c.mode === CarMode.POLICE || (only && !only(c))) continue;
+    if (c.mode === CarMode.POLICE || c.mode === CarMode.REMOTE || (only && !only(c))) continue;
     const d = Math.hypot(c.x - p.x, c.z - p.z);
     if (d < bd) {
       bd = d;
@@ -244,6 +245,58 @@ export function standOn<C extends CarToStandOn>(
   }
   p.floor = floor;
   return on;
+}
+
+/**
+ * The roofs as standing on them sees them (world/roofs.ts), with heights in m above the ground under the point asked about,
+ * as `p.y` is.
+ */
+export interface RoofsToStandOn {
+  /** how high the roof over (x, z) stands above the ground there (m); -Infinity where no roof is */
+  aboveGround(x: number, z: number): number;
+  /** the roof edge nearest (x, z) within `reach` (m), from outside its building, written to `out`; its `y` above the ground at (x, z) */
+  edgeNear(x: number, z: number, reach: number, out: RoofEdge): RoofEdge | null;
+}
+
+// Standing on roofs (#1526): a roof is a floor like a car's top, reached by pulling yourself up by its edge
+/** how far loop.ts pushes you out of a wall (m): on foot you are this round to the buildings */
+export const WALL_R_M = 0.5;
+/** up on a roof this high (m) or higher, nothing below reaches you, nor you it: not E, not the police. A lower one, a shed's, is a hop and a pull up, for an officer too */
+export const OUT_OF_REACH_M = 2.5;
+const ROOF_IN_M = 0.4, // pulling yourself up onto a roof puts your middle this far in over its edge
+  ROOF_IN_MIN_M = 0.05; // or, where the roof is narrower than that (by a sharp corner), as little as this; a sliver narrower still is no edge to pull up by
+const _edge: RoofEdge = { x: 0, z: 0, nx: 0, nz: 0, y: 0, d: 0 };
+
+/**
+ * How high the roof you stand on, or pull yourself up onto, is above the ground (m); 0 with none, so `p.floor` takes the
+ * higher of it and a car's top. Over a roof up to ROOF_STEP_M above your feet, it's your floor: `standing` (whether you
+ * stood on your floor at the start of the step, before standOn) walks you up and down its pitch with it, within
+ * ROOF_STEP_M either way, and in the air hop() pulls you up onto it, as when you jump forward up a pitch. A roof further
+ * below you, as when you walk off a high roof onto a lower neighbour's, is a floor you fall onto. In the air beside a wall
+ * whose roof's edge is above your feet and within reach, you pull yourself up by it, unless `mayClimb` is false: loop.ts
+ * makes it false from leaving a roof until you land, so you don't catch the edge you left by, nor any other edge on the
+ * way down. Below the edge you hang on the wall while hop() pulls you up, and on the step that
+ * gets your feet up to it you're put in over it.
+ */
+export function roofFloor(p: PlayerState, roofs: RoofsToStandOn, dt: number, standing: boolean, mayClimb: boolean) {
+  const roof = roofs.aboveGround(p.x, p.z);
+  if (roof > 0 && p.y >= roof - ROOF_STEP_M) {
+    if (standing && p.y <= roof + ROOF_STEP_M) p.y = roof; // walking up or down its pitch; from higher, you fall onto it
+    return roof;
+  }
+  if (standing || !mayClimb || roof > 0) return 0; // under a roof (inside a safehouse is a place of its own, not this)
+  const edge = roofs.edgeNear(p.x, p.z, WALL_R_M + TOUCH_M, _edge);
+  if (!edge || edge.y <= p.y - LAND_M || edge.y - p.y > MANTLE_M) return 0;
+  let inM = ROOF_IN_M; // in over the edge only as far as the roof reaches, or the next step finds none and you fall
+  while (!(roofs.aboveGround(edge.x + edge.nx * inM, edge.z + edge.nz * inM) > 0)) {
+    inM /= 2;
+    if (inM < ROOF_IN_MIN_M) return 0;
+  }
+  if (edge.y - p.y <= CLIMB_MS * dt) {
+    p.x = edge.x + edge.nx * inM;
+    p.z = edge.z + edge.nz * inM;
+  }
+  return edge.y;
 }
 
 /** The car you're on and where it was last frame, so it can carry you as it drives and turns (#451). One object, rewritten each frame. */

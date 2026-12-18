@@ -7,11 +7,19 @@ import {
   frontDoor,
   nearestStreetPoint,
 } from '#world/building-doors';
-import { type BuildingShape, forEachBuilding, groundWindowTopY, PLINTH_TOP_M } from '#world/buildings';
+import {
+  type BuildingShape,
+  forEachBuilding,
+  groundWindowRows,
+  groundWindowTopY,
+  PLINTH_TOP_M,
+  STOREY_M,
+  WINDOW_SILL_M,
+} from '#world/buildings';
 import { BuildingKind, type Poi, PoiKind, PoiMatch, type Road, RoadClass, RoadUse } from '#world/data';
 import { Heightfield } from '#world/heightfield';
 import { RoadNetwork } from '#world/roads';
-import { planSigns, signFor } from '#world/signage';
+import { planShopfronts, planSigns, SHOP_MARGIN_M, SHOPFRONT_H_M, signFor } from '#world/signage';
 import { makeWorld } from './fixture';
 
 // A street along z = 0 and a 20 x 15 m building south of it (z 5..20, 300 m², 5.5 m high): its north wall is the front.
@@ -35,6 +43,11 @@ const poi = (i: number, k: PoiKind, s: string, extra: Partial<Poi> = {}): Poi =>
 const plan = (pois: Poi[], b = [house(-10, 5, 20, 15)], r = [street]) => {
   const data = makeWorld({ b, r, poi: pois });
   return planSigns(data, new Heightfield(data), new RoadNetwork(data, new Heightfield(data)));
+};
+
+const fronts = (pois: Poi[], b = [house(-10, 5, 20, 15)], r = [street]) => {
+  const data = makeWorld({ b, r, poi: pois });
+  return planShopfronts(data, new Heightfield(data), new RoadNetwork(data, new Heightfield(data)));
 };
 
 describe('signFor', () => {
@@ -188,11 +201,73 @@ describe('planSigns', () => {
   });
 
   it('drops what does not fit, the lower priority first', () => {
-    // a 6 m wall holds two signs of 2.2 m
+    // a 6 m wall holds two signs of 2.2 m beside a door with no canopy over it: this house's roll gives it none
     const signs = plan(
       [poi(1, PoiKind.SHOP, 'florist'), poi(2, PoiKind.FUEL, 'fuel'), poi(3, PoiKind.CAFE, 'cafe')],
-      [house(-3, 5, 6, 10)],
+      [house(-4, 5, 6, 10)],
     );
     expect(signs.map(s => s.text).sort()).toEqual(['Bensin', 'Café']);
+  });
+});
+
+describe('planShopfronts', () => {
+  it('puts a glazed front with an entrance on the street wall of a building with a shop', () => {
+    // one storey, 4 m: the glass gets its whole height with a sign's room above it
+    const [f] = fronts([poi(1, PoiKind.FOOD_SHOP, 'supermarket')], [house(-10, 5, 20, 15, { h: 4 })]);
+    expect(f).toMatchObject({ building: 0, nx: 0, nz: -1, len: 20 }); // the north wall, towards the street
+    expect(f.y0).toBeCloseTo(PLINTH_TOP_M, 6);
+    expect(f.y1 - f.y0).toBeCloseTo(SHOPFRONT_H_M, 6);
+    // the entrance, and some glass on each side of it, all inside the wall's ends
+    const door0 = f.entranceAt - f.entranceW / 2;
+    const door1 = f.entranceAt + f.entranceW / 2;
+    expect(door0).toBeGreaterThanOrEqual(SHOP_MARGIN_M + 0.8 - 1e-9);
+    expect(f.len - SHOP_MARGIN_M - door1).toBeGreaterThanOrEqual(0.8 - 1e-9);
+    expect([1.2, 1.6]).toContain(f.entranceW);
+    expect(f.doubleEntrance).toBe(f.entranceW === 1.6);
+    expect(f.entranceH).toBeLessThanOrEqual(2.3);
+    expect(f.entranceH).toBeLessThan(f.y1 - f.y0);
+  });
+
+  it('leaves houses, unsure matches and churches alone', () => {
+    expect(fronts([])).toEqual([]);
+    expect(fronts([poi(1, PoiKind.SHOP, 'bakery', { m: PoiMatch.NEAREST })])).toEqual([]);
+    expect(fronts([poi(1, PoiKind.BANK, 'bank')])).toEqual([]); // a bank has a sign, but no shop window
+    expect(fronts([poi(1, PoiKind.SHOP, 'bakery')], [house(-10, 5, 20, 15, { k: BuildingKind.CHURCH })])).toEqual([]);
+  });
+
+  it('skips a wall too short for an entrance with glass each side', () => {
+    expect(fronts([poi(1, PoiKind.CAFE, 'cafe')], [house(-2, 5, 3.6, 15)])).toEqual([]);
+  });
+
+  it('is the same wall every time, and the shop sign hangs over its glass', () => {
+    const pois = [poi(1, PoiKind.PHARMACY, 'pharmacy')];
+    expect(fronts(pois)).toEqual(fronts(pois));
+    const [f] = fronts(pois);
+    const [sign] = plan(pois);
+    expect(sign.y - sign.h / 2).toBeGreaterThanOrEqual(f.y1);
+    expect(sign.y - sign.h / 2).toBeGreaterThan(groundWindowTopY(0, 5.5));
+  });
+
+  it('keeps the glass no lower than the windows it replaces on a tall single storey', () => {
+    // 4.5 m with one row of windows, stretched tall: their tops are above SHOPFRONT_H_M, so the glass reaches them
+    const tall = house(-10, 5, 20, 15, { h: 4.5 });
+    const [f] = fronts([poi(1, PoiKind.SHOP, 'bakery')], [tall]);
+    expect(f).toBeDefined();
+    expect(groundWindowTopY(0, 4.5)).toBeGreaterThan(PLINTH_TOP_M + SHOPFRONT_H_M);
+    expect(f.y1).toBeCloseTo(groundWindowTopY(0, 4.5), 6);
+  });
+
+  it("keeps the glass and the sign over it below the next storey's windows", () => {
+    // the default 5.5 m building has two storeys of windows: the sign ends under the upper ones' sill
+    const pois = [poi(1, PoiKind.SHOP, 'florist')];
+    const [f] = fronts(pois);
+    const [sign] = plan(pois);
+    const { yb, yt, rows } = groundWindowRows(0, 5.5);
+    expect(rows).toBe(2);
+    const upperSill = yb + ((yt - yb) / rows) * (1 + WINDOW_SILL_M / STOREY_M);
+    expect(f).toBeDefined();
+    expect(sign.y - sign.h / 2).toBeGreaterThanOrEqual(f.y1);
+    expect(sign.y + sign.h / 2).toBeLessThan(upperSill);
+    expect(f.y1 - f.y0).toBeLessThan(SHOPFRONT_H_M); // lowered to make the room
   });
 });

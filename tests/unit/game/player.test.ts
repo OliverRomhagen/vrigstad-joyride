@@ -9,14 +9,21 @@ import {
   holdCar,
   hop,
   type PlayerState,
+  type RoofsToStandOn,
+  roofFloor,
   standAt,
   standOn,
   stepOut,
   tooFastToGetOut,
+  WALL_R_M,
   walk,
 } from '#game/player';
 import { specFor } from '#game/sim/vehicle-spec';
-import type { WorldBounds } from '#world/data';
+import { BuildingIndex } from '#world/buildings';
+import { BuildingKind, type WorldBounds } from '#world/data';
+import { Heightfield } from '#world/heightfield';
+import { Roofs } from '#world/roofs';
+import { makeWorld, square } from '../world/fixture';
 
 const you = (x = 0, z = 0): PlayerState => ({ x, z, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0 });
 const car = (x: number, z: number, mode: CarMode = CarMode.PARKED, h = 0, v = 0) => ({ x, z, h, v, mode });
@@ -33,6 +40,12 @@ describe('player', () => {
       cars = [car(0, 1, CarMode.POLICE), car(4, 0), near, car(0, 5)];
     expect(carInReach(you(), cars)).toBe(near);
     expect(carInReach(you(), [car(4.4, 0), car(0, 1, CarMode.POLICE)])).toBeNull(); // just out of reach
+  });
+
+  it('never reaches a car another player drives', () => {
+    const near = car(3, 0);
+    expect(carInReach(you(), [car(0, 1, CarMode.REMOTE), near])).toBe(near);
+    expect(carInReach(you(), [car(0, 1, CarMode.REMOTE)])).toBeNull();
   });
 
   it('reaches the closest of the cars that pass `only`, when given', () => {
@@ -380,5 +393,147 @@ describe('carry', () => {
     const p = you(1, 0);
     carry(p, hold);
     expect([p.x, p.z]).toEqual([1, 0]);
+  });
+});
+
+describe('standing on roofs (#1526)', () => {
+  // a flat-roofed house 5 m high over x and z 0..10, on flat ground at 0 m, so a roof's height above the ground is its height
+  const world = makeWorld({ b: [{ p: square(0, 0, 10), h: 5, k: BuildingKind.OTHER }] }),
+    roofs = new Roofs(world, new Heightfield(world), new BuildingIndex(world)),
+    onFoot: RoofsToStandOn = {
+      aboveGround: (x, z) => roofs.topAt(x, z),
+      edgeNear: (x, z, reach, out) => roofs.edgeNear(x, z, reach, out),
+    },
+    DT = 1 / 60;
+  const at = (x: number, y: number, vy = 0): PlayerState => ({ ...you(x, 5), y, vy, floor: y });
+
+  it('stands you on the roof you are on, and lets you walk off its edge', () => {
+    expect(roofFloor(at(5, 5), onFoot, DT, true, true)).toBe(5);
+    expect(roofFloor(at(10.6, 5), onFoot, DT, true, true)).toBe(0); // stepped off: you fall
+  });
+
+  it('walks you up and down a roof a little above or below your feet', () => {
+    const p = at(5, 4.8);
+    expect(roofFloor(p, onFoot, DT, true, true)).toBe(5);
+    expect(p.y).toBe(5);
+  });
+
+  it('lands you on the roof as you come down onto it', () => {
+    const p = { ...at(5, 5.02, -3), floor: 0 };
+    expect(roofFloor(p, onFoot, DT, false, true)).toBe(5);
+  });
+
+  it('pulls you up by the edge when your feet are in reach of it, and in over it as they get there', () => {
+    const hanging = at(10.5, 4.5, 1);
+    expect(roofFloor(hanging, onFoot, DT, false, true)).toBe(5);
+    expect(hanging.x).toBe(10.5); // on the wall while hop() pulls you up
+    const up = at(10.5, 4.95);
+    up.floor = 5;
+    expect(roofFloor(up, onFoot, DT, false, true)).toBe(5);
+    expect(up.x).toBeCloseTo(9.6); // in over the edge
+    hop(up, DT, false);
+    expect(up.y).toBe(5);
+    expect(roofFloor(up, onFoot, DT, true, true)).toBe(5); // and standing on it
+  });
+
+  it('pulls you up by no edge out of reach, nor the one you just stepped off', () => {
+    expect(roofFloor(at(10.5, 4, 1), onFoot, DT, false, true)).toBe(0); // a metre below it
+    expect(roofFloor(at(10.5, 4.5, -1), onFoot, DT, false, false)).toBe(0); // just off it
+    expect(roofFloor(at(10.5, 0), onFoot, DT, true, true)).toBe(0); // standing on the ground beside it
+  });
+});
+
+describe('from a high roof onto a lower one beside it (#1526)', () => {
+  // two flat-roofed houses sharing the wall at x = 10 on flat ground at 0 m: 5 m high over x 0..10, 3 m over x 10..20
+  const world = makeWorld({
+      b: [
+        { p: square(0, 0, 10), h: 5, k: BuildingKind.OTHER },
+        { p: square(10, 0, 10), h: 3, k: BuildingKind.OTHER },
+      ],
+    }),
+    roofs = new Roofs(world, new Heightfield(world), new BuildingIndex(world)),
+    onFoot: RoofsToStandOn = {
+      aboveGround: (x, z) => roofs.topAt(x, z),
+      edgeNear: (x, z, reach, out) => roofs.edgeNear(x, z, reach, out),
+    },
+    DT = 1 / 60;
+
+  it('drops you onto it as a fall, with a landing, not in one step', () => {
+    const p: PlayerState = { ...you(10.2, 5), y: 5, vy: 0, floor: 5 }; // just walked over the shared wall
+    p.floor = roofFloor(p, onFoot, DT, true, false);
+    expect(p.floor).toBe(3);
+    expect(p.y).toBe(5); // still up in the air
+    let steps = 0;
+    for (; steps < 120 && p.y > p.floor; steps++) {
+      hop(p, DT, false);
+      if (p.y > p.floor) p.floor = roofFloor(p, onFoot, DT, false, false);
+    }
+    expect(steps).toBeGreaterThan(5);
+    expect(p.y).toBe(3);
+    expect(p.landedMs).toBeLessThan(0); // a landing, for its thump
+  });
+
+  it('still walks you down a step of the pitch within reach', () => {
+    const p: PlayerState = { ...you(10.2, 5), y: 3.2, vy: 0, floor: 3.2 };
+    expect(roofFloor(p, onFoot, DT, true, false)).toBe(3);
+    expect(p.y).toBe(3);
+  });
+});
+
+describe('by a sharp corner of a roof (#1526)', () => {
+  // a flat-roofed house 5 m high on flat ground at 0 m, a triangle with a 30° corner at (20, 0): by its south wall
+  // z = 0, it is only 0.29 m deep at x = 19.5
+  const world = makeWorld({ b: [{ p: [0, 0, 20, 0, 0, 20 * Math.tan(Math.PI / 6)], h: 5, k: BuildingKind.OTHER }] }),
+    roofs = new Roofs(world, new Heightfield(world), new BuildingIndex(world)),
+    onFoot: RoofsToStandOn = {
+      aboveGround: (x, z) => roofs.topAt(x, z),
+      edgeNear: (x, z, reach, out) => roofs.edgeNear(x, z, reach, out),
+    };
+
+  it('pulls you up only as far in as the roof reaches, so you land on it', () => {
+    const p: PlayerState = { ...you(19.5, -0.5), y: 4.95, vy: 0, floor: 5 };
+    expect(roofFloor(p, onFoot, 1 / 60, false, true)).toBe(5);
+    expect(p.z).toBeGreaterThan(0); // in over the edge
+    expect(roofs.topAt(p.x, p.z)).toBe(5); // and over the roof, not past it
+  });
+});
+
+describe('on a gabled roof (#1526)', () => {
+  // a house 5 m to the eaves over x and z 0..10, on flat ground at 0 m, its ridge along x at z = 5 rising to 8.5 m
+  const world = makeWorld({ b: [{ p: square(0, 0, 10), h: 5, k: BuildingKind.OTHER, g: [0, 5, 10, 5, 5] }] }),
+    index = new BuildingIndex(world),
+    roofs = new Roofs(world, new Heightfield(world), index),
+    onFoot: RoofsToStandOn = {
+      aboveGround: (x, z) => roofs.topAt(x, z),
+      edgeNear: (x, z, reach, out) => roofs.edgeNear(x, z, reach, out),
+    },
+    DT = 1 / 60;
+  // one step on foot in loop.ts's order: walk, the walls, the floor, the hop; my is forward, facing south (+z) at yaw π
+  const step = (p: PlayerState, my: number, run = false, jump = false) => {
+    const standing = p.y === p.floor && p.vy <= 0;
+    walk(p, DT, 0, my, Math.PI, { ...onFoot0, run }, WORLD);
+    index.collide(p, WALL_R_M, roofs.under(p.y)); // the ground is at 0, so your feet are at p.y
+    p.floor = Math.max(0, roofFloor(p, onFoot, DT, standing, true));
+    hop(p, DT, jump);
+  };
+  const onFoot0 = { run: false, wet: false, still: false };
+
+  it('walks and runs you up the pitch to the ridge, on the roof all the way', () => {
+    for (const run of [false, true]) {
+      const p: PlayerState = { ...you(5, 9.5), y: 5.35, floor: 5.35 };
+      for (let i = 0; i < 60 && p.z > 5.2; i++) {
+        step(p, -1, run); // north, up towards the ridge
+        expect(p.y).toBeCloseTo(roofs.topAt(p.x, p.z), 5);
+      }
+      expect(p.z).toBeLessThan(5.3);
+    }
+  });
+
+  it('jumps you forward up the pitch and lands you on it', () => {
+    const p: PlayerState = { ...you(5, 9.5), y: 5.35, floor: 5.35 };
+    step(p, -1, true, true);
+    for (let i = 0; i < 60; i++) step(p, -1, true);
+    expect(p.y).toBeCloseTo(roofs.topAt(p.x, p.z), 5);
+    expect(p.x).toBe(5); // not pushed out of the house
   });
 });
