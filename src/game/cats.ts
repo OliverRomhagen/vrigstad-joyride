@@ -7,8 +7,8 @@ import type { WorldBounds } from '#world/data';
 import { clamp, wrap } from '#world/math';
 import { pointInPolygon as inPoly } from '#world/polygon';
 import { makeRnd } from '#world/random';
-import type { BoxPart } from './box-part';
 import { CarMode } from './cars';
+import { CAT_COATS, type CatCoat } from './cat-coats';
 import { command, optional, toggle } from './command-args';
 import type { Commands } from './commands';
 import { countOf, type Inventory, type ItemDef, ItemKind } from './sim/inventory';
@@ -76,15 +76,6 @@ const CAT_ROMP_MS = 3.5, // playing tag with him: how fast it runs (m/s)
   CAT_ROMP_POUNCE_M = 2, // when it is the one chasing, it pounces at him from this close (m)
   CAT_ROMP_SHORT_M = 0.5, // landing this short of him (m)
   CAT_ROMP_POUNCE_S = 1.2; // and waits this long before the next pounce (s)
-/** The cats' coats, as [coat, ears and paws, chest and muzzle (optional)]: each cat gets one of them. */
-export const CAT_COLS: readonly (readonly string[])[] = [
-  ['#d9822b', '#f0e0c8'],
-  ['#1e1e20', '#1e1e20'],
-  ['#7d7f84', '#e8e4dc'],
-  ['#ece9e2', '#ece9e2'],
-  ['#8a6a48', '#3f3226'],
-  ['#1e1e20', '#ece9e2', '#ece9e2'],
-];
 /** each stray is 1.1–1.35 times its parts' size, rolled when it appears */
 export const CAT_SIZE_MIN = 1.1,
   CAT_SIZE_SPREAD = 0.25;
@@ -180,8 +171,8 @@ export interface Cat extends Point {
   phase: number;
   /** how fast it walks or runs (m/s); 0 sitting, hopping or riding */
   speed: number;
-  /** its coat, one of CAT_COLS, and how many times its parts' size it is */
-  coat: readonly string[];
+  /** its coat, one of CAT_COATS, and how many times its parts' size it is */
+  coat: CatCoat;
   size: number;
   epa: CatCar | null;
   hop: Hop | null;
@@ -229,34 +220,6 @@ export function registerDogFriendsCommand(commands: Pick<Commands, 'register'>, 
 /** Whether a cat's menu stays open: you're on foot, near it, and it isn't running off. */
 export function canTend(k: Pick<Cat, 'x' | 'z' | 'state'>, player: Point, inCar: boolean) {
   return !inCar && k.state !== CatState.FLEE && Math.hypot(k.x - player.x, k.z - player.z) < CAT_MENU_M;
-}
-
-/**
- * A cat as boxes for boxGeo, each [width, height, depth, x, y, z, colour] in metres: standing on y = 0, facing −z. `c` is
- * one of CAT_COLS. Plain data, so the wiki builds the same cat as the game.
- */
-export function catParts(c: readonly string[]): BoxPart[] {
-  // a white chest and muzzle, for the coats that have one
-  const chest: BoxPart[] = c[2]
-    ? [
-        [0.14, 0.12, 0.02, 0, 0.21, -0.215, c[2]], // chest
-        [0.09, 0.05, 0.01, 0, 0.27, -0.33, c[2]], // muzzle
-      ]
-    : [];
-  return [
-    [0.2, 0.17, 0.42, 0, 0.2, 0, c[0]], // body
-    [0.17, 0.15, 0.15, 0, 0.31, -0.25, c[0]], // head
-    [0.05, 0.06, 0.03, -0.05, 0.41, -0.26, c[1]], // ears
-    [0.05, 0.06, 0.03, 0.05, 0.41, -0.26, c[1]],
-    [0.03, 0.03, 0.01, -0.04, 0.33, -0.33, '#c8d24a'], // eyes
-    [0.03, 0.03, 0.01, 0.04, 0.33, -0.33, '#c8d24a'],
-    [0.05, 0.13, 0.05, -0.07, 0.06, -0.15, c[1]], // front legs
-    [0.05, 0.13, 0.05, 0.07, 0.06, -0.15, c[1]],
-    [0.05, 0.13, 0.05, -0.07, 0.06, 0.15, c[1]], // hind legs
-    [0.05, 0.13, 0.05, 0.07, 0.06, 0.15, c[1]],
-    [0.04, 0.3, 0.04, 0, 0.4, 0.22, c[0]], // tail, straight up
-    ...chest,
-  ];
 }
 
 /** What the cats read from the rest of the game. The getters are read when used, so main.ts can declare those later. */
@@ -670,7 +633,7 @@ export class CatColony {
   // a new random stray at (x, z) facing h, in the scene and the colony
   private make(x: number, z: number, h: number) {
     const rnd = this.rnd;
-    const coat = this.pick(CAT_COLS);
+    const coat = this.pick(CAT_COATS);
     const size = CAT_SIZE_MIN + rnd() * CAT_SIZE_SPREAD; // rolled before the cat's wait, as it always was
     const k: Cat = {
       name: CAT_NAME,
