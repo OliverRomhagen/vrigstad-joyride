@@ -19,6 +19,21 @@ export const DOOR_H_M = 2.1,
 export const STOOP_W_M = 1.6;
 /** the shortest wall a door goes on (m): the frame plus 0.2 m of wall each side */
 const DOOR_WALL_MIN_M = DOOR_FRAME_W_M + 0.4;
+/** The shapes of the canopy over a front door (#225): a small gabled roof, its ridge out from the wall, or a flat slab. */
+export const CanopyKind = { GABLE: 'gable', FLAT: 'flat' } as const;
+export type CanopyKind = (typeof CanopyKind)[keyof typeof CanopyKind];
+/** a canopy is this wide and stands this far out from the wall (m) */
+export const CANOPY_W_M = 1.6,
+  CANOPY_DEPTH_M = 1.0;
+/** its underside is this far above the plinth's top, over the door frame's (m), and it rises this much above that: a gabled one to its ridge, a flat one is a slab this thick */
+export const CANOPY_BASE_M = 2.45,
+  CANOPY_RISE_M = { [CanopyKind.GABLE]: 0.3, [CanopyKind.FLAT]: 0.1 };
+/** it stays this far under the wall's top, clear of the eave (m) */
+const CANOPY_EAVE_GAP_M = 0.2;
+/** the share of houses with only the stoop over their door */
+const NO_CANOPY_SHARE = 0.25;
+/** moves the canopy's roll off the door's, which hashes the same two numbers */
+const CANOPY_ROLL_SALT = 7919;
 /** a wall counts as facing the street when its outward normal and the way to the street's nearest point have a dot product above this */
 const FACING_MIN = 0.3;
 /** the painted window's frame width (m); the render code draws it, and a door keeps clear of half of it */
@@ -75,7 +90,7 @@ export function doorAlong(
   run: { count: number; start: number; tile: number } | null,
   pick: number,
 ): number | null {
-  const half = Math.max(DOOR_FRAME_W_M, STOOP_W_M) / 2;
+  const half = Math.max(DOOR_FRAME_W_M, STOOP_W_M, CANOPY_W_M) / 2; // the canopy never reaches past the wall's ends
   if (!run) return len >= DOOR_WALL_MIN_M ? len / 2 : null;
   const spots: number[] = [];
   if (run.count === 1) {
@@ -134,6 +149,29 @@ export function frontDoor(
   const ux = (d.x - a.x) / len,
     uz = (d.z - a.z) / len;
   return { wall, along, x: a.x + ux * along, z: a.z + uz * along, nx: winding * uz, nz: -winding * ux };
+}
+
+/** A canopy over a front door: its shape, and the height of its top (m). */
+export interface DoorCanopy {
+  kind: CanopyKind;
+  top: number;
+}
+
+/**
+ * The canopy over a house's front door (#225): gabled on a house with a ridge, flat on one without, and none on about a
+ * quarter of them, rolled from where the house stands, not rnd(). A canopy that doesn't fit under the eave is dropped,
+ * never scaled down. It can't pass the wall's ends, which doorAlong keeps clear of (CANOPY_W_M).
+ */
+export function doorCanopy(
+  shape: Pick<BuildingShape, 'ring' | 'yAt' | 'hi' | 'building' | 'centre'>,
+  door: Pick<FrontDoor, 'wall'>,
+): DoorCanopy | null {
+  const { ring, yAt, hi, building, centre } = shape;
+  if (hashInts(Math.round(centre.x * 10) + CANOPY_ROLL_SALT, Math.round(centre.z * 10)) < NO_CANOPY_SHARE) return null;
+  const kind = building.g ? CanopyKind.GABLE : CanopyKind.FLAT,
+    top = hi + PLINTH_TOP_M + CANOPY_BASE_M + CANOPY_RISE_M[kind],
+    wallTop = Math.min(yAt(ring[door.wall]), yAt(ring[(door.wall + 1) % ring.length]));
+  return top + CANOPY_EAVE_GAP_M <= wallTop ? { kind, top } : null;
 }
 
 /** The point on the nearest street (class STREET or bigger, not a sidewalk) within reach of (x, z), or null: as houseFronts' street. */
