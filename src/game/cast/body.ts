@@ -52,7 +52,9 @@ export interface Grime {
 
 /** One drafted person, as the builder takes them. */
 export interface CastPerson {
-  /** Kebab-case, the drafts' name for them: it seeds the grime, so a person wears the same in the game and the workbench. */
+  /** Kebab-case, the drafts' name for them. Its length, not the id itself, seeds the grime, so people whose ids are as
+   * long wear the same pattern; it stays the length for now because the workbench's drafts were painted that way, and
+   * a person should wear the same in the game and the workbench. */
   id: string;
   body: CastBody;
   /** The head's box, as in the body, for the face to be sized from. */

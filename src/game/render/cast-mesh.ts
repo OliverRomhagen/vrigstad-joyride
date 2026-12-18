@@ -64,7 +64,9 @@ export function paintGrime(geo: THREE.BufferGeometry, how: Grime, seed: number) 
   colour.needsUpdate = true;
 }
 
-/** Person `p` as one inked mesh that casts a shadow, its feet at its origin and its face along +z. */
+/** Person `p` as one inked mesh that casts a shadow, its feet at its origin and its face along +z. Each call builds a
+ * new geometry on the shared `paintMat`, which every box prop uses: the caller disposes the mesh's geometry when done
+ * with it, and never its material. The grime's pattern is seeded by the id's length (see `CastPerson.id`). */
 export function castMesh(p: CastPerson): THREE.Mesh {
   const geo = boxGeo(allParts(castParts(p)));
   paintGrime(geo, p.grime, p.id.length);

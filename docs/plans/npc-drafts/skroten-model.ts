@@ -86,7 +86,7 @@ function dog(parts: BoxPart[], tailY: number, finished = false): THREE.Group {
     const whole = mergeGeometries([bodyGeo, tailGeo.clone().applyMatrix4(tailPose)]),
       painted = whole.attributes.color.array,
       split = bodyGeo.attributes.color.array.length;
-    paintGrime(whole, BULTEN_GRIME, SkrotenId.BULTEN.length); // the seed as castMesh picks it, by the id
+    paintGrime(whole, BULTEN_GRIME, SkrotenId.BULTEN.length); // the seed as castMesh picks it, by the id's length
     bodyGeo.attributes.color.array.set(painted.subarray(0, split));
     tailGeo.attributes.color.array.set(painted.subarray(split));
     whole.dispose();
