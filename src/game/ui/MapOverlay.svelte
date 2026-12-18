@@ -426,8 +426,8 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
-/* a phone's own screen: no frame, the map fills it */
-@media (max-width: 500px), (max-aspect-ratio: 1 / 1) {
+/* a phone's own screen, upright or held sideways (a short window): no frame, the map fills it */
+@media (max-width: 500px), (max-aspect-ratio: 1 / 1), (max-height: 500px) {
   .map-overlay {
     background: #6f9a5e;
     backdrop-filter: none;
