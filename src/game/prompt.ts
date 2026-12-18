@@ -115,10 +115,10 @@ export class ActionPrompt {
       esc,
     } = this.g;
     const pr = $('prompt'),
-      reach = game.started && !(game.onRoof && !game.inCar), // up on a roof, nothing below is in reach (#1526)
-      pl = reach && !places.inside ? nearPlace() : null,
-      kt = reach ? nearCat() : null,
-      c = reach && !game.inCar && !places.inside ? nearestCar() : null,
+      canReach = game.started && !(game.onRoof && !game.inCar), // up on a roof, nothing below is in reach (#1526)
+      pl = canReach && !places.inside ? nearPlace() : null,
+      kt = canReach ? nearCat() : null,
+      c = canReach && !game.inCar && !places.inside ? nearestCar() : null,
       liftKr = game.inCar ? skrotenLiftRepairKr() : null;
     this.whoNear = null;
     $('hide').hidden = !places.inside;
@@ -144,10 +144,10 @@ export class ActionPrompt {
     } else if (pl) {
       pr.hidden = this.g.menuOpen;
       this.show(pr, '<kbd>E</kbd>' + (pl.kind === 'safe' ? 'Go inside the safehouse' : 'Handla i kiosken'));
-    } else if (reach && nearDog()) {
+    } else if (canReach && nearDog()) {
       pr.hidden = this.g.menuOpen;
       this.show(pr, '<kbd>E</kbd>Pet ' + DOG_NAME);
-    } else if (reach && nearOwner()) {
+    } else if (canReach && nearOwner()) {
       pr.hidden = this.g.menuOpen;
       this.whoNear = NamedCharacter.PLAT_PELLE;
       const { name } = CHARACTERS[this.whoNear];
