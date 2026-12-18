@@ -1,8 +1,8 @@
 // A car snaps a tree it drives into hard enough (lab tree-trunks): the trunk stops colliding just before the car
 // reaches it, the car loses speed, and the tree falls the way the car was going. How hard is the car's weight times its
-// speed, against the trunk's thickness: a Volvo snaps a birch at 15 to 23 km/h and a grown spruce at about 44 km/h,
-// where a tractor pushes over the whole forest at 15 to 21 km/h. Short of that the trunk stays a wall
-// (TreeTrunks.collide), which crashes the car as a house does. Pure: no three.js, no DOM.
+// speed, against the trunk's thickness: a Volvo snaps a birch at 15 to 44 km/h by its size, 23 for a middling one, and
+// a grown spruce at about 44 km/h, where a tractor pushes over the whole forest at 15 to 21 km/h. Short of that the
+// trunk stays a wall (TreeTrunks.collide), which crashes the car as a house does. Pure: no three.js, no DOM.
 import type { TreeTrunks } from '#world/tree-trunks';
 import { bodyRadius, type CarBody, spineAhead, spineHalf } from './car-body';
 import type { CarType } from './vehicle-spec';
