@@ -210,7 +210,7 @@ canvas {
   </div>
 </div>
 <div class="card help">
-  WASD to walk, the mouse to aim, click to attack. Q, E and R are the abilities, F the ultimate once it has charged.
+  WASD to walk, the mouse to aim, click to attack. 1, 2 and 3 are the abilities, 4 the ultimate once it has charged.
   Past the fog the police can't be seen.
 </div>
 <script type="module">
@@ -232,6 +232,7 @@ const YARD_M = 17; // half the yard's side
 const FOG_NEAR_M = 19,
   FOG_FAR_M = 25;
 const HERO_SPEED = 4.2; // m/s
+const AIM_Y_M = 1; // the mouse aims at this height
 const HERO_R = 0.4,
   ENEMY_R = 0.38; // m, for bumping
 const PLAYER_HP = 12,
@@ -399,7 +400,7 @@ function wedge(x, z, yaw, r0, r1, arc, color, lifeS, grow = 0) {
   const geo = new THREE.RingGeometry(r0, r1, 24, 1, Math.PI / 2 - arc / 2, arc).rotateX(-Math.PI / 2),
     w = new THREE.Mesh(geo, flat(color, 0.55));
   w.position.set(x, 0.06, z);
-  w.rotation.y = yaw - Math.PI / 2;
+  w.rotation.y = yaw + Math.PI; // the ring's middle angle lies along -z once it's flat
   pass(w, lifeS, t => {
     w.material.opacity = 0.55 * (1 - t);
     if (grow) w.scale.setScalar(1 + grow * t);
@@ -615,18 +616,18 @@ function spawnWave() {
 // each ability: [key, name, cooldown, use]; the ultimate charges from hits instead
 const KITS = {
   [Hero.KNALLEN]: [
-    ['Q', 'Knacka', KNACKA.cooldownS, knacka],
-    ['E', 'Bjällran', BELL.cooldownS, bell],
-    ['R', 'Dagens fynd', FYND.cooldownS, fynd],
-    ['F', 'Bytet', 0, bytet],
+    ['1', 'Knacka', KNACKA.cooldownS, knacka],
+    ['2', 'Bjällran', BELL.cooldownS, bell],
+    ['3', 'Dagens fynd', FYND.cooldownS, fynd],
+    ['4', 'Bytet', 0, bytet],
   ],
   [Hero.DRAGEN]: [
-    ['Q', 'Riffet', RIFF.cooldownS, riff],
-    ['E', 'Rundgång', RUNDGANG.cooldownS, rundgang],
-    ['F', 'Extranummer', 0, encore],
+    ['1', 'Riffet', RIFF.cooldownS, riff],
+    ['2', 'Rundgång', RUNDGANG.cooldownS, rundgang],
+    ['4', 'Extranummer', 0, encore],
   ],
 };
-const ULT_KEY = 'F';
+const ULT_KEY = '4';
 const ATTACK = 'attack';
 
 function ready(h, key) {
@@ -847,7 +848,16 @@ function drawHud() {
 
 // ---------- input ----------
 const held = new Set();
-const KEY_ABILITY = { KeyQ: 'Q', KeyE: 'E', KeyR: 'R', KeyF: 'F', Digit1: 'Q', Digit2: 'E', Digit3: 'R', Digit4: 'F' };
+const KEY_ABILITY = {
+  Digit1: '1',
+  Digit2: '2',
+  Digit3: '3',
+  Digit4: '4',
+  Numpad1: '1',
+  Numpad2: '2',
+  Numpad3: '3',
+  Numpad4: '4',
+};
 addEventListener('keydown', e => {
   if (e.repeat) return;
   if (over && e.code === 'Enter') return start();
@@ -876,7 +886,7 @@ document.querySelector('.swap').addEventListener('click', e => {
   start();
 });
 const raycaster = new THREE.Raycaster(),
-  floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0),
+  floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), -AIM_Y_M), // at chest height, so pointing at someone aims at them
   _hit = new THREE.Vector3();
 const aimRing = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.3, 24).rotateX(-Math.PI / 2), flat('#f2ede2', 0.5));
 aimRing.material.depthTest = false;
@@ -913,7 +923,7 @@ function stepPlayer(dt) {
     aim.x = _hit.x;
     aim.z = _hit.z;
   }
-  aimRing.position.set(aim.x, 0.04, aim.z);
+  aimRing.position.set(aim.x, AIM_Y_M, aim.z); // under the cursor, drawn over everything
   let mx = 0,
     mz = 0;
   if (held.has('KeyW') || held.has('ArrowUp')) mz -= 1;
@@ -956,8 +966,8 @@ function stepAlly(dt) {
     h.yaw = angleOf(target.x - h.x, target.z - h.z);
     if (dist <= reach) attack(h);
     // the abilities he'd use by himself, now and then
-    if (h.id === Hero.KNALLEN && ready(h, 'E') && within(h, 6).length >= 3) use(h, 'E');
-    if (h.id === Hero.DRAGEN && ready(h, 'Q') && within(me, 8).length >= 2) use(h, 'Q');
+    if (h.id === Hero.KNALLEN && ready(h, '2') && within(h, 6).length >= 3) use(h, '2');
+    if (h.id === Hero.DRAGEN && ready(h, '1') && within(me, 8).length >= 2) use(h, '1');
   } else {
     // keep behind the player
     tx = me.x - Math.sin(me.yaw) * 2;
