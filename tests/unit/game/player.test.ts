@@ -474,6 +474,24 @@ describe('from a high roof onto a lower one beside it (#1526)', () => {
   });
 });
 
+describe('by a sharp corner of a roof (#1526)', () => {
+  // a flat-roofed house 5 m high on flat ground at 0 m, a triangle with a 30° corner at (20, 0): by its south wall
+  // z = 0, it is only 0.29 m deep at x = 19.5
+  const world = makeWorld({ b: [{ p: [0, 0, 20, 0, 0, 20 * Math.tan(Math.PI / 6)], h: 5, k: BuildingKind.OTHER }] }),
+    roofs = new Roofs(world, new Heightfield(world), new BuildingIndex(world)),
+    onFoot: RoofsToStandOn = {
+      aboveGround: (x, z) => roofs.topAt(x, z),
+      edgeNear: (x, z, reach, out) => roofs.edgeNear(x, z, reach, out),
+    };
+
+  it('pulls you up only as far in as the roof reaches, so you land on it', () => {
+    const p: PlayerState = { ...you(19.5, -0.5), y: 4.95, vy: 0, floor: 5 };
+    expect(roofFloor(p, onFoot, 1 / 60, false, true)).toBe(5);
+    expect(p.z).toBeGreaterThan(0); // in over the edge
+    expect(roofs.topAt(p.x, p.z)).toBe(5); // and over the roof, not past it
+  });
+});
+
 describe('on a gabled roof (#1526)', () => {
   // a house 5 m to the eaves over x and z 0..10, on flat ground at 0 m, its ridge along x at z = 5 rising to 8.5 m
   const world = makeWorld({ b: [{ p: square(0, 0, 10), h: 5, k: BuildingKind.OTHER, g: [0, 5, 10, 5, 5] }] }),
