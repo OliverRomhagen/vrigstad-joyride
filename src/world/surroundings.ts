@@ -3,6 +3,7 @@
 // houses are counted into it once, and the lakes are asked for a cell the first time someone stands near it, so a
 // question reads a few hundred cells and asks nothing of the world's own queries after the first. Rivers and streams
 // aren't counted: they don't lap, and a stream's own sound would be a bed of its own.
+import { clamp } from './math';
 import { polygonArea, vertexCentre } from './polygon';
 
 /** the grid's cells (m) */
@@ -52,7 +53,7 @@ export interface SurroundingsInput {
 const OFFSET = 1 << 15;
 const keyOf = (cx: number, cz: number) => (cx + OFFSET) * (OFFSET * 2) + cz + OFFSET;
 const cellOf = (v: number) => Math.floor(v / SURROUNDINGS_CELL_M);
-const share = (v: number) => Math.min(1, Math.max(0, v));
+const share = (v: number) => clamp(v, 0, 1);
 
 export class Surroundings {
   private readonly treesByCell = new Map<number, number>();

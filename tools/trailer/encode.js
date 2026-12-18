@@ -1,4 +1,6 @@
-// Joins the rendered shots and the soundtrack into media/teaser.mp4 (H.264 + AAC, 1920x1080, 30 fps).
+// Joins the rendered shots and the soundtrack into media/teaser.mp4 (H.264 + AAC, 1920x1080, 30 fps), and the README's
+// media/teaser.gif. Neither is committed (.gitignore): they go up to the media bucket with the commands printed at the end
+// (server/media/wrangler.jsonc).
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
@@ -27,3 +29,9 @@ execFileSync(ffmpeg, ['-v', 'error', '-y', '-i', out, '-filter_complex',
   '-an', gif], { stdio: 'inherit' });
 console.log(gif, (fs.statSync(gif).size / 1e6).toFixed(1) + ' MB');
 console.log(out, k, 'frames', (k / 30).toFixed(1) + 's', (fs.statSync(out).size / 1e6).toFixed(1) + ' MB');
+// the still the wiki's player shows until someone plays the teaser, which is fetched only then: committed, it's small
+execFileSync(ffmpeg, ['-v', 'error', '-y', '-ss', '0.5', '-i', out, '-frames:v', '1', '-vf', 'scale=1280:-2', '-q:v', '4',
+  path.join(OUT, 'teaser-still.jpg')], { stdio: 'inherit' });
+console.log('Upload them, from the repo root:');
+console.log('  npx wrangler@4.171.1 r2 object put vrigstad-joyride-media/teaser.mp4 --file media/teaser.mp4 --content-type video/mp4 --remote');
+console.log('  npx wrangler@4.171.1 r2 object put vrigstad-joyride-media/teaser.gif --file media/teaser.gif --content-type image/gif --remote');

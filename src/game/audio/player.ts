@@ -240,7 +240,8 @@ export class SoundPlayer {
 
   /**
    * Changes one choice in every playing voice of a sound (an oscillator's wave, a filter's type). True when a voice
-   * took it at once; false when none is playing, or the choice is only read as a sound starts (a noise's colour).
+   * took it at once; false when none is playing, the choice is only read as a sound starts (a noise's colour), or it
+   * isn't heard at all (the wave of an oscillator that plays a firing pattern instead).
    */
   setChoice(id: string, module: string, field: string, value: string): boolean {
     let heard = false;
