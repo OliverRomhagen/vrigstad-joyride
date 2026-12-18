@@ -532,7 +532,7 @@ $('pets').addEventListener('click', () => { if (menuPlate.menuKind === 'pets') c
 // the counts the menu's Play tab shows (#1471), kept as they change: they were HUD plates
 const playCounts = new PlayCounts();
 function drawTreats() { playCounts.treats = treatsOf(game.inventory); }
-// after anything changed what you own or hold: the bag shows every item; the treats plate shows once you have had treats, so only they draw it
+// after anything changed what you own or hold: the bag shows every item; Play's treat count shows once you have had treats, so only they set it
 function inventoryChanged(id: string) { if (id === CAT_TREAT.id) drawTreats(); inventoryScreen.refresh(); }
 
 // ---------- player (walking, jumping, getting out: src/game/player.ts) ----------
