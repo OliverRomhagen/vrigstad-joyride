@@ -7,6 +7,7 @@ describe('newGameState', () => {
       started: false,
       paused: false,
       inCar: false,
+      onRoof: false,
       pcar: null,
       lastCar: null,
       jumpQ: false,
