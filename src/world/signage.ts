@@ -7,9 +7,9 @@ import {
   DOOR_FRAME_W_M,
   DOOR_H_M,
   doorRoll,
+  doorStreets,
   frontDoor,
   hasHouseTrim,
-  nearestStreetPoint,
 } from '#world/building-doors';
 import {
   type BuildingShape,
@@ -258,9 +258,9 @@ function doorOnFacade(shape: BuildingShape, door: { wall: number; along: number 
  * first, as a shop's sign hangs over its entrance, when the wall has room under its eave and the next storey's windows;
  * else beside it, within the slot; null when neither fits. A building with no door on this facade keeps the sign as asked.
  */
-function doorClearance(shape: BuildingShape, facade: Facade, data: WorldData, roads: RoadNetwork) {
+function doorClearance(shape: BuildingShape, facade: Facade, streetOf: ReturnType<typeof doorStreets>) {
   const door = hasHouseTrim(shape)
-    ? frontDoor(shape, nearestStreetPoint(data, roads, shape.centre.x, shape.centre.z), doorRoll(shape))
+    ? frontDoor(shape, streetOf(shape.building.p, shape.centre.x, shape.centre.z), doorRoll(shape))
     : null;
   const keep = (along: number, bottom: number, h: number) => ({ along, y0: bottom, hh: h });
   // the door is placed along the roof's ring (frontDoor), the facade along the footprint: find the door on the facade
@@ -299,7 +299,8 @@ export function planSigns(data: WorldData, heightfield: Pick<Heightfield, 'heigh
     if (p.b === undefined || p.m === PoiMatch.NEAREST || !signFor(p)) return;
     byBuilding.set(p.b, [...(byBuilding.get(p.b) ?? []), pi]);
   });
-  const signs: Sign[] = [];
+  const signs: Sign[] = [],
+    streetOf = doorStreets(data, roads); // the street each door faces, as the render code asks it
   let bi = -1;
   forEachBuilding(data, heightfield, shape => {
     bi++;
@@ -311,7 +312,7 @@ export function planSigns(data: WorldData, heightfield: Pick<Heightfield, 'heigh
     if (h < SIGN_MIN_H_M) return;
     const facade = streetFacade(shape, data, roads);
     if (!facade) return;
-    const clear = doorClearance(shape, facade, data, roads);
+    const clear = doorClearance(shape, facade, streetOf);
     const seen = new Set<string>();
     const chosen = list
       .map(pi => ({ pi, p: pois[pi], sign: signFor(pois[pi]) as NonNullable<ReturnType<typeof signFor>> }))

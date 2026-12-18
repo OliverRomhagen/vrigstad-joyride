@@ -414,7 +414,7 @@ function houseDrawing(
     // (render/places.ts)
     const door =
       streetAt && !noDoorAt.some(s => inPoly(b.p as number[], s.x, s.z))
-        ? frontDoor(shape, streetAt(shape.centre.x, shape.centre.z), roll)
+        ? frontDoor(shape, streetAt(b.p, shape.centre.x, shape.centre.z), roll)
         : null;
     for (let i = 0; i < m; i++) {
       const a = ring[i],
@@ -752,8 +752,8 @@ function houseDrawing(
 
 /** The options of `HouseMeshes`: those of `addBuildings`, but for who the builder's houses are, which `baseCount` says. */
 export interface HouseMeshOptions extends Omit<BuildingMeshOptions, 'addedKeys' | 'roads'> {
-  /** The nearest street to a point, so each house gets a front door on the wall that faces it; none without it. */
-  streetAt?(x: number, z: number): PointXZ | null;
+  /** The street point a house (by its outline) faces, so it gets a front door on the wall towards it; none without it. */
+  streetAt?(outline: readonly number[], x: number, z: number): PointXZ | null;
   /** How many of the buildings are the data's: the ones after them were added in the builder, and take their colours from their keys. */
   baseCount: number;
 }

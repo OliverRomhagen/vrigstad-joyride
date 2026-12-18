@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { doorAlong, frontWall } from '#world/building-doors';
+import { doorAlong, doorStreets, frontWall, nearestStreetPoint } from '#world/building-doors';
+import { BuildingKind, type Road, RoadClass, RoadUse } from '#world/data';
+import { houseFronts } from '#world/furniture/houses';
+import { Heightfield } from '#world/heightfield';
+import { RoadNetwork } from '#world/roads';
+import { centred, makeWorld } from './fixture';
 
 // a 10 × 6 m house, counter-clockwise on the map (x east, z south): its signed area is negative, so BuildingShape gives it winding -1
 const ring = [
@@ -66,5 +71,39 @@ describe('doorAlong', () => {
   it('goes in the middle of a wall with no windows, and nowhere on a wall too short', () => {
     expect(doorAlong(4, null, 0.9)).toBe(2);
     expect(doorAlong(1.5, null, 0.9)).toBeNull();
+  });
+});
+
+describe('doorStreets', () => {
+  // an eastbound street along z = 0 and a northbound one along x = 22; the house stands between them, 14 m from the first
+  const A: Road = { c: RoadClass.STREET, n: 'A', p: [-200, 0, 200, 0], i: 1 };
+  const B: Road = { c: RoadClass.STREET, n: 'B', p: [22, -200, 22, 200], i: 2 };
+  // a 20 × 12 m house at x 0..20, z 8..20 with extra corners down its west wall: the middle of its corners (5.7, 14) is
+  // 16.3 m from B, but the middle of its bounding box (10, 14) is only 12 m from it
+  const outline = [0, 8, 0, 11, 0, 14, 0, 17, 0, 20, 20, 20, 20, 8];
+  const world = (r: Road[]) => {
+    const data = makeWorld({ bounds: centred(1000), b: [{ p: outline, h: 5, k: BuildingKind.OTHER }], r });
+    return { data, roads: new RoadNetwork(data, new Heightfield(data)) };
+  };
+
+  it('gives the door the street its mailbox and bins front, on a corner lot (#1343)', () => {
+    const { data, roads } = world([A, B]);
+    const [front] = houseFronts(data, roads, () => true);
+    expect(front.ri).toBe(0); // A: the mailbox and the bins
+    expect(nearestStreetPoint(data, roads, 10, 14)).toMatchObject({ x: 22 }); // the old door lookup: B, round the side
+    const at = doorStreets(data, roads)(data.b[0].p, 10, 14);
+    expect(at!.z).toBeCloseTo(0, 6);
+    expect(at!.x).toBeCloseTo(front.alongM - 200, 6);
+  });
+
+  it('follows a mapped driveway to where it meets the street, as the mailbox does', () => {
+    const driveway: Road = { c: RoadClass.SERVICE, n: '', p: [16, 2.75, 16, 8], i: 3, s: RoadUse.DRIVEWAY };
+    const { data, roads } = world([A, driveway]);
+    expect(doorStreets(data, roads)(data.b[0].p, 10, 14)!.x).toBeCloseTo(16, 6);
+  });
+
+  it('gives a building the houses leave out the nearest street, as before', () => {
+    const { data, roads } = world([A]);
+    expect(doorStreets(data, roads)([0, 8, 1, 8, 1, 9], 10, 14)).toEqual(nearestStreetPoint(data, roads, 10, 14));
   });
 });
