@@ -1,7 +1,8 @@
 // A colony of cats for the tests: no houses (so nothing spawns), flat dry ground (unless `water` says where it is wet),
 // nothing to bump into (unless `collide` says what) and the player at the origin, walking, with one sitting stray 1 m
 // east of them.
-import { CAT_COLS, type Cat, type CatCar, CatColony, type CatDeps, CatFright, CatState } from '#game/cats';
+import { CAT_COATS } from '#game/cat-coats';
+import { type Cat, type CatCar, CatColony, type CatDeps, CatFright, CatState } from '#game/cats';
 import type { BuildingIndex } from '#world/buildings';
 
 /** What a building index's `collide` does: pushes `o` out of what it overlaps, and says whether it did. */
@@ -62,7 +63,7 @@ function stray(over: Partial<Cat> = {}): Cat {
     nope: 0,
     phase: 0,
     speed: 0,
-    coat: CAT_COLS[0],
+    coat: CAT_COATS[0],
     size: 1.2,
     epa: null,
     hop: null,

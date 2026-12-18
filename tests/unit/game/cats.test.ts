@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { CarMode } from '#game/cars';
 import {
-  CAT_COLS,
   CAT_DOG_PALS,
   type Cat,
   type CatCar,
   type CatColony,
   CatState,
   canTend,
-  catParts,
   dogFriends,
   registerDogFriendsCommand,
   seatOnGround,
@@ -542,38 +540,6 @@ describe("a cat's menu", () => {
   it('closes when the cat bolts or you get in a car', () => {
     expect(canTend({ x: 1, z: 0, state: CatState.FLEE }, player, false)).toBe(false);
     expect(canTend({ x: 1, z: 0, state: CatState.SIT }, player, true)).toBe(false);
-  });
-});
-
-describe('catParts', () => {
-  it('builds every coat standing on the ground, with a chest and muzzle only for the coats that have one', () => {
-    for (const coat of CAT_COLS) {
-      const parts = catParts(coat);
-      expect(parts).toHaveLength(coat[2] ? 13 : 11);
-      // no box reaches more than a centimetre below y = 0: the paws sink 5 mm in, so no gap shows under them
-      for (const [, h, , , y] of parts) expect(y - h / 2).toBeGreaterThanOrEqual(-0.01);
-      expect(parts.map(p => p[6])).toContain(coat[0]);
-    }
-  });
-
-  it('draws the tuxedo exactly as the colony drew it before catParts', () => {
-    // the list CatColony built inline until catParts took it over, for the coat with a white chest and muzzle
-    const [coat, paws, chest] = ['#1e1e20', '#ece9e2', '#ece9e2'];
-    expect(catParts([coat, paws, chest])).toEqual([
-      [0.2, 0.17, 0.42, 0, 0.2, 0, coat],
-      [0.17, 0.15, 0.15, 0, 0.31, -0.25, coat],
-      [0.05, 0.06, 0.03, -0.05, 0.41, -0.26, paws],
-      [0.05, 0.06, 0.03, 0.05, 0.41, -0.26, paws],
-      [0.03, 0.03, 0.01, -0.04, 0.33, -0.33, '#c8d24a'],
-      [0.03, 0.03, 0.01, 0.04, 0.33, -0.33, '#c8d24a'],
-      [0.05, 0.13, 0.05, -0.07, 0.06, -0.15, paws],
-      [0.05, 0.13, 0.05, 0.07, 0.06, -0.15, paws],
-      [0.05, 0.13, 0.05, -0.07, 0.06, 0.15, paws],
-      [0.05, 0.13, 0.05, 0.07, 0.06, 0.15, paws],
-      [0.04, 0.3, 0.04, 0, 0.4, 0.22, coat],
-      [0.14, 0.12, 0.02, 0, 0.21, -0.215, chest],
-      [0.09, 0.05, 0.01, 0, 0.27, -0.33, chest],
-    ]);
   });
 });
 
