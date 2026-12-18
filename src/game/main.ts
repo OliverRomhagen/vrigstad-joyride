@@ -411,7 +411,7 @@ const meshed = (c: Car) => c as RenderedCar;
 // assetId null: no model, and no roll of the model stream for one
 function addCar(type: CarType, x: number, z: number, h: number, mode: CarMode, assetId: VehicleId | null | undefined = carMeshes.pickModel(type), colour?: string) {
   const T = specFor(type, vehicleDefinition(assetId ?? null));
-  return fleet.add(carMeshes.attach(newCar(type, x, z, h, mode, T, colour ?? pick(T.cols)), assetId ?? undefined));
+  return fleet.add(carMeshes.attach(newCar(type, x, z, h, mode, T, colour ?? pick(T.cols), assetId ?? null), assetId ?? undefined));
 }
 function removeCar(c: Car) { rapierDrive?.remove(c); carMeshes.detach(meshed(c)); fleet.remove(c); }
 let boundaryIndex: BoundaryIndex | null = null;   // the hedges, fences and walls cars drive into, once the plots are laid out further down (#401)

@@ -194,11 +194,16 @@ other cars get a one-oscillator variant. Each frame the game only writes a handf
 
 **As built** (`src/game/sim/sounds/engine.ts`, `revs.ts`, `src/game/audio/engine-sound.ts`): the recipe is the one
 tuned in the studio's prototype, which went further than the sketch above (chopped combustion noise, an exhaust pipe,
-a crackle on lift-off), and its tone is no longer sawtooth waves, which sounded like a synthesizer: each firing is one
-short bang, and fixed resonances for the exhaust and the block ring with it, and each car type's engine is that recipe with its own idle and top pitch,
-roughness and brightness. The revs come from three gears with a margin before a change down, and the throttle alone
-lifts them a little at a standstill. Only the car you drive sounds, from where it is ("Space", below); the other
-cars' engines are still to come. One
+at first a crackle on lift-off, removed after a playtest heard it as digital distortion), and its tone is no longer
+sawtooth waves, which sounded like a synthesizer: each firing is one short bang (a triangle's corner raised to the
+eighth power), and resonances for the exhaust, the block and the rasp ring with it. Each car **model** has its own
+voice from research on its real engine (#1415): idle and top pitch, roughness and brightness, and its cylinder count,
+a firing pattern a cam turn (a cross-plane V8's banks), its own pipe, block and rasp bands, and a diesel's knock where
+it has one. Most models also have a sharper bang (the sixteenth power, its spectrum reaching twice as high) and a louder rasp, which put their character in 150 to 2000 Hz, where an ear tells engines apart and a phone plays; with the eighth power alone all eight sat under 150 Hz and a playtest heard them as one engine (#1416). The Impala's banks also fire unevenly, its gallop. Each firing varies a little in loudness and timing at random, as no real engine fires twice alike. The
+revs come from three gears with a margin before a change down, and the throttle alone lifts them a little at a
+standstill. Top gear ends at a cruise, four fifths of the rev range, not the limiter, since players drive flat
+out. The car you drive sounds from where it is ("Space", below). The recipe's `passing` option makes a darker,
+quieter copy of a car's own engine for the nearest other cars, which #1181 plays. One
 engine is 75 Web Audio nodes and took about 3 % of one core of a 2020s laptop, rendered offline.
 
 This is not how big games do it: they play recordings of real engines, sliced and matched to the revs. Synthesis suits
@@ -343,8 +348,10 @@ listening goes to what only an ear can judge. Do these first:
    which part of it they mean before shaping anything. Without one, a car is a real car, as in GTA: its own engine and
    exhaust doing something more, subtle, not a cue laid over it.
 2. **Prefer the sound's own source.** A boost heard as the engine opening up, and a spark as the engine's own crackle,
-   belong to the car; a separate effect on top reads as a sample. Reach for an input on the engine (as `overrun` and
-   `boost`) before a new patch, and keep a new patch in the same exhaust (the engine's pipe and pop bands).
+   belong to the car; a separate effect on top reads as a sample. Reach for an input on the engine (as `boost` and
+   `kick`) before a new patch, and keep a new patch in the same exhaust (the engine's pipe and boom bands). A one-shot
+   beside a loop, at the loop's loudness and in its band, is lost under it: the boost's low whoff was, until the boom
+   became the engine's own `kick` (#1416).
 3. **Measure before anyone listens.** `npm run sound:measure -- <id>[:input=share,…] …` (`tools/measure-sounds.mjs`)
    renders sounds as the game builds them and prints, for each, its loudness in the game and its level in five bands.
    Put the new sound beside whatever plays at the same moment, at the inputs of that moment, and compare band by band:
@@ -357,11 +364,27 @@ listening goes to what only an ear can judge. Do these first:
    - low end over the engine's own, held for half a second, booms on headphones.
 
    A short hit measures lower than it sounds: a 15 ms crack averaged over its 0.3 s reads about 15 dB under its peak.
+   Measure a part on its own before keeping it or tuning it: halving the whoff's low sines changed nothing that
+   measured, so they had never been heard.
 4. **Look for lookalikes in the library.** A new sound with another's numbers is heard as that one: the first spark
    backfire had exactly the knock-down's thud (brown noise at 200 Hz, q 0.9, 0.12 s) and would have said "you hit
    someone" in every drift through Torget. `git grep` its main band and length in `src/game/sim/sounds/`.
 5. **Change what the person asked, and say what else moved.** Every change that reaches other sounds (a new engine
    input, a level on a shared bus) is named when the sound is handed over, so the next listen judges the right thing.
+6. **No grit on what plays all the time.** A waveshaper on a loop (the engine's grit, at a drive of only 0.06) holds
+   its loudest peaks flat, and with peaks that vary at random, as the firings do, a player hears that now and then as
+   a digital crackle. Get the overtones from the source instead: the bangs' shape, a rasp band, a pipe. A shaper also
+   adds level, so when one comes out, measure and keep the loudness with plain gain.
+7. **An input set each frame needs a glide of a frame or more.** The game writes inputs once a frame, 17 to 33 ms
+   apart. A short `smoothS` (0.01 gives a 5 ms glide) reaches each value and waits, so a quick fall steps at the
+   frame rate and flutters. Give anything that moves fast, such as the boost's kick, about 0.06, and a straight fall
+   that the glide rounds off.
+8. **Pitch carries character only so high.** Firings past about 150 Hz run together into one even tone: a V8 scaled
+   from its real redline reached 200 Hz and a playtest heard an F1 car, not a burble. Players drive flat out, so the
+   top of the range is what they hear most: keep it where the character survives (#1415).
+9. **A V8's gallop is in its timing, not its level.** Two banks that differ only in loudness are heard as a tremolo,
+   a volume that wobbles. Firing the loud bank a little early and the quiet one as late (`bankTiming: 0.14` on the
+   Impala) spaces the bangs unevenly, and that is the gallop (#1416).
 
 ## The studio
 
