@@ -8,11 +8,13 @@ import type { Commands } from '#game/commands';
 import { CANT_COPY_S, COPIED, COPIED_S, copyText, type TextClipboard } from '#game/sim/copy-text';
 import { FrameRecording, RECORDING_S, summaryLine } from '#game/sim/frame-recording';
 import { FrameStats } from '#game/sim/frame-stats';
+import { type Perf, topLine } from '#game/sim/perf';
 import type { RendererKind } from '#game/sim/renderer-kind';
 
 const TEXT_EVERY_MS = 250; // the numbers change this often, so they can be read
 const GRAPH_FRAMES = 120; // bars in the graph, one per frame
 const GRAPH_MAX_MS = 50; // a frame this long fills the graph's height
+const TOP_SECTIONS = 3; // the costliest sections shown under the work, of the ones `perf top` lists: four overflow a phone's width
 const BUDGET_60_MS = 1000 / 60,
   BUDGET_30_MS = 1000 / 30;
 const ERRORS_KEPT = 5;
@@ -62,6 +64,8 @@ export interface OverlayView {
   pixelRatio(): number;
   /** undefined where the page can't write to the clipboard (not https, an old browser) */
   clipboard: TextClipboard | undefined;
+  /** where the frames' time goes, section by section (#359) */
+  perf: Pick<Perf, 'sections'>;
 }
 
 /** Formats an uncaught error event, or a rejection's reason, as one line. */
@@ -231,7 +235,7 @@ export class DebugOverlay {
       command({
         help: 'show frame times, what the renderer draws and the build',
         details:
-          'Work is the time the game’s own code takes a frame: a slow frame with little work is the GPU or browser.',
+          'Work is the time the game’s own code takes a frame: a slow frame with little work is the GPU or browser. The line under it is the costliest parts of the work, in ms a frame; perf top lists them all.',
         examples: ['fps', 'fps off'],
         args: [optional(toggle('on'))],
         run: ({ on }) => {
@@ -301,6 +305,7 @@ export class DebugOverlay {
     const s = this.stats;
     this.text.textContent =
       `${Math.round(s.fps(now))} fps · worst ${s.worst(now).toFixed(1)} ms · work ${s.workMs(now).toFixed(1)} ms\n` +
+      this.sectionsLine() +
       this.drawnLines(info);
   }
 
@@ -312,6 +317,12 @@ export class DebugOverlay {
     if (!this.shown) return;
     this.last = -1;
     this.text.textContent = 'paused\n' + this.drawnLines(info);
+  }
+
+  // the costliest sections of the work, in ms a frame, once a second has been measured
+  private sectionsLine(): string {
+    const line = topLine(this.view.perf.sections, TOP_SECTIONS);
+    return line ? line + '\n' : '';
   }
 
   // what the renderer drew, and the build
