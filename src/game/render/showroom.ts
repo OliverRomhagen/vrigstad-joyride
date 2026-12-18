@@ -20,7 +20,7 @@ const ROOM_R_M = 15, // takes in the camera, which stands 7 m off a Volvo 240 ab
   DRUM_RAD = -0.36,
   SIGN_RAD = 0.12,
   SIGN_R_M = 10.5, // stood off the wall: the camera looks down, so it sees little of the wall itself (m)
-  OIL_SPREAD_RAD = 0.9; // the oil pools lie this far either side of the far side, where the camera sees the floor
+  OIL_SPREAD_RAD = 0.9; // the far oil pools lie this far either side of the far side, where the camera sees the floor
 let meshCount = 0; // meshes on the car, counted as they're put on the showroom's layer: a new one means measure it again
 // one function, not a closure a frame
 const enableShowroom = (o: THREE.Object3D) => {
@@ -40,25 +40,54 @@ const measureMesh = (o: THREE.Object3D) => {
   _box.union(_part.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld));
 };
 
-// a dark oil pool: a few soft blobs overlapping, on a transparent square
+// an oil pool, as spilt oil looks, not a shadow: a hard edge, a faint rainbow at the rim where it thins, a near-black middle,
+// and the room reflected in it, with a streak where it catches the light. Overlapping circles make its shape, with a drip or two off the side.
+const OIL_BLOBS = [
+  [128, 128, 92],
+  [88, 146, 56],
+  [168, 106, 50],
+  [196, 168, 16], // drips
+  [52, 96, 11],
+] as const;
+const OIL_RIM_PX = 3; // the rainbow at the rim (px of 256)
 function oilTexture() {
   const cv = document.createElement('canvas'),
     c = cv.getContext('2d')!;
-  cv.width = cv.height = 128;
-  for (const [x, y, r] of [
-    [64, 64, 52],
-    [46, 70, 30],
-    [84, 56, 28],
-  ]) {
-    const g = c.createRadialGradient(x, y, r * 0.2, x, y, r);
-    g.addColorStop(0, 'rgba(12,12,14,0.8)');
-    g.addColorStop(1, 'rgba(12,12,14,0)');
-    c.fillStyle = g;
+  cv.width = cv.height = 256;
+  const shape = (inset: number) => {
     c.beginPath();
-    c.arc(x, y, r, 0, Math.PI * 2);
+    for (const [x, y, r] of OIL_BLOBS) {
+      c.moveTo(x + r - inset, y);
+      c.arc(x, y, r - inset, 0, Math.PI * 2);
+    }
     c.fill();
-  }
-  return new THREE.CanvasTexture(cv);
+  };
+  // the conic gradient is new to Safari 16.1: without it the rim is one muted colour, as this runs as the page starts
+  const sheen = 'createConicGradient' in c ? c.createConicGradient(0.6, 128, 128) : null;
+  const hues = ['#6a4c7a', '#3f6a78', '#5f7a48', '#7a6a3c', '#7a4a52', '#6a4c7a']; // muted: oil's sheen, not a rainbow
+  if (sheen) for (const [i, col] of hues.entries()) sheen.addColorStop(i / (hues.length - 1), col);
+  c.globalAlpha = 0.4;
+  c.fillStyle = sheen ?? hues[1];
+  shape(0);
+  c.globalAlpha = 0.94;
+  c.fillStyle = '#0c0b0a';
+  shape(OIL_RIM_PX);
+  // the gloss, only on the oil
+  c.globalCompositeOperation = 'source-atop';
+  c.globalAlpha = 1;
+  // the room's floor and wall reflected in it, faintly, on the side towards the light: what makes black read as wet
+  const reflection = c.createLinearGradient(40, 40, 150, 150);
+  reflection.addColorStop(0, 'rgba(150,140,120,0.32)');
+  reflection.addColorStop(1, 'rgba(150,140,120,0)');
+  c.fillStyle = reflection;
+  c.fillRect(0, 0, 256, 256);
+  c.fillStyle = 'rgba(255,255,255,0.5)';
+  c.beginPath();
+  c.ellipse(100, 96, 30, 2.5, -0.5, 0, Math.PI * 2);
+  c.fill();
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace; // as the sign's: read as linear, the near-black came out a pale grey that read as shadow
+  return tex;
 }
 
 /** One dust puffs: where and when it started, and how it drifts from there. */
@@ -248,7 +277,7 @@ export class Showroom {
     sign.rotateX(-0.2); // leant back
     dressing.add(sign);
 
-    // oil pools on the floor between the wall and the plate
+    // oil pools on the floor round the plate
     const oil = new THREE.MeshBasicMaterial({
       map: oilTexture(),
       transparent: true,
@@ -261,8 +290,12 @@ export class Showroom {
     for (let i = 0; i < 4; i++) {
       const s = 0.9 + this.rnd() * 1.1,
         m = new THREE.Mesh(new THREE.PlaneGeometry(s, s), oil),
-        p = at(5 + this.rnd() * 6.5, (this.rnd() * 2 - 1) * OIL_SPREAD_RAD);
-      m.rotation.x = -Math.PI / 2;
+        // two beyond the plate, and two on the camera's side of it, close enough to see the oil shine
+        near = i >= 2,
+        p = near
+          ? at(PLATE_R_M + 0.9 + this.rnd() * 1.2, Math.PI + (this.rnd() < 0.5 ? -1 : 1) * (0.5 + this.rnd() * 0.4))
+          : at(5 + this.rnd() * 6.5, (this.rnd() * 2 - 1) * OIL_SPREAD_RAD);
+      m.rotation.set(-Math.PI / 2, 0, this.rnd() * Math.PI * 2); // each pool turned its own way, so they don't look stamped
       m.position.set(p.x, 0.012, p.z);
       dressing.add(m);
     }
