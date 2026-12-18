@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { coneTexture } from './cone-texture';
 import { litAmount, windowLook } from './lit-windows';
+import { fogToBlack } from './street-lights';
 
 /** a cone's length from the wall (m), how much wider than its window it is at the wall (×), and how fast it spreads (m wider per m out) */
 const SPILL_LENGTH_M = 3.5,
@@ -29,23 +30,26 @@ export class WindowSpill {
   private readonly uv: number[] = [];
   private mesh: THREE.Mesh | null = null;
   private readonly texture: THREE.CanvasTexture;
-  private readonly material: THREE.MeshBasicMaterial;
+  private material: THREE.Material & { color: THREE.Color };
 
   constructor(doc: Pick<Document, 'createElement'>) {
     this.texture = coneTexture(doc, 1.4, 0.9);
-    this.material = new THREE.MeshBasicMaterial({
-      map: this.texture,
-      vertexColors: true,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      polygonOffset: true,
-      polygonOffsetFactor: -4,
-      polygonOffsetUnits: -44, // past the crossings and parking paint, as the cars' beams
-      toneMapped: false,
-      side: THREE.DoubleSide,
-      fog: false,
-    });
+    // fades to black in the fog, as the ground under it fades to the fog's colour (fogToBlack); the WebGPU renderer's twin
+    // takes it over in portMaterial
+    this.material = fogToBlack(
+      new THREE.MeshBasicMaterial({
+        map: this.texture,
+        vertexColors: true,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        polygonOffsetUnits: -44, // past the crossings and parking paint, as the cars' beams
+        toneMapped: false,
+        side: THREE.DoubleSide,
+      }),
+    );
   }
 
   /**
@@ -118,6 +122,14 @@ export class WindowSpill {
     const k = litAmount(dark);
     this.material.color.setScalar(k);
     if (this.mesh) this.mesh.visible = k > 0;
+  }
+
+  /** As LitWindows.portMaterial: the WebGPU renderer's material, which fades to black in the fog, in place of the cones'. */
+  portMaterial(port: (source: THREE.MeshBasicMaterial) => THREE.Material & { color: THREE.Color }) {
+    const old = this.material as THREE.MeshBasicMaterial;
+    this.material = port(old);
+    if (this.mesh) this.mesh.material = this.material;
+    old.dispose();
   }
 
   /** Frees the mesh, its material and its texture. */
