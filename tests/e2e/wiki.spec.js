@@ -93,8 +93,8 @@ test('wiki: the marketing page starts a getaway and W drives the Volvo, with no 
   page,
 }, info) => {
   const errors = watchErrors(page);
-  // the teaser and the poster come from the live site (only the deploy copies media/ next to the pages): serve the
-  // checkout's copy, so the test needs no network
+  // the poster comes from the live site (only the deploy copies media/ next to the pages): serve the checkout's copy, so
+  // the test needs no network. The teaser is in the media bucket and isn't fetched until someone plays it
   await page.route('**/media/**', route =>
     route.fulfill({ path: `media/${new URL(route.request().url()).pathname.split('/media/')[1]}` }),
   );
