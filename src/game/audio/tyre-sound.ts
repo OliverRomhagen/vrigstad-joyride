@@ -1,9 +1,10 @@
 // The tyres of the car you drive (#580): a squeal that starts as they begin to slide (a drift, a hard stop from speed,
 // the throttle against the brake), follows how hard they slide every frame, and dies away as they grip again. It sounds
-// from the rear wheels. It reads the car and never writes it, as the drawing does.
+// from the rear wheels. It reads the car and never writes it, as the drawing does. Other cars' tyres play through the
+// same class, one per car heard (other-cars.ts).
 import type { Car } from '#game/cars';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
-import { SOUND } from '#game/sim/sounds/library';
+import { SOUND, type SoundId } from '#game/sim/sounds/library';
 import {
   burnout,
   type Sliding,
@@ -36,12 +37,12 @@ const AXLE_UP_M = 0.3;
 const BURNOUT_PITCH = 0.6;
 
 /** What it reads of a car. */
-type TyreCar = Pick<
+export type TyreCar = Pick<
   Car,
   'type' | 'v' | 'thr' | 'brk' | 'slip' | 'wet' | 'drift' | 'charge' | 'x' | 'z' | 'h' | 'T' | 'mods' | 'limiterOff'
 >;
 
-export class TyreSound {
+export class TyreSound<C extends TyreCar = TyreCar> {
   private voice: PlayingSound | null = null;
   private retryIn = 0;
   /** this slide's own character, 0 to 1, rolled as it starts */
@@ -71,15 +72,19 @@ export class TyreSound {
     private readonly surfaceAt: (x: number, z: number) => Surface,
     /** rolls each slide's own character: a stream of its own, as it rolls during play */
     private readonly rnd: Rnd,
+    /** the squeal it plays: the car you drive's, or another car's (other-cars.ts) */
+    private readonly sound: SoundId = SOUND.TYRES,
+    /** whether the car's braking is a hard stop that squeals: traffic slowing for a queue isn't (other-cars.ts) */
+    private readonly locksWheels: (car: C) => boolean = car => car.brk,
   ) {}
 
   /** Once a frame: `car` is the one being driven, or null on foot. Nothing slides under the pause menu. */
-  update(car: TyreCar | null, paused: boolean) {
+  update(car: C | null, paused: boolean) {
     const { sliding } = this;
     if (car) {
       sliding.speedMs = car.v;
       sliding.throttle = car.thr;
-      sliding.braking = car.brk;
+      sliding.braking = this.locksWheels(car);
       sliding.slipRad = car.slip;
       sliding.wet = car.wet;
       // the charge stays put after a drift until the next one starts: only a drift on now is charging
@@ -128,7 +133,7 @@ export class TyreSound {
       this.voice.setInputs(shares);
       this.voice.moveTo(at);
     } else if (--this.retryIn <= 0) {
-      this.voice = this.player.play(SOUND.TYRES, shares, at);
+      this.voice = this.player.play(this.sound, shares, at);
       if (!this.voice) this.retryIn = RETRY_FRAMES;
     }
   }

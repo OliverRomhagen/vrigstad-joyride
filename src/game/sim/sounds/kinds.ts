@@ -83,8 +83,8 @@ export const GAME_INPUT = {
   REVS: 'revs',
   THROTTLE: 'throttle',
   /**
-   * how far the throttle is lifted, for the overrun crackle: 1 less the throttle, except at a drift's step up, where
-   * the engine pops while it still pulls (revs.ts, CHARGE_LET_OFF_S), so it doesn't go dull as the spark lands
+   * how far the throttle is lifted: 1 less the throttle, except at a drift's step up (revs.ts, CHARGE_LET_OFF_S). It was
+   * for the overrun crackle, which is gone (#1416): no sound reads it now, and #1423 decides whether it stays
    */
   OVERRUN: 'overrun',
   /**
@@ -92,6 +92,11 @@ export const GAME_INPUT = {
    * the throttle is already down in a drift and can't brighten it any further
    */
   BOOST: 'boost',
+  /**
+   * the boost's kick as it fires, 1 at the moment it fires and gone within a third of a second (revs.ts, boostKick):
+   * the engine's own pull surges through its own exhaust, so each car booms in its own voice
+   */
+  KICK: 'kick',
   SPEED: 'speed',
   DAMAGE: 'damage',
   /** the starter turning the engine over, 0 to 1: on from the key until it catches (revs.ts, START) */
