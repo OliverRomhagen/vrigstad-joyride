@@ -9,11 +9,16 @@ export class RoomLinkShare {
   /** a line on how sharing went, or why the room was lost */
   status = $state('');
   isError = $state(false);
-  /** how many other players are connected and shown */
-  peers = $state(0);
 
-  constructor(private readonly link: RoomLink) {
-    link.whenLost(why => this.say(why, true));
+  /** lost: told why the room was lost, besides the line this shows, for the player with the menu closed */
+  constructor(
+    private readonly link: RoomLink,
+    lost: (why: string) => void = () => {},
+  ) {
+    link.whenLost(why => {
+      this.say(why, true);
+      lost(why);
+    });
   }
 
   get url() {

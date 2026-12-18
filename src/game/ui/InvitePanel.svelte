@@ -1,36 +1,25 @@
 <script lang="ts">
-// The multiplayer prototype's panel for inviting friends (lab: multiplayer), in the corner of the game: by swapping
-// codes (&net=webrtc), or by sharing the room's link (&net=relay). It shows the state and calls the steps, which are
-// in ../net/invite-swap.svelte.ts and ../net/room-link.svelte.ts.
-import type { Attachment } from 'svelte/attachments';
-import { on } from 'svelte/events';
-import { type InviteSwap, SwapStep } from '#game/net/invite-swap.svelte';
+// The menu's Friends tab (lab: multiplayer; docs/plans/panels.md, "The menu: one screen with tabs"): who you play with,
+// and inviting friends, by swapping codes (&net=webrtc) or by sharing the room's link (&net=relay). It shows the state
+// and calls the steps, which are in ../net/friends.svelte.ts, ../net/invite-swap.svelte.ts and ../net/room-link.svelte.ts.
+// The menu takes every key while it is open, so typing a code never drives the car.
+import Copy from '@lucide/svelte/icons/copy';
+import Share2 from '@lucide/svelte/icons/share-2';
+import { type Friends, NetPhase } from '#game/net/friends.svelte';
+import type { InviteSwap } from '#game/net/invite-swap.svelte';
 import type { RoomLinkShare } from '#game/net/room-link.svelte';
 
-// one or the other, by how the connector's players join
-const { swap, link }: { swap?: InviteSwap; link?: RoomLinkShare } = $props();
+const { friends }: { friends: Friends } = $props();
 
-let open = $state(false);
 let codeBox: HTMLTextAreaElement | undefined = $state();
 let linkBox: HTMLInputElement | undefined = $state();
 
-const peers = $derived(swap?.peers ?? link?.peers ?? 0);
-const title = $derived(peers ? `Playing with ${peers} ${peers === 1 ? 'friend' : 'friends'}` : 'Playing alone');
-const inviting = $derived(swap?.step === SwapStep.INVITING);
-
-// typing a code must not drive the car: the game listens for keys on the window. Only a key typed into a code box: one
-// pressed with a button focused (after Invite, Copy, Close) still drives and opens the pause menu. A key let go here
-// still reaches the game, or one held since before the panel had focus would stay held
-const keepKeys: Attachment<HTMLElement> = panel => {
-  const offs = (['keydown', 'keypress'] as const).map(type =>
-    on(panel, type, e => {
-      if (e.target instanceof HTMLTextAreaElement) e.stopPropagation();
-    }),
-  );
-  return () => {
-    for (const off of offs) off();
-  };
-};
+// typed here, so the static analysis sees what the markup reads of them
+const swap: InviteSwap | null = $derived(friends.swap);
+const link: RoomLinkShare | null = $derived(friends.link);
+const ready = $derived(friends.phase === NetPhase.READY);
+const peers = $derived(friends.peers);
+const playing = $derived(peers ? `Playing with ${peers} ${peers === 1 ? 'friend' : 'friends'}` : 'Playing alone');
 
 function copyCode() {
   codeBox?.select();
@@ -43,110 +32,133 @@ function copyLink() {
 }
 </script>
 
-<div id="mp" {@attach keepKeys}>
-  <div class="head">
-    <span>{title}</span>
-    <button type="button" aria-expanded={open} onclick={() => (open = !open)}>{open ? 'Close' : 'Invite'}</button>
-  </div>
-  {#if link && (open || link.isError)}
-    <div>
-      {#if open}
-        <p>Send this link to friends to play together:</p>
-        <input id="mp-link" aria-label="Link to the room" readonly value={link.url} bind:this={linkBox}>
-        <div class="row">
-          {#if link.canShare}
-            <button type="button" onclick={link.share}>Share</button>
-          {/if}
-          <button type="button" onclick={copyLink}>Copy link</button>
-        </div>
-        <p id="mp-notice" class="notice">{link.notice}</p>
-      {/if}
-      <p id="mp-status" role="status" class={{ error: link.isError }}>{link.status}</p>
-    </div>
-  {:else if swap && open}
-    <div>
-      {#if swap.step === SwapStep.IDLE}
-        <div class="row">
-          <button type="button" disabled={swap.busy} onclick={swap.invite}>Invite a friend</button>
-          <button type="button" disabled={swap.busy} onclick={swap.join}>I have an invite</button>
-        </div>
-        <p id="mp-notice" class="notice">{swap.notice}</p>
-      {/if}
-      {#if swap.sending}
-        <p>
-          {inviting ? '1. Send this invite code to your friend:' : '2. Send this reply code back to your friend:'}
-        </p>
-        <textarea id="mp-out" aria-label="Code to send" readonly value={swap.code} bind:this={codeBox}></textarea>
-        <div class="row">
-          {#if swap.canShare}
-            <button type="button" onclick={swap.share}>Share</button>
-          {/if}
-          <button type="button" onclick={copyCode}>Copy</button>
-        </div>
-      {/if}
-      {#if swap.pasting}
-        <p>{inviting ? '2. Paste the reply code they send back:' : '1. Paste the invite code from your friend:'}</p>
-        <textarea id="mp-in" aria-label="Code from your friend" spellcheck="false" bind:value={swap.pasted}></textarea>
-      {/if}
-      {#if swap.step !== SwapStep.IDLE}
-        <div class="row">
-          {#if swap.pasting}
-            <button type="button" id="mp-go" disabled={swap.busy} onclick={swap.submit}>
-              {inviting ? 'Connect' : 'Make the reply code'}
-            </button>
-          {/if}
-          <button type="button" disabled={swap.busy} onclick={swap.startOver}>Start over</button>
-        </div>
-      {/if}
-      <p id="mp-status" role="status" class={{ error: swap.isError }}>{swap.status}</p>
-    </div>
+<section aria-labelledby="friends-room">
+  <h3 id="friends-room">Room</h3>
+  {#if friends.phase === NetPhase.CONNECTING}
+    <p id="friends-phase" role="status">Connecting…</p>
+  {:else if friends.phase === NetPhase.STOPPED}
+    <p id="friends-phase" role="status" class="error">
+      Multiplayer stopped.
+      {friends.problem}
+    </p>
+  {:else}
+    <p id="friends-phase" role="status" class="playing">{playing}</p>
   {/if}
-</div>
+</section>
+
+{#if ready && link}
+  <section aria-labelledby="friends-invite">
+    <h3 id="friends-invite">Invite</h3>
+    <p>Send this link to friends to play together:</p>
+    <input id="mp-link" aria-label="Link to the room" readonly value={link.url} bind:this={linkBox}>
+    <div class="row">
+      {#if link.canShare}
+        <button type="button" onclick={link.share}><Share2 size="1em" aria-hidden="true" />Share</button>
+      {/if}
+      <button type="button" onclick={copyLink}><Copy size="1em" aria-hidden="true" />Copy link</button>
+    </div>
+    <p id="mp-status" role="status" class={{ error: link.isError }}>{link.status}</p>
+    <p id="mp-notice" class="notice">{link.notice}</p>
+  </section>
+{:else if ready && swap}
+  <section aria-labelledby="friends-invite">
+    <h3 id="friends-invite">Invite</h3>
+    {#if swap.idle}
+      <div class="row">
+        <button type="button" disabled={swap.busy} onclick={swap.invite}>Invite a friend</button>
+        <button type="button" disabled={swap.busy} onclick={swap.join}>I have an invite</button>
+      </div>
+    {/if}
+    {#if swap.sending}
+      <p>
+        {swap.inviting ? '1. Send this invite code to your friend:' : '2. Send this reply code back to your friend:'}
+      </p>
+      <textarea id="mp-out" aria-label="Code to send" readonly value={swap.code} bind:this={codeBox}></textarea>
+      <div class="row">
+        {#if swap.canShare}
+          <button type="button" onclick={swap.share}><Share2 size="1em" aria-hidden="true" />Share</button>
+        {/if}
+        <button type="button" onclick={copyCode}><Copy size="1em" aria-hidden="true" />Copy</button>
+      </div>
+    {/if}
+    {#if swap.pasting}
+      <p>{swap.inviting ? '2. Paste the reply code they send back:' : '1. Paste the invite code from your friend:'}</p>
+      <textarea id="mp-in" aria-label="Code from your friend" spellcheck="false" bind:value={swap.pasted}></textarea>
+    {/if}
+    {#if !swap.idle}
+      <div class="row">
+        {#if swap.pasting}
+          <button type="button" id="mp-go" disabled={swap.busy} onclick={swap.submit}>
+            {swap.inviting ? 'Connect' : 'Make the reply code'}
+          </button>
+        {/if}
+        <button type="button" disabled={swap.busy} onclick={swap.startOver}>Start over</button>
+      </div>
+    {/if}
+    <p id="mp-status" role="status" class={{ error: swap.isError }}>{swap.status}</p>
+    {#if swap.idle}
+      <p id="mp-notice" class="notice">{swap.notice}</p>
+    {/if}
+  </section>
+{:else if ready}
+  <section aria-labelledby="friends-invite">
+    <h3 id="friends-invite">Invite</h3>
+    <p class="notice">Open this page in another tab of this browser: each tab is another player in this room.</p>
+  </section>
+{/if}
 
 <style>
-#mp {
-  position: absolute;
-  right: max(12px, env(safe-area-inset-right, 0px));
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-  z-index: 60;
-  width: min(340px, calc(100vw - 24px));
-  box-sizing: border-box;
-  pointer-events: auto;
-  font:
-    500 13px / 1.4 system-ui,
-    sans-serif;
-  color: #f4f1e6;
-  background: rgba(16, 22, 30, 0.9);
-  border: 2px solid #e8c14a;
-  border-radius: 6px;
-  padding: 8px 10px;
+section + section {
+  margin-top: 24px; /* twice the room between groups as within them, as on Play */
 }
+h3 {
+  margin: 0 0 10px;
+  color: var(--dim);
+  font: 600 12px var(--display);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+p {
+  margin: 10px 0 6px;
+  font-size: 13px;
+  text-wrap: pretty;
+}
+h3 + p {
+  margin-top: 0;
+}
+.playing {
+  font: 600 18px var(--display);
+  letter-spacing: 0.02em;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+/* the outlined buttons of Settings' Reload */
 button {
-  font: inherit;
-  color: #10161e;
-  background: #e8c14a;
-  border: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--gold);
   border-radius: 4px;
-  padding: 5px 10px;
+  background: transparent;
+  color: var(--gold);
   cursor: pointer;
+  font: 600 13px var(--display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 button:disabled {
   opacity: 0.5;
   cursor: default;
 }
-.head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-}
-.row {
-  display: flex;
-  gap: 8px;
-  margin-top: 8px;
-}
-p {
-  margin: 8px 0 4px;
+button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 textarea,
 input {
@@ -155,44 +167,55 @@ input {
   width: 100%;
   resize: none;
   font:
-    11px / 1.3 ui-monospace,
+    12px / 1.35 ui-monospace,
     Menlo,
     Consolas,
     monospace;
-  color: inherit;
-  background: rgba(244, 241, 230, 0.1);
-  border: 1px solid rgba(244, 241, 230, 0.4);
-  border-radius: 4px;
-  padding: 4px 6px;
+  color: var(--ink);
+  background: rgba(244, 241, 230, 0.05);
+  border: 1px solid rgba(244, 241, 230, 0.16);
+  border-radius: 8px;
+  padding: 8px 10px;
   word-break: break-all;
   /* the page turns selecting off everywhere; a code has to be selectable to copy it by hand, on iOS too */
   -webkit-user-select: text;
   user-select: text;
   -webkit-touch-callout: default;
 }
-/* Once the game runs, above the touch pad and the speed plate over it, which reaches about 175px up in a car. On the
-   title screen that height would cover Start, so it waits for the title screen to go. */
-@media (pointer: coarse) {
-  #mp {
-    overflow-y: auto;
-  }
-  :global(#stage:has(#intro[hidden])) #mp {
-    bottom: calc(200px + env(safe-area-inset-bottom, 0px));
-    max-height: calc(100dvh - 212px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px));
-  }
-  button {
-    min-height: 44px;
-  }
+textarea:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
 }
 textarea {
-  height: 64px;
+  height: 72px;
 }
 .error {
   color: #ffb4a8;
 }
 .notice {
+  color: var(--dim);
   font-size: 12px;
-  opacity: 0.8;
   overflow-wrap: anywhere;
+}
+@media (pointer: coarse) {
+  button {
+    min-height: 44px; /* a finger-sized target */
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  button {
+    transition:
+      scale 0.15s ease-out,
+      background-color 0.15s ease-out;
+  }
+  button:active:not(:disabled) {
+    scale: 0.97;
+  }
+}
+@media (hover: hover) {
+  button:hover:not(:disabled) {
+    background: rgba(242, 194, 48, 0.12);
+  }
 }
 </style>

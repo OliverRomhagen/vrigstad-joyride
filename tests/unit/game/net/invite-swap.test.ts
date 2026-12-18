@@ -20,7 +20,7 @@ describe('InviteSwap', () => {
     swap.pasted = 'vj1.reply';
     await swap.submit();
     expect(swap.status).toBe('Connecting…');
-    swap.failed();
+    expect(swap.failed()).toBe(true); // so the HUD says so too
     expect(swap.step).toBe(SwapStep.IDLE);
     expect(swap.isError).toBe(true);
     expect(swap.status).toMatch(/^Couldn't connect\. A VPN/);
@@ -49,7 +49,7 @@ describe('InviteSwap', () => {
   it('leaves a swap alone that was not waiting for a connection', async () => {
     const swap = new InviteSwap(invites());
     await swap.invite();
-    swap.failed();
+    expect(swap.failed()).toBe(false);
     expect(swap.step).toBe(SwapStep.INVITING);
     expect(swap.isError).toBe(false);
   });
