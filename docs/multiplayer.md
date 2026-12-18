@@ -498,8 +498,8 @@ passes each player's messages on to the rest of the room and reads none of them;
   A script outside a browser can send any origin, so the limits are what hold.
 - **Only the game's relay.** `&relay=` names another only on this computer or the home network
   (`ws://localhost:8788`), and the link to share carries it then: a link that named someone else's relay would hand
-  it everyone who follows the link. The panel names a relay that isn't the game's. Until the game's relay is
-  deployed (`RELAY_URL` is empty), the connector works only against a `wrangler dev`, not on a preview.
+  it everyone who follows the link. The panel names a relay that isn't the game's. The game's relay is deployed
+  on Cloudflare (`RELAY_URL` in `src/game/net/relay-transport.ts`), so every build reaches it, previews included.
 - **Each build has its own rooms** (`/v1/<build>/room/<id>`): a link opened in another build is another room, as
   with the tabs connector. A relay can serve two versions of the protocol at once by the `v1`.
 - **No reconnect yet.** A dropped connection says so in the panel; reloading joins the room again as a new player.

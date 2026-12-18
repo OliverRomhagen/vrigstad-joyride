@@ -29,7 +29,7 @@ You can't run git either, so a commit or a branch name alone shows you nothing. 
   player's (or the host's) existing message for that tick, never in a message of its own per thing. Check every
   design and review against it, and give the messages per second per player it leads to beside the bytes.
 - A message meant for one player should reach only them. `Transport.send` can't address one player yet, so today's
-  room-wide pongs and newcomers' car lists are known and accepted; flag a new message of that kind, and propose the
+  newcomers' car lists, which reach the whole room, are known and accepted; flag a new message of that kind, and propose the
   `to` it needs (#1302 tracks adding it).
 
 ## Boundaries

@@ -9,8 +9,9 @@
 /** The protocol's version, the first part of a room's address: a relay can then serve an older game and a newer one. */
 const RELAY_VERSION = 'v1';
 /**
- * Players in one room. Each sends 15 snapshots and a ping a second, and answers every other player's ping (session.ts):
- * 31 messages a second at 16, which one room keeps up with.
+ * Players in one room. Each sends 15 snapshots a second (SEND_HZ in snapshots.ts); car messages come only when a car is
+ * taken or left, a player leaves or a newcomer is welcomed, most from the host (shared-cars.ts): about 240 messages a
+ * second into a room of 16, which one room keeps up with.
  */
 export const MAX_ROOM = 16;
 /**
@@ -19,8 +20,10 @@ export const MAX_ROOM = 16;
  */
 export const MAX_MESSAGE_BYTES = 128 * 1024;
 /**
- * Messages a player may send each second, on average, and at most in one burst. The game sends 31 at 16 players, and up
- * to 75 while 15 others join at once and ping four times a second until they know the room's time.
+ * Messages a player may send each second, on average, and at most in one burst. A player sends about 15 a second; the
+ * host adds the drivers table each time it settles a car or a player leaves. Its biggest burst is a new host welcoming
+ * 15 guests at once, each with the drivers and the car list in pieces of 16 kB (shared-cars.ts): at most about 460
+ * cars (the 58 parked, 200 made and 200 sold), so 5 pieces and about 90 messages, under BURST.
  */
 export const RATE_PER_S = 100,
   BURST = 200;

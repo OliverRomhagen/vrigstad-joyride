@@ -1,4 +1,4 @@
-// The multiplayer relay (docs/multiplayer.md, "The relay"): passes each player's messages on to the rest of their
+// The multiplayer relay (docs/multiplayer.md, "Everyone with one link: the `relay` connector"): passes each player's messages on to the rest of their
 // room. The Worker checks the address and the page asking, and hands the connection to the room's Durable Object,
 // which Cloudflare makes the first time anyone names it. It reads no game data and keeps nothing: when the last
 // player leaves, the room is gone. What the two ends say is in src/game/net/relay-protocol.ts.

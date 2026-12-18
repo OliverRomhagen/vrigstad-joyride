@@ -1,4 +1,4 @@
-// The multiplayer relay (docs/multiplayer.md, "The relay"): a Cloudflare Worker and one Durable Object per room.
+// The multiplayer relay (docs/multiplayer.md, "Everyone with one link: the `relay` connector"): a Cloudflare Worker and one Durable Object per room.
 // Deployed by .github/workflows/relay.yml from main; `npx wrangler dev -c server/relay/wrangler.jsonc` runs it locally.
 // The account isn't written here: wrangler takes it from CLOUDFLARE_ACCOUNT_ID, or asks, so moving the relay to
 // another account changes only the deploy's secret and variable.

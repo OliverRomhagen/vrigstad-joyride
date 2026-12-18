@@ -75,10 +75,6 @@ export class RelayRoom implements Transport {
    */
   static connect(room: string | null): Promise<RelayRoom> {
     const relay = relayFrom(new URLSearchParams(location.search));
-    if (!relay)
-      return Promise.reject(
-        new Error('The game’s relay isn’t running yet. To try one on this computer: &relay=ws://localhost:8788'),
-      );
     if (!room || !ROOM_ID.test(room)) {
       room = newRoomId(crypto.getRandomValues(new Uint8Array(ROOM_ID_LENGTH)));
       history.replaceState(history.state, '', withParam(location.search, NetParam.ROOM, room) + location.hash);
@@ -156,7 +152,7 @@ export class RelayRoom implements Transport {
  * `wrangler dev`): a link that named someone else's relay would hand it everyone who follows the link, and their IP
  * addresses.
  */
-function relayFrom(query: URLSearchParams): Relay | null {
+function relayFrom(query: URLSearchParams): Relay {
   const named = query.get(NetParam.RELAY);
   if (named) {
     try {
@@ -166,7 +162,7 @@ function relayFrom(query: URLSearchParams): Relay | null {
       // not an address: the game's relay, as if none were named
     }
   }
-  return RELAY_URL ? { url: new URL(RELAY_URL), ours: true } : null;
+  return { url: new URL(RELAY_URL), ours: true };
 }
 
 /**
