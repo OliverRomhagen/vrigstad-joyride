@@ -45,8 +45,8 @@ export function stepPuff(
   return true;
 }
 
-// a soft white disc, tinted per puff by its sprite's colour
-function smokeTexture() {
+// a soft white disc, tinted per puff by its sprite's colour; the showroom's dust uses it too
+export function smokeTexture() {
   const cv = document.createElement('canvas');
   cv.width = cv.height = 64;
   const g = cv.getContext('2d')!,

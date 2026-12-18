@@ -15,6 +15,7 @@ import {
   SHELF_Q_MAX,
 } from './kinds';
 import { BUS, OUT, type Patch, PRIORITY, type Wire } from './patch';
+import { patternProblem } from './pattern';
 
 const BUSES: readonly string[] = Object.values(BUS);
 const PRIORITIES: readonly string[] = Object.values(PRIORITY);
@@ -93,6 +94,7 @@ export function checkPatch(patch: Patch): string[] {
       if (value !== undefined && !c.options.includes(value as string))
         problems.push(`${label(name)}: ${c.field} "${String(value)}" isn't one of ${c.options.join(', ')}`);
     }
+    if (mod.kind === KIND.OSCILLATOR) known.add('pattern');
     for (const field of Object.keys(mod)) if (!known.has(field)) problems.push(`${label(name)} has no "${field}"`);
     problems.push(...moduleRules(name, modules, label));
   }
@@ -203,6 +205,8 @@ function moduleRules(name: string, modules: Modules, label: (name: string) => st
     problems.push(`${label(name)}: a ${String(filterType(mod))}'s q above ${SHELF_Q_MAX} rings too loud`);
   if (mod.kind === KIND.INPUT && isExponential(mod.curve) && !(value(KNOB.TO_MIN) > 0 && value(KNOB.TO_MAX) > 0))
     problems.push(`${label(name)}: an exponential curve needs toMin and toMax above 0`);
+  const pattern = mod.kind === KIND.OSCILLATOR && mod.pattern !== undefined ? patternProblem(mod.pattern) : null;
+  if (pattern) problems.push(`${label(name)}: ${pattern}`);
   return problems;
 }
 

@@ -1,5 +1,6 @@
 // Runs Rapier's world (src/game/rapier-lab.ts) on the game's loop: what moves in each fixed step, and what once a frame.
 import type { CarBody } from './car-body';
+import { PerfSection } from './perf';
 import { PHYSICS } from './physics-tunables';
 import { type PersonBody, type PhysicsWorld, speedAfterPushBack } from './physics-world';
 import { MOVING_TARGETS, type MoverPose, moverPose } from './shooting-range';
@@ -16,10 +17,10 @@ export interface RapierRunDeps {
   playerCar(): CarBody | null;
   /** the ground the furniture is drawn on: curbs, road lifts and floors included */
   groundAt(x: number, z: number): number;
-  /** runs a function at the end of every fixed step, after the cars and the player have moved, with its length (s) */
-  addStepUpdate(update: (dt: number) => void): void;
-  /** runs a function once every frame, after the steps, with how far the frame is into the next step (0 to 1) */
-  addFrameUpdate(update: (alpha: number) => void): void;
+  /** runs a function at the end of every fixed step, after the cars and the player have moved, with its length (s); its time is booked to `section` (#359) */
+  addStepUpdate(update: (dt: number) => void, section: PerfSection): void;
+  /** runs a function once every frame, after the steps, with how far the frame is into the next step (0 to 1); its time is booked to `section` */
+  addFrameUpdate(update: (alpha: number) => void, section: PerfSection): void;
 }
 
 /**
@@ -71,7 +72,7 @@ export function runRapierWorld(
       fail(err);
     }
     stepsMs += now() - t0;
-  });
+  }, PerfSection.PHYSICS);
   g.addFrameUpdate(alpha => {
     if (run.failed) return;
     const t0 = now();
@@ -83,6 +84,6 @@ export function runRapierWorld(
     } catch (err) {
       fail(err);
     }
-  });
+  }, PerfSection.PHYSICS);
   return run;
 }
