@@ -55,6 +55,7 @@ const car = (
   return {
     type,
     model: null,
+    vh: 0,
     mode: MODE.AI,
     brk: false,
     wet: false,
