@@ -94,6 +94,21 @@ describe('Roofs', () => {
     expect(inAir.x).toBeCloseTo(30.5);
   });
 
+  it("stops a jump from a roof at a taller neighbour's wall, in the air a step below its edge", () => {
+    // a 5 m roof over x 0..10 beside a 6 m one over x 10..20
+    const world = makeWorld({
+        b: [
+          { p: square(0, 0, 10), h: 5, k: BuildingKind.OTHER },
+          { p: square(10, 0, 10), h: 6, k: BuildingKind.OTHER },
+        ],
+      }),
+      index = new BuildingIndex(world),
+      roofs = new Roofs(world, new Heightfield(world), index),
+      jumped = { x: 9.8, z: 5 };
+    expect(index.collide(jumped, 0.5, roofs.under(5.8))).toBe(true); // 0.8 m above the lower roof, 0.2 m below the edge
+    expect(jumped.x).toBeCloseTo(9.5);
+  });
+
   it("stops you at a gabled roof's slope that rises above your feet", () => {
     const { index, roofs } = build(),
       o = { x: 25, z: 2 }; // inside, where the roof is 6.4 m up
