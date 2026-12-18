@@ -37,6 +37,11 @@ export const LAB_EXPERIMENTS = [
     cost: 'No download; a texture made at start, about 1.3 MB of GPU memory with its mipmaps (a quarter of that on a touch screen), and one more texture read on every pixel of the ground. The ground gets a toon ramp of its own, smooth rather than banded, so the relief shows at any hour',
   },
   {
+    id: 'tree-trunks',
+    name: 'Tree trunks you hit, and thin ones you snap',
+    cost: 'No download; a grid of every tree trunk, built at start (a few thousand circles), and one more check each time a car, a person or a cat is pushed out of the walls',
+  },
+  {
     id: 'conny',
     name: "Conny's farts: a boost, a hover and a slam",
     cost: 'No download; a few see-through meshes for his puffs and rings, and a small meter in the HUD',
