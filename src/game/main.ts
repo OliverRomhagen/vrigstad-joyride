@@ -1031,12 +1031,22 @@ loop.addFrameUpdate(() => engineSound.update(game.inCar ? game.pcar : null, game
 const impactSound = new ImpactSound(sounds, groundAt, () => game.clockS, () => cars);
 // lab tree-trunks: the trees' trunks stop cars, people and shots, and a car hitting one hard enough for its weight snaps it, and it falls.
 // Added here, after everything placed round the trees (the furniture, the town trees, the parked cars), which asked collide without them
-if (lab.on('tree-trunks')) Promise.all([import('#world/tree-trunks'), import('./sim/tree-snapping'), import('./render/tree-falls')]).then(([{ TreeTrunks }, { snapTreesAhead, POLICE_SNAP_MAX_R_M }, { TreeFalls }]) => {
-  // the forests' and the streets' trees, which snap, then the town trees and bank trees that every quality draws, which stand as landmarks; the young ones, which a phone thins, stay passable
-  const n = allTreeSpots.length / 3, trunkSpecs = [];
+if (lab.on('tree-trunks')) Promise.all([import('#world/tree-trunks'), import('./sim/tree-snapping'), import('./render/tree-falls')]).then(([{ TreeTrunks }, { snapTreesAhead, POLICE_SNAP_MAX_R_M }, { TreeFalls, drawnTreeFall }]) => {
+  // the forests' and the streets' trees, which snap, then the town and bank trees this quality draws: the big ones stand as landmarks,
+  // the young ones snap as a birch does. A phone draws fewer young trees, and only those it draws are there to hit
+  const n = allTreeSpots.length / 3, trunkSpecs = [], keptByTrunk = new Map<number, number>();
   for (let i = 0; i < n; i++) trunkSpecs.push({ x: allTreeSpots[i * 3], z: allTreeSpots[i * 3 + 1], r: drawnTrees[i].trunkR, canSnap: true });
-  for (const p of vegetation.layout.placements) if (p.archetype && p.priority === VegetationPriority.LANDMARK) trunkSpecs.push({ x: p.x, z: p.z, r: trunkFootRadiusM(p.archetype) * p.scale, canSnap: false });
-  const trunks = new TreeTrunks(trunkSpecs), falls = new TreeFalls(drawnTrees);
+  vegetation.draw.kept.forEach((p, k) => {
+    if (!p.archetype) return;
+    const young = p.priority === VegetationPriority.YOUNG;
+    if (young) keptByTrunk.set(trunkSpecs.length, k);
+    trunkSpecs.push({ x: p.x, z: p.z, r: trunkFootRadiusM(p.archetype) * p.scale, canSnap: young });
+  });
+  const trunks = new TreeTrunks(trunkSpecs), falls = new TreeFalls(i => {
+    if (i < n) return drawnTreeFall(drawnTrees[i]);
+    const k = keptByTrunk.get(i);
+    return k === undefined ? null : { ...vegetation.draw.partsOf(k), sunkM: 0 };
+  });
   buildings.addBarrier(trunks);
   // a snap that costs the car enough speed is a crash too, with its damage, sound and jolt: a big spruce, or a birch taken by a light bike
   const snapped = (c: Car, i: number, dx: number, dz: number, lostMs: number) => {
