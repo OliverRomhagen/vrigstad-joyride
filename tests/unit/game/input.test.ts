@@ -148,6 +148,14 @@ describe('Input', () => {
     expect(calls).toEqual(['map']);
   });
 
+  it('Ctrl+M, Cmd+M and Alt+M leave the map shut (#1162)', () => {
+    const { win, calls } = input();
+    for (const mod of ['ctrlKey', 'metaKey', 'altKey']) fire(win, 'keydown', { code: 'KeyM', [mod]: true });
+    expect(calls).toEqual([]);
+    fire(win, 'keydown', { code: 'KeyM' });
+    expect(calls).toEqual(['map']);
+  });
+
   it('ignores the keys before Start', () => {
     const { i, win, calls } = input({ started: false });
     fire(win, 'keydown', { code: 'KeyW' });

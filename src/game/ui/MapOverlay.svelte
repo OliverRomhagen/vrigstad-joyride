@@ -185,6 +185,9 @@ function move(e: PointerEvent) {
   if (Math.hypot(e.clientX - drag.from.x, e.clientY - drag.from.y) > TAP_PX) drag.moved = true;
   cx -= (e.clientX - drag.x) / fitScale;
   cz -= (e.clientY - drag.y) / fitScale;
+  // the middle of the screen stays inside the world, so some of the map is always in the frame
+  cx = Math.min(Math.max(cx, BX0), BX1);
+  cz = Math.min(Math.max(cz, BZ0), BZ1);
   drag.x = e.clientX;
   drag.y = e.clientY;
 }
