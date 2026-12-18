@@ -399,8 +399,9 @@ test.describe('game (index.html)', () => {
     await page.locator('#go').click();
     await expect.poll(() => loops).toEqual([200, 200]);
     await getInParkedCar(page);
-    // two voices: the recording plays beside the synth, which it has near idle and hands over to as the revs climb
-    await expect.poll(async () => (await state(page)).sound.voices).toBe(2);
+    // the recording plays beside the synth, which it has near idle and hands over to as the revs climb. Asked of the
+    // engine itself and of the loops' starts, not of the voices: the cars passing (#1181) and the ambience play too
+    await expect.poll(async () => (await state(page)).sound.ownEngine).toBe(true);
     await expect
       .poll(() => page.evaluate(() => Object.values(window.__loopStarts).filter(n => n === 2).length))
       .toBeGreaterThanOrEqual(1);
