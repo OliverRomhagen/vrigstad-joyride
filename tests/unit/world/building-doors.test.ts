@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { doorAlong, doorStreets, frontWall, nearestStreetPoint } from '#world/building-doors';
+import {
+  CANOPY_BASE_M,
+  CANOPY_RISE_M,
+  CanopyKind,
+  doorAlong,
+  doorCanopy,
+  doorStreets,
+  frontWall,
+  nearestStreetPoint,
+} from '#world/building-doors';
+import { PLINTH_TOP_M } from '#world/buildings';
 import { BuildingKind, type Road, RoadClass, RoadUse } from '#world/data';
 import { houseFronts } from '#world/furniture/houses';
 import { Heightfield } from '#world/heightfield';
@@ -105,5 +115,46 @@ describe('doorStreets', () => {
   it('gives a building the houses leave out the nearest street, as before', () => {
     const { data, roads } = world([A]);
     expect(doorStreets(data, roads)([0, 8, 1, 8, 1, 9], 10, 14)).toEqual(nearestStreetPoint(data, roads, 10, 14));
+  });
+});
+
+describe('doorCanopy', () => {
+  // a house's shape as the canopy reads it, standing at (x, 0) with walls `wallTop` m up from a flat ground at 0
+  const shape = (x: number, wallTop: number, gabled: boolean) =>
+    ({
+      ring: ring,
+      yAt: () => wallTop,
+      hi: 0,
+      building: { p: [], h: 5, k: 0, ...(gabled ? { g: {} } : {}) },
+      centre: { x, z: 0 },
+    }) as unknown as Parameters<typeof doorCanopy>[0];
+  const xs = Array.from({ length: 400 }, (_, i) => i * 3.7);
+  const wallFor = (kind: CanopyKind) => PLINTH_TOP_M + CANOPY_BASE_M + CANOPY_RISE_M[kind] + 0.2;
+
+  it('is gabled over a house with a ridge and flat over one without', () => {
+    expect(
+      xs.map(x => doorCanopy(shape(x, 6, true), { wall: 1 })).filter(c => c && c.kind !== CanopyKind.GABLE),
+    ).toEqual([]);
+    expect(
+      xs.map(x => doorCanopy(shape(x, 6, false), { wall: 1 })).filter(c => c && c.kind !== CanopyKind.FLAT),
+    ).toEqual([]);
+  });
+
+  it('leaves about a quarter of the houses with only the stoop, the same ones every time', () => {
+    const none = xs.filter(x => !doorCanopy(shape(x, 6, true), { wall: 1 }));
+    expect(none.length / xs.length).toBeGreaterThan(0.18);
+    expect(none.length / xs.length).toBeLessThan(0.32);
+    expect(xs.filter(x => !doorCanopy(shape(x, 6, true), { wall: 1 }))).toEqual(none);
+  });
+
+  it('is dropped, never scaled down, where it does not fit under the eave', () => {
+    const x = xs.find(v => doorCanopy(shape(v, 6, true), { wall: 1 }))!;
+    const wall = wallFor(CanopyKind.GABLE);
+    expect(doorCanopy(shape(x, wall + 0.01, true), { wall: 1 })).not.toBeNull();
+    expect(doorCanopy(shape(x, wall - 0.01, true), { wall: 1 })).toBeNull();
+    // a flat slab is thinner, so it fits where a gabled one doesn't
+    expect(doorCanopy(shape(x, wallFor(CanopyKind.FLAT) + 0.01, false), { wall: 1 })).toMatchObject({
+      kind: CanopyKind.FLAT,
+    });
   });
 });

@@ -3,9 +3,11 @@
 // from the data (docs/plans/style-and-tone.md): `Livs`, not the supermarket's chain.
 
 import {
+  CANOPY_W_M,
   DOOR_FRAME_TOP_M,
   DOOR_FRAME_W_M,
   DOOR_H_M,
+  doorCanopy,
   doorRoll,
   doorStreets,
   frontDoor,
@@ -267,7 +269,9 @@ function doorClearance(shape: BuildingShape, facade: Facade, streetOf: ReturnTyp
   const at = door && doorOnFacade(shape, door, facade);
   if (at === null || at === undefined)
     return (_from: number, _to: number, along: number, _w: number, bottom: number, h: number) => keep(along, bottom, h);
-  const doorTop = shape.hi + PLINTH_TOP_M + DOOR_H_M + DOOR_FRAME_TOP_M;
+  const canopy = doorCanopy(shape, door!); // over the door, so a sign goes over that, and clears its width
+  const doorTop = Math.max(shape.hi + PLINTH_TOP_M + DOOR_H_M + DOOR_FRAME_TOP_M, canopy?.top ?? 0);
+  const doorW = canopy ? Math.max(DOOR_FRAME_W_M, CANOPY_W_M) : DOOR_FRAME_W_M;
   const { yb, yt, rows } = groundWindowRows(shape.hi, shape.top);
   // under the eave, and under the next storey's windows where there is one
   const ceiling = Math.min(
@@ -275,7 +279,7 @@ function doorClearance(shape: BuildingShape, facade: Facade, streetOf: ReturnTyp
     rows > 1 ? yb + ((yt - yb) / rows) * (1 + WINDOW_SILL_M / STOREY_M) - SIGN_ABOVE_WINDOWS_M : Infinity,
   );
   return (from: number, to: number, along: number, w: number, bottom: number, h: number) => {
-    const reach = w / 2 + DOOR_FRAME_W_M / 2 + SIGN_DOOR_GAP_M;
+    const reach = w / 2 + doorW / 2 + SIGN_DOOR_GAP_M;
     if (bottom >= doorTop + SIGN_DOOR_GAP_M || Math.abs(along - at) >= reach) return keep(along, bottom, h);
     const over = doorTop + SIGN_DOOR_GAP_M;
     const overH = Math.min(SIGN_MAX_H_M, ceiling - over);
