@@ -72,6 +72,28 @@ describe('Roofs', () => {
     expect(onTop.x).toBe(9.9);
   });
 
+  it("lets you walk from a roof up onto a joined neighbour's a step higher, and not from the ground or the air", () => {
+    // terraced houses sharing the wall at x = 10: 5 m high over x 0..10, 5.2 m over x 10..20, and 5.6 m over x 20..30
+    const world = makeWorld({
+        b: [
+          { p: square(0, 0, 10), h: 5, k: BuildingKind.OTHER },
+          { p: square(10, 0, 10), h: 5.2, k: BuildingKind.OTHER },
+          { p: square(20, 0, 10), h: 5.6, k: BuildingKind.OTHER },
+        ],
+      }),
+      index = new BuildingIndex(world),
+      roofs = new Roofs(world, new Heightfield(world), index),
+      up = { x: 9.8, z: 5 },
+      tooHigh = { x: 19.8, z: 5 },
+      inAir = { x: 30.3, z: 5 };
+    expect(index.collide(up, 0.5, roofs.under(5))).toBe(false); // 0.2 m up: a step
+    expect(up.x).toBe(9.8);
+    expect(index.collide(tooHigh, 0.5, roofs.under(5.2))).toBe(true); // 0.4 m up: a wall
+    expect(tooHigh.x).toBeCloseTo(19.5);
+    expect(index.collide(inAir, 0.5, roofs.under(5.4))).toBe(true); // beside a house, 0.2 m below its edge
+    expect(inAir.x).toBeCloseTo(30.5);
+  });
+
   it("stops you at a gabled roof's slope that rises above your feet", () => {
     const { index, roofs } = build(),
       o = { x: 25, z: 2 }; // inside, where the roof is 6.4 m up
