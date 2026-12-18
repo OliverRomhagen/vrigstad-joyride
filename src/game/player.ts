@@ -304,7 +304,8 @@ export interface RoofsToStandOn {
 export const WALL_R_M = 0.5;
 /** up on a roof this high (m) or higher, nothing below reaches you, nor you it: not E, not the police. A lower one, a shed's, is a hop and a pull up, for an officer too */
 export const OUT_OF_REACH_M = 2.5;
-const ROOF_IN_M = 0.4; // pulling yourself up onto a roof puts your middle this far in over its edge
+const ROOF_IN_M = 0.4, // pulling yourself up onto a roof puts your middle this far in over its edge
+  ROOF_IN_MIN_M = 0.05; // or, where the roof is narrower than that (by a sharp corner), as little as this; a sliver narrower still is no edge to pull up by
 const _edge: RoofEdge = { x: 0, z: 0, nx: 0, nz: 0, y: 0, d: 0 };
 
 /**
@@ -327,9 +328,14 @@ export function roofFloor(p: PlayerState, roofs: RoofsToStandOn, dt: number, sta
   if (standing || !mayClimb || roof > 0) return 0; // under a roof (inside a safehouse is a place of its own, not this)
   const edge = roofs.edgeNear(p.x, p.z, WALL_R_M + TOUCH_M, _edge);
   if (!edge || edge.y <= p.y - LAND_M || edge.y - p.y > MANTLE_M) return 0;
+  let inM = ROOF_IN_M; // in over the edge only as far as the roof reaches, or the next step finds none and you fall
+  while (!(roofs.aboveGround(edge.x + edge.nx * inM, edge.z + edge.nz * inM) > 0)) {
+    inM /= 2;
+    if (inM < ROOF_IN_MIN_M) return 0;
+  }
   if (edge.y - p.y <= CLIMB_MS * dt) {
-    p.x = edge.x + edge.nx * ROOF_IN_M;
-    p.z = edge.z + edge.nz * ROOF_IN_M;
+    p.x = edge.x + edge.nx * inM;
+    p.z = edge.z + edge.nz * inM;
   }
   return edge.y;
 }
