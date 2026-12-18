@@ -3,13 +3,15 @@
 // from the data (docs/plans/style-and-tone.md): `Livs`, not the supermarket's chain.
 
 import {
+  CANOPY_W_M,
   DOOR_FRAME_TOP_M,
   DOOR_FRAME_W_M,
   DOOR_H_M,
+  doorCanopy,
   doorRoll,
+  doorStreets,
   frontDoor,
   hasHouseTrim,
-  nearestStreetPoint,
 } from '#world/building-doors';
 import {
   type BuildingShape,
@@ -258,16 +260,16 @@ function doorOnFacade(shape: BuildingShape, door: { wall: number; along: number 
  * first, as a shop's sign hangs over its entrance, when the wall has room under its eave and the next storey's windows;
  * else beside it, within the slot; null when neither fits. A building with no door on this facade keeps the sign as asked.
  */
-function doorClearance(shape: BuildingShape, facade: Facade, data: WorldData, roads: RoadNetwork) {
-  const door = hasHouseTrim(shape)
-    ? frontDoor(shape, nearestStreetPoint(data, roads, shape.centre.x, shape.centre.z), doorRoll(shape))
-    : null;
+function doorClearance(shape: BuildingShape, facade: Facade, streetOf: ReturnType<typeof doorStreets>) {
+  const door = hasHouseTrim(shape) ? frontDoor(shape, streetOf(shape.building.p), doorRoll(shape)) : null;
   const keep = (along: number, bottom: number, h: number) => ({ along, y0: bottom, hh: h });
   // the door is placed along the roof's ring (frontDoor), the facade along the footprint: find the door on the facade
   const at = door && doorOnFacade(shape, door, facade);
   if (at === null || at === undefined)
     return (_from: number, _to: number, along: number, _w: number, bottom: number, h: number) => keep(along, bottom, h);
-  const doorTop = shape.hi + PLINTH_TOP_M + DOOR_H_M + DOOR_FRAME_TOP_M;
+  const canopy = doorCanopy(shape, door!); // over the door, so a sign goes over that, and clears its width
+  const doorTop = Math.max(shape.hi + PLINTH_TOP_M + DOOR_H_M + DOOR_FRAME_TOP_M, canopy?.top ?? 0);
+  const doorW = canopy ? Math.max(DOOR_FRAME_W_M, CANOPY_W_M) : DOOR_FRAME_W_M;
   const { yb, yt, rows } = groundWindowRows(shape.hi, shape.top);
   // under the eave, and under the next storey's windows where there is one
   const ceiling = Math.min(
@@ -275,7 +277,7 @@ function doorClearance(shape: BuildingShape, facade: Facade, data: WorldData, ro
     rows > 1 ? yb + ((yt - yb) / rows) * (1 + WINDOW_SILL_M / STOREY_M) - SIGN_ABOVE_WINDOWS_M : Infinity,
   );
   return (from: number, to: number, along: number, w: number, bottom: number, h: number) => {
-    const reach = w / 2 + DOOR_FRAME_W_M / 2 + SIGN_DOOR_GAP_M;
+    const reach = w / 2 + doorW / 2 + SIGN_DOOR_GAP_M;
     if (bottom >= doorTop + SIGN_DOOR_GAP_M || Math.abs(along - at) >= reach) return keep(along, bottom, h);
     const over = doorTop + SIGN_DOOR_GAP_M;
     const overH = Math.min(SIGN_MAX_H_M, ceiling - over);
@@ -299,7 +301,8 @@ export function planSigns(data: WorldData, heightfield: Pick<Heightfield, 'heigh
     if (p.b === undefined || p.m === PoiMatch.NEAREST || !signFor(p)) return;
     byBuilding.set(p.b, [...(byBuilding.get(p.b) ?? []), pi]);
   });
-  const signs: Sign[] = [];
+  const signs: Sign[] = [],
+    streetOf = doorStreets(data, roads); // the street each door faces, as the render code asks it
   let bi = -1;
   forEachBuilding(data, heightfield, shape => {
     bi++;
@@ -311,7 +314,7 @@ export function planSigns(data: WorldData, heightfield: Pick<Heightfield, 'heigh
     if (h < SIGN_MIN_H_M) return;
     const facade = streetFacade(shape, data, roads);
     if (!facade) return;
-    const clear = doorClearance(shape, facade, data, roads);
+    const clear = doorClearance(shape, facade, streetOf);
     const seen = new Set<string>();
     const chosen = list
       .map(pi => ({ pi, p: pois[pi], sign: signFor(pois[pi]) as NonNullable<ReturnType<typeof signFor>> }))

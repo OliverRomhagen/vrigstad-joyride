@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { clamp } from '#world/math';
 import { col } from '#world/three-legacy';
+import { fogToBlack } from './street-lights';
 
 /** the mesh's name in the scene, which the tests look it up by */
 export const LIT_WINDOWS_NAME = 'lit-windows';
@@ -66,18 +67,21 @@ export class LitWindows {
   private readonly position: number[] = [];
   private readonly colour: number[] = [];
   private mesh: THREE.Mesh | null = null;
-  private readonly material = new THREE.MeshBasicMaterial({
-    vertexColors: true,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
-    toneMapped: false,
-    side: THREE.DoubleSide,
-    fog: false,
-  });
+  // fades to black in the fog, as the house behind it fades to the fog's colour (fogToBlack); the WebGPU renderer's twin
+  // takes it over in portMaterial
+  private material: THREE.Material & { color: THREE.Color } = fogToBlack(
+    new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+      toneMapped: false,
+      side: THREE.DoubleSide,
+    }),
+  );
 
   /**
    * A window's pane, if the window rolls lit: `halfW` and `halfH` m of glass round its middle (x, y, z), the wall running
@@ -129,6 +133,18 @@ export class LitWindows {
     const k = litAmount(dark);
     this.material.color.setScalar(k);
     if (this.mesh) this.mesh.visible = k > 0;
+  }
+
+  /**
+   * Puts the material `port` makes from the panes' own in its place and frees the old one: for the WebGPU renderer, which
+   * ignores fogToBlack (render/street-lights-node.ts). The port's material shares the old one's `color`, which update()
+   * drives. A port that throws changes nothing.
+   */
+  portMaterial(port: (source: THREE.MeshBasicMaterial) => THREE.Material & { color: THREE.Color }) {
+    const old = this.material as THREE.MeshBasicMaterial;
+    this.material = port(old);
+    if (this.mesh) this.mesh.material = this.material;
+    old.dispose();
   }
 
   /** Frees the mesh and its material. */

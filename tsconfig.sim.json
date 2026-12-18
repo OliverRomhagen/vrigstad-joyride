@@ -43,6 +43,13 @@
     "src/game/menu-tabs.svelte.ts",
     "src/game/settings-commands.ts",
     "src/game/ui/**",
-    "src/game/url-commands.ts"
+    "src/game/url-commands.ts",
+    "src/game/net/tabs-transport.ts",
+    "src/game/net/random-id.ts",
+    "src/game/net/connectors.ts",
+    "src/game/net/webrtc-transport.ts",
+    "src/game/net/invite-panel.ts",
+    "src/game/net/invite-swap.svelte.ts",
+    "src/game/net/start.ts"
   ]
 }

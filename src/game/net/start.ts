@@ -1,0 +1,190 @@
+// Multiplayer prototype (lab: multiplayer, the design in #1457): joins the room the page's address names and connects
+// the session to the game. ?net= picks the connector (tabs by default, or webrtc) and ?room= the room (torget).
+// Page code: it reads the address, and shows the invite panel for a connector that joins by codes.
+import type { Car } from '#game/cars';
+import { RemotePlayers, type RemotePlayersDeps } from '#game/render/remote-players';
+import type { GameState } from '#game/state';
+import { Connector } from './connector';
+import { connect } from './connectors';
+import { Session } from './session';
+import type { Pose } from './shared-cars';
+import type { CarLook } from './snapshots';
+
+const BACKUP_MS = 200; // with no frame for this long, the session runs on a timer instead (ms)
+// with no frame for this long the game has stopped, paused or not (the GPU lost, say), so the player stands still (ms)
+const STOPPED_MS = 1000;
+// How many paints the others may bring for cars made here. Each car type in each paint is a geometry kept for good
+// (carGeo in render/models.ts), so a peer that sends new colours without end would fill this window's memory; past
+// this, a new paint is drawn as the first one brought. A paint this window already keeps for that type isn't counted,
+// so the village's own colours never run out, and a car only changes colour for a peer that sends dozens of new ones
+const MAX_PAINTS = 32;
+
+/** What multiplayer reads from the game, and the few things it does to it. */
+export interface MultiplayerDeps {
+  stage: HTMLElement;
+  game: Pick<GameState, 'inCar' | 'pcar' | 'paused' | 'started'>;
+  player: { x: number; z: number; h: number; speed: number; y: number; phase: number };
+  /** whether the player is inside a safehouse */
+  inside: () => boolean;
+  cars: readonly Car[];
+  /** the cars parked when the village was built, taken before anyone could drive one */
+  seeded: readonly Car[];
+  /** where each of `seeded` stood then */
+  seededAt: readonly Pose[];
+  /** the car the village parked in place of `c` when this player sold it, if any */
+  replacementOf: (c: Car) => Car | null;
+  /** whether a car standing at (x, z) is where it can be sold: at Skroten, whatever this player's clock says of its hours */
+  canSell: (x: number, z: number) => boolean;
+  remotes: RemotePlayersDeps;
+  /** the vehicle id of a car's model, if it wears one */
+  modelOf: (c: Car) => string | null;
+  /** whether this window already keeps a geometry for a car of this type in this paint */
+  knownPaint: (type: string, color: string) => boolean;
+  /** whether selling `c`, or the far-car prune taking it, parks a new car in its place */
+  replaces: (c: Car) => boolean;
+  /** makes a car nobody drives, as another player's looks, and adds it to the village */
+  addCar: (look: CarLook, x: number, z: number, h: number, replaceable: boolean) => Car;
+  /** whether selling `c`, or the far-car prune taking it, parks a new car in its place from now on */
+  setReplaceable: (c: Car, replaceable: boolean) => void;
+  removeCar: (c: Car) => void;
+  /** `made` stands in for `old`, the same shared car in another model: what the game holds of `old` moves to it */
+  rebuilt: (old: Car, made: Car) => void;
+  placeCar: (c: Car) => void;
+  /** puts the player back on their feet */
+  getOut: () => void;
+  toast: (text: string, seconds: number) => void;
+}
+
+/** This player in a room, as the game's loop sees it. */
+export interface Multiplayer {
+  /** one frame */
+  update(): void;
+  /** how many other players are shown */
+  readonly peers: number;
+  /** how many of them are drawn on foot now */
+  readonly onFoot: number;
+  /** whether `c` is one of the village's own cars, which the room shares */
+  isVillageCar(c: Car): boolean;
+}
+
+/** Joins the room, and shows the invite panel when the connector needs one. */
+export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer> {
+  const query = new URLSearchParams(location.search),
+    transport = await connect(query.get('net') || Connector.TABS, query.get('room') || 'torget'),
+    driven = () => (g.game.inCar ? g.game.pcar : null);
+  // while the game is paused the speed is 0, whatever it was when the game stopped, or the others would coast the player
+  // on past where they stand, and pull them back at each snapshot. The pause, not a gap between frames: below five
+  // frames a second the backup timer below runs between frames too, while the car still moves. A game whose frames
+  // stopped without the pause (its GPU lost) stands still as well, once no frame has run for STOPPED_MS
+  let lastFrame = performance.now(); // never set back, as the computer's own clock can be
+  const still = () => g.game.paused || performance.now() - lastFrame > STOPPED_MS;
+  const paints = new Set<string>();
+  const paintOf = (type: string, color: string) => {
+    if (paints.has(color) || g.knownPaint(type, color)) return color;
+    if (paints.size >= MAX_PAINTS) return paints.values().next().value!;
+    paints.add(color);
+    return color;
+  };
+  const remotes = new RemotePlayers(g.remotes);
+  const session = new Session({
+    clock: () => performance.now(), // never set back or forward, as the computer's own clock can be
+    transport,
+    remotes,
+    local: () => {
+      const c = driven(),
+        p = g.player;
+      return c
+        ? { x: c.x, z: c.z, h: c.h, vh: c.vh, v: still() ? 0 : c.v, y: 0, phase: 0, hidden: false }
+        : // hidden before Start too: snapshots still go out, or the others would drop this player, but nobody stands
+          // at Torget for them while the title screen is up (#1399)
+          {
+            x: p.x,
+            z: p.z,
+            h: p.h,
+            vh: p.h,
+            v: still() ? 0 : p.speed,
+            y: p.y,
+            phase: p.phase,
+            hidden: g.inside() || !g.game.started,
+          };
+    },
+    cars: {
+      cars: g.cars,
+      seeded: g.seeded,
+      seededAt: g.seededAt,
+      replacementOf: g.replacementOf,
+      canSell: g.canSell,
+      driven,
+      look: c => ({ type: c.type, model: g.modelOf(c), color: c.color }),
+      modelOf: g.modelOf,
+      replaces: g.replaces,
+      addCar: (look, x, z, h, replaceable) =>
+        g.addCar({ ...look, color: paintOf(look.type, look.color) }, x, z, h, replaceable),
+      setReplaceable: g.setReplaceable,
+      removeCar: g.removeCar,
+      rebuilt: g.rebuilt,
+      placeCar: g.placeCar,
+      lostCar: () => {
+        // on foot already: they got out before this player's next snapshot told the host
+        if (!driven()) return;
+        g.getOut();
+        g.toast('Someone else got in first.', 2);
+      },
+    },
+  });
+  const { invites } = transport;
+  const closePanel = invites
+    ? (await import('./invite-panel')).showInvitePanel({ stage: g.stage, invites, peers: () => session.peers })
+    : null;
+
+  let running = true,
+    lastUpdate = performance.now(); // never set back, as the computer's own clock can be
+  // The game's loop stops while the pause menu is open, and the pause menu opens whenever the tab is hidden (#1070),
+  // which is every time a player goes to a chat app to send a code. A player not heard from for SILENT_MS drops out of
+  // the room and loses their car, so the session also runs on a timer when no frame has run it lately. A hidden tab's
+  // timers run about once a second, inside SILENT_MS; a phone that suspends the page altogether still drops out, and
+  // comes back when it returns.
+  const backup = setInterval(() => {
+    if (performance.now() - lastUpdate > BACKUP_MS) step();
+  }, BACKUP_MS);
+  // run by each frame of the game
+  function update() {
+    lastFrame = performance.now();
+    step();
+  }
+  function step() {
+    if (!running) return;
+    lastUpdate = performance.now();
+    try {
+      session.update();
+    } catch (err) {
+      running = false;
+      clearInterval(backup);
+      console.warn('Lab: multiplayer stopped', err);
+      try {
+        session.leave();
+      } catch (e) {
+        console.warn('Lab: multiplayer could not leave', e);
+      }
+      // after the leave, so a panel that fails to go can't keep the session in the room; left up, it would still hand
+      // out codes for the connection the leave closed
+      try {
+        closePanel?.();
+      } catch (e) {
+        console.warn('Lab: multiplayer could not take its invite panel away', e);
+      }
+    }
+  }
+  return {
+    // A throw turns multiplayer off with a warning: thrown every frame, it would stop each frame before the drawing.
+    // Leaving lets go of the cars the others drove.
+    update,
+    get peers() {
+      return running ? session.peers : 0;
+    },
+    get onFoot() {
+      return running ? remotes.onFoot : 0;
+    },
+    isVillageCar: c => running && session.isVillageCar(c),
+  };
+}
