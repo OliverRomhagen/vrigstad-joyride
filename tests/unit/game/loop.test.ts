@@ -3,6 +3,7 @@ import { CarMode } from '#game/cars';
 import { GameLoop, type GameLoopDeps } from '#game/loop';
 import { OUT_OF_REACH_M } from '#game/player';
 import { MAX_STEPS_PER_FRAME, STEP_S } from '#game/sim/fixed-step';
+import { Perf } from '#game/sim/perf';
 
 // GameLoop is page code, but what it promises Rapier (#49) is plain counting: one step update per fixed step, with the
 // step's length, and one frame update per frame. That is what keeps a knocked mailbox flying as far at 20 fps as at 60.
@@ -30,6 +31,7 @@ function makeLoop(extra: Partial<GameLoopDeps> = {}) {
     toasting: false,
     cameraRig: { update: noop },
     renderer: { render: noop },
+    perf: new Perf(() => 0, false),
     ...extra,
   } as unknown as Partial<GameLoopDeps>;
   const deps = new Proxy(known, {
