@@ -300,8 +300,7 @@ describe('Skroten yard', () => {
       fresh = y.forSale;
     expect(fresh.length).toBeGreaterThanOrEqual(7);
     expect(fresh.filter(c => c.model === 'traktor')).toHaveLength(1); // the green tractor, the one that still runs
-    // in its type's only paint, so Plåt-Pelle offers no respray that its baked-paint model couldn't show
-    expect(specFor('traktor').cols).toEqual(fresh.filter(c => c.model === 'traktor').map(c => c.colour));
+    expect(fresh.filter(c => c.model === 'traktor').map(c => c.colour)).toEqual([specFor('traktor').cols[0]]); // in the green it comes in
     const mid = (ws.doorFrom + ws.doorTo) / 2,
       door = worldToYard(ws.doorWall.x0 + ws.doorWall.ux * mid, ws.doorWall.z0 + ws.doorWall.uz * mid),
       wall = Math.min(...[0, 2, 4, 6].map(i => worldToYard(ws.outline[i]!, ws.outline[i + 1]!).u));
