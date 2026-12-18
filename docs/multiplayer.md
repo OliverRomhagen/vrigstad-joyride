@@ -456,7 +456,7 @@ two codes by hand, over any chat:
 2. They press **I have an invite**, paste it, and send back the reply code they get.
 3. You paste the reply and press **Connect**.
 
-![The panel with a reply code to send back](multiplayer-invite-panel.png)
+![The menu's Friends tab with an invite code to send, waiting for the reply](multiplayer-invite-panel.png)
 
 The browsers then talk straight to each other. There is no server of ours, and nothing to run or pay for.
 
