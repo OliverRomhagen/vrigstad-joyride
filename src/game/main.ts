@@ -31,8 +31,8 @@ import data from '../../data/vrigstad.json';
 import '../fonts/barlow';
 import type { RapierDrive } from './rapier-drive';
 import { loadRapier, type RapierLabState, startRapierLab } from './rapier-lab';
-import { grainAsLab, LabFlags } from '#lab/flags';
-import { registerUrlCommand } from './url-commands';
+import { grainAsLab, LabFlags, withParam } from '#lab/flags';
+import { refuseSavesFromLinks, registerUrlCommand } from './url-commands';
 import { registerLabCommands } from '#lab/lab-commands';
 import { registerSettingsCommands } from './settings-commands';
 import { CoordsLine } from './coords-line';
@@ -41,7 +41,7 @@ import { BridgeIndex } from '#world/bridges';
 import { BuildingIndex } from '#world/buildings';
 import { type RoofEdge, Roofs } from '#world/roofs';
 import { raceTrackMesh } from '#world/mesh/race-track-mesh';
-import { RaceTrackIndex } from '#world/race-track';
+import { RaceTrackIndex, startSpot } from '#world/race-track';
 import { ROAD_WIDTH_M as ROAD_W, type WorldData } from '#world/data';
 import { applyBuildingEdits, BUILDING_EDITS, type BuildingEdit, withBuildingEdits } from '#world/edits';
 import { registerBuilderCommands } from './builder';
@@ -194,6 +194,7 @@ import { HotPotato, POTATO_NAMES, registerPotatoTunables } from './hot-potato';
 import { PotatoPlayers } from './render/potato-players';
 import { CycleSetting, SunraysSetting, hourOf, makeClock, makePace, registerDayCommands, skyAt, START_H, stepClock } from './day-cycle';
 import { DebugView } from './debug-view';
+import { MODES } from './built-in-macros';
 import { Macros } from './macros';
 import { Daylight, type DaylightTargets } from './render/daylight';
 import { SunStreaks } from './render/sun-streaks';
@@ -335,6 +336,7 @@ const terrainMesh = addTerrain(scene, heightfield, texture, relief);
 const roads = new RoadNetwork(D, heightfield, bridges), { lines: R } = roads;
 // Hagabanan's motocross track (#117): flat dirt on the terrain, which the ground and the cars' speed read
 const raceTrack = new RaceTrackIndex(D.rc ?? [], heightfield);
+const hagaStart = D.rc?.[0] ? startSpot(D.rc[0]) : null;   // Hagabanan is the one raceway in the data: `go hagabanan`'s spot
 // the dirt: vertex-coloured (its ruts and apron), double-sided so the earth under a jump is seen from below, and it casts and takes shadows, which show the lip
 const trackMesh = raceTrackMesh(D.rc ?? [], { heightAt: (x, z) => raceTrack.heightAt(x, z), groundAt: (x, z) => heightfield.heightAt(x, z) }, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
 trackMesh.castShadow = trackMesh.receiveShadow = true;
@@ -805,7 +807,23 @@ function spotNow(): Viewpoint { const o = game.inCar && game.pcar ? game.pcar : 
 // go <place>: you, or the car you drive, straight there, out of any safehouse first
 places.registerCommands(commands, (x, z, name, h) => { leaveHouse(); const c = game.inCar ? game.pcar : null;
   if (c) { c.x = x; c.z = z; if (h !== undefined) c.h = h; c.v = c.slip = c.drift = c.boost = 0; c.air = c.vy = c.airT = 0; c.vh = c.h; placeCar(meshed(c)); } else { standAt(player, x, z); player.speed = 0; } return 'You are at ' + name + '.'; },   // on the ground there, not as high as the roof you left (#1526)
-  yard.workshop ? { verkstan: { x: yard.workshop.bay.x, z: yard.workshop.bay.z, name: "Plåt-Pelle's lift", h: Math.atan2(yard.workshop.bay.inX, -yard.workshop.bay.inZ) } } : {});   // go verkstan: onto the lift, nose in from the door, so the body fits between the posts
+  { ...(yard.workshop ? { verkstan: { x: yard.workshop.bay.x, z: yard.workshop.bay.z, name: "Plåt-Pelle's lift", h: Math.atan2(yard.workshop.bay.inX, -yard.workshop.bay.inZ) } } : {}),   // go verkstan: onto the lift, nose in from the door, so the body fits between the posts
+    ...(hagaStart ? { hagabanan: { ...hagaStart, name: "Hagabanan's start gate" } } : {}) });   // go hagabanan: just past the gate, facing down the start straight
+// ?cmd=go torget;time dusk runs those console lines once, at Start, in dev mode only (#360, docs/console.md step 7), with
+// source `url`, so a hook can refuse a line from a link. Taken out of the address first, so `url` and `lab on`, which load
+// the page again with its parameters, don't run them a second time
+refuseSavesFromLinks(commands);   // a link can't change your saved settings or macros
+let linkLines = DEV ? new URLSearchParams(location.search).get('cmd') : null;
+// ?mode=hagabanan starts any player in a mode, a showcase macro (src/game/built-in-macros.ts, #1516), before ?cmd='s lines.
+// It stays in the address, so a reload or a copied link starts the same mode: a mode never loads the page itself
+const modeAsked = new URLSearchParams(location.search).get('mode')?.toLowerCase() ?? null;
+let mode = modeAsked && MODES.includes(modeAsked) ? modeAsked : null;
+if (modeAsked && !mode) console.warn(`?mode=${modeAsked} is no mode; the modes are ${MODES.join(', ')}`);
+function runLinkLines() {
+  if (mode) { const out = commands.execute('macro ' + mode, 'url'); if (!out.ok) console.warn(`?mode=${mode} stopped: ${out.text}`); mode = null; }
+  if (!linkLines) return; const lines = linkLines; linkLines = null;   // once, whatever Start does next
+  history.replaceState(history.state, '', location.pathname + withParam(location.search, 'cmd', null) + location.hash);
+  for (const run of commands.executeLines(lines, 'url')) if (!run.outcome.ok) console.warn(`?cmd= stopped at ${run.line}: ${run.outcome.text}`); }
 fleet.registerCommands(commands, CIVILIAN_CAR_TYPES, paintsByName([...CIVILIAN_CAR_TYPES.values()].flatMap(t => specFor(t).cols)), () => view.camYaw, c => carName(c), id => vehicleDefinition(id)?.name);   // car [model] [paint]
 debugOverlay?.registerCommands(commands);
 if (DEV) registerPerfCommands(commands, perf);   // perf top
@@ -981,8 +999,9 @@ loop.addFrameUpdate(() => { const now = loop.drawnS, dt = clamp(now - bikeDrawnS
 const menuAtStart = new URLSearchParams(location.search).get('menu');
 function startGame(e: MouseEvent) { loop.startGame(e); if (isMenuTab(menuAtStart)) pause.open(false, menuAtStart); }
 $('go').addEventListener('click', startGame);
+$('go').addEventListener('click', runLinkLines);   // after Start, so a line such as enter meets a started game
 commands.use((_call, next) => { try { return next(); } finally { loop.redraw(); } });   // a command run while paused shows what it changed (time, go, car, tp, …)
-if (startTap) startGame(startTap);
+if (startTap) { startGame(startTap); runLinkLines(); }
 // ---------- capture hook: with ?capture, the game's internals for the teaser and poster rig (src/game/capture-hook.ts, tools/trailer) ----------
 // before the first frame, so the rig's camera is in place for it
 installCaptureHook({ THREE, renderer, camera, game, view, player, cameraTarget: () => loop.cameraTarget, cars, keys: input.keys, joy: input.joy, D, R, nodes: roads.junctions, nodeKey, driveable: roads.driveable, hAt,
