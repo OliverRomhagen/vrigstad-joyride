@@ -166,6 +166,18 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('starts you on the roof of the house by Torget with ?at= (#1526)', async ({ page }, testInfo) => {
+    const errors = watchErrors(page);
+    await page.goto('/play/?at=-20.6,52.5,0.6,0.5');
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    await expectWebGL(page);
+    const s = await state(page);
+    expect(s.floor).toBeGreaterThan(2); // up on its roof, not on the ground
+    expect(s.y).toBeCloseTo(s.floor, 5);
+    await page.screenshot({ path: testInfo.outputPath('game-on-a-roof.png') });
+    expect(errors).toEqual([]);
+  });
+
   test('builds the six mapped bridges and starts you on the Jönköpingsvägen deck', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
     await page.goto('/play/?at=-33.9,-8.4,1.6,0.3');

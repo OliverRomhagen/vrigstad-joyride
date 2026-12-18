@@ -165,6 +165,16 @@ describe('Actions.action', () => {
     expect(t.game.inCar).toBe(false);
   });
 
+  it('reaches nothing below from up on a roof: not the car parked under it', () => {
+    const t = actions({ cars: [parked()] });
+    t.game.onRoof = true;
+    t.a.action();
+    expect(t.game.inCar).toBe(false);
+    t.game.onRoof = false;
+    t.a.action();
+    expect(t.game.inCar).toBe(true);
+  });
+
   it('closes an open menu first, then a cat, then a place', () => {
     const cat = { owned: true } as Cat,
       kiosk: Place = { kind: 'kiosk', name: 'Kiosken', x: 0, z: 0 },
@@ -445,7 +455,10 @@ describe('enter and exit as commands', () => {
     waiting.game.started = true;
     waiting.game.titleCardT = 1;
     expect(waiting.commands.run('exit')).toBe('Wait for the title card to go.');
-    for (const t of [lot, home, shopping, waiting]) expect(t.game.inCar).toBe(false);
+    const roof = actions({ cars: [parked()] });
+    roof.game.onRoof = true;
+    expect(roof.commands.run('enter')).toBe('Get down from the roof first.');
+    for (const t of [lot, home, shopping, waiting, roof]) expect(t.game.inCar).toBe(false);
   });
 
   it('exit gets you out, and says so when you are on foot or too fast', () => {
@@ -481,6 +494,11 @@ describe('enter and exit as commands', () => {
     expect(code({ cars: [parked({ saleKr: 2000 })] }, 'enter')).toBe(ACTION_REFUSAL.CAR_FOR_SALE);
     expect(code({ cars: [parked()], inside: safe }, 'enter')).toBe(ACTION_REFUSAL.INDOORS);
     expect(code({ cars: [parked()], menuOpen: true }, 'enter')).toBe(ACTION_REFUSAL.MENU_OPEN);
+    expect(
+      code({ cars: [parked()] }, 'enter', t => {
+        t.game.onRoof = true;
+      }),
+    ).toBe(ACTION_REFUSAL.ON_ROOF);
     expect(code({ menuOpen: true }, 'exit')).toBe(ACTION_REFUSAL.MENU_OPEN);
     expect(
       code({}, 'enter', t => {
