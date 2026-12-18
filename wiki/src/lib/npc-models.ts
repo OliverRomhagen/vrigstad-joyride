@@ -7,6 +7,7 @@ export const NPC_MODELS: Record<string, () => Promise<Object3D>> = {
   // the calico, the coat with the most to see
   cat: () =>
     Promise.all([import('#game/cat-coats'), import('#game/render/cat-meshes'), import('#game/render/models')]).then(
-      ([{ CAT_COATS }, { catMesh }, models]) => catMesh(CAT_COATS.find(c => c.id === 'calico') ?? CAT_COATS[0], models),
+      ([{ CAT_COATS, CatCoatId }, { catMesh }, models]) =>
+        catMesh(CAT_COATS.find(c => c.id === CatCoatId.CALICO) ?? CAT_COATS[0], models),
     ),
 };

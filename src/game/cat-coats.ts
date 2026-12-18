@@ -2,13 +2,28 @@
 // cat as the game. The boxes come in groups (legs, body, head, tail) so a later PR can pose each group on its own.
 import type { BoxPart } from './box-part';
 
+/** The coats' ids, kebab-case; each names its coat's geometry in the cache. */
+export const CatCoatId = {
+  GINGER: 'ginger',
+  BLACK: 'black',
+  GREY: 'grey',
+  WHITE: 'white',
+  BROWN: 'brown',
+  POINTED: 'pointed',
+  TUXEDO: 'tuxedo',
+  TABBY: 'tabby',
+  CALICO: 'calico',
+  TORTIE: 'tortie',
+  BICOLOUR: 'bicolour',
+} as const;
+export type CatCoatId = (typeof CatCoatId)[keyof typeof CatCoatId];
+
 /**
  * A coat: the colour of each part and the marks painted over them. A mark is a box that sits MARK_M proud of the face it
  * covers, listed with the group it moves with; a leg mark belongs to the leg whose x and z signs it shares.
  */
 export interface CatCoat {
-  /** kebab-case; names the coat's geometry in the cache */
-  id: string;
+  id: CatCoatId;
   /** body and head */
   body: string;
   /** legs, when it has socks */
@@ -98,7 +113,8 @@ const tabbyMarks = (c: string): CatCoat['marks'] => ({
     // up over the ledge where the body's top meets its sides (y 0.255; the haunches' at 0.235), so each ring closes
     band(0.1, 0.209, 0.025, -0.12, c),
     band(0.1, 0.209, 0.025, -0.04, c),
-    band(0.09, 0.194, 0.025, 0.13, c, true),
+    band(0.1, 0.209, 0.025, 0.05, c),
+    band(0.11, 0.204, 0.025, 0.13, c, true),
   ],
   head: [[0.03, 0.03, 0.13 + 2 * MARK_M, 0, SKULL_TOP + MARK_M - 0.015, -0.24, c]],
   tail: [tailRing(0.29, c), tailRing(0.36, c)],
@@ -112,7 +128,7 @@ const GINGER = '#d9822b',
 /** The strays' coats: each cat gets one of them. */
 export const CAT_COATS: readonly CatCoat[] = [
   {
-    id: 'ginger',
+    id: CatCoatId.GINGER,
     body: GINGER,
     legs: '#f0e0c8',
     ears: [GINGER, GINGER],
@@ -120,7 +136,7 @@ export const CAT_COATS: readonly CatCoat[] = [
     marks: tabbyMarks('#a8561e'), // most ginger cats are striped
   },
   {
-    id: 'black',
+    id: CatCoatId.BLACK,
     body: BLACK,
     legs: BLACK,
     ears: [BLACK, BLACK],
@@ -128,10 +144,10 @@ export const CAT_COATS: readonly CatCoat[] = [
     nose: '#3a2e2e',
     marks: {},
   },
-  { id: 'grey', body: '#7d7f84', legs: '#e8e4dc', ears: ['#7d7f84', '#7d7f84'], eyes: AMBER_EYES, marks: {} },
+  { id: CatCoatId.GREY, body: '#7d7f84', legs: '#e8e4dc', ears: ['#7d7f84', '#7d7f84'], eyes: AMBER_EYES, marks: {} },
   // odd-eyed, as white cats often are
   {
-    id: 'white',
+    id: CatCoatId.WHITE,
     body: '#ece9e2',
     legs: '#ece9e2',
     ears: ['#ece9e2', '#ece9e2'],
@@ -139,7 +155,7 @@ export const CAT_COATS: readonly CatCoat[] = [
     marks: {},
   },
   {
-    id: 'brown',
+    id: CatCoatId.BROWN,
     body: '#8a6a48',
     legs: '#3f3226',
     ears: ['#3f3226', '#3f3226'],
@@ -150,7 +166,7 @@ export const CAT_COATS: readonly CatCoat[] = [
   },
   {
     // pale with dark points and blue eyes, like a Siamese
-    id: 'pointed',
+    id: CatCoatId.POINTED,
     body: '#cdb08a',
     legs: '#3f3226',
     ears: ['#3f3226', '#3f3226'],
@@ -160,7 +176,7 @@ export const CAT_COATS: readonly CatCoat[] = [
     marks: {},
   },
   {
-    id: 'tuxedo',
+    id: CatCoatId.TUXEDO,
     body: BLACK,
     legs: '#ece9e2',
     ears: [BLACK, BLACK],
@@ -171,7 +187,7 @@ export const CAT_COATS: readonly CatCoat[] = [
     marks: {},
   },
   {
-    id: 'tabby',
+    id: CatCoatId.TABBY,
     body: '#8c7a62',
     legs: '#8c7a62',
     ears: ['#8c7a62', '#8c7a62'],
@@ -181,7 +197,7 @@ export const CAT_COATS: readonly CatCoat[] = [
     marks: tabbyMarks('#4a3e32'),
   },
   {
-    id: 'calico',
+    id: CatCoatId.CALICO,
     body: CREAM,
     legs: CREAM,
     ears: [GINGER, BLACK],
@@ -199,7 +215,7 @@ export const CAT_COATS: readonly CatCoat[] = [
     },
   },
   {
-    id: 'tortie',
+    id: CatCoatId.TORTIE,
     body: '#2b2421',
     legs: '#2b2421',
     ears: ['#2b2421', RUST],
@@ -221,7 +237,7 @@ export const CAT_COATS: readonly CatCoat[] = [
   },
   {
     // black and white like a cow, with one sock that came back from the wash a different colour
-    id: 'bicolour',
+    id: CatCoatId.BICOLOUR,
     body: CREAM,
     legs: CREAM,
     ears: [BLACK, BLACK],
