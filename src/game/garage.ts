@@ -423,9 +423,6 @@ export class Garage {
         },
       ];
     }
-    // the tractor's model wears its paint baked in, so he offers it no special paint (skroten.ts liftOffer)
-    if (cat === GARAGE_SHELVES.SPECIAL && !o.paints.some(p => p.special))
-      return [{ choice: choice('Ingen', 'A tractor keeps its factory green', '', true), set: () => {} }];
     if (cat === GARAGE_SHELVES.PAINT || cat === GARAGE_SHELVES.SPECIAL) {
       return o.paints
         .filter(p => p.special === (cat === GARAGE_SHELVES.SPECIAL))

@@ -353,7 +353,7 @@ export class Fleet {
         run: ({ model, paint }) => {
           if (this.g.inCar) return 'Get out of the car first.';
           const choices = paint === undefined ? undefined : paints.get(paint)!,
-            // a type that comes in one paint (the tractor, whose model wears its paint baked in) takes only that one
+            // a type that comes in one paint takes only that one
             takes = (t: CarType) =>
               !choices || specFor(t).cols.length > 1 || choices.some(p => specFor(t).cols.includes(p));
           if (model !== undefined && !takes(models.get(model)!))

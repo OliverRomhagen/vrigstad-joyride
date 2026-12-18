@@ -135,13 +135,14 @@ test('wheel travel, reverse steering and teleport reset use rendered motion', as
   expect(assets.state(c)!.wheels[0].spin).toBe(spin);
 });
 
-test('the tractor keeps its baked paint, and its small front wheels turn faster than its big rear ones', async () => {
+test('the tractor wears its paint on the body only (#1065), and its small front wheels turn faster than its big rear ones', async () => {
   const assets = new VehicleVisuals(false),
     c = car();
   assets.attach(c, 'jd6820', c.fallback, '#b5302a');
   assets.update(focus, 0.4);
   await settle(assets, [c]);
-  expect(mesh(c.mesh, 'body').material.color.equals(new THREE.Color(1, 1, 1))).toBe(true);
+  expect(mesh(c.mesh, 'body').material.color.equals(new THREE.Color('#b5302a').convertSRGBToLinear())).toBe(true);
+  expect(mesh(c.mesh, 'parts_unpainted').material.color.equals(new THREE.Color(1, 1, 1))).toBe(true); // tyres, glass and trim stay as modelled
   c.z -= 1;
   assets.sync(c);
   const [front, , rear] = assets.state(c)!.wheels;
