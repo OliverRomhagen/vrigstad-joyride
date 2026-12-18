@@ -13,6 +13,8 @@ export interface Look {
 
 /** The skin everyone shares: people's faces and hands. */
 export const SKIN = '#e2b796';
+/** A second skin tone, so the village isn't one complexion: the character builder's dark skin and the drafted people's. */
+export const SKIN_DARK = '#8d5a3b';
 /** The model's hair colour today, and the short hair that matches it: the default look is the current look. */
 export const DEFAULT_HAIR = '#5a4632';
 
