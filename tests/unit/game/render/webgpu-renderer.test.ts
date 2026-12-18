@@ -22,10 +22,10 @@ import { GAME_WATER } from '#world/water-palette';
 
 const sunDir = new THREE.Vector3(0, 1, 0);
 
-function stage() {
+function stage(night = false) {
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0xd6e4e6, 0.0007);
-  const sky = new Sky({ top: 0x5f97c9, horizon: 0xd6e4e6, sunColour: 0xfff1d0, sunDir, clouds: DEFAULT_CLOUDS });
+  const sky = new Sky({ top: 0x5f97c9, horizon: 0xd6e4e6, sunColour: 0xfff1d0, sunDir, clouds: DEFAULT_CLOUDS, night });
   const lake = new WaterMaterial({
     colours: GAME_WATER,
     sunDir,
@@ -63,6 +63,12 @@ describe('portScene', () => {
     expect(sky.mesh.material).toBeInstanceOf(NodeMaterial);
     expect(water.material).toBeInstanceOf(WaterNodeMaterial);
     expect(plain.material).toBe(plainMaterial);
+  });
+
+  it("ports the night sky's stars and moon too (?lab=real-time)", () => {
+    const { scene, sky, lake } = stage(true);
+    portScene(scene, sky, [lake], null, null);
+    expect(sky.mesh.material).toBeInstanceOf(NodeMaterial);
   });
 
   it('draws every THREE.Points from a sprite under it, as WebGPU draws a point one pixel wide', () => {
