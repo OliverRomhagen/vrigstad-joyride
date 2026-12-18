@@ -933,8 +933,14 @@ function villager(variant, kind) {
   const { held } = variant === 'd' ? heldBy(kind) : { held: null },
     own = !!held?.own,
     // the day keeper's hagelbössa is her own, built into her; a body with a pose for holding takes it for any weapon put
-    // in its hand
-    p = draftPerson(variant, kind, state.edges, (own && OWN_WEAPON.has(kind)) || (!!held?.gun && !!holdHandOf(kind)));
+    // in its hand, and its own weapon's pose for its own (lillebror's cable and powerbank only with his Basbazookan)
+    p = draftPerson(
+      variant,
+      kind,
+      state.edges,
+      (own && OWN_WEAPON.has(kind)) || (!!held?.gun && !!holdHandOf(kind)),
+      own,
+    );
   p.userData.triangles = trianglesOf(p); // the person's own, before a weapon goes in the hand
   p.userData.label = kindName(kind);
   p.userData.name = kindName(kind);

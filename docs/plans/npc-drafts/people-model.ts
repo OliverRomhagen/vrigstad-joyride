@@ -96,10 +96,17 @@ export const kindsOf = (variant: Variant): readonly AnyKind[] => (variant === Va
 export const kindName = (kind: AnyKind) => BODY_NAMES[kind] ?? VILLAGERS[kind as Kind].name;
 
 /** A villager of `kind` as `variant` draws them. */
-// armed: the day kiosk keeper with her hagelbössa up, or a body that lists a holding pose (HOLD_POSES) in it; the
-// weapons are the weapon drafts', put in their hand
-export function draftPerson(variant: Variant, kind: AnyKind, edges: Edges = Edges.BOX, armed = false): THREE.Group {
-  if (variant === Variant.BODIES) return bodyOf(kind, edges, armed);
+// armed: the day kiosk keeper with her hagelbössa up, or a body that lists a holding pose (HOLD_POSES) in it; own: what
+// it holds is its own weapon, for a body whose pose for that one differs. The weapons are the weapon drafts', put in
+// their hand
+export function draftPerson(
+  variant: Variant,
+  kind: AnyKind,
+  edges: Edges = Edges.BOX,
+  armed = false,
+  own = false,
+): THREE.Group {
+  if (variant === Variant.BODIES) return bodyOf(kind, edges, armed, own);
   if (!Object.hasOwn(VILLAGERS, kind)) throw new Error(`only D draws a ${kind}`);
   const villager = kind as Kind,
     v = VILLAGERS[villager];
@@ -717,13 +724,27 @@ const EPA_KID_AT_REST: BoxPart[] = [
   [0.05, 0.1, 0.05, 0.25, 0.43, 0.08, EPA_GREEN],
   [0.055, 0.04, 0.055, 0.25, 0.43, 0.08, '#ececec'], // a white band on his can
 ];
-// How he carries it on his right shoulder, beside his head, its top over his cap: bigger than he can hold, which is
-// the joke. The right hand on the BMX grip under it, the left across his chest steadying its inner corner. Arms are
-// steps. The sub itself is the weapon drafts' Dunken 3 (#868), put in his right hand as every gun is.
-const EPA_KID_ARMED: BoxPart[] = [
-  [0.11, 0.24, 0.13, -0.25, 0.77, 0, '#25272b'], // the right upper arm, up under the box,
+// How he holds anything: the right hand up on a grip in front of him, the left still at his side with his can. Arms
+// are steps. A weapon goes in his right hand as every gun does.
+const EPA_KID_GRIP: BoxPart[] = [
+  [0.11, 0.24, 0.13, -0.25, 0.77, 0, '#25272b'], // the right upper arm, raised,
   [0.1, 0.1, 0.2, -0.28, 0.7, 0.1, '#25272b'], // the forearm forward,
   [0.08, 0.08, 0.09, -0.3, 0.785, 0.18, SKIN], // the fist round the grip
+];
+const EPA_KID_LANYARD: BoxPart[] = [
+  [0.01, 0.11, 0.01, 0.03, 0.765, 0.141, EPA_GREEN], // his brother's key on a green lanyard, under his arm
+  [0.03, 0.05, 0.012, 0.03, 0.685, 0.142, '#b8bcc0'], // steel, never gold
+];
+const EPA_KID_ARMED: BoxPart[] = [
+  ...EPA_KID_GRIP,
+  ...EPA_KID_AT_REST.filter(p => p[3] > 0), // the left arm, hand and can as at rest
+  ...EPA_KID_LANYARD,
+];
+// How he carries his own, the Basbazookan (the weapon drafts' Dunken 3, #868), on his right shoulder, beside his head,
+// its top over his cap: bigger than he can hold, which is the joke. The right hand on the BMX grip under it, the left
+// across his chest steadying its inner corner, and its power cable to a powerbank on his back: only with it in hand.
+const EPA_KID_OWN_ARMED: BoxPart[] = [
+  ...EPA_KID_GRIP,
   [0.11, 0.14, 0.2, 0.25, 0.8, 0.08, '#25272b'], // the left upper arm, the elbow forward,
   [0.39, 0.09, 0.1, 0.075, 0.86, 0.2, '#25272b'], // the forearm across his chest,
   [0.08, 0.09, 0.09, -0.13, 0.93, 0.2, SKIN], // the hand on the box's inner corner
@@ -731,8 +752,7 @@ const EPA_KID_ARMED: BoxPart[] = [
   [0.1, 0.015, 0.015, -0.17, 0.515, -0.15, '#e4e4e0'],
   [0.1, 0.06, 0.03, -0.07, 0.52, -0.145, EPA_GREEN], // to a green phone powerbank,
   [0.03, 0.08, 0.04, -0.07, 0.52, -0.15, '#a3a6ab'], // gaffer-taped to his hoodie
-  [0.01, 0.11, 0.01, 0.03, 0.765, 0.141, EPA_GREEN], // his brother's key on a green lanyard, under his arm
-  [0.03, 0.05, 0.012, 0.03, 0.685, 0.142, '#b8bcc0'], // steel, never gold
+  ...EPA_KID_LANYARD,
 ];
 
 // ---------- Kaparen: the player's own character, a draft ----------
@@ -1712,13 +1732,13 @@ function tapersOf(kind: AnyKind, head: BoxPart, body: BoxPart[], legs: BoxPart[]
 }
 
 /** `kind` as the cast's builder takes them: from the game when they have moved in, else from the tables here. */
-function personOf(kind: AnyKind, armed = false): CastPerson {
+function personOf(kind: AnyKind, armed = false, own = false): CastPerson {
   if (Object.hasOwn(IN_GAME, kind)) return IN_GAME[kind as keyof typeof IN_GAME](armed);
   const k = kind as DraftKind,
     b = BODIES[k];
   return {
     id: kind,
-    body: { ...b, body: posed(k, b.body, armed) },
+    body: { ...b, body: posed(k, b.body, armed, own) },
     head: HEADS[k],
     face: FACES[k],
     grime: GRIME[k],
@@ -1734,19 +1754,27 @@ const DOG_PLACED = DOG.map(
 // A body's pose for holding something it isn't drawn with, a weapon now and tools later: the parts it swaps out (at
 // rest) for its holding ones, and the hand the thing then goes in. Everyone can hold one (decided), each in a pose of
 // their own. The kiosk keeper's hagelbössa is built into her, so she swaps hers in the game's builder (src/game/cast/).
-const HOLD_POSES: Partial<Record<AnyKind, { atRest: BoxPart[]; armed: BoxPart[]; hand: [number, number, number] }>> = {
-  [BodyKind.EPA_KID]: { atRest: EPA_KID_AT_REST, armed: EPA_KID_ARMED, hand: [-0.3, 0.815, 0.18] }, // on the BMX grip
+// `own`, where a body has one, is its pose for its own weapon, in place of `armed`.
+const HOLD_POSES: Partial<
+  Record<AnyKind, { atRest: BoxPart[]; armed: BoxPart[]; own?: BoxPart[]; hand: [number, number, number] }>
+> = {
+  [BodyKind.EPA_KID]: {
+    atRest: EPA_KID_AT_REST,
+    armed: EPA_KID_ARMED,
+    own: EPA_KID_OWN_ARMED,
+    hand: [-0.3, 0.815, 0.18],
+  }, // on the BMX grip
 };
 /** The hand a held thing goes in when the body takes its holding pose, or null when it has none. */
 export const holdHandOf = (kind: string) => HOLD_POSES[kind as AnyKind]?.hand ?? null;
 
-function posed(kind: AnyKind, body: BoxPart[], armed: boolean): BoxPart[] {
+function posed(kind: AnyKind, body: BoxPart[], armed: boolean, own: boolean): BoxPart[] {
   const pose = armed ? HOLD_POSES[kind] : undefined;
-  return pose ? [...body.filter(p => !pose.atRest.includes(p)), ...pose.armed] : body;
+  return pose ? [...body.filter(p => !pose.atRest.includes(p)), ...((own && pose.own) || pose.armed)] : body;
 }
 
-function bodyOf(kind: AnyKind, edges: Edges = Edges.BOX, armed = false): THREE.Group {
-  const person = personOf(kind, armed),
+function bodyOf(kind: AnyKind, edges: Edges = Edges.BOX, armed = false, own = false): THREE.Group {
+  const person = personOf(kind, armed, own),
     parts = castParts(person),
     dog = kind === BodyKind.JAGARE ? DOG_PLACED.map(refined) : [],
     g = single(
