@@ -5,7 +5,7 @@
 // The box person still plays him: his own body is a follow-up.
 import { HOP, type HopStep, type PlayerState } from './player';
 import type { ConnyFx } from './render/conny-fx';
-import { CONNY, canSlam, newConny, type Slam, settleConny, stepConny } from './sim/conny';
+import { CONNY, type ConnyInput, canSlam, newConny, type Slam, settleConny, stepConny } from './sim/conny';
 
 const SLAM_SHAKE = 10; // as a light knock in a car: about 0.15 m
 const PEOPLE_LOOK_M = 12, // people this near a slam stop and look at him
@@ -44,6 +44,7 @@ export class ConnyLab {
   readonly state = newConny();
   private readonly how: HopStep = { ...HOP };
   private readonly landed: Slam = { x: 0, z: 0, r: 0 };
+  private readonly input: ConnyInput = { jump: false, jumpHeld: false, standing: false }; // reused every step
   private boostsDrawn = 0;
   private slams = 0;
   private readonly meter: HTMLElement;
@@ -79,7 +80,10 @@ export class ConnyLab {
     if (Math.hypot(p.x - this.was.x, p.z - this.was.z) > MOVED_M) settleConny(this.state);
     this.was.x = p.x;
     this.was.z = p.z;
-    const slam = stepConny(this.state, p, dt, { jump, jumpHeld, standing }, this.how, this.landed);
+    this.input.jump = jump;
+    this.input.jumpHeld = jumpHeld;
+    this.input.standing = standing;
+    const slam = stepConny(this.state, p, dt, this.input, this.how, this.landed);
     if (slam) this.landedSlam(slam, p);
     if (this.state.boosts !== this.boostsDrawn) {
       this.boostsDrawn = this.state.boosts;
