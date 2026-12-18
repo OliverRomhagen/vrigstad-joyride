@@ -71,6 +71,7 @@ export interface GameLoopDeps {
   // the rules: stepped every fixed step (sim/fixed-step.ts), in this order
   stepDay(dt: number): void; // the time of day, first: it runs on the game's time like every other rule
   updateTrisslott(dt: number): void;
+  updatePotato(dt: number): void; // het potatis: its fuse runs in the same fixed steps
   updateNpcs(T: Point, dt: number): void; // the pedestrians
   updateCats(T: Point, dt: number): void;
   updateClosingTime(dt: number): void; // Plåt-Pelle's reminders once Skroten has closed; last in the step
@@ -82,9 +83,10 @@ export interface GameLoopDeps {
   // drawing: once a frame, in this order
   drawCarAt(c: Car, at: Readonly<Pose>): void; // puts the car's meshes at a pose between two steps
   updatePlaces(dt: number): void; // spins the places' gems
-  updateDriftFx(c: Car | null, at: Readonly<Pose>): void; // at: where c is drawn
+  updateDriftFx(dt: number, c: Car | null, at: Readonly<Pose>): void; // at: where c is drawn
   updateVehicles(T: Point, dt: number): void;
   updateSmoke(dt: number, T: Point): void;
+  updatePuffs(dt: number): void; // ages the smoke puffs, after the drift and the bonnet smoke above have made this frame's puffs
   updateBanknotes(dt: number): void; // from låt det regna and a big trisslott win
   updateConfetti(dt: number): void; // from a trisslott win
   updateRagdolls(dt: number): void; // the ragdolls, which have their own fixed step, and ?lab=pickadoll's weapons
@@ -339,6 +341,7 @@ export class GameLoop {
     }
     if (game.ramCool > 0) game.ramCool -= dt;
     g.updateTrisslott(dt);
+    g.updatePotato(dt);
 
     const jump = game.jumpQ;
     game.jumpQ = false;
@@ -461,9 +464,10 @@ export class GameLoop {
     // nothing moves the crowd while paused, so the pose drawn last is still right
     if (!game.paused) g.drawNpcs(this.npcPose, alpha);
     g.updatePlaces(dt);
-    g.updateDriftFx(game.inCar ? game.pcar : null, at); // at: your car as drawn, from above
+    g.updateDriftFx(dt, game.inCar ? game.pcar : null, at); // at: your car as drawn, from above
     g.updateVehicles(T, dt);
     g.updateSmoke(dt, T);
+    g.updatePuffs(dt);
     g.updateBanknotes(dt);
     g.updateConfetti(dt);
     // not while paused: the weapons lab reads a menu as a reason to let go, and would drop a throw being wound up
