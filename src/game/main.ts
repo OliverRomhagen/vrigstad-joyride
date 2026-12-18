@@ -1010,7 +1010,7 @@ const loop = new GameLoop({ $, renderer, scene, camera, canvas, coarse, bounds: 
 const LIMITED_FPS = 30;   // what Limit to 30 fps holds the game to
 loop.capFps = settings.get(SETTINGS.LIMIT_FPS) ? LIMITED_FPS : 0;
 settings.watch(SETTINGS.LIMIT_FPS, on => { loop.capFps = on ? LIMITED_FPS : 0; });
-loop.addStepUpdate(() => { if (game.started && waypoint.arrive(...(game.inCar && game.pcar ? [game.pcar.x, game.pcar.z] : [player.x, player.z]) as [number, number])) toast('Du är framme!', 2.5); });   // reaching the waypoint clears it (#1236)
+loop.addStepUpdate(() => { const c = game.inCar && game.pcar ? game.pcar : player; if (game.started && waypoint.arrive(c.x, c.z)) toast('You have arrived.', 2.5); });   // reaching the waypoint clears it (#1236)
 loop.addStepUpdate(dt => skrotenGate.update(dt));   // the gate is a barrier the steps collide with, so it slides with them, not with the frames
 loop.addStepUpdate(dt => { yardDogMesh.remember(); if (game.started) yardDog.update(dt); });   // remembered first, so he is drawn between where the step starts and leaves him
 loop.addFrameUpdate(yardDogMesh.draw);
