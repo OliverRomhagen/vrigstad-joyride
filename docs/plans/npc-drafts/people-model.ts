@@ -195,7 +195,7 @@ function bevelGeo(parts: BoxPart[], head?: BoxPart) {
 // face's plane, within COVER_GAP_M, over at least COVER_SHARE of its area. Indexed [axis][side]: x, y, z; -, +.
 const COVER_GAP_M = 0.01,
   COVER_SHARE = 0.5;
-function coveredFaces(p: BoxPart, parts: BoxPart[]): boolean[][] {
+export function coveredFaces(p: BoxPart, parts: BoxPart[]): boolean[][] {
   const lo = (q: BoxPart, i: number) => q[3 + i] - q[i] / 2,
     hi = (q: BoxPart, i: number) => q[3 + i] + q[i] / 2,
     overlap = (q: BoxPart, i: number) => Math.max(0, Math.min(hi(p, i), hi(q, i)) - Math.max(lo(p, i), lo(q, i)));
@@ -214,7 +214,7 @@ function coveredFaces(p: BoxPart, parts: BoxPart[]): boolean[][] {
 }
 // The convex hull of each face's corners pulled in by r: 6 faces, 12 edge strips and 8 corner triangles, all flat.
 // An edge between two faces is cut only when neither face is covered.
-function bevelledBox(sx: number, sy: number, sz: number, r: number, covered: boolean[][]) {
+export function bevelledBox(sx: number, sy: number, sz: number, r: number, covered: boolean[][]) {
   const half = [sx / 2, sy / 2, sz / 2],
     points: THREE.Vector3[] = [],
     seen = new Set<string>();
