@@ -11,7 +11,21 @@ import { CRASH_COOL_S, type Health, impactSpeed, regen, runOverHurt } from './he
 import type { Input } from './input';
 import type { Npc } from './pedestrians';
 import type { Places } from './places';
-import { type CarHold, carry, carTopAt, holdCar, hop, type PlayerState, ride, standOn, walk } from './player';
+import {
+  type CarHold,
+  carry,
+  carTopAt,
+  holdCar,
+  hop,
+  OUT_OF_REACH_M,
+  type PlayerState,
+  type RoofsToStandOn,
+  ride,
+  roofFloor,
+  standOn,
+  WALL_R_M,
+  walk,
+} from './player';
 import type { Wanted } from './police';
 import type { CameraRig } from './render/camera-rig';
 import type { CatsBetween } from './render/cat-meshes';
@@ -22,6 +36,7 @@ import { type Pose, Smoothing } from './render/smoothing';
 import type { ToonStyle } from './render/toon-style';
 import { bodyRadius, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 import { FixedStep, MAX_STEPS_PER_FRAME, STEP_S } from './sim/fixed-step';
+import { type Perf, PerfSection } from './sim/perf';
 import type { GameState, ViewState } from './state';
 
 type Point = { x: number; z: number };
@@ -57,6 +72,8 @@ export interface GameLoopDeps {
   readonly toasting: boolean;
   inWater(x: number, z: number): boolean;
   collide(o: Point, r: number): unknown;
+  collideOnFoot(p: PlayerState, r: number): unknown; // collide, but walls whose roof is under your feet you pass over (#1526)
+  roofs: RoofsToStandOn;
   groundAt(x: number, z: number): number;
   drive: Fleet['drive'];
   spaceBrakes: Fleet['spaceBrakes']; // whether Space brakes the car you drive, or slides or hops a bike
@@ -84,6 +101,7 @@ export interface GameLoopDeps {
   drawCarAt(c: Car, at: Readonly<Pose>): void; // puts the car's meshes at a pose between two steps
   updatePlaces(dt: number): void; // spins the places' gems
   updateDriftFx(dt: number, c: Car | null, at: Readonly<Pose>): void; // at: where c is drawn
+  updateLights(): void; // the street lamps and the lit windows, for the time of day: before the cars, whose lamps follow the same dark
   updateVehicles(T: Point, dt: number): void;
   updateSmoke(dt: number, T: Point): void;
   updatePuffs(dt: number): void; // ages the smoke puffs, after the drift and the bonnet smoke above have made this frame's puffs
@@ -104,6 +122,7 @@ export interface GameLoopDeps {
   closeMenuIfLeft(): void;
   updatePrompt(): void;
   drawHealth(): void;
+  perf: Pick<Perf, 'startFrame' | 'lap' | 'endFrame'>; // where each frame's time goes (#359): the loop laps it after each section
   timeFrame(workStart: number): void; // after drawing: the frame's work began at workStart (ms, performance.now)
   showPaused(): void; // after drawing while paused, which draws only when something changed: the frame times say so rather than freeze
 }
@@ -119,6 +138,7 @@ export class GameLoop {
   private stood: Car | null = null; // the car you stood on last step
   private readonly hold: CarHold<Car> = { car: null, x: 0, z: 0, h: 0 }; // the car you were on last step, standing or not, and where it was
   private left: Car | null = null; // the car you last stepped off: you don't climb back onto it before you've landed
+  private fromRoof = false; // whether you last stood on a roof (#1526): in the air after it, you catch no roof's edge until you land
   private readonly clock = new FixedStep();
   private readonly smoothing = new Smoothing();
   /** where the cats are drawn: between their last two steps, as the cars are */
@@ -147,8 +167,9 @@ export class GameLoop {
   private nextDraw = -Infinity; // when the next frame is due under a frame-rate cap (ms): a deadline that advances by the interval, so a 75 Hz screen averages 30 fps
   private drawnPaused = false; // while paused: the canvas shows the scene as it is. The menu opening, a resize and redraw() clear it
   private style: Pick<ToonStyle, 'render'> | null = null;
-  private readonly stepUpdates: ((dt: number) => void)[] = [];
-  private readonly frameUpdates: ((alpha: number) => void)[] = [];
+  private readonly stepUpdates: { update: (dt: number) => void; section: PerfSection }[] = [];
+  private readonly frameUpdates: { update: (alpha: number) => void; section: PerfSection }[] = [];
+  private lapAt = 0; // when the last section's time was booked (ms): see lap
   /** Frames a second the game is held to (the player's Limit to 30 fps), 0 for the screen's own rate. */
   capFps = 0;
   /** the police lights' phase, so the minimap blinks with them */
@@ -178,18 +199,28 @@ export class GameLoop {
 
   /**
    * Runs `update` at the end of every fixed step, after the cars, the people and the police have moved, with the step's
-   * length (s): Rapier's world (#54), once it has loaded, steps with the game's rules on their one clock.
+   * length (s): Rapier's world (#54), once it has loaded, steps with the game's rules on their one clock. Its time is
+   * booked to `section` (#359).
    */
-  addStepUpdate(update: (dt: number) => void) {
-    this.stepUpdates.push(update);
+  addStepUpdate(update: (dt: number) => void, section: PerfSection = PerfSection.OTHER) {
+    this.stepUpdates.push({ update, section });
   }
 
   /**
    * Runs `update` once every frame, after the steps, with how far the frame is from the last step towards the next, 0
-   * to 1: Rapier's knocked props are drawn that far between their last two steps.
+   * to 1: Rapier's knocked props are drawn that far between their last two steps. Its time is booked to `section` (#359).
    */
-  addFrameUpdate(update: (alpha: number) => void) {
-    this.frameUpdates.push(update);
+  addFrameUpdate(update: (alpha: number) => void, section: PerfSection = PerfSection.OTHER) {
+    this.frameUpdates.push({ update, section });
+  }
+
+  /**
+   * Books the time since the last lap to `section` (#359). The loop laps after each part of the frame; the cel-shaded
+   * style laps inside its render, so the walk it does before three draws, and putting its swap back after, is told
+   * apart from three's own.
+   */
+  lap(section: PerfSection) {
+    this.lapAt = this.g.perf.lap(section, this.lapAt);
   }
 
   /** What the camera follows this frame: you or your car, where it is drawn between two steps. */
@@ -284,6 +315,7 @@ export class GameLoop {
       const due = this.nextDraw + interval;
       this.nextDraw = due >= now ? due : now + interval;
     } else this.nextDraw = -Infinity;
+    this.lapAt = g.perf.startFrame(); // before the pause: a frame drawn while paused is timed but never ended, so the next start drops it
     const workStart = performance.now(),
       frameS = (now - this.last) / 1000,
       dt = clamp(frameS, 0, STEP_S * MAX_STEPS_PER_FRAME); // for what is drawn: the camera, the HUD and the effects ease by the frame's time
@@ -313,9 +345,11 @@ export class GameLoop {
       // swept from where they were hit
       for (const npc of g.npcs) if (npc.down) this.smoothing.forget(npc);
       this.playerYBefore = player.y;
+      this.lap(PerfSection.CROWD_MESHES); // the crowd's meshes are most of what is remembered
       this.step(STEP_S, mx, my);
     }
     this.drawFrame(now, dt, steps * STEP_S);
+    g.perf.endFrame(steps);
     g.timeFrame(workStart);
   };
 
@@ -342,6 +376,7 @@ export class GameLoop {
     if (game.ramCool > 0) game.ramCool -= dt;
     g.updateTrisslott(dt);
     g.updatePotato(dt);
+    this.lap(PerfSection.OTHER);
 
     const jump = game.jumpQ;
     game.jumpQ = false;
@@ -366,10 +401,20 @@ export class GameLoop {
         },
         g.bounds,
       );
-      g.collide(player, 0.5);
+      g.collideOnFoot(player, WALL_R_M);
       let on: Car | null = null; // the car you stand on, or pull yourself up onto: it neither pushes you off nor runs you over
+      let isOnRoof = false; // whether your floor this step is a roof
+      const wasOnFloor = player.y === player.floor && player.vy <= 0; // on your floor as the step starts: a roof's pitch carries you up and down
       if (places.inside) player.floor = 0;
-      else on = standOn(player, cars, dt, this.left, this.stood);
+      else {
+        on = standOn(player, cars, dt, this.left, this.stood);
+        const roof = roofFloor(player, g.roofs, dt, wasOnFloor, !this.fromRoof);
+        if (roof > player.floor) {
+          player.floor = roof;
+          on = null; // up on a roof above the car, it no longer carries you
+        }
+        isOnRoof = roof > 0 && player.floor === roof;
+      }
       if (!places.inside)
         for (const c of cars) {
           if (c === on || player.y >= carTopAt(c, player.x, player.z) - 0.05) continue; // above its body: stepping off it, say
@@ -400,6 +445,10 @@ export class GameLoop {
       this.wetNow = wetNow;
       hop(player, dt, jump && !wetNow && !places.inside && game.titleCardT <= 0); // on foot, Space and the touch Brake button jump
       const standing = player.y === player.floor;
+      if (standing) {
+        this.fromRoof = isOnRoof;
+        game.onRoof = isOnRoof && player.floor >= OUT_OF_REACH_M;
+      }
       if (this.stood && on !== this.stood) this.left = this.stood; // stepped off it
       if (standing && on !== this.left) this.left = null; // landed: on the ground, or on another car
       this.stood = on && standing ? on : null;
@@ -409,6 +458,7 @@ export class GameLoop {
       const air = player.y > player.floor;
       stepEmote(player, dt, player.speed > 0 || air || wetNow || game.titleCardT > 0 || !!places.inside);
     }
+    this.lap(PerfSection.PLAYER);
     const T = game.inCar && game.pcar ? game.pcar : player;
     for (const c of cars) if (c.mode === CarMode.AI) g.updateTraffic(c as TrafficCar, dt); // spawnTraffic gives every 'ai' car its place on the road
     this.pruneT -= dt;
@@ -416,11 +466,19 @@ export class GameLoop {
       this.pruneT = PRUNE_S;
       g.pruneCars(T);
     }
+    this.lap(PerfSection.TRAFFIC);
     g.updateNpcs(T, dt);
+    this.lap(PerfSection.PEOPLE);
     g.updateCats(T, dt);
-    this.chased = g.wanted.update(dt, T, player.speed, !game.inCar && !places.inside); // inside a safehouse the police wait outside, as for a car
-    for (const update of this.stepUpdates) update(dt);
+    this.lap(PerfSection.CATS);
+    this.chased = g.wanted.update(dt, T, player.speed, !game.inCar && !places.inside, !game.inCar && game.onRoof); // inside a safehouse the police wait outside, as for a car; under a roof you're on, too
+    this.lap(PerfSection.POLICE);
+    for (const { update, section } of this.stepUpdates) {
+      update(dt);
+      this.lap(section);
+    }
     if (game.started) g.updateClosingTime(dt); // last, so he waits for a toast from this step
+    this.lap(PerfSection.OTHER);
   }
 
   /** Draws a frame: the cars and you between the last two steps, the effects, the camera and the HUD. dt is 0 while paused. */
@@ -432,6 +490,7 @@ export class GameLoop {
       focus = this.focus;
     for (const c of cars) if (this.smoothing.between(c, alpha, at) || this.carsToPlace.has(c)) g.drawCarAt(c, at); // between writes at either way
     this.carsToPlace.clear();
+    this.lap(PerfSection.CAR_MESHES);
     if (game.inCar && game.pcar) {
       this.smoothing.between(game.pcar, alpha, at);
       focus.floor = focus.y = game.pcar.air; // off a lip the camera rises with the car (#117 part 3), easing after it
@@ -456,6 +515,7 @@ export class GameLoop {
     focus.x = at.x;
     focus.h = at.h; // the trailer rig's cameras (capture-hook.ts) aim by it
     focus.z = at.z;
+    this.lap(PerfSection.OTHER);
 
     const T = game.inCar && game.pcar ? game.pcar : player;
     this.catsBetween.behindS = (1 - alpha) * STEP_S;
@@ -463,15 +523,23 @@ export class GameLoop {
     // not while paused, as updateRagdolls below: the weapons lab poses its dancers and stumblers over the crowd's pose, and
     // nothing moves the crowd while paused, so the pose drawn last is still right
     if (!game.paused) g.drawNpcs(this.npcPose, alpha);
+    this.lap(PerfSection.CROWD_MESHES);
     g.updatePlaces(dt);
+    this.lap(PerfSection.EFFECTS);
+    g.updateLights();
+    this.lap(PerfSection.LIGHTS);
     g.updateDriftFx(dt, game.inCar ? game.pcar : null, at); // at: your car as drawn, from above
+    this.lap(PerfSection.EFFECTS); // the drift's sparks, skid marks and tyre smoke
     g.updateVehicles(T, dt);
+    this.lap(PerfSection.CAR_MESHES);
     g.updateSmoke(dt, T);
     g.updatePuffs(dt);
     g.updateBanknotes(dt);
     g.updateConfetti(dt);
+    this.lap(PerfSection.EFFECTS);
     // not while paused: the weapons lab reads a menu as a reason to let go, and would drop a throw being wound up
     if (!game.paused) g.updateRagdolls(dt);
+    this.lap(PerfSection.RAGDOLLS);
     if (this.chased) {
       this.blinkT += dt;
       if (this.blinkT > BLINK_S) {
@@ -482,10 +550,15 @@ export class GameLoop {
     }
     g.updateDrivers(T, dt);
     g.updateBodies(T, steppedS);
-    for (const update of this.frameUpdates) update(alpha);
+    this.lap(PerfSection.CAR_MESHES);
+    for (const { update, section } of this.frameUpdates) {
+      update(alpha);
+      this.lap(section);
+    }
 
     g.updateDaylight(dt);
     g.cameraRig.update(focus, now, dt);
+    this.lap(PerfSection.CAMERA);
 
     // HUD
     g.drawHearts(dt);
@@ -503,13 +576,28 @@ export class GameLoop {
       g.drawHealth();
     }
     g.drawMini(T);
+    this.lap(PerfSection.HUD);
     this.draw();
+    this.lap(PerfSection.RENDER);
   }
 
   // through the style when it's on, so pausing keeps the look
   private draw() {
     const { scene, camera, renderer } = this.g;
-    if (this.style) this.style.render(scene, camera);
-    else renderer.render(scene, camera);
+    if (this.style) {
+      this.style.render(scene, camera);
+      return;
+    }
+    // the scene's matrices before three's render, timed as the walk as the style times them, so `render` holds the same
+    // work with the style on or off and two readings compare
+    const autoUpdate = scene.matrixWorldAutoUpdate;
+    if (autoUpdate) scene.updateMatrixWorld();
+    this.lap(PerfSection.SCENE_WALK);
+    try {
+      scene.matrixWorldAutoUpdate = false;
+      renderer.render(scene, camera);
+    } finally {
+      scene.matrixWorldAutoUpdate = autoUpdate;
+    }
   }
 }

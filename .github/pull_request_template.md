@@ -24,4 +24,5 @@ Closes #
 ## Checklist
 
 - [ ] One concern; no unrelated refactors or reformatting
+- [ ] A `feat` PR that adds something to try brings a mode for it (`showcase` in `src/game/built-in-macros.ts`), and its `?mode=` link to the preview is above; or there is nothing to try
 - [ ] Labelled with a scope, if one fits (a scope in the title, or on the linked issue, adds it when the PR is opened)

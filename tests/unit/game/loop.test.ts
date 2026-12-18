@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CarMode } from '#game/cars';
 import { GameLoop, type GameLoopDeps } from '#game/loop';
+import { OUT_OF_REACH_M } from '#game/player';
 import { MAX_STEPS_PER_FRAME, STEP_S } from '#game/sim/fixed-step';
+import { Perf } from '#game/sim/perf';
 
 // GameLoop is page code, but what it promises Rapier (#49) is plain counting: one step update per fixed step, with the
 // step's length, and one frame update per frame. That is what keeps a knocked mailbox flying as far at 20 fps as at 60.
@@ -23,11 +25,13 @@ function makeLoop(extra: Partial<GameLoopDeps> = {}) {
     input: { keys: {}, joy: { x: 0, y: 0, on: false } },
     wanted: { update: () => false },
     cars: [car],
+    roofs: { aboveGround: () => -Infinity, edgeNear: () => null },
     cats: [],
     npcs: [],
     toasting: false,
     cameraRig: { update: noop },
     renderer: { render: noop },
+    perf: new Perf(() => 0, false),
     ...extra,
   } as unknown as Partial<GameLoopDeps>;
   const deps = new Proxy(known, {
@@ -103,6 +107,52 @@ describe('GameLoop', () => {
     places.inside = null;
     step(STEP_S, 0, 0);
     expect(update.mock.lastCall?.[3]).toBe(true);
+  });
+
+  it('knows when you are up on a high roof, so the police wait under you, until you land off it', () => {
+    const update = vi.fn((_dt: number, _target: unknown, _speed: number, _onFoot: boolean, _onRoof: boolean) => false),
+      roof = { m: 5 },
+      player = { x: 0, z: 0, y: 5, vy: 0, floor: 5, landedMs: 0, h: 0, speed: 0, phase: 0, emote: null },
+      roofs = { aboveGround: () => (roof.m > 0 ? roof.m : -Infinity), edgeNear: () => null },
+      { loop, game } = makeLoop({
+        wanted: { update },
+        places: { inside: null },
+        cars: [],
+        player,
+        roofs,
+      } as unknown as Partial<GameLoopDeps>),
+      step = (loop as unknown as { step(dt: number, mx: number, my: number): void }).step.bind(loop);
+    game.inCar = false;
+    game.pcar = null;
+    step(STEP_S, 0, 0);
+    expect(game.onRoof).toBe(true);
+    expect(update.mock.lastCall?.[4]).toBe(true);
+    roof.m = 0; // off its edge: in the air, still out of reach
+    step(STEP_S, 0, 0);
+    expect(player.y).toBeGreaterThan(player.floor);
+    expect(game.onRoof).toBe(true);
+    for (let i = 0; i < 120 && player.y > 0; i++) step(STEP_S, 0, 0);
+    expect(player.y).toBe(0);
+    expect(game.onRoof).toBe(false);
+    expect(update.mock.lastCall?.[4]).toBe(false);
+  });
+
+  it("doesn't count a roof lower than OUT_OF_REACH_M: a shed is a hop and a pull up", () => {
+    const low = OUT_OF_REACH_M - 1,
+      player = { x: 0, z: 0, y: low, vy: 0, floor: low, landedMs: 0, h: 0, speed: 0, phase: 0, emote: null },
+      roofs = { aboveGround: () => low, edgeNear: () => null },
+      { loop, game } = makeLoop({
+        places: { inside: null },
+        cars: [],
+        player,
+        roofs,
+      } as unknown as Partial<GameLoopDeps>),
+      step = (loop as unknown as { step(dt: number, mx: number, my: number): void }).step.bind(loop);
+    game.inCar = false;
+    game.pcar = null;
+    step(STEP_S, 0, 0);
+    expect(player.floor).toBe(low);
+    expect(game.onRoof).toBe(false);
   });
 
   it("draws every other frame on a 60 Hz screen under a 30 fps cap, and keeps the game's time whole", () => {
