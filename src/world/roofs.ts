@@ -108,7 +108,9 @@ export class Roofs {
   /**
    * For BuildingIndex.collide: which walls feet at `feet` (m, the terrain's heights) pass over, rather than walk into. A
    * wall is under you when your feet are up at its roof: over the roof at your own spot when you stand inside the outline,
-   * at the roof's edge nearest you when you're beside it. Returns the one test, so a frame makes no new function.
+   * at the roof's edge nearest you when you're beside it, or up to ROOF_STEP_M below that edge when you already stand
+   * over another roof, so you walk up onto a joined neighbour's a step higher, as the player steps up onto it. From the
+   * ground or the air beside a house, only feet up at the edge pass. Returns the one test, so a frame makes no new function.
    */
   under(feet: number) {
     this.feet = feet;
@@ -117,6 +119,12 @@ export class Roofs {
 
   private readonly isUnder = (i: number, o: PointXZ, q: PointXZ, inside: boolean) => {
     const roof = this.heightAt[i];
-    return !!roof && (inside ? this.feet >= roof(o) - ROOF_STEP_M : this.feet >= roof(q) - OVER_M);
+    if (!roof) return false;
+    if (inside) return this.feet >= roof(o) - ROOF_STEP_M;
+    const edge = roof(q);
+    if (this.feet >= edge - OVER_M) return true;
+    if (this.feet < edge - ROOF_STEP_M) return false;
+    const below = this.topAt(o.x, o.z); // the roof you stand over, if any: -Infinity on the ground or in the air beside a house
+    return below > -Infinity && this.feet >= below - ROOF_STEP_M;
   };
 }
