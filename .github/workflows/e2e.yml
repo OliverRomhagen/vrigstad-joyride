@@ -16,7 +16,7 @@ on:
 permissions:
   contents: read
 
-# A new push to a PR cancels its run still going: the suite takes three runners for minutes, and only the newest commit's
+# A new push to a PR cancels its run still going: the suite takes four runners for minutes, and only the newest commit's
 # result counts. Runs on main each get their own group, so every merge is tested. smoke-result still runs on a cancelled
 # run (always()) and reports it as cancelled, never as passing.
 concurrency:
@@ -48,14 +48,21 @@ jobs:
 
   # Software WebGL is CPU-bound, so more workers on one runner gain little: split the suite over runners instead (#276).
   # With fullyParallel (playwright.config.js) Playwright splits by test, by count and order, not by how long a test takes.
+  # The multiplayer tests run two pages each, one test after the other, and take 3 to 12 minutes: in a shard they pushed it
+  # past its 15 minutes (#1082), so they get a runner of their own and the shards leave them out. --grep matches a test's
+  # file name as well as its title, so the shards' --grep-invert leaves out the whole file, and so does any later test in it.
   smoke:
-    name: Smoke tests (Playwright) shard ${{ matrix.shard }}/3
+    name: Smoke tests (Playwright) ${{ matrix.part }}
     needs: playwright
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false # a red shard still lets the others finish, so one run shows every failing test
       matrix:
-        shard: [1, 2, 3]
+        include:
+          - { part: shard 1/3, id: 1, tests: --shard=1/3 --grep-invert=multiplayer.spec }
+          - { part: shard 2/3, id: 2, tests: --shard=2/3 --grep-invert=multiplayer.spec }
+          - { part: shard 3/3, id: 3, tests: --shard=3/3 --grep-invert=multiplayer.spec }
+          - { part: multiplayer, id: multiplayer, tests: tests/e2e/multiplayer.spec.js }
     container:
       image: mcr.microsoft.com/playwright:v${{ needs.playwright.outputs.version }}-noble
       # Docker's default 64 MB /dev/shm can crash Chromium; Playwright's Docker docs recommend the host's IPC namespace.
@@ -83,13 +90,13 @@ jobs:
       - run: npm ci --prefix wiki && npm run build --prefix wiki && cp -r dist-site/. dist/
       # The built pages are not committed (#45): fail if a merge brought one back.
       - run: test -z "$(git ls-files index.html map.html)"
-      - run: npm run test:e2e -- --shard=${{ matrix.shard }}/3
+      - run: npm run test:e2e -- ${{ matrix.tests }}
       # Screenshots of both pages, plus a trace of any failed test. Not pixel-diffed: headless WebGL output varies.
-      # Each shard uploads its own; smoke-result merges them into one e2e-screenshots artifact.
+      # Each runner uploads its own; smoke-result merges them into one e2e-screenshots artifact.
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: e2e-screenshots-${{ matrix.shard }}
+          name: e2e-screenshots-${{ matrix.id }}
           path: test-results/
           # As long as the merged artifact: when the merge fails, these are the only copy. delete-merged removes them when it works.
           retention-days: 14
@@ -104,7 +111,7 @@ jobs:
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
-      # The screenshots are a convenience: a failed merge (say, no shard uploaded anything) mustn't fail a green suite.
+      # The screenshots are a convenience: a failed merge (say, no runner uploaded anything) mustn't fail a green suite.
       - uses: actions/upload-artifact/merge@v4
         if: ${{ !cancelled() }}
         continue-on-error: true
@@ -119,5 +126,5 @@ jobs:
           exit 1
       - if: ${{ always() && needs.playwright.result == 'success' && needs.smoke.result != 'success' }}
         run: |
-          echo "::error::Smoke tests ${{ needs.smoke.result }}: see the failing shard."
+          echo "::error::Smoke tests ${{ needs.smoke.result }}: see the failing job."
           exit 1
