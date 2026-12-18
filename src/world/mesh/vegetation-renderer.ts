@@ -57,6 +57,17 @@ interface Chunk {
   meshes: [THREE.Mesh[], THREE.Mesh[], THREE.Mesh[]];
 }
 
+/**
+ * Where one kept placement is drawn: its slot in its model's near and medium InstancedMeshes, which list it at the same
+ * slot, and its vertices in its chunk's far mesh, where it is baked in. For moving one placement after it is drawn, such
+ * as a tree that falls.
+ */
+export interface VegetationParts {
+  meshes: [THREE.InstancedMesh, THREE.InstancedMesh];
+  slot: number;
+  baked: { mesh: THREE.Mesh; start: number; count: number };
+}
+
 const modelKey = (archetype: TreeArchetype | null, template: number) => `${archetype ?? 'shrubs'}:${template}`;
 
 export class VegetationRenderer {
@@ -66,6 +77,13 @@ export class VegetationRenderer {
   /** triangles in every chunk at each level */
   readonly triangles: [number, number, number] = [0, 0, 0];
   private readonly chunks: Chunk[] = [];
+  /** by kept placement: its model's group (an index into nearByGroup, mediumByGroup and farByGroup), its slot there, and its first vertex in its far mesh */
+  private readonly groupByKept: Int32Array;
+  private readonly slotByKept: Int32Array;
+  private readonly farStartByKept: Int32Array;
+  private readonly nearByGroup: THREE.InstancedMesh[] = [];
+  private readonly mediumByGroup: THREE.InstancedMesh[] = [];
+  private readonly farByGroup: THREE.Mesh[] = [];
   private readonly models = new Map<string, THREE.BufferGeometry[]>();
   private readonly farGeometries: THREE.BufferGeometry[] = [];
   /** shared by every mesh; its colour multiplies the vertex colours, so a page can dim them for a dark theme */
@@ -83,6 +101,9 @@ export class VegetationRenderer {
     // thinning by each placement's own hash, so the same ones go every time
     const kept = placements.filter(p => hash01(p.id, 'quality') < quality.keep[p.priority]);
     this.kept = kept;
+    this.groupByKept = new Int32Array(kept.length);
+    this.slotByKept = new Int32Array(kept.length);
+    this.farStartByKept = new Int32Array(kept.length);
 
     const model = (p: VegetationPlacement, level: DetailLevel) => {
       const key = modelKey(p.archetype, p.template);
@@ -96,13 +117,14 @@ export class VegetationRenderer {
       return levels[level];
     };
 
-    const byChunk = new Map<string, VegetationPlacement[]>();
-    for (const p of kept) {
+    // each chunk's and model's placements by their index in kept, so where each is drawn can be recorded by it
+    const byChunk = new Map<string, number[]>();
+    kept.forEach((p, i) => {
       const k = `${Math.floor(p.x / VEGETATION_CHUNK_M)},${Math.floor(p.z / VEGETATION_CHUNK_M)}`;
       const list = byChunk.get(k);
-      if (list) list.push(p);
-      else byChunk.set(k, [p]);
-    }
+      if (list) list.push(i);
+      else byChunk.set(k, [i]);
+    });
 
     const m4 = new THREE.Matrix4();
     const q = new THREE.Quaternion();
@@ -131,21 +153,25 @@ export class VegetationRenderer {
         meshes: [[], [], []],
       };
       // near and medium: one InstancedMesh per model the chunk holds
-      const byModel = new Map<string, VegetationPlacement[]>();
-      for (const p of list) {
-        const mk = modelKey(p.archetype, p.template);
+      const byModel = new Map<string, number[]>();
+      for (const i of list) {
+        const mk = modelKey(kept[i].archetype, kept[i].template);
         const l = byModel.get(mk);
-        if (l) l.push(p);
-        else byModel.set(mk, [p]);
+        if (l) l.push(i);
+        else byModel.set(mk, [i]);
       }
+      const firstGroup = this.nearByGroup.length;
       for (const level of [DetailLevel.NEAR, DetailLevel.MEDIUM]) {
         for (const group of byModel.values()) {
-          const geo = model(group[0], level);
+          const geo = model(kept[group[0]], level);
           const mesh = new THREE.InstancedMesh(geo, this.material, group.length);
-          group.forEach((p, j) => {
-            mesh.setMatrixAt(j, place(p));
-            mesh.setColorAt(j, toneOf(p));
+          group.forEach((i, j) => {
+            mesh.setMatrixAt(j, place(kept[i]));
+            mesh.setColorAt(j, toneOf(kept[i]));
+            this.groupByKept[i] = (level === DetailLevel.NEAR ? this.nearByGroup : this.mediumByGroup).length;
+            this.slotByKept[i] = j;
           });
+          (level === DetailLevel.NEAR ? this.nearByGroup : this.mediumByGroup).push(mesh);
           mesh.castShadow = shadows && (level === DetailLevel.NEAR || quality.mediumShadows);
           this.add(chunk, level, mesh, (geo.getAttribute('position').count / 3) * group.length);
         }
@@ -155,7 +181,9 @@ export class VegetationRenderer {
       const nor: number[] = [];
       const rgb: number[] = [];
       const nm = new THREE.Matrix3();
-      for (const p of list) {
+      for (const i of list) {
+        const p = kept[i];
+        this.farStartByKept[i] = pos.length / 3;
         const geo = model(p, DetailLevel.FAR);
         place(p);
         nm.getNormalMatrix(m4);
@@ -176,10 +204,27 @@ export class VegetationRenderer {
       far.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
       far.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3));
       this.farGeometries.push(far);
-      this.add(chunk, DetailLevel.FAR, new THREE.Mesh(far, this.material), pos.length / 9);
+      const farMesh = new THREE.Mesh(far, this.material);
+      for (let g = firstGroup; g < this.nearByGroup.length; g++) this.farByGroup.push(farMesh);
+      this.add(chunk, DetailLevel.FAR, farMesh, pos.length / 9);
       this.chunks.push(chunk);
     }
     for (const chunk of this.chunks) this.show(chunk, this.forced ?? DetailLevel.FAR);
+  }
+
+  /** Where kept placement i (its index in `kept`) is drawn. */
+  partsOf(i: number): VegetationParts {
+    const g = this.groupByKept[i],
+      p = this.kept[i];
+    return {
+      meshes: [this.nearByGroup[g], this.mediumByGroup[g]],
+      slot: this.slotByKept[i],
+      baked: {
+        mesh: this.farByGroup[g],
+        start: this.farStartByKept[i],
+        count: this.models.get(modelKey(p.archetype, p.template))![DetailLevel.FAR].getAttribute('position').count,
+      },
+    };
   }
 
   private add(chunk: Chunk, level: DetailLevel, mesh: THREE.Mesh, triangles: number) {
