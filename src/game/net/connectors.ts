@@ -1,0 +1,20 @@
+// Multiplayer prototype (lab: multiplayer, the design in #1457): the connectors by name. Each one is loaded only
+// when it is picked, so a connector nobody uses costs no download. A new one (webrtc, relay, a backend) is a file
+// that makes a Transport, and a line here. Page code: the connectors use the page's network.
+import { Connector } from './connector';
+import type { Transport } from './transport';
+
+const CONNECTORS: Readonly<Record<Connector, (room: string) => Promise<Transport>>> = {
+  [Connector.TABS]: async room => (await import('./tabs-transport')).tabsTransport(room),
+  // its room is whoever swapped invites
+  [Connector.WEBRTC]: async () => (await import('./webrtc-transport')).webrtcTransport(),
+};
+
+const connectorNames = () => Object.keys(CONNECTORS);
+
+/** Joins `room` over the connector of that name. */
+export function connect(name: string, room: string): Promise<Transport> {
+  if (!Object.hasOwn(CONNECTORS, name))
+    throw new Error('No connector called ' + name + '. There is: ' + connectorNames().join(', ') + '.');
+  return CONNECTORS[name as Connector](room);
+}
