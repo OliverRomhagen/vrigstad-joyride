@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import type { BoxPart } from '../../../src/game/box-part';
 import { mirrored, refined } from '../../../src/game/cast/body';
-import { PLAT_PELLE } from '../../../src/game/cast/plat-pelle';
+import { GREY_BEARD, PELLE_RED, PLAT_PELLE } from '../../../src/game/cast/plat-pelle';
 import { castMesh, paintGrime } from '../../../src/game/render/cast-mesh';
 import { boxGeo, paintMat } from '../../../src/game/render/models';
 import { platPelle } from '../../../src/game/render/skroten';
@@ -22,9 +22,7 @@ export const SkrotenId = {
 } as const;
 type SkrotenId = (typeof SkrotenId)[keyof typeof SkrotenId];
 
-const PELLE_RED = '#b8322a', // the household's red: Pelle's cap and Bulten's collar, worn by nobody else
-  GREY_BEARD = '#bdb6a8', // Bulten's whiskers, brows and chest, and Pelle's beard: the owner looks like his dog
-  BRASS = '#a8843f';
+const BRASS = '#a8843f';
 // a yard dog's dirt: mud up his legs to the belly, and a coat that wanders more than a person's clothes
 const BULTEN_GRIME = { mudM: 0.3, mud: 0.5, wear: 0.2 };
 

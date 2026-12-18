@@ -7,9 +7,12 @@ import { SKIN } from '#game/appearance-colours';
 import type { BoxPart } from '#game/box-part';
 import { type CastPerson, mirrored } from './body';
 
-const PELLE_RED = '#b8322a', // the household's red, as his cap has always been
-  WORKWEAR = '#2f4f7f', // his blåställ, the blue of the vice in his garage
-  GREY_BEARD = '#bdb6a8', // his beard and brows, and Bulten's whiskers: the owner looks like his dog
+/** The household's red, as his cap has always been: Pelle's cap and Bulten's collar, worn by nobody else. */
+export const PELLE_RED = '#b8322a';
+/** His beard and brows, and Bulten's whiskers, brows and chest: the owner looks like his dog. */
+export const GREY_BEARD = '#bdb6a8';
+
+const WORKWEAR = '#2f4f7f', // his blåställ, the blue of the vice in his garage
   CARD = '#f4f1e6', // his price cards' cream,
   MARKER = '#b3171b'; // and his marker's red (render/price-tags.ts)
 
