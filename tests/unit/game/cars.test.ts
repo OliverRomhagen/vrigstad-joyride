@@ -221,6 +221,7 @@ describe('drive', () => {
     expect(c.v).toBeGreaterThanOrEqual(c.T.max);
   });
 
+<<<<<<< HEAD
   describe('on a hill', () => {
     // heading 0 is north, towards -z: the ground is lower the further north, so the car drives downhill
     const hill = (grade: number) => ({ groundAt: (_x: number, z: number) => z * grade, canLaunch: () => false });
@@ -261,6 +262,23 @@ describe('drive', () => {
       const c = atTop(0);
       expect(c.v).toBeCloseTo(c.T.max, 5);
     });
+=======
+  it('still brakes hard to the off-road limit on grass', () => {
+    const { cars } = fleet();
+    const c = car('volvo', 300, 800, 0, CarMode.PLAYER);
+    c.v = c.T.max * 1.2;
+    driveFor(cars, c, 3, 1, 0, false); // the old 14 m/s² brake, not the road's fade
+    expect(c.v).toBeLessThanOrEqual(c.T.max * c.T.off * 1.01);
+  });
+
+  it("still brakes hard to a flat tyre's limit on the road", () => {
+    const { cars } = fleet();
+    const c = car('volvo', 0, 800, 0, CarMode.PLAYER);
+    c.flat = WHEEL.FRONT_LEFT;
+    c.v = c.T.max;
+    driveFor(cars, c, 1, 0, 0, false); // the 14 m/s² brake, not the road's fade
+    expect(c.v).toBeLessThanOrEqual(c.T.max * DRIVING.FLAT_TOP * 1.01);
+>>>>>>> origin/claude/sharp-franklin-q7n88k
   });
 
   it("goes faster with Plåt-Pelle's engine tune, up to the tuned top speed", () => {
