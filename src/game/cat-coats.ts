@@ -139,11 +139,12 @@ export const CAT_COATS: readonly CatCoat[] = [
     marks: {},
   },
   {
-    id: 'brown',
-    body: '#8a6a48',
+    // pale with dark points and blue eyes; a darker body hid the points from the chase camera
+    id: 'pointed',
+    body: '#cdb08a',
     legs: '#3f3226',
     ears: ['#3f3226', '#3f3226'],
-    eyes: YELLOW_EYES,
+    eyes: ['#5ab4e0', '#5ab4e0'],
     face: '#3f3226',
     tip: '#3f3226',
     marks: {},
