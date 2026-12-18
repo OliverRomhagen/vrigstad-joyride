@@ -121,13 +121,13 @@ GitHub issues are the backlog: every bug, idea and piece of work is one issue.
 
 ### Server code
 
-The game is a static site; the multiplayer relay (`server/relay/`, docs/multiplayer.md "Everyone with one link") is the
-first code that runs on a server, on Cloudflare.
+The game is a static site; what runs on a server runs on Cloudflare, in `server/`: the multiplayer relay
+(`server/relay/`, docs/multiplayer.md "Everyone with one link") and the Worker that serves the teaser (`server/media/`).
 
 - **Server code lives in `server/`**, a folder per service with its own config and `tsconfig.json`, which
   `npm run check` typechecks. Its rules' unit tests go in `tests/unit/server/`.
-- **It deploys only from `main`**, through its own workflow (`.github/workflows/relay.yml`), with the token in a GitHub
-  environment. A PR never deploys, from a fork least of all: one relay serves every build, so test a change against
+- **It deploys only from `main`**, through its own workflow (`.github/workflows/relay.yml` for the relay), with the
+  token in a GitHub environment. `server/media/` is the exception for now, deployed by hand (Commands, above). A PR never deploys, from a fork least of all: one relay serves every build, so test a change against
   `npx wrangler dev` (Commands, above).
 - **What both ends must agree on is written once**, in a plain module under `src/game/` (rules zone, no DOM), which
   the server imports through `#game/`: the relay's framing, limits and ids are in `src/game/net/relay-protocol.ts`.

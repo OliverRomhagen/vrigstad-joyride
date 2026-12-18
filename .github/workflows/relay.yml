@@ -1,6 +1,6 @@
 name: Relay
 
-# Deploys the multiplayer relay (server/relay/, docs/multiplayer.md "The relay") to Cloudflare when main changes it.
+# Deploys the multiplayer relay (server/relay/, docs/multiplayer.md "Everyone with one link: the `relay` connector") to Cloudflare when main changes it.
 # PRs never deploy: one relay serves every build, and a PR from a fork must never get the token. A PR's relay code is
 # typechecked by `npm run check` and its rules unit-tested, like the game's.
 #
