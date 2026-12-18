@@ -42,6 +42,17 @@ export function poolNodeMaterial(source: THREE.MeshBasicMaterial, fog: THREE.Fog
 }
 
 /**
+ * The lit windows' panes and cones' node material (lit-windows.ts, window-spill.ts), fading to black in the fog as the
+ * pools do. Unlike a pool's, its `color` is the source's own object, which update() sets each frame to the night's light.
+ */
+export function windowGlowNodeMaterial(source: THREE.MeshBasicMaterial, fog: THREE.FogExp2): MeshBasicNodeMaterial {
+  const node = poolNodeMaterial(source, fog);
+  node.side = source.side;
+  node.color = source.color;
+  return node;
+}
+
+/**
  * The halos' node material, with the GLSL material's settings. It changes only the fog: the halos' size comes from the
  * sprite that portScene hangs under them afterwards (sized-points.ts), since WebGPU draws a point one pixel wide.
  */

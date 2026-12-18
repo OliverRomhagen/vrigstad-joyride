@@ -71,9 +71,10 @@ export interface StreetLightsDeps {
 
 /**
  * Fades an additive glow to black with distance, where the fog fades what is behind it to the fog's colour: mixed toward
- * that colour instead, an unlit (black) pool or halo would add the fog's pale colour to the ground and the sky.
+ * that colour instead, an unlit (black) pool or halo would add the fog's pale colour to the ground and the sky. The lit
+ * windows' panes and cones (lit-windows.ts, window-spill.ts) fade the same way.
  */
-function fogToBlack<M extends THREE.Material>(material: M) {
+export function fogToBlack<M extends THREE.Material>(material: M) {
   material.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <fog_fragment>',

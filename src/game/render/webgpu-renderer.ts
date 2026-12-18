@@ -15,12 +15,13 @@ import { AS_WRITTEN, type TslNode as N } from '#world/mesh/tsl';
 import type { WaterMaterial } from '#world/mesh/water-material';
 import { WaterNodeMaterial } from '#world/mesh/water-node-material';
 import { GPU_PARAM, GpuBackend } from './gpu-backend';
+import type { LitWindows } from './lit-windows';
 import { drawFlakes } from './paint-flakes-node';
 import { drawPointsAtSize } from './sized-points';
 import type { Sky } from './sky';
 import { skyNodeMaterial } from './sky-node';
 import type { StreetLights } from './street-lights';
-import { expFog, haloNodeMaterial, poolNodeMaterial } from './street-lights-node';
+import { expFog, haloNodeMaterial, poolNodeMaterial, windowGlowNodeMaterial } from './street-lights-node';
 import type { SunStreaks } from './sun-streaks';
 import { sunStreaksNodeMaterial } from './sun-streaks-node';
 
@@ -250,6 +251,9 @@ function clipGroup(planes: THREE.Plane[]): THREE.Group {
   return group;
 }
 
+/** A lit-window material that can be swapped for its WebGPU port: LitWindows and WindowSpill */
+export type WindowGlow = Pick<LitWindows, 'portMaterial'>;
+
 /**
  * Swaps the ported materials in, once the scene is built, and hides every mesh whose material can't be drawn yet.
  * Returns the names of what it hid, for the console and the PR. A port that throws is warned about and left out: the
@@ -265,6 +269,7 @@ export function portScene(
   streaks: SunStreaks | null,
 
   lamps: Pick<StreetLights, 'portMaterials'> | null,
+  windowGlows: readonly WindowGlow[] = [],
 ): string[] {
   const hidden = new Set<string>();
   // the streaks' quad, like the sky, is swapped before the walk below, which would hide its ShaderMaterial
@@ -297,6 +302,14 @@ export function portScene(
     } catch (err) {
       console.warn("WebGPU renderer could not port the street lamps' fog", err);
     }
+  // the lit windows' panes and cones likewise: a failed port leaves them as three converts them
+  if (fog)
+    for (const glow of windowGlows)
+      try {
+        glow.portMaterial(source => windowGlowNodeMaterial(source, fog));
+      } catch (err) {
+        console.warn("WebGPU renderer could not port the lit windows' fog", err);
+      }
   try {
     const glsl = sky.mesh.material;
     sky.mesh.material = skyNodeMaterial(sky.uniforms, sky.defines);
