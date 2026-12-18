@@ -10,7 +10,11 @@ decodes the compressed file), sorts the body's triangles by the colour the textu
 
 The wheels' meshes and the texture stay as they were. Needs numpy and Pillow (unlike the other scripts here) and `npx gltfpack`.
 
-    python3 tools/vehicles/jd6820_split_paint.py src/public/media/vehicles/jd6820.glb
+It reads only the unsplit model as it came, which is no longer in the tree: the committed jd6820.glb is this script's
+output, and the script refuses it. Take the original from the commit that added it (#662), and write to the game's file:
+
+    git show d376c6e6a:src/public/media/vehicles/jd6820.glb > /tmp/jd6820-unsplit.glb
+    python3 tools/vehicles/jd6820_split_paint.py /tmp/jd6820-unsplit.glb src/public/media/vehicles/jd6820.glb
 """
 import colorsys
 import io
@@ -36,11 +40,14 @@ def is_green(rgb):
     return 80 / 360 <= h <= 170 / 360 and s > 0.35 and v > 0.2
 
 
-def main(path):
+def main(source, target):
     with tempfile.TemporaryDirectory() as tmp:
         plain = os.path.join(tmp, 'plain.gltf')
-        run('-i', path, '-o', plain, '-noq', '-kn', '-km', '-vpf')
+        run('-i', source, '-o', plain, '-noq', '-kn', '-km', '-vpf')
         j = json.load(open(plain))
+        # the indices below (meshes[0] the whole body, materials[0] its texture, nodes[1:] the four wheels) hold only there
+        if any(n.get('name') == 'parts_unpainted' for n in j['nodes']):
+            sys.exit(f'{source} is already split: give the unsplit model (see the docstring)')
         blob = open(os.path.join(tmp, 'plain.bin'), 'rb').read()
 
         def view(i):
@@ -143,8 +150,10 @@ def main(path):
         split = os.path.join(tmp, 'split.gltf')
         json.dump(g, open(split, 'w'))
         open(os.path.join(tmp, 'split.bin'), 'wb').write(out)
-        run('-i', split, '-o', path, '-c', '-kn', '-km', '-vpf', '-vt', '12', '-vn', '10')
+        run('-i', split, '-o', target, '-c', '-kn', '-km', '-vpf', '-vt', '12', '-vn', '10')
 
 
 if __name__ == '__main__':
-    main(sys.argv[1])
+    if len(sys.argv) != 3:
+        sys.exit('usage: jd6820_split_paint.py <unsplit model.glb> <output.glb>')
+    main(sys.argv[1], sys.argv[2])
