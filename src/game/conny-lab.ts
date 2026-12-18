@@ -1,5 +1,6 @@
 // ?lab=conny (#1527): you play Conny's moves, the raggare from Moheda's farts as thrust. Jump in the air boosts him, Jump
-// held there hovers, and Use (E) in the air slams him down. A gas meter shows under the hearts while it isn't full.
+// held there hovers, and Use (E) in the air slams him down. A gas meter shows under the hearts while it isn't full
+// and he's on foot.
 // The rules are sim/conny.ts; this wires them to the loop, E, the meter, the effects and what a slam scares.
 // The box person still plays him: his own body is a follow-up.
 import { MoveMeter } from './move-meter';
@@ -103,7 +104,9 @@ export class ConnyLab {
     if (this.state.slamming && !this.g.busy) fx.aim(p.x, this.g.groundAt(p.x, p.z) + p.floor, p.z, CONNY.SLAM_R_M);
     else fx.aim(null);
     fx.update(dt);
-    this.meter.show(this.state.gas);
+    // in a car his moves aren't stepped, so the meter would stand still under the hearts the whole drive: it hides
+    // while he's in a car or a house, where his moves are no use
+    this.meter.show(this.state.gas, this.g.busy);
   }
 
   /** His pull down (m/s²), outside a hover or a slam: what the sneakers' wall run works out a rise against. */
