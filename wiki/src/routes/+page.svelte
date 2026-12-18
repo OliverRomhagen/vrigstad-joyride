@@ -17,15 +17,16 @@ import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import BrandIcon from '#lib/landing/BrandIcon.svelte';
 import Getaway from '#lib/landing/Getaway.svelte';
 import Nightfall from '#lib/Nightfall.svelte';
-import { DISCORD_URL, GAME_URL, LIVE_SITE_URL, MAP_URL, SOURCE_URL, tabTitle } from '#lib/site';
+import { DISCORD_URL, GAME_URL, LIVE_SITE_URL, MAP_URL, MEDIA_URL, SOURCE_URL, tabTitle } from '#lib/site';
 import { resolve } from '$app/paths';
 import '#lib/landing/landing.css';
 
 let { data } = $props();
 
-// the poster and the teaser are on the live site: only the deploy copies media/ next to the pages, so a preview and
-// `npm run dev` have none of their own
-const MEDIA = `${LIVE_SITE_URL}media/`;
+// the poster is on the live site: only the deploy copies media/ next to the pages, so a preview and `npm run dev` have
+// none of their own. The teaser is in the media bucket (MEDIA_URL), never in the repo, and is fetched only once
+// someone plays it: until then its still at 0.5 s (media/teaser-still.jpg) stands in for it, and a visit asks the bucket's host for nothing
+const LIVE_MEDIA_URL = `${LIVE_SITE_URL}media/`;
 
 const FEATURES = [
   {
@@ -94,7 +95,7 @@ const OLD_GAME_LINK_REDIRECT =
     property="og:description"
     content="Every building and real street in Vrigstad, one borrowed Volvo 240. Free in your browser."
   >
-  <meta property="og:image" content="{MEDIA}poster.png">
+  <meta property="og:image" content="{LIVE_MEDIA_URL}poster.png">
 </svelte:head>
 
 <div class={['landing', { sirens: heroStars === 3 }]}>
@@ -148,8 +149,9 @@ const OLD_GAME_LINK_REDIRECT =
           <video
             controls
             playsinline
-            preload="metadata"
-            src="{MEDIA}teaser.mp4#t=0.5"
+            preload="none"
+            poster="{LIVE_MEDIA_URL}teaser-still.jpg"
+            src="{MEDIA_URL}teaser.mp4"
             aria-label="Teaser trailer: the village from the air, a red Volvo 240 chased by three police cars, an EPA-traktor at 30 km/h, and the title card"
           ></video>
         </div>
