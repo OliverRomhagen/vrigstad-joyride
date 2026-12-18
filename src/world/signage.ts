@@ -41,6 +41,8 @@ const SIGN_ABOVE_WINDOWS_M = 0.05;
 const SIGN_MAX_H_M = 0.7;
 /** below this a sign is too small to read, so the building gets none (m) */
 const SIGN_MIN_H_M = 0.45;
+/** what rounding may take off a room made exactly SIGN_MIN_H_M tall, as a shopfront's glass leaves under the next storey (m) */
+const ROUNDING_M = 1e-6;
 /** the sign stands this far off the wall (m) */
 const SIGN_OFF_M = 0.08;
 const SIGN_MARGIN_M = 0.4;
@@ -230,12 +232,21 @@ export interface Shopfront {
   entranceH: number;
 }
 
+/** How high a sign on the wall may reach (m): under the eave, and under the next storey's windows where there is one. */
+function signCeiling(shape: BuildingShape) {
+  const { yb, yt, rows } = groundWindowRows(shape.hi, shape.top);
+  return Math.min(
+    shape.top - WALL_EAVE_M - WALL_TOP_MARGIN_M,
+    rows > 1 ? yb + ((yt - yb) / rows) * (1 + WINDOW_SILL_M / STOREY_M) - SIGN_ABOVE_WINDOWS_M : Infinity,
+  );
+}
+
 /**
- * The top of a shopfront's glazing: SHOPFRONT_H_M over the plinth where a sign still fits above it under the eave, else
- * no lower than the windows it replaces.
+ * The top of a shopfront's glazing: SHOPFRONT_H_M over the plinth where a sign still fits above it, under the eave and
+ * the next storey's windows, else no lower than the windows it replaces.
  */
 function shopfrontTopY(shape: BuildingShape) {
-  const room = shape.top - WALL_EAVE_M - WALL_TOP_MARGIN_M - SIGN_MIN_H_M - SIGN_ABOVE_WINDOWS_M;
+  const room = signCeiling(shape) - SIGN_MIN_H_M - SIGN_ABOVE_WINDOWS_M;
   return Math.max(groundWindowTopY(shape.hi, shape.top), Math.min(shape.hi + PLINTH_TOP_M + SHOPFRONT_H_M, room));
 }
 
@@ -343,12 +354,7 @@ function doorClearance(shape: BuildingShape, facade: Facade, streetOf: ReturnTyp
   const canopy = doorCanopy(shape, door!); // over the door, so a sign goes over that, and clears its width
   const doorTop = Math.max(shape.hi + PLINTH_TOP_M + DOOR_H_M + DOOR_FRAME_TOP_M, canopy?.top ?? 0);
   const doorW = canopy ? Math.max(DOOR_FRAME_W_M, CANOPY_W_M) : DOOR_FRAME_W_M;
-  const { yb, yt, rows } = groundWindowRows(shape.hi, shape.top);
-  // under the eave, and under the next storey's windows where there is one
-  const ceiling = Math.min(
-    shape.top - WALL_EAVE_M - WALL_TOP_MARGIN_M,
-    rows > 1 ? yb + ((yt - yb) / rows) * (1 + WINDOW_SILL_M / STOREY_M) - SIGN_ABOVE_WINDOWS_M : Infinity,
-  );
+  const ceiling = signCeiling(shape);
   return (from: number, to: number, along: number, w: number, bottom: number, h: number) => {
     const reach = w / 2 + doorW / 2 + SIGN_DOOR_GAP_M;
     if (bottom >= doorTop + SIGN_DOOR_GAP_M || Math.abs(along - at) >= reach) return keep(along, bottom, h);
@@ -387,9 +393,8 @@ export function planSigns(data: WorldData, heightfield: Pick<Heightfield, 'heigh
     // over a shopfront's glass, which has the entrance, so the sign needs no clearance of a house's door
     const front = shops.has(bi) ? shopfrontOf(bi, shape, facade) : null;
     const bottom = (front?.y1 ?? groundWindowTopY(shape.hi, shape.top)) + SIGN_ABOVE_WINDOWS_M;
-    const room = shape.top - WALL_EAVE_M - WALL_TOP_MARGIN_M - bottom;
-    const h = Math.min(SIGN_MAX_H_M, room);
-    if (h < SIGN_MIN_H_M) return;
+    const h = Math.min(SIGN_MAX_H_M, signCeiling(shape) - bottom);
+    if (h < SIGN_MIN_H_M - ROUNDING_M) return;
     const clear = front
       ? (_from: number, _to: number, along: number, _w: number, y: number, height: number) => ({
           along,
