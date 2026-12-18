@@ -247,7 +247,6 @@ export class RapierDrive {
   }
 
   /** The game removed this car: its body leaves the world, so it isn't an invisible obstacle. */
-
   remove(c: Car) {
     const e = this.parked.get(c);
     if (e) {
