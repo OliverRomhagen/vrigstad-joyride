@@ -13,6 +13,7 @@ import {
   RING_UV,
   SKROT_HALL,
   WORKSHOP_DOOR,
+  WorkshopPropKind,
   worldToYard,
   YARD,
   YARD_CAR_MODELS,
@@ -166,7 +167,7 @@ describe('Skroten yard', () => {
           z = a.z + (b.z - a.z) * t;
         expect(clearanceXZ(y.outlines, x, z), `at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBeGreaterThan(CAR_R_M);
       }
-    expect(ws.props.filter(p => p.kind === 'post')).toHaveLength(2);
+    expect(ws.props.filter(p => p.kind === WorkshopPropKind.POST)).toHaveLength(2);
   });
 
   it("hangs the tool board on the back wall and puts the people's door on the gate side, whichever way the outline runs", () => {
@@ -174,7 +175,7 @@ describe('Skroten yard', () => {
     for (let i = HALL.length - 2; i >= 0; i -= 2) reversed.push(HALL[i]!, HALL[i + 1]!);
     for (const hall of [HALL, reversed]) {
       const ws = yardLayout([{ p: hall }]).workshop!,
-        bench = ws.props.find(p => p.kind === 'bench')!,
+        bench = ws.props.find(p => p.kind === WorkshopPropKind.BENCH)!,
         // the bench's local -z, where its tool board is, from the yard's frame (u, v) into the world
         o = yardToWorld(0, 0),
         b = yardToWorld(-Math.sin(bench.turn), -Math.cos(bench.turn));
@@ -372,5 +373,15 @@ describe('Skroten yard', () => {
     expect(broken).toHaveLength(1);
     expect(broken[0]!.tilt).not.toBe(0);
     expect(Math.hypot(y.looseWheel!.u - broken[0]!.u, y.looseWheel!.v - broken[0]!.v)).toBeLessThan(3.5);
+  });
+
+  it('stands an oil drum and a stack of tyres inside the workshop, against its walls', () => {
+    const ws = yardLayout(FOOTPRINTS).workshop!;
+    const dressing = ws.props.filter(p => p.kind === WorkshopPropKind.DRUM || p.kind === WorkshopPropKind.STACK);
+    expect(dressing.map(p => p.kind).sort()).toEqual(['drum', 'stack']);
+    for (const p of dressing) {
+      const { x, z } = yardToWorld(p.u, p.v);
+      expect(pointInPolygon(ws.outline as number[], x, z)).toBe(true);
+    }
   });
 });

@@ -2,6 +2,7 @@
 // the containers, the cars and the scrap heaps, the arrow signs by the road, and Plåt-Pelle, who turns to watch you come.
 // The layout comes from skroten-yard.ts; the static parts are baked into one mesh, so the yard costs a handful of draw calls.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BoxPart } from '#game/box-part';
 import { SKROTEN_HOURS } from '#game/opening-hours';
 import {
@@ -17,8 +18,10 @@ import {
   PROP_SIZE,
   RAMP_M,
   SALE_SIGN_W_M,
+  WORKSHOP_DOOR,
   type Workshop,
   type WorkshopProp,
+  WorkshopPropKind,
   YARD,
   YARD_GATE,
   YARD_TURN,
@@ -28,14 +31,22 @@ import {
   yardFloorAt,
   yardToWorld,
 } from '#game/skroten-yard';
+import { pointInPolygon } from '#world/polygon';
 import { makeRnd } from '#world/random';
 import { col, srgb } from '#world/three-legacy';
+import { oilTexture } from './car-damage';
 import { boxGeo, carGeo, mergeGeo, type Person, paintMat, personParts } from './models';
 import { ringMaterial, SKROT_COLOUR } from './places';
 import { HAND_FONT } from './price-tags';
 import { BODY_NODE, CIVILIAN_CAR_TYPES, isPaintedPanel, VEHICLES } from './vehicle-registry';
 
 const LIFT_RING_FLOAT_M = 0.02; // the lift's ring stands this far off the floor
+const LIFT_OIL_N = 3; // oil pools under the lift, besides the four over the floor
+const NEON_PX = { w: 640, h: 200 } as const; // the sign's canvas: the letters at 84 px, with room round them for the glow
+const NEON_M_PER_PX = 3.2 / 512; // the letters as wide as the old board's
+const NEON_UNLIT = 0.55; // the tubes' brightness unlit, by day: pale glass, not lit pink
+const OIL_FLOAT_M = 0.01; // the oil's height over the floor
+const NEON_SPILL_M = { across: 5, out: 2.5 } as const; // the pink on the ground before the door, along the wall and out from it
 const FENCE_COLOURS = ['#8b8f91', '#9a6a4a', '#6f7c86', '#a3a7a3', '#7e4a30', '#86847a'];
 const WIRE_HEIGHTS_M = [2.45, 2.65, 2.85];
 const SCRAP_COLOURS = ['#7d3a24', '#8f4f2c', '#6b6f6f', '#9a9a92', '#5c4434', '#a0522d', '#4f5a63'];
@@ -100,11 +111,18 @@ export interface SkrotenMeshDeps {
    * (OWNER_UV) when left out. The wiki's garage stands him right by the ring, where a window of any shape shows him.
    */
   ownerUV?: { u: number; v: number };
+  /** How dark it is outside, 0 by day to 1 at night (main.ts's `dark`): the neon sign lights up with it. */
+  nightLevel?: () => number;
+  /** prefers-reduced-motion: the neon holds steady instead of buzzing. Steady when left out. */
+  calmMotion?: Pick<MediaQueryList, 'matches'>;
 }
 
 /** The yard and Plåt-Pelle; `update` turns him towards you. */
 export class SkrotenMeshes {
   private readonly owner: Person;
+  private readonly nightLevel: () => number;
+  private readonly calm: Pick<MediaQueryList, 'matches'>;
+  private neon: ((night: number, t: number, steady: boolean) => void) | null = null;
   private readonly leaf = new THREE.Group(); // the gate's, as it stands when shut
   private leafDropM = 0; // how much lower the ground lies where the leaf stands open than where it stands shut
   private ownerH = 0;
@@ -302,7 +320,7 @@ export class SkrotenMeshes {
       put(boxGeo([[0.3, GATE_POST_H_M, 0.3, 0, GATE_POST_H_M / 2, 0, POST]]), u, groundY(u, 0), 0);
 
     // inside the workshop, on its floor: the bench, shelves, the tyre rack and the lift's posts
-    for (const pr of layout.workshop?.props ?? []) put(boxGeo(propParts(pr)), pr.u, standY(pr.u, pr.v), pr.v, pr.turn);
+    for (const pr of layout.workshop?.props ?? []) put(propGeo(pr), pr.u, standY(pr.u, pr.v), pr.v, pr.turn);
 
     const yard = new THREE.Group();
     yard.position.set(YARD_GATE.x, 0, YARD_GATE.z);
@@ -358,6 +376,12 @@ export class SkrotenMeshes {
           o.castShadow = false;
         });
     scene.add(...built);
+    this.nightLevel = g.nightLevel ?? (() => 0);
+    this.calm = g.calmMotion ?? { matches: true };
+    if (layout.workshop) {
+      oilStains(scene, layout.workshop);
+      this.neon = neonSign(scene, layout.workshop, heightAt);
+    }
 
     const owner = platPelle();
     const { u, v } = g.ownerUV ?? OWNER_UV;
@@ -421,6 +445,7 @@ export class SkrotenMeshes {
     this.leaf.visible = closedShare > 0;
     this.leaf.position.x = -2 * YARD.gateHalf * (1 - closedShare);
     this.leaf.position.y = -this.leafDropM * (1 - closedShare); // the ground slopes evenly along the fence
+    this.neon?.(this.nightLevel(), performance.now() / 1000, this.calm.matches);
     const fromMiddle = Math.hypot(you.x - this.middle.x, you.z - this.middle.z);
     if (this.loadNear && fromMiddle < CAR_LOAD_M) {
       this.loadNear();
@@ -440,6 +465,181 @@ export class SkrotenMeshes {
     this.ownerH += d * Math.min(1, dt * OWNER_TURN_K);
     n.rotation.y = -this.ownerH;
   }
+}
+
+// dark oil on the workshop's floor: a few soft pools, spread by their own stream and kept inside the hall (the floor's outline), and
+// more between the lift's posts, where the cars drip most
+function oilStains(scene: THREE.Scene, ws: Workshop) {
+  const rnd = makeRnd(313),
+    mat = new THREE.MeshBasicMaterial({
+      map: oilTexture(),
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -4,
+    }),
+    { x0, x1, z0, z1 } = ws.bounds,
+    outline = [...ws.outline],
+    pieces: THREE.BufferGeometry[] = [];
+  // a pool s across, its middle at x, z, if it lies on the floor
+  const pool = (x: number, z: number, s: number) => {
+    const h = s / 2,
+      corners = [
+        [x - h, z - h],
+        [x + h, z - h],
+        [x + h, z + h],
+        [x - h, z + h],
+      ];
+    if (!corners.every(([cx, cz]) => pointInPolygon(outline, cx, cz))) return false;
+    const geo = new THREE.PlaneGeometry(s, s)
+        .rotateZ(rnd() * Math.PI * 2) // each turned its own way, so the shine doesn't look stamped
+        .rotateX(-Math.PI / 2)
+        .translate(x, 0, z),
+      pos = geo.getAttribute('position');
+    // each corner on the floor, which slopes (some 8 %): a level pool would float at its downhill edge
+    for (let i = 0; i < pos.count; i++) pos.setY(i, floorLevel(ws, pos.getX(i), pos.getZ(i)) + OIL_FLOAT_M);
+    pieces.push(geo);
+    return true;
+  };
+  for (let placed = 0, tries = 0; placed < 4 && tries < 80; tries++)
+    if (pool(x0 + (x1 - x0) * rnd(), z0 + (z1 - z0) * rnd(), 0.9 + rnd() * 1.2)) placed++;
+  // under the lift: inside its ring, so between the posts
+  for (let i = 0; i < LIFT_OIL_N; i++) {
+    const a = rnd() * Math.PI * 2,
+      d = Math.sqrt(rnd()) * LIFT_RING_M * 0.7;
+    pool(ws.bay.x + Math.cos(a) * d, ws.bay.z + Math.sin(a) * d, 1.2 + rnd() * 1.0);
+  }
+  if (!pieces.length) return;
+  const pools = new THREE.Mesh(mergeGeometries(pieces), mat);
+  // drawn before the other see-through things: under the lift's ring, which they cross, whichever is nearer the camera
+  pools.renderOrder = -1;
+  scene.add(pools);
+}
+
+// a neon sign over the workshop's door, its tubes pink. By day it is dim; at night it lights, spills pink on the ground before the door,
+// and now and then a tube buzzes (not for players who asked for less motion). The returned function sets it from the night (0–1), the
+// time (s) and whether to hold it steady.
+function neonSign(scene: THREE.Scene, ws: Workshop, heightAt: SkrotenMeshDeps['heightAt']) {
+  const { doorWall: w, doorFrom, doorTo } = ws,
+    mid = (doorFrom + doorTo) / 2,
+    x = w.x0 + w.ux * mid,
+    z = w.z0 + w.uz * mid,
+    y = floorLevel(ws, x, z) + WORKSHOP_DOOR.h + 0.7,
+    plane = new THREE.PlaneGeometry(NEON_PX.w * NEON_M_PER_PX, NEON_PX.h * NEON_M_PER_PX),
+    // the tubes, pale glass by day: drawn as usual
+    tubes = new THREE.MeshBasicMaterial({
+      map: neonTexture(false),
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+    // the glow round them and the haze on the wall: added light, so by day (black) it adds nothing rather than darkening the steel
+    glow = new THREE.MeshBasicMaterial({
+      map: neonTexture(true),
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    }),
+    sign = new THREE.Mesh(plane, tubes),
+    halo = new THREE.Mesh(plane, glow);
+  const off = HALL_WALL_M / 2 + 0.02; // just off the steel's outer face
+  sign.position.set(x + w.nx * off, y, z + w.nz * off); // facing out to the yard
+  sign.lookAt(sign.position.x + w.nx, y, sign.position.z + w.nz);
+  halo.position.copy(sign.position);
+  halo.quaternion.copy(sign.quaternion);
+  halo.renderOrder = 1; // over the tubes
+  scene.add(sign, halo);
+  // the spill on the ground before the door, lit only at night: a grid laid on the ramp and the ground beyond it, as the ramp is built
+  const spillGeo = new THREE.PlaneGeometry(1, 1, 6, 4),
+    pos = spillGeo.attributes.position!,
+    s0 = mid - NEON_SPILL_M.across / 2;
+  for (let i = 0; i < pos.count; i++) {
+    // the plane's x runs along the wall, its y from the yard (-0.5) to the wall (0.5), where the texture's bright top edge is
+    const along = s0 + (pos.getX(i) + 0.5) * NEON_SPILL_M.across,
+      out = (0.5 - pos.getY(i)) * NEON_SPILL_M.out,
+      px = w.x0 + w.ux * along + w.nx * out,
+      pz = w.z0 + w.uz * along + w.nz * out;
+    pos.setXYZ(i, px, (floorAt(ws, px, pz, heightAt) ?? heightAt(px, pz)) + 0.03, pz);
+  }
+  spillGeo.computeBoundingSphere();
+  const spill = new THREE.Mesh(
+    spillGeo,
+    new THREE.MeshBasicMaterial({
+      map: neonSpillTexture(),
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide, // its faces turn up or down with the wall's direction, as the grid is laid in world space
+      toneMapped: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -4,
+    }),
+  );
+  scene.add(spill); // always drawn, black (adding nothing) by day, so it isn't first built at dusk, in the middle of play
+  const spillMat = spill.material;
+  return (night: number, t: number, steady: boolean) => {
+    const buzz = !steady && night > 0.5 && Math.sin(t * 17) * Math.sin(t * 5.3) > 0.85 ? 0.35 : 1;
+    tubes.color.setScalar(NEON_UNLIT + (1 - NEON_UNLIT) * night * buzz);
+    glow.color.setScalar(night * buzz);
+    spillMat.color.setScalar(night * buzz);
+  };
+}
+
+// the sign's canvas: either its pale tubes (the glyphs' outlines stroked round, so the letters read as bent tubes), or the glow round
+// them with a faint haze on the wall, an ellipse that fades out inside the canvas, so the sign's edges never show
+function neonTexture(glow: boolean) {
+  const cv = document.createElement('canvas'),
+    c = cv.getContext('2d')!;
+  cv.width = NEON_PX.w;
+  cv.height = NEON_PX.h;
+  const cx = NEON_PX.w / 2,
+    cy = NEON_PX.h / 2;
+  c.font = '600 84px "Arial Rounded MT Bold", "Varela Round", "Nunito", sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.lineJoin = c.lineCap = 'round';
+  if (glow) {
+    const haze = c.createRadialGradient(0, 0, 0, 0, 0, cx);
+    haze.addColorStop(0, 'rgba(255,95,162,0.22)');
+    haze.addColorStop(1, 'rgba(255,95,162,0)');
+    c.save();
+    c.translate(cx, cy);
+    c.scale(1, cy / cx);
+    c.fillStyle = haze;
+    c.fillRect(-cx, -cx, NEON_PX.w, NEON_PX.w);
+    c.restore();
+    c.shadowColor = '#ff5fa2';
+    c.strokeStyle = 'rgba(255,95,162,0.8)';
+    c.shadowBlur = 40;
+    c.lineWidth = 9;
+    c.strokeText('VERKSTAN', cx, cy + 2);
+    c.shadowBlur = 14;
+  }
+  c.lineWidth = 5; // thick enough to stay letters, not a pink smear, from across the yard
+  c.strokeStyle = '#ffe2f0';
+  c.strokeText('VERKSTAN', cx, cy + 2);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// the neon's pink on the ground: brightest at the wall, fading out into the yard and to the sides
+function neonSpillTexture() {
+  const cv = document.createElement('canvas'),
+    c = cv.getContext('2d')!;
+  cv.width = 128;
+  cv.height = 64;
+  const g = c.createRadialGradient(64, 0, 4, 64, 0, 64);
+  g.addColorStop(0, 'rgba(255,95,162,0.35)');
+  g.addColorStop(1, 'rgba(255,95,162,0)');
+  c.fillStyle = g;
+  c.fillRect(0, 0, 128, 64);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 // the gate's leaf, shut: sheets of steel between two rails, each on the ground under it
@@ -623,10 +823,32 @@ function container(w: number, d: number, colour: string): BoxPart[] {
   return parts;
 }
 
-// a workshop prop, standing on y = 0, its length along x
+// a workshop prop, standing on y = 0, its length along x. The oil drum and the stack of tyres are round, like the yard's tyre stacks
+function propGeo(p: WorkshopProp) {
+  const { w, h } = PROP_SIZE[p.kind],
+    r = w / 2;
+  if (p.kind === WorkshopPropKind.DRUM)
+    return mergeGeo([
+      [new THREE.CylinderGeometry(r, r, h, 16).translate(0, h / 2, 0), '#2d5a8c'], // a blue drum
+      [new THREE.CylinderGeometry(r + 0.01, r + 0.01, 0.08, 16).translate(0, h * 0.7, 0), '#1f3f63'], // its rolled band
+      [new THREE.CylinderGeometry(r * 0.45, r * 0.45, 0.02, 12).translate(0, h + 0.01, 0), '#1a1a1a'], // its lid, dark with grime
+    ]);
+  if (p.kind === WorkshopPropKind.STACK) {
+    // four tyres one on another, each with a lighter hub showing at the top and bottom
+    const tyre = new THREE.CylinderGeometry(r, r, 0.24, 14),
+      hub = new THREE.CylinderGeometry(r * 0.5, r * 0.5, 0.25, 12);
+    return mergeGeo(
+      [0, 1, 2, 3].flatMap(i => [
+        [tyre.clone().translate(0, 0.12 + i * 0.25, 0), TYRE] as [THREE.BufferGeometry, string],
+        [hub.clone().translate(0, 0.12 + i * 0.25, 0), '#4a4a4f'] as [THREE.BufferGeometry, string],
+      ]),
+    );
+  }
+  return boxGeo(propParts(p));
+}
 function propParts(p: WorkshopProp): BoxPart[] {
   const { w, d, h } = PROP_SIZE[p.kind];
-  if (p.kind === 'bench')
+  if (p.kind === WorkshopPropKind.BENCH)
     return [
       [w, 0.06, d, 0, h, 0, '#7a5a3a'],
       [w - 0.1, 0.04, d - 0.1, 0, 0.25, 0, '#5b4a3a'],
@@ -636,7 +858,7 @@ function propParts(p: WorkshopProp): BoxPart[] {
       [0.25, 0.18, 0.15, w / 2 - 0.4, h + 0.12, 0, '#2f4f7f'], // a vice
       [w, 0.9, 0.04, 0, h + 0.75, -d / 2 + 0.02, '#a8a090'], // the tool board on the wall
     ];
-  if (p.kind === 'shelf') {
+  if (p.kind === WorkshopPropKind.SHELF) {
     const parts: BoxPart[] = [];
     for (const sx of [-1, 1]) parts.push([0.06, h, d, sx * (w / 2 - 0.03), h / 2, 0, '#3a6ea5']);
     for (let y = 0.15; y < h; y += 0.5) {
@@ -645,7 +867,7 @@ function propParts(p: WorkshopProp): BoxPart[] {
     }
     return parts;
   }
-  if (p.kind === 'rack') {
+  if (p.kind === WorkshopPropKind.RACK) {
     const parts: BoxPart[] = [];
     for (const sx of [-1, 0, 1]) parts.push([0.06, h, d, (sx * (w - 0.06)) / 2, h / 2, 0, '#c8372d']);
     for (const y of [0.2, 1.1]) {
@@ -846,14 +1068,9 @@ function hallMeshes(heightAt: SkrotenMeshDeps['heightAt'], ws: Workshop, coarse:
   const floor = new THREE.Mesh(fl.geometry(), FLOOR_MAT);
   floor.receiveShadow = true;
 
-  // a VERKSTAN board on the front wall, over the garage door
-  const g = new THREE.Group(),
-    sign = board(Math.min(7, wide - 2), 1.1, 'VERKSTAN', null),
-    mid = (doorFrom + doorTo) / 2;
+  // the VERKSTAN sign over the garage door is the neon one (neonSign)
+  const g = new THREE.Group();
   g.add(m, floor);
-  sign.position.set(dw.x0 + dw.ux * mid + dw.nx * 0.3, top - 0.9, dw.z0 + dw.uz * mid + dw.nz * 0.3);
-  sign.rotation.y = Math.atan2(dw.nx, dw.nz); // its front, +z, faces out from the wall
-  g.add(sign);
   // the shade inside, its top just under the ceiling, its sides SHADE_INTO_WALL_M out from the walls' middle: inside their outer faces,
   // so the sun still lights those. Left out on a phone, where nothing here casts a shadow
   if (!coarse) {
