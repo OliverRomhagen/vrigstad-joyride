@@ -221,6 +221,14 @@ describe('drive', () => {
     expect(c.v).toBeGreaterThanOrEqual(c.T.max);
   });
 
+  it('still brakes hard to the off-road limit on grass', () => {
+    const { cars } = fleet();
+    const c = car('volvo', 300, 800, 0, CarMode.PLAYER);
+    c.v = c.T.max * 1.2;
+    driveFor(cars, c, 3, 1, 0, false); // the old 14 m/s² brake, not the road's fade
+    expect(c.v).toBeLessThanOrEqual(c.T.max * c.T.off * 1.01);
+  });
+
   it("goes faster with Plåt-Pelle's engine tune, up to the tuned top speed", () => {
     const { cars } = fleet();
     const tuned = car('volvo', 0, 800, 0, CarMode.PLAYER),
