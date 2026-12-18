@@ -1,6 +1,7 @@
 // Multiplayer prototype (lab: multiplayer, the design in #1457): what a connector gives the session. A transport
 // only moves messages between the players of one room; it knows nothing of the game. Connectors implement it:
-// tabs-transport.ts (the tabs of one browser) and loopback.ts (in memory, for tests) so far.
+// tabs-transport.ts (the tabs of one browser), webrtc-transport.ts (a friend by invite codes) and loopback.ts (in
+// memory, for tests) so far.
 
 /**
  * Joining by codes the players pass each other by hand, for a connector with no server to introduce them. One

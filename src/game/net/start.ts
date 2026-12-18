@@ -40,9 +40,9 @@ export interface MultiplayerDeps {
   modelOf: (c: Car) => string | null;
   /** whether this window already keeps a geometry for a car of this type in this paint */
   knownPaint: (type: string, color: string) => boolean;
-  /** makes a car nobody drives, as another player's looks, and adds it to the village */
   /** whether selling `c`, or the far-car prune taking it, parks a new car in its place */
   replaces: (c: Car) => boolean;
+  /** makes a car nobody drives, as another player's looks, and adds it to the village */
   addCar: (look: CarLook, x: number, z: number, h: number, replaceable: boolean) => Car;
   /** whether selling `c`, or the far-car prune taking it, parks a new car in its place from now on */
   setReplaceable: (c: Car, replaceable: boolean) => void;
