@@ -629,9 +629,9 @@ const BODY_NAMES: Partial<Record<AnyKind, string>> = {
   [BodyKind.KAPAREN]: 'Kaparen',
   // a knalle is a pedlar from Sjuhärad, round Borås; this one lives like a luffare, on a round of the village
   [BodyKind.KNALLEN]: 'Knallen',
-  // Knallen's old bandmate, who walks the round with him: a nod to Småland's rock king, with none of his face,
-  // tattoos or songs
-  [BodyKind.DRAGEN]: 'Drägen',
+  // Knallen's old bandmate, who walks the round with him. Dragen is what everyone calls him; nobody knows his real
+  // name, and Knallen won't tell. A nod to Småland's rock king, with none of his face, tattoos or songs
+  [BodyKind.DRAGEN]: 'Dragen',
 };
 
 // The jägare's jämthund: grey, pricked ears, the tail curled over its back, the hunting club's orange collar. Feet at
@@ -914,7 +914,7 @@ const KNALLEN_LEFT_ARM: BoxPart[] = [
   [0.1, 0.1, 0.11, 0.31, 0.77, 0.01, SKIN],
 ];
 
-// ---------- Drägen: Knallen's old bandmate, a draft ----------
+// ---------- Dragen: Knallen's old bandmate, a draft ----------
 // The guitarist of the sleaze band the two of them had in Borås in the 80s, who still walks the round with Knallen and
 // plays at the stops while Knallen sells: the music draws the crowd. A goblin of a man, 1.4 m: a big head with big ears
 // and a big nose, arms that reach his knees, pointed boots, and a guitar on his back taller than he is, which is the
@@ -956,7 +956,13 @@ const DRAGEN_GUITAR: BoxPart[] = [
   [0.16, 0.1, 0.081, 0.07, 0.64, -0.16, '#2b2c2e'], // its pickguard,
   [0.06, 0.6, 0.04, 0.03, 1.22, -0.16, '#6b4a30'], // the neck,
   [0.08, 0.14, 0.04, 0.03, 1.59, -0.16, BURGUNDY], // the headstock
-  ...[0, 1, 2, 3, 4].map((i): BoxPart => [0.07, 0.09, 0.012, 0.14 - i * 0.07, 0.98 - i * 0.08, 0.126, '#2b2c2e']),
+];
+const DRAGEN_STRAP: BoxPart[] = [0, 1, 2, 3, 4].map(
+  (i): BoxPart => [0.07, 0.09, 0.012, 0.14 - i * 0.07, 0.98 - i * 0.08, 0.126, '#2b2c2e'],
+);
+const DRAGEN_ARMS: BoxPart[] = [
+  ...mirrored([0.08, 0.48, 0.09, 0.2, 0.78, 0.04, DRAGEN_SHIRT]), // arms to his knees,
+  ...mirrored([0.09, 0.09, 0.09, 0.2, 0.5, 0.05, SKIN]),
 ];
 // the people who have moved into the game (src/game/cast/): their data is the game's, and the tables below leave them out
 const IN_GAME = {
@@ -1831,7 +1837,7 @@ const BODIES: Record<DraftKind, CastBody> = {
       ...KAPAREN_RIFLE,
     ],
   },
-  // Drägen, 1.4 m to his hair and 1.66 m to his guitar's headstock: a goblin beside Knallen, hunched a little forward.
+  // Dragen, 1.4 m to his hair and 1.66 m to his guitar's headstock: a goblin beside Knallen, hunched a little forward.
   [BodyKind.DRAGEN]: {
     hipY: 0.55,
     legX: 0.08,
@@ -1849,8 +1855,8 @@ const BODIES: Record<DraftKind, CastBody> = {
       [0.12, 0.1, 0.01, 0, 0.85, 0.121, '#7a7c80'], // its print, washed out
       [0.34, 0.1, 0.22, 0, 1.0, 0.04, DRAGEN_SHIRT],
       ...DRAGEN_GUITAR,
-      ...mirrored([0.08, 0.48, 0.09, 0.2, 0.78, 0.04, DRAGEN_SHIRT]), // arms to his knees,
-      ...mirrored([0.09, 0.09, 0.09, 0.2, 0.5, 0.05, SKIN]),
+      ...DRAGEN_STRAP,
+      ...DRAGEN_ARMS,
       [0.28, 0.06, 0.2, 0, 1.06, 0.06, BURGUNDY], // a scarf round his neck,
       [0.06, 0.18, 0.02, 0.07, 0.95, 0.17, BURGUNDY], // its end hanging
       [0.3, 0.3, 0.28, 0, 1.22, 0.05, SKIN], // the head, big for him,
@@ -2062,6 +2068,113 @@ export function knallenSelling(edges: Edges = Edges.BOX): { man: THREE.Group; st
     man = single(allParts(castParts(selling)), edges, selling.head);
   paintGrime((man.children[0] as THREE.Mesh).geometry, selling.grime, selling.id.length);
   return { man, stall: single(STALL) };
+}
+
+// ---------- Knallen and Dragen at cards ----------
+// An evening at a stop: the pack laid down on its side for a table with the rug over it for a cloth, the two sat on
+// either side of it at poker, the lamp lit between them, coffee from the kettle and the pot in kronor. Dragen has an
+// ace up his sleeve, its corner out of his cuff; Knallen's glass float is turned to the table, and he knows anyway.
+const CARD = '#f4f1e8',
+  PIP = '#b23a3a',
+  KRONA = '#c9b27a'; // the coins' brass, muted: gold is a legendary's
+// a hand of three cards held up before `x, y, z`, their faces to the holder
+const cardsHeld = (x: number, y: number, z: number): BoxPart[] =>
+  [0, 1, 2].map(
+    (k): BoxPart => [0.06, 0.09, 0.006, x + (k - 1) * 0.03, y + 0.07 + (k === 1 ? 0.01 : 0), z + k * 0.004, CARD],
+  );
+// Knallen's arms forward over the table, the cards in his left hand
+const KNALLEN_CARD_ARMS: BoxPart[] = [
+  ...mirrored([0.12, 0.26, 0.14, 0.31, 1.14, 0.02, OATMEAL]),
+  ...mirrored([0.11, 0.11, 0.3, 0.29, 1.02, 0.2, OATMEAL]),
+  ...mirrored([0.1, 0.1, 0.11, 0.24, 1.02, 0.38, SKIN]),
+  ...cardsHeld(0.24, 1.02, 0.42),
+];
+// Dragen's long arms bent to the table, the cards in his right hand and the ace up his left sleeve
+const DRAGEN_CARD_ARMS: BoxPart[] = [
+  ...mirrored([0.08, 0.24, 0.09, 0.2, 0.9, 0.04, DRAGEN_SHIRT]),
+  ...mirrored([0.08, 0.08, 0.3, 0.19, 0.8, 0.2, DRAGEN_SHIRT]),
+  ...mirrored([0.09, 0.09, 0.09, 0.17, 0.8, 0.36, SKIN]),
+  ...cardsHeld(-0.17, 0.8, 0.4),
+  [0.04, 0.06, 0.005, 0.2, 0.83, 0.3, CARD], // the ace, out of his cuff,
+  [0.015, 0.02, 0.006, 0.2, 0.835, 0.3, PIP],
+];
+/** `person` sat with their hips at `seatY`: the body lowered, `away` taken off and `arms` put on, the thighs forward
+ * and the shins down to the ground, in the trousers' and the boots' colours (`leg`'s first and second boxes). */
+function seated(person: CastPerson, seatY: number, away: readonly BoxPart[], arms: BoxPart[]): CastPerson {
+  const b = person.body,
+    dy = seatY - b.hipY,
+    [trousers, boot] = b.leg,
+    legs = mirrored(
+      [trousers[0], 0.18, 0.46, b.legX, seatY, 0.2, trousers[6]], // the thighs, forward,
+      [trousers[0], seatY, trousers[2], b.legX, seatY / 2, 0.42, trousers[6]], // the shins, down
+      [boot[0], boot[1], boot[2], b.legX, boot[1] / 2, 0.46, boot[6]], // the boots
+    );
+  return {
+    ...person,
+    head: lifted([person.head], 0, dy, 0)[0],
+    body: { ...b, leg: [], body: [...lifted([...b.body.filter(p => !away.includes(p)), ...arms], 0, dy, 0), ...legs] },
+  };
+}
+const drawn = (person: CastPerson, edges: Edges) => {
+  const g = single(allParts(castParts(person)), edges, person.head);
+  paintGrime((g.children[0] as THREE.Mesh).geometry, person.grime, person.id.length);
+  return g;
+};
+// the table between them along z, the seats either side along x, at the scene's middle
+const CARD_TABLE: BoxPart[] = [
+  [0.56, 0.42, 1.0, 0, 0.21, 0, OCHRE], // the bundle on its side,
+  ...[-0.25, 0.25].map((z): BoxPart => [0.58, 0.44, 0.04, 0, 0.21, z, KNALLE_TWINE]),
+  [0.7, 0.02, 1.1, 0, 0.43, 0, RAG_RUG], // the rug over it for a cloth,
+  ...[-0.4, 0.4].map((z): BoxPart => [0.71, 0.022, 0.06, 0, 0.431, z, OATMEAL]),
+  [0.06, 0.03, 0.09, 0, 0.455, 0.15, CARD], // the deck,
+  ...[-0.12, -0.04, 0.04].map((z): BoxPart => [0.06, 0.006, 0.09, 0.05, 0.443, z - 0.15, CARD]), // the cards turned up,
+  ...[-0.12, -0.04, 0.04].map((z): BoxPart => [0.02, 0.007, 0.03, 0.05, 0.444, z - 0.15, PIP]),
+  ...[0, 1, 2, 3].map((k): BoxPart => [0.05, 0.012, 0.05, -0.05, 0.446 + k * 0.012, 0.0, KRONA]), // the pot,
+  ...[0, 1].map((k): BoxPart => [0.05, 0.012, 0.05, 0.02, 0.446 + k * 0.012, 0.06, KRONA]),
+  [0.1, 0.05, 0.1, 0.1, 0.465, 0.42, KETTLE], // the lamp, lit,
+  [0.08, 0.12, 0.08, 0.1, 0.55, 0.42, '#f3d27a'],
+  [0.06, 0.04, 0.06, 0.1, 0.63, 0.42, KETTLE],
+  [0.16, 0.14, 0.16, -0.12, 0.51, -0.4, KETTLE], // the kettle of coffee,
+  [0.04, 0.04, 0.1, -0.12, 0.5, -0.29, KETTLE],
+  ...[-0.15, 0.15].map((x): BoxPart => [0.06, 0.07, 0.06, x, 0.475, -0.18, OATMEAL]), // two mugs
+  ...lifted(NEST, -0.2, 0.44, 0.85), // and the bullfinch, on the cloth's corner
+];
+/** Knallen and Dragen at cards, sat either side of the pack laid down for a table. */
+export function cardGame(edges: Edges = Edges.BOX): THREE.Group {
+  const knallen = personOf(BodyKind.KNALLEN),
+    dragen = personOf(BodyKind.DRAGEN),
+    k = drawn(
+      seated(
+        knallen,
+        0.34,
+        [
+          ...PACK_FRAME,
+          ...PACK_STRAPS,
+          ...PACK_RUG,
+          ...NEST_ON_RUG,
+          ...PACK_BELL,
+          ...PACK_GOODS,
+          ...KNALLEN_LEFT_ARM,
+          ...KNALLEN_AT_REST,
+        ],
+        KNALLEN_CARD_ARMS,
+      ),
+      edges,
+    ),
+    d = drawn(seated(dragen, 0.28, [...DRAGEN_GUITAR, ...DRAGEN_STRAP, ...DRAGEN_ARMS], DRAGEN_CARD_ARMS), edges),
+    props = single([
+      [0.34, 0.3, 0.3, -0.78, 0.15, 0, WOOD_DARK], // Knallen's crate,
+      [0.22, 0.26, 0.22, 0.72, 0.13, 0, WOOD], // Dragen's chopping block,
+      ...knallekapp(-1.05, 0, -0.3), // the staff stood by Knallen,
+      ...lifted(DRAGEN_GUITAR, 1.0, -0.42, -0.1), // the guitar stood by Dragen
+    ]);
+  k.position.set(-0.78, 0, 0);
+  k.rotation.y = Math.PI / 2; // facing +x, over the table
+  d.position.set(0.72, 0, 0);
+  d.rotation.y = -Math.PI / 2;
+  const g = new THREE.Group();
+  g.add(single(CARD_TABLE), props, k, d);
+  return g;
 }
 
 // ---------- faces ----------

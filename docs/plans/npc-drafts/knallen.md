@@ -77,11 +77,11 @@ station, Adibas, rolled socks and a maker's loose parts. The day's find stands o
 cloth turned back, in the gold leaf only a legendary has. His left hand is out over the goods, palm up. The workbench
 shows it at `preview.html?model=knallen-shop`.
 
-![Knallen's shop at a stop, Drägen beside him](knallen-shop.png)
+![Knallen's shop at a stop, Dragen beside him](knallen-shop.png)
 
-## Drägen, who walks with him
+## Dragen, who walks with him
 
-Knallen doesn't always walk alone. Drägen played guitar in the sleaze band the two of them had in Borås in the 80s, and
+Knallen doesn't always walk alone. Dragen played guitar in the sleaze band the two of them had in Borås in the 80s, and
 some days he walks the round too: he plays at the stops while Knallen sells, and the music draws the crowd (and is a
 third way to find them, after the bell and the whistle). The model is `BodyKind.DRAGEN`, at
 `preview.html?model=p:dragen`; not yet shown to the `art-director` agent.
@@ -91,11 +91,58 @@ third way to find them, after the bell and the whistle). The model is `BodyKind.
 - **Hair still dyed black,** long and stringy, with the grey growing through in streaks: he's stopped keeping up.
 - **His colour is burgundy,** the guitar's, and his scarf's. Nobody else wears it.
 - **The guitar** on his back is taller than he is, its headstock over his head.
+- **Nobody knows his real name.** Dragen is what everyone calls him, and has since Borås; ask Knallen and he says he
+  promised never to tell. Ask Dragen and he tells you a different one each time.
 - **The name** is a nod to Småland's rock king, and only the name: none of his face, tattoos or songs. Real people
   need the maintainers' go-ahead (AGENTS.md, Language and tone), so this one is theirs to agree to.
 
-![Drägen](dragen.png)
+![Dragen](dragen.png)
 ![From behind: the guitar taller than him](dragen-back.png)
+
+### At cards
+
+An evening at a stop, before Knallen turns in: the pack laid on its side for a table with the rug over it for a cloth,
+Knallen on a crate and Dragen on a chopping block, poker by the lamp, coffee from the kettle, the pot in kronor.
+Dragen has an ace up his sleeve, its corner out of his cuff. Knallen has turned his glass float to the table, and
+knows. The workbench shows it at `preview.html?model=knallen-cards`. Something to sit down to some day: a hand of
+poker with the two of them, for money, where reading Dragen is the game.
+
+![Knallen and Dragen at cards](knallen-cards.png)
+
+## Their kits: the wizard and the bard
+
+A proposal for the hero battle (`../hero-battle.md`) and for the open world, for the `game-designer` and
+`systems-designer` agents to shape. Neither of them heals: Freddie För Tusan heals with song and Pigga Pensionärer with
+coffee already, so these two hold a fight up instead. Knallen is the support who sees and tricks, Dragen the bard who
+sets the tempo.
+
+**Knallen, the klok gubbe:**
+
+- **The knallekäpp** (weapon): a melee knock that staggers. Tapped on the ground, the glass float glows and every
+  enemy within 20 m shows through walls to his team for 4 s: what he "just knows".
+- **The bell** (ability): he rings it and the cats come, from wherever they are, weaving round the enemies' feet: a
+  slow, in a circle, for a few seconds. Radagast's friendship with animals, in Vrigstad's own animals.
+- **Dagens fynd** (ability): he tosses a teammate something from the pack, and nobody knows what until it lands: a
+  shield, a burst of speed, a full clip, or now and then a kettle that does nothing at all.
+- **Bytet** (ultimate): he swaps an enemy's weapon for a knock-off from the pack for 6 s, and they fight with what
+  they're holding: a kettle, Adibas, a radio with one station.
+- **In the open world:** the float shows him the police nearby on the minimap for a moment, and the cats follow him.
+
+**Dragen, the bard:**
+
+- **The guitar** (weapon): power chords, short range, that knock back; its sound, not a bullet, so it goes round
+  corners.
+- **Riffet** (ability): while he plays, his team nearby move faster, to his tempo. Lúcio's speed, where Freddie is
+  Lúcio's heal.
+- **Rundgång** (ability): feedback, a howl from the amp in his head: enemies in a cone before him are silenced, their
+  abilities shut off for 2 s.
+- **Extranummer** (ultimate): an encore. A spotlight from nowhere, and everyone near, the villagers too, stops to
+  watch: enemies in the circle can't help turning to the stage, and in the open world the crowd blocks the road for
+  the police.
+- **In the open world:** busking at a stop earns kronor, more the bigger the crowd.
+
+Silence, slow, reveal and a shield are already in the hero battle's list of effects it needs; the swap and the stage
+would be new.
 
 ## The round
 
