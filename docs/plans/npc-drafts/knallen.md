@@ -69,6 +69,24 @@ no robe and no pointed hat, as the cap and the pack keep him a pedlar.
 
 ![Armed: the staff raised](knallen-armed.png)
 
+## Drägen, who walks with him
+
+Knallen doesn't always walk alone. Drägen played guitar in the sleaze band the two of them had in Borås in the 80s, and
+some days he walks the round too: he plays at the stops while Knallen sells, and the music draws the crowd (and is a
+third way to find them, after the bell and the whistle). The model is `BodyKind.DRAGEN`, at
+`preview.html?model=p:dragen`; not yet shown to the `art-director` agent.
+
+- **A goblin of a man,** 1.4 m: a big head with big ears and a big nose, arms that reach his knees, pointed boots and
+  a wide grin. Beside short, wide Knallen he's short and narrow, with a long guitar where Knallen has his pack.
+- **Hair still dyed black,** long and stringy, with the grey growing through in streaks: he's stopped keeping up.
+- **His colour is burgundy,** the guitar's, and his scarf's. Nobody else wears it.
+- **The guitar** on his back is taller than he is, its headstock over his head.
+- **The name** is a nod to Småland's rock king, and only the name: none of his face, tattoos or songs. Real people
+  need the maintainers' go-ahead (AGENTS.md, Language and tone), so this one is theirs to agree to.
+
+![Drägen](dragen.png)
+![From behind: the guitar taller than him](dragen-back.png)
+
 ## The round
 
 The part from Beetle that's worth taking: he's never in the same place at the same time, but he's never random
