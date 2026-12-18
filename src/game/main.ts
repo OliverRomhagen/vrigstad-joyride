@@ -189,6 +189,7 @@ import { HotPotato, POTATO_NAMES, registerPotatoTunables } from './hot-potato';
 import { PotatoPlayers } from './render/potato-players';
 import { CycleSetting, SunraysSetting, hourOf, makeClock, makePace, registerDayCommands, skyAt, START_H, stepClock } from './day-cycle';
 import { DebugView } from './debug-view';
+import { MODES } from './built-in-macros';
 import { Macros } from './macros';
 import { Daylight, type DaylightTargets } from './render/daylight';
 import { SunStreaks } from './render/sun-streaks';
@@ -803,7 +804,14 @@ places.registerCommands(commands, (x, z, name, h) => { leaveHouse(); const c = g
 // the page again with its parameters, don't run them a second time
 refuseSavesFromLinks(commands);   // a link can't change your saved settings or macros
 let linkLines = DEV ? new URLSearchParams(location.search).get('cmd') : null;
-function runLinkLines() { if (!linkLines) return; const lines = linkLines; linkLines = null;   // once, whatever Start does next
+// ?mode=hagabanan starts any player in a mode, a showcase macro (src/game/built-in-macros.ts, #1516), before ?cmd='s lines.
+// It stays in the address, so a reload or a copied link starts the same mode: a mode never loads the page itself
+const modeAsked = new URLSearchParams(location.search).get('mode')?.toLowerCase() ?? null;
+let mode = modeAsked && MODES.includes(modeAsked) ? modeAsked : null;
+if (modeAsked && !mode) console.warn(`?mode=${modeAsked} is no mode; the modes are ${MODES.join(', ')}`);
+function runLinkLines() {
+  if (mode) { const out = commands.execute('macro ' + mode, 'url'); if (!out.ok) console.warn(`?mode=${mode} stopped: ${out.text}`); mode = null; }
+  if (!linkLines) return; const lines = linkLines; linkLines = null;   // once, whatever Start does next
   history.replaceState(history.state, '', location.pathname + withParam(location.search, 'cmd', null) + location.hash);
   for (const run of commands.executeLines(lines, 'url')) if (!run.outcome.ok) console.warn(`?cmd= stopped at ${run.line}: ${run.outcome.text}`); }
 fleet.registerCommands(commands, CIVILIAN_CAR_TYPES, paintsByName([...CIVILIAN_CAR_TYPES.values()].flatMap(t => specFor(t).cols)), () => view.camYaw, c => carName(c), id => vehicleDefinition(id)?.name);   // car [model] [paint]
