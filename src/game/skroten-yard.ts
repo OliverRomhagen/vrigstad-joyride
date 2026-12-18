@@ -423,7 +423,7 @@ export const TRACTORS = [
   // two old tractors: a broken red one among the wrecks, leaning where its wheel came off, and a green one that still runs, for sale
   // at the workshop's end of the front row of cars, in line with them
   { u: -15, v: 42, turn: 0.4, colour: '#8a2f2a', broken: true },
-  { u: 13.9, v: 20, turn: Math.PI, colour: '#367c2b', broken: false }, // the type's only paint, so Plåt-Pelle offers no respray its baked-paint model can't show
+  { u: 13.9, v: 20, turn: Math.PI, colour: '#367c2b', broken: false }, // the paint the model comes in: the type's first
 ];
 
 /**

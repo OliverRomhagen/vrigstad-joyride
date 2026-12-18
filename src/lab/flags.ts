@@ -27,6 +27,11 @@ export const LAB_EXPERIMENTS = [
     cost: 'No download; about 0.1 ms a frame for the line of sight, 0.3 ms more for a held minigun, and a few hundred more quads once you have painted a street',
   },
   {
+    id: 'multiplayer',
+    name: 'Multiplayer',
+    cost: 'Nothing to download: shows the players of other tabs of this browser (?room= names the room), or with &net=webrtc a friend you swap invite codes with',
+  },
+  {
     id: 'grain',
     name: 'ISO 800 film grain',
     cost: 'A full-screen layer blended over the game and the HUD, its texture shifting 4 to 12 times a second',
