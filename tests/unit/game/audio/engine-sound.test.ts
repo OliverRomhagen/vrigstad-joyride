@@ -16,7 +16,7 @@ import {
   CHARGE_LET_OFF_THROTTLE,
   START,
 } from '#game/sim/sounds/revs';
-import { noMods } from '#game/sim/upgrades';
+import { accelOf, noMods } from '#game/sim/upgrades';
 import { type CarType, specFor } from '#game/sim/vehicle-spec';
 
 // a stub player: it starts what it is asked for unless told to refuse, and remembers what each voice was given
@@ -63,6 +63,8 @@ const car = (
     x?: number;
     z?: number;
     h?: number;
+    vh?: number;
+    mode?: CarMode;
     model?: string | null;
   } = {},
 ) => ({
@@ -461,6 +463,50 @@ describe('EngineSound', () => {
     engine.update(volvo, false);
     expect(last()[GAME_INPUT.REVS]).toBeCloseTo(before, 2); // only the cruise's wander, far under a spark's lift
     expect(last()[GAME_INPUT.OVERRUN]).toBeLessThan(1);
+  });
+
+  it('works harder up the slope than down it at a cruise, along the car’s line of travel', () => {
+    // the test ground rises to the east, one in ten: a heading of a quarter turn is east
+    const atCruise = (more: Parameters<typeof car>[1]) => {
+      const { player, clock, engine, start } = engineOf();
+      const volvo = car('volvo', { v: 15, thr: 1, ...more });
+      start(volvo);
+      for (let i = 0; i < 100; i++) {
+        clock.s += 0.05;
+        engine.update(volvo, false);
+      }
+      return loops(player.started)[0].shares.at(-1)?.[GAME_INPUT.THROTTLE] ?? 0;
+    };
+    const flat = atCruise({});
+    expect(atCruise({ vh: Math.PI / 2 })).toBeGreaterThan(flat + 0.2);
+    expect(atCruise({ vh: -Math.PI / 2 })).toBeLessThan(flat - 0.2);
+    // in reverse it travels against its heading: facing west, it backs up the slope
+    expect(atCruise({ v: -5, thr: -1, vh: -Math.PI / 2 })).toBeGreaterThan(
+      atCruise({ v: -5, thr: -1, vh: Math.PI / 2 }) + 0.4,
+    );
+    // traffic steers by its nose alone and leaves vh as it was: the slope is read along h
+    const trafficUp = atCruise({ mode: CarMode.AI, h: Math.PI / 2, vh: 0 });
+    expect(trafficUp).toBeGreaterThan(flat + 0.2);
+    expect(trafficUp).toBeGreaterThan(atCruise({ mode: CarMode.AI, h: -Math.PI / 2, vh: 0 }) + 0.4);
+  });
+
+  it('reads a gentle gain over a long gap between frames as gentle, not as a pull', () => {
+    const { player, clock, engine, start } = engineOf();
+    const volvo = car('volvo', { v: 15, thr: 1 });
+    start(volvo);
+    for (let i = 0; i < 100; i++) {
+      clock.s += 0.05;
+      engine.update(volvo, false);
+    }
+    const throttle = () => loops(player.started)[0].shares.at(-1)?.[GAME_INPUT.THROTTLE] ?? 0;
+    const cruise = throttle();
+    // a 0.5 s hitch (a GC pause, a tab coming back) over which the car gained speed at a twentieth of its pull
+    const gapS = 0.5;
+    volvo.v += accelOf(volvo) * 0.05 * gapS;
+    clock.s += gapS;
+    engine.update(volvo, false);
+    // a quarter of the way to a full pull, not all of it, as reading the gain over a tenth of a second gave
+    expect(throttle()).toBeLessThan(cruise + 0.2);
   });
 
   it('plays its model’s engine, and its type’s when it has no model', () => {

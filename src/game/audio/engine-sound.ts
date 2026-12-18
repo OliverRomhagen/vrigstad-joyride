@@ -227,10 +227,13 @@ export class EngineSound {
     driving.speedMs = running.v;
     driving.topMs = topSpeedOf(running);
     driving.damageShare = running.dmg / DMG_MAX;
+    const gap = this.lastS === null ? 0 : Math.max(0, now - this.lastS);
     // held to a few frames' worth: the clock runs on while the key waits, and the burnout's revs mustn't jump
-    const dt = this.lastS === null ? 0 : Math.min(MAX_DT_S, Math.max(0, now - this.lastS));
+    const dt = Math.min(MAX_DT_S, gap);
     this.lastS = now;
-    driving.throttle = Math.sign(running.thr) * this.loadOf(running, now, dt);
+    // the load takes the whole gap: it reads the acceleration from the speed gained over it, which a held dt would
+    // turn into a pull after a hitch (a GC pause, a tab coming back), and its own easing is exponential, so never jumps
+    driving.throttle = Math.sign(running.thr) * this.loadOf(running, now, gap);
     const shares = engineShares(this.gearbox, driving, this.shares);
     shares[GAME_INPUT.REVS] = Math.min(1, Math.max(0, shares[GAME_INPUT.REVS] + this.load.revsWander));
     this.burning(running, dt, shares);
