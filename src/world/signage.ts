@@ -25,6 +25,7 @@ import {
   WINDOW_SILL_M,
 } from '#world/buildings';
 import { BuildingKind, type Poi, PoiKind, PoiMatch, RoadClass, RoadUse, type WorldData } from '#world/data';
+import type { FurnitureInput } from '#world/furniture/placer';
 import type { Heightfield } from '#world/heightfield';
 import { segmentDistance, segmentParam } from '#world/polygon';
 import { hashInts } from '#world/random';
@@ -290,11 +291,7 @@ interface Facade {
  * street within STREET_REACH_M. Null when no wall does: a building too far from a street, or on a lane too small to count.
  * It doesn't look for buildings in between, so a shop set back behind another house can still get a board (#1370).
  */
-function streetFacade(
-  shape: BuildingShape,
-  data: Pick<WorldData, 'r'>,
-  roads: Pick<RoadNetwork, 'forEachSegmentNear' | 'lines'>,
-): Facade | null {
+function streetFacade(shape: BuildingShape, data: Pick<WorldData, 'r'>, roads: FurnitureInput['roads']): Facade | null {
   // the footprint's walls: the roof's ring (roofParts) splits a gabled house's end wall at the ridge
   const { outline: ring, winding } = shape;
   let best: (Facade & { score: number }) | null = null;
@@ -450,18 +447,22 @@ export function planSigns(data: WorldData, heightfield: Pick<Heightfield, 'heigh
  * takes one keeps its windows and its door.
  */
 export function planShopfronts(
-  data: WorldData,
+  data: Pick<WorldData, 'b' | 'r' | 'poi'>,
   heightfield: Pick<Heightfield, 'heightAt'>,
-  roads: RoadNetwork,
+  roads: FurnitureInput['roads'],
 ): Shopfront[] {
-  const shops = shopBuildings(data.poi ?? []),
+  const shops = [...shopBuildings(data.poi ?? [])].filter(bi => bi < data.b.length).sort((a, b) => a - b),
     fronts: Shopfront[] = [];
-  if (!shops.size) return fronts;
-  forEachBuilding(data, heightfield, (shape, bi) => {
-    if (!shops.has(bi) || !signable(shape)) return;
-    const facade = streetFacade(shape, data, roads),
-      front = facade && shopfrontOf(bi, shape, facade);
-    if (front) fronts.push(front);
-  });
+  forEachBuilding(
+    data,
+    heightfield,
+    (shape, bi) => {
+      if (!signable(shape)) return;
+      const facade = streetFacade(shape, data, roads),
+        front = facade && shopfrontOf(bi, shape, facade);
+      if (front) fronts.push(front);
+    },
+    shops,
+  );
   return fronts;
 }

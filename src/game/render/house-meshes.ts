@@ -114,8 +114,12 @@ export interface BuildingMeshOptions {
   roads?: RoadNetwork;
   /** A point inside each house that gets no front door, because the game draws its own: the safehouses' (render/places.ts). */
   noDoorAt?: readonly { x: number; z: number }[];
-  /** The shops' glazed fronts by their building's outline (render/shopfronts.ts): no front door or canopy on those buildings, and no window frames or light behind the glass. */
-  shopfronts?: ReadonlyMap<readonly number[], Shopfront>;
+  /**
+   * The shops' glazed fronts by their building's index (render/shopfronts.ts): no front door or canopy on those buildings,
+   * and no window frames or light behind the glass. Read at each draw, so a caller that refills it before an `update`
+   * moves a shop's front with its house.
+   */
+  shopfronts?: ReadonlyMap<number, Shopfront>;
 }
 
 const HOUSE_WALLS = ['#9c3a2c', '#9c3a2c', '#a8452f', '#e8e2d2', '#e8e2d2', '#d9b65a', '#cfc8b8', '#8d9a8f'],
@@ -404,6 +408,7 @@ function houseDrawing(
     frames: number[],
     lights: boolean,
     roll: number,
+    index: number,
   ) => {
     if (!trimmed(shape)) {
       if (boarded(shape)) untrimmedSeams(skins, shape);
@@ -425,10 +430,10 @@ function houseDrawing(
     // kept from where the house was first drawn (HouseMeshes); none on a safehouse, whose door the game draws itself
     // (render/places.ts)
     const door =
-      streetAt && !shopfronts?.has(b.p) && !noDoorAt.some(s => inPoly(b.p as number[], s.x, s.z))
+      streetAt && !shopfronts?.has(index) && !noDoorAt.some(s => inPoly(b.p as number[], s.x, s.z))
         ? frontDoor(shape, streetAt(b.p), roll)
         : null;
-    const shop = shopfronts?.get(b.p);
+    const shop = shopfronts?.get(index);
     const canopy = door && doorCanopy(shape, door); // over the door, from the same roll and fit check the shop signs ask
     for (let i = 0; i < m; i++) {
       const a = ring[i],
@@ -816,7 +821,7 @@ function houseDrawing(
     const shells = new PaintedBuildingShells({ b: buildings as Building[] }, heightfield, {
       material: shellMaterial,
       colours,
-      extra: (shape, emit, index) => details(shape, emit, skins, frames, lights, doorRollByIndex[index]),
+      extra: (shape, emit, index) => details(shape, emit, skins, frames, lights, doorRollByIndex[index], index),
       wallDrop,
       indices,
     }).meshes;
