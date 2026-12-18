@@ -202,7 +202,7 @@ export class BuildMode {
       'F picks the house in the middle of the screen, or click one. Drag it, or nudge with the arrows or WASD (Shift for 2 m). Add shows the new one under the pointer: click to put it down, Esc to stop. ' +
       (d.save
         ? 'Save writes the changes to the source files; Copy or Download gives the same lines to paste by hand.'
-        : 'Changes here last until the page reloads: saving them needs npm run dev.');
+        : 'What you build here lasts until the page reloads.');
     this.ui.kind.replaceChildren(
       ...Object.entries(KINDS).map(([value, k]) => new Option(k.label, value)),
       ...CATALOGUE_KINDS.map(value => new Option(FURNITURE_LABELS[value], value)),

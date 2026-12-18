@@ -36,7 +36,9 @@ In order of importance:
      - its code imported statically rather than with `import()` behind the check and a `.catch` that only warns, unless it must apply before the page draws;
      - no entry in `LAB_EXPERIMENTS` with a `cost`;
      - code of the experiment that runs, or changes the rules, outside a `lab.on` check;
-   - text or an NPC line that is mean or embarrassing about a real, identifiable person, whoever agreed to it.
+   - text or an NPC line that is mean or embarrassing about a real, identifiable person, whoever agreed to it;
+   - a `feat` PR that adds a place, a vehicle or a mechanic a player would want to try, with no mode for it (a built-in macro marked `showcase` in `src/game/built-in-macros.ts`) and no line in its description saying why there is none. Put it in the summary when no diff line fits;
+   - a mode (`showcase`) renamed or removed: release notes link to it by name.
    
    Text or an NPC line that names what looks like a real, identifiable person needs the maintainers' go-ahead, and only they know who is real. Ask about it in the summary instead of reporting a finding.
 4. **Missing tests:** a new gameplay rule with no unit test, or a major feature with no smoke step.

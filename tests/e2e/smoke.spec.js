@@ -1602,6 +1602,17 @@ test.describe('game with the pointer locked (faked)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('?mode=build opens build mode at Start for any player, with no Save', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    const errors = watchErrors(page);
+    await page.goto('/play/?mode=build'); // no ?dev: a mode is for every player (#1516)
+    await page.locator('#go').click();
+    await expect(page.locator('#build-panel')).toBeVisible();
+    await expect(page.locator('#bp-save')).toBeHidden(); // saving is for npm run dev only
+    await page.screenshot({ path: testInfo.outputPath('game-mode-build.png') });
+    expect(errors).toEqual([]);
+  });
+
   test('the kiosk menu frees the cursor, a click beside it keeps it free, and closing it locks again', async ({
     page,
   }) => {
