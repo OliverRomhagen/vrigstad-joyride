@@ -815,6 +815,27 @@ describe('the car command', () => {
     expect(log.colours.at(-1)).toBeUndefined();
   });
 
+  it("picks with its own stream, not the game's, and a different seed gives different models (#908)", () => {
+    const picks = (seed: number) => {
+      const f = fleet(undefined),
+        c = new Commands();
+      f.cars.registerCommands(
+        c,
+        new Map<string, CarType>([...MODELS, ['volvo240b', 'volvo'], ['volvo240c', 'volvo']]),
+        PAINTS,
+        () => 0,
+        x => x.T.name,
+        makeRnd(seed),
+      );
+      const before = f.rolls();
+      for (let k = 0; k < 12; k++) c.run('car');
+      expect(f.rolls()).toBe(before);
+      return f.log.models.join();
+    };
+    expect(picks(1)).toBe(picks(1));
+    expect(picks(1)).not.toBe(picks(2));
+  });
+
   it('paints the tractor like any car, now that its model has a paint part (#1065)', () => {
     const { log, c } = withCommand();
     expect(c.run('car traktor guldmetallic')).toBe(
