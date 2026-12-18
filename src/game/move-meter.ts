@@ -13,6 +13,7 @@ export class MoveMeter {
   private readonly bar: HTMLElement;
   private readonly fill: HTMLElement;
   private shown = -1;
+  private hidden = true;
 
   constructor(doc: Document, hearts: HTMLElement, label: string, colour: string) {
     if (!doc.getElementById(STYLE_ID)) {
@@ -34,14 +35,15 @@ export class MoveMeter {
     hearts.after(this.bar);
   }
 
-  /** Shows `share` of the meter full, 0 to 1. */
-  show(share: number) {
+  /** Shows `share` of the meter full, 0 to 1; `away` hides it whatever it holds, as while a character can't use it. */
+  show(share: number, away = false) {
+    const hidden = share >= 1 || away;
     // drawn as it moves, and once more as it fills: a meter that fills slowly ends a step short of full otherwise
-    if (Math.abs(share - this.shown) < STEP && (share < 1 || this.shown >= 1)) return;
+    if (hidden === this.hidden && Math.abs(share - this.shown) < STEP && (share < 1 || this.shown >= 1)) return;
     this.shown = share;
-    const full = share >= 1;
-    this.bar.classList.toggle('full', full);
-    this.bar.setAttribute('aria-hidden', String(full)); // a full meter is gone for a screen reader too
+    this.hidden = hidden;
+    this.bar.classList.toggle('full', hidden);
+    this.bar.setAttribute('aria-hidden', String(hidden)); // a hidden meter is gone for a screen reader too
     this.bar.setAttribute('aria-valuenow', String(Math.round(share * 100)));
     this.fill.style.transform = `scaleX(${share})`;
   }
