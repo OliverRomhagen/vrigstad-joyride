@@ -182,7 +182,7 @@ function frontDoors({ data, input }: Placer, fronts: readonly HouseFront[]) {
   const doors = new Map<readonly number[], FrontDoor>();
   forEachBuilding(data, input.heightfield, shape => {
     if (!hasHouseTrim(shape)) return;
-    const door = frontDoor(shape, streetOf(shape.building.p, shape.centre.x, shape.centre.z), doorRoll(shape));
+    const door = frontDoor(shape, streetOf(shape.building.p), doorRoll(shape));
     if (door) doors.set(shape.building.p, door);
   });
   return doors;

@@ -419,9 +419,7 @@ function houseDrawing(
     // kept from where the house was first drawn (HouseMeshes); none on a safehouse, whose door the game draws itself
     // (render/places.ts)
     const door =
-      streetAt && !noDoorAt.some(s => inPoly(b.p as number[], s.x, s.z))
-        ? frontDoor(shape, streetAt(b.p, shape.centre.x, shape.centre.z), roll)
-        : null;
+      streetAt && !noDoorAt.some(s => inPoly(b.p as number[], s.x, s.z)) ? frontDoor(shape, streetAt(b.p), roll) : null;
     const canopy = door && doorCanopy(shape, door); // over the door, from the same roll and fit check the shop signs ask
     for (let i = 0; i < m; i++) {
       const a = ring[i],
@@ -836,7 +834,7 @@ function houseDrawing(
 /** The options of `HouseMeshes`: those of `addBuildings`, but for who the builder's houses are, which `baseCount` says. */
 export interface HouseMeshOptions extends Omit<BuildingMeshOptions, 'addedKeys' | 'roads'> {
   /** The street point a house (by its outline) faces, so it gets a front door on the wall towards it; none without it. */
-  streetAt?(outline: readonly number[], x: number, z: number): PointXZ | null;
+  streetAt?(outline: readonly number[]): PointXZ | null;
   /** How many of the buildings are the data's: the ones after them were added in the builder, and take their colours from their keys. */
   baseCount: number;
 }

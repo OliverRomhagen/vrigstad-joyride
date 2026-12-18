@@ -101,7 +101,7 @@ describe('doorStreets', () => {
     const [front] = houseFronts(data, roads, () => true);
     expect(front.ri).toBe(0); // A: the mailbox and the bins
     expect(nearestStreetPoint(data, roads, 10, 14)).toMatchObject({ x: 22 }); // the old door lookup: B, round the side
-    const at = doorStreets(data, roads)(data.b[0].p, 10, 14);
+    const at = doorStreets(data, roads)(data.b[0].p);
     expect(at!.z).toBeCloseTo(0, 6);
     expect(at!.x).toBeCloseTo(front.alongM - 200, 6);
   });
@@ -109,13 +109,13 @@ describe('doorStreets', () => {
   it('follows a mapped driveway to where it meets the street, as the mailbox does', () => {
     const driveway: Road = { c: RoadClass.SERVICE, n: '', p: [16, 2.75, 16, 8], i: 3, s: RoadUse.DRIVEWAY };
     const { data, roads } = world([A, driveway]);
-    expect(doorStreets(data, roads)(data.b[0].p, 10, 14)!.x).toBeCloseTo(16, 6);
+    expect(doorStreets(data, roads)(data.b[0].p)!.x).toBeCloseTo(16, 6);
   });
 
   it('keeps a corner lot’s street for a copy of its outline, as the builder makes when it moves the house (#1343)', () => {
     const { data, roads } = world([A, B]);
-    const same = doorStreets(data, roads)(data.b[0].p, 10, 14),
-      moved = doorStreets(data, roads)([...data.b[0].p], 10, 14); // a new array: not the one houseFronts saw
+    const same = doorStreets(data, roads)(data.b[0].p),
+      moved = doorStreets(data, roads)([...data.b[0].p]); // a new array: not the one houseFronts saw
     expect(moved!.z).toBeCloseTo(0, 6); // street A, not B round the side
     expect(moved!.x).toBeCloseTo(same!.x, 6);
   });
@@ -123,7 +123,7 @@ describe('doorStreets', () => {
   it('gives a building the houses leave out the nearest street, as before', () => {
     const { data, roads } = world([A]);
     const small = [0, 8, 1, 8, 1, 9];
-    expect(doorStreets(data, roads)(small, 10, 14)).toEqual(nearestStreetPoint(data, roads, 2 / 3, 25 / 3));
+    expect(doorStreets(data, roads)(small)).toEqual(nearestStreetPoint(data, roads, 2 / 3, 25 / 3));
   });
 });
 

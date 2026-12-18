@@ -193,7 +193,7 @@ export function doorStreets(
 ) {
   const byOutline = new Map(fronts.map(f => [f.outline, f])),
     arcs = new Map<number, number[]>(); // each street's arc lengths, once
-  return (outline: readonly number[], _x: number, _z: number): Pt | null => {
+  return (outline: readonly number[]): Pt | null => {
     const f = byOutline.get(outline);
     // An outline that isn't one of `fronts`' (a building left out, or a house the builder moved, turned or added, whose
     // outline is a new array) is measured as houseFronts does, from the middle of its corners, not from the bounding
