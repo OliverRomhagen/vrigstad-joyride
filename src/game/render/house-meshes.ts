@@ -38,6 +38,7 @@ import { type EmitVertex, PaintedBuildingShells } from '#world/mesh/building-she
 import { pointInPolygon as inPoly, polygonArea, polygonBounds } from '#world/polygon';
 import { hash01 } from '#world/random';
 import type { RoadNetwork } from '#world/roads';
+import type { Shopfront } from '#world/signage';
 import { col } from '#world/three-legacy';
 import { HOUSE_SHELLS_MATERIAL } from './house-materials';
 import { INK_ANY_DISTANCE_FLAG, INK_COLOR, INK_FLAG, INK_NO_FEET_FLAG } from './ink-flag';
@@ -61,6 +62,8 @@ const BOARD_M = 0.2, // the width of a timber house's panel boards in the toon s
   BOARD_SEAM_ALPHA = 0.28;
 /** how far the plinth stands out from a house's wall (m) */
 export const PLINTH_OUT_M = 0.08;
+/** a wall counts as the shopfront's when its ends are this near its line (m) */
+const SHOP_WALL_TOL_M = 0.05;
 // front doors: a frame and a door standing just out from the wall (past the painted windows' skin, 0.04), on a stoop; the
 // safehouses' doors (render/places.ts) are drawn from the same numbers
 export const DOOR_FRAME_OUT_M = 0.045,
@@ -111,6 +114,12 @@ export interface BuildingMeshOptions {
   roads?: RoadNetwork;
   /** A point inside each house that gets no front door, because the game draws its own: the safehouses' (render/places.ts). */
   noDoorAt?: readonly { x: number; z: number }[];
+  /**
+   * The shops' glazed fronts by their building's index (render/shopfronts.ts): no front door or canopy on those buildings,
+   * and no window frames or light behind the glass. Read at each draw, so a caller that refills it before an `update`
+   * moves a shop's front with its house.
+   */
+  shopfronts?: ReadonlyMap<number, Shopfront>;
 }
 
 const HOUSE_WALLS = ['#9c3a2c', '#9c3a2c', '#a8452f', '#e8e2d2', '#e8e2d2', '#d9b65a', '#cfc8b8', '#8d9a8f'],
@@ -163,6 +172,7 @@ function houseDrawing(
     windowSpill,
     streetAt,
     noDoorAt = [],
+    shopfronts,
   }: Omit<HouseMeshOptions, 'rnd' | 'pick' | 'baseCount'>,
 ) {
   const isSkipped = (p: readonly number[]) => skip.some(s => inPoly(p as number[], s.x, s.z));
@@ -398,6 +408,7 @@ function houseDrawing(
     frames: number[],
     lights: boolean,
     roll: number,
+    index: number,
   ) => {
     if (!trimmed(shape)) {
       if (boarded(shape)) untrimmedSeams(skins, shape);
@@ -419,7 +430,10 @@ function houseDrawing(
     // kept from where the house was first drawn (HouseMeshes); none on a safehouse, whose door the game draws itself
     // (render/places.ts)
     const door =
-      streetAt && !noDoorAt.some(s => inPoly(b.p as number[], s.x, s.z)) ? frontDoor(shape, streetAt(b.p), roll) : null;
+      streetAt && !shopfronts?.has(index) && !noDoorAt.some(s => inPoly(b.p as number[], s.x, s.z))
+        ? frontDoor(shape, streetAt(b.p), roll)
+        : null;
+    const shop = shopfronts?.get(index);
     const canopy = door && doorCanopy(shape, door); // over the door, from the same roll and fit check the shop signs ask
     for (let i = 0; i < m; i++) {
       const a = ring[i],
@@ -448,6 +462,21 @@ function houseDrawing(
         // whether that line still runs from a's end to d's: on a wall shorter than what its mitres at inside corners
         // take off it, its ends swap places
         forwards = (k: number) => len + mitre(prev, 1, k) + mitre(next, -1, k) > 0;
+      // the shopfront's glass is over this wall's ground-floor windows: their frames, panes and light would show through
+      // it. Only a wall within the shopfront's own stretch: another on the same line, such as one that runs on past its
+      // end, keeps its windows
+      const behindGlass =
+        !!shop &&
+        [a, d].every(p => {
+          const rx = p.x - shop.ax,
+            rz = p.z - shop.az,
+            along = rx * shop.ux + rz * shop.uz;
+          return (
+            Math.abs(rx * shop.nx + rz * shop.nz) < SHOP_WALL_TOL_M &&
+            along > -SHOP_WALL_TOL_M &&
+            along < shop.len + SHOP_WALL_TOL_M
+          );
+        });
       const run = windowRun(len, area > TIMBER_MAX_M2); // whole windows only, off the corners: the tile stretches a little to fit
       if (run) {
         const nwin = run.count;
@@ -474,6 +503,7 @@ function houseDrawing(
                 windowIndex = windowNo++, // one number for the pane and its cone, so they roll alike
                 house = shape.centre,
                 glassW = ((WINDOW_W_M - 2 * GLASS_INSET_M) * tw) / WIN_W;
+              if (behindGlass && r === 0) continue;
               // a cone of its light on the ground outside it for a ground-floor window
               if (r === 0) spill?.add(a.x + ux * along, a.z + uz * along, ox, oz, ux, uz, glassW, house, windowIndex);
               // a pane over the glass of each window, lit or not as the house's hash rolls it (the pane is 7 cm out, in the glass's plane; polygonOffset keeps it on top)
@@ -803,7 +833,7 @@ function houseDrawing(
     const shells = new PaintedBuildingShells({ b: buildings as Building[] }, heightfield, {
       material: shellMaterial,
       colours,
-      extra: (shape, emit, index) => details(shape, emit, skins, frames, lights, doorRollByIndex[index]),
+      extra: (shape, emit, index) => details(shape, emit, skins, frames, lights, doorRollByIndex[index], index),
       wallDrop,
       indices,
     }).meshes;
