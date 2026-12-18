@@ -538,6 +538,36 @@ describe('brake lights (#304)', () => {
   });
 });
 
+describe('traffic throttle (#1181)', () => {
+  const trafficCar = () => {
+    const { cars } = fleet();
+    const c = Object.assign(car('volvo', 0, 500, 0, 'ai'), { ri: 0, a: 0, dir: 1, t: 400, first: true }) as TrafficCar;
+    cars.add(c);
+    return { cars, c };
+  };
+
+  it('is down pulling away and light while cruising', () => {
+    const { cars, c } = trafficCar();
+    cars.updateTraffic(c, DT);
+    expect(c.thr).toBe(1); // pulling away at full traffic acceleration
+    for (let t = 0; t < 6; t += DT) cars.updateTraffic(c, DT); // up to the limit and holding it
+    expect(c.v).toBeGreaterThan(10);
+    expect(c.thr).toBe(0.3); // TRAFFIC_CRUISE_THROTTLE: a light load, not a lifted foot
+  });
+
+  it('is up braking for a parked car and standing behind it', () => {
+    const { cars, c } = trafficCar();
+    for (let t = 0; t < 3; t += DT) cars.updateTraffic(c, DT);
+    cars.add(car('saab', c.x + Math.sin(c.h) * 10, c.z - Math.cos(c.h) * 10, c.h, 'parked')); // inside LOOK_CAR_M
+    cars.updateTraffic(c, DT);
+    expect(c.brk).toBe(true);
+    expect(c.thr).toBe(0); // braking
+    for (let t = 0; t < 2; t += DT) cars.updateTraffic(c, DT);
+    expect(c.v).toBe(0);
+    expect(c.thr).toBe(0); // standing
+  });
+});
+
 describe('traffic', () => {
   it('turns back at the end of a road', () => {
     const { cars } = fleet();
