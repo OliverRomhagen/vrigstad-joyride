@@ -98,6 +98,9 @@ const SHAPES: Record<TreeArchetype | 'shrubs', Shape> = {
   },
 };
 
+/** A tree's trunk radius at its foot at scale 1, as its models draw it (m): what the tree-trunks lab collides with. */
+export const trunkFootRadiusM = (archetype: TreeArchetype) => SHAPES[archetype].trunkR;
+
 /** how far a near lobe's surface is pushed in or out, as a share of its radius */
 const BUMP = 0.22;
 /** how much a crown's normals lean towards pointing out of the whole crown rather than their own lobe */
