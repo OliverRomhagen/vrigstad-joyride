@@ -797,9 +797,8 @@ const pause = new PauseMenu({ root: $('pause'), resumeEl: $('resume'), tabsEl: $
 // Play: where you are and how you stand in its header line, this run's counts, and where you can go
 pause.addTab({ id: MenuTab.PLAY, title: 'Play', icon: PlayIcon,
   subtitle: () => [hud.street, hud.clockLabel, wanted.stars ? `Wanted, ${wanted.stars} ${wanted.stars === 1 ? 'star' : 'stars'}` : 'Not wanted'].join(' · '),
-  mount: el => { mount(PlayPanel, { target: el, props: { tabs: pause.tabs, counts: playCounts, hasPets: () => !!colony.owned,
-    backToTorget: () => { pause.resume(); actions.backToTorget(); },
-    openPets: coarse ? () => { pause.resume(); $('pets').click(); } : null } }); } });   // on touch the Pets plate folds into Play (index.html hides it there)
+  mount: el => { mount(PlayPanel, { target: el, props: { tabs: pause.tabs, counts: playCounts,
+    backToTorget: () => { pause.resume(); actions.backToTorget(); } } }); } });
 pause.addTab({ id: MenuTab.SETTINGS, title: 'Settings', icon: SettingsIcon, mount: el => { mount(SettingsPanel, { target: el, props: { settings, reload: () => location.reload() } }); } });
 // Help: the intro card's controls, the one list of them; #1472 reads them from the input in use and links to the wiki
 pause.addTab({ id: MenuTab.HELP, title: 'Help', icon: CircleQuestionMark, mount: el => { el.append($('card').querySelector('dl')!.cloneNode(true)); } });

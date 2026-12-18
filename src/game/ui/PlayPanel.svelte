@@ -6,7 +6,6 @@ import Car from '@lucide/svelte/icons/car';
 import ChevronRight from '@lucide/svelte/icons/chevron-right';
 import Fish from '@lucide/svelte/icons/fish';
 import House from '@lucide/svelte/icons/house';
-import PawPrint from '@lucide/svelte/icons/paw-print';
 import Ticket from '@lucide/svelte/icons/ticket';
 import { fmtKr } from '#game/economy';
 import type { MenuTabs, PlayCounts } from '#game/menu-tabs.svelte';
@@ -14,17 +13,11 @@ import type { MenuTabs, PlayCounts } from '#game/menu-tabs.svelte';
 const {
   tabs,
   counts,
-  hasPets,
   backToTorget,
-  openPets,
 }: {
   tabs: Pick<MenuTabs, 'opens'>;
   counts: PlayCounts;
-  /** called with how many times the menu has opened, so it's asked again on each: whether you have a pet to call */
-  hasPets: (opens: number) => boolean;
   backToTorget: () => void;
-  /** null where the Pets plate stays on the HUD, as on a keyboard */
-  openPets: (() => void) | null;
 } = $props();
 </script>
 
@@ -61,11 +54,6 @@ const {
         <House aria-hidden="true" /><span>Back to Torget</span>
         <ChevronRight class="go" aria-hidden="true" />
       </button>
-      {#if openPets && hasPets(tabs.opens)}
-        <button type="button" onclick={openPets}>
-          <PawPrint aria-hidden="true" /><span>Your pets</span><ChevronRight class="go" aria-hidden="true" />
-        </button>
-      {/if}
     </div>
   </section>
 {/if}
