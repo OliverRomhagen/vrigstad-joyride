@@ -325,7 +325,7 @@ export const lampGeo = (t: CarType, end: 1 | -1) => {
 };
 export const geoCache: Record<string, THREE.BufferGeometry> = {};
 // the geometry under `key`, made the first time it is asked for
-const cached = (key: string, make: () => THREE.BufferGeometry) => {
+export const cached = (key: string, make: () => THREE.BufferGeometry) => {
   geoCache[key] ||= make();
   return geoCache[key];
 };

@@ -40,17 +40,17 @@ describe('a drafted person as a mesh', () => {
     expect(castMesh(kioskKeeper(), { castShadow: false }).castShadow).toBe(false);
   });
 
-  it('wears the same grime every time it is built', () => {
-    // painted twice by hand: castMesh would hand back its cached geometry both times
+  it('wears the same grime every time it is built, and keeps that', () => {
+    // painted by hand as well: castMesh hands back its cached geometry every time
     const keeper = kioskKeeper(),
       painted = () => {
         const geo = boxGeo(allParts(castParts(keeper)));
         paintGrime(geo, keeper.grime, keeper.id.length);
         return geo.attributes.color.array;
       },
-      a = painted(),
-      b = painted();
-    expect(Array.from(a)).toEqual(Array.from(b));
+      a = painted();
+    expect(Array.from(painted())).toEqual(Array.from(a));
+    expect(Array.from(castMesh(keeper).geometry.attributes.color.array)).toEqual(Array.from(a));
   });
 
   it('leaves the skin clean and shades the cloth', () => {
