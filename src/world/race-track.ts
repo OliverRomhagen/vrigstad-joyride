@@ -343,3 +343,22 @@ export class RaceTrackIndex {
     return this.nearest(x, z, APRON_REACH_M) === null ? null : this.heightAt(x, z);
   }
 }
+
+/** How far past the gate a start spot stands (m), so a bike put there is on the dirt, clear of the gate's edge */
+const START_SPOT_M = 6;
+
+/**
+ * Where a rider waits to start: on the start straight, `START_SPOT_M` past the gate (or at its end, if shorter), heading
+ * down it as the game's headings run (a car with heading h points at (sin h, -cos h)). Null without a start straight.
+ */
+export function startSpot(track: RaceTrack): { x: number; z: number; h: number } | null {
+  const s = track.start;
+  if (!s || s.length < 4) return null;
+  let i = 1, // the samples are 1 to 2 m apart, so walk the straight to the spot rather than count samples
+    run = Math.hypot(s[2] - s[0], s[3] - s[1]);
+  while (run < START_SPOT_M && 2 * i + 3 < s.length) {
+    run += Math.hypot(s[2 * i + 2] - s[2 * i], s[2 * i + 3] - s[2 * i + 1]);
+    i++;
+  }
+  return { x: s[2 * i], z: s[2 * i + 1], h: Math.atan2(s[2 * i] - s[2 * i - 2], -(s[2 * i + 1] - s[2 * i - 1])) };
+}

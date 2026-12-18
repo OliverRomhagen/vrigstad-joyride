@@ -28,7 +28,7 @@ export const MACRO_REFUSAL = {
 
 const STORE_KEY = 'joyride.macros';
 /** The macro command's own words, which no macro can be called. */
-const SUBCOMMAND = { ADD: 'add', LIST: 'list', REMOVE: 'remove' } as const;
+export const SUBCOMMAND = { ADD: 'add', LIST: 'list', REMOVE: 'remove' } as const;
 const SUBCOMMANDS: readonly string[] = Object.values(SUBCOMMAND);
 
 /** The macros you saved and the built-in ones, and the `macro` command that adds, lists, removes and runs them. */
