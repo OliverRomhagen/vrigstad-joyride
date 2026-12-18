@@ -11,6 +11,8 @@ export type RouteMode = (typeof RouteMode)[keyof typeof RouteMode];
 export interface RoadGraph {
   readonly pos: readonly Point[];
   readonly adj: readonly (readonly { to: number; w: number }[])[];
+  /** Every road piece between two nodes, so a spot can snap to the road beside it, not only to a vertex. */
+  readonly segs: readonly { a: number; b: number }[];
 }
 
 /** The graph of `lines` for one way of travelling. Vertices at the same spot (junctions) are one node. */
@@ -18,6 +20,7 @@ export function buildRoadGraph(lines: readonly RoadLine[], mode: RouteMode): Roa
   const index = new Map<string, number>();
   const pos: Point[] = [];
   const adj: { to: number; w: number }[][] = [];
+  const segs: { a: number; b: number }[] = [];
   const node = (p: Point): number => {
     const k = nodeKey(p);
     let i = index.get(k);
@@ -36,57 +39,106 @@ export function buildRoadGraph(lines: readonly RoadLine[], mode: RouteMode): Roa
       const a = node(r.p[i - 1]),
         b = node(r.p[i]);
       if (a === b) continue;
+      segs.push({ a, b });
       const w = Math.hypot(pos[b][0] - pos[a][0], pos[b][1] - pos[a][1]);
       // a one-way road runs in the order its vertices are listed; walkers ignore it
       if (mode === RouteMode.WALK || r.ow !== OneWay.BACKWARD) adj[a].push({ to: b, w });
       if (mode === RouteMode.WALK || r.ow !== OneWay.FORWARD) adj[b].push({ to: a, w });
     }
   }
-  return { pos, adj };
+  return { pos, adj, segs };
 }
 
-/** The node nearest `p` (straight line), or -1 when the graph is empty. */
-function nearestNode(g: RoadGraph, p: Point): number {
-  let best = -1,
-    bd = Infinity;
-  for (let i = 0; i < g.pos.length; i++) {
-    const d = Math.hypot(g.pos[i][0] - p[0], g.pos[i][1] - p[1]);
-    if (d < bd) {
-      bd = d;
-      best = i;
-    }
-  }
-  return best;
+/** Pieces this much (m) farther than the nearest count as just as near. */
+const SNAP_TIE_M = 0.01;
+
+/** A spot this close (m) to a road vertex is on it. */
+const ON_NODE_M = 0.01;
+
+/** A way onto or off the roads at a spot: a node of the road piece beside it, and the metres to it along that piece. */
+interface Access {
+  node: number;
+  cost: number;
 }
 
 /**
- * The shortest way along the roads from `from` to `to`, as the road vertices in order, starting at the node nearest `from`
- * and ending at the node nearest `to`. Null when no road connects them. Dijkstra over the junction graph.
+ * The nodes at the two ends of the road piece nearest `p`, with the metres along the piece to each. `entering` is for a
+ * start (the piece must run from the spot towards the node), else for an end (from the node towards the spot), so a
+ * one-way piece is only used the way it runs. Empty when the graph has no pieces.
+ */
+function accessAt(g: RoadGraph, p: Point, entering: boolean): Access[] {
+  const near: { a: number; b: number; t: number; d: number }[] = [];
+  let bd = Infinity;
+  for (const s of g.segs) {
+    const [ax, az] = g.pos[s.a],
+      dx = g.pos[s.b][0] - ax,
+      dz = g.pos[s.b][1] - az,
+      t = Math.max(0, Math.min(1, ((p[0] - ax) * dx + (p[1] - az) * dz) / (dx * dx + dz * dz))),
+      d = Math.hypot(p[0] - ax - dx * t, p[1] - az - dz * t);
+    near.push({ a: s.a, b: s.b, t, d });
+    bd = Math.min(bd, d);
+  }
+  const out: Access[] = [];
+  // every piece as near as the nearest, so a spot at a junction gets all the ways out of it
+  for (const { a, b, t, d } of near) {
+    if (d > bd + SNAP_TIE_M) continue;
+    const len = Math.hypot(g.pos[b][0] - g.pos[a][0], g.pos[b][1] - g.pos[a][1]),
+      runs = (from: number, to: number) => g.adj[from].some(e => e.to === to);
+    // from the spot towards a: the piece runs b to a; from a towards the spot: it runs a to b
+    // a spot on the node itself needs no way along the piece
+    const ca = t * len,
+      cb = (1 - t) * len;
+    if (ca < ON_NODE_M || (entering ? runs(b, a) : runs(a, b))) out.push({ node: a, cost: ca });
+    if (cb < ON_NODE_M || (entering ? runs(a, b) : runs(b, a))) out.push({ node: b, cost: cb });
+  }
+  return out;
+}
+
+/**
+ * The shortest way along the roads from `from` to `to`, as the road vertices in order. It starts at an end of the road piece
+ * nearest `from` and ends at an end of the one nearest `to`, whichever makes the way shorter, so from the middle of a long road
+ * it doesn't lead back to a vertex behind you. Null when no road connects them. Dijkstra over the junction graph.
  */
 export function planRoute(g: RoadGraph, from: Point, to: Point): Point[] | null {
-  const s = nearestNode(g, from),
-    t = nearestNode(g, to);
-  if (s < 0) return null;
+  const starts = accessAt(g, from, true),
+    ends = accessAt(g, to, false);
+  if (!starts.length || !ends.length) return null;
   const n = g.pos.length,
     dist = new Float64Array(n).fill(Infinity),
     prev = new Int32Array(n).fill(-1),
     heap: [number, number][] = [];
-  dist[s] = 0;
-  heap.push([0, s]);
+  const seeded = new Uint8Array(n);
+  for (const s of starts) {
+    dist[s.node] = Math.min(dist[s.node], s.cost);
+    seeded[s.node] = 1;
+    pushHeap(heap, [s.cost, s.node]);
+  }
   while (heap.length) {
     const [d, u] = popMin(heap);
     if (d > dist[u]) continue;
-    if (u === t) break;
     for (const e of g.adj[u]) {
       const nd = d + e.w;
-      if (nd < dist[e.to]) {
-        dist[e.to] = nd;
+      // a tie with a start's own cost goes to the way through the node nearer the spot, so the route keeps its first vertex
+      if (nd < dist[e.to] || (seeded[e.to] && prev[e.to] === -1 && nd <= dist[e.to] + 1e-9)) {
+        dist[e.to] = Math.min(nd, dist[e.to]);
         prev[e.to] = u;
         pushHeap(heap, [nd, e.to]);
       }
     }
   }
-  if (dist[t] === Infinity) return null;
+  // the shortest way; on a tie, the end nearest the spot, so a waypoint on a vertex ends on it
+  let t = -1,
+    total = Infinity,
+    tail = Infinity;
+  for (const e of ends) {
+    const sum = dist[e.node] + e.cost;
+    if (sum < total - 1e-9 || (sum < total + 1e-9 && e.cost < tail)) {
+      total = Math.min(sum, total);
+      tail = e.cost;
+      t = e.node;
+    }
+  }
+  if (t < 0) return null;
   const path: Point[] = [];
   for (let v = t; v !== -1; v = prev[v]) path.push(g.pos[v]);
   return path.reverse();
