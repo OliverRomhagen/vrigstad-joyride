@@ -6,14 +6,14 @@ import type { RenderedCar } from '#game/render/car-meshes';
 describe('car-damage', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('imports without a DOM: the crack and smoke textures are drawn when a CarDamageFx is made, not at import', async () => {
+  it('imports without a DOM: the crack textures are drawn when a CarDamageFx is made, not at import', async () => {
     expect(typeof document).toBe('undefined');
     const { CarDamageFx } = await import('#game/render/car-damage');
     expect(CarDamageFx).toBeTypeOf('function');
   });
 
   it("looks for a loaded model's glass once, and not every frame when it has none, as the tractor's", async () => {
-    // the crack and smoke textures draw on a canvas whose 2D context draws nothing
+    // the crack textures draw on a canvas whose 2D context draws nothing
     const ctx = new Proxy({}, { get: () => () => ({ addColorStop: () => {} }) });
     vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
     const { CarDamageFx } = await import('#game/render/car-damage');
@@ -47,6 +47,7 @@ describe('car-damage', () => {
       vehicleVisuals: { loaded: () => true } as never,
       rnd: () => 0.5,
       cars: [tractor as unknown as RenderedCar],
+      puffs: { emit: () => {} },
       showsMended: () => false,
     });
     for (let i = 0; i < 5; i++) fx.updateSmoke(1 / 60, { x: 1000, z: 1000 });

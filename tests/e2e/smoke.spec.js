@@ -31,7 +31,6 @@ const keysNow = (page, events) =>
     for (const [type, code] of events) document.body.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
   }, events);
 
-// From Start, walks to the parked car next to Torget (the Volvo 240, or the model `?vehicle=` picks) and gets in.
 // Starts the game standing on the motocross bike parked by Torget (#299) and gets on it with E. The bike parks on the
 // first spot by Torget clear of every car, so this asks where, then starts there.
 async function getOnBike(page) {
@@ -48,6 +47,7 @@ async function getOnBike(page) {
   await expect.poll(async () => (await state(page)).car).toBe('crosser');
 }
 
+// From Start, walks to the parked car next to Torget (the Volvo 240, or the model `?vehicle=` picks) and gets in.
 async function getInParkedCar(page, name = 'Volvo 240') {
   // With the camera as Start leaves it, the parked Volvo is about 7 m to the player's right.
   // Release D as soon as any car is in reach, so a slow runner can't walk past it between polls.
@@ -1002,7 +1002,7 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('KeyE');
     await expect(page.locator('#kmenu')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('game-kiosk-menu.png') });
-    await page.keyboard.press('Digit2');
+    await page.keyboard.press('Digit3');
     await expect(page.locator('#kmenu')).toBeHidden();
     await expect(page.locator('#treats')).toHaveText('Cat treats: 3');
     expect(await state(page)).toMatchObject({ treats: 3, kr: 195 });
@@ -1016,7 +1016,7 @@ test.describe('game (index.html)', () => {
 
     await page.keyboard.press('KeyE'); // food: at full health the kiosk won't sell it, and health stays full
     await expect(page.locator('#kmenu')).toBeVisible();
-    await page.keyboard.press('Digit3');
+    await page.keyboard.press('Digit4');
     await expect(page.locator('#kmenu')).toBeHidden();
     await expect(page.locator('#toast')).toContainText('mätt');
     expect(await state(page)).toMatchObject({ hp: 100, kr: 195 }); // and it costs nothing
