@@ -29,8 +29,6 @@ import { type CarType, specFor, type VehicleSpec } from './sim/vehicle-spec';
 
 const WIDEST_ROAD_M = Math.max(...Object.values(ROAD_W)); // the widest road's width (m)
 
-/** The car command's refusals, by the name code matches on. */
-
 // Drifting (player only): brake plus steering at speed breaks the rear loose. The car keeps sliding along its line of
 // travel (c.vh) while the nose (c.h) swings into the turn. Holding a slide charges a mini-turbo, fired when the brake is let go.
 const CAR_BY_YOU_M = 3.5, // the car command parks this far to your side
