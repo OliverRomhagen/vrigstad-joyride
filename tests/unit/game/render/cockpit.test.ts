@@ -8,7 +8,7 @@ import { ZOOM_MAX, ZOOM_MIN } from '#game/render/camera-rig';
 import type { RenderedCar } from '#game/render/car-meshes';
 import { Cockpit, type CockpitDeps, needleAngle } from '#game/render/cockpit';
 import { DECAL_NODE } from '#game/render/paint-decals';
-import { BODY_NODE, STAND_IN_FLAG } from '#game/render/vehicle-registry';
+import { BODY_NODE, STAND_IN_FLAG, UNPAINTED_NODE } from '#game/render/vehicle-registry';
 
 let template: THREE.Group;
 beforeAll(async () => {
@@ -349,6 +349,20 @@ describe('Cockpit (the driver’s view)', () => {
     expect(own).not.toBe(paint);
     expect(own.onBeforeCompile).toBe(patch); // Material.copy alone would drop it
     expect(own.customProgramCacheKey).toBe(key);
+  });
+
+  it('clips the part of the body its paint leaves alone too: the tractor’s cab frame and glass', () => {
+    const { car, body } = volvo();
+    const own = new THREE.MeshBasicMaterial(),
+      unpainted = Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(), own), { name: UNPAINTED_NODE });
+    body.add(unpainted);
+    const { k } = cockpit(car);
+    k.toggle();
+    k.update();
+    expect((unpainted.material as THREE.Material).clippingPlanes).toHaveLength(3);
+    k.toggle();
+    k.update();
+    expect(unpainted.material).toBe(own);
   });
 
   it('clips a decal with the body it is painted on, and puts its material back when you leave', () => {
