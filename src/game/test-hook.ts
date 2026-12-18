@@ -15,6 +15,7 @@ import { type Car, CarMode } from './cars';
 import { treatsOf } from './cats';
 import type { Emoting } from './emotes';
 import type { Health } from './health';
+import type { MenuTab } from './menu-tab';
 import type { PlayerState } from './player';
 import type { RapierLabState } from './rapier-lab';
 import type { BikeRider } from './render/bike-rider';
@@ -35,6 +36,7 @@ export interface TestHookDeps {
   labs: readonly string[]; // the lab experiments switched on
   readonly mapOpen: boolean; // the map over the game is shown (#707)
   readonly inventoryOpen: boolean; // the inventory screen is shown (#713)
+  readonly menuTab: MenuTab | null; // the menu's open tab, null while it's closed (#1471)
   readonly waypoint: { x: number; z: number } | null; // the spot set on the map, or none
   readonly cockpit: boolean; // the camera is in the driver's seat (#473)
   readonly rider: BikeRider['state']; // you on the motocross bike: getting on, riding, off, and how high it flies (#299)
@@ -278,6 +280,7 @@ export function installTestHook(g: TestHookDeps) {
         started: game.started,
         mapOpen: g.mapOpen,
         inventoryOpen: g.inventoryOpen,
+        menuTab: g.menuTab,
         waypoint: g.waypoint && { x: g.waypoint.x, z: g.waypoint.z },
         paused: game.paused,
         lab: g.labs,
