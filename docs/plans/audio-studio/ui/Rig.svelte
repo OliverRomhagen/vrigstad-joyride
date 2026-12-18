@@ -152,9 +152,9 @@ const draw = el => {
   <div class="rig-row">
     <label class="rig-pick">
       <span>Car</span>
-      <select aria-label="Car" value={rig.type} onchange={e => rig.setType(e.currentTarget.value)}>
-        {#each RIG_CARS as type (type)}
-          <option value={type}>{type}</option>
+      <select aria-label="Car" value={rig.model} onchange={e => rig.setModel(e.currentTarget.value)}>
+        {#each RIG_CARS as model (model)}
+          <option value={model}>{model}</option>
         {/each}
       </select>
     </label>

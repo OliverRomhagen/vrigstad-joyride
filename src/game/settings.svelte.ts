@@ -18,6 +18,8 @@ export const SETTING_GROUPS = {
 } as const;
 
 type SettingGroup = (typeof SETTING_GROUPS)[keyof typeof SETTING_GROUPS];
+/** A group's id: the menu gives each its own sub-tab and icon. */
+export type SettingGroupId = SettingGroup['id'];
 
 interface SettingBase {
   /** As people type and read it, and as it's saved: kebab-case. */

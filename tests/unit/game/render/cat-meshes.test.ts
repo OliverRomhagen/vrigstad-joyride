@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { BoxPart } from '#game/box-part';
-import { CAT_COLS, type CatCar, CatState, catParts } from '#game/cats';
+import { CAT_COATS, catParts } from '#game/cat-coats';
+import { type CatCar, CatState } from '#game/cats';
 import { CatMeshes, catMesh } from '#game/render/cat-meshes';
 import { Smoothing } from '#game/render/smoothing';
 import { colony, run } from '../cat-colony';
@@ -232,10 +233,10 @@ describe('catMesh', () => {
         return new THREE.Object3D();
       },
     };
-    const cat = catMesh(CAT_COLS[0], deps);
+    const cat = catMesh(CAT_COATS[0], deps);
     expect(cat.castShadow).toBe(false); // the blob is its shadow (#239)
     expect(cat.shadow).toBeInstanceOf(THREE.Object3D);
-    expect(built).toEqual([catParts(CAT_COLS[0])]);
+    expect(built).toEqual([catParts(CAT_COATS[0])]);
     expect(cat.scale.x).toBeCloseTo(1.225);
     expect(cat.material).toBe(deps.paintMat);
     expect(shadows).toEqual([cat]);
@@ -252,11 +253,11 @@ describe('catMesh', () => {
       paintMat: new THREE.MeshBasicMaterial(),
       blob: () => new THREE.Object3D(),
     };
-    const a = catMesh(CAT_COLS[0], deps),
-      b = catMesh(CAT_COLS[0], deps, 1.1);
+    const a = catMesh(CAT_COATS[0], deps),
+      b = catMesh(CAT_COATS[0], deps, 1.1);
     expect(builds).toBe(1);
     expect(b.geometry).toBe(a.geometry);
-    catMesh(CAT_COLS[1], deps);
+    catMesh(CAT_COATS[1], deps);
     expect(builds).toBe(2);
   });
 });

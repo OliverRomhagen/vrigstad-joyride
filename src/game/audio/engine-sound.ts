@@ -2,16 +2,18 @@
 // you get out. Getting in, the key turns once the door has shut, and the starter turns the engine's own sound over
 // below its idle until it catches, flares and settles (startRevs); getting out, it is switched off with a shudder. It
 // sounds from under the car's bonnet, so it is heard where the car is seen. It reads the car and never writes it, as
-// the drawing does. Other cars' engines are still to come.
-import { type Car, TURBO_S } from '#game/cars';
+// the drawing does. Other cars' engines play through the same class, one per car heard (other-cars.ts).
+import { type Car, CarMode, TURBO_S } from '#game/cars';
 import { DMG_MAX } from '#game/health';
+import { MAX_STEPS_PER_FRAME, STEP_S } from '#game/sim/fixed-step';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
-import { ENGINE_BY_CAR, SOUND } from '#game/sim/sounds/library';
+import { engineSoundFor, SOUND, type SoundId } from '#game/sim/sounds/library';
 import { BUS } from '#game/sim/sounds/patch';
 import {
   BOOST_PHASE,
   BOOST_REVS,
   type BoostSpark,
+  boostKick,
   boostShares,
   CHARGE_LET_OFF_S,
   CHARGE_LET_OFF_THROTTLE,
@@ -20,14 +22,17 @@ import {
   type EngineShares,
   engineShares,
   followBurnout,
+  followLoad,
+  type LoadInput,
   newBurnoutRevs,
+  newEngineLoad,
   newEngineShares,
   newGearbox,
   newStartShares,
   startShares,
 } from '#game/sim/sounds/revs';
 import { burnout, type Sliding, TURBO_SPARK, type TurboSpark, turboSpark } from '#game/sim/sounds/tyres';
-import { topSpeedOf } from '#game/sim/upgrades';
+import { accelOf, topSpeedOf } from '#game/sim/upgrades';
 import type { Mixer } from './mixer.svelte';
 import type { WorldPoint } from './place';
 import type { PlayingSound, SoundPlayer } from './player';
@@ -56,14 +61,18 @@ const BOOST_REFIRED_S = 0.05;
 /** the longest a frame counts for in the burnout's rise and fall (s) */
 const MAX_DT_S = 0.1;
 
+/** how far ahead of and behind the car the ground is read for the slope its engine works against (m) */
+const GRADE_REACH_M = 4;
+
 /** the engine is this far ahead of the car's middle, and this far above the ground under it (m) */
 const ENGINE_AHEAD_M = 1.4;
 const ENGINE_UP_M = 0.7;
 
 /** What it reads of a car: what its engine is doing, and where it is. */
-type EngineCar = Pick<
+export type EngineCar = Pick<
   Car,
   | 'type'
+  | 'model'
   | 'v'
   | 'thr'
   | 'brk'
@@ -78,7 +87,24 @@ type EngineCar = Pick<
   | 'x'
   | 'z'
   | 'h'
+  | 'vh'
+  | 'mode'
 >;
+
+/**
+ * Whose engine it is: the car you drive's, whose key turns and starter cranks as you get in and which quiets the
+ * engines' bus under the pause menu (only one engine should), or another car's (other-cars.ts), which does neither.
+ */
+export const ENGINE_ROLE = { OWN: 'own', OTHER: 'other' } as const;
+export type EngineRole = (typeof ENGINE_ROLE)[keyof typeof ENGINE_ROLE];
+
+/** How an engine is heard: the car you drive's, or (other-cars.ts) one that passes you. */
+export interface EngineHearing {
+  /** which sound a car's engine plays; its model's when left out */
+  soundOf?: (car: EngineCar) => SoundId;
+  /** whose engine it is; the car you drive's when left out */
+  role?: EngineRole;
+}
 
 export class EngineSound {
   private car: EngineCar | null = null;
@@ -100,9 +126,11 @@ export class EngineSound {
   private readonly sliding: Sliding = { speedMs: 0, throttle: 0, braking: false, slipRad: 0, wet: false, chargeS: 0 };
   // the clock at the last frame, for the burnout's rise and fall; null before the first
   private lastS: number | null = null;
-  // the boost: how much was left last frame, which spark fired it, and when its crackle ends, on `now`'s clock (s)
+  // the boost: how much was left last frame, which spark fired it, when it fired and when its crackle ends, on `now`'s
+  // clock (s)
   private lastBoost = 0;
   private spark: BoostSpark = TURBO_SPARK.BLUE;
+  private firedAt = Number.NEGATIVE_INFINITY;
   private crackleUntil = 0;
   // the drift's charge: the spark it had reached last frame, and when the let-off at the last step ends, on `now`'s clock
   private lastSpark: TurboSpark = TURBO_SPARK.NONE;
@@ -112,10 +140,27 @@ export class EngineSound {
   private isLettingOff = false;
   // what the car is doing, filled in each frame rather than made anew
   private readonly driving: Driving = { speedMs: 0, topMs: 0, throttle: 0, damageShare: 0 };
+  // how hard the engine works, which its sound's throttle is: full pulling, easing to a cruise holding a speed
+  private readonly load = newEngineLoad();
+  private readonly loading: LoadInput = {
+    throttle: 0,
+    speedMs: 0,
+    fullAccelMs2: 0,
+    grade: 0,
+    isSliding: false,
+    nowS: 0,
+    phaseS: 0,
+  };
   // the engines' fader: quiet while the game stands still under the pause menu, where no frame moves the sound
   private readonly bus: { muted: boolean };
   private readonly at: WorldPoint = { x: 0, y: 0, z: 0 };
+  private readonly soundOf: (car: EngineCar) => SoundId;
+  private readonly isOwn: boolean;
 
+  /** For the test hook: whether its engine plays now, not fading out. */
+  get isPlaying(): boolean {
+    return this.voice !== null && !this.voice.isEnding;
+  }
   constructor(
     private readonly player: Pick<SoundPlayer, 'play'>,
     mixer: Pick<Mixer, 'buses'>,
@@ -123,8 +168,11 @@ export class EngineSound {
     private readonly groundAt: (x: number, z: number) => number,
     /** a clock in seconds, for the crank's length: frames come at the screen's rate, not a fixed one */
     private readonly now: () => number,
+    { soundOf = engineSoundFor, role = ENGINE_ROLE.OWN }: EngineHearing = {},
   ) {
     this.bus = mixer.buses[BUS.ENGINE];
+    this.soundOf = soundOf;
+    this.isOwn = role === ENGINE_ROLE.OWN;
   }
 
   /**
@@ -133,7 +181,7 @@ export class EngineSound {
    * it off, as nobody turns a key.
    */
   update(car: EngineCar | null, paused: boolean, lastLeft: EngineCar | null = null) {
-    if (paused !== this.wasPaused) {
+    if (this.isOwn && paused !== this.wasPaused) {
       this.bus.muted = paused;
       this.wasPaused = paused;
     }
@@ -151,15 +199,19 @@ export class EngineSound {
       this.gearbox.gear = 0;
       this.retryIn = 0;
       this.turnedAt = null;
-      this.keyAt = gotIn && running ? this.now() + KEY_TURNS_AFTER_S : null;
+      this.keyAt = gotIn && running && this.isOwn ? this.now() + KEY_TURNS_AFTER_S : null;
       this.spin.revs = 0;
       this.lastS = null;
       this.lastBoost = running?.boost ?? 0;
+      this.firedAt = Number.NEGATIVE_INFINITY;
       this.crackleUntil = 0;
       this.lastSpark = TURBO_SPARK.NONE;
       this.letOffUntil = 0;
       this.liftedSpark = TURBO_SPARK.NONE;
       this.isLettingOff = false;
+      Object.assign(this.load, newEngineLoad());
+      // each car's foot wanders on its own: where it starts comes from where the car is
+      this.loading.phaseS = running ? Math.abs(running.x * 0.37 + running.z * 0.21) % 60 : 0;
     }
     if (!running) return;
     const now = this.now();
@@ -175,18 +227,23 @@ export class EngineSound {
     const { driving } = this;
     driving.speedMs = running.v;
     driving.topMs = topSpeedOf(running);
-    driving.throttle = running.thr;
     driving.damageShare = running.dmg / DMG_MAX;
-    const shares = engineShares(this.gearbox, driving, this.shares);
+    const gap = this.lastS === null ? 0 : Math.max(0, now - this.lastS);
     // held to a few frames' worth: the clock runs on while the key waits, and the burnout's revs mustn't jump
-    const dt = this.lastS === null ? 0 : Math.min(MAX_DT_S, Math.max(0, now - this.lastS));
+    const dt = Math.min(MAX_DT_S, gap);
     this.lastS = now;
+    // the load reads the acceleration from the speed gained since the last frame, so it takes the game time the rules
+    // ran: after a hitch (a GC pause, a tab coming back) they run only MAX_STEPS_PER_FRAME steps, not the whole gap
+    driving.throttle = Math.sign(running.thr) * this.loadOf(running, now, Math.min(gap, STEP_S * MAX_STEPS_PER_FRAME));
+    const shares = engineShares(this.gearbox, driving, this.shares);
+    shares[GAME_INPUT.REVS] = Math.min(1, Math.max(0, shares[GAME_INPUT.REVS] + this.load.revsWander));
     this.burning(running, dt, shares);
     this.charging(now, shares);
     this.boosting(running, now, shares);
     if (this.turnedAt !== null) this.starting(now - this.turnedAt, running.thr !== 0, shares);
-    // the crackle: the throttle lifted, or a drift's step popping while the engine half pulls; not over a boost
-    // still running from the last drift, which has opened the throttle again
+    // the throttle lifted, or a drift's step while the engine half pulls; not over a boost still running from the last
+    // drift, which has opened the throttle again. It fed the overrun crackle, which is gone (#1416): no sound reads it
+    // now, and #1423 decides whether it stays
     const isPopping = this.isLettingOff && running.boost <= 0;
     shares[GAME_INPUT.OVERRUN] = isPopping ? 1 : 1 - shares[GAME_INPUT.THROTTLE];
     const at = this.place(running);
@@ -195,9 +252,26 @@ export class EngineSound {
       this.voice.setInputs(shares);
       this.voice.moveTo(at);
     } else if (--this.retryIn <= 0) {
-      this.voice = this.player.play(ENGINE_BY_CAR[running.type], shares, at);
+      this.voice = this.player.play(this.soundOf(running), shares, at);
       this.retryIn = RETRY_FRAMES;
     }
+  }
+
+  // How hard the engine works: the slope is read from the ground either side of the car, along its line of travel,
+  // which for traffic is where its nose points (it steers by h alone, and never moves vh)
+  private loadOf(car: EngineCar, now: number, dt: number): number {
+    const { loading } = this;
+    const travel = car.mode === CarMode.AI ? car.h : car.vh;
+    const dx = Math.sin(travel) * GRADE_REACH_M;
+    const dz = -Math.cos(travel) * GRADE_REACH_M;
+    const rise = this.groundAt(car.x + dx, car.z + dz) - this.groundAt(car.x - dx, car.z - dz);
+    loading.throttle = car.thr;
+    loading.speedMs = car.v;
+    loading.fullAccelMs2 = accelOf(car);
+    loading.grade = ((car.v < 0 ? -1 : 1) * rise) / (2 * GRADE_REACH_M);
+    loading.isSliding = car.drift !== 0;
+    loading.nowS = now;
+    return followLoad(this.load, loading, dt);
   }
 
   // A burnout (#1182): the wheels spinning against the brake rev the engine, rising and falling at their own pace
@@ -239,11 +313,13 @@ export class EngineSound {
       this.spark = boost > TURBO_S[0] ? TURBO_SPARK.ORANGE : TURBO_SPARK.BLUE;
       const kick = this.spark === TURBO_SPARK.ORANGE ? SOUND.TURBO_KICK_ORANGE : SOUND.TURBO_KICK_BLUE;
       this.player.play(kick, {}, this.place(car));
+      this.firedAt = now;
     } else if (boost <= 0 && this.lastBoost > 0 && this.lastBoost < BOOST_RAN_OUT_S)
       this.crackleUntil = now + BOOST_REVS.CRACKLE_S;
     this.lastBoost = boost;
     const phase = boost > 0 ? BOOST_PHASE.FIRING : now < this.crackleUntil ? BOOST_PHASE.CRACKLING : BOOST_PHASE.NONE;
     boostShares(this.spark, phase, shares);
+    shares[GAME_INPUT.KICK] = boostKick(this.spark, now - this.firedAt);
   }
 
   /**
