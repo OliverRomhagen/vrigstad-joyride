@@ -33,7 +33,7 @@ export class KioskBackHatch {
   constructor(private readonly g: KioskBackHatchDeps) {}
 
   /** How far up the hatch is: 0 shut, 1 open. */
-  get open() {
+  get openShare() {
     return this.up;
   }
 

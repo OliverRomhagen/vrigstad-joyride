@@ -11,12 +11,12 @@ const KNOCK_UP_M = 1.5;
 const HATCH_UP_M = 1.6;
 
 /** What it reads of the hatch. */
-type BackHatch = Pick<KioskBackHatch, 'knocks' | 'open'>;
+type BackHatch = Pick<KioskBackHatch, 'knocks' | 'openShare'>;
 
 export class BackHatchSound {
   /** the last reading: how many knocks, and how far up the hatch was; NaN before the first */
   private knocksWere = Number.NaN;
-  private openWas = Number.NaN;
+  private openShareWas = Number.NaN;
   private readonly knockAt: WorldPoint;
   private readonly hatchAt: WorldPoint;
 
@@ -32,11 +32,11 @@ export class BackHatchSound {
   }
 
   /** Each step: a new knock sounds, and the hatch as it starts up from shut. The first reading only takes the state. */
-  update({ knocks, open }: BackHatch) {
-    const { knocksWere, openWas } = this;
+  update({ knocks, openShare }: BackHatch) {
+    const { knocksWere, openShareWas } = this;
     this.knocksWere = knocks;
-    this.openWas = open;
+    this.openShareWas = openShare;
     if (knocks > knocksWere) this.player.play(SOUND.KIOSK_KNOCK, undefined, this.knockAt);
-    if (openWas === 0 && open > 0) this.player.play(SOUND.KIOSK_HATCH_UP, undefined, this.hatchAt);
+    if (openShareWas === 0 && openShare > 0) this.player.play(SOUND.KIOSK_HATCH_UP, undefined, this.hatchAt);
   }
 }

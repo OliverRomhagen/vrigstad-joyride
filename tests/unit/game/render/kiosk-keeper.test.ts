@@ -29,9 +29,9 @@ const night = (scene: THREE.Scene) => named(scene, KioskKeeperId.NIGHT);
 const shutter = (scene: THREE.Scene) => scene.children.find(m => m.position.z > KIOSK.z + KIOSK.d / 2) as THREE.Mesh;
 const backPanel = (scene: THREE.Scene) =>
   scene.children.find(m => !m.name && m.position.z < KIOSK.z - KIOSK.d / 2 + 0.1) as THREE.Mesh;
-// runs the keeper `s` seconds of game time at `hour`, in the game's steps, with the back hatch `backOpen` up
-const run = (k: InstanceType<typeof render.KioskKeeperMeshes>, hour: number, s: number, backOpen = 0) => {
-  for (let t = 0; t < s; t += STEP_S) k.update(hour, STEP_S, backOpen);
+// runs the keeper `s` seconds of game time at `hour`, in the game's steps, with the back hatch `backOpenShare` up
+const run = (k: InstanceType<typeof render.KioskKeeperMeshes>, hour: number, s: number, backOpenShare = 0) => {
+  for (let t = 0; t < s; t += STEP_S) k.update(hour, STEP_S, backOpenShare);
 };
 
 describe('the kiosk keeper at the kiosk', () => {

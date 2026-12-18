@@ -56,7 +56,7 @@ export class KioskKeeperMeshes {
   private readonly backPanel: THREE.Mesh;
   private frontOpen = false; // the kiosk is on its day side, the shutter up or on its way
   private down = 1; // how far down the shutter is: 0 rolled up, 1 down on the counter
-  private backOpen = 0; // how far up the back hatch is, 0 to 1 (kiosk-back-hatch.ts)
+  private backOpenShare = 0; // how far up the back hatch is, 0 to 1 (kiosk-back-hatch.ts)
   private started = false;
   private readonly ground: number;
 
@@ -104,10 +104,10 @@ export class KioskKeeperMeshes {
     return this.down;
   }
 
-  /** Follows the clock's `hour`, `dt` s of game time on, and the back hatch, `backOpen` up (0 to 1). */
-  update(hour: number, dt: number, backOpen: number) {
+  /** Follows the clock's `hour`, `dt` s of game time on, and the back hatch, `backOpenShare` up (0 to 1). */
+  update(hour: number, dt: number, backOpenShare: number) {
     this.frontOpen = kioskSideAt(hour) === KioskSide.DAY;
-    this.backOpen = backOpen;
+    this.backOpenShare = backOpenShare;
     // a page that opens mid-day or mid-night finds the kiosk as it is, not rolling
     if (!this.started) this.down = this.frontOpen ? 0 : 1;
     else if (this.frontOpen) this.down = Math.max(0, this.down - dt / SHUTTER_UP_S);
@@ -127,9 +127,9 @@ export class KioskKeeperMeshes {
     this.shutter.visible = slats > 0;
     this.looks[KioskKeeperId.DAY].visible = edgeM > SHOWS_ABOVE_M;
     // the back hatch slides up into the wall over it
-    this.backPanel.position.y = this.ground + KIOSK_BACK_HATCH.bottomM + BACK_PANEL_H_M * (0.5 + this.backOpen);
-    this.backPanel.visible = this.backOpen < 1; // all the way up, it's inside the wall: a draw for nothing
-    this.looks[KioskKeeperId.NIGHT].visible = this.backOpen > NIGHT_SHOWS_FROM;
+    this.backPanel.position.y = this.ground + KIOSK_BACK_HATCH.bottomM + BACK_PANEL_H_M * (0.5 + this.backOpenShare);
+    this.backPanel.visible = this.backOpenShare < 1; // all the way up, it's inside the wall: a draw for nothing
+    this.looks[KioskKeeperId.NIGHT].visible = this.backOpenShare > NIGHT_SHOWS_FROM;
   }
 }
 

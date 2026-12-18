@@ -15,9 +15,9 @@ function backOf() {
 }
 
 /** Feeds the readings in order and returns the ids played. */
-function idsFor(readings: [knocks: number, open: number][]) {
+function idsFor(readings: [knocks: number, openShare: number][]) {
   const { played, back } = backOf();
-  for (const [knocks, open] of readings) back.update({ knocks, open });
+  for (const [knocks, openShare] of readings) back.update({ knocks, openShare });
   return played.map(p => p.id);
 }
 
@@ -49,8 +49,8 @@ describe('BackHatchSound', () => {
 
   it('sounds at the kiosk’s back wall: the knock 1.5 m up, the hatch 1.6 m', () => {
     const { played, back } = backOf();
-    back.update({ knocks: 0, open: 0 });
-    back.update({ knocks: 1, open: 0.1 });
+    back.update({ knocks: 0, openShare: 0 });
+    back.update({ knocks: 1, openShare: 0.1 });
     const z = KIOSK.z - KIOSK.d / 2;
     expect(played.map(p => p.at)).toEqual([
       { x: KIOSK.x, y: 4.5, z: expect.closeTo(z, 6) },

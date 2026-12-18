@@ -29,14 +29,14 @@ describe("the kiosk's secret back hatch", () => {
     expect(h.knock()).toBe(true);
     expect(h.canKnock).toBe(false); // once is enough
     run(1);
-    expect(h.open).toBe(0); // she is on her way
+    expect(h.openShare).toBe(0); // she is on her way
     expect(h.answering).toBe(true);
     run(1.5);
-    expect(h.open).toBeGreaterThan(0);
-    expect(h.open).toBeLessThan(1);
+    expect(h.openShare).toBeGreaterThan(0);
+    expect(h.openShare).toBeLessThan(1);
     expect(h.canTalk).toBe(false);
     run(2);
-    expect(h.open).toBe(1);
+    expect(h.openShare).toBe(1);
     expect(h.canTalk).toBe(true);
     expect(h.answering).toBe(false);
   });
@@ -59,16 +59,16 @@ describe("the kiosk's secret back hatch", () => {
     const { g, h, run } = hatch();
     h.knock();
     run(4);
-    expect(h.open).toBe(1);
+    expect(h.openShare).toBe(1);
     g.player.z -= 8; // walked off
     run(0.6);
-    expect(h.open).toBe(0);
+    expect(h.openShare).toBe(0);
     g.player.z += 8;
     expect(h.canKnock).toBe(true);
     h.knock();
     run(4);
     g.side = KioskSide.DAY; // dawn
     run(0.6);
-    expect(h.open).toBe(0);
+    expect(h.openShare).toBe(0);
   });
 });
