@@ -61,7 +61,7 @@ let readsGround = $derived(Object.values(GROUND_INPUT).some(input => studio.used
 >
   {#snippet summary()}
     {#if studio.rig.running}
-      {studio.rig.type} · {Math.round(studio.rig.readout.kmh)} km/h · gear {studio.rig.readout.gear}
+      {studio.rig.model} · {Math.round(studio.rig.readout.kmh)} km/h · gear {studio.rig.readout.gear}
     {:else}
       {studio.usedInputs.map(n => `${n} ${text(n)}`).join(' · ')}
     {/if}
