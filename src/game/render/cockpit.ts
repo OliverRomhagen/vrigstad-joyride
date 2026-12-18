@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import type { GameState, ViewState } from '#game/state';
 import type { RenderedCar } from './car-meshes';
 import { DECAL_NODE } from './paint-decals';
-import { BODY_NODE, COCKPIT_NODE, isPaintedPanel, STAND_IN_FLAG } from './vehicle-registry';
+import { BODY_NODE, COCKPIT_NODE, isPaintedPanel, STAND_IN_FLAG, UNPAINTED_NODE } from './vehicle-registry';
 import { ZoomSwitch } from './zoom-switch';
 
 /** The car's cabin in its body's frame (m; -z is forward, +y up, x to the right): its glass from the belt line to the roof. */
@@ -386,7 +386,7 @@ export class Cockpit {
   }
 
   private enter(car: RenderedCar, body: THREE.Object3D) {
-    // a model with no glass of its own (the John Deere: one baked mesh) has its cab measured in the registry instead
+    // a model with no glass of its own (the John Deere: a painted mesh and an unpainted one) has its cab measured in the registry instead
     const cabin =
       body === car.body
         ? profileCabin(this.g.profiles[car.type])
@@ -409,7 +409,9 @@ export class Cockpit {
     screen.set(new THREE.Vector3(0, 0, -1), cabin.front);
     rearWindow.set(new THREE.Vector3(0, 0, 1), -cabin.rear);
     // the paint and any decal on it; one bought while inside gets clipped too, as the repaint calls reclip
-    const painted = (o: THREE.Object3D) => o === car.body || isPaintedPanel(o.name) || o.name === DECAL_NODE;
+    // (the tractor's unpainted cab frame and glass are clipped with it: they are part of what hides the view)
+    const painted = (o: THREE.Object3D) =>
+      o === car.body || isPaintedPanel(o.name) || o.name === UNPAINTED_NODE || o.name === DECAL_NODE;
     body.traverse(o => {
       if (!(o instanceof THREE.Mesh) || !painted(o)) return;
       const own = (m: THREE.Material) => this.clippedCopy(m);

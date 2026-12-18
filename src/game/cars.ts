@@ -10,7 +10,7 @@ import { segmentDistance } from '#world/polygon';
 import { nodeKey, type RoadLine, type RoadNetwork } from '#world/roads';
 import type { Water } from '#world/water';
 import { choice, command, described, optional } from './command-args';
-import { type Commands, refuse } from './commands';
+import type { Commands } from './commands';
 import { impactSpeed, topSpeedShare, wrecked } from './health';
 import { LandingKind, landingKind, stepAir } from './sim/airtime';
 import {
@@ -30,7 +30,6 @@ import { type CarType, specFor, type VehicleSpec } from './sim/vehicle-spec';
 const WIDEST_ROAD_M = Math.max(...Object.values(ROAD_W)); // the widest road's width (m)
 
 /** The car command's refusals, by the name code matches on. */
-const CAR_REFUSAL = { ONE_PAINT: 'one-paint' } as const; // the type comes in one paint, and that isn't it
 
 // Drifting (player only): brake plus steering at speed breaks the rear loose. The car keeps sliding along its line of
 // travel (c.vh) while the nose (c.h) swings into the turn. Holding a slide charges a mini-turbo, fired when the brake is let go.
@@ -336,7 +335,6 @@ export class Fleet {
     paints: ReadonlyMap<string, readonly string[]>,
     facing: () => number,
     carName: (c: Car) => string,
-    modelName: (id: string) => string | undefined = () => undefined, // a model's own name, for a refusal before any car is parked
   ) {
     const ids = [...models.keys()],
       names = [...paints.keys()];
@@ -352,18 +350,10 @@ export class Fleet {
         ],
         run: ({ model, paint }) => {
           if (this.g.inCar) return 'Get out of the car first.';
-          const choices = paint === undefined ? undefined : paints.get(paint)!,
-            // a type that comes in one paint takes only that one
-            takes = (t: CarType) =>
-              !choices || specFor(t).cols.length > 1 || choices.some(p => specFor(t).cols.includes(p));
-          if (model !== undefined && !takes(models.get(model)!))
-            return refuse(
-              CAR_REFUSAL.ONE_PAINT,
-              `The ${modelName(model) ?? specFor(models.get(model)!).name} comes in one paint only.`,
-            );
+          const choices = paint === undefined ? undefined : paints.get(paint)!;
           // a model of a type that is itself on the list (jd6820, of traktor) isn't rolled too, or that type comes up twice as often
           const rolled = (i: string) => i === models.get(i) || !models.has(models.get(i)!);
-          const id = model ?? this.g.pick(ids.filter(i => rolled(i) && takes(models.get(i)!))),
+          const id = model ?? this.g.pick(ids.filter(rolled)),
             type = models.get(id)!, // choice() only gives back a name from the list
             own = specFor(type).cols, // of a name several paints share, the car's own if it comes in one
             colour = choices && (choices.find(p => own.includes(p)) ?? this.g.pick(choices));

@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { VehicleVisuals } from '../../../src/game/render/vehicle-visuals';
-import { WORKSHOP_PAINTS } from '../../../src/game/sim/paint-jobs';
-import '../../../src/world/three-legacy';
+import { VehicleVisuals } from '#game/render/vehicle-visuals';
+import { WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
+import '#world/three-legacy';
 
 const parser = new GLTFLoader()
   .setMeshoptDecoder(MeshoptDecoder)

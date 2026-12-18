@@ -2,7 +2,7 @@
 // before you pay, and one bill pays for it all. Skroten (skroten.ts) still prices, refuses and does each job; this keeps the
 // choices and the try-on. garage-hud.ts draws it. No three.js or DOM here.
 
-import { wrap } from '../world/math';
+import { wrap } from '#world/math';
 import { type Car, NO_FLAT } from './cars';
 import { fmtKr, type Wallet } from './economy';
 import { tooFastToGetOut } from './player';
@@ -294,9 +294,7 @@ export class Garage {
       case GARAGE_SHELVES.PAINT:
         return '”Vicken färg ska den ha? ' + price(GARAGE_SHELVES.PAINT) + ', vilken du vill.”';
       case GARAGE_SHELVES.SPECIAL:
-        return o.paints.some(p => p.special)
-          ? '”Dom här har ingen annan. ' + price(GARAGE_SHELVES.SPECIAL) + ', å du blir ensam i stan om färgen.”'
-          : '”En John Deere ska va grön, dä vet väl alla.”';
+        return '”Dom här har ingen annan. ' + price(GARAGE_SHELVES.SPECIAL) + ', å du blir ensam i stan om färgen.”';
       case GARAGE_SHELVES.DECAL:
         return o.decals.length
           ? '”Lite dekor? Ja målar för hand, så den blir som ingen annans.”'
