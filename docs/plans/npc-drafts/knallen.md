@@ -1,9 +1,14 @@
 # Knallen: the pedlar who walks a round
 
-A draft, nothing in the game yet and no model yet. A man who sells things nobody in Vrigstad makes, on foot, on a
+A draft, nothing in the game yet. The model is `BodyKind.KNALLEN` in `people-model.ts`, and the workbench shows him at
+`preview.html?model=p:knallen` (add `&armed` for his staff raised). A man who sells things nobody in Vrigstad makes, on foot, on a
 round that changes from day to day: you learn where he'll be, and you can still miss him. The touchstones are Beetle in
 the Zelda games, who keeps a schedule and runs up to you when he sees you, and the old Swedish luffare, the tramp who
-walked between farms, as in *Rasmus på luffen*. His lines below are drafts for the `writer`
+walked between farms, as in *Rasmus på luffen*. And a little of Radagast, the scruffy brown wizard of *The Lord of
+the Rings*: not his look, but a man more at home with animals than people, who might know more than he lets on.
+
+![Knallen, his pack and his staff](knallen.png)
+![From behind: the rug across the top makes him a T](knallen-back.png) His lines below are drafts for the `writer`
 agent.
 
 ## Who he is
@@ -25,23 +30,44 @@ that say *Adibas*. Where the goods come from he never says. "Från stan, vettu."
 haggles over everything and rounds every price down in your favour, out loud, so you know. Västgötska, not
 småländska: *dä*, *å*, *hörru*, *int*, *la*, *vettu*. The village likes him and counts its change.
 
+**A klok gubbe, maybe.** Every village had one once: the wise man who cured warts, found lost things and read the
+weather, and was said to know a little *svartkonst*. Nobody in Vrigstad will say Knallen is one. But the cats follow
+him through the village, a bullfinch nests in the rug on his pack, his rumours are always right, and Plåt-Pelle's dog
+Bulten, who growls at everyone, lies down when he comes. He never does anything you'd call magic where anyone can see.
+
 **He has no permit.** Gårdfarihandel has needed one for a hundred years, and Landsfiskalen has asked to see his. He
 keeps no papers, and asks none of anyone either: he'll sell to you with three stars on your back.
 
 ## His look
 
-- **The knallebylte:** a wooden carrying frame on his back, packed with a bundle in a brown canvas tarp tied with
-  string, taller than his head. Things hang off it on loops: a kettle, a pair of boots by their laces, a lamp, a
-  rolled rug. It's his outline from far off: a walking pile.
-- **Price tags on string:** every item he sells has a white card tag on a loop, written by hand. It's his mark, as gold
-  is a legendary's: a tag on something means it came from Knallen.
-- **Borås check:** a waistcoat in a woven check, the one textile mark in the village (Borås is the cloth town). A
-  flat cap, a walking stick, a pencil behind his ear.
-- **A bell** on the frame that rings as he walks, so you hear him round a corner before you see him: what lets a
-  player find him without a marker on the map.
+From the `art-director` agent's design. 1.64 m to his cap, 2.32 m to the top of his staff: a short, wide man under a
+walking pile of goods.
 
-For the `art-director` to shape, as with the rest of the cast: one colour nobody else wears (the tag's white on brown
-canvas, or the check), and a body of his own: short and wide under a pack that makes him tall.
+- **The knallebylte:** a wooden carrying frame with a bundle in ochre oilcloth, taller than his head, tied with twine.
+  **Ochre is his colour**: nobody else wears it. A rag rug rolled across the top, wider than his shoulders, makes his
+  outline a T from behind, where the chase camera sees him.
+- **Goods on loops:** a kettle, a pair of boots by their laces, a kerosene lamp. Each has a **white price tag** on
+  string: his mark, as gold is a legendary's. Tags go on goods only, never on him: Plåt-Pelle already priced himself.
+- **A tin cowbell** off the rug's end, so you hear him round a corner before you see him, and a **bullfinch** nesting
+  in the rug.
+- **Borås check:** a tobacco waistcoat with a windowpane of ochre lines (lines, not squares, which are the police's),
+  an oatmeal shirt, corduroy, a flat cap, a pencil behind his ear, and a scruffy brown-grey beard.
+
+## His staff, the knallekäpp
+
+His walking stick and his weapon, the way the Basbazookan is EPA-lillebror's own: crooked juniper, taller than he is,
+forked at the top round an old glass fishing float in its net, like a crystal ball. It's the one hint of the wizard:
+no robe and no pointed hat, as the cap and the pack keep him a pedlar.
+
+- **Not a maker's:** no iron and ash (Smedjan), no green and orange (Jaktlaget). The grip is his own ochre oilcloth,
+  with one tag on it, the only thing he owns that's *inte till salu*.
+- **Walking**, it's planted in his right hand. **Armed**, he raises it upright before him in both hands, the float
+  high over his head.
+- **What it does** is for the `systems-designer` and the hero battle (`../hero-battle.md`) to decide. A melee knock,
+  as the shovel is, with something a little odd: a thump on the ground that sends the cats running to him, or a knock
+  that makes whoever it hits forget for a moment that they were chasing you.
+
+![Armed: the staff raised](knallen-armed.png)
 
 ## The round
 
