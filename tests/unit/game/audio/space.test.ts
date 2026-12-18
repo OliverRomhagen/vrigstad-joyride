@@ -55,7 +55,7 @@ describe('Space', () => {
     ctx.currentTime = 1;
     space.set({ leftM: 40, rightM: NONE });
     expect(left.delayTime.scheduled.at(-1)).toEqual(['setValueAtTime', expect.closeTo(80 / 343, 6), 1]);
-    space.set({ leftM: 38, rightM: NONE }); // passing along it: this one glides
+    space.set({ leftM: 39.5, rightM: NONE }); // passing along it, a little nearer: this one glides
     expect(left.delayTime.scheduled.at(-1)?.[0]).toBe('setTargetAtTime');
   });
 
