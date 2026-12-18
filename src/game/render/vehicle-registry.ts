@@ -22,9 +22,12 @@ export const STAND_IN_FLAG = 'cockpitStandIn';
 export const BEACON_PARTS = /^lamp_(blue_module|police_grille)/;
 /** Whether a model's node by this name is painted bodywork: the body, or a panel of it named body_… */
 export const isPaintedPanel = (name: string) => name === BODY_NODE || name.startsWith(BODY_NODE + '_');
+/** A child of the body holding what its paint leaves alone (the John Deere's black, yellow and grey): see tools/vehicles/jd6820_split_paint.py */
+export const UNPAINTED_NODE = 'parts_unpainted';
 /** Parts the game addresses separately, which compression must keep named. */
 export const keepVehiclePart = (name: string) =>
   isPaintedPanel(name) ||
+  name === UNPAINTED_NODE ||
   name.startsWith(GLASS_PREFIX) ||
   BEACON_PARTS.test(name) ||
   WHEEL_NODES.some(wheel => wheel === name);
@@ -215,7 +218,6 @@ export const VEHICLES = [
     steersAsType: true,
     roofRear: -1.39,
     roofFront: 0.16,
-    bakedPaint: true, // its paint is baked into its texture: a colour would only darken it
     // the cab for the driver's view (cockpit.ts), measured on the model, which has no glass meshes to find it by: (z, y)
     // corners from the windscreen, roof overhang included, to the rear glass, from the window sills to under the roof
     cab: {
@@ -227,7 +229,7 @@ export const VEHICLES = [
       ],
       gw: 1.8,
     },
-    lamps: { head: [], rear: [] }, // one baked mesh with one material: no lamp of its own to light
+    lamps: { head: [], rear: [] }, // no lamp meshes of its own to light
     police: false,
   },
   {
