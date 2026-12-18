@@ -182,6 +182,6 @@ export function startPreview(host: HTMLElement, model: THREE.Object3D): () => vo
     grassGeo.dispose();
     grassMat.dispose();
     // the model's materials and most of its geometry are the game's shared ones (render/models.ts caches them), so they stay;
-    // what a builder makes fresh each call (Plåt-Pelle's cap and beard) is a few boxes, left to the garbage collector
+    // what a builder makes fresh each call (Plåt-Pelle's one mesh) is a few hundred triangles, left to the garbage collector
   };
 }

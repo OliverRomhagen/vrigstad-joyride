@@ -1,7 +1,9 @@
 // Draws Bulten, Skroten's yard dog (src/game/yard-dog.ts): his body, a tail on a pivot that wags, and a blob shadow, drawn
 // between his last two steps as the cats are. Reads the dog; never writes him.
 import * as THREE from 'three';
+import { type Grime, refined } from '#game/cast/body';
 import { DOG_TAIL_AT, type Dog, DogMode, dogParts, dogTailParts } from '#game/yard-dog';
+import { paintGrime } from './cast-mesh';
 import type { CatMeshMaker } from './cat-meshes';
 import { type Pose, Smoothing } from './smoothing';
 
@@ -27,6 +29,16 @@ export interface YardDogMeshDeps extends CatMeshMaker {
   now(): number; // the game's time as drawn (s), for his steps and his wag
 }
 
+// a yard dog's dirt, painted in as the cast's builder paints a person's (#1152): mud up his legs to the belly, and a
+// coat whose shade wanders more than a person's clothes. His boxes go through the cast's refined() too, which changes
+// none of today's colours (no skin, nothing darker than its dark floor) but keeps a new one off the ink's black
+const GRIME: Grime = { mudM: 0.3, mud: 0.5, wear: 0.2 },
+  GRIME_SEED = 6;
+const grimed = (geo: THREE.BufferGeometry) => {
+  paintGrime(geo, GRIME, GRIME_SEED);
+  return geo;
+};
+
 const _at: Pose = { x: 0, z: 0, h: 0 };
 
 /** Bulten's mesh, placed each frame where he is between his last two steps. */
@@ -43,8 +55,11 @@ export class YardDogMesh {
 
   constructor(g: YardDogMeshDeps) {
     this.g = g;
-    g.geoCache.yardDog ||= g.boxGeo(dogParts());
-    g.geoCache.yardDogTail ||= g.boxGeo(dogTailParts());
+    g.geoCache.yardDog ||= grimed(g.boxGeo(dogParts().map(refined)));
+    // the tail's grime is painted where it sits on him, not at its own origin, or all of it would count as low enough for mud
+    g.geoCache.yardDogTail ||= grimed(
+      g.boxGeo(dogTailParts().map(refined)).translate(0, DOG_TAIL_AT.y, DOG_TAIL_AT.z),
+    ).translate(0, -DOG_TAIL_AT.y, -DOG_TAIL_AT.z);
     const mesh = new THREE.Mesh(g.geoCache.yardDog, g.paintMat);
     mesh.rotation.order = 'YXZ';
     const shadow = g.blob(mesh, 0.4, 0.8); // no real shadow, as the cats: the blob grounds him
