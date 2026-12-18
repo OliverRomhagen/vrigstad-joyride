@@ -63,7 +63,7 @@ const {
       </button>
       {#if openPets && hasPets(tabs.opens)}
         <button type="button" onclick={openPets}>
-          <PawPrint aria-hidden="true" /><span>Call your pets</span><ChevronRight class="go" aria-hidden="true" />
+          <PawPrint aria-hidden="true" /><span>Your pets</span><ChevronRight class="go" aria-hidden="true" />
         </button>
       {/if}
     </div>
