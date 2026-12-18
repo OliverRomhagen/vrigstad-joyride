@@ -316,7 +316,8 @@ export class ToonStyle {
   /**
    * `coarse`: a touch screen, where a small thing's ink is drawn less far (INK_NEAR_COARSE_M).
    * `screenInk`: draws the ink in one pass over the screen instead (with the WebGPU renderer), and no mesh gets lines.
-   * `lap`: books the frame's time so far to a section (#359), so the walk before three draws is timed apart from three.
+   * `lap`: books the frame's time so far to a section (#359), so the walk before three draws, and putting its swap back
+   * after, is timed apart from three.
    */
   constructor(
     private readonly renderer: Renderer,
@@ -367,6 +368,7 @@ export class ToonStyle {
       this.visit(scene, false); // inside the try: a throw halfway through the swap is put back too
       this.lap?.(PerfSection.SCENE_WALK);
       if (!screenInk || !this.drewScreenInk(screenInk)) this.renderer.render(scene, camera);
+      this.lap?.(PerfSection.RENDER);
     } finally {
       scene.matrixWorldAutoUpdate = autoUpdate;
       for (let i = 0; i < this.swapped.length; i++) this.swapped[i].material = this.originals[i];
@@ -375,6 +377,7 @@ export class ToonStyle {
       this.originals.length = 0;
       this.lights.length = 0;
       this.intensities.length = 0;
+      this.lap?.(PerfSection.SCENE_WALK); // putting the swap back is the walk's too, so `render` is three's alone, style on or off
     }
   }
 

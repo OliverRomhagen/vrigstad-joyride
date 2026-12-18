@@ -36,7 +36,7 @@ export const PerfSection = {
   CAMERA: 'camera',
   /** the HUD, the prompt, the street sign and the minimap */
   HUD: 'hud',
-  /** before three draws: the scene's matrices, and with the cel-shaded style on, its walk that swaps the materials and readies the ink */
+  /** around three's draw: the scene's matrices, and with the cel-shaded style on, its walk that swaps the materials and readies the ink, and putting them back after */
   SCENE_WALK: 'scene-walk',
   /** three's own render, on the CPU: culling, sorting, the shadow pass and handing the draws to the GPU, not the GPU's time */
   RENDER: 'render',
