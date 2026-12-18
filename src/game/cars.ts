@@ -136,8 +136,18 @@ const ABANDONED_FAR_M = 400; // a car you got out of and left is taken away once
 const PARK_AWAY_TRIES = 300; // tries at a far kerbside spot before giving up
 
 type Point = { x: number; z: number };
-/** Who drives a car: nobody yet (`parked`), nobody since you got out (`idle`), traffic (`ai`), the police, or you. */
-export const CarMode = { PARKED: 'parked', IDLE: 'idle', AI: 'ai', POLICE: 'police', PLAYER: 'player' } as const;
+/**
+ * Who drives a car: nobody yet (`parked`), nobody since you got out (`idle`), traffic (`ai`), the police, you, or
+ * another player (`remote`: their client moves it, net/shared-cars.ts).
+ */
+export const CarMode = {
+  PARKED: 'parked',
+  IDLE: 'idle',
+  AI: 'ai',
+  POLICE: 'police',
+  PLAYER: 'player',
+  REMOTE: 'remote',
+} as const;
 export type CarMode = (typeof CarMode)[keyof typeof CarMode];
 /** A car. `h` is where its nose points and `vh` its line of travel (rad, 0 is north; they differ in a slide), `v` its speed along `vh` (m/s). */
 export interface Car extends Point {
@@ -315,8 +325,8 @@ export function registerFlatTyreCommand(commands: Pick<Commands, 'register'>, ca
 export class Fleet {
   readonly cars: Car[] = [];
   private readonly g: FleetDeps;
-  // cars whose sale parks no new one: the car command's, which were never the village's, and traffic you took, which replaceTaken
-  // already replaced
+  // cars whose sale parks no new one: the car command's and another player's, which were never the village's, and traffic you
+  // took, which replaceTaken already replaced
   private readonly noReplacement = new WeakSet<Car>();
   private readonly collideBuildings = (o: Point, r: number) => this.g.buildings.collide(o, r); // once, not a bind per car per frame
 
@@ -394,10 +404,24 @@ export class Fleet {
     }
   }
 
-  /** Puts a new car in the village. */
-  add<C extends Car>(c: C): C {
+  /**
+   * Puts a new car in the village. With `replaceWhenGone: false` its sale, or the far-car prune, parks no new one: for a car
+   * that was never the village's, such as one made for another player (multiplayer), which is made again when they
+   * drive it, so a replacement each time would grow the village.
+   */
+  add<C extends Car>(c: C, { replaceWhenGone = true }: { replaceWhenGone?: boolean } = {}): C {
     this.cars.push(c);
+    if (!replaceWhenGone) this.noReplacement.add(c);
     return c;
+  }
+  /** Whether, from now on, selling `c`, or the far-car prune taking it, parks a new car in its place. */
+  replaceWhenGone(c: Car, replaces: boolean) {
+    if (replaces) this.noReplacement.delete(c);
+    else this.noReplacement.add(c);
+  }
+  /** Whether selling `c`, or the far-car prune taking it, parks a new car in its place. */
+  replaces(c: Car) {
+    return !this.noReplacement.has(c);
   }
   remove(c: Car) {
     const i = this.cars.indexOf(c);
@@ -408,9 +432,10 @@ export class Fleet {
    * Takes away the cars nobody drives and that are far from `from`: the ones you stole and left, and parked ones you moved, so the
    * list the car loops walk doesn't grow all session (#70). Not `keep` (the car you last got out of, still where you left it), nor
    * one on Skroten's lot, nor one you bought there. `drop` takes each out of the game; it is where the meshes go. A car taken away is
-   * replaced as a sale is, so the village keeps its parked cars.
+   * replaced as a sale is, so the village keeps its parked cars. `spare` keeps a car it says yes to: in a room, the village's
+   * own cars, which the others have a word on (#1404).
    */
-  pruneAbandoned(from: Point, keep: Car | null, drop: (c: Car) => void) {
+  pruneAbandoned(from: Point, keep: Car | null, drop: (c: Car) => void, spare: (c: Car) => boolean = () => false) {
     // backwards, so the removals (and the replacements added at the end) don't shift the cars still to come
     for (let i = this.cars.length - 1; i >= 0; i--) {
       const o = this.cars[i];
@@ -419,7 +444,8 @@ export class Fleet {
         o === keep ||
         o.saleKr ||
         o.bought ||
-        Math.hypot(o.x - from.x, o.z - from.z) <= ABANDONED_FAR_M
+        Math.hypot(o.x - from.x, o.z - from.z) <= ABANDONED_FAR_M ||
+        spare(o)
       )
         continue;
       drop(o);
@@ -440,9 +466,13 @@ export class Fleet {
    * Replaces `sold` with a car parked on a street at least SPAWN_AWAY_M from `farFrom`, out of sight, so Skroten's sales don't empty
    * the village. A car the car command made gets none, nor does traffic you took (see replaceTaken).
    */
-  replaceSold(sold: Car, farFrom: Point) {
-    if (this.noReplacement.has(sold)) return;
-    for (let tries = 0; tries < PARK_AWAY_TRIES; tries++) if (this.parkOne(farFrom)) return;
+  replaceSold(sold: Car, farFrom: Point): Car | null {
+    if (this.noReplacement.has(sold)) return null;
+    for (let tries = 0; tries < PARK_AWAY_TRIES; tries++) {
+      const c = this.parkOne(farFrom);
+      if (c) return c;
+    }
+    return null;
   }
   // no car within SPAWN_CLEAR_M of (x, z), so a new one there doesn't stand inside it
   private isClear(x: number, z: number) {
@@ -457,8 +487,8 @@ export class Fleet {
     });
     return on;
   }
-  // one try at a kerbside spot; with farFrom, only one at least SPAWN_AWAY_M from it
-  private parkOne(farFrom: Point | null): boolean {
+  // one try at a kerbside spot, the car parked there or null; with farFrom, only one at least SPAWN_AWAY_M from it
+  private parkOne(farFrom: Point | null): Car | null {
     const {
       rnd,
       pick,
@@ -469,26 +499,25 @@ export class Fleet {
       canPark,
     } = this.g;
     const r = pick(R);
-    if (r.c !== 2 && r.c !== 3) return false;
+    if (r.c !== 2 && r.c !== 3) return null;
     const i = 1 + Math.floor(rnd() * (r.p.length - 1)),
       a = r.p[i - 1],
       b = r.p[i],
       L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (L < 6) return false;
+    if (L < 6) return null;
     const t = rnd(),
       dx = (b[0] - a[0]) / L,
       dz = (b[1] - a[1]) / L,
       side = rnd() < 0.5 ? 1 : -1,
       off = (ROAD_W[r.c] / 2 + 1.35) * side;
     const o = { x: a[0] + (b[0] - a[0]) * t - dz * off, z: a[1] + (b[1] - a[1]) * t + dx * off };
-    if (!insideBounds(bounds, o.x, o.z, 20)) return false;
+    if (!insideBounds(bounds, o.x, o.z, 20)) return null;
     const ox = o.x,
       oz = o.z;
-    if (buildings.collide(o, PARK_CLEAR_M) || water.inWater(ox, oz) || !canPark(ox, oz)) return false;
-    if (farFrom && Math.hypot(ox - farFrom.x, oz - farFrom.z) < SPAWN_AWAY_M) return false;
-    if (!this.isClear(ox, oz) || this.onOtherRoad(ox, oz, r)) return false;
-    this.g.addCar(this.civType(), ox, oz, Math.atan2(dx, -dz) + (side < 0 ? Math.PI : 0), CarMode.PARKED);
-    return true;
+    if (buildings.collide(o, PARK_CLEAR_M) || water.inWater(ox, oz) || !canPark(ox, oz)) return null;
+    if (farFrom && Math.hypot(ox - farFrom.x, oz - farFrom.z) < SPAWN_AWAY_M) return null;
+    if (!this.isClear(ox, oz) || this.onOtherRoad(ox, oz, r)) return null;
+    return this.g.addCar(this.civType(), ox, oz, Math.atan2(dx, -dz) + (side < 0 ? Math.PI : 0), CarMode.PARKED);
   }
   // traffic that follows the street network, or walkers on their own `graph`: only traffic keeps to one-way roads (#851)
   advance(c: OnRoad, graph?: Map<string, number[]>) {
