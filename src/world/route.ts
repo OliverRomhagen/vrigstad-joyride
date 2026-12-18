@@ -67,6 +67,23 @@ interface Access {
  * one-way piece is only used the way it runs. Empty when the graph has no pieces.
  */
 function accessAt(g: RoadGraph, p: Point, entering: boolean): Access[] {
+  const out: Access[] = [];
+  for (const { a, b, t } of nearPieces(g, p)) {
+    const len = Math.hypot(g.pos[b][0] - g.pos[a][0], g.pos[b][1] - g.pos[a][1]);
+    // from the spot towards a: the piece runs b to a; from a towards the spot: it runs a to b
+    // a spot on the node itself needs no way along the piece
+    const ca = t * len,
+      cb = (1 - t) * len;
+    if (ca < ON_NODE_M || (entering ? runs(g, b, a) : runs(g, a, b))) out.push({ node: a, cost: ca });
+    if (cb < ON_NODE_M || (entering ? runs(g, a, b) : runs(g, b, a))) out.push({ node: b, cost: cb });
+  }
+  return out;
+}
+
+const runs = (g: RoadGraph, from: number, to: number): boolean => g.adj[from].some(e => e.to === to);
+
+/** The road pieces nearest `p` (all that tie), each with `t`, how far along it from `a` to `b` the spot projects (0 to 1). */
+function nearPieces(g: RoadGraph, p: Point): { a: number; b: number; t: number }[] {
   const near: { a: number; b: number; t: number; d: number }[] = [];
   let bd = Infinity;
   for (const s of g.segs) {
@@ -78,31 +95,24 @@ function accessAt(g: RoadGraph, p: Point, entering: boolean): Access[] {
     near.push({ a: s.a, b: s.b, t, d });
     bd = Math.min(bd, d);
   }
-  const out: Access[] = [];
   // every piece as near as the nearest, so a spot at a junction gets all the ways out of it
-  for (const { a, b, t, d } of near) {
-    if (d > bd + SNAP_TIE_M) continue;
-    const len = Math.hypot(g.pos[b][0] - g.pos[a][0], g.pos[b][1] - g.pos[a][1]),
-      runs = (from: number, to: number) => g.adj[from].some(e => e.to === to);
-    // from the spot towards a: the piece runs b to a; from a towards the spot: it runs a to b
-    // a spot on the node itself needs no way along the piece
-    const ca = t * len,
-      cb = (1 - t) * len;
-    if (ca < ON_NODE_M || (entering ? runs(b, a) : runs(a, b))) out.push({ node: a, cost: ca });
-    if (cb < ON_NODE_M || (entering ? runs(a, b) : runs(b, a))) out.push({ node: b, cost: cb });
-  }
-  return out;
+  return near.filter(n => n.d <= bd + SNAP_TIE_M);
 }
 
 /**
  * The shortest way along the roads from `from` to `to`, as the road vertices in order. It starts at an end of the road piece
  * nearest `from` and ends at an end of the one nearest `to`, whichever makes the way shorter, so from the middle of a long road
- * it doesn't lead back to a vertex behind you. Null when no road connects them. Dijkstra over the junction graph.
+ * it doesn't lead back to a vertex behind you. Two spots on one road piece, with the piece running from the first towards the
+ * second, need no vertex: the route is empty and the caller draws the straight line. Null when no road connects them. Dijkstra over the junction graph.
  */
 export function planRoute(g: RoadGraph, from: Point, to: Point): Point[] | null {
   const starts = accessAt(g, from, true),
     ends = accessAt(g, to, false);
   if (!starts.length || !ends.length) return null;
+  const heads = nearPieces(g, to);
+  for (const f of nearPieces(g, from))
+    for (const h of heads)
+      if (f.a === h.a && f.b === h.b && (h.t >= f.t ? runs(g, f.a, f.b) : runs(g, f.b, f.a))) return [];
   const n = g.pos.length,
     dist = new Float64Array(n).fill(Infinity),
     prev = new Int32Array(n).fill(-1),
