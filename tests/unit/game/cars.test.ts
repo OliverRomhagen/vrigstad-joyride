@@ -791,7 +791,7 @@ describe('the car command', () => {
     expect(parked.owned).toBe(true);
     expect(Math.hypot(parked.x - player.x, parked.z - player.z)).toBeCloseTo(3.5);
     expect(log.models.at(-1)).toBe('volvo240');
-    expect(log.colours.at(-1)).toBeUndefined(); // addCar rolls one of the type's own
+    expect(specFor('volvo').cols).toContain(log.colours.at(-1)); // one of the type's own, rolled by the command
     c.run('car traktor');
     expect(log.models.at(-1)).toBeUndefined(); // a type: main.ts picks one of its models
   });
@@ -812,7 +812,7 @@ describe('the car command', () => {
     expect(log.colours.at(-1)).toBe('#d9c25a');
     c.run('car');
     expect(log.models).toHaveLength(2);
-    expect(log.colours.at(-1)).toBeUndefined();
+    expect(log.colours.at(-1)).toBeDefined(); // rolled by the command, so addCar needn't
   });
 
   it("picks with its own stream, not the game's, and a different seed gives different models (#908)", () => {
