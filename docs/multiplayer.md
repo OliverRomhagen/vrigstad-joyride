@@ -469,8 +469,8 @@ The browsers then talk straight to each other. There is no server of ours, and n
   refused, as a third player would link to only one of you and never see the other. Rooms of more, joined from one
   link, are stage 2 (#735), which the relay brings (#1297).
 - **No TURN.** Two players who are both behind strict networks (some mobile and company networks) won't connect.
-- **Not tested end to end.** The smoke test swaps the codes through the panel; the computer the tests ran on
-  could not reach itself over WebRTC, so a live connection is untried.
+- **Tested live once.** Two devices on one Wi-Fi connected once a VPN on one was off, and so did a player on
+  another network; one on a strict network did not (No TURN, above). The smoke test only swaps the codes.
 
 ### Everyone with one link: the `relay` connector
 
@@ -609,6 +609,7 @@ What it leaves out, on purpose:
 - No reconnect: a link that fails needs a new swap of codes (webrtc) or a reload (relay), and a player who rejoins
   gets a new id.
 - A build mismatch is refused at the hello, with a message saying who must reload.
+- A parked car nobody has driven yet shows each player's own `?vehicle=` model (#1400).
 
 ## Open questions
 
