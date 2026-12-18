@@ -1,5 +1,5 @@
 // Renders shots to .work/frames/<shot>/0000.jpg and records per-frame game events in .work/meta.json.
-// Usage: node capture.js [shot-name-prefix ...]   (no arguments renders every shot)
+// Usage: node capture.js [shot-name-prefix ...]   (no arguments renders the cut; a name can also pick a spare shot)
 const fs = require('fs');
 const path = require('path');
 const { open, modelsReady, buildCaptureCopy, WORK } = require('./rig');
@@ -10,11 +10,11 @@ const shots = require('./shots');
   fs.mkdirSync(WORK, { recursive: true });
   const file = await buildCaptureCopy(); // once: every shot opens the same build
   const meta = fs.existsSync(metaFile) ? JSON.parse(fs.readFileSync(metaFile, 'utf8')) : {};
-  for (const s of shots) {
+  for (const s of want.length ? [...shots, ...shots.spare] : shots) {
     if (want.length && !want.some(w => s.name.startsWith(w))) continue;
     const dir = path.join(WORK, 'frames', s.name);
     fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
-    const t0 = Date.now(), { browser, page } = await open({ file }), ev = {};
+    const t0 = Date.now(), { browser, page } = await open({ file, query: s.query }), ev = {};
     await page.evaluate(s.setup);
     await modelsReady(page);
     for (let i = 0; i < s.n; i++) {

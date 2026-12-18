@@ -10,6 +10,12 @@ const GEARS = 3;
 /** where the revs land after a change up, as a share of the rev range: the drop that is heard as the change */
 const REVS_AFTER_SHIFT = 0.45;
 /**
+ * where top gear's revs end at top speed, as a share of the rev range: a cruise, not the limiter. Players drive flat
+ * out most of the time, and at 1 every engine screamed all the way across the village (a playtest, #1415). The lower
+ * gears still rev out, so pulling away is still heard
+ */
+export const TOP_GEAR_REVS = 0.8;
+/**
  * a change down waits until the speed is this far, as a share of top speed, under where the change up came, so a car
  * held at that speed doesn't hunt between two gears
  */
@@ -111,8 +117,11 @@ export interface Driving {
   damageShare: number;
 }
 
-/** the skid and the ground under it are the tyres' own, a hit's hardness the impacts' and a wheel's turns the wheels' */
-type TyreInput =
+/**
+ * the inputs the engine doesn't take: the skid and the ground under it are the tyres' own, a hit's hardness the impacts', a wheel's turns the wheels' and
+ * the place, the hour and the wind the ambience's
+ */
+type NotEngineInput =
   | typeof GAME_INPUT.SKID
   | typeof GAME_INPUT.TREAD
   | typeof GAME_INPUT.CHARGE
@@ -121,15 +130,19 @@ type TyreInput =
   | typeof GAME_INPUT.GRAVEL
   | typeof GAME_INPUT.GRASS
   | typeof GAME_INPUT.IMPACT
-  | typeof GAME_INPUT.WHEEL;
+  | typeof GAME_INPUT.WHEEL
+  | typeof GAME_INPUT.PRESENCE
+  | typeof GAME_INPUT.CHORUS
+  | typeof GAME_INPUT.WIND;
 /** The game's values for a sound's inputs, each a share from 0 to 1 (kinds.ts). */
-export type EngineShares = Record<Exclude<GameInput, TyreInput>, number>;
+export type EngineShares = Record<Exclude<GameInput, NotEngineInput>, number>;
 
 export const newEngineShares = (): EngineShares => ({
   [GAME_INPUT.REVS]: 0,
   [GAME_INPUT.THROTTLE]: 0,
   [GAME_INPUT.OVERRUN]: 1,
   [GAME_INPUT.BOOST]: 0,
+  [GAME_INPUT.KICK]: 0,
   [GAME_INPUT.SPEED]: 0,
   [GAME_INPUT.DAMAGE]: 0,
   [GAME_INPUT.STARTER]: 0,
@@ -150,13 +163,15 @@ export function engineShares(box: Gearbox, d: Driving, out: EngineShares): Engin
   // how far through the gear the speed is; under 0 just after the change down's margin
   const through = share((speed - box.gear * span) / span);
   const low = box.gear === 0 ? 0 : REVS_AFTER_SHIFT;
-  const fromSpeed = low + (1 - low) * through;
+  const high = box.gear === GEARS - 1 ? TOP_GEAR_REVS : 1;
+  const fromSpeed = low + (high - low) * through;
   // standing still, the throttle revs the engine before the car has moved; the speed takes over as it gathers
   const free = box.gear === 0 ? FREE_REVS * throttle * (1 - through) : 0;
   out[GAME_INPUT.REVS] = share(Math.max(fromSpeed, free));
   out[GAME_INPUT.THROTTLE] = throttle;
   out[GAME_INPUT.OVERRUN] = 1 - throttle;
   out[GAME_INPUT.BOOST] = 0; // only a boost opens it (boostShares)
+  out[GAME_INPUT.KICK] = 0; // only a boost firing kicks it (boostKick)
   out[GAME_INPUT.SPEED] = speed;
   out[GAME_INPUT.DAMAGE] = share(d.damageShare);
   out[GAME_INPUT.STARTER] = 0; // only the start turns it on (EngineSound)
@@ -220,8 +235,8 @@ export const CHARGE_REVS_LIFT = 0.1;
 
 /**
  * how long the engine's overrun crackles as a drift reaches each spark (s), its revs held, while it half pulls: a
- * "brap" in the car's own voice under the backfire, longer at the orange. Over the crackle's own glide (the engine's
- * `lift`, 0.15 s), or it barely opens; longer reads as the driver backing out of the drift
+ * "brap" in the car's own voice under the backfire, longer at the orange. Over 0.15 s, the glide the engine's pops once took (they
+ * are gone, #1416, so this is now a brief dip: #1423 asks whether to keep it), or it barely opens; longer reads as the driver backing out of the drift
  */
 export const CHARGE_LET_OFF_S = { BLUE: 0.2, ORANGE: 0.28 } as const;
 /**
@@ -234,6 +249,31 @@ export const CHARGE_LET_OFF_THROTTLE = 0.5;
 export function chargeShares(spark: TurboSpark, out: EngineShares): EngineShares {
   out[GAME_INPUT.REVS] = share(out[GAME_INPUT.REVS] + CHARGE_REVS_LIFT * spark);
   return out;
+}
+
+/**
+ * The boost's kick as it fires: the engine's own pull surging, through its own exhaust (the engine's `kick`), so the
+ * boom is each car's own and comes through over its engine, where a boom of its own beside it was heard under the
+ * engine, at the same loudness and in the same band. To be tuned by ear.
+ */
+export const BOOST_KICK = {
+  /** how long the kick takes to die away (s): the orange's longer, as its whoff is */
+  BLUE_S: 0.18,
+  ORANGE_S: 0.3,
+  /** how hard the blue's kick is, as a share of the orange's */
+  BLUE_SHARE: 0.7,
+} as const;
+
+/**
+ * The kick `sinceFireS` after a boost from `spark` fired, 0 to 1: full the moment it fires, then falling away in a
+ * straight line; the engine's glide on it (KICK_SMOOTH_S in engine.ts) rounds the fall off into a hit's tail. 0 before
+ * it fires and once it has died away.
+ */
+export function boostKick(spark: BoostSpark, sinceFireS: number): number {
+  const orange = spark === TURBO_SPARK.ORANGE;
+  const lengthS = orange ? BOOST_KICK.ORANGE_S : BOOST_KICK.BLUE_S;
+  if (!(sinceFireS >= 0 && sinceFireS < lengthS)) return 0;
+  return (1 - sinceFireS / lengthS) * (orange ? 1 : BOOST_KICK.BLUE_SHARE);
 }
 
 /** The spark a boost was fired from: a boost only ever comes from one (tyres.ts). */

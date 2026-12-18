@@ -17,7 +17,7 @@ function makeLoop(extra: Partial<GameLoopDeps> = {}) {
   const car = { x: 0, z: 0, h: 0, vh: 0, v: 0, mode: CarMode.PLAYER };
   const known: Partial<GameLoopDeps> = {
     game: { paused: false, started: false, inCar: true, pcar: car, clockS: 0, titleCardT: 0, ramCool: 0, jumpQ: false },
-    player: { x: 0, z: 0, y: 0, vy: 0, floor: 0, h: 0, speed: 0, phase: 0, emote: null },
+    player: { x: 0, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0, emote: null },
     health: { hp: 3 },
     places: { inside: null },
     input: { keys: {}, joy: { x: 0, y: 0, on: false } },

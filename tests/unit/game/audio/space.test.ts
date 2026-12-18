@@ -55,7 +55,7 @@ describe('Space', () => {
     ctx.currentTime = 1;
     space.set({ leftM: 40, rightM: NONE });
     expect(left.delayTime.scheduled.at(-1)).toEqual(['setValueAtTime', expect.closeTo(80 / 343, 6), 1]);
-    space.set({ leftM: 38, rightM: NONE }); // passing along it: this one glides
+    space.set({ leftM: 39.5, rightM: NONE }); // passing along it, a little nearer: this one glides
     expect(left.delayTime.scheduled.at(-1)?.[0]).toBe('setTargetAtTime');
   });
 
@@ -186,7 +186,7 @@ describe('Space', () => {
 });
 
 describe('Mixer and the space', () => {
-  it('sends the world’s buses through the space, and the menus’ straight to the master', () => {
+  it('sends the world’s buses through the space, and the beds’ and the menus’ around it to the master', () => {
     const ctx = fakeContext();
     const mixer = new Mixer();
     mixer.connect(ctx.asContext);
@@ -204,7 +204,13 @@ describe('Mixer and the space', () => {
     expect(world).not.toBe(master);
     expect(world.to.includes(master)).toBe(true);
     expect(world.to).toHaveLength(3); // on as it is, and to each wall
-    for (const bus of [BUS.EFFECTS, BUS.VOICE, BUS.AMBIENCE])
-      expect((mixer.input(bus) as unknown as FakeNode).to[0]).toBe(cabin);
+    for (const bus of [BUS.EFFECTS, BUS.VOICE]) expect((mixer.input(bus) as unknown as FakeNode).to[0]).toBe(cabin);
+    // the place's beds through a cabin of their own, then straight to the master: no echo off the houses
+    const placeCabin = (mixer.input(BUS.AMBIENCE) as unknown as FakeNode).to[0] as FakeNode;
+    expect(placeCabin).not.toBe(cabin);
+    expect(((placeCabin.to[0] as FakeNode).to[0] as FakeNode).to).toEqual([master]);
+    // and it is in the driver's seat with the rest of the world: its low-pass closes as the world's does
+    mixer.inside = true;
+    expect(placeCabin.frequency.target).toBe(2000);
   });
 });
