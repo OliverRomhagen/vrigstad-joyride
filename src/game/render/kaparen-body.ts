@@ -125,8 +125,6 @@ export const KAPAREN: BodyPlan = [
 // only his skin takes the look; the other slots are unused, every other box has its own colour
 const PAINT: Paint = { shirt: SHIRT, pants: CAMO_DARK, hair: DEFAULT_HAIR, skin: SKIN };
 
-/** Kaparen as the player's model: a body, and arms and legs that swing from their pivots, as personParts gives the box
- * person with its arms. Built once, for the player only, so nothing here is cached. */
 // the rifle in the game's frame, as it hangs on his back (turned to face -z, as his body is)
 const RIFLE_ON_BACK = turned(RIFLE);
 // the bottom of the stock, on his back: where the rifle in his hands starts
@@ -152,6 +150,8 @@ export function tystaToraInHand(castsShadow: boolean): THREE.Mesh {
   return m;
 }
 
+/** Kaparen as the player's model: a body, and arms and legs that swing from their pivots, as personParts gives the box
+ * person with its arms. Built once, for the player only, so nothing here is cached. */
 export function kaparenParts(castsShadow: boolean): KaparenMesh {
   const geometry = (name: BodyPartName) => boxGeo(paintedBoxes([partOf(KAPAREN, name)], PAINT)),
     // both legs are the same boxes, and both arms: one geometry each pair, as personParts shares them
@@ -177,6 +177,7 @@ export function kaparenParts(castsShadow: boolean): KaparenMesh {
   backRifle.castShadow = castsShadow;
   body.add(backRifle); // with the body, so it leans as the body does
   g.add(body, ...legs, ...arms);
+  g.body = body; // Person's, which the cast above doesn't check
   g.backRifle = backRifle;
   g.legs = legs;
   g.arms = arms;

@@ -621,9 +621,10 @@ export class Pickadoll {
   // a slot's weapon and ammo at once: the ammo first, so the HUD and the history see only the loadout you end up with
   private pickLoadout(l: Loadout) {
     if (l.weapon === null) return this.holster(true);
-    const ammo = AMMOS.findIndex(a => a.id === l.ammo);
-    if (ammo >= 0 && AMMOS[ammo].anyWeapon) this.chosenAmmo = ammo;
-    this.pickWeapon(WEAPONS.findIndex(w => w.id === l.weapon));
+    const ammo = AMMOS.findIndex(a => a.id === l.ammo),
+      weapon = WEAPONS.findIndex(w => w.id === l.weapon);
+    if (ammo >= 0 && weapon >= 0) this.keepAmmoPick(weapon, ammo);
+    this.pickWeapon(weapon);
   }
 
   private drawHud() {
@@ -673,13 +674,17 @@ export class Pickadoll {
     this.raisedS = 0; // the arm a last shot raised goes down with it
   }
 
-  // an ammo only its own weapon fires is never kept as the pick: the next weapon goes back to the ammo picked before.
-  // Nor is one picked on a weapon that fires only one ammo (Entrahaken), where G changes nothing
   private pickAmmo(index: number) {
-    const weapon = WEAPONS[this.weapon],
-      choosing = AMMOS.filter(a => accepts(weapon, a.id)).length > 1;
-    if (AMMOS[index].anyWeapon && choosing) this.chosenAmmo = index;
+    this.keepAmmoPick(this.weapon, index);
     this.drawHud();
+  }
+
+  // an ammo only its own weapon fires is never kept as the pick: the next weapon goes back to the ammo picked before.
+  // Nor is one on a weapon that fires only one ammo (Entrahaken), where there is nothing to choose: a slot that holds it
+  // leaves the pick made on another weapon as it was
+  private keepAmmoPick(weapon: number, ammo: number) {
+    const choosing = AMMOS.filter(a => accepts(WEAPONS[weapon], a.id)).length > 1;
+    if (AMMOS[ammo].anyWeapon && choosing) this.chosenAmmo = ammo;
   }
 
   // the ammo the weapon in your hand fires: the one picked last, if it fires that
