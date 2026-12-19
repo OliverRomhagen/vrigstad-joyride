@@ -850,6 +850,7 @@ describe('the car command', () => {
       PAINTS,
       () => 0,
       x => x.T.name,
+      makeRnd(1),
     );
     return { ...f, c };
   };
@@ -861,7 +862,7 @@ describe('the car command', () => {
     expect(parked.owned).toBe(true);
     expect(Math.hypot(parked.x - player.x, parked.z - player.z)).toBeCloseTo(3.5);
     expect(log.models.at(-1)).toBe('volvo240');
-    expect(log.colours.at(-1)).toBeUndefined(); // addCar rolls one of the type's own
+    expect(specFor('volvo').cols).toContain(log.colours.at(-1)); // one of the type's own, rolled by the command
     c.run('car traktor');
     expect(log.models.at(-1)).toBeUndefined(); // a type: main.ts picks one of its models
   });
@@ -882,7 +883,28 @@ describe('the car command', () => {
     expect(log.colours.at(-1)).toBe('#d9c25a');
     c.run('car');
     expect(log.models).toHaveLength(2);
-    expect(log.colours.at(-1)).toBeUndefined();
+    expect(log.colours.at(-1)).toBeDefined(); // rolled by the command, so addCar needn't
+  });
+
+  it("picks with its own stream, not the game's, and a different seed gives different models (#908)", () => {
+    const picks = (seed: number) => {
+      const f = fleet(undefined),
+        c = new Commands();
+      f.cars.registerCommands(
+        c,
+        new Map<string, CarType>([...MODELS, ['volvo240b', 'volvo'], ['volvo240c', 'volvo']]),
+        PAINTS,
+        () => 0,
+        x => x.T.name,
+        makeRnd(seed),
+      );
+      const before = f.rolls();
+      for (let k = 0; k < 12; k++) c.run('car');
+      expect(f.rolls()).toBe(before);
+      return f.log.models.join();
+    };
+    expect(picks(1)).toBe(picks(1));
+    expect(picks(1)).not.toBe(picks(2));
   });
 
   it('paints the tractor like any car, now that its model has a paint part (#1065)', () => {
@@ -903,6 +925,7 @@ describe('the car command', () => {
       PAINTS,
       () => 0,
       x => x.T.name,
+      makeRnd(1),
     );
     for (let k = 0; k < 30; k++) c.run('car');
     expect(f.log.models).not.toContain('jd6820'); // the tractor comes as its type, which picks its model

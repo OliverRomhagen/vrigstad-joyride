@@ -7,6 +7,7 @@ import { OneWay, ROAD_WIDTH_M as ROAD_W, type WorldBounds } from '#world/data';
 import { clamp, wrap } from '#world/math';
 import { BoundaryKind } from '#world/plot-boundaries';
 import { segmentDistance } from '#world/polygon';
+import type { Rnd } from '#world/random';
 import { nodeKey, type RoadLine, type RoadNetwork } from '#world/roads';
 import type { Water } from '#world/water';
 import { choice, command, described, optional } from './command-args';
@@ -348,7 +349,9 @@ export class Fleet {
     paints: ReadonlyMap<string, readonly string[]>,
     facing: () => number,
     carName: (c: Car) => string,
+    roll: Rnd, // the command's own stream, made in main.ts: the shared `rnd()` repeats the same first rolls on every load (#908)
   ) {
+    const pick = <T>(a: readonly T[]) => a[Math.floor(roll() * a.length)]!;
     const ids = [...models.keys()],
       names = [...paints.keys()];
     commands.register(
@@ -366,10 +369,10 @@ export class Fleet {
           const choices = paint === undefined ? undefined : paints.get(paint)!;
           // a model of a type that is itself on the list (jd6820, of traktor) isn't rolled too, or that type comes up twice as often
           const rolled = (i: string) => i === models.get(i) || !models.has(models.get(i)!);
-          const id = model ?? this.g.pick(ids.filter(rolled)),
+          const id = model ?? pick(ids.filter(rolled)),
             type = models.get(id)!, // choice() only gives back a name from the list
             own = specFor(type).cols, // of a name several paints share, the car's own if it comes in one
-            colour = choices && (choices.find(p => own.includes(p)) ?? this.g.pick(choices));
+            colour = choices ? (choices.find(p => own.includes(p)) ?? pick(choices)) : pick(own); // no paint given: rolled here, not by addCar from the shared stream
           const o = { x: this.g.player.x + CAR_BY_YOU_M, z: this.g.player.z };
           this.g.buildings.collide(o, PARK_CLEAR_M);
           const c = this.g.addCar(type, o.x, o.z, facing(), CarMode.PARKED, id === type ? undefined : id, colour); // a type picks one of its models
