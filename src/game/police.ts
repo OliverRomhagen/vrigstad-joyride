@@ -107,6 +107,16 @@ export class Wanted {
     if (msg) this.g.toast(msg);
   }
 
+  /**
+   * A police car already on the road joins the chase, such as a patrol that saw you (the night heist, #1722). Join it
+   * before the star it brings: the star then sends this car, not a new one from far off.
+   */
+  // called through HeistLabDeps' Pick<Wanted, 'join'>, which fallow doesn't follow
+  // fallow-ignore-next-line unused-class-member
+  join(c: PoliceCar) {
+    if (!this.police.includes(c)) this.police.push(c);
+  }
+
   clear() {
     this.resetStars();
     for (const p of this.police) this.g.removeCar(p);

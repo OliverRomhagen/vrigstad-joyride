@@ -384,6 +384,18 @@ describe('stars, from the console', () => {
   });
 });
 
+describe('a police car that joins the chase (lab heist)', () => {
+  it('is sent for the star it brings, so no other car is spawned', () => {
+    const { w } = wanted();
+    const patrol: PoliceCar = { x: 20, z: 0, h: -Math.PI / 2, v: 5, rev: 0, stuck: 0, revSteer: 1, dmg: 0 };
+    w.join(patrol);
+    w.join(patrol); // once only
+    w.addStar();
+    w.update(0.01, target, 0);
+    expect(w.police).toEqual([patrol]);
+  });
+});
+
 describe('police that see you (lab heist)', () => {
   /** Broad day everywhere; the line is clear while `view.clear`. */
   function seeing() {
