@@ -32,6 +32,7 @@ import type { ShotFx } from './render/shot-fx';
 import { AMMOS, type Ammo, AmmoId, accepts, ammoFor, EffectKind, effectOf, nextAmmo } from './sim/ammo';
 import { pushBodyOut } from './sim/car-body';
 import { blastShake, GUN_FEEL, kickOf, puffOf, pushViewKick, stepViewKick, type ViewKick } from './sim/gun-feel';
+import { GUN_HEAT, type GunHeat, type GunHeatRule, heatShot, newGunHeat, spunWaitS, stepGunHeat } from './sim/gun-heat';
 import { HOOK_REACH_M, type Reel, startReel, startTow, stepReel, stepTow, type Tow } from './sim/hook';
 import {
   changeTo,
@@ -332,6 +333,11 @@ export class Pickadoll {
   // of the field of view); and what the crosshair last showed of them, so it changes only on a change
   private kickUp = 0;
   private readonly viewKick: ViewKick = { angle: 0, speed: 0 };
+  // the barrels and heat of each weapon that spins up and overheats (./sim/gun-heat.ts), by its index; null for the rest
+  private readonly heats: ((GunHeat & { rule: GunHeatRule }) | null)[] = WEAPONS.map(w => {
+    const rule = GUN_HEAT[w.id];
+    return rule ? { ...newGunHeat(), rule } : null;
+  });
   private kickSideSign = 0;
   private punch = 0;
   private shownBloom = 1;
@@ -1029,16 +1035,26 @@ export class Pickadoll {
       );
     } else fx.drawArc(this.arc, 0, 0);
     if (!armed) this.burstLeft = 0;
+    // the one in hand spins while its trigger is held; every one cools, so changing weapons doesn't cool one faster
+    for (let i = 0; i < this.heats.length; i++) {
+      const h = this.heats[i];
+      if (h) stepGunHeat(h, h.rule, i === this.weapon && armed && pulling, dt);
+    }
+    const heat = this.heats[this.weapon];
     if (
       armed &&
       this.coolS <= 0 &&
+      !heat?.overheated &&
       (this.burstLeft > 0 || (weapon.thrown ? thrown : weapon.auto ? pulling : this.pulledS >= 0))
     ) {
       this.pulledS = -1;
       // a pull fires the weapon's burst, BURST_GAP_S apart, and the weapon waits its coolS after the last of it
       this.burstLeft = this.burstLeft > 0 ? this.burstLeft - 1 : weapon.burst - 1;
       // what this frame overshot comes off the next wait
-      this.coolS = Math.max(this.coolS, -dt) + (this.burstLeft > 0 ? BURST_GAP_S : weapon.coolS);
+      this.coolS =
+        Math.max(this.coolS, -dt) +
+        (this.burstLeft > 0 ? BURST_GAP_S : heat ? spunWaitS(weapon.coolS, heat) : weapon.coolS);
+      if (heat) heatShot(weapon.coolS, heat.rule, heat);
       this.raisedS = RAISED_S;
       this.fire(car, yaw, pitch);
     }
@@ -1474,11 +1490,17 @@ export class Pickadoll {
       // its size grows, not a scale, which would thicken its line too (index.html)
       this.crosshair.style.setProperty('--bloom', bloom.toFixed(3));
     }
-    // the share of the wait done, in steps of 2%; -1 hides the ring
+    // the share of the wait done, in steps of 2%; -1 hides the ring. A gun that spins up shows its spin while it comes
+    // up to speed, and its cooling down once it has overheated
+    const heat = this.heats[this.weapon];
     const cool =
-      armed && !weapon.thrown && weapon.coolS >= GUN_FEEL.COOL_RING_MIN_S && this.coolS > 0 && !this.burstLeft
-        ? Math.round((1 - this.coolS / weapon.coolS) * 50) / 50
-        : -1;
+      armed && heat?.overheated
+        ? Math.round((1 - heat.heat) * 50) / 50
+        : armed && heat && heat.spin > 0 && heat.spin < 1
+          ? Math.round(heat.spin * 50) / 50
+          : armed && !weapon.thrown && weapon.coolS >= GUN_FEEL.COOL_RING_MIN_S && this.coolS > 0 && !this.burstLeft
+            ? Math.round((1 - this.coolS / weapon.coolS) * 50) / 50
+            : -1;
     if (cool !== this.shownCool) {
       this.shownCool = cool;
       this.coolRing.hidden = cool < 0;

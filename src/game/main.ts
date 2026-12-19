@@ -206,6 +206,7 @@ import type { CloakLab } from './cloak-lab';
 import { WornItems } from './render/worn-items';
 import { registerRapierDriveTunables } from './sim/rapier-drive-tunables';   // statically, though it's ?lab=rapier-drive's: it must register before ?tune= applies
 import { registerGunFeelTunables } from './sim/gun-feel';
+import { registerMinigunTunables } from './sim/gun-heat';
 import { registerTunableCommands } from './sim/tunable-commands';
 import { Perf, PerfSection } from './sim/perf';
 import { registerPerfCommands } from './sim/perf-commands';
@@ -522,7 +523,10 @@ if (lab.on('rapier-drive')) registerRapierDriveTunables(tunables);   // physics.
 registerEngineTunables(tunables);    // engine.*: how hard the engine's sound works at a pull and a cruise (sim/sounds/revs.ts)
 // feel.*: the lab's kick, puff and punch when you fire (src/game/sim/gun-feel.ts). Imported statically, not with the lab's
 // import(): ?tune= is applied just below, once, and would refuse feel.* keys registered after it as unknown
-if (lab.on('pickadoll')) registerGunFeelTunables(tunables);
+if (lab.on('pickadoll')) {
+  registerGunFeelTunables(tunables);
+  registerMinigunTunables(tunables);
+}
 const tuneParam = new URLSearchParams(location.search).get('tune');
 if (tuneParam && !DEV) console.warn('?tune= works in dev mode only: add ?dev');
 else for (const err of tunables.override(tuneParam ?? '')) console.warn('?tune=', err);
