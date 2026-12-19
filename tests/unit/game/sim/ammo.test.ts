@@ -54,7 +54,8 @@ describe('what an ammo does', () => {
       { kind: EffectKind.SPATTER, drops: 7 },
     ]);
     expect(AMMOS[index(AmmoId.PANG)].effects).toEqual([
-      { kind: EffectKind.SPLAT, sizeK: 0.45, onPeople: false },
+      { kind: EffectKind.SPLAT, sizeK: 1, onPeople: true }, // a sooty blot since #1491, not a scuff
+      { kind: EffectKind.SPATTER, drops: 5 },
       { kind: EffectKind.THROW },
       { kind: EffectKind.SHOVE },
       { kind: EffectKind.DAMAGE },
