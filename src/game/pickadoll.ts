@@ -348,6 +348,7 @@ export class Pickadoll {
   private tow: Tow | null = null; // from the motocross bike, the car the hook caught tows you (where on it: reelCar)
   private readonly towAt = { x: 0, y: 0, z: 0 }; // where the hook holds on the car that tows you
   private readonly towPull = { ax: 0, az: 0 };
+  private readonly tie = { x: 0, y: 0, z: 0 }; // where the line is tied at his hands while the reel pulls him
   private carVx = 0; // the speed of the car you fire from, which its shots keep (m/s); 0 on foot
   private carVz = 0;
   private crossY = -1; // where the crosshair was last put
@@ -1332,8 +1333,11 @@ export class Pickadoll {
     // the line is tied at his hands, so a hook lower than that (on the ground, a low prop) is reached at his hands'
     // height: else he never comes within reach of it and hangs over it
     reel.at.y = Math.max(reel.at.y, world.groundAt(reel.at.x, reel.at.z) + LINE_TIE_M);
-    const tie = { x: player.x, y: world.groundAt(player.x, player.z) + player.y + LINE_TIE_M, z: player.z },
-      letGoUpMs = stepReel(reel, tie, dt);
+    const { tie } = this;
+    tie.x = player.x;
+    tie.y = world.groundAt(player.x, player.z) + player.y + LINE_TIE_M;
+    tie.z = player.z;
+    const letGoUpMs = stepReel(reel, tie, dt);
     player.x = tie.x;
     player.z = tie.z;
     player.y = Math.max(0, tie.y - LINE_TIE_M - world.groundAt(tie.x, tie.z));
