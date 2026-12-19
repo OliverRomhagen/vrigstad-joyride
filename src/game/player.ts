@@ -121,6 +121,15 @@ export function standAt(p: PlayerState, x: number, z: number) {
   p.y = p.vy = p.floor = p.landedMs = 0;
 }
 
+/** The way the move intent `mx` / `my` (right / forward) sends you, relative to the camera's `yaw`, as a heading (rad, 0 is
+ *  north); null when it's too slight to move you. */
+export function wayOf(mx: number, my: number, yaw: number): number | null {
+  if (Math.hypot(mx, my) <= MOVE_MIN) return null;
+  const fx = Math.sin(yaw),
+    fz = -Math.cos(yaw);
+  return Math.atan2(fx * my - fz * mx, -(fz * my + fx * mx));
+}
+
 /** One frame on foot. `mx` / `my` is the move intent (right / forward, -1..1) relative to the camera's `yaw`; `still` while you
  *  can't move (inside a safehouse, under a title card). `bounds` is the world's [x0, z0, x1, z1] (m). */
 export function walk(
@@ -132,18 +141,14 @@ export function walk(
   o: { run: boolean; wet: boolean; still: boolean; pace?: number },
   bounds: WorldBounds,
 ) {
-  const mag = Math.min(1, Math.hypot(mx, my));
-  if (mag > MOVE_MIN && !o.still) {
-    const fx = Math.sin(yaw),
-      fz = -Math.cos(yaw),
-      dx = fx * my - fz * mx,
-      dz = fz * my + fx * mx,
-      L = Math.hypot(dx, dz);
+  const mag = Math.min(1, Math.hypot(mx, my)),
+    way = o.still ? null : wayOf(mx, my, yaw);
+  if (way !== null) {
     const sp = (o.wet ? WADE_MS : (o.run ? RUN_MS : WALK_MS) * (o.pace ?? 1)) * mag; // wading, no pace hurries you
-    p.x += (dx / L) * sp * dt;
-    p.z += (dz / L) * sp * dt;
+    p.x += Math.sin(way) * sp * dt;
+    p.z -= Math.cos(way) * sp * dt;
     clampInside(bounds, p, EDGE_M);
-    p.h += wrap(Math.atan2(dx, -dz) - p.h) * Math.min(1, dt * TURN_K);
+    p.h += wrap(way - p.h) * Math.min(1, dt * TURN_K);
     p.speed = sp;
     p.phase += sp * dt * STRIDE_K;
   } else {
@@ -182,6 +187,8 @@ export interface FootInput {
   standing: boolean;
   /** standing in water, where no pace hurries you */
   wading: boolean;
+  /** the way the walk moves you this step (rad, 0 is north), which your heading turns after; null when you don't move */
+  way: number | null;
 }
 
 /**
@@ -192,6 +199,8 @@ export interface FootInput {
 export interface FootMoves {
   pace?(p: PlayerState, dt: number, input: FootInput): number;
   hop(p: PlayerState, dt: number, input: FootInput): Readonly<HopStep>;
+  /** whether the last hop held the body (lillebror on a wall): with other items' moves, its gravity is the one that counts */
+  holdsBody?(): boolean;
 }
 
 /**
@@ -240,7 +249,8 @@ const _spine = { x: 0, z: 0 };
  * top is within reach, which you pull yourself up onto and in over, over the climb. 0 for the ground. `left` is the car you
  * last stepped off: you don't climb straight back onto it before you've landed. Walking from a bonnet into the roof of
  * `stood`, the car you stood on last frame, stops you at the windscreen; another car's cab pushes you out of its side, as
- * loop.ts does. Returns the car you stand on or climb, so the push out of cars leaves it alone.
+ * loop.ts does. Returns the car you stand on or climb, so the push out of cars leaves it alone. With `mayClimb` false (a
+ * slam), you fall past a car's top instead of pulling yourself up onto it, as roofFloor does with a roof's eave.
  */
 export function standOn<C extends CarToStandOn>(
   p: PlayerState,
@@ -248,6 +258,7 @@ export function standOn<C extends CarToStandOn>(
   dt: number,
   left: C | null = null,
   stood: C | null = null,
+  mayClimb = true,
 ): C | null {
   const airborne = p.y !== p.floor || p.vy > 0; // jumping, falling, or already pulling yourself up
   let on: C | null = null,
@@ -272,7 +283,7 @@ export function standOn<C extends CarToStandOn>(
       top = c.T.deckM;
     }
     const standing = d <= r && p.y >= top - LAND_M,
-      climbing = airborne && c !== left && top > p.y && top - p.y <= MANTLE_M;
+      climbing = mayClimb && airborne && c !== left && top > p.y && top - p.y <= MANTLE_M;
     if ((!standing && !climbing) || top <= floor) continue;
     if (climbing && d > r - EDGE_IN_M && d > 1e-6) {
       // in over its side, where your feet can be: a step at a time, so you get there as hop() gets you up to its top

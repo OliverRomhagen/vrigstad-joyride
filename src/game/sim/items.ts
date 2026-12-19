@@ -125,7 +125,8 @@ export function hasMove(worn: Readonly<Worn>, move: Move): boolean {
 /**
  * Two or more items' moves as one, for the loop: each `pace` in turn, multiplied (a burst takes the Jump press, so a
  * later item doesn't also see it), then each `hop` in turn. The hop's numbers are the last item's, the one on the back,
- * which owns the air, and a roof's edge is grabbed only if every item lets it be.
+ * which owns the air, but for the gravity of an item that holds the body (sneakers on a wall), and a roof's edge is
+ * grabbed only if every item lets it be.
  */
 export function combineMoves(list: readonly FootMoves[]): FootMoves {
   const out: HopStep = { ...HOP };
@@ -137,12 +138,15 @@ export function combineMoves(list: readonly FootMoves[]): FootMoves {
     },
     hop: (p: PlayerState, dt: number, input: FootInput) => {
       out.grabsEdges = true;
+      let heldMs2 = Number.NaN;
       for (const m of list) {
         const how = m.hop(p, dt, input);
         out.jumpMs = how.jumpMs;
         out.gravityMs2 = how.gravityMs2;
         out.grabsEdges &&= how.grabsEdges;
+        if (m.holdsBody?.()) heldMs2 = how.gravityMs2;
       }
+      if (!Number.isNaN(heldMs2)) out.gravityMs2 = heldMs2;
       return out;
     },
   };

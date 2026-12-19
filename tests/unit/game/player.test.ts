@@ -281,6 +281,18 @@ describe('standing on cars (#451)', () => {
     expect(again.floor).toBe(1.54);
   });
 
+  it("falls past a car's top without pulling you up onto it when you may not climb, as in a slam", () => {
+    const c = volvo(),
+      p = you(0.87 + 0.3, 1); // touching its side, a little under its roof, on the way down
+    p.y = 1.5;
+    for (let i = 0; i < 60; i++) {
+      standOn(p, [c], DT, null, null, false);
+      hop(p, DT, false);
+    }
+    expect(p.y).toBe(0); // fell to the ground
+    expect(p.floor).toBe(0);
+  });
+
   it('climbs from standing against its side, where the push out of cars leaves you, with a jump alone', () => {
     const c = volvo(),
       p = you(0.87 + 0.4, 1); // exactly at its side: the body's radius and a person's

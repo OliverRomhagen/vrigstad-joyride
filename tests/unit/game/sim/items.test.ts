@@ -55,7 +55,15 @@ describe('hasMove', () => {
 
 describe('combineMoves', () => {
   const p = {} as PlayerState;
-  const input = (): FootInput => ({ jump: true, jumpHeld: false, run: true, push: 1, standing: true, wading: false });
+  const input = (): FootInput => ({
+    jump: true,
+    jumpHeld: false,
+    run: true,
+    push: 1,
+    standing: true,
+    wading: false,
+    way: null,
+  });
 
   it('multiplies the paces, and a burst that takes the Jump press keeps it from the next item', () => {
     const seen: boolean[] = [];
@@ -83,5 +91,18 @@ describe('combineMoves', () => {
     const wall: FootMoves = { hop: () => ({ jumpMs: 5.2, gravityMs2: 16, grabsEdges: false }) };
     const air: FootMoves = { hop: () => ({ jumpMs: 6, gravityMs2: 12, grabsEdges: true }) };
     expect(combineMoves([wall, air]).hop(p, 1 / 60, input())).toEqual({ jumpMs: 6, gravityMs2: 12, grabsEdges: false });
+  });
+
+  it("takes the gravity of an item that holds the body, as the sneakers' slide down a wall does", () => {
+    let onWall = true;
+    const sneakers: FootMoves = {
+      hop: () => ({ jumpMs: 5.2, gravityMs2: 3, grabsEdges: false }),
+      holdsBody: () => onWall,
+    };
+    const rocket: FootMoves = { hop: () => ({ jumpMs: 6, gravityMs2: 12, grabsEdges: true }) };
+    const both = combineMoves([sneakers, rocket]);
+    expect(both.hop(p, 1 / 60, input()).gravityMs2).toBe(3);
+    onWall = false;
+    expect(both.hop(p, 1 / 60, input()).gravityMs2).toBe(12);
   });
 });

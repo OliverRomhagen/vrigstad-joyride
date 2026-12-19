@@ -61,6 +61,7 @@ export class ConnyLab {
     push: 0,
     standing: true,
     wading: false,
+    way: null,
   };
 
   constructor(private readonly g: ConnyLabDeps) {
