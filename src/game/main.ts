@@ -164,8 +164,9 @@ import type { Pickadoll } from './pickadoll';
 import type { KioskKeeperMeshes } from './render/kiosk-keeper';
 import type { ShutterSound } from './audio/shutter-sound';
 import type { BackHatchSound } from './audio/back-hatch-sound';
-import { KioskSide, kioskSideAt } from './cast/kiosk-keeper';
+import { KioskKeeperId, KioskSide, kioskSideAt } from './cast/kiosk-keeper';
 import { KioskBackHatch } from './kiosk-back-hatch';
+import { KioskShutter } from './kiosk-shutter';
 import { RagdollMeshes } from './render/ragdoll-meshes';
 import { PlaceMeshes } from './render/places';
 import { GroundTexture } from './render/ground-texture';
@@ -643,6 +644,7 @@ const streetLights = new StreetLights({ scene, doc: document, emitters: lampEmit
 // the kiosk's and the cats' menus (src/game/kiosk-cat-menus.ts); trisslott is declared further down
 const kioskSide = () => lab.on('kiosk-keeper') ? kioskSideAt(hourOf(dayClock)) : KioskSide.DAY;   // the kiosk keeps its hours with its keeper (#1521)
 const kioskBack = lab.on('kiosk-keeper') ? new KioskBackHatch({ get side() { return kioskSide(); }, player, get onFoot() { return !game.inCar; } }) : null;   // her night side, round the back (#1521)
+const kioskShutter = lab.on('kiosk-keeper') ? new KioskShutter() : null;   // its front shutter, rolled down at closing (#1521)
 const kioskCatMenus = new KioskCatMenus({ game, items, player, colony, health, openMenu, esc, toast, scratch: () => trisslott.scratch(), potato: () => { if (hotPotato.holding && hotPotato.aimedAt < 0) openPassMenu(); else hotPotato.start(); }, wallet, nearPlace, get kioskSide() { return kioskSide(); }, showHeart, drawPets, drawTreats: () => inventoryChanged(CAT_TREAT.id), drawHealth });
 const { openKiosk, petCat, openOwnCat } = kioskCatMenus;
 // Skroten, which buys the car you drive in (src/game/skroten.ts); actions is declared further down
@@ -1064,16 +1066,19 @@ if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/sh
     fx: new fx.ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null });
 }).catch(err => console.warn('Lab: pickadoll failed', err));
 if (kioskBack) loop.addStepUpdate(dt => kioskBack.update(dt));   // the back hatch's rules step whether or not her meshes load
-// ?lab=kiosk-keeper: the kiosk keeper behind the open hatch, who rolls its shutter down at closing and up on her night side (#1521)
-let kioskKeeper: KioskKeeperMeshes | null = null;
-if (lab.on('kiosk-keeper')) Promise.all([import('./render/kiosk-keeper'), import('./audio/shutter-sound'), import('./audio/back-hatch-sound')]).then(([m, a, b]) => {
-  kioskKeeper = new m.KioskKeeperMeshes(scene, hAt);
-  kioskKeeper.update(hourOf(dayClock), 0, kioskBack?.openShare ?? 0);
+if (kioskShutter) { kioskShutter.update(hourOf(dayClock), 0); loop.addStepUpdate(dt => kioskShutter.update(hourOf(dayClock), dt)); }   // so does the front shutter (src/game/kiosk-shutter.ts), before what draws and hears it
+// ?lab=kiosk-keeper: the kiosk keeper behind the open hatch, who rolls its shutter down at closing and up on her night side (#1521). Its sounds load apart from her meshes, so they play if the meshes fail
+if (lab.on('kiosk-keeper')) Promise.all([import('./audio/shutter-sound'), import('./audio/back-hatch-sound')]).then(([a, b]) => {
   const shutterSound: ShutterSound = new a.ShutterSound(sounds, groundAt);   // heard at the hatch as it starts to roll (src/game/audio/shutter-sound.ts)
-  shutterSound.update(kioskKeeper.shutterDown);
   const backSound: BackHatchSound = new b.BackHatchSound(sounds, groundAt);   // the knock on its back wall, and the hatch there sliding up (src/game/audio/back-hatch-sound.ts)
-  if (kioskBack) backSound.update(kioskBack);
-  loop.addStepUpdate(dt => { if (!kioskKeeper) return; kioskKeeper.update(hourOf(dayClock), dt, kioskBack?.openShare ?? 0); shutterSound.update(kioskKeeper.shutterDown); if (kioskBack) backSound.update(kioskBack); });   // on the game's steps: the shutter stands still while paused
+  const hear = () => { if (kioskShutter) shutterSound.update(kioskShutter.downShare); if (kioskBack) backSound.update(kioskBack); };
+  hear();
+  loop.addStepUpdate(hear);   // on the game's steps: the shutter stands still while paused
+}).catch(err => console.warn('Lab: kiosk-keeper sounds failed', err));
+if (lab.on('kiosk-keeper')) import('./render/kiosk-keeper').then(m => {
+  const keeper: KioskKeeperMeshes = new m.KioskKeeperMeshes(scene, hAt), draw = () => { if (kioskShutter) keeper.update(kioskShutter, kioskBack?.openShare ?? 0); };
+  draw();
+  loop.addStepUpdate(draw);
 }).catch(err => console.warn('Lab: kiosk-keeper failed', err));
 // the WebGPU renderer: the sky's and the water's TSL ports in, and what can't be drawn yet out, before the first frame
 if (gpu) try { const hidden = gpu.port(scene, skyDome, waterLook.materials, sunStreaks, streetLights, [litWindows, windowSpill]); console.info(`WebGPU renderer draws on ${gpu.backend}${gpu.softwareGpu ? ' in software' : ''}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); } catch (err) { console.warn('WebGPU renderer could not port the scene', err); }
@@ -1156,5 +1161,5 @@ loop.start();
 // ---------- test hook: read-only state for the smoke tests (src/game/test-hook.ts) ----------
 installTestHook({ game, view, player, health, cars, track: raceTrack, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get menuTab() { return pause.tab; }, get remotePlayers() { return net ? net.peers : null; }, get remoteOnFoot() { return net ? net.onFoot : null; }, get styled() { return loop.styled; }, get cockpit() { return cockpit.inside; }, get rider() { return bikeRider.state; }, get firstPerson() { return firstPerson.on; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: gpu ? gpu.backend : null, get sound() { return { ...sounds.state, walls: wallsNow, ambience: ambienceSound.state, steps: stepSound.heard, otherCars: otherCarsSound.state, ownEngine: engineSound.isPlaying }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
   vehicleVisuals: { state: c => vehicleVisuals.state(meshed(c)) }, crackShown: c => carDamage.crackShown(meshed(c)), bodyMotion: { state: c => bodyMotion.state(meshed(c)) }, skyDome, street, debugStreetscape: DEBUG_STREETSCAPE, bridges: { index: bridges, draw: bridgeMeshes, groundAt }, furniture, vegetation, water: { bodies: waterBodies, surface: waterLook.surface, props: waterLook.props, shore, terrainTriangles: terrainMesh.triangles, refinedCells: heightfield.refinedCells, buildMs: waterCutMs + waterMeshMs, inWater, hAt }, debugFurniture: DEBUG_FURNITURE, plots, debugPlots: DEBUG_PLOTS, nearestCar,
-  get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, perf: { get sections() { return perf.sections; }, get stepsPerFrame() { return perf.stepsPerFrame; } }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, get kioskKeeper() { return kioskKeeper && { look: kioskKeeper.look, shutterDown: kioskKeeper.shutterDown, backHatch: kioskBack?.openShare ?? 0 }; }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; } }, dog: yardDog.dog, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, get windows() { return litWindows.count; }, get windowsShown() { return litWindows.shown; }, get windowCones() { return windowSpill.count; }, beams: { get front() { return carBeams.front; }, get rear() { return carBeams.rear; } }, get headlight() { return carHeadlight.on; }, street: streetLights }, sunStreaks });
+  get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, perf: { get sections() { return perf.sections; }, get stepsPerFrame() { return perf.stepsPerFrame; } }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, get kioskKeeper() { return kioskShutter && { look: kioskShutter.frontOpen ? KioskKeeperId.DAY : null, shutterDown: kioskShutter.downShare, backHatch: kioskBack?.openShare ?? 0 }; }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; } }, dog: yardDog.dog, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, get windows() { return litWindows.count; }, get windowsShown() { return litWindows.shown; }, get windowCones() { return windowSpill.count; }, beams: { get front() { return carBeams.front; }, get rear() { return carBeams.rear; } }, get headlight() { return carHeadlight.on; }, street: streetLights }, sunStreaks });
 })();

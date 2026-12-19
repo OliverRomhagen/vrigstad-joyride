@@ -122,7 +122,7 @@ export interface TestHookDeps {
     readonly look: string | null;
     readonly shutterDown: number;
     readonly backHatch: number;
-  } | null; // ?lab=kiosk-keeper, null until her code has loaded: who is behind the front hatch (KioskKeeperId, null while shut), how far down its shutter is and how far up the secret back hatch is, 0 to 1
+  } | null; // ?lab=kiosk-keeper, null without it: who is behind the front hatch (KioskKeeperId, null while shut), how far down its shutter is and how far up the secret back hatch is, 0 to 1
   readonly dog: { readonly mode: number; readonly x: number; readonly z: number }; // Bulten, Skroten's yard dog: his DogMode (src/game/yard-dog.ts) and where he is
   readonly lights: {
     readonly mode: string;

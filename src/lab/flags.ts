@@ -44,7 +44,7 @@ export const LAB_EXPERIMENTS = [
   {
     id: 'kiosk-keeper',
     name: 'The kiosk keeper behind an open hatch',
-    cost: 'No download; one person of about 80 boxes at the kiosk, her two looks built at the start and one drawn',
+    cost: 'No download; one person of about 80 boxes at the kiosk, her two looks built at the start and one drawn. The kiosk sells nothing from 17:00 to dawn',
   },
   {
     id: 'tree-trunks',

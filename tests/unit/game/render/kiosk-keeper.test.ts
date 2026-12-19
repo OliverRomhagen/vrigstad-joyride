@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { KioskKeeperId } from '#game/cast/kiosk-keeper';
+import { KioskShutter } from '#game/kiosk-shutter';
 import { KIOSK } from '#game/places';
 import { inkEdges } from '#game/render/ink-edges';
 import { INK_EDGE_ATTRIBUTE } from '#game/render/ink-flag';
@@ -23,7 +24,13 @@ const GROUND_M = 3,
   STEP_S = 1 / 60;
 const build = () => {
   const scene = new THREE.Scene();
-  return { scene, keeper: new render.KioskKeeperMeshes(scene, () => GROUND_M) };
+  return { scene, keeper: new render.KioskKeeperMeshes(scene, () => GROUND_M), roll: new KioskShutter() };
+};
+type Built = ReturnType<typeof build>;
+// one fixed step: the shutter's rules at `hour`, then the drawing, with the back hatch `backOpenShare` up
+const step = (b: Built, hour: number, dt: number, backOpenShare = 0) => {
+  b.roll.update(hour, dt);
+  b.keeper.update(b.roll, backOpenShare);
 };
 const named = (scene: THREE.Scene, id: string) => scene.children.find(m => m.name === id) as THREE.Mesh;
 const day = (scene: THREE.Scene) => named(scene, KioskKeeperId.DAY);
@@ -33,58 +40,61 @@ const shutter = (scene: THREE.Scene) => scene.children.find(m => m.position.z > 
 const backPanel = (scene: THREE.Scene) =>
   scene.children.find(m => !m.name && m.position.z < KIOSK.z - KIOSK.d / 2 + 0.1) as THREE.Mesh;
 // runs the keeper `s` seconds of game time at `hour`, in the game's steps, with the back hatch `backOpenShare` up
-const run = (k: InstanceType<typeof render.KioskKeeperMeshes>, hour: number, s: number, backOpenShare = 0) => {
-  for (let t = 0; t < s; t += STEP_S) k.update(hour, STEP_S, backOpenShare);
+const run = (b: Built, hour: number, s: number, backOpenShare = 0) => {
+  for (let t = 0; t < s; t += STEP_S) step(b, hour, STEP_S, backOpenShare);
 };
 
 describe('the kiosk keeper at the kiosk', () => {
   it('opens on the kiosk as it is at the hour, not rolling', () => {
     const open = build();
-    open.keeper.update(12, 0, 0);
-    expect([open.keeper.look, open.keeper.shutterDown, day(open.scene).visible]).toEqual([KioskKeeperId.DAY, 0, true]);
+    step(open, 12, 0);
+    expect([open.roll.frontOpen, open.roll.downShare, day(open.scene).visible]).toEqual([true, 0, true]);
     const shut = build();
-    shut.keeper.update(20, 0, 0);
-    expect([shut.keeper.look, shut.keeper.shutterDown, day(shut.scene).visible]).toEqual([null, 1, false]);
+    step(shut, 20, 0);
+    expect([shut.roll.frontOpen, shut.roll.downShare, day(shut.scene).visible]).toEqual([false, 1, false]);
   });
 
   it('rolls the shutter down quickly at closing, hides her before it reaches the counter, and keeps it down all night', () => {
-    const { scene, keeper } = build();
-    keeper.update(12, 0, 0);
-    run(keeper, 17, 0.5);
-    expect(keeper.shutterDown).toBeGreaterThan(0);
-    expect(keeper.shutterDown).toBeLessThan(1);
-    run(keeper, 17, 1);
-    expect([keeper.look, keeper.shutterDown, day(scene).visible]).toEqual([null, 1, false]);
-    run(keeper, 18.5, 3);
-    expect(keeper.shutterDown).toBe(1);
+    const b = build(),
+      { scene, roll } = b;
+    step(b, 12, 0);
+    run(b, 17, 0.5);
+    expect(roll.downShare).toBeGreaterThan(0);
+    expect(roll.downShare).toBeLessThan(1);
+    run(b, 17, 1);
+    expect([roll.frontOpen, roll.downShare, day(scene).visible]).toEqual([false, 1, false]);
+    run(b, 18.5, 3);
+    expect(roll.downShare).toBe(1);
   });
 
   it('rolls it up slowly at dawn, its slats their own size, drawing only those still below the hatch top', () => {
-    const { scene, keeper } = build(),
+    const b = build(),
+      { scene } = b,
       s = shutter(scene),
       all = s.geometry.attributes.position.count;
-    keeper.update(20, 0, 0);
+    step(b, 20, 0);
     expect(s.geometry.drawRange.count).toBe(all);
-    run(keeper, 5, 2.5);
-    expect(keeper.look).toBe(KioskKeeperId.DAY);
+    run(b, 5, 2.5);
+    expect(b.roll.frontOpen).toBe(true);
     expect(s.geometry.drawRange.count).toBeGreaterThan(0);
     expect(s.geometry.drawRange.count).toBeLessThan(all);
     expect(s.scale.y).toBe(1);
     expect(s.position.y).toBeGreaterThan(GROUND_M + hatch.topM);
-    run(keeper, 5, 3);
+    run(b, 5, 3);
     expect(s.visible).toBe(false);
     expect(day(scene).visible).toBe(true);
   });
 
-  it('shows her night side round the back once the back hatch is partway up, and slides its panel up into the wall', () => {
-    const { scene, keeper } = build(),
+  it("shows her night side round the back from the back hatch's first crack, and slides its panel up into the wall", () => {
+    const b = build(),
+      { scene } = b,
       panel = backPanel(scene);
-    keeper.update(20, 0, 0);
+    step(b, 20, 0);
     const shutY = panel.position.y;
     expect(night(scene).visible).toBe(false);
-    keeper.update(20, STEP_S, 0.2);
-    expect(night(scene).visible).toBe(false);
-    keeper.update(20, STEP_S, 1);
+    step(b, 20, STEP_S, 0.05); // a crack: the gap opens from the sill, at her chest, so she is there already
+    expect(night(scene).visible).toBe(true);
+    step(b, 20, STEP_S, 1);
     expect(night(scene).visible).toBe(true);
     expect(panel.position.y - shutY).toBeCloseTo(backHatch.topM - backHatch.bottomM, 6);
   });
@@ -99,12 +109,13 @@ describe('the kiosk keeper at the kiosk', () => {
   });
 
   it("draws the WebGL 2 style's ink lines only for the slats it draws, not the ones up in the box", () => {
-    const { scene, keeper } = build(),
+    const b = build(),
+      { scene } = b,
       s = shutter(scene),
       lines = new THREE.LineSegments(inkEdges(s.geometry, creaseDeg)); // as toon-style.ts addInk builds them
     s.add(lines);
-    keeper.update(20, 0, 0);
-    run(keeper, 5, 2.5); // partway up
+    step(b, 20, 0);
+    run(b, 5, 2.5); // partway up
     // the renderer as the hook sees it: it reads none of its arguments, and Node has no WebGL to make a real one
     s.onBeforeRender(
       {} as THREE.WebGLRenderer,

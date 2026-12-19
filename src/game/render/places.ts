@@ -168,7 +168,7 @@ function kiosk(
       ...kioskWalls(openHatch),
       [3.5, 0.18, 3, 0, 2.39, 0.25, RED],
       ...(openHatch ? [] : [[1.9, 0.9, 0.06, 0, 1.55, 1.1, glass] satisfies BoxPart]), // the hatch's window, shut
-      [2.2, 0.1, 0.5, 0, 1.05, 1.3, '#7a4a3c'],
+      [2.2, 0.1, 0.5, 0, 1.052, 1.3, '#7a4a3c'], // the counter, 2 mm over the booth's sill, whose top it overlaps: no z-fight
       [2.4, 0.5, 0.1, 0, 2.75, 1.2, YELLOW],
       [0.5, 2.3, 0.04, -1.25, 1.15, 1.1, RED],
       [0.5, 2.3, 0.04, 1.25, 1.15, 1.1, RED],

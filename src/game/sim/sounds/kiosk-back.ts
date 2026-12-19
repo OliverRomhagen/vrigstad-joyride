@@ -144,6 +144,6 @@ export const kioskHatchUp = definePatch({
     maxM: 30,
     maxVoices: 1,
     cooldownS: 1,
-    priority: PRIORITY.OWN_ACTION, // what you knocked for: never dropped
+    priority: PRIORITY.OWN_ACTION, // what you knocked for: dropped only for a warning or a reward
   },
 });

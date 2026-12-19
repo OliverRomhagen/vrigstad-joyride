@@ -4,15 +4,8 @@
 // (#1024).
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
-import {
-  KIOSK_KEEPER_NIGHT,
-  KioskKeeperId,
-  KioskSide,
-  kioskKeeper,
-  kioskSideAt,
-  SHUTTER_DOWN_S,
-  SHUTTER_UP_S,
-} from '#game/cast/kiosk-keeper';
+import { KIOSK_KEEPER_NIGHT, KioskKeeperId, kioskKeeper } from '#game/cast/kiosk-keeper';
+import { type KioskShutter, SHUTTER_OUT_M } from '#game/kiosk-shutter';
 import { KIOSK } from '#game/places';
 import { castMesh } from './cast-mesh';
 import { bakeInkEdges } from './ink-edges';
@@ -25,10 +18,9 @@ import { INK_CREASE_DEG } from './toon-style';
 const AT_Z_M = KIOSK_HATCH.counterFrontZ - 0.72, // the drafts' stand-in counter's front is 0.72 m in front of her
   LIFT_M = KIOSK_HATCH.counterTopM - 1.05; // and its top 1.05 m up, where her forearms lie
 
-// The shutter: steel slats on the front of the hatch, rolled up into a box over it. Outside the front, past her cap's
-// brim, and quick to come down, slow to go up: shutting is plain, opening in the morning is the show.
-const SHUTTER_Z_M = KIOSK.d / 2 + 0.08, // in front of the kiosk's face, clear of her brim
-  SHUTTER_DEPTH_M = 0.03,
+// The shutter: steel slats on the front of the hatch, rolled up into a box over it, outside the front, past her cap's
+// brim. How far down it is comes from kiosk-shutter.ts.
+const SHUTTER_DEPTH_M = 0.03,
   // she shows once the shutter's edge is above her shoulders: below it only her forearms on the counter would be
   // left, reaching through the slats
   SHOWS_ABOVE_M = 1.45;
@@ -46,8 +38,7 @@ const SHUTTER_H_M = KIOSK_HATCH.topM - KIOSK_HATCH.counterTopM;
 // what hangs in it, 0.3 m in front of her, just inside the back wall; her back clear of the niche's.
 const BACK_AT_Z_M = -KIOSK.d / 2 + 0.38,
   BACK_PANEL = '#ddd6c6', // the kiosk's white, a shade off: a hatch you see once you look for it
-  BACK_PANEL_IN_M = 0.04, // set in from the back wall's face
-  NIGHT_SHOWS_FROM = 0.45; // she shows once the hatch is this far up: below, only her hood's crown would
+  BACK_PANEL_IN_M = 0.04; // set in from the back wall's face
 const BACK_PANEL_H_M = KIOSK_BACK_HATCH.topM - KIOSK_BACK_HATCH.bottomM;
 
 /** Both of her looks, the shutter and the back hatch, built once at the kiosk; `update` follows the clock. */
@@ -55,11 +46,9 @@ export class KioskKeeperMeshes {
   private readonly looks: Record<KioskKeeperId, THREE.Mesh>;
   private readonly shutter: THREE.Mesh;
   private readonly backPanel: THREE.Mesh;
-  private frontOpen = false; // the kiosk is on its day side, the shutter up or on its way
-  private down = 1; // how far down the shutter is: 0 rolled up, 1 down on the counter
+  private down = 1; // how far down the shutter is: 0 rolled up, 1 down on the counter (KioskShutter's)
   private slats = 0; // how many of the shutter's slats are below the box, and drawn
   private backOpenShare = 0; // how far up the back hatch is, 0 to 1 (kiosk-back-hatch.ts)
-  private started = false;
   private readonly ground: number;
 
   constructor(scene: THREE.Scene, heightAt: (x: number, z: number) => number) {
@@ -85,7 +74,7 @@ export class KioskKeeperMeshes {
     );
     this.backPanel.position.set(KIOSK.x, 0, KIOSK.z - KIOSK.d / 2 + BACK_PANEL_IN_M);
     this.shutter = new THREE.Mesh(shutterGeo(), paintMat);
-    this.shutter.position.set(KIOSK.x, ground + KIOSK_HATCH.topM, KIOSK.z + SHUTTER_Z_M);
+    this.shutter.position.set(KIOSK.x, ground + KIOSK_HATCH.topM, KIOSK.z + SHUTTER_OUT_M);
     // the WebGL 2 toon style draws ink as a line child built from the whole shutter (toon-style.ts addInk), which the
     // draw range below doesn't reach: it gets the shown slats' share here. Before the shutter draws, not in draw(), as
     // the child is added during the first frame it shows; it draws after the shutter (its renderOrder). WebGPU bakes
@@ -96,7 +85,7 @@ export class KioskKeeperMeshes {
           child.geometry.setDrawRange(0, this.slats * SLAT_BOXES * INK_VERTICES_PER_BOX);
     };
     const housing = new THREE.Mesh(
-      boxGeo([[KIOSK_HATCH.w + 0.12, 0.16, 0.14, 0, KIOSK_HATCH.topM + 0.06, SHUTTER_Z_M - 0.02, BOX]]),
+      boxGeo([[KIOSK_HATCH.w + 0.12, 0.16, 0.14, 0, KIOSK_HATCH.topM + 0.06, SHUTTER_OUT_M - 0.02, BOX]]),
       paintMat,
     );
     housing.position.set(KIOSK.x, ground, KIOSK.z);
@@ -109,25 +98,10 @@ export class KioskKeeperMeshes {
     }
   }
 
-  /** Who is behind the front hatch: her day look, or null while the kiosk is shut or on her night side. */
-  get look() {
-    return this.frontOpen ? KioskKeeperId.DAY : null;
-  }
-
-  /** How far down the shutter is: 0 rolled up, 1 down. */
-  get shutterDown() {
-    return this.down;
-  }
-
-  /** Follows the clock's `hour`, `dt` s of game time on, and the back hatch, `backOpenShare` up (0 to 1). */
-  update(hour: number, dt: number, backOpenShare: number) {
-    this.frontOpen = kioskSideAt(hour) === KioskSide.DAY;
+  /** Draws the front `shutter` as it stands, and the back hatch, `backOpenShare` up (0 to 1). */
+  update(shutter: Pick<KioskShutter, 'downShare'>, backOpenShare: number) {
+    this.down = shutter.downShare;
     this.backOpenShare = backOpenShare;
-    // a page that opens mid-day or mid-night finds the kiosk as it is, not rolling
-    if (!this.started) this.down = this.frontOpen ? 0 : 1;
-    else if (this.frontOpen) this.down = Math.max(0, this.down - dt / SHUTTER_UP_S);
-    else this.down = Math.min(1, this.down + dt / SHUTTER_DOWN_S);
-    this.started = true;
     this.draw();
   }
 
@@ -145,7 +119,9 @@ export class KioskKeeperMeshes {
     // the back hatch slides up into the wall over it
     this.backPanel.position.y = this.ground + KIOSK_BACK_HATCH.bottomM + BACK_PANEL_H_M * (0.5 + this.backOpenShare);
     this.backPanel.visible = this.backOpenShare < 1; // all the way up, it's inside the wall: a draw for nothing
-    this.looks[KioskKeeperId.NIGHT].visible = this.backOpenShare > NIGHT_SHOWS_FROM;
+    // the panel slides up, so the gap opens from the sill at her chest: she is there from the first crack, and nothing
+    // clips her
+    this.looks[KioskKeeperId.NIGHT].visible = this.backOpenShare > 0;
   }
 }
 

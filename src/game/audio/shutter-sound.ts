@@ -1,14 +1,12 @@
 // The kiosk's roller shutter (#1521): rolled down at closing and up again, heard at its hatch. It reads how far down the
-// shutter is and never moves it; the shutter itself is drawn in render code, which audio code can't import, so the page
-// hands its share over each step.
+// shutter is (KioskShutter's downShare, kiosk-shutter.ts) and never moves it.
+import { SHUTTER_OUT_M } from '#game/kiosk-shutter';
 import { KIOSK } from '#game/places';
 import { SOUND } from '#game/sim/sounds/library';
 import type { WorldPoint } from './place';
 import type { SoundPlayer } from './player';
 
-/** the shutter hangs this far in front of the kiosk's middle (m), as the drawn one does, and is heard this far up */
-const SHUTTER_OUT_M = KIOSK.d / 2 + 0.08;
-const SHUTTER_UP_M = 2;
+const SHUTTER_UP_M = 2; // it is heard this far up (m)
 
 export class ShutterSound {
   /** how far down the shutter was at the last reading, 0 rolled up to 1 down; null before the first */

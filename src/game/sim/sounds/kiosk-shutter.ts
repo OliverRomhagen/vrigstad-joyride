@@ -129,15 +129,16 @@ const UP = {
 const SLATS_PER_S = 2.4;
 
 // Rolled up: the spring coil in the box hums low as it winds the shutter in, each slat clacks into the box as it goes,
-// and the bottom bar knocks against the box when it is all in. A sawtooth multiplied by itself three times is a spike
-// once a cycle, as the flat tyre's thump is (wheels.ts): a clack, where a square would be a buzz.
+// and the bottom bar knocks against the box when it is all in. A triangle multiplied by itself three times (to the 8th
+// power) is a spike at each of its peaks, twice a cycle, so it runs at half the clacks' rate: a clack, where a square
+// would be a buzz. Not a sawtooth: its reset clicks once a cycle (docs/webaudio.md).
 export const kioskShutterUp = definePatch({
   modules: {
     [UP.COIL]: { kind: KIND.NOISE, colour: NOISE.BROWN }, // one source for the coil and the stop
     [UP.COIL_BAND]: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 300, q: 0.8 },
     [UP.COIL_LEVEL]: { kind: KIND.GAIN, gain: 0 },
     [UP.COIL_AMP]: { kind: KIND.ENVELOPE, attackS: 0.3, holdS: 4.4, releaseS: 0.3, depth: 0.25 },
-    [UP.SLATS]: { kind: KIND.OSCILLATOR, wave: WAVE.SAW, frequencyHz: SLATS_PER_S },
+    [UP.SLATS]: { kind: KIND.OSCILLATOR, wave: WAVE.TRIANGLE, frequencyHz: SLATS_PER_S / 2 },
     [UP.SLAT_SQ]: { kind: KIND.GAIN, gain: 0 },
     [UP.SLAT_FOURTH]: { kind: KIND.GAIN, gain: 0 },
     [UP.SLAT]: { kind: KIND.GAIN, gain: 0 },
