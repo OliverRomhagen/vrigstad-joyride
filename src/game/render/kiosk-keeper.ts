@@ -38,7 +38,8 @@ const SLAT = '#9da3a8',
 const SLAT_M = 0.075, // one slat's height, and its pitch: the hatch is twelve of them
   SEAM_M = 0.008,
   SLAT_BOXES = 2, // a slat and the seam over it
-  VERTICES_PER_BOX = 36; // boxGeo's boxes aren't indexed
+  VERTICES_PER_BOX = 36, // boxGeo's boxes aren't indexed
+  INK_VERTICES_PER_BOX = 24; // a box's 12 edges as line ends, in the boxes' order (ink-edges.ts): no two of these share a corner
 const SHUTTER_H_M = KIOSK_HATCH.topM - KIOSK_HATCH.counterTopM;
 
 // Round the back she stands in the niche behind the secret hatch, turned to face it: her front, the coat's flap and
@@ -56,6 +57,7 @@ export class KioskKeeperMeshes {
   private readonly backPanel: THREE.Mesh;
   private frontOpen = false; // the kiosk is on its day side, the shutter up or on its way
   private down = 1; // how far down the shutter is: 0 rolled up, 1 down on the counter
+  private slats = 0; // how many of the shutter's slats are below the box, and drawn
   private backOpenShare = 0; // how far up the back hatch is, 0 to 1 (kiosk-back-hatch.ts)
   private started = false;
   private readonly ground: number;
@@ -84,6 +86,15 @@ export class KioskKeeperMeshes {
     this.backPanel.position.set(KIOSK.x, 0, KIOSK.z - KIOSK.d / 2 + BACK_PANEL_IN_M);
     this.shutter = new THREE.Mesh(shutterGeo(), paintMat);
     this.shutter.position.set(KIOSK.x, ground + KIOSK_HATCH.topM, KIOSK.z + SHUTTER_Z_M);
+    // the WebGL 2 toon style draws ink as a line child built from the whole shutter (toon-style.ts addInk), which the
+    // draw range below doesn't reach: it gets the shown slats' share here. Before the shutter draws, not in draw(), as
+    // the child is added during the first frame it shows; it draws after the shutter (its renderOrder). WebGPU bakes
+    // the ink into the shutter itself, so there's no child there
+    this.shutter.onBeforeRender = () => {
+      for (const child of this.shutter.children)
+        if (child instanceof THREE.LineSegments)
+          child.geometry.setDrawRange(0, this.slats * SLAT_BOXES * INK_VERTICES_PER_BOX);
+    };
     const housing = new THREE.Mesh(
       boxGeo([[KIOSK_HATCH.w + 0.12, 0.16, 0.14, 0, KIOSK_HATCH.topM + 0.06, SHUTTER_Z_M - 0.02, BOX]]),
       paintMat,
@@ -127,6 +138,7 @@ export class KioskKeeperMeshes {
       slats = Math.ceil(shownM / SLAT_M - 1e-6),
       edgeM = KIOSK_HATCH.topM - shownM;
     this.shutter.position.y = this.ground + KIOSK_HATCH.topM + SHUTTER_H_M - shownM;
+    this.slats = slats;
     this.shutter.geometry.setDrawRange(0, slats * SLAT_BOXES * VERTICES_PER_BOX);
     this.shutter.visible = slats > 0;
     this.looks[KioskKeeperId.DAY].visible = edgeM > SHOWS_ABOVE_M;
