@@ -118,6 +118,13 @@ describe('hitStopOf', () => {
     expect(hitStopOf(push(WeaponId.ALGSTUDSARE))).toBeCloseTo(2 / 60);
   });
 
+  it('holds it for a heavy shot into a prop, which gets the same push as a person, and not for a light one', () => {
+    // pickadoll.ts gives a prop the shot's push as it is, with no headshot's extra
+    expect(hitStopOf(push(WeaponId.KNALLEN))).toBeGreaterThan(0);
+    expect(hitStopOf(push(WeaponId.ALGSTUDSARE))).toBeGreaterThan(0);
+    expect(hitStopOf(push(WeaponId.PICKADOLL))).toBe(0);
+  });
+
   it('holds it a frame longer for an Älgstudsare headshot', () => {
     expect(hitStopOf(push(WeaponId.ALGSTUDSARE) * 1.5)).toBeCloseTo(3 / 60);
   });

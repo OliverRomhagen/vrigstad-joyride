@@ -1350,8 +1350,9 @@ export class Pickadoll {
           hit.dz * knockbackNs,
         );
     } else if (splat) fx.splat(hit, splatM, colour, s.seed);
-    if (person || car) {
-      this.mark(isHead);
+    if (person || car) this.mark(isHead);
+    // a heavy shot holds the picture on whatever it moves: a person, a car or a prop (a prop has no head)
+    if (person || car || hit.kind === HitKind.PROP) {
       const holdS = hitStopOf(knockbackNs * (isHead ? HEAD_THROW_K : 1));
       if (holdS > 0) this.g.holdPicture(holdS);
     }
