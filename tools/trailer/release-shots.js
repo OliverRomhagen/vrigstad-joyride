@@ -124,6 +124,7 @@ const NEW = [
 
   // the flat map (#1667, #1690, #1691): M opens it, as a player's key does (a keydown on the page, which the game's input reads off window)
   { name: 'r10_map', n: 75, setup: () => { const G = __G, X = __X; X.start(); X.fov(50); __step(20); X.hideToast();
+    document.getElementById('tx').style.zIndex = 10000;   // the caption over the open map, which sits above the rest of the page
     const press = code => { for (const type of ['keydown', 'keyup']) document.body.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true })); };
     window.__frame = (i, n) => { X.k = i / (n - 1); if (i === 6) press('KeyM');
       X.caps(i, [[12, 70, '<small>Fixed</small>The flat map stays on screen']]); }; } },
