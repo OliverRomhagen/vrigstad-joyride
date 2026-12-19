@@ -12,6 +12,7 @@ import type { StreetscapeLayout } from '#world/streetscape';
 import { VegetationContext, VegetationKind, type VegetationLayout } from '#world/vegetation';
 import type { WaterBodies } from '#world/water-shapes';
 import { type Car, CarMode } from './cars';
+import type { KioskKeeperId } from './cast/kiosk-keeper';
 import { treatsOf } from './cats';
 import type { Emoting } from './emotes';
 import type { Health } from './health';
@@ -119,7 +120,7 @@ export interface TestHookDeps {
   readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts), its hour through the night skip too (hourOf), and the sun's share of its light
   readonly skroten: { readonly open: boolean; readonly gateClosedShare: number }; // its hours, and how far its gate has slid across: 0 open, 1 shut
   readonly kioskKeeper: {
-    readonly look: string | null;
+    readonly look: KioskKeeperId | null;
     readonly shutterDown: number;
     readonly backHatch: number;
     readonly drawn: boolean;
