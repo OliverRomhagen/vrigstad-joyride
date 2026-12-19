@@ -2,16 +2,16 @@
 // village. The panes are placed once, when the houses are built (world-meshes.ts addBuildings), from a hash of where the window
 // is, so the same windows are lit on every visit and nothing here uses rnd(). By day nothing is drawn; as it gets dark they
 // fade in together. No lights in the scene and no per-frame work beyond one colour: the cars' glow and the street lamps' pools
-// work the same way. Each window's light is fixed for the whole night: lights going out one by one late at night is not done.
+// work the same way. Which windows are lit is window-lights.ts's windowRoll, so the rules can ask too. Each window's light
+// is fixed for the whole night: lights going out one by one late at night is not done.
 import * as THREE from 'three';
+import { LIT_SHARE, windowRoll } from '#game/window-lights';
 import { clamp } from '#world/math';
 import { col } from '#world/three-legacy';
 import { fogToBlack } from './street-lights';
 
 /** the mesh's name in the scene, which the tests look it up by */
 export const LIT_WINDOWS_NAME = 'lit-windows';
-/** the share of windows that have a light on */
-export const LIT_SHARE = 0.3;
 /** lightLevel's dark at which the first windows light, and at which they are all lit */
 const ON_DARK = 0.1,
   FULL_DARK = 0.6;
@@ -24,12 +24,6 @@ const WARM = col(0xffb866),
   COOL_SHARE = 0.15;
 /** the dimmest a lit window is, of its full colour: the windows differ a little from one another */
 const DIMMEST = 0.55;
-
-/** A number from 0 to 1 from where a window is: its house's middle (x, z) and which window it is there. The same every time. */
-export function windowRoll(x: number, z: number, window: number): number {
-  const v = Math.sin(x * 12.9898 + z * 78.233 + window * 37.719) * 43758.5453;
-  return v - Math.floor(v);
-}
 
 const smoothstep = (a: number, b: number, x: number) => {
   const t = clamp((x - a) / (b - a), 0, 1);

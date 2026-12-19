@@ -53,7 +53,11 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     lines: 'url time=16 cycle=off clouds=clear',
     help: 'steady afternoon light under a clear sky, for review screenshots',
   },
-  { name: 'night-lamps', lines: 'url lights=on', help: 'the car lamps lit as in the dark, at any hour' },
+  {
+    name: 'night-lamps',
+    lines: 'url lights=on',
+    help: 'the car lamps lit as in the dark, at any hour; the street lamps follow the clock (time night)',
+  },
 ];
 
 /** The names `?mode=` takes: the showcase macros. */

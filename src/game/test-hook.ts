@@ -22,10 +22,10 @@ import type { RapierLabState } from './rapier-lab';
 import type { BikeRider } from './render/bike-rider';
 import type { GpuBackend } from './render/gpu-backend';
 import type { Sky } from './render/sky';
-import type { StreetLights } from './render/street-lights';
 import type { SunStreaks } from './render/sun-streaks';
 import type { Perf } from './sim/perf';
 import type { GameState, ViewState } from './state';
+import type { StreetLamps } from './street-lamps';
 
 /** What the smoke tests can read. The getters are read when a test asks. */
 export interface TestHookDeps {
@@ -140,8 +140,8 @@ export interface TestHookDeps {
     readonly windowCones: number; // and the cones of light they throw on the ground outside (render/window-spill.ts)
     readonly beams: { readonly front: number; readonly rear: number }; // the beams and pools on the road (render/car-beams.ts)
     readonly headlight: boolean; // the real light on the player's car is on (render/car-headlight.ts)
-    readonly street: Pick<StreetLights, 'lit' | 'total' | 'cycling' | 'dead'>;
-  }; // car lights (car-lamps.ts): ?lights=, lightLevel's dark, glowing lamps; the street lamps (render/street-lights.ts)
+    readonly street: Pick<StreetLamps, 'lit' | 'total' | 'cycling' | 'dead'>;
+  }; // car lights (car-lamps.ts): ?lights=, lightLevel's dark, glowing lamps; the street lamps' rules (street-lamps.ts)
   sunStreaks: Pick<SunStreaks, 'state'> | null; // null with ?sunrays=off
 }
 

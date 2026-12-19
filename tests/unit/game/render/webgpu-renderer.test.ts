@@ -15,7 +15,9 @@ import {
   type WebGPUStart,
 } from '#game/render/webgpu-renderer';
 import { WindowSpill } from '#game/render/window-spill';
+import { StreetLamps } from '#game/street-lamps';
 import { DEFAULT_CLOUDS } from '#world/clouds';
+import { lampPoolAcrossM } from '#world/furniture/placement';
 import { WaterMaterial } from '#world/mesh/water-material';
 import { WaterNodeMaterial } from '#world/mesh/water-node-material';
 import { GAME_WATER } from '#world/water-palette';
@@ -160,12 +162,26 @@ describe('portScene', () => {
 describe('portScene: the street lamps', () => {
   const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) } as never;
   function lamps(scene: THREE.Scene) {
+    const emitters = [
+      {
+        id: 'lamp-0',
+        x: 0,
+        y: 6.4,
+        z: -1.25,
+        footX: 0,
+        footZ: 0,
+        coneDeg: 120,
+        rangeM: 18,
+        poolAcrossM: lampPoolAcrossM({ coneDeg: 120, y: 6.4, rangeM: 18 }),
+      },
+    ];
     const lights = new StreetLights({
       scene,
       doc,
-      emitters: [{ id: 'lamp-0', x: 0, y: 6.4, z: -1.25, footX: 0, footZ: 0, coneDeg: 120, rangeM: 18 }],
+      emitters,
       groundAt: () => 0,
       luminaire: new THREE.MeshLambertMaterial(),
+      lamps: new StreetLamps(emitters),
     });
     const pools = scene.children.find(o => o.name === 'street-lights:pools') as THREE.Mesh,
       halos = scene.children.find(o => o.name === 'street-lights:halos') as THREE.Points;

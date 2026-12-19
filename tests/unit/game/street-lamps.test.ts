@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { LAMP_WARMUP_S, type Lamp, LampFault, type LampLight, landLamp, newLamp, stepLamp } from '#game/street-lamps';
+import {
+  LAMP_WARMUP_S,
+  type Lamp,
+  LampFault,
+  type LampLight,
+  landLamp,
+  newLamp,
+  StreetLamps,
+  stepLamp,
+} from '#game/street-lamps';
 
 const light = (): LampLight => ({ on: 0, warm: 0 });
 /** a lamp of the given fault, found by walking along a street */
@@ -118,5 +127,54 @@ describe('street lamps (#144 §9.3)', () => {
     const b = { ...a };
     landLamp(b, 1, 200);
     expect(b).toEqual(a);
+  });
+});
+
+/** the first two healthy lamps along a street from x = 0, tried every 1.7 m (a faulty spot is skipped), so a few metres apart */
+function twoLamps() {
+  const spots = [];
+  for (let x = 0; spots.length < 2; x += 1.7)
+    if (newLamp(x, 30).fault === LampFault.NONE) spots.push({ id: `lamp-${spots.length}`, x, z: 30 });
+  return new StreetLamps(spots);
+}
+/** steps the lamps through `seconds` at `dark` in 0.5 s frames from `t0` */
+function steps(lamps: StreetLamps, dark: number, t0: number, seconds: number) {
+  for (let t = t0; t <= t0 + seconds + 1e-9; t += 0.5) lamps.step(dark, t);
+}
+
+describe('StreetLamps (#1723)', () => {
+  it('puts a broken lamp out for the rest of the night, and mends it by the next dusk', () => {
+    const lamps = twoLamps();
+    steps(lamps, 1, 0, 12);
+    expect(Array.from(lamps.onByLamp)).toEqual([1, 1]);
+    lamps.breakLamp(0);
+    lamps.breakLamp(7); // no such lamp: nothing happens
+    steps(lamps, 1, 12.5, 100);
+    expect(Array.from(lamps.onByLamp)).toEqual([0, 1]);
+    expect(lamps.lit).toBe(1);
+    steps(lamps, 0, 113, 1); // morning
+    steps(lamps, 1, 200, 12); // and the next night
+    expect(Array.from(lamps.onByLamp)).toEqual([1, 1]);
+  });
+
+  it('keeps a lamp broken by day out through the coming night', () => {
+    const lamps = twoLamps();
+    lamps.step(0, 0);
+    lamps.breakLamp(1);
+    steps(lamps, 0, 0.5, 5);
+    steps(lamps, 1, 10, 12);
+    expect(Array.from(lamps.onByLamp)).toEqual([1, 0]);
+  });
+
+  it('mends a broken lamp on a jump into the day', () => {
+    const lamps = twoLamps();
+    lamps.land(1, 0);
+    lamps.breakLamp(0);
+    lamps.step(1, 0);
+    expect(lamps.onByLamp[0]).toBe(0);
+    lamps.land(0, 10);
+    lamps.land(1, 20);
+    lamps.step(1, 20);
+    expect(lamps.onByLamp[0]).toBe(1);
   });
 });

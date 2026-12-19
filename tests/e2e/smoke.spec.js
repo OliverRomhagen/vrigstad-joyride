@@ -1001,11 +1001,22 @@ test.describe('game (index.html)', () => {
     await expect.poll(async () => (await state(page)).lights.windowsShown).toBe(true); // drawn, so litWindows.update(dark) runs
     expect((await state(page)).lights.windowCones).toBeGreaterThan(0); // and their light on the ground outside (render/window-spill.ts)
     await expect.poll(async () => (await state(page)).lights.beams.front).toBeGreaterThan(0); // and their beams on the road (#979)
-    await expect.poll(async () => (await state(page)).lights.street.lit).toBeGreaterThan(0); // the street lamps too (#144), after their stagger
+    expect((await state(page)).lights.street.lit).toBe(0); // but not the street lamps: the rules read them, so they follow the clock, and it is morning (#1725)
     expect((await state(page)).lights.headlight).toBe(false); // on foot there is no car to light
     await getInParkedCar(page);
     await expect.poll(async () => (await state(page)).lights.headlight).toBe(true); // the player's own car lights the way with a real light (#980)
     await page.screenshot({ path: testInfo.outputPath('game-lights-on.png') });
+    expect(errors).toEqual([]);
+  });
+
+  test('the street lamps light up in the dark, stepped with the day (#144, #1725)', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    // held in the night skip: the street lamps follow the clock's dark, never ?lights=, and step in main.ts's stepDay,
+    // which no unit test reaches
+    await page.goto(`/play/?dev&cmd=${encodeURIComponent('time hold;time night')}`);
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).lights.street.lit).toBeGreaterThan(0);
     expect(errors).toEqual([]);
   });
 
