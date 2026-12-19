@@ -885,6 +885,9 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('[role="dialog"][aria-label="Map of Vrigstad"]')).toHaveCount(1);
     expect((await state(page)).mapOpen).toBe(true);
     expect((await state(page)).paused).toBe(true); // the game pauses while the map is open
+    // focus is inside the map (#1194): it is modal and its close button holds focus
+    await expect(page.locator('[role="dialog"][aria-label="Map of Vrigstad"]')).toHaveAttribute('aria-modal', 'true');
+    await expect(page.locator('[role="dialog"][aria-label="Map of Vrigstad"] .header button')).toBeFocused();
     // a driving key while the map is open does not move the player: the map has the keys
     const { x } = await state(page);
     await keysNow(page, [['keydown', 'KeyW']]);

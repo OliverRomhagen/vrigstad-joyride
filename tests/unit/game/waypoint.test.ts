@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { minimapOffset, Waypoint } from '#game/waypoint';
+import { ARRIVE_M, minimapOffset, Waypoint } from '#game/waypoint';
 import type { WorldBounds } from '#world/data';
 
 const BOUNDS: WorldBounds = [-1100, -1100, 1500, 1100];
@@ -24,6 +24,25 @@ describe('Waypoint', () => {
     const w = new Waypoint(BOUNDS);
     w.set(5000, -5000);
     expect(w.current).toEqual({ x: 1500, z: -1100 });
+  });
+});
+
+describe('Waypoint arrival', () => {
+  it('stays set while the player is further than ARRIVE_M', () => {
+    const w = new Waypoint(BOUNDS);
+    w.set(100, 100);
+    expect(w.arrive(100 + ARRIVE_M + 1, 100)).toBe(false);
+    expect(w.current).toEqual({ x: 100, z: 100 });
+  });
+
+  it('clears once, within ARRIVE_M, and counts it as a change', () => {
+    const w = new Waypoint(BOUNDS);
+    w.set(100, 100);
+    const v = w.version;
+    expect(w.arrive(100 + ARRIVE_M, 100)).toBe(true);
+    expect(w.current).toBeNull();
+    expect(w.version).toBe(v + 1);
+    expect(w.arrive(100, 100)).toBe(false);
   });
 });
 

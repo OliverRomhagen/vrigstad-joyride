@@ -37,7 +37,7 @@ const WHO_ICON = lucideIcon(
 
 /**
  * Beside a named character's E prompt: on a keyboard, a quieter second key that opens their wiki page; on touch, a chip
- * to tap, at the prompt's left end, away from the pad's Fire button that a centred prompt can reach under (#947).
+ * to tap, at the prompt's left end (the prompt itself sits above the pad on touch, #947).
  */
 const whoNote = (name: string, coarse: boolean) =>
   coarse
@@ -103,7 +103,6 @@ export class ActionPrompt {
     if (html === this.shown) return;
     this.shown = html;
     pr.innerHTML = html;
-    pr.classList.toggle('with-who', html.includes('data-who')); // lifted above the joystick on touch, for the chip
   }
 
   update() {
@@ -126,10 +125,10 @@ export class ActionPrompt {
       esc,
     } = this.g;
     const pr = $('prompt'),
-      reach = game.started && !(game.onRoof && !game.inCar), // up on a roof, nothing below is in reach (#1526)
-      pl = reach && !places.inside ? nearPlace() : null,
-      kt = reach ? nearCat() : null,
-      c = reach && !game.inCar && !places.inside ? nearestCar() : null,
+      canReach = game.started && !(game.onRoof && !game.inCar), // up on a roof, nothing below is in reach (#1526)
+      pl = canReach && !places.inside ? nearPlace() : null,
+      kt = canReach ? nearCat() : null,
+      c = canReach && !game.inCar && !places.inside ? nearestCar() : null,
       liftKr = game.inCar ? skrotenLiftRepairKr() : null;
     this.whoNear = null;
     $('hide').hidden = !places.inside;
@@ -155,7 +154,7 @@ export class ActionPrompt {
     } else if (pl) {
       pr.hidden = this.g.menuOpen;
       this.show(pr, pl.kind === 'safe' ? '<kbd>E</kbd>Go inside the safehouse' : kioskPrompt(this.g.kioskSide));
-    } else if (reach && (this.g.kioskBack?.canKnock || this.g.kioskBack?.canTalk || this.g.kioskBack?.answering)) {
+    } else if (canReach && (this.g.kioskBack?.canKnock || this.g.kioskBack?.canTalk || this.g.kioskBack?.answering)) {
       pr.hidden = this.g.menuOpen;
       const back = this.g.kioskBack;
       // no E while she comes: it waits
@@ -167,10 +166,10 @@ export class ActionPrompt {
             ? 'Someone’s coming…'
             : '<kbd>E</kbd>Knock',
       );
-    } else if (reach && nearDog()) {
+    } else if (canReach && nearDog()) {
       pr.hidden = this.g.menuOpen;
       this.show(pr, '<kbd>E</kbd>Pet ' + DOG_NAME);
-    } else if (reach && nearOwner()) {
+    } else if (canReach && nearOwner()) {
       pr.hidden = this.g.menuOpen;
       this.whoNear = NamedCharacter.PLAT_PELLE;
       const { name } = CHARACTERS[this.whoNear];
