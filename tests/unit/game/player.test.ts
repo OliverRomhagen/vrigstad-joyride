@@ -541,6 +541,16 @@ describe('on a gabled roof (#1526)', () => {
     }
   });
 
+  it('puts you on a pitch that rises into you in the air, keeping a rise and landing a fall', () => {
+    const top = roofs.topAt(5, 8), // on the pitch, between the ridge and the eaves
+      rising: PlayerState = { ...you(5, 8), y: top - 0.05, vy: 3, floor: 0, landedMs: 0 },
+      falling: PlayerState = { ...you(5, 8), y: top - 0.05, vy: -2, floor: 0, landedMs: 0 };
+    expect(roofFloor(rising, onFoot, DT, false, true)).toBe(top);
+    expect([rising.y, rising.vy, rising.landedMs]).toEqual([top, 3, 0]); // an upward jump goes on up
+    expect(roofFloor(falling, onFoot, DT, false, true)).toBe(top);
+    expect([falling.y, falling.vy, falling.landedMs]).toEqual([top, 0, -2]); // a landing, which the footsteps weigh
+  });
+
   it('jumps you forward up the pitch and lands you on it', () => {
     const p: PlayerState = { ...you(5, 9.5), y: 5.35, floor: 5.35 };
     step(p, -1, true, true);
