@@ -138,9 +138,10 @@ code). The numbers below are first guesses for `systems-designer` to own.**
   fence or a parked car hides you too. The cheap checks first keep the rays few: only NPCs who think this step, are
   close enough and face you cast one. If the measured cost is too high on a phone, the fallback is a few samples
   along the line against the house outlines (`BuildingIndex`), which sees houses only.
-- **Hearing** is a small ring buffer of noises raised this step (a crash, a shot, a horn, a siren, a sprint), each with a
-  place and a radius, at most 8 a step, reused. A thinking NPC reads the buffer, not the world. When the event bus (#367)
-  arrives, its events feed the buffer; the senses don't wait for it.
+- **Hearing** is a small buffer of noises raised this step (a crash, a shot, a horn, a siren, a sprint), each with a
+  place and a radius, at most 8 a step, reused. When it is full, a new noise replaces the quietest one (the smallest
+  radius), or is dropped if it is quieter still. A thinking NPC reads the buffer, not the world. When the event bus
+  (#367) arrives, its events feed the buffer; the senses don't wait for it.
 - **Unseen** includes: the player inside a safehouse or a shop, and, for pedestrians, the player in a car past
   `NEAR_SENSE_M` (they see a car, not who is in it). Memory then runs down as usual.
 - **What they react to** is the kind's business: #940 (people notice your weapon) is a sight check that reads what you

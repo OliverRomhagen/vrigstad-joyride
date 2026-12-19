@@ -129,7 +129,7 @@ export interface TestHookDeps {
     readonly beams: { readonly front: number; readonly rear: number }; // the beams and pools on the road (render/car-beams.ts)
     readonly headlight: boolean; // the real light on the player's car is on (render/car-headlight.ts)
     readonly street: Pick<StreetLamps, 'lit' | 'total' | 'cycling' | 'dead'>;
-  }; // car lights (car-lamps.ts): ?lights=, lightLevel's dark, glowing lamps; the street lamps (render/street-lights.ts)
+  }; // car lights (car-lamps.ts): ?lights=, lightLevel's dark, glowing lamps; the street lamps' rules (street-lamps.ts)
   sunStreaks: Pick<SunStreaks, 'state'> | null; // null with ?sunrays=off
 }
 

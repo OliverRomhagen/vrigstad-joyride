@@ -130,7 +130,7 @@ describe('street lamps (#144 §9.3)', () => {
   });
 });
 
-/** two healthy lamps 20 m apart along a street, the first of them at x */
+/** the first two healthy lamps along a street from x = 0, tried every 1.7 m (a faulty spot is skipped), so a few metres apart */
 function twoLamps() {
   const spots = [];
   for (let x = 0; spots.length < 2; x += 1.7)
