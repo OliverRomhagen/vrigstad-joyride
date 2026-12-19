@@ -92,4 +92,17 @@ describe('combineMoves', () => {
     const air: FootMoves = { hop: () => ({ jumpMs: 6, gravityMs2: 12, grabsEdges: true }) };
     expect(combineMoves([wall, air]).hop(p, 1 / 60, input())).toEqual({ jumpMs: 6, gravityMs2: 12, grabsEdges: false });
   });
+
+  it("takes the gravity of an item that holds the body, as the sneakers' slide down a wall does", () => {
+    let onWall = true;
+    const sneakers: FootMoves = {
+      hop: () => ({ jumpMs: 5.2, gravityMs2: 3, grabsEdges: false }),
+      holdsBody: () => onWall,
+    };
+    const rocket: FootMoves = { hop: () => ({ jumpMs: 6, gravityMs2: 12, grabsEdges: true }) };
+    const both = combineMoves([sneakers, rocket]);
+    expect(both.hop(p, 1 / 60, input()).gravityMs2).toBe(3);
+    onWall = false;
+    expect(both.hop(p, 1 / 60, input()).gravityMs2).toBe(12);
+  });
 });

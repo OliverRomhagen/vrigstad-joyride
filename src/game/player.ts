@@ -199,6 +199,8 @@ export interface FootInput {
 export interface FootMoves {
   pace?(p: PlayerState, dt: number, input: FootInput): number;
   hop(p: PlayerState, dt: number, input: FootInput): Readonly<HopStep>;
+  /** whether the last hop held the body (lillebror on a wall): with other items' moves, its gravity is the one that counts */
+  holdsBody?(): boolean;
 }
 
 /**

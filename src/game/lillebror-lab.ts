@@ -92,10 +92,11 @@ export class LillebrorLab {
       if (touching && input.standing && !input.wading && this.has(Move.WALL_RUN)) this.meetWall(p, touching, input.way); // not from the water
       this.layUpWall(p);
       this.how.jumpMs = HOP.jumpMs; // tuned with the box person's
-      this.how.gravityMs2 = HOP.gravityMs2;
+      this.how.gravityMs2 = this.g.gravityMs2?.() ?? HOP.gravityMs2; // with the rocket, its gravity is what moves him
       stepWall(this.state, p, input.standing, !!touching, dt, this.how);
       return this.how;
     },
+    holdsBody: () => this.onWall,
   };
 
   constructor(private readonly g: LillebrorLabDeps) {
