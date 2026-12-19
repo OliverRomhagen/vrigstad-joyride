@@ -135,6 +135,8 @@ function actions(
     },
     sayLater: l => void calls.push('later ' + l),
     pickLine: a => a[0],
+    caught: () => void calls.push('caught'),
+    abandonHeist: () => void calls.push('abandon'),
     settleMoves: () => void settled.n++,
   };
   const a = new Actions(g);
@@ -573,7 +575,7 @@ describe('Actions after a chase or a crash', () => {
     t.a.backToTorget();
     expect([t.player.x, t.player.z]).toEqual([HOME.x, HOME.z]);
     expect(t.wallet.kr).toBe(500);
-    expect(t.calls).toEqual([]);
+    expect(t.calls).toEqual(['abandon']); // a night heist ends: R is no way out with the loot either
   });
 
   it('R with stars is Gripen!, so it is no escape from the police', () => {
@@ -581,18 +583,18 @@ describe('Actions after a chase or a crash', () => {
     t.a.backToTorget();
     expect(t.wanted.stars).toBe(0);
     expect(t.wallet.kr).toBe(500 - 2 * FINE_PER_STAR_KR);
-    expect(t.calls).toEqual(['clear', 'title card Gripen!']);
+    expect(t.calls).toEqual(['clear', 'caught', 'title card Gripen!']); // a night heist ends too
   });
 
   it('a knock-out with stars is Gripen!, without them Däckad! and a line after', () => {
     const chased = actions({ stars: 2 });
     chased.a.knockedOut();
     expect(chased.wanted.stars).toBe(0);
-    expect(chased.calls).toEqual(['clear', 'title card Gripen!']);
+    expect(chased.calls).toEqual(['clear', 'caught', 'title card Gripen!']);
 
     const t = actions();
     t.a.knockedOut();
-    expect(t.calls).toEqual(['title card Däckad!', 'later ”Va hände? Ja minns ingenting.”']);
+    expect(t.calls).toEqual(['abandon', 'title card Däckad!', 'later ”Va hände? Ja minns ingenting.”']);
     expect(t.health.hp).toBe(HP_MAX);
     expect(t.screens.at(-1)).toBe('Knocked out. You come to at Torget.');
   });

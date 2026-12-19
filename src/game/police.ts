@@ -2,10 +2,12 @@
 // Moved from src/game/main.ts (#177); main.ts passes in car spawning, removal and the driving model, the roads, the seeded rolls and what the HUD shows. No three.js or DOM here.
 import { clamp, wrap } from '#world/math';
 import type { RoadNetwork } from '#world/roads';
-import { DRIVING } from './cars';
+import { DRIVING, NO_FLAT } from './cars';
 import { command, int } from './command-args';
 import type { Commands } from './commands';
 import { RUN_OVER_MIN_MS, wrecked } from './health';
+import { alertPoliceEyes, newPoliceEyes, type PoliceEyes, stepPoliceEyes } from './sim/police-sight';
+import type { ClearLine, Noises } from './sim/senses';
 
 export const MAX_STARS = 3; // one police car per star
 const SPAWN_MIN_M = 200,
@@ -38,13 +40,32 @@ const LEAVE_GONE_M = 260,
 
 type Point = { x: number; z: number };
 /** A police car, as the chase sees it. `rev` > 0 while it backs out, steering `revSteer`; `stuck` is how long it has been stuck (s); `dmg` is its damage (health.ts). */
+/** A police car out of the chase: wrecked, or on a burst tyre, which it pulls over for rather than limp after you. */
+export const outOfChase = (c: PoliceCar) => wrecked(c) || (c.flat !== undefined && c.flat !== NO_FLAT);
+
 export interface PoliceCar extends Point {
   h: number;
+  flat?: number; // a burst tyre (Car.flat): fotanglar or a shot put the car out of the chase
   v: number;
   rev: number;
   stuck: number;
   revSteer: number;
   dmg: number;
+}
+
+/**
+ * What the police need to see you rather than know where you are (#1124; the lab `heist`, #1722). Without it they always
+ * know where you are, as before.
+ */
+export interface WantedSight {
+  /** how lit the ground at (x, z) is, 0 dark … 1 day (lightAt in light-at.ts) */
+  lightAt(x: number, z: number): number;
+  /** the clock's darkness (lightLevel's, 0 day … 1 full dark, never ?lights='s), for the police cars' headlights */
+  readonly dark: number;
+  /** the line-of-sight ray: required, so sight can't go through walls by leaving it out */
+  clearLine: ClearLine;
+  /** the step's noises, once something raises them */
+  noises?: Pick<Noises, 'clearestHeard'>;
 }
 
 /** What the wanted level reads from the rest of the game. The getter is read when used, so main.ts can declare it later. */
@@ -61,6 +82,7 @@ export interface WantedDeps {
   caught(stars: number): void; // Gripen! with this many stars: back to Torget; the stars are already cleared
   readonly lyingLow: boolean; // inside a safehouse
   readonly god: boolean; // god mode: they chase you, but can't catch you
+  readonly sight?: WantedSight; // the police see you instead of knowing where you are; without it they always know
 }
 
 /** The wanted level and the police cars that come with it. */
@@ -69,6 +91,8 @@ export class Wanted {
   readonly police: PoliceCar[] = [];
   evade = 0; // time out of reach of every police car (s)
   bust = 0; // time with a police car on you while you're slow or on foot (s); it drains when you get going
+  private readonly eyesByCar = new WeakMap<PoliceCar, PoliceEyes>(); // with `sight`: what each police car perceives of you
+  private callIn = false; // a star was set: the next update tells every police car where you are, as the radio would
   hideLeft = 0; // time left lying low in a safehouse before the police give up (s)
   private readonly leaving: { car: PoliceCar; left: number }[] = []; // police that gave up and are driving away; `left` is the time before they're removed anyway (s)
   private readonly out = { thr: 0, steer: 0, reversing: false }; // steering()'s result, reused so a frame allocates nothing
@@ -83,9 +107,27 @@ export class Wanted {
   addStar(msg?: string) {
     if (this.stars < MAX_STARS) this.stars++;
     this.evade = 0;
+    this.callIn = true;
     this.recall();
     this.g.drawStars();
     if (msg) this.g.toast(msg);
+  }
+
+  /**
+   * A police car already on the road joins the chase, such as a patrol that saw you (the night heist, #1722). Join it
+   * before the star it brings: the star then sends this car, not a new one from far off. A wreck never joins, nor does a
+   * car that would make the chase more than one working car per star, the star it brings counted: says whether it joined.
+   */
+  // called through HeistLabDeps' Pick<Wanted, 'join'>, which fallow doesn't follow
+  // fallow-ignore-next-line unused-class-member
+  join(c: PoliceCar): boolean {
+    if (this.police.includes(c)) return true;
+    if (outOfChase(c)) return false;
+    let live = 0;
+    for (const p of this.police) if (!outOfChase(p)) live++;
+    if (live >= Math.min(MAX_STARS, this.stars + 1)) return false;
+    this.police.push(c);
+    return true;
   }
 
   clear() {
@@ -104,10 +146,10 @@ export class Wanted {
   /** Called when stars come back: working cars that were driving off join the chase again, up to one per star, before update() spawns new ones. */
   private recall() {
     let live = 0;
-    for (const p of this.police) if (!wrecked(p)) live++;
+    for (const p of this.police) if (!outOfChase(p)) live++;
     for (let i = 0; i < this.leaving.length && live < this.stars; ) {
       const car = this.leaving[i].car;
-      if (wrecked(car)) i++;
+      if (outOfChase(car)) i++;
       else {
         this.police.push(car);
         this.leaving.splice(i, 1);
@@ -150,10 +192,10 @@ export class Wanted {
         dz = T.z - c.z,
         far = Math.hypot(dx, dz) > LEAVE_GONE_M;
       l.left -= dt;
-      if (far || (l.left <= 0 && !wrecked(c))) {
+      if (far || (l.left <= 0 && !outOfChase(c))) {
         this.g.removeCar(c);
         this.leaving.splice(i, 1);
-      } else if (wrecked(c)) this.g.drive(c, 0, 0, false, dt);
+      } else if (outOfChase(c)) this.g.drive(c, 0, 0, false, dt);
       else {
         const { thr, steer } = this.steering(c, dt, wrap(Math.atan2(-dx, dz) - c.h), true);
         this.g.drive(c, thr, steer, false, dt);
@@ -167,9 +209,10 @@ export class Wanted {
     if (n === 0) return this.clear();
     this.stars = n;
     this.evade = this.bust = 0;
-    let live = this.police.filter(p => !wrecked(p)).length;
+    this.callIn = true;
+    let live = this.police.filter(p => !outOfChase(p)).length;
     for (let i = this.police.length - 1; i >= 0 && live > n; i--) {
-      if (wrecked(this.police[i])) continue;
+      if (outOfChase(this.police[i])) continue;
       this.g.removeCar(this.police[i]);
       this.police.splice(i, 1);
       live--;
@@ -204,17 +247,27 @@ export class Wanted {
    *  Returns whether you were wanted at the start of the frame. */
   update(dt: number, target: Point, speed: number, onFoot = false, onRoof = false): boolean {
     this.driveOff(dt, target);
+    if (this.callIn) this.tellWhere(target);
     let live = 0;
-    for (const p of this.police) if (!wrecked(p)) live++;
+    for (const p of this.police) if (!outOfChase(p)) live++;
     for (; live < this.stars; live++) this.spawn(target);
     if (this.stars <= 0) return false;
-    let md = 1e9;
+    // md: the nearest car, for evading; bustMd: the nearest that sees you, for a catch (with sight, one that lost you
+    // can't catch you behind a hedge; without it, every car sees you and the two are the same)
+    let md = 1e9,
+      bustMd = 1e9;
+    // how lit you stand: the same for every car, so asked once a step
+    const light = this.g.sight?.lightAt(target.x, target.z) ?? 0;
     const fooled = this.decoyS > 0;
     this.decoyS = Math.max(0, this.decoyS - dt);
     for (const p of this.police) {
-      // fooled, they steer for the decoy, but brake for you as ever, and you're as far from them as you really are
-      const d = this.chase(p, dt, target, speed, onFoot, fooled ? this.decoy : target);
-      if (!wrecked(p)) md = Math.min(md, d);
+      // where it believes you are; fooled by a decoy, it steers for that instead, but brakes for you as ever, its eyes
+      // keep working, and you're as far from it as you really are
+      const seen = this.aim(p, dt, target, speed, light),
+        d = this.chase(p, dt, target, speed, onFoot, fooled ? this.decoy : seen);
+      if (outOfChase(p)) continue;
+      md = Math.min(md, d);
+      if (seen === target) bustMd = Math.min(bustMd, d);
     }
     if (md > EVADE_DIST_M) {
       this.evade += dt;
@@ -231,7 +284,7 @@ export class Wanted {
         this.sendAway();
         this.g.toast('The police gave up. The coast is clear.');
       }
-    } else if (!this.g.god && !onRoof && md < BUST_DIST_M && (onFoot || speed < BUST_SPEED_MS)) {
+    } else if (!this.g.god && !onRoof && bustMd < BUST_DIST_M && (onFoot || speed < BUST_SPEED_MS)) {
       this.bust += dt;
       if (this.bust > BUST_S) {
         const n = this.stars;
@@ -240,6 +293,36 @@ export class Wanted {
       }
     } else this.bust = Math.max(0, this.bust - dt);
     return true;
+  }
+
+  /** Every police car learns where you are now (a star was set). */
+  private tellWhere(T: Point) {
+    this.callIn = false;
+    if (!this.g.sight) return;
+    for (const p of this.police) alertPoliceEyes(this.eyesOf(p, T), T.x, T.z);
+  }
+
+  /** Car `c`'s eyes; a car without them yet was sent after you, so it starts out knowing where you are. */
+  private eyesOf(c: PoliceCar, T: Point) {
+    let eyes = this.eyesByCar.get(c);
+    if (!eyes) {
+      eyes = newPoliceEyes();
+      alertPoliceEyes(eyes, T.x, T.z);
+      this.eyesByCar.set(c, eyes);
+    }
+    return eyes;
+  }
+
+  /**
+   * Where police car `c` believes you are: with `sight`, you while it sees you, else where it last saw (or heard) you;
+   * without it, always you. You move at `speed` (m/s), lit `light` (sight's lightAt where you stand).
+   */
+  private aim(c: PoliceCar, dt: number, T: Point, speed: number, light: number): Point {
+    const sight = this.g.sight;
+    if (!sight || outOfChase(c)) return T;
+    const eyes = this.eyesOf(c, T);
+    stepPoliceEyes(eyes, c, T, speed, light, sight.dark, dt, sight.noises ?? null, sight.clearLine);
+    return eyes.noticed ? T : eyes.mem;
   }
 
   private spawn(T: Point) {
@@ -278,8 +361,9 @@ export class Wanted {
   }
 
   /**
-   * Drives one police car towards the target, moving at `tv` (m/s), or, fooled, towards `aim` (a decoy, which stands still
-   * as someone on foot would) while still braking for the target; returns its distance from the target (m).
+   * Drives one police car towards the target, moving at `tv` (m/s), or towards `aim` (where it believes you are: your
+   * last known position, or a decoy), which it treats as someone standing still on foot, while still braking for the
+   * target; returns its distance from the target (m).
    */
   private chase(c: PoliceCar, dt: number, T: Point, tv: number, onFoot: boolean, aim: Point = T) {
     const d = Math.hypot(T.x - c.x, T.z - c.z),
@@ -287,7 +371,7 @@ export class Wanted {
       dx = aim.x - c.x,
       dz = aim.z - c.z,
       ad = Math.hypot(dx, dz);
-    if (wrecked(c)) {
+    if (outOfChase(c)) {
       this.g.drive(c, 0, 0, false, dt);
       return d;
     } // a wreck only rolls to a stop: no chasing, and no stuck rolls from rnd()
@@ -301,7 +385,8 @@ export class Wanted {
     let throttle = thr,
       brake = false;
     if (!reversing) {
-      // for you, and, fooled, for the decoy as for someone standing still on foot
+      // for you, and, fooled (aiming where it believes you are, or at a decoy), for that spot as for someone standing
+      // still on foot
       const stop = this.stopping(c, d, tv, onFoot) ?? (fooled ? this.stopping(c, ad, 0, true) : null);
       if (stop !== null) {
         brake = stop;

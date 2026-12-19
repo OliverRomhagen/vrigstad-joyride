@@ -57,6 +57,11 @@ export const LAB_EXPERIMENTS = [
     cost: 'No download; a grid of every tree trunk, built at start (a few thousand circles), and one more check each time a car, a person or a cat is pushed out of the walls',
   },
   {
+    id: 'heist',
+    name: 'Night heist: police who see only where you are lit',
+    cost: 'No download; for each chasing police car, a light lookup and at most one ray through the physics world a step',
+  },
+  {
     id: 'kaparen',
     name: 'Play as Kaparen, the pirate sniper',
     cost: 'Nothing to download; his model has more boxes than the box person, about 1,100 triangles against 60, drawn once',

@@ -280,6 +280,8 @@ export interface PickadollDeps {
   /** The model of the gun in your hand for a weapon, or null for the placeholder box; also told when the gun goes away. */
   gunLook?(weapon: WeaponId | null): Object3D | null;
   now(): number; // the game's time (s) as the frame draws it, for the limping and dancing hops: it stops while paused
+  /** a shot landed at (x, y, z) (m) on a `kind` of surface: the night heist breaks a street lamp it hit (lab heist, #1722) */
+  landed?(x: number, y: number, z: number, kind: HitKind): void;
 }
 
 // a car as something moving on the ground, written into `o`: where it is, its nose (rad) and its velocity (m/s), from its
@@ -1508,6 +1510,7 @@ export class Pickadoll {
       splatM = weapon.splatM * (splat?.sizeK ?? 0);
     if (hit.fliesOn && weapon.fuseS) return; // a grenade only bounces and lies until its fuse runs out
     this.hits++;
+    this.g.landed?.(hit.x, hit.y, hit.z, hit.kind);
     if (effectOf(ammo, EffectKind.SPIKES)) {
       dropSpike(this.spikes, hit, this.g.world.groundAt, s.seed);
       fx.drawSpikes(this.spikes);
