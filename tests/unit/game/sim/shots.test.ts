@@ -653,4 +653,9 @@ describe('a light throw', () => {
     expect(staggers(push(WeaponId.GULDARTPUFFRA))).toBe(false);
     expect(staggers(push(WeaponId.PICKADOLL))).toBe(false);
   });
+
+  it("staggers with the Luftgevär's body hit, and throws with its headshot", () => {
+    expect(staggers(push(WeaponId.LUFTGEVAR))).toBe(true);
+    expect(staggers(push(WeaponId.LUFTGEVAR) * 1.5)).toBe(false);
+  });
 });

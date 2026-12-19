@@ -209,9 +209,10 @@ export const WEAPONS = [
     id: WeaponId.LUFTGEVAR,
     name: 'Luftgevär',
     ...shotOf({
-      // 0.51 m kept its old 24 N·s, but read too big for an air rifle in the playtest; 0.35 m halves the blot and
-      // its push follows, to 8 N·s
-      radiusM: 0.35,
+      // 0.51 m kept its old 24 N·s, but read too big for an air rifle in the playtest, where 0.35 m looked right. Its
+      // push follows the blot down, so a body hit now staggers instead of throwing; 0.36 m, which looks the same,
+      // keeps a headshot just over STAGGER_BELOW_NS, so the scope still pays: 8.6 N·s, 12.9 on the head
+      radiusM: 0.36,
       blots: 1,
       fanRad: 0.001,
       speedMs: 204,
