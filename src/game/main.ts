@@ -111,6 +111,8 @@ import { StepSound } from './audio/step-sound';
 import { ImpactSound } from './audio/impact-sound';
 import { PlaceSetting } from './audio/place';
 import { SoundPlayer } from './audio/player';
+import { MusicPlayer } from './audio/music';
+import { registerMusicCommands } from './audio/music-commands';
 import { TyreSound } from './audio/tyre-sound';
 import { OtherCarsSound } from './audio/other-cars';
 import { WheelSound } from './audio/wheel-sound';
@@ -120,6 +122,8 @@ import { SoundBank } from './sim/sounds/bank';
 import { SOUND, SOUNDS, type SoundId } from './sim/sounds/library';
 import { registerEngineTunables } from './sim/sounds/revs';
 import { VOICE_BUDGET } from './sim/sounds/voices';
+import { MUSIC_VOICES } from './sim/sounds/instruments';
+import { PIECES } from './sim/sounds/music';
 import InventoryButton from './ui/InventoryButton.svelte';
 import InventoryScreenView from './ui/InventoryScreen.svelte';
 import SettingsPanel from './ui/SettingsPanel.svelte';
@@ -875,13 +879,18 @@ const playbackContext = () => {
 const sounds = new SoundPlayer({ sounds: soundBank.patches, mixer, makeContext: playbackContext, budget: coarse ? VOICE_BUDGET.PHONE : VOICE_BUDGET.DESKTOP, rnd: makeRnd(5800) });
 sounds.enabled = settings.get(SETTINGS.SOUND);
 registerSoundCommands(commands, soundBank, sounds);   // sound play click, sound set …, sound copy
+// the music: one slot a mode or a minigame asks for (src/game/audio/music.ts, #1749), on its own bus at the Music setting
+const music = new MusicPlayer({ pieces: PIECES, sound: sounds, mixer, maxVoices: coarse ? MUSIC_VOICES.PHONE : MUSIC_VOICES.DESKTOP });
+music.volume = settings.get(SETTINGS.MUSIC);
+registerMusicCommands(commands, PIECES, music);   // music play scale, music stop
+settings.watch(SETTINGS.MUSIC, share => { music.volume = share; });
 // the switch's own sound: switched on, it plays once sound is; switched off, sound goes once its clunk has been heard,
 // which a tap or a key press only starts at the click that turns it off. On again before then, and it stays on
 const TOGGLE_SOUND_MS = 150;   // the toggle-off clunk's length, with its release
 let soundOffTimer: ReturnType<typeof setTimeout> | undefined;   // the pending switch-off; a later change cancels it, so it can't cut that change's clunk
 settings.watch(SETTINGS.SOUND, on => {
   clearTimeout(soundOffTimer);
-  if (on) { sounds.enabled = true; sounds.play(SOUND.TOGGLE_ON); return; }
+  if (on) { sounds.enabled = true; sounds.play(SOUND.TOGGLE_ON); music.wake(); return; }
   soundOffTimer = setTimeout(() => { if (!settings.get(SETTINGS.SOUND)) sounds.enabled = false; }, TOGGLE_SOUND_MS);
 });
 settings.watch(SETTINGS.VOLUME, share => { mixer.master.volume = share; });
@@ -1135,7 +1144,7 @@ loop.addFrameUpdate(() => stepSound.update(game.inCar ? null : player, game.paus
 loop.start();
 
 // ---------- test hook: read-only state for the smoke tests (src/game/test-hook.ts) ----------
-installTestHook({ game, view, player, health, cars, track: raceTrack, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get menuTab() { return pause.tab; }, get remotePlayers() { return net ? net.peers : null; }, get remoteOnFoot() { return net ? net.onFoot : null; }, get styled() { return loop.styled; }, get cockpit() { return cockpit.inside; }, get rider() { return bikeRider.state; }, get firstPerson() { return firstPerson.on; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: gpu ? gpu.backend : null, get sound() { return { ...sounds.state, walls: wallsNow, ambience: ambienceSound.state, steps: stepSound.heard, otherCars: otherCarsSound.state, ownEngine: engineSound.isPlaying }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
+installTestHook({ game, view, player, health, cars, track: raceTrack, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get menuTab() { return pause.tab; }, get remotePlayers() { return net ? net.peers : null; }, get remoteOnFoot() { return net ? net.onFoot : null; }, get styled() { return loop.styled; }, get cockpit() { return cockpit.inside; }, get rider() { return bikeRider.state; }, get firstPerson() { return firstPerson.on; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: gpu ? gpu.backend : null, get sound() { return { ...sounds.state, walls: wallsNow, ambience: ambienceSound.state, steps: stepSound.heard, otherCars: otherCarsSound.state, ownEngine: engineSound.isPlaying, music: music.state }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
   vehicleVisuals: { state: c => vehicleVisuals.state(meshed(c)) }, crackShown: c => carDamage.crackShown(meshed(c)), bodyMotion: { state: c => bodyMotion.state(meshed(c)) }, skyDome, street, debugStreetscape: DEBUG_STREETSCAPE, bridges: { index: bridges, draw: bridgeMeshes, groundAt }, furniture, vegetation, water: { bodies: waterBodies, surface: waterLook.surface, props: waterLook.props, shore, terrainTriangles: terrainMesh.triangles, refinedCells: heightfield.refinedCells, buildMs: waterCutMs + waterMeshMs, inWater, hAt }, debugFurniture: DEBUG_FURNITURE, plots, debugPlots: DEBUG_PLOTS, nearestCar,
   get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, perf: { get sections() { return perf.sections; }, get stepsPerFrame() { return perf.stepsPerFrame; } }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; } }, dog: yardDog.dog, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, get windows() { return litWindows.count; }, get windowsShown() { return litWindows.shown; }, get windowCones() { return windowSpill.count; }, beams: { get front() { return carBeams.front; }, get rear() { return carBeams.rear; } }, get headlight() { return carHeadlight.on; }, street: streetLights }, sunStreaks });
 })();

@@ -6,6 +6,7 @@ import { forest, lake, wind } from './ambience';
 import { carDoor, engineOff, engineStart } from './car-doors';
 import { type EngineVoice, engine } from './engine';
 import { IMPACT, IMPACTS, type ImpactMember } from './impacts';
+import { reed } from './instruments';
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { BUS, definePatch, OUT, type Patch, PRIORITY } from './patch';
 import { STEPS, StepGround, stepLand } from './steps';
@@ -328,6 +329,8 @@ export const SOUND = {
   STEP_WATER: 'step-water',
   /** landing from a jump */
   STEP_LAND: 'step-land',
+  /** the music's dragspel reed (instruments.ts): `sound play` holds its middle note, a piece plays its notes */
+  INSTRUMENT_REED: 'instrument-reed',
 } as const;
 /** A sound's id, as people type it. */
 export type SoundId = (typeof SOUND)[keyof typeof SOUND];
@@ -402,6 +405,8 @@ export const SOUNDS = {
   [SOUND.STEP_METAL]: STEPS[StepGround.METAL],
   [SOUND.STEP_WATER]: STEPS[StepGround.WATER],
   [SOUND.STEP_LAND]: stepLand,
+  // the music's instruments (instruments.ts), played by the music player (src/game/audio/music.ts)
+  [SOUND.INSTRUMENT_REED]: reed,
 } as const satisfies Record<SoundId, Patch>;
 
 /** Each impact's sound. */

@@ -2,6 +2,7 @@
 // A strip's volume and mute are `$state`, so a panel that shows them follows a change made anywhere (the settings, the
 // console, the studio). The mixer is a plain object, not Svelte context: the game loop reaches it outside any
 // component. It holds its values before there is an audio context, and makes its nodes when it is given one.
+import { FILTER } from '#game/sim/sounds/kinds';
 import { BUS, type Bus } from '#game/sim/sounds/patch';
 import { Cabin } from './cabin';
 import { Space } from './space';
@@ -16,6 +17,14 @@ const CLIP_POINTS = 2049;
  * much, so up to +12 dB over full scale still rounds off
  */
 const CLIP_HEADROOM = 4;
+/**
+ * the music plays through a loudspeaker's band (Hz): a radio's or a fairground's, not a studio's, so it sits behind the
+ * world rather than on top of it, and leaves the engine's low end and the clicks' top to them
+ */
+const MUSIC_LOW_HZ = 250;
+const MUSIC_HIGH_HZ = 5000;
+/** each edge a plain second-order roll-off, no peak (Q in dB, as Web Audio reads a low- or high-pass's) */
+const MUSIC_EDGE_Q_DB = 0;
 
 /** One fader: a bus, or the master. */
 class Strip {
@@ -66,6 +75,7 @@ export class Mixer {
     [BUS.VOICE]: new Strip(),
     [BUS.AMBIENCE]: new Strip(),
     [BUS.UI]: new Strip(),
+    [BUS.MUSIC]: new Strip(),
   };
   /** where the world's buses are heard: everything but the menus and the place's beds comes back off the houses near you */
   readonly space = new Space();
@@ -80,7 +90,7 @@ export class Mixer {
 
   /**
    * Makes the nodes in `ctx`: the world's buses through the cabin and the space into the master, the ambience bus through
-   * a cabin of its own straight into it, the menus' straight into it, and
+   * a cabin of its own straight into it, the menus' straight into it, the music's through a loudspeaker's band, and
    * the master through the limiter to the speakers, or to `destination` when one is given (the studio meters the mix).
    */
   connect(ctx: BaseAudioContext, destination: AudioNode = ctx.destination) {
@@ -98,8 +108,10 @@ export class Mixer {
     const inputs = {} as Record<Bus, GainNode>;
     const world = this.cabin.connect(ctx, this.space.connect(ctx, master));
     const place = this.placeCabin.connect(ctx, master);
-    // the menus are no place in the village: they play straight into the master
-    const into = (bus: Bus) => (bus === BUS.UI ? master : bus === BUS.AMBIENCE ? place : world);
+    // the menus are no place in the village: they play straight into the master; the music too, through its loudspeaker
+    const music = loudspeaker(ctx, master);
+    const into = (bus: Bus) =>
+      bus === BUS.UI ? master : bus === BUS.MUSIC ? music : bus === BUS.AMBIENCE ? place : world;
     for (const bus of Object.values(BUS)) inputs[bus] = this.buses[bus].connect(ctx, into(bus));
     this.inputByBus = inputs;
   }
@@ -119,6 +131,20 @@ export class Mixer {
     if (!this.inputByBus) throw new Error('the mixer has no audio context yet');
     return this.inputByBus[bus];
   }
+}
+
+// the music's band: a high-pass and a low-pass in a row, into `destination`; returns the way in
+function loudspeaker(ctx: BaseAudioContext, destination: AudioNode): AudioNode {
+  const low = ctx.createBiquadFilter();
+  low.type = FILTER.HIGHPASS;
+  low.frequency.value = MUSIC_LOW_HZ;
+  low.Q.value = MUSIC_EDGE_Q_DB;
+  const high = ctx.createBiquadFilter();
+  high.type = FILTER.LOWPASS;
+  high.frequency.value = MUSIC_HIGH_HZ;
+  high.Q.value = MUSIC_EDGE_Q_DB;
+  low.connect(high).connect(destination);
+  return low;
 }
 
 function clipCurve(): Float32Array<ArrayBuffer> {
