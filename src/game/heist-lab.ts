@@ -8,6 +8,7 @@ import { lightAt } from './light-at';
 import { outOfChase, type Wanted } from './police';
 import { BANK_HEIST, PATROLS } from './sim/bank-heist';
 import {
+  abandonHeist,
   caughtInHeist,
   HeistEvent,
   HeistPhase,
@@ -155,6 +156,11 @@ export class HeistLab {
     if (caughtInHeist(this.state, this.events)) this.handOn();
   }
 
+  /** Gone without being caught, by R or a knock-out: a running heist ends, and Ängeln goes back. */
+  abandoned() {
+    if (abandonHeist(this.state, this.events)) this.handOn();
+  }
+
   /**
    * A shot landed at (x, y, z) (m) on a `kind` of surface: one that hit a street lamp's head breaks the lamp, dark until
    * morning, and the glass is heard.
@@ -277,7 +283,8 @@ export class HeistLab {
         this.pointAt(this.plan.exit);
       } else if (e === HeistEvent.ESCAPED)
         this.g.toast(`Escaped with ${this.plan.loot.name} in ${runTime(this.state.timeS)}.`, 4);
-      if (e === HeistEvent.ESCAPED || e === HeistEvent.CAUGHT) {
+      else if (e === HeistEvent.ABANDONED) this.g.toast(`You left. ${this.plan.loot.name} goes back in the vault.`, 3);
+      if (e === HeistEvent.ESCAPED || e === HeistEvent.CAUGHT || e === HeistEvent.ABANDONED) {
         this.endedS = 0;
         this.despawnPatrols();
         this.pointAt(null);

@@ -210,6 +210,17 @@ describe('the night heist (#1722)', () => {
     expect(heist.state.phase).toBe(HeistPhase.ON);
   });
 
+  it('gone to Torget with Ängeln, it goes back and the patrols leave', () => {
+    const { heist, world } = lab();
+    run(heist, DT);
+    world.you = { x: BANK_HEIST.loot.x, z: BANK_HEIST.loot.z };
+    run(heist, DT);
+    heist.abandoned();
+    expect(heist.state.phase).toBe(HeistPhase.ABANDONED);
+    expect(heist.hookState.carrying).toBe(false);
+    expect(world.cars).toHaveLength(0);
+  });
+
   it('escapes at the bike with Ängeln', () => {
     const { heist, world } = lab();
     run(heist, DT);

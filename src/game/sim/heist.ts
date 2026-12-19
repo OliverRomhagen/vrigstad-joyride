@@ -23,13 +23,15 @@ export type HeistPlan = {
   nightOnly: boolean;
 };
 
-/** Where a heist is: not started, in progress, loot in hand, out with it, or caught. */
+/** Where a heist is: not started, in progress, loot in hand, out with it, caught, or given up. */
 export const HeistPhase = {
   IDLE: 'idle',
   ON: 'on',
   CARRYING: 'carrying',
   ESCAPED: 'escaped',
   CAUGHT: 'caught',
+  /** the player left without being caught (R, or knocked out with no stars): the loot goes back, as when caught */
+  ABANDONED: 'abandoned',
 } as const;
 export type HeistPhase = (typeof HeistPhase)[keyof typeof HeistPhase];
 
@@ -42,6 +44,7 @@ export const HeistEvent = {
   LOOTED: 'heist-looted',
   ESCAPED: 'heist-escaped',
   CAUGHT: 'heist-caught',
+  ABANDONED: 'heist-abandoned',
 } as const;
 export type HeistEvent = (typeof HeistEvent)[keyof typeof HeistEvent];
 
@@ -111,6 +114,14 @@ export function caughtInHeist(s: HeistState, events: HeistEvent[]): boolean {
   if (!heistRunning(s)) return false;
   s.phase = HeistPhase.CAUGHT;
   events.push(HeistEvent.CAUGHT);
+  return true;
+}
+
+/** Ends a running heist given up, as R or a knock-out does: the loot goes back. Returns whether it was running. */
+export function abandonHeist(s: HeistState, events: HeistEvent[]): boolean {
+  if (!heistRunning(s)) return false;
+  s.phase = HeistPhase.ABANDONED;
+  events.push(HeistEvent.ABANDONED);
   return true;
 }
 

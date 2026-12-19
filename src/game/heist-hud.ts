@@ -146,6 +146,8 @@ export class HeistHud {
         return 'Get away on the bike at Ägostigen';
       case HeistPhase.ESCAPED:
         return `Escaped with ${name} in ${runTime(s.timeS)}`;
+      case HeistPhase.ABANDONED:
+        return `You left. ${name} goes back in the vault.`;
       default:
         return `Caught. ${name} goes back in the vault.`;
     }

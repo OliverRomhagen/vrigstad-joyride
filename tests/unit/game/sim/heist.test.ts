@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  abandonHeist,
   caughtInHeist,
   HeistEvent,
   HeistPhase,
@@ -78,6 +79,21 @@ describe('heist', () => {
     expect(s.timeS).toBe(0);
     expect(lootInPlace(s)).toBe(true);
     expect(startHeist(s, events)).toBe(true);
+  });
+
+  it('puts the loot back when given up while carrying, and only while it runs', () => {
+    const { s, events } = started();
+    stepHeist(s, PLAN, AT_LOOT, 1, events);
+    expect(abandonHeist(s, events)).toBe(true);
+    expect(s.phase).toBe('abandoned');
+    expect(lootInPlace(s)).toBe(true);
+    expect(events).toEqual(['heist-started', 'heist-looted', 'heist-abandoned']);
+    // it ended: the exit does nothing now, and neither does giving up or being caught again
+    stepHeist(s, PLAN, AT_EXIT, 1, events);
+    expect(s.phase).toBe('abandoned');
+    expect(abandonHeist(s, events)).toBe(false);
+    expect(caughtInHeist(s, events)).toBe(false);
+    expect(abandonHeist(newHeist(PLAN), [])).toBe(false);
   });
 
   it('is only caught while it runs', () => {
