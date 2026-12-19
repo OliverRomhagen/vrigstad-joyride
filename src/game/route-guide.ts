@@ -10,9 +10,10 @@ const REPLAN_S = 10; // plan again this often while moving, so a shorter way fou
 const MOVED_M = 1; // moving means being this far from where the route was planned
 const OFF_ROUTE_M = 15; // or at once when the player is this far from the route
 
-/** Distance (m) from `p` to the polyline `pts`. */
-function distanceToLine(p: Point, pts: readonly Point[]): number {
-  let best = Infinity;
+/** Distance (m) from `p` to the polyline `pts`, and the index of the point its nearest segment ends at. */
+function nearestOnLine(p: Point, pts: readonly Point[]): { dist: number; end: number } {
+  let best = Infinity,
+    end = 1;
   for (let i = 1; i < pts.length; i++) {
     const [ax, az] = pts[i - 1],
       [bx, bz] = pts[i],
@@ -20,9 +21,13 @@ function distanceToLine(p: Point, pts: readonly Point[]): number {
       dz = bz - az,
       len2 = dx * dx + dz * dz,
       t = len2 > 0 ? Math.max(0, Math.min(1, ((p[0] - ax) * dx + (p[1] - az) * dz) / len2)) : 0;
-    best = Math.min(best, Math.hypot(p[0] - (ax + t * dx), p[1] - (az + t * dz)));
+    const d = Math.hypot(p[0] - (ax + t * dx), p[1] - (az + t * dz));
+    if (d < best) {
+      best = d;
+      end = i;
+    }
   }
-  return best;
+  return { dist: best, end };
 }
 
 export class RouteGuide {
@@ -40,7 +45,7 @@ export class RouteGuide {
 
   /**
    * The route as points from `from` to the waypoint, planned again if it is stale. `nowS` is the game's clock in seconds.
-   * With no waypoint it is empty.
+   * The legs already passed are cut off, so the line starts at `from` (#1264). With no waypoint it is empty.
    */
   update(
     from: Point,
@@ -60,9 +65,10 @@ export class RouteGuide {
       mode !== this.mode ||
       (nowS - this.plannedAtS >= REPLAN_S &&
         Math.hypot(from[0] - this.plannedFrom[0], from[1] - this.plannedFrom[1]) >= MOVED_M) ||
-      (this.line.length > 1 && distanceToLine(from, this.line) > OFF_ROUTE_M);
+      (this.line.length > 1 && nearestOnLine(from, this.line).dist > OFF_ROUTE_M);
     if (stale) this.plan(from, spot, mode, version, nowS);
-    return this.line;
+    if (this.line.length < 2) return this.line;
+    return [[from[0], from[1]], ...this.line.slice(nearestOnLine(from, this.line).end)]; // a copy of `from`: the caller reuses it
   }
 
   private plan(from: Point, spot: Readonly<WaypointSpot>, mode: RouteMode, version: number, nowS: number): void {
