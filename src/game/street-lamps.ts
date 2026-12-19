@@ -214,7 +214,9 @@ export class StreetLamps {
           const i = this.lampsByCell[k],
             on = this.onByLamp[i];
           if (on <= best) continue;
-          const left = 1 - Math.hypot(x - this.xByLamp[i], z - this.zByLamp[i]) / this.reachByLamp[i];
+          const dx = x - this.xByLamp[i],
+            dz = z - this.zByLamp[i],
+            left = 1 - Math.sqrt(dx * dx + dz * dz) / this.reachByLamp[i];
           if (left > 0) best = Math.max(best, on * left * left);
         }
       }

@@ -111,6 +111,23 @@ describe('Noises', () => {
     expect(noises.loudestHeard(1000, 0, 1, heard)).toBe(false);
   });
 
+  it('when full, overwrites the quietest noise, not a louder older one', () => {
+    const noises = new Noises();
+    noises.raise(0, 0, NOISE_RADIUS_M[NoiseKind.SHOT], NoiseKind.SHOT); // the oldest, and the loudest
+    for (let i = 1; i < NOISES_MAX + 4; i++)
+      noises.raise(i * 100, 0, NOISE_RADIUS_M[NoiseKind.SPRINT], NoiseKind.SPRINT);
+    expect(noises.count).toBe(NOISES_MAX);
+    const heard = newHeardNoise();
+    expect(noises.loudestHeard(0, 0, 1, heard)).toBe(true);
+    expect(heard.kind).toBe('shot');
+    // among the equally quiet sprints, the oldest went first: the one at x 100 is gone, the last is there
+    expect(noises.loudestHeard(100, 0, 1, heard)).toBe(false);
+    expect(noises.loudestHeard((NOISES_MAX + 3) * 100, 0, 1, heard)).toBe(true);
+    // a noise quieter than every one held is dropped
+    noises.raise(5000, 0, NOISE_RADIUS_M[NoiseKind.LANDING], NoiseKind.LANDING);
+    expect(noises.loudestHeard(5000, 0, 1, heard)).toBe(false);
+  });
+
   it('hears within the radius times hearScale', () => {
     const noises = new Noises();
     noises.raise(0, 0, NOISE_RADIUS_M[NoiseKind.SPRINT], NoiseKind.SPRINT); // 10 m
