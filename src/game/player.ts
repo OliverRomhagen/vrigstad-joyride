@@ -201,6 +201,8 @@ export interface FootMoves {
   hop(p: PlayerState, dt: number, input: FootInput): Readonly<HopStep>;
   /** whether the last hop held the body (lillebror on a wall): with other items' moves, its gravity is the one that counts */
   holdsBody?(): boolean;
+  /** lets go of what holds the body: a move that doesn't yield to the hold (a slam off a wall) takes it off (sim/items.ts) */
+  letGo?(): void;
 }
 
 /**
