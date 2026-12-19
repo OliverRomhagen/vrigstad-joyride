@@ -147,7 +147,7 @@ export class HeistHud {
       case HeistPhase.ESCAPED:
         return `Escaped with ${name} in ${runTime(s.timeS)}`;
       case HeistPhase.ABANDONED:
-        return `You left. ${name} goes back in the vault.`;
+        return `${heist.abandonedWhy} ${name} goes back in the vault.`;
       default:
         return `Caught. ${name} goes back in the vault.`;
     }

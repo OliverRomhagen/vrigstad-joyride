@@ -11,12 +11,12 @@ import { NoiseKind, NoiseSource, newHeardNoise } from '#game/sim/senses';
 
 const DT = 1 / 60;
 
-/** A heist with stand-ins for the world: `light` everywhere, one lamp at (10, 10), and you at `you`. */
+/** A heist with stand-ins for the world: `light` everywhere, one lamp at (10, 10), and you at its start. */
 function lab(opts: { dark?: number; light?: number } = {}) {
   const world = {
     dark: opts.dark ?? 1,
     light: opts.light ?? 0,
-    you: { x: 500, z: 500 }, // far from every patrol
+    you: { x: BANK_HEIST.start.x, z: BANK_HEIST.start.z }, // at the start: the patrols start far from it
     speed: 0,
     cars: [] as Car[],
     removed: [] as Car[],
@@ -96,6 +96,14 @@ function run(heist: HeistLab, secs: number) {
   for (let t = 0; t < secs; t += DT) heist.step(DT);
 }
 
+/** starts the heist and takes Ängeln from the vault */
+function takeLoot(heist: HeistLab, world: { you: { x: number; z: number } }) {
+  run(heist, DT);
+  world.you = { x: BANK_HEIST.loot.x, z: BANK_HEIST.loot.z };
+  run(heist, DT);
+  expect(heist.hookState.carrying).toBe(true);
+}
+
 describe('the night heist (#1722)', () => {
   it('waits for the dark, then starts with its patrols on their rounds', () => {
     const { heist, world } = lab({ dark: NIGHT_DARK - 0.1 });
@@ -111,7 +119,7 @@ describe('the night heist (#1722)', () => {
 
   it('a patrol that sees you in the light joins the chase with a star', () => {
     const { heist, world } = lab({ light: 1 });
-    run(heist, DT);
+    takeLoot(heist, world);
     const car = world.cars[0];
     // right in front of the first patrol, in full light
     world.you = { x: car.x + Math.sin(car.h) * 8, z: car.z - Math.cos(car.h) * 8 };
@@ -166,7 +174,7 @@ describe('the night heist (#1722)', () => {
   it('with the chase full, a patrol that sees you radios you in and keeps to its round', () => {
     const { heist, world } = lab({ light: 1 });
     world.full = true;
-    run(heist, DT);
+    takeLoot(heist, world);
     const car = world.cars[0];
     world.you = { x: car.x + Math.sin(car.h) * 8, z: car.z - Math.cos(car.h) * 8 };
     for (let t = 0; t < 3 && world.stars === 0; t += DT) heist.step(DT);
@@ -179,7 +187,7 @@ describe('the night heist (#1722)', () => {
   it('with the chase full, a patrol that keeps seeing you radios you in once, not every time it is sure', () => {
     const { heist, world } = lab({ light: 1 });
     world.full = true;
-    run(heist, DT);
+    takeLoot(heist, world);
     const car = world.cars[0];
     const inFront = () => {
       world.you = { x: car.x + Math.sin(car.h) * 8, z: car.z - Math.cos(car.h) * 8 };
@@ -191,6 +199,36 @@ describe('the night heist (#1722)', () => {
     }
     expect(world.stars).toBe(1);
     expect(heist.state.seenCount).toBe(1);
+  });
+
+  it('with the chase full, a patrol sure of you again during its wait calls you in only once it sees you again', () => {
+    const { heist, world } = lab({ light: 1 });
+    world.full = true;
+    takeLoot(heist, world);
+    const car = world.cars[0];
+    const inFront = () => {
+      world.you = { x: car.x + Math.sin(car.h) * 8, z: car.z - Math.cos(car.h) * 8 };
+    };
+    for (let t = 0; t < 3 && world.stars === 0; t += DT) {
+      inFront();
+      heist.step(DT);
+    }
+    expect(world.stars).toBe(1);
+    // seen again until it is sure, well inside its 15 s wait
+    for (let t = 0; t < 5; t += DT) {
+      inFront();
+      heist.step(DT);
+    }
+    expect(heist.markers[0].mode).toBe(PoliceMode.ALERT);
+    world.you = { x: 500, z: 500 }; // gone, and out of sight
+    run(heist, 15);
+    expect(world.stars).toBe(1);
+    expect(heist.state.seenCount).toBe(1);
+    for (let t = 0; t < 1 && world.stars === 1; t += DT) {
+      inFront();
+      heist.step(DT);
+    }
+    expect(world.stars).toBe(2);
   });
 
   it('points the waypoint at the vault, then at the bike, and clears it at the end', () => {
@@ -236,6 +274,7 @@ describe('the night heist (#1722)', () => {
     expect(heist.state.phase).toBe(HeistPhase.ABANDONED);
     expect(heist.hookState.carrying).toBe(false);
     expect(world.cars).toHaveLength(0);
+    expect(heist.abandonedWhy).toBe('You left.');
   });
 
   it('ends at dawn with Ängeln back in the vault, and waits for the next night', () => {
@@ -249,6 +288,8 @@ describe('the night heist (#1722)', () => {
     expect(heist.hookState.carrying).toBe(false);
     expect(world.cars).toHaveLength(0);
     expect(world.toasts).toContain(`Dawn. ${BANK_HEIST.loot.name} goes back in the vault.`);
+    expect(heist.abandonedWhy).toBe('Dawn.'); // the objective says the same
+
     run(heist, 11);
     expect(heist.state.phase).toBe(HeistPhase.IDLE);
   });

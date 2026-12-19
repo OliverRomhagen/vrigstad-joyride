@@ -44,6 +44,9 @@ const RADIO_AGAIN_S = 15;
 const SHOUT = '”Stopp där! Ja ser dej, ja ä inte blind!”';
 const MUTTER = '”Va va dä där?”';
 
+/** why a heist was given up, said by the toast and the HUD's objective alike */
+const AbandonWhy = { DAWN: 'Dawn.', LEFT: 'You left.' } as const;
+
 /** What the heist reads from the game, and the few things it does to it. Getters are read when used. */
 export interface HeistLabDeps {
   /** adds a police car to the world, standing at (x, z) facing `h` */
@@ -116,7 +119,7 @@ export class HeistLab {
   private readonly markerList: { car: Car; mode: PoliceMode; suspicion: number }[] = [];
   private endedS = 0;
   private sprintNoiseS = 0;
-  /** the running heist ended because the night did, for its own toast */
+  /** the last heist ended because the night did, not because you left; kept until the next one starts */
   private endedAtDawn = false;
   /** the waypoint the heist set, to clear it only if the player hasn't set their own since: each set is a new object */
   private waypointAt: { x: number; z: number } | null = null;
@@ -134,7 +137,10 @@ export class HeistLab {
   step(dt: number) {
     const { g, state: s, events } = this;
     if (s.phase === HeistPhase.IDLE) {
-      if (g.started && this.night && startHeist(s, events)) this.spawnPatrols();
+      if (g.started && this.night && startHeist(s, events)) {
+        this.endedAtDawn = false;
+        this.spawnPatrols();
+      }
     } else if (!heistRunning(s)) {
       this.endedS += dt;
       if (this.endedS > ENDED_SHOWN_S) resetHeist(s);
@@ -174,6 +180,11 @@ export class HeistLab {
     if (lamp < 0) return;
     this.g.lamps.breakLamp(lamp);
     this.noises.raise(x, z, NOISE_RADIUS_M[NoiseKind.GLASS], NoiseKind.GLASS, NoiseSource.PLAYER); // the player shot it
+  }
+
+  /** Why the last heist was given up (ABANDONED): the dawn, or you left. */
+  get abandonedWhy() {
+    return this.endedAtDawn ? AbandonWhy.DAWN : AbandonWhy.LEFT;
   }
 
   /** The police cars of the heist and what each makes of you, for the HUD. Reused: read it, don't keep it. */
@@ -266,18 +277,22 @@ export class HeistLab {
       if (p.eyes.mode === PoliceMode.SUSPICIOUS && p.wasMode !== PoliceMode.SUSPICIOUS) g.toast(MUTTER, 2);
       p.wasMode = p.eyes.mode;
       p.radioS = Math.max(0, p.radioS - dt);
-      if (p.eyes.mode === PoliceMode.ALERT && p.radioS === 0) {
+      // only while it sees you: one that turned sure during its wait stays alert, and calls you in once it sees you again
+      if (p.eyes.mode === PoliceMode.ALERT && p.eyes.noticed && p.radioS === 0) {
         noteSeen(this.state);
         // with the chase already full, it radios you in and keeps to its round
         if (g.wanted.join(car)) p.chasing = true;
-        else {
-          p.eyes = newPoliceEyes();
-          p.wasMode = PoliceMode.PATROL;
-          p.radioS = RADIO_AGAIN_S;
-        }
+        else this.calmPatrol(p);
         g.wanted.addStar(SHOUT);
       }
     }
+  }
+
+  /** A patrol that has dealt with you: back to its round, fresh eyes, and no call again for RADIO_AGAIN_S. */
+  private calmPatrol(p: Patrol) {
+    p.eyes = newPoliceEyes();
+    p.wasMode = PoliceMode.PATROL;
+    p.radioS = RADIO_AGAIN_S;
   }
 
   /** Acts on what happened this step, then forgets it. */
@@ -290,9 +305,7 @@ export class HeistLab {
       } else if (e === HeistEvent.ESCAPED)
         this.g.toast(`Escaped with ${this.plan.loot.name} in ${runTime(this.state.timeS)}.`, 4);
       else if (e === HeistEvent.ABANDONED) {
-        const why = this.endedAtDawn ? 'Dawn.' : 'You left.';
-        this.g.toast(`${why} ${this.plan.loot.name} goes back in the vault.`, 3);
-        this.endedAtDawn = false;
+        this.g.toast(`${this.abandonedWhy} ${this.plan.loot.name} goes back in the vault.`, 3);
       }
       if (e === HeistEvent.ESCAPED || e === HeistEvent.CAUGHT || e === HeistEvent.ABANDONED) {
         this.endedS = 0;
