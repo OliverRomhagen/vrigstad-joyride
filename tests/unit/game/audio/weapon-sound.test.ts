@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { Mixer } from '#game/audio/mixer.svelte';
 import { SoundPlayer } from '#game/audio/player';
-import { WeaponSound } from '#game/audio/weapon-sound';
+import { registerGunSoundCommand, WeaponSound } from '#game/audio/weapon-sound';
+import { Commands } from '#game/commands';
 import { AmmoId } from '#game/sim/ammo';
 import { newGunHeat } from '#game/sim/gun-heat';
 import { HitKind, WEAPONS } from '#game/sim/shots';
 import { SOUNDS } from '#game/sim/sounds/library';
-import { GUN_TAKES } from '#game/sim/sounds/weapons';
+import { GUN_TAKES, GunTake } from '#game/sim/sounds/weapons';
 import { fakeContext } from './fake-context';
 
 function playing() {
@@ -60,5 +61,16 @@ describe('WeaponSound', () => {
         expect(() => sound.gun(heat, !overheated, 0, 1, 0, false), take.id).not.toThrow();
       }
     }
+  });
+});
+
+describe('gun-sound', () => {
+  it('registers as the lab registers it, and switches the take', () => {
+    const c = new Commands();
+    const sound = new WeaponSound(playing());
+    registerGunSoundCommand(c, sound);
+    expect(c.run('gun-sound whoof')).toMatch(/^Gun sound: whoof/);
+    expect(sound.take).toBe(GunTake.WHOOF);
+    expect(c.run('gun-sound')).toContain('cap: ');
   });
 });

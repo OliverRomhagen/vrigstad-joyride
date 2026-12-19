@@ -3,12 +3,22 @@
 // its own recipe (weapons.ts). The lab calls in as each happens, as the crashes do (impact-sound.ts): there is no event
 // bus yet (#367). It reads what it is given and never writes it. Loaded with the lab, so with the flag off nothing here
 // runs.
+import { choice, command, optional } from '#game/command-args';
+import type { Commands } from '#game/commands';
 import { AmmoId } from '#game/sim/ammo';
 import type { GunHeat } from '#game/sim/gun-heat';
 import { HitKind, type WeaponId } from '#game/sim/shots';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { SOUND } from '#game/sim/sounds/library';
-import { GunTake, landSound, landWeight, MINIGUN_SOUND, SHOT_SOUND, WEAPON_SOUND } from '#game/sim/sounds/weapons';
+import {
+  GUN_TAKES,
+  GunTake,
+  landSound,
+  landWeight,
+  MINIGUN_SOUND,
+  SHOT_SOUND,
+  WEAPON_SOUND,
+} from '#game/sim/sounds/weapons';
 import type { WorldPoint } from './place';
 import type { PlayingSound, SoundPlayer } from './player';
 import type { InputShares } from './voice';
@@ -109,4 +119,36 @@ export class WeaponSound {
     at.z = z;
     return at;
   }
+}
+
+/** The console's name for switching takes, as people type it. */
+const GUN_SOUND_COMMAND = 'gun-sound';
+
+/**
+ * `gun-sound <take>`: hear the guns as another draft of their sound, to compare them by ear while firing (#512); with
+ * no take, says which plays and what each is. `?gun-sound=` picks one at Start.
+ */
+export function registerGunSoundCommand(commands: Pick<Commands, 'register'>, sound: Pick<WeaponSound, 'take'>) {
+  const list = () => GUN_TAKES.map(t => `${t.id}: ${t.about}`).join('\n');
+  commands.register(
+    GUN_SOUND_COMMAND,
+    command({
+      help: 'hear the guns as another draft of their sound (#512)',
+      examples: GUN_TAKES.map(t => `${GUN_SOUND_COMMAND} ${t.id}`),
+      access: 'player',
+      args: [
+        optional(
+          choice(
+            'take',
+            GUN_TAKES.map(t => t.id),
+          ),
+        ),
+      ],
+      run: ({ take }) => {
+        if (take !== undefined) sound.take = take;
+        const about = GUN_TAKES.find(t => t.id === sound.take)?.about ?? '';
+        return take === undefined ? `Gun sound: ${sound.take}.\n${list()}` : `Gun sound: ${sound.take} (${about}).`;
+      },
+    }),
+  );
 }

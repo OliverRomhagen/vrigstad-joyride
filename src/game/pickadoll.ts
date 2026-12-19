@@ -15,7 +15,7 @@ import Zap from '@lucide/svelte/icons/zap';
 import type { Object3D } from 'three';
 import { clamp, wrap } from '#world/math';
 import type { Rnd } from '#world/random';
-import type { WeaponSound } from './audio/weapon-sound';
+import { registerGunSoundCommand, type WeaponSound } from './audio/weapon-sound';
 import { NO_FLAT, type Wheel } from './cars';
 import { choice, command, optional, toggle } from './command-args';
 import { type Commands, UsageError } from './commands';
@@ -76,7 +76,6 @@ import {
   WEAPONS,
   WeaponId,
 } from './sim/shots';
-import { GUN_TAKES } from './sim/sounds/weapons';
 import { dropSpike, newSpikeStep, type Spike, type SpikeWorld, stepSpikes, tyreHit } from './sim/spikes';
 import type { GameState, ViewState } from './state';
 import { type AmmoLabel, WeaponHud } from './ui/weapon-hud.svelte';
@@ -126,14 +125,7 @@ const AMMO_ICONS: Record<AmmoId, LucideIcon> = {
   [AmmoId.FOTANGLAR]: Triangle,
 };
 // the lab's commands, by the name typed in the console: what its keys and buttons run
-const LAB_COMMANDS = {
-  AIM: 'aim',
-  WEAPON: 'weapon',
-  AMMO: 'ammo',
-  HOLSTER: 'holster',
-  SLOT: 'slot',
-  GUN_SOUND: 'gun-sound',
-} as const;
+const LAB_COMMANDS = { AIM: 'aim', WEAPON: 'weapon', AMMO: 'ammo', HOLSTER: 'holster', SLOT: 'slot' } as const;
 type LabCommand = (typeof LAB_COMMANDS)[keyof typeof LAB_COMMANDS];
 // the soft lock on a touch screen, where there is no fine aim: the shot goes to the nearest person or car near where you look
 const ASSIST_CONE_RAD = 0.3,
@@ -766,27 +758,7 @@ export class Pickadoll {
         },
       }),
     );
-    // the drafts of the weapons' sounds side by side (#512), to compare while firing; ?gun-sound= picks one at Start
-    commands.register(
-      LAB_COMMANDS.GUN_SOUND,
-      command({
-        help: 'hear the guns as one take of their sound: ' + GUN_TAKES.map(t => `${t.id} (${t.about})`).join(', '),
-        examples: GUN_TAKES.map(t => 'gun-sound ' + t.id),
-        access: 'player',
-        args: [
-          optional(
-            choice(
-              'take',
-              GUN_TAKES.map(t => t.id),
-            ),
-          ),
-        ],
-        run: ({ take }) => {
-          if (take !== undefined) this.g.sounds.take = take;
-          return 'Gun sound: ' + this.g.sounds.take + '.';
-        },
-      }),
-    );
+    registerGunSoundCommand(commands, this.g.sounds); // the drafts of the guns' sound, side by side (#512)
   }
 
   // a key or a button runs its command through the registry, as a typed line does, so the hooks see it too. The line
