@@ -462,8 +462,8 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
-/* a phone's own screen: no frame, the map fills it */
-@media (max-width: 500px), (max-aspect-ratio: 1 / 1) {
+/* a phone's own screen, upright or held sideways (a short window): no frame, the map fills it */
+@media (max-width: 500px), (max-aspect-ratio: 1 / 1), (max-height: 500px) {
   .map-overlay {
     background: #6f9a5e;
     backdrop-filter: none;
@@ -475,6 +475,15 @@ button:focus-visible {
     padding: 0;
     border-radius: 0;
     box-shadow: none;
+  }
+  /* keep the buttons out of a sideways phone's notch; the insets are 0 elsewhere */
+  .header,
+  .footer {
+    left: max(12px, env(safe-area-inset-left, 0px));
+    right: max(12px, env(safe-area-inset-right, 0px));
+  }
+  .tools {
+    right: max(12px, env(safe-area-inset-right, 0px));
   }
   .screen {
     border-radius: 0;
