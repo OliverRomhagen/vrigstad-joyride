@@ -6,14 +6,12 @@
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
 import { Item, type Worn } from '#game/sim/items';
+import { BONE } from './kaparen-body'; // the bone white of Kaparen's crew: their skulls, on his cape and on the bracelet
 import { boxGeo, type Person, paintMat } from './models';
 import { NEON } from './sneaker-tracks';
 
 /** Marks an item's mesh, so a copy of the player (player-copy.ts) keeps it where it drops a gun in a hand. */
 export const WORN_FLAG = 'wornItem';
-
-/** The bone white of Kaparen's crew: their skulls, on his cape and on the bracelet. */
-export const BONE = '#e6e0cf';
 
 // Raggarna's rocket: a gas bottle with a raggarbil's tailpipe for a nozzle, in the cream their people and guns share
 const CREAM = '#d6ccb0',

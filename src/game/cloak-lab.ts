@@ -2,8 +2,8 @@
 // touch Cloak button, and nobody sees you for a few seconds. The police chase where you vanished; a meter under the hearts shows the next vanish filling.
 // The rules are sim/cloak.ts; this wires them to the key, the model, the police and the meter.
 import { MoveMeter } from './move-meter';
+import { BONE } from './render/kaparen-body';
 import type { Shimmer } from './render/shimmer';
-import { BONE } from './render/worn-items';
 import { newCloak, reappear, stepCloak, vanish } from './sim/cloak';
 
 /** What the bracelet's lab reads and calls. */
