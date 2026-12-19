@@ -1,17 +1,102 @@
 // The characters' own movement numbers in the tunables registry (#217), one entry each under `character.<id>.*`, so
 // `?tune=` and the console change them while you play (#1527). The box person's hop first; each character who moves in
 // a way of their own adds theirs here, as each car type does in car-tunables.ts. Pure: no DOM, no three.js.
-import { HOP } from '#game/player';
+import { HOP, RUN_MS } from '#game/player';
+import { ROOF_PITCH } from '#world/buildings';
+import { ROOF_STEP_M } from '#world/roofs';
 import { CONNY } from './conny';
+import { STEP_S } from './fixed-step';
+import { LILLEBROR } from './lillebror';
 import type { Tunables } from './tunables';
 
-/** Adds every character's movement numbers to the registry; Conny's only while `?lab=conny` plays him. */
-export function registerCharacterTunables(t: Tunables, conny: boolean): void {
+/**
+ * The fastest burst that still walks him up the steepest pitch: a step's rise up it stays within the roof's snap
+ * (ROOF_STEP_M), or he drops under the roof and slides back to the eave. 3.2 times his run, against the 3 he bursts at.
+ */
+export const BURST_PACE_MAX = Math.floor((10 * ROOF_STEP_M) / (RUN_MS * ROOF_PITCH * STEP_S)) / 10;
+
+/** Which characters' labs are on: each one's numbers are registered only while its lab plays them. */
+export interface CharacterLabs {
+  conny: boolean;
+  lillebror: boolean;
+}
+
+/** Adds every character's movement numbers to the registry. */
+export function registerCharacterTunables(t: Tunables, labs: CharacterLabs): void {
   t.addFields('character.box-person', HOP, {
     jumpMs: { name: 'jump-speed', unit: 'm/s', min: 0, max: 30, help: 'how fast you leave the ground on a jump' },
     gravityMs2: { name: 'gravity', unit: 'm/s²', min: 1, max: 50, help: 'how fast you fall' },
   });
-  if (!conny) return;
+  if (labs.lillebror)
+    t.addFields('character.lillebror', LILLEBROR, {
+      BURST_K: {
+        name: 'burst-pace',
+        unit: '×',
+        min: 1,
+        max: BURST_PACE_MAX,
+        help: 'how many times his run a burst is (Jump while running)',
+      },
+      BURST_S: { name: 'burst-time', unit: 's', min: 0.1, max: 5, help: 'how long a burst lasts' },
+      CHARGES: { name: 'charges', unit: 'bursts', min: 1, max: 9, help: 'how many bursts he can make in a row' },
+      RECHARGE_S: { name: 'recharge-time', unit: 's', min: 0.1, max: 60, help: 'how long a burst takes to come back' },
+      PUSH_MIN: {
+        name: 'burst-push',
+        unit: 'share',
+        min: 0,
+        max: 1,
+        help: 'how far the stick must push for a run to burst from',
+      },
+      WALL_RUN_M: {
+        name: 'wall-run-height',
+        unit: 'm',
+        min: 0,
+        max: 30,
+        help: 'how high a burst runs him up a wall: past a lower top, back down a higher one',
+      },
+      WALL_RUN_MIN_M: {
+        name: 'wall-run-lowest',
+        unit: 'm',
+        min: 0,
+        max: 10,
+        help: 'below this, a wall is a step he stops at',
+      },
+      WALL_RUN_FACING: {
+        name: 'wall-run-facing',
+        unit: 'cos',
+        min: 0,
+        max: 1,
+        help: 'how straight at a wall he must run to run up it: 1 head-on only',
+      },
+      WALL_RUN_LATE_S: {
+        name: 'wall-run-late',
+        unit: 's',
+        min: 0,
+        max: 2,
+        help: 'how soon after a burst ends a wall still runs him up it',
+      },
+      WALL_PAST_S: {
+        name: 'wall-past-burst',
+        unit: 's',
+        min: 0,
+        max: 3,
+        help: 'how long his burst picks up again at least, once past a wall’s top',
+      },
+      DECOY_S: {
+        name: 'afterimage-time',
+        unit: 's',
+        min: 0,
+        max: 20,
+        help: 'how long the police chase the afterimage a burst leaves, instead of him',
+      },
+      WALL_SLIDE_MS: {
+        name: 'wall-slide-speed',
+        unit: 'm/s',
+        min: 0.1,
+        max: 30,
+        help: 'how fast he slides down a wall too high to run past',
+      },
+    });
+  if (!labs.conny) return;
   t.addFields('character.conny', CONNY, {
     GRAVITY_MS2: { name: 'gravity', unit: 'm/s²', min: 1, max: 50, help: 'how fast Conny falls' },
     JUMP_MS: { name: 'jump-speed', unit: 'm/s', min: 0, max: 30, help: 'how fast he leaves the ground on a jump' },
