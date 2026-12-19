@@ -22,13 +22,11 @@ import {
 } from './sim/heist';
 import { inPatrolWay, newPatrolDrive, type PatrolDrive, type PatrolRoute, stepPatrol } from './sim/patrol';
 import { SurfaceKind } from './sim/physics-world';
-import { newPoliceEyes, type PoliceEyes, PoliceMode, stepPoliceEyes } from './sim/police-sight';
+import { NIGHT_DARK, newPoliceEyes, type PoliceEyes, PoliceMode, stepPoliceEyes } from './sim/police-sight';
 import { type ClearLine, NOISE_RADIUS_M, NoiseKind, Noises } from './sim/senses';
 import type { StreetLamps } from './street-lamps';
 import type { Waypoint } from './waypoint';
 
-/** the heist is on from this darkness (lightLevel's, 0 day … 1 full dark): the police's own headlights count from here too */
-export const HEIST_DARK = 0.5;
 /** an ended heist, escaped or caught, shows how it ended this long, then is set up again (s) */
 const ENDED_SHOWN_S = 10;
 /** on foot faster than this you run, and are heard (m/s): a walk is 4.6 (player.ts) */
@@ -39,6 +37,8 @@ const SPRINT_NOISE_EVERY_S = 0.5;
 const LAMP_SHOT_M = 2;
 /** … if it hit the lamp itself, or landed at least this high above the ground (m): a lamp's head, not the pavement under it */
 const LAMP_HEAD_MIN_M = 2.5;
+/** with the chase full, a patrol that radioed you in waits this long before it can again (s): one call, not one a second */
+const RADIO_AGAIN_S = 15;
 
 // what a patrol says: a shout once it is sure it's you, a mutter as it starts to wonder
 const SHOUT = '”Stopp där! Ja ser dej, ja ä inte blind!”';
@@ -85,6 +85,8 @@ interface Patrol {
   chasing: boolean;
   /** what it made of you last step, to mutter once as it starts to wonder */
   wasMode: PoliceMode;
+  /** time left before it can radio you in again (s), after it did with the chase full */
+  radioS: number;
 }
 
 /** What the HUD shows over a police car of the heist: its suspicion, "?" filling, "!" once it is sure. */
@@ -115,6 +117,8 @@ export class HeistLab {
   private readonly markerList: { car: Car; mode: PoliceMode; suspicion: number }[] = [];
   private endedS = 0;
   private sprintNoiseS = 0;
+  /** the running heist ended because the night did, for its own toast */
+  private endedAtDawn = false;
   /** the waypoint the heist set, to clear it only if the player hasn't set their own since: each set is a new object */
   private waypointAt: { x: number; z: number } | null = null;
 
@@ -124,7 +128,7 @@ export class HeistLab {
 
   /** Dark enough for the heist. */
   get night() {
-    return this.g.dark >= HEIST_DARK;
+    return this.g.dark >= NIGHT_DARK;
   }
 
   /** One fixed step (`dt`, s), after the chase has had its own. */
@@ -135,7 +139,7 @@ export class HeistLab {
     } else if (!heistRunning(s)) {
       this.endedS += dt;
       if (this.endedS > ENDED_SHOWN_S) resetHeist(s);
-    }
+    } else if (this.plan.nightOnly && !this.night && abandonHeist(s, events)) this.endedAtDawn = true;
     stepHeist(s, this.plan, g.you, dt, events);
     this.light = lightAt(g.you.x, g.you.z, g.dark, g.lamps);
     this.stepPatrols(dt);
@@ -213,6 +217,7 @@ export class HeistLab {
         eyes: newPoliceEyes(),
         chasing: false,
         wasMode: PoliceMode.PATROL,
+        radioS: 0,
       });
     }
   }
@@ -261,13 +266,15 @@ export class HeistLab {
       );
       if (p.eyes.mode === PoliceMode.SUSPICIOUS && p.wasMode !== PoliceMode.SUSPICIOUS) g.toast(MUTTER, 2);
       p.wasMode = p.eyes.mode;
-      if (p.eyes.mode === PoliceMode.ALERT) {
+      p.radioS = Math.max(0, p.radioS - dt);
+      if (p.eyes.mode === PoliceMode.ALERT && p.radioS === 0) {
         noteSeen(this.state);
         // with the chase already full, it radios you in and keeps to its round
         if (g.wanted.join(car)) p.chasing = true;
         else {
           p.eyes = newPoliceEyes();
           p.wasMode = PoliceMode.PATROL;
+          p.radioS = RADIO_AGAIN_S;
         }
         g.wanted.addStar(SHOUT);
       }
@@ -283,7 +290,11 @@ export class HeistLab {
         this.pointAt(this.plan.exit);
       } else if (e === HeistEvent.ESCAPED)
         this.g.toast(`Escaped with ${this.plan.loot.name} in ${runTime(this.state.timeS)}.`, 4);
-      else if (e === HeistEvent.ABANDONED) this.g.toast(`You left. ${this.plan.loot.name} goes back in the vault.`, 3);
+      else if (e === HeistEvent.ABANDONED) {
+        const why = this.endedAtDawn ? 'Dawn.' : 'You left.';
+        this.g.toast(`${why} ${this.plan.loot.name} goes back in the vault.`, 3);
+        this.endedAtDawn = false;
+      }
       if (e === HeistEvent.ESCAPED || e === HeistEvent.CAUGHT || e === HeistEvent.ABANDONED) {
         this.endedS = 0;
         this.despawnPatrols();

@@ -34,8 +34,11 @@ export const PoliceMode = {
 export type PoliceMode = (typeof PoliceMode)[keyof typeof PoliceMode];
 
 // At night the car's own beam lights whoever stands in it, whatever the light query says
-/** darkness (lightLevel's, 0 day … 1 full dark) from which the headlights count as lighting you */
-const HEADLIGHTS_DARK = 0.5;
+/**
+ * darkness (lightLevel's, 0 day … 1 full dark) from which it is night: the headlights count as lighting you, and the
+ * night heist (#1722) is on
+ */
+export const NIGHT_DARK = 0.5;
 /** how far ahead the beam lights you (m) */
 const HEADLIGHT_RANGE_M = 40;
 /** half the beam's width, either side of straight ahead (rad) */
@@ -133,7 +136,7 @@ export function stepPoliceEyes(
   clearLine?: ClearLine,
 ): void {
   // the beam lights you only where nothing lights you more
-  const beam = playerLight < HEADLIGHT_LIGHT && dark >= HEADLIGHTS_DARK && inHeadlights(car, player.x, player.z),
+  const beam = playerLight < HEADLIGHT_LIGHT && dark >= NIGHT_DARK && inHeadlights(car, player.x, player.z),
     light = beam ? HEADLIGHT_LIGHT : playerLight;
   eyes.noticed = sees(car, POLICE, player, light, clearLine);
   if (eyes.noticed) {

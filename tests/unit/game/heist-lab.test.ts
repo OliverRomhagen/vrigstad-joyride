@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Car } from '#game/cars';
 import { DMG_MAX } from '#game/health';
-import { HEIST_DARK, HeistLab, type HeistLabDeps } from '#game/heist-lab';
+import { HeistLab, type HeistLabDeps } from '#game/heist-lab';
 import { BANK_HEIST, PATROLS } from '#game/sim/bank-heist';
 import { HeistPhase } from '#game/sim/heist';
 import { PATROL_MS, WARY_SHARE } from '#game/sim/patrol';
 import { SurfaceKind } from '#game/sim/physics-world';
-import { PoliceMode } from '#game/sim/police-sight';
+import { NIGHT_DARK, PoliceMode } from '#game/sim/police-sight';
 import { NoiseKind, newHeardNoise } from '#game/sim/senses';
 
 const DT = 1 / 60;
@@ -98,7 +98,7 @@ function run(heist: HeistLab, secs: number) {
 
 describe('the night heist (#1722)', () => {
   it('waits for the dark, then starts with its patrols on their rounds', () => {
-    const { heist, world } = lab({ dark: HEIST_DARK - 0.1 });
+    const { heist, world } = lab({ dark: NIGHT_DARK - 0.1 });
     run(heist, 1);
     expect(heist.state.phase).toBe(HeistPhase.IDLE);
     expect(world.cars).toHaveLength(0);
@@ -176,6 +176,23 @@ describe('the night heist (#1722)', () => {
     expect(world.cars).toContain(car);
   });
 
+  it('with the chase full, a patrol that keeps seeing you radios you in once, not every time it is sure', () => {
+    const { heist, world } = lab({ light: 1 });
+    world.full = true;
+    run(heist, DT);
+    const car = world.cars[0];
+    const inFront = () => {
+      world.you = { x: car.x + Math.sin(car.h) * 8, z: car.z - Math.cos(car.h) * 8 };
+    };
+    // standing in its light for 10 s, long enough to be sure of you several times over
+    for (let t = 0; t < 10; t += DT) {
+      inFront();
+      heist.step(DT);
+    }
+    expect(world.stars).toBe(1);
+    expect(heist.state.seenCount).toBe(1);
+  });
+
   it('points the waypoint at the vault, then at the bike, and clears it at the end', () => {
     const { heist, world } = lab();
     run(heist, DT);
@@ -219,6 +236,29 @@ describe('the night heist (#1722)', () => {
     expect(heist.state.phase).toBe(HeistPhase.ABANDONED);
     expect(heist.hookState.carrying).toBe(false);
     expect(world.cars).toHaveLength(0);
+  });
+
+  it('ends at dawn with Ängeln back in the vault, and waits for the next night', () => {
+    const { heist, world } = lab();
+    run(heist, DT);
+    world.you = { x: BANK_HEIST.loot.x, z: BANK_HEIST.loot.z };
+    run(heist, DT);
+    world.dark = NIGHT_DARK - 0.1;
+    run(heist, DT);
+    expect(heist.state.phase).toBe(HeistPhase.ABANDONED);
+    expect(heist.hookState.carrying).toBe(false);
+    expect(world.cars).toHaveLength(0);
+    expect(world.toasts).toContain(`Dawn. ${BANK_HEIST.loot.name} goes back in the vault.`);
+    run(heist, 11);
+    expect(heist.state.phase).toBe(HeistPhase.IDLE);
+  });
+
+  it('runs on while the night is held', () => {
+    const { heist, world } = lab();
+    run(heist, DT);
+    run(heist, 60);
+    expect(heist.state.phase).toBe(HeistPhase.ON);
+    expect(world.cars).toHaveLength(PATROLS.length);
   });
 
   it('escapes at the bike with Ängeln', () => {
