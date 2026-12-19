@@ -118,6 +118,11 @@ export interface TestHookDeps {
   readonly perf: Pick<Perf, 'sections' | 'stepsPerFrame'>; // where the frames' time went over the last second, costliest first, and the fixed steps a frame ran (src/game/sim/perf.ts): empty outside dev mode and in the first second
   readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts), its hour through the night skip too (hourOf), and the sun's share of its light
   readonly skroten: { readonly open: boolean; readonly gateClosedShare: number }; // its hours, and how far its gate has slid across: 0 open, 1 shut
+  readonly kioskKeeper: {
+    readonly look: string | null;
+    readonly shutterDown: number;
+    readonly backHatch: number;
+  } | null; // ?lab=kiosk-keeper, null until her code has loaded: who is behind the front hatch (KioskKeeperId, null while shut), how far down its shutter is and how far up the secret back hatch is, 0 to 1
   readonly dog: { readonly mode: number; readonly x: number; readonly z: number }; // Bulten, Skroten's yard dog: his DogMode (src/game/yard-dog.ts) and where he is
   readonly lights: {
     readonly mode: string;
@@ -363,6 +368,11 @@ export function installTestHook(g: TestHookDeps) {
         night: g.day.night,
         sunLight: g.day.sunLight,
         skroten: { open: g.skroten.open, gateClosedShare: g.skroten.gateClosedShare },
+        kioskKeeper: g.kioskKeeper && {
+          look: g.kioskKeeper.look,
+          shutterDown: g.kioskKeeper.shutterDown,
+          backHatch: g.kioskKeeper.backHatch,
+        },
         dog: { mode: g.dog.mode, x: g.dog.x, z: g.dog.z },
         lights: {
           mode: g.lights.mode,
