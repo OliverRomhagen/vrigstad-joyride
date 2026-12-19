@@ -17,6 +17,7 @@ export const EffectKind = {
   SPIKES: 'spikes',
   SPATTER: 'spatter',
   PUNCTURE: 'puncture',
+  KNOCK: 'knock',
 } as const;
 export type EffectKind = (typeof EffectKind)[keyof typeof EffectKind];
 
@@ -39,7 +40,10 @@ export type Effect =
   // a blast leaves this many more splats around where it went off
   | { kind: typeof EffectKind.SPATTER; drops: number }
   // a hit on a car's tyre bursts it (Car.flat), as a fotangel does
-  | { kind: typeof EffectKind.PUNCTURE };
+  | { kind: typeof EffectKind.PUNCTURE }
+  // a person hit stumbles back a step, or sits down hard on a heavy enough hit (knocksDown): gegga's answer to pang's
+  // throw, so a paint hit lands with a reaction too (#1491)
+  | { kind: typeof EffectKind.KNOCK };
 
 export interface Ammo {
   id: AmmoId;
@@ -68,6 +72,7 @@ export const AMMOS = [
     anyWeapon: true,
     effects: [
       { kind: EffectKind.SPLAT, sizeK: 1, onPeople: true },
+      { kind: EffectKind.KNOCK },
       { kind: EffectKind.STARE, s: 2.5 },
       { kind: EffectKind.SPATTER, drops: 7 },
     ],

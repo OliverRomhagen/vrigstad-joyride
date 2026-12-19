@@ -50,6 +50,7 @@ describe('what an ammo does', () => {
   it('keeps what gegga, pang and dans did as hit flavours', () => {
     expect(AMMOS[index(AmmoId.GEGGA)].effects).toEqual([
       { kind: EffectKind.SPLAT, sizeK: 1, onPeople: true },
+      { kind: EffectKind.KNOCK }, // new since the flavours: a paint hit lands with a reaction too
       { kind: EffectKind.STARE, s: 2.5 },
       { kind: EffectKind.SPATTER, drops: 7 },
     ]);
