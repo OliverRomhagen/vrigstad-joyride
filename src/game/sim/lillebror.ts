@@ -83,12 +83,14 @@ export function wallRun(
   const bursting = s.burstS > 0 || s.sinceBurstS <= c.WALL_RUN_LATE_S;
   if (!bursting || s.wall !== WallRun.NONE || way === null || edgeAboveM < c.WALL_RUN_MIN_M) return 0;
   if (Math.sin(way) * into.nx - Math.cos(way) * into.nz < c.WALL_RUN_FACING) return 0; // the cosine to straight at it
+  const upMs = Math.sqrt(2 * gravityMs2 * c.WALL_RUN_M);
+  if (!(upMs > 0)) return 0; // a run up no height (wall-run-height tuned to 0) is none: his burst goes on
   s.wall = WallRun.UP;
   s.wallEdgeM = feetM + edgeAboveM;
   s.wallKeepS = Math.max(s.burstS, c.WALL_PAST_S);
   s.burstS = 0;
   s.wallRuns++;
-  return Math.sqrt(2 * gravityMs2 * c.WALL_RUN_M);
+  return upMs;
 }
 
 /**

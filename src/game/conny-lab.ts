@@ -13,7 +13,7 @@ const GAS_FILL = '#7d8a2e'; // his gas's olive
 const SLAM_SHAKE = 10; // as a light knock in a car: about 0.15 m
 const PEOPLE_LOOK_M = 12, // people this near a slam stop and look at him
   PEOPLE_LOOK_S = 2.5; // for this long
-/** a step that moves him further than this was no move of his own, but a respawn or getting out of a car (m) */
+/** a step that moves him further than this was no move of his own, but getting out of a car or another jump of place (m) */
 const MOVED_M = 5;
 /** your cat this near a slam takes fright (m) */
 export const CAT_SCARE_M = 12;
@@ -72,7 +72,8 @@ export class ConnyLab {
   readonly moves: FootMoves = { hop: (p, dt, input) => this.step(p, dt, input) };
 
   private step(p: PlayerState, dt: number, input: FootInput): Readonly<HopStep> {
-    // put somewhere else since his last step (R back to Torget, out of a car): a slam under way doesn't land there
+    // put somewhere else since his last step (out of a car, a jump of place): a slam under way doesn't land there. A
+    // respawn or getting into a car settles him itself (settle), as it can put him down within MOVED_M
     if (Math.hypot(p.x - this.was.x, p.z - this.was.z) > MOVED_M) settleConny(this.state);
     this.was.x = p.x;
     this.was.z = p.z;
@@ -87,6 +88,9 @@ export class ConnyLab {
     }
     return this.how;
   }
+
+  /** Actions' respawn and getting into a car: whatever he did in the air ends there, not landed. */
+  settle = () => settleConny(this.state);
 
   /** E or the Use button: in the air, a slam instead of what E does. True when it took the press. */
   slam = () => {

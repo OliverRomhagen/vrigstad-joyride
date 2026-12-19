@@ -141,6 +141,18 @@ describe("EPA-lillebror's sneakers (#1538)", () => {
     expect(wallRun(bursting(), 0.5, 0, 0, north, HOP.gravityMs2)).toBe(0); // a step
   });
 
+  it('runs up no wall with wall-run-height tuned to 0, and keeps his burst', () => {
+    const was = LILLEBROR.WALL_RUN_M,
+      s = { ...newLillebror(), burstS: 0.5 };
+    LILLEBROR.WALL_RUN_M = 0;
+    try {
+      expect(wallRun(s, 3, 0, 0, { nx: 0, nz: -1 }, HOP.gravityMs2)).toBe(0);
+    } finally {
+      LILLEBROR.WALL_RUN_M = was;
+    }
+    expect(s).toMatchObject({ wall: WallRun.NONE, burstS: 0.5, wallRuns: 0 });
+  });
+
   // A burst at a house's east wall, from 14 m out on flat ground, played through the game loop's steps: the walk, the
   // wall push, the lab's wall run, the roof floor and the hop. Returns where he is after `steps` and his fastest fall
   // while on the wall, as the hop moves him: what he falls over a step, over its length.
