@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ACTION_REFUSAL, Actions, type ActionsDeps } from '#game/actions';
 import { type Car, CarMode } from '#game/cars';
 import type { Cat } from '#game/cats';
-import { Commands } from '#game/commands';
+import { Commands, refuse } from '#game/commands';
 import { FINE_PER_STAR_KR } from '#game/economy';
 import { HP_MAX } from '#game/health';
 import type { Door, Place } from '#game/places';
@@ -45,6 +45,7 @@ function actions(
     skroten?: boolean;
     owner?: boolean;
     dog?: boolean;
+    range?: boolean;
     kr?: number;
   } = {},
 ) {
@@ -104,6 +105,7 @@ function actions(
     talkToOwner: () => void calls.push('owner'),
     nearDog: () => !!o.dog,
     petDog: () => void calls.push('dog'),
+    nearRange: () => !!o.range,
     offerCar: c => void calls.push('offer ' + c.saleKr),
     collide: () => {},
     inWater: () => false,
@@ -224,6 +226,15 @@ describe('Actions.action', () => {
     t.a.action();
     expect(t.game.inCar).toBe(false);
     expect(t.calls).toEqual(['dog']);
+  });
+
+  it("E on foot at the range's firing line runs gallery, and a refusal is what you see", () => {
+    const t = actions({ cars: [parked()], range: true });
+    t.commands.register('gallery', { help: 'a round', run: () => refuse('wanted', 'Not with the police after you.') });
+    t.a.action();
+    expect(t.game.inCar).toBe(false);
+    expect(t.ran).toEqual(['gallery from input']);
+    expect(t.calls).toEqual(['toast Not with the police after you.']);
   });
 
   it("asks Plåt-Pelle his price for a car on Skroten's lot instead of stealing it", () => {

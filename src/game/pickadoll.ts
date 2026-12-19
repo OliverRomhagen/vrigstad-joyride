@@ -262,6 +262,8 @@ export interface PickadollDeps {
   readonly physics: Pick<PhysicsWorld, 'castSegment' | 'knockProp' | 'isTarget' | 'isLoose'> | null;
   /** the model of the range target that is prop i, which a shot's splat sticks to; null for other props, or without it */
   targetMesh(i: number): Object3D | null;
+  /** a shot met the range target that is prop i, at (x, y, z): a round at the range scores it if it's lit */
+  hitTarget(i: number, x: number, y: number, z: number): void;
   readonly god: boolean; // god mode: the car you drive takes no damage, as in a crash
   // you look from your own eyes: the crosshair is in the middle, aiming stays at your eyes, and the aim's pitch is
   // handed back as you stop, so the view doesn't jump
@@ -350,6 +352,7 @@ export class Pickadoll {
   // other way (Shift is also run: Q while running steps back); H or the `holster`
   // command jumps between Hands and the weapon held last (this.weapon)
   private holstered = true;
+  private lent: Loadout | null = null; // what you held before a round at the range lent you the pickadoll, to give back
   private aimK = 0; // 0 the game's camera, 1 over the shoulder
   private aimPitch = 0; // rad above level, while aiming
   private wasAiming = false; // aiming last frame: a new aim starts where you look
@@ -565,6 +568,20 @@ export class Pickadoll {
     return this.holstered
       ? { weapon: null, ammo: null }
       : { weapon: WEAPONS[this.weapon].id, ammo: AMMOS[this.ammo].id };
+  }
+
+  /** A round at the range lends you the pickadoll, loaded with gegga, keeping what you held to give back after. */
+  lend() {
+    this.lent ??= this.loadout;
+    this.pickLoadout({ weapon: WeaponId.PICKADOLL, ammo: AmmoId.GEGGA });
+  }
+
+  /** The round is over: what you held before it lent you the pickadoll is back in your hand. */
+  giveBack() {
+    const l = this.lent;
+    if (!l) return;
+    this.lent = null;
+    this.pickLoadout(l);
   }
 
   // a slot's weapon and ammo at once: the ammo first, so the HUD and the history see only the loadout you end up with
@@ -1329,6 +1346,7 @@ export class Pickadoll {
       const isTarget = !!this.g.physics?.isTarget(hit.target),
         board = isTarget ? this.g.targetMesh(hit.target) : null;
       if (splat && board) fx.splatOn(board, hit, splatM, colour, s.seed);
+      if (isTarget) this.g.hitTarget(hit.target, hit.x, hit.y, hit.z);
       if (!isTarget || fellsTarget(knockbackNs) || this.g.physics?.isLoose(hit.target))
         this.g.physics?.knockProp(
           hit.target,

@@ -56,6 +56,7 @@ export interface ActionPromptDeps {
   skrotenDeals(): boolean; // Plåt-Pelle does business with you now
   nearOwner(): boolean; // you stand on foot next to Plåt-Pelle
   nearDog(): boolean; // you stand on foot next to Bulten, and can pet him
+  nearRange(): boolean; // you stand on foot at the shooting range's firing line, where E starts a round (?lab=pickadoll)
   nearCat(): Cat | null;
   nearestCar(): Car | null;
   catFirst(kt: Cat | null, pl: Place | null): boolean;
@@ -107,6 +108,7 @@ export class ActionPrompt {
       skrotenDeals,
       nearOwner,
       nearDog,
+      nearRange,
       nearCat,
       nearestCar,
       catFirst,
@@ -143,6 +145,9 @@ export class ActionPrompt {
     } else if (pl) {
       pr.hidden = this.g.menuOpen;
       this.show(pr, '<kbd>E</kbd>' + (pl.kind === 'safe' ? 'Go inside the safehouse' : 'Handla i kiosken'));
+    } else if (reach && nearRange()) {
+      pr.hidden = this.g.menuOpen;
+      this.show(pr, '<kbd>E</kbd>Shoot a round');
     } else if (reach && nearDog()) {
       pr.hidden = this.g.menuOpen;
       this.show(pr, '<kbd>E</kbd>Pet ' + DOG_NAME);
