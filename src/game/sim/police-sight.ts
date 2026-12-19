@@ -40,6 +40,12 @@ const HEADLIGHTS_DARK = 0.5;
 const HEADLIGHT_RANGE_M = 40;
 /** half the beam's width, either side of straight ahead (rad) */
 const HEADLIGHT_HALF_ANGLE_RAD = 0.3;
+/**
+ * how lit the beam leaves you (lightAt's, 0 … 1): with the fill's nearness taken over the beam's own reach, a player
+ * moving in it gets a star in about 4 s at 30 m and 1.5 s at 8–15 m, the "?" showing first. Safe from 0.4 to 0.8; a
+ * first guess, for systems-designer
+ */
+const HEADLIGHT_LIGHT = 0.6;
 
 /** suspicion gained per second seen in full light, right in front of it; less with the light and the distance (1/s) */
 const SUSPICION_FILL_PER_S = 1;
@@ -126,13 +132,17 @@ export function stepPoliceEyes(
   noises: Pick<Noises, 'loudestHeard'> | null,
   clearLine?: ClearLine,
 ): void {
-  const light = dark >= HEADLIGHTS_DARK && inHeadlights(car, player.x, player.z) ? 1 : playerLight;
+  // the beam lights you only where nothing lights you more
+  const beam =
+      playerLight < HEADLIGHT_LIGHT && dark >= HEADLIGHTS_DARK && inHeadlights(car, player.x, player.z),
+    light = beam ? HEADLIGHT_LIGHT : playerLight;
   eyes.noticed = sees(car, POLICE, player, light, clearLine);
   if (eyes.noticed) {
     eyes.lostS = 0;
-    // the less lit and the further off, the slower it fills: zero at the edge of what it sees in this light
+    // the less lit and the further off, the slower it fills: zero at the edge of what it sees in this light, or of
+    // the beam's reach for one it lights
     const d = Math.hypot(player.x - car.x, player.z - car.z),
-      near = Math.max(0, 1 - d / sightRangeM(POLICE, light)),
+      near = Math.max(0, 1 - d / (beam ? HEADLIGHT_RANGE_M : sightRangeM(POLICE, light))),
       move = playerSpeed > MOVING_MS ? MOVING_FILL : 1;
     eyes.suspicion = Math.min(1, eyes.suspicion + SUSPICION_FILL_PER_S * litShare(light) * near * move * dt);
   } else {

@@ -92,10 +92,36 @@ describe('stepPoliceEyes', () => {
     expect(inHeadlights(car, 0, -30)).toBe(true);
     expect(inHeadlights(car, 12, -28)).toBe(false); // 0.4 rad off
     expect(inHeadlights(car, 0, -45)).toBe(false); // past the beam's 40 m
-    const eyes = newPoliceEyes();
-    const t = watch(eyes, { player: { x: 0, z: -30 }, light: MOON_LIGHT, dark: NIGHT }, 3, alerted);
-    expect(eyes.mode).toBe(PoliceMode.ALERT);
-    expect(t).toBeLessThan(2);
+  });
+
+  it('takes about 4 s to be sure of a moving player in its beam 30 m off, and about 1.5 s at 8 to 15 m, wondering first', () => {
+    const seenWondering = (z: number) => {
+      const eyes = newPoliceEyes();
+      let wondered = false;
+      const t = watch(eyes, { player: { x: 0, z }, speed: 3, light: MOON_LIGHT, dark: NIGHT }, 8, e => {
+        wondered ||= e.mode === PoliceMode.SUSPICIOUS;
+        return alerted(e);
+      });
+      expect(eyes.mode).toBe(PoliceMode.ALERT);
+      expect(wondered).toBe(true); // a "?" before the "!"
+      return t;
+    };
+    const far = seenWondering(-30);
+    expect(far).toBeGreaterThan(3.5);
+    expect(far).toBeLessThan(5);
+    for (const z of [-8, -15]) {
+      const t = seenWondering(z);
+      expect(t).toBeGreaterThan(1.2);
+      expect(t).toBeLessThan(2);
+    }
+  });
+
+  it('lights no more than a lamp already does', () => {
+    const lamp = newPoliceEyes(),
+      beam = newPoliceEyes();
+    const tLamp = watch(lamp, { player: { x: 0, z: -20 }, light: 1, dark: NIGHT }, 8, alerted),
+      tBeam = watch(beam, { player: { x: 0, z: -20 }, light: MOON_LIGHT, dark: NIGHT }, 8, alerted);
+    expect(tLamp).toBeLessThan(tBeam);
   });
 
   it('only lights with its headlights after dark', () => {
