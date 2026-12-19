@@ -53,11 +53,12 @@ for (const [f] of (meta.r08_potato && meta.r08_potato.toasts) || []) if (f > 0) 
 
 // --- F2. the flat map, a chime as it opens, then the rest fast: the groove back, a hit on every card
 ding(at.r10_map + 6 / FPS, 0.8);
+ding(ev('r12_menu', 'menu', 5), 0.7);   // the menu opens
 pad(at.r10_map, at.r11_also - at.r10_map, [220, 329.63], 0.6, 0.3, 0.2);
 const tAlso = at.r11_also;
 riser(at.r11_also - 1, 1, 0.8);
 groove(tAlso, Math.round((at['15_gripen'] - tAlso) / BEAT));
-for (let j = 0; j < 6; j++) impact(ev('r11_also', 'card' + j, j * 45), j === 5 ? 1 : 0.55);   // a hit as each card comes up
+for (let j = 0; j < 5; j++) impact(ev('r11_also', 'card' + j, j * 45), j === 4 ? 1 : 0.55);   // a hit as each card comes up
 
 // --- G. Gripen: sirens close in, then the bust
 const tGrip = at['15_gripen'], tBust = ev('15_gripen', 'busted', 44);

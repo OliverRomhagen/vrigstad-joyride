@@ -129,11 +129,22 @@ const NEW = [
     window.__frame = (i, n) => { X.k = i / (n - 1); if (i === 6) press('KeyM');
       X.caps(i, [[12, 70, '<small>Fixed</small>The flat map stays on screen']]); }; } },
 
+  // the menu (#1483): one menu with tabs where the pause card was. Esc opens it, as a player's key does, and the shot clicks through
+  // two of its tabs. inpage.js hides #pause in every capture, so this shot takes that rule out first
+  { name: 'r12_menu', n: 75, setup: () => { const X = __X; X.start(); X.fov(50); __step(20); X.hideToast();
+    for (const sheet of document.styleSheets) { let rules; try { rules = sheet.cssRules; } catch { continue; }
+      for (let r = rules.length - 1; r >= 0; r--) if (rules[r].selectorText === '#pause' && rules[r].style.display === 'none') sheet.deleteRule(r); }
+    document.getElementById('tx').style.zIndex = 10000;   // the caption over the menu
+    const press = code => { for (const type of ['keydown', 'keyup']) document.body.dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true })); };
+    const tab = k => { const b = document.querySelectorAll('#menu-tabs button')[k]; if (b) b.click(); };
+    window.__frame = (i, n) => { X.k = i / (n - 1); if (i === 4) press('Escape'); if (i === 30) tab(1); if (i === 52) tab(2);
+      if (!document.getElementById('pause').hidden) X.mark('menu', i);
+      X.caps(i, [[10, 70, '<small>New</small>One menu, with tabs']]); }; } },
+
   // and the rest: a card for each, held three beats so it can be read (45 frames), the last a bar (60), over the chase seen from
   // above, dimmed. The new sounds are named here, since the rig records none of the game's own sound
-  { name: 'r11_also', n: 285, setup: () => { const X = __X; X.chase('volvo', '#7a2530', 260, [12, 20, 28], 30); X.mode('cine'); X.fov(52); X.setCam(X.rigDrone(18, 14, 6, 9));
-    const lines = ['<p>Also new</p><h2>Every engine its own sound</h2>', '<p>Also new</p><h2>Footsteps, woods, lake and wind</h2>', '<p>Also new</p><h2>One menu, with tabs</h2>',
-      '<p>Also new</p><h2>Waypoints that clear</h2>', '<p>Also new</p><h2>Respray your tractor</h2>', '<p>And</p><h2>15 fixes and speed-ups</h2>'];
+  { name: 'r11_also', n: 240, setup: () => { const X = __X; X.chase('volvo', '#7a2530', 260, [12, 20, 28], 30); X.mode('cine'); X.fov(52); X.setCam(X.rigDrone(18, 14, 6, 9));
+    const lines = ['<p>Also new</p><h2>Every engine its own sound</h2>', '<p>Also new</p><h2>Footsteps, woods, lake and wind</h2>', '<p>Also new</p><h2>Waypoints that clear</h2>', '<p>Also new</p><h2>Respray your tractor</h2>', '<p>And</p><h2>15 fixes and speed-ups</h2>'];
     const HOLD = 45;
     window.__frame = (i, n) => { X.k = i / (n - 1); X.fade(0.55); const j = Math.min(lines.length - 1, Math.floor(i / HOLD)), from = j * HOLD, to = j === lines.length - 1 ? n - 1 : from + HOLD - 1;
       X.card(lines[j], X.io(i - from, 0, to - from, 5)); if (i === from) X.mark('card' + j, i); }; } },
@@ -143,8 +154,8 @@ const NEW = [
       X.card('<h1>Vrigstad <span>Joyride</span></h1><div class="rule"></div><p>${VERSION} · out now</p><div class="url">vrigstad-joyride.se/play/</div>', X.io(i, 10, n - 4, 10)); };`) },
 ];
 
-// The cut, in the order the shots play (57.5 s)
-const CUT = ['01_open', '02_aerial', 'r01_version', 'r02_bike_gate', 'r03_bike_jump', 'r04_trees', 'r05_drift', 'r06_roof', 'r07_cats', 'r08_potato', 'r10_map', 'r11_also', '15_gripen', 'r09_title'];
+// The cut, in the order the shots play (58.5 s)
+const CUT = ['01_open', '02_aerial', 'r01_version', 'r02_bike_gate', 'r03_bike_jump', 'r04_trees', 'r05_drift', 'r06_roof', 'r07_cats', 'r08_potato', 'r10_map', 'r12_menu', 'r11_also', '15_gripen', 'r09_title'];
 const ALL = [...teaser.all, ...NEW];
 module.exports = CUT.map(name => { const s = ALL.find(o => o.name === name); if (!s) throw new Error('no shot ' + name); return { ...s, head: 0, len: s.n }; });
 module.exports.spare = [];
@@ -152,4 +163,4 @@ module.exports.version = VERSION;
 module.exports.out = 'release-' + VERSION;
 module.exports.still = false;
 module.exports.gif = [['r02_bike_gate', 0.6, 2.6], ['r03_bike_jump', 1.4, 3.4], ['r04_trees', 1.2, 3.2], ['r05_drift', 0.8, 2.6], ['r06_roof', 1.2, 3.4],
-  ['r07_cats', 0.5, 2.3], ['r08_potato', 1, 3], ['r10_map', 0.4, 2], ['15_gripen', 1.1, 2.9]];
+  ['r07_cats', 0.5, 2.3], ['r08_potato', 1, 3], ['r10_map', 0.4, 2], ['r12_menu', 0.4, 2], ['15_gripen', 1.1, 2.9]];
