@@ -162,7 +162,8 @@ export function skyNodeMaterial(
     moonDir = u('moonDir'),
     realSun = u('realSun'),
     glowDir = u('glowDir'),
-    night = u('night');
+    night = u('night'),
+    glowShare = u('glowShare');
   const def = (name: string) => Number(defines[name]);
   const hasClouds = def('CLOUDS') === 1,
     hasShade = def('SHADE') === 1,
@@ -179,7 +180,10 @@ export function skyNodeMaterial(
     const c = mix(hor, top, pow(max(d.y, 0.0), 0.55)).toVar();
     // the GLSL's #if NIGHT: by night the glow is round the moon where it really stands
     const s = max(dot(d, hasNight ? glowDir : sunDir), 0.0).toVar();
-    const glow = sunC.mul(pow(s, 48.0).mul(0.6).add(pow(s, 6.0).mul(0.12))).toVar();
+    const glow = sunC
+      .mul(glowShare)
+      .mul(pow(s, 48.0).mul(0.6).add(pow(s, 6.0).mul(0.12)))
+      .toVar();
     // the GLSL's #if NIGHT: without the lab, the stars and the moon aren't built into the shader at all
     if (hasNight) {
       // WGSL refuses a derivative inside a branch: taken here, before the Ifs
@@ -254,6 +258,7 @@ export function skyNodeMaterial(
           ).toVar();
           cc.addAssign(
             sunC
+              .mul(glowShare)
               .mul(pow(s, 9.0))
               .mul(smoothstep(0.0, 0.55, a).oneMinus())
               .mul(0.7),

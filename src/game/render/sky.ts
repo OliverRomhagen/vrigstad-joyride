@@ -54,7 +54,7 @@ const glsl = String.raw;
 const FRAGMENT = glsl`
 uniform vec3 top, hor, sunC, sunDir, camPos, moonDir, realSun, glowDir;
 uniform vec2 wind, seed;
-uniform float evolve, threshold, softness, cluster, opacity, night;
+uniform float evolve, threshold, softness, cluster, opacity, night, glowShare;
 varying vec3 vDir;
 #if CLOUDS || NIGHT
 // hash3, vnoise, fbm and the field are src/world/clouds.ts's hash3, valueNoise, fbm and cloudField
@@ -140,7 +140,8 @@ void main() {
 #else
   float s = max(dot(d, sunDir), 0.0);
 #endif
-  vec3 glow = sunC * (pow(s, 48.0) * 0.6 + pow(s, 6.0) * 0.12);
+  // the glow, and the clouds' rims, fade with glowShare as the sun sets; the clouds' lit side keeps the light's colour
+  vec3 glow = sunC * glowShare * (pow(s, 48.0) * 0.6 + pow(s, 6.0) * 0.12);
 #if NIGHT
   float px = length(fwidth(d));
   // the moon covers the stars behind it; both fade into the haze at the horizon, and the clouds below cover both
@@ -183,7 +184,7 @@ void main() {
       // thin rims stay light and let the sky through; only the body of a cloud shades its far side and its belly
       vec3 cc = mix(lit, under, clamp((shade * 0.85 + thick * 0.4 - 0.15) * smoothstep(0.04, 0.45, eroded), 0.0, 1.0));
       // thin edges towards the sun catch the light
-      cc += sunC * pow(s, 9.0) * (1.0 - smoothstep(0.0, 0.55, a)) * 0.7;
+      cc += sunC * glowShare * pow(s, 9.0) * (1.0 - smoothstep(0.0, 0.55, a)) * 0.7;
       // distant clouds take on the haze
       cc = mix(hor, cc, 0.25 + 0.75 * far);
       glow *= 1.0 - a * 0.95;
@@ -253,6 +254,7 @@ export class Sky {
         realSun: { value: new THREE.Vector3(0, 1, 0) },
         glowDir: { value: new THREE.Vector3(0, 1, 0) },
         night: { value: 0 },
+        glowShare: { value: 1 },
       },
       vertexShader:
         'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',

@@ -38,6 +38,7 @@ export interface DaylightTargets {
     realSun: { value: THREE.Vector3 };
     glowDir: { value: THREE.Vector3 };
     night: { value: number };
+    glowShare: { value: number };
   };
   fog: THREE.Color;
   background: THREE.Color;
@@ -84,8 +85,11 @@ export class Daylight {
       .lerp(HOR_LOW, sky.warm * 0.8)
       .multiplyScalar(dim)
       .lerp(HOR_NIGHT, sky.night);
-    // by night the glow is the moon's; sky.glow fades it out and in across the switch (day-cycle.ts)
-    dome.sunC.value.copy(GLOW_DAY).lerp(GLOW_LOW, sky.warm).lerp(GLOW_MOON, sky.night).multiplyScalar(sky.glow);
+    // by night the glow is the moon's; sky.glow fades it out and in across the switch (day-cycle.ts). Only the glow and
+    // the clouds' rims fade with it: the clouds' lit side keeps sunC's colour, and NIGHT_CLOUD_DIM (sky.ts) darkens it
+    // with the night, so it isn't dimmed twice between the sun at 3° and at -1°
+    dome.sunC.value.copy(GLOW_DAY).lerp(GLOW_LOW, sky.warm).lerp(GLOW_MOON, sky.night);
+    dome.glowShare.value = sky.glow;
     fog.copy(dome.hor.value);
     background.copy(fog);
   }
