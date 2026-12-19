@@ -262,7 +262,6 @@ export interface PickadollDeps {
   readonly physics: Pick<PhysicsWorld, 'castSegment' | 'knockProp' | 'isTarget' | 'isLoose'> | null;
   /** the model of the range target that is prop i, which a shot's splat sticks to; null for other props, or without it */
   targetMesh(i: number): Object3D | null;
-  /** a shot met the range target that is prop i, at (x, y, z): a round at the range scores it if it's lit */
   /** a shot met range target i at (x, y, z): true when it scored in a round, which knocks the board down */
   hitTarget(i: number, x: number, y: number, z: number): boolean;
   readonly god: boolean; // god mode: the car you drive takes no damage, as in a crash
