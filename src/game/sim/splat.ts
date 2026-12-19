@@ -26,10 +26,11 @@ export interface SplatDef {
 const PUSH_NS_PER_M3 = 185;
 // a hit's damage, per N·s of push: every weapon's damage was already a twentieth of its push
 const DAMAGE_PER_NS = 0.05;
-// a shot is drawn this share of the blot it will leave, between a pea and a moose ball: big enough to follow in flight
-const SHOT_SIZE_K = 0.12,
-  SHOT_MIN_M = 0.04,
-  SHOT_MAX_M = 0.13;
+// a shot is drawn this share of the blot it will leave, between a pea and a moose ball: big enough to follow in flight,
+// and no bigger, so the blot it leaves is the surprise. 0.12 drew the heavy guns' balls like oranges
+const SHOT_SIZE_K = 0.08,
+  SHOT_MIN_M = 0.035,
+  SHOT_MAX_M = 0.09;
 // a shot faster than this is drawn as a streak one step of its flight long, so it reads as one shot and not as a row of
 // dots: about the Luftgevär's speed and up
 const STREAK_FROM_MS = 120,

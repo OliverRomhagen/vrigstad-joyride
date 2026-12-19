@@ -38,11 +38,11 @@ describe('shotOf', () => {
   });
 
   it('draws a bigger blot as a bigger ball, within what can be seen and what fits', () => {
-    const sizes = [0.1, 0.4, 0.8, 3].map(r => shotOf(blot(r)).shotM);
+    const sizes = [0.1, 0.6, 0.9, 3].map(r => shotOf(blot(r)).shotM);
     expect(sizes[1]).toBeGreaterThan(sizes[0]);
     expect(sizes[2]).toBeGreaterThan(sizes[1]);
-    expect(sizes[0]).toBe(0.04);
-    expect(sizes[3]).toBe(0.13);
+    expect(sizes[0]).toBe(0.035);
+    expect(sizes[3]).toBe(0.09);
   });
 
   it('streaks only a shot too fast to follow as a ball', () => {
