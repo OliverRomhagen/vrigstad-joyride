@@ -574,7 +574,7 @@ const wanted = new Wanted({ roads, rnd, pick, removeCar, drive, toast,
   drawStars: () => drawStars(), showEvading: on => $('stars').classList.toggle('evading', on), caught: n => busted(n),
   get lyingLow() { return !!places.inside; }, get god() { return health.god; },
   // lab heist (#1722): the police see you only where you're lit, behind no wall, and drive to where they last saw you (#1124)
-  sight: lab.on('heist') ? { lightAt: (x, z) => lightAt(x, z, dark, streetLamps), get dark() { return dark; }, clearLine: physicsClearLine(() => rapierLab?.world ?? null, groundAt) } : undefined });
+  sight: lab.on('heist') ? { lightAt: (x, z) => lightAt(x, z, dark, streetLamps), get dark() { return dark; }, clearLine: physicsClearLine(() => rapierLab?.world ?? null, (x, z) => roads.groundAt(x, z)) } : undefined });
 
 // ---------- places: safehouses (lie low to lose your stars) and the trisslott kiosk ----------
 // the getter is read when a place uses it, so it follows the stars

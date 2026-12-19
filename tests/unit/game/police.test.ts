@@ -406,6 +406,19 @@ describe('police that see you (lab heist)', () => {
     expect(Math.abs(driven.at(-1)?.steer ?? 0)).toBe(1); // turns hard towards you
   });
 
+  it("can't catch you while it doesn't see you, however close it parks", () => {
+    const { w, world, view } = seeing();
+    w.addStar();
+    w.update(0.01, target, 0);
+    w.police[0].x = 5; // right by you, slow: without sight this catches you in 1.6 s
+    view.clear = false; // behind a hedge
+    run(w, 3, 0, () => world.caught > 0);
+    expect(world.caught).toBe(0);
+    view.clear = true;
+    run(w, 3, 0, () => world.caught > 0);
+    expect(world.caught).toBe(1);
+  });
+
   it('without sight, always knows where you are', () => {
     const { w, driven } = wanted();
     w.addStar();

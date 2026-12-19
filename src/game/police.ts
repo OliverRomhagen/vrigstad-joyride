@@ -212,10 +212,16 @@ export class Wanted {
     for (const p of this.police) if (!wrecked(p)) live++;
     for (; live < this.stars; live++) this.spawn(target);
     if (this.stars <= 0) return false;
-    let md = 1e9;
+    // md: the nearest car, for evading; bustMd: the nearest that sees you, for a catch (with sight, one that lost you
+    // can't catch you behind a hedge; without it, every car sees you and the two are the same)
+    let md = 1e9,
+      bustMd = 1e9;
     for (const p of this.police) {
-      const d = this.chase(p, dt, target, speed, onFoot, this.aim(p, dt, target, speed));
-      if (!wrecked(p)) md = Math.min(md, d);
+      const aim = this.aim(p, dt, target, speed),
+        d = this.chase(p, dt, target, speed, onFoot, aim);
+      if (wrecked(p)) continue;
+      md = Math.min(md, d);
+      if (aim === target) bustMd = Math.min(bustMd, d);
     }
     if (md > EVADE_DIST_M) {
       this.evade += dt;
@@ -232,7 +238,7 @@ export class Wanted {
         this.sendAway();
         this.g.toast('The police gave up. The coast is clear.');
       }
-    } else if (!this.g.god && !onRoof && md < BUST_DIST_M && (onFoot || speed < BUST_SPEED_MS)) {
+    } else if (!this.g.god && !onRoof && bustMd < BUST_DIST_M && (onFoot || speed < BUST_SPEED_MS)) {
       this.bust += dt;
       if (this.bust > BUST_S) {
         const n = this.stars;

@@ -186,7 +186,8 @@ const TARGET_CAR_M = 3;
 /**
  * A line-of-sight test through the physics world, for `sees`: a house, a hedge, a fence, a parked car or a hill hides you.
  * `physics` is read on each cast, so the test works once the physics world has loaded, and counts the line as clear
- * until then; `groundAt` is the top of what stands at a spot (m), a roof included.
+ * until then; `groundAt` is the road or terrain under a spot (m), no roof or deck: the car's eye sits on the road, and a
+ * player up on a roof is looked at from the ground under them, so the house hides them, as the heist means it to.
  */
 export function physicsClearLine(
   physics: () => Pick<PhysicsWorld, 'castSegment'> | null,
