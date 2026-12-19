@@ -75,7 +75,7 @@ export class SmygLab {
     // what else shows your model (the weapons lab's scope, a respawn) doesn't know you're unseen: hidden again here
     if (this.hidden && !this.g.busy) this.g.show(false);
     this.g.shimmer.update(this.hidden, dt);
-    this.meter.show(this.state.charge);
+    this.meter.show(this.state.charge, this.g.busy); // in a car or a house the bracelet waits: no meter (#1656)
   }
 
   /** For the test hook: whether you're unseen, the next vanish's charge, and how many vanishes. */
