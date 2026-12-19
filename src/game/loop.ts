@@ -161,6 +161,7 @@ export class GameLoop {
   private chased = false; // whether the police chased you in the last step: their light bars blink while they do
   private readonly carsToPlace = new Set<Car>(); // the cars a step moved or changed: drawn once, by the frame, not by each step
   private signT = 0;
+  private holdS = 0; // a hit pause (#1491): the picture holds this much longer while the game runs on
   private pruneT = 0;
   private blinkT = 0;
   private laterLines: string[] = [];
@@ -186,6 +187,14 @@ export class GameLoop {
    */
   drawThrough(style: Pick<ToonStyle, 'render'>) {
     this.style = style;
+  }
+
+  /**
+   * A hit pause (#1491): the picture holds for `seconds` while the game's clock, the traffic and the police run on under
+   * it, so nothing stalls and nothing over the network waits. A longer one already holding wins.
+   */
+  holdPicture(seconds: number) {
+    this.holdS = Math.max(this.holdS, seconds);
   }
 
   /**
@@ -488,6 +497,11 @@ export class GameLoop {
       alpha = this.clock.alpha,
       at = this.at,
       focus = this.focus;
+    // decided before this frame's hits, so the frame that lands one still draws it and the hold starts after: the picture
+    // holds on the impact. Half a frame of slack, as dt jitters around a frame and 2/60 - dt - dt is often a hair over 0,
+    // which would hold a frame longer; a paused frame (dt 0) always draws, for the menu
+    const holding = dt > 0 && this.holdS > dt / 2;
+    if (!holding) this.holdS = 0;
     for (const c of cars) if (this.smoothing.between(c, alpha, at) || this.carsToPlace.has(c)) g.drawCarAt(c, at); // between writes at either way
     this.carsToPlace.clear();
     this.lap(PerfSection.CAR_MESHES);
@@ -577,7 +591,9 @@ export class GameLoop {
     }
     g.drawMini(T);
     this.lap(PerfSection.HUD);
-    this.draw();
+    // the canvas keeps the last picture until the next draw
+    if (holding) this.holdS -= dt;
+    else this.draw();
     this.lap(PerfSection.RENDER);
   }
 
