@@ -962,6 +962,17 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('the street lamps light up in the dark, stepped with the day (#144, #1725)', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    // held in the night skip: the street lamps follow the clock's dark, never ?lights=, and step in main.ts's stepDay,
+    // which no unit test reaches
+    await page.goto(`/play/?dev&cmd=${encodeURIComponent('time hold;time night')}`);
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).lights.street.lit).toBeGreaterThan(0);
+    expect(errors).toEqual([]);
+  });
+
   test('Space jumps once per press, a tap between two frames still jumps, and R mid-jump lands at Torget', async ({
     page,
   }) => {
