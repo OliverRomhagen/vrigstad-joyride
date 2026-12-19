@@ -246,6 +246,48 @@ const press = ({ toneHz, bendHz, bendS, toneReleaseS, tickHz, tickReleaseS, pitc
     mix: { bus: BUS.UI, gainDb: 0, positional: false, maxVoices: 2, cooldownS: 0.03, priority: PRIORITY.AMBIENT },
   });
 
+// A lit board hit in a round at the shooting range (#545): two bell notes a fifth apart, the upper a beat after the
+// lower, rising as a reward does (a fall would sound like a miss). Our own: two sine tones, no tune. Heard over the
+// shot's snap, so it sits on the UI bus, unplaced, and a quick double hit rings twice.
+const rangeHit = definePatch({
+  modules: {
+    ring: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 1568 },
+    'ring-bend': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.03, depth: -180 },
+    'ring-level': { kind: KIND.GAIN, gain: 0 },
+    'ring-amp': { kind: KIND.ENVELOPE, attackS: 0.003, releaseS: 0.3, depth: 0.24 },
+    fifth: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 2349 },
+    'fifth-level': { kind: KIND.GAIN, gain: 0 },
+    'fifth-amp': { kind: KIND.ENVELOPE, delayS: 0.07, attackS: 0.003, releaseS: 0.5, depth: 0.3 },
+  },
+  wires: [
+    { from: 'ring-bend', to: 'ring', knob: KNOB.FREQUENCY_HZ },
+    { from: 'ring', to: 'ring-level' },
+    { from: 'ring-amp', to: 'ring-level', knob: KNOB.GAIN },
+    { from: 'ring-level', to: OUT },
+    { from: 'fifth', to: 'fifth-level' },
+    { from: 'fifth-amp', to: 'fifth-level', knob: KNOB.GAIN },
+    { from: 'fifth-level', to: OUT },
+  ],
+  isLoop: false,
+  variation: [],
+  controls: [
+    {
+      label: 'pitch',
+      help: 'how high the bell rings',
+      targets: [
+        { module: 'ring', knob: KNOB.FREQUENCY_HZ, from: 800, to: 2400 },
+        { module: 'fifth', knob: KNOB.FREQUENCY_HZ, from: 1200, to: 3600 },
+      ],
+    },
+    {
+      label: 'ring',
+      help: 'how long it rings',
+      targets: [{ module: 'fifth-amp', knob: KNOB.RELEASE_S, from: 0.15, to: 1 }],
+    },
+  ],
+  mix: { bus: BUS.UI, gainDb: -4, positional: false, maxVoices: 3, cooldownS: 0.05, priority: PRIORITY.AMBIENT },
+});
+
 // A switch thrown: the click's bigger sibling, lower and a little longer, so it lands as a clunk. Which way it went
 // is in the tone's direction, heard without the other to compare with: on rises into place, off falls. They also
 // sit a tone and a half apart, with a brighter tick for on. Neither varies in pitch, which would blur that.
@@ -331,6 +373,7 @@ export const SOUND = {
   STEP_LAND: 'step-land',
   /** the music's dragspel reed (instruments.ts): `sound play` holds its middle note, a piece plays its notes */
   INSTRUMENT_REED: 'instrument-reed',
+  RANGE_HIT: 'range-hit',
 } as const;
 /** A sound's id, as people type it. */
 export type SoundId = (typeof SOUND)[keyof typeof SOUND];
@@ -347,6 +390,7 @@ export const SOUNDS = {
     pitchVariation: 0.04,
   }),
   [SOUND.TOGGLE_ON]: press({ ...CLUNK, toneHz: 640, bendHz: -280, tickHz: 2300 }),
+  [SOUND.RANGE_HIT]: rangeHit,
   [SOUND.TOGGLE_OFF]: press({ ...CLUNK, toneHz: 540, bendHz: 450, tickHz: 1900 }),
   // the engines (above), in the car you drive and in the cars that pass you
   [SOUND.ENGINE_VOLVO]: engine(VOLVO),

@@ -43,8 +43,8 @@ const END_TOAST_S = 5;
 const COUNT_TOAST_S = 0.95;
 /** how long the void line stays (s) */
 const VOID_TOAST_S = 3.5;
-/** how long a "+N" over a hit board lasts (ms): as its fade in index.html, after which it's taken away */
-const PLUS_MS = 600;
+/** how long a "+N" over a hit board lasts (ms): as its pop in index.html, after which it's taken away */
+const PLUS_MS = 900;
 
 const _v = new THREE.Vector3();
 
@@ -69,6 +69,8 @@ export interface ShootingGalleryDeps {
   records: Pick<RecordsStore, 'offer' | 'best'>;
   rnd: Rnd; // the end lines' own stream
   camera: THREE.Camera; // a "+N" goes where the hit board is on screen
+  /** rings the bell for a board hit in a round */
+  chime(): void;
 }
 
 /** The range's rounds: one at a time. */
@@ -181,13 +183,19 @@ export class ShootingGallery {
     }
   }
 
-  /** A shot met the range target that is prop `prop`, at (x, y, z): a lit board scores, and its points rise from it. */
-  hit(prop: number, x: number, y: number, z: number) {
+  /**
+   * A shot met the range target that is prop `prop`, at (x, y, z): a lit board scores, rings, and its points pop off it.
+   * Whether it scored, so the shot knocks the board down whatever the weapon (it stands again by itself).
+   */
+  hit(prop: number, x: number, y: number, z: number): boolean {
     const r = this.round,
       board = r ? (this.g.range()?.boardOf(prop) ?? -1) : -1;
-    if (!r || board < 0) return;
+    if (!r || board < 0) return false;
     const points = hitBoard(r, board);
-    if (points) this.float('+' + points, x, y, z);
+    if (!points) return false;
+    this.float('+' + points, x, y, z);
+    this.g.chime();
+    return true;
   }
 
   /** Every frame: the lit boards and the plate. */

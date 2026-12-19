@@ -1071,9 +1071,9 @@ let gallery: ShootingGallery | null = null;
 if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/shot-fx'), import('./shooting-gallery')]).then(([m, fx, range]) => {
   pickadoll = new m.Pickadoll({ input, commands, canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, firstPerson, get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
     fx: new fx.ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null,
-    hitTarget: (i, x, y, z) => gallery?.hit(i, x, y, z) });
+    hitTarget: (i, x, y, z) => gallery?.hit(i, x, y, z) ?? false });
   const lab = pickadoll;
-  gallery = new range.ShootingGallery({ $, game, player, get stars() { return wanted.stars; }, toast, range: () => rapierLab, weapons: { lend: () => lab.lend(), giveBack: () => lab.giveBack() }, records, rnd: makeRnd(5451), camera });   // the end lines' own stream
+  gallery = new range.ShootingGallery({ $, game, player, get stars() { return wanted.stars; }, toast, range: () => rapierLab, weapons: { lend: () => lab.lend(), giveBack: () => lab.giveBack() }, records, rnd: makeRnd(5451), camera, chime: () => sounds.play(SOUND.RANGE_HIT) });   // the end lines' own stream
   gallery.registerCommands(commands);
   loop.addStepUpdate(dt => gallery?.update(dt));
   loop.addFrameUpdate(() => gallery?.draw());

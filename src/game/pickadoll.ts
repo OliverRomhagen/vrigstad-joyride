@@ -45,7 +45,7 @@ import {
   withAmmo,
 } from './sim/loadout';
 import type { PhysicsWorld } from './sim/physics-world';
-import { fellsTarget } from './sim/shooting-range';
+import { fellsTarget, TARGET_FALL_NS } from './sim/shooting-range';
 import { physicsCast } from './sim/shot-physics';
 import {
   aimAtMoving,
@@ -263,7 +263,8 @@ export interface PickadollDeps {
   /** the model of the range target that is prop i, which a shot's splat sticks to; null for other props, or without it */
   targetMesh(i: number): Object3D | null;
   /** a shot met the range target that is prop i, at (x, y, z): a round at the range scores it if it's lit */
-  hitTarget(i: number, x: number, y: number, z: number): void;
+  /** a shot met range target i at (x, y, z): true when it scored in a round, which knocks the board down */
+  hitTarget(i: number, x: number, y: number, z: number): boolean;
   readonly god: boolean; // god mode: the car you drive takes no damage, as in a crash
   // you look from your own eyes: the crosshair is in the middle, aiming stays at your eyes, and the aim's pitch is
   // handed back as you stop, so the view doesn't jump
@@ -1346,16 +1347,18 @@ export class Pickadoll {
       const isTarget = !!this.g.physics?.isTarget(hit.target),
         board = isTarget ? this.g.targetMesh(hit.target) : null;
       if (splat && board) fx.splatOn(board, hit, splatM, colour, s.seed);
-      if (isTarget) this.g.hitTarget(hit.target, hit.x, hit.y, hit.z);
-      if (!isTarget || fellsTarget(knockbackNs) || this.g.physics?.isLoose(hit.target))
+      // a board that scores in a round goes down whatever hit it, gegga too: the hit has to show
+      const scored = isTarget && this.g.hitTarget(hit.target, hit.x, hit.y, hit.z),
+        pushNs = scored ? Math.max(knockbackNs, TARGET_FALL_NS) : knockbackNs;
+      if (!isTarget || scored || fellsTarget(knockbackNs) || this.g.physics?.isLoose(hit.target))
         this.g.physics?.knockProp(
           hit.target,
           hit.x,
           hit.y,
           hit.z,
-          hit.dx * knockbackNs,
-          knockbackNs * KNOCKBACK_UP_SHARE,
-          hit.dz * knockbackNs,
+          hit.dx * pushNs,
+          pushNs * KNOCKBACK_UP_SHARE,
+          hit.dz * pushNs,
         );
     } else if (splat) fx.splat(hit, splatM, colour, s.seed);
     if (person || car) this.mark(isHead);
