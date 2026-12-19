@@ -41,7 +41,7 @@ export const GUN_FEEL = {
   // a blast this near you shakes the camera, the nearer the harder, as a crash of this much damage would
   BLAST_SHAKE_M: 25,
   BLAST_SHAKE_DMG: 45,
-  // a hit pause (#1491): a hit on a person or a car this heavy holds the picture for a moment, the Knallen's 120 N·s and
+  // a hit pause (#1491): a hit on a person, a car or a prop it moves this heavy holds the picture for a moment, the Knallen's 120 N·s and
   // up, not the Pickadoll's 40 even on the head. Two frames at 60 a second, and three from an Älgstudsare headshot: one
   // frame (17 ms) can't be felt, and four reads as a stall
   HITSTOP_FROM_NS: 90,
@@ -223,7 +223,7 @@ export function registerGunFeelTunables(t: Tunables): void {
       unit: 'N·s',
       min: 0,
       max: 1000,
-      help: 'a hit on a person or a car pushing this much or more holds the picture for hitstop',
+      help: 'a hit on a person, a car or a prop it moves pushing this much or more holds the picture for hitstop',
     },
     HITSTOP_S: {
       name: 'hitstop',

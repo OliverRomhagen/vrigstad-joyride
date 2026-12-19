@@ -1323,6 +1323,7 @@ export class Pickadoll {
         (person.x - hit.x) * hit.dz - (person.z - hit.z) * hit.dx,
         person.scale,
       );
+    let movedProp = false; // whether a prop hit is knocked (all but a range target standing, under its fall)
     if (person) this.hitPerson(person, ammo, hit.dx, hit.dz, hit.y, knockbackNs, weapon.splatM, colour, s.seed, isHead);
     else if (car) {
       // the tyre first: a heavy shot's shove moves the car away from where the shot met it
@@ -1339,7 +1340,8 @@ export class Pickadoll {
       const isTarget = !!this.g.physics?.isTarget(hit.target),
         board = isTarget ? this.g.targetMesh(hit.target) : null;
       if (splat && board) fx.splatOn(board, hit, splatM, colour, s.seed);
-      if (!isTarget || fellsTarget(knockbackNs) || this.g.physics?.isLoose(hit.target))
+      movedProp = !isTarget || fellsTarget(knockbackNs) || !!this.g.physics?.isLoose(hit.target);
+      if (movedProp)
         this.g.physics?.knockProp(
           hit.target,
           hit.x,
@@ -1351,8 +1353,9 @@ export class Pickadoll {
         );
     } else if (splat) fx.splat(hit, splatM, colour, s.seed);
     if (person || car) this.mark(isHead);
-    // a heavy shot holds the picture on whatever it moves: a person, a car or a prop (a prop has no head)
-    if (person || car || hit.kind === HitKind.PROP) {
+    // a heavy shot holds the picture on whatever it moves: a person, a car or a prop it knocks (a prop has no head),
+    // not a range target that stays standing
+    if (person || car || movedProp) {
       const holdS = hitStopOf(knockbackNs * (isHead ? HEAD_THROW_K : 1));
       if (holdS > 0) this.g.holdPicture(holdS);
     }
