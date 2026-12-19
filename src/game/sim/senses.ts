@@ -90,7 +90,7 @@ export const NOISE_RADIUS_M: Readonly<Record<NoiseKind, number>> = {
   [NoiseKind.SIREN]: 80,
 };
 
-export const NOISES_MAX = 8; // raised in one step; a ninth overwrites the oldest
+export const NOISES_MAX = 8; // raised in one step; a ninth overwrites the quietest, so a burst of footsteps can't push out a shot
 
 /** One noise raised this step. */
 export interface Noise {
@@ -108,7 +108,7 @@ export interface HeardNoise extends Noise {
 export const newHeardNoise = (): HeardNoise => ({ x: 0, z: 0, radiusM: 0, kind: NoiseKind.SPRINT, marginM: 0 });
 
 /**
- * The noises raised this step, in a ring of `NOISES_MAX` reused slots. Whoever makes a noise raises it; each NPC that
+ * The noises raised this step, in `NOISES_MAX` reused slots. Whoever makes a noise raises it; each NPC that
  * thinks reads the buffer, never the world; the step clears it at its end. When the event bus (#367) arrives, its
  * events feed `raise`.
  */
@@ -119,7 +119,9 @@ export class Noises {
     radiusM: 0,
     kind: NoiseKind.SPRINT,
   }));
-  private next = 0;
+  // When each slot was raised, counted in raises since the last clear: the tie-break when the buffer is full.
+  private readonly raisedAtBySlot: number[] = new Array(NOISES_MAX).fill(0);
+  private raised = 0;
   private filled = 0;
 
   /** How many noises are in the buffer. */
@@ -127,19 +129,32 @@ export class Noises {
     return this.filled;
   }
 
-  /** Raise a noise at (x, z), heard within `radiusM` (usually `NOISE_RADIUS_M[kind]`). */
+  /**
+   * Raise a noise at (x, z), heard within `radiusM` (usually `NOISE_RADIUS_M[kind]`). When the buffer is full, it
+   * overwrites the quietest noise (the smallest radius, the oldest of those), or is dropped if it is quieter still.
+   */
   raise(x: number, z: number, radiusM: number, kind: NoiseKind): void {
-    const slot = this.slots[this.next];
+    let i = this.filled;
+    if (i < NOISES_MAX) this.filled++;
+    else {
+      i = 0;
+      for (let k = 1; k < NOISES_MAX; k++) {
+        const r = this.slots[k].radiusM,
+          ri = this.slots[i].radiusM;
+        if (r < ri || (r === ri && this.raisedAtBySlot[k] < this.raisedAtBySlot[i])) i = k;
+      }
+      if (radiusM < this.slots[i].radiusM) return;
+    }
+    const slot = this.slots[i];
     slot.x = x;
     slot.z = z;
     slot.radiusM = radiusM;
     slot.kind = kind;
-    this.next = (this.next + 1) % NOISES_MAX;
-    if (this.filled < NOISES_MAX) this.filled++;
+    this.raisedAtBySlot[i] = this.raised++;
   }
 
   clear(): void {
-    this.next = 0;
+    this.raised = 0;
     this.filled = 0;
   }
 
