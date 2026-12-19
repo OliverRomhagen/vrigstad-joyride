@@ -1,7 +1,7 @@
 // The way to the waypoint along the roads (#1232): planned from where the player is, drawn on the minimap, and planned
 // again when the waypoint or the way of travelling changes, when the player strays off the route, or every few seconds while they move, so it
 // stays the closest way from where they are. The graphs are built the first time each mode is needed. Plain data, no DOM.
-// shortcut: the first leg runs straight from the player to the nearest road vertex, through any houses in between.
+// shortcut: the first leg runs straight from the player to an end of the nearest road piece, through any houses in between.
 import type { Point, RoadLine } from '#world/roads';
 import { buildRoadGraph, planRoute, type RoadGraph, RouteMode } from '#world/route';
 import type { WaypointSpot } from './waypoint';

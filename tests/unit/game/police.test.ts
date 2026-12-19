@@ -146,7 +146,6 @@ describe('Wanted', () => {
     expect(driven.some(d => d.thr < 0)).toBe(true);
   });
 
-  // the car starts 40 m behind a target that moves straight away from it at `speed` (m/s)
   it('waits under you while you are up on a roof, and catches you once you come down', () => {
     const { w, world } = wanted();
     w.addStar();
@@ -159,6 +158,7 @@ describe('Wanted', () => {
     expect(world.caught).toBe(1);
   });
 
+  // the car starts 40 m behind a target that moves straight away from it at `speed` (m/s)
   for (const [name, speed] of [
     ['walks', 4.6],
     ['runs', 8],
