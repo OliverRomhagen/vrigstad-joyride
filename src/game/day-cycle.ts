@@ -150,20 +150,53 @@ function lastSundayUtc(year: number, month: number) {
   return last - new Date(last).getUTCDay() * DAY_MS + DST_SWITCH_UTC_H * HOUR_S * 1000;
 }
 
-/** How many hours Swedish time is ahead of UTC at `utcMs`: 2 in summer time, else 1. */
-export function swedishUtcOffsetH(utcMs: number): number {
-  const year = new Date(utcMs).getUTCFullYear();
-  return utcMs >= lastSundayUtc(year, MARCH) && utcMs < lastSundayUtc(year, OCTOBER) ? CEST_H : CET_H;
+/**
+ * The moments one UTC year's dates turn on, in ms since 1970 UTC: worked out once a year, so the page's sync each second
+ * (setToUtc) makes no garbage.
+ */
+interface YearMoments {
+  year: number;
+  start: number; // 1 January 00:00 UTC
+  end: number; // the next 1 January 00:00 UTC
+  summerFrom: number; // the switch to summer time, and back
+  summerTo: number;
+}
+const _year: YearMoments = { year: Number.NaN, start: 0, end: 0, summerFrom: 0, summerTo: 0 };
+
+/** `_year`, for the UTC year `utcMs` falls in */
+function yearOf(utcMs: number): YearMoments {
+  if (utcMs < _year.start || utcMs >= _year.end || Number.isNaN(_year.year)) {
+    const year = new Date(utcMs).getUTCFullYear();
+    _year.year = year;
+    _year.start = Date.UTC(year, 0, 1);
+    _year.end = Date.UTC(year + 1, 0, 1);
+    _year.summerFrom = lastSundayUtc(year, MARCH);
+    _year.summerTo = lastSundayUtc(year, OCTOBER);
+  }
+  return _year;
 }
 
-/** Sets `c` to the Swedish time at `utcMs`, on its date: the page calls it with the computer's clock. */
+/** How many hours Swedish time is ahead of UTC at `utcMs`: 2 in summer time, else 1. */
+export function swedishUtcOffsetH(utcMs: number): number {
+  const y = yearOf(utcMs);
+  return utcMs >= y.summerFrom && utcMs < y.summerTo ? CEST_H : CET_H;
+}
+
+/** Sets `c` to the Swedish time at `utcMs`, on its date: the page calls it with the computer's clock. Writes into `c.real`. */
 export function setToUtc(c: DayClock, utcMs: number) {
   const utcOffsetH = swedishUtcOffsetH(utcMs);
-  const local = new Date(utcMs + utcOffsetH * HOUR_S * 1000);
-  const year = local.getUTCFullYear();
-  const day = (Date.UTC(year, local.getUTCMonth(), local.getUTCDate()) - Date.UTC(year, 0, 1)) / DAY_MS + 1;
-  c.real = { year, day, utcOffsetH };
-  c.hour = (utcMs + utcOffsetH * HOUR_S * 1000 - Date.UTC(year, 0, day)) / (HOUR_S * 1000);
+  const local = utcMs + utcOffsetH * HOUR_S * 1000; // Swedish time, counted as if it were UTC
+  const y = yearOf(utcMs);
+  // Swedish time is ahead of UTC, so it is in the same year as UTC or, in the first hours of 1 January, the next
+  const nextYear = local >= y.end;
+  const year = nextYear ? y.year + 1 : y.year;
+  const day = Math.floor((local - (nextYear ? y.end : y.start)) / DAY_MS) + 1;
+  const real = c.real ?? { year, day, utcOffsetH };
+  real.year = year;
+  real.day = day;
+  real.utcOffsetH = utcOffsetH;
+  c.real = real;
+  c.hour = (local - Date.UTC(year, 0, day)) / (HOUR_S * 1000);
   c.night = 0;
 }
 

@@ -358,6 +358,18 @@ describe('the real clock (#1677)', () => {
     expect(c.hour).toBeCloseTo(21.5, 9);
   });
 
+  it("setToUtc writes into the clock's date, onto the next year in the first Swedish hour of 1 January", () => {
+    const c = makeRealClock(WINTER_EVENING),
+      real = c.real;
+    setToUtc(c, Date.UTC(2026, 11, 31, 23, 30)); // 00:30 on 1 January 2027 in Vrigstad
+    expect(c.real).toBe(real);
+    expect(c.real).toEqual({ year: 2027, day: 1, utcOffsetH: 1 });
+    expect(c.hour).toBeCloseTo(0.5, 9);
+    setToUtc(c, Date.UTC(2024, 11, 31, 12, 0)); // a leap year's last day
+    expect(c.real).toEqual({ year: 2024, day: 366, utcOffsetH: 1 });
+    expect(c.hour).toBeCloseTo(13, 9);
+  });
+
   it('is night on a winter evening, with stars and the light down to its floor, and day at a summer noon', () => {
     const night = skyAt(makeRealClock(WINTER_EVENING), makeSky());
     expect(sunOf(makeRealClock(WINTER_EVENING), { x: 0, y: 0, z: 0, elevationDeg: 0 }).elevationDeg).toBeLessThan(-30);
