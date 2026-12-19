@@ -112,7 +112,7 @@ export class StreetLamps {
   readonly total: number;
   readonly cycling: number;
   readonly dead: number;
-  /** each lamp's brightness (0–1) after the last step: 0 for one that is off, dead or knocked down */
+  /** each lamp's brightness (0–1) after the last step: 0 for one that is off, dead, broken or knocked down */
   readonly onByLamp: Float32Array;
   /** each lamp's warmth after the last step: 0 deep red, just struck … 1 full sodium orange */
   readonly warmByLamp: Float32Array;
@@ -123,6 +123,8 @@ export class StreetLamps {
   /** 1 for a lamp a car knocked over: it stays dark until it's back on its foot */
   private readonly downByLamp: Uint8Array;
   private readonly lampById: Map<string, number>;
+  /** 1 for a lamp that was broken (shot out): it stays dark until the next dawn switches it off, and is mended by dusk */
+  private readonly brokenByLamp: Uint8Array;
   /** some lamp still wants to be on, or is warming up: step() has work to do even with too little dark to light one */
   private awake = false;
 
@@ -134,6 +136,7 @@ export class StreetLamps {
     this.onByLamp = new Float32Array(this.total);
     this.warmByLamp = new Float32Array(this.total);
     this.downByLamp = new Uint8Array(this.total);
+    this.brokenByLamp = new Uint8Array(this.total);
     this.lampById = new Map(spots.map((s, i) => [s.id, i]));
   }
 
@@ -145,10 +148,8 @@ export class StreetLamps {
     let on = 0,
       awake = false;
     for (let i = 0; i < this.lamps.length; i++) {
-      const lamp = this.lamps[i],
-        o = stepLamp(lamp, dark, timeS, this.light);
-      awake ||= lamp.wanted;
-      if (this.downByLamp[i]) o.on = 0; // still stepped, so it's where it should be when it stands again
+      const o = this.stepOne(i, dark, timeS);
+      awake ||= this.lamps[i].wanted;
       if (o.on > 0) on++;
       this.onByLamp[i] = o.on;
       this.warmByLamp[i] = o.warm;
@@ -159,8 +160,34 @@ export class StreetLamps {
 
   /** Lands every lamp where it would be long after the dark reached `dark` (landLamp); the next step shows them. */
   land(dark: number, timeS: number) {
-    for (const lamp of this.lamps) landLamp(lamp, dark, timeS);
+    for (let i = 0; i < this.lamps.length; i++) {
+      const lamp = this.lamps[i],
+        wasWanted = lamp.wanted;
+      landLamp(lamp, dark, timeS);
+      if (wasWanted && !lamp.wanted) this.brokenByLamp[i] = 0; // a jump into the day is a morning too
+    }
     this.awake = true; // so the next step shows them, lit or dark
+  }
+
+  /**
+   * Breaks lamp `index` (in the order of the spots it was built from), as a shot does: it goes dark at the next step and
+   * stays dark until morning, which is when the dark next falls far enough for the lamp's own switch to turn it off. One
+   * broken by day stays out through the coming night. Out of range is ignored.
+   */
+  breakLamp(index: number) {
+    if (index < 0 || index >= this.total) return;
+    this.brokenByLamp[index] = 1;
+    this.awake = true; // so the next step puts it out, even with too little dark to light one
+  }
+
+  /** steps lamp `i`, mending it if this step is its morning, and puts it out if it is down or broken */
+  private stepOne(i: number, dark: number, timeS: number) {
+    const lamp = this.lamps[i],
+      wasWanted = lamp.wanted,
+      o = stepLamp(lamp, dark, timeS, this.light);
+    if (wasWanted && !lamp.wanted) this.brokenByLamp[i] = 0; // its switch turned it off: morning, and the lamp is mended
+    if (this.downByLamp[i] || this.brokenByLamp[i]) o.on = 0; // still stepped, so it's where it should be once mended
+    return o;
   }
 
   /**
