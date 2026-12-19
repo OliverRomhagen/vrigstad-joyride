@@ -17,7 +17,7 @@ const NEW = [
     for (const line of ['go hagabanan', 'car husqvarna-250cr', 'enter', 'go hagabanan']) G.commands.run(line, 'script');
     __step(6); X.hideToast();
     const rc = G.D.rc[0], pts = X.pairs([...(rc.start || []), ...rc.loop, ...rc.loop]), bike = G.game.pcar;
-    const far = X.along(pts, 34), fx = Math.sin(far.h), fz = -Math.cos(far.h), cx = far.x - fz * 6, cz = far.z + fx * 6;   // 34 m down the straight, 6 m to its side
+    const far = X.along(pts, 20), fx = Math.sin(far.h), fz = -Math.cos(far.h), cx = far.x - fz * 4.5, cz = far.z + fx * 4.5;   // 20 m down the straight, 4.5 m to its side
     X.setCam(cam => { cam.position.set(cx, G.hAt(cx, cz) + 0.7, cz); cam.lookAt(bike.x, G.hAt(bike.x, bike.z) + 0.9, bike.z); });
     let go = false; X.pre.push(() => { G.keys.run = go && X.k < 0.45; });   // the wheelie: run held with the throttle, for the first part of the run
     window.__frame = (i, n) => { X.k = i / (n - 1);
@@ -44,28 +44,29 @@ const NEW = [
     window.__frame = (i, n) => { X.k = i / (n - 1); if (bike.air > 0.4) X.mark('jump', i);
       X.caps(i, [[50, 112, '<small>Tables, berms and rollers</small>Send it']]); }; } },
 
-  // trees fall (lab tree-trunks, #1609): a Volvo leaves the road for a young tree a few metres off it. The tree is found in the setup:
-  // a street tree (a birch, drawn at scale 0.75 in render/world-meshes.ts addTrees, thin enough to snap), 5 to 8 m from a straight bit of a main road, with no other tree within 6 m, so one tree goes down
+  // trees fall (lab tree-trunks, #1609): a Volvo drives straight across open ground into a young birch and snaps it. The tree is found in
+  // the setup: a street tree (a birch, drawn at scale 0.75 in render/world-meshes.ts addTrees, thin enough to snap) with no other tree
+  // within 6 m, and a way in 80 m long that crosses no building and passes no other tree, on ground that doesn't drop or climb much
   { name: 'r04_trees', n: 105, query: '&lab=tree-trunks', setup: async () => { const G = __G, X = __X; X.start(); X.mode('cine'); X.fov(48);
     await new Promise(r => setTimeout(r, 1500));   // the lab's code loads after the page; it only has to be there before the car arrives
-    const T = G.treeSpots, R = G.R; let pick = null;
-    for (const ri of G.driveable) { if (R[ri].c > 2 || pick) continue; const p = R[ri].p;
-      for (let v = 1; v < p.length && !pick; v++) { const ax = p[v - 1][0], az = p[v - 1][1], dx = p[v][0] - ax, dz = p[v][1] - az, L = Math.hypot(dx, dz); if (L < 20) continue;
-        for (let i = 0; i < T.length && !pick; i += 3) { if (Math.abs(T[i + 2] - 0.75) > 1e-6) continue; const tx = T[i], tz = T[i + 1], u = ((tx - ax) * dx + (tz - az) * dz) / (L * L); if (u < 0.5 || u > 0.95) continue;
-          const side = Math.abs((tx - ax) * dz - (tz - az) * dx) / L; if (side < 5 || side > 8) continue;
-          let alone = true; for (let j = 0; j < T.length && alone; j += 3) if (j !== i && Math.hypot(T[j] - tx, T[j + 1] - tz) < 6) alone = false;
-          if (alone) pick = { tx, tz, x: ax + dx * u, z: az + dz * u, h: Math.atan2(dx, -dz) }; } } }
-    if (!pick) throw new Error('r04_trees: no lone young tree beside a main road');
-    // the road behind the spot, then off it to the tree and on past it
-    const behind = X.route(pick.x, pick.z, pick.h + Math.PI, 90, 2).reverse(), ox = pick.tx - pick.x, oz = pick.tz - pick.z, d = Math.hypot(ox, oz);
-    const pts = [...behind.slice(0, -1), [pick.x - Math.sin(pick.h) * 14, pick.z + Math.cos(pick.h) * 14], [pick.tx, pick.tz], [pick.tx + ox / d * 30 + Math.sin(pick.h) * 20, pick.tz + oz / d * 30 - Math.cos(pick.h) * 20]];
+    const T = G.treeSpots, RUN = 80, near = (x, z, r, skip) => { for (let j = 0; j < T.length; j += 3) if (j !== skip && Math.abs(T[j] - x) < r && Math.abs(T[j + 1] - z) < r && Math.hypot(T[j] - x, T[j + 1] - z) < r) return true; return false; };
+    let pick = null;
+    for (let i = 0; i < T.length && !pick; i += 3) { if (Math.abs(T[i + 2] - 0.75) > 1e-6) continue; const tx = T[i], tz = T[i + 1];
+      if (X.inBuilding(tx, tz, 8) || near(tx, tz, 6, i)) continue;
+      for (let k = 0; k < 24 && !pick; k++) { const a = (k / 24) * 2 * Math.PI, sx = tx - Math.sin(a) * RUN, sz = tz + Math.cos(a) * RUN;
+        if (X.inBuilding(sx, sz, 3) || !X.clearLine(sx, sz, tx, tz) || Math.abs(G.hAt(sx, sz) - G.hAt(tx, tz)) > 4) continue;
+        let free = true; for (let d = 4; d < RUN - 3 && free; d += 3) if (near(sx + Math.sin(a) * d, sz - Math.cos(a) * d, 2.5, i)) free = false;
+        if (free) pick = { tx, tz, sx, sz, a }; } }
+    if (!pick) throw new Error('r04_trees: no lone young birch with a clear way in');
+    const fx = Math.sin(pick.a), fz = -Math.cos(pick.a), pts = [[pick.sx, pick.sz], [pick.tx, pick.tz], [pick.tx + fx * 40, pick.tz + fz * 40]];
     X.clearTraffic(pts);
-    const car = X.makeCar('volvo', '#7a2530', pts[0][0], pts[0][1], Math.atan2(pts[1][0] - pts[0][0], -(pts[1][1] - pts[0][1]))); X.getIn(car, true); X.autopilot(pts, { max: 16 }); X.pts = pts;
+    const car = X.makeCar('volvo', '#7a2530', pick.sx, pick.sz, pick.a); X.getIn(car, true); X.autopilot(pts, { max: 17 }); X.pts = pts;
     const dist = () => Math.hypot(car.x - pick.tx, car.z - pick.tz);
-    for (let t = 0; t < 600 && dist() > 48; t++) __step(1);
+    for (let t = 0; t < 600 && dist() > 38; t++) __step(1);
     X.hideToast();
-    const lx = pick.tx - Math.sin(pick.h) * 6 + (ox / d) * 12, lz = pick.tz + Math.cos(pick.h) * 6 + (oz / d) * 12;   // further off the road than the tree, a little before it
-    X.setCam(cam => { const tx = X.lerp(car.x, pick.tx, X.ss(X.k * 1.3)), tz = X.lerp(car.z, pick.tz, X.ss(X.k * 1.3)); cam.position.set(lx, G.hAt(lx, lz) + 1.2, lz); cam.lookAt(tx, G.hAt(tx, tz) + 1.8, tz); });
+    // beside the way in, level with the tree, where nothing stands between the camera and the tree
+    const spot = X.openSpot(pick.tx, pick.tz, 10, 18, pick.a + Math.PI / 2 + 0.35, 1) || { x: pick.tx - fz * 12, z: pick.tz + fx * 12 };
+    X.setCam(cam => { const tx = X.lerp(car.x, pick.tx, X.ss(X.k * 1.6)), tz = X.lerp(car.z, pick.tz, X.ss(X.k * 1.6)); cam.position.set(spot.x, G.hAt(spot.x, spot.z) + 1.3, spot.z); cam.lookAt(tx, G.hAt(tx, tz) + 1.6, tz); });
     window.__frame = (i, n) => { X.k = i / (n - 1); if (dist() < 2.5) X.mark('tree', i);
       X.caps(i, [[40, 98, '<small>Field note</small>Young birches: also not a barrier']]); }; } },
 
@@ -81,31 +82,37 @@ const NEW = [
     window.__frame = (i, n) => { X.k = i / (n - 1); if (from < 0 && X.autoS() >= 100) { from = 0; X.mark('drift', i); } else if (from >= 0) from++;
       X.caps(i, [[30, 84, '<small>New</small>Tyre smoke']]); }; } },
 
-  // roofs (#1530): ?at= on the house beside Torget starts you on its ridge. Three stars, the police staged on the road below, and a
-  // dance: up there nothing below can reach you, so they wait (#1528). The camera is at the street, behind the police, looking up
+  // roofs (#1530): ?at= on the house beside Torget starts you on its ridge. Three stars, the police staged between the camera and the
+  // house, and a dance: up there nothing below can reach you, so they wait (#1528). The camera stands on open ground with a clear view
+  // of the roof, low, and tilts up from the police to you
   { name: 'r06_roof', n: 135, query: '&at=-20.6,52.5,0.6,0.5', setup: () => { const G = __G, X = __X, p = G.player; X.start(); X.mode('cine'); X.fov(46);
     __step(20); X.hideToast();
-    const road = X.route(p.x, p.z, 0, 80, 3), near = X.along(road, 0), ax = near.x - p.x, az = near.z - p.z, ad = Math.hypot(ax, az) || 1;
+    const spot = X.openSpot(p.x, p.z, 22, 34, Math.PI, 2);
+    if (!spot) throw new Error('r06_roof: no open spot with a view of the roof');
+    const ux = (p.x - spot.x) / Math.hypot(p.x - spot.x, p.z - spot.z), uz = (p.z - spot.z) / Math.hypot(p.x - spot.x, p.z - spot.z);   // from the camera to you
     G.wanted.addStar(); G.wanted.addStar(); G.wanted.addStar(); __step(2); X.hideToast();
-    G.wanted.police.forEach((c, j) => { const q = X.along(road, 6 + j * 11); c.x = q.x; c.z = q.z; c.h = q.h; c.v = 0; G.placeCar(c); });
+    G.wanted.police.forEach((c, j) => { const d = 7 + j * 4, side = (j - 1) * 3.2, x = spot.x + ux * d - uz * side, z = spot.z + uz * d + ux * side;
+      if (X.inBuilding(x, z, 1.5)) return; c.x = x; c.z = z; c.h = Math.atan2(ux, -uz); c.v = 0; G.placeCar(c); });
     __step(4); X.hideToast();
-    const py = () => p.mesh.position.y, cx = p.x + ax / ad * (ad + 14) + az / ad * 5, cz = p.z + az / ad * (ad + 14) - ax / ad * 5;   // past the road, beside it
-    X.setCam(cam => { const k = X.k; cam.position.set(cx, G.hAt(cx, cz) + 1.6 + 1.2 * k, cz); cam.lookAt(p.x, py() + 0.4 - 1.5 * (1 - k), p.z); });
-    window.__frame = (i, n) => { X.k = i / (n - 1);
+    const py = () => p.mesh.position.y;
+    X.setCam(cam => { const k = X.ss(X.k * 1.5); cam.position.set(spot.x, G.hAt(spot.x, spot.z) + 1.5 + 1.0 * k, spot.z); cam.lookAt(p.x, X.lerp(G.hAt(p.x, p.z) + 1, py() + 1, k), p.z); });
+    window.__frame = (i, n) => { X.k = i / (n - 1); if (G.game.onRoof) X.mark('onRoof', i);
       if (i === 30) { G.commands.run('emote dance', 'script'); X.hideToast(); }
       X.caps(i, [[8, 58, '<small>New</small>Roofs you can stand on'], [72, 128, '<small>The police</small>Will wait']]); }; } },
 
   // cats (#1624): rounder, with eleven coats. A moment at Torget for the cats to come out by the walls, then the camera at a cat's
-  // height beside the nearest one, following it
+  // height beside the nearest one, on the open side of it, following it
   { name: 'r07_cats', n: 90, setup: () => { const G = __G, X = __X, p = G.player; X.start(); X.mode('cine'); X.fov(40);
     for (let t = 0; t < 600 && G.colony.cats.length === 0; t++) __step(1);
     __step(30); X.hideToast();
     const cats = G.colony.cats.slice().sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)), k = cats[0];
     if (!k) throw new Error('r07_cats: no cat came out at Torget in 20 s');
     p.x = k.x + 6; p.z = k.z + 6;   // you, out of the frame, but near enough that the cat stays
-    let a0 = null;
-    X.setCam(cam => { if (a0 == null) a0 = k.h + 1.2; const a = a0 + 0.5 * X.k, x = k.x + Math.sin(a) * 1.8, z = k.z - Math.cos(a) * 1.8;
-      cam.position.set(x, G.hAt(x, z) + 0.45, z); cam.lookAt(k.x, G.hAt(k.x, k.z) + 0.2, k.z); });
+    // a spot a couple of metres off, clear of the walls the cats keep to, turned to the cat's side; it eases after the cat as it moves
+    const spot = X.openSpot(k.x, k.z, 2, 4, k.h + Math.PI / 2, 0.6) || { x: k.x + Math.sin(k.h + 1.2) * 2, z: k.z - Math.cos(k.h + 1.2) * 2 };
+    const ox = spot.x - k.x, oz = spot.z - k.z;
+    let cx = spot.x, cz = spot.z;
+    X.setCam(cam => { cx += (k.x + ox - cx) * 0.08; cz += (k.z + oz - cz) * 0.08; cam.position.set(cx, G.hAt(cx, cz) + 0.45, cz); cam.lookAt(k.x, G.hAt(k.x, k.z) + 0.2, k.z); });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.caps(i, [[12, 84, '<small>Cats: eleven new coats</small>Same attitude']]); }; } },
 
   // het potatis (#1142): the kiosk's new game. `potato` takes you there and pays; the village players walk in, and the bomb goes

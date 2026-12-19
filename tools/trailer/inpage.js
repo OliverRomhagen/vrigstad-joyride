@@ -84,6 +84,21 @@
   X.from = (pts, s) => { const o = X.along(pts, s), out = [[o.x, o.z]]; let acc = 0;
     for (let i = 1; i < pts.length; i++) { acc += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); if (acc > s) out.push(pts[i]); }
     return out; };
+  // ----- open ground: the buildings' outlines (D.b, flat [x, z, …], closed), so a camera or a path keeps out of walls -----
+  const boxOf = b => { if (!b.box) { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < b.p.length; i += 2) { x0 = Math.min(x0, b.p[i]); x1 = Math.max(x1, b.p[i]); z0 = Math.min(z0, b.p[i + 1]); z1 = Math.max(z1, b.p[i + 1]); } b.box = [x0, z0, x1, z1]; } return b.box; };
+  const inPoly = (p, x, z) => { let inside = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { const xi = p[i], zi = p[i + 1], xj = p[j], zj = p[j + 1];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside; } return inside; };
+  const cross = (ax, az, bx, bz, cx, cz, dx, dz) => { const d = (bx - ax) * (dz - cz) - (bz - az) * (dx - cx); if (!d) return false;
+    const t = ((cx - ax) * (dz - cz) - (cz - az) * (dx - cx)) / d, u = ((cx - ax) * (bz - az) - (cz - az) * (bx - ax)) / d; return t > 0 && t < 1 && u > 0 && u < 1; };
+  /** whether (x, z) is inside a building, or within `pad` m of one's box */
+  X.inBuilding = (x, z, pad = 0) => G.D.b.some(b => { const [x0, z0, x1, z1] = boxOf(b); return x > x0 - pad && x < x1 + pad && z > z0 - pad && z < z1 + pad && (pad > 0 || inPoly(b.p, x, z)); });
+  /** whether the straight line from a to b crosses no building's wall, but the one b stands on or in (a roof you're on) */
+  X.clearLine = (ax, az, bx, bz) => G.D.b.every(b => { const [x0, z0, x1, z1] = boxOf(b);
+    if (Math.max(ax, bx) < x0 || Math.min(ax, bx) > x1 || Math.max(az, bz) < z0 || Math.min(az, bz) > z1 || inPoly(b.p, bx, bz)) return true;
+    for (let i = 0, j = b.p.length - 2; i < b.p.length; j = i, i += 2) if (cross(ax, az, bx, bz, b.p[j], b.p[j + 1], b.p[i], b.p[i + 1])) return false; return true; });
+  /** a spot r0 to r1 m from (x, z), clear of buildings by `pad` m, with a clear line to (x, z); tried from angle a0 (rad, 0 north) outwards both ways. Null if none */
+  X.openSpot = (x, z, r0, r1, a0 = 0, pad = 2) => { for (let k = 0; k <= 36; k++) { const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 18);
+    for (let r = r0; r <= r1; r += 2) { const cx = x + Math.sin(a) * r, cz = z - Math.cos(a) * r; if (!X.inBuilding(cx, cz, pad) && X.clearLine(cx, cz, x, z)) return { x: cx, z: cz, a }; } } return null; };
   // the frame a moment happens in a shot (a jump, a tree going down), the first time only: capture.js keeps it in meta.json for the score
   X.marks = {};
   X.mark = (key, i) => { if (X.marks[key] == null) X.marks[key] = i; };
