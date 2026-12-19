@@ -52,7 +52,7 @@ describe('RecordsStore', () => {
   it('never takes a result that is not a number', () => {
     const storage = memory(),
       store = new RecordsStore(() => storage);
-    expect(store.offer(SCORE, Number.NaN, RecordOrder.HIGHER).isRecord).toBe(false);
+    expect(store.offer(SCORE, Number.NaN, RecordOrder.HIGHER)).toEqual({ isRecord: false, best: null, kept: true });
     expect(store.offer(SCORE, Number.POSITIVE_INFINITY, RecordOrder.HIGHER).isRecord).toBe(false);
     expect(store.best(SCORE)).toBeNull();
     expect(storage.data.size).toBe(0);
@@ -105,6 +105,26 @@ describe('RecordsStore', () => {
     const after = new RecordsStore(() => storage);
     expect([after.best(SCORE), after.best(TIME)]).toEqual([30, 60]);
     expect(two.offer(SCORE, 25, RecordOrder.HIGHER)).toEqual({ isRecord: false, best: 30, kept: true }); // the other tab's best counts
+  });
+
+  it('keeps a best the storage refused over an older saved one, and saves it once it can', () => {
+    const storage = memory();
+    let isFull = false;
+    const full: MacroStorage = {
+        getItem: key => storage.getItem(key),
+        setItem: (key, value) => {
+          if (isFull) throw new Error('quota exceeded');
+          storage.setItem(key, value);
+        },
+      },
+      store = new RecordsStore(() => full);
+    store.offer(SCORE, 12, RecordOrder.HIGHER);
+    isFull = true;
+    expect(store.offer(SCORE, 15, RecordOrder.HIGHER)).toEqual({ isRecord: true, best: 15, kept: false });
+    expect(store.offer(SCORE, 13, RecordOrder.HIGHER)).toEqual({ isRecord: false, best: 15, kept: false });
+    isFull = false;
+    expect(store.offer(TIME, 60, RecordOrder.LOWER).kept).toBe(true); // the next save takes the refused best with it
+    expect(new RecordsStore(() => storage).best(SCORE)).toBe(15);
   });
 
   it('never writes over a save it could not read', () => {
