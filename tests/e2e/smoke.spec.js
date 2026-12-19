@@ -554,6 +554,17 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('?lab=kaparen starts the game with Kaparen as the player, with no console errors', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
+    await page.goto('/play/?lab=kaparen');
+    await page.locator('#go').click();
+    // null without the lab: without this, a page that never ran Kaparen's code would pass (#1717)
+    await expect.poll(async () => (await state(page)).kaparen, { timeout: 60000 }).toBe(true);
+    await frames(page, 3); // a few frames with him as the player, so an error in drawing or stepping him shows
+    expect(errors).toEqual([]);
+  });
+
   test('?lab=pickadoll fires a shot that lands, switches weapon and ammo, and aims through a scope', async ({
     page,
   }) => {
