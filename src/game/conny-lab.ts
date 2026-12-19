@@ -4,7 +4,7 @@
 // The rules are sim/conny.ts; this wires them to the loop, E, the meter, the effects and what a slam scares.
 // His body is render/conny-body.ts, which main.ts draws in place of the box person's while the flag is on.
 import { HOP, type HopStep, type PlayerState } from './player';
-import type { ConnyFx } from './render/conny-fx';
+import { type ConnyFx, WAVE_GAS } from './render/conny-fx';
 import { CONNY, type ConnyInput, canSlam, newConny, type Slam, settleConny, stepConny } from './sim/conny';
 
 const SLAM_SHAKE = 10; // as a light knock in a car: about 0.15 m
@@ -56,10 +56,11 @@ export class ConnyLab {
 
   constructor(private readonly g: ConnyLabDeps) {
     const style = g.doc.createElement('style');
-    // a thin bar, see-through, that fades out once full: quicker going than coming, and with less motion asked for, at once
-    style.textContent = `.conny-gas{width:96px;height:5px;border-radius:3px;background:rgb(0 0 0/.28);overflow:hidden;opacity:1}
+    // a bar on the HUD's plate, as the hearts are, so it reads over a white sky (its fill about 3.5:1 on the plate at worst),
+    // that fades out once full: quicker going than coming, and with less motion asked for, at once
+    style.textContent = `.conny-gas{box-sizing:border-box;width:96px;height:12px;padding:2px;border-radius:4px;background:var(--hud);overflow:hidden;opacity:1}
 .conny-gas.full{opacity:0}
-.conny-gas>i{display:block;height:100%;background:#7d8a2e;transform-origin:left}
+.conny-gas>i{display:block;height:100%;border-radius:2px;background:${WAVE_GAS};transform-origin:left}
 @media (prefers-reduced-motion:no-preference){.conny-gas{transition:opacity .25s ease-out}.conny-gas.full{transition-duration:.15s}}`;
     g.doc.head.append(style);
     this.meter = g.doc.createElement('div');
