@@ -2,10 +2,21 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { StreetLights } from '#game/render/street-lights';
 import { StreetLamps } from '#game/street-lamps';
+import { lampPoolAcrossM } from '#world/furniture/placement';
 
 const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) } as never;
 /** a lamp whose head reaches 1.25 m north (−z) of its foot */
-const emitter = (x: number) => ({ id: `lamp-${x}`, x, y: 6.4, z: -1.25, footX: x, footZ: 0, coneDeg: 120, rangeM: 18 });
+const emitter = (x: number) => ({
+  id: `lamp-${x}`,
+  x,
+  y: 6.4,
+  z: -1.25,
+  footX: x,
+  footZ: 0,
+  coneDeg: 120,
+  rangeM: 18,
+  poolAcrossM: lampPoolAcrossM({ coneDeg: 120, y: 6.4, rangeM: 18 }),
+});
 const GRID = 7; // render/street-lights.ts's POOL_GRID
 function build(count = 3, groundAt: (x: number, z: number) => number = () => 2) {
   const scene = new THREE.Scene(),

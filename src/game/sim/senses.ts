@@ -185,10 +185,11 @@ export class Noises {
 
   /**
    * Whether a listener at (x, z) hears any noise, each heard within its radius times `hearScale`, leaving out those made
-   * by `ignoreId` (its own; `NoiseSource.NONE` to hear all). The one heard best, the furthest inside its radius, is
-   * written into `out`; when none is heard, `out` is left as it was.
+   * by `ignoreId` (its own; `NoiseSource.NONE` to hear all). The clearest, the one it stands furthest inside the radius
+   * of, is written into `out`: not the loudest, so a sprint 2 m away (8 m inside) beats a siren 75 m away (5 m inside),
+   * as the near one is the surer lead. When none is heard, `out` is left as it was.
    */
-  loudestHeard(x: number, z: number, hearScale: number, ignoreId: number, out: HeardNoise): boolean {
+  clearestHeard(x: number, z: number, hearScale: number, ignoreId: number, out: HeardNoise): boolean {
     let heard = false;
     for (let i = 0; i < this.filled; i++) {
       const n = this.slots[i];

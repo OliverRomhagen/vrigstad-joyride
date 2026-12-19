@@ -254,7 +254,7 @@ export class StreetLamps {
       const lamp = this.lamps[i],
         wasWanted = lamp.wanted;
       landLamp(lamp, dark, timeS);
-      if (wasWanted && !lamp.wanted) this.brokenByLamp[i] = 0; // a jump into the day is a morning too
+      this.mendAtMorning(i, wasWanted); // a jump into the day is a morning too
     }
     this.awake = true; // so the next step shows them, lit or dark
   }
@@ -301,9 +301,14 @@ export class StreetLamps {
     const lamp = this.lamps[i],
       wasWanted = lamp.wanted,
       o = stepLamp(lamp, dark, timeS, this.light);
-    if (wasWanted && !lamp.wanted) this.brokenByLamp[i] = 0; // its switch turned it off: morning, and the lamp is mended
+    this.mendAtMorning(i, wasWanted);
     if (this.downByLamp[i] || this.brokenByLamp[i]) o.on = 0; // still stepped, so it's where it should be once mended
     return o;
+  }
+
+  /** mends broken lamp `i` when its switch has just turned it off (it was `wasWanted`, and is no longer): that is its morning */
+  private mendAtMorning(i: number, wasWanted: boolean) {
+    if (wasWanted && !this.lamps[i].wanted) this.brokenByLamp[i] = 0;
   }
 
   /**

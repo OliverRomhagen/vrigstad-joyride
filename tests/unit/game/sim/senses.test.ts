@@ -106,11 +106,11 @@ describe('Noises', () => {
     expect(noises.count).toBe(NOISES_MAX);
     const heard = newHeardNoise();
     // the oldest were overwritten: the first noise, at x 0, is gone; the last, at x 1000, is there
-    expect(noises.loudestHeard(0, 0, 1, NoiseSource.NONE, heard)).toBe(false);
-    expect(noises.loudestHeard(1000, 0, 1, NoiseSource.NONE, heard)).toBe(true);
+    expect(noises.clearestHeard(0, 0, 1, NoiseSource.NONE, heard)).toBe(false);
+    expect(noises.clearestHeard(1000, 0, 1, NoiseSource.NONE, heard)).toBe(true);
     noises.clear();
     expect(noises.count).toBe(0);
-    expect(noises.loudestHeard(1000, 0, 1, NoiseSource.NONE, heard)).toBe(false);
+    expect(noises.clearestHeard(1000, 0, 1, NoiseSource.NONE, heard)).toBe(false);
   });
 
   it('when full, overwrites the quietest noise, not a louder older one', () => {
@@ -120,22 +120,22 @@ describe('Noises', () => {
       noises.raise(i * 100, 0, NOISE_RADIUS_M[NoiseKind.SPRINT], NoiseKind.SPRINT, NoiseSource.PLAYER);
     expect(noises.count).toBe(NOISES_MAX);
     const heard = newHeardNoise();
-    expect(noises.loudestHeard(0, 0, 1, NoiseSource.NONE, heard)).toBe(true);
+    expect(noises.clearestHeard(0, 0, 1, NoiseSource.NONE, heard)).toBe(true);
     expect(heard.kind).toBe('shot');
     // among the equally quiet sprints, the oldest went first: the one at x 100 is gone, the last is there
-    expect(noises.loudestHeard(100, 0, 1, NoiseSource.NONE, heard)).toBe(false);
-    expect(noises.loudestHeard((NOISES_MAX + 3) * 100, 0, 1, NoiseSource.NONE, heard)).toBe(true);
+    expect(noises.clearestHeard(100, 0, 1, NoiseSource.NONE, heard)).toBe(false);
+    expect(noises.clearestHeard((NOISES_MAX + 3) * 100, 0, 1, NoiseSource.NONE, heard)).toBe(true);
     // a noise quieter than every one held is dropped
     noises.raise(5000, 0, NOISE_RADIUS_M[NoiseKind.LANDING], NoiseKind.LANDING, NoiseSource.PLAYER);
-    expect(noises.loudestHeard(5000, 0, 1, NoiseSource.NONE, heard)).toBe(false);
+    expect(noises.clearestHeard(5000, 0, 1, NoiseSource.NONE, heard)).toBe(false);
   });
 
   it('hears within the radius times hearScale', () => {
     const noises = new Noises();
     noises.raise(0, 0, NOISE_RADIUS_M[NoiseKind.SPRINT], NoiseKind.SPRINT, NoiseSource.PLAYER); // 10 m
     const heard = newHeardNoise();
-    expect(noises.loudestHeard(12, 0, SENSES[SenseKind.PEDESTRIAN].hearScale, NoiseSource.NONE, heard)).toBe(false);
-    expect(noises.loudestHeard(12, 0, SENSES[SenseKind.CAT].hearScale, NoiseSource.NONE, heard)).toBe(true); // 15 m
+    expect(noises.clearestHeard(12, 0, SENSES[SenseKind.PEDESTRIAN].hearScale, NoiseSource.NONE, heard)).toBe(false);
+    expect(noises.clearestHeard(12, 0, SENSES[SenseKind.CAT].hearScale, NoiseSource.NONE, heard)).toBe(true); // 15 m
     expect(heard.marginM).toBeCloseTo(3);
   });
 
@@ -145,7 +145,7 @@ describe('Noises', () => {
     noises.raise(50, 0, NOISE_RADIUS_M[NoiseKind.SHOT], NoiseKind.SHOT, NoiseSource.PLAYER); // 10 m inside
     noises.raise(90, 0, NOISE_RADIUS_M[NoiseKind.HORN], NoiseKind.HORN, NoiseSource.PLAYER); // not heard
     const heard = newHeardNoise();
-    expect(noises.loudestHeard(0, 0, 1, NoiseSource.NONE, heard)).toBe(true);
+    expect(noises.clearestHeard(0, 0, 1, NoiseSource.NONE, heard)).toBe(true);
     expect(heard.kind).toBe('shot');
     expect(heard.x).toBe(50);
     expect(heard.marginM).toBeCloseTo(10);
@@ -157,10 +157,10 @@ describe('Noises', () => {
     noises.raise(0, 0, NOISE_RADIUS_M[NoiseKind.SIREN], NoiseKind.SIREN, policeCar); // its own siren, right where it is
     noises.raise(30, 0, NOISE_RADIUS_M[NoiseKind.SPRINT], NoiseKind.SPRINT, NoiseSource.PLAYER); // you, 30 m off
     const heard = newHeardNoise();
-    expect(noises.loudestHeard(0, 0, 1, policeCar, heard)).toBe(false); // your 10 m sprint is out of reach
-    expect(noises.loudestHeard(25, 0, 1, policeCar, heard)).toBe(true);
+    expect(noises.clearestHeard(0, 0, 1, policeCar, heard)).toBe(false); // your 10 m sprint is out of reach
+    expect(noises.clearestHeard(25, 0, 1, policeCar, heard)).toBe(true);
     expect(heard.sourceId).toBe(NoiseSource.PLAYER);
-    expect(noises.loudestHeard(25, 0, 1, NoiseSource.NONE, heard)).toBe(true);
+    expect(noises.clearestHeard(25, 0, 1, NoiseSource.NONE, heard)).toBe(true);
     expect(heard.sourceId).toBe(policeCar); // the siren is heard best by anyone else
   });
 });
