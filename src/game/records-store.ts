@@ -14,8 +14,8 @@ export type RecordOrder = (typeof RecordOrder)[keyof typeof RecordOrder];
 /** What offering a result did: whether it's the new best, and whether the bests will last past this visit. */
 export interface RecordOutcome {
   isRecord: boolean;
-  /** the best after this result, which is the result itself when it's a record */
-  best: number;
+  /** the best after this result, which is the result itself when it's a record; null while there is none */
+  best: number | null;
   /** false when the storage is blocked or full, or holds a newer game's records: the bests last only this visit */
   kept: boolean;
 }
@@ -36,6 +36,9 @@ export class RecordsStore {
   private readonly bestById = new Map<string, number>(); // this visit's view: the save, and what the storage refused
   private hasRead = false;
   private persists = true; // whether the bests are saved: false while the storage refuses
+  // the ids whose best this visit is better than the save's, as the storage refused it, and which way each is better
+  private readonly unsavedIds = new Set<string>();
+  private readonly orderById = new Map<string, RecordOrder>();
 
   constructor(private readonly storage: () => MacroStorage) {}
 
@@ -47,25 +50,36 @@ export class RecordsStore {
 
   /** Offers a result for `id`, better as `order` says: kept, and saved, only when it beats the best. */
   offer(id: string, value: number, order: RecordOrder): RecordOutcome {
+    this.orderById.set(id, order);
     const read = this.refresh(),
       was = this.bestById.get(id);
-    if (!Number.isFinite(value)) return { isRecord: false, best: was ?? value, kept: this.persists };
-    const isRecord = was === undefined || (order === RecordOrder.HIGHER ? value > was : value < was);
+    if (!Number.isFinite(value)) return { isRecord: false, best: was ?? null, kept: this.persists };
+    const isRecord = was === undefined || beats(value, was, order);
     if (!isRecord) return { isRecord, best: was, kept: this.persists };
     this.bestById.set(id, value);
+    this.unsavedIds.add(id);
     if (read.writable) {
-      read.bestById.set(id, value);
-      this.persists = this.write(read.bestById);
+      // with it, every best the storage refused before: each beats what's saved, or the refresh dropped it
+      for (const unsaved of this.unsavedIds) read.bestById.set(unsaved, this.bestById.get(unsaved) as number);
+      if (this.write(read.bestById)) this.unsavedIds.clear();
     }
+    this.persists = read.writable && this.unsavedIds.size === 0;
     return { isRecord, best: value, kept: this.persists };
   }
 
-  // the save as it is now, over this visit's view: what's saved wins, as another tab may have beaten a best since
+  // the save as it is now, over this visit's view: what's saved wins, as another tab may have beaten a best since,
+  // except over a best the storage refused, which stays while it's the better one
   private refresh(): Read {
     const read = this.read();
     this.hasRead = true;
-    this.persists = read.writable;
-    for (const [id, value] of read.bestById) this.bestById.set(id, value);
+    for (const [id, value] of read.bestById) {
+      const order = this.orderById.get(id),
+        mine = this.bestById.get(id);
+      if (this.unsavedIds.has(id) && mine !== undefined && order && beats(mine, value, order)) continue;
+      this.unsavedIds.delete(id);
+      this.bestById.set(id, value);
+    }
+    this.persists = read.writable && this.unsavedIds.size === 0;
     return read;
   }
 
@@ -108,3 +122,6 @@ export class RecordsStore {
     }
   }
 }
+
+const beats = (value: number, best: number, order: RecordOrder) =>
+  order === RecordOrder.HIGHER ? value > best : value < best;
