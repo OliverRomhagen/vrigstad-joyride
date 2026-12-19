@@ -47,7 +47,7 @@ const whoNote = (name: string, coarse: boolean) =>
 // the kiosk's prompt by its side: no E while the shutter is down, as it sells nothing then (E still gets her word that
 // it's shut); her night side is round the back
 const kioskPrompt = (side: KioskSide) =>
-  side === KioskSide.DAY ? '<kbd>E</kbd>Handla i kiosken' : 'Closed · opens ' + clockText(KIOSK_HOURS.opensH);
+  side === KioskSide.DAY ? '<kbd>E</kbd>Shop at the kiosk' : 'Closed · opens ' + clockText(KIOSK_HOURS.opensH);
 
 /** What the prompt reads from the rest of the game. The getters are read every time it is drawn. */
 export interface ActionPromptDeps {

@@ -1022,7 +1022,7 @@ test.describe('game (index.html)', () => {
     expect(await state(page)).toMatchObject({ treats: 0, kr: 200 });
     await expect(page.locator('#kr')).toHaveText('200 riksdaler');
 
-    await expect.poll(async () => page.locator('#prompt').textContent()).toBe('EHandla i kiosken');
+    await expect.poll(async () => page.locator('#prompt').textContent()).toBe('EShop at the kiosk');
 
     await page.keyboard.press('KeyE');
     await expect(page.locator('#kmenu')).toBeVisible();
@@ -1639,7 +1639,7 @@ test.describe('game with the pointer locked (faked)', () => {
     await page.locator('#go').click();
     await expect.poll(() => isLocked(page)).toBe(true);
 
-    await expect.poll(async () => page.locator('#prompt').textContent()).toBe('EHandla i kiosken');
+    await expect.poll(async () => page.locator('#prompt').textContent()).toBe('EShop at the kiosk');
     await page.keyboard.press('KeyE');
     await expect(page.locator('#kmenu')).toBeVisible();
     expect(await isLocked(page)).toBe(false);
