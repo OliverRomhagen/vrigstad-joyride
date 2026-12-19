@@ -67,6 +67,8 @@ export interface ActionsDeps {
   drawStolen(): void;
   drawHealth(): void;
   titleCard(title: string, msg: string): void;
+  caught(): void; // Gripen!, however it came: a night heist that runs (lab heist) ends, and its loot goes back
+  abandonHeist(): void; // back to Torget or a safehouse without Gripen! (R, a knock-out): a running night heist ends the same way
   sayLater(line: string): void;
   pickLine(lines: readonly string[]): string;
 }
@@ -334,15 +336,19 @@ export class Actions {
   };
   // R: Torget, but with the police after you it is Gripen!, or R would end any chase (#67)
   backToTorget = () => {
-    const { wanted } = this.g;
-    if (!wanted.stars) return this.respawn();
+    const { wanted, abandonHeist } = this.g;
+    if (!wanted.stars) {
+      abandonHeist(); // or R would carry the loot past the patrols, as looting unseen gives no stars
+      return this.respawn();
+    }
     const stars = wanted.stars;
     wanted.clear();
     this.busted(stars);
   };
   // the fine goes by the stars you had, which are already cleared
   busted = (stars = 0) => {
-    const { health, wallet, drawHealth, titleCard } = this.g;
+    const { health, wallet, drawHealth, titleCard, caught } = this.g;
+    caught();
     const fineKr = fine(wallet.kr, stars);
     pay(wallet, fineKr);
     this.respawn();
@@ -362,6 +368,7 @@ export class Actions {
       this.busted(stars);
       return;
     } // Gripen! expects the stars cleared
+    this.g.abandonHeist();
     const spot = wakeSpot(player.x, player.z, HOME, places.list);
     this.respawn();
     standAt(player, spot.x, spot.z);

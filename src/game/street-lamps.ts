@@ -263,6 +263,32 @@ export class StreetLamps {
     this.awake = true; // so the next step puts it out, even with too little dark to light one
   }
 
+  /**
+   * The lamp whose head is nearest (x, z) (m), within `maxM` of it along the ground, for breakLamp: a shot that lands at a
+   * lamp's head. -1 when none is that near. `maxM` is at most LAMP_CELL_M, the grid's cell.
+   */
+  lampNear(x: number, z: number, maxM: number) {
+    const c0 = Math.max(0, Math.floor((x - maxM - this.cellX0) / LAMP_CELL_M)),
+      c1 = Math.min(this.cols - 1, Math.floor((x + maxM - this.cellX0) / LAMP_CELL_M)),
+      r0 = Math.max(0, Math.floor((z - maxM - this.cellZ0) / LAMP_CELL_M)),
+      r1 = Math.min(this.rows - 1, Math.floor((z + maxM - this.cellZ0) / LAMP_CELL_M));
+    let best = -1,
+      bestD = maxM;
+    for (let r = r0; r <= r1; r++)
+      for (let c = c0; c <= c1; c++) {
+        const cell = r * this.cols + c;
+        for (let k = this.cellStart[cell]; k < this.cellStart[cell + 1]; k++) {
+          const i = this.lampsByCell[k],
+            d = Math.hypot(x - this.xByLamp[i], z - this.zByLamp[i]);
+          if (d <= bestD) {
+            best = i;
+            bestD = d;
+          }
+        }
+      }
+    return best;
+  }
+
   /** steps lamp `i`, mending it if this step is its morning, and puts it out if it is down or broken */
   private stepOne(i: number, dark: number, timeS: number) {
     const lamp = this.lamps[i],

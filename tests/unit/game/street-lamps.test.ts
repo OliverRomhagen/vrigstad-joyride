@@ -177,4 +177,19 @@ describe('StreetLamps (#1723)', () => {
     lamps.step(1, 20);
     expect(lamps.onByLamp[0]).toBe(1);
   });
+
+  it("finds the lamp nearest a spot within reach, across the grid's cells, and none out of reach", () => {
+    const lamps = new StreetLamps([
+      { id: 'a', x: 0, z: 0 },
+      { id: 'b', x: 49.5, z: 0 },
+      { id: 'c', x: 51, z: 0 },
+      { id: 'd', x: 200, z: 120 },
+    ]);
+    expect(lamps.lampNear(1, 1, 2)).toBe(0);
+    expect(lamps.lampNear(50.4, 0, 2)).toBe(2); // c is 0.6 m off, b 0.9 m, in the cell before
+    expect(lamps.lampNear(49.9, 0, 2)).toBe(1);
+    expect(lamps.lampNear(199, 121.5, 2)).toBe(3);
+    expect(lamps.lampNear(25, 0, 2)).toBe(-1);
+    expect(new StreetLamps([]).lampNear(0, 0, 2)).toBe(-1);
+  });
 });

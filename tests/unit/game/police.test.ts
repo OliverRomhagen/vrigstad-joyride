@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { DRIVING } from '#game/cars';
 import { Commands } from '#game/commands';
 import { DMG_MAX, RUN_OVER_MIN_MS } from '#game/health';
-import { FOOT_REACH_M, MAX_STARS, type PoliceCar, Wanted, type WantedDeps } from '#game/police';
+import { FOOT_REACH_M, MAX_STARS, type PoliceCar, Wanted, type WantedDeps, type WantedSight } from '#game/police';
 import { makeRnd } from '#world/random';
 import type { RoadNetwork } from '#world/roads';
 
 // A road that is a single point 300 m east of the target at the origin, inside the 200–480 m spawn ring, so every police car spawns there.
 // The police don't move unless a test moves them: `drive` only records what it was asked.
-function wanted(moving = false, top = 14) {
+function wanted(moving = false, top = 14, sight?: WantedSight) {
   const rnd = makeRnd(1);
   const roads = {
     lines: [
@@ -57,6 +57,7 @@ function wanted(moving = false, top = 14) {
     get god() {
       return world.god;
     },
+    sight,
   };
   return { w: new Wanted(deps), toasts, driven, world };
 }
@@ -345,6 +346,16 @@ describe('Wanted', () => {
     expect(w.bust).toBe(0);
     expect(w.evade).toBeGreaterThan(0.9);
   });
+  it('sends a new police car for one on a burst tyre, which pulls over and stops chasing', () => {
+    const { w, driven } = wanted();
+    w.addStar();
+    w.update(0.01, target, 0);
+    const limping = w.police[0];
+    limping.flat = 0; // fotanglar burst a tyre
+    w.update(0.01, target, 0);
+    expect(w.police).toHaveLength(2);
+    expect(driven.at(-2)).toEqual({ thr: 0, steer: 0, brake: false });
+  });
 });
 
 describe('god mode', () => {
@@ -380,5 +391,96 @@ describe('stars, from the console', () => {
     expect(c.run('stars 0')).toBe('Not wanted.');
     expect(w.stars).toBe(0);
     expect(w.police).toHaveLength(0);
+  });
+});
+
+describe('a police car that joins the chase (lab heist)', () => {
+  it('is sent for the star it brings, so no other car is spawned', () => {
+    const { w } = wanted();
+    const patrol: PoliceCar = { x: 20, z: 0, h: -Math.PI / 2, v: 5, rev: 0, stuck: 0, revSteer: 1, dmg: 0 };
+    expect(w.join(patrol)).toBe(true);
+    w.join(patrol); // once only
+    w.addStar();
+    w.update(0.01, target, 0);
+    expect(w.police).toEqual([patrol]);
+  });
+
+  it('never joins as a wreck, nor past one working car per star', () => {
+    const { w } = wanted();
+    const wreck: PoliceCar = { x: 20, z: 0, h: 0, v: 0, rev: 0, stuck: 0, revSteer: 1, dmg: DMG_MAX };
+    expect(w.join(wreck)).toBe(false);
+    w.setStars(MAX_STARS);
+    w.update(0.01, target, 0);
+    expect(w.police).toHaveLength(MAX_STARS);
+    const patrol: PoliceCar = { x: 20, z: 0, h: 0, v: 5, rev: 0, stuck: 0, revSteer: 1, dmg: 0 };
+    expect(w.join(patrol)).toBe(false);
+    expect(w.police).toHaveLength(MAX_STARS);
+  });
+});
+
+describe('police that see you (lab heist)', () => {
+  /** Broad day everywhere; the line is clear while `view.clear`. */
+  function seeing() {
+    const view = { clear: true };
+    const sight: WantedSight = { lightAt: () => 1, dark: 0, clearLine: () => view.clear };
+    return { ...wanted(false, 14, sight), view };
+  }
+  // the police car spawns at (300, 0) facing you at the origin, due west; this spot is 0.67 rad to its right, 64 m off
+  const aside = { x: 250, z: -40 };
+
+  it('drives to where it last knew you were while a wall hides you, and at you once it sees you', () => {
+    const { w, driven, view } = seeing();
+    w.addStar();
+    w.update(0.01, target, 0); // sent after you: it knows you're at the origin
+    view.clear = false;
+    w.update(0.01, aside, 0);
+    expect(driven.at(-1)?.steer).toBeCloseTo(0); // still straight at the origin
+    view.clear = true;
+    w.update(0.01, aside, 0);
+    expect(Math.abs(driven.at(-1)?.steer ?? 0)).toBe(1); // turns hard towards you
+  });
+
+  it("can't catch you while it doesn't see you, however close it parks", () => {
+    const { w, world, view } = seeing();
+    w.addStar();
+    w.update(0.01, target, 0);
+    w.police[0].x = 5; // right by you, slow: without sight this catches you in 1.6 s
+    view.clear = false; // behind a hedge
+    run(w, 3, 0, () => world.caught > 0);
+    expect(world.caught).toBe(0);
+    view.clear = true;
+    run(w, 3, 0, () => world.caught > 0);
+    expect(world.caught).toBe(1);
+  });
+
+  it('without sight, always knows where you are', () => {
+    const { w, driven } = wanted();
+    w.addStar();
+    w.update(0.01, target, 0);
+    w.update(0.01, aside, 0);
+    expect(Math.abs(driven.at(-1)?.steer ?? 0)).toBe(1);
+  });
+
+  it('is told where you are again when a star is added', () => {
+    const { w, driven, view } = seeing();
+    w.addStar();
+    w.update(0.01, target, 0);
+    view.clear = false;
+    w.update(0.01, aside, 0);
+    expect(driven.at(-1)?.steer).toBeCloseTo(0);
+    w.addStar(); // the radio says where you are: the first car turns to you, unseen
+    w.update(0.01, aside, 0);
+    expect(Math.abs(driven[driven.length - 2].steer)).toBe(1);
+  });
+
+  it('still loses them after 18 s further than 170 m, unseen or not', () => {
+    const { w, toasts, view } = seeing();
+    view.clear = false;
+    w.addStar();
+    run(w, 17.9);
+    expect(w.stars).toBe(1);
+    run(w, 0.3, 0, () => w.stars === 0);
+    expect(w.stars).toBe(0);
+    expect(toasts).toContain('You lost them.');
   });
 });
