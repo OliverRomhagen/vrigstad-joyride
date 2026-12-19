@@ -2,9 +2,9 @@
 // you play (#1527): the body's hop under `character.<id>.*`, and each item's moves under `item.<item>.*`, as an item
 // isn't one character's (docs/plans/powers.md: the rocket is Conny's kit, the sneakers lillebror's). Pure: no DOM, no three.js.
 import { HOP } from '#game/player';
+import { CLOAK } from './cloak';
 import { CONNY } from './conny';
 import { LILLEBROR } from './lillebror';
-import { SMYG } from './smyg';
 import type { Tunables } from './tunables';
 
 /** Which items' labs are on, by the character whose kit it is: each one's numbers are registered only while played. */
@@ -12,7 +12,7 @@ export interface CharacterLabs {
   conny: boolean;
   lillebror: boolean;
   /** Armbandet, the bracelet: nobody wears it yet but in ?lab=powers */
-  smyg: boolean;
+  cloak: boolean;
 }
 
 /** Adds every character's movement numbers to the registry. */
@@ -90,8 +90,8 @@ export function registerCharacterTunables(t: Tunables, labs: CharacterLabs): voi
         help: 'how fast he slides down a wall too high to run past',
       },
     });
-  if (labs.smyg)
-    t.addFields('item.armbandet', SMYG, {
+  if (labs.cloak)
+    t.addFields('item.armbandet', CLOAK, {
       INVISIBLE_S: {
         name: 'invisible-time',
         unit: 's',
