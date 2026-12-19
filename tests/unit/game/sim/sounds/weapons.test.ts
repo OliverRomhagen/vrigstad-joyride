@@ -106,3 +106,18 @@ describe('the takes', () => {
     expect(gunTakeNamed(null)).toBe(GunTake.CORK);
   });
 });
+
+describe('many landings at once', () => {
+  it('lands a shotgun’s pellets as one spatter and the minigun’s as a stream, in the slap takes', () => {
+    expect(landSound(WeaponId.HAGELBOSSA, AmmoId.GEGGA, HitKind.GROUND, false, false, GunTake.SLANG)).toBe(
+      'slap-spatter',
+    );
+    expect(landSound(WeaponId.MINIGUN, AmmoId.GEGGA, HitKind.GROUND, false, false, GunTake.REAL)).toBe('slap-stream');
+    expect(landSound(WeaponId.PICKADOLL, AmmoId.GEGGA, HitKind.GROUND, false, false, GunTake.REAL)).toBe('slap-gegga');
+  });
+
+  it('carries a heavy gun’s shot further than a pea’s', () => {
+    const sounds = weaponSounds();
+    expect(sounds['slang-algstudsare'].mix.maxM).toBeGreaterThan(sounds['slang-artpuffra'].mix.maxM ?? 0);
+  });
+});

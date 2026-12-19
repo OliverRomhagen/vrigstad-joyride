@@ -110,9 +110,22 @@ export const WEAPON_SOUND = {
   CAP_LUFTGEVAR: 'cap-luftgevar',
   CAP_ALGSTUDSARE: 'cap-algstudsare',
   MINIGUN_CAP: 'minigun-cap',
-  // takes 2 to 5 share their paint landing: a wet slap, no tone
+  // take 6, slang: a slingshot cut from an inner tube
+  SLANG_ARTPUFFRA: 'slang-artpuffra',
+  SLANG_PICKADOLL: 'slang-pickadoll',
+  SLANG_KPISTEN: 'slang-kpisten',
+  SLANG_HAGELBOSSA: 'slang-hagelbossa',
+  SLANG_GULDARTPUFFRA: 'slang-guldartpuffra',
+  SLANG_KNALLEN: 'slang-knallen',
+  SLANG_LUFTGEVAR: 'slang-luftgevar',
+  SLANG_ALGSTUDSARE: 'slang-algstudsare',
+  MINIGUN_SLANG: 'minigun-slang',
+  // takes 2 to 6 share their paint landing: a wet slap, no tone
   SLAP_GEGGA: 'slap-gegga',
   SLAP_DANS: 'slap-dans',
+  // a shotgun's pellets landing together, and the minigun's stream of them
+  SLAP_SPATTER: 'slap-spatter',
+  SLAP_STREAM: 'slap-stream',
 } as const;
 export type WeaponSoundId = (typeof WEAPON_SOUND)[keyof typeof WEAPON_SOUND];
 
@@ -121,7 +134,14 @@ export type WeaponSoundId = (typeof WEAPON_SOUND)[keyof typeof WEAPON_SOUND];
  * `?gun-sound=` at Start. Each changes how a gun fires, how paint lands and the minigun's rattle; throws, hard hits and
  * hit marks are the same in all. The one that wins stays, and the others go.
  */
-export const GunTake = { CORK: 'cork', REAL: 'real', WHOOF: 'whoof', KLICK: 'klick', CAP: 'cap' } as const;
+export const GunTake = {
+  CORK: 'cork',
+  REAL: 'real',
+  WHOOF: 'whoof',
+  KLICK: 'klick',
+  CAP: 'cap',
+  SLANG: 'slang',
+} as const;
 export type GunTake = (typeof GunTake)[keyof typeof GunTake];
 export const GUN_TAKES: readonly { id: GunTake; about: string }[] = [
   { id: GunTake.CORK, about: 'take 1: cork pops and bloopy splats' },
@@ -129,6 +149,7 @@ export const GUN_TAKES: readonly { id: GunTake; about: string }[] = [
   { id: GunTake.WHOOF, about: 'take 3: air let out, a low puff and a hiss' },
   { id: GunTake.KLICK, about: 'take 4: a homemade gun heard working, a hammer, a hollow thup and the bolt' },
   { id: GunTake.CAP, about: 'take 5: a cap gun, a clap-like snap of paper caps' },
+  { id: GunTake.SLANG, about: "take 6: a slingshot, the rubber band's thwack and flap" },
 ];
 /** The take a link names, or the first for none or one it doesn't know. */
 export const gunTakeNamed = (name: string | null): GunTake => GUN_TAKES.find(t => t.id === name)?.id ?? GunTake.CORK;
@@ -187,8 +208,8 @@ class Builder {
     this.wires.push(knob ? { from, to, knob } : { from, to });
   }
 
-  vary(module: string, knob: Knob, share: number) {
-    this.variation.push({ module, knob, share });
+  vary(module: string, knob: Knob, share: number, group?: string) {
+    this.variation.push(group === undefined ? { module, knob, share } : { module, knob, share, group });
   }
 
   noise(colour: NoiseColour) {
@@ -430,6 +451,11 @@ const RATTLE_SOURCES: Record<GunTake, readonly { filter: FilterType; hz: number;
     { filter: FILTER.BANDPASS, hz: 2200, q: 1.2, level: 0.9 },
     { filter: FILTER.BANDPASS, hz: 520, q: 1, level: 0.6 },
   ],
+  // bands let go one after another: the thwack and the shot's tick
+  [GunTake.SLANG]: [
+    { filter: FILTER.BANDPASS, hz: 900, q: 1.1, level: 1 },
+    { filter: FILTER.HIGHPASS, hz: 3500, level: 0.35 },
+  ],
 };
 
 function minigunLoop(take: GunTake): Patch {
@@ -456,6 +482,15 @@ function minigunLoop(take: GunTake): Patch {
     b.chain(`rattle-level-${k}`, { kind: KIND.GAIN, gain: r.level }, `rattle-band-${k}`);
     b.wire(`rattle-level-${k}`, source);
   });
+  // a slow wobble of the first source's colour, at a rate that never lines up with the gate's, so no two shots in the
+  // loop are the same
+  b.add('rattle-wobble', {
+    kind: KIND.LFO,
+    wave: WAVE.TRIANGLE,
+    rateHz: 3.7,
+    depth: 0.12 * RATTLE_SOURCES[take][0].hz,
+  });
+  b.wire('rattle-wobble', 'rattle-band-0', KNOB.CUTOFF_HZ);
   let gated = b.gate('rattle-gate', source, 8.3);
   spin('rattle-rate', 'rattle-gate-lfo', KNOB.RATE_HZ, 8.3, 33);
   if (take !== GunTake.CORK) {
@@ -698,11 +733,20 @@ interface Shot {
   smear?: { timeS: number; feedback: number; mix: number };
 }
 
+const SHOT_PITCH = 'pitch';
+
 function shotPatch(shot: Shot, mix: Mix): Patch {
   const b = new Builder();
   const sum = b.add('sum', { kind: KIND.GAIN, gain: 1 });
   for (const [name, layer] of Object.entries(shot.layers)) b.noiseLayer(name, layer, sum);
-  for (const name of Object.keys(shot.layers)) b.vary(`${name}-band`, KNOB.CUTOFF_HZ, 0.08);
+  // each shot a little different, but still the same gun: the colour of every layer moves together, and each layer's
+  // level and length on its own. A layer that a hit's hardness opens keeps its level, which the hit sets
+  for (const [name, layer] of Object.entries(shot.layers)) {
+    b.vary(`${name}-band`, KNOB.CUTOFF_HZ, 0.07, SHOT_PITCH);
+    if (!layer.hard) b.vary(`${name}-amp`, KNOB.DEPTH, 0.12);
+    b.vary(`${name}-amp`, KNOB.RELEASE_S, 0.1);
+    if (layer.comb) b.vary(`${name}-comb`, KNOB.TIME_S, 0.05, SHOT_PITCH);
+  }
   b.wire(shot.smear ? b.chain('smear', { kind: KIND.DELAY, ...shot.smear }, sum) : sum, OUT);
   return b.patch(false, mix);
 }
@@ -1126,7 +1170,96 @@ function caps(): Record<string, Patch> {
   };
 }
 
-// ---------- takes 2 to 5: paint landing as a wet slap ----------
+// ---------- take 6, slang: a slingshot cut from an inner tube ----------
+// The slangbella every village child made: the rubber, not a gun. A tick as the shot leaves the pouch, a broad thwack
+// as the band hits the wooden fork, and the band flapping out after it, broken by two gates. No pitch moves. Weight
+// lowers the thwack and the flap and fills the body; speed sharpens the tick and opens the thwack
+
+/** A gun's slang take from its weight and speed alone. */
+function slangOf(w: Pick<Weapon, 'shotMassKg' | 'speedMs' | 'pellets'>): Shot {
+  const weight = weightOf(knockbackOf(w)),
+    speed = speedOf(w.speedMs),
+    flapHz = 45 + 25 * speed - 12 * weight;
+  return {
+    layers: {
+      tick: {
+        colour: NOISE.PINK,
+        filter: FILTER.HIGHPASS,
+        hz: 2800 + 1700 * speed,
+        env: { attackS: 0.001, releaseS: 0.004 + 0.006 * speed },
+        depth: 0.2 + 0.4 * speed,
+      },
+      // the comb is the fork's wood
+      thwack: {
+        colour: NOISE.PINK,
+        filter: FILTER.BANDPASS,
+        hz: 1400 * (700 / 1400) ** weight,
+        q: 0.9,
+        sweep: { hz: 1200 + 1800 * speed, attackS: 0.002, releaseS: 0.015 },
+        comb: { timeS: 0.003 + 0.001 * weight, feedback: 0.35, mix: 0.3 },
+        env: { attackS: 0.002, holdS: 0.004, releaseS: 0.03 + 0.03 * weight },
+        depth: 0.9,
+      },
+      // the two gates stay under 92 Hz, the LFO's limit
+      flap: {
+        colour: NOISE.PINK,
+        filter: FILTER.BANDPASS,
+        hz: 900 * (500 / 900) ** weight,
+        q: 1.1,
+        gates: [flapHz, flapHz + 22],
+        env: { delayS: 0.008, attackS: 0.003, releaseS: 0.05 + 0.07 * weight },
+        depth: 0.45 + 0.2 * weight,
+      },
+      body: {
+        colour: NOISE.PINK,
+        filter: FILTER.BANDPASS,
+        hz: 260,
+        q: 1.1,
+        env: { attackS: 0.002, releaseS: 0.04 + 0.08 * weight },
+        depth: 0.15 + 0.75 * weight,
+      },
+    },
+    // a handful of gravel
+    smear: w.pellets > 1 ? { timeS: 0.008, feedback: 0.3, mix: 0.35 } : undefined,
+  };
+}
+
+function slangs(): Record<string, Patch> {
+  const of = (id: WeaponId) => slangOf(weaponOf(id)),
+    mix = (gainDb: number) => ({ ...POP_MIX, gainDb });
+  return {
+    // a pea: no body, a lighter flap
+    [WEAPON_SOUND.SLANG_ARTPUFFRA]: shotPatch(
+      touched(of(WeaponId.ARTPUFFRA), { body: null, flap: { depth: 0.3 } }),
+      mix(-19),
+    ),
+    [WEAPON_SOUND.SLANG_GULDARTPUFFRA]: shotPatch(
+      touched(of(WeaponId.GULDARTPUFFRA), { body: null, flap: { depth: 0.3 }, tick: { comb: BRASS } }),
+      mix(-18),
+    ),
+    [WEAPON_SOUND.SLANG_PICKADOLL]: shotPatch(of(WeaponId.PICKADOLL), mix(-15)),
+    // its flap ends before the burst's next shot, 60 ms on
+    [WEAPON_SOUND.SLANG_KPISTEN]: shotPatch(
+      touched(of(WeaponId.KPISTEN), { flap: { env: { delayS: 0.008, attackS: 0.003, releaseS: 0.045 } } }),
+      mix(-16),
+    ),
+    [WEAPON_SOUND.SLANG_LUFTGEVAR]: shotPatch(of(WeaponId.LUFTGEVAR), mix(-17)),
+    [WEAPON_SOUND.SLANG_HAGELBOSSA]: shotPatch(of(WeaponId.HAGELBOSSA), mix(-13)),
+    [WEAPON_SOUND.SLANG_KNALLEN]: shotPatch(
+      touched(of(WeaponId.KNALLEN), { thwack: { drive: 0.4 }, body: { depth: 1 } }),
+      mix(-12),
+    ),
+    [WEAPON_SOUND.SLANG_ALGSTUDSARE]: shotPatch(
+      touched(of(WeaponId.ALGSTUDSARE), {
+        thwack: { echo: { timeS: 0.17, feedback: 0.3, mix: 0.25 } },
+        tick: { depth: 0.7 },
+      }),
+      mix(-11),
+    ),
+  };
+}
+
+// ---------- takes 2 to 6: paint landing as a wet slap ----------
 // A small fall in a wide band, not a vowel; the paint's mass under it; a squish of grains after. Dans rises in noise,
 // with no tone. A grenade's is a whoof, its chest and the drips falling back; take 2 adds a crack and grit
 
@@ -1212,6 +1345,16 @@ function slaps(): Record<string, Patch> {
   return {
     [WEAPON_SOUND.SLAP_GEGGA]: of(SLAP, SPLAT_MIX),
     [WEAPON_SOUND.SLAP_DANS]: of({ ...SLAP, fwip: FWIP }, SPLAT_MIX),
+    // the pellets smeared into one wet spatter, which the slap's cooldown would cut to a single slap
+    [WEAPON_SOUND.SLAP_SPATTER]: shotPatch(
+      {
+        layers: { ...SLAP, squish: { ...SLAP.squish, depth: 0.4 } },
+        smear: { timeS: 0.012, feedback: 0.45, mix: 0.5 },
+      },
+      SPLAT_MIX,
+    ),
+    // up to 33 a second: quieter, fewer, so the stream doesn't bury the world
+    [WEAPON_SOUND.SLAP_STREAM]: of(SLAP, { ...SPLAT_MIX, gainDb: -23, maxVoices: 2, cooldownS: 0.09 }),
     [WEAPON_SOUND.BURST_GEGGA_REAL]: of(BURST_REAL, BURST_MIX),
     [WEAPON_SOUND.BURST_DANS_REAL]: of({ ...BURST_REAL, fwip: FWIP }, BURST_MIX),
     [WEAPON_SOUND.BURST_GEGGA_WHOOF]: of(BURST_WET, BURST_MIX),
@@ -1273,8 +1416,24 @@ function pops(): Record<string, Patch> {
 }
 
 /** Every weapon sound's patch, by id. */
+/**
+ * Every gun's shot, in every take, heard as far as its weight carries: a pea fades out by 50 m, the Älgstudsare
+ * carries across Torget. Throws keep their own.
+ */
+function carried(sounds: Record<WeaponSoundId, Patch>): Record<WeaponSoundId, Patch> {
+  const throws = new Set<WeaponSoundId | null>(Object.values(THROWS));
+  for (const byWeapon of Object.values(SHOT_SOUND))
+    for (const w of WEAPONS) {
+      const id = byWeapon[w.id];
+      if (!id || throws.has(id)) continue;
+      const weight = weightOf(knockbackOf(w));
+      sounds[id] = { ...sounds[id], mix: { ...sounds[id].mix, referenceM: 3 + 9 * weight, maxM: 50 + 150 * weight } };
+    }
+  return sounds;
+}
+
 export function weaponSounds() {
-  return {
+  return carried({
     ...pops(),
     [WEAPON_SOUND.THROW_GRANAT]: swoosh(450, 1300, 0.22),
     [WEAPON_SOUND.THROW_FOTANGLAR]: swoosh(700, 2000, 0.16),
@@ -1283,8 +1442,10 @@ export function weaponSounds() {
     [WEAPON_SOUND.MINIGUN_WHOOF]: minigunLoop(GunTake.WHOOF),
     [WEAPON_SOUND.MINIGUN_KLICK]: minigunLoop(GunTake.KLICK),
     [WEAPON_SOUND.MINIGUN_CAP]: minigunLoop(GunTake.CAP),
+    [WEAPON_SOUND.MINIGUN_SLANG]: minigunLoop(GunTake.SLANG),
     ...klicks(),
     ...caps(),
+    ...slangs(),
     ...bangs(),
     ...whoofs(),
     ...slaps(),
@@ -1296,7 +1457,7 @@ export function weaponSounds() {
     ...Object.fromEntries(Object.entries(HARD).map(([id, member]) => [id, impact(member)])),
     [WEAPON_SOUND.HIT_MARK]: hitMark(false),
     [WEAPON_SOUND.HIT_MARK_HEAD]: hitMark(true),
-  } as Record<WeaponSoundId, Patch>;
+  } as Record<WeaponSoundId, Patch>);
 }
 
 const THROWS = {
@@ -1351,6 +1512,17 @@ export const SHOT_SOUND: Readonly<Record<GunTake, Readonly<Record<WeaponId, Weap
     [WeaponId.LUFTGEVAR]: WEAPON_SOUND.CAP_LUFTGEVAR,
     [WeaponId.ALGSTUDSARE]: WEAPON_SOUND.CAP_ALGSTUDSARE,
   },
+  [GunTake.SLANG]: {
+    ...THROWS,
+    [WeaponId.ARTPUFFRA]: WEAPON_SOUND.SLANG_ARTPUFFRA,
+    [WeaponId.PICKADOLL]: WEAPON_SOUND.SLANG_PICKADOLL,
+    [WeaponId.KPISTEN]: WEAPON_SOUND.SLANG_KPISTEN,
+    [WeaponId.HAGELBOSSA]: WEAPON_SOUND.SLANG_HAGELBOSSA,
+    [WeaponId.GULDARTPUFFRA]: WEAPON_SOUND.SLANG_GULDARTPUFFRA,
+    [WeaponId.KNALLEN]: WEAPON_SOUND.SLANG_KNALLEN,
+    [WeaponId.LUFTGEVAR]: WEAPON_SOUND.SLANG_LUFTGEVAR,
+    [WeaponId.ALGSTUDSARE]: WEAPON_SOUND.SLANG_ALGSTUDSARE,
+  },
   [GunTake.WHOOF]: {
     ...THROWS,
     [WeaponId.ARTPUFFRA]: WEAPON_SOUND.WHOOF_ARTPUFFRA,
@@ -1371,6 +1543,7 @@ export const MINIGUN_SOUND: Readonly<Record<GunTake, WeaponSoundId>> = {
   [GunTake.WHOOF]: WEAPON_SOUND.MINIGUN_WHOOF,
   [GunTake.KLICK]: WEAPON_SOUND.MINIGUN_KLICK,
   [GunTake.CAP]: WEAPON_SOUND.MINIGUN_CAP,
+  [GunTake.SLANG]: WEAPON_SOUND.MINIGUN_SLANG,
 };
 
 /** What a shot sounds like as it bounces and flies on; null for one that bounces silently. */
@@ -1419,6 +1592,14 @@ const PAINT_SOUND: Readonly<Record<GunTake, Paint>> = {
       [AmmoId.PANG]: WEAPON_SOUND.BURST_PANG,
     },
   },
+  [GunTake.SLANG]: {
+    splat: { [AmmoId.GEGGA]: WEAPON_SOUND.SLAP_GEGGA, [AmmoId.DANS]: WEAPON_SOUND.SLAP_DANS },
+    burst: {
+      [AmmoId.GEGGA]: WEAPON_SOUND.BURST_GEGGA_WHOOF,
+      [AmmoId.DANS]: WEAPON_SOUND.BURST_DANS_WHOOF,
+      [AmmoId.PANG]: WEAPON_SOUND.BURST_PANG,
+    },
+  },
   [GunTake.CAP]: {
     splat: { [AmmoId.GEGGA]: WEAPON_SOUND.SLAP_GEGGA, [AmmoId.DANS]: WEAPON_SOUND.SLAP_DANS },
     burst: {
@@ -1448,6 +1629,10 @@ export function landSound(
   switch (ammo) {
     case AmmoId.GEGGA:
     case AmmoId.DANS:
+      // the slap takes give many landings at once their own: one spatter for a shotgun's pellets, a quiet stream for
+      // the minigun
+      if (take !== GunTake.CORK && weapon === WeaponId.MINIGUN) return WEAPON_SOUND.SLAP_STREAM;
+      if (take !== GunTake.CORK && weaponOf(weapon).pellets > 1) return WEAPON_SOUND.SLAP_SPATTER;
       return paint.splat[ammo] ?? null;
     case AmmoId.FOTANGLAR:
       return WEAPON_SOUND.SPIKES;
