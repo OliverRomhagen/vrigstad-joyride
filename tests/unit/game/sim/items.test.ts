@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FootInput, FootMoves, PlayerState } from '#game/player';
-import { combineMoves, hasMove, Item, MAX_TIER, Move, nothingWorn, parseWear } from '#game/sim/items';
+import { canUse, combineMoves, hasMove, Item, MAX_TIER, Move, nothingWorn, parseWear } from '#game/sim/items';
 
 const wearing = (tiers: Partial<Record<Item, number>>) => ({ ...nothingWorn(), ...tiers });
 
@@ -80,7 +80,8 @@ describe('combineMoves', () => {
         return { jumpMs: 5.2, gravityMs2: 12, grabsEdges: true };
       },
     };
-    const both = combineMoves([burst, air]),
+    // the rocket listed first: the slots' order puts the sneakers' pace before its hop all the same
+    const both = combineMoves({ [Item.RAKETEN]: air, [Item.DOJORNA]: burst })!,
       i = input();
     expect(both.pace?.(p, 1 / 60, i)).toBe(3);
     both.hop(p, 1 / 60, i);
@@ -90,7 +91,11 @@ describe('combineMoves', () => {
   it("takes the hop's numbers from the last item, and grabs an edge only if every item lets it", () => {
     const wall: FootMoves = { hop: () => ({ jumpMs: 5.2, gravityMs2: 16, grabsEdges: false }) };
     const air: FootMoves = { hop: () => ({ jumpMs: 6, gravityMs2: 12, grabsEdges: true }) };
-    expect(combineMoves([wall, air]).hop(p, 1 / 60, input())).toEqual({ jumpMs: 6, gravityMs2: 12, grabsEdges: false });
+    expect(combineMoves({ [Item.DOJORNA]: wall, [Item.RAKETEN]: air })!.hop(p, 1 / 60, input())).toEqual({
+      jumpMs: 6,
+      gravityMs2: 12,
+      grabsEdges: false,
+    });
   });
 
   it("takes the gravity of an item that holds the body, as the sneakers' slide down a wall does", () => {
@@ -100,9 +105,43 @@ describe('combineMoves', () => {
       holdsBody: () => onWall,
     };
     const rocket: FootMoves = { hop: () => ({ jumpMs: 6, gravityMs2: 12, grabsEdges: true }) };
-    const both = combineMoves([sneakers, rocket]);
+    const both = combineMoves({ [Item.DOJORNA]: sneakers, [Item.RAKETEN]: rocket })!;
+    expect(both.holdsBody?.()).toBe(true);
     expect(both.hop(p, 1 / 60, input()).gravityMs2).toBe(3);
     onWall = false;
     expect(both.hop(p, 1 / 60, input()).gravityMs2).toBe(12);
+  });
+
+  it('is null with nothing worn, and an item\u2019s own moves with one', () => {
+    const rocket: FootMoves = { hop: () => ({ jumpMs: 6, gravityMs2: 12, grabsEdges: true }) };
+    expect(combineMoves({})).toBeNull();
+    expect(combineMoves({ [Item.RAKETEN]: rocket })).toBe(rocket);
+  });
+
+  it('lets go of a hold on every item', () => {
+    let onWall = true;
+    const sneakers: FootMoves = {
+      hop: () => ({ jumpMs: 5.2, gravityMs2: 3, grabsEdges: false }),
+      holdsBody: () => onWall,
+      letGo: () => {
+        onWall = false;
+      },
+    };
+    const rocket: FootMoves = { hop: () => ({ jumpMs: 6, gravityMs2: 12, grabsEdges: true }) };
+    const both = combineMoves({ [Item.DOJORNA]: sneakers, [Item.RAKETEN]: rocket })!;
+    both.letGo?.();
+    expect(both.holdsBody?.()).toBe(false);
+  });
+});
+
+describe('canUse', () => {
+  it('holds back the rocket\u2019s boost and hover while the body is held, but not its slam or the sneakers\u2019 moves', () => {
+    const worn = { ...nothingWorn(), [Item.RAKETEN]: MAX_TIER, [Item.DOJORNA]: MAX_TIER };
+    expect(canUse(worn, Move.BOOST, false)).toBe(true);
+    expect(canUse(worn, Move.BOOST, true)).toBe(false);
+    expect(canUse(worn, Move.HOVER, true)).toBe(false);
+    expect(canUse(worn, Move.SLAM, true)).toBe(true);
+    expect(canUse(worn, Move.WALL_RUN, true)).toBe(true);
+    expect(canUse(nothingWorn(), Move.SLAM, false)).toBe(false);
   });
 });

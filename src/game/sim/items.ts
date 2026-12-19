@@ -8,9 +8,15 @@ import { type FootInput, type FootMoves, HOP, type HopStep, type PlayerState } f
 export const Item = { RAKETEN: 'raketen', DOJORNA: 'dojorna', ARMBANDET: 'armbandet' } as const;
 export type Item = (typeof Item)[keyof typeof Item];
 
-/** Where on the body an item sits: one item per slot, and each slot owns its own buttons. */
+/** Where on the body an item sits: one item per slot. Slots can share a button: the back and the feet both use Jump. */
 const Slot = { BACK: 'back', FEET: 'feet', WRIST: 'wrist' } as const;
 type Slot = (typeof Slot)[keyof typeof Slot];
+
+/**
+ * The order the loop steps each slot's foot moves in (combineMoves): the feet first, so a burst takes its Jump press
+ * before anything else sees it, and the back last, as it owns the air. A new slot with foot moves takes its place here.
+ */
+const STEP_ORDER: readonly Slot[] = [Slot.FEET, Slot.WRIST, Slot.BACK];
 
 /** Every move an item can give, named as they're typed and read. */
 export const Move = {
@@ -28,35 +34,39 @@ export type Move = (typeof Move)[keyof typeof Move];
 /** the top tier: all in on an item */
 export const MAX_TIER = 3;
 
-/** Each item's slot, and its moves with the tier each comes at. */
-const ITEMS: Readonly<Record<Item, { slot: Slot; moves: readonly { move: Move; tier: number }[] }>> = {
-  // Raketen, on Conny's back: Jump and Use in the air
-  [Item.RAKETEN]: {
-    slot: Slot.BACK,
-    moves: [
-      { move: Move.BOOST, tier: 1 },
-      { move: Move.HOVER, tier: 2 },
-      { move: Move.SLAM, tier: 3 },
-    ],
-  },
-  // Dojorna, lillebror's sneakers: Jump while running
-  [Item.DOJORNA]: {
-    slot: Slot.FEET,
-    moves: [
-      { move: Move.BURST, tier: 1 },
-      { move: Move.WALL_RUN, tier: 2 },
-      { move: Move.AFTERIMAGE, tier: 3 },
-    ],
-  },
-  // Armbandet, Kaparen's cloaking bracelet: a button of its own. Its tier 1, quiet steps, comes with Kaparen's lab
-  [Item.ARMBANDET]: {
-    slot: Slot.WRIST,
-    moves: [
-      { move: Move.INVISIBILITY, tier: 2 },
-      { move: Move.QUICK_VANISH, tier: 3 },
-    ],
-  },
-};
+/**
+ * Each item's slot, and its moves with the tier each comes at. A move that `yields` waits while another item holds the
+ * body (the sneakers on a wall: FootMoves.holdsBody); one that doesn't takes the body off the hold (FootMoves.letGo).
+ */
+const ITEMS: Readonly<Record<Item, { slot: Slot; moves: readonly { move: Move; tier: number; yields?: boolean }[] }>> =
+  {
+    // Raketen, on Conny's back: Jump and Use in the air. On a wall the run holds him: only a slam takes him off it
+    [Item.RAKETEN]: {
+      slot: Slot.BACK,
+      moves: [
+        { move: Move.BOOST, tier: 1, yields: true },
+        { move: Move.HOVER, tier: 2, yields: true },
+        { move: Move.SLAM, tier: 3 },
+      ],
+    },
+    // Dojorna, lillebror's sneakers: Jump while running
+    [Item.DOJORNA]: {
+      slot: Slot.FEET,
+      moves: [
+        { move: Move.BURST, tier: 1 },
+        { move: Move.WALL_RUN, tier: 2 },
+        { move: Move.AFTERIMAGE, tier: 3 },
+      ],
+    },
+    // Armbandet, Kaparen's cloaking bracelet: a button of its own. Its tier 1, quiet steps, comes with Kaparen's lab
+    [Item.ARMBANDET]: {
+      slot: Slot.WRIST,
+      moves: [
+        { move: Move.INVISIBILITY, tier: 2 },
+        { move: Move.QUICK_VANISH, tier: 3 },
+      ],
+    },
+  };
 
 /** The tier of each item worn, 0 for one not worn. */
 export type Worn = Record<Item, number>;
@@ -122,13 +132,27 @@ export function hasMove(worn: Readonly<Worn>, move: Move): boolean {
   return false;
 }
 
+/** Whether what's worn gives `move` now: one that yields waits while another item holds the body (`held`). */
+export function canUse(worn: Readonly<Worn>, move: Move, held: boolean): boolean {
+  if (!hasMove(worn, move)) return false;
+  return !held || !Object.values(ITEMS).some(i => i.moves.some(m => m.move === move && m.yields));
+}
+
 /**
- * Two or more items' moves as one, for the loop: each `pace` in turn, multiplied (a burst takes the Jump press, so a
- * later item doesn't also see it), then each `hop` in turn. The hop's numbers are the last item's, the one on the back,
- * which owns the air, but for the gravity of an item that holds the body (sneakers on a wall), and a roof's edge is
- * grabbed only if every item lets it be.
+ * The foot moves of the items worn, as one, for the loop: null with none, an item's own with one. With more, each
+ * `pace` in turn, in their slots' STEP_ORDER, multiplied (a burst takes the Jump press, so a later item doesn't also
+ * see it), then each `hop` in turn. The hop's numbers are the last item's, the one on the back, which owns the air, but
+ * for the gravity of an item that holds the body (sneakers on a wall), and a roof's edge is grabbed only if every item
+ * lets it be. The body is held while any item holds it, and a let-go reaches every item.
  */
-export function combineMoves(list: readonly FootMoves[]): FootMoves {
+export function combineMoves(byItem: Readonly<Partial<Record<Item, FootMoves>>>): FootMoves | null {
+  const list: FootMoves[] = [];
+  for (const slot of STEP_ORDER)
+    for (const item of Object.values(Item)) {
+      const moves = byItem[item];
+      if (moves && ITEMS[item].slot === slot) list.push(moves);
+    }
+  if (list.length <= 1) return list[0] ?? null;
   const out: HopStep = { ...HOP };
   return {
     pace: (p: PlayerState, dt: number, input: FootInput) => {
@@ -148,6 +172,10 @@ export function combineMoves(list: readonly FootMoves[]): FootMoves {
       }
       if (!Number.isNaN(heldMs2)) out.gravityMs2 = heldMs2;
       return out;
+    },
+    holdsBody: () => list.some(m => m.holdsBody?.()),
+    letGo: () => {
+      for (const m of list) m.letGo?.();
     },
   };
 }

@@ -42,4 +42,18 @@ describe('Afterimage (#1542)', () => {
     const shown = shownBySteps(true, 2);
     expect(shown.slice(0, -1).every(Boolean)).toBe(true);
   });
+
+  it('shows none when left for 0 s, also after one that was showing', () => {
+    const scene = new THREE.Scene(),
+      source = new THREE.Group();
+    source.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()));
+    const after = new Afterimage({ scene, source, calmMotion: { matches: false } });
+    after.leave(0);
+    after.update(STEP_S);
+    expect(scene.children.some(o => o.visible)).toBe(false);
+    after.leave(2);
+    after.leave(0);
+    after.update(STEP_S);
+    expect(scene.children.some(o => o.visible)).toBe(false);
+  });
 });

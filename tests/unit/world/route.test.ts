@@ -105,4 +105,122 @@ describe('planRoute', () => {
     expect(planRoute(drive, [0, 100], [0, 0])).not.toBeNull();
     expect(planRoute(drive, [0, 0], [0, 100])).toBeNull();
   });
+
+  it('starts along the road you are on, not at a vertex behind you', () => {
+    // one long straight road with a vertex at x = 600
+    const g = buildRoadGraph(
+      [
+        road([
+          [0, 0],
+          [600, 0],
+          [1000, 0],
+        ]),
+      ],
+      RouteMode.WALK,
+    );
+    // at x = 590 heading west, the nearest vertex (600) is behind: the route starts at 0, not by backing up to 600
+    // the waypoint is on the same piece, so the route needs no vertex at all
+    expect(planRoute(g, [590, 0], [0, 0])).toEqual([]);
+    // mid-segment start going east: the first node is ahead of you, not the vertex behind
+    const east = planRoute(g, [100, 0], [1000, 0]);
+    expect(east).toEqual([
+      [600, 0],
+      [1000, 0],
+    ]);
+  });
+
+  it('ends on the road beside the waypoint, from the nearer end of its segment', () => {
+    const g = buildRoadGraph(
+      [
+        road([
+          [0, 0],
+          [1000, 0],
+        ]),
+        road([
+          [0, 0],
+          [0, 100],
+        ]),
+      ],
+      RouteMode.WALK,
+    );
+    // a waypoint at x = 900 beside a 1000 m segment: 900 m from its west end beats 100 m from its east end plus the way there
+    expect(planRoute(g, [0, 100], [900, 10])).toEqual([
+      [0, 100],
+      [0, 0],
+    ]);
+  });
+});
+
+describe('planRoute on one-way pieces', () => {
+  const oneWay = road(
+    [
+      [0, 0],
+      [0, 1000],
+    ],
+    { ow: OneWay.FORWARD },
+  );
+
+  it('needs no vertex when both spots are on the same piece and it runs towards the waypoint', () => {
+    const g = buildRoadGraph([oneWay], RouteMode.DRIVE);
+    expect(planRoute(g, [0, 100], [0, 200])).toEqual([]);
+  });
+
+  it('does not use a one-way piece against its direction from the middle of it', () => {
+    const g = buildRoadGraph([oneWay], RouteMode.DRIVE);
+    expect(planRoute(g, [0, 200], [0, 100])).toBeNull();
+  });
+
+  it('leaves a one-way piece only at the end it runs to', () => {
+    const g = buildRoadGraph(
+      [
+        oneWay,
+        road([
+          [0, 1000],
+          [100, 1000],
+        ]),
+        road([
+          [0, 0],
+          [-100, 0],
+        ]),
+      ],
+      RouteMode.DRIVE,
+    );
+    expect(planRoute(g, [0, 500], [100, 1000])).toEqual([
+      [0, 1000],
+      [100, 1000],
+    ]);
+    // the way back to the west road is against the one-way piece
+    expect(planRoute(g, [0, 500], [-100, 0])).toBeNull();
+  });
+
+  it('keeps every way out of a junction where several pieces tie', () => {
+    const g = buildRoadGraph(
+      [
+        road([
+          [0, 0],
+          [100, 0],
+        ]),
+        road([
+          [100, 0],
+          [100, 100],
+        ]),
+        road([
+          [100, 100],
+          [100, 200],
+        ]),
+      ],
+      RouteMode.WALK,
+    );
+    expect(planRoute(g, [100, 0], [100, 200])).toEqual([
+      [100, 0],
+      [100, 100],
+      [100, 200],
+    ]);
+    expect(planRoute(g, [100, 200], [0, 0])).toEqual([
+      [100, 200],
+      [100, 100],
+      [100, 0],
+      [0, 0],
+    ]);
+  });
 });

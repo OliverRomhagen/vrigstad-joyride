@@ -37,7 +37,7 @@
     "src/game/conny-lab.ts",
     "src/game/move-meter.ts",
     "src/game/lillebror-lab.ts",
-    "src/game/smyg-lab.ts",
+    "src/game/cloak-lab.ts",
     "src/game/garage-hud.ts",
     "src/game/look-builder-hud.ts",
     "src/game/inventory-screen.svelte.ts",

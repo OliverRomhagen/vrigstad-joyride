@@ -97,7 +97,10 @@ export class LillebrorLab {
       stepWall(this.state, p, input.standing, !!touching, dt, this.how);
       return this.how;
     },
-    holdsBody: () => this.onWall,
+    holdsBody: () => this.state.wall !== WallRun.NONE,
+    letGo: () => {
+      this.state.wall = WallRun.NONE;
+    },
   };
 
   constructor(private readonly g: LillebrorLabDeps) {
@@ -123,16 +126,6 @@ export class LillebrorLab {
 
   private has(move: Move) {
     return this.g.has?.(move) ?? true;
-  }
-
-  /** Whether he's running up a wall or sliding down one: a rocket's moves in the air wait until he's off it. */
-  get onWall() {
-    return this.state.wall !== WallRun.NONE;
-  }
-
-  /** Lets go of a wall under way: a rocket's slam takes him off it. */
-  leaveWall() {
-    this.state.wall = WallRun.NONE;
   }
 
   /** For the test hook: his charges, whether he's bursting, and how many bursts. */

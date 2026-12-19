@@ -1,13 +1,13 @@
 // Armbandet's invisibility, in ?lab=powers with the bracelet worn at tier 2 or more (docs/plans/powers.md): Z, or the
 // touch Cloak button, and nobody sees you for a few seconds. The police chase where you vanished; a meter under the hearts shows the next vanish filling.
-// The rules are sim/smyg.ts; this wires them to the key, the model, the police and the meter.
+// The rules are sim/cloak.ts; this wires them to the key, the model, the police and the meter.
 import { MoveMeter } from './move-meter';
 import type { Shimmer } from './render/shimmer';
 import { BONE } from './render/worn-items';
-import { newSmyg, reappear, stepSmyg, vanish } from './sim/smyg';
+import { newCloak, reappear, stepCloak, vanish } from './sim/cloak';
 
 /** What the bracelet's lab reads and calls. */
-export interface SmygLabDeps {
+export interface CloakLabDeps {
   doc: Document;
   /** the hearts: the meter goes under them */
   hearts: HTMLElement;
@@ -30,8 +30,8 @@ export interface SmygLabDeps {
 }
 
 /** Your invisibility, as the page sees it. */
-export class SmygLab {
-  readonly state = newSmyg();
+export class CloakLab {
+  readonly state = newCloak();
   private readonly meter: MoveMeter;
   private drawnS = -1;
   private hidden = false;
@@ -39,7 +39,7 @@ export class SmygLab {
   private readonly spot = { x: 0, z: 0 };
   private fooled = false;
 
-  constructor(private readonly g: SmygLabDeps) {
+  constructor(private readonly g: CloakLabDeps) {
     this.meter = new MoveMeter(g.doc, g.hearts, 'Cloak', BONE);
   }
 
@@ -61,7 +61,7 @@ export class SmygLab {
       reappear(this.state); // in a car or a house you're seen; what shows your model there is theirs
       if (this.fooled) this.g.unfool();
     }
-    stepSmyg(this.state, dt, this.g.quick);
+    stepCloak(this.state, dt, this.g.quick);
     // the police, now or once they come, chase where you vanished for the time you're still unseen. Stars gone (a
     // bust, an escape) take the fooling with them (Wanted.resetStars), so a new star in the same vanish is fooled again
     if (this.g.stars <= 0) this.fooled = false;

@@ -39,6 +39,12 @@ export class Afterimage {
 
   /** Leaves an afterimage where the player stands now, posed as they are, for `seconds`. */
   leave(seconds: number) {
+    if (seconds <= 0) {
+      // none at all (afterimage-time tuned to 0): update() never runs down a time of 0, so it would stay
+      if (this.copy) this.copy.ghost.visible = false;
+      this.leftS = 0;
+      return;
+    }
     this.copy ??= new PlayerCopy(this.g.scene, this.g.source, this.material);
     this.copy.pose();
     this.copy.ghost.visible = true;
