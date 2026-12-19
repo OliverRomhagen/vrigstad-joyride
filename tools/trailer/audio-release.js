@@ -69,6 +69,7 @@ impact(tBust, 1.1); sweep(tBust, 0.9, 620, 70, 0.8);
 // --- H. title: the theme comes back for two bars and rings out
 const tTitle = at.r09_title;
 impact(tTitle, 1); groove(tTitle, 8); impact(tTitle + 4, 0.9);
+ding(at.r13_discord + 0.2, 0.9);   // the Discord card
 pad(tTitle, END - tTitle, [110, 164.81, 220, 261.63, 329.63], 1.2, 0.4, 1.8);
 
 const peak = write(path.join(WORK, 'audio.wav'));
