@@ -164,7 +164,7 @@ export const WEAPONS = [
     id: WeaponId.GULDARTPUFFRA,
     name: 'Guldärtpuffran',
     ...shotOf({
-      radiusM: 0.4,
+      radiusM: 0.402, // just over STAGGER_BELOW_NS, so a body hit still throws, as at its tuned 12 N·s
       blots: 1,
       fanRad: 0.012,
       speedMs: 30,

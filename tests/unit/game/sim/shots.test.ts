@@ -646,10 +646,11 @@ describe("the Ärtpuffra's scatter", () => {
 describe('a light throw', () => {
   const push = (id: WeaponId) => knockbackOf(WEAPONS.find(w => w.id === id) ?? WEAPONS[0]);
 
-  it("staggers with the Ärtpuffra's pea, its headshot too, and throws with the Minigun and anything heavier", () => {
+  it("staggers with the Ärtpuffra's pea, its headshot too, and throws with the Minigun, the Guldärtpuffran and anything heavier", () => {
     expect(staggers(push(WeaponId.ARTPUFFRA))).toBe(true);
     expect(staggers(push(WeaponId.ARTPUFFRA) * 1.5)).toBe(true); // a headshot throws half as hard again
     expect(staggers(push(WeaponId.MINIGUN))).toBe(false);
+    expect(staggers(push(WeaponId.GULDARTPUFFRA))).toBe(false);
     expect(staggers(push(WeaponId.PICKADOLL))).toBe(false);
   });
 });
