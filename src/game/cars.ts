@@ -117,6 +117,11 @@ const LOOK_CAR_M = 11,
   LOOK_CAR_SIDE_M = 1.7; // a car this far ahead, and this close to the line ahead, stops traffic
 const LOOK_PLAYER_M = 9,
   LOOK_PLAYER_SIDE_M = 1.8; // the same for you on foot
+// you on foot this close (m) to a traffic car's driver's door stop it too, when it is slower than DOOR_STOP_MS (m/s), so
+// you can take it (#1763); faster, it drives past
+const DOOR_PLAYER_M = 2.5,
+  DOOR_STOP_MS = 6,
+  DOOR_SIDE_M = 1; // the driver's door: this far to the car's left of its middle (m)
 const STUCK_S = 6,
   GHOST_S = 3; // blocked this long, a traffic car drives through what blocks it for GHOST_S
 /**
@@ -601,6 +606,9 @@ export class Fleet {
           dz = player.z - c.z,
           fw = dx * fx + dz * fz;
         if (fw > 0 && fw < LOOK_PLAYER_M && Math.abs(-dx * fz + dz * fx) < LOOK_PLAYER_SIDE_M) blocked = true;
+        // at its driver's door, on its left: (fz, -fx)
+        else if (c.v < DOOR_STOP_MS && Math.hypot(dx - fz * DOOR_SIDE_M, dz + fx * DOOR_SIDE_M) < DOOR_PLAYER_M)
+          blocked = true;
       }
     }
     c.blocked = blocked ? c.blocked + dt : 0;

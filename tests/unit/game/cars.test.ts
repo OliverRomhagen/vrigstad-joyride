@@ -761,6 +761,49 @@ describe('traffic', () => {
   });
 });
 
+describe('traffic and you at its door (#1763)', () => {
+  // a traffic car standing 400 m along the main road, heading north, and you `side` metres to its left (its driver's side)
+  const standing = (side: number) => {
+    const { cars, player } = fleet();
+    const c = Object.assign(car('volvo', 0, 500, 0, CarMode.AI), {
+      ri: 0,
+      a: 0,
+      dir: 1,
+      t: 400,
+      first: true,
+    }) as TrafficCar;
+    cars.add(c);
+    cars.updateTraffic(c, 0); // the first frame puts it in its lane
+    player.x = c.x - Math.cos(c.h) * side;
+    player.z = c.z - Math.sin(c.h) * side;
+    return { cars, c, player };
+  };
+
+  it('waits for you at its driver’s door, so you can take it', () => {
+    const { cars, c } = standing(1.5);
+    for (let t = 0; t < 2; t += DT) cars.updateTraffic(c, DT);
+    expect(c.v).toBe(0);
+  });
+
+  it('pulls away from you a few metres off its side', () => {
+    const { cars, c } = standing(5);
+    for (let t = 0; t < 2; t += DT) cars.updateTraffic(c, DT);
+    expect(c.v).toBeGreaterThan(0);
+  });
+
+  it('drives on past you when it is already faster than 6 m/s', () => {
+    const { cars, c, player } = standing(50);
+    for (let t = 0; t < 3; t += DT) cars.updateTraffic(c, DT); // up to speed
+    expect(c.v).toBeGreaterThan(6);
+    // you step up to its door as it passes
+    player.x = c.x - Math.cos(c.h) * 1.5;
+    player.z = c.z - Math.sin(c.h) * 1.5;
+    const v = c.v;
+    cars.updateTraffic(c, DT);
+    expect(c.v).toBeGreaterThanOrEqual(v);
+  });
+});
+
 describe('parkCars', () => {
   it('parks cars along the kerb of streets, at least 7 m apart', () => {
     const { cars } = fleet({ r: [STREET] });
