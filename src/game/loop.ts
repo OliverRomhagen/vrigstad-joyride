@@ -15,6 +15,9 @@ import {
   type CarHold,
   carry,
   carTopAt,
+  type FootInput,
+  type FootMoves,
+  HOP,
   holdCar,
   hop,
   OUT_OF_REACH_M,
@@ -25,6 +28,7 @@ import {
   standOn,
   WALL_R_M,
   walk,
+  wayOf,
 } from './player';
 import type { Wanted } from './police';
 import type { CameraRig } from './render/camera-rig';
@@ -74,6 +78,7 @@ export interface GameLoopDeps {
   collide(o: Point, r: number): unknown;
   collideOnFoot(p: PlayerState, r: number): unknown; // collide, but walls whose roof is under your feet you pass over (#1526)
   roofs: RoofsToStandOn;
+  readonly footMoves: FootMoves | null; // a character's own moves on foot (?lab=conny, ?lab=lillebror); null for the box person's
   groundAt(x: number, z: number): number;
   drive: Fleet['drive'];
   spaceBrakes: Fleet['spaceBrakes']; // whether Space brakes the car you drive, or slides or hops a bike
@@ -138,6 +143,15 @@ export class GameLoop {
   private stood: Car | null = null; // the car you stood on last step
   private readonly hold: CarHold<Car> = { car: null, x: 0, z: 0, h: 0 }; // the car you were on last step, standing or not, and where it was
   private left: Car | null = null; // the car you last stepped off: you don't climb back onto it before you've landed
+  private readonly footInput: FootInput = {
+    jump: false,
+    jumpHeld: false,
+    run: false,
+    push: 0,
+    standing: true,
+    wading: false,
+    way: null,
+  }; // what a character's moves read, rewritten each step
   private fromRoof = false; // whether you last stood on a roof (#1526): in the air after it, you catch no roof's edge until you land
   private readonly clock = new FixedStep();
   private readonly smoothing = new Smoothing();
@@ -388,6 +402,18 @@ export class GameLoop {
       this.wetNow = false;
     } else {
       carry(player, this.hold); // the car you're on moved since last step, and turned (#451)
+      const moves = g.footMoves,
+        input = this.footInput,
+        live = !places.inside && game.titleCardT <= 0 && !g.posing,
+        wet = player.floor === 0 && g.inWater(player.x, player.z); // on a car's roof in the lake, you're dry
+      input.jump = jump && live;
+      input.jumpHeld = !!keys.brake && live;
+      input.run = !!keys.run || joy.on;
+      input.push = Math.min(1, Math.hypot(mx, my));
+      input.standing = player.y === player.floor && player.vy <= 0; // on your floor as the step starts: a roof's pitch carries you up and down
+      input.wading = input.standing && wet;
+      const still = game.titleCardT > 0 || !!places.inside || g.posing;
+      input.way = still ? null : wayOf(mx, my, view.camYaw);
       walk(
         player,
         dt,
@@ -395,20 +421,24 @@ export class GameLoop {
         my,
         view.camYaw,
         {
-          run: !!keys.run || joy.on,
-          wet: player.floor === 0 && g.inWater(player.x, player.z), // on a car's roof in the lake, you're dry
-          still: game.titleCardT > 0 || !!places.inside || g.posing,
+          run: input.run,
+          pace: moves?.pace ? moves.pace(player, dt, input) : 1, // a character's burst of speed takes its Jump press
+          wet,
+          still,
         },
         g.bounds,
       );
       g.collideOnFoot(player, WALL_R_M);
       let on: Car | null = null; // the car you stand on, or pull yourself up onto: it neither pushes you off nor runs you over
       let isOnRoof = false; // whether your floor this step is a roof
-      const wasOnFloor = player.y === player.floor && player.vy <= 0; // on your floor as the step starts: a roof's pitch carries you up and down
+      // a character's moves before the floor (a boost, a slam), so the floor takes them in; in the air over water a boost
+      // still goes, and only take-off waits for dry ground, below
+      const wasOnFloor = input.standing,
+        how = moves ? moves.hop(player, dt, input) : HOP;
       if (places.inside) player.floor = 0;
       else {
-        on = standOn(player, cars, dt, this.left, this.stood);
-        const roof = roofFloor(player, g.roofs, dt, wasOnFloor, !this.fromRoof);
+        on = standOn(player, cars, dt, this.left, this.stood, how.grabsEdges);
+        const roof = roofFloor(player, g.roofs, dt, wasOnFloor, !this.fromRoof && how.grabsEdges);
         if (roof > player.floor) {
           player.floor = roof;
           on = null; // up on a roof above the car, it no longer carries you
@@ -443,7 +473,7 @@ export class GameLoop {
         }
       const wetNow = player.floor === 0 && g.inWater(player.x, player.z); // after this step's move: take-off and wading depth follow where the player stands now
       this.wetNow = wetNow;
-      hop(player, dt, jump && !wetNow && !places.inside && game.titleCardT <= 0); // on foot, Space and the touch Brake button jump
+      hop(player, dt, input.jump && !wetNow, how); // on foot, Space and the touch Brake button jump, unless a move took the press
       const standing = player.y === player.floor;
       if (standing) {
         this.fromRoof = isOnRoof;
@@ -501,13 +531,15 @@ export class GameLoop {
         e = player.emote,
         air = player.y > player.floor,
         pose = e ? g.pose.emote(e.id, e.t) : g.pose.walk(player.phase, air),
-        lift = y + pose.lift,
-        m = player.mesh;
-      m.blob.position.y = 0.06 - lift; // the blob shadow stays flat on the ground
+        m = player.mesh,
+        size = m.scale.y, // a character drawn smaller than the box person (?lab=lillebror) sits and bobs to scale
+        poseLift = pose.lift * size,
+        lift = y + poseLift;
+      m.blob.position.y = (0.06 - lift) / size; // the blob shadow stays flat on the ground: in the model's own units
       m.blob.rotation.x = -pose.lean;
       const standY = g.groundAt(at.x, at.z) - (this.wetNow ? 0.95 : 0) + y; // where your feet are drawn, before the pose
-      this.groundY = standY - y + (e ? Math.min(0, pose.lift) : 0); // a sit takes the eye down with you; a bob or a dance doesn't
-      m.position.set(at.x, standY + pose.lift, at.z);
+      this.groundY = standY - y + (e ? Math.min(0, poseLift) : 0); // a sit takes the eye down with you; a bob or a dance doesn't
+      m.position.set(at.x, standY + poseLift, at.z);
       m.rotation.set(pose.lean, -at.h + pose.twist, 0, 'YXZ'); // heading last, so the lean is forward whichever way you face
       focus.floor = player.floor;
       focus.y = y;

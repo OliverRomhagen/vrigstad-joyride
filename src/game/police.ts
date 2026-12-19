@@ -96,6 +96,8 @@ export class Wanted {
   hideLeft = 0; // time left lying low in a safehouse before the police give up (s)
   private readonly leaving: { car: PoliceCar; left: number }[] = []; // police that gave up and are driving away; `left` is the time before they're removed anyway (s)
   private readonly out = { thr: 0, steer: 0, reversing: false }; // steering()'s result, reused so a frame allocates nothing
+  private readonly decoy = { x: 0, z: 0 }; // what the police chase while fooled (fool), in place of you
+  private decoyS = 0; // time left that they chase it (s)
   private readonly g: WantedDeps;
 
   constructor(g: WantedDeps) {
@@ -156,7 +158,24 @@ export class Wanted {
     }
   }
 
+  /**
+   * For `seconds`, the police chase what stands at `at` (an afterimage of you, #1542), as they would you standing still,
+   * instead of you. How near you they are still decides whether you get away or get caught.
+   */
+  fool(at: Point, seconds: number) {
+    if (this.stars <= 0) return; // nobody to fool: no old decoy waiting for the next star
+    this.decoy.x = at.x;
+    this.decoy.z = at.z;
+    this.decoyS = seconds;
+  }
+
+  /** Ends a fooling early: what the police chased can be seen through now (you vanished, then got into a car). */
+  unfool() {
+    this.decoyS = 0;
+  }
+
   private resetStars() {
+    this.decoyS = 0;
     this.stars = 0;
     this.evade = 0;
     this.bust = 0;
@@ -239,12 +258,16 @@ export class Wanted {
       bustMd = 1e9;
     // how lit you stand: the same for every car, so asked once a step
     const light = this.g.sight?.lightAt(target.x, target.z) ?? 0;
+    const fooled = this.decoyS > 0;
+    this.decoyS = Math.max(0, this.decoyS - dt);
     for (const p of this.police) {
-      const aim = this.aim(p, dt, target, speed, light),
-        d = this.chase(p, dt, target, speed, onFoot, aim);
+      // where it believes you are; fooled by a decoy, it steers for that instead, but brakes for you as ever, its eyes
+      // keep working, and you're as far from it as you really are
+      const seen = this.aim(p, dt, target, speed, light),
+        d = this.chase(p, dt, target, speed, onFoot, fooled ? this.decoy : seen);
       if (outOfChase(p)) continue;
       md = Math.min(md, d);
-      if (aim === target) bustMd = Math.min(bustMd, d);
+      if (seen === target) bustMd = Math.min(bustMd, d);
     }
     if (md > EVADE_DIST_M) {
       this.evade += dt;
@@ -339,8 +362,8 @@ export class Wanted {
 
   /**
    * Drives one police car towards the target, moving at `tv` (m/s), or towards `aim` (where it believes you are: your
-   * last known position), which it treats as someone standing still on foot, while still braking for the target; returns
-   * its distance from the target (m).
+   * last known position, or a decoy), which it treats as someone standing still on foot, while still braking for the
+   * target; returns its distance from the target (m).
    */
   private chase(c: PoliceCar, dt: number, T: Point, tv: number, onFoot: boolean, aim: Point = T) {
     const d = Math.hypot(T.x - c.x, T.z - c.z),
@@ -362,7 +385,8 @@ export class Wanted {
     let throttle = thr,
       brake = false;
     if (!reversing) {
-      // for you, and, fooled (aiming where it believes you are), for that spot as for someone standing still on foot
+      // for you, and, fooled (aiming where it believes you are, or at a decoy), for that spot as for someone standing
+      // still on foot
       const stop = this.stopping(c, d, tv, onFoot) ?? (fooled ? this.stopping(c, ad, 0, true) : null);
       if (stop !== null) {
         brake = stop;
