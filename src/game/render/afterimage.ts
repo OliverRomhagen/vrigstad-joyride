@@ -1,20 +1,24 @@
 // EPA-lillebror's afterimage (#1542, ?lab=lillebror): where a burst of his sneakers starts, a see-through neon copy of
 // him stays behind, caught mid-stride, and fades. The police chase it for as long as it lasts (Wanted.fool). One copy of
-// the player's model, made the first time and posed again for each burst. With less motion asked for, it fades the same:
-// it never moves.
+// the player's model, made the first time and posed again for each burst. With less motion asked for, it only fades:
+// it never moves, and doesn't flicker.
 import * as THREE from 'three';
 import { col } from '#world/three-legacy';
 import { INK_FLAG } from './ink-flag';
 import { NEON } from './sneaker-tracks';
 
 const OPACITY = 0.45; // see-through: a trick of the light, not a second boy
-const FLICKER_S = 0.12; // in its last half it flickers out on this beat, as an afterimage does
+// in its last half it flickers out on this beat, as an afterimage does: each off and on beat this long, so it flashes
+// under three times a second (ACCESSIBILITY.md)
+const FLICKER_S = 0.17;
 
 /** What the afterimage copies and draws into. */
 export interface AfterimageDeps {
   scene: THREE.Scene;
   /** the player's model, copied pose and all */
   source: THREE.Object3D;
+  /** the player asked for less motion: it fades without flickering */
+  calmMotion: { readonly matches: boolean };
 }
 
 /** The parts of a person that pose: the model, its body, and its legs and arms (render/models.ts's Person). */
@@ -69,7 +73,7 @@ export class Afterimage {
     if (!ghost || this.leftS <= 0) return;
     this.leftS -= dt;
     const t = 1 - this.leftS / this.lastsS,
-      off = t > 0.5 && Math.floor(this.leftS / FLICKER_S) % 2 === 0;
+      off = t > 0.5 && !this.g.calmMotion.matches && Math.floor(this.leftS / FLICKER_S) % 2 === 0;
     ghost.visible = this.leftS > 0 && !off; // hidden, not drawn clear, on the flicker's off beats
     this.material.opacity = OPACITY * (1 - t * t);
   }
