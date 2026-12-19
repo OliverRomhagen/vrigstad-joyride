@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HOP, type HopStep, hop, type PlayerState } from '#game/player';
 import { registerCharacterTunables } from '#game/sim/character-tunables';
-import { CONNY, type ConnyState, canSlam, newConny, type Slam, stepConny } from '#game/sim/conny';
+import { CONNY, type ConnyState, canSlam, newConny, type Slam, settleConny, stepConny } from '#game/sim/conny';
 import { Tunables } from '#game/sim/tunables';
 
 const DT = 1 / 60;
@@ -99,6 +99,37 @@ describe("Conny's moves (#1527)", () => {
       });
     expect(slams).toEqual([{ x: 0, z: 0, r: CONNY.SLAM_R_M }]);
     expect(s.slamming).toBe(false);
+  });
+
+  it('neither boosts nor hovers on the way down in a slam', () => {
+    const s = newConny(),
+      p: PlayerState = { ...onGround(), y: 5, vy: -14 },
+      how: HopStep = { ...HOP };
+    s.slamming = true;
+    stepConny(s, p, DT, { jump: true, jumpHeld: true, standing: false }, how, { x: 0, z: 0, r: 0 });
+    expect(p.vy).toBe(-14);
+    expect(s.hovering).toBe(false);
+    expect(s.boosts).toBe(0);
+    expect(s.gas).toBe(1);
+    expect(how.grabsEdges).toBe(false);
+  });
+
+  it('neither boosts nor hovers, nor spends gas, while he pulls himself up onto an edge', () => {
+    const s = newConny(),
+      p: PlayerState = { ...onGround(), y: 1, floor: 1.5, vy: 0 }, // under the edge he climbs
+      how: HopStep = { ...HOP };
+    stepConny(s, p, DT, { jump: true, jumpHeld: true, standing: false }, how, { x: 0, z: 0, r: 0 });
+    expect(p.vy).toBe(0);
+    expect(s.hovering).toBe(false);
+    expect(s.boosts).toBe(0);
+    expect(s.gas).toBe(1);
+  });
+
+  it('calls off a slam, a queued one and a hover when he is put somewhere else', () => {
+    const s = newConny();
+    s.slamming = s.slamQ = s.hovering = true;
+    settleConny(s);
+    expect(s).toMatchObject({ slamming: false, slamQ: false, hovering: false });
   });
 
   it('puts every number in the registry within its range', () => {

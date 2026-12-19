@@ -437,7 +437,7 @@ export class GameLoop {
         how = moves ? moves.hop(player, dt, input) : HOP;
       if (places.inside) player.floor = 0;
       else {
-        on = standOn(player, cars, dt, this.left, this.stood);
+        on = standOn(player, cars, dt, this.left, this.stood, how.grabsEdges);
         const roof = roofFloor(player, g.roofs, dt, wasOnFloor, !this.fromRoof && how.grabsEdges);
         if (roof > player.floor) {
           player.floor = roof;
