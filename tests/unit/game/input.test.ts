@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Input, type InputDeps, MouseButton } from '#game/input';
+import { Input, type InputDeps, MAP_KEY, MouseButton } from '#game/input';
 
 // Node has EventTarget and Event, so the input gets real listeners on stub elements; each stub carries only what the input touches.
 type Stub = EventTarget & {
@@ -122,7 +122,7 @@ describe('Input', () => {
   it('M opens and closes the map, and while it is open the driving keys do nothing (#707)', () => {
     const { i, win, doc, calls, game } = input();
     fire(win, 'keydown', { code: 'KeyW' });
-    fire(win, 'keydown', { code: 'KeyM' });
+    fire(win, 'keydown', { code: MAP_KEY.CODE });
     expect(calls).toEqual(['map']);
     expect(i.keys.up).toBe(false); // held keys are let go as the map opens
     fire(win, 'keydown', { code: 'KeyW' });
@@ -130,8 +130,8 @@ describe('Input', () => {
     // the pointer lock ending while the map is open is not a reason to tell the player to click the game
     fire(doc, 'pointerlockchange');
     expect(calls).not.toContain('lockLost');
-    fire(win, 'keydown', { code: 'KeyM', repeat: true });
-    fire(win, 'keydown', { code: 'KeyM' });
+    fire(win, 'keydown', { code: MAP_KEY.CODE, repeat: true });
+    fire(win, 'keydown', { code: MAP_KEY.CODE });
     expect(calls).toEqual(['map', 'map']);
     expect(game.mapOpen).toBe(false);
     fire(win, 'keydown', { code: 'KeyW' });
@@ -141,18 +141,18 @@ describe('Input', () => {
   it("M doesn't open the map under a window that holds the cursor", () => {
     const { i, win, calls } = input();
     i.holdCursor();
-    fire(win, 'keydown', { code: 'KeyM' });
+    fire(win, 'keydown', { code: MAP_KEY.CODE });
     expect(calls).toEqual([]);
     i.releaseCursor();
-    fire(win, 'keydown', { code: 'KeyM' });
+    fire(win, 'keydown', { code: MAP_KEY.CODE });
     expect(calls).toEqual(['map']);
   });
 
   it('Ctrl+M, Cmd+M and Alt+M leave the map shut (#1162)', () => {
     const { win, calls } = input();
-    for (const mod of ['ctrlKey', 'metaKey', 'altKey']) fire(win, 'keydown', { code: 'KeyM', [mod]: true });
+    for (const mod of ['ctrlKey', 'metaKey', 'altKey']) fire(win, 'keydown', { code: MAP_KEY.CODE, [mod]: true });
     expect(calls).toEqual([]);
-    fire(win, 'keydown', { code: 'KeyM' });
+    fire(win, 'keydown', { code: MAP_KEY.CODE });
     expect(calls).toEqual(['map']);
   });
 
