@@ -4,6 +4,7 @@
   "description": "Renders the teaser trailer, the poster and the release timelapse from the game",
   "scripts": {
     "trailer": "node capture.js && node audio.js && node encode.js",
+    "release-trailer": "CUT=release node capture.js && node audio-release.js && CUT=release node encode.js",
     "poster": "node poster.js",
     "timelapse": "node timelapse.js"
   },
