@@ -5,10 +5,9 @@
 // His body is render/conny-body.ts, which main.ts draws in place of the box person's while the flag is on.
 import { MoveMeter } from './move-meter';
 import { type FootInput, type FootMoves, HOP, type HopStep, type PlayerState } from './player';
-import type { ConnyFx } from './render/conny-fx';
+import { type ConnyFx, WAVE_GAS } from './render/conny-fx';
 import { CONNY, canSlam, newConny, type Slam, settleConny, stepConny } from './sim/conny';
 
-const GAS_FILL = '#7d8a2e'; // his gas's olive
 const SLAM_SHAKE = 10; // as a light knock in a car: about 0.15 m
 const PEOPLE_LOOK_M = 12, // people this near a slam stop and look at him
   PEOPLE_LOOK_S = 2.5; // for this long
@@ -52,7 +51,7 @@ export class ConnyLab {
   private readonly was = { x: 0, z: 0 };
 
   constructor(private readonly g: ConnyLabDeps) {
-    this.meter = new MoveMeter(g.doc, g.hearts, 'Gas', GAS_FILL);
+    this.meter = new MoveMeter(g.doc, g.hearts, 'Gas', WAVE_GAS); // the waves' brighter gas: 3:1 on the meter's plate
   }
 
   /** The loop's footMoves: his hop, with his boost, hover and slam stepped into it. */
