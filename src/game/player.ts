@@ -121,6 +121,15 @@ export function standAt(p: PlayerState, x: number, z: number) {
   p.y = p.vy = p.floor = p.landedMs = 0;
 }
 
+/** The way the move intent `mx` / `my` (right / forward) sends you, relative to the camera's `yaw`, as a heading (rad, 0 is
+ *  north); null when it's too slight to move you. */
+export function wayOf(mx: number, my: number, yaw: number): number | null {
+  if (Math.hypot(mx, my) <= MOVE_MIN) return null;
+  const fx = Math.sin(yaw),
+    fz = -Math.cos(yaw);
+  return Math.atan2(fx * my - fz * mx, -(fz * my + fx * mx));
+}
+
 /** One frame on foot. `mx` / `my` is the move intent (right / forward, -1..1) relative to the camera's `yaw`; `still` while you
  *  can't move (inside a safehouse, under a title card). `bounds` is the world's [x0, z0, x1, z1] (m). */
 export function walk(
@@ -132,18 +141,14 @@ export function walk(
   o: { run: boolean; wet: boolean; still: boolean; pace?: number },
   bounds: WorldBounds,
 ) {
-  const mag = Math.min(1, Math.hypot(mx, my));
-  if (mag > MOVE_MIN && !o.still) {
-    const fx = Math.sin(yaw),
-      fz = -Math.cos(yaw),
-      dx = fx * my - fz * mx,
-      dz = fz * my + fx * mx,
-      L = Math.hypot(dx, dz);
+  const mag = Math.min(1, Math.hypot(mx, my)),
+    way = o.still ? null : wayOf(mx, my, yaw);
+  if (way !== null) {
     const sp = (o.wet ? WADE_MS : (o.run ? RUN_MS : WALK_MS) * (o.pace ?? 1)) * mag; // wading, no pace hurries you
-    p.x += (dx / L) * sp * dt;
-    p.z += (dz / L) * sp * dt;
+    p.x += Math.sin(way) * sp * dt;
+    p.z -= Math.cos(way) * sp * dt;
     clampInside(bounds, p, EDGE_M);
-    p.h += wrap(Math.atan2(dx, -dz) - p.h) * Math.min(1, dt * TURN_K);
+    p.h += wrap(way - p.h) * Math.min(1, dt * TURN_K);
     p.speed = sp;
     p.phase += sp * dt * STRIDE_K;
   } else {
@@ -182,6 +187,8 @@ export interface FootInput {
   standing: boolean;
   /** standing in water, where no pace hurries you */
   wading: boolean;
+  /** the way the walk moves you this step (rad, 0 is north), which your heading turns after; null when you don't move */
+  way: number | null;
 }
 
 /**

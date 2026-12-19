@@ -28,6 +28,7 @@ import {
   standOn,
   WALL_R_M,
   walk,
+  wayOf,
 } from './player';
 import type { Wanted } from './police';
 import type { CameraRig } from './render/camera-rig';
@@ -149,6 +150,7 @@ export class GameLoop {
     push: 0,
     standing: true,
     wading: false,
+    way: null,
   }; // what a character's moves read, rewritten each step
   private fromRoof = false; // whether you last stood on a roof (#1526): in the air after it, you catch no roof's edge until you land
   private readonly clock = new FixedStep();
@@ -410,6 +412,8 @@ export class GameLoop {
       input.push = Math.min(1, Math.hypot(mx, my));
       input.standing = player.y === player.floor && player.vy <= 0; // on your floor as the step starts: a roof's pitch carries you up and down
       input.wading = input.standing && wet;
+      const still = game.titleCardT > 0 || !!places.inside || g.posing;
+      input.way = still ? null : wayOf(mx, my, view.camYaw);
       walk(
         player,
         dt,
@@ -420,7 +424,7 @@ export class GameLoop {
           run: input.run,
           pace: moves?.pace ? moves.pace(player, dt, input) : 1, // a character's burst of speed takes its Jump press
           wet,
-          still: game.titleCardT > 0 || !!places.inside || g.posing,
+          still,
         },
         g.bounds,
       );

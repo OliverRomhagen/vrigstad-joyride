@@ -67,19 +67,22 @@ export const newLillebror = (): LillebrorState => ({
 /**
  * A burst meeting a wall, standing, after the walk: whether he runs up it, as the speed up (m/s) that takes him
  * WALL_RUN_M up under `gravityMs2`, or 0. `edgeAboveM` is how high its roof's edge is above his feet, `feetM` how high
- * his feet are above the ground, and `facing` the cosine of the angle between his way and straight at the wall. The
- * burst stops while he runs up, and picks up again past the top.
+ * his feet are above the ground, `way` the way he moves this step (rad, 0 is north; null standing still), and `into`
+ * the way into the wall. His way, not where his model faces, which turns after it: a burst that swerves into a wall at
+ * the last moment runs up it. The burst stops while he runs up, and picks up again past the top.
  */
 export function wallRun(
   s: LillebrorState,
   edgeAboveM: number,
   feetM: number,
-  facing: number,
+  way: number | null,
+  into: { readonly nx: number; readonly nz: number },
   gravityMs2: number,
 ): number {
   const c = LILLEBROR;
   const bursting = s.burstS > 0 || s.sinceBurstS <= c.WALL_RUN_LATE_S;
-  if (!bursting || s.wall !== WallRun.NONE || facing < c.WALL_RUN_FACING || edgeAboveM < c.WALL_RUN_MIN_M) return 0;
+  if (!bursting || s.wall !== WallRun.NONE || way === null || edgeAboveM < c.WALL_RUN_MIN_M) return 0;
+  if (Math.sin(way) * into.nx - Math.cos(way) * into.nz < c.WALL_RUN_FACING) return 0; // the cosine to straight at it
   s.wall = WallRun.UP;
   s.wallEdgeM = feetM + edgeAboveM;
   s.wallKeepS = Math.max(s.burstS, c.WALL_PAST_S);
