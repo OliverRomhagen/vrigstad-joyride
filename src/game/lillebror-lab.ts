@@ -29,6 +29,8 @@ const OFF_WALL_M = 0.08;
 
 /** What lillebror's lab reads and calls. */
 export interface LillebrorLabDeps {
+  /** whether he's in a car or a house, where his sneakers aren't stepped and their meter would stand still */
+  readonly busy: boolean;
   doc: Document;
   /** the hearts: his meter goes under them */
   hearts: HTMLElement;
@@ -103,7 +105,7 @@ export class LillebrorLab {
       step = ((1 - KID_SCALE) * dt) / SIZE_EASE_S;
     this.sizeNow = this.sizeNow < want ? Math.min(want, this.sizeNow + step) : Math.max(want, this.sizeNow - step);
     this.g.size(this.sizeNow);
-    this.meter.show(this.state.charges / LILLEBROR.CHARGES);
+    this.meter.show(this.state.charges / LILLEBROR.CHARGES, this.g.busy);
   }
 
   /** For the test hook: his charges, whether he's bursting, and how many bursts. */
