@@ -1,10 +1,18 @@
 // The shooting range's first timed program (#545, with ?lab=pickadoll): a shooting-gallery round. A count of three, then
-// 45 s in which the boards light up one or two at a time, each for a few seconds, in a fixed order, so the best score can
-// be learned; a shot on a lit board scores by how far it stands, and puts it out. Pure: no three.js, no DOM. The page
-// wiring is ../shooting-gallery.ts, the lit boards are drawn by ../render/shooting-range.ts.
+// 45 s of free fire: a shot on any standing board scores by the ring it meets times how far it was fired from, and knocks
+// the board down until it stands again. Meanwhile the boards light up one or two at a time, each for a few seconds, in a
+// fixed order, so the best score can be learned; a hit on a lit one scores double, and puts it out. Pure: no three.js, no
+// DOM. The page wiring is ../shooting-gallery.ts, the lit boards are drawn by ../render/shooting-range.ts.
 import { makeRnd, type Rnd } from '#world/random';
 import { RecordOrder, type RecordsStore } from '../records-store';
-import { FIRING_LINE_HALF_M, MOVING_TARGETS, RANGE_X, RANGE_Z, TARGET_DISTANCES_M } from './shooting-range';
+import {
+  FIRING_LINE_HALF_M,
+  MOVING_TARGETS,
+  RANGE_X,
+  RANGE_Z,
+  RING_SHARES,
+  TARGET_DISTANCES_M,
+} from './shooting-range';
 
 /** the count before the round, one word a second; the last one starts it */
 export const COUNT_WORDS = ['Tre…', 'Två…', 'Ett…', 'Eld!'] as const;
@@ -30,17 +38,24 @@ const FIRST_LIT_S = 1,
 const JITTER_S = 0.8;
 /** the seed of program 1's order: the same every round, so a best score can be learned */
 export const PROGRAM_1_SEED = 545;
-/** where the best score of program 1 is kept (RecordsStore) */
-export const PROGRAM_1_RECORD = 'range.program-1';
+/**
+ * where the best score of program 1 is kept (RecordsStore). Not `range.program-1`, its first id: that one held scores
+ * from when only a lit board scored, 1 to 3 points a hit, which a round now passes in a few shots, so its best would
+ * crown the first round under these rules. Nor `range.program-2`, which is for the range's second program
+ */
+export const PROGRAM_1_RECORD = 'range.program-1-v2';
 
-/** a standing board this far away or nearer scores the near points, and the mid points up to MID_MAX_M (m) */
-const NEAR_MAX_M = 25,
-  MID_MAX_M = 50;
-/** what a hit on a lit board scores: near (10–25 m), mid (35–50 m), far (75–100 m), and any moving target */
-const NEAR_POINTS = 1,
-  MID_POINTS = 2,
-  FAR_POINTS = 3,
-  MOVER_POINTS = 3;
+/** what a shot scores by the ring it meets, outermost first as RING_SHARES: the outer black, the white, the inner black, the red */
+const RING_POINTS = [2, 3, 5, 10] as const;
+/** and outside the rings: anywhere else on the board, or on its post */
+const OFF_RINGS_POINTS = 1;
+/**
+ * the range multiplier steps up by one at each of these distances from the shooter to where the shot met (m): ×1 under
+ * 20 m, ×2 to 40, ×3 to 60, ×4 to 85 and ×5 beyond, so the 100 m board is worth five of a 10 m one
+ */
+const RANGE_STEPS_M = [20, 40, 60, 85] as const;
+/** a hit on a lit board scores this many times as much */
+const LIT_TIMES = 2;
 
 /**
  * The round is void if you go further than this from the painted firing line (m): the pavilion, 7 m past its west end,
@@ -52,9 +67,13 @@ export const GALLERY_SPOT = { x: RANGE_X - FIRING_LINE_HALF_M - 1, z: RANGE_Z - 
 /** how close to GALLERY_SPOT the E prompt offers a round (m) */
 export const GALLERY_REACH_M = 2.5;
 
-/** under this share of the most a round can score, the line is a poor one; from GOOD_FROM_SHARE, a good one */
-const POOR_BELOW_SHARE = 0.35,
-  GOOD_FROM_SHARE = 0.65;
+/**
+ * under this score a round's line is a poor one; from GOOD_FROM, a good one. A decent shooter hits a board about every
+ * 2.5 s, 18 in a round, at about 3 for the ring times 2 for the range, about 6 a hit: some 100 a round, more with the lit
+ * boards' double. Poor is well short of that, good well past it: the far boards' rings, or most of the lit ones
+ */
+const POOR_BELOW = 60,
+  GOOD_FROM = 150;
 
 /** How a round went, for the line at its end. */
 export const GalleryVerdict = { POOR: 'poor', DECENT: 'decent', GOOD: 'good', RECORD: 'record' } as const;
@@ -82,32 +101,36 @@ export const VOID_LINE = '”Hallå! Man går inte från skjutvallen mitt i seri
 /** added to the end of a round when the browser won't keep the best */
 const NOT_KEPT_LINE = "This browser won't keep your best past this visit.";
 
-/** A board of the range: how far it stands, and whether it moves. */
-export interface GalleryBoard {
-  distanceM: number;
-  moves: boolean;
+/**
+ * How many boards the range has: the standing ones, then the moving ones, numbered in the order the Rapier world makes
+ * their props (rapier-lab.ts)
+ */
+export const BOARD_COUNT = TARGET_DISTANCES_M.length + MOVING_TARGETS.length;
+
+/**
+ * What the ring a shot met scores, from where it met the board: `dxM` across and `dyM` up from the rings' middle, in the
+ * board's own frame, on a board `boardM` square that the rings are scaled to (m). The rings are squares, so it is the
+ * larger of the two that counts.
+ */
+export function ringPoints(dxM: number, dyM: number, boardM: number): number {
+  const offM = Math.max(Math.abs(dxM), Math.abs(dyM));
+  let points = OFF_RINGS_POINTS;
+  for (let n = 0; n < RING_SHARES.length; n++) if (offM <= (RING_SHARES[n] * boardM) / 2) points = RING_POINTS[n];
+  return points;
 }
 
-/** The boards, standing then moving, in the order the Rapier world makes their props (rapier-lab.ts). */
-export function galleryBoards(): GalleryBoard[] {
-  return [
-    ...TARGET_DISTANCES_M.map(distanceM => ({ distanceM, moves: false })),
-    ...MOVING_TARGETS.map(m => ({ distanceM: m.distanceM, moves: true })),
-  ];
+/** How many times a hit counts for the distance it was fired from (m): RANGE_STEPS_M. */
+export function rangeMultiplier(distanceM: number): number {
+  let times = 1;
+  for (const stepM of RANGE_STEPS_M) if (distanceM >= stepM) times++;
+  return times;
 }
 
-/** What a hit on a lit board scores. */
-export function pointsFor(b: GalleryBoard): number {
-  if (b.moves) return MOVER_POINTS;
-  return b.distanceM <= NEAR_MAX_M ? NEAR_POINTS : b.distanceM <= MID_MAX_M ? MID_POINTS : FAR_POINTS;
-}
-
-/** One board lit for a while: from `fromS` to `toS` after Eld! (s), worth `points`. */
+/** One board lit for a while: from `fromS` to `toS` after Eld! (s). */
 export interface Lighting {
   board: number;
   fromS: number;
   toS: number;
-  points: number;
 }
 
 /**
@@ -116,9 +139,8 @@ export interface Lighting {
  */
 export function gallerySequence(seed: number): Lighting[] {
   const rnd = makeRnd(seed),
-    boards = galleryBoards(),
-    deck = boards.map((_b, k) => k);
-  while (deck.length < LIGHTINGS) deck.push(Math.floor(rnd() * boards.length));
+    deck = Array.from({ length: BOARD_COUNT }, (_b, k) => k);
+  while (deck.length < LIGHTINGS) deck.push(Math.floor(rnd() * BOARD_COUNT));
   for (let i = deck.length - 1; i > 0; i--) {
     const j = Math.floor(rnd() * (i + 1));
     [deck[i], deck[j]] = [deck[j], deck[i]];
@@ -126,7 +148,7 @@ export function gallerySequence(seed: number): Lighting[] {
   const endS = ROUND_S - LAST_OUT_S,
     spacingS = (endS - FIRST_LIT_S - LIT_MAX_S - JITTER_S) / (LIGHTINGS - 1),
     out: Lighting[] = [],
-    litUntilByBoard = boards.map(() => -Infinity);
+    litUntilByBoard: number[] = new Array(BOARD_COUNT).fill(-Infinity);
   for (let i = 0; i < LIGHTINGS; i++) {
     let fromS = Math.max(FIRST_LIT_S, FIRST_LIT_S + i * spacingS + (rnd() * 2 - 1) * JITTER_S);
     const litS = LIT_MIN_S + rnd() * (LIT_MAX_S - LIT_MIN_S);
@@ -137,14 +159,9 @@ export function gallerySequence(seed: number): Lighting[] {
     fromS = Math.max(fromS, litUntilByBoard[board]); // none was free: it lights again once it is out
     const toS = Math.min(endS, fromS + litS);
     litUntilByBoard[board] = toS;
-    out.push({ board, fromS, toS, points: pointsFor(boards[board]) });
+    out.push({ board, fromS, toS });
   }
   return out;
-}
-
-/** The most a round of `lightings` can score: every board hit while it's lit. */
-export function maxScore(lightings: readonly Lighting[]): number {
-  return lightings.reduce((sum, l) => sum + l.points, 0);
 }
 
 /** Where a round is. */
@@ -209,24 +226,27 @@ export function isLit(r: GalleryRound, board: number): boolean {
   return litLighting(r, board) >= 0;
 }
 
-/** A shot met `board`: a lit one scores and goes out. What it scored, 0 for a board that wasn't lit. */
-export function hitBoard(r: GalleryRound, board: number): number {
+/**
+ * A shot met standing `board` while the round's time runs: it scores `ringPoints` (ringPoints) times the range
+ * multiplier for `distanceM`, the distance it was fired from (m), and twice that if the board is lit, which puts it out.
+ * What it scored, 0 outside the shooting. Whether the board was standing is the caller's to know.
+ */
+export function hitBoard(r: GalleryRound, board: number, ringPoints: number, distanceM: number): number {
+  if (r.phase !== GalleryPhase.SHOOTING) return 0;
+  let points = ringPoints * rangeMultiplier(distanceM);
   const i = litLighting(r, board);
-  if (i < 0) return 0;
-  r.hitByLighting[i] = true;
-  r.score += r.lightings[i].points;
-  return r.lightings[i].points;
+  if (i >= 0) {
+    r.hitByLighting[i] = true;
+    points *= LIT_TIMES;
+  }
+  r.score += points;
+  return points;
 }
 
-/** How a round of `score` went, out of the `max` it could have scored. */
-export function verdictOf(score: number, max: number, isRecord: boolean): GalleryVerdict {
+/** How a round of `score` went. */
+export function verdictOf(score: number, isRecord: boolean): GalleryVerdict {
   if (isRecord && score > 0) return GalleryVerdict.RECORD;
-  const share = max > 0 ? score / max : 0;
-  return share < POOR_BELOW_SHARE
-    ? GalleryVerdict.POOR
-    : share < GOOD_FROM_SHARE
-      ? GalleryVerdict.DECENT
-      : GalleryVerdict.GOOD;
+  return score < POOR_BELOW ? GalleryVerdict.POOR : score < GOOD_FROM ? GalleryVerdict.DECENT : GalleryVerdict.GOOD;
 }
 
 /** What a finished round leaves: the end toast's text, and whether it was a new best. */
@@ -241,7 +261,7 @@ export interface GalleryResult {
  */
 export function finishRound(r: GalleryRound, records: Pick<RecordsStore, 'offer'>, rnd: Rnd): GalleryResult {
   const outcome = records.offer(PROGRAM_1_RECORD, r.score, RecordOrder.HIGHER),
-    verdict = verdictOf(r.score, maxScore(r.lightings), outcome.isRecord),
+    verdict = verdictOf(r.score, outcome.isRecord),
     lines = GALLERY_LINES[verdict],
     line = lines[Math.floor(rnd() * lines.length)];
   const isRecord = verdict === GalleryVerdict.RECORD;

@@ -3,6 +3,7 @@ import type { MacroStorage } from '#game/macros';
 import { RecordsStore } from '#game/records-store';
 import { STEP_S } from '#game/sim/fixed-step';
 import {
+  BOARD_COUNT,
   COUNT_WORDS,
   countBeat,
   finishRound,
@@ -10,22 +11,21 @@ import {
   GalleryPhase,
   type GalleryRound,
   GalleryVerdict,
-  galleryBoards,
   gallerySequence,
   hitBoard,
   isLit,
-  maxScore,
   newRound,
   offRange,
   PROGRAM_1_RECORD,
   PROGRAM_1_SEED,
-  pointsFor,
   ROUND_S,
+  rangeMultiplier,
+  ringPoints,
   stepRound,
   timeLeftS,
   verdictOf,
 } from '#game/sim/shooting-gallery';
-import { PAVILION, TARGET_DISTANCES_M } from '#game/sim/shooting-range';
+import { MOVING_TARGETS, PAVILION, TARGET_DISTANCES_M } from '#game/sim/shooting-range';
 
 const COUNT_S = COUNT_WORDS.length - 1; // a word a second, from Tre to Eld!
 
@@ -51,16 +51,15 @@ describe('the gallery sequence', () => {
   it.each([PROGRAM_1_SEED, 1, 2, 3, 77, 1234])(
     'lights every board, movers included, within the round, never one already lit (seed %i)',
     seed => {
-      const seq = gallerySequence(seed),
-        boards = galleryBoards();
+      const seq = gallerySequence(seed);
+      expect(BOARD_COUNT).toBe(TARGET_DISTANCES_M.length + MOVING_TARGETS.length);
       expect(seq).toHaveLength(14);
-      expect(new Set(seq.map(l => l.board)).size).toBe(boards.length);
+      expect(new Set(seq.map(l => l.board)).size).toBe(BOARD_COUNT);
       for (const l of seq) {
         expect(l.fromS).toBeGreaterThanOrEqual(1);
         expect(l.toS).toBeLessThanOrEqual(ROUND_S - 1);
         expect(l.toS - l.fromS).toBeGreaterThan(0);
         expect(l.toS - l.fromS).toBeLessThanOrEqual(4);
-        expect(l.points).toBe(pointsFor(boards[l.board]));
       }
       for (const [i, a] of seq.entries())
         for (const b of seq.slice(i + 1)) if (a.board === b.board) expect(b.fromS).toBeGreaterThanOrEqual(a.toS);
@@ -72,19 +71,42 @@ describe('the gallery sequence', () => {
     for (const l of seq) expect(l.toS - l.fromS).toBeGreaterThanOrEqual(1.5);
     const overlapping = seq.filter((a, i) => seq.some((b, j) => i !== j && a.fromS < b.toS && b.fromS < a.toS));
     expect(overlapping.length).toBeGreaterThan(0);
-    expect(maxScore(seq)).toBe(seq.reduce((sum, l) => sum + l.points, 0));
   });
 });
 
 describe('points', () => {
-  it('scores by how far a standing board is, and 3 for any moving one', () => {
-    const at = (distanceM: number) => pointsFor({ distanceM, moves: false });
-    expect([10, 15, 25].map(at)).toEqual([1, 1, 1]);
-    expect([35, 50].map(at)).toEqual([2, 2]);
-    expect([75, 100].map(at)).toEqual([3, 3]);
-    expect(pointsFor({ distanceM: 27, moves: true })).toBe(3);
-    // every board of the range is one of those
-    expect(galleryBoards().map(pointsFor)).toEqual([...TARGET_DISTANCES_M.map(at), 3, 3, 3]);
+  it('scores the ring a shot meets on a 1 m board: the red 10, the inner black 5, the white 3, the outer black 2, else 1', () => {
+    // the rings' half-sides on a 1 m board: 0.065 m (red), 0.16, 0.26 and 0.37 (outer black)
+    expect(ringPoints(0, 0, 1)).toBe(10);
+    expect(ringPoints(0.06, -0.06, 1)).toBe(10);
+    expect(ringPoints(0.065, 0, 1)).toBe(10); // on the red's edge
+    expect(ringPoints(0.07, 0, 1)).toBe(5);
+    expect(ringPoints(0, -0.15, 1)).toBe(5);
+    expect(ringPoints(0.2, 0.1, 1)).toBe(3);
+    expect(ringPoints(-0.3, 0.3, 1)).toBe(2);
+    expect(ringPoints(0.45, 0, 1)).toBe(1); // on the board, outside the rings
+    expect(ringPoints(0, -1.2, 1)).toBe(1); // the post
+  });
+
+  it('counts the rings as squares: the farther of across and up decides', () => {
+    expect(ringPoints(0.06, 0.06, 1)).toBe(10); // a corner of the red, 8.5 cm from the middle
+    expect(ringPoints(0.06, 0.2, 1)).toBe(3);
+  });
+
+  it('scales the rings with their board', () => {
+    expect(ringPoints(0.1, 0, 2)).toBe(10); // the red is 0.26 m on a 2 m board
+    expect(ringPoints(0.1, 0, 0.84)).toBe(5); // and 0.11 m on the moose's
+    expect(ringPoints(0.05, 0, 0.84)).toBe(10);
+  });
+
+  it('multiplies by the range: ×1 under 20 m, ×2 to 40, ×3 to 60, ×4 to 85, ×5 beyond', () => {
+    expect([0, 10, 19.9].map(rangeMultiplier)).toEqual([1, 1, 1]);
+    expect([20, 25, 39.9].map(rangeMultiplier)).toEqual([2, 2, 2]);
+    expect([40, 50, 59.9].map(rangeMultiplier)).toEqual([3, 3, 3]);
+    expect([60, 80, 84.9].map(rangeMultiplier)).toEqual([4, 4, 4]);
+    expect([85, 100, 140].map(rangeMultiplier)).toEqual([5, 5, 5]);
+    // from the firing line, each standing board's
+    expect(TARGET_DISTANCES_M.map(rangeMultiplier)).toEqual([2, 3, 1, 4, 2, 5, 1]);
   });
 });
 
@@ -101,29 +123,36 @@ describe('a round', () => {
     expect(r.phase).toBe(GalleryPhase.SHOOTING);
   });
 
-  it('lights a board only in its window, and a hit on it scores once and puts it out', () => {
+  it('scores a hit on any board while the time runs: the ring times the range', () => {
     const r = newRound(gallerySequence(PROGRAM_1_SEED)),
       [first] = r.lightings;
     runTo(r, COUNT_S + first.fromS - 0.1);
-    expect(isLit(r, first.board)).toBe(false);
-    expect(hitBoard(r, first.board)).toBe(0); // not lit yet: nothing
-    runTo(r, COUNT_S + first.fromS + 0.1);
-    expect(isLit(r, first.board)).toBe(true);
-    expect(hitBoard(r, first.board)).toBe(first.points);
-    expect(r.score).toBe(first.points);
-    expect(isLit(r, first.board)).toBe(false);
-    expect(hitBoard(r, first.board)).toBe(0); // out once hit
-    expect(r.score).toBe(first.points);
+    const dark = first.board;
+    expect(isLit(r, dark)).toBe(false);
+    expect(hitBoard(r, dark, 10, 100)).toBe(50); // the red at 100 m
+    expect(hitBoard(r, dark, 3, 25)).toBe(6); // the white at 25 m
+    expect(hitBoard(r, dark, 1, 10)).toBe(1); // the edge at 10 m
+    expect(r.score).toBe(57);
   });
 
-  it('scores nothing for a board that is not lit, and no board is lit during the count', () => {
+  it('doubles a hit on a lit board, only in its window, and puts it out', () => {
     const r = newRound(gallerySequence(PROGRAM_1_SEED)),
       [first] = r.lightings;
-    runTo(r, 1);
-    for (let k = 0; k < galleryBoards().length; k++) expect(isLit(r, k)).toBe(false);
     runTo(r, COUNT_S + first.fromS + 0.1);
-    const dark = galleryBoards().findIndex((_b, k) => !isLit(r, k));
-    expect(hitBoard(r, dark)).toBe(0);
+    expect(isLit(r, first.board)).toBe(true);
+    expect(hitBoard(r, first.board, 5, 50)).toBe(30); // the inner black, ×3 for 50 m, ×2 lit
+    expect(isLit(r, first.board)).toBe(false);
+    expect(hitBoard(r, first.board, 5, 50)).toBe(15); // out once hit: the plain points
+    expect(r.score).toBe(45);
+  });
+
+  it('scores nothing during the count or once the time has run out, and lights no board in the count', () => {
+    const r = newRound(gallerySequence(PROGRAM_1_SEED));
+    runTo(r, 1);
+    for (let k = 0; k < BOARD_COUNT; k++) expect(isLit(r, k)).toBe(false);
+    expect(hitBoard(r, 0, 10, 100)).toBe(0);
+    runTo(r, COUNT_S + ROUND_S + 0.1);
+    expect(hitBoard(r, 0, 10, 100)).toBe(0);
     expect(r.score).toBe(0);
   });
 
@@ -155,15 +184,17 @@ describe('the range area', () => {
 });
 
 describe('the end of a round', () => {
-  it('says how it went by its share of the most it could score, a record above all', () => {
-    expect(verdictOf(5, 30, false)).toBe(GalleryVerdict.POOR);
-    expect(verdictOf(15, 30, false)).toBe(GalleryVerdict.DECENT);
-    expect(verdictOf(25, 30, false)).toBe(GalleryVerdict.GOOD);
-    expect(verdictOf(5, 30, true)).toBe(GalleryVerdict.RECORD);
-    expect(verdictOf(0, 30, true)).toBe(GalleryVerdict.POOR); // a first round of nothing is no record to cheer
+  it('says how it went by its score: poor under 60, good from 150, a record above all', () => {
+    expect(verdictOf(59, false)).toBe(GalleryVerdict.POOR);
+    expect(verdictOf(60, false)).toBe(GalleryVerdict.DECENT);
+    expect(verdictOf(149, false)).toBe(GalleryVerdict.DECENT);
+    expect(verdictOf(150, false)).toBe(GalleryVerdict.GOOD);
+    expect(verdictOf(5, true)).toBe(GalleryVerdict.RECORD);
+    expect(verdictOf(0, true)).toBe(GalleryVerdict.POOR); // a first round of nothing is no record to cheer
   });
 
   it('offers the score as program 1’s record, higher is better, and shows the best', () => {
+    expect(PROGRAM_1_RECORD).toBe('range.program-1-v2'); // not the id that held the old rules' scores
     const records = new RecordsStore(() => memory()),
       seq = gallerySequence(PROGRAM_1_SEED),
       round = (score: number) => ({ ...newRound(seq), score });

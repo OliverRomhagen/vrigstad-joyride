@@ -1,12 +1,14 @@
 // A round at the shooting range (#545, ?lab=pickadoll): the `gallery` command, which E at the firing line runs too,
-// the round's plate under the stars, the count and the end in the toast, a "+N" over a board you hit, and the boards
-// lit gold. The rules are in ./sim/shooting-gallery.ts; the range is drawn in ./render/shooting-range.ts. Page code: it
+// the round's plate under the stars, the count and the end in the toast, a "+N" over a board you hit, where on the board
+// it met and from how far, and the boards lit gold. The rules are in ./sim/shooting-gallery.ts; the range is drawn in ./render/shooting-range.ts. Page code: it
 // writes the HUD.
 import * as THREE from 'three';
 import type { Rnd } from '#world/random';
 import { type Commands, refuse } from './commands';
 import type { RecordsStore } from './records-store';
+import type { PhysicsWorld, PropPose } from './sim/physics-world';
 import {
+  BOARD_COUNT,
   COUNT_WORDS,
   countBeat,
   finishRound,
@@ -14,7 +16,6 @@ import {
   GALLERY_SPOT,
   GalleryPhase,
   type GalleryRound,
-  galleryBoards,
   gallerySequence,
   HURRY_S,
   hitBoard,
@@ -23,10 +24,12 @@ import {
   offRange,
   PROGRAM_1_RECORD,
   PROGRAM_1_SEED,
+  ringPoints,
   stepRound,
   timeLeftS,
   VOID_LINE,
 } from './sim/shooting-gallery';
+import { ringsOf } from './sim/shooting-range';
 import { RANGE_STING, type RangeSting } from './sim/sounds/music';
 import type { GameState } from './state';
 
@@ -48,10 +51,14 @@ const VOID_TOAST_S = 3.5;
 const PLUS_MS = 900;
 
 const _v = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _pose: PropPose = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
 
 /** The range as the Rapier world built it: null until it has. */
 export interface GalleryRange {
   boardOf(prop: number): number;
+  /** where each board's body is, and whether it is down; null once the world has failed */
+  readonly world: Pick<PhysicsWorld, 'isLoose' | 'propPose'> | null;
   lightBoard(k: number, on: boolean): void;
   wipeBoards(): void;
 }
@@ -93,7 +100,7 @@ export class ShootingGallery {
   private readonly g: ShootingGalleryDeps;
   private round: GalleryRound | null = null;
   private isWaiting = false; // `gallery` ran before Rapier had built the range: the round starts once it has
-  private readonly litByBoard = galleryBoards().map(() => false);
+  private readonly litByBoard: boolean[] = new Array(BOARD_COUNT).fill(false);
   private shownBeat = -1;
   private shownTime = '';
   private shownScore = -1;
@@ -212,14 +219,24 @@ export class ShootingGallery {
   }
 
   /**
-   * A shot met the range target that is prop `prop`, at (x, y, z): a lit board scores, rings, and its points pop off it.
-   * Whether it scored, so the shot knocks the board down whatever the weapon (it stands again by itself).
+   * A shot met the range target that is prop `prop`, at (x, y, z): a standing board scores by the ring it met and how far
+   * from you, twice if lit, rings, and its points pop off it. Whether it scored, so the shot knocks the board down
+   * whatever the weapon (it stands again by itself, and scores nothing until it has).
    */
   hit(prop: number, x: number, y: number, z: number): boolean {
     const r = this.round,
-      board = r ? (this.g.range()?.boardOf(prop) ?? -1) : -1;
-    if (!r || board < 0) return false;
-    const points = hitBoard(r, board);
+      range = r ? this.g.range() : null,
+      world = range?.world,
+      board = range ? range.boardOf(prop) : -1;
+    if (!r || !world || board < 0 || world.isLoose(prop)) return false;
+    // where the shot met the board in the board's own frame, about its body's middle as the rings are placed: the moose
+    // turns about at the ends of its run, and its rings turn with it
+    const p = world.propPose(prop, _pose),
+      rings = ringsOf(board);
+    _v.set(x - p.x, y - p.y, z - p.z).applyQuaternion(_q.set(p.qx, p.qy, p.qz, p.qw).invert());
+    const { player } = this.g,
+      ring = ringPoints(_v.x - rings.xM, _v.y - rings.yM, rings.sizeM),
+      points = hitBoard(r, board, ring, Math.hypot(x - player.x, z - player.z)); // from where you stand as it lands
     if (!points) return false;
     this.float('+' + points, x, y, z);
     this.g.chime();
