@@ -34,7 +34,7 @@ import '../fonts/barlow';
 import type { RapierDrive } from './rapier-drive';
 import { tugCar } from './sim/hook';
 import { loadRapier, type RapierLabState, startRapierLab } from './rapier-lab';
-import { grainAsLab, LabFlags, withParam } from '#lab/flags';
+import { grainAsLab, LabFlags, type LabId, withLabFlag, withParam } from '#lab/flags';
 import { refuseSavesFromLinks, registerUrlCommand } from './url-commands';
 import { registerLabCommands } from '#lab/lab-commands';
 import { registerSettingsCommands } from './settings-commands';
@@ -112,6 +112,7 @@ import PlayIcon from '@lucide/svelte/icons/play';
 import SettingsIcon from '@lucide/svelte/icons/settings';
 import CircleQuestionMark from '@lucide/svelte/icons/circle-question-mark';
 import Info from '@lucide/svelte/icons/info';
+import FlaskConical from '@lucide/svelte/icons/flask-conical';
 import { Settings, SETTINGS } from './settings.svelte';
 import { Mixer } from './audio/mixer.svelte';
 import { DoorSound } from './audio/door-sound';
@@ -137,6 +138,7 @@ import { PIECE, PIECES, RANGE_HURRY_BPM } from './sim/sounds/music';
 import InventoryButton from './ui/InventoryButton.svelte';
 import InventoryScreenView from './ui/InventoryScreen.svelte';
 import SettingsPanel from './ui/SettingsPanel.svelte';
+import LabPanel from './ui/LabPanel.svelte';
 import TunePanel from './ui/TunePanel.svelte';
 import AboutPanel from './ui/AboutPanel.svelte';
 import PlayPanel from './ui/PlayPanel.svelte';
@@ -933,6 +935,9 @@ pause.addTab({ id: MenuTab.PLAY, title: 'Play', icon: PlayIcon,
   mount: el => { mount(PlayPanel, { target: el, props: { tabs: pause.tabs, counts: playCounts,
     backToTorget: () => { pause.resume(); actions.backToTorget(); } } }); } });
 pause.addTab({ id: MenuTab.SETTINGS, title: 'Settings', icon: SettingsIcon, mount: el => { mount(SettingsPanel, { target: el, props: { settings, reload: () => location.reload() } }); } });
+// Lab: every experiment with a switch (#1678); a switch loads the page again with ?at=, as the console's `lab on` does
+pause.addTab({ id: MenuTab.LAB, title: 'Lab', icon: FlaskConical, mount: el => { mount(LabPanel, { target: el, props: { lab,
+  switchTo: (id: LabId, on: boolean) => { location.search = withParam(withLabFlag(location.search, id, on), 'at', atParam(spotNow())); } } }); } });
 // Help: the intro card's controls, the one list of them; #1472 reads them from the input in use and links to the wiki
 pause.addTab({ id: MenuTab.HELP, title: 'Help', icon: CircleQuestionMark, mount: el => { el.append($('card').querySelector('dl')!.cloneNode(true)); } });
 // About: what it is drawn with and the build, then the intro card's credits and map attribution

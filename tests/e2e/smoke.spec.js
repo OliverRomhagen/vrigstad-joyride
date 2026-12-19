@@ -651,6 +651,30 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  // A test of its own: the switch loads the page a second time (AGENTS.md, Tests)
+  test('?menu=lab opens the Lab tab, and its switch loads the page again with the experiment on (#1678)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the menu, the address and the hook
+    const errors = watchErrors(page);
+    await page.goto('/play/?menu=lab&outlines=off');
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).menuTab).toBe('lab');
+    const hello = page.getByRole('switch', { name: 'Hello lab' });
+    await expect(hello).not.toBeChecked();
+    await hello.check();
+    // every other parameter stays, and ?at= starts you where you stood
+    await page.waitForURL(url => url.searchParams.get('lab') === 'hello');
+    const search = new URL(page.url()).searchParams;
+    expect(search.get('menu')).toBe('lab');
+    expect(search.get('outlines')).toBe('off');
+    expect(search.get('at')).toMatch(/^-?[\d.]+,-?[\d.]+,/);
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).labs).toEqual(['hello']);
+    await expect(page.getByRole('switch', { name: 'Hello lab' })).toBeChecked();
+    expect(errors).toEqual([]);
+  });
+
   test('weapons given in the console fire a shot that lands, switch weapon and ammo, and aim through a scope', async ({
     page,
   }) => {
