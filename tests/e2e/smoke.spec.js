@@ -1105,6 +1105,8 @@ test.describe('game (index.html)', () => {
     await expect.poll(async () => (await state(page)).kioskKeeper?.drawn).toBe(true);
     expect((await state(page)).kioskKeeper.shutterDown).toBe(1);
     expect((await state(page)).kioskKeeper.look).toBeNull();
+    // E knocks only once the prompt offers it: pressed before, it would do nothing and the poll below would time out
+    await expect.poll(async () => page.locator('#prompt').textContent()).toBe('EKnock');
     await page.keyboard.press('KeyE');
     // she comes and the hatch starts up: waiting for it to be all the way up (3.4 s of game time) takes over a minute
     // in software WebGL, where game time runs slow; the unit tests (kiosk-back-hatch.test.ts) cover the rest
