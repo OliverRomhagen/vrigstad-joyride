@@ -5,6 +5,7 @@
 // Nothing here lights the cars or the houses: no lights in the scene, no shader cost.
 import * as THREE from 'three';
 import type { StreetLamps } from '#game/street-lamps';
+import { lampPoolAcrossM } from '#world/furniture/placement';
 import { col } from '#world/three-legacy';
 import { glowDot } from './car-glow';
 
@@ -279,8 +280,7 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
     sample = new Float32Array(fine * fine),
     height = new Float32Array(perPool); // one pool's ground under each point, before POOL_LIFT_M
   emitters.forEach((e, i) => {
-    // the cone's footprint on the ground, no wider than the lamp reaches
-    const across = Math.min(2 * Math.tan((e.coneDeg * Math.PI) / 360) * e.y, e.rangeM),
+    const across = lampPoolAcrossM(e), // the cone's footprint on the ground
       half = across / 2,
       step = across / (fine - 1);
     for (let a = 0; a < fine; a++)

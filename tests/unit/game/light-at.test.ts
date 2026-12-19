@@ -35,6 +35,14 @@ describe('lightAt (#1723)', () => {
     expect(lightAt(b.x + 1, b.z, 1, lamps)).toBeCloseTo(0.81, 5); // 1 m out: (1 − 1/10)²
   });
 
+  it('lights only as far as half the pool drawn under a lamp, when its pool is given', () => {
+    const short = { ...healthy('short', 0, 0), poolAcrossM: 14 }, // a short residential lamp's pool: 7 m out
+      lamps = new StreetLamps([short]);
+    for (let t = 0; t <= 12; t += 0.5) lamps.step(1, t);
+    expect(lamps.lampLightAt(short.x + 3.5, short.z)).toBeCloseTo(0.25, 5); // halfway out: (1 − 3.5/7)²
+    expect(lamps.lampLightAt(short.x + 7, short.z)).toBe(0); // where the drawn pool ends, so does the light
+  });
+
   it('falls to nothing at a lamp’s reach', () => {
     const lamps = litLamps(),
       c = spots[2];

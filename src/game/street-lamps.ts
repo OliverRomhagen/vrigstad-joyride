@@ -45,7 +45,10 @@ export interface LampLight {
 }
 
 // How far a lamp's light reaches, for the rules (lightAt in light-at.ts). First guesses, for systems-designer to tune.
-/** a lamp lights the ground out to this far from under its head (m), falling off as the square of what is left of it */
+/**
+ * a lamp lights the ground out to half its drawn pool's width from under its head (m), falling off as the square of what
+ * is left of it; this far for a lamp whose pool isn't given
+ */
 export const LAMP_REACH_M = 10;
 /** the lamps are filed in square cells this wide (m), so a query looks only at the cells within reach of it */
 const LAMP_CELL_M = 50;
@@ -106,6 +109,8 @@ export interface LampSpot {
   readonly id: string;
   readonly x: number;
   readonly z: number;
+  /** how wide the pool of light drawn under it is (m): the rules light out to half of it */
+  readonly poolAcrossM?: number;
 }
 
 /**
@@ -136,6 +141,9 @@ export class StreetLamps {
   /** where each lamp's head is (m) */
   private readonly xByLamp: Float32Array;
   private readonly zByLamp: Float32Array;
+  /** how far each lamp lights the ground (m), and the furthest of them, which decides the cells a query looks at */
+  private readonly reachByLamp: Float32Array;
+  private readonly reachM: number;
   /** the cells' grid: its north-west corner (m) and how many cells across (x) and down (z) */
   private readonly cellX0: number;
   private readonly cellZ0: number;
@@ -157,6 +165,8 @@ export class StreetLamps {
     this.lampById = new Map(spots.map((s, i) => [s.id, i]));
     this.xByLamp = Float32Array.from(spots, s => s.x);
     this.zByLamp = Float32Array.from(spots, s => s.z);
+    this.reachByLamp = Float32Array.from(spots, s => (s.poolAcrossM === undefined ? LAMP_REACH_M : s.poolAcrossM / 2));
+    this.reachM = this.reachByLamp.reduce((most, r) => Math.max(most, r), 0);
     let x0 = Infinity,
       z0 = Infinity,
       x1 = -Infinity,
@@ -187,14 +197,15 @@ export class StreetLamps {
 
   /**
    * How lit the ground at (x, z) (m) is by the lamps, after the last step: 0 out of reach of any lit lamp … 1 right under
-   * a fully lit one. The brightest lamp counts, each falling off as (1 − d / LAMP_REACH_M)².
+   * a fully lit one. The brightest lamp counts, each falling off as (1 − d / its reach)².
    */
   lampLightAt(x: number, z: number) {
     if (!this.lit) return 0;
-    const c0 = Math.max(0, Math.floor((x - LAMP_REACH_M - this.cellX0) / LAMP_CELL_M)),
-      c1 = Math.min(this.cols - 1, Math.floor((x + LAMP_REACH_M - this.cellX0) / LAMP_CELL_M)),
-      r0 = Math.max(0, Math.floor((z - LAMP_REACH_M - this.cellZ0) / LAMP_CELL_M)),
-      r1 = Math.min(this.rows - 1, Math.floor((z + LAMP_REACH_M - this.cellZ0) / LAMP_CELL_M));
+    const reach = this.reachM,
+      c0 = Math.max(0, Math.floor((x - reach - this.cellX0) / LAMP_CELL_M)),
+      c1 = Math.min(this.cols - 1, Math.floor((x + reach - this.cellX0) / LAMP_CELL_M)),
+      r0 = Math.max(0, Math.floor((z - reach - this.cellZ0) / LAMP_CELL_M)),
+      r1 = Math.min(this.rows - 1, Math.floor((z + reach - this.cellZ0) / LAMP_CELL_M));
     let best = 0;
     for (let r = r0; r <= r1; r++)
       for (let c = c0; c <= c1; c++) {
@@ -203,7 +214,7 @@ export class StreetLamps {
           const i = this.lampsByCell[k],
             on = this.onByLamp[i];
           if (on <= best) continue;
-          const left = 1 - Math.hypot(x - this.xByLamp[i], z - this.zByLamp[i]) / LAMP_REACH_M;
+          const left = 1 - Math.hypot(x - this.xByLamp[i], z - this.zByLamp[i]) / this.reachByLamp[i];
           if (left > 0) best = Math.max(best, on * left * left);
         }
       }
