@@ -108,7 +108,6 @@ export interface GameLoopDeps {
   updateBanknotes(dt: number): void; // from låt det regna and a big trisslott win
   updateConfetti(dt: number): void; // from a trisslott win
   updateRagdolls(dt: number): void; // the ragdolls, which have their own fixed step, ?lab=pickadoll's weapons, and ?lab=multiplayer's other players, placed every frame
-  updateDrivers(T: Point, dt: number): void;
   // after every car has moved this frame; steppedS is the time this frame's steps covered, 0 when none ran: the suspension
   // reads the cars' speed and turn, which change only on a step, so it moves with the steps rather than in bursts
   updateBodies(T: Point, steppedS: number): void;
@@ -548,7 +547,6 @@ export class GameLoop {
         g.barMat.color.copy(g.barColours[this.blink ? 1 : 0]);
       }
     }
-    g.updateDrivers(T, dt);
     g.updateBodies(T, steppedS);
     this.lap(PerfSection.CAR_MESHES);
     for (const { update, section } of this.frameUpdates) {
