@@ -29,7 +29,14 @@ describe('ShutterSound', () => {
   it('is quiet on its first reading, where the page opens on the kiosk as it is, and while the shutter stands still', () => {
     expect(idsFor([1, 1, 1])).toEqual([]);
     expect(idsFor([0, 0, 0])).toEqual([]);
-    expect(idsFor([0.4, 0.5])).toEqual([]); // first read mid-roll: it never left rest
+  });
+
+  it('sounds a roll it first reads part-way through once the shutter moves, while no more than half of it is done', () => {
+    expect(idsFor([0.2, 0.2, 0.3])).toEqual(['kiosk-shutter-down']); // waits while the shutter stands still
+    expect(idsFor([0.8, 0.7])).toEqual(['kiosk-shutter-up']);
+    expect(idsFor([0.6, 0.7])).toEqual([]); // over half rolled down: the sound would run on too long
+    expect(idsFor([0.4, 0.3])).toEqual([]); // over half rolled up
+    expect(idsFor([0.2, 0.3, 1, 0.9])).toEqual(['kiosk-shutter-down', 'kiosk-shutter-up']); // then rolls sound as before
   });
 
   it('sounds at the hatch, 2 m above the ground', () => {
