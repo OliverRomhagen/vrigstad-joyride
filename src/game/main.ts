@@ -128,7 +128,7 @@ import PlayPanel from './ui/PlayPanel.svelte';
 import { PlayCounts } from './menu-tabs.svelte';
 import { KioskCatMenus } from './kiosk-cat-menus';
 import { Pets } from './pets';
-import { Commands } from './commands';
+import { Commands, refuse } from './commands';
 import { CashRain } from './cash-rain';
 import { Confetti } from './confetti';
 import { consoleOwnsKey, DevConsole } from './devconsole';
@@ -148,7 +148,7 @@ import { YardDog } from './yard-dog';
 import { YardDogMesh } from './render/yard-dog-mesh';
 import { SkrotenMeshes } from './render/skroten';
 import { PriceTags } from './render/price-tags';
-import { KIOSK, type Place, Places, SAFEHOUSES } from './places';
+import { GO_REFUSAL, KIOSK, type Place, Places, SAFEHOUSES } from './places';
 import { flipLimiter } from './sim/upgrades';
 import { RendererKind } from './sim/renderer-kind';
 import { CAT_SCRATCH_HP, canHurt, CRASH_MIN_MS, crackLevel, LOW_HP, hurt, newHealth, registerCarDamageCommand, registerHealthCommands } from './health';
@@ -820,7 +820,9 @@ function spotNow(): Viewpoint { const o = game.inCar && game.pcar ? game.pcar : 
 places.registerCommands(commands, (x, z, name, h) => { leaveHouse(); const c = game.inCar ? game.pcar : null;
   if (c) { c.x = x; c.z = z; if (h !== undefined) c.h = h; c.v = c.slip = c.drift = c.boost = 0; c.air = c.vy = c.airT = 0; c.vh = c.h; placeCar(meshed(c)); } else { standAt(player, x, z); player.speed = 0; } return 'You are at ' + name + '.'; },   // on the ground there, not as high as the roof you left (#1526)
   { ...(yard.workshop ? { verkstan: { x: yard.workshop.bay.x, z: yard.workshop.bay.z, name: "Plåt-Pelle's lift", h: Math.atan2(yard.workshop.bay.inX, -yard.workshop.bay.inZ) } } : {}),   // go verkstan: onto the lift, nose in from the door, so the body fits between the posts
-    ...(hagaStart ? { hagabanan: { ...hagaStart, name: "Hagabanan's start gate" } } : {}) });   // go hagabanan: just past the gate, facing down the start straight
+    ...(hagaStart ? { hagabanan: { ...hagaStart, name: "Hagabanan's start gate" } } : {}),   // go hagabanan: just past the gate, facing down the start straight
+    traffic: () => { if (game.inCar) return refuse(GO_REFUSAL.IN_CAR, 'Get out of the car first.'); const at = fleet.stopNearestTraffic(player);   // go traffic: on foot at a traffic car's driver's door, where it waits for you to take it (#1763)
+      return at ? { ...at, name: "a traffic car's door" } : refuse(GO_REFUSAL.NO_TRAFFIC, 'No traffic to go to.'); } });
 // ?cmd=go torget;time dusk runs those console lines once, at Start, in dev mode only (#360, docs/console.md step 7), with
 // source `url`, so a hook can refuse a line from a link. Taken out of the address first, so `url` and `lab on`, which load
 // the page again with its parameters, don't run them a second time

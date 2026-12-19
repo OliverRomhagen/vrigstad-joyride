@@ -122,6 +122,7 @@ const LOOK_PLAYER_M = 9,
 const DOOR_PLAYER_M = 2.5,
   DOOR_STOP_MS = 6,
   DOOR_SIDE_M = 1; // the driver's door: this far to the car's left of its middle (m)
+const DOOR_STAND_M = 1.8; // `go traffic` stands you this far to a traffic car's left of its middle (m): at its door, clear of its body
 const STUCK_S = 6,
   GHOST_S = 3; // blocked this long, a traffic car drives through what blocks it for GHOST_S
 /**
@@ -575,6 +576,26 @@ export class Fleet {
       const type = rnd() < 0.5 ? 'volvo' : rnd() < 0.7 ? 'saab' : 'epa';
       return Object.assign(this.g.addCar(type, p[0], p[1], 0, CarMode.AI), { ri, a, dir, t: 0, first: true });
     }
+  }
+  /**
+   * For `go traffic` (dev): stops the traffic car nearest `p` where it is, and gives the spot by its driver's door, where
+   * it waits for you (#1763); null with no traffic, or only wrecks.
+   */
+  stopNearestTraffic(p: Point): Point | null {
+    let best: Car | null = null,
+      bd = Infinity;
+    for (const c of this.cars) {
+      if (c.mode !== CarMode.AI || wrecked(c)) continue;
+      const d = Math.hypot(c.x - p.x, c.z - p.z);
+      if (d < bd) {
+        bd = d;
+        best = c;
+      }
+    }
+    if (!best) return null;
+    best.v = 0;
+    // its left: (-cos h, -sin h)
+    return { x: best.x - Math.cos(best.h) * DOOR_STAND_M, z: best.z - Math.sin(best.h) * DOOR_STAND_M };
   }
   updateTraffic(c: TrafficCar, dt: number) {
     const {

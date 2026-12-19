@@ -791,6 +791,23 @@ describe('traffic and you at its door (#1763)', () => {
     expect(c.v).toBeGreaterThan(0);
   });
 
+  it('stops for go traffic, which stands you at its driver’s door, and waits there for you', () => {
+    const { cars, c, player } = standing(50);
+    for (let t = 0; t < 3; t += DT) cars.updateTraffic(c, DT); // up to speed
+    const at = cars.stopNearestTraffic(player)!;
+    expect(c.v).toBe(0);
+    expect(Math.hypot(at.x - (c.x - Math.cos(c.h) * 1.8), at.z - (c.z - Math.sin(c.h) * 1.8))).toBeLessThan(1e-9);
+    player.x = at.x;
+    player.z = at.z;
+    for (let t = 0; t < 2; t += DT) cars.updateTraffic(c, DT);
+    expect(c.v).toBe(0);
+  });
+
+  it('has nowhere to send go traffic without traffic', () => {
+    const { cars, player } = fleet();
+    expect(cars.stopNearestTraffic(player)).toBeNull();
+  });
+
   it('drives on past you when it is already faster than 6 m/s', () => {
     const { cars, c, player } = standing(50);
     for (let t = 0; t < 3; t += DT) cars.updateTraffic(c, DT); // up to speed
