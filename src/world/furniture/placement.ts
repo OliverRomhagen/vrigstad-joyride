@@ -177,6 +177,13 @@ export function previewFurniture(
 }
 
 /**
+ * How wide the pool of light under a lamp is (m): its cone's footprint on the ground from `y` m up, no wider than it
+ * reaches. The pool drawn (render/street-lights.ts) and what the rules call lit (street-lamps.ts) both take it from here.
+ */
+export function lampPoolAcrossM(e: { readonly coneDeg: number; readonly y: number; readonly rangeM: number }) {
+  return Math.min(2 * Math.tan((e.coneDeg * Math.PI) / 360) * e.y, e.rangeM);
+}
+/**
  * Where each lamp's light comes from, in world space, for the day and night cycle (#99); y is above the ground at the
  * pole's foot (footX, footZ), which is the ground the lamp stands on, not the ground under the head.
  */
@@ -199,6 +206,7 @@ export function lampEmitters(placements: readonly FurniturePlacement[]) {
         direction: e.direction,
         coneDeg: e.coneDeg,
         rangeM: e.rangeM,
+        poolAcrossM: lampPoolAcrossM({ coneDeg: e.coneDeg, y: oy, rangeM: e.rangeM }),
       };
     });
 }

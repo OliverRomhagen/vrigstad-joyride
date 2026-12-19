@@ -8,6 +8,9 @@ export interface WaypointSpot {
   z: number;
 }
 
+/** How near the player must get for the waypoint to count as reached (m): a car's width of a road, a few steps on foot. */
+export const ARRIVE_M = 12;
+
 /** Where the waypoint is, or none. The map and the HUD share one of these. */
 export class Waypoint {
   private spot: WaypointSpot | null = null;
@@ -36,6 +39,14 @@ export class Waypoint {
   clear(): void {
     this.spot = null;
     this.changes++;
+  }
+
+  /** Clears the spot when (x, z) is within `ARRIVE_M` of it, and says so. Respawning or being caught leaves it set, so the way back is still shown. */
+  arrive(x: number, z: number): boolean {
+    const s = this.spot;
+    if (!s || Math.hypot(x - s.x, z - s.z) > ARRIVE_M) return false;
+    this.clear();
+    return true;
   }
 }
 

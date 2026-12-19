@@ -7,6 +7,8 @@ import { carDoor, engineOff, engineStart } from './car-doors';
 import { type EngineVoice, engine } from './engine';
 import { IMPACT, IMPACTS, type ImpactMember } from './impacts';
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
+import { kioskHatchUp, kioskKnock } from './kiosk-back';
+import { kioskShutterDown, kioskShutterUp } from './kiosk-shutter';
 import { BUS, definePatch, OUT, type Patch, PRIORITY } from './patch';
 import { STEPS, StepGround, stepLand } from './steps';
 import { turboKickBlue, turboKickOrange, turboLevelUpBlue, turboLevelUpOrange } from './turbo';
@@ -331,6 +333,12 @@ export const SOUND = {
   STEP_LAND: 'step-land',
   /** the weapons lab's: guns, throws, landings and hit marks (weapons.ts) */
   ...WEAPON_SOUND,
+  /** the kiosk's roller shutter rolled down at closing, and up into its box (kiosk-shutter.ts) */
+  KIOSK_SHUTTER_DOWN: 'kiosk-shutter-down',
+  KIOSK_SHUTTER_UP: 'kiosk-shutter-up',
+  /** your knuckles on the kiosk's back wall on her night side, and its small hatch sliding up (kiosk-back.ts) */
+  KIOSK_KNOCK: 'kiosk-knock',
+  KIOSK_HATCH_UP: 'kiosk-hatch-up',
 } as const;
 /** A sound's id, as people type it. */
 export type SoundId = (typeof SOUND)[keyof typeof SOUND];
@@ -407,6 +415,12 @@ export const SOUNDS = {
   [SOUND.STEP_LAND]: stepLand,
   // the weapons lab's, a family each for pops, throws, the minigun, splats and hit marks (weapons.ts)
   ...weaponSounds(),
+  // the kiosk's roller shutter, at its hatch (kiosk-shutter.ts)
+  [SOUND.KIOSK_SHUTTER_DOWN]: kioskShutterDown,
+  [SOUND.KIOSK_SHUTTER_UP]: kioskShutterUp,
+  // round the kiosk's back on her night side (kiosk-back.ts)
+  [SOUND.KIOSK_KNOCK]: kioskKnock,
+  [SOUND.KIOSK_HATCH_UP]: kioskHatchUp,
 } as const satisfies Record<SoundId, Patch>;
 
 /** Each impact's sound. */

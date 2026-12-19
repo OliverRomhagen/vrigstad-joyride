@@ -60,8 +60,10 @@ describe('the weapon sounds', () => {
   });
 
   it('give every weapon but the minigun a sound as it fires: the minigun’s shots are its loop', () => {
+    // Kaparen's two have none yet (#1769)
+    const silent = new Set<WeaponId>([WeaponId.MINIGUN, WeaponId.TYSTA_TORA, WeaponId.ENTRAHAKEN]);
     for (const take of GUN_TAKES) {
-      for (const w of WEAPONS) expect(SHOT_SOUND[take.id][w.id] === null, w.id).toBe(w.id === WeaponId.MINIGUN);
+      for (const w of WEAPONS) expect(SHOT_SOUND[take.id][w.id] === null, w.id).toBe(silent.has(w.id));
       expect(SOUNDS[MINIGUN_SOUND[take.id]].isLoop).toBe(true);
     }
   });

@@ -1466,10 +1466,17 @@ const THROWS = {
   [WeaponId.FOTANGLAR]: WEAPON_SOUND.THROW_FOTANGLAR,
 } as const;
 
+// Kaparen's own (?lab=kaparen): Tysta Tora (#1484) and Entrahaken (#1494) came after these families, and have no sounds yet (#1769)
+const KAPARENS = {
+  [WeaponId.TYSTA_TORA]: null,
+  [WeaponId.ENTRAHAKEN]: null,
+} as const;
+
 /** Each gun's sound as it fires, by take; a throw's whoosh; null for the minigun, whose shots are its loop's rattle. */
 export const SHOT_SOUND: Readonly<Record<GunTake, Readonly<Record<WeaponId, WeaponSoundId | null>>>> = {
   [GunTake.CORK]: {
     ...THROWS,
+    ...KAPARENS,
     [WeaponId.ARTPUFFRA]: WEAPON_SOUND.POP_ARTPUFFRA,
     [WeaponId.PICKADOLL]: WEAPON_SOUND.POP_PICKADOLL,
     [WeaponId.KPISTEN]: WEAPON_SOUND.POP_KPISTEN,
@@ -1481,6 +1488,7 @@ export const SHOT_SOUND: Readonly<Record<GunTake, Readonly<Record<WeaponId, Weap
   },
   [GunTake.REAL]: {
     ...THROWS,
+    ...KAPARENS,
     [WeaponId.ARTPUFFRA]: WEAPON_SOUND.BANG_ARTPUFFRA,
     [WeaponId.PICKADOLL]: WEAPON_SOUND.BANG_PICKADOLL,
     [WeaponId.KPISTEN]: WEAPON_SOUND.BANG_KPISTEN,
@@ -1492,6 +1500,7 @@ export const SHOT_SOUND: Readonly<Record<GunTake, Readonly<Record<WeaponId, Weap
   },
   [GunTake.KLICK]: {
     ...THROWS,
+    ...KAPARENS,
     [WeaponId.ARTPUFFRA]: WEAPON_SOUND.KLICK_ARTPUFFRA,
     [WeaponId.PICKADOLL]: WEAPON_SOUND.KLICK_PICKADOLL,
     [WeaponId.KPISTEN]: WEAPON_SOUND.KLICK_KPISTEN,
@@ -1503,6 +1512,7 @@ export const SHOT_SOUND: Readonly<Record<GunTake, Readonly<Record<WeaponId, Weap
   },
   [GunTake.CAP]: {
     ...THROWS,
+    ...KAPARENS,
     [WeaponId.ARTPUFFRA]: WEAPON_SOUND.CAP_ARTPUFFRA,
     [WeaponId.PICKADOLL]: WEAPON_SOUND.CAP_PICKADOLL,
     [WeaponId.KPISTEN]: WEAPON_SOUND.CAP_KPISTEN,
@@ -1514,6 +1524,7 @@ export const SHOT_SOUND: Readonly<Record<GunTake, Readonly<Record<WeaponId, Weap
   },
   [GunTake.SLANG]: {
     ...THROWS,
+    ...KAPARENS,
     [WeaponId.ARTPUFFRA]: WEAPON_SOUND.SLANG_ARTPUFFRA,
     [WeaponId.PICKADOLL]: WEAPON_SOUND.SLANG_PICKADOLL,
     [WeaponId.KPISTEN]: WEAPON_SOUND.SLANG_KPISTEN,
@@ -1525,6 +1536,7 @@ export const SHOT_SOUND: Readonly<Record<GunTake, Readonly<Record<WeaponId, Weap
   },
   [GunTake.WHOOF]: {
     ...THROWS,
+    ...KAPARENS,
     [WeaponId.ARTPUFFRA]: WEAPON_SOUND.WHOOF_ARTPUFFRA,
     [WeaponId.PICKADOLL]: WEAPON_SOUND.WHOOF_PICKADOLL,
     [WeaponId.KPISTEN]: WEAPON_SOUND.WHOOF_KPISTEN,

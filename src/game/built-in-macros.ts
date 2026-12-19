@@ -42,6 +42,8 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'a round of het potatis at the kiosk, on foot, its fee paid',
     showcase: true,
   },
+  // no mode for the night heist while it's a lab (#1722): a mode's name is for good, and a lab can be dropped. Until it
+  // graduates, its link is ?lab=heist&dev&cmd=time hold;time night;go heist, and the graduation adds the `heist` mode
   // these load the page again, as `url` does, so `url` is their last line: lines after it would not run
   {
     name: 'low-spec',
@@ -53,7 +55,11 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     lines: 'url time=16 cycle=off clouds=clear',
     help: 'steady afternoon light under a clear sky, for review screenshots',
   },
-  { name: 'night-lamps', lines: 'url lights=on', help: 'the car lamps lit as in the dark, at any hour' },
+  {
+    name: 'night-lamps',
+    lines: 'url lights=on',
+    help: 'the car lamps lit as in the dark, at any hour; the street lamps follow the clock (time night)',
+  },
 ];
 
 /** The names `?mode=` takes: the showcase macros. */
