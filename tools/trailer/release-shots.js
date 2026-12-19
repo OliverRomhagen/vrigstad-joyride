@@ -1,3 +1,4 @@
+// fallow-ignore-file duplicate-export -- shots.js and this file are the same shape on purpose: cut.js and encode.js load one or the other and read the same names
 // Shot list for the release trailer of v0.1.0 (CUT=release npm run trailer): what is new since v0.1.0-beta.4, for the release notes
 // and the Discord post. It works as shots.js does: each setup runs in a freshly loaded game page and defines window.__frame(i, n),
 // called before every rendered frame, and frame counts are multiples of 15 so cuts land on the beat (120 BPM at 30 fps).
