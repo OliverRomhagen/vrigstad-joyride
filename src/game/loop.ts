@@ -161,6 +161,7 @@ export class GameLoop {
   private chased = false; // whether the police chased you in the last step: their light bars blink while they do
   private readonly carsToPlace = new Set<Car>(); // the cars a step moved or changed: drawn once, by the frame, not by each step
   private signT = 0;
+  private holdS = 0; // a hit pause (#1491): the picture holds this much longer while the game runs on
   private pruneT = 0;
   private blinkT = 0;
   private laterLines: string[] = [];
@@ -186,6 +187,14 @@ export class GameLoop {
    */
   drawThrough(style: Pick<ToonStyle, 'render'>) {
     this.style = style;
+  }
+
+  /**
+   * A hit pause (#1491): the picture holds for `seconds` while the game's clock, the traffic and the police run on under
+   * it, so nothing stalls and nothing over the network waits. A longer one already holding wins.
+   */
+  holdPicture(seconds: number) {
+    this.holdS = Math.max(this.holdS, seconds);
   }
 
   /**
@@ -577,7 +586,9 @@ export class GameLoop {
     }
     g.drawMini(T);
     this.lap(PerfSection.HUD);
-    this.draw();
+    // the canvas keeps the last picture until the next draw; a paused frame (dt 0) always draws, for the menu
+    if (this.holdS > 0 && dt > 0) this.holdS -= dt;
+    else this.draw();
     this.lap(PerfSection.RENDER);
   }
 

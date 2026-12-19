@@ -41,6 +41,13 @@ export const GUN_FEEL = {
   // a blast this near you shakes the camera, the nearer the harder, as a crash of this much damage would
   BLAST_SHAKE_M: 25,
   BLAST_SHAKE_DMG: 45,
+  // a hit pause (#1491): a hit on a person or a car this heavy holds the picture for a moment, the Knallen's 120 N·s and
+  // up, not the Pickadoll's 40 even on the head. Two frames at 60 a second, and three from an Älgstudsare headshot: one
+  // frame (17 ms) can't be felt, and four reads as a stall
+  HITSTOP_FROM_NS: 90,
+  HITSTOP_S: 2 / 60,
+  HITSTOP_LONG_FROM_NS: 250,
+  HITSTOP_LONG_S: 3 / 60,
 };
 
 /**
@@ -92,6 +99,12 @@ export function puffOf(w: Pick<Weapon, 'shotMassKg' | 'speedMs' | 'pellets' | 't
   if (w.thrown) return 0;
   const push = knockbackOf(w) * w.pellets;
   return Math.min(GUN_FEEL.PUFF_MAX_M, Math.max(GUN_FEEL.PUFF_MIN_M, push * GUN_FEEL.PUFF_M_PER_NS));
+}
+
+/** How long a hit that pushes `pushNs` (a headshot's extra included) holds the picture, s: 0 for none. */
+export function hitStopOf(pushNs: number): number {
+  if (pushNs >= GUN_FEEL.HITSTOP_LONG_FROM_NS) return GUN_FEEL.HITSTOP_LONG_S;
+  return pushNs >= GUN_FEEL.HITSTOP_FROM_NS ? GUN_FEEL.HITSTOP_S : 0;
 }
 
 /** How much a blast `distM` away shakes the camera, as crash damage (CameraRig.shake); 0 out of reach. */
@@ -204,6 +217,34 @@ export function registerGunFeelTunables(t: Tunables): void {
       min: 0,
       max: 150,
       help: 'how hard a blast right beside you shakes the camera, as a crash of this much damage would',
+    },
+    HITSTOP_FROM_NS: {
+      name: 'hitstop-from',
+      unit: 'N·s',
+      min: 0,
+      max: 1000,
+      help: 'a hit on a person or a car pushing this much or more holds the picture for hitstop',
+    },
+    HITSTOP_S: {
+      name: 'hitstop',
+      unit: 's',
+      min: 0,
+      max: 0.3,
+      help: 'how long a heavy hit holds the picture; 0 for none',
+    },
+    HITSTOP_LONG_FROM_NS: {
+      name: 'hitstop-long-from',
+      unit: 'N·s',
+      min: 0,
+      max: 1000,
+      help: 'a hit pushing this much or more holds it for hitstop-long instead',
+    },
+    HITSTOP_LONG_S: {
+      name: 'hitstop-long',
+      unit: 's',
+      min: 0,
+      max: 0.3,
+      help: 'how long the heaviest hits hold the picture',
     },
   });
 }

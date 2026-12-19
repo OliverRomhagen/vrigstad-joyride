@@ -31,7 +31,16 @@ import type { PersonMesh } from './render/pedestrian-meshes';
 import type { ShotFx } from './render/shot-fx';
 import { AMMOS, type Ammo, AmmoId, accepts, ammoFor, EffectKind, effectOf, nextAmmo } from './sim/ammo';
 import { pushBodyOut } from './sim/car-body';
-import { blastShake, GUN_FEEL, kickOf, puffOf, pushViewKick, stepViewKick, type ViewKick } from './sim/gun-feel';
+import {
+  blastShake,
+  GUN_FEEL,
+  hitStopOf,
+  kickOf,
+  puffOf,
+  pushViewKick,
+  stepViewKick,
+  type ViewKick,
+} from './sim/gun-feel';
 import {
   changeTo,
   DEFAULT_SLOTS,
@@ -258,6 +267,7 @@ export interface PickadollDeps {
   toast(msg: string, secs?: number): void;
   hurtPlayer(n: number): void;
   shake(dmg: number): void; // the camera's jolt, as a crash of `dmg` damage gives it: a blast near you
+  holdPicture(seconds: number): void; // a hit pause: the picture holds this long while the game runs on (#1491)
   /** Rapier's world once it has loaded, whose ray casts then find what a shot hits; null without it */
   readonly physics: Pick<PhysicsWorld, 'castSegment' | 'knockProp' | 'isTarget' | 'isLoose'> | null;
   /** the model of the range target that is prop i, which a shot's splat sticks to; null for other props, or without it */
@@ -1340,7 +1350,11 @@ export class Pickadoll {
           hit.dz * knockbackNs,
         );
     } else if (splat) fx.splat(hit, splatM, colour, s.seed);
-    if (person || car) this.mark(isHead);
+    if (person || car) {
+      this.mark(isHead);
+      const holdS = hitStopOf(knockbackNs * (isHead ? HEAD_THROW_K : 1));
+      if (holdS > 0) this.g.holdPicture(holdS);
+    }
     if (!weapon.blastM) return;
     const near = this.g.game.inCar && this.g.game.pcar ? this.g.game.pcar : this.g.player,
       shake = blastShake(Math.hypot(hit.x - near.x, hit.z - near.z));
