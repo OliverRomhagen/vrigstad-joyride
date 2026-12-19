@@ -440,6 +440,15 @@ button:focus-visible {
     border-radius: 0;
     box-shadow: none;
   }
+  /* keep the buttons out of a sideways phone's notch; the insets are 0 elsewhere */
+  .header,
+  .footer {
+    left: max(12px, env(safe-area-inset-left, 0px));
+    right: max(12px, env(safe-area-inset-right, 0px));
+  }
+  .tools {
+    right: max(12px, env(safe-area-inset-right, 0px));
+  }
   .screen {
     border-radius: 0;
   }
