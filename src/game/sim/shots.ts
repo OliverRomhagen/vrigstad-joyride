@@ -209,7 +209,9 @@ export const WEAPONS = [
     id: WeaponId.LUFTGEVAR,
     name: 'Luftgevär',
     ...shotOf({
-      radiusM: 0.51,
+      // 0.51 m kept its old 24 N·s, but read too big for an air rifle in the playtest; 0.35 m halves the blot and
+      // its push follows, to 8 N·s
+      radiusM: 0.35,
       blots: 1,
       fanRad: 0.001,
       speedMs: 204,

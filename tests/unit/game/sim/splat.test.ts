@@ -76,7 +76,7 @@ describe('the weapons, from their splats', () => {
       [WeaponId.MINIGUN, 16],
       [WeaponId.GULDARTPUFFRA, 12],
       [WeaponId.KNALLEN, 120],
-      [WeaponId.LUFTGEVAR, 24],
+      [WeaponId.LUFTGEVAR, 8], // its blot shrank after the playtest, and its push with it
       [WeaponId.ALGSTUDSARE, 200],
     ];
     for (const [id, pushNs] of tuned) expect(knockbackOf(weapon(id)) / pushNs, id).toBeGreaterThan(0.93);
