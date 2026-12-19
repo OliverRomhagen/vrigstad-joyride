@@ -2,7 +2,7 @@
 // Moved from src/game/main.ts (#177); main.ts passes in car spawning, removal and the driving model, the roads, the seeded rolls and what the HUD shows. No three.js or DOM here.
 import { clamp, wrap } from '#world/math';
 import type { RoadNetwork } from '#world/roads';
-import { DRIVING } from './cars';
+import { DRIVING, NO_FLAT } from './cars';
 import { command, int } from './command-args';
 import type { Commands } from './commands';
 import { RUN_OVER_MIN_MS, wrecked } from './health';
@@ -40,8 +40,12 @@ const LEAVE_GONE_M = 260,
 
 type Point = { x: number; z: number };
 /** A police car, as the chase sees it. `rev` > 0 while it backs out, steering `revSteer`; `stuck` is how long it has been stuck (s); `dmg` is its damage (health.ts). */
+/** A police car out of the chase: wrecked, or on a burst tyre, which it pulls over for rather than limp after you. */
+export const outOfChase = (c: PoliceCar) => wrecked(c) || (c.flat !== undefined && c.flat !== NO_FLAT);
+
 export interface PoliceCar extends Point {
   h: number;
+  flat?: number; // a burst tyre (Car.flat): fotanglar or a shot put the car out of the chase
   v: number;
   rev: number;
   stuck: number;
@@ -116,9 +120,9 @@ export class Wanted {
   // fallow-ignore-next-line unused-class-member
   join(c: PoliceCar): boolean {
     if (this.police.includes(c)) return true;
-    if (wrecked(c)) return false;
+    if (outOfChase(c)) return false;
     let live = 0;
-    for (const p of this.police) if (!wrecked(p)) live++;
+    for (const p of this.police) if (!outOfChase(p)) live++;
     if (live >= Math.min(MAX_STARS, this.stars + 1)) return false;
     this.police.push(c);
     return true;
@@ -140,10 +144,10 @@ export class Wanted {
   /** Called when stars come back: working cars that were driving off join the chase again, up to one per star, before update() spawns new ones. */
   private recall() {
     let live = 0;
-    for (const p of this.police) if (!wrecked(p)) live++;
+    for (const p of this.police) if (!outOfChase(p)) live++;
     for (let i = 0; i < this.leaving.length && live < this.stars; ) {
       const car = this.leaving[i].car;
-      if (wrecked(car)) i++;
+      if (outOfChase(car)) i++;
       else {
         this.police.push(car);
         this.leaving.splice(i, 1);
@@ -169,10 +173,10 @@ export class Wanted {
         dz = T.z - c.z,
         far = Math.hypot(dx, dz) > LEAVE_GONE_M;
       l.left -= dt;
-      if (far || (l.left <= 0 && !wrecked(c))) {
+      if (far || (l.left <= 0 && !outOfChase(c))) {
         this.g.removeCar(c);
         this.leaving.splice(i, 1);
-      } else if (wrecked(c)) this.g.drive(c, 0, 0, false, dt);
+      } else if (outOfChase(c)) this.g.drive(c, 0, 0, false, dt);
       else {
         const { thr, steer } = this.steering(c, dt, wrap(Math.atan2(-dx, dz) - c.h), true);
         this.g.drive(c, thr, steer, false, dt);
@@ -187,9 +191,9 @@ export class Wanted {
     this.stars = n;
     this.evade = this.bust = 0;
     this.callIn = true;
-    let live = this.police.filter(p => !wrecked(p)).length;
+    let live = this.police.filter(p => !outOfChase(p)).length;
     for (let i = this.police.length - 1; i >= 0 && live > n; i--) {
-      if (wrecked(this.police[i])) continue;
+      if (outOfChase(this.police[i])) continue;
       this.g.removeCar(this.police[i]);
       this.police.splice(i, 1);
       live--;
@@ -226,7 +230,7 @@ export class Wanted {
     this.driveOff(dt, target);
     if (this.callIn) this.tellWhere(target);
     let live = 0;
-    for (const p of this.police) if (!wrecked(p)) live++;
+    for (const p of this.police) if (!outOfChase(p)) live++;
     for (; live < this.stars; live++) this.spawn(target);
     if (this.stars <= 0) return false;
     // md: the nearest car, for evading; bustMd: the nearest that sees you, for a catch (with sight, one that lost you
@@ -236,7 +240,7 @@ export class Wanted {
     for (const p of this.police) {
       const aim = this.aim(p, dt, target, speed),
         d = this.chase(p, dt, target, speed, onFoot, aim);
-      if (wrecked(p)) continue;
+      if (outOfChase(p)) continue;
       md = Math.min(md, d);
       if (aim === target) bustMd = Math.min(bustMd, d);
     }
@@ -290,7 +294,7 @@ export class Wanted {
    */
   private aim(c: PoliceCar, dt: number, T: Point, speed: number): Point {
     const sight = this.g.sight;
-    if (!sight || wrecked(c)) return T;
+    if (!sight || outOfChase(c)) return T;
     const eyes = this.eyesOf(c, T);
     stepPoliceEyes(eyes, c, T, speed, sight.lightAt(T.x, T.z), sight.dark, dt, sight.noises ?? null, sight.clearLine);
     return eyes.noticed ? T : eyes.mem;
@@ -342,7 +346,7 @@ export class Wanted {
       dx = aim.x - c.x,
       dz = aim.z - c.z,
       ad = Math.hypot(dx, dz);
-    if (wrecked(c)) {
+    if (outOfChase(c)) {
       this.g.drive(c, 0, 0, false, dt);
       return d;
     } // a wreck only rolls to a stop: no chasing, and no stuck rolls from rnd()

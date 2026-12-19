@@ -150,6 +150,19 @@ describe('the night heist (#1722)', () => {
     expect(heist.markers[0]).toMatchObject({ mode: PoliceMode.PATROL, suspicion: 0 });
   });
 
+  it('a patrol on a burst tyre stops on its round, and sees nothing', () => {
+    const { heist, world } = lab({ light: 1 });
+    run(heist, 3);
+    const car = world.cars[0];
+    car.flat = 0; // fotanglar on its round
+    world.you = { x: car.x + Math.sin(car.h) * 8, z: car.z - Math.cos(car.h) * 8 };
+    const at = { x: car.x, z: car.z };
+    run(heist, 3);
+    expect(car.v).toBe(0);
+    expect({ x: car.x, z: car.z }).toEqual(at);
+    expect(world.police).not.toContain(car);
+  });
+
   it('with the chase full, a patrol that sees you radios you in and keeps to its round', () => {
     const { heist, world } = lab({ light: 1 });
     world.full = true;

@@ -346,6 +346,16 @@ describe('Wanted', () => {
     expect(w.bust).toBe(0);
     expect(w.evade).toBeGreaterThan(0.9);
   });
+  it('sends a new police car for one on a burst tyre, which pulls over and stops chasing', () => {
+    const { w, driven } = wanted();
+    w.addStar();
+    w.update(0.01, target, 0);
+    const limping = w.police[0];
+    limping.flat = 0; // fotanglar burst a tyre
+    w.update(0.01, target, 0);
+    expect(w.police).toHaveLength(2);
+    expect(driven.at(-2)).toEqual({ thr: 0, steer: 0, brake: false });
+  });
 });
 
 describe('god mode', () => {

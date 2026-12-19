@@ -4,9 +4,8 @@
 // heard, and so is a street lamp shot out. Caught, and Ängeln goes back. The plan and the rounds are in sim/bank-heist.ts;
 // what the player sees of it is heist-hud.ts and render/heist-props.ts. No three.js or DOM here.
 import type { Car } from './cars';
-import { wrecked } from './health';
 import { lightAt } from './light-at';
-import type { Wanted } from './police';
+import { outOfChase, type Wanted } from './police';
 import { BANK_HEIST, PATROLS } from './sim/bank-heist';
 import {
   caughtInHeist,
@@ -229,8 +228,8 @@ export class HeistLab {
         if (!g.wanted.police.includes(car)) this.patrols.splice(i, 1);
         continue;
       }
-      if (wrecked(car)) {
-        // a wreck goes nowhere and looks for nobody
+      if (outOfChase(car)) {
+        // a wreck, or a car on a burst tyre, goes nowhere and looks for nobody
         car.v = 0;
         if (p.eyes.mode !== PoliceMode.PATROL || p.eyes.suspicion > 0) p.eyes = newPoliceEyes();
         continue;
