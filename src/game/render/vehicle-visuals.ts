@@ -75,6 +75,7 @@ type View = {
   lamps: Lamp[];
   selected: boolean;
   removed: boolean;
+  undress?: () => void; // frees what onBody added to the model
   x: number;
   z: number;
   heading: number;
@@ -158,11 +159,12 @@ export class VehicleVisuals {
   // lit variants of each lamp material, shared by every car of a model: a car's lamps swap materials, never clone them.
   // At most two per lamp material of the fleet (about 40), kept for the page's life like the templates.
   private readonly lit = new Map<THREE.Material, Record<LitLook, THREE.Material>>();
-  // onBody hands out each loaded model's sprung body, the part that rolls and pitches without the wheels. lampsOf says
-  // what a car's lamps show this frame (car-lamps.ts); without it the lamps stay as modelled.
+  // onBody hands out each loaded model's sprung body, the part that rolls and pitches without the wheels; what it adds to
+  // the model it may free in the function it returns, which runs when the car goes. lampsOf says what a car's lamps show
+  // this frame (car-lamps.ts); without it the lamps stay as modelled.
   constructor(
     private readonly coarse: boolean,
-    private readonly onBody?: (car: Car, body: THREE.Object3D) => void,
+    private readonly onBody?: (car: Car, body: THREE.Object3D) => (() => void) | undefined,
     private readonly lampsOf?: (car: Car) => LampState,
   ) {}
   /** A model's loaded scene, fetched and parsed once and shared: clone it, or read it without changing it. */
@@ -244,7 +246,7 @@ export class VehicleVisuals {
         view.root = root;
         view.car.mesh.add(root);
         view.status = 'loaded';
-        this.onBody?.(view.car, sprung);
+        view.undress = this.onBody?.(view.car, sprung);
         if (view.color) this.paint(view.car, view.color);
         if (view.decal) this.dress(view);
         this.updateVisibility(view);
@@ -485,6 +487,7 @@ export class VehicleVisuals {
     view.removed = true;
     view.root?.removeFromParent();
     disposeDecal(view.decals);
+    view.undress?.();
     for (const m of view.materials) m.dispose();
     this.views.splice(this.views.indexOf(view), 1);
     this.records.delete(car);
