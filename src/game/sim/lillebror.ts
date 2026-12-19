@@ -5,7 +5,7 @@
 // over the roof; a higher one he slides back down, unless its edge is close enough at the top to grab. Each burst leaves
 // an afterimage of him where it starts, which the police chase for a moment instead of him (#1542): the trickster's move.
 // Plain data and functions: no DOM, no three.js. The `?lab=lillebror` page code (lillebror-lab.ts) steps it.
-import type { FootInput, PlayerState } from '#game/player';
+import type { FootInput, HopStep, PlayerState } from '#game/player';
 
 // Each number's unit, range and meaning are in registerCharacterTunables (character-tunables.ts), and only there, so
 // they can't drift apart; the comments here keep the reasons.
@@ -67,19 +67,22 @@ export const newLillebror = (): LillebrorState => ({
 /**
  * A burst meeting a wall, standing, after the walk: whether he runs up it, as the speed up (m/s) that takes him
  * WALL_RUN_M up under `gravityMs2`, or 0. `edgeAboveM` is how high its roof's edge is above his feet, `feetM` how high
- * his feet are above the ground, and `facing` the cosine of the angle between his way and straight at the wall. The
- * burst stops while he runs up, and picks up again past the top.
+ * his feet are above the ground, `way` the way he moves this step (rad, 0 is north; null standing still), and `into`
+ * the way into the wall. His way, not where his model faces, which turns after it: a burst that swerves into a wall at
+ * the last moment runs up it. The burst stops while he runs up, and picks up again past the top.
  */
 export function wallRun(
   s: LillebrorState,
   edgeAboveM: number,
   feetM: number,
-  facing: number,
+  way: number | null,
+  into: { readonly nx: number; readonly nz: number },
   gravityMs2: number,
 ): number {
   const c = LILLEBROR;
   const bursting = s.burstS > 0 || s.sinceBurstS <= c.WALL_RUN_LATE_S;
-  if (!bursting || s.wall !== WallRun.NONE || facing < c.WALL_RUN_FACING || edgeAboveM < c.WALL_RUN_MIN_M) return 0;
+  if (!bursting || s.wall !== WallRun.NONE || way === null || edgeAboveM < c.WALL_RUN_MIN_M) return 0;
+  if (Math.sin(way) * into.nx - Math.cos(way) * into.nz < c.WALL_RUN_FACING) return 0; // the cosine to straight at it
   s.wall = WallRun.UP;
   s.wallEdgeM = feetM + edgeAboveM;
   s.wallKeepS = Math.max(s.burstS, c.WALL_PAST_S);
@@ -90,10 +93,19 @@ export function wallRun(
 
 /**
  * One step of a wall run, after the walk and before the floor: past the edge, still at the wall, he gets his burst back
- * and runs on over the roof (not when he ran off its end and past a corner); stopped short of it he slides down, slowly, while `touching` the wall. Returns whether he may grab a roof's
- * edge this step: not on his way up, when he runs past it instead.
+ * and runs on over the roof (not when he ran off its end and past a corner); stopped short of it he slides down, slowly,
+ * while `touching` the wall. Writes this step's hop into `how`, which comes in as his usual one: whether he may grab a
+ * roof's edge (not on his way up, when he runs past it instead), and, sliding, a pull down that leaves him at
+ * WALL_SLIDE_MS by the step's end and never past it, since the hop applies it after this step.
  */
-export function stepWall(s: LillebrorState, p: PlayerState, standing: boolean, touching: boolean): boolean {
+export function stepWall(
+  s: LillebrorState,
+  p: PlayerState,
+  standing: boolean,
+  touching: boolean,
+  dt: number,
+  how: HopStep,
+) {
   const c = LILLEBROR;
   if (s.wall === WallRun.UP) {
     if (p.y >= s.wallEdgeM) {
@@ -103,9 +115,13 @@ export function stepWall(s: LillebrorState, p: PlayerState, standing: boolean, t
   }
   if (s.wall === WallRun.SLIDE) {
     if (standing || !touching) s.wall = WallRun.NONE;
-    else p.vy = Math.max(p.vy, -c.WALL_SLIDE_MS);
+    else {
+      p.vy = Math.max(p.vy, -c.WALL_SLIDE_MS);
+      // only as much of the pull as takes him down to the slide's speed: none once he's at it
+      if (dt > 0) how.gravityMs2 = Math.min(how.gravityMs2, (p.vy + c.WALL_SLIDE_MS) / dt);
+    }
   }
-  return s.wall !== WallRun.UP;
+  how.grabsEdges = s.wall !== WallRun.UP;
 }
 
 /** Ends a burst or a wall run under way: he was put somewhere else (back at Torget, out of a car), not run there. */

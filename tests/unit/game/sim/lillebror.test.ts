@@ -10,8 +10,17 @@ import {
   WALL_R_M,
   WALL_TOUCH_M,
   walk,
+  wayOf,
 } from '#game/player';
-import { LILLEBROR, newLillebror, paceLillebror, stepWall, WallRun, wallRun } from '#game/sim/lillebror';
+import {
+  LILLEBROR,
+  type LillebrorState,
+  newLillebror,
+  paceLillebror,
+  stepWall,
+  WallRun,
+  wallRun,
+} from '#game/sim/lillebror';
 import { BuildingIndex } from '#world/buildings';
 import { BuildingKind, type WorldBounds } from '#world/data';
 import { Heightfield } from '#world/heightfield';
@@ -27,6 +36,7 @@ const running = (jump = false): FootInput => ({
   push: 1,
   standing: true,
   wading: false,
+  way: 0,
 });
 
 describe("EPA-lillebror's sneakers (#1538)", () => {
@@ -119,20 +129,30 @@ describe("EPA-lillebror's sneakers (#1538)", () => {
 
   it('runs up any wall he meets in a burst, or just after it, head-on enough, from a step up', () => {
     const bursting = () => ({ ...newLillebror(), burstS: 0.5 }),
-      up = Math.sqrt(2 * HOP.gravityMs2 * LILLEBROR.WALL_RUN_M);
-    expect(wallRun(bursting(), 3, 0, 1, HOP.gravityMs2)).toBeCloseTo(up, 5);
-    expect(wallRun(bursting(), 20, 0, 1, HOP.gravityMs2)).toBeCloseTo(up, 5); // a block of flats: he tries anyway
-    expect(wallRun({ ...newLillebror(), sinceBurstS: 0.1 }, 3, 0, 1, HOP.gravityMs2)).toBeGreaterThan(0); // just after
-    expect(wallRun(newLillebror(), 3, 0, 1, HOP.gravityMs2)).toBe(0); // no burst
-    expect(wallRun(bursting(), 3, 0, 0.3, HOP.gravityMs2)).toBe(0); // glancing along it
-    expect(wallRun(bursting(), 0.5, 0, 1, HOP.gravityMs2)).toBe(0); // a step
+      up = Math.sqrt(2 * HOP.gravityMs2 * LILLEBROR.WALL_RUN_M),
+      north = { nx: 0, nz: -1 }, // a wall he meets running north
+      glance = Math.acos(0.3); // his way this far off straight at it
+    expect(wallRun(bursting(), 3, 0, 0, north, HOP.gravityMs2)).toBeCloseTo(up, 5);
+    expect(wallRun(bursting(), 20, 0, 0, north, HOP.gravityMs2)).toBeCloseTo(up, 5); // a block of flats: he tries anyway
+    expect(wallRun({ ...newLillebror(), sinceBurstS: 0.1 }, 3, 0, 0, north, HOP.gravityMs2)).toBeGreaterThan(0); // just after
+    expect(wallRun(newLillebror(), 3, 0, 0, north, HOP.gravityMs2)).toBe(0); // no burst
+    expect(wallRun(bursting(), 3, 0, glance, north, HOP.gravityMs2)).toBe(0); // glancing along it
+    expect(wallRun(bursting(), 3, 0, null, north, HOP.gravityMs2)).toBe(0); // standing still at it
+    expect(wallRun(bursting(), 0.5, 0, 0, north, HOP.gravityMs2)).toBe(0); // a step
   });
 
   // A burst at a house's east wall, from 14 m out on flat ground, played through the game loop's steps: the walk, the
   // wall push, the lab's wall run, the roof floor and the hop. Returns where he is after `steps` and his fastest fall
-  // while on the wall.
-  // `gabled`: its ridge runs north and south down its middle, so the east wall he runs at is an eave
-  function burstAt(house: { side: number; h: number; gabled?: boolean }, steps: number) {
+  // while on the wall, as the hop moves him: what he falls over a step, over its length.
+  // `gabled`: its ridge runs north and south down its middle, so the east wall he runs at is an eave. By default he
+  // starts 14 m out and runs west at it; `from` starts him elsewhere, and `yaw` gives the camera's yaw each step, as
+  // the stick pushes him forward. Also returns the step he first touched the wall, and the step he ran up it.
+  function burstAt(
+    house: { side: number; h: number; gabled?: boolean },
+    steps: number,
+    from = { x: 14, z: 0, h: -Math.PI / 2 },
+    yaw: (s: LillebrorState) => number = () => -Math.PI / 2,
+  ) {
     const half = house.side / 2,
       world = makeWorld({
         bounds: [-100, -100, 100, 100],
@@ -153,30 +173,32 @@ describe("EPA-lillebror's sneakers (#1538)", () => {
       },
       edge: RoofEdge = { x: 0, z: 0, nx: 0, nz: 0, y: 0, d: 0 },
       s = newLillebror(),
-      p: PlayerState = { x: 14, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: -Math.PI / 2, speed: 0, phase: 0 };
-    let fastestSlideMs = 0;
+      p: PlayerState = { ...from, y: 0, vy: 0, floor: 0, landedMs: 0, speed: 0, phase: 0 };
+    const how = { ...HOP };
+    let fastestSlideMs = 0,
+      touchedAt = -1,
+      ranAt = -1;
     for (let i = 0; i < steps; i++) {
-      const input = { ...running(i === 0), standing: p.y === p.floor && p.vy <= 0 },
+      const camYaw = yaw(s),
+        input = { ...running(i === 0), standing: p.y === p.floor && p.vy <= 0, way: wayOf(0, 1, camYaw) },
         pace = paceLillebror(s, DT, input);
-      walk(p, DT, 0, 1, -Math.PI / 2, { run: true, wet: false, still: false, pace }, WORLD); // forward is west
+      walk(p, DT, 0, 1, camYaw, { run: true, wet: false, still: false, pace }, WORLD);
       index.collide(p, WALL_R_M, roofs.under(p.y)); // the ground is at 0, so his feet are at p.y
       const touching = roofs.edgeNear(p.x, p.z, WALL_TOUCH_M, edge);
+      if (touching && touchedAt < 0) touchedAt = i;
       if (touching && input.standing) {
-        const up = wallRun(
-          s,
-          touching.y - p.y,
-          p.y,
-          Math.sin(p.h) * touching.nx - Math.cos(p.h) * touching.nz,
-          HOP.gravityMs2,
-        );
+        const up = wallRun(s, touching.y - p.y, p.y, input.way, touching, HOP.gravityMs2);
         if (up > 0) p.vy = up;
+        if (up > 0 && ranAt < 0) ranAt = i;
       }
-      const grabs = stepWall(s, p, input.standing, !!touching);
-      if (s.wall === WallRun.SLIDE) fastestSlideMs = Math.min(fastestSlideMs, p.vy);
-      p.floor = Math.max(0, roofFloor(p, onFoot, DT, input.standing, grabs));
-      hop(p, DT, false, HOP);
+      how.gravityMs2 = HOP.gravityMs2;
+      stepWall(s, p, input.standing, !!touching, DT, how);
+      p.floor = Math.max(0, roofFloor(p, onFoot, DT, input.standing, how.grabsEdges));
+      const fromY = p.y;
+      hop(p, DT, false, how);
+      if (s.wall === WallRun.SLIDE && p.y > p.floor) fastestSlideMs = Math.min(fastestSlideMs, (p.y - fromY) / DT);
     }
-    return { p, s, fastestSlideMs };
+    return { p, s, fastestSlideMs, touchedAt, ranAt };
   }
 
   it('runs past the top of a lower wall, keeping his speed, and lands out on the roof', () => {
@@ -199,5 +221,25 @@ describe("EPA-lillebror's sneakers (#1538)", () => {
     expect(s.wallRuns).toBe(1);
     expect(p.y).toBe(0);
     expect(fastestSlideMs).toBeGreaterThanOrEqual(-LILLEBROR.WALL_SLIDE_MS - 1e-9);
+  });
+
+  it('holds his slide down a wall at its tunable speed, not faster after gravity’s step (#1681)', () => {
+    const { s, fastestSlideMs } = burstAt({ side: 20, h: 12 }, 150); // on his way down, well above the ground
+    expect(s.wall).toBe(WallRun.SLIDE);
+    expect(fastestSlideMs).toBeCloseTo(-LILLEBROR.WALL_SLIDE_MS, 9);
+  });
+
+  it('runs up a wall a burst turns into in its last 0.1 s, on the step he meets it, though he still faces along it (#1680)', () => {
+    // north alongside the house's east wall, just clear of it, then west into it as the burst runs out
+    let turned = false;
+    const { s, p, touchedAt, ranAt } = burstAt({ side: 40, h: 3 }, 120, { x: WALL_TOUCH_M + 0.25, z: 18, h: 0 }, s => {
+      turned ||= s.burstS > 0 && s.burstS <= 0.1;
+      return turned ? -Math.PI / 2 : 0;
+    });
+    expect(s.wallRuns).toBe(1);
+    expect(touchedAt).toBeGreaterThan(0);
+    expect(ranAt).toBe(touchedAt);
+    expect(p.x).toBeLessThan(-1); // past the top, out over the roof
+    expect(p.y).toBeGreaterThanOrEqual(3);
   });
 });

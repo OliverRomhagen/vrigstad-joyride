@@ -30,6 +30,8 @@ const OFF_WALL_M = 0.08;
 
 /** What lillebror's lab reads and calls. */
 export interface LillebrorLabDeps {
+  /** whether he's in a car or a house, where his sneakers aren't stepped and their meter would stand still */
+  readonly busy: boolean;
   doc: Document;
   /** the hearts: his meter goes under them */
   hearts: HTMLElement;
@@ -84,14 +86,14 @@ export class LillebrorLab {
       }
       return pace;
     },
-    hop: (p, _dt, input: FootInput) => {
+    hop: (p, dt, input: FootInput) => {
       this.lay(p);
       const touching = this.g.roofs.edgeNear(p.x, p.z, WALL_TOUCH_M, this.edge);
-      if (touching && input.standing && !input.wading && this.has(Move.WALL_RUN)) this.meetWall(p, touching); // not from the water
+      if (touching && input.standing && !input.wading && this.has(Move.WALL_RUN)) this.meetWall(p, touching, input.way); // not from the water
       this.layUpWall(p);
       this.how.jumpMs = HOP.jumpMs; // tuned with the box person's
       this.how.gravityMs2 = HOP.gravityMs2;
-      this.how.grabsEdges = stepWall(this.state, p, input.standing, !!touching);
+      stepWall(this.state, p, input.standing, !!touching, dt, this.how);
       return this.how;
     },
   };
@@ -111,7 +113,7 @@ export class LillebrorLab {
       step = ((1 - KID_SCALE) * dt) / SIZE_EASE_S;
     this.sizeNow = this.sizeNow < want ? Math.min(want, this.sizeNow + step) : Math.max(want, this.sizeNow - step);
     this.g.size(this.sizeNow);
-    this.meter.show(this.state.charges / LILLEBROR.CHARGES);
+    this.meter.show(this.state.charges / LILLEBROR.CHARGES, this.g.busy);
   }
 
   private has(move: Move) {
@@ -135,11 +137,9 @@ export class LillebrorLab {
   }
 
   // a burst touching a wall, standing: up it, when he runs at it
-  private meetWall(p: PlayerState, edge: RoofEdge) {
+  private meetWall(p: PlayerState, edge: RoofEdge, way: number | null) {
     if (edge.d <= 1e-6) return; // on the wall's very line there's no way into it to run up
-    // his way (heading 0 is north, -z) against the way into the wall
-    const facing = Math.sin(p.h) * edge.nx - Math.cos(p.h) * edge.nz,
-      up = wallRun(this.state, edge.y - p.y, p.y, facing, this.g.gravityMs2?.() ?? HOP.gravityMs2);
+    const up = wallRun(this.state, edge.y - p.y, p.y, way, edge, this.g.gravityMs2?.() ?? HOP.gravityMs2);
     if (up <= 0) return;
     p.vy = up;
     Object.assign(this.climb, { x: edge.x, z: edge.z, nx: edge.nx, nz: edge.nz });

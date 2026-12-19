@@ -55,7 +55,15 @@ describe('hasMove', () => {
 
 describe('combineMoves', () => {
   const p = {} as PlayerState;
-  const input = (): FootInput => ({ jump: true, jumpHeld: false, run: true, push: 1, standing: true, wading: false });
+  const input = (): FootInput => ({
+    jump: true,
+    jumpHeld: false,
+    run: true,
+    push: 1,
+    standing: true,
+    wading: false,
+    way: null,
+  });
 
   it('multiplies the paces, and a burst that takes the Jump press keeps it from the next item', () => {
     const seen: boolean[] = [];
