@@ -11,6 +11,7 @@ import { BUS, definePatch, OUT, type Patch, PRIORITY } from './patch';
 import { STEPS, StepGround, stepLand } from './steps';
 import { turboKickBlue, turboKickOrange, turboLevelUpBlue, turboLevelUpOrange } from './turbo';
 import { tyres } from './tyres';
+import { WEAPON_SOUND, weaponSounds } from './weapons';
 import { flatTyre, wade } from './wheels';
 
 // The engines: one recipe (engine.ts), one voice a model, each from the real engine the model has (#1415). The Volvo
@@ -328,6 +329,8 @@ export const SOUND = {
   STEP_WATER: 'step-water',
   /** landing from a jump */
   STEP_LAND: 'step-land',
+  /** the weapons lab's: guns, throws, landings and hit marks (weapons.ts) */
+  ...WEAPON_SOUND,
 } as const;
 /** A sound's id, as people type it. */
 export type SoundId = (typeof SOUND)[keyof typeof SOUND];
@@ -402,6 +405,8 @@ export const SOUNDS = {
   [SOUND.STEP_METAL]: STEPS[StepGround.METAL],
   [SOUND.STEP_WATER]: STEPS[StepGround.WATER],
   [SOUND.STEP_LAND]: stepLand,
+  // the weapons lab's, a family each for pops, throws, the minigun, splats and hit marks (weapons.ts)
+  ...weaponSounds(),
 } as const satisfies Record<SoundId, Patch>;
 
 /** Each impact's sound. */

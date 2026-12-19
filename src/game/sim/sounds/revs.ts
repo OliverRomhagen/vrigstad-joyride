@@ -134,7 +134,10 @@ type NotEngineInput =
   | typeof GAME_INPUT.WHEEL
   | typeof GAME_INPUT.PRESENCE
   | typeof GAME_INPUT.CHORUS
-  | typeof GAME_INPUT.WIND;
+  | typeof GAME_INPUT.WIND
+  | typeof GAME_INPUT.SPIN
+  | typeof GAME_INPUT.HEAT
+  | typeof GAME_INPUT.TRIGGER;
 /** The game's values for a sound's inputs, each a share from 0 to 1 (kinds.ts). */
 export type EngineShares = Record<Exclude<GameInput, NotEngineInput>, number>;
 

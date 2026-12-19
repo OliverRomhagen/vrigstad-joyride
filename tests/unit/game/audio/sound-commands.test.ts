@@ -87,6 +87,10 @@ describe('sound command', () => {
       presence: 0.5,
       chorus: 0.5,
       wind: 0.5,
+      // a spinning gun half up to speed and half hot, firing half the time
+      spin: 0.5,
+      heat: 0.5,
+      trigger: 0.5,
     });
     vi.advanceTimersByTime(2900);
     expect(played[1].stopped).toBe(false);
