@@ -1,0 +1,1308 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knallen and Dragen: their kits, to play</title>
+<style>
+:root {
+  --ink: #f2ede2;
+  --muted: rgb(242 237 226 / 0.62);
+  --panel: rgb(24 28 34 / 0.62);
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #2c3744;
+  overflow: hidden;
+  color: var(--ink);
+  font:
+    14px / 1.25 system-ui,
+    sans-serif;
+  user-select: none;
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+.top {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  pointer-events: none;
+}
+.card {
+  background: var(--panel);
+  border-radius: 10px;
+  padding: 8px 12px;
+  backdrop-filter: blur(6px);
+}
+.bars {
+  display: grid;
+  gap: 6px;
+  min-width: 200px;
+}
+.bar {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+}
+.bar i {
+  display: block;
+  height: 8px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.12);
+  overflow: hidden;
+}
+.bar b {
+  display: block;
+  height: 100%;
+  background: #d9c27a;
+  transition: width 120ms;
+}
+.bar.ally b {
+  background: #a9d6c8;
+}
+.score {
+  margin-left: auto;
+  text-align: right;
+}
+.score small {
+  display: block;
+  color: var(--muted);
+}
+.swap {
+  pointer-events: auto;
+  font: inherit;
+  color: var(--ink);
+  background: rgb(255 255 255 / 0.1);
+  border: 0;
+  border-radius: 6px;
+  padding: 4px 8px;
+  margin-top: 6px;
+  cursor: pointer;
+}
+.kit {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  gap: 8px;
+  pointer-events: none;
+}
+.slot {
+  position: relative;
+  width: 92px;
+  padding: 8px 6px 6px;
+  text-align: center;
+  background: var(--panel);
+  border-radius: 10px;
+  overflow: hidden;
+  font-size: 12px;
+}
+.slot kbd {
+  display: inline-block;
+  min-width: 18px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.16);
+  font: 600 12px / 1.3 system-ui;
+}
+.slot span {
+  display: block;
+  margin-top: 4px;
+}
+.slot .cool {
+  position: absolute;
+  inset: auto 0 0;
+  background: rgb(0 0 0 / 0.45);
+}
+.slot.ult.ready {
+  box-shadow: inset 0 0 0 2px #d9c27a;
+}
+.toast {
+  position: fixed;
+  top: 22%;
+  left: 50%;
+  translate: -50% 0;
+  font-size: 22px;
+  font-weight: 700;
+  text-shadow: 0 2px 8px rgb(0 0 0 / 0.6);
+  opacity: 0;
+  pointer-events: none;
+}
+.toast.on {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .toast {
+    transition: opacity 400ms;
+  }
+  .toast.on {
+    transition: opacity 120ms;
+  }
+}
+.floats {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+.float {
+  position: absolute;
+  translate: -50% -100%;
+  font-weight: 700;
+  font-size: 13px;
+  white-space: nowrap;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 0.7);
+}
+.over {
+  position: fixed;
+  inset: 0;
+  display: none;
+  place-content: center;
+  text-align: center;
+  background: rgb(20 24 30 / 0.55);
+}
+.over.on {
+  display: grid;
+}
+.over h1 {
+  margin: 0;
+  font-size: 56px;
+}
+.help {
+  position: fixed;
+  right: 12px;
+  bottom: 14px;
+  max-width: 230px;
+  font-size: 12px;
+  color: var(--muted);
+}
+</style>
+<div class="top">
+  <div class="card bars">
+    <div class="bar">
+      <span class="me-name">You</span><i><b class="me-hp"></b></i>
+    </div>
+    <div class="bar ally">
+      <span class="ally-name">Ally</span><i><b class="ally-hp"></b></i>
+    </div>
+    <button class="swap" type="button">Play the other one</button>
+  </div>
+  <div class="card score"><span class="wave"></span><small class="ko"></small></div>
+</div>
+<div class="kit"></div>
+<div class="toast"></div>
+<div class="floats"></div>
+<div class="over">
+  <div>
+    <h1>Gripen!</h1>
+    <p class="over-line"></p>
+    <p>Enter to go again</p>
+  </div>
+</div>
+<div class="card help">
+  WASD to walk, the mouse to aim, click to attack. 1, 2 and 3 are the abilities, 4 the ultimate once it has charged.
+  Past the fog the police can't be seen.
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { INK_FLAG } from '/src/game/render/ink-flag.ts';
+import { boxGeo, paintMat } from '/src/game/render/models.ts';
+import { gameLights, pixelRatio, SUN_DIR, setUpRenderer } from '/src/game/render/stage.ts';
+import { ToonStyle } from '/src/game/render/toon-style.ts';
+import { col, srgb } from '/src/world/three-legacy.ts';
+import { BodyKind, draftPerson, Edges } from './people-model.ts';
+
+// A sketch to play the kits in knallen.md, not the game: one yard at dusk, the two of them, police in waves. Every
+// number here is a first guess for the systems-designer to take apart.
+
+// ---------- the numbers ----------
+const YARD_M = 17; // half the yard's side
+// from the camera, which stands about 14 m from the player: clear for 5 m round him, gone past 11 m, where nothing shows
+// but what Knallen reveals
+const FOG_NEAR_M = 19,
+  FOG_FAR_M = 25;
+const HERO_SPEED = 4.2; // m/s
+const AIM_Y_M = 1; // the mouse aims at this height
+const HERO_R = 0.4,
+  ENEMY_R = 0.38; // m, for bumping
+const PLAYER_HP = 12,
+  ALLY_HP = 10,
+  ALLY_DOWN_S = 8;
+const ULT_PER_HIT = 0.07; // of the ultimate's charge, for each hit the player lands
+// Knallen
+const STAFF = { cooldownS: 0.55, rangeM: 1.9, arcRad: 1.9, stunS: 0.5, knockMps: 4 };
+const KNACKA = { cooldownS: 8, radiusM: 20, revealS: 4 };
+const BELL = { cooldownS: 12, cats: 4, clingS: 4, slow: 0.35, catMps: 7 };
+const FYND = { cooldownS: 10, flightS: 0.6, reachM: 10, shieldHp: 3, buffS: 6 };
+const BYTET = { radiusM: 9, junkS: 6 };
+// Dragen
+const CHORD = { cooldownS: 0.7, rangeM: 7, mps: 14, arcRad: 1.2, knockMps: 9 };
+const RIFF = { cooldownS: 10, radiusM: 8, s: 5, speed: 1.5 };
+const RUNDGANG = { cooldownS: 9, rangeM: 7, arcRad: 1.25, silenceS: 2.2 };
+const ENCORE = { radiusM: 11, s: 5 };
+// the police
+const Cop = { BATONG: 'batong', PAINTBALL: 'paintball' };
+const COPS = {
+  [Cop.BATONG]: { kind: BodyKind.POLICE_LOCAL, hp: 3, mps: 2.7, reachM: 1.25, everyS: 1.1 },
+  [Cop.PAINTBALL]: { kind: BodyKind.POLICE_RIOT, hp: 4, mps: 2.2, reachM: 6.5, everyS: 2.4, ballMps: 9 },
+};
+const WAVE_PAUSE_S = 3;
+
+const Hero = { KNALLEN: 'knallen', DRAGEN: 'dragen' };
+const HERO_NAMES = { [Hero.KNALLEN]: 'Knallen', [Hero.DRAGEN]: 'Dragen' };
+const Fynd = { SHIELD: 'shield', SPEED: 'speed', CLIP: 'clip', KETTLE: 'kettle' };
+const FYND_ODDS = [
+  [Fynd.SHIELD, 0.3],
+  [Fynd.SPEED, 0.25],
+  [Fynd.CLIP, 0.3],
+  [Fynd.KETTLE, 0.15],
+];
+// what they shout, a first go for the writer agent to put into Västgötska and Småländska
+const FYND_LINES = {
+  [Fynd.SHIELD]: 'En sköld!',
+  [Fynd.SPEED]: 'Nya skor!',
+  [Fynd.CLIP]: 'Fullt magasin!',
+  [Fynd.KETTLE]: 'En kaffepanna…?',
+};
+
+// ---------- the stage ----------
+const q = new URLSearchParams(location.search);
+const coarse = matchMedia('(pointer: coarse)').matches;
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+setUpRenderer(renderer, pixelRatio(coarse, devicePixelRatio));
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const DUSK = '#2c3744';
+scene.background = srgb(DUSK);
+scene.fog = new THREE.Fog(srgb(DUSK), FOG_NEAR_M, FOG_FAR_M);
+const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 80);
+const { hemi, sun } = gameLights(14);
+sun.intensity *= 0.55; // dusk
+hemi.intensity *= 0.7;
+scene.add(hemi, sun, sun.target);
+const toonStyle = new ToonStyle(renderer, { coarse });
+const inked = new THREE.Group(); // the people, the crates and the cats get the game's ink
+inked.userData[INK_FLAG] = true;
+const fx = new THREE.Group(); // the effects don't
+scene.add(inked, fx);
+
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(YARD_M * 2 + 30, YARD_M * 2 + 30).rotateX(-Math.PI / 2),
+  new THREE.MeshLambertMaterial({ color: col('#56693f') }),
+);
+ground.receiveShadow = true;
+scene.add(ground);
+
+// crates and a woodpile to hide behind, each an axis-aligned box [half x, half z, x, z, height, colour]
+const COVER = [
+  [1.2, 0.6, -4, -3, 1.3, '#8a6a42'],
+  [0.6, 1.4, 5, 2, 1.1, '#7c5d38'],
+  [1.6, 0.5, 2, -7, 1.5, '#6d5236'],
+  [0.7, 0.7, -7, 5, 1.2, '#8a6a42'],
+  [2.2, 0.6, -1, 9, 1.0, '#5f4a33'],
+  [0.6, 0.6, 9, -6, 1.4, '#8a6a42'],
+  [0.6, 1.8, -10, -6, 1.2, '#6d5236'],
+];
+for (const [hx, hz, x, z, h, c] of COVER) {
+  const crate = new THREE.Mesh(
+    boxGeo([
+      [hx * 2, h, hz * 2, 0, h / 2, 0, c],
+      [hx * 2 + 0.04, 0.08, hz * 2 + 0.04, 0, h * 0.7, 0, '#4a3826'],
+    ]),
+    paintMat,
+  );
+  crate.position.set(x, 0, z);
+  crate.castShadow = crate.receiveShadow = true;
+  inked.add(crate);
+}
+// a fence round the yard, low enough to see over
+for (const side of [-1, 1])
+  for (const along of [false, true]) {
+    const len = YARD_M * 2,
+      fence = new THREE.Mesh(
+        boxGeo([
+          [along ? len : 0.08, 0.06, along ? 0.08 : len, 0, 0.75, 0, '#9b8a6c'],
+          [along ? len : 0.08, 0.06, along ? 0.08 : len, 0, 0.35, 0, '#9b8a6c'],
+        ]),
+        paintMat,
+      );
+    fence.position.set(along ? 0 : side * YARD_M, 0, along ? side * YARD_M : 0);
+    inked.add(fence);
+  }
+
+const fit = () => {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+};
+addEventListener('resize', fit);
+fit();
+
+// ---------- small helpers ----------
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const angleOf = (dx, dz) => Math.atan2(dx, dz); // the models face +z
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const flat = (color, opacity = 0.7) =>
+  new THREE.MeshBasicMaterial({ color: col(color), transparent: true, opacity, depthWrite: false, fog: false });
+// seen through crates and fog: what Knallen reveals
+const xray = color =>
+  new THREE.MeshBasicMaterial({ color: col(color), transparent: true, opacity: 0.9, depthTest: false, fog: false });
+
+function collide(e, r) {
+  e.x = clamp(e.x, -YARD_M + r, YARD_M - r);
+  e.z = clamp(e.z, -YARD_M + r, YARD_M - r);
+  for (const [hx, hz, x, z] of COVER) {
+    const nx = clamp(e.x, x - hx, x + hx),
+      nz = clamp(e.z, z - hz, z + hz),
+      dx = e.x - nx,
+      dz = e.z - nz,
+      d = Math.hypot(dx, dz);
+    if (d >= r) continue;
+    if (d < 1e-4) {
+      // inside: out by the nearest side
+      const pushX = hx - Math.abs(e.x - x),
+        pushZ = hz - Math.abs(e.z - z);
+      if (pushX < pushZ) e.x = x + Math.sign(e.x - x || 1) * (hx + r);
+      else e.z = z + Math.sign(e.z - z || 1) * (hz + r);
+    } else {
+      e.x = nx + (dx / d) * r;
+      e.z = nz + (dz / d) * r;
+    }
+  }
+}
+
+// things that fade out on their own: [object, born, lifeS, update(t01)]
+let passing = [];
+function pass(obj, lifeS, update) {
+  fx.add(obj);
+  passing.push({ obj, born: clock, lifeS, update });
+}
+function ringOnGround(x, z, color, from, to, lifeS, opacity = 0.6) {
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 48).rotateX(-Math.PI / 2), flat(color, opacity));
+  ring.position.set(x, 0.05, z);
+  pass(ring, lifeS, t => {
+    ring.scale.setScalar(from + (to - from) * t);
+    ring.material.opacity = opacity * (1 - t);
+  });
+}
+// a flat wedge on the ground, pointing along yaw
+function wedge(x, z, yaw, r0, r1, arc, color, lifeS, grow = 0) {
+  const geo = new THREE.RingGeometry(r0, r1, 24, 1, Math.PI / 2 - arc / 2, arc).rotateX(-Math.PI / 2),
+    w = new THREE.Mesh(geo, flat(color, 0.55));
+  w.position.set(x, 0.06, z);
+  w.rotation.y = yaw + Math.PI; // the ring's middle angle lies along -z once it's flat
+  pass(w, lifeS, t => {
+    w.material.opacity = 0.55 * (1 - t);
+    if (grow) w.scale.setScalar(1 + grow * t);
+  });
+  return w;
+}
+
+const floats = document.querySelector('.floats');
+const _p = new THREE.Vector3();
+let floating = [];
+function say(x, z, text, color = '#f2ede2', lifeS = 1.1, high = 2.1) {
+  const el = document.createElement('div');
+  el.className = 'float';
+  el.textContent = text;
+  el.style.color = color;
+  floats.append(el);
+  floating.push({ el, x, z, born: clock, lifeS, high });
+}
+const toastEl = document.querySelector('.toast');
+let toastTimer = 0;
+function toast(text) {
+  toastEl.textContent = text;
+  toastEl.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('on'), 1400);
+}
+
+// ---------- the people ----------
+function hero(id, isPlayer) {
+  const model = draftPerson('d', id === Hero.KNALLEN ? BodyKind.KNALLEN : BodyKind.DRAGEN, Edges.BOX, true);
+  model.traverse(m => {
+    if (m.isMesh) m.castShadow = m.receiveShadow = true;
+  });
+  inked.add(model);
+  return {
+    id,
+    isPlayer,
+    model,
+    x: 0,
+    z: 0,
+    yaw: 0,
+    hp: isPlayer ? PLAYER_HP : ALLY_HP,
+    maxHp: isPlayer ? PLAYER_HP : ALLY_HP,
+    downUntil: 0,
+    shield: 0,
+    shieldMesh: null,
+    fastUntil: 0,
+    clipUntil: 0,
+    riffUntil: 0,
+    cd: {},
+    moving: false,
+    phase: Math.random() * 6,
+  };
+}
+const copTemplates = Object.fromEntries(
+  Object.entries(COPS).map(([cop, spec]) => {
+    const m = draftPerson('d', spec.kind, Edges.BOX);
+    m.traverse(n => {
+      if (n.isMesh) n.castShadow = n.receiveShadow = true;
+    });
+    return [cop, m];
+  }),
+);
+const marker = new THREE.ConeGeometry(0.18, 0.36, 4).rotateX(Math.PI);
+const silhouette = new THREE.CylinderGeometry(0.28, 0.28, 1.7, 8).translate(0, 0.85, 0);
+function cop(type, x, z) {
+  const spec = COPS[type],
+    model = copTemplates[type].clone();
+  model.position.set(x, 0, z);
+  inked.add(model);
+  // shown through the crates and the fog while Knallen's reveal lasts
+  const seen = new THREE.Group();
+  const pin = new THREE.Mesh(marker, xray('#ff6b5a'));
+  pin.position.y = 2.25;
+  const ghost = new THREE.Mesh(silhouette, xray('#ff6b5a'));
+  ghost.material.opacity = 0.35;
+  seen.add(pin, ghost);
+  seen.renderOrder = 10;
+  pin.renderOrder = ghost.renderOrder = 10;
+  seen.visible = false;
+  fx.add(seen);
+  return {
+    type,
+    spec,
+    model,
+    seen,
+    x,
+    z,
+    yaw: 0,
+    hp: spec.hp,
+    vx: 0,
+    vz: 0,
+    attackAt: clock + 0.8 + Math.random(),
+    stunUntil: 0,
+    slowUntil: 0,
+    silenceUntil: 0,
+    junkUntil: 0,
+    charmUntil: 0,
+    revealUntil: 0,
+    catOn: null,
+    junk: null,
+    downAt: 0,
+    phase: Math.random() * 6,
+    hitBy: null,
+  };
+}
+
+// a cat, from the bell: boxes in a cat's colours, tail up
+const CAT_COATS = [
+  ['#d98c3f', '#f1d2a8'],
+  ['#5d5a58', '#9c9794'],
+  ['#232224', '#f2ede2'],
+  ['#e9e3d6', '#c9a27a'],
+];
+function catModel(i) {
+  const [coat, patch] = CAT_COATS[i % CAT_COATS.length];
+  const m = new THREE.Mesh(
+    boxGeo([
+      [0.16, 0.14, 0.38, 0, 0.17, 0, coat],
+      [0.15, 0.13, 0.13, 0, 0.27, 0.22, coat],
+      [0.05, 0.06, 0.03, -0.045, 0.36, 0.22, coat],
+      [0.05, 0.06, 0.03, 0.045, 0.36, 0.22, coat],
+      [0.08, 0.05, 0.02, 0, 0.24, 0.29, patch],
+      [0.04, 0.22, 0.04, 0, 0.3, -0.2, coat],
+      ...[-1, 1].flatMap(s => [
+        [0.04, 0.12, 0.04, s * 0.05, 0.06, 0.13, coat],
+        [0.04, 0.12, 0.04, s * 0.05, 0.06, -0.13, coat],
+      ]),
+    ]),
+    paintMat,
+  );
+  m.castShadow = true;
+  return m;
+}
+// what Bytet leaves in a cop's hands, over his head so it reads from the camera
+const JUNK = [
+  [
+    [0.26, 0.2, 0.2, 0, 0, 0, '#c9ccc8'],
+    [0.06, 0.06, 0.14, 0, 0.02, 0.16, '#c9ccc8'],
+    [0.14, 0.05, 0.03, 0, 0.14, -0.06, '#3b3d40'],
+  ], // a kettle
+  [
+    [0.3, 0.18, 0.1, 0, 0, 0, '#7a3b2e'],
+    [0.12, 0.12, 0.02, -0.06, 0, 0.06, '#d9c27a'],
+    [0.02, 0.2, 0.02, 0.1, 0.18, 0, '#9aa0a4'],
+  ], // a radio with one station
+  [
+    [0.14, 0.1, 0.32, 0, 0, 0, '#f2ede2'],
+    [0.15, 0.03, 0.1, 0, 0.05, -0.04, '#2e6b3a'],
+  ], // one Adibas shoe
+];
+
+// ---------- state ----------
+let clock = 0;
+let playing = q.get('as') === Hero.DRAGEN ? Hero.DRAGEN : Hero.KNALLEN;
+let me, ally, cops, cats, waves, balls, gifts, stage;
+let wave = 0,
+  ko = 0,
+  ult = 0,
+  waveAt = 0,
+  over = false;
+
+function start() {
+  for (const h of [me, ally]) if (h) inked.remove(h.model);
+  for (const c of cops ?? []) {
+    inked.remove(c.model);
+    fx.remove(c.seen);
+  }
+  for (const c of cats ?? []) inked.remove(c.mesh);
+  for (const p of passing) fx.remove(p.obj);
+  for (const b of balls ?? []) fx.remove(b.mesh);
+  for (const g of gifts ?? []) fx.remove(g.mesh);
+  if (stage) fx.remove(stage.group);
+  for (const h of [me, ally]) if (h?.shieldMesh) fx.remove(h.shieldMesh);
+  for (const c of cops ?? []) if (c.junk) fx.remove(c.junk);
+  for (const f of floating) f.el.remove();
+  passing = [];
+  floating = [];
+  me = hero(playing, true);
+  ally = hero(playing === Hero.KNALLEN ? Hero.DRAGEN : Hero.KNALLEN, false);
+  me.x = 0;
+  me.z = 2;
+  ally.x = -1.5;
+  ally.z = 3.5;
+  cops = [];
+  cats = [];
+  waves = [];
+  balls = [];
+  gifts = [];
+  stage = null;
+  wave = 0;
+  ko = 0;
+  ult = 0;
+  waveAt = clock + 1.5;
+  over = false;
+  document.querySelector('.over').classList.remove('on');
+  document.querySelector('.me-name').textContent = HERO_NAMES[me.id];
+  document.querySelector('.ally-name').textContent = HERO_NAMES[ally.id];
+  buildKit();
+}
+
+function spawnWave() {
+  wave++;
+  const n = 2 + wave;
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2,
+      r = YARD_M - 1.5;
+    const type = wave >= 2 && i % 3 === 2 ? Cop.PAINTBALL : Cop.BATONG;
+    cops.push(cop(type, clamp(Math.sin(a) * r * 1.4, -r, r), clamp(Math.cos(a) * r * 1.4, -r, r)));
+  }
+  toast(`Wave ${wave}`);
+}
+
+// ---------- the kits ----------
+// each ability: [key, name, cooldown, use]; the ultimate charges from hits instead
+const KITS = {
+  [Hero.KNALLEN]: [
+    ['1', 'Knacka', KNACKA.cooldownS, knacka],
+    ['2', 'Bjällran', BELL.cooldownS, bell],
+    ['3', 'Dagens fynd', FYND.cooldownS, fynd],
+    ['4', 'Bytet', 0, bytet],
+  ],
+  [Hero.DRAGEN]: [
+    ['1', 'Riffet', RIFF.cooldownS, riff],
+    ['2', 'Rundgång', RUNDGANG.cooldownS, rundgang],
+    ['4', 'Extranummer', 0, encore],
+  ],
+};
+const ULT_KEY = '4';
+const ATTACK = 'attack';
+
+function ready(h, key) {
+  return (h.cd[key] ?? 0) <= clock;
+}
+function cool(h, key, s) {
+  h.cd[key] = clock + s;
+}
+const living = () => cops.filter(c => !c.downAt);
+const within = (h, r) => living().filter(c => Math.hypot(c.x - h.x, c.z - h.z) <= r);
+const inArc = (h, c, range, arc) => {
+  const d = Math.hypot(c.x - h.x, c.z - h.z);
+  return d <= range + ENEMY_R && Math.abs(wrap(angleOf(c.x - h.x, c.z - h.z) - h.yaw)) <= arc / 2;
+};
+
+function hit(c, h, dmg, knockMps) {
+  if (c.downAt) return;
+  c.hp -= dmg;
+  const d = Math.hypot(c.x - h.x, c.z - h.z) || 1;
+  c.vx += ((c.x - h.x) / d) * knockMps;
+  c.vz += ((c.z - h.z) / d) * knockMps;
+  say(c.x, c.z, `−${dmg}`, '#ffd38a', 0.7, 2.3);
+  if (h.isPlayer) ult = Math.min(1, ult + ULT_PER_HIT);
+  if (c.hp <= 0) {
+    c.downAt = clock;
+    c.seen.visible = false;
+    if (c.catOn) c.catOn.leaving = true;
+    ko++;
+  }
+}
+
+function attack(h) {
+  const clip = h.clipUntil > clock ? 0.5 : 1;
+  if (h.id === Hero.KNALLEN) {
+    if (!ready(h, ATTACK)) return;
+    cool(h, ATTACK, STAFF.cooldownS * clip);
+    wedge(h.x, h.z, h.yaw, 0.5, STAFF.rangeM, STAFF.arcRad, '#a9d6c8', 0.22);
+    h.swingAt = clock;
+    for (const c of living())
+      if (inArc(h, c, STAFF.rangeM, STAFF.arcRad)) {
+        hit(c, h, 1, STAFF.knockMps);
+        c.stunUntil = Math.max(c.stunUntil, clock + STAFF.stunS);
+      }
+  } else {
+    if (!ready(h, ATTACK)) return;
+    cool(h, ATTACK, CHORD.cooldownS * clip);
+    h.swingAt = clock;
+    // the chord goes out as a widening arc, and through the crates: it's sound
+    const w = wedge(h.x, h.z, h.yaw, 0.15, 0.55, CHORD.arcRad, '#e07aa0', CHORD.rangeM / CHORD.mps);
+    waves.push({ by: h, x: h.x, z: h.z, yaw: h.yaw, born: clock, mesh: w, hit: new Set() });
+  }
+}
+
+function knacka(h) {
+  ringOnGround(h.x, h.z, '#a9d6c8', 0.3, KNACKA.radiusM, 0.9, 0.5);
+  let n = 0;
+  for (const c of within(h, KNACKA.radiusM)) {
+    c.revealUntil = clock + KNACKA.revealS;
+    n++;
+  }
+  say(h.x, h.z, n ? `${n} där ute` : 'Tyst…', '#a9d6c8');
+  return true;
+}
+
+function bell(h) {
+  ringOnGround(h.x, h.z, '#d9c27a', 0.3, 6, 0.6);
+  say(h.x, h.z, 'Kiss kiss kiss!', '#d9c27a');
+  for (let i = 0; i < BELL.cats; i++) {
+    const a = Math.random() * Math.PI * 2,
+      mesh = catModel(i);
+    const cat = { mesh, x: h.x + Math.sin(a) * 9, z: h.z + Math.cos(a) * 9, on: null, until: 0, leaving: false, a };
+    mesh.position.set(cat.x, 0, cat.z);
+    inked.add(mesh);
+    cats.push(cat);
+  }
+  return true;
+}
+
+function fynd(h) {
+  const to = ally.downUntil <= clock && Math.hypot(ally.x - h.x, ally.z - h.z) <= FYND.reachM ? ally : h;
+  const mesh = new THREE.Mesh(
+    boxGeo([
+      [0.3, 0.22, 0.22, 0, 0, 0, '#b47e2c'],
+      [0.32, 0.04, 0.24, 0, 0.05, 0, '#6b4a2b'],
+      [0.12, 0.1, 0.01, 0, 0, 0.115, '#f6f3ea'],
+    ]),
+    paintMat,
+  );
+  fx.add(mesh);
+  gifts.push({ mesh, from: { x: h.x, z: h.z }, to, born: clock });
+  return true;
+}
+function land(gift) {
+  const h = gift.to;
+  let roll = Math.random(),
+    got = Fynd.KETTLE;
+  for (const [what, odds] of FYND_ODDS) {
+    if (roll < odds) {
+      got = what;
+      break;
+    }
+    roll -= odds;
+  }
+  if (got === Fynd.SHIELD) h.shield = FYND.shieldHp;
+  if (got === Fynd.SPEED) h.fastUntil = clock + FYND.buffS;
+  if (got === Fynd.CLIP) h.clipUntil = clock + FYND.buffS;
+  say(h.x, h.z, FYND_LINES[got], got === Fynd.KETTLE ? '#c9ccc8' : '#d9c27a', 1.4, 2.5);
+  if (got === Fynd.KETTLE) {
+    const kettle = new THREE.Mesh(boxGeo(JUNK[0]), paintMat);
+    kettle.position.set(h.x + 0.5, 0.1, h.z + 0.3);
+    pass(kettle, 3, () => {});
+  }
+}
+
+function bytet(h) {
+  ringOnGround(h.x, h.z, '#b47e2c', 0.3, BYTET.radiusM, 0.7);
+  const near = within(h, BYTET.radiusM);
+  if (!near.length) return false;
+  toast('Byte, byte!');
+  near.forEach((c, i) => {
+    c.junkUntil = clock + BYTET.junkS;
+    if (c.junk) fx.remove(c.junk);
+    c.junk = new THREE.Mesh(boxGeo(JUNK[i % JUNK.length]), paintMat);
+    fx.add(c.junk);
+  });
+  return true;
+}
+
+function riff(h) {
+  for (const who of [me, ally])
+    if (who.downUntil <= clock && Math.hypot(who.x - h.x, who.z - h.z) <= RIFF.radiusM) who.riffUntil = clock + RIFF.s;
+  ringOnGround(h.x, h.z, '#e07aa0', 0.3, RIFF.radiusM, 0.6);
+  say(h.x, h.z, '♪ Riffet ♪', '#e07aa0');
+  return true;
+}
+
+function rundgang(h) {
+  const cone = wedge(h.x, h.z, h.yaw, 0.4, RUNDGANG.rangeM, RUNDGANG.arcRad, '#f2ede2', 0.35);
+  cone.material.opacity = 0.4;
+  for (const c of living())
+    if (inArc(h, c, RUNDGANG.rangeM, RUNDGANG.arcRad)) {
+      c.silenceUntil = clock + RUNDGANG.silenceS;
+      c.stunUntil = Math.max(c.stunUntil, clock + 0.4);
+      say(c.x, c.z, '…', '#f2ede2', RUNDGANG.silenceS, 2.4);
+    }
+  say(h.x, h.z, 'IIIIIIIII', '#f2ede2', 0.6);
+  return true;
+}
+
+function encore(h) {
+  const near = within(h, ENCORE.radiusM);
+  toast('Extranummer!');
+  for (const c of near) c.charmUntil = clock + ENCORE.s;
+  // a spotlight from nowhere and a stage under his feet, that follow him while it lasts
+  const group = new THREE.Group();
+  const boards = new THREE.Mesh(
+    boxGeo([
+      [2.2, 0.12, 2.2, 0, 0.06, 0, '#5a3b2a'],
+      [2.3, 0.04, 0.1, 0, 0.13, 1.1, '#d9c27a'],
+    ]),
+    paintMat,
+  );
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.4, 1.4, 9, 24, 1, true).translate(0, 4.5, 0),
+    flat('#fff2c4', 0.16),
+  );
+  beam.material.side = THREE.DoubleSide;
+  group.add(boards, beam);
+  fx.add(group);
+  stage = { group, by: h, until: clock + ENCORE.s };
+  ringOnGround(h.x, h.z, '#fff2c4', 0.3, ENCORE.radiusM, 0.8, 0.5);
+  return true;
+}
+
+function use(h, key) {
+  const ability = KITS[h.id].find(([k]) => k === key);
+  if (!ability || h.downUntil > clock) return;
+  const [, , cooldownS, run] = ability;
+  if (key === ULT_KEY) {
+    if (!h.isPlayer || ult < 1) return;
+    if (run(h)) ult = 0;
+    return;
+  }
+  if (!ready(h, key)) return;
+  if (run(h)) cool(h, key, cooldownS);
+}
+
+// ---------- the HUD ----------
+const kitEl = document.querySelector('.kit');
+let slots = [];
+function buildKit() {
+  kitEl.replaceChildren();
+  slots = KITS[me.id].map(([key, name, cooldownS]) => {
+    const el = document.createElement('div');
+    el.className = key === ULT_KEY ? 'slot ult' : 'slot';
+    el.innerHTML = `<kbd></kbd><span></span><div class="cool"></div>`;
+    el.querySelector('kbd').textContent = key;
+    el.querySelector('span').textContent = name;
+    kitEl.append(el);
+    return { key, cooldownS, el, cool: el.querySelector('.cool') };
+  });
+}
+const meHp = document.querySelector('.me-hp'),
+  allyHp = document.querySelector('.ally-hp'),
+  waveEl = document.querySelector('.wave'),
+  koEl = document.querySelector('.ko');
+function drawHud() {
+  meHp.style.width = `${(Math.max(0, me.hp) / me.maxHp) * 100}%`;
+  allyHp.style.width = `${(ally.downUntil > clock ? 0 : Math.max(0, ally.hp) / ally.maxHp) * 100}%`;
+  waveEl.textContent = `Wave ${wave}`;
+  koEl.textContent = `${ko} police down`;
+  for (const s of slots) {
+    const left = s.key === ULT_KEY ? 1 - ult : Math.max(0, (me.cd[s.key] ?? 0) - clock) / s.cooldownS;
+    s.cool.style.height = `${left * 100}%`;
+    if (s.key === ULT_KEY) s.el.classList.toggle('ready', ult >= 1);
+  }
+}
+
+// ---------- input ----------
+const held = new Set();
+const KEY_ABILITY = {
+  Digit1: '1',
+  Digit2: '2',
+  Digit3: '3',
+  Digit4: '4',
+  Numpad1: '1',
+  Numpad2: '2',
+  Numpad3: '3',
+  Numpad4: '4',
+};
+addEventListener('keydown', e => {
+  if (e.repeat) return;
+  if (over && e.code === 'Enter') return start();
+  held.add(e.code);
+  if (KEY_ABILITY[e.code] && !over) use(me, KEY_ABILITY[e.code]);
+});
+addEventListener('keyup', e => held.delete(e.code));
+addEventListener('blur', () => held.clear());
+const mouse = new THREE.Vector2();
+let mouseDown = false;
+const aim = { x: 0, z: 0 };
+renderer.domElement.addEventListener('pointermove', e => {
+  mouse.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+});
+renderer.domElement.addEventListener('pointerdown', e => {
+  mouse.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  mouseDown = true;
+});
+addEventListener('pointerup', () => (mouseDown = false));
+document.querySelector('.swap').addEventListener('click', e => {
+  playing = playing === Hero.KNALLEN ? Hero.DRAGEN : Hero.KNALLEN;
+  const url = new URL(location.href);
+  url.searchParams.set('as', playing);
+  history.replaceState(null, '', url);
+  e.currentTarget.blur();
+  start();
+});
+const raycaster = new THREE.Raycaster(),
+  floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), -AIM_Y_M), // at chest height, so pointing at someone aims at them
+  _hit = new THREE.Vector3();
+const aimRing = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.3, 24).rotateX(-Math.PI / 2), flat('#f2ede2', 0.5));
+aimRing.material.depthTest = false;
+fx.add(aimRing);
+
+// ---------- the rules, each step ----------
+function speedOf(h) {
+  return HERO_SPEED * (h.fastUntil > clock ? 1.4 : 1) * (h.riffUntil > clock ? RIFF.speed : 1);
+}
+function hurt(h, dmg) {
+  if (h.downUntil > clock || over) return;
+  if (h.shield > 0) {
+    h.shield -= dmg;
+    say(h.x, h.z, 'Skölden!', '#a9d6c8', 0.6);
+    return;
+  }
+  h.hp -= dmg;
+  say(h.x, h.z, `−${dmg}`, '#ff6b5a', 0.7);
+  if (h.hp > 0) return;
+  if (h.isPlayer) {
+    over = true;
+    document.querySelector('.over-line').textContent =
+      `${HERO_NAMES[me.id]} held out to wave ${wave}, ${ko} police down.`;
+    document.querySelector('.over').classList.add('on');
+  } else {
+    h.downUntil = clock + ALLY_DOWN_S;
+    say(h.x, h.z, 'Paus…', '#c9ccc8', 1.5);
+  }
+}
+
+function stepPlayer(dt) {
+  raycaster.setFromCamera(mouse, camera);
+  if (raycaster.ray.intersectPlane(floor, _hit)) {
+    aim.x = _hit.x;
+    aim.z = _hit.z;
+  }
+  aimRing.position.set(aim.x, AIM_Y_M, aim.z); // under the cursor, drawn over everything
+  let mx = 0,
+    mz = 0;
+  if (held.has('KeyW') || held.has('ArrowUp')) mz -= 1;
+  if (held.has('KeyS') || held.has('ArrowDown')) mz += 1;
+  if (held.has('KeyA') || held.has('ArrowLeft')) mx -= 1;
+  if (held.has('KeyD') || held.has('ArrowRight')) mx += 1;
+  const len = Math.hypot(mx, mz);
+  me.moving = len > 0;
+  if (len) {
+    const v = speedOf(me) * dt;
+    me.x += (mx / len) * v;
+    me.z += (mz / len) * v;
+  }
+  collide(me, HERO_R);
+  me.yaw = angleOf(aim.x - me.x, aim.z - me.z);
+  if (mouseDown) attack(me);
+}
+
+function stepAlly(dt) {
+  const h = ally;
+  if (h.downUntil > clock) {
+    h.moving = false;
+    return;
+  }
+  if (h.downUntil && h.hp <= 0) {
+    h.hp = Math.ceil(h.maxHp / 2);
+    say(h.x, h.z, 'Nu kör vi igen', '#a9d6c8');
+  }
+  const foes = living()
+    .map(c => [c, Math.hypot(c.x - h.x, c.z - h.z)])
+    .sort((a, b) => a[1] - b[1]);
+  const [target, dist] = foes[0] ?? [null, Infinity];
+  const reach = h.id === Hero.KNALLEN ? STAFF.rangeM * 0.85 : CHORD.rangeM * 0.75;
+  let tx, tz;
+  if (target && dist < 8) {
+    // Knallen walks up to hit; Dragen keeps his distance and plays
+    const want = h.id === Hero.KNALLEN ? reach * 0.7 : reach * 0.8;
+    tx = target.x - ((target.x - h.x) / dist) * want;
+    tz = target.z - ((target.z - h.z) / dist) * want;
+    h.yaw = angleOf(target.x - h.x, target.z - h.z);
+    if (dist <= reach) attack(h);
+    // the abilities he'd use by himself, now and then
+    if (h.id === Hero.KNALLEN && ready(h, '2') && within(h, 6).length >= 3) use(h, '2');
+    if (h.id === Hero.DRAGEN && ready(h, '1') && within(me, 8).length >= 2) use(h, '1');
+  } else {
+    // keep behind the player
+    tx = me.x - Math.sin(me.yaw) * 2;
+    tz = me.z - Math.cos(me.yaw) * 2;
+  }
+  const dx = tx - h.x,
+    dz = tz - h.z,
+    d = Math.hypot(dx, dz);
+  h.moving = d > 0.3;
+  if (h.moving) {
+    const v = Math.min(d, speedOf(h) * dt);
+    h.x += (dx / d) * v;
+    h.z += (dz / d) * v;
+    if (!target || dist >= 8) h.yaw = angleOf(dx, dz);
+  }
+  collide(h, HERO_R);
+}
+
+function stepCops(dt) {
+  const heroes = [me, ally].filter(h => h.downUntil <= clock);
+  for (const c of cops) {
+    if (c.downAt) continue;
+    // knockback slides off
+    c.x += c.vx * dt;
+    c.z += c.vz * dt;
+    const drag = Math.exp(-dt * 7);
+    c.vx *= drag;
+    c.vz *= drag;
+    const target = heroes.map(h => [h, Math.hypot(h.x - c.x, h.z - c.z)]).sort((a, b) => a[1] - b[1])[0];
+    if (!target) continue;
+    const [h, dist] = target;
+    const charmed = c.charmUntil > clock,
+      junked = c.junkUntil > clock,
+      stunned = c.stunUntil > clock;
+    if (charmed && stage) {
+      c.yaw = angleOf(stage.by.x - c.x, stage.by.z - c.z);
+      continue;
+    }
+    c.moving = false;
+    if (stunned) continue;
+    const slow = c.catOn ? BELL.slow : 1;
+    let goal = 0; // how far from the hero he wants to stand
+    if (c.type === Cop.PAINTBALL) goal = c.spec.reachM * 0.8;
+    if (junked) {
+      // he stares at what he's holding and ambles
+      c.phase += dt;
+      c.yaw += Math.sin(c.phase * 1.3) * dt;
+      c.x += Math.sin(c.yaw) * c.spec.mps * 0.3 * slow * dt;
+      c.z += Math.cos(c.yaw) * c.spec.mps * 0.3 * slow * dt;
+      c.moving = true;
+    } else {
+      c.yaw = angleOf(h.x - c.x, h.z - c.z);
+      const gap = dist - goal;
+      if (Math.abs(gap) > 0.3) {
+        const step = Math.sign(gap) * Math.min(Math.abs(gap), c.spec.mps * slow * dt);
+        c.x += Math.sin(c.yaw) * step;
+        c.z += Math.cos(c.yaw) * step;
+        c.moving = true;
+      }
+      const silent = c.silenceUntil > clock;
+      if (!silent && dist <= c.spec.reachM && clock >= c.attackAt) {
+        c.attackAt = clock + c.spec.everyS;
+        if (c.type === Cop.BATONG) {
+          hurt(h, 1);
+          wedge(c.x, c.z, c.yaw, 0.3, 1.2, 1.2, '#ff6b5a', 0.18);
+        } else {
+          const ball = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), flat('#ff5fae', 1));
+          ball.material.transparent = false;
+          ball.position.set(c.x, 1.2, c.z);
+          fx.add(ball);
+          balls.push({
+            mesh: ball,
+            x: c.x,
+            z: c.z,
+            vx: Math.sin(c.yaw) * c.spec.ballMps,
+            vz: Math.cos(c.yaw) * c.spec.ballMps,
+            left: c.spec.reachM * 1.4,
+          });
+        }
+      }
+    }
+    collide(c, ENEMY_R);
+  }
+  // the police don't stand in each other
+  const up = living();
+  for (let i = 0; i < up.length; i++)
+    for (let j = i + 1; j < up.length; j++) {
+      const a = up[i],
+        b = up[j],
+        dx = b.x - a.x,
+        dz = b.z - a.z,
+        d = Math.hypot(dx, dz),
+        min = ENEMY_R * 2;
+      if (d > 0 && d < min) {
+        const push = (min - d) / 2;
+        a.x -= (dx / d) * push;
+        a.z -= (dz / d) * push;
+        b.x += (dx / d) * push;
+        b.z += (dz / d) * push;
+      }
+    }
+}
+
+function stepBalls(dt) {
+  balls = balls.filter(b => {
+    const step = Math.hypot(b.vx, b.vz) * dt;
+    b.x += b.vx * dt;
+    b.z += b.vz * dt;
+    b.left -= step;
+    b.mesh.position.set(b.x, 1.2, b.z);
+    for (const h of [me, ally])
+      if (h.downUntil <= clock && Math.hypot(h.x - b.x, h.z - b.z) < HERO_R + 0.1) {
+        hurt(h, 1);
+        b.left = 0;
+      }
+    for (const [hx, hz, x, z] of COVER) if (Math.abs(b.x - x) < hx && Math.abs(b.z - z) < hz) b.left = 0;
+    if (b.left > 0) return true;
+    fx.remove(b.mesh);
+    return false;
+  });
+}
+
+function stepWaves() {
+  waves = waves.filter(w => {
+    const r = (clock - w.born) * CHORD.mps;
+    w.mesh.scale.setScalar(Math.max(0.5, r / 0.55));
+    for (const c of living()) {
+      if (w.hit.has(c)) continue;
+      const d = Math.hypot(c.x - w.x, c.z - w.z);
+      if (Math.abs(d - r) < 0.6 && Math.abs(wrap(angleOf(c.x - w.x, c.z - w.z) - w.yaw)) <= CHORD.arcRad / 2) {
+        w.hit.add(c);
+        hit(c, w.by, 1, CHORD.knockMps);
+      }
+    }
+    return r < CHORD.rangeM;
+  });
+}
+
+function stepCats(dt) {
+  cats = cats.filter(cat => {
+    if (!cat.leaving && cat.on && (cat.on.downAt || clock > cat.until)) cat.leaving = true;
+    if (cat.leaving) {
+      if (cat.on) cat.on.catOn = null;
+      cat.on = null;
+      cat.a += dt;
+      cat.x += Math.sin(cat.a) * BELL.catMps * dt;
+      cat.z += Math.cos(cat.a) * BELL.catMps * dt;
+      cat.mesh.rotation.y = cat.a;
+      cat.mesh.position.set(cat.x, 0, cat.z);
+      if (Math.abs(cat.x) < YARD_M + 3 && Math.abs(cat.z) < YARD_M + 3) return true;
+      inked.remove(cat.mesh);
+      return false;
+    }
+    if (!cat.on) {
+      const free = living()
+        .filter(c => !c.catOn)
+        .sort((a, b) => Math.hypot(a.x - cat.x, a.z - cat.z) - Math.hypot(b.x - cat.x, b.z - cat.z))[0];
+      if (!free) {
+        cat.leaving = true;
+        return true;
+      }
+      const dx = free.x - cat.x,
+        dz = free.z - cat.z,
+        d = Math.hypot(dx, dz);
+      if (d < 0.6) {
+        cat.on = free;
+        free.catOn = cat;
+        cat.until = clock + BELL.clingS;
+        say(free.x, free.z, 'mjau', '#d9c27a', 0.8, 1.2);
+      } else {
+        cat.x += (dx / d) * BELL.catMps * dt;
+        cat.z += (dz / d) * BELL.catMps * dt;
+        cat.mesh.rotation.y = angleOf(dx, dz);
+      }
+    } else {
+      // round and round his feet
+      cat.a += dt * 5;
+      cat.x = cat.on.x + Math.sin(cat.a) * 0.45;
+      cat.z = cat.on.z + Math.cos(cat.a) * 0.45;
+      cat.mesh.rotation.y = cat.a + Math.PI / 2;
+    }
+    cat.mesh.position.set(cat.x, Math.abs(Math.sin(clock * 14)) * 0.04, cat.z);
+    return true;
+  });
+}
+
+function stepGifts() {
+  gifts = gifts.filter(g => {
+    const t = (clock - g.born) / FYND.flightS;
+    const x = g.from.x + (g.to.x - g.from.x) * Math.min(1, t),
+      z = g.from.z + (g.to.z - g.from.z) * Math.min(1, t);
+    g.mesh.position.set(x, 1.2 + Math.sin(Math.min(1, t) * Math.PI) * 1.6, z);
+    g.mesh.rotation.set(t * 7, t * 5, 0);
+    if (t < 1) return true;
+    fx.remove(g.mesh);
+    land(g);
+    return false;
+  });
+}
+
+// ---------- drawing ----------
+const shieldGeo = new THREE.SphereGeometry(0.85, 20, 14).translate(0, 0.9, 0);
+function poseHero(h) {
+  const down = h.downUntil > clock;
+  const bob = h.moving ? Math.abs(Math.sin(clock * 10 + h.phase)) * 0.06 : 0;
+  h.model.position.set(h.x, bob, h.z);
+  h.model.rotation.set(down ? -1.2 : 0, h.yaw, 0);
+  // a swing leans him into it
+  const since = clock - (h.swingAt ?? -9);
+  if (since < 0.2) h.model.rotation.x = -0.25 * Math.sin((since / 0.2) * Math.PI);
+  h.model.rotation.z = h.moving ? Math.sin(clock * 10 + h.phase) * 0.05 : 0;
+  if (h.shield > 0 && !h.shieldMesh) {
+    h.shieldMesh = new THREE.Mesh(shieldGeo, flat('#a9d6c8', 0.18));
+    fx.add(h.shieldMesh);
+  }
+  if (h.shield <= 0 && h.shieldMesh) {
+    fx.remove(h.shieldMesh);
+    h.shieldMesh = null;
+  }
+  h.shieldMesh?.position.set(h.x, 0, h.z);
+  // the clock stops at game over, so an effect born then would never age
+  if (over) return;
+  // notes over whoever's in the riff
+  if (h.riffUntil > clock && Math.random() < 0.08) say(h.x + (Math.random() - 0.5), h.z, '♪', '#e07aa0', 0.7, 2.2);
+  if (h.fastUntil > clock && h.moving && Math.random() < 0.15) ringOnGround(h.x, h.z, '#d9c27a', 0.2, 0.5, 0.3, 0.4);
+}
+function poseCop(c) {
+  if (c.downAt) {
+    const t = Math.min(1, (clock - c.downAt) / 0.35);
+    c.model.rotation.set(-t * (Math.PI / 2), c.yaw, 0);
+    c.model.position.set(c.x, t * 0.15, c.z);
+    if (c.junk) {
+      fx.remove(c.junk);
+      c.junk = null;
+    }
+    return;
+  }
+  const bob = c.moving ? Math.abs(Math.sin(clock * 9 + c.phase)) * 0.05 : 0;
+  const stunned = c.stunUntil > clock;
+  c.model.position.set(c.x + (stunned ? Math.sin(clock * 50) * 0.03 : 0), bob, c.z);
+  c.model.rotation.set(0, c.yaw, c.moving ? Math.sin(clock * 9 + c.phase) * 0.05 : 0);
+  // seen through everything while revealed
+  const revealed = c.revealUntil > clock;
+  c.seen.visible = revealed;
+  if (revealed) c.seen.position.set(c.x, 0, c.z);
+  if (c.junk) {
+    if (c.junkUntil > clock) {
+      c.junk.position.set(c.x, 2.15 + Math.sin(clock * 3) * 0.05, c.z);
+      c.junk.rotation.y = clock;
+    } else {
+      fx.remove(c.junk);
+      c.junk = null;
+    }
+  }
+  if (!over && c.charmUntil > clock && Math.random() < 0.03) say(c.x, c.z, '♥', '#ff9bbf', 0.9, 2.2);
+}
+
+const _look = new THREE.Vector3();
+function placeCamera(dt) {
+  const k = 1 - Math.exp(-dt * 6);
+  _look.lerp(_p.set(me.x, 0.8, me.z), k);
+  camera.position.set(_look.x, _look.y + 11, _look.z + 8.5);
+  camera.lookAt(_look);
+  sun.position.copy(SUN_DIR).multiplyScalar(20).add(_look);
+  sun.target.position.copy(_look);
+}
+
+function drawFloats() {
+  floating = floating.filter(f => {
+    const t = (clock - f.born) / f.lifeS;
+    if (t >= 1) {
+      f.el.remove();
+      return false;
+    }
+    _p.set(f.x, f.high + t * 0.6, f.z).project(camera);
+    f.el.style.left = `${((_p.x + 1) / 2) * innerWidth}px`;
+    f.el.style.top = `${((1 - _p.y) / 2) * innerHeight}px`;
+    f.el.style.opacity = String(1 - t * t);
+    return true;
+  });
+}
+
+// ---------- the loop ----------
+start();
+_look.set(me.x, 0.8, me.z);
+let last = performance.now();
+renderer.setAnimationLoop(now => {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (!over) {
+    clock += dt;
+    if (!living().length && clock >= waveAt) {
+      spawnWave();
+      waveAt = Infinity;
+    }
+    if (!living().length && waveAt === Infinity) waveAt = clock + WAVE_PAUSE_S;
+    stepPlayer(dt);
+    stepAlly(dt);
+    stepCops(dt);
+    stepBalls(dt);
+    stepWaves();
+    stepCats(dt);
+    stepGifts();
+    // the fallen go after a while
+    cops = cops.filter(c => {
+      if (!c.downAt || clock - c.downAt < 2.5) return true;
+      inked.remove(c.model);
+      fx.remove(c.seen);
+      return false;
+    });
+    if (stage) {
+      stage.group.position.set(stage.by.x, 0, stage.by.z);
+      if (clock > stage.until) {
+        fx.remove(stage.group);
+        stage = null;
+      }
+    }
+    passing = passing.filter(p => {
+      const t = (clock - p.born) / p.lifeS;
+      if (t >= 1) {
+        fx.remove(p.obj);
+        return false;
+      }
+      p.update(t);
+      return true;
+    });
+  }
+  poseHero(me);
+  poseHero(ally);
+  for (const c of cops) poseCop(c);
+  placeCamera(dt);
+  drawFloats();
+  drawHud();
+  toonStyle.render(scene, camera);
+});
+</script>
