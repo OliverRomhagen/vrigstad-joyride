@@ -64,7 +64,7 @@ export class HeistHud {
   /** the sightings already told, to tell a new one */
   private seenTold = 0;
   private saidTimer = 0;
-  /** the stage's size (px), read when the window resizes rather than every frame, which would force a layout */
+  /** the stage's size (px), read when it resizes rather than every frame, which would force a layout */
   private w: number;
   private h: number;
 
@@ -89,7 +89,10 @@ export class HeistHud {
     g.hearts.after(this.light, this.goal);
     this.w = g.stage.clientWidth;
     this.h = g.stage.clientHeight;
-    doc.defaultView?.addEventListener('resize', this.measure);
+    // the stage can be hidden, and 0 wide, until Start: watch its size rather than only the window's
+    const win = doc.defaultView;
+    if (win?.ResizeObserver) new win.ResizeObserver(this.measure).observe(g.stage);
+    else win?.addEventListener('resize', this.measure);
   }
 
   private measure = () => {
