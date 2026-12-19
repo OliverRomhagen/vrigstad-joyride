@@ -11,7 +11,7 @@ You can't run git either, so a commit or a branch name alone shows you nothing. 
 
 ## What to check
 
-- **HTML from strings:** `innerHTML` with anything not a constant (a name the player typed, an OSM label, text from a URL parameter) is an injection risk; prefer `textContent` or escaping. Find the uses with Grep (`innerHTML`, `insertAdjacentHTML`); today they're in `src/game/prompt.ts` and `src/game/menu.ts`.
+- **HTML from strings:** `innerHTML` with anything not a constant (a name the player typed, an OSM label, text from a URL parameter) is an injection risk; prefer `textContent` or escaping. Find the uses with Grep (`innerHTML`, `insertAdjacentHTML`).
 - **URL parameters and saved data:** validate on read; a corrupt or edited `localStorage` value must not break the game; never store anything secret there.
 - **Repo and CI:** no tokens or keys in code or history; workflows get the least `permissions:` they need; `pull_request_target` never checks out and runs the PR's code with a write token; third-party actions are pinned.
 - **Multiplayer:** the server validates every state change that affects others; messages can't be replayed or forged; rate limits; what a cheater can do from the console (cheats in single player are fine and fun, like the `§` console, `docs/console.md`).
