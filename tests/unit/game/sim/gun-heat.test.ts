@@ -1,6 +1,15 @@
-import { describe, expect, it } from 'vitest';
-import { GUN_HEAT, type GunHeatRule, heatShot, newGunHeat, spunWaitS, stepGunHeat } from '#game/sim/gun-heat';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  GUN_HEAT,
+  type GunHeatRule,
+  heatShot,
+  newGunHeat,
+  registerMinigunTunables,
+  spunWaitS,
+  stepGunHeat,
+} from '#game/sim/gun-heat';
 import { BURST_GAP_S, knockbackOf, WEAPONS, type Weapon, WeaponId } from '#game/sim/shots';
+import { Tunables } from '#game/sim/tunables';
 
 const DT = 1 / 60;
 
@@ -104,5 +113,36 @@ describe('the Minigun', () => {
     h.spin = 1;
     stepGunHeat(h, rule, false, rule.spinUpS / 2);
     expect(h.spin).toBeCloseTo(0.5);
+  });
+});
+
+describe('the Minigun in the registry', () => {
+  const t = new Tunables();
+  registerMinigunTunables(t);
+  afterEach(() => t.reset());
+
+  it('keeps its push when its speed changes, so only the look and the flight change', () => {
+    const pushNs = knockbackOf(minigun);
+    t.set('weapon.minigun.speed', 150);
+    expect(minigun.speedMs).toBe(150);
+    expect(knockbackOf(minigun)).toBeCloseTo(pushNs);
+  });
+
+  it('changes its rate, its spin-up and its heat where the lab reads them', () => {
+    t.set('weapon.minigun.fire-gap', 0.05);
+    t.set('weapon.minigun.spin-up', 1.2);
+    t.set('weapon.minigun.heat', 5);
+    t.set('weapon.spin-start', 1);
+    expect(minigun.coolS).toBe(0.05);
+    expect(rule.spinUpS).toBe(1.2);
+    expect(rule.fullS).toBe(5);
+    expect(spunWaitS(minigun.coolS, newGunHeat())).toBeCloseTo(0.05); // 1: the full rate from the first shot
+  });
+
+  it('puts every number back on reset', () => {
+    t.set('weapon.minigun.speed', 150);
+    t.reset();
+    expect(minigun.speedMs).toBe(384);
+    expect(minigun.shotMassKg).toBeCloseTo(0.0416);
   });
 });
