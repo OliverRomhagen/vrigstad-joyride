@@ -5,7 +5,9 @@
 // It reuses three of the teaser's shots (the opening card, the aerial and Gripen!) by name.
 const teaser = require('./shots');
 const VERSION = 'v0.1.0';
-const DISCORD = 'discord.gg/HcGzsUqY9h';   // the community's invite, as the wiki links it (wiki/.env VITE_DISCORD_URL)
+// the community's invite, from the one place it is kept (wiki/.env, VITE_DISCORD_URL), shown without its https://
+const DISCORD = (require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'wiki', '.env'), 'utf8').match(/^VITE_DISCORD_URL=(.+)$/m) || [])[1]?.trim().replace(/^https?:\/\//, '');
+if (!DISCORD) throw new Error('release-shots.js: no VITE_DISCORD_URL in wiki/.env');
 
 const card = html => new Function(`const X = __X; X.mode('cine'); X.fade(1); window.__frame = (i, n) => X.card(${JSON.stringify(html)}, X.io(i, 1, n - 1, 3));`);
 
