@@ -81,7 +81,7 @@ export class LillebrorLab {
     hop: (p, dt, input: FootInput) => {
       this.lay(p);
       const touching = this.g.roofs.edgeNear(p.x, p.z, WALL_TOUCH_M, this.edge);
-      if (touching && input.standing && !input.wading) this.meetWall(p, touching, input.way); // not from the water
+      if (touching && input.standing && !input.wading) this.meetWall(p, touching, input); // not from the water
       this.layUpWall(p);
       this.how.jumpMs = HOP.jumpMs; // tuned with the box person's
       this.how.gravityMs2 = HOP.gravityMs2;
@@ -115,11 +115,12 @@ export class LillebrorLab {
   }
 
   // a burst touching a wall, standing: up it, when he runs at it
-  private meetWall(p: PlayerState, edge: RoofEdge, way: number | null) {
+  private meetWall(p: PlayerState, edge: RoofEdge, input: FootInput) {
     if (edge.d <= 1e-6) return; // on the wall's very line there's no way into it to run up
-    const up = wallRun(this.state, edge.y - p.y, p.y, way, edge, HOP.gravityMs2);
+    const up = wallRun(this.state, edge.y - p.y, p.y, input.way, edge, HOP.gravityMs2);
     if (up <= 0) return;
     p.vy = up;
+    input.jump = false; // the run takes the press: after a burst nothing else has, and the hop would cut him to its own
     Object.assign(this.climb, { x: edge.x, z: edge.z, nx: edge.nx, nz: edge.nz });
   }
 
