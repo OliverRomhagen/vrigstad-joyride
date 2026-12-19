@@ -76,14 +76,14 @@ export class LillebrorLab {
       }
       return pace;
     },
-    hop: (p, _dt, input: FootInput) => {
+    hop: (p, dt, input: FootInput) => {
       this.lay(p);
       const touching = this.g.roofs.edgeNear(p.x, p.z, WALL_TOUCH_M, this.edge);
       if (touching && input.standing && !input.wading) this.meetWall(p, touching); // not from the water
       this.layUpWall(p);
       this.how.jumpMs = HOP.jumpMs; // tuned with the box person's
       this.how.gravityMs2 = HOP.gravityMs2;
-      this.how.grabsEdges = stepWall(this.state, p, input.standing, !!touching);
+      stepWall(this.state, p, input.standing, !!touching, dt, this.how);
       return this.how;
     },
   };

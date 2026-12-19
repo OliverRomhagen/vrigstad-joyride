@@ -5,7 +5,7 @@
 // over the roof; a higher one he slides back down, unless its edge is close enough at the top to grab. Each burst leaves
 // an afterimage of him where it starts, which the police chase for a moment instead of him (#1542): the trickster's move.
 // Plain data and functions: no DOM, no three.js. The `?lab=lillebror` page code (lillebror-lab.ts) steps it.
-import type { FootInput, PlayerState } from '#game/player';
+import type { FootInput, HopStep, PlayerState } from '#game/player';
 
 // Each number's unit, range and meaning are in registerCharacterTunables (character-tunables.ts), and only there, so
 // they can't drift apart; the comments here keep the reasons.
@@ -90,10 +90,19 @@ export function wallRun(
 
 /**
  * One step of a wall run, after the walk and before the floor: past the edge, still at the wall, he gets his burst back
- * and runs on over the roof (not when he ran off its end and past a corner); stopped short of it he slides down, slowly, while `touching` the wall. Returns whether he may grab a roof's
- * edge this step: not on his way up, when he runs past it instead.
+ * and runs on over the roof (not when he ran off its end and past a corner); stopped short of it he slides down, slowly,
+ * while `touching` the wall. Writes this step's hop into `how`, which comes in as his usual one: whether he may grab a
+ * roof's edge (not on his way up, when he runs past it instead), and, sliding, a pull down that leaves him at
+ * WALL_SLIDE_MS by the step's end and never past it, since the hop applies it after this step.
  */
-export function stepWall(s: LillebrorState, p: PlayerState, standing: boolean, touching: boolean): boolean {
+export function stepWall(
+  s: LillebrorState,
+  p: PlayerState,
+  standing: boolean,
+  touching: boolean,
+  dt: number,
+  how: HopStep,
+) {
   const c = LILLEBROR;
   if (s.wall === WallRun.UP) {
     if (p.y >= s.wallEdgeM) {
@@ -103,9 +112,13 @@ export function stepWall(s: LillebrorState, p: PlayerState, standing: boolean, t
   }
   if (s.wall === WallRun.SLIDE) {
     if (standing || !touching) s.wall = WallRun.NONE;
-    else p.vy = Math.max(p.vy, -c.WALL_SLIDE_MS);
+    else {
+      p.vy = Math.max(p.vy, -c.WALL_SLIDE_MS);
+      // only as much of the pull as takes him down to the slide's speed: none once he's at it
+      if (dt > 0) how.gravityMs2 = Math.min(how.gravityMs2, (p.vy + c.WALL_SLIDE_MS) / dt);
+    }
   }
-  return s.wall !== WallRun.UP;
+  how.grabsEdges = s.wall !== WallRun.UP;
 }
 
 /** Ends a burst or a wall run under way: he was put somewhere else (back at Torget, out of a car), not run there. */

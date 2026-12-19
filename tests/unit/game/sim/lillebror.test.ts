@@ -108,7 +108,7 @@ describe("EPA-lillebror's sneakers (#1538)", () => {
 
   // A burst at a house's east wall, from 14 m out on flat ground, played through the game loop's steps: the walk, the
   // wall push, the lab's wall run, the roof floor and the hop. Returns where he is after `steps` and his fastest fall
-  // while on the wall.
+  // while on the wall, as the hop moves him: what he falls over a step, over its length.
   // `gabled`: its ridge runs north and south down its middle, so the east wall he runs at is an eave
   function burstAt(house: { side: number; h: number; gabled?: boolean }, steps: number) {
     const half = house.side / 2,
@@ -132,6 +132,7 @@ describe("EPA-lillebror's sneakers (#1538)", () => {
       edge: RoofEdge = { x: 0, z: 0, nx: 0, nz: 0, y: 0, d: 0 },
       s = newLillebror(),
       p: PlayerState = { x: 14, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: -Math.PI / 2, speed: 0, phase: 0 };
+    const how = { ...HOP };
     let fastestSlideMs = 0;
     for (let i = 0; i < steps; i++) {
       const input = { ...running(i === 0), standing: p.y === p.floor && p.vy <= 0 },
@@ -149,10 +150,12 @@ describe("EPA-lillebror's sneakers (#1538)", () => {
         );
         if (up > 0) p.vy = up;
       }
-      const grabs = stepWall(s, p, input.standing, !!touching);
-      if (s.wall === WallRun.SLIDE) fastestSlideMs = Math.min(fastestSlideMs, p.vy);
-      p.floor = Math.max(0, roofFloor(p, onFoot, DT, input.standing, grabs));
-      hop(p, DT, false, HOP);
+      how.gravityMs2 = HOP.gravityMs2;
+      stepWall(s, p, input.standing, !!touching, DT, how);
+      p.floor = Math.max(0, roofFloor(p, onFoot, DT, input.standing, how.grabsEdges));
+      const fromY = p.y;
+      hop(p, DT, false, how);
+      if (s.wall === WallRun.SLIDE && p.y > p.floor) fastestSlideMs = Math.min(fastestSlideMs, (p.y - fromY) / DT);
     }
     return { p, s, fastestSlideMs };
   }
@@ -177,5 +180,11 @@ describe("EPA-lillebror's sneakers (#1538)", () => {
     expect(s.wallRuns).toBe(1);
     expect(p.y).toBe(0);
     expect(fastestSlideMs).toBeGreaterThanOrEqual(-LILLEBROR.WALL_SLIDE_MS - 1e-9);
+  });
+
+  it('holds his slide down a wall at its tunable speed, not faster after gravity’s step (#1681)', () => {
+    const { s, fastestSlideMs } = burstAt({ side: 20, h: 12 }, 150); // on his way down, well above the ground
+    expect(s.wall).toBe(WallRun.SLIDE);
+    expect(fastestSlideMs).toBeCloseTo(-LILLEBROR.WALL_SLIDE_MS, 9);
   });
 });
