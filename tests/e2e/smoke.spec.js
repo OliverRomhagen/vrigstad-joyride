@@ -1101,8 +1101,9 @@ test.describe('game (index.html)', () => {
     // at the knock spot behind the kiosk (BACK_KNOCK_AT in src/game/kiosk-back-hatch.ts), facing its back wall
     await page.goto('/play/?lab=kiosk-keeper&time=18.5&cycle=off&at=-13,23.7,3.14,0.1');
     await page.locator('#go').click();
-    // null until her code has loaded: a failed import() only warns
-    await expect.poll(async () => (await state(page)).kioskKeeper?.shutterDown).toBe(1);
+    // drawn once her meshes have loaded: a failed import() only warns, and the shutter steps without them
+    await expect.poll(async () => (await state(page)).kioskKeeper?.drawn).toBe(true);
+    expect((await state(page)).kioskKeeper.shutterDown).toBe(1);
     expect((await state(page)).kioskKeeper.look).toBeNull();
     await page.keyboard.press('KeyE');
     // she comes and the hatch starts up: waiting for it to be all the way up (3.4 s of game time) takes over a minute
