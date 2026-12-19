@@ -47,6 +47,10 @@ export interface CaptureHookDeps {
   crowd: unknown;
   /** the Rapier lab once it has loaded (the bales and bins are knocked about by it), or null before */
   rapier: unknown;
+  /** the cats round the player (colony.cats), for a shot that films one */
+  colony: unknown;
+  /** every tree drawn, flat [x, z, scale, …]: the trees a car can snap with ?lab=tree-trunks */
+  treeSpots: unknown;
   /** refreshes what the game places round the camera (the toon style's window frames, #413) once the rig has moved it */
   followCamera?: () => void;
 }

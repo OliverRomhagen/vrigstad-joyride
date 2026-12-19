@@ -204,3 +204,9 @@ const CUT = ['01_open', '02_aerial', '13a_dance_bridge', '13b_kiss', '03_torget'
 const TRIM = { '14c_lift': 15 };   // the slow roll in to the lift
 module.exports = CUT.map(name => { const s = ALL.find(o => o.name === name), head = TRIM[name] || 0; return { ...s, head, len: s.n - head }; });
 module.exports.spare = ALL.filter(s => !CUT.includes(s.name));
+module.exports.all = ALL;   // release-shots.js reuses some of the teaser's shots
+module.exports.out = 'teaser';
+module.exports.still = true;   // the wiki's player shows a still of the teaser
+// the README gif: a few highlights, as seconds into each shot
+module.exports.gif = [['02_aerial', 2.1, 3.9], ['13a_dance_bridge', 0.3, 2.1], ['13b_kiss', 0.3, 2], ['04_steal', 0.7, 2.7], ['14a_roof_surf', 1, 3], ['14c_lift', 1, 2.8],
+  ['14b_bales', 1.2, 3], ['13c_triss_win', 1.8, 3.8], ['15_gripen', 1.1, 2.9]];

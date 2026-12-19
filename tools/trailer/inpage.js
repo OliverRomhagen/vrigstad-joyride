@@ -78,6 +78,15 @@
     }
     return pts;
   };
+  // a flat [x, z, …] list (the world data's lines) as the [[x, z], …] points the autopilot and along() take
+  X.pairs = flat => { const out = []; for (let i = 0; i + 1 < flat.length; i += 2) out.push([flat[i], flat[i + 1]]); return out; };
+  // the rest of a polyline from distance s on, so the autopilot can start part way along it
+  X.from = (pts, s) => { const o = X.along(pts, s), out = [[o.x, o.z]]; let acc = 0;
+    for (let i = 1; i < pts.length; i++) { acc += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); if (acc > s) out.push(pts[i]); }
+    return out; };
+  // the frame a moment happens in a shot (a jump, a tree going down), the first time only: capture.js keeps it in meta.json for the score
+  X.marks = {};
+  X.mark = (key, i) => { if (X.marks[key] == null) X.marks[key] = i; };
   // point at distance s along a polyline
   X.along = (pts, s) => { for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (s <= L || i === pts.length - 1) { const t = clamp(s / (L || 1), 0, 1); return { x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, h: Math.atan2(b[0] - a[0], -(b[1] - a[1])) }; } s -= L; } };
 
