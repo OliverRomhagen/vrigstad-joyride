@@ -177,11 +177,18 @@ test.describe('game (index.html)', () => {
     await expect.poll(async () => (await state(page)).conny, { timeout: 60000 }).not.toBeNull();
     expect((await state(page)).worn).toEqual({ raketen: 3, dojorna: 1, armbandet: 0 });
     // running, Jump bursts instead of hopping: the sneakers take the press before the rocket sees it
+    const from = await state(page);
     await keysNow(page, [
       ['keydown', 'ShiftLeft'],
       ['keydown', 'KeyW'],
     ]);
-    await frames(page, 3);
+    // a step has run with the keys held, so the next one sees a run to burst from
+    await expect
+      .poll(async () => {
+        const s = await state(page);
+        return Math.hypot(s.x - from.x, s.z - from.z);
+      })
+      .toBeGreaterThan(0.1);
     await keysNow(page, [['keydown', 'Space']]);
     await expect.poll(async () => (await state(page)).lillebror.bursts).toBe(1);
     await keysNow(page, [
