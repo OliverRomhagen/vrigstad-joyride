@@ -46,6 +46,7 @@ import {
   withAmmo,
 } from './sim/loadout';
 import type { PhysicsWorld } from './sim/physics-world';
+import { HIT_MIN_MS } from './sim/ragdoll';
 import { fellsTarget } from './sim/shooting-range';
 import { physicsCast } from './sim/shot-physics';
 import {
@@ -57,6 +58,7 @@ import {
   flightPath,
   HitKind,
   knockbackOf,
+  knocksDown,
   MUZZLE_M,
   newHit,
   onHead,
@@ -184,6 +186,10 @@ const PANG_THROW_MS = 5, // a person leaves at this, plus PANG_THROW_MS_PER_NS f
   PANG_THROW_MS_PER_NS = 0.0625,
   BLAST_SHARE = 0.6, // a blast reaches those around the hit with this share of its push and damage
   PANG_STEP_BACK_M = 0.5; // with too many down already, who is hit is only knocked this far back
+// a knock (gegga): a heavy hit (knocksDown) tips who it hits over at just past the slowest push that knocks anyone over
+// (HIT_MIN_MS, 4.2 m/s), so they sit down hard where they stood instead of flying, as pang throws them. Taken from it,
+// so raising that can't turn every knock-down into a stumble (ragdolls.push refuses a push under HIT_MIN_MS)
+const KNOCK_DOWN_MS = HIT_MIN_MS * 1.1; // 4.6 m/s
 // a spatter's drops land between these shares of the blast's radius from the hit, each this share of the weapon's splat
 const DROP_REACH_K = [0.3, 1],
   DROP_SIZE_K = [0.2, 0.5];
@@ -1651,6 +1657,13 @@ export class Pickadoll {
             break;
           }
           this.punch = Math.max(this.punch, GUN_FEEL.PUNCH_K); // a throw punches the view, as a headshot does
+          break;
+        case EffectKind.KNOCK:
+          // a heavy hit tips them over even mid-stumble
+          if (knocksDown(knockbackNs * (isHead ? HEAD_THROW_K : 1)) && ragdolls.push(n, dx, dz, KNOCK_DOWN_MS)) break;
+          // a stream of light hits (the Minigun's) keeps one stumble going rather than starting it over, which would push
+          // them back a step every hit
+          if (!this.staggering.some(s => s.npc === n)) this.stagger(n, dx, dz);
           break;
         case EffectKind.DANCE:
           if (this.dancers.some(d => d.npc === n)) break;
