@@ -980,7 +980,7 @@ new Macros(() => localStorage).registerCommands(commands);
 const appearance = new AppearanceStore(() => localStorage);   // a getter: reading localStorage throws where site data is blocked
 const lookBuilder = new LookBuilder({ look: appearance.load(), save: look => appearance.save(look) });
 new LookBuilderHud({ root: $('look'), body: document.body, builder: lookBuilder, panels, commands, dress: look => { if (!kaparen) dressPerson(player.mesh, look); },   // ?lab=kaparen's body has no box person's parts to repaint (#1484)
-  refusal: () => (game.inCar ? 'Get out of the car first.' : places.inside ? 'Go outside first.' : null),
+  refusal: () => (kaparen ? 'Kaparen keeps his own look.' : game.inCar ? 'Get out of the car first.' : places.inside ? 'Go outside first.' : null),   // nothing the builder picks shows on Kaparen's body
   turnCamera: () => { view.camYaw = wrap(player.h + Math.PI); } });   // walking forward faces you the camera's way, so half a turn faces it
 // T: a tuned EPA-traktor's switch under the wheel (src/game/sim/upgrades.ts)
 function flipLimiterSwitch() { const said = flipLimiter(game.inCar ? game.pcar : null); if (said) toast(said, 2.5); }
