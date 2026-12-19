@@ -33,7 +33,7 @@ const WHO_ICON = lucideIcon(
 
 /**
  * Beside a named character's E prompt: on a keyboard, a quieter second key that opens their wiki page; on touch, a chip
- * to tap, at the prompt's left end, away from the pad's Fire button that a centred prompt can reach under (#947).
+ * to tap, at the prompt's left end (the prompt itself sits above the pad on touch, #947).
  */
 const whoNote = (name: string, coarse: boolean) =>
   coarse
@@ -92,7 +92,6 @@ export class ActionPrompt {
     if (html === this.shown) return;
     this.shown = html;
     pr.innerHTML = html;
-    pr.classList.toggle('with-who', html.includes('data-who')); // lifted above the joystick on touch, for the chip
   }
 
   update() {
