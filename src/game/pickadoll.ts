@@ -1442,11 +1442,11 @@ export class Pickadoll {
           this.punch = Math.max(this.punch, GUN_FEEL.PUNCH_K); // a throw punches the view, as a headshot does
           break;
         case EffectKind.KNOCK:
+          // a heavy hit tips them over even mid-stumble
+          if (knocksDown(knockbackNs * (isHead ? HEAD_THROW_K : 1)) && ragdolls.push(n, dx, dz, KNOCK_DOWN_MS)) break;
           // a stream of light hits (the Minigun's) keeps one stumble going rather than starting it over, which would push
           // them back a step every hit
-          if (this.staggering.some(s => s.npc === n)) break;
-          if (!knocksDown(knockbackNs * (isHead ? HEAD_THROW_K : 1)) || !ragdolls.push(n, dx, dz, KNOCK_DOWN_MS))
-            this.stagger(n, dx, dz);
+          if (!this.staggering.some(s => s.npc === n)) this.stagger(n, dx, dz);
           break;
         case EffectKind.DANCE:
           if (this.dancers.some(d => d.npc === n)) break;
