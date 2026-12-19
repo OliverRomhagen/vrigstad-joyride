@@ -20,6 +20,7 @@ const SPLAT_ORDER = 9.5,
 const LIFT_M = 0.03; // a splat sits this far off its surface, so the two don't flicker
 const SHOT_R_M = 0.07;
 // a fast shot is its paintball stretched along its flight: motion blur, so it reads as one shot, not dots far apart
+const HOOK_LINE_M = 0.025; // how thick Entrahaken's line is drawn: twine, thicker than life so it shows a street away
 const STREAK_MIN_R_M = 0.03, // no thinner than this, or it is thinner than a pixel a street away
   STREAK_S = 0.07, // the last stretch of a fast shot's streak stays this long where it ended
   STREAKS_MAX = 24; // of those at once; the oldest goes first
@@ -158,6 +159,10 @@ export class ShotFx {
   private readonly arc: THREE.InstancedMesh;
   private readonly arcEnd: THREE.Mesh;
   private readonly gun: THREE.Mesh;
+  private gunLook: THREE.Object3D | null = null; // a model drawn in the gun's place (lookGun)
+  private readonly hookLine: THREE.Mesh; // Entrahaken's line: a box along z, stretched from the hand to the hook
+  private isGunAway = false;
+  private gunBackM = 0; // how far the last shot's recoil has the gun back along the arm
   private readonly quad = new THREE.PlaneGeometry(1, 1);
   private readonly texture: THREE.CanvasTexture;
   private readonly stuckMats = new Map<string, THREE.Material>();
@@ -206,6 +211,12 @@ export class ShotFx {
       new THREE.MeshLambertMaterial({ color: new THREE.Color('#2a2f33').convertSRGBToLinear() }),
     );
     this.gun.castShadow = true;
+    this.hookLine = new THREE.Mesh(
+      new THREE.BoxGeometry(HOOK_LINE_M, HOOK_LINE_M, 1),
+      new THREE.MeshLambertMaterial({ color: new THREE.Color('#e8742a').convertSRGBToLinear() }), // baler twine
+    );
+    this.hookLine.visible = false;
+    g.scene.add(this.hookLine);
     g.scene.add(this.arc, this.arcEnd);
     this.dropMesh = new THREE.InstancedMesh(
       new THREE.IcosahedronGeometry(DROP_R_M, 0),
@@ -558,6 +569,17 @@ export class ShotFx {
     }
   }
 
+  /** Draws Entrahaken's line from `from` to `to` (world, m), or takes it away (from null). */
+  drawHookLine(from: { x: number; y: number; z: number } | null, to: { x: number; y: number; z: number }) {
+    const line = this.hookLine;
+    line.visible = !!from;
+    if (!from) return;
+    const length = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
+    line.position.set((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2);
+    line.scale.set(1, 1, Math.max(length, 0.01));
+    line.lookAt(to.x, to.y, to.z);
+  }
+
   /** Puts a placeholder gun in a hand: `arm` hangs from its shoulder, so the gun points the way the arm does. */
   giveGun(arm: THREE.Object3D) {
     arm.add(this.gun);
@@ -565,7 +587,29 @@ export class ShotFx {
 
   /** Puts the gun away, out of sight, or draws it again. */
   holsterGun(away: boolean) {
-    this.gun.visible = !away;
+    this.isGunAway = away;
+    this.gun.visible = !away && !this.gunLook;
+    if (this.gunLook) this.gunLook.visible = !away;
+  }
+
+  /**
+   * Draws the gun in the hand as `model` instead of the placeholder box, or as the box again (null). The model's
+   * origin is the end of its stock and its barrel runs down -y, as the box lies along the arm; it isn't freed here.
+   */
+  lookGun(model: THREE.Object3D | null) {
+    if (model === this.gunLook) return;
+    this.gunLook?.removeFromParent();
+    this.gunLook = model;
+    if (model) {
+      this.gun.parent?.add(model);
+      // on the box's layers: first person moves the body and its gun to a layer of their own every frame, but only
+      // what is on the arm as it ends, so a model taken off meanwhile would come back on that layer, unseen
+      model.traverse(o => {
+        o.layers.mask = this.gun.layers.mask;
+      });
+    }
+    this.holsterGun(this.isGunAway);
+    this.kickGun(this.gunBackM);
   }
 
   /** The gun's length and thickness (m), for the weapon held. */
@@ -578,12 +622,12 @@ export class ShotFx {
 
   /** The gun jerked `backM` metres back along the arm, towards the shoulder, by a shot's recoil; 0 in the hand. */
   kickGun(backM: number) {
+    this.gunBackM = backM;
     // on top of the hand when the arm is raised (the arm's -z is up then), so it shows over the arm from behind
-    this.gun.position.set(
-      0,
-      -ARM_M - this.gunLengthM / 2 + GUN_GRIP_M * 2 + backM,
-      -(ARM_HALF_THICK_M + this.gunThickM / 2),
-    );
+    const stockY = -ARM_M + GUN_GRIP_M * 2 + backM,
+      onTopZ = -(ARM_HALF_THICK_M + this.gunThickM / 2);
+    this.gun.position.set(0, stockY - this.gunLengthM / 2, onTopZ);
+    this.gunLook?.position.set(0, stockY, onTopZ);
   }
 
   /** Where the gun's far end is, as a distance from the shoulder along the arm (m): a muzzle puff goes there. */

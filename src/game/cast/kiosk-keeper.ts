@@ -3,10 +3,12 @@
 // workbench shares. Plain data: render/cast-mesh.ts draws her. She stands behind the kiosk's counter, the face along +z.
 import { SKIN } from '#game/appearance-colours';
 import type { BoxPart } from '#game/box-part';
+import { isOpenAt, KIOSK_HOURS, KIOSK_NIGHT_HOURS } from '#game/opening-hours';
 import { type CastBody, type CastPerson, mirrored, SKIN_SHADE } from './body';
 
 /** The keeper's two looks, by the drafts' names for them: an id's length seeds the grime, so the workbench must use these. */
 export const KioskKeeperId = { DAY: 'kiosk-keeper', NIGHT: 'kiosk-keeper-night' } as const;
+export type KioskKeeperId = (typeof KioskKeeperId)[keyof typeof KioskKeeperId];
 
 // ---------- the kiosk's hagelbössa ----------
 // The day keeper's answer to a player who attacks her: a sawn-off double barrel that fires a spray of the dried yellow
@@ -158,6 +160,23 @@ export const kioskKeeper = (armed = false): CastPerson => ({
   face: { brow: '#3a2a22', mouth: [0.34, 0.06, 0] }, // the service smile
   grime: { mudM: 0, mud: 0, wear: 0.04 }, // indoors behind the counter
 });
+
+/** How long the front shutter takes to come down at closing, and to roll up at dawn (s of game time): quick to shut,
+ * slow to open. The drawing (render/kiosk-keeper.ts) and the sounds (sim/sounds/kiosk-shutter.ts) both keep to them. */
+export const SHUTTER_DOWN_S = 1.2;
+export const SHUTTER_UP_S = 5;
+
+/** Which side the kiosk shows: its day side with the menu at the front, shut, or her night side, round the back
+ * (kiosk-back-hatch.ts), the front shut. */
+export const KioskSide = { DAY: 'day', SHUT: 'shut', NIGHT: 'night' } as const;
+export type KioskSide = (typeof KioskSide)[keyof typeof KioskSide];
+
+/** The kiosk's side at `hour` on the game's clock (hourOf in day-cycle.ts): the day side in its hours, the night side in
+ * its night hours, and shut between them. */
+export function kioskSideAt(hour: number): KioskSide {
+  if (isOpenAt(KIOSK_HOURS, hour)) return KioskSide.DAY;
+  return isOpenAt(KIOSK_NIGHT_HOURS, hour) ? KioskSide.NIGHT : KioskSide.SHUT;
+}
 
 /** The kiosk keeper after dark: a squint under the brim, one brow up, and out of the side of her mouth. */
 export const KIOSK_KEEPER_NIGHT: CastPerson = {
