@@ -780,6 +780,7 @@ describe('the car command', () => {
       PAINTS,
       () => 0,
       x => x.T.name,
+      makeRnd(1),
     );
     return { ...f, c };
   };
@@ -854,6 +855,7 @@ describe('the car command', () => {
       PAINTS,
       () => 0,
       x => x.T.name,
+      makeRnd(1),
     );
     for (let k = 0; k < 30; k++) c.run('car');
     expect(f.log.models).not.toContain('jd6820'); // the tractor comes as its type, which picks its model

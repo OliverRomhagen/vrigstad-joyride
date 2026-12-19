@@ -7,7 +7,7 @@ import { OneWay, ROAD_WIDTH_M as ROAD_W, type WorldBounds } from '#world/data';
 import { clamp, wrap } from '#world/math';
 import { BoundaryKind } from '#world/plot-boundaries';
 import { segmentDistance } from '#world/polygon';
-import { makeRnd, type Rnd } from '#world/random';
+import type { Rnd } from '#world/random';
 import { nodeKey, type RoadLine, type RoadNetwork } from '#world/roads';
 import type { Water } from '#world/water';
 import { choice, command, described, optional } from './command-args';
@@ -343,7 +343,7 @@ export class Fleet {
     paints: ReadonlyMap<string, readonly string[]>,
     facing: () => number,
     carName: (c: Car) => string,
-    roll: Rnd = makeRnd(Date.now()), // the command's own stream, seeded per visit: the shared `rnd()` repeats the same first rolls on every load (#908)
+    roll: Rnd, // the command's own stream, made in main.ts: the shared `rnd()` repeats the same first rolls on every load (#908)
   ) {
     const pick = <T>(a: readonly T[]) => a[Math.floor(roll() * a.length)]!;
     const ids = [...models.keys()],
