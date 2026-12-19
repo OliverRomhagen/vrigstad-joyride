@@ -212,7 +212,7 @@ export class Input {
         return;
       }
       if (this.g.menuKey(e)) return;
-      if (e.code === MAP_KEY.CODE && !e.repeat && !this.cursorHeld) {
+      if (e.code === MAP_KEY.CODE && !e.repeat && !this.cursorHeld && !(e.ctrlKey || e.metaKey || e.altKey)) {
         this.releaseKeys(); // a key held into the map would have its keyup go to the map, not here
         this.g.map();
         return;

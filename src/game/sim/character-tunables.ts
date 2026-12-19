@@ -1,11 +1,20 @@
 // The characters' own movement numbers in the tunables registry (#217), so `?tune=` and the console change them while
 // you play (#1527): the body's hop under `character.<id>.*`, and each item's moves under `item.<item>.*`, as an item
 // isn't one character's (docs/plans/powers.md: the rocket is Conny's kit, the sneakers lillebror's). Pure: no DOM, no three.js.
-import { HOP } from '#game/player';
+import { HOP, RUN_MS } from '#game/player';
+import { ROOF_PITCH } from '#world/buildings';
+import { ROOF_STEP_M } from '#world/roofs';
 import { CLOAK } from './cloak';
 import { CONNY } from './conny';
+import { STEP_S } from './fixed-step';
 import { LILLEBROR } from './lillebror';
 import type { Tunables } from './tunables';
+
+/**
+ * The fastest burst that still walks him up the steepest pitch: a step's rise up it stays within the roof's snap
+ * (ROOF_STEP_M), or he drops under the roof and slides back to the eave. 3.2 times his run, against the 3 he bursts at.
+ */
+export const BURST_PACE_MAX = Math.floor((10 * ROOF_STEP_M) / (RUN_MS * ROOF_PITCH * STEP_S)) / 10;
 
 /** Which items' labs are on, by the character whose kit it is: each one's numbers are registered only while played. */
 export interface CharacterLabs {
@@ -27,7 +36,7 @@ export function registerCharacterTunables(t: Tunables, labs: CharacterLabs): voi
         name: 'burst-pace',
         unit: '×',
         min: 1,
-        max: 10,
+        max: BURST_PACE_MAX,
         help: 'how many times his run a burst is (Jump while running)',
       },
       BURST_S: { name: 'burst-time', unit: 's', min: 0.1, max: 5, help: 'how long a burst lasts' },

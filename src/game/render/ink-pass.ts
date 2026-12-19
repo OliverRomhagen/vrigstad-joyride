@@ -34,6 +34,7 @@ import {
 import { BlendMode, type NodeBuilder, RenderPipeline, type WebGPURenderer } from 'three/webgpu';
 import { AS_WRITTEN, type TslNode as N } from '#world/mesh/tsl';
 import { col, srgb } from '#world/three-legacy';
+import { GpuBackend } from './gpu-backend';
 import { FULL, OPEN_EDGE_STEP } from './ink-edges';
 import { INK_COLOR, INK_COVERS_KEY, INK_EDGE_ATTRIBUTE, INK_KIND_KEY } from './ink-flag';
 import { wantsMsaa } from './stage';
@@ -161,14 +162,23 @@ export function screenInk(
     mapping,
     overlays = [],
     softwareGpu = false,
-  }: { coarse?: boolean; mapping: THREE.ToneMapping; overlays?: readonly THREE.Object3D[]; softwareGpu?: boolean },
+    backend = GpuBackend.WEBGPU,
+  }: {
+    coarse?: boolean;
+    mapping: THREE.ToneMapping;
+    overlays?: readonly THREE.Object3D[];
+    softwareGpu?: boolean;
+    backend?: GpuBackend;
+  },
 ): ScreenInk {
   // multisampled as the renderer's canvas is (wantsMsaa): below 2x, without it thin parts such as the window frames break up
   // into dots; at 2x and up it isn't needed, and at 1280x720 by 2 it made the pass about 3 ms a frame. three resolves
   // the targets before the pass over the screen reads them (WebGPU, checked on an M3). Not on a GPU emulated in software
   // (`softwareGpu`, the smoke tests' SwiftShader): there the multisampled pass made the start about 4 s slower and each frame
-  // nearly twice as long (#1213), which the dots aren't worth
-  const multisampled = !softwareGpu && wantsMsaa(renderer.getPixelRatio());
+  // nearly twice as long (#1213), which the dots aren't worth. Nor on the WebGL 2 fallback, which resolves each of the
+  // multisampled targets on its own: on a phone at 1.5x the pass cost about 6 ms a frame there against nothing on WebGPU
+  // (#1212)
+  const multisampled = !softwareGpu && backend !== GpuBackend.WEBGL2 && wantsMsaa(renderer.getPixelRatio());
   const scenePass = pass(scene, camera, { samples: multisampled ? 4 : 0 });
   const covers: N = userData(INK_COVERS_KEY, 'float');
   const kind: N = userData(INK_KIND_KEY, 'float');
