@@ -23,6 +23,12 @@ export class KioskShutter {
     return this.open;
   }
 
+  /** The kiosk's `side` (kioskSideAt) as its front hatch serves it: its day side only once the shutter is all the way
+   * up, and shut while it rolls, so nobody shops through it at dawn. */
+  frontSide(side: KioskSide): KioskSide {
+    return side === KioskSide.DAY && this.down > 0 ? KioskSide.SHUT : side;
+  }
+
   /** Follows the clock's `hour` (hourOf in day-cycle.ts), `dt` s of game time on. */
   update(hour: number, dt: number) {
     this.open = kioskSideAt(hour) === KioskSide.DAY;

@@ -645,7 +645,8 @@ const streetLights = new StreetLights({ scene, doc: document, emitters: lampEmit
 const kioskSide = () => lab.on('kiosk-keeper') ? kioskSideAt(hourOf(dayClock)) : KioskSide.DAY;   // the kiosk keeps its hours with its keeper (#1521)
 const kioskBack = lab.on('kiosk-keeper') ? new KioskBackHatch({ get side() { return kioskSide(); }, player, get onFoot() { return !game.inCar; } }) : null;   // her night side, round the back (#1521)
 const kioskShutter = lab.on('kiosk-keeper') ? new KioskShutter() : null;   // its front shutter, rolled down at closing (#1521)
-const kioskCatMenus = new KioskCatMenus({ game, items, player, colony, health, openMenu, esc, toast, scratch: () => trisslott.scratch(), potato: () => { if (hotPotato.holding && hotPotato.aimedAt < 0) openPassMenu(); else hotPotato.start(); }, wallet, nearPlace, get kioskSide() { return kioskSide(); }, showHeart, drawPets, drawTreats: () => inventoryChanged(CAT_TREAT.id), drawHealth });
+const kioskFront = () => kioskShutter ? kioskShutter.frontSide(kioskSide()) : kioskSide();   // what its front hatch serves: shut until the shutter is all the way up
+const kioskCatMenus = new KioskCatMenus({ game, items, player, colony, health, openMenu, esc, toast, scratch: () => trisslott.scratch(), potato: () => { if (hotPotato.holding && hotPotato.aimedAt < 0) openPassMenu(); else hotPotato.start(); }, wallet, nearPlace, get kioskSide() { return kioskFront(); }, showHeart, drawPets, drawTreats: () => inventoryChanged(CAT_TREAT.id), drawHealth });
 const { openKiosk, petCat, openOwnCat } = kioskCatMenus;
 // Skroten, which buys the car you drive in (src/game/skroten.ts); actions is declared further down
 const atSkroten = () => !!(game.inCar && game.pcar && places.skrotenAt(game.pcar.x, game.pcar.z));
@@ -991,7 +992,7 @@ function hurtPlayer(n: number) { if (!canHurt(health, n)) return; const was = he
   if (was >= LOW_HP && health.hp < LOW_HP && health.hp > 0) loop.sayLater('”Ja behöver nog en korv me brö.”'); }   // a hint at the kiosk
 
 // ---------- the E prompt and the speed plate (src/game/prompt.ts) ----------
-const prompt = new ActionPrompt({ $, game, places, wanted, get kioskSide() { return kioskSide(); }, kioskBack, get menuOpen() { return !kmenu.hidden; }, coarse, get inDriverSeat() { return cockpit.inside; }, get hasDriverSeat() { return cockpit.offered; }, nearPlace, skrotenBuys: () => skroten.buys(), skrotenLiftRepairKr: () => skroten.liftRepairKr(), skrotenDeals: () => skroten.deals(), nearOwner: () => skroten.nearOwner(nearestCar()), nearDog: () => yardDog.canPet(OWNER_AT, nearestCar()), nearCat, nearestCar, catFirst, carName, esc, showWho });
+const prompt = new ActionPrompt({ $, game, places, wanted, get kioskSide() { return kioskFront(); }, kioskBack, get menuOpen() { return !kmenu.hidden; }, coarse, get inDriverSeat() { return cockpit.inside; }, get hasDriverSeat() { return cockpit.offered; }, nearPlace, skrotenBuys: () => skroten.buys(), skrotenLiftRepairKr: () => skroten.liftRepairKr(), skrotenDeals: () => skroten.deals(), nearOwner: () => skroten.nearOwner(nearestCar()), nearDog: () => yardDog.canPet(OWNER_AT, nearestCar()), nearCat, nearestCar, catFirst, carName, esc, showWho });
 // who a named character is (#1476): their wiki page in a new tab, on B beside them or the prompt's chip on touch; the game pauses as the tab hides
 function showWho(who: NamedCharacter) { window.open(wikiHref(who), '_blank', 'noopener'); }
 input.addControl({ codes: [WHO_KEY.CODE], press: () => { if (prompt.who) showWho(prompt.who); } });   // a control: not with a menu or the console open

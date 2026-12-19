@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SHUTTER_DOWN_S, SHUTTER_UP_S } from '#game/cast/kiosk-keeper';
+import { KioskSide, SHUTTER_DOWN_S, SHUTTER_UP_S } from '#game/cast/kiosk-keeper';
 import { KioskShutter } from '#game/kiosk-shutter';
 
 const STEP_S = 1 / 60;
@@ -38,5 +38,17 @@ describe('KioskShutter (#1521)', () => {
     expect(shutter.downShare).toBeCloseTo(0.5, 1);
     run(shutter, 9, SHUTTER_UP_S);
     expect(shutter.downShare).toBe(0);
+  });
+
+  it('serves its day side only once the shutter is all the way up', () => {
+    const shutter = new KioskShutter();
+    shutter.update(20, 0);
+    expect(shutter.frontSide(KioskSide.NIGHT)).toBe('night');
+    run(shutter, 9, SHUTTER_UP_S - 0.1);
+    expect(shutter.frontSide(KioskSide.DAY)).toBe('shut');
+    run(shutter, 9, 0.2);
+    expect(shutter.frontSide(KioskSide.DAY)).toBe('day');
+    run(shutter, 17, 0.1);
+    expect(shutter.frontSide(KioskSide.SHUT)).toBe('shut');
   });
 });
