@@ -57,7 +57,7 @@ export interface RapierLabDeps extends RapierRunDeps {
   yard: Pick<YardLayout, 'solids' | 'passable'>;
   /** builds the shooting range by Stockarydsvägen (#545), its targets, bank and pavilion: with ?lab=pickadoll, whose weapons it is for */
   range: boolean;
-  /** puts a street lamp's light out while a car has it off its foot (StreetLights.knockDown) */
+  /** puts a street lamp's light out while a car has it off its foot (StreetLamps.knockDown) */
   knockDown(id: string, down: boolean): void;
   /** something was knocked off its foot at (x, z): what it is made of, for the sound of it */
   knockedOver(what: ImpactMember, x: number, z: number): void;

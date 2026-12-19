@@ -3,6 +3,7 @@
 // panel's context (./context.ts).
 import { type Setting, SettingKind } from '#game/settings.svelte';
 import { getSettings } from './context';
+import Switch from './Switch.svelte';
 
 let { setting }: { setting: Setting } = $props();
 const settings = $derived.by(getSettings());
@@ -25,16 +26,13 @@ const settings = $derived.by(getSettings());
         onchange={e => settings.set(setting, e.currentTarget.valueAsNumber)}
       >
     {:else}
-      <!-- biome-ignore-start lint/a11y/useAriaPropsForRole: a native checkbox's checked is its state; ARIA in HTML forbids aria-checked on it -->
-      <input
+      <Switch
         id="setting-{setting.id}"
-        type="checkbox"
-        role="switch"
-        bind:checked={() => settings.get(setting), on => settings.set(setting, on)}
-        aria-describedby="setting-{setting.id}-help"
+        checked={settings.get(setting)}
+        change={on => settings.set(setting, on)}
+        describedBy="setting-{setting.id}-help"
         disabled={!settings.isAvailable(setting)}
-      >
-      <!-- biome-ignore-end lint/a11y/useAriaPropsForRole: the switch above -->
+      />
     {/if}
   </label>
   <p class="help" id="setting-{setting.id}-help">{setting.help}</p>
@@ -62,36 +60,7 @@ input[type="range"] {
   margin: 0;
   accent-color: var(--gold);
 }
-/* a switch: a track with a knob, gold when on */
-input[type="checkbox"] {
-  appearance: none;
-  flex: none;
-  position: relative;
-  width: 36px;
-  height: 20px;
-  margin: 0;
-  border-radius: 10px;
-  background: rgba(244, 241, 230, 0.22);
-  cursor: pointer;
-}
-input[type="checkbox"]::after {
-  content: "";
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--ink);
-}
-input[type="checkbox"]:checked {
-  background: var(--gold);
-}
-input[type="checkbox"]:checked::after {
-  transform: translateX(16px);
-  background: #1a1a14;
-}
-input:focus-visible {
+input[type="range"]:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
@@ -102,13 +71,5 @@ input:focus-visible {
 .off label,
 .off input {
   cursor: default;
-}
-@media (prefers-reduced-motion: no-preference) {
-  input[type="checkbox"],
-  input[type="checkbox"]::after {
-    transition:
-      transform 160ms ease-out,
-      background-color 160ms ease-out;
-  }
 }
 </style>

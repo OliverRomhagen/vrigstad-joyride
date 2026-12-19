@@ -15,17 +15,19 @@ import {
   type WebGPUStart,
 } from '#game/render/webgpu-renderer';
 import { WindowSpill } from '#game/render/window-spill';
+import { StreetLamps } from '#game/street-lamps';
 import { DEFAULT_CLOUDS } from '#world/clouds';
+import { lampPoolAcrossM } from '#world/furniture/placement';
 import { WaterMaterial } from '#world/mesh/water-material';
 import { WaterNodeMaterial } from '#world/mesh/water-node-material';
 import { GAME_WATER } from '#world/water-palette';
 
 const sunDir = new THREE.Vector3(0, 1, 0);
 
-function stage() {
+function stage(night = false) {
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0xd6e4e6, 0.0007);
-  const sky = new Sky({ top: 0x5f97c9, horizon: 0xd6e4e6, sunColour: 0xfff1d0, sunDir, clouds: DEFAULT_CLOUDS });
+  const sky = new Sky({ top: 0x5f97c9, horizon: 0xd6e4e6, sunColour: 0xfff1d0, sunDir, clouds: DEFAULT_CLOUDS, night });
   const lake = new WaterMaterial({
     colours: GAME_WATER,
     sunDir,
@@ -63,6 +65,12 @@ describe('portScene', () => {
     expect(sky.mesh.material).toBeInstanceOf(NodeMaterial);
     expect(water.material).toBeInstanceOf(WaterNodeMaterial);
     expect(plain.material).toBe(plainMaterial);
+  });
+
+  it("ports the night sky's stars and moon too (?lab=real-time)", () => {
+    const { scene, sky, lake } = stage(true);
+    portScene(scene, sky, [lake], null, null);
+    expect(sky.mesh.material).toBeInstanceOf(NodeMaterial);
   });
 
   it('draws every THREE.Points from a sprite under it, as WebGPU draws a point one pixel wide', () => {
@@ -154,12 +162,26 @@ describe('portScene', () => {
 describe('portScene: the street lamps', () => {
   const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) } as never;
   function lamps(scene: THREE.Scene) {
+    const emitters = [
+      {
+        id: 'lamp-0',
+        x: 0,
+        y: 6.4,
+        z: -1.25,
+        footX: 0,
+        footZ: 0,
+        coneDeg: 120,
+        rangeM: 18,
+        poolAcrossM: lampPoolAcrossM({ coneDeg: 120, y: 6.4, rangeM: 18 }),
+      },
+    ];
     const lights = new StreetLights({
       scene,
       doc,
-      emitters: [{ id: 'lamp-0', x: 0, y: 6.4, z: -1.25, footX: 0, footZ: 0, coneDeg: 120, rangeM: 18 }],
+      emitters,
       groundAt: () => 0,
       luminaire: new THREE.MeshLambertMaterial(),
+      lamps: new StreetLamps(emitters),
     });
     const pools = scene.children.find(o => o.name === 'street-lights:pools') as THREE.Mesh,
       halos = scene.children.find(o => o.name === 'street-lights:halos') as THREE.Points;

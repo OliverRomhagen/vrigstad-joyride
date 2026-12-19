@@ -10,6 +10,7 @@ import { command } from './command-args';
 import { type Commands, type Outcome, refuse } from './commands';
 import { fine, fmtKr, pay, type Wallet } from './economy';
 import { type Health, HP_MAX, wakeSpot, wrecked } from './health';
+import { KEEPER_NIGHT_LINE, type KioskBackHatch } from './kiosk-back-hatch';
 import type { Place, Places } from './places';
 import { carInReach, HOME, type PlayerState, standAt, stepOut, tooFastToGetOut } from './player';
 import type { Wanted } from './police';
@@ -52,6 +53,7 @@ export interface ActionsDeps {
   nearOwner(): boolean; // you stand on foot next to Plåt-Pelle
   talkToOwner(): void;
   nearDog(): boolean; // you stand on foot next to Bulten, Skroten's yard dog, and can pet him
+  readonly kioskBack: Pick<KioskBackHatch, 'canKnock' | 'canTalk' | 'answering' | 'knock'> | null; // the kiosk's secret back hatch (?lab=kiosk-keeper)
   petDog(): void;
   offerCar(c: Car): void; // Plåt-Pelle's price for a car on Skroten's lot
   collide(o: Point, r: number): unknown;
@@ -67,8 +69,11 @@ export interface ActionsDeps {
   drawStolen(): void;
   drawHealth(): void;
   titleCard(title: string, msg: string): void;
+  caught(): void; // Gripen!, however it came: a night heist that runs (lab heist) ends, and its loot goes back
+  abandonHeist(): void; // back to Torget or a safehouse without Gripen! (R, a knock-out): a running night heist ends the same way
   sayLater(line: string): void;
   pickLine(lines: readonly string[]): string;
+  settleMoves(): void; // you are put down (a respawn, into a car): a lab character's move under way in the air ends there, not landed
 }
 
 /**
@@ -214,6 +219,12 @@ export class Actions {
       else openKiosk();
       return;
     }
+    const { kioskBack } = this.g;
+    if (kioskBack?.canTalk) {
+      this.g.toast(KEEPER_NIGHT_LINE, 3.5);
+      return;
+    }
+    if (kioskBack?.answering || kioskBack?.knock()) return; // while she comes, E waits: it would steal a car parked behind
     if (nearDog()) {
       petDog();
       return;
@@ -304,6 +315,7 @@ export class Actions {
     game.inCar = true;
     stow(game.inventory); // your hands are on the wheel: what you held is in your pocket (#713)
     player.y = player.vy = player.floor = 0;
+    this.g.settleMoves();
     showPlayer(false);
     view.lookOff = 0;
     view.camYaw = c.h;
@@ -329,20 +341,25 @@ export class Actions {
       this.leaveCar();
     }
     standAt(player, HOME.x, HOME.z);
+    this.g.settleMoves();
     game.jumpQ = false;
     collide(player, 0.6);
   };
   // R: Torget, but with the police after you it is Gripen!, or R would end any chase (#67)
   backToTorget = () => {
-    const { wanted } = this.g;
-    if (!wanted.stars) return this.respawn();
+    const { wanted, abandonHeist } = this.g;
+    if (!wanted.stars) {
+      abandonHeist(); // or R would carry the loot past the patrols, as looting unseen gives no stars
+      return this.respawn();
+    }
     const stars = wanted.stars;
     wanted.clear();
     this.busted(stars);
   };
   // the fine goes by the stars you had, which are already cleared
   busted = (stars = 0) => {
-    const { health, wallet, drawHealth, titleCard } = this.g;
+    const { health, wallet, drawHealth, titleCard, caught } = this.g;
+    caught();
     const fineKr = fine(wallet.kr, stars);
     pay(wallet, fineKr);
     this.respawn();
@@ -362,6 +379,7 @@ export class Actions {
       this.busted(stars);
       return;
     } // Gripen! expects the stars cleared
+    this.g.abandonHeist();
     const spot = wakeSpot(player.x, player.z, HOME, places.list);
     this.respawn();
     standAt(player, spot.x, spot.z);

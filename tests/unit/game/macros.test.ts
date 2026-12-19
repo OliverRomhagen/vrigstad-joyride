@@ -246,7 +246,9 @@ describe('built-in macros', () => {
     new Places({ footprints: [], roads: [], police: [], stars: 0, lieLow: () => {}, toast: () => {} }).registerCommands(
       commands,
       (_x, _z, name) => `You are at ${name}.`,
-      { hagabanan: { x: 0, z: 0, h: 0, name: "Hagabanan's start gate" } }, // main.ts adds it from the track data
+      {
+        hagabanan: { x: 0, z: 0, h: 0, name: "Hagabanan's start gate" }, // main.ts adds it from the track data
+      },
     );
     // car and enter stand in for Fleet's and Actions', which need a whole world; their names are pinned by their own tests
     // (cars.test.ts, actions.test.ts), and the model a built-in parks has to be one of the game's vehicles

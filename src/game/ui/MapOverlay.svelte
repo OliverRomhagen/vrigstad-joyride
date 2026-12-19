@@ -205,11 +205,17 @@ function down(e: PointerEvent) {
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY, from: { x: e.clientX, y: e.clientY }, moved: false };
   canvas?.setPointerCapture(e.pointerId);
 }
+// the middle of the screen stays inside the world, so some of the map is always in the frame
+function clampView() {
+  cx = Math.min(Math.max(cx, BX0), BX1);
+  cz = Math.min(Math.max(cz, BZ0), BZ1);
+}
 function move(e: PointerEvent) {
   if (!drag || drag.id !== e.pointerId) return;
   if (Math.hypot(e.clientX - drag.from.x, e.clientY - drag.from.y) > TAP_PX) drag.moved = true;
   cx -= (e.clientX - drag.x) / fitScale;
   cz -= (e.clientY - drag.y) / fitScale;
+  clampView();
   drag.x = e.clientX;
   drag.y = e.clientY;
 }
@@ -240,6 +246,7 @@ function zoomBy(factor: number, px = width / 2, py = height / 2) {
   scale = Math.min(Math.max(old * factor, minScale), MAX_SCALE);
   cx = wx - (px - width / 2) / scale;
   cz = wz - (py - height / 2) / scale;
+  clampView();
 }
 function centre() {
   cx = player.x;

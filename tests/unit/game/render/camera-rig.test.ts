@@ -76,6 +76,19 @@ describe('CameraRig', () => {
     expect(hopPeak(true)).toBe(0);
   });
 
+  it('follows you up when you are high above what you stand on, so a hover or a run up a wall stays in the picture (#1531)', () => {
+    for (const calm of [false, true]) {
+      const { r, camY } = rig(calm),
+        you = { x: 0, z: 0, floor: 0, y: 0 };
+      r.update(you, 0, DT);
+      const ground = camY();
+      you.y = 7; // up a wall, or hovering
+      for (let t = 0; t < 1.5; t += DT) r.update(you, 0, DT);
+      // all of the height above 1.2 m, and a share of the first 1.2 m but with less motion asked for
+      expect(camY() - ground).toBeCloseTo(7 - 1.2 + (calm ? 0 : 0.3 * 1.2), 1);
+    }
+  });
+
   it('comes in close while the character builder is open, and aims at your face zoomed in, your middle zoomed out', () => {
     const offAt = (posing: boolean) => {
       const { r, camera } = rig(true, posing);
