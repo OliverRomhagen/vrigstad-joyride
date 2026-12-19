@@ -213,7 +213,8 @@ const _spine = { x: 0, z: 0 };
  * top is within reach, which you pull yourself up onto and in over, over the climb. 0 for the ground. `left` is the car you
  * last stepped off: you don't climb straight back onto it before you've landed. Walking from a bonnet into the roof of
  * `stood`, the car you stood on last frame, stops you at the windscreen; another car's cab pushes you out of its side, as
- * loop.ts does. Returns the car you stand on or climb, so the push out of cars leaves it alone.
+ * loop.ts does. Returns the car you stand on or climb, so the push out of cars leaves it alone. With `mayClimb` false (a
+ * slam), you fall past a car's top instead of pulling yourself up onto it, as roofFloor does with a roof's eave.
  */
 export function standOn<C extends CarToStandOn>(
   p: PlayerState,
@@ -221,6 +222,7 @@ export function standOn<C extends CarToStandOn>(
   dt: number,
   left: C | null = null,
   stood: C | null = null,
+  mayClimb = true,
 ): C | null {
   const airborne = p.y !== p.floor || p.vy > 0; // jumping, falling, or already pulling yourself up
   let on: C | null = null,
@@ -245,7 +247,7 @@ export function standOn<C extends CarToStandOn>(
       top = c.T.deckM;
     }
     const standing = d <= r && p.y >= top - LAND_M,
-      climbing = airborne && c !== left && top > p.y && top - p.y <= MANTLE_M;
+      climbing = mayClimb && airborne && c !== left && top > p.y && top - p.y <= MANTLE_M;
     if ((!standing && !climbing) || top <= floor) continue;
     if (climbing && d > r - EDGE_IN_M && d > 1e-6) {
       // in over its side, where your feet can be: a step at a time, so you get there as hop() gets you up to its top
