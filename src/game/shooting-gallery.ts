@@ -62,6 +62,8 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const CHEVRON_DOWN_PATH = 'm6 9 6 6 6-6';
 /** what a lit board's hit and marker say it's worth: its points, twice (sim/shooting-gallery.ts, LIT_TIMES) */
 const LIT_LABEL = '×2';
+/** how far in from the screen's edge an arrow to a lit board out of sight sits (px): clear of the edge, its chevron whole */
+const EDGE_INSET_PX = 28;
 const _pose: PropPose = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
 
 /** The range as the Rapier world built it: null until it has. */
@@ -288,9 +290,29 @@ export class ShootingGallery {
       }
       const p = world.propPose(prop, _pose);
       _v.set(p.x, p.y + MARK_ABOVE_M, p.z).project(this.g.camera);
-      mark.hidden = _v.z > 1; // behind the camera
-      mark.style.left = ((_v.x + 1) / 2) * stage.clientWidth + 'px';
-      mark.style.top = ((1 - _v.y) / 2) * stage.clientHeight + 'px';
+      // behind the camera the projection comes out mirrored: turn it back, so the arrow points the way to turn
+      const isBehind = _v.z > 1,
+        x = isBehind ? -_v.x : _v.x,
+        y = isBehind ? -_v.y : _v.y,
+        isInView = !isBehind && Math.abs(x) <= 1 && Math.abs(y) <= 1,
+        halfW = stage.clientWidth / 2,
+        halfH = stage.clientHeight / 2;
+      mark.hidden = false;
+      mark.classList.toggle('edge', !isInView);
+      if (isInView) {
+        mark.style.left = halfW + x * halfW + 'px';
+        mark.style.top = halfH - y * halfH + 'px';
+        mark.style.rotate = '';
+        continue;
+      }
+      // out of sight, through the scope or not: an arrow at the screen's edge, on the line from its middle towards the
+      // board, pointing that way. It shows where to turn, not where to aim
+      const dx = x * halfW || 0,
+        dy = -y * halfH || 1, // straight behind: down, as good a way to turn as any
+        t = Math.min((halfW - EDGE_INSET_PX) / Math.abs(dx || 1e-6), (halfH - EDGE_INSET_PX) / Math.abs(dy || 1e-6));
+      mark.style.left = halfW + dx * t + 'px';
+      mark.style.top = halfH + dy * t + 'px';
+      mark.style.rotate = Math.atan2(dy, dx) - Math.PI / 2 + 'rad'; // the chevron points down: turned to point along (dx, dy)
     }
   }
 
