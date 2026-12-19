@@ -768,6 +768,26 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test("E at a traffic car's driver's door throws the driver out as a ragdoll, and the car is yours for a star (#1763)", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    // go traffic stops the traffic car nearest you and stands you at its driver's door, where it waits for you: a car
+    // driving by can't be met at its door from a test, on a runner whose frame rate nobody knows
+    await page.goto('/play/?dev&cmd=go traffic');
+    await expectWebGL(page);
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).near, { timeout: 60000 }).toBe('ai');
+    await keysNow(page, [
+      ['keydown', 'KeyE'],
+      ['keyup', 'KeyE'],
+    ]);
+    // the driver is down before you have climbed in, and gets up again a while after: wait for each on its own
+    await expect.poll(async () => (await state(page)).ragdolls).toBeGreaterThanOrEqual(1);
+    await expect.poll(async () => (await state(page)).inCar, { timeout: 20000 }).toBe(true);
+    expect((await state(page)).stars).toBeGreaterThanOrEqual(1);
+  });
+
   test('Space and steering at speed drifts the car, and letting go after a long slide boosts', async ({
     page,
   }, testInfo) => {
