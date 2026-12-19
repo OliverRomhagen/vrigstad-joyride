@@ -388,11 +388,23 @@ describe('a police car that joins the chase (lab heist)', () => {
   it('is sent for the star it brings, so no other car is spawned', () => {
     const { w } = wanted();
     const patrol: PoliceCar = { x: 20, z: 0, h: -Math.PI / 2, v: 5, rev: 0, stuck: 0, revSteer: 1, dmg: 0 };
-    w.join(patrol);
+    expect(w.join(patrol)).toBe(true);
     w.join(patrol); // once only
     w.addStar();
     w.update(0.01, target, 0);
     expect(w.police).toEqual([patrol]);
+  });
+
+  it('never joins as a wreck, nor past one working car per star', () => {
+    const { w } = wanted();
+    const wreck: PoliceCar = { x: 20, z: 0, h: 0, v: 0, rev: 0, stuck: 0, revSteer: 1, dmg: DMG_MAX };
+    expect(w.join(wreck)).toBe(false);
+    w.setStars(MAX_STARS);
+    w.update(0.01, target, 0);
+    expect(w.police).toHaveLength(MAX_STARS);
+    const patrol: PoliceCar = { x: 20, z: 0, h: 0, v: 5, rev: 0, stuck: 0, revSteer: 1, dmg: 0 };
+    expect(w.join(patrol)).toBe(false);
+    expect(w.police).toHaveLength(MAX_STARS);
   });
 });
 

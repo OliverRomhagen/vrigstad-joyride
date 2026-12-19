@@ -4,6 +4,7 @@
 // heard, and so is a street lamp shot out. Caught, and Ängeln goes back. The plan and the rounds are in sim/bank-heist.ts;
 // what the player sees of it is heist-hud.ts and render/heist-props.ts. No three.js or DOM here.
 import type { Car } from './cars';
+import { wrecked } from './health';
 import { lightAt } from './light-at';
 import type { Wanted } from './police';
 import { BANK_HEIST, PATROLS } from './sim/bank-heist';
@@ -24,6 +25,7 @@ import { SurfaceKind } from './sim/physics-world';
 import { newPoliceEyes, type PoliceEyes, PoliceMode, stepPoliceEyes } from './sim/police-sight';
 import { type ClearLine, NOISE_RADIUS_M, NoiseKind, Noises } from './sim/senses';
 import type { StreetLamps } from './street-lamps';
+import type { Waypoint } from './waypoint';
 
 /** the heist is on from this darkness (lightLevel's, 0 day … 1 full dark): the police's own headlights count from here too */
 export const HEIST_DARK = 0.5;
@@ -38,8 +40,9 @@ const LAMP_SHOT_M = 2;
 /** … if it hit the lamp itself, or landed at least this high above the ground (m): a lamp's head, not the pavement under it */
 const LAMP_HEAD_MIN_M = 2.5;
 
-// writer: one shout as a patrol is sure it's you; to be checked by the writer agent
-const SHOUT = '”Hörru du! Stå still!”';
+// what a patrol says: a shout once it is sure it's you, a mutter as it starts to wonder
+const SHOUT = '”Stopp där! Ja ser dej, ja ä inte blind!”';
+const MUTTER = '”Va va dä där?”';
 
 /** What the heist reads from the game, and the few things it does to it. Getters are read when used. */
 export interface HeistLabDeps {
@@ -49,6 +52,8 @@ export interface HeistLabDeps {
   /** a car moved outside the driving model: draw it where it now is */
   placeCar(c: Car): void;
   wanted: Pick<Wanted, 'addStar' | 'join' | 'police'>;
+  /** the map's waypoint: the heist points it at the vault, then at the bike */
+  waypoint: Pick<Waypoint, 'set' | 'clear' | 'current'>;
   lamps: Pick<StreetLamps, 'lampLightAt' | 'lampNear' | 'breakLamp'>;
   readonly cars: readonly Car[];
   /** lightLevel's darkness, 0 day … 1 full dark */
@@ -74,9 +79,12 @@ interface Patrol {
   readonly car: Car;
   readonly route: PatrolRoute;
   readonly drive: PatrolDrive;
-  readonly eyes: PoliceEyes;
+  /** what it makes of you; a fresh pair once it is wrecked, or has radioed you in */
+  eyes: PoliceEyes;
   /** it saw you and joined the chase: the chase drives it now */
   chasing: boolean;
+  /** what it made of you last step, to mutter once as it starts to wonder */
+  wasMode: PoliceMode;
 }
 
 /** What the HUD shows over a police car of the heist: its suspicion, "?" filling, "!" once it is sure. */
@@ -107,6 +115,8 @@ export class HeistLab {
   private readonly markerList: { car: Car; mode: PoliceMode; suspicion: number }[] = [];
   private endedS = 0;
   private sprintNoiseS = 0;
+  /** the waypoint the heist set, to clear it only if the player hasn't set their own since: each set is a new object */
+  private waypointAt: { x: number; z: number } | null = null;
 
   constructor(g: HeistLabDeps) {
     this.g = g;
@@ -191,7 +201,14 @@ export class HeistLab {
       const [x, z] = route[startLeg],
         [nx, nz] = route[(startLeg + 1) % route.length],
         car = this.g.spawnPolice(x, z, Math.atan2(nx - x, -(nz - z)));
-      this.patrols.push({ car, route, drive: newPatrolDrive(startLeg), eyes: newPoliceEyes(), chasing: false });
+      this.patrols.push({
+        car,
+        route,
+        drive: newPatrolDrive(startLeg),
+        eyes: newPoliceEyes(),
+        chasing: false,
+        wasMode: PoliceMode.PATROL,
+      });
     }
   }
 
@@ -212,12 +229,19 @@ export class HeistLab {
         if (!g.wanted.police.includes(car)) this.patrols.splice(i, 1);
         continue;
       }
+      if (wrecked(car)) {
+        // a wreck goes nowhere and looks for nobody
+        car.v = 0;
+        if (p.eyes.mode !== PoliceMode.PATROL || p.eyes.suspicion > 0) p.eyes = newPoliceEyes();
+        continue;
+      }
       let blocked = inPatrolWay(car, you.x, you.z);
       for (let k = 0; k < g.cars.length && !blocked; k++) {
         const o = g.cars[k];
         if (o !== car) blocked = inPatrolWay(car, o.x, o.z);
       }
-      stepPatrol(car, p.drive, p.route, blocked, dt);
+      const wary = p.eyes.mode === PoliceMode.SUSPICIOUS || p.eyes.mode === PoliceMode.SEARCH;
+      stepPatrol(car, p.drive, p.route, blocked, dt, wary);
       g.placeCar(car);
       stepPoliceEyes(
         p.eyes,
@@ -230,10 +254,16 @@ export class HeistLab {
         this.noises,
         g.hidden ? NEVER_CLEAR : g.clearLine,
       );
+      if (p.eyes.mode === PoliceMode.SUSPICIOUS && p.wasMode !== PoliceMode.SUSPICIOUS) g.toast(MUTTER, 2);
+      p.wasMode = p.eyes.mode;
       if (p.eyes.mode === PoliceMode.ALERT) {
-        p.chasing = true;
         noteSeen(this.state);
-        g.wanted.join(car);
+        // with the chase already full, it radios you in and keeps to its round
+        if (g.wanted.join(car)) p.chasing = true;
+        else {
+          p.eyes = newPoliceEyes();
+          p.wasMode = PoliceMode.PATROL;
+        }
         g.wanted.addStar(SHOUT);
       }
     }
@@ -242,14 +272,32 @@ export class HeistLab {
   /** Acts on what happened this step, then forgets it. */
   private handOn() {
     for (const e of this.events) {
-      if (e === HeistEvent.LOOTED) this.g.toast(`${this.plan.loot.name} is yours. Now get out unseen.`, 3);
-      else if (e === HeistEvent.ESCAPED)
+      if (e === HeistEvent.STARTED) this.pointAt(this.plan.loot);
+      if (e === HeistEvent.LOOTED) {
+        this.g.toast(`${this.plan.loot.name} is yours. Now get out unseen.`, 3);
+        this.pointAt(this.plan.exit);
+      } else if (e === HeistEvent.ESCAPED)
         this.g.toast(`Escaped with ${this.plan.loot.name} in ${runTime(this.state.timeS)}.`, 4);
       if (e === HeistEvent.ESCAPED || e === HeistEvent.CAUGHT) {
         this.endedS = 0;
         this.despawnPatrols();
+        this.pointAt(null);
       }
     }
     this.events.length = 0;
+  }
+
+  /** Points the waypoint at `spot`, or with null clears the one the heist set, if the player hasn't set another since. */
+  private pointAt(spot: { readonly x: number; readonly z: number } | null) {
+    const { waypoint } = this.g,
+      now = waypoint.current,
+      ours = this.waypointAt;
+    if (spot) {
+      waypoint.set(spot.x, spot.z);
+      this.waypointAt = waypoint.current;
+    } else {
+      if (now && now === ours) waypoint.clear();
+      this.waypointAt = null;
+    }
   }
 }

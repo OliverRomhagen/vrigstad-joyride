@@ -21,6 +21,8 @@ export interface PatrolDrive {
 
 /** its crawl (m/s): about 18 km/h, slow enough to look into the dark, and a walk can keep up with it for a while */
 export const PATROL_MS = 5;
+/** a wary patrol, one that noticed something, slows to this share of its crawl, so you see it has */
+export const WARY_SHARE = 0.4;
 /** how fast it gets up to its crawl and slows for what's ahead (m/s²) */
 const PATROL_ACC_MS2 = 2,
   PATROL_BRAKE_MS2 = 6;
@@ -52,8 +54,9 @@ export function inPatrolWay(car: { x: number; z: number; h: number }, x: number,
 }
 
 /**
- * One step (`dt`, s) of car `car` on its round `route`: its speed eases to PATROL_MS, or to a stop while `blocked` (something
- * in its way, inPatrolWay), and it moves along the loop, kept right of the line. Writes the car's place, heading and speed.
+ * One step (`dt`, s) of car `car` on its round `route`: its speed eases to PATROL_MS (WARY_SHARE of it while `wary`), or
+ * to a stop while `blocked` (something in its way, inPatrolWay), and it moves along the loop, kept right of the line.
+ * Writes the car's place, heading and speed.
  */
 export function stepPatrol(
   car: { x: number; z: number; h: number; vh: number; v: number },
@@ -61,6 +64,7 @@ export function stepPatrol(
   route: PatrolRoute,
   blocked: boolean,
   dt: number,
+  wary = false,
 ): void {
   if (p.ghostS > 0) p.ghostS -= dt;
   const stopping = blocked && p.ghostS <= 0;
@@ -69,7 +73,11 @@ export function stepPatrol(
     p.blockedS = 0;
     p.ghostS = PATROL_GHOST_S;
   }
-  p.v += clamp((stopping ? 0 : PATROL_MS) - p.v, -PATROL_BRAKE_MS2 * dt, PATROL_ACC_MS2 * dt);
+  p.v += clamp(
+    (stopping ? 0 : wary ? PATROL_MS * WARY_SHARE : PATROL_MS) - p.v,
+    -PATROL_BRAKE_MS2 * dt,
+    PATROL_ACC_MS2 * dt,
+  );
   p.t += p.v * dt;
   const n = route.length;
   let a = route[p.leg % n],

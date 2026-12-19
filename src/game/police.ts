@@ -109,12 +109,19 @@ export class Wanted {
 
   /**
    * A police car already on the road joins the chase, such as a patrol that saw you (the night heist, #1722). Join it
-   * before the star it brings: the star then sends this car, not a new one from far off.
+   * before the star it brings: the star then sends this car, not a new one from far off. A wreck never joins, nor does a
+   * car that would make the chase more than one working car per star, the star it brings counted: says whether it joined.
    */
   // called through HeistLabDeps' Pick<Wanted, 'join'>, which fallow doesn't follow
   // fallow-ignore-next-line unused-class-member
-  join(c: PoliceCar) {
-    if (!this.police.includes(c)) this.police.push(c);
+  join(c: PoliceCar): boolean {
+    if (this.police.includes(c)) return true;
+    if (wrecked(c)) return false;
+    let live = 0;
+    for (const p of this.police) if (!wrecked(p)) live++;
+    if (live >= Math.min(MAX_STARS, this.stars + 1)) return false;
+    this.police.push(c);
+    return true;
   }
 
   clear() {

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Car } from '#game/cars';
+import { DMG_MAX } from '#game/health';
 import { HEIST_DARK, HeistLab, type HeistLabDeps } from '#game/heist-lab';
 import { BANK_HEIST, PATROLS } from '#game/sim/bank-heist';
 import { HeistPhase } from '#game/sim/heist';
+import { PATROL_MS, WARY_SHARE } from '#game/sim/patrol';
 import { SurfaceKind } from '#game/sim/physics-world';
 import { PoliceMode } from '#game/sim/police-sight';
 import { NoiseKind, newHeardNoise } from '#game/sim/senses';
@@ -21,6 +23,10 @@ function lab(opts: { dark?: number; light?: number } = {}) {
     stars: 0,
     police: [] as Car[],
     broken: [] as number[],
+    /** the chase is full: a patrol can't join */
+    full: false,
+    toasts: [] as string[],
+    waypoint: null as { x: number; z: number } | null,
   };
   const deps: HeistLabDeps = {
     spawnPolice: (x, z, h) => {
@@ -38,7 +44,9 @@ function lab(opts: { dark?: number; light?: number } = {}) {
         world.stars++;
       },
       join: c => {
+        if (world.full) return false;
         world.police.push(c as Car);
+        return true;
       },
       police: world.police,
     },
@@ -66,7 +74,20 @@ function lab(opts: { dark?: number; light?: number } = {}) {
     hidden: false,
     clearLine: () => true,
     groundAt: () => 0,
-    toast: () => {},
+    toast: msg => {
+      world.toasts.push(msg);
+    },
+    waypoint: {
+      set: (x, z) => {
+        world.waypoint = { x, z };
+      },
+      clear: () => {
+        world.waypoint = null;
+      },
+      get current() {
+        return world.waypoint;
+      },
+    },
   };
   return { heist: new HeistLab(deps), world };
 }
@@ -99,6 +120,58 @@ describe('the night heist (#1722)', () => {
     expect(world.police).toEqual([car]);
     expect(heist.state.seenCount).toBe(1);
     expect(heist.markers[0]).toMatchObject({ mode: PoliceMode.ALERT, suspicion: 1 });
+  });
+
+  it('a patrol that starts to wonder slows down and mutters, once', () => {
+    const { heist, world } = lab({ light: 1 });
+    run(heist, 10);
+    const car = world.cars[0];
+    world.you = { x: car.x + Math.sin(car.h) * 30, z: car.z - Math.cos(car.h) * 30 };
+    for (let t = 0; t < 5 && heist.markers[0].mode !== PoliceMode.SUSPICIOUS; t += DT) heist.step(DT);
+    expect(heist.markers[0].mode).toBe(PoliceMode.SUSPICIOUS);
+    world.you = { x: 500, z: 500 }; // gone: it searches, still wary
+    run(heist, 3);
+    expect(heist.markers[0].mode).toBe(PoliceMode.SEARCH);
+    expect(car.v).toBeCloseTo(PATROL_MS * WARY_SHARE);
+    expect(world.toasts.filter(t => t.includes('Va va'))).toHaveLength(1);
+  });
+
+  it('a wrecked patrol stops, and sees nothing', () => {
+    const { heist, world } = lab({ light: 1 });
+    run(heist, 3);
+    const car = world.cars[0];
+    car.dmg = DMG_MAX;
+    world.you = { x: car.x + Math.sin(car.h) * 8, z: car.z - Math.cos(car.h) * 8 };
+    const at = { x: car.x, z: car.z };
+    run(heist, 3);
+    expect(car.v).toBe(0);
+    expect({ x: car.x, z: car.z }).toEqual(at);
+    expect(world.police).not.toContain(car);
+    expect(heist.markers[0]).toMatchObject({ mode: PoliceMode.PATROL, suspicion: 0 });
+  });
+
+  it('with the chase full, a patrol that sees you radios you in and keeps to its round', () => {
+    const { heist, world } = lab({ light: 1 });
+    world.full = true;
+    run(heist, DT);
+    const car = world.cars[0];
+    world.you = { x: car.x + Math.sin(car.h) * 8, z: car.z - Math.cos(car.h) * 8 };
+    for (let t = 0; t < 3 && world.stars === 0; t += DT) heist.step(DT);
+    expect(world.stars).toBe(1);
+    expect(world.police).toEqual([]);
+    expect(heist.markers[0].mode).not.toBe(PoliceMode.ALERT);
+    expect(world.cars).toContain(car);
+  });
+
+  it('points the waypoint at the vault, then at the bike, and clears it at the end', () => {
+    const { heist, world } = lab();
+    run(heist, DT);
+    expect(world.waypoint).toEqual({ x: BANK_HEIST.loot.x, z: BANK_HEIST.loot.z });
+    world.you = { x: BANK_HEIST.loot.x, z: BANK_HEIST.loot.z };
+    run(heist, DT);
+    expect(world.waypoint).toEqual({ x: BANK_HEIST.exit.x, z: BANK_HEIST.exit.z });
+    heist.caught();
+    expect(world.waypoint).toBeNull();
   });
 
   it('in the dark, behind a patrol, you go unseen', () => {

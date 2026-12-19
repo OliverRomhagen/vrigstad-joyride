@@ -67,6 +67,7 @@ export interface ActionsDeps {
   drawStolen(): void;
   drawHealth(): void;
   titleCard(title: string, msg: string): void;
+  caught(): void; // Gripen!, however it came: a night heist that runs (lab heist) ends, and its loot goes back
   sayLater(line: string): void;
   pickLine(lines: readonly string[]): string;
 }
@@ -342,7 +343,8 @@ export class Actions {
   };
   // the fine goes by the stars you had, which are already cleared
   busted = (stars = 0) => {
-    const { health, wallet, drawHealth, titleCard } = this.g;
+    const { health, wallet, drawHealth, titleCard, caught } = this.g;
+    caught();
     const fineKr = fine(wallet.kr, stars);
     pay(wallet, fineKr);
     this.respawn();

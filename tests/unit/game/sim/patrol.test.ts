@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inPatrolWay, newPatrolDrive, PATROL_MS, type PatrolRoute, stepPatrol } from '#game/sim/patrol';
+import { inPatrolWay, newPatrolDrive, PATROL_MS, type PatrolRoute, stepPatrol, WARY_SHARE } from '#game/sim/patrol';
 
 // a 100 m square, driven clockwise as seen from above: east along z = 0, south down x = 100, west, and north back
 const SQUARE: PatrolRoute = [
@@ -45,6 +45,14 @@ describe('a patrol on its round (#1722)', () => {
     expect(stoppedAt - x).toBeLessThan(10); // braked, not driven on at its crawl
     drive(3, car, p, () => true);
     expect(car.x).toBeGreaterThan(stoppedAt); // it has waited long enough
+  });
+
+  it('slows to a crawl while wary, and gets back up to speed after', () => {
+    const { car, p } = drive(10);
+    for (let t = 0; t < 3; t += DT) stepPatrol(car, p, SQUARE, false, DT, true);
+    expect(p.v).toBeCloseTo(PATROL_MS * WARY_SHARE);
+    drive(3, car, p);
+    expect(p.v).toBeCloseTo(PATROL_MS);
   });
 
   it('sees what is ahead on its line, not beside it or behind', () => {

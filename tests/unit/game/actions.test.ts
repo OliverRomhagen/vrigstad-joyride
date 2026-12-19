@@ -123,6 +123,7 @@ function actions(
     },
     sayLater: l => void calls.push('later ' + l),
     pickLine: a => a[0],
+    caught: () => void calls.push('caught'),
   };
   const a = new Actions(g);
   a.registerCommands(commands);
@@ -544,14 +545,14 @@ describe('Actions after a chase or a crash', () => {
     t.a.backToTorget();
     expect(t.wanted.stars).toBe(0);
     expect(t.wallet.kr).toBe(500 - 2 * FINE_PER_STAR_KR);
-    expect(t.calls).toEqual(['clear', 'title card Gripen!']);
+    expect(t.calls).toEqual(['clear', 'caught', 'title card Gripen!']); // a night heist ends too
   });
 
   it('a knock-out with stars is Gripen!, without them Däckad! and a line after', () => {
     const chased = actions({ stars: 2 });
     chased.a.knockedOut();
     expect(chased.wanted.stars).toBe(0);
-    expect(chased.calls).toEqual(['clear', 'title card Gripen!']);
+    expect(chased.calls).toEqual(['clear', 'caught', 'title card Gripen!']);
 
     const t = actions();
     t.a.knockedOut();
