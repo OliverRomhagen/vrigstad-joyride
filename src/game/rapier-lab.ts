@@ -102,6 +102,8 @@ export interface RapierLabState {
    * the moving ones in the order of MOVING_TARGETS, as a round at the range counts them (sim/shooting-gallery.ts)
    */
   boardOf(i: number): number;
+  /** the prop that board k is (boardOf's other way round), -1 past the last */
+  propOf(k: number): number;
   /** lights board k gold for a round at the range, or puts it out */
   lightBoard(k: number, on: boolean): void;
   /** takes every shot's mark off the range's boards, for a new round */
@@ -323,6 +325,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     },
     targetMesh: i => range?.meshOf(i) ?? null,
     boardOf: i => targets.indexOf(i),
+    propOf: k => targets[k] ?? -1,
     lightBoard: (k, on) => range?.light(k, on),
     wipeBoards: () => range?.wipe(),
   };

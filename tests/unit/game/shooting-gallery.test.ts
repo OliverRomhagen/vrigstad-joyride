@@ -25,7 +25,7 @@ class FakeElement {
   textContent = '';
   readonly style: Record<string, string> = {};
   readonly classList = { toggle() {} };
-  readonly ownerDocument = { createElement: () => new FakeElement() };
+  readonly ownerDocument = { createElement: () => new FakeElement(), createElementNS: () => new FakeElement() };
   readonly clientWidth = 640;
   readonly clientHeight = 360;
   setAttribute() {}
@@ -66,7 +66,7 @@ function gallery(o: { isRecord?: boolean } = {}) {
     player,
     stars: 0,
     toast() {},
-    range: () => ({ boardOf: prop => prop, world, lightBoard() {}, wipeBoards() {} }),
+    range: () => ({ boardOf: prop => prop, propOf: board => board, world, lightBoard() {}, wipeBoards() {} }),
     weapons: { lend() {}, giveBack() {} },
     records: {
       best: () => null,

@@ -52,11 +52,22 @@ const PLUS_MS = 900;
 
 const _v = new THREE.Vector3();
 const _q = new THREE.Quaternion();
+/**
+ * how far above a lit board's middle its "×2" marker points from (m): over the top of the 1 m board and the moose's
+ * back, so the arrow points down at it without covering the rings
+ */
+const MARK_ABOVE_M = 0.9;
+const SVG_NS = 'http://www.w3.org/2000/svg';
+/** Lucide's chevron-down, drawn as its SVG, so the marker points at the board with a shape and not only a colour */
+const CHEVRON_DOWN_PATH = 'm6 9 6 6 6-6';
+/** what a lit board's hit and marker say it's worth: its points, twice (sim/shooting-gallery.ts, LIT_TIMES) */
+const LIT_LABEL = '×2';
 const _pose: PropPose = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
 
 /** The range as the Rapier world built it: null until it has. */
 export interface GalleryRange {
   boardOf(prop: number): number;
+  propOf(board: number): number;
   /** where each board's body is, and whether it is down; null once the world has failed */
   readonly world: Pick<PhysicsWorld, 'isLoose' | 'propPose'> | null;
   lightBoard(k: number, on: boolean): void;
@@ -107,6 +118,7 @@ export class ShootingGallery {
   private isMusicOn = false; // the loop has started this round, from Eld!
   private isHurried = false; // and sped up for its last seconds
   private readonly plate: HTMLElement;
+  private readonly markByBoard: HTMLElement[]; // the "×2" over each board, shown while it's lit
   private readonly time: HTMLElement;
   private readonly score: HTMLElement;
   private readonly best: HTMLElement;
@@ -114,6 +126,7 @@ export class ShootingGallery {
   constructor(g: ShootingGalleryDeps) {
     this.g = g;
     this.plate = g.$('gallery');
+    this.markByBoard = this.litByBoard.map(() => this.makeMark());
     const doc = this.plate.ownerDocument;
     this.time = doc.createElement('b');
     this.time.className = 'time';
@@ -236,9 +249,10 @@ export class ShootingGallery {
     _v.set(x - p.x, y - p.y, z - p.z).applyQuaternion(_q.set(p.qx, p.qy, p.qz, p.qw).invert());
     const { player } = this.g,
       ring = ringPoints(_v.x - rings.xM, _v.y - rings.yM, rings.sizeM),
+      wasLit = isLit(r, board),
       points = hitBoard(r, board, ring, Math.hypot(x - player.x, z - player.z)); // from where you stand as it lands
     if (!points) return false;
-    this.float('+' + points, x, y, z);
+    this.float(wasLit ? `+${points} ${LIT_LABEL}` : `+${points}`, x, y, z);
     this.g.chime();
     return true;
   }
@@ -255,6 +269,57 @@ export class ShootingGallery {
         range.lightBoard(k, on);
       }
     if (r) this.drawPlate();
+    this.drawMarks();
+  }
+
+  // a "×2" and an arrow over each lit board, the same size on screen near or far, so a lit board at 100 m reads as
+  // well as one at 10 m, and not by its gold alone
+  private drawMarks() {
+    const r = this.round,
+      range = r ? this.g.range() : null,
+      world = range?.world,
+      stage = this.g.$('stage');
+    for (let k = 0; k < this.markByBoard.length; k++) {
+      const mark = this.markByBoard[k],
+        prop = range ? range.propOf(k) : -1;
+      if (!r || !world || prop < 0 || !isLit(r, k)) {
+        mark.hidden = true;
+        continue;
+      }
+      const p = world.propPose(prop, _pose);
+      _v.set(p.x, p.y + MARK_ABOVE_M, p.z).project(this.g.camera);
+      mark.hidden = _v.z > 1; // behind the camera
+      mark.style.left = ((_v.x + 1) / 2) * stage.clientWidth + 'px';
+      mark.style.top = ((1 - _v.y) / 2) * stage.clientHeight + 'px';
+    }
+  }
+
+  // one board's marker: the label over Lucide's chevron-down, built as nodes (no HTML from strings)
+  private makeMark(): HTMLElement {
+    const stage = this.g.$('stage'),
+      doc = stage.ownerDocument,
+      mark = doc.createElement('div'),
+      label = doc.createElement('span'),
+      svg = doc.createElementNS(SVG_NS, 'svg'),
+      path = doc.createElementNS(SVG_NS, 'path');
+    mark.className = 'gallery-mark';
+    mark.hidden = true;
+    mark.setAttribute('aria-hidden', 'true'); // the plate's score says what a hit was worth
+    label.textContent = LIT_LABEL;
+    svg.setAttribute('viewBox', '0 0 24 24');
+    for (const [name, value] of [
+      ['fill', 'none'],
+      ['stroke', 'currentColor'],
+      ['stroke-width', '3'],
+      ['stroke-linecap', 'round'],
+      ['stroke-linejoin', 'round'],
+    ])
+      svg.setAttribute(name, value);
+    path.setAttribute('d', CHEVRON_DOWN_PATH);
+    svg.append(path);
+    mark.append(label, svg);
+    stage.append(mark);
+    return mark;
   }
 
   /**
