@@ -255,6 +255,8 @@ if (lab.on('powers')) { const parsed = parseWear(new URLSearchParams(location.se
 else if (lab.on('conny')) worn[Item.RAKETEN] = MAX_TIER;
 else if (lab.on('lillebror')) worn[Item.DOJORNA] = MAX_TIER;
 const hasPower = (move: Move) => hasMove(worn, move);
+// whose body you have: Conny's or lillebror's with their own lab, the box person with ?lab=powers, whatever is worn
+const connyBody = lab.on('conny') && !lab.on('powers'), lillebrorBody = lab.on('lillebror') && !lab.on('conny') && !lab.on('powers');
 
 // ---------- renderer and stage: fog, lights, sky and camera (src/game/render/stage.ts) ----------
 let canvas = $('gl') as HTMLCanvasElement;
@@ -576,7 +578,7 @@ function drawTreats() { playCounts.treats = treatsOf(game.inventory); }
 function inventoryChanged(id: string) { if (id === CAT_TREAT.id) drawTreats(); inventoryScreen.refresh(); }
 
 // ---------- player (walking, jumping, getting out: src/game/player.ts) ----------
-const player = { x: HOME.x, z: HOME.z, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0, emote: null as Emoting['emote'], mesh: lab.on('conny') ? connyParts(true) : lab.on('lillebror') ? lillebrorParts(true) : personParts('#f2c230', '#2b3a55', null, true, true) };   // y: metres above the ground; floor: how high what you stand on is (#451)
+const player = { x: HOME.x, z: HOME.z, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0, emote: null as Emoting['emote'], mesh: connyBody ? connyParts(true) : lillebrorBody ? lillebrorParts(true) : personParts('#f2c230', '#2b3a55', null, true, true) };   // y: metres above the ground; floor: how high what you stand on is (#451)
 // what you wear, drawn on you: the rocket, the sneakers, the bracelet (docs/plans/powers.md). Made here, before the first
 // frame, as the toon style inks a mesh the first time it draws it; imported statically for the same reason
 const wornItems = Object.values(worn).some(tier => tier > 0) ? new WornItems(player.mesh, worn, true) : null;
@@ -981,7 +983,8 @@ registerCoordsCommands(commands, coordsLine);
 const drivers = new ShoutingDrivers({ scene, groundAt, personParts, pick }), driverOut = drivers.driverOut;
 // what E does, and putting you back on your feet after Gripen! or a knock-out (src/game/actions.ts)
 const actions = new Actions({ game, view, player, cars, places, wanted, health, wallet, commands, menuOpen: () => panels.screenOpen, closeMenu, showPlayer: v => { player.mesh.visible = v; }, nearPlace, openSkroten: skroten.open, nearOwner: () => skroten.nearOwner(nearestCar()), talkToOwner: skroten.talk, nearDog: () => yardDog.canPet(OWNER_AT, nearestCar()), petDog: yardDog.pet, offerCar: skroten.offerCar, enterHouse, leaveHouse, nearCat, catFirst, openOwnCat, petCat, openKiosk, collide, inWater, placeCar, rnd, pick, toast, carName,
-  spokenName: c => vehicleVisuals.definition(meshed(c))?.spokenName, driverOut, replaceTaken: (c, p) => fleet.replaceTaken(c, p), drawStolen: () => { playCounts.stolen = game.stolen; }, drawHealth, titleCard, sayLater: line => loop.sayLater(line), pickLine });
+  spokenName: c => vehicleVisuals.definition(meshed(c))?.spokenName, driverOut, replaceTaken: (c, p) => fleet.replaceTaken(c, p), drawStolen: () => { playCounts.stolen = game.stolen; }, drawHealth, titleCard, sayLater: line => loop.sayLater(line), pickLine,
+  settleMoves: () => { conny?.settle(); lillebror?.settle(); } });   // a respawn or a car puts you down: ?lab=conny's slam or ?lab=lillebror's burst under way ends there, not at Torget (#1527, #1538)
 const { nearestCar, action, busted, knockedOut } = actions;
 actions.registerCommands(commands);   // enter, exit: what E runs at a car
 // macro: lines saved under a name; storage is a getter, as for the pause menu: reading localStorage can throw
@@ -989,7 +992,7 @@ new Macros(() => localStorage).registerCommands(commands);
 // ---------- character builder (#18): `look` opens it, you stand still and the camera comes round to your front (src/game/look-builder.ts, look-builder-hud.ts, render/look-body.ts) ----------
 const appearance = new AppearanceStore(() => localStorage);   // a getter: reading localStorage throws where site data is blocked
 const lookBuilder = new LookBuilder({ look: appearance.load(), save: look => appearance.save(look) });
-new LookBuilderHud({ root: $('look'), body: document.body, builder: lookBuilder, panels, commands, dress: look => { if (!lab.on('conny') && !lab.on('lillebror')) { dressPerson(player.mesh, look); wornItems?.place(); } },   // ?lab=conny's and ?lab=lillebror's colours are their own (#1533, #1540)
+new LookBuilderHud({ root: $('look'), body: document.body, builder: lookBuilder, panels, commands, dress: look => { if (!connyBody && !lillebrorBody) { dressPerson(player.mesh, look); wornItems?.place(); } },   // ?lab=conny's and ?lab=lillebror's colours are their own (#1533, #1540)
   refusal: () => (game.inCar ? 'Get out of the car first.' : places.inside ? 'Go outside first.' : null),
   turnCamera: () => { view.camYaw = wrap(player.h + Math.PI); } });   // walking forward faces you the camera's way, so half a turn faces it
 // T: a tuned EPA-traktor's switch under the wheel (src/game/sim/upgrades.ts)
@@ -1088,7 +1091,7 @@ if (hasPower(Move.BOOST)) Promise.all([import('./conny-lab'), import('./render/c
 // the rules in sim/lillebror.ts). With ?lab=conny too, Conny plays and lillebror's lab doesn't load; ?lab=powers can give both
 let lillebror: LillebrorLab | null = null;
 if (hasPower(Move.BURST)) Promise.all([import('./lillebror-lab'), import('./render/sneaker-tracks').then(async t => ({ ...t, ...(await import('./render/afterimage')) }))]).then(([m, fx]) => {
-  lillebror = new m.LillebrorLab({ get busy() { return game.inCar || !!places.inside; }, doc: document, hearts: $('hp'), tracks: new fx.SneakerTracks({ scene, calmMotion }), groundAt, roofs: roofsOnFoot, get riding() { return game.inCar && !!game.pcar?.T.twoWheel; }, size: k => { if (lab.on('lillebror') && !lab.on('conny')) player.mesh.scale.setScalar(k); }, afterimage: new fx.Afterimage({ scene, source: player.mesh }), fool: (at, s) => wanted.fool(at, s), has: hasPower, hopsInBurst: hasPower(Move.BOOST), gravityMs2: () => conny?.gravityMs2 ?? HOP.gravityMs2 });
+  lillebror = new m.LillebrorLab({ get busy() { return game.inCar || !!places.inside; }, doc: document, hearts: $('hp'), tracks: new fx.SneakerTracks({ scene, calmMotion }), groundAt, roofs: roofsOnFoot, get riding() { return game.inCar && !!game.pcar?.T.twoWheel; }, size: k => { if (lillebrorBody) player.mesh.scale.setScalar(k); }, afterimage: new fx.Afterimage({ scene, source: player.mesh }), fool: (at, s) => wanted.fool(at, s), has: hasPower, hopsInBurst: hasPower(Move.BOOST), gravityMs2: () => conny?.gravityMs2 ?? HOP.gravityMs2 });
   loop.addFrameUpdate(() => lillebror?.draw(loop.drawnS));
   joinPowers();
 }).catch(err => console.warn('Lab: lillebror failed', err));
