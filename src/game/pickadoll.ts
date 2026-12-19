@@ -31,7 +31,16 @@ import type { PersonMesh } from './render/pedestrian-meshes';
 import type { ShotFx } from './render/shot-fx';
 import { AMMOS, type Ammo, AmmoId, accepts, ammoFor, EffectKind, effectOf, nextAmmo } from './sim/ammo';
 import { pushBodyOut } from './sim/car-body';
-import { blastShake, GUN_FEEL, kickOf, puffOf, pushViewKick, stepViewKick, type ViewKick } from './sim/gun-feel';
+import {
+  blastShake,
+  GUN_FEEL,
+  hitStopOf,
+  kickOf,
+  puffOf,
+  pushViewKick,
+  stepViewKick,
+  type ViewKick,
+} from './sim/gun-feel';
 import { GUN_HEAT, type GunHeat, type GunHeatRule, heatShot, newGunHeat, spunWaitS, stepGunHeat } from './sim/gun-heat';
 import { HOOK_REACH_M, type Reel, startReel, startTow, stepReel, stepTow, type Tow } from './sim/hook';
 import {
@@ -272,6 +281,7 @@ export interface PickadollDeps {
   toast(msg: string, secs?: number): void;
   hurtPlayer(n: number): void;
   shake(dmg: number): void; // the camera's jolt, as a crash of `dmg` damage gives it: a blast near you
+  holdPicture(seconds: number): void; // a hit pause: the picture holds this long while the game runs on (#1491)
   /** Rapier's world once it has loaded, whose ray casts then find what a shot hits; null without it */
   readonly physics: Pick<PhysicsWorld, 'castSegment' | 'knockProp' | 'isTarget' | 'isLoose'> | null;
   /** the model of the range target that is prop i, which a shot's splat sticks to; null for other props, or without it */
@@ -1556,6 +1566,7 @@ export class Pickadoll {
         (person.x - hit.x) * hit.dz - (person.z - hit.z) * hit.dx,
         person.scale,
       );
+    let movedProp = false; // whether a prop hit is knocked (all but a range target standing, under its fall)
     if (person) this.hitPerson(person, ammo, hit.dx, hit.dz, hit.y, knockbackNs, weapon.splatM, colour, s.seed, isHead);
     else if (car) {
       // the tyre first: a heavy shot's shove moves the car away from where the shot met it
@@ -1572,7 +1583,8 @@ export class Pickadoll {
       const isTarget = !!this.g.physics?.isTarget(hit.target),
         board = isTarget ? this.g.targetMesh(hit.target) : null;
       if (splat && board) fx.splatOn(board, hit, splatM, colour, s.seed);
-      if (!isTarget || fellsTarget(knockbackNs) || this.g.physics?.isLoose(hit.target))
+      movedProp = !isTarget || fellsTarget(knockbackNs) || !!this.g.physics?.isLoose(hit.target);
+      if (movedProp)
         this.g.physics?.knockProp(
           hit.target,
           hit.x,
@@ -1584,6 +1596,12 @@ export class Pickadoll {
         );
     } else if (splat) fx.splat(hit, splatM, colour, s.seed);
     if (person || car) this.mark(isHead);
+    // a heavy shot holds the picture on whatever it moves: a person, a car or a prop it knocks (a prop has no head),
+    // not a range target that stays standing
+    if (person || car || movedProp) {
+      const holdS = hitStopOf(knockbackNs * (isHead ? HEAD_THROW_K : 1));
+      if (holdS > 0) this.g.holdPicture(holdS);
+    }
     if (!weapon.blastM) return;
     const near = this.g.game.inCar && this.g.game.pcar ? this.g.game.pcar : this.g.player,
       shake = blastShake(Math.hypot(hit.x - near.x, hit.z - near.z));
