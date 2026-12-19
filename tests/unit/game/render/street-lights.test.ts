@@ -15,7 +15,7 @@ function build(count = 3, groundAt: (x: number, z: number) => number = () => 2) 
   const lights = new StreetLights({ scene, doc, emitters, groundAt, luminaire, lamps });
   const pools = scene.children.find(o => o.name === 'street-lights:pools') as THREE.Mesh,
     halos = scene.children.find(o => o instanceof THREE.Points) as THREE.Points;
-  /** steps the lamps and draws them, as a frame does */
+  /** steps the lamps once and draws them, as a frame with one fixed step does */
   const update = (dark: number, timeS: number) => {
     lamps.step(dark, timeS);
     lights.update();
@@ -250,6 +250,17 @@ describe('StreetLights (#144 §9.4)', () => {
       version = colours.version;
     update(0, 14);
     expect(colours.version).toBe(version);
+  });
+
+  it('draws the lamps going out by day when two steps run before a frame, the second skipping them', () => {
+    const { lamps, lights, update, pools, halos } = build();
+    lightUp(update);
+    lamps.step(0, 13); // the step that puts every lamp out
+    lamps.step(0, 14); // nothing awake: this one doesn't look at them
+    lights.update();
+    expect(pools.visible).toBe(false);
+    const halo = halos.geometry.getAttribute('color');
+    expect([halo.getX(0), halo.getX(1), halo.getX(2)]).toEqual([0, 0, 0]);
   });
 
   it('puts out a lamp knocked off its foot, and lights it again once it stands', () => {

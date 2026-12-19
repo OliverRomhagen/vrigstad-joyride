@@ -114,12 +114,14 @@ export interface LampSpot {
 }
 
 /**
- * Every street lamp's switch, stepped once a frame: what each shows, as plain numbers the rules and
+ * Every street lamp's switch, stepped once a fixed step: what each shows, as plain numbers the rules and
  * render/street-lights.ts both read, so what the rules call lit is what the player sees lit.
  */
 export class StreetLamps {
   /** how many lamps were lit in the last step, of how many; and how many are cycling or dead: the test hook's */
   lit = 0;
+  /** the darkness (lightLevel's, 0 day … 1 full dark) the lamps were last stepped or landed at: the rules' dark (light-at.ts) */
+  dark = 0;
   readonly total: number;
   readonly cycling: number;
   readonly dead: number;
@@ -127,8 +129,11 @@ export class StreetLamps {
   readonly onByLamp: Float32Array;
   /** each lamp's warmth after the last step: 0 deep red, just struck … 1 full sodium orange */
   readonly warmByLamp: Float32Array;
-  /** the last step looked at the lamps: false while it is too light to light one and none is awake, every lamp dark as it was */
-  stepped = false;
+  /**
+   * how many steps have looked at the lamps; a step doesn't while it is too light to light one and none is awake, every
+   * lamp dark as it was. A count, not a flag, so the drawing sees a change when several steps run in one frame
+   */
+  steps = 0;
   private readonly lamps: Lamp[];
   private readonly light: LampLight = { on: 0, warm: 0 };
   /** 1 for a lamp a car knocked over: it stays dark until it's back on its foot */
@@ -223,11 +228,12 @@ export class StreetLamps {
     return best;
   }
 
-  /** Once a frame: each lamp at darkness `dark` (lightLevel's, 0 day … 1 full dark) and clock `timeS` (s). */
+  /** Once a fixed step, before anyone thinks: each lamp at darkness `dark` (lightLevel's, 0 day … 1 full dark) and clock `timeS` (s). */
   step(dark: number, timeS: number) {
     // below LAMP_ON_DARK no lamp switches on, and with none awake every one is already dark
-    this.stepped = dark >= LAMP_ON_DARK || this.awake;
-    if (!this.stepped) return;
+    this.dark = dark;
+    if (dark < LAMP_ON_DARK && !this.awake) return;
+    this.steps++;
     let on = 0,
       awake = false;
     for (let i = 0; i < this.lamps.length; i++) {
@@ -243,6 +249,7 @@ export class StreetLamps {
 
   /** Lands every lamp where it would be long after the dark reached `dark` (landLamp); the next step shows them. */
   land(dark: number, timeS: number) {
+    this.dark = dark;
     for (let i = 0; i < this.lamps.length; i++) {
       const lamp = this.lamps[i],
         wasWanted = lamp.wanted;

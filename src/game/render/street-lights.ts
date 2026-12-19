@@ -1,7 +1,7 @@
 // The street lamps lit in the dark (#144 §9.4): the luminaire glass glows sodium orange, a soft pool of light lies on the
 // ground under each lamp, and a halo hangs just under each lit head. Pools and halos are one draw call each for every lamp,
 // placed once; only their colours change, as street-lamps.ts's StreetLamps switches each lamp on, warms it up or lets it
-// fail. While the lamps aren't stepped, update() returns after one check, and it uploads colours only on a frame one changed.
+// fail. While no step has looked at the lamps, update() returns after one check, and it uploads colours only on a frame one changed.
 // Nothing here lights the cars or the houses: no lights in the scene, no shader cost.
 import * as THREE from 'three';
 import type { StreetLamps } from '#game/street-lamps';
@@ -69,7 +69,7 @@ export interface StreetLightsDeps {
   /** the glass of every lamp (StreetFurniture.materials.luminaire), owned by the furniture: lit here, never freed */
   luminaire: THREE.MeshLambertMaterial;
   /** what each lamp shows, one per emitter in the same order: stepped by the game, read here */
-  lamps: Pick<StreetLamps, 'onByLamp' | 'warmByLamp' | 'stepped' | 'lit'>;
+  lamps: Pick<StreetLamps, 'onByLamp' | 'warmByLamp' | 'steps' | 'lit'>;
 }
 
 /**
@@ -90,6 +90,7 @@ export function fogToBlack<M extends THREE.Material>(material: M) {
 export class StreetLights {
   private readonly lamps: StreetLightsDeps['lamps'];
   /** each lamp's brightness and warmth as last drawn, so a frame uploads only the lamps that changed */
+  private drawnSteps = -1; // the lamps' step count when last drawn, so the first frame draws them
   private readonly drawnOnByLamp: Float32Array;
   private readonly drawnWarmByLamp: Float32Array;
   private readonly pools: THREE.Mesh;
@@ -169,8 +170,9 @@ export class StreetLights {
 
   /** Once a frame, after the lamps' step: draws what each lamp shows. */
   update() {
-    // not stepped: every lamp is as it was, and already drawn
-    if (!this.lamps.stepped) return;
+    // no step looked at the lamps since the last frame: every lamp is as it was, and already drawn
+    if (this.lamps.steps === this.drawnSteps) return;
+    this.drawnSteps = this.lamps.steps;
     const { onByLamp, warmByLamp } = this.lamps,
       count = this.drawnOnByLamp.length;
     let sum = 0,

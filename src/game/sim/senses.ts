@@ -48,16 +48,16 @@ export const sightRangeM = (spec: Readonly<SenseSpec>, light: number): number =>
  * Whether `viewer` sees `target`. `viewer.h` is where it looks (rad, 0 is north, −z; π/2 east), as a car's heading.
  * `light` is how lit the target's spot is, 0 (dark) to 1 (day), from the light query (#1723): sight shrinks with it down to
  * `nearSenseM`, and a light that isn't a number counts as dark. It has no default, so a caller can't get day sight at
- * night by forgetting it. The cheap
- * checks run first, distance and then the angle, so `clearLine` (the costly ray) is only cast for what passed both.
- * Without `clearLine` the line counts as clear.
+ * night by forgetting it, and `clearLine` has none either, so
+ * it can't see through walls by forgetting that. The cheap checks run first, distance and then the angle, so `clearLine`
+ * (the costly ray) is only cast for what passed both.
  */
 export function sees(
   viewer: { x: number; z: number; h: number },
   spec: Readonly<SenseSpec>,
   target: { x: number; z: number },
   light: number,
-  clearLine?: ClearLine,
+  clearLine: ClearLine,
 ): boolean {
   const dx = target.x - viewer.x,
     dz = target.z - viewer.z,
@@ -70,7 +70,7 @@ export function sees(
     const ahead = dx * Math.sin(viewer.h) - dz * Math.cos(viewer.h);
     if (ahead < Math.sqrt(d2) * Math.cos(spec.sightHalfAngleRad)) return false;
   }
-  return clearLine ? clearLine(viewer.x, viewer.z, target.x, target.z) : true;
+  return clearLine(viewer.x, viewer.z, target.x, target.z);
 }
 
 /** What makes a noise. Each has a first-guess radius in `NOISE_RADIUS_M`. */
@@ -98,12 +98,21 @@ export const NOISE_RADIUS_M: Readonly<Record<NoiseKind, number>> = {
 
 export const NOISES_MAX = 8; // raised in one step; a ninth overwrites the quietest, so a burst of footsteps can't push out a shot
 
+/**
+ * Who made a noise, so a listener can leave out its own (a police car its siren, a dog its bark). The game has no entity
+ * ids yet: an NPC or a car passes a number of its own, from 1 up, unique among whoever raises noises; the player is
+ * `PLAYER`. `NONE` is never a source: a listener that makes no noise passes it to hear everything.
+ */
+export const NoiseSource = { NONE: -1, PLAYER: 0 } as const;
+
 /** One noise raised this step. */
 export interface Noise {
   x: number;
   z: number;
   radiusM: number;
   kind: NoiseKind;
+  /** who made it (`NoiseSource`) */
+  sourceId: number;
 }
 
 /** The noise an NPC heard best: `marginM` is how far inside the noise's (scaled) radius it stands. */
@@ -111,7 +120,14 @@ export interface HeardNoise extends Noise {
   marginM: number;
 }
 
-export const newHeardNoise = (): HeardNoise => ({ x: 0, z: 0, radiusM: 0, kind: NoiseKind.SPRINT, marginM: 0 });
+export const newHeardNoise = (): HeardNoise => ({
+  x: 0,
+  z: 0,
+  radiusM: 0,
+  kind: NoiseKind.SPRINT,
+  sourceId: NoiseSource.NONE,
+  marginM: 0,
+});
 
 /**
  * The noises raised this step, in `NOISES_MAX` reused slots. Whoever makes a noise raises it; each NPC that
@@ -124,6 +140,7 @@ export class Noises {
     z: 0,
     radiusM: 0,
     kind: NoiseKind.SPRINT,
+    sourceId: NoiseSource.NONE,
   }));
   // When each slot was raised, counted in raises since the last clear: the tie-break when the buffer is full.
   private readonly raisedAtBySlot: number[] = new Array(NOISES_MAX).fill(0);
@@ -136,10 +153,11 @@ export class Noises {
   }
 
   /**
-   * Raise a noise at (x, z), heard within `radiusM` (usually `NOISE_RADIUS_M[kind]`). When the buffer is full, it
+   * Raise a noise made by `sourceId` (`NoiseSource`) at (x, z), heard within `radiusM` (usually `NOISE_RADIUS_M[kind]`).
+   * When the buffer is full, it
    * overwrites the quietest noise (the smallest radius, the oldest of those), or is dropped if it is quieter still.
    */
-  raise(x: number, z: number, radiusM: number, kind: NoiseKind): void {
+  raise(x: number, z: number, radiusM: number, kind: NoiseKind, sourceId: number): void {
     let i = this.filled;
     if (i < NOISES_MAX) this.filled++;
     else {
@@ -156,6 +174,7 @@ export class Noises {
     slot.z = z;
     slot.radiusM = radiusM;
     slot.kind = kind;
+    slot.sourceId = sourceId;
     this.raisedAtBySlot[i] = this.raised++;
   }
 
@@ -165,14 +184,16 @@ export class Noises {
   }
 
   /**
-   * Whether a listener at (x, z) hears any noise, each heard within its radius times `hearScale`. The one heard best,
-   * the furthest inside its radius, is written into `out`; when none is heard, `out` is left as it was.
+   * Whether a listener at (x, z) hears any noise, each heard within its radius times `hearScale`, leaving out those made
+   * by `ignoreId` (its own; `NoiseSource.NONE` to hear all). The one heard best, the furthest inside its radius, is
+   * written into `out`; when none is heard, `out` is left as it was.
    */
-  loudestHeard(x: number, z: number, hearScale: number, out: HeardNoise): boolean {
+  loudestHeard(x: number, z: number, hearScale: number, ignoreId: number, out: HeardNoise): boolean {
     let heard = false;
     for (let i = 0; i < this.filled; i++) {
-      const n = this.slots[i],
-        reachM = n.radiusM * hearScale,
+      const n = this.slots[i];
+      if (n.sourceId === ignoreId) continue;
+      const reachM = n.radiusM * hearScale,
         dx = n.x - x,
         dz = n.z - z,
         d2 = dx * dx + dz * dz;
@@ -184,6 +205,7 @@ export class Noises {
       out.z = n.z;
       out.radiusM = n.radiusM;
       out.kind = n.kind;
+      out.sourceId = n.sourceId;
       out.marginM = marginM;
     }
     return heard;
