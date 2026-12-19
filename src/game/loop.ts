@@ -15,6 +15,8 @@ import {
   type CarHold,
   carry,
   carTopAt,
+  HOP,
+  type HopStep,
   holdCar,
   hop,
   OUT_OF_REACH_M,
@@ -74,6 +76,11 @@ export interface GameLoopDeps {
   collide(o: Point, r: number): unknown;
   collideOnFoot(p: PlayerState, r: number): unknown; // collide, but walls whose roof is under your feet you pass over (#1526)
   roofs: RoofsToStandOn;
+  // a character's own moves on foot (sim/conny.ts), or null for the box person's hop: given a fresh Jump press, Jump held
+  // and whether you stood on your floor as the step began, the hop for this step
+  readonly footMoves:
+    | ((p: PlayerState, dt: number, jump: boolean, jumpHeld: boolean, standing: boolean) => Readonly<HopStep>)
+    | null;
   groundAt(x: number, z: number): number;
   drive: Fleet['drive'];
   spaceBrakes: Fleet['spaceBrakes']; // whether Space brakes the car you drive, or slides or hops a bike
@@ -404,11 +411,16 @@ export class GameLoop {
       g.collideOnFoot(player, WALL_R_M);
       let on: Car | null = null; // the car you stand on, or pull yourself up onto: it neither pushes you off nor runs you over
       let isOnRoof = false; // whether your floor this step is a roof
-      const wasOnFloor = player.y === player.floor && player.vy <= 0; // on your floor as the step starts: a roof's pitch carries you up and down
+      const wasOnFloor = player.y === player.floor && player.vy <= 0, // on your floor as the step starts: a roof's pitch carries you up and down
+        // a character's moves first (a boost, a slam), so the floor below takes them in; in the air over water a boost
+        // still goes, and only take-off waits for dry ground, below
+        live = !places.inside && game.titleCardT <= 0,
+        moves = g.footMoves,
+        how = moves ? moves(player, dt, jump && live, !!keys.brake && live, wasOnFloor) : HOP;
       if (places.inside) player.floor = 0;
       else {
-        on = standOn(player, cars, dt, this.left, this.stood);
-        const roof = roofFloor(player, g.roofs, dt, wasOnFloor, !this.fromRoof);
+        on = standOn(player, cars, dt, this.left, this.stood, how.grabsEdges);
+        const roof = roofFloor(player, g.roofs, dt, wasOnFloor, !this.fromRoof && how.grabsEdges);
         if (roof > player.floor) {
           player.floor = roof;
           on = null; // up on a roof above the car, it no longer carries you
@@ -443,7 +455,7 @@ export class GameLoop {
         }
       const wetNow = player.floor === 0 && g.inWater(player.x, player.z); // after this step's move: take-off and wading depth follow where the player stands now
       this.wetNow = wetNow;
-      hop(player, dt, jump && !wetNow && !places.inside && game.titleCardT <= 0); // on foot, Space and the touch Brake button jump
+      hop(player, dt, jump && !wetNow && live, how); // on foot, Space and the touch Brake button jump
       const standing = player.y === player.floor;
       if (standing) {
         this.fromRoof = isOnRoof;

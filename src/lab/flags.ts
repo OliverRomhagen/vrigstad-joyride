@@ -46,6 +46,11 @@ export const LAB_EXPERIMENTS = [
     name: 'Tree trunks you hit, and thin ones you snap',
     cost: 'No download; a grid of every tree trunk, built at start (a few thousand circles), and one more check each time a car, a person or a cat is pushed out of the walls',
   },
+  {
+    id: 'conny',
+    name: 'Conny: a raggare whose farts boost, hover and slam',
+    cost: 'No download; his own body in place of the box person, a few see-through meshes and sprites for his puffs, rings and stars, and a small meter in the HUD',
+  },
 ] as const satisfies readonly LabExperiment[];
 
 export type LabId = (typeof LAB_EXPERIMENTS)[number]['id'];

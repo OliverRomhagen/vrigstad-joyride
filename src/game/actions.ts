@@ -69,6 +69,7 @@ export interface ActionsDeps {
   titleCard(title: string, msg: string): void;
   sayLater(line: string): void;
   pickLine(lines: readonly string[]): string;
+  settleMoves(): void; // you are put down (a respawn, into a car): a lab character's move under way in the air ends there, not landed
 }
 
 /**
@@ -304,6 +305,7 @@ export class Actions {
     game.inCar = true;
     stow(game.inventory); // your hands are on the wheel: what you held is in your pocket (#713)
     player.y = player.vy = player.floor = 0;
+    this.g.settleMoves();
     showPlayer(false);
     view.lookOff = 0;
     view.camYaw = c.h;
@@ -329,6 +331,7 @@ export class Actions {
       this.leaveCar();
     }
     standAt(player, HOME.x, HOME.z);
+    this.g.settleMoves();
     game.jumpQ = false;
     collide(player, 0.6);
   };
