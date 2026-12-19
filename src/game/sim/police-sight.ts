@@ -133,7 +133,7 @@ export function stepPoliceEyes(
   playerLight: number,
   dark: number,
   dt: number,
-  noises: Pick<Noises, 'loudestHeard'> | null,
+  noises: Pick<Noises, 'clearestHeard'> | null,
   clearLine: ClearLine,
 ): void {
   // the beam lights you only where nothing lights you more
@@ -154,7 +154,7 @@ export function stepPoliceEyes(
   }
 
   // the police raise no noise of their own yet (no siren in the buffer), so none is left out
-  const hears = noises?.loudestHeard(car.x, car.z, POLICE.hearScale, NoiseSource.NONE, _heard) === true,
+  const hears = noises?.clearestHeard(car.x, car.z, POLICE.hearScale, NoiseSource.NONE, _heard) === true,
     heardNew = hears && !eyes.heard;
   eyes.heard = hears;
 

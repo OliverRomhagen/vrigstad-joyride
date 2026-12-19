@@ -340,7 +340,7 @@ describe('the night heist (#1722)', () => {
     heist.shotLanded(10.5, 5, 10, SurfaceKind.WALL);
     expect(world.broken).toEqual([0]);
     const heard = newHeardNoise();
-    expect(heist.noises.loudestHeard(20, 10, 1, NoiseSource.NONE, heard)).toBe(true);
+    expect(heist.noises.clearestHeard(20, 10, 1, NoiseSource.NONE, heard)).toBe(true);
     expect(heard.kind).toBe(NoiseKind.GLASS);
     heist.shotLanded(30, 5, 30, SurfaceKind.PROP); // no lamp there
     expect(world.broken).toEqual([0]);

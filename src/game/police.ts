@@ -65,7 +65,7 @@ export interface WantedSight {
   /** the line-of-sight ray: required, so sight can't go through walls by leaving it out */
   clearLine: ClearLine;
   /** the step's noises, once something raises them */
-  noises?: Pick<Noises, 'loudestHeard'>;
+  noises?: Pick<Noises, 'clearestHeard'>;
 }
 
 /** What the wanted level reads from the rest of the game. The getter is read when used, so main.ts can declare it later. */
