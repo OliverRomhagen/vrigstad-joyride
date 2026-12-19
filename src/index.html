@@ -76,7 +76,9 @@ body { isolation: isolate; }
 #heist-light { display: flex; align-items: center; gap: 6px; }
 #heist-light svg { width: 1.25em; height: 1.25em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #heist-light.lit { color: var(--ink); }
+#heist-light[hidden] { display: none; }
 #heist-goal { max-width: 220px; text-align: right; color: var(--ink); }
+#heist-goal .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* heard by a screen reader, not shown */
 #heist-marks { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .heist-mark { position: absolute; left: 0; top: 0; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; display: grid; place-items: center;
   border: 2px solid rgba(244, 241, 230, .85); color: var(--ink); font: 700 13px/1 var(--body); opacity: 0;
@@ -288,7 +290,7 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 @media (max-width: 560px) { #mini { width: 108px; height: 108px; } #sign { font-size: 15px; } #speed > b { font-size: 30px; } }
 @media (prefers-reduced-motion: reduce) { #stars.evading b, #hp.bad i, #toast.win { animation: none; } #hp b { transition: none; } }
 /* the character builder (#18, src/game/look-builder-hud.ts): the garage's plates round you, the camera on you in the middle */
-body.in-look #ui, body.in-look #prompt { visibility: hidden; }
+body.in-look #ui, body.in-look #prompt, body.in-look #heist-marks { visibility: hidden; }
 body.in-look #gl { cursor: grab; }   /* dragging looks round you */
 body.in-look #gl:active { cursor: grabbing; }
 #look { position: fixed; inset: 0; box-sizing: border-box; pointer-events: none; color: var(--ink); font: 500 14px/1.4 var(--body);
@@ -298,7 +300,7 @@ body.in-look #gl:active { cursor: grabbing; }
 #look .g-nav, #look .g-parts { align-self: start; }
 @media (max-width: 560px) { #look { grid-template-columns: 1fr 1fr; grid-template-areas: "top top" "nav parts" "keys keys"; gap: 6px; } #look .g-keys { display: none; } }
 /* Plåt-Pelle's garage (#3) over the canvas (src/game/garage-hud.ts); the plates keep to the edges, the camera circles the car in the middle */
-body.in-garage #ui, body.in-garage #prompt { visibility: hidden; }
+body.in-garage #ui, body.in-garage #prompt, body.in-garage #heist-marks { visibility: hidden; }
 body.in-garage #gl { cursor: grab; }   /* dragging turns the car on its turntable */
 body.in-garage #gl:active { cursor: grabbing; }
 #garage { position: fixed; inset: 0; box-sizing: border-box; pointer-events: none; color: var(--ink); font: 500 14px/1.4 var(--body);

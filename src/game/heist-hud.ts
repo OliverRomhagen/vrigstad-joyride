@@ -4,17 +4,23 @@
 // index.html (#heist-light, #heist-goal, .heist-mark).
 import * as THREE from 'three';
 import { type HeistLab, runTime } from './heist-lab';
-import { HeistPhase } from './sim/heist';
+import { HeistPhase, heistRunning } from './sim/heist';
 import { PoliceMode } from './sim/police-sight';
 
-/** from this light (lightAt's, 0 … 1) you count as lit: the police see you from about 45 m off, not the moon's 27 */
-const LIT_FROM = 0.3;
+/** from this light (lightAt's, 0 … 1) you count as lit: the police see you from about 45 m off, not the moon's 27 … */
+const LIT_FROM = 0.33;
+/** … and below this, in the dark again: the gap keeps the eye from flickering as you walk the edge of a lamp's pool */
+const DARK_BELOW = 0.27;
 /** a mark shows from this much suspicion, so a car that saw you for a moment shows it */
 const MARK_FROM = 0.02;
 /** the mark floats this high above the car's ground (m): above the roof and its light bar */
 const MARK_ABOVE_M = 2.6;
 /** the fill moves in steps of this share, so the DOM is written only when a step is crossed */
 const FILL_STEP = 0.05;
+/** what a screen reader hears as a patrol is sure it's you; the "!" over the car shows it */
+const SPOTTED = 'A patrol spotted you';
+/** that line is taken away after this long (ms), so it isn't read again with the objective */
+const SPOTTED_MS = 4000;
 
 // Lucide's eye and eye-off (ISC), inline: shape as well as words say whether you can be seen
 const EYE =
@@ -48,9 +54,19 @@ export class HeistHud {
   private readonly layer: HTMLElement;
   private readonly light: HTMLElement;
   private readonly goal: HTMLElement;
+  private readonly goalLine: HTMLElement;
+  /** heard by a screen reader in the objective's live region, not shown */
+  private readonly said: HTMLElement;
   private readonly marks: Mark[] = [];
   private lit: boolean | null = null;
+  private lightShown = true;
   private goalText = '';
+  /** the sightings already told, to tell a new one */
+  private seenTold = 0;
+  private saidTimer = 0;
+  /** the stage's size (px), read when the window resizes rather than every frame, which would force a layout */
+  private w: number;
+  private h: number;
 
   constructor(g: HeistHudDeps) {
     this.g = g;
@@ -66,21 +82,52 @@ export class HeistHud {
     this.goal.id = 'heist-goal';
     this.goal.className = 'plate';
     this.goal.setAttribute('role', 'status');
+    this.goalLine = doc.createElement('span');
+    this.said = doc.createElement('span');
+    this.said.className = 'said';
+    this.goal.append(this.goalLine, this.said);
     g.hearts.after(this.light, this.goal);
+    this.w = g.stage.clientWidth;
+    this.h = g.stage.clientHeight;
+    doc.defaultView?.addEventListener('resize', this.measure);
   }
+
+  private measure = () => {
+    this.w = this.g.stage.clientWidth;
+    this.h = this.g.stage.clientHeight;
+  };
 
   /** Once a frame, after the camera has moved. */
   update() {
-    const { heist } = this.g;
-    const lit = heist.light >= LIT_FROM;
+    const { heist } = this.g,
+      running = heistRunning(heist.state);
+    if (running !== this.lightShown) {
+      this.lightShown = running;
+      this.light.hidden = !running;
+    }
+    const lit = this.lit ? heist.light >= DARK_BELOW : heist.light >= LIT_FROM;
     if (lit !== this.lit) {
       this.lit = lit;
-      this.light.innerHTML = `${lit ? EYE : EYE_OFF}<span>${lit ? 'In light' : 'In the dark'}</span>`;
+      this.light.innerHTML = `${lit ? EYE : EYE_OFF}<span>${lit ? 'In the light' : 'In the dark'}</span>`;
       this.light.classList.toggle('lit', lit);
     }
     const goal = this.goalNow();
-    if (goal !== this.goalText) this.goal.textContent = this.goalText = goal;
+    if (goal !== this.goalText) this.goalLine.textContent = this.goalText = goal;
+    const seen = heist.state.seenCount;
+    if (seen > this.seenTold) this.say(SPOTTED);
+    this.seenTold = seen;
     this.drawMarks();
+  }
+
+  /** Says `line` once to a screen reader, through the objective's live region, then takes it away. */
+  private say(line: string) {
+    const win = this.said.ownerDocument.defaultView;
+    this.said.textContent = line;
+    win?.clearTimeout(this.saidTimer);
+    this.saidTimer =
+      win?.setTimeout(() => {
+        this.said.textContent = '';
+      }, SPOTTED_MS) ?? 0;
   }
 
   private goalNow() {
@@ -93,19 +140,18 @@ export class HeistHud {
       case HeistPhase.ON:
         return `Steal ${name} from the bank vault`;
       case HeistPhase.CARRYING:
-        return 'Get out: the bike on Ägostigen';
+        return 'Get away on the bike at Ägostigen';
       case HeistPhase.ESCAPED:
         return `Escaped with ${name} in ${runTime(s.timeS)}`;
       default:
-        return `Caught. ${name} is back in the vault`;
+        return `Caught. ${name} goes back in the vault.`;
     }
   }
 
   private drawMarks() {
-    const { heist, camera, stage, groundAt } = this.g,
-      markers = heist.markers,
-      w = stage.clientWidth,
-      h = stage.clientHeight;
+    const { heist, camera, groundAt } = this.g,
+      { w, h } = this,
+      markers = heist.markers;
     for (let i = 0; i < Math.max(markers.length, this.marks.length); i++) {
       const m = this.marks[i] ?? this.addMark(),
         car = markers[i];
