@@ -37,6 +37,13 @@ export const SENSES: Readonly<Record<SenseKind, Readonly<SenseSpec>>> = {
 /** Whether nothing blocks the line from (ax, az) to (bx, bz): the physics world's ray, passed in by page code. */
 export type ClearLine = (ax: number, az: number, bx: number, bz: number) => boolean;
 
+/** How lit a spot is, clamped to 0..1: a light that isn't a number counts as dark (NaN would make every range NaN). */
+export const litShare = (light: number): number => (light > 0 ? Math.min(light, 1) : 0);
+
+/** How far a kind sees at `light` (0 dark … 1 day) (m): from `nearSenseM` in the dark to `sightM` by day. */
+export const sightRangeM = (spec: Readonly<SenseSpec>, light: number): number =>
+  spec.nearSenseM + (spec.sightM - spec.nearSenseM) * litShare(light);
+
 /**
  * Whether `viewer` sees `target`. `viewer.h` is where it looks (rad, 0 is north, −z; π/2 east), as a car's heading.
  * `light` is how lit the target's spot is, 0 (dark) to 1 (day), from the light query (#1723): sight shrinks with it down to
@@ -56,8 +63,7 @@ export function sees(
     d2 = dx * dx + dz * dz,
     near = spec.nearSenseM;
   if (d2 > near * near) {
-    const lit = light > 0 ? Math.min(light, 1) : 0, // NaN is dark: it would make the range NaN, and seen from anywhere
-      rangeM = near + (spec.sightM - near) * lit;
+    const rangeM = sightRangeM(spec, light);
     if (d2 > rangeM * rangeM) return false;
     // in the field of view: the target's direction is within the half angle of the forward vector
     const ahead = dx * Math.sin(viewer.h) - dz * Math.cos(viewer.h);

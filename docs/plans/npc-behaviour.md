@@ -311,6 +311,9 @@ gangs (#746, #1052) and raggare (#704, #705), and #702's memory fed by witnesses
 
 Type Feature, `scope:police`. Only if `game-designer` agrees; with #63. Today's chase as modes, with sight and a last
 known position, so losing them behind a barn becomes possible. Evade's 170 m for 18 s stays the rule the player learns.
+Built behind `?lab=heist` (#1124): `src/game/sim/police-sight.ts` gives each police car modes (patrol, suspicious,
+search, alert), a suspicion that fills only where you're lit or in its headlights, and a last known position, which the
+chase drives to while it can't see you.
 
 ### 8. Sneak past people: noise and cover decide whether you're noticed
 

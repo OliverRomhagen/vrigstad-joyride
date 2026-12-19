@@ -6,6 +6,8 @@ import { DRIVING } from './cars';
 import { command, int } from './command-args';
 import type { Commands } from './commands';
 import { RUN_OVER_MIN_MS, wrecked } from './health';
+import { alertPoliceEyes, newPoliceEyes, type PoliceEyes, stepPoliceEyes } from './sim/police-sight';
+import type { ClearLine, Noises } from './sim/senses';
 
 export const MAX_STARS = 3; // one police car per star
 const SPAWN_MIN_M = 200,
@@ -47,6 +49,21 @@ export interface PoliceCar extends Point {
   dmg: number;
 }
 
+/**
+ * What the police need to see you rather than know where you are (#1124; the lab `heist`, #1722). Without it they always
+ * know where you are, as before.
+ */
+export interface WantedSight {
+  /** how lit the ground at (x, z) is, 0 dark … 1 day (lightAt in light-at.ts) */
+  lightAt(x: number, z: number): number;
+  /** lightLevel's darkness, 0 day … 1 full dark, for the police cars' headlights */
+  readonly dark: number;
+  /** the line-of-sight ray; without it the line is always clear */
+  clearLine?: ClearLine;
+  /** the step's noises, once something raises them */
+  noises?: Pick<Noises, 'loudestHeard'>;
+}
+
 /** What the wanted level reads from the rest of the game. The getter is read when used, so main.ts can declare it later. */
 export interface WantedDeps {
   roads: Pick<RoadNetwork, 'lines' | 'driveable'>;
@@ -61,6 +78,7 @@ export interface WantedDeps {
   caught(stars: number): void; // Gripen! with this many stars: back to Torget; the stars are already cleared
   readonly lyingLow: boolean; // inside a safehouse
   readonly god: boolean; // god mode: they chase you, but can't catch you
+  readonly sight?: WantedSight; // the police see you instead of knowing where you are; without it they always know
 }
 
 /** The wanted level and the police cars that come with it. */
@@ -69,6 +87,8 @@ export class Wanted {
   readonly police: PoliceCar[] = [];
   evade = 0; // time out of reach of every police car (s)
   bust = 0; // time with a police car on you while you're slow or on foot (s); it drains when you get going
+  private readonly eyesByCar = new WeakMap<PoliceCar, PoliceEyes>(); // with `sight`: what each police car perceives of you
+  private callIn = false; // a star was set: the next update tells every police car where you are, as the radio would
   hideLeft = 0; // time left lying low in a safehouse before the police give up (s)
   private readonly leaving: { car: PoliceCar; left: number }[] = []; // police that gave up and are driving away; `left` is the time before they're removed anyway (s)
   private readonly out = { thr: 0, steer: 0, reversing: false }; // steering()'s result, reused so a frame allocates nothing
@@ -81,6 +101,7 @@ export class Wanted {
   addStar(msg?: string) {
     if (this.stars < MAX_STARS) this.stars++;
     this.evade = 0;
+    this.callIn = true;
     this.recall();
     this.g.drawStars();
     if (msg) this.g.toast(msg);
@@ -148,6 +169,7 @@ export class Wanted {
     if (n === 0) return this.clear();
     this.stars = n;
     this.evade = this.bust = 0;
+    this.callIn = true;
     let live = this.police.filter(p => !wrecked(p)).length;
     for (let i = this.police.length - 1; i >= 0 && live > n; i--) {
       if (wrecked(this.police[i])) continue;
@@ -185,13 +207,14 @@ export class Wanted {
    *  Returns whether you were wanted at the start of the frame. */
   update(dt: number, target: Point, speed: number, onFoot = false, onRoof = false): boolean {
     this.driveOff(dt, target);
+    if (this.callIn) this.tellWhere(target);
     let live = 0;
     for (const p of this.police) if (!wrecked(p)) live++;
     for (; live < this.stars; live++) this.spawn(target);
     if (this.stars <= 0) return false;
     let md = 1e9;
     for (const p of this.police) {
-      const d = this.chase(p, dt, target, speed, onFoot);
+      const d = this.chase(p, dt, target, speed, onFoot, this.aim(p, dt, target, speed));
       if (!wrecked(p)) md = Math.min(md, d);
     }
     if (md > EVADE_DIST_M) {
@@ -218,6 +241,36 @@ export class Wanted {
       }
     } else this.bust = Math.max(0, this.bust - dt);
     return true;
+  }
+
+  /** Every police car learns where you are now (a star was set). */
+  private tellWhere(T: Point) {
+    this.callIn = false;
+    if (!this.g.sight) return;
+    for (const p of this.police) alertPoliceEyes(this.eyesOf(p, T), T.x, T.z);
+  }
+
+  /** Car `c`'s eyes; a car without them yet was sent after you, so it starts out knowing where you are. */
+  private eyesOf(c: PoliceCar, T: Point) {
+    let eyes = this.eyesByCar.get(c);
+    if (!eyes) {
+      eyes = newPoliceEyes();
+      alertPoliceEyes(eyes, T.x, T.z);
+      this.eyesByCar.set(c, eyes);
+    }
+    return eyes;
+  }
+
+  /**
+   * Where police car `c` believes you are: with `sight`, you while it sees you, else where it last saw (or heard) you;
+   * without it, always you. You move at `speed` (m/s).
+   */
+  private aim(c: PoliceCar, dt: number, T: Point, speed: number): Point {
+    const sight = this.g.sight;
+    if (!sight || wrecked(c)) return T;
+    const eyes = this.eyesOf(c, T);
+    stepPoliceEyes(eyes, c, T, speed, sight.lightAt(T.x, T.z), sight.dark, dt, sight.noises ?? null, sight.clearLine);
+    return eyes.noticed ? T : eyes.mem;
   }
 
   private spawn(T: Point) {
@@ -255,11 +308,17 @@ export class Wanted {
     return o;
   }
 
-  /** Drives one police car towards the target, moving at `tv` (m/s); returns its distance from the target (m). */
-  private chase(c: PoliceCar, dt: number, T: Point, tv: number, onFoot: boolean) {
-    const dx = T.x - c.x,
-      dz = T.z - c.z,
-      d = Math.hypot(dx, dz);
+  /**
+   * Drives one police car towards the target, moving at `tv` (m/s), or towards `aim` (where it believes you are: your
+   * last known position), which it treats as someone standing still on foot, while still braking for the target; returns
+   * its distance from the target (m).
+   */
+  private chase(c: PoliceCar, dt: number, T: Point, tv: number, onFoot: boolean, aim: Point = T) {
+    const d = Math.hypot(T.x - c.x, T.z - c.z),
+      fooled = aim !== T,
+      dx = aim.x - c.x,
+      dz = aim.z - c.z,
+      ad = Math.hypot(dx, dz);
     if (wrecked(c)) {
       this.g.drive(c, 0, 0, false, dt);
       return d;
@@ -269,27 +328,32 @@ export class Wanted {
       c,
       dt,
       wrap(Math.atan2(dx, -dz) - c.h),
-      d > (onFoot ? BUST_DIST_M : STOP_M),
+      fooled ? ad > BUST_DIST_M : d > (onFoot ? BUST_DIST_M : STOP_M),
     );
     let throttle = thr,
       brake = false;
     if (!reversing) {
-      if (onFoot) {
-        // it closes in at full speed, and brakes just early enough to be under the run-over limit when it touches you;
-        // only your speed is known, not your heading, so it allows for you running straight at it while it brakes
-        const safe = RUN_OVER_MIN_MS - FOOT_MARGIN_MS,
-          stopping = (c.v * c.v - safe * safe) / (2 * DRIVING.BRAKE_MS2) + (tv * (c.v - safe)) / DRIVING.BRAKE_MS2;
-        if (c.v > safe && d - FOOT_REACH_M < stopping + FOOT_BRAKE_SLACK_M) {
-          brake = true;
-          throttle = 0;
-        }
-      } else if (d < STOP_M) {
-        // next to you: stop
-        brake = c.v > Math.max(1, tv);
+      // for you, and, fooled (aiming where it believes you are), for that spot as for someone standing still on foot
+      const stop = this.stopping(c, d, tv, onFoot) ?? (fooled ? this.stopping(c, ad, 0, true) : null);
+      if (stop !== null) {
+        brake = stop;
         throttle = 0;
       }
     }
     this.g.drive(c, throttle, steer, brake, dt);
     return d;
+  }
+
+  /** Whether a police car `d` m from someone moving at `tv` must brake (true) or coast (false) to meet them safely; null to drive on. */
+  private stopping(c: PoliceCar, d: number, tv: number, onFoot: boolean): boolean | null {
+    if (onFoot) {
+      // it closes in at full speed, and brakes just early enough to be under the run-over limit when it touches you;
+      // only your speed is known, not your heading, so it allows for you running straight at it while it brakes
+      const safe = RUN_OVER_MIN_MS - FOOT_MARGIN_MS,
+        stopping = (c.v * c.v - safe * safe) / (2 * DRIVING.BRAKE_MS2) + (tv * (c.v - safe)) / DRIVING.BRAKE_MS2;
+      return c.v > safe && d - FOOT_REACH_M < stopping + FOOT_BRAKE_SLACK_M ? true : null;
+    }
+    // next to you: stop
+    return d < STOP_M ? c.v > Math.max(1, tv) : null;
   }
 }

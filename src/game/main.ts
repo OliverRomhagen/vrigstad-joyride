@@ -80,6 +80,7 @@ import { CarGlow } from './render/car-glow';
 import { CarHeadlight } from './render/car-headlight';
 import { StreetLights } from './render/street-lights';
 import { StreetLamps } from './street-lamps';
+import { lightAt } from './light-at';
 import { CAT_TREAT, CatColony, registerDogFriendsCommand, treatsOf } from './cats';
 import { Hud } from './hud';
 import { Input } from './input';
@@ -160,6 +161,7 @@ import { PlayerPose } from './render/player-pose';
 import { BikeRider } from './render/bike-rider';
 import type { Pose } from './render/smoothing';
 import { Wanted } from './police';
+import { physicsClearLine } from './sim/police-sight';
 import { Ragdolls } from './ragdolls';
 import type { Pickadoll } from './pickadoll';
 import { RagdollMeshes } from './render/ragdoll-meshes';
@@ -570,7 +572,9 @@ const wallet = newWallet();
 const wanted = new Wanted({ roads, rnd, pick, removeCar, drive, toast,
   spawnCar: (x, z, h) => addCar('polis', x, z, h, CarMode.POLICE),
   drawStars: () => drawStars(), showEvading: on => $('stars').classList.toggle('evading', on), caught: n => busted(n),
-  get lyingLow() { return !!places.inside; }, get god() { return health.god; } });
+  get lyingLow() { return !!places.inside; }, get god() { return health.god; },
+  // lab heist (#1722): the police see you only where you're lit, behind no wall, and drive to where they last saw you (#1124)
+  sight: lab.on('heist') ? { lightAt: (x, z) => lightAt(x, z, dark, streetLamps), get dark() { return dark; }, clearLine: physicsClearLine(() => rapierLab?.world ?? null, groundAt) } : undefined });
 
 // ---------- places: safehouses (lie low to lose your stars) and the trisslott kiosk ----------
 // the getter is read when a place uses it, so it follows the stars
