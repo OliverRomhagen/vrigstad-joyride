@@ -20,7 +20,7 @@ import { KID_SCALE } from './render/lillebror-body';
 import { NEON, type SneakerTracks } from './render/sneaker-tracks';
 import { LILLEBROR, newLillebror, paceLillebror, settleLillebror, stepWall, WallRun, wallRun } from './sim/lillebror';
 
-/** a step that moves him further than this was no move of his own, but a respawn or getting out of a car (m) */
+/** a step that moves him further than this was no move of his own, but getting out of a car or another jump of place (m) */
 const MOVED_M = 5;
 /** he grows to full size for the bike, and back, over this long: about getting on or off it (s) */
 const SIZE_EASE_S = 0.3;
@@ -65,7 +65,8 @@ export class LillebrorLab {
   /** The loop's footMoves: his pace before the walk, and the box person's hop, which lays his prints while he bursts. */
   readonly moves: FootMoves = {
     pace: (p, dt, input) => {
-      // put somewhere else since his last step: a burst under way doesn't go on from there
+      // put somewhere else since his last step: a burst under way doesn't go on from there. A respawn or getting into
+      // a car settles him itself (settle), as it can put him down within MOVED_M
       if (Math.hypot(p.x - this.was.x, p.z - this.was.z) > MOVED_M) settleLillebror(this.state);
       this.was.x = p.x;
       this.was.z = p.z;
@@ -93,6 +94,9 @@ export class LillebrorLab {
   constructor(private readonly g: LillebrorLabDeps) {
     this.meter = new MoveMeter(g.doc, g.hearts, 'Sneakers', NEON);
   }
+
+  /** Actions' respawn and getting into a car: a burst or a wall run under way ends there. */
+  settle = () => settleLillebror(this.state);
 
   /** Each frame, at `nowS`, the game's time as drawn: the meter and the tracks, which stand still while paused. */
   draw(nowS: number) {
