@@ -57,7 +57,7 @@ pad(at.r10_map, at.r11_also - at.r10_map, [220, 329.63], 0.6, 0.3, 0.2);
 const tAlso = at.r11_also;
 riser(at.r11_also - 1, 1, 0.8);
 groove(tAlso, Math.round((at['15_gripen'] - tAlso) / BEAT));
-for (let j = 0; j < 6; j++) impact(tAlso + (j * 25) / FPS, j === 5 ? 1 : 0.55);
+for (let j = 0; j < 6; j++) impact(ev('r11_also', 'card' + j, j * 45), j === 5 ? 1 : 0.55);   // a hit as each card comes up
 
 // --- G. Gripen: sirens close in, then the bust
 const tGrip = at['15_gripen'], tBust = ev('15_gripen', 'busted', 44);

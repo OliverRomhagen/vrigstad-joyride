@@ -129,19 +129,21 @@ const NEW = [
     window.__frame = (i, n) => { X.k = i / (n - 1); if (i === 6) press('KeyM');
       X.caps(i, [[12, 70, '<small>Fixed</small>The flat map stays on screen']]); }; } },
 
-  // and the rest, fast: a card a beat pair (30 frames would drag), over the chase seen from above, dimmed. The new sounds are named
-  // here, since the rig records none of the game's own sound
-  { name: 'r11_also', n: 150, setup: () => { const X = __X; X.chase('volvo', '#7a2530', 260, [12, 20, 28], 30); X.mode('cine'); X.fov(52); X.setCam(X.rigDrone(18, 14, 6, 9));
+  // and the rest: a card for each, held three beats so it can be read (45 frames), the last a bar (60), over the chase seen from
+  // above, dimmed. The new sounds are named here, since the rig records none of the game's own sound
+  { name: 'r11_also', n: 285, setup: () => { const X = __X; X.chase('volvo', '#7a2530', 260, [12, 20, 28], 30); X.mode('cine'); X.fov(52); X.setCam(X.rigDrone(18, 14, 6, 9));
     const lines = ['<p>Also new</p><h2>Every engine its own sound</h2>', '<p>Also new</p><h2>Footsteps, woods, lake and wind</h2>', '<p>Also new</p><h2>One menu, with tabs</h2>',
       '<p>Also new</p><h2>Waypoints that clear</h2>', '<p>Also new</p><h2>Respray your tractor</h2>', '<p>And</p><h2>15 fixes and speed-ups</h2>'];
-    window.__frame = (i, n) => { X.k = i / (n - 1); X.fade(0.55); const j = Math.min(lines.length - 1, Math.floor(i / 25)); X.card(lines[j], X.io(i - j * 25, 0, 24, 3)); if (i % 25 === 0) X.mark('card' + j, i); }; } },
+    const HOLD = 45;
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.fade(0.55); const j = Math.min(lines.length - 1, Math.floor(i / HOLD)), from = j * HOLD, to = j === lines.length - 1 ? n - 1 : from + HOLD - 1;
+      X.card(lines[j], X.io(i - from, 0, to - from, 5)); if (i === from) X.mark('card' + j, i); }; } },
 
   { name: 'r09_title', n: 150, setup: new Function(`const X = __X; X.mode('cine'); X.fov(50); X.fade(0.74); __step(200);
     window.__frame = (i, n) => { X.fade(i < 12 ? X.lerp(1, 0.74, i / 12) : i > n - 24 ? X.lerp(0.74, 1, (i - (n - 24)) / 20) : 0.74);
       X.card('<h1>Vrigstad <span>Joyride</span></h1><div class="rule"></div><p>${VERSION} · out now</p><div class="url">vrigstad-joyride.se/play/</div>', X.io(i, 10, n - 4, 10)); };`) },
 ];
 
-// The cut, in the order the shots play (53 s)
+// The cut, in the order the shots play (57.5 s)
 const CUT = ['01_open', '02_aerial', 'r01_version', 'r02_bike_gate', 'r03_bike_jump', 'r04_trees', 'r05_drift', 'r06_roof', 'r07_cats', 'r08_potato', 'r10_map', 'r11_also', '15_gripen', 'r09_title'];
 const ALL = [...teaser.all, ...NEW];
 module.exports = CUT.map(name => { const s = ALL.find(o => o.name === name); if (!s) throw new Error('no shot ' + name); return { ...s, head: 0, len: s.n }; });
