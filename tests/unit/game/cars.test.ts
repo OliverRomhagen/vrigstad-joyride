@@ -210,6 +210,76 @@ describe('drive', () => {
     expect(c.z).toBeLessThan(800); // heading 0 is north, towards -z
   });
 
+  it('lets speed over the road limit fade out over seconds, not brake at once', () => {
+    const { cars } = fleet();
+    const c = car('volvo', 0, 800, 0, CarMode.PLAYER);
+    c.v = c.T.max * 1.2; // as a turbo that has just ended leaves it
+    driveFor(cars, c, 0.5, 1, 0, false);
+    expect(c.v).toBeGreaterThan(c.T.max * 1.1); // the old 14 m/s² brake would be at the limit by now
+    driveFor(cars, c, 10, 1, 0, false);
+    expect(c.v).toBeLessThan(c.T.max * 1.01);
+    expect(c.v).toBeGreaterThanOrEqual(c.T.max);
+  });
+
+  describe('on a hill', () => {
+    // heading 0 is north, towards -z: the ground is lower the further north, so the car drives downhill
+    const hill = (grade: number) => ({ groundAt: (_x: number, z: number) => z * grade, canLaunch: () => false });
+    const atTop = (grade: number) => {
+      const { cars } = fleet(undefined, undefined, undefined, undefined, hill(grade)),
+        c = car('volvo', 0, 800, 0, CarMode.PLAYER);
+      c.v = c.T.max;
+      driveFor(cars, c, 8, 1, 0, false);
+      return c;
+    };
+
+    it('passes the flat-ground top speed downhill, and not by much more than the hill gives', () => {
+      const c = atTop(0.08);
+      expect(c.v).toBeGreaterThan(c.T.max + 1);
+      expect(c.v).toBeLessThan(c.T.max * 1.2);
+    });
+
+    it('slows a coasting car more uphill than on the flat', () => {
+      const coast = (grade: number) => {
+        const { cars } = fleet(undefined, undefined, undefined, undefined, hill(grade)),
+          c = car('volvo', 0, 800, 0, CarMode.PLAYER);
+        c.v = 30;
+        driveFor(cars, c, 2, 0, 0, false);
+        return c.v;
+      };
+      expect(coast(-0.08)).toBeLessThan(coast(0) - 1);
+    });
+
+    it('keeps a braked car standing on a hill still', () => {
+      const { cars } = fleet(undefined, undefined, undefined, undefined, hill(0.08)),
+        c = car('volvo', 0, 800, 0, CarMode.PLAYER);
+      driveFor(cars, c, 5, 0, 0, true);
+      expect(c.z).toBe(800);
+      expect(c.v).toBe(0);
+    });
+
+    it('holds the flat-ground top speed on level ground, as before', () => {
+      const c = atTop(0);
+      expect(c.v).toBeCloseTo(c.T.max, 5);
+    });
+  });
+
+  it('still brakes hard to the off-road limit on grass', () => {
+    const { cars } = fleet();
+    const c = car('volvo', 300, 800, 0, CarMode.PLAYER);
+    c.v = c.T.max * 1.2;
+    driveFor(cars, c, 3, 1, 0, false); // the old 14 m/s² brake, not the road's fade
+    expect(c.v).toBeLessThanOrEqual(c.T.max * c.T.off * 1.01);
+  });
+
+  it("still brakes hard to a flat tyre's limit on the road", () => {
+    const { cars } = fleet();
+    const c = car('volvo', 0, 800, 0, CarMode.PLAYER);
+    c.flat = WHEEL.FRONT_LEFT;
+    c.v = c.T.max;
+    driveFor(cars, c, 1, 0, 0, false); // the 14 m/s² brake, not the road's fade
+    expect(c.v).toBeLessThanOrEqual(c.T.max * DRIVING.FLAT_TOP * 1.01);
+  });
+
   it("goes faster with Plåt-Pelle's engine tune, up to the tuned top speed", () => {
     const { cars } = fleet();
     const tuned = car('volvo', 0, 800, 0, CarMode.PLAYER),
@@ -780,6 +850,7 @@ describe('the car command', () => {
       PAINTS,
       () => 0,
       x => x.T.name,
+      makeRnd(1),
     );
     return { ...f, c };
   };
@@ -791,7 +862,7 @@ describe('the car command', () => {
     expect(parked.owned).toBe(true);
     expect(Math.hypot(parked.x - player.x, parked.z - player.z)).toBeCloseTo(3.5);
     expect(log.models.at(-1)).toBe('volvo240');
-    expect(log.colours.at(-1)).toBeUndefined(); // addCar rolls one of the type's own
+    expect(specFor('volvo').cols).toContain(log.colours.at(-1)); // one of the type's own, rolled by the command
     c.run('car traktor');
     expect(log.models.at(-1)).toBeUndefined(); // a type: main.ts picks one of its models
   });
@@ -812,7 +883,28 @@ describe('the car command', () => {
     expect(log.colours.at(-1)).toBe('#d9c25a');
     c.run('car');
     expect(log.models).toHaveLength(2);
-    expect(log.colours.at(-1)).toBeUndefined();
+    expect(log.colours.at(-1)).toBeDefined(); // rolled by the command, so addCar needn't
+  });
+
+  it("picks with its own stream, not the game's, and a different seed gives different models (#908)", () => {
+    const picks = (seed: number) => {
+      const f = fleet(undefined),
+        c = new Commands();
+      f.cars.registerCommands(
+        c,
+        new Map<string, CarType>([...MODELS, ['volvo240b', 'volvo'], ['volvo240c', 'volvo']]),
+        PAINTS,
+        () => 0,
+        x => x.T.name,
+        makeRnd(seed),
+      );
+      const before = f.rolls();
+      for (let k = 0; k < 12; k++) c.run('car');
+      expect(f.rolls()).toBe(before);
+      return f.log.models.join();
+    };
+    expect(picks(1)).toBe(picks(1));
+    expect(picks(1)).not.toBe(picks(2));
   });
 
   it('paints the tractor like any car, now that its model has a paint part (#1065)', () => {
@@ -833,6 +925,7 @@ describe('the car command', () => {
       PAINTS,
       () => 0,
       x => x.T.name,
+      makeRnd(1),
     );
     for (let k = 0; k < 30; k++) c.run('car');
     expect(f.log.models).not.toContain('jd6820'); // the tractor comes as its type, which picks its model
