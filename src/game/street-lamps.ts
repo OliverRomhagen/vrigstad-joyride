@@ -1,12 +1,13 @@
 // When each street lamp is lit (#144 §9.3): it switches on as the dark passes its own threshold, a few seconds apart from
 // its neighbours as photocells do, and warms up from a dim red to sodium orange. One lamp in a couple of hundred is dead,
 // and about one in a hundred cycles, the way old sodium lamps die. Plain data and functions; the dark is car-lamps.ts's
-// lightLevel, so the lamps and the cars' headlights switch on together. src/game/render/street-lights.ts draws them.
+// lightLevel, so the lamps and the cars' headlights switch on together. StreetLamps steps them all, for the rules and for
+// src/game/render/street-lights.ts, which draws them.
 import { clamp } from '#world/math';
 import { fnv1a, hash01 } from '#world/random';
 
 /** a lamp switches on once the dark passes LAMP_ON_DARK + LAMP_ON_SPREAD × its hash, and off LAMP_OFF_GAP below that */
-export const LAMP_ON_DARK = 0.15;
+const LAMP_ON_DARK = 0.15;
 const LAMP_ON_SPREAD = 0.1,
   LAMP_OFF_GAP = 0.05; // the hysteresis, so a passing cloud never makes the village blink
 /** each lamp strikes up to this long (s) after it should, so the village doesn't switch on in one frame */
@@ -92,4 +93,84 @@ export function landLamp(lamp: Lamp, dark: number, timeS: number) {
   stepLamp(lamp, dark, timeS, _landed); // switches it on or off for the new dark
   // one that is already warm, or a cycling lamp past its first burn, is where it should be
   if (lamp.wanted && lamp.cycle === 0) lamp.struckAt = Math.min(lamp.struckAt, timeS - LAMP_WARMUP_S);
+}
+
+/** Where a lamp's light comes from: lampEmitters' id (src/world/furniture/placement.ts) and the head's place (m). */
+export interface LampSpot {
+  readonly id: string;
+  readonly x: number;
+  readonly z: number;
+}
+
+/**
+ * Every street lamp's switch, stepped once a frame: what each shows, as plain numbers the rules and
+ * render/street-lights.ts both read, so what the rules call lit is what the player sees lit.
+ */
+export class StreetLamps {
+  /** how many lamps were lit in the last step, of how many; and how many are cycling or dead: the test hook's */
+  lit = 0;
+  readonly total: number;
+  readonly cycling: number;
+  readonly dead: number;
+  /** each lamp's brightness (0–1) after the last step: 0 for one that is off, dead or knocked down */
+  readonly onByLamp: Float32Array;
+  /** each lamp's warmth after the last step: 0 deep red, just struck … 1 full sodium orange */
+  readonly warmByLamp: Float32Array;
+  /** the last step looked at the lamps: false while it is too light to light one and none is awake, every lamp dark as it was */
+  stepped = false;
+  private readonly lamps: Lamp[];
+  private readonly light: LampLight = { on: 0, warm: 0 };
+  /** 1 for a lamp a car knocked over: it stays dark until it's back on its foot */
+  private readonly downByLamp: Uint8Array;
+  private readonly lampById: Map<string, number>;
+  /** some lamp still wants to be on, or is warming up: step() has work to do even with too little dark to light one */
+  private awake = false;
+
+  constructor(spots: readonly LampSpot[]) {
+    this.lamps = spots.map(s => newLamp(s.x, s.z));
+    this.total = this.lamps.length;
+    this.cycling = this.lamps.filter(l => l.fault === LampFault.CYCLING).length;
+    this.dead = this.lamps.filter(l => l.fault === LampFault.DEAD).length;
+    this.onByLamp = new Float32Array(this.total);
+    this.warmByLamp = new Float32Array(this.total);
+    this.downByLamp = new Uint8Array(this.total);
+    this.lampById = new Map(spots.map((s, i) => [s.id, i]));
+  }
+
+  /** Once a frame: each lamp at darkness `dark` (lightLevel's, 0 day … 1 full dark) and clock `timeS` (s). */
+  step(dark: number, timeS: number) {
+    // below LAMP_ON_DARK no lamp switches on, and with none awake every one is already dark
+    this.stepped = dark >= LAMP_ON_DARK || this.awake;
+    if (!this.stepped) return;
+    let on = 0,
+      awake = false;
+    for (let i = 0; i < this.lamps.length; i++) {
+      const lamp = this.lamps[i],
+        o = stepLamp(lamp, dark, timeS, this.light);
+      awake ||= lamp.wanted;
+      if (this.downByLamp[i]) o.on = 0; // still stepped, so it's where it should be when it stands again
+      if (o.on > 0) on++;
+      this.onByLamp[i] = o.on;
+      this.warmByLamp[i] = o.warm;
+    }
+    this.lit = on;
+    this.awake = awake;
+  }
+
+  /** Lands every lamp where it would be long after the dark reached `dark` (landLamp); the next step shows them. */
+  land(dark: number, timeS: number) {
+    for (const lamp of this.lamps) landLamp(lamp, dark, timeS);
+    this.awake = true; // so the next step shows them, lit or dark
+  }
+
+  /**
+   * A lamp knocked off its foot goes dark, and lights again once it's back on it. The ids are lampEmitters'; another
+   * prop's id is ignored.
+   */
+  knockDown(id: string, down: boolean) {
+    const i = this.lampById.get(id);
+    if (i === undefined) return;
+    this.downByLamp[i] = down ? 1 : 0;
+    if (down) this.awake = true; // so the next step puts it out, even with too little dark to light one
+  }
 }
