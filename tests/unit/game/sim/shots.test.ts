@@ -10,6 +10,7 @@ import {
   GRAVITY_MS2,
   HitKind,
   knockbackOf,
+  knocksDown,
   MUZZLE_M,
   newHit,
   onHead,
@@ -651,5 +652,16 @@ describe('a light throw', () => {
     expect(staggers(push(WeaponId.ARTPUFFRA) * 1.5)).toBe(true); // a headshot throws half as hard again
     expect(staggers(push(WeaponId.MINIGUN))).toBe(false);
     expect(staggers(push(WeaponId.PICKADOLL))).toBe(false);
+  });
+});
+
+describe('a knock', () => {
+  const push = (id: WeaponId) => knockbackOf(WEAPONS.find(w => w.id === id) ?? WEAPONS[0]);
+
+  it('sits people down only from a heavy gun, never from the Pickadoll, even on the head', () => {
+    expect(knocksDown(push(WeaponId.PICKADOLL) * 1.5)).toBe(false); // a headshot pushes half as hard again
+    expect(knocksDown(push(WeaponId.MINIGUN))).toBe(false);
+    expect(knocksDown(push(WeaponId.KNALLEN))).toBe(true);
+    expect(knocksDown(push(WeaponId.ALGSTUDSARE))).toBe(true);
   });
 });
