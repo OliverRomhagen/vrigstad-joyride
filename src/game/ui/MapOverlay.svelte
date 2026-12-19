@@ -167,6 +167,31 @@ onMount(() => {
   return () => cancelAnimationFrame(frame);
 });
 
+// keyboard focus goes into the map when it opens (its close button) and back to where it was when it closes (#1194)
+let closeButton: HTMLButtonElement | undefined = $state();
+let centreButton: HTMLButtonElement | undefined = $state();
+onMount(() => {
+  const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  closeButton?.focus();
+  return () => before?.focus();
+});
+// Tab wraps inside the map, so it never reaches the HUD behind it
+function keepFocusInside(e: KeyboardEvent & { currentTarget: HTMLDivElement }) {
+  if (e.key !== 'Tab') return;
+  const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button')];
+  const first = buttons[0],
+    last = buttons[buttons.length - 1];
+  if (!first || !last) return;
+  const here = document.activeElement;
+  if (e.shiftKey && (here === first || !buttons.includes(here as HTMLButtonElement))) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && (here === last || !buttons.includes(here as HTMLButtonElement))) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+
 // redraw when the view, the size or the canvas changes
 $effect(() => {
   void [cx, cz, fitScale, width, height, canvas, spot];
@@ -180,11 +205,17 @@ function down(e: PointerEvent) {
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY, from: { x: e.clientX, y: e.clientY }, moved: false };
   canvas?.setPointerCapture(e.pointerId);
 }
+// the middle of the screen stays inside the world, so some of the map is always in the frame
+function clampView() {
+  cx = Math.min(Math.max(cx, BX0), BX1);
+  cz = Math.min(Math.max(cz, BZ0), BZ1);
+}
 function move(e: PointerEvent) {
   if (!drag || drag.id !== e.pointerId) return;
   if (Math.hypot(e.clientX - drag.from.x, e.clientY - drag.from.y) > TAP_PX) drag.moved = true;
   cx -= (e.clientX - drag.x) / fitScale;
   cz -= (e.clientY - drag.y) / fitScale;
+  clampView();
   drag.x = e.clientX;
   drag.y = e.clientY;
 }
@@ -205,6 +236,8 @@ function setWaypointAt(clientX: number, clientY: number) {
 function clearWaypoint() {
   waypoint.clear();
   spot = null;
+  // the focused button is about to leave the page; keep focus in the map so Tab still wraps
+  centreButton?.focus();
 }
 function zoomBy(factor: number, px = width / 2, py = height / 2) {
   const old = fitScale,
@@ -213,6 +246,7 @@ function zoomBy(factor: number, px = width / 2, py = height / 2) {
   scale = Math.min(Math.max(old * factor, minScale), MAX_SCALE);
   cx = wx - (px - width / 2) / scale;
   cz = wz - (py - height / 2) / scale;
+  clampView();
 }
 function centre() {
   cx = player.x;
@@ -233,7 +267,14 @@ $effect(() => {
 });
 </script>
 
-<div class="map-overlay" role="dialog" aria-label="Map of Vrigstad">
+<div
+  class="map-overlay"
+  role="dialog"
+  aria-modal="true"
+  aria-label="Map of Vrigstad"
+  tabindex="-1"
+  onkeydown={keepFocusInside}
+>
   <div class="phone">
     <div class="screen" bind:clientWidth={width} bind:clientHeight={height}>
       <canvas
@@ -248,7 +289,9 @@ $effect(() => {
       ></canvas>
       <div class="header">
         <span>Map <b>Vrigstad</b></span>
-        <button type="button" onclick={onClose} aria-label="Close map ({MAP_KEY.LABEL})">{MAP_KEY.LABEL}</button>
+        <button type="button" bind:this={closeButton} onclick={onClose} aria-label="Close map ({MAP_KEY.LABEL})">
+          {MAP_KEY.LABEL}
+        </button>
       </div>
       <div class="tools">
         <button type="button" onclick={() => zoomBy(1.5)} aria-label="Zoom in">+</button>
@@ -257,7 +300,7 @@ $effect(() => {
       <div class="footer">
         <span>Tap to set a waypoint · drag to move · scroll to zoom</span>
         <div class="actions">
-          <button type="button" onclick={centre}>Centre on me</button>
+          <button type="button" bind:this={centreButton} onclick={centre}>Centre on me</button>
           {#if spot}
             <button type="button" onclick={clearWaypoint}>Clear waypoint</button>
           {/if}
@@ -426,8 +469,8 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
-/* a phone's own screen: no frame, the map fills it */
-@media (max-width: 500px), (max-aspect-ratio: 1 / 1) {
+/* a phone's own screen, upright or held sideways (a short window): no frame, the map fills it */
+@media (max-width: 500px), (max-aspect-ratio: 1 / 1), (max-height: 500px) {
   .map-overlay {
     background: #6f9a5e;
     backdrop-filter: none;
@@ -439,6 +482,15 @@ button:focus-visible {
     padding: 0;
     border-radius: 0;
     box-shadow: none;
+  }
+  /* keep the buttons out of a sideways phone's notch; the insets are 0 elsewhere */
+  .header,
+  .footer {
+    left: max(12px, env(safe-area-inset-left, 0px));
+    right: max(12px, env(safe-area-inset-right, 0px));
+  }
+  .tools {
+    right: max(12px, env(safe-area-inset-right, 0px));
   }
   .screen {
     border-radius: 0;

@@ -1,9 +1,8 @@
 // Car lights (#304): what each of a car's lamp groups shows, from what the car is doing. Plain data and functions;
 // src/game/render/vehicle-visuals.ts turns a LampState into lit or unlit lamp materials.
 import { clamp } from '#world/math';
-import { sunAt } from '#world/sun';
 import { type Car, CarMode } from './cars';
-import { type DayClock, SEASON_DAY } from './day-cycle';
+import { type DayClock, sunOf } from './day-cycle';
 import { wrecked } from './health';
 import { type CarType, specFor } from './sim/vehicle-spec';
 
@@ -41,9 +40,9 @@ const smoothstep = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 /** 0 by day … 1 fully dark, from the clock's sun and its night skip, or forced by the mode. */
-export function lightLevel(clock: Pick<DayClock, 'hour' | 'night'>, mode: LightsMode): number {
+export function lightLevel(clock: Pick<DayClock, 'hour' | 'night' | 'real'>, mode: LightsMode): number {
   if (mode !== LightsMode.AUTO) return mode === LightsMode.ON ? 1 : 0;
-  const e = sunAt(SEASON_DAY, clock.hour, _sun).elevationDeg;
+  const e = sunOf(clock, _sun).elevationDeg;
   return Math.max(smoothstep(DARK_START_DEG, DARK_FULL_DEG, e), NIGHT_DARK * Math.sin(Math.PI * clock.night));
 }
 

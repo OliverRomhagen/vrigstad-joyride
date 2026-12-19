@@ -510,6 +510,7 @@ import {
   CAMO_DARK,
   CAMO_OLIVE,
   CAMO_STONE,
+  cardGame,
   draftPerson,
   EDGES_NAMES,
   Edges,
@@ -521,12 +522,15 @@ import {
   KINDS,
   kindName,
   kindsOf,
+  knallenSelling,
   TWINE,
   trianglesOf,
 } from './people-model.ts';
 import { draftSkroten, SKROTEN_IDS, SkrotenId, skrotenName } from './skroten-model.ts';
 
 const KAPAREN_SCENE = 'kaparen'; // Kaparen beside his bike, in the scenes
+const KNALLEN_SCENE = 'knallen-shop'; // Knallen at a stop, his shop set out, in the scenes
+const CARDS_SCENE = 'knallen-cards'; // Knallen and Dragen at poker over the pack, in the scenes
 
 const K = BodyKind;
 const q = new URLSearchParams(location.search);
@@ -600,6 +604,7 @@ const FAMILIES = [
     ],
   ],
   ['The crowd', [K.JOGGER, K.PRAM_PARENT, K.FARMER, K.JKPG, K.CHILD]],
+  ['On the road', [K.KNALLEN, K.DRAGEN]],
   ['Player characters', [K.KAPAREN]],
 ];
 const PERSON_NOTES = {
@@ -615,6 +620,8 @@ const PERSON_NOTES = {
   [K.POLICE_SWAT]: "When Värnamo doesn't come",
   [K.LANDSFISKAL]: 'For unpaid fines',
   [K.KAPAREN]: 'Left Jaktlaget for the woods; rides for his own pirate crew',
+  [K.KNALLEN]: 'A pedlar from Borås on a round of the village; armed, his staff',
+  [K.DRAGEN]: "Knallen's old bandmate; plays at his stops",
 };
 // the weapon drafts by gun, each with who makes it, and each draft's id and name (#868)
 const WEAPON_FAMILIES = [
@@ -792,6 +799,22 @@ const LIBRARY = [
     note: 'The game’s Husqvarna in camo, specced up, with the crew’s flag on a whip',
   },
   {
+    id: KNALLEN_SCENE,
+    name: 'Knallen’s shop at a stop',
+    category: Category.SCENES,
+    family: 'On the road',
+    status: Status.DRAFT,
+    note: 'The pack off, the rug out and the goods on it, Dragen beside him; the day’s find in gold on a crate',
+  },
+  {
+    id: CARDS_SCENE,
+    name: 'Knallen and Dragen at cards',
+    category: Category.SCENES,
+    family: 'On the road',
+    status: Status.DRAFT,
+    note: 'The pack laid down for a table, poker by the lamp; Dragen has an ace up his sleeve',
+  },
+  {
     id: `sk:${SKROTEN_IDS.join(',')}`,
     name: 'Pelle and Bulten, today and the draft',
     category: Category.SCENES,
@@ -823,7 +846,7 @@ const lineupNames = new Map([[EVERYONE, 'Everyone']]);
 // raggare as brawlers, with garage tools (raggare-brawlers.md), Freddie with his gun; the pensioners, the
 // Jönköpingsbo, the child and the plain crowd have no weapon of their own, though
 // any of them can hold one they're handed (below).
-const OWN_WEAPON = new Set([K.KIOSK_KEEPER]);
+const OWN_WEAPON = new Set([K.KIOSK_KEEPER, K.KNALLEN]); // Knallen's is his staff, drawn in his body
 const ARMED = {
   [K.JAGARE]: { hand: [-0.4, 0.84, 0.05], gun: 'r3' }, // Jaktlaget's Älgstudsare
   [K.JAGARE_SHORT]: { hand: [-0.26, 0.72, 0.05], gun: 'r1' }, // the club's Luftgevär
@@ -1219,6 +1242,28 @@ async function kaparenScene() {
   };
 }
 
+// Knallen in sell mode: the pack stood on its frame, the rug out with the goods on it, and Dragen at its other end
+function knallenScene() {
+  const g = new THREE.Group(),
+    { man, stall } = knallenSelling(state.edges),
+    dragen = villager('d', K.DRAGEN);
+  man.userData.triangles = trianglesOf(man);
+  dragen.position.set(-1.25, 0, 0.35);
+  dragen.rotation.y = 0.5;
+  g.add(man, stall, dragen);
+  g.traverse(n => {
+    if (n.isMesh) n.castShadow = n.receiveShadow = true;
+  });
+  return {
+    model: g,
+    caption:
+      'Knallen at a stop on his round: the pack off, the rug out, every good tagged. Dragen plays while he sells',
+    context: true,
+    fit: [g],
+    fitK: 3,
+  };
+}
+
 const PERSON_KINDS = new Set(Object.values(K));
 const inMenu = id => ENTRIES.has(id);
 // a lineup shows a page of at most 8 (3 on a phone), so nobody in it is too small to judge
@@ -1288,6 +1333,20 @@ function build(id) {
   }
   if (kind === 'ctx' && CONTEXT_CARS.some(c => c.id === rest)) return inContext(rest);
   if (id === KAPAREN_SCENE) return kaparenScene();
+  if (id === KNALLEN_SCENE) return knallenScene();
+  if (id === CARDS_SCENE) {
+    const g = cardGame(state.edges);
+    g.traverse(n => {
+      if (n.isMesh) n.castShadow = n.receiveShadow = true;
+    });
+    return {
+      model: g,
+      caption: 'An evening at a stop: poker over the pack, by the lamp. Dragen has an ace up his sleeve; Knallen knows',
+      context: true,
+      fit: [g],
+      fitK: 2.6,
+    };
+  }
   if (kind === 'prop' && kinds.every(k => PROP_IDS.includes(k))) {
     const page = paged(kinds),
       props = page.map(k => named(prop(k), propName(k)));

@@ -72,6 +72,8 @@ export class Wanted {
   hideLeft = 0; // time left lying low in a safehouse before the police give up (s)
   private readonly leaving: { car: PoliceCar; left: number }[] = []; // police that gave up and are driving away; `left` is the time before they're removed anyway (s)
   private readonly out = { thr: 0, steer: 0, reversing: false }; // steering()'s result, reused so a frame allocates nothing
+  private readonly decoy = { x: 0, z: 0 }; // what the police chase while fooled (fool), in place of you
+  private decoyS = 0; // time left that they chase it (s)
   private readonly g: WantedDeps;
 
   constructor(g: WantedDeps) {
@@ -114,7 +116,24 @@ export class Wanted {
     }
   }
 
+  /**
+   * For `seconds`, the police chase what stands at `at` (an afterimage of you, #1542), as they would you standing still,
+   * instead of you. How near you they are still decides whether you get away or get caught.
+   */
+  fool(at: Point, seconds: number) {
+    if (this.stars <= 0) return; // nobody to fool: no old decoy waiting for the next star
+    this.decoy.x = at.x;
+    this.decoy.z = at.z;
+    this.decoyS = seconds;
+  }
+
+  /** Ends a fooling early: what the police chased can be seen through now (you vanished, then got into a car). */
+  unfool() {
+    this.decoyS = 0;
+  }
+
   private resetStars() {
+    this.decoyS = 0;
     this.stars = 0;
     this.evade = 0;
     this.bust = 0;
@@ -190,8 +209,11 @@ export class Wanted {
     for (; live < this.stars; live++) this.spawn(target);
     if (this.stars <= 0) return false;
     let md = 1e9;
+    const fooled = this.decoyS > 0;
+    this.decoyS = Math.max(0, this.decoyS - dt);
     for (const p of this.police) {
-      const d = this.chase(p, dt, target, speed, onFoot);
+      // fooled, they steer for the decoy, but brake for you as ever, and you're as far from them as you really are
+      const d = this.chase(p, dt, target, speed, onFoot, fooled ? this.decoy : target);
       if (!wrecked(p)) md = Math.min(md, d);
     }
     if (md > EVADE_DIST_M) {
@@ -255,11 +277,16 @@ export class Wanted {
     return o;
   }
 
-  /** Drives one police car towards the target, moving at `tv` (m/s); returns its distance from the target (m). */
-  private chase(c: PoliceCar, dt: number, T: Point, tv: number, onFoot: boolean) {
-    const dx = T.x - c.x,
-      dz = T.z - c.z,
-      d = Math.hypot(dx, dz);
+  /**
+   * Drives one police car towards the target, moving at `tv` (m/s), or, fooled, towards `aim` (a decoy, which stands still
+   * as someone on foot would) while still braking for the target; returns its distance from the target (m).
+   */
+  private chase(c: PoliceCar, dt: number, T: Point, tv: number, onFoot: boolean, aim: Point = T) {
+    const d = Math.hypot(T.x - c.x, T.z - c.z),
+      fooled = aim !== T,
+      dx = aim.x - c.x,
+      dz = aim.z - c.z,
+      ad = Math.hypot(dx, dz);
     if (wrecked(c)) {
       this.g.drive(c, 0, 0, false, dt);
       return d;
@@ -269,27 +296,32 @@ export class Wanted {
       c,
       dt,
       wrap(Math.atan2(dx, -dz) - c.h),
-      d > (onFoot ? BUST_DIST_M : STOP_M),
+      fooled ? ad > BUST_DIST_M : d > (onFoot ? BUST_DIST_M : STOP_M),
     );
     let throttle = thr,
       brake = false;
     if (!reversing) {
-      if (onFoot) {
-        // it closes in at full speed, and brakes just early enough to be under the run-over limit when it touches you;
-        // only your speed is known, not your heading, so it allows for you running straight at it while it brakes
-        const safe = RUN_OVER_MIN_MS - FOOT_MARGIN_MS,
-          stopping = (c.v * c.v - safe * safe) / (2 * DRIVING.BRAKE_MS2) + (tv * (c.v - safe)) / DRIVING.BRAKE_MS2;
-        if (c.v > safe && d - FOOT_REACH_M < stopping + FOOT_BRAKE_SLACK_M) {
-          brake = true;
-          throttle = 0;
-        }
-      } else if (d < STOP_M) {
-        // next to you: stop
-        brake = c.v > Math.max(1, tv);
+      // for you, and, fooled, for the decoy as for someone standing still on foot
+      const stop = this.stopping(c, d, tv, onFoot) ?? (fooled ? this.stopping(c, ad, 0, true) : null);
+      if (stop !== null) {
+        brake = stop;
         throttle = 0;
       }
     }
     this.g.drive(c, throttle, steer, brake, dt);
     return d;
+  }
+
+  /** Whether a police car `d` m from someone moving at `tv` must brake (true) or coast (false) to meet them safely; null to drive on. */
+  private stopping(c: PoliceCar, d: number, tv: number, onFoot: boolean): boolean | null {
+    if (onFoot) {
+      // it closes in at full speed, and brakes just early enough to be under the run-over limit when it touches you;
+      // only your speed is known, not your heading, so it allows for you running straight at it while it brakes
+      const safe = RUN_OVER_MIN_MS - FOOT_MARGIN_MS,
+        stopping = (c.v * c.v - safe * safe) / (2 * DRIVING.BRAKE_MS2) + (tv * (c.v - safe)) / DRIVING.BRAKE_MS2;
+      return c.v > safe && d - FOOT_REACH_M < stopping + FOOT_BRAKE_SLACK_M ? true : null;
+    }
+    // next to you: stop
+    return d < STOP_M ? c.v > Math.max(1, tv) : null;
   }
 }
