@@ -74,6 +74,7 @@ export class ShootingRangeMeshes {
   private readonly targetMeshes: THREE.Mesh[] = [];
   /** whether each target was loose when it was last drawn, null before the first time */
   private readonly targetLooseWhenDrawn: (boolean | null)[] = [];
+  private readonly looseByMover: boolean[] = []; // whether each mover was down last frame, to wipe it as it stands
   private readonly targetAwakeWhenDrawn: boolean[] = [];
   private readonly moverMeshes: THREE.Mesh[] = [];
   /**
@@ -196,6 +197,8 @@ export class ShootingRangeMeshes {
       // drawn while it moves, once when it's knocked or back on its stand, and once more as it falls asleep: the last
       // frame drew it blended, a little short of where it rests
       if (loose === this.targetLooseWhenDrawn[k] && !awake && !this.targetAwakeWhenDrawn[k]) continue;
+      // back on its stand, it's a fresh board: the marks of the shots that knocked it go, so none piles up
+      if (this.targetLooseWhenDrawn[k] && !loose) this.wipeModel(this.targetMeshes[k]);
       this.targetLooseWhenDrawn[k] = loose;
       this.targetAwakeWhenDrawn[k] = awake;
       const p = world.drawnPose(targets[k], alpha, _pose),
@@ -208,7 +211,10 @@ export class ShootingRangeMeshes {
     const { movers } = this.g;
     for (let k = 0; k < movers.length; k++) {
       const p = world.drawnPose(movers[k], alpha, _pose),
-        m = this.moverMeshes[k];
+        m = this.moverMeshes[k],
+        loose = world.isLoose(movers[k]);
+      if (this.looseByMover[k] && !loose) this.wipeModel(m); // a fresh board once it's back up, as above
+      this.looseByMover[k] = loose;
       m.position.set(p.x, p.y, p.z);
       m.quaternion.set(p.qx, p.qy, p.qz, p.qw);
     }
