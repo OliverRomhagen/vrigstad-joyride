@@ -6,7 +6,7 @@ import { forest, lake, wind } from './ambience';
 import { carDoor, engineOff, engineStart } from './car-doors';
 import { type EngineVoice, engine } from './engine';
 import { IMPACT, IMPACTS, type ImpactMember } from './impacts';
-import { reed } from './instruments';
+import { accordion, comp, oompah, reed } from './instruments';
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { BUS, definePatch, OUT, type Patch, PRIORITY } from './patch';
 import { STEPS, StepGround, stepLand } from './steps';
@@ -373,6 +373,12 @@ export const SOUND = {
   STEP_LAND: 'step-land',
   /** the music's dragspel reed (instruments.ts): `sound play` holds its middle note, a piece plays its notes */
   INSTRUMENT_REED: 'instrument-reed',
+  /** the range's dragspel, brighter and wider than the reed (instruments.ts) */
+  INSTRUMENT_ACCORDION: 'instrument-accordion',
+  /** the range's oompah bass (instruments.ts) */
+  INSTRUMENT_OOMPAH: 'instrument-oompah',
+  /** the range's afterbeat chords, a tone a track (instruments.ts) */
+  INSTRUMENT_COMP: 'instrument-comp',
   RANGE_HIT: 'range-hit',
 } as const;
 /** A sound's id, as people type it. */
@@ -451,6 +457,9 @@ export const SOUNDS = {
   [SOUND.STEP_LAND]: stepLand,
   // the music's instruments (instruments.ts), played by the music player (src/game/audio/music.ts)
   [SOUND.INSTRUMENT_REED]: reed,
+  [SOUND.INSTRUMENT_ACCORDION]: accordion,
+  [SOUND.INSTRUMENT_OOMPAH]: oompah,
+  [SOUND.INSTRUMENT_COMP]: comp,
 } as const satisfies Record<SoundId, Patch>;
 
 /** Each impact's sound. */

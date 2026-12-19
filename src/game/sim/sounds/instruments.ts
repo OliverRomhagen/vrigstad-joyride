@@ -68,3 +68,78 @@ export const reed = definePatch({
   isLoop: true,
   mix: MUSIC_MIX,
 });
+
+/**
+ * The range's dragspel (range-schottis): the reed opened up, its two sawtooths ±8 cents for a wider beat and a
+ * fairground's brightness, through a low-pass at 2 kHz.
+ */
+export const accordion = definePatch({
+  modules: {
+    note: NOTE_INPUT,
+    'reed-a': { kind: KIND.OSCILLATOR, wave: WAVE.SAW, detuneCents: -8 },
+    'reed-b': { kind: KIND.OSCILLATOR, wave: WAVE.SAW, detuneCents: 8 },
+    tone: { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 2000, q: 0.7 },
+    gate: { kind: KIND.INPUT, input: GAME_INPUT.GATE, toMin: 0, toMax: 0.3, curve: CURVE.LINEAR },
+    level: { kind: KIND.GAIN, gain: 0 },
+  },
+  wires: [
+    { from: 'note', to: 'reed-a', knob: KNOB.FREQUENCY_HZ },
+    { from: 'note', to: 'reed-b', knob: KNOB.FREQUENCY_HZ },
+    { from: 'reed-a', to: 'tone' },
+    { from: 'reed-b', to: 'tone' },
+    { from: 'tone', to: 'level' },
+    { from: 'gate', to: 'level', knob: KNOB.GAIN },
+    { from: 'level', to: OUT },
+  ],
+  isLoop: true,
+  mix: MUSIC_MIX,
+});
+
+/**
+ * An oompah bass, a tuba's bump: a sawtooth for the brass and a triangle for the body, through a low-pass with a little
+ * resonance at 700 Hz. A piece keeps its notes short; the gate is the whole envelope.
+ */
+export const oompah = definePatch({
+  modules: {
+    note: NOTE_INPUT,
+    brass: { kind: KIND.OSCILLATOR, wave: WAVE.SAW },
+    body: { kind: KIND.OSCILLATOR, wave: WAVE.TRIANGLE },
+    tone: { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 700, q: 1.2 },
+    gate: { kind: KIND.INPUT, input: GAME_INPUT.GATE, toMin: 0, toMax: 0.35, curve: CURVE.LINEAR },
+    level: { kind: KIND.GAIN, gain: 0 },
+  },
+  wires: [
+    { from: 'note', to: 'brass', knob: KNOB.FREQUENCY_HZ },
+    { from: 'note', to: 'body', knob: KNOB.FREQUENCY_HZ },
+    { from: 'brass', to: 'tone' },
+    { from: 'body', to: 'tone' },
+    { from: 'tone', to: 'level' },
+    { from: 'gate', to: 'level', knob: KNOB.GAIN },
+    { from: 'level', to: OUT },
+  ],
+  isLoop: true,
+  mix: MUSIC_MIX,
+});
+
+/**
+ * The afterbeat's chord, one tone a track: a hollow square through a low-pass at 1.4 kHz, softer than the lead so the
+ * short chords on 2 and 4 bounce under it.
+ */
+export const comp = definePatch({
+  modules: {
+    note: NOTE_INPUT,
+    reed: { kind: KIND.OSCILLATOR, wave: WAVE.SQUARE },
+    tone: { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 1400, q: 0.7 },
+    gate: { kind: KIND.INPUT, input: GAME_INPUT.GATE, toMin: 0, toMax: 0.2, curve: CURVE.LINEAR },
+    level: { kind: KIND.GAIN, gain: 0 },
+  },
+  wires: [
+    { from: 'note', to: 'reed', knob: KNOB.FREQUENCY_HZ },
+    { from: 'reed', to: 'tone' },
+    { from: 'tone', to: 'level' },
+    { from: 'gate', to: 'level', knob: KNOB.GAIN },
+    { from: 'level', to: OUT },
+  ],
+  isLoop: true,
+  mix: MUSIC_MIX,
+});

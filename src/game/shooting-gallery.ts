@@ -27,6 +27,7 @@ import {
   timeLeftS,
   VOID_LINE,
 } from './sim/shooting-gallery';
+import { RANGE_STING, type RangeSting } from './sim/sounds/music';
 import type { GameState } from './state';
 
 /** Why `gallery` didn't start a round. */
@@ -71,6 +72,20 @@ export interface ShootingGalleryDeps {
   camera: THREE.Camera; // a "+N" goes where the hit board is on screen
   /** rings the bell for a board hit in a round */
   chime(): void;
+  /** the round's music (the range schottis): its loop, its last seconds' tempo, and its stings */
+  music: GalleryMusic;
+}
+
+/** The range schottis as a round plays it: the music slot, held for the range. */
+export interface GalleryMusic {
+  /** the loop, from Eld! */
+  play(): void;
+  /** gives the slot back, silent */
+  stop(): void;
+  /** the last seconds: the loop speeds up */
+  hurry(): void;
+  /** plays a sting once in place of the loop */
+  sting(name: RangeSting): void;
 }
 
 /** The range's rounds: one at a time. */
@@ -82,6 +97,8 @@ export class ShootingGallery {
   private shownBeat = -1;
   private shownTime = '';
   private shownScore = -1;
+  private isMusicOn = false; // the loop has started this round, from Eld!
+  private isHurried = false; // and sped up for its last seconds
   private readonly plate: HTMLElement;
   private readonly time: HTMLElement;
   private readonly score: HTMLElement;
@@ -116,7 +133,7 @@ export class ShootingGallery {
   /** gallery: starts a round, on foot at the range. */
   registerCommands(commands: Pick<Commands, 'register'>) {
     commands.register('gallery', {
-      help: 'shoot a round at the range: 45 s, the lit boards score; on foot at the range (go range)',
+      help: 'shoot a 45 s round at the range, on foot (go range)',
       run: () => {
         const why = this.refusal();
         if (why) return why;
@@ -148,6 +165,9 @@ export class ShootingGallery {
     this.shownBeat = -1;
     this.shownTime = '';
     this.shownScore = -1;
+    this.isMusicOn = false;
+    this.isHurried = false;
+    this.g.music.sting(RANGE_STING.START);
     this.g.weapons.lend();
     this.drawPlate();
   }
@@ -164,9 +184,14 @@ export class ShootingGallery {
     if (!r) return;
     const { game, player } = this.g;
     // Gripen! or Däckad!: the title card says it
-    if (game.titleCardT > 0) return this.end();
+    if (game.titleCardT > 0) {
+      this.end();
+      this.g.music.stop();
+      return;
+    }
     if (game.inCar || offRange(player.x, player.z)) {
       this.end();
+      this.g.music.stop();
       this.g.toast(VOID_LINE, VOID_TOAST_S);
       return;
     }
@@ -176,9 +201,12 @@ export class ShootingGallery {
       this.shownBeat = beat;
       this.g.toast(COUNT_WORDS[beat], COUNT_TOAST_S, 'count');
     }
+    this.playMusic(r);
     if (isOver) {
       const result = finishRound(r, this.g.records, this.g.rnd);
       this.end();
+      this.g.music.stop();
+      this.g.music.sting(result.isRecord ? RANGE_STING.RECORD : RANGE_STING.END);
       this.g.toast(result.text, END_TOAST_S, result.isRecord ? 'win' : undefined);
     }
   }
@@ -243,6 +271,19 @@ export class ShootingGallery {
 
   private get bestScore() {
     return this.g.records.best(PROGRAM_1_RECORD);
+  }
+
+  // the loop from Eld!, and faster for the last HURRY_S, on the round's own clock
+  private playMusic(r: GalleryRound) {
+    if (r.phase !== GalleryPhase.SHOOTING) return;
+    if (!this.isMusicOn) {
+      this.isMusicOn = true;
+      this.g.music.play();
+    }
+    if (!this.isHurried && timeLeftS(r) <= HURRY_S) {
+      this.isHurried = true;
+      this.g.music.hurry();
+    }
   }
 
   // the round is over, run out or void: the boards go dark, the plate away, and the weapon you held comes back

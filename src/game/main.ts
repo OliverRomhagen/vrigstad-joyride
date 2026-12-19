@@ -123,7 +123,7 @@ import { SOUND, SOUNDS, type SoundId } from './sim/sounds/library';
 import { registerEngineTunables } from './sim/sounds/revs';
 import { VOICE_BUDGET } from './sim/sounds/voices';
 import { MUSIC_VOICES } from './sim/sounds/instruments';
-import { PIECES } from './sim/sounds/music';
+import { PIECE, PIECES, RANGE_HURRY_BPM } from './sim/sounds/music';
 import InventoryButton from './ui/InventoryButton.svelte';
 import InventoryScreenView from './ui/InventoryScreen.svelte';
 import SettingsPanel from './ui/SettingsPanel.svelte';
@@ -1068,12 +1068,14 @@ if (document.readyState === 'complete') startRapier(); else addEventListener('lo
 let pickadoll: Pickadoll | null = null;
 // and a round at the range by Stockarydsvägen, with the pickadoll lent (#545: src/game/shooting-gallery.ts): `gallery`, or E at its firing line
 let gallery: ShootingGallery | null = null;
+const RANGE_MUSIC_OWNER = 'range';   // who holds the music slot through a round
 if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/shot-fx'), import('./shooting-gallery')]).then(([m, fx, range]) => {
   pickadoll = new m.Pickadoll({ input, commands, canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, firstPerson, get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
     fx: new fx.ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null,
     hitTarget: (i, x, y, z) => gallery?.hit(i, x, y, z) ?? false });
   const lab = pickadoll;
-  gallery = new range.ShootingGallery({ $, game, player, get stars() { return wanted.stars; }, toast, range: () => rapierLab, weapons: { lend: () => lab.lend(), giveBack: () => lab.giveBack() }, records, rnd: makeRnd(5451), camera, chime: () => sounds.play(SOUND.RANGE_HIT) });   // the end lines' own stream
+  gallery = new range.ShootingGallery({ $, game, player, get stars() { return wanted.stars; }, toast, range: () => rapierLab, weapons: { lend: () => lab.lend(), giveBack: () => lab.giveBack() }, records, rnd: makeRnd(5451), camera, chime: () => sounds.play(SOUND.RANGE_HIT),   // rnd: the end lines' own stream
+    music: { play: () => music.play(PIECE.RANGE_SCHOTTIS, RANGE_MUSIC_OWNER), stop: () => music.stop(RANGE_MUSIC_OWNER), hurry: () => music.setTempo(RANGE_HURRY_BPM), sting: name => music.sting(PIECE.RANGE_SCHOTTIS, name) } });
   gallery.registerCommands(commands);
   loop.addStepUpdate(dt => gallery?.update(dt));
   loop.addFrameUpdate(() => gallery?.draw());
