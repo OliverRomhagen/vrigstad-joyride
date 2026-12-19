@@ -7,7 +7,7 @@ import { HeistPhase } from '#game/sim/heist';
 import { PATROL_MS, WARY_SHARE } from '#game/sim/patrol';
 import { SurfaceKind } from '#game/sim/physics-world';
 import { NIGHT_DARK, PoliceMode } from '#game/sim/police-sight';
-import { NoiseKind, newHeardNoise } from '#game/sim/senses';
+import { NoiseKind, NoiseSource, newHeardNoise } from '#game/sim/senses';
 
 const DT = 1 / 60;
 
@@ -56,12 +56,12 @@ function lab(opts: { dark?: number; light?: number } = {}) {
       breakLamp: i => {
         world.broken.push(i);
       },
+      get dark() {
+        return world.dark;
+      },
     },
     get cars() {
       return world.cars;
-    },
-    get dark() {
-      return world.dark;
     },
     started: true,
     get you() {
@@ -279,7 +279,7 @@ describe('the night heist (#1722)', () => {
     heist.shotLanded(10.5, 5, 10, SurfaceKind.WALL);
     expect(world.broken).toEqual([0]);
     const heard = newHeardNoise();
-    expect(heist.noises.loudestHeard(20, 10, 1, heard)).toBe(true);
+    expect(heist.noises.loudestHeard(20, 10, 1, NoiseSource.NONE, heard)).toBe(true);
     expect(heard.kind).toBe(NoiseKind.GLASS);
     heist.shotLanded(30, 5, 30, SurfaceKind.PROP); // no lamp there
     expect(world.broken).toEqual([0]);

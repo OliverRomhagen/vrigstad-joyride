@@ -580,7 +580,7 @@ const wanted = new Wanted({ roads, rnd, pick, removeCar, drive, toast,
   get lyingLow() { return !!places.inside; }, get god() { return health.god; },
   // lab heist (#1722): the police see you only where you're lit, behind no wall, and drive to where they last saw you (#1124)
   // and hear what the heist's noises raise: a sprint, a lamp shot out (src/game/heist-lab.ts)
-  sight: policeClearLine ? { lightAt: (x, z) => lightAt(x, z, dark, streetLamps), get dark() { return dark; }, clearLine: policeClearLine, get noises() { return heist?.noises; } } : undefined });
+  sight: policeClearLine ? { lightAt: (x, z) => lightAt(x, z, streetLamps), get dark() { return streetLamps.dark; }, clearLine: policeClearLine, get noises() { return heist?.noises; } } : undefined });
 
 // ---------- places: safehouses (lie low to lose your stars) and the trisslott kiosk ----------
 // the getter is read when a place uses it, so it follows the stars
@@ -1076,7 +1076,7 @@ let heist: HeistLab | null = null;
 if (lab.on('heist')) Promise.all([import('./heist-lab'), import('./heist-hud'), import('./render/heist-props')]).then(([m, h, r]) => {
   const you = () => (game.inCar && game.pcar ? game.pcar : player);
   const run = new m.HeistLab({ spawnPolice: (x, z, hd) => addCar('polis', x, z, hd, CarMode.POLICE), removeCar, placeCar: c => loop.placeAfterSteps(c), wanted, lamps: streetLamps, cars, groundAt, toast, waypoint, clearLine: policeClearLine!,
-    get dark() { return dark; }, get started() { return game.started; }, get you() { return you(); }, get speed() { return game.inCar && game.pcar ? Math.abs(game.pcar.v) : player.speed; },
+    get started() { return game.started; }, get you() { return you(); }, get speed() { return game.inCar && game.pcar ? Math.abs(game.pcar.v) : player.speed; },
     get onFoot() { return !game.inCar; }, get hidden() { return !!places.inside; } });
   const heistHud: HeistHud = new h.HeistHud({ heist: run, camera, stage: $('stage'), hearts: $('hp'), groundAt }), props: HeistProps = new r.HeistProps({ scene, groundAt, boxGeo, paintMat, plan: run.plan, doc: document });
   heist = run;

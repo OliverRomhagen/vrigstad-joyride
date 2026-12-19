@@ -60,10 +60,10 @@ export interface PoliceCar extends Point {
 export interface WantedSight {
   /** how lit the ground at (x, z) is, 0 dark … 1 day (lightAt in light-at.ts) */
   lightAt(x: number, z: number): number;
-  /** lightLevel's darkness, 0 day … 1 full dark, for the police cars' headlights */
+  /** the clock's darkness (lightLevel's, 0 day … 1 full dark, never ?lights='s), for the police cars' headlights */
   readonly dark: number;
-  /** the line-of-sight ray; without it the line is always clear */
-  clearLine?: ClearLine;
+  /** the line-of-sight ray: required, so sight can't go through walls by leaving it out */
+  clearLine: ClearLine;
   /** the step's noises, once something raises them */
   noises?: Pick<Noises, 'loudestHeard'>;
 }

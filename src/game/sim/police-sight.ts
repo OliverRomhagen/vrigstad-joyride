@@ -8,6 +8,7 @@ import { newSegmentHit, type PhysicsWorld, SurfaceKind } from './physics-world';
 import {
   type ClearLine,
   litShare,
+  NoiseSource,
   type Noises,
   newHeardNoise,
   newSenseMemory,
@@ -133,7 +134,7 @@ export function stepPoliceEyes(
   dark: number,
   dt: number,
   noises: Pick<Noises, 'loudestHeard'> | null,
-  clearLine?: ClearLine,
+  clearLine: ClearLine,
 ): void {
   // the beam lights you only where nothing lights you more
   const beam = playerLight < HEADLIGHT_LIGHT && dark >= NIGHT_DARK && inHeadlights(car, player.x, player.z),
@@ -152,7 +153,8 @@ export function stepPoliceEyes(
     if (eyes.lostS > SUSPICION_HOLD_S) eyes.suspicion = Math.max(0, eyes.suspicion - SUSPICION_DRAIN_PER_S * dt);
   }
 
-  const hears = noises?.loudestHeard(car.x, car.z, POLICE.hearScale, _heard) === true,
+  // the police raise no noise of their own yet (no siren in the buffer), so none is left out
+  const hears = noises?.loudestHeard(car.x, car.z, POLICE.hearScale, NoiseSource.NONE, _heard) === true,
     heardNew = hears && !eyes.heard;
   eyes.heard = hears;
 

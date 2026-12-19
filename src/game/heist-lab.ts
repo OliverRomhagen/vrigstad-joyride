@@ -23,7 +23,7 @@ import {
 import { inPatrolWay, newPatrolDrive, type PatrolDrive, type PatrolRoute, stepPatrol } from './sim/patrol';
 import { SurfaceKind } from './sim/physics-world';
 import { NIGHT_DARK, newPoliceEyes, type PoliceEyes, PoliceMode, stepPoliceEyes } from './sim/police-sight';
-import { type ClearLine, NOISE_RADIUS_M, NoiseKind, Noises } from './sim/senses';
+import { type ClearLine, NOISE_RADIUS_M, NoiseKind, NoiseSource, Noises } from './sim/senses';
 import type { StreetLamps } from './street-lamps';
 import type { Waypoint } from './waypoint';
 
@@ -54,10 +54,9 @@ export interface HeistLabDeps {
   wanted: Pick<Wanted, 'addStar' | 'join' | 'police'>;
   /** the map's waypoint: the heist points it at the vault, then at the bike */
   waypoint: Pick<Waypoint, 'set' | 'clear' | 'current'>;
-  lamps: Pick<StreetLamps, 'lampLightAt' | 'lampNear' | 'breakLamp'>;
+  /** the street lamps, and the clock's dark they keep (never ?lights='s, so a test parameter can't make it night) */
+  lamps: Pick<StreetLamps, 'lampLightAt' | 'lampNear' | 'breakLamp' | 'dark'>;
   readonly cars: readonly Car[];
-  /** lightLevel's darkness, 0 day … 1 full dark */
-  readonly dark: number;
   /** the game has started: the title screen is gone */
   readonly started: boolean;
   /** where you are: you on foot, or the car you drive */
@@ -128,7 +127,7 @@ export class HeistLab {
 
   /** Dark enough for the heist. */
   get night() {
-    return this.g.dark >= NIGHT_DARK;
+    return this.g.lamps.dark >= NIGHT_DARK;
   }
 
   /** One fixed step (`dt`, s), after the chase has had its own. */
@@ -141,14 +140,14 @@ export class HeistLab {
       if (this.endedS > ENDED_SHOWN_S) resetHeist(s);
     } else if (this.plan.nightOnly && !this.night && abandonHeist(s, events)) this.endedAtDawn = true;
     stepHeist(s, this.plan, g.you, dt, events);
-    this.light = lightAt(g.you.x, g.you.z, g.dark, g.lamps);
+    this.light = lightAt(g.you.x, g.you.z, g.lamps);
     this.stepPatrols(dt);
     this.noises.clear();
     // raised after the clear: the chase and the patrols hear it in the next step
     if (heistRunning(s) && g.onFoot && g.speed > SPRINT_FROM_MS && !g.hidden) {
       this.sprintNoiseS -= dt;
       if (this.sprintNoiseS <= 0) {
-        this.noises.raise(g.you.x, g.you.z, NOISE_RADIUS_M[NoiseKind.SPRINT], NoiseKind.SPRINT);
+        this.noises.raise(g.you.x, g.you.z, NOISE_RADIUS_M[NoiseKind.SPRINT], NoiseKind.SPRINT, NoiseSource.PLAYER);
         this.sprintNoiseS = SPRINT_NOISE_EVERY_S;
       }
     } else this.sprintNoiseS = 0;
@@ -174,7 +173,7 @@ export class HeistLab {
     const lamp = this.g.lamps.lampNear(x, z, LAMP_SHOT_M);
     if (lamp < 0) return;
     this.g.lamps.breakLamp(lamp);
-    this.noises.raise(x, z, NOISE_RADIUS_M[NoiseKind.GLASS], NoiseKind.GLASS);
+    this.noises.raise(x, z, NOISE_RADIUS_M[NoiseKind.GLASS], NoiseKind.GLASS, NoiseSource.PLAYER); // the player shot it
   }
 
   /** The police cars of the heist and what each makes of you, for the HUD. Reused: read it, don't keep it. */
@@ -259,7 +258,7 @@ export class HeistLab {
         you,
         g.speed,
         this.light,
-        g.dark,
+        g.lamps.dark,
         dt,
         this.noises,
         g.hidden ? NEVER_CLEAR : g.clearLine,
