@@ -86,6 +86,27 @@ export function registerCarTunables(t: Tunables): void {
     },
     TURBO_ACC: { name: 'turbo-acceleration', unit: 'm/s²', min: 0, max: 60, help: 'the mini-turbo push' },
     TURBO_TOP: { name: 'turbo-top-speed', unit: '×', min: 1, max: 3, help: 'top speed while the mini-turbo lasts' },
+    SLOPE_MS2: {
+      name: 'slope-pull',
+      unit: 'm/s²',
+      min: 0,
+      max: 40,
+      help: "what a grade of 1 (45°) adds or takes off a car's speed each second: downhill is faster, uphill slower",
+    },
+    SLOPE_PROBE_M: {
+      name: 'slope-probe',
+      unit: 'm',
+      min: 0.5,
+      max: 10,
+      help: 'how far ahead of a car the ground is read to tell how steep the hill is',
+    },
+    SLOPE_MAX: {
+      name: 'slope-max-grade',
+      unit: 'grade',
+      min: 0.05,
+      max: 1,
+      help: 'the steepest grade (rise over run) a car feels; a curb or a lip steeper than this is not a hill',
+    },
     OVERSPEED_DRAG: {
       name: 'overspeed-drag',
       unit: '1/s',

@@ -221,6 +221,48 @@ describe('drive', () => {
     expect(c.v).toBeGreaterThanOrEqual(c.T.max);
   });
 
+  describe('on a hill', () => {
+    // heading 0 is north, towards -z: the ground is lower the further north, so the car drives downhill
+    const hill = (grade: number) => ({ groundAt: (_x: number, z: number) => z * grade, canLaunch: () => false });
+    const atTop = (grade: number) => {
+      const { cars } = fleet(undefined, undefined, undefined, undefined, hill(grade)),
+        c = car('volvo', 0, 800, 0, CarMode.PLAYER);
+      c.v = c.T.max;
+      driveFor(cars, c, 8, 1, 0, false);
+      return c;
+    };
+
+    it('passes the flat-ground top speed downhill, and not by much more than the hill gives', () => {
+      const c = atTop(0.08);
+      expect(c.v).toBeGreaterThan(c.T.max + 1);
+      expect(c.v).toBeLessThan(c.T.max * 1.2);
+    });
+
+    it('slows a coasting car more uphill than on the flat', () => {
+      const coast = (grade: number) => {
+        const { cars } = fleet(undefined, undefined, undefined, undefined, hill(grade)),
+          c = car('volvo', 0, 800, 0, CarMode.PLAYER);
+        c.v = 30;
+        driveFor(cars, c, 2, 0, 0, false);
+        return c.v;
+      };
+      expect(coast(-0.08)).toBeLessThan(coast(0) - 1);
+    });
+
+    it('keeps a braked car standing on a hill still', () => {
+      const { cars } = fleet(undefined, undefined, undefined, undefined, hill(0.08)),
+        c = car('volvo', 0, 800, 0, CarMode.PLAYER);
+      driveFor(cars, c, 5, 0, 0, true);
+      expect(c.z).toBe(800);
+      expect(c.v).toBe(0);
+    });
+
+    it('holds the flat-ground top speed on level ground, as before', () => {
+      const c = atTop(0);
+      expect(c.v).toBeCloseTo(c.T.max, 5);
+    });
+  });
+
   it('still brakes hard to the off-road limit on grass', () => {
     const { cars } = fleet();
     const c = car('volvo', 300, 800, 0, CarMode.PLAYER);
