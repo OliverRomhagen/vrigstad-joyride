@@ -935,7 +935,7 @@ test.describe('game (index.html)', () => {
     await expect.poll(async () => (await state(page)).lights.windowsShown).toBe(true); // drawn, so litWindows.update(dark) runs
     expect((await state(page)).lights.windowCones).toBeGreaterThan(0); // and their light on the ground outside (render/window-spill.ts)
     await expect.poll(async () => (await state(page)).lights.beams.front).toBeGreaterThan(0); // and their beams on the road (#979)
-    await expect.poll(async () => (await state(page)).lights.street.lit).toBeGreaterThan(0); // the street lamps too (#144), after their stagger
+    expect((await state(page)).lights.street.lit).toBe(0); // but not the street lamps: the rules read them, so they follow the clock, and it is morning (#1725)
     expect((await state(page)).lights.headlight).toBe(false); // on foot there is no car to light
     await getInParkedCar(page);
     await expect.poll(async () => (await state(page)).lights.headlight).toBe(true); // the player's own car lights the way with a real light (#980)

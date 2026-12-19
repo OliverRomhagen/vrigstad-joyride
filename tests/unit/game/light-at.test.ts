@@ -22,17 +22,17 @@ describe('lightAt (#1723)', () => {
   it('is full light by day, whatever the lamps', () => {
     const lamps = new StreetLamps(spots);
     lamps.step(0, 0);
-    expect(lightAt(0, 0, 0, lamps)).toBe(1);
-    expect(lightAt(80, 30, 0, lamps)).toBe(1);
+    expect(lightAt(0, 0, lamps)).toBe(1);
+    expect(lightAt(80, 30, lamps)).toBe(1);
   });
 
   it('is the moon’s light in the open at night, and near full under a lamp', () => {
     const lamps = litLamps();
     expect(lamps.lit).toBe(spots.length);
-    expect(lightAt(80, 30, 1, lamps)).toBeCloseTo(MOON_LIGHT, 6);
+    expect(lightAt(80, 30, lamps)).toBeCloseTo(MOON_LIGHT, 6);
     const [, b] = spots;
-    expect(lightAt(b.x, b.z, 1, lamps)).toBeCloseTo(1, 6);
-    expect(lightAt(b.x + 1, b.z, 1, lamps)).toBeCloseTo(0.81, 5); // 1 m out: (1 − 1/10)²
+    expect(lightAt(b.x, b.z, lamps)).toBeCloseTo(1, 6);
+    expect(lightAt(b.x + 1, b.z, lamps)).toBeCloseTo(0.81, 5); // 1 m out: (1 − 1/10)²
   });
 
   it('lights only as far as half the pool drawn under a lamp, when its pool is given', () => {
@@ -48,7 +48,7 @@ describe('lightAt (#1723)', () => {
       c = spots[2];
     expect(lamps.lampLightAt(c.x + LAMP_REACH_M - 1, c.z)).toBeCloseTo(0.01, 5);
     expect(lamps.lampLightAt(c.x + LAMP_REACH_M, c.z)).toBe(0);
-    expect(lightAt(c.x + LAMP_REACH_M, c.z, 1, lamps)).toBeCloseTo(MOON_LIGHT, 6);
+    expect(lightAt(c.x + LAMP_REACH_M, c.z, lamps)).toBeCloseTo(MOON_LIGHT, 6);
   });
 
   it('is dark beside a broken lamp', () => {
@@ -56,8 +56,8 @@ describe('lightAt (#1723)', () => {
       c = spots[2];
     lamps.breakLamp(2);
     lamps.step(1, 13);
-    expect(lightAt(c.x + 1, c.z, 1, lamps)).toBeCloseTo(MOON_LIGHT, 6);
-    expect(lightAt(spots[1].x, spots[1].z, 1, lamps)).toBeCloseTo(1, 6); // the others still burn
+    expect(lightAt(c.x + 1, c.z, lamps)).toBeCloseTo(MOON_LIGHT, 6);
+    expect(lightAt(spots[1].x, spots[1].z, lamps)).toBeCloseTo(1, 6); // the others still burn
   });
 
   it('finds a lamp in the next cell, across a cell’s edge or outside the grid', () => {
@@ -71,9 +71,17 @@ describe('lightAt (#1723)', () => {
     expect(lamps.lampLightAt(a.x - 4, a.z - 3)).toBeCloseTo((1 - 5 / LAMP_REACH_M) ** 2, 5);
   });
 
+  it('reads the dark the lamps were stepped or landed at', () => {
+    const lamps = new StreetLamps([]);
+    lamps.step(0.5, 0);
+    expect(lightAt(0, 0, lamps)).toBeCloseTo(0.5, 6);
+    lamps.land(0, 1); // a jump into the day
+    expect(lightAt(0, 0, lamps)).toBe(1);
+  });
+
   it('is dark everywhere at night with no lamps at all', () => {
     const lamps = new StreetLamps([]);
     lamps.step(1, 0);
-    expect(lightAt(0, 0, 1, lamps)).toBeCloseTo(MOON_LIGHT, 6);
+    expect(lightAt(0, 0, lamps)).toBeCloseTo(MOON_LIGHT, 6);
   });
 });

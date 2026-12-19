@@ -120,6 +120,8 @@ export interface LampSpot {
 export class StreetLamps {
   /** how many lamps were lit in the last step, of how many; and how many are cycling or dead: the test hook's */
   lit = 0;
+  /** the darkness (lightLevel's, 0 day … 1 full dark) the lamps were last stepped or landed at: the rules' dark (light-at.ts) */
+  dark = 0;
   readonly total: number;
   readonly cycling: number;
   readonly dead: number;
@@ -229,6 +231,7 @@ export class StreetLamps {
   /** Once a fixed step, before anyone thinks: each lamp at darkness `dark` (lightLevel's, 0 day … 1 full dark) and clock `timeS` (s). */
   step(dark: number, timeS: number) {
     // below LAMP_ON_DARK no lamp switches on, and with none awake every one is already dark
+    this.dark = dark;
     if (dark < LAMP_ON_DARK && !this.awake) return;
     this.steps++;
     let on = 0,
@@ -246,6 +249,7 @@ export class StreetLamps {
 
   /** Lands every lamp where it would be long after the dark reached `dark` (landLamp); the next step shows them. */
   land(dark: number, timeS: number) {
+    this.dark = dark;
     for (let i = 0; i < this.lamps.length; i++) {
       const lamp = this.lamps[i],
         wasWanted = lamp.wanted;
