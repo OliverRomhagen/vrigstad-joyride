@@ -67,6 +67,48 @@ function run(w: Wanted, secs: number, speed = 0, stop = () => false) {
 }
 
 describe('Wanted', () => {
+  it('chases a decoy instead of you while fooled, then you again (#1542)', () => {
+    // the stand-in driving never turns a car, so this reads the steering the police ask for
+    const { w, driven } = wanted();
+    w.addStar();
+    run(w, 0.01); // the car spawns 300 m east of you, facing you
+    const steer = () => driven[driven.length - 1].steer;
+    expect(Math.abs(steer())).toBeLessThan(0.1); // straight at you
+    w.fool({ x: 300, z: -200 }, 2); // an afterimage 200 m north of it: a right angle off
+    run(w, 1);
+    expect(Math.abs(steer())).toBeGreaterThan(0.5); // turning hard for it
+    run(w, 1.5);
+    expect(Math.abs(steer())).toBeLessThan(0.1); // over: straight at you again
+  });
+
+  it('leaves no decoy for the next star when you burst while not wanted', () => {
+    const { w, driven } = wanted();
+    w.fool({ x: 300, z: -200 }, 2); // no stars: nobody to fool
+    w.addStar();
+    run(w, 0.5);
+    expect(Math.abs(driven[driven.length - 1].steer)).toBeLessThan(0.1); // straight at you
+  });
+
+  it('brakes for you while fooled, so a car going for the decoy behind you doesn’t run you over', () => {
+    const { w, driven } = wanted();
+    w.addStar();
+    run(w, 0.01);
+    Object.assign(w.police[0], { x: 9, z: 0, v: 20 }); // coming at you fast, 9 m off
+    w.fool({ x: -30, z: 0 }, 2); // the afterimage beyond you
+    w.update(0.01, target, 0, true);
+    expect(driven[driven.length - 1]).toMatchObject({ brake: true, thr: 0 });
+  });
+
+  it('still catches you while fooled, if a police car happens to be on you', () => {
+    const { w, world } = wanted();
+    w.addStar();
+    run(w, 0.01);
+    Object.assign(w.police[0], { x: 3, z: 0 }); // beside you
+    w.fool({ x: 300, z: -200 }, 5);
+    run(w, 2);
+    expect(world.caught).toBe(1);
+  });
+
   it('adds a star at a time, up to three, and toasts the reason', () => {
     const { w, toasts } = wanted();
     for (let i = 0; i < 5; i++) w.addStar(i === 0 ? 'Seen.' : undefined);

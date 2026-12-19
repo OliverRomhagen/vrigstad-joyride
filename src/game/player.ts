@@ -121,6 +121,15 @@ export function standAt(p: PlayerState, x: number, z: number) {
   p.y = p.vy = p.floor = p.landedMs = 0;
 }
 
+/** The way the move intent `mx` / `my` (right / forward) sends you, relative to the camera's `yaw`, as a heading (rad, 0 is
+ *  north); null when it's too slight to move you. */
+export function wayOf(mx: number, my: number, yaw: number): number | null {
+  if (Math.hypot(mx, my) <= MOVE_MIN) return null;
+  const fx = Math.sin(yaw),
+    fz = -Math.cos(yaw);
+  return Math.atan2(fx * my - fz * mx, -(fz * my + fx * mx));
+}
+
 /** One frame on foot. `mx` / `my` is the move intent (right / forward, -1..1) relative to the camera's `yaw`; `still` while you
  *  can't move (inside a safehouse, under a title card). `bounds` is the world's [x0, z0, x1, z1] (m). */
 export function walk(
@@ -129,21 +138,17 @@ export function walk(
   mx: number,
   my: number,
   yaw: number,
-  o: { run: boolean; wet: boolean; still: boolean },
+  o: { run: boolean; wet: boolean; still: boolean; pace?: number },
   bounds: WorldBounds,
 ) {
-  const mag = Math.min(1, Math.hypot(mx, my));
-  if (mag > MOVE_MIN && !o.still) {
-    const fx = Math.sin(yaw),
-      fz = -Math.cos(yaw),
-      dx = fx * my - fz * mx,
-      dz = fz * my + fx * mx,
-      L = Math.hypot(dx, dz);
-    const sp = (o.wet ? WADE_MS : o.run ? RUN_MS : WALK_MS) * mag;
-    p.x += (dx / L) * sp * dt;
-    p.z += (dz / L) * sp * dt;
+  const mag = Math.min(1, Math.hypot(mx, my)),
+    way = o.still ? null : wayOf(mx, my, yaw);
+  if (way !== null) {
+    const sp = (o.wet ? WADE_MS : (o.run ? RUN_MS : WALK_MS) * (o.pace ?? 1)) * mag; // wading, no pace hurries you
+    p.x += Math.sin(way) * sp * dt;
+    p.z -= Math.cos(way) * sp * dt;
     clampInside(bounds, p, EDGE_M);
-    p.h += wrap(Math.atan2(dx, -dz) - p.h) * Math.min(1, dt * TURN_K);
+    p.h += wrap(way - p.h) * Math.min(1, dt * TURN_K);
     p.speed = sp;
     p.phase += sp * dt * STRIDE_K;
   } else {
@@ -166,6 +171,35 @@ export interface HopStep {
  * 0.85 m high that lasts 0.65 s. A character with moves of their own (sim/conny.ts) gives hop() theirs, step by step.
  */
 export const HOP = { jumpMs: 5.2, gravityMs2: 16, grabsEdges: true } satisfies HopStep;
+
+/** What a character's moves read of the player's input each step on foot. A move that takes the Jump press (a burst of
+ * speed) clears `jump`, so it doesn't also hop. */
+export interface FootInput {
+  /** a fresh Jump press */
+  jump: boolean;
+  /** Jump held */
+  jumpHeld: boolean;
+  /** running: Shift, or the touch joystick */
+  run: boolean;
+  /** how far the stick or keys push, 0 to 1 */
+  push: number;
+  /** whether you stood on your floor as the step began */
+  standing: boolean;
+  /** standing in water, where no pace hurries you */
+  wading: boolean;
+  /** the way the walk moves you this step (rad, 0 is north), which your heading turns after; null when you don't move */
+  way: number | null;
+}
+
+/**
+ * A character's own moves on foot (sim/conny.ts, sim/lillebror.ts), which loop.ts steps around the box person's rules:
+ * `pace`, before the walk, how many times faster than they'd walk or run they move this step; `hop`, before the floor,
+ * this step's hop.
+ */
+export interface FootMoves {
+  pace?(p: PlayerState, dt: number, input: FootInput): number;
+  hop(p: PlayerState, dt: number, input: FootInput): Readonly<HopStep>;
+}
 
 /**
  * Jumping and falling onto `p.floor` (standOn sets it): `jump` takes off when you stand on it, and a floor above your feet
@@ -277,6 +311,8 @@ export interface RoofsToStandOn {
 // Standing on roofs (#1526): a roof is a floor like a car's top, reached by pulling yourself up by its edge
 /** how far loop.ts pushes you out of a wall (m): on foot you are this round to the buildings */
 export const WALL_R_M = 0.5;
+/** a wall this near your middle is one you touch (m): where the push out leaves you, and a little */
+export const WALL_TOUCH_M = WALL_R_M + TOUCH_M;
 /** up on a roof this high (m) or higher, nothing below reaches you, nor you it: not E, not the police. A lower one, a shed's, is a hop and a pull up, for an officer too */
 export const OUT_OF_REACH_M = 2.5;
 const ROOF_IN_M = 0.4, // pulling yourself up onto a roof puts your middle this far in over its edge
@@ -297,11 +333,18 @@ const _edge: RoofEdge = { x: 0, z: 0, nx: 0, nz: 0, y: 0, d: 0 };
 export function roofFloor(p: PlayerState, roofs: RoofsToStandOn, dt: number, standing: boolean, mayClimb: boolean) {
   const roof = roofs.aboveGround(p.x, p.z);
   if (roof > 0 && p.y >= roof - ROOF_STEP_M) {
-    if (standing && p.y <= roof + ROOF_STEP_M) p.y = roof; // walking up or down its pitch; from higher, you fall onto it
+    if (standing && p.y <= roof + ROOF_STEP_M)
+      p.y = roof; // walking up or down its pitch; from higher, you fall onto it
+    else if (p.y < roof) {
+      // in the air, a pitch rising into you, as running fast over an eave: stepped onto, as when walking, keeping any rise
+      p.y = roof;
+      if (p.vy < 0) p.landedMs = p.vy; // a landing: the footsteps' thump is weighed by it
+      p.vy = Math.max(0, p.vy);
+    }
     return roof;
   }
   if (standing || !mayClimb || roof > 0) return 0; // under a roof (inside a safehouse is a place of its own, not this)
-  const edge = roofs.edgeNear(p.x, p.z, WALL_R_M + TOUCH_M, _edge);
+  const edge = roofs.edgeNear(p.x, p.z, WALL_TOUCH_M, _edge);
   if (!edge || edge.y <= p.y - LAND_M || edge.y - p.y > MANTLE_M) return 0;
   let inM = ROOF_IN_M; // in over the edge only as far as the roof reaches, or the next step finds none and you fall
   while (!(roofs.aboveGround(edge.x + edge.nx * inM, edge.z + edge.nz * inM) > 0)) {
