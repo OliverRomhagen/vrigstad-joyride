@@ -281,6 +281,18 @@ describe('standing on cars (#451)', () => {
     expect(again.floor).toBe(1.54);
   });
 
+  it("falls past a car's top without pulling you up onto it when you may not climb, as in a slam", () => {
+    const c = volvo(),
+      p = you(0.87 + 0.3, 1); // touching its side, a little under its roof, on the way down
+    p.y = 1.5;
+    for (let i = 0; i < 60; i++) {
+      standOn(p, [c], DT, null, null, false);
+      hop(p, DT, false);
+    }
+    expect(p.y).toBe(0); // fell to the ground
+    expect(p.floor).toBe(0);
+  });
+
   it('climbs from standing against its side, where the push out of cars leaves you, with a jump alone', () => {
     const c = volvo(),
       p = you(0.87 + 0.4, 1); // exactly at its side: the body's radius and a person's
@@ -527,6 +539,16 @@ describe('on a gabled roof (#1526)', () => {
       }
       expect(p.z).toBeLessThan(5.3);
     }
+  });
+
+  it('puts you on a pitch that rises into you in the air, keeping a rise and landing a fall', () => {
+    const top = roofs.topAt(5, 8), // on the pitch, between the ridge and the eaves
+      rising: PlayerState = { ...you(5, 8), y: top - 0.05, vy: 3, floor: 0, landedMs: 0 },
+      falling: PlayerState = { ...you(5, 8), y: top - 0.05, vy: -2, floor: 0, landedMs: 0 };
+    expect(roofFloor(rising, onFoot, DT, false, true)).toBe(top);
+    expect([rising.y, rising.vy, rising.landedMs]).toEqual([top, 3, 0]); // an upward jump goes on up
+    expect(roofFloor(falling, onFoot, DT, false, true)).toBe(top);
+    expect([falling.y, falling.vy, falling.landedMs]).toEqual([top, 0, -2]); // a landing, which the footsteps weigh
   });
 
   it('jumps you forward up the pitch and lands you on it', () => {

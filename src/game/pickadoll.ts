@@ -15,7 +15,7 @@ import Zap from '@lucide/svelte/icons/zap';
 import type { Object3D } from 'three';
 import { clamp, wrap } from '#world/math';
 import type { Rnd } from '#world/random';
-import { NO_FLAT, type Wheel } from './cars';
+import { CarMode, NO_FLAT, type Wheel } from './cars';
 import { choice, command, optional, toggle } from './command-args';
 import { type Commands, UsageError } from './commands';
 import type { Emoting } from './emotes';
@@ -31,7 +31,18 @@ import type { PersonMesh } from './render/pedestrian-meshes';
 import type { ShotFx } from './render/shot-fx';
 import { AMMOS, type Ammo, AmmoId, accepts, ammoFor, EffectKind, effectOf, nextAmmo } from './sim/ammo';
 import { pushBodyOut } from './sim/car-body';
-import { blastShake, GUN_FEEL, kickOf, puffOf, pushViewKick, stepViewKick, type ViewKick } from './sim/gun-feel';
+import {
+  blastShake,
+  GUN_FEEL,
+  hitStopOf,
+  kickOf,
+  puffOf,
+  pushViewKick,
+  stepViewKick,
+  type ViewKick,
+} from './sim/gun-feel';
+import { GUN_HEAT, type GunHeat, type GunHeatRule, heatShot, newGunHeat, spunWaitS, stepGunHeat } from './sim/gun-heat';
+import { HOOK_REACH_M, type Reel, startReel, startTow, stepReel, stepTow, type Tow } from './sim/hook';
 import {
   changeTo,
   DEFAULT_SLOTS,
@@ -45,6 +56,7 @@ import {
   withAmmo,
 } from './sim/loadout';
 import type { PhysicsWorld } from './sim/physics-world';
+import { HIT_MIN_MS } from './sim/ragdoll';
 import { fellsTarget, TARGET_FALL_NS } from './sim/shooting-range';
 import { physicsCast } from './sim/shot-physics';
 import {
@@ -56,6 +68,7 @@ import {
   flightPath,
   HitKind,
   knockbackOf,
+  knocksDown,
   MUZZLE_M,
   newHit,
   onHead,
@@ -89,6 +102,10 @@ const SCOPE_FWD_M = 0.3, // the camera sits this far ahead of your middle, clear
   SCOPE_SIGHT_M = 420,
   SCOPE_ON_K = 0.6; // the scope's edge and cross show, and you are hidden, from this far into the aim
 const TARGET_UP_M = 1; // the soft lock aims this far above its target's feet
+// weapons only their own character holds (PickadollDeps.ownWeapons)
+const OWN_WEAPONS: ReadonlySet<WeaponId> = new Set([WeaponId.TYSTA_TORA, WeaponId.ENTRAHAKEN]);
+const LINE_TIE_M = 1.2, // Entrahaken's line pulls on him this high above his feet: his hands, up the line
+  TELEPORT_M = 3; // moved further than this between two of its pulls, something else moved him: the line lets go
 // the weapon you start with
 const START_WEAPON = WEAPONS.findIndex(w => w.id === WeaponId.PICKADOLL);
 // hold to aim (the right mouse button, C, or the Aim button): the camera tucks in over your right shoulder and turns
@@ -179,6 +196,10 @@ const PANG_THROW_MS = 5, // a person leaves at this, plus PANG_THROW_MS_PER_NS f
   PANG_THROW_MS_PER_NS = 0.0625,
   BLAST_SHARE = 0.6, // a blast reaches those around the hit with this share of its push and damage
   PANG_STEP_BACK_M = 0.5; // with too many down already, who is hit is only knocked this far back
+// a knock (gegga): a heavy hit (knocksDown) tips who it hits over at just past the slowest push that knocks anyone over
+// (HIT_MIN_MS, 4.2 m/s), so they sit down hard where they stood instead of flying, as pang throws them. Taken from it,
+// so raising that can't turn every knock-down into a stumble (ragdolls.push refuses a push under HIT_MIN_MS)
+const KNOCK_DOWN_MS = HIT_MIN_MS * 1.1; // 4.6 m/s
 // a spatter's drops land between these shares of the blast's radius from the hit, each this share of the weapon's splat
 const DROP_REACH_K = [0.3, 1],
   DROP_SIZE_K = [0.2, 0.5];
@@ -209,6 +230,8 @@ const GUN_M: Record<WeaponId, readonly [number, number]> = {
   [WeaponId.KNALLEN]: [0.36, 0.09], // a long barrel
   [WeaponId.LUFTGEVAR]: [0.95, 0.05],
   [WeaponId.ALGSTUDSARE]: [1.1, 0.07],
+  [WeaponId.TYSTA_TORA]: [1.42, 0.07], // the Älgstudsare with a suppressor (its look: gunLook, in PickadollDeps)
+  [WeaponId.ENTRAHAKEN]: [0.7, 0.09], // a speargun with a winch
   [WeaponId.GRANAT]: [0.14, 0.14],
   [WeaponId.FOTANGLAR]: [0.12, 0.16],
 };
@@ -258,6 +281,7 @@ export interface PickadollDeps {
   toast(msg: string, secs?: number): void;
   hurtPlayer(n: number): void;
   shake(dmg: number): void; // the camera's jolt, as a crash of `dmg` damage gives it: a blast near you
+  holdPicture(seconds: number): void; // a hit pause: the picture holds this long while the game runs on (#1491)
   /** Rapier's world once it has loaded, whose ray casts then find what a shot hits; null without it */
   readonly physics: Pick<PhysicsWorld, 'castSegment' | 'knockProp' | 'isTarget' | 'isLoose'> | null;
   /** the model of the range target that is prop i, which a shot's splat sticks to; null for other props, or without it */
@@ -268,7 +292,29 @@ export interface PickadollDeps {
   // you look from your own eyes: the crosshair is in the middle, aiming stays at your eyes, and the aim's pitch is
   // handed back as you stop, so the view doesn't jump
   readonly firstPerson: { readonly on: boolean; pitch: number };
+  /** A character's own weapon, which takes the place of the one it was made from: Kaparen's Tysta Tora (?lab=kaparen). */
+  ownWeapons?: readonly { weapon: WeaponId; replaces: WeaponId }[];
+  /** Pulls the vehicle you ride this hard (m/s², along the ground) in every step from now on, until told 0, 0: Entrahaken's tow. */
+  tow?(ax: number, az: number): void;
+  /** The model of the gun in your hand for a weapon, or null for the placeholder box; also told when the gun goes away. */
+  gunLook?(weapon: WeaponId | null): Object3D | null;
   now(): number; // the game's time (s) as the frame draws it, for the limping and dancing hops: it stops while paused
+  /** a shot landed at (x, y, z) (m) on a `kind` of surface: the night heist breaks a street lamp it hit (lab heist, #1722) */
+  landed?(x: number, y: number, z: number, kind: HitKind): void;
+}
+
+// a car as something moving on the ground, written into `o`: where it is, its nose (rad) and its velocity (m/s), from its
+// speed along its line of travel
+const _bike = { x: 0, z: 0, h: 0, vx: 0, vz: 0 },
+  _hook = { x: 0, z: 0, h: 0, vx: 0, vz: 0 };
+function movingOf(c: RenderedCar, o: typeof _bike) {
+  o.x = c.x;
+  o.z = c.z;
+  o.h = c.h;
+  const way = c.mode === CarMode.AI ? c.h : c.vh; // traffic steers by h alone, and leaves vh as it was (cars.ts)
+  o.vx = Math.sin(way) * c.v;
+  o.vz = -Math.cos(way) * c.v;
+  return o;
 }
 
 /** The lab's weapons: built once, stepped every frame. */
@@ -299,6 +345,11 @@ export class Pickadoll {
   // of the field of view); and what the crosshair last showed of them, so it changes only on a change
   private kickUp = 0;
   private readonly viewKick: ViewKick = { angle: 0, speed: 0 };
+  // the barrels and heat of each weapon that spins up and overheats (./sim/gun-heat.ts), by its index; null for the rest
+  private readonly heats: ((GunHeat & { rule: GunHeatRule }) | null)[] = WEAPONS.map(w => {
+    const rule = GUN_HEAT[w.id];
+    return rule ? { ...newGunHeat(), rule } : null;
+  });
   private kickSideSign = 0;
   private punch = 0;
   private shownBloom = 1;
@@ -312,6 +363,18 @@ export class Pickadoll {
   private readonly aim = { yaw: 0, pitch: 0 };
   private readonly probe = { x: 0, z: 0 };
   private readonly muzzle = { x: 0, y: 0, z: 0 }; // where a shot leaves from this frame
+  // Entrahaken: the hook in flight and where it left from, the reel once it caught, and the car it caught on, with
+  // where on it (m from its middle; the reel follows the car)
+  private hookShot: Shot | null = null;
+  private readonly hookFrom = { x: 0, y: 0, z: 0 };
+  private reel: Reel | null = null;
+  private readonly pulledTo = { x: 0, z: 0 }; // where the reel last put you, to tell when something else moved you
+  // where on the car it caught: m ahead of its middle and to its right, which turn with it, and up from the ground
+  private reelCar: { car: RenderedCar; ahead: number; right: number; dy: number } | null = null;
+  private tow: Tow | null = null; // from the motocross bike, the car the hook caught tows you (where on it: reelCar)
+  private readonly towAt = { x: 0, y: 0, z: 0 }; // where the hook holds on the car that tows you
+  private readonly towPull = { ax: 0, az: 0 };
+  private readonly tie = { x: 0, y: 0, z: 0 }; // where the line is tied at his hands while the reel pulls him
   private carVx = 0; // the speed of the car you fire from, which its shots keep (m/s); 0 on foot
   private carVz = 0;
   private crossY = -1; // where the crosshair was last put
@@ -365,7 +428,10 @@ export class Pickadoll {
   // the wheel: its slots (every weapon is yours in the lab), what you held before, how long Q or the weapon button
   // went down, and where its pointer is
   private readonly wheel: WeaponWheel;
-  private slots = ownedSlots(DEFAULT_SLOTS, () => true); // a slot's ammo changes from the wheel's fan
+  private slots: Loadout[]; // a slot's ammo changes from the wheel's fan
+  // the weapons you can hold, as indices in WEAPONS, in the order Q goes through them: every one, but a character's own
+  // weapon only for that character, in place of the one it was made from (PickadollDeps.ownWeapons)
+  private readonly arsenal: number[];
   private readonly history: LoadoutHistory = { now: DEFAULT_SLOTS[0], last: null };
   private isStepBack = false; // Shift was held as Q went down: a tap steps back
   private scopeTimes: number = WEAPONS[START_WEAPON].scope; // the scope's magnification now, which the wheel changes
@@ -379,6 +445,15 @@ export class Pickadoll {
 
   constructor(g: PickadollDeps) {
     this.g = g;
+    const own = g.ownWeapons ?? [],
+      swap = (id: WeaponId) => own.find(o => o.replaces === id)?.weapon ?? id;
+    this.arsenal = WEAPONS.flatMap((w, i) =>
+      (OWN_WEAPONS.has(w.id) ? own.some(o => o.weapon === w.id) : !own.some(o => o.replaces === w.id)) ? [i] : [],
+    );
+    this.slots = ownedSlots(
+      DEFAULT_SLOTS.map(l => (l.weapon ? { ...l, weapon: swap(l.weapon) } : l)),
+      () => true,
+    );
     this.world = { groundAt: g.world.groundAt, collide: g.world.collide, people: g.crowd.npcs, cars: [] };
     this.spikeWorld = {
       cars: g.cars,
@@ -587,16 +662,19 @@ export class Pickadoll {
   // a slot's weapon and ammo at once: the ammo first, so the HUD and the history see only the loadout you end up with
   private pickLoadout(l: Loadout) {
     if (l.weapon === null) return this.holster(true);
-    const ammo = AMMOS.findIndex(a => a.id === l.ammo);
-    if (ammo >= 0 && AMMOS[ammo].anyWeapon) this.chosenAmmo = ammo;
-    this.pickWeapon(WEAPONS.findIndex(w => w.id === l.weapon));
+    const ammo = AMMOS.findIndex(a => a.id === l.ammo),
+      weapon = WEAPONS.findIndex(w => w.id === l.weapon);
+    if (ammo >= 0 && weapon >= 0) this.keepAmmoPick(weapon, ammo);
+    this.pickWeapon(weapon);
   }
 
   private drawHud() {
     this.hud.weapon = this.weaponName;
     this.hud.ammo = this.ammoLabel;
-    const [lengthM, thickM] = GUN_M[WEAPONS[this.weapon].id];
+    const { id } = WEAPONS[this.weapon],
+      [lengthM, thickM] = GUN_M[id];
     this.g.fx.sizeGun(lengthM, thickM);
+    this.g.fx.lookGun(this.g.gunLook?.(this.holstered ? null : id) ?? null);
     changeTo(this.history, this.loadout); // every change of weapon or ammo passes here
   }
 
@@ -637,10 +715,17 @@ export class Pickadoll {
     this.raisedS = 0; // the arm a last shot raised goes down with it
   }
 
-  // an ammo only its own weapon fires is never kept as the pick: the next weapon goes back to the ammo picked before
   private pickAmmo(index: number) {
-    if (AMMOS[index].anyWeapon) this.chosenAmmo = index;
+    this.keepAmmoPick(this.weapon, index);
     this.drawHud();
+  }
+
+  // an ammo only its own weapon fires is never kept as the pick: the next weapon goes back to the ammo picked before.
+  // Nor is one on a weapon that fires only one ammo (Entrahaken), where there is nothing to choose: a slot that holds it
+  // leaves the pick made on another weapon as it was
+  private keepAmmoPick(weapon: number, ammo: number) {
+    const choosing = AMMOS.filter(a => accepts(WEAPONS[weapon], a.id)).length > 1;
+    if (AMMOS[ammo].anyWeapon && choosing) this.chosenAmmo = ammo;
   }
 
   // the ammo the weapon in your hand fires: the one picked last, if it fires that
@@ -656,21 +741,23 @@ export class Pickadoll {
       LAB_COMMANDS.WEAPON,
       command({
         help: 'change to the next weapon, Hands among them, the one before, or the one you name',
-        examples: ['weapon', 'weapon ' + WEAPON_BACK, 'weapon ' + WeaponId.MINIGUN, 'weapon ' + HANDS],
+        examples: ['weapon', 'weapon ' + WEAPON_BACK, 'weapon ' + WeaponId.HAGELBOSSA, 'weapon ' + HANDS], // one everyone holds
         access: 'player',
-        args: [optional(choice('weapon', [HANDS, WEAPON_BACK, ...WEAPONS.map(w => w.id)]))],
+        args: [optional(choice('weapon', [HANDS, WEAPON_BACK, ...this.arsenal.map(i => WEAPONS[i].id)]))],
         run: ({ weapon }) => {
+          const { arsenal } = this,
+            at = arsenal.indexOf(this.weapon);
           if (weapon === HANDS) this.holster(true);
           // the one before in the cycle: from Hands the last weapon, and from the first weapon Hands again
           else if (weapon === WEAPON_BACK) {
-            if (this.holstered) this.pickWeapon(WEAPONS.length - 1);
-            else if (this.weapon === 0) this.holster(true);
-            else this.pickWeapon(this.weapon - 1);
+            if (this.holstered) this.pickWeapon(arsenal[arsenal.length - 1]);
+            else if (at <= 0) this.holster(true);
+            else this.pickWeapon(arsenal[at - 1]);
           } else if (weapon !== undefined) this.pickWeapon(WEAPONS.findIndex(w => w.id === weapon));
           // the next in the cycle: from Hands the first weapon, and from the last weapon Hands again
-          else if (this.holstered) this.pickWeapon(0);
-          else if (this.weapon === WEAPONS.length - 1) this.holster(true);
-          else this.pickWeapon(this.weapon + 1);
+          else if (this.holstered) this.pickWeapon(arsenal[0]);
+          else if (at === arsenal.length - 1) this.holster(true);
+          else this.pickWeapon(arsenal[at + 1]);
           return 'Weapon: ' + this.weaponName + '.';
         },
       }),
@@ -793,6 +880,8 @@ export class Pickadoll {
       spikes: this.spikes.length,
       limping: this.limping.length,
       throughPhysics: !!this.world.cast, // Rapier's ray casts find the hits
+      reeling: !!this.reel, // Entrahaken's line is reeling you in
+      towing: !!this.tow, // or a car it caught is towing your bike
     };
   }
 
@@ -814,6 +903,7 @@ export class Pickadoll {
         );
     }
     this.coolS -= dt;
+    this.reelIn(dt, car);
     // every car can be hit; a shot passes through the one it left (world.passCar), and the aim through yours
     const cars = this.world.cars;
     cars.length = 0;
@@ -972,16 +1062,26 @@ export class Pickadoll {
       );
     } else fx.drawArc(this.arc, 0, 0);
     if (!armed) this.burstLeft = 0;
+    // the one in hand spins while its trigger is held; every one cools, so changing weapons doesn't cool one faster
+    for (let i = 0; i < this.heats.length; i++) {
+      const h = this.heats[i];
+      if (h) stepGunHeat(h, h.rule, i === this.weapon && armed && pulling, dt);
+    }
+    const heat = this.heats[this.weapon];
     if (
       armed &&
       this.coolS <= 0 &&
+      !heat?.overheated &&
       (this.burstLeft > 0 || (weapon.thrown ? thrown : weapon.auto ? pulling : this.pulledS >= 0))
     ) {
       this.pulledS = -1;
       // a pull fires the weapon's burst, BURST_GAP_S apart, and the weapon waits its coolS after the last of it
       this.burstLeft = this.burstLeft > 0 ? this.burstLeft - 1 : weapon.burst - 1;
       // what this frame overshot comes off the next wait
-      this.coolS = Math.max(this.coolS, -dt) + (this.burstLeft > 0 ? BURST_GAP_S : weapon.coolS);
+      this.coolS =
+        Math.max(this.coolS, -dt) +
+        (this.burstLeft > 0 ? BURST_GAP_S : heat ? spunWaitS(weapon.coolS, heat) : weapon.coolS);
+      if (heat) heatShot(weapon.coolS, heat.rule, heat);
       this.raisedS = RAISED_S;
       this.fire(car, yaw, pitch);
     }
@@ -1017,7 +1117,20 @@ export class Pickadoll {
         { x, y, z } = s; // where it was when the frame began
       this.world.passCar = s.from;
       const step = stepShot(s, dt, this.world, this.hit);
-      if (step === ShotStep.FLYING) {
+      // Entrahaken's hook: it flies until it catches or runs out of line, and catching starts the reel. No splat
+      if ('hook' in WEAPONS[s.weapon]) {
+        // only the latest hook flies on and catches: a new one, or a let-go line, lets an older one fall away
+        const from = this.hookFrom,
+          isLatest = this.hookShot === s;
+        if (
+          isLatest &&
+          step === ShotStep.FLYING &&
+          Math.hypot(s.x - from.x, s.y - from.y, s.z - from.z) <= HOOK_REACH_M
+        )
+          continue;
+        if (isLatest && step === ShotStep.HIT) this.catchHook(this.hit, car);
+        if (isLatest) this.hookShot = null;
+      } else if (step === ShotStep.FLYING) {
         // without room for every smaller one it flies on whole: each carries only its share, so fewer would hit for less.
         // It is still in the pool while they go in
         if (!shouldScatter(s, this.world, dt) || this.shots.length + WEAPONS[s.weapon].scatterInto > SHOTS_MAX)
@@ -1045,6 +1158,9 @@ export class Pickadoll {
       this.shots.pop();
     }
     fx.drawShots(this.shots, this.flightColourOf, this.radiusOf, this.streakOf, dt);
+    // Entrahaken's line, from his hand to the hook in flight or where it caught
+    const hookAt = this.hookShot ?? this.reel?.at ?? (this.tow ? this.towAt : undefined);
+    fx.drawHookLine(hookAt ? this.muzzle : null, hookAt ?? this.muzzle);
     this.dance(dt);
     this.hopStumbles(dt);
     this.stepSpikes(dt);
@@ -1200,6 +1316,128 @@ export class Pickadoll {
     return ammo.flightColour ?? this.colourOf(s);
   };
 
+  // Entrahaken's hook caught. On foot the reel starts, towards where it caught, or towards that spot on a car as the car
+  // moves. On the motocross bike only a car holds it, and tows you; anything else lets the line fall
+  private catchHook(hit: ShotHit, riding: RenderedCar | null) {
+    const car = hit.kind === HitKind.CAR ? this.world.cars[hit.target] : undefined,
+      sh = car ? Math.sin(car.h) : 0,
+      ch = car ? Math.cos(car.h) : 0,
+      dx = car ? hit.x - car.x : 0,
+      dz = car ? hit.z - car.z : 0;
+    this.reelCar = car
+      ? { car, ahead: dx * sh - dz * ch, right: dx * ch + dz * sh, dy: hit.y - this.g.world.groundAt(car.x, car.z) }
+      : null;
+    if (!riding) {
+      this.reel = startReel(hit);
+      return;
+    }
+    if (!car) return;
+    const hook = movingOf(car, _hook);
+    this.holdOn(this.towAt);
+    hook.x = this.towAt.x;
+    hook.z = this.towAt.z;
+    this.tow = startTow(movingOf(riding, _bike), hook);
+  }
+
+  // where the hook holds on the car it caught, as the car has moved and turned since
+  private holdOn(at: { x: number; y: number; z: number }) {
+    const on = this.reelCar;
+    if (!on) return;
+    const { car, ahead, right } = on,
+      sh = Math.sin(car.h),
+      ch = Math.cos(car.h);
+    at.x = car.x + ahead * sh + right * ch;
+    at.z = car.z - ahead * ch + right * sh;
+    at.y = this.g.world.groundAt(car.x, car.z) + on.dy;
+  }
+
+  // the line lets go: no reel, no tow, and nothing pulls on what you ride
+  private letGo() {
+    this.reel = this.reelCar = null;
+    if (!this.tow) return;
+    this.tow = null;
+    this.g.tow?.(0, 0);
+  }
+
+  // Entrahaken's reel pulls you along the line, through the air; on the motocross bike a car it caught tows you, and in
+  // any other car the line lets go
+  private reelIn(dt: number, car: RenderedCar | null) {
+    const { player, world, game, inside } = this.g;
+    // the line lets go with another weapon or none in hand, under a title card (Gripen!, a respawn) or in a safehouse,
+    // and when something else moved you since its last pull (a respawn, the console's place commands)
+    const moved = Math.hypot(player.x - this.pulledTo.x, player.z - this.pulledTo.z) > TELEPORT_M;
+    if (
+      (car && !car.T.twoWheel) ||
+      this.holstered ||
+      !('hook' in WEAPONS[this.weapon]) ||
+      game.titleCardT > 0 ||
+      inside
+    ) {
+      this.hookShot = null;
+      this.letGo();
+      return;
+    }
+    if (car) {
+      this.towBy(dt, car);
+      return;
+    }
+    if (this.tow) this.letGo(); // you got off the bike
+    const { reel } = this;
+    if (!reel) return;
+    if (moved && reel.pulledS > 0) {
+      this.letGo();
+      return;
+    }
+    if (this.reelCar) {
+      // the car the hook caught has been removed: let go at once, as a tow does, rather than reel to where it was
+      if (!this.g.cars.includes(this.reelCar.car)) {
+        this.letGo();
+        return;
+      }
+      this.holdOn(reel.at);
+    }
+    // the line is tied at his hands, so a hook lower than that (on the ground, a low prop) is reached at his hands'
+    // height: else he never comes within reach of it and hangs over it
+    reel.at.y = Math.max(reel.at.y, world.groundAt(reel.at.x, reel.at.z) + LINE_TIE_M);
+    const { tie } = this;
+    tie.x = player.x;
+    tie.y = world.groundAt(player.x, player.z) + player.y + LINE_TIE_M;
+    tie.z = player.z;
+    const letGoUpMs = stepReel(reel, tie, dt);
+    player.x = tie.x;
+    player.z = tie.z;
+    player.y = Math.max(0, tie.y - LINE_TIE_M - world.groundAt(tie.x, tie.z));
+    player.vy = 0;
+    player.h = Math.atan2(reel.at.x - tie.x, -(reel.at.z - tie.z)); // facing the hook
+    this.pulledTo.x = player.x;
+    this.pulledTo.z = player.z;
+    if (letGoUpMs === null) return;
+    player.vy = letGoUpMs;
+    this.letGo();
+  }
+
+  // the car the hook caught tows the bike you ride, until the line snaps on a hard turn or a hard pull, or the car is
+  // gone (taken away, or the hook was on one that has since been removed)
+  private towBy(dt: number, bike: RenderedCar) {
+    if (this.reel) this.letGo(); // a reel from before you got on
+    const { tow, reelCar: on } = this;
+    if (!tow || !on) return;
+    if (!this.g.cars.includes(on.car)) {
+      this.letGo();
+      return;
+    }
+    const hook = movingOf(on.car, _hook);
+    this.holdOn(this.towAt);
+    hook.x = this.towAt.x;
+    hook.z = this.towAt.z;
+    if (stepTow(tow, movingOf(bike, _bike), hook, dt, this.towPull)) {
+      this.g.tow?.(this.towPull.ax, this.towPull.az);
+      return;
+    }
+    this.letGo();
+    this.g.toast('”Där brast linan!”', 2);
+  }
+
   private fire(car: RenderedCar | null, yaw: number, pitch: number) {
     const { rnd, player } = this.g,
       weapon = WEAPONS[this.weapon],
@@ -1225,6 +1463,12 @@ export class Pickadoll {
       s.seed = rnd();
       s.ammo = ammo;
       this.shots.push(s);
+      if ('hook' in weapon) {
+        // a new hook lets go of the last one
+        this.hookShot = s;
+        this.letGo();
+        Object.assign(this.hookFrom, this.muzzle);
+      }
     }
     this.fired++;
     // the kick: up, and a little to one side, which side by the last shot's own roll, so it takes nothing from rnd
@@ -1242,16 +1486,18 @@ export class Pickadoll {
       dz = -Math.cos(yaw) * cp,
       reach = car ? PUFF_FROM_CAR_M : this.g.fx.gunReachM - this.kickUp * GUN_FEEL.GUN_BACK_M_PER_RAD,
       { muzzle } = this;
-    this.g.fx.puff(
-      muzzle.x + dx * reach,
-      muzzle.y + dy * reach,
-      muzzle.z + dz * reach,
-      dx,
-      dy,
-      dz,
-      puffOf(weapon),
-      this.colourOf({ seed: last?.seed ?? 0, ammo }),
-    );
+    // a suppressed weapon's shot leaves no puff, so nobody sees where it came from
+    if (!('suppressed' in weapon && weapon.suppressed))
+      this.g.fx.puff(
+        muzzle.x + dx * reach,
+        muzzle.y + dy * reach,
+        muzzle.z + dz * reach,
+        dx,
+        dy,
+        dz,
+        puffOf(weapon),
+        this.colourOf({ seed: last?.seed ?? 0, ammo }),
+      );
     // feel() ran before this shot, so the gun jerks back now, in the frame the arm tips up and the puff shows
     this.g.fx.kickGun(this.kickUp * GUN_FEEL.GUN_BACK_M_PER_RAD);
   }
@@ -1271,11 +1517,17 @@ export class Pickadoll {
       // its size grows, not a scale, which would thicken its line too (index.html)
       this.crosshair.style.setProperty('--bloom', bloom.toFixed(3));
     }
-    // the share of the wait done, in steps of 2%; -1 hides the ring
+    // the share of the wait done, in steps of 2%; -1 hides the ring. A gun that spins up shows its spin while it comes
+    // up to speed, and its cooling down once it has overheated
+    const heat = this.heats[this.weapon];
     const cool =
-      armed && !weapon.thrown && weapon.coolS >= GUN_FEEL.COOL_RING_MIN_S && this.coolS > 0 && !this.burstLeft
-        ? Math.round((1 - this.coolS / weapon.coolS) * 50) / 50
-        : -1;
+      armed && heat?.overheated
+        ? Math.round((1 - heat.heat) * 50) / 50
+        : armed && heat && heat.spin > 0 && heat.spin < 1
+          ? Math.round(heat.spin * 50) / 50
+          : armed && !weapon.thrown && weapon.coolS >= GUN_FEEL.COOL_RING_MIN_S && this.coolS > 0 && !this.burstLeft
+            ? Math.round((1 - this.coolS / weapon.coolS) * 50) / 50
+            : -1;
     if (cool !== this.shownCool) {
       this.shownCool = cool;
       this.coolRing.hidden = cool < 0;
@@ -1313,6 +1565,7 @@ export class Pickadoll {
       splatM = weapon.splatM * (splat?.sizeK ?? 0);
     if (hit.fliesOn && weapon.fuseS) return; // a grenade only bounces and lies until its fuse runs out
     this.hits++;
+    this.g.landed?.(hit.x, hit.y, hit.z, hit.kind);
     if (effectOf(ammo, EffectKind.SPIKES)) {
       dropSpike(this.spikes, hit, this.g.world.groundAt, s.seed);
       fx.drawSpikes(this.spikes);
@@ -1330,6 +1583,7 @@ export class Pickadoll {
         (person.x - hit.x) * hit.dz - (person.z - hit.z) * hit.dx,
         person.scale,
       );
+    let movedProp = false; // whether a prop hit is knocked (all but a range target standing, under its fall)
     if (person) this.hitPerson(person, ammo, hit.dx, hit.dz, hit.y, knockbackNs, weapon.splatM, colour, s.seed, isHead);
     else if (car) {
       // the tyre first: a heavy shot's shove moves the car away from where the shot met it
@@ -1349,7 +1603,8 @@ export class Pickadoll {
       // a board that scores in a round goes down whatever hit it, gegga too: the hit has to show
       const scored = isTarget && this.g.hitTarget(hit.target, hit.x, hit.y, hit.z),
         pushNs = scored ? Math.max(knockbackNs, TARGET_FALL_NS) : knockbackNs;
-      if (!isTarget || scored || fellsTarget(knockbackNs) || this.g.physics?.isLoose(hit.target))
+      movedProp = !isTarget || scored || fellsTarget(knockbackNs) || !!this.g.physics?.isLoose(hit.target);
+      if (movedProp)
         this.g.physics?.knockProp(
           hit.target,
           hit.x,
@@ -1361,6 +1616,12 @@ export class Pickadoll {
         );
     } else if (splat) fx.splat(hit, splatM, colour, s.seed);
     if (person || car) this.mark(isHead);
+    // a heavy shot holds the picture on whatever it moves: a person, a car or a prop it knocks (a prop has no head),
+    // not a range target that stays standing
+    if (person || car || movedProp) {
+      const holdS = hitStopOf(knockbackNs * (isHead ? HEAD_THROW_K : 1));
+      if (holdS > 0) this.g.holdPicture(holdS);
+    }
     if (!weapon.blastM) return;
     const near = this.g.game.inCar && this.g.game.pcar ? this.g.game.pcar : this.g.player,
       shake = blastShake(Math.hypot(hit.x - near.x, hit.z - near.z));
@@ -1456,6 +1717,13 @@ export class Pickadoll {
             break;
           }
           this.punch = Math.max(this.punch, GUN_FEEL.PUNCH_K); // a throw punches the view, as a headshot does
+          break;
+        case EffectKind.KNOCK:
+          // a heavy hit tips them over even mid-stumble
+          if (knocksDown(knockbackNs * (isHead ? HEAD_THROW_K : 1)) && ragdolls.push(n, dx, dz, KNOCK_DOWN_MS)) break;
+          // a stream of light hits (the Minigun's) keeps one stumble going rather than starting it over, which would push
+          // them back a step every hit
+          if (!this.staggering.some(s => s.npc === n)) this.stagger(n, dx, dz);
           break;
         case EffectKind.DANCE:
           if (this.dancers.some(d => d.npc === n)) break;

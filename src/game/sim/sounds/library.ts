@@ -8,6 +8,8 @@ import { type EngineVoice, engine } from './engine';
 import { IMPACT, IMPACTS, type ImpactMember } from './impacts';
 import { accordion, comp, oompah, reed } from './instruments';
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
+import { kioskHatchUp, kioskKnock } from './kiosk-back';
+import { kioskShutterDown, kioskShutterUp } from './kiosk-shutter';
 import { BUS, definePatch, OUT, type Patch, PRIORITY } from './patch';
 import { STEPS, StepGround, stepLand } from './steps';
 import { turboKickBlue, turboKickOrange, turboLevelUpBlue, turboLevelUpOrange } from './turbo';
@@ -380,6 +382,12 @@ export const SOUND = {
   /** the range's afterbeat chords, a tone a track (instruments.ts) */
   INSTRUMENT_COMP: 'instrument-comp',
   RANGE_HIT: 'range-hit',
+  /** the kiosk's roller shutter rolled down at closing, and up into its box (kiosk-shutter.ts) */
+  KIOSK_SHUTTER_DOWN: 'kiosk-shutter-down',
+  KIOSK_SHUTTER_UP: 'kiosk-shutter-up',
+  /** your knuckles on the kiosk's back wall on her night side, and its small hatch sliding up (kiosk-back.ts) */
+  KIOSK_KNOCK: 'kiosk-knock',
+  KIOSK_HATCH_UP: 'kiosk-hatch-up',
 } as const;
 /** A sound's id, as people type it. */
 export type SoundId = (typeof SOUND)[keyof typeof SOUND];
@@ -460,6 +468,12 @@ export const SOUNDS = {
   [SOUND.INSTRUMENT_ACCORDION]: accordion,
   [SOUND.INSTRUMENT_OOMPAH]: oompah,
   [SOUND.INSTRUMENT_COMP]: comp,
+  // the kiosk's roller shutter, at its hatch (kiosk-shutter.ts)
+  [SOUND.KIOSK_SHUTTER_DOWN]: kioskShutterDown,
+  [SOUND.KIOSK_SHUTTER_UP]: kioskShutterUp,
+  // round the kiosk's back on her night side (kiosk-back.ts)
+  [SOUND.KIOSK_KNOCK]: kioskKnock,
+  [SOUND.KIOSK_HATCH_UP]: kioskHatchUp,
 } as const satisfies Record<SoundId, Patch>;
 
 /** Each impact's sound. */

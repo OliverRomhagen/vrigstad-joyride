@@ -46,11 +46,13 @@ function actions(
     owner?: boolean;
     dog?: boolean;
     range?: boolean;
+    back?: { canKnock: boolean; canTalk: boolean; answering?: boolean }; // standing at the kiosk's back hatch
     kr?: number;
   } = {},
 ) {
   const calls: string[] = [],
-    screens: string[] = [];
+    screens: string[] = [],
+    settled = { n: 0 };
   const game = { ...newGameState(), started: true },
     view = newViewState(0, 0);
   const player = { x: 0, z: 0, y: 1, vy: 2, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0 },
@@ -104,6 +106,16 @@ function actions(
     nearOwner: () => !!o.owner,
     talkToOwner: () => void calls.push('owner'),
     nearDog: () => !!o.dog,
+    kioskBack: o.back
+      ? {
+          answering: false,
+          ...o.back,
+          knock: () => {
+            if (o.back?.canKnock) calls.push('knock');
+            return !!o.back?.canKnock;
+          },
+        }
+      : null,
     petDog: () => void calls.push('dog'),
     nearRange: () => !!o.range,
     offerCar: c => void calls.push('offer ' + c.saleKr),
@@ -125,6 +137,9 @@ function actions(
     },
     sayLater: l => void calls.push('later ' + l),
     pickLine: a => a[0],
+    caught: () => void calls.push('caught'),
+    abandonHeist: () => void calls.push('abandon'),
+    settleMoves: () => void settled.n++,
   };
   const a = new Actions(g);
   a.registerCommands(commands);
@@ -135,6 +150,7 @@ function actions(
     ran,
     calls,
     screens,
+    settled,
     game,
     view,
     player,
@@ -219,6 +235,20 @@ describe('Actions.action', () => {
     t.a.action();
     expect(t.game.inCar).toBe(false);
     expect(t.calls).toEqual(['owner']);
+  });
+
+  it("E at the kiosk's back wall on her night side knocks, and through the open hatch gets her night word", () => {
+    const knock = actions({ cars: [parked()], back: { canKnock: true, canTalk: false } });
+    knock.a.action();
+    expect(knock.calls).toEqual(['knock']);
+    expect(knock.game.inCar).toBe(false);
+    // while she comes, E waits: not into the car parked behind the kiosk
+    const waiting = actions({ cars: [parked()], back: { canKnock: false, canTalk: false, answering: true } });
+    waiting.a.action();
+    expect([waiting.calls, waiting.game.inCar]).toEqual([[], false]);
+    const talk = actions({ back: { canKnock: false, canTalk: true } });
+    talk.a.action();
+    expect(talk.calls).toEqual(['toast ”Nä. Gå hem å lägg dej, natta ä inte för dej.”']);
   });
 
   it('E on foot next to Bulten pets him, before talking to Plåt-Pelle or getting into a car', () => {
@@ -343,6 +373,15 @@ describe('which car lastCar keeps', () => {
     t.game.inCar = true;
     t.a.respawn();
     expect(t.game.lastCar).toBeNull();
+  });
+
+  it('a respawn and getting into a car settle a lab move under way in the air (#1527)', () => {
+    const t = actions({ cars: [parked()] });
+    t.a.action();
+    expect(t.game.inCar).toBe(true);
+    expect(t.settled.n).toBe(1);
+    t.a.respawn();
+    expect(t.settled.n).toBe(2);
   });
 });
 
@@ -547,7 +586,7 @@ describe('Actions after a chase or a crash', () => {
     t.a.backToTorget();
     expect([t.player.x, t.player.z]).toEqual([HOME.x, HOME.z]);
     expect(t.wallet.kr).toBe(500);
-    expect(t.calls).toEqual([]);
+    expect(t.calls).toEqual(['abandon']); // a night heist ends: R is no way out with the loot either
   });
 
   it('R with stars is Gripen!, so it is no escape from the police', () => {
@@ -555,18 +594,18 @@ describe('Actions after a chase or a crash', () => {
     t.a.backToTorget();
     expect(t.wanted.stars).toBe(0);
     expect(t.wallet.kr).toBe(500 - 2 * FINE_PER_STAR_KR);
-    expect(t.calls).toEqual(['clear', 'title card Gripen!']);
+    expect(t.calls).toEqual(['clear', 'caught', 'title card Gripen!']); // a night heist ends too
   });
 
   it('a knock-out with stars is Gripen!, without them Däckad! and a line after', () => {
     const chased = actions({ stars: 2 });
     chased.a.knockedOut();
     expect(chased.wanted.stars).toBe(0);
-    expect(chased.calls).toEqual(['clear', 'title card Gripen!']);
+    expect(chased.calls).toEqual(['clear', 'caught', 'title card Gripen!']);
 
     const t = actions();
     t.a.knockedOut();
-    expect(t.calls).toEqual(['title card Däckad!', 'later ”Va hände? Ja minns ingenting.”']);
+    expect(t.calls).toEqual(['abandon', 'title card Däckad!', 'later ”Va hände? Ja minns ingenting.”']);
     expect(t.health.hp).toBe(HP_MAX);
     expect(t.screens.at(-1)).toBe('Knocked out. You come to at Torget.');
   });
