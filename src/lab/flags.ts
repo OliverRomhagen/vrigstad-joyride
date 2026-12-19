@@ -56,6 +56,11 @@ export const LAB_EXPERIMENTS = [
     name: 'EPA-lillebror: a burst of super speed, a run up walls, and an afterimage the police chase',
     cost: 'No download; his own body in place of the box person, one instanced mesh for his neon prints, a ring, a see-through copy of him for the afterimage (its shader built at the first burst), and a small meter in the HUD',
   },
+  {
+    id: 'powers',
+    name: "Powers as items: Conny's rocket, lillebror's sneakers and Kaparen's cloaking bracelet, with ?wear=raketen:3,dojorna:1",
+    cost: "No download; the characters' effects and meters together, on the box person, and a Cloak button on a touch screen",
+  },
 ] as const satisfies readonly LabExperiment[];
 
 export type LabId = (typeof LAB_EXPERIMENTS)[number]['id'];

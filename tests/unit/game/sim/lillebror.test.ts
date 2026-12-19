@@ -62,6 +62,28 @@ describe("EPA-lillebror's sneakers (#1538)", () => {
     }
   });
 
+  it('takes a Jump press during a burst on the ground, and leaves one in the air for another power', () => {
+    const s = newLillebror();
+    paceLillebror(s, DT, running(true));
+    const onGround = running(true),
+      inAir = { ...running(true), standing: false };
+    paceLillebror(s, DT, onGround);
+    paceLillebror(s, DT, inAir);
+    expect(s.burstS).toBeGreaterThan(0);
+    expect(onGround.jump).toBe(false);
+    expect(inAir.jump).toBe(true);
+  });
+
+  it('lets a second Jump in a burst hop at a run’s pace, with a rocket on his back to take off with', () => {
+    const s = newLillebror();
+    paceLillebror(s, DT, running(true), true);
+    const again = running(true);
+    // the hop ends the burst: at its pace he'd fly through a car's body
+    expect(paceLillebror(s, DT, again, true)).toBe(1);
+    expect(again.jump).toBe(true); // left for the hop
+    expect(s.bursts).toBe(1);
+  });
+
   it('carries him about 19 m in a burst, three times his run', () => {
     const s = newLillebror(),
       p: PlayerState = { x: 0, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0 };
