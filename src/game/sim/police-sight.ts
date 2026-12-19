@@ -133,8 +133,7 @@ export function stepPoliceEyes(
   clearLine?: ClearLine,
 ): void {
   // the beam lights you only where nothing lights you more
-  const beam =
-      playerLight < HEADLIGHT_LIGHT && dark >= HEADLIGHTS_DARK && inHeadlights(car, player.x, player.z),
+  const beam = playerLight < HEADLIGHT_LIGHT && dark >= HEADLIGHTS_DARK && inHeadlights(car, player.x, player.z),
     light = beam ? HEADLIGHT_LIGHT : playerLight;
   eyes.noticed = sees(car, POLICE, player, light, clearLine);
   if (eyes.noticed) {
