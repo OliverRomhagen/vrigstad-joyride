@@ -166,6 +166,40 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('puts a rocket and sneakers on the box person with ?lab=powers, and a run bursts', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    await page.goto('/play/?lab=powers&wear=raketen:3,dojorna:1');
+    await expectWebGL(page);
+    await page.locator('#go').click();
+    // both labs load (a failed import only warns): Conny's rocket and lillebror's sneakers, on one body
+    await expect.poll(async () => (await state(page)).lillebror, { timeout: 60000 }).not.toBeNull();
+    await expect.poll(async () => (await state(page)).conny, { timeout: 60000 }).not.toBeNull();
+    expect((await state(page)).worn).toEqual({ raketen: 3, dojorna: 1, armbandet: 0 });
+    // running, Jump bursts instead of hopping: the sneakers take the press before the rocket sees it
+    const from = await state(page);
+    await keysNow(page, [
+      ['keydown', 'ShiftLeft'],
+      ['keydown', 'KeyW'],
+    ]);
+    // a step has run with the keys held, so the next one sees a run to burst from
+    await expect
+      .poll(async () => {
+        const s = await state(page);
+        return Math.hypot(s.x - from.x, s.z - from.z);
+      })
+      .toBeGreaterThan(0.1);
+    await keysNow(page, [['keydown', 'Space']]);
+    await expect.poll(async () => (await state(page)).lillebror.bursts).toBe(1);
+    await keysNow(page, [
+      ['keyup', 'Space'],
+      ['keyup', 'KeyW'],
+      ['keyup', 'ShiftLeft'],
+    ]);
+    expect((await state(page)).conny.boosts).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
   test('starts you on the roof of the house by Torget with ?at= (#1526)', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
     await page.goto('/play/?at=-20.6,52.5,0.6,0.5');

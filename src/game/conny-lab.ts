@@ -7,6 +7,7 @@ import { MoveMeter } from './move-meter';
 import { type FootInput, type FootMoves, HOP, type HopStep, type PlayerState } from './player';
 import { type ConnyFx, WAVE_GAS } from './render/conny-fx';
 import { CONNY, canSlam, newConny, type Slam, settleConny, stepConny } from './sim/conny';
+import { Move } from './sim/items';
 
 const SLAM_SHAKE = 10; // as a light knock in a car: about 0.15 m
 const PEOPLE_LOOK_M = 12, // people this near a slam stop and look at him
@@ -37,6 +38,8 @@ export interface ConnyLabDeps {
   scareCat(o: Point): void;
   /** jolts the camera as a crash of this much car damage would; nothing with less motion asked for */
   shake(dmg: number): void;
+  /** whether the rocket's tier gives `move` (?lab=powers); without it, the top tier: every move (sim/items.ts) */
+  has?(move: Move): boolean;
 }
 
 /** Conny's moves, as the page sees them. */
@@ -49,6 +52,16 @@ export class ConnyLab {
   private readonly meter: MoveMeter;
   private drawnS = -1;
   private readonly was = { x: 0, z: 0 };
+  /** this step's input, as the moves he has see it: Jump in the air does nothing without the boost, held without the hover */
+  private readonly seen: FootInput = {
+    jump: false,
+    jumpHeld: false,
+    run: false,
+    push: 0,
+    standing: true,
+    wading: false,
+    way: null,
+  };
 
   constructor(private readonly g: ConnyLabDeps) {
     this.meter = new MoveMeter(g.doc, g.hearts, 'Gas', WAVE_GAS); // the waves' brighter gas: 3:1 on the meter's plate
@@ -63,7 +76,10 @@ export class ConnyLab {
     if (Math.hypot(p.x - this.was.x, p.z - this.was.z) > MOVED_M) settleConny(this.state);
     this.was.x = p.x;
     this.was.z = p.z;
-    const slam = stepConny(this.state, p, dt, input, this.how, this.landed);
+    const seen = Object.assign(this.seen, input);
+    if (!input.standing && !this.has(Move.BOOST)) seen.jump = false; // on his floor, a press is still his take-off
+    if (!this.has(Move.HOVER)) seen.jumpHeld = false;
+    const slam = stepConny(this.state, p, dt, seen, this.how, this.landed);
     if (slam) this.landedSlam(slam, p);
     if (this.state.boosts !== this.boostsDrawn) {
       this.boostsDrawn = this.state.boosts;
@@ -77,7 +93,7 @@ export class ConnyLab {
 
   /** E or the Use button: in the air, a slam instead of what E does. True when it took the press. */
   slam = () => {
-    if (this.g.busy) return false;
+    if (this.g.busy || !this.has(Move.SLAM)) return false;
     if (this.state.slamming) return true; // mid-slam, E is his: no getting into a car on the way down
     if (!canSlam(this.state, this.g.player)) return false;
     this.state.slamQ = true;
@@ -95,6 +111,15 @@ export class ConnyLab {
     // in a car his moves aren't stepped, so the meter would stand still under the hearts the whole drive: it hides
     // while he's in a car or a house, where his moves are no use
     this.meter.show(this.state.gas, this.g.busy);
+  }
+
+  /** His pull down (m/s²), outside a hover or a slam: what the sneakers' wall run works out a rise against. */
+  get gravityMs2() {
+    return CONNY.GRAVITY_MS2;
+  }
+
+  private has(move: Move) {
+    return this.g.has?.(move) ?? true;
   }
 
   /** For the test hook: the meter, what he's doing and how many boosts and slams. */
