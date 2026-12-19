@@ -5,7 +5,7 @@ import { CarMode } from '#game/cars';
 import { AmmoId, type AmmoRule } from './ammo';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './car-body';
 import { SurfaceKind } from './physics-world';
-import { Landing, shotOf } from './splat';
+import { Landing, type SplatDef, shotOf } from './splat';
 
 /** The weapons, by the id the lab's `weapon` command and the test hook use. */
 export const WeaponId = {
@@ -52,6 +52,17 @@ export interface Weapon extends AmmoRule {
   suppressed?: true; // a shot leaves no puff at the muzzle, and no streak: nobody sees where it came from
   hook?: true; // it fires a hook on a line, which reels you to where it catches (sim/hook.ts), not a paintball
 }
+
+// the moose rifle's splat, shared with Kaparen's Tysta Tora, which was made from one
+const ALGSTUDSARE_SPLAT: SplatDef = {
+  radiusM: 1.026, // the 200 N·s it was tuned to
+  blots: 1,
+  fanRad: 0,
+  speedMs: 912,
+  beatS: 1.4,
+  burst: 1,
+  landing: Landing.BLOT,
+};
 
 /**
  * The pistol ladder from #17, a scatter gun, the village-built bazooka, a minigun, a legendary, a pistol that fires as
@@ -237,15 +248,7 @@ export const WEAPONS = [
   {
     id: WeaponId.ALGSTUDSARE,
     name: 'Älgstudsare',
-    ...shotOf({
-      radiusM: 1.026, // the 200 N·s it was tuned to
-      blots: 1,
-      fanRad: 0,
-      speedMs: 912,
-      beatS: 1.4,
-      burst: 1,
-      landing: Landing.BLOT,
-    }),
+    ...shotOf(ALGSTUDSARE_SPLAT),
     auto: false,
     blastM: 0,
     bounces: 0,
@@ -260,24 +263,16 @@ export const WEAPONS = [
   {
     id: WeaponId.TYSTA_TORA,
     name: 'Tysta Tora',
-    speedMs: 912,
-    coolS: 1.8,
+    // the same splat, so it hits as the Älgstudsare does even when that is retuned; its bolt is slower to work
+    ...shotOf({ ...ALGSTUDSARE_SPLAT, beatS: 1.8 }),
+    streakM: 0, // suppressed: no streak gives away where the shot came from
     auto: false,
-    pellets: 1,
-    burst: 1,
-    spreadRad: 0,
-    shotMassKg: 0.2192,
-    damage: 10,
-    splatM: 0.5,
     blastM: 0,
     bounces: 0,
     thrown: false,
     fuseS: 0,
-    shotM: 0.04,
-    streakM: 0,
     scope: 12,
     scatterNearM: 0,
-    scatterInto: 0,
     ammo: null,
     suppressed: true,
   },
