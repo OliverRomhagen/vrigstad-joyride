@@ -497,6 +497,11 @@ export class GameLoop {
       alpha = this.clock.alpha,
       at = this.at,
       focus = this.focus;
+    // decided before this frame's hits, so the frame that lands one still draws it and the hold starts after: the picture
+    // holds on the impact. Half a frame of slack, as dt jitters around a frame and 2/60 - dt - dt is often a hair over 0,
+    // which would hold a frame longer; a paused frame (dt 0) always draws, for the menu
+    const holding = dt > 0 && this.holdS > dt / 2;
+    if (!holding) this.holdS = 0;
     for (const c of cars) if (this.smoothing.between(c, alpha, at) || this.carsToPlace.has(c)) g.drawCarAt(c, at); // between writes at either way
     this.carsToPlace.clear();
     this.lap(PerfSection.CAR_MESHES);
@@ -586,8 +591,8 @@ export class GameLoop {
     }
     g.drawMini(T);
     this.lap(PerfSection.HUD);
-    // the canvas keeps the last picture until the next draw; a paused frame (dt 0) always draws, for the menu
-    if (this.holdS > 0 && dt > 0) this.holdS -= dt;
+    // the canvas keeps the last picture until the next draw
+    if (holding) this.holdS -= dt;
     else this.draw();
     this.lap(PerfSection.RENDER);
   }
