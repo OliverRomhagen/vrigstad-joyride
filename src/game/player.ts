@@ -325,7 +325,8 @@ const _edge: RoofEdge = { x: 0, z: 0, nx: 0, nz: 0, y: 0, d: 0 };
  * How high the roof you stand on, or pull yourself up onto, is above the ground (m); 0 with none, so `p.floor` takes the
  * higher of it and a car's top. Over a roof up to ROOF_STEP_M above your feet, it's your floor: `standing` (whether you
  * stood on your floor at the start of the step, before standOn) walks you up and down its pitch with it, within
- * ROOF_STEP_M either way, and in the air hop() pulls you up onto it, as when you jump forward up a pitch. A roof further
+ * ROOF_STEP_M either way, and in the air a pitch rising into you puts you on it at once, keeping a rise and landing a
+ * fall, as when you jump forward up a pitch. A roof further
  * below you, as when you walk off a high roof onto a lower neighbour's, is a floor you fall onto. In the air beside a wall
  * whose roof's edge is above your feet and within reach, you pull yourself up by it, unless `mayClimb` is false: loop.ts
  * makes it false from leaving a roof until you land, so you don't catch the edge you left by, nor any other edge on the

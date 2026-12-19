@@ -1091,7 +1091,7 @@ if (hasPower(Move.BOOST)) Promise.all([import('./conny-lab'), import('./render/c
 // the rules in sim/lillebror.ts). With ?lab=conny too, Conny plays and lillebror's lab doesn't load; ?lab=powers can give both
 let lillebror: LillebrorLab | null = null;
 if (hasPower(Move.BURST)) Promise.all([import('./lillebror-lab'), import('./render/sneaker-tracks').then(async t => ({ ...t, ...(await import('./render/afterimage')) }))]).then(([m, fx]) => {
-  lillebror = new m.LillebrorLab({ get busy() { return game.inCar || !!places.inside; }, doc: document, hearts: $('hp'), tracks: new fx.SneakerTracks({ scene, calmMotion }), groundAt, roofs: roofsOnFoot, get riding() { return game.inCar && !!game.pcar?.T.twoWheel; }, size: k => { if (lillebrorBody) player.mesh.scale.setScalar(k); }, afterimage: new fx.Afterimage({ scene, source: player.mesh }), fool: (at, s) => wanted.fool(at, s), has: hasPower, hopsInBurst: hasPower(Move.BOOST), gravityMs2: () => conny?.gravityMs2 ?? HOP.gravityMs2 });
+  lillebror = new m.LillebrorLab({ get busy() { return game.inCar || !!places.inside; }, doc: document, hearts: $('hp'), tracks: new fx.SneakerTracks({ scene, calmMotion }), groundAt, roofs: roofsOnFoot, get riding() { return game.inCar && !!game.pcar?.T.twoWheel; }, size: k => { if (lillebrorBody) player.mesh.scale.setScalar(k); }, afterimage: new fx.Afterimage({ scene, source: player.mesh, calmMotion }), fool: (at, s) => wanted.fool(at, s), has: hasPower, hopsInBurst: hasPower(Move.BOOST), gravityMs2: () => conny?.gravityMs2 ?? HOP.gravityMs2 });
   loop.addFrameUpdate(() => lillebror?.draw(loop.drawnS));
   joinPowers();
 }).catch(err => console.warn('Lab: lillebror failed', err));

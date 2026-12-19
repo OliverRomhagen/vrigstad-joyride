@@ -7,7 +7,8 @@ import * as THREE from 'three';
 import { col } from '#world/three-legacy';
 
 const GAS = '#7d8a2e'; // Conny's gas: an olive the raggare draft gives his fart
-const WAVE_GAS = '#9cb43c'; // a little brighter than the puffs, so the waves read on grass
+/** A little brighter than the puffs, so the waves read on grass, and the gas meter's fill (conny-lab.ts) 3:1 on its plate. */
+export const WAVE_GAS = '#9cb43c';
 const STAR = '#ffd84a';
 const PUFFS_MAX = 6, // boosts close together share the pool: the oldest puff goes first
   PUFF_S = 0.6, // how long a puff lasts (s)
@@ -90,7 +91,14 @@ export class ConnyFx {
       this.puffs.push({ mesh, leftS: 0 });
     }
     const word = new THREE.Sprite(
-      new THREE.SpriteMaterial({ map: wordTexture('PRUTT'), transparent: true, depthWrite: false }),
+      // out of the tone mapping and the fog, as the stars are
+      new THREE.SpriteMaterial({
+        map: wordTexture('PRUTT'),
+        transparent: true,
+        depthWrite: false,
+        fog: false,
+        toneMapped: false,
+      }),
     );
     word.scale.set(WORD_W_M, WORD_H_M, 1);
     word.visible = false;
@@ -100,7 +108,9 @@ export class ConnyFx {
     g.scene.add(this.ring);
     const waveGeo = ringGeo(0.86);
     for (let i = 0; i < WAVES; i++) {
-      const mesh = flatRing(waveGeo, WAVE_GAS, WAVE_OPACITY);
+      // drawn over the ground, as the aim ring is: a flat disc at the landing's height sinks into a road's ribbon, which
+      // stands 0.25 m proud, and its uphill half into a slope (24 cm on a 5 % one at its widest)
+      const mesh = flatRing(waveGeo, WAVE_GAS, WAVE_OPACITY, true);
       g.scene.add(mesh);
       this.waves.push({ mesh, leftS: 0, r: 0, delayS: 0 });
     }
