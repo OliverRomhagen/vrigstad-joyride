@@ -109,6 +109,7 @@ import { EngineSound } from './audio/engine-sound';
 import { AmbienceSound } from './audio/ambience-sound';
 import { StepSound } from './audio/step-sound';
 import { ImpactSound } from './audio/impact-sound';
+import { gunTakeNamed } from './sim/sounds/weapons';
 import { PlaceSetting } from './audio/place';
 import { SoundPlayer } from './audio/player';
 import { TyreSound } from './audio/tyre-sound';
@@ -1057,7 +1058,7 @@ if (document.readyState === 'complete') startRapier(); else addEventListener('lo
 let pickadoll: Pickadoll | null = null;
 if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/shot-fx'), import('./audio/weapon-sound')]).then(([m, fx, ws]) => {
   pickadoll = new m.Pickadoll({ input, commands, canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, firstPerson, get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
-    fx: new fx.ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null, sounds: new ws.WeaponSound(sounds) });
+    fx: new fx.ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null, sounds: new ws.WeaponSound(sounds, gunTakeNamed(new URLSearchParams(location.search).get('gun-sound'))) });
 }).catch(err => console.warn('Lab: pickadoll failed', err));
 // the WebGPU renderer: the sky's and the water's TSL ports in, and what can't be drawn yet out, before the first frame
 if (gpu) try { const hidden = gpu.port(scene, skyDome, waterLook.materials, sunStreaks, streetLights, [litWindows, windowSpill]); console.info(`WebGPU renderer draws on ${gpu.backend}${gpu.softwareGpu ? ' in software' : ''}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); } catch (err) { console.warn('WebGPU renderer could not port the scene', err); }

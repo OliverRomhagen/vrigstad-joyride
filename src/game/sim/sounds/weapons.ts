@@ -20,6 +20,7 @@ import {
   CURVE,
   type Curve,
   FILTER,
+  type FilterType,
   GAME_INPUT,
   KIND,
   KNOB,
@@ -65,8 +66,50 @@ export const WEAPON_SOUND = {
   SPIKES: 'spikes',
   HIT_MARK: 'hit-mark',
   HIT_MARK_HEAD: 'hit-mark-head',
+  // take 2, real: a starter pistol in a barn
+  BANG_ARTPUFFRA: 'bang-artpuffra',
+  BANG_PICKADOLL: 'bang-pickadoll',
+  BANG_KPISTEN: 'bang-kpisten',
+  BANG_HAGELBOSSA: 'bang-hagelbossa',
+  BANG_GULDARTPUFFRA: 'bang-guldartpuffra',
+  BANG_KNALLEN: 'bang-knallen',
+  BANG_LUFTGEVAR: 'bang-luftgevar',
+  BANG_ALGSTUDSARE: 'bang-algstudsare',
+  MINIGUN_REAL: 'minigun-real',
+  BURST_GEGGA_REAL: 'burst-gegga-real',
+  BURST_DANS_REAL: 'burst-dans-real',
+  // take 3, whoof: air let out
+  WHOOF_ARTPUFFRA: 'whoof-artpuffra',
+  WHOOF_PICKADOLL: 'whoof-pickadoll',
+  WHOOF_KPISTEN: 'whoof-kpisten',
+  WHOOF_HAGELBOSSA: 'whoof-hagelbossa',
+  WHOOF_GULDARTPUFFRA: 'whoof-guldartpuffra',
+  WHOOF_KNALLEN: 'whoof-knallen',
+  WHOOF_LUFTGEVAR: 'whoof-luftgevar',
+  WHOOF_ALGSTUDSARE: 'whoof-algstudsare',
+  MINIGUN_WHOOF: 'minigun-whoof',
+  BURST_GEGGA_WHOOF: 'burst-gegga-whoof',
+  BURST_DANS_WHOOF: 'burst-dans-whoof',
+  // takes 2 and 3 share their paint landing: a wet slap, no tone
+  SLAP_GEGGA: 'slap-gegga',
+  SLAP_DANS: 'slap-dans',
 } as const;
 export type WeaponSoundId = (typeof WEAPON_SOUND)[keyof typeof WEAPON_SOUND];
+
+/**
+ * The drafts of the guns' sound, kept side by side to compare by ear (#512): `gun-sound <take>` in the lab, or
+ * `?gun-sound=` at Start. Each changes how a gun fires, how paint lands and the minigun's rattle; throws, hard hits and
+ * hit marks are the same in all. The one that wins stays, and the others go.
+ */
+export const GunTake = { CORK: 'cork', REAL: 'real', WHOOF: 'whoof' } as const;
+export type GunTake = (typeof GunTake)[keyof typeof GunTake];
+export const GUN_TAKES: readonly { id: GunTake; about: string }[] = [
+  { id: GunTake.CORK, about: 'take 1: cork pops and bloopy splats' },
+  { id: GunTake.REAL, about: 'take 2: a crack, a blast and the room, as real guns' },
+  { id: GunTake.WHOOF, about: 'take 3: air let out, a low puff and a hiss' },
+];
+/** The take a link names, or the first for none or one it doesn't know. */
+export const gunTakeNamed = (name: string | null): GunTake => GUN_TAKES.find(t => t.id === name)?.id ?? GunTake.CORK;
 
 // ---------- the two numbers every weapon sound follows ----------
 
@@ -87,6 +130,26 @@ export const speedOf = (speedMs: number) => clamp01(Math.log2(speedMs / SLOW_MS)
 export const landWeight = (pushNs: number) => weightOf(pushNs);
 
 // ---------- building a patch, a layer at a time ----------
+
+/** One layer of filtered noise (Builder.noiseLayer). */
+interface NoiseLayer {
+  colour: NoiseColour;
+  filter: FilterType;
+  hz: number;
+  q?: number;
+  /** an envelope added to the cutoff: it opens `hz` higher and closes back */
+  sweep?: { hz: number; attackS: number; releaseS: number };
+  drive?: number;
+  comb?: { timeS: number; feedback: number; mix: number };
+  /** square gates in a row (Hz): a sound broken into grains */
+  gates?: readonly number[];
+  env: { delayS?: number; attackS: number; holdS?: number; releaseS: number };
+  depth: number;
+  /** how hard it landed opens it this far at least (GAME_INPUT.IMPACT); without, always `depth` */
+  hard?: { from: number };
+  /** an echo after its level: a room, the forest's edge */
+  echo?: { timeS: number; feedback: number; mix: number };
+}
 
 class Builder {
   readonly modules: Record<string, Module> = {};
@@ -162,6 +225,41 @@ class Builder {
     this.add(`${name}-lfo`, { kind: KIND.LFO, wave: WAVE.SQUARE, rateHz, depth: 0.5 });
     this.wire(source, name);
     this.wire(`${name}-lfo`, name, KNOB.GAIN);
+    return name;
+  }
+
+  /**
+   * A layer of filtered noise, the takes 2 and 3 are made of: through its filter (swept by an envelope when `sweep`),
+   * a shaper, a comb, gates, then its level, and an echo after the level, so the echo outlasts it.
+   */
+  noiseLayer(name: string, l: NoiseLayer, to: string) {
+    let last = this.band(`${name}-band`, l.colour, l.filter, l.hz, l.q);
+    if (l.sweep) {
+      this.add(`${name}-sweep`, {
+        kind: KIND.ENVELOPE,
+        attackS: l.sweep.attackS,
+        releaseS: l.sweep.releaseS,
+        depth: l.sweep.hz,
+      });
+      this.wire(`${name}-sweep`, last, KNOB.CUTOFF_HZ);
+    }
+    if (l.drive) last = this.chain(`${name}-grit`, { kind: KIND.SHAPER, drive: l.drive }, last);
+    if (l.comb) last = this.chain(`${name}-comb`, { kind: KIND.DELAY, ...l.comb }, last);
+    (l.gates ?? []).forEach((hz, k) => {
+      last = this.gate(`${name}-gate-${k}`, last, hz);
+    });
+    let level = to;
+    if (l.echo) {
+      level = this.add(`${name}-echo`, { kind: KIND.DELAY, ...l.echo });
+      this.wire(level, to);
+    }
+    this.layer(name, last, l.env, l.depth, level, l.hard);
+  }
+
+  /** a module after `from`, returned for the next */
+  chain(name: string, mod: Module, from: string) {
+    this.add(name, mod);
+    this.wire(from, name);
     return name;
   }
 
@@ -286,7 +384,23 @@ function swoosh(fromHz: number, toHz: number, sweepS: number): Patch {
 
 // One loop, never a voice a shot: the grind of the barrels as they turn, a rattle gated at the rate it fires (its
 // shots), a crack on the same gate, and a sizzle as it heats, near silent until it is nearly hot
-function minigunLoop(): Patch {
+/** What the minigun's rattle is made of, by take: the shots its gate lets through. */
+const RATTLE_SOURCES: Record<GunTake, readonly { filter: FilterType; hz: number; q?: number; level: number }[]> = {
+  // a card in the spokes
+  [GunTake.CORK]: [{ filter: FILTER.BANDPASS, hz: 1100, q: 1, level: 1 }],
+  // a stream of shots: a crack and a body
+  [GunTake.REAL]: [
+    { filter: FILTER.HIGHPASS, hz: 3000, level: 0.5 },
+    { filter: FILTER.LOWPASS, hz: 1200, level: 0.8 },
+  ],
+  // puffs: low air and the valve
+  [GunTake.WHOOF]: [
+    { filter: FILTER.LOWPASS, hz: 600, level: 1 },
+    { filter: FILTER.HIGHPASS, hz: 1800, level: 0.35 },
+  ],
+};
+
+function minigunLoop(take: GunTake): Patch {
   const b = new Builder();
   const out = b.add('motor', { kind: KIND.GAIN, gain: 0 });
   b.add('motor-amp', { kind: KIND.ENVELOPE, attackS: 0.05, releaseS: 0.2, depth: 1 });
@@ -304,18 +418,30 @@ function minigunLoop(): Patch {
   spin('grind-level', 'grind', KNOB.GAIN, 0.1, 0.7);
   b.wire('grind', out);
   // the rattle: the shots, one opening of the gate a shot, 8.3 a second standing to 33 at full speed
-  b.band('rattle-band', NOISE.PINK, FILTER.BANDPASS, 1100, 1);
-  b.gate('rattle-gate', 'rattle-band', 8.3);
+  const source = b.add('rattle-source', { kind: KIND.GAIN, gain: 1 });
+  RATTLE_SOURCES[take].forEach((r, k) => {
+    b.band(`rattle-band-${k}`, NOISE.PINK, r.filter, r.hz, r.q);
+    b.chain(`rattle-level-${k}`, { kind: KIND.GAIN, gain: r.level }, `rattle-band-${k}`);
+    b.wire(`rattle-level-${k}`, source);
+  });
+  let gated = b.gate('rattle-gate', source, 8.3);
   spin('rattle-rate', 'rattle-gate-lfo', KNOB.RATE_HZ, 8.3, 33);
-  b.band('rattle-crack-band', NOISE.PINK, FILTER.HIGHPASS, 3500);
-  b.add('rattle-crack', { kind: KIND.GAIN, gain: 0.5 });
-  b.wire('rattle-crack-band', 'rattle-crack');
-  b.wire('rattle-gate-lfo', 'rattle-crack', KNOB.GAIN);
+  if (take !== GunTake.CORK) {
+    // a second gate at twice the rate narrows each opening to a quarter: "chk", not a buzz at full speed
+    gated = b.gate('rattle-pulse', gated, 16.6);
+    spin('rattle-pulse-rate', 'rattle-pulse-lfo', KNOB.RATE_HZ, 16.6, 66);
+  }
   b.add('rattle', { kind: KIND.GAIN, gain: 0 });
-  b.wire('rattle-gate', 'rattle');
-  b.add('rattle-crack-level', { kind: KIND.GAIN, gain: 0.35 });
-  b.wire('rattle-crack', 'rattle-crack-level');
-  b.wire('rattle-crack-level', 'rattle');
+  b.wire(gated, 'rattle');
+  if (take === GunTake.CORK) {
+    b.band('rattle-crack-band', NOISE.PINK, FILTER.HIGHPASS, 3500);
+    b.add('rattle-crack', { kind: KIND.GAIN, gain: 0.5 });
+    b.wire('rattle-crack-band', 'rattle-crack');
+    b.wire('rattle-gate-lfo', 'rattle-crack', KNOB.GAIN);
+    b.add('rattle-crack-level', { kind: KIND.GAIN, gain: 0.35 });
+    b.wire('rattle-crack', 'rattle-crack-level');
+    b.wire('rattle-crack-level', 'rattle');
+  }
   b.add('trigger', {
     kind: KIND.INPUT,
     input: GAME_INPUT.TRIGGER,
@@ -528,6 +654,318 @@ const HARD: Record<
   },
 };
 
+// ---------- take 2, real: a crack, a blast, the room ----------
+// A starter pistol in a barn, not a war film. No tone anywhere: the bloop of take 1 was its tones and narrow bands.
+// Weight darkens and lengthens the blast and fills the chest; speed brightens and lengthens the crack. The crack never
+// goes over 0.6 of the blast: short, it sounds louder than it measures
+
+/** One gun's sound in takes 2 and 3: its layers, each left out where the gun has none. */
+interface Shot {
+  layers: Record<string, NoiseLayer>;
+  /** many pellets smeared over a few ms, on the whole shot */
+  smear?: { timeS: number; feedback: number; mix: number };
+}
+
+function shotPatch(shot: Shot, mix: Mix): Patch {
+  const b = new Builder();
+  const sum = b.add('sum', { kind: KIND.GAIN, gain: 1 });
+  for (const [name, layer] of Object.entries(shot.layers)) b.noiseLayer(name, layer, sum);
+  for (const name of Object.keys(shot.layers)) b.vary(`${name}-band`, KNOB.CUTOFF_HZ, 0.08);
+  b.wire(shot.smear ? b.chain('smear', { kind: KIND.DELAY, ...shot.smear }, sum) : sum, OUT);
+  return b.patch(false, mix);
+}
+
+/** A gun's real take from its weight and speed alone. */
+function bangOf(w: Pick<Weapon, 'shotMassKg' | 'speedMs' | 'pellets'>): Shot {
+  const weight = weightOf(knockbackOf(w)),
+    speed = speedOf(w.speedMs),
+    many = w.pellets > 1;
+  return {
+    layers: {
+      crack: {
+        colour: NOISE.PINK,
+        filter: FILTER.HIGHPASS,
+        hz: 2500 + 1500 * speed,
+        env: { attackS: 0.001, holdS: 0.002, releaseS: 0.006 + 0.01 * speed },
+        depth: 0.25 + 0.35 * speed,
+      },
+      blast: {
+        colour: NOISE.PINK,
+        filter: FILTER.LOWPASS,
+        hz: 1600 - 800 * weight,
+        sweep: { hz: 2500, attackS: 0.001, releaseS: 0.03 },
+        drive: 0.2 + 0.3 * weight,
+        env: { attackS: 0.001, holdS: 0.004, releaseS: 0.05 + 0.15 * weight + (many ? 0.04 : 0) },
+        depth: 0.9,
+        echo: { timeS: 0.09, feedback: 0.15, mix: 0.08 + 0.12 * weight },
+      },
+      chest: {
+        colour: NOISE.PINK,
+        filter: FILTER.BANDPASS,
+        hz: 230,
+        q: 1.1,
+        env: { attackS: 0.001, releaseS: 0.04 + 0.08 * weight },
+        depth: 0.2 + 0.8 * weight,
+      },
+    },
+    smear: many ? { timeS: 0.007, feedback: 0.3, mix: 0.35 } : undefined,
+  };
+}
+
+// ---------- take 3, whoof: air let out ----------
+// A low puff of air that opens up and closes, a valve's snap so it isn't muffled, and a hiss after, which is what
+// tells it from the turbo's whoff (turbo.ts: pink at 1200 Hz): the puff stays at 600 Hz and under. Weight makes it lower
+// and longer; speed opens it brighter and sharpens the valve and the hiss
+
+/** A gun's whoof take from its weight and speed alone. */
+function whoofOf(w: Pick<Weapon, 'shotMassKg' | 'speedMs' | 'pellets'>): Shot {
+  const weight = weightOf(knockbackOf(w)),
+    speed = speedOf(w.speedMs),
+    many = w.pellets > 1;
+  return {
+    layers: {
+      whoof: {
+        colour: NOISE.PINK,
+        filter: FILTER.LOWPASS,
+        hz: 450 * 0.7 ** weight + 300 * speed,
+        sweep: { hz: 900 + 600 * speed, attackS: 0.003, releaseS: 0.04 },
+        env: { attackS: 0.004, holdS: 0.01, releaseS: 0.08 + 0.14 * weight + (many ? 0.05 : 0) },
+        depth: 1,
+      },
+      chest: {
+        colour: NOISE.PINK,
+        filter: FILTER.BANDPASS,
+        hz: 250,
+        q: 1.1,
+        env: { attackS: 0.002, releaseS: 0.05 + 0.08 * weight },
+        depth: 0.3 + 0.7 * weight,
+      },
+      valve: {
+        colour: NOISE.PINK,
+        filter: FILTER.HIGHPASS,
+        hz: 1800,
+        env: { attackS: 0.001, releaseS: 0.003 },
+        depth: 0.25 + 0.35 * speed,
+      },
+      hiss: {
+        colour: NOISE.WHITE,
+        filter: FILTER.BANDPASS,
+        hz: 4500,
+        q: 0.8,
+        env: { delayS: 0.01, attackS: 0.01, releaseS: 0.12 },
+        depth: 0.12 + 0.18 * speed,
+      },
+    },
+    smear: many ? { timeS: 0.009, feedback: 0.3, mix: 0.3 } : undefined,
+  };
+}
+
+/** The same shot with some of its layers changed, added (a whole layer) or left out (null). */
+function touched(shot: Shot, own: Record<string, Partial<NoiseLayer> | null>): Shot {
+  const layers: Record<string, NoiseLayer> = {};
+  for (const [name, layer] of Object.entries(shot.layers))
+    if (own[name] !== null) layers[name] = { ...layer, ...own[name] };
+  for (const [name, layer] of Object.entries(own)) if (layer && !shot.layers[name]) layers[name] = layer as NoiseLayer;
+  return { ...shot, layers };
+}
+
+const at = (shot: Shot, name: string) => shot.layers[name];
+// the pea rattling in a brass tube, and an air rifle's spring
+const BRASS = { timeS: 0.003, feedback: 0.5, mix: 0.25 };
+const SPRING = { timeS: 0.004, feedback: 0.45, mix: 0.3 };
+
+function bangs(): Record<string, Patch> {
+  const of = (id: WeaponId) => bangOf(weaponOf(id)),
+    mix = (gainDb: number) => ({ ...POP_MIX, gainDb });
+  // the peas: no blast, a breath of air
+  const pea = (id: WeaponId) =>
+    touched(of(id), {
+      blast: null,
+      chest: null,
+      crack: { depth: 0.15 },
+      breath: {
+        colour: NOISE.PINK,
+        filter: FILTER.BANDPASS,
+        hz: 1300,
+        q: 0.8,
+        env: { attackS: 0.002, releaseS: 0.04 },
+        depth: 0.6,
+      },
+    });
+  const knallen = of(WeaponId.KNALLEN),
+    alg = of(WeaponId.ALGSTUDSARE),
+    hagel = of(WeaponId.HAGELBOSSA);
+  return {
+    [WEAPON_SOUND.BANG_ARTPUFFRA]: shotPatch(pea(WeaponId.ARTPUFFRA), mix(-21)),
+    [WEAPON_SOUND.BANG_GULDARTPUFFRA]: shotPatch(
+      touched(pea(WeaponId.GULDARTPUFFRA), { crack: { depth: 0.15, comb: BRASS } }),
+      mix(-21),
+    ),
+    [WEAPON_SOUND.BANG_PICKADOLL]: shotPatch(of(WeaponId.PICKADOLL), mix(-17)),
+    [WEAPON_SOUND.BANG_KPISTEN]: shotPatch(of(WeaponId.KPISTEN), mix(-18)),
+    // "tchk": the spring, and little blast
+    [WEAPON_SOUND.BANG_LUFTGEVAR]: shotPatch(
+      touched(of(WeaponId.LUFTGEVAR), { crack: { comb: SPRING }, blast: { depth: 0.4 } }),
+      mix(-19),
+    ),
+    [WEAPON_SOUND.BANG_HAGELBOSSA]: shotPatch(
+      touched(hagel, {
+        chest: { depth: at(hagel, 'chest').depth + 0.2 },
+        blast: { env: { ...at(hagel, 'blast').env, releaseS: at(hagel, 'blast').env.releaseS + 0.06 } },
+      }),
+      mix(-14),
+    ),
+    [WEAPON_SOUND.BANG_KNALLEN]: shotPatch(
+      touched(knallen, { blast: { drive: 0.55, echo: { timeS: 0.09, feedback: 0.15, mix: 0.2 } } }),
+      mix(-14),
+    ),
+    // the room is the forest
+    [WEAPON_SOUND.BANG_ALGSTUDSARE]: shotPatch(
+      touched(alg, {
+        blast: {
+          env: { ...at(alg, 'blast').env, releaseS: 0.25 },
+          echo: { timeS: 0.17, feedback: 0.3, mix: 0.25 },
+        },
+      }),
+      mix(-12),
+    ),
+  };
+}
+
+function whoofs(): Record<string, Patch> {
+  const of = (id: WeaponId) => whoofOf(weaponOf(id)),
+    mix = (gainDb: number) => ({ ...POP_MIX, gainDb });
+  // the peas: a "pfft" in place of the puff
+  const pea = (id: WeaponId) =>
+    touched(of(id), {
+      chest: null,
+      whoof: {
+        filter: FILTER.BANDPASS,
+        hz: 1600,
+        q: 0.7,
+        sweep: undefined,
+        env: { attackS: 0.004, holdS: 0.005, releaseS: 0.03 },
+      },
+    });
+  const knallen = of(WeaponId.KNALLEN),
+    alg = of(WeaponId.ALGSTUDSARE);
+  return {
+    [WEAPON_SOUND.WHOOF_ARTPUFFRA]: shotPatch(pea(WeaponId.ARTPUFFRA), mix(-20)),
+    [WEAPON_SOUND.WHOOF_GULDARTPUFFRA]: shotPatch(
+      touched(pea(WeaponId.GULDARTPUFFRA), { valve: { comb: BRASS } }),
+      mix(-20),
+    ),
+    [WEAPON_SOUND.WHOOF_PICKADOLL]: shotPatch(of(WeaponId.PICKADOLL), mix(-16)),
+    [WEAPON_SOUND.WHOOF_KPISTEN]: shotPatch(of(WeaponId.KPISTEN), mix(-17)),
+    [WEAPON_SOUND.WHOOF_LUFTGEVAR]: shotPatch(touched(of(WeaponId.LUFTGEVAR), { valve: { comb: SPRING } }), mix(-18)),
+    [WEAPON_SOUND.WHOOF_HAGELBOSSA]: shotPatch(of(WeaponId.HAGELBOSSA), mix(-13)),
+    // a thump: chest and valve full, the puff a little driven
+    [WEAPON_SOUND.WHOOF_KNALLEN]: shotPatch(
+      touched(knallen, { chest: { depth: 1 }, valve: { depth: 0.6 }, whoof: { drive: 0.3 } }),
+      mix(-13),
+    ),
+    [WEAPON_SOUND.WHOOF_ALGSTUDSARE]: shotPatch(
+      touched(alg, {
+        whoof: { env: { ...at(alg, 'whoof').env, releaseS: 0.3 }, echo: { timeS: 0.17, feedback: 0, mix: 0.15 } },
+      }),
+      mix(-11),
+    ),
+  };
+}
+
+// ---------- takes 2 and 3: paint landing as a wet slap ----------
+// A small fall in a wide band, not a vowel; the paint's mass under it; a squish of grains after. Dans rises in noise,
+// with no tone. A grenade's is a whoof, its chest and the drips falling back; take 2 adds a crack and grit
+
+const SLAP: Record<string, NoiseLayer> = {
+  slap: {
+    colour: NOISE.PINK,
+    filter: FILTER.BANDPASS,
+    hz: 1400,
+    q: 0.8,
+    sweep: { hz: 600, attackS: 0.001, releaseS: 0.025 },
+    env: { attackS: 0.001, holdS: 0.008, releaseS: 0.07 },
+    depth: 1,
+    hard: { from: 0.4 },
+  },
+  mass: {
+    colour: NOISE.PINK,
+    filter: FILTER.BANDPASS,
+    hz: 260,
+    q: 1,
+    env: { attackS: 0.001, releaseS: 0.05 },
+    depth: 0.4,
+    hard: { from: 0.15 },
+  },
+  squish: {
+    colour: NOISE.PINK,
+    filter: FILTER.HIGHPASS,
+    hz: 2500,
+    gates: [37, 53],
+    env: { delayS: 0.01, attackS: 0.002, releaseS: 0.06 },
+    depth: 0.25,
+  },
+};
+const FWIP: NoiseLayer = {
+  colour: NOISE.PINK,
+  filter: FILTER.BANDPASS,
+  hz: 1200,
+  q: 1.2,
+  sweep: { hz: 1200, attackS: 0.06, releaseS: 0.02 },
+  env: { delayS: 0.03, attackS: 0.02, releaseS: 0.04 },
+  depth: 0.25,
+};
+const BURST_WET: Record<string, NoiseLayer> = {
+  whoof: {
+    colour: NOISE.PINK,
+    filter: FILTER.LOWPASS,
+    hz: 350,
+    sweep: { hz: 1200, attackS: 0.002, releaseS: 0.06 },
+    env: { attackS: 0.002, holdS: 0.02, releaseS: 0.3 },
+    depth: 1,
+  },
+  chest: {
+    colour: NOISE.PINK,
+    filter: FILTER.BANDPASS,
+    hz: 220,
+    q: 1,
+    env: { attackS: 0.002, releaseS: 0.2 },
+    depth: 1,
+  },
+  drips: {
+    colour: NOISE.PINK,
+    filter: FILTER.BANDPASS,
+    hz: 2600,
+    q: 3,
+    gates: [6, 11],
+    env: { delayS: 0.15, attackS: 0.01, holdS: 0.05, releaseS: 0.5 },
+    depth: 0.35,
+  },
+};
+const BURST_REAL: Record<string, NoiseLayer> = {
+  ...BURST_WET,
+  whoof: { ...BURST_WET.whoof, drive: 0.3 },
+  crack: {
+    colour: NOISE.PINK,
+    filter: FILTER.HIGHPASS,
+    hz: 3000,
+    env: { attackS: 0.001, releaseS: 0.002 },
+    depth: 0.4,
+  },
+};
+
+function slaps(): Record<string, Patch> {
+  const of = (layers: Record<string, NoiseLayer>, mix: Mix) => shotPatch({ layers }, mix);
+  return {
+    [WEAPON_SOUND.SLAP_GEGGA]: of(SLAP, SPLAT_MIX),
+    [WEAPON_SOUND.SLAP_DANS]: of({ ...SLAP, fwip: FWIP }, SPLAT_MIX),
+    [WEAPON_SOUND.BURST_GEGGA_REAL]: of(BURST_REAL, BURST_MIX),
+    [WEAPON_SOUND.BURST_DANS_REAL]: of({ ...BURST_REAL, fwip: FWIP }, BURST_MIX),
+    [WEAPON_SOUND.BURST_GEGGA_WHOOF]: of(BURST_WET, BURST_MIX),
+    [WEAPON_SOUND.BURST_DANS_WHOOF]: of({ ...BURST_WET, fwip: FWIP }, BURST_MIX),
+  };
+}
+
 // ---------- hit marks ----------
 
 // two pure tones a fifth apart, nothing else; a head adds a third a fourth up, after it: rising, a yes heard alone
@@ -587,7 +1025,12 @@ export function weaponSounds() {
     ...pops(),
     [WEAPON_SOUND.THROW_GRANAT]: swoosh(450, 1300, 0.22),
     [WEAPON_SOUND.THROW_FOTANGLAR]: swoosh(700, 2000, 0.16),
-    [WEAPON_SOUND.MINIGUN]: minigunLoop(),
+    [WEAPON_SOUND.MINIGUN]: minigunLoop(GunTake.CORK),
+    [WEAPON_SOUND.MINIGUN_REAL]: minigunLoop(GunTake.REAL),
+    [WEAPON_SOUND.MINIGUN_WHOOF]: minigunLoop(GunTake.WHOOF),
+    ...bangs(),
+    ...whoofs(),
+    ...slaps(),
     [WEAPON_SOUND.MINIGUN_OVERHEAT]: minigunOverheat(),
     [WEAPON_SOUND.SPLAT_GEGGA]: splat(GEGGA, SPLAT_MIX),
     [WEAPON_SOUND.SPLAT_DANS]: splat({ ...GEGGA, rise: true }, SPLAT_MIX),
@@ -599,19 +1042,54 @@ export function weaponSounds() {
   } as Record<WeaponSoundId, Patch>;
 }
 
-/** Each gun's pop or throw as it fires; null for the minigun, whose shots are its loop's rattle. */
-export const SHOT_SOUND: Readonly<Record<WeaponId, WeaponSoundId | null>> = {
-  [WeaponId.ARTPUFFRA]: WEAPON_SOUND.POP_ARTPUFFRA,
-  [WeaponId.PICKADOLL]: WEAPON_SOUND.POP_PICKADOLL,
-  [WeaponId.KPISTEN]: WEAPON_SOUND.POP_KPISTEN,
-  [WeaponId.HAGELBOSSA]: WEAPON_SOUND.POP_HAGELBOSSA,
+const THROWS = {
   [WeaponId.MINIGUN]: null,
-  [WeaponId.GULDARTPUFFRA]: WEAPON_SOUND.POP_GULDARTPUFFRA,
-  [WeaponId.KNALLEN]: WEAPON_SOUND.POP_KNALLEN,
-  [WeaponId.LUFTGEVAR]: WEAPON_SOUND.POP_LUFTGEVAR,
-  [WeaponId.ALGSTUDSARE]: WEAPON_SOUND.POP_ALGSTUDSARE,
   [WeaponId.GRANAT]: WEAPON_SOUND.THROW_GRANAT,
   [WeaponId.FOTANGLAR]: WEAPON_SOUND.THROW_FOTANGLAR,
+} as const;
+
+/** Each gun's sound as it fires, by take; a throw's whoosh; null for the minigun, whose shots are its loop's rattle. */
+export const SHOT_SOUND: Readonly<Record<GunTake, Readonly<Record<WeaponId, WeaponSoundId | null>>>> = {
+  [GunTake.CORK]: {
+    ...THROWS,
+    [WeaponId.ARTPUFFRA]: WEAPON_SOUND.POP_ARTPUFFRA,
+    [WeaponId.PICKADOLL]: WEAPON_SOUND.POP_PICKADOLL,
+    [WeaponId.KPISTEN]: WEAPON_SOUND.POP_KPISTEN,
+    [WeaponId.HAGELBOSSA]: WEAPON_SOUND.POP_HAGELBOSSA,
+    [WeaponId.GULDARTPUFFRA]: WEAPON_SOUND.POP_GULDARTPUFFRA,
+    [WeaponId.KNALLEN]: WEAPON_SOUND.POP_KNALLEN,
+    [WeaponId.LUFTGEVAR]: WEAPON_SOUND.POP_LUFTGEVAR,
+    [WeaponId.ALGSTUDSARE]: WEAPON_SOUND.POP_ALGSTUDSARE,
+  },
+  [GunTake.REAL]: {
+    ...THROWS,
+    [WeaponId.ARTPUFFRA]: WEAPON_SOUND.BANG_ARTPUFFRA,
+    [WeaponId.PICKADOLL]: WEAPON_SOUND.BANG_PICKADOLL,
+    [WeaponId.KPISTEN]: WEAPON_SOUND.BANG_KPISTEN,
+    [WeaponId.HAGELBOSSA]: WEAPON_SOUND.BANG_HAGELBOSSA,
+    [WeaponId.GULDARTPUFFRA]: WEAPON_SOUND.BANG_GULDARTPUFFRA,
+    [WeaponId.KNALLEN]: WEAPON_SOUND.BANG_KNALLEN,
+    [WeaponId.LUFTGEVAR]: WEAPON_SOUND.BANG_LUFTGEVAR,
+    [WeaponId.ALGSTUDSARE]: WEAPON_SOUND.BANG_ALGSTUDSARE,
+  },
+  [GunTake.WHOOF]: {
+    ...THROWS,
+    [WeaponId.ARTPUFFRA]: WEAPON_SOUND.WHOOF_ARTPUFFRA,
+    [WeaponId.PICKADOLL]: WEAPON_SOUND.WHOOF_PICKADOLL,
+    [WeaponId.KPISTEN]: WEAPON_SOUND.WHOOF_KPISTEN,
+    [WeaponId.HAGELBOSSA]: WEAPON_SOUND.WHOOF_HAGELBOSSA,
+    [WeaponId.GULDARTPUFFRA]: WEAPON_SOUND.WHOOF_GULDARTPUFFRA,
+    [WeaponId.KNALLEN]: WEAPON_SOUND.WHOOF_KNALLEN,
+    [WeaponId.LUFTGEVAR]: WEAPON_SOUND.WHOOF_LUFTGEVAR,
+    [WeaponId.ALGSTUDSARE]: WEAPON_SOUND.WHOOF_ALGSTUDSARE,
+  },
+};
+
+/** The minigun's loop, by take. */
+export const MINIGUN_SOUND: Readonly<Record<GunTake, WeaponSoundId>> = {
+  [GunTake.CORK]: WEAPON_SOUND.MINIGUN,
+  [GunTake.REAL]: WEAPON_SOUND.MINIGUN_REAL,
+  [GunTake.WHOOF]: WEAPON_SOUND.MINIGUN_WHOOF,
 };
 
 /** What a shot sounds like as it bounces and flies on; null for one that bounces silently. */
@@ -620,10 +1098,38 @@ const BOUNCE_SOUND: Readonly<Partial<Record<WeaponId, WeaponSoundId>>> = {
   [WeaponId.GRANAT]: WEAPON_SOUND.CLINK,
 };
 
-const BURST_SOUND: Readonly<Partial<Record<AmmoId, WeaponSoundId>>> = {
-  [AmmoId.GEGGA]: WEAPON_SOUND.BURST_GEGGA,
-  [AmmoId.DANS]: WEAPON_SOUND.BURST_DANS,
-  [AmmoId.PANG]: WEAPON_SOUND.BURST_PANG,
+/** What paint landing and a grenade going off sound like in one take. */
+interface Paint {
+  splat: Partial<Record<AmmoId, WeaponSoundId>>;
+  burst: Partial<Record<AmmoId, WeaponSoundId>>;
+}
+
+/** Paint landing and a grenade going off, by take: takes 2 and 3 share the wet slap. */
+const PAINT_SOUND: Readonly<Record<GunTake, Paint>> = {
+  [GunTake.CORK]: {
+    splat: { [AmmoId.GEGGA]: WEAPON_SOUND.SPLAT_GEGGA, [AmmoId.DANS]: WEAPON_SOUND.SPLAT_DANS },
+    burst: {
+      [AmmoId.GEGGA]: WEAPON_SOUND.BURST_GEGGA,
+      [AmmoId.DANS]: WEAPON_SOUND.BURST_DANS,
+      [AmmoId.PANG]: WEAPON_SOUND.BURST_PANG,
+    },
+  },
+  [GunTake.REAL]: {
+    splat: { [AmmoId.GEGGA]: WEAPON_SOUND.SLAP_GEGGA, [AmmoId.DANS]: WEAPON_SOUND.SLAP_DANS },
+    burst: {
+      [AmmoId.GEGGA]: WEAPON_SOUND.BURST_GEGGA_REAL,
+      [AmmoId.DANS]: WEAPON_SOUND.BURST_DANS_REAL,
+      [AmmoId.PANG]: WEAPON_SOUND.BURST_PANG,
+    },
+  },
+  [GunTake.WHOOF]: {
+    splat: { [AmmoId.GEGGA]: WEAPON_SOUND.SLAP_GEGGA, [AmmoId.DANS]: WEAPON_SOUND.SLAP_DANS },
+    burst: {
+      [AmmoId.GEGGA]: WEAPON_SOUND.BURST_GEGGA_WHOOF,
+      [AmmoId.DANS]: WEAPON_SOUND.BURST_DANS_WHOOF,
+      [AmmoId.PANG]: WEAPON_SOUND.BURST_PANG,
+    },
+  },
 };
 
 /**
@@ -637,14 +1143,15 @@ export function landSound(
   kind: HitKind,
   bounced: boolean,
   wentOff: boolean,
+  take: GunTake = GunTake.CORK,
 ): WeaponSoundId | null {
-  if (wentOff) return BURST_SOUND[ammo] ?? null;
+  const paint = PAINT_SOUND[take];
+  if (wentOff) return paint.burst[ammo] ?? null;
   if (bounced) return BOUNCE_SOUND[weapon] ?? null;
   switch (ammo) {
     case AmmoId.GEGGA:
-      return WEAPON_SOUND.SPLAT_GEGGA;
     case AmmoId.DANS:
-      return WEAPON_SOUND.SPLAT_DANS;
+      return paint.splat[ammo] ?? null;
     case AmmoId.FOTANGLAR:
       return WEAPON_SOUND.SPIKES;
     case AmmoId.PANG:

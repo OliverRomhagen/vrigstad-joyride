@@ -8,7 +8,7 @@ import type { GunHeat } from '#game/sim/gun-heat';
 import { HitKind, type WeaponId } from '#game/sim/shots';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { SOUND } from '#game/sim/sounds/library';
-import { landSound, landWeight, SHOT_SOUND, WEAPON_SOUND } from '#game/sim/sounds/weapons';
+import { GunTake, landSound, landWeight, MINIGUN_SOUND, SHOT_SOUND, WEAPON_SOUND } from '#game/sim/sounds/weapons';
 import type { WorldPoint } from './place';
 import type { PlayingSound, SoundPlayer } from './player';
 import type { InputShares } from './voice';
@@ -19,6 +19,7 @@ const RETRY_FRAMES = 30;
 export class WeaponSound {
   private readonly at: WorldPoint = { x: 0, y: 0, z: 0 };
   private motor: PlayingSound | null = null;
+  private motorTake: GunTake = GunTake.CORK; // the take it started in: a new take starts it again
   private retryIn = 0;
   private wasOverheated = false;
   private readonly motorShares: InputShares = {
@@ -27,11 +28,15 @@ export class WeaponSound {
     [GAME_INPUT.TRIGGER]: 0,
   };
 
-  constructor(private readonly player: Pick<SoundPlayer, 'play'>) {}
+  constructor(
+    private readonly player: Pick<SoundPlayer, 'play'>,
+    /** which draft of the guns' sound plays (#512): the `gun-sound` command changes it while you play */
+    public take: GunTake = GunTake.CORK,
+  ) {}
 
   /** A shot left `weapon` at (x, y, z): a pop for a gun, a whoosh for a throw. The minigun's are its motor's rattle. */
   fired(weapon: WeaponId, x: number, y: number, z: number) {
-    const id = SHOT_SOUND[weapon];
+    const id = SHOT_SOUND[this.take][weapon];
     if (id) this.player.play(id, {}, this.place(x, y, z));
   }
 
@@ -52,7 +57,7 @@ export class WeaponSound {
   ) {
     // pang on a person is someone thrown over: the impacts' knock-down, as a car's is
     const isKnockDown = ammo === AmmoId.PANG && kind === HitKind.PERSON && !bounced && !wentOff;
-    const id = isKnockDown ? SOUND.KNOCK_DOWN : landSound(weapon, ammo, kind, bounced, wentOff);
+    const id = isKnockDown ? SOUND.KNOCK_DOWN : landSound(weapon, ammo, kind, bounced, wentOff, this.take);
     if (id) this.player.play(id, { [GAME_INPUT.IMPACT]: landWeight(pushNs) }, this.place(x, y, z));
   }
 
@@ -70,6 +75,10 @@ export class WeaponSound {
       this.player.play(WEAPON_SOUND.MINIGUN_OVERHEAT, {}, this.place(x, y, z));
     this.wasOverheated = !!heat?.overheated;
     if (this.motor?.isEnding) this.motor = null; // taken for a sound that matters more, or cut with the sound off
+    if (this.motor && this.motorTake !== this.take) {
+      this.motor.stop();
+      this.motor = null;
+    }
     const running = !!heat && !paused && (heat.spin > 0 || heat.heat > 0);
     if (!running) {
       this.motor?.stop();
@@ -88,7 +97,8 @@ export class WeaponSound {
       return;
     }
     if (this.retryIn-- > 0) return;
-    this.motor = this.player.play(WEAPON_SOUND.MINIGUN, shares, at);
+    this.motorTake = this.take;
+    this.motor = this.player.play(MINIGUN_SOUND[this.take], shares, at);
     if (!this.motor) this.retryIn = RETRY_FRAMES;
   }
 

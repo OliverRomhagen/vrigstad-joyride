@@ -3,7 +3,19 @@ import { AmmoId } from '#game/sim/ammo';
 import { HitKind, knockbackOf, WEAPONS, WeaponId } from '#game/sim/shots';
 import { checkPatch } from '#game/sim/sounds/check';
 import { SOUNDS } from '#game/sim/sounds/library';
-import { landSound, popOf, SHOT_SOUND, speedOf, WEAPON_SOUND, weaponSounds, weightOf } from '#game/sim/sounds/weapons';
+import {
+  GUN_TAKES,
+  GunTake,
+  gunTakeNamed,
+  landSound,
+  MINIGUN_SOUND,
+  popOf,
+  SHOT_SOUND,
+  speedOf,
+  WEAPON_SOUND,
+  weaponSounds,
+  weightOf,
+} from '#game/sim/sounds/weapons';
 
 const weapon = (id: WeaponId) => WEAPONS.find(w => w.id === id) ?? WEAPONS[0];
 
@@ -48,8 +60,10 @@ describe('the weapon sounds', () => {
   });
 
   it('give every weapon but the minigun a sound as it fires: the minigun’s shots are its loop', () => {
-    for (const w of WEAPONS) expect(SHOT_SOUND[w.id] === null, w.id).toBe(w.id === WeaponId.MINIGUN);
-    expect(SOUNDS[WEAPON_SOUND.MINIGUN].isLoop).toBe(true);
+    for (const take of GUN_TAKES) {
+      for (const w of WEAPONS) expect(SHOT_SOUND[take.id][w.id] === null, w.id).toBe(w.id === WeaponId.MINIGUN);
+      expect(SOUNDS[MINIGUN_SOUND[take.id]].isLoop).toBe(true);
+    }
   });
 });
 
@@ -75,5 +89,20 @@ describe('landSound', () => {
     expect(land(AmmoId.GEGGA, HitKind.GROUND, { weapon: WeaponId.GRANAT, bounced: true })).toBe(WEAPON_SOUND.CLINK);
     expect(land(AmmoId.PANG, HitKind.GROUND, { weapon: WeaponId.GRANAT, wentOff: true })).toBe(WEAPON_SOUND.BURST_PANG);
     expect(land(AmmoId.GEGGA, HitKind.GROUND, { weapon: WeaponId.PICKADOLL, bounced: true })).toBeNull();
+  });
+});
+
+describe('the takes', () => {
+  it('land paint as a wet slap in every take but the first', () => {
+    for (const take of GUN_TAKES)
+      expect(landSound(WeaponId.PICKADOLL, AmmoId.GEGGA, HitKind.GROUND, false, false, take.id)).toBe(
+        take.id === GunTake.CORK ? WEAPON_SOUND.SPLAT_GEGGA : WEAPON_SOUND.SLAP_GEGGA,
+      );
+  });
+
+  it('are named by a link, the first for a name it doesn’t know', () => {
+    expect(gunTakeNamed(GunTake.WHOOF)).toBe(GunTake.WHOOF);
+    expect(gunTakeNamed('nope')).toBe(GunTake.CORK);
+    expect(gunTakeNamed(null)).toBe(GunTake.CORK);
   });
 });

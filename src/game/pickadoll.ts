@@ -76,6 +76,7 @@ import {
   WEAPONS,
   WeaponId,
 } from './sim/shots';
+import { GUN_TAKES } from './sim/sounds/weapons';
 import { dropSpike, newSpikeStep, type Spike, type SpikeWorld, stepSpikes, tyreHit } from './sim/spikes';
 import type { GameState, ViewState } from './state';
 import { type AmmoLabel, WeaponHud } from './ui/weapon-hud.svelte';
@@ -125,7 +126,14 @@ const AMMO_ICONS: Record<AmmoId, LucideIcon> = {
   [AmmoId.FOTANGLAR]: Triangle,
 };
 // the lab's commands, by the name typed in the console: what its keys and buttons run
-const LAB_COMMANDS = { AIM: 'aim', WEAPON: 'weapon', AMMO: 'ammo', HOLSTER: 'holster', SLOT: 'slot' } as const;
+const LAB_COMMANDS = {
+  AIM: 'aim',
+  WEAPON: 'weapon',
+  AMMO: 'ammo',
+  HOLSTER: 'holster',
+  SLOT: 'slot',
+  GUN_SOUND: 'gun-sound',
+} as const;
 type LabCommand = (typeof LAB_COMMANDS)[keyof typeof LAB_COMMANDS];
 // the soft lock on a touch screen, where there is no fine aim: the shot goes to the nearest person or car near where you look
 const ASSIST_CONE_RAD = 0.3,
@@ -269,7 +277,7 @@ export interface PickadollDeps {
   // handed back as you stop, so the view doesn't jump
   readonly firstPerson: { readonly on: boolean; pitch: number };
   now(): number; // the game's time (s) as the frame draws it, for the limping and dancing hops: it stops while paused
-  sounds: Pick<WeaponSound, 'fired' | 'landed' | 'marked' | 'gun'>; // what firing, landing and hitting sound like (#512)
+  sounds: Pick<WeaponSound, 'fired' | 'landed' | 'marked' | 'gun' | 'take'>; // what firing, landing and hitting sound like (#512)
 }
 
 /** The lab's weapons: built once, stepped every frame. */
@@ -755,6 +763,27 @@ export class Pickadoll {
         run: ({ away }) => {
           this.holster(away ?? !this.holstered);
           return 'Weapon: ' + this.weaponName + '.';
+        },
+      }),
+    );
+    // the drafts of the weapons' sounds side by side (#512), to compare while firing; ?gun-sound= picks one at Start
+    commands.register(
+      LAB_COMMANDS.GUN_SOUND,
+      command({
+        help: 'hear the guns as one take of their sound: ' + GUN_TAKES.map(t => `${t.id} (${t.about})`).join(', '),
+        examples: GUN_TAKES.map(t => 'gun-sound ' + t.id),
+        access: 'player',
+        args: [
+          optional(
+            choice(
+              'take',
+              GUN_TAKES.map(t => t.id),
+            ),
+          ),
+        ],
+        run: ({ take }) => {
+          if (take !== undefined) this.g.sounds.take = take;
+          return 'Gun sound: ' + this.g.sounds.take + '.';
         },
       }),
     );
