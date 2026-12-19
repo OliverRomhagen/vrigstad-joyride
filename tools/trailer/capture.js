@@ -19,8 +19,8 @@ const shots = require('./cut');
     await page.evaluate(s.setup);
     await modelsReady(page);
     for (let i = 0; i < s.n; i++) {
-      const st = await page.evaluate((i, n) => { window.__frame(i, n); window.__step(1);
-        return { busted: !document.getElementById('title-card').hidden, stars: window.__G.wanted.stars, toast: document.getElementById('toast').hidden ? '' : document.getElementById('toast').textContent, marks: window.__X.marks }; }, i, s.n);
+      const st = await page.evaluate((i, n, caps) => { window.__frame(i, n); if (caps) window.__X.caps(i, caps); window.__step(1);   // caps: a reused shot's own captions
+        return { busted: !document.getElementById('title-card').hidden, stars: window.__G.wanted.stars, toast: document.getElementById('toast').hidden ? '' : document.getElementById('toast').textContent, marks: window.__X.marks }; }, i, s.n, s.caps || null);
       if (st.busted && ev.busted == null) ev.busted = i;
       if (st.stars > 0) ev.wanted = i; else if (ev.wanted != null && ev.cleared == null && !st.busted) ev.cleared = i;
       for (const [k, f] of Object.entries(st.marks)) if (ev[k] == null) ev[k] = f;   // X.mark: a jump, a tree going down

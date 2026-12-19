@@ -1,5 +1,6 @@
 // Shot list for the teaser. Each setup runs inside a freshly loaded game page and defines window.__frame(i, n),
 // which is called before every rendered frame. Frame counts are multiples of 15 so cuts land on the beat (120 BPM at 30 fps).
+// A shot can also carry caps, [[from, to, html], …]: captions capture.js draws over it, so another cut can reuse it with its own.
 const card = html => new Function(`const X = __X; X.mode('cine'); X.fade(1); window.__frame = (i, n) => X.card(${JSON.stringify(html)}, X.io(i, 1, n - 1, 3));`);
 const HERO = "'volvo', '#7a2530'";   // the dark red Volvo 240 used in every shot
 
@@ -144,7 +145,7 @@ const ALL = [
     let sv = car.vh;   // beside the line of travel, looking at the car itself, so the nose swinging round shows
     X.setCam(cam => { sv += wrapA(car.vh - sv) * 0.12; const fx = Math.sin(sv), fz = -Math.cos(sv), x = car.x - fz * 7.5 + fx * 3, z = car.z + fx * 7.5 + fz * 3;
       cam.position.set(x, G.hAt(x, z) + 1.0, z); cam.lookAt(car.x, G.hAt(car.x, car.z) + 0.9, car.z); });
-    window.__frame = (i, n) => { X.k = i / (n - 1); if (from < 0 && X.autoS() >= 100) from = 0; else if (from >= 0) from++; }; } },
+    window.__frame = (i, n) => { X.k = i / (n - 1); if (from < 0 && X.autoS() >= 100) { from = 0; X.mark('drift', i); } else if (from >= 0) from++; }; } },   // the mark is for the release trailer's cut, which reuses this shot
 
   // cinematic: the chase car goes straight through a silage-bale pyramid (the Rapier lab knocks the bales about once it has loaded)
   { name: '14b_bales', n: 90, setup: async () => { const G = __G, X = __X; X.start(); X.mode('cine'); X.fov(50);

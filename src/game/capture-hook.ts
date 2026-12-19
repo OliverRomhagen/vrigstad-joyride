@@ -9,7 +9,7 @@ type Point = { x: number; z: number };
 type Pose = Point & { h: number }; // h: heading (rad), which the rig's moving cameras aim by
 type CaptureWindow = { __G?: unknown; __cam?: ((camera: THREE.PerspectiveCamera, target: Pose) => void) | null };
 
-/** What the rig reads and drives. tools/trailer/inpage.js and shots.js use these names. The rig is plain JS, so the ones only
+/** What the rig reads and drives. tools/trailer/inpage.js, shots.js and release-shots.js use these names. The rig is plain JS, so the ones only
  * it reads are `unknown`: what the typecheck holds is that each name is here, and no other. */
 export interface CaptureHookDeps {
   renderer: THREE.WebGLRenderer;

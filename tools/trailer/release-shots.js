@@ -1,9 +1,9 @@
 // fallow-ignore-file duplicate-export -- shots.js and this file are the same shape on purpose: cut.js and encode.js load one or the other and read the same names
-// Shot list for the release trailer of v0.1.0 (CUT=release npm run trailer): what is new since v0.1.0-beta.4, for the release notes
+// Shot list for the release trailer of v0.1.0 (npm run release-trailer): what is new since v0.1.0-beta.4, for the release notes
 // and the Discord post. It works as shots.js does: each setup runs in a freshly loaded game page and defines window.__frame(i, n),
 // called before every rendered frame, and frame counts are multiples of 15 so cuts land on the beat (120 BPM at 30 fps).
 // A setup is sent to the page as its source, so it can't use anything from this file: each one is self-contained.
-// It reuses three of the teaser's shots (the opening card, the aerial and Gripen!) by name.
+// It reuses four of the teaser's shots (the opening card, the aerial, the drift and Gripen!) by name.
 const teaser = require('./shots');
 const VERSION = 'v0.1.0';
 // the community's invite, from the one place it is kept (wiki/.env, VITE_DISCORD_URL), shown without its https://
@@ -72,19 +72,10 @@ const NEW = [
     const spot = X.openSpot(pick.tx, pick.tz, 10, 18, pick.a + Math.PI / 2 + 0.35, 1) || { x: pick.tx - fz * 12, z: pick.tz + fx * 12 };
     X.setCam(cam => { const tx = X.lerp(car.x, pick.tx, X.ss(X.k * 1.6)), tz = X.lerp(car.z, pick.tz, X.ss(X.k * 1.6)); cam.position.set(spot.x, G.hAt(spot.x, spot.z) + 1.3, spot.z); cam.lookAt(tx, G.hAt(tx, tz) + 1.6, tz); });
     window.__frame = (i, n) => { X.k = i / (n - 1); if (dist() < 2.5) X.mark('tree', i);
-      X.caps(i, [[40, 98, '<small>Field note</small>Young birches: also not a barrier']]); }; } },
+      X.caps(i, [[40, 98, '<small>In the lab: ?lab=tree-trunks</small>Young birches: also not a barrier']]); }; } },
 
-  // tyre smoke (#1497) in the teaser's drift (14e_drift): brake and steer through a bend, and the game's own drift puts the smoke out
-  { name: 'r05_drift', n: 90, setup: () => { const G = __G, X = __X, wrapA = a => Math.atan2(Math.sin(a), Math.cos(a)); X.start(); X.mode('cine'); X.fov(55);
-    const pts = X.route(-218, -32, Math.PI - 0.15, 400, 2); X.clearTraffic(pts);
-    const o = X.along(pts, 76), car = X.makeCar('volvo', '#7a2530', o.x, o.z, o.h); X.getIn(car, true); car.v = 13; car.vh = car.h; X.autopilot(pts, { max: 14 }); X.pts = pts;
-    __step(12); X.hideToast(); let from = -1;
-    X.pre.push(() => { if (from >= 0 && from < 20) { G.keys.brake = true; G.joy.x = -0.4; } });
-    let sv = car.vh;
-    X.setCam(cam => { sv += wrapA(car.vh - sv) * 0.12; const fx = Math.sin(sv), fz = -Math.cos(sv), x = car.x - fz * 7.5 + fx * 3, z = car.z + fx * 7.5 + fz * 3;
-      cam.position.set(x, G.hAt(x, z) + 1.0, z); cam.lookAt(car.x, G.hAt(car.x, car.z) + 0.9, car.z); });
-    window.__frame = (i, n) => { X.k = i / (n - 1); if (from < 0 && X.autoS() >= 100) { from = 0; X.mark('drift', i); } else if (from >= 0) from++;
-      X.caps(i, [[30, 84, '<small>New</small>Tyre smoke']]); }; } },
+  // tyre smoke (#1497): the teaser's drift (14e_drift), with its own caption; the game's own drift puts the smoke out
+  { ...teaser.all.find(o => o.name === '14e_drift'), name: 'r05_drift', caps: [[30, 84, '<small>New</small>Tyre smoke']] },
 
   // roofs (#1530): ?at= on the house beside Torget starts you on its ridge. Three stars, the police staged between the camera and the
   // house, and a dance: up there nothing below can reach you, so they wait (#1528). The camera stands on open ground with a clear view
