@@ -12,6 +12,7 @@ import type { StreetscapeLayout } from '#world/streetscape';
 import { VegetationContext, VegetationKind, type VegetationLayout } from '#world/vegetation';
 import type { WaterBodies } from '#world/water-shapes';
 import { type Car, CarMode } from './cars';
+import type { KioskKeeperId } from './cast/kiosk-keeper';
 import { treatsOf } from './cats';
 import type { Emoting } from './emotes';
 import type { Health } from './health';
@@ -50,6 +51,7 @@ export interface TestHookDeps {
   readonly pickadoll: object | null; // ?lab=pickadoll once its code runs: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
   readonly conny: object | null; // ?lab=conny once its code runs: the gas meter, hovering, slamming, and the boosts and slams so far
   readonly lillebror: object | null; // ?lab=lillebror once its code runs: his charges, whether he's bursting, and the bursts so far
+  readonly kaparen: boolean | null; // ?lab=kaparen once his body is built: whether it is the player's model (#1717); null without the lab
   readonly sound: {
     readonly context: string;
     readonly voices: number;
@@ -120,6 +122,12 @@ export interface TestHookDeps {
   readonly perf: Pick<Perf, 'sections' | 'stepsPerFrame'>; // where the frames' time went over the last second, costliest first, and the fixed steps a frame ran (src/game/sim/perf.ts): empty outside dev mode and in the first second
   readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts), its hour through the night skip too (hourOf), and the sun's share of its light
   readonly skroten: { readonly open: boolean; readonly gateClosedShare: number }; // its hours, and how far its gate has slid across: 0 open, 1 shut
+  readonly kioskKeeper: {
+    readonly look: KioskKeeperId | null;
+    readonly shutterDown: number;
+    readonly backHatch: number;
+    readonly drawn: boolean;
+  } | null; // ?lab=kiosk-keeper, null without it: who is behind the front hatch (KioskKeeperId, null while shut), how far down its shutter is and how far up the secret back hatch is, 0 to 1, and whether her meshes have loaded
   readonly dog: { readonly mode: number; readonly x: number; readonly z: number }; // Bulten, Skroten's yard dog: his DogMode (src/game/yard-dog.ts) and where he is
   readonly lights: {
     readonly mode: string;
@@ -314,6 +322,7 @@ export function installTestHook(g: TestHookDeps) {
         pickadoll: g.pickadoll,
         conny: g.conny,
         lillebror: g.lillebror,
+        kaparen: g.kaparen,
         webgpu: g.webgpu,
         x: player.x,
         z: player.z,
@@ -367,6 +376,12 @@ export function installTestHook(g: TestHookDeps) {
         night: g.day.night,
         sunLight: g.day.sunLight,
         skroten: { open: g.skroten.open, gateClosedShare: g.skroten.gateClosedShare },
+        kioskKeeper: g.kioskKeeper && {
+          look: g.kioskKeeper.look,
+          shutterDown: g.kioskKeeper.shutterDown,
+          backHatch: g.kioskKeeper.backHatch,
+          drawn: g.kioskKeeper.drawn,
+        },
         dog: { mode: g.dog.mode, x: g.dog.x, z: g.dog.z },
         lights: {
           mode: g.lights.mode,

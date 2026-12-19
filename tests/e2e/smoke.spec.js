@@ -575,6 +575,17 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('?lab=kaparen starts the game with Kaparen as the player, with no console errors', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
+    await page.goto('/play/?lab=kaparen');
+    await page.locator('#go').click();
+    // null without the lab: without this, a page that never ran Kaparen's code would pass (#1717)
+    await expect.poll(async () => (await state(page)).kaparen, { timeout: 60000 }).toBe(true);
+    await frames(page, 3); // a few frames with him as the player, so an error in drawing or stepping him shows
+    expect(errors).toEqual([]);
+  });
+
   test('?lab=pickadoll fires a shot that lands, switches weapon and ammo, and aims through a scope', async ({
     page,
   }) => {
@@ -1046,7 +1057,7 @@ test.describe('game (index.html)', () => {
     expect(await state(page)).toMatchObject({ treats: 0, kr: 200 });
     await expect(page.locator('#kr')).toHaveText('200 riksdaler');
 
-    await expect.poll(async () => page.locator('#prompt').textContent()).toBe('EHandla i kiosken');
+    await expect.poll(async () => page.locator('#prompt').textContent()).toBe('EShop at the kiosk');
 
     await page.keyboard.press('KeyE');
     await expect(page.locator('#kmenu')).toBeVisible();
@@ -1111,6 +1122,27 @@ test.describe('game (index.html)', () => {
     expect(s.light).toBeGreaterThan(0.5);
     expect(s.presence).toBeGreaterThan(0);
     await page.screenshot({ path: testInfo.outputPath('game-sun-streaks.png') });
+    expect(errors).toEqual([]);
+  });
+
+  test('with ?lab=kiosk-keeper, the kiosk is shut at the front after dark, and a knock on its back opens her hatch', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    // at the knock spot behind the kiosk (BACK_KNOCK_AT in src/game/kiosk-back-hatch.ts), facing its back wall
+    await page.goto('/play/?lab=kiosk-keeper&time=18.5&cycle=off&at=-13,23.7,3.14,0.1');
+    await page.locator('#go').click();
+    // drawn once her meshes have loaded: a failed import() only warns, and the shutter steps without them
+    await expect.poll(async () => (await state(page)).kioskKeeper?.drawn).toBe(true);
+    expect((await state(page)).kioskKeeper.shutterDown).toBe(1);
+    expect((await state(page)).kioskKeeper.look).toBeNull();
+    // E knocks only once the prompt offers it: pressed before, it would do nothing and the poll below would time out
+    await expect.poll(async () => page.locator('#prompt').textContent()).toBe('EKnock');
+    await page.keyboard.press('KeyE');
+    // she comes and the hatch starts up: waiting for it to be all the way up (3.4 s of game time) takes over a minute
+    // in software WebGL, where game time runs slow; the unit tests (kiosk-back-hatch.test.ts) cover the rest
+    await expect.poll(async () => (await state(page)).kioskKeeper.backHatch, { timeout: 60_000 }).toBeGreaterThan(0);
     expect(errors).toEqual([]);
   });
 
@@ -1645,7 +1677,7 @@ test.describe('game with the pointer locked (faked)', () => {
     await page.locator('#go').click();
     await expect.poll(() => isLocked(page)).toBe(true);
 
-    await expect.poll(async () => page.locator('#prompt').textContent()).toBe('EHandla i kiosken');
+    await expect.poll(async () => page.locator('#prompt').textContent()).toBe('EShop at the kiosk');
     await page.keyboard.press('KeyE');
     await expect(page.locator('#kmenu')).toBeVisible();
     expect(await isLocked(page)).toBe(false);
