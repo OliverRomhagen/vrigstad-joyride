@@ -3,9 +3,8 @@
 // The rules are sim/smyg.ts; this wires them to the key, the model, the police and the meter.
 import { MoveMeter } from './move-meter';
 import type { Shimmer } from './render/shimmer';
+import { BONE } from './render/worn-items';
 import { newSmyg, reappear, stepSmyg, vanish } from './sim/smyg';
-
-const BONE = '#d9d2bf'; // the bone white of Kaparen's skulls
 
 /** What the bracelet's lab reads and calls. */
 export interface SmygLabDeps {
