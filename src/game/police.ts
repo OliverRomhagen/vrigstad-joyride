@@ -237,8 +237,10 @@ export class Wanted {
     // can't catch you behind a hedge; without it, every car sees you and the two are the same)
     let md = 1e9,
       bustMd = 1e9;
+    // how lit you stand: the same for every car, so asked once a step
+    const light = this.g.sight?.lightAt(target.x, target.z) ?? 0;
     for (const p of this.police) {
-      const aim = this.aim(p, dt, target, speed),
+      const aim = this.aim(p, dt, target, speed, light),
         d = this.chase(p, dt, target, speed, onFoot, aim);
       if (outOfChase(p)) continue;
       md = Math.min(md, d);
@@ -290,13 +292,13 @@ export class Wanted {
 
   /**
    * Where police car `c` believes you are: with `sight`, you while it sees you, else where it last saw (or heard) you;
-   * without it, always you. You move at `speed` (m/s).
+   * without it, always you. You move at `speed` (m/s), lit `light` (sight's lightAt where you stand).
    */
-  private aim(c: PoliceCar, dt: number, T: Point, speed: number): Point {
+  private aim(c: PoliceCar, dt: number, T: Point, speed: number, light: number): Point {
     const sight = this.g.sight;
     if (!sight || outOfChase(c)) return T;
     const eyes = this.eyesOf(c, T);
-    stepPoliceEyes(eyes, c, T, speed, sight.lightAt(T.x, T.z), sight.dark, dt, sight.noises ?? null, sight.clearLine);
+    stepPoliceEyes(eyes, c, T, speed, light, sight.dark, dt, sight.noises ?? null, sight.clearLine);
     return eyes.noticed ? T : eyes.mem;
   }
 
