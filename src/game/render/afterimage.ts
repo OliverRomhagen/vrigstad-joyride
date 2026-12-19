@@ -55,6 +55,12 @@ export class Afterimage {
 
   /** Leaves an afterimage where the player stands now, posed as they are, for `seconds`. */
   leave(seconds: number) {
+    if (seconds <= 0) {
+      // none at all (afterimage-time tuned to 0): update() never runs down a time of 0, so it would stay
+      if (this.ghost) this.ghost.visible = false;
+      this.leftS = 0;
+      return;
+    }
     if (!this.ghost) this.ghost = this.make();
     // where each part is, how it's turned and stretched: a swinging leg, an arm out, the model's size
     for (const { to, from } of this.pairs) {
