@@ -1113,8 +1113,8 @@ if (lab.on('tree-trunks')) Promise.all([import('#world/tree-trunks'), import('./
   let fallsDrawnS = loop.drawnS;
   loop.addFrameUpdate(() => { const now = loop.drawnS, dt = clamp(now - fallsDrawnS, 0, 0.1); fallsDrawnS = now; falls.update(dt); });
 }).catch(err => console.warn('Lab: tree-trunks failed', err));
-// the driver's door, opened and shut as you get in and out (src/game/audio/door-sound.ts)
-const doorSound = new DoorSound(sounds, groundAt);
+// the driver's door, opened as you get in and out and shut as the drawn door lands (src/game/audio/door-sound.ts)
+const doorSound = new DoorSound(sounds, groundAt, () => loop.drawnS);
 loop.addFrameUpdate(() => { doorSound.update(game.inCar ? game.pcar : null, game.lastCar ?? soldFrom); soldFrom = null; }, PerfSection.AUDIO);
 // its tyres squeal as they slide: a drift, a hard stop from speed, flooring it from a standstill (src/game/audio/tyre-sound.ts)
 // what the wheels slide on: the streetscape where it is (a sidewalk, a verge, a car park), else the road you are on, else grass
