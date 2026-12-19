@@ -86,7 +86,7 @@ export interface GameLoopDeps {
   toast(msg: string, secs?: number): void;
   hideTitleCard(): void; // when titleCardT runs out
   // the rules: stepped every fixed step (sim/fixed-step.ts), in this order
-  stepDay(dt: number): void; // the time of day, first: it runs on the game's time like every other rule
+  stepDay(dt: number): void; // the time of day and the street lamps, first: it runs on the game's time like every other rule
   updateTrisslott(dt: number): void;
   updatePotato(dt: number): void; // het potatis: its fuse runs in the same fixed steps
   updateNpcs(T: Point, dt: number): void; // the pedestrians
@@ -101,7 +101,7 @@ export interface GameLoopDeps {
   drawCarAt(c: Car, at: Readonly<Pose>): void; // puts the car's meshes at a pose between two steps
   updatePlaces(dt: number): void; // spins the places' gems
   updateDriftFx(dt: number, c: Car | null, at: Readonly<Pose>): void; // at: where c is drawn
-  updateLights(): void; // the street lamps and the lit windows, for the time of day: before the cars, whose lamps follow the same dark
+  updateLights(): void; // draws the street lamps (stepped with the day, in stepDay) and the lit windows, for the time of day: before the cars, whose lamps follow the same dark
   updateVehicles(T: Point, dt: number): void;
   updateSmoke(dt: number, T: Point): void;
   updatePuffs(dt: number): void; // ages the smoke puffs, after the drift and the bonnet smoke above have made this frame's puffs
