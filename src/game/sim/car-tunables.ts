@@ -107,6 +107,20 @@ export function registerCarTunables(t: Tunables): void {
       max: 1,
       help: 'the steepest grade (rise over run) a car feels; a curb or a lip steeper than this is not a hill',
     },
+    ROLL_DRAG_MS2: {
+      name: 'roll-drag',
+      unit: 'm/s²',
+      min: 0,
+      max: 20,
+      help: 'what a coasting car loses each second on a road; also what holds it still on a slope',
+    },
+    ROLL_DRAG_OFF_MS2: {
+      name: 'roll-drag-off-road',
+      unit: 'm/s²',
+      min: 0,
+      max: 20,
+      help: 'what a coasting car loses each second on grass or dirt; also what holds it still on a slope',
+    },
     OVERSPEED_DRAG: {
       name: 'overspeed-drag',
       unit: '1/s',

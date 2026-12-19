@@ -63,6 +63,8 @@ export const DRIVING = {
   SLOPE_MS2: 15, // m/s² at a grade of 1: gravity's 9.8, a little more, so a hill is felt at the grades Vrigstad has (8% adds 1.2 m/s²)
   SLOPE_PROBE_M: 2, // m ahead of a car that the ground is read, to tell how steeply it rolls
   SLOPE_MAX: 0.4, // the steepest grade a car feels (rise over run): a step, a curb or a ramp's lip isn't a hill
+  ROLL_DRAG_MS2: 2, // m/s² a coasting car loses on a road
+  ROLL_DRAG_OFF_MS2: 5, // m/s² a coasting car loses off the road, on grass or dirt
   OVERSPEED_DRAG: 0.5, // 1/s: on a road, speed over the limit (a turbo that ran out) decays by this share of the excess each second, a time constant of 2 s
   FLAT_PULL: 0.15, // enough to feel and correct, not enough to put you in the ditch
   FLAT_TOP: 0.6,
@@ -703,7 +705,8 @@ export class Fleet {
       c.v += ((thr > 0 ? acc * DRIVING.DRIFT_THR * thr : 0) - DRIVING.DRIFT_DRAG) * dt; // still scrubbing sideways, or tapping Space would beat holding it
     else if (thr > 0) c.v += (c.v < 0 ? DRIVING.COUNTER_MS2 : acc * (1 - (0.6 * Math.max(0, c.v)) / top)) * thr * dt;
     else if (thr < 0) c.v += (c.v > 0.5 ? DRIVING.COUNTER_MS2 : acc * 0.6) * thr * dt;
-    else c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), (road ? 2 : 5) * dt);
+    else
+      c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), (road ? DRIVING.ROLL_DRAG_MS2 : DRIVING.ROLL_DRAG_OFF_MS2) * dt);
     if (c.boost > 0) {
       c.boost -= dt;
       if (c.wet) c.boost = 0;
@@ -728,7 +731,9 @@ export class Fleet {
         pull = DRIVING.SLOPE_MS2 * clamp(grade, -DRIVING.SLOPE_MAX, DRIVING.SLOPE_MAX);
       // a car standing on the brake or coasting to a halt stays put unless the hill beats the brake or the rolling drag
       const held =
-        Math.abs(c.v) < 0.05 && (brake || thr === 0) && Math.abs(pull) <= (brake ? DRIVING.BRAKE_MS2 : road ? 2 : 5);
+        Math.abs(c.v) < 0.05 &&
+        (brake || thr === 0) &&
+        Math.abs(pull) <= (brake ? DRIVING.BRAKE_MS2 : road ? DRIVING.ROLL_DRAG_MS2 : DRIVING.ROLL_DRAG_OFF_MS2);
       if (!held) c.v -= pull * dt;
     }
     if (c.v < -7) c.v = -7;
