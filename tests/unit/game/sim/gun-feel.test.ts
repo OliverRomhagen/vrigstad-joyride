@@ -16,7 +16,6 @@ const t = new Tunables();
 registerGunFeelTunables(t);
 afterEach(() => t.reset());
 
-const kickPush = (w: (typeof WEAPONS)[number]) => knockbackOf(w);
 const weapon = (id: WeaponId) => {
   const w = WEAPONS.find(x => x.id === id);
   if (!w) throw new Error(id);
@@ -111,7 +110,7 @@ describe('the view kick', () => {
 });
 
 describe('hitStopOf', () => {
-  const push = (id: WeaponId) => kickPush(weapon(id));
+  const push = (id: WeaponId) => knockbackOf(weapon(id));
 
   it("holds the picture for a heavy gun's hit, not the Pickadoll's even on the head", () => {
     expect(hitStopOf(push(WeaponId.PICKADOLL) * 1.5)).toBe(0); // a headshot pushes half as hard again
