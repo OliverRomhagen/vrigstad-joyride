@@ -139,7 +139,7 @@ export class HeistHud {
       name = heist.plan.loot.name;
     switch (s.phase) {
       case HeistPhase.IDLE:
-        return heist.night ? `Steal ${name} from the bank vault` : 'Come back after dark';
+        return heist.night ? `Go to the kiosk to steal ${name}` : 'Come back after dark';
       case HeistPhase.ON:
         return `Steal ${name} from the bank vault`;
       case HeistPhase.CARRYING:

@@ -117,7 +117,7 @@ describe('the night heist (#1722)', () => {
     expect(heist.hookState.patrols).toEqual(PATROLS.map(() => PoliceMode.PATROL));
   });
 
-  it('a patrol that sees you in the light joins the chase with a star', () => {
+  it('a patrol that sees you in the light joins the chase with a star, once you have Ängeln', () => {
     const { heist, world } = lab({ light: 1 });
     takeLoot(heist, world);
     const car = world.cars[0];
@@ -231,6 +231,22 @@ describe('the night heist (#1722)', () => {
     expect(world.stars).toBe(2);
   });
 
+  it('a patrol sure of you before you have taken anything sends you home, with no star', () => {
+    const { heist, world } = lab({ light: 1 });
+    run(heist, DT);
+    const car = world.cars[0];
+    world.you = { x: car.x + Math.sin(car.h) * 8, z: car.z - Math.cos(car.h) * 8 };
+    const sentHome = () => world.toasts.some(t => t.includes('Gå hem'));
+    for (let t = 0; t < 3 && !sentHome(); t += DT) heist.step(DT);
+    expect(sentHome()).toBe(true);
+    expect(heist.markers[0].mode).not.toBe(PoliceMode.ALERT);
+    expect(heist.state.seenCount).toBe(1); // it still saw you, for the "not seen" rating
+    run(heist, 3);
+    expect(world.stars).toBe(0);
+    expect(world.police).toEqual([]);
+    expect(world.cars).toContain(car);
+  });
+
   it('points the waypoint at the vault, then at the bike, and clears it at the end', () => {
     const { heist, world } = lab();
     run(heist, DT);
@@ -260,8 +276,12 @@ describe('the night heist (#1722)', () => {
     heist.caught();
     expect(heist.state.phase).toBe(HeistPhase.CAUGHT);
     expect(world.cars).toHaveLength(0);
-    world.you = { x: 500, z: 500 };
+    world.you = { x: 500, z: 500 }; // dropped off elsewhere: it waits at its start
     run(heist, 11);
+    expect(heist.state.phase).toBe(HeistPhase.IDLE);
+    expect(world.cars).toHaveLength(0);
+    world.you = { x: BANK_HEIST.start.x, z: BANK_HEIST.start.z };
+    run(heist, DT);
     expect(heist.state.phase).toBe(HeistPhase.ON);
   });
 

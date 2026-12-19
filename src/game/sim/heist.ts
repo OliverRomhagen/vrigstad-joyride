@@ -84,6 +84,9 @@ const within = (spot: HeistSpot, x: number, z: number) => {
   return dx * dx + dz * dz <= spot.reachM * spot.reachM;
 };
 
+/** Whether the player at (x, z) stands at the plan's start, where it is offered. */
+export const atHeistStart = (plan: HeistPlan, x: number, z: number) => within(plan.start, x, z);
+
 /**
  * One step of `dt` seconds with the player at (x, z): the clock runs, the loot is grabbed within its reach, and the
  * heist ends at the exit if the player carries it. At most one of those per step.

@@ -9,6 +9,7 @@ import { outOfChase, type Wanted } from './police';
 import { BANK_HEIST, PATROLS } from './sim/bank-heist';
 import {
   abandonHeist,
+  atHeistStart,
   caughtInHeist,
   HeistEvent,
   HeistPhase,
@@ -43,6 +44,8 @@ const RADIO_AGAIN_S = 15;
 // what a patrol says: a shout once it is sure it's you, a mutter as it starts to wonder
 const SHOUT = '”Stopp där! Ja ser dej, ja ä inte blind!”';
 const MUTTER = '”Va va dä där?”';
+/** what a patrol says to someone it is sure of who hasn't taken anything yet: a word, not a star */
+const SEND_HOME = '”Hörru, va gör du ute så här sent? Gå hem nu!”';
 
 /** why a heist was given up, said by the toast and the HUD's objective alike */
 const AbandonWhy = { DAWN: 'Dawn.', LEFT: 'You left.' } as const;
@@ -137,7 +140,8 @@ export class HeistLab {
   step(dt: number) {
     const { g, state: s, events } = this;
     if (s.phase === HeistPhase.IDLE) {
-      if (g.started && this.night && startHeist(s, events)) {
+      // offered only at its start, so one that ended (a Gripen! drops you at Torget, 10 m off) waits for you to come back
+      if (g.started && this.night && atHeistStart(this.plan, g.you.x, g.you.z) && startHeist(s, events)) {
         this.endedAtDawn = false;
         this.spawnPatrols();
       }
@@ -280,6 +284,12 @@ export class HeistLab {
       // only while it sees you: one that turned sure during its wait stays alert, and calls you in once it sees you again
       if (p.eyes.mode === PoliceMode.ALERT && p.eyes.noticed && p.radioS === 0) {
         noteSeen(this.state);
+        if (this.state.phase !== HeistPhase.CARRYING) {
+          // out late with nothing taken is no crime: it tells you to go home, and keeps to its round
+          this.calmPatrol(p);
+          g.toast(SEND_HOME, 3);
+          continue;
+        }
         // with the chase already full, it radios you in and keeps to its round
         if (g.wanted.join(car)) p.chasing = true;
         else this.calmPatrol(p);
