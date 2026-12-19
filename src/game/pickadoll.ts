@@ -1337,7 +1337,14 @@ export class Pickadoll {
       this.letGo();
       return;
     }
-    if (this.reelCar) this.holdOn(reel.at);
+    if (this.reelCar) {
+      // the car the hook caught has been removed: let go at once, as a tow does, rather than reel to where it was
+      if (!this.g.cars.includes(this.reelCar.car)) {
+        this.letGo();
+        return;
+      }
+      this.holdOn(reel.at);
+    }
     // the line is tied at his hands, so a hook lower than that (on the ground, a low prop) is reached at his hands'
     // height: else he never comes within reach of it and hangs over it
     reel.at.y = Math.max(reel.at.y, world.groundAt(reel.at.x, reel.at.z) + LINE_TIE_M);
