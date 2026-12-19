@@ -15,10 +15,12 @@ const RELAY_VERSION = 'v1';
  */
 export const MAX_ROOM = 16;
 /**
- * The largest message the relay passes on (bytes). The biggest the game sends is the list of where cars were left,
- * which a newcomer gets: up to 500 cars (MAX_CARS in session.ts) at about 150 bytes each.
+ * The largest message the relay passes on (bytes). The biggest the game sends is a piece of the list of where cars
+ * were left, at most 16,000 bytes of cars (MAX_PIECE_BYTES in shared-cars.ts) and its envelope; the drivers table
+ * (a pair per player) and a snapshot are a few kB at most. Twice that is room to spare, and a cap on what one player
+ * can make the relay fan out: at RATE_PER_S, 3 MB a second to each of the room's others, not 13.
  */
-export const MAX_MESSAGE_BYTES = 128 * 1024;
+export const MAX_MESSAGE_BYTES = 32 * 1024;
 /**
  * Messages a player may send each second, on average, and at most in one burst. A player sends about 15 a second; the
  * host adds the drivers table each time it settles a car or a player leaves. Its biggest burst is a new host welcoming
@@ -82,8 +84,11 @@ export function newRoomId(bytes: ArrayLike<number>): string {
 /** Whether a message is over MAX_MESSAGE_BYTES. A character is 1 to 3 bytes in UTF-8, so only a long one is counted. */
 export const tooBig = (text: string) => text.length > MAX_MESSAGE_BYTES / 3 && utf8Bytes(text) > MAX_MESSAGE_BYTES;
 
-// counted by hand: the rules have no TextEncoder (no DOM). A pair of surrogates is 4 bytes, so 2 for each half
-function utf8Bytes(text: string) {
+/**
+ * How many bytes a string takes in UTF-8, as a WebSocket or a data channel sends it. Counted by hand: the rules have no
+ * TextEncoder (no DOM). A pair of surrogates is 4 bytes, so 2 for each half.
+ */
+export function utf8Bytes(text: string) {
   let bytes = 0;
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);

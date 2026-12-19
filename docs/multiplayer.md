@@ -501,7 +501,7 @@ passes each player's messages on to the rest of the room and reads none of them;
   on is the way in. Rooms take 16 players.
 - **Limits.** The relay takes pages from the game's own site (the deploy gives it the repo's `CNAME`), this
   computer and the home network only, and one address may open 60
-  connections a minute. It closes a connection that sends a message over 128 kB, and drops messages past 100 a
+  connections a minute. It closes a connection that sends a message over 32 kB, twice the biggest the game sends, and drops messages past 100 a
   second (200 in a burst), closing the connection only after 1,000 dropped within 10 s: a flood, not a busy moment.
   A script outside a browser can send any origin, so the limits are what hold.
 - **Only the game's relay.** `&relay=` names another only on this computer or the home network
