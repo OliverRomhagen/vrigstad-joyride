@@ -122,13 +122,26 @@ const NEW = [
     window.__frame = (i, n) => { X.k = i / (n - 1); if (i === 0) X.mark('potato', i);
       X.caps(i, [[16, 140, '<small>New at the kiosk</small>Het potatis']]); }; } },
 
+  // the flat map (#1667, #1690, #1691): M opens it, as a player's key does (a keydown on the page, which the game's input reads off window)
+  { name: 'r10_map', n: 75, setup: () => { const G = __G, X = __X; X.start(); X.fov(50); __step(20); X.hideToast();
+    const press = code => { for (const type of ['keydown', 'keyup']) document.body.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true })); };
+    window.__frame = (i, n) => { X.k = i / (n - 1); if (i === 6) press('KeyM');
+      X.caps(i, [[12, 70, '<small>Fixed</small>The flat map stays on screen']]); }; } },
+
+  // and the rest, fast: a card a beat pair (30 frames would drag), over the chase seen from above, dimmed. The new sounds are named
+  // here, since the rig records none of the game's own sound
+  { name: 'r11_also', n: 150, setup: () => { const X = __X; X.chase('volvo', '#7a2530', 260, [12, 20, 28], 30); X.mode('cine'); X.fov(52); X.setCam(X.rigDrone(18, 14, 6, 9));
+    const lines = ['<p>Also new</p><h2>Every engine its own sound</h2>', '<p>Also new</p><h2>Footsteps, woods, lake and wind</h2>', '<p>Also new</p><h2>One menu, with tabs</h2>',
+      '<p>Also new</p><h2>Waypoints that clear</h2>', '<p>Also new</p><h2>Respray your tractor</h2>', '<p>And</p><h2>15 fixes and speed-ups</h2>'];
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.fade(0.55); const j = Math.min(lines.length - 1, Math.floor(i / 25)); X.card(lines[j], X.io(i - j * 25, 0, 24, 3)); if (i % 25 === 0) X.mark('card' + j, i); }; } },
+
   { name: 'r09_title', n: 150, setup: new Function(`const X = __X; X.mode('cine'); X.fov(50); X.fade(0.74); __step(200);
     window.__frame = (i, n) => { X.fade(i < 12 ? X.lerp(1, 0.74, i / 12) : i > n - 24 ? X.lerp(0.74, 1, (i - (n - 24)) / 20) : 0.74);
       X.card('<h1>Vrigstad <span>Joyride</span></h1><div class="rule"></div><p>${VERSION} · out now</p><div class="url">vrigstad-joyride.se/play/</div>', X.io(i, 10, n - 4, 10)); };`) },
 ];
 
-// The cut, in the order the shots play (45.5 s)
-const CUT = ['01_open', '02_aerial', 'r01_version', 'r02_bike_gate', 'r03_bike_jump', 'r04_trees', 'r05_drift', 'r06_roof', 'r07_cats', 'r08_potato', '15_gripen', 'r09_title'];
+// The cut, in the order the shots play (53 s)
+const CUT = ['01_open', '02_aerial', 'r01_version', 'r02_bike_gate', 'r03_bike_jump', 'r04_trees', 'r05_drift', 'r06_roof', 'r07_cats', 'r08_potato', 'r10_map', 'r11_also', '15_gripen', 'r09_title'];
 const ALL = [...teaser.all, ...NEW];
 module.exports = CUT.map(name => { const s = ALL.find(o => o.name === name); if (!s) throw new Error('no shot ' + name); return { ...s, head: 0, len: s.n }; });
 module.exports.spare = [];
@@ -136,4 +149,4 @@ module.exports.version = VERSION;
 module.exports.out = 'release-' + VERSION;
 module.exports.still = false;
 module.exports.gif = [['r02_bike_gate', 0.6, 2.6], ['r03_bike_jump', 1.4, 3.4], ['r04_trees', 1.2, 3.2], ['r05_drift', 0.8, 2.6], ['r06_roof', 1.2, 3.4],
-  ['r07_cats', 0.5, 2.3], ['r08_potato', 1, 3], ['15_gripen', 1.1, 2.9]];
+  ['r07_cats', 0.5, 2.3], ['r08_potato', 1, 3], ['r10_map', 0.4, 2], ['15_gripen', 1.1, 2.9]];
