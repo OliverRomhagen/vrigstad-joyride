@@ -63,7 +63,9 @@ export class SmygLab {
       if (this.fooled) this.g.unfool();
     }
     stepSmyg(this.state, dt, this.g.quick);
-    // the police, now or once they come, chase where you vanished for the time you're still unseen
+    // the police, now or once they come, chase where you vanished for the time you're still unseen. Stars gone (a
+    // bust, an escape) take the fooling with them (Wanted.resetStars), so a new star in the same vanish is fooled again
+    if (this.g.stars <= 0) this.fooled = false;
     if (this.state.invisibleS > 0 && !this.fooled && this.g.stars > 0) {
       this.g.fool(this.spot, this.state.invisibleS);
       this.fooled = true;
