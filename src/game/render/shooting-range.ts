@@ -167,13 +167,21 @@ export class ShootingRangeMeshes {
   /** Lights board `k` gold, or puts it out: the standing boards first, then the moving ones (../sim/shooting-gallery.ts). */
   light(k: number, on: boolean) {
     const face = this.litFaces[k];
-    if (face && face.visible !== on) face.visible = on;
+    if (!face || face.visible === on) return;
+    face.visible = on;
+    // a board lights clean, so the marks of earlier shots never sit on the one you're asked to shoot
+    const standing = this.targetMeshes.length;
+    if (on) this.wipeModel(k < standing ? this.targetMeshes[k] : this.moverMeshes[k - standing]);
   }
 
   /** Takes every mark off the boards: whatever a shot stuck to a model, which is all but its gold face. */
   wipe() {
-    for (const m of [...this.targetMeshes, ...this.moverMeshes])
-      for (const child of [...m.children]) if (!this.litFaces.includes(child as THREE.Mesh)) child.removeFromParent();
+    for (const m of [...this.targetMeshes, ...this.moverMeshes]) this.wipeModel(m);
+  }
+
+  private wipeModel(m: THREE.Object3D | undefined) {
+    for (const child of [...(m?.children ?? [])])
+      if (!this.litFaces.includes(child as THREE.Mesh)) child.removeFromParent();
   }
 
   /**
