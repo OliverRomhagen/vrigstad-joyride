@@ -1,10 +1,19 @@
 // The characters' own movement numbers in the tunables registry (#217), one entry each under `character.<id>.*`, so
 // `?tune=` and the console change them while you play (#1527). The box person's hop first; each character who moves in
 // a way of their own adds theirs here, as each car type does in car-tunables.ts. Pure: no DOM, no three.js.
-import { HOP } from '#game/player';
+import { HOP, RUN_MS } from '#game/player';
+import { ROOF_PITCH } from '#world/buildings';
+import { ROOF_STEP_M } from '#world/roofs';
 import { CONNY } from './conny';
+import { STEP_S } from './fixed-step';
 import { LILLEBROR } from './lillebror';
 import type { Tunables } from './tunables';
+
+/**
+ * The fastest burst that still walks him up the steepest pitch: a step's rise up it stays within the roof's snap
+ * (ROOF_STEP_M), or he drops under the roof and slides back to the eave. 3.2 times his run, against the 3 he bursts at.
+ */
+export const BURST_PACE_MAX = Math.floor((10 * ROOF_STEP_M) / (RUN_MS * ROOF_PITCH * STEP_S)) / 10;
 
 /** Which characters' labs are on: each one's numbers are registered only while its lab plays them. */
 export interface CharacterLabs {
@@ -24,7 +33,7 @@ export function registerCharacterTunables(t: Tunables, labs: CharacterLabs): voi
         name: 'burst-pace',
         unit: '×',
         min: 1,
-        max: 10,
+        max: BURST_PACE_MAX,
         help: 'how many times his run a burst is (Jump while running)',
       },
       BURST_S: { name: 'burst-time', unit: 's', min: 0.1, max: 5, help: 'how long a burst lasts' },

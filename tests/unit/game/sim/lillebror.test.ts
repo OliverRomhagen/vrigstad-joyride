@@ -12,6 +12,7 @@ import {
   walk,
   wayOf,
 } from '#game/player';
+import { BURST_PACE_MAX, registerCharacterTunables } from '#game/sim/character-tunables';
 import {
   LILLEBROR,
   type LillebrorState,
@@ -21,7 +22,8 @@ import {
   WallRun,
   wallRun,
 } from '#game/sim/lillebror';
-import { BuildingIndex } from '#world/buildings';
+import { Tunables } from '#game/sim/tunables';
+import { BuildingIndex, ROOF_PITCH } from '#world/buildings';
 import { BuildingKind, type WorldBounds } from '#world/data';
 import { Heightfield } from '#world/heightfield';
 import { type RoofEdge, Roofs } from '#world/roofs';
@@ -231,5 +233,32 @@ describe("EPA-lillebror's sneakers (#1538)", () => {
     expect(ranAt).toBe(touchedAt);
     expect(p.x).toBeLessThan(-1); // past the top, out over the roof
     expect(p.y).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('burst-pace (character-tunables.ts)', () => {
+  // a pitch at the steepest a house's roof gets, rising 0.7 m a metre east from a 3 m eave at x = 0
+  const pitch: RoofsToStandOn = {
+    aboveGround: x => (x >= 0 ? 3 + ROOF_PITCH * x : -Infinity),
+    edgeNear: () => null,
+  };
+  const upThePitch = (pace: number) => {
+    const p: PlayerState = { x: 0, z: 0, y: 3, vy: 0, floor: 3, landedMs: 0, h: Math.PI / 2, speed: 0, phase: 0 };
+    for (let i = 0; i < 20; i++) {
+      p.x += RUN_MS * pace * DT;
+      p.floor = Math.max(0, roofFloor(p, pitch, DT, true, true));
+      if (p.y !== pitch.aboveGround(p.x, p.z)) return false;
+    }
+    return true;
+  };
+
+  it('tops out where a burst still walks him up the steepest pitch, which his own burst does', () => {
+    const t = new Tunables();
+    registerCharacterTunables(t, { conny: false, lillebror: true });
+    const max = t.entry('character.lillebror.burst-pace')?.max ?? Infinity;
+    expect(max).toBe(BURST_PACE_MAX);
+    expect(LILLEBROR.BURST_K).toBeLessThanOrEqual(max);
+    expect(upThePitch(max)).toBe(true);
+    expect(upThePitch(4)).toBe(false); // the old range let him miss the roof and slide back to the eave
   });
 });
