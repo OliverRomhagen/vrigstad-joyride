@@ -31,27 +31,27 @@ function countingLine(clear: boolean): { line: ClearLine; calls: () => number } 
 
 describe('sees', () => {
   it('sees what is in front within range', () => {
-    expect(sees(northward, walker, { x: 0, z: -30 })).toBe(true);
-    expect(sees(northward, walker, { x: 10, z: -20 })).toBe(true); // about 0.46 rad off its gaze
+    expect(sees(northward, walker, { x: 0, z: -30 }, 1)).toBe(true);
+    expect(sees(northward, walker, { x: 10, z: -20 }, 1)).toBe(true); // about 0.46 rad off its gaze
   });
 
   it('follows the heading: π/2 looks east', () => {
     const eastward = { x: 0, z: 0, h: Math.PI / 2 };
-    expect(sees(eastward, walker, { x: 30, z: 0 })).toBe(true);
-    expect(sees(eastward, walker, { x: 0, z: -30 })).toBe(false);
+    expect(sees(eastward, walker, { x: 30, z: 0 }, 1)).toBe(true);
+    expect(sees(eastward, walker, { x: 0, z: -30 }, 1)).toBe(false);
   });
 
   it("doesn't see past its range", () => {
-    expect(sees(northward, walker, { x: 0, z: -36 })).toBe(false);
+    expect(sees(northward, walker, { x: 0, z: -36 }, 1)).toBe(false);
   });
 
   it("doesn't see behind or outside its half angle", () => {
-    expect(sees(northward, walker, { x: 0, z: 20 })).toBe(false);
-    expect(sees(northward, walker, { x: 20, z: -5 })).toBe(false); // about 1.33 rad off, past 1.2
+    expect(sees(northward, walker, { x: 0, z: 20 }, 1)).toBe(false);
+    expect(sees(northward, walker, { x: 20, z: -5 }, 1)).toBe(false); // about 1.33 rad off, past 1.2
   });
 
   it('senses what is behind it within near range', () => {
-    expect(sees(northward, walker, { x: 0, z: 7 })).toBe(true);
+    expect(sees(northward, walker, { x: 0, z: 7 }, 1)).toBe(true);
   });
 
   it('sees only near range in the dark', () => {
@@ -84,8 +84,8 @@ describe('sees, at the edges', () => {
   it('works for a field of view wider than half a circle, as a cat has', () => {
     const cat = SENSES[SenseKind.CAT]; // half angle 1.6 rad
     const at = (a: number) => ({ x: Math.sin(a) * 10, z: -Math.cos(a) * 10 }); // 10 m out, `a` rad off its heading
-    expect(sees(northward, cat, at(1.5))).toBe(true);
-    expect(sees(northward, cat, at(1.7))).toBe(false);
+    expect(sees(northward, cat, at(1.5), 1)).toBe(true);
+    expect(sees(northward, cat, at(1.7), 1)).toBe(false);
   });
 
   it('clamps the light to 0..1, and takes a light that is no number as dark', () => {

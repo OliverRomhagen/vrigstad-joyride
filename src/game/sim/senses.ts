@@ -47,7 +47,8 @@ export const sightRangeM = (spec: Readonly<SenseSpec>, light: number): number =>
 /**
  * Whether `viewer` sees `target`. `viewer.h` is where it looks (rad, 0 is north, −z; π/2 east), as a car's heading.
  * `light` is how lit the target's spot is, 0 (dark) to 1 (day), from the light query (#1723): sight shrinks with it down to
- * `nearSenseM`, and a light that isn't a number counts as dark. The cheap
+ * `nearSenseM`, and a light that isn't a number counts as dark. It has no default, so a caller can't get day sight at
+ * night by forgetting it. The cheap
  * checks run first, distance and then the angle, so `clearLine` (the costly ray) is only cast for what passed both.
  * Without `clearLine` the line counts as clear.
  */
@@ -55,7 +56,7 @@ export function sees(
   viewer: { x: number; z: number; h: number },
   spec: Readonly<SenseSpec>,
   target: { x: number; z: number },
-  light = 1,
+  light: number,
   clearLine?: ClearLine,
 ): boolean {
   const dx = target.x - viewer.x,
