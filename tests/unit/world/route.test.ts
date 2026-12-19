@@ -50,12 +50,13 @@ describe('planRoute', () => {
     ]);
   });
 
-  it('returns null when no road connects the two spots', () => {
+  it('goes as far as the roads do when none reaches the spot, ending at the nearest reachable vertex', () => {
     const g = buildRoadGraph(
       [
         road([
           [0, 0],
           [100, 0],
+          [200, 0],
         ]),
         road([
           [500, 500],
@@ -64,7 +65,44 @@ describe('planRoute', () => {
       ],
       RouteMode.WALK,
     );
-    expect(planRoute(g, [0, 0], [600, 500])).toBeNull();
+    expect(planRoute(g, [0, 0], [600, 500])).toEqual([
+      [0, 0],
+      [100, 0],
+      [200, 0],
+    ]);
+  });
+
+  it('ends a drive at the nearest vertex it can reach past a one-way dead end', () => {
+    // the first road only runs towards x = 100, so the driver can't use the road back to x = 0 from the far side
+    const g = buildRoadGraph(
+      [
+        road(
+          [
+            [0, 0],
+            [100, 0],
+          ],
+          { ow: OneWay.FORWARD },
+        ),
+        road([
+          [100, 0],
+          [100, 100],
+        ]),
+        road([
+          [900, 900],
+          [1000, 900],
+        ]),
+      ],
+      RouteMode.DRIVE,
+    );
+    expect(planRoute(g, [0, 0], [1000, 900])).toEqual([
+      [0, 0],
+      [100, 0],
+      [100, 100],
+    ]);
+  });
+
+  it('returns null when there are no roads at all', () => {
+    expect(planRoute(buildRoadGraph([], RouteMode.WALK), [0, 0], [600, 500])).toBeNull();
   });
 
   it('keeps drivers off paths, which walkers may use', () => {
