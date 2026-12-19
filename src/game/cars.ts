@@ -60,6 +60,12 @@ export const DRIVING = {
   CATCH: 0.8,
   TURBO_ACC: 14,
   TURBO_TOP: 1.2,
+  SLOPE_MS2: 15, // m/s² at a grade of 1: gravity's 9.8, a little more, so a hill is felt at the grades Vrigstad has (8% adds 1.2 m/s²)
+  SLOPE_PROBE_M: 2, // m ahead of a car that the ground is read, to tell how steeply it rolls
+  SLOPE_MAX: 0.4, // the steepest grade a car feels (rise over run): a step, a curb or a ramp's lip isn't a hill
+  ROLL_DRAG_MS2: 2, // m/s² a coasting car loses on a road
+  ROLL_DRAG_OFF_MS2: 5, // m/s² a coasting car loses off the road, on grass or dirt
+  OVERSPEED_DRAG: 0.5, // 1/s: on a road, speed over the limit (a turbo that ran out) decays by this share of the excess each second, a time constant of 2 s
   FLAT_PULL: 0.15, // enough to feel and correct, not enough to put you in the ditch
   FLAT_TOP: 0.6,
   DIRT_SHARE: 0.5, // #117: on Hagabanan's dirt, better than grass, worse than asphalt
@@ -699,7 +705,8 @@ export class Fleet {
       c.v += ((thr > 0 ? acc * DRIVING.DRIFT_THR * thr : 0) - DRIVING.DRIFT_DRAG) * dt; // still scrubbing sideways, or tapping Space would beat holding it
     else if (thr > 0) c.v += (c.v < 0 ? DRIVING.COUNTER_MS2 : acc * (1 - (0.6 * Math.max(0, c.v)) / top)) * thr * dt;
     else if (thr < 0) c.v += (c.v > 0.5 ? DRIVING.COUNTER_MS2 : acc * 0.6) * thr * dt;
-    else c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), (road ? 2 : 5) * dt);
+    else
+      c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), (road ? DRIVING.ROLL_DRAG_MS2 : DRIVING.ROLL_DRAG_OFF_MS2) * dt);
     if (c.boost > 0) {
       c.boost -= dt;
       if (c.wet) c.boost = 0;
@@ -710,7 +717,25 @@ export class Fleet {
       topSpeedShare(c.dmg) *
       flatTop(c);
     if (c.boost > 0 && c.v < max) c.v = Math.min(max, c.v + DRIVING.TURBO_ACC * dt); // only up to the limit, so it never cancels the overspeed braking below
-    if (c.v > max) c.v = Math.max(max, c.v - 14 * dt);
+    // on a road, speed over the car's own limit (top speed, times the turbo while it lasts) fades out and the throttle adds nothing
+    // to it; below that, a lower limit from damage or a flat tyre, off the road (grass, dirt) and in water brake the car hard, as the surface would
+    const roadTop = top * (c.boost > 0 ? DRIVING.TURBO_TOP : 1);
+    if (road && !c.wet && c.v > roadTop)
+      c.v = Math.max(roadTop, Math.min(c.v, v0) - Math.max(0, v0 - roadTop) * Math.min(1, DRIVING.OVERSPEED_DRAG * dt));
+    if (c.v > max && (!road || c.wet || max < roadTop)) c.v = Math.max(max, c.v - 14 * dt);
+    // a hill: downhill adds to the speed, past the flat-ground limit, which fades it out again above; uphill takes it off
+    if (this.g.groundAt && c.air <= 0 && !c.wet) {
+      const { groundAt } = this.g,
+        probe = DRIVING.SLOPE_PROBE_M,
+        grade = (groundAt(c.x + Math.sin(c.vh) * probe, c.z - Math.cos(c.vh) * probe) - groundAt(c.x, c.z)) / probe,
+        pull = DRIVING.SLOPE_MS2 * clamp(grade, -DRIVING.SLOPE_MAX, DRIVING.SLOPE_MAX);
+      // a car standing on the brake or coasting to a halt stays put unless the hill beats the brake or the rolling drag
+      const held =
+        Math.abs(c.v) < 0.05 &&
+        (brake || thr === 0) &&
+        Math.abs(pull) <= (brake ? DRIVING.BRAKE_MS2 : road ? DRIVING.ROLL_DRAG_MS2 : DRIVING.ROLL_DRAG_OFF_MS2);
+      if (!held) c.v -= pull * dt;
+    }
     if (c.v < -7) c.v = -7;
     // what the driver asks for: the brake, or reverse throttle while still rolling forwards (as the counter-throttle above);
     // not the slowing itself, which off-road drag, water and the speed cap do with no foot on the pedal
