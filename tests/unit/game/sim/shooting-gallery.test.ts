@@ -1,0 +1,218 @@
+import { describe, expect, it } from 'vitest';
+import type { MacroStorage } from '#game/macros';
+import { RecordsStore } from '#game/records-store';
+import { STEP_S } from '#game/sim/fixed-step';
+import {
+  BOARD_COUNT,
+  COUNT_WORDS,
+  countBeat,
+  finishRound,
+  GALLERY_SPOT,
+  GalleryPhase,
+  type GalleryRound,
+  GalleryVerdict,
+  gallerySequence,
+  hitBoard,
+  isLit,
+  newRound,
+  offRange,
+  PROGRAM_1_RECORD,
+  PROGRAM_1_SEED,
+  ROUND_S,
+  rangeMultiplier,
+  ringPoints,
+  stepRound,
+  timeLeftS,
+  verdictOf,
+} from '#game/sim/shooting-gallery';
+import { MOVING_TARGETS, PAVILION, TARGET_DISTANCES_M } from '#game/sim/shooting-range';
+
+const COUNT_S = COUNT_WORDS.length - 1; // a word a second, from Tre to Eld!
+
+/** Steps the round in fixed steps until `clockS` (s since the count began) is reached; true if its time ran out on the way. */
+function runTo(r: GalleryRound, clockS: number) {
+  let ended = false;
+  while (r.phase !== GalleryPhase.OVER && r.clockS < clockS - 1e-9)
+    ended = stepRound(r, Math.min(STEP_S, clockS - r.clockS)) || ended;
+  return ended;
+}
+
+function memory(): MacroStorage {
+  const data = new Map<string, string>();
+  return { getItem: key => data.get(key) ?? null, setItem: (key, value) => void data.set(key, value) };
+}
+
+describe('the gallery sequence', () => {
+  it('is the same for the same seed, so a best score can be learned', () => {
+    expect(gallerySequence(PROGRAM_1_SEED)).toEqual(gallerySequence(PROGRAM_1_SEED));
+    expect(gallerySequence(PROGRAM_1_SEED)).not.toEqual(gallerySequence(PROGRAM_1_SEED + 1));
+  });
+
+  it.each([PROGRAM_1_SEED, 1, 2, 3, 77, 1234])(
+    'lights every board, movers included, within the round, never one already lit (seed %i)',
+    seed => {
+      const seq = gallerySequence(seed);
+      expect(BOARD_COUNT).toBe(TARGET_DISTANCES_M.length + MOVING_TARGETS.length);
+      expect(seq).toHaveLength(14);
+      expect(new Set(seq.map(l => l.board)).size).toBe(BOARD_COUNT);
+      for (const l of seq) {
+        expect(l.fromS).toBeGreaterThanOrEqual(1);
+        expect(l.toS).toBeLessThanOrEqual(ROUND_S - 1);
+        expect(l.toS - l.fromS).toBeGreaterThan(0);
+        expect(l.toS - l.fromS).toBeLessThanOrEqual(4);
+      }
+      for (const [i, a] of seq.entries())
+        for (const b of seq.slice(i + 1)) if (a.board === b.board) expect(b.fromS).toBeGreaterThanOrEqual(a.toS);
+    },
+  );
+
+  it('in program 1, each board stays lit 1.5 to 4 s, and now and then two are lit at once', () => {
+    const seq = gallerySequence(PROGRAM_1_SEED);
+    for (const l of seq) expect(l.toS - l.fromS).toBeGreaterThanOrEqual(1.5);
+    const overlapping = seq.filter((a, i) => seq.some((b, j) => i !== j && a.fromS < b.toS && b.fromS < a.toS));
+    expect(overlapping.length).toBeGreaterThan(0);
+  });
+});
+
+describe('points', () => {
+  it('scores the ring a shot meets on a 1 m board: the red 10, the inner black 5, the white 3, the outer black 2, else 1', () => {
+    // the rings' half-sides on a 1 m board: 0.065 m (red), 0.16, 0.26 and 0.37 (outer black)
+    expect(ringPoints(0, 0, 1)).toBe(10);
+    expect(ringPoints(0.06, -0.06, 1)).toBe(10);
+    expect(ringPoints(0.065, 0, 1)).toBe(10); // on the red's edge
+    expect(ringPoints(0.07, 0, 1)).toBe(5);
+    expect(ringPoints(0, -0.15, 1)).toBe(5);
+    expect(ringPoints(0.2, 0.1, 1)).toBe(3);
+    expect(ringPoints(-0.3, 0.3, 1)).toBe(2);
+    expect(ringPoints(0.45, 0, 1)).toBe(1); // on the board, outside the rings
+    expect(ringPoints(0, -1.2, 1)).toBe(1); // the post
+  });
+
+  it('counts the rings as squares: the farther of across and up decides', () => {
+    expect(ringPoints(0.06, 0.06, 1)).toBe(10); // a corner of the red, 8.5 cm from the middle
+    expect(ringPoints(0.06, 0.2, 1)).toBe(3);
+  });
+
+  it('scales the rings with their board', () => {
+    expect(ringPoints(0.1, 0, 2)).toBe(10); // the red is 0.26 m on a 2 m board
+    expect(ringPoints(0.1, 0, 0.84)).toBe(5); // and 0.11 m on the moose's
+    expect(ringPoints(0.05, 0, 0.84)).toBe(10);
+  });
+
+  it('multiplies by the range: ×1 under 20 m, ×2 to 40, ×3 to 60, ×4 to 85, ×5 beyond', () => {
+    expect([0, 10, 19.9].map(rangeMultiplier)).toEqual([1, 1, 1]);
+    expect([20, 25, 39.9].map(rangeMultiplier)).toEqual([2, 2, 2]);
+    expect([40, 50, 59.9].map(rangeMultiplier)).toEqual([3, 3, 3]);
+    expect([60, 80, 84.9].map(rangeMultiplier)).toEqual([4, 4, 4]);
+    expect([85, 100, 140].map(rangeMultiplier)).toEqual([5, 5, 5]);
+    // from the firing line, each standing board's
+    expect(TARGET_DISTANCES_M.map(rangeMultiplier)).toEqual([2, 3, 1, 4, 2, 5, 1]);
+  });
+});
+
+describe('a round', () => {
+  it('counts Tre, Två, Ett, Eld!, a second each, with all the time left until Eld!', () => {
+    const r = newRound(gallerySequence(PROGRAM_1_SEED));
+    const beats: number[] = [];
+    for (let s = 0; s <= COUNT_S; s++) {
+      runTo(r, s + 0.5);
+      beats.push(countBeat(r));
+      if (s < COUNT_S) expect(timeLeftS(r)).toBe(ROUND_S);
+    }
+    expect(beats.map(b => COUNT_WORDS[b])).toEqual(['Tre…', 'Två…', 'Ett…', 'Eld!']);
+    expect(r.phase).toBe(GalleryPhase.SHOOTING);
+  });
+
+  it('scores a hit on any board while the time runs: the ring times the range', () => {
+    const r = newRound(gallerySequence(PROGRAM_1_SEED)),
+      [first] = r.lightings;
+    runTo(r, COUNT_S + first.fromS - 0.1);
+    const dark = first.board;
+    expect(isLit(r, dark)).toBe(false);
+    expect(hitBoard(r, dark, 10, 100)).toBe(50); // the red at 100 m
+    expect(hitBoard(r, dark, 3, 25)).toBe(6); // the white at 25 m
+    expect(hitBoard(r, dark, 1, 10)).toBe(1); // the edge at 10 m
+    expect(r.score).toBe(57);
+  });
+
+  it('doubles a hit on a lit board, only in its window, and puts it out', () => {
+    const r = newRound(gallerySequence(PROGRAM_1_SEED)),
+      [first] = r.lightings;
+    runTo(r, COUNT_S + first.fromS + 0.1);
+    expect(isLit(r, first.board)).toBe(true);
+    expect(hitBoard(r, first.board, 5, 50)).toBe(30); // the inner black, ×3 for 50 m, ×2 lit
+    expect(isLit(r, first.board)).toBe(false);
+    expect(hitBoard(r, first.board, 5, 50)).toBe(15); // out once hit: the plain points
+    expect(r.score).toBe(45);
+  });
+
+  it('scores nothing during the count or once the time has run out, and lights no board in the count', () => {
+    const r = newRound(gallerySequence(PROGRAM_1_SEED));
+    runTo(r, 1);
+    for (let k = 0; k < BOARD_COUNT; k++) expect(isLit(r, k)).toBe(false);
+    expect(hitBoard(r, 0, 10, 100)).toBe(0);
+    runTo(r, COUNT_S + ROUND_S + 0.1);
+    expect(hitBoard(r, 0, 10, 100)).toBe(0);
+    expect(r.score).toBe(0);
+  });
+
+  it('a lit board goes out by itself at the end of its window', () => {
+    const r = newRound(gallerySequence(PROGRAM_1_SEED)),
+      [first] = r.lightings;
+    runTo(r, COUNT_S + first.toS + 0.05);
+    expect(isLit(r, first.board)).toBe(false);
+  });
+
+  it('ends once, when the 45 s run out', () => {
+    const r = newRound(gallerySequence(PROGRAM_1_SEED));
+    expect(runTo(r, COUNT_S + ROUND_S - 0.5)).toBe(false);
+    expect(timeLeftS(r)).toBeCloseTo(0.5);
+    expect(runTo(r, COUNT_S + ROUND_S + 0.1)).toBe(true);
+    expect(r.phase).toBe(GalleryPhase.OVER);
+    expect(timeLeftS(r)).toBe(0);
+    expect(stepRound(r, STEP_S)).toBe(false);
+  });
+});
+
+describe('the range area', () => {
+  it('takes in the firing line, its spot and the pavilion, and not a walk down the range or away', () => {
+    expect(offRange(GALLERY_SPOT.x, GALLERY_SPOT.z)).toBe(false);
+    expect(offRange(PAVILION.x, PAVILION.z)).toBe(false);
+    expect(offRange(GALLERY_SPOT.x, GALLERY_SPOT.z + 30)).toBe(true); // out towards the boards
+    expect(offRange(GALLERY_SPOT.x, GALLERY_SPOT.z - 30)).toBe(true); // off to the road
+  });
+});
+
+describe('the end of a round', () => {
+  it('says how it went by its score: poor under 60, good from 150, a record above all', () => {
+    expect(verdictOf(59, false)).toBe(GalleryVerdict.POOR);
+    expect(verdictOf(60, false)).toBe(GalleryVerdict.DECENT);
+    expect(verdictOf(149, false)).toBe(GalleryVerdict.DECENT);
+    expect(verdictOf(150, false)).toBe(GalleryVerdict.GOOD);
+    expect(verdictOf(5, true)).toBe(GalleryVerdict.RECORD);
+    expect(verdictOf(0, true)).toBe(GalleryVerdict.POOR); // a first round of nothing is no record to cheer
+  });
+
+  it('offers the score as program 1’s record, higher is better, and shows the best', () => {
+    expect(PROGRAM_1_RECORD).toBe('range.program-1-v2'); // not the id that held the old rules' scores
+    const records = new RecordsStore(() => memory()),
+      seq = gallerySequence(PROGRAM_1_SEED),
+      round = (score: number) => ({ ...newRound(seq), score });
+    const first = finishRound(round(12), records, () => 0);
+    expect(first.isRecord).toBe(true);
+    expect(first.text).toMatch(/^12 p · best 12\n”Nytt rekord!/);
+    expect(records.best(PROGRAM_1_RECORD)).toBe(12);
+    const worse = finishRound(round(3), records, () => 0);
+    expect(worse.isRecord).toBe(false);
+    expect(worse.text).toMatch(/^3 p · best 12\n”Nå, tavlorna/);
+    expect(records.best(PROGRAM_1_RECORD)).toBe(12);
+  });
+
+  it('says so when the browser won’t keep the best', () => {
+    const blocked = new RecordsStore(() => {
+      throw new Error('site data is blocked');
+    });
+    const r = { ...newRound(gallerySequence(PROGRAM_1_SEED)), score: 20 };
+    expect(finishRound(r, blocked, () => 0.99).text).toMatch(/\nThis browser won't keep your best past this visit\.$/);
+  });
+});

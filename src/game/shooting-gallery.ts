@@ -1,0 +1,434 @@
+// A round at the shooting range (#545, ?lab=pickadoll): the `gallery` command, which E at the firing line runs too,
+// the round's plate under the stars, the count and the end in the toast, a "+N" over a board you hit, where on the board
+// it met and from how far, and the boards lit gold. The rules are in ./sim/shooting-gallery.ts; the range is drawn in ./render/shooting-range.ts. Page code: it
+// writes the HUD.
+import * as THREE from 'three';
+import type { Rnd } from '#world/random';
+import { type Commands, refuse } from './commands';
+import type { RecordsStore } from './records-store';
+import type { PhysicsWorld, PropPose } from './sim/physics-world';
+import {
+  BOARD_COUNT,
+  COUNT_WORDS,
+  countBeat,
+  finishRound,
+  GALLERY_REACH_M,
+  GALLERY_SPOT,
+  GalleryPhase,
+  type GalleryRound,
+  gallerySequence,
+  HURRY_S,
+  hitBoard,
+  isLit,
+  newRound,
+  offRange,
+  PROGRAM_1_RECORD,
+  PROGRAM_1_SEED,
+  ringPoints,
+  stepRound,
+  timeLeftS,
+  VOID_LINE,
+} from './sim/shooting-gallery';
+import { ringsOf } from './sim/shooting-range';
+import { RANGE_STING, type RangeSting } from './sim/sounds/music';
+import type { GameState } from './state';
+
+/** Why `gallery` didn't start a round. */
+export const GALLERY_REFUSAL = {
+  IN_CAR: 'in-car',
+  WANTED: 'wanted',
+  RUNNING: 'round-running',
+  NOT_AT_RANGE: 'not-at-range',
+} as const;
+
+/** how long the end of a round stays in the toast (s) */
+const END_TOAST_S = 5;
+/** how long each word of the count stays in the toast (s): a little under its second, so the next one replaces a fading one */
+const COUNT_TOAST_S = 0.95;
+/** how long the void line stays (s) */
+const VOID_TOAST_S = 3.5;
+/** how long a "+N" over a hit board lasts (ms): as its pop in index.html, after which it's taken away */
+const PLUS_MS = 900;
+
+const _v = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+/**
+ * how far above a lit board's middle its "×2" marker points from (m): over the top of the 1 m board and the moose's
+ * back, so the arrow points down at it without covering the rings
+ */
+const MARK_ABOVE_M = 0.9;
+const SVG_NS = 'http://www.w3.org/2000/svg';
+/** Lucide's chevron-down, drawn as its SVG, so the marker points at the board with a shape and not only a colour */
+const CHEVRON_DOWN_PATH = 'm6 9 6 6 6-6';
+/** what a lit board's hit and marker say it's worth: its points, twice (sim/shooting-gallery.ts, LIT_TIMES) */
+const LIT_LABEL = '×2';
+/** how far in from the screen's edge an arrow to a lit board out of sight sits (px): clear of the edge, its chevron whole */
+const EDGE_INSET_PX = 28;
+const _pose: PropPose = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
+
+/** The range as the Rapier world built it: null until it has. */
+export interface GalleryRange {
+  boardOf(prop: number): number;
+  propOf(board: number): number;
+  /** where each board's body is, and whether it is down; null once the world has failed */
+  readonly world: Pick<PhysicsWorld, 'isLoose' | 'propPose'> | null;
+  lightBoard(k: number, on: boolean): void;
+  wipeBoards(): void;
+}
+
+/** What a round reads from the rest of the game. */
+export interface ShootingGalleryDeps {
+  $(id: string): HTMLElement;
+  game: Pick<GameState, 'inCar' | 'titleCardT'>;
+  player: { readonly x: number; readonly z: number };
+  readonly stars: number;
+  toast(msg: string, secs?: number, cls?: string): void;
+  /** the range's boards, once Rapier has built them; null until then */
+  range(): GalleryRange | null;
+  /** the weapons lab: a round lends you the pickadoll, and gives back what you held when it ends */
+  weapons: { lend(): void; giveBack(): void };
+  records: Pick<RecordsStore, 'offer' | 'best'>;
+  rnd: Rnd; // the end lines' own stream
+  camera: THREE.Camera; // a "+N" goes where the hit board is on screen
+  /** rings the bell for a board hit in a round */
+  chime(): void;
+  /** the round's music (the range schottis): its loop, its last seconds' tempo, and its stings */
+  music: GalleryMusic;
+}
+
+/** The range schottis as a round plays it: the music slot, held for the range. */
+export interface GalleryMusic {
+  /** the loop, from Eld! */
+  play(): void;
+  /** gives the slot back, silent */
+  stop(): void;
+  /** the last seconds: the loop speeds up */
+  hurry(): void;
+  /** plays a sting once in place of the loop */
+  sting(name: RangeSting): void;
+}
+
+/** The range's rounds: one at a time. */
+export class ShootingGallery {
+  private readonly g: ShootingGalleryDeps;
+  private round: GalleryRound | null = null;
+  private isWaiting = false; // `gallery` ran before Rapier had built the range: the round starts once it has
+  private readonly litByBoard: boolean[] = new Array(BOARD_COUNT).fill(false);
+  private shownBeat = -1;
+  private shownTime = '';
+  private shownScore = -1;
+  private isMusicOn = false; // the loop has started this round, from Eld!
+  private isHurried = false; // and sped up for its last seconds
+  private readonly plate: HTMLElement;
+  private readonly markByBoard: HTMLElement[]; // the "×2" over each board, shown while it's lit
+  private readonly time: HTMLElement;
+  private readonly score: HTMLElement;
+  private readonly best: HTMLElement;
+
+  constructor(g: ShootingGalleryDeps) {
+    this.g = g;
+    this.plate = g.$('gallery');
+    this.markByBoard = this.litByBoard.map(() => this.makeMark());
+    const doc = this.plate.ownerDocument;
+    this.time = doc.createElement('b');
+    this.time.className = 'time';
+    this.time.setAttribute('role', 'timer');
+    this.score = doc.createElement('span');
+    this.best = doc.createElement('small');
+    const line = doc.createElement('span');
+    line.className = 'score';
+    line.append(this.score, this.best);
+    this.plate.replaceChildren(this.time, line);
+  }
+
+  /** Whether E at the firing line offers a round: on foot at its spot, with none running. */
+  offers(): boolean {
+    const { game, player } = this.g;
+    return (
+      !game.inCar &&
+      !this.round &&
+      !this.isWaiting &&
+      Math.hypot(player.x - GALLERY_SPOT.x, player.z - GALLERY_SPOT.z) < GALLERY_REACH_M
+    );
+  }
+
+  /** gallery: starts a round, on foot at the range. */
+  registerCommands(commands: Pick<Commands, 'register'>) {
+    commands.register('gallery', {
+      help: 'shoot a 45 s round at the range, on foot (go range)',
+      run: () => {
+        const why = this.refusal();
+        if (why) return why;
+        if (!this.g.range()) {
+          this.isWaiting = true;
+          return 'The range is getting ready: the round starts when it is.';
+        }
+        this.begin();
+        return 'A round at the range has started.';
+      },
+    });
+  }
+
+  // why a round can't start now, or undefined when it can
+  private refusal() {
+    const { game, player } = this.g;
+    if (this.round || this.isWaiting) return refuse(GALLERY_REFUSAL.RUNNING, 'A round is already running.');
+    if (game.inCar) return refuse(GALLERY_REFUSAL.IN_CAR, 'Get out of the car to shoot.');
+    if (this.g.stars > 0) return refuse(GALLERY_REFUSAL.WANTED, 'Not with the police after you.');
+    if (offRange(player.x, player.z)) return refuse(GALLERY_REFUSAL.NOT_AT_RANGE, 'Go to the range first: go range.');
+    return undefined;
+  }
+
+  private begin() {
+    const range = this.g.range();
+    if (!range) return;
+    range.wipeBoards();
+    this.round = newRound(gallerySequence(PROGRAM_1_SEED));
+    this.shownBeat = -1;
+    this.shownTime = '';
+    this.shownScore = -1;
+    this.isMusicOn = false;
+    this.isHurried = false;
+    this.g.music.sting(RANGE_STING.START);
+    this.g.weapons.lend();
+    this.drawPlate();
+  }
+
+  /** Every fixed step: the round's clock, and what ends it. */
+  update(dt: number) {
+    if (this.isWaiting && this.g.range()) {
+      this.isWaiting = false;
+      const why = this.refusal();
+      if (why) this.g.toast(why.text, 2);
+      else this.begin();
+    }
+    const r = this.round;
+    if (!r) return;
+    const { game, player } = this.g;
+    // Gripen! or Däckad!: the title card says it
+    if (game.titleCardT > 0) {
+      this.end();
+      this.g.music.stop();
+      return;
+    }
+    if (game.inCar || offRange(player.x, player.z)) {
+      this.end();
+      this.g.music.stop();
+      this.g.toast(VOID_LINE, VOID_TOAST_S);
+      return;
+    }
+    const isOver = stepRound(r, dt);
+    const beat = countBeat(r);
+    if (beat !== this.shownBeat) {
+      this.shownBeat = beat;
+      this.g.toast(COUNT_WORDS[beat], COUNT_TOAST_S, 'count');
+    }
+    this.playMusic(r);
+    if (isOver) {
+      const result = finishRound(r, this.g.records, this.g.rnd);
+      this.end();
+      this.g.music.stop();
+      this.g.music.sting(result.isRecord ? RANGE_STING.RECORD : RANGE_STING.END);
+      this.g.toast(result.text, END_TOAST_S, result.isRecord ? 'win' : undefined);
+    }
+  }
+
+  /**
+   * A shot met the range target that is prop `prop`, at (x, y, z): a standing board scores by the ring it met and how far
+   * from you, twice if lit, rings, and its points pop off it. Whether it scored, so the shot knocks the board down
+   * whatever the weapon (it stands again by itself, and scores nothing until it has).
+   */
+  hit(prop: number, x: number, y: number, z: number): boolean {
+    const r = this.round,
+      range = r ? this.g.range() : null,
+      world = range?.world,
+      board = range ? range.boardOf(prop) : -1;
+    if (!r || !world || board < 0 || world.isLoose(prop)) return false;
+    // where the shot met the board in the board's own frame, about its body's middle as the rings are placed: the moose
+    // turns about at the ends of its run, and its rings turn with it
+    const p = world.propPose(prop, _pose),
+      rings = ringsOf(board);
+    _v.set(x - p.x, y - p.y, z - p.z).applyQuaternion(_q.set(p.qx, p.qy, p.qz, p.qw).invert());
+    const { player } = this.g,
+      ring = ringPoints(_v.x - rings.xM, _v.y - rings.yM, rings.sizeM),
+      wasLit = isLit(r, board),
+      points = hitBoard(r, board, ring, Math.hypot(x - player.x, z - player.z)); // from where you stand as it lands
+    if (!points) return false;
+    this.float(wasLit ? `+${points} ${LIT_LABEL}` : `+${points}`, x, y, z);
+    this.g.chime();
+    return true;
+  }
+
+  /** Every frame: the lit boards and the plate. */
+  draw() {
+    const range = this.g.range(),
+      r = this.round;
+    if (range)
+      for (let k = 0; k < this.litByBoard.length; k++) {
+        const on = !!r && isLit(r, k);
+        if (this.litByBoard[k] === on) continue;
+        this.litByBoard[k] = on;
+        range.lightBoard(k, on);
+      }
+    if (r) this.drawPlate();
+    this.drawMarks();
+  }
+
+  // a "×2" and an arrow over each lit board, the same size on screen near or far, so a lit board at 100 m reads as
+  // well as one at 10 m, and not by its gold alone
+  private drawMarks() {
+    const r = this.round,
+      range = r ? this.g.range() : null,
+      world = range?.world,
+      stage = this.g.$('stage');
+    for (let k = 0; k < this.markByBoard.length; k++) {
+      const mark = this.markByBoard[k],
+        prop = range ? range.propOf(k) : -1;
+      if (!r || !world || prop < 0 || !isLit(r, k)) {
+        mark.hidden = true;
+        continue;
+      }
+      const p = world.propPose(prop, _pose);
+      _v.set(p.x, p.y + MARK_ABOVE_M, p.z).project(this.g.camera);
+      // behind the camera the projection comes out mirrored: turn it back, so the arrow points the way to turn
+      const isBehind = _v.z > 1,
+        x = isBehind ? -_v.x : _v.x,
+        y = isBehind ? -_v.y : _v.y,
+        isInView = !isBehind && Math.abs(x) <= 1 && Math.abs(y) <= 1,
+        halfW = stage.clientWidth / 2,
+        halfH = stage.clientHeight / 2;
+      mark.hidden = false;
+      mark.classList.toggle('edge', !isInView);
+      if (isInView) {
+        mark.style.left = halfW + x * halfW + 'px';
+        mark.style.top = halfH - y * halfH + 'px';
+        mark.style.rotate = '';
+        continue;
+      }
+      // out of sight, through the scope or not: an arrow at the screen's edge, on the line from its middle towards the
+      // board, pointing that way. It shows where to turn, not where to aim
+      const dx = x * halfW || 0,
+        dy = -y * halfH || 1, // straight behind: down, as good a way to turn as any
+        t = Math.min((halfW - EDGE_INSET_PX) / Math.abs(dx || 1e-6), (halfH - EDGE_INSET_PX) / Math.abs(dy || 1e-6));
+      mark.style.left = halfW + dx * t + 'px';
+      mark.style.top = halfH + dy * t + 'px';
+      mark.style.rotate = Math.atan2(dy, dx) - Math.PI / 2 + 'rad'; // the chevron points down: turned to point along (dx, dy)
+    }
+  }
+
+  // one board's marker: the label over Lucide's chevron-down, built as nodes (no HTML from strings)
+  private makeMark(): HTMLElement {
+    const stage = this.g.$('stage'),
+      doc = stage.ownerDocument,
+      mark = doc.createElement('div'),
+      label = doc.createElement('span'),
+      svg = doc.createElementNS(SVG_NS, 'svg'),
+      path = doc.createElementNS(SVG_NS, 'path');
+    mark.className = 'gallery-mark';
+    mark.hidden = true;
+    mark.setAttribute('aria-hidden', 'true'); // the plate's score says what a hit was worth
+    label.textContent = LIT_LABEL;
+    svg.setAttribute('viewBox', '0 0 24 24');
+    for (const [name, value] of [
+      ['fill', 'none'],
+      ['stroke', 'currentColor'],
+      ['stroke-width', '3'],
+      ['stroke-linecap', 'round'],
+      ['stroke-linejoin', 'round'],
+    ])
+      svg.setAttribute(name, value);
+    path.setAttribute('d', CHEVRON_DOWN_PATH);
+    svg.append(path);
+    mark.append(label, svg);
+    stage.append(mark);
+    return mark;
+  }
+
+  /**
+   * What the test hook shows: whether a round runs (or waits for the range), whether its count is over, its score, the
+   * time left (s), how many boards are lit, and the best score kept
+   */
+  get state() {
+    const r = this.round;
+    if (!r)
+      return {
+        running: false,
+        waiting: this.isWaiting,
+        shooting: false,
+        score: 0,
+        timeLeftS: 0,
+        lit: 0,
+        best: this.bestScore,
+      };
+    let lit = 0;
+    for (let k = 0; k < this.litByBoard.length; k++) if (isLit(r, k)) lit++;
+    return {
+      running: true,
+      waiting: false,
+      shooting: r.phase === GalleryPhase.SHOOTING,
+      score: r.score,
+      timeLeftS: Math.round(timeLeftS(r) * 10) / 10,
+      lit,
+      best: this.bestScore,
+    };
+  }
+
+  private get bestScore() {
+    return this.g.records.best(PROGRAM_1_RECORD);
+  }
+
+  // the loop from Eld!, and faster for the last HURRY_S, on the round's own clock
+  private playMusic(r: GalleryRound) {
+    if (r.phase !== GalleryPhase.SHOOTING) return;
+    if (!this.isMusicOn) {
+      this.isMusicOn = true;
+      this.g.music.play();
+    }
+    if (!this.isHurried && timeLeftS(r) <= HURRY_S) {
+      this.isHurried = true;
+      this.g.music.hurry();
+    }
+  }
+
+  // the round is over, run out or void: the boards go dark, the plate away, and the weapon you held comes back
+  private end() {
+    this.round = null;
+    this.plate.hidden = true;
+    this.g.weapons.giveBack();
+  }
+
+  // the time left and the score, written only when they change
+  private drawPlate() {
+    const r = this.round;
+    if (!r) return;
+    this.plate.hidden = false;
+    const left = Math.ceil(timeLeftS(r)),
+      time = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+    if (time !== this.shownTime) {
+      this.shownTime = time;
+      this.time.textContent = time;
+      this.time.classList.toggle('hurry', r.phase === GalleryPhase.SHOOTING && left <= HURRY_S);
+    }
+    if (r.score !== this.shownScore) {
+      this.shownScore = r.score;
+      this.score.textContent = r.score + ' p';
+      const best = this.bestScore;
+      this.best.textContent = best === null ? '' : 'best ' + best;
+    }
+  }
+
+  // "+N" where (x, y, z) is on screen, rising a little as it fades (index.html), then taken away
+  private float(text: string, x: number, y: number, z: number) {
+    _v.set(x, y, z).project(this.g.camera);
+    if (_v.z > 1) return; // behind the camera
+    const stage = this.g.$('stage'),
+      el = stage.ownerDocument.createElement('div');
+    el.className = 'gallery-plus';
+    el.textContent = text;
+    el.setAttribute('aria-hidden', 'true'); // the score on the plate says it
+    el.style.left = ((_v.x + 1) / 2) * stage.clientWidth + 'px';
+    el.style.top = ((1 - _v.y) / 2) * stage.clientHeight + 'px';
+    stage.append(el);
+    setTimeout(() => el.remove(), PLUS_MS);
+  }
+}

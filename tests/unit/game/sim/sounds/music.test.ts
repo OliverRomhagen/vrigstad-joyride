@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { checkPatch } from '#game/sim/sounds/check';
-import { midiHz, NOTE_RANGE, noteShare, reed } from '#game/sim/sounds/instruments';
+import {
+  accordion,
+  comp,
+  MUSIC_VOICES,
+  midiHz,
+  NOTE_RANGE,
+  noteShare,
+  oompah,
+  reed,
+} from '#game/sim/sounds/instruments';
 import { GAME_INPUT, KIND } from '#game/sim/sounds/kinds';
 import { SOUND, SOUNDS } from '#game/sim/sounds/library';
 import {
@@ -10,6 +19,7 @@ import {
   PIECES,
   type Piece,
   pieceProblems,
+  RANGE_STING,
   SCALE_STING,
   stingBeats,
 } from '#game/sim/sounds/music';
@@ -117,7 +127,7 @@ describe('a note’s pitch', () => {
 describe('pieceProblems', () => {
   it('passes the game’s pieces and their instruments', () => {
     for (const piece of Object.values(PIECES)) expect(pieceProblems(piece, SOUNDS)).toEqual([]);
-    expect(checkPatch(reed)).toEqual([]);
+    for (const patch of [reed, accordion, oompah, comp]) expect(checkPatch(patch)).toEqual([]);
     expect(PIECES[PIECE.SCALE].stings[SCALE_STING]).toBeDefined();
   });
 
@@ -134,5 +144,37 @@ describe('pieceProblems', () => {
       'tune: no voice "drums"',
       'tune: a note at beat 8 outside the piece, of no length, or louder than 1',
     ]);
+  });
+});
+
+describe('the range schottis', () => {
+  const piece = PIECES[PIECE.RANGE_SCHOTTIS];
+  const seconds = (beats: number) => (beats * 60) / piece.bpm;
+
+  it('is 16 bars of 4/4 at 132, in no more voices than a phone holds', () => {
+    expect(piece.loopBars * piece.beatsPerBar).toBe(64);
+    expect(piece.bpm).toBe(132);
+    expect(piece.tracks.length).toBeLessThanOrEqual(MUSIC_VOICES.PHONE);
+    for (const sting of Object.values(piece.stings)) expect(sting.length).toBeLessThanOrEqual(MUSIC_VOICES.PHONE);
+  });
+
+  it('opens on the motif, swung, and its bass plays on 1 and 3 and the afterbeat on 2 and 4', () => {
+    const bar = notesBetween(piece, 0, 4);
+    const lead = bar.filter(n => n.voice === 'lead').map(n => n.midi);
+    expect(lead).toEqual([67, 71, 74, 79, 78, 76]); // G4 B4 D5 G5 F#5 E5
+    expect(bar.filter(n => n.voice === 'bass').map(n => n.startBeat)).toEqual([0, 2]);
+    expect(bar.filter(n => n.voice === 'comp').map(n => n.startBeat)).toEqual([1, 1, 3, 3]);
+    expect(bar.find(n => n.voice === 'lead' && n.midi === 71)?.startBeat).toBeCloseTo(0.62); // the offbeat, late
+  });
+
+  it('has its stings: a short start, an end that never falls, a record that ends higher still', () => {
+    expect(seconds(stingBeats(piece, RANGE_STING.START))).toBeCloseTo(0.6, 1);
+    expect(seconds(stingBeats(piece, RANGE_STING.END))).toBeCloseTo(1.2, 1);
+    for (const voice of ['lead', 'bass']) {
+      const end = notesBetween(piece, 0, 100, RANGE_STING.END).filter(n => n.voice === voice);
+      for (let i = 1; i < end.length; i++) expect(end[i].midi).toBeGreaterThan(end[i - 1].midi);
+    }
+    const top = (sting: string) => Math.max(...notesBetween(piece, 0, 100, sting).map(n => n.midi));
+    expect(top(RANGE_STING.RECORD)).toBeGreaterThan(top(RANGE_STING.END));
   });
 });
