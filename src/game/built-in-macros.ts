@@ -42,6 +42,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'a round of het potatis at the kiosk, on foot, its fee paid',
     showcase: true,
   },
+  // the night heist (lab heist, #1722): the clock held first, so the night stays (AGENTS.md), then by the kiosk facing
+  // the bank. A mode can't turn a lab on, so its link carries ?lab=heist too; without it, `go heist` isn't there
+  {
+    name: 'heist',
+    lines: 'time hold; time night; go heist',
+    help: 'the night heist at Gamla Bankgården, from the kiosk (with ?lab=heist)',
+    showcase: true,
+  },
   // these load the page again, as `url` does, so `url` is their last line: lines after it would not run
   {
     name: 'low-spec',

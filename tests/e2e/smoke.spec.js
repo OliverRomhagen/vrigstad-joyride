@@ -423,7 +423,7 @@ test.describe('game (index.html)', () => {
     // One page load for the three retired flags: none shows up as an experiment, nor switches its feature off.
     await page.goto('/play/?lab=ragdoll,toon,rapier');
     await page.locator('#go').click();
-    expect(await state(page)).toMatchObject({ lab: [], ragdolls: 0, styled: true, pickadoll: null }); // nobody knocked over yet, and no lab without its flag
+    expect(await state(page)).toMatchObject({ lab: [], ragdolls: 0, styled: true, pickadoll: null, heist: null }); // nobody knocked over yet, and no lab without its flag
     await frames(page, 10); // the toon shaders compile and the ink lines are built on its first frames; an error there is logged
     expect(await page.evaluate(() => document.getElementById('gl').getContext('webgl2').getError())).toBe(0);
     await page.screenshot({ path: testInfo.outputPath('game-toon.png') });
@@ -551,6 +551,24 @@ test.describe('game (index.html)', () => {
     await expect(outlines).not.toBeChecked();
     await outlines.check();
     await expect.poll(() => new URL(page.url()).search).toBe('?outlines=on&menu=settings'); // so a reload keeps what you see
+    expect(errors).toEqual([]);
+  });
+
+  // the night heist (#1722): its mode holds the night and puts you by the kiosk, and the heist starts with its two patrols
+  test('?lab=heist&mode=heist starts the night heist, with its patrols out and its objective shown', async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // checks the hook and the HUD; keep software WebGL affordable
+    await page.goto('/play/?lab=heist&mode=heist');
+    await expectWebGL(page);
+    await page.locator('#go').click();
+    // the lab loads behind its flag, and a failure to load only warns: without this, the plain game would pass
+    await expect
+      .poll(async () => (await state(page)).heist, { timeout: 60000 })
+      .toMatchObject({ phase: 'on', carrying: false, night: true, patrols: [expect.any(String), expect.any(String)] });
+    await expect(page.locator('#heist-goal')).toHaveText('Steal Ängeln from the bank vault');
+    await expect(page.locator('#heist-light')).toBeVisible();
     expect(errors).toEqual([]);
   });
 
