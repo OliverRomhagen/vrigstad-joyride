@@ -44,6 +44,12 @@ export interface LampLight {
   warm: number;
 }
 
+// How far a lamp's light reaches, for the rules (lightAt in light-at.ts). First guesses, for systems-designer to tune.
+/** a lamp lights the ground out to this far from under its head (m), falling off as the square of what is left of it */
+export const LAMP_REACH_M = 10;
+/** the lamps are filed in square cells this wide (m), so a query looks only at the cells within reach of it */
+const LAMP_CELL_M = 50;
+
 const between = ([lo, hi]: readonly [number, number], h: number) => lo + (hi - lo) * h;
 
 /** A lamp standing at (x, z) (m), off; its key is from the position rounded to 10 cm. */
@@ -127,6 +133,17 @@ export class StreetLamps {
   private readonly brokenByLamp: Uint8Array;
   /** some lamp still wants to be on, or is warming up: step() has work to do even with too little dark to light one */
   private awake = false;
+  /** where each lamp's head is (m) */
+  private readonly xByLamp: Float32Array;
+  private readonly zByLamp: Float32Array;
+  /** the cells' grid: its north-west corner (m) and how many cells across (x) and down (z) */
+  private readonly cellX0: number;
+  private readonly cellZ0: number;
+  private readonly cols: number;
+  private readonly rows: number;
+  /** the lamps of cell c are lampsByCell[cellStart[c]] up to lampsByCell[cellStart[c + 1]] */
+  private readonly cellStart: Int32Array;
+  private readonly lampsByCell: Int32Array;
 
   constructor(spots: readonly LampSpot[]) {
     this.lamps = spots.map(s => newLamp(s.x, s.z));
@@ -138,6 +155,59 @@ export class StreetLamps {
     this.downByLamp = new Uint8Array(this.total);
     this.brokenByLamp = new Uint8Array(this.total);
     this.lampById = new Map(spots.map((s, i) => [s.id, i]));
+    this.xByLamp = Float32Array.from(spots, s => s.x);
+    this.zByLamp = Float32Array.from(spots, s => s.z);
+    let x0 = Infinity,
+      z0 = Infinity,
+      x1 = -Infinity,
+      z1 = -Infinity;
+    for (const s of spots) {
+      x0 = Math.min(x0, s.x);
+      z0 = Math.min(z0, s.z);
+      x1 = Math.max(x1, s.x);
+      z1 = Math.max(z1, s.z);
+    }
+    this.cellX0 = spots.length ? x0 : 0;
+    this.cellZ0 = spots.length ? z0 : 0;
+    this.cols = spots.length ? Math.floor((x1 - x0) / LAMP_CELL_M) + 1 : 0;
+    this.rows = spots.length ? Math.floor((z1 - z0) / LAMP_CELL_M) + 1 : 0;
+    // counted, then filled: each cell's lamps lie together in one array
+    const cellOf = spots.map(
+      s => Math.floor((s.z - this.cellZ0) / LAMP_CELL_M) * this.cols + Math.floor((s.x - this.cellX0) / LAMP_CELL_M),
+    );
+    this.cellStart = new Int32Array(this.cols * this.rows + 1);
+    for (const c of cellOf) this.cellStart[c + 1]++;
+    for (let c = 0; c < this.cols * this.rows; c++) this.cellStart[c + 1] += this.cellStart[c];
+    this.lampsByCell = new Int32Array(spots.length);
+    const filled = this.cellStart.slice(0, -1);
+    cellOf.forEach((c, i) => {
+      this.lampsByCell[filled[c]++] = i;
+    });
+  }
+
+  /**
+   * How lit the ground at (x, z) (m) is by the lamps, after the last step: 0 out of reach of any lit lamp … 1 right under
+   * a fully lit one. The brightest lamp counts, each falling off as (1 − d / LAMP_REACH_M)².
+   */
+  lampLightAt(x: number, z: number) {
+    if (!this.lit) return 0;
+    const c0 = Math.max(0, Math.floor((x - LAMP_REACH_M - this.cellX0) / LAMP_CELL_M)),
+      c1 = Math.min(this.cols - 1, Math.floor((x + LAMP_REACH_M - this.cellX0) / LAMP_CELL_M)),
+      r0 = Math.max(0, Math.floor((z - LAMP_REACH_M - this.cellZ0) / LAMP_CELL_M)),
+      r1 = Math.min(this.rows - 1, Math.floor((z + LAMP_REACH_M - this.cellZ0) / LAMP_CELL_M));
+    let best = 0;
+    for (let r = r0; r <= r1; r++)
+      for (let c = c0; c <= c1; c++) {
+        const cell = r * this.cols + c;
+        for (let k = this.cellStart[cell]; k < this.cellStart[cell + 1]; k++) {
+          const i = this.lampsByCell[k],
+            on = this.onByLamp[i];
+          if (on <= best) continue;
+          const left = 1 - Math.hypot(x - this.xByLamp[i], z - this.zByLamp[i]) / LAMP_REACH_M;
+          if (left > 0) best = Math.max(best, on * left * left);
+        }
+      }
+    return best;
   }
 
   /** Once a frame: each lamp at darkness `dark` (lightLevel's, 0 day … 1 full dark) and clock `timeS` (s). */
