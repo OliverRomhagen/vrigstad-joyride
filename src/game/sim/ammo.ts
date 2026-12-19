@@ -77,15 +77,18 @@ export const AMMOS = [
       { kind: EffectKind.SPATTER, drops: 7 },
     ],
   },
-  // people are thrown and cars damaged, and shoved by a hard enough push, with no colour: a scuff where it lands
+  // the rough paint: people are thrown and cars damaged, and shoved by a hard enough push, and it leaves a sooty black
+  // blot with a puff of soot around it, on people too. Gegga's whole size, not a scuff: a hit you can't see breaks the
+  // rule that every shot shows what it hit (#1491). Still never the ammo a weapon starts on
   {
     id: AmmoId.PANG,
     name: 'Pang',
-    colours: ['#2b2b2b'],
-    flightColour: '#f3ead2', // a pale streak: the dark scuff's own colour is hardly seen in flight
+    colours: ['#1a1714', '#24201c', '#2e2924'], // soot: warm blacks, so it reads as burnt and not as a hole
+    flightColour: '#f3ead2', // a pale streak: soot's own colour is hardly seen in flight
     anyWeapon: true,
     effects: [
-      { kind: EffectKind.SPLAT, sizeK: 0.45, onPeople: false },
+      { kind: EffectKind.SPLAT, sizeK: 1, onPeople: true },
+      { kind: EffectKind.SPATTER, drops: 5 },
       { kind: EffectKind.THROW },
       { kind: EffectKind.SHOVE },
       { kind: EffectKind.DAMAGE },
