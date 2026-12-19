@@ -673,9 +673,12 @@ export class Pickadoll {
     this.raisedS = 0; // the arm a last shot raised goes down with it
   }
 
-  // an ammo only its own weapon fires is never kept as the pick: the next weapon goes back to the ammo picked before
+  // an ammo only its own weapon fires is never kept as the pick: the next weapon goes back to the ammo picked before.
+  // Nor is one picked on a weapon that fires only one ammo (Entrahaken), where G changes nothing
   private pickAmmo(index: number) {
-    if (AMMOS[index].anyWeapon) this.chosenAmmo = index;
+    const weapon = WEAPONS[this.weapon],
+      choosing = AMMOS.filter(a => accepts(weapon, a.id)).length > 1;
+    if (AMMOS[index].anyWeapon && choosing) this.chosenAmmo = index;
     this.drawHud();
   }
 
