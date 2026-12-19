@@ -1,10 +1,11 @@
 // Multiplayer prototype (lab: multiplayer, the design in #1457): joins the room the page's address names and connects
-// the session to the game. ?net= picks the connector (tabs by default, or webrtc) and ?room= the room (torget).
-// Page code: it reads the address, and shows the invite panel for a connector that joins by codes.
+// the session to the game. ?net= picks the connector (tabs by default, webrtc or relay) and ?room= the room
+// (torget for tabs; the relay makes a new one).
+// Page code: it reads the address, and shows the invite panel for a connector that joins by codes or by a link.
 import type { Car } from '#game/cars';
 import { RemotePlayers, type RemotePlayersDeps } from '#game/render/remote-players';
 import type { GameState } from '#game/state';
-import { Connector } from './connector';
+import { Connector, NetParam } from './connector-names';
 import { connect } from './connectors';
 import { Session } from './session';
 import type { Pose } from './shared-cars';
@@ -70,7 +71,13 @@ export interface Multiplayer {
 /** Joins the room, and shows the invite panel when the connector needs one. */
 export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer> {
   const query = new URLSearchParams(location.search),
-    transport = await connect(query.get('net') || Connector.TABS, query.get('room') || 'torget'),
+    transport = await connect(query.get(NetParam.NET) || Connector.TABS, query.get(NetParam.ROOM)).catch(
+      (err: unknown) => {
+        // the player asked for a room and gets none: say so, rather than leave them alone in the village
+        g.toast(err instanceof Error ? err.message : String(err), 6);
+        throw err;
+      },
+    ),
     driven = () => (g.game.inCar ? g.game.pcar : null);
   // while the game is paused the speed is 0, whatever it was when the game stopped, or the others would coast the player
   // on past where they stand, and pull them back at each snapshot. The pause, not a gap between frames: below five
@@ -132,10 +139,13 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
       },
     },
   });
-  const { invites } = transport;
+  const { invites, roomLink } = transport,
+    panel = { stage: g.stage, peers: () => session.peers };
   const closePanel = invites
-    ? (await import('./invite-panel')).showInvitePanel({ stage: g.stage, invites, peers: () => session.peers })
-    : null;
+    ? (await import('./invite-panel')).showInvitePanel(panel, invites)
+    : roomLink
+      ? (await import('./invite-panel')).showRoomLinkPanel(panel, roomLink)
+      : null;
 
   let running = true,
     lastUpdate = performance.now(); // never set back, as the computer's own clock can be
