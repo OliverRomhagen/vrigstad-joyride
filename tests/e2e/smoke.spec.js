@@ -554,13 +554,14 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  // the night heist (#1722): its mode holds the night and puts you by the kiosk, and the heist starts with its two patrols
-  test('?lab=heist&mode=heist starts the night heist, with its patrols out and its objective shown', async ({
+  // the night heist (#1722): the console lines its mode will run once the lab graduates hold the night and put you by
+  // the kiosk, and the heist starts with its two patrols
+  test('?lab=heist with the night held at its start starts the night heist, with its patrols out and its objective shown', async ({
     page,
   }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // checks the hook and the HUD; keep software WebGL affordable
-    await page.goto('/play/?lab=heist&mode=heist');
+    await page.goto(`/play/?lab=heist&dev&cmd=${encodeURIComponent('time hold;time night;go heist')}`);
     await expectWebGL(page);
     await page.locator('#go').click();
     // the lab loads behind its flag, and a failure to load only warns: without this, the plain game would pass
