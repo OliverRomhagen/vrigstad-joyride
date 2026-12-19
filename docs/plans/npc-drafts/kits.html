@@ -574,6 +574,8 @@ function start() {
   for (const b of balls ?? []) fx.remove(b.mesh);
   for (const g of gifts ?? []) fx.remove(g.mesh);
   if (stage) fx.remove(stage.group);
+  for (const h of [me, ally]) if (h?.shieldMesh) fx.remove(h.shieldMesh);
+  for (const c of cops ?? []) if (c.junk) fx.remove(c.junk);
   for (const f of floating) f.el.remove();
   passing = [];
   floating = [];
@@ -609,7 +611,7 @@ function spawnWave() {
     const type = wave >= 2 && i % 3 === 2 ? Cop.PAINTBALL : Cop.BATONG;
     cops.push(cop(type, clamp(Math.sin(a) * r * 1.4, -r, r), clamp(Math.cos(a) * r * 1.4, -r, r)));
   }
-  toast(`Våg ${wave}`);
+  toast(`Wave ${wave}`);
 }
 
 // ---------- the kits ----------
@@ -837,8 +839,8 @@ const meHp = document.querySelector('.me-hp'),
 function drawHud() {
   meHp.style.width = `${(Math.max(0, me.hp) / me.maxHp) * 100}%`;
   allyHp.style.width = `${(ally.downUntil > clock ? 0 : Math.max(0, ally.hp) / ally.maxHp) * 100}%`;
-  waveEl.textContent = `Våg ${wave}`;
-  koEl.textContent = `${ko} poliser nere`;
+  waveEl.textContent = `Wave ${wave}`;
+  koEl.textContent = `${ko} police down`;
   for (const s of slots) {
     const left = s.key === ULT_KEY ? 1 - ult : Math.max(0, (me.cd[s.key] ?? 0) - clock) / s.cooldownS;
     s.cool.style.height = `${left * 100}%`;
@@ -909,7 +911,7 @@ function hurt(h, dmg) {
   if (h.isPlayer) {
     over = true;
     document.querySelector('.over-line').textContent =
-      `${HERO_NAMES[me.id]} höll ut till våg ${wave}, ${ko} poliser nere.`;
+      `${HERO_NAMES[me.id]} held out to wave ${wave}, ${ko} police down.`;
     document.querySelector('.over').classList.add('on');
   } else {
     h.downUntil = clock + ALLY_DOWN_S;
@@ -1188,6 +1190,8 @@ function poseHero(h) {
     h.shieldMesh = null;
   }
   h.shieldMesh?.position.set(h.x, 0, h.z);
+  // the clock stops at game over, so an effect born then would never age
+  if (over) return;
   // notes over whoever's in the riff
   if (h.riffUntil > clock && Math.random() < 0.08) say(h.x + (Math.random() - 0.5), h.z, '♪', '#e07aa0', 0.7, 2.2);
   if (h.fastUntil > clock && h.moving && Math.random() < 0.15) ringOnGround(h.x, h.z, '#d9c27a', 0.2, 0.5, 0.3, 0.4);
@@ -1220,7 +1224,7 @@ function poseCop(c) {
       c.junk = null;
     }
   }
-  if (c.charmUntil > clock && Math.random() < 0.03) say(c.x, c.z, '♥', '#ff9bbf', 0.9, 2.2);
+  if (!over && c.charmUntil > clock && Math.random() < 0.03) say(c.x, c.z, '♥', '#ff9bbf', 0.9, 2.2);
 }
 
 const _look = new THREE.Vector3();
