@@ -95,7 +95,7 @@ third way to find them, after the bell and the whistle). The model is `BodyKind.
 - **Nobody knows his real name.** Dragen is what everyone calls him, and has since Borås; ask Knallen and he says he
   promised never to tell. Ask Dragen and he tells you a different one each time.
 - **The name** is a nod to Småland's rock king, and only the name: none of his face, tattoos or songs. Real people
-  need the maintainers' go-ahead (AGENTS.md, Language and tone), so this one is theirs to agree to.
+  need the maintainers' go-ahead (AGENTS.md, Language and tone), and the maintainers gave it on 2026-12-19.
 
 ![Dragen](dragen.png)
 ![From behind: the guitar taller than him](dragen-back.png)

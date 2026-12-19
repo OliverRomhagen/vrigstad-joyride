@@ -8,7 +8,7 @@ export interface PointXZ {
 }
 
 /** roof rise per metre of the ridge's half width, and the most a roof rises (m) */
-const ROOF_PITCH = 0.7;
+export const ROOF_PITCH = 0.7;
 const MAX_ROOF_RISE_M = 5;
 /** walls start this far below the lowest corner, so no gap shows under them on a slope (m) */
 const WALL_FOOT_BELOW_GROUND_M = 1;

@@ -17,6 +17,8 @@ export const WeaponId = {
   KNALLEN: 'knallen',
   LUFTGEVAR: 'luftgevar',
   ALGSTUDSARE: 'algstudsare',
+  TYSTA_TORA: 'tysta-tora',
+  ENTRAHAKEN: 'entrahaken',
   GRANAT: 'granat',
   FOTANGLAR: 'fotanglar',
 } as const;
@@ -46,6 +48,8 @@ export interface Weapon extends AmmoRule {
   // ones that rain on, out and down: the Ärtpuffra's twist. 0 for never
   scatterNearM: number;
   scatterInto: number;
+  suppressed?: true; // a shot leaves no puff at the muzzle, and no streak: nobody sees where it came from
+  hook?: true; // it fires a hook on a line, which reels you to where it catches (sim/hook.ts), not a paintball
 }
 
 /**
@@ -264,6 +268,58 @@ export const WEAPONS = [
     scatterNearM: 0,
     scatterInto: 0,
     ammo: null,
+  },
+  // Kaparen's own (?lab=kaparen, #1484): the club's Älgstudsare he took to the woods, blacked over, with a suppressor and
+  // a stronger scope. The same shot; slower to work its bolt, and nobody sees where the shot came from
+  {
+    id: WeaponId.TYSTA_TORA,
+    name: 'Tysta Tora',
+    speedMs: 912,
+    coolS: 1.8,
+    auto: false,
+    pellets: 1,
+    burst: 1,
+    spreadRad: 0,
+    shotMassKg: 0.2192,
+    damage: 10,
+    splatM: 0.5,
+    blastM: 0,
+    bounces: 0,
+    thrown: false,
+    fuseS: 0,
+    shotM: 0.04,
+    streakM: 0,
+    scope: 12,
+    scatterNearM: 0,
+    scatterInto: 0,
+    ammo: null,
+    suppressed: true,
+  },
+  // Kaparen's boarding hook (?lab=kaparen, #1494): a grappling hook on a line of baler twine, welded from a speargun
+  // and a tractor's winch. It doesn't splat or hurt: where it catches, it reels him there (sim/hook.ts)
+  {
+    id: WeaponId.ENTRAHAKEN,
+    name: 'Entrahaken',
+    speedMs: 45,
+    coolS: 0.6,
+    auto: false,
+    pellets: 1,
+    burst: 1,
+    spreadRad: 0,
+    shotMassKg: 0.05,
+    damage: 0,
+    splatM: 0,
+    blastM: 0,
+    bounces: 0,
+    thrown: false,
+    fuseS: 0,
+    shotM: 0.07,
+    streakM: 0,
+    scope: 0,
+    scatterNearM: 0,
+    scatterInto: 0,
+    ammo: [AmmoId.GEGGA], // one ammo, so the wheel shows no fan for it: what it shoots doesn't splat, so ammo changes nothing
+    hook: true,
   },
   // throwables (#17): lobbed by hand
   {

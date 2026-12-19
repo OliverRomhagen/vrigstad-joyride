@@ -5,21 +5,28 @@ import {
   DAWN_H,
   DAY_S,
   DUSK_H,
+  gameMomentOf,
   hourOf,
   hudMinute,
   makeClock,
   makePace,
+  makeRealClock,
+  makeSky,
   NIGHT_S,
   registerDayCommands,
   type Sky,
   START_H,
+  setToUtc,
   skyAt,
   stepClock,
+  sunOf,
+  swedishUtcOffsetH,
   tickClock,
 } from '#game/day-cycle';
 import { STEP_S } from '#game/sim/fixed-step';
+import { chorusAt } from '#game/sim/sounds/ambience';
 
-const blank = (): Sky => ({ x: 0, y: 1, z: 0, sun: 0, warm: 0, light: 0 });
+const blank = (): Sky => ({ ...makeSky(), sun: 0, light: 0 });
 const DT = 1 / 30;
 
 describe('day clock', () => {
@@ -282,5 +289,129 @@ describe('the console time command', () => {
     expect(commands.complete('time ')).toEqual(['dawn', 'dusk', 'hold', 'night', 'noon', 'run', 'speed']);
     expect(commands.complete('time n')).toEqual(['night', 'noon']);
     expect(commands.complete('time speed ')).toEqual([]);
+  });
+});
+
+describe('the real clock (#1677)', () => {
+  // 2026-12-18 19:30 UTC is 20:30 in Vrigstad, winter time
+  const WINTER_EVENING = Date.UTC(2026, 11, 18, 19, 30);
+  // 2026-07-15 10:00 UTC is 12:00, summer time
+  const SUMMER_NOON = Date.UTC(2026, 6, 15, 10, 0);
+
+  it("reaches the birds as the game's day and skip, so they never jump at a real dawn or dusk", () => {
+    // a December day crowds the game's 14 hours into 7, so its dawn chorus rises about 0.03 a minute; a jump was 0.3 at once
+    const MAX_STEP_PER_MIN = 0.05;
+    for (const at of [WINTER_EVENING, SUMMER_NOON]) {
+      const c = makeRealClock(at, 0);
+      const m = { hour: 0, night: 0 };
+      let last = chorusAt(gameMomentOf(c, m).hour, m.night);
+      let sawNight = false,
+        lastNight = m.night;
+      for (let min = 1; min < 24 * 60; min++) {
+        c.hour = min / 60;
+        gameMomentOf(c, m);
+        const now = chorusAt(m.hour, m.night);
+        expect(Math.abs(now - last)).toBeLessThan(MAX_STEP_PER_MIN);
+        last = now;
+        // and the night's halves meet where the sun is lowest, which a summer night's clock midnight isn't
+        if (m.night > 0 && lastNight > 0) expect(Math.abs(m.night - lastNight)).toBeLessThan(0.02);
+        lastNight = m.night;
+        if (m.night > 0) sawNight = true;
+      }
+      expect(sawNight).toBe(true);
+    }
+    const skip = makeClock(DUSK_H);
+    skip.night = 0.3;
+    expect(gameMomentOf(skip, { hour: 0, night: 0 })).toEqual({ hour: DUSK_H, night: 0.3 });
+  });
+
+  it('keeps Swedish winter and summer time, switching at 01:00 UTC on the last Sundays of March and October', () => {
+    expect(swedishUtcOffsetH(WINTER_EVENING)).toBe(1);
+    expect(swedishUtcOffsetH(SUMMER_NOON)).toBe(2);
+    expect(swedishUtcOffsetH(Date.UTC(2026, 2, 29, 0, 59))).toBe(1);
+    expect(swedishUtcOffsetH(Date.UTC(2026, 2, 29, 1, 0))).toBe(2);
+    expect(swedishUtcOffsetH(Date.UTC(2026, 9, 25, 0, 59))).toBe(2);
+    expect(swedishUtcOffsetH(Date.UTC(2026, 9, 25, 1, 0))).toBe(1);
+  });
+
+  it('shows the hour it is in Vrigstad, on its date', () => {
+    const c = makeRealClock(WINTER_EVENING);
+    expect(c.hour).toBeCloseTo(20.5, 9);
+    expect(c.real).toEqual({ year: 2026, day: 352, utcOffsetH: 1 });
+    expect(makeRealClock(SUMMER_NOON, 23).hour).toBe(23);
+  });
+
+  it('runs through the night into the next day and the next year, at one second a second', () => {
+    const c = makeRealClock(Date.UTC(2026, 11, 31, 22, 0)); // 23:00 on New Year's Eve
+    tickClock(c, 2 * 3600);
+    expect(c.hour).toBeCloseTo(1, 9);
+    expect(c.night).toBe(0);
+    expect(c.real).toMatchObject({ year: 2027, day: 1 });
+  });
+
+  it('leaves a following clock to the page, and setToUtc moves it', () => {
+    const c = makeRealClock(WINTER_EVENING),
+      pace = makePace();
+    pace.real = true;
+    expect(stepClock(c, pace, 60)).toBe(false);
+    setToUtc(c, WINTER_EVENING + 3600_000);
+    expect(c.hour).toBeCloseTo(21.5, 9);
+  });
+
+  it("setToUtc writes into the clock's date, onto the next year in the first Swedish hour of 1 January", () => {
+    const c = makeRealClock(WINTER_EVENING),
+      real = c.real;
+    setToUtc(c, Date.UTC(2026, 11, 31, 23, 30)); // 00:30 on 1 January 2027 in Vrigstad
+    expect(c.real).toBe(real);
+    expect(c.real).toEqual({ year: 2027, day: 1, utcOffsetH: 1 });
+    expect(c.hour).toBeCloseTo(0.5, 9);
+    setToUtc(c, Date.UTC(2024, 11, 31, 12, 0)); // a leap year's last day
+    expect(c.real).toEqual({ year: 2024, day: 366, utcOffsetH: 1 });
+    expect(c.hour).toBeCloseTo(13, 9);
+  });
+
+  it('is night on a winter evening, with stars and the light down to its floor, and day at a summer noon', () => {
+    const night = skyAt(makeRealClock(WINTER_EVENING), makeSky());
+    expect(sunOf(makeRealClock(WINTER_EVENING), { x: 0, y: 0, z: 0, elevationDeg: 0 }).elevationDeg).toBeLessThan(-30);
+    expect(night.night).toBe(1);
+    expect(night.sun).toBe(0);
+    expect(night.light).toBeLessThan(0.35);
+    const day = skyAt(makeRealClock(SUMMER_NOON), makeSky());
+    expect(day.night).toBe(0);
+    expect(day.sun).toBeGreaterThan(0.9);
+  });
+
+  it('lights the night by the moon when it is up and full, aiming the shadows at it', () => {
+    // full moon 2024-01-25 17:54 UTC; at local midnight it stands high in the south
+    const s = skyAt(makeRealClock(Date.UTC(2024, 0, 25, 23, 0)), makeSky());
+    expect(s.moon).toBeGreaterThan(0.6);
+    expect(s.moonDir.z).toBeGreaterThan(0); // south
+    expect(s.x).toBeCloseTo((s.moonDir.x / Math.hypot(s.moonDir.x, s.moonDir.z)) * Math.sqrt(1 - s.y * s.y), 6);
+    // new moon 2024-01-11: no moonlight at midnight
+    expect(skyAt(makeRealClock(Date.UTC(2024, 0, 11, 23, 0)), makeSky()).moon).toBe(0);
+  });
+
+  it('fades the sun’s glow out before the light turns to the moon, so the glow never jumps across the sky', () => {
+    let before = makeSky();
+    for (let m = 14 * 60; m < 17 * 60; m++) {
+      const s = skyAt(makeRealClock(WINTER_EVENING, m / 60), makeSky());
+      expect(Math.abs(s.glow - before.glow)).toBeLessThan(0.1);
+      before = s;
+    }
+  });
+
+  it("takes any hour in the console's time, and `time real` goes back to Swedish time", () => {
+    const commands = new Commands();
+    const c = makeRealClock(WINTER_EVENING),
+      pace = makePace();
+    pace.real = true;
+    registerDayCommands(commands, c, pace, () => {});
+    commands.run('time 23:30');
+    expect(c.hour).toBe(23.5);
+    expect(pace.real).toBe(false);
+    commands.run('time night');
+    expect(c.hour).toBe(23);
+    commands.run('time real');
+    expect(pace.real).toBe(true);
   });
 });

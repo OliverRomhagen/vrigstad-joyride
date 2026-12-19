@@ -45,11 +45,13 @@ function actions(
     skroten?: boolean;
     owner?: boolean;
     dog?: boolean;
+    back?: { canKnock: boolean; canTalk: boolean; answering?: boolean }; // standing at the kiosk's back hatch
     kr?: number;
   } = {},
 ) {
   const calls: string[] = [],
-    screens: string[] = [];
+    screens: string[] = [],
+    settled = { n: 0 };
   const game = { ...newGameState(), started: true },
     view = newViewState(0, 0);
   const player = { x: 0, z: 0, y: 1, vy: 2, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0 },
@@ -103,6 +105,16 @@ function actions(
     nearOwner: () => !!o.owner,
     talkToOwner: () => void calls.push('owner'),
     nearDog: () => !!o.dog,
+    kioskBack: o.back
+      ? {
+          answering: false,
+          ...o.back,
+          knock: () => {
+            if (o.back?.canKnock) calls.push('knock');
+            return !!o.back?.canKnock;
+          },
+        }
+      : null,
     petDog: () => void calls.push('dog'),
     offerCar: c => void calls.push('offer ' + c.saleKr),
     collide: () => {},
@@ -123,6 +135,7 @@ function actions(
     },
     sayLater: l => void calls.push('later ' + l),
     pickLine: a => a[0],
+    settleMoves: () => void settled.n++,
   };
   const a = new Actions(g);
   a.registerCommands(commands);
@@ -133,6 +146,7 @@ function actions(
     ran,
     calls,
     screens,
+    settled,
     game,
     view,
     player,
@@ -217,6 +231,20 @@ describe('Actions.action', () => {
     t.a.action();
     expect(t.game.inCar).toBe(false);
     expect(t.calls).toEqual(['owner']);
+  });
+
+  it("E at the kiosk's back wall on her night side knocks, and through the open hatch gets her night word", () => {
+    const knock = actions({ cars: [parked()], back: { canKnock: true, canTalk: false } });
+    knock.a.action();
+    expect(knock.calls).toEqual(['knock']);
+    expect(knock.game.inCar).toBe(false);
+    // while she comes, E waits: not into the car parked behind the kiosk
+    const waiting = actions({ cars: [parked()], back: { canKnock: false, canTalk: false, answering: true } });
+    waiting.a.action();
+    expect([waiting.calls, waiting.game.inCar]).toEqual([[], false]);
+    const talk = actions({ back: { canKnock: false, canTalk: true } });
+    talk.a.action();
+    expect(talk.calls).toEqual(['toast ”Nä. Gå hem å lägg dej, natta ä inte för dej.”']);
   });
 
   it('E on foot next to Bulten pets him, before talking to Plåt-Pelle or getting into a car', () => {
@@ -332,6 +360,15 @@ describe('which car lastCar keeps', () => {
     t.game.inCar = true;
     t.a.respawn();
     expect(t.game.lastCar).toBeNull();
+  });
+
+  it('a respawn and getting into a car settle a lab move under way in the air (#1527)', () => {
+    const t = actions({ cars: [parked()] });
+    t.a.action();
+    expect(t.game.inCar).toBe(true);
+    expect(t.settled.n).toBe(1);
+    t.a.respawn();
+    expect(t.settled.n).toBe(2);
   });
 });
 
