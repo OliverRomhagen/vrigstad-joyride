@@ -1,7 +1,14 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
-import { Afterimage } from '#game/render/afterimage';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import '#world/three-legacy';
+
+// the render code it reaches can draw a blob shadow on a canvas as it loads: one whose 2D context draws nothing
+let Afterimage: typeof import('#game/render/afterimage').Afterimage;
+beforeAll(async () => {
+  const ctx = new Proxy({}, { get: () => () => ({ addColorStop: () => {} }) });
+  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
+  ({ Afterimage } = await import('#game/render/afterimage'));
+});
 
 const STEP_S = 1 / 60;
 
