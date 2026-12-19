@@ -318,7 +318,7 @@ export const WEAPONS = [
     scope: 0,
     scatterNearM: 0,
     scatterInto: 0,
-    ammo: null,
+    ammo: [AmmoId.GEGGA], // one ammo, so the wheel shows no fan for it: what it shoots doesn't splat, so ammo changes nothing
     hook: true,
   },
   // throwables (#17): lobbed by hand
