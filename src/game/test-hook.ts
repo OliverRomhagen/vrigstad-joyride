@@ -49,6 +49,7 @@ export interface TestHookDeps {
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
   readonly webgpu: GpuBackend | null; // the WebGPU renderer's backend once it has started: 'webgpu' or 'webgl2'; null on a WebGLRenderer, where it can't start
   readonly pickadoll: object | null; // ?lab=pickadoll once its code runs: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
+  readonly conny: object | null; // ?lab=conny once its code runs: the gas meter, hovering, slamming, and the boosts and slams so far
   readonly kaparen: boolean | null; // ?lab=kaparen once his body is built: whether it is the player's model (#1717); null without the lab
   readonly sound: {
     readonly context: string;
@@ -318,6 +319,7 @@ export function installTestHook(g: TestHookDeps) {
           movers: g.rapier.movers,
         },
         pickadoll: g.pickadoll,
+        conny: g.conny,
         kaparen: g.kaparen,
         webgpu: g.webgpu,
         x: player.x,

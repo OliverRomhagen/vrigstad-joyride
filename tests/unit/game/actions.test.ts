@@ -50,7 +50,8 @@ function actions(
   } = {},
 ) {
   const calls: string[] = [],
-    screens: string[] = [];
+    screens: string[] = [],
+    settled = { n: 0 };
   const game = { ...newGameState(), started: true },
     view = newViewState(0, 0);
   const player = { x: 0, z: 0, y: 1, vy: 2, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0 },
@@ -134,6 +135,7 @@ function actions(
     },
     sayLater: l => void calls.push('later ' + l),
     pickLine: a => a[0],
+    settleMoves: () => void settled.n++,
   };
   const a = new Actions(g);
   a.registerCommands(commands);
@@ -144,6 +146,7 @@ function actions(
     ran,
     calls,
     screens,
+    settled,
     game,
     view,
     player,
@@ -357,6 +360,15 @@ describe('which car lastCar keeps', () => {
     t.game.inCar = true;
     t.a.respawn();
     expect(t.game.lastCar).toBeNull();
+  });
+
+  it('a respawn and getting into a car settle a lab move under way in the air (#1527)', () => {
+    const t = actions({ cars: [parked()] });
+    t.a.action();
+    expect(t.game.inCar).toBe(true);
+    expect(t.settled.n).toBe(1);
+    t.a.respawn();
+    expect(t.settled.n).toBe(2);
   });
 });
 

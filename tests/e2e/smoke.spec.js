@@ -554,6 +554,27 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('?lab=conny boosts Conny on a jump in the air, spending gas', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
+    await page.goto('/play/?lab=conny');
+    await page.locator('#go').click();
+    // the lab loads behind its flag, and a failure to load only warns: without this, the plain game would pass
+    await expect.poll(async () => (await state(page)).conny).toMatchObject({ gas: 1, boosts: 0 });
+    // Space on the ground hops, and in the air boosts: press until one lands in the air, however slow the frames
+    await expect
+      .poll(
+        async () => {
+          await page.keyboard.press('Space');
+          const { boosts, gas } = (await state(page)).conny;
+          return boosts > 0 && gas < 1;
+        },
+        { timeout: 30_000 },
+      )
+      .toBe(true);
+    expect(errors).toEqual([]);
+  });
+
   test('?lab=kaparen starts the game with Kaparen as the player, with no console errors', async ({ page }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
