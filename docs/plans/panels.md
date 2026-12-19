@@ -11,7 +11,7 @@ Several windows over the game are on their way, and each is being built on its o
 - the audio studio's rack, a board of sound modules with knobs and wires ([#577](https://github.com/OliverRomhagen/vrigstad-joyride/pull/577)), which plans to use the console's panel contract;
 - the flat map on M, a full-screen Svelte overlay that pauses the game ([#766](https://github.com/OliverRomhagen/vrigstad-joyride/pull/766));
 - the pause menu, the garage and the kiosk menu, which exist today as hand-built DOM;
-- the bag on I, a screen of its own with its own plate, the weapons lab's plates and wheel, and the multiplayer lab's invite panel in a corner of its own ([#411](https://github.com/OliverRomhagen/vrigstad-joyride/pull/411)), with help, the wiki and chat asked for next.
+- the bag on I, a screen of its own with its own plate, the weapons lab's plates and wheel, and the multiplayer lab's invite panel, first in a corner of its own ([#411](https://github.com/OliverRomhagen/vrigstad-joyride/pull/411)) and now the menu's Friends tab (below), with help, the wiki and chat asked for next.
 
 The long-term picture is WoW-style: windows with tabs and toolbars that you place and size yourself (the first comment on [#386](https://github.com/OliverRomhagen/vrigstad-joyride/issues/386)).
 

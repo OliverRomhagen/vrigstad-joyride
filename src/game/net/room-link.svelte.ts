@@ -1,5 +1,5 @@
 // Multiplayer prototype (lab: multiplayer, the design in #1457): sharing the room's link, for a connector whose
-// players join by one (the relay). The invite panel (src/game/ui/InvitePanel.svelte) shows this state and calls its
+// players join by one (the relay). The menu's Friends tab (src/game/ui/InvitePanel.svelte) shows this state and calls its
 // steps. Page code: it copies and shares (./share-text.ts).
 import { canShare, copyText, shareText } from './share-text';
 import type { RoomLink } from './transport';
@@ -9,11 +9,16 @@ export class RoomLinkShare {
   /** a line on how sharing went, or why the room was lost */
   status = $state('');
   isError = $state(false);
-  /** how many other players are connected and shown */
-  peers = $state(0);
 
-  constructor(private readonly link: RoomLink) {
-    link.whenLost(why => this.say(why, true));
+  /** lost: told why the room was lost, besides the line this shows, for the player with the menu closed */
+  constructor(
+    private readonly link: RoomLink,
+    lost: (why: string) => void = () => {},
+  ) {
+    link.whenLost(why => {
+      this.say(why, true);
+      lost(why);
+    });
   }
 
   get url() {

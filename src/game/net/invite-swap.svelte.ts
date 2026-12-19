@@ -1,7 +1,7 @@
 // Multiplayer prototype (lab: multiplayer, the design in #1457): the steps of swapping codes with a friend, for a
 // connector that joins by codes the players pass each other by hand (the webrtc one). One player makes an invite code,
-// the friend pastes it and gets a reply code, and the first pastes that. The invite panel
-// (src/game/ui/InvitePanel.svelte) shows this state and calls its steps. Page code: it copies and shares (./share-text.ts).
+// the friend pastes it and gets a reply code, and the first pastes that. The menu's Friends
+// tab (src/game/ui/InvitePanel.svelte) shows this state and calls its steps. Page code: it copies and shares (./share-text.ts).
 import { canShare, copyText, shareText } from './share-text';
 import type { Invites } from './transport';
 
@@ -21,8 +21,6 @@ export class InviteSwap {
   isError = $state(false);
   /** a step is running, so the buttons that start one are off */
   busy = $state(false);
-  /** how many other players are connected and shown */
-  peers = $state(0);
   // joining: the reply code is made
   private replied = $state(false);
   // this swap is done, and waits for the friend to connect
@@ -33,6 +31,16 @@ export class InviteSwap {
   /** what making a code gives away, and to whom */
   get notice() {
     return this.invites.notice;
+  }
+
+  /** no swap has started: the player picks whether to invite or to join */
+  get idle() {
+    return this.step === SwapStep.IDLE;
+  }
+
+  /** this player made the invite, rather than pasting a friend's */
+  get inviting() {
+    return this.step === SwapStep.INVITING;
   }
 
   /** the code to send shows */
@@ -91,16 +99,17 @@ export class InviteSwap {
 
   /**
    * the swapped codes didn't become a connection: the swap that waited for it ends, with the friend's reason when
-   * their end gave one, or what to try
+   * their end gave one, or what to try. False when no swap waited for it: one the player started over from
    */
   failed(reason = '') {
-    if (!this.waiting) return;
+    if (!this.waiting) return false;
     this.reset();
     this.say(
       reason ||
         "Couldn't connect. A VPN on either computer often stops it: turn it off, both reload, and make a new invite.",
       true,
     );
+    return true;
   }
 
   /** a friend connecting ends the swap that waits for them, and not one started since */

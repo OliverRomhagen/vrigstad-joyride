@@ -123,6 +123,7 @@ patterns = [
   "src/game/net/relay-transport.ts",
   "src/game/net/room-link.svelte.ts",
   "src/game/net/share-text.ts",
+  "src/game/net/friends.svelte.ts",
 ]
 
 [[boundaries.zones]]
