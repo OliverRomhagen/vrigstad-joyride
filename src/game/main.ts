@@ -979,7 +979,7 @@ new Macros(() => localStorage).registerCommands(commands);
 // ---------- character builder (#18): `look` opens it, you stand still and the camera comes round to your front (src/game/look-builder.ts, look-builder-hud.ts, render/look-body.ts) ----------
 const appearance = new AppearanceStore(() => localStorage);   // a getter: reading localStorage throws where site data is blocked
 const lookBuilder = new LookBuilder({ look: appearance.load(), save: look => appearance.save(look) });
-new LookBuilderHud({ root: $('look'), body: document.body, builder: lookBuilder, panels, commands, dress: look => dressPerson(player.mesh, look),
+new LookBuilderHud({ root: $('look'), body: document.body, builder: lookBuilder, panels, commands, dress: look => { if (!kaparen) dressPerson(player.mesh, look); },   // ?lab=kaparen's body has no box person's parts to repaint (#1484)
   refusal: () => (game.inCar ? 'Get out of the car first.' : places.inside ? 'Go outside first.' : null),
   turnCamera: () => { view.camYaw = wrap(player.h + Math.PI); } });   // walking forward faces you the camera's way, so half a turn faces it
 // T: a tuned EPA-traktor's switch under the wheel (src/game/sim/upgrades.ts)
