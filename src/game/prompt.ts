@@ -1,6 +1,6 @@
 // The E prompt (what pressing E would do here), the safehouse plate with its lying-low timer, and the speed plate.
 // DOM over the canvas. Moved from src/game/main.ts (#177); main.ts passes in what the prompt asks about.
-import type { Car } from './cars';
+import { type Car, CarMode } from './cars';
 import { type Cat, treatsOf } from './cats';
 import { CHARACTERS, NamedCharacter } from './characters';
 import { fmtKr } from './economy';
@@ -174,7 +174,7 @@ export class ActionPrompt {
       pr.hidden = this.g.menuOpen || !skrotenDeals(); // like the sell prompt, none when Plåt-Pelle would refuse: with stars, or closed
       this.show(pr, '<kbd>E</kbd>Buy the ' + carName(c) + ' · ' + fmtKr(c.saleKr));
     } else if (c) {
-      pr.hidden = false;
+      pr.hidden = c.mode === CarMode.AI && tooFastToGetOut(c); // like E, which refuses a car someone drives this fast
       this.show(
         pr,
         '<kbd>E</kbd>' + (c.owned ? 'Get in the ' : 'Steal the ') + carName(c) + (wrecked(c) ? ' (wrecked)' : ''),
