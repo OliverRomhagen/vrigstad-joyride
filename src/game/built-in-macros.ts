@@ -44,8 +44,8 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   },
   {
     name: 'algar',
-    lines: 'go kiosk',
-    help: 'by the kiosk by the lake, where moose wander the shore and the roads',
+    lines: 'go slattsjon',
+    help: 'on the lakeside road by Slättsjön, where moose wander the shore and the road',
     showcase: true,
   },
   // no mode for the night heist while it's a lab (#1722): a mode's name is for good, and a lab can be dropped. Until it
