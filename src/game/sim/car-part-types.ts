@@ -10,6 +10,11 @@ export const PART_SLOTS = {
   GEARBOX: 'gearbox',
   BRAKES: 'brakes',
   TYRES: 'tyres',
+  TUNE_SPRINGS: 'tune-springs',
+  TUNE_GEARING: 'tune-gearing',
+  TUNE_BRAKES: 'tune-brakes',
+  TUNE_STEERING: 'tune-steering',
+  TUNE_PRESET: 'tune-preset', // stores nothing: a pick sets the four above (PartOption.sets)
 } as const;
 export type PartSlot = (typeof PART_SLOTS)[keyof typeof PART_SLOTS];
 
@@ -18,7 +23,7 @@ export type CarParts = Partial<Record<PartSlot, string>>;
 export const noParts = (): CarParts => ({});
 
 /** The garage's tabs that parts sit in. 'work' and 'paint' are the old ones; the garage shows a tab only when a part on it fits the car. */
-export const PART_TABS = { WORK: 'work', PAINT: 'paint', BODY: 'body', SPECIAL: 'special' } as const;
+export const PART_TABS = { WORK: 'work', PAINT: 'paint', BODY: 'body', SPECIAL: 'special', TUNING: 'tuning' } as const;
 export type PartTab = (typeof PART_TABS)[keyof typeof PART_TABS];
 
 /** What an option does to the car's numbers: a multiplier on one of them (1 = no change). */
@@ -29,8 +34,12 @@ export const PART_EFFECTS = {
   DAMAGE: 'damage',
   BRAKE: 'brake', // the braking deceleration
   DIRT_GRIP: 'dirt-grip', // the share of its grip a car keeps on the raceway's dirt
+  STEER_RESPONSE: 'steer-response', // how long the steering takes to follow the stick: below 1 is quicker
 } as const;
 export type PartEffect = (typeof PART_EFFECTS)[keyof typeof PART_EFFECTS];
+
+/** Slots to set at once: an option id, or null for the stock part. */
+export type PartSets = Partial<Record<PartSlot, string | null>>;
 
 /** One thing he sells on a shelf. */
 export interface PartOption {
@@ -41,6 +50,7 @@ export interface PartOption {
   raggar: 0 | 1 | 2 | 3; // style points for the Raggarpoäng (#464)
   effects?: Partial<Record<PartEffect, number>>;
   done?: string; // what he says after fitting it, when it differs from the shelf's
+  sets?: PartSets; // a preset: picking it sets these slots (the bench's, #463) instead of storing itself
 }
 
 /** A shelf of options for one slot. */
@@ -54,4 +64,7 @@ export interface PartShelf {
   options: readonly PartOption[];
   fits(type: CarType): boolean;
   done?: string; // what he says after fitting any of its options
+  stockAt?: number; // where the stock part sits among the choices (default first): the bench's steps have it in the middle
+  stockSets?: PartSets; // for a preset shelf: what picking the stock entry sets
+  free?: boolean; // its options cost nothing (kr 0), the tuning bench's
 }

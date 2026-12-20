@@ -57,7 +57,9 @@ export function flipLimiter(c: (Pick<Driven, 'type' | 'mods'> & { limiterOff: bo
 }
 /** How long the car's steering takes to follow the stick (s), with its springs. */
 export const steerResponseOf = (c: Driven) =>
-  c.T.handling.steerResponseS * (c.mods.springs ? UPGRADES.SPRINGS_STEER : 1);
+  c.T.handling.steerResponseS *
+  (c.mods.springs ? UPGRADES.SPRINGS_STEER : 1) *
+  effectOf(c.parts, PART_EFFECTS.STEER_RESPONSE);
 /** The share of the grip the car has, with its springs and parts. */
 export const gripShare = (mods: CarMods, parts?: CarParts) =>
   (mods.springs ? UPGRADES.SPRINGS_GRIP : 1) * effectOf(parts, PART_EFFECTS.GRIP);

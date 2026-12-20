@@ -4,16 +4,29 @@
 // A new part is one file in sim/parts/ (its shelf: the options, their prices and what he says), one line in PART_SHELVES below and its
 // slot in PART_SLOTS, plus one drawer in render/car-parts/ (PART_DRAWERS is a Record over the slots, so the typecheck asks for it).
 // The garage, the lift's jobs and the test hook read the catalogue and need no change.
-import type { CarParts, PartEffect, PartOption, PartShelf, PartSlot } from './car-part-types';
+import type { CarParts, PartEffect, PartOption, PartSets, PartShelf, PartSlot } from './car-part-types';
 import { BRAKES } from './parts/brakes';
 import { GEARBOX } from './parts/gearbox';
 import { RIMS } from './parts/rims';
+import { TUNE_PRESET } from './parts/tune-presets';
+import { TUNE_BRAKES, TUNE_GEARING, TUNE_SPRINGS, TUNE_STEERING } from './parts/tuning';
 import { TURBO } from './parts/turbo';
 import { TYRES } from './parts/tyres';
 import type { CarType } from './vehicle-spec';
 
 /** Every shelf, in the order the garage lists them. */
-export const PART_SHELVES: readonly PartShelf[] = [RIMS, TURBO, GEARBOX, BRAKES, TYRES];
+export const PART_SHELVES: readonly PartShelf[] = [
+  RIMS,
+  TURBO,
+  GEARBOX,
+  BRAKES,
+  TYRES,
+  TUNE_SPRINGS,
+  TUNE_GEARING,
+  TUNE_BRAKES,
+  TUNE_STEERING,
+  TUNE_PRESET,
+];
 
 export const shelfFor = (slot: string): PartShelf | undefined => PART_SHELVES.find(s => s.slot === slot);
 export const isPartSlot = (name: string): name is PartSlot => PART_SHELVES.some(s => s.slot === name);
@@ -38,3 +51,16 @@ export function effectOf(
   for (const shelf of shelves) k *= optionOf(shelf, parts[shelf.slot])?.effects?.[effect] ?? 1;
   return k;
 }
+
+/** `parts` with a preset's slots set (null takes the part off). A new object, as the car's `parts` always is. */
+export function withSets(parts: CarParts, sets: PartSets): CarParts {
+  const out: CarParts = { ...parts };
+  for (const [slot, id] of Object.entries(sets) as [PartSlot, string | null][]) {
+    if (id === null) delete out[slot];
+    else out[slot] = id;
+  }
+  return out;
+}
+/** Whether `parts` already wear everything a preset sets. */
+export const hasSets = (parts: CarParts, sets: PartSets) =>
+  (Object.entries(sets) as [PartSlot, string | null][]).every(([slot, id]) => (parts[slot] ?? null) === id);

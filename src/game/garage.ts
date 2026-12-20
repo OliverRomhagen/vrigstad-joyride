@@ -6,8 +6,8 @@ import { wrap } from '#world/math';
 import { type Car, NO_FLAT } from './cars';
 import { fmtKr, type Wallet } from './economy';
 import { tooFastToGetOut } from './player';
-import { type CarParts, PART_TABS, type PartSlot, type PartTab } from './sim/car-part-types';
-import { isPartSlot, PART_SHELVES, shelfFor } from './sim/car-parts';
+import { type CarParts, PART_TABS, type PartSets, type PartSlot, type PartTab } from './sim/car-part-types';
+import { hasSets, isPartSlot, PART_SHELVES, shelfFor, withSets } from './sim/car-parts';
 import type { Decal } from './sim/paint-jobs';
 import { SHOWROOM_VIEW_TABLE, SHOWROOM_VIEWS, type ShowroomView, turnFor } from './sim/showroom-views';
 import {
@@ -49,6 +49,7 @@ export const GARAGE_TABS: readonly GarageTabDef[] = [
   },
   { id: GARAGE_TAB_IDS.BODY, label: 'Kaross', cats: partsOn(PART_TABS.BODY) },
   { id: GARAGE_TAB_IDS.SPECIAL, label: 'Specialare', cats: partsOn(PART_TABS.SPECIAL) },
+  { id: GARAGE_TAB_IDS.TUNING, label: 'Trimning', cats: partsOn(PART_TABS.TUNING) },
 ];
 export const SHELF_LABELS: Readonly<Record<GarageShelf, string>> = {
   [GARAGE_SHELVES.FIX]: 'Laga',
@@ -596,26 +597,32 @@ export class Garage {
       pickPart = (id: string | null) => () => {
         const { [slot]: _off, ...rest } = w.parts;
         w.parts = id === null ? rest : { ...rest, [slot]: id };
-      };
-    return [
-      {
+      },
+      // a preset sets other slots and stores nothing of its own; it shows as picked while they all match
+      pickSets = (sets: PartSets) => () => {
+        w.parts = withSets(w.parts, sets);
+      },
+      price = (kr: number, fitted: boolean) => (fitted ? 'Fitted' : kr === 0 ? 'Free' : fmtKr(kr)),
+      stockSets = shelf.stockSets,
+      stock: Choice = {
         choice: choice(
           shelf.stock.name,
           shelf.stock.help,
           own === null ? 'Fitted' : 'Free',
-          (w.parts[slot] ?? null) === null,
+          stockSets ? hasSets(w.parts, stockSets) : (w.parts[slot] ?? null) === null,
         ),
-        set: pickPart(null),
+        set: stockSets ? pickSets(stockSets) : pickPart(null),
       },
-      ...shelf.options.map(opt => ({
+      options: Choice[] = shelf.options.map(opt => ({
         choice: choice(
           opt.name,
           opt.help,
-          own === opt.id ? 'Fitted' : fmtKr(offer.options.find(x => x.id === opt.id)?.kr ?? opt.kr),
-          w.parts[slot] === opt.id,
+          price(offer.options.find(x => x.id === opt.id)?.kr ?? opt.kr, own === opt.id),
+          opt.sets ? hasSets(w.parts, opt.sets) : w.parts[slot] === opt.id,
         ),
-        set: pickPart(opt.id),
-      })),
-    ];
+        set: opt.sets ? pickSets(opt.sets) : pickPart(opt.id),
+      }));
+    options.splice(shelf.stockAt ?? 0, 0, stock);
+    return options;
   }
 }

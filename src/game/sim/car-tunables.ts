@@ -5,6 +5,7 @@ import { DRIVING } from '#game/cars';
 import { AIRTIME } from './airtime';
 import { STEERING } from './handling';
 import { PERFORMANCE } from './parts/performance';
+import { TUNING } from './parts/tuning';
 import type { TunableSpec, Tunables } from './tunables';
 import { UPGRADES } from './upgrades';
 import { type CarType, specsOfType, tuneResponse, VEHICLE_SPECS } from './vehicle-spec';
@@ -215,6 +216,65 @@ export function registerCarTunables(t: Tunables): void {
       min: 0.5,
       max: 3,
       help: 'of the dirt grip a car keeps, on studded tyres',
+    },
+  });
+  // the tuning bench's steps (#463): each step from the stock setting moves the number by this share
+  t.addFields('part.tune', TUNING, {
+    SPRINGS_GRIP_STEP: {
+      name: 'springs-grip-step',
+      unit: 'share',
+      min: 0,
+      max: 0.2,
+      help: 'grip lost per step towards hard springs',
+    },
+    SPRINGS_STEER_STEP: {
+      name: 'springs-steer-step',
+      unit: 'share',
+      min: 0,
+      max: 0.2,
+      help: 'steering response time cut per step towards hard springs',
+    },
+    SPRINGS_DIRT_STEP: {
+      name: 'springs-dirt-step',
+      unit: 'share',
+      min: 0,
+      max: 0.2,
+      help: 'dirt grip lost per step towards hard springs',
+    },
+    GEARING_ACC_STEP: {
+      name: 'gearing-acceleration-step',
+      unit: 'share',
+      min: 0,
+      max: 0.2,
+      help: 'acceleration lost per step towards long gearing',
+    },
+    GEARING_TOP_STEP: {
+      name: 'gearing-top-speed-step',
+      unit: 'share',
+      min: 0,
+      max: 0.2,
+      help: 'top speed gained per step towards long gearing',
+    },
+    BRAKE_STEP: {
+      name: 'brake-balance-step',
+      unit: 'share',
+      min: 0,
+      max: 0.2,
+      help: 'braking lost per step towards the rear',
+    },
+    BRAKE_TURN_STEP: {
+      name: 'brake-balance-turn-step',
+      unit: 'share',
+      min: 0,
+      max: 0.2,
+      help: 'steering response time cut per step towards the rear',
+    },
+    STEERING_STEP: {
+      name: 'steering-step',
+      unit: 'share',
+      min: 0,
+      max: 0.2,
+      help: 'steering response time cut per step towards quick',
     },
   });
   t.addFields('upgrade', UPGRADES, {

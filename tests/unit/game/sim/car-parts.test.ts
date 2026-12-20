@@ -24,7 +24,8 @@ describe('the car parts catalogue', () => {
       expect(new Set(ids).size).toBe(ids.length);
       for (const o of s.options) {
         expect(o.id).toMatch(/^[a-z]+(-[a-z]+)*$/);
-        expect(o.kr).toBeGreaterThan(0);
+        expect(o.kr).toBeGreaterThanOrEqual(s.free ? 0 : 1); // the tuning bench is free, a free shelf's options are all 0
+        if (s.free) expect(o.kr).toBe(0);
         expect(o.raggar).toBeGreaterThanOrEqual(0);
         expect(o.raggar).toBeLessThanOrEqual(3);
       }

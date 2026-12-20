@@ -23,4 +23,9 @@ export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = {
   [PART_SLOTS.GEARBOX]: UNDRAWN,
   [PART_SLOTS.BRAKES]: UNDRAWN,
   [PART_SLOTS.TYRES]: UNDRAWN,
+  [PART_SLOTS.TUNE_SPRINGS]: UNDRAWN, // the bench's settings are numbers, nothing on the car shows them
+  [PART_SLOTS.TUNE_GEARING]: UNDRAWN,
+  [PART_SLOTS.TUNE_BRAKES]: UNDRAWN,
+  [PART_SLOTS.TUNE_STEERING]: UNDRAWN,
+  [PART_SLOTS.TUNE_PRESET]: UNDRAWN,
 };

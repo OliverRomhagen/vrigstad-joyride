@@ -458,10 +458,32 @@ describe('parts in the garage', () => {
   it('shows only the tabs that have a shelf for the car, and no rims on a car they do not fit', () => {
     const volvo = onLift();
     volvo.skroten.open();
-    expect(volvo.garage.tabs().map(t => t.id)).toEqual(['work', 'paint']); // the Kaross and Specialare tabs have no shelf yet
+    expect(volvo.garage.tabs().map(t => t.id)).toEqual(['work', 'paint', 'tuning']); // the Kaross and Specialare tabs have no shelf yet
     const tractor = onLift({ type: 'traktor' });
     tractor.skroten.open();
     expect(tractor.garage.tabs().find(t => t.id === 'paint')!.cats).not.toContain(PART_SLOTS.RIMS);
     expect(tractor.garage.bill().jobs).toBe(0);
+  });
+
+  it('has the bench on its own tab: the stock step in the middle, free, and a preset sets the four shelves', () => {
+    const t = onLift();
+    t.skroten.open();
+    t.garage.setTab('tuning');
+    t.garage.setShelf(PART_SLOTS.TUNE_SPRINGS);
+    expect(t.garage.choices().map(c => c.name)).toEqual(['Mjuk', 'Mjukare', 'Normal', 'Hårdare', 'Hård']);
+    expect(t.garage.choices().map(c => c.price)).toEqual(['Free', 'Free', 'Fitted', 'Free', 'Free']);
+    t.pick(PART_SLOTS.TUNE_PRESET, 'Polisjakt');
+    expect(t.car.parts).toEqual({
+      [PART_SLOTS.TUNE_SPRINGS]: 'more',
+      [PART_SLOTS.TUNE_GEARING]: 'min',
+      [PART_SLOTS.TUNE_BRAKES]: 'min',
+      [PART_SLOTS.TUNE_STEERING]: 'max',
+    });
+    expect(t.garage.pickedName(PART_SLOTS.TUNE_PRESET)).toBe('Polisjakt');
+    t.pick(PART_SLOTS.TUNE_STEERING, 'Normal');
+    expect(t.garage.pickedName(PART_SLOTS.TUNE_PRESET)).toBe('');
+    expect(t.garage.bill().kr).toBe(0);
+    expect(t.garage.pay()).toBe(true);
+    expect(t.car.parts[PART_SLOTS.TUNE_GEARING]).toBe('min');
   });
 });
