@@ -42,6 +42,12 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'a round of het potatis at the kiosk, on foot, its fee paid',
     showcase: true,
   },
+  {
+    name: 'algar',
+    lines: 'go kiosk',
+    help: 'by the kiosk by the lake, where moose wander the shore and the roads',
+    showcase: true,
+  },
   // no mode for the night heist while it's a lab (#1722): a mode's name is for good, and a lab can be dropped. Until it
   // graduates, its link is ?lab=heist&dev&cmd=time hold;time night;go heist, and the graduation adds the `heist` mode
   // these load the page again, as `url` does, so `url` is their last line: lines after it would not run
