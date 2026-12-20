@@ -152,7 +152,6 @@ export class CarNeon {
   }
 
   /** Frees the geometry, the material and the texture; the game keeps it for its whole life, so only a test calls it. */
-  // fallow-ignore-next-line unused-class-member
   dispose() {
     this.pools.mesh.removeFromParent();
     this.pools.mesh.geometry.dispose();
