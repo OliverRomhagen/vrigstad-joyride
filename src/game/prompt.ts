@@ -60,8 +60,8 @@ export interface ActionPromptDeps {
   readonly inDriverSeat: boolean; // the camera is in the driver's seat (cockpit.ts)
   readonly hasDriverSeat: boolean; // what you drive has a seat to look from: not the motocross bike (cockpit.ts)
   nearPlace(): Place | null;
-  readonly kioskSide: KioskSide; // the kiosk's day side, shut, or the keeper's night side (?lab=kiosk-keeper)
-  readonly kioskBack: Pick<KioskBackHatch, 'canKnock' | 'canTalk' | 'answering'> | null; // its secret back hatch, with the flag
+  readonly kioskSide: KioskSide; // the kiosk's day side, shut, or the keeper's night side
+  readonly kioskBack: Pick<KioskBackHatch, 'canKnock' | 'canTalk' | 'answering'> | null; // its secret back hatch; null where a test leaves it out
   skrotenBuys(): boolean; // the car you drive stands on Skroten's ring, and Skroten would buy it
   skrotenLiftRepairKr(): number | null; // the car you drive stands on the workshop's lift: what Plåt-Pelle asks to mend it (0 for a whole car); null when he wouldn't work on it
   skrotenDeals(): boolean; // Plåt-Pelle does business with you now

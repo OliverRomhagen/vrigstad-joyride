@@ -87,8 +87,8 @@ blåställ, hands on her hips and a straw in her mouth. The jogger has a second 
 complexion.
 
 The kiosk keeper wears the kiosk's own colours on her head, its roof's red as a glossy cap and its sign's yellow on
-the brim, so she reads through the hatch from across Torget, with the korvtång up. The kiosk today is one solid box,
-so it needs an open hatch before she can be seen in the game.
+the brim, so she reads through the hatch from across Torget, with the korvtång up. She stands behind the kiosk's open
+hatch in the game (#1521).
 
 ![The ordinary villagers and the kiosk keeper](plain.png)
 
