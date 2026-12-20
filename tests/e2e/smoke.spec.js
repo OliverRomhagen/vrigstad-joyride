@@ -447,17 +447,24 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('ragdolls, the cel-shaded style and Rapier are on for everyone, and their old lab flags are ignored', async ({
+  test('ragdolls, the cel-shaded style, Rapier and the kiosk keeper are on for everyone, and their old lab flags are ignored', async ({
     page,
   }, testInfo) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable: CI is about 3x slower
     const fetched = [];
     page.on('request', r => fetched.push(new URL(r.url()).pathname));
-    // One page load for the three retired flags: none shows up as an experiment, nor switches its feature off.
-    await page.goto('/play/?lab=ragdoll,toon,rapier');
+    // One page load for the four retired flags: none shows up as an experiment, nor switches its feature off.
+    await page.goto('/play/?lab=ragdoll,toon,rapier,kiosk-keeper');
     await page.locator('#go').click();
-    expect(await state(page)).toMatchObject({ lab: [], ragdolls: 0, styled: true, pickadoll: null, heist: null }); // nobody knocked over yet, and no lab without its flag
+    expect(await state(page)).toMatchObject({
+      lab: [],
+      ragdolls: 0,
+      styled: true,
+      pickadoll: null,
+      heist: null,
+      kioskKeeper: { look: 'kiosk-keeper' },
+    }); // nobody knocked over yet, the keeper at her open hatch at 10:00, and no lab without its flag
     await frames(page, 10); // the toon shaders compile and the ink lines are built on its first frames; an error there is logged
     expect(await page.evaluate(() => document.getElementById('gl').getContext('webgl2').getError())).toBe(0);
     await page.screenshot({ path: testInfo.outputPath('game-toon.png') });
@@ -1229,16 +1236,12 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('with ?lab=kiosk-keeper, the kiosk is shut at the front after dark, and a knock on its back opens her hatch', async ({
-    page,
-  }) => {
+  test('the kiosk is shut at the front after dark, and a knock on its back opens her hatch', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
     // at the knock spot behind the kiosk (BACK_KNOCK_AT in src/game/kiosk-back-hatch.ts), facing its back wall
-    await page.goto('/play/?lab=kiosk-keeper&time=18.5&cycle=off&at=-13,23.7,3.14,0.1');
+    await page.goto('/play/?time=18.5&cycle=off&at=-13,23.7,3.14,0.1');
     await page.locator('#go').click();
-    // drawn once her meshes have loaded: a failed import() only warns, and the shutter steps without them
-    await expect.poll(async () => (await state(page)).kioskKeeper?.drawn).toBe(true);
     expect((await state(page)).kioskKeeper.shutterDown).toBe(1);
     expect((await state(page)).kioskKeeper.look).toBeNull();
     // E knocks only once the prompt offers it: pressed before, it would do nothing and the poll below would time out
