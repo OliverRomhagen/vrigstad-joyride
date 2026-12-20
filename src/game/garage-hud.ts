@@ -137,6 +137,7 @@ export class GarageHud {
       return;
     }
     const { garage } = this.g;
+    const opening = !this.picker;
     if (!this.picker)
       this.picker = mount(ColourPicker, {
         target: this.pickerHost,
@@ -147,6 +148,14 @@ export class GarageHud {
         },
       });
     slot.replaceWith(this.pickerHost);
+    // a wheel below the panel's fold is easy to miss: bring it into view, smoothly only for those who haven't asked for less motion
+    if (opening)
+      this.pickerHost.querySelector('.cp-wheel')?.scrollIntoView({
+        block: 'nearest',
+        behavior: this.g.root.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion: no-preference)').matches
+          ? 'smooth'
+          : 'auto',
+      });
     hadFocus?.focus({ preventScroll: true });
   }
 

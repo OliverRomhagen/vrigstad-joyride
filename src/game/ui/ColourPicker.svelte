@@ -8,6 +8,7 @@ import {
   allowedBy,
   CAR_COLOUR_LIMITS,
   type ColourLimits,
+  clampToGamut,
   clampToLimits,
   hexToOklch,
   MAX_CHROMA,
@@ -126,10 +127,20 @@ const lightnessTrack = $derived(`linear-gradient(90deg, ${stops(t => ({ l: t, c,
 const chromaTrack = $derived(`linear-gradient(90deg, ${stops(t => ({ l, c: t * MAX_CHROMA, h }), 6)})`);
 const hueTrack = $derived(`linear-gradient(90deg, ${stops(t => ({ l, c: Math.max(c, 0.08), h: t * 360 }), 13)})`);
 
-// the wheel's pixels at the current lightness: what sRGB can't show is dark, and what the use doesn't allow is faint
+// the wheel's pixels at the current lightness. Past the edge of sRGB a pixel shows its nearest colour that sRGB can show, a
+// little dimmed, so the colours the screen shows exactly stand out and the disc is whole; what the use doesn't allow is
+// fainter still. The edge is found once for each degree of hue, not for each pixel, which keeps the repaint cheap.
+const HUE_BUCKETS = 360;
+const DIM = 0.3; // how far an out-of-gamut pixel is mixed toward the panel's dark
+const PANEL = [16, 22, 20] as const;
+const EDGE_WIDTH = 0.012; // chroma either side of the edge that is drawn as a thin light line
 $effect(() => {
   const ctx = canvas?.getContext('2d');
   if (!ctx) return;
+  const edge = Array.from({ length: HUE_BUCKETS }, (_, a) => {
+    const o = clampToGamut({ l, c: MAX_CHROMA, h: a + HALF });
+    return { c: o.c, rgb: toSrgb255(o).rgb };
+  });
   const image = ctx.createImageData(WHEEL_PX, WHEEL_PX),
     mid = WHEEL_PX * HALF;
   for (let y = 0; y < WHEEL_PX; y++)
@@ -139,12 +150,18 @@ $effect(() => {
         r = Math.hypot(dx, dy),
         i = (y * WHEEL_PX + x) * 4;
       if (r > 1) continue; // transparent outside the disc
-      const o = { l, c: r * MAX_CHROMA, h: ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360 },
-        { rgb, inside } = toSrgb255(o);
-      image.data[i] = inside ? rgb[0] : 24;
-      image.data[i + 1] = inside ? rgb[1] : 28;
-      image.data[i + 2] = inside ? rgb[2] : 26;
-      image.data[i + 3] = !inside ? 255 : allowedBy(limits, o) ? 255 : 70;
+      const hue = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360,
+        o = { l, c: r * MAX_CHROMA, h: hue },
+        e = edge[Math.floor(hue) % HUE_BUCKETS]!,
+        beyond = o.c > e.c;
+      const rgb = beyond ? e.rgb : toSrgb255(o).rgb,
+        mix = beyond ? DIM : 0,
+        line = Math.abs(o.c - e.c) < EDGE_WIDTH ? 0.45 : 0;
+      for (let k = 0; k < 3; k++) {
+        const v = rgb[k]! * (1 - mix) + PANEL[k]! * mix;
+        image.data[i + k] = v + (255 - v) * line;
+      }
+      image.data[i + 3] = allowedBy(limits, o) ? 255 : 70;
     }
   ctx.putImageData(image, 0, 0);
 });
