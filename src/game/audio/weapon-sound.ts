@@ -1,4 +1,4 @@
-// The weapons lab's sounds (#512, lab: pickadoll): a shot leaving the gun, a throw leaving the hand, the minigun's
+// The weapons' sounds (#512): a shot leaving the gun, a throw leaving the hand, the minigun's
 // barrels, a shot landing by its ammo, a bounce, a grenade going off, and the tick of a hit that counts. Each family is
 // its own recipe (weapons.ts). The lab calls in as each happens, as the crashes do (impact-sound.ts): there is no event
 // bus yet (#367). It reads what it is given and never writes it. Loaded with the lab, so with the flag off nothing here

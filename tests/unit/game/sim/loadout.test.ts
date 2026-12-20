@@ -5,6 +5,7 @@ import {
   DEFAULT_SLOTS,
   FAN_ITEM_TURN,
   FAN_MARGIN_TURN,
+  giveWeapon,
   heldSlot,
   type Loadout,
   type LoadoutHistory,
@@ -13,6 +14,7 @@ import {
   pointedFan,
   pointedSlot,
   sameLoadout,
+  startingWeapons,
   withAmmo,
 } from '#game/sim/loadout';
 import { WEAPONS, WeaponId } from '#game/sim/shots';
@@ -52,6 +54,20 @@ describe('the slots you own', () => {
     const slots = ownedSlots(DEFAULT_SLOTS, w => w === WeaponId.PICKADOLL);
     expect(slots).toEqual([HANDS, pick(AmmoId.GEGGA), pick(AmmoId.DANS)]);
     expect(ownedSlots(DEFAULT_SLOTS, () => false)).toEqual([HANDS]);
+  });
+
+  it('are only Hands at the start, and a weapon given adds its slots', () => {
+    const owned = startingWeapons();
+    expect(owned.size).toBe(0);
+    expect(ownedSlots(DEFAULT_SLOTS, w => owned.has(w))).toEqual([HANDS]);
+    expect(giveWeapon(owned, WeaponId.PICKADOLL)).toBe(true);
+    expect(ownedSlots(DEFAULT_SLOTS, w => owned.has(w))).toEqual([HANDS, pick(AmmoId.GEGGA), pick(AmmoId.DANS)]);
+    expect(giveWeapon(owned, WeaponId.PICKADOLL)).toBe(false); // owned already: nothing changes
+    expect(owned.size).toBe(1);
+  });
+
+  it("start with a character's own weapon", () => {
+    expect([...startingWeapons([WeaponId.TYSTA_TORA])]).toEqual([WeaponId.TYSTA_TORA]);
   });
 });
 

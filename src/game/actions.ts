@@ -55,7 +55,7 @@ export interface ActionsDeps {
   nearDog(): boolean; // you stand on foot next to Bulten, Skroten's yard dog, and can pet him
   readonly kioskBack: Pick<KioskBackHatch, 'canKnock' | 'canTalk' | 'answering' | 'knock'> | null; // the kiosk's secret back hatch (?lab=kiosk-keeper)
   petDog(): void;
-  nearRange(): boolean; // you stand on foot at the shooting range's firing line, where E starts a round (?lab=pickadoll)
+  nearRange(): boolean; // you stand on foot at the shooting range's firing line, where E starts a round (#545)
   offerCar(c: Car): void; // Plåt-Pelle's price for a car on Skroten's lot
   collide(o: Point, r: number): unknown;
   inWater(x: number, z: number): boolean;

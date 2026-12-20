@@ -447,17 +447,29 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('ragdolls, the cel-shaded style and Rapier are on for everyone, and their old lab flags are ignored', async ({
+  test('ragdolls, the cel-shaded style, Rapier and the weapons are on for everyone, and their old lab flags are ignored', async ({
     page,
   }, testInfo) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable: CI is about 3x slower
     const fetched = [];
     page.on('request', r => fetched.push(new URL(r.url()).pathname));
-    // One page load for the three retired flags: none shows up as an experiment, nor switches its feature off.
-    await page.goto('/play/?lab=ragdoll,toon,rapier');
+    // One page load for the four retired flags: none shows up as an experiment, nor switches its feature off.
+    await page.goto('/play/?lab=ragdoll,toon,rapier,pickadoll');
     await page.locator('#go').click();
-    expect(await state(page)).toMatchObject({ lab: [], ragdolls: 0, styled: true, pickadoll: null, heist: null }); // nobody knocked over yet, and no lab without its flag
+    // nobody knocked over yet, no lab without its flag, and the weapons there with none of them yours
+    expect(await state(page)).toMatchObject({
+      lab: [],
+      ragdolls: 0,
+      styled: true,
+      pickadoll: { weapon: 'hands', holstered: true, owned: [] },
+      heist: null,
+    });
+    await expect(page.locator('.lab-weapon')).toHaveCount(0); // nothing to take out, so no weapon buttons
+    await frames(page, 3); // the weapons wait a frame after Start
+    await page.keyboard.press('KeyH'); // with none owned, H has nothing to take out, and without ?dev nothing gives you one
+    await frames(page, 2);
+    expect((await state(page)).pickadoll).toMatchObject({ holstered: true, owned: [] });
     await frames(page, 10); // the toon shaders compile and the ink lines are built on its first frames; an error there is logged
     expect(await page.evaluate(() => document.getElementById('gl').getContext('webgl2').getError())).toBe(0);
     await page.screenshot({ path: testInfo.outputPath('game-toon.png') });
@@ -639,19 +651,24 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('?lab=pickadoll fires a shot that lands, switches weapon and ammo, and aims through a scope', async ({
+  test('weapons given in the console fire a shot that lands, switch weapon and ammo, and aim through a scope', async ({
     page,
   }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
-    await page.goto('/play/?lab=pickadoll');
+    // you own no weapon at the start: the dev console gives every one there is, the pickadoll last, then puts it away
+    const weapons =
+      'artpuffra,kpisten,hagelbossa,minigun,guldartpuffra,knallen,luftgevar,algstudsare,granat,fotanglar,pickadoll'.split(
+        ',',
+      );
+    const give = weapons.map(w => 'weapon ' + w).join(';');
+    await page.goto(`/play/?dev&cmd=${encodeURIComponent(give + ';holster')}`);
     await page.locator('#go').click();
-    // the lab loads behind its flag, and a failure to load only warns: without this, the plain game would pass
     await expect
       .poll(async () => (await state(page)).pickadoll)
-      .toMatchObject({ weapon: 'hands', ammo: 'gegga', holstered: true });
+      .toMatchObject({ weapon: 'hands', ammo: 'gegga', holstered: true, owned: weapons });
     await frames(page, 3); // the lab waits a frame after Start, and a pull before it is ready is dropped
-    // you start on Hands, where the trigger does nothing; H takes out the weapon held last, the pickadoll
+    // on Hands the trigger does nothing; H takes out the weapon held last, the pickadoll
     await page.keyboard.press('KeyX');
     await frames(page, 2);
     expect((await state(page)).pickadoll).toMatchObject({ holstered: true, fired: 0 });
@@ -722,18 +739,18 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('?lab=pickadoll sends shots through Rapier, and they land', async ({ page }) => {
+  test('a weapon sends shots through Rapier, and they land', async ({ page }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    await page.goto('/play/?lab=pickadoll');
+    await page.goto(`/play/?dev&cmd=${encodeURIComponent('weapon pickadoll;holster')}`); // given, then put away
     await page.locator('#go').click();
-    // both load behind their flags, and a failure only warns: wait until the shots ask Rapier
+    // Rapier loads after the page, and a failure only warns: wait until the shots ask it
     await expect
       .poll(async () => (await state(page)).pickadoll?.throughPhysics ?? false, { timeout: 60_000 })
       .toBe(true);
     expect((await state(page)).rapier).toMatchObject({ targets: 10, movers: 3, targetsDown: 0 }); // the range's, three moving, all standing (#545)
     await frames(page, 3);
-    await page.keyboard.press('KeyH'); // you start on Hands: H takes out the pickadoll
+    await page.keyboard.press('KeyH'); // on Hands: H takes out the pickadoll
     await expect.poll(async () => (await state(page)).pickadoll.holstered).toBe(false);
     await page.keyboard.down('KeyX');
     await expect.poll(async () => (await state(page)).pickadoll.fired).toBeGreaterThan(0);
@@ -742,19 +759,19 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('?lab=pickadoll starts a round at the range from a link, and lights its boards (#545)', async ({ page }) => {
+  test('a round at the range starts from a link, lends the pickadoll and lights its boards (#545)', async ({
+    page,
+  }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    await page.goto('/play/?lab=pickadoll&dev&cmd=go range;gallery');
-    // the lab's code loads behind its flag: the gallery command is there once its hook field is
-    await expect.poll(async () => (await state(page)).gallery, { timeout: 30_000 }).not.toBeNull();
+    await page.goto('/play/?dev&cmd=go range;gallery');
     await page.locator('#go').click();
     // the round waits for Rapier to build the range, counts three, and lights the first board a moment after Eld!
     await expect
       .poll(async () => (await state(page)).gallery, { timeout: 90_000 })
       .toMatchObject({ running: true, shooting: true, lit: expect.any(Number) });
     await expect.poll(async () => (await state(page)).gallery.lit, { timeout: 60_000 }).toBeGreaterThan(0);
-    expect((await state(page)).pickadoll).toMatchObject({ weapon: 'pickadoll', ammo: 'gegga' }); // lent for the round
+    expect((await state(page)).pickadoll).toMatchObject({ weapon: 'pickadoll', ammo: 'gegga', owned: [] }); // lent for the round, though you own none
     await expect(page.locator('#gallery')).toBeVisible();
     expect(errors).toEqual([]);
   });

@@ -2,7 +2,7 @@
 // plan and each slot of the look it's painted in, and one for the blob shadows, shared by everyone on their feet, so a
 // crowd of 42 is 8 draw calls rather than about 7 each. Each person's colours are the instances' colours, over white
 // boxes. The toon style's per-mesh ink lines can't follow instances, so only the ink pass (ink-pass.ts, drawn with the WebGPU renderer)
-// outlines them. Someone the weapons lab or the ragdolls need a model of their own for is drawn apart, by
+// outlines them. Someone the weapons or the ragdolls need a model of their own for is drawn apart, by
 // pedestrian-meshes.ts.
 import * as THREE from 'three';
 import { type Look, SKIN } from '#game/appearance-colours';

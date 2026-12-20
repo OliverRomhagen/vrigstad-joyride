@@ -55,7 +55,7 @@ export interface RapierLabDeps extends RapierRunDeps {
   fences: Pick<PlotBoundaries, 'panels' | 'detach' | 'reattach'>;
   /** Skroten's yard: its fence, walls, wrecks and heaps, and the buildings whose walls they take the place of */
   yard: Pick<YardLayout, 'solids' | 'passable'>;
-  /** builds the shooting range by Stockarydsvägen (#545), its targets, bank and pavilion: with ?lab=pickadoll, whose weapons it is for */
+  /** builds the shooting range by Stockarydsvägen (#545), its targets, bank and pavilion, for the weapons */
   range: boolean;
   /** puts a street lamp's light out while a car has it off its foot (StreetLamps.knockDown) */
   knockDown(id: string, down: boolean): void;
@@ -93,9 +93,9 @@ export interface RapierLabState {
   readonly targetsDown: number;
   /** of the targets, the ones that move */
   readonly movers: number;
-  /** the world itself, for the weapons' ray casts (?lab=pickadoll), null once it has failed; not for the test hook */
+  /** the world itself, for the weapons' ray casts, null once it has failed; not for the test hook */
   readonly world: PhysicsWorld | null;
-  /** the model of the target that is prop i, for a shot's splat to stick to (?lab=pickadoll); null for other props */
+  /** the model of the target that is prop i, for a shot's splat to stick to; null for other props */
   targetMesh(i: number): THREE.Object3D | null;
   /**
    * the range's board that prop i is, -1 for any other prop: the standing targets in the order of rangeTargets(), then

@@ -1,4 +1,4 @@
-// The weapon wheel's slots (#526, lab: pickadoll): each slot is a loadout, a weapon with one ammo, or Hands with none.
+// The weapon wheel's slots (#526): each slot is a loadout, a weapon with one ammo, or Hands with none.
 // Holding Q or the weapon button opens the wheel; the page module (../pickadoll.ts) draws it (../ui/WeaponWheel.svelte) and
 // carries out a pick through the `slot` command. Plain data: which slot is pointed at, which is held, which you own.
 import { AmmoId } from './ammo';
@@ -15,8 +15,7 @@ const HANDS: Loadout = { weapon: null, ammo: null };
 /**
  * The wheel's slots, clockwise from the top. The same weapon can sit in two slots with different ammo, so a slot
  * stands for picking a weapon and its ammo at once; its slots sit side by side, so they read as one weapon with two
- * ammos. Nine fit a ring a thumb can point at; once the inventory (#339)
- * says what you own, the slots of weapons you don't own are left out (ownedSlots).
+ * ammos. Nine fit a ring a thumb can point at; the slots of weapons you don't own are left out (ownedSlots).
  */
 export const DEFAULT_SLOTS: readonly Loadout[] = [
   HANDS,
@@ -38,6 +37,21 @@ export function sameLoadout(a: Loadout, b: Loadout): boolean {
 /** The slots you can pick: Hands always, and a weapon's only when you own it. */
 export function ownedSlots(slots: readonly Loadout[], owns: (weapon: WeaponId) => boolean): Loadout[] {
   return slots.filter(s => s.weapon === null || owns(s.weapon));
+}
+
+/**
+ * The weapons you own at the start: none, but a character's own weapon, which is theirs from the start (Kaparen's
+ * Tysta Tora). Every other one is given, so far only by the dev console's `weapon <id>` (giveWeapon).
+ */
+export function startingWeapons(own: readonly WeaponId[] = []): Set<WeaponId> {
+  return new Set(own);
+}
+
+/** Gives you a weapon: false when you owned it already. */
+export function giveWeapon(owned: Set<WeaponId>, weapon: WeaponId): boolean {
+  if (owned.has(weapon)) return false;
+  owned.add(weapon);
+  return true;
 }
 
 /** The slot that holds what is in your hand, or -1 when none does (Q and G can make a loadout no slot has). */

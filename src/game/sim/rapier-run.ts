@@ -9,7 +9,7 @@ import { MOVING_TARGETS, type MoverPose, moverPose } from './shooting-range';
 export interface RapierRunDeps {
   /** `v`, each car's speed (m/s), is slowed by what it knocks over */
   cars: readonly (CarBody & { v: number })[];
-  /** the pedestrians, with ?lab=pickadoll: the ones near the player join the world, for shots to hit. Null without */
+  /** the pedestrians: the ones near the player join the world, for shots to hit. Null for none */
   people: readonly PersonBody[] | null;
   player: { x: number; z: number };
   inCar(): boolean;

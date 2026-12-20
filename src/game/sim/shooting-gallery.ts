@@ -1,4 +1,4 @@
-// The shooting range's first timed program (#545, with ?lab=pickadoll): a shooting-gallery round. A count of three, then
+// The shooting range's first timed program (#545): a shooting-gallery round. A count of three, then
 // 45 s of free fire: a shot on any standing board scores by the ring it meets times how far it was fired from, and knocks
 // the board down until it stands again. Meanwhile the boards light up one or two at a time, each for a few seconds, in a
 // fixed order, so the best score can be learned; a hit on a lit one scores double, and puts it out. Pure: no three.js, no
