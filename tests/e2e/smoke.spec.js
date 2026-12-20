@@ -1765,7 +1765,7 @@ test.describe('game with the pointer locked (faked)', () => {
     await page.goto('/play/?mode=build'); // no ?dev: a mode is for every player (#1516)
     await page.locator('#go').click();
     await expect(page.locator('#build-panel')).toBeVisible();
-    await expect(page.locator('#bp-save')).toBeHidden(); // saving is for npm run dev only
+    await expect(page.locator('#bp-save')).toBeHidden(); // saving is for pnpm run dev only
     await page.screenshot({ path: testInfo.outputPath('game-mode-build.png') });
     expect(errors).toEqual([]);
   });
