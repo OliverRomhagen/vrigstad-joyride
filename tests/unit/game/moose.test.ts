@@ -13,7 +13,6 @@ import {
   type MooseDeps,
   MooseHerd,
   MooseState,
-  mooseParts,
   ROAD_BAND_M,
   ROAD_KEEP_M,
   SHORE_BAND_M,
@@ -23,11 +22,13 @@ import { bodyRadius, type CarBody, nearestOnSpine } from '#game/sim/car-body';
 
 const STEP_S = 1 / 30;
 const LAKE_Z = 30; // water north of this line (m)
+const HOUSE_NEAR_M = 30; // how near a house nearHouse sees one (m)
 const ROAD_HALF_M = 3; // the road along x at z = 0: half its width (m)
 
 type World = {
   water?: (x: number, z: number) => boolean;
   solid?: (x: number, z: number) => boolean;
+  houses?: { x: number; z: number }[]; // buildings as points: nearHouse finds one within HOUSE_NEAR_M
   road?: (x: number, z: number) => { d: number; ri: number };
   coarse?: boolean;
 };
@@ -52,6 +53,7 @@ function habitatWorld(over: World = {}) {
       return { ...r };
     },
     collide: (o, _r) => solid(o.x, o.z),
+    nearHouse: (x, z) => (over.houses ?? []).some(h => Math.hypot(h.x - x, h.z - z) < HOUSE_NEAR_M),
     bounds: [-1100, -1100, 1100, 1100],
     coarse: over.coarse ?? false,
     cars: drive.cars,
@@ -151,6 +153,16 @@ describe('moose herd', () => {
     // far away and over the lake, with no habitat nearby: all are despawned and none replaced
     w.run({ x: 0, z: MOOSE_FAR + 120 }, 1);
     expect(w.herd.moose.length).toBe(0);
+  });
+
+  it('spawns no moose near a house, so they keep out of the village', () => {
+    // a row of houses along the road's west half: only its east half is left for moose
+    const houses = Array.from({ length: 12 }, (_, i) => ({ x: -10 - i * 8, z: 8 }));
+    const w = habitatWorld({ houses });
+    w.run({ x: 0, z: 0 }, 1); // where they spawn, before any of them walks
+    expect(w.herd.moose.length).toBeGreaterThan(0);
+    for (const m of w.herd.moose)
+      for (const h of houses) expect(Math.hypot(h.x - m.x, h.z - m.z)).toBeGreaterThanOrEqual(HOUSE_NEAR_M);
   });
 
   it('keeps moose out of water, solids and off the carriageway while they move', () => {
@@ -291,32 +303,6 @@ describe('moose hit and flee', () => {
       expect(w.solid(m.x, m.z), 'in a solid').toBe(false);
       expect(w.road(m.x, m.z).d, 'on or too near the carriageway').toBeGreaterThan(ROAD_KEEP_M);
     }
-  });
-});
-
-describe('mooseParts', () => {
-  it('stands on y = 0 with its nose toward -z and antlers on top', () => {
-    const parts = mooseParts();
-    expect(parts.length).toBeGreaterThan(0);
-    let lowest = Infinity,
-      frontZ = Infinity,
-      frontY = 0,
-      highest = -Infinity;
-    for (const [sx, sy, sz, _x, y, z, colour] of parts) {
-      expect(sx).toBeGreaterThan(0);
-      expect(sy).toBeGreaterThan(0);
-      expect(sz).toBeGreaterThan(0);
-      expect(colour).toMatch(/^#[0-9a-f]{6}$/i);
-      lowest = Math.min(lowest, y - sy / 2);
-      highest = Math.max(highest, y + sy / 2);
-      if (z - sz / 2 < frontZ) {
-        frontZ = z - sz / 2;
-        frontY = y;
-      }
-    }
-    expect(lowest).toBeCloseTo(0, 6);
-    expect(frontY).toBeGreaterThan(1); // the nose is on the head, not on the feet
-    expect(highest).toBeGreaterThan(1.9); // antlers above the head
   });
 });
 

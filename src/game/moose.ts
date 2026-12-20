@@ -6,7 +6,6 @@ import type { WorldBounds } from '#world/data';
 import { wrap } from '#world/math';
 import { makeRnd } from '#world/random';
 import type { NearestRoad } from '#world/roads';
-import type { BoxPart } from './box-part';
 import { bodyRadius, type CarBody, nearestOnSpine } from './sim/car-body';
 
 type Point = { x: number; z: number };
@@ -42,6 +41,7 @@ export interface MooseDeps {
   inWater(x: number, z: number): boolean;
   nearestRoad(x: number, z: number, out?: NearestRoad): NearestRoad;
   collide(o: Point, r: number): boolean; // pushes o out of solids, the buildings included; true when it hit one
+  nearHouse(x: number, z: number): boolean; // in the village (buildings only, not trees or fences): no moose spawn there
   bounds: WorldBounds;
   coarse: boolean; // touch screen: fewer moose
   cars: readonly CarBody[];
@@ -192,10 +192,11 @@ export class MooseHerd {
     return !g.collide(_probe, MOOSE_R_M);
   }
 
-  // a spot for a moose: dry, open, in bounds, off the carriageway, and lakeside or roadside
+  // a spot for a moose: dry, open, in bounds, off the carriageway, away from houses, and lakeside or roadside
   private habitat(x: number, z: number) {
     const g = this.g;
     if (!insideBounds(g.bounds, x, z, BOUNDS_MARGIN_M) || g.inWater(x, z)) return false;
+    if (g.nearHouse(x, z)) return false; // in the village: moose turn up outside it, not on Torget
     const near = g.nearestRoad(x, z, _near);
     if (near.ri >= 0 && near.d <= ROAD_KEEP_M) return false;
     _probe.x = x;
@@ -242,47 +243,4 @@ export class MooseHerd {
       return;
     }
   }
-}
-
-/**
- * A moose's body as boxes, nose towards -z and feet at y = 0, as the cats' and the dog's parts are: tall shoulders, long
- * legs, a bell under the throat, and a bull's palmate antlers.
- */
-export function mooseParts(): BoxPart[] {
-  const coat = '#4a3a2c', // dark brown coat
-    dark = '#2f241c', // darker neck, muzzle and tail
-    leg = '#3a2d22', // long legs
-    antler = '#8c7a63', // pale antlers
-    hoof = '#1a1512'; // hooves, nose and eyes
-  return [
-    [0.62, 0.72, 1.5, 0, 1.25, 0.05, coat], // body
-    [0.58, 0.3, 0.62, 0, 1.68, -0.34, coat], // tall shoulder hump
-    [0.54, 0.58, 0.5, 0, 1.3, 0.64, coat], // rump
-    [0.16, 0.32, 0.16, 0, 1.0, -0.5, dark], // bell under the throat
-    [0.34, 0.36, 0.42, 0, 1.64, -0.66, coat], // neck
-    [0.28, 0.28, 0.46, 0, 1.78, -0.96, coat], // head
-    [0.18, 0.18, 0.22, 0, 1.72, -1.22, dark], // muzzle
-    [0.04, 0.05, 0.05, 0, 1.71, -1.34, hoof], // nose
-    [0.02, 0.04, 0.05, -0.15, 1.84, -1.05, hoof], // eyes
-    [0.02, 0.04, 0.05, 0.15, 1.84, -1.05, hoof],
-    [0.06, 0.16, 0.09, -0.19, 1.9, -0.82, dark], // ears
-    [0.06, 0.16, 0.09, 0.19, 1.9, -0.82, dark],
-    [0.05, 0.2, 0.05, -0.13, 2.0, -0.84, antler], // antler stems
-    [0.05, 0.2, 0.05, 0.13, 2.0, -0.84, antler],
-    [0.28, 0.05, 0.34, -0.34, 2.13, -0.86, antler], // palmate antlers
-    [0.28, 0.05, 0.34, 0.34, 2.13, -0.86, antler],
-    [0.1, 0.05, 0.12, -0.5, 2.13, -0.98, antler], // tines
-    [0.1, 0.05, 0.12, 0.5, 2.13, -0.98, antler],
-    [0.1, 0.05, 0.12, -0.46, 2.13, -0.68, antler],
-    [0.1, 0.05, 0.12, 0.46, 2.13, -0.68, antler],
-    [0.12, 0.84, 0.12, -0.2, 0.5, -0.42, leg], // front legs
-    [0.12, 0.84, 0.12, 0.2, 0.5, -0.42, leg],
-    [0.14, 0.84, 0.15, -0.21, 0.5, 0.5, leg], // hind legs
-    [0.14, 0.84, 0.15, 0.21, 0.5, 0.5, leg],
-    [0.14, 0.08, 0.17, -0.2, 0.04, -0.43, hoof], // hooves
-    [0.14, 0.08, 0.17, 0.2, 0.04, -0.43, hoof],
-    [0.16, 0.08, 0.18, -0.21, 0.04, 0.5, hoof],
-    [0.16, 0.08, 0.18, 0.21, 0.04, 0.5, hoof],
-    [0.1, 0.16, 0.08, 0, 1.38, 0.92, dark], // tail
-  ];
 }
