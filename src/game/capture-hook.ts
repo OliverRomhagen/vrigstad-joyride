@@ -51,6 +51,8 @@ export interface CaptureHookDeps {
   colony: unknown;
   /** every tree drawn, flat [x, z, scale, …]: the trees a car can snap */
   treeSpots: unknown;
+  /** the moose near the player (moose.moose), for a shot that places one where it would graze */
+  moose: unknown;
   /** refreshes what the game places round the camera (the toon style's window frames, #413) once the rig has moved it */
   followCamera?: () => void;
 }

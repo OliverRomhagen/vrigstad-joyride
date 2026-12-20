@@ -19,8 +19,9 @@ async function buildCaptureCopy() {
   return path.join(WORK, 'index.html');
 }
 
-/** Opens a hooked game page: `file` if given, else a fresh build of this checkout. `query` adds URL parameters, such as '&seed=7'. */
-async function open({ width = 1280, height = 720, scale = 1.5, file = null, query = '' } = {}) {
+/** Opens a hooked game page: `file` if given, else a fresh build of this checkout. `query` adds URL parameters, such as '&seed=7'; `startMs`
+ * the date and time it starts at (ms since 1970, UTC), a summer morning unless given. */
+async function open({ width = 1280, height = 720, scale = 1.5, file = null, query = '', startMs = START_MS } = {}) {
   file = file || await buildCaptureCopy();
   const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new',
     args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--hide-scrollbars', '--allow-file-access-from-files', `--window-size=${width},${height}`] });
@@ -38,7 +39,7 @@ async function open({ width = 1280, height = 720, scale = 1.5, file = null, quer
     globalThis.Date = RigDate;
     window.__pre = null;
     window.__step = (n = 1) => { for (let i = 0; i < n; i++) { vt += 1000 / 30; if (window.__pre) window.__pre(1 / 30); const l = cbs; cbs = []; for (const c of l) c(vt); } };
-  }, START_MS);
+  }, startMs);
   // an error while the game boots (a renamed internal, say) fails now instead of after the timeout;
   // listen before goto, since most boot errors are thrown while the page loads
   let onError;

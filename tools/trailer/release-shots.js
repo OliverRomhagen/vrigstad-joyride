@@ -124,21 +124,82 @@ const NEW = [
       X.caps(i, [[12, 70, '<small>Fixed</small>The flat map stays on screen']]); }; } },
 
   // the menu (#1483): one menu with tabs where the pause card was. Esc opens it, as a player's key does, and the shot clicks through
-  // two of its tabs. inpage.js hides #pause in every capture, so this shot takes that rule out first
-  { name: 'r12_menu', n: 75, setup: () => { const X = __X; X.start(); X.fov(50); __step(20); X.hideToast();
+  // its tabs to the lab's (#1835), where what is still an experiment is switched on. inpage.js hides #pause in every capture, so this shot takes that rule out first
+  { name: 'r12_menu', n: 120, setup: () => { const X = __X; X.start(); X.fov(50); __step(20); X.hideToast();
     for (const sheet of document.styleSheets) { let rules; try { rules = sheet.cssRules; } catch { continue; }
       for (let r = rules.length - 1; r >= 0; r--) if (rules[r].selectorText === '#pause' && rules[r].style.display === 'none') sheet.deleteRule(r); }
     document.getElementById('tx').style.zIndex = 10000;   // the caption over the menu
     const press = code => { for (const type of ['keydown', 'keyup']) document.body.dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true })); };
     const tab = k => { const b = document.querySelectorAll('#menu-tabs button')[k]; if (b) b.click(); };
-    window.__frame = (i, n) => { X.k = i / (n - 1); if (i === 4) press('Escape'); if (i === 30) tab(1); if (i === 52) tab(2);
+    window.__frame = (i, n) => { X.k = i / (n - 1); if (i === 4) press('Escape'); if (i === 30) tab(1); if (i === 58) { document.getElementById('tab-lab').click(); X.mark('lab', i); }
       if (!document.getElementById('pause').hidden) X.mark('menu', i);
-      X.caps(i, [[10, 70, '<small>New</small>One menu, with tabs']]); }; } },
+      X.caps(i, [[10, 54, '<small>New</small>One menu, with tabs'], [62, 114, '<small>In the lab tab</small>A night heist, three new characters']]); }; } },
+
+  // carjacking (#1776, #1777): a car in traffic, stopped beside you; E opens its door, throws its driver out and climbs in. The car is
+  // held still through the climb (the animation stops if it moves), then pulls away. The camera stands ahead of the car on the door's side
+  { name: 'r14_carjack', n: 120, setup: () => { const G = __G, X = __X, p = G.player; X.start(); X.mode('cine'); X.fov(46);
+    __step(60); X.hideToast();
+    const c = G.cars.filter(o => o.mode === 'ai' && !X.inBuilding(o.x, o.z, 4)).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+    if (!c) throw new Error('r14_carjack: no car in traffic');
+    let hold = true; X.pre.push(() => { if (hold) c.v = 0; });
+    const lx = -Math.cos(c.h), lz = -Math.sin(c.h), fx = Math.sin(c.h), fz = -Math.cos(c.h);   // the car's left (its driver's door) and its front
+    p.x = c.x + lx * 2.2 - fx * 0.3; p.z = c.z + lz * 2.2 - fz * 0.3; __step(4); X.hideToast();
+    const cx = c.x + lx * 4.5 + fx * 4, cz = c.z + lz * 4.5 + fz * 4;
+    X.setCam(cam => { cam.position.set(cx, G.hAt(cx, cz) + 1.4, cz); cam.lookAt(X.lerp(c.x + lx * 1.5, c.x, X.ss(X.k * 2 - 1)), G.hAt(c.x, c.z) + 1.0, X.lerp(c.z + lz * 1.5, c.z, X.ss(X.k * 2 - 1))); });
+    window.__frame = (i, n) => { X.k = i / (n - 1);
+      if (i === 14) { G.action(); X.mark('carjack', i); }
+      if (i === 15) X.hideToast();
+      if (i === 70) { hold = false; X.pts = X.route(c.x, c.z, c.h, 200); X.autopilot(X.pts, { max: 9 }); }
+      X.caps(i, [[24, 112, '<small>New</small>Any car is yours. Its driver disagrees']]); }; } },
+
+  // weapons for everyone (#1799): the minigun spins up (#1692) and paints a house front by Torget in gegga. `give` and `weapon` take
+  // it out, `aim` raises it, and X (the trigger, a keydown as a player's) is held while the aim sweeps along the wall
+  { name: 'r15_weapons', n: 120, query: '&at=-20.6,43,3.14,0.2', setup: () => { const G = __G, X = __X, p = G.player; X.start(); X.mode('cine'); X.fov(50);
+    __step(20); X.hideToast();
+    for (const line of ['give minigun', 'weapon minigun', 'ammo gegga', 'aim']) G.commands.run(line, 'script');
+    __step(10); X.hideToast();
+    const key = (type, code) => document.body.dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true }));
+    // the shots go where the drawn camera looks, so this camera, behind you and off your shoulder, aims too: it sweeps along the wall ahead
+    const fx = Math.sin(p.h), fz = -Math.cos(p.h), cx = p.x - fx * 3 + fz * 2.6, cz = p.z - fz * 3 - fx * 2.6, yaw0 = G.view.camYaw;
+    X.pre.push(() => { G.view.camYaw = yaw0; });
+    X.setCam(cam => { const s = Math.sin(X.k * Math.PI * 1.3 - 0.5) * 5, tx = p.x + fx * 7 - fz * s, tz = p.z + fz * 7 + fx * s;
+      cam.position.set(cx, G.hAt(cx, cz) + 1.9, cz); cam.lookAt(tx, G.hAt(tx, tz) + 1.8, tz); });
+    window.__frame = (i, n) => { X.k = i / (n - 1);
+      if (i === 8) { key('keydown', 'KeyX'); X.mark('fire', i); } if (i === 104) key('keyup', 'KeyX');
+      X.hideToast(); X.caps(i, [[18, 112, '<small>Weapons, for everyone</small>Gegga, soot and a minigun']]); }; } },
+
+  // moose (#1833): out of the village by the road, one grazing at the verge as a car goes by. The herd places them itself, round the
+  // player, where they can stand; the shot drives out along the main road until one is beside it ahead, then films it from its far side
+  { name: 'r16_moose', n: 105, setup: () => { const G = __G, X = __X; X.start(); X.mode('cine'); X.fov(42);
+    const pts = X.route(18.1, 32.7, 0, 2400, 1), h0 = Math.atan2(pts[1][0] - pts[0][0], -(pts[1][1] - pts[0][1]));
+    X.clearTraffic(pts);
+    const car = X.makeCar('volvo', '#7a2530', pts[0][0], pts[0][1], h0); X.getIn(car, true); X.autopilot(pts, { max: 16 }); X.pts = pts;
+    // a moose ahead, within 12 m of the road and at least 30 m in front of the car
+    const ahead = m => { const fx = Math.sin(car.h), fz = -Math.cos(car.h), d = (m.x - car.x) * fx + (m.z - car.z) * fz; return d > 30 && d < 70 ? d : 0; };
+    let m = null;
+    for (let t = 0; t < 4000 && !m; t++) { __step(1); m = G.moose.moose.find(o => o.state === 'graze' && ahead(o)); }
+    if (!m) throw new Error('r16_moose: no moose by the road');
+    X.hideToast();
+    const dx = m.x - car.x, dz = m.z - car.z, fx = Math.sin(car.h), fz = -Math.cos(car.h);
+    const side = Math.sign(dx * -fz + dz * fx) || 1, cx = m.x - fz * side * 6 + fx * 8, cz = m.z + fx * side * 6 + fz * 8;   // past the moose, on its far side from the road
+    X.setCam(cam => { cam.position.set(cx, G.hAt(cx, cz) + 1.2, cz); cam.lookAt(X.lerp(m.x, car.x, 0.35), G.hAt(m.x, m.z) + 1.4, X.lerp(m.z, car.z, 0.35)); });
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.caps(i, [[14, 98, '<small>New</small>Moose. Mind the verge']]); }; } },
+
+  // night (#1679, #1795): the game keeps Swedish time, so night comes when it comes, with the moon and the stars. Torget at 22:00 on a December night,
+  // the clock held, and a knock at the kiosk's back hatch, which the keeper (#1802) answers after closing (#1523)
+  { name: 'r17_night', n: 150, query: '&clouds=clear', startMs: Date.UTC(2026, 11, 20, 21), setup: () => { const G = __G, X = __X, p = G.player; X.start(); X.mode('cine'); X.fov(50);
+    G.commands.run('time hold', 'script');   // 22:00 on a December night, when it is dark (in July, 23:00 is still a light twilight)
+    p.x = -13; p.z = 23.7; p.h = Math.PI; __step(20); X.hideToast();
+    const cx = -18, cz = 17.5;   // north-west of the kiosk's back, where the hatch is in view, easing in
+    X.setCam(cam => { const k = X.ss(X.k); cam.position.set(X.lerp(cx, -16, k), G.hAt(cx, cz) + 1.7, X.lerp(cz, 19.5, k)); cam.lookAt(-13, G.hAt(-13, 24) + X.lerp(4.5, 1.4, X.ss(X.k * 2)), 24.5); });
+    window.__frame = (i, n) => { X.k = i / (n - 1);
+      if (i === 22) { G.action(); X.mark('knock', i); } X.hideToast();
+      X.caps(i, [[6, 58, '<small>New</small>Swedish time: night, when it\'s night'], [72, 144, '<small>Kiosken, after closing</small>Knock at the back']]); }; } },
 
   // and the rest: a card for each, held three beats so it can be read (45 frames), the last a bar (60), over the chase seen from
   // above, dimmed. The new sounds are named here, since the rig records none of the game's own sound
   { name: 'r11_also', n: 240, setup: () => { const X = __X; X.chase('volvo', '#7a2530', 260, [12, 20, 28], 30); X.mode('cine'); X.fov(52); X.setCam(X.rigDrone(18, 14, 6, 9));
-    const lines = ['<p>Also new</p><h2>Every engine its own sound</h2>', '<p>Also new</p><h2>Footsteps, woods, lake and wind</h2>', '<p>Also new</p><h2>Waypoints that clear</h2>', '<p>Also new</p><h2>Respray your tractor</h2>', '<p>And</p><h2>15 fixes and speed-ups</h2>'];
+    const lines = ['<p>Also new</p><h2>Engines and weapons: each its own sound</h2>', '<p>Also new</p><h2>Footsteps, woods, lake and wind</h2>', '<p>Also new</p><h2>Waypoints that clear</h2>', '<p>Also new</p><h2>Respray your tractor</h2>', '<p>And</p><h2>15 fixes and speed-ups</h2>'];
     const HOLD = 45;
     window.__frame = (i, n) => { X.k = i / (n - 1); X.fade(0.55); const j = Math.min(lines.length - 1, Math.floor(i / HOLD)), from = j * HOLD, to = j === lines.length - 1 ? n - 1 : from + HOLD - 1;
       X.card(lines[j], X.io(i - from, 0, to - from, 5)); if (i === from) X.mark('card' + j, i); }; } },
@@ -153,13 +214,13 @@ const NEW = [
       X.card('<p>Welcåme to Vrigstad!</p><h2>Join the Discord</h2><p>for more updates</p><div class="url">${DISCORD}</div>', X.io(i, 4, n - 6, 8)); };`) },
 ];
 
-// The cut, in the order the shots play (62 s)
-const CUT = ['01_open', '02_aerial', 'r01_version', 'r02_bike_gate', 'r03_bike_jump', 'r04_trees', 'r05_drift', 'r06_roof', 'r07_cats', 'r08_potato', 'r10_map', 'r12_menu', 'r11_also', '15_gripen', 'r09_title', 'r13_discord'];
+// The cut, in the order the shots play (80 s)
+const CUT = ['01_open', '02_aerial', 'r01_version', 'r02_bike_gate', 'r03_bike_jump', 'r04_trees', 'r05_drift', 'r14_carjack', 'r06_roof', 'r15_weapons', 'r16_moose', 'r07_cats', 'r08_potato', 'r17_night', 'r10_map', 'r12_menu', 'r11_also', '15_gripen', 'r09_title', 'r13_discord'];
 const ALL = [...teaser.all, ...NEW];
 module.exports = CUT.map(name => { const s = ALL.find(o => o.name === name); if (!s) throw new Error('no shot ' + name); return { ...s, head: 0, len: s.n }; });
 module.exports.spare = [];
 module.exports.version = VERSION;
 module.exports.out = 'release-' + VERSION;
 module.exports.still = false;
-module.exports.gif = [['r02_bike_gate', 0.6, 2.6], ['r03_bike_jump', 1.4, 3.4], ['r04_trees', 1.2, 3.2], ['r05_drift', 0.8, 2.6], ['r06_roof', 1.2, 3.4],
+module.exports.gif = [['r02_bike_gate', 0.6, 2.6], ['r03_bike_jump', 1.4, 3.4], ['r04_trees', 1.2, 3.2], ['r05_drift', 0.8, 2.6], ['r14_carjack', 0.4, 2.2], ['r06_roof', 1.2, 3.4], ['r15_weapons', 1.2, 3.2], ['r16_moose', 0.6, 2.4],
   ['r07_cats', 0.5, 2.3], ['r08_potato', 1, 3], ['r10_map', 0.4, 2], ['r12_menu', 0.4, 2], ['15_gripen', 1.1, 2.9]];
