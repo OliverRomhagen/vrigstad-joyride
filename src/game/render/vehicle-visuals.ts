@@ -251,7 +251,7 @@ export class VehicleVisuals {
         }
       });
   }
-  // `intensityScale` dims a lamp a part has smoked (#460); the variants are cached by `off`, so a restyled lamp's material, shared by
+  // `intensityScale` dims the running look of a lamp a part has smoked, never its full one: brake lights stay readable (#460); the variants are cached by `off`, so a restyled lamp's material, shared by
   // every car of its model that wears the part, has its own
   private litVariants(off: THREE.Material, colour: number, intensityScale = 1) {
     let variants = this.lit.get(off);
@@ -259,11 +259,11 @@ export class VehicleVisuals {
       const make = (intensity: number) => {
         const m = off.clone() as THREE.MeshStandardMaterial;
         m.emissive.set(colour).convertSRGBToLinear();
-        m.emissiveIntensity = intensity * intensityScale;
+        m.emissiveIntensity = intensity;
         m.toneMapped = false;
         return m;
       };
-      variants = { [LampLook.RUN]: make(LAMP_RUN_I), [LampLook.FULL]: make(LAMP_FULL_I) };
+      variants = { [LampLook.RUN]: make(LAMP_RUN_I * intensityScale), [LampLook.FULL]: make(LAMP_FULL_I) };
       this.lit.set(off, variants);
     }
     return variants;

@@ -250,7 +250,7 @@ export class CarBeams {
             width,
             width,
             rear,
-            k * POOL_STRENGTH * (rear === REVERSE ? 1 : tailShareOf(c.parts)),
+            k * POOL_STRENGTH * (rear === TAIL ? tailShareOf(c.parts) : 1),
           );
         }
       }

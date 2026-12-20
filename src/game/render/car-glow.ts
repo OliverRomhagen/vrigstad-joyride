@@ -101,7 +101,7 @@ export class CarGlow {
         }
         if (s.head > 0) n = this.pair(n, ahead, headColourOf(c.parts, HEAD), dark * s.head);
         const tail = dark * tailShareOf(c.parts); // smoked tail lights glow less (#460)
-        if (s.brake) n = this.pair(n, -ahead, BRAKE, tail);
+        if (s.brake) n = this.pair(n, -ahead, BRAKE, dark);
         else if (s.reverse) n = this.pair(n, -ahead, REVERSE, dark);
         else if (s.rear > 0) n = this.pair(n, -ahead, TAIL, tail);
       }

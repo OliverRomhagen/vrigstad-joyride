@@ -1,0 +1,93 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { HEAD } from '#game/render/car-glow';
+import type { PartTarget } from '#game/render/car-parts';
+import { headColourOf, LAMPS_DRAWER, tailShareOf } from '#game/render/car-parts/lamps';
+import { TINT_DRAWER } from '#game/render/car-parts/tint';
+import { type Lamp, LampLook } from '#game/render/lamp-look';
+import { GLASS_PREFIX } from '#game/render/vehicle-registry';
+import { PART_SLOTS } from '#game/sim/car-part-types';
+import { LAMP_OPTIONS } from '#game/sim/parts/lamps';
+import { TINT_OPTIONS } from '#game/sim/parts/tint';
+
+describe('lamp colours (#460)', () => {
+  it('gives yellow heads their own colour and leaves the stock one otherwise', () => {
+    expect(headColourOf({}, HEAD)).toBe(HEAD);
+    expect(headColourOf({ [PART_SLOTS.LAMPS]: LAMP_OPTIONS.SMOKED }, HEAD)).toBe(HEAD);
+    expect(headColourOf({ [PART_SLOTS.LAMPS]: LAMP_OPTIONS.YELLOW }, HEAD)).not.toBe(HEAD);
+  });
+
+  it('gives smoked tails 70 % of the light, and everything else all of it', () => {
+    expect(tailShareOf({})).toBe(1);
+    expect(tailShareOf({ [PART_SLOTS.LAMPS]: LAMP_OPTIONS.YELLOW })).toBe(1);
+    expect(tailShareOf({ [PART_SLOTS.LAMPS]: LAMP_OPTIONS.SMOKED })).toBe(0.7);
+  });
+});
+
+const lampOf = (group: Lamp['group']): Lamp => {
+  const off = new THREE.MeshStandardMaterial({ color: 0xffffff }),
+    full = new THREE.MeshStandardMaterial(),
+    run = new THREE.MeshStandardMaterial();
+  return {
+    mesh: new THREE.Mesh(new THREE.BoxGeometry(), off),
+    group,
+    off,
+    lit: { [LampLook.RUN]: run, [LampLook.FULL]: full },
+    look: LampLook.RUN,
+  };
+};
+const targetOf = (lamps: Lamp[], root = new THREE.Group()): PartTarget => ({
+  root,
+  materials: new Set(),
+  lamps,
+  lit: (_lamp, _off, colour, scale = 1) => {
+    const make = (i: number) =>
+      Object.assign(new THREE.MeshStandardMaterial({ color: colour }), { emissiveIntensity: i * scale });
+    return { [LampLook.RUN]: make(0.5), [LampLook.FULL]: make(2) };
+  },
+});
+
+describe('lamps drawer', () => {
+  it('restyles only its lamp group, and puts the stock materials back', () => {
+    const head = lampOf('head'),
+      rear = lampOf('rear'),
+      stock = { off: head.off, lit: head.lit, rearOff: rear.off, rearLit: rear.lit },
+      target = targetOf([head, rear]);
+    LAMPS_DRAWER.apply(target, LAMP_OPTIONS.YELLOW);
+    expect(head.off).not.toBe(stock.off);
+    expect(head.lit).not.toBe(stock.lit);
+    expect([rear.off, rear.lit]).toEqual([stock.rearOff, stock.rearLit]);
+    expect(head.look).toBe(LampLook.OFF);
+    expect(head.mesh.material).toBe(head.off);
+    LAMPS_DRAWER.apply(target, LAMP_OPTIONS.SMOKED);
+    expect(rear.off).not.toBe(stock.rearOff);
+    expect([head.off, head.lit]).toEqual([stock.off, stock.lit]);
+    LAMPS_DRAWER.apply(target, null);
+    expect([head.off, head.lit, rear.off, rear.lit]).toEqual([stock.off, stock.lit, stock.rearOff, stock.rearLit]);
+    expect(rear.mesh.material).toBe(stock.rearOff);
+  });
+});
+
+describe('tint drawer', () => {
+  const glassCar = () => {
+    const root = new THREE.Group(),
+      stock = new THREE.MeshStandardMaterial({ color: 0x808080, roughness: 0.5 }),
+      pane = new THREE.Mesh(new THREE.BoxGeometry(), stock);
+    pane.name = `${GLASS_PREFIX}windscreen`;
+    root.add(pane);
+    return { root, pane, stock };
+  };
+
+  it('darkens the glass with a clone, and puts the stock glass back, dropping the clone', () => {
+    const { root, pane, stock } = glassCar(),
+      target = targetOf([], root);
+    TINT_DRAWER.apply(target, TINT_OPTIONS.LIMO);
+    const tinted = pane.material as THREE.MeshStandardMaterial;
+    expect(tinted).not.toBe(stock);
+    expect(tinted.color.r).toBeLessThan(stock.color.r);
+    expect(target.materials.has(tinted)).toBe(true);
+    TINT_DRAWER.apply(target, null);
+    expect(pane.material).toBe(stock);
+    expect(target.materials.has(tinted)).toBe(false);
+  });
+});
