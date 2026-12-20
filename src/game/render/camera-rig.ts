@@ -24,7 +24,7 @@ const SHAKE_S = 0.45,
 /** the camera's closest zoom (#208), times the normal camera distance; zooming in past it enters first person, or the driver's seat in a car */
 export const ZOOM_MIN = 0.6;
 export const ZOOM_MAX = 2; // and its furthest
-// looking from your own eyes, in first person and through the weapons lab's aim: both use these, so the view
+// looking from your own eyes, in first person and through the weapons' aim: both use these, so the view
 // doesn't jump as you start or stop aiming
 /** the eye, above your feet: the head's middle is 1.62 m up (models.ts) */
 export const EYE_M = 1.6;
@@ -93,7 +93,7 @@ export class CameraRig {
   private readonly joltNow = { x: 0, y: 0, z: 0 }; // m the shake moves the camera this frame: zero when still
   private rise = 0; // m the camera is lifted for what you stand on, easing after `floor`
   private showing = false; // the garage's camera was on last frame
-  private fov = CAMERA_FOV_DEG; // the view angle (°), easing after the speed; the weapons lab scales camera.fov, so it isn't read back
+  private fov = CAMERA_FOV_DEG; // the view angle (°), easing after the speed; the weapons' scope scales camera.fov, so it isn't read back
   private fitDist = 0; // m the garage's camera stands off the car, easing after its size
   private fitLook = 0; // m over the ground it aims at
   private pitchBefore = 0; // the pitch the garage found, given back when it closes
@@ -105,7 +105,7 @@ export class CameraRig {
 
   /**
    * m the camera is lifted this frame for what you stand on and a share of a hop, eased (none of a hop with less
-   * motion), for an eye placed after this one (first person, the weapons lab's aim) to rise and fall with it
+   * motion), for an eye placed after this one (first person, the weapons' aim) to rise and fall with it
    */
   get lift() {
     return this.rise;

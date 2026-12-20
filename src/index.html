@@ -95,7 +95,7 @@ body { isolation: isolate; }
 #potato .out { opacity: .45; text-decoration: line-through; }
 #potato small { opacity: .7; font-size: 11px; }
 #potato .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-/* a round at the range (?lab=pickadoll): the time left, gold in its last 10 s, and the score with the best beside it (src/game/shooting-gallery.ts) */
+/* a round at the range (#545): the time left, gold in its last 10 s, and the score with the best beside it (src/game/shooting-gallery.ts) */
 #gallery { padding: 3px 10px 5px; display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
 #gallery .time { font: 600 26px/1.05 var(--display); }
 #gallery .time.hurry { color: var(--gold); }
@@ -152,7 +152,7 @@ body { isolation: isolate; }
 #prompt .who { touch-action: manipulation; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px;
   margin: -10px 8px -10px -10px; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--ink); font-size: 22px; opacity: .75; cursor: pointer; }
 #prompt .who:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-/* on touch, the prompt sits above the joystick and the pad, clear of them stacked two by two as the weapons lab has
+/* on touch, the prompt sits above the joystick and the pad, clear of them stacked two by two as the weapons have
    them (#947): at the bottom the prompt would lie over the Fire button, and a who chip over the joystick */
 @media (pointer: coarse) { #prompt { bottom: calc(172px + env(safe-area-inset-bottom, 0px)); } }
 #prompt kbd, #kmenu kbd, #pets kbd, #menu kbd, .lab-weapon kbd, .bag kbd { display: inline-block; min-width: 22px; text-align: center; background: var(--ink); color: #161c1a; border-radius: 3px; padding: 0 5px; margin-right: 6px; font: 700 15px var(--display); }
@@ -221,7 +221,7 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 :is(#card, #menu-panels) .fine a { color: inherit; text-underline-position: from-font; }
 #fail { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; font-size: 15px; color: #16201c; }
 #stage.lost > :not(#gl, #fail) { display: none; } /* a lost WebGL context: only the message, whatever opens after it */
-/* the pickadoll lab's crosshair: 35% down is 0.3 of half the height above the middle (CROSSHAIR_NDC_Y); gold over a person or a car */
+/* the weapons' crosshair: 35% down is 0.3 of half the height above the middle (CROSSHAIR_NDC_Y); gold over a person or a car */
 #lab-crosshair { position: absolute; left: 50%; top: 35%; width: calc(16px * var(--bloom, 1)); height: calc(16px * var(--bloom, 1)); margin: calc(-8px * var(--bloom, 1) - 2px) 0 0 calc(-8px * var(--bloom, 1) - 2px); border: 2px solid rgba(255, 255, 255, .9); border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(16, 20, 15, .45), inset 0 0 0 1.5px rgba(16, 20, 15, .45); pointer-events: none; }
 #lab-crosshair { --tick: rgba(255, 255, 255, .95); }
 #lab-crosshair.on { border-color: var(--gold); }

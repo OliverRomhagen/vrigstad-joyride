@@ -42,13 +42,21 @@ export class WeaponHud {
   weapon: string;
   ammo: AmmoLabel;
   isAimKept = $state(false);
+  isShown = $state(false); // with no weapon to take out, none of the buttons show
+  private readonly pad: HTMLElement;
 
   constructor(deps: WeaponHudDeps, weapon: string, ammo: AmmoLabel) {
     this.weapon = $state(weapon);
     this.ammo = $state.raw(ammo); // replaced whole, never changed in place
-    deps.pad.classList.add('lab'); // four buttons: index.html stacks them on a narrow phone
+    this.pad = deps.pad;
     mount(FireAimButtons, { target: deps.pad, anchor: deps.pad.firstChild ?? undefined, props: { hud: this, deps } });
     mount(WeaponButton, { target: deps.plates, props: { hud: this, deps } });
     mount(AmmoButton, { target: deps.plates, props: { hud: this, deps } }); // after the weapon's, as mount appends
+  }
+
+  /** Shows the buttons while you have a weapon to take out, owned or lent, and hides them while you have none. */
+  showFor(hasWeapon: boolean) {
+    this.isShown = hasWeapon;
+    this.pad.classList.toggle('lab', hasWeapon); // four buttons: index.html stacks them on a narrow phone
   }
 }
