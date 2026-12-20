@@ -31,7 +31,9 @@ concurrency:
 
 jobs:
   deploy:
-    # workflow_dispatch can run from any branch; only main may replace the live relay
+    # workflow_dispatch can run from any branch; only main may replace the live relay. This line guards only this
+    # file: another workflow pushed on any branch could name the same environment and print its token. So the
+    # relay-production environment allows deployment branches `main` only, set before its secret is (#1309)
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: relay-production

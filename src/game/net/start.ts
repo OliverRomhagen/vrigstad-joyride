@@ -6,7 +6,7 @@ import type { Car } from '#game/cars';
 import { RemotePlayers, type RemotePlayersDeps } from '#game/render/remote-players';
 import type { GameState } from '#game/state';
 import { Connector, NetParam } from './connector-names';
-import { connect } from './connectors';
+import { type BeforeJoin, connect } from './connectors';
 import { Session } from './session';
 import type { Pose } from './shared-cars';
 import type { CarLook } from './snapshots';
@@ -19,6 +19,34 @@ const STOPPED_MS = 1000;
 // this, a new paint is drawn as the first one brought. A paint this window already keeps for that type isn't counted,
 // so the village's own colours never run out, and a car only changes colour for a peer that sends dozens of new ones
 const MAX_PAINTS = 32;
+const START_POLL_MS = 100; // how often joining checks whether the player has pressed Start (ms)
+
+/**
+ * Shows what joining tells the relay on the title screen, above Start, and waits for Start: pressing it is the
+ * player's choice to join, with the notice read. Once the game has started (the code came in after Start was
+ * pressed), the notice is a toast instead, as there is nowhere left to read it first.
+ */
+function noticeBeforeStart(g: MultiplayerDeps): BeforeJoin {
+  return notice =>
+    new Promise(resolve => {
+      if (g.game.started) {
+        g.toast(notice, 8);
+        return resolve();
+      }
+      const go = document.getElementById('go'),
+        line = document.createElement('p');
+      line.id = 'mp-join-notice';
+      line.className = 'fine';
+      line.textContent = 'Start joins the multiplayer room. ' + notice;
+      go?.before(line);
+      const wait = setInterval(() => {
+        if (!g.game.started) return;
+        clearInterval(wait);
+        line.remove();
+        resolve();
+      }, START_POLL_MS);
+    });
+}
 
 /** What multiplayer reads from the game, and the few things it does to it. */
 export interface MultiplayerDeps {
@@ -71,13 +99,15 @@ export interface Multiplayer {
 /** Joins the room, and shows the invite panel when the connector needs one. */
 export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer> {
   const query = new URLSearchParams(location.search),
-    transport = await connect(query.get(NetParam.NET) || Connector.TABS, query.get(NetParam.ROOM)).catch(
-      (err: unknown) => {
-        // the player asked for a room and gets none: say so, rather than leave them alone in the village
-        g.toast(err instanceof Error ? err.message : String(err), 6);
-        throw err;
-      },
-    ),
+    transport = await connect(
+      query.get(NetParam.NET) || Connector.TABS,
+      query.get(NetParam.ROOM),
+      noticeBeforeStart(g),
+    ).catch((err: unknown) => {
+      // the player asked for a room and gets none: say so, rather than leave them alone in the village
+      g.toast(err instanceof Error ? err.message : String(err), 6);
+      throw err;
+    }),
     driven = () => (g.game.inCar ? g.game.pcar : null);
   // while the game is paused the speed is 0, whatever it was when the game stopped, or the others would coast the player
   // on past where they stand, and pull them back at each snapshot. The pause, not a gap between frames: below five

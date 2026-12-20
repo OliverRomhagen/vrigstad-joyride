@@ -23,7 +23,9 @@ import type { RoomLink, Transport } from './transport';
 /** The relay the game uses, unless the address names one on this computer or the home network (see relayFrom). */
 const RELAY_URL = 'wss://vrigstad-relay.mickepunktjohn.workers.dev';
 const WELCOME_MS = 10_000, // a relay that hasn't said who this player is by then isn't coming (ms)
-  FAST_BACKLOG_BYTES = 64_000; // with this much unsent, a snapshot is skipped: a newer one follows
+  // with this much unsent, a snapshot is skipped: a newer one follows. About two snapshots: a WebSocket delivers in
+  // order, so on a stalled uplink a bigger backlog would be seconds of old positions, with car messages waiting behind
+  FAST_BACKLOG_BYTES = 1_000;
 
 /** The relay a player connects to, and whether it is the game's own. */
 interface Relay {
@@ -31,11 +33,15 @@ interface Relay {
   ours: boolean;
 }
 
+// The game's relay runs on a project member's own account until the association has one (#1289): say so
 const notice = (relay: Relay) =>
   'Anyone with the link can join. The others never see your IP address; ' +
   (relay.ours
-    ? 'the game’s relay server does, and passes on your position and car. It stores none of it.'
+    ? 'the relay does, a server run by a member of the project, and passes on your position and car. It stores none of it.'
     : `the relay at ${relay.url.host}, which isn’t the game’s, does, and sees all you send.`);
+
+/** What joining the room tells the relay, for the player to read before the page connects. */
+export const relayNotice = () => notice(relayFrom(new URLSearchParams(location.search)));
 
 /** This player in a room on the relay. */
 export class RelayRoom implements Transport {
@@ -66,7 +72,12 @@ export class RelayRoom implements Transport {
     };
     ws.onmessage = e => this.heard(e.data);
     ws.onclose = e => this.closed(e);
+    // a page the browser keeps to come back to with Back leaves too, as an open socket would keep it in the room
+    // unseen; back, it is alone, and says so as a lost connection would
     addEventListener('pagehide', () => this.close());
+    addEventListener('pageshow', e => {
+      if (e.persisted && !this.lostWhy) this.lost('You left the room when you left the page.');
+    });
   }
 
   /**
@@ -103,6 +114,9 @@ export class RelayRoom implements Transport {
 
   send(data: unknown, reliable: boolean) {
     const { ws } = this;
+    // alone, nothing goes out: a room's maker waiting for friends would otherwise send 15 snapshots a second to nobody,
+    // and keep the room awake on the relay. A newcomer's join fills `peers` before their first message arrives
+    if (this.peers.size === 0) return;
     if (ws.readyState !== WebSocket.OPEN || (!reliable && ws.bufferedAmount > FAST_BACKLOG_BYTES)) return;
     const text = JSON.stringify(data);
     // the relay would close the connection for it: losing one message is better than losing the room
@@ -138,12 +152,14 @@ export class RelayRoom implements Transport {
 
   // the others are gone with the connection: the session lets go of them, and of the cars they drove, at once
   private closed(e: CloseEvent) {
-    if (!this.leaving) {
-      this.lostWhy = whyClosed(e, true) + ' Reload to join again.';
-      this.tellLost?.(this.lostWhy);
-    }
+    if (!this.leaving) this.lost(whyClosed(e, true));
     for (const id of this.peers) this.left(id);
     this.peers.clear();
+  }
+
+  private lost(why: string) {
+    this.lostWhy = why + ' Reload to join again.';
+    this.tellLost?.(this.lostWhy);
   }
 }
 
@@ -171,9 +187,11 @@ function relayFrom(query: URLSearchParams): Relay {
  */
 function linkTo(room: string, relay: Relay) {
   const query = new URLSearchParams(location.search),
-    labs = query.getAll('lab').join(',');
-  let search = withParam('', 'lab', labs || null);
-  search = withParam(search, NetParam.NET, query.get(NetParam.NET));
+    labs = query.getAll('lab').join(','),
+    net = query.get(NetParam.NET);
+  // encoded, as withParam writes a value as given: a crafted lab=x%26dev would come out as &dev in the link passed on
+  let search = withParam('', 'lab', labs ? encodeURIComponent(labs).replaceAll('%2C', ',') : null);
+  search = withParam(search, NetParam.NET, net && encodeURIComponent(net));
   search = withParam(search, NetParam.ROOM, room);
   if (!relay.ours) search = withParam(search, NetParam.RELAY, encodeURIComponent(relay.url.href));
   return location.origin + location.pathname + search;

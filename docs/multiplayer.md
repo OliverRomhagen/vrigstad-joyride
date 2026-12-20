@@ -488,7 +488,8 @@ passes each player's messages on to the rest of the room and reads none of them;
   WebRTC, and the session checks it the same way.
 - **What a player gives away.** The others never see a player's address; the relay does. It runs on a personal
   Cloudflare account until the association has one of its own (#1289). It keeps nothing, and its logs are off
-  (`server/relay/wrangler.jsonc`). The panel says so.
+  (`server/relay/wrangler.jsonc`). The title screen says so above Start, and the page connects to the relay only
+  once Start is pressed, so nobody's address reaches it before they have read that; the panel says it again.
 - **Anyone with the link can join.** A room's id is 12 random letters, which nobody finds by guessing; a link passed
   on is the way in. Rooms take 16 players.
 - **Limits.** The relay takes pages from the game's own site (the deploy gives it the repo's `CNAME`), this
@@ -510,15 +511,18 @@ passes each player's messages on to the rest of the room and reads none of them;
   such as `pnpm exec wrangler dev -c server/relay/wrangler.jsonc --port 8788` on this computer, which needs no account.
   `.github/workflows/relay.yml` deploys it from `main`; it says which secret and variable it needs.
 
-The project's `.mcp.json` lists Cloudflare's MCP server (`https://mcp.cloudflare.com/mcp`), for an agent looking up
-Cloudflare's docs or checking the relay's account. Each person signs in with their own account: grant it Workers
-permissions only, as it can call anything the sign-in allows. Deploys go through `relay.yml`, not through it.
+The project's `.mcp.json` lists Cloudflare's docs MCP server (`https://docs.mcp.cloudflare.com/mcp`), for an agent
+looking up Cloudflare's docs. It reaches no account. The server that acts on an account (`https://mcp.cloudflare.com/mcp`)
+isn't shared: an agent signed in to it that reads untrusted text, such as a fork's PR, could be talked into changing
+or deleting Workers. Whoever needs it adds it to their own config. Deploys go through `relay.yml`.
 
 **What it costs.** Cloudflare bills a room by the messages that come into it (20 count as one request), and by the
-time it is open (at 128 MB); passing messages on is free, and their size costs nothing. So what keeps the relay
+time it is open (at 128 MB); passing messages on is free, and their size costs Cloudflare nothing (not so a player
+on a data plan, who gets every other player's snapshots: about 15 × 15 a second in a full room). So what keeps the relay
 cheap is **one message per player per tick**: everything a player sends (their snapshot, the cars, the world a host
-simulates later) goes in it, never one message per thing. Today a player sends 15 snapshots a second, and a word
-about cars only when one changes hands: about 15 messages a second, whatever the room's size. At about 20 a second
+simulates later) goes in it, never one message per thing. Today a player sends 15 snapshots a second while anyone else is in the room
+(alone, nothing, so a room left open on the title screen costs no requests), and a word about cars only when one
+changes hands: about 15 messages a second, whatever the room's size. At about 20 a second
 per player:
 
 | | Free plan | Paid plan ($5 a month) |
