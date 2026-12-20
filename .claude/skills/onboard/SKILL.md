@@ -12,7 +12,7 @@ Build the guide from what the repo says today; it's a map, not a copy. Point at 
 1. **Read** `README.md`, `AGENTS.md` and `ARCHITECTURE.md`, then the area's code (`src/game/`, `src/world/`, `src/map/`, `tests/`).
 2. **Read the live state:** open issues with the area's `scope:` label and their priorities (`gh issue list --label scope:<area>`), open PRs touching the area (`gh pr list`), and recent merges (`git log --oneline -20 -- <path>`).
 3. **Write the guide:**
-   - **Setup:** the first commands (`npm install`, `npm run dev`, `npx playwright install chromium`).
+   - **Setup:** the first commands (`pnpm install`, `pnpm run dev`, `pnpm exec playwright install chromium`).
    - **The area in five minutes:** the files that matter and what each holds.
    - **The rules that bite here:** the three or four from `AGENTS.md` people trip on in this area, as pointers.
    - **Right now:** open PRs that will conflict, and the work in progress.
