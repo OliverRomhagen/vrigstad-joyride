@@ -1,6 +1,7 @@
 // A moose herd for the tests: flat dry ground with a configurable lake (north of LAKE_Z by default), a road along x
-// at z = 0, and an optional solid region; the player at the origin, on foot, with no cars. Mirrors cat-colony.ts.
+// at z = 0, and an optional solid region; no cars until a test adds them. Mirrors cat-colony.ts.
 import { describe, expect, it } from 'vitest';
+import { MOOSE_HALF_LENGTH_M } from '#game/cast/moose';
 import {
   FLEE_MS,
   FLEE_S,
@@ -18,7 +19,7 @@ import {
   SHORE_BAND_M,
   WALK_MS,
 } from '#game/moose';
-import { bodyRadius, type CarBody, nearestOnSpine } from '#game/sim/car-body';
+import { bodyRadius, type CarBody, nearestBetweenSpines, nearestOnSpine } from '#game/sim/car-body';
 
 const STEP_S = 1 / 30;
 const LAKE_Z = 30; // water north of this line (m)
@@ -39,8 +40,7 @@ function habitatWorld(over: World = {}) {
   const solid = over.solid ?? (() => false);
   const road = over.road ?? ((_x: number, z: number) => ({ d: Math.abs(z) - ROAD_HALF_M, ri: 0 }));
   const hits: { m: Moose; car: CarBody }[] = [];
-  const player = { x: 0, z: 0 };
-  const drive = { inCar: false, pcar: null as CarBody | null, cars: [] as CarBody[] };
+  const drive = { cars: [] as CarBody[] };
   const deps: MooseDeps = {
     inWater: water,
     nearestRoad: (x, z, out) => {
@@ -57,13 +57,6 @@ function habitatWorld(over: World = {}) {
     bounds: [-1100, -1100, 1100, 1100],
     coarse: over.coarse ?? false,
     cars: drive.cars,
-    player,
-    get inCar() {
-      return drive.inCar;
-    },
-    get pcar() {
-      return drive.pcar;
-    },
     hit: (m, car) => {
       hits.push({ m, car });
     },
@@ -72,7 +65,7 @@ function habitatWorld(over: World = {}) {
   const run = (T: { x: number; z: number }, s: number) => {
     for (let n = Math.round(s / STEP_S); n > 0; n--) herd.update(T, STEP_S);
   };
-  return { herd, deps, hits, player, drive, water, solid, road, run };
+  return { herd, deps, hits, drive, water, solid, road, run };
 }
 
 /** A world with no moose habitat at all: nothing spawns unless a test places a moose itself. */
@@ -266,7 +259,7 @@ describe('moose hit and flee', () => {
     expect(w.hits).toHaveLength(2);
   });
 
-  it('does not hit a car that is near but not overlapping, nor the player on foot', () => {
+  it('does not hit a car that is near but not overlapping', () => {
     const w = openWorld(),
       T = { x: 0, z: 0 },
       m = mooseAt(0, 0),
@@ -274,10 +267,56 @@ describe('moose hit and flee', () => {
       car = carAt(2.2, 0, { T: { lengthM: 4.4, widthM: 1.8 } });
     w.herd.moose.push(m);
     w.drive.cars.push(car);
-    w.player.x = 0;
-    w.player.z = 0;
     w.run(T, 1);
     expect(w.hits).toHaveLength(0);
+  });
+
+  it('is hit along its whole length, hindquarters and nose, not only at its middle', () => {
+    const w = openWorld(),
+      T = { x: 0, z: 0 },
+      // heading 0 looks along -z, so the tail is towards +z: a car crossing side on, its spine 2 m behind the middle
+      // and its flank 1.1 m behind it, in the drawn rump (the tail is at 1.54 m), past a circle at the middle's reach
+      m = mooseAt(0, 0, { size: 1 }),
+      car = carAt(0, 2, { h: -Math.PI / 2, T: { lengthM: 4.4, widthM: 1.8 } });
+    w.herd.moose.push(m);
+    w.drive.cars.push(car);
+    w.herd.update(T, STEP_S);
+    expect(w.hits).toHaveLength(1);
+    // pushed clear of the car's body, nose to tail
+    nearestBetweenSpines(car, mooseBody(m), _on, _onMoose);
+    expect(Math.hypot(_onMoose.x - _on.x, _onMoose.z - _on.z)).toBeGreaterThanOrEqual(
+      bodyRadius(car) + MOOSE_R_M - 1e-6,
+    );
+  });
+
+  it('is clear of the car right after the hit, once it has turned to bolt', () => {
+    const w = openWorld(),
+      T = { x: 0, z: 0 },
+      m = mooseAt(0, 0, { size: 1 }),
+      // driving west (-x), its nose into the moose's flank: the moose turns to bolt west, its rump towards the car
+      car = carAt(2.5, 0, { h: -Math.PI / 2, T: { lengthM: 4.4, widthM: 1.8 } });
+    w.herd.moose.push(m);
+    w.drive.cars.push(car);
+    w.herd.update(T, STEP_S);
+    expect(w.hits).toHaveLength(1);
+    expect(Math.sin(m.h)).toBeLessThan(-0.9);
+    nearestBetweenSpines(car, mooseBody(m), _on, _onMoose);
+    expect(Math.hypot(_onMoose.x - _on.x, _onMoose.z - _on.z)).toBeGreaterThanOrEqual(
+      bodyRadius(car) + MOOSE_R_M - 1e-6,
+    );
+  });
+
+  it('stops a car coming at its nose at the nose, not inside its head', () => {
+    const w = openWorld(),
+      T = { x: 0, z: 0 },
+      m = mooseAt(0, 0, { size: 1 }),
+      // a car head on, its nose 1.2 m ahead of the moose's middle: 0.33 m into the drawn head (the nose is at 1.54 m),
+      // where a circle at the middle wouldn't reach it yet
+      car = carAt(0, -3.4, { h: Math.PI, T: { lengthM: 4.4, widthM: 1.8 } });
+    w.herd.moose.push(m);
+    w.drive.cars.push(car);
+    w.herd.update(T, STEP_S);
+    expect(w.hits).toHaveLength(1);
   });
 
   it('runs at FLEE_MS when fleeing and settles back to grazing after FLEE_S', () => {
@@ -375,4 +414,12 @@ describe('moose hit and flee', () => {
   });
 });
 
-const _on = { x: 0, z: 0 };
+const _on = { x: 0, z: 0 },
+  _onMoose = { x: 0, z: 0 };
+/** The moose as the herd collides it: a capsule along its heading, nose to tail. */
+const mooseBody = (m: Moose): CarBody => ({
+  x: m.x,
+  z: m.z,
+  h: m.h,
+  T: { lengthM: 2 * MOOSE_HALF_LENGTH_M * m.size, widthM: 2 * MOOSE_R_M },
+});

@@ -6,7 +6,8 @@ import type { WorldBounds } from '#world/data';
 import { wrap } from '#world/math';
 import { makeRnd } from '#world/random';
 import type { NearestRoad } from '#world/roads';
-import { bodyRadius, type CarBody, nearestOnSpine } from './sim/car-body';
+import { MOOSE_HALF_LENGTH_M } from './cast/moose';
+import { bodyRadius, bodyReach, type CarBody, nearestBetweenSpines } from './sim/car-body';
 
 type Point = { x: number; z: number };
 
@@ -52,7 +53,7 @@ export interface MooseEscape extends Point {
   wait: number;
 }
 
-/** What the herd reads from the rest of the game. The getters are read when used, so main.ts can declare those later. */
+/** What the herd reads from the rest of the game. */
 export interface MooseDeps {
   inWater(x: number, z: number): boolean;
   nearestRoad(x: number, z: number, out?: NearestRoad): NearestRoad;
@@ -61,9 +62,6 @@ export interface MooseDeps {
   bounds: WorldBounds;
   coarse: boolean; // touch screen: fewer moose
   cars: readonly CarBody[];
-  readonly player: Point;
-  readonly inCar: boolean;
-  readonly pcar: CarBody | null;
   hit(m: Moose, car: CarBody): void; // a car drove into moose m; main.ts owns the consequences
 }
 
@@ -75,7 +73,7 @@ const SPAWN_NEAR_SHARE = 0.5; // candidates are tried from this share of MOOSE_N
 const SPAWN_TICK_S = 0.5,
   SPAWN_PER_TICK = 2,
   SPAWN_TRIES = 10; // spawn check interval (s), how many it tries each check, and candidates per try
-export const MOOSE_R_M = 0.8; // half as wide as a moose collides (m)
+export const MOOSE_R_M = 0.8; // half as wide as a moose collides (m); its length is the drawn bull's, nose to tail
 export const WALK_MS = 1.2; // ambling (m/s)
 export const FLEE_MS = 7; // bolting from a car (m/s)
 const GRAZE_S = 4,
@@ -104,7 +102,11 @@ const MOOSE_SIZE_MIN = 0.9,
 
 const _near: NearestRoad = { d: 1e9, ri: -1 },
   _probe = { x: 0, z: 0 },
-  _onCar = { x: 0, z: 0 };
+  _onCar = { x: 0, z: 0 },
+  _onMoose = { x: 0, z: 0 },
+  // the moose being checked, as a body like a car's: a capsule along its heading, as long as the drawn bull
+  _mooseSpec = { lengthM: 0, widthM: 2 * MOOSE_R_M },
+  _mooseBody: CarBody = { x: 0, z: 0, h: 0, T: _mooseSpec };
 
 /** The moose around the player: streams them in and out, and ambles them about. */
 export class MooseHerd {
@@ -156,14 +158,21 @@ export class MooseHerd {
     this.hitCars(m);
   }
 
-  // a car's body overlapping the moose: pushed clear, and once per cooldown it bolts away from the car and is reported
+  // a car's body overlapping the moose's, nose to tail: pushed clear, and once per cooldown it bolts away from the car
+  // and is reported
   private hitCars(m: Moose) {
-    const { g } = this;
+    const { g } = this,
+      half = MOOSE_HALF_LENGTH_M * m.size;
+    _mooseBody.x = m.x;
+    _mooseBody.z = m.z;
+    _mooseBody.h = m.h;
+    _mooseSpec.lengthM = 2 * half;
     for (const c of g.cars) {
-      if (Math.abs(m.x - c.x) > c.T.lengthM || Math.abs(m.z - c.z) > c.T.lengthM) continue;
-      nearestOnSpine(c, m.x, m.z, _onCar);
-      const ex = m.x - _onCar.x,
-        ez = m.z - _onCar.z,
+      const reach = bodyReach(c) + bodyRadius(c) + half + MOOSE_R_M;
+      if (Math.abs(m.x - c.x) > reach || Math.abs(m.z - c.z) > reach) continue;
+      nearestBetweenSpines(c, _mooseBody, _onCar, _onMoose);
+      const ex = _onMoose.x - _onCar.x,
+        ez = _onMoose.z - _onCar.z,
         d = Math.hypot(ex, ez),
         apart = bodyRadius(c) + MOOSE_R_M;
       if (d >= apart) continue;
@@ -173,9 +182,22 @@ export class MooseHerd {
         clear = d > 0.01 ? apart - d : apart;
       m.x += nx * clear;
       m.z += nz * clear;
+      _mooseBody.x = m.x; // the next car meets it where this one left it
+      _mooseBody.z = m.z;
       if (m.hitCool > 0) continue;
       m.hitCool = HIT_COOL_S;
       m.want = m.h = Math.atan2(nx, -nz); // bolts away from the car
+      // turned to bolt, its rump can swing back into the car: pushed clear once more, the same way, at its new heading
+      _mooseBody.h = m.h;
+      nearestBetweenSpines(c, _mooseBody, _onCar, _onMoose);
+      const bx = _onMoose.x - _onCar.x,
+        bz = _onMoose.z - _onCar.z,
+        bd = Math.hypot(bx, bz);
+      if (bd < apart) {
+        const bn = bd > 0.01 ? (apart - bd) / bd : 0;
+        m.x += bd > 0.01 ? bx * bn : nx * apart;
+        m.z += bd > 0.01 ? bz * bn : nz * apart;
+      }
       m.state = MooseState.FLEE;
       m.t = FLEE_S;
       g.hit(m, c);

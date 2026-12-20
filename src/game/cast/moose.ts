@@ -44,3 +44,6 @@ const MIDDLE_Z = 0.375;
 
 /** The bull's boxes, nose along +z, its length centred on the origin, where the game's moose stands and is hit. */
 export const MOOSE_PARTS: BoxPart[] = DRAFTED.map(([w, h, d, x, y, z, c]) => [w, h, d, x, y, z - MIDDLE_Z, c]);
+
+/** How far the bull reaches ahead of and behind where it stands, nose and tail (m), before its size: where cars hit it. */
+export const MOOSE_HALF_LENGTH_M = Math.max(...MOOSE_PARTS.map(([, , d, , , z]) => Math.abs(z) + d / 2));
