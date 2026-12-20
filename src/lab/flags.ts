@@ -22,11 +22,6 @@ export const LAB_EXPERIMENTS = [
     cost: 'No download (every player loads the physics engine already); a second physics world of the terrain and the houses, built once at the start and stepped while you drive',
   },
   {
-    id: 'pickadoll',
-    name: 'Pickadoll: weapons and what a hit does',
-    cost: 'No download; about 0.1 ms a frame for the line of sight, 0.3 ms more for a held minigun, and a few hundred more quads once you have painted a street',
-  },
-  {
     id: 'multiplayer',
     name: 'Multiplayer',
     cost: 'Nothing to download: shows the players of other tabs of this browser (?room= names the room), or with &net=webrtc a friend you swap invite codes with',

@@ -228,7 +228,7 @@ describe('built-in macros', () => {
 
   it('keep every mode a link may name: release notes link to them, so a name never goes away', () => {
     // add a mode here when one is added; never take one out
-    expect(MODES).toEqual(expect.arrayContaining(['build', 'hagabanan', 'hot-potato', 'algar']));
+    expect(MODES).toEqual(expect.arrayContaining(['build', 'hagabanan', 'hot-potato', 'range']));
   });
 
   it('leave a mode on the page it starts, and the browser as it was: no line of one reloads or saves', () => {
@@ -248,7 +248,7 @@ describe('built-in macros', () => {
       (_x, _z, name) => `You are at ${name}.`,
       {
         hagabanan: { x: 0, z: 0, h: 0, name: "Hagabanan's start gate" }, // main.ts adds it from the track data
-        slattsjon: { x: 0, z: 0, h: 0, name: 'Slättsjön' }, // main.ts adds it by the lake
+        range: { x: 0, z: 0, h: 0, name: "the shooting range's firing line" }, // and the range, from GALLERY_SPOT
       },
     );
     // car and enter stand in for Fleet's and Actions', which need a whole world; their names are pinned by their own tests

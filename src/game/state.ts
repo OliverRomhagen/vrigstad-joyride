@@ -15,7 +15,7 @@ export interface GameState {
   stolen: number; // cars stolen, each counted the first time you take it
   ramCool: number; // s until ramming a police car can give another star
   titleCardT: number; // s the title card (Gripen!, Däckad!) stays up
-  inventory: Inventory; // what you own and hold: cat treats, so far (src/game/sim/inventory.ts)
+  inventory: Inventory; // what you own and hold: cat treats and weapons (src/game/sim/inventory.ts); never replaced, as the weapons keep it
 }
 
 export const newGameState = (): GameState => ({

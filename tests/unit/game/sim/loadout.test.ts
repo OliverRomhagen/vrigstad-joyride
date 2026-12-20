@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AmmoId, accepts } from '#game/sim/ammo';
+import { countOf, give, hold, Items, newInventory } from '#game/sim/inventory';
 import {
   changeTo,
   DEFAULT_SLOTS,
@@ -13,6 +14,9 @@ import {
   pointedFan,
   pointedSlot,
   sameLoadout,
+  stepWeapon,
+  weaponItem,
+  weaponToTakeOut,
   withAmmo,
 } from '#game/sim/loadout';
 import { WEAPONS, WeaponId } from '#game/sim/shots';
@@ -52,6 +56,26 @@ describe('the slots you own', () => {
     const slots = ownedSlots(DEFAULT_SLOTS, w => w === WeaponId.PICKADOLL);
     expect(slots).toEqual([HANDS, pick(AmmoId.GEGGA), pick(AmmoId.DANS)]);
     expect(ownedSlots(DEFAULT_SLOTS, () => false)).toEqual([HANDS]);
+  });
+
+  it('are only Hands with an empty inventory, and a weapon given there adds its slots', () => {
+    const items = new Items();
+    for (const w of WEAPONS) items.register(weaponItem(w));
+    const inv = newInventory(),
+      owns = (w: WeaponId) => countOf(inv, w) > 0;
+    expect(ownedSlots(DEFAULT_SLOTS, owns)).toEqual([HANDS]);
+    expect(give(items, inv, WeaponId.PICKADOLL)).toBe(1);
+    expect(ownedSlots(DEFAULT_SLOTS, owns)).toEqual([HANDS, pick(AmmoId.GEGGA), pick(AmmoId.DANS)]);
+    expect(give(items, inv, WeaponId.PICKADOLL)).toBe(0); // a weapon is owned once: nothing changes
+  });
+
+  it('are items owned once that never go in the hands slot, as the weapon controls hold them', () => {
+    const items = new Items();
+    items.register(weaponItem(WEAPONS[0]));
+    const inv = newInventory();
+    give(items, inv, WEAPONS[0].id);
+    expect(hold(items, inv, WEAPONS[0].id)).toBe('not-holdable');
+    expect(inv.held).toBeNull();
   });
 });
 
@@ -133,5 +157,46 @@ describe('the ammo fan', () => {
     expect(slots[1]).toEqual(pick(AmmoId.PANG));
     expect(slots.filter((s, i) => s !== DEFAULT_SLOTS[i])).toHaveLength(1);
     expect(withAmmo(DEFAULT_SLOTS, 0, AmmoId.PANG)[0]).toEqual(HANDS);
+  });
+});
+
+describe('Q steps through the weapons you may hold, Hands among them', () => {
+  const held = [2, 5, 7]; // indices in WEAPONS
+  it('goes from Hands to the first, on through each, and back to Hands past the last', () => {
+    expect(stepWeapon(held, 2, true, false)).toBe(2);
+    expect(stepWeapon(held, 2, false, false)).toBe(5);
+    expect(stepWeapon(held, 5, false, false)).toBe(7);
+    expect(stepWeapon(held, 7, false, false)).toBeNull();
+  });
+  it('steps back with Shift: from Hands to the last, and from the first to Hands', () => {
+    expect(stepWeapon(held, 2, true, true)).toBe(7);
+    expect(stepWeapon(held, 7, false, true)).toBe(5);
+    expect(stepWeapon(held, 2, false, true)).toBeNull();
+  });
+  it('from a weapon you may no longer hold, goes on to the first, or back to Hands', () => {
+    expect(stepWeapon(held, 0, false, false)).toBe(2);
+    expect(stepWeapon(held, 0, false, true)).toBeNull();
+  });
+  it("comes back to a range round's lent pickadoll, which is in the list while it is lent", () => {
+    expect(stepWeapon([0], 0, true, false)).toBe(0);
+    expect(stepWeapon([0, 3], 3, true, true)).toBe(3);
+    expect(stepWeapon([0, 3], 3, false, false)).toBeNull();
+    expect(stepWeapon([0, 3], 0, true, false)).toBe(0);
+  });
+  it('is always Hands with nothing to hold', () => {
+    expect(stepWeapon([], 0, true, false)).toBeNull();
+    expect(stepWeapon([], 0, false, true)).toBeNull();
+  });
+});
+
+describe('H takes a weapon out of Hands', () => {
+  it('takes out the weapon held last while you may still hold it', () => {
+    expect(weaponToTakeOut([2, 5], 5)).toBe(5);
+  });
+  it('takes out the first you may hold when the last was lent and taken back, or never yours', () => {
+    expect(weaponToTakeOut([2, 5], 0)).toBe(2);
+  });
+  it('has nothing to take out with no weapon', () => {
+    expect(weaponToTakeOut([], 0)).toBeUndefined();
   });
 });

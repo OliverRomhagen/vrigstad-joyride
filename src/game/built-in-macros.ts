@@ -42,10 +42,11 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'a round of het potatis at the kiosk, on foot, its fee paid',
     showcase: true,
   },
+  // the weapons are given only in dev mode, but a round at the range lends anyone the pickadoll
   {
-    name: 'algar',
-    lines: 'go slattsjon',
-    help: 'on the lakeside road by Slättsjön, where moose wander the shore and the road',
+    name: 'range',
+    lines: 'go range',
+    help: "on the shooting range's firing line: E starts a round, with the pickadoll lent",
     showcase: true,
   },
   // tonight's dark, whatever the hour you open it: the clock keeps Swedish time (#1677), so by day there's no night to see
