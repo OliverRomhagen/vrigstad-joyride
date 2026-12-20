@@ -56,7 +56,9 @@ import {
   ownedSlots,
   pointedFan,
   pointedSlot,
+  stepWeapon,
   weaponItem,
+  weaponToTakeOut,
   withAmmo,
 } from './sim/loadout';
 import type { PhysicsWorld } from './sim/physics-world';
@@ -421,6 +423,7 @@ export class Pickadoll {
   private weapon = START_WEAPON;
   private chosenAmmo = 0; // the ammo picked last, in AMMOS; a weapon that doesn't fire it fires its own (ammo)
   private readonly trigger: Control; // held while the trigger is down
+  private readonly wheelHold: Control; // held while the weapon button is, for the wheel
   private readonly aimHold: Control; // held while the right mouse button is
   private pulledS = -1; // s since a pull that hasn't fired yet, -1 for none: a weapon that isn't automatic fires once per pull
   private coolS = 0;
@@ -542,7 +545,8 @@ export class Pickadoll {
     // lift would let go of the hold the first one keeps. The button's handlers press and lift the stand-in only for the
     // finger that holds the wheel
     const buttonHold = new EventTarget();
-    g.input.addControl({ release: () => this.letGoWheel(false) }).hold(buttonHold);
+    this.wheelHold = g.input.addControl({ release: () => this.letGoWheel(false) });
+    this.wheelHold.hold(buttonHold);
     this.hud = new WeaponHud(
       {
         pad: g.$('pad'),
@@ -719,7 +723,13 @@ export class Pickadoll {
   }
 
   private drawHud() {
-    this.hud.showFor(this.ownedWeapons.length > 0 || this.lent !== null); // nothing to take out, nothing to show
+    const isShown = this.ownsWeapon || this.lent !== null; // nothing to take out, nothing to show
+    // the Fire and weapon buttons go with the rest: a finger still on one never lets go there, so it is let go here
+    if (!isShown && this.hud.isShown) {
+      this.trigger.dropAll();
+      this.wheelHold.dropAll();
+    }
+    this.hud.showFor(isShown);
     this.hud.weapon = this.weaponName;
     this.hud.ammo = this.ammoLabel;
     const { id } = WEAPONS[this.weapon],
@@ -802,29 +812,20 @@ export class Pickadoll {
         // every weapon there is, owned or not, so naming one you don't own says so rather than calling it unknown
         args: [optional(choice('weapon', [HANDS, WEAPON_BACK, ...this.arsenal.map(i => WEAPONS[i].id)]))],
         run: ({ weapon }) => {
-          const arsenal = this.heldWeapons,
-            at = arsenal.indexOf(this.weapon);
           if (weapon === HANDS) this.holster(true);
           else if (weapon !== undefined && weapon !== WEAPON_BACK) {
             const index = WEAPONS.findIndex(w => w.id === weapon);
             if (!this.mayHold(weapon)) return refuse(REFUSED.NOT_OWNED, "You don't have " + WEAPONS[index].name + '.');
             this.pickWeapon(index);
+          } else {
+            // the next or the one before in the cycle, Hands among them; with nothing to hold, there is nothing to step to
+            const held = this.heldWeapons,
+              next = stepWeapon(held, this.weapon, this.holstered, weapon === WEAPON_BACK);
+            if (next === null && !held.length && this.holstered)
+              return refuse(REFUSED.NO_WEAPONS, 'No weapons to take out.');
+            if (next === null) this.holster(true);
+            else this.pickWeapon(next);
           }
-          // nothing to step to: put away whatever is out, or say there is nothing
-          else if (!arsenal.length) {
-            if (this.holstered) return refuse(REFUSED.NO_WEAPONS, 'No weapons to take out.');
-            this.holster(true);
-          }
-          // the one before in the cycle: from Hands the last weapon, and from the first weapon Hands again
-          else if (weapon === WEAPON_BACK) {
-            if (this.holstered) this.pickWeapon(arsenal[arsenal.length - 1]);
-            else if (at <= 0) this.holster(true);
-            else this.pickWeapon(arsenal[at - 1]);
-          }
-          // the next in the cycle: from Hands the first weapon, and from the last weapon Hands again
-          else if (this.holstered) this.pickWeapon(arsenal[0]);
-          else if (at === arsenal.length - 1) this.holster(true);
-          else this.pickWeapon(arsenal[at + 1]);
           return 'Weapon: ' + this.weaponName + '.';
         },
       }),
@@ -921,10 +922,13 @@ export class Pickadoll {
         args: [optional(toggle('away'))],
         run: ({ away }) => {
           const putAway = away ?? !this.holstered;
-          // the weapon held last may be one a round lent you, or none yet: the pickadoll you start pointed at
-          if (!putAway && this.holstered && !this.mayHold(WEAPONS[this.weapon].id))
-            return refuse(REFUSED.NO_WEAPONS, 'No weapons to take out.');
-          this.holster(putAway);
+          // the weapon held last may be one a round lent you and took back, or none yet (the pickadoll you start
+          // pointed at): then the first weapon you may hold comes out instead
+          if (!putAway && this.holstered) {
+            const out = weaponToTakeOut(this.heldWeapons, this.weapon);
+            if (out === undefined) return refuse(REFUSED.NO_WEAPONS, 'No weapons to take out.');
+            this.pickWeapon(out);
+          } else this.holster(putAway);
           return 'Weapon: ' + this.weaponName + '.';
         },
       }),
@@ -967,9 +971,10 @@ export class Pickadoll {
       weapon = WEAPONS[this.weapon],
       car = game.inCar ? (game.pcar as RenderedCar | null) : null,
       from: Point = car ?? player;
-    // after the start line has had its time, and once you own a weapon: with none, there is nothing to say yet
+    // after the start line has had its time, and once you own a weapon or the range lends you one: with none, there is
+    // nothing to say yet
     if (game.started && this.introS > 0) this.introS -= dt;
-    if (this.introS <= 0 && !this.isIntroShown && this.ownsWeapon) {
+    if (this.introS <= 0 && !this.isIntroShown && (this.ownsWeapon || this.lent !== null)) {
       this.isIntroShown = true;
       this.g.toast(
         coarse

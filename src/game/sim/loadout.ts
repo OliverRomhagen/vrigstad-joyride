@@ -48,6 +48,26 @@ export function weaponItem(weapon: { id: WeaponId; name: string }): ItemDef {
   return { id: weapon.id, name: weapon.name, kind: ItemKind.TOOL, holdable: false };
 }
 
+/**
+ * What Q changes to: the next weapon you may hold, or the one before with `back`, as indices in `held`'s own terms
+ * (WEAPONS). From Hands the cycle starts at the first weapon (the last with `back`) and comes back to Hands past the
+ * end; null is Hands. With nothing to hold it is always Hands.
+ */
+export function stepWeapon(held: readonly number[], current: number, holstered: boolean, back: boolean): number | null {
+  if (!held.length) return null;
+  const at = held.indexOf(current);
+  if (back) return holstered ? held[held.length - 1] : at <= 0 ? null : held[at - 1];
+  return holstered ? held[0] : at === held.length - 1 ? null : held[at + 1];
+}
+
+/**
+ * What H takes out of Hands: the weapon held last while you may still hold it, else the first you may (one a round at
+ * the range lent you is taken back after it), or undefined with none.
+ */
+export function weaponToTakeOut(held: readonly number[], last: number): number | undefined {
+  return held.includes(last) ? last : held[0];
+}
+
 /** The slot that holds what is in your hand, or -1 when none does (Q and G can make a loadout no slot has). */
 export function heldSlot(slots: readonly Loadout[], held: Loadout): number {
   return slots.findIndex(s => sameLoadout(s, held));
