@@ -1,4 +1,4 @@
-// Draws the shots (#17, lab: pickadoll): the shots in the air, the splats they leave on the ground, on walls, on cars
+// Draws the shots (#17): the shots in the air, the splats they leave on the ground, on walls, on cars
 // and on people, and the mark where the next shot would land. The rules are in ../sim/shots.ts.
 import * as THREE from 'three';
 import { AMMOS, AmmoId } from '#game/sim/ammo';
