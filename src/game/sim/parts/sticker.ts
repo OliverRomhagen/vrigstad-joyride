@@ -22,7 +22,7 @@ export const STICKER: PartShelf = {
   options: [
     { id: STICKER_IDS.ELK, name: 'Älgdekal', help: '“Jag bromsar för älgar”', kr: 100, raggar: 1 },
     { id: STICKER_IDS.VRIGSTAD, name: 'Vrigstad ♥', help: 'For the home village', kr: 120, raggar: 1 },
-    { id: STICKER_IDS.RAGGARE, name: 'RAGGARE', help: 'Across the back window', kr: 150, raggar: 3 },
+    { id: STICKER_IDS.RAGGARE, name: 'RAGGARE', help: 'In big letters across the back', kr: 150, raggar: 3 },
   ],
   fits: type => PANEL_TYPES.includes(type),
   done: '”Sitter som berget. Tryck på den med tummen, så.”',
