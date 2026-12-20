@@ -1,7 +1,7 @@
 // Smoke tests for the built pages. They assert on the DOM and on the window.__joyride test hook, never on pixels:
 // headless WebGL output varies between machines. The screenshots are attached for humans to look at.
-import { expect, test } from '@playwright/test';
-import { watchErrors } from './render-helpers.js';
+import { expect } from '@playwright/test';
+import { test, watchErrors } from './render-helpers.js';
 
 // True when the page itself gave #gl a WebGL context. A canvas keeps one context type for life, so asking for '2d'
 // returns null only if a WebGL context already exists. (Asking for 'webgl' here would create one and always pass.)
@@ -1250,21 +1250,18 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('the day ends at 19:00 and blends into the night skip', async ({ page }) => {
+  test('the clock keeps running through the night and past midnight, with no skip (#1677)', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
-    await page.goto('/play/?time=18.99');
+    // six minutes before midnight, at 200× the real pace: under 2 s of game time to midnight
+    await page.goto(`/play/?dev&time=23.9&cmd=${encodeURIComponent('time speed 200')}`);
     await expectWebGL(page);
-    await frames(page, 5);
-    expect(await state(page)).toMatchObject({ hour: 18.99, night: 0 }); // the clock waits on the title screen
+    expect(await state(page)).toMatchObject({ hour: 23.9, night: 0 }); // the clock waits on the title screen
     await page.locator('#go').click();
-    // 0.01 h of day is well under a second of game time, and the skip lasts NIGHT_S = 10 s: a fast runner can be through
-    // it by the next poll, so either the skip has started or the clock has wrapped to the next morning
-    const begun = s => s.night > 0 || s.hour < 6;
-    await expect.poll(async () => begun(await state(page))).toBe(true);
-    const s = await state(page);
-    // the hook gives the hour through the skip too (hourOf): from 19:00 past midnight to 05:00, as far on as the skip is
-    if (s.night > 0) expect(s.hour).toBeCloseTo((19 + Math.min(1, s.night) * 10) % 24, 3);
-    else expect(s.hour).toBeGreaterThanOrEqual(5);
+    // past midnight into the next day, not skipped to dawn, and still night: the sun is far under the horizon
+    await expect.poll(async () => (await state(page)).hour).toBeLessThan(1);
+    expect(await state(page)).toMatchObject({ night: 0 });
+    expect((await state(page)).lights.dark).toBeGreaterThan(0.5);
     expect(errors).toEqual([]);
   });
 

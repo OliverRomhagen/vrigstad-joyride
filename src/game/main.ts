@@ -223,7 +223,7 @@ import { newGameState, newViewState } from './state';
 import { Trisslott, trisslottSeed } from './trisslott';
 import { HotPotato, POTATO_NAMES, registerPotatoTunables } from './hot-potato';
 import { PotatoPlayers } from './render/potato-players';
-import { CycleSetting, SunraysSetting, gameMomentOf, hourOf, makeClock, makePace, makeRealClock, makeSky, registerDayCommands, setToUtc, skyAt, START_H, stepClock } from './day-cycle';
+import { CycleSetting, SunraysSetting, gameMomentOf, hourOf, makePace, makeRealClock, makeSky, registerDayCommands, setToUtc, skyAt, stepClock } from './day-cycle';
 import { DebugView } from './debug-view';
 import { MODES } from './built-in-macros';
 import { Macros } from './macros';
@@ -348,7 +348,7 @@ if (gpu?.backend === GpuBackend.WEBGPU) {
   r.onDeviceLost = info => { stopDrawing(info); showGraphicsLost(); noteDeviceLost(tabStore, Date.now()); document.addEventListener('visibilitychange', reloadInView); reloadInView(); };
 }
 setUpRenderer(renderer, drawPixelRatio);
-const { scene, camera, hemi, sun, skyDome } = buildStage(coarse, location.search, lab.on('real-time'));   // ?lab=real-time: a sky with stars and the moon
+const { scene, camera, hemi, sun, skyDome } = buildStage(coarse, location.search);
 const maxAnisotropy = gpu ? gpu.maxAnisotropy : renderer.capabilities.getMaxAnisotropy();
 
 // the Rapier car's drive, once its code has loaded (?lab=rapier-drive); roadLift is set below, once the ground is known
@@ -360,13 +360,11 @@ if (lab.on('hello')) console.info('Lab: hello is on.'); // the smallest gate, fo
 // ?lab=grain lays the ISO 800 grain over the whole page; static, as it covers the title screen too
 const filmGrain = new FilmGrain(document.body, lab.on('grain'));
 
-// ---------- time of day: 05:00 to 19:00, then a short blend into the next morning (src/game/day-cycle.ts, src/game/render/daylight.ts) ----------
-// ?time=18.5 starts at that hour; ?cycle=off holds it there; the console's `time` changes both while you play (#575)
+// ---------- time of day: Swedish time, at the real pace and through the night, on today's date (#1677: src/game/day-cycle.ts, src/game/render/daylight.ts) ----------
+// ?time=18.5 starts at that hour today and runs from there; ?cycle=off holds it there; the console's `time` changes both while you play (#575)
 const dayQs = new URLSearchParams(location.search);
-// ?lab=real-time (#1677): Swedish time, at the real pace and through the night, on today's date; ?time= starts at that hour today and runs from there
-const realTime = lab.on('real-time');
-const dayClock = realTime ? makeRealClock(Date.now(), dayQs.get('time') ? Number(dayQs.get('time')) : undefined) : makeClock(dayQs.get('time') ? Number(dayQs.get('time')) : START_H), dayPace = makePace(dayQs.get('cycle') !== CycleSetting.OFF);
-dayPace.real = realTime && !dayQs.get('time');
+const dayClock = makeRealClock(Date.now(), dayQs.get('time') ? Number(dayQs.get('time')) : undefined), dayPace = makePace(dayQs.get('cycle') !== CycleSetting.OFF);
+dayPace.real = !dayQs.get('time');
 const daylight = new Daylight({ sun, hemi, sunDir: SUN_DIR, dome: skyDome.uniforms as DaylightTargets['dome'], fog: (scene.fog as THREE.FogExp2).color, background: scene.background as THREE.Color });
 const sky = skyAt(dayClock, makeSky());
 daylight.apply(sky);
@@ -1285,7 +1283,7 @@ loop.addFrameUpdate(() => wheelSound.update(game.inCar ? game.pcar : null, game.
 // camera once the game has started, each as loud as how much of it is near (src/game/audio/ambience-sound.ts, #131)
 const surroundings = new Surroundings({ lakeAt: (x, z) => waterBodies.lakeAt(x, z), lakes: waterBodies.lakes, trees: allTreeSpots, buildings: buildings.footprints });   // lakes, not rivers: a river doesn't lap
 const ambienceClock = { hour: 0, night: 0, windMps: parseCloudConfig(new URLSearchParams(location.search), coarse).windSpeedMps };   // the wind the clouds drift on, ?wind=from°,m/s
-// a real clock (?lab=real-time) reaches the birds as the game's own day and skip, so its dawn and dusk run smoothly
+// the real clock reaches the birds as the game's own day and skip, so its dawn and dusk run smoothly
 const ambienceSound = new AmbienceSound(sounds, surroundings, () => gameMomentOf(dayClock, ambienceClock));
 loop.addFrameUpdate(() => { if (game.started) ambienceSound.update(camera.position.x, camera.position.z, !!places.inside, performance.now() / 1000); }, PerfSection.AUDIO);
 // your footsteps on foot, of what you step on, in time with your feet, and a thump as you land (src/game/audio/step-sound.ts, #1411)

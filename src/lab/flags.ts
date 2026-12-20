@@ -17,11 +17,6 @@ export interface LabExperiment {
 export const LAB_EXPERIMENTS = [
   { id: 'hello', name: 'Hello lab', cost: 'Nothing: logs one line, as the smallest example of a gate' },
   {
-    id: 'real-time',
-    name: 'Real time: Swedish time, with a real night, moon and stars',
-    cost: 'No download; the sky works out its stars and the moon on every pixel, a little more shader work',
-  },
-  {
     id: 'rapier-drive',
     name: 'Rapier driving',
     cost: 'No download (every player loads the physics engine already); a second physics world of the terrain and the houses, built once at the start and stepped while you drive',
