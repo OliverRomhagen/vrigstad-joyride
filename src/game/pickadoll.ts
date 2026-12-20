@@ -448,6 +448,7 @@ export class Pickadoll {
   private readonly wheel: WeaponWheel;
   private allSlots: Loadout[]; // every slot, owned or not; a slot's ammo changes from the wheel's fan
   private slots: Loadout[]; // the ones you own (ownedSlots), the same objects as in allSlots
+  private ownsWeapon = false; // you own a weapon, any in the arsenal: kept with what you own, so `update` reads it without a list
   // the weapons there are, as indices in WEAPONS, in the order Q goes through the ones you own: every one, but a
   // character's own weapon only for that character, in place of the one it was made from (PickadollDeps.ownWeapons)
   private readonly arsenal: number[];
@@ -475,6 +476,7 @@ export class Pickadoll {
     for (const o of own) give(g.items, g.inventory, o.weapon);
     this.allSlots = DEFAULT_SLOTS.map(l => (l.weapon ? { ...l, weapon: swap(l.weapon) } : l));
     this.slots = ownedSlots(this.allSlots, w => this.owns(w));
+    this.ownsWeapon = this.ownedWeapons.length > 0;
     this.world = { groundAt: g.world.groundAt, collide: g.world.collide, people: g.crowd.npcs, cars: [] };
     this.spikeWorld = {
       cars: g.cars,
@@ -664,9 +666,14 @@ export class Pickadoll {
     return countOf(this.g.inventory, weapon) > 0;
   }
 
-  // the weapons you own, as indices in WEAPONS, in the order Q goes through them
+  // the weapons you own, as indices in WEAPONS
   private get ownedWeapons(): number[] {
     return this.arsenal.filter(i => this.owns(WEAPONS[i].id));
+  }
+
+  // the weapons you may take out, in the order Q goes through them: yours, and the pickadoll a round at the range lent you
+  private get heldWeapons(): number[] {
+    return this.arsenal.filter(i => this.mayHold(WEAPONS[i].id));
   }
 
   // whether you may take `weapon` out: you own it, or a round at the range lent it to you
@@ -677,6 +684,7 @@ export class Pickadoll {
   /** What you own changed (`give`, the inventory's commands): the wheel's slots and the HUD follow. */
   ownedChanged() {
     this.slots = ownedSlots(this.allSlots, w => this.owns(w));
+    this.ownsWeapon = this.ownedWeapons.length > 0;
     this.drawHud();
   }
 
@@ -794,7 +802,7 @@ export class Pickadoll {
         // every weapon there is, owned or not, so naming one you don't own says so rather than calling it unknown
         args: [optional(choice('weapon', [HANDS, WEAPON_BACK, ...this.arsenal.map(i => WEAPONS[i].id)]))],
         run: ({ weapon }) => {
-          const arsenal = this.ownedWeapons,
+          const arsenal = this.heldWeapons,
             at = arsenal.indexOf(this.weapon);
           if (weapon === HANDS) this.holster(true);
           else if (weapon !== undefined && weapon !== WEAPON_BACK) {
@@ -802,7 +810,7 @@ export class Pickadoll {
             if (!this.mayHold(weapon)) return refuse(REFUSED.NOT_OWNED, "You don't have " + WEAPONS[index].name + '.');
             this.pickWeapon(index);
           }
-          // nothing of your own to step to: put away what a round lent you, or say there is nothing
+          // nothing to step to: put away whatever is out, or say there is nothing
           else if (!arsenal.length) {
             if (this.holstered) return refuse(REFUSED.NO_WEAPONS, 'No weapons to take out.');
             this.holster(true);
@@ -961,7 +969,7 @@ export class Pickadoll {
       from: Point = car ?? player;
     // after the start line has had its time, and once you own a weapon: with none, there is nothing to say yet
     if (game.started && this.introS > 0) this.introS -= dt;
-    if (this.introS <= 0 && !this.isIntroShown && this.ownedWeapons.length > 0) {
+    if (this.introS <= 0 && !this.isIntroShown && this.ownsWeapon) {
       this.isIntroShown = true;
       this.g.toast(
         coarse
