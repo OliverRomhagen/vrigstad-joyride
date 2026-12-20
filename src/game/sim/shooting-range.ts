@@ -18,10 +18,12 @@ export const LANE_M = 4;
 export const FIRING_LINE_HALF_M = 13;
 /**
  * each lane's target, west to east (m from the firing line). Of every order of these, at 4 m apart, this one leaves the
- * most room between a far board and the near ones in front of it, seen from any lane's spot on the firing line: 0.8 m,
- * against a 0.7 m board, so no target hides another
+ * most room between a far board and the near ones in front of it, seen from any lane's spot on the firing line: the line
+ * to a far board's middle passes a near board's middle 1.14 m off at the least (from the 75 m or the 25 m lane, past
+ * the 15 m board to the 35 m one), against a 1 m board, so no target hides another. Of the two orders that do, this is the one that
+ * keeps the 25 m and 50 m boards out of the sliders' way (MOVERS)
  */
-export const TARGET_DISTANCES_M = [50, 10, 35, 100, 25, 75, 15] as const;
+export const TARGET_DISTANCES_M = [35, 50, 15, 75, 25, 100, 10] as const;
 
 /**
  * A target: a board on a thin post. The post is its main box, the board a second box at the top, so a shot past the
@@ -29,8 +31,8 @@ export const TARGET_DISTANCES_M = [50, 10, 35, 100, 25, 75, 15] as const;
  */
 export const TARGET = {
   postM: 0.1, // square
-  heightM: 1.8, // to the top of the board
-  boardM: 0.7, // square
+  heightM: 2.1, // to the top of the board: its bottom edge 1.1 m up, below a muzzle, and its middle about at eye height
+  boardM: 1, // square
   boardThickM: 0.05,
   postKg: 6,
   boardKg: 4, // plywood
@@ -39,7 +41,7 @@ export const TARGET = {
  * Only a hit that pushes this hard knocks a target over: the Knallen's, the Älgstudsare's, a grenade's (N·s). A lighter
  * one leaves its mark on the board, so you can see where you hit, and the target stays up for the next shot.
  */
-const TARGET_FALL_NS = 100;
+export const TARGET_FALL_NS = 100;
 /** Whether a hit that pushes `pushNs` (N·s) knocks a standing target over. */
 export const fellsTarget = (pushNs: number) => pushNs >= TARGET_FALL_NS;
 
@@ -74,13 +76,13 @@ export function rangeTargets() {
 
 /** The targets as props for the physics world, standing on the ground as drawn. */
 export function targetSpecs(groundAt: (x: number, z: number) => number): PropSpec[] {
-  return rangeTargets().map(({ x, z }) => boardSpec(x, z, groundAt(x, z), TARGET.heightM));
+  return rangeTargets().map(({ x, z }) => boardSpec(x, z, groundAt(x, z), TARGET.heightM, TARGET.boardM));
 }
 
-/** A target's board on its post, `heightM` to the board's top, standing at (x, z) on ground at `baseY`. */
-function boardSpec(x: number, z: number, baseY: number, heightM: number): PropSpec {
+/** A target's board, `boardM` square, on its post, `heightM` to the board's top, standing at (x, z) on ground at `baseY`. */
+function boardSpec(x: number, z: number, baseY: number, heightM: number, boardM: number): PropSpec {
   const t = TARGET,
-    boardHalf = t.boardM / 2;
+    boardHalf = boardM / 2;
   return {
     x,
     z,
@@ -136,7 +138,7 @@ export interface MovingTarget {
  * painted line's east end (TARGET_DISTANCES_M):
  * - The moose runs on the west side, in front of lanes 0 to 2 and the ground west of them, in front of the pavilion:
  *   at 80 m it is behind every board but the 100 m one, and the lines to that one cross 80 m east of where its muzzle
- *   reaches, by 0.4 m from the pavilion's west wall and more from further east. Its track, with the silhouette's
+ *   reaches, the board's edge by 6.6 m from the pavilion's west wall and more from further east. Its track, with the silhouette's
  *   length, is about 18.5 m: under 4 s at a moose's trot. It turns about while it stops at each end.
  * - The sliders are low: their boards' tops are below the standing boards' bottom edges (SLIDER_HEIGHT_M), and a line
  *   from a muzzle above those edges to a board passes over them, wherever they are. So they can cross the lanes, at 27 m
@@ -180,6 +182,8 @@ export const MOVING_TARGETS: readonly MovingTarget[] = Object.values(MOVERS);
 
 /** a slider's height, to the top of its board: below the standing boards' bottom edge, 1.1 m (m) */
 export const SLIDER_HEIGHT_M = 1;
+/** a slider's board, square: smaller than a standing one, as a 1 m board would leave no post under it (m) */
+export const SLIDER_BOARD_M = 0.7;
 
 /**
  * The moose's silhouette, a board as thick as a target's, in its own frame: x along it, its head to +x, y up from the
@@ -203,6 +207,44 @@ export const MOOSE = {
     { x: 0.75, y: 0.45, w: 0.3, h: 0.9 }, // the front legs
   ],
 } as const;
+
+/**
+ * The rings on a board, outermost first: squares about the board's middle, each side this share of the board's. The
+ * outer black, the white, the inner black and the red centre
+ */
+export const RING_SHARES = [0.74, 0.52, 0.32, 0.13] as const;
+
+/**
+ * Where a board's rings are, in its own frame (about its middle, as its body is: x across its face, y up), and the side
+ * of the board they are scaled to (m).
+ */
+export interface BoardRings {
+  xM: number;
+  yM: number;
+  sizeM: number;
+}
+
+/** The rings of a board `boardM` square at the top of a target `heightM` tall. */
+export function boardRings(heightM: number, boardM: number): BoardRings {
+  return { xM: 0, yM: heightM / 2 - boardM / 2, sizeM: boardM };
+}
+
+/**
+ * The moose's rings: on its shoulder, over the heart behind the front legs, 0.45 m from its body's middle towards its
+ * head, scaled to a 0.84 m board's, as on the real targets: the moose keeps its size whatever a board's is
+ */
+export const MOOSE_RINGS: BoardRings = {
+  xM: MOOSE.parts[0].x + 0.45,
+  yM: MOOSE.parts[0].y - MOOSE.heightM / 2,
+  sizeM: 0.84,
+};
+
+/** The rings of board `k`: the standing targets in the order of rangeTargets(), then the moving ones in MOVING_TARGETS'. */
+export function ringsOf(k: number): BoardRings {
+  const m = MOVING_TARGETS[k - TARGET_DISTANCES_M.length];
+  if (!m) return boardRings(TARGET.heightM, TARGET.boardM);
+  return m.kind === MoverKind.MOOSE ? MOOSE_RINGS : boardRings(SLIDER_HEIGHT_M, SLIDER_BOARD_M);
+}
 
 /** Where a moving target is: its middle on the ground, and its turn about the vertical (rad). */
 export interface MoverPose {
@@ -244,7 +286,8 @@ export function moverSpecs(groundAt: (x: number, z: number) => number): PropSpec
   return MOVING_TARGETS.map(m => {
     const { x, z, rotationY } = moverPose(m, 0, pose),
       baseY = groundAt(x, z);
-    if (m.kind === MoverKind.SLIDER) return { ...boardSpec(x, z, baseY, SLIDER_HEIGHT_M), rotationY, moves: true };
+    if (m.kind === MoverKind.SLIDER)
+      return { ...boardSpec(x, z, baseY, SLIDER_HEIGHT_M, SLIDER_BOARD_M), rotationY, moves: true };
     const o = MOOSE,
       area = o.parts.reduce((a, p) => a + p.w * p.h, 0),
       half = o.heightM / 2;

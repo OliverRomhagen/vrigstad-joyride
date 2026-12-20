@@ -1,19 +1,26 @@
 // The shooting range by Stockarydsvägen, drawn (#545): the pavilion, the bank, the firing line and the
 // targets, which follow their bodies in the physics world as they fall and stand up again, and the moving targets on
-// their rails. Reads the physics world, never writes it. The layout is in ../sim/shooting-range.ts.
+// their rails, and the boards lit gold in a round at the range (../sim/shooting-gallery.ts). Reads the physics world,
+// never writes it. The layout is in ../sim/shooting-range.ts.
 import * as THREE from 'three';
+import { col } from '#world/three-legacy';
 import type { BoxPart } from '../box-part';
 import type { PhysicsWorld, PropPose } from '../sim/physics-world';
 import {
   BANK,
+  type BoardRings,
+  boardRings,
   FIRING_LINE_HALF_M,
   MOOSE,
+  MOOSE_RINGS,
   MOVING_TARGETS,
   MoverKind,
   PAVILION,
   RANGE_X,
   RANGE_Z,
+  RING_SHARES,
   roofBox,
+  SLIDER_BOARD_M,
   SLIDER_HEIGHT_M,
   TARGET,
 } from '../sim/shooting-range';
@@ -28,7 +35,22 @@ const FALU = '#8b2a1e', // the red of a Swedish timbered house
   BLACK = '#1d1d1d',
   RED = '#c4372b',
   MOOSE_BROWN = '#715743', // painted as the real running-moose targets are: a dark moose, its rings on the shoulder
-  RAIL = '#3b3936';
+  RAIL = '#3b3936',
+  LIT_GOLD = '#f2c230'; // a lit board's face in a round: the HUD's gold
+/** the colours of the rings, outermost first, as RING_SHARES */
+const RING_COLOURS = [BLACK, WHITE, BLACK, RED] as const;
+/**
+ * each ring lies this share of its board's side proud of the one under it, the first of the board's face: 2 mm on a 1 m
+ * board, so a bigger board's rings stay apart as far off as its face is seen
+ */
+const RING_LAYER_SHARE = 0.002;
+/**
+ * A lit board's gold face stands half a ring's layer proud of the board's own: under the first ring, so the rings show
+ * on the gold. It reaches past the board's edges by as much, so no white shows round it
+ */
+const litProudM = (boardM: number) => (boardM * RING_LAYER_SHARE) / 2;
+/** the moose's lit face: a square on its shoulder behind the rings, a little shorter than its body is deep (m) */
+const MOOSE_LIT_M = 0.78;
 /** how far each rail reaches past the end of its mover's track, and its size across and up (m) */
 const RAIL_PAST_M = 1,
   RAIL_M = 0.12;
@@ -52,8 +74,14 @@ export class ShootingRangeMeshes {
   private readonly targetMeshes: THREE.Mesh[] = [];
   /** whether each target was loose when it was last drawn, null before the first time */
   private readonly targetLooseWhenDrawn: (boolean | null)[] = [];
+  private readonly looseByMover: boolean[] = []; // whether each mover was down last frame, to wipe it as it stands
   private readonly targetAwakeWhenDrawn: boolean[] = [];
   private readonly moverMeshes: THREE.Mesh[] = [];
+  /**
+   * each board's gold face, the standing ones then the moving ones, a child of its model; shown while it's lit. Unlit
+   * and without fog, so a board far off or in shade still glows
+   */
+  private readonly litFaces: THREE.Mesh[] = [];
 
   constructor(g: ShootingRangeMeshDeps) {
     this.g = g;
@@ -76,7 +104,25 @@ export class ShootingRangeMeshes {
     for (let dx = -lineHalf + 1; dx < lineHalf; dx += 2)
       line.push([2, 0.04, 0.12, dx, groundAt(RANGE_X + dx, RANGE_Z) - lineY + 0.02, 0, WHITE]);
     place(line, RANGE_X, RANGE_Z, false);
-    const geo = boxGeo(target());
+    const geo = boxGeo(target()),
+      litMat = new THREE.MeshBasicMaterial({ color: col(LIT_GOLD), fog: false, toneMapped: false }),
+      t = TARGET,
+      // a board's gold face, `boardM` square and as much proud of it all round
+      boardFace = (boardM: number) => {
+        const proud = 2 * litProudM(boardM);
+        return new THREE.BoxGeometry(boardM + proud, boardM + proud, t.boardThickM + proud);
+      },
+      targetFace = boardFace(t.boardM),
+      sliderFace = boardFace(SLIDER_BOARD_M),
+      mooseFace = new THREE.BoxGeometry(MOOSE_LIT_M, MOOSE_LIT_M, t.boardThickM + 2 * litProudM(MOOSE_RINGS.sizeM));
+    // a gold face on board `m`, about its middle as its model is: behind its rings, on its board or the moose's shoulder
+    const litFace = (m: THREE.Mesh, faceGeo: THREE.BufferGeometry, rings: BoardRings) => {
+      const face = new THREE.Mesh(faceGeo, litMat);
+      face.position.set(rings.xM, rings.yM, 0);
+      face.visible = false;
+      m.add(face);
+      this.litFaces.push(face);
+    };
     for (const _ of g.targets) {
       const m = new THREE.Mesh(geo, paintMat);
       m.castShadow = m.receiveShadow = true;
@@ -84,15 +130,18 @@ export class ShootingRangeMeshes {
       this.targetMeshes.push(m);
       this.targetLooseWhenDrawn.push(null);
       this.targetAwakeWhenDrawn.push(false);
+      litFace(m, targetFace, boardRings(t.heightM, t.boardM));
     }
     // the moving targets, and the rails they run on, low at their feet, each in 2 m pieces that follow the ground
-    const sliderGeo = boxGeo(target(SLIDER_HEIGHT_M)),
+    const sliderGeo = boxGeo(target(SLIDER_HEIGHT_M, SLIDER_BOARD_M)),
       mooseGeo = boxGeo(moose());
     for (const m of MOVING_TARGETS) {
       const mesh = new THREE.Mesh(m.kind === MoverKind.MOOSE ? mooseGeo : sliderGeo, paintMat);
       mesh.castShadow = mesh.receiveShadow = true;
       scene.add(mesh);
       this.moverMeshes.push(mesh);
+      if (m.kind === MoverKind.MOOSE) litFace(mesh, mooseFace, MOOSE_RINGS);
+      else litFace(mesh, sliderFace, boardRings(SLIDER_HEIGHT_M, SLIDER_BOARD_M));
       const z = RANGE_Z + m.distanceM,
         x0 = RANGE_X + m.fromM - RAIL_PAST_M,
         x1 = RANGE_X + m.toM + RAIL_PAST_M,
@@ -116,6 +165,26 @@ export class ShootingRangeMeshes {
     return m >= 0 ? this.moverMeshes[m] : null;
   }
 
+  /** Lights board `k` gold, or puts it out: the standing boards first, then the moving ones (../sim/shooting-gallery.ts). */
+  light(k: number, on: boolean) {
+    const face = this.litFaces[k];
+    if (!face || face.visible === on) return;
+    face.visible = on;
+    // a board lights clean, so the marks of earlier shots never sit on the one you're asked to shoot
+    const standing = this.targetMeshes.length;
+    if (on) this.wipeModel(k < standing ? this.targetMeshes[k] : this.moverMeshes[k - standing]);
+  }
+
+  /** Takes every mark off the boards: whatever a shot stuck to a model, which is all but its gold face. */
+  wipe() {
+    for (const m of [...this.targetMeshes, ...this.moverMeshes]) this.wipeModel(m);
+  }
+
+  private wipeModel(m: THREE.Object3D | undefined) {
+    for (const child of [...(m?.children ?? [])])
+      if (!this.litFaces.includes(child as THREE.Mesh)) child.removeFromParent();
+  }
+
   /**
    * Puts each target's model where its body is, while it falls or settles, and once when it's knocked or back on its
    * stand. One that stands, or lies still, keeps its place. `alpha`: how far the frame is into the next step (PhysicsWorld.drawnPose).
@@ -128,6 +197,8 @@ export class ShootingRangeMeshes {
       // drawn while it moves, once when it's knocked or back on its stand, and once more as it falls asleep: the last
       // frame drew it blended, a little short of where it rests
       if (loose === this.targetLooseWhenDrawn[k] && !awake && !this.targetAwakeWhenDrawn[k]) continue;
+      // back on its stand, it's a fresh board: the marks of the shots that knocked it go, so none piles up
+      if (this.targetLooseWhenDrawn[k] && !loose) this.wipeModel(this.targetMeshes[k]);
       this.targetLooseWhenDrawn[k] = loose;
       this.targetAwakeWhenDrawn[k] = awake;
       const p = world.drawnPose(targets[k], alpha, _pose),
@@ -140,7 +211,10 @@ export class ShootingRangeMeshes {
     const { movers } = this.g;
     for (let k = 0; k < movers.length; k++) {
       const p = world.drawnPose(movers[k], alpha, _pose),
-        m = this.moverMeshes[k];
+        m = this.moverMeshes[k],
+        loose = world.isLoose(movers[k]);
+      if (this.looseByMover[k] && !loose) this.wipeModel(m); // a fresh board once it's back up, as above
+      this.looseByMover[k] = loose;
       m.position.set(p.x, p.y, p.z);
       m.quaternion.set(p.qx, p.qy, p.qz, p.qw);
     }
@@ -148,35 +222,29 @@ export class ShootingRangeMeshes {
 }
 
 /**
- * A target about its middle, as its body is: a post with a board at the top, `heightM` to the board's top, square
- * rings on both faces.
+ * A target about its middle, as its body is: a post with a board `boardM` square at the top, `heightM` to the board's
+ * top, square rings on both faces.
  */
-function target(heightM = TARGET.heightM): BoxPart[] {
+function target(heightM = TARGET.heightM, boardM = TARGET.boardM): BoxPart[] {
   const t = TARGET,
     half = heightM / 2,
-    postH = heightM - t.boardM,
-    boardY = half - t.boardM / 2,
-    face = t.boardThickM / 2;
+    postH = heightM - boardM,
+    at = boardRings(heightM, boardM);
   const parts: BoxPart[] = [
     [t.postM, postH, t.postM, 0, -half + postH / 2, 0, BOARDS],
-    [t.boardM, t.boardM, t.boardThickM, 0, boardY, 0, WHITE],
+    [boardM, boardM, t.boardThickM, 0, at.yM, 0, WHITE],
   ];
-  rings(parts, 0, boardY, face, 1);
+  rings(parts, at, t.boardThickM / 2);
   return parts;
 }
 
-/** The rings, each a square laid a few mm proud of the one under it, on both faces, at (x, y), `scale` times a board's. */
-function rings(parts: BoxPart[], x: number, y: number, face: number, scale: number) {
-  const sizes: [number, string][] = [
-    [0.52, BLACK],
-    [0.36, WHITE],
-    [0.22, BLACK],
-    [0.09, RED],
-  ];
-  sizes.forEach(([size, colour], n) => {
-    const z = face + 0.002 * (n + 1),
-      s = size * scale;
-    parts.push([s, s, 0.002, x, y, z, colour], [s, s, 0.002, x, y, -z, colour]);
+/** The rings at `at`, each a square laid a little proud of the one under it, on both faces, `face` out from the middle. */
+function rings(parts: BoxPart[], at: BoardRings, face: number) {
+  const layer = at.sizeM * RING_LAYER_SHARE;
+  RING_SHARES.forEach((share, n) => {
+    const z = face + layer * (n + 1),
+      s = share * at.sizeM;
+    parts.push([s, s, layer, at.xM, at.yM, z, RING_COLOURS[n]], [s, s, layer, at.xM, at.yM, -z, RING_COLOURS[n]]);
   });
 }
 
@@ -193,7 +261,7 @@ function moose(): BoxPart[] {
   // the post, drawn below the belly only: one drawn behind the board's face as well shows through it far off
   const parts: BoxPart[] = [[o.postM, bellyY, thick / 2, 0, bellyY / 2 - half, 0, BOARDS]];
   for (const p of o.parts) parts.push([p.w, p.h, thick, p.x, p.y - half, 0, MOOSE_BROWN]);
-  rings(parts, body.x + 0.45, body.y - half, thick / 2, 1.2); // over the heart, behind the front legs
+  rings(parts, MOOSE_RINGS, thick / 2); // over the heart, behind the front legs
   return parts;
 }
 

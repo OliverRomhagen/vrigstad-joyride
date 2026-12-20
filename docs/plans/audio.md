@@ -292,6 +292,31 @@ on grass it is a soft swish with no grain. A change of ground blends over a tent
 
 The nearest three other cars' tyres squeal too, as they slide (#1181). Not built: skid marks to go with them.
 
+## Music
+
+Built (#1749): the foundation, with no music in the game yet; the shooting gallery brings the first piece.
+
+- **A piece is data** (`src/game/sim/sounds/music.ts`): a tempo, a swing, bars of beats, voices that name instruments,
+  tracks of `[beat, midi or null, beats, velocity?]` notes that loop, and stings, phrases played once. A track plays one
+  note at a time: a note ends where the track's next note or rest starts. `notesBetween` says what starts in a span of
+  beats, with the loop and the swing applied; `pieceProblems` checks a piece against the sounds.
+- **An instrument is a patch** (`src/game/sim/sounds/instruments.ts`), a loop with two inputs the music sets ahead on
+  the audio clock: `note`, the pitch as a share of the piano's keys, and `gate`, the note's loudness while it sounds.
+  Each track holds one voice for the whole piece: a note is the gate shutting in 5 ms, the pitch stepping while it is
+  shut, and the gate opening in 5 ms, so a note costs no nodes.
+- **One slot** (`src/game/audio/music.ts`): `play(piece, owner)`, `stop(owner)`, `sting(piece, name)`,
+  `setTempo(bpm)`. The last to ask plays; `stop` stops only its owner's; a sting plays out and leaves the slot empty. A
+  timer every 25 ms sets the notes due in the next 100 ms; a tempo change lands on the next bar not yet set. Where the
+  timer stalls while the clock runs on, the notes it missed are dropped and the piece goes on from now.
+- **Its own pool and bus.** The music's voices are outside the sounds' budget (`MUSIC_VOICES`: 6, 4 on a phone), so it
+  never takes a sound's voice. The music bus goes straight to the master through a loudspeaker's band (250 Hz to
+  5 kHz), past the cabin and the houses' echo, at the Music setting (`?music=`, 0.6 by default). Its level is meant to
+  sit 6 to 8 LU under the one-shots: a guess (−7 dB on the instruments) until it is measured.
+- **From the console:** `music play scale`, `music tempo 160`, `music sting scale end`, `music stop` (`scale` is a
+  check that it plays, not part of the game). The test hook's `sound.music` gives the piece, its sting and its bar.
+
+Not built: `sound:measure` can't render a piece yet, so a piece is measured only as its instruments' held notes.
+
 ## Sound families
 
 Sounds with the same job share their character, so a player hears what kind of thing happened before working out
@@ -420,8 +445,7 @@ Easy to start with comes from what every effect generator does, sitting on top r
 current knobs), with a lock per knob so a mutate keeps what you like. Someone new starts from a board and nudges it;
 nothing stops them from opening it up and rewiring it.
 
-Music is a different tool (it needs a sequencer and timing) and stays with the radio ticket, though a sequencer could
-later be one more module kind that plays other patches.
+Music is a different tool (it needs a sequencer and timing): see "Music" above.
 
 ## What it sets the shape of, and what it waits for
 
