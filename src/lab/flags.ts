@@ -1,7 +1,8 @@
 // Lab flags: which opt-in experiments are switched on (#227).
-// Gameplay asks a LabFlags, never the URL or storage, so the menu (#78) can set the same flags later.
+// Gameplay asks a LabFlags, never the URL or storage.
 // The game reads them once, at page load, so until experiments can start and stop while it runs, a change takes a reload:
-// the console's `lab on <id>` (lab-commands.ts, #501) writes the URL with withLabFlag and reloads.
+// the console's `lab on <id>` (lab-commands.ts, #501) and the menu's Lab tab (LabPanel.svelte, #1678) write the URL with
+// withLabFlag and reload.
 
 /** One experiment: its id in `?lab=`, an English name, and one line on what it costs. */
 export interface LabExperiment {
