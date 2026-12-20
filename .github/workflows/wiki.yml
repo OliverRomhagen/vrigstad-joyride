@@ -11,7 +11,7 @@ on:
       - 'src/**'
       - 'data/**'
       - 'package.json'
-      - 'package-lock.json'
+      - 'pnpm-lock.yaml'
       - '.github/workflows/wiki.yml'
   push:
     branches: [main]
@@ -26,22 +26,19 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      # pnpm and Node in one step; it installs the whole workspace, the root's packages too: the infoboxes and the garage import
+      # the game's modules, which import three from there
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
-          node-version: lts/*
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            wiki/package-lock.json
-      # the root's packages too: the infoboxes and the garage import the game's modules, which import three from there
-      - run: npm ci
-      - run: npm ci --prefix wiki
+          runtime: node@lts
+          cache: true
+          require-lockfile: true
       # types and Svelte's own checks, which the build doesn't do
-      - run: npm run check --prefix wiki
+      - run: pnpm --filter ./wiki check
       # for the root, as the live site is served at vrigstad-joyride.se/, so the links are checked as they will be served
-      - run: npm run build --prefix wiki
+      - run: pnpm --filter ./wiki build
       # and under a base path, as every PR preview and the playtest are served: the prerender fails on a link that leaves it, such
       # as one written as /wiki/garage instead of through resolve(), which the root build can't tell from a good one
-      - run: npm run build --prefix wiki
+      - run: pnpm --filter ./wiki build
         env:
           BASE_PATH: /pr-preview/pr-0

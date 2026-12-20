@@ -8,7 +8,7 @@ decodes the compressed file), sorts the body's triangles by the colour the textu
   parts_unpainted        a child of body: the black, yellow and grey ones, still on the texture
   wheel_*                untouched
 
-The wheels' meshes and the texture stay as they were. Needs numpy and Pillow (unlike the other scripts here) and `npx gltfpack`.
+The wheels' meshes and the texture stay as they were. Needs numpy and Pillow (unlike the other scripts here) and `pnpm exec gltfpack`.
 
 It reads only the unsplit model as it came, which is no longer in the tree: the committed jd6820.glb is this script's
 output, and the script refuses it. Take the original from the commit that added it (#662), and write to the game's file:
@@ -32,7 +32,7 @@ PAINT_LINEAR = [0.0369, 0.2016, 0.0242, 1.0]
 
 
 def run(*args):
-    subprocess.run(['npx', 'gltfpack', *args], check=True, stderr=subprocess.DEVNULL)
+    subprocess.run(['pnpm', 'exec', 'gltfpack', *args], check=True, stderr=subprocess.DEVNULL)
 
 
 def is_green(rgb):

@@ -1,6 +1,6 @@
 // The half of the street furniture coverage report (#144 §4.4) that depends on the runtime rules: what the game
 // generates from data/vrigstad.json, and after it the town trees and riverside greenery (#250 §4.1). Run with
-// `npm run data:report`, after `npm run data`.
+// `pnpm run data:report`, after `pnpm run data`.
 import data from '../data/vrigstad.json';
 import { KIOSK, Places } from '../src/game/places';
 import { BuildingIndex } from '../src/world/buildings';

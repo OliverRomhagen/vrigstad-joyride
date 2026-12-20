@@ -55,26 +55,26 @@ jobs:
           echo "action=$action" >> "$GITHUB_OUTPUT"
       - if: steps.decide.outputs.action != 'none'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # pnpm and Node in one step; it runs `pnpm install --frozen-lockfile`, which installs the wiki too (#1270), so a wiki
+      # package that fails to install stops the preview as well
       - if: steps.decide.outputs.action == 'deploy'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
-          node-version: lts/*
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            wiki/package-lock.json
+          runtime: node@lts
+          cache: true
+          require-lockfile: true
       # The checkout is GitHub's temporary merge commit, which no one can look up: stamp the build with the PR's head
       # commit instead (vite.config.ts)
       - if: steps.decide.outputs.action == 'deploy'
         env:
           BUILD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: npm ci && npm run build
+        run: pnpm build
       # the site (the wiki at wiki/, the marketing page at about/) is part of the preview, under it, next to the game and its map.
       # One that fails to build is left out, so the game's preview still deploys; wiki.yml fails the PR for it.
       - if: steps.decide.outputs.action == 'deploy'
         id: wiki
         continue-on-error: true
-        run: npm ci --prefix wiki && npm run build --prefix wiki
+        run: pnpm --filter ./wiki build
         env:
           # under the custom domain's root (vrigstad-joyride.se/pr-preview/pr-<n>/), not the repository's github.io path
           BASE_PATH: /pr-preview/pr-${{ github.event.number }}
@@ -88,7 +88,7 @@ jobs:
         continue-on-error: true
         env:
           BUILD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: npx vite build --config docs/plans/npc-drafts/vite.config.mjs
+        run: pnpm exec vite build --config docs/plans/npc-drafts/vite.config.mjs
       # No wait-for-pages-deployment: it needs pages: read, and it times out until Pages serves gh-pages.
       # The link then works a minute or so after the comment.
       - if: steps.decide.outputs.action != 'none'
