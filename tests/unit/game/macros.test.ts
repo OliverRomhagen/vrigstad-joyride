@@ -4,6 +4,7 @@ import { BUILT_IN_MACROS, MODES } from '#game/built-in-macros';
 import { choice, command } from '#game/command-args';
 import { type Call, Commands, REFUSAL, reloading, splitLines } from '#game/commands';
 import { makeClock, makePace, registerDayCommands } from '#game/day-cycle';
+import { registerWalletCommands } from '#game/economy';
 import { newHealth, registerHealthCommands } from '#game/health';
 import { HotPotato } from '#game/hot-potato';
 import { MACRO_REFUSAL, type MacroStorage, Macros } from '#game/macros';
@@ -248,6 +249,7 @@ describe('built-in macros', () => {
       (_x, _z, name) => `You are at ${name}.`,
       {
         hagabanan: { x: 0, z: 0, h: 0, name: "Hagabanan's start gate" }, // main.ts adds it from the track data
+        verkstan: { x: 0, z: 0, h: 0, name: "Plåt-Pelle's lift" }, // and this one from the yard's workshop
       },
     );
     // car and enter stand in for Fleet's and Actions', which need a whole world; their names are pinned by their own tests
@@ -261,6 +263,7 @@ describe('built-in macros', () => {
       }),
     );
     commands.register('enter', command({ help: 'get in', args: [], run: () => 'You are in.' }));
+    registerWalletCommands(commands, { kr: 0 });
     registerDayCommands(commands, makeClock(), makePace(), () => {});
     registerHealthCommands(commands, health, () => {});
     new HotPotato({
