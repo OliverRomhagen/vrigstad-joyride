@@ -133,8 +133,7 @@ export interface TestHookDeps {
     readonly look: KioskKeeperId | null;
     readonly shutterDown: number;
     readonly backHatch: number;
-    readonly drawn: boolean;
-  } | null; // ?lab=kiosk-keeper, null without it: who is behind the front hatch (KioskKeeperId, null while shut), how far down its shutter is and how far up the secret back hatch is, 0 to 1, and whether her meshes have loaded
+  }; // who is behind the kiosk's front hatch (KioskKeeperId, null while shut), how far down its shutter is and how far up the secret back hatch is, 0 to 1
   readonly dog: { readonly mode: number; readonly x: number; readonly z: number }; // Bulten, Skroten's yard dog: his DogMode (src/game/yard-dog.ts) and where he is
   readonly lights: {
     readonly mode: string;
@@ -388,11 +387,10 @@ export function installTestHook(g: TestHookDeps) {
         night: g.day.night,
         sunLight: g.day.sunLight,
         skroten: { open: g.skroten.open, gateClosedShare: g.skroten.gateClosedShare },
-        kioskKeeper: g.kioskKeeper && {
+        kioskKeeper: {
           look: g.kioskKeeper.look,
           shutterDown: g.kioskKeeper.shutterDown,
           backHatch: g.kioskKeeper.backHatch,
-          drawn: g.kioskKeeper.drawn,
         },
         dog: { mode: g.dog.mode, x: g.dog.x, z: g.dog.z },
         lights: {

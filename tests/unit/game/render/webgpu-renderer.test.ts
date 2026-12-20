@@ -67,7 +67,7 @@ describe('portScene', () => {
     expect(plain.material).toBe(plainMaterial);
   });
 
-  it("ports the night sky's stars and moon too (?lab=real-time)", () => {
+  it("ports the night sky's stars and moon too (#1677)", () => {
     const { scene, sky, lake } = stage(true);
     portScene(scene, sky, [lake], null, null);
     expect(sky.mesh.material).toBeInstanceOf(NodeMaterial);
