@@ -1229,16 +1229,16 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('with ?lab=kiosk-keeper, the kiosk is shut at the front after dark, and a knock on its back opens her hatch', async ({
+  test('the kiosk is shut at the front after dark, and a knock on its back opens her hatch, with its old lab flag ignored', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
     // at the knock spot behind the kiosk (BACK_KNOCK_AT in src/game/kiosk-back-hatch.ts), facing its back wall
+    // ?lab=kiosk-keeper is the flag it had in the lab: it shows up as no experiment, and the keeper is there with or without it
     await page.goto('/play/?lab=kiosk-keeper&time=18.5&cycle=off&at=-13,23.7,3.14,0.1');
     await page.locator('#go').click();
-    // drawn once her meshes have loaded: a failed import() only warns, and the shutter steps without them
-    await expect.poll(async () => (await state(page)).kioskKeeper?.drawn).toBe(true);
+    expect((await state(page)).lab).toEqual([]);
     expect((await state(page)).kioskKeeper.shutterDown).toBe(1);
     expect((await state(page)).kioskKeeper.look).toBeNull();
     // E knocks only once the prompt offers it: pressed before, it would do nothing and the poll below would time out

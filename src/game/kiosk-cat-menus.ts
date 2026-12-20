@@ -34,7 +34,7 @@ export interface KioskCatMenusDeps {
   potato(): void; // a round of het potatis
   wallet: Wallet;
   nearPlace(): Place | null;
-  readonly kioskSide: KioskSide; // by the clock with ?lab=kiosk-keeper (kioskSideAt); always its day side without it
+  readonly kioskSide: KioskSide; // by the clock (kioskSideAt)
   showHeart(k: Cat): void;
   drawPets(): void;
   drawTreats(): void;
