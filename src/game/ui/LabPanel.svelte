@@ -11,15 +11,16 @@ const {
 }: {
   /** the flags this page load runs with */
   lab: Pick<LabFlags, 'on'>;
-  /** loads the page again with the experiment on or off, through the `lab` command: false when it refused */
+  /** loads the page again with the experiment on or off, through the `lab` command: false when it doesn't reload */
   switchTo: (id: LabId, on: boolean) => boolean;
 } = $props();
 
 // once one is flipped the page is on its way out: a second flip would only race the first reload
 let reloading = $state(false);
+// false puts the switch back (Switch), so it never shows a state the page doesn't run with
 const flip = (id: LabId, on: boolean) => {
-  reloading = true;
   reloading = switchTo(id, on);
+  return reloading;
 };
 </script>
 
