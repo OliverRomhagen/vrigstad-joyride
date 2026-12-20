@@ -2,6 +2,7 @@
 // damaged car (car-damage.ts) are meshes laid over the glass, so they show over any tint. From the driver's seat the glass is hidden
 // (cockpit.ts) and only the paint is clipped, so there is nothing to clip or reclip here.
 import * as THREE from 'three';
+import { TINT_OPTIONS } from '#game/sim/parts/tint';
 import { GLASS_PREFIX } from '../vehicle-registry';
 import type { PartDrawer, PartTarget } from './index';
 
@@ -9,9 +10,9 @@ const STOCK_KEY = 'stockGlassMaterial'; // on a mesh's userData: the material it
 // `dark`: what the stock colour is multiplied by; `gloss`: what the roughness is. The stock glazing is already smoky, so the steps
 // are wide. The material's name is kept, which is what the cel-shaded style reads the glass's ramp from (toon-style.ts)
 const TINTS: Readonly<Record<string, { dark: number; gloss: number }>> = {
-  light: { dark: 0.6, gloss: 0.8 },
-  dark: { dark: 0.3, gloss: 0.6 },
-  limo: { dark: 0.07, gloss: 0.4 },
+  [TINT_OPTIONS.LIGHT]: { dark: 0.6, gloss: 0.8 },
+  [TINT_OPTIONS.DARK]: { dark: 0.3, gloss: 0.6 },
+  [TINT_OPTIONS.LIMO]: { dark: 0.07, gloss: 0.4 },
 };
 
 export const TINT_DRAWER: PartDrawer = {

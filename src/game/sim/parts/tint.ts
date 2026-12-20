@@ -5,6 +5,8 @@ import { SHOWROOM_VIEWS } from '../showroom-views';
 
 const TINT_TYPES = ['volvo', 'saab', 'epa'];
 
+export const TINT_OPTIONS = { LIGHT: 'light', DARK: 'dark', LIMO: 'limo' } as const;
+
 export const TINT: PartShelf = {
   slot: PART_SLOTS.TINT,
   label: 'Rutor',
@@ -13,9 +15,15 @@ export const TINT: PartShelf = {
   pelle: '”Tonat? Lätt, mörkt eller så mörkt att ingen ser vem som kör. Folk blir nyfikna.”',
   stock: { name: 'Original', help: 'The glass it came with' },
   options: [
-    { id: 'light', name: 'Lätt tonade', help: 'A little darker, still easy to see through', kr: 200, raggar: 1 },
-    { id: 'dark', name: 'Mörkt tonade', help: 'Dark film all round', kr: 400, raggar: 2 },
-    { id: 'limo', name: 'Limousinmörka', help: 'Black as a hearse', kr: 650, raggar: 3 },
+    {
+      id: TINT_OPTIONS.LIGHT,
+      name: 'Lätt tonade',
+      help: 'A little darker, still easy to see through',
+      kr: 200,
+      raggar: 1,
+    },
+    { id: TINT_OPTIONS.DARK, name: 'Mörkt tonade', help: 'Dark film all round', kr: 400, raggar: 2 },
+    { id: TINT_OPTIONS.LIMO, name: 'Limousinmörka', help: 'Black as a hearse', kr: 650, raggar: 3 },
   ],
   fits: type => TINT_TYPES.includes(type),
   done: '”Där satt filmen. Nu ser ingen in, och du ser knappt ut.”',
