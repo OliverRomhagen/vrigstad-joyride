@@ -812,6 +812,9 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('KeyR'); // back to the spawn point at Torget
 
     await getInParkedCar(page);
+    // you are in at once, and the climb through the driver's door is drawn after: the door opens, and shuts again (#548)
+    await expect.poll(async () => (await state(page)).carEntry, { intervals: [20] }).toMatchObject({ mode: 'enter' });
+    await expect.poll(async () => (await state(page)).carEntry).toBeNull();
     await expect(page.locator('#speed')).toBeVisible();
     await expect(page.locator('#carname')).toHaveText('Volvo 240');
     await expect(page.locator('#dmg')).toHaveAttribute('aria-valuenow', '0'); // the car's damage bar, empty
