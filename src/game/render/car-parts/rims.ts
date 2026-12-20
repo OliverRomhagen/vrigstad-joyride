@@ -6,11 +6,13 @@ import type { PartDrawer, PartTarget } from './index';
 
 const RIM_MESH = /^trim_(rim|spokes)_(?!whitewall)/;
 const STOCK_KEY = 'stockRimMaterial'; // on a mesh's userData: the material it had before any finish
-// capped metalness: the scene has no environment map, so a fully metallic surface would draw black
-const FINISHES: Readonly<Record<string, { colour: number; metalness: number; roughness: number }>> = {
-  chrome: { colour: 0xe4e8ee, metalness: 0.35, roughness: 0.15 },
-  gold: { colour: 0xd4a62a, metalness: 0.35, roughness: 0.25 },
-  black: { colour: 0x16171a, metalness: 0.3, roughness: 0.4 },
+// capped metalness: the scene has no environment map, so a fully metallic surface would draw black. The name picks the cel-shaded
+// style's ramp (toon-style.ts finishOf): 'chrome' and 'alloy' get the metal's bright and dark bands, so chrome doesn't read as the
+// stock rims' grey; black stays on the paint ramp
+const FINISHES: Readonly<Record<string, { colour: number; metalness: number; roughness: number; name: string }>> = {
+  chrome: { colour: 0xf6f8fb, metalness: 0.35, roughness: 0.08, name: 'rim_chrome' },
+  gold: { colour: 0xd4a62a, metalness: 0.35, roughness: 0.25, name: 'rim_alloy_gold' },
+  black: { colour: 0x16171a, metalness: 0.3, roughness: 0.4, name: 'rim_black' },
 };
 
 export const RIMS_DRAWER: PartDrawer = {
@@ -33,6 +35,7 @@ export const RIMS_DRAWER: PartDrawer = {
         m.color.copy(col(finish.colour));
         m.metalness = finish.metalness;
         m.roughness = finish.roughness;
+        m.name = finish.name;
         made.set(stock, m);
         materials.add(m);
       }
