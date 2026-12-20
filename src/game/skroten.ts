@@ -3,6 +3,7 @@
 // On foot you can talk to him. main.ts passes in the menu plate, the wallet and what happens to the car. No three.js or DOM here.
 import { type Car, type CarForSale, NO_FLAT } from './cars';
 import {
+  CUSTOM_PAINT_KR,
   carPrice,
   DECAL_KR,
   earn,
@@ -18,6 +19,7 @@ import {
 import { closedLine, SKROTEN_HOURS } from './opening-hours';
 import type { MenuItem } from './pets';
 import { tooFastToGetOut } from './player';
+import { isHexColour } from './sim/colour';
 import { DECAL_NAMES, DECAL_ORDER, DECALS, type Decal, takesDecal, WORKSHOP_PAINTS } from './sim/paint-jobs';
 import { UPGRADE_ORDER, UPGRADES, type Upgrade } from './sim/upgrades';
 import type { CarType } from './sim/vehicle-spec';
@@ -55,14 +57,22 @@ const EPA_TUNED =
   '”En trimmad EPA? Dä har ja aldrig gjort förut. Aldrig nånsin. Å knappen under ratten har du inte fått av mej.”'; // the key for the switch is on the speed plate (prompt.ts)
 const RESPRAY_DONE = '”Snyggt! Som från fabriken.”';
 const DECAL_OFF = '”Bort mä den. Dä kostar inget.”';
+const CUSTOM_PAINT_DONE = '”Precis den färgen, ja? Ja blandade den själv. Den blev bra.”';
 const specialDone = (name: string) => '”' + name + '! Den kommer folk å prata om.”';
 
 /** One job on the lift, as the garage (#3) asks for it. */
-export const LIFT_JOBS = { FIX: 'fix', UPGRADE: 'upgrade', PAINT: 'paint', DECAL: 'decal' } as const;
+export const LIFT_JOBS = {
+  FIX: 'fix',
+  UPGRADE: 'upgrade',
+  PAINT: 'paint',
+  CUSTOM_PAINT: 'custom-paint',
+  DECAL: 'decal',
+} as const;
 export type LiftJob =
   | { kind: typeof LIFT_JOBS.FIX; kr: number } // kr: the price on the bill; a changed price isn't charged
   | { kind: typeof LIFT_JOBS.UPGRADE; upgrade: Upgrade }
   | { kind: typeof LIFT_JOBS.PAINT; paint: string }
+  | { kind: typeof LIFT_JOBS.CUSTOM_PAINT; paint: string } // any #rrggbb, mixed to order (#1044)
   | { kind: typeof LIFT_JOBS.DECAL; decal: Decal | null };
 
 /** Everything the lift sells for a car, with its prices, for the garage (#3) to draw. */
@@ -70,6 +80,7 @@ export interface LiftOffer {
   fixKr: number; // what he asks to mend it: 0 for a whole car
   upgrades: readonly { upgrade: Upgrade; name: string; help: string; kr: number; fitted: boolean }[];
   paints: readonly { paint: string; name: string; kr: number; special: boolean }[]; // the car type's paints, then his special ones
+  customPaintKr: number; // his price to mix any colour
   decals: readonly { decal: Decal; name: string; kr: number }[]; // none for a tractor, which has no panels for one
 }
 /** What he says when you talk to him on foot, one after the other. */
@@ -276,6 +287,7 @@ export class Skroten {
         ...c.T.cols.map(paint => ({ paint, name: paintName(paint), kr: RESPRAY_KR, special: false })),
         ...WORKSHOP_PAINTS.map(({ paint, name }) => ({ paint, name, kr: SPECIAL_PAINT_KR, special: true })),
       ],
+      customPaintKr: CUSTOM_PAINT_KR,
       decals: takesDecal(c.type) ? DECAL_ORDER.map(decal => ({ decal, name: DECAL_NAMES[decal], kr: DECAL_KR })) : [],
     };
   }
@@ -291,6 +303,14 @@ export class Skroten {
       return this.work(c, special ? SPECIAL_PAINT_KR : RESPRAY_KR, () => {
         c.color = paint;
         return special ? specialDone(special.name) : RESPRAY_DONE;
+      });
+    }
+    if (job.kind === LIFT_JOBS.CUSTOM_PAINT) {
+      const { paint } = job;
+      if (!isHexColour(paint) || paint === c.color) return false;
+      return this.work(c, CUSTOM_PAINT_KR, () => {
+        c.color = paint;
+        return CUSTOM_PAINT_DONE;
       });
     }
     const { decal } = job;

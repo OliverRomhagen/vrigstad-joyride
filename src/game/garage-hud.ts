@@ -1,9 +1,11 @@
 // The garage's screen (#3): DOM over the canvas that draws Garage (garage.ts) and sends it what you pick.
 // The camera circles the car meanwhile (render/camera-rig.ts), so the plates keep to the edges and leave the middle to it.
+import { mount, unmount } from 'svelte';
 import { fmtKr, type Wallet } from './economy';
 import { GARAGE_TABS, type Garage, type GarageShelf, type GarageTab, SHELF_LABELS } from './garage';
 import { esc } from './menu';
 import { PanelId, PanelKind, type Panels } from './panels.svelte';
+import ColourPicker from './ui/ColourPicker.svelte';
 
 /** What the garage's screen draws into and reads. */
 export interface GarageHudDeps {
@@ -32,6 +34,11 @@ export class GarageHud {
   // the same node throughout, so a screen reader reads Plåt-Pelle only when what he says changes, not on every redraw
   private readonly view: HTMLElement;
   private readonly live: HTMLElement;
+  // the colour picker (#1044) lives in a node of its own that each draw moves into the new markup, so a drag or a typed hex
+  // isn't cut by a redraw: no draw runs while a pointer is down in it
+  private readonly pickerHost: HTMLElement;
+  private picker: ReturnType<typeof mount> | null = null;
+  private pickerDown = false;
 
   constructor(g: GarageHudDeps) {
     this.g = g;
@@ -39,6 +46,22 @@ export class GarageHud {
     this.view = g.root.firstElementChild as HTMLElement;
     this.live = g.root.lastElementChild as HTMLElement;
     g.root.addEventListener('click', this.runAction);
+    this.pickerHost = g.root.ownerDocument.createElement('div');
+    this.pickerHost.className = 'g-picker';
+    // its keys are its own (typing a hex, arrows on the wheel): the garage's and the game's keys must not see them, but Esc still closes
+    this.pickerHost.addEventListener('keydown', e => {
+      if (e.code !== 'Escape') e.stopPropagation();
+    });
+    this.pickerHost.addEventListener('pointerdown', () => {
+      this.pickerDown = true;
+    });
+    const release = () => {
+      if (!this.pickerDown) return;
+      this.pickerDown = false;
+      this.update();
+    };
+    g.root.ownerDocument.addEventListener('pointerup', release);
+    g.root.ownerDocument.addEventListener('pointercancel', release);
     g.panels.register({
       id: PanelId.GARAGE,
       kind: PanelKind.SCREEN,
@@ -56,12 +79,15 @@ export class GarageHud {
       if (open) this.g.panels.open(PanelId.GARAGE);
       else this.g.panels.close(PanelId.GARAGE); // locks the mouse again if it was locked before
       root.hidden = !open;
-      if (!open) this.live.textContent = ''; // so his first line is read again next time it opens
+      if (!open) {
+        this.live.textContent = ''; // so his first line is read again next time it opens
+        this.closePicker();
+      }
       body.classList.toggle('in-garage', open);
       this.wasOpen = open;
       this.drawn = -1;
     }
-    if (open && (this.drawn !== garage.version || this.drawnKr !== wallet.kr)) this.draw();
+    if (open && !this.pickerDown && (this.drawn !== garage.version || this.drawnKr !== wallet.kr)) this.draw();
   }
 
   /** The garage sees each key first while it's open; true when it used it. */
@@ -70,6 +96,7 @@ export class GarageHud {
     if (!garage.isOpen) return false;
     const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code),
       onButton = e.target instanceof HTMLButtonElement;
+    if (e.target instanceof Node && this.pickerHost.contains(e.target) && e.code !== 'Escape') return false; // its keys, if any got here
     if (e.code === 'Escape' || e.code === 'KeyE') {
       if (!e.repeat) garage.close(); // a held E opened it: its repeats mustn't close it again
     } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') garage.stepTab(e.code === 'ArrowLeft' ? -1 : 1);
@@ -102,6 +129,33 @@ export class GarageHud {
     }
     this.update();
   };
+
+  // puts the colour picker in its slot: made when the slot first shows, and taken down when it goes
+  private placePicker(slot: Element | null, hadFocus: HTMLElement | null) {
+    if (!slot) {
+      this.closePicker();
+      return;
+    }
+    const { garage } = this.g;
+    if (!this.picker)
+      this.picker = mount(ColourPicker, {
+        target: this.pickerHost,
+        props: {
+          value: garage.customColour,
+          presets: garage.pickerPresets(),
+          oninput: (hex: string) => garage.setCustomColour(hex),
+        },
+      });
+    slot.replaceWith(this.pickerHost);
+    hadFocus?.focus({ preventScroll: true });
+  }
+
+  private closePicker() {
+    if (this.picker) void unmount(this.picker);
+    this.picker = null;
+    this.pickerDown = false;
+    this.pickerHost.remove();
+  }
 
   private draw() {
     const { garage, root, wallet, carName } = this.g,
@@ -140,6 +194,7 @@ export class GarageHud {
       line = 'Plåt-Pelle: ' + garage.line(),
       focused = root.ownerDocument.activeElement,
       refocus = focused instanceof HTMLElement && root.contains(focused) ? focused.dataset.act : undefined;
+    const hadFocus = this.pickerHost.contains(focused) ? (focused as HTMLElement) : null; // the redraw takes the node out of the page, which drops its focus
     this.view.innerHTML = `
 <header class="g-top"><div class="g-sign">Skroten · Verkstan<small>Plåt-Pelle’s lift</small></div><div class="g-car plate"><b>${esc(carName())}</b></div><div class="g-kr plate">${fmtKr(wallet.kr)}</div></header>
 <div class="g-tabs" role="tablist" aria-label="Verkstan">${tabs}</div>
@@ -147,6 +202,7 @@ export class GarageHud {
 <section class="g-parts plate" aria-label="Parts">
   <p class="g-pelle" aria-hidden="true">${esc(line)}</p>
   <div class="g-list">${choices}</div>
+  ${garage.customOpen ? '<div class="g-picker-slot"></div>' : ''}
   <div class="g-fill"></div>
   <div class="g-bill"><span>${jobs ? jobs + (jobs === 1 ? ' job on the bill' : ' jobs on the bill') : 'Nothing picked yet'}</span><b class="${over ? 'over' : ''}">${fmtKr(kr)}</b></div>
   <div class="g-actions"><button type="button" data-act="${ACTS.UNDO}"${jobs ? '' : ' disabled'}>Ångra</button><button type="button" class="g-pay" data-act="${ACTS.PAY}"${!jobs || over ? ' disabled' : ''}>Betala &amp; montera</button></div>
@@ -154,6 +210,7 @@ export class GarageHud {
 </section>
 <section class="g-stats plate" aria-label="What it does to the car">${stats}${note ? `<p class="g-note"><kbd>T</kbd>${esc(note)}</p>` : ''}</section>
 <div class="g-keys">${KEYS}</div>`;
+    this.placePicker(root.querySelector('.g-picker-slot'), hadFocus);
     if (this.live.textContent !== line) this.live.textContent = line;
     // the button you were on is a new node now: focus it again, so Tab carries on from there instead of from the top
     if (refocus)
