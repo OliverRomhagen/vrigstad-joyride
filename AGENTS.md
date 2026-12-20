@@ -89,7 +89,7 @@ Every commit message **and every PR title** follows [Conventional Commits](https
 - The whole first line is at most 72 characters, which is where GitHub cuts a commit subject off with "…". For a PR title, count the ` (#123)` that the squash merge adds: a title can use 72 minus the length of ` (#n)`, so 65 for now (64 from #1000 on). CI checks only the PR title, which is enough while every merge is a squash; keep commit subjects on a branch within 72 too. Use the room, rather than cutting the summary shorter than it needs to be. Add a body for the *why* when it isn't obvious.
 - Release notes are generated from PR titles (see "Releases" in the README), and the type sets the version bump: `feat` → minor, `fix` / `perf` → patch.
 - Merge PRs with **squash**. The PR title becomes the commit subject, so it must follow the same format.
-- The `PR title` check (`.github/workflows/pr-title.yml`) enforces the types, the lower-case summary with no period, and the length of the PR title. A summary can't start with a capital, so rephrase one that would start with a place name (`fix(world): fill Slättsjön to the shore`, not `fix(world): Slättsjön fills to the shore`), and retitle a GitHub "Revert" PR as `revert: …`.
+- The `PR title` check (`.github/workflows/pr-title.yml`) enforces the types, the lower-case summary with no period, and the length of the PR title. A summary can't start with a capital, so rephrase one that would start with a place name (`fix(world): fill Slättsjön to the shore`, not `fix(world): Slättsjön fills to the shore`), and retitle a GitHub "Revert" PR as `revert: …`. Editing the title runs the check again; re-running a failed run doesn't, as it checks the title the run started with.
 
 ### Tickets
 
