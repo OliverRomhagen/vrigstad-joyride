@@ -72,6 +72,7 @@ export class Hud {
   toast(msg: string, secs?: number, cls?: string) {
     const t = this.g.$('toast');
     t.textContent = msg;
+    this.g.$('toast-said').textContent = msg;
     t.className = 'plate';
     if (cls) {
       void t.offsetWidth;
@@ -85,6 +86,7 @@ export class Hud {
   hideToast() {
     this.toastT = 0;
     this.g.$('toast').hidden = true;
+    this.g.$('toast-said').textContent = '';
   }
 
   /** Sets the health bar, and the damage bar on the speed plate while driving (`carDamage` is null on foot). */
@@ -113,7 +115,10 @@ export class Hud {
     if (this.toastT > 0) {
       this.toastT -= dt;
       if (this.toastT <= 0.3) $('toast').style.opacity = '0';
-      if (this.toastT <= 0) $('toast').hidden = true;
+      if (this.toastT <= 0) {
+        $('toast').hidden = true;
+        $('toast-said').textContent = '';
+      }
     }
   }
 

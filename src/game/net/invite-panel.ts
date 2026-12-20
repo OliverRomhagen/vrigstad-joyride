@@ -51,9 +51,11 @@ export function showInvitePanel(g: InvitePanelDeps, { invites, roomLink }: JoinB
   let joined = 0,
     failed = 0;
   const poll = setInterval(() => {
-    // stopped: the others dropped with the room, which the tab and the toast already said; "A friend left" would hide it
+    // stopped: the others dropped with the room, which the tab and the toast already said; "A friend left" would hide
+    // it. Nothing comes back from a lost room, so the poll ends
     if (friends.phase === NetPhase.STOPPED) {
       friends.peers = 0;
+      clearInterval(poll);
       return;
     }
     if (invites && swap) {

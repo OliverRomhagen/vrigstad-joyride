@@ -6,19 +6,16 @@ import type { RoomLink } from './transport';
 
 /** The room's link, as the panel shows it. */
 export class RoomLinkShare {
-  /** a line on how sharing went, or why the room was lost */
+  /** a line on how sharing went */
   status = $state('');
   isError = $state(false);
 
-  /** lost: told why the room was lost, besides the line this shows, for the player with the menu closed */
+  /** lost: told why the room was lost (the tab hides the link then, so the line here would never show) */
   constructor(
     private readonly link: RoomLink,
     lost: (why: string) => void = () => {},
   ) {
-    link.whenLost(why => {
-      this.say(why, true);
-      lost(why);
-    });
+    link.whenLost(lost);
   }
 
   get url() {

@@ -40,6 +40,24 @@ $effect.pre(() => {
   });
 });
 
+// A step of the code swap replaces the buttons of the one before ("Invite a friend", "Start over"), so the focus on the
+// one pressed would fall to the page, and a keyboard's next Tab would start at the top of the menu: it moves to the new
+// step's first control instead. Checked before the update, while the focus is still where it was; a pressed button
+// that went busy (disabled) has already dropped it to the page, which counts too, while the tab is shown
+$effect.pre(() => {
+  if (!swap) return;
+  void [swap.idle, swap.sending, swap.pasting];
+  untrack(() => {
+    const at = document.activeElement,
+      wasHere = inviting?.contains(at) || (at === document.body && inviting?.checkVisibility());
+    if (!wasHere) return;
+    tick().then(() => {
+      if (friends.phase === NetPhase.STOPPED) return; // the effect above has put it on the line that says so
+      inviting?.querySelector<HTMLElement>('button:not(:disabled), textarea, input')?.focus();
+    });
+  });
+});
+
 function copyCode() {
   codeBox?.select();
   swap?.copy();
