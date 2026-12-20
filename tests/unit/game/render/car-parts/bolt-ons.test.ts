@@ -121,4 +121,30 @@ describe('bolt-on parts (#456)', () => {
     PART_DRAWERS[PART_SLOTS.ROOF].apply(target, null);
     expect(lamps).toHaveLength(0);
   });
+
+  it.each(VEHICLES.filter(v => kitOf(v)))('$id: fits every exhaust at the back or the sill, in chrome (#458)', spec => {
+    const kit = kitOf(spec)!;
+    for (const id of ['chrome-tip', 'twin', 'kanon', 'side']) {
+      const { target, body } = carWith();
+      PART_DRAWERS[PART_SLOTS.EXHAUST].apply({ ...target, modelId: spec.id, kit }, id);
+      const parts = meshes(body);
+      expect(parts.map(m => m.name).sort()).toEqual(['kit_chrome', 'kit_plastic']);
+      const box = new THREE.Box3().setFromObject(body.children[0]!);
+      if (id === 'side') {
+        // under the doors, between the wheels, not out past the body's side by more than a pipe's width
+        expect(box.min.z).toBeGreaterThan(-1);
+        expect(box.max.z).toBeLessThan(1);
+        expect(box.max.x).toBeLessThan(kit.exhaust.sideX + 0.06);
+        expect(box.max.x).toBeGreaterThan(kit.exhaust.sideX - 0.1);
+        expect(Math.abs(box.min.y - kit.exhaust.sillY)).toBeLessThan(0.08);
+      } else {
+        // out of the rear face by a hand's breadth at most, at the height of the anchor
+        expect(box.max.z - kit.exhaust.z).toBeGreaterThan(0.05);
+        expect(box.max.z - kit.exhaust.z).toBeLessThan(0.16);
+        expect(box.max.y).toBeLessThan(kit.exhaust.y + 0.1);
+        expect(box.min.y).toBeGreaterThan(kit.exhaust.y - 0.1);
+      }
+      PART_DRAWERS[PART_SLOTS.EXHAUST].apply({ ...target, modelId: spec.id, kit }, null);
+    }
+  });
 });

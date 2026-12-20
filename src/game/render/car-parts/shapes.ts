@@ -15,3 +15,9 @@ export const rodAcross = (radius: number, length: number, x: number, y: number, 
 /** A disc facing forward (along -z), `depth` thick, centred at (x, y, z). */
 export const discFacingFront = (radius: number, depth: number, x: number, y: number, z: number) =>
   new THREE.CylinderGeometry(radius, radius, depth, ROUND_SEGMENTS).rotateX(Math.PI / 2).translate(x, y, z);
+
+/** A rod along the car (z), `length` long, with its rear end at `endZ`, through (x, y). */
+export const rodAlong = (radius: number, length: number, x: number, y: number, endZ: number) =>
+  new THREE.CylinderGeometry(radius, radius, length, ROUND_SEGMENTS)
+    .rotateX(Math.PI / 2)
+    .translate(x, y, endZ - length / 2);

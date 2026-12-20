@@ -3,6 +3,7 @@
 import type * as THREE from 'three';
 import { PART_SLOTS, type PartSlot } from '#game/sim/car-part-types';
 import type { VehicleKit, VehicleLamps } from '../vehicle-registry';
+import { EXHAUST_DRAWER } from './exhaust';
 import { RIMS_DRAWER } from './rims';
 import { ROOF_DRAWER } from './roof';
 import { SPOILER_DRAWER } from './spoiler';
@@ -29,4 +30,5 @@ export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = {
   [PART_SLOTS.RIMS]: RIMS_DRAWER,
   [PART_SLOTS.SPOILER]: SPOILER_DRAWER,
   [PART_SLOTS.ROOF]: ROOF_DRAWER,
+  [PART_SLOTS.EXHAUST]: EXHAUST_DRAWER,
 };
