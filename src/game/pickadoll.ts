@@ -15,6 +15,7 @@ import Zap from '@lucide/svelte/icons/zap';
 import type { Object3D } from 'three';
 import { clamp, wrap } from '#world/math';
 import type { Rnd } from '#world/random';
+import type { WeaponSound } from './audio/weapon-sound';
 import { CarMode, NO_FLAT, type Wheel } from './cars';
 import { choice, command, optional, toggle } from './command-args';
 import { type Commands, UsageError } from './commands';
@@ -299,6 +300,7 @@ export interface PickadollDeps {
   /** The model of the gun in your hand for a weapon, or null for the placeholder box; also told when the gun goes away. */
   gunLook?(weapon: WeaponId | null): Object3D | null;
   now(): number; // the game's time (s) as the frame draws it, for the limping and dancing hops: it stops while paused
+  sounds: Pick<WeaponSound, 'fired' | 'landed' | 'marked' | 'gun'>; // what firing, landing and hitting sound like (#512)
   /** a shot landed at (x, y, z) (m) on a `kind` of surface: the night heist breaks a street lamp it hit (lab heist, #1722) */
   landed?(x: number, y: number, z: number, kind: HitKind): void;
 }
@@ -1068,6 +1070,14 @@ export class Pickadoll {
       if (h) stepGunHeat(h, h.rule, i === this.weapon && armed && pulling, dt);
     }
     const heat = this.heats[this.weapon];
+    this.g.sounds.gun(
+      armed ? (heat ?? null) : null,
+      armed && pulling,
+      this.muzzle.x,
+      this.muzzle.y,
+      this.muzzle.z,
+      game.paused,
+    );
     if (
       armed &&
       this.coolS <= 0 &&
@@ -1471,6 +1481,7 @@ export class Pickadoll {
       }
     }
     this.fired++;
+    this.g.sounds.fired(weapon.id, this.muzzle.x, this.muzzle.y, this.muzzle.z);
     // the kick: up, and a little to one side, which side by the last shot's own roll, so it takes nothing from rnd
     const kick = kickOf(weapon),
       last = this.shots[this.shots.length - 1];
@@ -1563,6 +1574,17 @@ export class Pickadoll {
       colour = this.colourOf(s),
       splat = effectOf(ammo, EffectKind.SPLAT),
       splatM = weapon.splatM * (splat?.sizeK ?? 0);
+    this.g.sounds.landed(
+      weapon.id,
+      ammo.id,
+      hit.kind,
+      hit.x,
+      hit.y,
+      hit.z,
+      knockbackOf(weapon) * shareOf(s),
+      hit.fliesOn,
+      hit.wentOff,
+    );
     if (hit.fliesOn && weapon.fuseS) return; // a grenade only bounces and lies until its fuse runs out
     this.hits++;
     this.g.landed?.(hit.x, hit.y, hit.z, hit.kind);
@@ -1653,6 +1675,7 @@ export class Pickadoll {
   // tells you a shot landed on someone or something that counts, however far off it was
   private mark(isHead = false) {
     this.markedHits++;
+    this.g.sounds.marked(isHead);
     this.markS = HIT_MARK_S;
     if (!isHead) return;
     this.punch = Math.max(this.punch, GUN_FEEL.PUNCH_K);
