@@ -158,6 +158,13 @@ export class GarageHud {
 <section class="g-stats plate" aria-label="What it does to the car">${stats}${note ? `<p class="g-note"><kbd>T</kbd>${esc(note)}</p>` : ''}</section>
 <div class="g-keys">${KEYS}</div>`;
     if (this.live.textContent !== line) this.live.textContent = line;
+    // on a phone the shelves are one row that scrolls sideways, and a redraw puts it back at its start: bring the open shelf into view
+    const nav = this.view.querySelector<HTMLElement>('.g-nav'),
+      open = nav?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (nav && open && nav.scrollWidth > nav.clientWidth) {
+      const [n, o] = [nav.getBoundingClientRect(), open.getBoundingClientRect()];
+      nav.scrollLeft += o.left - n.left - (n.width - o.width) / 2;
+    }
     // the button you were on is a new node now: focus it again, so Tab carries on from there instead of from the top
     if (refocus)
       this.view
