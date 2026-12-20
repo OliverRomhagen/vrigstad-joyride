@@ -121,6 +121,7 @@ export class ShootingGallery {
   private isHurried = false; // and sped up for its last seconds
   private readonly plate: HTMLElement;
   private readonly markByBoard: HTMLElement[]; // the "×2" over each board, shown while it's lit
+  private marksUp = false; // whether a round has drawn the marks since they were last all hidden
   private readonly time: HTMLElement;
   private readonly score: HTMLElement;
   private readonly best: HTMLElement;
@@ -277,6 +278,9 @@ export class ShootingGallery {
   // a "×2" and an arrow over each lit board, the same size on screen near or far, so a lit board at 100 m reads as
   // well as one at 10 m, and not by its gold alone
   private drawMarks() {
+    // with no round, once they are hidden there is nothing to change: the HUD updates only on change
+    if (!this.round && !this.marksUp) return;
+    this.marksUp = !!this.round;
     const r = this.round,
       range = r ? this.g.range() : null,
       world = range?.world,

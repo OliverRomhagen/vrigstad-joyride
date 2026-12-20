@@ -248,7 +248,7 @@ const press = ({ toneHz, bendHz, bendS, toneReleaseS, tickHz, tickReleaseS, pitc
     mix: { bus: BUS.UI, gainDb: 0, positional: false, maxVoices: 2, cooldownS: 0.03, priority: PRIORITY.AMBIENT },
   });
 
-// A lit board hit in a round at the shooting range (#545): two bell notes a fifth apart, the upper a beat after the
+// A board hit in a round at the shooting range (#545), lit or not: two bell notes a fifth apart, the upper a beat after the
 // lower, rising as a reward does (a fall would sound like a miss). Our own: two sine tones, no tune. Heard over the
 // shot's snap, so it sits on the UI bus, unplaced, and a quick double hit rings twice.
 const rangeHit = definePatch({
@@ -381,6 +381,7 @@ export const SOUND = {
   INSTRUMENT_OOMPAH: 'instrument-oompah',
   /** the range's afterbeat chords, a tone a track (instruments.ts) */
   INSTRUMENT_COMP: 'instrument-comp',
+  /** a board hit in a round at the shooting range: two bell notes, rising */
   RANGE_HIT: 'range-hit',
   /** the kiosk's roller shutter rolled down at closing, and up into its box (kiosk-shutter.ts) */
   KIOSK_SHUTTER_DOWN: 'kiosk-shutter-down',
