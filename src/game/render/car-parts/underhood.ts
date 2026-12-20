@@ -14,16 +14,25 @@ const GLOW_LIFT_M = 0.04; // above the lowest point, so the road doesn't swallow
 const GLOW_OPACITY = 0.85;
 
 const _box = new THREE.Box3(),
+  _part = new THREE.Box3(),
   _size = new THREE.Vector3(),
-  _to = new THREE.Matrix4();
+  _to = new THREE.Matrix4(),
+  _m = new THREE.Matrix4();
 let _dot: THREE.CanvasTexture | null = null;
 
-/** The model's box in its own frame (m), whatever it hangs under. */
+/** The model's box in its own frame (m), whatever it hangs under and however it is turned: each mesh's own box, carried into the
+ * root's frame. (Box3.setFromObject measures along the world's axes, which on the turning garage floor is a bigger, shifted box.) */
 function localBox(root: THREE.Object3D) {
   root.updateWorldMatrix(true, true);
-  _box.setFromObject(root);
   _to.copy(root.matrixWorld).invert();
-  return _box.applyMatrix4(_to);
+  _box.makeEmpty();
+  root.traverse(node => {
+    if (!(node instanceof THREE.Mesh) || node.name === GLOW_NAME) return;
+    if (!node.geometry.boundingBox) node.geometry.computeBoundingBox();
+    _part.copy(node.geometry.boundingBox!).applyMatrix4(_m.multiplyMatrices(_to, node.matrixWorld));
+    _box.union(_part);
+  });
+  return _box;
 }
 
 export const UNDERHOOD_DRAWER: PartDrawer = {
