@@ -1,6 +1,6 @@
 // The kiosk's roller shutter (#1521): rolled down quickly at closing, it stays down all night and rolls up slowly at
 // dawn. Plain data, as Skroten's gate (skroten-gate.ts) is: render/kiosk-keeper.ts draws it and audio/shutter-sound.ts
-// hears it, both reading `downShare`, so it rolls, and is heard, whether or not her meshes load.
+// hears it, both reading `downShare`.
 import { KioskSide, kioskSideAt, SHUTTER_DOWN_S, SHUTTER_UP_S } from './cast/kiosk-keeper';
 import { KIOSK } from './places';
 

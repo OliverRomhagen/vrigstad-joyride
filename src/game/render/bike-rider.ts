@@ -10,6 +10,7 @@ import { clamp, wrap } from '#world/math';
 import { makeRnd } from '#world/random';
 import { type BikeAir, clearance, flyStep, HOP_MS, restingAir, settle, type Wheels } from './bike-air';
 import type { Person } from './models';
+import { bodyPose, copyInto, copyPose, limbsOf, readPose, smooth } from './pose-blend';
 import type { Pose } from './smoothing';
 
 // Where the rider touches the Husqvarna (m, in its frame: tools/vehicles/husqvarna_250cr.py)
@@ -146,16 +147,7 @@ export interface BikeRiderDeps {
   wheelieHeld(): boolean;
 }
 
-// a body's pose to blend from or to: where it is, how it's turned, and its limbs' turns and lengths
-type BodyPose = { pos: THREE.Vector3; quat: THREE.Quaternion; limbs: THREE.Quaternion[]; reach: number[] };
-const bodyPose = (): BodyPose => ({
-  pos: new THREE.Vector3(),
-  quat: new THREE.Quaternion(),
-  limbs: [0, 1, 2, 3].map(() => new THREE.Quaternion()),
-  reach: [1, 1, 1, 1],
-});
-const DOWN = new THREE.Vector3(0, -1, 0),
-  UP = new THREE.Vector3(0, 1, 0);
+const DOWN = new THREE.Vector3(0, -1, 0);
 const _frame = new THREE.Matrix4(),
   _m = new THREE.Matrix4(),
   _inv = new THREE.Matrix4(),
@@ -172,10 +164,6 @@ const _ahead: Pose = { x: 0, z: 0, h: 0 }, // where the front and rear wheels to
   _wheels: Wheels = { frontY: 0, rearY: 0, wheelbaseM: 1 };
 const _feet: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()],
   _hands: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()];
-const smooth = (u: number) => {
-  const t = Math.min(1, Math.max(0, u));
-  return t * t * (3 - 2 * t);
-};
 const between = (a: number, b: number, x: number) => smooth((x - a) / (b - a));
 const follow = (k: number, dt: number) => 1 - Math.exp(-k * dt); // share of the way to close in dt at rate k
 
@@ -291,7 +279,15 @@ export class BikeRider {
     this.fly(bike, at, dt);
     this.g.place(bike, at);
     this.pose(bike);
-    copyPose(this.rode, this.from, m, this.mode === RideMode.MOUNT ? smooth(this.t / MOUNT_S) : 1, this.side);
+    copyPose(
+      this.rode,
+      this.from,
+      m,
+      this.mode === RideMode.MOUNT ? smooth(this.t / MOUNT_S) : 1,
+      this.side,
+      MOUNT_HOP_M,
+      LEG_OVER_RAD,
+    );
     if (this.mode === RideMode.MOUNT && this.t >= MOUNT_S) this.mode = RideMode.RIDE;
     m.visible = !this.g.hidden();
     m.blob.visible = false; // the bike has its own
@@ -507,7 +503,7 @@ export class BikeRider {
   private dismount(m: Person) {
     // the loop has just stood you where the game has you: hop there from the seat, blending into the walk's pose
     readPose(this.to, m);
-    copyPose(this.from, this.to, m, 1 - smooth(this.t / DISMOUNT_S), this.side);
+    copyPose(this.from, this.to, m, 1 - smooth(this.t / DISMOUNT_S), this.side, MOUNT_HOP_M, LEG_OVER_RAD);
     m.blob.visible = false;
     if (this.t >= DISMOUNT_S) this.restore(m);
   }
@@ -522,53 +518,4 @@ export class BikeRider {
 // -1 if `p` is on the bike's left, 1 on its right
 function sideOf(c: Car, p: THREE.Vector3) {
   return Math.cos(c.h) * (p.x - c.x) + Math.sin(c.h) * (p.z - c.z) < 0 ? -1 : 1;
-}
-
-const _limbs: THREE.Object3D[] = [];
-// the legs, then the arms, into one array kept for every frame
-const limbsOf = (m: Person) => {
-  _limbs[0] = m.legs[0]!;
-  _limbs[1] = m.legs[1]!;
-  _limbs[2] = m.arms![0]!;
-  _limbs[3] = m.arms![1]!;
-  return _limbs;
-};
-
-function readPose(out: BodyPose, m: Person) {
-  out.pos.copy(m.position);
-  out.quat.copy(m.quaternion);
-  const limbs = limbsOf(m);
-  for (let i = 0; i < 4; i++) {
-    out.limbs[i]!.copy(limbs[i]!.quaternion);
-    out.reach[i] = limbs[i]!.scale.y;
-  }
-}
-function copyInto(out: BodyPose, from: BodyPose) {
-  out.pos.copy(from.pos);
-  out.quat.copy(from.quat);
-  for (let i = 0; i < 4; i++) {
-    out.limbs[i]!.copy(from.limbs[i]!);
-    out.reach[i] = from.reach[i]!;
-  }
-}
-
-/**
- * Writes onto the person `m` the pose `u` of the way from `ground` (0) onto `seat` (1): the body hops up on the way, the
- * hands reach the grips first, and the far leg swings over the seat, the right leg from the left side and the left from the right.
- */
-function copyPose(seat: BodyPose, ground: BodyPose, m: Person, u: number, side: number) {
-  const hop = Math.sin(Math.PI * u) * MOUNT_HOP_M,
-    swing = u < 1 ? Math.sin(Math.PI * Math.min(1, u * 1.25)) : 0;
-  m.position.lerpVectors(ground.pos, seat.pos, u).addScaledVector(UP, hop);
-  m.quaternion.slerpQuaternions(ground.quat, seat.quat, u);
-  const limbs = limbsOf(m),
-    over = side < 0 ? 1 : 0;
-  for (let i = 0; i < 4; i++) {
-    const limb = limbs[i]!,
-      w = i < 2 ? u : Math.min(1, u * 1.6);
-    limb.quaternion.slerpQuaternions(ground.limbs[i]!, seat.limbs[i]!, w);
-    limb.scale.y = ground.reach[i]! + (seat.reach[i]! - ground.reach[i]!) * w;
-    if (i === over && swing > 0)
-      limb.quaternion.multiply(_q.setFromEuler(_e.set(-0.5 * swing, 0, (side < 0 ? 1 : -1) * LEG_OVER_RAD * swing)));
-  }
 }

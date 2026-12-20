@@ -8,6 +8,8 @@ import { HP_MAX } from '#game/health';
 import type { Door, Place } from '#game/places';
 import { HOME } from '#game/player';
 import { newGameState, newViewState } from '#game/state';
+import { throwDriver } from '#game/thrown-driver';
+import { throwWorld } from './throw-world';
 
 // A parked car 2 m east of (0, 0), facing north; only the fields E reads and writes.
 const parked = (o: Partial<Car> = {}) =>
@@ -331,6 +333,32 @@ describe('Actions.action', () => {
       'traffic',
       'stolen 1',
     ]);
+  });
+
+  it('throws the driver out of a car you take: one downed in the crowd, one ragdoll and one star (#1763)', () => {
+    const w = throwWorld(),
+      t = actions({ cars: [parked({ mode: CarMode.AI })] });
+    t.deps.driverOut = c => void throwDriver(c, w.deps);
+    t.a.action();
+    expect(t.game.inCar).toBe(true);
+    expect(w.crowd.npcs.length).toBe(1);
+    expect(w.crowd.npcs[0].down).toBe(true);
+    expect(w.ragdolls.count).toBe(1);
+    expect(t.calls.filter(c => c.startsWith('star'))).toEqual(['star ']);
+  });
+
+  it('refuses a car someone drives faster than you could get out of one, with no star and no driver out', () => {
+    const c = parked({ mode: CarMode.AI, v: 4 }),
+      t = actions({ cars: [c] });
+    const outcome = t.commands.execute('enter', 'input');
+    expect(outcome.ok).toBe(false);
+    expect(!outcome.ok && outcome.code).toBe(ACTION_REFUSAL.CAR_MOVING);
+    expect(t.calls).toEqual([]);
+    expect(t.game.inCar).toBe(false);
+    expect(c.mode).toBe(CarMode.AI);
+    c.v = 3; // as slow as you can get out of a car: you can take it
+    t.a.action();
+    expect(t.game.inCar).toBe(true);
   });
 
   it("won't let you out of a car that is going too fast", () => {

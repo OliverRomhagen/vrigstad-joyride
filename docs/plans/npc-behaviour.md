@@ -275,7 +275,7 @@ Type Task, `scope:npc`, `prio:mid`. Blocked by #278.
   (mode and countdown over each pedestrian) and the `npc` console command (`list`, `show`, `mode`, `freeze`).
 - **Done when:** a Vitest scenario with a seed, a hand-built street (`tests/unit/world/fixture.ts`) and a scripted
   player gives the same positions and modes, step for step, before and after the move (record the trace from #278's
-  code first); `?debug=brains` shows an angry pedestrian's mode counting down; `npm run check` and the smoke tests pass
+  code first); `?debug=brains` shows an angry pedestrian's mode counting down; `pnpm run check` and the smoke tests pass
   unchanged; #1107–#1111 are checked against the new shape.
 - **Not in it:** senses, staggering, other kinds.
 
