@@ -1,8 +1,8 @@
 // Spoilers (#456): Plåt-Pelle's wings for the back. Looks only. Every civilian type whose models have a boot or a hatch to bolt
 // one to (each such model has its seat in the registry's `kit`): the Volvo, the Saab and the EPA-traktor. Not the police car (he turns
 // it away), the John Deere or the crosser (nowhere to put one).
-import { PART_SLOTS, PART_TABS, type PartShelf } from '../car-part-types';
-import { SHOWROOM_VIEWS } from '../showroom-views';
+import { PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
+import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 
 const SPOILER_TYPES = ['volvo', 'saab', 'epa'];
 

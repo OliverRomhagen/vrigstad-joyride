@@ -1,7 +1,8 @@
 // Spoilers (#456): a lip on the boot lid, a wing welded up in the shed and a big wing, on the seat of `kit.deck`. The blade is
 // painted in the car's colour, the rest is black plastic and steel.
+
+import type { VehicleKit } from '#game/render/vehicle-registry';
 import { SPOILERS } from '#game/sim/parts/spoiler';
-import type { VehicleKit } from '../vehicle-registry';
 import { type BoltOnDesign, type BoltOnDesigner, BoltOnMaterial, boltOnDrawer } from './bolt-ons';
 import { box } from './shapes';
 

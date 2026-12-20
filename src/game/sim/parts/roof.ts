@@ -1,7 +1,7 @@
 // Roof parts (#456): a box, a scoop or a bar of rally lights on the roof. Looks only, except that a roof box is something more
 // to stand on (#451). The same types as the spoilers: the Volvo, the Saab and the EPA-traktor.
-import { PART_SLOTS, PART_TABS, type PartShelf } from '../car-part-types';
-import { SHOWROOM_VIEWS } from '../showroom-views';
+import { PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
+import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 
 const ROOF_TYPES = ['volvo', 'saab', 'epa'];
 
