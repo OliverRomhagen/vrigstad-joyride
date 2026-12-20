@@ -103,7 +103,9 @@ function nearPieces(g: RoadGraph, p: Point): { a: number; b: number; t: number }
  * The shortest way along the roads from `from` to `to`, as the road vertices in order. It starts at an end of the road piece
  * nearest `from` and ends at an end of the one nearest `to`, whichever makes the way shorter, so from the middle of a long road
  * it doesn't lead back to a vertex behind you. Two spots on one road piece, with the piece running from the first towards the
- * second, need no vertex: the route is empty and the caller draws the straight line. When no road reaches `to`, it ends at the reachable vertex nearest `to`, if that is nearer `to` than `from` is. Null when `from` has no way onto the roads, or no reachable vertex is nearer `to`. Dijkstra over the junction graph.
+ * second, need no vertex: the route is empty and the caller draws the straight line. When no road reaches `to`, it ends at
+ * the reachable vertex nearest `to`, if that is nearer `to` than `from` is. Null when `from` has no way onto the roads, or no
+ * reachable vertex is nearer `to`. Dijkstra over the junction graph.
  */
 export function planRoute(g: RoadGraph, from: Point, to: Point): Point[] | null {
   const starts = accessAt(g, from, true),

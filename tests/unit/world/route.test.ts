@@ -72,33 +72,29 @@ describe('planRoute', () => {
     ]);
   });
 
-  it('ends a drive at the nearest vertex it can reach past a one-way dead end', () => {
-    // the first road only runs towards x = 100, so the driver can't use the road back to x = 0 from the far side
-    const g = buildRoadGraph(
-      [
-        road(
-          [
-            [0, 0],
-            [100, 0],
-          ],
-          { ow: OneWay.FORWARD },
-        ),
-        road([
-          [100, 0],
-          [100, 100],
-        ]),
-        road([
-          [900, 900],
-          [1000, 900],
-        ]),
-      ],
-      RouteMode.DRIVE,
-    );
-    expect(planRoute(g, [0, 0], [1000, 900])).toEqual([
+  it('ends a drive at the nearest vertex it can reach when a one-way cuts the driver off', () => {
+    // road 2 runs only from x = 200 to the start, so a driver can't take it to the spot beside its far end
+    const lines = (o: Partial<RoadLine>) => [
+      road([
+        [0, 0],
+        [0, 100],
+      ]),
+      road(
+        [
+          [200, 0],
+          [0, 0],
+        ],
+        o,
+      ),
+    ];
+    const oneWay = lines({ ow: OneWay.FORWARD });
+    expect(planRoute(buildRoadGraph(oneWay, RouteMode.DRIVE), [0, 0], [200, 100])).toEqual([
       [0, 0],
-      [100, 0],
-      [100, 100],
+      [0, 100],
     ]);
+    // walkers, and drivers on a two-way road, reach the spot's own piece
+    expect(planRoute(buildRoadGraph(oneWay, RouteMode.WALK), [0, 0], [200, 100])).toEqual([]);
+    expect(planRoute(buildRoadGraph(lines({}), RouteMode.DRIVE), [0, 0], [200, 100])).toEqual([]);
   });
 
   it('returns null when there are no roads at all', () => {
