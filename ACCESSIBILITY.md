@@ -12,7 +12,7 @@ This page says what works today, what doesn't, and how to report a barrier. It i
 - **Touch** has a stick and buttons on any touch screen.
 - **Reduced motion.** With `prefers-reduced-motion: reduce` set in your system, the stars' blink, the health beat and the win toast stop, a win throws no confetti, and the camera shake on a crash, the car camera's widening with speed and the adopt heart stay still. The film grain's motion does too, in the lab (`?lab=grain`).
 - **Look controls** in the pause menu: look speed and inverting the look.
-- **Screen readers** get labels on the game view, the minimap, the health and car damage meters, the dialogs (pause, garage, map, console) and the kiosk menu, and a change in the kiosk menu while it is open is announced. The weapon wheel's name is announced too, in the lab (`?lab=pickadoll`).
+- **Screen readers** get labels on the game view, the minimap, the health and car damage meters, the dialogs (pause, garage, map, console) and the kiosk menu, and a change in the kiosk menu while it is open is announced. The weapon wheel's name is announced too.
 - **Hover styles** apply only to pointers that hover in most of the HUD.
 
 ### Known limitations
