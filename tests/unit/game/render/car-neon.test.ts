@@ -61,12 +61,6 @@ describe('CarNeon (#455)', () => {
     expect(mesh.visible).toBe(false);
   });
 
-  it('takes its mesh out of the scene when disposed', () => {
-    const { scene, neon } = make();
-    neon.dispose();
-    expect(scene.getObjectByName('car-neon')).toBeUndefined();
-  });
-
   it('lays every corner on the ground, and skips cars far from the camera', () => {
     const { scene, neon } = make();
     neon.update([car(0, 0, 'green'), car(900, 0, 'green')], 0, { x: 0, z: 0 }, 0);
@@ -90,12 +84,6 @@ describe('CarNeon (#455)', () => {
     neon.update([lift, car(3, 0, 'blue')], 0, { x: 0, z: 0 }, 0, lift);
     expect(neon.count).toBe(1);
     expect((scene.getObjectByName('car-neon') as THREE.Mesh).layers.isEnabled(SHOWROOM_LAYER)).toBe(true);
-  });
-
-  it('frees its mesh', () => {
-    const { scene, neon } = make();
-    neon.dispose();
-    expect(scene.getObjectByName('car-neon')).toBeUndefined();
   });
 
   it('stops at its cap', () => {

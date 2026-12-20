@@ -150,12 +150,4 @@ export class CarNeon {
     this.count = n;
     this.pools.finish(n);
   }
-
-  /** Frees the geometry, the material and the texture; the game keeps it for its whole life, so only a test calls it. */
-  dispose() {
-    this.pools.mesh.removeFromParent();
-    this.pools.mesh.geometry.dispose();
-    this.material.dispose();
-    this.texture.dispose();
-  }
 }
