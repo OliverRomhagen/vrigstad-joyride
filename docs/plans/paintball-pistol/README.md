@@ -230,7 +230,7 @@ full of them is one draw call.
 ## Turn them yourself
 
 ```sh
-npx vite --config docs/plans/paintball-pistol/vite.config.mjs
+pnpm exec vite --config docs/plans/paintball-pistol/vite.config.mjs
 ```
 
 Then open <http://localhost:5199/docs/plans/paintball-pistol/preview.html>, pick a weapon in the menu and drag. It
@@ -315,7 +315,7 @@ The plan's questions come first: nothing like it exists in the game yet, so they
 - The balls don't yet take the loaded ammo's colour in code: each draft paints them pink.
 - To check with the `technical-artist` agent before any of it goes into the game: whether the ink lines flicker on
   the thinnest parts (the hoses, the legs, the aerial), and how the balls get the ammo's colour without a mesh each.
-- The draft model's code is formatted and linted by `npm run check`, but not typechecked there: `tsconfig.json`
+- The draft model's code is formatted and linted by `pnpm run check`, but not typechecked there: `tsconfig.json`
   reads only `src/`. It typechecks by hand today.
 - Not seen under the game's own light or at the chase camera's distance.
 - Cheaper before they go in: the hoses and the balls are most of each gun's triangles (Trisspuffran, the most, is
