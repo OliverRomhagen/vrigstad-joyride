@@ -1,0 +1,6 @@
+# The trailer tool is a project of its own, outside the game's workspace, so the game's install skips Puppeteer and ffmpeg.
+minimumReleaseAge: 4320
+
+# ffmpeg-static downloads its ffmpeg binary in an install script.
+allowBuilds:
+  ffmpeg-static: true

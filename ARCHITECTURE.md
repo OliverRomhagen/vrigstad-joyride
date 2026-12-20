@@ -38,7 +38,7 @@ data/vrigstad.json ──► streetscape-rules.ts ──► StreetSides per road
 
 - `polyline.ts` is the sampling both `RoadRibbons` and the streetscape use, so a curb starts on its ribbon's edge vertex, bit for bit.
 - `streetscape-rules.ts`, `streetscape.ts` and `polyline.ts` are pure (no three.js); the mesh builders batch one surface and one markings mesh per chunk of the world (`WORLD_CHUNK_M` in `chunks.ts`, 250 m).
-- Every feature carries its **evidence**: `mapped` (an OSM tag or object says it exists and where), `derived` (OSM says it exists; defaults fill the geometry), `inferred` (a rule guessed it: a street in the centre or a residential area). The evidence is computed at runtime, never stored in the JSON, so retuning the rules needs no data rebuild. `?debug=streetscape` tints by it, and `npm run data:report` sums it.
+- Every feature carries its **evidence**: `mapped` (an OSM tag or object says it exists and where), `derived` (OSM says it exists; defaults fill the geometry), `inferred` (a rule guessed it: a street in the centre or a residential area). The evidence is computed at runtime, never stored in the JSON, so retuning the rules needs no data rebuild. `?debug=streetscape` tints by it, and `pnpm run data:report` sums it.
 - A missing OSM tag means unknown, never "no". Explicit tags beat inference; overrides (by OSM way id, empty by default) beat both, but fixing OSM is the better fix.
 - Choices hash the OSM way id (`fnv1a` in `random.ts`), never data order or the game's `rnd()`.
 
@@ -56,7 +56,7 @@ data/vrigstad.json ──► streetscape-rules.ts ──► StreetSides per road
 - **Checks** keep every generated object out of carriageways, buildings, water, parking lots, crossing openings, other furniture and the game's places (safehouse doors, the kiosk's lucka), and off steep ground.
 - **Deterministic:** every choice hashes a stable id (the OSM way id and piece), never the game's `rnd()` or data order, so furniture shifts no other roll. Ids are stable too: an override names one.
 - **By the houses (#305):** `houses.ts` ties each house (a 40–400 m² building) to the street it fronts, the side it's on and its driveway when one is mapped; `homes.ts` places what the house has there, after the lamps, benches and bins. Each house gets a mailbox at the property line beside its front, past any sidewalk, and one or two wheelie bins against the wall that faces the street; a street cabinet stands in the verge after every few houses. In the outskirts, a few houses along a road share a mailbox stand. Mapped `man_made=street_cabinet` nodes come first, as `fu` code 4.
-- **Drawing:** one `InstancedMesh` per model body and per lamp glass in each 400 m cell, as the trees are, so the main and shadow passes cull whole cells; set once, at `groundAt`. The lamp glass is one shared material, and `lampEmitters()` gives each lamp's light position, both for the night (#99). No collision yet: cars and people pass through furniture. `?debug=furniture` tints by source, and `npm run data:report` sums it.
+- **Drawing:** one `InstancedMesh` per model body and per lamp glass in each 400 m cell, as the trees are, so the main and shadow passes cull whole cells; set once, at `groundAt`. The lamp glass is one shared material, and `lampEmitters()` gives each lamp's light position, both for the night (#99). No collision yet: cars and people pass through furniture. `?debug=furniture` tints by source, and `pnpm run data:report` sums it.
 
 ### Plots and driveways (#401)
 

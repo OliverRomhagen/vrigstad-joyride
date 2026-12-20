@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Runs the PRs' code (npm ci, the build), so it gets a read-only token and doesn't keep it in the checkout
+  # Runs the PRs' code (pnpm install, the build), so it gets a read-only token and doesn't keep it in the checkout
   build:
     # workflow_dispatch can run from any branch; only main's copy of this workflow decides what is merged
     if: github.ref == 'refs/heads/main'
@@ -82,14 +82,16 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           echo "merged=$merged" >> "$GITHUB_OUTPUT"
       - if: steps.merge.outputs.merged != '0'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
-          node-version: lts/*
-          # no npm cache: this run installs the labelled PRs' packages, and a cache saved from it would be main's,
-          # which the live site's deploy (pages.yml) restores
+          runtime: node@lts
+          # no store cache: this run installs the labelled PRs' packages, and a cache saved from it would be main's,
+          # which the live site's deploy (pages.yml) restores. The build step installs, so an install that fails is
+          # reported with a build that fails.
+          install: false
       - if: steps.merge.outputs.merged != '0'
         id: build
-        run: npm ci && npm run build
+        run: pnpm install --frozen-lockfile && pnpm build
       # Only conflicts leave a PR out: one that merges cleanly but doesn't build, alone or with the others, fails the run
       - if: failure() && steps.build.outcome == 'failure'
         run: |
@@ -103,7 +105,7 @@ jobs:
       - if: steps.merge.outputs.merged != '0'
         id: wiki
         continue-on-error: true
-        run: npm ci --prefix wiki && npm run build --prefix wiki
+        run: pnpm --filter ./wiki build
         env:
           BASE_PATH: /pr-preview/playtest
       - if: steps.wiki.outcome == 'success'

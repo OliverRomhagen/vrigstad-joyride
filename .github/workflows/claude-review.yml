@@ -373,9 +373,9 @@ jobs:
             if [ -n "${marked["$f"]:-}" ]; then
               reason="marked ${marked["$f"]} in .gitattributes"
               # A lockfile isn't all generated from its package.json: its resolved URLs and integrity hashes can change
-              # by themselves, and npm ci installs what they say. Changed without the package.json beside it in the
-              # commits reviewed now, it's to read by hand.
-              if [ "${f##*/}" = package-lock.json ] && ! grep -qzxF "${f%package-lock.json}package.json" "$RUNNER_TEMP/names-new"; then
+              # by themselves, and pnpm installs what they say. Changed without a package.json or pnpm-workspace.yaml in its
+              # folder or below it in the commits reviewed now, it's to read by hand.
+              if [ "${f##*/}" = pnpm-lock.yaml ] && ! grep -qzE "^${f%pnpm-lock.yaml}(.*/)?(package\.json|pnpm-workspace\.yaml)\$" "$RUNNER_TEMP/names-new"; then
                 reason="generated, but changed without package.json"
               fi
             elif [ -n "${binary["$f"]:-}" ]; then

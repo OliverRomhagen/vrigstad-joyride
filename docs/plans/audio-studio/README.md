@@ -2,10 +2,10 @@
 
 A working prototype of the sound studio ([#581](https://github.com/OliverRomhagen/vrigstad-joyride/issues/581)), the lab panel where a sound is built from modules, played, nudged and copied as code. Pick a starting board, press Play, turn the knobs and hear it change. Every sound is made live in Web Audio from a patch, with no recordings. It follows the audio plan ([audio.md](../audio.md), "The studio") and the panels plan ([panels.md](../panels.md)), and plays patches in the format of [#1092](https://github.com/OliverRomhagen/vrigstad-joyride/pull/1092), so a sound tuned here pastes into the game's code. It is a tool for finding the sounds and trying the rack, not the game's studio: that one is a Svelte panel behind `?lab=sound-studio`, and this page goes once it exists.
 
-It is a Svelte page, served by Vite from the repo's root, as the paintball pistol's drafts are (run `npm install` first):
+It is a Svelte page, served by Vite from the repo's root, as the paintball pistol's drafts are (run `pnpm install` first):
 
 ```sh
-npx vite --config docs/plans/audio-studio/vite.config.mjs   # then http://localhost:5198/docs/plans/audio-studio/
+pnpm exec vite --config docs/plans/audio-studio/vite.config.mjs   # then http://localhost:5198/docs/plans/audio-studio/
 ```
 
 Start with the volume low: a soft clip stops anything past full scale, but headphones are loud.

@@ -257,7 +257,7 @@ Without a checkout: a PR that has these drafts and a preview (a `feat` title or 
 workbench too, at `workbench/preview.html` under its preview link; the preview's comment links it. With one:
 
 ```sh
-npx vite --config docs/plans/npc-drafts/vite.config.mjs
+pnpm exec vite --config docs/plans/npc-drafts/vite.config.mjs
 ```
 
 Then open <http://localhost:5198/docs/plans/npc-drafts/preview.html>: a workbench, as the weapon drafts have

@@ -284,7 +284,7 @@ const connyBody = lab.on('conny') && !lab.on('powers'), lillebrorBody = lab.on('
 // ---------- renderer and stage: fog, lights, sky and camera (src/game/render/stage.ts) ----------
 let canvas = $('gl') as HTMLCanvasElement;
 const coarse = matchMedia('(pointer: coarse)').matches;
-// dev mode (#218): on with npm run dev, or with ?dev on any build (preview links too). § or ` then opens the dev console.
+// dev mode (#218): on with pnpm run dev, or with ?dev on any build (preview links too). § or ` then opens the dev console.
 // Read before the renderer is made, for ?dpr=
 const DEV = import.meta.env.DEV || new URLSearchParams(location.search).has('dev');
 // ?dev&dpr=2 forces the pixel ratio, past the limit that keeps a phone's frame cheap: a frame that fits the screen's
