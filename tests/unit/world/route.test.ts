@@ -127,7 +127,7 @@ describe('planRoute', () => {
     );
     const drive = buildRoadGraph([oneWay], RouteMode.DRIVE);
     expect(planRoute(drive, [0, 0], [0, 100])).not.toBeNull();
-    expect(planRoute(drive, [0, 100], [0, 0])).toEqual([[0, 100]]); // stays put: no way against the one-way
+    expect(planRoute(drive, [0, 100], [0, 0])).toBeNull(); // no way against the one-way, and no vertex nearer
     expect(planRoute(buildRoadGraph([oneWay], RouteMode.WALK), [0, 100], [0, 0])).not.toBeNull();
   });
 
@@ -141,7 +141,7 @@ describe('planRoute', () => {
     );
     const drive = buildRoadGraph([backward], RouteMode.DRIVE);
     expect(planRoute(drive, [0, 100], [0, 0])).not.toBeNull();
-    expect(planRoute(drive, [0, 0], [0, 100])).toEqual([[0, 0]]);
+    expect(planRoute(drive, [0, 0], [0, 100])).toBeNull();
   });
 
   it('starts along the road you are on, not at a vertex behind you', () => {
@@ -205,7 +205,7 @@ describe('planRoute on one-way pieces', () => {
 
   it('does not use a one-way piece against its direction from the middle of it', () => {
     const g = buildRoadGraph([oneWay], RouteMode.DRIVE);
-    expect(planRoute(g, [0, 200], [0, 100])).toEqual([[0, 1000]]); // on to the piece's end, not back
+    expect(planRoute(g, [0, 200], [0, 100])).toBeNull(); // the piece's end leads away from the spot, so no route
   });
 
   it('leaves a one-way piece only at the end it runs to', () => {
@@ -228,7 +228,7 @@ describe('planRoute on one-way pieces', () => {
       [100, 1000],
     ]);
     // the way back to the west road is against the one-way piece
-    expect(planRoute(g, [0, 500], [-100, 0])).toEqual([[0, 1000]]);
+    expect(planRoute(g, [0, 500], [-100, 0])).toBeNull();
   });
 
   it('keeps every way out of a junction where several pieces tie', () => {
