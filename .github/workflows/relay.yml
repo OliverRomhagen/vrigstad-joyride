@@ -2,7 +2,7 @@ name: Relay
 
 # Deploys the multiplayer relay (server/relay/, docs/multiplayer.md "Everyone with one link: the `relay` connector") to Cloudflare when main changes it.
 # PRs never deploy: one relay serves every build, and a PR from a fork must never get the token. A PR's relay code is
-# typechecked by `npm run check` and its rules unit-tested, like the game's.
+# typechecked by `pnpm run check` and its rules unit-tested, like the game's.
 #
 # The token and the account live in the relay-production environment, which only main may deploy to:
 # - secret CLOUDFLARE_API_TOKEN: a custom token with Account > Workers Scripts > Edit, on that one account only
@@ -18,7 +18,8 @@ on:
       - .github/workflows/relay.yml
       # wrangler's version, and the #game/ alias the relay imports the protocol through
       - package.json
-      - package-lock.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
   workflow_dispatch:
 
 permissions:
@@ -36,16 +37,17 @@ jobs:
     environment: relay-production
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      # pnpm and Node in one step; it runs `pnpm install --frozen-lockfile`. No install scripts: a dependency's could
+      # change wrangler before the next step runs it with the token, and pnpm runs none that pnpm-workspace.yaml's
+      # allowBuilds doesn't allow. wrangler deploy needs none (its esbuild binary is an optional dependency, not a download)
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
-          node-version: lts/*
-          cache: npm
-      # no install scripts: a dependency's could change wrangler before the next step runs it with the token. wrangler
-      # deploy needs none (its esbuild binary is an optional dependency, not a download)
-      - run: npm ci --ignore-scripts
+          runtime: node@lts
+          cache: true
+          require-lockfile: true
       # wrangler comes from the lockfile, so no third-party action sees the token. The site the relay serves comes from
       # the repo's CNAME, the one place the domain is written
-      - run: npx wrangler deploy -c server/relay/wrangler.jsonc --var "SITE_ORIGIN:https://$(cat CNAME)"
+      - run: pnpm exec wrangler deploy -c server/relay/wrangler.jsonc --var "SITE_ORIGIN:https://$(cat CNAME)"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}

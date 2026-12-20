@@ -515,7 +515,7 @@ passes each player's messages on to the rest of the room and reads none of them;
   trip. Remote players are drawn 120 ms in the past and coast through a short stall; when the socket backs up, the
   connector skips snapshots, as the WebRTC one does.
 - **Its address** is `RELAY_URL` in `src/game/net/relay-transport.ts`; `&relay=ws://localhost:8788` uses another,
-  such as `npx wrangler dev -c server/relay/wrangler.jsonc --port 8788` on this computer, which needs no account.
+  such as `pnpm exec wrangler dev -c server/relay/wrangler.jsonc --port 8788` on this computer, which needs no account.
   `.github/workflows/relay.yml` deploys it from `main`; it says which secret and variable it needs.
 
 The project's `.mcp.json` lists Cloudflare's MCP server (`https://mcp.cloudflare.com/mcp`), for an agent looking up

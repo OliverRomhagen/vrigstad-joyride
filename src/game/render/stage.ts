@@ -90,8 +90,8 @@ export function gameLights(shadowHalfM: number) {
   return { hemi, sun };
 }
 
-/** The scene with its fog, lights and sky dome, and the camera; `search` is the page's query string, for the clouds, and `night` whether the sky draws the stars and the moon (?lab=real-time). The time of day (render/daylight.ts) drives the lights, the sky and the fog. */
-export function buildStage(coarse: boolean, search: string, night = false) {
+/** The scene with its fog, lights and sky dome, and the camera; `search` is the page's query string, for the clouds. The sky draws the night's stars and moon (#1677). The time of day (render/daylight.ts) drives the lights, the sky and the fog. */
+export function buildStage(coarse: boolean, search: string) {
   const scene = new THREE.Scene();
   scene.background = srgb(HORIZON);
   scene.fog = new THREE.FogExp2(HORIZON, FOG_PER_M);
@@ -104,7 +104,7 @@ export function buildStage(coarse: boolean, search: string, night = false) {
     sunColour: 0xfff1d0,
     sunDir: SUN_DIR,
     clouds: parseCloudConfig(new URLSearchParams(search), coarse),
-    night,
+    night: true,
   });
   const dome = skyDome.mesh;
   scene.add(dome);
