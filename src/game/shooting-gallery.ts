@@ -1,4 +1,4 @@
-// A round at the shooting range (#545, ?lab=pickadoll): the `gallery` command, which E at the firing line runs too,
+// A round at the shooting range (#545): the `gallery` command, which E at the firing line runs too,
 // the round's plate under the stars, the count and the end in the toast, a "+N" over a board you hit, where on the board
 // it met and from how far, and the boards lit gold. The rules are in ./sim/shooting-gallery.ts; the range is drawn in ./render/shooting-range.ts. Page code: it
 // writes the HUD.
@@ -34,7 +34,7 @@ import { RANGE_STING, type RangeSting } from './sim/sounds/music';
 import type { GameState } from './state';
 
 /** Why `gallery` didn't start a round. */
-export const GALLERY_REFUSAL = {
+const GALLERY_REFUSAL = {
   IN_CAR: 'in-car',
   WANTED: 'wanted',
   RUNNING: 'round-running',
@@ -85,7 +85,7 @@ export interface ShootingGalleryDeps {
   toast(msg: string, secs?: number, cls?: string): void;
   /** the range's boards, once Rapier has built them; null until then */
   range(): GalleryRange | null;
-  /** the weapons lab: a round lends you the pickadoll, and gives back what you held when it ends */
+  /** the weapons: a round lends you the pickadoll, and gives back what you held when it ends */
   weapons: { lend(): void; giveBack(): void };
   records: Pick<RecordsStore, 'offer' | 'best'>;
   rnd: Rnd; // the end lines' own stream
