@@ -9,6 +9,7 @@ import {
   fellsTarget,
   LANE_M,
   MOOSE,
+  MOOSE_RINGS,
   MOVERS,
   MOVING_TARGETS,
   MoverKind,
@@ -18,8 +19,11 @@ import {
   PAVILION,
   RANGE_X,
   RANGE_Z,
+  RING_SHARES,
   rangeBlocks,
   rangeTargets,
+  ringsOf,
+  SLIDER_BOARD_M,
   SLIDER_HEIGHT_M,
   TARGET,
   TARGET_DISTANCES_M,
@@ -78,6 +82,7 @@ describe('the shooting range', () => {
 
   it('leaves every board in sight of every lane’s spot on the firing line, past the boards in front of it', () => {
     const targets = rangeTargets();
+    let nearestM = Infinity;
     for (const from of targets) // standing in a lane, on the firing line
       for (const far of targets)
         for (const near of targets) {
@@ -85,7 +90,9 @@ describe('the shooting range', () => {
           // where the line from the shooter to the far board crosses the near board's distance, beside the near board
           const x = from.x + ((far.x - from.x) * near.distanceM) / far.distanceM;
           expect(Math.abs(x - near.x)).toBeGreaterThan(TARGET.boardM);
+          nearestM = Math.min(nearestM, Math.abs(x - near.x));
         }
+    expect(nearestM).toBeCloseTo(1.14, 2); // as TARGET_DISTANCES_M says
   });
 
   it('builds each target as a thin post with the board at its top, standing on the ground', () => {
@@ -107,7 +114,7 @@ describe('the shooting range', () => {
   it('stands a knocked target up again after the reset time, with the player beside it', () => {
     t.set('physics.target-reset-time', 2);
     const w = rangeWorld(),
-      i = 1, // the 10 m target
+      i = 6, // the 10 m target
       { x, z } = rangeTargets()[i],
       p = pose();
     w.follow([], { x, z: z - 5 }, { x, z: z - 5 }, null); // in front of it
@@ -125,7 +132,7 @@ describe('the shooting range', () => {
   it('keeps a knocked target down while the player stands on its stand, and stands it up once they leave', () => {
     t.set('physics.target-reset-time', 1);
     const w = rangeWorld(),
-      i = 1,
+      i = 6, // the 10 m target
       { x, z } = rangeTargets()[i];
     w.follow([], { x, z }, { x, z }, null); // right where it stands
     w.knockProp(i, x, ground + TARGET.heightM - 0.3, z, 0, 0, 20);
@@ -163,10 +170,10 @@ describe('the shooting range', () => {
       }
       throw new Error('still flying');
     };
-    const ten = rangeTargets()[1];
+    const ten = rangeTargets()[6];
     const atTarget = fire(ten.x, 0.02); // a little up: the board is above the muzzle
     expect(atTarget.kind).toBe('prop');
-    expect(atTarget.target).toBe(1);
+    expect(atTarget.target).toBe(6);
     // between two lanes, high enough to clear the ground, low enough for the bank
     const pastAll = fire(RANGE_X + 1.5, 0.07); // it drops about 7 m over the 100 m
     expect(pastAll.kind).toBe('wall');
@@ -176,6 +183,28 @@ describe('the shooting range', () => {
     expect(shed.kind).toBe('wall');
     expect(shed.z).toBeCloseTo(PAVILION.z - PAVILION.depthM / 2 - PAVILION.wallM / 2, 1);
     w.dispose();
+  });
+});
+
+describe('the rings', () => {
+  it('sit at the middle of each board, or on the moose’s shoulder, scaled to their board', () => {
+    const standing = TARGET_DISTANCES_M.length;
+    // a standing board: 2.1 m tall about its middle, its 1 m board at the top
+    expect(ringsOf(0)).toEqual({ xM: 0, yM: TARGET.heightM / 2 - TARGET.boardM / 2, sizeM: TARGET.boardM });
+    expect(ringsOf(0).yM).toBeCloseTo(0.55, 6);
+    expect(ringsOf(standing - 1)).toEqual(ringsOf(0));
+    expect(ringsOf(standing)).toBe(MOOSE_RINGS);
+    expect(MOOSE_RINGS.xM).toBeCloseTo(0.45, 6); // towards its head
+    expect(MOOSE_RINGS.yM).toBeCloseTo(1.3 - MOOSE.heightM / 2, 6); // on the body's middle line
+    const slider = ringsOf(standing + 1);
+    expect(slider).toEqual({ xM: 0, yM: SLIDER_HEIGHT_M / 2 - SLIDER_BOARD_M / 2, sizeM: SLIDER_BOARD_M });
+    expect(MOVING_TARGETS[1].kind).toBe(MoverKind.SLIDER);
+    expect(ringsOf(standing + 2)).toEqual(slider);
+  });
+
+  it('fit inside their board, each inside the one before', () => {
+    for (let n = 1; n < RING_SHARES.length; n++) expect(RING_SHARES[n]).toBeLessThan(RING_SHARES[n - 1]);
+    expect(RING_SHARES[0]).toBeLessThan(1);
   });
 });
 
@@ -263,6 +292,10 @@ describe('the moving targets', () => {
     expect(MUZZLE_M).toBeGreaterThan(TARGET.heightM - TARGET.boardM);
   });
 
+  it('stands each slider’s board on a post above the ground', () => {
+    expect(SLIDER_BOARD_M).toBeLessThan(SLIDER_HEIGHT_M);
+  });
+
   it('runs every mover clear of the standing targets, with the bank behind it from the lanes in front of it', () => {
     const targets = rangeTargets();
     for (const m of MOVING_TARGETS) {
@@ -322,5 +355,5 @@ const LANE_HALF_M = 2;
 function reach(m: (typeof MOVING_TARGETS)[number]) {
   return m.kind === MoverKind.MOOSE
     ? [m.fromM - MOOSE.frontM, m.toM + MOOSE.frontM]
-    : [m.fromM - TARGET.boardM / 2, m.toM + TARGET.boardM / 2];
+    : [m.fromM - SLIDER_BOARD_M / 2, m.toM + SLIDER_BOARD_M / 2];
 }
