@@ -25,6 +25,8 @@ pnpm run data:report                   # what the streetscape and street furnitu
 tools/fetch.sh                         # re-download OSM + elevation (rarely needed; hits public APIs)
 ```
 
+If `pnpm` fails with `Cannot find module …/corepack/v1/pnpm/<version>/bin/pnpm.cjs`, it is an old corepack link, which can't start pnpm 12 and makes `npm i -g pnpm` fail with `EEXIST`: delete the `pnpm` and `pnpx` links beside `node` (`ls -l "$(dirname "$(which node)")"` shows them pointing into `corepack/dist`), then run `npm i -g pnpm` again.
+
 In dev the game is at the server's root (`http://localhost:5173/?vehicle=impala1970`), not at `/play/`, the built site's path: under the dev server `/play/` still loads the page, but its car models come back as the page itself, so every car shows its drawn stand-in body. Give links to a dev server at its root, and to a build (`pnpm run preview`, a PR preview) at `/play/`.
 
 Videos and the teaser's gif never go into the repo (`.gitignore` has `media/*.mp4` and `media/*.gif`): the teaser and its gif are served from a Cloudflare R2 bucket by the Worker in `server/media/`, whose `wrangler.jsonc` has the commands to upload a new render and to deploy the Worker, by hand, with access to the maintainers' Cloudflare account.
