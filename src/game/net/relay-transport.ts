@@ -53,6 +53,8 @@ export class RelayRoom implements Transport {
   private tellLost: ((why: string) => void) | null = null;
   // this side closed it: the session left, or the page is going
   private leaving = false;
+  // the session left on purpose (close), which Back after it doesn't report; the page going away isn't that
+  private sessionLeft = false;
 
   private constructor(
     readonly me: string,
@@ -74,10 +76,10 @@ export class RelayRoom implements Transport {
     ws.onclose = e => this.closed(e);
     // a page the browser keeps to come back to with Back leaves too, as an open socket would keep it in the room
     // unseen; back, it is alone, and says so as a lost connection would
-    addEventListener('pagehide', () => this.close());
+    addEventListener('pagehide', () => this.leave());
     addEventListener('pageshow', e => {
       // leaving on purpose (close) isn't a loss, so Back after it says nothing
-      if (e.persisted && !this.lostWhy && !this.leaving) this.lost('You left the room when you left the page.');
+      if (e.persisted && !this.lostWhy && !this.sessionLeft) this.lost('You left the room when you left the page.');
     });
   }
 
@@ -127,6 +129,12 @@ export class RelayRoom implements Transport {
 
   /** leaves the room; the relay tells the others at once */
   close() {
+    this.sessionLeft = true;
+    this.leave();
+  }
+
+  // closes the socket from this side, so its close isn't taken for a lost connection
+  private leave() {
     this.leaving = true;
     this.ws.close();
   }

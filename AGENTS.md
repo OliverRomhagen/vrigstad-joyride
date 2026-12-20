@@ -137,7 +137,8 @@ The game is a static site; what runs on a server runs on Cloudflare, in `server/
 - **An address in the URL that points the game at another server** (`&relay=`) counts only for this computer or the
   home network, and only such an address travels in a link a player shares: a crafted link naming a server outside
   would hand it every player who follows the link, and their IP addresses.
-- **The server logs and keeps nothing about players** unless a PR says why and the panel tells them.
+- **The server logs and keeps nothing about players** unless a PR says why and the panel tells them. The relay keeps
+  only an address for a minute, for its per-address connection limit, and its notice says so.
 
 ### Lab experiments
 
