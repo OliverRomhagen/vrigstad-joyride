@@ -33,7 +33,8 @@ const loader = new GLTFLoader()
   .register(() => ({ name: 'no-textures', loadTexture: () => Promise.resolve(new THREE.Texture()) }));
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
-async function measureKit(glb: Buffer, deckZ: number): Promise<Omit<VehicleKit, 'exhaust'>> {
+/** The model's meshes, wheels left out, in the car's frame. */
+async function loadSolid(glb: Buffer): Promise<THREE.Mesh[]> {
   const { scene } = await loader.parseAsync(new Uint8Array(glb).buffer, '');
   scene.updateMatrixWorld(true);
   const solid: THREE.Mesh[] = [];
@@ -42,6 +43,11 @@ async function measureKit(glb: Buffer, deckZ: number): Promise<Omit<VehicleKit, 
     for (let up: THREE.Object3D | null = node; up; up = up.parent) if (up.name.startsWith('wheel_')) return;
     solid.push(node);
   });
+  return solid;
+}
+
+async function measureKit(glb: Buffer, deckZ: number): Promise<Omit<VehicleKit, 'exhaust'>> {
+  const solid = await loadSolid(glb);
   const ray = new THREE.Raycaster(),
     from = new THREE.Vector3(),
     down = new THREE.Vector3(0, -1, 0);
@@ -93,14 +99,7 @@ const EXHAUST_OFFSET_X_M = 0.55, // a tailpipe's rear face is read this far from
 
 /** The exhaust anchors of a model: where its tailpipe leaves the back, and the body's side and underside where side pipes run. */
 async function measureExhaust(glb: Buffer, y: number): Promise<VehicleKit['exhaust']> {
-  const { scene } = await loader.parseAsync(new Uint8Array(glb).buffer, '');
-  scene.updateMatrixWorld(true);
-  const solid: THREE.Mesh[] = [];
-  scene.traverse(node => {
-    if (!(node instanceof THREE.Mesh)) return;
-    for (let up: THREE.Object3D | null = node; up; up = up.parent) if (up.name.startsWith('wheel_')) return;
-    solid.push(node);
-  });
+  const solid = await loadSolid(glb);
   const ray = new THREE.Raycaster(),
     from = new THREE.Vector3(),
     hit = (x: number, y0: number, z: number, dir: THREE.Vector3) => {
