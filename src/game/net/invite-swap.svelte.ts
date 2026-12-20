@@ -63,6 +63,7 @@ export class InviteSwap {
     });
 
   join = () => {
+    if (this.busy) return; // its button stays focusable while a step runs (aria-disabled), so a press can come
     this.step = SwapStep.JOINING;
     this.waiting = false;
     this.say('');
@@ -83,6 +84,7 @@ export class InviteSwap {
     });
 
   startOver = () => {
+    if (this.busy) return;
     this.invites.cancel();
     this.reset();
     this.say('');
@@ -129,8 +131,9 @@ export class InviteSwap {
     this.code = this.pasted = '';
   }
 
-  // runs one step, with its buttons off meanwhile; what goes wrong is said in the panel
+  // runs one step, with its buttons off meanwhile (a press while busy does nothing); what goes wrong is said in the panel
   private async run(work: () => Promise<void>) {
+    if (this.busy) return;
     this.busy = true;
     try {
       await work();

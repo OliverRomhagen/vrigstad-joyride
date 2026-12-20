@@ -72,7 +72,12 @@ export class Hud {
   toast(msg: string, secs?: number, cls?: string) {
     const t = this.g.$('toast');
     t.textContent = msg;
-    this.g.$('toast-said').textContent = msg;
+    // for screen readers: emptied, then written a frame later, so the same line twice in a row is read out twice
+    const said = this.g.$('toast-said');
+    said.textContent = '';
+    requestAnimationFrame(() => {
+      if (this.toastT > 0) said.textContent = msg;
+    });
     t.className = 'plate';
     if (cls) {
       void t.offsetWidth;

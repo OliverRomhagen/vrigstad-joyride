@@ -14,7 +14,7 @@ const { friends }: { friends: Friends } = $props();
 
 let codeBox: HTMLTextAreaElement | undefined = $state();
 let linkBox: HTMLInputElement | undefined = $state();
-let phaseLine: HTMLElement | undefined = $state();
+let roomHeading: HTMLElement | undefined = $state();
 let inviting: HTMLElement | undefined = $state();
 
 // typed here, so the static analysis sees what the markup reads of them
@@ -32,18 +32,19 @@ const phaseText = $derived(
 );
 
 // Once multiplayer stops, the invite steps go: focus on one of their buttons or boxes would fall to the page, so it
-// moves to the line that says it stopped. Before the update, while the focus is still inside them
+// moves to the Room heading, above the line that says it stopped (that line is a status, read out once already).
+// Before the update, while the focus is still inside them
 $effect.pre(() => {
   if (friends.phase !== NetPhase.STOPPED) return;
   untrack(() => {
-    if (inviting?.contains(document.activeElement)) tick().then(() => phaseLine?.focus());
+    if (inviting?.contains(document.activeElement)) tick().then(() => roomHeading?.focus());
   });
 });
 
 // A step of the code swap replaces the buttons of the one before ("Invite a friend", "Start over"), so the focus on the
 // one pressed would fall to the page, and a keyboard's next Tab would start at the top of the menu: it moves to the new
 // step's first control instead. Checked before the update, while the focus is still where it was; a pressed button
-// that went busy (disabled) has already dropped it to the page, which counts too, while the tab is shown
+// that went busy keeps it (aria-disabled, not disabled); one dropped to the page counts too, while the tab is shown
 $effect.pre(() => {
   if (!swap) return;
   void [swap.idle, swap.sending, swap.pasting];
@@ -52,8 +53,8 @@ $effect.pre(() => {
       wasHere = inviting?.contains(at) || (at === document.body && inviting?.checkVisibility());
     if (!wasHere) return;
     tick().then(() => {
-      if (friends.phase === NetPhase.STOPPED) return; // the effect above has put it on the line that says so
-      inviting?.querySelector<HTMLElement>('button:not(:disabled), textarea, input')?.focus();
+      if (friends.phase === NetPhase.STOPPED) return; // the effect above has put it on the Room heading
+      inviting?.querySelector<HTMLElement>('button:not([aria-disabled="true"]), textarea, input')?.focus();
     });
   });
 });
@@ -70,14 +71,8 @@ function copyLink() {
 </script>
 
 <section aria-labelledby="friends-room">
-  <h3 id="friends-room">Room</h3>
-  <p
-    id="friends-phase"
-    role="status"
-    tabindex="-1"
-    class={{ error: friends.phase === NetPhase.STOPPED, playing: ready }}
-    bind:this={phaseLine}
-  >
+  <h3 id="friends-room" tabindex="-1" bind:this={roomHeading}>Room</h3>
+  <p id="friends-phase" role="status" class={{ error: friends.phase === NetPhase.STOPPED, playing: ready }}>
     {phaseText}
   </p>
 </section>
@@ -102,22 +97,15 @@ function copyLink() {
       <h3 id="friends-invite">Invite</h3>
       {#if swap.idle}
         <div class="row">
-          <button type="button" disabled={swap.busy} onclick={swap.invite}>Invite a friend</button>
-          <button type="button" disabled={swap.busy} onclick={swap.join}>I have an invite</button>
+          <button type="button" aria-disabled={swap.busy} onclick={swap.invite}>Invite a friend</button>
+          <button type="button" aria-disabled={swap.busy} onclick={swap.join}>I have an invite</button>
         </div>
       {/if}
       {#if swap.sending}
-        <p>
+        <label for="mp-out">
           {swap.inviting ? '1. Send this invite code to your friend:' : '2. Send this reply code back to your friend:'}
-        </p>
-        <textarea
-          id="mp-out"
-          aria-label="Code to send"
-          rows="3"
-          readonly
-          value={swap.code}
-          bind:this={codeBox}
-        ></textarea>
+        </label>
+        <textarea id="mp-out" rows="3" readonly value={swap.code} bind:this={codeBox}></textarea>
         <div class="row">
           {#if swap.canShare}
             <button type="button" onclick={swap.share}><Share2 size="1em" aria-hidden="true" />Share</button>
@@ -126,27 +114,21 @@ function copyLink() {
         </div>
       {/if}
       {#if swap.pasting}
-        <p>
+        <label for="mp-in">
           {swap.inviting ? '2. Paste the reply code they send back:' : '1. Paste the invite code from your friend:'}
-        </p>
-        <textarea
-          id="mp-in"
-          aria-label="Code from your friend"
-          rows="3"
-          spellcheck="false"
-          bind:value={swap.pasted}
-        ></textarea>
+        </label>
+        <textarea id="mp-in" rows="3" spellcheck="false" bind:value={swap.pasted}></textarea>
       {/if}
       <!-- under the boxes and above the buttons, where it shows without scrolling: Connecting…, or what went wrong -->
       <p id="mp-status" role="status" class={{ error: swap.isError }}>{swap.status}</p>
       {#if !swap.idle}
         <div class="row">
           {#if swap.pasting}
-            <button type="button" id="mp-go" disabled={swap.busy} onclick={swap.submit}>
+            <button type="button" id="mp-go" aria-disabled={swap.busy} onclick={swap.submit}>
               {swap.inviting ? 'Connect' : 'Make the reply code'}
             </button>
           {/if}
-          <button type="button" disabled={swap.busy} onclick={swap.startOver}>Start over</button>
+          <button type="button" aria-disabled={swap.busy} onclick={swap.startOver}>Start over</button>
         </div>
       {/if}
       {#if swap.idle}
@@ -172,7 +154,9 @@ h3 {
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
-p {
+p,
+label {
+  display: block;
   margin: 10px 0 6px;
   font-size: 13px;
   text-wrap: pretty;
@@ -206,7 +190,7 @@ button {
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-button:disabled {
+button[aria-disabled="true"] {
   opacity: 0.5;
   cursor: default;
 }
@@ -227,7 +211,7 @@ input {
     monospace;
   color: var(--ink);
   background: rgba(244, 241, 230, 0.05);
-  border: 1px solid rgba(244, 241, 230, 0.16);
+  border: 1px solid rgba(244, 241, 230, 0.4);
   border-radius: 8px;
   padding: 8px 10px;
   word-break: break-all;
@@ -242,7 +226,7 @@ textarea {
   height: auto;
   padding: 0 2px;
   border: 8px solid transparent;
-  outline: 1px solid rgba(244, 241, 230, 0.16);
+  outline: 1px solid rgba(244, 241, 230, 0.4);
   outline-offset: -1px;
 }
 textarea:focus-visible,
@@ -250,7 +234,7 @@ input:focus-visible {
   outline: 2px solid var(--gold);
   outline-offset: 1px;
 }
-#friends-phase:focus {
+#friends-room:focus {
   outline: none; /* focused only when multiplayer stops under a button, to keep the place; nothing to press */
 }
 .error {
@@ -272,12 +256,12 @@ input:focus-visible {
       scale 0.15s ease-out,
       background-color 0.15s ease-out;
   }
-  button:active:not(:disabled) {
+  button:active:not([aria-disabled="true"]) {
     scale: 0.97;
   }
 }
 @media (hover: hover) {
-  button:hover:not(:disabled) {
+  button:hover:not([aria-disabled="true"]) {
     background: rgba(242, 194, 48, 0.12);
   }
 }
