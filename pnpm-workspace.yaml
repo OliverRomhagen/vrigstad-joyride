@@ -11,6 +11,7 @@ minimumReleaseAge: 4320
 # `<name>: true`). None needs one today: Biome, Fallow, Rolldown and TypeScript ship their binaries as optional platform
 # packages, fsevents ships its binary built, and Playwright's browsers are installed by `pnpm exec playwright install`.
 allowBuilds:
-  # wrangler's (the relay, #1297): both ship their binaries as optional platform packages, so their scripts only check them.
+  # wrangler's (the relay, #1297): both ship their binaries as optional platform packages, so their scripts only check them, or
+  # download them when that package is missing.
   esbuild: false
   workerd: false
