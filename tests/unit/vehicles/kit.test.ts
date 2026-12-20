@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { kitOf, VEHICLES } from '#game/render/vehicle-registry';
-import { measureModel } from '../../../tools/vehicle-kit';
+import { EXHAUST_SEAT_Y, measureModel } from '../../../tools/vehicle-kit';
 
 const TOLERANCE_M = 0.02;
 const WITH_KIT = VEHICLES.filter(v => kitOf(v));
@@ -11,12 +11,17 @@ test('the bolt-on models are the civilian cars with a boot or a roof, and no tra
 
 test.each(WITH_KIT)('$id: its kit anchors are where the model is (#456)', async spec => {
   const kit = kitOf(spec)!;
-  const measured = await measureModel(spec.url, kit.deck.z);
+  const measured = await measureModel(spec.url, kit.deck.z, kit.exhaust.y);
   for (const group of ['roof', 'deck'] as const)
     for (const [key, value] of Object.entries(kit[group]))
       expect(Math.abs(value - (measured[group] as Record<string, number>)[key]!), `${group}.${key}`).toBeLessThan(
         key === 'pitchRad' ? 0.05 : TOLERANCE_M,
       );
+  for (const [key, value] of Object.entries(kit.exhaust))
+    expect(Math.abs(value - (measured.exhaust as Record<string, number>)[key]!), `exhaust.${key}`).toBeLessThan(
+      TOLERANCE_M,
+    );
+  expect(EXHAUST_SEAT_Y[spec.id]).toBe(kit.exhaust.y);
   // sane for a car: the roof above the deck, ahead of it, and inside the car
   expect(kit.roof.y).toBeGreaterThan(kit.deck.y - 0.05);
   expect(kit.roof.zFront).toBeLessThan(kit.roof.zBack);
