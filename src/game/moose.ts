@@ -7,7 +7,7 @@ import { wrap } from '#world/math';
 import { makeRnd } from '#world/random';
 import type { NearestRoad } from '#world/roads';
 import type { BoxPart } from './box-part';
-import type { CarBody } from './sim/car-body';
+import { bodyRadius, type CarBody, nearestOnSpine } from './sim/car-body';
 
 type Point = { x: number; z: number };
 
@@ -15,6 +15,7 @@ type Point = { x: number; z: number };
 export const MooseState = {
   GRAZE: 'graze', // standing still, head down, between walks
   WALK: 'walk', // ambling to a new spot
+  FLEE: 'flee', // bolting from a car that hit it
 } as const;
 export type MooseState = (typeof MooseState)[keyof typeof MooseState];
 
@@ -58,12 +59,15 @@ const SPAWN_NEAR_SHARE = 0.5; // candidates are tried from this share of MOOSE_N
 const SPAWN_TICK_S = 0.5,
   SPAWN_PER_TICK = 2,
   SPAWN_TRIES = 10; // spawn check interval (s), how many it tries each check, and candidates per try
-const MOOSE_R_M = 0.8; // half as wide as a moose collides (m)
+export const MOOSE_R_M = 0.8; // half as wide as a moose collides (m)
 export const WALK_MS = 1.2; // ambling (m/s)
+export const FLEE_MS = 7; // bolting from a car (m/s)
 const GRAZE_S = 4,
   GRAZE_SPREAD_S = 6, // grazing lasts this long and up to this much more (s)
   WALK_S = 3,
   WALK_SPREAD_S = 4; // walking lasts this long and up to this much more (s)
+export const FLEE_S = 4; // how long a hit moose bolts for (s)
+export const HIT_COOL_S = 1.5; // how long one moose waits before it can be hit again (s)
 export const SHORE_BAND_M = 18; // how near water counts as lakeside (m)
 const SHORE_PROBES = 8,
   SHORE_STEP_M = 3; // directions probed for water, and the step along each (m)
@@ -77,7 +81,8 @@ const MOOSE_SIZE_MIN = 0.9,
   MOOSE_SIZE_SPREAD = 0.25; // each moose is 0.9–1.15 times its parts' size, rolled on spawn
 
 const _near: NearestRoad = { d: 1e9, ri: -1 },
-  _probe = { x: 0, z: 0 };
+  _probe = { x: 0, z: 0 },
+  _onCar = { x: 0, z: 0 };
 
 /** The moose around the player: streams them in and out, and ambles them about. */
 export class MooseHerd {
@@ -107,6 +112,7 @@ export class MooseHerd {
   }
 
   private updateMoose(m: Moose, dt: number) {
+    m.hitCool = Math.max(0, m.hitCool - dt);
     m.t -= dt;
     if (m.state === MooseState.GRAZE) {
       m.speed = 0;
@@ -115,15 +121,39 @@ export class MooseHerd {
         m.t = WALK_S + this.rnd() * WALK_SPREAD_S;
         m.want = this.rnd() * Math.PI * 2;
       }
-      return;
-    }
-    if (m.t <= 0) {
+    } else if (m.t <= 0) {
       m.state = MooseState.GRAZE;
       m.t = GRAZE_S + this.rnd() * GRAZE_SPREAD_S;
       m.speed = 0;
-      return;
+    } else this.walk(m, m.state === MooseState.FLEE ? FLEE_MS : WALK_MS, dt);
+    this.hitCars(m);
+  }
+
+  // a car's body overlapping the moose: pushed clear, and once per cooldown it bolts away from the car and is reported
+  private hitCars(m: Moose) {
+    const { g } = this;
+    for (const c of g.cars) {
+      if (Math.abs(m.x - c.x) > c.T.lengthM || Math.abs(m.z - c.z) > c.T.lengthM) continue;
+      nearestOnSpine(c, m.x, m.z, _onCar);
+      const ex = m.x - _onCar.x,
+        ez = m.z - _onCar.z,
+        d = Math.hypot(ex, ez),
+        apart = bodyRadius(c) + MOOSE_R_M;
+      if (d >= apart) continue;
+      // the contact normal, away from the car; straight behind it if the moose is at the very middle
+      const nx = d > 0.01 ? ex / d : -Math.sin(c.h),
+        nz = d > 0.01 ? ez / d : Math.cos(c.h),
+        clear = d > 0.01 ? apart - d : apart;
+      m.x += nx * clear;
+      m.z += nz * clear;
+      if (m.hitCool > 0) continue;
+      m.hitCool = HIT_COOL_S;
+      m.want = m.h = Math.atan2(nx, -nz); // bolts away from the car
+      m.state = MooseState.FLEE;
+      m.t = FLEE_S;
+      g.hit(m, c);
+      break;
     }
-    this.walk(m, WALK_MS, dt);
   }
 
   // a step at `speed` towards where it wants to go, keeping off water, solids and the carriageway

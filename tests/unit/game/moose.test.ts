@@ -2,9 +2,13 @@
 // at z = 0, and an optional solid region; the player at the origin, on foot, with no cars. Mirrors cat-colony.ts.
 import { describe, expect, it } from 'vitest';
 import {
+  FLEE_MS,
+  FLEE_S,
+  HIT_COOL_S,
   MOOSE_FAR,
   MOOSE_MAX,
   MOOSE_MAX_COARSE,
+  MOOSE_R_M,
   type Moose,
   type MooseDeps,
   MooseHerd,
@@ -15,7 +19,7 @@ import {
   SHORE_BAND_M,
   WALK_MS,
 } from '#game/moose';
-import type { CarBody } from '#game/sim/car-body';
+import { bodyRadius, type CarBody, nearestOnSpine } from '#game/sim/car-body';
 
 const STEP_S = 1 / 30;
 const LAKE_Z = 30; // water north of this line (m)
@@ -91,6 +95,11 @@ function mooseAt(x: number, z: number, over: Partial<Moose> = {}): Moose {
     size: 1,
     ...over,
   };
+}
+
+/** A car body as long as it is wide, so its spine is a point and overlap is plain distance. */
+function carAt(x: number, z: number, over: Partial<CarBody> = {}): CarBody {
+  return { x, z, h: 0, T: { lengthM: 1.8, widthM: 1.8 }, ...over };
 }
 
 // habitat as the herd's rule defines it: dry and near water (lakeside) or off the carriageway but near a road (roadside)
@@ -194,6 +203,97 @@ describe('moose herd', () => {
   });
 });
 
+describe('moose hit and flee', () => {
+  it('hits once when a car overlaps a moose and sends it fleeing away from the car', () => {
+    const w = openWorld(),
+      T = { x: 0, z: 0 },
+      m = mooseAt(0, 0),
+      car = carAt(-1, 0);
+    w.herd.moose.push(m);
+    w.drive.cars.push(car);
+    w.herd.update(T, STEP_S);
+    expect(w.hits).toHaveLength(1);
+    expect(w.hits[0]).toEqual({ m, car });
+    expect(m.state).toBe(MooseState.FLEE);
+    expect(m.t).toBeGreaterThan(0);
+    expect(m.hitCool).toBeGreaterThan(0);
+    // away from the car: forward (sin h, -cos h) points along +x
+    expect(Math.sin(m.h)).toBeGreaterThan(0.9);
+    expect(Math.abs(Math.cos(m.h))).toBeLessThan(0.1);
+    // pushed clear of the car's body
+    nearestOnSpine(car, m.x, m.z, _on);
+    expect(Math.hypot(m.x - _on.x, m.z - _on.z)).toBeGreaterThanOrEqual(bodyRadius(car) + MOOSE_R_M - 1e-6);
+  });
+
+  it('calls hit only once per contact, and again only after HIT_COOL_S and renewed contact', () => {
+    const w = openWorld(),
+      T = { x: 0, z: 0 },
+      m = mooseAt(0, 0),
+      car = carAt(-1, 0);
+    w.herd.moose.push(m);
+    w.drive.cars.push(car);
+    w.herd.update(T, STEP_S);
+    expect(w.hits).toHaveLength(1);
+    // the car is moved away: no more hits while it stays clear
+    car.x = 500;
+    car.z = 500;
+    w.run(T, HIT_COOL_S - 0.1);
+    expect(w.hits).toHaveLength(1);
+    // overlap again before the cooldown ends: still no hit
+    car.x = m.x - 1;
+    car.z = m.z;
+    w.herd.update(T, STEP_S);
+    expect(w.hits).toHaveLength(1);
+    // wait out the rest of the cooldown, then overlap again: a second hit
+    car.x = 500;
+    car.z = 500;
+    w.run(T, 0.3);
+    car.x = m.x - 1;
+    car.z = m.z;
+    w.herd.update(T, STEP_S);
+    expect(w.hits).toHaveLength(2);
+  });
+
+  it('does not hit a car that is near but not overlapping, nor the player on foot', () => {
+    const w = openWorld(),
+      T = { x: 0, z: 0 },
+      m = mooseAt(0, 0),
+      // long enough that the bounding check passes; its body edge is still 0.5 m clear of the moose
+      car = carAt(2.2, 0, { T: { lengthM: 4.4, widthM: 1.8 } });
+    w.herd.moose.push(m);
+    w.drive.cars.push(car);
+    w.player.x = 0;
+    w.player.z = 0;
+    w.run(T, 1);
+    expect(w.hits).toHaveLength(0);
+  });
+
+  it('runs at FLEE_MS when fleeing and settles back to grazing after FLEE_S', () => {
+    const w = openWorld(),
+      T = { x: 0, z: 0 },
+      m = mooseAt(0, 0, { state: MooseState.FLEE, t: FLEE_S, h: Math.PI / 2, want: Math.PI / 2 });
+    w.herd.moose.push(m);
+    w.herd.update(T, STEP_S);
+    expect(m.speed).toBeCloseTo(FLEE_MS, 5);
+    w.run(T, FLEE_S + 0.1);
+    expect(m.state).toBe(MooseState.GRAZE);
+    expect(m.speed).toBe(0);
+  });
+
+  it('never flees into water, a solid or the carriageway', () => {
+    const w = habitatWorld({ solid: (x, z) => x > 8 && x < 20 && z > -20 && z < 20 }),
+      T = { x: 0, z: 0 },
+      m = mooseAt(0, 10, { state: MooseState.FLEE, t: FLEE_S, h: Math.PI / 2, want: Math.PI / 2 });
+    w.herd.moose.push(m);
+    for (let i = 0; i < Math.round((FLEE_S + 0.2) / STEP_S); i++) {
+      w.herd.update(T, STEP_S);
+      expect(w.water(m.x, m.z), 'in water').toBe(false);
+      expect(w.solid(m.x, m.z), 'in a solid').toBe(false);
+      expect(w.road(m.x, m.z).d, 'on or too near the carriageway').toBeGreaterThan(ROAD_KEEP_M);
+    }
+  });
+});
+
 describe('mooseParts', () => {
   it('stands on y = 0 with its nose toward -z and antlers on top', () => {
     const parts = mooseParts();
@@ -219,3 +319,5 @@ describe('mooseParts', () => {
     expect(highest).toBeGreaterThan(1.9); // antlers above the head
   });
 });
+
+const _on = { x: 0, z: 0 };
