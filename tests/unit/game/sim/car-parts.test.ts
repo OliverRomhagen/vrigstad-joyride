@@ -37,6 +37,17 @@ describe('the car parts catalogue', () => {
     expect(partsFor('polis')).toEqual([]);
   });
 
+  it('fits neon on every type but the police car, in the special tab', () => {
+    const neon = shelfFor(PART_SLOTS.NEON)!;
+    expect(neon.tab).toBe(PART_TABS.SPECIAL);
+    expect(TYPES.filter(t => neon.fits(t)).sort()).toEqual(['crosser', 'epa', 'saab', 'traktor', 'volvo']);
+    expect(neon.options.map(o => [o.id, o.name])).toEqual([
+      ['blue', 'Blått neon'],
+      ['pink', 'Rosa neon'],
+      ['green', 'Grönt neon'],
+    ]);
+  });
+
   it('prices rims by their finish', () => {
     const rims = shelfFor(PART_SLOTS.RIMS)!;
     expect(rims.options.map(o => [o.id, o.name, o.kr, o.raggar])).toEqual([

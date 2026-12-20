@@ -644,6 +644,15 @@ describe('Skroten fits parts on the lift', () => {
           { id: 'black', kr: 250 },
         ],
       },
+      {
+        slot: 'neon',
+        fitted: null,
+        options: [
+          { id: 'blue', kr: 600 },
+          { id: 'pink', kr: 700 },
+          { id: 'green', kr: 650 },
+        ],
+      },
     ]);
   });
 
