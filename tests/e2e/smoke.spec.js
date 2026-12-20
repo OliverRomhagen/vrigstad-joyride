@@ -127,6 +127,19 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  // On Slättsjön's wooded shore, outside the village, where moose stream in around you (#33); none spawn near houses (unit tests)
+  test('moose wander in by the lake, outside the village', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto('/play/?at=-411,-761,0,0.3');
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    await expectWebGL(page);
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).moose.length, { timeout: 60_000 }).toBeGreaterThan(0);
+    const { x, z, moose } = await state(page);
+    for (const m of moose) expect(Math.hypot(m.x - x, m.z - z)).toBeLessThan(140); // MOOSE_FAR: around the player
+    expect(errors).toEqual([]);
+  });
+
   test('a jump against the parked Volvo pulls you up onto it, and you stand on it (#451)', async ({
     page,
   }, testInfo) => {
