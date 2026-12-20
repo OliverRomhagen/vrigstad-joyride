@@ -2,13 +2,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   blastShake,
   GUN_FEEL,
+  hitStopOf,
   kickOf,
   puffOf,
   pushViewKick,
   registerGunFeelTunables,
   stepViewKick,
 } from '#game/sim/gun-feel';
-import { WEAPONS, WeaponId } from '#game/sim/shots';
+import { knockbackOf, WEAPONS, WeaponId } from '#game/sim/shots';
 import { Tunables } from '#game/sim/tunables';
 
 const t = new Tunables();
@@ -105,5 +106,35 @@ describe('the view kick', () => {
     const { v, peak } = run(0.06, 2);
     expect(peak).toBeLessThan(0.06);
     expect(v).toEqual({ angle: 0, speed: 0 });
+  });
+});
+
+describe('hitStopOf', () => {
+  const push = (id: WeaponId) => knockbackOf(weapon(id));
+
+  it("holds the picture for a heavy gun's hit, not the Pickadoll's even on the head", () => {
+    expect(hitStopOf(push(WeaponId.PICKADOLL) * 1.5)).toBe(0); // a headshot pushes half as hard again
+    expect(hitStopOf(push(WeaponId.KNALLEN))).toBeCloseTo(2 / 60);
+    expect(hitStopOf(push(WeaponId.ALGSTUDSARE))).toBeCloseTo(2 / 60);
+  });
+
+  it('holds it for a heavy shot into a prop, which gets the same push as a person, and not for a light one', () => {
+    // pickadoll.ts gives a prop the shot's push as it is, with no headshot's extra
+    expect(hitStopOf(push(WeaponId.KNALLEN))).toBeGreaterThan(0);
+    expect(hitStopOf(push(WeaponId.ALGSTUDSARE))).toBeGreaterThan(0);
+    expect(hitStopOf(push(WeaponId.PICKADOLL))).toBe(0);
+  });
+
+  it('holds it a frame longer for an Älgstudsare headshot', () => {
+    expect(hitStopOf(push(WeaponId.ALGSTUDSARE) * 1.5)).toBeCloseTo(3 / 60);
+  });
+
+  it('never holds for a single frame, which nobody feels', () => {
+    for (const ns of [0, 50, 90, 120, 249, 250, 400]) expect([0, 2 / 60, 3 / 60]).toContain(hitStopOf(ns));
+  });
+
+  it('follows the registry', () => {
+    t.set('feel.hitstop', 0);
+    expect(hitStopOf(push(WeaponId.KNALLEN))).toBe(0);
   });
 });

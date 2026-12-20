@@ -60,6 +60,9 @@ export interface SoundPlayerDeps {
 /** A sound that is playing, as whoever started it holds it. */
 export type PlayingSound = Pick<Voice, 'stop' | 'cut' | 'setInputs' | 'isEnding' | 'moveTo'>;
 
+/** An instrument held for the music: its inputs are set ahead on the audio clock (src/game/audio/music.ts). */
+export type HeldInstrument = Pick<Voice, 'stop' | 'setInputAt' | 'isEnding'>;
+
 export class SoundPlayer {
   private ctx: AudioContext | null = null;
   private noise: NoiseBank | null = null;
@@ -74,6 +77,8 @@ export class SoundPlayer {
   private offs = 0;
   private startedCount = 0;
   private readonly playing = new Map<number, { slot: VoiceSlot; voice: Voice }>();
+  // the music's instruments, held outside the budget: their pool is the music player's (MUSIC_VOICES)
+  private readonly held = new Set<Voice>();
   private readonly lastStartedBySound = new Map<string, number>();
   /** where the world's sounds are heard from: the camera, set once a frame */
   readonly ears = new Ears();
@@ -228,6 +233,42 @@ export class SoundPlayer {
   }
 
   /**
+   * Where the audio clock is (s), while sounds can play: null with no context yet, sound off, the tab hidden or the
+   * context asleep, when its clock stands still. The music schedules against it.
+   */
+  get clockS(): number | null {
+    const { ctx } = this;
+    if (!ctx || !this.on || this.hushed || ctx.state !== CONTEXT_STATE.RUNNING) return null;
+    return ctx.currentTime;
+  }
+
+  /**
+   * Holds a voice of instrument `id` for the music, `gainDb` above its own level, silent until its inputs are set
+   * (setInputAt). Outside the voice budget: the music keeps a pool of its own, so it never takes a sound's voice. Null
+   * when no sound can play now (clockS) or there is no such sound. Cut with the rest when sound is switched off.
+   */
+  instrument(id: string, gainDb = 0): HeldInstrument | null {
+    const { ctx, noise } = this;
+    if (!ctx || !noise || this.clockS === null) return null;
+    const patch = Object.hasOwn(this.deps.sounds, id) ? this.deps.sounds[id] : undefined;
+    if (!patch) {
+      console.warn(`Sound: no instrument "${id}"`);
+      return null;
+    }
+    for (const colour of noiseColours(patch)) noise.buffer(colour);
+    const voice = new Voice(
+      { ...patch, mix: { ...patch.mix, gainDb: patch.mix.gainDb + gainDb } },
+      rollTake(patch, this.deps.rnd),
+      this.deps.mixer.input(patch.mix.bus),
+      { ctx, noise, rnd: this.deps.rnd },
+    );
+    voice.ended = () => this.held.delete(voice);
+    this.held.add(voice);
+    voice.start(ctx.currentTime + LEAD_S);
+    return voice;
+  }
+
+  /**
    * Moves one knob in every playing voice of a sound, as `sound set` does once the sound itself is changed. True when
    * a voice took it at once; false when none is playing, or the knob is only read as a sound starts.
    */
@@ -284,6 +325,8 @@ export class SoundPlayer {
   private cutAll() {
     for (const { voice } of this.playing.values()) voice.cut();
     this.playing.clear();
+    for (const voice of this.held) voice.cut();
+    this.held.clear();
   }
 }
 

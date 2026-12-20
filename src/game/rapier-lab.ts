@@ -57,7 +57,7 @@ export interface RapierLabDeps extends RapierRunDeps {
   yard: Pick<YardLayout, 'solids' | 'passable'>;
   /** builds the shooting range by Stockarydsvägen (#545), its targets, bank and pavilion: with ?lab=pickadoll, whose weapons it is for */
   range: boolean;
-  /** puts a street lamp's light out while a car has it off its foot (StreetLights.knockDown) */
+  /** puts a street lamp's light out while a car has it off its foot (StreetLamps.knockDown) */
   knockDown(id: string, down: boolean): void;
   /** something was knocked off its foot at (x, z): what it is made of, for the sound of it */
   knockedOver(what: ImpactMember, x: number, z: number): void;
@@ -97,6 +97,17 @@ export interface RapierLabState {
   readonly world: PhysicsWorld | null;
   /** the model of the target that is prop i, for a shot's splat to stick to (?lab=pickadoll); null for other props */
   targetMesh(i: number): THREE.Object3D | null;
+  /**
+   * the range's board that prop i is, -1 for any other prop: the standing targets in the order of rangeTargets(), then
+   * the moving ones in the order of MOVING_TARGETS, as a round at the range counts them (sim/shooting-gallery.ts)
+   */
+  boardOf(i: number): number;
+  /** the prop that board k is (boardOf's other way round), -1 past the last */
+  propOf(k: number): number;
+  /** lights board k gold for a round at the range, or puts it out */
+  lightBoard(k: number, on: boolean): void;
+  /** takes every shot's mark off the range's boards, for a new round */
+  wipeBoards(): void;
 }
 
 /** A model's size: across, front to back and up from its foot (m), from its own geometry, as a stand's width depends on its boxes. */
@@ -313,6 +324,10 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
       return run.failed ? null : world; // stopped: the weapons go back to their own checks
     },
     targetMesh: i => range?.meshOf(i) ?? null,
+    boardOf: i => targets.indexOf(i),
+    propOf: k => targets[k] ?? -1,
+    lightBoard: (k, on) => range?.light(k, on),
+    wipeBoards: () => range?.wipe(),
   };
 }
 

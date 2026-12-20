@@ -51,7 +51,7 @@ const REST = STICKS.map(([a, b]) =>
 export const STEP_S = 1 / 60; // fixed physics step (s)
 export const HIT_MIN_MS = 15 / 3.6; // slower than this (m/s) a car only pushes people aside, as before (#35: ~15 km/h)
 const LAUNCH_MAX_MS = 22; // the launch stops growing with the car's speed here (m/s), so nobody leaves the map
-const GRAVITY_MS2 = 16; // the player's jump gravity (GRAVITY_MS2 in src/game/player.ts), so a ragdoll falls as a hop does
+const GRAVITY_MS2 = 16; // the player's jump gravity (HOP.gravityMs2 in src/game/player.ts, by default), so a ragdoll falls as a hop does
 const AIR_KEEP = 0.998; // share of its speed a point keeps per step in the air
 const GROUND_KEEP = 0.86; // share of its sliding speed a point on the ground keeps per step
 const BOUNCE = 0.3; // share of its falling speed a point keeps as it bounces up
