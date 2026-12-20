@@ -162,6 +162,8 @@ import { Showroom } from './render/showroom';
 import { inYard, SKROT_HALL, yardFloorAt, yardLayout } from './skroten-yard';
 import { YardDog } from './yard-dog';
 import { YardDogMesh } from './render/yard-dog-mesh';
+import { MOOSE_HIT_KEEP, MooseHerd } from './moose';
+import { MooseMesh } from './render/moose-mesh';
 import { SkrotenMeshes } from './render/skroten';
 import { PriceTags } from './render/price-tags';
 import { KIOSK, type Place, Places, SAFEHOUSES } from './places';
@@ -738,6 +740,12 @@ const closingTime = new ClosingTime({ get isOpen() { return skrotenOpen(); }, in
 // Bulten, Plåt-Pelle's yard dog (src/game/yard-dog.ts): barks at you, chases you out with stars or after closing, and E pets him
 const yardDog = new YardDog({ inYard: (x, z) => inYard(yard, x, z), collide, rnd: makeRnd(687), get you() { return game.inCar && game.pcar ? game.pcar : player; }, owner: OWNER_AT, get inCar() { return game.inCar; }, get stars() { return wanted.stars; }, get sentAfterYou() { return closingTime.sendsDog; }, cars, get canSpeak() { return canSpeak(); }, get cat() { const k = colony.owned; return k && !colony.home && !k.ride && !game.inCar ? k : null; }, metCat: good => colony.metDog(good), scareCat: from => colony.scare(from), playCat: (from, chasing) => colony.playDog(from, chasing), toast, shove: shovePlayer });
 const yardDogMesh = new YardDogMesh({ scene, groundAt, geoCache, boxGeo, paintMat, blob, dog: yardDog.dog, now: () => loop.drawnS });
+// ---------- moose: stream in near the lake and along the roads, graze and bolt from a car that hits them (src/game/moose.ts, render/moose-mesh.ts) ----------
+// the getters are read when the moose use them, so they can name things declared further down
+const moose = new MooseHerd({ inWater, nearestRoad: (x, z, out) => roads.nearestRoad(x, z, out), collide, bounds: BOUNDS, coarse, cars,
+  get player() { return player; }, get inCar() { return game.inCar; }, get pcar() { return game.pcar; },
+  hit: (_m, car) => { const c = car as Car; crashes.crash(c, null, Math.abs(c.v)); c.v *= MOOSE_HIT_KEEP; } });   // a moose hit is a crash like any other, then a hard slowdown
+const mooseMesh = new MooseMesh({ scene, groundAt, geoCache, boxGeo, paintMat, blob, herd: moose });
 // ---------- garage (#3): the lift's jobs on one screen, the car on a turntable in its own showroom (src/game/garage.ts, garage-hud.ts, render/showroom.ts) ----------
 const garage = new Garage({ skroten, game, wallet, carName });
 const garageHud = new GarageHud({ root: $('garage'), body: document.body, garage, wallet, carName: () => (garage.car ? carName(garage.car) : ''),
@@ -1103,6 +1111,8 @@ loop.addStepUpdate(() => { const c = game.inCar && game.pcar ? game.pcar : playe
 loop.addStepUpdate(dt => skrotenGate.update(dt));   // the gate is a barrier the steps collide with, so it slides with them, not with the frames
 loop.addStepUpdate(dt => { yardDogMesh.remember(); if (game.started) yardDog.update(dt); });   // remembered first, so he is drawn between where the step starts and leaves him
 loop.addFrameUpdate(yardDogMesh.draw);
+loop.addStepUpdate(dt => { mooseMesh.remember(); if (game.started) moose.update(game.inCar && game.pcar ? game.pcar : player, dt); });   // remembered first, so they are drawn between where the step starts and leaves them
+loop.addFrameUpdate(mooseMesh.draw);
 let bikeDrawnS = 0;   // the bike flies by the game's drawn time, so it stops in the air while paused
 loop.addFrameUpdate(() => { const now = loop.drawnS, dt = clamp(now - bikeDrawnS, 0, 0.1); bikeDrawnS = now; bikeRider.frame(dt, loop.cameraTarget); }, PerfSection.CAR_MESHES);
 // ?menu=settings opens the menu on that tab once Start is pressed (#1471), for links, screenshots and the smoke tests
