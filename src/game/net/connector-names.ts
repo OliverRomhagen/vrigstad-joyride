@@ -11,3 +11,9 @@ export type Connector = (typeof Connector)[keyof typeof Connector];
  * connector, the room, and a relay other than the game's (a `wrangler dev` on this computer).
  */
 export const NetParam = { NET: 'net', ROOM: 'room', RELAY: 'relay' } as const;
+
+/** The id of the line above Start that says what joining the relay tells it, put up by main.ts and taken over by start.ts. */
+export const JOIN_NOTICE_ID = 'mp-join-notice';
+
+/** The line above Start, from what joining tells the relay. */
+export const joinLine = (notice: string) => `Start joins the multiplayer room. ${notice}`;
