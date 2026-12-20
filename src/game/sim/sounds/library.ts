@@ -3,7 +3,7 @@
 import { MAX_STARS } from '#game/police';
 import type { CarType } from '#game/sim/vehicle-spec';
 import { forest, lake, wind } from './ambience';
-import { carDoor, engineOff, engineStart } from './car-doors';
+import { carDoorOpen, carDoorShut, engineOff, engineStart } from './car-doors';
 import { type EngineVoice, engine } from './engine';
 import { IMPACT, IMPACTS, type ImpactMember } from './impacts';
 import { accordion, comp, oompah, reed } from './instruments';
@@ -297,7 +297,7 @@ const rangeHit = definePatch({
 const CLUNK = { bendS: 0.025, toneReleaseS: 0.04, tickReleaseS: 0.02, pitchVariation: 0 } as const;
 
 /**
- * The game's sounds by the id people type (`sound play car-door`): the one place each id is written. Code plays a
+ * The game's sounds by the id people type (`sound play car-door-open`): the one place each id is written. Code plays a
  * sound by its name here, never by the id.
  */
 export const SOUND = {
@@ -327,7 +327,8 @@ export const SOUND = {
   /** the squeal of another car's tyres */
   OTHER_TYRES: 'other-tyres',
   /** the driver's door, opened and shut as you get in or out */
-  CAR_DOOR: 'car-door',
+  CAR_DOOR_OPEN: 'car-door-open',
+  CAR_DOOR_SHUT: 'car-door-shut',
   /** the starter cranking as you get in, before the engine catches */
   ENGINE_START: 'engine-start',
   /** the engine switched off as you get out */
@@ -436,7 +437,8 @@ export const SOUNDS = {
     mix: { ...fromAnotherCar(tyres).mix, gainDb: tyres.mix.gainDb - 6 },
   },
   // getting into a car and out of it (car-doors.ts): the driver's door, the starter, and the engine switched off
-  [SOUND.CAR_DOOR]: carDoor,
+  [SOUND.CAR_DOOR_OPEN]: carDoorOpen,
+  [SOUND.CAR_DOOR_SHUT]: carDoorShut,
   [SOUND.ENGINE_START]: engineStart,
   [SOUND.ENGINE_OFF]: engineOff,
   // hits, one family by what was hit (impacts.ts)

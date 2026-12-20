@@ -379,7 +379,7 @@ listening goes to what only an ear can judge. Do these first:
    `kick`) before a new patch, and keep a new patch in the same exhaust (the engine's pipe and boom bands). A one-shot
    beside a loop, at the loop's loudness and in its band, is lost under it: the boost's low whoff was, until the boom
    became the engine's own `kick` (#1416).
-3. **Measure before anyone listens.** `npm run sound:measure -- <id>[:input=share,…] …` (`tools/measure-sounds.mjs`)
+3. **Measure before anyone listens.** `pnpm run sound:measure <id>[:input=share,…] …` (`tools/measure-sounds.mjs`)
    renders sounds as the game builds them and prints, for each, its loudness in the game and its level in five bands.
    Put the new sound beside whatever plays at the same moment, at the inputs of that moment, and compare band by band:
    - anything a phone should hear needs energy from 150 Hz up: a phone plays little below that;
@@ -496,7 +496,7 @@ Type Task, `scope:audio`, `prio:mid`. Blocks #130, #131 and #512.
   - the engine's cost on a mid-range phone is measured and written in the PR, with the decision to keep it or fall
     back to recorded loops (which would bring the recording kind into this ticket);
   - muting works, and with sound off nothing is created;
-  - `npm run check` passes with the player in its own zone.
+  - `pnpm run check` passes with the player in its own zone.
 - **Not in it:** crash and siren (they wait for #367), voices, recordings, the panel, music.
 
 ### 2. Crashes and sirens are heard, as listeners on game events

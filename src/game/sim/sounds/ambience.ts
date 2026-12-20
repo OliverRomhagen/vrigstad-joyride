@@ -121,7 +121,7 @@ export function ambienceShares(
 
 // Every bed is flat, the same in both ears: it is the place around you, not a thing in it, so it comes from no one
 // side. On the lowest tier, ambient, so a sound that says something happened takes its voice first; one of each.
-// The levels were first set by measuring (npm run sound:measure, rendered for a minute past the fade, as the birds and
+// The levels were first set by measuring (pnpm run sound:measure, rendered for a minute past the fade, as the birds and
 // the gusts come and go) at about 10 dB under the engine idling, which two playtests found far too much: the beds are
 // a background you notice when you stop. At their fullest, against the idle: the shore about 17 dB under, the woods at
 // dawn about 31, the open field's wind about 35. Tuned by ear.

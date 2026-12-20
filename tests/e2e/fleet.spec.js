@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { watchErrors } from './render-helpers.js';
+import { expect } from '@playwright/test';
+import { test, watchErrors } from './render-helpers.js';
 
 // The test hook and the car's model only exist once the WebGPU renderer has started, which takes 20 to 40 s in CI's
 // software WebGL: the same wait the tests that poll for the renderer use
