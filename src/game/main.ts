@@ -23,6 +23,7 @@ import { DriftFx } from './render/drift-fx';
 import { PuffPool } from './render/puffs';
 import { CIVILIAN_CAR_TYPES, VEHICLES, type VehicleId, vehicleDefinition } from './render/vehicle-registry';
 import { VehicleVisuals } from './render/vehicle-visuals';
+import { hopIfFitted } from './hop';
 import { BodyMotion } from './render/body-motion';
 import { CarDamageFx } from './render/car-damage';
 import { CarMeshes, type RenderedCar } from './render/car-meshes';
@@ -1063,6 +1064,8 @@ new LookBuilderHud({ root: $('look'), body: document.body, builder: lookBuilder,
 // T: a tuned EPA-traktor's switch under the wheel (src/game/sim/upgrades.ts)
 function flipLimiterSwitch() { const said = flipLimiter(game.inCar ? game.pcar : null); if (said) toast(said, 2.5); }
 input.addControl({ codes: ['KeyT'], press: flipLimiterSwitch }).hold($('p-limiter'));   // a control: no flip with a menu or the console open
+// J: the hydraulics' hop, drawn only (src/game/hop.ts, render/body-motion.ts)
+input.addControl({ codes: ['KeyJ'], press: () => hopIfFitted(game.inCar ? game.pcar : null, c => bodyMotion.hop(meshed(c))) }).hold($('p-hop'));   // a control: no hop with a menu or the console open
 // a push on foot that hurts a little: an angry pedestrian's shove, Bulten's nip; false when you are up on a car or in the air
 function shovePlayer(dx: number, dz: number, hp: number) { if (player.floor > 0 || player.y > player.floor) return false;
   player.x += dx; player.z += dz; collide(player, 0.5); if (canHurt(health, hp)) shake(hp); hurtPlayer(hp); return true; }   // after the player's own wall check: this one keeps the push out of walls

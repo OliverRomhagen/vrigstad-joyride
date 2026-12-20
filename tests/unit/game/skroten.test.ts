@@ -644,6 +644,14 @@ describe('Skroten fits parts on the lift', () => {
           { id: 'black', kr: 250 },
         ],
       },
+      {
+        slot: 'suspension',
+        fitted: null,
+        options: [
+          { id: 'lowered', kr: 300 },
+          { id: 'hydraulics', kr: 1100 },
+        ],
+      },
     ]);
   });
 

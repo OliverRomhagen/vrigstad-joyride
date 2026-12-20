@@ -14,4 +14,10 @@ export interface PartDrawer {
   apply(target: PartTarget, id: string | null): void;
 }
 
-export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = { [PART_SLOTS.RIMS]: RIMS_DRAWER };
+// The suspension changes no mesh: the body's ride height and its hop are BodyMotion's (render/body-motion.ts), set from the car's parts by CarMeshes
+const NO_MESH_DRAWER: PartDrawer = { apply() {} };
+
+export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = {
+  [PART_SLOTS.RIMS]: RIMS_DRAWER,
+  [PART_SLOTS.SUSPENSION]: NO_MESH_DRAWER,
+};

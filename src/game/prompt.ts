@@ -11,6 +11,7 @@ import type { KioskBackHatch } from './kiosk-back-hatch';
 import { KIOSK_HOURS } from './opening-hours';
 import type { Place } from './places';
 import { tooFastToGetOut } from './player';
+import { hasHydraulics } from './sim/parts/suspension';
 import { hasLimiterSwitch } from './sim/upgrades';
 import type { GameState } from './state';
 import { DOG_NAME } from './yard-dog';
@@ -217,5 +218,6 @@ export class ActionPrompt {
         carName(game.pcar) + (wrecked(game.pcar) ? ' · wrecked' : limiterNote(game.pcar, coarse));
     }
     $('p-limiter').hidden = !(game.inCar && game.pcar && hasLimiterSwitch(game.pcar));
+    $('p-hop').hidden = !(game.inCar && game.pcar && hasHydraulics(game.pcar.parts));
   }
 }
