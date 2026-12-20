@@ -153,8 +153,12 @@ export class Garage {
     if (typeof offer === 'string') return false;
     this.c = c;
     this.load(offer);
-    this.tab = GARAGE_TAB_IDS.WORK;
-    this.cat = offer.fixKr ? GARAGE_SHELVES.FIX : 'engine';
+    // the workshop's repair when it's needed, else its first shelf this car is offered (the bike has no engine shelf)
+    const first = this.tabs()[0];
+    this.tab = first?.id ?? GARAGE_TAB_IDS.WORK;
+    this.cat = offer.fixKr
+      ? GARAGE_SHELVES.FIX
+      : (first?.cats.find(cat => cat !== GARAGE_SHELVES.FIX) ?? GARAGE_SHELVES.FIX);
     this.said = null;
     this.turn = 0;
     this.showShelf(true);

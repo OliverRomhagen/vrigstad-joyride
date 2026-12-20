@@ -384,6 +384,14 @@ describe('the garage turning the car to the shelf', () => {
 });
 
 describe('parts in the garage', () => {
+  it('opens a bike, which has no engine shelf, on the first shelf it is offered', () => {
+    const t = onLift({ type: 'crosser' });
+    t.skroten.open();
+    expect(t.garage.cats()).not.toContain('engine');
+    expect(t.garage.cats()).toContain(t.garage.cat);
+    expect(t.garage.choices().length).toBeGreaterThan(0);
+  });
+
   const rimKr = (id: string) => shelfFor(PART_SLOTS.RIMS)!.options.find(o => o.id === id)!.kr;
   const openRims = (t: ReturnType<typeof onLift>) => {
     t.skroten.open();
