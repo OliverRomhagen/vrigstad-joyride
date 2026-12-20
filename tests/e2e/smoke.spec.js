@@ -447,24 +447,17 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('ragdolls, the cel-shaded style, Rapier and the kiosk keeper are on for everyone, and their old lab flags are ignored', async ({
+  test('ragdolls, the cel-shaded style and Rapier are on for everyone, and their old lab flags are ignored', async ({
     page,
   }, testInfo) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable: CI is about 3x slower
     const fetched = [];
     page.on('request', r => fetched.push(new URL(r.url()).pathname));
-    // One page load for the four retired flags: none shows up as an experiment, nor switches its feature off.
-    await page.goto('/play/?lab=ragdoll,toon,rapier,kiosk-keeper');
+    // One page load for the three retired flags: none shows up as an experiment, nor switches its feature off.
+    await page.goto('/play/?lab=ragdoll,toon,rapier');
     await page.locator('#go').click();
-    expect(await state(page)).toMatchObject({
-      lab: [],
-      ragdolls: 0,
-      styled: true,
-      pickadoll: null,
-      heist: null,
-      kioskKeeper: { look: 'kiosk-keeper' },
-    }); // nobody knocked over yet, the keeper at her open hatch at 10:00, and no lab without its flag
+    expect(await state(page)).toMatchObject({ lab: [], ragdolls: 0, styled: true, pickadoll: null, heist: null }); // nobody knocked over yet, and no lab without its flag
     await frames(page, 10); // the toon shaders compile and the ink lines are built on its first frames; an error there is logged
     expect(await page.evaluate(() => document.getElementById('gl').getContext('webgl2').getError())).toBe(0);
     await page.screenshot({ path: testInfo.outputPath('game-toon.png') });
@@ -1236,12 +1229,16 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('the kiosk is shut at the front after dark, and a knock on its back opens her hatch', async ({ page }) => {
+  test('the kiosk is shut at the front after dark, and a knock on its back opens her hatch, with its old lab flag ignored', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
     // at the knock spot behind the kiosk (BACK_KNOCK_AT in src/game/kiosk-back-hatch.ts), facing its back wall
-    await page.goto('/play/?time=18.5&cycle=off&at=-13,23.7,3.14,0.1');
+    // ?lab=kiosk-keeper is the flag it had in the lab: it shows up as no experiment, and the keeper is there with or without it
+    await page.goto('/play/?lab=kiosk-keeper&time=18.5&cycle=off&at=-13,23.7,3.14,0.1');
     await page.locator('#go').click();
+    expect((await state(page)).lab).toEqual([]);
     expect((await state(page)).kioskKeeper.shutterDown).toBe(1);
     expect((await state(page)).kioskKeeper.look).toBeNull();
     // E knocks only once the prompt offers it: pressed before, it would do nothing and the poll below would time out
