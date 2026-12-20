@@ -82,6 +82,7 @@ export interface WantedDeps {
   caught(stars: number): void; // Gripen! with this many stars: back to Torget; the stars are already cleared
   readonly lyingLow: boolean; // inside a safehouse
   readonly god: boolean; // god mode: they chase you, but can't catch you
+  readonly raggar?: number; // the Raggarpoäng of the car you drive, 0 on foot: the police recognise a loud car quicker
   readonly sight?: WantedSight; // the police see you instead of knowing where you are; without it they always know
 }
 
@@ -321,7 +322,7 @@ export class Wanted {
     const sight = this.g.sight;
     if (!sight || outOfChase(c)) return T;
     const eyes = this.eyesOf(c, T);
-    stepPoliceEyes(eyes, c, T, speed, light, sight.dark, dt, sight.noises ?? null, sight.clearLine);
+    stepPoliceEyes(eyes, c, T, speed, light, sight.dark, dt, sight.noises ?? null, sight.clearLine, this.g.raggar ?? 0);
     return eyes.noticed ? T : eyes.mem;
   }
 

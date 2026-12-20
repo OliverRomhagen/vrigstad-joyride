@@ -175,6 +175,7 @@ import { BikeRider } from './render/bike-rider';
 import type { Pose } from './render/smoothing';
 import { Wanted } from './police';
 import { physicsClearLine } from './sim/police-sight';
+import { raggarOf } from './sim/raggar';
 import { Ragdolls } from './ragdolls';
 import type { Pickadoll } from './pickadoll';
 import type { HeistLab } from './heist-lab';
@@ -576,7 +577,7 @@ const driftFx = new DriftFx({ scene, groundAt, profiles: PROFILES, turboAt: TURB
 // ---------- pedestrians: walk the streets and footpaths, now and then stop for a while (src/game/pedestrians.ts) ----------
 // the getters are read when the pedestrians use them, so they can name things declared further down
 const crowd = new Crowd({ roads, buildings, labels: D.labels, walkOffset, coarse, rnd, pick, advance, cars,
-  get player() { return player; }, get inCar() { return game.inCar; }, get hit() { return knockOver; },
+  get player() { return player; }, get inCar() { return game.inCar; }, get raggar() { return game.inCar && game.pcar ? raggarOf(game.pcar) : 0; }, get hit() { return knockOver; },
   get outOfReach() { return !!places.inside || game.titleCardT > 0; }, toast, sayLater: line => loop.sayLater(line),
   shove: shovePlayer });
 const updateNpcs = (T: { x: number; z: number }, dt: number) => { crowd.update(T, dt); pickadoll?.stepStumbles(dt); };   // ?lab=pickadoll's stumbles move on the crowd's steps (declared at the end)
@@ -641,7 +642,7 @@ const policeClearLine = lab.on('heist') ? physicsClearLine(() => rapierLab?.worl
 const wanted = new Wanted({ roads, rnd, pick, removeCar, drive, toast,
   spawnCar: (x, z, h) => addCar('polis', x, z, h, CarMode.POLICE),
   drawStars: () => drawStars(), showEvading: on => $('stars').classList.toggle('evading', on), caught: n => busted(n),
-  get lyingLow() { return !!places.inside; }, get god() { return health.god; },
+  get lyingLow() { return !!places.inside; }, get god() { return health.god; }, get raggar() { return game.inCar && game.pcar ? raggarOf(game.pcar) : 0; },
   // lab heist (#1722): the police see you only where you're lit, behind no wall, and drive to where they last saw you (#1124)
   // and hear what the heist's noises raise: a sprint, a lamp shot out (src/game/heist-lab.ts)
   sight: policeClearLine ? { lightAt: (x, z) => lightAt(x, z, streetLamps), get dark() { return streetLamps.dark; }, clearLine: policeClearLine, get noises() { return heist?.noises; } } : undefined });

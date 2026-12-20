@@ -7,6 +7,7 @@ import { makeRnd } from '#world/random';
 import { nodeKey, ROAD_CELL_M as RC, type RoadLine, type RoadNetwork } from '#world/roads';
 import type { Look } from './appearance-colours';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
+import { glanceRangeM } from './sim/raggar';
 
 // Each 50 m cell gets a density (0..1): how built-up the cell and its neighbours are, plus a boost near named places.
 // NPC_ZONES hand-tunes spots on top of that (m multiplies the density within r metres).
@@ -80,6 +81,7 @@ export interface CrowdDeps {
   readonly hit?: ((n: Npc, car: Point) => boolean) | null;
   readonly player: Point; // angry pedestrians run at it
   readonly inCar: boolean;
+  readonly raggar?: number; // the Raggarpoäng of the car you drive (0 on foot): a loud car draws glances from further off
   /** the player is out of reach (in a safehouse, or on the Gripen! or Däckad! card, put somewhere else after it): angry pedestrians give up */
   readonly outOfReach: boolean;
   toast(msg: string): void;
@@ -328,7 +330,7 @@ export class Crowd {
           : rx || rz
             ? Math.atan2(rx, -rz)
             : n.idle > 0
-              ? ph < 8 || n.gawk > 0
+              ? ph < glanceRangeM(this.g.inCar ? (this.g.raggar ?? 0) : 0) || n.gawk > 0
                 ? Math.atan2(player.x - n.x, -(player.z - n.z))
                 : n.h
               : Math.atan2(dx, -dz);

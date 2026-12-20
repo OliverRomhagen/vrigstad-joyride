@@ -9,6 +9,7 @@ import { tooFastToGetOut } from './player';
 import { type CarParts, PART_TABS, type PartSlot, type PartTab } from './sim/car-part-types';
 import { isPartSlot, PART_SHELVES, shelfFor } from './sim/car-parts';
 import type { Decal } from './sim/paint-jobs';
+import { RAGGAR_MAX, raggarOf } from './sim/raggar';
 import { SHOWROOM_VIEW_TABLE, SHOWROOM_VIEWS, type ShowroomView, turnFor } from './sim/showroom-views';
 import {
   accelOf,
@@ -404,12 +405,17 @@ export class Garage {
     const [ta, tb] = [kmh(now), kmh(next)],
       [aa, ab] = [accelOf(now), accelOf(next)],
       [ga, gb] = [gripShare(now.mods, now.parts), gripShare(next.mods, next.parts)],
-      [da, db] = [damageShare(now.mods, now.parts), damageShare(next.mods, next.parts)];
+      [da, db] = [damageShare(now.mods, now.parts), damageShare(next.mods, next.parts)],
+      [ra, rb] = [
+        raggarOf({ color: this.own.color, decal: this.own.decal, parts: this.own.parts }),
+        raggarOf({ color: this.want.paint, decal: this.want.decal, parts: this.want.parts }),
+      ];
     return [
       row('Toppfart', ta, tb, BAR_TOP_KMH, ta + ' km/h', tb + ' km/h'),
       row('Acceleration', aa, ab, BAR_ACC, aa.toFixed(1) + ' m/s²', ab.toFixed(1) + ' m/s²'),
       row('Grepp', ga, gb, BAR_GRIP, pct(ga), pct(gb)),
       row('Krockskada', da, db, 1, pct(da), pct(db), true),
+      row('Raggarpoäng', ra, rb, RAGGAR_MAX, ra.toFixed(1), rb.toFixed(1)),
     ];
   }
 
