@@ -34,14 +34,14 @@ import '../fonts/barlow';
 import type { RapierDrive } from './rapier-drive';
 import { tugCar } from './sim/hook';
 import { loadRapier, type RapierLabState, startRapierLab } from './rapier-lab';
-import { grainAsLab, LabFlags, withParam } from '#lab/flags';
+import { grainAsLab, LabFlags, type LabId, withParam } from '#lab/flags';
 import { refuseSavesFromLinks, registerUrlCommand } from './url-commands';
 import { registerLabCommands } from '#lab/lab-commands';
 import { registerSettingsCommands } from './settings-commands';
 import { CoordsLine } from './coords-line';
 import { atParam, registerCoordsCommands, type Viewpoint } from './sim/coords';
 import { BridgeIndex } from '#world/bridges';
-import { BuildingIndex } from '#world/buildings';
+import { BUILDING_CELL_M, BuildingIndex } from '#world/buildings';
 import { type RoofEdge, Roofs } from '#world/roofs';
 import { raceTrackMesh } from '#world/mesh/race-track-mesh';
 import { RaceTrackIndex, startSpot } from '#world/race-track';
@@ -112,6 +112,7 @@ import PlayIcon from '@lucide/svelte/icons/play';
 import SettingsIcon from '@lucide/svelte/icons/settings';
 import CircleQuestionMark from '@lucide/svelte/icons/circle-question-mark';
 import Info from '@lucide/svelte/icons/info';
+import FlaskConical from '@lucide/svelte/icons/flask-conical';
 import Users from '@lucide/svelte/icons/users';
 import { Settings, SETTINGS } from './settings.svelte';
 import { Mixer } from './audio/mixer.svelte';
@@ -138,6 +139,7 @@ import { PIECE, PIECES, RANGE_HURRY_BPM } from './sim/sounds/music';
 import InventoryButton from './ui/InventoryButton.svelte';
 import InventoryScreenView from './ui/InventoryScreen.svelte';
 import SettingsPanel from './ui/SettingsPanel.svelte';
+import LabPanel from './ui/LabPanel.svelte';
 import TunePanel from './ui/TunePanel.svelte';
 import AboutPanel from './ui/AboutPanel.svelte';
 import PlayPanel from './ui/PlayPanel.svelte';
@@ -169,6 +171,8 @@ import { Showroom } from './render/showroom';
 import { inYard, SKROT_HALL, yardFloorAt, yardLayout } from './skroten-yard';
 import { YardDog } from './yard-dog';
 import { YardDogMesh } from './render/yard-dog-mesh';
+import { MOOSE_HIT_KEEP, MooseHerd } from './moose';
+import { MooseMesh } from './render/moose-mesh';
 import { SkrotenMeshes } from './render/skroten';
 import { PriceTags } from './render/price-tags';
 import { GO_REFUSAL, KIOSK, type Place, Places, SAFEHOUSES } from './places';
@@ -748,6 +752,16 @@ const closingTime = new ClosingTime({ get isOpen() { return skrotenOpen(); }, in
 // Bulten, Plåt-Pelle's yard dog (src/game/yard-dog.ts): barks at you, chases you out with stars or after closing, and E pets him
 const yardDog = new YardDog({ inYard: (x, z) => inYard(yard, x, z), collide, rnd: makeRnd(687), get you() { return game.inCar && game.pcar ? game.pcar : player; }, owner: OWNER_AT, get inCar() { return game.inCar; }, get stars() { return wanted.stars; }, get sentAfterYou() { return closingTime.sendsDog; }, cars, get canSpeak() { return canSpeak(); }, get cat() { const k = colony.owned; return k && !colony.home && !k.ride && !game.inCar ? k : null; }, metCat: good => colony.metDog(good), scareCat: from => colony.scare(from), playCat: (from, chasing) => colony.playDog(from, chasing), toast, shove: shovePlayer });
 const yardDogMesh = new YardDogMesh({ scene, groundAt, geoCache, boxGeo, paintMat, blob, dog: yardDog.dog, now: () => loop.drawnS });
+// ---------- moose: stream in near the lake and along the roads, graze and bolt from a car that hits them (src/game/moose.ts, render/moose-mesh.ts) ----------
+// the village around (x, z), where no moose spawns: three or more buildings in the building grid's cell there and the
+// eight beside it, 40–80 m, so a lone sauna or barn by a field doesn't clear the moose from it. A building is filed in
+// every cell it touches, so each is counted once, by its index
+const HOUSES_FOR_VILLAGE = 3, _housesNear = new Set<number>();
+const houseNear = (x: number, z: number) => { const cx = Math.floor(x / BUILDING_CELL_M), cz = Math.floor(z / BUILDING_CELL_M); _housesNear.clear();
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const b of buildings.grid.get(cx + i + ',' + (cz + j)) ?? []) _housesNear.add(b); return _housesNear.size >= HOUSES_FOR_VILLAGE; };
+const moose = new MooseHerd({ inWater, nearestRoad: (x, z, out) => roads.nearestRoad(x, z, out), collide, nearHouse: houseNear, bounds: BOUNDS, coarse, cars,
+  hit: (m, car) => { const c = car as Car, impact = Math.abs(c.v) * (1 - MOOSE_HIT_KEEP), cracks = crackLevel(c.dmg); crashes.crash(c, null, impact); impactSound.crash(c, null, impact, m, crackLevel(c.dmg) > cracks); c.v *= MOOSE_HIT_KEEP; } });   // a moose hit is a crash by the speed it takes off the car, as a snapped tree's, heard where it stood, then a hard slowdown
+const mooseMesh = new MooseMesh({ scene, groundAt, geoCache, boxGeo, paintMat, blob, herd: moose });
 // ---------- garage (#3): the lift's jobs on one screen, the car on a turntable in its own showroom (src/game/garage.ts, garage-hud.ts, render/showroom.ts) ----------
 const garage = new Garage({ skroten, game, wallet, carName });
 const garageHud = new GarageHud({ root: $('garage'), body: document.body, garage, wallet, carName: () => (garage.car ? carName(garage.car) : ''),
@@ -940,6 +954,9 @@ pause.addTab({ id: MenuTab.PLAY, title: 'Play', icon: PlayIcon,
   mount: el => { mount(PlayPanel, { target: el, props: { tabs: pause.tabs, counts: playCounts,
     backToTorget: () => { pause.resume(); actions.backToTorget(); } } }); } });
 pause.addTab({ id: MenuTab.SETTINGS, title: 'Settings', icon: SettingsIcon, mount: el => { mount(SettingsPanel, { target: el, props: { settings, reload: () => location.reload() } }); } });
+// Lab: every experiment with a switch (#1678); a switch loads the page again with ?at=, as the console's `lab on` does
+pause.addTab({ id: MenuTab.LAB, title: 'Lab', icon: FlaskConical, mount: el => { mount(LabPanel, { target: el, props: { lab,
+  switchTo: (id: LabId, on: boolean) => { const o = commands.execute(`lab ${on ? 'on' : 'off'} ${id}`, 'panel'); if (!o.ok || !o.reloads) toast(o.text, 2); return o.ok && o.reloads === true; } } }); } });   // the lab command, as the console's: its refusals and hooks apply
 // Help: the intro card's controls, the one list of them; #1472 reads them from the input in use and links to the wiki
 pause.addTab({ id: MenuTab.HELP, title: 'Help', icon: CircleQuestionMark, mount: el => { el.append($('card').querySelector('dl')!.cloneNode(true)); } });
 // About: what it is drawn with and the build, then the intro card's credits and map attribution
@@ -1119,6 +1136,8 @@ loop.addStepUpdate(() => { const c = game.inCar && game.pcar ? game.pcar : playe
 loop.addStepUpdate(dt => skrotenGate.update(dt));   // the gate is a barrier the steps collide with, so it slides with them, not with the frames
 loop.addStepUpdate(dt => { yardDogMesh.remember(); if (game.started) yardDog.update(dt); });   // remembered first, so he is drawn between where the step starts and leaves him
 loop.addFrameUpdate(yardDogMesh.draw);
+loop.addStepUpdate(dt => { mooseMesh.remember(); if (game.started) moose.update(game.inCar && game.pcar ? game.pcar : player, dt); });   // remembered first, so they are drawn between where the step starts and leaves them
+loop.addFrameUpdate(mooseMesh.draw);
 let bikeDrawnS = 0;   // the bike flies by the game's drawn time, so it stops in the air while paused
 loop.addFrameUpdate(() => { const now = loop.drawnS, dt = clamp(now - bikeDrawnS, 0, 0.1); bikeDrawnS = now; bikeRider.frame(dt, loop.cameraTarget); }, PerfSection.CAR_MESHES);
 let entryDrawnS = 0;   // the climb into a car, by the drawn time as the bike's, so it holds while paused
@@ -1304,5 +1323,5 @@ loop.start();
 // ---------- test hook: read-only state for the smoke tests (src/game/test-hook.ts) ----------
 installTestHook({ game, view, player, health, cars, track: raceTrack, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get menuTab() { return pause.tab; }, get remotePlayers() { return net ? net.peers : null; }, get multiplayer() { return friends?.phase ?? null; }, get remoteOnFoot() { return net ? net.onFoot : null; }, get styled() { return loop.styled; }, get cockpit() { return cockpit.inside; }, get rider() { return bikeRider.state; }, get carEntry() { return carEntry.state; }, get firstPerson() { return firstPerson.on; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll.state; }, get gallery() { return gallery.state; }, get heist() { return heist?.hookState ?? null; }, get conny() { return conny?.report ?? null; }, get lillebror() { return lillebror?.report ?? null; }, get cloak() { return cloak?.report ?? null; }, worn: { ...worn }, get kaparen() { return kaparen ? player.mesh === kaparen : null; }, webgpu: gpu ? gpu.backend : null, get sound() { return { ...sounds.state, walls: wallsNow, ambience: ambienceSound.state, steps: stepSound.heard, otherCars: otherCarsSound.state, ownEngine: engineSound.isPlaying, music: music.state }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
   vehicleVisuals: { state: c => vehicleVisuals.state(meshed(c)) }, crackShown: c => carDamage.crackShown(meshed(c)), bodyMotion: { state: c => bodyMotion.state(meshed(c)) }, skyDome, street, debugStreetscape: DEBUG_STREETSCAPE, bridges: { index: bridges, draw: bridgeMeshes, groundAt }, furniture, vegetation, water: { bodies: waterBodies, surface: waterLook.surface, props: waterLook.props, shore, terrainTriangles: terrainMesh.triangles, refinedCells: heightfield.refinedCells, buildMs: waterCutMs + waterMeshMs, inWater, hAt }, debugFurniture: DEBUG_FURNITURE, plots, debugPlots: DEBUG_PLOTS, nearestCar,
-  get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, perf: { get sections() { return perf.sections; }, get stepsPerFrame() { return perf.stepsPerFrame; } }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, get kioskKeeper() { return { look: kioskShutter.frontOpen ? KioskKeeperId.DAY : null, shutterDown: kioskShutter.downShare, backHatch: kioskBack.openShare }; }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; } }, dog: yardDog.dog, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, get windows() { return litWindows.count; }, get windowsShown() { return litWindows.shown; }, get windowCones() { return windowSpill.count; }, beams: { get front() { return carBeams.front; }, get rear() { return carBeams.rear; } }, get headlight() { return carHeadlight.on; }, street: streetLamps }, sunStreaks });
+  get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, perf: { get sections() { return perf.sections; }, get stepsPerFrame() { return perf.stepsPerFrame; } }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, get kioskKeeper() { return { look: kioskShutter.frontOpen ? KioskKeeperId.DAY : null, shutterDown: kioskShutter.downShare, backHatch: kioskBack.openShare }; }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; } }, get moose() { return moose.moose; }, dog: yardDog.dog, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, get windows() { return litWindows.count; }, get windowsShown() { return litWindows.shown; }, get windowCones() { return windowSpill.count; }, beams: { get front() { return carBeams.front; }, get rear() { return carBeams.rear; } }, get headlight() { return carHeadlight.on; }, street: streetLamps }, sunStreaks });
 })();

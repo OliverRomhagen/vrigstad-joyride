@@ -8,6 +8,7 @@
 export const MenuTab = {
   PLAY: 'play',
   SETTINGS: 'settings',
+  LAB: 'lab',
   HELP: 'help',
   ABOUT: 'about',
   FRIENDS: 'friends',

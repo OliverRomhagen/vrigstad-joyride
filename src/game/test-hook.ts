@@ -17,6 +17,7 @@ import { treatsOf } from './cats';
 import type { Emoting } from './emotes';
 import type { Health } from './health';
 import type { MenuTab } from './menu-tab';
+import type { MooseState } from './moose';
 import type { NetPhase } from './net/friends.svelte';
 import type { PlayerState } from './player';
 import type { RapierLabState } from './rapier-lab';
@@ -136,6 +137,7 @@ export interface TestHookDeps {
     readonly shutterDown: number;
     readonly backHatch: number;
   }; // who is behind the kiosk's front hatch (KioskKeeperId, null while shut), how far down its shutter is and how far up the secret back hatch is, 0 to 1
+  readonly moose: readonly { readonly x: number; readonly z: number; readonly state: MooseState }[]; // the moose around the player (src/game/moose.ts)
   readonly dog: { readonly mode: number; readonly x: number; readonly z: number }; // Bulten, Skroten's yard dog: his DogMode (src/game/yard-dog.ts) and where he is
   readonly lights: {
     readonly mode: string;
@@ -395,6 +397,7 @@ export function installTestHook(g: TestHookDeps) {
           shutterDown: g.kioskKeeper.shutterDown,
           backHatch: g.kioskKeeper.backHatch,
         },
+        moose: g.moose.map(m => ({ x: m.x, z: m.z, state: m.state })),
         dog: { mode: g.dog.mode, x: g.dog.x, z: g.dog.z },
         lights: {
           mode: g.lights.mode,
