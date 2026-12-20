@@ -48,11 +48,10 @@ const NEW = [
     window.__frame = (i, n) => { X.k = i / (n - 1); if (bike.air > 0.4) X.mark('jump', i);
       X.caps(i, [[50, 112, '<small>Tables, berms and rollers</small>Send it']]); }; } },
 
-  // trees fall (lab tree-trunks, #1609): a Volvo drives straight across open ground into a young birch and snaps it. The tree is found in
+  // trees fall (#1609): a Volvo drives straight across open ground into a young birch and snaps it. The tree is found in
   // the setup: a street tree (a birch, drawn at scale 0.75 in render/world-meshes.ts addTrees, thin enough to snap) with no other tree
   // within 6 m, and a way in 80 m long that crosses no building and passes no other tree, on ground that doesn't drop or climb much
-  { name: 'r04_trees', n: 105, query: '&lab=tree-trunks', setup: async () => { const G = __G, X = __X; X.start(); X.mode('cine'); X.fov(48);
-    await new Promise(r => setTimeout(r, 1500));   // the lab's code loads after the page; it only has to be there before the car arrives
+  { name: 'r04_trees', n: 105, setup: async () => { const G = __G, X = __X; X.start(); X.mode('cine'); X.fov(48);
     const T = G.treeSpots, RUN = 80, near = (x, z, r, skip) => { for (let j = 0; j < T.length; j += 3) if (j !== skip && Math.abs(T[j] - x) < r && Math.abs(T[j + 1] - z) < r && Math.hypot(T[j] - x, T[j + 1] - z) < r) return true; return false; };
     let pick = null;
     for (let i = 0; i < T.length && !pick; i += 3) { if (Math.abs(T[i + 2] - 0.75) > 1e-6) continue; const tx = T[i], tz = T[i + 1];
@@ -72,7 +71,7 @@ const NEW = [
     const spot = X.openSpot(pick.tx, pick.tz, 10, 18, pick.a + Math.PI / 2 + 0.35, 1) || { x: pick.tx - fz * 12, z: pick.tz + fx * 12 };
     X.setCam(cam => { const tx = X.lerp(car.x, pick.tx, X.ss(X.k * 1.6)), tz = X.lerp(car.z, pick.tz, X.ss(X.k * 1.6)); cam.position.set(spot.x, G.hAt(spot.x, spot.z) + 1.3, spot.z); cam.lookAt(tx, G.hAt(tx, tz) + 1.6, tz); });
     window.__frame = (i, n) => { X.k = i / (n - 1); if (dist() < 2.5) X.mark('tree', i);
-      X.caps(i, [[40, 98, '<small>In the lab: ?lab=tree-trunks</small>Young birches: also not a barrier']]); }; } },
+      X.caps(i, [[40, 98, 'Young birches: also not a barrier']]); }; } },
 
   // tyre smoke (#1497): the teaser's drift (14e_drift), with its own caption; the game's own drift puts the smoke out
   { ...teaser.all.find(o => o.name === '14e_drift'), name: 'r05_drift', caps: [[30, 84, '<small>New</small>Tyre smoke']] },
