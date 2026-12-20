@@ -15,6 +15,9 @@ export type Upgrade = keyof CarMods;
 
 export const UPGRADE_ORDER: readonly Upgrade[] = ['engine', 'springs', 'body']; // as the garage's shelves list them
 
+/** The upgrades the lift offers a car type: the motocross gets its own parts instead (sim/parts/), so none of these (#1785). */
+export const upgradesFor = (type: string): readonly Upgrade[] => (type === 'crosser' ? [] : UPGRADE_ORDER);
+
 export const noMods = (): CarMods => ({ engine: false, springs: false, body: false });
 
 // What each upgrade does, in one object so the tunables registry can change it (car-tunables.ts holds the units and ranges).
@@ -67,4 +70,8 @@ export const damageShare = (mods: CarMods, parts?: CarParts) =>
 /** The share of the car's braking it has, with its parts (DRIVING.BRAKE_MS2 times this). */
 export const brakeShare = (parts?: CarParts) => effectOf(parts, PART_EFFECTS.BRAKE);
 /** The share of its grip the car keeps on the raceway's dirt, with its parts (DRIVING.DIRT_GRIP times this). */
+/** The share of its grip the vehicle keeps off the road (grass, gravel and dirt), with its parts. */
+export const offroadGripShare = (parts?: CarParts) => effectOf(parts, PART_EFFECTS.OFFROAD_GRIP);
+/** The share of a landing's downward speed that the vehicle feels, with its parts (airtime.ts's thresholds apply to it). */
+export const landingShare = (parts?: CarParts) => effectOf(parts, PART_EFFECTS.LANDING);
 export const dirtGripShare = (parts?: CarParts) => effectOf(parts, PART_EFFECTS.DIRT_GRIP);

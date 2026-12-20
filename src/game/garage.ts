@@ -228,10 +228,11 @@ export class Garage {
   }
   /** The tabs for this car: the shelves of its parts that don't fit it are left out, and so is a tab with none left. */
   tabs(): readonly GarageTabDef[] {
-    const fitting = new Set<string>(this.offer?.parts.map(p => p.slot));
-    return GARAGE_TABS.map(t => ({ ...t, cats: t.cats.filter(cat => !isPartSlot(cat) || fitting.has(cat)) })).filter(
-      t => t.cats.length,
-    );
+    const fitting = new Set<string>(this.offer?.parts.map(p => p.slot)),
+      upgrades = new Set<string>(this.offer?.upgrades.map(u => u.upgrade));
+    const shown = (cat: GarageShelf) =>
+      isPartSlot(cat) ? fitting.has(cat) : !UPGRADE_ORDER.includes(cat as Upgrade) || upgrades.has(cat);
+    return GARAGE_TABS.map(t => ({ ...t, cats: t.cats.filter(shown) })).filter(t => t.cats.length);
   }
   setShelf(cat: GarageShelf) {
     this.cat = cat;

@@ -32,7 +32,9 @@ import {
   type CarMods,
   dirtGripShare,
   gripShare,
+  landingShare,
   noMods,
+  offroadGripShare,
   steerResponseOf,
   topSpeedOf,
 } from './sim/upgrades';
@@ -766,7 +768,11 @@ export class Fleet {
       c.spin *= Math.exp(-DRIVING.SPIN_DECAY * dt);
     } else c.spin = 0;
     c.h = wrap(c.h + (c.yr * c.spin > 0 ? (Math.abs(c.yr) > Math.abs(c.spin) ? c.yr : c.spin) : c.yr + c.spin) * dt); // steering into the slide doesn't stack on the carried yaw; counter-steer cancels it
-    const full = DRIVING.GRIP * gripShare(c.mods, c.parts) * (dirt ? DRIVING.DIRT_GRIP * dirtGripShare(c.parts) : 1), // sport springs and tyres grip harder
+    const full =
+        DRIVING.GRIP *
+        gripShare(c.mods, c.parts) *
+        (dirt ? DRIVING.DIRT_GRIP * dirtGripShare(c.parts) : 1) *
+        (road ? 1 : offroadGripShare(c.parts)), // sport springs and tyres grip harder
       grip = c.drift
         ? DRIVING.DRIFT_GRIP
         : c.loose > 0
@@ -798,7 +804,8 @@ export class Fleet {
     clampInside(bounds, c, 4);
     if (this.g.groundAt && this.g.canLaunch) {
       const landedMs = stepAir(c, g0, this.g.groundAt(c.x, c.z), dt, this.g.canLaunch(lx, lz));
-      if (landedMs > 0 && landingKind(landedMs) === LandingKind.CRASH) this.g.crash(c, null, landedMs, c); // it lands on its own wheels: the touch is under the car
+      const felt = landedMs * landingShare(c.parts); // long-travel suspension takes some of it
+      if (felt > 0 && landingKind(felt) === LandingKind.CRASH) this.g.crash(c, null, felt, c); // it lands on its own wheels: the touch is under the car
     }
     const vx = Math.sin(c.vh) * c.v,
       vz = -Math.cos(c.vh) * c.v,
