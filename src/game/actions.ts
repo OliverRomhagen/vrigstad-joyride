@@ -65,7 +65,7 @@ export interface ActionsDeps {
   toast(msg: string, secs?: number): void;
   carName(c: Car): string;
   spokenName(c: Car): string | undefined; // the car's name as its driver says it, if its model has one
-  driverOut(c: Car): void; // the driver of a car you steal gets out: a person mesh, so render/shouting-drivers.ts draws it
+  driverOut(c: Car): void; // you throw the driver of a car you take out of it (#1763: throwDriver in thrown-driver.ts)
   replaceTaken(taken: Car, p: Point): void; // a traffic car you take: a new one drives in out of sight of p
   drawStolen(): void;
   drawHealth(): void;
@@ -99,6 +99,8 @@ export const ACTION_REFUSAL = {
   NOT_DRIVING: 'not-driving',
   /** the car you drive is too fast to get out of */
   TOO_FAST: 'too-fast',
+  /** the car in reach has someone driving it and is too fast to take (#1763) */
+  CAR_MOVING: 'car-moving',
 } as const;
 
 // the refusal when nobody can act at all, if that is so: Start not pressed, or a title card still up. E ignores the
@@ -286,6 +288,8 @@ export class Actions {
     if (!c) return refuse(ACTION_REFUSAL.NO_CAR_IN_REACH, 'No car in reach.');
     if (c.saleKr) return refuse(ACTION_REFUSAL.CAR_FOR_SALE, 'The ' + carName(c) + ' is for sale at Skroten.');
     if (c.mode === CarMode.AI) {
+      // as fast as you could get out of a car, and no faster, you can still pull its door open
+      if (tooFastToGetOut(c)) return refuse(ACTION_REFUSAL.CAR_MOVING, 'The ' + carName(c) + ' is moving too fast.');
       driverOut(c);
       toast(
         pick([
