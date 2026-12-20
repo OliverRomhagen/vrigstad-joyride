@@ -69,6 +69,24 @@ body { isolation: isolate; }
 #hurt { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .7s ease-out; box-shadow: inset 0 0 150px 36px rgba(205, 28, 18, .8); }
 #clock, #kr, #pets, #menu, .lab-weapon, .bag { padding: 4px 10px; font: 500 13px var(--body); font-variant-numeric: tabular-nums; }
 
+/* the night heist (lab heist, src/game/heist-hud.ts): under the hearts, whether you stand in light (an open eye) or in the
+   dark (a shut one), and the heist's objective; over each patrol car a mark that fills from below as it grows suspicious,
+   "?" while it wonders and "!", a larger mark, once it is sure */
+#heist-light, #heist-goal { padding: 3px 9px 4px; font: 500 12px var(--body); color: var(--dim); }
+#heist-light { display: flex; align-items: center; gap: 6px; }
+#heist-light svg { width: 1.25em; height: 1.25em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#heist-light.lit { color: var(--ink); }
+#heist-light[hidden] { display: none; }
+#heist-goal { max-width: 220px; text-align: right; color: var(--ink); }
+#heist-goal .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* heard by a screen reader, not shown */
+#heist-marks { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.heist-mark { position: absolute; left: 0; top: 0; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; display: grid; place-items: center;
+  border: 2px solid rgba(244, 241, 230, .85); color: var(--ink); font: 700 13px/1 var(--body); opacity: 0;
+  background: linear-gradient(to top, rgba(242, 194, 48, .8) var(--fill, 0%), rgba(16, 22, 20, .6) var(--fill, 0%)); }
+.heist-mark.on { opacity: .9; }
+.heist-mark.alert { width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 6px; font-size: 17px; background: var(--alarm); }
+@media (prefers-reduced-motion: no-preference) { .heist-mark { transition: opacity .15s ease-in; } .heist-mark.on { transition: opacity .3s ease-out; } }
+
 /* het potatis: the round's players in a row; the potato's holder lit, those out struck through (src/game/hud.ts) */
 #potato { padding: 4px 10px 5px; font: 500 13px var(--body); display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 #potato .who { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 8px; }
@@ -272,7 +290,7 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 @media (max-width: 560px) { #mini { width: 108px; height: 108px; } #sign { font-size: 15px; } #speed > b { font-size: 30px; } }
 @media (prefers-reduced-motion: reduce) { #stars.evading b, #hp.bad i, #toast.win { animation: none; } #hp b { transition: none; } }
 /* the character builder (#18, src/game/look-builder-hud.ts): the garage's plates round you, the camera on you in the middle */
-body.in-look #ui, body.in-look #prompt { visibility: hidden; }
+body.in-look #ui, body.in-look #prompt, body.in-look #heist-marks { visibility: hidden; }
 body.in-look #gl { cursor: grab; }   /* dragging looks round you */
 body.in-look #gl:active { cursor: grabbing; }
 #look { position: fixed; inset: 0; box-sizing: border-box; pointer-events: none; color: var(--ink); font: 500 14px/1.4 var(--body);
@@ -282,7 +300,7 @@ body.in-look #gl:active { cursor: grabbing; }
 #look .g-nav, #look .g-parts { align-self: start; }
 @media (max-width: 560px) { #look { grid-template-columns: 1fr 1fr; grid-template-areas: "top top" "nav parts" "keys keys"; gap: 6px; } #look .g-keys { display: none; } }
 /* Plåt-Pelle's garage (#3) over the canvas (src/game/garage-hud.ts); the plates keep to the edges, the camera circles the car in the middle */
-body.in-garage #ui, body.in-garage #prompt { visibility: hidden; }
+body.in-garage #ui, body.in-garage #prompt, body.in-garage #heist-marks { visibility: hidden; }
 body.in-garage #gl { cursor: grab; }   /* dragging turns the car on its turntable */
 body.in-garage #gl:active { cursor: grabbing; }
 #garage { position: fixed; inset: 0; box-sizing: border-box; pointer-events: none; color: var(--ink); font: 500 14px/1.4 var(--body);
@@ -381,7 +399,7 @@ body.in-garage #gl:active { cursor: grabbing; }
     <div id="bl"><div id="joy" hidden><div id="knob"></div></div></div>
     <div id="br">
       <div id="speed" class="plate" hidden><em id="carname"></em><b id="kmh">0</b><span>km/h</span><div id="dmg" class="meter" role="meter" aria-label="Car damage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span>Damage</span><i><b></b></i></div></div>
-      <div id="pad" hidden><button type="button" id="p-brake">Brake</button><button type="button" id="p-act">Use</button><button type="button" id="p-view" hidden>View</button><button type="button" id="p-limiter" hidden>Limiter</button></div>
+      <div id="pad" hidden><button type="button" id="p-brake">Brake</button><button type="button" id="p-act">Use</button><button type="button" id="p-view" hidden>View</button><button type="button" id="p-limiter" hidden>Limiter</button><button type="button" id="p-cloak" hidden>Cloak</button></div>
     </div>
   </div>
   <div id="prompt" class="plate" hidden></div>

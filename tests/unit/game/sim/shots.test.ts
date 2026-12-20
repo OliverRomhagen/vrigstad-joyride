@@ -10,6 +10,7 @@ import {
   GRAVITY_MS2,
   HitKind,
   knockbackOf,
+  knocksDown,
   MUZZLE_M,
   newHit,
   onHead,
@@ -646,10 +647,44 @@ describe("the Ärtpuffra's scatter", () => {
 describe('a light throw', () => {
   const push = (id: WeaponId) => knockbackOf(WEAPONS.find(w => w.id === id) ?? WEAPONS[0]);
 
-  it("staggers with the Ärtpuffra's pea, its headshot too, and throws with the Minigun and anything heavier", () => {
+  it("staggers with the Ärtpuffra's pea, its headshot too, and throws with the Minigun, the Guldärtpuffran and anything heavier", () => {
     expect(staggers(push(WeaponId.ARTPUFFRA))).toBe(true);
     expect(staggers(push(WeaponId.ARTPUFFRA) * 1.5)).toBe(true); // a headshot throws half as hard again
     expect(staggers(push(WeaponId.MINIGUN))).toBe(false);
+    expect(staggers(push(WeaponId.GULDARTPUFFRA))).toBe(false);
     expect(staggers(push(WeaponId.PICKADOLL))).toBe(false);
+  });
+
+  it("staggers with the Luftgevär's body hit, and throws with its headshot", () => {
+    expect(staggers(push(WeaponId.LUFTGEVAR))).toBe(true);
+    expect(staggers(push(WeaponId.LUFTGEVAR) * 1.5)).toBe(false);
+  });
+});
+
+describe('a knock', () => {
+  const push = (id: WeaponId) => knockbackOf(WEAPONS.find(w => w.id === id) ?? WEAPONS[0]);
+
+  it('sits people down only from a heavy gun, never from the Pickadoll, even on the head', () => {
+    expect(knocksDown(push(WeaponId.PICKADOLL) * 1.5)).toBe(false); // a headshot pushes half as hard again
+    expect(knocksDown(push(WeaponId.MINIGUN))).toBe(false);
+    expect(knocksDown(push(WeaponId.KNALLEN))).toBe(true);
+    expect(knocksDown(push(WeaponId.ALGSTUDSARE))).toBe(true);
+  });
+});
+
+describe('Tysta Tora, Kaparen’s rifle', () => {
+  const byId = (id: WeaponId) => WEAPONS.find(w => w.id === id)!;
+
+  it('hits as hard and as fast as the Älgstudsare it was made from, a little slower to fire again', () => {
+    const tora = byId(WeaponId.TYSTA_TORA),
+      club = byId(WeaponId.ALGSTUDSARE);
+    expect([tora.speedMs, tora.damage, tora.shotMassKg]).toEqual([club.speedMs, club.damage, club.shotMassKg]);
+    expect(tora.coolS).toBeGreaterThan(club.coolS);
+  });
+
+  it('leaves no streak and is suppressed, so nobody sees where the shot came from', () => {
+    const tora = byId(WeaponId.TYSTA_TORA);
+    expect(tora.streakM).toBe(0);
+    expect('suppressed' in tora && tora.suppressed).toBe(true);
   });
 });
