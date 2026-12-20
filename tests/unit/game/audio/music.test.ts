@@ -166,6 +166,23 @@ describe('MusicPlayer', () => {
     expect(music.state?.bar).toBe(1);
   });
 
+  it('applies a tempo change still waiting for its bar when sound goes off, so it holds from the restart', () => {
+    const { ctx, sound, music, line, runTo } = setup();
+    music.play('tune', 'gallery');
+    runTo(10.6);
+    expect(music.setTempo(240)).toBe(true); // waits for the bar at beat 4
+    sound.enabled = false;
+    vi.advanceTimersByTime(TICK_MS); // the voices are cut, and the piece waits to start over
+    ctx.currentTime = 11;
+    sound.enabled = true;
+    music.wake();
+    runTo(11.5);
+    // the restart's own voices: the lead's beat 1 at 240, a quarter second after it starts at 11.05, not half a second
+    const lead = line(2).note.scheduled;
+    const at62 = lead.filter(([, hz]) => Math.abs((hz as number) - midiHz(62)) < 1e-6).map(s => s[2]);
+    expect(at62[0]).toBeCloseTo(11.3, 9);
+  });
+
   it('drops what fell due while its timer stalled, lets the held notes go, and goes on from now', () => {
     const { ctx, music, line } = setup();
     music.play('tune', 'gallery');

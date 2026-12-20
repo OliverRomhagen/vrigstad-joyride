@@ -197,6 +197,11 @@ export class MusicPlayer {
       this.releaseVoices();
       this.untilS = null;
       this.cursorBeat = 0;
+      // a tempo change still waiting for its bar lands now: its beat counted from before, and the piece starts over
+      if (this.change) {
+        this.bpm = this.change.bpm;
+        this.change = null;
+      }
       return;
     }
     this.timer = setTimeout(this.tick, TICK_MS);
