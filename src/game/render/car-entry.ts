@@ -118,7 +118,8 @@ export interface CarEntryDeps {
   calm(): boolean;
 }
 
-type Door = { fit: DoorFit; panel: THREE.BufferGeometry; window: THREE.BufferGeometry };
+// each kind of car's door has meshes of its own: the WebGL fallback's ink lines are made once per mesh, from its first geometry
+type Door = { fit: DoorFit; hinge: THREE.Group };
 
 const _frame = new THREE.Matrix4(),
   _q = new THREE.Quaternion(),
@@ -136,25 +137,16 @@ export class CarEntry {
   private startZ = 0;
   private readonly doors = new Map<string, Door>(); // each kind of car's door, fitted and built once
   private door: Door | null = null;
-  // the door: a hinge, and on it the painted panel and its window. One for every car, as only yours opens
-  private readonly hinge = new THREE.Group();
   private readonly paint = new THREE.MeshPhongMaterial({ shininess: 60, specular: col(0x555555) }); // a simple car's, coloured on use
   private readonly card = new THREE.MeshLambertMaterial({ color: col(DOOR_CARD) });
   private readonly faces: THREE.Material[] = [this.card, this.paint, this.paint, this.paint, this.paint, this.paint]; // +x, the inside, first
-  private readonly panel = new THREE.Mesh(undefined, this.faces);
-  private readonly glass = new THREE.Mesh(
-    undefined,
-    new THREE.MeshPhongMaterial({ color: col(DOOR_GLASS), shininess: 90 }),
-  );
+  private readonly glass = new THREE.MeshPhongMaterial({ color: col(DOOR_GLASS), shininess: 90 });
   private readonly stand = bodyPose(); // where you stand on foot: before getting in, or where the game stood you getting out
   private readonly opening = bodyPose(); // at the door's opening, facing into the car
   private readonly seat = bodyPose(); // in the driver's seat
   private readonly walked = bodyPose(); // the body this frame, between the stand and the opening
 
-  constructor(private readonly g: CarEntryDeps) {
-    this.hinge.add(this.panel, this.glass);
-    this.hinge.name = 'driver-door';
-  }
+  constructor(private readonly g: CarEntryDeps) {}
 
   /** What the test hook shows: the climb under way, and how far its door is open (0 to 1), else null. */
   get state() {
@@ -203,13 +195,10 @@ export class CarEntry {
     this.t = 0;
     this.startX = c.x;
     this.startZ = c.z;
-    this.panel.geometry = door.panel;
-    this.glass.geometry = door.window;
-    this.hinge.position.set(door.fit.hingeX, door.fit.sillY, door.fit.hingeZ);
-    this.hinge.rotation.set(0, 0, 0);
-    this.hinge.visible = false;
+    door.hinge.rotation.set(0, 0, 0);
+    door.hinge.visible = false;
     this.paintDoor(c, body);
-    body.add(this.hinge);
+    body.add(door.hinge);
     return true;
   }
 
@@ -239,19 +228,21 @@ export class CarEntry {
       panelH = fit.beltY - fit.sillY,
       windowH = Math.max(0.05, fit.topY - fit.beltY);
     // from the hinge: inwards (+x) through its thickness, up from the sill, and back (+z) along its length
-    door = {
-      fit,
-      panel: new THREE.BoxGeometry(DOOR_THICK_M, panelH, fit.lengthM).translate(
+    const panel = new THREE.BoxGeometry(DOOR_THICK_M, panelH, fit.lengthM).translate(
         DOOR_THICK_M / 2,
         panelH / 2,
         fit.lengthM / 2,
       ),
-      window: new THREE.BoxGeometry(DOOR_THICK_M / 2, windowH, fit.lengthM * 0.94).translate(
+      window = new THREE.BoxGeometry(DOOR_THICK_M / 2, windowH, fit.lengthM * 0.94).translate(
         DOOR_THICK_M / 2,
         panelH + windowH / 2,
         fit.lengthM / 2,
       ),
-    };
+      hinge = new THREE.Group();
+    hinge.name = 'driver-door';
+    hinge.position.set(fit.hingeX, fit.sillY, fit.hingeZ);
+    hinge.add(new THREE.Mesh(panel, this.faces), new THREE.Mesh(window, this.glass));
+    door = { fit, hinge };
     this.doors.set(key, door);
     return door;
   }
@@ -259,8 +250,8 @@ export class CarEntry {
   private draw(car: RenderedCar, m: Person) {
     const fit = this.door!.fit,
       turn = doorTurn(doorShare(this.t));
-    this.hinge.rotation.y = turn;
-    this.hinge.visible = turn < -DOOR_SHOWS_RAD;
+    this.door!.hinge.rotation.y = turn;
+    this.door!.hinge.visible = turn < -DOOR_SHOWS_RAD;
     if (this.g.calm()) return; // in, or out, at once: the game has already put you there
     // the opening and the seat where the car is drawn now, upright and turned as it is
     car.mesh.updateMatrixWorld();
@@ -285,7 +276,7 @@ export class CarEntry {
   private finish(m: Person) {
     const out = this.mode === CarEntryMode.EXIT;
     this.mode = null;
-    this.hinge.removeFromParent();
+    this.door?.hinge.removeFromParent();
     this.car = this.door = null;
     if (!this.posed) return;
     this.posed = false;
