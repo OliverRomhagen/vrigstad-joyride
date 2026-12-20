@@ -131,6 +131,14 @@ export const GAME_INPUT = {
   CHORUS: 'chorus',
   /** how hard the wind blows, 0 calm to 1 a gale (ambience.ts) */
   WIND: 'wind',
+  /**
+   * the music's note (music.ts): its pitch as a share of the piano's keys, A0 at 0 to C8 at 1, which an exponential
+   * input from A0's 27.5 Hz to C8's 4186 Hz turns back into the note's own pitch. Set ahead on the audio clock, as the
+   * music is scheduled, not once a frame
+   */
+  NOTE: 'note',
+  /** the music's gate: 0 while no note sounds, the note's loudness (0 to 1) while one does. Set ahead, as the note is */
+  GATE: 'gate',
   /** how fast a spinning gun's barrels turn, 0 still to 1 at full rate (weapons.ts, gun-heat.ts) */
   SPIN: 'spin',
   /** how hot a gun that overheats is, 0 cold to 1 overheated (weapons.ts, gun-heat.ts) */

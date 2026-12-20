@@ -120,7 +120,7 @@ export interface Driving {
 
 /**
  * the inputs the engine doesn't take: the skid and the ground under it are the tyres' own, a hit's hardness the impacts', a wheel's turns the wheels' and
- * the place, the hour and the wind the ambience's
+ * the place, the hour and the wind the ambience's, a note and its gate the music's
  */
 type NotEngineInput =
   | typeof GAME_INPUT.SKID
@@ -135,6 +135,8 @@ type NotEngineInput =
   | typeof GAME_INPUT.PRESENCE
   | typeof GAME_INPUT.CHORUS
   | typeof GAME_INPUT.WIND
+  | typeof GAME_INPUT.NOTE
+  | typeof GAME_INPUT.GATE
   | typeof GAME_INPUT.SPIN
   | typeof GAME_INPUT.HEAT
   | typeof GAME_INPUT.TRIGGER;
