@@ -33,5 +33,5 @@ console.log(out, k, 'frames', (k / 30).toFixed(1) + 's', (fs.statSync(out).size 
 execFileSync(ffmpeg, ['-v', 'error', '-y', '-ss', '0.5', '-i', out, '-frames:v', '1', '-vf', 'scale=1280:-2', '-q:v', '4',
   path.join(OUT, 'teaser-still.jpg')], { stdio: 'inherit' });
 console.log('Upload them, from the repo root:');
-console.log('  npx wrangler@4.171.1 r2 object put vrigstad-joyride-media/teaser.mp4 --file media/teaser.mp4 --content-type video/mp4 --remote');
-console.log('  npx wrangler@4.171.1 r2 object put vrigstad-joyride-media/teaser.gif --file media/teaser.gif --content-type image/gif --remote');
+console.log('  pnpm dlx wrangler@4.171.1 r2 object put vrigstad-joyride-media/teaser.mp4 --file media/teaser.mp4 --content-type video/mp4 --remote');
+console.log('  pnpm dlx wrangler@4.171.1 r2 object put vrigstad-joyride-media/teaser.gif --file media/teaser.gif --content-type image/gif --remote');
