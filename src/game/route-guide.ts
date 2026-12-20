@@ -38,6 +38,8 @@ export class RouteGuide {
   private mode: RouteMode | null = null;
   private plannedAtS = -Infinity;
   private plannedFrom: Point = [0, 0];
+  private readonly head: Point = [0, 0]; // the shown line's first point, where the player is
+  private readonly shown: Point[] = []; // what `update` returns: refilled each call, so the minimap allocates nothing per frame
 
   constructor(lines: readonly RoadLine[]) {
     this.lines = lines;
@@ -46,6 +48,7 @@ export class RouteGuide {
   /**
    * The route as points from `from` to the waypoint, planned again if it is stale. `nowS` is the game's clock in seconds.
    * The legs already passed are cut off, so the line starts at `from` (#1264). With no waypoint it is empty.
+   * The array is reused by the next call: draw it, don't keep it.
    */
   update(
     from: Point,
@@ -54,21 +57,30 @@ export class RouteGuide {
     spot: Readonly<WaypointSpot> | null,
     version: number,
   ): readonly Point[] {
+    this.shown.length = 0;
     if (!spot) {
       this.line = [];
       this.version = -1;
-      return this.line;
+      return this.shown;
     }
     const mode: RouteMode = inCar ? RouteMode.DRIVE : RouteMode.WALK;
+    let near = this.line.length > 1 ? nearestOnLine(from, this.line) : null;
     const stale =
       version !== this.version ||
       mode !== this.mode ||
       (nowS - this.plannedAtS >= REPLAN_S &&
         Math.hypot(from[0] - this.plannedFrom[0], from[1] - this.plannedFrom[1]) >= MOVED_M) ||
-      (this.line.length > 1 && nearestOnLine(from, this.line).dist > OFF_ROUTE_M);
-    if (stale) this.plan(from, spot, mode, version, nowS);
-    if (this.line.length < 2) return this.line;
-    return [[from[0], from[1]], ...this.line.slice(nearestOnLine(from, this.line).end)]; // a copy of `from`: the caller reuses it
+      (near !== null && near.dist > OFF_ROUTE_M);
+    if (stale) {
+      this.plan(from, spot, mode, version, nowS);
+      near = this.line.length > 1 ? nearestOnLine(from, this.line) : null;
+    }
+    if (!near) return this.shown;
+    this.head[0] = from[0]; // a copy of `from`: the caller reuses it
+    this.head[1] = from[1];
+    this.shown.push(this.head);
+    for (let i = near.end; i < this.line.length; i++) this.shown.push(this.line[i]);
+    return this.shown;
   }
 
   private plan(from: Point, spot: Readonly<WaypointSpot>, mode: RouteMode, version: number, nowS: number): void {
