@@ -55,6 +55,11 @@ exports = ["report"]
 file = "tools/furniture-report.ts"
 exports = ["report"]
 
+# tools/vehicle-kit-report.mjs (npm run vehicles:kit) reads it through runnerImport too.
+[[ignoreExports]]
+file = "tools/vehicle-kit.ts"
+exports = ["DECK_SEAT_Z"]
+
 [[ignoreExports]]
 file = "src/game/health.ts"
 exports = [
