@@ -107,6 +107,7 @@ Added after the rest of this plan, for [#1471](https://github.com/OliverRomhagen
 |---|---|---|
 | Play | Resume, the map, back to Torget, the counts moved off the HUD, and Pets on touch | first |
 | Settings | today's settings panel | first |
+| Lab | every lab experiment, its cost and a switch that loads the page again with it on or off ([#1678](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1678)) | its own PR |
 | Help | the controls for the input in use, and links to the wiki ([#1472](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1472)) | first |
 | About | what it is drawn with and the build, today's About panel, and the credits and map attribution from the intro card | first |
 | Bag | the inventory: I opens the menu on this tab, and the bag's own screen goes | its own PR, after the first |
