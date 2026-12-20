@@ -2,16 +2,27 @@
 // PART_DRAWERS is a Record over every slot, so a new slot in sim/car-part-types.ts doesn't typecheck until it has its drawer.
 import type * as THREE from 'three';
 import { PART_SLOTS, type PartSlot } from '#game/sim/car-part-types';
+import type { Lamp } from '../lamp-look';
+import { LAMPS_DRAWER } from './lamps';
 import { RIMS_DRAWER } from './rims';
+import { TINT_DRAWER } from './tint';
 
 /** What a drawer works on: the model, and the car's own materials, which the car frees when it goes (clone before changing a shared one). */
 export interface PartTarget {
   root: THREE.Object3D;
   materials: Set<THREE.Material>;
+  /** The model's lamps as the vehicle visuals light them (#460): a drawer may swap a record's `off` and `lit` materials, then set its `look` to off and the mesh's material to `off`. */
+  lamps: Lamp[];
+  /** The lit variants of a lamp's `off` material, made once and kept (never dispose them); `colour` overrides the group's usual glow, `intensityScale` dims it. */
+  lit(lamp: Lamp, off: THREE.Material, colour?: number, intensityScale?: number): Lamp['lit'];
 }
 export interface PartDrawer {
   /** Draws option `id` of the slot on the model, or the stock part when null. Called again whenever the id changes, never every frame. */
   apply(target: PartTarget, id: string | null): void;
 }
 
-export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = { [PART_SLOTS.RIMS]: RIMS_DRAWER };
+export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = {
+  [PART_SLOTS.RIMS]: RIMS_DRAWER,
+  [PART_SLOTS.TINT]: TINT_DRAWER,
+  [PART_SLOTS.LAMPS]: LAMPS_DRAWER,
+};

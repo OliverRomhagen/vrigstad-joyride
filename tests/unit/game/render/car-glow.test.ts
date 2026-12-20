@@ -9,7 +9,7 @@ const car = (x: number, z: number, h = 0, type = 'volvo') => {
   const mesh = new THREE.Object3D(); // placed as placeCar would on flat ground: facing h, its forward its local -z
   mesh.position.set(x, 0, z);
   mesh.rotation.y = -h;
-  return { x, z, h, type, T: { lengthM: 4.8, widthM: 1.8 }, mesh } as unknown as RenderedCar;
+  return { x, z, h, type, T: { lengthM: 4.8, widthM: 1.8 }, mesh, parts: {} } as unknown as RenderedCar;
 };
 const lit = (o: Partial<LampState>) => () => ({ ...lampsOff(), ...o });
 const glowOf = (scene: THREE.Scene) => scene.children.find(o => o instanceof THREE.Points) as THREE.Points;

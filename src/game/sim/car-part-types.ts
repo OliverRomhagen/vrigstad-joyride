@@ -4,7 +4,7 @@ import type { ShowroomView } from './showroom-views';
 import type { CarType } from './vehicle-spec';
 
 /** The places on a car that take a part. Extended by each part's PR. */
-export const PART_SLOTS = { RIMS: 'rims' } as const;
+export const PART_SLOTS = { RIMS: 'rims', TINT: 'tint', LAMPS: 'lamps' } as const;
 export type PartSlot = (typeof PART_SLOTS)[keyof typeof PART_SLOTS];
 
 /** What a car wears: slot to option id. A slot that is missing wears the stock part. A new object whenever it changes, so the renderer can compare by reference. */

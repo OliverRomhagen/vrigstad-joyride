@@ -6,6 +6,7 @@ import { NO_FLAT } from '#game/cars';
 import { type CarParts, noParts, type PartSlot } from '#game/sim/car-part-types';
 import { DECALS, type Decal, isMetallicPaint } from '#game/sim/paint-jobs';
 import { PART_DRAWERS } from './car-parts';
+import { type Lamp, type LampGroup, LampLook, type LitLook } from './lamp-look';
 import { decalMeshes, disposeDecal, glassByRays, type Panel, type SideSpan, sideSpanByRays } from './paint-decals';
 import { METALLIC_FINISH, setFlakes } from './paint-flakes';
 import type { Pose } from './smoothing';
@@ -30,18 +31,6 @@ type Wheel = { pivot: THREE.Group; spin: THREE.Group; front: boolean; radius: nu
 /** A model's steering node (STEERING_NODE), how it sits straight ahead, and the axis it turns about, in its own frame. */
 type Steering = { node: THREE.Object3D; rest: THREE.Quaternion; axis: THREE.Vector3 };
 const _turn = new THREE.Quaternion();
-type LampGroup = keyof VehicleLamps;
-/** How a lamp looks: its model's own material, or lit dimly (dipped headlights, rear position lights) or fully. */
-const LampLook = { OFF: 'off', RUN: 'run', FULL: 'full' } as const;
-type LampLook = (typeof LampLook)[keyof typeof LampLook];
-type LitLook = Exclude<LampLook, typeof LampLook.OFF>;
-type Lamp = {
-  mesh: THREE.Mesh;
-  group: LampGroup;
-  off: THREE.Material;
-  lit: Record<LitLook, THREE.Material>;
-  look: LampLook;
-};
 type Finish = { metalness: number; roughness: number };
 
 // the model's meshes for the decal's rays: its windows (with the cracks laid on them) and the rest. While you sit in it, the
@@ -262,13 +251,15 @@ export class VehicleVisuals {
         }
       });
   }
-  private litVariants(off: THREE.Material, colour: number) {
+  // `intensityScale` dims a lamp a part has smoked (#460); the variants are cached by `off`, so a restyled lamp's material, shared by
+  // every car of its model that wears the part, has its own
+  private litVariants(off: THREE.Material, colour: number, intensityScale = 1) {
     let variants = this.lit.get(off);
     if (!variants) {
       const make = (intensity: number) => {
         const m = off.clone() as THREE.MeshStandardMaterial;
         m.emissive.set(colour).convertSRGBToLinear();
-        m.emissiveIntensity = intensity;
+        m.emissiveIntensity = intensity * intensityScale;
         m.toneMapped = false;
         return m;
       };
@@ -333,7 +324,18 @@ export class VehicleVisuals {
   }
   private fit(view: View) {
     if (!view.root) return;
-    const target = { root: view.root, materials: view.materials };
+    const cool = 'coolHead' in view.definition && view.definition.coolHead;
+    const target = {
+      root: view.root,
+      materials: view.materials,
+      lamps: view.lamps,
+      lit: (lamp: Lamp, off: THREE.Material, colour?: number, intensityScale?: number) =>
+        this.litVariants(
+          off,
+          colour ?? (lamp.group === 'head' && cool ? COOL_HEAD : LAMP_COLOURS[lamp.group]),
+          intensityScale,
+        ),
+    };
     for (const slot of Object.keys(PART_DRAWERS) as PartSlot[])
       PART_DRAWERS[slot].apply(target, view.parts[slot] ?? null);
   }

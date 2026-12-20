@@ -394,7 +394,7 @@ describe('parts in the garage', () => {
   it('lists the rims after the decals, stock first, with prices', () => {
     const t = onLift();
     openRims(t);
-    expect(t.garage.cats()).toEqual(['paint', 'special', 'decal', 'rims']);
+    expect(t.garage.cats()).toEqual(['paint', 'special', 'decal', 'rims', 'tint']);
     expect(t.garage.choices().map(c => [c.name, c.price, c.picked])).toEqual([
       ['Original', 'Fitted', true],
       ['Krom', fmtKr(rimKr('chrome')), false],
@@ -458,7 +458,7 @@ describe('parts in the garage', () => {
   it('shows only the tabs that have a shelf for the car, and no rims on a car they do not fit', () => {
     const volvo = onLift();
     volvo.skroten.open();
-    expect(volvo.garage.tabs().map(t => t.id)).toEqual(['work', 'paint']); // the Kaross and Specialare tabs have no shelf yet
+    expect(volvo.garage.tabs().map(t => t.id)).toEqual(['work', 'paint', 'body']); // the Specialare tab has no shelf yet
     const tractor = onLift({ type: 'traktor' });
     tractor.skroten.open();
     expect(tractor.garage.tabs().find(t => t.id === 'paint')!.cats).not.toContain(PART_SLOTS.RIMS);

@@ -644,6 +644,8 @@ describe('Skroten fits parts on the lift', () => {
           { id: 'black', kr: 250 },
         ],
       },
+      expect.objectContaining({ slot: 'tint' }),
+      expect.objectContaining({ slot: 'lamps' }),
     ]);
   });
 

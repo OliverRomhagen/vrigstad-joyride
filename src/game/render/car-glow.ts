@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { hasLamps, type LampState } from '#game/car-lamps';
 import type { Car } from '#game/cars';
 import type { RenderedCar } from './car-meshes';
+import { headColourOf, tailShareOf } from './car-parts/lamps';
 import { drawnHeading } from './smoothing';
 
 /** at most this many glowing lamps at once: four a car, so 64 cars */
@@ -98,10 +99,11 @@ export class CarGlow {
           n = this.pair(n, -ahead, HAZARD, dark);
           continue;
         }
-        if (s.head > 0) n = this.pair(n, ahead, HEAD, dark * s.head);
-        if (s.brake) n = this.pair(n, -ahead, BRAKE, dark);
+        if (s.head > 0) n = this.pair(n, ahead, headColourOf(c.parts, HEAD), dark * s.head);
+        const tail = dark * tailShareOf(c.parts); // smoked tail lights glow less (#460)
+        if (s.brake) n = this.pair(n, -ahead, BRAKE, tail);
         else if (s.reverse) n = this.pair(n, -ahead, REVERSE, dark);
-        else if (s.rear > 0) n = this.pair(n, -ahead, TAIL, dark);
+        else if (s.rear > 0) n = this.pair(n, -ahead, TAIL, tail);
       }
     this.count = n;
     const g = this.points.geometry;
