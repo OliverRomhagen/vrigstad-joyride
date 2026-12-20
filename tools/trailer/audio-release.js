@@ -39,15 +39,9 @@ impact(ev('r14_carjack', 'carjack', 14), 0.9); stab(ev('r14_carjack', 'carjack',
 
 // --- D. the roof: the music stops under the police, and an oom-pah takes over while they wait
 sweep(tRoof, 0.45, 520, 55, 1);
-for (let b = 1; b < Math.floor((at.r15_weapons - tRoof) / BEAT); b++) { const t = tRoof + b * BEAT; if (b % 2) brass(t, 0.36, b % 4 === 1 ? 110 : 82.41, 1.1); else stab(t, [220, 277.18, 329.63], 1.3); }
+for (let b = 1; b < Math.floor((at.r16_moose - tRoof) / BEAT); b++) { const t = tRoof + b * BEAT; if (b % 2) brass(t, 0.36, b % 4 === 1 ? 110 : 82.41, 1.1); else stab(t, [220, 277.18, 329.63], 1.3); }
 
-// --- D2. the weapons: the groove back, a hit as the trigger is pulled and the minigun's rattle on the off-beats while it fires
-const tGun = at.r15_weapons, tFire = ev('r15_weapons', 'fire', 8);
-groove(tGun, Math.floor((at.r16_moose - tGun) / BEAT));   // floor: it stops before the moose, not over it
-impact(tFire, 0.7);
-for (let t = tFire + 0.4; t < at.r16_moose - 0.5; t += BEAT / 4) snare(t, 0.22);   // the barrels spun up
-
-// --- D3. the moose: the groove stops dead, and a low brass answers the moose, twice
+// --- D2. the moose: the oom-pah stops dead, and a low brass answers the moose, twice
 const tMoose = at.r16_moose;
 sweep(tMoose, 0.5, 480, 60, 0.9);
 brass(tMoose + BEAT, BEAT * 2, 55, 1.3, 0.02, 0.1); brass(tMoose + BEAT * 4, BEAT * 3, 49, 1.3, 0.03, 0.15);
@@ -64,11 +58,10 @@ for (let t = tPot, step = BEAT / 2; t < tPotEnd - 0.05; t += step, step = Math.m
 pad(tPot, tPotEnd - tPot, [110, 164.81], 0.6, 0.4, 0.3);
 for (const [f] of (meta.r08_potato && meta.r08_potato.toasts) || []) if (f > 0) ding(tPot + f / FPS, 0.6);
 
-// --- F1. the night: a dark pad, three knocks on the kiosk's back, and a chime as the hatch slides up (1.6 s to answer, 1.8 s to open)
-const tNight = at.r17_night, tKnock = ev('r17_night', 'knock', 22);
+// --- F1. the night: a dark pad and three knocks on the kiosk's back, left unanswered as the shot cuts
+const tNight = at.r17_night, tKnock = ev('r17_night', 'knock', 58);
 pad(tNight, at.r10_map - tNight, [110, 130.81, 164.81, 220], 0.8, 0.8, 0.5);
 for (let j = 0; j < 3; j++) kick(tKnock + j * 0.17, 0.55);
-ding(tKnock + 2.6, 0.8);
 
 // --- F2. the flat map, a chime as it opens, then the rest fast: the groove back, a hit on every card
 ding(at.r10_map + 6 / FPS, 0.8);

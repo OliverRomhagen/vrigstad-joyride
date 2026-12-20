@@ -152,22 +152,6 @@ const NEW = [
       if (i === 70) { hold = false; X.pts = X.route(c.x, c.z, c.h, 200); X.autopilot(X.pts, { max: 9 }); }
       X.caps(i, [[24, 112, '<small>New</small>Any car is yours. Its driver disagrees']]); }; } },
 
-  // weapons for everyone (#1799): the minigun spins up (#1692) and paints a house front by Torget in gegga. `give` and `weapon` take
-  // it out, `aim` raises it, and X (the trigger, a keydown as a player's) is held while the aim sweeps along the wall
-  { name: 'r15_weapons', n: 120, query: '&at=-20.6,43,3.14,0.2', setup: () => { const G = __G, X = __X, p = G.player; X.start(); X.mode('cine'); X.fov(50);
-    __step(20); X.hideToast();
-    for (const line of ['give minigun', 'weapon minigun', 'ammo gegga', 'aim']) G.commands.run(line, 'script');
-    __step(10); X.hideToast();
-    const key = (type, code) => document.body.dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true }));
-    // the shots go where the drawn camera looks, so this camera, behind you and off your shoulder, aims too: it sweeps along the wall ahead
-    const fx = Math.sin(p.h), fz = -Math.cos(p.h), cx = p.x - fx * 3 + fz * 2.6, cz = p.z - fz * 3 - fx * 2.6, yaw0 = G.view.camYaw;
-    X.pre.push(() => { G.view.camYaw = yaw0; });
-    X.setCam(cam => { const s = Math.sin(X.k * Math.PI * 1.3 - 0.5) * 5, tx = p.x + fx * 7 - fz * s, tz = p.z + fz * 7 + fx * s;
-      cam.position.set(cx, G.hAt(cx, cz) + 1.9, cz); cam.lookAt(tx, G.hAt(tx, tz) + 1.8, tz); });
-    window.__frame = (i, n) => { X.k = i / (n - 1);
-      if (i === 8) { key('keydown', 'KeyX'); X.mark('fire', i); } if (i === 104) key('keyup', 'KeyX');
-      X.hideToast(); X.caps(i, [[18, 112, '<small>Weapons, for everyone</small>Gegga, soot and a minigun']]); }; } },
-
   // moose (#1833): out of the village by the road, one grazing at the verge as a car goes by. The herd places them itself, round the
   // player, where they can stand; the shot drives out along the main road until one is beside it ahead, then films it from its far side
   { name: 'r16_moose', n: 105, setup: () => { const G = __G, X = __X; X.start(); X.mode('cine'); X.fov(42);
@@ -186,20 +170,21 @@ const NEW = [
     window.__frame = (i, n) => { X.k = i / (n - 1); X.caps(i, [[14, 98, '<small>New</small>Moose. Mind the verge']]); }; } },
 
   // night (#1679, #1795): the game keeps Swedish time, so night comes when it comes, with the moon and the stars. Torget at 22:00 on a December night,
-  // the clock held, and a knock at the kiosk's back hatch, which the keeper (#1802) answers after closing (#1523)
-  { name: 'r17_night', n: 150, query: '&clouds=clear', startMs: Date.UTC(2026, 11, 20, 21), setup: () => { const G = __G, X = __X, p = G.player; X.start(); X.mode('cine'); X.fov(50);
+  // the clock held, and a knock at the kiosk's back hatch after closing (#1523). Only a hint: the shot ends before the keeper (#1802)
+  // answers, 1.6 s after the knock, so what happens there is left for players to find
+  { name: 'r17_night', n: 105, query: '&clouds=clear', startMs: Date.UTC(2026, 11, 20, 21), setup: () => { const G = __G, X = __X, p = G.player; X.start(); X.mode('cine'); X.fov(50);
     G.commands.run('time hold', 'script');   // 22:00 on a December night, when it is dark (in July, 23:00 is still a light twilight)
     p.x = -13; p.z = 23.7; p.h = Math.PI; __step(20); X.hideToast();
     const cx = -18, cz = 17.5;   // north-west of the kiosk's back, where the hatch is in view, easing in
     X.setCam(cam => { const k = X.ss(X.k); cam.position.set(X.lerp(cx, -16, k), G.hAt(cx, cz) + 1.7, X.lerp(cz, 19.5, k)); cam.lookAt(-13, G.hAt(-13, 24) + X.lerp(4.5, 1.4, X.ss(X.k * 2)), 24.5); });
     window.__frame = (i, n) => { X.k = i / (n - 1);
-      if (i === 22) { G.action(); X.mark('knock', i); } X.hideToast();
-      X.caps(i, [[6, 58, '<small>New</small>Swedish time: night, when it\'s night'], [72, 144, '<small>Kiosken, after closing</small>Knock at the back']]); }; } },
+      if (i === 58) { G.action(); X.mark('knock', i); } X.hideToast();
+      X.caps(i, [[6, 50, '<small>New</small>Swedish time: night, when it\'s night'], [56, 100, '<small>Kiosken shuts at five</small>Or does it?']]); }; } },
 
   // and the rest: a card for each, held three beats so it can be read (45 frames), the last a bar (60), over the chase seen from
   // above, dimmed. The new sounds are named here, since the rig records none of the game's own sound
   { name: 'r11_also', n: 240, setup: () => { const X = __X; X.chase('volvo', '#7a2530', 260, [12, 20, 28], 30); X.mode('cine'); X.fov(52); X.setCam(X.rigDrone(18, 14, 6, 9));
-    const lines = ['<p>Also new</p><h2>Engines and weapons: each its own sound</h2>', '<p>Also new</p><h2>Footsteps, woods, lake and wind</h2>', '<p>Also new</p><h2>Waypoints that clear</h2>', '<p>Also new</p><h2>Respray your tractor</h2>', '<p>And</p><h2>15 fixes and speed-ups</h2>'];
+    const lines = ['<p>Also new</p><h2>Every engine its own sound</h2>', '<p>Also new</p><h2>Footsteps, woods, lake and wind</h2>', '<p>Also new</p><h2>Waypoints that clear</h2>', '<p>Also new</p><h2>Respray your tractor</h2>', '<p>And</p><h2>15 fixes and speed-ups</h2>'];
     const HOLD = 45;
     window.__frame = (i, n) => { X.k = i / (n - 1); X.fade(0.55); const j = Math.min(lines.length - 1, Math.floor(i / HOLD)), from = j * HOLD, to = j === lines.length - 1 ? n - 1 : from + HOLD - 1;
       X.card(lines[j], X.io(i - from, 0, to - from, 5)); if (i === from) X.mark('card' + j, i); }; } },
@@ -214,13 +199,13 @@ const NEW = [
       X.card('<p>Welcåme to Vrigstad!</p><h2>Join the Discord</h2><p>for more updates</p><div class="url">${DISCORD}</div>', X.io(i, 4, n - 6, 8)); };`) },
 ];
 
-// The cut, in the order the shots play (80 s)
-const CUT = ['01_open', '02_aerial', 'r01_version', 'r02_bike_gate', 'r03_bike_jump', 'r04_trees', 'r05_drift', 'r14_carjack', 'r06_roof', 'r15_weapons', 'r16_moose', 'r07_cats', 'r08_potato', 'r17_night', 'r10_map', 'r12_menu', 'r11_also', '15_gripen', 'r09_title', 'r13_discord'];
+// The cut, in the order the shots play (74.5 s)
+const CUT = ['01_open', '02_aerial', 'r01_version', 'r02_bike_gate', 'r03_bike_jump', 'r04_trees', 'r05_drift', 'r14_carjack', 'r06_roof', 'r16_moose', 'r07_cats', 'r08_potato', 'r17_night', 'r10_map', 'r12_menu', 'r11_also', '15_gripen', 'r09_title', 'r13_discord'];
 const ALL = [...teaser.all, ...NEW];
 module.exports = CUT.map(name => { const s = ALL.find(o => o.name === name); if (!s) throw new Error('no shot ' + name); return { ...s, head: 0, len: s.n }; });
 module.exports.spare = [];
 module.exports.version = VERSION;
 module.exports.out = 'release-' + VERSION;
 module.exports.still = false;
-module.exports.gif = [['r02_bike_gate', 0.6, 2.6], ['r03_bike_jump', 1.4, 3.4], ['r04_trees', 1.2, 3.2], ['r05_drift', 0.8, 2.6], ['r14_carjack', 0.4, 2.2], ['r06_roof', 1.2, 3.4], ['r15_weapons', 1.2, 3.2], ['r16_moose', 0.6, 2.4],
+module.exports.gif = [['r02_bike_gate', 0.6, 2.6], ['r03_bike_jump', 1.4, 3.4], ['r04_trees', 1.2, 3.2], ['r05_drift', 0.8, 2.6], ['r14_carjack', 0.4, 2.2], ['r06_roof', 1.2, 3.4], ['r16_moose', 0.6, 2.4],
   ['r07_cats', 0.5, 2.3], ['r08_potato', 1, 3], ['r10_map', 0.4, 2], ['r12_menu', 0.4, 2], ['15_gripen', 1.1, 2.9]];
