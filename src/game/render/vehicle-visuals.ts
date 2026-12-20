@@ -5,7 +5,8 @@ import type { LampState } from '#game/car-lamps';
 import { NO_FLAT } from '#game/cars';
 import { type CarParts, noParts, type PartSlot } from '#game/sim/car-part-types';
 import { DECALS, type Decal, isMetallicPaint } from '#game/sim/paint-jobs';
-import { PART_DRAWERS } from './car-parts';
+import { PART_DRAWERS, type PartTarget } from './car-parts';
+import { BOLT_ON_FLAG } from './car-parts/bolt-ons';
 import { decalMeshes, disposeDecal, glassByRays, type Panel, type SideSpan, sideSpanByRays } from './paint-decals';
 import { METALLIC_FINISH, setFlakes } from './paint-flakes';
 import type { Pose } from './smoothing';
@@ -15,6 +16,7 @@ import {
   COCKPIT_NODE,
   GLASS_PREFIX,
   isPaintedPanel,
+  kitOf,
   STAND_IN_FLAG,
   STEERING_NODE,
   type VehicleId,
@@ -55,7 +57,7 @@ function modelParts(root: THREE.Object3D) {
   const onGlass = (node: THREE.Object3D | null): boolean =>
     !!node && node !== root && (node.name.startsWith(GLASS_PREFIX) || onGlass(node.parent));
   root.traverse(node => {
-    if (node instanceof THREE.Mesh && !cabin.has(node) && !node.userData[STAND_IN_FLAG])
+    if (node instanceof THREE.Mesh && !cabin.has(node) && !node.userData[STAND_IN_FLAG] && !node.userData[BOLT_ON_FLAG])
       (onGlass(node) ? windows : solid).push(node);
   });
   return { windows, solid };
@@ -333,9 +335,39 @@ export class VehicleVisuals {
   }
   private fit(view: View) {
     if (!view.root) return;
-    const target = { root: view.root, materials: view.materials };
+    const root = view.root,
+      target: PartTarget = {
+        root,
+        materials: view.materials,
+        modelId: view.definition.id,
+        kit: kitOf(view.definition),
+        body: root.getObjectByName(BODY_NODE) ?? undefined,
+        shade: mesh => {
+          mesh.castShadow = !this.coarse && castsShadow(mesh);
+          mesh.receiveShadow = true;
+        },
+        lamp: (mesh, group) => this.addLamp(view, mesh, group),
+      };
     for (const slot of Object.keys(PART_DRAWERS) as PartSlot[])
       PART_DRAWERS[slot].apply(target, view.parts[slot] ?? null);
+    if (view.color) this.paint(view.car, view.color); // a part painted with the car takes its colour
+  }
+  // a part's mesh that lights with the car's lamps of a group, like the model's own; the function it returns takes it off the car
+  private addLamp(view: View, mesh: THREE.Mesh, group: LampGroup) {
+    const off = mesh.material as THREE.Material,
+      cool = 'coolHead' in view.definition && view.definition.coolHead,
+      lamp: Lamp = {
+        mesh,
+        group,
+        off,
+        lit: this.litVariants(off, group === 'head' && cool ? COOL_HEAD : LAMP_COLOURS[group]),
+        look: LampLook.OFF,
+      };
+    view.lamps.push(lamp);
+    return () => {
+      const at = view.lamps.indexOf(lamp);
+      if (at >= 0) view.lamps.splice(at, 1);
+    };
   }
   // the decal projected onto the model's painted panels, measured in the car's frame and hung on the sprung body, so it rolls with it
   private dress(view: View) {
@@ -354,7 +386,7 @@ export class VehicleVisuals {
       const toFrame = frame.matrixWorld.clone().invert(),
         panels: Panel[] = [];
       body.traverse(node => {
-        if (!(node instanceof THREE.Mesh) || !isPaintedPanel(node.name)) return;
+        if (!(node instanceof THREE.Mesh) || !isPaintedPanel(node.name) || node.userData[BOLT_ON_FLAG]) return;
         panels.push({ geometry: node.geometry, toFrame: toFrame.clone().multiply(node.matrixWorld) });
       });
       const { windows, solid } = modelParts(root),
@@ -506,6 +538,10 @@ export class VehicleVisuals {
     view.root?.removeFromParent();
     disposeDecal(view.decals);
     view.undress?.();
+    if (view.root) {
+      view.parts = noParts(); // takes the bolt-on parts off, which frees the geometry they share with other cars
+      this.fit(view);
+    }
     for (const m of view.materials) m.dispose();
     this.views.splice(this.views.indexOf(view), 1);
     this.records.delete(car);
