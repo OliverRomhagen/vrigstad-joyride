@@ -1,7 +1,8 @@
 // Exhausts (#458): chrome pipes seen from behind, or under the doors. The rear ones sit on `kit.exhaust` (the rear face at the
 // pipe's height, z), poke out of it a little and have a dark mouth; the side pipes run along the sill between the wheels.
+
+import type { VehicleKit } from '#game/render/vehicle-registry';
 import { EXHAUSTS } from '#game/sim/parts/exhaust';
-import type { VehicleKit } from '../vehicle-registry';
 import { type BoltOnDesign, type BoltOnDesigner, BoltOnMaterial, boltOnDrawer } from './bolt-ons';
 import { box, discFacingFront, rodAlong } from './shapes';
 

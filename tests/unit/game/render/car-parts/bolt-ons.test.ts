@@ -5,6 +5,7 @@ import { BOLT_ON_FLAG, builtCount } from '#game/render/car-parts/bolt-ons';
 import { INK_EDGE_ATTRIBUTE } from '#game/render/ink-flag';
 import { isPaintedPanel, kitOf, VEHICLES } from '#game/render/vehicle-registry';
 import { PART_SLOTS } from '#game/sim/car-part-types';
+import { EXHAUSTS } from '#game/sim/parts/exhaust';
 
 const model = VEHICLES.find(v => v.id === 'volvo240')!;
 
@@ -124,13 +125,13 @@ describe('bolt-on parts (#456)', () => {
 
   it.each(VEHICLES.filter(v => kitOf(v)))('$id: fits every exhaust at the back or the sill, in chrome (#458)', spec => {
     const kit = kitOf(spec)!;
-    for (const id of ['chrome-tip', 'twin', 'kanon', 'side']) {
+    for (const id of Object.values(EXHAUSTS)) {
       const { target, body } = carWith();
       PART_DRAWERS[PART_SLOTS.EXHAUST].apply({ ...target, modelId: spec.id, kit }, id);
       const parts = meshes(body);
       expect(parts.map(m => m.name).sort()).toEqual(['kit_chrome', 'kit_plastic']);
       const box = new THREE.Box3().setFromObject(body.children[0]!);
-      if (id === 'side') {
+      if (id === EXHAUSTS.SIDE) {
         // under the doors, between the wheels, not out past the body's side by more than a pipe's width
         expect(box.min.z).toBeGreaterThan(-1);
         expect(box.max.z).toBeLessThan(1);
