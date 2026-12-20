@@ -1,9 +1,10 @@
 // Roof parts (#456): a box, a scoop and a bar of rally lights, on the seat of `kit.roof`: the middle of its flat top. The box and
 // the bar are black plastic with chrome fittings, the scoop is painted in the car's colour. The bar's lamps light with the car's
 // headlamps (night, or lights on).
+
+import { extrude } from '#game/render/extrude';
+import type { VehicleKit } from '#game/render/vehicle-registry';
 import { ROOF_BOX_HEIGHT_M, ROOF_PARTS } from '#game/sim/parts/roof';
-import { extrude } from '../extrude';
-import type { VehicleKit } from '../vehicle-registry';
 import { type BoltOnDesign, type BoltOnDesigner, BoltOnMaterial, boltOnDrawer } from './bolt-ons';
 import { box, discFacingFront, rodAcross } from './shapes';
 
