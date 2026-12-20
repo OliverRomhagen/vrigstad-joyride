@@ -4,7 +4,7 @@ import type { ShowroomView } from './showroom-views';
 import type { CarType } from './vehicle-spec';
 
 /** The places on a car that take a part. Extended by each part's PR. */
-export const PART_SLOTS = { RIMS: 'rims' } as const;
+export const PART_SLOTS = { RIMS: 'rims', SPOILER: 'spoiler', ROOF: 'roof' } as const;
 export type PartSlot = (typeof PART_SLOTS)[keyof typeof PART_SLOTS];
 
 /** What a car wears: slot to option id. A slot that is missing wears the stock part. A new object whenever it changes, so the renderer can compare by reference. */
@@ -27,6 +27,7 @@ export interface PartOption {
   kr: number;
   raggar: 0 | 1 | 2 | 3; // style points for the Raggarpoäng (#464)
   effects?: Partial<Record<PartEffect, number>>;
+  roofRiseM?: number; // how much higher the car's roof is to stand on with it fitted (m): a roof box (#451, #456)
   done?: string; // what he says after fitting it, when it differs from the shelf's
 }
 

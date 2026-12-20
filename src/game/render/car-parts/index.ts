@@ -2,16 +2,31 @@
 // PART_DRAWERS is a Record over every slot, so a new slot in sim/car-part-types.ts doesn't typecheck until it has its drawer.
 import type * as THREE from 'three';
 import { PART_SLOTS, type PartSlot } from '#game/sim/car-part-types';
+import type { VehicleKit, VehicleLamps } from '../vehicle-registry';
 import { RIMS_DRAWER } from './rims';
+import { ROOF_DRAWER } from './roof';
+import { SPOILER_DRAWER } from './spoiler';
 
 /** What a drawer works on: the model, and the car's own materials, which the car frees when it goes (clone before changing a shared one). */
 export interface PartTarget {
   root: THREE.Object3D;
   materials: Set<THREE.Material>;
+  // for the bolt-on parts (bolt-ons.ts, #456), which are built on the model rather than recolouring it:
+  modelId: string; // the model's registry id: what a built part is cached by
+  kit: VehicleKit | undefined; // its anchors, undefined for a model that takes none
+  body: THREE.Object3D | undefined; // its body node, which rolls with the springs and which the respray reaches: a part hangs on it
+  /** Makes a mesh cast and receive shadows as the model's own parts do. */
+  shade(mesh: THREE.Mesh): void;
+  /** Lights a mesh with the car's lamps of `group` and makes the lamp's material of the mesh's own; returns what takes it off again. */
+  lamp(mesh: THREE.Mesh, group: keyof VehicleLamps): () => void;
 }
 export interface PartDrawer {
   /** Draws option `id` of the slot on the model, or the stock part when null. Called again whenever the id changes, never every frame. */
   apply(target: PartTarget, id: string | null): void;
 }
 
-export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = { [PART_SLOTS.RIMS]: RIMS_DRAWER };
+export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = {
+  [PART_SLOTS.RIMS]: RIMS_DRAWER,
+  [PART_SLOTS.SPOILER]: SPOILER_DRAWER,
+  [PART_SLOTS.ROOF]: ROOF_DRAWER,
+};

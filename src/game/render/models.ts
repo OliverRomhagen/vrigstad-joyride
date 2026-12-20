@@ -8,6 +8,7 @@ import type { Appearance } from '#game/sim/appearance';
 import { isMetallicPaint, takesDecal } from '#game/sim/paint-jobs';
 import { type CarType, specFor } from '#game/sim/vehicle-spec';
 import { col } from '#world/three-legacy';
+import { extrude } from './extrude';
 import { INK_FLAG } from './ink-flag';
 import { lookBody } from './look-body';
 import { METALLIC_FINISH, setFlakes } from './paint-flakes';
@@ -101,22 +102,6 @@ export function mergeGeo(parts: Part[]) {
 }
 const boxPart = (p: BoxPart): Part => [new THREE.BoxGeometry(p[0], p[1], p[2]).translate(p[3], p[4], p[5]), p[6]]; // [sx, sy, sz, x, y, z, colour]
 export const boxGeo = (parts: BoxPart[]) => mergeGeo(parts.map(boxPart));
-// a side profile (z, y; the front is -z) extruded across the car, with rounded edges
-function extrude(pts: number[][], width: number, bevel: number) {
-  const s = new THREE.Shape();
-  s.moveTo(pts[0][0], pts[0][1]);
-  for (const p of pts.slice(1)) s.lineTo(p[0], p[1]);
-  const depth = width - 2 * bevel,
-    g = new THREE.ExtrudeGeometry(s, {
-      depth,
-      bevelEnabled: true,
-      bevelThickness: bevel,
-      bevelSize: bevel * 0.8,
-      bevelSegments: 3,
-      curveSegments: 4,
-    });
-  return g.rotateY(-Math.PI / 2).translate(depth / 2, 0, 0);
-}
 export const paintMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 export const carMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: col(0x555555) }); // glossy paint and glass
 // a stand-in in a metallic paint: its painted parts (paintGroups) shine and sparkle as a model's paint does, through this second
