@@ -140,6 +140,8 @@ import AboutPanel from './ui/AboutPanel.svelte';
 import PlayPanel from './ui/PlayPanel.svelte';
 import InvitePanel from './ui/InvitePanel.svelte';
 import { Friends } from './net/friends.svelte';
+import { Connector, JOIN_NOTICE_ID, joinLine, NetParam } from './net/connector-names';
+import { relayNotice } from './net/relay-transport';
 import { PlayCounts } from './menu-tabs.svelte';
 import { KioskCatMenus } from './kiosk-cat-menus';
 import { Pets } from './pets';
@@ -317,6 +319,8 @@ let startTap: MouseEvent | null = null;
 const keepStartTap = (e: MouseEvent) => { startTap = e; };
 // A start that fails hands back a fresh canvas for the WebGLRenderer made in its place (startOnCanvas says why)
 $('go').addEventListener('click', keepStartTap);
+// ?lab=multiplayer&net=relay: what joining tells the relay shows above Start before Start can be tapped, so a tap kept above was made with it in view (net/start.ts takes the line over, and joins only after Start)
+if (lab.on('multiplayer') && new URLSearchParams(location.search).get(NetParam.NET) === Connector.RELAY) { const line = document.createElement('p'); line.id = JOIN_NOTICE_ID; line.className = 'fine'; line.textContent = joinLine(relayNotice()); $('go').before(line); }
 // ---------- settings: the player's, saved in the browser (src/game/settings.svelte.ts, #78) ----------
 // made before the renderer starts: Force WebGL 2 decides which backend it draws on
 // localStorage itself throws where site data is blocked; the settings then keep their defaults and aren't saved

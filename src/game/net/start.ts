@@ -5,7 +5,7 @@
 import type { Car } from '#game/cars';
 import { RemotePlayers, type RemotePlayersDeps } from '#game/render/remote-players';
 import type { GameState } from '#game/state';
-import { Connector, NetParam } from './connector-names';
+import { Connector, JOIN_NOTICE_ID, joinLine, NetParam } from './connector-names';
 import { type BeforeJoin, connect } from './connectors';
 import { type Friends, NetPhase } from './friends.svelte';
 import { Session } from './session';
@@ -24,22 +24,24 @@ const START_POLL_MS = 100; // how often joining checks whether the player has pr
 
 /**
  * Shows what joining tells the relay on the title screen, above Start, and waits for Start: pressing it is the
- * player's choice to join, with the notice read. Once the game has started (the code came in after Start was
- * pressed), the notice is a toast instead, as there is nowhere left to read it first.
+ * player's choice to join, with the notice read. main.ts puts the line up before Start can be tapped, so a tap it kept
+ * while the renderer started, which has started the game by the time this code loads, was made with the notice in view
+ * too; this takes the line over. Only with no line shown, which the relay never has, is the notice a toast after.
  */
 function noticeBeforeStart(g: MultiplayerDeps): BeforeJoin {
   return notice =>
     new Promise(resolve => {
+      const shown = document.getElementById(JOIN_NOTICE_ID);
       if (g.game.started) {
-        g.toast(notice, 8);
+        if (shown) shown.remove();
+        else g.toast(notice, 8);
         return resolve();
       }
-      const go = document.getElementById('go'),
-        line = document.createElement('p');
-      line.id = 'mp-join-notice';
+      const line = shown ?? document.createElement('p');
+      line.id = JOIN_NOTICE_ID;
       line.className = 'fine';
-      line.textContent = 'Start joins the multiplayer room. ' + notice;
-      go?.before(line);
+      line.textContent = joinLine(notice);
+      if (!shown) document.getElementById('go')?.before(line);
       const wait = setInterval(() => {
         if (!g.game.started) return;
         clearInterval(wait);

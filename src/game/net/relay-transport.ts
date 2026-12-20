@@ -76,7 +76,8 @@ export class RelayRoom implements Transport {
     // unseen; back, it is alone, and says so as a lost connection would
     addEventListener('pagehide', () => this.close());
     addEventListener('pageshow', e => {
-      if (e.persisted && !this.lostWhy) this.lost('You left the room when you left the page.');
+      // leaving on purpose (close) isn't a loss, so Back after it says nothing
+      if (e.persisted && !this.lostWhy && !this.leaving) this.lost('You left the room when you left the page.');
     });
   }
 
