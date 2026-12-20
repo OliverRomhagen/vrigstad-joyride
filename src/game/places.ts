@@ -4,7 +4,7 @@ import { RoadClass } from '#world/data';
 import { pointInPolygon, segmentDistance } from '#world/polygon';
 import type { RoadLine } from '#world/roads';
 import { choice, command, described } from './command-args';
-import type { Commands } from './commands';
+import type { Commands, Outcome } from './commands';
 import { wrecked } from './health';
 import { HOME } from './player';
 import { RING_UV, yardToWorld } from './skroten-yard';
@@ -36,6 +36,15 @@ export interface GoSpot {
   name: string;
   h?: number;
 }
+/** A spot `go` works out as it runs, such as by a car that moves: the spot, or `refuse(…)` when there is none. */
+export type GoTarget = GoSpot | (() => GoSpot | Outcome);
+/** Why `go` didn't take you to a spot it works out as it runs, by name (`outcome.code`). */
+export const GO_REFUSAL = {
+  /** `go traffic` is for you on foot: you take the car */
+  IN_CAR: 'in-car',
+  /** no traffic car that isn't wrecked */
+  NO_TRAFFIC: 'no-traffic',
+} as const;
 
 export interface Place {
   kind: 'safe' | 'kiosk' | 'skrot';
@@ -125,14 +134,14 @@ export class Places {
 
   /**
    * go <place> (also tp): takes you to Torget, to a place's ring (the kiosk, Skroten, a safehouse by its street) or to one of `more`
-   * (Skroten's workshop lift), in the car if you are in one. `goTo` moves you, and says where you are.
+   * (Skroten's workshop lift, a traffic car's door), in the car if you are in one. `goTo` moves you, and says where you are.
    */
   registerCommands(
     commands: Pick<Commands, 'register'>,
     goTo: (x: number, z: number, name: string, h?: number) => string,
-    more: Readonly<Record<string, GoSpot>> = {},
+    more: Readonly<Record<string, GoTarget>> = {},
   ) {
-    const spots = new Map<string, GoSpot>([['torget', { ...HOME, name: 'Torget' }]]);
+    const spots = new Map<string, GoTarget>([['torget', { ...HOME, name: 'Torget' }]]);
     for (const p of this.list) spots.set(p.kind === 'kiosk' ? 'kiosk' : p.name.toLowerCase(), p);
     for (const [key, spot] of Object.entries(more)) spots.set(key, spot);
     const names = [...spots.keys()];
@@ -143,10 +152,15 @@ export class Places {
         examples: ['go skroten', 'go torget'],
         aliases: ['tp'],
         args: [
-          described(choice('place', names), 'Torget, the kiosk, Skroten, its workshop or a safehouse by its street'),
+          described(
+            choice('place', names),
+            "Torget, the kiosk, Skroten, its workshop, a safehouse by its street, or the nearest traffic car's door",
+          ),
         ],
         run: ({ place }) => {
-          const spot = spots.get(place)!; // choice() only gives back a name from the list
+          const target = spots.get(place)!, // choice() only gives back a name from the list
+            spot = typeof target === 'function' ? target() : target;
+          if ('ok' in spot) return spot;
           return goTo(spot.x, spot.z, spot.name, spot.h);
         },
       }),

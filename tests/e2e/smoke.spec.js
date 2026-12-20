@@ -742,6 +742,23 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('?lab=pickadoll starts a round at the range from a link, and lights its boards (#545)', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/play/?lab=pickadoll&dev&cmd=go range;gallery');
+    // the lab's code loads behind its flag: the gallery command is there once its hook field is
+    await expect.poll(async () => (await state(page)).gallery, { timeout: 30_000 }).not.toBeNull();
+    await page.locator('#go').click();
+    // the round waits for Rapier to build the range, counts three, and lights the first board a moment after Eld!
+    await expect
+      .poll(async () => (await state(page)).gallery, { timeout: 90_000 })
+      .toMatchObject({ running: true, shooting: true, lit: expect.any(Number) });
+    await expect.poll(async () => (await state(page)).gallery.lit, { timeout: 60_000 }).toBeGreaterThan(0);
+    expect((await state(page)).pickadoll).toMatchObject({ weapon: 'pickadoll', ammo: 'gegga' }); // lent for the round
+    await expect(page.locator('#gallery')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
   test('dragging the view turns the camera, the wheel zooms it, and the browser zoom is blocked', async ({ page }) => {
     const errors = watchErrors(page);
     await page.goto('/play/');
@@ -795,6 +812,9 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('KeyR'); // back to the spawn point at Torget
 
     await getInParkedCar(page);
+    // you are in at once, and the climb through the driver's door is drawn after: the door opens, and shuts again (#548)
+    await expect.poll(async () => (await state(page)).carEntry, { intervals: [20] }).toMatchObject({ mode: 'enter' });
+    await expect.poll(async () => (await state(page)).carEntry).toBeNull();
     await expect(page.locator('#speed')).toBeVisible();
     await expect(page.locator('#carname')).toHaveText('Volvo 240');
     await expect(page.locator('#dmg')).toHaveAttribute('aria-valuenow', '0'); // the car's damage bar, empty
@@ -848,6 +868,26 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#dmg')).not.toHaveAttribute('aria-valuenow', '0');
     await page.screenshot({ path: testInfo.outputPath('game-crash.png') });
     expect(errors).toEqual([]);
+  });
+
+  test("E at a traffic car's driver's door throws the driver out as a ragdoll, and the car is yours for a star (#1763)", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    // go traffic stops the traffic car nearest you and stands you at its driver's door, where it waits for you: a car
+    // driving by can't be met at its door from a test, on a runner whose frame rate nobody knows
+    await page.goto('/play/?dev&cmd=go traffic');
+    await expectWebGL(page);
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).near, { timeout: 60000 }).toBe('ai');
+    await keysNow(page, [
+      ['keydown', 'KeyE'],
+      ['keyup', 'KeyE'],
+    ]);
+    // the driver is down before you have climbed in, and gets up again a while after: wait for each on its own
+    await expect.poll(async () => (await state(page)).ragdolls).toBeGreaterThanOrEqual(1);
+    await expect.poll(async () => (await state(page)).inCar, { timeout: 20000 }).toBe(true);
+    expect((await state(page)).stars).toBeGreaterThanOrEqual(1);
   });
 
   test('Space and steering at speed drifts the car, and letting go after a long slide boosts', async ({

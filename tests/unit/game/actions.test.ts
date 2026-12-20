@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { ACTION_REFUSAL, Actions, type ActionsDeps } from '#game/actions';
 import { type Car, CarMode } from '#game/cars';
 import type { Cat } from '#game/cats';
-import { Commands } from '#game/commands';
+import { Commands, refuse } from '#game/commands';
 import { FINE_PER_STAR_KR } from '#game/economy';
 import { HP_MAX } from '#game/health';
 import type { Door, Place } from '#game/places';
 import { HOME } from '#game/player';
 import { newGameState, newViewState } from '#game/state';
+import { throwDriver } from '#game/thrown-driver';
+import { throwWorld } from './throw-world';
 
 // A parked car 2 m east of (0, 0), facing north; only the fields E reads and writes.
 const parked = (o: Partial<Car> = {}) =>
@@ -45,6 +47,7 @@ function actions(
     skroten?: boolean;
     owner?: boolean;
     dog?: boolean;
+    range?: boolean;
     back?: { canKnock: boolean; canTalk: boolean; answering?: boolean }; // standing at the kiosk's back hatch
     kr?: number;
   } = {},
@@ -116,6 +119,7 @@ function actions(
         }
       : null,
     petDog: () => void calls.push('dog'),
+    nearRange: () => !!o.range,
     offerCar: c => void calls.push('offer ' + c.saleKr),
     collide: () => {},
     inWater: () => false,
@@ -256,6 +260,15 @@ describe('Actions.action', () => {
     expect(t.calls).toEqual(['dog']);
   });
 
+  it("E on foot at the range's firing line runs gallery, and a refusal is what you see", () => {
+    const t = actions({ cars: [parked()], range: true });
+    t.commands.register('gallery', { help: 'a round', run: () => refuse('wanted', 'Not with the police after you.') });
+    t.a.action();
+    expect(t.game.inCar).toBe(false);
+    expect(t.ran).toEqual(['gallery from input']);
+    expect(t.calls).toEqual(['toast Not with the police after you.']);
+  });
+
   it("asks Plåt-Pelle his price for a car on Skroten's lot instead of stealing it", () => {
     const c = parked({ saleKr: 2000 }),
       t = actions({ cars: [c] });
@@ -320,6 +333,32 @@ describe('Actions.action', () => {
       'traffic',
       'stolen 1',
     ]);
+  });
+
+  it('throws the driver out of a car you take: one downed in the crowd, one ragdoll and one star (#1763)', () => {
+    const w = throwWorld(),
+      t = actions({ cars: [parked({ mode: CarMode.AI })] });
+    t.deps.driverOut = c => void throwDriver(c, w.deps);
+    t.a.action();
+    expect(t.game.inCar).toBe(true);
+    expect(w.crowd.npcs.length).toBe(1);
+    expect(w.crowd.npcs[0].down).toBe(true);
+    expect(w.ragdolls.count).toBe(1);
+    expect(t.calls.filter(c => c.startsWith('star'))).toEqual(['star ']);
+  });
+
+  it('refuses a car someone drives faster than you could get out of one, with no star and no driver out', () => {
+    const c = parked({ mode: CarMode.AI, v: 4 }),
+      t = actions({ cars: [c] });
+    const outcome = t.commands.execute('enter', 'input');
+    expect(outcome.ok).toBe(false);
+    expect(!outcome.ok && outcome.code).toBe(ACTION_REFUSAL.CAR_MOVING);
+    expect(t.calls).toEqual([]);
+    expect(t.game.inCar).toBe(false);
+    expect(c.mode).toBe(CarMode.AI);
+    c.v = 3; // as slow as you can get out of a car: you can take it
+    t.a.action();
+    expect(t.game.inCar).toBe(true);
   });
 
   it("won't let you out of a car that is going too fast", () => {

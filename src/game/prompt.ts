@@ -1,6 +1,6 @@
 // The E prompt (what pressing E would do here), the safehouse plate with its lying-low timer, and the speed plate.
 // DOM over the canvas. Moved from src/game/main.ts (#177); main.ts passes in what the prompt asks about.
-import type { Car } from './cars';
+import { type Car, CarMode } from './cars';
 import { KioskSide } from './cast/kiosk-keeper';
 import { type Cat, treatsOf } from './cats';
 import { CHARACTERS, NamedCharacter } from './characters';
@@ -67,6 +67,7 @@ export interface ActionPromptDeps {
   skrotenDeals(): boolean; // Plåt-Pelle does business with you now
   nearOwner(): boolean; // you stand on foot next to Plåt-Pelle
   nearDog(): boolean; // you stand on foot next to Bulten, and can pet him
+  nearRange(): boolean; // you stand on foot at the shooting range's firing line, where E starts a round (?lab=pickadoll)
   nearCat(): Cat | null;
   nearestCar(): Car | null;
   catFirst(kt: Cat | null, pl: Place | null): boolean;
@@ -118,6 +119,7 @@ export class ActionPrompt {
       skrotenDeals,
       nearOwner,
       nearDog,
+      nearRange,
       nearCat,
       nearestCar,
       catFirst,
@@ -154,6 +156,9 @@ export class ActionPrompt {
     } else if (pl) {
       pr.hidden = this.g.menuOpen;
       this.show(pr, pl.kind === 'safe' ? '<kbd>E</kbd>Go inside the safehouse' : kioskPrompt(this.g.kioskSide));
+    } else if (canReach && nearRange()) {
+      pr.hidden = this.g.menuOpen;
+      this.show(pr, '<kbd>E</kbd>Shoot a round');
     } else if (canReach && (this.g.kioskBack?.canKnock || this.g.kioskBack?.canTalk || this.g.kioskBack?.answering)) {
       pr.hidden = this.g.menuOpen;
       const back = this.g.kioskBack;
@@ -197,7 +202,7 @@ export class ActionPrompt {
       pr.hidden = this.g.menuOpen || !skrotenDeals(); // like the sell prompt, none when Plåt-Pelle would refuse: with stars, or closed
       this.show(pr, '<kbd>E</kbd>Buy the ' + carName(c) + ' · ' + fmtKr(c.saleKr));
     } else if (c) {
-      pr.hidden = false;
+      pr.hidden = c.mode === CarMode.AI && tooFastToGetOut(c); // like E, which refuses a car someone drives this fast
       this.show(
         pr,
         '<kbd>E</kbd>' + (c.owned ? 'Get in the ' : 'Steal the ') + carName(c) + (wrecked(c) ? ' (wrecked)' : ''),
