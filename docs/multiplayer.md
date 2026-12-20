@@ -495,8 +495,8 @@ passes each player's messages on to the rest of the room and reads none of them;
   the connection it came in on, so a player can't speak as someone else. A message can still say anything, as over
   WebRTC, and the session checks it the same way.
 - **What a player gives away.** The others never see a player's address; the relay does. It runs on a personal
-  Cloudflare account until the association has one of its own (#1289). It keeps nothing, and its logs are off
-  (`server/relay/wrangler.jsonc`). The title screen says so above Start, and the page connects to the relay only
+  Cloudflare account until the association has one of its own (#1289). It keeps a player's address for a
+  minute, in the per-address join limit, and nothing else; its logs are off (`server/relay/wrangler.jsonc`). The title screen says so above Start, and the page connects to the relay only
   once Start is pressed, so nobody's address reaches it before they have read that; the panel says it again.
 - **Anyone with the link can join.** A room's id is 12 random letters, which nobody finds by guessing; a link passed
   on is the way in. Rooms take 16 players.
