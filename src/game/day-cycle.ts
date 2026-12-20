@@ -1,9 +1,9 @@
-// Time of day (#99). The clock runs from dawn to dusk and then skips the night: over a few seconds the light blends from
-// dusk into the next dawn, dimming a little halfway, so the game never gets dark enough to need headlights.
+// Time of day (#99). The game's clock has a `real` date and keeps Swedish time (#1677): it runs at the real pace, through
+// the night, on the real date, with the moon where it really is. The page sets it from the computer's clock.
 // Plain data and functions: src/game/render/daylight.ts turns a Sky into lights and sky colours.
 //
-// A clock with a `real` date (?lab=real-time, #1677) keeps Swedish time instead: it runs at the real pace, through the
-// night, on the real date, with the moon where it really is. The page sets it from the computer's clock.
+// A clock without `real` is the game's own day, which the clock was before #1677 and which gameMomentOf still maps a real
+// clock onto: it runs from dawn to dusk and then skips the night, blending from dusk into the next dawn in a few seconds.
 import { clamp } from '#world/math';
 import { moonAt, moonLit } from '#world/moon';
 import { type SunPosition, sunAt } from '#world/sun';
@@ -133,7 +133,7 @@ export function tickClock(c: DayClock, dt: number) {
 }
 
 // ---------- the real clock (#1677) ----------
-const DAY_H = 24; // hours in a whole day
+export const DAY_H = 24; // hours in a whole day
 const HOUR_S = 3600;
 const DAY_MS = 24 * HOUR_S * 1000;
 const CET_H = 1,
@@ -439,6 +439,10 @@ export function hudMinute(c: DayClock): number {
 const NOON_H = 12;
 const NIGHT_MID = 0.5; // halfway through the skip, where the light is dimmest
 const REAL_NIGHT_H = 23; // where `time night` puts a real clock: tonight, not the night just gone
+// where `time dawn` and `time dusk` put a real clock: this long after the date's sunrise and before its sunset, a low,
+// warm sun as the game's own dawn and dusk were, rather than 05:00 and 19:00, which are black night in winter
+const REAL_EDGE_H = 1;
+const LAST_HOUR = DAY_H - 1 / 60; // the last hour a real clock is set to: a minute before midnight, for 24
 // the words `time` takes in place of an hour, and where each puts the clock
 const MOMENTS = { DAWN: 'dawn', NOON: 'noon', DUSK: 'dusk', NIGHT: 'night' } as const;
 type Moment = (typeof MOMENTS)[keyof typeof MOMENTS];
@@ -482,9 +486,15 @@ export function registerDayCommands(
     return clockLine(c, pace);
   };
   // a real clock takes any hour, and `time night` is late tonight; jumping or changing the speed leaves Swedish time
-  const lastHour = c.real ? DAY_H - 1 / 60 : DUSK_H;
+  const lastHour = c.real ? DAY_H : DUSK_H;
   const firstHour = c.real ? 0 : DAWN_H;
-  const moments = c.real ? { ...MOMENT_AT, [MOMENTS.NIGHT]: { hour: REAL_NIGHT_H, night: 0 } } : MOMENT_AT;
+  const momentAt = (m: Moment) => {
+    if (!c.real) return MOMENT_AT[m];
+    if (m === MOMENTS.NIGHT) return { hour: REAL_NIGHT_H, night: 0 };
+    if (m === MOMENTS.NOON) return MOMENT_AT[m];
+    const { rise, set } = dayEdgesOf(c.real);
+    return { hour: m === MOMENTS.DAWN ? rise + REAL_EDGE_H : set - REAL_EDGE_H, night: 0 };
+  };
   const realCommand = command({
     help: 'follow Swedish time again',
     args: [],
@@ -498,19 +508,21 @@ export function registerDayCommands(
     'time',
     group({
       help: 'show or set the time of day, hold the clock, or speed it up',
-      details: `The night is a ${NIGHT_S} s skip from dusk to dawn: night jumps to its middle. The clock runs on the game's time, which stands still while paused and falls behind below 15 fps.`,
+      details: c.real
+        ? `The clock keeps Swedish time. dawn and dusk are ${REAL_EDGE_H} h after today's sunrise and before its sunset, night is ${REAL_NIGHT_H}:00. An hour or a speed leaves Swedish time: the clock then runs on the game's time, which stands still while paused and falls behind below 15 fps, until time real.`
+        : `The night is a ${NIGHT_S} s skip from dusk to dawn: night jumps to its middle. The clock runs on the game's time, which stands still while paused and falls behind below 15 fps.`,
       examples: ['time', 'time 16:30', 'time dusk', 'time hold', 'time speed 20'],
       args: [
         optional(
           described(
             either('when', clockTime('hour', firstHour, lastHour), choice('moment', MOMENT_NAMES)),
-            `an hour from ${firstHour} to ${c.real ? DAY_H : DUSK_H}, as 16.5 or 16:30, or ${MOMENT_NAMES.join(', ')}`,
+            `an hour from ${firstHour} to ${lastHour}, as 16.5 or 16:30, or ${MOMENT_NAMES.join(', ')}`,
           ),
         ),
       ],
       run: ({ when }) => {
         if (when !== undefined) {
-          const at = typeof when === 'number' ? { hour: when, night: 0 } : moments[when];
+          const at = typeof when === 'number' ? { hour: Math.min(when, LAST_HOUR), night: 0 } : momentAt(when);
           pace.real = false;
           c.hour = at.hour;
           c.night = at.night;
