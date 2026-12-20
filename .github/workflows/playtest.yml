@@ -81,27 +81,33 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
           echo "merged=$merged" >> "$GITHUB_OUTPUT"
+      # pnpm and Node in one step; it runs `pnpm install --frozen-lockfile`, which installs the wiki too (#1270), so a
+      # wiki package that fails to install stops the playtest as well
       - if: steps.merge.outputs.merged != '0'
+        id: setup
         uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           runtime: node@lts
-          # no store cache: this run installs the labelled PRs' packages, and a cache saved from it would be main's,
-          # which the live site's deploy (pages.yml) restores. The build step installs, so an install that fails is
-          # reported with a build that fails.
-          install: false
+          # No store cache: this run installs the labelled PRs' packages, and a cache saved from it would be main's,
+          # which the live site's deploy (pages.yml) restores. The action still saves its lockfile verification log,
+          # which no input turns off. It installs here, not in a step of its own, so that log is saved as soon as the
+          # install ends, checked against it, before the PRs' build code runs (pnpm/setup's README, "Lockfile
+          # verification cache").
+          require-lockfile: true
       - if: steps.merge.outputs.merged != '0'
         id: build
-        run: pnpm install --frozen-lockfile && pnpm build
-      # Only conflicts leave a PR out: one that merges cleanly but doesn't build, alone or with the others, fails the run
-      - if: failure() && steps.build.outcome == 'failure'
+        run: pnpm build
+      # Only conflicts leave a PR out: one that merges cleanly but doesn't install or build, alone or with the others, fails the run
+      - if: failure() && (steps.setup.outcome == 'failure' || steps.build.outcome == 'failure')
         run: |
           {
             echo
-            echo "The build failed, so nothing was deployed: one of the merged PRs doesn't build, alone or with the others."
-            echo "Its error is in the build step's log. Remove the \`playtest\` label from that PR and run again."
+            echo "The install or the build failed, so nothing was deployed: one of the merged PRs doesn't build, alone or with the others."
+            echo "Its error is in the failed step's log. Remove the \`playtest\` label from that PR and run again."
           } >> "$GITHUB_STEP_SUMMARY"
       # As in preview.yml: the site (the wiki and the marketing page) is built into dist-site/ for the playtest's folder on the
-      # custom domain, and copied into dist/ once it has built; one that fails to build is left out
+      # custom domain, and copied into dist/ once it has built; one that fails to build is left out (one that fails to install
+      # stops the run at the install, above)
       - if: steps.merge.outputs.merged != '0'
         id: wiki
         continue-on-error: true

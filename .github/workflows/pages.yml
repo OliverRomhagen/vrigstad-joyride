@@ -23,7 +23,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # pnpm and Node in one step; it runs `pnpm install --frozen-lockfile`, which installs the wiki too (#1270)
+      # pnpm and Node in one step; it runs `pnpm install --frozen-lockfile`, which installs the wiki too (#1270), so a wiki
+      # package that fails to install stops the deploy as well: only a wiki that fails to build is left out, below
       - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           runtime: node@lts
@@ -32,7 +33,7 @@ jobs:
       - run: pnpm build
       # the site (the wiki at wiki/, the marketing page at about/) is built after the game, into dist-site/, and copied into dist/
       # once it has built: the game's build empties dist/. Built for the root, with no BASE_PATH: gh-pages' CNAME serves the site
-      # at vrigstad-joyride.se/, so its links to the game and the map start at /. A site that fails to build doesn't stop the
+      # at vrigstad-joyride.se/, so its links to the game and the map start at /. A site that installed but fails to build doesn't stop the
       # game's deploy: the live site keeps the last one that built, and the run goes red after the deploy.
       - id: wiki
         continue-on-error: true

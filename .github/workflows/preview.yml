@@ -55,7 +55,8 @@ jobs:
           echo "action=$action" >> "$GITHUB_OUTPUT"
       - if: steps.decide.outputs.action != 'none'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # pnpm and Node in one step; it runs `pnpm install --frozen-lockfile`, which installs the wiki too (#1270)
+      # pnpm and Node in one step; it runs `pnpm install --frozen-lockfile`, which installs the wiki too (#1270), so a wiki
+      # package that fails to install stops the preview as well
       - if: steps.decide.outputs.action == 'deploy'
         uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
