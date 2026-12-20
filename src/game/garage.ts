@@ -608,7 +608,7 @@ export class Garage {
         choice: choice(
           shelf.stock.name,
           shelf.stock.help,
-          own === null ? 'Fitted' : 'Free',
+          own === null && !stockSets ? 'Fitted' : 'Free',
           stockSets ? hasSets(w.parts, stockSets) : (w.parts[slot] ?? null) === null,
         ),
         set: stockSets ? pickSets(stockSets) : pickPart(null),
