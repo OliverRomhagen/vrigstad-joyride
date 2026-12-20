@@ -37,7 +37,7 @@ interface Relay {
 const notice = (relay: Relay) =>
   'Anyone with the link can join. The others never see your IP address; ' +
   (relay.ours
-    ? 'the relay does, a server run by a member of the project, and passes on your position and car. It stores none of it.'
+    ? 'the relay does, a server run by a member of the project, and passes on your position and car. It keeps your address for a minute, to limit how often one can join, and stores nothing else.'
     : `the relay at ${relay.url.host}, which isn’t the game’s, does, and sees all you send.`);
 
 /** What joining the room tells the relay, for the player to read before the page connects. */
