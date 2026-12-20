@@ -3,6 +3,15 @@
 import type * as THREE from 'three';
 import { PART_SLOTS, type PartSlot } from '#game/sim/car-part-types';
 import type { VehicleKit, VehicleLamps } from '../vehicle-registry';
+import { ARCHES_DRAWER } from './arches';
+import {
+  DIFFUSER_DRAWER,
+  FRONT_BUMPER_DRAWER,
+  HOOD_DRAWER,
+  MOOSE_BAR_DRAWER,
+  REAR_BUMPER_DRAWER,
+  SKIRTS_DRAWER,
+} from './body-kit';
 import { RIMS_DRAWER } from './rims';
 import { ROOF_DRAWER } from './roof';
 import { SPOILER_DRAWER } from './spoiler';
@@ -29,4 +38,11 @@ export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = {
   [PART_SLOTS.RIMS]: RIMS_DRAWER,
   [PART_SLOTS.SPOILER]: SPOILER_DRAWER,
   [PART_SLOTS.ROOF]: ROOF_DRAWER,
+  [PART_SLOTS.FRONT_BUMPER]: FRONT_BUMPER_DRAWER,
+  [PART_SLOTS.REAR_BUMPER]: REAR_BUMPER_DRAWER,
+  [PART_SLOTS.MOOSE_BAR]: MOOSE_BAR_DRAWER,
+  [PART_SLOTS.SKIRTS]: SKIRTS_DRAWER,
+  [PART_SLOTS.DIFFUSER]: DIFFUSER_DRAWER,
+  [PART_SLOTS.HOOD]: HOOD_DRAWER,
+  [PART_SLOTS.ARCHES]: ARCHES_DRAWER,
 };

@@ -140,3 +140,36 @@ describe('part effects', () => {
     expect(damageShare(car.mods, car.parts)).toBe(damageShare(stock.mods));
   });
 });
+
+describe('the body kit (#457)', () => {
+  const SLOTS = [
+    PART_SLOTS.FRONT_BUMPER,
+    PART_SLOTS.REAR_BUMPER,
+    PART_SLOTS.MOOSE_BAR,
+    PART_SLOTS.SKIRTS,
+    PART_SLOTS.DIFFUSER,
+    PART_SLOTS.HOOD,
+    PART_SLOTS.ARCHES,
+  ];
+  it('has a shelf for each kind of part, on the body tab, on the cars that have a kit and not the tractor or the police car', () => {
+    for (const slot of SLOTS) {
+      const shelf = shelfFor(slot)!;
+      expect(shelf.tab).toBe(PART_TABS.BODY);
+      expect(shelf.fits('volvo') && shelf.fits('saab') && shelf.fits('epa')).toBe(true);
+      expect(shelf.fits('polis') || shelf.fits('traktor') || shelf.fits('crosser')).toBe(false);
+    }
+    expect(SLOTS.map(s => shelfFor(s)!.options.length)).toEqual([2, 2, 1, 2, 1, 2, 1]);
+  });
+
+  it('prices the parts in riksdaler like the rims, and changes no number of the car', () => {
+    for (const slot of SLOTS) {
+      for (const o of shelfFor(slot)!.options) {
+        expect(o.kr).toBeGreaterThanOrEqual(150);
+        expect(o.kr).toBeLessThanOrEqual(1200);
+        expect(o.effects).toBeUndefined(); // the wide arches add no grip
+        expect(o.roofRiseM).toBeUndefined();
+      }
+    }
+    expect(effectOf({ arches: 'wide', hood: 'matt' }, PART_EFFECTS.GRIP)).toBe(1);
+  });
+});
