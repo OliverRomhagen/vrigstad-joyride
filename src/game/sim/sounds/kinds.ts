@@ -139,6 +139,12 @@ export const GAME_INPUT = {
   NOTE: 'note',
   /** the music's gate: 0 while no note sounds, the note's loudness (0 to 1) while one does. Set ahead, as the note is */
   GATE: 'gate',
+  /** how fast a spinning gun's barrels turn, 0 still to 1 at full rate (weapons.ts, gun-heat.ts) */
+  SPIN: 'spin',
+  /** how hot a gun that overheats is, 0 cold to 1 overheated (weapons.ts, gun-heat.ts) */
+  HEAT: 'heat',
+  /** a gun's trigger, 1 while it fires and 0 let go (weapons.ts): the minigun's rattle sounds only while it fires */
+  TRIGGER: 'trigger',
 } as const;
 export type GameInput = (typeof GAME_INPUT)[keyof typeof GAME_INPUT];
 

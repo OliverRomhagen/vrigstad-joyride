@@ -14,6 +14,7 @@ import { BUS, definePatch, OUT, type Patch, PRIORITY } from './patch';
 import { STEPS, StepGround, stepLand } from './steps';
 import { turboKickBlue, turboKickOrange, turboLevelUpBlue, turboLevelUpOrange } from './turbo';
 import { tyres } from './tyres';
+import { WEAPON_SOUND, weaponSounds } from './weapons';
 import { flatTyre, wade } from './wheels';
 
 // The engines: one recipe (engine.ts), one voice a model, each from the real engine the model has (#1415). The Volvo
@@ -383,6 +384,8 @@ export const SOUND = {
   INSTRUMENT_COMP: 'instrument-comp',
   /** a board hit in a round at the shooting range: two bell notes, rising */
   RANGE_HIT: 'range-hit',
+  /** the weapons lab's: guns, throws, landings and hit marks (weapons.ts) */
+  ...WEAPON_SOUND,
   /** the kiosk's roller shutter rolled down at closing, and up into its box (kiosk-shutter.ts) */
   KIOSK_SHUTTER_DOWN: 'kiosk-shutter-down',
   KIOSK_SHUTTER_UP: 'kiosk-shutter-up',
@@ -469,6 +472,8 @@ export const SOUNDS = {
   [SOUND.INSTRUMENT_ACCORDION]: accordion,
   [SOUND.INSTRUMENT_OOMPAH]: oompah,
   [SOUND.INSTRUMENT_COMP]: comp,
+  // the weapons lab's, a family each for pops, throws, the minigun, splats and hit marks (weapons.ts)
+  ...weaponSounds(),
   // the kiosk's roller shutter, at its hatch (kiosk-shutter.ts)
   [SOUND.KIOSK_SHUTTER_DOWN]: kioskShutterDown,
   [SOUND.KIOSK_SHUTTER_UP]: kioskShutterUp,

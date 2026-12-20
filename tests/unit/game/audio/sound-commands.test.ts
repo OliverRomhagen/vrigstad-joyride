@@ -90,6 +90,10 @@ describe('sound command', () => {
       // and an instrument holding the middle of its keys, its gate half open
       note: 0.5,
       gate: 0.5,
+      // a spinning gun half up to speed and half hot, firing half the time
+      spin: 0.5,
+      heat: 0.5,
+      trigger: 0.5,
     });
     vi.advanceTimersByTime(2900);
     expect(played[1].stopped).toBe(false);
