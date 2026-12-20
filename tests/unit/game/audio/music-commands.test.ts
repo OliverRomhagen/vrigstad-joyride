@@ -31,7 +31,9 @@ function console_() {
 
 describe('music command', () => {
   it('lists the pieces with their tempo and stings', () => {
-    expect(console_().c.run('music')).toBe(`${PIECE.SCALE}: 120 bpm, stings ${SCALE_STING}`);
+    expect(console_().c.run('music')).toBe(
+      `${PIECE.SCALE}: 120 bpm, stings ${SCALE_STING}\n${PIECE.RANGE_SCHOTTIS}: 132 bpm, stings start, end, record`,
+    );
   });
 
   it('plays a piece as the console’s, changes its tempo, and stops only what the console started', () => {

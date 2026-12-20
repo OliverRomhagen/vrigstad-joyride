@@ -49,6 +49,7 @@ export interface TestHookDeps {
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
   readonly webgpu: GpuBackend | null; // the WebGPU renderer's backend once it has started: 'webgpu' or 'webgl2'; null on a WebGLRenderer, where it can't start
   readonly pickadoll: object | null; // ?lab=pickadoll once its code runs: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
+  readonly gallery: object | null; // ?lab=pickadoll once its code runs: a round at the range, whether it runs, its score, the time left and the lit boards (#545)
   readonly heist: object | null; // ?lab=heist once its code runs: the heist's phase, whether you carry the loot, how lit you stand, and each patrol's mode
   readonly conny: object | null; // ?lab=conny once its code runs: the gas meter, hovering, slamming, and the boosts and slams so far
   readonly lillebror: object | null; // ?lab=lillebror once its code runs: his charges, whether he's bursting, and the bursts so far
@@ -324,6 +325,7 @@ export function installTestHook(g: TestHookDeps) {
           movers: g.rapier.movers,
         },
         pickadoll: g.pickadoll,
+        gallery: g.gallery,
         heist: g.heist,
         conny: g.conny,
         lillebror: g.lillebror,

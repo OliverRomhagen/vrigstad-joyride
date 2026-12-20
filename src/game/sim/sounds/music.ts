@@ -153,10 +153,98 @@ export function pieceProblems(piece: Piece, patches: Readonly<Record<string, Pat
 export const PIECE = {
   /** a scale up and down over a bass, to hear that the music plays: no part of the game plays it */
   SCALE: 'scale',
+  /** the shooting range's round (#545): a schottis, bright and cheeky, as a fairground's */
+  RANGE_SCHOTTIS: 'range-schottis',
 } as const;
+
+/** The range schottis's stings: the count's start, a round's end, and a round that set a record. */
+export const RANGE_STING = { START: 'start', END: 'end', RECORD: 'record' } as const;
+export type RangeSting = (typeof RANGE_STING)[keyof typeof RANGE_STING];
+/** the schottis's tempo for a round's last seconds (beats a minute), up from its 132 */
+export const RANGE_HURRY_BPM = 144;
 
 /** The scale's sting, to hear a sting from the console. */
 export const SCALE_STING = 'end';
+
+// ---------- range schottis ----------
+// An original schottis for the range (#545): 4/4 in G, swung eighths, 16 bars. A: I I V V I I V I; B: IV IV I I IV IV
+// V I. An oompah bass on 1 and 3, the chord's afterbeat on 2 and 4 in two tracks, and the dragspel's tune over them.
+
+const G2 = 43,
+  A2 = 45,
+  C3 = 48,
+  D3 = 50,
+  G3 = 55,
+  A3 = 57,
+  B3 = 59,
+  C4 = 60,
+  D4 = 62,
+  E4 = 64,
+  Fs4 = 66,
+  G4 = 67,
+  A4 = 69,
+  B4 = 71,
+  C5 = 72,
+  D5 = 74,
+  E5 = 76,
+  Fs5 = 78,
+  G5 = 79,
+  A5 = 81,
+  B5 = 83,
+  C6 = 84,
+  D6 = 86,
+  G6 = 91;
+
+/** A chord as the band plays it: the bass's root and fifth, and the afterbeat's two tones. */
+interface BandChord {
+  root: number;
+  fifth: number;
+  low: number;
+  high: number;
+}
+const I: BandChord = { root: G2, fifth: D3, low: B3, high: D4 };
+const IV: BandChord = { root: C3, fifth: G2, low: C4, high: E4 };
+const V: BandChord = { root: D3, fifth: A2, low: A3, high: Fs4 };
+const SCHOTTIS_BARS = [I, I, V, V, I, I, V, I, IV, IV, I, I, IV, IV, V, I];
+/** how long the oompah and the afterbeat sound (beats): short, so the band bounces */
+const BAND_BEATS = 0.45;
+
+const oompahNotes = SCHOTTIS_BARS.flatMap(({ root, fifth }, bar): Note[] => [
+  [bar * 4, root, BAND_BEATS, 0.95],
+  [bar * 4 + 2, fifth, BAND_BEATS, 0.8],
+]);
+const afterbeat = (tone: 'low' | 'high') =>
+  SCHOTTIS_BARS.flatMap((chord, bar): Note[] => [
+    [bar * 4 + 1, chord[tone], BAND_BEATS, 0.8],
+    [bar * 4 + 3, chord[tone], BAND_BEATS, 0.7],
+  ]);
+
+// the tune, bar by bar (beats from the loop's start); eighths a little short of their length, so the dragspel skips
+/** how long an eighth of the tune sounds (beats) */
+const EIGHTH = 0.42;
+/** and a quarter */
+const QUARTER = 0.9;
+// biome-ignore format: a bar a line, as it is read
+const schottisTune: Note[] = [
+  // A
+  [0, G4, EIGHTH, 1], [0.5, B4, EIGHTH, 0.85], [1, D5, EIGHTH, 0.9], [1.5, G5, QUARTER, 0.95], [2.5, Fs5, EIGHTH, 0.85], [3, E5, QUARTER, 0.9],
+  [4, D5, 1.4, 1], [5.5, B4, EIGHTH, 0.85], [6, A4, EIGHTH, 0.9], [6.5, G4, QUARTER, 0.85], [7.5, A4, EIGHTH, 0.8],
+  [8, Fs4, EIGHTH, 1], [8.5, A4, EIGHTH, 0.85], [9, D5, EIGHTH, 0.9], [9.5, Fs5, QUARTER, 0.95], [10.5, E5, EIGHTH, 0.85], [11, D5, QUARTER, 0.9],
+  [12, C5, 1.4, 1], [13.5, A4, EIGHTH, 0.85], [14, Fs4, EIGHTH, 0.9], [14.5, A4, QUARTER, 0.85], [15.5, D5, EIGHTH, 0.8],
+  [16, G4, EIGHTH, 1], [16.5, B4, EIGHTH, 0.85], [17, D5, EIGHTH, 0.9], [17.5, G5, QUARTER, 0.95], [18.5, A5, EIGHTH, 0.85], [19, B5, QUARTER, 0.9],
+  [20, A5, EIGHTH, 1], [20.5, G5, EIGHTH, 0.85], [21, Fs5, EIGHTH, 0.9], [21.5, G5, QUARTER, 0.95], [22.5, D5, EIGHTH, 0.85], [23, B4, QUARTER, 0.85],
+  [24, A4, EIGHTH, 1], [24.5, D5, EIGHTH, 0.85], [25, Fs5, EIGHTH, 0.9], [25.5, A5, QUARTER, 0.95], [26.5, G5, EIGHTH, 0.85], [27, Fs5, EIGHTH, 0.9], [27.5, E5, EIGHTH, 0.85],
+  [28, G5, QUARTER, 1], [29, D5, EIGHTH, 0.85], [29.5, B4, EIGHTH, 0.85], [30, G4, 1.4, 0.9], [31.5, D5, EIGHTH, 0.8],
+  // B
+  [32, E5, EIGHTH, 1], [32.5, G5, EIGHTH, 0.85], [33, C6, 1.4, 0.95], [34.5, B5, EIGHTH, 0.85], [35, A5, EIGHTH, 0.9], [35.5, G5, EIGHTH, 0.85],
+  [36, A5, QUARTER, 1], [37, G5, EIGHTH, 0.85], [37.5, E5, EIGHTH, 0.85], [38, C5, 1.4, 0.9], [39.5, D5, EIGHTH, 0.8],
+  [40, B4, EIGHTH, 1], [40.5, D5, EIGHTH, 0.85], [41, G5, QUARTER, 0.95], [42, Fs5, EIGHTH, 0.85], [42.5, G5, EIGHTH, 0.85], [43, A5, EIGHTH, 0.9], [43.5, B5, EIGHTH, 0.85],
+  [44, G5, 1.4, 1], [45.5, D5, EIGHTH, 0.85], [46, B4, QUARTER, 0.85], [47, D5, EIGHTH, 0.8], [47.5, E5, EIGHTH, 0.8],
+  [48, G5, EIGHTH, 1], [48.5, E5, EIGHTH, 0.85], [49, C5, QUARTER, 0.9], [50, E5, EIGHTH, 0.85], [50.5, G5, EIGHTH, 0.85], [51, C6, QUARTER, 0.95],
+  [52, B5, EIGHTH, 1], [52.5, A5, EIGHTH, 0.85], [53, G5, EIGHTH, 0.9], [53.5, E5, EIGHTH, 0.85], [54, C5, QUARTER, 0.9], [55, E5, EIGHTH, 0.8], [55.5, C5, EIGHTH, 0.8],
+  [56, D5, EIGHTH, 1], [56.5, Fs5, EIGHTH, 0.85], [57, A5, QUARTER, 0.95], [58, C6, EIGHTH, 0.9], [58.5, B5, EIGHTH, 0.85], [59, A5, EIGHTH, 0.9], [59.5, Fs5, EIGHTH, 0.85],
+  [60, G5, QUARTER, 1], [61, D5, EIGHTH, 0.85], [61.5, B4, EIGHTH, 0.85], [62, G4, QUARTER, 0.9], [63, null, 1],
+];
 
 export const PIECES: Readonly<Record<string, Piece>> = {
   [PIECE.SCALE]: definePiece({
@@ -202,6 +290,101 @@ export const PIECES: Readonly<Record<string, Piece>> = {
           ],
         },
         { voice: 'bass', notes: [[0, 48, 2, 0.8]] },
+      ],
+    },
+  }),
+  [PIECE.RANGE_SCHOTTIS]: definePiece({
+    id: PIECE.RANGE_SCHOTTIS,
+    bpm: 132,
+    // the offbeat eighth lands at 62 % of the beat: a lilt between straight and a triplet's 67 %
+    swing: 0.24,
+    beatsPerBar: 4,
+    loopBars: SCHOTTIS_BARS.length,
+    voices: {
+      lead: { patch: SOUND.INSTRUMENT_ACCORDION, gainDb: 0 },
+      bass: { patch: SOUND.INSTRUMENT_OOMPAH, gainDb: -2 },
+      comp: { patch: SOUND.INSTRUMENT_COMP, gainDb: -9 },
+    },
+    tracks: [
+      { voice: 'lead', notes: schottisTune },
+      { voice: 'bass', notes: oompahNotes },
+      { voice: 'comp', notes: afterbeat('low') },
+      { voice: 'comp', notes: afterbeat('high') },
+    ],
+    stings: {
+      // the count starts: the bass's D then G, and the band's G on the G
+      [RANGE_STING.START]: [
+        { voice: 'lead', notes: [[0.75, G5, 0.5]] },
+        {
+          voice: 'bass',
+          notes: [
+            [0, D3, 0.5],
+            [0.75, G2, 0.5],
+          ],
+        },
+        { voice: 'comp', notes: [[0.75, B4, 0.5, 0.9]] },
+        { voice: 'comp', notes: [[0.75, D5, 0.5, 0.9]] },
+      ],
+      // a round's end: up a G chord, the bass climbing under it, held on the top
+      [RANGE_STING.END]: [
+        {
+          voice: 'lead',
+          notes: [
+            [0, D5, EIGHTH],
+            [0.5, G5, EIGHTH],
+            [1, B5, EIGHTH],
+            [1.5, D6, 1.1],
+          ],
+        },
+        {
+          voice: 'bass',
+          notes: [
+            [0, G2, BAND_BEATS],
+            [1, D3, BAND_BEATS],
+            [1.5, G3, 1.1],
+          ],
+        },
+        { voice: 'comp', notes: [[1.5, B4, 1.1, 0.9]] },
+        { voice: 'comp', notes: [[1.5, D5, 1.1, 0.9]] },
+      ],
+      // a record: the end, then a quick G arpeggio up to the G above, held
+      [RANGE_STING.RECORD]: [
+        {
+          voice: 'lead',
+          notes: [
+            [0, D5, EIGHTH],
+            [0.5, G5, EIGHTH],
+            [1, B5, EIGHTH],
+            [1.5, D6, EIGHTH],
+            [2, G5, 0.2],
+            [2.25, B5, 0.2],
+            [2.5, D6, 0.2],
+            [2.75, G6, 1.25],
+          ],
+        },
+        {
+          voice: 'bass',
+          notes: [
+            [0, G2, BAND_BEATS],
+            [1, D3, BAND_BEATS],
+            [1.5, G3, BAND_BEATS],
+            [2.75, G2, 1.25],
+          ],
+        },
+        {
+          voice: 'comp',
+          notes: [
+            [1.5, B4, EIGHTH, 0.9],
+            [2.75, B4, 1.25, 0.9],
+          ],
+        },
+        {
+          voice: 'comp',
+          notes: [
+            [1.5, D5, EIGHTH, 0.9],
+            [2.75, D5, 1.25, 0.9],
+          ],
+        },
       ],
     },
   }),
