@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DECALS, type Decal, RALLY_NUMBER } from '#game/sim/paint-jobs';
+import { STICKER_IDS, STICKER_TEXT } from '#game/sim/parts/sticker';
+import { VINYL_IDS } from '#game/sim/parts/vinyl';
 
 /** The name on a decal's meshes, so the driver's view clips them with the body they're painted on (cockpit.ts). */
 export const DECAL_NODE = 'decal';
@@ -59,6 +61,8 @@ type Projector = {
   facing: THREE.Vector3; // the way the panels it paints face, in the car's frame
   facingMin?: number; // how squarely they must face it; FACING when not given
   tex: THREE.Texture;
+  lift?: number; // how far it stands off the paint (m); LIFT_M when not given: a vinyl under a decal, a sticker over both
+  order?: number; // its meshes' renderOrder, which sorts the see-through ones: a vinyl under the decals, a sticker over them
 };
 
 /**
@@ -74,21 +78,21 @@ export function decalMeshes(
   sideSpan: SideSpan | null = null,
   numberAt?: NumberAt,
 ): THREE.Mesh[] {
-  const box = new THREE.Box3(),
-    part = new THREE.Box3();
-  for (const p of panels) {
-    p.geometry.boundingBox ?? p.geometry.computeBoundingBox();
-    box.union(part.copy(p.geometry.boundingBox!).applyMatrix4(p.toFrame));
-  }
-  if (box.isEmpty()) return [];
+  const box = boxOf(panels);
+  if (!box) return [];
+  return projectAll(projectors(decal, paint, box, glass?.box ?? null, sideSpan, numberAt), panels, glass);
+}
+
+// each projector's picture on the panels, cut away where glass covers it
+function projectAll(list: readonly Projector[], panels: readonly Panel[], glass: Glass | null): THREE.Mesh[] {
   const out: THREE.Mesh[] = [];
-  for (const pr of projectors(decal, paint, box, glass?.box ?? null, sideSpan, numberAt)) {
+  for (const pr of list) {
     const pieces: THREE.BufferGeometry[] = [];
     for (const p of panels) {
       stand.geometry = p.geometry;
       stand.matrixWorld.copy(p.toFrame);
       const decal = new DecalGeometry(stand, pr.pos, pr.rot, pr.size),
-        facing = facingOnly(decal, pr.facing, pr.facingMin ?? FACING, glass);
+        facing = facingOnly(decal, pr.facing, pr.facingMin ?? FACING, glass, pr.lift ?? LIFT_M);
       if (facing) pieces.push(facing);
     }
     if (!pieces.length) continue;
@@ -98,9 +102,21 @@ export function decalMeshes(
     const m = new THREE.Mesh(geo, material(pr.tex));
     m.name = DECAL_NODE;
     m.receiveShadow = true;
+    if (pr.order) m.renderOrder = pr.order;
     out.push(m);
   }
   return out;
+}
+
+/** The painted panels' box in the car's frame, or null for none. */
+function boxOf(panels: readonly Panel[]) {
+  const box = new THREE.Box3(),
+    part = new THREE.Box3();
+  for (const p of panels) {
+    p.geometry.boundingBox ?? p.geometry.computeBoundingBox();
+    box.union(part.copy(p.geometry.boundingBox!).applyMatrix4(p.toFrame));
+  }
+  return box.isEmpty() ? null : box;
 }
 
 /** Takes a car's decal meshes off it and frees their geometry; the textures and materials are shared, and stay. */
@@ -123,24 +139,12 @@ function projectors(
   const { min, max } = box,
     L = max.z - min.z,
     W = max.x - min.x,
-    H = max.y - min.y,
-    cx = (min.x + max.x) / 2;
+    H = max.y - min.y;
   // on a side, s = 1 the right: its texture's u runs towards the nose on the right and the tail on the left
-  const side = (s: 1 | -1, zc: number, zLen: number, yc: number, yLen: number, tex: THREE.Texture): Projector => ({
-    pos: new THREE.Vector3(cx + (s * W) / 2, yc, zc),
-    rot: new THREE.Euler(0, (s * Math.PI) / 2, 0),
-    size: new THREE.Vector3(zLen, yLen, W),
-    facing: new THREE.Vector3(s, 0, 0),
-    tex,
-  });
+  const side = (s: 1 | -1, zc: number, zLen: number, yc: number, yLen: number, tex: THREE.Texture) =>
+    sideProjector(box, s, zc, zLen, yc, yLen, tex);
   // from above: its texture's u runs to the right, v towards the nose; it reaches the top 60 % of the body
-  const top = (zc: number, zLen: number, xLen: number, tex: THREE.Texture): Projector => ({
-    pos: new THREE.Vector3(cx, max.y, zc),
-    rot: new THREE.Euler(-Math.PI / 2, 0, 0),
-    size: new THREE.Vector3(xLen, zLen, 1.2 * H),
-    facing: new THREE.Vector3(0, 1, 0),
-    tex,
-  });
+  const top = (zc: number, zLen: number, xLen: number, tex: THREE.Texture) => topProjector(box, zc, zLen, xLen, tex);
   if (decal === DECALS.FLAMES) {
     const nose = min.z - AHEAD * L,
       zLen = 0.42 * L,
@@ -166,6 +170,37 @@ function projectors(
     d = door ? Math.min(RALLY_DISC_M, RALLY_DISC_FILL * (door.high - door.low)) : RALLY_DISC_M,
     yc = door ? Math.min((door.low + door.high) / 2 + (numberAt?.lift ?? 0), door.high - d / 2) : min.y + 0.3 * H;
   return [side(1, zc, d, yc, d, textures().rallyNumber), side(-1, zc, d, yc, d, textures().rallyNumber)];
+}
+
+// a projector on a side of the painted panels' box (s = 1 the right), centred at zc and yc
+function sideProjector(
+  box: THREE.Box3,
+  s: 1 | -1,
+  zc: number,
+  zLen: number,
+  yc: number,
+  yLen: number,
+  tex: THREE.Texture,
+): Projector {
+  const W = box.max.x - box.min.x;
+  return {
+    pos: new THREE.Vector3((box.min.x + box.max.x) / 2 + (s * W) / 2, yc, zc),
+    rot: new THREE.Euler(0, (s * Math.PI) / 2, 0),
+    size: new THREE.Vector3(zLen, yLen, W),
+    facing: new THREE.Vector3(s, 0, 0),
+    tex,
+  };
+}
+
+// a projector from above, centred at zc, which reaches the top 60 % of the body
+function topProjector(box: THREE.Box3, zc: number, zLen: number, xLen: number, tex: THREE.Texture): Projector {
+  return {
+    pos: new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y, zc),
+    rot: new THREE.Euler(-Math.PI / 2, 0, 0),
+    size: new THREE.Vector3(xLen, zLen, 1.2 * (box.max.y - box.min.y)),
+    facing: new THREE.Vector3(0, 1, 0),
+    tex,
+  };
 }
 
 /** How far up a side's paint shows at z, in the car's frame, below `top`: what the eye sees, so not paint hidden behind a sill. */
@@ -310,6 +345,7 @@ function facingOnly(
   dir: THREE.Vector3,
   min: number,
   glass: Glass | null,
+  lift: number,
 ): THREE.BufferGeometry | null {
   const pos = g.getAttribute('position'),
     nor = g.getAttribute('normal'),
@@ -346,7 +382,7 @@ function facingOnly(
     colour[j * 4 + 3] = alphaAt(i);
   });
   const f = new THREE.BufferGeometry();
-  f.setAttribute('position', copy(pos, 3, LIFT_M));
+  f.setAttribute('position', copy(pos, 3, lift));
   f.setAttribute('normal', copy(nor, 3));
   if (uv) f.setAttribute('uv', copy(uv, 2));
   f.setAttribute('color', new THREE.BufferAttribute(colour, 4)); // white: only its alpha changes the picture
@@ -368,6 +404,229 @@ function underGlass(
     (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3,
   );
   return glass.covers(_mid, toward);
+}
+
+// ---------- vinyls and stickers (#461) ----------
+
+const VINYL_LIFT_M = 0.003; // under the flames, which stand LIFT_M off the paint
+const VINYL_ORDER = -1; // drawn before the decals, which are see-through too
+const STICKER_LIFT_M = 0.009; // over the flames and the vinyl
+const STICKER_ORDER = 1;
+const STICKER_BOTTOM_AT = 0.38; // a bumper sticker's middle, as a share of the body's height from its bottom
+const STICKER_WINDOW_GAP_M = 0.02; // the back-window sticker's top edge lies this far under the glass
+const STICKER_BACK_FALLBACK = 0.55; // and where its middle goes on a model without glass
+const BACK_FACING_MIN = 0.35; // the back of a car is often sloped: a sticker takes panels facing the rear at least this squarely
+
+/**
+ * Camouflage or rust laid over the whole body, following its shape: the two sides, and the top (roof, bonnet and boot) from above,
+ * under any decal. `kind` is a VINYL_IDS value. Place the meshes like decalMeshes'.
+ */
+export function vinylMeshes(kind: string, panels: readonly Panel[], glass: Glass | null = null): THREE.Mesh[] {
+  const box = boxOf(panels);
+  if (!box) return [];
+  const { side, top } = vinylTextures(kind),
+    L = box.max.z - box.min.z,
+    W = box.max.x - box.min.x,
+    H = box.max.y - box.min.y,
+    zc = (box.min.z + box.max.z) / 2,
+    yc = (box.min.y + box.max.y) / 2;
+  const list = [
+    sideProjector(box, 1, zc, L, yc, H, side),
+    sideProjector(box, -1, zc, L, yc, H, side),
+    topProjector(box, zc, L, W, top),
+  ];
+  for (const p of list) {
+    p.lift = VINYL_LIFT_M;
+    p.order = VINYL_ORDER;
+  }
+  return projectAll(list, panels, glass);
+}
+
+/** A bumper sticker on the back, as it reads to a driver behind: `id` is a STICKER_IDS value. The one across the window sits under the glass, on the boot. */
+export function stickerMeshes(id: string, panels: readonly Panel[], glass: Glass | null = null): THREE.Mesh[] {
+  const box = boxOf(panels);
+  if (!box) return [];
+  const look = STICKER_LOOKS[id];
+  if (!look) return [];
+  const W = box.max.x - box.min.x,
+    H = box.max.y - box.min.y,
+    wide = look.share ? look.share * W : look.widthM,
+    high = wide / look.aspect,
+    bottomAt = box.min.y + STICKER_BOTTOM_AT * H,
+    // across the back window: right under the glass, or a fixed share up the body where the model has none
+    belowGlass = glass ? glass.box.min.y - STICKER_WINDOW_GAP_M - high / 2 : box.min.y + STICKER_BACK_FALLBACK * H,
+    yc = look.share ? Math.max(belowGlass, box.min.y + high / 2) : bottomAt;
+  const projector: Projector = {
+    pos: new THREE.Vector3((box.min.x + box.max.x) / 2, yc, box.max.z),
+    rot: new THREE.Euler(0, 0, 0), // its u runs to +x, which is a driver behind the car's right
+    size: new THREE.Vector3(wide, high, 0.6),
+    facing: new THREE.Vector3(0, 0, 1),
+    facingMin: BACK_FACING_MIN,
+    tex: stickerTexture(id, look),
+    lift: STICKER_LIFT_M,
+    order: STICKER_ORDER,
+  };
+  return projectAll([projector], panels, glass);
+}
+
+// what each sticker looks like: its text, colours, and either a width in metres or a share of the car's width, and the picture's proportions
+type StickerLook = {
+  text: string;
+  widthM: number;
+  share?: number; // of the body's width, instead of widthM
+  aspect: number; // wide over high
+  background?: string; // none: only the lettering
+  ink: string;
+  outline?: string;
+};
+const STICKER_LOOKS: Readonly<Record<string, StickerLook>> = {
+  [STICKER_IDS.ELK]: {
+    text: STICKER_TEXT[STICKER_IDS.ELK]!,
+    widthM: 0.7,
+    aspect: 4.4,
+    background: '#f2d21b',
+    ink: '#161616',
+  },
+  [STICKER_IDS.VRIGSTAD]: {
+    text: STICKER_TEXT[STICKER_IDS.VRIGSTAD]!,
+    widthM: 0.46,
+    aspect: 2.6,
+    background: '#f6f3ea',
+    ink: '#b3121f',
+  },
+  [STICKER_IDS.RAGGARE]: {
+    text: STICKER_TEXT[STICKER_IDS.RAGGARE]!,
+    widthM: 1,
+    share: 0.8,
+    aspect: 4.5,
+    ink: '#f6f3ea',
+    outline: '#161616',
+  },
+};
+
+const stickerTextures = new Map<string, THREE.Texture>();
+function stickerTexture(id: string, look: StickerLook) {
+  let t = stickerTextures.get(id);
+  if (!t) {
+    const w = 1024,
+      h = Math.round(w / look.aspect);
+    t = canvasTexture(w, h, ctx => {
+      const pad = h * 0.08;
+      if (look.background) {
+        ctx.beginPath();
+        ctx.roundRect(pad / 2, pad / 2, w - pad, h - pad, h * 0.18);
+        ctx.fillStyle = look.background;
+        ctx.fill();
+        ctx.lineWidth = pad;
+        ctx.strokeStyle = '#161616';
+        ctx.stroke();
+      }
+      // the game's own fonts load in the page, not on a canvas: the rally number's stack, bold, shrunk until the text fits
+      let size = h * 0.62;
+      const font = (px: number) => `900 ${px}px "Arial Black", Arial, sans-serif`;
+      ctx.font = font(size);
+      const room = w - 4 * pad;
+      const wide = ctx.measureText(look.text).width;
+      if (wide > room) size *= room / wide;
+      ctx.font = font(size);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      if (look.outline) {
+        ctx.lineWidth = size * 0.16;
+        ctx.strokeStyle = look.outline;
+        ctx.strokeText(look.text, w / 2, h / 2 + size * 0.04);
+      }
+      ctx.fillStyle = look.ink;
+      ctx.fillText(look.text, w / 2, h / 2 + size * 0.04);
+    });
+    stickerTextures.set(id, t);
+  }
+  return t;
+}
+
+// a small seeded generator for the blotches (render code, no game rolls): the same picture every time
+function blotchRandom(seed: number) {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const vinylCache = new Map<string, { side: THREE.Texture; top: THREE.Texture }>();
+function vinylTextures(kind: string) {
+  let t = vinylCache.get(kind);
+  if (!t) {
+    const draw = kind === VINYL_IDS.RUST ? drawRust : drawCamo;
+    t = {
+      side: canvasTexture(1024, 320, ctx => draw(ctx, 1024, 320, 1)),
+      top: canvasTexture(512, 1024, ctx => draw(ctx, 512, 1024, 2)),
+    };
+    vinylCache.set(kind, t);
+  }
+  return t;
+}
+
+// woodland camouflage, opaque: a tan ground with olive, brown and dark green blotches, each a few overlapping ellipses
+const CAMO_GROUND = '#8a7d4b';
+const CAMO_BLOTCHES = ['#4e5a2a', '#5b4026', '#2c3b22'] as const;
+function drawCamo(ctx: CanvasRenderingContext2D, w: number, h: number, seed: number) {
+  const rnd = blotchRandom(1000 + seed);
+  ctx.fillStyle = CAMO_GROUND;
+  ctx.fillRect(0, 0, w, h);
+  const unit = Math.min(w, h);
+  for (const colour of CAMO_BLOTCHES) {
+    ctx.fillStyle = colour;
+    for (let i = 0; i < 16; i++) {
+      const x = rnd() * w,
+        y = rnd() * h;
+      for (let k = 0; k < 4; k++) {
+        ctx.beginPath();
+        ctx.ellipse(
+          x + (rnd() - 0.5) * unit * 0.2,
+          y + (rnd() - 0.5) * unit * 0.12,
+          unit * (0.07 + rnd() * 0.12),
+          unit * (0.04 + rnd() * 0.07),
+          rnd() * Math.PI,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+      }
+    }
+  }
+}
+
+// rust, see-through: orange-brown patches that gather along the bottom edge (the sills, where a car really rusts) and speckle the rest
+const RUST_TONES = ['#7a3d1a', '#a2531f', '#5a2c14', '#c27a37'] as const;
+function drawRust(ctx: CanvasRenderingContext2D, w: number, h: number, seed: number) {
+  const rnd = blotchRandom(2000 + seed),
+    unit = Math.min(w, h),
+    flat = w > h; // a side: v runs up it, so the bottom is the picture's bottom
+  const patch = (x: number, y: number, r: number) => {
+    for (let k = 0; k < 5; k++) {
+      ctx.globalAlpha = 0.35 + rnd() * 0.45;
+      ctx.fillStyle = RUST_TONES[Math.floor(rnd() * RUST_TONES.length)]!;
+      ctx.beginPath();
+      ctx.ellipse(
+        x + (rnd() - 0.5) * r,
+        y + (rnd() - 0.5) * r * 0.6,
+        r * (0.4 + rnd() * 0.6),
+        r * (0.25 + rnd() * 0.4),
+        rnd() * Math.PI,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+    }
+  };
+  if (flat) for (let i = 0; i < 70; i++) patch(rnd() * w, h * (0.78 + rnd() * 0.22), unit * (0.04 + rnd() * 0.07)); // the sill
+  for (let i = 0; i < (flat ? 22 : 34); i++)
+    patch(rnd() * w, rnd() * h * (flat ? 0.85 : 1), unit * (0.015 + rnd() * 0.05)); // and the rest
+  ctx.globalAlpha = 1;
 }
 
 // ---------- textures ----------

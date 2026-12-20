@@ -2,7 +2,10 @@
 // PART_DRAWERS is a Record over every slot, so a new slot in sim/car-part-types.ts doesn't typecheck until it has its drawer.
 import type * as THREE from 'three';
 import { PART_SLOTS, type PartSlot } from '#game/sim/car-part-types';
+import { FINISH_DRAWER } from './finish';
 import { RIMS_DRAWER } from './rims';
+import { STICKER_DRAWER } from './sticker';
+import { VINYL_DRAWER } from './vinyl';
 
 /** What a drawer works on: the model, and the car's own materials, which the car frees when it goes (clone before changing a shared one). */
 export interface PartTarget {
@@ -12,6 +15,13 @@ export interface PartTarget {
 export interface PartDrawer {
   /** Draws option `id` of the slot on the model, or the stock part when null. Called again whenever the id changes, never every frame. */
   apply(target: PartTarget, id: string | null): void;
+  /** Frees what the drawer made for this model that the car's materials don't own (geometry), when the car goes. */
+  release?(root: THREE.Object3D): void;
 }
 
-export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = { [PART_SLOTS.RIMS]: RIMS_DRAWER };
+export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = {
+  [PART_SLOTS.RIMS]: RIMS_DRAWER,
+  [PART_SLOTS.FINISH]: FINISH_DRAWER,
+  [PART_SLOTS.VINYL]: VINYL_DRAWER,
+  [PART_SLOTS.STICKER]: STICKER_DRAWER,
+};
