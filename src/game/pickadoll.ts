@@ -15,7 +15,7 @@ import Zap from '@lucide/svelte/icons/zap';
 import type { Object3D } from 'three';
 import { clamp, wrap } from '#world/math';
 import type { Rnd } from '#world/random';
-import { registerGunSoundCommand, type WeaponSound } from './audio/weapon-sound';
+import type { WeaponSound } from './audio/weapon-sound';
 import { CarMode, NO_FLAT, type Wheel } from './cars';
 import { choice, command, optional, toggle } from './command-args';
 import { type Commands, UsageError } from './commands';
@@ -298,7 +298,7 @@ export interface PickadollDeps {
   /** The model of the gun in your hand for a weapon, or null for the placeholder box; also told when the gun goes away. */
   gunLook?(weapon: WeaponId | null): Object3D | null;
   now(): number; // the game's time (s) as the frame draws it, for the limping and dancing hops: it stops while paused
-  sounds: Pick<WeaponSound, 'fired' | 'landed' | 'marked' | 'gun' | 'take'>; // what firing, landing and hitting sound like (#512)
+  sounds: Pick<WeaponSound, 'fired' | 'landed' | 'marked' | 'gun'>; // what firing, landing and hitting sound like (#512)
   /** a shot landed at (x, y, z) (m) on a `kind` of surface: the night heist breaks a street lamp it hit (lab heist, #1722) */
   landed?(x: number, y: number, z: number, kind: HitKind): void;
 }
@@ -839,7 +839,6 @@ export class Pickadoll {
         },
       }),
     );
-    registerGunSoundCommand(commands, this.g.sounds); // the drafts of the guns' sound, side by side (#512)
   }
 
   // a key or a button runs its command through the registry, as a typed line does, so the hooks see it too. The line

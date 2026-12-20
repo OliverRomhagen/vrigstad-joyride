@@ -20,7 +20,6 @@ import { MenuTab } from './menu-tab';
 import { Connector } from './net/connector';
 import { GPU_PARAM, GpuBackend } from './render/gpu-backend';
 import { SETTINGS, SettingKind, wordOf } from './settings.svelte';
-import { GunTake } from './sim/sounds/weapons';
 
 export interface UrlCommandDeps {
   /** the page's query string now: `location.search` */
@@ -86,11 +85,6 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
       help: 'tint by evidence, source or context, show coords, outline plots or record frame times (with dev)',
     },
     { key: 'vehicle', values: vehicleIds, help: 'the car parked at Torget' },
-    {
-      key: 'gun-sound',
-      values: Object.values(GunTake),
-      help: 'which draft of the weapons lab’s gun sounds plays (#512)',
-    },
     { key: 'space', values: Object.values(SpaceSetting), help: 'no sound coming back off the houses' },
     {
       key: 'place',

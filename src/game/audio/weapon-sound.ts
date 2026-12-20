@@ -3,22 +3,12 @@
 // its own recipe (weapons.ts). The lab calls in as each happens, as the crashes do (impact-sound.ts): there is no event
 // bus yet (#367). It reads what it is given and never writes it. Loaded with the lab, so with the flag off nothing here
 // runs.
-import { choice, command, optional } from '#game/command-args';
-import type { Commands } from '#game/commands';
 import { AmmoId } from '#game/sim/ammo';
 import type { GunHeat } from '#game/sim/gun-heat';
 import { HitKind, type WeaponId } from '#game/sim/shots';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { SOUND } from '#game/sim/sounds/library';
-import {
-  GUN_TAKES,
-  GunTake,
-  landSound,
-  landWeight,
-  MINIGUN_SOUND,
-  SHOT_SOUND,
-  WEAPON_SOUND,
-} from '#game/sim/sounds/weapons';
+import { landSound, landWeight, MINIGUN_SOUND, SHOT_SOUND, WEAPON_SOUND } from '#game/sim/sounds/weapons';
 import type { WorldPoint } from './place';
 import type { PlayingSound, SoundPlayer } from './player';
 import type { InputShares } from './voice';
@@ -29,7 +19,6 @@ const RETRY_FRAMES = 30;
 export class WeaponSound {
   private readonly at: WorldPoint = { x: 0, y: 0, z: 0 };
   private motor: PlayingSound | null = null;
-  private motorTake: GunTake = GunTake.CORK; // the take it started in: a new take starts it again
   private retryIn = 0;
   private wasOverheated = false;
   private readonly motorShares: InputShares = {
@@ -38,15 +27,11 @@ export class WeaponSound {
     [GAME_INPUT.TRIGGER]: 0,
   };
 
-  constructor(
-    private readonly player: Pick<SoundPlayer, 'play'>,
-    /** which draft of the guns' sound plays (#512): the `gun-sound` command changes it while you play */
-    public take: GunTake = GunTake.CORK,
-  ) {}
+  constructor(private readonly player: Pick<SoundPlayer, 'play'>) {}
 
   /** A shot left `weapon` at (x, y, z): a pop for a gun, a whoosh for a throw. The minigun's are its motor's rattle. */
   fired(weapon: WeaponId, x: number, y: number, z: number) {
-    const id = SHOT_SOUND[this.take][weapon];
+    const id = SHOT_SOUND[weapon];
     if (id) this.player.play(id, {}, this.place(x, y, z));
   }
 
@@ -67,7 +52,7 @@ export class WeaponSound {
   ) {
     // pang on a person is someone thrown over: the impacts' knock-down, as a car's is
     const isKnockDown = ammo === AmmoId.PANG && kind === HitKind.PERSON && !bounced && !wentOff;
-    const id = isKnockDown ? SOUND.KNOCK_DOWN : landSound(weapon, ammo, kind, bounced, wentOff, this.take);
+    const id = isKnockDown ? SOUND.KNOCK_DOWN : landSound(weapon, ammo, kind, bounced, wentOff);
     if (id) this.player.play(id, { [GAME_INPUT.IMPACT]: landWeight(pushNs) }, this.place(x, y, z));
   }
 
@@ -83,12 +68,9 @@ export class WeaponSound {
   gun(heat: Readonly<GunHeat> | null, held: boolean, x: number, y: number, z: number, paused: boolean) {
     if (heat?.overheated && !this.wasOverheated)
       this.player.play(WEAPON_SOUND.MINIGUN_OVERHEAT, {}, this.place(x, y, z));
-    this.wasOverheated = !!heat?.overheated;
+    // kept while no spinning gun is in hand, so switching away from an overheated minigun and back doesn't clunk again
+    if (heat) this.wasOverheated = heat.overheated;
     if (this.motor?.isEnding) this.motor = null; // taken for a sound that matters more, or cut with the sound off
-    if (this.motor && this.motorTake !== this.take) {
-      this.motor.stop();
-      this.motor = null;
-    }
     const running = !!heat && !paused && (heat.spin > 0 || heat.heat > 0);
     if (!running) {
       this.motor?.stop();
@@ -107,8 +89,7 @@ export class WeaponSound {
       return;
     }
     if (this.retryIn-- > 0) return;
-    this.motorTake = this.take;
-    this.motor = this.player.play(MINIGUN_SOUND[this.take], shares, at);
+    this.motor = this.player.play(MINIGUN_SOUND, shares, at);
     if (!this.motor) this.retryIn = RETRY_FRAMES;
   }
 
@@ -119,36 +100,4 @@ export class WeaponSound {
     at.z = z;
     return at;
   }
-}
-
-/** The console's name for switching takes, as people type it. */
-const GUN_SOUND_COMMAND = 'gun-sound';
-
-/**
- * `gun-sound <take>`: hear the guns as another draft of their sound, to compare them by ear while firing (#512); with
- * no take, says which plays and what each is. `?gun-sound=` picks one at Start.
- */
-export function registerGunSoundCommand(commands: Pick<Commands, 'register'>, sound: Pick<WeaponSound, 'take'>) {
-  const list = () => GUN_TAKES.map(t => `${t.id}: ${t.about}`).join('\n');
-  commands.register(
-    GUN_SOUND_COMMAND,
-    command({
-      help: 'hear the guns as another draft of their sound (#512)',
-      examples: GUN_TAKES.map(t => `${GUN_SOUND_COMMAND} ${t.id}`),
-      access: 'player',
-      args: [
-        optional(
-          choice(
-            'take',
-            GUN_TAKES.map(t => t.id),
-          ),
-        ),
-      ],
-      run: ({ take }) => {
-        if (take !== undefined) sound.take = take;
-        const about = GUN_TAKES.find(t => t.id === sound.take)?.about ?? '';
-        return take === undefined ? `Gun sound: ${sound.take}.\n${list()}` : `Gun sound: ${sound.take} (${about}).`;
-      },
-    }),
-  );
 }

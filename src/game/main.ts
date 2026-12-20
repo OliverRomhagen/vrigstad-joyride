@@ -117,7 +117,6 @@ import { EngineSound } from './audio/engine-sound';
 import { AmbienceSound } from './audio/ambience-sound';
 import { StepSound } from './audio/step-sound';
 import { ImpactSound } from './audio/impact-sound';
-import { gunTakeNamed } from './sim/sounds/weapons';
 import { PlaceSetting } from './audio/place';
 import { SoundPlayer } from './audio/player';
 import { TyreSound } from './audio/tyre-sound';
@@ -1135,7 +1134,7 @@ if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/sh
   const ownRifle = kaparen && { weapon: WeaponId.TYSTA_TORA, replaces: WeaponId.ALGSTUDSARE, model: tystaToraInHand(true) };
   const gunLook = ownRifle ? (weapon: WeaponId | null) => { const held = weapon === ownRifle.weapon; ownRifle.model.visible = held; if (kaparen) kaparen.backRifle.visible = !held; return held ? ownRifle.model : null; } : undefined;
   pickadoll = new m.Pickadoll({ tow: (ax, az) => { towPull.ax = ax; towPull.az = az; rapierDrive?.pullBy(ax, az); }, ownWeapons: ownRifle ? [ownRifle, { weapon: WeaponId.ENTRAHAKEN, replaces: WeaponId.MINIGUN }] : undefined, gunLook, input, commands, canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, holdPicture: s => loop.holdPicture(s), firstPerson, get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
-    fx: new fx.ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null, sounds: new ws.WeaponSound(sounds, gunTakeNamed(new URLSearchParams(location.search).get('gun-sound'))),
+    fx: new fx.ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null, sounds: new ws.WeaponSound(sounds),
     landed: (x, y, z, kind) => heist?.shotLanded(x, y, z, kind) });   // with ?lab=heist too, a shot at a street lamp's head breaks it
 }).catch(err => console.warn('Lab: pickadoll failed', err));
 // ?lab=heist: at night, steal Ängeln from the vault behind Gamla Bankgården, past two patrol cars that see you only where

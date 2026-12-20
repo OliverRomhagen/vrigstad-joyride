@@ -4,12 +4,8 @@ import { HitKind, knockbackOf, WEAPONS, WeaponId } from '#game/sim/shots';
 import { checkPatch } from '#game/sim/sounds/check';
 import { SOUNDS } from '#game/sim/sounds/library';
 import {
-  GUN_TAKES,
-  GunTake,
-  gunTakeNamed,
   landSound,
   MINIGUN_SOUND,
-  popOf,
   SHOT_SOUND,
   speedOf,
   WEAPON_SOUND,
@@ -35,22 +31,6 @@ describe('weightOf and speedOf', () => {
   });
 });
 
-describe('popOf', () => {
-  it('gives a heavier gun a lower cork and more chest, and a fast one a crack', () => {
-    const light = popOf(weapon(WeaponId.ARTPUFFRA)),
-      heavy = popOf(weapon(WeaponId.KNALLEN));
-    expect(heavy.toneHz).toBeLessThan(light.toneHz);
-    expect(heavy.chestDepth).toBeGreaterThan(light.chestDepth);
-    expect(light.crackDepth).toBe(0);
-    expect(heavy.crackDepth).toBeGreaterThan(0);
-  });
-
-  it('smears a gun of many pellets, and only that', () => {
-    expect(popOf(weapon(WeaponId.HAGELBOSSA)).smear).toBe(true);
-    expect(popOf(weapon(WeaponId.PICKADOLL)).smear).toBe(false);
-  });
-});
-
 describe('the weapon sounds', () => {
   it('are all patches the player accepts, and in the library', () => {
     for (const [id, patch] of Object.entries(weaponSounds())) {
@@ -62,10 +42,8 @@ describe('the weapon sounds', () => {
   it('give every weapon but the minigun a sound as it fires: the minigun’s shots are its loop', () => {
     // Kaparen's two have none yet (#1769)
     const silent = new Set<WeaponId>([WeaponId.MINIGUN, WeaponId.TYSTA_TORA, WeaponId.ENTRAHAKEN]);
-    for (const take of GUN_TAKES) {
-      for (const w of WEAPONS) expect(SHOT_SOUND[take.id][w.id] === null, w.id).toBe(silent.has(w.id));
-      expect(SOUNDS[MINIGUN_SOUND[take.id]].isLoop).toBe(true);
-    }
+    for (const w of WEAPONS) expect(SHOT_SOUND[w.id] === null, w.id).toBe(silent.has(w.id));
+    expect(SOUNDS[MINIGUN_SOUND].isLoop).toBe(true);
   });
 });
 
@@ -73,9 +51,9 @@ describe('landSound', () => {
   const land = (ammo: AmmoId, kind: HitKind, more: { weapon?: WeaponId; bounced?: boolean; wentOff?: boolean } = {}) =>
     landSound(more.weapon ?? WeaponId.PICKADOLL, ammo, kind, more.bounced ?? false, more.wentOff ?? false);
 
-  it('splats paint, and dans with its own member', () => {
-    expect(land(AmmoId.GEGGA, HitKind.GROUND)).toBe(WEAPON_SOUND.SPLAT_GEGGA);
-    expect(land(AmmoId.DANS, HitKind.PERSON)).toBe(WEAPON_SOUND.SPLAT_DANS);
+  it('lands paint as a wet slap, and dans with its own member', () => {
+    expect(land(AmmoId.GEGGA, HitKind.GROUND)).toBe(WEAPON_SOUND.SLAP_GEGGA);
+    expect(land(AmmoId.DANS, HitKind.PERSON)).toBe(WEAPON_SOUND.SLAP_DANS);
   });
 
   it('hears pang by what it hits, leaving a person to the knock-down', () => {
@@ -90,32 +68,18 @@ describe('landSound', () => {
     );
     expect(land(AmmoId.GEGGA, HitKind.GROUND, { weapon: WeaponId.GRANAT, bounced: true })).toBe(WEAPON_SOUND.CLINK);
     expect(land(AmmoId.PANG, HitKind.GROUND, { weapon: WeaponId.GRANAT, wentOff: true })).toBe(WEAPON_SOUND.BURST_PANG);
+    expect(land(AmmoId.GEGGA, HitKind.GROUND, { weapon: WeaponId.GRANAT, wentOff: true })).toBe(
+      WEAPON_SOUND.BURST_GEGGA,
+    );
     expect(land(AmmoId.GEGGA, HitKind.GROUND, { weapon: WeaponId.PICKADOLL, bounced: true })).toBeNull();
   });
 });
 
-describe('the takes', () => {
-  it('land paint as a wet slap in every take but the first', () => {
-    for (const take of GUN_TAKES)
-      expect(landSound(WeaponId.PICKADOLL, AmmoId.GEGGA, HitKind.GROUND, false, false, take.id)).toBe(
-        take.id === GunTake.CORK ? WEAPON_SOUND.SPLAT_GEGGA : WEAPON_SOUND.SLAP_GEGGA,
-      );
-  });
-
-  it('are named by a link, the first for a name it doesn’t know', () => {
-    expect(gunTakeNamed(GunTake.WHOOF)).toBe(GunTake.WHOOF);
-    expect(gunTakeNamed('nope')).toBe(GunTake.CORK);
-    expect(gunTakeNamed(null)).toBe(GunTake.CORK);
-  });
-});
-
 describe('many landings at once', () => {
-  it('lands a shotgun’s pellets as one spatter and the minigun’s as a stream, in the slap takes', () => {
-    expect(landSound(WeaponId.HAGELBOSSA, AmmoId.GEGGA, HitKind.GROUND, false, false, GunTake.SLANG)).toBe(
-      'slap-spatter',
-    );
-    expect(landSound(WeaponId.MINIGUN, AmmoId.GEGGA, HitKind.GROUND, false, false, GunTake.REAL)).toBe('slap-stream');
-    expect(landSound(WeaponId.PICKADOLL, AmmoId.GEGGA, HitKind.GROUND, false, false, GunTake.REAL)).toBe('slap-gegga');
+  it('lands a shotgun’s pellets as one spatter and the minigun’s as a stream', () => {
+    expect(landSound(WeaponId.HAGELBOSSA, AmmoId.GEGGA, HitKind.GROUND, false, false)).toBe('slap-spatter');
+    expect(landSound(WeaponId.MINIGUN, AmmoId.GEGGA, HitKind.GROUND, false, false)).toBe('slap-stream');
+    expect(landSound(WeaponId.PICKADOLL, AmmoId.GEGGA, HitKind.GROUND, false, false)).toBe('slap-gegga');
   });
 
   it('carries a heavy gun’s shot further than a pea’s', () => {
