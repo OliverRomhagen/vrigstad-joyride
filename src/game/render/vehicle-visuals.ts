@@ -5,7 +5,7 @@ import type { LampState } from '#game/car-lamps';
 import { NO_FLAT } from '#game/cars';
 import { type CarParts, noParts, type PartSlot } from '#game/sim/car-part-types';
 import { DECALS, type Decal, isMetallicPaint } from '#game/sim/paint-jobs';
-import { PART_DRAWERS } from './car-parts';
+import { PART_DRAWERS, type PartDrawer, type PartFrame, type PartTarget } from './car-parts';
 import { decalMeshes, disposeDecal, glassByRays, type Panel, type SideSpan, sideSpanByRays } from './paint-decals';
 import { METALLIC_FINISH, setFlakes } from './paint-flakes';
 import type { Pose } from './smoothing';
@@ -23,7 +23,17 @@ import {
   WHEEL_NODES,
 } from './vehicle-registry';
 
-type Car = { mesh: THREE.Object3D; x: number; z: number; h: number; saleKr?: number; flat?: number; parts?: CarParts }; // flat: the burst tyre, as on the sim's Car
+type Car = {
+  mesh: THREE.Object3D;
+  x: number;
+  z: number;
+  h: number;
+  saleKr?: number;
+  flat?: number;
+  parts?: CarParts;
+  v?: number;
+  yr?: number;
+}; // v, yr: speed and yaw rate; flat: the burst tyre, as on the sim's Car
 type Definition = NonNullable<ReturnType<typeof vehicleDefinition>>;
 // y: the pivot's height with the tyre whole; steered: inside the model's steering node, which turns it
 type Wheel = { pivot: THREE.Group; spin: THREE.Group; front: boolean; radius: number; y: number; steered: boolean };
@@ -88,6 +98,9 @@ type View = {
   decal: Decal | null; // Plåt-Pelle's decal, and its meshes on the loaded model's body
   decals: THREE.Mesh[];
   parts: CarParts; // the car's parts, as last handed over; drawn on the model once it has loaded
+  moving: { drawer: PartDrawer; id: string }[]; // the worn parts that animate (a drawer's tick), set when they are fitted
+  target?: PartTarget; // the model and materials the drawers work on, made once with the model
+  lastSpeed: number; // the car's speed at the last frame (m/s), for the acceleration the moving parts read
   steering?: Steering;
   steer: number; // rad the front wheels are turned, as last synced
 };
@@ -169,7 +182,9 @@ export class VehicleVisuals {
     private readonly coarse: boolean,
     private readonly onBody?: (car: Car, body: THREE.Object3D) => (() => void) | undefined,
     private readonly lampsOf?: (car: Car) => LampState,
+    private readonly calmMotion?: () => boolean, // reduced motion: the moving parts (blinking, swinging) hold still
   ) {}
+  private readonly partFrame: PartFrame = { timeS: 0, dt: 0, calm: false, longAcc: 0, latAcc: 0 };
   /** A model's loaded scene, fetched and parsed once and shared: clone it, or read it without changing it. */
   template(definition: { id: string; url: string }) {
     let task = this.templates.get(definition.id);
@@ -334,8 +349,14 @@ export class VehicleVisuals {
   private fit(view: View) {
     if (!view.root) return;
     const target = { root: view.root, materials: view.materials };
-    for (const slot of Object.keys(PART_DRAWERS) as PartSlot[])
-      PART_DRAWERS[slot].apply(target, view.parts[slot] ?? null);
+    view.target = target;
+    view.moving = [];
+    for (const slot of Object.keys(PART_DRAWERS) as PartSlot[]) {
+      const drawer = PART_DRAWERS[slot],
+        id = view.parts[slot];
+      drawer.apply(target, id ?? null);
+      if (id && drawer.tick) view.moving.push({ drawer, id });
+    }
   }
   // the decal projected onto the model's painted panels, measured in the car's frame and hung on the sprung body, so it rolls with it
   private dress(view: View) {
@@ -393,6 +414,8 @@ export class VehicleVisuals {
       decal: null,
       decals: [],
       parts: car.parts ?? noParts(), // a car that comes with parts has them drawn once its model loads
+      moving: [],
+      lastSpeed: car.v ?? 0,
       selected: false,
       removed: false,
       x: car.x,
@@ -463,7 +486,21 @@ export class VehicleVisuals {
       for (const beacon of view.beacons)
         beacon.emissiveIntensity = view.selected && Math.floor(this.time / 0.22) % 2 ? 1.8 : 0;
       if (this.lampsOf && view.lamps.length && view.root?.visible) this.light(view, this.lampsOf(view.car));
+      if (view.moving.length) this.moveParts(view, dt);
     }
+  }
+  // the worn parts that animate, from the car's own speed and yaw: a standing car or a hidden model costs the loop one check
+  private moveParts(view: View, dt: number) {
+    const car = view.car,
+      frame = this.partFrame;
+    frame.timeS = this.time;
+    frame.dt = dt;
+    frame.calm = this.calmMotion?.() ?? false;
+    frame.longAcc = dt > 0 ? ((car.v ?? 0) - view.lastSpeed) / dt : 0;
+    frame.latAcc = (car.v ?? 0) * (car.yr ?? 0);
+    view.lastSpeed = car.v ?? 0;
+    if (!view.root?.visible || !view.target) return;
+    for (const m of view.moving) m.drawer.tick?.(view.target, m.id, frame);
   }
   /** Whether the car's detailed model has loaded (false while loading, if it failed, or for a car without one). */
   loaded(car: Car) {
