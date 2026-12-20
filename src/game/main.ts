@@ -744,7 +744,7 @@ const yardDogMesh = new YardDogMesh({ scene, groundAt, geoCache, boxGeo, paintMa
 // the getters are read when the moose use them, so they can name things declared further down
 const moose = new MooseHerd({ inWater, nearestRoad: (x, z, out) => roads.nearestRoad(x, z, out), collide, bounds: BOUNDS, coarse, cars,
   get player() { return player; }, get inCar() { return game.inCar; }, get pcar() { return game.pcar; },
-  hit: (_m, car) => { const c = car as Car; crashes.crash(c, null, Math.abs(c.v)); c.v *= MOOSE_HIT_KEEP; } });   // a moose hit is a crash like any other, then a hard slowdown
+  hit: (m, car) => { const c = car as Car, impact = Math.abs(c.v), cracks = crackLevel(c.dmg); crashes.crash(c, null, impact); impactSound.crash(c, null, impact, m, crackLevel(c.dmg) > cracks); c.v *= MOOSE_HIT_KEEP; } });   // a moose hit is a crash like any other, heard where it stood, then a hard slowdown
 const mooseMesh = new MooseMesh({ scene, groundAt, geoCache, boxGeo, paintMat, blob, herd: moose });
 // ---------- garage (#3): the lift's jobs on one screen, the car on a turntable in its own showroom (src/game/garage.ts, garage-hud.ts, render/showroom.ts) ----------
 const garage = new Garage({ skroten, game, wallet, carName });
