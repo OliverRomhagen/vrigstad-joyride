@@ -100,3 +100,18 @@ describe('part effects', () => {
     expect(damageShare(car.mods, car.parts)).toBe(damageShare(stock.mods));
   });
 });
+
+describe('the showcar extras (#465)', () => {
+  it('colours the tyre smoke by option, one colour per option', async () => {
+    const { SMOKE, SMOKE_COLOURS } = await import('#game/sim/parts/smoke');
+    expect(SMOKE.options.map(o => o.id).sort()).toEqual(Object.keys(SMOKE_COLOURS).sort());
+    expect(new Set(Object.values(SMOKE_COLOURS)).size).toBe(SMOKE.options.length);
+  });
+
+  it('fits the smoke and the engine light on the civilian cars only, in the special tab', () => {
+    for (const slot of [PART_SLOTS.SMOKE, PART_SLOTS.UNDERHOOD]) {
+      expect(TYPES.filter(t => partsFor(t).some(s => s.slot === slot))).toEqual(['volvo', 'saab', 'epa']);
+      expect(shelfFor(slot)?.tab).toBe(PART_TABS.SPECIAL);
+    }
+  });
+});

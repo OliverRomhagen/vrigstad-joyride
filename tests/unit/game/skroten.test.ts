@@ -634,7 +634,8 @@ describe('Skroten fits parts on the lift', () => {
     const t = onLift({ kr: 1000, car: { parts: { rims: 'gold' } } }),
       o = t.s.liftOffer(t.car);
     if (typeof o === 'string') throw new Error(o);
-    expect(o.parts).toEqual([
+    expect(o.parts.map(p => p.slot)).toEqual(['rims', 'smoke', 'underhood']);
+    expect(o.parts.filter(p => p.slot === 'rims')).toEqual([
       {
         slot: 'rims',
         fitted: 'gold',

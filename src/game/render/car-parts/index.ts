@@ -3,6 +3,8 @@
 import type * as THREE from 'three';
 import { PART_SLOTS, type PartSlot } from '#game/sim/car-part-types';
 import { RIMS_DRAWER } from './rims';
+import { SMOKE_DRAWER } from './smoke';
+import { UNDERHOOD_DRAWER } from './underhood';
 
 /** What a drawer works on: the model, and the car's own materials, which the car frees when it goes (clone before changing a shared one). */
 export interface PartTarget {
@@ -14,4 +16,8 @@ export interface PartDrawer {
   apply(target: PartTarget, id: string | null): void;
 }
 
-export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = { [PART_SLOTS.RIMS]: RIMS_DRAWER };
+export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = {
+  [PART_SLOTS.RIMS]: RIMS_DRAWER,
+  [PART_SLOTS.SMOKE]: SMOKE_DRAWER,
+  [PART_SLOTS.UNDERHOOD]: UNDERHOOD_DRAWER,
+};
