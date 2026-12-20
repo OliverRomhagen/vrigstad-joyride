@@ -1,5 +1,6 @@
 // The shapes of the car parts catalogue (#454), apart from the catalogue itself (car-parts.ts) so that each part's file (sim/parts/)
 // can import them while the catalogue imports the parts. Plain data; no three.js, no DOM.
+import type { ShowroomView } from './showroom-views';
 import type { CarType } from './vehicle-spec';
 
 /** The places on a car that take a part. Extended by each part's PR. */
@@ -13,17 +14,6 @@ export const noParts = (): CarParts => ({});
 /** The garage's tabs that parts sit in. 'work' and 'paint' are the old ones; the garage shows a tab only when a part on it fits the car. */
 export const PART_TABS = { WORK: 'work', PAINT: 'paint', BODY: 'body', SPECIAL: 'special' } as const;
 export type PartTab = (typeof PART_TABS)[keyof typeof PART_TABS];
-
-/** A named view of the car in the showroom, for the camera to take when the shelf is open (data only until the camera uses it). */
-export const SHOWROOM_VIEWS = {
-  SIDE: 'side',
-  WHEEL: 'wheel',
-  FRONT: 'front',
-  REAR: 'rear',
-  ROOF: 'roof',
-  LOW: 'low',
-} as const;
-export type ShowroomView = (typeof SHOWROOM_VIEWS)[keyof typeof SHOWROOM_VIEWS];
 
 /** What an option does to the car's numbers: a multiplier on one of them (1 = no change). */
 export const PART_EFFECTS = { TOP_SPEED: 'top-speed', ACCEL: 'accel', GRIP: 'grip', DAMAGE: 'damage' } as const;
@@ -45,7 +35,7 @@ export interface PartShelf {
   slot: PartSlot;
   label: string; // the shelf's name in the garage
   tab: PartTab;
-  view: ShowroomView;
+  view: ShowroomView; // what the garage turns the car to while the shelf is open (#1786)
   pelle: string; // what he says over the shelf
   stock: { name: string; help: string };
   options: readonly PartOption[];

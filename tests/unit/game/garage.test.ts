@@ -380,6 +380,9 @@ describe('the garage turning the car to the shelf', () => {
     t.garage.glide(1 / 60);
     expect(t.garage.turn).toBeCloseTo(turnFor(SHELF_VIEWS.springs));
     expect(t.garage.turnGoal).toBeNull();
+  });
+});
+
 describe('parts in the garage', () => {
   const rimKr = (id: string) => shelfFor(PART_SLOTS.RIMS)!.options.find(o => o.id === id)!.kr;
   const openRims = (t: ReturnType<typeof onLift>) => {

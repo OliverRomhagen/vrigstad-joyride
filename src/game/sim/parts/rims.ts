@@ -1,7 +1,8 @@
 // Rims (#454): Plåt-Pelle's wheels. Every civilian type whose model has rim parts to recolour: the Volvo, the Saab and the EPA-traktor
 // (their models have `trim_rim_*` meshes). Not the police car (he turns it away), the John Deere (its wheels are one mesh, no rim to
 // restyle) or the crosser (rim and tyre are one wheel mesh).
-import { PART_SLOTS, PART_TABS, type PartShelf, SHOWROOM_VIEWS } from '../car-part-types';
+import { PART_SLOTS, PART_TABS, type PartShelf } from '../car-part-types';
+import { SHOWROOM_VIEWS } from '../showroom-views';
 
 const RIM_TYPES = ['volvo', 'saab', 'epa'];
 

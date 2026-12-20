@@ -68,6 +68,7 @@ export const SHELF_VIEWS: Readonly<Record<GarageShelf, ShowroomView>> = {
   [GARAGE_SHELVES.PAINT]: SHOWROOM_VIEWS.SIDE,
   [GARAGE_SHELVES.SPECIAL]: SHOWROOM_VIEWS.SIDE,
   [GARAGE_SHELVES.DECAL]: SHOWROOM_VIEWS.SIDE,
+  ...(Object.fromEntries(PART_SHELVES.map(s => [s.slot, s.view])) as Record<PartSlot, ShowroomView>),
 };
 const TURN_EASE_PER_S = 6; // how fast the turntable closes on the shelf's view: about 0.4 s to cover most of the way
 const TURN_DONE_RAD = 0.002; // closer than this to the goal, it's there

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { PART_EFFECTS, PART_SLOTS, PART_TABS, type PartShelf, SHOWROOM_VIEWS } from '#game/sim/car-part-types';
+import { PART_EFFECTS, PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
 import { effectOf, isPartSlot, optionOf, PART_SHELVES, partOf, partsFor, shelfFor } from '#game/sim/car-parts';
+import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 import { accelOf, damageShare, gripShare, noMods, topSpeedOf } from '#game/sim/upgrades';
 import { specFor, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 
