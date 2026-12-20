@@ -23,6 +23,7 @@ import {
   spineAhead,
   spineHalf,
 } from './sim/car-body';
+import { type CarParts, noParts } from './sim/car-part-types';
 import { approach, limitYawRate, rearPivotShift, yawRate } from './sim/handling';
 import type { Decal } from './sim/paint-jobs';
 import { accelOf, type CarMods, gripShare, noMods, steerResponseOf, topSpeedOf } from './sim/upgrades';
@@ -193,6 +194,7 @@ export interface Car extends Point {
   color: string; // the paint (sRGB): one of T.cols, or one of Plåt-Pelle's special paints (sim/paint-jobs.ts)
   decal: Decal | null; // his flames, stripes or rally number; only his workshop paints them
   mods: CarMods; // Plåt-Pelle's upgrades (sim/upgrades.ts)
+  parts: CarParts; // his parts: rims and the like (sim/car-parts.ts); replaced by a new object when one changes
   limiterOff: boolean; // a tuned EPA-traktor's switch under the wheel is on: it drives as fast as a car
   brk: boolean; // the brake lights (#304): the pedal, or traffic slowing harder than BRAKE_LIGHT_DECEL_MS2; written here, read only by car-lamps.ts
 }
@@ -248,6 +250,7 @@ export function newCar(
     color,
     decal: null,
     mods: noMods(),
+    parts: noParts(),
     limiterOff: false,
     brk: false,
   };
@@ -753,7 +756,7 @@ export class Fleet {
       c.spin *= Math.exp(-DRIVING.SPIN_DECAY * dt);
     } else c.spin = 0;
     c.h = wrap(c.h + (c.yr * c.spin > 0 ? (Math.abs(c.yr) > Math.abs(c.spin) ? c.yr : c.spin) : c.yr + c.spin) * dt); // steering into the slide doesn't stack on the carried yaw; counter-steer cancels it
-    const full = DRIVING.GRIP * gripShare(c.mods) * (dirt ? DRIVING.DIRT_GRIP : 1), // sport springs grip harder
+    const full = DRIVING.GRIP * gripShare(c.mods, c.parts) * (dirt ? DRIVING.DIRT_GRIP : 1), // sport springs grip harder
       grip = c.drift
         ? DRIVING.DRIFT_GRIP
         : c.loose > 0

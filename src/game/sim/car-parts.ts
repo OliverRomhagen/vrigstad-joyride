@@ -1,0 +1,36 @@
+// Plåt-Pelle's car parts (#454): what a car can be fitted with besides his upgrades and paints (rims first). Plain data and pure rules
+// (no three.js, no DOM). A car carries the parts it wears in `parts`: slot -> option id, a missing slot is the stock part.
+//
+// A new part is one file in sim/parts/ (its shelf: the options, their prices and what he says), one line in PART_SHELVES below and its
+// slot in PART_SLOTS, plus one drawer in render/car-parts/ (PART_DRAWERS is a Record over the slots, so the typecheck asks for it).
+// The garage, the lift's jobs and the test hook read the catalogue and need no change.
+import type { CarParts, PartEffect, PartOption, PartShelf, PartSlot } from './car-part-types';
+import { RIMS } from './parts/rims';
+import type { CarType } from './vehicle-spec';
+
+/** Every shelf, in the order the garage lists them. */
+export const PART_SHELVES: readonly PartShelf[] = [RIMS];
+
+export const shelfFor = (slot: string): PartShelf | undefined => PART_SHELVES.find(s => s.slot === slot);
+export const isPartSlot = (name: string): name is PartSlot => PART_SHELVES.some(s => s.slot === name);
+/** The shelves that fit a car type. */
+export const partsFor = (type: CarType): readonly PartShelf[] => PART_SHELVES.filter(s => s.fits(type));
+export const optionOf = (shelf: PartShelf, id: string | undefined): PartOption | undefined =>
+  id === undefined ? undefined : shelf.options.find(o => o.id === id);
+/** The option a car wears in a slot, or undefined for the stock part. */
+export const partOf = (c: { parts: CarParts }, slot: PartSlot): PartOption | undefined => {
+  const shelf = shelfFor(slot);
+  return shelf && optionOf(shelf, c.parts[slot]);
+};
+
+/** The product of an effect over the parts worn; `shelves` is there for a test's own. */
+export function effectOf(
+  parts: CarParts | undefined,
+  effect: PartEffect,
+  shelves: readonly PartShelf[] = PART_SHELVES,
+) {
+  let k = 1;
+  if (!parts) return k;
+  for (const shelf of shelves) k *= optionOf(shelf, parts[shelf.slot])?.effects?.[effect] ?? 1;
+  return k;
+}
