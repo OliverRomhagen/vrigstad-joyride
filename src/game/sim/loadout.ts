@@ -2,6 +2,7 @@
 // Holding Q or the weapon button opens the wheel; the page module (../pickadoll.ts) draws it (../ui/WeaponWheel.svelte) and
 // carries out a pick through the `slot` command. Plain data: which slot is pointed at, which is held, which you own.
 import { AmmoId } from './ammo';
+import { type ItemDef, ItemKind } from './inventory';
 import { WeaponId } from './shots';
 
 /** What is in your hand: a weapon and the ammo it fires, or Hands (weapon and ammo null). */
@@ -40,18 +41,11 @@ export function ownedSlots(slots: readonly Loadout[], owns: (weapon: WeaponId) =
 }
 
 /**
- * The weapons you own at the start: none, but a character's own weapon, which is theirs from the start (Kaparen's
- * Tysta Tora). Every other one is given, so far only by the dev console's `weapon <id>` (giveWeapon).
+ * A weapon as an item in the inventory (#713), which says what you own: owned once, under the weapon's id, and never in
+ * the hands slot, as the weapon controls hold a weapon instead. The dev console's `give <weapon>` gives one.
  */
-export function startingWeapons(own: readonly WeaponId[] = []): Set<WeaponId> {
-  return new Set(own);
-}
-
-/** Gives you a weapon: false when you owned it already. */
-export function giveWeapon(owned: Set<WeaponId>, weapon: WeaponId): boolean {
-  if (owned.has(weapon)) return false;
-  owned.add(weapon);
-  return true;
+export function weaponItem(weapon: { id: WeaponId; name: string }): ItemDef {
+  return { id: weapon.id, name: weapon.name, kind: ItemKind.TOOL, holdable: false };
 }
 
 /** The slot that holds what is in your hand, or -1 when none does (Q and G can make a loadout no slot has). */

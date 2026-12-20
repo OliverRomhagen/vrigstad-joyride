@@ -656,17 +656,18 @@ test.describe('game (index.html)', () => {
   }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
-    // you own no weapon at the start: the dev console gives every one there is, the pickadoll last, then puts it away
+    // you own no weapon at the start: the dev console's give hands out every one there is, then the pickadoll is taken out and put away
     const weapons =
       'artpuffra,kpisten,hagelbossa,minigun,guldartpuffra,knallen,luftgevar,algstudsare,granat,fotanglar,pickadoll'.split(
         ',',
       );
-    const give = weapons.map(w => 'weapon ' + w).join(';');
-    await page.goto(`/play/?dev&cmd=${encodeURIComponent(give + ';holster')}`);
+    const give = weapons.map(w => 'give ' + w).join(';');
+    await page.goto(`/play/?dev&cmd=${encodeURIComponent(give + ';weapon pickadoll;holster')}`);
     await page.locator('#go').click();
     await expect
       .poll(async () => (await state(page)).pickadoll)
-      .toMatchObject({ weapon: 'hands', ammo: 'gegga', holstered: true, owned: weapons });
+      .toMatchObject({ weapon: 'hands', ammo: 'gegga', holstered: true });
+    expect((await state(page)).pickadoll.owned.toSorted()).toEqual(weapons.toSorted()); // in the inventory now; sorted, as owned lists them in Q's order, not the order given
     await frames(page, 3); // the lab waits a frame after Start, and a pull before it is ready is dropped
     // on Hands the trigger does nothing; H takes out the weapon held last, the pickadoll
     await page.keyboard.press('KeyX');
@@ -742,7 +743,7 @@ test.describe('game (index.html)', () => {
   test('a weapon sends shots through Rapier, and they land', async ({ page }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    await page.goto(`/play/?dev&cmd=${encodeURIComponent('weapon pickadoll;holster')}`); // given, then put away
+    await page.goto(`/play/?dev&cmd=${encodeURIComponent('give pickadoll;weapon pickadoll;holster')}`); // given, taken out, then put away
     await page.locator('#go').click();
     // Rapier loads after the page, and a failure only warns: wait until the shots ask it
     await expect

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { AmmoId, accepts } from '#game/sim/ammo';
+import { countOf, give, hold, Items, newInventory } from '#game/sim/inventory';
 import {
   changeTo,
   DEFAULT_SLOTS,
   FAN_ITEM_TURN,
   FAN_MARGIN_TURN,
-  giveWeapon,
   heldSlot,
   type Loadout,
   type LoadoutHistory,
@@ -14,7 +14,7 @@ import {
   pointedFan,
   pointedSlot,
   sameLoadout,
-  startingWeapons,
+  weaponItem,
   withAmmo,
 } from '#game/sim/loadout';
 import { WEAPONS, WeaponId } from '#game/sim/shots';
@@ -56,18 +56,24 @@ describe('the slots you own', () => {
     expect(ownedSlots(DEFAULT_SLOTS, () => false)).toEqual([HANDS]);
   });
 
-  it('are only Hands at the start, and a weapon given adds its slots', () => {
-    const owned = startingWeapons();
-    expect(owned.size).toBe(0);
-    expect(ownedSlots(DEFAULT_SLOTS, w => owned.has(w))).toEqual([HANDS]);
-    expect(giveWeapon(owned, WeaponId.PICKADOLL)).toBe(true);
-    expect(ownedSlots(DEFAULT_SLOTS, w => owned.has(w))).toEqual([HANDS, pick(AmmoId.GEGGA), pick(AmmoId.DANS)]);
-    expect(giveWeapon(owned, WeaponId.PICKADOLL)).toBe(false); // owned already: nothing changes
-    expect(owned.size).toBe(1);
+  it('are only Hands with an empty inventory, and a weapon given there adds its slots', () => {
+    const items = new Items();
+    for (const w of WEAPONS) items.register(weaponItem(w));
+    const inv = newInventory(),
+      owns = (w: WeaponId) => countOf(inv, w) > 0;
+    expect(ownedSlots(DEFAULT_SLOTS, owns)).toEqual([HANDS]);
+    expect(give(items, inv, WeaponId.PICKADOLL)).toBe(1);
+    expect(ownedSlots(DEFAULT_SLOTS, owns)).toEqual([HANDS, pick(AmmoId.GEGGA), pick(AmmoId.DANS)]);
+    expect(give(items, inv, WeaponId.PICKADOLL)).toBe(0); // a weapon is owned once: nothing changes
   });
 
-  it("start with a character's own weapon", () => {
-    expect([...startingWeapons([WeaponId.TYSTA_TORA])]).toEqual([WeaponId.TYSTA_TORA]);
+  it('are items owned once that never go in the hands slot, as the weapon controls hold them', () => {
+    const items = new Items();
+    items.register(weaponItem(WEAPONS[0]));
+    const inv = newInventory();
+    give(items, inv, WEAPONS[0].id);
+    expect(hold(items, inv, WEAPONS[0].id)).toBe('not-holdable');
+    expect(inv.held).toBeNull();
   });
 });
 
