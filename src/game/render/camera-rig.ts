@@ -62,6 +62,7 @@ export interface CameraRigDeps {
   calmMotion: { readonly matches: boolean }; // prefers-reduced-motion
   readonly sunIntensity: number; // the sun's intensity for the time of day under a clear sky (Daylight.sunIntensity)
   readonly showroom?: boolean; // the garage is open (#3); the camera stands still off the car, in the showroom's layer
+  readonly showroomPitch?: number | null; // the pitch the open shelf's view wants (rad), null once a drag took the camera
   readonly showroomCar?: Readonly<{ height: number; length: number }>; // the car on the turntable (m), 0 until measured (render/showroom.ts)
   readonly posing?: boolean; // the character builder is open (#18): on foot, the camera comes in close to look at you
 }
@@ -76,6 +77,7 @@ const SHOWROOM_DIST_M = 7, // off a Volvo 240, 4.82 m long: the car the framing 
   SHOWROOM_FIT_MAX = 1.6,
   SHOWROOM_PITCH = 0.26; // rad; dragging up and down tilts it a little from here (main.ts)
 /** Where the garage's camera stands off the car on the lift (rad, added to Car.h); render/showroom.ts sets its props across the car from it. */
+const SHOWROOM_PITCH_EASE_PER_S = 6; // how fast the camera tilts to a shelf's view
 export const SHOWROOM_SIDE = -Math.PI / 2 - 0.6; // off the car's right front, as it stood when the garage opened: its paint, rims and nose
 // the character builder's camera: dragging circles you and the wheel zooms, as on foot, but from closer in; zoomed all the
 // way in (ZOOM_MIN) it stands 1.8 m off and aims at your face, and from 4.5 m out at your middle, so all of you is in view
@@ -168,6 +170,11 @@ export class CameraRig {
         view.camPitch = SHOWROOM_PITCH;
         view.lookOff = 0;
         camera.layers.set(SHOWROOM_LAYER);
+      }
+      const pitchGoal = this.g.showroomPitch;
+      if (pitchGoal != null) {
+        if (this.g.calmMotion.matches) view.camPitch = pitchGoal;
+        else view.camPitch += (pitchGoal - view.camPitch) * (1 - Math.exp(-dt * SHOWROOM_PITCH_EASE_PER_S));
       }
       const side = game.pcar.h + SHOWROOM_SIDE;
       if (this.g.calmMotion.matches)
