@@ -51,7 +51,7 @@ export const HOP_PEAK_M = 0.28;
 export const HOP_PITCH_RAD = 0.05;
 const OMEGA = 2 * Math.PI * HOP_BOUNCE_HZ,
   FIRST_PEAK_S = Math.atan(OMEGA / HOP_DECAY_PER_S) / OMEGA; // where the decay's slope meets the sine's: a little before the sine's own top
-const HOP_SHAPE_PEAK = Math.exp(-HOP_DECAY_PER_S * FIRST_PEAK_S);
+const HOP_SHAPE_PEAK = Math.sin(OMEGA * FIRST_PEAK_S) * Math.exp(-HOP_DECAY_PER_S * FIRST_PEAK_S);
 
 /** The hop's shape from 0 to 1 `t` seconds after the press: 0 at the start and at the end, 1 at the first arc's top. */
 export function hopShape(t: number) {
