@@ -458,6 +458,34 @@ describe('drive', () => {
     expect(slipAfterOneStep(true)).toBeGreaterThan(slipAfterOneStep(false));
   });
 
+  it("stops shorter on Plåt-Pelle's brakes, and keeps more grip on studded tyres on the dirt", () => {
+    const stoppingM = (parts: Car['parts']) => {
+      const { cars } = fleet();
+      const c = car('volvo', 0, 800, 0, CarMode.PLAYER);
+      c.parts = parts;
+      c.v = 30;
+      const z0 = c.z;
+      driveFor(cars, c, 5, 0, 0, true);
+      return z0 - c.z;
+    };
+    const stock = stoppingM({}),
+      sport = stoppingM({ brakes: 'sport' }),
+      racing = stoppingM({ brakes: 'racing' });
+    expect(sport).toBeLessThan(stock * 0.85);
+    expect(racing).toBeLessThan(sport * 0.9);
+    const slipOnDirt = (parts: Car['parts']) => {
+      const { cars } = fleet({ r: [MAIN_ROAD] }, undefined, undefined, () => true);
+      const c = car('volvo', 300, 0, 0, CarMode.PLAYER);
+      c.parts = parts;
+      c.v = 10;
+      c.vh = -0.3;
+      cars.drive(c, 0, 0, false, DT, true);
+      return Math.abs(c.slip);
+    };
+    expect(slipOnDirt({ tyres: 'studded' })).toBeLessThan(slipOnDirt({}));
+    expect(slipOnDirt({ tyres: 'sport' })).toBeLessThan(slipOnDirt({}));
+  });
+
   it('only rolls when it is wrecked', () => {
     const { cars } = fleet();
     const c = car('volvo', 0, 800, 0, CarMode.PLAYER);

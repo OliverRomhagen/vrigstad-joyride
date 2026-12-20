@@ -64,3 +64,7 @@ export const gripShare = (mods: CarMods, parts?: CarParts) =>
 /** The share of a crash's damage the car takes, with its body and parts. */
 export const damageShare = (mods: CarMods, parts?: CarParts) =>
   (mods.body ? UPGRADES.BODY_DAMAGE : 1) * effectOf(parts, PART_EFFECTS.DAMAGE);
+/** The share of the car's braking it has, with its parts (DRIVING.BRAKE_MS2 times this). */
+export const brakeShare = (parts?: CarParts) => effectOf(parts, PART_EFFECTS.BRAKE);
+/** The share of its grip the car keeps on the raceway's dirt, with its parts (DRIVING.DIRT_GRIP times this). */
+export const dirtGripShare = (parts?: CarParts) => effectOf(parts, PART_EFFECTS.DIRT_GRIP);

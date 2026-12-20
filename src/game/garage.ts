@@ -12,6 +12,7 @@ import type { Decal } from './sim/paint-jobs';
 import { SHOWROOM_VIEW_TABLE, SHOWROOM_VIEWS, type ShowroomView, turnFor } from './sim/showroom-views';
 import {
   accelOf,
+  brakeShare,
   type CarMods,
   damageShare,
   gripShare,
@@ -78,7 +79,8 @@ const SPIN_RAD_PER_PX = 0.009; // a drag across a 700 px wide middle turns the c
 // where each stat's bar is full: a little over the best a car on the lift gets to
 const BAR_TOP_KMH = 200,
   BAR_ACC = 14,
-  BAR_GRIP = 1.6;
+  BAR_GRIP = 1.6,
+  BAR_BRAKE = 1.6;
 
 /** A choice on the open shelf, as the HUD draws it. */
 export interface GarageChoice {
@@ -404,12 +406,14 @@ export class Garage {
     const [ta, tb] = [kmh(now), kmh(next)],
       [aa, ab] = [accelOf(now), accelOf(next)],
       [ga, gb] = [gripShare(now.mods, now.parts), gripShare(next.mods, next.parts)],
-      [da, db] = [damageShare(now.mods, now.parts), damageShare(next.mods, next.parts)];
+      [da, db] = [damageShare(now.mods, now.parts), damageShare(next.mods, next.parts)],
+      [ba, bb] = [brakeShare(now.parts), brakeShare(next.parts)];
     return [
       row('Toppfart', ta, tb, BAR_TOP_KMH, ta + ' km/h', tb + ' km/h'),
       row('Acceleration', aa, ab, BAR_ACC, aa.toFixed(1) + ' m/s²', ab.toFixed(1) + ' m/s²'),
       row('Grepp', ga, gb, BAR_GRIP, pct(ga), pct(gb)),
       row('Krockskada', da, db, 1, pct(da), pct(db), true),
+      row('Bromsar', ba, bb, BAR_BRAKE, pct(ba), pct(bb)),
     ];
   }
 

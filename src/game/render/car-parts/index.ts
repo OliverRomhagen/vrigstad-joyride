@@ -14,4 +14,13 @@ export interface PartDrawer {
   apply(target: PartTarget, id: string | null): void;
 }
 
-export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = { [PART_SLOTS.RIMS]: RIMS_DRAWER };
+/** For the parts that look like nothing yet (Pelle's performance parts: the drivetrain is under the car, no model has a part to show). */
+const UNDRAWN: PartDrawer = { apply() {} };
+
+export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = {
+  [PART_SLOTS.RIMS]: RIMS_DRAWER,
+  [PART_SLOTS.TURBO]: UNDRAWN,
+  [PART_SLOTS.GEARBOX]: UNDRAWN,
+  [PART_SLOTS.BRAKES]: UNDRAWN,
+  [PART_SLOTS.TYRES]: UNDRAWN,
+};

@@ -1,0 +1,45 @@
+// Tyres (#462): sport tyres grip the road, studded ones the loose ground (the raceway's dirt: the driving model's one other surface).
+// Every vehicle but the police car, the motocross included.
+import { PART_EFFECTS, PART_SLOTS, PART_TABS, type PartShelf } from '../car-part-types';
+import { SHOWROOM_VIEWS } from '../showroom-views';
+import { PERFORMANCE } from './performance';
+
+export const TYRES: PartShelf = {
+  slot: PART_SLOTS.TYRES,
+  label: 'Däck',
+  tab: PART_TABS.WORK,
+  view: SHOWROOM_VIEWS.WHEEL,
+  pelle: '”Däck? Sommar, vinter, dubb. Ja har allt, om du har pengar.”',
+  stock: { name: 'Original', help: 'The tyres it came with' },
+  options: [
+    {
+      id: 'sport',
+      name: 'Sportdäck',
+      help: 'Much more grip on the road',
+      kr: 300,
+      raggar: 1,
+      effects: {
+        get [PART_EFFECTS.GRIP]() {
+          return PERFORMANCE.SPORT_TYRES_GRIP;
+        },
+      },
+    },
+    {
+      id: 'studded',
+      name: 'Dubbdäck',
+      help: 'A bit more grip on the road, all of it on dirt',
+      kr: 400,
+      raggar: 0,
+      effects: {
+        get [PART_EFFECTS.GRIP]() {
+          return PERFORMANCE.STUDDED_GRIP;
+        },
+        get [PART_EFFECTS.DIRT_GRIP]() {
+          return PERFORMANCE.STUDDED_DIRT_GRIP;
+        },
+      },
+    },
+  ],
+  fits: type => type !== 'polis',
+  done: '”Nya gummin! Kör dom varma först.”',
+};

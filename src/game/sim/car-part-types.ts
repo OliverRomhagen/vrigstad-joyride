@@ -4,7 +4,13 @@ import type { ShowroomView } from './showroom-views';
 import type { CarType } from './vehicle-spec';
 
 /** The places on a car that take a part. Extended by each part's PR. */
-export const PART_SLOTS = { RIMS: 'rims' } as const;
+export const PART_SLOTS = {
+  RIMS: 'rims',
+  TURBO: 'turbo',
+  GEARBOX: 'gearbox',
+  BRAKES: 'brakes',
+  TYRES: 'tyres',
+} as const;
 export type PartSlot = (typeof PART_SLOTS)[keyof typeof PART_SLOTS];
 
 /** What a car wears: slot to option id. A slot that is missing wears the stock part. A new object whenever it changes, so the renderer can compare by reference. */
@@ -16,7 +22,14 @@ export const PART_TABS = { WORK: 'work', PAINT: 'paint', BODY: 'body', SPECIAL: 
 export type PartTab = (typeof PART_TABS)[keyof typeof PART_TABS];
 
 /** What an option does to the car's numbers: a multiplier on one of them (1 = no change). */
-export const PART_EFFECTS = { TOP_SPEED: 'top-speed', ACCEL: 'accel', GRIP: 'grip', DAMAGE: 'damage' } as const;
+export const PART_EFFECTS = {
+  TOP_SPEED: 'top-speed',
+  ACCEL: 'accel',
+  GRIP: 'grip',
+  DAMAGE: 'damage',
+  BRAKE: 'brake', // the braking deceleration
+  DIRT_GRIP: 'dirt-grip', // the share of its grip a car keeps on the raceway's dirt
+} as const;
 export type PartEffect = (typeof PART_EFFECTS)[keyof typeof PART_EFFECTS];
 
 /** One thing he sells on a shelf. */
