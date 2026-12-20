@@ -34,6 +34,22 @@ export interface Moose extends Point {
   hitCool: number;
   /** per-moose scale, rolled on spawn */
   size: number;
+  /** where it is bolting to after a car shoved it where it can't stand; unset otherwise */
+  escape?: MooseEscape;
+}
+
+/** A shoved moose's way out: the spot it heads for, and how it is getting on. */
+export interface MooseEscape extends Point {
+  /** a spot is chosen: x and z hold it */
+  set: boolean;
+  /** the probe directions it found blocked, one bit each, so it looks the other ways */
+  blocked: number;
+  /** the probe direction of the spot it heads for */
+  dir: number;
+  /** distance to the spot at the last step (m), to see that it gets nearer */
+  left: number;
+  /** s until it looks again, with no spot in reach */
+  wait: number;
 }
 
 /** What the herd reads from the rest of the game. The getters are read when used, so main.ts can declare those later. */
@@ -78,6 +94,11 @@ const BOUNDS_MARGIN_M = 10; // spawns stay at least this far inside the world's 
 const TURN_RAD_S = 4; // how fast a moose turns (rad/s)
 const SLIDE_TURNS = [0, 0.6, -0.6, 1.2, -1.2] as const; // with something in the way, try the step turned this far (rad)
 const PHASE_RAD_PER_M = 1.6; // leg cycle per metre walked (rad)
+const ESCAPE_PROBES = 12,
+  ESCAPE_STEP_M = 1,
+  ESCAPE_REACH_M = 16; // a moose a car shoved where it can't stand looks this many ways, this far apart and out to this far (m), past the far side of a road or the end of a short bridge
+const ESCAPE_WAIT_S = 0.5; // with no spot in reach, it looks again after this long (s)
+const ESCAPE_GAIN = 0.25; // a step that brings it less than this share of a step nearer is blocked: it looks another way
 const MOOSE_SIZE_MIN = 0.9,
   MOOSE_SIZE_SPREAD = 0.25; // each moose is 0.9–1.15 times its parts' size, rolled on spawn
 
@@ -115,7 +136,12 @@ export class MooseHerd {
   private updateMoose(m: Moose, dt: number) {
     m.hitCool = Math.max(0, m.hitCool - dt);
     m.t -= dt;
-    if (m.state === MooseState.GRAZE) {
+    // only a car's shove puts a moose where it can't stand (walk never steps there): every step from the road or the
+    // water would fail canStand too, so it bolts out to the nearest spot it can stand on first, grazing or not, before
+    // the traffic hits it again
+    if (!this.canStand(m.x, m.z)) this.escape(m, FLEE_MS, dt);
+    else if (m.escape) m.escape = undefined;
+    else if (m.state === MooseState.GRAZE) {
       m.speed = 0;
       if (m.t <= 0) {
         m.state = MooseState.WALK;
@@ -179,6 +205,68 @@ export class MooseHerd {
       m.phase += moved * PHASE_RAD_PER_M;
     } else if (!moved) m.want = wrap(m.want + (this.rnd() < 0.5 ? 1 : -1) * Math.PI * 0.5); // blocked: turn away
     m.speed = moved / dt;
+  }
+
+  // a step at `speed` straight towards the nearest spot it can stand on, through the water or across the carriageway it
+  // was shoved onto; solids still push it out. A step that gets it no nearer (a railing, a parked car in the way) rules
+  // that way out and sends it to the nearest spot another way; with none in reach it stays put and, a moment later,
+  // looks every way again, until it despawns
+  private escape(m: Moose, speed: number, dt: number) {
+    m.escape ??= { x: 0, z: 0, set: false, blocked: 0, dir: 0, left: Infinity, wait: 0 };
+    const e = m.escape,
+      step = speed * dt;
+    m.speed = 0;
+    if (!e.set) {
+      e.wait -= dt;
+      if (e.wait > 0) return;
+      e.dir = this.nearestStand(m.x, m.z, e.blocked, e);
+      if (e.dir < 0) {
+        e.blocked = 0;
+        e.wait = ESCAPE_WAIT_S;
+        return;
+      }
+      e.set = true;
+      e.left = Infinity;
+    }
+    const ox = m.x,
+      oz = m.z,
+      dx = e.x - ox,
+      dz = e.z - oz,
+      d = Math.hypot(dx, dz);
+    if (d > e.left - step * ESCAPE_GAIN) {
+      e.set = false; // blocked since the last step: another way
+      e.blocked |= 1 << e.dir;
+      return;
+    }
+    e.left = d;
+    const s = Math.min(step, d);
+    m.want = Math.atan2(dx, -dz);
+    m.h = wrap(m.h + wrap(m.want - m.h) * Math.min(1, dt * TURN_RAD_S));
+    _probe.x = ox + (dx / d) * s;
+    _probe.z = oz + (dz / d) * s;
+    this.g.collide(_probe, MOOSE_R_M);
+    m.x = _probe.x;
+    m.z = _probe.z;
+    const moved = Math.hypot(m.x - ox, m.z - oz);
+    m.phase += moved * PHASE_RAD_PER_M;
+    m.speed = moved / dt;
+  }
+
+  // the nearest spot within ESCAPE_REACH_M of (x, z) where a moose may stand, in a probe direction not set in `blocked`,
+  // into out; returns that direction, or -1 when there is none
+  private nearestStand(x: number, z: number, blocked: number, out: Point) {
+    for (let d = ESCAPE_STEP_M; d <= ESCAPE_REACH_M; d += ESCAPE_STEP_M)
+      for (let i = 0; i < ESCAPE_PROBES; i++) {
+        if (blocked & (1 << i)) continue;
+        const a = (i / ESCAPE_PROBES) * Math.PI * 2,
+          px = x + Math.sin(a) * d,
+          pz = z - Math.cos(a) * d;
+        if (!this.canStand(px, pz)) continue;
+        out.x = px;
+        out.z = pz;
+        return i;
+      }
+    return -1;
   }
 
   // dry, inside the bounds, clear of solids and off the carriageway: where a moose may stand

@@ -304,6 +304,75 @@ describe('moose hit and flee', () => {
       expect(w.road(m.x, m.z).d, 'on or too near the carriageway').toBeGreaterThan(ROAD_KEEP_M);
     }
   });
+
+  it('walks off the carriageway or out of the water a car shoved it onto, grazing or fleeing', () => {
+    const w = habitatWorld(),
+      T = { x: 0, z: 0 },
+      onRoad = mooseAt(0, 1), // grazing in the middle of the road
+      inLake = mooseAt(40, LAKE_Z + 2, { state: MooseState.FLEE, t: FLEE_S }); // fleeing, 2 m out in the lake
+    w.herd.moose.push(onRoad, inLake);
+    w.run(T, 3);
+    expect(w.road(onRoad.x, onRoad.z).d).toBeGreaterThan(ROAD_KEEP_M);
+    expect(w.water(inLake.x, inLake.z)).toBe(false);
+    // once out, the road and the lake are kept to as ever
+    w.run(T, 5);
+    for (const m of [onRoad, inLake]) {
+      expect(w.road(m.x, m.z).d).toBeGreaterThan(ROAD_KEEP_M);
+      expect(w.water(m.x, m.z)).toBe(false);
+    }
+  });
+
+  it('a car shoving a moose onto the carriageway leaves it there only until it walks off', () => {
+    const w = habitatWorld(),
+      T = { x: 0, z: 0 },
+      m = mooseAt(0, -6), // roadside, 3 m off the carriageway's edge
+      car = carAt(0, -6.05); // just south of it, so the shove is north, deep onto the road
+    w.herd.moose.push(m);
+    w.drive.cars.push(car);
+    w.herd.update(T, STEP_S);
+    expect(w.hits).toHaveLength(1);
+    expect(w.road(m.x, m.z).d).toBeLessThan(ROAD_KEEP_M - 1); // shoved well onto the road
+    car.x = 500;
+    w.run(T, 3);
+    expect(w.road(m.x, m.z).d).toBeGreaterThan(ROAD_KEEP_M);
+  });
+
+  it('goes the other way off the road when a railing blocks the nearest way', () => {
+    const w = habitatWorld(),
+      T = { x: 0, z: 0 },
+      m = mooseAt(0, -1, { state: MooseState.FLEE, t: FLEE_S }); // the south verge is nearer than the north one
+    // a railing along the south edge of the road, 1 m deep, that pushes back north whatever crosses it
+    w.deps.collide = o => {
+      if (Math.abs(o.x) > 20 || o.z >= -3 || o.z <= -4) return false;
+      o.z = -3;
+      return true;
+    };
+    w.herd.moose.push(m);
+    w.run(T, 5);
+    expect(w.road(m.x, m.z).d).toBeGreaterThan(ROAD_KEEP_M);
+    expect(m.z).toBeGreaterThan(0); // out on the north side
+  });
+
+  it('gets round a car parked between it and the verge', () => {
+    const w = habitatWorld(),
+      T = { x: 0, z: 0 },
+      m = mooseAt(0, -2);
+    w.drive.cars.push(carAt(0, -4.5));
+    w.herd.moose.push(m);
+    w.run(T, 5);
+    expect(w.road(m.x, m.z).d).toBeGreaterThan(ROAD_KEEP_M);
+  });
+
+  it('stays put, unhurt, with nowhere to stand within reach', () => {
+    const w = habitatWorld({ road: () => ({ d: 0, ri: 0 }) }), // carriageway everywhere
+      T = { x: 0, z: 0 },
+      m = mooseAt(3, 4);
+    w.herd.moose.push(m);
+    w.run(T, 2);
+    expect(m.x).toBe(3);
+    expect(m.z).toBe(4);
+    expect(m.speed).toBe(0);
+  });
 });
 
 const _on = { x: 0, z: 0 };
