@@ -4,8 +4,18 @@
 // each wire against the patch's own modules; one built in the studio or read from a link is checked by checkPatch.
 import type { Curve, FilterType, GameInput, KIND, Knob, NoiseColour, Wave } from './kinds';
 
-/** The mix buses a patch can play on. Each goes into the master, with its own volume. */
-export const BUS = { ENGINE: 'engine', EFFECTS: 'effects', VOICE: 'voice', AMBIENCE: 'ambience', UI: 'ui' } as const;
+/**
+ * The mix buses a patch can play on. Each goes into the master, with its own volume. Music is a loudspeaker's: no place
+ * in the village, so neither the car's cabin nor the houses' echo touch it (mixer.svelte.ts)
+ */
+export const BUS = {
+  ENGINE: 'engine',
+  EFFECTS: 'effects',
+  VOICE: 'voice',
+  AMBIENCE: 'ambience',
+  UI: 'ui',
+  MUSIC: 'music',
+} as const;
 export type Bus = (typeof BUS)[keyof typeof BUS];
 
 /**

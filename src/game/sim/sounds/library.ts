@@ -6,6 +6,7 @@ import { forest, lake, wind } from './ambience';
 import { carDoor, engineOff, engineStart } from './car-doors';
 import { type EngineVoice, engine } from './engine';
 import { IMPACT, IMPACTS, type ImpactMember } from './impacts';
+import { accordion, comp, oompah, reed } from './instruments';
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { kioskHatchUp, kioskKnock } from './kiosk-back';
 import { kioskShutterDown, kioskShutterUp } from './kiosk-shutter';
@@ -247,6 +248,48 @@ const press = ({ toneHz, bendHz, bendS, toneReleaseS, tickHz, tickReleaseS, pitc
     mix: { bus: BUS.UI, gainDb: 0, positional: false, maxVoices: 2, cooldownS: 0.03, priority: PRIORITY.AMBIENT },
   });
 
+// A board hit in a round at the shooting range (#545), lit or not: two bell notes a fifth apart, the upper a beat after the
+// lower, rising as a reward does (a fall would sound like a miss). Our own: two sine tones, no tune. Heard over the
+// shot's snap, so it sits on the UI bus, unplaced, and a quick double hit rings twice.
+const rangeHit = definePatch({
+  modules: {
+    ring: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 1568 },
+    'ring-bend': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.03, depth: -180 },
+    'ring-level': { kind: KIND.GAIN, gain: 0 },
+    'ring-amp': { kind: KIND.ENVELOPE, attackS: 0.003, releaseS: 0.3, depth: 0.24 },
+    fifth: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 2349 },
+    'fifth-level': { kind: KIND.GAIN, gain: 0 },
+    'fifth-amp': { kind: KIND.ENVELOPE, delayS: 0.07, attackS: 0.003, releaseS: 0.5, depth: 0.3 },
+  },
+  wires: [
+    { from: 'ring-bend', to: 'ring', knob: KNOB.FREQUENCY_HZ },
+    { from: 'ring', to: 'ring-level' },
+    { from: 'ring-amp', to: 'ring-level', knob: KNOB.GAIN },
+    { from: 'ring-level', to: OUT },
+    { from: 'fifth', to: 'fifth-level' },
+    { from: 'fifth-amp', to: 'fifth-level', knob: KNOB.GAIN },
+    { from: 'fifth-level', to: OUT },
+  ],
+  isLoop: false,
+  variation: [],
+  controls: [
+    {
+      label: 'pitch',
+      help: 'how high the bell rings',
+      targets: [
+        { module: 'ring', knob: KNOB.FREQUENCY_HZ, from: 800, to: 2400 },
+        { module: 'fifth', knob: KNOB.FREQUENCY_HZ, from: 1200, to: 3600 },
+      ],
+    },
+    {
+      label: 'ring',
+      help: 'how long it rings',
+      targets: [{ module: 'fifth-amp', knob: KNOB.RELEASE_S, from: 0.15, to: 1 }],
+    },
+  ],
+  mix: { bus: BUS.UI, gainDb: -4, positional: false, maxVoices: 3, cooldownS: 0.05, priority: PRIORITY.AMBIENT },
+});
+
 // A switch thrown: the click's bigger sibling, lower and a little longer, so it lands as a clunk. Which way it went
 // is in the tone's direction, heard without the other to compare with: on rises into place, off falls. They also
 // sit a tone and a half apart, with a brighter tick for on. Neither varies in pitch, which would blur that.
@@ -330,6 +373,16 @@ export const SOUND = {
   STEP_WATER: 'step-water',
   /** landing from a jump */
   STEP_LAND: 'step-land',
+  /** the music's dragspel reed (instruments.ts): `sound play` holds its middle note, a piece plays its notes */
+  INSTRUMENT_REED: 'instrument-reed',
+  /** the range's dragspel, brighter and wider than the reed (instruments.ts) */
+  INSTRUMENT_ACCORDION: 'instrument-accordion',
+  /** the range's oompah bass (instruments.ts) */
+  INSTRUMENT_OOMPAH: 'instrument-oompah',
+  /** the range's afterbeat chords, a tone a track (instruments.ts) */
+  INSTRUMENT_COMP: 'instrument-comp',
+  /** a board hit in a round at the shooting range: two bell notes, rising */
+  RANGE_HIT: 'range-hit',
   /** the kiosk's roller shutter rolled down at closing, and up into its box (kiosk-shutter.ts) */
   KIOSK_SHUTTER_DOWN: 'kiosk-shutter-down',
   KIOSK_SHUTTER_UP: 'kiosk-shutter-up',
@@ -352,6 +405,7 @@ export const SOUNDS = {
     pitchVariation: 0.04,
   }),
   [SOUND.TOGGLE_ON]: press({ ...CLUNK, toneHz: 640, bendHz: -280, tickHz: 2300 }),
+  [SOUND.RANGE_HIT]: rangeHit,
   [SOUND.TOGGLE_OFF]: press({ ...CLUNK, toneHz: 540, bendHz: 450, tickHz: 1900 }),
   // the engines (above), in the car you drive and in the cars that pass you
   [SOUND.ENGINE_VOLVO]: engine(VOLVO),
@@ -410,6 +464,11 @@ export const SOUNDS = {
   [SOUND.STEP_METAL]: STEPS[StepGround.METAL],
   [SOUND.STEP_WATER]: STEPS[StepGround.WATER],
   [SOUND.STEP_LAND]: stepLand,
+  // the music's instruments (instruments.ts), played by the music player (src/game/audio/music.ts)
+  [SOUND.INSTRUMENT_REED]: reed,
+  [SOUND.INSTRUMENT_ACCORDION]: accordion,
+  [SOUND.INSTRUMENT_OOMPAH]: oompah,
+  [SOUND.INSTRUMENT_COMP]: comp,
   // the kiosk's roller shutter, at its hatch (kiosk-shutter.ts)
   [SOUND.KIOSK_SHUTTER_DOWN]: kioskShutterDown,
   [SOUND.KIOSK_SHUTTER_UP]: kioskShutterUp,

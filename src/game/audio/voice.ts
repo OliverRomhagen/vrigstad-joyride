@@ -87,7 +87,8 @@ export class Voice {
   private readonly sources: { node: AudioScheduledSourceNode; offsetS?: number }[] = [];
   // beginsS and topS: when its attack starts and ends on the audio clock, set as the voice starts
   private readonly envelopes: { mod: EnvelopeModule; shape: AudioParam; beginsS: number; topS: number }[] = [];
-  private readonly inputs: { mod: InputModule; value: AudioParam }[] = [];
+  // `scheduled`: the value last asked of it, where a ramp set ahead (setInputAt) starts from
+  private readonly inputs: { mod: InputModule; value: AudioParam; scheduled: number }[] = [];
   // each delay's feedback, a loop of nodes that holds itself up: undone as the voice ends, as the output alone may not free it
   private readonly loops: AudioNode[] = [];
   private readonly built = new Map<string, Built>();
@@ -223,7 +224,7 @@ export class Voice {
         const source = ctx.createConstantSource();
         source.offset.value = mapInput(mod, 0);
         this.sources.push({ node: source });
-        this.inputs.push({ mod, value: source.offset });
+        this.inputs.push({ mod, value: source.offset, scheduled: source.offset.value });
         return {
           out: source,
           params: {},
@@ -319,7 +320,10 @@ export class Voice {
   /** Starts it at `at` on the audio clock. A one-shot plays its envelopes once and ends; a loop plays until `stop`. */
   start(at: number, shares: InputShares = {}) {
     this.lastShares = shares;
-    for (const { mod, value } of this.inputs) value.setValueAtTime(mapInput(mod, shares[mod.input] ?? 0), at);
+    for (const input of this.inputs) {
+      input.scheduled = mapInput(input.mod, shares[input.mod.input] ?? 0);
+      input.value.setValueAtTime(input.scheduled, at);
+    }
     for (const { node, offsetS } of this.sources)
       if (offsetS === undefined) node.start(at);
       else (node as AudioBufferSourceNode).start(at, offsetS);
@@ -383,15 +387,34 @@ export class Voice {
   setInputs(shares: InputShares) {
     this.lastShares = shares;
     const now = this.ctx.currentTime;
-    for (const { mod, value } of this.inputs) {
+    for (const input of this.inputs) {
+      const { mod, value } = input;
+      input.scheduled = mapInput(mod, shares[mod.input] ?? 0);
       // written every frame: the glide the last frame asked for is dropped where the browser can, so they don't
       // pile up on the parameter. Where it can't, the new glide starts from where the old one has got to all the same
       holdAt(value, now);
       value.setTargetAtTime(
-        mapInput(mod, shares[mod.input] ?? 0),
+        input.scheduled,
         now,
         Math.max(knobValue(mod, KNOB.SMOOTH_S) / SMOOTH_CONSTANTS, MIN_SMOOTH_S),
       );
+    }
+  }
+
+  /**
+   * Sets one input ahead, at `at` on the audio clock, as the music does a note: in one step, or in a straight ramp of
+   * `rampS` from the value last asked of it. Calls for one input come in the order of their times, and nothing
+   * scheduled is dropped, so a voice played this way isn't also given setInputs every frame.
+   */
+  setInputAt(input: GameInput, share: number, at: number, rampS = 0) {
+    for (const entry of this.inputs) {
+      if (entry.mod.input !== input) continue;
+      const to = mapInput(entry.mod, share);
+      if (rampS > 0) {
+        entry.value.setValueAtTime(entry.scheduled, at);
+        entry.value.linearRampToValueAtTime(to, at + rampS);
+      } else entry.value.setValueAtTime(to, at);
+      entry.scheduled = to;
     }
   }
 

@@ -1,0 +1,173 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { Commands } from '#game/commands';
+import { type GalleryMusic, ShootingGallery } from '#game/shooting-gallery';
+import { STEP_S } from '#game/sim/fixed-step';
+import type { PropPose } from '#game/sim/physics-world';
+import {
+  COUNT_WORDS,
+  GALLERY_SPOT,
+  gallerySequence,
+  HURRY_S,
+  PROGRAM_1_SEED,
+  ROUND_S,
+} from '#game/sim/shooting-gallery';
+import { MOOSE_RINGS, ringsOf, TARGET_DISTANCES_M } from '#game/sim/shooting-range';
+import { newGameState } from '#game/state';
+import { makeRnd } from '#world/random';
+
+const COUNT_S = COUNT_WORDS.length - 1; // a word a second, from Tre to Eld!
+
+// Node has no DOM: the plate and the stage get a stub that carries only what the gallery touches.
+class FakeElement {
+  hidden = true;
+  className = '';
+  textContent = '';
+  readonly style: Record<string, string> = {};
+  readonly classList = { toggle() {} };
+  readonly ownerDocument = { createElement: () => new FakeElement(), createElementNS: () => new FakeElement() };
+  readonly clientWidth = 640;
+  readonly clientHeight = 360;
+  setAttribute() {}
+  append() {}
+  replaceChildren() {}
+  remove() {}
+}
+
+/** where every board's body stands in the stub world: 30 m south of the gallery's spot, its middle 1 m up (m) */
+const BOARD_AT = { x: GALLERY_SPOT.x, y: 1, z: GALLERY_SPOT.z + 30 };
+/** the moose's prop in the stub world: the first mover */
+const MOOSE_PROP = TARGET_DISTANCES_M.length;
+
+// A gallery at the firing line, its range built, with a music dep that writes down what it's asked, in order. Every
+// board's body stands at BOARD_AT, facing the firing line, but the moose's, turned about to run west; the props in
+// `loose` are down.
+function gallery(o: { isRecord?: boolean } = {}) {
+  const loose = new Set<number>();
+  const world = {
+    isLoose: (prop: number) => loose.has(prop),
+    propPose(prop: number, out: PropPose) {
+      Object.assign(out, BOARD_AT, { qx: 0, qy: prop === MOOSE_PROP ? 1 : 0, qz: 0, qw: prop === MOOSE_PROP ? 0 : 1 });
+      return out;
+    },
+  };
+  const heard: string[] = [];
+  const music: GalleryMusic = {
+    play: () => void heard.push('play'),
+    stop: () => void heard.push('stop'),
+    hurry: () => void heard.push('hurry'),
+    sting: name => void heard.push('sting ' + name),
+  };
+  const game = newGameState(),
+    player = { x: GALLERY_SPOT.x, z: GALLERY_SPOT.z };
+  const g = new ShootingGallery({
+    $: () => new FakeElement() as unknown as HTMLElement,
+    game,
+    player,
+    stars: 0,
+    toast() {},
+    range: () => ({ boardOf: prop => prop, propOf: board => board, world, lightBoard() {}, wipeBoards() {} }),
+    weapons: { lend() {}, giveBack() {} },
+    records: {
+      best: () => null,
+      offer: (_id, value) => ({ isRecord: !!o.isRecord, best: value, kept: true }),
+    },
+    rnd: makeRnd(1),
+    camera: new THREE.PerspectiveCamera(),
+    chime() {},
+    music,
+  });
+  const commands = new Commands();
+  g.registerCommands(commands);
+  let clockS = 0;
+  const runTo = (s: number) => {
+    for (; clockS < s - 1e-9; clockS += STEP_S) g.update(STEP_S);
+  };
+  return { g, commands, heard, game, player, runTo, loose };
+}
+
+describe('the shooting gallery', () => {
+  it('registers its command with a help line the console takes', () => {
+    const { commands } = gallery();
+    expect(commands.execute('gallery').ok).toBe(true);
+  });
+
+  it('plays the start sting at the count, the loop from Eld!, hurries it for the last seconds, and stings the end', () => {
+    const { commands, heard, runTo } = gallery();
+    commands.run('gallery');
+    expect(heard).toEqual(['sting start']);
+    runTo(COUNT_S - 0.1);
+    expect(heard).toEqual(['sting start']); // silent through the count
+    runTo(COUNT_S + 0.1);
+    expect(heard).toEqual(['sting start', 'play']);
+    runTo(COUNT_S + ROUND_S - HURRY_S - 0.1);
+    expect(heard).toEqual(['sting start', 'play']);
+    runTo(COUNT_S + ROUND_S - HURRY_S + 0.1);
+    expect(heard).toEqual(['sting start', 'play', 'hurry']);
+    runTo(COUNT_S + ROUND_S + 0.1);
+    expect(heard).toEqual(['sting start', 'play', 'hurry', 'stop', 'sting end']);
+  });
+
+  it('stings a record when the round set one', () => {
+    const { g, commands, heard, runTo } = gallery({ isRecord: true });
+    commands.run('gallery');
+    const first = gallerySequence(PROGRAM_1_SEED).reduce((a, b) => (b.fromS < a.fromS ? b : a));
+    runTo(COUNT_S + first.fromS + 0.1);
+    expect(g.hit(first.board, 0, 0, 10)).toBe(true); // behind the camera, so no "+N" is drawn
+    runTo(COUNT_S + ROUND_S + 0.1);
+    expect(heard.slice(-2)).toEqual(['stop', 'sting record']);
+  });
+
+  it('scores where a shot met a board, in the board’s frame, times the range from where you stand', () => {
+    const { g, commands, runTo } = gallery();
+    commands.run('gallery');
+    runTo(COUNT_S + 0.1);
+    const board = 0, // a standing board, dark: none is lit in the round's first second
+      rings = ringsOf(board);
+    expect(rings.sizeM).toBe(1);
+    // the red, 30 m off: 10 × 2
+    expect(g.hit(board, BOARD_AT.x, BOARD_AT.y + rings.yM, BOARD_AT.z)).toBe(true);
+    expect(g.state.score).toBe(20);
+    // the white, 0.2 m to the side: 3 × 2
+    expect(g.hit(board, BOARD_AT.x + 0.2, BOARD_AT.y + rings.yM, BOARD_AT.z)).toBe(true);
+    expect(g.state.score).toBe(26);
+  });
+
+  it('counts the moose’s rings on its shoulder as it has turned', () => {
+    const { g, commands, runTo } = gallery();
+    commands.run('gallery');
+    runTo(COUNT_S + 0.1);
+    // turned about, its head and its rings are to the west of its middle
+    expect(g.hit(MOOSE_PROP, BOARD_AT.x - MOOSE_RINGS.xM, BOARD_AT.y + MOOSE_RINGS.yM, BOARD_AT.z)).toBe(true);
+    expect(g.state.score).toBe(20); // the red, 30 m off
+    expect(g.hit(MOOSE_PROP, BOARD_AT.x + MOOSE_RINGS.xM, BOARD_AT.y + MOOSE_RINGS.yM, BOARD_AT.z)).toBe(true);
+    expect(g.state.score).toBe(22); // its rump: off the rings, 1 × 2
+  });
+
+  it('scores nothing on a board that is down, until it stands again', () => {
+    const { g, commands, runTo, loose } = gallery();
+    commands.run('gallery');
+    runTo(COUNT_S + 0.1);
+    loose.add(0);
+    expect(g.hit(0, BOARD_AT.x, BOARD_AT.y + ringsOf(0).yM, BOARD_AT.z)).toBe(false);
+    expect(g.state.score).toBe(0);
+    loose.delete(0);
+    expect(g.hit(0, BOARD_AT.x, BOARD_AT.y + ringsOf(0).yM, BOARD_AT.z)).toBe(true);
+  });
+
+  it('only stops the music when the round is void or the title card ends it', () => {
+    const walked = gallery();
+    walked.commands.run('gallery');
+    walked.runTo(COUNT_S + 1);
+    walked.player.x += 100;
+    walked.runTo(COUNT_S + 2);
+    expect(walked.heard).toEqual(['sting start', 'play', 'stop']);
+
+    const caught = gallery();
+    caught.commands.run('gallery');
+    caught.runTo(1);
+    caught.game.titleCardT = 2;
+    caught.runTo(2);
+    expect(caught.heard).toEqual(['sting start', 'stop']);
+  });
+});

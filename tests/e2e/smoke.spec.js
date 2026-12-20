@@ -742,6 +742,23 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('?lab=pickadoll starts a round at the range from a link, and lights its boards (#545)', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/play/?lab=pickadoll&dev&cmd=go range;gallery');
+    // the lab's code loads behind its flag: the gallery command is there once its hook field is
+    await expect.poll(async () => (await state(page)).gallery, { timeout: 30_000 }).not.toBeNull();
+    await page.locator('#go').click();
+    // the round waits for Rapier to build the range, counts three, and lights the first board a moment after Eld!
+    await expect
+      .poll(async () => (await state(page)).gallery, { timeout: 90_000 })
+      .toMatchObject({ running: true, shooting: true, lit: expect.any(Number) });
+    await expect.poll(async () => (await state(page)).gallery.lit, { timeout: 60_000 }).toBeGreaterThan(0);
+    expect((await state(page)).pickadoll).toMatchObject({ weapon: 'pickadoll', ammo: 'gegga' }); // lent for the round
+    await expect(page.locator('#gallery')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
   test('dragging the view turns the camera, the wheel zooms it, and the browser zoom is blocked', async ({ page }) => {
     const errors = watchErrors(page);
     await page.goto('/play/');
