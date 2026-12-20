@@ -127,6 +127,19 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  // On Slättsjön's wooded shore, outside the village, where moose stream in around you (#33); none spawn near houses (unit tests)
+  test('moose wander in by the lake, outside the village', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto('/play/?at=-411,-761,0,0.3');
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    await expectWebGL(page);
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).moose.length, { timeout: 60_000 }).toBeGreaterThan(0);
+    const { x, z, moose } = await state(page);
+    for (const m of moose) expect(Math.hypot(m.x - x, m.z - z)).toBeLessThan(140); // MOOSE_FAR: around the player
+    expect(errors).toEqual([]);
+  });
+
   test('a jump against the parked Volvo pulls you up onto it, and you stand on it (#451)', async ({
     page,
   }, testInfo) => {
@@ -648,6 +661,30 @@ test.describe('game (index.html)', () => {
     // null without the lab: without this, a page that never ran Kaparen's code would pass (#1717)
     await expect.poll(async () => (await state(page)).kaparen, { timeout: 60000 }).toBe(true);
     await frames(page, 3); // a few frames with him as the player, so an error in drawing or stepping him shows
+    expect(errors).toEqual([]);
+  });
+
+  // A test of its own: the switch loads the page a second time (AGENTS.md, Tests)
+  test('?menu=lab opens the Lab tab, and its switch loads the page again with the experiment on (#1678)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the menu, the address and the hook
+    const errors = watchErrors(page);
+    await page.goto('/play/?menu=lab&outlines=off');
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).menuTab).toBe('lab');
+    const hello = page.getByRole('switch', { name: 'Hello lab' });
+    await expect(hello).not.toBeChecked();
+    await hello.click(); // not check(): the page loads again at once, so the switch it clicked never reads as checked
+    // every other parameter stays, and ?at= starts you where you stood
+    await page.waitForURL(url => url.searchParams.get('lab') === 'hello');
+    const search = new URL(page.url()).searchParams;
+    expect(search.get('menu')).toBe('lab');
+    expect(search.get('outlines')).toBe('off');
+    expect(search.get('at')).toMatch(/^-?[\d.]+,-?[\d.]+,/);
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).lab).toEqual(['hello']);
+    await expect(page.getByRole('switch', { name: 'Hello lab' })).toBeChecked();
     expect(errors).toEqual([]);
   });
 
