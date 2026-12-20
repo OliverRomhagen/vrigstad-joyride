@@ -1271,13 +1271,14 @@ test.describe('game (index.html)', () => {
   test('the clock keeps running through the night and past midnight, with no skip (#1677)', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
-    // six minutes before midnight, at 200× the real pace: under 2 s of game time to midnight
-    await page.goto(`/play/?dev&time=23.9&cmd=${encodeURIComponent('time speed 200')}`);
+    // a minute before midnight, at 200× the real pace: under half a second of game time to midnight. Software WebGL
+    // draws this night so slowly in CI that the game gets about 1.5 s of game time in 30 s, so six minutes (1.8 s) timed out
+    await page.goto(`/play/?dev&time=23.98&cmd=${encodeURIComponent('time speed 200')}`);
     await expectWebGL(page);
-    expect(await state(page)).toMatchObject({ hour: 23.9, night: 0 }); // the clock waits on the title screen
+    expect(await state(page)).toMatchObject({ hour: 23.98, night: 0 }); // the clock waits on the title screen
     await page.locator('#go').click();
     // past midnight into the next day, not skipped to dawn, and still night: the sun is far under the horizon
-    await expect.poll(async () => (await state(page)).hour).toBeLessThan(1);
+    await expect.poll(async () => (await state(page)).hour, { timeout: 60_000 }).toBeLessThan(1);
     expect(await state(page)).toMatchObject({ night: 0 });
     expect((await state(page)).lights.dark).toBeGreaterThan(0.5);
     expect(errors).toEqual([]);
