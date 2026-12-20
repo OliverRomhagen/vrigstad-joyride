@@ -1,24 +1,37 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { StreetLights } from '#game/render/street-lights';
+import { StreetLamps } from '#game/street-lamps';
+import { lampPoolAcrossM } from '#world/furniture/placement';
 
 const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) } as never;
 /** a lamp whose head reaches 1.25 m north (−z) of its foot */
-const emitter = (x: number) => ({ id: `lamp-${x}`, x, y: 6.4, z: -1.25, footX: x, footZ: 0, coneDeg: 120, rangeM: 18 });
+const emitter = (x: number) => ({
+  id: `lamp-${x}`,
+  x,
+  y: 6.4,
+  z: -1.25,
+  footX: x,
+  footZ: 0,
+  coneDeg: 120,
+  rangeM: 18,
+  poolAcrossM: lampPoolAcrossM({ coneDeg: 120, y: 6.4, rangeM: 18 }),
+});
 const GRID = 7; // render/street-lights.ts's POOL_GRID
 function build(count = 3, groundAt: (x: number, z: number) => number = () => 2) {
   const scene = new THREE.Scene(),
-    luminaire = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const lights = new StreetLights({
-    scene,
-    doc,
-    emitters: Array.from({ length: count }, (_, i) => emitter(i * 35)),
-    groundAt,
-    luminaire,
-  });
+    luminaire = new THREE.MeshLambertMaterial({ vertexColors: true }),
+    emitters = Array.from({ length: count }, (_, i) => emitter(i * 35)),
+    lamps = new StreetLamps(emitters);
+  const lights = new StreetLights({ scene, doc, emitters, groundAt, luminaire, lamps });
   const pools = scene.children.find(o => o.name === 'street-lights:pools') as THREE.Mesh,
     halos = scene.children.find(o => o instanceof THREE.Points) as THREE.Points;
-  return { scene, luminaire, lights, pools, halos };
+  /** steps the lamps once and draws them, as a frame with one fixed step does */
+  const update = (dark: number, timeS: number) => {
+    lamps.step(dark, timeS);
+    lights.update();
+  };
+  return { scene, luminaire, lamps, lights, update, pools, halos };
 }
 /** the corners of lamp `i`'s pool, as [x, y, z] */
 function poolPoints(pools: THREE.Mesh, i: number) {
@@ -28,8 +41,8 @@ function poolPoints(pools: THREE.Mesh, i: number) {
     return [p.getX(v), p.getY(v), p.getZ(v)];
   });
 }
-const lightUp = (lights: StreetLights) => {
-  for (let t = 0; t <= 12; t += 0.5) lights.update(1, t);
+const lightUp = (update: (dark: number, timeS: number) => void) => {
+  for (let t = 0; t <= 12; t += 0.5) update(1, t);
 };
 
 describe('StreetLights (#144 §9.4)', () => {
@@ -157,13 +170,13 @@ describe('StreetLights (#144 §9.4)', () => {
   });
 
   it('fades the light out towards a step it leaves dark, not in blocks', () => {
-    const black = (ground: (x: number, z: number) => number, lamps = 1) => {
-      const { lights, pools } = build(lamps, ground);
-      lightUp(lights);
-      expect(lights.lit).toBe(lamps);
+    const black = (ground: (x: number, z: number) => number, count = 1) => {
+      const { lamps, update, pools } = build(count, ground);
+      lightUp(update);
+      expect(lamps.lit).toBe(count);
       const c = pools.geometry.getAttribute('color');
       // per lamp: how many of its pool's points are black, and how many are lit
-      return Array.from({ length: lamps }, (_, i) => {
+      return Array.from({ length: count }, (_, i) => {
         const reds = Array.from({ length: GRID * GRID }, (_v, k) => c.getX(i * GRID * GRID + k));
         return [reds.filter(r => r === 0).length, reds.filter(r => r > 0).length];
       });
@@ -214,83 +227,94 @@ describe('StreetLights (#144 §9.4)', () => {
   });
 
   it('shows nothing by day, and lights glass, pools and halos in the dark, warming up to orange', () => {
-    const { lights, luminaire, pools, halos } = build();
-    lights.update(0, 0);
-    expect([lights.lit, pools.visible, halos.visible, luminaire.emissiveIntensity]).toEqual([0, false, false, 0]);
-    lightUp(lights);
-    const lit = lights.total - lights.dead;
-    expect(lights.lit).toBe(lit);
+    const { lamps, update, luminaire, pools, halos } = build();
+    update(0, 0);
+    expect([lamps.lit, pools.visible, halos.visible, luminaire.emissiveIntensity]).toEqual([0, false, false, 0]);
+    lightUp(update);
+    const lit = lamps.total - lamps.dead;
+    expect(lamps.lit).toBe(lit);
     expect(pools.visible && halos.visible).toBe(true);
-    expect(luminaire.emissiveIntensity).toBeCloseTo(lit / lights.total, 5);
+    expect(luminaire.emissiveIntensity).toBeCloseTo(lit / lamps.total, 5);
     const halo = halos.geometry.getAttribute('color');
     expect(halo.getX(0)).toBeGreaterThan(halo.getZ(0) * 2); // sodium orange, not white
   });
 
   it('skips its work in the half-light before any lamp can light, and uploads nothing once the lamps are steady', () => {
-    const { lights, pools, halos } = build();
+    const { update, pools, halos } = build();
     const colours = [pools.geometry.getAttribute('color'), halos.geometry.getAttribute('color')],
       versions = () => colours.map(c => (c as THREE.BufferAttribute).version);
     const before = versions();
-    lights.update(0.1, 0); // the sun is low, but too little dark to light a lamp
+    update(0.1, 0); // the sun is low, but too little dark to light a lamp
     expect(versions()).toEqual(before);
-    lightUp(lights);
+    lightUp(update);
     const lit = versions();
-    lights.update(1, 13); // warmed up: nothing changes
+    update(1, 13); // warmed up: nothing changes
     expect(versions()).toEqual(lit);
   });
 
   it('goes dark again by day, and then skips its work', () => {
-    const { lights, pools } = build();
-    lightUp(lights);
-    lights.update(0, 13);
-    expect([lights.lit, pools.visible]).toEqual([0, false]);
+    const { lamps, update, pools } = build();
+    lightUp(update);
+    update(0, 13);
+    expect([lamps.lit, pools.visible]).toEqual([0, false]);
     const colours = pools.geometry.getAttribute('color') as THREE.BufferAttribute,
       version = colours.version;
-    lights.update(0, 14);
+    update(0, 14);
     expect(colours.version).toBe(version);
   });
 
+  it('draws the lamps going out by day when two steps run before a frame, the second skipping them', () => {
+    const { lamps, lights, update, pools, halos } = build();
+    lightUp(update);
+    lamps.step(0, 13); // the step that puts every lamp out
+    lamps.step(0, 14); // nothing awake: this one doesn't look at them
+    lights.update();
+    expect(pools.visible).toBe(false);
+    const halo = halos.geometry.getAttribute('color');
+    expect([halo.getX(0), halo.getX(1), halo.getX(2)]).toEqual([0, 0, 0]);
+  });
+
   it('puts out a lamp knocked off its foot, and lights it again once it stands', () => {
-    const { lights, halos } = build();
-    lightUp(lights);
-    const lit = lights.lit,
+    const { lamps, update, halos } = build();
+    lightUp(update);
+    const lit = lamps.lit,
       halo = halos.geometry.getAttribute('color');
     const lamp = halo.getX(0) > 0 ? 0 : 1; // one that isn't dead
-    lights.knockDown(`lamp-${lamp * 35}`, true);
-    lights.update(1, 13);
-    expect([lights.lit, halo.getX(lamp)]).toEqual([lit - 1, 0]);
-    lights.knockDown('bench-7', true); // not a lamp: nothing happens
-    lights.knockDown(`lamp-${lamp * 35}`, false);
-    lights.update(1, 14);
-    expect(lights.lit).toBe(lit);
+    lamps.knockDown(`lamp-${lamp * 35}`, true);
+    update(1, 13);
+    expect([lamps.lit, halo.getX(lamp)]).toEqual([lit - 1, 0]);
+    lamps.knockDown('bench-7', true); // not a lamp: nothing happens
+    lamps.knockDown(`lamp-${lamp * 35}`, false);
+    update(1, 14);
+    expect(lamps.lit).toBe(lit);
     expect(halo.getX(lamp)).toBeGreaterThan(0);
   });
 
   it('uploads neighbouring lamps that changed as one range', () => {
-    const { lights, pools, halos } = build(4);
-    lightUp(lights);
+    const { lamps, update, pools, halos } = build(4);
+    lightUp(update);
     const pool = pools.geometry.getAttribute('color') as THREE.BufferAttribute,
       halo = halos.geometry.getAttribute('color') as THREE.BufferAttribute;
     pool.clearUpdateRanges(); // the renderer clears them once it has uploaded
     halo.clearUpdateRanges();
-    lights.knockDown('lamp-35', true);
-    lights.knockDown('lamp-70', true);
-    lights.update(1, 13);
+    lamps.knockDown('lamp-35', true);
+    lamps.knockDown('lamp-70', true);
+    update(1, 13);
     const perPool = GRID * GRID * 3;
     expect(pool.updateRanges).toEqual([{ start: perPool, count: 2 * perPool }]);
     expect(halo.updateRanges).toEqual([{ start: 3, count: 6 }]);
   });
 
   it('uploads lamps far apart as ranges of their own, and stretches the last past four', () => {
-    const { lights, pools, halos } = build(12);
-    lightUp(lights);
+    const { lamps, update, pools, halos } = build(12);
+    lightUp(update);
     const pool = pools.geometry.getAttribute('color') as THREE.BufferAttribute,
       halo = halos.geometry.getAttribute('color') as THREE.BufferAttribute;
-    const knock = (lamps: number[]) => {
+    const knock = (which: number[]) => {
       pool.clearUpdateRanges();
       halo.clearUpdateRanges();
-      for (const i of lamps) lights.knockDown(`lamp-${i * 35}`, true);
-      lights.update(1, 13);
+      for (const i of which) lamps.knockDown(`lamp-${i * 35}`, true);
+      update(1, 13);
     };
     knock([1, 9]);
     expect(halo.updateRanges).toEqual([
@@ -324,8 +348,8 @@ describe('StreetLights (#144 §9.4)', () => {
   });
 
   it('frees what it made, and leaves the furniture its glass', () => {
-    const { scene, lights, luminaire } = build();
-    lightUp(lights);
+    const { scene, lights, update, luminaire } = build();
+    lightUp(update);
     lights.dispose();
     expect(scene.children).toHaveLength(0);
     expect(luminaire.emissiveIntensity).toBe(0);

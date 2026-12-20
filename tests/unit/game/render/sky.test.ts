@@ -60,6 +60,20 @@ describe('Sky', () => {
     expect(d.SHADE).toBe(0);
   });
 
+  it("leaves the night's stars and moon out of the shader unless asked for, as the game does (#1677)", () => {
+    expect(make().defines.NIGHT).toBe(0);
+    const sunDir = new THREE.Vector3(0, 1, 0);
+    const night = new Sky({
+      top: 0x5f97c9,
+      horizon: 0xd6e4e6,
+      sunColour: 0xfff1d0,
+      sunDir,
+      clouds: DEFAULT_CLOUDS,
+      night: true,
+    });
+    expect(night.defines.NIGHT).toBe(1);
+  });
+
   it('frees its geometry and material', () => {
     const sky = make();
     let freed = 0;

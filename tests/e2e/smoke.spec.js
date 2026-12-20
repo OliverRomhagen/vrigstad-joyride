@@ -1,7 +1,7 @@
 // Smoke tests for the built pages. They assert on the DOM and on the window.__joyride test hook, never on pixels:
 // headless WebGL output varies between machines. The screenshots are attached for humans to look at.
-import { expect, test } from '@playwright/test';
-import { watchErrors } from './render-helpers.js';
+import { expect } from '@playwright/test';
+import { test, watchErrors } from './render-helpers.js';
 
 // True when the page itself gave #gl a WebGL context. A canvas keeps one context type for life, so asking for '2d'
 // returns null only if a WebGL context already exists. (Asking for 'webgl' here would create one and always pass.)
@@ -163,6 +163,40 @@ test.describe('game (index.html)', () => {
     expect(up.floor).toBeGreaterThan(0.9);
     expect(up.y).toBeCloseTo(up.floor, 5);
     await page.screenshot({ path: testInfo.outputPath('game-on-a-car.png') });
+    expect(errors).toEqual([]);
+  });
+
+  test('puts a rocket and sneakers on the box person with ?lab=powers, and a run bursts', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    await page.goto('/play/?lab=powers&wear=raketen:3,dojorna:1');
+    await expectWebGL(page);
+    await page.locator('#go').click();
+    // both labs load (a failed import only warns): Conny's rocket and lillebror's sneakers, on one body
+    await expect.poll(async () => (await state(page)).lillebror, { timeout: 60000 }).not.toBeNull();
+    await expect.poll(async () => (await state(page)).conny, { timeout: 60000 }).not.toBeNull();
+    expect((await state(page)).worn).toEqual({ raketen: 3, dojorna: 1, armbandet: 0 });
+    // running, Jump bursts instead of hopping: the sneakers take the press before the rocket sees it
+    const from = await state(page);
+    await keysNow(page, [
+      ['keydown', 'ShiftLeft'],
+      ['keydown', 'KeyW'],
+    ]);
+    // a step has run with the keys held, so the next one sees a run to burst from
+    await expect
+      .poll(async () => {
+        const s = await state(page);
+        return Math.hypot(s.x - from.x, s.z - from.z);
+      })
+      .toBeGreaterThan(0.1);
+    await keysNow(page, [['keydown', 'Space']]);
+    await expect.poll(async () => (await state(page)).lillebror.bursts).toBe(1);
+    await keysNow(page, [
+      ['keyup', 'Space'],
+      ['keyup', 'KeyW'],
+      ['keyup', 'ShiftLeft'],
+    ]);
+    expect((await state(page)).conny.boosts).toBe(0);
     expect(errors).toEqual([]);
   });
 
@@ -423,7 +457,7 @@ test.describe('game (index.html)', () => {
     // One page load for the three retired flags: none shows up as an experiment, nor switches its feature off.
     await page.goto('/play/?lab=ragdoll,toon,rapier');
     await page.locator('#go').click();
-    expect(await state(page)).toMatchObject({ lab: [], ragdolls: 0, styled: true, pickadoll: null }); // nobody knocked over yet, and no lab without its flag
+    expect(await state(page)).toMatchObject({ lab: [], ragdolls: 0, styled: true, pickadoll: null, heist: null }); // nobody knocked over yet, and no lab without its flag
     await frames(page, 10); // the toon shaders compile and the ink lines are built on its first frames; an error there is logged
     expect(await page.evaluate(() => document.getElementById('gl').getContext('webgl2').getError())).toBe(0);
     await page.screenshot({ path: testInfo.outputPath('game-toon.png') });
@@ -554,6 +588,57 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  // the night heist (#1722): the console lines its mode will run once the lab graduates hold the night and put you by
+  // the kiosk, and the heist starts with its two patrols
+  test('?lab=heist with the night held at its start starts the night heist, with its patrols out and its objective shown', async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // checks the hook and the HUD; keep software WebGL affordable
+    await page.goto(`/play/?lab=heist&dev&cmd=${encodeURIComponent('time hold;time night;go heist')}`);
+    await expectWebGL(page);
+    await page.locator('#go').click();
+    // the lab loads behind its flag, and a failure to load only warns: without this, the plain game would pass
+    await expect
+      .poll(async () => (await state(page)).heist, { timeout: 60000 })
+      .toMatchObject({ phase: 'on', carrying: false, night: true, patrols: [expect.any(String), expect.any(String)] });
+    await expect(page.locator('#heist-goal')).toHaveText('Steal Ängeln from the bank vault');
+    await expect(page.locator('#heist-light')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test('?lab=conny boosts Conny on a jump in the air, spending gas', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
+    await page.goto('/play/?lab=conny');
+    await page.locator('#go').click();
+    // the lab loads behind its flag, and a failure to load only warns: without this, the plain game would pass
+    await expect.poll(async () => (await state(page)).conny).toMatchObject({ gas: 1, boosts: 0 });
+    // Space on the ground hops, and in the air boosts: press until one lands in the air, however slow the frames
+    await expect
+      .poll(
+        async () => {
+          await page.keyboard.press('Space');
+          const { boosts, gas } = (await state(page)).conny;
+          return boosts > 0 && gas < 1;
+        },
+        { timeout: 30_000 },
+      )
+      .toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test('?lab=kaparen starts the game with Kaparen as the player, with no console errors', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
+    await page.goto('/play/?lab=kaparen');
+    await page.locator('#go').click();
+    // null without the lab: without this, a page that never ran Kaparen's code would pass (#1717)
+    await expect.poll(async () => (await state(page)).kaparen, { timeout: 60000 }).toBe(true);
+    await frames(page, 3); // a few frames with him as the player, so an error in drawing or stepping him shows
+    expect(errors).toEqual([]);
+  });
+
   test('?lab=pickadoll fires a shot that lands, switches weapon and ammo, and aims through a scope', async ({
     page,
   }) => {
@@ -657,6 +742,23 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('?lab=pickadoll starts a round at the range from a link, and lights its boards (#545)', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/play/?lab=pickadoll&dev&cmd=go range;gallery');
+    // the lab's code loads behind its flag: the gallery command is there once its hook field is
+    await expect.poll(async () => (await state(page)).gallery, { timeout: 30_000 }).not.toBeNull();
+    await page.locator('#go').click();
+    // the round waits for Rapier to build the range, counts three, and lights the first board a moment after Eld!
+    await expect
+      .poll(async () => (await state(page)).gallery, { timeout: 90_000 })
+      .toMatchObject({ running: true, shooting: true, lit: expect.any(Number) });
+    await expect.poll(async () => (await state(page)).gallery.lit, { timeout: 60_000 }).toBeGreaterThan(0);
+    expect((await state(page)).pickadoll).toMatchObject({ weapon: 'pickadoll', ammo: 'gegga' }); // lent for the round
+    await expect(page.locator('#gallery')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
   test('dragging the view turns the camera, the wheel zooms it, and the browser zoom is blocked', async ({ page }) => {
     const errors = watchErrors(page);
     await page.goto('/play/');
@@ -710,6 +812,9 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('KeyR'); // back to the spawn point at Torget
 
     await getInParkedCar(page);
+    // you are in at once, and the climb through the driver's door is drawn after: the door opens, and shuts again (#548)
+    await expect.poll(async () => (await state(page)).carEntry, { intervals: [20] }).toMatchObject({ mode: 'enter' });
+    await expect.poll(async () => (await state(page)).carEntry).toBeNull();
     await expect(page.locator('#speed')).toBeVisible();
     await expect(page.locator('#carname')).toHaveText('Volvo 240');
     await expect(page.locator('#dmg')).toHaveAttribute('aria-valuenow', '0'); // the car's damage bar, empty
@@ -763,6 +868,26 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#dmg')).not.toHaveAttribute('aria-valuenow', '0');
     await page.screenshot({ path: testInfo.outputPath('game-crash.png') });
     expect(errors).toEqual([]);
+  });
+
+  test("E at a traffic car's driver's door throws the driver out as a ragdoll, and the car is yours for a star (#1763)", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    // go traffic stops the traffic car nearest you and stands you at its driver's door, where it waits for you: a car
+    // driving by can't be met at its door from a test, on a runner whose frame rate nobody knows
+    await page.goto('/play/?dev&cmd=go traffic');
+    await expectWebGL(page);
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).near, { timeout: 60000 }).toBe('ai');
+    await keysNow(page, [
+      ['keydown', 'KeyE'],
+      ['keyup', 'KeyE'],
+    ]);
+    // the driver is down before you have climbed in, and gets up again a while after: wait for each on its own
+    await expect.poll(async () => (await state(page)).ragdolls).toBeGreaterThanOrEqual(1);
+    await expect.poll(async () => (await state(page)).inCar, { timeout: 20000 }).toBe(true);
+    expect((await state(page)).stars).toBeGreaterThanOrEqual(1);
   });
 
   test('Space and steering at speed drifts the car, and letting go after a long slide boosts', async ({
@@ -935,11 +1060,22 @@ test.describe('game (index.html)', () => {
     await expect.poll(async () => (await state(page)).lights.windowsShown).toBe(true); // drawn, so litWindows.update(dark) runs
     expect((await state(page)).lights.windowCones).toBeGreaterThan(0); // and their light on the ground outside (render/window-spill.ts)
     await expect.poll(async () => (await state(page)).lights.beams.front).toBeGreaterThan(0); // and their beams on the road (#979)
-    await expect.poll(async () => (await state(page)).lights.street.lit).toBeGreaterThan(0); // the street lamps too (#144), after their stagger
+    expect((await state(page)).lights.street.lit).toBe(0); // but not the street lamps: the rules read them, so they follow the clock, and it is morning (#1725)
     expect((await state(page)).lights.headlight).toBe(false); // on foot there is no car to light
     await getInParkedCar(page);
     await expect.poll(async () => (await state(page)).lights.headlight).toBe(true); // the player's own car lights the way with a real light (#980)
     await page.screenshot({ path: testInfo.outputPath('game-lights-on.png') });
+    expect(errors).toEqual([]);
+  });
+
+  test('the street lamps light up in the dark, stepped with the day (#144, #1725)', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    // held in the night skip: the street lamps follow the clock's dark, never ?lights=, and step in main.ts's stepDay,
+    // which no unit test reaches
+    await page.goto(`/play/?dev&cmd=${encodeURIComponent('time hold;time night')}`);
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).lights.street.lit).toBeGreaterThan(0);
     expect(errors).toEqual([]);
   });
 
@@ -1025,7 +1161,7 @@ test.describe('game (index.html)', () => {
     expect(await state(page)).toMatchObject({ treats: 0, kr: 200 });
     await expect(page.locator('#kr')).toHaveText('200 riksdaler');
 
-    await expect.poll(async () => page.locator('#prompt').textContent()).toBe('EHandla i kiosken');
+    await expect.poll(async () => page.locator('#prompt').textContent()).toBe('EShop at the kiosk');
 
     await page.keyboard.press('KeyE');
     await expect(page.locator('#kmenu')).toBeVisible();
@@ -1093,21 +1229,39 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('the day ends at 19:00 and blends into the night skip', async ({ page }) => {
+  test('the kiosk is shut at the front after dark, and a knock on its back opens her hatch, with its old lab flag ignored', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
-    await page.goto('/play/?time=18.99');
-    await expectWebGL(page);
-    await frames(page, 5);
-    expect(await state(page)).toMatchObject({ hour: 18.99, night: 0 }); // the clock waits on the title screen
+    // at the knock spot behind the kiosk (BACK_KNOCK_AT in src/game/kiosk-back-hatch.ts), facing its back wall
+    // ?lab=kiosk-keeper is the flag it had in the lab: it shows up as no experiment, and the keeper is there with or without it
+    await page.goto('/play/?lab=kiosk-keeper&time=18.5&cycle=off&at=-13,23.7,3.14,0.1');
     await page.locator('#go').click();
-    // 0.01 h of day is well under a second of game time, and the skip lasts NIGHT_S = 10 s: a fast runner can be through
-    // it by the next poll, so either the skip has started or the clock has wrapped to the next morning
-    const begun = s => s.night > 0 || s.hour < 6;
-    await expect.poll(async () => begun(await state(page))).toBe(true);
-    const s = await state(page);
-    // the hook gives the hour through the skip too (hourOf): from 19:00 past midnight to 05:00, as far on as the skip is
-    if (s.night > 0) expect(s.hour).toBeCloseTo((19 + Math.min(1, s.night) * 10) % 24, 3);
-    else expect(s.hour).toBeGreaterThanOrEqual(5);
+    expect((await state(page)).lab).toEqual([]);
+    expect((await state(page)).kioskKeeper.shutterDown).toBe(1);
+    expect((await state(page)).kioskKeeper.look).toBeNull();
+    // E knocks only once the prompt offers it: pressed before, it would do nothing and the poll below would time out
+    await expect.poll(async () => page.locator('#prompt').textContent()).toBe('EKnock');
+    await page.keyboard.press('KeyE');
+    // she comes and the hatch starts up: waiting for it to be all the way up (3.4 s of game time) takes over a minute
+    // in software WebGL, where game time runs slow; the unit tests (kiosk-back-hatch.test.ts) cover the rest
+    await expect.poll(async () => (await state(page)).kioskKeeper.backHatch, { timeout: 60_000 }).toBeGreaterThan(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('the clock keeps running through the night and past midnight, with no skip (#1677)', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    // six minutes before midnight, at 200× the real pace: under 2 s of game time to midnight
+    await page.goto(`/play/?dev&time=23.9&cmd=${encodeURIComponent('time speed 200')}`);
+    await expectWebGL(page);
+    expect(await state(page)).toMatchObject({ hour: 23.9, night: 0 }); // the clock waits on the title screen
+    await page.locator('#go').click();
+    // past midnight into the next day, not skipped to dawn, and still night: the sun is far under the horizon
+    await expect.poll(async () => (await state(page)).hour).toBeLessThan(1);
+    expect(await state(page)).toMatchObject({ night: 0 });
+    expect((await state(page)).lights.dark).toBeGreaterThan(0.5);
     expect(errors).toEqual([]);
   });
 
@@ -1611,7 +1765,7 @@ test.describe('game with the pointer locked (faked)', () => {
     await page.goto('/play/?mode=build'); // no ?dev: a mode is for every player (#1516)
     await page.locator('#go').click();
     await expect(page.locator('#build-panel')).toBeVisible();
-    await expect(page.locator('#bp-save')).toBeHidden(); // saving is for npm run dev only
+    await expect(page.locator('#bp-save')).toBeHidden(); // saving is for pnpm run dev only
     await page.screenshot({ path: testInfo.outputPath('game-mode-build.png') });
     expect(errors).toEqual([]);
   });
@@ -1624,7 +1778,7 @@ test.describe('game with the pointer locked (faked)', () => {
     await page.locator('#go').click();
     await expect.poll(() => isLocked(page)).toBe(true);
 
-    await expect.poll(async () => page.locator('#prompt').textContent()).toBe('EHandla i kiosken');
+    await expect.poll(async () => page.locator('#prompt').textContent()).toBe('EShop at the kiosk');
     await page.keyboard.press('KeyE');
     await expect(page.locator('#kmenu')).toBeVisible();
     expect(await isLocked(page)).toBe(false);

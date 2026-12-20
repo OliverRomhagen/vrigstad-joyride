@@ -18,7 +18,7 @@ real-world handling specifications. No experimental drivetrain is included.
 wheel radius/base and default archetype mappings. Register a new model there and
 provide its GLB under `src/public/media/vehicles`. All exports use metres, +Y up,
 -Z forward and the shared body/wheel node names. Immutable provenance lives below.
-`npm test` checks all real files through Three's GLTFLoader and validates
+`pnpm test` checks all real files through Three's GLTFLoader and validates
 wheel locations and plausible bounds.
 
 `VehicleVisuals` owns rendering state independently from simulation. Call
@@ -140,10 +140,10 @@ Prepare a separate directory containing the original pinned exports under the
 filenames below, then run:
 
 ```sh
-npm ci
-npm run compress:vehicles -- /path/to/original-exports
-npm test
-npm run build
+pnpm install
+pnpm run compress:vehicles /path/to/original-exports
+pnpm test
+pnpm run build
 ```
 
 Before compressing, the script merges each export's static parts into one mesh per
@@ -219,7 +219,7 @@ The fleet's Pages workflow publishes root teaser media followed by the entire
 `dist` tree, so production and preview both ship the Vite public assets.
 There is no root GLB compatibility copy, second tracked model directory or root HTML.
 
-Run `npm run check`, `npm test`, `npm run build`, `npm run test:e2e`.
+Run `pnpm run check`, `pnpm test`, `pnpm run build`, `pnpm run test:e2e`.
 The production build, actual asset parsing, gameplay/fallback and WebGL checks
 are automated; images are review artifacts, never pixel-diff tests.
 The upstream preview workflow requires a branch in the upstream repository.

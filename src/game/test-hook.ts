@@ -12,6 +12,7 @@ import type { StreetscapeLayout } from '#world/streetscape';
 import { VegetationContext, VegetationKind, type VegetationLayout } from '#world/vegetation';
 import type { WaterBodies } from '#world/water-shapes';
 import { type Car, CarMode } from './cars';
+import type { KioskKeeperId } from './cast/kiosk-keeper';
 import { treatsOf } from './cats';
 import type { Emoting } from './emotes';
 import type { Health } from './health';
@@ -19,12 +20,13 @@ import type { MenuTab } from './menu-tab';
 import type { PlayerState } from './player';
 import type { RapierLabState } from './rapier-lab';
 import type { BikeRider } from './render/bike-rider';
+import type { CarEntry } from './render/car-entry';
 import type { GpuBackend } from './render/gpu-backend';
 import type { Sky } from './render/sky';
-import type { StreetLights } from './render/street-lights';
 import type { SunStreaks } from './render/sun-streaks';
 import type { Perf } from './sim/perf';
 import type { GameState, ViewState } from './state';
+import type { StreetLamps } from './street-lamps';
 
 /** What the smoke tests can read. The getters are read when a test asks. */
 export interface TestHookDeps {
@@ -40,6 +42,7 @@ export interface TestHookDeps {
   readonly waypoint: { x: number; z: number } | null; // the spot set on the map, or none
   readonly cockpit: boolean; // the camera is in the driver's seat (#473)
   readonly rider: BikeRider['state']; // you on the motocross bike: getting on, riding, off, and how high it flies (#299)
+  readonly carEntry: CarEntry['state']; // climbing into a car or out of it, and how far its door is open; null while nothing climbs (#548)
   readonly firstPerson: boolean; // the camera is at your eyes on foot
   readonly styled: boolean; // frames are drawn through the cel-shaded style (#206): on unless the player turned it off in Graphics
   readonly remotePlayers: number | null; // other players shown (lab: multiplayer); null until its code has loaded
@@ -48,6 +51,13 @@ export interface TestHookDeps {
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
   readonly webgpu: GpuBackend | null; // the WebGPU renderer's backend once it has started: 'webgpu' or 'webgl2'; null on a WebGLRenderer, where it can't start
   readonly pickadoll: object | null; // ?lab=pickadoll once its code runs: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
+  readonly gallery: object | null; // ?lab=pickadoll once its code runs: a round at the range, whether it runs, its score, the time left and the lit boards (#545)
+  readonly heist: object | null; // ?lab=heist once its code runs: the heist's phase, whether you carry the loot, how lit you stand, and each patrol's mode
+  readonly conny: object | null; // ?lab=conny once its code runs: the gas meter, hovering, slamming, and the boosts and slams so far
+  readonly lillebror: object | null; // ?lab=lillebror once its code runs: his charges, whether he's bursting, and the bursts so far
+  readonly cloak: object | null; // ?lab=powers with the bracelet at tier 2 or more, once its code runs: whether you're unseen, the next vanish's charge, and the vanishes so far
+  readonly worn: object; // each item's tier, 0 when not worn: ?lab=conny wears the rocket, ?lab=lillebror the sneakers, ?lab=powers any
+  readonly kaparen: boolean | null; // ?lab=kaparen once his body is built: whether it is the player's model (#1717); null without the lab
   readonly sound: {
     readonly context: string;
     readonly voices: number;
@@ -60,7 +70,8 @@ export interface TestHookDeps {
     readonly steps: number;
     readonly otherCars: { readonly heard: number; readonly started: number };
     readonly ownEngine: boolean;
-  }; // the audio context's state ('none' until Start makes it), the voices playing, the sounds started so far (src/game/audio/player.ts), the nearest house on each side that sound comes back off (Infinity with none in range), what is around the camera with the ambient beds playing there (src/game/audio/ambience-sound.ts), the footsteps and landings that started a sound (src/game/audio/step-sound.ts), how many other cars are heard with the sounds they started (src/game/audio/other-cars.ts), and whether the engine of the car you drive plays (src/game/audio/engine-sound.ts)
+    readonly music: { readonly piece: string; readonly sting: string | null; readonly bar: number } | null;
+  }; // the audio context's state ('none' until Start makes it), the voices playing, the sounds started so far (src/game/audio/player.ts), the nearest house on each side that sound comes back off (Infinity with none in range), what is around the camera with the ambient beds playing there (src/game/audio/ambience-sound.ts), the footsteps and landings that started a sound (src/game/audio/step-sound.ts), how many other cars are heard with the sounds they started (src/game/audio/other-cars.ts), whether the engine of the car you drive plays (src/game/audio/engine-sound.ts), and the piece in the music slot with its sting and the bar it is in, null when none plays (src/game/audio/music.ts)
   readonly stars: number;
   readonly track: { onTrack(x: number, z: number): boolean }; // Hagabanan's dirt (#117), read by the smoke tests
   readonly cats: number;
@@ -118,6 +129,11 @@ export interface TestHookDeps {
   readonly perf: Pick<Perf, 'sections' | 'stepsPerFrame'>; // where the frames' time went over the last second, costliest first, and the fixed steps a frame ran (src/game/sim/perf.ts): empty outside dev mode and in the first second
   readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts), its hour through the night skip too (hourOf), and the sun's share of its light
   readonly skroten: { readonly open: boolean; readonly gateClosedShare: number }; // its hours, and how far its gate has slid across: 0 open, 1 shut
+  readonly kioskKeeper: {
+    readonly look: KioskKeeperId | null;
+    readonly shutterDown: number;
+    readonly backHatch: number;
+  }; // who is behind the kiosk's front hatch (KioskKeeperId, null while shut), how far down its shutter is and how far up the secret back hatch is, 0 to 1
   readonly dog: { readonly mode: number; readonly x: number; readonly z: number }; // Bulten, Skroten's yard dog: his DogMode (src/game/yard-dog.ts) and where he is
   readonly lights: {
     readonly mode: string;
@@ -128,8 +144,8 @@ export interface TestHookDeps {
     readonly windowCones: number; // and the cones of light they throw on the ground outside (render/window-spill.ts)
     readonly beams: { readonly front: number; readonly rear: number }; // the beams and pools on the road (render/car-beams.ts)
     readonly headlight: boolean; // the real light on the player's car is on (render/car-headlight.ts)
-    readonly street: Pick<StreetLights, 'lit' | 'total' | 'cycling' | 'dead'>;
-  }; // car lights (car-lamps.ts): ?lights=, lightLevel's dark, glowing lamps; the street lamps (render/street-lights.ts)
+    readonly street: Pick<StreetLamps, 'lit' | 'total' | 'cycling' | 'dead'>;
+  }; // car lights (car-lamps.ts): ?lights=, lightLevel's dark, glowing lamps; the street lamps' rules (street-lamps.ts)
   sunStreaks: Pick<SunStreaks, 'state'> | null; // null with ?sunrays=off
 }
 
@@ -288,6 +304,7 @@ export function installTestHook(g: TestHookDeps) {
         lab: g.labs,
         cockpit: g.cockpit,
         rider: g.rider,
+        carEntry: g.carEntry,
         firstPerson: g.firstPerson,
         styled: g.styled,
         remotePlayers: g.remotePlayers,
@@ -310,6 +327,13 @@ export function installTestHook(g: TestHookDeps) {
           movers: g.rapier.movers,
         },
         pickadoll: g.pickadoll,
+        gallery: g.gallery,
+        heist: g.heist,
+        conny: g.conny,
+        lillebror: g.lillebror,
+        cloak: g.cloak,
+        worn: g.worn,
+        kaparen: g.kaparen,
         webgpu: g.webgpu,
         x: player.x,
         z: player.z,
@@ -363,6 +387,11 @@ export function installTestHook(g: TestHookDeps) {
         night: g.day.night,
         sunLight: g.day.sunLight,
         skroten: { open: g.skroten.open, gateClosedShare: g.skroten.gateClosedShare },
+        kioskKeeper: {
+          look: g.kioskKeeper.look,
+          shutterDown: g.kioskKeeper.shutterDown,
+          backHatch: g.kioskKeeper.backHatch,
+        },
         dog: { mode: g.dog.mode, x: g.dog.x, z: g.dog.z },
         lights: {
           mode: g.lights.mode,

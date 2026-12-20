@@ -120,7 +120,10 @@ makes a closure. Mode names for the debug view come from the keys of the mode ma
 
 ## Senses
 
-**Status: open. The numbers below are first guesses for `systems-designer` to own; the structure is the proposal.**
+**Status: sight, the noise buffer and memory are built, standalone, in `src/game/sim/senses.ts` (#1120), as plain
+functions any NPC can call; the brain (#1118) uses them once it lands. The grid, staggered thinking and the physics ray
+come later; the ray is passed in, and sight shrinks with the light (#1723) down to the near range (`nearSenseM` in the
+code). The numbers below are first guesses for `systems-designer` to own.**
 
 | Constant (per kind) | Meaning | Pedestrian | Cat | Yard dog (#687) | Police (only if ticket 7) |
 |---|---|---|---|---|---|
@@ -135,9 +138,10 @@ makes a closure. Mode names for the debug view come from the keys of the mode ma
   fence or a parked car hides you too. The cheap checks first keep the rays few: only NPCs who think this step, are
   close enough and face you cast one. If the measured cost is too high on a phone, the fallback is a few samples
   along the line against the house outlines (`BuildingIndex`), which sees houses only.
-- **Hearing** is a small ring buffer of noises raised this step (a crash, a shot, a horn, a siren, a sprint), each with a
-  place and a radius, at most 8 a step, reused. A thinking NPC reads the buffer, not the world. When the event bus (#367)
-  arrives, its events feed the buffer; the senses don't wait for it.
+- **Hearing** is a small buffer of noises raised this step (a crash, a shot, a horn, a siren, a sprint), each with a
+  place and a radius, at most 8 a step, reused. When it is full, a new noise replaces the quietest one (the smallest
+  radius), or is dropped if it is quieter still. A thinking NPC reads the buffer, not the world. When the event bus
+  (#367) arrives, its events feed the buffer; the senses don't wait for it.
 - **Unseen** includes: the player inside a safehouse or a shop, and, for pedestrians, the player in a car past
   `NEAR_SENSE_M` (they see a car, not who is in it). Memory then runs down as usual.
 - **What they react to** is the kind's business: #940 (people notice your weapon) is a sight check that reads what you
@@ -271,7 +275,7 @@ Type Task, `scope:npc`, `prio:mid`. Blocked by #278.
   (mode and countdown over each pedestrian) and the `npc` console command (`list`, `show`, `mode`, `freeze`).
 - **Done when:** a Vitest scenario with a seed, a hand-built street (`tests/unit/world/fixture.ts`) and a scripted
   player gives the same positions and modes, step for step, before and after the move (record the trace from #278's
-  code first); `?debug=brains` shows an angry pedestrian's mode counting down; `npm run check` and the smoke tests pass
+  code first); `?debug=brains` shows an angry pedestrian's mode counting down; `pnpm run check` and the smoke tests pass
   unchanged; #1107–#1111 are checked against the new shape.
 - **Not in it:** senses, staggering, other kinds.
 
@@ -308,6 +312,9 @@ gangs (#746, #1052) and raggare (#704, #705), and #702's memory fed by witnesses
 
 Type Feature, `scope:police`. Only if `game-designer` agrees; with #63. Today's chase as modes, with sight and a last
 known position, so losing them behind a barn becomes possible. Evade's 170 m for 18 s stays the rule the player learns.
+Built behind `?lab=heist` (#1124): `src/game/sim/police-sight.ts` gives each police car modes (patrol, suspicious,
+search, alert), a suspicion that fills only where you're lit or in its headlights, and a last known position, which the
+chase drives to while it can't see you.
 
 ### 8. Sneak past people: noise and cover decide whether you're noticed
 

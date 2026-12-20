@@ -13,7 +13,7 @@ import { MODES } from './built-in-macros';
 import { LightsMode } from './car-lamps';
 import { num } from './command-args';
 import { type Commands, reloading, UsageError } from './commands';
-import { CycleSetting, clockTime, DAWN_H, DUSK_H, SunraysSetting } from './day-cycle';
+import { CycleSetting, clockTime, DAY_H, SunraysSetting } from './day-cycle';
 import { DebugView } from './debug-view';
 import { SUBCOMMAND } from './macros';
 import { MenuTab } from './menu-tab';
@@ -49,9 +49,9 @@ interface UrlParam {
  * tests/unit/game/url-commands.test.ts fails on a parameter the code reads that isn't here.
  */
 export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
-  // `?time=` reads a plain number, which the game clamps to the day or, unread, starts at 10:00: the hour is checked and
-  // written as the console's `time` takes it, so 16:30 is 16.5 and 22 is refused
-  const hour = clockTime(ParamKey.TIME);
+  // `?time=` reads a plain number, the hour today that the clock starts at and runs on from; unread, it keeps Swedish time:
+  // the hour is checked and written as the console's `time` takes it, so 16:30 is 16.5
+  const hour = clockTime(ParamKey.TIME, 0, DAY_H);
   return [
     { key: 'dev', help: 'dev mode, with any value: this console, fps, tune' },
     { key: ParamKey.LAB, help: 'lab experiments, comma-separated: the lab command lists them' },
@@ -59,7 +59,7 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
     {
       key: ParamKey.TIME,
       parse: w => hourValue(hour.parse(w)),
-      help: `the hour the day starts at, ${DAWN_H} to ${DUSK_H}: 16.5 or 16:30`,
+      help: 'the hour today the clock starts at, 0 to 24, in place of Swedish time now: 16.5 or 16:30',
     },
     { key: 'cycle', values: Object.values(CycleSetting), help: 'hold the clock' },
     { key: 'clouds', values: [...CLOUD_COVERS, ...Object.values(CloudsSetting)], help: 'cloud cover' },
@@ -92,6 +92,7 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
       help: 'sounds the same in both ears, or placed as a head hears them',
     },
     { key: 'tune', help: 'tunables, key:value,…: tune list has the keys' },
+    { key: 'wear', help: 'items and their tiers, with ?lab=powers: raketen:3,dojorna:1,armbandet:2 (1–3; alone, 3)' },
     { key: 'seed', help: 'the trisslott seed: a whole number' },
     { key: 'capture', help: 'the camera hook the trailer rig uses, with any value' },
     // the multiplayer lab's (src/game/net/start.ts, the design in #1457)

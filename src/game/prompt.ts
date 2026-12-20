@@ -1,10 +1,14 @@
 // The E prompt (what pressing E would do here), the safehouse plate with its lying-low timer, and the speed plate.
 // DOM over the canvas. Moved from src/game/main.ts (#177); main.ts passes in what the prompt asks about.
-import type { Car } from './cars';
+import { type Car, CarMode } from './cars';
+import { KioskSide } from './cast/kiosk-keeper';
 import { type Cat, treatsOf } from './cats';
 import { CHARACTERS, NamedCharacter } from './characters';
+import { clockText } from './day-cycle';
 import { fmtKr } from './economy';
 import { wrecked } from './health';
+import type { KioskBackHatch } from './kiosk-back-hatch';
+import { KIOSK_HOURS } from './opening-hours';
 import type { Place } from './places';
 import { tooFastToGetOut } from './player';
 import { hasLimiterSwitch } from './sim/upgrades';
@@ -40,6 +44,11 @@ const whoNote = (name: string, coarse: boolean) =>
     ? `<button type="button" class="who" data-who aria-label="Who’s ${name}? Opens the wiki in a new tab" title="Who’s this?">${WHO_ICON}</button>`
     : `<span class="also"><kbd>${WHO_KEY.LABEL}</kbd>Who’s this? ${EXTERNAL_LINK_ICON}</span>`;
 
+// the kiosk's prompt by its side: no E while the shutter is down, as it sells nothing then (E still gets her word that
+// it's shut); her night side is round the back
+const kioskPrompt = (side: KioskSide) =>
+  side === KioskSide.DAY ? '<kbd>E</kbd>Shop at the kiosk' : 'Closed · opens ' + clockText(KIOSK_HOURS.opensH);
+
 /** What the prompt reads from the rest of the game. The getters are read every time it is drawn. */
 export interface ActionPromptDeps {
   $(id: string): HTMLElement;
@@ -51,11 +60,14 @@ export interface ActionPromptDeps {
   readonly inDriverSeat: boolean; // the camera is in the driver's seat (cockpit.ts)
   readonly hasDriverSeat: boolean; // what you drive has a seat to look from: not the motocross bike (cockpit.ts)
   nearPlace(): Place | null;
+  readonly kioskSide: KioskSide; // the kiosk's day side, shut, or the keeper's night side
+  readonly kioskBack: Pick<KioskBackHatch, 'canKnock' | 'canTalk' | 'answering'> | null; // its secret back hatch; null where a test leaves it out
   skrotenBuys(): boolean; // the car you drive stands on Skroten's ring, and Skroten would buy it
   skrotenLiftRepairKr(): number | null; // the car you drive stands on the workshop's lift: what Plåt-Pelle asks to mend it (0 for a whole car); null when he wouldn't work on it
   skrotenDeals(): boolean; // Plåt-Pelle does business with you now
   nearOwner(): boolean; // you stand on foot next to Plåt-Pelle
   nearDog(): boolean; // you stand on foot next to Bulten, and can pet him
+  nearRange(): boolean; // you stand on foot at the shooting range's firing line, where E starts a round (?lab=pickadoll)
   nearCat(): Cat | null;
   nearestCar(): Car | null;
   catFirst(kt: Cat | null, pl: Place | null): boolean;
@@ -107,6 +119,7 @@ export class ActionPrompt {
       skrotenDeals,
       nearOwner,
       nearDog,
+      nearRange,
       nearCat,
       nearestCar,
       catFirst,
@@ -114,10 +127,10 @@ export class ActionPrompt {
       esc,
     } = this.g;
     const pr = $('prompt'),
-      reach = game.started && !(game.onRoof && !game.inCar), // up on a roof, nothing below is in reach (#1526)
-      pl = reach && !places.inside ? nearPlace() : null,
-      kt = reach ? nearCat() : null,
-      c = reach && !game.inCar && !places.inside ? nearestCar() : null,
+      canReach = game.started && !(game.onRoof && !game.inCar), // up on a roof, nothing below is in reach (#1526)
+      pl = canReach && !places.inside ? nearPlace() : null,
+      kt = canReach ? nearCat() : null,
+      c = canReach && !game.inCar && !places.inside ? nearestCar() : null,
       liftKr = game.inCar ? skrotenLiftRepairKr() : null;
     this.whoNear = null;
     $('hide').hidden = !places.inside;
@@ -142,11 +155,26 @@ export class ActionPrompt {
       );
     } else if (pl) {
       pr.hidden = this.g.menuOpen;
-      this.show(pr, '<kbd>E</kbd>' + (pl.kind === 'safe' ? 'Go inside the safehouse' : 'Handla i kiosken'));
-    } else if (reach && nearDog()) {
+      this.show(pr, pl.kind === 'safe' ? '<kbd>E</kbd>Go inside the safehouse' : kioskPrompt(this.g.kioskSide));
+    } else if (canReach && nearRange()) {
+      pr.hidden = this.g.menuOpen;
+      this.show(pr, '<kbd>E</kbd>Shoot a round');
+    } else if (canReach && (this.g.kioskBack?.canKnock || this.g.kioskBack?.canTalk || this.g.kioskBack?.answering)) {
+      pr.hidden = this.g.menuOpen;
+      const back = this.g.kioskBack;
+      // no E while she comes: it waits
+      this.show(
+        pr,
+        back.canTalk
+          ? '<kbd>E</kbd>Talk to the kiosk keeper'
+          : back.answering
+            ? 'Someone’s coming…'
+            : '<kbd>E</kbd>Knock',
+      );
+    } else if (canReach && nearDog()) {
       pr.hidden = this.g.menuOpen;
       this.show(pr, '<kbd>E</kbd>Pet ' + DOG_NAME);
-    } else if (reach && nearOwner()) {
+    } else if (canReach && nearOwner()) {
       pr.hidden = this.g.menuOpen;
       this.whoNear = NamedCharacter.PLAT_PELLE;
       const { name } = CHARACTERS[this.whoNear];
@@ -174,7 +202,7 @@ export class ActionPrompt {
       pr.hidden = this.g.menuOpen || !skrotenDeals(); // like the sell prompt, none when Plåt-Pelle would refuse: with stars, or closed
       this.show(pr, '<kbd>E</kbd>Buy the ' + carName(c) + ' · ' + fmtKr(c.saleKr));
     } else if (c) {
-      pr.hidden = false;
+      pr.hidden = c.mode === CarMode.AI && tooFastToGetOut(c); // like E, which refuses a car someone drives this fast
       this.show(
         pr,
         '<kbd>E</kbd>' + (c.owned ? 'Get in the ' : 'Steal the ') + carName(c) + (wrecked(c) ? ' (wrecked)' : ''),

@@ -56,7 +56,7 @@ export default defineConfig({
         '.md',
         '.svx',
       ],
-      // served next to the game, at the root of vrigstad-joyride.se; a PR preview: BASE_PATH=/pr-preview/pr-<n> npm run build
+      // served next to the game, at the root of vrigstad-joyride.se; a PR preview: BASE_PATH=/pr-preview/pr-<n> pnpm run build
       paths: {
         base: (process.env.BASE_PATH ?? '') as '',
       },

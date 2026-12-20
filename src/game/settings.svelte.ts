@@ -136,6 +136,19 @@ export const SETTINGS = {
     needsReload: false,
     requires: SOUND,
   },
+  MUSIC: {
+    id: 'music',
+    kind: SettingKind.RANGE,
+    label: 'Music',
+    help: 'How loud the music is, beside everything else you hear.',
+    group: SETTING_GROUPS.SOUND,
+    default: 0.6, // × the music bus: under the game's own sounds, which tell you what happens
+    min: 0,
+    max: 1,
+    step: 0.05,
+    needsReload: false,
+    requires: SOUND,
+  },
 } as const satisfies Record<string, SettingDef>;
 
 export type Setting = (typeof SETTINGS)[keyof typeof SETTINGS];

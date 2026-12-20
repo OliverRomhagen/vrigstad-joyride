@@ -46,6 +46,31 @@ export const LAB_EXPERIMENTS = [
     name: 'Tree trunks you hit, and thin ones you snap',
     cost: 'No download; a grid of every tree trunk, built at start (a few thousand circles), and one more check each time a car, a person or a cat is pushed out of the walls',
   },
+  {
+    id: 'heist',
+    name: 'Night heist: police who see only where you are lit',
+    cost: 'No download; for each chasing police car, a light lookup and at most one ray through the physics world a step',
+  },
+  {
+    id: 'kaparen',
+    name: 'Play as Kaparen, the pirate sniper',
+    cost: 'Nothing to download; his model has more boxes than the box person, about 1,100 triangles against 60, drawn once',
+  },
+  {
+    id: 'conny',
+    name: 'Conny: a raggare whose farts boost, hover and slam',
+    cost: 'No download; his own body in place of the box person, a few see-through meshes and sprites for his puffs, rings and stars, and a small meter in the HUD',
+  },
+  {
+    id: 'lillebror',
+    name: 'EPA-lillebror: a burst of super speed, a run up walls, and an afterimage the police chase',
+    cost: 'No download; his own body in place of the box person, one instanced mesh for his neon prints, a ring, a see-through copy of him for the afterimage (its shader built at the first burst), and a small meter in the HUD',
+  },
+  {
+    id: 'powers',
+    name: "Powers as items: Conny's rocket, lillebror's sneakers and Kaparen's cloaking bracelet, with ?wear=raketen:3,dojorna:1",
+    cost: "No download; the characters' effects and meters together, on the box person, and a Cloak button on a touch screen",
+  },
 ] as const satisfies readonly LabExperiment[];
 
 export type LabId = (typeof LAB_EXPERIMENTS)[number]['id'];

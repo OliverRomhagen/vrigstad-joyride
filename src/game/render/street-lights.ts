@@ -1,10 +1,10 @@
 // The street lamps lit in the dark (#144 §9.4): the luminaire glass glows sodium orange, a soft pool of light lies on the
 // ground under each lamp, and a halo hangs just under each lit head. Pools and halos are one draw call each for every lamp,
-// placed once; only their colours change, as street-lamps.ts switches each lamp on, warms it up or lets it fail. Until the
-// dark can light a lamp, update() returns after one comparison, and it uploads colours only on a frame one changed.
+// placed once; only their colours change, as street-lamps.ts's StreetLamps switches each lamp on, warms it up or lets it
+// fail. While no step has looked at the lamps, update() returns after one check, and it uploads colours only on a frame one changed.
 // Nothing here lights the cars or the houses: no lights in the scene, no shader cost.
 import * as THREE from 'three';
-import { LAMP_ON_DARK, type Lamp, LampFault, type LampLight, landLamp, newLamp, stepLamp } from '#game/street-lamps';
+import type { StreetLamps } from '#game/street-lamps';
 import { col } from '#world/three-legacy';
 import { glowDot } from './car-glow';
 
@@ -47,7 +47,7 @@ const MAX_UPLOAD_RUNS = 4;
 
 /** A lamp's light source, as lampEmitters (src/world/furniture/placement.ts) gives it: y is over the ground at the pole's foot (m). */
 export interface StreetLampEmitter {
-  /** the placement's id, for knockDown */
+  /** the placement's id, for StreetLamps.knockDown */
   id: string;
   x: number;
   y: number;
@@ -57,6 +57,8 @@ export interface StreetLampEmitter {
   footZ: number;
   coneDeg: number;
   rangeM: number;
+  /** how wide its pool of light on the ground is (m), lampPoolAcrossM's: the rules' reach is half of it */
+  poolAcrossM: number;
 }
 
 export interface StreetLightsDeps {
@@ -67,6 +69,8 @@ export interface StreetLightsDeps {
   groundAt(x: number, z: number): number;
   /** the glass of every lamp (StreetFurniture.materials.luminaire), owned by the furniture: lit here, never freed */
   luminaire: THREE.MeshLambertMaterial;
+  /** what each lamp shows, one per emitter in the same order: stepped by the game, read here */
+  lamps: Pick<StreetLamps, 'onByLamp' | 'warmByLamp' | 'steps' | 'lit'>;
 }
 
 /**
@@ -85,19 +89,11 @@ export function fogToBlack<M extends THREE.Material>(material: M) {
 }
 
 export class StreetLights {
-  /** how many lamps were lit in the last update, of how many; and how many are cycling or dead: the test hook's */
-  lit = 0;
-  readonly total: number;
-  readonly cycling: number;
-  readonly dead: number;
-  private readonly lamps: Lamp[];
-  private readonly light: LampLight = { on: 0, warm: 0 };
+  private readonly lamps: StreetLightsDeps['lamps'];
+  private drawnSteps = -1; // the lamps' step count when last drawn, so the first frame draws them
   /** each lamp's brightness and warmth as last drawn, so a frame uploads only the lamps that changed */
   private readonly drawnOnByLamp: Float32Array;
   private readonly drawnWarmByLamp: Float32Array;
-  /** 1 for a lamp a car knocked over: it stays dark until it's back on its foot */
-  private readonly downByLamp: Uint8Array;
-  private readonly lampById: Map<string, number>;
   private readonly pools: THREE.Mesh;
   private readonly poolColour: THREE.BufferAttribute;
   /** per pool point, 0 where it touches a quad left dark beside a step and 1 elsewhere: poolGeometry's `edgeFadeByPoint` */
@@ -106,25 +102,18 @@ export class StreetLights {
   private readonly haloColour: THREE.BufferAttribute;
   private readonly texture: THREE.CanvasTexture;
   private readonly luminaire: THREE.MeshLambertMaterial;
-  /** some lamp still wants to be on, or is warming up: update() has work to do even with too little dark to light one */
-  private awake = false;
   private readonly _c = new THREE.Color();
   /** the first and last lamp of each run whose colours changed this frame: reused, so update() allocates no arrays */
   private readonly runStart = new Int32Array(MAX_UPLOAD_RUNS);
   private readonly runEnd = new Int32Array(MAX_UPLOAD_RUNS);
 
-  constructor({ scene, doc, emitters, groundAt, luminaire }: StreetLightsDeps) {
+  constructor({ scene, doc, emitters, groundAt, luminaire, lamps }: StreetLightsDeps) {
     this.luminaire = luminaire;
     luminaire.emissive.copy(LAMP_COLOUR);
     luminaire.emissiveIntensity = 0;
-    this.lamps = emitters.map(e => newLamp(e.x, e.z));
-    this.total = this.lamps.length;
-    this.cycling = this.lamps.filter(l => l.fault === LampFault.CYCLING).length;
-    this.dead = this.lamps.filter(l => l.fault === LampFault.DEAD).length;
-    this.drawnOnByLamp = new Float32Array(this.total);
-    this.drawnWarmByLamp = new Float32Array(this.total);
-    this.downByLamp = new Uint8Array(this.total);
-    this.lampById = new Map(emitters.map((e, i) => [e.id, i]));
+    this.lamps = lamps;
+    this.drawnOnByLamp = new Float32Array(emitters.length);
+    this.drawnWarmByLamp = new Float32Array(emitters.length);
     this.texture = glowDot(doc);
 
     const { geometry: pool, edgeFadeByPoint } = poolGeometry(emitters, groundAt);
@@ -180,35 +169,33 @@ export class StreetLights {
     scene.add(this.pools, this.halos);
   }
 
-  /** Once a frame: each lamp at darkness `dark` (lightLevel's, 0 day … 1 full dark) and clock `timeS` (s). */
-  update(dark: number, timeS: number) {
-    // below LAMP_ON_DARK no lamp switches on, and with none awake every one is already drawn dark
-    if (dark < LAMP_ON_DARK && !this.awake) return;
-    let on = 0,
-      awake = false,
-      sum = 0,
+  /** Once a frame, after the lamps' step: draws what each lamp shows. */
+  update() {
+    // no step looked at the lamps since the last frame: every lamp is as it was, and already drawn
+    if (this.lamps.steps === this.drawnSteps) return;
+    this.drawnSteps = this.lamps.steps;
+    const { onByLamp, warmByLamp } = this.lamps,
+      count = this.drawnOnByLamp.length;
+    let sum = 0,
       runs = 0; // how many of runStart and runEnd this frame uses
-    for (let i = 0; i < this.lamps.length; i++) {
-      const lamp = this.lamps[i],
-        o = stepLamp(lamp, dark, timeS, this.light);
-      awake ||= lamp.wanted;
-      if (this.downByLamp[i]) o.on = 0; // still stepped, so it's where it should be when it stands again
-      if (o.on > 0) on++;
-      sum += o.on;
-      if (o.on === this.drawnOnByLamp[i] && o.warm === this.drawnWarmByLamp[i]) continue;
-      this.drawnOnByLamp[i] = o.on;
-      this.drawnWarmByLamp[i] = o.warm;
+    for (let i = 0; i < count; i++) {
+      const on = onByLamp[i],
+        warm = warmByLamp[i];
+      sum += on;
+      if (on === this.drawnOnByLamp[i] && warm === this.drawnWarmByLamp[i]) continue;
+      this.drawnOnByLamp[i] = on;
+      this.drawnWarmByLamp[i] = warm;
       if (runs && i === this.runEnd[runs - 1] + 1) this.runEnd[runs - 1] = i;
       else if (runs < MAX_UPLOAD_RUNS) {
         this.runStart[runs] = this.runEnd[runs] = i;
         runs++;
       } else this.runEnd[runs - 1] = i;
       const first = i * POOL_GRID * POOL_GRID;
-      const c = this._c.copy(STRUCK_COLOUR).lerp(LAMP_COLOUR, o.warm).multiplyScalar(o.on);
+      const c = this._c.copy(STRUCK_COLOUR).lerp(LAMP_COLOUR, warm).multiplyScalar(on);
       this.haloColour.setXYZ(i, c.r, c.g, c.b);
       c.copy(STRUCK_COLOUR)
-        .lerp(POOL_COLOUR, o.warm)
-        .multiplyScalar(o.on * POOL_STRENGTH);
+        .lerp(POOL_COLOUR, warm)
+        .multiplyScalar(on * POOL_STRENGTH);
       const pool = this.poolColour.array as Float32Array;
       for (let v = first; v < first + POOL_GRID * POOL_GRID; v++) {
         const fade = this.poolEdgeFadeByPoint[v];
@@ -217,10 +204,8 @@ export class StreetLights {
         pool[v * 3 + 2] = c.b * fade;
       }
     }
-    this.lit = on;
-    this.awake = awake;
     // one material for every lamp's glass: it glows with the share lit; the halos and pools show each lamp's own state
-    this.luminaire.emissiveIntensity = this.lamps.length ? sum / this.lamps.length : 0;
+    this.luminaire.emissiveIntensity = count ? sum / count : 0;
     if (runs) {
       // upload only the lamps that changed: a cycling lamp warms up all night, and the whole pool buffer is ~270 kB
       const perPool = POOL_GRID * POOL_GRID * 3;
@@ -232,24 +217,7 @@ export class StreetLights {
       }
       this.poolColour.needsUpdate = this.haloColour.needsUpdate = true;
     }
-    this.pools.visible = this.halos.visible = on > 0;
-  }
-
-  /** Lands every lamp where it would be long after the dark reached `dark` (landLamp); the next update draws them. */
-  land(dark: number, timeS: number) {
-    for (const lamp of this.lamps) landLamp(lamp, dark, timeS);
-    this.awake = true; // so the next update draws them, lit or dark
-  }
-
-  /**
-   * A lamp knocked off its foot goes dark, pool and halo too, and lights again once it's back on it. The
-   * ids are lampEmitters'; another prop's id is ignored.
-   */
-  knockDown(id: string, down: boolean) {
-    const i = this.lampById.get(id);
-    if (i === undefined) return;
-    this.downByLamp[i] = down ? 1 : 0;
-    if (down) this.awake = true; // so the next update draws it dark, even with too little dark to light one
+    this.pools.visible = this.halos.visible = this.lamps.lit > 0;
   }
 
   /**
@@ -315,8 +283,7 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
     sample = new Float32Array(fine * fine),
     height = new Float32Array(perPool); // one pool's ground under each point, before POOL_LIFT_M
   emitters.forEach((e, i) => {
-    // the cone's footprint on the ground, no wider than the lamp reaches
-    const across = Math.min(2 * Math.tan((e.coneDeg * Math.PI) / 360) * e.y, e.rangeM),
+    const across = e.poolAcrossM, // the cone's footprint on the ground
       half = across / 2,
       step = across / (fine - 1);
     for (let a = 0; a < fine; a++)

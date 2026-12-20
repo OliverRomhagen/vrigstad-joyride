@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
 
-// Smoke tests run against the built pages in dist/ (npm run build first), served the way GitHub Pages serves them.
+// Smoke tests run against the built pages in dist/ (pnpm run build first), served the way GitHub Pages serves them.
 // Set E2E_PORT per worktree when running several at once, so a run never reuses another worktree's server.
 const PORT = Number(process.env.E2E_PORT) || 8043;
 
