@@ -192,7 +192,7 @@ import { RagdollMeshes } from './render/ragdoll-meshes';
 import { PlaceMeshes } from './render/places';
 import { GroundTexture } from './render/ground-texture';
 import { FlakeWarmer } from './render/paint-flakes';
-import { BAR_BLUE, BAR_RED, barGeo, barMat, blob, blobParts, blobTex, boxGeo, carGeo, carMatFor, dressPerson, GLASS, geoCache, PROFILES, paintMat, personParts, lampGeo, TRACTOR_CAB } from './render/models';
+import { BAR_BLUE, BAR_RED, barGeo, barMat, blob, blobParts, blobTex, boxGeo, carGeo, carMatFor, sharesCarGeo, dressPerson, GLASS, geoCache, PROFILES, paintMat, personParts, lampGeo, TRACTOR_CAB } from './render/models';
 import { buildStage, pixelRatio, pixelRatioParam, SUN_DIR, setUpRenderer, wantsMsaa } from './render/stage';
 import { type MakeScreenInk, ToonStyle } from './render/toon-style';
 import { LitWindows } from './render/lit-windows';
@@ -474,7 +474,7 @@ const vehicleVisuals = new VehicleVisuals(coarse, (c, body) => {
 }, c => lampsOf(c as RenderedCar));
 // the motocross bike's rider, flight and lean (#299, src/game/render/bike-rider.ts); its getters name things declared further down
 const bikeRider = new BikeRider({ person: () => player.mesh, ridden: () => (game.inCar && game.pcar?.T.twoWheel ? meshed(game.pcar) : null), groundY: (c, at) => carMeshes.groundY(meshed(c), at), place: (c, at) => placeCar(meshed(c), 0, at), springs: c => bodyMotion.state(meshed(c)), bars: c => vehicleVisuals.steeringOf(meshed(c)), hidden: () => cockpit.inside, spaceHeld: () => !!input.keys.brake, wheelieHeld: () => !!input.keys.run });
-const carMeshes = new CarMeshes({ scene, groundAt, normalAt, carGeo, lampGeo, carMat: carMatFor, blob, barGeo, barMat, vehicleVisuals, bodyMotion, repainted: c => cockpit.reclip(c), bike: bikeRider });
+const carMeshes = new CarMeshes({ scene, groundAt, normalAt, carGeo, sharesCarGeo, lampGeo, carMat: carMatFor, blob, barGeo, barMat, vehicleVisuals, bodyMotion, repainted: c => cockpit.reclip(c), bike: bikeRider });
 const flakeWarmer = new FlakeWarmer({ renderer, scene, camera, standInGeo: carGeo, standInMat: carMatFor });   // compiles the metallic paint's shader while Skroten offers it
 // the Rapier car (?lab=rapier-drive): its body is the car while it has one, so a car that rolled stays rolled when left,
 // and its model is placed with the body's own pose (rapier-drive.ts). The model's forward is the body's backward (the body's

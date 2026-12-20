@@ -17,12 +17,14 @@ const blobs: THREE.Mesh[] = []; // every blob shadow made, in its parent as mode
 function meshes(
   lampGeo: (type: string, end: 1 | -1) => THREE.BufferGeometry | null,
   bike?: { lift(c: Car): number; tilt(c: Car): THREE.Quaternion | null; shift(c: Car): THREE.Vector3 | null },
+  sharesCarGeo: (paint: string) => boolean = () => true,
 ) {
   return new CarMeshes({
     scene: new THREE.Scene(),
     groundAt: () => 0,
     normalAt: () => new THREE.Vector3(0, 1, 0),
     carGeo: () => new THREE.BufferGeometry(),
+    sharesCarGeo,
     lampGeo,
     carMat: () => new THREE.MeshBasicMaterial(),
     blob: (parent, w, l) => {
@@ -166,5 +168,38 @@ describe("a two-wheeler's blob shadow (#299)", () => {
     expect(c.mesh.localToWorld(rear.clone()).distanceTo(rear)).toBeLessThan(1e-6); // the rear tyre stays where it was
     const at = shadow.getWorldPosition(new THREE.Vector3());
     expect(at.distanceTo(new THREE.Vector3(0, 0.06, 0))).toBeLessThan(1e-6); // and so does the shadow
+  });
+});
+
+describe('CarMeshes and a colour mixed to order (#1044)', () => {
+  const OWN = '#123456'; // a colour no car comes in: its stand-in body is the car's own
+  const owns = (paint: string) => paint !== OWN;
+
+  it('disposes the own body when the car is resprayed, and keeps a shared one', () => {
+    const m = meshes(byEnd, undefined, owns),
+      c = m.attach(car(), undefined),
+      shared = c.body.geometry,
+      sharedGone = vi.fn();
+    shared.addEventListener('dispose', sharedGone);
+    c.color = OWN;
+    m.placeCar(c);
+    const own = c.body.geometry,
+      ownGone = vi.fn();
+    own.addEventListener('dispose', ownGone);
+    expect(sharedGone).not.toHaveBeenCalled();
+    c.color = '#fff';
+    m.placeCar(c);
+    expect(ownGone).toHaveBeenCalledOnce();
+  });
+
+  it('disposes the own body when the car goes', () => {
+    const m = meshes(byEnd, undefined, owns),
+      c = m.attach(car(), undefined);
+    c.color = OWN;
+    m.placeCar(c);
+    const gone = vi.fn();
+    c.body.geometry.addEventListener('dispose', gone);
+    m.detach(c);
+    expect(gone).toHaveBeenCalledOnce();
   });
 });

@@ -59,6 +59,7 @@ export interface CarMeshesDeps {
   groundAt: (x: number, z: number) => number;
   normalAt: (x: number, z: number) => THREE.Vector3;
   carGeo: (type: CarType, color: string) => THREE.BufferGeometry; // the procedural body, cached by type and colour
+  sharesCarGeo: (color: string) => boolean; // carGeo's body in this colour is shared; any other is the car's own, to dispose (models.ts)
   lampGeo: (type: CarType, end: 1 | -1) => THREE.BufferGeometry | null; // its rear (1) or head (-1) lamps, to light over it; null when it has none
   carMat(paint: string): THREE.Material | THREE.Material[]; // the procedural body's, by its paint: a metallic one shines (models.ts carMatFor)
   blob: (parent: THREE.Object3D, w: number, l: number) => THREE.Mesh; // the soft shadow under it
@@ -144,7 +145,9 @@ export class CarMeshes {
       recolour = look.paint !== c.color,
       redecal = look.decal !== c.decal || (recolour && c.decal === DECALS.STRIPES);
     if (recolour) {
+      const old = c.body.geometry;
       c.body.geometry = carGeo(c.type, c.color);
+      if (!this.g.sharesCarGeo(look.paint)) old.dispose(); // a colour mixed to order: the body was this car's own
       c.body.material = this.g.carMat(c.color);
       vehicleVisuals.paint(c, c.color);
     }
@@ -219,7 +222,9 @@ export class CarMeshes {
   detach(c: RenderedCar) {
     const { scene, vehicleVisuals, bodyMotion } = this.g;
     vehicleVisuals.dispose(c);
-    disposeDecal(this.looks.get(c)?.meshes ?? []);
+    const look = this.looks.get(c);
+    if (look && !this.g.sharesCarGeo(look.paint)) c.body.geometry.dispose(); // its own body, in a colour mixed to order
+    disposeDecal(look?.meshes ?? []);
     this.looks.delete(c);
     this.rearLamps.delete(c); // its meshes go with the car's; the geometry and materials are shared
     this.headLamps.delete(c);
