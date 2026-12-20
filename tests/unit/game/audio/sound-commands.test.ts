@@ -87,6 +87,9 @@ describe('sound command', () => {
       presence: 0.5,
       chorus: 0.5,
       wind: 0.5,
+      // and an instrument holding the middle of its keys, its gate half open
+      note: 0.5,
+      gate: 0.5,
     });
     vi.advanceTimersByTime(2900);
     expect(played[1].stopped).toBe(false);
