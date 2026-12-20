@@ -11,36 +11,36 @@ const {
 }: {
   /** the flags this page load runs with */
   lab: Pick<LabFlags, 'on'>;
-  /** loads the page again with the experiment on or off */
-  switchTo: (id: LabId, on: boolean) => void;
+  /** loads the page again with the experiment on or off, through the `lab` command: false when it refused */
+  switchTo: (id: LabId, on: boolean) => boolean;
 } = $props();
 
 // once one is flipped the page is on its way out: a second flip would only race the first reload
 let reloading = $state(false);
 const flip = (id: LabId, on: boolean) => {
   reloading = true;
-  switchTo(id, on);
+  reloading = switchTo(id, on);
 };
 </script>
 
-<p class="note">
+<p class="note" id="lab-note">
   Unfinished experiments, which may break. Switching one loads the page again: you start where you stand, on foot, and
   your car, money and stars start over.
 </p>
 <ul>
   {#each LAB_EXPERIMENTS as experiment (experiment.id)}
     <li>
-      <label for="lab-{experiment.id}">
+      <label for="lab-switch-{experiment.id}">
         <span class="name">{experiment.name}</span>
         <Switch
-          id="lab-{experiment.id}"
+          id="lab-switch-{experiment.id}"
           checked={lab.on(experiment.id)}
           change={on => flip(experiment.id, on)}
-          describedBy="lab-{experiment.id}-cost"
+          describedBy="lab-note lab-switch-{experiment.id}-cost"
           disabled={reloading}
         />
       </label>
-      <p class="cost" id="lab-{experiment.id}-cost">{experiment.cost}</p>
+      <p class="cost" id="lab-switch-{experiment.id}-cost">{experiment.cost}</p>
     </li>
   {/each}
 </ul>

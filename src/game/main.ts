@@ -34,7 +34,7 @@ import '../fonts/barlow';
 import type { RapierDrive } from './rapier-drive';
 import { tugCar } from './sim/hook';
 import { loadRapier, type RapierLabState, startRapierLab } from './rapier-lab';
-import { grainAsLab, LabFlags, type LabId, withLabFlag, withParam } from '#lab/flags';
+import { grainAsLab, LabFlags, type LabId, withParam } from '#lab/flags';
 import { refuseSavesFromLinks, registerUrlCommand } from './url-commands';
 import { registerLabCommands } from '#lab/lab-commands';
 import { registerSettingsCommands } from './settings-commands';
@@ -937,7 +937,7 @@ pause.addTab({ id: MenuTab.PLAY, title: 'Play', icon: PlayIcon,
 pause.addTab({ id: MenuTab.SETTINGS, title: 'Settings', icon: SettingsIcon, mount: el => { mount(SettingsPanel, { target: el, props: { settings, reload: () => location.reload() } }); } });
 // Lab: every experiment with a switch (#1678); a switch loads the page again with ?at=, as the console's `lab on` does
 pause.addTab({ id: MenuTab.LAB, title: 'Lab', icon: FlaskConical, mount: el => { mount(LabPanel, { target: el, props: { lab,
-  switchTo: (id: LabId, on: boolean) => { location.search = withParam(withLabFlag(location.search, id, on), 'at', atParam(spotNow())); } } }); } });
+  switchTo: (id: LabId, on: boolean) => { const o = commands.execute(`lab ${on ? 'on' : 'off'} ${id}`, 'panel'); if (!o.ok) toast(o.text, 2); return o.ok; } } }); } });   // the lab command, as the console's: its refusals and hooks apply
 // Help: the intro card's controls, the one list of them; #1472 reads them from the input in use and links to the wiki
 pause.addTab({ id: MenuTab.HELP, title: 'Help', icon: CircleQuestionMark, mount: el => { el.append($('card').querySelector('dl')!.cloneNode(true)); } });
 // About: what it is drawn with and the build, then the intro card's credits and map attribution

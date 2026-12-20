@@ -662,7 +662,7 @@ test.describe('game (index.html)', () => {
     await expect.poll(async () => (await state(page)).menuTab).toBe('lab');
     const hello = page.getByRole('switch', { name: 'Hello lab' });
     await expect(hello).not.toBeChecked();
-    await hello.check();
+    await hello.click(); // not check(): the page loads again at once, so the switch it clicked never reads as checked
     // every other parameter stays, and ?at= starts you where you stood
     await page.waitForURL(url => url.searchParams.get('lab') === 'hello');
     const search = new URL(page.url()).searchParams;
@@ -670,7 +670,7 @@ test.describe('game (index.html)', () => {
     expect(search.get('outlines')).toBe('off');
     expect(search.get('at')).toMatch(/^-?[\d.]+,-?[\d.]+,/);
     await page.locator('#go').click();
-    await expect.poll(async () => (await state(page)).labs).toEqual(['hello']);
+    await expect.poll(async () => (await state(page)).lab).toEqual(['hello']);
     await expect(page.getByRole('switch', { name: 'Hello lab' })).toBeChecked();
     expect(errors).toEqual([]);
   });
