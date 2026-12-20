@@ -97,6 +97,7 @@ describe('Settings', () => {
         'limit-fps': false,
         sound: true,
         volume: 0.7,
+        music: 0.6,
       },
     });
     const next = new Settings(saved);
@@ -199,6 +200,14 @@ describe('Settings from the address', () => {
       'look-speed': 2,
       'invert-look': true,
     });
+  });
+
+  it('takes the music’s volume as ?music=, under Sound, apart from the game’s volume', () => {
+    const settings = new Settings(null, address('?music=0.25'));
+    expect(settings.get(SETTINGS.MUSIC)).toBe(0.25);
+    expect(settings.get(SETTINGS.VOLUME)).toBe(SETTINGS.VOLUME.default);
+    expect(new Settings(null).get(SETTINGS.MUSIC)).toBe(0.6);
+    expect(SETTINGS.MUSIC.requires).toBe(SETTINGS.SOUND);
   });
 
   it('reads on and off as the console does, holds a slider in its range, and leaves out what it cannot use', () => {
