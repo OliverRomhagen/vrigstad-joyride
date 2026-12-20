@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { Commands } from '#game/commands';
+import { Commands, refuse } from '#game/commands';
 import { DMG_MAX } from '#game/health';
-import { KIOSK, Places, type PlacesDeps, SKROTEN, streetDoor } from '#game/places';
+import { GO_REFUSAL, KIOSK, Places, type PlacesDeps, SKROTEN, streetDoor } from '#game/places';
 import { HOME } from '#game/player';
 import { RoadClass } from '#world/data';
 import { square } from '../world/fixture';
@@ -90,6 +90,30 @@ describe('Places', () => {
     expect(c.complete('go ')).toEqual(['gästgivaregatan', 'kiosk', 'skroten', 'torget', 'verkstan']);
     expect(c.run('go verkstan')).toBe("You are at Plåt-Pelle's lift.");
     expect(went.at(-1)).toEqual([50, 60, 1.5]); // turned to drive in
+  });
+
+  it('works out a spot of go as it runs, and passes on its refusal', () => {
+    const { places: p } = places(),
+      c = new Commands(),
+      went: [number, number][] = [];
+    let at: { x: number; z: number } | null = { x: 5, z: 6 };
+    p.registerCommands(
+      c,
+      (x, z, name) => {
+        went.push([x, z]);
+        return 'You are at ' + name + '.';
+      },
+      { traffic: () => (at ? { ...at, name: "a traffic car's door" } : refuse(GO_REFUSAL.NO_TRAFFIC, 'No traffic.')) },
+    );
+    expect(c.run('go traffic')).toBe("You are at a traffic car's door.");
+    at = { x: 7, z: 8 };
+    c.run('go traffic');
+    expect(went).toEqual([
+      [5, 6],
+      [7, 8],
+    ]);
+    at = null;
+    expect(c.execute('go traffic')).toMatchObject({ ok: false, code: GO_REFUSAL.NO_TRAFFIC });
   });
 
   it('finds Skroten for a car within 4 m of its ring, never for you on foot', () => {

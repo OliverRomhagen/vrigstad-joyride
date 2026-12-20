@@ -23,7 +23,7 @@ import '#lib/landing/landing.css';
 
 let { data } = $props();
 
-// the poster is on the live site: only the deploy copies media/ next to the pages, so a preview and `npm run dev` have
+// the poster is on the live site: only the deploy copies media/ next to the pages, so a preview and `pnpm run dev` have
 // none of their own. The teaser is in the media bucket (MEDIA_URL), never in the repo, and is fetched only once
 // someone plays it: until then its still at 0.5 s (media/teaser-still.jpg) stands in for it, and a visit asks the bucket's host for nothing
 const LIVE_MEDIA_URL = `${LIVE_SITE_URL}media/`;

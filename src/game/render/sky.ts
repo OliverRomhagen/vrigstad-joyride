@@ -33,7 +33,7 @@ export interface SkyOptions {
   clouds: CloudConfig;
   /** dome radius (m); inside the camera's far plane */
   radius?: number;
-  /** whether the sky draws the night's stars and moon (?lab=real-time, #1677); without, the shader leaves them out */
+  /** whether the sky draws the night's stars and moon (#1677), as the game's does; without, the shader leaves them out */
   night?: boolean;
 }
 

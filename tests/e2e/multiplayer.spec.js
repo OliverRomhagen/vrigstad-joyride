@@ -1,6 +1,6 @@
 // The two-tab multiplayer prototype (?lab=multiplayer, the design in #1457): two pages of one browser see each other.
-import { expect, test } from '@playwright/test';
-import { watchErrors } from './render-helpers.js';
+import { expect } from '@playwright/test';
+import { test, watchErrors } from './render-helpers.js';
 
 const state = page => page.evaluate(() => window.__joyride.state());
 
