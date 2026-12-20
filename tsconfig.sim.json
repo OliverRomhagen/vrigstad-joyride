@@ -34,6 +34,7 @@
     "src/game/rapier-lab.ts",
     "src/game/coords-line.ts",
     "src/game/pickadoll.ts",
+    "src/game/shooting-gallery.ts",
     "src/game/heist-hud.ts",
     "src/game/conny-lab.ts",
     "src/game/move-meter.ts",

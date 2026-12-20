@@ -67,6 +67,7 @@ export interface ActionPromptDeps {
   skrotenDeals(): boolean; // Plåt-Pelle does business with you now
   nearOwner(): boolean; // you stand on foot next to Plåt-Pelle
   nearDog(): boolean; // you stand on foot next to Bulten, and can pet him
+  nearRange(): boolean; // you stand on foot at the shooting range's firing line, where E starts a round (?lab=pickadoll)
   nearCat(): Cat | null;
   nearestCar(): Car | null;
   catFirst(kt: Cat | null, pl: Place | null): boolean;
@@ -118,6 +119,7 @@ export class ActionPrompt {
       skrotenDeals,
       nearOwner,
       nearDog,
+      nearRange,
       nearCat,
       nearestCar,
       catFirst,
@@ -154,6 +156,9 @@ export class ActionPrompt {
     } else if (pl) {
       pr.hidden = this.g.menuOpen;
       this.show(pr, pl.kind === 'safe' ? '<kbd>E</kbd>Go inside the safehouse' : kioskPrompt(this.g.kioskSide));
+    } else if (canReach && nearRange()) {
+      pr.hidden = this.g.menuOpen;
+      this.show(pr, '<kbd>E</kbd>Shoot a round');
     } else if (canReach && (this.g.kioskBack?.canKnock || this.g.kioskBack?.canTalk || this.g.kioskBack?.answering)) {
       pr.hidden = this.g.menuOpen;
       const back = this.g.kioskBack;
