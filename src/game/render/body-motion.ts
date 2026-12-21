@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import { CarMode } from '#game/cars';
+import { HOP_PEAK_M, HOP_PITCH_RAD, HOP_S, hopShape } from '#game/sim/parts/suspension';
 import type { Suspension } from '#game/sim/vehicle-spec';
 import { clamp, wrap } from '#world/math';
 import { type BodyForces, type BodyState, restingBody, stepBody } from './suspension';
@@ -21,6 +22,9 @@ type Entry = {
   y: number;
   vy: number;
   fresh: boolean;
+  rideOffsetM: number; // the body's drop from the stock ride height, from the car's suspension part (m, below zero lowers)
+  hopS: number; // seconds since a hydraulic hop began, or -1 for none
+  hopNose: boolean; // this hop lifts the front (the next lifts the back)
 };
 const ACTIVE_RANGE_M = 150, // further away, bodies rest level: nobody sees them rock
   TELEPORT_M = 20, // a jump this far in one frame is a respawn or a reset, not a drive
@@ -48,6 +52,9 @@ export class BodyMotion {
       y: 0,
       vy: 0,
       fresh: true,
+      rideOffsetM: 0,
+      hopS: -1,
+      hopNose: false,
     });
   }
   /** Adds a part that loads later, such as the detailed model's body. */
@@ -57,12 +64,28 @@ export class BodyMotion {
     e.nodes.push(node);
     this.apply(e);
   }
+  /** Sets how far the car's body sits below its stock height (m), from its suspension part; a change shows at once. */
+  setRide(car: Car, offsetM: number) {
+    const e = this.entries.get(car);
+    if (!e || e.rideOffsetM === offsetM) return;
+    e.rideOffsetM = offsetM;
+    this.apply(e);
+  }
+  /** Starts a hydraulic hop of the car's body, which restarts one under way; front and back lift by turns. */
+  hop(car: Car) {
+    const e = this.entries.get(car);
+    if (!e) return;
+    e.hopS = 0;
+    e.hopNose = !e.hopNose;
+  }
   remove(car: Car) {
     this.entries.delete(car);
   }
   update(focus: { x: number; z: number }, dt: number) {
     if (dt <= 0) return;
     for (const e of this.entries.values()) {
+      const hopping = e.hopS >= 0;
+      if (hopping) e.hopS = e.hopS + dt >= HOP_S ? -1 : e.hopS + dt; // the frame it ends still writes the level body
       const car = e.car,
         y = this.rideY(car),
         vy = (y - e.y) / dt;
@@ -76,7 +99,7 @@ export class BodyMotion {
           isLevel = !st.roll && !st.pitch && !st.heave && !st.rollV && !st.pitchV && !st.heaveV;
         st.roll = st.rollV = st.pitch = st.pitchV = st.heave = st.heaveV = 0; // in place: no allocation per car per frame
         e.vy = 0;
-        if (isLevel && !e.fresh) {
+        if (isLevel && !e.fresh && !hopping) {
           e.x = car.x;
           e.z = car.z;
           e.h = travel(car);
@@ -102,9 +125,12 @@ export class BodyMotion {
   }
   private apply(e: Entry) {
     // The car's frame is −Z forward, +X right: +x rotation lifts the nose, +z rotation leans the roof left.
+    const hop = hopShape(e.hopS), // the camera follows the car, not this body: the hop never shakes the view
+      y = e.state.heave + e.rideOffsetM + hop * HOP_PEAK_M,
+      pitch = e.state.pitch + hop * HOP_PITCH_RAD * (e.hopNose ? 1 : -1);
     for (const node of e.nodes) {
-      node.rotation.set(e.state.pitch, 0, e.state.roll);
-      node.position.y = e.state.heave;
+      node.rotation.set(pitch, 0, e.state.roll);
+      node.position.y = y;
     }
   }
   state(car: Car) {
