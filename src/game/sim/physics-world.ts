@@ -1439,7 +1439,7 @@ export class PhysicsWorld {
     const { joined, props } = this,
       keepM = PHYSICS.PROP_JOIN_M + PROP_LEAVE_MARGIN_M,
       shotKeepM = PROP_SHOT_JOIN_M + PROP_LEAVE_MARGIN_M,
-      forShots = !Number.isNaN(this.joinedAtX); // the weapons lab keeps the props near the player in the world
+      forShots = !Number.isNaN(this.joinedAtX); // the weapons keep the props near the player in the world
     this.readLooseAt();
     for (let k = joined.length - 1; k >= 0; k--) {
       const i = joined[k],
