@@ -70,7 +70,7 @@ export interface CastPerson {
 // - mitten hands: a hand is at most 11 × 12 × 10 cm and a shade darker than the face, so it stops reading as a loaf;
 // - no large dark area darker than DARK_FLOOR, so cloth stays off the ink's black (the eyes and small parts keep theirs);
 // - a sole stripe in each family's colour, as the EPA gang's green, which the chase camera sees from behind.
-const DARK_FLOOR = '#3a3d44';
+export const DARK_FLOOR = '#3a3d44';
 const HAND_MAX_M = 0.15, // a skin box no bigger than this,
   HAND_OFF_M = 0.1, // and at least this far off the middle (the neck and the head sit at x = 0), is a hand
   MITTEN_M = [0.11, 0.12, 0.1] as const, // the most a hand is across, up and deep: the 11 × 12 × 10 cm above

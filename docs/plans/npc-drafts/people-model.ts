@@ -175,7 +175,7 @@ export const EDGES_NAMES: Record<Edges, string> = {
 // ankle, arms at the wrist, heads at the chin, and a torso shaped per kind (Wagge an inverted triangle, Conny a pear).
 // The same 12 triangles a part, and the ink follows the mesh. Only across (x), seen from the front: depth stays, so a
 // face's plates, a vest and buttons stay flat on the part they sit on. Not decided: to compare with plain boxes.
-type Taper = readonly [top: number, bottom: number];
+export type Taper = readonly [top: number, bottom: number];
 const LEG_TAPER: Taper = [1, 0.8],
   ARM_TAPER: Taper = [1, 0.8],
   HEAD_TAPER: Taper = [1, 0.88],
@@ -186,14 +186,20 @@ function cutGeo(parts: BoxPart[], tapers: Map<BoxPart, Taper>) {
     parts.map(p => {
       const g = new THREE.BoxGeometry(p[0], p[1], p[2]),
         t = tapers.get(p);
-      if (t) {
-        const pos = g.attributes.position;
-        for (let i = 0; i < pos.count; i++) pos.setX(i, pos.getX(i) * (pos.getY(i) > 0 ? t[0] : t[1]));
-        g.computeVertexNormals();
-      }
+      if (t) tapered(g, t);
       return [g.translate(p[3], p[4], p[5]), p[6]] as [THREE.BufferGeometry, string];
     }),
   );
+}
+/** Scales g, centred on its middle, across (x) by t's top above it and t's bottom below, and in depth (z) by `depth`'s. */
+export function tapered(g: THREE.BufferGeometry, t: Taper, depth: Taper = [1, 1]) {
+  const pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const top = pos.getY(i) > 0;
+    pos.setXYZ(i, pos.getX(i) * (top ? t[0] : t[1]), pos.getY(i), pos.getZ(i) * (top ? depth[0] : depth[1]));
+  }
+  g.computeVertexNormals();
+  return g;
 }
 
 // Bevelled: one flat cut along every edge and corner (44 triangles instead of 12), only where the eye reads a person
@@ -225,7 +231,7 @@ function bevelGeo(parts: BoxPart[], head?: BoxPart) {
 // face's plane, within COVER_GAP_M, over at least COVER_SHARE of its area. Indexed [axis][side]: x, y, z; -, +.
 const COVER_GAP_M = 0.01,
   COVER_SHARE = 0.5;
-export function coveredFaces(p: BoxPart, parts: BoxPart[]): boolean[][] {
+function coveredFaces(p: BoxPart, parts: BoxPart[]): boolean[][] {
   const lo = (q: BoxPart, i: number) => q[3 + i] - q[i] / 2,
     hi = (q: BoxPart, i: number) => q[3 + i] + q[i] / 2,
     overlap = (q: BoxPart, i: number) => Math.max(0, Math.min(hi(p, i), hi(q, i)) - Math.max(lo(p, i), lo(q, i)));
@@ -244,7 +250,7 @@ export function coveredFaces(p: BoxPart, parts: BoxPart[]): boolean[][] {
 }
 // The convex hull of each face's corners pulled in by r: 6 faces, 12 edge strips and 8 corner triangles, all flat.
 // An edge between two faces is cut only when neither face is covered.
-export function bevelledBox(sx: number, sy: number, sz: number, r: number, covered: boolean[][]) {
+function bevelledBox(sx: number, sy: number, sz: number, r: number, covered: boolean[][]) {
   const half = [sx / 2, sy / 2, sz / 2],
     points: THREE.Vector3[] = [],
     seen = new Set<string>();

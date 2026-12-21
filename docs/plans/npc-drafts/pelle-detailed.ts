@@ -2,28 +2,31 @@
 // (#298), drawn beside the Pelle the game has (src/game/cast/plat-pelle.ts). From the art-director agent's design. The
 // same man from 20 m (a red cap, a blue mass, a grey beard); at talking distance a stepped beard with a moustache and
 // sideburns, ears, a cap peak with a downturned lip, a chest pocket with a paint marker, a zip, a rolled cuff, a thumb,
-// a rag on his hip and work boots with a toe and a sole. Softer edges per part: the head, hands, nose and boots
-// bevelled, the legs, upper arms, crown and beard tapered. Not in the game, and not decided.
-// Built by the cast's builder (face kit, refined(), grime), with the edges added here. Feet at y = 0, face along +z.
+// a rag on his hip and work boots with a toe and a sole. Softer edges by tapers: the head, legs, upper arms, cap,
+// boots and beard. Not in the game, and not decided.
+// Built by the cast's builder (face kit, refined(), grime), with the tapers added here. Feet at y = 0, face along +z.
 import * as THREE from 'three';
 import { SKIN } from '../../../src/game/appearance-colours';
 import type { BoxPart } from '../../../src/game/box-part';
-import { allParts, type CastPerson, castParts, INK, mirrored, SKIN_SHADE } from '../../../src/game/cast/body';
-import { GREY_BEARD, PELLE_RED, PLAT_PELLE } from '../../../src/game/cast/plat-pelle';
+import { allParts, DARK_FLOOR as BOOT, type CastPerson, castParts, INK, mirrored } from '../../../src/game/cast/body';
+import {
+  GREY_BEARD,
+  CUFF_LINING as LINING,
+  PELLE_RED,
+  PLAT_PELLE,
+  SKROT_ORANGE,
+  WORKWEAR,
+} from '../../../src/game/cast/plat-pelle';
 import { paintGrime } from '../../../src/game/render/cast-mesh';
 import { INK_FLAG } from '../../../src/game/render/ink-flag';
 import { mergeGeo, paintMat } from '../../../src/game/render/models';
-import { bevelledBox, coveredFaces } from './people-model';
+import { type Taper, tapered } from './people-model';
 
-const WORKWEAR = '#2f4f7f',
-  LINING = '#3d5e90', // the cuffs' lining
-  POCKET = '#284670', // a shade under the overalls, above the dark floor
-  BOOT = '#3a3d44',
+const POCKET = '#284670', // a shade under the overalls, above the dark floor
   STEEL = '#8d9196',
   RAG = '#c9bb98', // an oily cream rag
   SOLE = '#5a4a3a', // brown rubber
-  MARKER = '#f4f1e6', // the paint marker's cream
-  SKROT_ORANGE = '#d2692f';
+  MARKER = '#f4f1e6'; // the paint marker's cream
 
 // ---------- the parts the edges pick out ----------
 const HEAD: BoxPart = [0.27, 0.27, 0.27, 0, 1.62, 0, SKIN];
@@ -73,7 +76,7 @@ const PELLE_DETAILED: CastPerson = {
       [0.06, 0.012, 0.005, 0, 1.802, 0.1575, INK], // a dark mark for the yard's name: a stand-in for a logo
       BEARD_JAW, // a stepped beard: the jaw, wider than his head,
       BEARD_SPADE, // a spade onto his chest,
-      [0.18, 0.04, 0.04, 0, 1.565, 0.2, GREY_BEARD], // a moustache under the nose, on the beard's front: his mouth
+      [0.18, 0.04, 0.04, 0, 1.565, 0.205, GREY_BEARD], // a moustache under the nose, 5 mm proud of the beard: his mouth
       ...mirrored([0.025, 0.185, 0.09, 0.1475, 1.6375, 0.085, GREY_BEARD]), // sideburns from the cap into the jaw
     ],
   },
@@ -81,42 +84,29 @@ const PELLE_DETAILED: CastPerson = {
 };
 
 // ---------- softer edges, per part ----------
-type Taper = readonly [top: number, bottom: number];
-const BEVEL_SHARE = 0.12,
-  TOE_SHARE = 0.3, // a round steel toe
-  BEVEL_MAX_M = 0.025,
-  BEVEL_MIN_SIDE_M = 0.04;
 const same = (a: BoxPart, b: BoxPart) => a.slice(0, 3).every((v, i) => v === b[i]) && a[6] === b[6];
-// the leg's boxes are moved to each hip by the builder, so they're found by their size and colour
-const TAPERS: [BoxPart, Taper][] = [
+// Tapers, not bevels: a 45° bevel bends the box twice past the ink's crease angle, so each edge drew two parallel ink
+// lines; a taper softens the block and keeps one line per edge, and costs no triangles. Across (x), and for the cap and
+// the boots in depth (z) too, so they're rounded from the side. The leg's boxes are moved to each hip by the builder,
+// so they're found by their size and colour.
+const TAPERS: [BoxPart, Taper, Taper?][] = [
+  [HEAD, [1, 0.88]], // narrower at the chin, as the cast's cut blocks
   [LEG, [1, 0.9]], // gentler than the cast's 0.8: he's stocky, and a wide boot under 0.8 makes a skittle
   ...UPPER_ARMS.map((p): [BoxPart, Taper] => [p, [1, 0.9]]),
-  [CROWN, [0.88, 1]],
+  [CROWN, [0.88, 1], [0.88, 1]],
+  [SHAFT, [0.9, 1], [0.9, 1]], // the boot's shaft, narrower at the ankle
+  [TOE, [0.8, 1], [0.8, 1]], // a round steel toe
   [BEARD_JAW, [1, 0.85]],
-  [BEARD_SPADE, [1, 0.55]],
+  [BEARD_SPADE, [1, 0.8]], // full to the bottom: thinner reads as a goatee, and a plumber under the red cap
 ];
-const taperOf = (p: BoxPart) => TAPERS.find(([q]) => same(p, q))?.[1];
-// the head, every hand-shade part (hands, thumb, nose, ears) and the boot: what the eye reads as blocky
-function bevelOf(p: BoxPart): number {
-  const thinnest = Math.min(p[0], p[1], p[2]);
-  if (thinnest < BEVEL_MIN_SIDE_M && p[6] !== SKIN_SHADE) return 0;
-  if (same(p, TOE)) return Math.min(thinnest * TOE_SHARE, BEVEL_MAX_M);
-  if (same(p, HEAD) || same(p, SHAFT) || p[6] === SKIN_SHADE) return Math.min(thinnest * BEVEL_SHARE, BEVEL_MAX_M);
-  return 0;
-}
 
 function detailedGeo(parts: BoxPart[]) {
   return mergeGeo(
     parts.map(p => {
       const [sx, sy, sz, x, y, z, colour] = p,
-        r = bevelOf(p),
-        g = r > 0 ? bevelledBox(sx, sy, sz, r, coveredFaces(p, parts)) : new THREE.BoxGeometry(sx, sy, sz),
-        t = taperOf(p);
-      if (t) {
-        const pos = g.attributes.position;
-        for (let i = 0; i < pos.count; i++) pos.setX(i, pos.getX(i) * (pos.getY(i) > 0 ? t[0] : t[1]));
-        g.computeVertexNormals();
-      }
+        g = new THREE.BoxGeometry(sx, sy, sz),
+        t = TAPERS.find(([q]) => same(p, q));
+      if (t) tapered(g, t[1], t[2]);
       return [g.translate(x, y, z), colour] as [THREE.BufferGeometry, string];
     }),
   );
@@ -125,7 +115,7 @@ function detailedGeo(parts: BoxPart[]) {
 /** The detailed Plåt-Pelle as one inked mesh, his grime painted in as the game's builder does it, facing +z. */
 export function detailedPelle(): THREE.Group {
   const geo = detailedGeo(allParts(castParts(PELLE_DETAILED)));
-  paintGrime(geo, PELLE_DETAILED.grime, PELLE_DETAILED.id.length);
+  paintGrime(geo, PELLE_DETAILED.grime, PLAT_PELLE.id.length); // the game's Pelle's seed, so both wear the same grime
   const mesh = new THREE.Mesh(geo, paintMat);
   mesh.castShadow = true;
   mesh.userData[INK_FLAG] = true;
