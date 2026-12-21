@@ -1,7 +1,7 @@
 // HUD: toasts, the clock, wanted stars, the health and damage bars, the minimap and the street sign. DOM over the canvas.
 // Moved from src/game/main.ts (#177); main.ts passes in what the HUD reads from the rest of the game.
 import type { Label } from '#world/data';
-import type { RoadNetwork, Point as RoutePoint } from '#world/roads';
+import { RoadNetwork, type Point as RoutePoint } from '#world/roads';
 import { CarMode } from './cars';
 import { clockText, type DayClock, hudMinute } from './day-cycle';
 import { fmtKr } from './economy';
@@ -329,7 +329,8 @@ export class Hud {
         best = l;
       }
     }
-    this.street = n.ri >= 0 && n.d < 9 && R[n.ri].n ? R[n.ri].n : best && bd < 45 ? best.t : 'Vrigstad';
+    this.street =
+      n.ri >= 0 && n.d < RoadNetwork.ON_ROAD_M && R[n.ri].n ? R[n.ri].n : best && bd < 45 ? best.t : 'Vrigstad';
     $('street').textContent = this.street;
     $('near').textContent = best && this.street !== best.t ? 'near ' + best.t : '';
   }

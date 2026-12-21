@@ -11,7 +11,7 @@ import {
   type WantedDeps,
   type WantedSight,
 } from '#game/police';
-import { RadioEvent } from '#game/sim/police-radio';
+import { RadioEvent, radioToastSecs } from '#game/sim/police-radio';
 import { makeRnd } from '#world/random';
 import type { RoadNetwork } from '#world/roads';
 
@@ -32,6 +32,7 @@ function wanted(moving = false, top = 14, sight?: WantedSight) {
     driveable: [0],
   } as unknown as Pick<RoadNetwork, 'lines' | 'driveable'>;
   const toasts: string[] = [],
+    toastSecs: (number | undefined)[] = [],
     driven: { thr: number; steer: number; brake: boolean }[] = [];
   const world = { lyingLow: false, god: false, caught: 0, removed: 0, evading: false };
   const deps: WantedDeps = {
@@ -50,8 +51,9 @@ function wanted(moving = false, top = 14, sight?: WantedSight) {
       c.x += Math.sin(c.h) * c.v * dt;
       c.z -= Math.cos(c.h) * c.v * dt;
     },
-    toast: msg => {
+    toast: (msg, secs) => {
       toasts.push(msg);
+      toastSecs.push(secs);
     },
     drawStars: () => {},
     showEvading: on => {
@@ -68,7 +70,7 @@ function wanted(moving = false, top = 14, sight?: WantedSight) {
     },
     sight,
   };
-  return { w: new Wanted(deps), deps, toasts, driven, world };
+  return { w: new Wanted(deps), deps, toasts, toastSecs, driven, world };
 }
 const target = { x: 0, z: 0 };
 // runs `secs` of frames at 10 ms, or until `stop`
@@ -565,17 +567,17 @@ describe('the police radio on the chase', () => {
     const { w, toasts } = radioed();
     for (let i = 0; i < 4; i++) w.addStar('A neighbour called the police.');
     expect(toasts).toEqual([
-      'A neighbour called the police. Police radio: ”star-1”',
-      'A neighbour called the police. Police radio: ”star-2”',
-      'A neighbour called the police. Police radio: ”star-3”',
-      'A neighbour called the police. Police radio: ”star-3”',
+      'A neighbour called the police.\nPolice radio: ”star-1”',
+      'A neighbour called the police.\nPolice radio: ”star-2”',
+      'A neighbour called the police.\nPolice radio: ”star-3”',
+      'A neighbour called the police.\nPolice radio: ”star-3”',
     ]);
   });
 
   it('says the moment it is given in place of the star line, as for ramming a police car', () => {
     const { w, toasts } = radioed();
     w.addStar('Ramming a police car. That will not help.', RadioEvent.RAMMED);
-    expect(toasts).toEqual(['Ramming a police car. That will not help. Police radio: ”rammed”']);
+    expect(toasts).toEqual(['Ramming a police car. That will not help.\nPolice radio: ”rammed”']);
   });
 
   it('says nothing on a star with no message', () => {
@@ -588,7 +590,7 @@ describe('the police radio on the chase', () => {
     const { w, toasts } = radioed();
     w.addStar();
     run(w, 18.5, 0, () => w.stars === 0);
-    expect(toasts).toEqual(['You lost them. Police radio: ”lost”']);
+    expect(toasts).toEqual(['You lost them.\nPolice radio: ”lost”']);
   });
 
   it('rides on the message when they give up outside a safehouse', () => {
@@ -599,12 +601,19 @@ describe('the police radio on the chase', () => {
     world.lyingLow = true;
     w.lieLow(2);
     run(w, 2.1, 0, () => w.stars === 0);
-    expect(toasts).toEqual(['The police gave up. The coast is clear. Police radio: ”safehouse-gave-up”']);
+    expect(toasts).toEqual(['The police gave up. The coast is clear.\nPolice radio: ”safehouse-gave-up”']);
   });
 
-  it('leaves the messages as they were without a radio', () => {
-    const { w, toasts } = wanted();
+  it('leaves the messages as they were without a radio, up for the usual time', () => {
+    const { w, toasts, toastSecs } = wanted();
     w.addStar('A neighbour called the police.');
     expect(toasts).toEqual(['A neighbour called the police.']);
+    expect(toastSecs).toEqual([undefined]);
+  });
+
+  it('keeps a toast with a radio line up long enough to read both', () => {
+    const { w, toasts, toastSecs } = radioed();
+    w.addStar('A neighbour called the police.');
+    expect(toastSecs).toEqual([radioToastSecs(toasts[0])]);
   });
 });

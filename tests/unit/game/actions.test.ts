@@ -600,6 +600,22 @@ describe('Actions after a chase or a crash', () => {
     expect(t.calls.at(-1)).toBe('title card Gripen!');
   });
 
+  it('busted asks the radio on the spot you were caught, and shows its line on the Gripen! card', () => {
+    const t = actions();
+    t.player.x = 120;
+    t.player.z = -40;
+    let at: [number, number] | null = null;
+    t.deps.radio = () => {
+      at = [t.player.x, t.player.z];
+      return '”Ja känner din mor, ska du veta.”';
+    };
+    t.a.busted();
+    expect(at).toEqual([120, -40]); // not Torget, where Gripen! puts you
+    expect(t.screens.at(-1)).toBe(
+      'Busted. The police drop you off at Torget.\nPolice radio: ”Ja känner din mor, ska du veta.”',
+    );
+  });
+
   it('busted fines you by the stars you had, never more than you have', () => {
     const t = actions({ kr: 1000 });
     t.a.busted(3);

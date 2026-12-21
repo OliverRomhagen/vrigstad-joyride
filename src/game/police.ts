@@ -6,7 +6,7 @@ import { DRIVING, NO_FLAT } from './cars';
 import { command, int } from './command-args';
 import type { Commands } from './commands';
 import { RUN_OVER_MIN_MS, wrecked } from './health';
-import { RadioEvent, withRadio } from './sim/police-radio';
+import { RadioEvent, radioToastSecs, withRadio } from './sim/police-radio';
 import { alertPoliceEyes, newPoliceEyes, type PoliceEyes, stepPoliceEyes } from './sim/police-sight';
 import type { ClearLine, Noises } from './sim/senses';
 
@@ -77,7 +77,7 @@ export interface WantedDeps {
   spawnCar(x: number, z: number, h: number): PoliceCar; // adds a police car to the world
   removeCar(c: PoliceCar): void;
   drive(c: PoliceCar, throttle: number, steer: number, brake: boolean, dt: number): void; // the shared driving model
-  toast(msg: string): void;
+  toast(msg: string, secs?: number): void; // secs: how long it stays up, the HUD's default without
   drawStars(): void; // the HUD reads `stars` and redraws them
   showEvading(on: boolean): void; // the stars show that you're getting away
   caught(stars: number): void; // Gripen! with this many stars: back to Torget; the stars are already cleared
@@ -117,12 +117,15 @@ export class Wanted {
     this.callIn = true;
     this.recall();
     this.g.drawStars();
-    if (msg) this.g.toast(this.said(msg, radio ?? starEvent(this.stars)));
+    if (msg) this.say(msg, radio ?? starEvent(this.stars));
   }
 
-  /** `msg` with the radio's line for `e` after it; a moment with no message gets no line (police-radio.ts). */
-  private said(msg: string, e: RadioEvent) {
-    return withRadio(msg, this.g.radio?.(e));
+  /** Toasts `msg` with the radio's line for `e` after it, up long enough to read both; a moment with no message gets no line (police-radio.ts). */
+  private say(msg: string, e: RadioEvent) {
+    const line = this.g.radio?.(e);
+    if (!line) return this.g.toast(msg);
+    const both = withRadio(msg, line);
+    this.g.toast(both, radioToastSecs(both));
   }
 
   /**
@@ -285,7 +288,7 @@ export class Wanted {
       this.evade += dt;
       if (this.evade > EVADE_S) {
         this.clear();
-        this.g.toast(this.said('You lost them.', RadioEvent.LOST));
+        this.say('You lost them.', RadioEvent.LOST);
         return true; // lost: the safehouse timer mustn't clear them again
       }
     } else this.evade = 0;
@@ -294,7 +297,7 @@ export class Wanted {
       this.hideLeft -= dt;
       if (this.hideLeft <= 0) {
         this.sendAway();
-        this.g.toast(this.said('The police gave up. The coast is clear.', RadioEvent.SAFEHOUSE_GAVE_UP));
+        this.say('The police gave up. The coast is clear.', RadioEvent.SAFEHOUSE_GAVE_UP);
       }
     } else if (!this.g.god && !onRoof && bustMd < BUST_DIST_M && (onFoot || speed < BUST_SPEED_MS)) {
       this.bust += dt;

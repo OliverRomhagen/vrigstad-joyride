@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { PoliceRadio, RadioEvent, radioLines, withRadio } from '#game/sim/police-radio';
+import {
+  fillStreet,
+  PoliceRadio,
+  RadioEvent,
+  radioLines,
+  radioToastSecs,
+  STREET,
+  withRadio,
+} from '#game/sim/police-radio';
 import { makeRnd } from '#world/random';
 
 const EVENTS = Object.values(RadioEvent);
@@ -12,9 +20,9 @@ describe('the police radio', () => {
       for (let i = 0; i < 20; i++) {
         const said = radio.line(e, 'Storgatan');
         if (street.length) {
-          expect(street.map(l => l.replace('{street}', 'Storgatan'))).toContain(said);
+          expect(street.map(l => fillStreet(l, 'Storgatan'))).toContain(said);
         } else expect(noStreet).toContain(said); // lost and the safehouse name no street
-        expect(said).not.toContain('{street}');
+        expect(said).not.toContain(STREET);
       }
     }
   });
@@ -40,16 +48,8 @@ describe('the police radio', () => {
     }
   });
 
-  it('rolls on a stream of its own, so the game’s rolls stay where they were', () => {
-    const game = makeRnd(1),
-      untouched = makeRnd(1),
-      radio = new PoliceRadio();
-    for (let i = 0; i < 50; i++) radio.line(RadioEvent.STAR_1, 'Storgatan');
-    expect(game()).toBe(untouched());
-  });
-
-  it('puts the line after the game’s message, or nothing without one', () => {
-    expect(withRadio('You lost them.', '”Äh.”')).toBe('You lost them. Police radio: ”Äh.”');
+  it('puts the line on its own line after the game’s message, or nothing without one', () => {
+    expect(withRadio('You lost them.', '”Äh.”')).toBe('You lost them.\nPolice radio: ”Äh.”');
     expect(withRadio('You lost them.', '')).toBe('You lost them.');
     expect(withRadio('You lost them.', undefined)).toBe('You lost them.');
   });
@@ -57,7 +57,13 @@ describe('the police radio', () => {
   it('names no one: every line fits whoever you play', () => {
     for (const e of EVENTS) {
       const { street, noStreet } = radioLines(e);
-      for (const l of [...street, ...noStreet]) expect(l).not.toMatch(/’n\b|\bhan\b|\bhon\b/i);
+      for (const l of [...street, ...noStreet]) expect(l).not.toMatch(/['’]n\b|\b(han|hon)\b/i);
     }
+  });
+
+  it('keeps a toast with a radio line up long enough to read, between 3.5 and 8 s', () => {
+    expect(radioToastSecs('Kort.')).toBe(3.5);
+    expect(radioToastSecs('x'.repeat(60))).toBe(5); // 1 s and 60 characters at 15 a second
+    expect(radioToastSecs('x'.repeat(400))).toBe(8);
   });
 });

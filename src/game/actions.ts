@@ -370,6 +370,7 @@ export class Actions {
   // the fine goes by the stars you had, which are already cleared
   busted = (stars = 0) => {
     const { health, wallet, drawHealth, titleCard, caught, radio } = this.g;
+    const said = radio(RadioEvent.CAUGHT); // asked before the respawn, so it names the street you were caught on
     caught();
     const fineKr = fine(wallet.kr, stars);
     pay(wallet, fineKr);
@@ -380,7 +381,7 @@ export class Actions {
       'Gripen!',
       withRadio(
         'Busted. The police ' + (fineKr ? 'fine you ' + fmtKr(fineKr) + ' and ' : '') + 'drop you off at Torget.',
-        radio(RadioEvent.CAUGHT),
+        said,
       ),
     );
   };
