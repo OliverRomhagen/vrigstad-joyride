@@ -486,9 +486,10 @@ Add `&net=relay`: `?lab=multiplayer&net=relay`. The page makes a new room and pu
 (`&room=k3m9…`, with `&build=` the commit the page was built from); the menu's Friends tab shows the room's link,
 with **Share** and **Copy link**. Everyone who opens the link is in the room, on any network a web page works on, with
 no codes to swap. The relay keeps each build's rooms apart, as two builds' messages can mean different things, so a
-link opened after the site has been deployed again names a build the page isn't: the page says the link is from
-another version and doesn't join, rather than put the player alone in an empty room. Whoever sent it reloads and
-sends a new link.
+link opened, or a page reloaded, after the site has been deployed again names a build the page isn't: the page says
+the link is from another version and doesn't join, rather than put the player alone in an empty room. It puts its own
+build in the address, keeping the room, so a second reload joins that room in the new version, and the others join it
+as they reload too.
 
 The relay is a Cloudflare Worker with one Durable Object per room (`server/relay/`). Cloudflare makes a room the
 first time anyone names it, so there is no step to create one, and it is gone when the last player leaves. The relay
