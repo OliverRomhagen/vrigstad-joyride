@@ -21,21 +21,30 @@ const entry = $derived(data.entry);
   <div class="head"><PageHead label={data.label} title={entry.title} summary={entry.summary} tags={entry.tags} /></div>
 
   {#if data.hasInfobox}
-    <div class="box"><Infobox {entry} /></div>
+    <div class="box"><Infobox {entry} facts={data.facts} /></div>
   {/if}
 
   <div class="prose">
+    {#if data.contents.length}
+      <nav class="contents" aria-label="On this page">
+        <ul>
+          {#each data.contents as c (c.id)}
+            <li><a href="#{c.id}">{c.text}</a></li>
+          {/each}
+        </ul>
+      </nav>
+    {/if}
     {#if data.Page}
       <data.Page />
     {/if}
     <!-- the game's own numbers, read from its code when the wiki was built: after the prose, each under its own heading
          (docs/README.md). A table's headings, rows and cells never change in the page, so their each blocks have no key:
          nothing in a table is sure to be unique. -->
-    {#each data.tables as t (t.title)}
+    {#each data.tables as t (t.id)}
       <section>
-        <h2>{t.title}</h2>
+        <h2 id={t.id}>{t.title}</h2>
         <div class="table-wrap">
-          <table class="data-table">
+          <table class={['data-table', { stacked: t.endsWithSentence }]}>
             <thead>
               <tr>
                 {#each t.head as heading}
@@ -115,6 +124,17 @@ const entry = $derived(data.entry);
     margin-bottom: 24px;
     max-width: 68ch;
   }
+}
+
+/* the page's headings and tables as one line of links, under its summary; wraps on a phone */
+.contents ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0 0 24px;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9375rem;
 }
 
 .backlinks {

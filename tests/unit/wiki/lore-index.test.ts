@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hasInfobox, kindLabel, type LoreFile, LoreIndex, parseEntry } from '../../../wiki/src/lib/lore-index';
 
-const rules = { models: new Set(['plat-pelle', 'cat']), tables: new Set(['kiosk']) };
+const rules = { models: new Set(['plat-pelle', 'cat']), tables: new Set(['kiosk']), facts: new Set(['kiosk-hours']) };
 const file = (slug: string, meta: Record<string, unknown>, source = ''): LoreFile => ({ slug, meta, source });
 
 const index = new LoreIndex(
@@ -23,6 +23,12 @@ const index = new LoreIndex(
 );
 
 describe('parseEntry', () => {
+  it("records the page's own ## headings as they read, none from a code block", () => {
+    const source =
+      '# Not this\n## Where to sell\n\n```\n## not a heading\n```\n## The **big** [lift](lift.md) ##\n### Nor this';
+    expect(parseEntry(file('x', { title: 'X' }, source), rules).headings).toEqual(['Where to sell', 'The big lift']);
+  });
+
   it('types an entry by its kind, and treats one without a kind as a note', () => {
     expect(index.get('places/torget')).toMatchObject({ kind: 'place', position: [-9, 30], tags: ['spawn'] });
     expect(index.get('places/slattsjon')).toMatchObject({ kind: 'place', start: [-411, -761] });
@@ -31,7 +37,13 @@ describe('parseEntry', () => {
       kind: 'animal',
       model: 'cat',
     });
-    expect(index.get('about')).toMatchObject({ kind: 'note', title: 'About the wiki', tags: [], tables: [] });
+    expect(index.get('about')).toMatchObject({
+      kind: 'note',
+      title: 'About the wiki',
+      tags: [],
+      tables: [],
+      facts: [],
+    });
     expect(parseEntry(file('kiosk', { title: 'Kiosken', tables: ['kiosk'] }), rules)).toMatchObject({
       tables: ['kiosk'],
     });
@@ -53,6 +65,10 @@ describe('parseEntry', () => {
     expect(() => parseEntry(file('x', { title: 'X', tags: 'spawn' }), rules)).toThrow('`tags` should be a list');
     expect(() => parseEntry(file('x', { title: 'X', tables: ['menu'] }), rules)).toThrow('no game table "menu"');
     expect(() => parseEntry(file('x', { title: 'X', tables: ['kiosk', 'kiosk'] }), rules)).toThrow('listed twice');
+    expect(() => parseEntry(file('x', { title: 'X', facts: ['hours'] }), rules)).toThrow('no game fact "hours"');
+    expect(() => parseEntry(file('x', { title: 'X', facts: ['kiosk-hours', 'kiosk-hours'] }), rules)).toThrow(
+      'listed twice',
+    );
     expect(() => parseEntry(file('x', { title: 'X', kind: 'place', postion: [1, 2] }), rules)).toThrow(
       "docs/lore/x.md: `postion` isn't a key for kind place",
     );

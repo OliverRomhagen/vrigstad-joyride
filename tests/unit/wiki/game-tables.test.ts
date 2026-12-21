@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fmtKr, KORV_KR, TRISS_PLAN } from '#game/economy';
-import { GAME_TABLES } from '../../../wiki/src/lib/game-tables';
+import { GAME_FACTS, GAME_TABLES } from '../../../wiki/src/lib/game-tables';
 
 describe('GAME_TABLES', () => {
   it("lists the kiosk's menu at the game's prices", () => {
@@ -15,5 +15,12 @@ describe('GAME_TABLES', () => {
     expect(t.rows.at(-2)).toEqual([fmtKr(30), `1 in ${(12.5).toLocaleString('sv-SE')}`]); // 8 000 tickets in 100 000
     expect(t.rows.at(-1)).toEqual(['Nothing', 'Most tickets (90 %)']); // one ticket in ten wins
     expect(t.note).toContain('about 20 %'); // 587 000 kr back on 100 000 tickets at 30 kr
+  });
+});
+
+describe('GAME_FACTS', () => {
+  it("gives a place's hours as its clock shows them", () => {
+    expect(GAME_FACTS['skroten-hours']()).toEqual({ label: 'Open', value: '08:00–17:00' });
+    expect(GAME_FACTS['kiosk-hours']()).toEqual({ label: 'Open', value: '05:00–17:00' });
   });
 });

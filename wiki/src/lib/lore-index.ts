@@ -12,18 +12,41 @@ type Base = {
   tags: string[];
   /** the game's tables the page shows after its prose, by their ids in wiki/src/lib/game-tables.ts */
   tables: string[];
+  /** the game's facts the infobox lists first (a place's hours), by their ids in wiki/src/lib/game-tables.ts */
+  facts: string[];
   /** the slugs this entry links to */
   links: string[];
+  /** the text of the page's own `##` headings, in order, without their Markdown: what its contents list shows */
+  headings: string[];
 };
 
 /** One file as read from docs/lore/: its slug, its frontmatter (untyped YAML) and its Markdown source. */
 export type LoreFile = { slug: string; meta: Record<string, unknown>; source: string };
 
 /** What the frontmatter is checked against that the index can't know itself. */
-export type LoreRules = { models: ReadonlySet<string>; tables: ReadonlySet<string> };
+export type LoreRules = { models: ReadonlySet<string>; tables: ReadonlySet<string>; facts: ReadonlySet<string> };
 
 /** The frontmatter keys every kind takes; a kind adds its own (KINDS), and any other key is a typo or another kind's. */
-const BASE_KEYS = ['kind', 'title', 'summary', 'tags', 'tables'];
+const BASE_KEYS = ['kind', 'title', 'summary', 'tags', 'tables', 'facts'];
+
+// a heading's text as it reads: a link's words, and no emphasis or code marks
+const plainText = (md: string) =>
+  md
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[*_`]/g, '')
+    .trim();
+
+/** The text of a page's `##` headings, in order; none inside a fenced code block. */
+function headingsOf(source: string): string[] {
+  let fenced = false;
+  const found: string[] = [];
+  for (const line of source.split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+    const m = !fenced && /^## +(.+?)\s*#*\s*$/.exec(line);
+    if (m) found.push(plainText(m[1]));
+  }
+  return found;
+}
 
 /** An error that names the lore file it's about, so a failed build says which page to fix. */
 const loreError = (slug: string, problem: string) => new Error(`docs/lore/${slug}.md: ${problem}`);
@@ -162,12 +185,18 @@ export function parseEntry(file: LoreFile, rules: LoreRules): Entry {
     summary: optionalString(file, 'summary'),
     tags: strings(file, 'tags'),
     tables: strings(file, 'tables'),
+    facts: strings(file, 'facts'),
     links: linksOf(slug, source),
+    headings: headingsOf(source),
   };
-  for (const [i, id] of base.tables.entries()) {
-    if (!rules.tables.has(id)) throw loreError(slug, `no game table "${id}" in wiki/src/lib/game-tables.ts`);
-    if (base.tables.indexOf(id) !== i) throw loreError(slug, `the game table "${id}" is listed twice`);
-  }
+  for (const [ids, known, what] of [
+    [base.tables, rules.tables, 'table'],
+    [base.facts, rules.facts, 'fact'],
+  ] as const)
+    for (const [i, id] of ids.entries()) {
+      if (!known.has(id)) throw loreError(slug, `no game ${what} "${id}" in wiki/src/lib/game-tables.ts`);
+      if (ids.indexOf(id) !== i) throw loreError(slug, `the game ${what} "${id}" is listed twice`);
+    }
   // the kind's own fields, checked by the kind; `kind` says which member of Entry they make
   return { ...base, kind, ...KINDS[kind].parse(file, rules) } as Entry;
 }
