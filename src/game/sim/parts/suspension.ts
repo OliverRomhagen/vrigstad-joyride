@@ -2,8 +2,8 @@
 // (render/body-motion.ts), the driving numbers don't change. The Volvo and the Saab, not the EPA-traktor: its tuned engine can already
 // bring a Limiter button to the touch pad, and View, Brake and Use with it fill the three that fit beside the joystick before a fourth
 // (a hop button would make five).
-import { type CarParts, PART_SLOTS, PART_TABS, type PartShelf } from '../car-part-types';
-import { SHOWROOM_VIEWS } from '../showroom-views';
+import { type CarParts, PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
+import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 
 const SUSPENSION_TYPES = ['volvo', 'saab'];
 
