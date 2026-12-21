@@ -1,10 +1,7 @@
 // Tyre smoke (#465): the colour of the smoke a drifting car's rear wheels throw. The drift smoke exists (render/drift-fx.ts); this
 // only picks its colour. The garage can't drift, so the try-on is a short puff burst at the rear wheels (not built yet).
-import { PART_SLOTS, PART_TABS, type PartShelf } from '../car-part-types';
-import { SHOWROOM_VIEWS } from '../showroom-views';
-
-// the civilian cars with a rear axle that slides: not the police car (turned away), the tractor or the crosser
-const SMOKE_TYPES = ['volvo', 'saab', 'epa'];
+import { PART_FITTING_TYPES, PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
+import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 
 /** The sRGB hex of the smoke each option throws, by option id. */
 export const SMOKE_COLOURS: Readonly<Record<string, number>> = {
@@ -27,6 +24,6 @@ export const SMOKE: PartShelf = {
     { id: 'green', name: 'Grön', help: 'Green smoke when you drift', kr: 300, raggar: 2 },
     { id: 'yellow', name: 'Gul', help: 'Yellow smoke when you drift', kr: 300, raggar: 2 },
   ],
-  fits: type => SMOKE_TYPES.includes(type),
+  fits: type => PART_FITTING_TYPES.includes(type), // the civilian cars with a rear axle that slides: not the police car (turned away), the tractor or the crosser
   done: '”Nu ryker det i alla regnbågens färger. Kör försiktigt, hörru.”',
 };

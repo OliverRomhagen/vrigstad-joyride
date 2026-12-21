@@ -1,8 +1,8 @@
 // The light under the hood (#465): a blue additive glow on the ground under the front of the car, placed from the model's own box
 // (no per-model anchors yet). Hung on the model's root so it follows the body; never in the shadow pass.
 import * as THREE from 'three';
+import { glowDot } from '#game/render/car-glow';
 import { col } from '#world/three-legacy';
-import { glowDot } from '../car-glow';
 import type { PartDrawer, PartTarget } from './index';
 
 const GLOW_NAME = 'underhood_glow';
