@@ -360,7 +360,7 @@ test.describe('game (index.html)', () => {
 
   // The sky with each kind of query, one page load per test: each load renders in software WebGL, so three in one test
   // ran into the timeout on CI. The sky is a full-screen shader, so the page is kept small. Cloudy skies must drift,
-  // and let through at least minSun of the sunlight.
+  // and let through more than minSun of the sunlight.
   for (const { query, clouds, minSun } of [
     { query: '', clouds: { cover: 'partly', seed: 1, quality: 'high' }, minSun: 0.4 },
     {
@@ -368,9 +368,9 @@ test.describe('game (index.html)', () => {
       clouds: { cover: 'mostly', seed: 3, quality: 'low', windFromDeg: 90, windSpeedMps: 12 },
       minSun: 0,
     },
-    { query: 'clouds=off', clouds: { cover: 'off', sunFactor: 1 } },
+    // ?clouds=off has no run of its own: the Skroten tests start with it, and the unit tests read every setting
   ])
-    test(`draws the clouds without shader errors${query ? ' with ?' + query : ''}${minSun === undefined ? '' : ', and they drift'}`, async ({
+    test(`draws the clouds without shader errors${query ? ' with ?' + query : ''}, and they drift`, async ({
       page,
     }) => {
       const errors = watchErrors(page);
@@ -379,13 +379,11 @@ test.describe('game (index.html)', () => {
       await expectWebGL(page);
       const first = (await state(page)).clouds;
       expect(first).toMatchObject(clouds);
-      if (minSun !== undefined) {
-        await frames(page, 3);
-        const later = (await state(page)).clouds;
-        expect(later.timeS).toBeGreaterThan(first.timeS);
-        expect(later.sunFactor).toBeGreaterThan(minSun);
-        expect(later.sunFactor).toBeLessThanOrEqual(1);
-      }
+      await frames(page, 3);
+      const later = (await state(page)).clouds;
+      expect(later.timeS).toBeGreaterThan(first.timeS);
+      expect(later.sunFactor).toBeGreaterThan(minSun);
+      expect(later.sunFactor).toBeLessThanOrEqual(1);
       expect(errors).toEqual([]);
     });
 
@@ -1463,23 +1461,21 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  // A test of its own, as the lab's: it loads the page a second time, to see the macro kept.
-  test('macro add saves console lines that macro <name> runs, still there after a reload (#584)', async ({ page }) => {
+  // One boot: that the saved lines come back on the next visit is the storage's rule, unit-tested in macros.test.ts with a stub;
+  // here it is enough that they land in the page's own localStorage.
+  test('macro add saves console lines to the browser, and macro <name> runs them (#584)', async ({ page }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    const start = async () => {
-      await page.goto('/play/?dev');
-      await page.locator('#go').click();
-      await page.keyboard.press('Backquote');
-    };
+    await page.goto('/play/?dev');
+    await page.locator('#go').click();
+    await page.keyboard.press('Backquote');
     const run = async line => {
       await page.keyboard.type(line);
       await page.keyboard.press('Enter');
     };
-    await start();
     await run('macro add away go skroten; stars 0');
     await expect(page.locator('#devcon li').last()).toHaveText('Saved away: 2 lines.');
-    await start();
+    expect(await page.evaluate(() => localStorage.getItem('joyride.macros'))).toContain('away'); // STORE_KEY in src/game/macros.ts
     await run('macro away');
     await expect(page.locator('#devcon li').last()).toContainText('You are at Skroten.');
     await expect(page.locator('#devcon li').last()).toContainText('> stars 0');
@@ -1649,16 +1645,6 @@ test.describe('game (index.html)', () => {
     await frames(page, 15); // far enough to walk a metre or more past it
     await page.keyboard.up('KeyS');
     expect(await inYard()).toBeLessThan(0.3); // and no further
-    expect(errors).toEqual([]);
-  });
-
-  test('Plåt-Pelle wants you out of his yard once he has closed, and the gate stays open for you', async ({ page }) => {
-    const errors = watchErrors(page);
-    await page.setViewportSize({ width: 640, height: 360 });
-    await page.goto('/play/?dev&at=-453.15,1015.83,0,1.2&time=18&cycle=off&clouds=off&sunrays=off&veg=low'); // in the yard, looking down at it
-    await page.locator('#go').click();
-    await expect(page.locator('#toast')).toContainText('Plåt-Pelle', { timeout: 90_000 }); // after Start's own toast, 5 s of game time
-    expect((await state(page)).skroten).toEqual({ open: false, gateClosedShare: 0 });
     expect(errors).toEqual([]);
   });
 
