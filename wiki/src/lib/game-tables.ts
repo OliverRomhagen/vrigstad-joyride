@@ -3,8 +3,32 @@
 // Every value imported by name from the game's #game/ alias needs a /** … */ doc comment right above its own declaration,
 // saying what it is and its unit (tests/unit/wiki/game-docs.test.ts). That comment is for developers; what players read is
 // written here.
-import { fmtKr, KORV_KR, RULLE_KR, TREAT_BAG, TREATS_KR, TRISS_KR, TRISS_PLAN, TRISS_TICKETS } from '#game/economy';
-import { KORV_HP, RULLE_HP } from '#game/health';
+import {
+  CUSTOM_PAINT_KR,
+  carPrice,
+  DECAL_KR,
+  fmtKr,
+  KORV_KR,
+  RESPRAY_KR,
+  RULLE_KR,
+  repairPrice,
+  SCRAP_KR,
+  SPECIAL_PAINT_KR,
+  salePrice,
+  TREAT_BAG,
+  TREATS_KR,
+  TRISS_KR,
+  TRISS_PLAN,
+  TRISS_TICKETS,
+  TYRE_KR,
+  UPGRADE_KR,
+} from '#game/economy';
+import { SHELF_LABELS } from '#game/garage';
+import { DMG_MAX, KORV_HP, RULLE_HP } from '#game/health';
+import { PART_SHELVES } from '#game/sim/car-parts';
+import { WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
+import { UPGRADES } from '#game/sim/upgrades';
+import { type CarType, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 
 export type GameTable = {
   title: string;
@@ -33,6 +57,76 @@ function trisslott(): GameTable {
   };
 }
 
+const pct = (share: number) => `${Math.round(share * 100)} %`;
+// every vehicle type, as players read its name; the police car is in none of Skroten's tables, since he won't touch one
+const vehicles = (Object.keys(VEHICLE_SPECS) as CarType[]).map(type => ({ type, name: VEHICLE_SPECS[type].name }));
+
+function skrotenCars(): GameTable {
+  const rows = vehicles.flatMap(({ type, name }) => {
+    const pays = carPrice(type, undefined, 0),
+      asks = salePrice(type, undefined),
+      mend = repairPrice(type, undefined, DMG_MAX);
+    return pays === null || asks === null || mend === null ? [] : [[name, fmtKr(pays), fmtKr(asks), fmtKr(mend)]];
+  });
+  return {
+    title: 'What Plåt-Pelle pays, asks and charges',
+    head: ['Vehicle', 'He pays', 'On his lot', 'Mending, at most'],
+    rows,
+    note: `He pays that for a whole one. Damage takes his offer down, to ${fmtKr(SCRAP_KR)} at the worst, and mending costs less the less damaged it is. A flat tyre costs ${fmtKr(TYRE_KR)} more to mend, and takes as much off his offer. Some models are worth more than others of their kind.`,
+  };
+}
+
+function skrotenWork(): GameTable {
+  const epaKmh = Math.round(UPGRADES.EPA_TOP_MS * 3.6);
+  return {
+    title: 'The workshop',
+    head: ['Shelf', 'Price', 'Does'],
+    rows: [
+      [SHELF_LABELS.fix, 'By the damage', 'Mends the damage and a flat tyre: the table above gives the most it costs'],
+      [
+        SHELF_LABELS.engine,
+        fmtKr(UPGRADE_KR.engine),
+        `+${pct(UPGRADES.ENGINE_TOP - 1)} top speed and a quicker start. On an EPA-traktor: ${epaKmh} km/h`,
+      ],
+      [SHELF_LABELS.springs, fmtKr(UPGRADE_KR.springs), 'Grips and steers better'],
+      [SHELF_LABELS.body, fmtKr(UPGRADE_KR.body), `${pct(1 - UPGRADES.BODY_DAMAGE)} less damage in a crash`],
+      [SHELF_LABELS.paint, fmtKr(RESPRAY_KR), 'Another of the colours the car comes in'],
+      [
+        SHELF_LABELS.special,
+        fmtKr(SPECIAL_PAINT_KR),
+        `One of his ${WORKSHOP_PAINTS.length} own colours, which no car comes in`,
+      ],
+      [SHELF_LABELS.special, fmtKr(CUSTOM_PAINT_KR), 'Any colour you mix on the colour wheel'],
+      [
+        SHELF_LABELS.decal,
+        fmtKr(DECAL_KR),
+        `Flames, rally stripes or a start number; not on the ${VEHICLE_SPECS.traktor.name} or the ${VEHICLE_SPECS.crosser.name}`,
+      ],
+    ],
+    note: 'Each upgrade is bought once, for that car only, and the prices are the same for every car.',
+  };
+}
+
+// the parts for one kind of vehicle, as Part, Price and Does; a shelf that fits only some of `types` says which in Does
+function partsTable(title: string, types: readonly CarType[]): GameTable {
+  const rows = PART_SHELVES.flatMap(shelf => {
+    const fits = vehicles.filter(v => types.includes(v.type) && shelf.fits(v.type));
+    if (!fits.length) return [];
+    const only = fits.length < types.length ? ` (${fits.map(v => v.name).join(', ')})` : '';
+    return shelf.options.map(o => [`${shelf.label}: ${o.name}`, fmtKr(o.kr), o.help + only]);
+  });
+  return {
+    title,
+    head: ['Part', 'Price', 'Does'],
+    rows,
+    note: 'Putting the part the vehicle came with back on is free.',
+  };
+}
+const CROSSER: CarType = 'crosser';
+// every vehicle Pelle fits parts to but the motocross, which has a table of its own
+const carTypes = () =>
+  vehicles.filter(v => v.type !== CROSSER && PART_SHELVES.some(shelf => shelf.fits(v.type))).map(v => v.type);
+
 export const GAME_TABLES: Record<string, () => GameTable> = {
   kiosk: () => ({
     title: 'What the kiosk sells',
@@ -47,4 +141,8 @@ export const GAME_TABLES: Record<string, () => GameTable> = {
     ],
   }),
   trisslott,
+  'skroten-cars': skrotenCars,
+  'skroten-work': skrotenWork,
+  'car-parts': () => partsTable('Parts for the cars', carTypes()),
+  'motocross-parts': () => partsTable('Parts for the motocross', [CROSSER]),
 };
