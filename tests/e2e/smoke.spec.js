@@ -574,6 +574,8 @@ test.describe('game (index.html)', () => {
     await page.getByRole('button', { name: 'Menu' }).click();
     // About names the renderer: never WebGLRenderer, which draws only when the WebGPU renderer fails to start
     await expect(page.locator('#pause-about dd').first()).toHaveText(/^(WebGPU|WebGL 2 \(WebGPU fallback\))$/);
+    // and below it the intro card's credits, with the map's attribution, which must stay visible
+    await expect(page.locator('#pause-about + .fine a[href*="openstreetmap.org"]')).toBeAttached(); // About isn't the tab shown
     await page.getByRole('tab', { name: 'Settings' }).click(); // the menu opens on Help the first time (#1471)
     await page.getByRole('tab', { name: 'Graphics' }).click(); // Settings opens on Controls
     await expect(page.getByRole('switch', { name: /Outlines/ })).toBeEnabled();
