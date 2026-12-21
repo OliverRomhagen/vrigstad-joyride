@@ -138,6 +138,7 @@ function actions(
       screens.push(msg);
     },
     sayLater: l => void calls.push('later ' + l),
+    radio: () => '', // silent: the radio's own tests are in sim/police-radio.test.ts
     pickLine: a => a[0],
     caught: () => void calls.push('caught'),
     abandonHeist: () => void calls.push('abandon'),
@@ -328,8 +329,7 @@ describe('Actions.action', () => {
     t.a.action();
     expect(t.calls).toEqual([
       'driverOut',
-      'toast ”Hörru! Det där är min bil!” The driver calls the police.',
-      'star ',
+      'star ”Hörru! Det där är min bil!” The driver calls the police.',
       'traffic',
       'stolen 1',
     ]);
@@ -344,7 +344,9 @@ describe('Actions.action', () => {
     expect(w.crowd.npcs.length).toBe(1);
     expect(w.crowd.npcs[0].down).toBe(true);
     expect(w.ragdolls.count).toBe(1);
-    expect(t.calls.filter(c => c.startsWith('star'))).toEqual(['star ']);
+    expect(t.calls.filter(c => c.startsWith('star'))).toEqual([
+      'star ”Hörru! Det där är min bil!” The driver calls the police.',
+    ]);
   });
 
   it('refuses a car someone drives faster than you could get out of one, with no star and no driver out', () => {

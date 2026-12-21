@@ -15,6 +15,7 @@ import type { Place, Places } from './places';
 import { carInReach, HOME, type PlayerState, standAt, stepOut, tooFastToGetOut } from './player';
 import type { Wanted } from './police';
 import { stow } from './sim/inventory';
+import { RadioEvent, withRadio } from './sim/police-radio';
 import type { GameState, ViewState } from './state';
 
 type Point = { x: number; z: number };
@@ -70,6 +71,7 @@ export interface ActionsDeps {
   drawStolen(): void;
   drawHealth(): void;
   titleCard(title: string, msg: string): void;
+  radio(e: RadioEvent): string; // the police radio's line for this moment (sim/police-radio.ts)
   caught(): void; // Gripen!, however it came: a night heist that runs (lab heist) ends, and its loot goes back
   abandonHeist(): void; // back to Torget or a safehouse without Gripen! (R, a knock-out): a running night heist ends the same way
   sayLater(line: string): void;
@@ -291,7 +293,7 @@ export class Actions {
       // as fast as you could get out of a car, and no faster, you can still pull its door open
       if (tooFastToGetOut(c)) return refuse(ACTION_REFUSAL.CAR_MOVING, 'The ' + carName(c) + ' is moving too fast.');
       driverOut(c);
-      toast(
+      wanted.addStar(
         pick([
           '”Hörru! Det där är min bil!”',
           '”Men va fan gör du?!”',
@@ -299,7 +301,6 @@ export class Actions {
           '”Ring snuten! Han snor min bil!”',
         ]) + ' The driver calls the police.',
       );
-      wanted.addStar();
       replaceTaken(c, player);
     } else if (!c.owned) {
       if (wanted.police.length || rnd() < 0.35)
@@ -368,7 +369,7 @@ export class Actions {
   };
   // the fine goes by the stars you had, which are already cleared
   busted = (stars = 0) => {
-    const { health, wallet, drawHealth, titleCard, caught } = this.g;
+    const { health, wallet, drawHealth, titleCard, caught, radio } = this.g;
     caught();
     const fineKr = fine(wallet.kr, stars);
     pay(wallet, fineKr);
@@ -377,7 +378,10 @@ export class Actions {
     drawHealth();
     titleCard(
       'Gripen!',
-      'Busted. The police ' + (fineKr ? 'fine you ' + fmtKr(fineKr) + ' and ' : '') + 'drop you off at Torget.',
+      withRadio(
+        'Busted. The police ' + (fineKr ? 'fine you ' + fmtKr(fineKr) + ' and ' : '') + 'drop you off at Torget.',
+        radio(RadioEvent.CAUGHT),
+      ),
     );
   };
   // health at zero: with the police after you it's Gripen!, otherwise you come to at the nearest safehouse, or Torget
