@@ -49,7 +49,7 @@ Cars and money aren't saved yet ([#77](https://github.com/OliverRomhagen/vrigsta
 ## A way in, in steps
 
 1. **The foundation, with no change for players:** parts and `resolve` in `src/game/sim/`, and the three car upgrades written as parts with today's numbers and caps above every car's best, so the garage drives exactly as before. The test hook keeps reporting `carMods` in its old shape, so the smoke tests stay as they are. A `refactor` PR, with tests.
-2. **The weapons on it:** the lab's weapons built from parts, behind `?lab=pickadoll`.
+2. **The weapons on it:** the weapons built from parts.
 3. **New parts:** car slots and makers, in the garage, one PR each.
 
 ## Open

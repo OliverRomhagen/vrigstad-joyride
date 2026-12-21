@@ -56,7 +56,7 @@
   description: "CI workflows, from the PR title"
 - name: "type:build"
   color: "ededed"
-  description: "Build and tooling: Vite, npm, linters, from the PR title"
+  description: "Build and tooling: Vite, pnpm, linters, from the PR title"
 - name: "type:chore"
   color: "ededed"
   description: "Upkeep: labels, config and the like, from the PR title"
