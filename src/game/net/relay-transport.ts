@@ -26,9 +26,12 @@ const WELCOME_MS = 10_000, // a relay that hasn't said who this player is by the
   // with this much unsent, a snapshot is skipped: a newer one follows. About two snapshots: a WebSocket delivers in
   // order, so on a stalled uplink a bigger backlog would be seconds of old positions, with car messages waiting behind
   FAST_BACKLOG_BYTES = 1_000;
-/** What a player hears who opens a link from another build: its room is that build's, which this page can't join. */
+/**
+ * What a player hears whose address names another build, as a link opened or a page reloaded after the site's next
+ * deploy: its room is that build's, which this page can't join, and the address now names this one.
+ */
 const OTHER_BUILD =
-  'This link is from another version of the game, so its room isn’t here. Ask whoever sent it to reload the game and send a new link.';
+  'This link is from another version of the game. Reload to join its room in this version; the others in it need to reload too.';
 
 /** The relay a player connects to, and whether it is the game's own. */
 interface Relay {
@@ -94,8 +97,13 @@ export class RelayRoom implements Transport {
   static connect(room: string | null): Promise<RelayRoom> {
     const relay = pageRelay(),
       linked = new URLSearchParams(location.search).get(NetParam.BUILD);
-    // before connecting, so the relay never sees a player who can't join; a link from before builds were written joins
-    if (room && linked && linked !== __BUILD__) return Promise.reject(new Error(OTHER_BUILD));
+    // before connecting, so the relay never sees a player who can't join; a link from before builds were written joins.
+    // The address takes this build, keeping the room, so a reload joins the room in this version: the room's maker's
+    // address names the old build too, and would otherwise be refused at every reload
+    if (room && linked && linked !== __BUILD__) {
+      history.replaceState(history.state, '', withParam(location.search, NetParam.BUILD, __BUILD__) + location.hash);
+      return Promise.reject(new Error(OTHER_BUILD));
+    }
     if (!room || !ROOM_ID.test(room)) {
       room = newRoomId(crypto.getRandomValues(new Uint8Array(ROOM_ID_LENGTH)));
       const search = withParam(withParam(location.search, NetParam.ROOM, room), NetParam.BUILD, __BUILD__);
