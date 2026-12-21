@@ -5,7 +5,7 @@
 // data: render/cast-mesh.ts draws him. The face along +z.
 import { SKIN } from '#game/appearance-colours';
 import type { BoxPart } from '#game/box-part';
-import { type CastPerson, mirrored } from './body';
+import { type CastPerson, INK, mirrored } from './body';
 
 /** The household's red: Plåt-Pelle's cap and Bulten's collar, and nobody else's. */
 export const PELLE_RED = '#b8322a';
@@ -13,8 +13,7 @@ export const PELLE_RED = '#b8322a';
 export const GREY_BEARD = '#bdb6a8';
 const BROW_GREY = '#8a857b', // his bushy brows, darker than the beard: the same grey vanishes against his skin
   WORKWEAR = '#2f4f7f', // his blåställ, the blue of the vice in his garage
-  PATCH = '#f4f1e6', // the cap's patch, cream as his price cards,
-  SKROT_ORANGE = '#d2692f'; // and Skroten's orange, on it and on his knee
+  SKROT_ORANGE = '#d2692f'; // Skroten's orange: the patch on his cap and the one on his knee
 
 const HEAD: BoxPart = [0.27, 0.27, 0.27, 0, 1.62, 0, SKIN];
 
@@ -43,8 +42,10 @@ export const PLAT_PELLE: CastPerson = {
       HEAD,
       [0.29, 0.1, 0.29, 0, 1.78, 0, PELLE_RED], // the cap,
       [0.29, 0.04, 0.16, 0, 1.75, 0.21, PELLE_RED], // its peak, level with the cap's edge, clear of his brows
-      [0.1, 0.05, 0.01, 0, 1.8, 0.15, PATCH], // a patch sewn on the cap's front, above the peak,
-      [0.06, 0.025, 0.005, 0, 1.8, 0.1575, SKROT_ORANGE], // with Skroten's orange on it: a stand-in for a logo
+      // a patch in Skroten's orange sewn on the cap's front, above the peak, with a dark mark for the yard's name: a
+      // stand-in for a logo. Not white on red: a red cap with a white badge, a moustache and blue overalls is a plumber
+      [0.1, 0.05, 0.01, 0, 1.8, 0.15, SKROT_ORANGE],
+      [0.06, 0.012, 0.005, 0, 1.802, 0.1575, INK],
       [0.29, 0.22, 0.08, 0, 1.45, 0.17, GREY_BEARD], // a big beard, spilling onto his chest
     ],
   },

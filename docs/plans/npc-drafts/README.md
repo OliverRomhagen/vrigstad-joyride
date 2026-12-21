@@ -208,7 +208,7 @@ Skroten's pair, before and after the `art-director` agent's review, and now in t
 pedestrian's body in blue overalls, so he read as a passer-by, and Bulten's red collar was hidden inside his head.
 
 - **Pelle is the yard's boss,** sizing up your car: arms crossed over a belly, work boots, a big grey beard and a
-  welded patch on one knee in Skroten's orange, and a patch on the front of his cap, a stand-in for the yard's logo.
+  welded patch on one knee in Skroten's orange, and a patch in Skroten's orange on the front of his cap, a stand-in for the yard's logo.
   He is built by the cast's builder, as the kiosk keeper is
   (`src/game/cast/plat-pelle.ts`), with a squint and one bushy brow up, and oil to the shins.
 - **Bulten stops looking like a goat:** shorter legs, a bigger head and nose, and whiskers instead of a chin beard.
