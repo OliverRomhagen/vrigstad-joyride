@@ -417,6 +417,17 @@ describe('Plåt-Pelle upgrades and paints the car on the lift', () => {
     expect(t.car.color).toBe(WORKSHOP_PAINTS[0]!.paint);
   });
 
+  it('offers the crosser its own parts and no car decal (#1784)', () => {
+    const t = onLift({ car: { type: 'crosser', T: specFor('crosser'), color: specFor('crosser').cols[0]! }, kr: 2000 }),
+      o = t.s.liftOffer(t.car);
+    if (typeof o === 'string') throw new Error(o);
+    expect(o.decals).toEqual([]);
+    expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.DECAL, decal: 'flames' })).toBe(false);
+    expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.PART, slot: PART_SLOTS.BIKE_PLASTICS, id: 'orange' })).toBe(true);
+    expect(t.car.parts[PART_SLOTS.BIKE_PLASTICS]).toBe('orange');
+    expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.PART, slot: PART_SLOTS.RIMS, id: 'gold' })).toBe(false); // the cars' rims
+  });
+
   it('paints nothing you cannot pay for', () => {
     const t = onLift({ kr: 100 });
     expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.DECAL, decal: 'flames' })).toBe(false);

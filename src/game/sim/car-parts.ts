@@ -5,6 +5,10 @@
 // slot in PART_SLOTS, plus one drawer in render/car-parts/ (PART_DRAWERS is a Record over the slots, so the typecheck asks for it).
 // The garage, the lift's jobs and the test hook read the catalogue and need no change.
 import type { CarParts, PartEffect, PartOption, PartShelf, PartSlot } from './car-part-types';
+import { BIKE_GRAPHICS } from './parts/bike-graphics';
+import { BIKE_NUMBER } from './parts/bike-number';
+import { BIKE_PLASTICS } from './parts/bike-plastics';
+import { BIKE_RIMS } from './parts/bike-rims';
 import { LAMPS } from './parts/lamps';
 import { NEON } from './parts/neon';
 import { RIMS } from './parts/rims';
@@ -12,7 +16,16 @@ import { TINT } from './parts/tint';
 import type { CarType } from './vehicle-spec';
 
 /** Every shelf, in the order the garage lists them. */
-export const PART_SHELVES: readonly PartShelf[] = [RIMS, TINT, LAMPS, NEON];
+export const PART_SHELVES: readonly PartShelf[] = [
+  RIMS,
+  TINT,
+  LAMPS,
+  NEON,
+  BIKE_PLASTICS,
+  BIKE_GRAPHICS,
+  BIKE_NUMBER,
+  BIKE_RIMS,
+];
 
 export const shelfFor = (slot: string): PartShelf | undefined => PART_SHELVES.find(s => s.slot === slot);
 export const isPartSlot = (name: string): name is PartSlot => PART_SHELVES.some(s => s.slot === name);

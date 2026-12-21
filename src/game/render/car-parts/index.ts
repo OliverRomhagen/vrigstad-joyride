@@ -3,6 +3,7 @@
 import type * as THREE from 'three';
 import type { Lamp } from '#game/render/lamp-look';
 import { PART_SLOTS, type PartSlot } from '#game/sim/car-part-types';
+import { BIKE_GRAPHICS_DRAWER, BIKE_NUMBER_DRAWER, BIKE_PLASTICS_DRAWER, BIKE_RIMS_DRAWER } from './bike-drawers';
 import { LAMPS_DRAWER } from './lamps';
 import { NEON_DRAWER } from './neon';
 import { RIMS_DRAWER } from './rims';
@@ -26,5 +27,9 @@ export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = {
   [PART_SLOTS.RIMS]: RIMS_DRAWER,
   [PART_SLOTS.TINT]: TINT_DRAWER,
   [PART_SLOTS.LAMPS]: LAMPS_DRAWER,
+  [PART_SLOTS.BIKE_PLASTICS]: BIKE_PLASTICS_DRAWER,
+  [PART_SLOTS.BIKE_GRAPHICS]: BIKE_GRAPHICS_DRAWER,
+  [PART_SLOTS.BIKE_NUMBER]: BIKE_NUMBER_DRAWER,
+  [PART_SLOTS.BIKE_RIMS]: BIKE_RIMS_DRAWER,
   [PART_SLOTS.NEON]: NEON_DRAWER,
 };
