@@ -1,4 +1,4 @@
-// ?lab=lillebror (#1538): you play EPA-lillebror's sneakers. Jump while running fires a burst of super speed that leaves
+// ?character=lillebror (#1538): you play EPA-lillebror's sneakers. Jump while running fires a burst of super speed that leaves
 // neon-green prints behind him; a meter under the hearts shows his charges while they refill. The rules are
 // sim/lillebror.ts; this wires them to the loop, the meter and the tracks. His body is render/lillebror-body.ts, which this
 // draws small on foot. A burst into a wall runs him up it, past its top or back down it (#1541), and each burst

@@ -78,7 +78,7 @@ export interface GameLoopDeps {
   collide(o: Point, r: number): unknown;
   collideOnFoot(p: PlayerState, r: number): unknown; // collide, but walls whose roof is under your feet you pass over (#1526)
   roofs: RoofsToStandOn;
-  readonly footMoves: FootMoves | null; // a character's own moves on foot (?lab=conny, ?lab=lillebror); null for the box person's
+  readonly footMoves: FootMoves | null; // a character's own moves on foot (?character=conny, ?character=lillebror); null for the box person's
   groundAt(x: number, z: number): number;
   drive: Fleet['drive'];
   spaceBrakes: Fleet['spaceBrakes']; // whether Space brakes the car you drive, or slides or hops a bike
@@ -545,7 +545,7 @@ export class GameLoop {
         air = player.y > player.floor,
         pose = e ? g.pose.emote(e.id, e.t) : g.pose.walk(player.phase, air),
         m = player.mesh,
-        size = m.scale.y, // a character drawn smaller than the box person (?lab=lillebror) sits and bobs to scale
+        size = m.scale.y, // a character drawn smaller than the box person (?character=lillebror) sits and bobs to scale
         poseLift = pose.lift * size,
         lift = y + poseLift;
       m.blob.position.y = (0.06 - lift) / size; // the blob shadow stays flat on the ground: in the model's own units

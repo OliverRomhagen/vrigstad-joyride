@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { LOOK_PARTS, LookBuilder } from '#game/look-builder';
+import { BuilderTab, LOOK_PARTS, LookBuilder } from '#game/look-builder';
 import { type Appearance, AppearancePart, DEFAULT_APPEARANCE, Hair, Hat, parseAppearance } from '#game/sim/appearance';
+import { Playable } from '#game/sim/playable';
 
 function builder() {
   const saved: Appearance[] = [];
@@ -54,5 +55,35 @@ describe('LookBuilder', () => {
     expect(b.look.hat).toBe(Hat.CAP);
     b.stepOption(1);
     expect(b.look.hat).toBe(Hat.NONE);
+  });
+
+  it('has only the look without a character to play, and no character to choose', () => {
+    const { b } = builder();
+    expect(b.tabs).toEqual([BuilderTab.LOOK]);
+    expect(b.playing).toBeNull();
+    b.setTab(BuilderTab.CHARACTERS);
+    b.nextTab();
+    expect(b.tab).toBe(BuilderTab.LOOK);
+    b.choose(Playable.CONNY);
+    expect(b.chosen).toBe(Playable.YOU);
+  });
+
+  it('opens on the characters, showing whom you play, and steps through them round the list', () => {
+    const b = new LookBuilder({ look: DEFAULT_APPEARANCE, save: () => {}, playing: Playable.KAPAREN });
+    expect(b.tabs).toEqual([BuilderTab.CHARACTERS, BuilderTab.LOOK]);
+    expect(b.tab).toBe(BuilderTab.CHARACTERS);
+    expect(b.chosen).toBe(Playable.KAPAREN);
+    b.stepChosen(1);
+    expect(b.chosen).toBe(Playable.YOU);
+    b.stepChosen(-1);
+    b.stepChosen(-1);
+    expect(b.chosen).toBe(Playable.LILLEBROR);
+    const v = b.version;
+    b.choose(Playable.LILLEBROR);
+    expect(b.version).toBe(v); // the same one changes nothing
+    b.nextTab();
+    expect(b.tab).toBe(BuilderTab.LOOK);
+    b.nextTab();
+    expect(b.tab).toBe(BuilderTab.CHARACTERS);
   });
 });

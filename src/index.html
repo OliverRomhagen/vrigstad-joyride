@@ -332,7 +332,15 @@ body.in-look #gl:active { cursor: grabbing; }
   display: grid; grid-template-columns: 220px minmax(0, 1fr) 260px; grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas: "top top top" "nav . parts" "keys keys keys"; gap: 10px 22px; }
 #look .g-nav, #look .g-parts { align-self: start; }
-@media (max-width: 560px) { #look { grid-template-columns: 1fr 1fr; grid-template-areas: "top top" "nav parts" "keys keys"; gap: 6px; } #look .g-keys { display: none; } }
+/* with ?lab=characters (#1872): the Characters and Your look tabs, over the plates on your left, so they keep off you */
+#look.tabbed { grid-template-rows: auto auto minmax(0, 1fr) auto; grid-template-areas: "top top top" "tabs tabs ." "nav . parts" "keys keys keys"; }
+#look .g-tabs { justify-self: start; width: min(100%, 440px); }
+#look .g-tabs button { font-size: 16px !important; }
+#look .g-row kbd { font-size: 12px; min-width: 18px; }
+#look .g-who { margin: 0; font: 600 22px/1.2 var(--display); letter-spacing: .03em; color: var(--gold); }
+#look .g-about { margin: 0; font: 500 14px/1.4 var(--body); text-wrap: pretty; }
+#look .g-reload { margin: 0; font: 500 12px/1.35 var(--body); opacity: .78; text-wrap: pretty; }   /* kept on a phone, where the garage's help lines go */
+@media (max-width: 560px) { #look { grid-template-columns: 1fr 1fr; grid-template-areas: "top top" "nav parts" "keys keys"; gap: 6px; } #look.tabbed { grid-template-areas: "top top" "tabs tabs" "nav parts" "keys keys"; } #look .g-keys, #look .g-row kbd { display: none; } #look .g-tabs { width: 100%; } }
 /* Plåt-Pelle's garage (#3) over the canvas (src/game/garage-hud.ts); the plates keep to the edges, the camera circles the car in the middle */
 body.in-garage #ui, body.in-garage #prompt, body.in-garage #heist-marks { visibility: hidden; }
 body.in-garage #gl { cursor: grab; }   /* dragging turns the car on its turntable */

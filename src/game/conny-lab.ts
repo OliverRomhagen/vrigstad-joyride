@@ -1,4 +1,4 @@
-// ?lab=conny (#1527): you play Conny's moves, the raggare from Moheda's farts as thrust. Jump in the air boosts him, Jump
+// ?character=conny (#1527): you play Conny's moves, the raggare from Moheda's farts as thrust. Jump in the air boosts him, Jump
 // held there hovers, and Use (E) in the air slams him down. A gas meter shows under the hearts while it isn't full
 // and he's on foot.
 // The rules are sim/conny.ts; this wires them to the loop, E, the meter, the effects and what a slam scares.

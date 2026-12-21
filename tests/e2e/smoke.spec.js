@@ -664,6 +664,31 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  // A test of its own: playing someone else loads the page a second time (AGENTS.md, Tests)
+  test('?lab=characters picks who you play in the character builder, and loads the page again as them (#1872)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 }); // checks the builder, the address and the hook
+    const errors = watchErrors(page);
+    await page.goto('/play/?menu=play&lab=characters&outlines=off');
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).character).toBe('you');
+    await page.getByRole('button', { name: 'Change character' }).click();
+    await expect(page.getByRole('tab', { name: 'Characters' })).toHaveAttribute('aria-selected', 'true');
+    await page.locator('#look').getByRole('button', { name: /Conny/ }).click();
+    await page.getByRole('button', { name: 'Play as Conny' }).click();
+    // every other parameter stays, and ?at= starts you where you stood
+    await page.waitForURL(url => url.searchParams.get('character') === 'conny');
+    const search = new URL(page.url()).searchParams;
+    expect(search.get('lab')).toBe('characters');
+    expect(search.get('at')).toMatch(/^-?[\d.]+,-?[\d.]+,/);
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).character).toBe('conny');
+    // his lab loads behind what he wears: without this, a page that never ran his code would pass
+    await expect.poll(async () => (await state(page)).conny, { timeout: 60000 }).toMatchObject({ gas: 1 });
+    expect(errors).toEqual([]);
+  });
+
   // A test of its own: the switch loads the page a second time (AGENTS.md, Tests)
   test('?menu=lab opens the Lab tab, and its switch loads the page again with the experiment on (#1678)', async ({
     page,
