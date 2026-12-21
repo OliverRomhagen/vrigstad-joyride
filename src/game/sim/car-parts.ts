@@ -13,6 +13,7 @@ import { FINISH } from './parts/finish';
 import { NEON } from './parts/neon';
 import { RIMS } from './parts/rims';
 import { STICKER } from './parts/sticker';
+import { SUSPENSION } from './parts/suspension';
 import { VINYL } from './parts/vinyl';
 import type { CarType } from './vehicle-spec';
 
@@ -22,6 +23,7 @@ export const PART_SHELVES: readonly PartShelf[] = [
   FINISH,
   VINYL,
   STICKER,
+  SUSPENSION,
   NEON,
   BIKE_PLASTICS,
   BIKE_GRAPHICS,

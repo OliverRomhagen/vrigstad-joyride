@@ -9,6 +9,7 @@ export const PART_SLOTS = {
   FINISH: 'finish',
   VINYL: 'vinyl',
   STICKER: 'sticker',
+  SUSPENSION: 'suspension',
   NEON: 'neon',
   BIKE_PLASTICS: 'plastics',
   BIKE_GRAPHICS: 'graphics',
