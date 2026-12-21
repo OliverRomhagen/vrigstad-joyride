@@ -3,7 +3,7 @@
 // slides up when you knock (#game/kiosk-back-hatch.ts).
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
-import { KIOSK_KEEPER_NIGHT, KioskKeeperId, kioskKeeper } from '#game/cast/kiosk-keeper';
+import { KIOSK_KEEPER_IN_GAME, KIOSK_KEEPER_NIGHT, KioskKeeperId } from '#game/cast/kiosk-keeper';
 import { type KioskShutter, SHUTTER_OUT_M } from '#game/kiosk-shutter';
 import { KIOSK } from '#game/places';
 import { castMesh } from './cast-mesh';
@@ -18,8 +18,9 @@ import { easeHeading, watchTarget } from './watch';
 const AT_Z_M = KIOSK_HATCH.counterFrontZ - 0.72, // the drafts' stand-in counter's front is 0.72 m in front of her
   LIFT_M = KIOSK_HATCH.counterTopM - 1.05; // and its top 1.05 m up, where her forearms lie
 
-// By day she watches you go by, as Plåt-Pelle does at Skroten (render/skroten.ts), but from behind her counter: she
-// turns her head and shoulders, not her feet, and only towards someone in front of the hatch.
+// By day she watches you go by, as Plåt-Pelle does at Skroten (render/skroten.ts), but from behind her counter, and
+// only towards someone in front of the hatch. Her whole mesh turns; it reads as her head and shoulders, as her legs
+// are hidden in the block under the counter.
 const KEEPER_SEES_M = 20, // she turns to look at you inside this distance
   KEEPER_TURN_K = 3, // how quickly she turns, per second
   KEEPER_LOOK_MAX_RAD = (35 * Math.PI) / 180; // how far she turns either way from facing straight out of the hatch
@@ -65,7 +66,7 @@ export class KioskKeeperMeshes {
     // no shadow: it would fall inside the kiosk, which takes no shadows, a draw in the shadow pass for nothing
     const unshadowed = { castShadow: false };
     this.looks = {
-      [KioskKeeperId.DAY]: castMesh(kioskKeeper(), unshadowed),
+      [KioskKeeperId.DAY]: castMesh(KIOSK_KEEPER_IN_GAME, unshadowed),
       [KioskKeeperId.NIGHT]: castMesh(KIOSK_KEEPER_NIGHT, unshadowed),
     };
     for (const [id, m] of Object.entries(this.looks)) {
@@ -116,7 +117,11 @@ export class KioskKeeperMeshes {
   /** Turns her day look towards `you` while you're in front of the hatch and near, and back to rest when you go. */
   watch(you: { x: number; z: number }, dt: number) {
     const day = this.looks[KioskKeeperId.DAY];
-    if (!day.visible) return;
+    if (!day.visible) {
+      // behind the shutter, or the kiosk round on her night side: she comes back at dawn facing straight out
+      this.keeperH = day.rotation.y = KEEPER_REST_RAD;
+      return;
+    }
     const dx = you.x - day.position.x,
       dz = you.z - day.position.z,
       // the mesh faces +z at 0, so facing (dx, dz) is atan2(dx, dz)
