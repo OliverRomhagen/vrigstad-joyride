@@ -8,7 +8,7 @@
 # the moustache are metaballs, the cap a bevelled box with a peak. gritty_kit.py has the paints, the parts and the
 # export. He has no weapon. Run headless, then compress as the cars are:
 #   blender -b -P docs/plans/npc-drafts/blender/plat_pelle.py -- /tmp/plat-pelle.glb
-#   npx gltfpack -i /tmp/plat-pelle.glb -o docs/plans/npc-drafts/plat-pelle.glb -cc -ke -vpf
+#   pnpm exec gltfpack -i /tmp/plat-pelle.glb -o docs/plans/npc-drafts/plat-pelle.glb -cc -ke -vpf
 import os
 import sys
 
