@@ -22,6 +22,7 @@ const NPC_NEAR = 200,
 // Two people standing still close together turn to face each other, as if chatting: paired once, when one of them
 // stops, with the nearest one already standing; the pair lasts until either walks on. No rolls, so nothing shifts.
 const CHAT_M = 2.5; // how close another standing person must be to pair with (m)
+const CHAT_MIN_S = 1; // and how much longer they must still stand, or the pair is over before it shows (s)
 const LOST_RUN = 2; // back on their feet off their path, they run back to it at this many times their walking speed
 export const LOST_MAX_S = 8; // and if they're not there after this long (s), a house is in the way: they're put on it
 const SHIRTS = ['#b5463a', '#3f6b8a', '#5c7a4a', '#7a5a8a', '#d8d4c8', '#2b3a55', '#c9862f', '#8c1c1c', '#4d4a48'],
@@ -52,6 +53,7 @@ const THROWN_SEED = 1763;
 type Point = { x: number; z: number };
 /** Where a pedestrian is on the walk graph: road ri, from vertex a towards a + dir, t metres along; the same shape as a car's. */
 export interface Npc extends Point {
+  id: number; // stable while they're in the crowd (an index isn't: removals shift it), for links between people
   ri: number;
   a: number;
   dir: number;
@@ -70,7 +72,11 @@ export interface Npc extends Point {
   scale: number; // their size: 1 is the standard person; drawn by render/pedestrian-meshes.ts, which owns their model
   down?: boolean; // knocked over: the ragdolls (src/game/ragdolls.ts) move them until they clear this
   lost?: number; // back on their feet off their path: they run back to it rather than snap, for at most this many more seconds
-  chat?: Npc | null; // standing together with this person, turned to face them; cleared when either walks on
+  // Standing together with the person whose id this is, turned to face them (chatH, the heading set when they paired); both
+  // are cleared when either walks on. A link to another person is their id, never the object, so the crowd stays plain data
+  // that copies to a worker or over the network: later links between people (groups, following) copy this shape.
+  chatId?: number;
+  chatH?: number;
 }
 const pickFrom = <T>(roll: () => number, a: readonly T[]): T => a[Math.floor(roll() * a.length)];
 
@@ -121,6 +127,7 @@ export class Crowd {
   private readonly lineRnd = makeRnd(2910); // own stream: who shouts what doesn't shift the game's rolls
   private readonly thrownRnd = makeRnd(THROWN_SEED); // own stream: a thrown-out driver's look doesn't shift the game's rolls
   private shoutT = 0; // s until someone knocked down can shout again
+  private nextId = 1; // the id the next person to join the crowd gets
 
   constructor(g: CrowdDeps) {
     this.g = g;
@@ -197,6 +204,7 @@ export class Crowd {
         speed: 1.05 + rnd() * 0.45,
         idle: rnd() < 0.3 ? 2 + rnd() * 10 : 0,
         walk: 10 + rnd() * 30,
+        id: this.nextId++,
         x: 0,
         z: 0,
         h: 0,
@@ -223,6 +231,7 @@ export class Crowd {
     const roll = this.thrownRnd,
       at = this.nearestSegment(x, z),
       n: Npc = {
+        id: this.nextId++,
         ri: at.ri,
         a: at.a,
         dir: 1,
@@ -284,13 +293,16 @@ export class Crowd {
   }
 
   private updateNpc(n: Npc, dt: number) {
-    if (n.down) return;
+    if (n.down) {
+      if (n.chatId !== undefined) this.unpair(n); // knocked over: the one they stood with faces their own way again
+      return;
+    }
     const { rnd, advance, cars, hit, player, inCar, outOfReach, walkOffset, toast, sayLater, shove } = this.g,
       { R } = this;
     const d0 = this.densAt(n.x, n.z),
       mad = n.mad > 0;
     if (n.gawk > 0) n.gawk -= dt;
-    if (n.chat && (mad || n.idle <= 0)) this.unpair(n); // walked on, or after the player
+    if (n.chatId !== undefined && (mad || n.idle <= 0)) this.unpair(n); // walked on, or after the player
     if (mad) {
       // chasing: their place on the path waits for them
       n.mad -= dt;
@@ -305,7 +317,7 @@ export class Crowd {
       if (n.walk <= 0) {
         n.idle = 3 + rnd() * 12;
         n.walk = 12 + rnd() * 40 * (1.2 - d0);
-        this.pairUp(n);
+        if (!n.lost) this.pairUp(n); // not while running back to their path
       }
     } // busy places: shorter walks between stops
     let r = R[n.ri],
@@ -402,8 +414,6 @@ export class Crowd {
     this.collide(n, 0.35);
     // walking: face the way along the path; standing around: glance at the player when they come close, or stare while gawking,
     // else face whoever they stand with; angry: glare at the player
-    const mate = n.chat;
-    if (mate && (mate.idle <= 0 || mate.down || mate.mad > 0)) this.unpair(n); // the other walked on, was knocked over or got angry
     const ph = Math.hypot(player.x - n.x, player.z - n.z),
       want =
         n.mad > 0
@@ -413,36 +423,41 @@ export class Crowd {
             : n.idle > 0
               ? ph < 8 || n.gawk > 0
                 ? Math.atan2(player.x - n.x, -(player.z - n.z))
-                : n.chat
-                  ? Math.atan2(n.chat.x - n.x, -(n.chat.z - n.z))
-                  : n.h
+                : (n.chatH ?? n.h)
               : Math.atan2(dx, -dz);
     n.h = n.first ? want : wrap(n.h + wrap(want - n.h) * Math.min(1, dt * 5));
     n.first = false; // drawn by render/pedestrian-meshes.ts, between this step and the last
   }
 
-  /** n has just stopped: pairs them with the nearest other person standing within CHAT_M who isn't paired yet. */
+  /** n has just stopped: pairs them with the nearest other person standing within CHAT_M for at least CHAT_MIN_S more, who isn't paired yet. */
   private pairUp(n: Npc) {
     let best: Npc | null = null,
       bestD = CHAT_M;
     for (const m of this.npcs) {
-      if (m === n || m.chat || m.down || m.mad > 0 || m.lost || m.idle <= 0) continue;
+      if (m === n || m.chatId !== undefined || m.down || m.mad > 0 || m.lost || m.idle < CHAT_MIN_S) continue;
       const d = Math.hypot(m.x - n.x, m.z - n.z);
       if (d < bestD) {
         best = m;
         bestD = d;
       }
     }
-    if (best) {
-      n.chat = best;
-      best.chat = n;
-    }
+    if (!best) return;
+    // they stand still while paired, so each faces where the other stands now
+    n.chatId = best.id;
+    n.chatH = Math.atan2(best.x - n.x, -(best.z - n.z));
+    best.chatId = n.id;
+    best.chatH = Math.atan2(n.x - best.x, -(n.z - best.z));
   }
 
-  /** Ends n's pair, for both of them. */
+  /** Ends n's pair, for both of them: a scan of the crowd, only when a pair ends. */
   private unpair(n: Npc) {
-    if (n.chat?.chat === n) n.chat.chat = null;
-    n.chat = null;
+    for (const m of this.npcs)
+      if (m !== n && m.id === n.chatId && m.chatId === n.id) {
+        m.chatId = undefined;
+        m.chatH = undefined;
+      }
+    n.chatId = undefined;
+    n.chatH = undefined;
   }
 
   /** Takes npcs[i] out of the crowd, ending any pair they were in. */

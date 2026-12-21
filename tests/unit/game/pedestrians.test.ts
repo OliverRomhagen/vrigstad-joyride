@@ -66,6 +66,7 @@ function crowd() {
   const c = new Crowd(deps);
   // standing still on the path 30 m east of the player
   const n: Npc = {
+    id: 1,
     ri: 0,
     a: 0,
     dir: 1,
@@ -235,7 +236,7 @@ describe('people standing together', () => {
   // w.n stands 30 m east of the player (out of the 8 m glance); m walks up behind them on the same path and stops
   const standBeside = (gapM: number) => {
     const w = crowd();
-    const m: Npc = { ...w.n, t: w.n.t + gapM, x: w.n.x + gapM, idle: 0, walk: 0.01 };
+    const m: Npc = { ...w.n, id: 2, t: w.n.t + gapM, x: w.n.x + gapM, idle: 0, walk: 0.01 };
     w.c.npcs.push(m);
     return { ...w, m };
   };
@@ -244,8 +245,8 @@ describe('people standing together', () => {
   it('turn to face each other when one stops close to another', () => {
     const w = standBeside(1.5);
     w.run(3);
-    expect(w.n.chat).toBe(w.m);
-    expect(w.m.chat).toBe(w.n);
+    expect(w.n.chatId).toBe(w.m.id);
+    expect(w.m.chatId).toBe(w.n.id);
     expect(w.n.h).toBeCloseTo(toward(w.n, w.m), 2); // east, at the other
     expect(w.m.h).toBeCloseTo(toward(w.m, w.n), 2); // west, back at them
   });
@@ -253,8 +254,8 @@ describe('people standing together', () => {
   it("don't pair with someone standing farther off", () => {
     const w = standBeside(4);
     w.run(3);
-    expect(w.n.chat ?? null).toBeNull();
-    expect(w.m.chat ?? null).toBeNull();
+    expect(w.n.chatId).toBeUndefined();
+    expect(w.m.chatId).toBeUndefined();
     expect(w.n.h).toBe(0); // as they stood
   });
 
@@ -265,7 +266,7 @@ describe('people standing together', () => {
     w.run(1.5);
     expect(w.n.h).toBeCloseTo(toward(w.n, { ...w.n, x: w.player.x, z: w.player.z }), 2);
     w.run(3);
-    expect(w.n.chat).toBe(w.m);
+    expect(w.n.chatId).toBe(w.m.id);
     expect(w.n.h).toBeCloseTo(toward(w.n, w.m), 2);
   });
 
@@ -274,8 +275,8 @@ describe('people standing together', () => {
     w.run(3);
     w.n.idle = 0.01; // n's stop runs out: they walk on
     w.run(0.2);
-    expect(w.n.chat ?? null).toBeNull();
-    expect(w.m.chat ?? null).toBeNull();
+    expect(w.n.chatId).toBeUndefined();
+    expect(w.m.chatId).toBeUndefined();
     const h = w.m.h;
     w.run(1);
     expect(w.m.h).toBeCloseTo(h, 5); // no one to face: they hold their heading
@@ -293,12 +294,63 @@ describe('people standing together', () => {
         return roll();
       };
       w.run(3);
-      return { count, paired: !!w.m.chat };
+      return { count, paired: w.m.chatId !== undefined };
     };
     const near = rolls(1.5),
       far = rolls(4);
     expect(near.paired).toBe(true);
     expect(far.paired).toBe(false);
     expect(near.count).toBe(far.count);
+  });
+
+  it("don't pair with someone about to walk on", () => {
+    const w = standBeside(1.5);
+    w.n.idle = 0.5; // under a second left
+    w.run(0.2);
+    expect(w.m.chatId).toBeUndefined();
+  });
+
+  it("don't pair while running back to their path", () => {
+    const w = standBeside(1.5);
+    w.m.lost = 5;
+    w.m.x += 0.5; // off their place on the path
+    w.run(0.2);
+    expect(w.m.chatId).toBeUndefined();
+  });
+
+  it('part when one is thinned out of the crowd, the other keeping their heading', () => {
+    // the fixture's grid has no roads, so the crowd thins one calm person farther than 150 m from the player every 0.4 s
+    const w = standBeside(1.5);
+    w.run(3); // paired near the player, who is too near for anyone to be thinned
+    expect(w.n.chatId).toBe(w.m.id);
+    w.player.x = -200; // now both are far: the next check thins one of them
+    for (let i = 0; i < 20 && w.c.npcs.length === 2; i++) w.c.update(w.player, 0.05);
+    const left = w.c.npcs.filter(p => p === w.n || p === w.m);
+    expect(left).toHaveLength(1);
+    expect(left[0].chatId).toBeUndefined();
+  });
+
+  it('part when one is knocked over, the other keeping their heading', () => {
+    const w = standBeside(1.5);
+    w.run(3);
+    const h = w.m.h;
+    w.cars.push(car(w.n.x, 1));
+    w.drive.inCar = true;
+    w.drive.knocks = true;
+    w.run(0.1);
+    expect(w.n.down).toBe(true);
+    expect(w.n.chatId).toBeUndefined();
+    expect(w.m.chatId).toBeUndefined();
+    w.cars.length = 0;
+    w.run(1);
+    expect(w.m.h).toBeCloseTo(h, 5);
+  });
+
+  it('copy as plain data while paired', () => {
+    const w = standBeside(1.5);
+    w.run(3);
+    expect(w.n.chatId).toBe(w.m.id);
+    const copy = JSON.parse(JSON.stringify(w.c.npcs)) as Npc[];
+    expect(copy.find(p => p.id === w.n.id)?.chatId).toBe(w.m.id);
   });
 });
