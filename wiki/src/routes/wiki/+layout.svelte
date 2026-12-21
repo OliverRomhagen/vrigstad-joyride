@@ -2,7 +2,9 @@
 import ArrowRight from '@lucide/svelte/icons/arrow-right';
 import Menu from '@lucide/svelte/icons/menu';
 import X from '@lucide/svelte/icons/x';
+import type { Attachment } from 'svelte/attachments';
 import { MediaQuery } from 'svelte/reactivity';
+import { FILTER_KEY, matchesFilter } from '#lib/filter';
 import Nightfall from '#lib/Nightfall.svelte';
 import { GAME_URL } from '#lib/site';
 import { goto, onNavigate } from '$app/navigation';
@@ -20,6 +22,58 @@ const scrolled = $derived(scrollY > 16);
 // resolve()'s, and the HTML would get the wrong frame and no aria-current until the page hydrates
 const here = (route: string, slug?: string) =>
   page.route.id === route && (slug === undefined || page.params.slug === slug);
+
+// The sidebar's filter: a few words narrow its list to the pages that have them (lib/filter.ts). The sidebar and the phone's
+// drawer show the same list, so they share what is typed.
+let query = $state('');
+const filtering = $derived(query.trim() !== '');
+const sections = $derived(
+  data.sections
+    .map(g => ({ ...g, entries: g.entries.filter(e => matchesFilter(query, e)) }))
+    .filter(g => g.entries.length),
+);
+// the wiki's pages that aren't lore pages, which the filter finds by their title
+const GAME_PAGES = [
+  { title: 'The map', href: resolve('/wiki/map'), route: '/wiki/map' },
+  { title: 'The garage', href: resolve('/wiki/garage') },
+  { title: 'About the game', href: resolve('/') },
+];
+const gamePages = $derived(GAME_PAGES.filter(p => matchesFilter(query, p)));
+const found = $derived(sections.reduce((n, g) => n + g.entries.length, 0) + gamePages.length);
+
+// the sidebar's box, which the filter key puts the keyboard in; the drawer's isn't there to type in until the menu is open
+let sideFilter: HTMLInputElement | undefined;
+const keepSideFilter: Attachment<HTMLInputElement> = input => {
+  sideFilter = input;
+  return () => (sideFilter = undefined);
+};
+function focusFilter(e: KeyboardEvent) {
+  if (e.key !== FILTER_KEY || e.ctrlKey || e.metaKey || e.altKey || !sideFilter?.checkVisibility()) return;
+  // a slash typed into a field is a slash
+  if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]')) return;
+  e.preventDefault();
+  sideFilter.focus();
+}
+// Down and Up step from the box through the links it leaves, and back up to it
+function stepThroughList(e: KeyboardEvent) {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  const nav = (e.currentTarget as HTMLElement).closest('nav');
+  if (!nav) return;
+  const stops = [...nav.querySelectorAll<HTMLElement>('.filter input, ul a')];
+  const i = stops.indexOf(e.currentTarget as HTMLElement);
+  e.preventDefault();
+  stops[Math.min(Math.max(i + (e.key === 'ArrowDown' ? 1 : -1), 0), stops.length - 1)]?.focus();
+}
+// Enter opens the first page found; Escape empties the box, and only a second one closes the drawer
+function filterKeys(e: KeyboardEvent & { currentTarget: HTMLInputElement }) {
+  if (e.key === 'Enter' && filtering) {
+    e.preventDefault();
+    e.currentTarget.closest('nav')?.querySelector<HTMLAnchorElement>('ul a')?.click();
+  } else if (e.key === 'Escape' && query) {
+    e.preventDefault();
+    query = '';
+  } else stepThroughList(e);
+}
 
 // On a phone the sidebar is a drawer over the page. Opening it is a shallow history entry (page.state.menu), so going back,
 // a swipe or the browser's button, closes it and leaves you on the page, as on any app; every way of closing it goes back.
@@ -74,6 +128,10 @@ function drawer(dialog: HTMLDialogElement) {
     .menu.menu.menu {
       display: none;
     }
+    /* the filter needs a script to narrow the list */
+    .filter.filter.filter {
+      display: none;
+    }
     /* and with no drawer to hold it, the way to the game stays in a phone's header */
     .top.top.top .play.play.play {
       display: inline-flex;
@@ -94,10 +152,32 @@ function drawer(dialog: HTMLDialogElement) {
   </noscript>
 </svelte:head>
 
-<svelte:window bind:scrollY />
+<svelte:window bind:scrollY onkeydown={focusFilter} />
 
-{#snippet links()}
-  {#each data.sections as g (g.folder)}
+{#snippet links(keepBox?: Attachment<HTMLInputElement>)}
+  <div class="filter">
+    <input
+      type="search"
+      aria-label="Filter the pages"
+      placeholder="Filter pages"
+      autocomplete="off"
+      spellcheck="false"
+      enterkeyhint="go"
+      bind:value={query}
+      onkeydown={filterKeys}
+      {@attach keepBox}
+    >
+    <kbd aria-hidden="true">{FILTER_KEY}</kbd>
+  </div>
+  <!-- said as the list narrows; shown only when nothing is left -->
+  <p class="found" role="status">
+    {#if filtering && found === 0}
+      No page matches. <a href="{resolve('/wiki')}/">See every page</a>
+    {:else if filtering}
+      <span class="visually-hidden">{found} {found === 1 ? 'page' : 'pages'} found</span>
+    {/if}
+  </p>
+  {#each sections as g (g.folder)}
     <h2>{g.label}</h2>
     <ul>
       {#each g.entries as p (p.slug)}
@@ -105,18 +185,25 @@ function drawer(dialog: HTMLDialogElement) {
           <a
             href={resolve('/wiki/[...slug]', { slug: p.slug })}
             aria-current={here('/wiki/[...slug]', p.slug) ? 'page' : undefined}
+            onkeydown={stepThroughList}
             >{p.title}</a
           >
         </li>
       {/each}
     </ul>
   {/each}
-  <h2>From the game</h2>
-  <ul>
-    <li><a href={resolve('/wiki/map')} aria-current={here('/wiki/map') ? 'page' : undefined}>The map</a></li>
-    <li><a href={resolve('/wiki/garage')}>The garage</a></li>
-    <li><a href={resolve('/')}>About the game</a></li>
-  </ul>
+  {#if gamePages.length}
+    <h2>From the game</h2>
+    <ul>
+      {#each gamePages as p (p.href)}
+        <li>
+          <a href={p.href} aria-current={p.route && here(p.route) ? 'page' : undefined} onkeydown={stepThroughList}
+            >{p.title}</a
+          >
+        </li>
+      {/each}
+    </ul>
+  {/if}
 {/snippet}
 
 {#if here('/wiki/garage')}
@@ -147,7 +234,7 @@ function drawer(dialog: HTMLDialogElement) {
           Menu
         </button>
       </header>
-      <nav class="side" aria-label="Wiki">{@render links()}</nav>
+      <nav class="side" aria-label="Wiki">{@render links(keepSideFilter)}</nav>
       <!-- tabindex: so the skip link can move the keyboard's focus here -->
       <main id="main" tabindex="-1">{@render children()}</main>
     </div>
@@ -321,8 +408,51 @@ function drawer(dialog: HTMLDialogElement) {
   color: var(--muted);
   margin: 24px 0 6px;
 }
-.side h2:first-child {
-  margin-top: 0;
+/* the filter: a box at the list's top, with the key that reaches it at its end on a screen with a keyboard */
+.filter {
+  position: relative;
+  margin-bottom: 4px;
+}
+.filter input {
+  width: 100%;
+  padding: 7px 34px 7px 10px;
+  font: inherit;
+  color: var(--cream);
+  background: var(--road);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.filter input::placeholder {
+  color: var(--muted);
+}
+.filter input:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+.filter kbd {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  translate: 0 -50%;
+  padding: 0 6px;
+  font: 600 0.8125rem var(--font);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  pointer-events: none;
+}
+/* no key to press on a phone, and nothing to show once something is typed */
+.drawer .filter kbd,
+.filter input:not(:placeholder-shown) + kbd {
+  display: none;
+}
+.found {
+  margin: 0 0 16px;
+  font-size: 0.9375rem;
+  color: var(--muted);
+}
+.found:empty {
+  margin: 0;
 }
 :is(.side, .drawer) ul {
   list-style: none;
@@ -341,6 +471,14 @@ function drawer(dialog: HTMLDialogElement) {
   color: var(--gold);
   font-weight: 600;
   box-shadow: inset 3px 0 var(--gold);
+}
+/* a link in a sentence, not one of the list's */
+:is(.side, .drawer) .found a {
+  display: inline;
+  padding: 0;
+  margin: 0;
+  color: var(--gold);
+  text-decoration: underline;
 }
 
 main {
