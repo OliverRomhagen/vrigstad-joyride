@@ -304,7 +304,7 @@ export const DRAGEN: CastPerson = {
 const DRAUGR_PALE = '#b8b89c',
   DRAUGR_PALE_SHADE = '#9d9d82', // his hands and nose, a shade darker, as body.ts shades only the two skins it knows
   DRAUGR_FROST = '#d9dde0', // what was grey in his hair
-  DRAUGR_EYE = '#d6e6a8';
+  DRAUGR_EYE = '#eef6cc'; // light enough to stand off his pale face in the moon, worn by his grime as it is
 const HUNCH_FORWARD_M = 0.05,
   HUNCH_DOWN_M = 0.05,
   SIDE_STRAND_LONGER_M = 0.08; // the strands down each side of his face hang longer
@@ -363,3 +363,21 @@ export const DRAUGR: CastPerson = {
   },
   grime: { mudM: 0.35, mud: 0.5, wear: 0.25 }, // the forest floor, higher up
 };
+
+// ---------- Knallen's lantern, after dark ----------
+// The kerosene lamp off the back of his pack, lit and in his left hand at night: the warm light that makes his camp the
+// one safe place in the woods (knallen-round.ts's LANTERN_SAFE_M), which Draugr won't come into. Tin, as the bell is, a
+// wire handle in his hand and the glass between a cap and a foot; render/knallen-meshes.ts draws the glass lit.
+const LANTERN_TIN = '#7d8388';
+/** The lantern's tin, hanging from his left hand (KNALLEN_LEFT_ARM's), in his own space. */
+export const KNALLEN_LANTERN: BoxPart[] = [
+  [0.015, 0.06, 0.015, 0.31, 0.72, 0.03, LANTERN_TIN], // the wire handle, in his fist
+  [0.13, 0.03, 0.13, 0.31, 0.675, 0.03, LANTERN_TIN], // the cap,
+  [0.06, 0.03, 0.06, 0.31, 0.7, 0.03, LANTERN_TIN], // its chimney
+  [0.14, 0.03, 0.14, 0.31, 0.535, 0.03, LANTERN_TIN], // and the foot, with the fuel in it
+  ...[-1, 1].flatMap((sx): BoxPart[] =>
+    [-1, 1].map((sz): BoxPart => [0.012, 0.12, 0.012, 0.31 + sx * 0.055, 0.6, 0.03 + sz * 0.055, LANTERN_TIN]),
+  ), // four posts round the glass
+];
+/** The lantern's glass, between the cap and the foot: lit, its colour is the flame's through it. */
+export const KNALLEN_LANTERN_GLASS: BoxPart = [0.1, 0.11, 0.1, 0.31, 0.605, 0.03, '#ffcf7a'];

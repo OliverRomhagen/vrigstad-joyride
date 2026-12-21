@@ -44,7 +44,10 @@ describe('the knallen lab', () => {
     run.step(1 / 60);
     expect(run.report.night).toBe(true);
     expect(run.report.knallen).toEqual({ x: CAMP.x, z: CAMP.z });
-    expect(run.report.draugr.state).toBe(DraugrState.WATCH); // you, 30 m off: he stops and watches
+    expect(run.report.draugr.state).not.toBe(DraugrState.AWAY);
+    // out of the lantern's light, he sees you 30 m from the camp and watches, or sidles round you
+    for (let i = 0; i < 60 * 20; i++) run.step(1 / 60);
+    expect([DraugrState.WATCH, DraugrState.SKULK]).toContain(run.report.draugr.state);
   });
 
   it('works on a clock of the game’s own day, which has no date', () => {

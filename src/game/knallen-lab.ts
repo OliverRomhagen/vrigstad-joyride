@@ -7,16 +7,20 @@ import { DAWN_H, type DayClock, DUSK_H, hourOf, sunHoursOf } from './day-cycle';
 import {
   CAMP,
   DraugrStalker,
+  type DraugrState,
   KnallenActivity,
   KnallenRound,
   makeRoundPose,
   ROUND_STOPS,
   type RoundPose,
   type RoundStop,
+  type Spot,
   woodsAt,
 } from './knallen-round';
 
-type Spot = { x: number; z: number };
+const GAME_DAY = { rise: DAWN_H, set: DUSK_H } as const; // a clock of the game's own day: its dawn and dusk
+const MEET_DAY_M = 4, // `go knallen` puts you this far south and east of him by day (m),
+  MEET_NIGHT_M = 20; // and this far east of Draugr at night, inside the distance he watches from (m)
 
 /** What the lab reads from the rest of the game. */
 export interface KnallenLabDeps {
@@ -35,7 +39,7 @@ export interface KnallenReport {
   stop: RoundStop | null;
   night: boolean;
   knallen: Spot;
-  draugr: { state: string; x: number; z: number };
+  draugr: { state: DraugrState; x: number; z: number };
   stops: RoundStop[];
 }
 
@@ -59,7 +63,7 @@ export class KnallenLab {
     const { clock } = this.g,
       real = clock.real,
       // a clock of the game's own day (no `real`) has its dawn and dusk at fixed hours, and one round
-      { rise, set } = real ? sunHoursOf(real) : { rise: DAWN_H, set: DUSK_H },
+      { rise, set } = real ? sunHoursOf(real) : GAME_DAY,
       key = real ? real.year * 1000 + real.day : 0,
       hour = hourOf(clock),
       day = this.round.dayOf(key, rise, set);
@@ -69,12 +73,13 @@ export class KnallenLab {
   }
 
   /** Where to go to meet whoever is out now: beside Knallen by day, or near Draugr at night, and a name for it. */
-  meetAt(): Spot & { name: string } {
+  meetAt(): Spot & { h: number; name: string } {
     const { pose } = this,
       d = this.stalker.draugr;
-    if (pose.night) return { x: d.x + 20, z: d.z, name: 'the woods, near Draugr' };
+    // facing them: a heading looks along (sin h, −cos h)
+    if (pose.night) return { x: d.x + MEET_NIGHT_M, z: d.z, h: -Math.PI / 2, name: 'the woods, near Draugr' };
     const at = pose.stop && pose.activity !== KnallenActivity.WALK ? ROUND_STOPS[pose.stop].name : 'the road';
-    return { x: pose.x + 4, z: pose.z + 4, name: `Knallen, at ${at}` };
+    return { x: pose.x + MEET_DAY_M, z: pose.z + MEET_DAY_M, h: -Math.PI / 4, name: `Knallen, at ${at}` };
   }
 
   get report(): KnallenReport {

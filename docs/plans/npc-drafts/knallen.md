@@ -124,10 +124,16 @@ it's Dragen who wakes, with pine needles in his hair and no idea why.
   is gone. The guitar hangs upside down on a slack strap, its body a hump between his shoulders and its headstock
   scraping the ground behind him. His eyes are two pale lichen-green plates that catch the moon. The workbench
   shows him at `preview.html?model=p:draugr`.
-- **What he does**, from the `ai-programmer` agent: he wanders the woods by the camp, slowly, stopping. When he sees
-  you, within 40 m and in any direction, he stops and turns to watch you. Walk away and he follows, keeping 20 to 25
-  m behind. Walk at him and he backs away, still facing you. He never leaves the woods: from a field you see him
-  stop at the treeline and stand there. He never attacks, for now.
+- **What he does**, from the `ai-programmer` agent: he skulks. He wanders the woods by the camp in creeps and
+  freezes, hunched and swaying as he goes and dead still between. When he sees you, within 40 m and in any
+  direction, he stops dead and stares; after a few seconds he sidles round you at the same distance, still staring,
+  then stops and stares again. Walk away and he follows, 20 to 25 m behind, in fits and starts. Walk at him and he
+  backs away, still facing you. He never leaves the woods: from a field you see him stop at the treeline and stand
+  there. He never attacks, for now.
+- **Knallen's lantern** is the safe place. At night Knallen holds the kerosene lamp off his pack, lit, and its warm
+  light lies on the ground round the camp, 9 m across each way. Draugr slinks out of it at dusk and never comes back
+  into it before dawn: standing by Knallen, you see him only at the edge of the light, watching. The light is drawn,
+  not a light in the scene, as the street lamps' pools are.
 - **Still open:** whether he does more than stalk (a scare, a theft from the car, something only at full moon), and
   whether players can find out that he's Dragen, or only guess.
 
@@ -257,7 +263,9 @@ Each keeps the round and the coming to you, and changes who walks it:
 He'd be the first person in the game who goes about a day on a schedule, so he sets the shape for the rest, and some
 of what he stands on isn't there yet:
 
-- **A day number.** Done: the clock keeps the real date since #1677, and the round comes from it.
+- **A day number** ([#1685](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1685)): the round comes from
+  the real date, which the clock keeps since #1677, so each day in Vrigstad has its own round. A clock run fast
+  (`time speed`) or held at an hour still shows one date's round, since nothing counts game days yet.
 - **Named people with a day of their own** ([#1119 "Named people weigh their needs and go about their
   day, from a home of their own"](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1119)): he's that issue's
   simplest case, a schedule with no needs, and could be its first user.

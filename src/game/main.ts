@@ -1204,7 +1204,7 @@ if (lab.on('heist')) Promise.all([import('./heist-lab'), import('./heist-hud'), 
 let knallenLab: KnallenLab | null = null;
 if (lab.on('knallen')) Promise.all([import('./knallen-lab'), import('./render/knallen-meshes')]).then(([m, r]) => {
   const run = new m.KnallenLab({ data: D, lines: roads.lines, nearestRoad: (x, z, out) => roads.nearestRoad(x, z, out), collide, clock: dayClock, you: () => (places.inside ? null : game.inCar && game.pcar ? game.pcar : player) });
-  const meshes = new r.KnallenMeshes({ scene, groundAt, pose: run.pose, draugr: run.stalker.draugr });
+  const meshes = new r.KnallenMeshes({ scene, doc: document, groundAt, pose: run.pose, draugr: run.stalker.draugr });
   knallenLab = run;
   loop.addStepUpdate(dt => { meshes.remember(); run.step(dt); });   // remembered first, so they are drawn between where the step starts and leaves them
   loop.addFrameUpdate(meshes.draw);

@@ -1,7 +1,7 @@
 // Knallen's stops and camp on the real map (data/vrigstad.json): clear of the houses and the water, beside a street,
 // with the camp in the woods, and a round that fits the shortest and the longest day.
 import { describe, expect, it } from 'vitest';
-import { CAMP, KnallenRound, ROUND_STOPS, woodsAt } from '#game/knallen-round';
+import { CAMP, DRAGEN_AT_CAMP, KnallenRound, ROUND_STOPS, woodsAt } from '#game/knallen-round';
 import { BuildingIndex } from '#world/buildings';
 import { LandUse, type WorldData } from '#world/data';
 import { Heightfield } from '#world/heightfield';
@@ -23,13 +23,12 @@ describe("Knallen's round on the real map", () => {
     }
   });
 
-  it('camps in the woods', () => {
-    expect(
-      woodsAt(
-        D.l.filter(w => w.k === LandUse.FOREST).map(w => w.p),
-        CAMP,
-      ),
-    ).not.toBeNull();
+  it('camps in the woods, with Draugr’s seat in the same woods, where he can walk from', () => {
+    const forests = D.l.filter(w => w.k === LandUse.FOREST).map(w => w.p),
+      woods = woodsAt(forests, CAMP);
+    expect(woods).not.toBeNull();
+    expect(woodsAt(forests, DRAGEN_AT_CAMP)).toBe(woods);
+    expect(buildings.collide({ ...DRAGEN_AT_CAMP }, 0.35)).toBe(false);
   });
 
   it('fits at least two stops into midwinter’s day and three into midsummer’s', () => {
