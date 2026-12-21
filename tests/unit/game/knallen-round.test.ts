@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BREAK_CAMP_H,
   CAMP,
   CAMP_H,
-  CATCH_M,
+  CATCH_GRACE_S,
   DRAGEN_AT_CAMP,
   DraugrStalker,
   DraugrState,
@@ -37,7 +38,7 @@ const WINTER = 2026355, // 21 December 2026
 const walkingShare = (r: KnallenRound, key: number, rise: number, set: number) => {
   const day = r.dayOf(key, rise, set),
     walking = day.pieces.filter(p => p.walk).reduce((sum, p) => sum + p.toH - p.fromH, 0),
-    from = day.pieces[1]?.fromH ?? set;
+    from = Math.max(rise + BREAK_CAMP_H, EARLIEST_START_H); // the hour he's due to set off, a late start counted as standing
   return walking / (set - from);
 };
 
@@ -167,6 +168,36 @@ describe("Knallen's round", () => {
   });
 });
 
+describe('the round on roads', () => {
+  // a ring of streets and paths through the stops and the camp, with a second, crossing ring, so walks have choices
+  const spots = [CAMP, ...Object.values(ROUND_STOPS)],
+    ring = (dx: number, dz: number, c: RoadClass) => ({
+      p: [...spots, spots[0]].map(s => [s.x + dx, s.z + dz] as [number, number]),
+      c,
+      n: '',
+    }),
+    lines = [
+      ring(6, 0, RoadClass.STREET),
+      ring(-6, 3, RoadClass.PATH),
+      {
+        p: spots.map((s, i) => [s.x + (i % 2 ? 10 : -10), s.z + 8] as [number, number]).reverse(),
+        c: RoadClass.TRACK,
+        n: '',
+      },
+    ];
+  const roundOn = () => new KnallenRound({ lines, woods: [], walkOffset: () => 3 });
+
+  it('plans a date the same whatever days the round planned before it', () => {
+    const strip = (r: KnallenRound, key: number) =>
+      r.dayOf(key, RISE, SET).pieces.map(p => [p.fromH, p.toH, p.stop, p.walk?.pts ?? null]);
+    for (const key of [WINTER, WINTER + 1, WINTER + 2]) {
+      const seasoned = roundOn();
+      for (let k = key - 5; k < key; k++) seasoned.dayOf(k, RISE, SET);
+      expect(strip(seasoned, key)).toEqual(strip(roundOn(), key));
+    }
+  });
+});
+
 describe('the walk along a street', () => {
   // a street east, then a right turn south (x east, z south): the right of the way walked is south, then west
   const street = [
@@ -221,21 +252,17 @@ describe('the walk along a street', () => {
   });
 
   it('drops a corner that would double back on a tight bend', () => {
-    const hairpin = [
+    // a street running east with a tight jog in it, walked east: the walking line out to its right never turns back west
+    const jog = [
         [0, 0],
         [10, 0],
-        [10.5, 0.5],
-        [10, 1],
-        [0, 1],
+        [10.5, -1], // a tight jog north, on the far side from the walking line
+        [11, 0],
+        [20, 0],
       ] as [number, number][],
-      kept = toVerge(hairpin, [onStreet, onStreet, onStreet, onStreet], pavement);
-    for (let i = 1; i < kept.length - 1; i++) {
-      // every kept step runs the way the road does at that point, never back along it
-      const [ax, az] = kept[i - 1],
-        [bx, bz] = kept[i];
-      expect(Math.hypot(bx - ax, bz - az)).toBeGreaterThan(0);
-    }
-    expect(kept.length).toBeLessThan(hairpin.length);
+      kept = toVerge(jog, [onStreet, onStreet, onStreet, onStreet], pavement);
+    expect(kept.length).toBeLessThan(jog.length);
+    for (let i = 1; i < kept.length; i++) expect(kept[i][0] - kept[i - 1][0]).toBeGreaterThan(0);
   });
 });
 
@@ -387,8 +414,9 @@ describe('Draugr', () => {
     expect(s.draugr.state).not.toBe(DraugrState.WANDER); // he's out there at the edge, watching you
   });
 
-  // the chase: Draugr 60 m east of the camp, a player 20 m nearer the camp, running (or walking) straight at him
-  const chase = (speedMs: number, onFoot: boolean, forS: number, stopAtS = Infinity) => {
+  // the chase: Draugr 60 m east of the camp, a player 20 m nearer the camp, running (or walking) straight at him, at 22:00
+  // or another `hour`, on foot or for the first `carS` in a car
+  const chase = (speedMs: number, onFoot: boolean, forS: number, stopAtS = Infinity, homeAtS = Infinity, carS = 0) => {
     const s = outOfTheLight(stalker());
     s.draugr.x = CAMP.x + 60;
     s.draugr.z = CAMP.z;
@@ -404,7 +432,7 @@ describe('Draugr', () => {
         player.x += (dx / d) * step;
         player.z += (dz / d) * step;
       }
-      s.update(22, 8, 16, player, onFoot, DT);
+      s.update(i * DT < homeAtS ? 22 : 8 - HOME_BEFORE_RISE_H / 2, 8, 16, player, onFoot && i * DT >= carS, DT);
       if (caughtS < 0 && s.draugr.state === DraugrState.GONE) caughtS = i * DT;
       if (s.draugr.state !== DraugrState.GONE) expect(inWoods(s.draugr.x, s.draugr.z)).toBe(true);
     }
@@ -438,8 +466,16 @@ describe('Draugr', () => {
     expect(gap).toBeGreaterThanOrEqual(FLEE_SAFE_M - 10); // stared at from about there, then followed back to 20 to 26 m
   });
 
-  it('can only be caught within reach', () => {
-    expect(CATCH_M).toBeLessThan(TOO_NEAR_M);
+  it('runs a chase out before he heads home before sunrise, and can still be caught in it', () => {
+    const { caughtS } = chase(8, true, 40, Infinity, 3); // the clock reaches his time to head home 3 s into it
+    expect(caughtS).toBeGreaterThanOrEqual(8);
+    expect(caughtS).toBeLessThanOrEqual(25);
+  });
+
+  it('isn’t caught by a player who jumps out of a car beside him: only once they’ve been on foot a moment', () => {
+    // in a car for the first 15 s, close behind him by then, then out and after him on foot
+    const { caughtS } = chase(8, true, 40, Infinity, Infinity, 15);
+    expect(caughtS === -1 || caughtS >= 15 + CATCH_GRACE_S - 2 * DT).toBe(true);
   });
 
   it('goes back to the camp before sunrise', () => {

@@ -2,9 +2,11 @@
 // street, the camp deep in the woods out of sight of every home, and a round on the paths that keeps them walking.
 import { describe, expect, it } from 'vitest';
 import {
+  BREAK_CAMP_H,
   CAMP,
   DRAGEN_AT_CAMP,
   DraugrStalker,
+  EARLIEST_START_H,
   FIRE_AT_CAMP,
   KNALLEN_AT_CAMP,
   KnallenRound,
@@ -134,7 +136,7 @@ describe("Knallen's round on the real map", () => {
     ])
       for (let day = 170; day < 177; day++) {
         const plan = r.dayOf(2026000 + day, rise, set),
-          from = plan.pieces[1].fromH,
+          from = Math.max(rise + BREAK_CAMP_H, EARLIEST_START_H),
           walking = plan.pieces.filter(p => p.walk).reduce((sum, p) => sum + p.toH - p.fromH, 0);
         expect(walking / (set - from)).toBeGreaterThanOrEqual(0.55);
         expect(plan.stops.length).toBeGreaterThanOrEqual(fewest);
