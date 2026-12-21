@@ -7,7 +7,9 @@
 // fleet files, the world-building tests at the top of smoke.spec.js), so they all landed on one runner: 13.6 minutes against
 // its 15, while another finished in 6. Dealing the tests out like cards spreads them, with no list of durations to keep up.
 // Arguments after the shard filter the tests, as they would for `playwright test`. Node runs this file as it is, stripping
-// the types (Node 22.18 and later; CI has Node 24).
+// the types (Node 22.18 and later; CI has the current LTS). A file that fails to load fails the listing, and so the shard.
+// Unlike --shard, the deal splits a serial group (`describe.configure({ mode: 'serial' })`): keep one out with a filter,
+// as CI does multiplayer.spec.js, the only serial file, which has a runner of its own.
 
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
