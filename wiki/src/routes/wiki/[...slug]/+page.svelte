@@ -6,6 +6,10 @@ import { resolve } from '$app/paths';
 
 let { data } = $props();
 const entry = $derived(data.entry);
+
+// a stacked table (wiki.css) shows its rows as flex boxes on a phone, and some browsers then stop reading it as a table: its
+// roles, said outright, keep it one for a screen reader. Only there: elsewhere they would repeat what the elements say.
+const stackedRole = (t: { endsWithSentence?: boolean }, role: string) => (t.endsWithSentence ? role : undefined);
 </script>
 
 <Head title={entry.title} description={entry.summary} />
@@ -44,20 +48,20 @@ const entry = $derived(data.entry);
       <section>
         <h2 id={t.id}>{t.title}</h2>
         <div class="table-wrap">
-          <table class={['data-table', { stacked: t.endsWithSentence }]}>
-            <thead>
-              <tr>
+          <table class={['data-table', { stacked: t.endsWithSentence }]} role={stackedRole(t, 'table')}>
+            <thead role={stackedRole(t, 'rowgroup')}>
+              <tr role={stackedRole(t, 'row')}>
                 {#each t.head as heading}
-                  <th>{heading}</th>
+                  <th role={stackedRole(t, 'columnheader')}>{heading}</th>
                 {/each}
               </tr>
             </thead>
-            <tbody>
+            <tbody role={stackedRole(t, 'rowgroup')}>
               {#each t.rows as [name, ...cells]}
-                <tr>
-                  <th scope="row">{name}</th>
+                <tr role={stackedRole(t, 'row')}>
+                  <th scope="row" role={stackedRole(t, 'rowheader')}>{name}</th>
                   {#each cells as cell}
-                    <td>{cell}</td>
+                    <td role={stackedRole(t, 'cell')}>{cell}</td>
                   {/each}
                 </tr>
               {/each}
@@ -113,7 +117,8 @@ const entry = $derived(data.entry);
   grid-area: prose;
 }
 /* the prose is the page's Markdown, a component of its own */
-.has-box .prose > :global(:first-child) {
+.has-box .prose > :global(:first-child),
+.has-box .contents + :global(*) {
   margin-top: 0;
 }
 @media (width <= 68.75em) {
@@ -130,11 +135,17 @@ const entry = $derived(data.entry);
 .contents ul {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 16px;
-  margin: 0 0 24px;
+  gap: 0 16px;
+  margin: 0 0 16px;
   padding: 0;
   list-style: none;
   font-size: 0.9375rem;
+}
+/* each link a 44 px target: a list of links to tap, not words in a sentence */
+.contents a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 
 .backlinks {

@@ -10,22 +10,22 @@ import Place from './Place.svelte';
 // `facts`: the page's facts from the game (its frontmatter's `facts`), listed first
 let { entry, facts = [] }: { entry: Entry; facts?: readonly GameFact[] } = $props();
 
-// a note has no infobox. It takes only 'note': a kind added to lore-index.ts with no branch below fails to compile here.
+// a note's infobox holds only its facts. It takes only 'note': a kind added to lore-index.ts with no branch below fails to compile here.
 const noInfobox = (_kind: 'note') => '';
 </script>
 
 <aside aria-label="{entry.title} at a glance">
-  {#if entry.kind === 'place'}
-    {#if entry.position}
-      <Place title={entry.title} position={entry.position} start={entry.start} {facts} />
-    {/if}
-  {:else if entry.kind === 'character' || entry.kind === 'animal'}
-    {#if entry.model}
-      <Facts {facts} />
-      <Character title={entry.title} model={entry.model} />
-    {/if}
+  {#if entry.kind === 'place' && entry.position}
+    <Place title={entry.title} position={entry.position} start={entry.start} {facts} />
   {:else}
-    {noInfobox(entry.kind)}
+    <Facts {facts} />
+    {#if entry.kind === 'character' || entry.kind === 'animal'}
+      {#if entry.model}
+        <Character title={entry.title} model={entry.model} />
+      {/if}
+    {:else if entry.kind !== 'place'}
+      {noInfobox(entry.kind)}
+    {/if}
   {/if}
 </aside>
 

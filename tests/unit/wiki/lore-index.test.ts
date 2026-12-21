@@ -29,6 +29,18 @@ describe('parseEntry', () => {
     expect(parseEntry(file('x', { title: 'X' }, source), rules).headings).toEqual(['Where to sell', 'The big lift']);
   });
 
+  it('reads a fence as closed only by its own mark, and no heading from the frontmatter', () => {
+    const source = '---\ntitle: X\n## not one\n---\n~~~\n```\n## inside\n~~~\n  ## Indented';
+    expect(parseEntry(file('x', { title: 'X' }, source), rules).headings).toEqual(['Indented']);
+  });
+
+  it('refuses a heading whose id another heading or a game table has too', () => {
+    const twice = file('x', { title: 'X' }, '### Prices\n## Prices');
+    expect(() => parseEntry(twice, rules)).toThrow('the heading "Prices" has the id "prices"');
+    const table = file('x', { title: 'X', tables: ['kiosk'] }, '## Kiosk');
+    expect(() => parseEntry(table, rules)).toThrow('the heading "Kiosk" has the id "kiosk"');
+  });
+
   it('types an entry by its kind, and treats one without a kind as a note', () => {
     expect(index.get('places/torget')).toMatchObject({ kind: 'place', position: [-9, 30], tags: ['spawn'] });
     expect(index.get('places/slattsjon')).toMatchObject({ kind: 'place', start: [-411, -761] });
@@ -102,6 +114,8 @@ describe('parseEntry', () => {
     expect(hasInfobox(parseEntry(file('characters/nobody', { title: 'Nobody', kind: 'character' }), rules))).toBe(
       false,
     );
+    // facts have no other place to show: a note with facts gets an infobox of them
+    expect(hasInfobox(parseEntry(file('kiosk-times', { title: 'Times', facts: ['kiosk-hours'] }), rules))).toBe(true);
   });
 });
 

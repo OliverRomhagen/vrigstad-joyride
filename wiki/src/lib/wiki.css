@@ -284,7 +284,8 @@ h2 {
   text-transform: uppercase;
 }
 /* a table whose last column is a sentence, on a phone: each row a block, its name and numbers on one line and the sentence
-   under them at the full width, instead of a column a few words wide. The headings stay for a screen reader */
+   under them at the full width, instead of a column a few words wide. The headings stay for a screen reader, and the
+   table's roles, said outright in its markup, keep it a table */
 @media (width <= 30em) {
   .data-table.stacked thead {
     position: absolute;
@@ -292,6 +293,7 @@ h2 {
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+    white-space: nowrap;
   }
   .data-table.stacked tr {
     display: flex;

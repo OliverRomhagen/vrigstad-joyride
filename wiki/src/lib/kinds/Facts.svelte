@@ -1,4 +1,5 @@
-<!-- The facts at the top of an infobox: a label and its value a line each, such as when a place is open. -->
+<!-- The facts at the top of an infobox: a label and its value a line each, such as when a place is open. The list never
+     changes in the page, and two facts can share a label, so its each block has no key. -->
 <script lang="ts">
 import type { GameFact } from '../game-tables';
 
@@ -7,7 +8,7 @@ let { facts }: { facts: readonly GameFact[] } = $props();
 
 {#if facts.length}
   <dl>
-    {#each facts as { label, value } (label)}
+    {#each facts as { label, value }}
       <div>
         <dt>{label}</dt>
         <dd>{value}</dd>

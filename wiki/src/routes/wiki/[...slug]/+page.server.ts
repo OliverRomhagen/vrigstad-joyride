@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { uniqueIds } from '#lib/anchors';
+import { headingId } from '#lib/anchors';
 import { GAME_FACTS, GAME_TABLES } from '#lib/game-tables';
 import { lore } from '#lib/lore';
 import { hasInfobox, kindLabel } from '#lib/lore-index';
@@ -18,7 +18,7 @@ export const load: PageServerLoad = ({ params }) => {
   // a table's heading takes the table's id as its own: a game table's id is kebab-case, as a heading's is
   const tables = entry.tables.map(id => ({ id, ...GAME_TABLES[id]() }));
   const contents = [
-    ...uniqueIds(entry.headings).map((id, i) => ({ id, text: entry.headings[i] })),
+    ...entry.headings.map(text => ({ id: headingId(text), text })),
     ...tables.map(t => ({ id: t.id, text: t.title })),
   ];
   return {
