@@ -1,6 +1,7 @@
 <script lang="ts">
 import ArrowRight from '@lucide/svelte/icons/arrow-right';
 import Menu from '@lucide/svelte/icons/menu';
+import Search from '@lucide/svelte/icons/search';
 import X from '@lucide/svelte/icons/x';
 import { onMount } from 'svelte';
 import type { Attachment } from 'svelte/attachments';
@@ -175,6 +176,7 @@ function drawer(dialog: HTMLDialogElement) {
 
 {#snippet links(keepBox?: Attachment<HTMLInputElement>)}
   <div class="filter">
+    <Search size="1em" strokeWidth={2.25} />
     <input
       type="search"
       aria-label="Filter pages"
@@ -431,32 +433,57 @@ function drawer(dialog: HTMLDialogElement) {
   color: var(--muted);
   margin: 24px 0 6px;
 }
-/* the filter: a box at the list's top, a 44 px target, with its shortcut at its end where there is a keyboard */
+/* the filter: a line at the list's top rather than a box, in the sidebar's own quiet colours, a 44 px target, with its shortcut
+   at its end where there is a keyboard. Focus turns its line and icon gold, drawn inside the field: the sidebar scrolls by
+   itself, which clips anything drawn outside its edges, as an outline is */
 .filter {
   position: relative;
   margin-bottom: 4px;
+  color: var(--muted);
+}
+.filter > :global(svg) {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  translate: 0 -50%;
+  pointer-events: none;
 }
 .filter input {
+  appearance: none;
   width: 100%;
   min-height: 44px;
-  padding: 7px 10px;
+  padding: 7px 0 7px 1.625em;
   font: inherit;
   color: var(--cream);
-  background: var(--road);
-  border: 1px solid #5a6070; /* 3:1 against the road: the box's edge has to show */
-  border-radius: 6px;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid #8a90a0; /* over 3:1 against the page behind the sidebar, the sky's foot included: the line has to show */
+  border-radius: 0;
 }
 .filter input::placeholder {
   color: var(--muted);
 }
 .filter input:focus-visible {
-  outline: 2px solid var(--gold);
-  outline-offset: 1px;
+  outline: 2px solid transparent; /* shown only in forced colours, where the border and the shadow lose their gold */
+  outline-offset: -2px;
+  border-bottom-color: var(--gold);
+  box-shadow: inset 0 -2px var(--gold);
+}
+.filter:has(input:focus-visible) {
+  color: var(--gold);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .filter,
+  .filter input {
+    transition-property: color, border-color, box-shadow;
+    transition-duration: 150ms;
+    transition-timing-function: ease-out;
+  }
 }
 .filter kbd {
   display: none;
   position: absolute;
-  right: 8px;
+  right: 2px; /* its edge clear of the sidebar's, which clips */
   top: 50%;
   translate: 0 -50%;
   padding: 0 6px;
@@ -471,8 +498,9 @@ function drawer(dialog: HTMLDialogElement) {
   .filter kbd {
     display: block;
   }
-  .filter input:has(+ kbd) {
-    padding-right: 64px;
+  /* room for the hint while it shows; once there is text, the browser's clear button takes the end instead */
+  .filter input:placeholder-shown:has(+ kbd) {
+    padding-right: 56px;
   }
   .filter input:not(:placeholder-shown) + kbd {
     display: none;
