@@ -187,10 +187,39 @@ const NEW = [
   { name: 'r13_discord', n: 105, setup: new Function(`const X = __X; X.mode('cine'); X.fov(50); X.fade(0.8); __step(200);
     window.__frame = (i, n) => { X.fade(i < 10 ? X.lerp(1, 0.8, i / 10) : i > n - 20 ? X.lerp(0.8, 1, (i - (n - 20)) / 16) : 0.8);   // up out of the title's fade, and back down at the end
       X.card('<p>Welkåm to Vrigstad!</p><h2>Join the Discord</h2><p>for more updates</p><div class="url">${DISCORD}</div>', X.io(i, 4, n - 6, 8)); };`) },
+
+  // after the credits: a beat of black, then Torget on a December night, your Volvo parked, and a second Volvo's lights coming up the road
+  // to pull in beside it. Only a hint at multiplayer (#411) in the next release: no other player's name or menu is shown. The second car is
+  // in the mode the game gives another player's car ('remote', which the traffic leaves alone and lights as driven), moved by hand as
+  // 14a_roof_surf moves its car, so the shot needs no multiplayer code
+  { name: 'r18_stinger', n: 210, query: '&clouds=clear&lights=on', startMs: Date.UTC(2026, 11, 20, 21), setup: () => { const G = __G, X = __X; X.start(); X.mode('cine'); X.fov(42);
+    G.commands.run('time hold', 'script');   // 22:00 on a December night, held: dark (a July night is a light twilight)
+    const pts = X.route(18.1, 32.7, 0, 600, 1), S = 46, SIDE = 1.7; X.clearTraffic(pts);
+    // a straight stretch out of the square, so the friend's lights come straight up the road: the one whose heading turns least over the approach
+    const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+    const turn = s0 => { let m = 0; for (let s = s0; s <= s0 + S + 10; s += 2) m = Math.max(m, Math.abs(wrap(X.along(pts, s).h - X.along(pts, s0).h))); return m; };
+    let s0 = 80; for (let s = 80; s < 500; s += 4) if (turn(s) < turn(s0)) s0 = s;
+    const at = (s, side) => { const o = X.along(pts, s0 + s); return { x: o.x + Math.cos(o.h) * side, z: o.z + Math.sin(o.h) * side, h: o.h }; };
+    const me = at(S, -SIDE), mine = X.makeCar('volvo', '#7a2530', me.x, me.z, me.h); X.getIn(mine, true);
+    // the crowd keeps out of the frame: anyone who walks near the cars or the camera is sent far off
+    X.pre.push(() => { for (const p of G.crowd.npcs) if (Math.hypot(p.x - me.x, p.z - me.z) < 40) { p.x = 600; p.z = 600; } });
+    const f0 = at(0, SIDE), friend = X.makeCar('volvo', '#27406b', f0.x, f0.z, f0.h); friend.mode = 'remote';
+    __step(20); X.hideToast(); X.fade(1);
+    // still, low, ahead of the cars and off the friend's side, looking back between the two lanes, so the friend's lights are seen the whole way up
+    const fx = Math.sin(me.h), fz = -Math.cos(me.h), rx = Math.cos(me.h), rz = Math.sin(me.h), mid = at(S - 14, 0);
+    const cx = me.x + fx * 9 + rx * (2 * SIDE + 3.2), cz = me.z + fz * 9 + rz * (2 * SIDE + 3.2);
+    X.setCam(cam => { cam.position.set(cx, G.hAt(cx, cz) + 0.9, cz); cam.lookAt(mid.x, G.hAt(mid.x, mid.z) + 1.1, mid.z); });
+    const ARRIVE = [40, 132];   // frames: the friend sets off out of the dark and stops beside you
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
+      const k = Math.min(1, Math.max(0, (i - ARRIVE[0]) / (ARRIVE[1] - ARRIVE[0]))), e = 1 - (1 - k) * (1 - k);   // eases to a stop
+      const q = at(S * e, SIDE); friend.x = q.x; friend.z = q.z; friend.h = q.h; friend.v = k < 1 ? 2 * S * (1 - k) / ((ARRIVE[1] - ARRIVE[0]) / 30) : 0; friend.brk = k > 0.6 && k < 1; G.placeCar(friend);
+      if (i === ARRIVE[1]) X.mark('arrive', i);
+      X.fade(i < 30 ? 1 : i < 42 ? X.lerp(1, 0, (i - 30) / 12) : i < 150 ? 0 : i < 162 ? X.lerp(0, 1, (i - 150) / 12) : 1);
+      X.card('<p>Vrigstad Joyride will return</p><h2>Bring a friend</h2><p>v0.2.0</p>', X.io(i, 166, n - 4, 8)); }; } },
 ];
 
-// The cut, in the order the shots play (72 s)
-const CUT = ['01_open', '02_aerial', 'r01_version', 'r02_bike_gate', 'r03_bike_jump', 'r04_trees', 'r05_drift', 'r14_carjack', 'r06_roof', 'r16_moose', 'r07_cats', 'r08_potato', 'r10_map', 'r12_menu', 'r11_also', '15_gripen', 'r09_title', 'r13_discord'];
+// The cut, in the order the shots play (79 s)
+const CUT = ['01_open', '02_aerial', 'r01_version', 'r02_bike_gate', 'r03_bike_jump', 'r04_trees', 'r05_drift', 'r14_carjack', 'r06_roof', 'r16_moose', 'r07_cats', 'r08_potato', 'r10_map', 'r12_menu', 'r11_also', '15_gripen', 'r09_title', 'r13_discord', 'r18_stinger'];
 const ALL = [...teaser.all, ...NEW];
 module.exports = CUT.map(name => { const s = ALL.find(o => o.name === name); if (!s) throw new Error('no shot ' + name); return { ...s, head: 0, len: s.n }; });
 module.exports.spare = [];
