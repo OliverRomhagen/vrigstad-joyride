@@ -1,8 +1,8 @@
 // Vinyls (#461): camouflage or rust projected over the body by the decal pipeline, so it follows the body's shape. Built once per
 // change, never per frame; the geometry is the car's own and freed when it goes (release).
 import type * as THREE from 'three';
-import { projectOnBody } from '../body-projection';
-import { disposeDecal, vinylMeshes } from '../paint-decals';
+import { projectOnBody } from '#game/render/body-projection';
+import { disposeDecal, vinylMeshes } from '#game/render/paint-decals';
 import type { PartDrawer } from './index';
 
 /** A drawer that projects meshes for an option id onto the model, and remembers them per model to swap and free. */

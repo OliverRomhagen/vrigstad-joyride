@@ -2,9 +2,9 @@
 // and the paint together (sim/parts/finish.ts paintLook), and VehicleVisuals.paint reads the same finish when the car is resprayed,
 // so a respray after a finish keeps it and a finish after a respray keeps the colour (the panel's material remembers its paint).
 import * as THREE from 'three';
+import { lookOf, ownedFor, paintOf, restyle } from '#game/render/paint-looks';
+import { BODY_NODE, isPaintedPanel } from '#game/render/vehicle-registry';
 import { paintLook } from '#game/sim/parts/finish';
-import { lookOf, ownedFor, paintOf, restyle } from '../paint-looks';
-import { BODY_NODE, isPaintedPanel } from '../vehicle-registry';
 import type { PartDrawer, PartTarget } from './index';
 
 export const FINISH_DRAWER: PartDrawer = {

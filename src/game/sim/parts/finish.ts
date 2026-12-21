@@ -1,14 +1,11 @@
 // Paint finishes (#461): matt, metallic and pearl, for any paint. Plåt-Pelle puts the finish over whatever colour the car has, so it
 // is a part of its own (slot `finish`), not a paint: a respray keeps it and a finish keeps the colour. Plain data and pure rules.
-import { PART_SLOTS, PART_TABS, type PartShelf } from '../car-part-types';
-import { isMetallicPaint } from '../paint-jobs';
-import { SHOWROOM_VIEWS } from '../showroom-views';
-
-/** The civilian types whose models have painted panels to finish, to project vinyls and stickers on: the Volvo, the Saab and the EPA-traktor. Not the police car, the tractor (no panels of its own) or the crosser. */
-export const PANEL_TYPES: readonly string[] = ['volvo', 'saab', 'epa'];
+import { PART_FITTING_TYPES, PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
+import { isMetallicPaint } from '#game/sim/paint-jobs';
+import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 
 /** The finish ids he sells; stored on the car. */
-const FINISH_IDS = { MATT: 'matt', METALLIC: 'metallic', PEARL: 'pearl' } as const;
+export const FINISH_IDS = { MATT: 'matt', METALLIC: 'metallic', PEARL: 'pearl' } as const;
 
 /** How a car's panels look in the end: what the finish and the paint together make. */
 export const PAINT_LOOKS = { STOCK: 'stock', MATT: 'matt', METALLIC: 'metallic', PEARL: 'pearl' } as const;
@@ -34,6 +31,6 @@ export const FINISH: PartShelf = {
     { id: FINISH_IDS.METALLIC, name: 'Metallic', help: 'Flakes that glint in the sun', kr: 300, raggar: 2 },
     { id: FINISH_IDS.PEARL, name: 'Pärlemor', help: 'Shifts colour as the car turns', kr: 600, raggar: 3 },
   ],
-  fits: type => PANEL_TYPES.includes(type),
+  fits: type => PART_FITTING_TYPES.includes(type),
   done: '”Där satt den. Titta på den i solen, nu.”',
 };

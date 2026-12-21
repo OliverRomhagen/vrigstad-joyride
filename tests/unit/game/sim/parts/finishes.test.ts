@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { PART_SLOTS, PART_TABS } from '#game/sim/car-part-types';
 import { partsFor, shelfFor } from '#game/sim/car-parts';
 import { WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
-import { PAINT_LOOKS, paintLook } from '#game/sim/parts/finish';
+import { FINISH_IDS, PAINT_LOOKS, paintLook } from '#game/sim/parts/finish';
 import { STICKER_IDS, STICKER_TEXT } from '#game/sim/parts/sticker';
+import { VINYL_IDS } from '#game/sim/parts/vinyl';
 import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 
@@ -39,16 +40,16 @@ describe('finishes, vinyls and stickers (#461)', () => {
   });
 
   it('prices the rust at the least a job can cost', () => {
-    expect(shelfFor(PART_SLOTS.VINYL)!.options.find(o => o.id === 'rust')!.kr).toBe(50);
+    expect(shelfFor(PART_SLOTS.VINYL)!.options.find(o => o.id === VINYL_IDS.RUST)!.kr).toBe(50);
   });
 });
 
 describe('paintLook', () => {
   it('lets a finish win over the paint, for any paint', () => {
     for (const paint of ['#aa0000', metallic, undefined]) {
-      expect(paintLook('matt', paint)).toBe(PAINT_LOOKS.MATT);
-      expect(paintLook('metallic', paint)).toBe(PAINT_LOOKS.METALLIC);
-      expect(paintLook('pearl', paint)).toBe(PAINT_LOOKS.PEARL);
+      expect(paintLook(FINISH_IDS.MATT, paint)).toBe(PAINT_LOOKS.MATT);
+      expect(paintLook(FINISH_IDS.METALLIC, paint)).toBe(PAINT_LOOKS.METALLIC);
+      expect(paintLook(FINISH_IDS.PEARL, paint)).toBe(PAINT_LOOKS.PEARL);
     }
   });
 

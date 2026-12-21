@@ -1,7 +1,6 @@
 // Bumper stickers (#461): text on the back of the car, readable from behind (render/car-parts/sticker.ts). Plain data.
-import { PART_SLOTS, PART_TABS, type PartShelf } from '../car-part-types';
-import { SHOWROOM_VIEWS } from '../showroom-views';
-import { PANEL_TYPES } from './finish';
+import { PART_FITTING_TYPES, PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
+import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 
 export const STICKER_IDS = { ELK: 'elk', VRIGSTAD: 'vrigstad', RAGGARE: 'raggare' } as const;
 
@@ -24,6 +23,6 @@ export const STICKER: PartShelf = {
     { id: STICKER_IDS.VRIGSTAD, name: 'Vrigstad ♥', help: 'For the home village', kr: 120, raggar: 1 },
     { id: STICKER_IDS.RAGGARE, name: 'RAGGARE', help: 'In big letters across the back', kr: 150, raggar: 3 },
   ],
-  fits: type => PANEL_TYPES.includes(type),
+  fits: type => PART_FITTING_TYPES.includes(type),
   done: '”Sitter som berget. Tryck på den med tummen, så.”',
 };

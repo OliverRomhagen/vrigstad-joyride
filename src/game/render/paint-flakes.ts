@@ -2,8 +2,8 @@
 // angle and glint as the car or the camera moves. The car models have no UVs, so the flakes are cells of the body's own space,
 // worked out in the paint's shader: a patch on the model's material, which VehicleVisuals.paint puts on and takes off.
 import * as THREE from 'three';
-import { WORKSHOP_PAINTS } from '../sim/paint-jobs';
-import { setPearl } from './paint-pearl';
+import { WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
+import { hasPearl, setPearl } from './paint-pearl';
 import { isPaintedPanel } from './vehicle-registry';
 
 /** A metallic paint's finish: the scene has no environment map, so a real metal has nothing to reflect and draws black; a
@@ -110,9 +110,10 @@ export class FlakeWarmer {
     body.traverse(node => {
       if (!(node instanceof THREE.Mesh) || !isPaintedPanel(node.name)) return;
       for (const m of [node.material].flat()) {
+        // a panel already wearing our own patch (a metallic paint, a finish) is warmed too: the clone below drops the patch
         if (
           !(m instanceof THREE.MeshStandardMaterial) ||
-          m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile
+          (m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile && !hasFlakes(m) && !hasPearl(m))
         )
           continue;
         const { attributes } = node.geometry,

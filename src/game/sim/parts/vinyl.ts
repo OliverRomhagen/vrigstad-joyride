@@ -1,7 +1,6 @@
 // Vinyls (#461): camouflage and honest rust, laid over the body and following its shape (render/car-parts/vinyl.ts). Plain data.
-import { PART_SLOTS, PART_TABS, type PartShelf } from '../car-part-types';
-import { SHOWROOM_VIEWS } from '../showroom-views';
-import { PANEL_TYPES } from './finish';
+import { PART_FITTING_TYPES, PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
+import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 
 export const VINYL_IDS = { CAMO: 'camo', RUST: 'rust' } as const;
 
@@ -17,6 +16,6 @@ export const VINYL: PartShelf = {
     // priced at the least his till takes: he throws it in
     { id: VINYL_IDS.RUST, name: 'Rost', help: 'Honest rust on sills, roof and bonnet', kr: 50, raggar: 2 },
   ],
-  fits: type => PANEL_TYPES.includes(type),
+  fits: type => PART_FITTING_TYPES.includes(type),
   done: '”Rosten? Den hade jag liggande. Femti spänn, då slipper jag köra bort den.”',
 };
