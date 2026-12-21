@@ -4,7 +4,16 @@ import type { ShowroomView } from './showroom-views';
 import type { CarType } from './vehicle-spec';
 
 /** The places on a car that take a part. Extended by each part's PR. */
-export const PART_SLOTS = { RIMS: 'rims', LGF: 'lgf', DICE: 'dice', NEON: 'neon' } as const;
+export const PART_SLOTS = {
+  RIMS: 'rims',
+  LGF: 'lgf',
+  DICE: 'dice',
+  NEON: 'neon',
+  BIKE_PLASTICS: 'plastics',
+  BIKE_GRAPHICS: 'graphics',
+  BIKE_NUMBER: 'number',
+  BIKE_RIMS: 'bike-rims',
+} as const;
 export type PartSlot = (typeof PART_SLOTS)[keyof typeof PART_SLOTS];
 
 /** The civilian types whose models have the meshes and anchors parts need: what a shelf that fits "every car" fits. */
