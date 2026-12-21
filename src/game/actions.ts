@@ -86,7 +86,7 @@ export interface ActionsDeps {
 export const ACTION_REFUSAL = {
   /** Start isn't pressed yet */
   NOT_STARTED: 'not-started',
-  /** a title card (Gripen!, Däckad!) is still up */
+  /** a title card (Gripen!, Däckad!) still holds you still */
   TITLE_CARD: 'title-card',
   /** you are inside a safehouse */
   INDOORS: 'indoors',
@@ -111,7 +111,7 @@ const notPlaying = (game: GameState): Outcome | undefined =>
   !game.started
     ? refuse(ACTION_REFUSAL.NOT_STARTED, 'Press Start first.')
     : game.titleCardT > 0
-      ? refuse(ACTION_REFUSAL.TITLE_CARD, 'Wait for the title card to go.')
+      ? refuse(ACTION_REFUSAL.TITLE_CARD, 'Wait a moment.')
       : undefined;
 
 // a car you can get straight back into: one you got out of, while it still drives

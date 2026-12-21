@@ -1065,7 +1065,7 @@ function toast(msg: string, secs?: number, cls?: string) { hud.toast(msg, secs, 
 const drawStars = hud.drawStars.bind(hud), drawMini = hud.drawMini.bind(hud), updateSign = hud.updateSign.bind(hud);
 drawStars();
 function drawHealth() { hud.drawHealth(health.hp, game.inCar && game.pcar ? game.pcar.dmg : null); }
-// the title card (Gripen!, Däckad!) stays up this long
+// the title card (Gripen!, Däckad!) stays on screen secs, and holds you still for TITLE_CARD_S of them at most
 function titleCard(title: string, msg: string, secs = TITLE_CARD_S) { hud.showTitleCard(title, msg); game.titleCardT = Math.min(secs, TITLE_CARD_S); game.titleCardShowT = secs; loop.dropLater(); }   // what was waiting to be said no longer fits where the card puts you
 
 // ---------- coordinates under the minimap: ?debug=coords or the console's coords, a tap copies an ?at= link (src/game/coords-line.ts) ----------

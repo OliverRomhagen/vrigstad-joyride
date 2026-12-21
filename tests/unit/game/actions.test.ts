@@ -513,7 +513,7 @@ describe('enter and exit as commands', () => {
     expect(waiting.commands.run('enter')).toBe('Press Start first.');
     waiting.game.started = true;
     waiting.game.titleCardT = 1;
-    expect(waiting.commands.run('exit')).toBe('Wait for the title card to go.');
+    expect(waiting.commands.run('exit')).toBe('Wait a moment.');
     const roof = actions({ cars: [parked()] });
     roof.game.onRoof = true;
     expect(roof.commands.run('enter')).toBe('Get down from the roof first.');
