@@ -28,7 +28,7 @@ const tGate = ev('r02_bike_gate', 'gate', 12);
 riser(tVersion + 0.2, tGate - tVersion - 0.2, 1);
 for (let s = 0; s < 4; s++) snare(tGate - 0.5 + s * 0.125, 0.5 + s * 0.15);
 
-// --- C. the bike, the trees, the drift and the carjack: full groove, with a hit on the jump, the tree going down, the drift and the driver thrown out
+// --- C. the bike, the trees, the drift, the carjack and Skroten's parts: full groove, with a hit on the jump, the tree going down, the drift, the driver thrown out and each hop
 const tRoof = at.r06_roof;
 groove(tGate, Math.round((tRoof - tGate) / BEAT));
 impact(tGate, 0.8);
@@ -36,6 +36,7 @@ impact(ev('r03_bike_jump', 'jump', 70), 0.8); sweep(ev('r03_bike_jump', 'jump', 
 impact(ev('r04_trees', 'tree', 60), 1);
 impact(ev('r05_drift', 'drift', 20), 0.6);
 impact(ev('r14_carjack', 'carjack', 14), 0.9); stab(ev('r14_carjack', 'carjack', 14), [196, 246.94, 293.66], 1.2);
+if (at.r20_hop != null) [38, 62, 92, 112].forEach((f, j) => impact(ev('r20_hop', 'hop' + j, f), 0.5 + 0.1 * j));   // a thump as the hydraulics hop the car
 
 // --- D. the roof: the music stops under the police, and an oom-pah takes over while they wait
 sweep(tRoof, 0.45, 520, 55, 1);

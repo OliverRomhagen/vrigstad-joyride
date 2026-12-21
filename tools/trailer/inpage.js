@@ -138,6 +138,25 @@
   X.recolor = (c, type, hex) => { const n = X.makeCar(type, hex, c.x, c.z, c.h);
     for (const k of ['mode', 'ri', 'a', 'dir', 't', 'v', 'first']) if (k in c) n[k] = c[k];
     G.removeCar(c); return n; };
+  // a key pressed as a player's is: a keydown and keyup on the page, which the game's input and the open panel read
+  X.press = code => { for (const type of ['keydown', 'keyup']) document.body.dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true })); };
+  // Plåt-Pelle's garage, open on the lift: steps through its tabs and every shelf on them that fits the car, picking an option on each
+  // (one named in `prefer`, else the shelf's last), then pays. It reads the shelves off the garage's own buttons, so a part shelf
+  // added later is fitted too, with no change here. A generator: each step clicks once, and the screen draws itself again on the
+  // next frame, so step frames between calls to next(). The paint shelves are skipped, so the car keeps the paint it was made in
+  X.dress = function* (prefer = [], tabs = ['paint', 'body', 'special'], skip = ['fix', 'paint', 'special', 'decal']) {
+    const root = document.getElementById('garage'), click = sel => { const b = root.querySelector(sel); if (b && !b.disabled) b.click(); return !!b; };
+    for (const tab of tabs) {
+      if (!click(`[data-act="tab:${tab}"]`)) continue;
+      yield 'tab';
+      const shelves = [...root.querySelectorAll('[data-act^="cat:"]')].map(b => b.dataset.act.slice(4)).filter(s => !skip.includes(s));
+      for (const shelf of shelves) {
+        click(`[data-act="cat:${shelf}"]`); yield 'shelf';
+        const picks = [...root.querySelectorAll('[data-act^="pick:"]:not(:disabled)')];
+        const pick = picks.find(b => prefer.includes(b.querySelector('.g-ttl')?.textContent)) || picks[picks.length - 1];
+        if (pick && pick.getAttribute('aria-pressed') !== 'true') { pick.click(); yield 'pick'; } } }
+    click('[data-act="pay"]'); yield 'pay';
+  };
   X.getIn = (car, silent) => { G.player.x = car.x - Math.cos(car.h) * 2.2; G.player.z = car.z - Math.sin(car.h) * 2.2; if (silent) car.owned = true; G.action(); };
   X.clearTraffic = pts => { for (const c of G.cars.slice()) { if (c.mode !== 'ai' && c.mode !== 'parked') continue;
     let near = false; for (let i = 1; i < pts.length && !near; i++) { const a = pts[i - 1], b = pts[i], dx = b[0] - a[0], dz = b[1] - a[1], L = dx * dx + dz * dz, t = L ? clamp(((c.x - a[0]) * dx + (c.z - a[1]) * dz) / L, 0, 1) : 0; if (Math.hypot(c.x - a[0] - dx * t, c.z - a[1] - dz * t) < (c.mode === 'ai' ? 30 : 4.5)) near = true; }
