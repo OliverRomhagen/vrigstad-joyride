@@ -10,6 +10,7 @@ export const PART_SLOTS = {
   GEARBOX: 'gearbox',
   BRAKES: 'brakes',
   TYRES: 'tyres',
+  NEON: 'neon',
 } as const;
 export type PartSlot = (typeof PART_SLOTS)[keyof typeof PART_SLOTS];
 

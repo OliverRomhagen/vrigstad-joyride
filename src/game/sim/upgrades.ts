@@ -1,7 +1,7 @@
 // Plåt-Pelle's upgrades on the workshop's lift (#76): what each one does to a car, as plain data and pure rules (no three.js, no DOM).
 // A car carries the ones it has in `mods`; drive() and crashCars read them through these helpers. Skroten sells them; a respray only
 // changes the car's `color`, so it isn't one of these.
-import { type CarParts, PART_EFFECTS } from './car-part-types';
+import { type CarParts, PART_EFFECTS, PART_SLOTS } from './car-part-types';
 import { effectOf } from './car-parts';
 import { VEHICLE_SPECS } from './vehicle-spec';
 
@@ -61,6 +61,12 @@ export function flipLimiter(c: (Pick<Driven, 'type' | 'mods'> & { limiterOff: bo
   if (!c || !hasLimiterSwitch(c)) return null;
   c.limiterOff = !c.limiterOff;
   return c.limiterOff ? '”Klick. Nu ä dä ingen EPA längre.”' : '”Klick. Snäll EPA igen.”';
+}
+/** N: switches the car's neon off or on again. What you say when it clicks; null without a car, or in one with no neon, as T's limiter. */
+export function flipNeon(c: { parts: CarParts; neonOff: boolean } | null): string | null {
+  if (!c?.parts[PART_SLOTS.NEON]) return null;
+  c.neonOff = !c.neonOff;
+  return c.neonOff ? '”Klick. Mörkt under igen.”' : '”Klick. Nu lyser ho.”';
 }
 /** How long the car's steering takes to follow the stick (s), with its springs. */
 export const steerResponseOf = (c: Driven) =>

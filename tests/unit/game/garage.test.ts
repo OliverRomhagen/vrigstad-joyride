@@ -460,7 +460,7 @@ describe('parts in the garage', () => {
   it('shows only the tabs that have a shelf for the car, and no rims on a car they do not fit', () => {
     const volvo = onLift();
     volvo.skroten.open();
-    expect(volvo.garage.tabs().map(t => t.id)).toEqual(['work', 'paint']); // the Kaross and Specialare tabs have no shelf yet
+    expect(volvo.garage.tabs().map(t => t.id)).toEqual(['work', 'paint', 'special']); // the Kaross tab has no shelf yet
     const tractor = onLift({ type: 'traktor' });
     tractor.skroten.open();
     expect(tractor.garage.tabs().find(t => t.id === 'paint')!.cats).not.toContain(PART_SLOTS.RIMS);
