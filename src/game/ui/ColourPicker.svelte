@@ -395,6 +395,7 @@ $effect(() => {
 }
 .cp-hex[aria-invalid="true"] {
   border-color: #ff8a78;
+  border-style: dashed; /* not by its colour alone */
 }
 .cp-presets {
   display: flex;

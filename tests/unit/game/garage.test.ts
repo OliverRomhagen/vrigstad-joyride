@@ -343,7 +343,11 @@ describe('Skroten.liftJob', () => {
 
     it('is the last choice on the special paint shelf, and opens the picker from the paint it wants now', () => {
       const t = openPicker();
-      expect(t.garage.choices().at(-1)).toMatchObject({ name: 'Egen färg', picked: true });
+      expect(t.garage.choices().at(-1)).toMatchObject({
+        name: 'Egen färg',
+        picked: true,
+        price: fmtKr(CUSTOM_PAINT_KR),
+      }); // not Fitted: the car's colour is a stock one
       expect(t.garage.customOpen).toBe(true);
       expect(t.garage.customColour).toBe(t.car.color);
       expect(t.garage.bill()).toEqual({ jobs: 0, kr: 0 }); // nothing to pay until the colour moves

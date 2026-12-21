@@ -542,13 +542,18 @@ export class Garage {
   // the own-colour choice, last on the special paint shelf: picking it opens the colour picker, which starts from the paint wanted
   private customChoice(o: LiftOffer, choice: ChoiceMaker): Choice {
     const w = this.want,
-      fitted = w.custom && w.paint === this.own.color; // the car's own mixed colour, kept
+      fitted = w.custom && w.paint === this.own.color && this.isMixed(w.paint); // the car's own mixed colour, kept
     return {
       choice: choice(
         CUSTOM_PAINT_NAME,
         fitted ? 'The paint it has' : 'Any colour, mixed to order',
-        // a listed paint landed on in the picker is billed as that paint
-        fitted ? 'Fitted' : fmtKr((w.custom && o.paints.find(p => p.paint === w.paint)?.kr) || o.customPaintKr),
+        // a listed paint landed on in the picker is billed as that paint; the car's own colour, not moved yet, at the price of a mix
+        fitted
+          ? 'Fitted'
+          : fmtKr(
+              (w.custom && w.paint !== this.own.color && o.paints.find(p => p.paint === w.paint)?.kr) ||
+                o.customPaintKr,
+            ),
         w.custom,
         {
           swatch: w.custom ? w.paint : WHEEL_SWATCH,

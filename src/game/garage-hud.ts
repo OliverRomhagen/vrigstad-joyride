@@ -30,8 +30,8 @@ export class GarageHud {
   private drawn = -1; // the Garage version drawn
   private drawnKr = -1;
   private drawnShelf = ''; // the tab and shelf drawn: the parts plate keeps its scroll while they stay the same
-  // the mixed colour drawn: a drag between two mixed colours doesn't change the Garage's version, so the own-colour row's
-  // swatch is drawn again once the pointer is up, or after a typed hex
+  // the colour on the own-colour row's swatch: a move between two mixed colours doesn't change the Garage's version, so the
+  // swatch is recoloured in place, as a redraw would take the focus out of a typed hex and close a phone's keyboard
   private drawnColour = '';
   private wasOpen = false;
   // what each draw rebuilds; display: contents, so its plates are still the grid's items. The live line stays outside it,
@@ -95,14 +95,17 @@ export class GarageHud {
       this.wasOpen = open;
       this.drawn = -1;
     }
-    if (
-      open &&
-      !this.pickerDown &&
-      (this.drawn !== garage.version ||
-        this.drawnKr !== wallet.kr ||
-        (garage.customOpen && this.drawnColour !== garage.customColour))
-    )
-      this.draw();
+    if (open && !this.pickerDown && (this.drawn !== garage.version || this.drawnKr !== wallet.kr)) this.draw();
+    if (open && garage.customOpen && this.drawnColour !== garage.customColour) this.recolourSwatch();
+  }
+
+  // the picked row with a swatch, while the picker is open, is the own-colour choice: the shelf's listed paints aren't picked then
+  private recolourSwatch() {
+    const { garage } = this.g,
+      i = garage.choices().findIndex(c => c.picked && c.swatch),
+      swatch = this.view.querySelector<HTMLElement>(`[data-act="${ACTS.PICK}:${i}"] .g-swatch`);
+    if (swatch) swatch.style.background = garage.customColour;
+    this.drawnColour = garage.customColour;
   }
 
   /** The garage sees each key first while it's open; true when it used it. */
