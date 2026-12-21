@@ -268,6 +268,35 @@ describe('Draugr', () => {
     expect(nearest).toBeGreaterThan(TOO_NEAR_M - 1);
   });
 
+  it('follows a player who walks away, in creeps, and stops again 20 to 26 m short of them', () => {
+    const s = outOfTheLight(stalker()),
+      away = Math.atan2(s.draugr.x - CAMP.x, -(s.draugr.z - CAMP.z)),
+      // 22 m further out than him, the way he left the light, then walking on that way for 10 s: to about 36 m
+      player = { x: s.draugr.x + Math.sin(away) * 22, z: s.draugr.z - Math.cos(away) * 22 },
+      seen = () => Math.hypot(s.draugr.x - player.x, s.draugr.z - player.z);
+    s.update(22, 8, 16, player, DT);
+    expect(s.draugr.state).toBe(DraugrState.WATCH);
+    let followed = 0,
+      frozen = 0;
+    for (let i = 0; i < 60 * 40; i++) {
+      if (i < 60 * 10) {
+        player.x += Math.sin(away) * 1.4 * DT;
+        player.z -= Math.cos(away) * 1.4 * DT;
+      }
+      s.update(22, 8, 16, player, DT);
+      if (s.draugr.state === DraugrState.FOLLOW) {
+        followed++;
+        if (!s.draugr.creeping) frozen++;
+      }
+      expect(inWoods(s.draugr.x, s.draugr.z)).toBe(true);
+    }
+    expect(followed).toBeGreaterThan(0);
+    expect(frozen).toBeGreaterThanOrEqual(30); // in creeps and freezes, not a steady walk: one freeze is 0.5 s at least
+    expect(s.draugr.state).not.toBe(DraugrState.FOLLOW); // caught up, he watches again
+    expect(seen()).toBeGreaterThanOrEqual(19);
+    expect(seen()).toBeLessThanOrEqual(27);
+  });
+
   it('leaves the lantern’s light at dusk, and never comes back into it, even after a player standing by Knallen', () => {
     const s = outOfTheLight(stalker()),
       byKnallen = { x: CAMP.x + 1.5, z: CAMP.z + 1 };

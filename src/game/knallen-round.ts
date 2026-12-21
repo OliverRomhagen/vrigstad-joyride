@@ -159,15 +159,19 @@ const CENTRE_R_M = 300, // the village round Torget that they keep out of (m)
 
 const MITRE_MIN_COS = 0.5; // a corner's offset grows by 1 / cos(half its turn), up to twice the verge at a hairpin
 
+/** The key of the road piece from `from` to `to`, as roadClassesOf files it: the one place its format is written. */
+const pieceKey = (from: Point, to: Point) => `${nodeKey(from)}|${nodeKey(to)}`;
+
 /** The class of each road piece, by the keys of its two ends, both ways round: which road a route's segment runs on. */
 export function roadClassesOf(lines: readonly RoadLine[]): Map<string, RoadClass> {
   const out = new Map<string, RoadClass>();
   for (const r of lines)
     for (let i = 1; i < r.p.length; i++) {
-      const a = nodeKey(r.p[i - 1]),
-        b = nodeKey(r.p[i]);
+      const a = r.p[i - 1],
+        b = r.p[i];
       // a piece two roads share takes the bigger (a lower class), whose verge is the wider
-      for (const k of [`${a}|${b}`, `${b}|${a}`]) out.set(k, Math.min(out.get(k) ?? RoadClass.PATH, r.c) as RoadClass);
+      for (const k of [pieceKey(a, b), pieceKey(b, a)])
+        out.set(k, Math.min(out.get(k) ?? RoadClass.PATH, r.c) as RoadClass);
     }
   return out;
 }
@@ -181,7 +185,7 @@ export function toVerge(route: readonly Point[], classes: ReadonlyMap<string, Ro
       dx = p[0] - q[0],
       dz = p[1] - q[1],
       len = Math.hypot(dx, dz) || 1,
-      c = classes.get(`${nodeKey(q)}|${nodeKey(p)}`) ?? RoadClass.PATH;
+      c = classes.get(pieceKey(q, p)) ?? RoadClass.PATH;
     // right of the way walked: with x east and z south, (−dz, dx) turns a heading a quarter clockwise
     return { nx: -dz / len, nz: dx / len, m: c <= RoadClass.SERVICE ? ROAD_WIDTH_M[c] / 2 + VERGE_M : 0 };
   });
@@ -350,7 +354,7 @@ function pedlarsGraph(
       ways.map(({ to, w }) => {
         const mx = (pos[a][0] + pos[to][0]) / 2,
           mz = (pos[a][1] + pos[to][1]) / 2,
-          road = classes.get(`${nodeKey(pos[a])}|${nodeKey(pos[to])}`) ?? RoadClass.PATH,
+          road = classes.get(pieceKey(pos[a], pos[to])) ?? RoadClass.PATH,
           cost =
             (inWoods(mx, mz) ? IN_WOODS_COST : ROAD_COST[road]) *
             (Math.hypot(mx - CENTRE.x, mz - CENTRE.z) < CENTRE_R_M ? CENTRE_COST : 1);

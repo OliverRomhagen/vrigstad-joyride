@@ -62,6 +62,14 @@ const FIRE_WARM = col('#ff9a4a'),
   FLICKER = 0.18,
   FLICKER_RATE = 0.21; // radians of the first wave a frame
 
+/** The scene names of what's drawn beside the three: their seats at the camp, the fire and the lantern's pool. */
+export const KnallenPropName = {
+  KNALLEN_SAT: 'knallen-sat',
+  DRAGEN_SAT: 'dragen-sat',
+  FIRE: 'knallen-fire',
+  LANTERN_POOL: 'knallen-lantern-pool',
+} as const;
+
 /** What drawing the three needs. */
 export interface KnallenMeshDeps {
   scene: THREE.Scene;
@@ -126,10 +134,10 @@ export class KnallenMeshes {
     this.lantern.add(new THREE.Mesh(boxGeo(KNALLEN_LANTERN), paintMat), glass, halo);
     this.lantern.position.set(LANTERN_ON_GROUND.x, LANTERN_ON_GROUND.y, LANTERN_ON_GROUND.z);
     this.knallenSat = castMesh(knallenAtCamp());
-    this.knallenSat.name = 'knallen-sat';
+    this.knallenSat.name = KnallenPropName.KNALLEN_SAT;
     this.knallenSat.add(this.lantern);
     this.dragenSat = castMesh(DRAGEN_AT_CAMP_SAT);
-    this.dragenSat.name = 'dragen-sat';
+    this.dragenSat.name = KnallenPropName.DRAGEN_SAT;
     g.scene.add(this.knallenSat, this.dragenSat);
     // the camp, there all day: the crate, the block and the fireplace, turned to face the village
     for (const [parts, at] of [
@@ -162,7 +170,7 @@ export class KnallenMeshes {
     );
     this.fire.position.set(FIRE_AT_CAMP.x, g.groundAt(FIRE_AT_CAMP.x, FIRE_AT_CAMP.z), FIRE_AT_CAMP.z);
     this.fire.rotation.y = FACE_TURN - CAMP_H;
-    this.fire.name = 'knallen-fire';
+    this.fire.name = KnallenPropName.FIRE;
     g.scene.add(this.fire);
     this.pool = poolAt(CAMP, g.groundAt, glow);
     this.pool.visible = false;
@@ -255,6 +263,6 @@ function poolAt(at: { x: number; z: number }, groundAt: (x: number, z: number) =
     }),
   );
   pool.position.set(at.x, y0, at.z);
-  pool.name = 'knallen-lantern-pool';
+  pool.name = KnallenPropName.LANTERN_POOL;
   return pool;
 }
