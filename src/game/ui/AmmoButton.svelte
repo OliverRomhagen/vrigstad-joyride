@@ -11,6 +11,8 @@ function nextAmmo() {
 }
 </script>
 
-<HudPlate key={deps.keys.ammo} class="lab-weapon" aria-label="Ammo: {hud.ammo.name}" onclick={nextAmmo}>
-  <hud.ammo.icon aria-hidden="true" />{hud.ammo.name}
-</HudPlate>
+{#if hud.isShown}
+  <HudPlate key={deps.keys.ammo} class="lab-weapon" aria-label="Ammo: {hud.ammo.name}" onclick={nextAmmo}>
+    <hud.ammo.icon aria-hidden="true" />{hud.ammo.name}
+  </HudPlate>
+{/if}

@@ -42,7 +42,7 @@ const SALE_MARKUP = 2.5; // Plåt-Pelle sells a car on his lot for this many tim
 // Plåt-Pelle mends a car on the workshop's lift for a share of what he pays for one whole, by how damaged it is
 const REPAIR_SHARE = 0.5; // what mending a wreck costs, as a share of the car's whole price
 export const REPAIR_MIN_KR = 50; // he picks up a spanner for no less
-export const TYRE_KR = 100; // and a flat tyre (fotanglar, in the pickadoll lab) costs this on top: cheap next to limping home on a rim
+export const TYRE_KR = 100; // and a flat tyre (fotanglar) costs this on top: cheap next to limping home on a rim
 // His upgrades on the lift, the same price for every car: cheaper than a car, dearer than a few trisslotter
 export const UPGRADE_KR: Readonly<Record<Upgrade, number>> = { engine: 600, springs: 400, body: 500 };
 export const RESPRAY_KR = 150;
