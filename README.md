@@ -14,11 +14,11 @@ A small open-world driving game set in the real village of Vrigstad, Sweden (57.
   <img src="media/poster.png" width="360" alt="Poster: a red Volvo 240 ahead of the police under the line “Nothing ever happens here”, with the title Vrigstad Joyride">
 </p>
 
-The teaser and poster are rendered from the game itself by the scripts in `tools/trailer/` (`npm install` in the repo root and in `tools/trailer/`, then `npm run trailer` and `npm run poster`; needs Node and Chrome). `npm run timelapse` there renders `media/timelapse.mp4`: the same police chase in every release (the `v*` tags) and then today's game, cut fast between cameras, to show how it grew.
+The teaser and poster are rendered from the game itself by the scripts in `tools/trailer/` (`pnpm install` in the repo root and in `tools/trailer/`, a pnpm project of its own, then `pnpm run trailer` and `pnpm run poster` there; needs Node and Chrome). `pnpm run timelapse` there renders `media/timelapse.mp4`: the same police chase in every release (the `v*` tags) and then today's game, cut fast between cameras, to show how it grew.
 
 ## Play
 
-Play it at https://vrigstad-joyride.se/play/, or run `npm install && npm run build && npm run preview` and open the address it prints. It needs WebGL. Opening `dist/play/index.html` from disk doesn't work: the browser won't load the fonts and models beside it over `file://`.
+Play it at https://vrigstad-joyride.se/play/, or run `pnpm install && pnpm run build && pnpm run preview` and open the address it prints. It needs WebGL. Opening `dist/play/index.html` from disk doesn't work: the browser won't load the fonts and models beside it over `file://`.
 
 | Action | Keyboard | Phone |
 |---|---|---|
@@ -39,7 +39,7 @@ Four houses are safehouses, shown as green houses on the minimap and marked with
 
 Money is in riksdaler, everyday Swedish for kronor when you want to sound a little funny. You start with 200, shown under the stars. The kiosk on Torget sells trisslotter (30 riksdaler), cat treats and food. One ticket in ten wins, from 30 riksdaler up to a rare 10 000, and the more losing tickets you scratch in a row, the worse your language gets. Skroten, the scrapyard by the treatment plant, down the small road off Växjövägen south-west of the village, buys the cars you steal: follow the signs, drive onto the ring inside the gate and press E. Plåt-Pelle, who runs it, has a word for you if you walk up to him. He keeps hours, 8 to 17 on the clock under the street sign: outside them the gate is shut and he does no business, and he wants you out of his yard by 17. A clean car pays up to 1 600 riksdaler, a wreck only scrap, and nobody there buys a police car or deals with you while the police are after you. He also sells the cars by the TILL SALU sign, for two and a half times what Skroten pays for one whole (up to 4 000 riksdaler), and keeps them as new until they're sold: press E by one to buy it, and it's yours. Drive a car onto the lift in his workshop and press E: he mends a damaged one for up to half what he would pay for it whole, tunes the engine (600 riksdaler), fits sport springs (400) or a reinforced body that takes half the crash damage (500), and resprays it in another colour (150), or in one of his special paints that no other car comes in (400). Only he paints on flames, rally stripes or a rally number (500). A tuned EPA-traktor does 50 km/h, and T flips the switch under its wheel that takes the limiter off altogether. Getting *gripen* costs a fine: a quarter of your money, or 100 riksdaler per star if that is more. And if 1 000 riksdaler is burning a hole in your pocket, press L.
 
-For testing, `npm run dev` or `?dev` on any build's URL turns on dev mode: `§` (or `` ` ``) opens a console, where `help` lists the commands, `kr 500` adds 500 riksdaler, `mynt` adds 1 000 riksdaler, `adopt cat` gives you a new cat, `car volvo240` parks that car next to you, already yours (`car guldmetallic` a random car in that paint, `car traktor guldmetallic` both, plain `car` a random one), `damage 60` damages the car you drive, `emote dance` (or `kiss`, `finger`, `twerk`, `wave`, `shrug`, `grodorna`, `sit`) plays an emote on foot until you move or press E, and `go skroten` takes you to Skroten (or to `torget`, the `kiosk`, `verkstan`, Plåt-Pelle's lift, or a safehouse by its street). `url` lists the URL parameters, such as the clouds and the time of day, and `url clouds=clear time=18` loads the page again with them (`url clouds=` removes one), so you never edit the address bar.
+For testing, `pnpm run dev` or `?dev` on any build's URL turns on dev mode: `§` (or `` ` ``) opens a console, where `help` lists the commands, `kr 500` adds 500 riksdaler, `mynt` adds 1 000 riksdaler, `adopt cat` gives you a new cat, `car volvo240` parks that car next to you, already yours (`car guldmetallic` a random car in that paint, `car traktor guldmetallic` both, plain `car` a random one), `damage 60` damages the car you drive, `emote dance` (or `kiss`, `finger`, `twerk`, `wave`, `shrug`, `grodorna`, `sit`) plays an emote on foot until you move or press E, and `go skroten` takes you to Skroten (or to `torget`, the `kiosk`, `verkstan`, Plåt-Pelle's lift, or a safehouse by its street). `url` lists the URL parameters, such as the clouds and the time of day, and `url clouds=clear time=18` loads the page again with them (`url clouds=` removes one), so you never edit the address bar.
 
 ## How it is built
 
@@ -55,25 +55,27 @@ tools/process.py   projects and clips the raw data into data/vrigstad.json
 tools/build.mjs    builds both pages with Vite into dist/, each as one HTML file, with its fonts and models beside it
 ```
 
-It needs Node. Work on it with a dev server, and rebuild after changing anything in `src/`:
+It needs Node and [pnpm](https://pnpm.io) (`npm i -g pnpm` once; `package.json` pins the version, and pnpm switches to it by itself). Work on it with a dev server, and rebuild after changing anything in `src/`:
 
 ```sh
-npm install
-npm run dev      # http://localhost:5173/ is the game, /map.html the map
-npm run build
+pnpm install
+pnpm run dev      # http://localhost:5173/ is the game, /map.html the map
+pnpm run build
 ```
 
-Refresh the map data with `tools/fetch.sh` and then `npm run data` if you want the latest OpenStreetMap edits, and then `npm run build`: the data is built into the pages. That part only needs the Python standard library.
+If `pnpm` fails with `Cannot find module …/pnpm.cjs`, it's Corepack's shim, which can't start pnpm 12, and it also makes `npm i -g pnpm` fail with `EEXIST`: run `corepack disable pnpm`, then `npm i -g pnpm`. Where `corepack` itself is gone and only its links are left, delete the `pnpm` and `pnpx` links beside `node` instead (`ls -l "$(dirname "$(which node)")"` shows them pointing into `corepack/dist`), then run `npm i -g pnpm`.
+
+Refresh the map data with `tools/fetch.sh` and then `pnpm run data` if you want the latest OpenStreetMap edits, and then `pnpm run build`: the data is built into the pages. That part only needs the Python standard library.
 
 ## Tests
 
 A small Playwright suite in `tests/e2e/` smoke-tests the built pages: both load without console errors, Start shows the HUD, and the player can walk and get into the parked Volvo at Torget. It needs Node, and runs on every pull request that touches more than docs and repo settings.
 
 ```sh
-npm install
-npx playwright install chromium   # once
-npm run build                     # the tests run against the built pages in dist/
-npm run test:e2e
+pnpm install
+pnpm exec playwright install chromium   # once
+pnpm run build                          # the tests run against the built pages in dist/
+pnpm run test:e2e
 ```
 
 ## Preview links
@@ -84,7 +86,7 @@ Every page of a preview starts its title with the PR's number (`PR 681 · Vrigst
 
 To play several PRs together, add the `playtest` label to each and run **Actions → Playtest → Run workflow**: it merges them on top of `main` in a throwaway branch (`main` itself is not changed), oldest first, and deploys the result to `https://vrigstad-joyride.se/pr-preview/playtest/` (the game at `play/` under it). A PR that conflicts, or comes from a fork, is left out and named in the run's summary; one that merges but doesn't build fails the whole run, and the summary says to drop its label. There is one playtest link, so each run that deploys replaces the last; a run that merges nothing leaves the last one up. The build runs the labelled PRs' code and publishes it on the site, so only people with triage or write access, who can add labels, decide what goes in.
 
-The wiki (`wiki/`, built from `docs/lore/`; the rest of `docs/` is internal) is deployed with the game, to `wiki/` under the live site and under each preview (`.../pr-preview/pr-<number>/wiki/`). The marketing page is a route of the same app, at `about/` beside it ([#170](https://github.com/OliverRomhagen/vrigstad-joyride/issues/170); whether it becomes the site's front page is [#175](https://github.com/OliverRomhagen/vrigstad-joyride/issues/175)). In dev, run `npm run dev` for the game (port 5173) and `npm run dev --prefix wiki` for the wiki (5174); the wiki's map, "Play" links and the garage's car models come from the game's dev server, so run both. When the game's dev server isn't on 5173 (another worktree's holds it, and Vite moves on), start the wiki with `VITE_GAME_URL=http://localhost:<its port>/`, or set it in `wiki/.env.local`. The site's addresses are in `wiki/.env`. `npm run check --prefix wiki` checks its types and Svelte code (`svelte-check`), as CI does. The wiki takes `three` from the root's packages, so there is one copy to update, but has its own TypeScript 6: `svelte-check` needs TypeScript's JavaScript API, which the root's TypeScript 7 doesn't have.
+The wiki (`wiki/`, built from `docs/lore/`; the rest of `docs/` is internal) is deployed with the game, to `wiki/` under the live site and under each preview (`.../pr-preview/pr-<number>/wiki/`). The marketing page is a route of the same app, at `about/` beside it ([#170](https://github.com/OliverRomhagen/vrigstad-joyride/issues/170); whether it becomes the site's front page is [#175](https://github.com/OliverRomhagen/vrigstad-joyride/issues/175)). In dev, run `pnpm run dev` for the game (port 5173) and `pnpm --filter ./wiki run dev` for the wiki (5174); the wiki's map, "Play" links and the garage's car models come from the game's dev server, so run both. When the game's dev server isn't on 5173 (another worktree's holds it, and Vite moves on), start the wiki with `VITE_GAME_URL=http://localhost:<its port>/`, or set it in `wiki/.env.local`. The site's addresses are in `wiki/.env`. `pnpm --filter ./wiki run check` checks its types and Svelte code (`svelte-check`), as CI does. The wiki takes `three` from the root's packages, so there is one copy to update, but has its own TypeScript 6: `svelte-check` needs TypeScript's JavaScript API, which the root's TypeScript 7 doesn't have.
 
 Add `?lab=<id>,<id>` to the game's link, a preview's or the live one, to switch on lab experiments, which are off for everyone else. `src/lab/flags.ts` lists them, with what each one costs.
 

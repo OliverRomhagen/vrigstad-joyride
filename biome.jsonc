@@ -183,7 +183,7 @@
         "rules": {
           "style": {
             // Rule 2, the page's globals: the common ones, so they show in the editor. tsc without the DOM library
-            // (tsconfig.sim.json) rejects all of them in npm run check, so this list needn't grow.
+            // (tsconfig.sim.json) rejects all of them in pnpm run check, so this list needn't grow.
             "noRestrictedGlobals": {
               "level": "error",
               "options": {

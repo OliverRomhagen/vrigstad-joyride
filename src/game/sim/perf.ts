@@ -28,7 +28,7 @@ export const PerfSection = {
   LIGHTS: 'lights',
   /** the places' gems, smoke, banknotes and confetti, and the drift's sparks, skid marks and tyre smoke */
   EFFECTS: 'effects',
-  /** the ragdolls and the weapons lab */
+  /** the ragdolls and the weapons */
   RAGDOLLS: 'ragdolls',
   /** following the camera and the car with the sounds */
   AUDIO: 'audio',

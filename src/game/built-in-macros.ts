@@ -50,6 +50,20 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'a round of het potatis at the kiosk, on foot, its fee paid',
     showcase: true,
   },
+  // the weapons are given only in dev mode, but a round at the range lends anyone the pickadoll
+  {
+    name: 'range',
+    lines: 'go range',
+    help: "on the shooting range's firing line: E starts a round, with the pickadoll lent",
+    showcase: true,
+  },
+  // tonight's dark, whatever the hour you open it: the clock keeps Swedish time (#1677), so by day there's no night to see
+  {
+    name: 'night',
+    lines: 'go torget; time night',
+    help: 'Torget at 23:00 tonight, under the moon and the stars, the clock running on',
+    showcase: true,
+  },
   // no mode for the night heist while it's a lab (#1722): a mode's name is for good, and a lab can be dropped. Until it
   // graduates, its link is ?lab=heist&dev&cmd=time hold;time night;go heist, and the graduation adds the `heist` mode
   // these load the page again, as `url` does, so `url` is their last line: lines after it would not run
