@@ -12,6 +12,7 @@ import { BIKE_RIMS } from './parts/bike-rims';
 import { NEON } from './parts/neon';
 import { RIMS } from './parts/rims';
 import { SMOKE } from './parts/smoke';
+import { SUSPENSION } from './parts/suspension';
 import { UNDERHOOD } from './parts/underhood';
 import type { CarType } from './vehicle-spec';
 
@@ -20,6 +21,7 @@ export const PART_SHELVES: readonly PartShelf[] = [
   RIMS,
   SMOKE,
   UNDERHOOD,
+  SUSPENSION,
   NEON,
   BIKE_PLASTICS,
   BIKE_GRAPHICS,
