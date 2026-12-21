@@ -9,11 +9,12 @@ import { BIKE_GRAPHICS } from './parts/bike-graphics';
 import { BIKE_NUMBER } from './parts/bike-number';
 import { BIKE_PLASTICS } from './parts/bike-plastics';
 import { BIKE_RIMS } from './parts/bike-rims';
+import { NEON } from './parts/neon';
 import { RIMS } from './parts/rims';
 import type { CarType } from './vehicle-spec';
 
 /** Every shelf, in the order the garage lists them. */
-export const PART_SHELVES: readonly PartShelf[] = [RIMS, BIKE_PLASTICS, BIKE_GRAPHICS, BIKE_NUMBER, BIKE_RIMS];
+export const PART_SHELVES: readonly PartShelf[] = [RIMS, NEON, BIKE_PLASTICS, BIKE_GRAPHICS, BIKE_NUMBER, BIKE_RIMS];
 
 export const shelfFor = (slot: string): PartShelf | undefined => PART_SHELVES.find(s => s.slot === slot);
 export const isPartSlot = (name: string): name is PartSlot => PART_SHELVES.some(s => s.slot === name);

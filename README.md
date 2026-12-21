@@ -31,6 +31,7 @@ Play it at https://vrigstad-joyride.se/play/, or run `pnpm install && pnpm run b
 | Look around | Move the mouse (click the game to lock it, Esc frees the cursor) | Drag the view |
 | Back to Torget (Gripen! if the police are after you) | R | |
 | A tuned EPA-traktor's limiter switch | T | Limiter button |
+| Neon under the car, off and on | N | not yet |
 | Go inside a safehouse / scratch a trisslott | E | Use button |
 
 Taking an occupied car always earns a wanted star; a parked one sometimes does. So does knocking someone over: hit a pedestrian at more than 15 km/h and they fly, tumble, and get back up a few seconds later. Each star (up to three) sends a police car. Stay about 170 m clear of them for 18 seconds and they give up. Get boxed in at low speed, or let a police car reach you on foot however fast you run, and you are *gripen* and sent back to Torget.
