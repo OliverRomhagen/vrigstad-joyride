@@ -158,28 +158,30 @@ const NEW = [
   // Plåt-Pelle's parts (#454, #1789, #1796, #1800, #1825): the game's own `garage` mode puts a Volvo 240 on his lift at noon, and E
   // opens the garage. The shot keeps its screen and its camera, and X.dress clicks through every shelf that fits the car, the
   // turntable turning the car to show each part, so the parts that merge before the release come into the shot by themselves
-  { name: 'r19_garage', n: 165, setup: () => { const G = __G, X = __X; X.start(); X.fov(50);
+  { name: 'r19_garage', n: 135, setup: () => { const G = __G, X = __X; X.start(); X.fov(50);
     for (const line of ['time noon', 'time hold', 'kr 50000', 'car volvo240', 'enter', 'go verkstan']) G.commands.run(line, 'script');
     __step(10); X.hideToast(); G.action(); __step(4);
-    document.getElementById('tx').style.zIndex = 10000;   // the caption over the garage's screen
+    // the caption over the garage's screen, at the top between its plates: the bottom has the car's numbers
+    document.getElementById('tx').style.zIndex = 10000; Object.assign(document.querySelector('#tx .cap').style, { top: '15%', bottom: 'auto' });
     const steps = X.dress(['Guld', 'Hydraulik', 'Rosa neon']);
-    window.__frame = (i, n) => { X.k = i / (n - 1); if (i >= 10 && i % 6 === 4) steps.next(); if (i === 10) X.mark('garage', i);
-      X.caps(i, [[6, 70, '<small>New at Skroten</small>Plåt-Pelle\'s parts'], [84, 158, '<small>Rims, neon, hydraulics</small>Build your raggarbil']]); }; } },
+    // Plåt-Pelle's toast is hidden: what he says is on the screen's own plate already
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); if (i >= 10 && i % 6 === 4) steps.next(); if (i === 10) X.mark('garage', i);
+      X.caps(i, [[6, 70, '<small>New at Skroten</small>Plåt-Pelle\'s parts'], [78, 130, '<small>Rims, neon, hydraulics</small>Build your raggarbil']]); }; } },
 
-  // the hydraulics (#459, #1825) and the neon (#1800), at night: the same Volvo dressed on the lift at noon in December (Skroten
-  // is shut at night), then 23:00, held, and carried to Torget. The camera sits low off the front corner as J hops it, nose and tail
-  { name: 'r20_hop', n: 150, query: '&clouds=clear&lights=on', startMs: Date.UTC(2026, 11, 20, 11), setup: () => { const G = __G, X = __X; X.start(); X.mode('cine'); X.fov(40);
+  // the hydraulics (#459, #1825) and the neon (#1800): the same Volvo dressed on the lift at noon in December, then 15:00, held,
+  // the low sun just before a December sunset, which leaves the body its colour and the neon its glow, and carried to Torget. The camera sits low off the front corner as J hops it, nose and tail
+  { name: 'r20_hop', n: 150, query: '&clouds=clear', startMs: Date.UTC(2026, 11, 20, 11), setup: () => { const G = __G, X = __X; X.start(); X.mode('cine'); X.fov(40);
     for (const line of ['time noon', 'time hold', 'kr 50000', 'car volvo240', 'enter', 'go verkstan']) G.commands.run(line, 'script');
     __step(10); X.hideToast(); G.action(); __step(4);
     for (const _ of X.dress(['Guld', 'Hydraulik', 'Rosa neon'])) __step(2);
     document.querySelector('#garage [data-act="close"]')?.click(); __step(4);
-    for (const line of ['time night', 'time hold', 'go torget']) G.commands.run(line, 'script');
+    for (const line of ['time 15:00', 'time hold', 'go torget']) G.commands.run(line, 'script');
     // the crowd keeps out of the frame
     const car = G.game.pcar; X.pre.push(() => { for (const p of G.crowd.npcs) if (Math.hypot(p.x - car.x, p.z - car.z) < 25) { p.x = 600; p.z = 600; } });
     __step(20); X.hideToast();
     const fx = Math.sin(car.h), fz = -Math.cos(car.h), rx = Math.cos(car.h), rz = Math.sin(car.h);
-    const spot = [[5.5, 3], [5.5, -3], [6.5, 0]].map(([f, s]) => ({ x: car.x + fx * f + rx * s, z: car.z + fz * f + rz * s })).find(o => !X.inBuilding(o.x, o.z, 0.5)) || { x: car.x + fx * 6, z: car.z + fz * 6 };
-    X.setCam(cam => { const k = X.ss(X.k), x = X.lerp(spot.x, car.x + (spot.x - car.x) * 0.8, k), z = X.lerp(spot.z, car.z + (spot.z - car.z) * 0.8, k);
+    const spot = [[5.5, -3], [5.5, 3], [6.5, 0]].map(([f, s]) => ({ x: car.x + fx * f + rx * s, z: car.z + fz * f + rz * s })).find(o => !X.inBuilding(o.x, o.z, 0.5)) || { x: car.x + fx * 6, z: car.z + fz * 6 };
+    X.setCam(cam => { const k = X.ss(X.k), x = car.x + (spot.x - car.x) * X.lerp(0.85, 0.7, k), z = car.z + (spot.z - car.z) * X.lerp(0.85, 0.7, k);   // pushing in
       cam.position.set(x, G.hAt(x, z) + 0.55, z); cam.lookAt(car.x, G.hAt(car.x, car.z) + 0.6, car.z); });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
       for (const [f, j] of [[38, 0], [62, 1], [92, 2], [112, 3]]) if (i === f) { X.press('KeyJ'); X.mark('hop' + j, i); }
@@ -219,10 +221,14 @@ const NEW = [
     G.player.x = b.x - fx * 30; G.player.z = b.z - fz * 30;   // you, out of the frame behind them
     X.pre.push(() => { for (const p of G.crowd.npcs) if (Math.hypot(p.x - b.x, p.z - b.z) < 20) { p.x = 600; p.z = 600; } });
     __step(2); X.hideToast();
-    const spot = [3, -3].map(s => ({ x: b.x + fx * 7 - fz * s, z: b.z + fz * 7 + fx * s })).find(o => !X.inBuilding(o.x, o.z, 1)) || { x: b.x + fx * 7, z: b.z + fz * 7 };
-    let lx = b.x, lz = b.z;
-    X.setCam(cam => { const k = kn().knallen; lx += (k.x - lx) * 0.15; lz += (k.z - lz) * 0.15;
-      cam.position.set(spot.x, G.hAt(spot.x, spot.z) + 1.3, spot.z); cam.lookAt(lx - fx * 1.2, G.hAt(lx, lz) + 1.4, lz - fz * 1.2); });
+    // a camera that walks backwards ahead of them, a little to one side, at their pace: it eases after Knallen and the way he walks,
+    // so it follows him round a corner, and looks back past him to Dragen
+    let lx = b.x, lz = b.z, hx = fx, hz = fz, px = b.x, pz = b.z;
+    X.setCam(cam => { const k = kn().knallen, dx = k.x - px, dz = k.z - pz, d = Math.hypot(dx, dz); px = k.x; pz = k.z;
+      if (d > 1e-3) { hx += (dx / d - hx) * 0.05; hz += (dz / d - hz) * 0.05; const l = Math.hypot(hx, hz); hx /= l; hz /= l; }
+      lx += (k.x - lx) * 0.2; lz += (k.z - lz) * 0.2;
+      const r = X.lerp(4.6, 3.8, X.ss(X.k)), cx = lx + hx * r - hz * 1.6, cz = lz + hz * r + hx * 1.6;
+      cam.position.set(cx, G.hAt(cx, cz) + 1.35, cz); cam.lookAt(lx - hx * 1.4, G.hAt(lx, lz) + 1.3, lz - hz * 1.4); });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); X.caps(i, [[14, 112, '<small>Also in the lab</small>Knallen and Dragen walk the village']]); }; } },
 
   // and the rest: a card for each, held three beats so it can be read (45 frames), the last a bar (60), over the chase seen from
