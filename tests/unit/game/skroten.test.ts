@@ -339,7 +339,18 @@ describe('Plåt-Pelle upgrades and paints the car on the lift', () => {
       o = t.s.liftOffer(t.car);
     if (typeof o === 'string') throw new Error(o);
     expect(o.upgrades).toEqual([]);
-    expect(o.parts.map(p => p.slot)).toEqual(['brakes', 'bike-suspension', 'sprocket', 'bike-tyres', 'pipe', 'neon']); // neon fits the bike too
+    expect(o.parts.map(p => p.slot)).toEqual([
+      'brakes',
+      'bike-suspension',
+      'sprocket',
+      'bike-tyres',
+      'pipe',
+      'neon',
+      'plastics',
+      'graphics',
+      'number',
+      'bike-rims',
+    ]); // neon fits the bike too
     expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.UPGRADE, upgrade: 'engine' })).toBe(false);
     expect(t.wallet.kr).toBe(5000);
   });
