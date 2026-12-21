@@ -9,7 +9,7 @@ export const VINYL: PartShelf = {
   slot: PART_SLOTS.VINYL,
   label: 'Vinyl',
   tab: PART_TABS.PAINT,
-  view: SHOWROOM_VIEWS.SIDE,
+  view: SHOWROOM_VIEWS.THREE_QUARTER,
   pelle: '”Kamouflage så ingen ser dig i skogen. Eller rost, den har jag ändå i överflöd.”',
   stock: { name: 'Ingen', help: 'The paint, as it is' },
   options: [

@@ -13,8 +13,8 @@ const metallic = WORKSHOP_PAINTS.find(p => p.metallic)!.paint;
 describe('finishes, vinyls and stickers (#461)', () => {
   it('sit on the paint tab, each with the view that shows them', () => {
     for (const [slot, view] of [
-      [PART_SLOTS.FINISH, SHOWROOM_VIEWS.SIDE],
-      [PART_SLOTS.VINYL, SHOWROOM_VIEWS.SIDE],
+      [PART_SLOTS.FINISH, SHOWROOM_VIEWS.THREE_QUARTER],
+      [PART_SLOTS.VINYL, SHOWROOM_VIEWS.THREE_QUARTER],
       [PART_SLOTS.STICKER, SHOWROOM_VIEWS.REAR],
     ] as const) {
       const shelf = shelfFor(slot)!;

@@ -26,7 +26,7 @@ export const FINISH: PartShelf = {
   slot: PART_SLOTS.FINISH,
   label: 'Finish',
   tab: PART_TABS.PAINT,
-  view: SHOWROOM_VIEWS.SIDE,
+  view: SHOWROOM_VIEWS.THREE_QUARTER,
   pelle: '”Matt, metallic eller pärlemor? Samma färg, annat skinn. Ja lackar över på en eftermiddag.”',
   stock: { name: 'Original', help: 'The gloss the paint came with' },
   options: [
