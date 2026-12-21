@@ -452,10 +452,10 @@ export function stickerMeshes(id: string, panels: readonly Panel[], glass: Glass
     H = box.max.y - box.min.y,
     wide = look.share !== undefined ? look.share * W : look.widthM,
     high = wide / look.aspect,
-    bottomAt = box.min.y + STICKER_MIDDLE_AT * H,
+    middleAt = box.min.y + STICKER_MIDDLE_AT * H,
     // across the back window: right under the glass, or a fixed share up the body where the model has none
     belowGlass = glass ? glass.box.min.y - STICKER_WINDOW_GAP_M - high / 2 : box.min.y + STICKER_BACK_FALLBACK * H,
-    yc = look.share !== undefined ? Math.max(belowGlass, box.min.y + high / 2) : bottomAt;
+    yc = look.share !== undefined ? Math.max(belowGlass, box.min.y + high / 2) : middleAt;
   const projector: Projector = {
     pos: new THREE.Vector3((box.min.x + box.max.x) / 2, yc, box.max.z),
     rot: new THREE.Euler(0, 0, 0), // its u runs to +x, which is a driver behind the car's right
