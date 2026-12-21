@@ -109,12 +109,7 @@ test('grain keeps CSS-pixel scale and touch controls on a high-DPR viewport, and
     // outlines off: the ink pass's shaders take seconds to compile in software WebGL (#1213), and this test isn't about them
     await page.goto('/play/?grain=on&outlines=off');
     await expect(layer(page)).toBeVisible();
-    // reduced motion keeps the grain's texture still, and it boils again once motion is allowed
-    expect(await layer(page).evaluate(element => element.getAnimations().length)).toBe(0);
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await expect.poll(() => layer(page).evaluate(element => element.getAnimations().length)).toBe(1);
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await expect.poll(() => layer(page).evaluate(element => element.getAnimations().length)).toBe(0);
+    expect(await layer(page).evaluate(element => element.getAnimations().length)).toBe(0); // reduced motion: the texture holds still
     await expectCoverage(page);
     expect(await layer(page).evaluate(element => getComputedStyle(element).backgroundSize)).toMatch(/^256px 256px,/);
     await page.locator('#go').tap();
@@ -123,6 +118,12 @@ test('grain keeps CSS-pixel scale and touch controls on a high-DPR viewport, and
     await page.locator('#p-brake').tap();
     await expect.poll(() => page.evaluate(() => window.__joyride.state().y)).toBeGreaterThan(0);
     await page.screenshot({ path: info.outputPath('iso800-touch.png') });
+    // it boils once motion is allowed, and holds still again when it isn't (after the taps: switching the media mid-test
+    // lost the Brake tap's jump, though a page opened with reduced motion jumps as any other)
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await expect.poll(() => layer(page).evaluate(element => element.getAnimations().length)).toBe(1);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect.poll(() => layer(page).evaluate(element => element.getAnimations().length)).toBe(0);
     expect(errors).toEqual([]);
   } finally {
     await context.close();
