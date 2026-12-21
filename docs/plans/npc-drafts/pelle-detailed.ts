@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { SKIN } from '../../../src/game/appearance-colours';
 import type { BoxPart } from '../../../src/game/box-part';
-import { allParts, type CastPerson, castParts, mirrored, SKIN_SHADE } from '../../../src/game/cast/body';
+import { allParts, type CastPerson, castParts, INK, mirrored, SKIN_SHADE } from '../../../src/game/cast/body';
 import { GREY_BEARD, PELLE_RED, PLAT_PELLE } from '../../../src/game/cast/plat-pelle';
 import { paintGrime } from '../../../src/game/render/cast-mesh';
 import { INK_FLAG } from '../../../src/game/render/ink-flag';
@@ -22,7 +22,7 @@ const WORKWEAR = '#2f4f7f',
   STEEL = '#8d9196',
   RAG = '#c9bb98', // an oily cream rag
   SOLE = '#5a4a3a', // brown rubber
-  PATCH = '#f4f1e6',
+  MARKER = '#f4f1e6', // the paint marker's cream
   SKROT_ORANGE = '#d2692f';
 
 // ---------- the parts the edges pick out ----------
@@ -60,7 +60,7 @@ const PELLE_DETAILED: CastPerson = {
       [0.13, 0.13, 0.02, 0.13, 0.38, 0.115, SKROT_ORANGE], // the patch welded over his left knee
       [0.33, 0.04, 0.27, 0, 1.475, -0.01, LINING], // the collar on his shoulders; the beard hides its front
       [0.11, 0.12, 0.01, 0.19, 1.33, 0.145, POCKET], // a chest pocket, between the beard and the arm,
-      [0.025, 0.09, 0.025, 0.215, 1.395, 0.1625, PATCH], // with a cream paint marker in it, as a scrap man keeps one
+      [0.025, 0.09, 0.025, 0.215, 1.395, 0.1625, MARKER], // with a cream paint marker in it, as a scrap man keeps one
       [0.02, 0.25, 0.01, 0, 0.91, 0.265, STEEL], // the zip down his belly, below the arms
       [0.02, 0.22, 0.12, -0.285, 0.76, 0, RAG], // a rag hanging off his right hip
       [0.13, 0.06, 0.13, 0, 1.47, 0, SKIN], // the neck
@@ -69,8 +69,8 @@ const PELLE_DETAILED: CastPerson = {
       CROWN, // the cap's crown,
       [0.29, 0.03, 0.13, 0, 1.76, 0.205, PELLE_RED], // its peak,
       [0.27, 0.03, 0.04, 0, 1.745, 0.29, PELLE_RED], // and its lip, turned down, so the peak reads as curved
-      [0.1, 0.05, 0.01, 0, 1.8, 0.15, PATCH], // the patch on the cap's front,
-      [0.06, 0.025, 0.005, 0, 1.8, 0.1575, SKROT_ORANGE], // a stand-in for a logo
+      [0.1, 0.05, 0.01, 0, 1.8, 0.15, SKROT_ORANGE], // the patch on the cap's front, in Skroten's orange,
+      [0.06, 0.012, 0.005, 0, 1.802, 0.1575, INK], // a dark mark for the yard's name: a stand-in for a logo
       BEARD_JAW, // a stepped beard: the jaw, wider than his head,
       BEARD_SPADE, // a spade onto his chest,
       [0.18, 0.04, 0.04, 0, 1.565, 0.2, GREY_BEARD], // a moustache under the nose, on the beard's front: his mouth
