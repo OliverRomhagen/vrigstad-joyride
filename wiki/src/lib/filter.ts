@@ -1,9 +1,6 @@
 // The sidebar's filter (routes/wiki/+layout.svelte): which of the wiki's pages a few typed words find, by their title, summary
 // and tags. Letters match without their accents, so "plat" finds Plåt-Pelle on a keyboard without å.
 
-/** The key that puts the keyboard in the filter from anywhere on a page, and the hint beside the box that says so. */
-export const FILTER_KEY = '/';
-
 /** What the filter reads of a page. */
 export type Filterable = { title: string; summary?: string; tags?: readonly string[] };
 
