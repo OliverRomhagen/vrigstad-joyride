@@ -90,8 +90,8 @@ export function fogToBlack<M extends THREE.Material>(material: M) {
 
 export class StreetLights {
   private readonly lamps: StreetLightsDeps['lamps'];
-  /** each lamp's brightness and warmth as last drawn, so a frame uploads only the lamps that changed */
   private drawnSteps = -1; // the lamps' step count when last drawn, so the first frame draws them
+  /** each lamp's brightness and warmth as last drawn, so a frame uploads only the lamps that changed */
   private readonly drawnOnByLamp: Float32Array;
   private readonly drawnWarmByLamp: Float32Array;
   private readonly pools: THREE.Mesh;

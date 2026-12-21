@@ -1,5 +1,5 @@
 // Serves the sound studio prototype, a Svelte page, from the repo's root (the fonts come from node_modules):
-// npx vite --config docs/plans/audio-studio/vite.config.mjs, then open /docs/plans/audio-studio/
+// pnpm exec vite --config docs/plans/audio-studio/vite.config.mjs, then open /docs/plans/audio-studio/
 import { fileURLToPath } from 'node:url';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 

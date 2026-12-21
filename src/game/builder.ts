@@ -75,7 +75,7 @@ export function registerBuilderCommands(
   deps: {
     base: WorldData;
     caller(): { x: number; z: number };
-    /** absent on a built page, where no dev server can write the file: `build save` then says it needs npm run dev */
+    /** absent on a built page, where no dev server can write the file: `build save` then says it needs pnpm run dev */
     save?: (edits: BuildingEdit[]) => Promise<void>;
     /** `build` with no words: opens or closes the build mode (build-mode.ts) */
     toggleMode(on?: boolean): string;
@@ -139,7 +139,7 @@ export function registerBuilderCommands(
         run: () => {
           const save = deps.save;
           if (!save)
-            throw new UsageError('Saving needs npm run dev: only the dev server can write src/world/edits.ts.');
+            throw new UsageError('Saving needs pnpm run dev: only the dev server can write src/world/edits.ts.');
           if (!lastEdit) throw new UsageError('Nothing to save yet: build move or build colour first.');
           const edit = lastEdit;
           // the edit is forgotten only once it's saved: a refused save can be tried again

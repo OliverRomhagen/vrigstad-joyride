@@ -7,7 +7,7 @@ tags: [kiosk, money, trisslott]
 tables: [kiosk, trisslott] # wiki/src/lib/game-tables.ts, read from the game's prices and prizes
 ---
 
-Kiosken stands on [Torget](torget.md). Walk up to the counter and press E to see what it has. You start the game with a little money in your pocket, and this is where most of it goes.
+Kiosken stands on [Torget](torget.md). Walk up to the counter and press E to see what it has. It's open from five in the morning until five in the afternoon; after that the shutter is down until dawn. You start the game with a little money in your pocket, and this is where most of it goes.
 
 A korv me brö or a smålandsrulle puts some health back after a crash. The treats are for [the cats](../wildlife/cats.md).
 

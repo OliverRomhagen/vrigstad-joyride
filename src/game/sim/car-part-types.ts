@@ -7,6 +7,9 @@ import type { CarType } from './vehicle-spec';
 export const PART_SLOTS = { RIMS: 'rims', SUSPENSION: 'suspension' } as const;
 export type PartSlot = (typeof PART_SLOTS)[keyof typeof PART_SLOTS];
 
+/** The civilian types whose models have the meshes and anchors parts need: what a shelf that fits "every car" fits. */
+export const PART_FITTING_TYPES: readonly CarType[] = ['volvo', 'saab', 'epa'];
+
 /** What a car wears: slot to option id. A slot that is missing wears the stock part. A new object whenever it changes, so the renderer can compare by reference. */
 export type CarParts = Partial<Record<PartSlot, string>>;
 export const noParts = (): CarParts => ({});

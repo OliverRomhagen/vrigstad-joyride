@@ -60,7 +60,7 @@ describe('Sky', () => {
     expect(d.SHADE).toBe(0);
   });
 
-  it("leaves the night's stars and moon out of the shader unless asked for (?lab=real-time)", () => {
+  it("leaves the night's stars and moon out of the shader unless asked for, as the game does (#1677)", () => {
     expect(make().defines.NIGHT).toBe(0);
     const sunDir = new THREE.Vector3(0, 1, 0);
     const night = new Sky({

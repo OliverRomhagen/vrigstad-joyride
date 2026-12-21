@@ -1,7 +1,7 @@
 // Smoke tests for the built pages. They assert on the DOM and on the window.__joyride test hook, never on pixels:
 // headless WebGL output varies between machines. The screenshots are attached for humans to look at.
-import { expect, test } from '@playwright/test';
-import { watchErrors } from './render-helpers.js';
+import { expect } from '@playwright/test';
+import { test, watchErrors } from './render-helpers.js';
 
 // True when the page itself gave #gl a WebGL context. A canvas keeps one context type for life, so asking for '2d'
 // returns null only if a WebGL context already exists. (Asking for 'webgl' here would create one and always pass.)
@@ -124,6 +124,19 @@ test.describe('game (index.html)', () => {
     await page.locator('#go').click();
     await frames(page, 5);
     await page.screenshot({ path: testInfo.outputPath('game-river-channel.png') });
+    expect(errors).toEqual([]);
+  });
+
+  // On Slättsjön's wooded shore, outside the village, where moose stream in around you (#33); none spawn near houses (unit tests)
+  test('moose wander in by the lake, outside the village', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto('/play/?at=-411,-761,0,0.3');
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    await expectWebGL(page);
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).moose.length, { timeout: 60_000 }).toBeGreaterThan(0);
+    const { x, z, moose } = await state(page);
+    for (const m of moose) expect(Math.hypot(m.x - x, m.z - z)).toBeLessThan(140); // MOOSE_FAR: around the player
     expect(errors).toEqual([]);
   });
 
@@ -447,17 +460,29 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('ragdolls, the cel-shaded style and Rapier are on for everyone, and their old lab flags are ignored', async ({
+  test('ragdolls, the cel-shaded style, Rapier and the weapons are on for everyone, and their old lab flags are ignored', async ({
     page,
   }, testInfo) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable: CI is about 3x slower
     const fetched = [];
     page.on('request', r => fetched.push(new URL(r.url()).pathname));
-    // One page load for the three retired flags: none shows up as an experiment, nor switches its feature off.
-    await page.goto('/play/?lab=ragdoll,toon,rapier');
+    // One page load for the four retired flags: none shows up as an experiment, nor switches its feature off.
+    await page.goto('/play/?lab=ragdoll,toon,rapier,pickadoll');
     await page.locator('#go').click();
-    expect(await state(page)).toMatchObject({ lab: [], ragdolls: 0, styled: true, pickadoll: null, heist: null }); // nobody knocked over yet, and no lab without its flag
+    // nobody knocked over yet, no lab without its flag, and the weapons there with none of them yours
+    expect(await state(page)).toMatchObject({
+      lab: [],
+      ragdolls: 0,
+      styled: true,
+      pickadoll: { weapon: 'hands', holstered: true, owned: [] },
+      heist: null,
+    });
+    await expect(page.locator('.lab-weapon')).toHaveCount(0); // nothing to take out, so no weapon buttons
+    await frames(page, 3); // the weapons wait a frame after Start
+    await page.keyboard.press('KeyH'); // with none owned, H has nothing to take out, and without ?dev nothing gives you one
+    await frames(page, 2);
+    expect((await state(page)).pickadoll).toMatchObject({ holstered: true, owned: [] });
     await frames(page, 10); // the toon shaders compile and the ink lines are built on its first frames; an error there is logged
     expect(await page.evaluate(() => document.getElementById('gl').getContext('webgl2').getError())).toBe(0);
     await page.screenshot({ path: testInfo.outputPath('game-toon.png') });
@@ -639,19 +664,49 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('?lab=pickadoll fires a shot that lands, switches weapon and ammo, and aims through a scope', async ({
+  // A test of its own: the switch loads the page a second time (AGENTS.md, Tests)
+  test('?menu=lab opens the Lab tab, and its switch loads the page again with the experiment on (#1678)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the menu, the address and the hook
+    const errors = watchErrors(page);
+    await page.goto('/play/?menu=lab&outlines=off');
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).menuTab).toBe('lab');
+    const hello = page.getByRole('switch', { name: 'Hello lab' });
+    await expect(hello).not.toBeChecked();
+    await hello.click(); // not check(): the page loads again at once, so the switch it clicked never reads as checked
+    // every other parameter stays, and ?at= starts you where you stood
+    await page.waitForURL(url => url.searchParams.get('lab') === 'hello');
+    const search = new URL(page.url()).searchParams;
+    expect(search.get('menu')).toBe('lab');
+    expect(search.get('outlines')).toBe('off');
+    expect(search.get('at')).toMatch(/^-?[\d.]+,-?[\d.]+,/);
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).lab).toEqual(['hello']);
+    await expect(page.getByRole('switch', { name: 'Hello lab' })).toBeChecked();
+    expect(errors).toEqual([]);
+  });
+
+  test('weapons given in the console fire a shot that lands, switch weapon and ammo, and aim through a scope', async ({
     page,
   }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
-    await page.goto('/play/?lab=pickadoll');
+    // you own no weapon at the start: the dev console's give hands out every one there is, then the pickadoll is taken out and put away
+    const weapons =
+      'artpuffra,kpisten,hagelbossa,minigun,guldartpuffra,knallen,luftgevar,algstudsare,granat,fotanglar,pickadoll'.split(
+        ',',
+      );
+    const give = weapons.map(w => 'give ' + w).join(';');
+    await page.goto(`/play/?dev&cmd=${encodeURIComponent(give + ';weapon pickadoll;holster')}`);
     await page.locator('#go').click();
-    // the lab loads behind its flag, and a failure to load only warns: without this, the plain game would pass
     await expect
       .poll(async () => (await state(page)).pickadoll)
       .toMatchObject({ weapon: 'hands', ammo: 'gegga', holstered: true });
+    expect((await state(page)).pickadoll.owned.toSorted()).toEqual(weapons.toSorted()); // in the inventory now; sorted, as owned lists them in Q's order, not the order given
     await frames(page, 3); // the lab waits a frame after Start, and a pull before it is ready is dropped
-    // you start on Hands, where the trigger does nothing; H takes out the weapon held last, the pickadoll
+    // on Hands the trigger does nothing; H takes out the weapon held last, the pickadoll
     await page.keyboard.press('KeyX');
     await frames(page, 2);
     expect((await state(page)).pickadoll).toMatchObject({ holstered: true, fired: 0 });
@@ -722,18 +777,18 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('?lab=pickadoll sends shots through Rapier, and they land', async ({ page }) => {
+  test('a weapon sends shots through Rapier, and they land', async ({ page }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    await page.goto('/play/?lab=pickadoll');
+    await page.goto(`/play/?dev&cmd=${encodeURIComponent('give pickadoll;weapon pickadoll;holster')}`); // given, taken out, then put away
     await page.locator('#go').click();
-    // both load behind their flags, and a failure only warns: wait until the shots ask Rapier
+    // Rapier loads after the page, and a failure only warns: wait until the shots ask it
     await expect
       .poll(async () => (await state(page)).pickadoll?.throughPhysics ?? false, { timeout: 60_000 })
       .toBe(true);
     expect((await state(page)).rapier).toMatchObject({ targets: 10, movers: 3, targetsDown: 0 }); // the range's, three moving, all standing (#545)
     await frames(page, 3);
-    await page.keyboard.press('KeyH'); // you start on Hands: H takes out the pickadoll
+    await page.keyboard.press('KeyH'); // on Hands: H takes out the pickadoll
     await expect.poll(async () => (await state(page)).pickadoll.holstered).toBe(false);
     await page.keyboard.down('KeyX');
     await expect.poll(async () => (await state(page)).pickadoll.fired).toBeGreaterThan(0);
@@ -742,19 +797,19 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('?lab=pickadoll starts a round at the range from a link, and lights its boards (#545)', async ({ page }) => {
+  test('a round at the range starts from a link, lends the pickadoll and lights its boards (#545)', async ({
+    page,
+  }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    await page.goto('/play/?lab=pickadoll&dev&cmd=go range;gallery');
-    // the lab's code loads behind its flag: the gallery command is there once its hook field is
-    await expect.poll(async () => (await state(page)).gallery, { timeout: 30_000 }).not.toBeNull();
+    await page.goto('/play/?dev&cmd=go range;gallery');
     await page.locator('#go').click();
     // the round waits for Rapier to build the range, counts three, and lights the first board a moment after Eld!
     await expect
       .poll(async () => (await state(page)).gallery, { timeout: 90_000 })
       .toMatchObject({ running: true, shooting: true, lit: expect.any(Number) });
     await expect.poll(async () => (await state(page)).gallery.lit, { timeout: 60_000 }).toBeGreaterThan(0);
-    expect((await state(page)).pickadoll).toMatchObject({ weapon: 'pickadoll', ammo: 'gegga' }); // lent for the round
+    expect((await state(page)).pickadoll).toMatchObject({ weapon: 'pickadoll', ammo: 'gegga', owned: [] }); // lent for the round, though you own none
     await expect(page.locator('#gallery')).toBeVisible();
     expect(errors).toEqual([]);
   });
@@ -812,6 +867,9 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('KeyR'); // back to the spawn point at Torget
 
     await getInParkedCar(page);
+    // you are in at once, and the climb through the driver's door is drawn after: the door opens, and shuts again (#548)
+    await expect.poll(async () => (await state(page)).carEntry, { intervals: [20] }).toMatchObject({ mode: 'enter' });
+    await expect.poll(async () => (await state(page)).carEntry).toBeNull();
     await expect(page.locator('#speed')).toBeVisible();
     await expect(page.locator('#carname')).toHaveText('Volvo 240');
     await expect(page.locator('#dmg')).toHaveAttribute('aria-valuenow', '0'); // the car's damage bar, empty
@@ -865,6 +923,26 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#dmg')).not.toHaveAttribute('aria-valuenow', '0');
     await page.screenshot({ path: testInfo.outputPath('game-crash.png') });
     expect(errors).toEqual([]);
+  });
+
+  test("E at a traffic car's driver's door throws the driver out as a ragdoll, and the car is yours for a star (#1763)", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    // go traffic stops the traffic car nearest you and stands you at its driver's door, where it waits for you: a car
+    // driving by can't be met at its door from a test, on a runner whose frame rate nobody knows
+    await page.goto('/play/?dev&cmd=go traffic');
+    await expectWebGL(page);
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).near, { timeout: 60000 }).toBe('ai');
+    await keysNow(page, [
+      ['keydown', 'KeyE'],
+      ['keyup', 'KeyE'],
+    ]);
+    // the driver is down before you have climbed in, and gets up again a while after: wait for each on its own
+    await expect.poll(async () => (await state(page)).ragdolls).toBeGreaterThanOrEqual(1);
+    await expect.poll(async () => (await state(page)).inCar, { timeout: 20000 }).toBe(true);
+    expect((await state(page)).stars).toBeGreaterThanOrEqual(1);
   });
 
   test('Space and steering at speed drifts the car, and letting go after a long slide boosts', async ({
@@ -1206,16 +1284,16 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('with ?lab=kiosk-keeper, the kiosk is shut at the front after dark, and a knock on its back opens her hatch', async ({
+  test('the kiosk is shut at the front after dark, and a knock on its back opens her hatch, with its old lab flag ignored', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
     // at the knock spot behind the kiosk (BACK_KNOCK_AT in src/game/kiosk-back-hatch.ts), facing its back wall
+    // ?lab=kiosk-keeper is the flag it had in the lab: it shows up as no experiment, and the keeper is there with or without it
     await page.goto('/play/?lab=kiosk-keeper&time=18.5&cycle=off&at=-13,23.7,3.14,0.1');
     await page.locator('#go').click();
-    // drawn once her meshes have loaded: a failed import() only warns, and the shutter steps without them
-    await expect.poll(async () => (await state(page)).kioskKeeper?.drawn).toBe(true);
+    expect((await state(page)).lab).toEqual([]);
     expect((await state(page)).kioskKeeper.shutterDown).toBe(1);
     expect((await state(page)).kioskKeeper.look).toBeNull();
     // E knocks only once the prompt offers it: pressed before, it would do nothing and the poll below would time out
@@ -1227,21 +1305,19 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('the day ends at 19:00 and blends into the night skip', async ({ page }) => {
+  test('the clock keeps running through the night and past midnight, with no skip (#1677)', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
-    await page.goto('/play/?time=18.99');
+    // a minute before midnight, at 200× the real pace: under half a second of game time to midnight. Software WebGL
+    // draws this night so slowly in CI that the game gets about 1.5 s of game time in 30 s, so six minutes (1.8 s) timed out
+    await page.goto(`/play/?dev&time=23.98&cmd=${encodeURIComponent('time speed 200')}`);
     await expectWebGL(page);
-    await frames(page, 5);
-    expect(await state(page)).toMatchObject({ hour: 18.99, night: 0 }); // the clock waits on the title screen
+    expect(await state(page)).toMatchObject({ hour: 23.98, night: 0 }); // the clock waits on the title screen
     await page.locator('#go').click();
-    // 0.01 h of day is well under a second of game time, and the skip lasts NIGHT_S = 10 s: a fast runner can be through
-    // it by the next poll, so either the skip has started or the clock has wrapped to the next morning
-    const begun = s => s.night > 0 || s.hour < 6;
-    await expect.poll(async () => begun(await state(page))).toBe(true);
-    const s = await state(page);
-    // the hook gives the hour through the skip too (hourOf): from 19:00 past midnight to 05:00, as far on as the skip is
-    if (s.night > 0) expect(s.hour).toBeCloseTo((19 + Math.min(1, s.night) * 10) % 24, 3);
-    else expect(s.hour).toBeGreaterThanOrEqual(5);
+    // past midnight into the next day, not skipped to dawn, and still night: the sun is far under the horizon
+    await expect.poll(async () => (await state(page)).hour, { timeout: 60_000 }).toBeLessThan(1);
+    expect(await state(page)).toMatchObject({ night: 0 });
+    expect((await state(page)).lights.dark).toBeGreaterThan(0.5);
     expect(errors).toEqual([]);
   });
 
@@ -1745,7 +1821,7 @@ test.describe('game with the pointer locked (faked)', () => {
     await page.goto('/play/?mode=build'); // no ?dev: a mode is for every player (#1516)
     await page.locator('#go').click();
     await expect(page.locator('#build-panel')).toBeVisible();
-    await expect(page.locator('#bp-save')).toBeHidden(); // saving is for npm run dev only
+    await expect(page.locator('#bp-save')).toBeHidden(); // saving is for pnpm run dev only
     await page.screenshot({ path: testInfo.outputPath('game-mode-build.png') });
     expect(errors).toEqual([]);
   });

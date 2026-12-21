@@ -1,6 +1,6 @@
 // The E prompt (what pressing E would do here), the safehouse plate with its lying-low timer, and the speed plate.
 // DOM over the canvas. Moved from src/game/main.ts (#177); main.ts passes in what the prompt asks about.
-import type { Car } from './cars';
+import { type Car, CarMode } from './cars';
 import { KioskSide } from './cast/kiosk-keeper';
 import { type Cat, treatsOf } from './cats';
 import { CHARACTERS, NamedCharacter } from './characters';
@@ -61,14 +61,14 @@ export interface ActionPromptDeps {
   readonly inDriverSeat: boolean; // the camera is in the driver's seat (cockpit.ts)
   readonly hasDriverSeat: boolean; // what you drive has a seat to look from: not the motocross bike (cockpit.ts)
   nearPlace(): Place | null;
-  readonly kioskSide: KioskSide; // the kiosk's day side, shut, or the keeper's night side (?lab=kiosk-keeper)
-  readonly kioskBack: Pick<KioskBackHatch, 'canKnock' | 'canTalk' | 'answering'> | null; // its secret back hatch, with the flag
+  readonly kioskSide: KioskSide; // the kiosk's day side, shut, or the keeper's night side
+  readonly kioskBack: Pick<KioskBackHatch, 'canKnock' | 'canTalk' | 'answering'> | null; // its secret back hatch; null where a test leaves it out
   skrotenBuys(): boolean; // the car you drive stands on Skroten's ring, and Skroten would buy it
   skrotenLiftRepairKr(): number | null; // the car you drive stands on the workshop's lift: what Plåt-Pelle asks to mend it (0 for a whole car); null when he wouldn't work on it
   skrotenDeals(): boolean; // Plåt-Pelle does business with you now
   nearOwner(): boolean; // you stand on foot next to Plåt-Pelle
   nearDog(): boolean; // you stand on foot next to Bulten, and can pet him
-  nearRange(): boolean; // you stand on foot at the shooting range's firing line, where E starts a round (?lab=pickadoll)
+  nearRange(): boolean; // you stand on foot at the shooting range's firing line, where E starts a round (#545)
   nearCat(): Cat | null;
   nearestCar(): Car | null;
   catFirst(kt: Cat | null, pl: Place | null): boolean;
@@ -203,7 +203,7 @@ export class ActionPrompt {
       pr.hidden = this.g.menuOpen || !skrotenDeals(); // like the sell prompt, none when Plåt-Pelle would refuse: with stars, or closed
       this.show(pr, '<kbd>E</kbd>Buy the ' + carName(c) + ' · ' + fmtKr(c.saleKr));
     } else if (c) {
-      pr.hidden = false;
+      pr.hidden = c.mode === CarMode.AI && tooFastToGetOut(c); // like E, which refuses a car someone drives this fast
       this.show(
         pr,
         '<kbd>E</kbd>' + (c.owned ? 'Get in the ' : 'Steal the ') + carName(c) + (wrecked(c) ? ' (wrecked)' : ''),
