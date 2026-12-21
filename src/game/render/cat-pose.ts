@@ -163,7 +163,8 @@ const TAIL_PUFF = 1.3, // a scared cat's tail is this many times as thick (and l
   UNPUFF_EASE = 1.5; // and goes down this slowly
 
 /** What a cat's tail says, from what it is doing. */
-export function catMood(k: Pick<Cat, 'state' | 'speed' | 'owned' | 'ride' | 'dog'>): CatMood {
+export function catMood(k: Pick<Cat, 'state' | 'speed' | 'owned' | 'ride' | 'dog' | 'pounce'>): CatMood {
+  if (k.pounce) return CatMood.STALKING; // crouched to pounce when you play with it
   switch (k.state) {
     case CatState.FLEE:
     case CatState.COWER:
@@ -173,6 +174,8 @@ export function catMood(k: Pick<Cat, 'state' | 'speed' | 'owned' | 'ride' | 'dog
       return k.dog.chasing || k.speed ? CatMood.FRIENDLY : CatMood.STALKING;
     case CatState.EPA:
       return CatMood.FRIENDLY;
+    case CatState.PLAY:
+      return CatMood.STALKING; // after the feather on your wand
     default:
       return k.owned || k.ride ? CatMood.FRIENDLY : CatMood.NEUTRAL;
   }
@@ -182,6 +185,8 @@ export function catMood(k: Pick<Cat, 'state' | 'speed' | 'owned' | 'ride' | 'dog
 export interface CatPoseInput {
   player: { readonly x: number; readonly z: number };
   hopP: number | null;
+  /** the feather on your cat wand, while you play with this cat (cat-wand.ts) */
+  toy: { readonly x: number; readonly z: number } | null;
 }
 
 const LEGS = [CatBone.LEG_FRONT_LEFT, CatBone.LEG_FRONT_RIGHT, CatBone.LEG_HIND_LEFT, CatBone.LEG_HIND_RIGHT],
@@ -235,12 +240,14 @@ export class CatPose {
     this.stride = (this.stride + (dt * TAU * sp) / strideM) % TAU;
 
     // what it's doing, when it's not moving: the pose its legs and body settle into
-    const sitting = riding || (k.state === CatState.SIT && !k.speed);
+    const sitting = riding || (k.state === CatState.SIT && !k.speed && !k.pounce);
     this.sitS = sitting && !riding && hop === null ? this.sitS + dt : 0;
     const loafing = this.sitS > LOAF_AFTER_S,
       cowering = (k.state === CatState.COWER || k.state === CatState.UNDER) && !k.speed,
       stalking = mood === CatMood.STALKING,
-      wiggling = stalking && k.dog.pounceS > 0 && k.dog.pounceS < WIGGLE_LEAD_S;
+      // until it pounces: at Bulten in tag, or where it jumps when you play with it
+      pounceIn = k.pounce ? k.pounce.s : k.dog.pounceS > 0 ? k.dog.pounceS : Infinity,
+      wiggling = stalking && pounceIn < WIGGLE_LEAD_S;
     let pitch = 0,
       chest = 0,
       drop = 0,
@@ -334,10 +341,14 @@ export class CatPose {
   // `chestPitch` is how far the chest is tipped up, which the head is held level against
   private poseHead(k: Cat, input: CatPoseInput, sp: number, turn: number, chestPitch: number, dt: number) {
     const { player } = input,
+      // its eyes on Bulten when he scares it or they play, on the feather when you play with the wand, and on where it
+      // will land when it crouches to pounce
+      { toy } = input,
       watchesDog = k.state === CatState.COWER || k.state === CatState.UNDER || k.state === CatState.ROMP,
+      watches = watchesDog || toy !== null || k.pounce !== null,
       calm = k.state === CatState.SIT || k.state === CatState.WALK || k.state === CatState.FOLLOW,
-      tx = watchesDog ? k.dog.x : player.x,
-      tz = watchesDog ? k.dog.z : player.z,
+      tx = k.pounce ? k.pounce.x : toy ? toy.x : watchesDog ? k.dog.x : player.x,
+      tz = k.pounce ? k.pounce.z : toy ? toy.z : watchesDog ? k.dog.z : player.z,
       d = Math.hypot(tx - k.x, tz - k.z);
     // headings turn the other way to the head's +y: h looks along (sin h, −cos h), and a larger h is to its right
     let yaw = -clamp(turn * HEAD_LEAD, -HEAD_LEAD_MAX, HEAD_LEAD_MAX),
@@ -346,10 +357,10 @@ export class CatPose {
     if (
       input.hopP === null &&
       Math.abs(toward) < HEAD_BEHIND &&
-      (watchesDog || (calm && sp < HEAD_LOOK_MAX_MS && d < HEAD_LOOK_M))
+      (watches || (calm && sp < HEAD_LOOK_MAX_MS && d < HEAD_LOOK_M))
     ) {
       yaw = -clamp(toward, -HEAD_YAW_MAX, HEAD_YAW_MAX);
-      if (!watchesDog) tilt = HEAD_TILT_UP * (1 - d / HEAD_LOOK_M);
+      if (!watches) tilt = HEAD_TILT_UP * (1 - d / HEAD_LOOK_M);
     }
     this.headYaw = ease(this.headYaw, yaw, HEAD_EASE, dt);
     this.headTilt = ease(this.headTilt, tilt, HEAD_EASE, dt);

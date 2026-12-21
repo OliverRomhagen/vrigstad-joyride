@@ -942,6 +942,11 @@ export class Pickadoll {
   }
 
   /** What the test hook shows. */
+  /** whether your hands are free of a weapon: read each step, unlike `state`, which is built anew each call */
+  get isHolstered() {
+    return this.holstered;
+  }
+
   get state() {
     return {
       fired: this.fired,

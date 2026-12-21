@@ -207,7 +207,8 @@ describe('drawing the cats between steps', () => {
     c.adopt(cat);
     meshes.update(1 / 30); // drawn once: its first frame is where it is
     const x0 = cat.x;
-    c.play(cat);
+    cat.pounce = { x: cat.x + 0.8, z: cat.z, s: 0 }; // as at the end of a crouch at play
+    c.update(player, 1 / 30); // it jumps
     c.update(player, 1 / 30); // one step into the hop
     expect(cat.hop?.p).toBeGreaterThan(0);
     meshes.update(1 / 30, {
