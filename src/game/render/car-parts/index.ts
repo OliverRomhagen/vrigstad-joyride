@@ -23,14 +23,19 @@ export interface PartDrawer {
   apply(target: PartTarget, id: string | null): void;
 }
 
-// The suspension changes no mesh: the body's ride height and its hop are BodyMotion's (render/body-motion.ts), set from the car's parts by CarMeshes
-const NO_MESH_DRAWER: PartDrawer = { apply() {} };
+/** For the parts that change no mesh: Pelle's performance parts (the drivetrain is under the car, no model has a part to show), and the
+ * suspension, whose ride height and hop are BodyMotion's (render/body-motion.ts), set from the car's parts by CarMeshes. */
+const UNDRAWN: PartDrawer = { apply() {} };
 
 export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = {
   [PART_SLOTS.RIMS]: RIMS_DRAWER,
   [PART_SLOTS.TINT]: TINT_DRAWER,
   [PART_SLOTS.LAMPS]: LAMPS_DRAWER,
-  [PART_SLOTS.SUSPENSION]: NO_MESH_DRAWER,
+  [PART_SLOTS.TURBO]: UNDRAWN,
+  [PART_SLOTS.GEARBOX]: UNDRAWN,
+  [PART_SLOTS.BRAKES]: UNDRAWN,
+  [PART_SLOTS.TYRES]: UNDRAWN,
+  [PART_SLOTS.SUSPENSION]: UNDRAWN,
   [PART_SLOTS.BIKE_PLASTICS]: BIKE_PLASTICS_DRAWER,
   [PART_SLOTS.BIKE_GRAPHICS]: BIKE_GRAPHICS_DRAWER,
   [PART_SLOTS.BIKE_NUMBER]: BIKE_NUMBER_DRAWER,

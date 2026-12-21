@@ -536,12 +536,16 @@ function drawFlames(ctx: CanvasRenderingContext2D, len: number, wide: number, to
   ctx.fill('nonzero');
 }
 
-// two stripes and the gap between, across STRIPES_M; light on a dark car, dark on a light one
+/** The stripes' colour on a car in `paint` (#rrggbb): light on a dark car, dark on a light one, so they always show. */
+export function stripeColour(paint: string) {
+  const n = Number.parseInt(paint.slice(1), 16),
+    light = (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+  return light > LIGHT_PAINT ? '#1b1b1b' : '#f4f1e6';
+}
+// two stripes and the gap between, across STRIPES_M
 const stripeTextures = new Map<string, THREE.Texture>();
 function stripes(paint: string) {
-  const n = Number.parseInt(paint.slice(1), 16),
-    light = (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255,
-    colour = light > LIGHT_PAINT ? '#1b1b1b' : '#f4f1e6';
+  const colour = stripeColour(paint);
   let t = stripeTextures.get(colour);
   if (!t) {
     t = canvasTexture(120, 8, ctx => {

@@ -16,6 +16,13 @@ export const INK_NO_FEET_FLAG = 'toonInkNoFeet';
  * piece is, and left to the camera's culling. A chunk with one house in it would otherwise count as a small thing.
  */
 export const INK_ANY_DISTANCE_FLAG = 'toonInkAnyDistance';
+/**
+ * Set on the userData of a mesh that gets ink (the mesh itself, as INK_NO_FEET_FLAG is) to a name its shape shares with
+ * other meshes whose geometry is swapped for another of the same shape (a car's body, which carries its paint): their
+ * lines are built once under the name and kept, so disposing one of those geometries never frees lines still drawn.
+ * The name stands for the whole shape, INK_NO_FEET_FLAG included: meshes with feet and without need names of their own.
+ */
+export const INK_SHARE_KEY = 'toonInkShare';
 
 // For the ink drawn in one pass over the screen (ink-pass.ts): here, so the toon style writes them
 // without importing the pass, which needs three's WebGPU build
