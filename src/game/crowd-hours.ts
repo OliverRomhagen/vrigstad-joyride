@@ -59,3 +59,24 @@ export function crowdAt(hours: CrowdHours, hour: number): number {
     since = hour >= h0 ? hour - h0 : hour + 24 - h0;
   return m0 + ((m1 - m0) * since) / span;
 }
+
+/** A place with hours of its own, such as Torget: they apply in full within r metres of (x, z). */
+export interface CrowdZone {
+  x: number;
+  z: number;
+  r: number;
+  hours: CrowdHours;
+}
+
+/** beyond a zone's r, its hours give way to the village's over this many metres */
+export const ZONE_FADE_M = 150;
+
+/** The multiplier on the crowd at (x, z) at `hour`: the village's hours, giving way to a zone's near it. */
+export function crowdMultiplierAt(zones: readonly CrowdZone[], x: number, z: number, hour: number): number {
+  let m = crowdAt(VILLAGE_CROWD, hour);
+  for (const o of zones) {
+    const w = Math.min(1, Math.max(0, 1 - (Math.hypot(o.x - x, o.z - z) - o.r) / ZONE_FADE_M));
+    if (w > 0) m += (crowdAt(o.hours, hour) - m) * w;
+  }
+  return m;
+}

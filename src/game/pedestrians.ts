@@ -6,14 +6,13 @@ import { wrap } from '#world/math';
 import { makeRnd } from '#world/random';
 import { nodeKey, ROAD_CELL_M as RC, type RoadLine, type RoadNetwork } from '#world/roads';
 import type { Look } from './appearance-colours';
-import { crowdAt, TORGET_CROWD, VILLAGE_CROWD } from './crowd-hours';
+import { type CrowdZone, crowdMultiplierAt, TORGET_CROWD } from './crowd-hours';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 
 // Each 50 m cell gets a density (0..1): how built-up the cell and its neighbours are, plus a boost near named places.
 // NPC_ZONES hand-tunes spots on top of that (m multiplies the density within r metres), with hours of their own (#1779).
 const _onCar = { x: 0, z: 0 }; // nearestOnSpine writes here: no allocation per walker per car
-const NPC_ZONES = [{ x: -8.9, z: 30.1, r: 80, m: 1.8, hours: TORGET_CROWD }]; // Torget
-const ZONE_FADE_M = 150; // beyond a zone's r, its hours give way to the village's over this many metres
+const NPC_ZONES: readonly (CrowdZone & { m: number })[] = [{ x: -8.9, z: 30.1, r: 80, m: 1.8, hours: TORGET_CROWD }]; // Torget
 const THIN_MIN_M = 150; // when the area or the hour wants fewer people, one at a time leaves from at least this far away, where few would notice
 /** the most pedestrians around the player at once, in the busiest places */
 export const NPC_MAX = 42;
@@ -424,17 +423,6 @@ export class Crowd {
     return seen;
   }
 
-  /** How busy it is around T at this hour: the village's hours, giving way to a zone's near it. */
-  private hourShare(T: Point) {
-    const { hour } = this.g;
-    let m = crowdAt(VILLAGE_CROWD, hour);
-    for (const o of NPC_ZONES) {
-      const w = Math.min(1, Math.max(0, 1 - (Math.hypot(o.x - T.x, o.z - T.z) - o.r) / ZONE_FADE_M));
-      if (w > 0) m += (crowdAt(o.hours, hour) - m) * w;
-    }
-    return m;
-  }
-
   /** One person walks out of the crowd when the hour wants fewer: someone calm, well away from the player. */
   private thinOut(T: Point) {
     const { npcs } = this;
@@ -461,7 +449,9 @@ export class Crowd {
         if (Math.hypot(npcs[i].x - T.x, npcs[i].z - T.z) > NPC_FAR) npcs.splice(i, 1);
       let s = 0;
       for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) s += this.densAt(T.x + i * RC, T.z + j * RC);
-      const want = Math.round(this.max * Math.min(1, (s / 81) * 2.2 * this.hourShare(T)));
+      const want = Math.round(
+        this.max * Math.min(1, (s / 81) * 2.2 * crowdMultiplierAt(NPC_ZONES, T.x, T.z, this.g.hour)),
+      );
       for (let i = 0; i < (jump ? 60 : 3) && npcs.length < want; i++) this.spawn(T, jump ? 0 : 90);
       if (npcs.length > want) this.thinOut(T);
     }

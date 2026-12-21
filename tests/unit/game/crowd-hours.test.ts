@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crowdAt, TORGET_CROWD, VILLAGE_CROWD } from '#game/crowd-hours';
+import { crowdAt, crowdMultiplierAt, TORGET_CROWD, VILLAGE_CROWD, ZONE_FADE_M } from '#game/crowd-hours';
 
 describe('crowd hours', () => {
   const hours = [
@@ -34,5 +34,25 @@ describe('crowd hours', () => {
     expect(crowdAt(TORGET_CROWD, 12)).toBeGreaterThan(crowdAt(TORGET_CROWD, 13.5));
     expect(crowdAt(TORGET_CROWD, 6)).toBeLessThan(crowdAt(TORGET_CROWD, 12) / 3);
     expect(crowdAt(VILLAGE_CROWD, 6)).toBeLessThan(crowdAt(VILLAGE_CROWD, 12) / 2);
+  });
+});
+
+describe('the crowd at a place and an hour', () => {
+  // a zone twice as busy as the village at every hour, so each value can be worked out
+  const zone = { x: 100, z: -50, r: 80, hours: [[12, 2]] as const };
+  const village = (h: number) => crowdAt(VILLAGE_CROWD, h);
+
+  it("follows the village's hours away from any zone", () => {
+    expect(crowdMultiplierAt([], 0, 0, 10)).toBeCloseTo(village(10));
+    expect(crowdMultiplierAt([], 0, 0, 1)).toBeLessThan(crowdMultiplierAt([], 0, 0, 12) / 5);
+  });
+
+  it("gives a zone's hours in full within its radius, and fades them into the village's beyond it", () => {
+    const at = (d: number) => crowdMultiplierAt([zone], zone.x + d, zone.z, 10);
+    expect(at(0)).toBeCloseTo(2);
+    expect(at(zone.r)).toBeCloseTo(2);
+    expect(at(zone.r + ZONE_FADE_M / 2)).toBeCloseTo((2 + village(10)) / 2);
+    expect(at(zone.r + ZONE_FADE_M)).toBeCloseTo(village(10));
+    expect(at(zone.r + ZONE_FADE_M + 300)).toBeCloseTo(village(10));
   });
 });
