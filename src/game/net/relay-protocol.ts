@@ -63,13 +63,16 @@ export type News =
 /** Why the relay closed a player's connection: WebSocket close codes, the 4000s being free for our own. */
 export const RelayClose = { TOO_BIG: 1009, TOO_FAST: 1008, NOT_TEXT: 1003, FULL: 4001 } as const;
 
+/** The word between a room's build and its id in its path. */
+const ROOM_SEGMENT = 'room';
+
 /** The path of a room on the relay. */
-export const roomPath = (build: string, room: string) => `/${RELAY_VERSION}/${build}/room/${room}`;
+export const roomPath = (build: string, room: string) => `/${RELAY_VERSION}/${build}/${ROOM_SEGMENT}/${room}`;
 
 /** The build and room a path names, or null for anything else. */
 export function readRoomPath(path: string): { build: string; room: string } | null {
   const parts = path.split('/');
-  if (parts.length !== 5 || parts[0] !== '' || parts[1] !== RELAY_VERSION || parts[3] !== 'room') return null;
+  if (parts.length !== 5 || parts[0] !== '' || parts[1] !== RELAY_VERSION || parts[3] !== ROOM_SEGMENT) return null;
   const [, , build, , room] = parts;
   return BUILD_ID.test(build) && ROOM_ID.test(room) ? { build, room } : null;
 }

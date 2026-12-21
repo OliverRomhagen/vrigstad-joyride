@@ -106,6 +106,10 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
       help: 'multiplayer lab: which tabs play together, a name; on the relay, the room from the link',
     },
     {
+      key: NetParam.BUILD,
+      help: 'multiplayer lab: on the relay, the build the link’s room is on; a page of another build won’t join it',
+    },
+    {
       key: NetParam.RELAY,
       help: 'multiplayer lab: a relay on this computer or the home network, as ws://localhost:8788',
     },

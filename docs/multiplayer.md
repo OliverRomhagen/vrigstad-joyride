@@ -475,8 +475,12 @@ The browsers then talk straight to each other. There is no server of ours, and n
 ### Everyone with one link: the `relay` connector
 
 Add `&net=relay`: `?lab=multiplayer&net=relay`. The page makes a new room and puts it in the address
-(`&room=k3m9…`); the panel's **Invite** shows the room's link, with **Share** and **Copy link**. Everyone who opens
-the link is in the room, on any network a web page works on, with no codes to swap.
+(`&room=k3m9…`, with `&build=` the commit the page was built from); the panel's **Invite** shows the room's link, with
+**Share** and **Copy link**. Everyone who opens the link is in the room, on any network a web page works on, with no
+codes to swap. The relay keeps each build's rooms apart, as two builds' messages can mean different things, so a
+link opened after the site has been deployed again names a build the page isn't: the page says the link is from
+another version and doesn't join, rather than put the player alone in an empty room. Whoever sent it reloads and
+sends a new link.
 
 The relay is a Cloudflare Worker with one Durable Object per room (`server/relay/`). Cloudflare makes a room the
 first time anyone names it, so there is no step to create one, and it is gone when the last player leaves. The relay
