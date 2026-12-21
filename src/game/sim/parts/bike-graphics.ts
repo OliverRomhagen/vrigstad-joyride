@@ -6,7 +6,7 @@ export const BIKE_GRAPHICS: PartShelf = {
   slot: PART_SLOTS.BIKE_GRAPHICS,
   label: 'Grafikkit',
   tab: PART_TABS.PAINT,
-  view: SHOWROOM_VIEWS.SIDE,
+  view: SHOWROOM_VIEWS.THREE_QUARTER,
   pelle: '”Grafikkit! Klistermärken i hela skiten. Håll dig borta från regnet tills limmet torkat.”',
   stock: { name: 'Original', help: 'No graphics' },
   options: [

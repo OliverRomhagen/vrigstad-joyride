@@ -8,7 +8,7 @@ export const BIKE_PLASTICS: PartShelf = {
   slot: PART_SLOTS.BIKE_PLASTICS,
   label: 'Plast',
   tab: PART_TABS.PAINT,
-  view: SHOWROOM_VIEWS.SIDE,
+  view: SHOWROOM_VIEWS.THREE_QUARTER,
   pelle: '”Plast? Det spricker ju ändå första gången du ligger ner. Välj en färg så sätter ja dit nytt.”',
   stock: { name: 'Original', help: 'The bike’s own white and blue' },
   options: [
