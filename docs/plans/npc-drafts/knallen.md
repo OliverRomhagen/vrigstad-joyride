@@ -128,14 +128,20 @@ it's Dragen who wakes, with pine needles in his hair and no idea why.
   freezes, hunched and swaying as he goes and dead still between. When he sees you, within 40 m and in any
   direction, he stops dead and stares; after a few seconds he sidles round you at the same distance, still staring,
   then stops and stares again. Walk away and he follows, 20 to 25 m behind, in fits and starts. Walk at him and he
-  backs away, still facing you. He never leaves the woods: from a field you see him stop at the treeline and stand
-  there. He never attacks, for now.
+  startles, freezes a moment facing you, and bolts. He never leaves the woods: from a field you see him stop at the
+  treeline and stand there. He never attacks, for now.
+- **The chase** is what he's for, for now: a night chase you can only just win. Fresh, he runs a little faster than
+  you (8.8 m/s to your 8); he tires as he runs, down to 6.8, so a player who keeps after him on foot catches him after
+  some fifteen seconds, and sooner by driving him into the treeline. Walk after him, or give up, and he gets away,
+  and turns to stare again from 30 m. Caught, he's gone for the rest of the night. From a car he runs from you, but
+  can't be caught. A second chase soon after the first starts him tired.
 - **Knallen's lantern** is the safe place. At night Knallen sits by the fire with the kerosene lamp off his pack lit
   at his feet, and its warm light lies on the ground round the camp, 9 m across each way. Draugr slinks out of it at dusk and never comes back
   into it before dawn: standing by Knallen, you see him only at the edge of the light, watching. The light is drawn,
   not a light in the scene, as the street lamps' pools are.
-- **Still open:** whether he does more than stalk (a scare, a theft from the car, something only at full moon), and
-  whether players can find out that he's Dragen, or only guess.
+- **Still open:** what catching him gives you (a line, a reward: for the `writer` and the `game-designer`), whether
+  he does more than stalk and run (a scare, a theft from the car, something only at full moon), and whether players
+  can find out that he's Dragen, or only guess.
 
 ## Their kits: the wizard and the bard
 
@@ -189,14 +195,18 @@ The part from Beetle that's worth taking: he's never in the same place at the sa
 either.
 
 - **A round each day.** The game keeps Swedish time now (#1677), so his day is a real one: he breaks camp half an
-  hour after sunrise (never before 07:00), walks to up to three stops and is back at the camp as the sun sets, the
-  stops sharing what the walks leave of the day. Midwinter gives him about six hours, midsummer nearly fifteen. A
+  hour after sunrise (never before 07:00) and is back at the camp as the sun sets. Between, he walks stop after
+  stop, each a short one of 6 to 12 minutes, the next at least 400 m off and not one of the last two, until one more
+  wouldn't leave time to walk home: on the move about three-quarters of the day, since a player who found him
+  standing for an hour would see one piece of his round all session. Midwinter gives him six to nine stops, midsummer
+  about twenty. A
   luffare keeps to the woods and the edge of the village, never its square: his stops are where the houses meet the
   trees (the top of Granbacksvägen, Slättsjövägen by the west woods, the camping at Slättsjön, Marknadsplatsen,
   Tallåsen, Eva Nydahls väg, the end of Industrigatan and the gate at Skroten, where he trades with Plåt-Pelle). He
   walks between them along the paths (the minimap's walking routes, #1232), choosing the woods' paths over the
-  streets and going round the middle of the village, not through it; on a street he walks the verge beside the
-  carriageway. 1.1 m/s, and you can meet him on the way. The lab's numbers
+  streets and going round the middle of the village, not through it; he steps onto the path at the point nearest
+  where he stands, and on a street he walks the pavement's middle, as the crowd does, or the shoulder where there is
+  none. 1.1 m/s, slowed to no less than 0.9 to fill a long day, and you can meet him on the way. The lab's numbers
   (`src/game/knallen-round.ts`) are first guesses, for the `systems-designer` agent.
 - **Picked by the day, not by chance.** The stops come from the date through a seeded stream of their own
   (`makeRnd`), so the round is the same for every player on the same day, and where he is follows from the hour. That matters for multiplayer: a room is one
@@ -205,7 +215,9 @@ either.
   roughly right. The kiosk keeper knows where he was last seen.
 - **He comes to you.** Within about 30 m, on foot, he sees you, rings his bell and half-runs over, as Beetle does.
   In a car he only waves: stop and get out.
-- **At night** he keeps their camp, just inside the woods north-west of the village, where a luffare would: his back
+- **At night** he keeps their camp, deep in the woods west of Granbacken, a few steps off a path, where a luffare would
+  and allemansrätten lets him: 180 m from the nearest house and 75 m from the nearest street, out of sight of every
+  home. His back
   to the trees, the village before him through them, a fire in a ring of stones and two seats, his crate and Dragen's
   chopping block. They sit there in the morning before they set off. After dark he sits alone, the lantern lit at his
   feet; Dragen's block stands empty, since Dragen is out as Draugr. The camp stays all day while they're out.
