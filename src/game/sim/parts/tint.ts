@@ -11,7 +11,7 @@ export const TINT: PartShelf = {
   slot: PART_SLOTS.TINT,
   label: 'Rutor',
   tab: PART_TABS.PAINT,
-  view: SHOWROOM_VIEWS.SIDE,
+  view: SHOWROOM_VIEWS.THREE_QUARTER,
   pelle: '”Tonat? Lätt, mörkt eller så mörkt att ingen ser vem som kör. Folk blir nyfikna.”',
   stock: { name: 'Original', help: 'The glass it came with' },
   options: [
