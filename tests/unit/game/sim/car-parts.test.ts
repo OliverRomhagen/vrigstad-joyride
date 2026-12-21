@@ -10,8 +10,9 @@ import {
   roofRiseOf,
   shelfFor,
 } from '#game/sim/car-parts';
+import { NEON_IDS } from '#game/sim/parts/neon';
 import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
-import { accelOf, damageShare, gripShare, noMods, topSpeedOf } from '#game/sim/upgrades';
+import { accelOf, damageShare, flipNeon, gripShare, noMods, topSpeedOf } from '#game/sim/upgrades';
 import { specFor, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 
 const TYPES = Object.keys(VEHICLE_SPECS) as (keyof typeof VEHICLE_SPECS)[];
@@ -32,7 +33,7 @@ describe('the car parts catalogue', () => {
       const ids = s.options.map(o => o.id);
       expect(new Set(ids).size).toBe(ids.length);
       for (const o of s.options) {
-        expect(o.id).toMatch(/^[a-z]+(-[a-z]+)*$/);
+        expect(o.id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
         expect(o.kr).toBeGreaterThan(0);
         expect(o.raggar).toBeGreaterThanOrEqual(0);
         expect(o.raggar).toBeLessThanOrEqual(3);
@@ -75,6 +76,29 @@ describe('the car parts catalogue', () => {
     expect(roofRiseOf(undefined)).toBe(0);
     expect(effectOf({ roof: 'roof-box', spoiler: 'big-wing' }, PART_EFFECTS.TOP_SPEED)).toBe(1);
     expect(effectOf({ roof: 'roof-box', spoiler: 'big-wing' }, PART_EFFECTS.GRIP)).toBe(1);
+  });
+
+  it('fits neon on every type but the police car, in the special tab', () => {
+    const neon = shelfFor(PART_SLOTS.NEON)!;
+    expect(neon.tab).toBe(PART_TABS.SPECIAL);
+    expect(TYPES.filter(t => neon.fits(t)).sort()).toEqual(['crosser', 'epa', 'saab', 'traktor', 'volvo']);
+    expect(neon.options.map(o => [o.id, o.name])).toEqual([
+      ['blue', 'Blått neon'],
+      ['pink', 'Rosa neon'],
+      ['green', 'Grönt neon'],
+    ]);
+  });
+
+  it('switches neon off and on again with N, and does nothing in a car without it', () => {
+    const lit = { parts: { [PART_SLOTS.NEON]: NEON_IDS.GREEN }, neonOff: false };
+    expect(flipNeon(lit)).toContain('Mörkt');
+    expect(lit.neonOff).toBe(true);
+    expect(flipNeon(lit)).toContain('lyser');
+    expect(lit.neonOff).toBe(false);
+    const plain = { parts: {}, neonOff: false };
+    expect(flipNeon(plain)).toBeNull();
+    expect(plain.neonOff).toBe(false);
+    expect(flipNeon(null)).toBeNull();
   });
 
   it('prices rims by their finish', () => {
@@ -138,5 +162,20 @@ describe('part effects', () => {
     expect(accelOf(car)).toBe(accelOf(stock));
     expect(gripShare(car.mods, car.parts)).toBe(gripShare(stock.mods));
     expect(damageShare(car.mods, car.parts)).toBe(damageShare(stock.mods));
+  });
+
+  it('fits the crosser alone with plastics, graphics, a start number and rims of its own', () => {
+    const bike = [PART_SLOTS.BIKE_PLASTICS, PART_SLOTS.BIKE_GRAPHICS, PART_SLOTS.BIKE_NUMBER, PART_SLOTS.BIKE_RIMS];
+    expect(partsFor('crosser').map(s => s.slot)).toEqual([PART_SLOTS.NEON, ...bike]); // neon fits every civilian type, the bike too
+    for (const t of TYPES.filter(t => t !== 'crosser'))
+      for (const slot of bike) expect(partsFor(t).map(s => s.slot)).not.toContain(slot);
+    expect(shelfFor(PART_SLOTS.BIKE_NUMBER)!.options.map(o => o.id)).toEqual([
+      'nr-7',
+      'nr-13',
+      'nr-22',
+      'nr-69',
+      'nr-99',
+    ]);
+    for (const slot of bike) expect(shelfFor(slot)!.tab).toBe(PART_TABS.PAINT);
   });
 });

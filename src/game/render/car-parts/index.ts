@@ -3,6 +3,8 @@
 import type * as THREE from 'three';
 import type { VehicleKit, VehicleLamps } from '#game/render/vehicle-registry';
 import { PART_SLOTS, type PartSlot } from '#game/sim/car-part-types';
+import { BIKE_GRAPHICS_DRAWER, BIKE_NUMBER_DRAWER, BIKE_PLASTICS_DRAWER, BIKE_RIMS_DRAWER } from './bike-drawers';
+import { NEON_DRAWER } from './neon';
 import { RIMS_DRAWER } from './rims';
 import { ROOF_DRAWER } from './roof';
 import { SPOILER_DRAWER } from './spoiler';
@@ -25,8 +27,17 @@ export interface PartDrawer {
   apply(target: PartTarget, id: string | null): void;
 }
 
+// The suspension changes no mesh: the body's ride height and its hop are BodyMotion's (render/body-motion.ts), set from the car's parts by CarMeshes
+const NO_MESH_DRAWER: PartDrawer = { apply() {} };
+
 export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = {
   [PART_SLOTS.RIMS]: RIMS_DRAWER,
   [PART_SLOTS.SPOILER]: SPOILER_DRAWER,
   [PART_SLOTS.ROOF]: ROOF_DRAWER,
+  [PART_SLOTS.SUSPENSION]: NO_MESH_DRAWER,
+  [PART_SLOTS.BIKE_PLASTICS]: BIKE_PLASTICS_DRAWER,
+  [PART_SLOTS.BIKE_GRAPHICS]: BIKE_GRAPHICS_DRAWER,
+  [PART_SLOTS.BIKE_NUMBER]: BIKE_NUMBER_DRAWER,
+  [PART_SLOTS.BIKE_RIMS]: BIKE_RIMS_DRAWER,
+  [PART_SLOTS.NEON]: NEON_DRAWER,
 };
