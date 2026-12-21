@@ -2,9 +2,9 @@
 // PART_DRAWERS is a Record over every slot, so a new slot in sim/car-part-types.ts doesn't typecheck until it has its drawer.
 import type * as THREE from 'three';
 import { PART_SLOTS, type PartSlot } from '#game/sim/car-part-types';
+import { BIKE_GRAPHICS_DRAWER, BIKE_NUMBER_DRAWER, BIKE_PLASTICS_DRAWER, BIKE_RIMS_DRAWER } from './bike-drawers';
 import { DICE_DRAWER } from './epa-dice';
 import { LGF_DRAWER } from './epa-lgf';
-import { BIKE_GRAPHICS_DRAWER, BIKE_NUMBER_DRAWER, BIKE_PLASTICS_DRAWER, BIKE_RIMS_DRAWER } from './bike-drawers';
 import { NEON_DRAWER } from './neon';
 import { RIMS_DRAWER } from './rims';
 
