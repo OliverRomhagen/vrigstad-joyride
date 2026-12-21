@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { SKIN } from '#game/appearance-colours';
+import type { BoxPart } from '#game/box-part';
 import { allParts, castParts } from '#game/cast/body';
 import { KIOSK_KEEPER_NIGHT, kioskKeeper } from '#game/cast/kiosk-keeper';
 import { PLAT_PELLE } from '#game/cast/plat-pelle';
@@ -112,6 +113,20 @@ describe('a drafted person whose legs swing', () => {
   it('carries a part of one leg on that leg alone: the knee patch on Plåt-Pelle’s left', () => {
     const [right, left] = castWalker(PLAT_PELLE).legs;
     expect(left.geometry.attributes.position.count).toBe(right.geometry.attributes.position.count + VERTICES_PER_BOX);
+  });
+
+  it('keeps each box on its own leg, where its legs meet at x = 0 or one reaches past the middle', () => {
+    const together = { ...PLAT_PELLE, id: 'legs-together', body: { ...PLAT_PELLE.body, legX: 0 } },
+      [right, left] = castWalker(together).legs;
+    expect(right.geometry.attributes.position.count).toBeGreaterThan(0);
+    expect(left.geometry.attributes.position.count).toBe(right.geometry.attributes.position.count + VERTICES_PER_BOX);
+    // a box on the right leg, 30 cm towards the middle: past x = 0, and still on the right leg
+    const inward: BoxPart = [0.05, 0.05, 0.05, 0.3, -0.3, 0, '#888888'],
+      crossing = { ...PLAT_PELLE, id: 'leg-crossing', body: { ...PLAT_PELLE.body, rightLeg: [inward] } },
+      [r, l] = castWalker(crossing).legs,
+      [plainR, plainL] = castWalker(PLAT_PELLE).legs;
+    expect(r.geometry.attributes.position.count).toBe(plainR.geometry.attributes.position.count + VERTICES_PER_BOX);
+    expect(l.geometry.attributes.position.count).toBe(plainL.geometry.attributes.position.count);
   });
 
   it('is built once per look and shared, inked and shadowed as castMesh is', () => {

@@ -130,8 +130,7 @@ export function castWalker(p: CastPerson, { castShadow = true }: CastMeshOptions
     key = `cast-walker:${JSON.stringify([allParts(parts), p.grime, p.id.length])}`,
     keys = [`${key}:body`, `${key}:right`, `${key}:left`];
   if (keys.some(k => !geoCache[k])) {
-    const onSide = (side: number) => [...parts.legs, ...parts.soles].filter(b => Math.sign(b[3]) === side),
-      geos = [boxGeo([...parts.body, ...parts.face]), boxGeo(onSide(-1)), boxGeo(onSide(1))];
+    const geos = [boxGeo([...parts.body, ...parts.face]), ...parts.legSides.map(boxGeo)];
     paintGrimeTogether(
       geos.map(geo => ({ geo, at: { x: 0, y: 0, z: 0 } })),
       p.grime,
