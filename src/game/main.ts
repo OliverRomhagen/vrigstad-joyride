@@ -96,7 +96,7 @@ import { RouteGuide } from './route-guide';
 import { Waypoint } from './waypoint';
 import { Actions, WANTED_LINES } from './actions';
 import { Crowd, NPC_MAX } from './pedestrians';
-import { ActionPrompt, WHO_KEY } from './prompt';
+import { ActionPrompt, NEON_KEY, WHO_KEY } from './prompt';
 import { type NamedCharacter, wikiHref } from './characters';
 import { Crashes } from './crashes';
 import { GameLoop } from './loop';
@@ -165,7 +165,7 @@ import { YardDogMesh } from './render/yard-dog-mesh';
 import { SkrotenMeshes } from './render/skroten';
 import { PriceTags } from './render/price-tags';
 import { GO_REFUSAL, KIOSK, type Place, Places, SAFEHOUSES } from './places';
-import { flipLimiter } from './sim/upgrades';
+import { flipLimiter, flipNeon } from './sim/upgrades';
 import { RendererKind } from './sim/renderer-kind';
 import { CAT_SCRATCH_HP, canHurt, CRASH_MIN_MS, crackLevel, LOW_HP, hurt, newHealth, registerCarDamageCommand, registerHealthCommands } from './health';
 import { type FootMoves, HOME, HOP, standAt } from './player';
@@ -1067,6 +1067,7 @@ new LookBuilderHud({ root: $('look'), body: document.body, builder: lookBuilder,
 // T: a tuned EPA-traktor's switch under the wheel (src/game/sim/upgrades.ts)
 function flipLimiterSwitch() { const said = flipLimiter(game.inCar ? game.pcar : null); if (said) toast(said, 2.5); }
 input.addControl({ codes: ['KeyT'], press: flipLimiterSwitch }).hold($('p-limiter'));   // a control: no flip with a menu or the console open
+input.addControl({ codes: [NEON_KEY.CODE], press: () => { const said = flipNeon(game.inCar ? game.pcar : null); if (said) toast(said, 2.5); } });   // N: the neon off and on (#455); no touch button yet (#1844)
 // a push on foot that hurts a little: an angry pedestrian's shove, Bulten's nip; false when you are up on a car or in the air
 function shovePlayer(dx: number, dz: number, hp: number) { if (player.floor > 0 || player.y > player.floor) return false;
   player.x += dx; player.z += dz; collide(player, 0.5); if (canHurt(health, hp)) shake(hp); hurtPlayer(hp); return true; }   // after the player's own wall check: this one keeps the push out of walls

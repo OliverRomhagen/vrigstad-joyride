@@ -6,7 +6,7 @@ import { CarNeon, NEON_MAX, neonColour, neonPulse, neonStrength } from '#game/re
 import { NEON_IDS } from '#game/sim/parts/neon';
 
 const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) } as never;
-const car = (x: number, z: number, neon?: string) => {
+const car = (x: number, z: number, neon?: string, neonOff = false) => {
   const mesh = new THREE.Object3D();
   mesh.position.set(x, 0, z);
   return {
@@ -17,6 +17,7 @@ const car = (x: number, z: number, neon?: string) => {
     T: { lengthM: 4.8, widthM: 1.8 },
     mesh,
     parts: neon ? { neon } : {},
+    neonOff,
     hp: 100,
   } as unknown as RenderedCar;
 };
@@ -26,11 +27,12 @@ const make = (calm = true) => {
 };
 
 describe('neon strength and colour', () => {
-  it('is faint by day, full at night and never past 1', () => {
+  it('is faint by day, stronger at night and never past 1', () => {
     expect(neonStrength(0)).toBeGreaterThan(0);
-    expect(neonStrength(1)).toBeCloseTo(1);
+    expect(neonStrength(0)).toBeLessThan(0.2); // a playtest found more too strong
+    expect(neonStrength(1)).toBeCloseTo(0.7);
     expect(neonStrength(0.5)).toBeGreaterThan(neonStrength(0));
-    expect(neonStrength(3)).toBeCloseTo(1);
+    expect(neonStrength(3)).toBeCloseTo(neonStrength(1));
   });
 
   it('breathes only when motion is allowed', () => {
@@ -84,6 +86,15 @@ describe('CarNeon (#455)', () => {
     neon.update([lift, car(3, 0, 'blue')], 0, { x: 0, z: 0 }, 0, lift);
     expect(neon.count).toBe(1);
     expect((scene.getObjectByName('car-neon') as THREE.Mesh).layers.isEnabled(SHOWROOM_LAYER)).toBe(true);
+  });
+
+  it('draws no pool for a car whose neon is switched off, but shows it on the lift while trying it on', () => {
+    const { neon } = make();
+    const off = car(0, 0, 'blue', true);
+    neon.update([off, car(3, 0, 'pink')], 1, { x: 0, z: 0 }, 0);
+    expect(neon.count).toBe(1);
+    neon.update([off], 1, { x: 0, z: 0 }, 0, off);
+    expect(neon.count).toBe(1);
   });
 
   it('stops at its cap', () => {

@@ -19,9 +19,9 @@ export const NEON_MAX = 32;
 const MARGIN_M = 1.1;
 /** cars further than this from the camera's focus (m) glow no road; the pool fades out towards it */
 const NEON_RANGE_M = 120;
-/** strength = BASE + dark * NIGHT_GAIN: faint enough by day that the asphalt stays asphalt, full in the dark */
-const BASE_STRENGTH = 0.28,
-  NIGHT_GAIN = 0.72;
+/** strength = BASE + dark * NIGHT_GAIN: faint enough by day that the asphalt stays asphalt, and short of full in the dark, where a playtest found it too strong */
+const BASE_STRENGTH = 0.15,
+  NIGHT_GAIN = 0.55;
 /** the garage's room is lit by lamps, not by the day, so its floor shows the glow as at night (0 to 1, as lightLevel's dark) */
 const SHOWROOM_DARK = 0.85;
 /** a subtle breathing of the glow when the player allows motion: the share it swings either way, and its period (s) */
@@ -41,7 +41,7 @@ const NEON_COLOURS: Readonly<Record<string, THREE.Color>> = {
 /** The colour a neon option throws, or undefined for a car with none (or an id this build doesn't know). */
 export const neonColour = (id: string | undefined) => (id === undefined ? undefined : NEON_COLOURS[id]);
 
-/** How strong the pool is, 0 to 1: faint by day (`dark` 0), full in the dark (1). */
+/** How strong the pool is, 0 to 1: faint by day (`dark` 0), strongest in the dark (1). */
 export const neonStrength = (dark: number) => BASE_STRENGTH + clamp(dark, 0, 1) * NIGHT_GAIN;
 
 /** The pool's breathing as a factor round 1; steady (exactly 1) for someone who asked for less motion. */
@@ -95,7 +95,7 @@ export class CarNeon {
       blending: THREE.AdditiveBlending,
       polygonOffset: true,
       polygonOffsetFactor: -4,
-      polygonOffsetUnits: -46, // past the beams' (-44) and the road paint's, so the glow lies on both
+      polygonOffsetUnits: -46, // past the road paint's, so the glow lies on it (against the beams it doesn't matter: both add and write no depth)
       toneMapped: false,
       side: THREE.DoubleSide,
       fog: false,
@@ -124,7 +124,7 @@ export class CarNeon {
       if (n >= NEON_MAX) break;
       if (showroomCar && c !== showroomCar) continue;
       const colour = neonColour(c.parts[PART_SLOTS.NEON]);
-      if (!colour || wrecked(c)) continue;
+      if (!colour || wrecked(c) || (c.neonOff && !showroomCar)) continue; // switched off with N, but always shown while trying it on
       const fade = showroomCar ? 1 : clamp(2 * (1 - Math.hypot(c.x - focus.x, c.z - focus.z) / NEON_RANGE_M), 0, 1);
       if (fade === 0) continue;
       const h = drawnHeading(c.mesh), // where and which way the car is drawn, between two of the game's steps (render/smoothing.ts)
