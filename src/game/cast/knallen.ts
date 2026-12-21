@@ -73,6 +73,12 @@ export const PACK_BELL: BoxPart[] = [
   [0.02, 0.04, 0.02, -0.33, 2.04, -0.45, TIN], // the tin cowbell, off the rug's end
   [0.07, 0.09, 0.06, -0.33, 1.98, -0.45, TIN],
 ];
+// the kerosene lamp off the pack's back, for sale like the rest by day; at night it's his lantern (KNALLEN_LANTERN)
+const PACK_LAMP: BoxPart[] = [
+  [0.015, 0.08, 0.015, 0.12, 1.04, -0.68, KETTLE],
+  [0.1, 0.14, 0.1, 0.12, 0.93, -0.68, '#e6c66a'],
+  tagBack(0.12, 0.8, -0.7),
+];
 export const PACK_GOODS: BoxPart[] = [
   [0.16, 0.14, 0.16, 0.36, 1.25, -0.45, KETTLE], // the kettle on his left,
   [0.1, 0.04, 0.04, 0.46, 1.24, -0.45, KETTLE], // its spout
@@ -80,9 +86,7 @@ export const PACK_GOODS: BoxPart[] = [
   [0.1, 0.18, 0.12, -0.36, 1.1, -0.42, KNALLE_BOOT], // a pair of boots by their laces, on his right
   [0.1, 0.18, 0.12, -0.36, 1.06, -0.54, KNALLE_BOOT],
   tagSide(-0.415, 0.94, -0.48),
-  [0.015, 0.08, 0.015, 0.12, 1.04, -0.68, KETTLE], // a kerosene lamp off the back
-  [0.1, 0.14, 0.1, 0.12, 0.93, -0.68, '#e6c66a'],
-  tagBack(0.12, 0.8, -0.7),
+  ...PACK_LAMP,
 ];
 export const NEST_ON_RUG = lifted(NEST, 0, 2.19, 0);
 const KNALLE_PACK: BoxPart[] = [
@@ -381,3 +385,96 @@ export const KNALLEN_LANTERN: BoxPart[] = [
 ];
 /** The lantern's glass, between the cap and the foot: lit, its colour is the flame's through it. */
 export const KNALLEN_LANTERN_GLASS: BoxPart = [0.1, 0.11, 0.1, 0.31, 0.605, 0.03, '#ffcf7a'];
+
+// ---------- at the camp ----------
+// Where a luffare sits the night: just inside the trees with his back to the woods and the village before him, a fire
+// in a ring of stones between, his crate to sit on and Dragen's chopping block beside it. After dark the block stands
+// empty, since Dragen is out as Draugr, and Knallen sits alone with the lantern lit at his feet. The two seats and the
+// pack laid down are the drafts' "At cards" (docs/plans/npc-drafts/knallen.md).
+const WOOD_DARK = '#7a4a2a',
+  STONE = '#8c8a84',
+  CHARRED = '#3b2c22',
+  ASH = '#6a645c';
+
+/** `person` sat with their hips at `seatY`: the body lowered, `away` taken off and `arms` put on, the thighs forward
+ * and the shins down to the ground, in the trousers' and the boots' colours (`leg`'s first and second boxes). */
+export function seated(person: CastPerson, seatY: number, away: readonly BoxPart[], arms: BoxPart[]): CastPerson {
+  const b = person.body,
+    dy = seatY - b.hipY,
+    [trousers, boot] = b.leg,
+    legs = (
+      [
+        [trousers[0], 0.18, 0.46, b.legX, seatY, 0.2, trousers[6]], // the thighs, forward,
+        [trousers[0], seatY, trousers[2], b.legX, seatY / 2, 0.42, trousers[6]], // the shins, down
+        [boot[0], boot[1], boot[2], b.legX, boot[1] / 2, 0.46, boot[6]], // the boots
+      ] satisfies BoxPart[]
+    ).flatMap(mirrored);
+  return {
+    ...person,
+    head: lifted([person.head], 0, dy, 0)[0],
+    body: { ...b, leg: [], body: [...lifted([...b.body.filter(p => !away.includes(p)), ...arms], 0, dy, 0), ...legs] },
+  };
+}
+
+// their arms sat down: forearms forward along their thighs, the hands over their knees
+const KNALLEN_SAT_ARMS: BoxPart[] = [
+  ...mirrored([0.12, 0.26, 0.14, 0.31, 1.14, 0.02, OATMEAL]),
+  ...mirrored([0.11, 0.11, 0.3, 0.29, 1.02, 0.2, OATMEAL]),
+  ...mirrored([0.1, 0.1, 0.11, 0.24, 1.02, 0.38, SKIN]),
+];
+const DRAGEN_SAT_ARMS: BoxPart[] = [
+  ...mirrored([0.08, 0.24, 0.09, 0.2, 0.9, 0.04, DRAGEN_SHIRT]),
+  ...mirrored([0.08, 0.08, 0.3, 0.19, 0.8, 0.2, DRAGEN_SHIRT]),
+  ...mirrored([0.09, 0.09, 0.09, 0.17, 0.8, 0.36, SKIN]),
+];
+
+/** Knallen sat on his crate at the camp: the pack set down behind him, its lamp taken off it, and the staff stood at
+ * his right. At night the lantern stands lit at his left (render/knallen-meshes.ts puts KNALLEN_LANTERN there). */
+export function knallenAtCamp(): CastPerson {
+  const sat = seated(knallen(), 0.34, [...KNALLE_PACK, ...KNALLEN_LEFT_ARM, ...KNALLEN_AT_REST], KNALLEN_SAT_ARMS),
+    pack = [
+      ...PACK_FRAME,
+      ...PACK_RUG,
+      ...NEST_ON_RUG,
+      ...PACK_BELL,
+      ...PACK_GOODS.filter(p => !PACK_LAMP.includes(p)),
+    ];
+  return {
+    ...sat,
+    body: { ...sat.body, body: [...sat.body.body, ...lifted(pack, 0, -0.85, -0.2), ...knallekapp(-0.42, 0, -0.1)] },
+  };
+}
+/** Where the lantern stands at his feet as he sits, in his own space: KNALLEN_LANTERN moved from his hand to the ground. */
+export const LANTERN_ON_GROUND = { x: 0.22, y: -0.52, z: 0.14 } as const;
+
+/** Dragen sat on his chopping block, the guitar off his back and stood at his left. */
+export const DRAGEN_AT_CAMP_SAT: CastPerson = (() => {
+  const sat = seated(DRAGEN, 0.28, [...DRAGEN_GUITAR, ...DRAGEN_STRAP, ...DRAGEN_ARMS], DRAGEN_SAT_ARMS);
+  return { ...sat, body: { ...sat.body, body: [...sat.body.body, ...lifted(DRAGEN_GUITAR, 0.38, -0.47, 0.22)] } };
+})();
+
+/** Knallen's crate and Dragen's chopping block, each with its middle on the ground at the seat's spot. */
+export const KNALLEN_CRATE: BoxPart[] = [
+  [0.34, 0.3, 0.3, 0, 0.15, 0, WOOD_DARK],
+  [0.36, 0.03, 0.32, 0, 0.22, 0, WOOD], // a slat round it
+];
+export const DRAGEN_BLOCK: BoxPart[] = [
+  [0.22, 0.26, 0.22, 0, 0.13, 0, WOOD],
+  [0.18, 0.005, 0.18, 0, 0.262, 0, '#c99a66'], // its cut top, paler
+];
+/** The fireplace, its middle on the ground: a ring of stones, the ash and two logs across, charred. */
+export const FIREPLACE: BoxPart[] = [
+  ...Array.from({ length: 9 }, (_, i): BoxPart => {
+    const a = (i / 9) * Math.PI * 2;
+    return [0.13, 0.08 + (i % 3) * 0.02, 0.11, Math.sin(a) * 0.34, 0.045, Math.cos(a) * 0.34, STONE];
+  }),
+  [0.46, 0.02, 0.46, 0, 0.01, 0, ASH],
+  [0.5, 0.07, 0.07, 0, 0.055, 0.02, CHARRED],
+  [0.07, 0.07, 0.48, 0.02, 0.11, 0, CHARRED],
+];
+/** The fire in it, lit at night: embers glowing and two tongues of flame (render/knallen-meshes.ts draws them lit). */
+export const FIRE_FLAMES: BoxPart[] = [
+  [0.26, 0.03, 0.26, 0, 0.035, 0, '#ff6a24'], // the embers,
+  [0.15, 0.24, 0.13, -0.02, 0.24, 0, '#ff8a30'], // a flame,
+  [0.08, 0.34, 0.08, 0.04, 0.29, 0.03, '#ffcf6a'], // and its yellow heart
+];

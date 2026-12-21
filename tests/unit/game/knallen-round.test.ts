@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   CAMP,
+  CAMP_H,
   DRAGEN_AT_CAMP,
   DraugrStalker,
   DraugrState,
   EARLIEST_START_H,
+  FIRE_AT_CAMP,
   HOME_BEFORE_RISE_H,
+  KNALLEN_AT_CAMP,
   KnallenActivity,
   KnallenRound,
   LANTERN_SAFE_M,
@@ -48,13 +51,22 @@ describe("Knallen's round", () => {
     for (const h of [2, RISE - 0.1, SET, 23]) {
       r.poseAt(day, h, pose);
       expect(pose.activity).toBe(KnallenActivity.CAMP);
-      expect([pose.x, pose.z]).toEqual([CAMP.x, CAMP.z]);
+      // on his crate, over the fire to the village, with Dragen's block at his right
+      expect([pose.x, pose.z, pose.h]).toEqual([KNALLEN_AT_CAMP.x, KNALLEN_AT_CAMP.z, CAMP_H]);
+      expect(pose.dragen.x).toBeCloseTo(DRAGEN_AT_CAMP.x, 9);
+      expect(pose.dragen.z).toBeCloseTo(DRAGEN_AT_CAMP.z, 9);
     }
     expect(r.poseAt(day, SET - 0.01, pose).night).toBe(false);
     expect(r.poseAt(day, SET, pose).night).toBe(true);
     const start = Math.max(RISE + 0.5, EARLIEST_START_H);
     expect(r.poseAt(day, start + 0.01, pose).activity).toBe(KnallenActivity.WALK);
     expect(day.pieces.at(-1)?.fromH).toBeCloseTo(SET, 6); // the last walk ends at the camp as the sun sets
+  });
+
+  it('faces the camp to the village: Torget lies ahead of the seats, the fire between', () => {
+    const ahead = (x: number, z: number) => Math.sin(CAMP_H) * (x - CAMP.x) - Math.cos(CAMP_H) * (z - CAMP.z);
+    expect(ahead(-4, 35)).toBeCloseTo(Math.hypot(-4 - CAMP.x, 35 - CAMP.z), 6);
+    expect(ahead(FIRE_AT_CAMP.x, FIRE_AT_CAMP.z)).toBeGreaterThan(ahead(KNALLEN_AT_CAMP.x, KNALLEN_AT_CAMP.z) + 1);
   });
 
   it('walks at his pace, never jumps, and stops at each of the day’s stops', () => {

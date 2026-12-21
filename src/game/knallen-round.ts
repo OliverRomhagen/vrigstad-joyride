@@ -63,9 +63,24 @@ const VERGE_M = 1.2; // how far off the carriageway's edge they walk (m), on a s
 const DRAGEN_BEHIND_M = 2.2; // by day Dragen walks this far behind Knallen (m),
 const DRAGEN_ASIDE_M = 0.9; // and this far to his right, away from the road (m): beside him where they stand, and
 // falling back to the step behind over the first metres of a walk and catching up over the last, so he never jumps
-/** Where Dragen sits at the camp, at Knallen's right as he faces north: where Draugr leaves from at dusk and comes back
- * to before dawn, so the one turns into the other in place. */
-export const DRAGEN_AT_CAMP: Readonly<Spot> = { x: CAMP.x + DRAGEN_ASIDE_M, z: CAMP.z };
+
+// The camp's layout (cast/knallen.ts, "At the camp"): the two seats side by side, the fire before them, all facing the
+// village, their backs to the woods.
+const CENTRE: Readonly<Spot> = { x: -4, z: 35 }; // Torget: the village's middle
+/** The way the camp faces, over the fire to the village (rad, a heading). */
+export const CAMP_H = Math.atan2(CENTRE.x - CAMP.x, -(CENTRE.z - CAMP.z));
+const FIRE_AHEAD_M = 1.3; // the fire's middle before the seats (m)
+const campSpot = (right: number, ahead: number): Readonly<Spot> => ({
+  x: CAMP.x + Math.cos(CAMP_H) * right + Math.sin(CAMP_H) * ahead,
+  z: CAMP.z + Math.sin(CAMP_H) * right - Math.cos(CAMP_H) * ahead,
+});
+/** Knallen's crate, where he sits at the camp and sets off from. */
+export const KNALLEN_AT_CAMP = campSpot(-DRAGEN_ASIDE_M / 2, 0);
+/** Dragen's chopping block, at Knallen's right: where Draugr leaves from at dusk and comes back to before dawn, so the
+ * one turns into the other in place. */
+export const DRAGEN_AT_CAMP = campSpot(DRAGEN_ASIDE_M / 2, 0);
+/** The fireplace before them. */
+export const FIRE_AT_CAMP = campSpot(0, FIRE_AHEAD_M);
 
 /** One walk of the day: its points from the stop it leaves to the one it reaches, and the distance along them (m). */
 interface Walk {
@@ -139,8 +154,7 @@ const ROAD_COST: Readonly<Record<RoadClass, number>> = {
   [RoadClass.TRACK]: 1,
   [RoadClass.PATH]: 1,
 };
-const CENTRE: Readonly<Spot> = { x: -4, z: 35 }, // Torget,
-  CENTRE_R_M = 300, // and the village round it that they keep out of (m)
+const CENTRE_R_M = 300, // the village round Torget that they keep out of (m)
   CENTRE_COST = 4;
 
 const MITRE_MIN_COS = 0.5; // a corner's offset grows by 1 / cos(half its turn), up to twice the verge at a hairpin
@@ -211,14 +225,14 @@ export class KnallenRound {
     let piece: Piece | undefined;
     for (const p of day.pieces) if (hour >= p.fromH && hour < p.toH) piece = p;
     if (!piece || out.night) {
-      this.stand(out, CAMP, KnallenActivity.CAMP, null, 0);
+      this.stand(out, KNALLEN_AT_CAMP, KnallenActivity.CAMP, null, CAMP_H);
       return out;
     }
     const { walk } = piece;
     if (!walk) {
       this.stand(
         out,
-        piece.stop ? ROUND_STOPS[piece.stop] : CAMP,
+        piece.stop ? ROUND_STOPS[piece.stop] : KNALLEN_AT_CAMP,
         piece.activity,
         piece.stop,
         standHeading(day, piece),
@@ -268,7 +282,7 @@ export class KnallenRound {
         .map(s => s.id);
     for (let n = Math.min(MAX_STOPS, shuffled.length); n > 0; n--) {
       const stops = nearestFirst(shuffled.slice(0, n)),
-        spots: Spot[] = [CAMP, ...stops.map(id => ROUND_STOPS[id]), CAMP],
+        spots: Spot[] = [KNALLEN_AT_CAMP, ...stops.map(id => ROUND_STOPS[id]), KNALLEN_AT_CAMP],
         walks = spots.slice(1).map((to, i) => this.walkBetween(spots[i], to)),
         walkH = walks.reduce((sum, w) => sum + w.len, 0) / WALK_MS / 3600,
         stopH = (set - start - walkH) / n;
@@ -382,10 +396,10 @@ function arrivalHeading(day: DayRound, piece: Piece): number {
   return before?.walk ? pointAlong(before.walk, before.walk.len, _arrived).h : 0;
 }
 
-// the way he faces standing through `piece`: north at the camp, where Dragen's seat is Draugr's (DRAGEN_AT_CAMP), and at
-// a stop as he came
+// the way he faces standing through `piece`: over the fire to the village at the camp, with Dragen's seat (Draugr's,
+// DRAGEN_AT_CAMP) at his right, and at a stop as he came
 function standHeading(day: DayRound, piece: Piece | undefined): number {
-  return piece?.stop && !piece.walk ? arrivalHeading(day, piece) : 0;
+  return piece?.stop && !piece.walk ? arrivalHeading(day, piece) : CAMP_H;
 }
 
 // `ids` in the order a man walking from the camp to the nearest one not yet visited takes them

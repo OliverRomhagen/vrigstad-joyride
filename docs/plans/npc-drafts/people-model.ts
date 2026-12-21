@@ -46,6 +46,7 @@ import {
   PACK_RUG,
   PACK_STRAPS,
   RAG_RUG,
+  seated,
   TAG,
   TOBACCO,
 } from '../../../src/game/cast/knallen';
@@ -1940,25 +1941,6 @@ const DRAGEN_CARD_ARMS: BoxPart[] = [
   [0.04, 0.06, 0.005, 0.2, 0.83, 0.3, CARD], // the ace, out of his cuff,
   [0.015, 0.02, 0.006, 0.2, 0.835, 0.3, PIP],
 ];
-/** `person` sat with their hips at `seatY`: the body lowered, `away` taken off and `arms` put on, the thighs forward
- * and the shins down to the ground, in the trousers' and the boots' colours (`leg`'s first and second boxes). */
-function seated(person: CastPerson, seatY: number, away: readonly BoxPart[], arms: BoxPart[]): CastPerson {
-  const b = person.body,
-    dy = seatY - b.hipY,
-    [trousers, boot] = b.leg,
-    legs = (
-      [
-        [trousers[0], 0.18, 0.46, b.legX, seatY, 0.2, trousers[6]], // the thighs, forward,
-        [trousers[0], seatY, trousers[2], b.legX, seatY / 2, 0.42, trousers[6]], // the shins, down
-        [boot[0], boot[1], boot[2], b.legX, boot[1] / 2, 0.46, boot[6]], // the boots
-      ] satisfies BoxPart[]
-    ).flatMap(mirrored);
-  return {
-    ...person,
-    head: lifted([person.head], 0, dy, 0)[0],
-    body: { ...b, leg: [], body: [...lifted([...b.body.filter(p => !away.includes(p)), ...arms], 0, dy, 0), ...legs] },
-  };
-}
 const drawn = (person: CastPerson, edges: Edges) => {
   const g = single(allParts(castParts(person)), edges, person.head);
   paintGrime((g.children[0] as THREE.Mesh).geometry, person.grime, person.id.length);

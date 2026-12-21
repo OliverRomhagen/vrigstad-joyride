@@ -2,8 +2,33 @@
 // inked mesh each, put where the round and the night put them, drawn between the game's steps as the moose are. Dragen by
 // day and Draugr by night are never out together: the one turns into the other at the camp.
 import * as THREE from 'three';
-import { DRAGEN, DRAUGR, KNALLEN_LANTERN, KNALLEN_LANTERN_GLASS, KnallenCastId, knallen } from '#game/cast/knallen';
-import { CAMP, type Draugr, DraugrState, KnallenActivity, LANTERN_SAFE_M, type RoundPose } from '#game/knallen-round';
+import {
+  DRAGEN,
+  DRAGEN_AT_CAMP_SAT,
+  DRAGEN_BLOCK,
+  DRAUGR,
+  FIRE_FLAMES,
+  FIREPLACE,
+  KNALLEN_CRATE,
+  KNALLEN_LANTERN,
+  KNALLEN_LANTERN_GLASS,
+  KnallenCastId,
+  knallen,
+  knallenAtCamp,
+  LANTERN_ON_GROUND,
+} from '#game/cast/knallen';
+import {
+  CAMP,
+  CAMP_H,
+  DRAGEN_AT_CAMP,
+  type Draugr,
+  DraugrState,
+  FIRE_AT_CAMP,
+  KNALLEN_AT_CAMP,
+  KnallenActivity,
+  LANTERN_SAFE_M,
+  type RoundPose,
+} from '#game/knallen-round';
 import { col } from '#world/three-legacy';
 import { glowDot } from './car-glow';
 import { castMesh } from './cast-mesh';
@@ -30,6 +55,12 @@ const LANTERN_WARM = col('#ffb066'), // a kerosene flame, warmer and softer than
   POOL_STRENGTH = 0.38, // how strongly the pool adds to the ground at its middle: a warm floor, not a spotlight
   POOL_GRID = 12, // the pool's squares a side, draped over the ground
   POOL_LIFT_M = 0.05; // over the ground (m)
+// the camp fire at night: a flicker of its flames' height and its glow, from two slow waves a frame (no randomness:
+// render only), and its glow's width (m)
+const FIRE_WARM = col('#ff9a4a'),
+  FIRE_HALO_M = 2.2,
+  FLICKER = 0.18,
+  FLICKER_RATE = 0.21; // radians of the first wave a frame
 
 /** What drawing the three needs. */
 export interface KnallenMeshDeps {
@@ -49,13 +80,17 @@ export class KnallenMeshes {
   private readonly smoothing = new Smoothing();
   private readonly meshes: Record<KnallenCastId, THREE.Mesh>;
   private readonly posed: readonly Readonly<Pose>[]; // the three smoothed, made once: the round and Draugr keep their objects
-  private readonly lantern = new THREE.Group(); // in Knallen's hand, lit, at night
+  private readonly lantern = new THREE.Group(); // at Knallen's feet as he sits by the fire, lit, at night
+  private readonly knallenSat: THREE.Mesh; // the two sat at the camp: Knallen on his crate,
+  private readonly dragenSat: THREE.Mesh; // and Dragen on his block, in the morning; at night the block is empty
+  private readonly fire = new THREE.Group(); // the flames and their glow, lit at night
+  private flicker = 0;
   private readonly pool: THREE.Mesh; // the lantern's light on the ground round the camp
   private lean = FROZEN_LEAN; // Draugr's lean and sway as drawn, easing to what his creeping wants (rad)
   private sway = 0;
-  // whether a frame has drawn the lantern yet: it's shown on the first, by day too, so the ink pass bakes its edges and
+  // whether a frame has drawn them yet: everything is shown on the first, by day too, so the ink pass bakes their edges and
   // rebuilds the shared shaders then, at load, and not as a hitch at dusk (toon-style.ts)
-  private lanternDrawn = false;
+  private drawnOnce = false;
 
   constructor(g: KnallenMeshDeps) {
     this.g = g;
@@ -89,8 +124,46 @@ export class KnallenMeshes {
     halo.position.set(KNALLEN_LANTERN_GLASS[3], KNALLEN_LANTERN_GLASS[4], KNALLEN_LANTERN_GLASS[5]);
     halo.scale.setScalar(HALO_M);
     this.lantern.add(new THREE.Mesh(boxGeo(KNALLEN_LANTERN), paintMat), glass, halo);
-    this.lantern.visible = false;
-    this.meshes[KnallenCastId.KNALLEN].add(this.lantern);
+    this.lantern.position.set(LANTERN_ON_GROUND.x, LANTERN_ON_GROUND.y, LANTERN_ON_GROUND.z);
+    this.knallenSat = castMesh(knallenAtCamp());
+    this.knallenSat.name = 'knallen-sat';
+    this.knallenSat.add(this.lantern);
+    this.dragenSat = castMesh(DRAGEN_AT_CAMP_SAT);
+    this.dragenSat.name = 'dragen-sat';
+    g.scene.add(this.knallenSat, this.dragenSat);
+    // the camp, there all day: the crate, the block and the fireplace, turned to face the village
+    for (const [parts, at] of [
+      [KNALLEN_CRATE, KNALLEN_AT_CAMP],
+      [DRAGEN_BLOCK, DRAGEN_AT_CAMP],
+      [FIREPLACE, FIRE_AT_CAMP],
+    ] as const) {
+      const prop = new THREE.Mesh(boxGeo([...parts]), paintMat);
+      prop.position.set(at.x, g.groundAt(at.x, at.z), at.z);
+      prop.rotation.y = FACE_TURN - CAMP_H;
+      prop.castShadow = true;
+      g.scene.add(prop);
+    }
+    const fireHalo = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: glow,
+        color: FIRE_WARM,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        toneMapped: false,
+        fog: false, // as the lantern's
+      }),
+    );
+    fireHalo.position.y = 0.3;
+    fireHalo.scale.setScalar(FIRE_HALO_M);
+    this.fire.add(
+      new THREE.Mesh(boxGeo(FIRE_FLAMES), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })),
+      fireHalo,
+    );
+    this.fire.position.set(FIRE_AT_CAMP.x, g.groundAt(FIRE_AT_CAMP.x, FIRE_AT_CAMP.z), FIRE_AT_CAMP.z);
+    this.fire.rotation.y = FACE_TURN - CAMP_H;
+    this.fire.name = 'knallen-fire';
+    g.scene.add(this.fire);
     this.pool = poolAt(CAMP, g.groundAt, glow);
     this.pool.visible = false;
     g.scene.add(this.pool);
@@ -102,15 +175,23 @@ export class KnallenMeshes {
   /** Each frame: `alpha` (0 to 1) of the way through the step after their last. */
   draw = (alpha: number) => {
     const { pose, draugr } = this.g,
-      walking = pose.activity === KnallenActivity.WALK;
-    this.place(KnallenCastId.KNALLEN, pose, alpha, walking ? pose.walked : 0);
-    this.place(KnallenCastId.DRAGEN, pose.dragen, alpha, walking ? pose.walked : 0);
-    this.meshes[KnallenCastId.DRAGEN].visible = !pose.night;
-    this.lantern.visible = this.pool.visible = pose.night || !this.lanternDrawn;
-    this.lanternDrawn = true;
-    const out = draugr.state !== DraugrState.AWAY;
-    this.meshes[KnallenCastId.DRAUGR].visible = out;
-    if (out) this.skulk(alpha);
+      walking = pose.activity === KnallenActivity.WALK,
+      atCamp = pose.activity === KnallenActivity.CAMP,
+      all = !this.drawnOnce, // the first frame shows everything (drawnOnce)
+      out = draugr.state !== DraugrState.AWAY;
+    this.drawnOnce = true;
+    this.place(this.meshes[KnallenCastId.KNALLEN], pose, alpha, walking ? pose.walked : 0);
+    this.place(this.meshes[KnallenCastId.DRAGEN], pose.dragen, alpha, walking ? pose.walked : 0);
+    this.place(this.knallenSat, pose, alpha, 0);
+    this.place(this.dragenSat, pose.dragen, alpha, 0);
+    this.meshes[KnallenCastId.KNALLEN].visible = all || !atCamp;
+    this.knallenSat.visible = all || atCamp;
+    this.meshes[KnallenCastId.DRAGEN].visible = all || (!atCamp && !pose.night);
+    this.dragenSat.visible = all || (atCamp && !pose.night);
+    this.lantern.visible = this.pool.visible = this.fire.visible = all || pose.night;
+    if (this.fire.visible) this.flickerFire();
+    this.meshes[KnallenCastId.DRAUGR].visible = all || out;
+    if (out || all) this.skulk(alpha);
   };
 
   // Draugr where he is, hunched and swaying as he creeps, still when he freezes
@@ -130,9 +211,19 @@ export class KnallenMeshes {
     m.rotation.set(this.lean, FACE_TURN - _at.h, this.sway);
   }
 
-  // mesh `id` where `p` is drawn this frame, bobbing with each step while `walked` runs on
-  private place(id: KnallenCastId, p: Readonly<Pose>, alpha: number, walked: number) {
-    const m = this.meshes[id];
+  // the fire's flames rising and falling, and its glow with them
+  private flickerFire() {
+    this.flicker += FLICKER_RATE;
+    const t = this.flicker,
+      f = 1 + FLICKER * Math.sin(t) * Math.sin(t * 0.37 + 1.3),
+      flames = this.fire.children[0],
+      halo = this.fire.children[1];
+    flames.scale.set(1, f, 1);
+    halo.scale.setScalar(FIRE_HALO_M * (0.9 + 0.1 * f));
+  }
+
+  // `m` where `p` is drawn this frame, bobbing with each step while `walked` runs on
+  private place(m: THREE.Object3D, p: Readonly<Pose>, alpha: number, walked: number) {
     this.smoothing.between(p, alpha, _at);
     const bob = walked ? Math.abs(Math.sin((walked / STRIDE_M) * Math.PI)) * BOB_M : 0;
     m.position.set(_at.x, this.g.groundAt(_at.x, _at.z) + bob, _at.z);

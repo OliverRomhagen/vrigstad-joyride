@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DayClock } from '#game/day-cycle';
 import { KnallenLab } from '#game/knallen-lab';
-import { CAMP, DraugrState, KnallenActivity, ROUND_STOPS } from '#game/knallen-round';
+import { CAMP, DraugrState, KNALLEN_AT_CAMP, KnallenActivity, ROUND_STOPS } from '#game/knallen-round';
 import { LandUse } from '#world/data';
 
 // the woods round the camp, no roads (straight walks), nothing to bump into; the clock on 21 December 2026, whose sun
@@ -42,11 +42,11 @@ describe('the knallen lab', () => {
     const run = lab(at(22), { x: CAMP.x + 30, z: CAMP.z });
     run.step(1 / 60);
     expect(run.report.night).toBe(true);
-    expect(run.report.knallen).toEqual({ x: CAMP.x, z: CAMP.z });
+    expect(run.report.knallen).toEqual({ x: KNALLEN_AT_CAMP.x, z: KNALLEN_AT_CAMP.z });
     expect(run.report.draugr.state).not.toBe(DraugrState.AWAY);
-    // out of the lantern's light, he sees you 30 m from the camp and watches, or sidles round you
+    // out of the lantern's light, he sees you 30 m from the camp: he watches, sidles round you or follows
     for (let i = 0; i < 60 * 20; i++) run.step(1 / 60);
-    expect([DraugrState.WATCH, DraugrState.SKULK]).toContain(run.report.draugr.state);
+    expect([DraugrState.WATCH, DraugrState.SKULK, DraugrState.FOLLOW]).toContain(run.report.draugr.state);
   });
 
   it('works on a clock of the game’s own day, which has no date', () => {

@@ -130,8 +130,8 @@ it's Dragen who wakes, with pine needles in his hair and no idea why.
   then stops and stares again. Walk away and he follows, 20 to 25 m behind, in fits and starts. Walk at him and he
   backs away, still facing you. He never leaves the woods: from a field you see him stop at the treeline and stand
   there. He never attacks, for now.
-- **Knallen's lantern** is the safe place. At night Knallen holds the kerosene lamp off his pack, lit, and its warm
-  light lies on the ground round the camp, 9 m across each way. Draugr slinks out of it at dusk and never comes back
+- **Knallen's lantern** is the safe place. At night Knallen sits by the fire with the kerosene lamp off his pack lit
+  at his feet, and its warm light lies on the ground round the camp, 9 m across each way. Draugr slinks out of it at dusk and never comes back
   into it before dawn: standing by Knallen, you see him only at the edge of the light, watching. The light is drawn,
   not a light in the scene, as the street lamps' pools are.
 - **Still open:** whether he does more than stalk (a scare, a theft from the car, something only at full moon), and
@@ -205,9 +205,12 @@ either.
   roughly right. The kiosk keeper knows where he was last seen.
 - **He comes to you.** Within about 30 m, on foot, he sees you, rings his bell and half-runs over, as Beetle does.
   In a car he only waves: stop and get out.
-- **At night** he keeps their camp, just inside the woods south-west of the village. Later it could be a hayloft, a
-  different farm each day, as a luffare's was: a lantern in the barn door you can see across a field. Knock and he
-  sells from the evening stock, half asleep.
+- **At night** he keeps their camp, just inside the woods north-west of the village, where a luffare would: his back
+  to the trees, the village before him through them, a fire in a ring of stones and two seats, his crate and Dragen's
+  chopping block. They sit there in the morning before they set off. After dark he sits alone, the lantern lit at his
+  feet; Dragen's block stands empty, since Dragen is out as Draugr. The camp stays all day while they're out.
+  Later it could be a hayloft, a different farm each day, as a luffare's was: a lantern in the barn door you can see
+  across a field. Knock and he sells from the evening stock, half asleep.
 - **Work for a meal:** as a luffare paid his way, he offers a small job at some stops: a pot mended, a knife
   sharpened, a dent in your car knocked out with his hammer. Cheap, a little rough, and done on the spot.
 - **A lift to the next stop:** now and then he asks for one. Give him it and he pays in goods or a rumour, and tells

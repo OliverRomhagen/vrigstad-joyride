@@ -29,35 +29,56 @@ const draugr = (state: Draugr['state']): Draugr => ({
 });
 
 describe('the knallen meshes', () => {
-  it('shows Dragen by day and Draugr by night, never both, and Knallen’s lantern lit only at night', () => {
+  it('shows Dragen by day and Draugr by night, never both; sat at the camp, and its fire and lantern lit only at night', () => {
     const scene = new THREE.Scene(),
       pose = makeRoundPose(),
       d = draugr(DraugrState.AWAY),
       meshes = new KnallenMeshes({ scene, doc: document, groundAt: () => GROUND_M, pose, draugr: d }),
-      mesh = (id: KnallenCastId) => scene.getObjectByName(id) as THREE.Mesh;
+      shown = (name: string) => (scene.getObjectByName(name) as THREE.Object3D).visible,
+      lit = () => ['knallen-lantern-pool', 'knallen-fire'].map(shown);
     pose.x = 10;
     pose.z = 20;
     pose.activity = KnallenActivity.STOP;
     meshes.remember();
     meshes.draw(1);
-    expect(mesh(KnallenCastId.KNALLEN).position.toArray()).toEqual([10, GROUND_M, 20]);
-    expect(mesh(KnallenCastId.DRAGEN).visible).toBe(true);
-    expect(mesh(KnallenCastId.DRAUGR).visible).toBe(false);
-    const pool = scene.getObjectByName('knallen-lantern-pool') as THREE.Mesh,
-      lantern = mesh(KnallenCastId.KNALLEN).children[0];
-    // drawn on the first frame only, by day, so its shaders are made at load; hidden by day after that
-    expect([pool.visible, lantern.visible]).toEqual([true, true]);
+    // the first frame shows everything, by day too, so its shaders are made at load and not as a hitch at dusk
+    expect(
+      [KnallenCastId.KNALLEN, KnallenCastId.DRAGEN, KnallenCastId.DRAUGR, 'knallen-sat', 'dragen-sat'].map(shown),
+    ).toEqual([true, true, true, true, true]);
+    expect(lit()).toEqual([true, true]);
     meshes.draw(1);
-    expect([pool.visible, lantern.visible]).toEqual([false, false]);
+    // at a stop by day: the two standing, nobody sat, nothing lit
+    expect((scene.getObjectByName(KnallenCastId.KNALLEN) as THREE.Mesh).position.toArray()).toEqual([10, GROUND_M, 20]);
+    expect(
+      [KnallenCastId.KNALLEN, KnallenCastId.DRAGEN, KnallenCastId.DRAUGR, 'knallen-sat', 'dragen-sat'].map(shown),
+    ).toEqual([true, true, false, false, false]);
+    expect(lit()).toEqual([false, false]);
+    // the morning at the camp: both sat
+    pose.activity = KnallenActivity.CAMP;
+    meshes.draw(1);
+    expect([KnallenCastId.KNALLEN, KnallenCastId.DRAGEN, 'knallen-sat', 'dragen-sat'].map(shown)).toEqual([
+      false,
+      false,
+      true,
+      true,
+    ]);
+    // the night: Knallen sat alone by the fire with the lantern lit, Dragen's block empty, Draugr out
     pose.night = true;
     d.state = DraugrState.WANDER;
     meshes.remember();
     meshes.draw(1);
-    expect(mesh(KnallenCastId.DRAGEN).visible).toBe(false);
-    expect(mesh(KnallenCastId.DRAUGR).visible).toBe(true);
-    expect(mesh(KnallenCastId.DRAUGR).position.x).toBeCloseTo(CAMP.x + 30);
-    // the lantern in his hand, and its light on the ground round the camp
-    expect([pool.visible, lantern.visible]).toEqual([true, true]);
-    expect(pool.position.toArray()).toEqual([CAMP.x, GROUND_M, CAMP.z]);
+    expect([KnallenCastId.DRAGEN, 'knallen-sat', 'dragen-sat', KnallenCastId.DRAUGR].map(shown)).toEqual([
+      false,
+      true,
+      false,
+      true,
+    ]);
+    expect((scene.getObjectByName(KnallenCastId.DRAUGR) as THREE.Mesh).position.x).toBeCloseTo(CAMP.x + 30);
+    expect(lit()).toEqual([true, true]);
+    expect((scene.getObjectByName('knallen-lantern-pool') as THREE.Mesh).position.toArray()).toEqual([
+      CAMP.x,
+      GROUND_M,
+      CAMP.z,
+    ]);
   });
 });

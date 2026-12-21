@@ -5,6 +5,8 @@ import {
   CAMP,
   DRAGEN_AT_CAMP,
   DraugrStalker,
+  FIRE_AT_CAMP,
+  KNALLEN_AT_CAMP,
   KnallenRound,
   LANTERN_SAFE_M,
   ROUND_STOPS,
@@ -69,7 +71,11 @@ describe("Knallen's round on the real map", () => {
     const woods = woodsAt(forests, CAMP);
     expect(woods).not.toBeNull();
     expect(woodsAt(forests, DRAGEN_AT_CAMP)).toBe(woods);
-    expect(buildings.collide({ ...DRAGEN_AT_CAMP }, 0.35)).toBe(false);
+    // the seats and the fire clear of the trunks, in the same woods
+    for (const at of [KNALLEN_AT_CAMP, DRAGEN_AT_CAMP, FIRE_AT_CAMP]) {
+      expect(buildings.collide({ ...at }, 0.4)).toBe(false);
+      expect(woodsAt(forests, at)).toBe(woods);
+    }
   });
 
   it('fits at least two stops into midwinter’s day and three into midsummer’s', () => {
