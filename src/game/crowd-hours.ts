@@ -8,10 +8,12 @@
  */
 export type CrowdHours = readonly (readonly [hour: number, multiplier: number])[];
 
-// Both are 1 at 10:00, when the game starts, so the first crowd a player meets is the one it always was.
+// The game keeps Swedish time, so a player can start at any hour. Each curve has a floor at 02:00, so the night stays
+// quiet until dawn instead of filling up again after the last evening point.
 
 /** The village away from its squares: up with the morning, a little busier at lunch and after work, home by dusk. */
 export const VILLAGE_CROWD: CrowdHours = [
+  [2, 0.05],
   [5, 0.25],
   [7, 0.6],
   [10, 1],
@@ -23,15 +25,21 @@ export const VILLAGE_CROWD: CrowdHours = [
   [23, 0.1],
 ];
 
-/** Torget: nearly empty at dawn, full around lunch and again late in the afternoon, emptying before dusk. */
+/**
+ * Torget: nearly empty at dawn, full around lunch and again late in the afternoon, emptying before dusk.
+ * Torget's buildings already make it about 1.27 times as busy as the crowd's cap allows (NPC_MAX in pedestrians.ts),
+ * so a multiplier above about 0.79 shows as a full square. These are set so that only the lunch peak meets the cap:
+ * about 32 people at 10:00, 42 at noon and 40 at 16:30. Measure them again if Torget's density changes.
+ */
 export const TORGET_CROWD: CrowdHours = [
+  [2, 0.02],
   [5, 0.15],
-  [8, 0.55],
-  [10, 1],
-  [12, 1.4],
-  [13.5, 1.05],
-  [16.5, 1.3],
-  [18, 0.6],
+  [8, 0.45],
+  [10, 0.6],
+  [12, 0.8],
+  [13.5, 0.6],
+  [16.5, 0.75],
+  [18, 0.45],
   [19, 0.3],
   [23, 0.05],
 ];

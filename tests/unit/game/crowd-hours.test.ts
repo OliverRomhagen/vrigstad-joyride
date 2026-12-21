@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { crowdAt, TORGET_CROWD, VILLAGE_CROWD } from '#game/crowd-hours';
-import { START_H } from '#game/day-cycle';
 
 describe('crowd hours', () => {
   const hours = [
@@ -23,14 +22,17 @@ describe('crowd hours', () => {
     expect(crowdAt(hours, 21)).toBeCloseTo(0.5);
   });
 
-  it('gives the crowd the game always had at the hour it starts', () => {
-    expect(crowdAt(VILLAGE_CROWD, START_H)).toBe(1);
-    expect(crowdAt(TORGET_CROWD, START_H)).toBe(1);
+  it('stays quiet through the night, not only right after the evening', () => {
+    for (const hours of [VILLAGE_CROWD, TORGET_CROWD]) {
+      expect(crowdAt(hours, 1)).toBeLessThan(crowdAt(hours, 23));
+      expect(crowdAt(hours, 2)).toBeLessThan(crowdAt(hours, 1));
+    }
   });
 
   it('fills Torget at lunch and empties it at dawn', () => {
     expect(crowdAt(TORGET_CROWD, 12)).toBeGreaterThan(crowdAt(TORGET_CROWD, 10));
-    expect(crowdAt(TORGET_CROWD, 6)).toBeLessThan(crowdAt(TORGET_CROWD, 12) / 4);
+    expect(crowdAt(TORGET_CROWD, 12)).toBeGreaterThan(crowdAt(TORGET_CROWD, 13.5));
+    expect(crowdAt(TORGET_CROWD, 6)).toBeLessThan(crowdAt(TORGET_CROWD, 12) / 3);
     expect(crowdAt(VILLAGE_CROWD, 6)).toBeLessThan(crowdAt(VILLAGE_CROWD, 12) / 2);
   });
 });
