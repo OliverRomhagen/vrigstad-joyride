@@ -77,6 +77,8 @@ export interface Control {
   readonly held: boolean;
   /** Makes a touch button of the module's own hold the control while a finger is on it. */
   hold(el: Pick<InputElement, 'addEventListener'>): void;
+  /** Lets go of every key and button holding it, as when a touch button it holds is taken off the page mid-press. */
+  dropAll(): void;
 }
 /** The touch joystick: x right, y up, each -1..1; `on` while a finger holds it. */
 export interface Joy {

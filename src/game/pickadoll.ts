@@ -1,7 +1,8 @@
-// The pickadoll lab (#17, ?lab=pickadoll): a proof of concept for trying weapons and ammo side by side. You have every
-// weapon from the start; Q changes the weapon, G its ammo, and the mouse button, X or the Fire button fires, on foot and
-// from a car. The keys and buttons are controls it adds to the game's input (./input.ts). Changing the weapon, the ammo
-// and keeping the aim are commands (`weapon`, `ammo`, `aim`: docs/console.md), which Q, G, C and the buttons run;
+// The weapons (#17), first tried as the pickadoll lab: weapons and ammo side by side. You own none at the start (a
+// character's own weapon excepted). Each weapon is an item in the inventory (./sim/inventory.ts), which says what you
+// own: the dev console's `give <weapon>` gives you one, and a round at the range lends you the pickadoll. Q changes the weapon, G its ammo, and the mouse button, X or the Fire button fires, on foot and from a car.
+// The keys and buttons are controls it adds to the game's input (./input.ts). Changing the weapon, the ammo and keeping
+// the aim are commands (`weapon`, `ammo`, `aim`: docs/console.md), which Q, G, C and the buttons run;
 // firing and holding the aim are held input. The rules are in ./sim/shots.ts and ./sim/ammo.ts and the drawing in
 // ./render/shot-fx.ts; this file reads the controls, shows the two HUD buttons and carries out each hit's effects on
 // the world. A page module: it uses the DOM.
@@ -18,7 +19,7 @@ import type { Rnd } from '#world/random';
 import type { WeaponSound } from './audio/weapon-sound';
 import { CarMode, NO_FLAT, type Wheel } from './cars';
 import { choice, command, optional, toggle } from './command-args';
-import { type Commands, UsageError } from './commands';
+import { type Commands, refuse, UsageError } from './commands';
 import type { Emoting } from './emotes';
 import { damageCar } from './health';
 import { type Control, type Input, MouseButton } from './input';
@@ -44,6 +45,7 @@ import {
 } from './sim/gun-feel';
 import { GUN_HEAT, type GunHeat, type GunHeatRule, heatShot, newGunHeat, spunWaitS, stepGunHeat } from './sim/gun-heat';
 import { HOOK_REACH_M, type Reel, startReel, startTow, stepReel, stepTow, type Tow } from './sim/hook';
+import { countOf, give, type Inventory, type Items } from './sim/inventory';
 import {
   changeTo,
   DEFAULT_SLOTS,
@@ -54,6 +56,9 @@ import {
   ownedSlots,
   pointedFan,
   pointedSlot,
+  stepWeapon,
+  weaponItem,
+  weaponToTakeOut,
   withAmmo,
 } from './sim/loadout';
 import type { PhysicsWorld } from './sim/physics-world';
@@ -119,7 +124,7 @@ const AIM_BACK_M = 3, // the camera sits this far behind your shoulder
   AIM_ZOOM = 0.9, // the field of view while aiming, times the usual
   AIM_ROOM_M = 0.25, // the camera keeps this far from walls
   AIM_MUZZLE_SIDE_M = 0.3; // while aiming, shots leave from your right side, nearer the camera's line
-// the lab's keys: the code Input listens for, and the letter its button shows and announces
+// the weapons' keys: the code Input listens for, and the letter its button shows and announces
 const LAB_KEYS = {
   FIRE: { code: 'KeyX', label: 'X' },
   AIM: { code: 'KeyC', label: 'C' },
@@ -140,9 +145,14 @@ const AMMO_ICONS: Record<AmmoId, LucideIcon> = {
   [AmmoId.DANS]: Music,
   [AmmoId.FOTANGLAR]: Triangle,
 };
-// the lab's commands, by the name typed in the console: what its keys and buttons run
+// the weapons' commands, by the name typed in the console: what their keys and buttons run
 const LAB_COMMANDS = { AIM: 'aim', WEAPON: 'weapon', AMMO: 'ammo', HOLSTER: 'holster', SLOT: 'slot' } as const;
 type LabCommand = (typeof LAB_COMMANDS)[keyof typeof LAB_COMMANDS];
+// what the commands refuse, by the refusal's name (commands.ts, refuse)
+const REFUSED = {
+  NOT_OWNED: 'weapon-not-owned', // a weapon you don't own: `give` in the dev console gives one
+  NO_WEAPONS: 'no-weapons', // nothing to take out: you own no weapon yet
+} as const;
 // the soft lock on a touch screen, where there is no fine aim: the shot goes to the nearest person or car near where you look
 const ASSIST_CONE_RAD = 0.3,
   ASSIST_CONE_CAR_RAD = 0.6, // wider from a car: both thumbs are busy driving
@@ -188,7 +198,7 @@ function wheelView(l: Loadout): WheelSlot {
     icon: ammo ? AMMO_ICONS[ammo.id] : Hand,
   };
 }
-const INTRO_AFTER_S = 5.5; // the lab's own line comes this long after Start, once the start line is gone
+const INTRO_AFTER_S = 5.5; // the weapons' line comes this long after Start, once the start line is gone, and once you own one
 // in Rapier's world, a shot knocks street furniture over with the weapon's push (knockbackOf): the pickadoll's 40 N·s sends a
 // 12 kg mailbox off at about 3 m/s
 const KNOCKBACK_UP_SHARE = 0.3; // this share of the knockback goes upwards, so the prop tips rather than slides
@@ -257,7 +267,11 @@ type Point = { x: number; z: number };
 
 export interface PickadollDeps {
   input: Pick<Input, 'addControl' | 'keys'>;
-  commands: Pick<Commands, 'register' | 'run'>; // the lab adds weapon, hit and aim, and its keys and buttons run them
+  commands: Pick<Commands, 'register' | 'run'>; // the weapons add weapon, ammo, aim, slot and holster, and their keys and buttons run them
+  /** every item there is: the weapons register theirs, so `give <weapon>` can give one */
+  items: Items;
+  /** what you own (game.inventory): the weapons you can take out are the ones in it */
+  inventory: Inventory;
   canvas: Pick<HTMLCanvasElement, 'focus' | 'after'>;
   $(id: string): HTMLElement;
   coarse: boolean;
@@ -269,7 +283,7 @@ export interface PickadollDeps {
   world: Pick<ShotWorld, 'groundAt' | 'collide'>;
   waterLevelAt(x: number, z: number): number; // the water's surface (m) where it is wet, -Infinity where it is dry
   crowd: { readonly npcs: Npc[]; stare(o: Point, r: number, s: number): boolean };
-  /** the model a pedestrian is drawn with (PedestrianMeshes.meshOf): the lab poses it over the crowd's drawing */
+  /** the model a pedestrian is drawn with (PedestrianMeshes.meshOf): the weapons pose it over the crowd's drawing */
   meshOf(n: Npc): PersonMesh | undefined;
   cars: readonly RenderedCar[];
   ragdolls: Pick<Ragdolls, 'push'>;
@@ -293,7 +307,10 @@ export interface PickadollDeps {
   // you look from your own eyes: the crosshair is in the middle, aiming stays at your eyes, and the aim's pitch is
   // handed back as you stop, so the view doesn't jump
   readonly firstPerson: { readonly on: boolean; pitch: number };
-  /** A character's own weapon, which takes the place of the one it was made from: Kaparen's Tysta Tora (?lab=kaparen). */
+  /**
+   * A character's own weapon, which takes the place of the one it was made from and is theirs from the start: Kaparen's
+   * Tysta Tora (?lab=kaparen).
+   */
   ownWeapons?: readonly { weapon: WeaponId; replaces: WeaponId }[];
   /** Pulls the vehicle you ride this hard (m/s², along the ground) in every step from now on, until told 0, 0: Entrahaken's tow. */
   tow?(ax: number, az: number): void;
@@ -319,7 +336,7 @@ function movingOf(c: RenderedCar, o: typeof _bike) {
   return o;
 }
 
-/** The lab's weapons: built once, stepped every frame. */
+/** The weapons: built once, stepped every frame. */
 export class Pickadoll {
   private readonly g: PickadollDeps;
   // ammo: its index in AMMOS; from: the car it was fired from, which it passes through until it first bounces
@@ -402,15 +419,17 @@ export class Pickadoll {
   private readonly scope: HTMLElement; // the scope's dark edge and cross, over the view
   private isScoped = false; // looking through the scope: its edge shows and you are hidden
   private readonly world: ShotWorld & { cars: RenderedCar[] };
-  private readonly hud: WeaponHud; // the Fire, Aim, weapon and ammo buttons
+  private readonly hud: WeaponHud; // the Fire, Aim, weapon and ammo buttons, shown once you have a weapon
   private weapon = START_WEAPON;
   private chosenAmmo = 0; // the ammo picked last, in AMMOS; a weapon that doesn't fire it fires its own (ammo)
   private readonly trigger: Control; // held while the trigger is down
+  private readonly wheelHold: Control; // held while the weapon button is, for the wheel
   private readonly aimHold: Control; // held while the right mouse button is
   private pulledS = -1; // s since a pull that hasn't fired yet, -1 for none: a weapon that isn't automatic fires once per pull
   private coolS = 0;
   private burstLeft = 0; // shots still to come in the burst a pull started
   private introS = INTRO_AFTER_S;
+  private isIntroShown = false;
   private aimKept = false; // aiming was switched on with C or the Aim button
   // you start on Hands, the first slot: nothing in your hand, no crosshair, and the trigger and the aim do nothing yet
   // (a shove: #616). Q or the weapon button steps on from Hands through the weapons and back to it, and Shift+Q back the
@@ -427,12 +446,14 @@ export class Pickadoll {
   // shots fired and hits landed so far, for the test hook (state)
   private fired = 0;
   private hits = 0;
-  // the wheel: its slots (every weapon is yours in the lab), what you held before, how long Q or the weapon button
+  // the wheel: its slots (those of the weapons you own), what you held before, how long Q or the weapon button
   // went down, and where its pointer is
   private readonly wheel: WeaponWheel;
-  private slots: Loadout[]; // a slot's ammo changes from the wheel's fan
-  // the weapons you can hold, as indices in WEAPONS, in the order Q goes through them: every one, but a character's own
-  // weapon only for that character, in place of the one it was made from (PickadollDeps.ownWeapons)
+  private allSlots: Loadout[]; // every slot, owned or not; a slot's ammo changes from the wheel's fan
+  private slots: Loadout[]; // the ones you own (ownedSlots), the same objects as in allSlots
+  private ownsWeapon = false; // you own a weapon, any in the arsenal: kept with what you own, so `update` reads it without a list
+  // the weapons there are, as indices in WEAPONS, in the order Q goes through the ones you own: every one, but a
+  // character's own weapon only for that character, in place of the one it was made from (PickadollDeps.ownWeapons)
   private readonly arsenal: number[];
   private readonly history: LoadoutHistory = { now: DEFAULT_SLOTS[0], last: null };
   private isStepBack = false; // Shift was held as Q went down: a tap steps back
@@ -452,10 +473,13 @@ export class Pickadoll {
     this.arsenal = WEAPONS.flatMap((w, i) =>
       (OWN_WEAPONS.has(w.id) ? own.some(o => o.weapon === w.id) : !own.some(o => o.replaces === w.id)) ? [i] : [],
     );
-    this.slots = ownedSlots(
-      DEFAULT_SLOTS.map(l => (l.weapon ? { ...l, weapon: swap(l.weapon) } : l)),
-      () => true,
-    );
+    // each weapon you can have is an item, owned once and never in the hands slot: a weapon is held through these
+    // controls instead. A character's own weapons are theirs from the start (Kaparen's Tysta Tora and Entrahaken)
+    for (const i of this.arsenal) g.items.register(weaponItem(WEAPONS[i]));
+    for (const o of own) give(g.items, g.inventory, o.weapon);
+    this.allSlots = DEFAULT_SLOTS.map(l => (l.weapon ? { ...l, weapon: swap(l.weapon) } : l));
+    this.slots = ownedSlots(this.allSlots, w => this.owns(w));
+    this.ownsWeapon = this.ownedWeapons.length > 0;
     this.world = { groundAt: g.world.groundAt, collide: g.world.collide, people: g.crowd.npcs, cars: [] };
     this.spikeWorld = {
       cars: g.cars,
@@ -521,7 +545,8 @@ export class Pickadoll {
     // lift would let go of the hold the first one keeps. The button's handlers press and lift the stand-in only for the
     // finger that holds the wheel
     const buttonHold = new EventTarget();
-    g.input.addControl({ release: () => this.letGoWheel(false) }).hold(buttonHold);
+    this.wheelHold = g.input.addControl({ release: () => this.letGoWheel(false) });
+    this.wheelHold.hold(buttonHold);
     this.hud = new WeaponHud(
       {
         pad: g.$('pad'),
@@ -552,7 +577,7 @@ export class Pickadoll {
       this.ammoLabel,
     );
     this.drawHud();
-    this.registerCommands(); // last: a command never reaches a lab that failed half-built
+    this.registerCommands(); // last: a command never reaches weapons that failed half-built
   }
 
   // Q or the weapon button went down: the wheel opens if it stays down (update)
@@ -640,6 +665,33 @@ export class Pickadoll {
     } else if (picks) this.runFromInput(LAB_COMMANDS.WEAPON, this.isStepBack ? WEAPON_BACK : undefined);
   }
 
+  // whether the inventory holds `weapon`
+  private owns(weapon: WeaponId): boolean {
+    return countOf(this.g.inventory, weapon) > 0;
+  }
+
+  // the weapons you own, as indices in WEAPONS
+  private get ownedWeapons(): number[] {
+    return this.arsenal.filter(i => this.owns(WEAPONS[i].id));
+  }
+
+  // the weapons you may take out, in the order Q goes through them: yours, and the pickadoll a round at the range lent you
+  private get heldWeapons(): number[] {
+    return this.arsenal.filter(i => this.mayHold(WEAPONS[i].id));
+  }
+
+  // whether you may take `weapon` out: you own it, or a round at the range lent it to you
+  private mayHold(weapon: WeaponId): boolean {
+    return this.owns(weapon) || (this.lent !== null && weapon === WeaponId.PICKADOLL);
+  }
+
+  /** What you own changed (`give`, the inventory's commands): the wheel's slots and the HUD follow. */
+  ownedChanged() {
+    this.slots = ownedSlots(this.allSlots, w => this.owns(w));
+    this.ownsWeapon = this.ownedWeapons.length > 0;
+    this.drawHud();
+  }
+
   // what is in your hand, as a slot would hold it
   private get loadout(): Loadout {
     return this.holstered
@@ -671,6 +723,13 @@ export class Pickadoll {
   }
 
   private drawHud() {
+    const isShown = this.ownsWeapon || this.lent !== null; // nothing to take out, nothing to show
+    // the Fire and weapon buttons go with the rest: a finger still on one never lets go there, so it is let go here
+    if (!isShown && this.hud.isShown) {
+      this.trigger.dropAll();
+      this.wheelHold.dropAll();
+    }
+    this.hud.showFor(isShown);
     this.hud.weapon = this.weaponName;
     this.hud.ammo = this.ammoLabel;
     const { id } = WEAPONS[this.weapon],
@@ -699,6 +758,10 @@ export class Pickadoll {
   private get ammoLabel(): AmmoLabel {
     const ammo = AMMOS[this.ammo];
     return { name: ammo.name, icon: AMMO_ICONS[ammo.id] };
+  }
+
+  private nameOf(weapon: WeaponId) {
+    return WEAPONS.find(w => w.id === weapon)?.name ?? weapon;
   }
 
   private get weaponName() {
@@ -743,23 +806,26 @@ export class Pickadoll {
       LAB_COMMANDS.WEAPON,
       command({
         help: 'change to the next weapon, Hands among them, the one before, or the one you name',
+        details: 'Only a weapon you own: give in the dev console gives one.',
         examples: ['weapon', 'weapon ' + WEAPON_BACK, 'weapon ' + WeaponId.HAGELBOSSA, 'weapon ' + HANDS], // one everyone holds
-        access: 'player',
+        access: 'player', // Q runs it
+        // every weapon there is, owned or not, so naming one you don't own says so rather than calling it unknown
         args: [optional(choice('weapon', [HANDS, WEAPON_BACK, ...this.arsenal.map(i => WEAPONS[i].id)]))],
         run: ({ weapon }) => {
-          const { arsenal } = this,
-            at = arsenal.indexOf(this.weapon);
           if (weapon === HANDS) this.holster(true);
-          // the one before in the cycle: from Hands the last weapon, and from the first weapon Hands again
-          else if (weapon === WEAPON_BACK) {
-            if (this.holstered) this.pickWeapon(arsenal[arsenal.length - 1]);
-            else if (at <= 0) this.holster(true);
-            else this.pickWeapon(arsenal[at - 1]);
-          } else if (weapon !== undefined) this.pickWeapon(WEAPONS.findIndex(w => w.id === weapon));
-          // the next in the cycle: from Hands the first weapon, and from the last weapon Hands again
-          else if (this.holstered) this.pickWeapon(arsenal[0]);
-          else if (at === arsenal.length - 1) this.holster(true);
-          else this.pickWeapon(arsenal[at + 1]);
+          else if (weapon !== undefined && weapon !== WEAPON_BACK) {
+            const index = WEAPONS.findIndex(w => w.id === weapon);
+            if (!this.mayHold(weapon)) return refuse(REFUSED.NOT_OWNED, "You don't have " + WEAPONS[index].name + '.');
+            this.pickWeapon(index);
+          } else {
+            // the next or the one before in the cycle, Hands among them; with nothing to hold, there is nothing to step to
+            const held = this.heldWeapons,
+              next = stepWeapon(held, this.weapon, this.holstered, weapon === WEAPON_BACK);
+            if (next === null && !held.length && this.holstered)
+              return refuse(REFUSED.NO_WEAPONS, 'No weapons to take out.');
+            if (next === null) this.holster(true);
+            else this.pickWeapon(next);
+          }
           return 'Weapon: ' + this.weaponName + '.';
         },
       }),
@@ -815,7 +881,7 @@ export class Pickadoll {
         examples: ['slot 2', 'slot 2 pang', 'slot ' + SLOT_LAST],
         access: 'player',
         args: [
-          choice('slot', [...this.slots.map((_s, i) => String(i + 1)), SLOT_LAST]),
+          choice('slot', () => [...this.slots.map((_s, i) => String(i + 1)), SLOT_LAST]), // grows with each weapon given
           optional(
             choice(
               'ammo',
@@ -834,10 +900,14 @@ export class Pickadoll {
                   ? 'That slot takes ' + ammos.map(a => a.name).join(', ') + ', not that.'
                   : "That slot's ammo can't be changed.",
               );
-            this.slots = withAmmo(this.slots, i, ammo);
+            this.allSlots = withAmmo(this.allSlots, this.allSlots.indexOf(this.slots[i]), ammo);
+            this.slots = ownedSlots(this.allSlots, w => this.owns(w));
           }
           const l = slot === SLOT_LAST ? this.history.last : this.slots[Number(slot) - 1];
           if (!l) throw new UsageError('Nothing held before this yet.');
+          // what a round lent you is back with the range once it is over
+          if (l.weapon !== null && !this.mayHold(l.weapon))
+            return refuse(REFUSED.NOT_OWNED, "You don't have " + this.nameOf(l.weapon) + ' any more.');
           this.pickLoadout(l);
           return 'Weapon: ' + this.weaponName + (this.holstered ? '' : ', ammo: ' + AMMOS[this.ammo].name) + '.';
         },
@@ -851,7 +921,14 @@ export class Pickadoll {
         access: 'player',
         args: [optional(toggle('away'))],
         run: ({ away }) => {
-          this.holster(away ?? !this.holstered);
+          const putAway = away ?? !this.holstered;
+          // the weapon held last may be one a round lent you and took back, or none yet (the pickadoll you start
+          // pointed at): then the first weapon you may hold comes out instead
+          if (!putAway && this.holstered) {
+            const out = weaponToTakeOut(this.heldWeapons, this.weapon);
+            if (out === undefined) return refuse(REFUSED.NO_WEAPONS, 'No weapons to take out.');
+            this.pickWeapon(out);
+          } else this.holster(putAway);
           return 'Weapon: ' + this.weaponName + '.';
         },
       }),
@@ -878,6 +955,7 @@ export class Pickadoll {
       aiming: this.aimK > 0.5,
       scoped: this.isScoped,
       holstered: this.holstered,
+      owned: this.ownedWeapons.map(i => WEAPONS[i].id), // the weapons you own, by id
       wheel: this.wheel.open,
       spikes: this.spikes.length,
       limping: this.limping.length,
@@ -893,16 +971,17 @@ export class Pickadoll {
       weapon = WEAPONS[this.weapon],
       car = game.inCar ? (game.pcar as RenderedCar | null) : null,
       from: Point = car ?? player;
-    // after the start line has had its time
-    if (game.started && this.introS > 0) {
-      this.introS -= dt;
-      if (this.introS <= 0)
-        this.g.toast(
-          coarse
-            ? 'Lab: pickadoll. Tap Hands at the top for a weapon, or hold it for the wheel; Fire fires, Aim aims, tap the ammo to change it.'
-            : 'Lab: pickadoll. Q or H takes a weapon out, Shift+Q steps back, hold Q for the wheel; click or X fires, right button or C aims, G changes the ammo.',
-          6,
-        );
+    // after the start line has had its time, and once you own a weapon or the range lends you one: with none, there is
+    // nothing to say yet
+    if (game.started && this.introS > 0) this.introS -= dt;
+    if (this.introS <= 0 && !this.isIntroShown && (this.ownsWeapon || this.lent !== null)) {
+      this.isIntroShown = true;
+      this.g.toast(
+        coarse
+          ? 'Weapons: tap Hands at the top to take one out, or hold it for the wheel; Fire fires, Aim aims, tap the ammo to change it.'
+          : 'Weapons: Q or H takes one out, Shift+Q steps back, hold Q for the wheel; click or X fires, right button or C aims, G changes the ammo.',
+        6,
+      );
     }
     this.coolS -= dt;
     this.reelIn(dt, car);
@@ -919,7 +998,7 @@ export class Pickadoll {
     }
 
     // The line of sight is read from the camera as the last frame left it. On the first frame after Start that is
-    // still the intro's, circling far off, so the lab waits one frame
+    // still the intro's, circling far off, so the weapons wait one frame
     this.startedFrames = game.started ? Math.min(2, this.startedFrames + 1) : 0;
     const ready = this.startedFrames > 1 && !this.g.menuOpen && !this.g.inside && game.titleCardT <= 0;
     this.ready = ready;
@@ -927,6 +1006,7 @@ export class Pickadoll {
       this.wheelDownMs >= 0 &&
       !this.wheel.open &&
       ready &&
+      this.slots.length > 1 && // Hands alone: no wheel to pick from
       performance.now() - this.wheelDownMs >= WHEEL_HOLD_S * 1000
     )
       this.openWheel();

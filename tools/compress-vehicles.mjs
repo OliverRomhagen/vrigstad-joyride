@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { runnerImport } from 'vite';
 
 const source = process.argv[2];
-if (!source) throw new Error('Usage: npm run compress:vehicles -- /path/to/original-exports');
+if (!source) throw new Error('Usage: pnpm run compress:vehicles /path/to/original-exports');
 const output = resolve('src/public/media/vehicles');
 if (resolve(source) === output) throw new Error('Source must contain the original, uncompressed exports');
 const require = createRequire(import.meta.url);

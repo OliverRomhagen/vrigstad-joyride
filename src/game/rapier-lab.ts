@@ -55,8 +55,6 @@ export interface RapierLabDeps extends RapierRunDeps {
   fences: Pick<PlotBoundaries, 'panels' | 'detach' | 'reattach'>;
   /** Skroten's yard: its fence, walls, wrecks and heaps, and the buildings whose walls they take the place of */
   yard: Pick<YardLayout, 'solids' | 'passable'>;
-  /** builds the shooting range by Stockarydsvägen (#545), its targets, bank and pavilion: with ?lab=pickadoll, whose weapons it is for */
-  range: boolean;
   /** puts a street lamp's light out while a car has it off its foot (StreetLamps.knockDown) */
   knockDown(id: string, down: boolean): void;
   /** something was knocked off its foot at (x, z): what it is made of, for the sound of it */
@@ -93,9 +91,9 @@ export interface RapierLabState {
   readonly targetsDown: number;
   /** of the targets, the ones that move */
   readonly movers: number;
-  /** the world itself, for the weapons' ray casts (?lab=pickadoll), null once it has failed; not for the test hook */
+  /** the world itself, for the weapons' ray casts, null once it has failed; not for the test hook */
   readonly world: PhysicsWorld | null;
-  /** the model of the target that is prop i, for a shot's splat to stick to (?lab=pickadoll); null for other props */
+  /** the model of the target that is prop i, for a shot's splat to stick to; null for other props */
   targetMesh(i: number): THREE.Object3D | null;
   /**
    * the range's board that prop i is, -1 for any other prop: the standing targets in the order of rangeTargets(), then
@@ -211,9 +209,10 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     });
   });
   const drawnProps = specs.length; // the furniture and the fence panels, drawn by PhysicsProps
-  // the shooting range's targets go last, so the furniture's and the panels' indices match their own lists
-  const standing = g.range ? targetSpecs(g.groundAt).map(t => specs.push(t) - 1) : [],
-    movers = g.range ? moverSpecs(g.groundAt).map(t => specs.push(t) - 1) : [],
+  // the shooting range by Stockarydsvägen (#545): its targets go last, so the furniture's and the panels' indices
+  // match their own lists
+  const standing = targetSpecs(g.groundAt).map(t => specs.push(t) - 1),
+    movers = moverSpecs(g.groundAt).map(t => specs.push(t) - 1),
     targets = [...standing, ...movers];
   const t1 = performance.now();
   const world = new PhysicsWorld(R, {
@@ -221,7 +220,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     heightfield: g.heightfield,
     groundAt: g.groundAt,
     props: specs,
-    blocks: [...(g.range ? rangeBlocks(g.groundAt) : []), kioskBlock(g.heightfield)],
+    blocks: [...rangeBlocks(g.groundAt), kioskBlock(g.heightfield)],
     solids: g.yard.solids,
     passable: g.yard.passable,
   });
@@ -263,24 +262,22 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     },
     heightByProp: specs.slice(0, drawnProps).map(s => s.heightM),
   });
-  const range = g.range
-    ? new ShootingRangeMeshes({
-        scene: g.scene,
-        groundAt: g.groundAt,
-        boxGeo,
-        paintMat,
-        world,
-        targets: standing,
-        movers,
-      })
-    : null;
+  const range = new ShootingRangeMeshes({
+    scene: g.scene,
+    groundAt: g.groundAt,
+    boxGeo,
+    paintMat,
+    world,
+    targets: standing,
+    movers,
+  });
   const run = runRapierWorld(
     g,
     world,
     movers,
     alpha => {
       draw.update(alpha);
-      range?.update(alpha);
+      range.update(alpha);
     },
     () => performance.now(),
     err => console.warn('Lab: rapier failed, and has stopped', err),
@@ -323,11 +320,11 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     get world() {
       return run.failed ? null : world; // stopped: the weapons go back to their own checks
     },
-    targetMesh: i => range?.meshOf(i) ?? null,
+    targetMesh: i => range.meshOf(i),
     boardOf: i => targets.indexOf(i),
     propOf: k => targets[k] ?? -1,
-    lightBoard: (k, on) => range?.light(k, on),
-    wipeBoards: () => range?.wipe(),
+    lightBoard: (k, on) => range.light(k, on),
+    wipeBoards: () => range.wipe(),
   };
 }
 

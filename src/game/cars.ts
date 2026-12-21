@@ -127,6 +127,12 @@ const LOOK_CAR_M = 11,
   LOOK_CAR_SIDE_M = 1.7; // a car this far ahead, and this close to the line ahead, stops traffic
 const LOOK_PLAYER_M = 9,
   LOOK_PLAYER_SIDE_M = 1.8; // the same for you on foot
+// you on foot this close (m) to a traffic car's driver's door stop it too, when it is slower than DOOR_STOP_MS (m/s), so
+// you can take it (#1763); faster, it drives past
+const DOOR_PLAYER_M = 2.5,
+  DOOR_STOP_MS = 6,
+  DOOR_SIDE_M = 1; // the driver's door: this far to the car's left of its middle (m)
+const DOOR_STAND_M = 1.8; // `go traffic` stands you this far to a traffic car's left of its middle (m): at its door, clear of its body
 const STUCK_S = 6,
   GHOST_S = 3; // blocked this long, a traffic car drives through what blocks it for GHOST_S
 /**
@@ -199,7 +205,7 @@ export interface Car extends Point {
   revSteer: number;
   dmg: number; // damage, and the clock (s) of the last hit (health.ts)
   hitAt: number;
-  flat: Wheel | typeof NO_FLAT; // the burst tyre (fotanglar burst one, in the pickadoll lab)
+  flat: Wheel | typeof NO_FLAT; // the burst tyre (fotanglar burst one)
   color: string; // the paint (sRGB): one of T.cols, or one of Plåt-Pelle's special paints (sim/paint-jobs.ts)
   decal: Decal | null; // his flames, stripes or rally number; only his workshop paints them
   mods: CarMods; // Plåt-Pelle's upgrades (sim/upgrades.ts)
@@ -583,6 +589,26 @@ export class Fleet {
       return Object.assign(this.g.addCar(type, p[0], p[1], 0, CarMode.AI), { ri, a, dir, t: 0, first: true });
     }
   }
+  /**
+   * For `go traffic` (dev): stops the traffic car nearest `p` where it is, and gives the spot by its driver's door, where
+   * it waits for you (#1763); null with no traffic, or only wrecks.
+   */
+  stopNearestTraffic(p: Point): Point | null {
+    let best: Car | null = null,
+      bd = Infinity;
+    for (const c of this.cars) {
+      if (c.mode !== CarMode.AI || wrecked(c)) continue;
+      const d = Math.hypot(c.x - p.x, c.z - p.z);
+      if (d < bd) {
+        bd = d;
+        best = c;
+      }
+    }
+    if (!best) return null;
+    best.v = 0;
+    // its left: (-cos h, -sin h)
+    return { x: best.x - Math.cos(best.h) * DOOR_STAND_M, z: best.z - Math.sin(best.h) * DOOR_STAND_M };
+  }
   updateTraffic(c: TrafficCar, dt: number) {
     const {
         roads: { lines: R },
@@ -613,6 +639,9 @@ export class Fleet {
           dz = player.z - c.z,
           fw = dx * fx + dz * fz;
         if (fw > 0 && fw < LOOK_PLAYER_M && Math.abs(-dx * fz + dz * fx) < LOOK_PLAYER_SIDE_M) blocked = true;
+        // at its driver's door, on its left: (fz, -fx)
+        else if (c.v < DOOR_STOP_MS && Math.hypot(dx - fz * DOOR_SIDE_M, dz + fx * DOOR_SIDE_M) < DOOR_PLAYER_M)
+          blocked = true;
       }
     }
     c.blocked = blocked ? c.blocked + dt : 0;

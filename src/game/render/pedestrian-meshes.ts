@@ -82,7 +82,7 @@ export class PedestrianMeshes {
 
   /**
    * The model person `n` is drawn with, from the first frame they're drawn while they're in the crowd: the ragdolls hide
-   * it while they're down, and ?lab=pickadoll poses it over this drawing's (a dance, a limp, a splat). With an instanced
+   * it while they're down, and the weapons pose it over this drawing's (a dance, a limp, a splat). With an instanced
    * crowd, an ask gives them a model of their own, made where they stand, and they're drawn with it until a frame goes by
    * with no ask, while they're on their feet and nothing is stuck to it: then they're back among the instances, so
    * whatever poses it asks every frame. Without one, someone asked for before their first draw gets theirs then, a frame
@@ -165,7 +165,7 @@ export class PedestrianMeshes {
       }
       pose(n, _at);
       const swing = Math.sin(n.phase) * LEG_SWING_RAD;
-      // the ground is set, not the model's height kept: ?lab=pickadoll's hops lift the model after this. Someone drawn
+      // the ground is set, not the model's height kept: the weapons' hops lift the model after this. Someone drawn
       // where they are (they got up, were moved too far for a step, or are new since the last step) is on the ground there
       const ground = this.groundUnder(n),
         y = _at.x === n.x && _at.z === n.z ? ground.now : ground.before + (ground.now - ground.before) * alpha;

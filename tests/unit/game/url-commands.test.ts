@@ -85,14 +85,16 @@ describe('url command', () => {
     expect(page.loaded).toBe('?dev&veg=low&lod=near&lights=on&debug=vegetation&at=10,-20,1.57,0');
   });
 
-  it('takes the hour as the console does, 16:30 as 16.5, and refuses one outside the day', () => {
+  it('takes the hour as the console does, 16:30 as 16.5, at night too, and refuses one outside the clock', () => {
     const { commands, page } = setup('');
     commands.run('url time=16:30 at=0,0');
     expect(page.loaded).toBe('?time=16.5&at=0,0');
     commands.run('url time=7,25 at=0,0');
     expect(page.loaded).toBe('?time=7.25&at=0,0');
+    commands.run('url time=22 at=0,0'); // the clock keeps Swedish time through the night (#1677)
+    expect(page.loaded).toBe('?time=22&at=0,0');
     page.loaded = undefined;
-    for (const hour of ['16:75', '22', 'dusk'])
+    for (const hour of ['16:75', '24.5', 'dusk'])
       expect(commands.execute(`url time=${hour}`), hour).toMatchObject({ ok: false, code: 'usage' });
     expect(page.loaded).toBeUndefined();
   });

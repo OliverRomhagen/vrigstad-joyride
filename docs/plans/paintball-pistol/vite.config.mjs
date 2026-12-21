@@ -1,5 +1,5 @@
 // Serves the repo's root, so preview.html can import the model from src/:
-// npx vite --config docs/plans/paintball-pistol/vite.config.mjs
+// pnpm exec vite --config docs/plans/paintball-pistol/vite.config.mjs
 import { fileURLToPath } from 'node:url';
 
 export default {
