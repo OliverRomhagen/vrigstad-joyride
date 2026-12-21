@@ -136,6 +136,7 @@ fieldset.seg {
     <button type="button" data-view="blender" aria-pressed="true">Blender</button>
     <button type="button" data-view="sketches" aria-pressed="false">With the code sketches</button>
     <button type="button" data-view="drafts" aria-pressed="false">With the box drafts</button>
+    <button type="button" data-view="skroten" aria-pressed="false">Plåt-Pelle</button>
   </fieldset>
   <fieldset class="seg">
     <legend class="sr">Their weapons</legend>
@@ -154,9 +155,9 @@ fieldset.seg {
   </fieldset>
 </div>
 <p class="note">
-  Raggarna and EPA-gänget, made in Blender: Wagge and Conny, EPA-tjej and EPA-lillebror, unarmed or with their weapons.
-  Each is one mesh and one draw call; the even ink is one pass over the screen, the same cost for one person or fifty.
-  Drag to turn them.
+  Raggarna and EPA-gänget, made in Blender: Wagge and Conny, EPA-tjej and EPA-lillebror, unarmed or with their weapons;
+  and Plåt-Pelle, Skroten's owner, beside the two raggare. Each is one mesh and one draw call; the even ink is one pass
+  over the screen, the same cost for one person or fifty. Drag to turn them.
   <span class="cost"></span>
 </p>
 <div class="labels" aria-hidden="true"></div>
@@ -219,6 +220,7 @@ const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder),
     conny: [new URL('./conny.glb', import.meta.url).href, new URL('./conny-armed.glb', import.meta.url).href],
     epaGirl: [new URL('./epa-girl.glb', import.meta.url).href, new URL('./epa-girl-armed.glb', import.meta.url).href],
     epaKid: [new URL('./epa-kid.glb', import.meta.url).href, new URL('./epa-kid-armed.glb', import.meta.url).href],
+    platPelle: [new URL('./plat-pelle.glb', import.meta.url).href], // unarmed only: he has no weapon
   },
   models = Object.fromEntries(
     await Promise.all(Object.entries(FILES).map(async ([key, urls]) => [key, await Promise.all(urls.map(loadModel))])),
@@ -231,12 +233,20 @@ const wagge = waggeGritty(),
   figures = [
     { object: boxDraft(BodyKind.RAGGARE), name: 'Wagge, box draft', at: { drafts: -1.55 } },
     { object: wagge, name: 'Wagge, code sketch', at: { sketches: -1.55 }, shadow: 0 },
-    { pair: models.wagge, name: 'Wagge', at: { blender: -1.25, sketches: -0.5, drafts: -0.5 }, shadow: 1, yaw: 0.12 },
-    { pair: models.conny, name: 'Conny', at: { blender: -0.42 }, shadow: 0, yaw: 0.05 },
+    {
+      pair: models.wagge,
+      name: 'Wagge',
+      at: { blender: -1.25, sketches: -0.5, drafts: -0.5, skroten: -0.9 },
+      shadow: 1,
+      yaw: 0.12,
+    },
+    { pair: models.conny, name: 'Conny', at: { blender: -0.42, skroten: 0.85 }, shadow: 0, yaw: 0.05 },
     { pair: models.epaGirl, name: 'EPA-tjej', at: { blender: 0.42, sketches: 0.5, drafts: 0.5 }, shadow: 2, yaw: -0.2 },
     { pair: models.epaKid, name: 'EPA-lillebror', at: { blender: 1.15 }, shadow: 3, yaw: -0.25 },
     { object: epa, name: 'EPA-tjej, code sketch', at: { sketches: 1.5 }, shadow: 3 },
     { object: boxDraft(BodyKind.EPA_GIRL), name: 'EPA-tjej, box draft', at: { drafts: 1.45 } },
+    // Skroten's owner, between Wagge and Conny for his height and his build against theirs
+    { pair: models.platPelle, name: 'Plåt-Pelle', at: { skroten: 0 }, shadow: 2, yaw: -0.1 },
   ],
   ground = dustyGround();
 wagge.rotation.y = 0.12;
@@ -249,7 +259,9 @@ for (const f of figures) {
 scene.add(ground, ...figures.map(f => f.object));
 function armedMode(on) {
   armed = on;
-  for (const f of figures) if (f.pair) for (const [i, m] of f.pair.entries()) m.root.visible = i === Number(armed);
+  // one with no armed model (Plåt-Pelle) shows the same one either way
+  for (const f of figures)
+    if (f.pair) for (const [i, m] of f.pair.entries()) m.root.visible = f.pair.length === 1 || i === Number(armed);
   for (const b of document.querySelectorAll('[data-armed]'))
     b.setAttribute('aria-pressed', String((b.dataset.armed === 'on') === armed));
 }
@@ -264,7 +276,7 @@ const labelBox = document.querySelector('.labels'),
     labelBox.append(span);
     return span;
   });
-const VIEWS = ['blender', 'sketches', 'drafts'];
+const VIEWS = ['blender', 'sketches', 'drafts', 'skroten'];
 let view = VIEWS.includes(params.get('view')) ? params.get('view') : 'blender';
 function layout(next) {
   view = next;
