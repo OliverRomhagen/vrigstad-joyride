@@ -73,20 +73,19 @@ const stackedRole = (t: { endsWithSentence?: boolean }, role: string) => (t.ends
         {/if}
       </section>
     {/each}
+    <!-- in the prose's column, so it is as wide as the text above it -->
+    {#if data.backlinks.length}
+      <aside class="backlinks">
+        <h2>Linked from</h2>
+        <ul>
+          {#each data.backlinks as b (b.slug)}
+            <li><a href={resolve('/wiki/[...slug]', { slug: b.slug })}>{b.title}</a></li>
+          {/each}
+        </ul>
+      </aside>
+    {/if}
   </div>
 </article>
-
-{#if data.backlinks.length}
-  <aside class="backlinks">
-    <h2>Linked from</h2>
-    <ul>
-      {#each data.backlinks as b (b.slug)}
-        <li><a href={resolve('/wiki/[...slug]', { slug: b.slug })}>{b.title}</a></li>
-      {/each}
-    </ul>
-  </aside>
-{/if}
-
 <style>
 .crumbs {
   font-size: 0.875rem;
@@ -148,22 +147,42 @@ const stackedRole = (t: { endsWithSentence?: boolean }, role: string) => (t.ends
   min-height: 44px;
 }
 
+/* the pages that link here, on one line under the prose: "Linked from: Torget · Slättsjön" */
 .backlinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
   margin-top: 48px;
-  padding: 12px 16px;
+  padding: 10px 16px;
   background: var(--panel);
+  border: 1.5px solid var(--ink);
   border-radius: 10px;
+  box-shadow: var(--ink-lift);
   max-width: 68ch;
 }
 .backlinks h2 {
-  font-size: 1rem;
+  font: 600 0.875rem var(--font);
   text-transform: uppercase;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   color: var(--muted);
-  margin: 0 0 4px;
+  margin: 0;
+}
+.backlinks h2::after {
+  content: ":";
 }
 .backlinks ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 0;
   margin: 0;
-  padding-left: 18px;
+  padding: 0;
+  list-style: none;
+}
+/* a dot between two links, not read aloud: a list already says where one ends */
+.backlinks li + li::before {
+  content: "·" / "";
+  margin: 0 8px;
+  color: var(--muted);
 }
 </style>

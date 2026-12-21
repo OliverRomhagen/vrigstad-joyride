@@ -36,7 +36,8 @@ aside {
   gap: 12px;
   padding: 10px 10px 14px;
   background: var(--panel);
-  border: 1px solid var(--line);
+  border: 1.5px solid var(--ink);
   border-radius: 12px;
+  box-shadow: var(--ink-lift);
 }
 </style>
