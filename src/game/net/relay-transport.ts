@@ -20,7 +20,7 @@ import {
 } from './relay-protocol';
 import type { RoomLink, Transport } from './transport';
 
-/** The relay the game uses, unless the address names one on this computer or the home network (see relayFrom). */
+/** The relay the game uses, unless the address names one on this computer or the home network (see pageRelay). */
 const RELAY_URL = 'wss://vrigstad-relay.mickepunktjohn.workers.dev';
 const WELCOME_MS = 10_000, // a relay that hasn't said who this player is by then isn't coming (ms)
   // with this much unsent, a snapshot is skipped: a newer one follows. About two snapshots: a WebSocket delivers in
@@ -41,7 +41,7 @@ const notice = (relay: Relay) =>
     : `the relay at ${relay.url.host}, which isn’t the game’s, does, and sees all you send.`);
 
 /** What joining the room tells the relay, for the player to read before the page connects. */
-export const relayNotice = () => notice(relayFrom(new URLSearchParams(location.search)));
+export const relayNotice = () => notice(pageRelay());
 
 /** This player in a room on the relay. */
 export class RelayRoom implements Transport {
@@ -88,7 +88,7 @@ export class RelayRoom implements Transport {
    * Resolves once the relay has said who this player is; rejects with a line for the player if it can't.
    */
   static connect(room: string | null): Promise<RelayRoom> {
-    const relay = relayFrom(new URLSearchParams(location.search));
+    const relay = pageRelay();
     if (!room || !ROOM_ID.test(room)) {
       room = newRoomId(crypto.getRandomValues(new Uint8Array(ROOM_ID_LENGTH)));
       history.replaceState(history.state, '', withParam(location.search, NetParam.ROOM, room) + location.hash);
@@ -173,12 +173,12 @@ export class RelayRoom implements Transport {
 }
 
 /**
- * The relay to use: the game's, or one the address names, which counts only on this computer or the home network (a
- * `wrangler dev`): a link that named someone else's relay would hand it everyone who follows the link, and their IP
+ * The relay to use: the game's, or one the page's address names, which counts only on this computer or the home network
+ * (a `wrangler dev`): a link that named someone else's relay would hand it everyone who follows the link, and their IP
  * addresses.
  */
-function relayFrom(query: URLSearchParams): Relay {
-  const named = query.get(NetParam.RELAY);
+function pageRelay(): Relay {
+  const named = new URLSearchParams(location.search).get(NetParam.RELAY);
   if (named) {
     try {
       const url = new URL(named);
