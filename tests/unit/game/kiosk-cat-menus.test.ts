@@ -4,17 +4,26 @@ import { CAT_TREAT, type Cat, CatState, treatsOf } from '#game/cats';
 import { brokeLine, KORV_KR, TREATS_KR } from '#game/economy';
 import { HP_MAX, KORV_HP } from '#game/health';
 import { KioskCatMenus, type KioskCatMenusDeps } from '#game/kiosk-cat-menus';
-import { KioskVisits } from '#game/kiosk-visits';
+import { KIOSK_GREETING_LINES, KIOSK_PLAIN_GREETING, KioskVisit, KioskVisits } from '#game/kiosk-visits';
 import type { MenuItem } from '#game/pets';
 import type { Place } from '#game/places';
 import { give, Items } from '#game/sim/inventory';
 import { newGameState } from '#game/state';
 
 // The menus with a stub plate: `open` holds the last menu opened, and `choose` picks from it.
-function menus(o: { hp?: number; treats?: number; kr?: number; side?: KioskSide; atKiosk?: boolean } = {}) {
+function menus(
+  o: { hp?: number; treats?: number; kr?: number; side?: KioskSide; atKiosk?: boolean; stars?: number } = {},
+) {
   const calls: string[] = [];
   const hours = { side: o.side ?? KioskSide.DAY };
-  let open: { kind: string; items: MenuItem[]; pick: (k: string) => void; stay?: (() => boolean) | null } | null = null;
+  let open: {
+    kind: string;
+    title: string;
+    items: MenuItem[];
+    pick: (k: string) => void;
+    stay?: (() => boolean) | null;
+  } | null = null;
+  const visits = new KioskVisits();
   const items = new Items();
   items.register(CAT_TREAT);
   const game = newGameState(),
@@ -37,8 +46,8 @@ function menus(o: { hp?: number; treats?: number; kr?: number; side?: KioskSide;
     player,
     colony,
     health,
-    openMenu: (kind, _title, items, pick, stay) => {
-      open = { kind, items, pick, stay };
+    openMenu: (kind, title, items, pick, stay) => {
+      open = { kind, title, items, pick, stay };
     },
     esc: t => t,
     toast: m => void calls.push('toast ' + m),
@@ -49,18 +58,52 @@ function menus(o: { hp?: number; treats?: number; kr?: number; side?: KioskSide;
     get kioskSide() {
       return hours.side;
     },
-    visits: new KioskVisits(),
-    stars: 0,
+    visits,
+    stars: o.stars ?? 0,
     showHeart: () => void calls.push('heart'),
     drawPets: () => {},
     drawTreats: () => void calls.push('treats ' + treats()),
     drawHealth: () => {},
   };
   const choose = (k: string) => open!.pick(k);
-  return { m: new KioskCatMenus(g), hours, calls, game, treats, health, player, wallet, menu: () => open, choose };
+  return {
+    m: new KioskCatMenus(g),
+    hours,
+    visits,
+    calls,
+    game,
+    treats,
+    health,
+    player,
+    wallet,
+    menu: () => open,
+    choose,
+  };
 }
 
 describe('the kiosk', () => {
+  it("greets you on the menu's title, and notices the sirens while you're wanted", () => {
+    expect(
+      (() => {
+        const t = menus();
+        t.m.openKiosk();
+        return t.menu()!.title;
+      })(),
+    ).toBe(KIOSK_PLAIN_GREETING);
+    const t = menus({ stars: 1 });
+    t.m.openKiosk();
+    expect(KIOSK_GREETING_LINES[KioskVisit.AFTER_TROUBLE]).toContain(t.menu()!.title);
+  });
+
+  it('counts no visit while it is shut, so the next day it opens still greets you as new', () => {
+    const t = menus({ side: KioskSide.SHUT });
+    t.m.openKiosk();
+    expect(t.calls).toEqual(['toast ”Dä ä stängt. Ja har öppet 5 te 17.”']);
+    t.hours.side = KioskSide.DAY;
+    t.m.openKiosk();
+    expect(t.menu()!.title).toBe(KIOSK_PLAIN_GREETING);
+  });
+
   it('turns you away with when it opens while the shutter is down, and sells nothing', () => {
     const t = menus({ side: KioskSide.SHUT });
     t.m.openKiosk();

@@ -59,7 +59,10 @@ const GREETING_SEED = 4721; // her own stream: which line she picks doesn't shif
 /** The visits she remembers this session, and the line she greets each with. */
 export class KioskVisits {
   private visits = 0;
-  private nightSince = false; // her night side has come round since your last visit
+  private nightSince = false; // her night side has come round since your last counted visit
+  private left = true; // you've been away from her hatch since the last counted visit: only then is it a new one
+  private today: number | null = null; // the calendar day the game's clock is on, when it keeps real dates
+  private lastDay: number | null = null; // and the one your last counted visit was on
   private regulars = 0; // regular visits so far, so every other one gets the plain greeting
   private readonly lastLine = new Map<KioskVisit, string>(); // so she never says the same line twice in a row
   private readonly rnd: Rnd;
@@ -68,16 +71,29 @@ export class KioskVisits {
     this.rnd = rnd;
   }
 
-  /** Each game step, with the kiosk's side by the clock: notes a night between two of your visits. */
-  see(side: KioskSide) {
+  /**
+   * Each game step: the kiosk's side by the clock, whether you're at her hatch, and the calendar day (null on a clock
+   * without real dates). A night between two visits shows either as her night side seen in a step, or, sturdier, as a
+   * new date at the next visit: a tab hidden overnight runs no steps.
+   */
+  see(side: KioskSide, near: boolean, day: number | null) {
     if (side === KioskSide.NIGHT && this.visits > 0) this.nightSince = true;
+    if (!near) this.left = true;
+    this.today = day;
   }
 
-  /** Counts a visit by day (her menu opening) and says which greeting it gets. */
-  visit(wanted: boolean): KioskVisit {
+  /**
+   * Counts a visit by day (her menu opening) and says which greeting it gets, or null when it isn't a new visit:
+   * reopening her menu, or the plate coming back after a purchase, without having left her hatch.
+   */
+  visit(wanted: boolean): KioskVisit | null {
+    if (!this.left) return null;
+    this.left = false;
     this.visits++;
-    const afterNight = this.nightSince;
+    const newDay = this.today !== null && this.lastDay !== null && this.today !== this.lastDay;
+    const afterNight = this.nightSince || newDay;
     this.nightSince = false; // a night is greeted once
+    this.lastDay = this.today;
     if (wanted) return KioskVisit.AFTER_TROUBLE;
     if (afterNight) return KioskVisit.AFTER_NIGHT;
     if (this.visits >= REGULAR_FROM) return KioskVisit.REGULAR;
@@ -88,6 +104,7 @@ export class KioskVisits {
   /** Counts a visit by day and gives her greeting for it, for the menu plate's title. */
   greet(wanted: boolean): string {
     const kind = this.visit(wanted);
+    if (kind === null) return KIOSK_PLAIN_GREETING; // the same visit: no new greeting, nothing counted or rolled
     if (kind === KioskVisit.REGULAR && this.regulars++ % 2 === 1) return KIOSK_PLAIN_GREETING; // not needy: every other time
     return this.pick(kind);
   }

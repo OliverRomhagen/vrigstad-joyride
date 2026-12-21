@@ -62,7 +62,7 @@ export class KioskCatMenus {
     }
     openMenu(
       'kiosk',
-      this.g.visits.greet(this.g.stars > 0),
+      this.g.esc(this.g.visits.greet(this.g.stars > 0)), // her lines hold no markup; escaped all the same
       [
         ['triss', 'Trisslott <small>' + fmtKr(TRISS_KR) + '</small>'],
         ['potato', 'Het potatis <small>' + fmtKr(POTATO.FEE_KR) + ' · vinst ' + fmtKr(POTATO.PRIZE_KR) + '</small>'],
