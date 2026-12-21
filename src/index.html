@@ -202,6 +202,10 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
   padding: 0 max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); }
 #title-card h2 { margin: 0; font: 700 clamp(56px, 16vw, 140px)/.95 var(--display); letter-spacing: .02em; color: #fff; text-shadow: 0 4px 0 var(--alarm); }
 #title-card p { margin: 6px auto 0; max-width: 34em; font: 500 16px var(--body); white-space: pre-line; }   /* pre-line: the police radio's line comes on a line of its own */
+#title-card.reading { background: transparent; }   /* you move again: only the text stays, to finish reading */
+#title-card.reading h2 { opacity: 0; }   /* kept in the layout, so the text doesn't jump */
+#title-card.reading p { text-shadow: 0 1px 3px rgba(0, 0, 0, .85); }
+@media (prefers-reduced-motion: no-preference) { #title-card.reading, #title-card.reading h2 { transition: background-color .25s ease-out, opacity .25s ease-out; } }
 
 #intro { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: auto; overflow: auto;
   background: linear-gradient(to top, rgba(12, 18, 16, .82), rgba(12, 18, 16, .25));

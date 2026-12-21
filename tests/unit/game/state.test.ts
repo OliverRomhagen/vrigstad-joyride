@@ -15,6 +15,7 @@ describe('newGameState', () => {
       inventory: { counts: {}, held: null }, // nothing owned, empty hands
       clockS: 0,
       titleCardT: 0, // no title card up
+      titleCardShowT: 0,
       ramCool: 0, // the first ram can give a star at once
     });
   });

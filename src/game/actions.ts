@@ -70,7 +70,7 @@ export interface ActionsDeps {
   replaceTaken(taken: Car, p: Point): void; // a traffic car you take: a new one drives in out of sight of p
   drawStolen(): void;
   drawHealth(): void;
-  titleCard(title: string, msg: string, secs?: number): void; // secs: how long it stays up, else its usual 3 s
+  titleCard(title: string, msg: string, secs?: number): void; // secs: how long it stays on screen, else TITLE_CARD_S; it holds you still for TITLE_CARD_S at most
   radio(e: RadioEvent): string; // the police radio's line for this moment (sim/police-radio.ts)
   caught(): void; // Gripen!, however it came: a night heist that runs (lab heist) ends, and its loot goes back
   abandonHeist(): void; // back to Torget or a safehouse without Gripen! (R, a knock-out): a running night heist ends the same way
@@ -381,7 +381,7 @@ export class Actions {
       'Busted. The police ' + (fineKr ? 'fine you ' + fmtKr(fineKr) + ' and ' : '') + 'drop you off at Torget.',
       said,
     );
-    titleCard('Gripen!', msg, said ? radioToastSecs(msg) : undefined); // a radio line makes the card long: it stays up long enough to read, as a toast does
+    titleCard('Gripen!', msg, said ? radioToastSecs(msg) : undefined); // a radio line makes the card long: it stays on screen long enough to read, as a toast does, though you move again after TITLE_CARD_S
   };
   // health at zero: with the police after you it's Gripen!, otherwise you come to at the nearest safehouse, or Torget
   knockedOut = () => {

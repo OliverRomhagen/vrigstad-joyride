@@ -178,12 +178,21 @@ export class Hud {
     const { $ } = this.g;
     $('title-card-t').textContent = title;
     $('title-card-p').textContent = msg;
-    $('title-card').hidden = false;
+    const card = $('title-card');
+    card.classList.remove('reading');
+    card.hidden = false;
     this.hideToast();
   }
 
+  /** You can move again: the tint and the big title go, and the text stays until the card is hidden. */
+  releaseTitleCard() {
+    this.g.$('title-card').classList.add('reading');
+  }
+
   hideTitleCard() {
-    this.g.$('title-card').hidden = true;
+    const card = this.g.$('title-card');
+    card.hidden = true;
+    card.classList.remove('reading');
   }
 
   /** A red flash that fades, stronger for a harder hurt of `n` health. */
