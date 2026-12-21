@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { PART_EFFECTS, PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
 import { effectOf, isPartSlot, optionOf, PART_SHELVES, partOf, partsFor, shelfFor } from '#game/sim/car-parts';
+import { NEON_IDS } from '#game/sim/parts/neon';
 import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
-import { accelOf, damageShare, gripShare, noMods, topSpeedOf } from '#game/sim/upgrades';
+import { accelOf, damageShare, flipNeon, gripShare, noMods, topSpeedOf } from '#game/sim/upgrades';
 import { specFor, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 
 const TYPES = Object.keys(VEHICLE_SPECS) as (keyof typeof VEHICLE_SPECS)[];
@@ -35,6 +36,29 @@ describe('the car parts catalogue', () => {
     const fits = TYPES.filter(t => partsFor(t).some(s => s.slot === PART_SLOTS.RIMS));
     expect(fits).toEqual(['volvo', 'saab', 'epa']);
     expect(partsFor('polis')).toEqual([]);
+  });
+
+  it('fits neon on every type but the police car, in the special tab', () => {
+    const neon = shelfFor(PART_SLOTS.NEON)!;
+    expect(neon.tab).toBe(PART_TABS.SPECIAL);
+    expect(TYPES.filter(t => neon.fits(t)).sort()).toEqual(['crosser', 'epa', 'saab', 'traktor', 'volvo']);
+    expect(neon.options.map(o => [o.id, o.name])).toEqual([
+      ['blue', 'Blått neon'],
+      ['pink', 'Rosa neon'],
+      ['green', 'Grönt neon'],
+    ]);
+  });
+
+  it('switches neon off and on again with N, and does nothing in a car without it', () => {
+    const lit = { parts: { [PART_SLOTS.NEON]: NEON_IDS.GREEN }, neonOff: false };
+    expect(flipNeon(lit)).toContain('Mörkt');
+    expect(lit.neonOff).toBe(true);
+    expect(flipNeon(lit)).toContain('lyser');
+    expect(lit.neonOff).toBe(false);
+    const plain = { parts: {}, neonOff: false };
+    expect(flipNeon(plain)).toBeNull();
+    expect(plain.neonOff).toBe(false);
+    expect(flipNeon(null)).toBeNull();
   });
 
   it('prices rims by their finish', () => {

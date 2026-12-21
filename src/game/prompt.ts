@@ -11,6 +11,7 @@ import type { KioskBackHatch } from './kiosk-back-hatch';
 import { KIOSK_HOURS } from './opening-hours';
 import type { Place } from './places';
 import { tooFastToGetOut } from './player';
+import { PART_SLOTS } from './sim/car-part-types';
 import { hasHydraulics } from './sim/parts/suspension';
 import { hasLimiterSwitch } from './sim/upgrades';
 import type { GameState } from './state';
@@ -19,6 +20,11 @@ import { DOG_NAME } from './yard-dog';
 // a tuned EPA's limiter on the speed plate, with the key that flips it; a touch screen shows the Limiter button instead
 const limiterNote = (c: Car, coarse: boolean) =>
   hasLimiterSwitch(c) ? (c.limiterOff ? ' · limiter off' : ' · limiter on') + (coarse ? '' : ' (T)') : '';
+/** The key that switches a car's neon off and on (sim/parts/neon.ts): one constant for the key and the letter the speed plate shows. */
+export const NEON_KEY = { CODE: 'KeyN', LABEL: 'N' } as const;
+// the neon's switch on the speed plate, on a keyboard only: a touch screen has no button for it yet (#1844)
+const neonNote = (c: Car, coarse: boolean) =>
+  c.parts[PART_SLOTS.NEON] && !coarse ? (c.neonOff ? ' · neon off' : ' · neon on') + ` (${NEON_KEY.LABEL})` : '';
 // beside "Get out": the key that switches to the driver's seat and back (cockpit.ts); a touch screen has the View button
 const viewNote = (inDriverSeat: boolean) =>
   '<span class="also"><kbd>V</kbd>' + (inDriverSeat ? 'Behind the car' : 'Driver’s seat') + '</span>';
@@ -215,7 +221,8 @@ export class ActionPrompt {
     if (game.inCar && game.pcar) {
       $('kmh').textContent = String(Math.round(Math.abs(game.pcar.v) * 3.6));
       $('carname').textContent =
-        carName(game.pcar) + (wrecked(game.pcar) ? ' · wrecked' : limiterNote(game.pcar, coarse));
+        carName(game.pcar) +
+        (wrecked(game.pcar) ? ' · wrecked' : limiterNote(game.pcar, coarse) + neonNote(game.pcar, coarse));
     }
     $('p-limiter').hidden = !(game.inCar && game.pcar && hasLimiterSwitch(game.pcar));
     $('p-hop').hidden = !(game.inCar && game.pcar && hasHydraulics(game.pcar.parts));
