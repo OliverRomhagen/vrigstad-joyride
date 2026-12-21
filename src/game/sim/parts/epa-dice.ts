@@ -1,7 +1,7 @@
 // The EPA-traktor's fluffy dice (#466): a pair hanging from the mirror. Looks only; an EPA-traktor's cabin (the Duett's) is the
 // one model whose mirror spot is measured (render/car-parts/epa-dice.ts).
-import { PART_SLOTS, PART_TABS, type PartShelf } from '../car-part-types';
-import { SHOWROOM_VIEWS } from '../showroom-views';
+import { PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
+import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 
 export const DICE_COLOURS = { WHITE: 'white', PINK: 'pink', RED: 'red' } as const;
 

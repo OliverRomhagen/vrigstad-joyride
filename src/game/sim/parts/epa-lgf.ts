@@ -1,8 +1,8 @@
 // The EPA-traktor's LGF sign (#466): the orange-red triangle on its tail that marks a slow vehicle. By law it stays on; "Ta bort"
 // is the joke, and Plåt-Pelle says so. Only the EPA-traktor has one (its model's `trim_lgf_orange`). For looks: no top speed
 // change (that stays with the limiter switch, #441).
-import { PART_SLOTS, PART_TABS, type PartShelf } from '../car-part-types';
-import { SHOWROOM_VIEWS } from '../showroom-views';
+import { PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
+import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 
 export const LGF_OPTIONS = { BIG: 'big', LED: 'led', OFF: 'off' } as const;
 

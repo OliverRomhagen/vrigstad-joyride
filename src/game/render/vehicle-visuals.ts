@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { LampState } from '#game/car-lamps';
 import { NO_FLAT } from '#game/cars';
 import { type CarParts, noParts, type PartSlot } from '#game/sim/car-part-types';
+import { STEP_S } from '#game/sim/fixed-step';
 import { DECALS, type Decal, isMetallicPaint } from '#game/sim/paint-jobs';
 import { PART_DRAWERS, type PartDrawer, type PartFrame, type PartTarget } from './car-parts';
 import { decalMeshes, disposeDecal, glassByRays, type Panel, type SideSpan, sideSpanByRays } from './paint-decals';
@@ -100,7 +101,9 @@ type View = {
   parts: CarParts; // the car's parts, as last handed over; drawn on the model once it has loaded
   moving: { drawer: PartDrawer; id: string }[]; // the worn parts that animate (a drawer's tick), set when they are fitted
   target?: PartTarget; // the model and materials the drawers work on, made once with the model
-  lastSpeed: number; // the car's speed at the last frame (m/s), for the acceleration the moving parts read
+  lastSpeed: number; // the car's speed when it last changed (m/s), for the acceleration the moving parts read
+  sinceSpeedS: number; // time since the speed last changed (s): it changes only on a sim step, not every frame
+  longAcc: number; // the acceleration last measured over those steps (m/s²)
   steering?: Steering;
   steer: number; // rad the front wheels are turned, as last synced
 };
@@ -351,6 +354,10 @@ export class VehicleVisuals {
     const target = { root: view.root, materials: view.materials };
     view.target = target;
     view.moving = [];
+    // parts fitted on a standing car start from its speed now, not the one it had when it was attached
+    view.lastSpeed = view.car.v ?? 0;
+    view.sinceSpeedS = 0;
+    view.longAcc = 0;
     for (const slot of Object.keys(PART_DRAWERS) as PartSlot[]) {
       const drawer = PART_DRAWERS[slot],
         id = view.parts[slot];
@@ -416,6 +423,8 @@ export class VehicleVisuals {
       parts: car.parts ?? noParts(), // a car that comes with parts has them drawn once its model loads
       moving: [],
       lastSpeed: car.v ?? 0,
+      sinceSpeedS: 0,
+      longAcc: 0,
       selected: false,
       removed: false,
       x: car.x,
@@ -496,9 +505,17 @@ export class VehicleVisuals {
     frame.timeS = this.time;
     frame.dt = dt;
     frame.calm = this.calmMotion?.() ?? false;
-    frame.longAcc = dt > 0 ? ((car.v ?? 0) - view.lastSpeed) / dt : 0;
-    frame.latAcc = (car.v ?? 0) * (car.yr ?? 0);
-    view.lastSpeed = car.v ?? 0;
+    // the speed moves only on a sim step, so measure over the steps' time: at 144 Hz most frames see no step, and dividing by the
+    // frame's dt would read nothing, then 2.4 times the push. With no step for longer than one, the car holds its speed
+    const v = car.v ?? 0;
+    view.sinceSpeedS += dt;
+    if (v !== view.lastSpeed) {
+      view.longAcc = (v - view.lastSpeed) / view.sinceSpeedS;
+      view.lastSpeed = v;
+      view.sinceSpeedS = 0;
+    } else if (view.sinceSpeedS > STEP_S * 1.5) view.longAcc = 0;
+    frame.longAcc = view.longAcc;
+    frame.latAcc = v * (car.yr ?? 0);
     if (!view.root?.visible || !view.target) return;
     for (const m of view.moving) m.drawer.tick?.(view.target, m.id, frame);
   }

@@ -3,10 +3,10 @@
 // hang still for reduced motion. Their cords are rigid and the swing turns the group about the mirror. Their own materials and
 // geometry are the drawer's: freed when the option changes or the car goes (the car frees `materials`).
 import * as THREE from 'three';
+import { BODY_NODE } from '#game/render/vehicle-registry';
 import { DICE_COLOURS } from '#game/sim/parts/epa-dice';
 import { type DiceSwing, restingDice, stepDiceSwing } from '#game/sim/parts/epa-motion';
 import { col } from '#world/three-legacy';
-import { BODY_NODE } from '../vehicle-registry';
 import type { PartDrawer, PartFrame, PartTarget } from './index';
 
 const DICE_NODE = 'parts_dice'; // not 'body_' (the paint's) and not 'glass_' (the damage's cracks)
