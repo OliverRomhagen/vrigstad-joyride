@@ -1,0 +1,123 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Connector, NetParam } from '#game/net/connector-names';
+import { connect } from '#game/net/connectors';
+import { ROOM_ID, ROOM_ID_LENGTH } from '#game/net/relay-protocol';
+import { RelayRoom } from '#game/net/relay-transport';
+
+/** The sockets the page opened, by the address each went to. */
+let opened: string[];
+/** The page's address as the page last set it. */
+let search: string;
+
+beforeEach(() => {
+  opened = [];
+  search = '';
+  vi.stubGlobal('__BUILD__', 'test-build');
+  vi.stubGlobal('location', {
+    origin: 'https://example.test',
+    pathname: '/play/',
+    hash: '',
+    get search() {
+      return search;
+    },
+  });
+  vi.stubGlobal('history', {
+    state: null,
+    replaceState: (_state: unknown, _title: string, url: string) => {
+      search = url;
+    },
+  });
+  // a socket that never hears back: what these tests check happens before the relay answers
+  vi.stubGlobal(
+    'WebSocket',
+    class {
+      onmessage: unknown = null;
+      onclose: unknown = null;
+      constructor(url: string) {
+        opened.push(url);
+      }
+      close() {}
+    },
+  );
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+/** Connects with the page's address at `query`, and gives what happened before the relay answered. */
+async function connectAt(query: string) {
+  vi.useFakeTimers();
+  search = query;
+  const room = new URLSearchParams(query).get(NetParam.ROOM),
+    outcome = RelayRoom.connect(room).then(
+      () => 'joined',
+      (err: Error) => err.message,
+    );
+  // past the wait for the relay's welcome, so a connect that did open a socket settles too
+  await vi.runAllTimersAsync();
+  return { said: await outcome, opened, search };
+}
+
+describe('connecting to the relay', () => {
+  it('says a broken link is broken before the player is asked to agree to the relay', async () => {
+    search = '?net=relay&room=abcdefg';
+    let asked = false;
+    const said = await connect(Connector.RELAY, 'abcdefg', async () => {
+      asked = true;
+    }).then(
+      () => 'joined',
+      (err: Error) => err.message,
+    );
+    expect(said).toMatch(/link is broken/);
+    expect(asked).toBe(false);
+    expect(opened).toEqual([]);
+  });
+});
+
+describe('RelayRoom.connect', () => {
+  it('stops with a line for the player when the link names a room id cut short', async () => {
+    const { said, opened, search } = await connectAt('?lab=multiplayer&net=relay&room=abcdefg');
+    expect(said).toMatch(/link is broken/);
+    // nothing joined, and the address still says what the friend sent
+    expect(opened).toEqual([]);
+    expect(search).toBe('?lab=multiplayer&net=relay&room=abcdefg');
+  });
+
+  it('stops the same way for a room id a chat app changed', async () => {
+    const { said, opened } = await connectAt('?room=abcdefghijkm.');
+    expect(said).toMatch(/link is broken/);
+    expect(opened).toEqual([]);
+  });
+
+  it('stops the same way for a link cut right after room=', async () => {
+    const { said, opened } = await connectAt('?lab=multiplayer&net=relay&room=');
+    expect(said).toMatch(/link is broken/);
+    expect(opened).toEqual([]);
+  });
+
+  it('says the link is broken, not that it is from another version, when it is both', async () => {
+    const { said, search } = await connectAt('?room=abcdefg&build=other-build');
+    expect(said).toMatch(/link is broken/);
+    // a reload wouldn't mend it, so the address isn't moved to this build
+    expect(search).toBe('?room=abcdefg&build=other-build');
+  });
+
+  it('makes a new room, and puts it in the address, when the link names none', async () => {
+    const { opened, search } = await connectAt('?lab=multiplayer&net=relay');
+    const room = new URLSearchParams(search).get(NetParam.ROOM) ?? '';
+    expect(room).toHaveLength(ROOM_ID_LENGTH);
+    expect(ROOM_ID.test(room)).toBe(true);
+    expect(new URLSearchParams(search).get(NetParam.BUILD)).toBe('test-build');
+    expect(opened).toHaveLength(1);
+    expect(opened[0].endsWith('/' + room)).toBe(true);
+  });
+
+  it('joins the room a whole link names, keeping the address', async () => {
+    const { opened, search } = await connectAt('?room=abcdefghijkm&build=test-build');
+    expect(search).toBe('?room=abcdefghijkm&build=test-build');
+    expect(opened).toHaveLength(1);
+    expect(opened[0].endsWith('/abcdefghijkm')).toBe(true);
+  });
+});

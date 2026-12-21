@@ -32,6 +32,11 @@ const WELCOME_MS = 10_000, // a relay that hasn't said who this player is by the
  */
 const OTHER_BUILD =
   'This link is from another version of the game. Reload to join its room in this version; the others in it need to reload too.';
+/**
+ * What a player hears whose address names a room no room can be called, as a link a chat app cut short or took a
+ * character into: a new room would leave them alone without knowing why, while their friends wait in the real one.
+ */
+const BROKEN_LINK = 'This invite link is broken. Ask your friend to send it again.';
 
 /** The relay a player connects to, and whether it is the game's own. */
 interface Relay {
@@ -45,6 +50,14 @@ const notice = (relay: Relay) =>
   (relay.ours
     ? 'the relay does, a server run by a member of the project, and passes on your position and car. It keeps your address for a minute, to limit how often one can join, and stores nothing else.'
     : `the relay at ${relay.url.host}, which isn’t the game’s, does, and sees all you send.`);
+
+/**
+ * Why the room the address names can't be joined, or null when it can, or names none (`room` is null: a new room).
+ * First of all, as no reload mends it, only a new link: before the notice, so the player doesn't agree to join a room
+ * that can't be joined. An empty id is a link cut right after `room=`.
+ */
+export const brokenLink = (room: string | null) =>
+  room !== null && !ROOM_ID.test(room) ? new Error(BROKEN_LINK) : null;
 
 /** What joining the room tells the relay, for the player to read before the page connects. */
 export const relayNotice = () => notice(pageRelay());
@@ -92,9 +105,12 @@ export class RelayRoom implements Transport {
   /**
    * Joins `room` on the relay, or a new room when the address names none, and puts the room and this build in the
    * page's address. Resolves once the relay has said who this player is; rejects with a line for the player if it can't,
-   * as for a link from another build: the relay keeps each build's rooms apart, and the site's next deploy is one.
+   * as for a room id that is no room's (a link cut short), or a link from another build: the relay keeps each build's
+   * rooms apart, and the site's next deploy is one.
    */
   static connect(room: string | null): Promise<RelayRoom> {
+    const broken = brokenLink(room);
+    if (broken) return Promise.reject(broken);
     const relay = pageRelay(),
       linked = new URLSearchParams(location.search).get(NetParam.BUILD);
     // before connecting, so the relay never sees a player who can't join; a link from before builds were written joins.
@@ -104,7 +120,7 @@ export class RelayRoom implements Transport {
       history.replaceState(history.state, '', withParam(location.search, NetParam.BUILD, __BUILD__) + location.hash);
       return Promise.reject(new Error(OTHER_BUILD));
     }
-    if (!room || !ROOM_ID.test(room)) {
+    if (!room) {
       room = newRoomId(crypto.getRandomValues(new Uint8Array(ROOM_ID_LENGTH)));
       const search = withParam(withParam(location.search, NetParam.ROOM, room), NetParam.BUILD, __BUILD__);
       history.replaceState(history.state, '', search + location.hash);
