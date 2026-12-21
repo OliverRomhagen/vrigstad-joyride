@@ -313,7 +313,11 @@ export class Crowd {
   }
 
   private updateNpc(n: Npc, dt: number) {
-    if (n.down) return;
+    if (n.down) {
+      // knocked over mid-jump, by a car or a shot: the jump is over, so it mustn't resume along the old car's line once they're up
+      if (n.dodge) n.dodge.s = 0;
+      return;
+    }
     const { rnd, advance, cars, hit, player, inCar, outOfReach, walkOffset, toast, sayLater, shove } = this.g,
       { R } = this;
     const d0 = this.densAt(n.x, n.z),
@@ -434,7 +438,6 @@ export class Crowd {
           }
           n.mad = MAD_S;
           n.down = true;
-          if (n.dodge) n.dodge.s = 0; // hit mid-jump: the jump is over
           return;
         }
         n.x += (ex / d) * (apart - d);

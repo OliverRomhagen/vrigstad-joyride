@@ -384,6 +384,24 @@ describe('pedestrians and a car coming at them', () => {
     expect(w.n.lost === undefined || Math.abs(w.n.z - z) < 1.5).toBe(true);
   });
 
+  it('give up a jump when a shot knocks them over, and keep their way back once up', () => {
+    const w = crowd(),
+      c = aimed(w, 8);
+    drive(w, c, 1.3);
+    expect(w.n.dodge?.s).toBeGreaterThan(0);
+    // a weapon hit, as the ragdolls do it: down, with no anger and nothing done to the jump
+    w.n.down = true;
+    w.cars.length = 0;
+    w.c.update(w.player, 0.05);
+    // up again, as the ragdolls' standUp leaves them: off their path, running back to it
+    w.n.down = false;
+    w.n.z = -5;
+    w.n.lost = 5;
+    w.c.update(w.player, 0.05);
+    expect(w.n.dodge?.s ?? 0).toBe(0);
+    expect(w.n.lost).toBeGreaterThan(4.9);
+  });
+
   it('clear a Volvo-size car at 13 m/s dead centre, and are hit at 17 m/s', () => {
     const volvo = (w: ReturnType<typeof crowd>, v: number) => {
       const c = { ...car(w.n.x - 25, 0, v, EAST, CarMode.PLAYER), T: { lengthM: 4.8, widthM: 1.8 } };
