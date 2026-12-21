@@ -313,13 +313,11 @@ export class Crowd {
       n.phase += n.speed * pace * dt * 2.1;
       n.walk -= dt;
       if (n.walk <= 0) {
-        // the same two rolls by day and by night, so the hour never shifts the game's stream
-        const stopS = 3 + rnd() * 12,
-          walkS = 12 + rnd() * 40 * (1.2 - d0); // busy places: shorter walks between stops
+        // each stop rolls the same two numbers by day and by night; a walker in the dark rolls nothing until they reach light
         if (dark > 0 && this.g.lightAt(n.x, n.z) < STAND_MIN_LIGHT) n.walk = DARK_WALK_ON_S;
         else {
-          n.idle = stopS * (1 - NIGHT_STOP_CUT * dark);
-          n.walk = walkS * (1 + NIGHT_WALK_LONGER * dark);
+          n.idle = (3 + rnd() * 12) * (1 - NIGHT_STOP_CUT * dark);
+          n.walk = (12 + rnd() * 40 * (1.2 - d0)) * (1 + NIGHT_WALK_LONGER * dark); // busy places: shorter walks between stops
         }
       }
     }

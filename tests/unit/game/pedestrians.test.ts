@@ -303,10 +303,28 @@ describe('pedestrians after dark', () => {
     expect(stopAt(0, 0).idle).toBe(stopAt(0, 1).idle);
   });
 
-  it("roll the game's stream the same by day and by night, so the hour doesn't shift it", () => {
-    const day = stopAt(0).rolls;
+  it("roll the game's stream the same for a stop by day and by night, and not at all while looking for light", () => {
+    const day = stopAt(0).rolls,
+      none = stopAt(0, 1),
+      walkOn = stopAt(1, 0);
     expect(day).toBeGreaterThan(0);
-    expect(stopAt(1).rolls).toBe(day);
-    expect(stopAt(1, 0).rolls).toBe(day); // walking on from a dark spot too
+    expect(stopAt(1).rolls).toBe(day); // a stop at night, in the light: the same two rolls
+    // walking on from a dark spot rolls nothing: one roll fewer per number a stop takes
+    Object.assign(none.w.n, { walk: 1e9 }); // a step with no stop due, to count what the rest of the step rolls
+    const before = none.w.rolls.n;
+    none.w.c.update(none.w.player, 0.05);
+    const rest = none.w.rolls.n - before;
+    expect(walkOn.rolls).toBe(rest);
+    expect(day - rest).toBe(2);
+  });
+
+  it('never cut a stare short: someone stared at in the dark stands the stare out', () => {
+    const w = crowd();
+    Object.assign(w.n, { idle: 0, walk: 1e9 });
+    w.sky.dark = 1;
+    w.c.stare(w.n, 5, 3);
+    w.run(2.5);
+    expect(w.n.idle).toBeGreaterThan(0); // still standing, not hurried on by the night
+    expect(w.n.idle).toBeCloseTo(3 - 2.5, 1);
   });
 });
