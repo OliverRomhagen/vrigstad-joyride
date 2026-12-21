@@ -95,19 +95,20 @@ const NEW = [
       X.caps(i, [[8, 58, '<small>New</small>Roofs you can stand on'], [72, 128, '<small>The police</small>Will wait']]); }; } },
 
   // cats (#1624): rounder, with eleven coats. A moment at Torget for the cats to come out by the walls, then the camera at a cat's
-  // height beside the nearest one, on the open side of it, following it
-  { name: 'r07_cats', n: 90, setup: () => { const G = __G, X = __X, p = G.player; X.start(); X.mode('cine'); X.fov(40);
+  // height beside the nearest one, on the open side of it, following it and pushing in from 2.4 m to 1.8 m so the coat fills the frame
+  { name: 'r07_cats', n: 105, setup: () => { const G = __G, X = __X, p = G.player; X.start(); X.mode('cine'); X.fov(34);
     for (let t = 0; t < 600 && G.colony.cats.length === 0; t++) __step(1);
     __step(30); X.hideToast();
     const cats = G.colony.cats.slice().sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)), k = cats[0];
     if (!k) throw new Error('r07_cats: no cat came out at Torget in 20 s');
     p.x = k.x + 6; p.z = k.z + 6;   // you, out of the frame, but near enough that the cat stays
-    // a spot a couple of metres off, clear of the walls the cats keep to, turned to the cat's side; it eases after the cat as it moves
-    const spot = X.openSpot(k.x, k.z, 2, 4, k.h + Math.PI / 2, 0.6) || { x: k.x + Math.sin(k.h + 1.2) * 2, z: k.z - Math.cos(k.h + 1.2) * 2 };
-    const ox = spot.x - k.x, oz = spot.z - k.z;
-    let cx = spot.x, cz = spot.z;
-    X.setCam(cam => { cx += (k.x + ox - cx) * 0.08; cz += (k.z + oz - cz) * 0.08; cam.position.set(cx, G.hAt(cx, cz) + 0.45, cz); cam.lookAt(k.x, G.hAt(k.x, k.z) + 0.2, k.z); });
-    window.__frame = (i, n) => { X.k = i / (n - 1); X.caps(i, [[12, 84, '<small>Cats: eleven new coats</small>Same attitude']]); }; } },
+    // a spot 2.4 m off, a metre clear of the walls the cats keep to, turned to the cat's side; it eases after the cat as it moves
+    const spot = X.openSpot(k.x, k.z, 2.4, 2.4, k.h + Math.PI / 2, 1) || X.openSpot(k.x, k.z, 2.4, 2.4, 0, 0.6) || { a: k.h + 1.2 };
+    const ax = Math.sin(spot.a), az = -Math.cos(spot.a);
+    let cx = k.x + ax * 2.4, cz = k.z + az * 2.4;
+    X.setCam(cam => { const r = X.lerp(2.4, 1.8, X.ss(X.k)); cx += (k.x + ax * r - cx) * 0.08; cz += (k.z + az * r - cz) * 0.08;
+      cam.position.set(cx, G.hAt(cx, cz) + 0.4, cz); cam.lookAt(k.x, G.hAt(k.x, k.z) + 0.2, k.z); });
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.caps(i, [[12, 98, '<small>Cats: eleven new coats</small>Same attitude']]); }; } },
 
   // het potatis (#1142): the kiosk's new game. `potato` takes you there and pays; the village players walk in, and the bomb goes
   // round in the HUD's own toasts, so this shot keeps the HUD (as the trisslott's does)
@@ -154,7 +155,7 @@ const NEW = [
 
   // moose (#1833): out of the village by the road, one grazing at the verge as a car goes by. The herd places them itself, round the
   // player, where they can stand; the shot drives out along the main road until one is beside it ahead, then films it from its far side
-  { name: 'r16_moose', n: 105, setup: () => { const G = __G, X = __X; X.start(); X.mode('cine'); X.fov(42);
+  { name: 'r16_moose', n: 120, setup: () => { const G = __G, X = __X; X.start(); X.mode('cine'); X.fov(38);
     const pts = X.route(18.1, 32.7, 0, 2400, 1), h0 = Math.atan2(pts[1][0] - pts[0][0], -(pts[1][1] - pts[0][1]));
     X.clearTraffic(pts);
     const car = X.makeCar('volvo', '#7a2530', pts[0][0], pts[0][1], h0); X.getIn(car, true); X.autopilot(pts, { max: 16 }); X.pts = pts;
@@ -165,21 +166,10 @@ const NEW = [
     if (!m) throw new Error('r16_moose: no moose by the road');
     X.hideToast();
     const dx = m.x - car.x, dz = m.z - car.z, fx = Math.sin(car.h), fz = -Math.cos(car.h);
-    const side = Math.sign(dx * -fz + dz * fx) || 1, cx = m.x - fz * side * 6 + fx * 8, cz = m.z + fx * side * 6 + fz * 8;   // past the moose, on its far side from the road
-    X.setCam(cam => { cam.position.set(cx, G.hAt(cx, cz) + 1.2, cz); cam.lookAt(X.lerp(m.x, car.x, 0.35), G.hAt(m.x, m.z) + 1.4, X.lerp(m.z, car.z, 0.35)); });
-    window.__frame = (i, n) => { X.k = i / (n - 1); X.caps(i, [[14, 98, '<small>New</small>Moose. Mind the verge']]); }; } },
-
-  // night (#1679, #1795): the game keeps Swedish time, so night comes when it comes, with the moon and the stars. Torget at 22:00 on a December night,
-  // the clock held, and a knock at the kiosk's back hatch after closing (#1523). Only a hint: the shot ends before the keeper (#1802)
-  // answers, 1.6 s after the knock, so what happens there is left for players to find
-  { name: 'r17_night', n: 105, query: '&clouds=clear', startMs: Date.UTC(2026, 11, 20, 21), setup: () => { const G = __G, X = __X, p = G.player; X.start(); X.mode('cine'); X.fov(50);
-    G.commands.run('time hold', 'script');   // 22:00 on a December night, when it is dark (in July, 23:00 is still a light twilight)
-    p.x = -13; p.z = 23.7; p.h = Math.PI; __step(20); X.hideToast();
-    const cx = -18, cz = 17.5;   // north-west of the kiosk's back, where the hatch is in view, easing in
-    X.setCam(cam => { const k = X.ss(X.k); cam.position.set(X.lerp(cx, -16, k), G.hAt(cx, cz) + 1.7, X.lerp(cz, 19.5, k)); cam.lookAt(-13, G.hAt(-13, 24) + X.lerp(4.5, 1.4, X.ss(X.k * 2)), 24.5); });
-    window.__frame = (i, n) => { X.k = i / (n - 1);
-      if (i === 58) { G.action(); X.mark('knock', i); } X.hideToast();
-      X.caps(i, [[6, 50, '<small>New</small>Swedish time: night, when it\'s night'], [56, 100, '<small>Kiosken shuts at five</small>Or does it?']]); }; } },
+    const side = Math.sign(dx * -fz + dz * fx) || 1, cx = m.x - fz * side * 4.5 + fx * 5, cz = m.z + fx * side * 4.5 + fz * 5;   // just past the moose, on its far side from the road
+    // on the moose as it walks, aimed low so it stands above the caption
+    X.setCam(cam => { cam.position.set(cx, G.hAt(cx, cz) + 1.2, cz); cam.lookAt(m.x, G.hAt(m.x, m.z) + 0.9, m.z); });
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.caps(i, [[14, 112, '<small>New</small>Moose. Mind the verge']]); }; } },
 
   // and the rest: a card for each, held three beats so it can be read (45 frames), the last a bar (60), over the chase seen from
   // above, dimmed. The new sounds are named here, since the rig records none of the game's own sound
@@ -196,11 +186,11 @@ const NEW = [
   // the last word: the Discord, over the same dimmed scene as the title card, in Vrigstad's own spelling
   { name: 'r13_discord', n: 105, setup: new Function(`const X = __X; X.mode('cine'); X.fov(50); X.fade(0.8); __step(200);
     window.__frame = (i, n) => { X.fade(i < 10 ? X.lerp(1, 0.8, i / 10) : i > n - 20 ? X.lerp(0.8, 1, (i - (n - 20)) / 16) : 0.8);   // up out of the title's fade, and back down at the end
-      X.card('<p>Welcåme to Vrigstad!</p><h2>Join the Discord</h2><p>for more updates</p><div class="url">${DISCORD}</div>', X.io(i, 4, n - 6, 8)); };`) },
+      X.card('<p>Welkåm to Vrigstad!</p><h2>Join the Discord</h2><p>for more updates</p><div class="url">${DISCORD}</div>', X.io(i, 4, n - 6, 8)); };`) },
 ];
 
-// The cut, in the order the shots play (74.5 s)
-const CUT = ['01_open', '02_aerial', 'r01_version', 'r02_bike_gate', 'r03_bike_jump', 'r04_trees', 'r05_drift', 'r14_carjack', 'r06_roof', 'r16_moose', 'r07_cats', 'r08_potato', 'r17_night', 'r10_map', 'r12_menu', 'r11_also', '15_gripen', 'r09_title', 'r13_discord'];
+// The cut, in the order the shots play (72 s)
+const CUT = ['01_open', '02_aerial', 'r01_version', 'r02_bike_gate', 'r03_bike_jump', 'r04_trees', 'r05_drift', 'r14_carjack', 'r06_roof', 'r16_moose', 'r07_cats', 'r08_potato', 'r10_map', 'r12_menu', 'r11_also', '15_gripen', 'r09_title', 'r13_discord'];
 const ALL = [...teaser.all, ...NEW];
 module.exports = CUT.map(name => { const s = ALL.find(o => o.name === name); if (!s) throw new Error('no shot ' + name); return { ...s, head: 0, len: s.n }; });
 module.exports.spare = [];

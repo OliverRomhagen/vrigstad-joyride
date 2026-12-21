@@ -53,15 +53,10 @@ pad(tCats, at.r08_potato - tCats + 0.4, [220, 277.18, 329.63, 440], 1, 0.3, 0.5)
 ding(tCats + 0.4, 0.7);
 
 // --- F. het potatis: a tick that speeds up, a chime on each pass the HUD shows
-const tPot = at.r08_potato, tPotEnd = at.r17_night;
+const tPot = at.r08_potato, tPotEnd = at.r10_map;
 for (let t = tPot, step = BEAT / 2; t < tPotEnd - 0.05; t += step, step = Math.max(BEAT / 6, step * 0.96)) hat(t, 0.7, false);
 pad(tPot, tPotEnd - tPot, [110, 164.81], 0.6, 0.4, 0.3);
 for (const [f] of (meta.r08_potato && meta.r08_potato.toasts) || []) if (f > 0) ding(tPot + f / FPS, 0.6);
-
-// --- F1. the night: a dark pad and three knocks on the kiosk's back, left unanswered as the shot cuts
-const tNight = at.r17_night, tKnock = ev('r17_night', 'knock', 58);
-pad(tNight, at.r10_map - tNight, [110, 130.81, 164.81, 220], 0.8, 0.8, 0.5);
-for (let j = 0; j < 3; j++) kick(tKnock + j * 0.17, 0.55);
 
 // --- F2. the flat map, a chime as it opens, then the rest fast: the groove back, a hit on every card
 ding(at.r10_map + 6 / FPS, 0.8);
