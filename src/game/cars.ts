@@ -642,7 +642,8 @@ export class Fleet {
         if (fw > 0 && fw < LOOK_CAR_M && Math.abs(-dx * fz + dz * fx) < LOOK_CAR_SIDE_M) {
           // drivers keep different paces, so a faster one catches up a slower one: it follows it, and only what stands
           // or comes the other way stops it, and so can make it a ghost after STUCK_S
-          const away = o.v * (Math.sin(o.h) * fx - Math.cos(o.h) * fz);
+          const oh = o.mode === CarMode.AI ? o.h : o.vh, // traffic steers by h alone; any other car moves along vh
+            away = o.v * (Math.sin(oh) * fx - Math.cos(oh) * fz);
           if (away > TRAFFIC_ROLLING_MS) follow = Math.min(follow, away);
           else {
             blocked = true;
