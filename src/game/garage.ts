@@ -7,6 +7,7 @@ import { type Car, NO_FLAT } from './cars';
 import { fmtKr, type Wallet } from './economy';
 import { tooFastToGetOut } from './player';
 import type { Decal } from './sim/paint-jobs';
+import { SHOWROOM_VIEW_TABLE, SHOWROOM_VIEWS, type ShowroomView, turnFor } from './sim/showroom-views';
 import {
   accelOf,
   type CarMods,
@@ -42,6 +43,18 @@ export const SHELF_LABELS: Readonly<Record<GarageShelf, string>> = {
   [GARAGE_SHELVES.SPECIAL]: 'Speciallack',
   [GARAGE_SHELVES.DECAL]: 'Dekor',
 };
+/** The view each shelf shows its part from (#1786). */
+export const SHELF_VIEWS: Readonly<Record<GarageShelf, ShowroomView>> = {
+  [GARAGE_SHELVES.FIX]: SHOWROOM_VIEWS.THREE_QUARTER,
+  engine: SHOWROOM_VIEWS.FRONT,
+  springs: SHOWROOM_VIEWS.WHEEL,
+  body: SHOWROOM_VIEWS.THREE_QUARTER,
+  [GARAGE_SHELVES.PAINT]: SHOWROOM_VIEWS.THREE_QUARTER,
+  [GARAGE_SHELVES.SPECIAL]: SHOWROOM_VIEWS.THREE_QUARTER,
+  [GARAGE_SHELVES.DECAL]: SHOWROOM_VIEWS.THREE_QUARTER,
+};
+const TURN_EASE_PER_S = 6; // how fast the turntable closes on the shelf's view: about 0.4 s to cover most of the way
+const TURN_DONE_RAD = 0.002; // closer than this to the goal, it's there
 const MANY_DONE = '”Klart! Den känner du knappt igen. Snuten inte heller, hoppas ja.”';
 const KMH_PER_MS = 3.6;
 const SPIN_RAD_PER_PX = 0.009; // a drag across a 700 px wide middle turns the car a full round
@@ -76,6 +89,8 @@ export interface GarageDeps {
   game: Pick<GameState, 'pcar'>;
   wallet: Wallet;
   carName(c: Car): string;
+  /** The player asked for less motion: the car turns to a view at once. */
+  calmMotion?(): boolean;
 }
 
 /** The garage's state: the car on the lift, the open shelf, and what you've picked for it. */
@@ -93,6 +108,10 @@ export class Garage {
   private said: string | null = null;
   tab: GarageTab = GARAGE_TAB_IDS.WORK;
   cat: GarageShelf = GARAGE_SHELVES.FIX;
+  /** Where the turntable is turning to (rad, as `turn`), or null when it isn't: a drag cancels it. */
+  turnGoal: number | null = null;
+  /** The camera pitch the open shelf's view wants (rad), or null after a drag took the camera. */
+  pitchGoal: number | null = null;
   version = 0; // goes up whenever what the HUD draws changes
   turn = 0; // rad: how far the turntable has turned the car's model from the way the car faces; the car itself doesn't turn
 
@@ -118,6 +137,7 @@ export class Garage {
     this.cat = offer.fixKr ? GARAGE_SHELVES.FIX : 'engine';
     this.said = null;
     this.turn = 0;
+    this.showShelf(true);
     this.version++;
     return true;
   }
@@ -127,6 +147,7 @@ export class Garage {
     if (!this.c) return;
     this.tryOn(this.own.color, this.own.decal);
     this.turn = 0;
+    this.turnGoal = this.pitchGoal = null;
     this.c = null;
     this.offer = null;
     this.version++;
@@ -139,7 +160,30 @@ export class Garage {
 
   /** Dragging across the screen turns the car on the turntable: `px` pixels, right turns it clockwise seen from above. */
   spin(px: number) {
-    if (this.c) this.turn = wrap(this.turn + px * SPIN_RAD_PER_PX);
+    if (!this.c) return;
+    this.turnGoal = this.pitchGoal = null; // a drag takes over from the glide to a shelf's view
+    this.turn = wrap(this.turn + px * SPIN_RAD_PER_PX);
+  }
+
+  /** Every frame: the turntable eases to the open shelf's view (at once for reduced motion). */
+  glide(dt: number) {
+    if (!this.c || this.turnGoal === null) return;
+    const left = wrap(this.turnGoal - this.turn);
+    if (Math.abs(left) < TURN_DONE_RAD || this.g.calmMotion?.()) {
+      this.turn = this.turnGoal;
+      this.turnGoal = null;
+    } else this.turn = wrap(this.turn + left * (1 - Math.exp(-dt * TURN_EASE_PER_S)));
+  }
+
+  // sets the goals for the open shelf's view; `now` puts the turntable there without the glide
+  private showShelf(now = false) {
+    const view = SHELF_VIEWS[this.cat];
+    this.turnGoal = turnFor(view);
+    this.pitchGoal = SHOWROOM_VIEW_TABLE[view].pitch;
+    if (now) {
+      this.turn = this.turnGoal;
+      this.turnGoal = null;
+    }
   }
 
   /** Every frame: closes once the car leaves the lift, drives off, the police come or Skroten closes (he won't work then). */
@@ -154,6 +198,7 @@ export class Garage {
     this.tab = id;
     this.cat = tab.cats[0];
     this.said = null;
+    this.showShelf();
     this.version++;
   }
   stepTab(d: 1 | -1) {
@@ -163,6 +208,7 @@ export class Garage {
   setShelf(cat: GarageShelf) {
     this.cat = cat;
     this.said = null;
+    this.showShelf();
     this.version++;
   }
   stepShelf(d: 1 | -1) {
