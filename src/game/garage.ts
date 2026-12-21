@@ -128,6 +128,7 @@ export class Garage {
   cat: GarageShelf = GARAGE_SHELVES.FIX;
   /** Where the turntable is turning to (rad, as `turn`), or null when it isn't: a drag cancels it. */
   turnGoal: number | null = null;
+  private shown: ShowroomView | null = null; // the view the turntable was last sent to: a drag leaves it, a pick compares with it
   /** The camera pitch the open shelf's view wants (rad), or null after a drag took the camera. */
   pitchGoal: number | null = null;
   version = 0; // goes up whenever what the HUD draws changes
@@ -208,6 +209,7 @@ export class Garage {
   // sets the goals for the open shelf's view; `now` puts the turntable there without the glide
   private showShelf(now = false) {
     const view = this.view();
+    this.shown = view;
     this.turnGoal = turnFor(view);
     this.pitchGoal = SHOWROOM_VIEW_TABLE[view].pitch;
     if (now) {
@@ -282,11 +284,11 @@ export class Garage {
   pick(i: number) {
     const s = this.shelf()[i];
     if (!s || s.choice.locked) return;
-    const view = this.view();
     s.set();
-    // a part option that can't be seen from the shelf's view turns the car to its own; the stock part keeps the car where it is,
-    // so taking a part off shows the end it comes off
-    if (this.view() !== view && !this.wearsStock()) this.showShelf();
+    // a part option that can't be seen from where the car was last turned turns it to its own; the stock part keeps the car where
+    // it is, so taking a part off shows the end it comes off. Against the view it was turned to, not the one before the pick: after
+    // the stock part has kept it facing the tails, a headlight option still turns it round
+    if (!this.wearsStock() && this.view() !== this.shown) this.showShelf();
     this.tryOn(this.want.paint, this.want.decal, this.want.parts);
     this.said = null;
     this.version++;

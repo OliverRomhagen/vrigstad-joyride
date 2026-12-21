@@ -407,6 +407,18 @@ describe('the garage turning the car to the shelf', () => {
     t.garage.setShelf(PART_SLOTS.LAMPS); // back on the shelf with the tails tried on: shown from behind
     expect(t.garage.turnGoal).toBeCloseTo(turnFor(SHOWROOM_VIEWS.REAR));
   });
+
+  it('turns back to the headlights for yellow lamps after the stock lamps kept it facing the tails', () => {
+    const t = onLift();
+    t.skroten.open();
+    t.pick(PART_SLOTS.LAMPS, 'Mörka bakljus');
+    t.garage.glide(10);
+    t.garage.glide(10);
+    t.garage.pick(0); // Original: the car stays facing the tails
+    expect(t.garage.turnGoal).toBeNull();
+    t.garage.pick(t.garage.choices().findIndex(c => c.name === 'Gula strålkastare')); // on the open shelf, as a player picks
+    expect(t.garage.turnGoal).toBeCloseTo(turnFor(SHELF_VIEWS[PART_SLOTS.LAMPS]));
+  });
 });
 
 describe('parts in the garage', () => {
