@@ -11,6 +11,10 @@ export const PART_SLOTS = {
   BRAKES: 'brakes',
   TYRES: 'tyres',
   NEON: 'neon',
+  BIKE_PLASTICS: 'plastics',
+  BIKE_GRAPHICS: 'graphics',
+  BIKE_NUMBER: 'number',
+  BIKE_RIMS: 'bike-rims',
 } as const;
 export type PartSlot = (typeof PART_SLOTS)[keyof typeof PART_SLOTS];
 

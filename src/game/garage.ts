@@ -542,7 +542,7 @@ export class Garage {
       const none: Choice = {
         choice: choice(
           'Ingen',
-          o.decals.length ? 'Just paint' : 'A tractor has no panels for one',
+          o.decals.length ? 'Just paint' : 'It has no panels for one',
           this.own.decal === null ? 'Fitted' : 'Free',
           w.decal === null,
         ),
