@@ -450,12 +450,12 @@ export function stickerMeshes(id: string, panels: readonly Panel[], glass: Glass
   if (!look) return [];
   const W = box.max.x - box.min.x,
     H = box.max.y - box.min.y,
-    wide = look.share ? look.share * W : look.widthM,
+    wide = look.share !== undefined ? look.share * W : look.widthM,
     high = wide / look.aspect,
     bottomAt = box.min.y + STICKER_BOTTOM_AT * H,
     // across the back window: right under the glass, or a fixed share up the body where the model has none
     belowGlass = glass ? glass.box.min.y - STICKER_WINDOW_GAP_M - high / 2 : box.min.y + STICKER_BACK_FALLBACK * H,
-    yc = look.share ? Math.max(belowGlass, box.min.y + high / 2) : bottomAt;
+    yc = look.share !== undefined ? Math.max(belowGlass, box.min.y + high / 2) : bottomAt;
   const projector: Projector = {
     pos: new THREE.Vector3((box.min.x + box.max.x) / 2, yc, box.max.z),
     rot: new THREE.Euler(0, 0, 0), // its u runs to +x, which is a driver behind the car's right
@@ -472,13 +472,11 @@ export function stickerMeshes(id: string, panels: readonly Panel[], glass: Glass
 // what each sticker looks like: its text, colours, and either a width in metres or a share of the car's width, and the picture's proportions
 type StickerLook = {
   text: string;
-  widthM: number;
-  share?: number; // of the body's width, instead of widthM
   aspect: number; // wide over high
   background?: string; // none: only the lettering
   ink: string;
   outline?: string;
-};
+} & ({ widthM: number; share?: undefined } | { share: number; widthM?: undefined }); // share: of the body's width
 const STICKER_LOOKS: Readonly<Record<string, StickerLook>> = {
   [STICKER_IDS.ELK]: {
     text: STICKER_TEXT[STICKER_IDS.ELK]!,
@@ -496,7 +494,6 @@ const STICKER_LOOKS: Readonly<Record<string, StickerLook>> = {
   },
   [STICKER_IDS.RAGGARE]: {
     text: STICKER_TEXT[STICKER_IDS.RAGGARE]!,
-    widthM: 1,
     share: 0.8,
     aspect: 4.5,
     ink: '#f6f3ea',

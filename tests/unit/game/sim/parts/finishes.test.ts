@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { REPAIR_MIN_KR } from '#game/economy';
 import { PART_SLOTS, PART_TABS } from '#game/sim/car-part-types';
 import { partsFor, shelfFor } from '#game/sim/car-parts';
 import { WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
@@ -40,7 +41,7 @@ describe('finishes, vinyls and stickers (#461)', () => {
   });
 
   it('prices the rust at the least a job can cost', () => {
-    expect(shelfFor(PART_SLOTS.VINYL)!.options.find(o => o.id === VINYL_IDS.RUST)!.kr).toBe(50);
+    expect(shelfFor(PART_SLOTS.VINYL)!.options.find(o => o.id === VINYL_IDS.RUST)!.kr).toBe(REPAIR_MIN_KR);
   });
 });
 

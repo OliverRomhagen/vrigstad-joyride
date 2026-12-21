@@ -13,7 +13,7 @@ export const VINYL: PartShelf = {
   stock: { name: 'Ingen', help: 'The paint, as it is' },
   options: [
     { id: VINYL_IDS.CAMO, name: 'Kamouflage', help: 'Green and brown blotches', kr: 450, raggar: 2 },
-    // priced at the least his till takes: he throws it in
+    // priced at the least his till takes (REPAIR_MIN_KR in economy.ts, which this can't import: economy reads the parts): he throws it in
     { id: VINYL_IDS.RUST, name: 'Rost', help: 'Honest rust on sills, roof and bonnet', kr: 50, raggar: 2 },
   ],
   fits: type => PART_FITTING_TYPES.includes(type),
