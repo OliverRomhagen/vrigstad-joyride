@@ -111,6 +111,8 @@ describe("Plåt-Pelle's performance parts (#462)", () => {
     expect(accelOf(epa({ turbo: 'big' }))).toBeGreaterThan(accelOf(epa()));
     expect(topSpeedOf(epa({ gearbox: 'short' }))).toBeLessThan(topSpeedOf(epa()));
     expect(topSpeedOf(epa({ turbo: 'big' }, true))).toBe(UPGRADES.EPA_TOP_MS);
+    expect(topSpeedOf(epa({ turbo: 'big', gearbox: 'short' }))).toBeLessThanOrEqual(topSpeedOf(epa()));
+    expect(topSpeedOf(epa({ gearbox: 'short' }, true))).toBeLessThan(UPGRADES.EPA_TOP_MS);
     expect(topSpeedOf(epa({ turbo: 'big' }, true, true))).toBeGreaterThan(VEHICLE_SPECS.volvo.max);
     expect(accelOf(epa({ turbo: 'big' }, true, true))).toBeGreaterThan(VEHICLE_SPECS.volvo.acc);
   });
