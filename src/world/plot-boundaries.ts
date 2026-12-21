@@ -8,7 +8,7 @@
 // key, never data order.
 
 import { LandUse, ROAD_WIDTH_M, type RoadClass, RoadUse, Surface, type WorldData } from './data';
-import type { Plot } from './plots';
+import type { Driveway, Plot } from './plots';
 import { type Bounds, pointInPolygon, polygonBounds, segmentDistance, vertexCentre } from './polygon';
 import { hash01 } from './random';
 import type { Profile } from './streetscape-rules';
@@ -111,6 +111,27 @@ const GATE_DRIVEWAY_M = 2;
 const MIN_RUN_M = 0.5;
 /** a boundary is tested this often along its line (m) for where it comes too near a wall, which is cut out */
 const CLEAR_STEP_M = 0.25;
+/**
+ * a boundary is cut where it stands on a driveway, more than this inside its edge (m): one on the edge itself, as a
+ * plot's side beside its own driveway, stays
+ */
+const DRIVEWAY_EDGE_M = 0.1;
+/**
+ * a boundary that runs along any driveway but its own plot's, their directions' cosine at least this, is moved off it
+ * to its edge on the house's side, DRIVEWAY_SPARE_M clear, rather than left out: the front plot keeps its hedge, beside
+ * the back house's driveway
+ */
+const ALONG_DRIVEWAY_COS = 0.9;
+/**
+ * ... when it runs along it for at least this (m), as a side hedge down a back house's driveway does; a shorter stretch,
+ * such as where a side meets the street beside one, is left out, as moved it would only be a stub
+ */
+const ALONG_DRIVEWAY_MIN_M = 10;
+/**
+ * ... and comes no nearer to or further from its centre line over that stretch than this share of its width: one that
+ * crosses it at a shallow angle is left out, not moved into a slanting hedge across the yard
+ */
+const ALONG_DRIVEWAY_DRIFT = 0.5;
 /**
  * a plot's own boundary running along an industrial chain-link fence is left out within this of its line (m), as the
  * fence already stands there; one meeting or crossing it, within FENCE_CLEAR_M of it (m)
@@ -491,6 +512,90 @@ function crossingGaps(p: readonly number[], driveways: readonly { p: readonly nu
   return gaps;
 }
 
+/**
+ * The stretches of polyline `p`, [from, to] metres along it, that stand on a driveway: within its half width less
+ * DRIVEWAY_EDGE_M of its centre line, tested every CLEAR_STEP_M and widened by a step either side. A house behind
+ * another has its driveway through the front plot, often along its side, where the side's hedge would stand on it.
+ */
+function onDrivewayGaps(p: readonly number[], driveways: readonly { p: readonly number[]; widthM: number }[]) {
+  const gaps: [number, number][] = [];
+  if (!driveways.length) return gaps;
+  let along = 0;
+  for (let i = 2; i < p.length; i += 2) {
+    const [ax, az, bx, bz] = [p[i - 2], p[i - 1], p[i], p[i + 1]];
+    const length = Math.hypot(bx - ax, bz - az);
+    const n = Math.max(1, Math.ceil(length / CLEAR_STEP_M));
+    for (let k = 0; k <= n; k++) {
+      const [x, z] = [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n];
+      const on = driveways.some(d => {
+        for (let j = 2; j < d.p.length; j += 2)
+          if (segmentDistance(x, z, d.p[j - 2], d.p[j - 1], d.p[j], d.p[j + 1]) < d.widthM / 2 - DRIVEWAY_EDGE_M)
+            return true;
+        return false;
+      });
+      if (!on) continue;
+      const s = along + (length * k) / n;
+      gaps.push([s - CLEAR_STEP_M, s + CLEAR_STEP_M]);
+    }
+    along += length;
+  }
+  return gaps;
+}
+
+/**
+ * The stretches of polyline `p` that run along one of `driveways` and stand on it (onDrivewayGaps) for at least
+ * ALONG_DRIVEWAY_MIN_M, moved off it to its edge on the side (hx, hz) is on, DRIVEWAY_SPARE_M clear: each a straight
+ * piece, flat [x, z, x, z], along the driveway's side.
+ */
+function movedOffDriveways(
+  p: readonly number[],
+  driveways: readonly { p: readonly number[]; widthM: number }[],
+  hx: number,
+  hz: number,
+) {
+  const moved: number[][] = [];
+  for (let i = 2; i < p.length; i += 2) {
+    const [ax, az, bx, bz] = [p[i - 2], p[i - 1], p[i], p[i + 1]];
+    const length = Math.hypot(bx - ax, bz - az);
+    if (!length) continue;
+    const n = Math.max(1, Math.ceil(length / CLEAR_STEP_M));
+    for (const d of driveways)
+      for (let j = 2; j < d.p.length; j += 2) {
+        const [cx, cz, dx, dz] = [d.p[j - 2], d.p[j - 1], d.p[j], d.p[j + 1]];
+        const driveLength = Math.hypot(dx - cx, dz - cz);
+        if (!driveLength) continue;
+        const [ux, uz] = [(dx - cx) / driveLength, (dz - cz) / driveLength];
+        if (Math.abs(((bx - ax) * ux + (bz - az) * uz) / length) < ALONG_DRIVEWAY_COS) continue;
+        // the house's side of the driveway, and the line along its edge there
+        const side = Math.sign(ux * (hz - cz) - uz * (hx - cx)) || 1;
+        const offsetM = (d.widthM / 2 + DRIVEWAY_SPARE_M) * side;
+        const toEdge = (x: number, z: number) => {
+          const t = (x - cx) * ux + (z - cz) * uz;
+          return [cx + ux * t - uz * offsetM, cz + uz * t + ux * offsetM];
+        };
+        // each run of points on it, from its first to its last
+        let first = -1;
+        for (let k = 0; k <= n + 1; k++) {
+          const on =
+            k <= n &&
+            segmentDistance(ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n, cx, cz, dx, dz) <
+              d.widthM / 2 - DRIVEWAY_EDGE_M;
+          if (on && first < 0) first = k;
+          if (on || first < 0) continue;
+          const last = k - 1;
+          const [fx, fz] = [ax + ((bx - ax) * first) / n, az + ((bz - az) * first) / n];
+          const [lx, lz] = [ax + ((bx - ax) * last) / n, az + ((bz - az) * last) / n];
+          // how far it moves across the driveway over the run
+          const driftM = Math.abs(ux * (lz - fz) - uz * (lx - fx));
+          if (((last - first) / n) * length >= ALONG_DRIVEWAY_MIN_M && driftM < ALONG_DRIVEWAY_DRIFT * d.widthM)
+            moved.push([...toEdge(fx, fz), ...toEdge(lx, lz)]);
+          first = -1;
+        }
+      }
+  }
+  return moved;
+}
+
 /** The road segments within reach of the box, flat [ax, az, bx, bz, how near is in the road (m), ...]. */
 function roadSegmentsNear(segments: readonly (Bounds & { s: readonly number[] })[], box: Bounds) {
   const out: number[] = [];
@@ -537,9 +642,9 @@ export function layoutBoundaries(
   // what a boundary is cut for, with how near is in it: a road or path's half width and the clearance, and half a step
   // more, as a point between two tests is at most that much nearer
   const lines: { p: readonly (readonly [number, number])[]; nearM: number }[] = [];
-  // ... and the driveways, any plot's and every mapped one, each flat [x, z, ...] with its width: these cut only where
-  // they cross a boundary, a corner plot's side included, not along one, as a driveway beside the house runs close by
-  // its plot's side
+  // ... and the driveways, any plot's and every mapped one, each flat [x, z, ...] with its width: these cut a boundary
+  // where it crosses one (a corner plot's side included) or stands on one, more than DRIVEWAY_EDGE_M inside its edge,
+  // so a plot's side right beside its own driveway stays
   const driveways: { p: readonly number[]; widthM: number }[] = [];
   for (const { p, c, use, widthM } of roads) {
     if (use === RoadUse.SIDEWALK) continue;
@@ -581,13 +686,22 @@ export function layoutBoundaries(
       )
         walls.push(b.p);
     const roadsNear = roadSegmentsNear(segments, box);
-    const drivewaysNear = driveways.filter(d => boxGapM(d.p, plot.outline) < 1);
-    // edge is the edge's name, for the rolls; the stretches too near a wall, in a road or across a driveway are left out
+    // by its centre line, so within half its width as well
+    const drivewaysNear = driveways.filter(d => boxGapM(d.p, plot.outline) < 1 + d.widthM / 2);
+    // any but its own plot's, another plot's or a mapped one, which a boundary along it moves off rather than leaving out
+    const othersNear = drivewaysNear.filter(d => d !== plot.driveway);
+    // edge is the edge's name, for the rolls; the stretches too near a wall, in a road, across a driveway or on one are
+    // left out, and those along any driveway but its own plot's stand again beside it
     const add = (line: number[], kind: BoundaryKind, edge: PlotEdge) => {
+      addClear(line, kind, edge);
+      for (const moved of movedOffDriveways(line, othersNear, hx, hz)) addClear(moved, kind, edge);
+    };
+    const addClear = (line: number[], kind: BoundaryKind, edge: PlotEdge) => {
       const gaps = [
         ...nearGaps(line, walls, WALL_CLEAR_M[kind]),
         ...roadGaps(line, roadsNear),
         ...crossingGaps(line, drivewaysNear),
+        ...onDrivewayGaps(line, drivewaysNear),
         ...besideFenceGaps(line, fenceSegments),
       ];
       for (const p of cut(line, gaps)) addPiece(p, kind, edge);
@@ -837,11 +951,15 @@ export function industrialFences({
   return runs;
 }
 
-/** What a plot's driveway is laid with: asphalt or gravel, more often asphalt in the centre and gravel on farms. */
+/**
+ * What a plot's driveway is laid with: asphalt or gravel, more often asphalt in the centre and gravel on farms; a track
+ * is always gravel.
+ */
 export function drivewaySurface(
-  plot: Pick<Plot, 'key'>,
+  plot: Pick<Plot, 'key'> & { driveway?: Pick<Driveway, 'track'> | null },
   profile: Profile,
 ): typeof Surface.ASPHALT | typeof Surface.GRAVEL {
+  if (plot.driveway?.track) return Surface.GRAVEL;
   return hash01(plot.key, 'driveway-surface') < ASPHALT_SHARE[profile] ? Surface.ASPHALT : Surface.GRAVEL;
 }
 
