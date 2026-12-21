@@ -12,6 +12,7 @@ import {
   INK_FLAG,
   INK_KIND_KEY,
   INK_NO_FEET_FLAG,
+  INK_SHARE_KEY,
   InkKind,
 } from './ink-flag';
 import type { ScreenInk } from './ink-pass';
@@ -146,6 +147,8 @@ export class ToonStyle {
   private readonly inkGeometries = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
   // apart, so a geometry two meshes share gets each its own lines, whichever is inked first
   private readonly footlessInkGeometries = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+  // the lines of meshes that share a shape under INK_SHARE_KEY, by its name: kept for the page's life, as there are only a few car types
+  private readonly sharedInk = new Map<string, THREE.BufferGeometry>();
   // every mesh the style has inked, or found under INK_FLAG and not to be inked (glass): a mesh added later (a car's
   // model, once it loads) is inked when it first turns up. A mesh with no flag above it isn't added, so it gets its
   // lines once it's moved under a flagged group, or a group above it is flagged; the walk (visit) carries whether one
@@ -249,13 +252,17 @@ export class ToonStyle {
     // read on the mesh itself, not inherited as INK_FLAG is: it says how this mesh is built
     const footless = !!object.userData[INK_NO_FEET_FLAG],
       cache = footless ? this.footlessInkGeometries : this.inkGeometries;
-    const small = this.isSmall(object);
-    let edges = cache.get(object.geometry);
+    const small = this.isSmall(object),
+      share: unknown = object.userData[INK_SHARE_KEY];
+    let edges = typeof share === 'string' ? this.sharedInk.get(share) : cache.get(object.geometry);
     if (!edges) {
       edges = inkEdges(object.geometry, INK_CREASE_DEG, { noFeet: footless });
       edges.computeBoundingSphere(); // the lines' distance from the camera is judged by it
-      cache.set(object.geometry, edges);
-      this.disposeWith(cache, object.geometry, edges);
+      if (typeof share === 'string') this.sharedInk.set(share, edges);
+      else {
+        cache.set(object.geometry, edges);
+        this.disposeWith(cache, object.geometry, edges);
+      }
     }
     const lines = new THREE.LineSegments(edges, this.inkMaterial);
     lines.renderOrder = 10;
