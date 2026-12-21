@@ -14,6 +14,7 @@ export const PART_SLOTS = {
   SPROCKET: 'sprocket',
   BIKE_TYRES: 'bike-tyres',
   PIPE: 'pipe',
+  SUSPENSION: 'suspension',
   NEON: 'neon',
   BIKE_PLASTICS: 'plastics',
   BIKE_GRAPHICS: 'graphics',

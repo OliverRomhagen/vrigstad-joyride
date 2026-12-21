@@ -17,6 +17,7 @@ import { NEON } from './parts/neon';
 import { PIPE } from './parts/pipe';
 import { RIMS } from './parts/rims';
 import { SPROCKET } from './parts/sprocket';
+import { SUSPENSION } from './parts/suspension';
 import { TURBO } from './parts/turbo';
 import { TYRES } from './parts/tyres';
 import type { CarType } from './vehicle-spec';
@@ -32,6 +33,7 @@ export const PART_SHELVES: readonly PartShelf[] = [
   SPROCKET,
   BIKE_TYRES,
   PIPE,
+  SUSPENSION,
   NEON,
   BIKE_PLASTICS,
   BIKE_GRAPHICS,
