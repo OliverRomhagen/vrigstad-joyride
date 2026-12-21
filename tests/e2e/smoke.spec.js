@@ -551,6 +551,8 @@ test.describe('game (index.html)', () => {
     await expect(outlines).not.toBeChecked();
     await outlines.check();
     await expect.poll(() => new URL(page.url()).search).toBe('?outlines=on&menu=settings'); // so a reload keeps what you see
+    await outlines.uncheck(); // and back: the Lab switch's reload then skips the ink's shaders, seconds in software WebGL (#1213)
+    await expect.poll(() => new URL(page.url()).search).toBe('?outlines=off&menu=settings');
     await page.getByRole('tab', { name: 'Lab' }).click();
     const hello = page.getByRole('switch', { name: 'Hello lab' });
     await expect(hello).not.toBeChecked();
@@ -559,7 +561,7 @@ test.describe('game (index.html)', () => {
     await page.waitForURL(url => url.searchParams.get('lab') === 'hello');
     const search = new URL(page.url()).searchParams;
     expect(search.get('menu')).toBe('settings');
-    expect(search.get('outlines')).toBe('on');
+    expect(search.get('outlines')).toBe('off');
     expect(search.get('at')).toMatch(/^-?[\d.]+,-?[\d.]+,/);
     await page.locator('#go').click();
     await expect.poll(async () => (await state(page)).lab).toEqual(['hello']);
