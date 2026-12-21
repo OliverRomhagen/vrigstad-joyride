@@ -660,6 +660,14 @@ describe('Skroten fits parts on the lift', () => {
       expect.objectContaining({ slot: 'tint' }),
       expect.objectContaining({ slot: 'lamps' }),
       {
+        slot: 'suspension',
+        fitted: null,
+        options: [
+          { id: 'lowered', kr: 300 },
+          { id: 'hydraulics', kr: 1100 },
+        ],
+      },
+      {
         slot: 'neon',
         fitted: null,
         options: [

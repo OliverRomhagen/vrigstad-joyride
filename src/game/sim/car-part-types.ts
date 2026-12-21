@@ -8,6 +8,7 @@ export const PART_SLOTS = {
   RIMS: 'rims',
   TINT: 'tint',
   LAMPS: 'lamps',
+  SUSPENSION: 'suspension',
   NEON: 'neon',
   BIKE_PLASTICS: 'plastics',
   BIKE_GRAPHICS: 'graphics',
