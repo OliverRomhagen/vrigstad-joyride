@@ -230,3 +230,75 @@ describe('pedestrians you drive into', () => {
     expect(w.n.idle).toBe(0);
   });
 });
+
+describe('people standing together', () => {
+  // w.n stands 30 m east of the player (out of the 8 m glance); m walks up behind them on the same path and stops
+  const standBeside = (gapM: number) => {
+    const w = crowd();
+    const m: Npc = { ...w.n, t: w.n.t + gapM, x: w.n.x + gapM, idle: 0, walk: 0.01 };
+    w.c.npcs.push(m);
+    return { ...w, m };
+  };
+  const toward = (from: Npc, to: Npc) => Math.atan2(to.x - from.x, -(to.z - from.z));
+
+  it('turn to face each other when one stops close to another', () => {
+    const w = standBeside(1.5);
+    w.run(3);
+    expect(w.n.chat).toBe(w.m);
+    expect(w.m.chat).toBe(w.n);
+    expect(w.n.h).toBeCloseTo(toward(w.n, w.m), 2); // east, at the other
+    expect(w.m.h).toBeCloseTo(toward(w.m, w.n), 2); // west, back at them
+  });
+
+  it("don't pair with someone standing farther off", () => {
+    const w = standBeside(4);
+    w.run(3);
+    expect(w.n.chat ?? null).toBeNull();
+    expect(w.m.chat ?? null).toBeNull();
+    expect(w.n.h).toBe(0); // as they stood
+  });
+
+  it('stare at the player instead while told to, then back at each other', () => {
+    const w = standBeside(1.5);
+    w.run(1);
+    w.c.stare(w.n, 5, 2);
+    w.run(1.5);
+    expect(w.n.h).toBeCloseTo(toward(w.n, { ...w.n, x: w.player.x, z: w.player.z }), 2);
+    w.run(3);
+    expect(w.n.chat).toBe(w.m);
+    expect(w.n.h).toBeCloseTo(toward(w.n, w.m), 2);
+  });
+
+  it('part when one walks on, and the other keeps facing where they were', () => {
+    const w = standBeside(1.5);
+    w.run(3);
+    w.n.idle = 0.01; // n's stop runs out: they walk on
+    w.run(0.2);
+    expect(w.n.chat ?? null).toBeNull();
+    expect(w.m.chat ?? null).toBeNull();
+    const h = w.m.h;
+    w.run(1);
+    expect(w.m.h).toBeCloseTo(h, 5); // no one to face: they hold their heading
+  });
+
+  it("roll the game's stream exactly as when nobody stands near", () => {
+    // the deps are private to the crowd; the test counts the rolls through them
+    const rolls = (gapM: number) => {
+      const w = standBeside(gapM),
+        g = (w.c as unknown as { g: CrowdDeps }).g,
+        roll = g.rnd;
+      let count = 0;
+      g.rnd = () => {
+        count++;
+        return roll();
+      };
+      w.run(3);
+      return { count, paired: !!w.m.chat };
+    };
+    const near = rolls(1.5),
+      far = rolls(4);
+    expect(near.paired).toBe(true);
+    expect(far.paired).toBe(false);
+    expect(near.count).toBe(far.count);
+  });
+});

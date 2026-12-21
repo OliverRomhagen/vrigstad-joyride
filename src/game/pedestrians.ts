@@ -19,6 +19,9 @@ export const NPC_MAX = 42;
 const NPC_MAX_COARSE = 26; // on a touch screen
 const NPC_NEAR = 200,
   NPC_FAR = 250; // spawn / despawn radius around the player (m)
+// Two people standing still close together turn to face each other, as if chatting: paired once, when one of them
+// stops, with the nearest one already standing; the pair lasts until either walks on. No rolls, so nothing shifts.
+const CHAT_M = 2.5; // how close another standing person must be to pair with (m)
 const LOST_RUN = 2; // back on their feet off their path, they run back to it at this many times their walking speed
 export const LOST_MAX_S = 8; // and if they're not there after this long (s), a house is in the way: they're put on it
 const SHIRTS = ['#b5463a', '#3f6b8a', '#5c7a4a', '#7a5a8a', '#d8d4c8', '#2b3a55', '#c9862f', '#8c1c1c', '#4d4a48'],
@@ -67,6 +70,7 @@ export interface Npc extends Point {
   scale: number; // their size: 1 is the standard person; drawn by render/pedestrian-meshes.ts, which owns their model
   down?: boolean; // knocked over: the ragdolls (src/game/ragdolls.ts) move them until they clear this
   lost?: number; // back on their feet off their path: they run back to it rather than snap, for at most this many more seconds
+  chat?: Npc | null; // standing together with this person, turned to face them; cleared when either walks on
 }
 const pickFrom = <T>(roll: () => number, a: readonly T[]): T => a[Math.floor(roll() * a.length)];
 
@@ -286,6 +290,7 @@ export class Crowd {
     const d0 = this.densAt(n.x, n.z),
       mad = n.mad > 0;
     if (n.gawk > 0) n.gawk -= dt;
+    if (n.chat && (mad || n.idle <= 0)) this.unpair(n); // walked on, or after the player
     if (mad) {
       // chasing: their place on the path waits for them
       n.mad -= dt;
@@ -300,6 +305,7 @@ export class Crowd {
       if (n.walk <= 0) {
         n.idle = 3 + rnd() * 12;
         n.walk = 12 + rnd() * 40 * (1.2 - d0);
+        this.pairUp(n);
       }
     } // busy places: shorter walks between stops
     let r = R[n.ri],
@@ -394,8 +400,10 @@ export class Crowd {
       }
     }
     this.collide(n, 0.35);
-    // walking: face the way along the path; standing around: glance at the player when they come close, or stare while gawking;
-    // angry: glare at the player
+    // walking: face the way along the path; standing around: glance at the player when they come close, or stare while gawking,
+    // else face whoever they stand with; angry: glare at the player
+    const mate = n.chat;
+    if (mate && (mate.idle <= 0 || mate.down || mate.mad > 0)) this.unpair(n); // the other walked on, was knocked over or got angry
     const ph = Math.hypot(player.x - n.x, player.z - n.z),
       want =
         n.mad > 0
@@ -405,10 +413,42 @@ export class Crowd {
             : n.idle > 0
               ? ph < 8 || n.gawk > 0
                 ? Math.atan2(player.x - n.x, -(player.z - n.z))
-                : n.h
+                : n.chat
+                  ? Math.atan2(n.chat.x - n.x, -(n.chat.z - n.z))
+                  : n.h
               : Math.atan2(dx, -dz);
     n.h = n.first ? want : wrap(n.h + wrap(want - n.h) * Math.min(1, dt * 5));
     n.first = false; // drawn by render/pedestrian-meshes.ts, between this step and the last
+  }
+
+  /** n has just stopped: pairs them with the nearest other person standing within CHAT_M who isn't paired yet. */
+  private pairUp(n: Npc) {
+    let best: Npc | null = null,
+      bestD = CHAT_M;
+    for (const m of this.npcs) {
+      if (m === n || m.chat || m.down || m.mad > 0 || m.lost || m.idle <= 0) continue;
+      const d = Math.hypot(m.x - n.x, m.z - n.z);
+      if (d < bestD) {
+        best = m;
+        bestD = d;
+      }
+    }
+    if (best) {
+      n.chat = best;
+      best.chat = n;
+    }
+  }
+
+  /** Ends n's pair, for both of them. */
+  private unpair(n: Npc) {
+    if (n.chat?.chat === n) n.chat.chat = null;
+    n.chat = null;
+  }
+
+  /** Takes npcs[i] out of the crowd, ending any pair they were in. */
+  private remove(i: number) {
+    this.unpair(this.npcs[i]);
+    this.npcs.splice(i, 1);
   }
 
   /** Everyone within r metres of o stops and stares at the player for s seconds; anyone knocked over is busy getting up, and anyone angry is already after you. True when anyone saw. */
@@ -429,7 +469,7 @@ export class Crowd {
     for (let i = npcs.length - 1; i >= 0; i--) {
       const n = npcs[i];
       if (!n.down && n.mad <= 0 && Math.hypot(n.x - T.x, n.z - T.z) > THIN_MIN_M) {
-        npcs.splice(i, 1);
+        this.remove(i);
         return;
       }
     }
@@ -446,7 +486,7 @@ export class Crowd {
       this.npcX = T.x;
       this.npcZ = T.z;
       for (let i = npcs.length - 1; i >= 0; i--)
-        if (Math.hypot(npcs[i].x - T.x, npcs[i].z - T.z) > NPC_FAR) npcs.splice(i, 1);
+        if (Math.hypot(npcs[i].x - T.x, npcs[i].z - T.z) > NPC_FAR) this.remove(i);
       let s = 0;
       for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) s += this.densAt(T.x + i * RC, T.z + j * RC);
       const want = Math.round(
