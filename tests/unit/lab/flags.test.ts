@@ -156,5 +156,10 @@ describe('characterLabsAsPicker', () => {
 
   it('keeps a character already given, and the picker once', () => {
     expect(characterLabsAsPicker('?lab=conny,characters&character=kaparen')).toBe('?lab=characters&character=kaparen');
+    expect(characterLabsAsPicker('?lab=Characters,conny')).toBe('?lab=Characters&character=conny');
+  });
+
+  it('gives the character when the one given is empty', () => {
+    expect(characterLabsAsPicker('?lab=conny&character=')).toBe('?lab=characters&character=conny');
   });
 });

@@ -3,7 +3,7 @@
 // The game reads them once, at page load, so until experiments can start and stop while it runs, a change takes a reload:
 // the console's `lab on <id>` (lab-commands.ts, #501) and the menu's Lab tab (LabPanel.svelte, #1678) write the URL with
 // withLabFlag and reload.
-import { Playable } from '#game/sim/playable';
+import { CHARACTER_PARAM, Playable } from '#game/sim/playable';
 
 /** One experiment: its id in `?lab=`, an English name, and one line on what it costs. */
 export interface LabExperiment {
@@ -131,7 +131,8 @@ const OLD_CHARACTER_LABS: readonly Playable[] = [Playable.CONNY, Playable.LILLEB
 
 /**
  * The older `?lab=conny`, `?lab=lillebror` and `?lab=kaparen` rewritten as `?lab=characters&character=<id>`, the first of
- * them in OLD_CHARACTER_LABS when there are several. A `?character=` already given stays. The other ids in `lab` stay, as
+ * them in OLD_CHARACTER_LABS when there are several (with ?lab=powers too, the game used to show Kaparen's body over
+ * the others'; Conny now plays, as the box person powers give). A character already given stays. The other ids in `lab` stay, as
  * grainAsLab keeps them; any other query string comes back as it was.
  */
 export function characterLabsAsPicker(search: string): string {
@@ -141,7 +142,7 @@ export function characterLabsAsPicker(search: string): string {
   const kept = ids.filter(id => !OLD_CHARACTER_LABS.some(p => p === id.trim().toLowerCase()));
   if (!kept.some(id => id.trim().toLowerCase() === 'characters')) kept.push('characters');
   const withLab = withParam(search, 'lab', kept.map(encodeURIComponent).join(','));
-  return new URLSearchParams(search).has('character') ? withLab : withParam(withLab, 'character', old);
+  return new URLSearchParams(search).get(CHARACTER_PARAM)?.trim() ? withLab : withParam(withLab, CHARACTER_PARAM, old);
 }
 
 /** The experiments switched on for this page load. Everything is off by default. */

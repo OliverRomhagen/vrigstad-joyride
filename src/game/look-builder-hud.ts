@@ -57,11 +57,17 @@ export class LookBuilderHud {
   private readonly g: LookBuilderHudDeps;
   private drawn = -1; // the LookBuilder version drawn
   private dressed: Appearance;
+  private readonly view: HTMLElement; // what each draw rebuilds
+  private readonly live: HTMLElement; // read out by screen readers, kept between draws: the character or tab you went to
+  private said = ''; // the last line put in it
 
   constructor(g: LookBuilderHudDeps) {
     this.g = g;
     this.dressed = g.builder.look;
     g.dress(this.dressed);
+    g.root.innerHTML = '<div class="g-view"></div><p class="g-live" aria-live="polite"></p>';
+    this.view = g.root.firstElementChild as HTMLElement;
+    this.live = g.root.lastElementChild as HTMLElement;
     g.root.addEventListener('click', this.runAction);
     g.panels.register({
       id: PanelId.LOOK,
@@ -83,6 +89,7 @@ export class LookBuilderHud {
     if (why) return why;
     if (tab) this.g.builder.setTab(tab);
     this.open();
+    this.sync(); // open() does nothing when it's open already: the tab still shows
     return null;
   }
 
@@ -95,6 +102,14 @@ export class LookBuilderHud {
     body.classList.add('in-look');
     this.g.turnCamera();
     this.sync();
+    // the screen takes the focus, on the row that is lit, so the keyboard and a screen reader start inside it
+    this.focus(
+      builder.tab === BuilderTab.CHARACTERS ? `${ACTS.CHOOSE}:${builder.chosen}` : `${ACTS.PART}:${builder.part}`,
+    );
+  }
+
+  private focus(act: string) {
+    this.g.root.querySelector<HTMLElement>(`[data-act="${CSS.escape(act)}"]`)?.focus({ preventScroll: true });
   }
 
   close = () => {
@@ -115,10 +130,13 @@ export class LookBuilderHud {
       characters = builder.tab === BuilderTab.CHARACTERS;
     if (e.code === 'Escape' || e.code === 'KeyE') {
       if (!e.repeat) this.close();
-    } else if (e.code === TAB_KEY.CODE) builder.nextTab();
-    else if (characters && (up || e.code === 'ArrowDown')) builder.stepChosen(up ? -1 : 1);
+    } else if (e.code === TAB_KEY.CODE && builder.tabs.length > 1) {
+      if (!e.repeat) builder.nextTab();
+    } else if (characters && (up || e.code === 'ArrowDown')) builder.stepChosen(up ? -1 : 1);
     else if (characters && (e.code === 'Enter' || e.code === 'NumpadEnter') && !this.onButton()) {
-      if (!e.repeat) this.play();
+      // to the Play button, with the line on what playing costs: a second Enter plays, so one key never ends the run
+      this.sync();
+      this.focus(ACTS.PLAY);
     } else if (characters && n) {
       const who = PLAYABLE_ORDER[Number(n[1]) - 1];
       if (who) builder.choose(who);
@@ -128,9 +146,18 @@ export class LookBuilderHud {
     else if (n) builder.pick(Number(n[1]) - 1);
     else return false;
     e.preventDefault();
+    const onRow = this.focusedAct()?.startsWith(`${ACTS.CHOOSE}:`);
     this.sync();
+    // the focus follows the lit character, so Enter on it plays whom the screen shows, not the row you started on
+    if (onRow && characters) this.focus(`${ACTS.CHOOSE}:${builder.chosen}`);
     return true;
   };
+
+  /** The data-act of the screen's button that has the focus, if one has. */
+  private focusedAct(): string | undefined {
+    const focused = this.g.root.ownerDocument.activeElement;
+    return focused instanceof HTMLElement && this.g.root.contains(focused) ? focused.dataset.act : undefined;
+  }
 
   private runAction = (e: MouseEvent) => {
     const el = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-act]');
@@ -146,10 +173,17 @@ export class LookBuilderHud {
     this.sync();
   };
 
-  /** Whether a button of the screen has the focus: Enter then presses it, as it would anywhere. */
+  /**
+   * Whether a button of the screen has the focus: Enter then presses it, as it would anywhere. Not a character's row:
+   * the focus follows the lit one, so Enter there goes on to Play, as on the screen around it.
+   */
   private onButton(): boolean {
     const focused = this.g.root.ownerDocument.activeElement;
-    return focused instanceof HTMLButtonElement && this.g.root.contains(focused);
+    return (
+      focused instanceof HTMLButtonElement &&
+      this.g.root.contains(focused) &&
+      !focused.dataset.act?.startsWith(`${ACTS.CHOOSE}:`)
+    );
   }
 
   /** Plays the character the Characters tab shows, unless you already do. */
@@ -166,6 +200,21 @@ export class LookBuilderHud {
       this.g.dress(builder.look);
     }
     if (builder.isOpen && this.drawn !== builder.version) this.draw();
+    if (builder.isOpen) this.say();
+  }
+
+  /** Reads out the tab or the character you went to; nothing when they're as last read. */
+  private say() {
+    const { builder } = this.g;
+    if (builder.tabs.length < 2) return;
+    const who = PLAYABLES[builder.chosen],
+      line =
+        builder.tab === BuilderTab.CHARACTERS
+          ? `${TAB_LABELS[builder.tab]}: ${who.name}. ${who.about}`
+          : TAB_LABELS[builder.tab];
+    if (line === this.said) return;
+    this.said = line;
+    this.live.textContent = line;
   }
 
   private draw() {
@@ -174,7 +223,7 @@ export class LookBuilderHud {
     const tabbed = builder.tabs.length > 1,
       characters = builder.tab === BuilderTab.CHARACTERS;
     const tabs = tabbed
-      ? `<div class="g-tabs" role="tablist" aria-label="Spegeln">${builder.tabs
+      ? `<div class="g-tabs" role="tablist" aria-label="Character builder">${builder.tabs
           .map(
             t =>
               `<button type="button" role="tab" data-act="${ACTS.TAB}:${t}" aria-selected="${t === builder.tab}">${TAB_LABELS[t]}</button>`,
@@ -182,16 +231,15 @@ export class LookBuilderHud {
           .join('')}</div>`
       : '';
     const keys = [characters ? CHARACTER_KEYS : LOOK_KEYS, tabbed ? TAB_KEYS : '', DONE_KEYS, DRAG].join('');
-    const focused = root.ownerDocument.activeElement,
-      refocus = focused instanceof HTMLElement && root.contains(focused) ? focused.dataset.act : undefined;
+    const refocus = this.focusedAct();
     root.classList.toggle('tabbed', tabbed);
-    root.innerHTML = `
+    this.view.innerHTML = `
 <header class="g-top"><div class="g-sign">Spegeln<small>${characters ? 'Who you play' : 'Your look'}</small></div></header>
 ${tabs}
 ${characters ? this.charactersView() : this.lookView()}
 <div class="g-keys">${keys}</div>`;
     // the button you were on is a new node now: focus it again, so Tab carries on from there instead of from the top
-    if (refocus) root.querySelector<HTMLElement>(`[data-act="${CSS.escape(refocus)}"]`)?.focus({ preventScroll: true });
+    if (refocus) this.focus(refocus);
   }
 
   /** The parts down one side, the options of the one you're changing on the other. */
@@ -232,9 +280,8 @@ ${characters ? this.charactersView() : this.lookView()}
     ).join('');
     const { name, about } = PLAYABLES[builder.chosen],
       playing = builder.chosen === builder.playing;
-    const play = playing
-      ? `<button type="button" class="g-pay" disabled>Playing as ${name}</button>`
-      : `<button type="button" class="g-pay" data-act="${ACTS.PLAY}" aria-describedby="look-reload">Play as ${name}</button>`;
+    // one button either way, aria-disabled rather than disabled, so the focus stays on it as the arrows step past you
+    const play = `<button type="button" class="g-pay" data-act="${ACTS.PLAY}" aria-describedby="look-reload" aria-disabled="${playing}">${playing ? 'Playing' : 'Play'} as ${name}</button>`;
     return `
 <nav class="g-nav plate" aria-label="Characters">${rows}</nav>
 <section class="g-parts plate" aria-label="${name}">

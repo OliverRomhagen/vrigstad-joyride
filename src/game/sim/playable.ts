@@ -37,6 +37,9 @@ export const PLAYABLES: Readonly<Record<Playable, PlayableEntry>> = {
   },
 };
 
+/** The URL parameter that names whom you play, with ?lab=characters. */
+export const CHARACTER_PARAM = 'character';
+
 /** The ids in the picker's order. */
 export const PLAYABLE_ORDER: readonly Playable[] = Object.values(Playable);
 
