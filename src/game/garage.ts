@@ -62,13 +62,13 @@ export const SHELF_LABELS: Readonly<Record<GarageShelf, string>> = {
 };
 /** The view each shelf shows its part from (#1786). */
 export const SHELF_VIEWS: Readonly<Record<GarageShelf, ShowroomView>> = {
-  [GARAGE_SHELVES.FIX]: SHOWROOM_VIEWS.SIDE,
+  [GARAGE_SHELVES.FIX]: SHOWROOM_VIEWS.THREE_QUARTER,
   engine: SHOWROOM_VIEWS.FRONT,
   springs: SHOWROOM_VIEWS.WHEEL,
-  body: SHOWROOM_VIEWS.SIDE,
-  [GARAGE_SHELVES.PAINT]: SHOWROOM_VIEWS.SIDE,
-  [GARAGE_SHELVES.SPECIAL]: SHOWROOM_VIEWS.SIDE,
-  [GARAGE_SHELVES.DECAL]: SHOWROOM_VIEWS.SIDE,
+  body: SHOWROOM_VIEWS.THREE_QUARTER,
+  [GARAGE_SHELVES.PAINT]: SHOWROOM_VIEWS.THREE_QUARTER,
+  [GARAGE_SHELVES.SPECIAL]: SHOWROOM_VIEWS.THREE_QUARTER,
+  [GARAGE_SHELVES.DECAL]: SHOWROOM_VIEWS.THREE_QUARTER,
   ...(Object.fromEntries(PART_SHELVES.map(s => [s.slot, s.view])) as Record<PartSlot, ShowroomView>),
 };
 const TURN_EASE_PER_S = 6; // how fast the turntable closes on the shelf's view: about 0.4 s to cover most of the way

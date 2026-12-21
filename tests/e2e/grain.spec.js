@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { watchErrors } from './render-helpers.js';
+import { expect } from '@playwright/test';
+import { fixClock, test, watchErrors } from './render-helpers.js';
 
 const layer = page => page.locator('#iso800-grain');
 async function expectCoverage(page) {
@@ -126,6 +126,7 @@ test('grain keeps CSS-pixel scale and touch controls on a high-DPR viewport', as
     isMobile: true,
     hasTouch: true,
   });
+  await fixClock(context);
   try {
     const page = await context.newPage(),
       errors = watchErrors(page);

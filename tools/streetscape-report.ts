@@ -1,5 +1,5 @@
 // The half of the streetscape coverage report (#187 §5.4) that depends on the runtime rules: what the game infers
-// from data/vrigstad.json. Run with `npm run data:report`, after `npm run data`.
+// from data/vrigstad.json. Run with `pnpm run data:report`, after `pnpm run data`.
 import data from '../data/vrigstad.json';
 import { BuildingIndex } from '../src/world/buildings';
 import { RoadClass, RoadUse, SideState, type WorldData } from '../src/world/data';
