@@ -31,6 +31,10 @@ import {
 import { MeshStandardNodeMaterial, MeshToonNodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import type { TslNode as N } from '#world/mesh/tsl';
 import { FLAKE, hasFlakes } from './paint-flakes';
+import { hasPearl } from './paint-pearl';
+
+// a pearl paint isn't ported to TSL: it is drawn as the metallic one, glint and all (paint-pearl.ts)
+const glints = (m: THREE.Material) => hasFlakes(m) || hasPearl(m);
 
 /** A cell's tilt, each axis in 0..1: the same hash as the GLSL patch's flakeHash */
 function flakeHash(cell: N): N {
@@ -82,14 +86,14 @@ function withGlint<M>(model: M): M {
 class FlakedStandardNodeMaterial extends MeshStandardNodeMaterial {
   setupLightingModel() {
     const model = super.setupLightingModel();
-    return hasFlakes(this) ? withGlint(model) : model;
+    return glints(this) ? withGlint(model) : model;
   }
 }
 
 class FlakedToonNodeMaterial extends MeshToonNodeMaterial {
   setupLightingModel() {
     const model = super.setupLightingModel();
-    return hasFlakes(this) ? withGlint(model) : model;
+    return glints(this) ? withGlint(model) : model;
   }
 }
 
