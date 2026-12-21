@@ -1,4 +1,4 @@
-// How a gun warms up and overheats (#1103, lab: pickadoll): the Minigun fires slowly as its barrels start to turn,
+// How a gun warms up and overheats (#1103): the Minigun fires slowly as its barrels start to turn,
 // reaches its full rate as they come up to speed, and after a few seconds of that it overheats and has to cool down
 // before it fires again. Its rate at full speed stays what it is; what holds it to the paint budget (#1491) is that it
 // can't keep that rate up. Plain data and functions: no three.js, no DOM.

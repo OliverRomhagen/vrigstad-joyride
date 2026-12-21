@@ -1,4 +1,4 @@
-// How firing feels (#17, lab: pickadoll): the gun's kick, the camera following it, the crosshair opening up, the gun jerking back, the puff
+// How firing feels (#17): the gun's kick, the camera following it, the crosshair opening up, the gun jerking back, the puff
 // at the muzzle and the punch of a big hit. Each weapon's feel comes from its push (knockbackOf), so a pea barely
 // moves the view and the Älgstudsare snaps it up, and a new weapon feels right without a row of its own. The numbers
 // are in the tunables registry (#217), as `feel.*`. Pure: no DOM, no three.js; the drawing is in ../render/shot-fx.ts.

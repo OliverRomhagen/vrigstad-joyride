@@ -88,7 +88,7 @@ The model is a draft in `animals-model.ts` (`AnimalId.HOFMASTAREN`), on his shou
 ## In the game
 
 **Next, behind a lab flag** (#1484, built in #1486, #1488 and #1490, open as this is written): `?lab=kaparen` will
-play as him, on his camo crosser with the flag, and with `?lab=kaparen,pickadoll` he will fire Tysta Tora, in place of
+play as him, on his camo crosser with the flag, and he will fire Tysta Tora, in place of
 the club's Älgstudsare. Hofmästaren isn't in the game yet.
 
 **Some day:**

@@ -1,4 +1,4 @@
-// Ammo (#611, lab: pickadoll): what a hit does. The weapon decides how a shot is delivered (./shots.ts), the ammo what
+// Ammo (#611): what a hit does. The weapon decides how a shot is delivered (./shots.ts), the ammo what
 // it does where it lands (#17's rule): a list of effects, which the page module (../pickadoll.ts) carries out on whoever
 // or whatever was hit. Plain data, metres and seconds.
 
