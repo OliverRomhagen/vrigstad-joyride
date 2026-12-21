@@ -14,6 +14,7 @@ export function colony(water: (x: number, z: number) => boolean = () => false, c
   const drive = { inCar: false, pcar: null as CatCar | null, cars: [] as CatCar[] };
   const bulten = { at: null as { x: number; z: number } | null };
   const pockets = { treats: 0 };
+  const keys: { run?: boolean } = {};
   const deps: CatDeps = {
     // only what the cats touch; a real index needs the map data
     buildings: { collide, grid: new Map(), footprints: [] } as unknown as BuildingIndex,
@@ -25,7 +26,7 @@ export function colony(water: (x: number, z: number) => boolean = () => false, c
       toasts.push(msg);
     },
     player,
-    keys: {},
+    keys,
     joy: { on: false },
     kmenu: { hidden: true },
     get inCar() {
@@ -48,7 +49,7 @@ export function colony(water: (x: number, z: number) => boolean = () => false, c
   const c = new CatColony(deps);
   const cat = stray({ x: 1, z: 0 });
   c.cats.push(cat);
-  return { c, cat, player, toasts, drive, pockets, bulten };
+  return { c, cat, player, toasts, drive, pockets, bulten, keys };
 }
 
 /** A sitting stray, with `over` changed. */
