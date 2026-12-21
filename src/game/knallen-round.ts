@@ -6,12 +6,12 @@
 // paths (#1232's walking routes), planned once a date. Where the two are is then a function of the hour, so every player
 // on the same day finds them in the same place, as one village needs (docs/multiplayer.md), and `time 16:30` just puts
 // them where they'd be. Draugr answers to the player, so he alone keeps state of his own, from a stream of his own.
-import { ROAD_WIDTH_M, RoadClass } from '#world/data';
+import { RoadClass } from '#world/data';
 import { wrap } from '#world/math';
 import { pointInPolygon } from '#world/polygon';
 import { makeRnd, type Rnd } from '#world/random';
 import { nodeKey, type Point, type RoadLine } from '#world/roads';
-import { buildRoadGraph, planRoute, type RoadGraph, RouteMode } from '#world/route';
+import { buildRoadGraph, nearestOnGraph, planRoute, type RoadGraph, RouteMode } from '#world/route';
 
 /** A spot on the ground (m). */
 export type Spot = { x: number; z: number };
@@ -43,8 +43,9 @@ export const ROUND_STOPS: Readonly<Record<RoundStop, Spot & { name: string }>> =
 };
 const STOP_IDS = Object.values(RoundStop);
 
-/** Their camp, just inside the woods north-west of the village, 9 m off the road: where a luffare sleeps. */
-export const CAMP: Readonly<Spot> = { x: -152, z: -348 };
+/** Their camp, deep in the woods west of Granbacken, a few metres off a path: out of sight of every home, as
+ * allemansrätten asks of a camp (found on the real map: tests/unit, "camps deep in the woods"). */
+export const CAMP: Readonly<Spot> = { x: -340, z: -525 };
 
 /** What Knallen is doing. */
 export const KnallenActivity = {
@@ -55,14 +56,21 @@ export const KnallenActivity = {
 export type KnallenActivity = (typeof KnallenActivity)[keyof typeof KnallenActivity];
 
 export const WALK_MS = 1.1; // a man under a pack taller than he is (m/s)
+export const MIN_WALK_MS = 0.9; // the slowest he ambles to fill a long day; below about 0.8 he looks lost (m/s)
 const BREAK_CAMP_H = 0.5; // he sets off this long after sunrise (h),
 export const EARLIEST_START_H = 7; // and never before this hour: a midsummer sun is up before four
-const MAX_STOPS = 3;
-const MIN_STOP_H = 0.5; // a stop shorter than this isn't worth setting the shop out for (h)
-const VERGE_M = 1.2; // how far off the carriageway's edge they walk (m), on a street or bigger; on a track or a path, its middle
+// A stop is a short one, so they're on the move most of the day: the game keeps real time, and a player who finds them
+// standing for an hour has seen one piece of their round all session. They walk stop after stop until the day is full.
+const STOP_MIN_H = 0.1, // 6 min: long enough to set the shop out and sell a little,
+  STOP_SPREAD_H = 0.07; // and up to 10 min (h)
+export const STOP_MAX_H = 0.2; // the longest a stop is stretched to fill the day (h)
+const MIN_LEG_M = 400; // the next stop is at least this far (m) in a straight line, where one is: short legs mean more standing
+const RECENT_STOPS = 2; // and isn't one of the last this many they stood at
 const DRAGEN_BEHIND_M = 2.2; // by day Dragen walks this far behind Knallen (m),
 const DRAGEN_ASIDE_M = 0.9; // and this far to his right, away from the road (m): beside him where they stand, and
 // falling back to the step behind over the first metres of a walk and catching up over the last, so he never jumps
+const DRAGEN_SWING_M = 3.5; // his side swings round over this much of the walk (m), so even arriving at the camp from
+// the far side, to sit facing the village, he comes round Knallen at a walk
 
 // The camp's layout (cast/knallen.ts, "At the camp"): the two seats side by side, the fire before them, all facing the
 // village, their backs to the woods.
@@ -82,11 +90,14 @@ export const DRAGEN_AT_CAMP = campSpot(DRAGEN_ASIDE_M / 2, 0);
 /** The fireplace before them. */
 export const FIRE_AT_CAMP = campSpot(0, FIRE_AHEAD_M);
 
-/** One walk of the day: its points from the stop it leaves to the one it reaches, and the distance along them (m). */
+/** One walk of the day: its points from the stop it leaves to the one it reaches, and the distance along them (m);
+ * and its way on the paths before it was moved to the walking line, with the road piece each segment of it runs on. */
 interface Walk {
   pts: Point[];
   cum: number[];
   len: number;
+  way: Point[];
+  pieces: (RoadPiece | undefined)[];
 }
 
 /** A piece of the day's timeline, from `fromH` to `toH`: at a stop (or the camp), or walking. */
@@ -140,6 +151,9 @@ export interface RoundDeps {
   lines: readonly RoadLine[];
   /** the mapped woods' outlines (flat [x, z, …]), whose paths they keep to */
   woods: readonly number[][];
+  /** how far from the centreline of road `ri` (an index into `lines`) a walker keeps on its `side` (−1 left, 1 right of
+   * the way it's drawn): the pavement's middle where there is one, as the crowd walks (m) */
+  walkOffset(ri: number, side: -1 | 1): number;
 }
 
 // What a metre of each way costs them as they choose it, so they keep to the woods and the edges of the village: a path
@@ -157,39 +171,62 @@ const ROAD_COST: Readonly<Record<RoadClass, number>> = {
 const CENTRE_R_M = 300, // the village round Torget that they keep out of (m)
   CENTRE_COST = 4;
 
-const MITRE_MIN_COS = 0.5; // a corner's offset grows by 1 / cos(half its turn), up to twice the verge at a hairpin
+const ON_FOOT_M = 0.05; // a point this close to the one before it on a walk is the same point (m)
+const MITRE_MIN_COS = 0.5; // a corner's offset grows by 1 / cos(half its turn), up to twice the walking line at a hairpin
 
-/** The key of the road piece from `from` to `to`, as roadClassesOf files it: the one place its format is written. */
+/** The key of the road piece from `from` to `to`, as roadPiecesOf files it: the one place its format is written. */
 const pieceKey = (from: Point, to: Point) => `${nodeKey(from)}|${nodeKey(to)}`;
 
-/** The class of each road piece, by the keys of its two ends, both ways round: which road a route's segment runs on. */
-export function roadClassesOf(lines: readonly RoadLine[]): Map<string, RoadClass> {
-  const out = new Map<string, RoadClass>();
-  for (const r of lines)
+/** A road piece as a walk runs along it: its class, its road (an index into the lines) and whether the walk runs the way
+ * the road is drawn. */
+export interface RoadPiece {
+  c: RoadClass;
+  ri: number;
+  forward: boolean;
+}
+
+/** Each road piece, by the keys of its two ends, both ways round: which road a route's segment runs on, and which way. */
+function roadPiecesOf(lines: readonly RoadLine[]): Map<string, RoadPiece> {
+  const out = new Map<string, RoadPiece>();
+  lines.forEach((r, ri) => {
     for (let i = 1; i < r.p.length; i++) {
       const a = r.p[i - 1],
-        b = r.p[i];
-      // a piece two roads share takes the bigger (a lower class), whose verge is the wider
-      for (const k of [pieceKey(a, b), pieceKey(b, a)])
-        out.set(k, Math.min(out.get(k) ?? RoadClass.PATH, r.c) as RoadClass);
+        b = r.p[i],
+        known = out.get(pieceKey(a, b));
+      // a piece two roads share takes the bigger (a lower class), whose pavement is the further out
+      if (known && known.c <= r.c) continue;
+      out.set(pieceKey(a, b), { c: r.c, ri, forward: true });
+      out.set(pieceKey(b, a), { c: r.c, ri, forward: false });
     }
+  });
   return out;
 }
 
-/** A route's road vertices moved to the right of the way they're walked, past the carriageway's edge, by the widest
- * street on either side of each: along the mitre of its two segments' right-hand normals, as far as keeps both
- * segments that far off their centrelines, and no more than twice that at a hairpin. `classes` is roadClassesOf's. */
-export function toVerge(route: readonly Point[], classes: ReadonlyMap<string, RoadClass>): Point[] {
+/** A walk's points moved to the right of the way they're walked, to the walking line the crowd keeps on a street or a
+ * service road (`walkOffset`), along the mitre of each corner's two right-hand normals, as far as keeps both segments
+ * that far off their centrelines, and no more than twice that at a hairpin; on a track or a path, its middle.
+ * `pieces[i]` is the road segment i runs on (roadPiecesOf's), undefined off the roads. A corner whose offset would
+ * double back on a tight bend is dropped. */
+export function toVerge(
+  route: readonly Point[],
+  pieces: readonly (RoadPiece | undefined)[],
+  walkOffset: RoundDeps['walkOffset'],
+): Point[] {
   const segs = route.slice(1).map((p, i) => {
     const q = route[i],
       dx = p[0] - q[0],
       dz = p[1] - q[1],
       len = Math.hypot(dx, dz) || 1,
-      c = classes.get(pieceKey(q, p)) ?? RoadClass.PATH;
-    // right of the way walked: with x east and z south, (−dz, dx) turns a heading a quarter clockwise
-    return { nx: -dz / len, nz: dx / len, m: c <= RoadClass.SERVICE ? ROAD_WIDTH_M[c] / 2 + VERGE_M : 0 };
+      piece = pieces[i];
+    // right of the way walked: with x east and z south, (−dz, dx) turns a heading a quarter clockwise; on the road's
+    // own sides that's its right when the walk runs the way it's drawn, its left when not
+    return {
+      nx: -dz / len,
+      nz: dx / len,
+      m: piece && piece.c <= RoadClass.SERVICE ? walkOffset(piece.ri, piece.forward ? 1 : -1) : 0,
+    };
   });
-  return route.map((p, i) => {
+  const moved = route.map((p, i): Point => {
     const a = segs[i - 1] ?? segs[i],
       b = segs[i] ?? segs[i - 1];
     if (!a || !b) return p;
@@ -202,6 +239,16 @@ export function toVerge(route: readonly Point[], classes: ReadonlyMap<string, Ro
     const k = m / Math.max(bl / 2, MITRE_MIN_COS) / bl;
     return [p[0] + bx * k, p[1] + bz * k];
   });
+  // a corner whose moved segment runs against the road's own: the offset line looping back on a tight bend
+  const out: Point[] = moved.slice(0, 1);
+  for (let i = 1; i < moved.length; i++) {
+    const last = out[out.length - 1],
+      along =
+        (moved[i][0] - last[0]) * (route[i][0] - route[i - 1][0]) +
+        (moved[i][1] - last[1]) * (route[i][1] - route[i - 1][1]);
+    if (along > 0 || i === moved.length - 1) out.push(moved[i]);
+  }
+  return out;
 }
 
 /** Plans each date's round once, and says where the two are at an hour of it. */
@@ -210,7 +257,7 @@ export class KnallenRound {
   private graph: RoadGraph | null = null; // built the first time a round is planned
   private day: DayRound | null = null;
   private readonly walks = new Map<string, Walk>(); // a walk between two spots, planned once whatever the date
-  private classes: Map<string, RoadClass> | null = null; // each road piece's class, by its two ends: made with the graph
+  private pieces: Map<string, RoadPiece> | null = null; // each road piece, by its two ends: made with the graph
 
   constructor(g: RoundDeps) {
     this.g = g;
@@ -226,8 +273,10 @@ export class KnallenRound {
   /** Where they are at `hour` (local, 0 to 24) on round `day`, into `out`. */
   poseAt(day: DayRound, hour: number, out: RoundPose): RoundPose {
     out.night = hour < day.rise || hour >= day.set;
-    let piece: Piece | undefined;
-    for (const p of day.pieces) if (hour >= p.fromH && hour < p.toH) piece = p;
+    const { pieces } = day;
+    let i = -1;
+    for (let j = 0; j < pieces.length; j++) if (hour >= pieces[j].fromH && hour < pieces[j].toH) i = j;
+    const piece = pieces[i];
     if (!piece || out.night) {
       this.stand(out, KNALLEN_AT_CAMP, KnallenActivity.CAMP, null, CAMP_H);
       return out;
@@ -239,7 +288,7 @@ export class KnallenRound {
         piece.stop ? ROUND_STOPS[piece.stop] : KNALLEN_AT_CAMP,
         piece.activity,
         piece.stop,
-        standHeading(day, piece),
+        standHeading(day, i),
       );
       return out;
     }
@@ -253,11 +302,10 @@ export class KnallenRound {
     const behind = pointAlong(walk, s - Math.min(DRAGEN_BEHIND_M, s, walk.len - s), _behind),
       // his side turns from the way they stood to the way they walk over the first metres, and to the way they'll
       // stand over the last, so he never swings across in a step
-      i = day.pieces.indexOf(piece),
-      from = Math.min(1, s / DRAGEN_BEHIND_M),
-      to = Math.min(1, (walk.len - s) / DRAGEN_BEHIND_M),
-      startH = standHeading(day, day.pieces[i - 1]),
-      endH = standHeading(day, day.pieces[i + 1]),
+      from = Math.min(1, s / DRAGEN_SWING_M),
+      to = Math.min(1, (walk.len - s) / DRAGEN_SWING_M),
+      startH = standHeading(day, i - 1),
+      endH = standHeading(day, i + 1),
       side = wrap(behind.h + wrap(startH - behind.h) * (1 - from) + wrap(endH - behind.h) * (1 - to));
     out.dragen.x = behind.x + Math.cos(side) * DRAGEN_ASIDE_M;
     out.dragen.z = behind.z + Math.sin(side) * DRAGEN_ASIDE_M;
@@ -278,71 +326,143 @@ export class KnallenRound {
     out.dragen.h = h;
   }
 
+  // The day: from the camp, a walk and a short stop in turn, each next stop drawn from the date's stream, until one more
+  // wouldn't leave time to walk home by sunset. What the last leaves over stretches the stops, then slows the walks,
+  // and what is still left he spends at the camp before he sets off.
   private plan(key: number, rise: number, set: number, rnd: Rnd): DayRound {
     const start = Math.max(rise + BREAK_CAMP_H, EARLIEST_START_H),
-      // the day's stops: shuffled by the date, then walked nearest first, so the round doesn't cross itself
-      shuffled = STOP_IDS.map(id => ({ id, r: rnd() }))
-        .sort((a, b) => a.r - b.r)
-        .map(s => s.id);
-    for (let n = Math.min(MAX_STOPS, shuffled.length); n > 0; n--) {
-      const stops = nearestFirst(shuffled.slice(0, n)),
-        spots: Spot[] = [KNALLEN_AT_CAMP, ...stops.map(id => ROUND_STOPS[id]), KNALLEN_AT_CAMP],
-        walks = spots.slice(1).map((to, i) => this.walkBetween(spots[i], to)),
-        walkH = walks.reduce((sum, w) => sum + w.len, 0) / WALK_MS / 3600,
-        stopH = (set - start - walkH) / n;
-      if (stopH < MIN_STOP_H) continue;
-      // the camp until he sets off; then a walk and a stop in turn; the last walk ends at the camp as the sun sets
-      const pieces: Piece[] = [{ fromH: 0, toH: start, activity: KnallenActivity.CAMP, stop: null, walk: null }];
-      let h = start;
-      walks.forEach((walk, i) => {
-        const toH = h + walk.len / WALK_MS / 3600,
-          stop = stops[i] ?? null;
-        pieces.push({ fromH: h, toH, activity: KnallenActivity.WALK, stop, walk });
-        h = toH;
-        if (stop) {
-          pieces.push({ fromH: h, toH: h + stopH, activity: KnallenActivity.STOP, stop, walk: null });
-          h += stopH;
-        }
-      });
-      pieces.push({ fromH: h, toH: 24, activity: KnallenActivity.CAMP, stop: null, walk: null });
-      return { key, stops, pieces, rise, set };
+      hoursOf = (w: Walk) => w.len / WALK_MS / 3600,
+      legs: { stop: RoundStop; walk: Walk; stopH: number }[] = [],
+      recent: RoundStop[] = [];
+    let at: Spot = KNALLEN_AT_CAMP,
+      h = start;
+    for (;;) {
+      const fresh = STOP_IDS.filter(id => !recent.includes(id)),
+        far = fresh.filter(id => dist(at, ROUND_STOPS[id]) >= MIN_LEG_M),
+        pool = far.length ? far : fresh,
+        stop = pool[Math.floor(rnd() * pool.length)],
+        stopH = STOP_MIN_H + rnd() * STOP_SPREAD_H,
+        walk = this.walkBetween(at, ROUND_STOPS[stop]);
+      if (h + hoursOf(walk) + stopH + hoursOf(this.walkBetween(ROUND_STOPS[stop], KNALLEN_AT_CAMP)) > set) break;
+      legs.push({ stop, walk, stopH });
+      h += hoursOf(walk) + stopH;
+      at = ROUND_STOPS[stop];
+      recent.push(stop);
+      if (recent.length > RECENT_STOPS) recent.shift();
     }
-    // a day too short for even one stop: he keeps the camp
-    return {
-      key,
-      stops: [],
-      pieces: [{ fromH: 0, toH: 24, activity: KnallenActivity.CAMP, stop: null, walk: null }],
-      rise,
-      set,
+    if (!legs.length)
+      // a day too short for even one stop: he keeps the camp
+      return {
+        key,
+        stops: [],
+        pieces: [{ fromH: 0, toH: 24, activity: KnallenActivity.CAMP, stop: null, walk: null }],
+        rise,
+        set,
+      };
+    const home = this.walkBetween(at, KNALLEN_AT_CAMP),
+      walkH = legs.reduce((sum, l) => sum + hoursOf(l.walk), hoursOf(home));
+    let slack = set - h - hoursOf(home);
+    // the stops stretched first, each by the same share of what it has left to STOP_MAX_H
+    const stopRoom = legs.reduce((sum, l) => sum + STOP_MAX_H - l.stopH, 0),
+      stretch = stopRoom > 0 ? Math.min(1, slack / stopRoom) : 0;
+    for (const l of legs) l.stopH += (STOP_MAX_H - l.stopH) * stretch;
+    slack -= stopRoom * stretch;
+    // then the walks slowed, all by the same share, down to MIN_WALK_MS
+    const walkRoom = walkH * (WALK_MS / MIN_WALK_MS - 1),
+      slow = walkRoom > 0 ? 1 + Math.min(slack, walkRoom) / walkH : 1;
+    slack -= Math.min(slack, walkRoom);
+    // the camp until he sets off; then a walk and a stop in turn; the last walk ends at the camp as the sun sets
+    const setOff = start + slack,
+      pieces: Piece[] = [{ fromH: 0, toH: setOff, activity: KnallenActivity.CAMP, stop: null, walk: null }];
+    h = setOff;
+    const walkPiece = (walk: Walk, stop: RoundStop | null) => {
+      const toH = h + hoursOf(walk) * slow;
+      pieces.push({ fromH: h, toH, activity: KnallenActivity.WALK, stop, walk });
+      h = toH;
     };
+    for (const l of legs) {
+      walkPiece(l.walk, l.stop);
+      pieces.push({ fromH: h, toH: h + l.stopH, activity: KnallenActivity.STOP, stop: l.stop, walk: null });
+      h += l.stopH;
+    }
+    walkPiece(home, null);
+    pieces.push({ fromH: h, toH: 24, activity: KnallenActivity.CAMP, stop: null, walk: null });
+    return { key, stops: legs.map(l => l.stop), pieces, rise, set };
   }
 
-  // the way from `a` to `b` along the paths, kept to the verge: straight from `a` onto the nearest road and from the last
-  // road vertex to `b`, which stay where they are, so the walk meets the stops exactly
+  // the way from `a` to `b` along the paths, kept to the walking line: from `a` to the nearest point on the paths, along
+  // them, and off them at the point nearest `b`, so only the last steps to a stop or the camp leave the path, and the walk
+  // meets the stops exactly. A way back is the way there reversed, so each pair of spots is routed once.
   private walkBetween(a: Spot, b: Spot): Walk {
     const k = `${a.x},${a.z}>${b.x},${b.z}`,
       known = this.walks.get(k);
     if (known) return known;
-    this.classes ??= roadClassesOf(this.g.lines);
-    this.graph ??= pedlarsGraph(buildRoadGraph(this.g.lines, RouteMode.WALK), this.classes, this.g.woods);
-    const route = planRoute(this.graph, [a.x, a.z], [b.x, b.z]) ?? [],
-      pts: Point[] = [[a.x, a.z], ...toVerge(route, this.classes), [b.x, b.z]],
+    const back = this.walks.get(`${b.x},${b.z}>${a.x},${a.z}`),
+      { pts: way, pieces } = back ? this.reversed(back) : this.onPaths(a, b),
+      pts: Point[] = [[a.x, a.z], ...toVerge(way, pieces, this.g.walkOffset), [b.x, b.z]],
       cum = [0];
     for (let i = 1; i < pts.length; i++)
       cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-    const walk = { pts, cum, len: cum[cum.length - 1] };
+    const walk: Walk = { pts, cum, len: cum[cum.length - 1], way, pieces };
     this.walks.set(k, walk);
     return walk;
+  }
+
+  // a walk's way on the paths, the other way round
+  private reversed(w: Walk): { pts: Point[]; pieces: (RoadPiece | undefined)[] } {
+    return {
+      pts: [...w.way].reverse(),
+      pieces: [...w.pieces].reverse().map(p => p && { ...p, forward: !p.forward }),
+    };
+  }
+
+  // the points of the way from `a` to `b` on the paths, from the foot of `a` to the foot of `b`, and the road piece each
+  // segment runs on; empty when no path leads there, and the walk goes straight
+  private onPaths(a: Spot, b: Spot): { pts: Point[]; pieces: (RoadPiece | undefined)[] } {
+    this.pieces ??= roadPiecesOf(this.g.lines);
+    this.graph ??= pedlarsGraph(buildRoadGraph(this.g.lines, RouteMode.WALK), this.pieces, this.g.woods);
+    const g = this.graph,
+      route = planRoute(g, [a.x, a.z], [b.x, b.z]),
+      fa = nearestOnGraph(g, [a.x, a.z]),
+      fb = nearestOnGraph(g, [b.x, b.z]);
+    if (!route || !fa || !fb) return { pts: [], pieces: [] };
+    const pieceOf = (p: Point, q: Point) => this.pieces?.get(pieceKey(p, q)),
+      // a foot onto the piece it lies on, then along it to the route's first vertex, which is one of its ends
+      endOf = (f: typeof fa, v: Point | undefined) =>
+        v && nodeKey(v) === nodeKey(g.pos[f.a])
+          ? g.pos[f.b]
+          : v && nodeKey(v) === nodeKey(g.pos[f.b])
+            ? g.pos[f.a]
+            : null;
+    const pts: Point[] = [],
+      pieces: (RoadPiece | undefined)[] = [];
+    const add = (p: Point, piece: RoadPiece | undefined) => {
+      const last = pts[pts.length - 1];
+      if (last && Math.hypot(p[0] - last[0], p[1] - last[1]) < ON_FOOT_M) return;
+      if (last) pieces.push(piece);
+      pts.push(p);
+    };
+    if (!route.length) {
+      // both on one piece: along it from one foot to the other
+      add([fa.x, fa.z], undefined);
+      add([fb.x, fb.z], pieceOf(fa.t <= fb.t ? g.pos[fa.a] : g.pos[fa.b], fa.t <= fb.t ? g.pos[fa.b] : g.pos[fa.a]));
+      return { pts, pieces };
+    }
+    const first = route[0],
+      last = route[route.length - 1],
+      behindFirst = endOf(fa, first), // the far end of a's piece, which the walk along it comes from
+      pastLast = endOf(fb, last);
+    if (behindFirst) add([fa.x, fa.z], undefined);
+    add(first, behindFirst ? pieceOf(behindFirst, first) : undefined);
+    for (let i = 1; i < route.length; i++) add(route[i], pieceOf(route[i - 1], route[i]));
+    if (pastLast) add([fb.x, fb.z], pieceOf(last, pastLast));
+    return { pts, pieces };
   }
 }
 
 /** `graph` with each way weighed by what it costs a pedlar (ROAD_COST and the rest): through the woods, round the
- * village. `classes` is roadClassesOf's. */
-function pedlarsGraph(
-  graph: RoadGraph,
-  classes: ReadonlyMap<string, RoadClass>,
-  woods: readonly number[][],
-): RoadGraph {
+ * village. `pieces` is roadPiecesOf's. */
+function pedlarsGraph(graph: RoadGraph, pieces: ReadonlyMap<string, RoadPiece>, woods: readonly number[][]): RoadGraph {
   const boxes = woods.map(boxOf),
     inWoods = (x: number, z: number) =>
       woods.some((w, i) => {
@@ -354,7 +474,7 @@ function pedlarsGraph(
       ways.map(({ to, w }) => {
         const mx = (pos[a][0] + pos[to][0]) / 2,
           mz = (pos[a][1] + pos[to][1]) / 2,
-          road = classes.get(pieceKey(pos[a], pos[to])) ?? RoadClass.PATH,
+          road = pieces.get(pieceKey(pos[a], pos[to]))?.c ?? RoadClass.PATH,
           cost =
             (inWoods(mx, mz) ? IN_WOODS_COST : ROAD_COST[road]) *
             (Math.hypot(mx - CENTRE.x, mz - CENTRE.z) < CENTRE_R_M ? CENTRE_COST : 1);
@@ -394,32 +514,13 @@ function pointAlong(walk: Walk, s: number, out: { x: number; z: number; h: numbe
   return out;
 }
 
-// the heading he arrived at a stop with, along the end of the walk before it, so he stands as he came
-function arrivalHeading(day: DayRound, piece: Piece): number {
-  const before = day.pieces[day.pieces.indexOf(piece) - 1];
+// the way he faces standing through the day's piece `i`: over the fire to the village at the camp, with Dragen's seat
+// (Draugr's, DRAGEN_AT_CAMP) at his right, and at a stop as he came, along the end of the walk before it
+function standHeading(day: DayRound, i: number): number {
+  const piece = day.pieces[i],
+    before = day.pieces[i - 1];
+  if (!piece?.stop || piece.walk) return CAMP_H;
   return before?.walk ? pointAlong(before.walk, before.walk.len, _arrived).h : 0;
-}
-
-// the way he faces standing through `piece`: over the fire to the village at the camp, with Dragen's seat (Draugr's,
-// DRAGEN_AT_CAMP) at his right, and at a stop as he came
-function standHeading(day: DayRound, piece: Piece | undefined): number {
-  return piece?.stop && !piece.walk ? arrivalHeading(day, piece) : CAMP_H;
-}
-
-// `ids` in the order a man walking from the camp to the nearest one not yet visited takes them
-function nearestFirst(ids: RoundStop[]): RoundStop[] {
-  const left = [...ids],
-    out: RoundStop[] = [];
-  let at: Spot = CAMP;
-  while (left.length) {
-    let best = 0;
-    for (let i = 1; i < left.length; i++)
-      if (dist(at, ROUND_STOPS[left[i]]) < dist(at, ROUND_STOPS[left[best]])) best = i;
-    const [id] = left.splice(best, 1);
-    out.push(id);
-    at = ROUND_STOPS[id];
-  }
-  return out;
 }
 
 const dist = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -427,11 +528,13 @@ const dist = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
 // ---------- Draugr: Dragen after dark, in the woods ----------
 // From the ai-programmer agent's design. He skulks: wandering the woods by the camp in creeps and freezes, and seeing
 // the player he stops dead and stares, then sidles round them at the same distance, still staring, and stops to stare
-// again; when they go, he follows at a distance, in fits and starts; when they come close, he backs away, facing them.
+// again; when they go, he follows at a distance, in fits and starts. Come close and he startles, then bolts: faster
+// than you at first, tiring as he runs, so a player who keeps up the chase catches him (on foot, not in a car) after
+// some fifteen seconds, and he's gone for the rest of the night. Chase him into the treeline and he's sooner caught.
 // Knallen's lantern is the safe place: Draugr leaves its light at dusk and never comes back into it before dawn, so
 // whoever stands by Knallen at night sees him only at the edge of it. Out of the woods
 // he never goes: a player outside them sees him stop at the treeline and watch, which is the point. He never attacks in
-// this first version. Before sunrise he walks back to the camp, to where Dragen sits by day.
+// this version. Before sunrise he walks back to the camp, to where Dragen sits by day.
 
 /** What Draugr is doing. */
 export const DraugrState = {
@@ -440,7 +543,9 @@ export const DraugrState = {
   WATCH: 'watch', // stopped dead, staring
   SKULK: 'skulk', // sidling round the player at the same distance, still staring, a few creeps at a time
   FOLLOW: 'follow',
-  WITHDRAW: 'withdraw',
+  STARTLE: 'startle', // frozen a moment, facing the player who came too near: he's about to bolt
+  FLEE: 'flee', // running from them, tiring as he goes
+  GONE: 'gone', // caught: vanished for the rest of the night
   HOME: 'home', // back to the camp before sunrise
 } as const;
 export type DraugrState = (typeof DraugrState)[keyof typeof DraugrState];
@@ -466,6 +571,10 @@ export interface Draugr extends Spot {
   stareS: number;
   /** which way he sidles round the player: 1 sunwise as seen from above, −1 the other */
   side: 1 | -1;
+  /** his wind, 0 to 1: full, he outruns you; spent, you catch him. It falls as he flees and comes back as he rests */
+  wind: number;
+  /** the heading he flees along, picked again every FLEE_REPICK_S */
+  fleeH: number;
 }
 
 /** What Draugr reads from the world. */
@@ -479,13 +588,24 @@ const SEE_M = 40; // he sees the player this far off, in every direction: he's t
 const LOSE_S = 10; // and stops watching after this long without (s)
 const FOLLOW_FROM_M = 26; // he follows a player who goes further than this (m),
 const FOLLOW_TO_M = 20; // up to this far (m)
-export const TOO_NEAR_M = 12; // and backs away from one nearer than this (m),
-const BACK_TO_M = 25; // to this far (m)
+export const TOO_NEAR_M = 12; // and startles at one nearer than this (m)
 const WANDER_MS = 0.9,
   FOLLOW_MS = 1.3,
   SKULK_MS = 0.8, // creeping: about two-thirds of the time, so a little slower than these on the whole
-  WITHDRAW_MS = 2.2,
   HOME_MS = 1.0; // his speeds (m/s)
+// The chase, for a player who runs at 8 m/s (player.ts, RUN_MS): fresh, he's a little faster than that; spent, a little
+// slower, so the player who keeps after him for some fifteen seconds closes the gap, and one who walks never does.
+const STARTLE_S = 0.35, // he freezes this long, facing you, before he bolts: the moment you see coming (s)
+  STARTLE_SPREAD_S = 0.1; // give or take this much
+const FLEE_FRESH_MS = 8.8, // his speed with his wind full (m/s): 1.1 × the player's run
+  FLEE_TIRED_MS = 6.8; // and spent (m/s): 0.85 × it; it must stay under the run, or nobody catches him
+const TIRE_S = 8, // a flight spends his wind in this long (s),
+  RECOVER_S = 20; // and it comes back in this long at rest (s): a second chase soon after starts him tired
+export const CATCH_M = 1.2; // a player on foot this near catches him: their reach, his width and a hand (m)
+export const FLEE_SAFE_M = 30; // he stops running this far from them, and turns to stare again (m)
+const FLEE_REPICK_S = 0.25, // he picks the way he flees this often (s),
+  FLEE_PROBE_M = 5, // trying this far ahead (m)
+  FLEE_PROBES = 8; // along this many headings round him
 const CREEP_S = 1,
   CREEP_SPREAD_S = 1.5, // a creep lasts 1 to 2.5 s,
   FREEZE_S = 0.5,
@@ -507,6 +627,7 @@ const LEAVE_LIGHT_MS = 1.2, // how fast he slinks out of it at dusk (m/s),
 export const HOME_BEFORE_RISE_H = 1 / 3; // he heads back to the camp this long before sunrise (h)
 const FAR_M = 250; // with the player further than this, he stands where he is: nobody sees him (m)
 const DRAUGR_R_M = 0.35; // how wide he collides (m)
+const FLEE_TURN_RAD_S = 12; // he turns his back on you in a blink as he bolts (rad/s)
 const TURN_RAD_S = 3,
   STUCK_S = 2,
   ARRIVED_M = 1;
@@ -530,6 +651,8 @@ export class DraugrStalker {
     creepS: 0,
     stareS: 0,
     side: 1,
+    wind: 1,
+    fleeH: 0,
   };
   private sidleAtM = 0; // the distance he keeps from the player while he sidles (m)
   private readonly g: DraugrDeps;
@@ -540,8 +663,8 @@ export class DraugrStalker {
   }
 
   /** One step: `hour` is the clock's, `rise` and `set` the sun's that day (h), `player` where they are, or null when
-   * there's nobody out to see (in a house, or caught). */
-  update(hour: number, rise: number, set: number, player: Spot | null, dt: number) {
+   * there's nobody out to see (in a house, or caught), and `onFoot` whether they could catch him (not from a car). */
+  update(hour: number, rise: number, set: number, player: Spot | null, onFoot: boolean, dt: number) {
     const d = this.draugr,
       out = hour >= set || hour < rise,
       home = out && hour < rise && hour >= rise - HOME_BEFORE_RISE_H;
@@ -551,6 +674,8 @@ export class DraugrStalker {
       return;
     }
     if (d.state === DraugrState.AWAY) this.reset(DraugrState.WANDER); // dusk: he leaves the camp
+    if (d.state === DraugrState.GONE) return; // caught: nowhere till daybreak
+    if (d.state !== DraugrState.FLEE) d.wind = Math.min(1, d.wind + dt / RECOVER_S);
     if (home) {
       d.state = DraugrState.HOME;
       this.walkTo(DRAGEN_AT_CAMP, HOME_MS, dt, false);
@@ -578,7 +703,7 @@ export class DraugrStalker {
       case DraugrState.WATCH:
       case DraugrState.SKULK:
         this.face(p, dt);
-        if (playerDistM < TOO_NEAR_M) d.state = DraugrState.WITHDRAW;
+        if (playerDistM < TOO_NEAR_M) this.startle();
         else if (playerDistM > SEE_M) {
           d.t -= dt;
           if (d.t <= 0) this.reset(DraugrState.WANDER);
@@ -591,16 +716,62 @@ export class DraugrStalker {
         }
         break;
       case DraugrState.FOLLOW:
-        if (playerDistM < TOO_NEAR_M) d.state = DraugrState.WITHDRAW;
+        if (playerDistM < TOO_NEAR_M) this.startle();
         else if (playerDistM <= FOLLOW_TO_M || playerDistM > SEE_M) this.watch();
         else if (this.creep(dt)) this.walkTo(p, FOLLOW_MS, dt, true);
         else this.face(p, dt); // frozen mid-creep, looking at you
         break;
-      case DraugrState.WITHDRAW:
-        if (playerDistM >= BACK_TO_M) this.watch();
-        else this.backAway(p, dt);
+      case DraugrState.STARTLE:
+      case DraugrState.FLEE:
+        if (onFoot && playerDistM < CATCH_M) {
+          d.state = DraugrState.GONE;
+          break;
+        }
+        if (d.state === DraugrState.STARTLE) {
+          this.face(p, dt);
+          d.t -= dt;
+          if (d.t <= 0) {
+            d.state = DraugrState.FLEE;
+            d.t = 0;
+          }
+        } else if (playerDistM >= FLEE_SAFE_M) this.watch();
+        else this.flee(p, dt);
         break;
     }
+  }
+
+  private startle() {
+    const d = this.draugr;
+    d.state = DraugrState.STARTLE;
+    d.t = STARTLE_S + (this.rnd() * 2 - 1) * STARTLE_SPREAD_S;
+  }
+
+  // a stride away from `p`, as fast as his wind lets him: along the heading through the woods, out of the light, that
+  // leads furthest from them, picked again every FLEE_REPICK_S, so the treeline turns him rather than stops him
+  private flee(p: Spot, dt: number) {
+    const d = this.draugr;
+    d.t -= dt;
+    if (d.t <= 0) {
+      d.t = FLEE_REPICK_S;
+      const away = Math.atan2(d.x - p.x, -(d.z - p.z));
+      let best = -Infinity;
+      d.fleeH = away;
+      for (let i = 0; i < FLEE_PROBES; i++) {
+        const h = away + (i / FLEE_PROBES) * Math.PI * 2,
+          x = d.x + Math.sin(h) * FLEE_PROBE_M,
+          z = d.z - Math.cos(h) * FLEE_PROBE_M;
+        if (!pointInPolygon(this.g.woods, x, z) || inLight(x, z)) continue;
+        const gap = Math.hypot(x - p.x, z - p.z);
+        if (gap > best) {
+          best = gap;
+          d.fleeH = h;
+        }
+      }
+    }
+    const speed = FLEE_TIRED_MS + (FLEE_FRESH_MS - FLEE_TIRED_MS) * d.wind;
+    d.wind = Math.max(0, d.wind - dt / TIRE_S);
+    d.h = wrap(d.h + wrap(d.fleeH - d.h) * Math.min(1, dt * FLEE_TURN_RAD_S));
+    this.step(d.fleeH, speed * dt, dt, true);
   }
 
   private reset(state: DraugrState) {
@@ -725,13 +896,6 @@ export class DraugrStalker {
     const want = Math.atan2(dx, -dz);
     d.h = wrap(d.h + wrap(want - d.h) * Math.min(1, dt * TURN_RAD_S));
     this.step(want, Math.min(speed * dt, far), dt, woods);
-  }
-
-  // a step straight away from `p`, still facing them
-  private backAway(p: Spot, dt: number) {
-    const d = this.draugr;
-    this.face(p, dt);
-    this.step(Math.atan2(d.x - p.x, -(d.z - p.z)), WITHDRAW_MS * dt, dt, true);
   }
 
   // a step of `len` m along heading `a`, or turned a little where that's blocked

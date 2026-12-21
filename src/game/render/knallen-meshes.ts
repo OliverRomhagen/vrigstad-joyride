@@ -189,7 +189,7 @@ export class KnallenMeshes {
       walking = pose.activity === KnallenActivity.WALK,
       atCamp = pose.activity === KnallenActivity.CAMP,
       all = !this.drawnOnce, // the first frame shows everything (drawnOnce)
-      out = draugr.state !== DraugrState.AWAY,
+      out = draugr.state !== DraugrState.AWAY && draugr.state !== DraugrState.GONE,
       t = this.g.now(),
       dt = this.lastS < 0 ? 0 : Math.max(0, t - this.lastS);
     this.lastS = t;

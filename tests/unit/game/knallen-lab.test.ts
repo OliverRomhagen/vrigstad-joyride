@@ -20,7 +20,9 @@ const lab = (clock: DayClock, you: { x: number; z: number } | null = null) =>
     lines: [],
     collide: () => false,
     clock,
+    walkOffset: () => 0,
     you: () => you,
+    onFoot: () => true,
   });
 const at = (hour: number): DayClock => ({ hour, night: 0, real: { year: 2026, day: 355, utcOffsetH: 1 } });
 

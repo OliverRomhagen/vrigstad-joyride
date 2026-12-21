@@ -7,11 +7,12 @@ import { DAWN_H, type DayClock, DUSK_H, hourOf, sunHoursOf } from './day-cycle';
 import {
   CAMP,
   DraugrStalker,
-  type DraugrState,
+  DraugrState,
   KnallenActivity,
   KnallenRound,
   makeRoundPose,
   ROUND_STOPS,
+  type RoundDeps,
   type RoundPose,
   type RoundStop,
   type Spot,
@@ -30,6 +31,9 @@ export interface KnallenLabDeps {
   clock: Readonly<DayClock>;
   /** where the player is, or their car; null when nobody is out to be seen (in a safehouse) */
   you(): Spot | null;
+  /** whether the player is on foot, so they can catch Draugr; from a car they can only chase him */
+  onFoot(): boolean;
+  walkOffset: RoundDeps['walkOffset'];
 }
 
 /** What the test hook shows: where they are, what they're doing, and the day's stops. */
@@ -38,7 +42,7 @@ export interface KnallenReport {
   stop: RoundStop | null;
   night: boolean;
   knallen: Spot;
-  draugr: { state: DraugrState; x: number; z: number };
+  draugr: { state: DraugrState; x: number; z: number; caught: boolean };
   stops: RoundStop[];
 }
 
@@ -53,7 +57,7 @@ export class KnallenLab {
   constructor(g: KnallenLabDeps) {
     this.g = g;
     const forests = g.data.l.filter(w => w.k === LandUse.FOREST).map(w => w.p);
-    this.round = new KnallenRound({ lines: g.lines, woods: forests });
+    this.round = new KnallenRound({ lines: g.lines, woods: forests, walkOffset: g.walkOffset });
     this.stalker = new DraugrStalker({ woods: woodsAt(forests, CAMP) ?? [], collide: g.collide });
   }
 
@@ -68,7 +72,7 @@ export class KnallenLab {
       day = this.round.dayOf(key, rise, set);
     this.stops = day.stops;
     this.round.poseAt(day, hour, this.pose);
-    this.stalker.update(hour, rise, set, this.g.you(), dt);
+    this.stalker.update(hour, rise, set, this.g.you(), this.g.onFoot(), dt);
   }
 
   /** Where to go to meet whoever is out now: beside Knallen by day, or near Draugr at night, and a name for it. */
@@ -94,7 +98,7 @@ export class KnallenLab {
       stop: pose.stop,
       night: pose.night,
       knallen: { x: pose.x, z: pose.z },
-      draugr: { state: d.state, x: d.x, z: d.z },
+      draugr: { state: d.state, x: d.x, z: d.z, caught: d.state === DraugrState.GONE },
       stops: this.stops,
     };
   }

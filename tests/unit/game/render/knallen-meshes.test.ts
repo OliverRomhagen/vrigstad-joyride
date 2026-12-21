@@ -26,6 +26,8 @@ const draugr = (state: Draugr['state']): Draugr => ({
   creepS: 0,
   stareS: 0,
   side: 1,
+  wind: 1,
+  fleeH: 0,
 });
 
 describe('the knallen meshes', () => {
