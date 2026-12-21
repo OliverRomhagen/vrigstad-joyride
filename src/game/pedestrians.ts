@@ -41,6 +41,9 @@ const MAD_LINES = [
   ],
   SHOVE_LINES = ['”Ta dä, din bilbuse!”', '”Där fick du!”', '”Lär dej köra, för fan!”'];
 
+// A driver you throw out of their car (#1763) joins the crowd, angry, and rolls their look from a stream of their own
+const THROWN_SEED = 1763;
+
 type Point = { x: number; z: number };
 /** Where a pedestrian is on the walk graph: road ri, from vertex a towards a + dir, t metres along; the same shape as a car's. */
 export interface Npc extends Point {
@@ -63,6 +66,8 @@ export interface Npc extends Point {
   down?: boolean; // knocked over: the ragdolls (src/game/ragdolls.ts) move them until they clear this
   lost?: number; // back on their feet off their path: they run back to it rather than snap, for at most this many more seconds
 }
+const pickFrom = <T>(roll: () => number, a: readonly T[]): T => a[Math.floor(roll() * a.length)];
+
 /** What the pedestrians read from the rest of the game. The getters are read when used, so main.ts can declare those later. */
 export interface CrowdDeps {
   roads: Pick<RoadNetwork, 'lines' | 'grid'>;
@@ -106,6 +111,7 @@ export class Crowd {
   private npcX = 1e9; // where the player was at the last spawn check (m)
   private npcZ = 1e9;
   private readonly lineRnd = makeRnd(2910); // own stream: who shouts what doesn't shift the game's rolls
+  private readonly thrownRnd = makeRnd(THROWN_SEED); // own stream: a thrown-out driver's look doesn't shift the game's rolls
   private shoutT = 0; // s until someone knocked down can shout again
 
   constructor(g: CrowdDeps) {
@@ -198,6 +204,71 @@ export class Crowd {
       this.npcs.push(n);
       return;
     }
+  }
+
+  /**
+   * A driver thrown out of their car (#1763) joins the crowd at (x, z), facing h, and is angry: once the ragdolls have
+   * them back on their feet they glare, and come after you on foot. Their place on the path is the nearest walk segment,
+   * which they run back to once they calm down.
+   */
+  addThrown(x: number, z: number, h: number): Npc {
+    const roll = this.thrownRnd,
+      at = this.nearestSegment(x, z),
+      n: Npc = {
+        ri: at.ri,
+        a: at.a,
+        dir: 1,
+        t: at.t,
+        side: at.side,
+        speed: 1.05 + roll() * 0.45,
+        idle: 0,
+        walk: 10 + roll() * 30,
+        x,
+        z,
+        h,
+        phase: 0,
+        first: true,
+        gawk: 0,
+        mad: MAD_S,
+        cool: 0,
+        scale: 0.92 + roll() * 0.14,
+        look: { shirt: pickFrom(roll, SHIRTS), pants: pickFrom(roll, PANTS), hair: pickFrom(roll, HAIR) },
+      };
+    this.npcs.push(n);
+    return n;
+  }
+
+  // the walk segment closest to (x, z), from the cells around it, or from every road when none is near: once per thrown driver, not per frame
+  private nearestSegment(x: number, z: number) {
+    const { R } = this,
+      best = { ri: 0, a: 0, t: 0, side: 1, d: Infinity },
+      cx = Math.floor(x / RC),
+      cz = Math.floor(z / RC);
+    const tryOne = (ri: number, a: number) => {
+      const A = R[ri].p[a],
+        B = R[ri].p[a + 1],
+        L = this.segLen(R[ri], a, a + 1),
+        dx = (B[0] - A[0]) / L,
+        dz = (B[1] - A[1]) / L,
+        t = Math.max(0, Math.min(L, (x - A[0]) * dx + (z - A[1]) * dz)),
+        ex = x - (A[0] + dx * t),
+        ez = z - (A[1] + dz * t),
+        d = Math.hypot(ex, ez);
+      if (d >= best.d) return;
+      best.ri = ri;
+      best.a = a;
+      best.t = t;
+      best.d = d;
+      best.side = -dz * ex + dx * ez < 0 ? -1 : 1; // the side of the segment they stand on: walkOffset's side, for dir 1
+    };
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++) {
+        const l = this.walkGrid.get(cx + i + ',' + (cz + j));
+        if (l) for (let k = 0; k < l.length; k += 2) tryOne(l[k], l[k + 1]);
+      }
+    if (best.d === Infinity)
+      for (let ri = 0; ri < R.length; ri++) for (let a = 0; a < R[ri].p.length - 1; a++) tryOne(ri, a);
+    return best;
   }
 
   private line(lines: readonly string[]): string {

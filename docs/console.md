@@ -196,11 +196,11 @@ commands.register('go', command({
   and Tab offers the subcommands together with the words of the group's own first argument. A word that names a
   subcommand always picks it, so `group()` refuses a first argument with such a word among its choices; a list that
   isn't ready when the group is built, or grows later, isn't checked, and the subcommand wins there too. A first word
-  the group's own argument can't take adds the subcommands to its error (`Or a subcommand: hold, run, speed.`).
+  the group's own argument can't take adds the subcommands to its error (`Or a subcommand: hold, real, run, speed.`).
 - **`either(name, a, b, …)`** is one argument that is one of several kinds: `either('when', clockTime('hour'),
   choice('moment', …))` reads `16.5` as a number and `dusk` as a word, and `run` tells them apart by type. The first
   that parses the word wins, so the stricter one goes first. A word none takes gets the first one's error, then each
-  later one's: its words in one list when they are few, else its error (`hour is from 5 to 19. Or one of: dawn, dusk,
+  later one's: its words in one list when they are few, else its error (`hour is from 0 to 24. Or one of: dawn, dusk,
   night, noon.`). In the usage line it lists a kind's words when they are few, and names the others
   (`[hour|dawn|noon|dusk|night]`), since the console on a phone has no Tab. That line is made when the command is
   built, so a list read from a function shows as it was then, or by its name if it wasn't ready. `optional()` goes

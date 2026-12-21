@@ -18,28 +18,29 @@ permissions:
 
 jobs:
   check:
-    # npm run check, the command AGENTS.md asks for before every commit: types, Biome, then the Fallow gate (#107,
+    # pnpm check, the command AGENTS.md asks for before every commit: types, Biome, then the Fallow gate (#107,
     # fallow.toml). The Vite build doesn't typecheck.
-    name: Check (npm run check)
+    name: Check (pnpm check)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # Fallow's hotspots weigh complexity by git churn, which a shallow clone doesn't have
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      # pnpm and Node in one step; it runs `pnpm install --frozen-lockfile`, which installs the wiki too (#1270)
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
-          node-version: lts/*
-          cache: npm
-      - run: npm ci
-      # Arguments after `--` go to the last command in the script, `fallow dead-code`: annotations put each finding on
+          runtime: node@lts
+          cache: true
+          require-lockfile: true
+      # Arguments after the script's name go to the last command in it, `fallow dead-code`: annotations put each finding on
       # its line in the PR diff, with no write token, so they show on fork PRs too (SARIF to code scanning would need
       # security-events: write, which fork PRs don't get).
-      - run: npm run check -- --format github-annotations
+      - run: pnpm check --format github-annotations
       # Reading passes: copied code and complexity hotspots, for the log; they never fail the job. To gate on them later,
       # give `fallow dupes` a `--threshold` (the most duplication allowed, in percent) and run `fallow health` without
       # `--hotspots`, which fails on every function over its complexity limits (`[health]` in fallow.toml), then drop
       # continue-on-error.
-      - run: npm run analyze:report
+      - run: pnpm analyze:report
         if: ${{ !cancelled() }}
         continue-on-error: true

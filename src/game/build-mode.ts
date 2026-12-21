@@ -216,7 +216,7 @@ export class BuildMode {
     });
     this.ui.turn.addEventListener('click', () => this.turnBy(TURN_RAD));
     this.ui.save.addEventListener('click', () => this.save());
-    // the edit lines are only of use to someone with the repo, who saves from npm run dev
+    // the edit lines are only of use to someone with the repo, who saves from pnpm run dev
     this.ui.save.hidden = !d.save;
     const copyRow = this.ui.copy.parentElement;
     if (copyRow) copyRow.hidden = !d.save; // Copy and Download, and the row's gap with them
