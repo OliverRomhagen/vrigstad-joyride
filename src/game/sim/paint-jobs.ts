@@ -26,8 +26,8 @@ export const WORKSHOP_PAINTS: readonly { readonly paint: string; readonly name: 
     { paint: '#f2661c', name: 'Vägverksorange', metallic: false },
   ];
 
-/** Whether he paints a decal on this type of car: the tractor has no panels of its own for one. */
-export const takesDecal = (type: string) => type !== 'traktor';
+/** Whether he paints a decal on this type of car: the tractor has no panels of its own for one, and the crosser has its own graphics kit and number (sim/parts/bike-graphics.ts). */
+export const takesDecal = (type: string) => type !== 'traktor' && type !== 'crosser';
 
 /** Whether this paint is one of his metallic ones. */
 export const isMetallicPaint = (paint: string) => WORKSHOP_PAINTS.some(p => p.metallic && p.paint === paint);
