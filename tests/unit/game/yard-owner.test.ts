@@ -114,4 +114,19 @@ describe('Plåt-Pelle working his yard', () => {
     expect(run(10, m => m === Mode.IDLE)).toBe(true);
     expect(fromPost(y.owner)).toBeLessThan(0.01);
   });
+
+  it('stops and turns to you when you speak to him, then goes back to work', () => {
+    const you = { x: 0, z: 0 },
+      { y, run } = owner({ you, inCar: false });
+    run(30, m => m === Mode.WALK);
+    you.x = y.owner.x + 2; // beside him, east
+    you.z = y.owner.z;
+    y.listen();
+    const at = { x: y.owner.x, z: y.owner.z };
+    run(4);
+    expect(y.owner.mode).toBe(Mode.IDLE);
+    expect(Math.hypot(y.owner.x - at.x, y.owner.z - at.z)).toBeLessThan(1e-9);
+    expect(y.owner.h).toBeCloseTo(Math.PI / 2, 2); // facing east, at you
+    expect(run(10, m => m === Mode.WALK)).toBe(true);
+  });
 });

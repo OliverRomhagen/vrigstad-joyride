@@ -32,6 +32,7 @@ const ARRIVE_M = 0.3; // close enough to a spot to call it reached (m)
 const STUCK_MS = 0.15, // walking slower than this (m/s): something is in his way, such as your car,
   STUCK_S = 2; // and for this long, he gives up on that spot (s)
 const LINGER_S = 10; // once the customer is gone, he stays at his post this long before going back to work (s)
+const LISTEN_S = 6; // you spoke to him: he stops where he is and faces you this long, then goes back to work (s)
 const WATCH_M = 14; // he turns to watch you, on foot, from this close, between jobs (m)
 const CHAT_M = 8, // from this close he has a word with you, between jobs (m),
   CHAT_GAP_S = 40; // at most this often (s)
@@ -88,6 +89,7 @@ export class YardOwner {
   private stuckS = 0;
   private freeS = 0; // how long nobody has needed him at his post (s)
   private chatS = 0; // until he may chat again (s)
+  private listening = false; // stopped for you, facing you, until the countdown runs out
 
   constructor(g: YardOwnerDeps) {
     this.g = g;
@@ -117,6 +119,15 @@ export class YardOwner {
       modeS: 0,
     };
     this.waitS = IDLE_S;
+  }
+
+  /** You spoke to him (E): he stops walking or working, and turns to you for a moment. At his post for a customer, he
+   * is facing you already. */
+  listen() {
+    if (this.owner.mode === OwnerMode.SERVE) return;
+    this.become(OwnerMode.IDLE, LISTEN_S);
+    this.listening = true;
+    this.chatS = CHAT_GAP_S; // you have his line already: no second one of his own on top of it
   }
 
   /** Someone needs him at his post: your car on the ring, your stars, or closing time. */
@@ -150,7 +161,8 @@ export class YardOwner {
         break;
       default: {
         const near = !g.inCar && Math.hypot(g.you.x - o.x, g.you.z - o.z) < WATCH_M;
-        faceTowards(o, GAIT, near ? g.you : spot.look, dt);
+        if (this.waitS <= 0) this.listening = false;
+        faceTowards(o, GAIT, near || this.listening ? g.you : spot.look, dt);
         if (this.spot === POST && this.needed) this.become(OwnerMode.SERVE, 0);
         else if (near && this.chatS === 0 && g.canSpeak && Math.hypot(g.you.x - o.x, g.you.z - o.z) < CHAT_M) {
           g.chat();
@@ -169,6 +181,7 @@ export class YardOwner {
   }
 
   private walkTo(spot: number) {
+    this.listening = false;
     this.spot = spot;
     this.viaMiddle = true;
     this.stuckS = 0;
