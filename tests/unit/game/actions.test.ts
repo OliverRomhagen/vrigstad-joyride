@@ -619,6 +619,7 @@ describe('Actions after a chase or a crash', () => {
       'Busted. The police drop you off at Torget.\nPolice radio: ”Ja känner din mor, ska du veta.”',
     );
     expect(t.cardSecs.at(-1)).toBe(radioToastSecs(t.screens.at(-1) ?? '')); // long enough to read the line, as a toast with one
+    expect(t.cardSecs.at(-1)).toBeGreaterThan(3); // outlasts a plain card's 3 s
   });
 
   it('a Gripen! card with no radio line stays up its usual time', () => {
