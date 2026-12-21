@@ -64,7 +64,8 @@ const keepSideFilter: Attachment<HTMLInputElement> = input => {
 };
 function focusFilter(e: KeyboardEvent) {
   // not on a phone's width, where the sidebar is hidden (no box to show)
-  if (isMac === undefined || !isFilterShortcut(e, isMac) || !sideFilter?.getClientRects().length) return;
+  if (e.isComposing || isMac === undefined || !isFilterShortcut(e, isMac) || !sideFilter?.getClientRects().length)
+    return;
   e.preventDefault();
   sideFilter.focus();
   sideFilter.select();

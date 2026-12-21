@@ -23,12 +23,16 @@ export const filterShortcut = (isMac: boolean) =>
     ? { hint: `⌘${FILTER_KEY}`, aria: `Meta+${FILTER_KEY}` }
     : { hint: `Ctrl ${FILTER_KEY}`, aria: `Control+${FILTER_KEY}` };
 
-/** Whether a key press is the filter's shortcut: the letter with ⌘ on a Mac, with Ctrl elsewhere, and no other modifier. */
-export const isFilterShortcut = (
-  e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>,
+/**
+ * Whether a key press is the filter's shortcut: the letter with ⌘ on a Mac, with Ctrl elsewhere, and no other modifier. A
+ * keyboard without Latin letters (Russian, Greek) is read by where the key is, the K of a QWERTY layout.
+ */
+export function isFilterShortcut(
+  e: Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>,
   isMac: boolean,
-) =>
-  e.key.toUpperCase() === FILTER_KEY &&
-  (isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) &&
-  !e.altKey &&
-  !e.shiftKey;
+): boolean {
+  const letter = /^[a-z]$/i.test(e.key) ? e.key.toUpperCase() : e.code.replace(/^Key/, '');
+  return (
+    letter === FILTER_KEY && (isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey && !e.shiftKey
+  );
+}

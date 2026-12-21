@@ -25,8 +25,13 @@ describe('matchesFilter', () => {
 });
 
 describe('isFilterShortcut', () => {
-  const press = (key: string, held: Partial<Record<'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey', boolean>> = {}) => ({
+  const press = (
+    key: string,
+    held: Partial<Record<'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey', boolean>> = {},
+    code = `Key${key.toUpperCase()}`,
+  ) => ({
     key,
+    code,
     metaKey: false,
     ctrlKey: false,
     altKey: false,
@@ -37,6 +42,13 @@ describe('isFilterShortcut', () => {
   it('takes ⌘K on a Mac and Ctrl K elsewhere, in either case', () => {
     expect(isFilterShortcut(press('k', { metaKey: true }), true)).toBe(true);
     expect(isFilterShortcut(press('K', { ctrlKey: true }), false)).toBe(true);
+  });
+
+  it('reads a keyboard without Latin letters by the key, and a Latin one by its letter', () => {
+    expect(isFilterShortcut(press('л', { ctrlKey: true }, 'KeyK'), false)).toBe(true);
+    // Dvorak: the K is where QWERTY has V
+    expect(isFilterShortcut(press('k', { ctrlKey: true }, 'KeyV'), false)).toBe(true);
+    expect(isFilterShortcut(press('v', { ctrlKey: true }, 'KeyK'), false)).toBe(false);
   });
 
   it("leaves the other platform's modifier, a bare K and K with another modifier alone", () => {
