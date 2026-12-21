@@ -19,9 +19,9 @@ const CAT_NEAR = 150,
 const CAT_WALK = 0.7,
   CAT_RUN = 6.5,
   CAT_PET_M = 1.6; // m/s, m/s, reach to pet (m)
-// Strays roam most at dawn and dusk, as cats do: at the twilight's peak (twilightOf, below) a sit lasts this share of its
-// rolled length, a walk this many times its rolled length, and the walk goes this share faster. By full day and full
-// night every factor is exactly 1.
+// Strays roam most at dawn and dusk, as cats do: at the twilight's peak (twilightOf, below) a sit after a wander lasts
+// this share of its rolled length (a sit after a flee, a trot or a follow keeps its full length), a walk this many times
+// its rolled length, and the walk goes this share faster. By full day and full night every factor is exactly 1.
 const CAT_TWILIGHT_SIT = 0.5,
   CAT_TWILIGHT_WALK = 1.5,
   CAT_TWILIGHT_PACE = 0.1;
