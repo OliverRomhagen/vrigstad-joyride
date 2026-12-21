@@ -4,6 +4,7 @@ import { CAT_TREAT, type Cat, CatState, treatsOf } from '#game/cats';
 import { brokeLine, KORV_KR, TREATS_KR } from '#game/economy';
 import { HP_MAX, KORV_HP } from '#game/health';
 import { KioskCatMenus, type KioskCatMenusDeps } from '#game/kiosk-cat-menus';
+import { KioskVisits } from '#game/kiosk-visits';
 import type { MenuItem } from '#game/pets';
 import type { Place } from '#game/places';
 import { give, Items } from '#game/sim/inventory';
@@ -48,6 +49,8 @@ function menus(o: { hp?: number; treats?: number; kr?: number; side?: KioskSide;
     get kioskSide() {
       return hours.side;
     },
+    visits: new KioskVisits(),
+    stars: 0,
     showHeart: () => void calls.push('heart'),
     drawPets: () => {},
     drawTreats: () => void calls.push('treats ' + treats()),

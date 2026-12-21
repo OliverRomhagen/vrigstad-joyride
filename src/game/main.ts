@@ -146,6 +146,7 @@ import AboutPanel from './ui/AboutPanel.svelte';
 import PlayPanel from './ui/PlayPanel.svelte';
 import { PlayCounts } from './menu-tabs.svelte';
 import { KioskCatMenus } from './kiosk-cat-menus';
+import { KioskVisits } from './kiosk-visits';
 import { Pets } from './pets';
 import { Commands, refuse } from './commands';
 import { CashRain } from './cash-rain';
@@ -726,7 +727,8 @@ const kioskSide = () => kioskSideAt(hourOf(dayClock));   // the kiosk keeps its 
 const kioskBack = new KioskBackHatch({ get side() { return kioskSide(); }, player, get onFoot() { return !game.inCar; } });   // her night side, round the back (#1521)
 const kioskShutter = new KioskShutter();   // its front shutter, rolled down at closing (#1521)
 const kioskFront = () => kioskShutter.frontSide(kioskSide());   // what its front hatch serves: shut until the shutter is all the way up
-const kioskCatMenus = new KioskCatMenus({ game, items, player, colony, health, openMenu, esc, toast, scratch: () => trisslott.scratch(), potato: () => { if (hotPotato.holding && hotPotato.aimedAt < 0) openPassMenu(); else hotPotato.start(); }, wallet, nearPlace, get kioskSide() { return kioskFront(); }, showHeart, drawPets, drawTreats: () => inventoryChanged(CAT_TREAT.id), drawHealth });
+const kioskVisits = new KioskVisits();   // she remembers your visits for the session (src/game/kiosk-visits.ts)
+const kioskCatMenus = new KioskCatMenus({ game, items, player, colony, health, openMenu, esc, toast, scratch: () => trisslott.scratch(), potato: () => { if (hotPotato.holding && hotPotato.aimedAt < 0) openPassMenu(); else hotPotato.start(); }, wallet, nearPlace, get kioskSide() { return kioskFront(); }, visits: kioskVisits, get stars() { return wanted.stars; }, showHeart, drawPets, drawTreats: () => inventoryChanged(CAT_TREAT.id), drawHealth });
 const { openKiosk, petCat, openOwnCat } = kioskCatMenus;
 // Skroten, which buys the car you drive in (src/game/skroten.ts); actions is declared further down
 const atSkroten = () => !!(game.inCar && game.pcar && places.skrotenAt(game.pcar.x, game.pcar.z));
@@ -1227,6 +1229,7 @@ if (lab.on('powers') && hasPower(Move.INVISIBILITY)) Promise.all([import('./cloa
   input.addControl({ codes: ['KeyZ'], press: () => cloak?.vanish() }).hold($('p-cloak'));
   loop.addFrameUpdate(() => { if (!cloak) return; cloak.draw(loop.drawnS); $('p-cloak').hidden = game.inCar || !!places.inside; });   // where it can't work, no button
 }).catch(err => console.warn('Lab: powers (armbandet) failed', err));
+loop.addStepUpdate(() => kioskVisits.see(kioskSide()));   // notes a night between two visits, for her greeting
 loop.addStepUpdate(dt => kioskBack.update(dt));   // the back hatch's rules, stepped apart from what draws and hears it
 kioskShutter.update(hourOf(dayClock), 0); loop.addStepUpdate(dt => kioskShutter.update(hourOf(dayClock), dt));   // so is the front shutter (src/game/kiosk-shutter.ts), before what draws and hears it
 // the kiosk keeper behind the open hatch, who rolls its shutter down at closing and up on her night side (#1521)
