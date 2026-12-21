@@ -1341,6 +1341,18 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('Torget is thin at dawn: the crowd follows the hour (#1779)', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    // at 06:00 Torget's hours want about 13 people (crowd-hours.ts); a crowd that ignored the hour would fill to its cap of 42.
+    // Start fills the crowd in one go, so the first count is the whole crowd, not one partway there
+    await page.goto('/play/?time=6&cycle=off&at=-8.9,30.1,0,0.3&outlines=off');
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).pedestrians, { timeout: 60_000 }).toBeGreaterThanOrEqual(8);
+    expect((await state(page)).pedestrians).toBeLessThanOrEqual(20);
+    expect(errors).toEqual([]);
+  });
+
   // The console test was one, near its CI time limit (#539): each test below loads the page once.
   test('without ?dev, there is no console and no errors box', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 });

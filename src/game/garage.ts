@@ -3,7 +3,7 @@
 // choices and the try-on. garage-hud.ts draws it. No three.js or DOM here.
 
 import { wrap } from '#world/math';
-import { type Car, NO_FLAT } from './cars';
+import { type Car, DRIVING, NO_FLAT } from './cars';
 import { fmtKr, type Wallet } from './economy';
 import { tooFastToGetOut } from './player';
 import { type CarParts, PART_TABS, type PartSlot, type PartTab } from './sim/car-part-types';
@@ -12,8 +12,10 @@ import type { Decal } from './sim/paint-jobs';
 import { SHOWROOM_VIEW_TABLE, SHOWROOM_VIEWS, type ShowroomView, turnFor } from './sim/showroom-views';
 import {
   accelOf,
+  brakeShare,
   type CarMods,
   damageShare,
+  dirtGripShare,
   gripShare,
   hasLimiterSwitch,
   topSpeedOf,
@@ -77,8 +79,9 @@ const KMH_PER_MS = 3.6;
 const SPIN_RAD_PER_PX = 0.009; // a drag across a 700 px wide middle turns the car a full round
 // where each stat's bar is full: a little over the best a car on the lift gets to
 const BAR_TOP_KMH = 200,
-  BAR_ACC = 14,
-  BAR_GRIP = 1.6;
+  BAR_ACC = 17,
+  BAR_GRIP = 1.8,
+  BAR_BRAKE = 1.6;
 
 /** A choice on the open shelf, as the HUD draws it. */
 export interface GarageChoice {
@@ -404,12 +407,20 @@ export class Garage {
     const [ta, tb] = [kmh(now), kmh(next)],
       [aa, ab] = [accelOf(now), accelOf(next)],
       [ga, gb] = [gripShare(now.mods, now.parts), gripShare(next.mods, next.parts)],
-      [da, db] = [damageShare(now.mods, now.parts), damageShare(next.mods, next.parts)];
+      // on Hagabanan's dirt: what studded tyres are for
+      [ra, rb] = [
+        ga * DRIVING.DIRT_GRIP * dirtGripShare(now.parts),
+        gb * DRIVING.DIRT_GRIP * dirtGripShare(next.parts),
+      ],
+      [da, db] = [damageShare(now.mods, now.parts), damageShare(next.mods, next.parts)],
+      [ba, bb] = [brakeShare(now.parts), brakeShare(next.parts)];
     return [
       row('Toppfart', ta, tb, BAR_TOP_KMH, ta + ' km/h', tb + ' km/h'),
       row('Acceleration', aa, ab, BAR_ACC, aa.toFixed(1) + ' m/s²', ab.toFixed(1) + ' m/s²'),
       row('Grepp', ga, gb, BAR_GRIP, pct(ga), pct(gb)),
+      row('Grepp på grus', ra, rb, BAR_GRIP, pct(ra), pct(rb)),
       row('Krockskada', da, db, 1, pct(da), pct(db), true),
+      row('Bromsar', ba, bb, BAR_BRAKE, pct(ba), pct(bb)),
     ];
   }
 
@@ -531,7 +542,7 @@ export class Garage {
       const none: Choice = {
         choice: choice(
           'Ingen',
-          o.decals.length ? 'Just paint' : 'A tractor has no panels for one',
+          o.decals.length ? 'Just paint' : 'It has no panels for one',
           this.own.decal === null ? 'Fitted' : 'Free',
           w.decal === null,
         ),
