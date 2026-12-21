@@ -48,7 +48,18 @@ describe("Plåt-Pelle's performance parts (#462)", () => {
     const slots = (t: CarType) => partsFor(t).map(s => s.slot);
     expect(slots('volvo')).toEqual(expect.arrayContaining(['turbo', 'gearbox', 'brakes', 'tyres']));
     expect(slots('traktor')).toEqual(expect.arrayContaining(['turbo', 'gearbox', 'brakes', 'tyres']));
-    expect(slots('crosser')).toEqual(['brakes', 'bike-suspension', 'sprocket', 'bike-tyres', 'pipe', 'neon', 'plastics', 'graphics', 'number', 'bike-rims']); // neon fits every civilian type, the bike too
+    expect(slots('crosser')).toEqual([
+      'brakes',
+      'bike-suspension',
+      'sprocket',
+      'bike-tyres',
+      'pipe',
+      'neon',
+      'plastics',
+      'graphics',
+      'number',
+      'bike-rims',
+    ]); // neon fits every civilian type, the bike too
     expect(slots('volvo')).not.toContain('sprocket');
     expect(slots('polis')).toEqual([]);
   });
