@@ -15,7 +15,14 @@ export const LAMPS: PartShelf = {
   stock: { name: 'Original', help: 'The lamps it came with' },
   options: [
     { id: LAMP_OPTIONS.YELLOW, name: 'Gula strålkastare', help: 'Headlights glow yellow at night', kr: 300, raggar: 2 },
-    { id: LAMP_OPTIONS.SMOKED, name: 'Mörka bakljus', help: 'Smoked tail lights, dimmer at night', kr: 250, raggar: 2 },
+    {
+      id: LAMP_OPTIONS.SMOKED,
+      name: 'Mörka bakljus',
+      help: 'Smoked tail lights, dimmer at night',
+      kr: 250,
+      raggar: 2,
+      view: SHOWROOM_VIEWS.REAR, // the shelf faces the headlights; the tails are at the other end
+    },
   ],
   fits: type => PART_FITTING_TYPES.includes(type),
   done: '”Nya lampor! Kolla i mörkret, det är nu det syns.”',

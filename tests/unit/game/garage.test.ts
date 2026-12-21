@@ -6,7 +6,7 @@ import { PART_SLOTS } from '#game/sim/car-part-types';
 import { shelfFor } from '#game/sim/car-parts';
 import { WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
 import { RIM_FINISHES } from '#game/sim/parts/rims';
-import { SHOWROOM_VIEW_TABLE, turnFor } from '#game/sim/showroom-views';
+import { SHOWROOM_VIEW_TABLE, SHOWROOM_VIEWS, turnFor } from '#game/sim/showroom-views';
 import { noMods } from '#game/sim/upgrades';
 import { type CarType, specFor } from '#game/sim/vehicle-spec';
 import { LIFT_JOBS, Skroten } from '#game/skroten';
@@ -381,6 +381,31 @@ describe('the garage turning the car to the shelf', () => {
     t.garage.glide(1 / 60);
     expect(t.garage.turn).toBeCloseTo(turnFor(SHELF_VIEWS.springs));
     expect(t.garage.turnGoal).toBeNull();
+  });
+
+  it('turns to a part option’s own view when it can’t be seen from the shelf’s, and back for one that can', () => {
+    const t = onLift();
+    t.skroten.open();
+    t.pick(PART_SLOTS.LAMPS, 'Mörka bakljus');
+    expect(t.garage.turnGoal).toBeCloseTo(turnFor(SHOWROOM_VIEWS.REAR));
+    expect(t.garage.pitchGoal).toBe(SHOWROOM_VIEW_TABLE[SHOWROOM_VIEWS.REAR].pitch);
+    t.pick(PART_SLOTS.LAMPS, 'Gula strålkastare');
+    expect(t.garage.turnGoal).toBeCloseTo(turnFor(SHELF_VIEWS[PART_SLOTS.LAMPS]));
+    t.garage.spin(40);
+    t.garage.pick(0); // Original, on the open shelf: the same view as the yellow lamps: the drag stays where the player left it
+    expect(t.garage.turnGoal).toBeNull();
+    t.pick(PART_SLOTS.LAMPS, 'Mörka bakljus');
+    t.garage.glide(10);
+    t.garage.glide(10); // the second step finishes the turn
+    t.garage.pick(0); // taking the tails off again: the car stays facing them
+    expect(t.garage.turnGoal).toBeNull();
+    t.pick(PART_SLOTS.LAMPS, 'Mörka bakljus');
+    t.garage.undo(); // Ångra: back to the shelf's view of the car's own lamps
+    expect(t.garage.turnGoal).toBeCloseTo(turnFor(SHELF_VIEWS[PART_SLOTS.LAMPS]));
+    t.pick(PART_SLOTS.LAMPS, 'Mörka bakljus');
+    t.garage.setShelf(PART_SLOTS.TINT);
+    t.garage.setShelf(PART_SLOTS.LAMPS); // back on the shelf with the tails tried on: shown from behind
+    expect(t.garage.turnGoal).toBeCloseTo(turnFor(SHOWROOM_VIEWS.REAR));
   });
 });
 

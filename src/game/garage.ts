@@ -193,9 +193,21 @@ export class Garage {
     } else this.turn = wrap(this.turn + left * (1 - Math.exp(-dt * TURN_EASE_PER_S)));
   }
 
+  // the open shelf's view, or the view of the part option tried on there when it has its own
+  private view(): ShowroomView {
+    const cat = this.cat,
+      id = isPartSlot(cat) ? this.want.parts[cat] : undefined;
+    return (id ? shelfFor(cat)?.options.find(o => o.id === id)?.view : undefined) ?? SHELF_VIEWS[cat];
+  }
+
+  // the open shelf is a part's, and the stock part is picked on it
+  private wearsStock(): boolean {
+    return isPartSlot(this.cat) && this.want.parts[this.cat] === undefined;
+  }
+
   // sets the goals for the open shelf's view; `now` puts the turntable there without the glide
   private showShelf(now = false) {
-    const view = SHELF_VIEWS[this.cat];
+    const view = this.view();
     this.turnGoal = turnFor(view);
     this.pitchGoal = SHOWROOM_VIEW_TABLE[view].pitch;
     if (now) {
@@ -270,7 +282,11 @@ export class Garage {
   pick(i: number) {
     const s = this.shelf()[i];
     if (!s || s.choice.locked) return;
+    const view = this.view();
     s.set();
+    // a part option that can't be seen from the shelf's view turns the car to its own; the stock part keeps the car where it is,
+    // so taking a part off shows the end it comes off
+    if (this.view() !== view && !this.wearsStock()) this.showShelf();
     this.tryOn(this.want.paint, this.want.decal, this.want.parts);
     this.said = null;
     this.version++;
@@ -280,7 +296,9 @@ export class Garage {
   undo() {
     if (!this.c || !this.offer) return;
     this.tryOn(this.own.color, this.own.decal, this.own.parts); // load reads the car's own look off the car
+    const view = this.view();
     this.load(this.offer);
+    if (this.view() !== view) this.showShelf(); // back to the view of what the car wears
     this.said = null;
     this.version++;
   }
@@ -326,7 +344,9 @@ export class Garage {
     const offer = this.g.skroten.liftOffer(c);
     if (typeof offer === 'string') this.close();
     else {
+      const view = this.view();
       this.load(offer);
+      if (this.view() !== view) this.showShelf(); // a job he couldn't do puts its old part back
       this.said = done > 1 ? MANY_DONE : null;
       this.version++;
     }
