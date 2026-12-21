@@ -9,8 +9,8 @@ import { MOVING_TARGETS, type MoverPose, moverPose } from './shooting-range';
 export interface RapierRunDeps {
   /** `v`, each car's speed (m/s), is slowed by what it knocks over */
   cars: readonly (CarBody & { v: number })[];
-  /** the pedestrians, with ?lab=pickadoll: the ones near the player join the world, for shots to hit. Null without */
-  people: readonly PersonBody[] | null;
+  /** the pedestrians: the ones near the player join the world, for shots to hit */
+  people: readonly PersonBody[];
   player: { x: number; z: number };
   inCar(): boolean;
   /** the car the player drives, while in one */
@@ -58,7 +58,7 @@ export function runRapierWorld(
     try {
       const viewer = g.playerCar() ?? g.player;
       world.follow(g.cars, g.inCar() ? null : g.player, viewer, g.playerCar());
-      if (g.people) world.followPeople(g.people, viewer);
+      world.followPeople(g.people, viewer);
       rangeS += dt;
       for (let k = 0; k < movers.length; k++) {
         const at = moverPose(MOVING_TARGETS[k], rangeS, moverAt);

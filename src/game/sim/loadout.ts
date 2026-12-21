@@ -1,7 +1,8 @@
-// The weapon wheel's slots (#526, lab: pickadoll): each slot is a loadout, a weapon with one ammo, or Hands with none.
+// The weapon wheel's slots (#526): each slot is a loadout, a weapon with one ammo, or Hands with none.
 // Holding Q or the weapon button opens the wheel; the page module (../pickadoll.ts) draws it (../ui/WeaponWheel.svelte) and
 // carries out a pick through the `slot` command. Plain data: which slot is pointed at, which is held, which you own.
 import { AmmoId } from './ammo';
+import { type ItemDef, ItemKind } from './inventory';
 import { WeaponId } from './shots';
 
 /** What is in your hand: a weapon and the ammo it fires, or Hands (weapon and ammo null). */
@@ -15,8 +16,7 @@ const HANDS: Loadout = { weapon: null, ammo: null };
 /**
  * The wheel's slots, clockwise from the top. The same weapon can sit in two slots with different ammo, so a slot
  * stands for picking a weapon and its ammo at once; its slots sit side by side, so they read as one weapon with two
- * ammos. Nine fit a ring a thumb can point at; once the inventory (#339)
- * says what you own, the slots of weapons you don't own are left out (ownedSlots).
+ * ammos. Nine fit a ring a thumb can point at; the slots of weapons you don't own are left out (ownedSlots).
  */
 export const DEFAULT_SLOTS: readonly Loadout[] = [
   HANDS,
@@ -38,6 +38,34 @@ export function sameLoadout(a: Loadout, b: Loadout): boolean {
 /** The slots you can pick: Hands always, and a weapon's only when you own it. */
 export function ownedSlots(slots: readonly Loadout[], owns: (weapon: WeaponId) => boolean): Loadout[] {
   return slots.filter(s => s.weapon === null || owns(s.weapon));
+}
+
+/**
+ * A weapon as an item in the inventory (#713), which says what you own: owned once, under the weapon's id, and never in
+ * the hands slot, as the weapon controls hold a weapon instead. The dev console's `give <weapon>` gives one.
+ */
+export function weaponItem(weapon: { id: WeaponId; name: string }): ItemDef {
+  return { id: weapon.id, name: weapon.name, kind: ItemKind.TOOL, holdable: false };
+}
+
+/**
+ * What Q changes to: the next weapon you may hold, or the one before with `back`, as indices in `held`'s own terms
+ * (WEAPONS). From Hands the cycle starts at the first weapon (the last with `back`) and comes back to Hands past the
+ * end; null is Hands. With nothing to hold it is always Hands.
+ */
+export function stepWeapon(held: readonly number[], current: number, holstered: boolean, back: boolean): number | null {
+  if (!held.length) return null;
+  const at = held.indexOf(current);
+  if (back) return holstered ? held[held.length - 1] : at <= 0 ? null : held[at - 1];
+  return holstered ? held[0] : at === held.length - 1 ? null : held[at + 1];
+}
+
+/**
+ * What H takes out of Hands: the weapon held last while you may still hold it, else the first you may (one a round at
+ * the range lent you is taken back after it), or undefined with none.
+ */
+export function weaponToTakeOut(held: readonly number[], last: number): number | undefined {
+  return held.includes(last) ? last : held[0];
 }
 
 /** The slot that holds what is in your hand, or -1 when none does (Q and G can make a loadout no slot has). */

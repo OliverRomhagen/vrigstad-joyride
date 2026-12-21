@@ -74,7 +74,7 @@ A weapon's tiers or a villager's family is the entry's `family`, not a category 
 
 ## The workbench page
 
-`docs/workbench/index.html`, served locally with one command: `npm run workbench`, and deployed with each PR's preview, as the drafts' workbench already is ([#1012](https://github.com/OliverRomhagen/vrigstad-joyride/pull/1012)). Never part of the wiki.
+`docs/workbench/index.html`, served locally with one command: `pnpm run workbench`, and deployed with each PR's preview, as the drafts' workbench already is ([#1012](https://github.com/OliverRomhagen/vrigstad-joyride/pull/1012)). Never part of the wiki.
 
 - **Public, from `main`, only what's in the game** (decided 2026-12-04): a workbench linked from the main page lists only models the game already has. Drafts show only in PR previews, so a player finds a new model in the game first, as the wiki's no-spoilers rule asks.
 - **Its panels are the game's windows** (decided 2026-12-04): the menu, the switches and the caption are panels you can fold, drag and arrange, built on the frame and layout of the panels plan (`docs/plans/panels.md`, step 2), and the workbench is that frame's first user, before the console's rebuild ([#386](https://github.com/OliverRomhagen/vrigstad-joyride/issues/386)). So the frame lives where both the game and the workbench import it, and a workbench panel talks to the workbench's own store, not to console commands. A panel folded to its title, such as the menu down to its categories, is the same data a toolbar would show.
@@ -175,7 +175,7 @@ The workbench shows both on their models, so a bubble's size and an effect's mot
 Each step its own PR, as a stack:
 
 1. **The list and the turntable:** `ModelEntry`, the categories, the game's first entries (street furniture, trees, cats, the box person, Plåt-Pelle, the vehicles), and `turntable.ts` from the wiki's preview with the game's look. The wiki's `NPC_MODELS` becomes two entries of the list.
-2. **The page:** `docs/workbench/`, `npm run workbench`, the menu, the switches and the scale figure, in panels on the panels plan's frame, built here first.
+2. **The page:** `docs/workbench/`, `pnpm run workbench`, the menu, the switches and the scale figure, in panels on the panels plan's frame, built here first.
 3. **The drafts move in:** the weapon drafts and the villager drafts list themselves, and their own preview pages are deleted (#863's "the pistol drafts are in it, and their own preview page is gone").
 4. **Scenes, limbs and poses:** placements and `?scene=`, the seven limbs and their sockets, the holding poses, and the game's poses on the turntable.
 5. **The comic layer:** the pinned-DOM module for #213's bubbles, and `comic-fx.ts`'s stickers moved out of the drafts for the effects, both shown on the workbench first.

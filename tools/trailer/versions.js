@@ -1,6 +1,6 @@
 // Playable, hooked copies of every release (git tags v*), for the timelapse. Each is unpacked into .work/versions/<tag>/ once and kept.
 // Releases that committed the built index.html (until #45) get the hooks added to that file; later ones are built from their own
-// source with their own dependencies (npm ci), with the hooks added as Vite transforms src/game/main.ts unless the release has
+// source with their own dependencies (npm ci, or pnpm install from #1270 on), with the hooks added as Vite transforms src/game/main.ts unless the release has
 // src/game/capture-hook.ts, which ?capture switches on.
 const fs = require('fs');
 const path = require('path');
@@ -79,11 +79,15 @@ function prepare(tag) {
   execFileSync('sh', ['-c', 'git archive "$1" | tar -x -C "$2"', 'sh', tag, dir], { cwd: ROOT, stdio: 'inherit' });
   if (page) fs.writeFileSync(out, addHooks(fs.readFileSync(path.join(dir, 'index.html'), 'utf8'), tag + ' index.html', MARKS));
   else {
-    // the marker is written once npm ci has finished, so an install that was cut short runs again
+    // the marker is written once the install has finished, so an install that was cut short runs again.
+    // Releases from before #1270 installed with npm; later ones with pnpm.
     const installed = path.join(dir, 'node_modules', '.capture-installed');
     if (!fs.existsSync(installed)) {
-      console.log(tag, 'npm ci…');
-      execFileSync('npm', ['ci', '--no-audit', '--no-fund', '--loglevel=error'], { cwd: dir, stdio: 'inherit' });
+      const [cmd, args] = fs.existsSync(path.join(dir, 'pnpm-lock.yaml'))
+        ? ['pnpm', ['install', '--frozen-lockfile', '--reporter=silent']]
+        : ['npm', ['ci', '--no-audit', '--no-fund', '--loglevel=error']];
+      console.log(tag, cmd, args[0] + '…');
+      execFileSync(cmd, args, { cwd: dir, stdio: 'inherit' });
       fs.writeFileSync(installed, '');
     }
     console.log(tag, 'build…');
