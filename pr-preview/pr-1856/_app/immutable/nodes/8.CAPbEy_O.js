@@ -1,0 +1,1 @@
+import{t as e}from"../chunks/DK3Fl9T5.js";import{t}from"../chunks/Dm4kHMbn.js";import{t as n}from"../chunks/ClIm3yz5.js";import"../chunks/Cwa5o5Fj.js";var r=e({load:()=>i,prerender:()=>!0}),i=()=>n(308,t(`/`));export{r as universal};
