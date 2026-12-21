@@ -7,6 +7,7 @@
 import type { CarParts, PartEffect, PartOption, PartSets, PartShelf, PartSlot } from './car-part-types';
 import { BRAKES } from './parts/brakes';
 import { GEARBOX } from './parts/gearbox';
+import { NEON } from './parts/neon';
 import { RIMS } from './parts/rims';
 import { TUNE_PRESET } from './parts/tune-presets';
 import { TUNE_BRAKES, TUNE_GEARING, TUNE_SPRINGS, TUNE_STEERING } from './parts/tuning';
@@ -26,6 +27,7 @@ export const PART_SHELVES: readonly PartShelf[] = [
   TUNE_BRAKES,
   TUNE_STEERING,
   TUNE_PRESET,
+  NEON,
 ];
 
 export const shelfFor = (slot: string): PartShelf | undefined => PART_SHELVES.find(s => s.slot === slot);

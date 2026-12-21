@@ -1,6 +1,6 @@
 // Brakes (#462): stop shorter. Every vehicle but the police car, the motocross included.
-import { PART_EFFECTS, PART_SLOTS, PART_TABS, type PartShelf } from '../car-part-types';
-import { SHOWROOM_VIEWS } from '../showroom-views';
+import { PART_EFFECTS, PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
+import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 import { PERFORMANCE } from './performance';
 
 export const BRAKES: PartShelf = {

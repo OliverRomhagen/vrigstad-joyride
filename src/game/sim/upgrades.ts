@@ -1,7 +1,7 @@
 // Plåt-Pelle's upgrades on the workshop's lift (#76): what each one does to a car, as plain data and pure rules (no three.js, no DOM).
 // A car carries the ones it has in `mods`; drive() and crashCars read them through these helpers. Skroten sells them; a respray only
 // changes the car's `color`, so it isn't one of these.
-import { type CarParts, PART_EFFECTS } from './car-part-types';
+import { type CarParts, PART_EFFECTS, PART_SLOTS } from './car-part-types';
 import { effectOf } from './car-parts';
 import { VEHICLE_SPECS } from './vehicle-spec';
 
@@ -38,15 +38,22 @@ type Driven = {
 /** A tuned EPA-traktor: it has the switch under the wheel that takes its limiter off. */
 export const hasLimiterSwitch = (c: Pick<Driven, 'type' | 'mods'>) => c.type === 'epa' && c.mods.engine;
 
-/** The car's top speed on a road (m/s), with its engine; a tuned EPA with its limiter off keeps up with a Volvo. */
+/**
+ * The car's top speed on a road (m/s), with its engine and parts; a tuned EPA with its limiter off keeps up with a Volvo. A limiter
+ * holds whatever the parts do: an EPA's turbo pulls harder but never past its limit, while a short gearbox can still lower it.
+ */
 export function topSpeedOf(c: Driven) {
-  if (hasLimiterSwitch(c)) return c.limiterOff ? VEHICLE_SPECS.volvo.max : Math.max(c.T.max, UPGRADES.EPA_TOP_MS);
-  return c.T.max * (c.mods.engine ? UPGRADES.ENGINE_TOP : 1) * effectOf(c.parts, PART_EFFECTS.TOP_SPEED);
+  const parts = effectOf(c.parts, PART_EFFECTS.TOP_SPEED);
+  if (hasLimiterSwitch(c))
+    return c.limiterOff ? VEHICLE_SPECS.volvo.max * parts : Math.max(c.T.max, UPGRADES.EPA_TOP_MS) * Math.min(1, parts);
+  if (c.type === 'epa') return c.T.max * Math.min(1, parts);
+  return c.T.max * (c.mods.engine ? UPGRADES.ENGINE_TOP : 1) * parts;
 }
-/** The car's acceleration from standstill (m/s²), with its engine. */
+/** The car's acceleration from standstill (m/s²), with its engine and parts. */
 export function accelOf(c: Driven) {
-  if (hasLimiterSwitch(c) && c.limiterOff) return VEHICLE_SPECS.volvo.acc;
-  return c.T.acc * (c.mods.engine ? UPGRADES.ENGINE_ACC : 1) * effectOf(c.parts, PART_EFFECTS.ACCEL);
+  const parts = effectOf(c.parts, PART_EFFECTS.ACCEL);
+  if (hasLimiterSwitch(c) && c.limiterOff) return VEHICLE_SPECS.volvo.acc * parts;
+  return c.T.acc * (c.mods.engine ? UPGRADES.ENGINE_ACC : 1) * parts;
 }
 
 /** T, or the touch Limiter button: flips a tuned EPA's limiter switch. What you say when it clicks; null for any other car. */
@@ -54,6 +61,12 @@ export function flipLimiter(c: (Pick<Driven, 'type' | 'mods'> & { limiterOff: bo
   if (!c || !hasLimiterSwitch(c)) return null;
   c.limiterOff = !c.limiterOff;
   return c.limiterOff ? '”Klick. Nu ä dä ingen EPA längre.”' : '”Klick. Snäll EPA igen.”';
+}
+/** N: switches the car's neon off or on again. What you say when it clicks; null without a car, or in one with no neon, as T's limiter. */
+export function flipNeon(c: { parts: CarParts; neonOff: boolean } | null): string | null {
+  if (!c?.parts[PART_SLOTS.NEON]) return null;
+  c.neonOff = !c.neonOff;
+  return c.neonOff ? '”Klick. Mörkt under igen.”' : '”Klick. Nu lyser ho.”';
 }
 /** How long the car's steering takes to follow the stick (s), with its springs. */
 export const steerResponseOf = (c: Driven) =>
