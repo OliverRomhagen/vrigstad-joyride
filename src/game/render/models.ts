@@ -392,7 +392,7 @@ export function personParts(shirt: string, pants: string, hair?: string | null, 
     r = new THREE.Mesh(leg, paintMat);
   l.position.set(...legPart.pivot);
   r.position.set(...partOf(BOX_PERSON, BodyPartName.RIGHT_LEG).pivot);
-  // everyone has the blob; a real shadow only where asked (the player, Plåt-Pelle): without the pedestrians' and cats', the
+  // everyone has the blob; a real shadow only where asked (the player): without the pedestrians' and cats', the
   // shadow pass at Torget went from 278 draw calls to 163 (#425)
   b.castShadow = l.castShadow = r.castShadow = castsShadow;
   g.add(b, l, r);
