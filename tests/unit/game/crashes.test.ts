@@ -27,6 +27,7 @@ function crashes(o: { cat?: boolean; viewer?: { x: number; z: number }; god?: bo
     hurtPlayer: n => void hurts.push(n),
     god: o.god ?? false,
     shake: d => void shakes.push(d),
+    crashed: () => {},
   });
   return { c, game, pcar, toasts, hurts, shakes };
 }
