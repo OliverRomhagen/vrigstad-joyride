@@ -62,6 +62,7 @@ export const SHELF_LABELS: Readonly<Record<GarageShelf, string>> = {
   ...(Object.fromEntries(PART_SHELVES.map(s => [s.slot, s.label])) as Record<PartSlot, string>),
 };
 const CUSTOM_PAINT_NAME = 'Egen färg';
+const MIXED_PAINT_KEY = 'mixed'; // every mixed colour is one paint job to the bill: no #rrggbb is this
 // the own-colour choice's swatch while it isn't picked: a colour wheel, as CSS
 const WHEEL_SWATCH = 'conic-gradient(#e0554f, #e8c34a, #6bbf59, #4ab5c4, #5b6fd6, #b45bc8, #e0554f)';
 /** The view each shelf shows its part from (#1786). */
@@ -488,11 +489,9 @@ export class Garage {
     this.c.parts = parts;
   }
 
-  /** What a paint costs and which shelf it is on, as one number: −2 for the car's own colour, −1 for a mixed one, else the listed paint's price, doubled, plus 1 for a special. */
+  /** Which paint job a colour makes: the car's own colour or a listed paint (its own #rrggbb), or any mixed colour (one key for all). */
   private paintJobKey(paint: string) {
-    if (paint === this.own.color) return -2;
-    const listed = this.offer?.paints.find(p => p.paint === paint);
-    return listed ? listed.kr * 2 + (listed.special ? 1 : 0) : -1;
+    return paint === this.own.color || this.offer?.paints.some(p => p.paint === paint) ? paint : MIXED_PAINT_KEY;
   }
 
   private isSpecial(paint: string) {

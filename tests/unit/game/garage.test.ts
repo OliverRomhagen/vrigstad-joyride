@@ -425,6 +425,24 @@ describe('Skroten.liftJob', () => {
       expect(t.garage.version).toBeGreaterThan(before);
     });
 
+    it('redraws when a mixed colour gives way to a special paint, and moves the dot to Specialare', () => {
+      const t = openPicker({ kr: 1000 });
+      t.garage.setCustomColour(MINE);
+      const before = t.garage.version;
+      t.garage.setCustomColour(WORKSHOP_PAINTS[0]!.paint);
+      expect(t.garage.version).toBeGreaterThan(before);
+      expect(t.garage.changed(GARAGE_SHELVES.SPECIAL)).toBe(true);
+      expect(t.garage.changed(GARAGE_SHELVES.PAINT)).toBe(false);
+    });
+
+    it('keeps the screen while a drag moves between mixed colours', () => {
+      const t = openPicker({ kr: 1000 });
+      t.garage.setCustomColour(MINE);
+      const before = t.garage.version;
+      t.garage.setCustomColour('#3a7f9d');
+      expect(t.garage.version).toBe(before);
+    });
+
     it('leaves a picked stock paint to its own choice, and the picker shut', () => {
       const t = openPicker({ kr: 1000 }),
         other = specFor('volvo').cols[1]!;
