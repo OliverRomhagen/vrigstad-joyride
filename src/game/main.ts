@@ -290,13 +290,13 @@ const lab = LabFlags.fromSearch(location.search);
 // who you play as (#1872): with ?lab=characters, ?character=conny, lillebror or kaparen, picked in the character builder;
 // null without the lab, when you play yourself and the builder has no Characters tab (src/game/sim/playable.ts)
 const character = lab.on('characters') ? parsePlayable(new URLSearchParams(location.search).get(CHARACTER_PARAM)) : null;
-const playing = character ?? Playable.YOU;
+const playingAs = character ?? Playable.YOU;
 // what you wear decides how you move (docs/plans/powers.md): a character starts in their kit at the top tier, Conny the
 // rocket and lillebror the sneakers, and ?lab=powers puts any items on the box person with ?wear=raketen:3,dojorna:1
 // (that build without it). Their labs load by what's worn
 const worn = nothingWorn();
 if (lab.on('powers')) { const parsed = parseWear(new URLSearchParams(location.search).get('wear') || `${Item.RAKETEN}:${MAX_TIER},${Item.DOJORNA}:1`); Object.assign(worn, parsed.worn); for (const problem of parsed.problems) console.warn(`wear: ${problem}`); }
-else { const kit = PLAYABLES[playing].kit; if (kit) worn[kit] = MAX_TIER; }
+else { const kit = PLAYABLES[playingAs].kit; if (kit) worn[kit] = MAX_TIER; }
 const hasPower = (move: Move) => hasMove(worn, move);
 // each worn item's foot moves once its code has loaded, and all of them as one, in their slots' order (sim/items.ts)
 const wornMoves: Partial<Record<Item, FootMoves>> = {};
@@ -305,7 +305,7 @@ const joinPowers = () => { powerMoves = combineMoves(wornMoves); };
 // what an item's moves see: one that yields waits while another item holds the body, as the sneakers on a wall do
 const canPower = (move: Move) => canUse(worn, move, !!powerMoves?.holdsBody?.());
 // whose body you have: Conny's or lillebror's when you play them, the box person with ?lab=powers, whatever is worn
-const connyBody = playing === Playable.CONNY && !lab.on('powers'), lillebrorBody = playing === Playable.LILLEBROR && !lab.on('powers');
+const connyBody = playingAs === Playable.CONNY && !lab.on('powers'), lillebrorBody = playingAs === Playable.LILLEBROR && !lab.on('powers');
 
 // ---------- renderer and stage: fog, lights, sky and camera (src/game/render/stage.ts) ----------
 let canvas = $('gl') as HTMLCanvasElement;
@@ -481,7 +481,7 @@ const lightsMode = lightsModeOf(dayQs.get('lights'));
 let dark = 0;
 const lamps = lampsOff(), noLamps = lampsOff(), lampsOf = (c: Car) => lampState(c, dark, game.clockS, lamps), carGlow = new CarGlow({ scene, doc: document }), carBeams = new CarBeams({ scene, doc: document, groundAt }), carNeon = new CarNeon({ scene, doc: document, groundAt, calm: () => calmMotion.matches }), carHeadlight = new CarHeadlight(scene);
 // his camo crosser (#1484): awaited, as a bike's model can be built before the first frame, and dressed as it is built
-const kaparenBike = playing === Playable.KAPAREN ? await import('./render/kaparen-bike').catch(err => { console.warn('Lab: kaparen failed', err); return null; }) : null;
+const kaparenBike = playingAs === Playable.KAPAREN ? await import('./render/kaparen-bike').catch(err => { console.warn('Lab: kaparen failed', err); return null; }) : null;
 const vehicleVisuals = new VehicleVisuals(coarse, (c, body) => {
   bodyMotion.addNode(c as RenderedCar, body);
   if (kaparenBike && (c as RenderedCar).T.twoWheel && body.parent) return kaparenBike.dressKaparenBike(body.parent, body, !coarse);
@@ -641,7 +641,7 @@ function drawTreats() { playCounts.treats = treatsOf(game.inventory); }
 function inventoryChanged(id: string) { if (id === CAT_TREAT.id) drawTreats(); pickadoll.ownedChanged(); inventoryScreen.refresh(); }   // a weapon given: the wheel and the weapon HUD follow
 
 // ---------- player (walking, jumping, getting out: src/game/player.ts) ----------
-const kaparen = playing === Playable.KAPAREN ? kaparenParts(true) : null;   // ?character=kaparen plays as Kaparen (#1484); ?lab=powers puts items on his
+const kaparen = playingAs === Playable.KAPAREN ? kaparenParts(true) : null;   // ?character=kaparen plays as Kaparen (#1484); ?lab=powers puts items on his
 const player = { x: HOME.x, z: HOME.z, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0, emote: null as Emoting['emote'], mesh: connyBody ? connyParts(true) : lillebrorBody ? lillebrorParts(true) : kaparen ?? personParts('#f2c230', '#2b3a55', null, true, true) };   // y: metres above the ground; floor: how high what you stand on is (#451)
 // what you wear, drawn on you: the rocket, the sneakers, the bracelet (docs/plans/powers.md). Made here, before the first
 // frame, as the toon style inks a mesh the first time it draws it; imported statically for the same reason
