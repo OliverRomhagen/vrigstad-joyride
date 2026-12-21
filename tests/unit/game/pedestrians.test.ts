@@ -397,9 +397,10 @@ describe('pedestrians and a car coming at them', () => {
     w.n.down = false;
     w.n.z = -5;
     w.n.lost = 5;
-    w.c.update(w.player, 0.05);
+    for (let i = 0; i < 20; i++) w.c.update(w.player, 0.05); // a second up: an old jump would have run out and reset lost
     expect(w.n.dodge?.s ?? 0).toBe(0);
-    expect(w.n.lost).toBeGreaterThan(4.9);
+    expect(w.n.lost).toBeLessThan(5); // counting down, not started again at LOST_MAX_S or more
+    expect(Math.abs(w.n.z)).toBeLessThan(5); // closing in on their path
   });
 
   it('clear a Volvo-size car at 13 m/s dead centre, and are hit at 17 m/s', () => {
