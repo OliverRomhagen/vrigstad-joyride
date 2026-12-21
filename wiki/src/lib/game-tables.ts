@@ -26,7 +26,7 @@ import {
 import { SHELF_LABELS } from '#game/garage';
 import { DMG_MAX, KORV_HP, RULLE_HP } from '#game/health';
 import { PART_SHELVES } from '#game/sim/car-parts';
-import { WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
+import { takesDecal, WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
 import { UPGRADES } from '#game/sim/upgrades';
 import { type CarType, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 
@@ -82,6 +82,11 @@ function skrotenCars(): GameTable {
 
 function skrotenWork(): GameTable {
   const epaKmh = Math.round(UPGRADES.EPA_TOP_MS * 3.6);
+  // the vehicles he buys and mends but paints no decal on; the police car he never works on at all
+  const noDecal = vehicles
+    .filter(v => !takesDecal(v.type) && carPrice(v.type, undefined, 0) !== null)
+    .map(v => `the ${v.name}`)
+    .join(' or ');
   return {
     title: 'The workshop',
     head: ['Shelf', 'Price', 'Does'],
@@ -101,11 +106,7 @@ function skrotenWork(): GameTable {
         `One of his ${WORKSHOP_PAINTS.length} own colours, which no car comes in`,
       ],
       [SHELF_LABELS.special, fmtKr(CUSTOM_PAINT_KR), 'Any colour you mix on the colour wheel'],
-      [
-        SHELF_LABELS.decal,
-        fmtKr(DECAL_KR),
-        `Flames, rally stripes or a start number; not on the ${VEHICLE_SPECS.traktor.name} or the ${VEHICLE_SPECS.crosser.name}`,
-      ],
+      [SHELF_LABELS.decal, fmtKr(DECAL_KR), `Flames, rally stripes or a start number; not on ${noDecal}`],
     ],
     note: 'Each upgrade is bought once, for that car only, and the prices are the same for every car.',
   };
