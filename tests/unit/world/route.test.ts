@@ -50,12 +50,13 @@ describe('planRoute', () => {
     ]);
   });
 
-  it('returns null when no road connects the two spots', () => {
+  it('goes as far as the roads do when none reaches the spot, ending at the nearest reachable vertex', () => {
     const g = buildRoadGraph(
       [
         road([
           [0, 0],
           [100, 0],
+          [200, 0],
         ]),
         road([
           [500, 500],
@@ -64,7 +65,40 @@ describe('planRoute', () => {
       ],
       RouteMode.WALK,
     );
-    expect(planRoute(g, [0, 0], [600, 500])).toBeNull();
+    expect(planRoute(g, [0, 0], [600, 500])).toEqual([
+      [0, 0],
+      [100, 0],
+      [200, 0],
+    ]);
+  });
+
+  it('ends a drive at the nearest vertex it can reach when a one-way cuts the driver off', () => {
+    // road 2 runs only from x = 200 to the start, so a driver can't take it to the spot beside its far end
+    const lines = (o: Partial<RoadLine>) => [
+      road([
+        [0, 0],
+        [0, 100],
+      ]),
+      road(
+        [
+          [200, 0],
+          [0, 0],
+        ],
+        o,
+      ),
+    ];
+    const oneWay = lines({ ow: OneWay.FORWARD });
+    expect(planRoute(buildRoadGraph(oneWay, RouteMode.DRIVE), [0, 0], [200, 100])).toEqual([
+      [0, 0],
+      [0, 100],
+    ]);
+    // walkers, and drivers on a two-way road, reach the spot's own piece
+    expect(planRoute(buildRoadGraph(oneWay, RouteMode.WALK), [0, 0], [200, 100])).toEqual([]);
+    expect(planRoute(buildRoadGraph(lines({}), RouteMode.DRIVE), [0, 0], [200, 100])).toEqual([]);
+  });
+
+  it('returns null when there are no roads at all', () => {
+    expect(planRoute(buildRoadGraph([], RouteMode.WALK), [0, 0], [600, 500])).toBeNull();
   });
 
   it('keeps drivers off paths, which walkers may use', () => {
@@ -89,7 +123,7 @@ describe('planRoute', () => {
     );
     const drive = buildRoadGraph([oneWay], RouteMode.DRIVE);
     expect(planRoute(drive, [0, 0], [0, 100])).not.toBeNull();
-    expect(planRoute(drive, [0, 100], [0, 0])).toBeNull();
+    expect(planRoute(drive, [0, 100], [0, 0])).toBeNull(); // no way against the one-way, and no vertex nearer
     expect(planRoute(buildRoadGraph([oneWay], RouteMode.WALK), [0, 100], [0, 0])).not.toBeNull();
   });
 
@@ -167,7 +201,7 @@ describe('planRoute on one-way pieces', () => {
 
   it('does not use a one-way piece against its direction from the middle of it', () => {
     const g = buildRoadGraph([oneWay], RouteMode.DRIVE);
-    expect(planRoute(g, [0, 200], [0, 100])).toBeNull();
+    expect(planRoute(g, [0, 200], [0, 100])).toBeNull(); // the piece's end leads away from the spot, so no route
   });
 
   it('leaves a one-way piece only at the end it runs to', () => {

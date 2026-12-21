@@ -10,7 +10,7 @@
 # speaker taped to a plastic pipe, its pink dans in an upside-down PET bottle, the gang's green LEDs and the LGF sign.
 # gritty_kit.py has the paints, the parts and the export. Run headless, then compress as the cars are:
 #   blender -b -P docs/plans/npc-drafts/blender/epa_girl.py -- /tmp/epa-girl.glb [--armed]
-#   npx gltfpack -i /tmp/epa-girl.glb -o docs/plans/npc-drafts/epa-girl.glb -cc -ke -vpf
+#   pnpm exec gltfpack -i /tmp/epa-girl.glb -o docs/plans/npc-drafts/epa-girl.glb -cc -ke -vpf
 import math
 import os
 import sys

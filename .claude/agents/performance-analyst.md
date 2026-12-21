@@ -9,13 +9,13 @@ You measure the performance of Vrigstad Joyride (three.js, `WebGPURenderer` on W
 
 ## Measuring
 
-- Build with `npm run build` and serve `dist/` (`npm run preview`), or use `npm run dev`.
+- Build with `pnpm run build` and serve `dist/` (`pnpm run preview`), or use `pnpm run dev`.
 - `?dev`, then `fps` in the console (`§`), shows frame times and drops (`src/game/sim/frame-stats.ts`). Use it for a quick read, and a script for numbers you report.
 - Count per frame: draw calls and triangles (`renderer.info.render.drawCalls` on `WebGPURenderer`, either backend, where `calls` counts renders since the start, not draws per frame; the `info` that `webgpu-renderer.ts` hands the dev overlay already reads it), the shadow pass's share (set the sun's `light.shadow.autoUpdate = false`: `WebGPURenderer`'s `shadowMap` has no `autoUpdate`), and JS time in the frame callback.
 - Software WebGL in headless Chromium (what CI's smoke tests use) runs at pixel ratio 1: draw calls, triangles and JS time carry over to real hardware; GPU timings and fill rate don't. For frame time, use a real GPU, as `AGENTS.md` (Tests) says, with the launch flags given there for a Mac. Say which numbers were measured where.
 - Report start-up in software WebGL beside the real GPU: there, passes the GPU draws (a multisampled render pass above all) can cost seconds at start-up and decide whether the smoke tests time out; check a pass's `samples` before suspecting shaders (in #1154, the ink pass's 4× scene pass cost about 4 s to reach play, 13.9 s against 9.7 s without multisampling, while every compile and link together took about 0.3 s; measured in #1213's comments). A change can cost seconds there and nothing measurable on a Mac's GPU.
 - A "slow first load, fast after" report needs a true cold load: a new, empty browser profile for each run on a real GPU, against a reload in the same profile, at least three of each. Chrome keeps compiled shaders in the profile, so a reload hides their cost. Time to playing (the test hook's `state()` exists and `started` is true after Start), not to the page's load event.
-- Never commit a hook you add to measure; use a scratch build or worktree.
+- Never commit a hook you add to measure; use a scratch build or worktree, with its own `pnpm install` (seconds, from the machine's shared store; never a `node_modules` linked to the main checkout's).
 
 ## Report
 

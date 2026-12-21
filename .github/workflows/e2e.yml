@@ -34,14 +34,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: package-lock.json
+          sparse-checkout: pnpm-lock.yaml
           sparse-checkout-cone-mode: false
-      # jq prints null for a missing entry, which would pull an image tagged vnull.
+      # The root importer is the only one with @playwright/test: the line after its specifier holds the locked version.
+      # An empty version would pull an image tagged v.
       - id: lock
         run: |
-          version=$(jq -r '.packages["node_modules/@playwright/test"].version // empty' package-lock.json)
+          version=$(awk "/^      '@playwright\\/test':\$/ { found = 1; next } found && /version:/ { print \$2; exit }" pnpm-lock.yaml)
           if [ -z "$version" ]; then
-            echo "::error file=package-lock.json::No node_modules/@playwright/test entry in package-lock.json; run npm install."
+            echo "::error file=pnpm-lock.yaml::No @playwright/test version in pnpm-lock.yaml; run pnpm install."
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -74,23 +75,21 @@ jobs:
       - uses: actions/checkout@v4
       # The container runs as root on a workspace the runner owns, and checkout trusts it only for its own git calls.
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - uses: actions/setup-node@v4
+      # pnpm and Node in one step; it runs `pnpm install --frozen-lockfile`, which installs the wiki too (#1270)
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
-          node-version: lts/*
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            wiki/package-lock.json
-      - run: npm ci
+          runtime: node@lts
+          cache: true
+          require-lockfile: true
       # data/vrigstad.json is committed: fail if it is not what tools/process.py makes from data/raw/.
-      - run: npm run data && git diff --exit-code -- data/vrigstad.json
-      - run: npm run build
+      - run: pnpm data && git diff --exit-code -- data/vrigstad.json
+      - run: pnpm build
       # The site (the wiki and the marketing page) goes into dist/, next to the game it links to and whose map it embeds, for its
       # smoke test (tests/e2e/wiki.spec.js). After the game's build, which empties dist/. Built for the root: the test server serves dist/ as one.
-      - run: npm ci --prefix wiki && npm run build --prefix wiki && cp -r dist-site/. dist/
+      - run: pnpm --filter ./wiki build && cp -r dist-site/. dist/
       # The built pages are not committed (#45): fail if a merge brought one back.
       - run: test -z "$(git ls-files index.html map.html)"
-      - run: npm run test:e2e -- ${{ matrix.tests }}
+      - run: pnpm test:e2e ${{ matrix.tests }}
       # Screenshots of both pages, plus a trace of any failed test. Not pixel-diffed: headless WebGL output varies.
       # Each runner uploads its own; smoke-result merges them into one e2e-screenshots artifact.
       - uses: actions/upload-artifact@v4

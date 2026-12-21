@@ -60,7 +60,7 @@ A class with `$state` fields, like the settings store (`src/game/settings.svelte
 - **Focus, not just open.** A window takes keys only while focus is inside it. A click on the game gives focus and the mouse lock back to the game and leaves the window open, so you can drive with the tune window up. Esc closes the focused window; with none focused, it does what it does today (pause). Today's console is the opposite: it takes every key while open and closes on a click on the game (`devconsole.ts`).
 - **The mouse lock.** The first window or screen that needs the cursor frees the locked mouse; when the last one closes, the lock comes back if it was on before. This replaces the four relock flags (console, pause menu, kiosk menu, garage), and is what [#335](https://github.com/OliverRomhagen/vrigstad-joyride/issues/335) asks for: `Input` owns the cursor, and windows ask for it through the store.
 - **Freeing the mouse without pausing.** Today the only way out of the lock is Esc, which also pauses the game, so leaving the browser window for a screenshot stops play. A held key (Alt, say) could free the cursor and leave the game running; a click on the game takes the lock back. Letting go of the key doesn't lock it again, since a browser won't take the lock on a key release. It changes what the player can do, so it is its own PR after step 1.
-- **Things that arrive late.** A panel or screen can register at any time: a lab experiment's code loads with `import()` behind its flag, as the weapons lab (`pickadoll`) does today, and a plugin's panel when its flag is on.
+- **Things that arrive late.** A panel or screen can register at any time: a lab experiment's code loads with `import()` behind its flag, and a plugin's panel when its flag is on.
 
 The geometry (clamping, anchoring, resizing by an edge) is pure functions in `src/game/sim/panel-geometry.ts`, with unit tests. No DOM there.
 
@@ -107,6 +107,7 @@ Added after the rest of this plan, for [#1471](https://github.com/OliverRomhagen
 |---|---|---|
 | Play | Resume, the map, back to Torget, the counts moved off the HUD, and Pets on touch | first |
 | Settings | today's settings panel | first |
+| Lab | every lab experiment, its cost and a switch that loads the page again with it on or off ([#1678](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1678)) | its own PR |
 | Help | the controls for the input in use, and links to the wiki ([#1472](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1472)) | first |
 | About | what it is drawn with and the build, today's About panel, and the credits and map attribution from the intro card | first |
 | Bag | the inventory: I opens the menu on this tab, and the bag's own screen goes | its own PR, after the first |

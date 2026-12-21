@@ -1,4 +1,4 @@
-// The splat (#1491, lab: pickadoll): every weapon's character starts from the mark its shot leaves, and how the shot
+// The splat (#1491): every weapon's character starts from the mark its shot leaves, and how the shot
 // looks in the air and how hard it lands follow from that mark, so a weapon is told apart by its splat and a new one
 // needs only a splat of its own. The colour and what a hit does are the loaded ammo's (./ammo.ts), not the weapon's.
 // Plain data and functions: no three.js, no DOM.

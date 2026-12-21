@@ -1,4 +1,4 @@
-// Trees a car snaps (lab tree-trunks) tip over the way it went, about where they meet the ground, faster as they go,
+// Trees a car snaps tip over the way it went, about where they meet the ground, faster as they go,
 // and stay down. Only reads which trees fell: the snap itself is the sim's (src/game/sim/tree-snapping.ts). A forest or
 // street tree (drawn-trees.ts) and a young town or bank tree (VegetationRenderer.partsOf) are both a FallTarget.
 import * as THREE from 'three';

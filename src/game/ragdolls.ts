@@ -82,7 +82,7 @@ export class Ragdolls {
   };
 
   /**
-   * Knocks n over with a push that is no car: a shot (lab: pickadoll). The push goes (dx, dz), a unit vector along the
+   * Knocks n over with a push that is no car: a shot (pickadoll.ts). The push goes (dx, dz), a unit vector along the
    * ground, at `speedMs`. No star: the caller decides what a hit costs. Slower than a car must be to knock anyone over, it
    * knocks no one.
    */
