@@ -100,7 +100,7 @@ export interface GameLoopDeps {
   drawCats(dt: number, between: CatsBetween): void; // after the cars are placed: a riding cat sits on its car
   cats: readonly Cat[];
   rememberNpcs(): void; // before every step: the ground under the pedestrians, to draw them between two heights as well as two places
-  drawNpcs(pose: NpcPose, alpha: number): void; // the pedestrians on their feet; before the ragdolls and ?lab=pickadoll's dancers, which pose some of them over it
+  drawNpcs(pose: NpcPose, alpha: number): void; // the pedestrians on their feet; before the ragdolls and the weapons' dancers, which pose some of them over it
   npcs: readonly Npc[];
   // drawing: once a frame, in this order
   drawCarAt(c: Car, at: Readonly<Pose>): void; // puts the car's meshes at a pose between two steps
@@ -112,8 +112,7 @@ export interface GameLoopDeps {
   updatePuffs(dt: number): void; // ages the smoke puffs, after the drift and the bonnet smoke above have made this frame's puffs
   updateBanknotes(dt: number): void; // from låt det regna and a big trisslott win
   updateConfetti(dt: number): void; // from a trisslott win
-  updateRagdolls(dt: number): void; // the ragdolls, which have their own fixed step, ?lab=pickadoll's weapons, and ?lab=multiplayer's other players, placed every frame
-  updateDrivers(T: Point, dt: number): void;
+  updateRagdolls(dt: number): void; // the ragdolls, which have their own fixed step, the weapons, and ?lab=multiplayer's other players, placed every frame
   // after every car has moved this frame; steppedS is the time this frame's steps covered, 0 when none ran: the suspension
   // reads the cars' speed and turn, which change only on a step, so it moves with the steps rather than in bursts
   updateBodies(T: Point, steppedS: number): void;
@@ -566,7 +565,7 @@ export class GameLoop {
     const T = game.inCar && game.pcar ? game.pcar : player;
     this.catsBetween.behindS = (1 - alpha) * STEP_S;
     g.drawCats(dt, this.catsBetween);
-    // not while paused, as updateRagdolls below: the weapons lab poses its dancers and stumblers over the crowd's pose, and
+    // not while paused, as updateRagdolls below: the weapons pose their dancers and stumblers over the crowd's pose, and
     // nothing moves the crowd while paused, so the pose drawn last is still right
     if (!game.paused) g.drawNpcs(this.npcPose, alpha);
     this.lap(PerfSection.CROWD_MESHES);
@@ -583,7 +582,7 @@ export class GameLoop {
     g.updateBanknotes(dt);
     g.updateConfetti(dt);
     this.lap(PerfSection.EFFECTS);
-    // not while paused: the weapons lab reads a menu as a reason to let go, and would drop a throw being wound up
+    // not while paused: the weapons read a menu as a reason to let go, and would drop a throw being wound up
     if (!game.paused) g.updateRagdolls(dt);
     this.lap(PerfSection.RAGDOLLS);
     if (this.chased) {
@@ -594,7 +593,6 @@ export class GameLoop {
         g.barMat.color.copy(g.barColours[this.blink ? 1 : 0]);
       }
     }
-    g.updateDrivers(T, dt);
     g.updateBodies(T, steppedS);
     this.lap(PerfSection.CAR_MESHES);
     for (const { update, section } of this.frameUpdates) {

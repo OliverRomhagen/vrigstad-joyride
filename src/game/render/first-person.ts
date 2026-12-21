@@ -41,7 +41,7 @@ export interface FirstPersonDeps {
 export class FirstPerson {
   private readonly g: FirstPersonDeps;
   private isChosen = false; // zoomed in to first person; it shows whenever you are on foot
-  /** rad above level: the weapons lab's aim hands its own back when you stop aiming, so the view doesn't jump */
+  /** rad above level: the weapons' aim hands its own back when you stop aiming, so the view doesn't jump */
   pitch = 0;
   private readonly zoomSwitch: ZoomSwitch;
   private isHiding = false; // the body was moved to BODY_LAYER here, and is put back on layer 0 here
