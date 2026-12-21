@@ -5,6 +5,7 @@ import type { LampState } from '#game/car-lamps';
 import type { Car } from '#game/cars';
 import type { CarParts } from '#game/sim/car-part-types';
 import { DECALS, type Decal } from '#game/sim/paint-jobs';
+import { rideOffsetM } from '#game/sim/parts/suspension';
 import type { CarType } from '#game/sim/vehicle-spec';
 import { makeRnd } from '#world/random';
 import { col } from '#world/three-legacy';
@@ -163,7 +164,10 @@ export class CarMeshes {
       for (const m of look.meshes) c.body.add(m);
       vehicleVisuals.decorate(c, c.decal, c.color);
     }
-    if (look.parts !== c.parts) vehicleVisuals.setParts(c, c.parts); // the garage and Skroten give a car a new object when a part changes
+    if (look.parts !== c.parts) {
+      vehicleVisuals.setParts(c, c.parts);
+      this.g.bodyMotion.setRide(c, rideOffsetM(c.parts));
+    } // the garage and Skroten give a car a new object when a part changes
     look.paint = c.color;
     look.decal = c.decal;
     look.parts = c.parts;
@@ -221,6 +225,7 @@ export class CarMeshes {
     scene.add(mesh);
     this.looks.set(c, { paint: color, decal: null, parts: c.parts, meshes: [] });
     bodyMotion.add(c, T.suspension, fallback);
+    bodyMotion.setRide(c, rideOffsetM(c.parts));
     if (assetId) vehicleVisuals.attach(c, assetId, fallback, color); // before placeCar, so a car that comes with a decal hands it to its model too
     this.placeCar(c);
     return c;
