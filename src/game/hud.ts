@@ -48,6 +48,7 @@ export class Hud {
   private readonly mctx: CanvasRenderingContext2D;
   private readonly MW: number; // minimap side (px)
   private toastT = 0; // s until the toast hides
+  private saidN = 0; // counts toasts, so a frame's late write for screen readers says only the newest
   private clockS = 0; // the game clock (s) the route plans against, so it can replan every few seconds
   private shownKr = Number.NaN; // what the money plate shows; NaN until the first draw
   private shownMinute = -1; // what the clock plate shows; -1 until the first draw
@@ -72,11 +73,13 @@ export class Hud {
   toast(msg: string, secs?: number, cls?: string) {
     const t = this.g.$('toast');
     t.textContent = msg;
-    // for screen readers: emptied, then written a frame later, so the same line twice in a row is read out twice
+    // for screen readers: emptied, then written a frame later, so the same line twice in a row is read out twice; of two
+    // toasts in one frame only the newer is written, as writing both could read both out
     const said = this.g.$('toast-said');
     said.textContent = '';
+    const n = ++this.saidN;
     requestAnimationFrame(() => {
-      if (this.toastT > 0) said.textContent = msg;
+      if (n === this.saidN && this.toastT > 0) said.textContent = msg;
     });
     t.className = 'plate';
     if (cls) {

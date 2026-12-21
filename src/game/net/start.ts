@@ -3,11 +3,13 @@
 // (torget for tabs; the relay makes a new one).
 // Page code: it reads the address, and fills in the menu's Friends tab (./invite-panel.ts).
 import type { Car } from '#game/cars';
+import type { MenuTab } from '#game/menu-tab';
 import { RemotePlayers, type RemotePlayersDeps } from '#game/render/remote-players';
 import type { GameState } from '#game/state';
 import { Connector, JOIN_NOTICE_ID, joinLine, NetParam } from './connector-names';
 import { type BeforeJoin, connect } from './connectors';
 import { type Friends, NetPhase } from './friends.svelte';
+import { friendsToasts, showInvitePanel } from './invite-panel';
 import { Session } from './session';
 import type { Pose } from './shared-cars';
 import type { CarLook } from './snapshots';
@@ -87,8 +89,8 @@ export interface MultiplayerDeps {
   /** puts the player back on their feet */
   getOut: () => void;
   toast: (text: string, seconds: number) => void;
-  /** whether the menu is open on the Friends tab, which shows what a toast would say */
-  isFriendsTabOpen: () => boolean;
+  /** the tab the menu shows, null while it's closed: the room's toasts wait for it to close (friendsToasts) */
+  menuTab: () => MenuTab | null;
 }
 
 /** This player in a room, as the game's loop sees it. */
@@ -105,7 +107,8 @@ export interface Multiplayer {
 
 /** Joins the room, and shows it in the menu's Friends tab. */
 export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer> {
-  const query = new URLSearchParams(location.search),
+  const tell = friendsToasts({ toast: g.toast, menuTab: g.menuTab }),
+    query = new URLSearchParams(location.search),
     transport = await connect(
       query.get(NetParam.NET) || Connector.TABS,
       query.get(NetParam.ROOM),
@@ -113,7 +116,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     ).catch((err: unknown) => {
       // the player asked for a room and gets none: say so, rather than leave them alone in the village, and in the tab
       const why = err instanceof Error ? err.message : String(err);
-      if (!g.isFriendsTabOpen()) g.toast(why, 6);
+      tell(why, 6);
       g.friends.stop(why);
       throw err;
     }),
@@ -178,10 +181,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
       },
     },
   });
-  const closePanel = (await import('./invite-panel')).showInvitePanel(
-    { friends: g.friends, peers: () => session.peers, toast: g.toast, isTabOpen: g.isFriendsTabOpen },
-    transport,
-  );
+  const closePanel = showInvitePanel({ friends: g.friends, peers: () => session.peers, tell }, transport);
   g.friends.phase = NetPhase.READY;
 
   let running = true,
@@ -221,7 +221,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
         console.warn('Lab: multiplayer could not stop its invite panel', e);
       }
       g.friends.stop(); // here too, so the tab says it stopped even when the panel's stop threw
-      if (!g.isFriendsTabOpen()) g.toast('Multiplayer stopped.', 6);
+      tell('Multiplayer stopped.', 6);
     }
   }
   return {

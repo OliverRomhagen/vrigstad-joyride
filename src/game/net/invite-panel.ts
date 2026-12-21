@@ -1,8 +1,9 @@
 // Multiplayer prototype (lab: multiplayer, the design in #1457): what the menu's Friends tab shows for inviting friends,
 // by codes the players pass each other by hand (the webrtc connector) or by the room's link (the relay), and the toasts
-// that say on the HUD what the closed menu would hide. The tab is src/game/ui/InvitePanel.svelte, mounted by main.ts;
+// that say on the HUD what the closed menu would hide, held while the menu is open. The tab is src/game/ui/InvitePanel.svelte, mounted by main.ts;
 // the steps of a swap of codes are in ./invite-swap.svelte.ts, and sharing the link in ./room-link.svelte.ts. Page code:
 // it polls the transport on a timer.
+import { MenuTab } from '#game/menu-tab';
 import { type Friends, NetPhase } from './friends.svelte';
 import { InviteSwap } from './invite-swap.svelte';
 import { RoomLinkShare } from './room-link.svelte';
@@ -12,14 +13,52 @@ const POLL_MS = 300;
 const TOAST_S = 4; // how long a friend joining or leaving shows on the HUD (s)
 const PROBLEM_TOAST_S = 6; // and a failed swap or a lost room, which take longer to read (s)
 
+/** A toast about the room: its line and how long it shows (s). */
+type Tell = (text: string, seconds: number) => void;
+
+/** Where the friends toasts go, and what decides when. */
+export interface FriendsToastsDeps {
+  toast: Tell;
+  /** the tab the menu shows; null while the menu is closed */
+  menuTab(): MenuTab | null;
+}
+
+/**
+ * The HUD's toasts about the room. The game's loop, and with it the HUD, stops while the menu is open, so a toast shown
+ * then would wait behind the menu and show its whole time after Resume, and a screen reader may skip it under the menu.
+ * So while the menu is open the newest is held, and shown once the menu closes; it's dropped if the menu showed the
+ * Friends tab meanwhile, which says what the toast would. Checked every POLL_MS: a look at the tab shorter than that
+ * may be missed, and the toast then shows after all.
+ */
+export function friendsToasts(g: FriendsToastsDeps): Tell {
+  let held: { text: string; seconds: number } | null = null;
+  let watch: ReturnType<typeof setInterval> | undefined;
+  const check = () => {
+    const tab = g.menuTab();
+    if (tab === MenuTab.FRIENDS) held = null;
+    else if (tab === null && held) {
+      g.toast(held.text, held.seconds);
+      held = null;
+    }
+    if (!held) {
+      clearInterval(watch);
+      watch = undefined;
+    }
+  };
+  return (text, seconds) => {
+    held = { text, seconds };
+    check();
+    watch ??= held ? setInterval(check, POLL_MS) : undefined;
+  };
+}
+
 /** What the panel reads and tells. */
 export interface InvitePanelDeps {
   friends: Friends;
   /** how many other players are connected and shown */
   peers(): number;
-  toast: (text: string, seconds: number) => void;
-  /** whether the menu is open on the Friends tab, which shows what the toasts would say */
-  isTabOpen(): boolean;
+  /** says a change on the HUD: friendsToasts' toast, which the menu holds back */
+  tell: Tell;
 }
 
 /** The ways players join a room: by codes, by a link, or by neither (the tabs of one browser find each other). */
@@ -34,10 +73,7 @@ interface JoinBy {
  * that is closed.
  */
 export function showInvitePanel(g: InvitePanelDeps, { invites, roomLink }: JoinBy): () => void {
-  const { friends } = g;
-  const tell = (text: string, seconds: number) => {
-    if (!g.isTabOpen()) g.toast(text, seconds);
-  };
+  const { friends, tell } = g;
   const swap = invites ? new InviteSwap(invites) : null;
   friends.swap = swap;
   friends.link = roomLink

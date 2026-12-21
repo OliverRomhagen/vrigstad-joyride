@@ -243,8 +243,14 @@ input:focus-visible {
   outline: 2px solid var(--gold);
   outline-offset: 1px;
 }
-#friends-room:focus {
-  outline: none; /* focused only when multiplayer stops under a button, to keep the place; nothing to press */
+/* focused only when multiplayer stops under a button, to keep the place; nothing to press, so no ring after a click
+   or a tap, but the buttons' ring after a key, which shows where the focus went */
+#friends-room:focus:not(:focus-visible) {
+  outline: none;
+}
+#friends-room:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 .error {
   color: #ffb4a8;
