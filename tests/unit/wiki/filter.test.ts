@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchesFilter } from '../../../wiki/src/lib/filter';
+import { filterShortcut, isFilterShortcut, matchesFilter } from '../../../wiki/src/lib/filter';
 
 const pelle = { title: 'Plåt-Pelle', summary: 'Runs Skroten, the scrapyard.', tags: ['garage', 'money'] };
 
@@ -21,5 +21,35 @@ describe('matchesFilter', () => {
 
   it('takes a page with no summary or tags', () => {
     expect(matchesFilter('map', { title: 'The map' })).toBe(true);
+  });
+});
+
+describe('isFilterShortcut', () => {
+  const press = (key: string, held: Partial<Record<'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey', boolean>> = {}) => ({
+    key,
+    metaKey: false,
+    ctrlKey: false,
+    altKey: false,
+    shiftKey: false,
+    ...held,
+  });
+
+  it('takes ⌘K on a Mac and Ctrl K elsewhere, in either case', () => {
+    expect(isFilterShortcut(press('k', { metaKey: true }), true)).toBe(true);
+    expect(isFilterShortcut(press('K', { ctrlKey: true }), false)).toBe(true);
+  });
+
+  it("leaves the other platform's modifier, a bare K and K with another modifier alone", () => {
+    expect(isFilterShortcut(press('k', { ctrlKey: true }), true)).toBe(false);
+    expect(isFilterShortcut(press('k', { metaKey: true }), false)).toBe(false);
+    expect(isFilterShortcut(press('k'), false)).toBe(false);
+    expect(isFilterShortcut(press('k', { ctrlKey: true, shiftKey: true }), false)).toBe(false);
+  });
+});
+
+describe('filterShortcut', () => {
+  it("names the shortcut as each platform's keyboard does", () => {
+    expect(filterShortcut(true)).toEqual({ hint: '⌘K', aria: 'Meta+K' });
+    expect(filterShortcut(false)).toEqual({ hint: 'Ctrl K', aria: 'Control+K' });
   });
 });

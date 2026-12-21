@@ -2,8 +2,10 @@
 import ArrowRight from '@lucide/svelte/icons/arrow-right';
 import Menu from '@lucide/svelte/icons/menu';
 import X from '@lucide/svelte/icons/x';
+import { onMount } from 'svelte';
+import type { Attachment } from 'svelte/attachments';
 import { MediaQuery } from 'svelte/reactivity';
-import { matchesFilter } from '#lib/filter';
+import { filterShortcut, isFilterShortcut, matchesFilter } from '#lib/filter';
 import Nightfall from '#lib/Nightfall.svelte';
 import { GAME_URL } from '#lib/site';
 import { goto, onNavigate } from '$app/navigation';
@@ -48,6 +50,25 @@ $effect(() => {
   const wait = setTimeout(() => (announced = text), ANNOUNCE_AFTER_MS);
   return () => clearTimeout(wait);
 });
+
+// ⌘K on a Mac, Ctrl K elsewhere, puts the keyboard in the sidebar's box from anywhere on the page. Which one is known only
+// in the browser, so the page is prerendered without the hint, which comes once it has loaded.
+let isMac = $state<boolean>();
+const shortcut = $derived(isMac === undefined ? undefined : filterShortcut(isMac));
+onMount(() => (isMac = /Mac|iPhone|iPad/.test(navigator.userAgent)));
+// the sidebar's box; the phone's drawer has its own, which the menu reaches
+let sideFilter: HTMLInputElement | undefined;
+const keepSideFilter: Attachment<HTMLInputElement> = input => {
+  sideFilter = input;
+  return () => (sideFilter = undefined);
+};
+function focusFilter(e: KeyboardEvent) {
+  // not on a phone's width, where the sidebar is hidden (no box to show)
+  if (isMac === undefined || !isFilterShortcut(e, isMac) || !sideFilter?.getClientRects().length) return;
+  e.preventDefault();
+  sideFilter.focus();
+  sideFilter.select();
+}
 
 // while the box narrows the list, Down and Up step from it through the links it leaves, and back up to it
 function stepThroughList(e: KeyboardEvent) {
@@ -149,9 +170,9 @@ function drawer(dialog: HTMLDialogElement) {
   </noscript>
 </svelte:head>
 
-<svelte:window bind:scrollY />
+<svelte:window bind:scrollY onkeydown={focusFilter} />
 
-{#snippet links()}
+{#snippet links(keepBox?: Attachment<HTMLInputElement>)}
   <div class="filter">
     <input
       type="search"
@@ -162,7 +183,12 @@ function drawer(dialog: HTMLDialogElement) {
       enterkeyhint="go"
       bind:value={query}
       onkeydown={openOrClearFilter}
+      aria-keyshortcuts={keepBox && shortcut?.aria}
+      {@attach keepBox}
     >
+    {#if keepBox && shortcut}
+      <kbd aria-hidden="true">{shortcut.hint}</kbd>
+    {/if}
   </div>
   <!-- said as the list narrows; shown only when nothing is left -->
   <p class="found" role="status">
@@ -229,7 +255,7 @@ function drawer(dialog: HTMLDialogElement) {
           Menu
         </button>
       </header>
-      <nav class="side" aria-label="Wiki">{@render links()}</nav>
+      <nav class="side" aria-label="Wiki">{@render links(keepSideFilter)}</nav>
       <!-- tabindex: so the skip link can move the keyboard's focus here -->
       <main id="main" tabindex="-1">{@render children()}</main>
     </div>
@@ -404,8 +430,9 @@ function drawer(dialog: HTMLDialogElement) {
   color: var(--muted);
   margin: 24px 0 6px;
 }
-/* the filter: a box at the list's top, a 44 px target */
+/* the filter: a box at the list's top, a 44 px target, with its shortcut at its end where there is a keyboard */
 .filter {
+  position: relative;
   margin-bottom: 4px;
 }
 .filter input {
@@ -424,6 +451,31 @@ function drawer(dialog: HTMLDialogElement) {
 .filter input:focus-visible {
   outline: 2px solid var(--gold);
   outline-offset: 1px;
+}
+.filter kbd {
+  display: none;
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  translate: 0 -50%;
+  padding: 0 6px;
+  font: 600 0.8125rem var(--font);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  pointer-events: none;
+}
+/* a mouse is the best sign of a keyboard; and nothing shows over what is typed */
+@media (hover: hover) and (pointer: fine) {
+  .filter kbd {
+    display: block;
+  }
+  .filter input:has(+ kbd) {
+    padding-right: 64px;
+  }
+  .filter input:not(:placeholder-shown) + kbd {
+    display: none;
+  }
 }
 .found {
   margin: 0 0 16px;
