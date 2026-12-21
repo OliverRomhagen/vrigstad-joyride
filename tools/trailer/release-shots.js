@@ -161,6 +161,7 @@ const NEW = [
   { name: 'r19_garage', n: 135, setup: () => { const G = __G, X = __X; X.start(); X.fov(50);
     for (const line of ['time noon', 'time hold', 'kr 50000', 'car volvo240', 'enter', 'go verkstan']) G.commands.run(line, 'script');
     __step(10); X.hideToast(); G.action(); __step(4);
+    if (document.getElementById('garage').hidden) throw new Error('r19_garage: E did not open the garage on the lift');
     // the caption over the garage's screen, at the top between its plates: the bottom has the car's numbers
     document.getElementById('tx').style.zIndex = 10000; Object.assign(document.querySelector('#tx .cap').style, { top: '15%', bottom: 'auto' });
     const steps = X.dress(['Guld', 'Hydraulik', 'Rosa neon']);
@@ -216,7 +217,9 @@ const NEW = [
     for (let m = 8 * 60; m <= 17 * 60 && kn().activity !== 'walk'; m += 30) { G.commands.run(`time ${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`, 'script'); __step(3); }
     if (kn().activity !== 'walk') throw new Error('r21_knallen: Knallen is never out walking today');
     G.commands.run('go knallen', 'script'); __step(2);
-    const a = { ...kn().knallen }; __step(45); const b = kn().knallen;   // his heading, from where he walked in a second and a half
+    // his heading, from where he walked: a second and a half at a time, until he has gone half a metre
+    const a = { ...kn().knallen }; let b = a;
+    for (let t = 0; t < 8 && Math.hypot(b.x - a.x, b.z - a.z) < 0.5; t++) { __step(45); b = { ...kn().knallen }; }
     const h = Math.atan2(b.x - a.x, -(b.z - a.z)), fx = Math.sin(h), fz = -Math.cos(h);
     G.player.x = b.x - fx * 30; G.player.z = b.z - fz * 30;   // you, out of the frame behind them
     X.pre.push(() => { for (const p of G.crowd.npcs) if (Math.hypot(p.x - b.x, p.z - b.z) < 20) { p.x = 600; p.z = 600; } });
@@ -278,8 +281,11 @@ const NEW = [
       X.card('<p>Vrigstad Joyride will return</p><h2>Bring a friend</h2><p>v0.2.0</p>', X.io(i, 166, n - 4, 8)); }; } },
 ];
 
-// The cut, in the order the shots play (79 s)
-const CUT = ['01_open', '02_aerial', 'r01_version', 'r02_bike_gate', 'r03_bike_jump', 'r04_trees', 'r05_drift', 'r14_carjack', 'r19_garage', 'r20_hop', 'r06_roof', 'r16_moose', 'r07_cats', 'r08_potato', 'r10_map', 'r12_menu', 'r21_knallen', 'r11_also', '15_gripen', 'r09_title', 'r13_discord', 'r18_stinger'];
+// A shot of something still in a lab of an open PR plays only when this checkout has that lab: Knallen's round is PR 1856, and
+// without it the shot's setup would throw and end the whole render
+const hasLab = id => require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'src', 'lab', 'flags.ts'), 'utf8').includes(`id: '${id}'`);
+// The cut, in the order the shots play (92.5 s with Knallen's round, 88.5 s without)
+const CUT = ['01_open', '02_aerial', 'r01_version', 'r02_bike_gate', 'r03_bike_jump', 'r04_trees', 'r05_drift', 'r14_carjack', 'r19_garage', 'r20_hop', 'r06_roof', 'r16_moose', 'r07_cats', 'r08_potato', 'r10_map', 'r12_menu', ...(hasLab('knallen') ? ['r21_knallen'] : []), 'r11_also', '15_gripen', 'r09_title', 'r13_discord', 'r18_stinger'];
 const ALL = [...teaser.all, ...NEW];
 module.exports = CUT.map(name => { const s = ALL.find(o => o.name === name); if (!s) throw new Error('no shot ' + name); return { ...s, head: 0, len: s.n }; });
 module.exports.spare = [];
