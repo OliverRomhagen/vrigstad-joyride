@@ -2,12 +2,14 @@
 // with the springs at rest, builds the meshes, and hangs them on the sprung body so they roll with it. Shared by VehicleVisuals.dress
 // (Plåt-Pelle's decals) and the part drawers of vinyls and stickers (render/car-parts/).
 import * as THREE from 'three';
-import { type Glass, glassByRays, type Panel, type SideSpan, sideSpanByRays } from './paint-decals';
+import { DECAL_NODE, type Glass, glassByRays, type Panel, type SideSpan, sideSpanByRays } from './paint-decals';
 import { BODY_NODE, COCKPIT_NODE, GLASS_PREFIX, isPaintedPanel, STAND_IN_FLAG } from './vehicle-registry';
 
 // the model's meshes for the decal's rays: its windows (with the cracks laid on them) and the rest. While you sit in it, the
 // driver's view's interior is left out: a ray through a thin or open door would hit its seats before the paint. So are the
-// view's copies of the paint (the WebGPU renderer): one lies on its panel, and a tie between the two would count its hit as no paint
+// view's copies of the paint (the WebGPU renderer): one lies on its panel, and a tie between the two would count its hit as no paint.
+// So are the decals, vinyls and stickers already projected: a ray would hit them before the paint they lie on, and a rally number
+// fitted after a vinyl would find no door
 function modelParts(root: THREE.Object3D) {
   const cabin = new Set<THREE.Object3D>(),
     windows: THREE.Mesh[] = [],
@@ -16,7 +18,7 @@ function modelParts(root: THREE.Object3D) {
   const onGlass = (node: THREE.Object3D | null): boolean =>
     !!node && node !== root && (node.name.startsWith(GLASS_PREFIX) || onGlass(node.parent));
   root.traverse(node => {
-    if (node instanceof THREE.Mesh && !cabin.has(node) && !node.userData[STAND_IN_FLAG])
+    if (node instanceof THREE.Mesh && !cabin.has(node) && !node.userData[STAND_IN_FLAG] && node.name !== DECAL_NODE)
       (onGlass(node) ? windows : solid).push(node);
   });
   return { windows, solid };
