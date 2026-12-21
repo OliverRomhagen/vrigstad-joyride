@@ -168,7 +168,6 @@ export interface Cat extends Point {
   state: CatState;
   t: number;
   nope: number;
-  phase: number;
   /** how fast it walks or runs (m/s); 0 sitting, hopping or riding */
   speed: number;
   /** its coat, one of CAT_COATS, and how many times its parts' size it is */
@@ -644,7 +643,6 @@ export class CatColony {
       state: CatState.SIT,
       t: 3 + rnd() * 15,
       nope: 0,
-      phase: 0,
       speed: 0,
       coat,
       size,
@@ -1065,7 +1063,6 @@ export class CatColony {
         clampInside(bounds, k, 2);
       }
       if (this.collide(k, CAT_R_M) && k.state === CatState.WALK) k.want = wrap(k.h + (rnd() < 0.5 ? 1.6 : -1.6));
-      k.phase += sp * dt * 9;
     }
     k.speed = sp;
   }

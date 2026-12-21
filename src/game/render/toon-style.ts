@@ -302,8 +302,10 @@ export class ToonStyle {
       this.inkOn &&
       flagged &&
       object instanceof THREE.Mesh &&
-      // not an instanced mesh: its lines would be drawn once, where the mesh itself is, not where its instances are
+      // not an instanced mesh: its lines would be drawn once, where the mesh itself is, not where its instances are; nor a
+      // skinned one (the cats): its lines would stand still in its bind pose as its legs and tail move
       !(object instanceof THREE.InstancedMesh) &&
+      !(object instanceof THREE.SkinnedMesh) &&
       !this.inkChecked.has(object)
     ) {
       this.inkChecked.add(object);

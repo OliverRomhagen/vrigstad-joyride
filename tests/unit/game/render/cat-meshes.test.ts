@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { BoxPart } from '#game/box-part';
-import { CAT_COATS, catParts } from '#game/cat-coats';
+import { CAT_COATS, CatBone, catParts } from '#game/cat-coats';
 import { type CatCar, CatState } from '#game/cats';
 import { CatMeshes, catMesh } from '#game/render/cat-meshes';
 import { Smoothing } from '#game/render/smoothing';
@@ -38,6 +38,7 @@ function drawn(water?: (x: number, z: number) => boolean) {
     },
     colony: t.c,
     carMesh,
+    player: t.player,
   });
   // steps the colony and draws a frame after each step, for `s` seconds
   const play = (s: number, until?: () => boolean) => {
@@ -61,7 +62,9 @@ describe('drawing the cats', () => {
     expect(m.parent).toBe(scene);
     expect(m.position.x).toBe(cat.x);
     expect(m.position.y).toBe(0);
-    expect(m.rotation.x).toBeCloseTo(0.3, 1); // sitting: front up
+    expect(m.rotation.x).toBe(0); // the mesh stays level: its body bone sits it up
+    const { bones } = (m as THREE.SkinnedMesh).skeleton;
+    expect(bones[CatBone.BODY].rotation.x + bones[CatBone.CHEST].rotation.x).toBeCloseTo(0.7, 1); // sitting: front up
     expect(m.scale.x).toBe(cat.size);
   });
 

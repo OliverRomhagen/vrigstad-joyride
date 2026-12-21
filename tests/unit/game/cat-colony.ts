@@ -61,7 +61,6 @@ function stray(over: Partial<Cat> = {}): Cat {
     state: CatState.SIT,
     t: 5,
     nope: 0,
-    phase: 0,
     speed: 0,
     coat: CAT_COATS[0],
     size: 1.2,
