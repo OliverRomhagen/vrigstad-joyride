@@ -632,6 +632,26 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  // Knallen's round (lab knallen): out on the round at noon, and at night Knallen at the camp with Draugr in the woods
+  test('?lab=knallen has Knallen out on his round at noon, and Draugr in the woods at night', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
+    await page.goto(`/play/?lab=knallen&dev&cmd=${encodeURIComponent('time hold;time 12:00;go knallen')}`);
+    await page.locator('#go').click();
+    // the lab loads behind its flag, and a failure to load only warns: without this, the plain game would pass
+    await expect
+      .poll(async () => (await state(page)).knallen, { timeout: 60000 })
+      .toMatchObject({ night: false, draugr: { state: 'away' } });
+    expect((await state(page)).knallen.activity).not.toBe('camp');
+    await page.keyboard.press('Backquote'); // the dev console, for the night
+    await page.locator('#devcon input').fill('time night');
+    await page.keyboard.press('Enter');
+    await expect
+      .poll(async () => (await state(page)).knallen, { timeout: 30000 })
+      .toMatchObject({ night: true, activity: 'camp', draugr: { state: expect.not.stringMatching(/^away$/) } });
+    expect(errors).toEqual([]);
+  });
+
   test('?lab=conny boosts Conny on a jump in the air, spending gas', async ({ page }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable

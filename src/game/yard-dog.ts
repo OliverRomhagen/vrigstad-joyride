@@ -9,6 +9,8 @@
 import { clamp, wrap } from '#world/math';
 import type { Rnd } from '#world/random';
 import type { BoxPart } from './box-part';
+import { mirrored } from './cast/body';
+import { GREY_BEARD, PELLE_RED } from './cast/plat-pelle';
 import { type Cat, CatState, dogFriends } from './cats';
 import { OWNER_SAYS } from './skroten';
 import { worldToYard, YARD, yardToWorld } from './skroten-yard';
@@ -687,52 +689,50 @@ export class YardDog {
 
 /**
  * Bulten's body as boxes, nose towards -z and feet at y = 0, as the cats' parts are: a scruffy, wiry grey mutt, darker and
- * shaggier than the jägare's neat jämthund (docs/plans/npc-drafts/people-model.ts), with a beard, bushy brows, ragged tufts
- * along his back and legs, one ear half up and one flopped, and a red collar in Plåt-Pelle's red. The tufts stick out at
- * uneven heights on purpose: that is the scruff. His tail is its own part (dogTailParts), so it can wag.
+ * shaggier than the jägare's neat jämthund (docs/plans/npc-drafts/people-model.ts), short in the leg with a big head and
+ * nose (taller legs and a chin beard read as a goat), bushy brows, whiskers, ragged tufts along his back, one ear half up
+ * and one flopped. His red collar, in Plåt-Pelle's red, sits below his jaw and wider than his head, so it shows from
+ * every side, with a brass nut for a tag: "bulten" is the bolt. The tufts stick out at uneven heights on purpose: that
+ * is the scruff. His tail is its own part (dogTailParts), so it can wag. From the art-director agent's review (#1152).
  */
 export function dogParts(): BoxPart[] {
   const coat = '#6f6b65', // salt-and-pepper grey
     dark = '#45423e', // the darker grizzle on his back, ears and brows
-    pale = '#aaa49a', // his beard, chest and feet, gone grey-white
+    pale = GREY_BEARD, // his whiskers, brows, chest and feet, gone grey-white: Plåt-Pelle's beard is the same grey
     rust = '#7b6650'; // a dirty brownish tinge on his legs, from the yard
   return [
-    [0.26, 0.24, 0.6, 0, 0.42, 0, coat], // body
-    [0.27, 0.05, 0.42, 0, 0.555, 0.03, dark], // a darker back
-    // ragged tufts along his back and flanks, at uneven heights
-    [0.1, 0.05, 0.08, -0.05, 0.595, -0.16, dark],
-    [0.08, 0.06, 0.07, 0.06, 0.6, -0.02, coat],
-    [0.11, 0.045, 0.09, -0.03, 0.59, 0.13, dark],
-    [0.07, 0.05, 0.06, 0.04, 0.585, 0.25, coat],
-    [0.03, 0.08, 0.14, -0.14, 0.33, -0.05, coat], // shaggy fringe hanging off his belly, left and right
-    [0.03, 0.07, 0.12, 0.14, 0.32, 0.1, coat],
-    [0.03, 0.06, 0.1, -0.14, 0.34, 0.2, dark],
-    [0.2, 0.17, 0.06, 0, 0.38, -0.31, pale], // shaggy chest
-    [0.12, 0.08, 0.05, 0.02, 0.29, -0.3, pale], // and its ragged bottom edge
-    [0.08, 0.32, 0.08, -0.085, 0.16, -0.22, coat], // front legs
-    [0.08, 0.32, 0.08, 0.085, 0.16, -0.22, coat],
-    [0.09, 0.32, 0.09, -0.085, 0.16, 0.22, coat], // hind legs
-    [0.09, 0.32, 0.09, 0.085, 0.16, 0.22, coat],
+    [0.26, 0.24, 0.6, 0, 0.36, 0, coat], // body
+    [0.27, 0.05, 0.42, 0, 0.495, 0.03, dark], // a darker back
+    [0.1, 0.05, 0.08, -0.05, 0.535, -0.16, dark], // ragged tufts, at uneven heights
+    [0.08, 0.06, 0.07, 0.06, 0.54, -0.02, coat],
+    [0.11, 0.045, 0.09, -0.03, 0.53, 0.13, dark],
+    [0.07, 0.05, 0.06, 0.04, 0.525, 0.25, coat],
+    [0.03, 0.08, 0.14, -0.14, 0.27, -0.05, coat], // the shaggy belly fringe
+    [0.03, 0.07, 0.12, 0.14, 0.26, 0.1, coat],
+    [0.03, 0.06, 0.1, -0.14, 0.28, 0.2, dark],
+    [0.2, 0.17, 0.06, 0, 0.32, -0.31, pale], // shaggy chest
+    [0.12, 0.08, 0.05, 0.02, 0.23, -0.3, pale],
+    ...mirrored([0.08, 0.26, 0.08, 0.085, 0.13, -0.22, coat]), // front legs
+    ...mirrored([0.09, 0.26, 0.09, 0.085, 0.13, 0.22, coat]), // hind legs
     [0.1, 0.1, 0.1, -0.085, 0.09, -0.22, rust], // wiry, dirty leg furnishings round each lower leg
     [0.1, 0.12, 0.1, 0.085, 0.08, -0.22, rust],
     [0.11, 0.09, 0.11, -0.085, 0.1, 0.22, rust],
     [0.11, 0.11, 0.11, 0.085, 0.09, 0.22, rust],
-    [0.1, 0.03, 0.11, -0.085, 0.015, -0.24, pale], // big front paws
-    [0.1, 0.03, 0.11, 0.085, 0.015, -0.24, pale],
-    [0.19, 0.05, 0.16, 0, 0.58, -0.33, '#b8322a'], // collar, in Plåt-Pelle's red
-    [0.22, 0.2, 0.2, 0, 0.66, -0.4, coat], // head
-    [0.08, 0.06, 0.06, 0.03, 0.78, -0.37, dark], // a scruffy tuft on top
-    [0.14, 0.1, 0.15, 0, 0.6, -0.555, coat], // muzzle
-    [0.16, 0.08, 0.1, 0, 0.53, -0.57, pale], // and its beard, longer below
-    [0.07, 0.05, 0.04, 0.02, 0.48, -0.58, pale], // a straggle hanging off it
-    [0.05, 0.04, 0.03, 0, 0.64, -0.635, '#141414'], // nose
-    [0.03, 0.03, 0.01, -0.055, 0.7, -0.505, '#141414'], // eyes
-    [0.03, 0.03, 0.01, 0.055, 0.7, -0.505, '#141414'],
-    [0.08, 0.04, 0.04, -0.06, 0.735, -0.505, pale], // bushy brows over them
-    [0.08, 0.04, 0.04, 0.065, 0.74, -0.505, pale],
-    [0.04, 0.15, 0.08, -0.125, 0.64, -0.38, dark], // the left ear flopped down the side of his head
-    [0.07, 0.07, 0.03, 0.08, 0.79, -0.36, dark], // the right one half up, its tip folded over
-    [0.07, 0.03, 0.06, 0.1, 0.82, -0.39, dark],
+    ...mirrored([0.1, 0.03, 0.11, 0.085, 0.015, -0.24, pale]), // big front paws
+    [0.27, 0.07, 0.14, 0, 0.47, -0.29, PELLE_RED], // the collar, wider than his head and below his jaw: seen all round
+    [0.07, 0.06, 0.02, 0, 0.455, -0.37, '#a8843f'], // a brass nut for a tag,
+    [0.025, 0.025, 0.005, 0, 0.455, -0.382, '#2e2e2e'], // its hole
+    [0.25, 0.23, 0.22, 0, 0.6, -0.4, coat], // head, big for his size
+    [0.08, 0.06, 0.06, 0.03, 0.735, -0.37, dark], // a scruffy tuft on top
+    [0.16, 0.1, 0.12, 0, 0.55, -0.56, coat], // muzzle, short and wide
+    [0.22, 0.05, 0.07, 0, 0.535, -0.57, pale], // whiskers flared at the muzzle's sides, wider than long: no goat's beard
+    [0.07, 0.05, 0.04, 0, 0.585, -0.635, '#141414'], // a big black nose, the clearest "dog"
+    ...mirrored([0.04, 0.04, 0.01, 0.06, 0.635, -0.515, '#141414']), // eyes, as big as the cast's, to read at 10 m
+    [0.08, 0.04, 0.04, -0.065, 0.675, -0.515, pale], // bushy brows
+    [0.08, 0.04, 0.04, 0.07, 0.68, -0.515, pale],
+    [0.04, 0.15, 0.08, -0.14, 0.58, -0.38, dark], // the left ear flopped, the right half up and folded over
+    [0.07, 0.07, 0.03, 0.09, 0.745, -0.36, dark],
+    [0.07, 0.03, 0.06, 0.11, 0.775, -0.39, dark],
   ];
 }
 
@@ -744,4 +744,4 @@ export function dogTailParts(): BoxPart[] {
   ];
 }
 /** Where his tail's root is on his body (m). */
-export const DOG_TAIL_AT = { y: 0.52, z: 0.3 } as const;
+export const DOG_TAIL_AT = { y: 0.46, z: 0.3 } as const;

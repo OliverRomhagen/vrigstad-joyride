@@ -378,6 +378,7 @@ body.in-garage #gl:active { cursor: grabbing; }
 .g-row[aria-pressed="true"], .g-part[aria-pressed="true"] { background: var(--gold); color: #1a1a14 !important; }
 @media (hover: hover) { .g-row:not([aria-pressed="true"]):hover, .g-part:not([aria-pressed="true"]):not(:disabled):hover { background: rgba(244, 241, 230, .16); } }   /* a tapped row mustn't stay lit on a touch screen */
 .g-parts { grid-area: parts; box-sizing: border-box; padding: 12px; display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow: auto; }
+.g-parts > * { flex-shrink: 0; }   /* the plate scrolls when its content is taller (the colour picker): its lines must keep their height, not shrink over the next */
 .g-pelle { margin: 0 0 4px; font: 600 17px/1.25 var(--display); letter-spacing: .03em; color: var(--gold); min-height: 2.5em; }
 .g-list { display: flex; flex-direction: column; gap: 6px; }
 .g-part { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 6px 10px; border: 0; border-radius: 3px; background: rgba(244, 241, 230, .08); text-align: left; }
@@ -387,6 +388,7 @@ body.in-garage #gl:active { cursor: grabbing; }
 .g-help, .g-price { font: 500 12px var(--body); opacity: .78; }
 .g-price { font-weight: 600; font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .g-swatch { width: 20px; height: 20px; border-radius: 3px; border: 2px solid rgba(244, 241, 230, .6); flex: none; }
+.g-picker { padding: 6px 0 2px; border-top: 1px solid rgba(244, 241, 230, .15); }   /* the colour picker (src/game/ui/ColourPicker.svelte), under the paints */
 .g-fill { flex: 1; }
 .g-bill { border-top: 1px solid rgba(244, 241, 230, .15); padding-top: 8px; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .g-bill span { font: 500 13px var(--body); opacity: .78; }

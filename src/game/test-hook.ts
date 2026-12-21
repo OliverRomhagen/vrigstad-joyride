@@ -16,6 +16,7 @@ import type { KioskKeeperId } from './cast/kiosk-keeper';
 import { treatsOf } from './cats';
 import type { Emoting } from './emotes';
 import type { Health } from './health';
+import type { KnallenReport } from './knallen-lab';
 import type { MenuTab } from './menu-tab';
 import type { MooseState } from './moose';
 import type { PlayerState } from './player';
@@ -55,6 +56,7 @@ export interface TestHookDeps {
   readonly pickadoll: object | null; // the weapons: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
   readonly gallery: object | null; // a round at the range, whether it runs, its score, the time left and the lit boards (#545)
   readonly heist: object | null; // ?lab=heist once its code runs: the heist's phase, whether you carry the loot, how lit you stand, and each patrol's mode
+  readonly knallen: KnallenReport | null; // ?lab=knallen once its code runs: what Knallen is doing and where, the day's stops, and what Draugr is doing
   readonly character: string | null; // who you play as with ?lab=characters (#1872): you, conny, lillebror or kaparen; null without the lab
   readonly conny: object | null; // ?character=conny once its code runs: the gas meter, hovering, slamming, and the boosts and slams so far
   readonly lillebror: object | null; // ?character=lillebror once its code runs: his charges, whether he's bursting, and the bursts so far
@@ -334,6 +336,7 @@ export function installTestHook(g: TestHookDeps) {
         pickadoll: g.pickadoll,
         gallery: g.gallery,
         heist: g.heist,
+        knallen: g.knallen,
         character: g.character,
         conny: g.conny,
         lillebror: g.lillebror,
