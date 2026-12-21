@@ -889,17 +889,21 @@ describe('a startled cat', () => {
   it('freezes for between 0.3 and 0.6 s, and not always as long', () => {
     const times = new Set<number>();
     for (let n = 0; n < 12; n++) {
-      const { c, cat, player } = carScene(10);
-      for (let i = 0; i < n; i++) c.update(player, 1 / 30); // a different roll for each
+      const { c, cat, car, player } = carScene(10);
+      car.v = 0; // standing still: no scare while the stream moves on by n rolls
+      for (let i = 0; i < n; i++) c.pet(cat);
       cat.state = CatState.SIT;
       cat.t = 5;
+      cat.x = 1;
+      cat.z = 0;
+      car.v = 8;
       c.update(player, 1 / 30);
       expect(cat.state).toBe(CatState.FREEZE);
       expect(cat.t).toBeGreaterThanOrEqual(0.3 - 1 / 30);
       expect(cat.t).toBeLessThanOrEqual(0.6);
-      times.add(Math.round(cat.t * 100));
+      times.add(Math.round(cat.t * 1000));
     }
-    expect(times.size).toBeGreaterThan(1);
+    expect(times.size).toBeGreaterThan(3);
   });
 
   it('bolts at once from a car already close', () => {
@@ -931,10 +935,37 @@ describe('a startled cat', () => {
     expect(off.cat.state).toBe(CatState.FREEZE);
   });
 
-  it("can't be petted while frozen", () => {
-    const { c, cat, player } = carScene(10);
+  it("can't be petted, nor its menu kept open, while frozen", () => {
+    const { c, cat, car, player } = carScene(10);
+    car.v = 0;
+    expect(c.nearest()).toBe(cat); // in reach while the car stands
+    car.v = 8;
     c.update(player, 1 / 30);
     expect(cat.state).toBe(CatState.FREEZE);
     expect(c.nearest()).toBeNull();
+    expect(canTend(cat, player, false)).toBe(false);
+  });
+
+  it("a frozen owned cat doesn't board your car, even within reach", () => {
+    const t = colony(),
+      yourCar: CatCar = { type: 'volvo', x: 1.5, z: 0, h: 0, v: 0 },
+      other: CatCar = { type: 'volvo', x: 11, z: 0, h: 0, v: 8 };
+    t.drive.cars.push(yourCar, other);
+    t.c.adopt(t.cat);
+    t.drive.inCar = true;
+    t.drive.pcar = yourCar;
+    t.c.update(t.player, 1 / 30);
+    expect(t.cat.state).toBe(CatState.FREEZE);
+    expect(t.cat.hop).toBeNull();
+    expect(yourCar.cat ?? null).toBeNull();
+  });
+
+  it("a bark from Bulten doesn't break a freeze", () => {
+    const { c, cat, player } = carScene(10);
+    c.adopt(cat);
+    c.update(player, 1 / 30);
+    expect(cat.state).toBe(CatState.FREEZE);
+    c.scare({ x: -6, z: 0 });
+    expect(cat.state).toBe(CatState.FREEZE);
   });
 });

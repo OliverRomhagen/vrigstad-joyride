@@ -225,7 +225,12 @@ export function registerDogFriendsCommand(commands: Pick<Commands, 'register'>, 
 
 /** Whether a cat's menu stays open: you're on foot, near it, and it isn't running off. */
 export function canTend(k: Pick<Cat, 'x' | 'z' | 'state'>, player: Point, inCar: boolean) {
-  return !inCar && k.state !== CatState.FLEE && Math.hypot(k.x - player.x, k.z - player.z) < CAT_MENU_M;
+  return (
+    !inCar &&
+    k.state !== CatState.FLEE &&
+    k.state !== CatState.FREEZE &&
+    Math.hypot(k.x - player.x, k.z - player.z) < CAT_MENU_M
+  );
 }
 
 /** What the cats read from the rest of the game. The getters are read when used, so main.ts can declare those later. */
@@ -454,6 +459,7 @@ export class CatColony {
       k.dog.fright = r >= rest ? CatFright.HIDE : r < rest / 2 ? CatFright.BOLT : CatFright.COWER;
     }
     if (
+      k.state === CatState.FREEZE ||
       k.state === CatState.FLEE ||
       k.state === CatState.COWER ||
       k.state === CatState.UNDER ||
@@ -894,7 +900,7 @@ export class CatColony {
     } else if ((fx || fz) && k.state !== CatState.FREEZE) {
       k.state = CatState.FREEZE;
       k.t = CAT_FREEZE_MIN_S + rnd() * CAT_FREEZE_SPREAD_S;
-      k.want = Math.atan2(-fx, fz); // towards what scared it
+      k.h = k.want = Math.atan2(-fx, fz); // turned at once towards what scared it: the stare is what the player reads
       k.epa = null;
     }
     k.t -= dt;
