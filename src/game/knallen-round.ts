@@ -43,7 +43,7 @@ export const ROUND_STOPS: Readonly<Record<RoundStop, Spot & { name: string }>> =
 };
 const STOP_IDS = Object.values(RoundStop);
 
-/** Their camp, just inside the woods south-west of the village, 9 m off the road: where a luffare sleeps. */
+/** Their camp, just inside the woods north-west of the village, 9 m off the road: where a luffare sleeps. */
 export const CAMP: Readonly<Spot> = { x: -152, z: -348 };
 
 /** What Knallen is doing. */

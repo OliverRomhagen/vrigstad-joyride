@@ -77,7 +77,12 @@ export class KnallenLab {
       d = this.stalker.draugr;
     // facing them: a heading looks along (sin h, −cos h)
     if (pose.night) return { x: d.x + MEET_NIGHT_M, z: d.z, h: -Math.PI / 2, name: 'the woods, near Draugr' };
-    const at = pose.stop && pose.activity !== KnallenActivity.WALK ? ROUND_STOPS[pose.stop].name : 'the road';
+    const at =
+      pose.activity === KnallenActivity.CAMP
+        ? 'their camp'
+        : pose.stop && pose.activity !== KnallenActivity.WALK
+          ? ROUND_STOPS[pose.stop].name
+          : 'the road';
     return { x: pose.x + MEET_DAY_M, z: pose.z + MEET_DAY_M, h: -Math.PI / 4, name: `Knallen, at ${at}` };
   }
 
