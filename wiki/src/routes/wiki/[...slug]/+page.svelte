@@ -48,7 +48,7 @@ const stackedRole = (t: { endsWithSentence?: boolean }, role: string) => (t.ends
       <section>
         <h2 id={t.id}>{t.title}</h2>
         <div class="table-wrap">
-          <table class={['data-table', { stacked: t.endsWithSentence }]} role={stackedRole(t, 'table')}>
+          <table class={['data-table', 'game-table', { stacked: t.endsWithSentence }]} role={stackedRole(t, 'table')}>
             <thead role={stackedRole(t, 'rowgroup')}>
               <tr role={stackedRole(t, 'row')}>
                 {#each t.head as heading}
@@ -75,8 +75,8 @@ const stackedRole = (t: { endsWithSentence?: boolean }, role: string) => (t.ends
     {/each}
     <!-- in the prose's column, so it is as wide as the text above it -->
     {#if data.backlinks.length}
-      <aside class="backlinks">
-        <h2>Linked from</h2>
+      <aside class="backlinks" aria-labelledby="linked-from">
+        <h2 id="linked-from">Linked from</h2>
         <ul>
           {#each data.backlinks as b (b.slug)}
             <li><a href={resolve('/wiki/[...slug]', { slug: b.slug })}>{b.title}</a></li>
@@ -169,7 +169,7 @@ const stackedRole = (t: { endsWithSentence?: boolean }, role: string) => (t.ends
   margin: 0;
 }
 .backlinks h2::after {
-  content: ":";
+  content: ":" / "";
 }
 .backlinks ul {
   display: flex;

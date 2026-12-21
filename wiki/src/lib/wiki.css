@@ -286,18 +286,19 @@ h2 {
   font: 600 1.0625rem var(--font);
   text-transform: uppercase;
 }
-/* a game table's cells after the row's name are numbers (a price, a chance), lined up on the right with digits of one width;
-   a stacked table's last cell is its sentence, which reads from the left */
-.data-table :is(td, thead th:not(:first-child)) {
+/* a wiki page's game table (routes/wiki/[...slug]): its cells after the row's name are numbers (a price, a chance), lined up
+   on the right with digits of one width; a stacked table's last cell is its sentence, which reads from the left. Not every
+   .data-table: the garage's car table has names and paint swatches in its cells */
+.game-table :is(td, thead th:not(:first-child)) {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.data-table.stacked :is(td, thead th):last-child {
+.game-table.stacked :is(td, thead th):last-child {
   text-align: left;
 }
 /* a long table's rows faintly banded, so the eye keeps its row across; a browser without :has() shows them plain */
 :is(.data-table, .prose table) tbody:has(> tr:nth-child(11)) > tr:nth-child(even) {
-  background: #ffffff05;
+  background: #ffffff08;
 }
 /* a table whose last column is a sentence, on a phone: each row a block, its name and numbers on one line and the sentence
    under them at the full width, instead of a column a few words wide. The headings stay for a screen reader, and the
