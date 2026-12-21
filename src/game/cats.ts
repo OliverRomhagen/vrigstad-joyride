@@ -19,6 +19,21 @@ const CAT_NEAR = 150,
 const CAT_WALK = 0.7,
   CAT_RUN = 6.5,
   CAT_PET_M = 1.6; // m/s, m/s, reach to pet (m)
+// Strays roam most at dawn and dusk, as cats do: at the twilight's peak (twilightOf, below) a sit lasts this share of its
+// rolled length, a walk this many times its rolled length, and the walk goes this share faster. By full day and full
+// night every factor is exactly 1.
+const CAT_TWILIGHT_SIT = 0.5,
+  CAT_TWILIGHT_WALK = 1.5,
+  CAT_TWILIGHT_PACE = 0.1;
+
+/**
+ * How much of the twilight there is, 0…1, from the street lamps' dark (lightLevel's: 0 by day, 1 in full dark). The dark
+ * eases in as the sun drops from 6° above the horizon to 4° below, so this peaks with the sun about 1° up, near sunset and
+ * sunrise, covering the golden hour into early civil twilight, and is exactly 0 by full day and full night.
+ */
+export function twilightOf(dark: number): number {
+  return 4 * dark * (1 - dark);
+}
 const CAT_SCARE_CAR_M = 12,
   CAT_SCARE_RUN_M = 5; // a moving car / sprinting player closer than this sends it running
 // riding on an EPA-traktor's flak: a sitting cat near a standing EPA now and then trots over and hops up, and stays on while it drives
@@ -242,6 +257,8 @@ export interface CatDeps {
   useTreat(): boolean;
   /** Bulten, Skroten's yard dog (yard-dog.ts), where he is: your cat hiding from him watches him, and stays hidden until he's gone */
   readonly dog: Point | null;
+  /** how dark it is, 0 by day … 1 in full dark (the street lamps' dark): strays roam more at dawn and dusk */
+  readonly dark: number;
 }
 
 /** The cats around the player: spawns them by the house walls, moves them, and lets the player pet one. */
@@ -1030,23 +1047,25 @@ export class CatColony {
         return;
       } else k.want = Math.atan2(bx - k.x, -(bz - k.z));
     }
+    // strays only: your own cat keeps its habits; the same rolls either way, only their results are scaled
+    const twilight = k.owned ? 0 : twilightOf(g.dark);
     if (k.t <= 0) {
       k.epa = null;
       if (k.state === CatState.SIT && !k.owned) {
         // your own cat sits and waits rather than wander off
         k.state = CatState.WALK;
-        k.t = 2 + rnd() * 4;
+        k.t = (2 + rnd() * 4) * (1 + (CAT_TWILIGHT_WALK - 1) * twilight);
         k.want = rnd() * Math.PI * 2;
       } else {
         k.state = CatState.SIT;
-        k.t = 4 + rnd() * 16;
+        k.t = (4 + rnd() * 16) * (1 - (1 - CAT_TWILIGHT_SIT) * twilight);
       }
     }
     const sp =
       k.state === CatState.FLEE
         ? CAT_RUN
         : k.state === CatState.WALK
-          ? CAT_WALK
+          ? CAT_WALK * (1 + CAT_TWILIGHT_PACE * twilight)
           : k.state === CatState.EPA
             ? CAT_TROT
             : k.state === CatState.FOLLOW
