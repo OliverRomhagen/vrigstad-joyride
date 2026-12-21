@@ -135,8 +135,10 @@ export function boltOnDrawer(designs: Readonly<Record<string, BoltOnDesigner>>):
     fitted.delete(target.root);
     for (const free of was.unlamp) free();
     was.group.removeFromParent();
-    target.materials.delete(was.paint);
-    was.paint.dispose();
+    // the paint the part wears now, too: a finish (car-parts/finish.ts) swaps its own copy in, which the car owns
+    const painted = was.group.getObjectByName(MESH_NAMES[BoltOnMaterial.PAINT]),
+      worn = painted instanceof THREE.Mesh ? [painted.material].flat() : [];
+    for (const m of new Set([was.paint, ...worn])) if (target.materials.delete(m) || m === was.paint) m.dispose();
     release(was.key);
   };
   return {

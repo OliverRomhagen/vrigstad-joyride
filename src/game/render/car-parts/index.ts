@@ -38,11 +38,12 @@ const UNDRAWN: PartDrawer = { apply() {} };
 
 export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = {
   [PART_SLOTS.RIMS]: RIMS_DRAWER,
+  // the bolt-on parts before the finish, which restyles their paint too when they're fitted in the same pass
+  [PART_SLOTS.SPOILER]: SPOILER_DRAWER,
+  [PART_SLOTS.ROOF]: ROOF_DRAWER,
   [PART_SLOTS.FINISH]: FINISH_DRAWER,
   [PART_SLOTS.VINYL]: VINYL_DRAWER,
   [PART_SLOTS.STICKER]: STICKER_DRAWER,
-  [PART_SLOTS.SPOILER]: SPOILER_DRAWER,
-  [PART_SLOTS.ROOF]: ROOF_DRAWER,
   [PART_SLOTS.TURBO]: UNDRAWN,
   [PART_SLOTS.GEARBOX]: UNDRAWN,
   [PART_SLOTS.BRAKES]: UNDRAWN,
