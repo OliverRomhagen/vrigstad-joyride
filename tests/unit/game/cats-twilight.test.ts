@@ -50,6 +50,33 @@ describe('strays at dawn and dusk', () => {
     expect(dusk.t).toBeCloseTo(day.t * 0.5, 6);
   });
 
+  it('sit as long as by day after a flee: only a wander ends in a shorter sit', () => {
+    const day = nextPick(CatState.FLEE, 0),
+      dusk = nextPick(CatState.FLEE, DUSK);
+    expect(day.state).toBe(CatState.SIT);
+    expect(dusk.state).toBe(CatState.SIT);
+    expect(dusk.t).toBe(day.t);
+  });
+
+  it('cover clearly more ground over two minutes at the twilight', () => {
+    const walked = (dark: number) => {
+      const t = colony();
+      t.sky.dark = dark;
+      t.cat.t = 0.2;
+      let path = 0,
+        { x, z } = t.cat;
+      for (let i = 0; i < 120 * 30; i++) {
+        t.c.update({ x: 0, z: 0 }, STEP_S);
+        path += Math.hypot(t.cat.x - x, t.cat.z - z);
+        ({ x, z } = t.cat);
+      }
+      return path;
+    };
+    const day = walked(0);
+    expect(day).toBeGreaterThan(0);
+    expect(walked(DUSK)).toBeGreaterThan(day * 1.5);
+  });
+
   it('roll the cats’ stream the same number of times per pick, day or twilight', () => {
     for (const state of [CatState.SIT, CatState.WALK]) {
       const day = nextPick(state, 0);

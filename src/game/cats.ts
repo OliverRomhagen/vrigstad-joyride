@@ -276,6 +276,7 @@ export class CatColony {
   private spawnT = 0; // s until the next spawn check
   private lastX = 1e9; // where the player was at the last spawn check (m)
   private lastZ = 1e9;
+  private twilight = 0; // twilightOf the dark, read once per update
 
   constructor(g: CatDeps) {
     this.g = g;
@@ -299,6 +300,7 @@ export class CatColony {
         }
       for (let i = 0; i < (jump ? 30 : 2) && cats.length < this.max; i++) this.spawn(T, jump ? 4 : 80);
     }
+    this.twilight = twilightOf(this.g.dark);
     for (const k of cats) this.updateCat(k, dt);
   }
 
@@ -1048,7 +1050,7 @@ export class CatColony {
       } else k.want = Math.atan2(bx - k.x, -(bz - k.z));
     }
     // strays only: your own cat keeps its habits; the same rolls either way, only their results are scaled
-    const twilight = k.owned ? 0 : twilightOf(g.dark);
+    const twilight = k.owned ? 0 : this.twilight;
     if (k.t <= 0) {
       k.epa = null;
       if (k.state === CatState.SIT && !k.owned) {
@@ -1057,8 +1059,10 @@ export class CatColony {
         k.t = (2 + rnd() * 4) * (1 + (CAT_TWILIGHT_WALK - 1) * twilight);
         k.want = rnd() * Math.PI * 2;
       } else {
+        // only a wander ends in a shorter sit: one after a flee or a trot to an EPA keeps its length
+        const sitK = k.state === CatState.WALK ? 1 - (1 - CAT_TWILIGHT_SIT) * twilight : 1;
         k.state = CatState.SIT;
-        k.t = (4 + rnd() * 16) * (1 - (1 - CAT_TWILIGHT_SIT) * twilight);
+        k.t = (4 + rnd() * 16) * sitK;
       }
     }
     const sp =
