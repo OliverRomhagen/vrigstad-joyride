@@ -12,6 +12,8 @@ export const CHASE_SEEN_M = 20, // people this close to a police car chasing you
   CRASH_GAP_S = 1, // one look per crash: hits closer together than this (s) are the same crash, scraping along
   DRIFT_SEEN_S = 0.8, // a drift held this long (s) draws a look; a flick of the tail doesn't
   FAST_SEEN_MS = 25, // your car passing at this speed or more (m/s, 90 km/h) draws a look
+  CHASE_MOVING_MS = 5, // a police car slower than this (m/s) draws no looks: one waiting outside a safehouse, stuck or busting you isn't a show
+  CHASE_NEAR_YOU_M = 60, // nor one further than this from you (m): its onlookers would turn to stare at someone they can't see
   LOOK_EVERY_S = 0.5; // how often a chase, a drift or a fast pass draws new looks (s): each draws at most one per this
 const CRASH_SEEN_M = 30, // a crash is loud: people this far from your car turn to look (m)
   CRASH_STARE_S = 3, // and stare this long (s)
@@ -22,6 +24,7 @@ const CRASH_SEEN_M = 30, // a crash is loud: people this far from your car turn 
 export interface OnlookerDeps {
   readonly started: boolean; // nobody watches before Start
   readonly stars: number;
+  readonly you: Point; // where you are, on foot or in your car
   readonly police: readonly PoliceCar[];
   readonly yourCar: { x: number; z: number; v: number; drift: number } | null; // the car you drive, null on foot
   stare(o: Point, r: number, s: number): void; // the crowd's: everyone within r m of o stares at you for s seconds
@@ -49,7 +52,14 @@ export class Onlookers {
     if (!g.started) return;
     if (g.stars > 0 && this.clockS - this.chaseLookAt >= LOOK_EVERY_S) {
       this.chaseLookAt = this.clockS;
-      for (const p of g.police) if (!outOfChase(p)) g.stare(p, CHASE_SEEN_M, CHASE_STARE_S);
+      const { you } = g;
+      for (const p of g.police)
+        if (
+          !outOfChase(p) &&
+          Math.abs(p.v) >= CHASE_MOVING_MS &&
+          Math.hypot(p.x - you.x, p.z - you.z) <= CHASE_NEAR_YOU_M
+        )
+          g.stare(p, CHASE_SEEN_M, CHASE_STARE_S);
     }
     if (
       car &&

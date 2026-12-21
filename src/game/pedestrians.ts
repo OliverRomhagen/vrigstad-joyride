@@ -416,7 +416,7 @@ export class Crowd {
     let seen = false;
     for (const n of this.npcs)
       if (!n.down && n.mad <= 0 && Math.hypot(n.x - o.x, n.z - o.z) < r) {
-        n.gawk = s;
+        n.gawk = Math.max(n.gawk, s); // a shorter look doesn't cut a longer one short
         n.idle = Math.max(n.idle, s);
         seen = true;
       }
