@@ -47,6 +47,7 @@ function fleet(
   boundariesTouching = (_x: number, _z: number, _r: number) => 0,
   onTrack?: (x: number, z: number) => boolean,
   air: Pick<FleetDeps, 'groundAt' | 'canLaunch'> = {}, // airtime (#117): absent, cars never leave the ground
+  paceRnd?: () => number, // traffic drivers' own stream: absent, every driver keeps the limit
 ) {
   const data = makeWorld({ bounds: centred(SIZE_M), ...world });
   const roads = new RoadNetwork(data, { heightAt: () => 0 });
@@ -72,6 +73,7 @@ function fleet(
     water: new Water(data, roads),
     bounds: centred(SIZE_M),
     rnd,
+    paceRnd,
     pick: a => a[Math.floor(rnd() * a.length)],
     addCar: (type, x, z, h, mode, model, colour) => {
       log.models.push(model);
@@ -623,7 +625,14 @@ describe('brake lights (#304)', () => {
 
   it('show on a traffic car slowing for a parked one, and stay on while it waits', () => {
     const { cars } = fleet();
-    const c = Object.assign(car('volvo', 0, 500, 0, 'ai'), { ri: 0, a: 0, dir: 1, t: 400, first: true }) as TrafficCar;
+    const c = Object.assign(car('volvo', 0, 500, 0, 'ai'), {
+      ri: 0,
+      a: 0,
+      dir: 1,
+      t: 400,
+      first: true,
+      pace: 1,
+    }) as TrafficCar;
     cars.add(c);
     for (let t = 0; t < 3; t += DT) cars.updateTraffic(c, DT); // up to speed
     expect(c.brk).toBe(false);
@@ -640,7 +649,14 @@ describe('brake lights (#304)', () => {
 describe('traffic throttle (#1181)', () => {
   const trafficCar = () => {
     const { cars } = fleet();
-    const c = Object.assign(car('volvo', 0, 500, 0, 'ai'), { ri: 0, a: 0, dir: 1, t: 400, first: true }) as TrafficCar;
+    const c = Object.assign(car('volvo', 0, 500, 0, 'ai'), {
+      ri: 0,
+      a: 0,
+      dir: 1,
+      t: 400,
+      first: true,
+      pace: 1,
+    }) as TrafficCar;
     cars.add(c);
     return { cars, c };
   };
@@ -778,6 +794,7 @@ describe('traffic', () => {
       dir: 1,
       t: 400,
       first: true,
+      pace: 1,
     }) as TrafficCar;
     cars.add(c);
     cars.updateTraffic(c, DT); // the first frame puts it in its lane
@@ -787,6 +804,74 @@ describe('traffic', () => {
     for (let t = 0; t < 2; t += DT) cars.updateTraffic(c, DT);
     expect(c.ghost).toBeGreaterThan(0);
     expect(c.v).toBeGreaterThan(0);
+  });
+});
+
+describe('traffic pace', () => {
+  // a primary road along x = 0 with a vertex every 20 m, so many cars can spawn on it
+  const LONG_ROAD = {
+    c: RoadClass.PRIMARY,
+    n: 'Storgatan',
+    p: Array.from({ length: 91 }, (_, i) => [0, 900 - i * 20]).flat(),
+  };
+  const PRIMARY_LIMIT_MS = 13.9;
+  const spawned = (paceRnd?: () => number) => {
+    const f = fleet({ r: [LONG_ROAD] }, undefined, undefined, undefined, {}, paceRnd);
+    for (let i = 0; i < 30; i++) f.cars.spawnTraffic(null);
+    return { ...f, traffic: f.cars.cars as TrafficCar[] };
+  };
+  /** A volvo on LONG_ROAD heading north, `t` m from its south end, keeping `pace`. */
+  const onRoad = (t: number, pace: number) =>
+    Object.assign(car('volvo', 0, 900 - t, 0, CarMode.AI), { ri: 0, a: 0, dir: 1, t, first: true, pace }) as TrafficCar;
+
+  it('gives each driver a pace from 0.85 to 1.1 of the limit, the same for the same seed', () => {
+    const a = spawned(makeRnd(4117)).traffic.map(c => c.pace),
+      b = spawned(makeRnd(4117)).traffic.map(c => c.pace);
+    expect(a.length).toBeGreaterThan(20);
+    for (const p of a) {
+      expect(p).toBeGreaterThanOrEqual(0.85);
+      expect(p).toBeLessThan(1.1);
+    }
+    expect(new Set(a).size).toBe(a.length); // each driver their own
+    expect(b).toEqual(a);
+  });
+
+  it("rolls the pace on its own stream, so the game's rolls and the cars it spawns stay as they were", () => {
+    const without = spawned(),
+      with_ = spawned(makeRnd(4117));
+    expect(with_.rolls()).toBe(without.rolls());
+    expect(with_.traffic.map(c => [c.x, c.z, c.type])).toEqual(without.traffic.map(c => [c.x, c.z, c.type]));
+    for (const c of without.traffic) expect(c.pace).toBe(1);
+  });
+
+  it("drives at its pace's share of the limit", () => {
+    for (const pace of [0.9, 1.05]) {
+      const { cars } = fleet({ r: [LONG_ROAD] });
+      const c = onRoad(100, pace);
+      cars.add(c);
+      for (let t = 0; t < 8; t += DT) cars.updateTraffic(c, DT);
+      expect(c.v).toBeCloseTo(Math.min(PRIMARY_LIMIT_MS * pace, c.T.max), 5);
+    }
+  });
+
+  it('follows a slower car ahead at its speed, without stopping or driving through it', () => {
+    const { cars } = fleet({ r: [LONG_ROAD] });
+    const slow = onRoad(130, 0.85),
+      fast = onRoad(100, 1.1);
+    cars.add(slow);
+    cars.add(fast);
+    let minV = Infinity;
+    for (let t = 0; t < 30; t += DT) {
+      cars.updateTraffic(slow, DT);
+      cars.updateTraffic(fast, DT);
+      if (t > 3) minV = Math.min(minV, fast.v);
+    }
+    const gap = Math.hypot(slow.x - fast.x, slow.z - fast.z);
+    expect(gap).toBeGreaterThan(5); // behind it, not through it
+    expect(gap).toBeLessThan(11); // caught up, and keeping to it
+    expect(fast.v).toBeCloseTo(slow.v, 1);
+    expect(minV).toBeGreaterThan(5); // no stop-and-go behind it
+    expect(fast.ghost).toBe(0);
   });
 });
 
@@ -800,6 +885,7 @@ describe('traffic and you at its door (#1763)', () => {
       dir: 1,
       t: 400,
       first: true,
+      pace: 1,
     }) as TrafficCar;
     cars.add(c);
     cars.updateTraffic(c, 0); // the first frame puts it in its lane
