@@ -560,43 +560,28 @@ describe('the garage turning the car to the shelf', () => {
     expect(t.garage.turnGoal).toBeNull();
   });
 
-  it('turns to a part option’s own view when it can’t be seen from the shelf’s, and back for one that can', () => {
+  it('shows the headlights from the front and the tail lights from behind, each on its own shelf', () => {
     const t = onLift();
     t.skroten.open();
-    t.pick(PART_SLOTS.LAMPS, 'Mörka bakljus');
+    t.garage.setTab(GARAGE_TAB_IDS.BODY);
+    expect(t.garage.cats()).toEqual(expect.arrayContaining([PART_SLOTS.HEADLIGHTS, PART_SLOTS.TAIL_LIGHTS]));
+    t.garage.setShelf(PART_SLOTS.HEADLIGHTS);
+    expect(t.garage.turnGoal).toBeCloseTo(turnFor(SHOWROOM_VIEWS.FRONT));
+    t.garage.setShelf(PART_SLOTS.TAIL_LIGHTS);
     expect(t.garage.turnGoal).toBeCloseTo(turnFor(SHOWROOM_VIEWS.REAR));
     expect(t.garage.pitchGoal).toBe(SHOWROOM_VIEW_TABLE[SHOWROOM_VIEWS.REAR].pitch);
-    t.pick(PART_SLOTS.LAMPS, 'Gula strålkastare');
-    expect(t.garage.turnGoal).toBeCloseTo(turnFor(SHELF_VIEWS[PART_SLOTS.LAMPS]));
-    t.garage.spin(40);
-    t.garage.pick(0); // Original, on the open shelf: the same view as the yellow lamps: the drag stays where the player left it
-    expect(t.garage.turnGoal).toBeNull();
-    t.pick(PART_SLOTS.LAMPS, 'Mörka bakljus');
-    t.garage.glide(10);
-    t.garage.glide(10); // the second step finishes the turn
-    t.garage.pick(0); // taking the tails off again: the car stays facing them
-    expect(t.garage.turnGoal).toBeNull();
-    t.pick(PART_SLOTS.LAMPS, 'Mörka bakljus');
-    t.garage.undo(); // Ångra: back to the shelf's view of the car's own lamps
-    expect(t.garage.turnGoal).toBeCloseTo(turnFor(SHELF_VIEWS[PART_SLOTS.LAMPS]));
-    t.pick(PART_SLOTS.LAMPS, 'Mörka bakljus');
-    t.garage.setShelf(PART_SLOTS.TINT);
-    t.garage.setShelf(PART_SLOTS.LAMPS); // back on the shelf with the tails tried on: shown from behind
-    expect(t.garage.turnGoal).toBeCloseTo(turnFor(SHOWROOM_VIEWS.REAR));
   });
 
-  it('turns back to the headlights for yellow lamps after the stock lamps kept it facing the tails', () => {
-    const t = onLift();
+  it('fits yellow headlights and smoked tail lights in one visit, on one bill', () => {
+    const t = onLift({ kr: 1000 }),
+      kr = (slot: typeof PART_SLOTS.HEADLIGHTS | typeof PART_SLOTS.TAIL_LIGHTS) => shelfFor(slot)!.options[0].kr;
     t.skroten.open();
-    t.pick(PART_SLOTS.LAMPS, 'Mörka bakljus');
-    t.garage.glide(10);
-    t.garage.glide(10);
-    t.garage.pick(0); // Original: the car stays facing the tails
-    expect(t.garage.turnGoal).toBeNull();
-    const yellow = t.garage.choices().findIndex(c => c.name === 'Gula strålkastare');
-    expect(yellow).toBeGreaterThanOrEqual(0);
-    t.garage.pick(yellow); // on the open shelf, as a player picks
-    expect(t.garage.turnGoal).toBeCloseTo(turnFor(SHELF_VIEWS[PART_SLOTS.LAMPS]));
+    t.pick(PART_SLOTS.HEADLIGHTS, 'Gula strålkastare');
+    t.pick(PART_SLOTS.TAIL_LIGHTS, 'Mörka bakljus');
+    expect(t.car.parts).toEqual({ headlights: 'yellow', 'tail-lights': 'smoked' });
+    expect(t.garage.bill()).toEqual({ jobs: 2, kr: kr(PART_SLOTS.HEADLIGHTS) + kr(PART_SLOTS.TAIL_LIGHTS) });
+    expect(t.garage.pay()).toBe(true);
+    expect(t.car.parts).toEqual({ headlights: 'yellow', 'tail-lights': 'smoked' });
   });
 });
 

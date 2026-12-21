@@ -2,25 +2,32 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { HEAD } from '#game/render/car-glow';
 import type { PartTarget } from '#game/render/car-parts';
-import { headColourOf, LAMPS_DRAWER, tailShareOf } from '#game/render/car-parts/lamps';
+import { HEADLIGHTS_DRAWER, headColourOf, TAIL_LIGHTS_DRAWER, tailShareOf } from '#game/render/car-parts/lamps';
 import { TINT_DRAWER } from '#game/render/car-parts/tint';
 import { type Lamp, LampLook } from '#game/render/lamp-look';
 import { GLASS_PREFIX } from '#game/render/vehicle-registry';
 import { PART_SLOTS } from '#game/sim/car-part-types';
-import { LAMP_OPTIONS } from '#game/sim/parts/lamps';
+import { HEADLIGHT_OPTIONS, TAIL_LIGHT_OPTIONS } from '#game/sim/parts/lamps';
 import { TINT_OPTIONS } from '#game/sim/parts/tint';
 
 describe('lamp colours (#460)', () => {
+  const both = {
+    [PART_SLOTS.HEADLIGHTS]: HEADLIGHT_OPTIONS.YELLOW,
+    [PART_SLOTS.TAIL_LIGHTS]: TAIL_LIGHT_OPTIONS.SMOKED,
+  };
+
   it('gives yellow heads their own colour and leaves the stock one otherwise', () => {
     expect(headColourOf({}, HEAD)).toBe(HEAD);
-    expect(headColourOf({ [PART_SLOTS.LAMPS]: LAMP_OPTIONS.SMOKED }, HEAD)).toBe(HEAD);
-    expect(headColourOf({ [PART_SLOTS.LAMPS]: LAMP_OPTIONS.YELLOW }, HEAD)).not.toBe(HEAD);
+    expect(headColourOf({ [PART_SLOTS.TAIL_LIGHTS]: TAIL_LIGHT_OPTIONS.SMOKED }, HEAD)).toBe(HEAD);
+    expect(headColourOf({ [PART_SLOTS.HEADLIGHTS]: HEADLIGHT_OPTIONS.YELLOW }, HEAD)).not.toBe(HEAD);
+    expect(headColourOf(both, HEAD)).not.toBe(HEAD);
   });
 
   it('gives smoked tails 70 % of the light, and everything else all of it', () => {
     expect(tailShareOf({})).toBe(1);
-    expect(tailShareOf({ [PART_SLOTS.LAMPS]: LAMP_OPTIONS.YELLOW })).toBe(1);
-    expect(tailShareOf({ [PART_SLOTS.LAMPS]: LAMP_OPTIONS.SMOKED })).toBe(0.7);
+    expect(tailShareOf({ [PART_SLOTS.HEADLIGHTS]: HEADLIGHT_OPTIONS.YELLOW })).toBe(1);
+    expect(tailShareOf({ [PART_SLOTS.TAIL_LIGHTS]: TAIL_LIGHT_OPTIONS.SMOKED })).toBe(0.7);
+    expect(tailShareOf(both)).toBe(0.7);
   });
 });
 
@@ -47,22 +54,26 @@ const targetOf = (lamps: Lamp[], root = new THREE.Group()): PartTarget => ({
   },
 });
 
-describe('lamps drawer', () => {
-  it('restyles only its lamp group, and puts the stock materials back', () => {
+describe('lamp drawers', () => {
+  it('restyle only their own end, so a car can wear yellow heads and smoked tails at once, and put the stock materials back', () => {
     const head = lampOf('head'),
       rear = lampOf('rear'),
       stock = { off: head.off, lit: head.lit, rearOff: rear.off, rearLit: rear.lit },
       target = targetOf([head, rear]);
-    LAMPS_DRAWER.apply(target, LAMP_OPTIONS.YELLOW);
+    HEADLIGHTS_DRAWER.apply(target, HEADLIGHT_OPTIONS.YELLOW);
+    TAIL_LIGHTS_DRAWER.apply(target, null); // every drawer runs on every fit: the tails' own leaves the heads alone
     expect(head.off).not.toBe(stock.off);
     expect(head.lit).not.toBe(stock.lit);
     expect([rear.off, rear.lit]).toEqual([stock.rearOff, stock.rearLit]);
     expect(head.look).toBe(LampLook.OFF);
     expect(head.mesh.material).toBe(head.off);
-    LAMPS_DRAWER.apply(target, LAMP_OPTIONS.SMOKED);
+    const yellow = head.off;
+    TAIL_LIGHTS_DRAWER.apply(target, TAIL_LIGHT_OPTIONS.SMOKED);
     expect(rear.off).not.toBe(stock.rearOff);
-    expect([head.off, head.lit]).toEqual([stock.off, stock.lit]);
-    LAMPS_DRAWER.apply(target, null);
+    expect(rear.mesh.material).toBe(rear.off);
+    expect(head.off).toBe(yellow);
+    HEADLIGHTS_DRAWER.apply(target, null);
+    TAIL_LIGHTS_DRAWER.apply(target, null);
     expect([head.off, head.lit, rear.off, rear.lit]).toEqual([stock.off, stock.lit, stock.rearOff, stock.rearLit]);
     expect(rear.mesh.material).toBe(stock.rearOff);
   });

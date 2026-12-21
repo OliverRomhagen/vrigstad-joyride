@@ -7,7 +7,8 @@ import type { CarType } from './vehicle-spec';
 export const PART_SLOTS = {
   RIMS: 'rims',
   TINT: 'tint',
-  LAMPS: 'lamps',
+  HEADLIGHTS: 'headlights',
+  TAIL_LIGHTS: 'tail-lights',
   TURBO: 'turbo',
   GEARBOX: 'gearbox',
   BRAKES: 'brakes',
@@ -52,7 +53,6 @@ export interface PartOption {
   raggar: 0 | 1 | 2 | 3; // style points for the Raggarpoäng (#464)
   effects?: Partial<Record<PartEffect, number>>;
   done?: string; // what he says after fitting it, when it differs from the shelf's
-  view?: ShowroomView; // what the garage turns the car to while it is tried on, when the shelf's view can't show it
 }
 
 /** A shelf of options for one slot. */
@@ -60,7 +60,7 @@ export interface PartShelf {
   slot: PartSlot;
   label: string; // the shelf's name in the garage
   tab: PartTab;
-  view: ShowroomView; // what the garage turns the car to while the shelf is open (#1786), unless the option tried on has its own
+  view: ShowroomView; // what the garage turns the car to while the shelf is open (#1786)
   pelle: string; // what he says over the shelf
   stock: { name: string; help: string };
   options: readonly PartOption[];

@@ -11,7 +11,7 @@ import { BIKE_PLASTICS } from './parts/bike-plastics';
 import { BIKE_RIMS } from './parts/bike-rims';
 import { BRAKES } from './parts/brakes';
 import { GEARBOX } from './parts/gearbox';
-import { LAMPS } from './parts/lamps';
+import { HEADLIGHTS, TAIL_LIGHTS } from './parts/lamps';
 import { NEON } from './parts/neon';
 import { RIMS } from './parts/rims';
 import { SUSPENSION } from './parts/suspension';
@@ -24,7 +24,8 @@ import type { CarType } from './vehicle-spec';
 export const PART_SHELVES: readonly PartShelf[] = [
   RIMS,
   TINT,
-  LAMPS,
+  HEADLIGHTS,
+  TAIL_LIGHTS,
   TURBO,
   GEARBOX,
   BRAKES,

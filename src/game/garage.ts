@@ -146,8 +146,6 @@ export class Garage {
   cat: GarageShelf = GARAGE_SHELVES.FIX;
   /** Where the turntable is turning to (rad, as `turn`), or null when it isn't: a drag cancels it. */
   turnGoal: number | null = null;
-  /** The view the turntable was last sent to: a drag leaves it, a pick compares with it. */
-  private shown: ShowroomView | null = null;
   /** The camera pitch the open shelf's view wants (rad), or null after a drag took the camera. */
   pitchGoal: number | null = null;
   version = 0; // goes up whenever what the HUD draws changes
@@ -213,22 +211,9 @@ export class Garage {
     } else this.turn = wrap(this.turn + left * (1 - Math.exp(-dt * TURN_EASE_PER_S)));
   }
 
-  // the open shelf's view, or the view of the part option tried on there when it has its own
-  private view(): ShowroomView {
-    const cat = this.cat,
-      id = isPartSlot(cat) ? this.want.parts[cat] : undefined;
-    return (id ? shelfFor(cat)?.options.find(o => o.id === id)?.view : undefined) ?? SHELF_VIEWS[cat];
-  }
-
-  // the open shelf is a part's, and the stock part is picked on it
-  private wearsStock(): boolean {
-    return isPartSlot(this.cat) && this.want.parts[this.cat] === undefined;
-  }
-
   // sets the goals for the open shelf's view; `now` puts the turntable there without the glide
   private showShelf(now = false) {
-    const view = this.view();
-    this.shown = view;
+    const view = SHELF_VIEWS[this.cat];
     this.turnGoal = turnFor(view);
     this.pitchGoal = SHOWROOM_VIEW_TABLE[view].pitch;
     if (now) {
@@ -339,10 +324,6 @@ export class Garage {
     const s = this.shelf()[i];
     if (!s || s.choice.locked) return;
     s.set();
-    // a part option that can't be seen from where the car was last turned turns it to its own; the stock part keeps the car where
-    // it is, so taking a part off shows the end it comes off. Against the view it was turned to, not the one before the pick: after
-    // the stock part has kept it facing the tails, a headlight option still turns it round
-    if (!this.wearsStock() && this.view() !== this.shown) this.showShelf();
     this.tryOn(this.want.paint, this.want.decal, this.want.parts);
     this.said = null;
     this.version++;
@@ -352,9 +333,7 @@ export class Garage {
   undo() {
     if (!this.c || !this.offer) return;
     this.tryOn(this.own.color, this.own.decal, this.own.parts); // load reads the car's own look off the car
-    const view = this.view();
     this.load(this.offer);
-    if (this.view() !== view) this.showShelf(); // back to the view of what the car wears
     this.said = null;
     this.version++;
   }
@@ -404,9 +383,7 @@ export class Garage {
     const offer = this.g.skroten.liftOffer(c);
     if (typeof offer === 'string') this.close();
     else {
-      const view = this.view();
       this.load(offer);
-      if (this.view() !== view) this.showShelf(); // a job he couldn't do puts its old part back
       this.said = done > 1 ? MANY_DONE : null;
       this.version++;
     }
