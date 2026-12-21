@@ -160,7 +160,6 @@ import { Garage } from './garage';
 import { GarageHud } from './garage-hud';
 import { BuilderTab, LookBuilder } from './look-builder';
 import { LookBuilderHud } from './look-builder-hud';
-import { registerPlayAs } from './play-as';
 import { CHARACTER_PARAM, parsePlayable, Playable, PLAYABLES } from './sim/playable';
 import { AppearanceStore } from './appearance-store';
 import { RecordsStore } from './records-store';
@@ -1087,13 +1086,13 @@ new Macros(() => localStorage).registerCommands(commands);
 // ---------- character builder (#18): `look` opens it, you stand still and the camera comes round to your front (src/game/look-builder.ts, look-builder-hud.ts, render/look-body.ts) ----------
 const appearance = new AppearanceStore(() => localStorage);   // a getter: reading localStorage throws where site data is blocked
 const records = new RecordsStore(() => localStorage);   // the best scores and times (#1747), the same way
-const lookBuilder = new LookBuilder({ look: appearance.load(), save: look => appearance.save(look), playing: character });   // with ?lab=characters, a Characters tab first (#1872)
+const lookBuilder = new LookBuilder({ look: appearance.load(), save: look => appearance.save(look), playingAs: character });   // with ?lab=characters, a Characters tab first (#1872)
 const lookHud = new LookBuilderHud({ root: $('look'), body: document.body, builder: lookBuilder, panels, commands, dress: look => { if (!connyBody && !lillebrorBody && !kaparen) { dressPerson(player.mesh, look); wornItems?.place(); } },   // Conny's and lillebror's colours are their own (#1533, #1540), and Kaparen's body has no box person's parts to repaint (#1484)
   playAs: who => { const o = commands.execute(`play-as ${who}`, 'panel'); if (!o.ok || !o.reloads) toast(o.text, 2); },   // the console's play-as, as the Lab tab runs lab on: its refusals and hooks apply
   refusal: () => (game.inCar ? 'Get out of the car first.' : places.inside ? 'Go outside first.' : null),   // playing Kaparen, Conny or lillebror, Your look keeps the look for when you play yourself
   turnCamera: () => { view.camYaw = wrap(player.h + Math.PI); } });   // walking forward faces you the camera's way, so half a turn faces it
 // play-as <character>, with ?lab=characters: loads the page again as them, where you stand, as lab on does
-if (character) registerPlayAs(commands, { playing: character, reloadAs: who => { location.search = withParam(withParam(location.search, CHARACTER_PARAM, who), 'at', atParam(spotNow())); } });
+if (character) import('./play-as').then(m => m.registerPlayAs(commands, { playingAs: character, reloadAs: who => { location.search = withParam(withParam(location.search, CHARACTER_PARAM, who), 'at', atParam(spotNow())); } })).catch(err => console.warn('Lab: characters failed', err));
 // T: a tuned EPA-traktor's switch under the wheel (src/game/sim/upgrades.ts)
 function flipLimiterSwitch() { const said = flipLimiter(game.inCar ? game.pcar : null); if (said) toast(said, 2.5); }
 input.addControl({ codes: ['KeyT'], press: flipLimiterSwitch }).hold($('p-limiter'));   // a control: no flip with a menu or the console open

@@ -14,7 +14,7 @@ export const LOOK_PARTS: readonly AppearancePart[] = Object.values(AppearancePar
 export interface LookBuilderDeps {
   look: Appearance; // the look saved last time
   save(look: Appearance): void; // after every change, so closing the tab keeps it
-  playing?: Playable | null; // who this page load plays as, with ?lab=characters; without it, null, and no Characters tab
+  playingAs?: Playable | null; // who this page load plays as, with ?lab=characters; without it, null, and no Characters tab
 }
 
 /** Opens and closes the builder, and changes one part of the look at a time. */
@@ -28,7 +28,7 @@ export class LookBuilder {
   readonly tabs: readonly BuilderTab[];
   tab: BuilderTab;
   /** who this page load plays as, or null without ?lab=characters */
-  readonly playing: Playable | null;
+  readonly playingAs: Playable | null;
   /** the character the Characters tab shows, to play as: who you play as until you pick another */
   chosen: Playable;
   private readonly g: LookBuilderDeps;
@@ -36,9 +36,9 @@ export class LookBuilder {
   constructor(g: LookBuilderDeps) {
     this.g = g;
     this.look = g.look;
-    this.playing = g.playing ?? null;
-    this.chosen = this.playing ?? Playable.YOU;
-    this.tabs = this.playing ? [BuilderTab.CHARACTERS, BuilderTab.LOOK] : [BuilderTab.LOOK];
+    this.playingAs = g.playingAs ?? null;
+    this.chosen = this.playingAs ?? Playable.YOU;
+    this.tabs = this.playingAs ? [BuilderTab.CHARACTERS, BuilderTab.LOOK] : [BuilderTab.LOOK];
     this.tab = this.tabs[0];
   }
 
@@ -55,7 +55,7 @@ export class LookBuilder {
 
   /** Shows a character in the Characters tab; nothing without it. Playing them is the page's: it loads again. */
   choose(who: Playable) {
-    if (!this.playing || who === this.chosen) return;
+    if (!this.playingAs || who === this.chosen) return;
     this.chosen = who;
     this.version++;
   }

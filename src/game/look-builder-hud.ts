@@ -103,6 +103,12 @@ export class LookBuilderHud {
     this.g.turnCamera();
     this.sync();
     // the screen takes the focus, on the row that is lit, so the keyboard and a screen reader start inside it
+    this.focusLitRow();
+  }
+
+  /** Focuses the row the tab lights: the character shown on Characters, the part being changed on Your look. */
+  private focusLitRow() {
+    const { builder } = this.g;
     this.focus(
       builder.tab === BuilderTab.CHARACTERS ? `${ACTS.CHOOSE}:${builder.chosen}` : `${ACTS.PART}:${builder.part}`,
     );
@@ -127,13 +133,20 @@ export class LookBuilderHud {
     if (!builder.isOpen) return false;
     const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code),
       up = e.code === 'ArrowUp',
+      enter = e.code === 'Enter' || e.code === 'NumpadEnter',
       characters = builder.tab === BuilderTab.CHARACTERS;
+    let switched = false;
     if (e.code === 'Escape' || e.code === 'KeyE') {
       if (!e.repeat) this.close();
     } else if (e.code === TAB_KEY.CODE && builder.tabs.length > 1) {
-      if (!e.repeat) builder.nextTab();
+      if (!e.repeat) {
+        builder.nextTab();
+        switched = true;
+      }
+    } else if (characters && enter && e.repeat) {
+      // a held Enter: the first press moved the focus to Play, and its repeats mustn't press it and reload the page
     } else if (characters && (up || e.code === 'ArrowDown')) builder.stepChosen(up ? -1 : 1);
-    else if (characters && (e.code === 'Enter' || e.code === 'NumpadEnter') && !this.onButton()) {
+    else if (characters && enter && !this.onButton()) {
       // to the Play button, with the line on what playing costs: a second Enter plays, so one key never ends the run
       this.sync();
       this.focus(ACTS.PLAY);
@@ -148,8 +161,10 @@ export class LookBuilderHud {
     e.preventDefault();
     const onRow = this.focusedAct()?.startsWith(`${ACTS.CHOOSE}:`);
     this.sync();
+    // the other tab's rows replace the ones you were on: start on its lit row, as opening does, so the focus stays inside
+    if (switched) this.focusLitRow();
     // the focus follows the lit character, so Enter on it plays whom the screen shows, not the row you started on
-    if (onRow && characters) this.focus(`${ACTS.CHOOSE}:${builder.chosen}`);
+    else if (onRow && characters) this.focus(`${ACTS.CHOOSE}:${builder.chosen}`);
     return true;
   };
 
@@ -171,6 +186,8 @@ export class LookBuilderHud {
     else if (act === ACTS.PLAY) return this.play();
     else if (act === ACTS.CLOSE) return this.close();
     this.sync();
+    // Safari and Firefox don't focus a clicked button: a row the new tab lacks drops the focus out of the dialog
+    if (act === ACTS.TAB && !this.focusedAct()) this.focus(`${ACTS.TAB}:${arg}`);
   };
 
   /**
@@ -189,7 +206,7 @@ export class LookBuilderHud {
   /** Plays the character the Characters tab shows, unless you already do. */
   private play() {
     const { builder } = this.g;
-    if (builder.playing && builder.chosen !== builder.playing) this.g.playAs(builder.chosen);
+    if (builder.playingAs && builder.chosen !== builder.playingAs) this.g.playAs(builder.chosen);
   }
 
   /** Dresses you in a look that changed, and draws the screen again when anything did. */
@@ -257,7 +274,7 @@ ${characters ? this.charactersView() : this.lookView()}
       )
       .join('');
     // playing someone else, the look waits for you: their bodies keep their own colours
-    const other = builder.playing && builder.playing !== Playable.YOU ? PLAYABLES[builder.playing].name : null;
+    const other = builder.playingAs && builder.playingAs !== Playable.YOU ? PLAYABLES[builder.playingAs].name : null;
     const note = other
       ? `<p class="g-note">You play as ${other} now. This is the look you have when you play as You.</p>`
       : '';
@@ -276,10 +293,10 @@ ${characters ? this.charactersView() : this.lookView()}
     const { builder } = this.g;
     const rows = PLAYABLE_ORDER.map(
       (p, i) =>
-        `<button type="button" class="g-row" data-act="${ACTS.CHOOSE}:${p}" aria-pressed="${p === builder.chosen}"><kbd>${i + 1}</kbd><span class="g-name">${PLAYABLES[p].name}</span><span class="g-sub">${p === builder.playing ? 'Playing' : ''}</span></button>`,
+        `<button type="button" class="g-row" data-act="${ACTS.CHOOSE}:${p}" aria-pressed="${p === builder.chosen}"><kbd>${i + 1}</kbd><span class="g-name">${PLAYABLES[p].name}</span><span class="g-sub">${p === builder.playingAs ? 'Playing' : ''}</span></button>`,
     ).join('');
     const { name, about } = PLAYABLES[builder.chosen],
-      playing = builder.chosen === builder.playing;
+      playing = builder.chosen === builder.playingAs;
     // one button either way, aria-disabled rather than disabled, so the focus stays on it as the arrows step past you
     const play = `<button type="button" class="g-pay" data-act="${ACTS.PLAY}" aria-describedby="look-reload" aria-disabled="${playing}">${playing ? 'Playing' : 'Play'} as ${name}</button>`;
     return `

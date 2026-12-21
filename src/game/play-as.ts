@@ -7,7 +7,7 @@ import { PLAYABLE_ORDER, PLAYABLES, type Playable } from './sim/playable';
 
 export interface PlayAsDeps {
   /** who this page load plays as */
-  playing: Playable;
+  playingAs: Playable;
   /** loads the page again as them, where you stand */
   reloadAs(who: Playable): void;
 }
@@ -25,7 +25,7 @@ export function registerPlayAs(commands: Pick<Commands, 'register'>, deps: PlayA
       args: [choice('character', PLAYABLE_ORDER)],
       run: ({ character }) => {
         const { name } = PLAYABLES[character];
-        if (character === deps.playing) return `You already play as ${name}.`;
+        if (character === deps.playingAs) return `You already play as ${name}.`;
         deps.reloadAs(character);
         return reloading(`Playing as ${name}. Loading the page again…`);
       },

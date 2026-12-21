@@ -60,7 +60,7 @@ describe('LookBuilder', () => {
   it('has only the look without a character to play, and no character to choose', () => {
     const { b } = builder();
     expect(b.tabs).toEqual([BuilderTab.LOOK]);
-    expect(b.playing).toBeNull();
+    expect(b.playingAs).toBeNull();
     b.setTab(BuilderTab.CHARACTERS);
     b.nextTab();
     expect(b.tab).toBe(BuilderTab.LOOK);
@@ -69,7 +69,7 @@ describe('LookBuilder', () => {
   });
 
   it('opens on the characters, showing whom you play, and steps through them round the list', () => {
-    const b = new LookBuilder({ look: DEFAULT_APPEARANCE, save: () => {}, playing: Playable.KAPAREN });
+    const b = new LookBuilder({ look: DEFAULT_APPEARANCE, save: () => {}, playingAs: Playable.KAPAREN });
     expect(b.tabs).toEqual([BuilderTab.CHARACTERS, BuilderTab.LOOK]);
     expect(b.tab).toBe(BuilderTab.CHARACTERS);
     expect(b.chosen).toBe(Playable.KAPAREN);

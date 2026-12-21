@@ -675,7 +675,24 @@ test.describe('game (index.html)', () => {
     await expect.poll(async () => (await state(page)).character).toBe('you');
     await page.getByRole('button', { name: 'Change character' }).click();
     await expect(page.getByRole('tab', { name: 'Characters' })).toHaveAttribute('aria-selected', 'true');
-    await page.locator('#look').getByRole('button', { name: /Conny/ }).click();
+    const focusedAct = () => page.evaluate(() => document.activeElement?.getAttribute('data-act'));
+    // Q swaps the rows under the focus: it lands on the new tab's lit row, not outside the dialog
+    await page.keyboard.press('KeyQ');
+    await expect.poll(focusedAct).toMatch(/^part:/);
+    await page.keyboard.press('KeyQ');
+    await expect.poll(focusedAct).toBe('choose:you');
+    // a held Enter goes to Play once; its repeats don't press it and load the page again
+    await page.keyboard.press('ArrowDown');
+    await page.evaluate(() => {
+      window.__sameLoad = true; // gone if the page loads again
+    });
+    await page.keyboard.down('Enter');
+    await page.keyboard.down('Enter'); // a second down while held is a repeat
+    await page.keyboard.up('Enter');
+    await expect.poll(focusedAct).toBe('play');
+    await frames(page, 3);
+    expect(await page.evaluate(() => window.__sameLoad)).toBe(true);
+    await page.locator('#look [data-act="choose:conny"]').click();
     await page.getByRole('button', { name: 'Play as Conny' }).click();
     // every other parameter stays, and ?at= starts you where you stood
     await page.waitForURL(url => url.searchParams.get('character') === 'conny');

@@ -3,11 +3,11 @@ import { Commands } from '#game/commands';
 import { registerPlayAs } from '#game/play-as';
 import { Playable } from '#game/sim/playable';
 
-/** The console over a page that plays `playing`; `reloads` holds whom it was loaded again as. */
-function console_(playing: Playable) {
+/** The console over a page that plays `playingAs`; `reloads` holds whom it was loaded again as. */
+function console_(playingAs: Playable) {
   const reloads: Playable[] = [];
   const c = new Commands();
-  registerPlayAs(c, { playing, reloadAs: who => reloads.push(who) });
+  registerPlayAs(c, { playingAs, reloadAs: who => reloads.push(who) });
   return { c, reloads };
 }
 
