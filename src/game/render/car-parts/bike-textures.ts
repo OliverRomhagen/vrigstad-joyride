@@ -7,7 +7,7 @@ const PATTERN_W = 256,
   PLATE_PX = 128;
 const FLAME_RED = '#c4261b',
   FLAME_YELLOW = '#f6c21c';
-const CAMO_TONES = ['#4b5a2f', '#2c3320', '#8a8460'];
+const CAMO_TONES = ['#4b5a2f', '#2c3320']; // blobs over the plastics' own colour, which is the camo's third tone
 const CAMO_BLOBS = 46;
 
 /** The patterns a graphics kit draws. */
@@ -68,8 +68,6 @@ export function patternTexture(pattern: BikePattern, ground: string) {
       }
     } else {
       // camo: blobs from a fixed little generator, so every load draws the same
-      g.fillStyle = CAMO_TONES[2]!;
-      g.fillRect(0, 0, PATTERN_W, PATTERN_H);
       let seed = 7;
       const next = () => {
         seed = (seed * 16807) % 2147483647;

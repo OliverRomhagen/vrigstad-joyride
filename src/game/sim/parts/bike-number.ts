@@ -1,7 +1,7 @@
 // The crosser's start number (#1784), on its front and side number plates. A shelf has fixed options, so a few numbers are offered.
 // Typing your own is a follow-up.
-import { PART_SLOTS, PART_TABS, type PartShelf } from '../car-part-types';
-import { SHOWROOM_VIEWS } from '../showroom-views';
+import { PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
+import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 
 /** The numbers on offer: an option's id is `nr-` and the number. */
 const BIKE_NUMBERS = [7, 13, 22, 69, 99] as const;

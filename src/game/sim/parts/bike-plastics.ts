@@ -1,8 +1,8 @@
 // The crosser's plastics (#1784): the fenders, shrouds, side panels and number plates in classic motocross colours, no brand names.
 // Only the crosser (the Husqvarna's model has them as separate parts: render/car-parts/bike-look.ts). The white-and-blue option
 // colours the panels blue too, as a two-tone bike; the others paint the shrouds and keep their panels dark.
-import { PART_SLOTS, PART_TABS, type PartShelf } from '../car-part-types';
-import { SHOWROOM_VIEWS } from '../showroom-views';
+import { PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
+import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 
 export const BIKE_PLASTICS: PartShelf = {
   slot: PART_SLOTS.BIKE_PLASTICS,

@@ -1,7 +1,7 @@
 // The crosser's rims (#1784): its wheel has a rim mesh of its own, apart from the tyre, so the finish only colours the rim.
 // Not the cars' `rims` shelf: that one is for the models with `trim_rim_*` meshes.
-import { PART_SLOTS, PART_TABS, type PartShelf } from '../car-part-types';
-import { SHOWROOM_VIEWS } from '../showroom-views';
+import { PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
+import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 
 export const BIKE_RIMS: PartShelf = {
   slot: PART_SLOTS.BIKE_RIMS,

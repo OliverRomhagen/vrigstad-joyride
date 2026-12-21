@@ -1,6 +1,6 @@
 // The crosser's graphics kit (#1784): a pattern over its shrouds and fenders, in the colour the plastics have.
-import { PART_SLOTS, PART_TABS, type PartShelf } from '../car-part-types';
-import { SHOWROOM_VIEWS } from '../showroom-views';
+import { PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
+import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 
 export const BIKE_GRAPHICS: PartShelf = {
   slot: PART_SLOTS.BIKE_GRAPHICS,
