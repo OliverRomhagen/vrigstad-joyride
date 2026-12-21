@@ -143,8 +143,7 @@ import LabPanel from './ui/LabPanel.svelte';
 import TunePanel from './ui/TunePanel.svelte';
 import AboutPanel from './ui/AboutPanel.svelte';
 import PlayPanel from './ui/PlayPanel.svelte';
-import InvitePanel from './ui/InvitePanel.svelte';
-import { Friends } from './net/friends.svelte';
+import type { Friends } from './net/friends.svelte';
 import { Connector, JOIN_NOTICE_ID, joinLine, NetParam } from './net/connector-names';
 import { relayNotice } from './net/relay-transport';
 import { PlayCounts } from './menu-tabs.svelte';
@@ -1108,16 +1107,16 @@ input.addControl({ codes: [WHO_KEY.CODE], press: () => { if (prompt.who) showWho
 // ---------- multiplayer prototype: ?lab=multiplayer shows the players of this browser's other tabs; with &net=webrtc, a friend's on another computer (src/game/net/start.ts, the design in #1457) ----------
 let net: { update(): void; readonly peers: number; readonly onFoot: number; isVillageCar(c: Car): boolean } | null = null;
 let friends: Friends | null = null;   // what the menu's Friends tab shows of the room
-if (lab.on('multiplayer')) { const room = friends = new Friends();
-  // the tab is added at once, not once the code below has loaded: ?menu=friends and a replayed Start tap can open it first
-  pause.addTab({ id: MenuTab.FRIENDS, title: 'Friends', icon: Users, mount: el => { mount(InvitePanel, { target: el, props: { friends: room } }); } });
+if (lab.on('multiplayer')) { const made = import('./net/friends.svelte').then(m => (friends = new m.Friends()));
+  // the tab is added at once, not once the code below has loaded: ?menu=friends and a replayed Start tap can open it first; its panel fills in as it loads
+  pause.addTab({ id: MenuTab.FRIENDS, title: 'Friends', icon: Users, mount: el => { Promise.all([made, import('./ui/InvitePanel.svelte')]).then(([room, m]) => { mount(m.default, { target: el, props: { friends: room } }); }).catch(err => console.warn('Lab: multiplayer tab failed', err)); } });
   const seeded = cars.filter(c => c.mode === CarMode.PARKED), seededAt = seeded.map(c => ({ x: c.x, z: c.z, h: c.h, dmg: c.dmg }));   // now, before anyone takes or pushes one: the import below comes back later
-  import('./net/start').then(m => m.startMultiplayer({ friends: room, game, player, inside: () => !!places.inside, cars, seeded, seededAt, replacementOf: c => replacedBy.get(c) ?? null, canSell: (x, z) => !!places.skrotenAt(x, z),   // the place only: each player's clock is their own until the room shares one (#1307), so the hours are the seller's to check
+  Promise.all([made, import('./net/start')]).then(([room, m]) => m.startMultiplayer({ friends: room, game, player, inside: () => !!places.inside, cars, seeded, seededAt, replacementOf: c => replacedBy.get(c) ?? null, canSell: (x, z) => !!places.skrotenAt(x, z),   // the place only: each player's clock is their own until the room shares one (#1307), so the hours are the seller's to check
     remotes: { scene, groundAt, makePerson: () => personParts('#58c4dd', '#3a3f45') },
     modelOf: c => vehicleVisuals.definition(meshed(c))?.id ?? null, knownPaint: (type, color) => type + color in geoCache,
     replaces: c => fleet.replaces(c), addCar: (look, x, z, h, replaceable) => { const model = vehicleDefinition(look.model)?.id; return fleet.add(carMeshes.attach(newCar(look.type, x, z, h, CarMode.IDLE, specFor(look.type, vehicleDefinition(model ?? null)), look.color, model ?? null), model), { replaceWhenGone: replaceable }); },   // only what stands in for a replaceable car is replaced when sold or pruned: one made for another player's id would grow the village, one from Skroten's lot add a car it never had
     setReplaceable: (c, replaceable) => fleet.replaceWhenGone(c, replaceable), removeCar: c => { colony.hopOffCar(meshed(c)); removeCar(c); }, rebuilt: (old, made) => { if (game.lastCar === old) game.lastCar = made; }, placeCar: c => placeCar(meshed(c)), getOut: () => { if (!commands.execute('exit', 'input').ok) actions.getOut(); }, toast, isFriendsTabOpen: () => pause.tab === MenuTab.FRIENDS }))   // the exit command, so its hooks run; when it refuses (too fast, a menu open, as the pause menu is whenever the tab is hidden) out all the same: someone else has the car now
-    .then(started => { net = started; }).catch(err => { room.stop(); console.warn('Lab: multiplayer failed', err); }); }
+    .then(started => { net = started; }).catch(err => { friends?.stop(); console.warn('Lab: multiplayer failed', err); }); }
 
 // ?lab=rapier-drive drives the player's car with Rapier's vehicle (src/game/rapier-drive.ts) once Rapier has loaded from
 // vendor/rapier.mjs, as the shared world's does; until then, and for traffic and police always, the car runs on drive() as before

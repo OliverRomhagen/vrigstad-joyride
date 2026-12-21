@@ -41,6 +41,11 @@ $effect.pre(() => {
   });
 });
 
+// Whether the player's last press was a key, not a pointer or a tap. Safari, on a Mac and on iOS, focuses no button a
+// click or a tap presses, so the focus sits on the page itself; moving it after a tap would raise a phone's keyboard
+// over the menu at the paste box, and with a friend's step change nobody pressed anything. Only a keyboard needs it
+let keyboardLast = false;
+
 // A step of the code swap replaces the buttons of the one before ("Invite a friend", "Start over"), so the focus on the
 // one pressed would fall to the page, and a keyboard's next Tab would start at the top of the menu: it moves to the new
 // step's first control instead. Checked before the update, while the focus is still where it was; a pressed button
@@ -49,8 +54,10 @@ $effect.pre(() => {
   if (!swap) return;
   void [swap.idle, swap.sending, swap.pasting];
   untrack(() => {
+    if (!keyboardLast) return;
     const at = document.activeElement,
-      wasHere = inviting?.contains(at) || (at === document.body && inviting?.checkVisibility());
+      shown = (inviting?.getClientRects().length ?? 0) > 0, // not hidden behind another tab
+      wasHere = inviting?.contains(at) || (at === document.body && shown);
     if (!wasHere) return;
     tick().then(() => {
       if (friends.phase === NetPhase.STOPPED) return; // the effect above has put it on the Room heading
@@ -69,6 +76,8 @@ function copyLink() {
   link?.copy();
 }
 </script>
+
+<svelte:window onkeydown={() => (keyboardLast = true)} onpointerdown={() => (keyboardLast = false)} />
 
 <section aria-labelledby="friends-room">
   <h3 id="friends-room" tabindex="-1" bind:this={roomHeading}>Room</h3>
