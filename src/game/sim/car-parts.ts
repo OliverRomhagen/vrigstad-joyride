@@ -4,8 +4,7 @@
 // A new part is one file in sim/parts/ (its shelf: the options, their prices and what he says), one line in PART_SHELVES below and its
 // slot in PART_SLOTS, plus one drawer in render/car-parts/ (PART_DRAWERS is a Record over the slots, so the typecheck asks for it).
 // The garage, the lift's jobs and the test hook read the catalogue and need no change.
-import type { CarParts, PartEffect, PartOption, PartSets, PartShelf, PartSlot } from './car-part-types';
-import type { CarParts, PartEffect, PartOption, PartShelf, PartSlot } from './car-part-types';
+import type { CarParts, CarParts, PartEffect, PartEffect, PartOption, PartOption, PartSets, PartShelf, PartShelf, PartSlot, PartSlot } from './car-part-types';
 import { BIKE_GRAPHICS } from './parts/bike-graphics';
 import { BIKE_NUMBER } from './parts/bike-number';
 import { BIKE_PLASTICS } from './parts/bike-plastics';
