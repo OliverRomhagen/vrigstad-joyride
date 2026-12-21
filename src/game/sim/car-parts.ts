@@ -13,6 +13,7 @@ import { BRAKES } from './parts/brakes';
 import { GEARBOX } from './parts/gearbox';
 import { NEON } from './parts/neon';
 import { RIMS } from './parts/rims';
+import { SUSPENSION } from './parts/suspension';
 import { TURBO } from './parts/turbo';
 import { TYRES } from './parts/tyres';
 import type { CarType } from './vehicle-spec';
@@ -24,6 +25,7 @@ export const PART_SHELVES: readonly PartShelf[] = [
   GEARBOX,
   BRAKES,
   TYRES,
+  SUSPENSION,
   NEON,
   BIKE_PLASTICS,
   BIKE_GRAPHICS,

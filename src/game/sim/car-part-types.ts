@@ -10,6 +10,7 @@ export const PART_SLOTS = {
   GEARBOX: 'gearbox',
   BRAKES: 'brakes',
   TYRES: 'tyres',
+  SUSPENSION: 'suspension',
   NEON: 'neon',
   BIKE_PLASTICS: 'plastics',
   BIKE_GRAPHICS: 'graphics',
