@@ -59,8 +59,8 @@ const GREETING_SEED = 4721; // her own stream: which line she picks doesn't shif
 /** The visits she remembers this session, and the line she greets each with. */
 export class KioskVisits {
   private visits = 0;
-  private nightSince = false; // her night side has come round since your last counted visit
-  private left = true; // you've been away from her hatch since the last counted visit: only then is it a new one
+  private hadNightSinceVisit = false; // her night side has come round since your last counted visit
+  private hasLeftHatch = true; // you've been away from her hatch since the last counted visit: only then is it a new one
   private today: number | null = null; // the calendar day the game's clock is on, when it keeps real dates
   private lastDay: number | null = null; // and the one your last counted visit was on
   private regulars = 0; // regular visits so far, so every other one gets the plain greeting
@@ -77,8 +77,8 @@ export class KioskVisits {
    * new date at the next visit: a tab hidden overnight runs no steps.
    */
   see(side: KioskSide, near: boolean, day: number | null) {
-    if (side === KioskSide.NIGHT && this.visits > 0) this.nightSince = true;
-    if (!near) this.left = true;
+    if (side === KioskSide.NIGHT && this.visits > 0) this.hadNightSinceVisit = true;
+    if (!near) this.hasLeftHatch = true;
     this.today = day;
   }
 
@@ -87,12 +87,12 @@ export class KioskVisits {
    * reopening her menu, or the plate coming back after a purchase, without having left her hatch.
    */
   visit(wanted: boolean): KioskVisit | null {
-    if (!this.left) return null;
-    this.left = false;
+    if (!this.hasLeftHatch) return null;
+    this.hasLeftHatch = false;
     this.visits++;
     const newDay = this.today !== null && this.lastDay !== null && this.today !== this.lastDay;
-    const afterNight = this.nightSince || newDay;
-    this.nightSince = false; // a night is greeted once
+    const afterNight = this.hadNightSinceVisit || newDay;
+    this.hadNightSinceVisit = false; // a night is greeted once
     this.lastDay = this.today;
     if (wanted) return KioskVisit.AFTER_TROUBLE;
     if (afterNight) return KioskVisit.AFTER_NIGHT;
