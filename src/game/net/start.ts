@@ -51,6 +51,27 @@ function noticeBeforeStart(g: MultiplayerDeps): BeforeJoin {
     });
 }
 
+/**
+ * Says why the player gets no room. Before Start, as a broken link fails before the notice is shown, the line above
+ * Start, which says Start joins the room, would stay and a toast would be gone before they looked: the line says it
+ * instead, and the toast follows once they have pressed Start.
+ */
+function sayNoRoom(g: MultiplayerDeps, why: string) {
+  const shown = document.getElementById(JOIN_NOTICE_ID);
+  if (g.game.started || !shown) {
+    shown?.remove();
+    g.toast(why, 6);
+    return;
+  }
+  shown.textContent = why;
+  const wait = setInterval(() => {
+    if (!g.game.started) return;
+    clearInterval(wait);
+    shown.remove();
+    g.toast(why, 6);
+  }, START_POLL_MS);
+}
+
 /** What multiplayer reads from the game, and the few things it does to it. */
 export interface MultiplayerDeps {
   stage: HTMLElement;
@@ -108,7 +129,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
       noticeBeforeStart(g),
     ).catch((err: unknown) => {
       // the player asked for a room and gets none: say so, rather than leave them alone in the village
-      g.toast(err instanceof Error ? err.message : String(err), 6);
+      sayNoRoom(g, err instanceof Error ? err.message : String(err));
       throw err;
     }),
     driven = () => (g.game.inCar ? g.game.pcar : null);
