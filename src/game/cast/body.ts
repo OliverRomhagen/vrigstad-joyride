@@ -22,6 +22,10 @@ export interface CastBody {
   hipY: number;
   legX: number;
   leg: BoxPart[];
+  /** Boxes on one leg only, measured as `leg`'s, such as a patch on a knee: the +x leg is the person's left, as they
+   * face +z. */
+  leftLeg?: BoxPart[];
+  rightLeg?: BoxPart[];
   body: BoxPart[];
 }
 
@@ -119,7 +123,14 @@ const soleStripes = (legs: BoxPart[], colour: string | undefined): BoxPart[] =>
 
 /** Both legs of a body, each at its side of the hip: its boxes in the body's own space. */
 const legsOf = (b: CastBody): BoxPart[] =>
-  [-b.legX, b.legX].flatMap(x => b.leg.map((p): BoxPart => [p[0], p[1], p[2], p[3] + x, p[4] + b.hipY, p[5], p[6]]));
+  (
+    [
+      [-b.legX, b.rightLeg],
+      [b.legX, b.leftLeg],
+    ] as const
+  ).flatMap(([x, own = []]) =>
+    [...b.leg, ...own].map((p): BoxPart => [p[0], p[1], p[2], p[3] + x, p[4] + b.hipY, p[5], p[6]]),
+  );
 
 // ---------- faces ----------
 // One kit for every head, sized from its box, so a new body gets a face with nothing placed by hand: two eyes, two
