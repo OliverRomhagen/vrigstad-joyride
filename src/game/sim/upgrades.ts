@@ -1,6 +1,8 @@
 // Plåt-Pelle's upgrades on the workshop's lift (#76): what each one does to a car, as plain data and pure rules (no three.js, no DOM).
 // A car carries the ones it has in `mods`; drive() and crashCars read them through these helpers. Skroten sells them; a respray only
 // changes the car's `color`, so it isn't one of these.
+import { type CarParts, PART_EFFECTS } from './car-part-types';
+import { effectOf } from './car-parts';
 import { VEHICLE_SPECS } from './vehicle-spec';
 
 /** The upgrades a car has. Each is bought once, for that car only. */
@@ -28,6 +30,7 @@ export const UPGRADES = {
 type Driven = {
   type: string;
   mods: CarMods;
+  parts?: CarParts; // Plåt-Pelle's parts (sim/car-parts.ts): an option can scale the numbers below
   limiterOff: boolean;
   T: { max: number; acc: number; handling: { steerResponseS: number } };
 };
@@ -38,12 +41,12 @@ export const hasLimiterSwitch = (c: Pick<Driven, 'type' | 'mods'>) => c.type ===
 /** The car's top speed on a road (m/s), with its engine; a tuned EPA with its limiter off keeps up with a Volvo. */
 export function topSpeedOf(c: Driven) {
   if (hasLimiterSwitch(c)) return c.limiterOff ? VEHICLE_SPECS.volvo.max : Math.max(c.T.max, UPGRADES.EPA_TOP_MS);
-  return c.T.max * (c.mods.engine ? UPGRADES.ENGINE_TOP : 1);
+  return c.T.max * (c.mods.engine ? UPGRADES.ENGINE_TOP : 1) * effectOf(c.parts, PART_EFFECTS.TOP_SPEED);
 }
 /** The car's acceleration from standstill (m/s²), with its engine. */
 export function accelOf(c: Driven) {
   if (hasLimiterSwitch(c) && c.limiterOff) return VEHICLE_SPECS.volvo.acc;
-  return c.T.acc * (c.mods.engine ? UPGRADES.ENGINE_ACC : 1);
+  return c.T.acc * (c.mods.engine ? UPGRADES.ENGINE_ACC : 1) * effectOf(c.parts, PART_EFFECTS.ACCEL);
 }
 
 /** T, or the touch Limiter button: flips a tuned EPA's limiter switch. What you say when it clicks; null for any other car. */
@@ -55,7 +58,9 @@ export function flipLimiter(c: (Pick<Driven, 'type' | 'mods'> & { limiterOff: bo
 /** How long the car's steering takes to follow the stick (s), with its springs. */
 export const steerResponseOf = (c: Driven) =>
   c.T.handling.steerResponseS * (c.mods.springs ? UPGRADES.SPRINGS_STEER : 1);
-/** The share of the grip the car has, with its springs. */
-export const gripShare = (mods: CarMods) => (mods.springs ? UPGRADES.SPRINGS_GRIP : 1);
-/** The share of a crash's damage the car takes, with its body. */
-export const damageShare = (mods: CarMods) => (mods.body ? UPGRADES.BODY_DAMAGE : 1);
+/** The share of the grip the car has, with its springs and parts. */
+export const gripShare = (mods: CarMods, parts?: CarParts) =>
+  (mods.springs ? UPGRADES.SPRINGS_GRIP : 1) * effectOf(parts, PART_EFFECTS.GRIP);
+/** The share of a crash's damage the car takes, with its body and parts. */
+export const damageShare = (mods: CarMods, parts?: CarParts) =>
+  (mods.body ? UPGRADES.BODY_DAMAGE : 1) * effectOf(parts, PART_EFFECTS.DAMAGE);

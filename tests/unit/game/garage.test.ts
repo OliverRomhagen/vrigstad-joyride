@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { type Car, NO_FLAT } from '#game/cars';
-import { DECAL_KR, RESPRAY_KR, SPECIAL_PAINT_KR, UPGRADE_KR } from '#game/economy';
+import { DECAL_KR, fmtKr, RESPRAY_KR, SPECIAL_PAINT_KR, UPGRADE_KR } from '#game/economy';
 import { GARAGE_SHELVES, GARAGE_TAB_IDS, GARAGE_TABS, Garage, SHELF_VIEWS } from '#game/garage';
+import { PART_SLOTS } from '#game/sim/car-part-types';
+import { shelfFor } from '#game/sim/car-parts';
 import { WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
+import { RIM_FINISHES } from '#game/sim/parts/rims';
 import { SHOWROOM_VIEW_TABLE, turnFor } from '#game/sim/showroom-views';
 import { noMods } from '#game/sim/upgrades';
 import { type CarType, specFor } from '#game/sim/vehicle-spec';
@@ -22,6 +25,7 @@ function onLift(o: { type?: CarType; car?: Partial<Car>; kr?: number; calm?: boo
     color: specFor(type).cols[0]!,
     mods: noMods(),
     decal: null,
+    parts: {},
     limiterOff: false,
     dmg: 0,
     flat: NO_FLAT,
@@ -377,5 +381,88 @@ describe('the garage turning the car to the shelf', () => {
     t.garage.glide(1 / 60);
     expect(t.garage.turn).toBeCloseTo(turnFor(SHELF_VIEWS.springs));
     expect(t.garage.turnGoal).toBeNull();
+  });
+});
+
+describe('parts in the garage', () => {
+  const rimKr = (id: string) => shelfFor(PART_SLOTS.RIMS)!.options.find(o => o.id === id)!.kr;
+  const openRims = (t: ReturnType<typeof onLift>) => {
+    t.skroten.open();
+    t.garage.setTab(GARAGE_TAB_IDS.PAINT);
+    t.garage.setShelf(PART_SLOTS.RIMS);
+  };
+
+  it('lists the rims after the decals, stock first, with prices', () => {
+    const t = onLift();
+    openRims(t);
+    expect(t.garage.cats()).toEqual(['paint', 'special', 'decal', 'rims']);
+    expect(t.garage.choices().map(c => [c.name, c.price, c.picked])).toEqual([
+      ['Original', 'Fitted', true],
+      ['Krom', fmtKr(rimKr(RIM_FINISHES.CHROME)), false],
+      ['Guld', fmtKr(rimKr(RIM_FINISHES.GOLD)), false],
+      ['Svart', fmtKr(rimKr(RIM_FINISHES.BLACK)), false],
+    ]);
+    expect(t.garage.line()).toBe(shelfFor(PART_SLOTS.RIMS)!.pelle);
+  });
+
+  it('tries rims on as a new object, bills them, and puts the car’s own back on leaving', () => {
+    const t = onLift({ kr: 1000 }),
+      own = t.car.parts;
+    openRims(t);
+    t.pick(PART_SLOTS.RIMS, 'Guld');
+    expect(t.car.parts).toEqual({ rims: 'gold' });
+    expect(t.car.parts).not.toBe(own);
+    expect(own).toEqual({}); // the car's own object is never edited
+    expect(t.garage.changed(PART_SLOTS.RIMS)).toBe(true);
+    expect(t.garage.bill()).toEqual({ jobs: 1, kr: rimKr(RIM_FINISHES.GOLD) });
+    t.garage.close();
+    expect(t.car.parts).toBe(own);
+    expect(t.wallet.kr).toBe(1000);
+  });
+
+  it('takes the pick back with Ångra', () => {
+    const t = onLift({ kr: 1000 });
+    openRims(t);
+    t.pick(PART_SLOTS.RIMS, 'Krom');
+    t.garage.undo();
+    expect(t.car.parts).toEqual({});
+    expect(t.garage.bill().jobs).toBe(0);
+  });
+
+  it('pays for rims, keeps them after paying and closing, and bills stock free', () => {
+    const t = onLift({ kr: 1000 });
+    openRims(t);
+    t.pick(PART_SLOTS.RIMS, 'Svart');
+    expect(t.garage.pay()).toBe(true);
+    expect(t.car.parts).toEqual({ rims: 'black' });
+    expect(t.wallet.kr).toBe(1000 - rimKr(RIM_FINISHES.BLACK));
+    expect(t.garage.choices()[3]!.price).toBe('Fitted');
+    expect(t.garage.choices()[0]!.price).toBe('Free');
+    t.pick(PART_SLOTS.RIMS, 'Original');
+    expect(t.garage.bill()).toEqual({ jobs: 1, kr: 0 });
+    t.garage.pay();
+    expect(t.car.parts).toEqual({});
+    expect(t.wallet.kr).toBe(1000 - rimKr(RIM_FINISHES.BLACK));
+    t.garage.close();
+    expect(t.car.parts).toEqual({});
+  });
+
+  it('bills the rims with the paint on one bill', () => {
+    const t = onLift({ kr: 1000 });
+    openRims(t);
+    t.pick(PART_SLOTS.RIMS, 'Krom');
+    t.garage.setShelf(GARAGE_SHELVES.PAINT);
+    t.garage.pick(t.garage.choices().findIndex(c => !c.picked));
+    expect(t.garage.bill()).toEqual({ jobs: 2, kr: rimKr(RIM_FINISHES.CHROME) + RESPRAY_KR });
+  });
+
+  it('shows only the tabs that have a shelf for the car, and no rims on a car they do not fit', () => {
+    const volvo = onLift();
+    volvo.skroten.open();
+    expect(volvo.garage.tabs().map(t => t.id)).toEqual(['work', 'paint']); // the Kaross and Specialare tabs have no shelf yet
+    const tractor = onLift({ type: 'traktor' });
+    tractor.skroten.open();
+    expect(tractor.garage.tabs().find(t => t.id === 'paint')!.cats).not.toContain(PART_SLOTS.RIMS);
+    expect(tractor.garage.bill().jobs).toBe(0);
   });
 });

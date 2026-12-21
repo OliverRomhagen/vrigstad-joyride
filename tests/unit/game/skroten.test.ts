@@ -3,7 +3,10 @@ import { type Car, NO_FLAT, WHEEL } from '#game/cars';
 import { DECAL_KR, fmtKr, RESPRAY_KR, SPECIAL_PAINT_KR, TYRE_KR, UPGRADE_KR } from '#game/economy';
 import type { MenuItem } from '#game/pets';
 import { CIVILIAN_CAR_TYPES } from '#game/render/vehicle-registry';
+import { PART_SLOTS } from '#game/sim/car-part-types';
+import { shelfFor } from '#game/sim/car-parts';
 import { WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
+import { RIM_FINISHES } from '#game/sim/parts/rims';
 import { noMods } from '#game/sim/upgrades';
 import { specFor, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import {
@@ -37,6 +40,7 @@ function skroten(o: { car?: Partial<Car>; model?: string; stars?: number; kr?: n
     color: specFor('volvo').cols[0]!,
     mods: noMods(),
     decal: null,
+    parts: {},
     dmg: 0,
     flat: NO_FLAT,
     x: 0,
@@ -616,5 +620,72 @@ describe('closed', () => {
     const chased = skroten({ isOpen: false, stars: 1 });
     chased.s.open();
     expect(chased.calls[0]).toContain('Inte mä snuten i hälarna!');
+  });
+});
+
+describe('Skroten fits parts on the lift', () => {
+  const rims = (id: string) => shelfFor(PART_SLOTS.RIMS)!.options.find(o => o.id === id)!;
+  const onLift = (o: Parameters<typeof skroten>[0]) => {
+    const t = skroten(o);
+    t.driveOntoLift();
+    return { ...t, car: t.g.game.pcar! };
+  };
+
+  it('offers the shelves that fit the car, with their prices and what it wears', () => {
+    const t = onLift({ kr: 1000, car: { parts: { rims: RIM_FINISHES.GOLD } } }),
+      o = t.s.liftOffer(t.car);
+    if (typeof o === 'string') throw new Error(o);
+    expect(o.parts).toEqual([
+      {
+        slot: 'rims',
+        fitted: 'gold',
+        options: [
+          { id: 'chrome', kr: 350 },
+          { id: 'gold', kr: 500 },
+          { id: 'black', kr: 250 },
+        ],
+      },
+    ]);
+  });
+
+  it('fits an option once you pay, giving the car a new parts object', () => {
+    const t = onLift({ kr: 1000 }),
+      before = t.car.parts;
+    expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.PART, slot: PART_SLOTS.RIMS, id: RIM_FINISHES.CHROME })).toBe(true);
+    expect(t.car.parts).toEqual({ rims: 'chrome' });
+    expect(t.car.parts).not.toBe(before);
+    expect(t.wallet.kr).toBe(1000 - rims(RIM_FINISHES.CHROME).kr);
+    expect(t.calls.at(-1)).toContain('Nya skor');
+    expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.PART, slot: PART_SLOTS.RIMS, id: RIM_FINISHES.CHROME })).toBe(false); // it has them
+    expect(t.wallet.kr).toBe(1000 - rims(RIM_FINISHES.CHROME).kr);
+  });
+
+  it('puts the stock part back for free', () => {
+    const t = onLift({ kr: 10, car: { parts: { rims: RIM_FINISHES.GOLD } } });
+    expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.PART, slot: PART_SLOTS.RIMS, id: null })).toBe(true);
+    expect(t.car.parts).toEqual({});
+    expect(t.wallet.kr).toBe(10);
+    expect(t.calls.at(-1)).not.toContain('riksdaler');
+  });
+
+  it('fits nothing you cannot pay for, nor an unknown option', () => {
+    const t = onLift({ kr: 100 });
+    expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.PART, slot: PART_SLOTS.RIMS, id: RIM_FINISHES.GOLD })).toBe(false);
+    expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.PART, slot: PART_SLOTS.RIMS, id: 'nope' })).toBe(false);
+    expect(t.car.parts).toEqual({});
+    expect(t.wallet.kr).toBe(100);
+  });
+
+  it('turns a police car away, and fits nothing a type has no use for', () => {
+    const polis = onLift({ kr: 1000, car: { type: 'polis' } });
+    expect(typeof polis.s.liftOffer(polis.car)).toBe('string');
+    expect(polis.s.liftJob(polis.car, { kind: LIFT_JOBS.PART, slot: PART_SLOTS.RIMS, id: RIM_FINISHES.GOLD })).toBe(
+      false,
+    );
+    const tractor = onLift({ kr: 1000, car: { type: 'traktor', T: specFor('traktor') } });
+    expect(tractor.s.liftJob(tractor.car, { kind: LIFT_JOBS.PART, slot: PART_SLOTS.RIMS, id: RIM_FINISHES.GOLD })).toBe(
+      false,
+    );
+    expect(tractor.wallet.kr).toBe(1000);
   });
 });
