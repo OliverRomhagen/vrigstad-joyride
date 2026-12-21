@@ -114,7 +114,7 @@ const TURBO: PartShelf = {
   slot: PART_SLOTS.RIMS,
   label: 'Test',
   tab: PART_TABS.WORK,
-  view: SHOWROOM_VIEWS.SIDE,
+  view: SHOWROOM_VIEWS.THREE_QUARTER,
   pelle: '',
   stock: { name: 'Stock', help: '' },
   options: [

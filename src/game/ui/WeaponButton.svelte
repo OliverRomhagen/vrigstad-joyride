@@ -40,16 +40,18 @@ function stepWeapon(e: MouseEvent) {
 }
 </script>
 
-<HudPlate
-  key={deps.keys.weapon}
-  class="lab-weapon"
-  aria-label="Weapon: {hud.weapon}"
-  onpointerdown={holdWheel}
-  onpointermove={pointWheel}
-  onpointerup={letGoWheel}
-  onpointercancel={letGoWheel}
-  onlostpointercapture={letGoWheel}
-  onclick={stepWeapon}
->
-  {hud.weapon}
-</HudPlate>
+{#if hud.isShown}
+  <HudPlate
+    key={deps.keys.weapon}
+    class="lab-weapon"
+    aria-label="Weapon: {hud.weapon}"
+    onpointerdown={holdWheel}
+    onpointermove={pointWheel}
+    onpointerup={letGoWheel}
+    onpointercancel={letGoWheel}
+    onlostpointercapture={letGoWheel}
+    onclick={stepWeapon}
+  >
+    {hud.weapon}
+  </HudPlate>
+{/if}

@@ -5,7 +5,7 @@
 export const SHOWROOM_VIEWS = {
   FRONT: 'front',
   FRONT_HIGH: 'front-high',
-  SIDE: 'side',
+  THREE_QUARTER: 'three-quarter', // the right front corner, where the garage opens; WHEEL is the true side view
   WHEEL: 'wheel',
   REAR: 'rear',
   REAR_LOW: 'rear-low',
@@ -26,7 +26,7 @@ export const SHOWROOM_PITCH_DEFAULT_RAD = 0.26;
 export const SHOWROOM_VIEW_TABLE: Readonly<Record<ShowroomView, { from: number; pitch: number }>> = {
   [SHOWROOM_VIEWS.FRONT]: { from: 0.35, pitch: SHOWROOM_PITCH_DEFAULT_RAD },
   [SHOWROOM_VIEWS.FRONT_HIGH]: { from: 0.35, pitch: 0.5 },
-  [SHOWROOM_VIEWS.SIDE]: { from: SHOWROOM_CAMERA_FROM_NOSE_RAD, pitch: SHOWROOM_PITCH_DEFAULT_RAD },
+  [SHOWROOM_VIEWS.THREE_QUARTER]: { from: SHOWROOM_CAMERA_FROM_NOSE_RAD, pitch: SHOWROOM_PITCH_DEFAULT_RAD },
   [SHOWROOM_VIEWS.WHEEL]: { from: Math.PI / 2, pitch: 0.14 },
   [SHOWROOM_VIEWS.REAR]: { from: Math.PI - 0.35, pitch: SHOWROOM_PITCH_DEFAULT_RAD },
   [SHOWROOM_VIEWS.REAR_LOW]: { from: Math.PI - 0.35, pitch: 0.12 },

@@ -1,7 +1,8 @@
 // Lab flags: which opt-in experiments are switched on (#227).
-// Gameplay asks a LabFlags, never the URL or storage, so the menu (#78) can set the same flags later.
+// Gameplay asks a LabFlags, never the URL or storage.
 // The game reads them once, at page load, so until experiments can start and stop while it runs, a change takes a reload:
-// the console's `lab on <id>` (lab-commands.ts, #501) writes the URL with withLabFlag and reloads.
+// the console's `lab on <id>` (lab-commands.ts, #501) and the menu's Lab tab (LabPanel.svelte, #1678) write the URL with
+// withLabFlag and reload.
 
 /** One experiment: its id in `?lab=`, an English name, and one line on what it costs. */
 export interface LabExperiment {
@@ -22,11 +23,6 @@ export const LAB_EXPERIMENTS = [
     cost: 'No download (every player loads the physics engine already); a second physics world of the terrain and the houses, built once at the start and stepped while you drive',
   },
   {
-    id: 'pickadoll',
-    name: 'Pickadoll: weapons and what a hit does',
-    cost: 'No download; about 0.1 ms a frame for the line of sight, 0.3 ms more for a held minigun, and a few hundred more quads once you have painted a street',
-  },
-  {
     id: 'multiplayer',
     name: 'Multiplayer',
     cost: 'Nothing to download: shows the players of other tabs of this browser (?room= names the room), or with &net=webrtc a friend you swap invite codes with',
@@ -40,11 +36,6 @@ export const LAB_EXPERIMENTS = [
     id: 'textures',
     name: 'Generated normal maps: relief on the ground',
     cost: 'No download; a texture made at start, about 1.3 MB of GPU memory with its mipmaps (a quarter of that on a touch screen), and one more texture read on every pixel of the ground. The ground gets a toon ramp of its own, smooth rather than banded, so the relief shows at any hour',
-  },
-  {
-    id: 'tree-trunks',
-    name: 'Tree trunks you hit, and thin ones you snap',
-    cost: 'No download; a grid of every tree trunk, built at start (a few thousand circles), and one more check each time a car, a person or a cat is pushed out of the walls',
   },
   {
     id: 'heist',
