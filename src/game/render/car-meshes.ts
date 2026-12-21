@@ -10,7 +10,7 @@ import type { CarType } from '#game/sim/vehicle-spec';
 import { makeRnd } from '#world/random';
 import { col } from '#world/three-legacy';
 import type { BodyMotion } from './body-motion';
-import { INK_FLAG } from './ink-flag';
+import { INK_FLAG, INK_SHARE_KEY } from './ink-flag';
 import { carShellGeo } from './models';
 import { decalMeshes, disposeDecal, stripeColour } from './paint-decals';
 import type { Pose } from './smoothing';
@@ -211,6 +211,8 @@ export class CarMeshes {
       fallback = new THREE.Mesh(carGeo(type, color), carMat(color)),
       mesh = new THREE.Group();
     fallback.castShadow = true;
+    // every body of a type has one shape, whatever its paint: its lines outlive a mixed colour's body, disposed on a respray
+    fallback.userData[INK_SHARE_KEY] = 'car:' + type;
     mesh.add(fallback);
     // the fallback sits apart from the blob, so it can roll on its springs
     const shadow = T.twoWheel ? blob(mesh, BIKE_BLOB_W_M, BIKE_BLOB_L_M) : blob(mesh, 2.8, 5.8);
