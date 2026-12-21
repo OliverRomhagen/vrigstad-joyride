@@ -417,6 +417,14 @@ describe('Skroten.liftJob', () => {
       expect(t.garage.bill()).toEqual({ jobs: 1, kr: RESPRAY_KR });
     });
 
+    it('redraws when a mixed colour gives way to a stock paint, as the bill changes', () => {
+      const t = openPicker({ kr: 1000 });
+      t.garage.setCustomColour(MINE);
+      const before = t.garage.version;
+      t.garage.setCustomColour(specFor('volvo').cols[1]!);
+      expect(t.garage.version).toBeGreaterThan(before);
+    });
+
     it('leaves a picked stock paint to its own choice, and the picker shut', () => {
       const t = openPicker({ kr: 1000 }),
         other = specFor('volvo').cols[1]!;

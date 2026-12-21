@@ -279,14 +279,14 @@ export class Garage {
 
   /**
    * The colour picker moved: tries the colour on the car at once. The screen is drawn again only when the bill or the dots
-   * change (the colour goes back to the car's own, or leaves it), so a drag isn't cut by a redraw.
+   * change (the kind of paint job changes: the car's own colour, a listed paint, or a mixed one), so a drag isn't cut by a redraw.
    */
   setCustomColour(hex: string) {
     if (!this.customOpen || !isHexColour(hex)) return;
-    const was = this.want.paint;
+    const was = this.paintJobKey(this.want.paint);
     this.want.paint = hex;
     this.tryOn(hex, this.want.decal, this.want.parts);
-    if ((hex === this.own.color) !== (was === this.own.color)) {
+    if (this.paintJobKey(hex) !== was) {
       this.said = null;
       this.version++;
     }
@@ -486,6 +486,13 @@ export class Garage {
     this.c.color = color;
     this.c.decal = decal;
     this.c.parts = parts;
+  }
+
+  /** What a paint costs and which shelf it is on, as one number: −2 for the car's own colour, −1 for a mixed one, else the listed paint's price, doubled, plus 1 for a special. */
+  private paintJobKey(paint: string) {
+    if (paint === this.own.color) return -2;
+    const listed = this.offer?.paints.find(p => p.paint === paint);
+    return listed ? listed.kr * 2 + (listed.special ? 1 : 0) : -1;
   }
 
   private isSpecial(paint: string) {
