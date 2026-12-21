@@ -2,7 +2,7 @@
 // from the game's clock and says where they are, for the meshes, the console's `go knallen` and the test hook. Plain
 // data, no three.js or DOM: render/knallen-meshes.ts draws them.
 import { LandUse, type WorldData } from '#world/data';
-import type { NearestRoad, RoadLine } from '#world/roads';
+import type { RoadLine } from '#world/roads';
 import { DAWN_H, type DayClock, DUSK_H, hourOf, sunHoursOf } from './day-cycle';
 import {
   CAMP,
@@ -26,7 +26,6 @@ const MEET_DAY_M = 4, // `go knallen` puts you this far south and east of him by
 export interface KnallenLabDeps {
   data: Pick<WorldData, 'l'>;
   lines: readonly RoadLine[];
-  nearestRoad(x: number, z: number, out?: NearestRoad): NearestRoad;
   collide(o: Spot, r: number): boolean;
   clock: Readonly<DayClock>;
   /** where the player is, or their car; null when nobody is out to be seen (in a safehouse) */
@@ -53,8 +52,8 @@ export class KnallenLab {
 
   constructor(g: KnallenLabDeps) {
     this.g = g;
-    this.round = new KnallenRound({ lines: g.lines, nearestRoad: g.nearestRoad });
     const forests = g.data.l.filter(w => w.k === LandUse.FOREST).map(w => w.p);
+    this.round = new KnallenRound({ lines: g.lines, woods: forests });
     this.stalker = new DraugrStalker({ woods: woodsAt(forests, CAMP) ?? [], collide: g.collide });
   }
 

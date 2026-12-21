@@ -10,33 +10,36 @@ import { ROAD_WIDTH_M, RoadClass } from '#world/data';
 import { wrap } from '#world/math';
 import { pointInPolygon } from '#world/polygon';
 import { makeRnd, type Rnd } from '#world/random';
-import { type NearestRoad, nodeKey, type Point, type RoadLine } from '#world/roads';
+import { nodeKey, type Point, type RoadLine } from '#world/roads';
 import { buildRoadGraph, planRoute, type RoadGraph, RouteMode } from '#world/route';
 
 /** A spot on the ground (m). */
 export type Spot = { x: number; z: number };
 
-/** Where Knallen can stop for the day, by the drafts' list: a spot a few metres off a street, clear of the houses. */
+/** Where Knallen can stop for the day: where the houses meet the woods, a few metres off a street, clear of the houses.
+ * A luffare keeps to the edge of the village, not its square. */
 const RoundStop = {
-  TORGET: 'torget',
-  HEMKOP: 'hemkop',
+  GRANBACKEN: 'granbacken',
+  SLATTSJOVAGEN: 'slattsjovagen',
+  SLATTSJON: 'slattsjon',
   MARKNADSPLATSEN: 'marknadsplatsen',
   TALLASEN: 'tallasen',
+  EVA_NYDAHLS_VAG: 'eva-nydahls-vag',
+  INDUSTRIGATAN: 'industrigatan',
   SKROTEN: 'skroten',
-  KYRKAN: 'kyrkan',
-  SLATTSJON: 'slattsjon',
 } as const;
 export type RoundStop = (typeof RoundStop)[keyof typeof RoundStop];
 
 /** Each stop's spot and its name, as a player would say it. Found on the real map beside a street (tests/unit). */
 export const ROUND_STOPS: Readonly<Record<RoundStop, Spot & { name: string }>> = {
-  [RoundStop.TORGET]: { x: -4, z: 35, name: 'Torget' },
-  [RoundStop.HEMKOP]: { x: 60, z: 70, name: 'Hemköp' },
+  [RoundStop.GRANBACKEN]: { x: -230, z: -375, name: 'the top of Granbacksvägen' }, // the first houses past the camp
+  [RoundStop.SLATTSJOVAGEN]: { x: -395, z: -231, name: 'Slättsjövägen, by the west woods' },
+  [RoundStop.SLATTSJON]: { x: -463.2, z: -612, name: 'the camping at Slättsjön' },
   [RoundStop.MARKNADSPLATSEN]: { x: 58.3, z: -397.3, name: 'Marknadsplatsen' },
   [RoundStop.TALLASEN]: { x: 432.7, z: 278.9, name: 'Tallåsen' },
+  [RoundStop.EVA_NYDAHLS_VAG]: { x: 284, z: 434, name: 'Eva Nydahls väg' }, // the houses below Tallåsen's woods
+  [RoundStop.INDUSTRIGATAN]: { x: 541, z: 150, name: 'the end of Industrigatan' },
   [RoundStop.SKROTEN]: { x: -438.3, z: 1033.7, name: "Skroten's gate" }, // outside, where he trades with Plåt-Pelle
-  [RoundStop.KYRKAN]: { x: -400, z: 13, name: 'Kyrkogatan' },
-  [RoundStop.SLATTSJON]: { x: -463.2, z: -612, name: 'the camping at Slättsjön' },
 };
 const STOP_IDS = Object.values(RoundStop);
 
@@ -120,8 +123,25 @@ export const makeRoundPose = (): RoundPose => ({
 /** What the round reads from the world. */
 export interface RoundDeps {
   lines: readonly RoadLine[];
-  nearestRoad(x: number, z: number, out?: NearestRoad): NearestRoad;
+  /** the mapped woods' outlines (flat [x, z, …]), whose paths they keep to */
+  woods: readonly number[][];
 }
+
+// What a metre of each way costs them as they choose it, so they keep to the woods and the edges of the village: a path
+// in the woods is a fifth of a metre, a street one and a half, the main roads three, and anything in the middle of the
+// village four times more. Their pace on it is the same: only the choice changes.
+const IN_WOODS_COST = 0.2;
+const ROAD_COST: Readonly<Record<RoadClass, number>> = {
+  [RoadClass.PRIMARY]: 3,
+  [RoadClass.SECONDARY]: 3,
+  [RoadClass.STREET]: 1.5,
+  [RoadClass.SERVICE]: 1.2,
+  [RoadClass.TRACK]: 1,
+  [RoadClass.PATH]: 1,
+};
+const CENTRE: Readonly<Spot> = { x: -4, z: 35 }, // Torget,
+  CENTRE_R_M = 300, // and the village round it that they keep out of (m)
+  CENTRE_COST = 4;
 
 const MITRE_MIN_COS = 0.5; // a corner's offset grows by 1 / cos(half its turn), up to twice the verge at a hairpin
 
@@ -285,8 +305,8 @@ export class KnallenRound {
     const k = `${a.x},${a.z}>${b.x},${b.z}`,
       known = this.walks.get(k);
     if (known) return known;
-    this.graph ??= buildRoadGraph(this.g.lines, RouteMode.WALK);
     this.classes ??= roadClassesOf(this.g.lines);
+    this.graph ??= pedlarsGraph(buildRoadGraph(this.g.lines, RouteMode.WALK), this.classes, this.g.woods);
     const route = planRoute(this.graph, [a.x, a.z], [b.x, b.z]) ?? [],
       pts: Point[] = [[a.x, a.z], ...toVerge(route, this.classes), [b.x, b.z]],
       cum = [0];
@@ -296,6 +316,46 @@ export class KnallenRound {
     this.walks.set(k, walk);
     return walk;
   }
+}
+
+/** `graph` with each way weighed by what it costs a pedlar (ROAD_COST and the rest): through the woods, round the
+ * village. `classes` is roadClassesOf's. */
+function pedlarsGraph(
+  graph: RoadGraph,
+  classes: ReadonlyMap<string, RoadClass>,
+  woods: readonly number[][],
+): RoadGraph {
+  const boxes = woods.map(boxOf),
+    inWoods = (x: number, z: number) =>
+      woods.some((w, i) => {
+        const [x0, z0, x1, z1] = boxes[i];
+        return x >= x0 && x <= x1 && z >= z0 && z <= z1 && pointInPolygon(w, x, z);
+      }),
+    { pos } = graph,
+    adj = graph.adj.map((ways, a) =>
+      ways.map(({ to, w }) => {
+        const mx = (pos[a][0] + pos[to][0]) / 2,
+          mz = (pos[a][1] + pos[to][1]) / 2,
+          road = classes.get(`${nodeKey(pos[a])}|${nodeKey(pos[to])}`) ?? RoadClass.PATH,
+          cost =
+            (inWoods(mx, mz) ? IN_WOODS_COST : ROAD_COST[road]) *
+            (Math.hypot(mx - CENTRE.x, mz - CENTRE.z) < CENTRE_R_M ? CENTRE_COST : 1);
+        return { to, w: w * cost };
+      }),
+    );
+  return { pos, adj, segs: graph.segs };
+}
+
+// the box round a flat [x, z, …] outline: [x0, z0, x1, z1]
+function boxOf(p: readonly number[]): [number, number, number, number] {
+  const b: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < p.length; i += 2) {
+    b[0] = Math.min(b[0], p[i]);
+    b[1] = Math.min(b[1], p[i + 1]);
+    b[2] = Math.max(b[2], p[i]);
+    b[3] = Math.max(b[3], p[i + 1]);
+  }
+  return b;
 }
 
 const _behind = { x: 0, z: 0, h: 0 },
@@ -424,7 +484,8 @@ const WANDER_REACH_M = 40, // the next spot he wanders to is at most this far (m
   PAUSE_SPREAD_S = 5; // and he pauses 3 to 8 s at each
 /** The ring Knallen's lantern lights round the camp at night (m): a safe place, which Draugr never comes into. */
 export const LANTERN_SAFE_M = 9;
-const LEAVE_LIGHT_MS = 1.2; // how fast he slinks out of it at dusk (m/s)
+const LEAVE_LIGHT_MS = 1.2, // how fast he slinks out of it at dusk (m/s),
+  EXIT_PAST_M = 4; // to a spot this far past its edge (m)
 export const HOME_BEFORE_RISE_H = 1 / 3; // he heads back to the camp this long before sunrise (h)
 const FAR_M = 250; // with the player further than this, he stands where he is: nobody sees him (m)
 const DRAUGR_R_M = 0.35; // how wide he collides (m)
@@ -478,9 +539,10 @@ export class DraugrStalker {
       return;
     }
     if (inLight(d.x, d.z)) {
-      // at dusk, from his seat by Knallen: out of the lantern's light first, his back to it, before anything else
-      this.step(Math.atan2(d.x - CAMP.x, -(d.z - CAMP.z)), LEAVE_LIGHT_MS * dt, dt, true);
-      d.h = Math.atan2(d.x - CAMP.x, -(d.z - CAMP.z));
+      // at dusk, from his seat by Knallen: out of the lantern's light first, before anything else, to a spot past its
+      // edge, and another if a tree is in the way
+      if (inLight(d.goal.x, d.goal.z) || d.stuckS > STUCK_S / 2) this.pickExit();
+      this.walkTo(d.goal, LEAVE_LIGHT_MS, dt, true);
       return;
     }
     const seen = player ? Math.hypot(player.x - d.x, player.z - d.z) : Infinity;
@@ -598,6 +660,22 @@ export class DraugrStalker {
       return;
     }
     if (this.creep(dt)) this.walkTo(d.goal, WANDER_MS, dt, true);
+  }
+
+  // a spot just past the lantern's light, in the woods, the way he leaves it
+  private pickExit() {
+    const d = this.draugr;
+    d.stuckS = 0;
+    for (let i = 0; i < WANDER_TRIES; i++) {
+      const a = this.rnd() * Math.PI * 2,
+        x = CAMP.x + Math.sin(a) * (LANTERN_SAFE_M + EXIT_PAST_M),
+        z = CAMP.z - Math.cos(a) * (LANTERN_SAFE_M + EXIT_PAST_M);
+      // the last try taken anyway, so a camp outside any mapped woods can't keep him in the light
+      if (!pointInPolygon(this.g.woods, x, z) && i < WANDER_TRIES - 1) continue;
+      d.goal.x = x;
+      d.goal.z = z;
+      return;
+    }
   }
 
   private pickGoal() {

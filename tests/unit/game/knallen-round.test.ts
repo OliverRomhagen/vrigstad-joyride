@@ -20,7 +20,7 @@ import { ROAD_WIDTH_M, RoadClass } from '#world/data';
 import { segmentDistance } from '#world/polygon';
 
 // no roads: every walk is the straight line between two spots, which keeps the timeline worked out by hand
-const round = () => new KnallenRound({ lines: [], nearestRoad: () => ({ d: 1e9, ri: -1 }) });
+const round = () => new KnallenRound({ lines: [], woods: [] });
 const WINTER = 2026355, // 21 December 2026
   RISE = 8.75,
   SET = 15;

@@ -190,10 +190,13 @@ either.
 
 - **A round each day.** The game keeps Swedish time now (#1677), so his day is a real one: he breaks camp half an
   hour after sunrise (never before 07:00), walks to up to three stops and is back at the camp as the sun sets, the
-  stops sharing what the walks leave of the day. Midwinter gives him about six hours, midsummer nearly fifteen. The
-  stops are Torget, outside Hemköp, Marknadsplatsen, Tallåsen, the gate at Skroten (where he trades with Plåt-Pelle),
-  Kyrkogatan and the camping at Slättsjön; he walks between them along the paths (the minimap's walking routes, #1232),
-  on the verge beside the carriageway, at 1.1 m/s, and you can meet him on the way. The lab's numbers
+  stops sharing what the walks leave of the day. Midwinter gives him about six hours, midsummer nearly fifteen. A
+  luffare keeps to the woods and the edge of the village, never its square: his stops are where the houses meet the
+  trees (the top of Granbacksvägen, Slättsjövägen by the west woods, the camping at Slättsjön, Marknadsplatsen,
+  Tallåsen, Eva Nydahls väg, the end of Industrigatan and the gate at Skroten, where he trades with Plåt-Pelle). He
+  walks between them along the paths (the minimap's walking routes, #1232), choosing the woods' paths over the
+  streets and going round the middle of the village, not through it; on a street he walks the verge beside the
+  carriageway. 1.1 m/s, and you can meet him on the way. The lab's numbers
   (`src/game/knallen-round.ts`) are first guesses, for the `systems-designer` agent.
 - **Picked by the day, not by chance.** The stops come from the date through a seeded stream of their own
   (`makeRnd`), so the round is the same for every player on the same day, and where he is follows from the hour. That matters for multiplayer: a room is one

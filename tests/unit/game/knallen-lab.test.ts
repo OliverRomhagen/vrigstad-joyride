@@ -18,7 +18,6 @@ const lab = (clock: DayClock, you: { x: number; z: number } | null = null) =>
       ],
     },
     lines: [],
-    nearestRoad: () => ({ d: 1e9, ri: -1 }),
     collide: () => false,
     clock,
     you: () => you,
