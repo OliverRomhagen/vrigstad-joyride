@@ -132,7 +132,7 @@ describe('the showcar extras (#465)', () => {
     expect(new Set(Object.values(SMOKE_COLOURS)).size).toBe(SMOKE.options.length);
   });
 
-  it('fits the smoke and the engine light on the civilian cars only, in the special tab', () => {
+  it('fits the smoke and the engine light on the Volvo, the Saab and the EPA only, in the special tab', () => {
     for (const slot of [PART_SLOTS.SMOKE, PART_SLOTS.UNDERHOOD]) {
       expect(TYPES.filter(t => partsFor(t).some(s => s.slot === slot))).toEqual(['volvo', 'saab', 'epa']);
       expect(shelfFor(slot)?.tab).toBe(PART_TABS.SPECIAL);
