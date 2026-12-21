@@ -45,7 +45,7 @@ const SKULK_LEAN = 0.16,
   SKULK_SWAY = 0.09,
   SKULK_STRIDE_M = 0.45, // shorter steps than a walk (m)
   SKULK_BOB_M = 0.02,
-  SETTLE = 0.2; // the share of the way to his new lean and sway he moves each frame: settled in about a fifth of a second
+  SETTLE_PER_S = 13; // how fast he eases to his new lean and sway (1/s): most of the way there in about a fifth of a second
 
 // Knallen's lantern at night: its glass lit, a soft warm halo round it and a warm pool of light on the ground round the
 // camp, as wide as the safe ring Draugr won't come into. No light in the scene, as the street lamps have none
@@ -55,12 +55,12 @@ const LANTERN_WARM = col('#ffb066'), // a kerosene flame, warmer and softer than
   POOL_STRENGTH = 0.38, // how strongly the pool adds to the ground at its middle: a warm floor, not a spotlight
   POOL_GRID = 12, // the pool's squares a side, draped over the ground
   POOL_LIFT_M = 0.05; // over the ground (m)
-// the camp fire at night: a flicker of its flames' height and its glow, from two slow waves a frame (no randomness:
-// render only), and its glow's width (m)
+// the camp fire at night: a flicker of its flames' height and its glow, from two slow waves (no randomness: render
+// only), and its glow's width (m)
 const FIRE_WARM = col('#ff9a4a'),
   FIRE_HALO_M = 2.2,
   FLICKER = 0.18,
-  FLICKER_RATE = 0.21; // radians of the first wave a frame
+  FLICKER_RAD_PER_S = 12.6; // how fast the first wave runs
 
 /** The scene names of what's drawn beside the three: their seats at the camp, the fire and the lantern's pool. */
 export const KnallenPropName = {
@@ -78,6 +78,8 @@ export interface KnallenMeshDeps {
   groundAt(x: number, z: number): number;
   pose: Readonly<RoundPose>;
   draugr: Readonly<Draugr>;
+  /** the game's time as this frame draws it (s), so the flicker and Draugr's lean run by time, not by frames */
+  now(): number;
 }
 
 const _at: Pose = { x: 0, z: 0, h: 0 };
@@ -96,6 +98,7 @@ export class KnallenMeshes {
   private readonly pool: THREE.Mesh; // the lantern's light on the ground round the camp
   private lean = FROZEN_LEAN; // Draugr's lean and sway as drawn, easing to what his creeping wants (rad)
   private sway = 0;
+  private lastS = -1; // the game's time the last frame was drawn at (s); −1 before the first, which moves nothing
   // whether a frame has drawn them yet: everything is shown on the first, by day too, so the ink pass bakes their edges and
   // rebuilds the shared shaders then, at load, and not as a hitch at dusk (toon-style.ts)
   private drawnOnce = false;
@@ -186,7 +189,10 @@ export class KnallenMeshes {
       walking = pose.activity === KnallenActivity.WALK,
       atCamp = pose.activity === KnallenActivity.CAMP,
       all = !this.drawnOnce, // the first frame shows everything (drawnOnce)
-      out = draugr.state !== DraugrState.AWAY;
+      out = draugr.state !== DraugrState.AWAY,
+      t = this.g.now(),
+      dt = this.lastS < 0 ? 0 : Math.max(0, t - this.lastS);
+    this.lastS = t;
     this.drawnOnce = true;
     this.place(this.meshes[KnallenCastId.KNALLEN], pose, alpha, walking ? pose.walked : 0);
     this.place(this.meshes[KnallenCastId.DRAGEN], pose.dragen, alpha, walking ? pose.walked : 0);
@@ -197,13 +203,13 @@ export class KnallenMeshes {
     this.meshes[KnallenCastId.DRAGEN].visible = all || (!atCamp && !pose.night);
     this.dragenSat.visible = all || (atCamp && !pose.night);
     this.lantern.visible = this.pool.visible = this.fire.visible = all || pose.night;
-    if (this.fire.visible) this.flickerFire();
+    if (this.fire.visible) this.flickerFire(dt);
     this.meshes[KnallenCastId.DRAUGR].visible = all || out;
-    if (out || all) this.skulk(alpha);
+    if (out || all) this.skulk(alpha, dt);
   };
 
   // Draugr where he is, hunched and swaying as he creeps, still when he freezes
-  private skulk(alpha: number) {
+  private skulk(alpha: number, dt: number) {
     const { draugr } = this.g,
       m = this.meshes[KnallenCastId.DRAUGR],
       moving = draugr.speed > 0,
@@ -214,14 +220,15 @@ export class KnallenMeshes {
       this.g.groundAt(_at.x, _at.z) + (moving ? Math.abs(Math.sin(stride)) * SKULK_BOB_M : 0),
       _at.z,
     );
-    this.lean += ((moving ? SKULK_LEAN : FROZEN_LEAN) - this.lean) * SETTLE;
-    this.sway += ((moving ? Math.sin(stride) * SKULK_SWAY : 0) - this.sway) * SETTLE;
+    const settle = 1 - Math.exp(-dt * SETTLE_PER_S); // the share of the way there this frame, the same at any frame rate
+    this.lean += ((moving ? SKULK_LEAN : FROZEN_LEAN) - this.lean) * settle;
+    this.sway += ((moving ? Math.sin(stride) * SKULK_SWAY : 0) - this.sway) * settle;
     m.rotation.set(this.lean, FACE_TURN - _at.h, this.sway);
   }
 
   // the fire's flames rising and falling, and its glow with them
-  private flickerFire() {
-    this.flicker += FLICKER_RATE;
+  private flickerFire(dt: number) {
+    this.flicker += dt * FLICKER_RAD_PER_S;
     const t = this.flicker,
       f = 1 + FLICKER * Math.sin(t) * Math.sin(t * 0.37 + 1.3),
       flames = this.fire.children[0],

@@ -563,41 +563,41 @@ export class DraugrStalker {
       this.walkTo(d.goal, LEAVE_LIGHT_MS, dt, true);
       return;
     }
-    const seen = player ? Math.hypot(player.x - d.x, player.z - d.z) : Infinity;
-    if (seen > FAR_M) {
+    const playerDistM = player ? Math.hypot(player.x - d.x, player.z - d.z) : Infinity;
+    if (playerDistM > FAR_M) {
       d.state = DraugrState.WANDER;
       return;
     }
     if (d.state === DraugrState.HOME) d.state = DraugrState.WANDER; // a clock set back to the night: out again
-    const p = player as Spot; // seen is finite only with a player
+    const p = player as Spot; // playerDistM is finite only with a player
     switch (d.state) {
       case DraugrState.WANDER:
-        if (seen < SEE_M) this.watch();
+        if (playerDistM < SEE_M) this.watch();
         else this.wander(dt);
         break;
       case DraugrState.WATCH:
       case DraugrState.SKULK:
         this.face(p, dt);
-        if (seen < TOO_NEAR_M) d.state = DraugrState.WITHDRAW;
-        else if (seen > SEE_M) {
+        if (playerDistM < TOO_NEAR_M) d.state = DraugrState.WITHDRAW;
+        else if (playerDistM > SEE_M) {
           d.t -= dt;
           if (d.t <= 0) this.reset(DraugrState.WANDER);
-        } else if (seen > FOLLOW_FROM_M) d.state = DraugrState.FOLLOW;
+        } else if (playerDistM > FOLLOW_FROM_M) d.state = DraugrState.FOLLOW;
         else {
           d.t = LOSE_S;
           d.stareS -= dt;
-          if (d.stareS <= 0) this.stareOrSidle(seen);
-          else if (d.state === DraugrState.SKULK) this.sidle(p, seen, dt);
+          if (d.stareS <= 0) this.stareOrSidle(playerDistM);
+          else if (d.state === DraugrState.SKULK) this.sidle(p, playerDistM, dt);
         }
         break;
       case DraugrState.FOLLOW:
-        if (seen < TOO_NEAR_M) d.state = DraugrState.WITHDRAW;
-        else if (seen <= FOLLOW_TO_M || seen > SEE_M) this.watch();
+        if (playerDistM < TOO_NEAR_M) d.state = DraugrState.WITHDRAW;
+        else if (playerDistM <= FOLLOW_TO_M || playerDistM > SEE_M) this.watch();
         else if (this.creep(dt)) this.walkTo(p, FOLLOW_MS, dt, true);
         else this.face(p, dt); // frozen mid-creep, looking at you
         break;
       case DraugrState.WITHDRAW:
-        if (seen >= BACK_TO_M) this.watch();
+        if (playerDistM >= BACK_TO_M) this.watch();
         else this.backAway(p, dt);
         break;
     }
@@ -622,7 +622,7 @@ export class DraugrStalker {
   }
 
   // from staring to sidling round the player, now this way and now that, or back to staring
-  private stareOrSidle(seen: number) {
+  private stareOrSidle(playerDistM: number) {
     const d = this.draugr;
     if (d.state === DraugrState.SKULK) {
       this.watch();
@@ -631,18 +631,18 @@ export class DraugrStalker {
     d.state = DraugrState.SKULK;
     d.stareS = SIDLE_S + this.rnd() * SIDLE_SPREAD_S;
     if (this.rnd() < SIDE_SWAP) d.side = d.side === 1 ? -1 : 1;
-    this.sidleAtM = seen;
+    this.sidleAtM = playerDistM;
     d.creeping = true;
     d.creepS = CREEP_S + this.rnd() * CREEP_SPREAD_S;
   }
 
   // a creep sideways round the player, facing them, holding the distance he started at; blocked, he goes the other way
-  private sidle(p: Spot, seen: number, dt: number) {
+  private sidle(p: Spot, playerDistM: number, dt: number) {
     const d = this.draugr;
     if (!this.creep(dt)) return;
-    const ux = (d.x - p.x) / seen,
-      uz = (d.z - p.z) / seen,
-      pull = (this.sidleAtM - seen) * SIDLE_KEEP,
+    const ux = (d.x - p.x) / playerDistM,
+      uz = (d.z - p.z) / playerDistM,
+      pull = (this.sidleAtM - playerDistM) * SIDLE_KEEP,
       // the tangent round the player, (−uz, ux) turned by side, with a pull back to the distance he keeps
       tx = -uz * d.side + ux * pull,
       tz = ux * d.side + uz * pull;

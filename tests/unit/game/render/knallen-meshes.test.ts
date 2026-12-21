@@ -33,7 +33,7 @@ describe('the knallen meshes', () => {
     const scene = new THREE.Scene(),
       pose = makeRoundPose(),
       d = draugr(DraugrState.AWAY),
-      meshes = new KnallenMeshes({ scene, doc: document, groundAt: () => GROUND_M, pose, draugr: d }),
+      meshes = new KnallenMeshes({ scene, doc: document, groundAt: () => GROUND_M, pose, draugr: d, now: () => 0 }),
       shown = (name: string) => (scene.getObjectByName(name) as THREE.Object3D).visible,
       lit = () => [KnallenPropName.LANTERN_POOL, KnallenPropName.FIRE].map(shown);
     pose.x = 10;
@@ -86,5 +86,33 @@ describe('the knallen meshes', () => {
       GROUND_M,
       CAMP.z,
     ]);
+  });
+
+  it('leans Draugr in by the game time drawn, the same at any frame rate', () => {
+    const leanAfter = (frames: number) => {
+      const scene = new THREE.Scene(),
+        d = draugr(DraugrState.SKULK),
+        clock = { s: 0 },
+        meshes = new KnallenMeshes({
+          scene,
+          doc: document,
+          groundAt: () => GROUND_M,
+          pose: makeRoundPose(),
+          draugr: d,
+          now: () => clock.s,
+        });
+      meshes.remember();
+      meshes.draw(1); // the first frame moves nothing
+      d.speed = 1; // creeping: he leans forward, from his frozen lean
+      for (let i = 1; i <= frames; i++) {
+        clock.s = (0.1 * i) / frames;
+        meshes.draw(1);
+      }
+      return (scene.getObjectByName(KnallenCastId.DRAUGR) as THREE.Mesh).rotation.x;
+    };
+    const at30 = leanAfter(3),
+      at144 = leanAfter(14);
+    expect(at144).toBeCloseTo(at30, 6);
+    expect(at30).toBeGreaterThan(0.1); // and he has moved most of the way in a tenth of a second
   });
 });
