@@ -24,7 +24,7 @@ describe('the car parts catalogue', () => {
       const ids = s.options.map(o => o.id);
       expect(new Set(ids).size).toBe(ids.length);
       for (const o of s.options) {
-        expect(o.id).toMatch(/^[a-z]+(-[a-z]+)*$/);
+        expect(o.id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
         expect(o.kr).toBeGreaterThan(0);
         expect(o.raggar).toBeGreaterThanOrEqual(0);
         expect(o.raggar).toBeLessThanOrEqual(3);
@@ -122,5 +122,25 @@ describe('part effects', () => {
     expect(accelOf(car)).toBe(accelOf(stock));
     expect(gripShare(car.mods, car.parts)).toBe(gripShare(stock.mods));
     expect(damageShare(car.mods, car.parts)).toBe(damageShare(stock.mods));
+  });
+
+  it('fits the crosser alone with plastics, graphics, a start number and rims of its own', () => {
+    const bike = [PART_SLOTS.BIKE_PLASTICS, PART_SLOTS.BIKE_GRAPHICS, PART_SLOTS.BIKE_NUMBER, PART_SLOTS.BIKE_RIMS];
+    expect(partsFor('crosser').map(s => s.slot)).toEqual([
+      PART_SLOTS.BRAKES,
+      PART_SLOTS.TYRES,
+      PART_SLOTS.NEON,
+      ...bike,
+    ]); // brakes, tyres and neon fit every civilian type, the bike too
+    for (const t of TYPES.filter(t => t !== 'crosser'))
+      for (const slot of bike) expect(partsFor(t).map(s => s.slot)).not.toContain(slot);
+    expect(shelfFor(PART_SLOTS.BIKE_NUMBER)!.options.map(o => o.id)).toEqual([
+      'nr-7',
+      'nr-13',
+      'nr-22',
+      'nr-69',
+      'nr-99',
+    ]);
+    for (const slot of bike) expect(shelfFor(slot)!.tab).toBe(PART_TABS.PAINT);
   });
 });
