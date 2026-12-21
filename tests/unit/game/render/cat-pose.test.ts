@@ -22,7 +22,7 @@ function posed(over: Partial<Cat> = {}) {
   // poses it for `s` seconds at 60 frames a second; `each` sees every frame
   const play = (s: number, each?: () => void, hopP: number | null = null) => {
     for (let i = 0; i < s * 60; i++) {
-      pose.update(cat, 1 / 60, { player, hopP });
+      pose.update(cat, 1 / 60, { player, hopP, toy: null });
       each?.();
     }
   };
@@ -216,6 +216,24 @@ describe('CatPose', () => {
     });
     expect(rump).toBeGreaterThan(0.01);
     expect(head).toBeLessThan(0.001);
+  });
+
+  it('crouches your cat to pounce when you play with it, eyes on where it will land, and wiggles just before', () => {
+    const t = posed({ state: CatState.SIT, speed: 0, owned: true });
+    t.cat.pounce = { x: -1, z: 0, s: 1 }; // to its left
+    expect(catMood(t.cat)).toBe(CatMood.STALKING);
+    t.play(0.5);
+    expect(t.bone(CatBone.BODY).rotation.x).toBeLessThan(0.1); // crouched, not sat
+    expect(t.bone(CatBone.HEAD).rotation.y).toBeGreaterThan(0.5);
+    t.cat.pounce.s = 0.2;
+    let apart = 0;
+    t.play(0.2, () => {
+      apart = Math.max(
+        apart,
+        Math.abs(t.bone(CatBone.LEG_HIND_LEFT).rotation.x - t.bone(CatBone.LEG_HIND_RIGHT).rotation.x),
+      );
+    });
+    expect(apart).toBeGreaterThan(0.3);
   });
 
   it('stretches out in a leap: front legs reaching, hind legs kicked back', () => {

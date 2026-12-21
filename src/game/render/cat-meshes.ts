@@ -9,8 +9,12 @@ import { CAT_HOP_S, CAT_SIZE_MIN, CAT_SIZE_SPREAD, type Cat, type CatCar, CatSta
 import { CatPose, type CatPoseInput } from './cat-pose';
 import type { Pose } from './smoothing';
 
+type Point = { x: number; z: number };
+
 const BLOB_Y_M = 0.06; // a blob shadow's height above what it lies on (render/models.ts)
-const HOP_ARC_M = 0.7; // how far a hop rises above the straight line from where it starts to where it lands, at its middle (m)
+const HOP_ARC_M = 0.7, // how far a hop rises above the straight line from where it starts to where it lands, at its middle (m)
+  POUNCE_ARC_M = 0.25; // and a pounce along the ground, at the feather on your wand (cat-wand.ts): low and quick
+const UP_OR_DOWN_M = 0.2; // a hop that starts or ends this much higher than the other end is onto or off a car
 const COWER_SQUASH = 0.3, // a cowering cat is this share of its height lower (cats.ts, scared of a dog), as it is under a car
   COWER_EASE = 8; // crouching or getting up at this rate (per s)
 const VERTS_PER_BOX = 36; // boxGeo's boxes aren't indexed: 6 faces of 2 triangles
@@ -95,7 +99,7 @@ const AT_LAST_STEP: CatsBetween = {
 export interface CatMeshDeps extends CatMeshMaker {
   scene: THREE.Scene;
   groundAt(x: number, z: number): number;
-  colony: { readonly cats: readonly Cat[] };
+  colony: { readonly cats: readonly Cat[]; readonly wand: { readonly cat: Cat; readonly toy: Point } | null };
   /** the mesh a car is drawn with, which a riding cat sits on */
   carMesh(c: CatCar): THREE.Object3D;
   /** where you are: a cat close by turns its head to you */
@@ -114,7 +118,7 @@ interface Drawn {
 
 const _to = new THREE.Vector3(),
   _at: Pose = { x: 0, z: 0, h: 0 },
-  _input: CatPoseInput = { player: { x: 0, z: 0 }, hopP: null };
+  _input: CatPoseInput = { player: { x: 0, z: 0 }, hopP: null, toy: null };
 
 /** Keeps a mesh for each cat in the colony, and puts it where its cat is. */
 export class CatMeshes {
@@ -126,9 +130,11 @@ export class CatMeshes {
   }
 
   // what the pose reads this frame, in one object kept for every cat
-  private poseInput(hopP: number | null) {
+  private poseInput(k: Cat, hopP: number | null) {
+    const { wand } = this.g.colony;
     _input.player = this.g.player;
     _input.hopP = hopP;
+    _input.toy = wand?.cat === k ? wand.toy : null;
     return _input;
   }
 
@@ -181,7 +187,7 @@ export class CatMeshes {
       shadow.position.y = BLOB_Y_M;
       d.hop = null;
       this.crouch(k, d, 0);
-      d.pose.update(k, dt, this.poseInput(null));
+      d.pose.update(k, dt, this.poseInput(k, null));
       return;
     }
     const H = k.hop;
@@ -202,10 +208,11 @@ export class CatMeshes {
         { from } = d,
         x = from.x + (_to.x - from.x) * p,
         z = from.z + (_to.z - from.z) * p,
-        y = from.y + (_to.y - from.y) * p + Math.sin(p * Math.PI) * HOP_ARC_M;
+        arc = H.onto || Math.abs(from.y - _to.y) > UP_OR_DOWN_M ? HOP_ARC_M : POUNCE_ARC_M,
+        y = from.y + (_to.y - from.y) * p + Math.sin(p * Math.PI) * arc;
       mesh.position.set(x, y, z);
       this.crouch(k, d, 0);
-      d.pose.update(k, dt, this.poseInput(p));
+      d.pose.update(k, dt, this.poseInput(k, p));
       mesh.rotation.set(0, -k.h, 0); // turned at once as it takes off, as the rules turn it: not swept from before a ride
       // the blob stays on the ground below, not under the cat's belly; in the cat's own scale, as it's a child of the mesh
       shadow.position.y = (BLOB_Y_M + groundAt(x, z) - y) / mesh.scale.y;
@@ -217,7 +224,7 @@ export class CatMeshes {
     const cowering = (k.state === CatState.COWER || k.state === CatState.UNDER) && !k.speed; // behind you, or under a car
     this.crouch(k, d, d.crouch + ((cowering ? COWER_SQUASH : 0) - d.crouch) * Math.min(1, dt * COWER_EASE));
     mesh.rotation.set(0, -_at.h, 0);
-    d.pose.update(k, dt, this.poseInput(null));
+    d.pose.update(k, dt, this.poseInput(k, null));
   }
 
   // squashes the cat down by `crouch` of its height; 0 stands it at its own size
