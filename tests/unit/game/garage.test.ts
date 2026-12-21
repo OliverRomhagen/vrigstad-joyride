@@ -582,6 +582,7 @@ describe('the garage turning the car to the shelf', () => {
     expect(t.garage.bill()).toEqual({ jobs: 2, kr: kr(PART_SLOTS.HEADLIGHTS) + kr(PART_SLOTS.TAIL_LIGHTS) });
     expect(t.garage.pay()).toBe(true);
     expect(t.car.parts).toEqual({ headlights: 'yellow', 'tail-lights': 'smoked' });
+    expect(t.wallet.kr).toBe(1000 - kr(PART_SLOTS.HEADLIGHTS) - kr(PART_SLOTS.TAIL_LIGHTS));
   });
 });
 

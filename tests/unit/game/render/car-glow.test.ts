@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { PART_SLOTS } from '#game/sim/car-part-types';
+import { HEADLIGHT_OPTIONS, TAIL_LIGHT_OPTIONS } from '#game/sim/parts/lamps';
 import { type LampState, lampsOff } from '../../../../src/game/car-lamps';
 import { CarGlow } from '../../../../src/game/render/car-glow';
 import type { RenderedCar } from '../../../../src/game/render/car-meshes';
@@ -35,6 +37,28 @@ describe('CarGlow (#304)', () => {
     expect(Math.abs(pos.getX(0) - pos.getX(1))).toBeCloseTo(1.8 - 0.6, 5); // a lamp each side, in from the body's sides
     expect(col.getX(2)).toBeGreaterThan(col.getY(2) * 5); // the tails are red
     expect(glowOf(scene).geometry.drawRange.count).toBe(4);
+  });
+
+  it('glows yellow ahead with yellow headlights, and dims smoked tails but never their brake light (#460)', () => {
+    const scene = new THREE.Scene(),
+      glow = new CarGlow({ scene, doc }),
+      col = () => glowOf(scene).geometry.getAttribute('color'),
+      stock = car(0, 0),
+      worn = Object.assign(car(0, 0), {
+        parts: {
+          [PART_SLOTS.HEADLIGHTS]: HEADLIGHT_OPTIONS.YELLOW,
+          [PART_SLOTS.TAIL_LIGHTS]: TAIL_LIGHT_OPTIONS.SMOKED,
+        },
+      });
+    glow.update([stock], 1, lit({ head: 1, rear: 0.6 }), { x: 0, z: 0 });
+    const [head, tail] = [col().getZ(0), col().getX(2)];
+    glow.update([stock], 1, lit({ head: 1, rear: 0.6, brake: 1 }), { x: 0, z: 0 });
+    const brake = col().getX(2);
+    glow.update([worn], 1, lit({ head: 1, rear: 0.6 }), { x: 0, z: 0 });
+    expect(col().getZ(0)).toBeLessThan(head); // yellow: less blue than the stock headlight
+    expect(col().getX(2)).toBeCloseTo(tail * 0.7, 5);
+    glow.update([worn], 1, lit({ head: 1, rear: 0.6, brake: 1 }), { x: 0, z: 0 });
+    expect(col().getX(2)).toBeCloseTo(brake, 5);
   });
 
   it('leaves the tractor dark, which has no lamps to glow round', () => {

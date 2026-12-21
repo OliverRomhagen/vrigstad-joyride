@@ -2,7 +2,7 @@
 // them by swapping each record's `off` and `lit` materials); the road glow and beams ask here for the colour a car's headlights and
 // tails cast (headColourOf, tailShareOf), with no allocation.
 import * as THREE from 'three';
-import { type Lamp, type LampGroup, LampLook } from '#game/render/lamp-look';
+import { LAMP_GROUPS, type Lamp, type LampGroup, LampLook } from '#game/render/lamp-look';
 import { type CarParts, PART_SLOTS } from '#game/sim/car-part-types';
 import { HEADLIGHT_OPTIONS, TAIL_LIGHT_OPTIONS } from '#game/sim/parts/lamps';
 import { col } from '#world/three-legacy';
@@ -73,13 +73,13 @@ function endDrawer(
 }
 
 export const HEADLIGHTS_DRAWER = endDrawer(
-  'head',
+  LAMP_GROUPS.HEAD,
   HEADLIGHT_OPTIONS.YELLOW,
   m => m.color.copy(col(YELLOW_LENS)),
   (target, lamp) => target.lit(lamp, lamp.off, YELLOW_HEAD_GLOW),
 );
 export const TAIL_LIGHTS_DRAWER = endDrawer(
-  'rear',
+  LAMP_GROUPS.REAR,
   TAIL_LIGHT_OPTIONS.SMOKED,
   m => m.color.multiplyScalar(SMOKED_DARK),
   (target, lamp) => target.lit(lamp, lamp.off, undefined, SMOKED_LIT_SHARE),

@@ -38,6 +38,15 @@ describe('the car parts catalogue', () => {
     expect(partsFor('polis')).toEqual([]);
   });
 
+  it('fits tint, headlights and tail lights on the Volvo, the Saab and the EPA-traktor, each on its own shelf', () => {
+    for (const slot of [PART_SLOTS.TINT, PART_SLOTS.HEADLIGHTS, PART_SLOTS.TAIL_LIGHTS])
+      expect(TYPES.filter(t => partsFor(t).some(s => s.slot === slot))).toEqual(['volvo', 'saab', 'epa']);
+    expect([PART_SLOTS.HEADLIGHTS, PART_SLOTS.TAIL_LIGHTS].map(s => shelfFor(s)!.tab)).toEqual([
+      PART_TABS.BODY,
+      PART_TABS.BODY,
+    ]);
+  });
+
   it('fits neon on every type but the police car, in the special tab', () => {
     const neon = shelfFor(PART_SLOTS.NEON)!;
     expect(neon.tab).toBe(PART_TABS.SPECIAL);

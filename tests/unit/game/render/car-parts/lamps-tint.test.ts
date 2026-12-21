@@ -4,7 +4,7 @@ import { HEAD } from '#game/render/car-glow';
 import type { PartTarget } from '#game/render/car-parts';
 import { HEADLIGHTS_DRAWER, headColourOf, TAIL_LIGHTS_DRAWER, tailShareOf } from '#game/render/car-parts/lamps';
 import { TINT_DRAWER } from '#game/render/car-parts/tint';
-import { type Lamp, LampLook } from '#game/render/lamp-look';
+import { LAMP_GROUPS, type Lamp, LampLook } from '#game/render/lamp-look';
 import { GLASS_PREFIX } from '#game/render/vehicle-registry';
 import { PART_SLOTS } from '#game/sim/car-part-types';
 import { HEADLIGHT_OPTIONS, TAIL_LIGHT_OPTIONS } from '#game/sim/parts/lamps';
@@ -48,16 +48,17 @@ const targetOf = (lamps: Lamp[], root = new THREE.Group()): PartTarget => ({
   materials: new Set(),
   lamps,
   lit: (_lamp, _off, colour, scale = 1) => {
+    // as vehicle-visuals' litVariants: the scale dims the running look only
     const make = (i: number) =>
-      Object.assign(new THREE.MeshStandardMaterial({ color: colour }), { emissiveIntensity: i * scale });
-    return { [LampLook.RUN]: make(0.5), [LampLook.FULL]: make(2) };
+      Object.assign(new THREE.MeshStandardMaterial({ color: colour }), { emissiveIntensity: i });
+    return { [LampLook.RUN]: make(0.5 * scale), [LampLook.FULL]: make(2) };
   },
 });
 
 describe('lamp drawers', () => {
   it('restyle only their own end, so a car can wear yellow heads and smoked tails at once, and put the stock materials back', () => {
-    const head = lampOf('head'),
-      rear = lampOf('rear'),
+    const head = lampOf(LAMP_GROUPS.HEAD),
+      rear = lampOf(LAMP_GROUPS.REAR),
       stock = { off: head.off, lit: head.lit, rearOff: rear.off, rearLit: rear.lit },
       target = targetOf([head, rear]);
     HEADLIGHTS_DRAWER.apply(target, HEADLIGHT_OPTIONS.YELLOW);

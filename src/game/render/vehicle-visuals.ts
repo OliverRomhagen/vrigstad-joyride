@@ -6,7 +6,7 @@ import { NO_FLAT } from '#game/cars';
 import { type CarParts, noParts, type PartSlot } from '#game/sim/car-part-types';
 import { DECALS, type Decal, isMetallicPaint } from '#game/sim/paint-jobs';
 import { PART_DRAWERS } from './car-parts';
-import { type Lamp, type LampGroup, LampLook, type LitLook } from './lamp-look';
+import { LAMP_GROUPS, type Lamp, type LampGroup, LampLook, type LitLook } from './lamp-look';
 import { decalMeshes, disposeDecal, glassByRays, type Panel, type SideSpan, sideSpanByRays } from './paint-decals';
 import { METALLIC_FINISH, setFlakes } from './paint-flakes';
 import type { Pose } from './smoothing';
@@ -125,8 +125,8 @@ function castsShadow(node: THREE.Mesh) {
 }
 /** How a lamp group looks for state s: headlights dipped or full, tails run or brake, the others on or off. */
 function lookOf(group: LampGroup, s: LampState): LampLook {
-  if (group === 'head') return s.head >= 0.5 ? LampLook.FULL : s.head > 0 ? LampLook.RUN : LampLook.OFF;
-  if (group === 'rear') return s.brake ? LampLook.FULL : s.rear > 0 ? LampLook.RUN : LampLook.OFF;
+  if (group === LAMP_GROUPS.HEAD) return s.head >= 0.5 ? LampLook.FULL : s.head > 0 ? LampLook.RUN : LampLook.OFF;
+  if (group === LAMP_GROUPS.REAR) return s.brake ? LampLook.FULL : s.rear > 0 ? LampLook.RUN : LampLook.OFF;
   return s[group] ? LampLook.FULL : LampLook.OFF;
 }
 // Rendering owns resource lifetime; no simulation or gameplay rules are mutated.
@@ -223,7 +223,10 @@ export class VehicleVisuals {
           if (!(node instanceof THREE.Mesh)) return;
           const group = (Object.keys(lamps) as LampGroup[]).find(g => lamps[g]?.includes(node.name));
           if (group && !Array.isArray(node.material)) {
-            const lit = this.litVariants(node.material, group === 'head' && cool ? COOL_HEAD : LAMP_COLOURS[group]);
+            const lit = this.litVariants(
+              node.material,
+              group === LAMP_GROUPS.HEAD && cool ? COOL_HEAD : LAMP_COLOURS[group],
+            );
             view.lamps.push({ mesh: node, group, off: node.material, lit, look: LampLook.OFF });
           }
           node.castShadow = !this.coarse && castsShadow(node);
@@ -332,7 +335,7 @@ export class VehicleVisuals {
       lit: (lamp: Lamp, off: THREE.Material, colour?: number, intensityScale?: number) =>
         this.litVariants(
           off,
-          colour ?? (lamp.group === 'head' && cool ? COOL_HEAD : LAMP_COLOURS[lamp.group]),
+          colour ?? (lamp.group === LAMP_GROUPS.HEAD && cool ? COOL_HEAD : LAMP_COLOURS[lamp.group]),
           intensityScale,
         ),
     };

@@ -15,7 +15,7 @@ export interface PartTarget {
   materials: Set<THREE.Material>;
   /** The model's lamps as the vehicle visuals light them (#460): a drawer may swap a record's `off` and `lit` materials, then set its `look` to off and the mesh's material to `off`. */
   lamps: Lamp[];
-  /** The lit variants of a lamp's `off` material, made once and kept (never dispose them); `colour` overrides the group's usual glow, `intensityScale` dims it. */
+  /** The lit variants of a lamp's `off` material, made once and kept (never dispose them); `colour` overrides the group's usual glow, `intensityScale` dims its running look only (a brake light stays full). Cached by `off` alone: the first colour and scale asked for a material stay, so give each restyled material its own. */
   lit(lamp: Lamp, off: THREE.Material, colour?: number, intensityScale?: number): Lamp['lit'];
 }
 export interface PartDrawer {
