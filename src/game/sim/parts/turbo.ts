@@ -1,11 +1,13 @@
 // Turbos (#462): Plåt-Pelle's "Liten turbo" and "Stor turbo". More acceleration and some top speed; the big one costs grip.
 // Every civilian road vehicle with an engine to blow into, the John Deere too (a turbo on a tractor is the joke). Not the police car
 // (he turns it away) and not the crosser, whose engine is a motorbike's.
-import { PART_EFFECTS, PART_SLOTS, PART_TABS, type PartShelf } from '../car-part-types';
-import { SHOWROOM_VIEWS } from '../showroom-views';
+import { PART_EFFECTS, PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
+import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
+import type { CarType } from '#game/sim/vehicle-spec';
 import { PERFORMANCE } from './performance';
 
-const TURBO_TYPES = ['volvo', 'saab', 'epa', 'traktor'];
+/** The types the drivetrain parts fit: the turbo, and the gearbox with it. */
+export const TURBO_TYPES: readonly CarType[] = ['volvo', 'saab', 'epa', 'traktor'];
 
 // The effects read PERFORMANCE when asked, not when this file loads, so the tunables take effect while you play.
 export const TURBO: PartShelf = {
