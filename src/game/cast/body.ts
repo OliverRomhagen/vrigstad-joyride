@@ -26,6 +26,9 @@ export interface CastBody {
    * face +z. */
   leftLeg?: BoxPart[];
   rightLeg?: BoxPart[];
+  /** Arms that hang free from the shoulders, so a walk can swing them as it does the legs: their boxes measured down from
+   * the shoulder, at ±`x`. Left out where the arms are part of the body, crossed or holding something. */
+  arms?: { shoulderY: number; x: number; arm: BoxPart[] };
   body: BoxPart[];
 }
 
@@ -132,6 +135,15 @@ const legsOf = (b: CastBody): [right: BoxPart[], left: BoxPart[]] =>
     [...b.leg, ...own].map((p): BoxPart => [p[0], p[1], p[2], p[3] + x, p[4] + b.hipY, p[5], p[6]]),
   ) as [BoxPart[], BoxPart[]];
 
+/** The two arms of a body, right (−x) then left (+x), each at its shoulder: its boxes in the body's own space. Both
+ * empty where it has no free arms. */
+const armsOf = ({ arms }: CastBody): [right: BoxPart[], left: BoxPart[]] =>
+  arms
+    ? ([-arms.x, arms.x].map(x =>
+        arms.arm.map((p): BoxPart => [p[0], p[1], p[2], p[3] + x, p[4] + arms.shoulderY, p[5], p[6]]),
+      ) as [BoxPart[], BoxPart[]])
+    : [[], []];
+
 // ---------- faces ----------
 // One kit for every head, sized from its box, so a new body gets a face with nothing placed by hand: two eyes, two
 // brows and a nose; a mouth, glasses or a grin only where a person's character needs one. Flat 1 cm plates on the
@@ -179,11 +191,15 @@ interface CastParts {
   /** The same legs and soles by leg, right (−x) then left (+x), for a walk that swings each: told apart by the leg
    * they belong to, not by where their boxes end up, which can be on the other side of x = 0 or on it */
   legSides: [right: BoxPart[], left: BoxPart[]];
+  arms: BoxPart[];
+  /** The same arms by arm, right (−x) then left (+x), as `legSides`; empty where the arms are part of the body */
+  armSides: [right: BoxPart[], left: BoxPart[]];
 }
 
 /** Person `p`'s boxes, refined, with their face and sole stripes. */
 export function castParts(p: CastPerson): CastParts {
-  const [right, left] = legsOf(p.body).map(l => ({ legs: l.map(refined), soles: soleStripes(l, p.sole) }));
+  const [right, left] = legsOf(p.body).map(l => ({ legs: l.map(refined), soles: soleStripes(l, p.sole) })),
+    [armRight, armLeft] = armsOf(p.body).map(a => a.map(refined));
   return {
     body: p.body.body.map(refined),
     face: p.face ? faceParts(p.head, p.face) : [],
@@ -193,8 +209,10 @@ export function castParts(p: CastPerson): CastParts {
       [...right.legs, ...right.soles],
       [...left.legs, ...left.soles],
     ],
+    arms: [...armRight, ...armLeft],
+    armSides: [armRight, armLeft],
   };
 }
 
 /** Every box of `c`, in the order the builder draws them. */
-export const allParts = (c: CastParts): BoxPart[] => [...c.body, ...c.face, ...c.legs, ...c.soles];
+export const allParts = (c: CastParts): BoxPart[] => [...c.body, ...c.face, ...c.legs, ...c.soles, ...c.arms];

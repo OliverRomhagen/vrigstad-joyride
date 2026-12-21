@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BoxPart } from '#game/box-part';
-import { PLAT_PELLE, PLAT_PELLE_WORKING } from '#game/cast/plat-pelle';
+import { PLAT_PELLE, PLAT_PELLE_WALKING, PLAT_PELLE_WORKING } from '#game/cast/plat-pelle';
 import { SKROTEN_HOURS } from '#game/opening-hours';
 import {
   CONTAINERS,
@@ -71,7 +71,8 @@ const OWNER_TURN_K = 3; // how quickly he turns, per second
 // Plåt-Pelle's walk and his work (#449), from the art-director agent's design: a heavy man's plod, belly first, his arms crossed
 // until he works. A pedestrian swings 0.6 rad at 2.1 rad a metre; his shorter legs swing less, and more often
 const STRIDE_RAD_PER_M = 2.8, // how far his walk's cycle turns, per metre he walks
-  LEG_SWING_RAD = 0.35, // each leg swings this far either way
+  LEG_SWING_RAD = 0.35, // each leg swings this far either way,
+  ARM_SWING_RAD = 0.3, // and each arm, against the leg on its side
   FULL_STRIDE_MS = 0.6, // and the full swing from this speed (m/s), less when slower, so he stops on both feet
   BOB_M = 0.025, // he rises this much as his legs pass each other
   WADDLE_RAD = 0.06, // and rolls onto the leg he steps on: what says heavy from the chase camera
@@ -546,7 +547,12 @@ export class SkrotenMeshes {
       }
     }
     hips.rotation.x = pitch;
-    walker.body.geometry = working ? rig.working : rig.crossed;
+    // his arms swing while he walks, against his legs; standing, he crosses them again
+    const walking = o.mode === OwnerMode.WALK && !working;
+    rig.arms[0].rotation.x = -ARM_SWING_RAD * k * swing;
+    rig.arms[1].rotation.x = ARM_SWING_RAD * k * swing;
+    for (const a of rig.arms) a.visible = walking;
+    walker.body.geometry = working ? rig.working : walking ? rig.walking : rig.crossed;
   }
 }
 
@@ -784,6 +790,9 @@ interface PelleRig {
   /** his body, at his hips: it leans, waddles and heaves from there */
   hips: THREE.Group;
   crossed: THREE.BufferGeometry;
+  /** his body with his arms uncrossed, while he walks, and the arms that then swing from his shoulders */
+  walking: THREE.BufferGeometry;
+  arms: [THREE.Mesh, THREE.Mesh];
   working: THREE.BufferGeometry;
   /** the sheet he throws, in his hips' frame */
   sheet: THREE.Mesh;
@@ -799,9 +808,15 @@ function pelleRig(): PelleRig {
     { hipY } = PLAT_PELLE.body,
     hips = new THREE.Group(),
     sheet = new THREE.Mesh(boxGeo(SHEET_PARTS), paintMat);
+  const walking = castWalker(PLAT_PELLE_WALKING),
+    arms = walking.arms!;
   hips.position.y = hipY;
   walker.body.position.y = -hipY;
-  hips.add(walker.body, sheet);
+  hips.add(walker.body, sheet, ...arms); // the arms swing from his shoulders, and lean and waddle with his body
+  for (const a of arms) {
+    a.position.y -= hipY;
+    a.visible = false;
+  }
   walker.root.add(hips);
   sheet.visible = false;
   sheet.castShadow = true;
@@ -811,6 +826,8 @@ function pelleRig(): PelleRig {
     walker,
     hips,
     crossed: walker.body.geometry,
+    walking: walking.body.geometry,
+    arms,
     working: castWalker(PLAT_PELLE_WORKING).body.geometry,
     sheet,
   };
