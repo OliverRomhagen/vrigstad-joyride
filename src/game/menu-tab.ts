@@ -2,7 +2,7 @@
 // test hook name them. Plain data; the pause menu (pause-menu.ts) shows them.
 
 /** The menu's tabs. Later work adds to it (the bag, Friends in the multiplayer lab). Kebab-case, as the address shows them. */
-export const MenuTab = { PLAY: 'play', SETTINGS: 'settings', HELP: 'help', ABOUT: 'about' } as const;
+export const MenuTab = { PLAY: 'play', SETTINGS: 'settings', LAB: 'lab', HELP: 'help', ABOUT: 'about' } as const;
 export type MenuTab = (typeof MenuTab)[keyof typeof MenuTab];
 
 const TABS: readonly string[] = Object.values(MenuTab);

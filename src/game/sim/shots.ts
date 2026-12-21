@@ -1,4 +1,4 @@
-// Shots (#17, lab: pickadoll): the weapons, how a shot flies and what it hits. A proof of concept for trying weapons
+// Shots (#17): the weapons, how a shot flies and what it hits. A proof of concept for trying weapons
 // and ammo side by side: the weapon decides how a shot is delivered, the ammo (./ammo.ts) what it does on landing.
 // Plain data and functions: no three.js, no DOM.
 import { CarMode } from '#game/cars';
@@ -7,7 +7,7 @@ import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './car
 import { SurfaceKind } from './physics-world';
 import { Landing, type SplatDef, shotOf } from './splat';
 
-/** The weapons, by the id the lab's `weapon` command and the test hook use. */
+/** The weapons, by the id the `weapon` command and the test hook use. */
 export const WeaponId = {
   ARTPUFFRA: 'artpuffra',
   PICKADOLL: 'pickadoll',

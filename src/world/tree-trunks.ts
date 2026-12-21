@@ -1,4 +1,4 @@
-// Tree trunks as obstacles (lab tree-trunks): each a circle at the tree's foot that BuildingIndex.collide pushes cars,
+// Tree trunks as obstacles: each a circle at the tree's foot that BuildingIndex.collide pushes cars,
 // people, cats and shot probes out of, as a barrier (addBarrier). A trunk that snaps stops colliding. Pure: no three.js,
 // no DOM.
 

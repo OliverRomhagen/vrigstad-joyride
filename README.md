@@ -64,7 +64,7 @@ pnpm run dev      # http://localhost:5173/ is the game, /map.html the map
 pnpm run build
 ```
 
-If `pnpm` fails with `Cannot find module …/pnpm.cjs`, it's Corepack's shim, which can't start pnpm 12: run `corepack disable pnpm`, then `npm i -g pnpm`.
+If `pnpm` fails with `Cannot find module …/pnpm.cjs`, it's Corepack's shim, which can't start pnpm 12, and it also makes `npm i -g pnpm` fail with `EEXIST`: run `corepack disable pnpm`, then `npm i -g pnpm`. Where `corepack` itself is gone and only its links are left, delete the `pnpm` and `pnpx` links beside `node` instead (`ls -l "$(dirname "$(which node)")"` shows them pointing into `corepack/dist`), then run `npm i -g pnpm`.
 
 Refresh the map data with `tools/fetch.sh` and then `pnpm run data` if you want the latest OpenStreetMap edits, and then `pnpm run build`: the data is built into the pages. That part only needs the Python standard library.
 

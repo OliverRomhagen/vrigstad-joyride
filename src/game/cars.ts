@@ -196,7 +196,7 @@ export interface Car extends Point {
   revSteer: number;
   dmg: number; // damage, and the clock (s) of the last hit (health.ts)
   hitAt: number;
-  flat: Wheel | typeof NO_FLAT; // the burst tyre (fotanglar burst one, in the pickadoll lab)
+  flat: Wheel | typeof NO_FLAT; // the burst tyre (fotanglar burst one)
   color: string; // the paint (sRGB): one of T.cols, or one of Plåt-Pelle's special paints (sim/paint-jobs.ts)
   decal: Decal | null; // his flames, stripes or rally number; only his workshop paints them
   mods: CarMods; // Plåt-Pelle's upgrades (sim/upgrades.ts)

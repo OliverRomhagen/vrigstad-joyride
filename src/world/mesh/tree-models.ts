@@ -98,7 +98,7 @@ const SHAPES: Record<TreeArchetype | 'shrubs', Shape> = {
   },
 };
 
-/** A tree's trunk radius at its foot at scale 1, as its models draw it (m): what the tree-trunks lab collides with. */
+/** A tree's trunk radius at its foot at scale 1, as its models draw it (m): what the tree trunks collide with (tree-trunks.ts). */
 export const trunkFootRadiusM = (archetype: TreeArchetype) => SHAPES[archetype].trunkR;
 
 /** how far a near lobe's surface is pushed in or out, as a share of its radius */
