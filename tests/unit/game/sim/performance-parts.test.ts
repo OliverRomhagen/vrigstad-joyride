@@ -44,7 +44,7 @@ describe("Plåt-Pelle's performance parts (#462)", () => {
     ]);
   });
 
-  it('fits turbo and gearbox on the cars and tractors, brakes and tyres on every vehicle but the police car', () => {
+  it('fits turbo and gearbox on the cars and tractors, brakes on every vehicle but the police car, tyres on every car', () => {
     const slots = (t: CarType) => partsFor(t).map(s => s.slot);
     expect(slots('volvo')).toEqual(expect.arrayContaining(['turbo', 'gearbox', 'brakes', 'tyres']));
     expect(slots('traktor')).toEqual(expect.arrayContaining(['turbo', 'gearbox', 'brakes', 'tyres']));
