@@ -17,9 +17,11 @@ import { treatsOf } from './cats';
 import type { Emoting } from './emotes';
 import type { Health } from './health';
 import type { MenuTab } from './menu-tab';
+import type { MooseState } from './moose';
 import type { PlayerState } from './player';
 import type { RapierLabState } from './rapier-lab';
 import type { BikeRider } from './render/bike-rider';
+import type { CarEntry } from './render/car-entry';
 import type { GpuBackend } from './render/gpu-backend';
 import type { Sky } from './render/sky';
 import type { SunStreaks } from './render/sun-streaks';
@@ -41,6 +43,7 @@ export interface TestHookDeps {
   readonly waypoint: { x: number; z: number } | null; // the spot set on the map, or none
   readonly cockpit: boolean; // the camera is in the driver's seat (#473)
   readonly rider: BikeRider['state']; // you on the motocross bike: getting on, riding, off, and how high it flies (#299)
+  readonly carEntry: CarEntry['state']; // climbing into a car or out of it, and how far its door is open; null while nothing climbs (#548)
   readonly firstPerson: boolean; // the camera is at your eyes on foot
   readonly styled: boolean; // frames are drawn through the cel-shaded style (#206): on unless the player turned it off in Graphics
   readonly remotePlayers: number | null; // other players shown (lab: multiplayer); null until its code has loaded
@@ -48,8 +51,8 @@ export interface TestHookDeps {
   readonly ragdolls: number; // people knocked over right now
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
   readonly webgpu: GpuBackend | null; // the WebGPU renderer's backend once it has started: 'webgpu' or 'webgl2'; null on a WebGLRenderer, where it can't start
-  readonly pickadoll: object | null; // ?lab=pickadoll once its code runs: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
-  readonly gallery: object | null; // ?lab=pickadoll once its code runs: a round at the range, whether it runs, its score, the time left and the lit boards (#545)
+  readonly pickadoll: object | null; // the weapons: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
+  readonly gallery: object | null; // a round at the range, whether it runs, its score, the time left and the lit boards (#545)
   readonly heist: object | null; // ?lab=heist once its code runs: the heist's phase, whether you carry the loot, how lit you stand, and each patrol's mode
   readonly conny: object | null; // ?lab=conny once its code runs: the gas meter, hovering, slamming, and the boosts and slams so far
   readonly lillebror: object | null; // ?lab=lillebror once its code runs: his charges, whether he's bursting, and the bursts so far
@@ -131,8 +134,8 @@ export interface TestHookDeps {
     readonly look: KioskKeeperId | null;
     readonly shutterDown: number;
     readonly backHatch: number;
-    readonly drawn: boolean;
-  } | null; // ?lab=kiosk-keeper, null without it: who is behind the front hatch (KioskKeeperId, null while shut), how far down its shutter is and how far up the secret back hatch is, 0 to 1, and whether her meshes have loaded
+  }; // who is behind the kiosk's front hatch (KioskKeeperId, null while shut), how far down its shutter is and how far up the secret back hatch is, 0 to 1
+  readonly moose: readonly { readonly x: number; readonly z: number; readonly state: MooseState }[]; // the moose around the player (src/game/moose.ts)
   readonly dog: { readonly mode: number; readonly x: number; readonly z: number }; // Bulten, Skroten's yard dog: his DogMode (src/game/yard-dog.ts) and where he is
   readonly lights: {
     readonly mode: string;
@@ -303,6 +306,7 @@ export function installTestHook(g: TestHookDeps) {
         lab: g.labs,
         cockpit: g.cockpit,
         rider: g.rider,
+        carEntry: g.carEntry,
         firstPerson: g.firstPerson,
         styled: g.styled,
         remotePlayers: g.remotePlayers,
@@ -386,12 +390,12 @@ export function installTestHook(g: TestHookDeps) {
         night: g.day.night,
         sunLight: g.day.sunLight,
         skroten: { open: g.skroten.open, gateClosedShare: g.skroten.gateClosedShare },
-        kioskKeeper: g.kioskKeeper && {
+        kioskKeeper: {
           look: g.kioskKeeper.look,
           shutterDown: g.kioskKeeper.shutterDown,
           backHatch: g.kioskKeeper.backHatch,
-          drawn: g.kioskKeeper.drawn,
         },
+        moose: g.moose.map(m => ({ x: m.x, z: m.z, state: m.state })),
         dog: { mode: g.dog.mode, x: g.dog.x, z: g.dog.z },
         lights: {
           mode: g.lights.mode,

@@ -8,7 +8,7 @@
 # raggare-brawlers.md). gritty_kit.py has the paints, the parts and the export. Run headless, then compress as the
 # cars are:
 #   blender -b -P docs/plans/npc-drafts/blender/wagge.py -- /tmp/wagge.glb [--armed]
-#   npx gltfpack -i /tmp/wagge.glb -o docs/plans/npc-drafts/wagge.glb -cc -ke -vpf
+#   pnpm exec gltfpack -i /tmp/wagge.glb -o docs/plans/npc-drafts/wagge.glb -cc -ke -vpf
 # -vpf keeps the positions in metres: the material reads its noise and stains from them.
 import os
 import sys

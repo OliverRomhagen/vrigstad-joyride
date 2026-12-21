@@ -414,4 +414,20 @@ describe('the real clock (#1677)', () => {
     commands.run('time real');
     expect(pace.real).toBe(true);
   });
+
+  it("puts `time dawn` and `time dusk` at a low sun on the clock's date, not at 05:00 and 19:00", () => {
+    const at = (utcMs: number, moment: string) => {
+      const commands = new Commands();
+      const c = makeRealClock(utcMs);
+      registerDayCommands(commands, c, makePace(), () => {});
+      commands.run(`time ${moment}`);
+      return sunOf(c, { x: 0, y: 0, z: 0, elevationDeg: 0 }).elevationDeg;
+    };
+    for (const day of [WINTER_EVENING, SUMMER_NOON])
+      for (const moment of ['dawn', 'dusk']) {
+        const elevation = at(day, moment);
+        expect(elevation, moment).toBeGreaterThan(0); // up, where 05:00 and 19:00 are black night in December
+        expect(elevation, moment).toBeLessThan(15); // and low
+      }
+  });
 });
