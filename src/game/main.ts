@@ -968,7 +968,9 @@ pause.addTab({ id: MenuTab.ABOUT, title: 'About', icon: Info, mount: el => {
   const about = el.appendChild(document.createElement('div'));
   about.id = 'pause-about';
   mount(AboutPanel, { target: about, props: { renderer: drawnWith, build: __BUILD__ } });
-  el.append($('card').querySelector('.fine')!.cloneNode(true));
+  const credits = $('credits').cloneNode(true) as HTMLElement;   // by its id: with ?net=relay the join notice above Start is the card's first .fine line
+  credits.removeAttribute('id');
+  el.append(credits);
 } });
 $('build').textContent = __BUILD__;
 // The map already pauses the game; opening the pause menu under it would make closing the map lock the mouse over the menu.
