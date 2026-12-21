@@ -266,6 +266,21 @@ describe('people standing together', () => {
     expect(Math.cos(m.h - toward(m, w.n))).toBeCloseTo(1, 4); // south, back at n: π or -π
   });
 
+  it('face where a partner who stopped a moment ago ends up standing, not where they still trail it', () => {
+    // m stops first on the north side, 0.4 m short of their spot across from where n stops; n walks on for a few
+    // more steps and stops on the south side while m is still easing into place
+    const w = crowd(1);
+    Object.assign(w.n, { t: w.n.t - 0.3, x: w.n.x - 0.3, z: 1, idle: 0, walk: 0.201 }); // five 0.05 s steps to its stop
+    const m: Npc = { ...w.n, id: 2, side: -1, t: w.n.t + 0.24, x: w.n.x - 0.1, z: -1, idle: 0, walk: 0.01 }; // one step
+    w.c.npcs.push(m);
+    w.run(0.25);
+    expect(w.n.chatId).toBe(m.id);
+    expect(30 - m.x).toBeGreaterThan(0.1); // m still trails their spot at x = 30 when n pairs with them
+    w.run(3);
+    expect(m.x).toBeCloseTo(30, 2); // both settle at x = 30, straight across
+    expect(w.n.h).toBeCloseTo(0, 2); // north, at m's spot, not north-west at where m was
+  });
+
   it("don't pair with someone standing farther off", () => {
     const w = standBeside(4);
     w.run(3);

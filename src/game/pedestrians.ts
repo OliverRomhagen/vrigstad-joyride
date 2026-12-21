@@ -337,7 +337,7 @@ export class Crowd {
       off = r.c <= 3 ? walkOffset(n.ri, (n.side * n.dir) as -1 | 1) * n.side : 0; // side of travel times direction: the road's own side
     const k = n.first ? 1 : Math.min(1, dt * 4),
       px = A[0] + dx * n.t - dz * off,
-      pz = A[1] + dz * n.t + dx * off;
+      pz = A[1] + dz * n.t + dx * off; // their place on the path: keep in step with pathSpot
     let rx = 0,
       rz = 0;
     if (mad) {
