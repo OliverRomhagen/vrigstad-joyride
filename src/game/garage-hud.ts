@@ -29,6 +29,7 @@ export class GarageHud {
   private readonly g: GarageHudDeps;
   private drawn = -1; // the Garage version drawn
   private drawnKr = -1;
+  private drawnShelf = ''; // the tab and shelf drawn: the parts plate keeps its scroll while they stay the same
   private wasOpen = false;
   // what each draw rebuilds; display: contents, so its plates are still the grid's items. The live line stays outside it,
   // the same node throughout, so a screen reader reads Plåt-Pelle only when what he says changes, not on every redraw
@@ -82,6 +83,7 @@ export class GarageHud {
       if (!open) {
         this.live.textContent = ''; // so his first line is read again next time it opens
         this.closePicker();
+        this.drawnShelf = ''; // opened again, it starts at the plate's top
       }
       body.classList.toggle('in-garage', open);
       this.wasOpen = open;
@@ -207,6 +209,11 @@ export class GarageHud {
       focused = root.ownerDocument.activeElement,
       refocus = focused instanceof HTMLElement && root.contains(focused) ? focused.dataset.act : undefined;
     const hadFocus = this.pickerHost.contains(focused) ? (focused as HTMLElement) : null; // the redraw takes the node out of the page, which drops its focus
+    // the parts plate scrolls on a phone, and the redraw makes it anew at its top: on the same shelf, put it back where it was,
+    // so the colour wheel doesn't scroll out of view when a drag changes the bill
+    const shelf = garage.tab + ':' + garage.cat,
+      scrolled = shelf === this.drawnShelf ? (this.view.querySelector('.g-parts')?.scrollTop ?? 0) : 0;
+    this.drawnShelf = shelf;
     this.view.innerHTML = `
 <header class="g-top"><div class="g-sign">Skroten · Verkstan<small>Plåt-Pelle’s lift</small></div><div class="g-car plate"><b>${esc(carName())}</b></div><div class="g-kr plate">${fmtKr(wallet.kr)}</div></header>
 <div class="g-tabs" role="tablist" aria-label="Verkstan">${tabs}</div>
@@ -222,7 +229,10 @@ export class GarageHud {
 </section>
 <section class="g-stats plate" aria-label="What it does to the car">${stats}${note ? `<p class="g-note"><kbd>T</kbd>${esc(note)}</p>` : ''}</section>
 <div class="g-keys">${KEYS}</div>`;
+    const opening = garage.customOpen && !this.picker; // placePicker scrolls a new wheel into view: leave that be
     this.placePicker(root.querySelector('.g-picker-slot'), hadFocus);
+    const parts = this.view.querySelector('.g-parts'); // after the picker is back in it, or the plate is too short to scroll that far
+    if (parts && scrolled && !opening) parts.scrollTop = scrolled;
     if (this.live.textContent !== line) this.live.textContent = line;
     // the button you were on is a new node now: focus it again, so Tab carries on from there instead of from the top
     if (refocus)

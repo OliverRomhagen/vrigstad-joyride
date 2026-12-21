@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { type LampState, lampsOff } from '#game/car-lamps';
 import type { Car } from '#game/cars';
 import type { RenderedCar } from '#game/render/car-meshes';
+import { DECALS } from '#game/sim/paint-jobs';
 
 // car-meshes.ts loads models.ts, which draws its blob shadow on a canvas as it loads: a 2D context that draws nothing
 let CarMeshes: typeof import('#game/render/car-meshes').CarMeshes;
@@ -18,6 +19,7 @@ function meshes(
   lampGeo: (type: string, end: 1 | -1) => THREE.BufferGeometry | null,
   bike?: { lift(c: Car): number; tilt(c: Car): THREE.Quaternion | null; shift(c: Car): THREE.Vector3 | null },
   sharesCarGeo: (paint: string) => boolean = () => true,
+  decorate: () => void = () => {},
 ) {
   return new CarMeshes({
     scene: new THREE.Scene(),
@@ -37,7 +39,7 @@ function meshes(
     },
     barGeo: new THREE.BufferGeometry(),
     barMat: new THREE.MeshBasicMaterial(),
-    vehicleVisuals: { sync() {}, attach() {}, dispose() {}, paint() {}, decorate() {} } as never,
+    vehicleVisuals: { sync() {}, attach() {}, dispose() {}, paint() {}, decorate } as never,
     bodyMotion: { add() {}, remove() {} } as never,
     repainted: () => {},
     bike,
@@ -201,5 +203,18 @@ describe('CarMeshes and a colour mixed to order (#1044)', () => {
     c.body.geometry.addEventListener('dispose', gone);
     m.detach(c);
     expect(gone).toHaveBeenCalledOnce();
+  });
+
+  it("redraws a striped car's stripes only when a respray turns them from light to dark", () => {
+    const decorate = vi.fn(),
+      m = meshes(byEnd, undefined, owns, decorate),
+      c = m.attach({ ...car(), color: '#20304a', decal: DECALS.STRIPES } as Car, undefined);
+    decorate.mockClear();
+    c.color = '#3a2a1a'; // dark to dark, as a drag across the wheel passes: the same light stripes
+    m.placeCar(c);
+    expect(decorate).not.toHaveBeenCalled();
+    c.color = '#f0e8d0'; // dark to light: dark stripes now
+    m.placeCar(c);
+    expect(decorate).toHaveBeenCalledOnce();
   });
 });

@@ -50,8 +50,11 @@ const HALF = 0.5;
 // svelte-ignore state_referenced_locally
 const start = clampToLimits(limits, hexToOklch(value));
 let l = $state(start.l);
+// the chroma asked for, bounded by the limits but not by the gamut: at a lightness where the screen can show less, the colour
+// shown and sent is clamped (shownChroma), and coming back from there brings the asked chroma back
 let c = $state(start.c);
 let h = $state(start.h);
+const shownChroma = $derived(clampToLimits(limits, { l, c, h }).c);
 // the colour as #rrggbb: kept apart from l, c and h, since a preset or a typed hex must come out exactly as it is (the owner
 // matches it against its own list), which the trip through OKLCH can miss by a unit
 let hex = $state(oklchToHex(start));
@@ -59,15 +62,15 @@ let hex = $state(oklchToHex(start));
 let hexText = $state(hex);
 let canvas: HTMLCanvasElement | undefined = $state();
 
-const markerX = $derived(50 + 50 * (c / MAX_CHROMA) * Math.cos((h * Math.PI) / 180));
-const markerY = $derived(50 + 50 * (c / MAX_CHROMA) * Math.sin((h * Math.PI) / 180));
+const markerX = $derived(50 + 50 * (shownChroma / MAX_CHROMA) * Math.cos((h * Math.PI) / 180));
+const markerY = $derived(50 + 50 * (shownChroma / MAX_CHROMA) * Math.sin((h * Math.PI) / 180));
 
 // what the owner is told, and what the text field shows, once the colour moved; `exact` is a colour given as #rrggbb
 function set(o: Oklch, exact?: string) {
   const given = exact && allowedBy(limits, hexToOklch(exact)) ? exact : undefined,
     k = given ? o : clampToLimits(limits, o);
   l = k.l;
-  c = k.c;
+  c = given ? o.c : Math.min(limits.maxChroma, Math.max(0, o.c)); // kept as asked: see shownChroma
   h = k.h;
   const now = given ?? oklchToHex(k);
   hexText = now;
@@ -97,7 +100,9 @@ function fromPointer(e: PointerEvent) {
   const box = (e.currentTarget as HTMLElement).getBoundingClientRect(),
     dx = (e.clientX - box.left - box.width * HALF) / (box.width * HALF),
     dy = (e.clientY - box.top - box.height * HALF) / (box.height * HALF);
-  set({ l, c: Math.min(1, Math.hypot(dx, dy)) * MAX_CHROMA, h: ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360 });
+  const hue = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
+  // past the edge the wheel shows the edge's colour, so that is the chroma picked, not the pointer's distance
+  set({ l, c: clampToLimits(limits, { l, c: Math.min(1, Math.hypot(dx, dy)) * MAX_CHROMA, h: hue }).c, h: hue });
 }
 function wheelDown(e: PointerEvent) {
   (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -110,16 +115,22 @@ function wheelKey(e: KeyboardEvent) {
   const big = e.shiftKey ? BIG_STEP : 1;
   if (e.key === 'ArrowLeft') set({ l, c, h: (h - HUE_STEP * big + 360) % 360 });
   else if (e.key === 'ArrowRight') set({ l, c, h: (h + HUE_STEP * big) % 360 });
-  else if (e.key === 'ArrowUp') set({ l, c: c + CHROMA_STEP * big, h });
-  else if (e.key === 'ArrowDown') set({ l, c: Math.max(0, c - CHROMA_STEP * big), h });
+  else if (e.key === 'ArrowUp') set({ l, c: shownChroma + CHROMA_STEP * big, h });
+  else if (e.key === 'ArrowDown') set({ l, c: Math.max(0, shownChroma - CHROMA_STEP * big), h });
   else return;
   e.preventDefault();
 }
 
 // the sliders: lightness and chroma in hundredths, hue in degrees
-const slide = (field: 'l' | 'c' | 'h') => (e: Event & { currentTarget: HTMLInputElement }) => {
+const SLIDERS = { LIGHTNESS: 'l', CHROMA: 'c', HUE: 'h' } as const;
+type Slider = (typeof SLIDERS)[keyof typeof SLIDERS];
+const slide = (field: Slider) => (e: Event & { currentTarget: HTMLInputElement }) => {
   const v = e.currentTarget.valueAsNumber;
-  set({ l: field === 'l' ? v / 100 : l, c: field === 'c' ? v / 100 : c, h: field === 'h' ? v : h });
+  set({
+    l: field === SLIDERS.LIGHTNESS ? v / 100 : l,
+    c: field === SLIDERS.CHROMA ? v / 100 : c,
+    h: field === SLIDERS.HUE ? v : h,
+  });
 };
 const stops = (at: (t: number) => Oklch, n: number) =>
   Array.from({ length: n }, (_, i) => oklchToHex(at(i / (n - 1)))).join(', ');
@@ -177,7 +188,7 @@ $effect(() => {
     aria-valuemin={0}
     aria-valuemax={360}
     aria-valuenow={Math.round(h)}
-    aria-valuetext="hue {Math.round(h)} degrees, chroma {Math.round(c * 100)}"
+    aria-valuetext="hue {Math.round(h)} degrees, chroma {Math.round(shownChroma * 100)}"
     onpointerdown={wheelDown}
     onpointermove={wheelMove}
     onkeydown={wheelKey}
@@ -195,7 +206,7 @@ $effect(() => {
       max="100"
       step="1"
       value={Math.round(l * 100)}
-      oninput={slide('l')}
+      oninput={slide(SLIDERS.LIGHTNESS)}
       style="--track:{lightnessTrack}"
     >
   </div>
@@ -207,8 +218,8 @@ $effect(() => {
       min="0"
       max={Math.round(MAX_CHROMA * 100)}
       step="1"
-      value={Math.round(c * 100)}
-      oninput={slide('c')}
+      value={Math.round(shownChroma * 100)}
+      oninput={slide(SLIDERS.CHROMA)}
       style="--track:{chromaTrack}"
     >
   </div>
@@ -221,7 +232,7 @@ $effect(() => {
       max="360"
       step="1"
       value={Math.round(h)}
-      oninput={slide('h')}
+      oninput={slide(SLIDERS.HUE)}
       style="--track:{hueTrack}"
     >
   </div>
@@ -236,7 +247,7 @@ $effect(() => {
       autocomplete="off"
       autocapitalize="off"
       spellcheck="false"
-      maxlength="7"
+      maxlength="9"
       value={hexText}
       oninput={typeHex}
       aria-invalid={parseHexInput(hexText) === null}
