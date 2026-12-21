@@ -61,16 +61,20 @@ const pct = (share: number) => `${Math.round(share * 100)} %`;
 // every vehicle type, as players read its name; the police car is in none of Skroten's tables, since he won't touch one
 const vehicles = (Object.keys(VEHICLE_SPECS) as CarType[]).map(type => ({ type, name: VEHICLE_SPECS[type].name }));
 
+// a sum without its unit, in the same Swedish style as fmtKr (2 000), for a table that names the unit once: three columns of
+// "riksdaler" don't fit a phone
+const sek = (kr: number) => kr.toLocaleString('sv-SE');
+
 function skrotenCars(): GameTable {
   const rows = vehicles.flatMap(({ type, name }) => {
     const pays = carPrice(type, undefined, 0),
       asks = salePrice(type, undefined),
       mend = repairPrice(type, undefined, DMG_MAX);
-    return pays === null || asks === null || mend === null ? [] : [[name, fmtKr(pays), fmtKr(asks), fmtKr(mend)]];
+    return pays === null || asks === null || mend === null ? [] : [[name, ...[pays, asks, mend].map(sek)]];
   });
   return {
-    title: 'What Plåt-Pelle pays, asks and charges',
-    head: ['Vehicle', 'He pays', 'On his lot', 'Mending, at most'],
+    title: 'What Plåt-Pelle pays, asks and charges, in riksdaler',
+    head: ['Vehicle', 'He pays', 'He asks', 'Mending, max'],
     rows,
     note: `He pays that for a whole one. Damage takes his offer down, to ${fmtKr(SCRAP_KR)} at the worst, and mending costs less the less damaged it is. A flat tyre costs ${fmtKr(TYRE_KR)} more to mend, and takes as much off his offer. Some models are worth more than others of their kind.`,
   };
@@ -113,7 +117,14 @@ function partsTable(title: string, types: readonly CarType[]): GameTable {
     const fits = vehicles.filter(v => types.includes(v.type) && shelf.fits(v.type));
     if (!fits.length) return [];
     const only = fits.length < types.length ? ` (${fits.map(v => v.name).join(', ')})` : '';
-    return shelf.options.map(o => [`${shelf.label}: ${o.name}`, fmtKr(o.kr), o.help + only]);
+    // the shelf's name only where the part's own doesn't say it ("Liten turbo" and "Nummer 7", but "Fälgar: Krom"), so the
+    // column stays narrow on a phone
+    const label = shelf.label.toLowerCase();
+    const named = (name: string) => {
+      const n = name.toLowerCase();
+      return n.includes(label) || label.includes(n.split(' ')[0]) ? name : `${shelf.label}: ${name}`;
+    };
+    return shelf.options.map(o => [named(o.name), sek(o.kr), o.help + only]);
   });
   return {
     title,
@@ -143,6 +154,6 @@ export const GAME_TABLES: Record<string, () => GameTable> = {
   trisslott,
   'skroten-cars': skrotenCars,
   'skroten-work': skrotenWork,
-  'car-parts': () => partsTable('Parts for the cars', carTypes()),
-  'motocross-parts': () => partsTable('Parts for the motocross', [CROSSER]),
+  'car-parts': () => partsTable('Parts for the cars, in riksdaler', carTypes()),
+  'motocross-parts': () => partsTable('Parts for the motocross, in riksdaler', [CROSSER]),
 };
