@@ -128,7 +128,8 @@ export class Garage {
   cat: GarageShelf = GARAGE_SHELVES.FIX;
   /** Where the turntable is turning to (rad, as `turn`), or null when it isn't: a drag cancels it. */
   turnGoal: number | null = null;
-  private shown: ShowroomView | null = null; // the view the turntable was last sent to: a drag leaves it, a pick compares with it
+  /** The view the turntable was last sent to: a drag leaves it, a pick compares with it. */
+  private shown: ShowroomView | null = null;
   /** The camera pitch the open shelf's view wants (rad), or null after a drag took the camera. */
   pitchGoal: number | null = null;
   version = 0; // goes up whenever what the HUD draws changes

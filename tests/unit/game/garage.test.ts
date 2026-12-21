@@ -416,7 +416,9 @@ describe('the garage turning the car to the shelf', () => {
     t.garage.glide(10);
     t.garage.pick(0); // Original: the car stays facing the tails
     expect(t.garage.turnGoal).toBeNull();
-    t.garage.pick(t.garage.choices().findIndex(c => c.name === 'Gula strålkastare')); // on the open shelf, as a player picks
+    const yellow = t.garage.choices().findIndex(c => c.name === 'Gula strålkastare');
+    expect(yellow).toBeGreaterThanOrEqual(0);
+    t.garage.pick(yellow); // on the open shelf, as a player picks
     expect(t.garage.turnGoal).toBeCloseTo(turnFor(SHELF_VIEWS[PART_SLOTS.LAMPS]));
   });
 });
