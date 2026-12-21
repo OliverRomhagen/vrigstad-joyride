@@ -228,6 +228,12 @@ describe('layoutPlots', () => {
     expect(x).toBeGreaterThan(2); // beside the house, not at its front
     const fromCentre = Math.min(segmentDistance(x, z, -200, 0, 0, 0), segmentDistance(x, z, 0, 0, 40, 10));
     expect(fromCentre).toBeCloseTo(2.75, 6);
+    // on the piece it leaves, not the house's own, so the curb is lowered there
+    expect(p.driveway!.fromRi).toBe(1);
+    // a sidewalk mapped with the street's name isn't a piece of it: the driveway still starts at the carriageway
+    const WALK: Road = { c: RoadClass.PATH, n: 'Villagatan', p: [0, 5, 40, 5], i: 3, s: RoadUse.SIDEWALK };
+    const walked = plots([house(-20, 8, 10, 6), house(-8, 8, 10, 6)], [END, ON, WALK]).find(q => q.house[0] === -8)!;
+    expect(walked.driveway).toEqual(p.driveway);
   });
 
   it("keeps a driveway's start out of a junction's corner, where the house has another way in", () => {
@@ -251,7 +257,7 @@ describe('layoutPlots', () => {
     // a shed in the way: a track on along where the street would run, then in
     const shed = house(2, 5, 4, 4);
     const [bent] = plots([house(10, 8, 10, 8), shed], [END]).filter(p => p.house[0] === 10);
-    expect(bent.driveway).toMatchObject({ widthM: 2.2, track: true });
+    expect(bent.driveway).toMatchObject({ widthM: 2.2, isTrack: true });
     for (const [i, v] of [0, 2.75, 22, 2.75, 22, 12].entries()) expect(bent.driveway!.p[i]).toBeCloseTo(v, 6);
     // however far past the end the bend is: 36 m along the street's line here
     const [farther] = plots([house(18, 8, 16, 8), house(2, 5, 4, 4), house(8, 6, 4, 4)], [END]).filter(
@@ -261,7 +267,7 @@ describe('layoutPlots', () => {
     // and a path behind it: straight from the path's edge instead, joining it rather than running beside it
     const PATH: Road = { c: RoadClass.PATH, n: '', p: [-30, 30, 60, 30], i: 2 };
     const [joined] = plots([house(10, 8, 10, 8), shed], [END, PATH]).filter(p => p.house[0] === 10);
-    expect(joined.driveway!.track).toBe(true);
+    expect(joined.driveway!.isTrack).toBe(true);
     for (const [i, v] of [22, 29.25, 22, 12].entries()) expect(joined.driveway!.p[i]).toBeCloseTo(v, 6);
     expect(joined.driveway!.fromRi).toBeDefined(); // the path's curb, not the street's, for the streetscape
     // the nearest path of two, and none out of TRACK_REACH_M (30 m), where it goes round instead
@@ -281,7 +287,7 @@ describe('layoutPlots', () => {
     const [before, past] = [-12, 10].map(x => laid.find(p => p.house[0] === x)!.driveway!);
     expect(before).toEqual({ p: [0, 2.75, 0, 12], widthM: 3.2, source: 'inferred' });
     // from its edge, 1.6 m east of its centre line, on along the street's line and in
-    expect(past).toMatchObject({ track: true, joinsDriveway: true });
+    expect(past).toMatchObject({ isTrack: true, joinsDriveway: true });
     for (const [i, v] of [1.6, 2.75, 22, 2.75, 22, 12].entries()) expect(past.p[i]).toBeCloseTo(v, 5);
   });
 
@@ -292,7 +298,7 @@ describe('layoutPlots', () => {
     const sheds = [house(2, 4, 2.5, 2.5), house(17, 6, 3, 3)];
     const laid = plots([house(-24, 8, 10, 8), house(-12, 8, 10, 8), house(8, 4, 8, 8), ...sheds], [END]);
     const track = laid.find(p => p.house[0] === 8)!.driveway!;
-    expect(track).toMatchObject({ track: true, joinsDriveway: true });
+    expect(track).toMatchObject({ isTrack: true, joinsDriveway: true });
     for (const [i, v] of [1.6, 8, 6, 8].entries()) expect(track.p[i]).toBeCloseTo(v, 6);
   });
 
@@ -303,7 +309,7 @@ describe('layoutPlots', () => {
     const laid = plots([house(10, 8, 10, 8), house(2, 5, 4, 4), house(23, 14, 8, 8)], [END]);
     const [first, second] = [10, 23].map(x => laid.find(p => p.house[0] === x)!.driveway!);
     for (const [i, v] of [0, 2.75, 8, 2.75, 8, 12].entries()) expect(first.p[i]).toBeCloseTo(v, 6);
-    expect(second).toMatchObject({ track: true, joinsDriveway: true });
+    expect(second).toMatchObject({ isTrack: true, joinsDriveway: true });
     for (const [i, v] of [9.1, 2.75, 33, 2.75, 33, 18].entries()) expect(second.p[i]).toBeCloseTo(v, 5);
   });
 

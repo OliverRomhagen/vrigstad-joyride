@@ -10,7 +10,7 @@ import {
   industrialFences,
   layoutBoundaries,
 } from '#world/plot-boundaries';
-import type { Plot } from '#world/plots';
+import { DrivewaySource, type Plot } from '#world/plots';
 import { pointInPolygon, polygonBounds } from '#world/polygon';
 import { RoadNetwork } from '#world/roads';
 import type { Profile } from '#world/streetscape-rules';
@@ -190,7 +190,7 @@ describe('layoutBoundaries', () => {
       side: 1,
       outline: [0, 40, 20, 40, 20, 70, 0, 70],
       house: [5, 50, 15, 50, 15, 60, 5, 60],
-      driveway: { p: [19, 2.75, 19, 55], widthM: 3.2, source: 'inferred' },
+      driveway: { p: [19, 2.75, 19, 55], widthM: 3.2, source: DrivewaySource.INFERRED },
     };
     const runs = layoutBoundaries([...row(3), back], centre);
     const onLine = runs.filter(r => xs(r).every(x => x === 20) && Math.min(...zs(r)) < 55);
@@ -238,7 +238,7 @@ describe('layoutBoundaries', () => {
       side: 1,
       outline: [0, 40, 20, 40, 20, 70, 0, 70],
       house: [5, 50, 15, 50, 15, 60, 5, 60],
-      driveway: { p: [19.5, 2.75, 19.5, 55], widthM: 2.2, source: 'inferred', track: true },
+      driveway: { p: [19.5, 2.75, 19.5, 55], widthM: 2.2, source: DrivewaySource.INFERRED, isTrack: true },
     };
     const runs = layoutBoundaries([...row(3), back], centre);
     expect(runs.filter(r => xs(r).every(x => x === 20) && Math.min(...zs(r)) < 55)).toEqual([]);
@@ -464,7 +464,7 @@ describe('drivewaySurface', () => {
     expect(asphalt('outskirts')).toBeLessThan(0.25);
     expect(drivewaySurface(plots[7], 'centre')).toBe(drivewaySurface(plots[7], 'centre'));
     // a track is always gravel, wherever it is
-    const track = { ...plots[0], driveway: { ...plots[0].driveway!, track: true as const } };
+    const track = { ...plots[0], driveway: { ...plots[0].driveway!, isTrack: true as const } };
     expect(drivewaySurface(track, 'centre')).toBe(Surface.GRAVEL);
   });
 });

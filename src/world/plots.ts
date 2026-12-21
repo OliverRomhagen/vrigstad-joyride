@@ -101,8 +101,11 @@ export interface Driveway {
   widthM: number;
   source: DrivewaySource;
   /** a narrow gravel track, not a paved or gravelled driveway its width: past a street's end, round to the house */
-  track?: true;
-  /** the road a track starts on, when that isn't its plot's street: its curb is lowered there, not the street's */
+  isTrack?: true;
+  /**
+   * the road a generated driveway or track starts on, when that isn't its plot's own piece of street (another piece of
+   * the same street past its end, or another road or path): its curb is lowered there, not the plot's piece's
+   */
   fromRi?: number;
   /** a track that starts on another plot's driveway, which it joins: it lowers no curb of its own */
   joinsDriveway?: true;
@@ -490,7 +493,10 @@ export function layoutPlots(inp: PlotInputs): Plot[] {
   const piecesByName = new Map<string, number[]>();
   roads.lines.forEach((_l, ri) => {
     const name = data.r[ri].n;
-    if (name) piecesByName.set(name, [...(piecesByName.get(name) ?? []), ri]);
+    // the carriageway only, as in `segments`: a sidewalk or driveway mapped with the street's name isn't a piece of it
+    const use = data.r[ri].s;
+    if (name && use !== RoadUse.DRIVEWAY && use !== RoadUse.SIDEWALK)
+      piecesByName.set(name, [...(piecesByName.get(name) ?? []), ri]);
   });
   const streetSegments = { segments, cells: segmentCells };
   const claimantCells = new Cells(claimants.length, i => claimants[i]);
@@ -851,9 +857,9 @@ function driveway(
   // it may bend away, and a driveway there starts at its nearest edge instead: square to the piece, as its ribbon
   // ends square at a dead end
   const streetPieces = pieces.includes(f.ri) ? pieces : [...pieces, f.ri];
-  // the nearest point of roads `ris`' edges to b, and how far it is
-  const nearestEdge = (b: Pt, ris: readonly number[] = streetPieces): Pt & { d: number } => {
-    let best = { x: b.x, z: b.z, nx: 0, nz: 0, d: Infinity };
+  // the nearest point of roads `ris`' edges to b, how far it is, and the road it is on
+  const nearestEdge = (b: Pt, ris: readonly number[] = streetPieces): Pt & { d: number; ri: number } => {
+    let best = { x: b.x, z: b.z, nx: 0, nz: 0, d: Infinity, ri: f.ri };
     for (const ri of ris) {
       const { p, c } = roads.lines[ri];
       const half = ROAD_WIDTH_M[c] / 2;
@@ -866,11 +872,13 @@ function driveway(
         // out from the centre line at right angles, on the house's side
         const side = Math.sign((bx - ax) * (b.z - az) - (bz - az) * (b.x - ax)) || 1;
         const [nx, nz] = [((az - bz) / length) * side * half, ((bx - ax) / length) * side * half];
-        best = { x: ax + (bx - ax) * t, z: az + (bz - az) * t, nx, nz, d };
+        best = { x: ax + (bx - ax) * t, z: az + (bz - az) * t, nx, nz, d, ri };
       }
     }
-    return { x: best.x + best.nx, z: best.z + best.nz, d: best.d };
+    return { x: best.x + best.nx, z: best.z + best.nz, d: best.d, ri: best.ri };
   };
+  // what a driveway or track that starts on road `ri` says of it: nothing on the plot's own piece, else that road
+  const startsOn = (ri: number): Partial<Driveway> => (ri === f.ri ? {} : { fromRi: ri });
   // whether a start is within reach of another street, which a driveway keeps it clear of
   const reachM = WIDEST_ROAD_M / 2 + DRIVEWAY_WIDTH_M / 2 + JUNCTION_CLEAR_M;
   const atJunction = (a: Pt) => {
@@ -885,8 +893,9 @@ function driveway(
     return near;
   };
   const offStreet = (a: Pt) => project(roads.lines[f.ri].p, a.x, a.z).d > vStartM + OFF_STREET_M;
-  // whether the strip along a–b runs through no building but `to`
-  const clear = (a: Pt, b: Pt, to?: readonly number[], widthM = DRIVEWAY_WIDTH_M) => {
+  // whether the strip along a–b, a driveway's or a track's, runs through no building but `to`
+  const clear = (a: Pt, b: Pt, to?: readonly number[], isTrack = false) => {
+    const widthM = isTrack ? TRACK_WIDTH_M : DRIVEWAY_WIDTH_M;
     const r = widthM / 2;
     const [x0, x1, z0, z1] = [
       Math.min(a.x, b.x) - r,
@@ -896,7 +905,7 @@ function driveway(
     ];
     const hit = (o: Bounds & { p: readonly number[] }) =>
       o.p !== to && o.x1 > x0 && o.x0 < x1 && o.z1 > z0 && o.z0 < z1 && stripHits(o.p, a, b, widthM);
-    if (widthM === DRIVEWAY_WIDTH_M) return !obstacles.some(hit);
+    if (!isTrack) return !obstacles.some(hit);
     // a track reaches further than the buildings gathered for the plot; and it can come to the garage it leads to at an
     // angle, where its end's corner would run into it, so that counts too, less STRIP_MARGIN_M, as a square end does
     let blocked = false;
@@ -941,8 +950,11 @@ function driveway(
     }
     const a = nearestEdge(b);
     if (clearOfJunctions && atJunction(a)) return null;
-    if (!tracks) return Math.hypot(b.x - a.x, b.z - a.z) >= MIN_DRIVEWAY_M && clear(a, b, to) ? generated(a, b) : null;
-    const track = (...points: Pt[]): Driveway => ({ ...generated(...points), widthM: TRACK_WIDTH_M, track: true });
+    if (!tracks)
+      return Math.hypot(b.x - a.x, b.z - a.z) >= MIN_DRIVEWAY_M && clear(a, b, to)
+        ? { ...generated(a, b), ...startsOn(a.ri) }
+        : null;
+    const track = (...points: Pt[]): Driveway => ({ ...generated(...points), widthM: TRACK_WIDTH_M, isTrack: true });
     // straight from the nearest road or path it reaches clear, an old track among them, which it joins rather than
     // running beside; else round the street's line
     const box = { x0: b.x - TRACK_REACH_M, x1: b.x + TRACK_REACH_M, z0: b.z - TRACK_REACH_M, z1: b.z + TRACK_REACH_M };
@@ -951,16 +963,16 @@ function driveway(
       reached.add(segments[k * 5 + 4]);
     });
     const starts: (Pt & { d: number; from: Partial<Driveway> })[] = [
-      ...[...reached].map(ri => ({ ...nearestEdge(b, [ri]), from: streetPieces.includes(ri) ? {} : { fromRi: ri } })),
+      ...[...reached].map(ri => ({ ...nearestEdge(b, [ri]), from: startsOn(ri) })),
       ...laid.map(d => ({ ...drivewayEdge(d, b), from: { joinsDriveway: true as const } })),
     ]
       .filter(e => e.d < TRACK_REACH_M && e.d >= MIN_DRIVEWAY_M)
       .sort((e, g) => e.d - g.d || e.x - g.x || e.z - g.z);
-    for (const e of starts) if (clear(e, b, to, TRACK_WIDTH_M)) return { ...track(e, b), ...e.from };
+    for (const e of starts) if (clear(e, b, to, true)) return { ...track(e, b), ...e.from };
     // round: from the street's edge, or from a driveway laid across the way, on to where the street would run, then in
-    if (!clear(onLine, b, to, TRACK_WIDTH_M)) return null;
+    if (!clear(onLine, b, to, true)) return null;
     const candidates: (Pt & { d: number; from: Partial<Driveway> })[] = [
-      { ...a, d: Math.hypot(onLine.x - a.x, onLine.z - a.z), from: {} },
+      { ...a, d: Math.hypot(onLine.x - a.x, onLine.z - a.z), from: startsOn(a.ri) },
       ...laid.map(d => ({ ...drivewayEdge(d, onLine), from: { joinsDriveway: true as const } })),
     ];
     // and where the street's line leaves a driveway laid on it, such as another track round the same way, which it
@@ -991,7 +1003,7 @@ function driveway(
       // the street's edge however far along its line the bend is; a laid driveway within TRACK_REACH_M of the bend
       .filter(e => e.d >= MIN_DRIVEWAY_M && e.d <= Math.max(TRACK_REACH_M, lineM))
       .sort((e, g) => e.d - g.d || e.x - g.x || e.z - g.z);
-    for (const e of bendStarts) if (clear(e, onLine, to, TRACK_WIDTH_M)) return { ...track(e, onLine, b), ...e.from };
+    for (const e of bendStarts) if (clear(e, onLine, to, true)) return { ...track(e, onLine, b), ...e.from };
     return null;
   };
   // the candidates clear of junctions first, and only where none is, the first near one: a corner house keeps one;

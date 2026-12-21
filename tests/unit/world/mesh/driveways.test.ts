@@ -82,7 +82,7 @@ describe('DrivewaySurfaces', () => {
   });
 
   it('lays a track in a see-through mesh of its own, solid down its middle and worn away to nothing at its edges', () => {
-    const track = { ...plot, driveway: { ...plot.driveway!, widthM: 2.2, track: true as const } };
+    const track = { ...plot, driveway: { ...plot.driveway!, widthM: 2.2, isTrack: true as const } };
     const draw = new DrivewaySurfaces([track, { ...plot, key: 'p1' }], {
       groundAt: () => 0,
       surfaceOf: () => Surface.GRAVEL,

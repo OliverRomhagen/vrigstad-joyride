@@ -956,10 +956,10 @@ export function industrialFences({
  * is always gravel.
  */
 export function drivewaySurface(
-  plot: Pick<Plot, 'key'> & { driveway?: Pick<Driveway, 'track'> | null },
+  plot: Pick<Plot, 'key'> & { driveway?: Pick<Driveway, 'isTrack'> | null },
   profile: Profile,
 ): typeof Surface.ASPHALT | typeof Surface.GRAVEL {
-  if (plot.driveway?.track) return Surface.GRAVEL;
+  if (plot.driveway?.isTrack) return Surface.GRAVEL;
   return hash01(plot.key, 'driveway-surface') < ASPHALT_SHARE[profile] ? Surface.ASPHALT : Surface.GRAVEL;
 }
 

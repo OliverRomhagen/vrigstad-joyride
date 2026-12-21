@@ -101,8 +101,8 @@ export class DrivewaySurfaces {
       };
       const startM = pavingStartM(plot);
       const fine = crossesRoad(plot);
-      const stepM = fine ? FINE_STEP_M : d.track ? TRACK_STEP_M : STEP_M;
-      const columns = d.track ? TRACK_COLUMNS : fine ? FINE_COLUMNS : 1;
+      const stepM = fine ? FINE_STEP_M : d.isTrack ? TRACK_STEP_M : STEP_M;
+      const columns = d.isTrack ? TRACK_COLUMNS : fine ? FINE_COLUMNS : 1;
       let along = 0; // along the driveway to the start of this piece (m)
       for (let i = 2; i < d.p.length; i += 2) {
         const [ax, az, bx, bz] = [d.p[i - 2], d.p[i - 1], d.p[i], d.p[i + 1]];
@@ -116,7 +116,7 @@ export class DrivewaySurfaces {
       }
       if (line.length < 4) continue;
       const key = `${Math.floor(line[0] / CHUNK_M)},${Math.floor(line[1] / CHUNK_M)}`;
-      const into = d.track ? trackChunks : chunks;
+      const into = d.isTrack ? trackChunks : chunks;
       const chunk = into.get(key) ?? { position: [], color: [] };
       into.set(key, chunk);
       // how solid a track is at column `col` of cross-section k: nearly solid down its middle, fading unevenly to its
@@ -168,7 +168,7 @@ export class DrivewaySurfaces {
           // left, right, then on: wound counter-clockwise seen from above, so its face is up
           for (const [i, v] of [a, b, cc, a, cc, dd].entries()) {
             chunk.position.push(...v);
-            if (d.track) chunk.color.push(c.r, c.g, c.b, alphaAt(at[i][0], at[i][1]));
+            if (d.isTrack) chunk.color.push(c.r, c.g, c.b, alphaAt(at[i][0], at[i][1]));
             else chunk.color.push(c.r, c.g, c.b);
           }
           triangles += 2;
