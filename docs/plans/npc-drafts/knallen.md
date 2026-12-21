@@ -88,6 +88,11 @@ some days he walks the round too: he plays at the stops while Knallen sells, and
 third way to find them, after the bell and the whistle). The model is `BodyKind.DRAGEN`, at
 `preview.html?model=p:dragen`; not yet shown to the `art-director` agent.
 
+Dragen also goes by Dregel, Drummel and Dravel: people in the village mix his name up, and the game does too, as an
+inside joke (*kärt barn har många namn*), so a different spelling now and then is on purpose. His nameplate (#1479) will
+show it: mostly "Dragen", now and then another spelling, picked by the date so everyone in a room sees the same one. The
+wiki calls him Dragen and leaves the drift for players to notice. In code he stays `BodyKind.DRAGEN`.
+
 - **A goblin of a man,** 1.4 m: a big head with big ears and a big nose, arms that reach his knees, pointed boots and
   a wide grin. Beside short, wide Knallen he's short and narrow, with a long guitar where Knallen has his pack.
 - **Hair still dyed black,** long and stringy, with the grey growing through in streaks: he's stopped keeping up.
