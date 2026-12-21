@@ -1,0 +1,12 @@
+# The game is the root package; the wiki is the workspace's one other package (#1270). tools/trailer/ is a pnpm project of
+# its own, so the game's install skips Puppeteer and ffmpeg.
+packages:
+  - wiki
+
+# A version is installed only once it has been on the registry for three days (in minutes): a compromised release is
+# usually pulled within hours.
+minimumReleaseAge: 4320
+
+# pnpm runs no dependency's install script unless it is allowed here, by name and with the reason (`allowBuilds:`, with
+# `<name>: true`). None needs one today: Biome, Fallow, Rolldown and TypeScript ship their binaries as optional platform
+# packages, fsevents ships its binary built, and Playwright's browsers are installed by `pnpm exec playwright install`.

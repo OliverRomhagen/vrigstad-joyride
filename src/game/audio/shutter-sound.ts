@@ -7,8 +7,8 @@ import type { WorldPoint } from './place';
 import type { SoundPlayer } from './player';
 
 const SHUTTER_UP_M = 2; // it is heard this far up (m)
-// A roll first read part-way through, when these sounds load after it began, is still heard while no more than this share
-// of it is done: a sound starts at its beginning, so it runs on past the shutter by as much as was missed
+// A roll first read part-way through is still heard while no more than this share of it is done (the game's first
+// reading finds the shutter at rest, so this guards a reader that starts late): a sound starts at its beginning, so it runs on past the shutter by as much as was missed
 const CATCH_UP_SHARE = 0.5;
 
 export class ShutterSound {

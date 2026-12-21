@@ -2,12 +2,12 @@
 // browser's OfflineAudioContext, as the game builds it, and prints how loud it plays in the game and how its energy
 // splits across five bands, so a new sound can be set against what plays at the same moment.
 //
-//   npm run sound:measure -- turbo-kick-orange engine-volvo:revs=0.75,throttle=1,speed=0.6 tyres:skid=1,hard=1
+//   pnpm run sound:measure turbo-kick-orange engine-volvo:revs=0.75,throttle=1,speed=0.6 tyres:skid=1,hard=1
 //
 // Each argument is a sound's id (src/game/sim/sounds/library.ts), with its game inputs after a colon. A one-shot plays
 // to its end; a loop for 1.2 s, measured from 0.2 s, once its inputs have settled. Levels are dBFS after the patch's
 // own mix (its gainDb), before its bus, the distance and the master: what to compare between sounds of one moment.
-// Needs Playwright's Chromium (npx playwright install chromium).
+// Needs Playwright's Chromium (pnpm exec playwright install chromium).
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
@@ -32,7 +32,7 @@ const parse = arg => {
 
 const asked = process.argv.slice(2).map(parse);
 if (asked.length === 0) {
-  console.log('Usage: npm run sound:measure -- <id>[:input=share,…] …  (ids in src/game/sim/sounds/library.ts)');
+  console.log('Usage: pnpm run sound:measure <id>[:input=share,…] …  (ids in src/game/sim/sounds/library.ts)');
   process.exit(1);
 }
 
