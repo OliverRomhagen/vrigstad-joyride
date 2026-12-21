@@ -15,7 +15,15 @@ import { SUSPENSION } from './parts/suspension';
 import type { CarType } from './vehicle-spec';
 
 /** Every shelf, in the order the garage lists them. */
-export const PART_SHELVES: readonly PartShelf[] = [RIMS, SUSPENSION, NEON, BIKE_PLASTICS, BIKE_GRAPHICS, BIKE_NUMBER, BIKE_RIMS];
+export const PART_SHELVES: readonly PartShelf[] = [
+  RIMS,
+  SUSPENSION,
+  NEON,
+  BIKE_PLASTICS,
+  BIKE_GRAPHICS,
+  BIKE_NUMBER,
+  BIKE_RIMS,
+];
 
 export const shelfFor = (slot: string): PartShelf | undefined => PART_SHELVES.find(s => s.slot === slot);
 export const isPartSlot = (name: string): name is PartSlot => PART_SHELVES.some(s => s.slot === name);
