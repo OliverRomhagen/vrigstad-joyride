@@ -32,6 +32,7 @@ function crowd() {
     labels: [],
     walkOffset: () => 0,
     coarse: false,
+    hour: 10,
     rnd: () => 0.5,
     pick: a => a[0],
     advance: n => {
@@ -90,6 +91,24 @@ function crowd() {
   };
   return { c, n, player, drive, cars, toasts, later, hurts, shoves, run };
 }
+
+describe('a crowd larger than the area and the hour want', () => {
+  // the fixture's grid has no roads, so it wants nobody: everyone is one too many
+  it('loses one calm person at a time, far from the player, never anyone near, angry or knocked down', () => {
+    const w = crowd();
+    const far: Npc = { ...w.n, x: 180 },
+      farther: Npc = { ...w.n, x: 190 },
+      angry: Npc = { ...w.n, x: 185, mad: MAD_S },
+      down: Npc = { ...w.n, x: 175, down: true };
+    w.c.npcs.push(angry, down, far, farther);
+    w.c.update(w.player, 0.05);
+    expect(w.c.npcs).toHaveLength(4); // one went: the last calm one
+    expect(w.c.npcs).not.toContain(farther);
+    expect(w.c.npcs).toContain(w.n); // 30 m away: too near
+    expect(w.c.npcs).toContain(angry);
+    expect(w.c.npcs).toContain(down);
+  });
+});
 
 describe('pedestrians you drive into', () => {
   it('get angry when a hit knocks them over', () => {

@@ -232,6 +232,18 @@ and a silage bale. **Props** shows each piece of street furniture on its own, or
 other props (the kiosk, Skroten's workshop and yard, the shooting range, the trees) aren't in it yet: most are built
 inside their scenes' classes and would need exporting from the game's code first.
 
+### Plåt-Pelle in the gritty look
+
+Skroten's owner modelled in Blender as Wagge and Conny are (`blender/plat_pelle.py`, with their kit), shown in the
+gritty look on `gritty-people.html` (the Plåt-Pelle view): the game's Pelle (#1152) as a man, not boxes. Stocky with his
+belly out front and his arms crossed on it, a red work cap with a flat front and an orange patch where his
+yard's logo would go (a round red cap with a white badge read as a famous plumber), a blåställ with oil
+where he wipes his hands and a cream name tag on his chest, a full grey beard in his dog Bulten's grey, darker brows with one raised, a welded patch in
+Skroten's orange on his left knee, and work boots. One mesh, 4.5k triangles, no weapon. Not decided, not in the game.
+
+![Plåt-Pelle between Wagge and Conny, in the gritty look](gritty-pelle.jpg)
+![Plåt-Pelle close up](gritty-pelle-head.jpg)
+
 ## The two tests
 
 A cast should pass two tests: in solid black, each kind is told apart by its shape alone; in grey, by its light and

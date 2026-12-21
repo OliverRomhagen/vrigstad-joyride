@@ -2,6 +2,7 @@
 // drive; a crash shakes it. The sun's shadow and the sky dome follow it.
 // Moved from src/game/main.ts (#177); main.ts passes in the camera, the sun, the sky and the shared view state.
 import type * as THREE from 'three';
+import { SHOWROOM_CAMERA_FROM_NOSE_RAD, SHOWROOM_PITCH_DEFAULT_RAD } from '#game/sim/showroom-views';
 import { topSpeedOf } from '#game/sim/upgrades';
 import type { GameState, ViewState } from '#game/state';
 import { clamp, wrap } from '#world/math';
@@ -62,6 +63,7 @@ export interface CameraRigDeps {
   calmMotion: { readonly matches: boolean }; // prefers-reduced-motion
   readonly sunIntensity: number; // the sun's intensity for the time of day under a clear sky (Daylight.sunIntensity)
   readonly showroom?: boolean; // the garage is open (#3); the camera stands still off the car, in the showroom's layer
+  readonly showroomPitch?: number | null; // the pitch the open shelf's view wants (rad), null once a drag took the camera
   readonly showroomCar?: Readonly<{ height: number; length: number }>; // the car on the turntable (m), 0 until measured (render/showroom.ts)
   readonly posing?: boolean; // the character builder is open (#18): on foot, the camera comes in close to look at you
 }
@@ -74,9 +76,13 @@ const SHOWROOM_DIST_M = 7, // off a Volvo 240, 4.82 m long: the car the framing 
   // the camera stays inside the room up to here: tilted all the way up (0.5 rad, main.ts) it stands 1.5 + 11.2 × sin 0.5 =
   // 6.9 m up, under the 7 m ceiling, and 11 m out, inside its 15 m wall (render/showroom.ts). The tractor is about 1.45
   SHOWROOM_FIT_MAX = 1.6,
-  SHOWROOM_PITCH = 0.26; // rad; dragging up and down tilts it a little from here (main.ts)
-/** Where the garage's camera stands off the car on the lift (rad, added to Car.h); render/showroom.ts sets its props across the car from it. */
-export const SHOWROOM_SIDE = -Math.PI / 2 - 0.6; // off the car's right front, as it stood when the garage opened: its paint, rims and nose
+  SHOWROOM_PITCH = SHOWROOM_PITCH_DEFAULT_RAD, // dragging up and down tilts it a little from here (main.ts)
+  SHOWROOM_PITCH_EASE_PER_S = 6; // how fast the camera tilts to a shelf's view (#1786)
+/**
+ * Where the garage's camera stands off the car on the lift (rad, added to Car.h); render/showroom.ts sets its props across the car from it.
+ * The shelves' views (sim/showroom-views.ts) turned half a round, so the views and the camera can't drift apart.
+ */
+export const SHOWROOM_SIDE = SHOWROOM_CAMERA_FROM_NOSE_RAD - Math.PI; // off the car's right front, as it stood when the garage opened: its paint, rims and nose
 // the character builder's camera: dragging circles you and the wheel zooms, as on foot, but from closer in; zoomed all the
 // way in (ZOOM_MIN) it stands 1.8 m off and aims at your face, and from 4.5 m out at your middle, so all of you is in view
 const POSE_DIST_M = 3,
@@ -168,6 +174,11 @@ export class CameraRig {
         view.camPitch = SHOWROOM_PITCH;
         view.lookOff = 0;
         camera.layers.set(SHOWROOM_LAYER);
+      }
+      const pitchGoal = this.g.showroomPitch;
+      if (pitchGoal != null) {
+        if (this.g.calmMotion.matches) view.camPitch = pitchGoal;
+        else view.camPitch += (pitchGoal - view.camPitch) * (1 - Math.exp(-dt * SHOWROOM_PITCH_EASE_PER_S));
       }
       const side = game.pcar.h + SHOWROOM_SIDE;
       if (this.g.calmMotion.matches)

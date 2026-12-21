@@ -51,6 +51,7 @@ export interface TestHookDeps {
   readonly remoteOnFoot: number | null; // of them, the ones drawn on foot now: not in a car, a safehouse or on the title screen
   readonly multiplayer: NetPhase | null; // where multiplayer is, as the menu's Friends tab says it: connecting, ready or stopped; null without its lab, or until its code has loaded
   readonly ragdolls: number; // people knocked over right now
+  readonly pedestrians: number; // people in the crowd around the player, as many as the area and the hour want (#1779)
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
   readonly webgpu: GpuBackend | null; // the WebGPU renderer's backend once it has started: 'webgpu' or 'webgl2'; null on a WebGLRenderer, where it can't start
   readonly pickadoll: object | null; // the weapons: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
@@ -316,6 +317,7 @@ export function installTestHook(g: TestHookDeps) {
         multiplayer: g.multiplayer,
         sound: g.sound,
         ragdolls: g.ragdolls,
+        pedestrians: g.pedestrians,
         rapier: g.rapier && {
           loadMs: Math.round(g.rapier.loadMs),
           buildMs: Math.round(g.rapier.buildMs),
@@ -374,6 +376,7 @@ export function installTestHook(g: TestHookDeps) {
         carMods: game.pcar ? { ...game.pcar.mods } : null, // Plåt-Pelle's upgrades on the car you drive
         carColor: game.pcar ? game.pcar.color : null,
         carDecal: game.pcar ? game.pcar.decal : null,
+        carParts: game.pcar ? game.pcar.parts : null,
         ownCat: g.ownCat,
         vehicle: displayCar ? vehicleVisuals.state(displayCar) : null,
         nearSelectedVehicle: n === displayCar,
