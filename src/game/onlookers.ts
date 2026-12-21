@@ -1,6 +1,7 @@
 // The village watches the show: people near a police chase, your crash, your drift or your car flying past stop what
 // they're doing and stare for a moment. It only calls the crowd's stare (pedestrians.ts), which turns them to face
-// you; nothing here rolls, so the world's random stream is untouched.
+// you. Nothing here rolls, but a stare holds a person's idle time, so the crowd's own later rolls (pedestrians.ts)
+// come later and the world's shared random stream shifts after a show, as cash rain already makes it do.
 
 import { outOfChase, type PoliceCar } from './police';
 
