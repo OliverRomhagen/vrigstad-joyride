@@ -202,6 +202,7 @@ export interface Car extends Point {
   mods: CarMods; // Plåt-Pelle's upgrades (sim/upgrades.ts)
   parts: CarParts; // his parts: rims and the like (sim/car-parts.ts); replaced by a new object when one changes
   limiterOff: boolean; // a tuned EPA-traktor's switch under the wheel is on: it drives as fast as a car
+  neonOff: boolean; // its neon is switched off with N (flipNeon in sim/upgrades.ts); fitting new neon switches it on
   brk: boolean; // the brake lights (#304): the pedal, or traffic slowing harder than BRAKE_LIGHT_DECEL_MS2; written here, read only by car-lamps.ts
 }
 
@@ -258,6 +259,7 @@ export function newCar(
     mods: noMods(),
     parts: noParts(),
     limiterOff: false,
+    neonOff: false,
     brk: false,
   };
 }

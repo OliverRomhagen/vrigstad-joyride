@@ -3,6 +3,7 @@
 import type * as THREE from 'three';
 import { PART_SLOTS, type PartSlot } from '#game/sim/car-part-types';
 import { FINISH_DRAWER } from './finish';
+import { NEON_DRAWER } from './neon';
 import { RIMS_DRAWER } from './rims';
 import { STICKER_DRAWER } from './sticker';
 import { VINYL_DRAWER } from './vinyl';
@@ -24,4 +25,5 @@ export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = {
   [PART_SLOTS.FINISH]: FINISH_DRAWER,
   [PART_SLOTS.VINYL]: VINYL_DRAWER,
   [PART_SLOTS.STICKER]: STICKER_DRAWER,
+  [PART_SLOTS.NEON]: NEON_DRAWER,
 };
