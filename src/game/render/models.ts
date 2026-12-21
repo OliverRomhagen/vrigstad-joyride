@@ -5,8 +5,8 @@ import { DEFAULT_HAIR, SKIN } from '#game/appearance-colours';
 import type { BoxPart } from '#game/box-part';
 import { hasLamps } from '#game/car-lamps';
 import type { Appearance } from '#game/sim/appearance';
-import { isMetallicPaint, takesDecal } from '#game/sim/paint-jobs';
-import { type CarType, specFor } from '#game/sim/vehicle-spec';
+import { isMetallicPaint, takesDecal, WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
+import { type CarType, specFor, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import { col } from '#world/three-legacy';
 import { extrude } from './extrude';
 import { INK_FLAG } from './ink-flag';
@@ -314,8 +314,18 @@ export const cached = (key: string, make: () => THREE.BufferGeometry) => {
   geoCache[key] ||= make();
   return geoCache[key];
 };
+// the paints cars come in and the ones on his list: their stand-in bodies are shared through geoCache. A colour mixed to order
+// (#1044) gets a body of its own, which its car disposes when it changes colour or goes (CarMeshes): a drag across the colour
+// wheel tries on a new colour every frame, and caching each one would keep them all
+const SHARED_PAINTS = new Set<string>([
+  ...Object.values(VEHICLE_SPECS).flatMap(s => s.cols),
+  ...WORKSHOP_PAINTS.map(p => p.paint),
+]);
+/** The stand-in body in this paint is shared by every car in it, so no car disposes it. */
+export const sharesCarGeo = (paint: string) => SHARED_PAINTS.has(paint);
+const makeCarGeo = (t: CarType, c: string) => (isMetallicPaint(c) ? paintGroups(softCar(t, c), c) : softCar(t, c));
 export const carGeo = (t: CarType, c: string) =>
-  cached(t + c, () => (isMetallicPaint(c) ? paintGroups(softCar(t, c), c) : softCar(t, c)));
+  sharesCarGeo(c) ? cached(t + c, () => makeCarGeo(t, c)) : makeCarGeo(t, c);
 // splits a merged stand-in into groups by colour: its parts in `paint` take material 1 (carMatFor's metallic one), the rest 0
 function paintGroups(g: THREE.BufferGeometry, paint: string) {
   const colours = g.attributes.color!,
@@ -367,7 +377,7 @@ export function personParts(shirt: string, pants: string, hair?: string | null, 
     r = new THREE.Mesh(leg, paintMat);
   l.position.set(...legPart.pivot);
   r.position.set(...partOf(BOX_PERSON, BodyPartName.RIGHT_LEG).pivot);
-  // everyone has the blob; a real shadow only where asked (the player, Plåt-Pelle): without the pedestrians' and cats', the
+  // everyone has the blob; a real shadow only where asked (the player): without the pedestrians' and cats', the
   // shadow pass at Torget went from 278 draw calls to 163 (#425)
   b.castShadow = l.castShadow = r.castShadow = castsShadow;
   g.add(b, l, r);

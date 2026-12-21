@@ -3,21 +3,19 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { LampState } from '#game/car-lamps';
 import { NO_FLAT } from '#game/cars';
-import { type CarParts, noParts, type PartSlot } from '#game/sim/car-part-types';
-import { DECALS, type Decal, isMetallicPaint } from '#game/sim/paint-jobs';
+import { type CarParts, noParts, PART_SLOTS, type PartSlot } from '#game/sim/car-part-types';
+import { DECALS, type Decal } from '#game/sim/paint-jobs';
+import { paintLook } from '#game/sim/parts/finish';
+import { projectOnBody } from './body-projection';
 import { PART_DRAWERS, type PartTarget } from './car-parts';
-import { BOLT_ON_FLAG } from './car-parts/bolt-ons';
-import { decalMeshes, disposeDecal, glassByRays, type Panel, type SideSpan, sideSpanByRays } from './paint-decals';
-import { METALLIC_FINISH, setFlakes } from './paint-flakes';
+import { decalMeshes, disposeDecal } from './paint-decals';
+import { ownedFor, restyle, setPaintOf } from './paint-looks';
 import type { Pose } from './smoothing';
 import {
   BEACON_PARTS,
   BODY_NODE,
-  COCKPIT_NODE,
-  GLASS_PREFIX,
   isPaintedPanel,
   kitOf,
-  STAND_IN_FLAG,
   STEERING_NODE,
   type VehicleId,
   type VehicleLamps,
@@ -44,29 +42,7 @@ type Lamp = {
   lit: Record<LitLook, THREE.Material>;
   look: LampLook;
 };
-type Finish = { metalness: number; roughness: number };
 
-// the model's meshes for the decal's rays: its windows (with the cracks laid on them) and the rest. While you sit in it, the
-// driver's view's interior is left out: a ray through a thin or open door would hit its seats before the paint. So are the
-// view's copies of the paint (the WebGPU renderer): one lies on its panel, and a tie between the two would count its hit as no paint
-function modelParts(root: THREE.Object3D) {
-  const cabin = new Set<THREE.Object3D>(),
-    windows: THREE.Mesh[] = [],
-    solid: THREE.Mesh[] = [];
-  root.getObjectByName(COCKPIT_NODE)?.traverse(o => cabin.add(o));
-  const onGlass = (node: THREE.Object3D | null): boolean =>
-    !!node && node !== root && (node.name.startsWith(GLASS_PREFIX) || onGlass(node.parent));
-  root.traverse(node => {
-    if (node instanceof THREE.Mesh && !cabin.has(node) && !node.userData[STAND_IN_FLAG] && !node.userData[BOLT_ON_FLAG])
-      (onGlass(node) ? windows : solid).push(node);
-  });
-  return { windows, solid };
-}
-
-// how far up the model's sides its paint shows, cast against `solid`, all of the model but its glass
-function sideSpan(solid: readonly THREE.Mesh[], frame: THREE.Object3D): SideSpan {
-  return sideSpanByRays(solid, new Set(solid.filter(m => isPaintedPanel(m.name))), frame.matrixWorld);
-}
 type View = {
   car: Car;
   definition: Definition;
@@ -298,19 +274,16 @@ export class VehicleVisuals {
     view.color = color;
     if (!view.root) return;
     const body = view.root.getObjectByName(BODY_NODE);
-    const metallic = isMetallicPaint(color);
+    // the finish Plåt-Pelle put over the paint, if any, decides the look (sim/parts/finish.ts); the same look as the finish drawer's
+    const look = paintLook(view.parts[PART_SLOTS.FINISH], color);
     const recolor = (material: THREE.MeshStandardMaterial) => {
       // the driver's view's clipped clone is the cockpit's own (cockpit.ts): recoloured where it is, as a clone would keep a
       // copy of its clip planes, frozen where the cut was, and the cockpit disposes it and repaints these when you leave
       const clipped = !!material.clippingPlanes?.length,
-        m = clipped || view.materials.has(material) ? material : material.clone();
+        m = clipped ? material : ownedFor(view.materials, material, look);
       m.color.set(color).convertSRGBToLinear();
-      m.userData.paintFinish ??= { metalness: m.metalness, roughness: m.roughness }; // the model's own, for any other paint
-      const base = m.userData.paintFinish as Finish;
-      m.metalness = metallic ? METALLIC_FINISH.metalness : base.metalness;
-      m.roughness = metallic ? METALLIC_FINISH.roughness : base.roughness;
-      setFlakes(m, metallic);
-      if (!clipped) view.materials.add(m);
+      setPaintOf(m, color); // so a finish put on later knows the paint
+      restyle(m, look);
       return m;
     };
     body?.traverse(node => {
@@ -373,43 +346,18 @@ export class VehicleVisuals {
   private dress(view: View) {
     disposeDecal(view.decals);
     view.decals = [];
-    const root = view.root,
-      frame = root?.parent,
-      body = root?.getObjectByName(BODY_NODE);
-    if (!view.decal || !frame || !body) return;
-    // measured with the springs at rest: projected while the body rolls or pitches, the decal would stay skewed on it for good
-    const sprung = body.parent!,
-      rest = { y: sprung.position.y, x: sprung.rotation.x, z: sprung.rotation.z };
-    sprung.position.y = sprung.rotation.x = sprung.rotation.z = 0;
-    try {
-      frame.updateMatrixWorld(true);
-      const toFrame = frame.matrixWorld.clone().invert(),
-        panels: Panel[] = [];
-      body.traverse(node => {
-        if (!(node instanceof THREE.Mesh) || !isPaintedPanel(node.name) || node.userData[BOLT_ON_FLAG]) return;
-        panels.push({ geometry: node.geometry, toFrame: toFrame.clone().multiply(node.matrixWorld) });
-      });
-      const { windows, solid } = modelParts(root),
-        glass = glassByRays(windows, solid, frame.matrixWorld);
-      const toBody = toFrame.clone().multiply(body.matrixWorld).invert();
-      view.decals = decalMeshes(
-        view.decal,
+    if (!view.decal || !view.root) return;
+    const decal = view.decal;
+    view.decals = projectOnBody(view.root, ({ panels, glass, sideSpan }) =>
+      decalMeshes(
+        decal,
         view.color ?? '#ffffff',
         panels,
         glass,
-        view.decal === DECALS.RALLY_NUMBER ? sideSpan(solid, frame) : null, // only the number is sized by its door
+        decal === DECALS.RALLY_NUMBER ? sideSpan() : null, // only the number is sized by its door
         'rallyNumber' in view.definition ? view.definition.rallyNumber : undefined,
-      );
-      for (const m of view.decals) {
-        m.geometry.applyMatrix4(toBody); // into the geometry, not the mesh's transform, which can't hold a shear
-        body.add(m);
-      }
-    } finally {
-      sprung.position.y = rest.y;
-      sprung.rotation.x = rest.x;
-      sprung.rotation.z = rest.z;
-      frame.updateMatrixWorld(true);
-    }
+      ),
+    );
   }
   attach(car: Car, id: VehicleId, fallback: THREE.Mesh, color?: string) {
     const definition = vehicleDefinition(id)!;
@@ -537,6 +485,7 @@ export class VehicleVisuals {
     view.removed = true;
     view.root?.removeFromParent();
     disposeDecal(view.decals);
+    if (view.root) for (const slot of Object.keys(PART_DRAWERS) as PartSlot[]) PART_DRAWERS[slot].release?.(view.root);
     view.undress?.();
     if (view.root) {
       view.parts = noParts(); // takes the bolt-on parts off, which frees the geometry they share with other cars

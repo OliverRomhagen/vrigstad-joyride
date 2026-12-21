@@ -9,6 +9,7 @@ import {
   INK_FLAG,
   INK_KIND_KEY,
   INK_NO_FEET_FLAG,
+  INK_SHARE_KEY,
   InkKind,
 } from '#game/render/ink-flag';
 import { hasFlakes, setFlakes } from '#game/render/paint-flakes';
@@ -212,6 +213,26 @@ test("a geometry's ink lines are disposed with it", () => {
   geometry.dispose();
   geometry.dispose();
   expect(disposed).toHaveBeenCalledOnce();
+});
+
+test('meshes under one share key get one set of lines, kept when a geometry they were built from is disposed', () => {
+  const scene = new THREE.Scene(),
+    painted = (colour: number) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial({ color: colour }));
+      mesh.userData[INK_FLAG] = true;
+      mesh.userData[INK_SHARE_KEY] = 'car:volvo';
+      return mesh;
+    },
+    first = painted(0x3a7f9c),
+    second = painted(0xaa2222);
+  scene.add(first, second);
+  new ToonStyle({ render: () => {} }).render(scene, camera);
+  const lines = (first.children[0] as THREE.LineSegments).geometry;
+  expect((second.children[0] as THREE.LineSegments).geometry).toBe(lines);
+  const disposed = vi.fn();
+  lines.addEventListener('dispose', disposed);
+  first.geometry.dispose(); // a respray: the body in a mixed colour is swapped and freed
+  expect(disposed).not.toHaveBeenCalled();
 });
 
 test('inked objects get crease lines on opaque meshes, once, sharing edges per geometry', () => {
