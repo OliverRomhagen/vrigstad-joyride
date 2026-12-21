@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  blankSnapshot,
-  COAST_MS,
-  fromCarFrame,
-  type Snapshot,
-  SnapshotBuffer,
-  sentSnapshot,
-  toCarFrame,
-} from '#game/net/snapshots';
+import { blankSnapshot, COAST_MS, fromCarFrame, type Snapshot, SnapshotBuffer, toCarFrame } from '#game/net/snapshots';
 
 const at = (t: number, over: Partial<Snapshot> = {}): Snapshot => ({ ...blankSnapshot(), t, ...over });
 const volvo = { id: 'p3', since: 0, dmg: 0, look: { type: 'volvo', model: null, color: '#b3261e' } } as const;
@@ -131,34 +123,5 @@ describe('a place on a car', () => {
     fromCarFrame(on, { ...car, x: car.x + 4 }, out); // the car drove 4 m east
     expect(out.x).toBeCloseTo(3);
     expect(out.z).toBeCloseTo(8.5);
-  });
-});
-
-describe('a snapshot as sent', () => {
-  it('rounds the copy to the centimetre and the milliradian, and leaves the snapshot as it was', () => {
-    const s = at(1234.5678, {
-        x: -312.45678912345,
-        z: 87.6543219876,
-        h: 2.468013579,
-        vh: -1.29876543,
-        v: 13.3333333,
-        y: 0.987654,
-        phase: 41.123456,
-        on: { id: 'p0', x: 0.333333, z: -1.666666, y: 0.25, h: 3.01234567 },
-      }),
-      was = structuredClone(s);
-    expect(sentSnapshot(s)).toEqual({
-      ...s,
-      t: 1235,
-      x: -312.46,
-      z: 87.65,
-      h: 2.468,
-      vh: -1.299,
-      v: 13.33,
-      y: 0.99,
-      phase: 41.123,
-      on: { id: 'p0', x: 0.33, z: -1.67, y: 0.25, h: 3.012 },
-    });
-    expect(s).toEqual(was);
   });
 });

@@ -6,7 +6,7 @@
 // answer, and where each car nobody drives stands. A guest gets in at once and asks the host (`enter`); the host's
 // table of drivers is the answer, and a guest it gives the car to someone else gets out. No three.js or DOM here.
 import { type Car, CarMode } from '#game/cars';
-import { type CarLook, type CarRef, type Snapshot, sentDmg, sentPose, sentRef } from './snapshots';
+import type { CarLook, CarRef, Snapshot } from './snapshots';
 
 /** Where a shared car was left, or that it is gone (sold). The host's word is the room's. */
 export interface RestingCar {
@@ -58,25 +58,6 @@ export interface CarMessage {
   exit?: Exit;
   drivers?: Drivers;
   cars?: RestingCar[];
-}
-
-const sentRest = (r: RestingCar): RestingCar => ({ ...sentPose(r), dmg: sentDmg(r.dmg) });
-
-/**
- * The copy of a message about cars that is sent, its places rounded as a snapshot's are (snapshots.ts). This player
- * keeps its own word as it was: put back where it rounds to, a car left here would move by up to half a centimetre.
- * Nothing compares a place for equality: a sale is checked by where the car stands, a request by its distance.
- */
-export function sentCarMessage(m: CarMessage): CarMessage {
-  const out: CarMessage = { ...m };
-  if (m.enter) out.enter = { ...sentPose(m.enter), car: sentRef(m.enter.car) };
-  if (m.exit) {
-    const { rest, replacement } = m.exit;
-    out.exit = { ...m.exit, rest: rest && sentRest(rest) };
-    if (replacement) out.exit.replacement = sentRest(replacement);
-  }
-  if (m.cars) out.cars = m.cars.map(sentRest);
-  return out;
 }
 
 /** What the shared cars read from the game. The callbacks are function properties: they are called detached. */

@@ -53,18 +53,9 @@ const KEEP = 8; // snapshots kept per player: half a second
 // a gap this long between two snapshots is a sender whose page was suspended: they are not blended across it
 const GAP_MS = 500;
 
-// What a peer is sent is rounded, in the copy sent only: finer is lost in the drawing, and every snapshot carries it.
-// Unrounded, each number is some 18 digits (#1895)
-const CM_PER_M = 100; // places and heights to the centimetre, speeds to the cm/s
-const MRAD_PER_RAD = 1000; // headings and the walk cycle to the milliradian
-const DMG_STEPS = 100; // damage to the hundredth of a point, rounded down: never wrecked on another screen first
-
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 const sameCar = (a: CarRef | null, b: CarRef | null) => a?.id === b?.id;
-/** `v` to the nearest 1/`per`: `round(x, CM_PER_M)` is x to the centimetre. */
 const round = (v: number, per: number) => Math.round(v * per) / per;
-const cm = (m: number) => round(m, CM_PER_M);
-const mrad = (rad: number) => round(rad, MRAD_PER_RAD);
 
 /** Where a player at `p` is on the car `c`, whose id is `id`, `y` metres above where they stand on it. */
 export function toCarFrame(
@@ -78,36 +69,13 @@ export function toCarFrame(
     sn = Math.sin(c.h),
     cs = Math.cos(c.h);
   // the car's right is (cos h, sin h) and its nose (sin h, -cos h): x east, z south, h 0 north
-  return { id, x: dx * cs + dz * sn, z: dx * sn - dz * cs, y, h: wrap(p.h - c.h) };
-}
-
-/** A pose as sent: to the centimetre and the milliradian. Spreads `p`, so the rest of it goes as it is. */
-export const sentPose = <P extends { x: number; z: number; h: number }>(p: P): P => ({
-  ...p,
-  x: cm(p.x),
-  z: cm(p.z),
-  h: mrad(p.h),
-});
-
-/** Damage as sent: rounded down, so a car close to wrecked isn't wrecked on another screen before its own. */
-// The 1e-6 keeps a hundredth a hundredth (0.29 * 100 is 28.999…): a word passed on again, by a host to a player who
-// joins or a driver who takes the car over, would otherwise lose 0.01 each time
-export const sentDmg = (dmg: number) => Math.floor(dmg * DMG_STEPS + 1e-6) / DMG_STEPS;
-
-/** A car as sent. */
-export const sentRef = (c: CarRef): CarRef => ({ ...c, dmg: sentDmg(c.dmg) });
-
-/** The copy of a snapshot that is sent, rounded; the snapshot itself is left as it is. */
-export function sentSnapshot(s: Snapshot): Snapshot {
+  // to the centimetre and the milliradian: finer is lost in the drawing, and every snapshot carries it
   return {
-    ...sentPose(s),
-    t: Math.round(s.t), // to the millisecond
-    vh: mrad(s.vh),
-    v: cm(s.v),
-    y: cm(s.y),
-    phase: mrad(s.phase),
-    car: s.car && sentRef(s.car),
-    on: s.on && { ...sentPose(s.on), y: cm(s.on.y) },
+    id,
+    x: round(dx * cs + dz * sn, 100),
+    z: round(dx * sn - dz * cs, 100),
+    y: round(y, 100),
+    h: round(wrap(p.h - c.h), 1000),
   };
 }
 
