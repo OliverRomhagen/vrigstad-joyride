@@ -16,6 +16,10 @@ export const PART_SLOTS = {
   TUNE_STEERING: 'tune-steering',
   TUNE_PRESET: 'tune-preset', // stores nothing: a pick sets the four above (PartOption.sets)
   NEON: 'neon',
+  BIKE_PLASTICS: 'plastics',
+  BIKE_GRAPHICS: 'graphics',
+  BIKE_NUMBER: 'number',
+  BIKE_RIMS: 'bike-rims',
 } as const;
 export type PartSlot = (typeof PART_SLOTS)[keyof typeof PART_SLOTS];
 
