@@ -1019,17 +1019,22 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('Esc pauses the game and shows the settings, which are kept, and Resume carries on', async ({ page }) => {
+  test('Esc pauses the game but not the time of day, shows the settings, which are kept, and Resume carries on', async ({
+    page,
+  }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook and the DOM; keep software WebGL affordable
-    await page.goto('/play/');
+    await page.goto('/play/?time=12'); // a set hour runs on the game's clock, not the computer's
     await page.locator('#go').click();
     await expect(page.locator('#intro')).toBeHidden();
 
     await page.keyboard.press('Escape');
     await expect(page.locator('#pause')).toBeVisible();
     expect(await state(page)).toMatchObject({ paused: true });
-    const { x, z } = await state(page);
+    const { x, z, hour } = await state(page);
+    await expect
+      .poll(async () => (await state(page)).hour, { intervals: [250], timeout: 20_000 })
+      .toBeGreaterThan(hour + 0.005); // the day goes on behind the menu: about a second of real time
     await page.keyboard.down('KeyW'); // the game keys wait while paused
     await page.waitForTimeout(400);
     await page.keyboard.up('KeyW');

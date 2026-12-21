@@ -92,6 +92,7 @@ export interface GameLoopDeps {
   hideTitleCard(): void; // when titleCardT runs out
   // the rules: stepped every fixed step (sim/fixed-step.ts), in this order
   stepDay(dt: number): void; // the time of day and the street lamps, first: it runs on the game's time like every other rule
+  passPausedTime(dt: number): boolean; // while paused, the time of day by dt s of real time: true when the sky should be drawn again
   updateTrisslott(dt: number): void;
   updatePotato(dt: number): void; // het potatis: its fuse runs in the same fixed steps
   updateNpcs(T: Point, dt: number): void; // the pedestrians
@@ -343,8 +344,10 @@ export class GameLoop {
       dt = clamp(frameS, 0, STEP_S * MAX_STEPS_PER_FRAME); // for what is drawn: the camera, the HUD and the effects ease by the frame's time
     this.last = now;
     if (game.paused) {
-      // the scene stands still: draw it as the menu opens, and again only when it changed, rather than every frame. The whole
-      // frame, with no time passing, so what the console changed shows too: the lamps after a `time`, a car after a `go`
+      if (g.passPausedTime(frameS)) this.drawnPaused = false; // the time of day doesn't pause: the clock is real time
+      // the scene stands still but for the time of day: draw it as the menu opens, and again only when it changed, rather than
+      // every frame. The whole frame, with no game time passing, so what the console changed shows too: the lamps after a
+      // `time`, a car after a `go`
       if (!this.drawnPaused) {
         this.drawFrame(now, 0, 0);
         this.drawnPaused = true; // after drawing: a frame that threw is tried again
