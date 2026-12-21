@@ -127,7 +127,7 @@ describe('owning a cat', () => {
     t.wave(() => !!t.cat.pounce);
     expect(t.cat.pounce).not.toBeNull();
     expect(toyFromCat(t)).toBeLessThan(1.45); // close enough to pounce
-    t.hold(() => t.cat.state === 'hop');
+    t.hold(() => t.cat.state === CatState.HOP);
     expect(t.cat.state).toBe('hop');
   });
 
@@ -207,7 +207,7 @@ describe('owning a cat', () => {
     t.step();
     expect(t.c.wand).toBeNull();
     expect(t.cat.pounce).toBeNull();
-    t.hold(() => t.cat.state === 'hop', 40);
+    t.hold(() => t.cat.state === CatState.HOP, 40);
     expect(t.cat.state).not.toBe('hop');
   });
 

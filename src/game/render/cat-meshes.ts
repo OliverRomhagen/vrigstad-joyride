@@ -182,7 +182,7 @@ export class CatMeshes {
         car = carMesh(k.ride);
       if (mesh.parent !== car) car.add(mesh);
       mesh.position.set(S.x, S.y, S.z);
-      mesh.rotation.set(S.rx, S.ry, 0);
+      mesh.rotation.set(0, S.ry, 0); // upright: its pose sits it, as on the ground
       mesh.visible = !S.inside; // on the back seat it is hidden: the car glass isn't see-through
       shadow.position.y = BLOB_Y_M;
       d.hop = null;

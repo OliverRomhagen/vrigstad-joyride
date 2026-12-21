@@ -43,14 +43,14 @@ export const CAT_HOP_S = 0.5; // seconds per hop
 const CAT_TROT = 1.4,
   FLAK_Y = 0.77; // m/s; flak floor height in the car's frame (m), where +z points backwards: the Duett model's (#176); a far EPA's simpler fallback flak sits higher
 /** Where a riding cat sits on a car and how it is turned, in the car's frame (see CAT_SEATS), and what you say when yours gets on. */
-export type Seat = { x: number; y: number; z: number; ry: number; rx: number; inside?: boolean; hi: string };
-// where a riding cat sits, in the car's frame (m; +z points backwards), how it is turned (rad; rx > 0 is sitting up), and what you say when
+export type Seat = { x: number; y: number; z: number; ry: number; inside?: boolean; hi: string };
+// where a riding cat sits, in the car's frame (m; +z points backwards), how it is turned (rad), and what you say when
 // your own cat gets on: on the EPA's flak looking out the back, on the tractor's cab roof, or on the back seat of any other car, where it
 // is hidden (the car glass isn't see-through). Only the EPA takes cats that aren't yours. {n} is your cat's name.
 const CAT_SEATS: Record<string, Seat> = {
-  epa: { x: 0, y: FLAK_Y, z: 1.5, ry: Math.PI, rx: 0.3, hi: '”Upp på flaket mä dä, {n}!”' },
-  traktor: { x: 0, y: 2.75, z: 0.8, ry: 0, rx: 0.3, hi: '”Håll i dä, {n}, nu åker vi traktor!”' },
-  car: { x: 0.35, y: 0.8, z: 0.55, ry: 0, rx: 0.3, inside: true, hi: '”Mjau.”\n”Hoppa in, {n}. Baksätet ä ditt.”' },
+  epa: { x: 0, y: FLAK_Y, z: 1.5, ry: Math.PI, hi: '”Upp på flaket mä dä, {n}!”' },
+  traktor: { x: 0, y: 2.75, z: 0.8, ry: 0, hi: '”Håll i dä, {n}, nu åker vi traktor!”' },
+  car: { x: 0.35, y: 0.8, z: 0.55, ry: 0, inside: true, hi: '”Mjau.”\n”Hoppa in, {n}. Baksätet ä ditt.”' },
 };
 const CAT_BOARD_M = 3; // your cat hops into your car from this close (m)
 const CAT_MENU_M = 4; // a cat's menu (the adopt question, or your own cat's) closes when you get further than this from it (m), or it bolts, or you get in a car

@@ -941,12 +941,12 @@ export class Pickadoll {
     this.g.commands.run(word ? command + ' ' + word : command, 'input');
   }
 
-  /** What the test hook shows. */
   /** whether your hands are free of a weapon: read each step, unlike `state`, which is built anew each call */
   get isHolstered() {
     return this.holstered;
   }
 
+  /** What the test hook shows. */
   get state() {
     return {
       fired: this.fired,
