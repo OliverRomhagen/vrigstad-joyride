@@ -157,6 +157,23 @@
         if (pick && pick.getAttribute('aria-pressed') !== 'true') { pick.click(); yield 'pick'; } } }
     click('[data-act="pay"]'); yield 'pay';
   };
+  // the garage's own colour (#1798), open on the lift: picks Egen färg, last on the special paint shelf, which opens the colour
+  // wheel; types `hex` into its field, then turns the hue `steps` times by 10°, as Shift and → on the wheel do. The wheel is
+  // driven by its keys, since a pointer made up by a script can't take the capture its drag needs. A generator, as X.dress is:
+  // step frames between calls to next(), so the screen draws each step
+  X.mix = function* (hex, steps) {
+    const root = document.getElementById('garage'), click = sel => { const b = root.querySelector(sel); if (b && !b.disabled) b.click(); return !!b; };
+    click('[data-act="tab:paint"]'); yield 'tab';
+    click('[data-act="cat:special"]'); yield 'shelf';
+    const own = [...root.querySelectorAll('[data-act^="pick:"]')].find(b => b.querySelector('.g-ttl')?.textContent === 'Egen färg');
+    if (!own) throw new Error('X.mix: no Egen färg on the special paint shelf');
+    own.click(); yield 'pick';
+    const field = root.querySelector('.cp-hex'), wheel = root.querySelector('.cp-wheel');
+    if (!field || !wheel) throw new Error('X.mix: Egen färg opened no colour wheel');
+    wheel.scrollIntoView({ block: 'center' });   // the garage scrolls it only to the plate's edge, where the frame cuts it in half
+    field.value = hex; field.dispatchEvent(new Event('input', { bubbles: true })); yield 'hex';
+    for (let i = 0; i < steps; i++) { wheel.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', shiftKey: true, bubbles: true })); yield 'hue'; }
+  };
   X.getIn = (car, silent) => { G.player.x = car.x - Math.cos(car.h) * 2.2; G.player.z = car.z - Math.sin(car.h) * 2.2; if (silent) car.owned = true; G.action(); };
   X.clearTraffic = pts => { for (const c of G.cars.slice()) { if (c.mode !== 'ai' && c.mode !== 'parked') continue;
     let near = false; for (let i = 1; i < pts.length && !near; i++) { const a = pts[i - 1], b = pts[i], dx = b[0] - a[0], dz = b[1] - a[1], L = dx * dx + dz * dz, t = L ? clamp(((c.x - a[0]) * dx + (c.z - a[1]) * dz) / L, 0, 1) : 0; if (Math.hypot(c.x - a[0] - dx * t, c.z - a[1] - dz * t) < (c.mode === 'ai' ? 30 : 4.5)) near = true; }

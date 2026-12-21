@@ -155,25 +155,30 @@ const NEW = [
       if (i === 70) { hold = false; X.pts = X.route(c.x, c.z, c.h, 200); X.autopilot(X.pts, { max: 9 }); }
       X.caps(i, [[24, 112, '<small>New</small>Any car is yours. Its driver disagrees']]); }; } },
 
-  // Plåt-Pelle's parts (#454, #1789, #1796, #1800, #1825): the game's own `garage` mode puts a Volvo 240 on his lift at noon, and E
-  // opens the garage. The shot keeps its screen and its camera, and X.dress clicks through every shelf that fits the car, the
-  // turntable turning the car to show each part, so the parts that merge before the release come into the shot by themselves
-  { name: 'r19_garage', n: 135, setup: () => { const G = __G, X = __X; X.start(); X.fov(50);
+  // Plåt-Pelle's paint and parts (#454, #1789, #1796, #1798, #1800, #1825): the game's own `garage` mode puts a Volvo 240 on his lift
+  // at noon, and E opens the garage. The shot keeps its screen and its camera. X.mix opens his own colour and turns its wheel 300°
+  // from red, the car taking each colour as it goes; then X.dress clicks through every shelf that fits the car, the turntable
+  // turning the car to show each part, so the parts that merge before the release come into the shot by themselves
+  { name: 'r19_garage', n: 180, setup: () => { const G = __G, X = __X; X.start(); X.fov(50);
     for (const line of ['time noon', 'time hold', 'kr 50000', 'car volvo240', 'enter', 'go verkstan']) G.commands.run(line, 'script');
     __step(10); X.hideToast(); G.action(); __step(4);
     if (document.getElementById('garage').hidden) throw new Error('r19_garage: E did not open the garage on the lift');
     // the caption over the garage's screen, at the top between its plates: the bottom has the car's numbers
     document.getElementById('tx').style.zIndex = 10000; Object.assign(document.querySelector('#tx .cap').style, { top: '15%', bottom: 'auto' });
-    const steps = X.dress(['Guld', 'Hydraulik', 'Rosa neon']);
+    // the wheel: four steps to open it and type the red, three frames apart, then 10° of hue a frame for 30 frames (to a magenta)
+    const mix = X.mix('#d9482b', 30), steps = X.dress(['Guld', 'Hydraulik', 'Rosa neon']);
     // Plåt-Pelle's toast is hidden: what he says is on the screen's own plate already
-    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); if (i >= 10 && i % 6 === 4) steps.next(); if (i === 10) X.mark('garage', i);
-      X.caps(i, [[6, 70, '<small>New at Skroten</small>Plåt-Pelle\'s parts'], [78, 130, '<small>Rims, neon, hydraulics</small>Build your raggarbil']]); }; } },
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); if (i === 10) X.mark('garage', i);
+      if (i >= 10 && i < 22 && (i - 10) % 3 === 0) mix.next(); else if (i >= 22 && i < 52) mix.next();
+      if (i >= 60 && i % 6 === 0) steps.next();
+      X.caps(i, [[6, 56, '<small>New: any colour</small>Mix your own paint'], [62, 116, '<small>New at Skroten</small>Plåt-Pelle\'s parts'], [124, 175, '<small>Rims, neon, hydraulics</small>Build your raggarbil']]); }; } },
 
   // the hydraulics (#459, #1825) and the neon (#1800): the same Volvo dressed on the lift at noon in December, then 15:00, held,
   // the low sun just before a December sunset, which leaves the body its colour and the neon its glow, and carried to Torget. The camera sits low off the front corner as J hops it, nose and tail
   { name: 'r20_hop', n: 150, query: '&clouds=clear', startMs: Date.UTC(2026, 11, 20, 11), setup: () => { const G = __G, X = __X; X.start(); X.mode('cine'); X.fov(40);
     for (const line of ['time noon', 'time hold', 'kr 50000', 'car volvo240', 'enter', 'go verkstan']) G.commands.run(line, 'script');
     __step(10); X.hideToast(); G.action(); __step(4);
+    for (const _ of X.mix('#d9482b', 30)) __step(1);   // the magenta the garage shot mixed
     for (const _ of X.dress(['Guld', 'Hydraulik', 'Rosa neon'])) __step(2);
     document.querySelector('#garage [data-act="close"]')?.click(); __step(4);
     for (const line of ['time 15:00', 'time hold', 'go torget']) G.commands.run(line, 'script');
@@ -284,7 +289,7 @@ const NEW = [
 // A shot of something still in a lab of an open PR plays only when this checkout has that lab: Knallen's round is PR 1856, and
 // without it the shot's setup would throw and end the whole render
 const hasLab = id => require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'src', 'lab', 'flags.ts'), 'utf8').includes(`id: '${id}'`);
-// The cut, in the order the shots play (92.5 s with Knallen's round, 88.5 s without)
+// The cut, in the order the shots play (94 s with Knallen's round, 90 s without)
 const CUT = ['01_open', '02_aerial', 'r01_version', 'r02_bike_gate', 'r03_bike_jump', 'r04_trees', 'r05_drift', 'r14_carjack', 'r19_garage', 'r20_hop', 'r06_roof', 'r16_moose', 'r07_cats', 'r08_potato', 'r10_map', 'r12_menu', ...(hasLab('knallen') ? ['r21_knallen'] : []), 'r11_also', '15_gripen', 'r09_title', 'r13_discord', 'r18_stinger'];
 const ALL = [...teaser.all, ...NEW];
 module.exports = CUT.map(name => { const s = ALL.find(o => o.name === name); if (!s) throw new Error('no shot ' + name); return { ...s, head: 0, len: s.n }; });
