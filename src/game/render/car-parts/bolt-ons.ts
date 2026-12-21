@@ -9,10 +9,10 @@
 // - Its meshes carry BOLT_ON_FLAG, so the decals and the windows' rays leave them out.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { bakeInkEdges } from '#game/render/ink-edges';
+import { INK_CREASE_DEG } from '#game/render/toon-style';
+import { isPaintedPanel, type VehicleKit, type VehicleLamps } from '#game/render/vehicle-registry';
 import { col } from '#world/three-legacy';
-import { bakeInkEdges } from '../ink-edges';
-import { INK_CREASE_DEG } from '../toon-style';
-import { isPaintedPanel, type VehicleKit, type VehicleLamps } from '../vehicle-registry';
 import type { PartDrawer, PartTarget } from './index';
 
 /** On the userData of a bolt-on's meshes: not part of the model, so what measures the model (the decals, the glass) skips it. */
@@ -43,7 +43,7 @@ const MESH_NAMES: Record<BoltOnMaterial, string> = {
   [BoltOnMaterial.LENS]: 'kit_lens',
 };
 const PAINT_GREY = 0xcfd2d6; // until the car is painted, which is straight after
-let shared: Record<Exclude<BoltOnMaterial, 'paint'>, THREE.MeshStandardMaterial> | undefined;
+let shared: Record<Exclude<BoltOnMaterial, typeof BoltOnMaterial.PAINT>, THREE.MeshStandardMaterial> | undefined;
 const sharedMaterials = () =>
   (shared ??= {
     // capped metalness: no environment map in the scene, so a fully metallic surface would draw black (as the rims, rims.ts)
@@ -120,11 +120,14 @@ function bodyColour(body: THREE.Object3D, into: THREE.Color) {
   });
 }
 
+let drawers = 0; // makes each drawer's cache keys its own
+
 /**
  * The drawer of a slot of bolt-on parts: `designs` by option id. Fits the option on the model's body, replacing the one it wore, or
  * takes it off for the stock part (null). A model without a kit gets nothing.
  */
 export function boltOnDrawer(designs: Readonly<Record<string, BoltOnDesigner>>): PartDrawer {
+  const tag = drawers++; // the cache is the drawer's own: another slot may use the same option id on the same model
   const fitted = new WeakMap<THREE.Object3D, Fitted>();
   const takeOff = (target: PartTarget) => {
     const was = fitted.get(target.root);
@@ -143,7 +146,7 @@ export function boltOnDrawer(designs: Readonly<Record<string, BoltOnDesigner>>):
       const design = id ? designs[id] : undefined,
         { kit, body } = target;
       if (!design || !kit || !body) return;
-      const key = `${target.modelId}:${id}`,
+      const key = `${tag}:${target.modelId}:${id}`,
         entry = acquire(key, design, kit),
         paint = new THREE.MeshStandardMaterial({ roughness: 0.4, name: MESH_NAMES.paint }),
         group = new THREE.Group(),

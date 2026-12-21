@@ -368,14 +368,39 @@ jobs:
               [ "$kb" -le "${patch_kb["$path"]:-0}" ] || patch_kb["$path"]=$kb
             done <"$RUNNER_TEMP/patch-kb"
           done
+          # The folder of the lockfile that locks a manifest, with its slash (empty for the root): the nearest folder at or
+          # above the manifest's that holds a pnpm-lock.yaml in the PR's tree. wiki/ shares the root's, and tools/trailer/
+          # has its own, so a change to the trailer's package.json doesn't count for the root's lockfile.
+          lockfile_dir() {
+            local dir=$1
+            while [ -n "$dir" ]; do
+              case $dir in */*) dir=${dir%/*} ;; *) dir= ;; esac
+              if git cat-file -e "HEAD:${dir:+$dir/}pnpm-lock.yaml" 2>/dev/null; then
+                printf '%s' "${dir:+$dir/}"
+                return 0
+              fi
+            done
+            return 1
+          }
+          # Whether the commits reviewed now change a package.json or pnpm-workspace.yaml that the lockfile in folder $1
+          # locks.
+          lockfile_manifest_changed() {
+            local m d
+            while IFS= read -r -d '' m; do
+              case ${m##*/} in package.json | pnpm-workspace.yaml) ;; *) continue ;; esac
+              [[ $m == "$1"* ]] || continue
+              if d=$(lockfile_dir "$m") && [ "$d" = "$1" ]; then return 0; fi
+            done <"$RUNNER_TEMP/names-new"
+            return 1
+          }
           while IFS= read -r -d '' f; do
             reason=
             if [ -n "${marked["$f"]:-}" ]; then
               reason="marked ${marked["$f"]} in .gitattributes"
               # A lockfile isn't all generated from its package.json: its resolved URLs and integrity hashes can change
-              # by themselves, and npm ci installs what they say. Changed without the package.json beside it in the
-              # commits reviewed now, it's to read by hand.
-              if [ "${f##*/}" = package-lock.json ] && ! grep -qzxF "${f%package-lock.json}package.json" "$RUNNER_TEMP/names-new"; then
+              # by themselves, and pnpm installs what they say. Changed without a package.json or pnpm-workspace.yaml that
+              # it locks in the commits reviewed now, it's to read by hand.
+              if [ "${f##*/}" = pnpm-lock.yaml ] && ! lockfile_manifest_changed "${f%pnpm-lock.yaml}"; then
                 reason="generated, but changed without package.json"
               fi
             elif [ -n "${binary["$f"]:-}" ]; then

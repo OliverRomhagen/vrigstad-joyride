@@ -1,7 +1,6 @@
 // The kiosk keeper on Torget (#1521): her day look behind the open hatch at the front, and the roller shutter she pulls
 // down when the kiosk shuts, which stays down all night; her night look round the back, behind the secret hatch that
-// slides up when you knock (#game/kiosk-back-hatch.ts). Behind ?lab=kiosk-keeper while the cast is judged in the game
-// (#1024).
+// slides up when you knock (#game/kiosk-back-hatch.ts).
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
 import { KIOSK_KEEPER_NIGHT, KioskKeeperId, kioskKeeper } from '#game/cast/kiosk-keeper';

@@ -5,6 +5,7 @@
 // the drawing does. Other cars' engines play through the same class, one per car heard (other-cars.ts).
 import { type Car, CarMode, TURBO_S } from '#game/cars';
 import { DMG_MAX } from '#game/health';
+import { DOOR_SHUT_S } from '#game/sim/car-entry';
 import { MAX_STEPS_PER_FRAME, STEP_S } from '#game/sim/fixed-step';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { engineSoundFor, SOUND, type SoundId } from '#game/sim/sounds/library';
@@ -41,10 +42,10 @@ import type { PlayingSound, SoundPlayer } from './player';
 const RETRY_FRAMES = 30;
 
 /**
- * how long after you get in the key is turned (s): after the door's thunk, which comes 0.22 s in (car-doors.ts), and
- * its ring, so the two are heard one after the other. Touching the throttle before then starts the engine at once.
+ * how long after you get in the key is turned (s): after the door's thunk, as the drawn door lands (sim/car-entry.ts),
+ * and its ring, so the two are heard one after the other. Touching the throttle before then starts the engine at once.
  */
-export const KEY_TURNS_AFTER_S = 0.6;
+export const KEY_TURNS_AFTER_S = DOOR_SHUT_S + 0.38;
 
 /**
  * how long the starter turns the engine before it catches (s): the STARTER input is on this long. Touching the throttle catches it sooner.

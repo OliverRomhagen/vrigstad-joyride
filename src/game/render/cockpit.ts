@@ -12,7 +12,7 @@ import { BODY_NODE, COCKPIT_NODE, isPaintedPanel, STAND_IN_FLAG, UNPAINTED_NODE 
 import { ZoomSwitch } from './zoom-switch';
 
 /** The car's cabin in its body's frame (m; -z is forward, +y up, x to the right): its glass from the belt line to the roof. */
-interface Cabin {
+export interface Cabin {
   halfW: number;
   belt: number;
   roof: number;
@@ -136,7 +136,7 @@ function profileCabin(p: CarProfile | undefined): Cabin | null {
 }
 
 /** Where the driver's eye is in a cabin. */
-function eyeIn(cabin: Cabin) {
+export function eyeIn(cabin: Cabin) {
   return new THREE.Vector3(
     -Math.min(EYE_SIDE_M, cabin.halfW * 0.45),
     Math.max(cabin.belt + EYE_OVER_BELT_M, cabin.roof - EYE_UNDER_ROOF_M),
@@ -324,6 +324,11 @@ export class Cockpit {
     this.enter(car, body);
   }
 
+  /** Whether the driver's view is switched on: it takes the camera into the seat of any car you get into. */
+  get viewOn() {
+    return this.on;
+  }
+
   /** You are in a car with a seat to look from: not on the motocross bike, which has no cab (#299). */
   get offered() {
     const { game } = this.g;
@@ -364,7 +369,7 @@ export class Cockpit {
     const { game } = this.g;
     if (!game.inCar) this.zoomSwitch.reset(); // a pinch from one car doesn't count in the next
     const car = this.on && !held && game.inCar && game.pcar ? (game.pcar as RenderedCar) : null;
-    const body = car && this.visibleBody(car);
+    const body = car && this.bodyOf(car);
     if (!car || !body) {
       this.leave();
       return;
@@ -379,20 +384,24 @@ export class Cockpit {
     for (const { material, clone } of this.ink) if (clone) clone.visible = (material as THREE.Material).visible;
   }
 
-  // the part of the car that shows and rides its springs: the loaded model's, else the simple car
-  private visibleBody(car: RenderedCar): THREE.Object3D | null {
+  /** The part of the car that shows and rides its springs: the loaded model's, else the simple car. */
+  bodyOf(car: RenderedCar): THREE.Object3D {
     const model = car.mesh.getObjectByName(BODY_NODE);
     let shown = model?.parent ?? null; // the sprung group the model's body sits in (vehicle-visuals.ts)
     for (let o = shown; o && o !== car.mesh; o = o.parent) if (!o.visible) shown = null;
     return shown ?? car.body;
   }
 
-  private enter(car: RenderedCar, body: THREE.Object3D) {
+  /** The cabin of `car` in the frame of `body`, the part of it that shows (bodyOf), or null for one with no cab. */
+  cabinOf(car: RenderedCar, body: THREE.Object3D): Cabin | null {
     // a model with no glass of its own (the John Deere: a painted mesh and an unpainted one) has its cab measured in the registry instead
-    const cabin =
-      body === car.body
-        ? profileCabin(this.g.profiles[car.type])
-        : (modelCabin(body) ?? profileCabin(this.g.modelCab?.(car)));
+    return body === car.body
+      ? profileCabin(this.g.profiles[car.type])
+      : (modelCabin(body) ?? profileCabin(this.g.modelCab?.(car)));
+  }
+
+  private enter(car: RenderedCar, body: THREE.Object3D) {
+    const cabin = this.cabinOf(car, body);
     this.noCabin = cabin ? null : body;
     if (!cabin) return;
     this.eye.copy(eyeIn(cabin));

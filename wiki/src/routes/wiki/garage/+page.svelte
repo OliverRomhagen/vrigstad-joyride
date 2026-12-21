@@ -231,7 +231,7 @@ function steer(e: KeyboardEvent) {
       Plåt-Pelle can't find the keys to this one. Try another car.
       <!-- in dev the models come from the game's own dev server (site.ts), the likeliest reason they don't load -->
       {#if import.meta.env.DEV}
-        <small>Dev: is the game's dev server running? <code>npm run dev</code> in the repo root (port 5173).</small>
+        <small>Dev: is the game's dev server running? <code>pnpm run dev</code> in the repo root (port 5173).</small>
       {/if}
     </p>
   {:else if status === 'down'}
