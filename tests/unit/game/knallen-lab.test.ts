@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest';
+import type { DayClock } from '#game/day-cycle';
+import { KnallenLab } from '#game/knallen-lab';
+import { CAMP, DraugrState, KnallenActivity, ROUND_STOPS } from '#game/knallen-round';
+import { LandUse } from '#world/data';
+
+// the woods round the camp, no roads (straight walks), nothing to bump into; the clock on 21 December 2026, whose sun
+// rises at about 08:45 and sets at about 15:00
+const W = 200;
+const lab = (clock: DayClock, you: { x: number; z: number } | null = null) =>
+  new KnallenLab({
+    data: {
+      l: [
+        {
+          k: LandUse.FOREST,
+          p: [CAMP.x - W, CAMP.z - W, CAMP.x + W, CAMP.z - W, CAMP.x + W, CAMP.z + W, CAMP.x - W, CAMP.z + W],
+        },
+      ],
+    },
+    lines: [],
+    nearestRoad: () => ({ d: 1e9, ri: -1 }),
+    collide: () => false,
+    clock,
+    you: () => you,
+  });
+const at = (hour: number): DayClock => ({ hour, night: 0, real: { year: 2026, day: 355, utcOffsetH: 1 } });
+
+describe('the knallen lab', () => {
+  it('has them out on the round at midday, with Draugr away', () => {
+    const run = lab(at(12));
+    run.step(1 / 60);
+    const r = run.report;
+    expect(r.night).toBe(false);
+    expect(r.stops.length).toBeGreaterThan(0);
+    expect(r.activity).not.toBe(KnallenActivity.CAMP);
+    expect(r.draugr.state).toBe(DraugrState.AWAY);
+    const meet = run.meetAt();
+    expect(Math.hypot(meet.x - r.knallen.x, meet.z - r.knallen.z)).toBeLessThan(10);
+    if (r.stop && r.activity === KnallenActivity.STOP) expect(meet.name).toContain(ROUND_STOPS[r.stop].name);
+  });
+
+  it('keeps Knallen at the camp at night, with Draugr out in the woods', () => {
+    const run = lab(at(22), { x: CAMP.x + 30, z: CAMP.z });
+    run.step(1 / 60);
+    expect(run.report.night).toBe(true);
+    expect(run.report.knallen).toEqual({ x: CAMP.x, z: CAMP.z });
+    expect(run.report.draugr.state).toBe(DraugrState.WATCH); // you, 30 m off: he stops and watches
+  });
+
+  it('works on a clock of the game’s own day, which has no date', () => {
+    const run = lab({ hour: 12, night: 0 });
+    run.step(1 / 60);
+    expect(run.report.night).toBe(false);
+  });
+});

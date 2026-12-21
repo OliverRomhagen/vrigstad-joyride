@@ -1,6 +1,7 @@
 # Knallen: the pedlar who walks a round
 
-A draft, nothing in the game yet. The model is `BodyKind.KNALLEN` in `people-model.ts`, and the workbench shows him at
+In the game as a lab, `?lab=knallen`: he and Dragen walk a round by day, and Draugr walks the woods by night (see "The
+round" and "Draugr" below). Their models are the game's (`src/game/cast/knallen.ts`), and the workbench shows him at
 `preview.html?model=p:knallen` (add `&armed` for his staff raised). A man who sells things nobody in Vrigstad makes, on foot, on a
 round that changes from day to day: you learn where he'll be, and you can still miss him. The touchstones are Beetle in
 the Zelda games, who keeps a schedule and runs up to you when he sees you, and the old Swedish luffare, the tramp who
@@ -110,6 +111,26 @@ poker with the two of them, for money, where reading Dragen is the game.
 
 ![Knallen and Dragen at cards](knallen-cards.png)
 
+## Draugr: Dragen after dark
+
+Dragen has a night self, a Jekyll and Hyde. When the sun goes down he gets up from the camp and walks into the woods
+alone, and he isn't Dragen any more: the village calls him **Draugr**, after the dead who walk at night in the old
+stories. Knallen stays by the camp and doesn't ask. Before sunrise Draugr walks back, sits down where Dragen sat, and
+it's Dragen who wakes, with pine needles in his hair and no idea why.
+
+- **His look**, from the `art-director` agent: the same man gone dark. His outline stays (1.4 m, the ears and the
+  nose, the pointed boots), and so do the burgundy guitar and scarf nobody else wears, so you know him. He hunches
+  further, his arms hang to his knees, his skin goes a cold grey-green, his grey streaks go frost white and the grin
+  is gone. The guitar hangs upside down on a slack strap, its body a hump between his shoulders and its headstock
+  scraping the ground behind him. His eyes are two pale lichen-green plates that catch the moon. The workbench
+  shows him at `preview.html?model=p:draugr`.
+- **What he does**, from the `ai-programmer` agent: he wanders the woods by the camp, slowly, stopping. When he sees
+  you, within 40 m and in any direction, he stops and turns to watch you. Walk away and he follows, keeping 20 to 25
+  m behind. Walk at him and he backs away, still facing you. He never leaves the woods: from a field you see him
+  stop at the treeline and stand there. He never attacks, for now.
+- **Still open:** whether he does more than stalk (a scare, a theft from the car, something only at full moon), and
+  whether players can find out that he's Dragen, or only guess.
+
 ## Their kits: the wizard and the bard
 
 A proposal for the hero battle (`../hero-battle.md`) and for the open world, for the `game-designer` and
@@ -161,21 +182,23 @@ around the village, Mario Party style), or a lab until then.
 The part from Beetle that's worth taking: he's never in the same place at the same time, but he's never random
 either.
 
-- **A round each day.** A game day is 12 real minutes, so the round is short: two stops a day, picked from a list
-  (Torget, Kiosken, the beach at Slättsjön, the gate at Skroten, where he trades with Plåt-Pelle, Hagabanan, the edge
-  of the woods where Kaparen camps), each held for a few real minutes, with the walk between them on the pavement,
-  where you can meet him too. The numbers (how long a stop, how fast he walks, how far apart two stops may be) are for
-  the `systems-designer` agent.
-- **Picked by the day, not by chance.** The stops come from the day's number through a seeded stream of their own
-  (`makeRnd`), so the round is the same for every player on the same day. That matters for multiplayer: a room is one
+- **A round each day.** The game keeps Swedish time now (#1677), so his day is a real one: he breaks camp half an
+  hour after sunrise (never before 07:00), walks to up to three stops and is back at the camp as the sun sets, the
+  stops sharing what the walks leave of the day. Midwinter gives him about six hours, midsummer nearly fifteen. The
+  stops are Torget, outside Hemköp, Marknadsplatsen, Tallåsen, the gate at Skroten (where he trades with Plåt-Pelle),
+  Kyrkogatan and the camping at Slättsjön; he walks between them along the paths (the minimap's walking routes, #1232),
+  on the verge beside the carriageway, at 1.1 m/s, and you can meet him on the way. The lab's numbers
+  (`src/game/knallen-round.ts`) are first guesses, for the `systems-designer` agent.
+- **Picked by the day, not by chance.** The stops come from the date through a seeded stream of their own
+  (`makeRnd`), so the round is the same for every player on the same day, and where he is follows from the hour. That matters for multiplayer: a room is one
   village, and Knallen is in one place in it.
 - **A schedule you can read.** The noticeboard at Torget has his round for today, in his hand, with times that are
   roughly right. The kiosk keeper knows where he was last seen.
 - **He comes to you.** Within about 30 m, on foot, he sees you, rings his bell and half-runs over, as Beetle does.
   In a car he only waves: stop and get out.
-- **At dusk** (17 to 19, before the night skips past in seconds) he turns in at a hayloft, a different farm each day,
-  as a luffare did: a lantern in the barn door you can see across a field. Knock and he sells from the evening stock,
-  half asleep.
+- **At night** he keeps their camp, just inside the woods south-west of the village. Later it could be a hayloft, a
+  different farm each day, as a luffare's was: a lantern in the barn door you can see across a field. Knock and he
+  sells from the evening stock, half asleep.
 - **Work for a meal:** as a luffare paid his way, he offers a small job at some stops: a pot mended, a knife
   sharpened, a dent in your car knocked out with his hammer. Cheap, a little rough, and done on the spot.
 - **A lift to the next stop:** now and then he asks for one. Give him it and he pays in goods or a rumour, and tells
@@ -234,8 +257,7 @@ Each keeps the round and the coming to you, and changes who walks it:
 He'd be the first person in the game who goes about a day on a schedule, so he sets the shape for the rest, and some
 of what he stands on isn't there yet:
 
-- **A day number.** The day cycle (`src/game/day-cycle.ts`) knows the hour, not which day it is, and his round, his
-  hayloft and his dagens fynd all come from the day.
+- **A day number.** Done: the clock keeps the real date since #1677, and the round comes from it.
 - **Named people with a day of their own** ([#1119 "Named people weigh their needs and go about their
   day, from a home of their own"](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1119)): he's that issue's
   simplest case, a schedule with no needs, and could be its first user.

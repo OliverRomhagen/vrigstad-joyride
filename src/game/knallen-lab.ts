@@ -1,0 +1,92 @@
+// ?lab=knallen: Knallen and Dragen on their round by day, and Draugr in the woods by night (knallen-round.ts). Steps both
+// from the game's clock and says where they are, for the meshes, the console's `go knallen` and the test hook. Plain
+// data, no three.js or DOM: render/knallen-meshes.ts draws them.
+import { LandUse, type WorldData } from '#world/data';
+import type { NearestRoad, RoadLine } from '#world/roads';
+import { DAWN_H, type DayClock, DUSK_H, hourOf, sunHoursOf } from './day-cycle';
+import {
+  CAMP,
+  DraugrStalker,
+  KnallenActivity,
+  KnallenRound,
+  makeRoundPose,
+  ROUND_STOPS,
+  type RoundPose,
+  type RoundStop,
+  woodsAt,
+} from './knallen-round';
+
+type Spot = { x: number; z: number };
+
+/** What the lab reads from the rest of the game. */
+export interface KnallenLabDeps {
+  data: Pick<WorldData, 'l'>;
+  lines: readonly RoadLine[];
+  nearestRoad(x: number, z: number, out?: NearestRoad): NearestRoad;
+  collide(o: Spot, r: number): boolean;
+  clock: Readonly<DayClock>;
+  /** where the player is, or their car; null when nobody is out to be seen (in a safehouse) */
+  you(): Spot | null;
+}
+
+/** What the test hook shows: where they are, what they're doing, and the day's stops. */
+export interface KnallenReport {
+  activity: RoundPose['activity'];
+  stop: RoundStop | null;
+  night: boolean;
+  knallen: Spot;
+  draugr: { state: string; x: number; z: number };
+  stops: RoundStop[];
+}
+
+/** Knallen's round and Draugr's night, stepped with the clock. */
+export class KnallenLab {
+  readonly pose = makeRoundPose();
+  readonly stalker: DraugrStalker;
+  private readonly round: KnallenRound;
+  private readonly g: KnallenLabDeps;
+  private stops: RoundStop[] = [];
+
+  constructor(g: KnallenLabDeps) {
+    this.g = g;
+    this.round = new KnallenRound({ lines: g.lines, nearestRoad: g.nearestRoad });
+    const forests = g.data.l.filter(w => w.k === LandUse.FOREST).map(w => w.p);
+    this.stalker = new DraugrStalker({ woods: woodsAt(forests, CAMP) ?? [], collide: g.collide });
+  }
+
+  /** One of the game's steps. */
+  step(dt: number) {
+    const { clock } = this.g,
+      real = clock.real,
+      // a clock of the game's own day (no `real`) has its dawn and dusk at fixed hours, and one round
+      { rise, set } = real ? sunHoursOf(real) : { rise: DAWN_H, set: DUSK_H },
+      key = real ? real.year * 1000 + real.day : 0,
+      hour = hourOf(clock),
+      day = this.round.dayOf(key, rise, set);
+    this.stops = day.stops;
+    this.round.poseAt(day, hour, this.pose);
+    this.stalker.update(hour, rise, set, this.g.you(), dt);
+  }
+
+  /** Where to go to meet whoever is out now: beside Knallen by day, or near Draugr at night, and a name for it. */
+  meetAt(): Spot & { name: string } {
+    const { pose } = this,
+      d = this.stalker.draugr;
+    if (pose.night) return { x: d.x + 20, z: d.z, name: 'the woods, near Draugr' };
+    const at = pose.stop && pose.activity !== KnallenActivity.WALK ? ROUND_STOPS[pose.stop].name : 'the road';
+    return { x: pose.x + 4, z: pose.z + 4, name: `Knallen, at ${at}` };
+  }
+
+  get report(): KnallenReport {
+    const { pose } = this,
+      d = this.stalker.draugr;
+    return {
+      activity: pose.activity,
+      stop: pose.stop,
+      night: pose.night,
+      knallen: { x: pose.x, z: pose.z },
+      draugr: { state: d.state, x: d.x, z: d.z },
+      stops: this.stops,
+    };
+  }
+}
