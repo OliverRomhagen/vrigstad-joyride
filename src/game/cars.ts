@@ -23,9 +23,19 @@ import {
   spineAhead,
   spineHalf,
 } from './sim/car-body';
+import { type CarParts, noParts } from './sim/car-part-types';
 import { approach, limitYawRate, rearPivotShift, yawRate } from './sim/handling';
 import type { Decal } from './sim/paint-jobs';
-import { accelOf, type CarMods, gripShare, noMods, steerResponseOf, topSpeedOf } from './sim/upgrades';
+import {
+  accelOf,
+  brakeShare,
+  type CarMods,
+  dirtGripShare,
+  gripShare,
+  noMods,
+  steerResponseOf,
+  topSpeedOf,
+} from './sim/upgrades';
 import { type CarType, specFor, type VehicleSpec } from './sim/vehicle-spec';
 
 const WIDEST_ROAD_M = Math.max(...Object.values(ROAD_W)); // the widest road's width (m)
@@ -199,7 +209,9 @@ export interface Car extends Point {
   color: string; // the paint (sRGB): one of T.cols, or one of Plåt-Pelle's special paints (sim/paint-jobs.ts)
   decal: Decal | null; // his flames, stripes or rally number; only his workshop paints them
   mods: CarMods; // Plåt-Pelle's upgrades (sim/upgrades.ts)
+  parts: CarParts; // his parts: rims and the like (sim/car-parts.ts); replaced by a new object when one changes
   limiterOff: boolean; // a tuned EPA-traktor's switch under the wheel is on: it drives as fast as a car
+  neonOff: boolean; // its neon is switched off with N (flipNeon in sim/upgrades.ts); fitting new neon switches it on
   brk: boolean; // the brake lights (#304): the pedal, or traffic slowing harder than BRAKE_LIGHT_DECEL_MS2; written here, read only by car-lamps.ts
 }
 
@@ -254,7 +266,9 @@ export function newCar(
     color,
     decal: null,
     mods: noMods(),
+    parts: noParts(),
     limiterOff: false,
+    neonOff: false,
     brk: false,
   };
 }
@@ -732,7 +746,7 @@ export class Fleet {
     if (c.drift) {
       c.v += ((thr > 0 ? acc * DRIVING.DRIFT_THR * thr : 0) - DRIVING.DRIFT_DRAG) * dt;
       if (Math.abs(c.slip) > 0.25) c.charge += dt;
-    } else if (brake) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), DRIVING.BRAKE_MS2 * dt);
+    } else if (brake) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), DRIVING.BRAKE_MS2 * brakeShare(c.parts) * dt);
     else if (c.loose > 0 && Math.abs(c.slip) > 0.1 && c.v > DRIVING.DRIFT_KEEP_V)
       c.v += ((thr > 0 ? acc * DRIVING.DRIFT_THR * thr : 0) - DRIVING.DRIFT_DRAG) * dt; // still scrubbing sideways, or tapping Space would beat holding it
     else if (thr > 0) c.v += (c.v < 0 ? DRIVING.COUNTER_MS2 : acc * (1 - (0.6 * Math.max(0, c.v)) / top)) * thr * dt;
@@ -765,7 +779,8 @@ export class Fleet {
       const held =
         Math.abs(c.v) < 0.05 &&
         (brake || thr === 0) &&
-        Math.abs(pull) <= (brake ? DRIVING.BRAKE_MS2 : road ? DRIVING.ROLL_DRAG_MS2 : DRIVING.ROLL_DRAG_OFF_MS2);
+        Math.abs(pull) <=
+          (brake ? DRIVING.BRAKE_MS2 * brakeShare(c.parts) : road ? DRIVING.ROLL_DRAG_MS2 : DRIVING.ROLL_DRAG_OFF_MS2);
       if (!held) c.v -= pull * dt;
     }
     if (c.v < -7) c.v = -7;
@@ -782,7 +797,7 @@ export class Fleet {
       c.spin *= Math.exp(-DRIVING.SPIN_DECAY * dt);
     } else c.spin = 0;
     c.h = wrap(c.h + (c.yr * c.spin > 0 ? (Math.abs(c.yr) > Math.abs(c.spin) ? c.yr : c.spin) : c.yr + c.spin) * dt); // steering into the slide doesn't stack on the carried yaw; counter-steer cancels it
-    const full = DRIVING.GRIP * gripShare(c.mods) * (dirt ? DRIVING.DIRT_GRIP : 1), // sport springs grip harder
+    const full = DRIVING.GRIP * gripShare(c.mods, c.parts) * (dirt ? DRIVING.DIRT_GRIP * dirtGripShare(c.parts) : 1), // sport springs and tyres grip harder
       grip = c.drift
         ? DRIVING.DRIFT_GRIP
         : c.loose > 0

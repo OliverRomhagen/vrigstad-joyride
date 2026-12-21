@@ -371,6 +371,7 @@ export function installTestHook(g: TestHookDeps) {
         carMods: game.pcar ? { ...game.pcar.mods } : null, // Plåt-Pelle's upgrades on the car you drive
         carColor: game.pcar ? game.pcar.color : null,
         carDecal: game.pcar ? game.pcar.decal : null,
+        carParts: game.pcar ? game.pcar.parts : null,
         ownCat: g.ownCat,
         vehicle: displayCar ? vehicleVisuals.state(displayCar) : null,
         nearSelectedVehicle: n === displayCar,

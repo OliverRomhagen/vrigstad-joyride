@@ -1,7 +1,7 @@
 // The garage's screen (#3): DOM over the canvas that draws Garage (garage.ts) and sends it what you pick.
 // The camera circles the car meanwhile (render/camera-rig.ts), so the plates keep to the edges and leave the middle to it.
 import { fmtKr, type Wallet } from './economy';
-import { GARAGE_TABS, type Garage, type GarageShelf, type GarageTab, SHELF_LABELS } from './garage';
+import { type Garage, type GarageShelf, type GarageTab, SHELF_LABELS } from './garage';
 import { esc } from './menu';
 import { PanelId, PanelKind, type Panels } from './panels.svelte';
 
@@ -109,10 +109,13 @@ export class GarageHud {
       over = kr > wallet.kr;
     this.drawn = garage.version;
     this.drawnKr = wallet.kr;
-    const tabs = GARAGE_TABS.map(t => {
-      const n = t.cats.filter(c => garage.changed(c)).length;
-      return `<button type="button" role="tab" data-act="${ACTS.TAB}:${t.id}" aria-selected="${t.id === garage.tab}">${t.label}<small>${n ? n + ' ●' : ''}</small></button>`;
-    }).join('');
+    const tabs = garage
+      .tabs()
+      .map(t => {
+        const n = t.cats.filter(c => garage.changed(c)).length;
+        return `<button type="button" role="tab" data-act="${ACTS.TAB}:${t.id}" aria-selected="${t.id === garage.tab}">${t.label}<small>${n ? n + ' ●' : ''}</small></button>`;
+      })
+      .join('');
     const shelves = garage
       .cats()
       .map(
