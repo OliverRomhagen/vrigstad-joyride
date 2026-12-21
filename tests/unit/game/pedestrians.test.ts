@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Crowd, type CrowdDeps, MAD_GIVE_UP_M, MAD_S, MAD_SHOUT_GAP_S, type Npc, SHOVE_HP } from '#game/pedestrians';
 import type { CarBody } from '#game/sim/car-body';
+import { GLANCE_BASE_M, GLANCE_RAGGAR_M, RAGGAR_MAX } from '#game/sim/raggar';
 import type { BuildingIndex } from '#world/buildings';
 import type { RoadLine } from '#world/roads';
 
@@ -15,7 +16,7 @@ function crowd() {
     shoves: { dx: number; dz: number }[] = [];
   const player = { x: 0, z: 0 },
     // knocks: whether the ragdolls take a car's hit (your car, fast enough, room for one more): they decide, not the crowd
-    drive = { inCar: false, outOfReach: false, airborne: false, knocks: false },
+    drive = { inCar: false, outOfReach: false, airborne: false, knocks: false, raggar: 0 },
     cars: CarBody[] = [];
   const path: RoadLine = {
     p: [
@@ -46,6 +47,9 @@ function crowd() {
     },
     get outOfReach() {
       return drive.outOfReach;
+    },
+    get raggar() {
+      return drive.raggar;
     },
     toast: msg => {
       toasts.push(msg);
@@ -90,6 +94,24 @@ function crowd() {
   };
   return { c, n, player, drive, cars, toasts, later, hurts, shoves, run };
 }
+
+describe('pedestrians glancing at your car', () => {
+  // standing between the range everyone glances from and the range of the loudest car, north-facing, east of the player
+  const standingBetween = (raggar: number) => {
+    const w = crowd();
+    w.drive.inCar = true;
+    w.drive.raggar = raggar;
+    w.n.x = GLANCE_BASE_M + GLANCE_RAGGAR_M / 2;
+    w.n.t = w.n.x + 200; // its place along the path, which starts at x = -200
+    w.run(1);
+    return w.n.h;
+  };
+
+  it('turn to look at a loud car from further off than at a plain one', () => {
+    expect(standingBetween(RAGGAR_MAX)).toBeCloseTo(-Math.PI / 2, 1); // facing west, at the player
+    expect(standingBetween(0)).toBe(0); // still facing north
+  });
+});
 
 describe('pedestrians you drive into', () => {
   it('get angry when a hit knocks them over', () => {
