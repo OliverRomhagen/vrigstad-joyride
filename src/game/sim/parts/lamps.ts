@@ -1,9 +1,7 @@
 // Lamp colours (#460): yellow headlights and smoked tail lights. The same types as the window tint: the models with lamp meshes to
 // restyle (the Volvo, the Saab and the EPA-traktor); the John Deere and the crosser have none, the police car is turned away.
-import { PART_SLOTS, PART_TABS, type PartShelf } from '../car-part-types';
-import { SHOWROOM_VIEWS } from '../showroom-views';
-
-const LAMP_TYPES = ['volvo', 'saab', 'epa'];
+import { PART_FITTING_TYPES, PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
+import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 
 /** The option ids the drawer and the road glow pick their colour by. */
 export const LAMP_OPTIONS = { YELLOW: 'yellow', SMOKED: 'smoked' } as const;
@@ -19,6 +17,6 @@ export const LAMPS: PartShelf = {
     { id: LAMP_OPTIONS.YELLOW, name: 'Gula strålkastare', help: 'Headlights glow yellow at night', kr: 300, raggar: 2 },
     { id: LAMP_OPTIONS.SMOKED, name: 'Mörka bakljus', help: 'Smoked tail lights, dimmer at night', kr: 250, raggar: 2 },
   ],
-  fits: type => LAMP_TYPES.includes(type),
+  fits: type => PART_FITTING_TYPES.includes(type),
   done: '”Nya lampor! Kolla i mörkret, det är nu det syns.”',
 };

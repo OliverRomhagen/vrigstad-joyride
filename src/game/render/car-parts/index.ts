@@ -1,8 +1,8 @@
 // How each part looks on a car's loaded model (#454). A drawer restyles the model for an option id, or puts the stock part back for null.
 // PART_DRAWERS is a Record over every slot, so a new slot in sim/car-part-types.ts doesn't typecheck until it has its drawer.
 import type * as THREE from 'three';
+import type { Lamp } from '#game/render/lamp-look';
 import { PART_SLOTS, type PartSlot } from '#game/sim/car-part-types';
-import type { Lamp } from '../lamp-look';
 import { LAMPS_DRAWER } from './lamps';
 import { RIMS_DRAWER } from './rims';
 import { TINT_DRAWER } from './tint';

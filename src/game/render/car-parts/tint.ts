@@ -2,8 +2,8 @@
 // damaged car (car-damage.ts) are meshes laid over the glass, so they show over any tint. From the driver's seat the glass is hidden
 // (cockpit.ts) and only the paint is clipped, so there is nothing to clip or reclip here.
 import * as THREE from 'three';
+import { GLASS_PREFIX } from '#game/render/vehicle-registry';
 import { TINT_OPTIONS } from '#game/sim/parts/tint';
-import { GLASS_PREFIX } from '../vehicle-registry';
 import type { PartDrawer, PartTarget } from './index';
 
 const STOCK_KEY = 'stockGlassMaterial'; // on a mesh's userData: the material it had before any tint

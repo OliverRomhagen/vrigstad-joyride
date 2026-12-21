@@ -2,10 +2,10 @@
 // them by swapping each record's `off` and `lit` materials); the road glow and beams ask here for the colour a car's headlights and
 // tails cast (headColourOf, tailShareOf), with no allocation.
 import * as THREE from 'three';
+import { type Lamp, LampLook } from '#game/render/lamp-look';
 import { type CarParts, PART_SLOTS } from '#game/sim/car-part-types';
 import { LAMP_OPTIONS } from '#game/sim/parts/lamps';
 import { col } from '#world/three-legacy';
-import { type Lamp, LampLook } from '../lamp-look';
 import type { PartDrawer, PartTarget } from './index';
 
 const YELLOW_HEAD_GLOW = 0xffc21a, // the lit lens, sRGB
