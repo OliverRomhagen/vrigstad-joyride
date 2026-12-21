@@ -14,7 +14,7 @@ export const SUSPENSION: PartShelf = {
   slot: PART_SLOTS.SUSPENSION,
   label: 'Höjd',
   tab: PART_TABS.BODY,
-  view: SHOWROOM_VIEWS.SIDE,
+  view: SHOWROOM_VIEWS.THREE_QUARTER,
   pelle: '”Sänkt? Då går kärran lågt som en orm. Hydraulik hoppar dessutom, om du trycker på J.”',
   stock: { name: 'Original', help: 'The height it left the factory at' },
   options: [
