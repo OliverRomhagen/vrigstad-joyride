@@ -26,6 +26,9 @@ const WELCOME_MS = 10_000, // a relay that hasn't said who this player is by the
   // with this much unsent, a snapshot is skipped: a newer one follows. About two snapshots: a WebSocket delivers in
   // order, so on a stalled uplink a bigger backlog would be seconds of old positions, with car messages waiting behind
   FAST_BACKLOG_BYTES = 1_000;
+/** What a player hears who opens a link from another build: its room is that build's, which this page can't join. */
+const OTHER_BUILD =
+  'This link is from another version of the game, so its room isn’t here. Ask whoever sent it to reload the game and send a new link.';
 
 /** The relay a player connects to, and whether it is the game's own. */
 interface Relay {
@@ -84,14 +87,19 @@ export class RelayRoom implements Transport {
   }
 
   /**
-   * Joins `room` on the relay, or a new room when the address names none, and puts the room in the page's address.
-   * Resolves once the relay has said who this player is; rejects with a line for the player if it can't.
+   * Joins `room` on the relay, or a new room when the address names none, and puts the room and this build in the
+   * page's address. Resolves once the relay has said who this player is; rejects with a line for the player if it can't,
+   * as for a link from another build: the relay keeps each build's rooms apart, and the site's next deploy is one.
    */
   static connect(room: string | null): Promise<RelayRoom> {
-    const relay = pageRelay();
+    const relay = pageRelay(),
+      linked = new URLSearchParams(location.search).get(NetParam.BUILD);
+    // before connecting, so the relay never sees a player who can't join; a link from before builds were written joins
+    if (room && linked && linked !== __BUILD__) return Promise.reject(new Error(OTHER_BUILD));
     if (!room || !ROOM_ID.test(room)) {
       room = newRoomId(crypto.getRandomValues(new Uint8Array(ROOM_ID_LENGTH)));
-      history.replaceState(history.state, '', withParam(location.search, NetParam.ROOM, room) + location.hash);
+      const search = withParam(withParam(location.search, NetParam.ROOM, room), NetParam.BUILD, __BUILD__);
+      history.replaceState(history.state, '', search + location.hash);
     }
     const ws = new WebSocket(relay.url.href.replace(/\/$/, '') + roomPath(__BUILD__, room)),
       url = linkTo(room, relay);
@@ -202,6 +210,7 @@ function linkTo(room: string, relay: Relay) {
   let search = withParam('', 'lab', labs ? encodeURIComponent(labs).replaceAll('%2C', ',') : null);
   search = withParam(search, NetParam.NET, net && encodeURIComponent(net));
   search = withParam(search, NetParam.ROOM, room);
+  search = withParam(search, NetParam.BUILD, __BUILD__);
   if (!relay.ours) search = withParam(search, NetParam.RELAY, encodeURIComponent(relay.url.href));
   return location.origin + location.pathname + search;
 }
