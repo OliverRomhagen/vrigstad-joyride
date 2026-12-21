@@ -75,12 +75,14 @@ export class KnallenLab {
     this.stalker.update(hour, rise, set, this.g.you(), this.g.onFoot(), dt);
   }
 
-  /** Where to go to meet whoever is out now: beside Knallen by day, or near Draugr at night, and a name for it. */
+  /** Where to go to meet whoever is out now: beside Knallen by day, near Draugr at night, or back at the camp with Knallen
+   *  once Draugr is caught and gone for the night; and a name for it. */
   meetAt(): Spot & { h: number; name: string } {
     const { pose } = this,
       d = this.stalker.draugr;
     // facing them: a heading looks along (sin h, −cos h)
-    if (pose.night) return { x: d.x + MEET_NIGHT_M, z: d.z, h: -Math.PI / 2, name: 'the woods, near Draugr' };
+    if (pose.night && d.state !== DraugrState.GONE)
+      return { x: d.x + MEET_NIGHT_M, z: d.z, h: -Math.PI / 2, name: 'the woods, near Draugr' };
     const at =
       pose.activity === KnallenActivity.CAMP
         ? 'their camp'

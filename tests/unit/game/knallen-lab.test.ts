@@ -51,6 +51,23 @@ describe('the knallen lab', () => {
     expect([DraugrState.WATCH, DraugrState.SKULK, DraugrState.FOLLOW]).toContain(run.report.draugr.state);
   });
 
+  it('sends you to Knallen at the camp at night once Draugr is caught', () => {
+    const you = { x: CAMP.x + 30, z: CAMP.z },
+      run = lab(at(22), you);
+    run.step(1 / 60);
+    expect(run.meetAt().name).toContain('Draugr');
+    // stand right on him, step after step, until the catch counts
+    for (let i = 0; i < 60 * 10 && !run.report.draugr.caught; i++) {
+      you.x = run.report.draugr.x + 0.3;
+      you.z = run.report.draugr.z;
+      run.step(1 / 60);
+    }
+    expect(run.report.draugr.state).toBe(DraugrState.GONE);
+    const meet = run.meetAt();
+    expect(meet.name).toBe('Knallen, at their camp');
+    expect(Math.hypot(meet.x - KNALLEN_AT_CAMP.x, meet.z - KNALLEN_AT_CAMP.z)).toBeLessThan(10);
+  });
+
   it('works on a clock of the game’s own day, which has no date', () => {
     const run = lab({ hour: 12, night: 0 });
     run.step(1 / 60);
