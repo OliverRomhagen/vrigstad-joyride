@@ -17,6 +17,7 @@ import { treatsOf } from './cats';
 import type { Emoting } from './emotes';
 import type { Health } from './health';
 import type { MenuTab } from './menu-tab';
+import type { MooseState } from './moose';
 import type { PlayerState } from './player';
 import type { RapierLabState } from './rapier-lab';
 import type { BikeRider } from './render/bike-rider';
@@ -51,8 +52,8 @@ export interface TestHookDeps {
   readonly pedestrians: number; // people in the crowd around the player, as many as the area and the hour want (#1779)
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
   readonly webgpu: GpuBackend | null; // the WebGPU renderer's backend once it has started: 'webgpu' or 'webgl2'; null on a WebGLRenderer, where it can't start
-  readonly pickadoll: object | null; // ?lab=pickadoll once its code runs: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
-  readonly gallery: object | null; // ?lab=pickadoll once its code runs: a round at the range, whether it runs, its score, the time left and the lit boards (#545)
+  readonly pickadoll: object | null; // the weapons: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
+  readonly gallery: object | null; // a round at the range, whether it runs, its score, the time left and the lit boards (#545)
   readonly heist: object | null; // ?lab=heist once its code runs: the heist's phase, whether you carry the loot, how lit you stand, and each patrol's mode
   readonly conny: object | null; // ?lab=conny once its code runs: the gas meter, hovering, slamming, and the boosts and slams so far
   readonly lillebror: object | null; // ?lab=lillebror once its code runs: his charges, whether he's bursting, and the bursts so far
@@ -135,6 +136,7 @@ export interface TestHookDeps {
     readonly shutterDown: number;
     readonly backHatch: number;
   }; // who is behind the kiosk's front hatch (KioskKeeperId, null while shut), how far down its shutter is and how far up the secret back hatch is, 0 to 1
+  readonly moose: readonly { readonly x: number; readonly z: number; readonly state: MooseState }[]; // the moose around the player (src/game/moose.ts)
   readonly dog: { readonly mode: number; readonly x: number; readonly z: number }; // Bulten, Skroten's yard dog: his DogMode (src/game/yard-dog.ts) and where he is
   readonly lights: {
     readonly mode: string;
@@ -371,6 +373,7 @@ export function installTestHook(g: TestHookDeps) {
         carMods: game.pcar ? { ...game.pcar.mods } : null, // Plåt-Pelle's upgrades on the car you drive
         carColor: game.pcar ? game.pcar.color : null,
         carDecal: game.pcar ? game.pcar.decal : null,
+        carParts: game.pcar ? game.pcar.parts : null,
         ownCat: g.ownCat,
         vehicle: displayCar ? vehicleVisuals.state(displayCar) : null,
         nearSelectedVehicle: n === displayCar,
@@ -394,6 +397,7 @@ export function installTestHook(g: TestHookDeps) {
           shutterDown: g.kioskKeeper.shutterDown,
           backHatch: g.kioskKeeper.backHatch,
         },
+        moose: g.moose.map(m => ({ x: m.x, z: m.z, state: m.state })),
         dog: { mode: g.dog.mode, x: g.dog.x, z: g.dog.z },
         lights: {
           mode: g.lights.mode,

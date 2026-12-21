@@ -31,6 +31,8 @@ Play it at https://vrigstad-joyride.se/play/, or run `pnpm install && pnpm run b
 | Look around | Move the mouse (click the game to lock it, Esc frees the cursor) | Drag the view |
 | Back to Torget (Gripen! if the police are after you) | R | |
 | A tuned EPA-traktor's limiter switch | T | Limiter button |
+| Neon under the car, off and on | N | not yet |
+| Hop a car with hydraulics | J | Hop button |
 | Go inside a safehouse / scratch a trisslott | E | Use button |
 
 Taking an occupied car always earns a wanted star; a parked one sometimes does. So does knocking someone over: hit a pedestrian at more than 15 km/h and they fly, tumble, and get back up a few seconds later. Each star (up to three) sends a police car. Stay about 170 m clear of them for 18 seconds and they give up. Get boxed in at low speed, or let a police car reach you on foot however fast you run, and you are *gripen* and sent back to Torget.
@@ -63,7 +65,7 @@ pnpm run dev      # http://localhost:5173/ is the game, /map.html the map
 pnpm run build
 ```
 
-If `pnpm` fails with `Cannot find module …/pnpm.cjs`, it's Corepack's shim, which can't start pnpm 12: run `corepack disable pnpm`, then `npm i -g pnpm`.
+If `pnpm` fails with `Cannot find module …/pnpm.cjs`, it's Corepack's shim, which can't start pnpm 12, and it also makes `npm i -g pnpm` fail with `EEXIST`: run `corepack disable pnpm`, then `npm i -g pnpm`. Where `corepack` itself is gone and only its links are left, delete the `pnpm` and `pnpx` links beside `node` instead (`ls -l "$(dirname "$(which node)")"` shows them pointing into `corepack/dist`), then run `npm i -g pnpm`.
 
 Refresh the map data with `tools/fetch.sh` and then `pnpm run data` if you want the latest OpenStreetMap edits, and then `pnpm run build`: the data is built into the pages. That part only needs the Python standard library.
 

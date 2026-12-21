@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { type Car, NO_FLAT } from '#game/cars';
-import { DECAL_KR, RESPRAY_KR, SPECIAL_PAINT_KR, UPGRADE_KR } from '#game/economy';
-import { GARAGE_SHELVES, GARAGE_TAB_IDS, GARAGE_TABS, Garage } from '#game/garage';
+import { DECAL_KR, fmtKr, RESPRAY_KR, SPECIAL_PAINT_KR, UPGRADE_KR } from '#game/economy';
+import { GARAGE_SHELVES, GARAGE_TAB_IDS, GARAGE_TABS, Garage, SHELF_VIEWS } from '#game/garage';
+import { PART_SLOTS } from '#game/sim/car-part-types';
+import { shelfFor } from '#game/sim/car-parts';
 import { WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
+import { RIM_FINISHES } from '#game/sim/parts/rims';
+import { SHOWROOM_VIEW_TABLE, turnFor } from '#game/sim/showroom-views';
 import { noMods } from '#game/sim/upgrades';
 import { type CarType, specFor } from '#game/sim/vehicle-spec';
 import { LIFT_JOBS, Skroten } from '#game/skroten';
@@ -11,7 +15,7 @@ import { newGameState } from '#game/state';
 const LIFT = { x: 50, z: 0 };
 
 // You drive `car` onto the workshop's lift with `kr` in your pocket; E there opens the garage.
-function onLift(o: { type?: CarType; car?: Partial<Car>; kr?: number } = {}) {
+function onLift(o: { type?: CarType; car?: Partial<Car>; kr?: number; calm?: boolean } = {}) {
   const type = o.type ?? 'volvo',
     toasts: string[] = [],
     police = { stars: 0 };
@@ -21,6 +25,7 @@ function onLift(o: { type?: CarType; car?: Partial<Car>; kr?: number } = {}) {
     color: specFor(type).cols[0]!,
     mods: noMods(),
     decal: null,
+    parts: {},
     limiterOff: false,
     dmg: 0,
     flat: NO_FLAT,
@@ -53,7 +58,7 @@ function onLift(o: { type?: CarType; car?: Partial<Car>; kr?: number } = {}) {
     sellCar: () => {},
     openGarage: c => void garage.open(c),
   });
-  const garage = new Garage({ skroten, game, wallet, carName: () => 'Volvo 240' });
+  const garage = new Garage({ skroten, game, wallet, carName: () => 'Volvo 240', calmMotion: () => !!o.calm });
   // picks the choice named `name` on shelf `cat`
   const pick = (cat: Parameters<Garage['setShelf']>[0], name: string) => {
     garage.setTab(GARAGE_TABS.find(t => t.cats.includes(cat))!.id);
@@ -251,7 +256,8 @@ describe("Plåt-Pelle's garage", () => {
     t.skroten.open();
     t.pick('engine', 'Trimma motorn');
     t.pick('body', 'Förstärkt kaross');
-    const [top, , , crash] = t.garage.stats();
+    const stats = t.garage.stats(),
+      [top, crash] = ['Toppfart', 'Krockskada'].map(label => stats.find(r => r.label === label));
     const kmh = specFor('volvo').max * 3.6;
     expect(top).toMatchObject({ from: Math.round(kmh) + ' km/h', to: Math.round(kmh * 1.15) + ' km/h', better: true });
     expect(crash).toMatchObject({ from: '100 %', to: '50 %', better: true });
@@ -262,11 +268,12 @@ describe("Plåt-Pelle's garage", () => {
     t.garage.spin(100); // nothing to turn before it opens
     expect(t.garage.turn).toBe(0);
     t.skroten.open();
+    const start = t.garage.turn; // the first shelf's view
     t.garage.spin(100);
-    expect(t.garage.turn).toBeGreaterThan(0.5);
+    expect(t.garage.turn - start).toBeGreaterThan(0.5);
     expect(t.car.h).toBe(1);
     t.garage.spin(-100);
-    expect(t.garage.turn).toBeCloseTo(0);
+    expect(t.garage.turn).toBeCloseTo(start);
     t.garage.spin(1000); // past a full round, it stays an angle
     expect(Math.abs(t.garage.turn)).toBeLessThanOrEqual(Math.PI);
     t.garage.close();
@@ -312,5 +319,163 @@ describe('Skroten.liftJob', () => {
     expect(t.skroten.liftOffer(t.car)).toContain('snuten');
     expect(t.skroten.liftJob(t.car, { kind: LIFT_JOBS.UPGRADE, upgrade: 'engine' })).toBe(false);
     expect(t.car.mods.engine).toBe(false);
+  });
+});
+
+describe('the garage turning the car to the shelf', () => {
+  it('sets a goal when a shelf is picked, by shelf or tab or step, and not at first', () => {
+    const t = onLift({ kr: 1000 });
+    t.skroten.open();
+    expect(t.garage.turnGoal).toBeNull();
+    t.garage.setTab(GARAGE_TAB_IDS.WORK);
+    t.garage.setShelf('springs');
+    expect(t.garage.turnGoal).toBeCloseTo(turnFor(SHELF_VIEWS.springs));
+    expect(t.garage.pitchGoal).toBe(SHOWROOM_VIEW_TABLE[SHELF_VIEWS.springs].pitch);
+    t.garage.stepShelf(-1);
+    expect(t.garage.turnGoal).toBeCloseTo(turnFor(SHELF_VIEWS.engine));
+  });
+
+  it('eases the turntable toward the goal the shorter way round, and stops there', () => {
+    const t = onLift();
+    t.skroten.open();
+    t.garage.setTab(GARAGE_TAB_IDS.WORK);
+    t.garage.setShelf('springs');
+    const goal = t.garage.turnGoal!,
+      before = Math.abs(Math.atan2(Math.sin(goal - t.garage.turn), Math.cos(goal - t.garage.turn)));
+    t.garage.glide(1 / 60);
+    const after = Math.abs(Math.atan2(Math.sin(goal - t.garage.turn), Math.cos(goal - t.garage.turn)));
+    expect(after).toBeLessThan(before);
+    expect(after).toBeGreaterThan(0);
+    for (let i = 0; i < 600; i++) t.garage.glide(1 / 60);
+    expect(t.garage.turn).toBeCloseTo(goal);
+    expect(t.garage.turnGoal).toBeNull();
+  });
+
+  it('is frame-rate independent', () => {
+    const a = onLift(),
+      b = onLift();
+    for (const t of [a, b]) {
+      t.skroten.open();
+      t.garage.setShelf('springs');
+    }
+    for (let i = 0; i < 30; i++) a.garage.glide(1 / 60);
+    for (let i = 0; i < 15; i++) b.garage.glide(1 / 30);
+    expect(a.garage.turn).toBeCloseTo(b.garage.turn, 5);
+  });
+
+  it('stops at a drag, which keeps the player in charge', () => {
+    const t = onLift();
+    t.skroten.open();
+    t.garage.setShelf('springs');
+    t.garage.spin(10);
+    expect(t.garage.turnGoal).toBeNull();
+    expect(t.garage.pitchGoal).toBeNull();
+    const turn = t.garage.turn;
+    t.garage.glide(1);
+    expect(t.garage.turn).toBe(turn);
+  });
+
+  it('jumps straight to the view for reduced motion', () => {
+    const t = onLift({ calm: true });
+    t.skroten.open();
+    t.garage.setShelf('springs');
+    t.garage.glide(1 / 60);
+    expect(t.garage.turn).toBeCloseTo(turnFor(SHELF_VIEWS.springs));
+    expect(t.garage.turnGoal).toBeNull();
+  });
+});
+
+describe('parts in the garage', () => {
+  const rimKr = (id: string) => shelfFor(PART_SLOTS.RIMS)!.options.find(o => o.id === id)!.kr;
+  const openRims = (t: ReturnType<typeof onLift>) => {
+    t.skroten.open();
+    t.garage.setTab(GARAGE_TAB_IDS.PAINT);
+    t.garage.setShelf(PART_SLOTS.RIMS);
+  };
+
+  it('lists the rims after the decals, stock first, with prices', () => {
+    const t = onLift();
+    openRims(t);
+    expect(t.garage.cats()).toEqual(['paint', 'special', 'decal', 'rims']);
+    expect(t.garage.choices().map(c => [c.name, c.price, c.picked])).toEqual([
+      ['Original', 'Fitted', true],
+      ['Krom', fmtKr(rimKr(RIM_FINISHES.CHROME)), false],
+      ['Guld', fmtKr(rimKr(RIM_FINISHES.GOLD)), false],
+      ['Svart', fmtKr(rimKr(RIM_FINISHES.BLACK)), false],
+    ]);
+    expect(t.garage.line()).toBe(shelfFor(PART_SLOTS.RIMS)!.pelle);
+  });
+
+  it('tries rims on as a new object, bills them, and puts the car’s own back on leaving', () => {
+    const t = onLift({ kr: 1000 }),
+      own = t.car.parts;
+    openRims(t);
+    t.pick(PART_SLOTS.RIMS, 'Guld');
+    expect(t.car.parts).toEqual({ rims: 'gold' });
+    expect(t.car.parts).not.toBe(own);
+    expect(own).toEqual({}); // the car's own object is never edited
+    expect(t.garage.changed(PART_SLOTS.RIMS)).toBe(true);
+    expect(t.garage.bill()).toEqual({ jobs: 1, kr: rimKr(RIM_FINISHES.GOLD) });
+    t.garage.close();
+    expect(t.car.parts).toBe(own);
+    expect(t.wallet.kr).toBe(1000);
+  });
+
+  it('takes the pick back with Ångra', () => {
+    const t = onLift({ kr: 1000 });
+    openRims(t);
+    t.pick(PART_SLOTS.RIMS, 'Krom');
+    t.garage.undo();
+    expect(t.car.parts).toEqual({});
+    expect(t.garage.bill().jobs).toBe(0);
+  });
+
+  it('pays for rims, keeps them after paying and closing, and bills stock free', () => {
+    const t = onLift({ kr: 1000 });
+    openRims(t);
+    t.pick(PART_SLOTS.RIMS, 'Svart');
+    expect(t.garage.pay()).toBe(true);
+    expect(t.car.parts).toEqual({ rims: 'black' });
+    expect(t.wallet.kr).toBe(1000 - rimKr(RIM_FINISHES.BLACK));
+    expect(t.garage.choices()[3]!.price).toBe('Fitted');
+    expect(t.garage.choices()[0]!.price).toBe('Free');
+    t.pick(PART_SLOTS.RIMS, 'Original');
+    expect(t.garage.bill()).toEqual({ jobs: 1, kr: 0 });
+    t.garage.pay();
+    expect(t.car.parts).toEqual({});
+    expect(t.wallet.kr).toBe(1000 - rimKr(RIM_FINISHES.BLACK));
+    t.garage.close();
+    expect(t.car.parts).toEqual({});
+  });
+
+  it('bills the rims with the paint on one bill', () => {
+    const t = onLift({ kr: 1000 });
+    openRims(t);
+    t.pick(PART_SLOTS.RIMS, 'Krom');
+    t.garage.setShelf(GARAGE_SHELVES.PAINT);
+    t.garage.pick(t.garage.choices().findIndex(c => !c.picked));
+    expect(t.garage.bill()).toEqual({ jobs: 2, kr: rimKr(RIM_FINISHES.CHROME) + RESPRAY_KR });
+  });
+
+  it('shows only the tabs that have a shelf for the car, and no rims on a car they do not fit', () => {
+    const volvo = onLift();
+    volvo.skroten.open();
+    expect(volvo.garage.tabs().map(t => t.id)).toEqual(['work', 'paint', 'body', 'special']);
+    const bike = onLift({ type: 'crosser' });
+    bike.skroten.open();
+    const paint = bike.garage.tabs().find(t => t.id === 'paint')!;
+    expect(paint.cats).toEqual(
+      expect.arrayContaining([
+        PART_SLOTS.BIKE_PLASTICS,
+        PART_SLOTS.BIKE_GRAPHICS,
+        PART_SLOTS.BIKE_NUMBER,
+        PART_SLOTS.BIKE_RIMS,
+      ]),
+    );
+    expect(paint.cats).not.toContain(PART_SLOTS.RIMS);
+    const tractor = onLift({ type: 'traktor' });
+    tractor.skroten.open();
+    expect(tractor.garage.tabs().find(t => t.id === 'paint')!.cats).not.toContain(PART_SLOTS.RIMS);
+    expect(tractor.garage.bill().jobs).toBe(0);
   });
 });

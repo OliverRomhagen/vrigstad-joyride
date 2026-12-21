@@ -1,4 +1,4 @@
-// The weapons lab's sounds (#512, lab: pickadoll), first drafts to be tuned by ear. Every gun is a village-built
+// The weapons' sounds (#512), first drafts to be tuned by ear. Every gun is a village-built
 // slangbella, a slingshot cut from an inner tube: what you hear is the rubber, not a gun; what lands is wet and silly;
 // the minigun is bands let go one after another. Families (docs/plans/audio.md, "Sound families"), each with a source
 // of its own, so a player hears who did it before what:

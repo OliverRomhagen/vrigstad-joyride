@@ -3,7 +3,9 @@
 import * as THREE from 'three';
 import type { LampState } from '#game/car-lamps';
 import type { Car } from '#game/cars';
+import type { CarParts } from '#game/sim/car-part-types';
 import { DECALS, type Decal } from '#game/sim/paint-jobs';
+import { rideOffsetM } from '#game/sim/parts/suspension';
 import type { CarType } from '#game/sim/vehicle-spec';
 import { makeRnd } from '#world/random';
 import { col } from '#world/three-legacy';
@@ -51,7 +53,7 @@ export interface RenderedCar extends Car {
 
 // the paint and decal a car's meshes wear, and the decal's meshes on its procedural body: a respray or a decal changes the car's,
 // and placeCar catches up. Render's own bookkeeping, kept here rather than on the sim's car.
-type Look = { paint: string; decal: Decal | null; meshes: THREE.Mesh[] };
+type Look = { paint: string; decal: Decal | null; parts: CarParts; meshes: THREE.Mesh[] };
 
 /** What the car meshes read from the rest of the game. */
 export interface CarMeshesDeps {
@@ -120,7 +122,7 @@ export class CarMeshes {
       shadow.blob.scale.set(BIKE_BLOB_W_M * k, 1, BIKE_BLOB_L_M * k); // blob() sizes it by its scale
     }
     const look = this.looks.get(c);
-    if (look && (look.paint !== c.color || look.decal !== c.decal)) this.repaint(c, look);
+    if (look && (look.paint !== c.color || look.decal !== c.decal || look.parts !== c.parts)) this.repaint(c, look);
     if (wheels) vehicleVisuals.sync(c, at);
   }
   /** How high the car's mesh sits at `at` (m): on the ground, or sunk into water, and how far it is in the air above that. */
@@ -155,8 +157,13 @@ export class CarMeshes {
       for (const m of look.meshes) c.body.add(m);
       vehicleVisuals.decorate(c, c.decal, c.color);
     }
+    if (look.parts !== c.parts) {
+      vehicleVisuals.setParts(c, c.parts);
+      this.g.bodyMotion.setRide(c, rideOffsetM(c.parts));
+    } // the garage and Skroten give a car a new object when a part changes
     look.paint = c.color;
     look.decal = c.decal;
+    look.parts = c.parts;
     this.g.repainted(c);
   }
   /**
@@ -209,8 +216,9 @@ export class CarMeshes {
     mesh.userData[INK_FLAG] = true; // the toon style inks the cars' creases, like the art direction lab
     const c = Object.assign(car, { mesh, body: fallback });
     scene.add(mesh);
-    this.looks.set(c, { paint: color, decal: null, meshes: [] });
+    this.looks.set(c, { paint: color, decal: null, parts: c.parts, meshes: [] });
     bodyMotion.add(c, T.suspension, fallback);
+    bodyMotion.setRide(c, rideOffsetM(c.parts));
     if (assetId) vehicleVisuals.attach(c, assetId, fallback, color); // before placeCar, so a car that comes with a decal hands it to its model too
     this.placeCar(c);
     return c;

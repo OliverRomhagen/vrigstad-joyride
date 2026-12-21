@@ -36,10 +36,25 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'on the motocross at the start gate of Hagabanan, the dirt track',
     showcase: true,
   },
+  // noon held, since Skroten is shut at night; the car is the Volvo 240, which every part fits; `enter` takes the car beside you, and
+  // `go verkstan` carries it onto the lift, where E opens the garage
+  {
+    name: 'garage',
+    lines: 'time noon; time hold; kr 5000; car volvo240; enter; go verkstan',
+    help: "in a Volvo on Plåt-Pelle's lift at noon with 5 000 riksdaler, ready for E to open the garage",
+    showcase: true,
+  },
   {
     name: 'hot-potato',
     lines: 'potato',
     help: 'a round of het potatis at the kiosk, on foot, its fee paid',
+    showcase: true,
+  },
+  // the weapons are given only in dev mode, but a round at the range lends anyone the pickadoll
+  {
+    name: 'range',
+    lines: 'go range',
+    help: "on the shooting range's firing line: E starts a round, with the pickadoll lent",
     showcase: true,
   },
   // tonight's dark, whatever the hour you open it: the clock keeps Swedish time (#1677), so by day there's no night to see

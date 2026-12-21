@@ -36,7 +36,7 @@ function meshes(
     barGeo: new THREE.BufferGeometry(),
     barMat: new THREE.MeshBasicMaterial(),
     vehicleVisuals: { sync() {}, attach() {}, dispose() {}, paint() {}, decorate() {} } as never,
-    bodyMotion: { add() {}, remove() {} } as never,
+    bodyMotion: { add() {}, remove() {}, setRide() {} } as never,
     repainted: () => {},
     bike,
   });

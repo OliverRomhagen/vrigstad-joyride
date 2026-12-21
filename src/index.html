@@ -95,7 +95,7 @@ body { isolation: isolate; }
 #potato .out { opacity: .45; text-decoration: line-through; }
 #potato small { opacity: .7; font-size: 11px; }
 #potato .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-/* a round at the range (?lab=pickadoll): the time left, gold in its last 10 s, and the score with the best beside it (src/game/shooting-gallery.ts) */
+/* a round at the range (#545): the time left, gold in its last 10 s, and the score with the best beside it (src/game/shooting-gallery.ts) */
 #gallery { padding: 3px 10px 5px; display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
 #gallery .time { font: 600 26px/1.05 var(--display); }
 #gallery .time.hurry { color: var(--gold); }
@@ -152,7 +152,7 @@ body { isolation: isolate; }
 #prompt .who { touch-action: manipulation; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px;
   margin: -10px 8px -10px -10px; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--ink); font-size: 22px; opacity: .75; cursor: pointer; }
 #prompt .who:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-/* on touch, the prompt sits above the joystick and the pad, clear of them stacked two by two as the weapons lab has
+/* on touch, the prompt sits above the joystick and the pad, clear of them stacked two by two as the weapons have
    them (#947): at the bottom the prompt would lie over the Fire button, and a who chip over the joystick */
 @media (pointer: coarse) { #prompt { bottom: calc(172px + env(safe-area-inset-bottom, 0px)); } }
 #prompt kbd, #kmenu kbd, #pets kbd, #menu kbd, .lab-weapon kbd, .bag kbd { display: inline-block; min-width: 22px; text-align: center; background: var(--ink); color: #161c1a; border-radius: 3px; padding: 0 5px; margin-right: 6px; font: 700 15px var(--display); }
@@ -220,7 +220,7 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 :is(#card, #menu-panels) .fine a { color: inherit; text-underline-position: from-font; }
 #fail { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; font-size: 15px; color: #16201c; }
 #stage.lost > :not(#gl, #fail) { display: none; } /* a lost WebGL context: only the message, whatever opens after it */
-/* the pickadoll lab's crosshair: 35% down is 0.3 of half the height above the middle (CROSSHAIR_NDC_Y); gold over a person or a car */
+/* the weapons' crosshair: 35% down is 0.3 of half the height above the middle (CROSSHAIR_NDC_Y); gold over a person or a car */
 #lab-crosshair { position: absolute; left: 50%; top: 35%; width: calc(16px * var(--bloom, 1)); height: calc(16px * var(--bloom, 1)); margin: calc(-8px * var(--bloom, 1) - 2px) 0 0 calc(-8px * var(--bloom, 1) - 2px); border: 2px solid rgba(255, 255, 255, .9); border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(16, 20, 15, .45), inset 0 0 0 1.5px rgba(16, 20, 15, .45); pointer-events: none; }
 #lab-crosshair { --tick: rgba(255, 255, 255, .95); }
 #lab-crosshair.on { border-color: var(--gold); }
@@ -253,12 +253,12 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 #p-aim[aria-pressed="true"] { background: var(--gold); color: #1a1a14; }
 /* with the lab's Fire and Aim the pad has four buttons: on a narrow phone they stack two and two, Fire and Aim under the thumb, or Fire lies under the joystick */
 @media (max-width: 480px) { #pad.lab { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
-/* in a car View makes three buttons, which fit beside the joystick from 390 px, and Limiter a fourth, which needs 458: stacked the same way.
+/* in a car View makes three buttons, which fit beside the joystick from 390 px, and Limiter or Hop (hydraulics, never with a Limiter) a fourth, which needs 458: stacked the same way.
    With the lab in a car View makes five (546 px) and Limiter six (614 px).
    Rules of their own, so a browser without :has() drops only these and keeps the lab's above */
-@media (max-width: 613px) { #pad.lab:has(#p-view:not([hidden])):has(#p-limiter:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
+@media (max-width: 613px) { #pad.lab:has(#p-view:not([hidden])):has(#p-limiter:not([hidden]), #p-hop:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
 @media (max-width: 545px) { #pad.lab:has(#p-view:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
-@media (max-width: 480px) { #pad:has(#p-view:not([hidden])):has(#p-limiter:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
+@media (max-width: 480px) { #pad:has(#p-view:not([hidden])):has(#p-limiter:not([hidden]), #p-hop:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
 @media (max-width: 389px) { #pad:has(#p-view:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
 #pets, #menu, .lab-weapon, .bag { border: 0; cursor: pointer; pointer-events: auto; }
 .lab-weapon { display: inline-flex; align-items: center; touch-action: none; }   /* the key, the ammo's icon and its name, their middles level; a drag from the weapon button points into the wheel, not pans */
@@ -433,7 +433,7 @@ body.in-garage #gl:active { cursor: grabbing; }
     <div id="bl"><div id="joy" hidden><div id="knob"></div></div></div>
     <div id="br">
       <div id="speed" class="plate" hidden><em id="carname"></em><b id="kmh">0</b><span>km/h</span><div id="dmg" class="meter" role="meter" aria-label="Car damage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span>Damage</span><i><b></b></i></div></div>
-      <div id="pad" hidden><button type="button" id="p-brake">Brake</button><button type="button" id="p-act">Use</button><button type="button" id="p-view" hidden>View</button><button type="button" id="p-limiter" hidden>Limiter</button><button type="button" id="p-cloak" hidden>Cloak</button></div>
+      <div id="pad" hidden><button type="button" id="p-brake">Brake</button><button type="button" id="p-act">Use</button><button type="button" id="p-view" hidden>View</button><button type="button" id="p-limiter" hidden>Limiter</button><button type="button" id="p-hop" hidden>Hop</button><button type="button" id="p-cloak" hidden>Cloak</button></div>
     </div>
   </div>
   <div id="prompt" class="plate" hidden></div>

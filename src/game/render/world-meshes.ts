@@ -224,7 +224,7 @@ const STREET_TREE_SCALE = 0.75;
 /**
  * The forests' trees (x, z, scale per tree) and the street trees, as instanced meshes. Returns every tree's spot, so
  * main.ts can bake their shadows into the ground texture, and each tree in the same order as drawn, which the
- * tree-trunks lab collides with and tips over (TreeFalls).
+ * tree trunks collide with and TreeFalls tips over.
  */
 export function addTrees(
   scene: THREE.Scene,

@@ -1,5 +1,6 @@
-// What addTrees (world-meshes.ts) draws of each forest and street tree, for the tree-trunks lab (tree-falls.ts) to
-// collide with and tip over. Its own module, so the lab's code isn't imported by the trees everyone draws.
+// What addTrees (world-meshes.ts) draws of each forest and street tree, for the trunks
+// (tree-trunks.ts) to collide with and the falls (tree-falls.ts) to tip over. Its own module, so drawing the trees
+// doesn't import the falls.
 import type * as THREE from 'three';
 
 /** the forests' and streets' trees stand this far down in the ground, so none floats on a slope (m) */

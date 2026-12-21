@@ -10,8 +10,8 @@ const {
 }: {
   id: string;
   checked: boolean;
-  /** the switch was flipped: on is its new state */
-  change: (on: boolean) => void;
+  /** the switch was flipped: on is its new state. Returning false, and only false, refuses the flip and puts the switch back */
+  change: (on: boolean) => unknown;
   /** the id of the line that says what it does */
   describedBy?: string;
   disabled?: boolean;
@@ -26,7 +26,11 @@ const {
   {checked}
   aria-describedby={describedBy}
   {disabled}
-  onchange={e => change(e.currentTarget.checked)}
+  onchange={e => {
+    // the checked prop hasn't changed on a refusal, so Svelte wouldn't write it back: the input is put back here
+    const input = e.currentTarget;
+    if (change(input.checked) === false) input.checked = !input.checked;
+  }}
 >
 <!-- biome-ignore-end lint/a11y/useAriaPropsForRole: the switch above -->
 

@@ -1,0 +1,66 @@
+// The shapes of the car parts catalogue (#454), apart from the catalogue itself (car-parts.ts) so that each part's file (sim/parts/)
+// can import them while the catalogue imports the parts. Plain data; no three.js, no DOM.
+import type { ShowroomView } from './showroom-views';
+import type { CarType } from './vehicle-spec';
+
+/** The places on a car that take a part. Extended by each part's PR. */
+export const PART_SLOTS = {
+  RIMS: 'rims',
+  TURBO: 'turbo',
+  GEARBOX: 'gearbox',
+  BRAKES: 'brakes',
+  TYRES: 'tyres',
+  SUSPENSION: 'suspension',
+  NEON: 'neon',
+  BIKE_PLASTICS: 'plastics',
+  BIKE_GRAPHICS: 'graphics',
+  BIKE_NUMBER: 'number',
+  BIKE_RIMS: 'bike-rims',
+} as const;
+export type PartSlot = (typeof PART_SLOTS)[keyof typeof PART_SLOTS];
+
+/** The civilian types whose models have the meshes and anchors parts need: what a shelf that fits "every car" fits. */
+export const PART_FITTING_TYPES: readonly CarType[] = ['volvo', 'saab', 'epa'];
+
+/** What a car wears: slot to option id. A slot that is missing wears the stock part. A new object whenever it changes, so the renderer can compare by reference. */
+export type CarParts = Partial<Record<PartSlot, string>>;
+export const noParts = (): CarParts => ({});
+
+/** The garage's tabs that parts sit in. 'work' and 'paint' are the old ones; the garage shows a tab only when a part on it fits the car. */
+export const PART_TABS = { WORK: 'work', PAINT: 'paint', BODY: 'body', SPECIAL: 'special' } as const;
+export type PartTab = (typeof PART_TABS)[keyof typeof PART_TABS];
+
+/** What an option does to the car's numbers: a multiplier on one of them (1 = no change). */
+export const PART_EFFECTS = {
+  TOP_SPEED: 'top-speed',
+  ACCEL: 'accel',
+  GRIP: 'grip',
+  DAMAGE: 'damage',
+  BRAKE: 'brake', // the braking deceleration
+  DIRT_GRIP: 'dirt-grip', // the share of its grip a car keeps on the raceway's dirt
+} as const;
+export type PartEffect = (typeof PART_EFFECTS)[keyof typeof PART_EFFECTS];
+
+/** One thing he sells on a shelf. */
+export interface PartOption {
+  id: string; // kebab-case; stored on the car and named by its drawer
+  name: string;
+  help: string;
+  kr: number;
+  raggar: 0 | 1 | 2 | 3; // style points for the Raggarpoäng (#464)
+  effects?: Partial<Record<PartEffect, number>>;
+  done?: string; // what he says after fitting it, when it differs from the shelf's
+}
+
+/** A shelf of options for one slot. */
+export interface PartShelf {
+  slot: PartSlot;
+  label: string; // the shelf's name in the garage
+  tab: PartTab;
+  view: ShowroomView; // what the garage turns the car to while the shelf is open (#1786)
+  pelle: string; // what he says over the shelf
+  stock: { name: string; help: string };
+  options: readonly PartOption[];
+  fits(type: CarType): boolean;
+  done?: string; // what he says after fitting any of its options
+}
