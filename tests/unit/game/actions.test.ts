@@ -7,6 +7,7 @@ import { FINE_PER_STAR_KR } from '#game/economy';
 import { HP_MAX } from '#game/health';
 import type { Door, Place } from '#game/places';
 import { HOME } from '#game/player';
+import { radioToastSecs } from '#game/sim/police-radio';
 import { newGameState, newViewState } from '#game/state';
 import { throwDriver } from '#game/thrown-driver';
 import { throwWorld } from './throw-world';
@@ -54,6 +55,7 @@ function actions(
 ) {
   const calls: string[] = [],
     screens: string[] = [],
+    cardSecs: (number | undefined)[] = [],
     settled = { n: 0 };
   const game = { ...newGameState(), started: true },
     view = newViewState(0, 0);
@@ -133,9 +135,10 @@ function actions(
     replaceTaken: () => void calls.push('traffic'),
     drawStolen: () => void calls.push('stolen ' + game.stolen),
     drawHealth: () => {},
-    titleCard: (t, msg) => {
+    titleCard: (t, msg, secs) => {
       calls.push('title card ' + t);
       screens.push(msg);
+      cardSecs.push(secs);
     },
     sayLater: l => void calls.push('later ' + l),
     radio: () => '', // silent: the radio's own tests are in sim/police-radio.test.ts
@@ -153,6 +156,7 @@ function actions(
     ran,
     calls,
     screens,
+    cardSecs,
     settled,
     game,
     view,
@@ -614,6 +618,13 @@ describe('Actions after a chase or a crash', () => {
     expect(t.screens.at(-1)).toBe(
       'Busted. The police drop you off at Torget.\nPolice radio: ”Ja känner din mor, ska du veta.”',
     );
+    expect(t.cardSecs.at(-1)).toBe(radioToastSecs(t.screens.at(-1) ?? '')); // long enough to read the line, as a toast with one
+  });
+
+  it('a Gripen! card with no radio line stays up its usual time', () => {
+    const t = actions();
+    t.a.busted();
+    expect(t.cardSecs.at(-1)).toBeUndefined();
   });
 
   it('busted fines you by the stars you had, never more than you have', () => {

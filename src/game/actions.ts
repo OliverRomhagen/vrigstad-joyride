@@ -15,7 +15,7 @@ import type { Place, Places } from './places';
 import { carInReach, HOME, type PlayerState, standAt, stepOut, tooFastToGetOut } from './player';
 import type { Wanted } from './police';
 import { stow } from './sim/inventory';
-import { RadioEvent, withRadio } from './sim/police-radio';
+import { RadioEvent, radioToastSecs, withRadio } from './sim/police-radio';
 import type { GameState, ViewState } from './state';
 
 type Point = { x: number; z: number };
@@ -70,7 +70,7 @@ export interface ActionsDeps {
   replaceTaken(taken: Car, p: Point): void; // a traffic car you take: a new one drives in out of sight of p
   drawStolen(): void;
   drawHealth(): void;
-  titleCard(title: string, msg: string): void;
+  titleCard(title: string, msg: string, secs?: number): void; // secs: how long it stays up, else its usual 3 s
   radio(e: RadioEvent): string; // the police radio's line for this moment (sim/police-radio.ts)
   caught(): void; // Gripen!, however it came: a night heist that runs (lab heist) ends, and its loot goes back
   abandonHeist(): void; // back to Torget or a safehouse without Gripen! (R, a knock-out): a running night heist ends the same way
@@ -377,13 +377,11 @@ export class Actions {
     this.respawn();
     health.hp = HP_MAX;
     drawHealth();
-    titleCard(
-      'Gripen!',
-      withRadio(
-        'Busted. The police ' + (fineKr ? 'fine you ' + fmtKr(fineKr) + ' and ' : '') + 'drop you off at Torget.',
-        said,
-      ),
+    const msg = withRadio(
+      'Busted. The police ' + (fineKr ? 'fine you ' + fmtKr(fineKr) + ' and ' : '') + 'drop you off at Torget.',
+      said,
     );
+    titleCard('Gripen!', msg, said ? radioToastSecs(msg) : undefined); // a radio line makes the card long: it stays up long enough to read, as a toast does
   };
   // health at zero: with the police after you it's Gripen!, otherwise you come to at the nearest safehouse, or Torget
   knockedOut = () => {
