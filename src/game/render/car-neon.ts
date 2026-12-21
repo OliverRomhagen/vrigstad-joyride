@@ -124,7 +124,7 @@ export class CarNeon {
       if (n >= NEON_MAX) break;
       if (showroomCar && c !== showroomCar) continue;
       const colour = neonColour(c.parts[PART_SLOTS.NEON]);
-      if (!colour || wrecked(c) || (c.neonOff && !showroomCar)) continue; // switched off with N, but always shown while trying it on
+      if (!colour || (!showroomCar && (wrecked(c) || c.neonOff))) continue; // wrecked or switched off with N, but always shown while trying it on
       const fade = showroomCar ? 1 : clamp(2 * (1 - Math.hypot(c.x - focus.x, c.z - focus.z) / NEON_RANGE_M), 0, 1);
       if (fade === 0) continue;
       const h = drawnHeading(c.mesh), // where and which way the car is drawn, between two of the game's steps (render/smoothing.ts)

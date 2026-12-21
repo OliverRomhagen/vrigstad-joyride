@@ -1,8 +1,8 @@
 // Neon (#455): Plåt-Pelle's underglow. Looks only: a soft pool of colour on the road round the car (render/car-neon.ts), strongest at
 // night. Every civilian type, the bike included (a pool under a motocross bike is narrow but it reads, and it is funny); not the police
 // car, which he turns away. The glow is one batch over all the cars wearing it, so the slot's drawer on the model does nothing.
-import { PART_SLOTS, PART_TABS, type PartShelf } from '../car-part-types';
-import { SHOWROOM_VIEWS } from '../showroom-views';
+import { PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
+import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 
 /** The option ids, which the glow's colours are looked up by (render/car-neon.ts). */
 export const NEON_IDS = { BLUE: 'blue', PINK: 'pink', GREEN: 'green' } as const;
