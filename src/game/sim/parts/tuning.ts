@@ -56,7 +56,7 @@ function bench(
     slot,
     label,
     tab: PART_TABS.TUNING,
-    view: SHOWROOM_VIEWS.SIDE,
+    view: SHOWROOM_VIEWS.THREE_QUARTER,
     pelle,
     stock: { name: 'Normal', help: 'As it came from the factory' },
     stockAt: 2,

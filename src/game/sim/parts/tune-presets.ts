@@ -19,7 +19,7 @@ export const TUNE_PRESET: PartShelf = {
   slot: PART_SLOTS.TUNE_PRESET,
   label: 'Inställning',
   tab: PART_TABS.TUNING,
-  view: SHOWROOM_VIEWS.SIDE,
+  view: SHOWROOM_VIEWS.THREE_QUARTER,
   pelle: '”Inställning? Säg vart du ska, så ställer ja in dä åt dig.”',
   stock: { name: 'Normal', help: 'Everything as it came' },
   stockSets: NORMAL,
