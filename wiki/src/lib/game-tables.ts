@@ -4,6 +4,7 @@
 // saying what it is and its unit (tests/unit/wiki/game-docs.test.ts). That comment is for developers; what players read is
 // written here.
 
+import { rc as raceways } from '#data/vrigstad.json'; // only the raceways, read on the server
 import { DRIVING } from '#game/cars';
 import { clockText } from '#game/day-cycle';
 import {
@@ -60,7 +61,23 @@ export const GAME_FACTS: Record<string, () => GameFact> = {
   'kiosk-hours': () => hours(KIOSK_HOURS),
   'skroten-hours': () => hours(SKROTEN_HOURS),
   'drift-from': () => ({ label: 'Drifts from', value: `${kmh(DRIVING.DRIFT_MIN_V)} km/h` }),
+  // Hagabanan is the one raceway in the data, as the game's `go hagabanan` assumes
+  'track-length': () => ({ label: 'Lap', value: `${km(loopM(raceways[0].loop))} km` }),
+  'dirt-grip': () => ({ label: 'Grip on the dirt', value: `${Math.round(DRIVING.DIRT_GRIP * 100)}% of a road's` }),
 };
+
+// a closed racing line's length (m), from its points as x, z pairs
+function loopM(loop: readonly number[]): number {
+  let m = 0;
+  for (let i = 0; i < loop.length; i += 2) {
+    const j = (i + 2) % loop.length;
+    m += Math.hypot(loop[j] - loop[i], loop[j + 1] - loop[i + 1]);
+  }
+  return m;
+}
+
+// metres as km to one decimal, as a place's "Where" line gives its distance (whereabouts.ts): 1.7
+const km = (m: number) => (m / 1000).toFixed(1);
 
 // in the same Swedish style as the prizes (10 000), and to one decimal when it isn't whole (1 in 12.5)
 const oneIn = (tickets: number) =>
