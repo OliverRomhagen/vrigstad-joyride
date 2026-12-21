@@ -1,5 +1,5 @@
-// The multiplayer relay (docs/multiplayer.md, "Everyone with one link: the `relay` connector"): passes each player's messages on to the rest of their
-// room. The Worker checks the address and the page asking, and hands the connection to the room's Durable Object,
+// The multiplayer relay (docs/multiplayer.md, "Everyone with one link: the `relay` connector"): passes each player's
+// messages on to the rest of their room. The Worker checks the address and the page asking, and hands the connection to the room's Durable Object,
 // which Cloudflare makes the first time anyone names it. It reads no game data and stores none: when the last
 // player leaves, the room is gone. It keeps one thing about a player, their address for a minute, in Cloudflare's
 // connection limit (JOINS): without it one address could join or open rooms without end. The join notice says so.

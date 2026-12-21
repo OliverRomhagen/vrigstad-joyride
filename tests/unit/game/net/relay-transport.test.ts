@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Connector, NetParam } from '#game/net/connector-names';
 import { connect } from '#game/net/connectors';
-import { ROOM_ID, ROOM_ID_LENGTH } from '#game/net/relay-protocol';
+import { news, RelayNews, ROOM_ID, ROOM_ID_LENGTH } from '#game/net/relay-protocol';
 import { RelayRoom } from '#game/net/relay-transport';
 
 /** The sockets the page opened, by the address each went to. */
@@ -119,5 +119,76 @@ describe('RelayRoom.connect', () => {
     expect(search).toBe('?room=abcdefghijkm&build=test-build');
     expect(opened).toHaveLength(1);
     expect(opened[0].endsWith('/abcdefghijkm')).toBe(true);
+  });
+});
+
+describe('a room left with Back', () => {
+  /** The socket the room was joined on. */
+  let socket: { onmessage: ((e: { data: string }) => void) | null; onclose: ((e: { code: number }) => void) | null };
+  /** What the page listens for, by event name. */
+  let listeners: Map<string, (e: { persisted?: boolean }) => void>;
+
+  beforeEach(() => {
+    listeners = new Map();
+    vi.stubGlobal('addEventListener', (name: string, fn: (e: { persisted?: boolean }) => void) => {
+      listeners.set(name, fn);
+    });
+    vi.stubGlobal(
+      'WebSocket',
+      class {
+        static OPEN = 1;
+        readyState = 1;
+        onmessage: ((e: { data: string }) => void) | null = null;
+        onclose: ((e: { code: number }) => void) | null = null;
+        constructor() {
+          socket = this;
+        }
+        // as a browser does, the close is heard after this side asks for it
+        close() {
+          queueMicrotask(() => this.onclose?.({ code: 1000 }));
+        }
+      },
+    );
+  });
+
+  /** Joins a room with one other player in it, and gives the room and what it has told the player. */
+  async function joined() {
+    search = '?room=abcdefghijkm&build=test-build';
+    const joining = RelayRoom.connect('abcdefghijkm');
+    socket.onmessage?.({ data: news({ t: RelayNews.WELCOME, me: 'me', peers: ['friend'] }) });
+    const room = await joining,
+      told: string[] = [];
+    room.roomLink.whenLost(why => told.push(why));
+    return { room, told };
+  }
+
+  /** The browser hides the page to keep it for Back, then shows it again. */
+  async function backAndForth() {
+    listeners.get('pagehide')?.({ persisted: true });
+    await Promise.resolve();
+    listeners.get('pageshow')?.({ persisted: true });
+  }
+
+  it('says the player left the room when Back brings the page back', async () => {
+    const { room, told } = await joined(),
+      gone: string[] = [];
+    room.left = peer => gone.push(peer);
+    await backAndForth();
+    expect(told).toEqual(['You left the room when you left the page. Reload to join again.']);
+    // the friend is let go of, and with them the cars they drove
+    expect(gone).toEqual(['friend']);
+  });
+
+  it('says nothing on Back after the player left the room on purpose', async () => {
+    const { room, told } = await joined();
+    room.close();
+    await backAndForth();
+    expect(told).toEqual([]);
+  });
+
+  it('says nothing when the page is shown the first time', async () => {
+    const { told } = await joined();
+    listeners.get('pageshow')?.({ persisted: false });
+    expect(told).toEqual([]);
   });
 });
