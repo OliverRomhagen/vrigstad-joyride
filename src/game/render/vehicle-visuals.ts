@@ -510,7 +510,8 @@ export class VehicleVisuals {
     const v = car.v ?? 0;
     view.sinceSpeedS += dt;
     if (v !== view.lastSpeed) {
-      view.longAcc = (v - view.lastSpeed) / view.sinceSpeedS;
+      // no time passed (a paused redraw after a console command, a teleport): a new speed, but no push to read from it
+      if (view.sinceSpeedS > 0) view.longAcc = (v - view.lastSpeed) / view.sinceSpeedS;
       view.lastSpeed = v;
       view.sinceSpeedS = 0;
     } else if (view.sinceSpeedS > STEP_S * 1.5) view.longAcc = 0;
