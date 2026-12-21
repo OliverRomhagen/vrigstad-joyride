@@ -13,6 +13,7 @@ import { DICE } from './parts/epa-dice';
 import { LGF } from './parts/epa-lgf';
 import { NEON } from './parts/neon';
 import { RIMS } from './parts/rims';
+import { SUSPENSION } from './parts/suspension';
 import type { CarType } from './vehicle-spec';
 
 /** Every shelf, in the order the garage lists them. */
@@ -20,6 +21,7 @@ export const PART_SHELVES: readonly PartShelf[] = [
   RIMS,
   LGF,
   DICE,
+  SUSPENSION,
   NEON,
   BIKE_PLASTICS,
   BIKE_GRAPHICS,

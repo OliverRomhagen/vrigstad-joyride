@@ -28,10 +28,14 @@ export interface PartDrawer {
   tick?(target: PartTarget, id: string, frame: PartFrame): void;
 }
 
+// The suspension changes no mesh: the body's ride height and its hop are BodyMotion's (render/body-motion.ts), set from the car's parts by CarMeshes
+const NO_MESH_DRAWER: PartDrawer = { apply() {} };
+
 export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = {
   [PART_SLOTS.RIMS]: RIMS_DRAWER,
   [PART_SLOTS.LGF]: LGF_DRAWER,
   [PART_SLOTS.DICE]: DICE_DRAWER,
+  [PART_SLOTS.SUSPENSION]: NO_MESH_DRAWER,
   [PART_SLOTS.BIKE_PLASTICS]: BIKE_PLASTICS_DRAWER,
   [PART_SLOTS.BIKE_GRAPHICS]: BIKE_GRAPHICS_DRAWER,
   [PART_SLOTS.BIKE_NUMBER]: BIKE_NUMBER_DRAWER,
