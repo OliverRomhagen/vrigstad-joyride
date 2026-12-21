@@ -62,6 +62,11 @@ export const LAB_EXPERIMENTS = [
     name: "Powers as items: Conny's rocket, lillebror's sneakers and Kaparen's cloaking bracelet, with ?wear=raketen:3,dojorna:1",
     cost: "No download; the characters' effects and meters together, on the box person, and a Cloak button on a touch screen",
   },
+  {
+    id: 'knallen',
+    name: 'Knallen and Dragen on a round of the village by day, and Draugr in the woods by night',
+    cost: 'No download; three more people drawn, about 1,500 triangles and a shadow each, and their walks planned once a day',
+  },
 ] as const satisfies readonly LabExperiment[];
 
 export type LabId = (typeof LAB_EXPERIMENTS)[number]['id'];
