@@ -6,6 +6,7 @@ import { CIVILIAN_CAR_TYPES } from '#game/render/vehicle-registry';
 import { PART_SLOTS } from '#game/sim/car-part-types';
 import { shelfFor } from '#game/sim/car-parts';
 import { WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
+import { NEON_IDS } from '#game/sim/parts/neon';
 import { RIM_FINISHES } from '#game/sim/parts/rims';
 import { noMods } from '#game/sim/upgrades';
 import { specFor, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
@@ -416,6 +417,17 @@ describe('Plåt-Pelle upgrades and paints the car on the lift', () => {
     expect(t.car.color).toBe(WORKSHOP_PAINTS[0]!.paint);
   });
 
+  it('offers the crosser its own parts and no car decal (#1784)', () => {
+    const t = onLift({ car: { type: 'crosser', T: specFor('crosser'), color: specFor('crosser').cols[0]! }, kr: 2000 }),
+      o = t.s.liftOffer(t.car);
+    if (typeof o === 'string') throw new Error(o);
+    expect(o.decals).toEqual([]);
+    expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.DECAL, decal: 'flames' })).toBe(false);
+    expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.PART, slot: PART_SLOTS.BIKE_PLASTICS, id: 'orange' })).toBe(true);
+    expect(t.car.parts[PART_SLOTS.BIKE_PLASTICS]).toBe('orange');
+    expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.PART, slot: PART_SLOTS.RIMS, id: 'gold' })).toBe(false); // the cars' rims
+  });
+
   it('paints nothing you cannot pay for', () => {
     const t = onLift({ kr: 100 });
     expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.DECAL, decal: 'flames' })).toBe(false);
@@ -646,6 +658,8 @@ describe('Skroten fits parts on the lift', () => {
       'arches',
       'rear-bumper',
       'diffuser',
+      'suspension',
+      'neon',
     ]);
     expect(o.parts[0]).toEqual({
       slot: 'rims',
@@ -657,6 +671,45 @@ describe('Skroten fits parts on the lift', () => {
       ],
     });
     expect(o.parts[1]!.fitted).toBeNull();
+    expect(o.parts).toEqual(
+      expect.arrayContaining([
+        {
+          slot: 'spoiler',
+          fitted: null,
+          options: [
+            { id: 'lip', kr: 250 },
+            { id: 'welded-wing', kr: 600 },
+            { id: 'big-wing', kr: 1100 },
+          ],
+        },
+        {
+          slot: 'roof',
+          fitted: null,
+          options: [
+            { id: 'roof-box', kr: 450 },
+            { id: 'scoop', kr: 300 },
+            { id: 'light-bar', kr: 900 },
+          ],
+        },
+        {
+          slot: 'suspension',
+          fitted: null,
+          options: [
+            { id: 'lowered', kr: 300 },
+            { id: 'hydraulics', kr: 1100 },
+          ],
+        },
+        {
+          slot: 'neon',
+          fitted: null,
+          options: [
+            { id: 'blue', kr: 600 },
+            { id: 'pink', kr: 700 },
+            { id: 'green', kr: 650 },
+          ],
+        },
+      ]),
+    );
   });
 
   it('fits an option once you pay, giving the car a new parts object', () => {
@@ -669,6 +722,13 @@ describe('Skroten fits parts on the lift', () => {
     expect(t.calls.at(-1)).toContain('Nya skor');
     expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.PART, slot: PART_SLOTS.RIMS, id: RIM_FINISHES.CHROME })).toBe(false); // it has them
     expect(t.wallet.kr).toBe(1000 - rims(RIM_FINISHES.CHROME).kr);
+  });
+
+  it('switches neon on when it is fitted, even after N had switched the old one off', () => {
+    const t = onLift({ kr: 1000, car: { parts: { neon: NEON_IDS.BLUE }, neonOff: true } });
+    expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.PART, slot: PART_SLOTS.NEON, id: NEON_IDS.PINK })).toBe(true);
+    expect(t.car.parts).toEqual({ neon: 'pink' });
+    expect(t.car.neonOff).toBe(false);
   });
 
   it('puts the stock part back for free', () => {
