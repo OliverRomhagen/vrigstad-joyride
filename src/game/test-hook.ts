@@ -29,6 +29,7 @@ import type { SunStreaks } from './render/sun-streaks';
 import type { Perf } from './sim/perf';
 import type { GameState, ViewState } from './state';
 import type { StreetLamps } from './street-lamps';
+import type { Owner } from './yard-owner';
 
 /** What the smoke tests can read. The getters are read when a test asks. */
 export interface TestHookDeps {
@@ -132,7 +133,8 @@ export interface TestHookDeps {
   readonly fps: boolean; // the console's frame times show
   readonly perf: Pick<Perf, 'sections' | 'stepsPerFrame'>; // where the frames' time went over the last second, costliest first, and the fixed steps a frame ran (src/game/sim/perf.ts): empty outside dev mode and in the first second
   readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts), its hour through the night skip too (hourOf), and the sun's share of its light
-  readonly skroten: { readonly open: boolean; readonly gateClosedShare: number }; // its hours, and how far its gate has slid across: 0 open, 1 shut
+  // its hours, how far its gate has slid across (0 open, 1 shut), and Plåt-Pelle as his rules move him (yard-owner.ts)
+  readonly skroten: { readonly open: boolean; readonly gateClosedShare: number; readonly owner: Readonly<Owner> };
   readonly kioskKeeper: {
     readonly look: KioskKeeperId | null;
     readonly shutterDown: number;
@@ -394,7 +396,11 @@ export function installTestHook(g: TestHookDeps) {
         hour: g.day.hour,
         night: g.day.night,
         sunLight: g.day.sunLight,
-        skroten: { open: g.skroten.open, gateClosedShare: g.skroten.gateClosedShare },
+        skroten: {
+          open: g.skroten.open,
+          gateClosedShare: g.skroten.gateClosedShare,
+          owner: { ...g.skroten.owner },
+        },
         kioskKeeper: {
           look: g.kioskKeeper.look,
           shutterDown: g.kioskKeeper.shutterDown,

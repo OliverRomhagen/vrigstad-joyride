@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BoxPart } from '#game/box-part';
-import { PLAT_PELLE } from '#game/cast/plat-pelle';
+import { PLAT_PELLE, PLAT_PELLE_WORKING } from '#game/cast/plat-pelle';
 import { SKROTEN_HOURS } from '#game/opening-hours';
 import {
   CONTAINERS,
@@ -32,13 +32,16 @@ import {
   yardFloorAt,
   yardToWorld,
 } from '#game/skroten-yard';
+import { type Owner, OwnerMode } from '#game/yard-owner';
 import { pointInPolygon } from '#world/polygon';
 import { makeRnd } from '#world/random';
 import { col, srgb } from '#world/three-legacy';
 import { oilTexture } from './car-damage';
-import { castWalker } from './cast-mesh';
+import { type CastWalker, castWalker } from './cast-mesh';
+import { INK_FLAG } from './ink-flag';
 import { blob, blobParts, boxGeo, carGeo, mergeGeo, paintMat } from './models';
 import { ringMaterial, SKROT_COLOUR } from './places';
+import { smooth } from './pose-blend';
 import { HAND_FONT } from './price-tags';
 import { BODY_NODE, CIVILIAN_CAR_TYPES, isPaintedPanel, VEHICLES } from './vehicle-registry';
 
@@ -65,6 +68,28 @@ const SALE_BOARD = { h: 1.7, y: 4 } as const; // the TILL SALU board's height an
 const LEAF_H_M = 1.9; // the gate's sliding leaf: lower than every fence panel, so it is hidden behind them when open
 const OWNER_SEES_M = 30; // he turns to face you inside this distance
 const OWNER_TURN_K = 3; // how quickly he turns, per second
+// Plåt-Pelle's walk and his work (#449), from the art-director agent's design: a heavy man's plod, belly first, his arms crossed
+// until he works. A pedestrian swings 0.6 rad at 2.1 rad a metre; his shorter legs swing less, and more often
+const STRIDE_RAD_PER_M = 2.8, // how far his walk's cycle turns, per metre he walks
+  LEG_SWING_RAD = 0.35, // each leg swings this far either way
+  FULL_STRIDE_MS = 0.6, // and the full swing from this speed (m/s), less when slower, so he stops on both feet
+  BOB_M = 0.025, // he rises this much as his legs pass each other
+  WADDLE_RAD = 0.06, // and rolls onto the leg he steps on: what says heavy from the chase camera
+  LEAN_BACK_RAD = 0.04; // leaning back as he walks, so the belly leads
+// One throw of plåt onto a heap (s from its start): he bends to pick a sheet up, winds up, heaves it, settles and stands a moment
+const THROW_S = 2.6,
+  PICK_UP_S = 0.3,
+  WIND_UP_S = 0.7,
+  HEAVE_S = 0.9,
+  LET_GO_S = 0.8,
+  SETTLE_S = 1.3,
+  FLIGHT_S = 0.6;
+const BEND_RAD = 0.3, // bending forward to pick the sheet up
+  WIND_UP_RAD = 0.15, // back, to swing it
+  HEAVE_RAD = 0.25; // and forward, letting go
+// the sheet in his hands, from his hips (m), and how it flies: forward, up onto the heap, over a little arc, tumbling
+const SHEET_HELD = { y: 0.3, z: 0.56 } as const,
+  SHEET_FLIES = { z: 1.5, rise: 0.3, arc: 0.5, turns: 1.5 } as const;
 const CAR_DETAIL_M = 150, // the cars wear the game's car models inside this distance of the yard's middle, on a computer
   CAR_LOAD_M = 300; // and the models start loading when you come this close
 const WRECK_SINK_M = 0.12; // a wreck's flat tyres
@@ -113,6 +138,8 @@ export interface SkrotenMeshDeps {
    * (OWNER_UV) when left out. The wiki's garage stands him right by the ring, where a window of any shape shows him.
    */
   ownerUV?: { u: number; v: number };
+  /** Plåt-Pelle as the game's rules move him (yard-owner.ts): when left out, as in the wiki's garage, he stands at `ownerUV` and turns to you. */
+  owner?(): Owner;
   /** How dark it is outside, 0 by day to 1 at night (main.ts's `dark`): the neon sign lights up with it. */
   nightLevel?: () => number;
   /** prefers-reduced-motion: the neon holds steady instead of buzzing. Steady when left out. */
@@ -122,6 +149,10 @@ export interface SkrotenMeshDeps {
 /** The yard and Plåt-Pelle; `update` turns him towards you. */
 export class SkrotenMeshes {
   private readonly owner: THREE.Group;
+  private readonly rig: PelleRig;
+  private readonly sim: (() => Owner) | null;
+  private readonly heightAt: (x: number, z: number) => number;
+  private walkPhase = 0; // his walk's cycle (rad)
   private readonly nightLevel: () => number;
   private readonly calm: Pick<MediaQueryList, 'matches'>;
   private neon: ((night: number, t: number, steady: boolean) => void) | null = null;
@@ -385,7 +416,10 @@ export class SkrotenMeshes {
       this.neon = neonSign(scene, layout.workshop, heightAt);
     }
 
-    const owner = platPelle();
+    this.rig = pelleRig();
+    this.sim = g.owner ?? null;
+    this.heightAt = heightAt;
+    const owner = this.rig.group;
     const { u, v } = g.ownerUV ?? OWNER_UV;
     const at = yardToWorld(u, v);
     owner.position.set(at.x, heightAt(at.x, at.z), at.z);
@@ -458,6 +492,10 @@ export class SkrotenMeshes {
       this.nearCars.visible = near;
       this.farCars.visible = !near;
     }
+    if (this.sim) {
+      this.moveOwner(this.sim(), dt);
+      return;
+    }
     const n = this.owner,
       dx = you.x - n.position.x,
       dz = you.z - n.position.z;
@@ -466,6 +504,49 @@ export class SkrotenMeshes {
     d = Math.atan2(Math.sin(d), Math.cos(d));
     this.ownerH += d * Math.min(1, dt * OWNER_TURN_K);
     n.rotation.y = -this.ownerH;
+  }
+
+  // Plåt-Pelle where the rules have him, his legs swinging as he walks, and throwing plåt as he works
+  private moveOwner(o: Owner, dt: number) {
+    const { rig, owner: n } = this,
+      { walker, hips, sheet } = rig;
+    n.position.set(o.x, this.heightAt(o.x, o.z), o.z);
+    n.rotation.y = -o.h;
+    this.walkPhase = (this.walkPhase + o.speed * dt * STRIDE_RAD_PER_M) % (Math.PI * 2);
+    const k = Math.min(1, o.speed / FULL_STRIDE_MS),
+      swing = Math.sin(this.walkPhase);
+    walker.legs[0].rotation.x = LEG_SWING_RAD * k * swing;
+    walker.legs[1].rotation.x = -LEG_SWING_RAD * k * swing;
+    walker.root.position.y = BOB_M * k * Math.abs(Math.cos(this.walkPhase));
+    hips.rotation.z = WADDLE_RAD * k * swing;
+    let pitch = -LEAN_BACK_RAD * k,
+      working = false;
+    sheet.visible = false;
+    if (o.mode === OwnerMode.WORK) {
+      const t = o.modeS % THROW_S;
+      working = t < SETTLE_S;
+      if (t < PICK_UP_S) pitch = BEND_RAD * Math.sin((Math.PI * t) / PICK_UP_S);
+      else if (t < WIND_UP_S) pitch = -WIND_UP_RAD * smooth((t - PICK_UP_S) / (WIND_UP_S - PICK_UP_S));
+      else if (t < HEAVE_S)
+        pitch = -WIND_UP_RAD + (WIND_UP_RAD + HEAVE_RAD) * smooth((t - WIND_UP_S) / (HEAVE_S - WIND_UP_S));
+      else if (t < SETTLE_S) pitch = HEAVE_RAD * (1 - smooth((t - HEAVE_S) / (SETTLE_S - HEAVE_S)));
+      const flown = (t - LET_GO_S) / FLIGHT_S;
+      if (t < LET_GO_S) {
+        sheet.visible = true;
+        sheet.position.set(0, SHEET_HELD.y, SHEET_HELD.z);
+        sheet.rotation.x = 0;
+      } else if (flown < 1) {
+        sheet.visible = true;
+        sheet.position.set(
+          0,
+          SHEET_HELD.y + SHEET_FLIES.rise * flown + 4 * SHEET_FLIES.arc * flown * (1 - flown),
+          SHEET_HELD.z + SHEET_FLIES.z * flown,
+        );
+        sheet.rotation.x = flown * SHEET_FLIES.turns * Math.PI * 2;
+      }
+    }
+    hips.rotation.x = pitch;
+    walker.body.geometry = working ? rig.working : rig.crossed;
   }
 }
 
@@ -693,10 +774,52 @@ function liftRing(ws: Workshop) {
  * cap. Standing at the origin, facing −z, as the yard places him.
  */
 export function platPelle(): THREE.Group {
+  return pelleRig().group;
+}
+
+/** Plåt-Pelle's parts that move: his body turns about his hips, his legs swing, and a sheet of plåt is in his hands as he works. */
+interface PelleRig {
+  group: THREE.Group;
+  walker: CastWalker;
+  /** his body, at his hips: it leans, waddles and heaves from there */
+  hips: THREE.Group;
+  crossed: THREE.BufferGeometry;
+  working: THREE.BufferGeometry;
+  /** the sheet he throws, in his hips' frame */
+  sheet: THREE.Mesh;
+}
+
+const SHEET_PARTS: BoxPart[] = [
+  [0.6, 0.45, 0.02, 0, 0, 0, '#9aa0a3'], // a sheet of galvanised plåt,
+  [0.6, 0.04, 0.024, 0, -0.2, 0, '#8a4f2e'], // with a rusty edge
+];
+
+function pelleRig(): PelleRig {
+  const walker = castWalker(PLAT_PELLE),
+    { hipY } = PLAT_PELLE.body,
+    hips = new THREE.Group(),
+    sheet = new THREE.Mesh(boxGeo(SHEET_PARTS), paintMat);
+  hips.position.y = hipY;
+  walker.body.position.y = -hipY;
+  hips.add(walker.body, sheet);
+  walker.root.add(hips);
+  sheet.visible = false;
+  sheet.castShadow = true;
+  sheet.userData[INK_FLAG] = true;
+  return {
+    group: platPelleAround(walker.root),
+    walker,
+    hips,
+    crossed: walker.body.geometry,
+    working: castWalker(PLAT_PELLE_WORKING).body.geometry,
+    sheet,
+  };
+}
+
+function platPelleAround(cast: THREE.Group): THREE.Group {
   const owner = new THREE.Group(),
-    // a real shadow, unlike the pedestrians: he stands close up, among things that all cast one. His legs are drawn
-    // apart, to swing once he walks the yard (#449)
-    body = castWalker(PLAT_PELLE).root;
+    // a real shadow, unlike the pedestrians: he stands close up, among things that all cast one
+    body = cast;
   body.rotation.y = Math.PI; // the cast faces +z
   owner.add(body);
   blob(owner, blobParts.personBlobM, blobParts.personBlobM); // and the blob everyone has

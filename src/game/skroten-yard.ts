@@ -43,7 +43,6 @@ const HALL_H_M = 6,
 const FENCE_H_M = 2.9, // to the top wire
   HUT_H_M = 2.85,
   CONTAINERS_H_M = 5.2, // two side by side and a third across them
-  OWNER_H_M = 1.8,
   WRECK_H_M = 1.5,
   STACKED_WRECKS_H_M = 2.7,
   TRACTOR_H_M = 2.8,
@@ -589,7 +588,6 @@ export function yardLayout(
 
   solid(rect(HUT.u, HUT.v, HUT.w, HUT.d), HUT_H_M);
   solid(rect(CONTAINERS.u, CONTAINERS.v, CONTAINERS.w, CONTAINERS.d * 2), CONTAINERS_H_M);
-  solid(rect(OWNER_UV.u, OWNER_UV.v, 0.7, 0.7), OWNER_H_M); // Plåt-Pelle stands his ground
 
   const yardCars: YardCar[] = [],
     forSale: YardCar[] = [];
