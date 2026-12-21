@@ -1,9 +1,8 @@
 // Gearbox (#462): a short one pulls harder off the mark and runs out of speed sooner. Fits what the turbo fits.
-import { PART_EFFECTS, PART_SLOTS, PART_TABS, type PartShelf } from '../car-part-types';
-import { SHOWROOM_VIEWS } from '../showroom-views';
+import { PART_EFFECTS, PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
+import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 import { PERFORMANCE } from './performance';
-
-const GEARBOX_TYPES = ['volvo', 'saab', 'epa', 'traktor'];
+import { TURBO_TYPES } from './turbo';
 
 export const GEARBOX: PartShelf = {
   slot: PART_SLOTS.GEARBOX,
@@ -29,6 +28,6 @@ export const GEARBOX: PartShelf = {
       },
     },
   ],
-  fits: type => GEARBOX_TYPES.includes(type),
+  fits: type => TURBO_TYPES.includes(type),
   done: '”Nu hoppar hon iväg! Titta på varvtalet bara.”',
 };

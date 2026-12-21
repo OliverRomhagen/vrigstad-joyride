@@ -9,6 +9,7 @@ import { BIKE_SUSPENSION } from './parts/bike-suspension';
 import { BIKE_TYRES } from './parts/bike-tyres';
 import { BRAKES } from './parts/brakes';
 import { GEARBOX } from './parts/gearbox';
+import { NEON } from './parts/neon';
 import { PIPE } from './parts/pipe';
 import { RIMS } from './parts/rims';
 import { SPROCKET } from './parts/sprocket';
@@ -27,6 +28,7 @@ export const PART_SHELVES: readonly PartShelf[] = [
   SPROCKET,
   BIKE_TYRES,
   PIPE,
+  NEON,
 ];
 
 export const shelfFor = (slot: string): PartShelf | undefined => PART_SHELVES.find(s => s.slot === slot);

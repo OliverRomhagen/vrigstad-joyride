@@ -12,6 +12,7 @@ import {
   noMods,
   offroadGripShare,
   topSpeedOf,
+  UPGRADES,
   upgradesFor,
 } from '#game/sim/upgrades';
 import { type CarType, specFor, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
@@ -47,7 +48,7 @@ describe("Plåt-Pelle's performance parts (#462)", () => {
     const slots = (t: CarType) => partsFor(t).map(s => s.slot);
     expect(slots('volvo')).toEqual(expect.arrayContaining(['turbo', 'gearbox', 'brakes', 'tyres']));
     expect(slots('traktor')).toEqual(expect.arrayContaining(['turbo', 'gearbox', 'brakes', 'tyres']));
-    expect(slots('crosser')).toEqual(['brakes', 'bike-suspension', 'sprocket', 'bike-tyres', 'pipe']);
+    expect(slots('crosser')).toEqual(['brakes', 'bike-suspension', 'sprocket', 'bike-tyres', 'pipe', 'neon']); // neon fits every civilian type, the bike too
     expect(slots('volvo')).not.toContain('sprocket');
     expect(slots('polis')).toEqual([]);
   });
@@ -99,7 +100,19 @@ describe("Plåt-Pelle's performance parts (#462)", () => {
     expect(grip({ tyres: 'studded' })).toBeGreaterThan(1);
     expect(dirtGripShare({ tyres: 'studded' })).toBe(PERFORMANCE.STUDDED_DIRT_GRIP);
     expect(dirtGripShare({ tyres: 'sport' })).toBe(1);
-    expect(grip({ tyres: 'sport' }) * 1.4).toBeCloseTo(PERFORMANCE.SPORT_TYRES_GRIP * 1.4); // stacks with the springs
+    expect(gripShare({ ...noMods(), springs: true }, { tyres: 'sport' })).toBeCloseTo(
+      UPGRADES.SPRINGS_GRIP * PERFORMANCE.SPORT_TYRES_GRIP,
+    ); // stacks with the springs
+  });
+
+  it('holds an EPA-traktor to its limiter, whatever the parts, and lets them work with the limiter off', () => {
+    const epa = (parts = {}, engine = false, limiterOff = false) => ({ ...carOf('epa', parts, engine), limiterOff });
+    expect(topSpeedOf(epa({ turbo: 'big' }))).toBe(topSpeedOf(epa()));
+    expect(accelOf(epa({ turbo: 'big' }))).toBeGreaterThan(accelOf(epa()));
+    expect(topSpeedOf(epa({ gearbox: 'short' }))).toBeLessThan(topSpeedOf(epa()));
+    expect(topSpeedOf(epa({ turbo: 'big' }, true))).toBe(UPGRADES.EPA_TOP_MS);
+    expect(topSpeedOf(epa({ turbo: 'big' }, true, true))).toBeGreaterThan(VEHICLE_SPECS.volvo.max);
+    expect(accelOf(epa({ turbo: 'big' }, true, true))).toBeGreaterThan(VEHICLE_SPECS.volvo.acc);
   });
 
   it('changes with the tunable, not only at load', () => {

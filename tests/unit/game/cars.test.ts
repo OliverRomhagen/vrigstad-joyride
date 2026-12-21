@@ -484,6 +484,7 @@ describe('drive', () => {
     };
     expect(slipOnDirt({ tyres: 'studded' })).toBeLessThan(slipOnDirt({}));
     expect(slipOnDirt({ tyres: 'sport' })).toBeLessThan(slipOnDirt({}));
+    expect(slipOnDirt({ tyres: 'studded' })).toBeLessThan(slipOnDirt({ tyres: 'sport' })); // only the dirt grip puts studs ahead
   });
 
   it('only rolls when it is wrecked', () => {

@@ -256,7 +256,8 @@ describe("Plåt-Pelle's garage", () => {
     t.skroten.open();
     t.pick('engine', 'Trimma motorn');
     t.pick('body', 'Förstärkt kaross');
-    const [top, , , crash] = t.garage.stats();
+    const stats = t.garage.stats(),
+      [top, crash] = ['Toppfart', 'Krockskada'].map(label => stats.find(r => r.label === label));
     const kmh = specFor('volvo').max * 3.6;
     expect(top).toMatchObject({ from: Math.round(kmh) + ' km/h', to: Math.round(kmh * 1.15) + ' km/h', better: true });
     expect(crash).toMatchObject({ from: '100 %', to: '50 %', better: true });
@@ -467,7 +468,7 @@ describe('parts in the garage', () => {
   it('shows only the tabs that have a shelf for the car, and no rims on a car they do not fit', () => {
     const volvo = onLift();
     volvo.skroten.open();
-    expect(volvo.garage.tabs().map(t => t.id)).toEqual(['work', 'paint']); // the Kaross and Specialare tabs have no shelf yet
+    expect(volvo.garage.tabs().map(t => t.id)).toEqual(['work', 'paint', 'special']); // the Kaross tab has no shelf yet
     const tractor = onLift({ type: 'traktor' });
     tractor.skroten.open();
     expect(tractor.garage.tabs().find(t => t.id === 'paint')!.cats).not.toContain(PART_SLOTS.RIMS);

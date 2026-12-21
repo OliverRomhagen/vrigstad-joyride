@@ -18,7 +18,7 @@ import {
 import { closedLine, SKROTEN_HOURS } from './opening-hours';
 import type { MenuItem } from './pets';
 import { tooFastToGetOut } from './player';
-import type { PartSlot } from './sim/car-part-types';
+import { PART_SLOTS, type PartSlot } from './sim/car-part-types';
 import { optionOf, partsFor, shelfFor } from './sim/car-parts';
 import { DECAL_NAMES, DECAL_ORDER, DECALS, type Decal, takesDecal, WORKSHOP_PAINTS } from './sim/paint-jobs';
 import { UPGRADES, type Upgrade, upgradesFor } from './sim/upgrades';
@@ -268,6 +268,7 @@ export class Skroten {
     return this.work(c, option?.kr ?? 0, () => {
       const { [slot]: _off, ...rest } = c.parts;
       c.parts = id === null ? rest : { ...rest, [slot]: id };
+      if (slot === PART_SLOTS.NEON) c.neonOff = false; // new neon shows what was paid for
       return option ? (option.done ?? shelf.done ?? PART_DONE) : STOCK_PART_BACK;
     });
   }
