@@ -2,6 +2,7 @@
 // PART_DRAWERS is a Record over every slot, so a new slot in sim/car-part-types.ts doesn't typecheck until it has its drawer.
 import type * as THREE from 'three';
 import { PART_SLOTS, type PartSlot } from '#game/sim/car-part-types';
+import { NEON_DRAWER } from './neon';
 import { RIMS_DRAWER } from './rims';
 import { SMOKE_DRAWER } from './smoke';
 import { UNDERHOOD_DRAWER } from './underhood';
@@ -20,4 +21,5 @@ export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = {
   [PART_SLOTS.RIMS]: RIMS_DRAWER,
   [PART_SLOTS.SMOKE]: SMOKE_DRAWER,
   [PART_SLOTS.UNDERHOOD]: UNDERHOOD_DRAWER,
+  [PART_SLOTS.NEON]: NEON_DRAWER,
 };
