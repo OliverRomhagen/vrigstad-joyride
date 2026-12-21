@@ -412,7 +412,7 @@ const VINYL_LIFT_M = 0.003; // under the flames, which stand LIFT_M off the pain
 const VINYL_ORDER = -1; // drawn before the decals, which are see-through too
 const STICKER_LIFT_M = 0.009; // over the flames and the vinyl
 const STICKER_ORDER = 1;
-const STICKER_BOTTOM_AT = 0.38; // a bumper sticker's middle, as a share of the body's height from its bottom
+const STICKER_MIDDLE_AT = 0.38; // a bumper sticker's middle, as a share of the body's height from its bottom
 const STICKER_WINDOW_GAP_M = 0.02; // the back-window sticker's top edge lies this far under the glass
 const STICKER_BACK_FALLBACK = 0.55; // and where its middle goes on a model without glass
 const BACK_FACING_MIN = 0.35; // the back of a car is often sloped: a sticker takes panels facing the rear at least this squarely
@@ -452,7 +452,7 @@ export function stickerMeshes(id: string, panels: readonly Panel[], glass: Glass
     H = box.max.y - box.min.y,
     wide = look.share !== undefined ? look.share * W : look.widthM,
     high = wide / look.aspect,
-    bottomAt = box.min.y + STICKER_BOTTOM_AT * H,
+    bottomAt = box.min.y + STICKER_MIDDLE_AT * H,
     // across the back window: right under the glass, or a fixed share up the body where the model has none
     belowGlass = glass ? glass.box.min.y - STICKER_WINDOW_GAP_M - high / 2 : box.min.y + STICKER_BACK_FALLBACK * H,
     yc = look.share !== undefined ? Math.max(belowGlass, box.min.y + high / 2) : bottomAt;
