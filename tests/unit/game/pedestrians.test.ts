@@ -8,7 +8,8 @@ import type { RoadLine } from '#world/roads';
 const car = (x: number, z: number): CarBody => ({ x, z, h: 0, T: { lengthM: 1.8, widthM: 1.8 } });
 
 // One footpath along x from -200 to 200 and no roads in the grid (so nothing spawns); the player on foot at the origin.
-function crowd() {
+// With sideM, it's a street instead, whose walkers keep that far to their side of the middle.
+function crowd(sideM = 0) {
   const toasts: string[] = [],
     later: string[] = [],
     hurts: number[] = [],
@@ -22,7 +23,7 @@ function crowd() {
       [-200, 0],
       [200, 0],
     ],
-    c: 9,
+    c: sideM ? 3 : 9,
     n: '',
   } as unknown as RoadLine;
   const deps: CrowdDeps = {
@@ -30,7 +31,7 @@ function crowd() {
     // only what the pedestrians touch; a real index needs the map data
     buildings: { collide: () => false, footprints: [] } as unknown as BuildingIndex,
     labels: [],
-    walkOffset: () => 0,
+    walkOffset: () => sideM,
     coarse: false,
     hour: 10,
     rnd: () => 0.5,
@@ -249,6 +250,20 @@ describe('people standing together', () => {
     expect(w.m.chatId).toBe(w.n.id);
     expect(w.n.h).toBeCloseTo(toward(w.n, w.m), 2); // east, at the other
     expect(w.m.h).toBeCloseTo(toward(w.m, w.n), 2); // west, back at them
+  });
+
+  it('face where the other ends up standing, not where they trail behind it as they stop', () => {
+    // a street with a walker 1 m each side of the middle: n stands on the south side, settled; m walks east on the north
+    // side, 0.4 m short of the spot across from n where they stop, and still eases there afterwards
+    const w = crowd(1);
+    w.n.z = 1;
+    const m: Npc = { ...w.n, id: 2, side: -1, t: w.n.t - 0.06, x: w.n.x - 0.4, z: -1, idle: 0, walk: 0.01 }; // one 0.05 s step to its stop
+    w.c.npcs.push(m);
+    w.run(3);
+    expect(w.n.chatId).toBe(m.id);
+    expect(m.x).toBeCloseTo(w.n.x, 2); // settled straight across
+    expect(w.n.h).toBeCloseTo(toward(w.n, m), 2); // north, not north-west at where m was
+    expect(Math.cos(m.h - toward(m, w.n))).toBeCloseTo(1, 4); // south, back at n: π or -π
   });
 
   it("don't pair with someone standing farther off", () => {

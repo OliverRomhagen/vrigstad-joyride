@@ -12,6 +12,7 @@ import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim
 // Each 50 m cell gets a density (0..1): how built-up the cell and its neighbours are, plus a boost near named places.
 // NPC_ZONES hand-tunes spots on top of that (m multiplies the density within r metres), with hours of their own (#1779).
 const _onCar = { x: 0, z: 0 }; // nearestOnSpine writes here: no allocation per walker per car
+const _spot = { x: 0, z: 0 }; // pathSpot writes here
 const NPC_ZONES: readonly (CrowdZone & { m: number })[] = [{ x: -8.9, z: 30.1, r: 80, m: 1.8, hours: TORGET_CROWD }]; // Torget
 const THIN_MIN_M = 150; // when the area or the hour wants fewer people, one at a time leaves from at least this far away, where few would notice
 /** the most pedestrians around the player at once, in the busiest places */
@@ -301,6 +302,7 @@ export class Crowd {
       { R } = this;
     const d0 = this.densAt(n.x, n.z),
       mad = n.mad > 0;
+    let stopped = false; // stopped walking this step: they pair up once they're where they'll stand
     if (n.gawk > 0) n.gawk -= dt;
     if (n.chatId !== undefined && (mad || n.idle <= 0)) this.unpair(n); // walked on, or after the player
     if (mad) {
@@ -317,7 +319,7 @@ export class Crowd {
       if (n.walk <= 0) {
         n.idle = 3 + rnd() * 12;
         n.walk = 12 + rnd() * 40 * (1.2 - d0);
-        if (!n.lost) this.pairUp(n); // not while running back to their path
+        stopped = !n.lost; // not while running back to their path
       }
     } // busy places: shorter walks between stops
     let r = R[n.ri],
@@ -380,6 +382,8 @@ export class Crowd {
       n.x += (px - n.x) * k;
       n.z += (pz - n.z) * k;
     }
+    // from (px, pz), not n.x/n.z: they still trail their place on the path and ease the rest of the way after stopping
+    if (stopped) this.pairUp(n, px, pz);
     for (const c of cars) {
       if (Math.abs(n.x - c.x) > c.T.lengthM || Math.abs(n.z - c.z) > c.T.lengthM) continue;
       nearestOnSpine(c, n.x, n.z, _onCar);
@@ -429,24 +433,44 @@ export class Crowd {
     n.first = false; // drawn by render/pedestrian-meshes.ts, between this step and the last
   }
 
-  /** n has just stopped: pairs them with the nearest other person standing within CHAT_M for at least CHAT_MIN_S more, who isn't paired yet. */
-  private pairUp(n: Npc) {
+  /** n has just stopped, to stand at (x, z): pairs them with the nearest other person standing within CHAT_M for at least CHAT_MIN_S more, who isn't paired yet. */
+  private pairUp(n: Npc, x: number, z: number) {
     let best: Npc | null = null,
-      bestD = CHAT_M;
+      bestD = CHAT_M,
+      bx = 0,
+      bz = 0;
     for (const m of this.npcs) {
       if (m === n || m.chatId !== undefined || m.down || m.mad > 0 || m.lost || m.idle < CHAT_MIN_S) continue;
-      const d = Math.hypot(m.x - n.x, m.z - n.z);
+      // where m stands once settled: one who stopped a moment ago still trails it
+      const at = this.pathSpot(m),
+        d = Math.hypot(at.x - x, at.z - z);
       if (d < bestD) {
         best = m;
         bestD = d;
+        bx = at.x;
+        bz = at.z;
       }
     }
     if (!best) return;
-    // they stand still while paired, so each faces where the other stands now
+    // they stand still while paired, so each faces where the other will stand
     n.chatId = best.id;
-    n.chatH = Math.atan2(best.x - n.x, -(best.z - n.z));
+    n.chatH = Math.atan2(bx - x, -(bz - z));
     best.chatId = n.id;
-    best.chatH = Math.atan2(n.x - best.x, -(n.z - best.z));
+    best.chatH = Math.atan2(x - bx, -(z - bz));
+  }
+
+  /** n's place on the path, where a calm person eases to (as updateNpc places them), into a shared scratch point. */
+  private pathSpot(n: Npc) {
+    const r = this.R[n.ri],
+      L = this.segLen(r, n.a, n.a + n.dir),
+      A = r.p[n.a],
+      B = r.p[n.a + n.dir],
+      dx = (B[0] - A[0]) / L,
+      dz = (B[1] - A[1]) / L,
+      off = r.c <= 3 ? this.g.walkOffset(n.ri, (n.side * n.dir) as -1 | 1) * n.side : 0;
+    _spot.x = A[0] + dx * n.t - dz * off;
+    _spot.z = A[1] + dz * n.t + dx * off;
+    return _spot;
   }
 
   /** Ends n's pair, for both of them: a scan of the crowd, only when a pair ends. */
