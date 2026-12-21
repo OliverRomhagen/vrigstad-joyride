@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PART_EFFECTS, PART_SLOTS } from '#game/sim/car-part-types';
 import { effectOf, partsFor, shelfFor } from '#game/sim/car-parts';
+import { LGF_OPTIONS } from '#game/sim/parts/epa-lgf';
 import { LGF_BLINK_HZ, lgfGlow, restingDice, stepDiceSwing } from '#game/sim/parts/epa-motion';
 import { accelOf, noMods, topSpeedOf } from '#game/sim/upgrades';
 import { specFor, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
@@ -25,7 +26,7 @@ describe("the EPA-traktor's own shelves (#466)", () => {
   });
 
   it('has Plåt-Pelle warn about taking the sign off', () => {
-    const off = shelfFor(PART_SLOTS.LGF)!.options.find(o => o.id === 'off')!;
+    const off = shelfFor(PART_SLOTS.LGF)!.options.find(o => o.id === LGF_OPTIONS.OFF)!;
     expect(off.done).toMatch(/Snuten/);
   });
 
