@@ -38,15 +38,22 @@ type Driven = {
 /** A tuned EPA-traktor: it has the switch under the wheel that takes its limiter off. */
 export const hasLimiterSwitch = (c: Pick<Driven, 'type' | 'mods'>) => c.type === 'epa' && c.mods.engine;
 
-/** The car's top speed on a road (m/s), with its engine; a tuned EPA with its limiter off keeps up with a Volvo. */
+/**
+ * The car's top speed on a road (m/s), with its engine and parts; a tuned EPA with its limiter off keeps up with a Volvo. A limiter
+ * holds whatever the parts do: an EPA's turbo pulls harder but never past its limit, while a short gearbox can still lower it.
+ */
 export function topSpeedOf(c: Driven) {
-  if (hasLimiterSwitch(c)) return c.limiterOff ? VEHICLE_SPECS.volvo.max : Math.max(c.T.max, UPGRADES.EPA_TOP_MS);
-  return c.T.max * (c.mods.engine ? UPGRADES.ENGINE_TOP : 1) * effectOf(c.parts, PART_EFFECTS.TOP_SPEED);
+  const parts = effectOf(c.parts, PART_EFFECTS.TOP_SPEED);
+  if (hasLimiterSwitch(c))
+    return c.limiterOff ? VEHICLE_SPECS.volvo.max * parts : Math.max(c.T.max, UPGRADES.EPA_TOP_MS) * Math.min(1, parts);
+  if (c.type === 'epa') return c.T.max * Math.min(1, parts);
+  return c.T.max * (c.mods.engine ? UPGRADES.ENGINE_TOP : 1) * parts;
 }
-/** The car's acceleration from standstill (m/s²), with its engine. */
+/** The car's acceleration from standstill (m/s²), with its engine and parts. */
 export function accelOf(c: Driven) {
-  if (hasLimiterSwitch(c) && c.limiterOff) return VEHICLE_SPECS.volvo.acc;
-  return c.T.acc * (c.mods.engine ? UPGRADES.ENGINE_ACC : 1) * effectOf(c.parts, PART_EFFECTS.ACCEL);
+  const parts = effectOf(c.parts, PART_EFFECTS.ACCEL);
+  if (hasLimiterSwitch(c) && c.limiterOff) return VEHICLE_SPECS.volvo.acc * parts;
+  return c.T.acc * (c.mods.engine ? UPGRADES.ENGINE_ACC : 1) * parts;
 }
 
 /** T, or the touch Limiter button: flips a tuned EPA's limiter switch. What you say when it clicks; null for any other car. */
@@ -70,3 +77,7 @@ export const gripShare = (mods: CarMods, parts?: CarParts) =>
 /** The share of a crash's damage the car takes, with its body and parts. */
 export const damageShare = (mods: CarMods, parts?: CarParts) =>
   (mods.body ? UPGRADES.BODY_DAMAGE : 1) * effectOf(parts, PART_EFFECTS.DAMAGE);
+/** The share of the car's braking it has, with its parts (DRIVING.BRAKE_MS2 times this). */
+export const brakeShare = (parts?: CarParts) => effectOf(parts, PART_EFFECTS.BRAKE);
+/** The share of its grip the car keeps on the raceway's dirt, with its parts (DRIVING.DIRT_GRIP times this). */
+export const dirtGripShare = (parts?: CarParts) => effectOf(parts, PART_EFFECTS.DIRT_GRIP);

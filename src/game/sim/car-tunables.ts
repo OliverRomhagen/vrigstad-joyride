@@ -4,6 +4,7 @@
 import { DRIVING } from '#game/cars';
 import { AIRTIME } from './airtime';
 import { STEERING } from './handling';
+import { PERFORMANCE } from './parts/performance';
 import type { TunableSpec, Tunables } from './tunables';
 import { UPGRADES } from './upgrades';
 import { type CarType, specsOfType, tuneResponse, VEHICLE_SPECS } from './vehicle-spec';
@@ -176,6 +177,44 @@ export function registerCarTunables(t: Tunables): void {
       min: 1,
       max: 60,
       help: 'the speed at which the lock has halved',
+    },
+  });
+  t.addFields('part', PERFORMANCE, {
+    SMALL_TURBO_TOP: { name: 'small-turbo-top-speed', unit: '×', min: 0.5, max: 2, help: "a small turbo's top speed" },
+    SMALL_TURBO_ACC: {
+      name: 'small-turbo-acceleration',
+      unit: '×',
+      min: 0.5,
+      max: 3,
+      help: "a small turbo's acceleration",
+    },
+    BIG_TURBO_TOP: { name: 'big-turbo-top-speed', unit: '×', min: 0.5, max: 2, help: "a big turbo's top speed" },
+    BIG_TURBO_ACC: { name: 'big-turbo-acceleration', unit: '×', min: 0.5, max: 3, help: "a big turbo's acceleration" },
+    BIG_TURBO_GRIP: { name: 'big-turbo-grip', unit: '×', min: 0.3, max: 1.5, help: 'grip with a big turbo' },
+    SHORT_GEARBOX_ACC: {
+      name: 'short-gearbox-acceleration',
+      unit: '×',
+      min: 0.5,
+      max: 3,
+      help: "a short gearbox's acceleration",
+    },
+    SHORT_GEARBOX_TOP: {
+      name: 'short-gearbox-top-speed',
+      unit: '×',
+      min: 0.3,
+      max: 1.5,
+      help: "a short gearbox's top speed",
+    },
+    SPORT_BRAKES: { name: 'sport-brakes', unit: '×', min: 0.5, max: 3, help: 'braking with sport brakes' },
+    RACING_BRAKES: { name: 'racing-brakes', unit: '×', min: 0.5, max: 3, help: 'braking with racing brakes' },
+    SPORT_TYRES_GRIP: { name: 'sport-tyres-grip', unit: '×', min: 0.5, max: 3, help: 'grip on sport tyres' },
+    STUDDED_GRIP: { name: 'studded-tyres-grip', unit: '×', min: 0.5, max: 3, help: 'grip on studded tyres' },
+    STUDDED_DIRT_GRIP: {
+      name: 'studded-tyres-dirt-grip',
+      unit: '×',
+      min: 0.5,
+      max: 3,
+      help: 'of the dirt grip a car keeps, on studded tyres',
     },
   });
   t.addFields('upgrade', UPGRADES, {

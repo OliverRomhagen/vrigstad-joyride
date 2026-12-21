@@ -4,7 +4,7 @@ import { DECAL_KR, fmtKr, RESPRAY_KR, SPECIAL_PAINT_KR, TYRE_KR, UPGRADE_KR } fr
 import type { MenuItem } from '#game/pets';
 import { CIVILIAN_CAR_TYPES } from '#game/render/vehicle-registry';
 import { PART_SLOTS } from '#game/sim/car-part-types';
-import { shelfFor } from '#game/sim/car-parts';
+import { partsFor, shelfFor } from '#game/sim/car-parts';
 import { WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
 import { NEON_IDS } from '#game/sim/parts/neon';
 import { RIM_FINISHES } from '#game/sim/parts/rims';
@@ -647,7 +647,7 @@ describe('Skroten fits parts on the lift', () => {
     const t = onLift({ kr: 1000, car: { parts: { rims: RIM_FINISHES.GOLD } } }),
       o = t.s.liftOffer(t.car);
     if (typeof o === 'string') throw new Error(o);
-    expect(o.parts.map(p => p.slot)).toEqual(['rims', 'finish', 'vinyl', 'sticker', 'suspension', 'neon']);
+    expect(o.parts.map(p => p.slot)).toEqual(partsFor(t.car.type).map(s => s.slot)); // only what fits the car
     expect(
       o.parts.filter(p => p.slot === PART_SLOTS.RIMS || p.slot === PART_SLOTS.SUSPENSION || p.slot === PART_SLOTS.NEON),
     ).toEqual([
