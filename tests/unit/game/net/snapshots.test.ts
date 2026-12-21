@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankSnapshot, COAST_MS, type Snapshot, SnapshotBuffer } from '#game/net/snapshots';
+import { blankSnapshot, COAST_MS, fromCarFrame, type Snapshot, SnapshotBuffer, toCarFrame } from '#game/net/snapshots';
 
 const at = (t: number, over: Partial<Snapshot> = {}): Snapshot => ({ ...blankSnapshot(), t, ...over });
 const volvo = { id: 'p3', since: 0, dmg: 0, look: { type: 'volvo', model: null, color: '#b3261e' } } as const;
@@ -73,5 +73,55 @@ describe('SnapshotBuffer', () => {
     buffer.sample(100, out);
     expect(out.car).toEqual(volvo);
     expect(out.x).toBe(6);
+  });
+
+  it("blends a rider's place on the car they stay on, and leaves the snapshots it read as they were", () => {
+    const buffer = new SnapshotBuffer(),
+      out = blankSnapshot(),
+      first = at(0, { on: { id: 'p0', x: 0, z: 0, y: 0, h: 0 } });
+    buffer.push(first);
+    buffer.push(at(100, { on: { id: 'p0', x: 0, z: 2, y: 0, h: 0.4 } }));
+    buffer.sample(50, out);
+    expect(out.on).toEqual({ id: 'p0', x: 0, z: 1, y: 0, h: 0.2 });
+    expect(first.on).toEqual({ id: 'p0', x: 0, z: 0, y: 0, h: 0 });
+  });
+
+  it("keeps the first car's place when a rider steps onto another", () => {
+    const buffer = new SnapshotBuffer(),
+      out = blankSnapshot();
+    buffer.push(at(0, { on: { id: 'p0', x: 0, z: 1, y: 0, h: 0 } }));
+    buffer.push(at(100, { on: { id: 'p1', x: 0, z: 5, y: 0, h: 0 } }));
+    buffer.sample(50, out);
+    expect(out.on).toEqual({ id: 'p0', x: 0, z: 1, y: 0, h: 0 });
+    buffer.sample(100, out);
+    expect(out.on?.id).toBe('p1');
+  });
+});
+
+describe('a place on a car', () => {
+  it("measures it in the car's frame: right of it and ahead of it", () => {
+    const east = { x: 10, z: 5, h: Math.PI / 2 }; // nose to +x, right to +z
+    const ahead = toCarFrame({ x: 12, z: 5, h: Math.PI / 2 }, east, 'p0', 0);
+    expect(ahead.x).toBeCloseTo(0);
+    expect(ahead.z).toBeCloseTo(2);
+    expect(ahead.h).toBeCloseTo(0);
+    const right = toCarFrame({ x: 10, z: 6, h: 0 }, east, 'p0', 0.5);
+    expect(right.x).toBeCloseTo(1);
+    expect(right.z).toBeCloseTo(0);
+    expect(right.y).toBe(0.5);
+    expect(right.h).toBeCloseTo(-Math.PI / 2);
+  });
+
+  it('puts the player back where they were on the car, and moves them with it', () => {
+    const car = { x: -3, z: 7, h: 1.1 },
+      on = toCarFrame({ x: -1, z: 8.5, h: 2 }, car, 'p0', 0),
+      out = blankSnapshot();
+    fromCarFrame(on, car, out);
+    expect(out.x).toBeCloseTo(-1);
+    expect(out.z).toBeCloseTo(8.5);
+    expect(out.h).toBeCloseTo(2);
+    fromCarFrame(on, { ...car, x: car.x + 4 }, out); // the car drove 4 m east
+    expect(out.x).toBeCloseTo(3);
+    expect(out.z).toBeCloseTo(8.5);
   });
 });

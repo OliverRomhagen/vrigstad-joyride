@@ -245,6 +245,16 @@ export class GameLoop {
     this.lapAt = this.g.perf.lap(section, this.lapAt);
   }
 
+  /** The car that carries you on foot (#451): the one you stand on, or are in the air above, or null. */
+  get carriedBy() {
+    return this.hold.car;
+  }
+
+  /** Writes where this frame draws the car `c`: between its last two steps. */
+  carDrawnAt(c: Car, out: Pose) {
+    this.smoothing.between(c, this.clock.alpha, out);
+  }
+
   /** What the camera follows this frame: you or your car, where it is drawn between two steps. */
   get cameraTarget(): Readonly<Pose> {
     return this.focus;

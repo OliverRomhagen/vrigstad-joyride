@@ -261,6 +261,21 @@ describe('SharedCars', () => {
     expect(guest.cars[0].x).toBe(55);
   });
 
+  it('still tells the room of a sale when a rider names the sold car before the next snapshot', () => {
+    const { host, guest, deliver } = pair();
+    guest.getIn(guest.cars[1]);
+    guest.snap();
+    deliver();
+    const sold = host.cars[1];
+    guest.cars.splice(1, 1); // sold at Skroten while driving it
+    expect(guest.shared.carWithId('p1')).toBeNull(); // a rider on its roof, drawn this frame
+    guest.state.driven = null;
+    guest.snap();
+    deliver();
+    expect(host.cars).toHaveLength(1); // the host heard of the sale
+    expect(host.cars).not.toContain(sold);
+  });
+
   it('leaves the car of a player who vanished where it stood, free for the next', () => {
     const { host, guest, deliver } = pair();
     guest.getIn(guest.cars[0]);
