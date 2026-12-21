@@ -239,7 +239,7 @@ gritty look on `gritty-people.html` (the Plåt-Pelle view): the game's Pelle (#1
 belly out front and his arms crossed on it, a red work cap with a flat front and an orange patch where his
 yard's logo would go (a round red cap with a white badge read as a famous plumber), a blåställ with oil
 where he wipes his hands and a cream name tag on his chest, a full grey beard in his dog Bulten's grey, darker brows with one raised, a welded patch in
-Skroten's orange on his left knee, and work boots. One mesh, 4.6k triangles, no weapon. Not decided, not in the game.
+Skroten's orange on his left knee, and work boots. One mesh, 4.5k triangles, no weapon. Not decided, not in the game.
 
 ![Plåt-Pelle between Wagge and Conny, in the gritty look](gritty-pelle.jpg)
 ![Plåt-Pelle close up](gritty-pelle-head.jpg)

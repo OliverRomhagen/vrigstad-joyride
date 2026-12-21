@@ -350,7 +350,7 @@ renderer.setAnimationLoop(() => {
     const { drawCalls, triangles } = renderer.info.render;
     cost.textContent = `${backend} · ${drawCalls} draw calls · ${(triangles / 1000).toFixed(1)}k triangles a frame · ${figures
       .filter(f => f.pair && f.object.visible)
-      .map(f => `${f.name} ${perPerson(f.pair[Number(armed)].mesh)}`)
+      .map(f => `${f.name} ${perPerson(f.pair[Math.min(Number(armed), f.pair.length - 1)].mesh)}`)
       .join(', ')}`;
   }
   figures.forEach((f, i) => {
