@@ -23,4 +23,8 @@ describe('GAME_FACTS', () => {
     expect(GAME_FACTS['skroten-hours']()).toEqual({ label: 'Open', value: '08:00–17:00' });
     expect(GAME_FACTS['kiosk-hours']()).toEqual({ label: 'Open', value: '05:00–17:00' });
   });
+
+  it('gives the speed a slide starts at in km/h', () => {
+    expect(GAME_FACTS['drift-from']()).toEqual({ label: 'Drifts from', value: '27 km/h' });
+  });
 });
