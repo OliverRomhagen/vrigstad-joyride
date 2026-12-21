@@ -26,8 +26,11 @@ export const LOST_MAX_S = 8; // and if they're not there after this long (s), a 
 
 // A car coming at someone (the yard dog's test, sim/dodge.ts) makes them jump out of its way: they freeze a moment, then dash
 // sideways out of its path, and run back to their own afterwards (lost). Nobody rolls for it: everyone tries, and a car fast
-// enough still gets them. Seen at DODGE_SEE_M, a car reaches them in DODGE_SEE_M / v; they need DODGE_REACT_S plus the dash
-// to clear it, so from about 65 km/h (18 m/s) someone in the middle of its path doesn't make it.
+// enough still gets them. A car seen DODGE_SEE_M ahead touches them once its rounded nose is there, about 2.8 m from a
+// Volvo-size car's middle (4.8 m long); they're out of reach once they have frozen DODGE_REACT_S and dashed the car's half
+// width and their own (about 1.3 m) at DODGE_MS, sliding off its rounded nose as they go. So someone dead in its path
+// clears a Volvo-size car up to about 15 m/s (55 km/h, measured in the unit tests), and someone off to its side faster ones:
+// just above the village's 40–50, on purpose, so driving at people at town speed is dodged and speeding still hits.
 const DODGE_MIN_MS = 3, // slower than this (m/s), a car is no threat: they step aside as the push does
   DODGE_WARN_S = 1.3, // it would reach them within this long (s), as for Bulten
   DODGE_SEE_M = 10, // and is no farther ahead than this (m): they notice a car late, which is what lets a fast one through
@@ -37,7 +40,8 @@ const DODGE_MIN_MS = 3, // slower than this (m/s), a car is no threat: they step
   DODGE_REACT_S = 0.3, // how long they freeze before they jump (s)
   DODGE_MAX_S = 0.6; // the longest dash (s)
 const _dodgeRule: DodgeRule = { minMs: DODGE_MIN_MS, warnS: DODGE_WARN_S, pathHalfM: 0, seeM: DODGE_SEE_M },
-  _incoming: Incoming = { fx: 0, fz: 0, ahead: 0, side: 0 }; // carComing writes here: no allocation per walker per car
+  _incoming: Incoming = { fx: 0, fz: 0, ahead: 0, side: 0 }, // carComing writes here: no allocation per walker per car
+  _landing = { x: 0, z: 0 }; // where a jump would land, checked against the houses
 const SHIRTS = ['#b5463a', '#3f6b8a', '#5c7a4a', '#7a5a8a', '#d8d4c8', '#2b3a55', '#c9862f', '#8c1c1c', '#4d4a48'],
   PANTS = ['#3a3a3a', '#2b3a55', '#4a4038', '#5a6470', '#23272b'],
   HAIR = ['#5a4632', '#2a2320', '#c9a560', '#8a8580', '#7a3f22'];
@@ -315,8 +319,10 @@ export class Crowd {
     const d0 = this.densAt(n.x, n.z),
       mad = n.mad > 0;
     if (n.gawk > 0) n.gawk -= dt;
-    if (!mad && !(n.dodge && n.dodge.s > 0)) this.spotCar(n);
-    const dodge = n.dodge && n.dodge.s > 0 ? n.dodge : null;
+    // a jump is over once they're angry: chasing you beats it, and it mustn't wait to resume along an old car's line
+    if (mad && n.dodge) n.dodge.s = 0;
+    else if (!mad && !(n.dodge && n.dodge.s > 0)) this.spotCar(n);
+    const dodge = !mad && n.dodge && n.dodge.s > 0 ? n.dodge : null;
     if (mad) {
       // chasing: their place on the path waits for them
       n.mad -= dt;
@@ -428,6 +434,7 @@ export class Crowd {
           }
           n.mad = MAD_S;
           n.down = true;
+          if (n.dodge) n.dodge.s = 0; // hit mid-jump: the jump is over
           return;
         }
         n.x += (ex / d) * (apart - d);
@@ -472,8 +479,14 @@ export class Crowd {
       const pathHalfM = bodyRadius(c) + PERSON_RADIUS_M + DODGE_MARGIN_M;
       _dodgeRule.pathHalfM = pathHalfM;
       if (!carComing(n, c.x, c.z, c.vh, c.v, _dodgeRule, _incoming)) continue;
-      const by = dodgeBy(_incoming, awaySide(_incoming), pathHalfM, DODGE_CLEAR_M), // across its path, right of it positive
-        dashS = Math.min(DODGE_MAX_S, Math.abs(by) / DODGE_MS),
+      // to the side of its path they're on, or the other side when that would land them in a house (checked once, as Bulten
+      // checks his fence): the dash still stops at a wall it meets, as walking does
+      const away = awaySide(_incoming);
+      let by = dodgeBy(_incoming, away, pathHalfM, DODGE_CLEAR_M); // across its path, right of it positive
+      _landing.x = n.x - _incoming.fz * by;
+      _landing.z = n.z + _incoming.fx * by;
+      if (this.collide(_landing, PERSON_RADIUS_M)) by = dodgeBy(_incoming, -away, pathHalfM, DODGE_CLEAR_M);
+      const dashS = Math.min(DODGE_MAX_S, Math.abs(by) / DODGE_MS),
         s = Math.sign(by) * DODGE_MS;
       n.dodge ??= { s: 0, dashS: 0, vx: 0, vz: 0 }; // made on the first jump, reused after
       const d = n.dodge;

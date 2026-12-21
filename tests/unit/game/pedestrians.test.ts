@@ -30,7 +30,9 @@ function crowd() {
     later: string[] = [],
     hurts: number[] = [],
     shoves: { dx: number; dz: number }[] = [],
-    rolls = { n: 0 }; // how often the game's stream is rolled
+    rolls = { n: 0 }, // how often the game's stream is rolled
+    // a house wall the crowd collides with: none unless a test sets one (pushes o out and says so, as BuildingIndex.collide)
+    walls = { collide: (_o: { x: number; z: number }, _r: number) => false };
   const player = { x: 0, z: 0 },
     // knocks: whether the ragdolls take a car's hit (your car, fast enough, room for one more): they decide, not the crowd
     drive = { inCar: false, outOfReach: false, airborne: false, knocks: false },
@@ -46,7 +48,10 @@ function crowd() {
   const deps: CrowdDeps = {
     roads: { lines: [path], grid: new Map() },
     // only what the pedestrians touch; a real index needs the map data
-    buildings: { collide: () => false, footprints: [] } as unknown as BuildingIndex,
+    buildings: {
+      collide: (o: { x: number; z: number }, r: number) => walls.collide(o, r),
+      footprints: [],
+    } as unknown as BuildingIndex,
     labels: [],
     walkOffset: () => 0,
     coarse: false,
@@ -110,7 +115,7 @@ function crowd() {
   const run = (secs: number) => {
     for (let t = 0; t < secs; t += 0.05) c.update(player, 0.05);
   };
-  return { c, n, player, drive, cars, toasts, later, hurts, shoves, rolls, run };
+  return { c, n, player, drive, cars, toasts, later, hurts, shoves, rolls, walls, run };
 }
 
 describe('a crowd larger than the area and the hour want', () => {
@@ -308,11 +313,7 @@ describe('pedestrians and a car coming at them', () => {
     expect(w.n.dodge).toBeUndefined();
   });
 
-  it("don't jump while angry, and don't roll the game's stream for it", () => {
-    const calm = crowd();
-    drive(calm, aimed(calm, 8), 3);
-    expect(calm.n.dodge).toBeDefined();
-    expect(calm.rolls.n).toBe(0); // they were standing: nothing to roll, dodge or not
+  it("don't jump while angry", () => {
     const angry = crowd();
     angry.n.mad = MAD_S;
     angry.drive.inCar = true; // you in your car nearby: they wait, glaring, rather than run at you
@@ -320,6 +321,83 @@ describe('pedestrians and a car coming at them', () => {
     angry.cars.push(c);
     drive(angry, c, 0.5);
     expect(angry.n.dodge).toBeUndefined();
+  });
+
+  it("roll the game's stream the same with a jump: it only puts their next stop off", () => {
+    // walking east, due a new stop (two rolls) 1.5 s in: the jump, from 1.25 s, falls across it
+    const walker = (w: ReturnType<typeof crowd>) => {
+      w.n.idle = 0;
+      w.n.walk = 1.5;
+      return w;
+    };
+    const quiet = walker(crowd()),
+      jumping = walker(crowd()),
+      c = aimed(jumping, 8);
+    drive(quiet, car(-1000, 0), 4);
+    drive(jumping, c, 4);
+    expect(jumping.n.dodge).toBeDefined();
+    expect(jumping.n.down).toBeFalsy();
+    expect(quiet.rolls.n).toBe(2);
+    expect(jumping.rolls.n).toBe(quiet.rolls.n);
+  });
+
+  it('jump from a car reversing at them, and from a police car', () => {
+    const reversing = crowd(),
+      back = car(reversing.n.x + 20, 0, -8, EAST, CarMode.PLAYER); // east of them, nose east, backing west
+    reversing.cars.push(back);
+    reversing.drive.inCar = true;
+    drive(reversing, back, 1.4);
+    expect(reversing.n.dodge).toBeDefined();
+    const police = crowd(),
+      p = aimed(police, 8, 0, CarMode.POLICE);
+    drive(police, p, 1.4);
+    expect(police.n.dodge).toBeDefined();
+  });
+
+  it('jump away from a house wall, to the other side of the car', () => {
+    const w = crowd();
+    // a wall 1 m north of the path's other side: everything south of z = 1 is open, beyond it is a house
+    w.walls.collide = (o, r) => {
+      if (o.z + r <= 1) return false;
+      o.z = 1 - r;
+      return true;
+    };
+    const c = aimed(w, 8);
+    drive(w, c, 2);
+    expect(w.n.down).toBeFalsy();
+    expect(w.n.z).toBeLessThan(-1.3); // dashed south, away from the wall, out of the car's reach
+  });
+
+  it('give up a jump they were hit in, and never finish it later', () => {
+    const w = crowd(),
+      c = aimed(w, 20);
+    drive(w, c, 1.2);
+    expect(w.n.down).toBe(true);
+    expect(w.n.dodge?.s ?? 0).toBe(0);
+    // back on their feet, angry, then calm again: nothing sends them sideways along the old car's line
+    w.cars.length = 0;
+    w.n.down = false;
+    w.n.mad = 0.1;
+    const z = w.n.z;
+    drive(w, c, 0.5);
+    expect(w.n.dodge?.s ?? 0).toBe(0);
+    expect(w.n.lost === undefined || Math.abs(w.n.z - z) < 1.5).toBe(true);
+  });
+
+  it('clear a Volvo-size car at 13 m/s dead centre, and are hit at 17 m/s', () => {
+    const volvo = (w: ReturnType<typeof crowd>, v: number) => {
+      const c = { ...car(w.n.x - 25, 0, v, EAST, CarMode.PLAYER), T: { lengthM: 4.8, widthM: 1.8 } };
+      w.cars.push(c);
+      w.drive.inCar = true;
+      w.drive.knocks = true;
+      return c;
+    };
+    const slow = crowd();
+    drive(slow, volvo(slow, 13), 3);
+    expect(slow.n.down).toBeFalsy();
+    const fast = crowd();
+    drive(fast, volvo(fast, 17), 3);
+    expect(fast.n.down).toBe(true);
   });
 
   it('run back to their path once the car has gone', () => {
