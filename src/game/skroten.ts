@@ -3,6 +3,7 @@
 // On foot you can talk to him. main.ts passes in the menu plate, the wallet and what happens to the car. No three.js or DOM here.
 import { type Car, type CarForSale, NO_FLAT } from './cars';
 import {
+  CUSTOM_PAINT_KR,
   carPrice,
   DECAL_KR,
   earn,
@@ -18,6 +19,9 @@ import {
 import { closedLine, SKROTEN_HOURS } from './opening-hours';
 import type { MenuItem } from './pets';
 import { tooFastToGetOut } from './player';
+import { PART_SLOTS, type PartSlot } from './sim/car-part-types';
+import { optionOf, partsFor, shelfFor } from './sim/car-parts';
+import { isHexColour } from './sim/colour';
 import { DECAL_NAMES, DECAL_ORDER, DECALS, type Decal, takesDecal, WORKSHOP_PAINTS } from './sim/paint-jobs';
 import { UPGRADE_ORDER, UPGRADES, type Upgrade } from './sim/upgrades';
 import type { CarType } from './sim/vehicle-spec';
@@ -55,22 +59,36 @@ const EPA_TUNED =
   '”En trimmad EPA? Dä har ja aldrig gjort förut. Aldrig nånsin. Å knappen under ratten har du inte fått av mej.”'; // the key for the switch is on the speed plate (prompt.ts)
 const RESPRAY_DONE = '”Snyggt! Som från fabriken.”';
 const DECAL_OFF = '”Bort mä den. Dä kostar inget.”';
+const CUSTOM_PAINT_DONE = '”Precis den färgen, ja? Ja blandade den själv. Den blev bra.”';
+const STOCK_PART_BACK = '”Tebaks som den va. Dä kostar inget.”';
+const PART_DONE = '”Klart! Så där ja.”';
 const specialDone = (name: string) => '”' + name + '! Den kommer folk å prata om.”';
 
 /** One job on the lift, as the garage (#3) asks for it. */
-export const LIFT_JOBS = { FIX: 'fix', UPGRADE: 'upgrade', PAINT: 'paint', DECAL: 'decal' } as const;
+export const LIFT_JOBS = {
+  FIX: 'fix',
+  UPGRADE: 'upgrade',
+  PAINT: 'paint',
+  CUSTOM_PAINT: 'custom-paint',
+  DECAL: 'decal',
+  PART: 'part',
+} as const;
 export type LiftJob =
   | { kind: typeof LIFT_JOBS.FIX; kr: number } // kr: the price on the bill; a changed price isn't charged
   | { kind: typeof LIFT_JOBS.UPGRADE; upgrade: Upgrade }
   | { kind: typeof LIFT_JOBS.PAINT; paint: string }
-  | { kind: typeof LIFT_JOBS.DECAL; decal: Decal | null };
+  | { kind: typeof LIFT_JOBS.CUSTOM_PAINT; paint: string } // any #rrggbb, mixed to order (#1044)
+  | { kind: typeof LIFT_JOBS.DECAL; decal: Decal | null }
+  | { kind: typeof LIFT_JOBS.PART; slot: PartSlot; id: string | null }; // null: the stock part back, free
 
 /** Everything the lift sells for a car, with its prices, for the garage (#3) to draw. */
 export interface LiftOffer {
   fixKr: number; // what he asks to mend it: 0 for a whole car
   upgrades: readonly { upgrade: Upgrade; name: string; help: string; kr: number; fitted: boolean }[];
   paints: readonly { paint: string; name: string; kr: number; special: boolean }[]; // the car type's paints, then his special ones
+  customPaintKr: number; // his price to mix any colour
   decals: readonly { decal: Decal; name: string; kr: number }[]; // none for a tractor, which has no panels for one
+  parts: readonly { slot: PartSlot; fitted: string | null; options: readonly { id: string; kr: number }[] }[]; // the shelves that fit the car (sim/car-parts.ts); `fitted` is the option it wears, null for the stock part
 }
 /** What he says when you talk to him on foot, one after the other. */
 export const OWNER_LINES = [
@@ -253,6 +271,19 @@ export class Skroten {
     );
   }
 
+  // fits an option of a shelf that fits the car, or takes the part off (id null: free); the car gets a new `parts` object, which the renderer notices
+  private part(c: Car, slot: PartSlot, id: string | null) {
+    const shelf = shelfFor(slot),
+      option = shelf && optionOf(shelf, id ?? undefined);
+    if (!shelf?.fits(c.type) || (id !== null && !option) || (c.parts[slot] ?? null) === id) return false;
+    return this.work(c, option?.kr ?? 0, () => {
+      const { [slot]: _off, ...rest } = c.parts;
+      c.parts = id === null ? rest : { ...rest, [slot]: id };
+      if (slot === PART_SLOTS.NEON) c.neonOff = false; // new neon shows what was paid for
+      return option ? (option.done ?? shelf.done ?? PART_DONE) : STOCK_PART_BACK;
+    });
+  }
+
   /** The car you drive stands on the lift, and Plåt-Pelle would work on it: his price to mend it (0 for a whole car), else null. */
   liftRepairKr(): number | null {
     const c = this.g.game.pcar;
@@ -276,7 +307,13 @@ export class Skroten {
         ...c.T.cols.map(paint => ({ paint, name: paintName(paint), kr: RESPRAY_KR, special: false })),
         ...WORKSHOP_PAINTS.map(({ paint, name }) => ({ paint, name, kr: SPECIAL_PAINT_KR, special: true })),
       ],
+      customPaintKr: CUSTOM_PAINT_KR,
       decals: takesDecal(c.type) ? DECAL_ORDER.map(decal => ({ decal, name: DECAL_NAMES[decal], kr: DECAL_KR })) : [],
+      parts: partsFor(c.type).map(shelf => ({
+        slot: shelf.slot,
+        fitted: optionOf(shelf, c.parts[shelf.slot])?.id ?? null,
+        options: shelf.options.map(({ id, kr }) => ({ id, kr })),
+      })),
     };
   }
 
@@ -293,6 +330,15 @@ export class Skroten {
         return special ? specialDone(special.name) : RESPRAY_DONE;
       });
     }
+    if (job.kind === LIFT_JOBS.CUSTOM_PAINT) {
+      const { paint } = job;
+      if (!isHexColour(paint) || paint === c.color) return false;
+      return this.work(c, CUSTOM_PAINT_KR, () => {
+        c.color = paint;
+        return CUSTOM_PAINT_DONE;
+      });
+    }
+    if (job.kind === LIFT_JOBS.PART) return this.part(c, job.slot, job.id);
     const { decal } = job;
     if (decal === c.decal || (decal && !takesDecal(c.type))) return false; // a police car is turned away before any job (refusesLift)
     return this.work(c, decal ? DECAL_KR : 0, () => {

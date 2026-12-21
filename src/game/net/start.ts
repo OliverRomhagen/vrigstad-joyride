@@ -14,10 +14,11 @@ import type { CarLook } from './snapshots';
 const BACKUP_MS = 200; // with no frame for this long, the session runs on a timer instead (ms)
 // with no frame for this long the game has stopped, paused or not (the GPU lost, say), so the player stands still (ms)
 const STOPPED_MS = 1000;
-// How many paints the others may bring for cars made here. Each car type in each paint is a geometry kept for good
-// (carGeo in render/models.ts), so a peer that sends new colours without end would fill this window's memory; past
-// this, a new paint is drawn as the first one brought. A paint this window already keeps for that type isn't counted,
-// so the village's own colours never run out, and a car only changes colour for a peer that sends dozens of new ones
+// How many distinct paints the others may bring for cars made here; past this, a new paint is drawn as the first one
+// brought. A paint a car here has already built that type's body in isn't counted, so the village's own colours never
+// run out. It was set when each car type in each paint was a geometry kept for good; a colour mixed to order now gets a
+// body of its own, freed when it is painted over (carGeo in render/models.ts), so memory no longer grows without it.
+// Whether to keep it is #1848
 const MAX_PAINTS = 32;
 const START_POLL_MS = 100; // how often joining checks whether the player has pressed Start (ms)
 
