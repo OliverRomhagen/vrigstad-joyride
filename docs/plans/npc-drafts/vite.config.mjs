@@ -1,9 +1,9 @@
 // The people workbench (preview.html), with the weapon drafts it loads from ../paintball-pistol/.
 //
 // Served from the repo's root, so preview.html can import the models from src/:
-//   npx vite --config docs/plans/npc-drafts/vite.config.mjs
+//   pnpm exec vite --config docs/plans/npc-drafts/vite.config.mjs
 // Built as a static page into dist/workbench/, which a PR's preview deploys beside the game (.github/workflows/preview.yml):
-//   npx vite build --config docs/plans/npc-drafts/vite.config.mjs
+//   pnpm exec vite build --config docs/plans/npc-drafts/vite.config.mjs
 // The car models come from the game's src/public/, at BASE_URL: the server's root while serving, beside the page built.
 import { fileURLToPath } from 'node:url';
 
