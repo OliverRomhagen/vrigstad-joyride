@@ -3,7 +3,9 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { LampState } from '#game/car-lamps';
 import { NO_FLAT } from '#game/cars';
+import { type CarParts, noParts, type PartSlot } from '#game/sim/car-part-types';
 import { DECALS, type Decal, isMetallicPaint } from '#game/sim/paint-jobs';
+import { PART_DRAWERS } from './car-parts';
 import { decalMeshes, disposeDecal, glassByRays, type Panel, type SideSpan, sideSpanByRays } from './paint-decals';
 import { METALLIC_FINISH, setFlakes } from './paint-flakes';
 import type { Pose } from './smoothing';
@@ -21,7 +23,7 @@ import {
   WHEEL_NODES,
 } from './vehicle-registry';
 
-type Car = { mesh: THREE.Object3D; x: number; z: number; h: number; saleKr?: number; flat?: number }; // flat: the burst tyre, as on the sim's Car
+type Car = { mesh: THREE.Object3D; x: number; z: number; h: number; saleKr?: number; flat?: number; parts?: CarParts }; // flat: the burst tyre, as on the sim's Car
 type Definition = NonNullable<ReturnType<typeof vehicleDefinition>>;
 // y: the pivot's height with the tyre whole; steered: inside the model's steering node, which turns it
 type Wheel = { pivot: THREE.Group; spin: THREE.Group; front: boolean; radius: number; y: number; steered: boolean };
@@ -85,6 +87,7 @@ type View = {
   color?: string;
   decal: Decal | null; // Plåt-Pelle's decal, and its meshes on the loaded model's body
   decals: THREE.Mesh[];
+  parts: CarParts; // the car's parts, as last handed over; drawn on the model once it has loaded
   steering?: Steering;
   steer: number; // rad the front wheels are turned, as last synced
 };
@@ -249,6 +252,7 @@ export class VehicleVisuals {
         view.undress = this.onBody?.(view.car, sprung);
         if (view.color) this.paint(view.car, view.color);
         if (view.decal) this.dress(view);
+        if (Object.keys(view.parts).length) this.fit(view); // stock parts need no drawing
         this.updateVisibility(view);
       })
       .catch(error => {
@@ -320,6 +324,19 @@ export class VehicleVisuals {
     view.color = paint;
     if (view.root) this.dress(view);
   }
+  /** Fits the car's parts on its model (render/car-parts/), or keeps them for when it has loaded. A new `parts` object means a change. */
+  setParts(car: Car, parts: CarParts) {
+    const view = this.records.get(car);
+    if (!view || view.definition.police) return;
+    view.parts = parts;
+    this.fit(view);
+  }
+  private fit(view: View) {
+    if (!view.root) return;
+    const target = { root: view.root, materials: view.materials };
+    for (const slot of Object.keys(PART_DRAWERS) as PartSlot[])
+      PART_DRAWERS[slot].apply(target, view.parts[slot] ?? null);
+  }
   // the decal projected onto the model's painted panels, measured in the car's frame and hung on the sprung body, so it rolls with it
   private dress(view: View) {
     disposeDecal(view.decals);
@@ -375,6 +392,7 @@ export class VehicleVisuals {
       lamps: [],
       decal: null,
       decals: [],
+      parts: car.parts ?? noParts(), // a car that comes with parts has them drawn once its model loads
       selected: false,
       removed: false,
       x: car.x,

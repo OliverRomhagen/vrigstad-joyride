@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import { PART_EFFECTS, PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
+import { effectOf, isPartSlot, optionOf, PART_SHELVES, partOf, partsFor, shelfFor } from '#game/sim/car-parts';
+import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
+import { accelOf, damageShare, gripShare, noMods, topSpeedOf } from '#game/sim/upgrades';
+import { specFor, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
+
+const TYPES = Object.keys(VEHICLE_SPECS) as (keyof typeof VEHICLE_SPECS)[];
+
+describe('the car parts catalogue', () => {
+  it('has one shelf per slot, in a known tab and showroom view', () => {
+    expect(PART_SHELVES.map(s => s.slot).sort()).toEqual(Object.values(PART_SLOTS).sort());
+    for (const s of PART_SHELVES) {
+      expect(Object.values(PART_TABS)).toContain(s.tab);
+      expect(Object.values(SHOWROOM_VIEWS)).toContain(s.view);
+      expect(s.pelle.length).toBeGreaterThan(0);
+      expect(s.stock.name.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('gives every option a unique kebab-case id, a price and 0 to 3 style points', () => {
+    for (const s of PART_SHELVES) {
+      const ids = s.options.map(o => o.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      for (const o of s.options) {
+        expect(o.id).toMatch(/^[a-z]+(-[a-z]+)*$/);
+        expect(o.kr).toBeGreaterThan(0);
+        expect(o.raggar).toBeGreaterThanOrEqual(0);
+        expect(o.raggar).toBeLessThanOrEqual(3);
+      }
+    }
+  });
+
+  it('fits rims on the Volvo, the Saab and the EPA-traktor, and not on the police car, the tractor or the crosser', () => {
+    const fits = TYPES.filter(t => partsFor(t).some(s => s.slot === PART_SLOTS.RIMS));
+    expect(fits).toEqual(['volvo', 'saab', 'epa']);
+    expect(partsFor('polis')).toEqual([]);
+  });
+
+  it('prices rims by their finish', () => {
+    const rims = shelfFor(PART_SLOTS.RIMS)!;
+    expect(rims.options.map(o => [o.id, o.name, o.kr, o.raggar])).toEqual([
+      ['chrome', 'Krom', 350, 2],
+      ['gold', 'Guld', 500, 3],
+      ['black', 'Svart', 250, 1],
+    ]);
+  });
+
+  it('looks options and slots up', () => {
+    expect(isPartSlot('rims')).toBe(true);
+    expect(isPartSlot('fix')).toBe(false);
+    expect(shelfFor('nope')).toBeUndefined();
+    const rims = shelfFor('rims')!;
+    expect(optionOf(rims, 'gold')?.name).toBe('Guld');
+    expect(optionOf(rims, undefined)).toBeUndefined();
+    expect(partOf({ parts: { rims: 'black' } }, 'rims')?.name).toBe('Svart');
+    expect(partOf({ parts: {} }, 'rims')).toBeUndefined();
+  });
+});
+
+// a shelf of its own, since no real part changes the numbers yet
+const TURBO: PartShelf = {
+  slot: PART_SLOTS.RIMS,
+  label: 'Test',
+  tab: PART_TABS.WORK,
+  view: SHOWROOM_VIEWS.THREE_QUARTER,
+  pelle: '',
+  stock: { name: 'Stock', help: '' },
+  options: [
+    {
+      id: 'fast',
+      name: 'Fast',
+      help: '',
+      kr: 1,
+      raggar: 0,
+      effects: { [PART_EFFECTS.TOP_SPEED]: 1.1, [PART_EFFECTS.GRIP]: 0.9 },
+    },
+    { id: 'plain', name: 'Plain', help: '', kr: 1, raggar: 0 },
+  ],
+  fits: () => true,
+};
+
+describe('part effects', () => {
+  it('multiplies the numbers an option names, and leaves the rest', () => {
+    const parts = { rims: 'fast' };
+    expect(effectOf(parts, PART_EFFECTS.TOP_SPEED, [TURBO])).toBeCloseTo(1.1);
+    expect(effectOf(parts, PART_EFFECTS.GRIP, [TURBO])).toBeCloseTo(0.9);
+    expect(effectOf(parts, PART_EFFECTS.ACCEL, [TURBO])).toBe(1);
+    expect(effectOf({ rims: 'plain' }, PART_EFFECTS.TOP_SPEED, [TURBO])).toBe(1);
+    expect(effectOf({}, PART_EFFECTS.TOP_SPEED, [TURBO])).toBe(1);
+    expect(effectOf(undefined, PART_EFFECTS.TOP_SPEED, [TURBO])).toBe(1);
+  });
+
+  it('changes nothing for the rims, which are for looks', () => {
+    const car = { type: 'volvo', T: specFor('volvo'), mods: noMods(), limiterOff: false, parts: { rims: 'gold' } };
+    const stock = { ...car, parts: {} };
+    expect(topSpeedOf(car)).toBe(topSpeedOf(stock));
+    expect(accelOf(car)).toBe(accelOf(stock));
+    expect(gripShare(car.mods, car.parts)).toBe(gripShare(stock.mods));
+    expect(damageShare(car.mods, car.parts)).toBe(damageShare(stock.mods));
+  });
+});
