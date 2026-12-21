@@ -8,7 +8,7 @@ export const BIKE_SUSPENSION: PartShelf = {
   slot: PART_SLOTS.BIKE_SUSPENSION,
   label: 'Fjädring',
   tab: PART_TABS.WORK,
-  view: SHOWROOM_VIEWS.SIDE,
+  view: SHOWROOM_VIEWS.THREE_QUARTER,
   pelle: '”Gaffel å stötdämpare? Längre slag, så landar du mjukt. Hagabanan blir som en soffa.”',
   stock: { name: 'Original', help: 'The fork and shock it came with' },
   options: [
