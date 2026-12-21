@@ -50,7 +50,7 @@ export interface CarBeamsDeps {
  * under the road or hangs over the verge. uv is 0 to 1 across (u) and along (v, 0 at the car) the strip; the quads are thin
  * enough that a tapering strip's texture doesn't shear (each triangle is nearly a rectangle, and the bright middle is a column of corners).
  */
-class StripBatch {
+export class StripBatch {
   readonly mesh: THREE.Mesh;
   private readonly position: THREE.BufferAttribute;
   private readonly colour: THREE.BufferAttribute;
