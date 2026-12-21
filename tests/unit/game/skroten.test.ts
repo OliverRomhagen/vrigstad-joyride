@@ -648,7 +648,9 @@ describe('Skroten fits parts on the lift', () => {
       o = t.s.liftOffer(t.car);
     if (typeof o === 'string') throw new Error(o);
     expect(o.parts.map(p => p.slot)).toEqual(partsFor(t.car.type).map(s => s.slot)); // only what fits the car
-    expect(o.parts.filter(p => p.slot === PART_SLOTS.RIMS || p.slot === PART_SLOTS.NEON)).toEqual([
+    expect(
+      o.parts.filter(p => p.slot === PART_SLOTS.RIMS || p.slot === PART_SLOTS.SUSPENSION || p.slot === PART_SLOTS.NEON),
+    ).toEqual([
       {
         slot: 'rims',
         fitted: 'gold',
@@ -656,6 +658,14 @@ describe('Skroten fits parts on the lift', () => {
           { id: 'chrome', kr: 350 },
           { id: 'gold', kr: 500 },
           { id: 'black', kr: 250 },
+        ],
+      },
+      {
+        slot: 'suspension',
+        fitted: null,
+        options: [
+          { id: 'lowered', kr: 300 },
+          { id: 'hydraulics', kr: 1100 },
         ],
       },
       {

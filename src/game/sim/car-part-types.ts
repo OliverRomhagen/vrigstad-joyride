@@ -15,6 +15,7 @@ export const PART_SLOTS = {
   TUNE_BRAKES: 'tune-brakes',
   TUNE_STEERING: 'tune-steering',
   TUNE_PRESET: 'tune-preset', // stores nothing: a pick sets the four above (PartOption.sets)
+  SUSPENSION: 'suspension',
   NEON: 'neon',
   BIKE_PLASTICS: 'plastics',
   BIKE_GRAPHICS: 'graphics',

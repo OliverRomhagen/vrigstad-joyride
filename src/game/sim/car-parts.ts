@@ -13,6 +13,7 @@ import { BRAKES } from './parts/brakes';
 import { GEARBOX } from './parts/gearbox';
 import { NEON } from './parts/neon';
 import { RIMS } from './parts/rims';
+import { SUSPENSION } from './parts/suspension';
 import { TUNE_PRESET } from './parts/tune-presets';
 import { TUNE_BRAKES, TUNE_GEARING, TUNE_SPRINGS, TUNE_STEERING } from './parts/tuning';
 import { TURBO } from './parts/turbo';
@@ -31,6 +32,7 @@ export const PART_SHELVES: readonly PartShelf[] = [
   TUNE_BRAKES,
   TUNE_STEERING,
   TUNE_PRESET,
+  SUSPENSION,
   NEON,
   BIKE_PLASTICS,
   BIKE_GRAPHICS,
