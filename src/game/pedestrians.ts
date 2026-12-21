@@ -6,8 +6,10 @@ import { wrap } from '#world/math';
 import { makeRnd } from '#world/random';
 import { nodeKey, ROAD_CELL_M as RC, type RoadLine, type RoadNetwork } from '#world/roads';
 import type { Look } from './appearance-colours';
+import { type Car, CarMode } from './cars';
 import { type CrowdZone, crowdMultiplierAt, TORGET_CROWD } from './crowd-hours';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
+import { awaySide, carComing, type DodgeRule, dodgeBy, type Incoming } from './sim/dodge';
 
 // Each 50 m cell gets a density (0..1): how built-up the cell and its neighbours are, plus a boost near named places.
 // NPC_ZONES hand-tunes spots on top of that (m multiplies the density within r metres), with hours of their own (#1779).
@@ -21,6 +23,21 @@ const NPC_NEAR = 200,
   NPC_FAR = 250; // spawn / despawn radius around the player (m)
 const LOST_RUN = 2; // back on their feet off their path, they run back to it at this many times their walking speed
 export const LOST_MAX_S = 8; // and if they're not there after this long (s), a house is in the way: they're put on it
+
+// A car coming at someone (the yard dog's test, sim/dodge.ts) makes them jump out of its way: they freeze a moment, then dash
+// sideways out of its path, and run back to their own afterwards (lost). Nobody rolls for it: everyone tries, and a car fast
+// enough still gets them. Seen at DODGE_SEE_M, a car reaches them in DODGE_SEE_M / v; they need DODGE_REACT_S plus the dash
+// to clear it, so from about 65 km/h (18 m/s) someone in the middle of its path doesn't make it.
+const DODGE_MIN_MS = 3, // slower than this (m/s), a car is no threat: they step aside as the push does
+  DODGE_WARN_S = 1.3, // it would reach them within this long (s), as for Bulten
+  DODGE_SEE_M = 10, // and is no farther ahead than this (m): they notice a car late, which is what lets a fast one through
+  DODGE_MARGIN_M = 0.3, // its path is the car's half width, the person's own, and this much more (m)
+  DODGE_CLEAR_M = 0.5, // they land this far outside the path (m)
+  DODGE_MS = 5, // how fast they dash sideways (m/s)
+  DODGE_REACT_S = 0.3, // how long they freeze before they jump (s)
+  DODGE_MAX_S = 0.6; // the longest dash (s)
+const _dodgeRule: DodgeRule = { minMs: DODGE_MIN_MS, warnS: DODGE_WARN_S, pathHalfM: 0, seeM: DODGE_SEE_M },
+  _incoming: Incoming = { fx: 0, fz: 0, ahead: 0, side: 0 }; // carComing writes here: no allocation per walker per car
 const SHIRTS = ['#b5463a', '#3f6b8a', '#5c7a4a', '#7a5a8a', '#d8d4c8', '#2b3a55', '#c9862f', '#8c1c1c', '#4d4a48'],
   PANTS = ['#3a3a3a', '#2b3a55', '#4a4038', '#5a6470', '#23272b'],
   HAIR = ['#5a4632', '#2a2320', '#c9a560', '#8a8580', '#7a3f22'];
@@ -67,7 +84,19 @@ export interface Npc extends Point {
   scale: number; // their size: 1 is the standard person; drawn by render/pedestrian-meshes.ts, which owns their model
   down?: boolean; // knocked over: the ragdolls (src/game/ragdolls.ts) move them until they clear this
   lost?: number; // back on their feet off their path: they run back to it rather than snap, for at most this many more seconds
+  dodge?: Dodge; // jumping out of a car's way, while s > 0: made on the first jump and reused after
 }
+
+/** Someone jumping out of a car's way: frozen for the first part, then dashing sideways at (vx, vz) for the last dashS. */
+export interface Dodge {
+  s: number; // seconds left of the whole jump, the freeze included
+  dashS: number; // the last this-many seconds of it are the dash
+  vx: number; // the dash's velocity (m/s)
+  vz: number;
+}
+
+/** A car as the crowd sees it: its body, and how it's moving, to tell one coming at someone. */
+export type CrowdCar = CarBody & Pick<Car, 'v' | 'vh' | 'mode'>;
 const pickFrom = <T>(roll: () => number, a: readonly T[]): T => a[Math.floor(roll() * a.length)];
 
 /** What the pedestrians read from the rest of the game. The getters are read when used, so main.ts can declare those later. */
@@ -84,7 +113,7 @@ export interface CrowdDeps {
   pick<T>(a: readonly T[]): T;
   /** moves a walker on to the next segment at a junction of `graph` */
   advance(n: Npc, graph: Map<string, number[]>): void;
-  cars: readonly CarBody[];
+  cars: readonly CrowdCar[];
   /** a car drives into n: true takes n out of the crowd's hands (n.down) instead of pushing them aside. Unset, everyone is pushed. */
   readonly hit?: ((n: Npc, car: Point) => boolean) | null;
   readonly player: Point; // angry pedestrians run at it
@@ -286,10 +315,14 @@ export class Crowd {
     const d0 = this.densAt(n.x, n.z),
       mad = n.mad > 0;
     if (n.gawk > 0) n.gawk -= dt;
+    if (!mad && !(n.dodge && n.dodge.s > 0)) this.spotCar(n);
+    const dodge = n.dodge && n.dodge.s > 0 ? n.dodge : null;
     if (mad) {
       // chasing: their place on the path waits for them
       n.mad -= dt;
       n.cool -= dt;
+    } else if (dodge) {
+      // jumping out of a car's way: their place on the path waits for them, as in a chase
     } else if (n.idle > 0) {
       n.idle -= dt;
       n.phase *= 0.8;
@@ -341,6 +374,23 @@ export class Crowd {
       }
       // a chase can take them far from their place on the path: time enough to run all the way back, as after getting up
       if (n.mad <= 0) n.lost = Math.max(LOST_MAX_S, Math.hypot(px - n.x, pz - n.z) / (n.speed * LOST_RUN) + 2);
+    } else if (dodge) {
+      const was = dodge.s;
+      dodge.s -= dt;
+      // the dash: sideways out of the car's path, legs going; the freeze before it stands them still. s is how much of this
+      // step falls in the dash
+      const s = Math.min(was, dodge.dashS) - Math.max(dodge.s, 0);
+      if (s > 0) {
+        n.x += dodge.vx * s;
+        n.z += dodge.vz * s;
+        rx = dodge.vx / DODGE_MS;
+        rz = dodge.vz / DODGE_MS;
+        n.phase += DODGE_MS * s * 2.1;
+      }
+      if (dodge.s <= 0) {
+        dodge.s = 0;
+        n.lost = Math.max(LOST_MAX_S, Math.hypot(px - n.x, pz - n.z) / (n.speed * LOST_RUN) + 2); // back to the path, as after a fall
+      }
     } else if (n.lost) {
       const ex = px - n.x,
         ez = pz - n.z,
@@ -402,13 +452,37 @@ export class Crowd {
           ? Math.atan2(player.x - n.x, -(player.z - n.z))
           : rx || rz
             ? Math.atan2(rx, -rz)
-            : n.idle > 0
-              ? ph < 8 || n.gawk > 0
-                ? Math.atan2(player.x - n.x, -(player.z - n.z))
-                : n.h
-              : Math.atan2(dx, -dz);
+            : dodge
+              ? n.h // startled by a car: frozen as they were, for a moment
+              : n.idle > 0
+                ? ph < 8 || n.gawk > 0
+                  ? Math.atan2(player.x - n.x, -(player.z - n.z))
+                  : n.h
+                : Math.atan2(dx, -dz);
     n.h = n.first ? want : wrap(n.h + wrap(want - n.h) * Math.min(1, dt * 5));
     n.first = false; // drawn by render/pedestrian-meshes.ts, between this step and the last
+  }
+
+  // A car coming at n starts a jump out of its way, to the side of its path they're on. Traffic is left out: it keeps to its
+  // lane and never aims at anyone, so on a narrow street people would jump from every car that passes. Parked and slow cars
+  // are no threat (DODGE_MIN_MS), and the push in updateNpc moves people round them as before.
+  private spotCar(n: Npc) {
+    for (const c of this.g.cars) {
+      if (c.mode === CarMode.AI) continue;
+      const pathHalfM = bodyRadius(c) + PERSON_RADIUS_M + DODGE_MARGIN_M;
+      _dodgeRule.pathHalfM = pathHalfM;
+      if (!carComing(n, c.x, c.z, c.vh, c.v, _dodgeRule, _incoming)) continue;
+      const by = dodgeBy(_incoming, awaySide(_incoming), pathHalfM, DODGE_CLEAR_M), // across its path, right of it positive
+        dashS = Math.min(DODGE_MAX_S, Math.abs(by) / DODGE_MS),
+        s = Math.sign(by) * DODGE_MS;
+      n.dodge ??= { s: 0, dashS: 0, vx: 0, vz: 0 }; // made on the first jump, reused after
+      const d = n.dodge;
+      d.dashS = dashS;
+      d.s = DODGE_REACT_S + dashS;
+      d.vx = -_incoming.fz * s; // the right of its path, as it goes, is (-fz, fx)
+      d.vz = _incoming.fx * s;
+      return;
+    }
   }
 
   /** Everyone within r metres of o stops and stares at the player for s seconds; anyone knocked over is busy getting up, and anyone angry is already after you. True when anyone saw. */

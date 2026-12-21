@@ -1,22 +1,40 @@
 import { describe, expect, it } from 'vitest';
-import { Crowd, type CrowdDeps, MAD_GIVE_UP_M, MAD_S, MAD_SHOUT_GAP_S, type Npc, SHOVE_HP } from '#game/pedestrians';
-import type { CarBody } from '#game/sim/car-body';
+import { CarMode } from '#game/cars';
+import {
+  Crowd,
+  type CrowdCar,
+  type CrowdDeps,
+  MAD_GIVE_UP_M,
+  MAD_S,
+  MAD_SHOUT_GAP_S,
+  type Npc,
+  SHOVE_HP,
+} from '#game/pedestrians';
 import type { BuildingIndex } from '#world/buildings';
 import type { RoadLine } from '#world/roads';
 
 // a round car (as long as it's wide), so its spine is a point and the crowd's push is plain distance
-const car = (x: number, z: number): CarBody => ({ x, z, h: 0, T: { lengthM: 1.8, widthM: 1.8 } });
+const car = (x: number, z: number, v = 0, vh = 0, mode: CarMode = CarMode.PARKED): CrowdCar => ({
+  x,
+  z,
+  h: vh,
+  vh,
+  v,
+  mode,
+  T: { lengthM: 1.8, widthM: 1.8 },
+});
 
 // One footpath along x from -200 to 200 and no roads in the grid (so nothing spawns); the player on foot at the origin.
 function crowd() {
   const toasts: string[] = [],
     later: string[] = [],
     hurts: number[] = [],
-    shoves: { dx: number; dz: number }[] = [];
+    shoves: { dx: number; dz: number }[] = [],
+    rolls = { n: 0 }; // how often the game's stream is rolled
   const player = { x: 0, z: 0 },
     // knocks: whether the ragdolls take a car's hit (your car, fast enough, room for one more): they decide, not the crowd
     drive = { inCar: false, outOfReach: false, airborne: false, knocks: false },
-    cars: CarBody[] = [];
+    cars: CrowdCar[] = [];
   const path: RoadLine = {
     p: [
       [-200, 0],
@@ -33,7 +51,10 @@ function crowd() {
     walkOffset: () => 0,
     coarse: false,
     hour: 10,
-    rnd: () => 0.5,
+    rnd: () => {
+      rolls.n++;
+      return 0.5;
+    },
     pick: a => a[0],
     advance: n => {
       n.dir = -n.dir;
@@ -89,7 +110,7 @@ function crowd() {
   const run = (secs: number) => {
     for (let t = 0; t < secs; t += 0.05) c.update(player, 0.05);
   };
-  return { c, n, player, drive, cars, toasts, later, hurts, shoves, run };
+  return { c, n, player, drive, cars, toasts, later, hurts, shoves, rolls, run };
 }
 
 describe('a crowd larger than the area and the hour want', () => {
@@ -228,5 +249,85 @@ describe('pedestrians you drive into', () => {
     w.n.idle = 0;
     w.c.stare(w.n, 5, 10);
     expect(w.n.idle).toBe(0);
+  });
+});
+
+describe('pedestrians and a car coming at them', () => {
+  const EAST = Math.PI / 2; // a line of travel heading east, along the path
+  // drives the car on east at its speed while the crowd steps, as the game's step would
+  const drive = (w: ReturnType<typeof crowd>, c: CrowdCar, secs: number) => {
+    for (let t = 0; t < secs; t += 0.05) {
+      c.x += Math.sin(c.vh) * c.v * 0.05;
+      c.z -= Math.cos(c.vh) * c.v * 0.05;
+      w.c.update(w.player, 0.05);
+    }
+  };
+  const aimed = (w: ReturnType<typeof crowd>, v: number, z = 0, mode: CarMode = CarMode.PLAYER) => {
+    const c = car(w.n.x - 20, z, v, EAST, mode);
+    w.cars.push(c);
+    w.drive.inCar = true;
+    w.drive.knocks = true; // a hit knocks them over: the dodge has to keep them out of reach
+    return c;
+  };
+
+  it('jump clear of a car at 8 m/s, freezing a moment first, and are not knocked over', () => {
+    const w = crowd(),
+      c = aimed(w, 8);
+    drive(w, c, 1.3); // seen 10 m off, 1.25 s in: they freeze
+    expect(w.n.dodge?.s).toBeGreaterThan(0);
+    expect(Math.abs(w.n.z)).toBeLessThan(0.01);
+    drive(w, c, 0.7); // then dash, before it reaches them at about 2.3 s
+    expect(w.n.dodge).toBeDefined();
+    expect(w.n.down).toBeFalsy();
+    expect(Math.abs(w.n.z)).toBeGreaterThan(1.3); // off its path: 0.9 m of car and 0.4 m of person
+    drive(w, c, 1);
+    expect(w.n.down).toBeFalsy(); // it has gone by
+  });
+
+  it('still get hit by a car at 20 m/s', () => {
+    const w = crowd(),
+      c = aimed(w, 20);
+    drive(w, c, 1.2);
+    expect(w.n.down).toBe(true);
+  });
+
+  it('leave a car alone that passes wide of them, or that is parked', () => {
+    const wide = crowd();
+    drive(wide, aimed(wide, 8, 3), 3);
+    expect(wide.n.dodge).toBeUndefined();
+    const parked = crowd();
+    parked.cars.push(car(parked.n.x - 3, 0));
+    drive(parked, parked.cars[0], 1);
+    expect(parked.n.dodge).toBeUndefined();
+  });
+
+  it("don't jump from traffic, which keeps to its lane", () => {
+    const w = crowd(),
+      c = aimed(w, 8, 0, CarMode.AI);
+    drive(w, c, 0.9);
+    expect(w.n.dodge).toBeUndefined();
+  });
+
+  it("don't jump while angry, and don't roll the game's stream for it", () => {
+    const calm = crowd();
+    drive(calm, aimed(calm, 8), 3);
+    expect(calm.n.dodge).toBeDefined();
+    expect(calm.rolls.n).toBe(0); // they were standing: nothing to roll, dodge or not
+    const angry = crowd();
+    angry.n.mad = MAD_S;
+    angry.drive.inCar = true; // you in your car nearby: they wait, glaring, rather than run at you
+    const c = car(angry.n.x - 20, 0, 8, EAST, CarMode.PLAYER);
+    angry.cars.push(c);
+    drive(angry, c, 0.5);
+    expect(angry.n.dodge).toBeUndefined();
+  });
+
+  it('run back to their path once the car has gone', () => {
+    const w = crowd(),
+      c = aimed(w, 8);
+    drive(w, c, 2);
+    expect(w.n.lost).toBeGreaterThan(0);
+    drive(w, c, 4);
+    expect(Math.abs(w.n.z)).toBeLessThan(0.05);
   });
 });
