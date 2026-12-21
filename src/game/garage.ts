@@ -262,9 +262,9 @@ export class Garage {
     return (this.tabs().find(t => t.id === this.tab) ?? this.tabs()[0]!).cats;
   }
 
-  /** The colour picker is open: the own-colour choice is picked on the open paint shelf. */
+  /** The colour picker is open: the own-colour choice is picked on the special paint shelf, where it's one of his specials. */
   get customOpen() {
-    return !!this.c && this.cat === GARAGE_SHELVES.PAINT && this.want.custom;
+    return !!this.c && this.cat === GARAGE_SHELVES.SPECIAL && this.want.custom;
   }
   /** The paint wanted, as #rrggbb: where the colour picker starts. */
   get customColour() {
@@ -306,7 +306,11 @@ export class Garage {
     const w = this.want;
     if (cat === GARAGE_SHELVES.FIX) return w.fix;
     if (cat === GARAGE_SHELVES.PAINT || cat === GARAGE_SHELVES.SPECIAL)
-      return w.paint !== this.own.color && this.isSpecial(w.paint) === (cat === GARAGE_SHELVES.SPECIAL);
+      // a colour he mixes counts as one of his specials, as the own-colour choice sits on that shelf
+      return (
+        w.paint !== this.own.color &&
+        (this.isSpecial(w.paint) || this.isMixed(w.paint)) === (cat === GARAGE_SHELVES.SPECIAL)
+      );
     if (cat === GARAGE_SHELVES.DECAL) return w.decal !== this.own.decal;
     if (isPartSlot(cat)) return (w.parts[cat] ?? null) !== (this.own.parts[cat] ?? null);
     return w.mods[cat] !== this.c?.mods[cat];
@@ -415,11 +419,11 @@ export class Garage {
       case 'body':
         return '”Lite extra plåt i dörrarna, så tål ho en smäll.”';
       case GARAGE_SHELVES.PAINT:
+        return '”Vicken färg ska den ha? ' + price(GARAGE_SHELVES.PAINT) + ', vilken du vill.”';
+      case GARAGE_SHELVES.SPECIAL:
         return this.want.custom
           ? '”Vilken färg du vill. Ja blandar själv, för ' + fmtKr(o.customPaintKr) + '.”'
-          : '”Vicken färg ska den ha? ' + price(GARAGE_SHELVES.PAINT) + ', vilken du vill.”';
-      case GARAGE_SHELVES.SPECIAL:
-        return '”Dom här har ingen annan. ' + price(GARAGE_SHELVES.SPECIAL) + ', å du blir ensam i stan om färgen.”';
+          : '”Dom här har ingen annan. ' + price(GARAGE_SHELVES.SPECIAL) + ', å du blir ensam i stan om färgen.”';
       case GARAGE_SHELVES.DECAL:
         return o.decals.length
           ? '”Lite dekor? Ja målar för hand, så den blir som ingen annans.”'
@@ -477,7 +481,9 @@ export class Garage {
     const c = this.c!;
     this.offer = offer;
     this.own = { color: c.color, decal: c.decal, parts: c.parts };
-    this.want = { fix: false, mods: { ...c.mods }, paint: c.color, custom: false, decal: c.decal, parts: c.parts };
+    // a car already in a mixed colour has the own-colour choice picked, so its paint shows as fitted
+    const custom = this.isMixed(c.color);
+    this.want = { fix: false, mods: { ...c.mods }, paint: c.color, custom, decal: c.decal, parts: c.parts };
     this.tryOn(c.color, c.decal, c.parts);
   }
 
@@ -496,6 +502,10 @@ export class Garage {
 
   private isSpecial(paint: string) {
     return !!this.offer?.paints.find(p => p.paint === paint)?.special;
+  }
+  // a colour mixed to order: none of the listed paints (a car's colour is its type's, one of his specials, or mixed)
+  private isMixed(paint: string) {
+    return isHexColour(paint) && !this.offer?.paints.some(p => p.paint === paint);
   }
 
   private jobs(): { job: LiftJob; kr: number }[] {
@@ -529,13 +539,21 @@ export class Garage {
     return out;
   }
 
-  // the own-colour choice, last on the paint shelf: picking it opens the colour picker, which starts from the paint wanted
+  // the own-colour choice, last on the special paint shelf: picking it opens the colour picker, which starts from the paint wanted
   private customChoice(o: LiftOffer, choice: ChoiceMaker): Choice {
-    const w = this.want;
+    const w = this.want,
+      fitted = w.custom && w.paint === this.own.color; // the car's own mixed colour, kept
     return {
-      choice: choice(CUSTOM_PAINT_NAME, 'Any colour, mixed to order', fmtKr(o.customPaintKr), w.custom, {
-        swatch: w.custom ? w.paint : WHEEL_SWATCH,
-      }),
+      choice: choice(
+        CUSTOM_PAINT_NAME,
+        fitted ? 'The paint it has' : 'Any colour, mixed to order',
+        // a listed paint landed on in the picker is billed as that paint
+        fitted ? 'Fitted' : fmtKr((w.custom && o.paints.find(p => p.paint === w.paint)?.kr) || o.customPaintKr),
+        w.custom,
+        {
+          swatch: w.custom ? w.paint : WHEEL_SWATCH,
+        },
+      ),
       set: () => {
         w.custom = true;
       },
@@ -581,7 +599,7 @@ export class Garage {
       ];
     }
     if (cat === GARAGE_SHELVES.PAINT || cat === GARAGE_SHELVES.SPECIAL) {
-      const own = cat === GARAGE_SHELVES.PAINT ? [this.customChoice(o, choice)] : [];
+      const own = cat === GARAGE_SHELVES.SPECIAL ? [this.customChoice(o, choice)] : [];
       const listed = o.paints
         .filter(p => p.special === (cat === GARAGE_SHELVES.SPECIAL))
         .map(p => {

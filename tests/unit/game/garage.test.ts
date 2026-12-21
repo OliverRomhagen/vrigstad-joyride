@@ -312,7 +312,7 @@ describe("Plåt-Pelle's garage", () => {
     t.skroten.open();
     t.garage.setTab(GARAGE_TAB_IDS.PAINT);
     t.garage.setShelf(GARAGE_SHELVES.SPECIAL);
-    expect(t.garage.choices().map(c => c.name)).toEqual(WORKSHOP_PAINTS.map(p => p.name));
+    expect(t.garage.choices().map(c => c.name)).toEqual([...WORKSHOP_PAINTS.map(p => p.name), 'Egen färg']);
   });
 });
 
@@ -337,17 +337,17 @@ describe('Skroten.liftJob', () => {
     const openPicker = (o: Parameters<typeof onLift>[0] = {}) => {
       const t = onLift(o);
       t.skroten.open();
-      t.pick(GARAGE_SHELVES.PAINT, 'Egen färg');
+      t.pick(GARAGE_SHELVES.SPECIAL, 'Egen färg');
       return t;
     };
 
-    it('is the last choice on the paint shelf, and opens the picker from the paint it wants now', () => {
+    it('is the last choice on the special paint shelf, and opens the picker from the paint it wants now', () => {
       const t = openPicker();
       expect(t.garage.choices().at(-1)).toMatchObject({ name: 'Egen färg', picked: true });
       expect(t.garage.customOpen).toBe(true);
       expect(t.garage.customColour).toBe(t.car.color);
       expect(t.garage.bill()).toEqual({ jobs: 0, kr: 0 }); // nothing to pay until the colour moves
-      t.garage.setShelf(GARAGE_SHELVES.SPECIAL);
+      t.garage.setShelf(GARAGE_SHELVES.PAINT);
       expect(t.garage.customOpen).toBe(false);
       expect(t.garage.choices().some(c => c.name === 'Egen färg')).toBe(false);
     });
@@ -364,8 +364,9 @@ describe('Skroten.liftJob', () => {
       t.garage.setCustomColour('#3a7f9d'); // a drag within: no redraw to cut it
       expect(t.garage.version).toBe(drawn);
       expect(t.car.color).toBe('#3a7f9d');
-      expect(t.garage.changed(GARAGE_SHELVES.PAINT)).toBe(true);
-      expect(t.garage.pickedName(GARAGE_SHELVES.PAINT)).toBe('Egen färg');
+      expect(t.garage.changed(GARAGE_SHELVES.SPECIAL)).toBe(true); // a mixed colour is one of his specials
+      expect(t.garage.changed(GARAGE_SHELVES.PAINT)).toBe(false);
+      expect(t.garage.pickedName(GARAGE_SHELVES.SPECIAL)).toBe('Egen färg');
     });
 
     it('ignores what is not a colour', () => {
@@ -382,7 +383,8 @@ describe('Skroten.liftJob', () => {
       expect(t.car.color).toBe(MINE);
       expect(t.wallet.kr).toBe(1000 - CUSTOM_PAINT_KR);
       expect(t.recent.saved).toEqual([MINE]);
-      expect(t.garage.customOpen).toBe(false);
+      expect(t.garage.choices().at(-1)).toMatchObject({ name: 'Egen färg', picked: true, price: 'Fitted' }); // now the car's own
+      expect(t.garage.bill()).toEqual({ jobs: 0, kr: 0 });
     });
 
     it('is refused when you are short, and nothing is painted or remembered', () => {
@@ -404,7 +406,7 @@ describe('Skroten.liftJob', () => {
       expect(t.car.color).toBe(own);
       expect(t.garage.customOpen).toBe(false);
       expect(t.garage.bill()).toEqual({ jobs: 0, kr: 0 });
-      t.pick(GARAGE_SHELVES.PAINT, 'Egen färg');
+      t.pick(GARAGE_SHELVES.SPECIAL, 'Egen färg');
       t.garage.setCustomColour(MINE);
       t.garage.close();
       expect(t.car.color).toBe(own);
@@ -415,6 +417,8 @@ describe('Skroten.liftJob', () => {
         other = specFor('volvo').cols[1]!;
       t.garage.setCustomColour(other);
       expect(t.garage.bill()).toEqual({ jobs: 1, kr: RESPRAY_KR });
+      expect(t.garage.changed(GARAGE_SHELVES.PAINT)).toBe(true); // and its dot is on Lack, where that paint is listed
+      expect(t.garage.changed(GARAGE_SHELVES.SPECIAL)).toBe(false);
     });
 
     it('redraws when a mixed colour gives way to a stock paint, as the bill changes', () => {
@@ -425,7 +429,7 @@ describe('Skroten.liftJob', () => {
       expect(t.garage.version).toBeGreaterThan(before);
     });
 
-    it('redraws when a mixed colour gives way to a special paint, and moves the dot to Specialare', () => {
+    it('redraws when a mixed colour gives way to a special paint, and keeps the dot on Speciallack', () => {
       const t = openPicker({ kr: 1000 });
       t.garage.setCustomColour(MINE);
       const before = t.garage.version;
@@ -447,6 +451,7 @@ describe('Skroten.liftJob', () => {
       const t = openPicker({ kr: 1000 }),
         other = specFor('volvo').cols[1]!;
       t.garage.setCustomColour(MINE);
+      t.garage.setShelf(GARAGE_SHELVES.PAINT);
       t.garage.pick(t.garage.choices().findIndex(c => c.swatch === other));
       expect(t.garage.customOpen).toBe(false);
       expect(t.car.color).toBe(other);
@@ -459,6 +464,26 @@ describe('Skroten.liftJob', () => {
       const presets = t.garage.pickerPresets();
       expect(presets.filter(p => p.recent).map(p => p.hex)).toEqual([MINE]); // a stock colour isn't offered twice
       expect(presets.length).toBeGreaterThan(5);
+    });
+
+    it('shows a car already in a mixed colour as having it, fitted and free', () => {
+      const t = onLift({ kr: 1000 });
+      t.car.color = MINE;
+      t.skroten.open();
+      t.garage.setShelf(GARAGE_SHELVES.SPECIAL);
+      expect(t.garage.choices().at(-1)).toMatchObject({
+        name: 'Egen färg',
+        picked: true,
+        price: 'Fitted',
+        swatch: MINE,
+      });
+      expect(t.garage.pickedName(GARAGE_SHELVES.SPECIAL)).toBe('Egen färg');
+      expect(t.garage.customOpen).toBe(true);
+      expect(t.garage.changed(GARAGE_SHELVES.SPECIAL)).toBe(false);
+      expect(t.garage.bill()).toEqual({ jobs: 0, kr: 0 });
+      t.garage.setCustomColour('#3a7f9d'); // mixed again: priced as a new mix
+      expect(t.garage.bill()).toEqual({ jobs: 1, kr: CUSTOM_PAINT_KR });
+      expect(t.garage.choices().at(-1)?.price).not.toBe('Fitted');
     });
 
     it('tells Plåt-Pelle’s line', () => {

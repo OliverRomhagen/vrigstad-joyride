@@ -30,6 +30,9 @@ export class GarageHud {
   private drawn = -1; // the Garage version drawn
   private drawnKr = -1;
   private drawnShelf = ''; // the tab and shelf drawn: the parts plate keeps its scroll while they stay the same
+  // the mixed colour drawn: a drag between two mixed colours doesn't change the Garage's version, so the own-colour row's
+  // swatch is drawn again once the pointer is up, or after a typed hex
+  private drawnColour = '';
   private wasOpen = false;
   // what each draw rebuilds; display: contents, so its plates are still the grid's items. The live line stays outside it,
   // the same node throughout, so a screen reader reads Plåt-Pelle only when what he says changes, not on every redraw
@@ -39,6 +42,9 @@ export class GarageHud {
   // isn't cut by a redraw: no draw runs while a pointer is down in it
   private readonly pickerHost: HTMLElement;
   private picker: ReturnType<typeof mount> | null = null;
+  // the colour the picker last sent: when the garage's colour is another (Ångra put the car's own back), the picker,
+  // which reads its colour only when made, is made again from it
+  private pickerSent = '';
   private pickerDown = false;
 
   constructor(g: GarageHudDeps) {
@@ -89,7 +95,14 @@ export class GarageHud {
       this.wasOpen = open;
       this.drawn = -1;
     }
-    if (open && !this.pickerDown && (this.drawn !== garage.version || this.drawnKr !== wallet.kr)) this.draw();
+    if (
+      open &&
+      !this.pickerDown &&
+      (this.drawn !== garage.version ||
+        this.drawnKr !== wallet.kr ||
+        (garage.customOpen && this.drawnColour !== garage.customColour))
+    )
+      this.draw();
   }
 
   /** The garage sees each key first while it's open; true when it used it. */
@@ -139,19 +152,25 @@ export class GarageHud {
       return;
     }
     const { garage } = this.g;
+    const remade = !!this.picker && garage.customColour !== this.pickerSent;
+    if (remade) this.closePicker();
     const opening = !this.picker;
+    if (opening) this.pickerSent = garage.customColour;
     if (!this.picker)
       this.picker = mount(ColourPicker, {
         target: this.pickerHost,
         props: {
           value: garage.customColour,
           presets: garage.pickerPresets(),
-          oninput: (hex: string) => garage.setCustomColour(hex),
+          oninput: (hex: string) => {
+            garage.setCustomColour(hex);
+            this.pickerSent = garage.customColour; // what the garage took: a half-typed hex isn't a colour yet
+          },
         },
       });
     slot.replaceWith(this.pickerHost);
     // a wheel below the panel's fold is easy to miss: bring it into view, smoothly only for those who haven't asked for less motion
-    if (opening)
+    if (opening && !remade)
       this.pickerHost.querySelector('.cp-wheel')?.scrollIntoView({
         block: 'nearest',
         behavior: this.g.root.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion: no-preference)').matches
@@ -174,6 +193,7 @@ export class GarageHud {
       over = kr > wallet.kr;
     this.drawn = garage.version;
     this.drawnKr = wallet.kr;
+    this.drawnColour = garage.customColour;
     const tabs = garage
       .tabs()
       .map(t => {
