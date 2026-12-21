@@ -69,11 +69,17 @@ describe('Crashes.crash', () => {
   it('tells the onlookers about a hit on your car, not one between two other cars nor a repeat within the cooldown', () => {
     const t = crashes();
     t.c.crash(t.pcar, car(), HARD_MS);
-    expect(t.crashes).toEqual([{ at: t.pcar, impact: HARD_MS }]);
+    expect(t.crashes).toHaveLength(1);
+    expect(t.crashes[0]!.at).toBe(t.pcar);
+    expect(t.crashes[0]!.impact).toBe(HARD_MS);
     t.game.clockS = 0.2; // within CRASH_COOL_S of that hit: the same contact, so no new hit
     t.c.crash(t.pcar, car(), HARD_MS);
     expect(t.crashes).toHaveLength(1);
-    t.c.crash(car({ x: 5 }), car({ x: 6 }), HARD_MS);
+    const a = car(),
+      b = car();
+    t.c.crash(a, b, HARD_MS);
+    expect(a.dmg).toBe(45); // a real crash, just not yours
+    expect(b.dmg).toBe(45);
     expect(t.crashes).toHaveLength(1);
   });
 
