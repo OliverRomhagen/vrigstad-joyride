@@ -51,7 +51,7 @@ export const LAB_EXPERIMENTS = [
   {
     id: 'rc',
     name: 'RC toys by Torget: a car, a plane with guns and a helicopter, a build mode (B), a ring course and dogfights',
-    cost: "Nothing to download. Always drawn: the ring course's ten rings, one draw call of about 5,800 triangles, and the three toys, about 800 triangles in about 10 draw calls; the aim's cross while you fly. In a room (with multiplayer), each other player's toys as many again",
+    cost: "Nothing to download. Always drawn: the ring course's ten rings, one draw call of about 5,800 triangles, and the three toys, about 800 triangles in about 10 draw calls; the aiming cross while you fly. In a room (with multiplayer), the same again for each other player's toys",
   },
   {
     id: 'powers',

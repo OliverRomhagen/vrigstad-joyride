@@ -174,9 +174,7 @@ function copyLink() {
         />
       </label>
       <p id="room-toy-hits-help" class="notice">
-        {hosting
-          ? 'On, RC toys’ guns only paint each other’s planes: none is shot down.'
-          : 'The host sets the room’s rules.'}
+        When on, toy guns only paint planes, and none is shot down.{hosting ? '' : ' Only the host can change this.'}
       </p>
     </section>
   {/if}
@@ -198,6 +196,7 @@ div + div > section {
 }
 .rule:has(:disabled) {
   cursor: default;
+  opacity: 0.45; /* as Settings dims a setting that can't change */
 }
 .name {
   font-weight: 600;
