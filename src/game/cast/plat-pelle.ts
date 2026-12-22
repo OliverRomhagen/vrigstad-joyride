@@ -5,14 +5,15 @@
 // data: render/cast-mesh.ts draws him. The face along +z.
 import { SKIN } from '#game/appearance-colours';
 import type { BoxPart } from '#game/box-part';
-import { type CastPerson, INK, mirrored } from './body';
+import { type CastPerson, DARK_FLOOR, INK, mirrored } from './body';
 
 /** The household's red: Plåt-Pelle's cap and Bulten's collar, and nobody else's. */
 export const PELLE_RED = '#b8322a';
 /** Plåt-Pelle's beard and Bulten's whiskers, brows and chest: the owner looks like his dog. */
 export const GREY_BEARD = '#bdb6a8';
-const BROW_GREY = '#8a857b', // his bushy brows, darker than the beard: the same grey vanishes against his skin
-  WORKWEAR = '#2f4f7f', // his blåställ, the blue of the vice in his garage
+const BROW_GREY = '#8a857b'; // his bushy brows, darker than the beard: the same grey vanishes against his skin
+export const WORKWEAR = '#2f4f7f', // his blåställ, the blue of the vice in his garage
+  CUFF_LINING = '#3d5e90', // his cuffs' lining, lighter than the overalls
   SKROT_ORANGE = '#d2692f'; // Skroten's orange: the patch on his cap and the one on his knee
 
 const HEAD: BoxPart = [0.27, 0.27, 0.27, 0, 1.62, 0, SKIN];
@@ -25,9 +26,10 @@ export const PLAT_PELLE: CastPerson = {
     legX: 0.13,
     leg: [
       [0.19, 0.68, 0.21, 0, -0.34, 0, WORKWEAR], // shorter than a pedestrian's, over
-      [0.23, 0.06, 0.25, 0, -0.64, 0, '#3d5e90'], // a turned-up cuff, its lining lighter than the overalls
-      [0.21, 0.13, 0.27, 0, -0.735, 0.03, '#3a3d44'], // and a work boot, the cast's dark floor
+      [0.23, 0.06, 0.25, 0, -0.64, 0, CUFF_LINING], // a turned-up cuff
+      [0.21, 0.13, 0.27, 0, -0.735, 0.03, DARK_FLOOR], // and a work boot, the cast's dark floor
     ],
+    leftLeg: [[0.13, 0.13, 0.02, 0, -0.42, 0.115, SKROT_ORANGE]], // a patch welded over his left knee, on the leg so it swings with it
     body: [
       [0.55, 0.66, 0.28, 0, 1.125, 0, WORKWEAR], // the torso, a little wider than a pedestrian's, down to the hip
       [0.48, 0.28, 0.14, 0, 0.92, 0.19, WORKWEAR], // the belly, jutting out, the arms resting on it
@@ -37,7 +39,6 @@ export const PLAT_PELLE: CastPerson = {
       [0.1, 0.11, 0.08, 0.27, 1.1, 0.2, SKIN], // its hand tucked under the other arm
       [0.62, 0.12, 0.15, 0.07, 1.17, 0.23, WORKWEAR], // the upper one, from his left elbow, in front,
       [0.1, 0.11, 0.1, -0.27, 1.19, 0.21, SKIN], // its hand gripping his right arm
-      [0.13, 0.13, 0.02, 0.13, 0.38, 0.115, SKROT_ORANGE], // a patch welded over his left knee
       [0.13, 0.06, 0.13, 0, 1.47, 0, SKIN], // the neck, so no daylight shows under his head
       HEAD,
       [0.29, 0.1, 0.29, 0, 1.78, 0, PELLE_RED], // the cap,

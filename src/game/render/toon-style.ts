@@ -17,6 +17,8 @@ import {
 } from './ink-flag';
 import type { ScreenInk } from './ink-pass';
 import { hasFlakes, setFlakes } from './paint-flakes';
+import { MATT_PAINT_NAME } from './paint-looks';
+import { hasPearl, setPearl } from './paint-pearl';
 
 // The look follows the "Kraftig" (bold) cel shading of the art direction lab (v20).
 // Light per quarter of MeshToonMaterial's ramp, which it samples at `dot * 0.5 + 0.5` (dot of normal and light
@@ -46,6 +48,7 @@ const GROUND_LEVELS = Array.from({ length: GROUND_RAMP_TEXELS }, (_, i) => {
 // picked from the material's name (the GLB exports name them) or its metalness. The lab has one ramp for everything.
 export const FINISH_LEVELS = {
   paint: TOON_LEVELS,
+  matt: [60, 95, 135, 185], // Plåt-Pelle's matt paint (#461): bands close together, and no bright one, as a dull surface has no highlight
   rubber: [9, 26, 52, 82], // matte: little between lit and unlit
   metal: [30, 200, 70, 255], // chrome's stripes: a bright band before a dark one, as a reflection gives
   glass: [12, 28, 50, 165], // dark, with one hard highlight facing the sun
@@ -104,7 +107,7 @@ const isLit = (material: THREE.Material): material is LitMaterial =>
   (material instanceof THREE.MeshLambertMaterial ||
     material instanceof THREE.MeshPhongMaterial ||
     material instanceof THREE.MeshStandardMaterial) &&
-  (material.onBeforeCompile === THREE.Material.prototype.onBeforeCompile || hasFlakes(material));
+  (material.onBeforeCompile === THREE.Material.prototype.onBeforeCompile || hasFlakes(material) || hasPearl(material));
 // a cut-out (alphaTest), such as a splat on a car, is a quad: ink round it would draw its square, not its shape
 const isSolid = (m: THREE.Material) => !m.transparent && !m.alphaTest;
 const isOpaque = (material: MeshMaterial) => (Array.isArray(material) ? material.every(isSolid) : isSolid(material));
@@ -117,6 +120,7 @@ export function finishOf(material: THREE.Material): Finish {
   if (/glass|glazing|window/.test(name)) return 'glass';
   if (/lamp|lens|beam|indicator|reflector/.test(name)) return 'lamp';
   if (/rubber|tire|tyre|weatherstrip/.test(name)) return 'rubber';
+  if (name === MATT_PAINT_NAME) return 'matt';
   if (/chrome|alloy/.test(name) || (material instanceof THREE.MeshStandardMaterial && material.metalness >= 0.5))
     return 'metal';
   return 'paint';
@@ -302,8 +306,10 @@ export class ToonStyle {
       this.inkOn &&
       flagged &&
       object instanceof THREE.Mesh &&
-      // not an instanced mesh: its lines would be drawn once, where the mesh itself is, not where its instances are
+      // not an instanced mesh: its lines would be drawn once, where the mesh itself is, not where its instances are; nor a
+      // skinned one (the cats): its lines would stand still in its bind pose as its legs and tail move
       !(object instanceof THREE.InstancedMesh) &&
+      !(object instanceof THREE.SkinnedMesh) &&
       !this.inkChecked.has(object)
     ) {
       this.inkChecked.add(object);
@@ -478,6 +484,7 @@ export class ToonStyle {
     toon.opacity = material.opacity;
     toon.visible = material.visible;
     setFlakes(toon, hasFlakes(material)); // a metallic paint sparkles in the toon style too, and stops when resprayed
+    setPearl(toon, hasPearl(material));
     return toon;
   }
 
