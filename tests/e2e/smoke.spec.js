@@ -1156,7 +1156,6 @@ test.describe('game (index.html)', () => {
     const draggedFrom = await hourSlider.evaluate(input => {
       const slider = /** @type {HTMLInputElement} */ (input),
         from = slider.value;
-      slider.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
       slider.value = String(Number(from) + 2);
       slider.dispatchEvent(new Event('input', { bubbles: true }));
       slider.value = from;

@@ -9,13 +9,10 @@ let { setting }: { setting: Setting } = $props();
 const settings = $derived.by(getSettings());
 // where a slider is while it's dragged, until it's let go: the store can change meanwhile, as the clock moves the hour
 let dragged = $state<number | null>(null);
-// where the slider was when the pointer went down: a drag let go there sends no change event, so nothing clears `dragged`
-let pressedAt: number | null = null;
-// let go without a change to save: follow the store again. Cleared only when no change event will come, since one
-// that comes after would read the value back from the store instead of where it was let go
-function releaseUnchanged(value: number) {
-  if (value === pressedAt) dragged = null;
-  pressedAt = null;
+// let go: follow the store again. On the next task, as a change event comes in the same task as the release and must
+// read where the slider was let go first; a drag let go where it began sends none, so nothing else would clear `dragged`
+function release() {
+  setTimeout(() => (dragged = null));
 }
 // the help line, and why the game holds the group when it does
 const describedBy = $derived(
@@ -38,9 +35,9 @@ const describedBy = $derived(
         aria-valuetext={setting.format?.(dragged ?? settings.get(setting))}
         aria-describedby={describedBy}
         disabled={!settings.isAvailable(setting)}
-        onpointerdown={e => (pressedAt = e.currentTarget.valueAsNumber)}
-        onpointerup={e => releaseUnchanged(e.currentTarget.valueAsNumber)}
-        onpointercancel={e => releaseUnchanged(e.currentTarget.valueAsNumber)}
+        onpointerdown={e => e.currentTarget.setPointerCapture(e.pointerId)}
+        onpointerup={release}
+        onpointercancel={release}
         oninput={e => (dragged = e.currentTarget.valueAsNumber)}
         onchange={e => {
           settings.set(setting, e.currentTarget.valueAsNumber);
@@ -88,6 +85,7 @@ input[type="range"] {
   max-width: 140px;
   margin: 0;
   accent-color: var(--gold);
+  touch-action: pan-y; /* a sideways drag moves the slider, never scrolls the menu */
 }
 output {
   min-width: 5ch;
