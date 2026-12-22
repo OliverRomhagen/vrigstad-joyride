@@ -4,7 +4,7 @@
 // A setting can also be given in the address under its id (`?outlines=off`, #402): that holds for the visit and isn't
 // saved, and a change made while it is there is written back into the address, so a reload keeps what you see.
 
-import { withParam } from '#lab/flags';
+import { type LabId, withParam } from '#lab/flags';
 import { num, toggle } from './command-args';
 
 /** How a setting is changed: a switch, or a slider between two numbers. */
@@ -32,6 +32,8 @@ interface SettingBase {
   readonly needsReload: boolean;
   /** A switch this setting only does anything under: the menu disables it while that one is off. */
   readonly requires?: ToggleDef;
+  /** The lab experiment this setting belongs to: the menu and the console’s `settings` leave it out while that one is off. */
+  readonly lab?: LabId;
 }
 
 interface ToggleDef extends SettingBase {
@@ -101,6 +103,7 @@ export const SETTINGS = {
     group: SETTING_GROUPS.CONTROLS,
     default: true,
     needsReload: false,
+    lab: 'rc',
   },
   INVERT_CLIMB: {
     id: 'invert-climb',
@@ -110,6 +113,7 @@ export const SETTINGS = {
     group: SETTING_GROUPS.CONTROLS,
     default: false,
     needsReload: false,
+    lab: 'rc',
   },
   CEL_SHADED,
   OUTLINES: {
@@ -170,6 +174,11 @@ export const SETTINGS = {
 } as const satisfies Record<string, SettingDef>;
 
 export type Setting = (typeof SETTINGS)[keyof typeof SETTINGS];
+
+/** The settings to show the player, in the menu's order: all but those of a lab experiment that is off. */
+export const shownSettings = (isLabOn: (id: LabId) => boolean): Setting[] =>
+  Object.values(SETTINGS).filter((s: SettingDef) => !s.lab || isLabOn(s.lab)) as Setting[];
+
 type SettingId = Setting['id'];
 /** What a setting holds: a number for a slider, on or off for a switch. */
 export type SettingValue<S extends SettingDef> = S extends RangeDef ? number : boolean;
