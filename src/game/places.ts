@@ -55,6 +55,9 @@ export interface Place {
   name: string;
   x: number;
   z: number;
+  /** a safehouse's door, and its house's outline, which the door's ground and plinth come from */
+  door?: Door;
+  outline?: readonly number[];
 }
 /** A door: the middle of its wall, and the wall's outward normal. */
 export interface Door {
@@ -109,10 +112,6 @@ export interface PlacesDeps {
 /** The safehouses and the kiosk, and which one you are inside. */
 export class Places {
   readonly list: Place[] = [];
-  /** the safehouse doors, in the same order as the safehouses in `list` */
-  readonly doors: Door[] = [];
-  /** the outlines of those safehouses, in the same order: the doors' ground and plinth come from them */
-  readonly outlines: (readonly number[])[] = [];
   inside: Place | null = null;
   private readonly g: PlacesDeps;
 
@@ -122,9 +121,14 @@ export class Places {
       const b = g.footprints.find(b => pointInPolygon(b.p as number[], x, z));
       const door = b && streetDoor(b.p, g.roads);
       if (!door) continue;
-      this.doors.push(door);
-      this.outlines.push(b.p);
-      this.list.push({ kind: 'safe', name, x: door.mx + door.nx * DOOR_OUT_M, z: door.mz + door.nz * DOOR_OUT_M });
+      this.list.push({
+        kind: 'safe',
+        name,
+        x: door.mx + door.nx * DOOR_OUT_M,
+        z: door.mz + door.nz * DOOR_OUT_M,
+        door,
+        outline: b.p,
+      });
     }
     this.list.push({ kind: 'kiosk', name: 'Kiosken', x: KIOSK.x, z: KIOSK.z + KIOSK.counterZ });
     this.list.push({ kind: 'skrot', name: 'Skroten', x: SKROTEN.x, z: SKROTEN.z });

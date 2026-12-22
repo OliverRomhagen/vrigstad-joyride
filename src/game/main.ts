@@ -118,7 +118,7 @@ import CircleQuestionMark from '@lucide/svelte/icons/circle-question-mark';
 import Info from '@lucide/svelte/icons/info';
 import FlaskConical from '@lucide/svelte/icons/flask-conical';
 import Users from '@lucide/svelte/icons/users';
-import { Settings, SETTINGS } from './settings.svelte';
+import { Settings, SETTINGS, shownSettings } from './settings.svelte';
 import { Mixer } from './audio/mixer.svelte';
 import { DoorSound } from './audio/door-sound';
 import { EngineSound } from './audio/engine-sound';
@@ -253,7 +253,7 @@ import { Trisslott, trisslottSeed } from './trisslott';
 import { HotPotato, POTATO_NAMES, registerPotatoTunables } from './hot-potato';
 import { PotatoPlayers } from './render/potato-players';
 import { CycleSetting, SunraysSetting, gameMomentOf, hourOf, makePace, makeRealClock, makeSky, pausedSkyMs, registerDayCommands, setToUtc, skyAt, stepClock } from './day-cycle';
-import { DebugView } from './debug-view';
+import { DebugView, showsDebugView } from './debug-view';
 import { MODES } from './built-in-macros';
 import { Macros } from './macros';
 import { Daylight, type DaylightTargets } from './render/daylight';
@@ -474,7 +474,8 @@ const TREE_M2_PER_TRY = 110, TREE_ROAD_CLEARANCE_M = 2.5;   // one try at a tree
 const forestSpots = treeSpots(D, rnd, { squareMetresPerTry: TREE_M2_PER_TRY, minScale: 0.7, scaleSpread: 0.8, roads, roadClearanceM: TREE_ROAD_CLEARANCE_M });
 
 // ---------- streetscape: curbs, pavements, verges, crossings and parking from OSM, rules where OSM says nothing (#187) ----------
-const DEBUG_STREETSCAPE = new URLSearchParams(location.search).get('debug') === DebugView.STREETSCAPE;   // ?debug=streetscape tints by evidence
+const DEBUG_PARAM = new URLSearchParams(location.search).get('debug');   // one view or several: ?debug=fps,coords (src/game/debug-view.ts)
+const DEBUG_STREETSCAPE = showsDebugView(DEBUG_PARAM, DebugView.STREETSCAPE);   // ?debug=streetscape tints by evidence
 const street = (function () {
   const t0 = performance.now(), sides = classifyStreetscape(D, roads, buildings, STREETSCAPE_OVERRIDES);
   // the plots (#401, further down) need the streets' sides, and the streetscape lowers the curb at their generated driveways
@@ -553,7 +554,7 @@ const fleet = new Fleet({ roads, buildings, water, bounds: BOUNDS, onTrack: (x, 
 const cars = fleet.cars as RenderedCar[], drive = fleet.drive.bind(fleet), advance = fleet.advance.bind(fleet), spawnTraffic = fleet.spawnTraffic.bind(fleet), updateTraffic = fleet.updateTraffic.bind(fleet);
 const selectedVehicle = vehicleDefinition(new URLSearchParams(location.search).get('vehicle'));
 // in dev mode, uncaught errors show over the game (a phone has no devtools), and the console's fps or ?debug=fps shows frame times (src/game/presentation/debug-overlay.ts)
-const DEBUG_FPS = new URLSearchParams(location.search).get('debug') === DebugView.FPS; // ?debug=fps shows the frame times from the start
+const DEBUG_FPS = showsDebugView(DEBUG_PARAM, DebugView.FPS); // ?debug=fps shows the frame times from the start
 if (DEBUG_FPS && !DEV) console.warn('?debug=fps works in dev mode only: add ?dev');
 // where each frame's time goes, section by section (src/game/sim/perf.ts, #359): measured in dev mode only, so a player's frames pay nothing
 const perf = new Perf(() => performance.now(), DEV);
@@ -711,7 +712,7 @@ const priceTags = new PriceTags({ doc: document, cars, visibleModel: c => vehicl
 addFootprint([KIOSK.x - KIOSK.w / 2, KIOSK.z - KIOSK.d / 2, KIOSK.x + KIOSK.w / 2, KIOSK.z - KIOSK.d / 2, KIOSK.x + KIOSK.w / 2, KIOSK.z + KIOSK.d / 2, KIOSK.x - KIOSK.w / 2, KIOSK.z + KIOSK.d / 2]);   // the kiosk collides like a building
 // ---------- street furniture: lamps, benches and bins from OSM, rules where OSM says nothing (#144, src/world/furniture/) ----------
 // after the trees, the streetscape and the places, which it keeps clear of; the kiosk is a footprint by now
-const DEBUG_FURNITURE = new URLSearchParams(location.search).get('debug') === DebugView.FURNITURE;   // ?debug=furniture tints by source
+const DEBUG_FURNITURE = showsDebugView(DEBUG_PARAM, DebugView.FURNITURE);   // ?debug=furniture tints by source
 // the lamps' glass: one material for every furniture draw, so a draw rebuilt in build mode keeps the glass the street lights light
 const lampGlass = new THREE.MeshLambertMaterial({ vertexColors: true });
 const furniture = (function () {
@@ -723,7 +724,7 @@ const furniture = (function () {
 let furnitureAtLoad = furniture.layout.placements; // the builder's preview starts from this (#779); a save makes the preview it
 // ---------- plots: the ground each house owns, its driveway and the hedges, fences and walls round it, and the fences round industrial land, inferred (#401) ----------
 // after the furniture: the hedges make room for the mailboxes
-const DEBUG_PLOTS = new URLSearchParams(location.search).get('debug') === DebugView.PLOTS;   // ?debug=plots outlines the plots and driveways
+const DEBUG_PLOTS = showsDebugView(DEBUG_PARAM, DebugView.PLOTS);   // ?debug=plots outlines the plots and driveways
 // the boundaries, the industrial fences and the driveways' paving cost a good part of the page's start: they are built
 // after the first frame, behind the intro, or by Start when that comes first (#1362); test-hook readers wait for `ready`
 const plots = { layout: street.plotLayout, runs: [] as BoundaryRun[], draw: { meshes: [] as THREE.Mesh[], triangles: 0 }, drives: { meshes: [] as THREE.Mesh[], triangles: 0 }, ready: false, ms: street.plotMs };   // laid out with the streetscape, which lowers the curb at their driveways
@@ -774,7 +775,7 @@ const vegetation = (function () {
   const layout = placeVegetation({ data: D, roads, buildings, heightfield, water, trees: allTreeSpots, furniture: furniture.layout.placements, street: streetIndex ?? undefined, track: raceTrack });
   const asked = params.get('veg'), quality = Object.values(VegetationQuality).find(q => q === asked) ?? (coarse ? VegetationQuality.LOW : VegetationQuality.HIGH);
   const lod = detailLevelNamed(params.get('lod'));
-  const debug = params.get('debug') === DebugView.VEGETATION;
+  const debug = showsDebugView(DEBUG_PARAM, DebugView.VEGETATION);
   const draw = new VegetationRenderer(layout.placements, { groundAt, colour: t => col(VEGETATION_PALETTE[t]), quality, forceLevel: lod, tint: debug ? p => VEG_DEBUG_TINT[p.context] : undefined });
   scene.add(...draw.meshes);
   // a soft tint of the canopy on the ground, lighter than the forest's shadows: it shades, it doesn't stand in for the moving sun's
@@ -976,7 +977,7 @@ registerBuilderCommands(commands, {
   toggleMode: on => buildMode.toggle(on),
 });
 registerEmoteCommand(commands, player, whyCantEmote);   // emote dance, emote kiss, …
-registerSettingsCommands(commands, settings);   // settings outlines off, settings reset: as the pause menu does, saved
+registerSettingsCommands(commands, settings, shownSettings(id => lab.on(id)));   // settings outlines off, settings reset: as the pause menu does, saved
 // lab on <id> writes ?lab= and loads the page again, with ?at= so you start where you stand (or where the car you drive does)
 registerLabCommands(commands, { lab, search: () => location.search, reload: search => { location.search = search; }, at: () => atParam(spotNow()) });
 registerUrlCommand(commands, { search: () => location.search, reload: search => { location.search = search; }, at: () => atParam(spotNow()), vehicleIds: VEHICLES.map(v => v.id) });   // url clouds=clear time=18
@@ -1021,7 +1022,7 @@ pause.addTab({ id: MenuTab.PLAY, title: 'Play', icon: PlayIcon,
   mount: el => { mount(PlayPanel, { target: el, props: { tabs: pause.tabs, counts: playCounts,
     backToTorget: () => { pause.resume(); actions.backToTorget(); },
     openCharacters: lab.on('characters') ? () => { pause.resume(); const why = lookHud.tryOpen(BuilderTab.CHARACTERS); if (why) toast(why, 2); } : null } }); } });   // with ?lab=characters, a way to the picker without the console (#1872)
-pause.addTab({ id: MenuTab.SETTINGS, title: 'Settings', icon: SettingsIcon, mount: el => { mount(SettingsPanel, { target: el, props: { settings, reload: () => location.reload() } }); } });
+pause.addTab({ id: MenuTab.SETTINGS, title: 'Settings', icon: SettingsIcon, mount: el => { mount(SettingsPanel, { target: el, props: { settings, all: shownSettings(id => lab.on(id)), reload: () => location.reload() } }); } });
 // Lab: every experiment with a switch (#1678); a switch loads the page again with ?at=, as the console's `lab on` does
 pause.addTab({ id: MenuTab.LAB, title: 'Lab', icon: FlaskConical, mount: el => { mount(LabPanel, { target: el, props: { lab,
   switchTo: (id: LabId, on: boolean) => { const o = commands.execute(`lab ${on ? 'on' : 'off'} ${id}`, 'panel'); if (!o.ok || !o.reloads) toast(o.text, 2); return o.ok && o.reloads === true; } } }); } });   // the lab command, as the console's: its refusals and hooks apply
@@ -1140,7 +1141,7 @@ function drawHealth() { hud.drawHealth(health.hp, game.inCar && game.pcar ? game
 function titleCard(title: string, msg: string, secs = TITLE_CARD_S) { hud.showTitleCard(title, msg); game.titleCardT = Math.min(secs, TITLE_CARD_S); game.titleCardShowT = secs; loop.dropLater(); }   // what was waiting to be said no longer fits where the card puts you
 
 // ---------- coordinates under the minimap: ?debug=coords or the console's coords, a tap copies an ?at= link (src/game/coords-line.ts) ----------
-const coordsLine = new CoordsLine({ el: $('coords'), roads, where: spotNow, location, clipboard: navigator.clipboard, shown: new URLSearchParams(location.search).get('debug') === DebugView.COORDS });
+const coordsLine = new CoordsLine({ el: $('coords'), roads, where: spotNow, location, clipboard: navigator.clipboard, shown: showsDebugView(DEBUG_PARAM, DebugView.COORDS) });
 registerCoordsCommands(commands, coordsLine);
 
 // ---------- stealing and getting caught (the wanted level and the police: src/game/police.ts) ----------
@@ -1153,7 +1154,9 @@ const actions = new Actions({ game, view, player, cars, places, wanted, health, 
 const { nearestCar, action, busted, knockedOut } = actions;
 actions.registerCommands(commands);   // enter, exit: what E runs at a car
 // macro: lines saved under a name; storage is a getter, as for the pause menu: reading localStorage can throw
-new Macros(() => localStorage).registerCommands(commands);
+const macros = new Macros(() => localStorage);
+macros.registerCommands(commands);
+if (DEV) { const told = macros.tellRenamed(); if (told) devcon.print(told); }   // only where the console can be opened to read it
 // ---------- character builder (#18): `look` opens it, you stand still and the camera comes round to your front (src/game/look-builder.ts, look-builder-hud.ts, render/look-body.ts) ----------
 const appearance = new AppearanceStore(() => localStorage);   // a getter: reading localStorage throws where site data is blocked
 const records = new RecordsStore(() => localStorage);   // the best scores and times (#1747), the same way
