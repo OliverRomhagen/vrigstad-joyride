@@ -739,7 +739,7 @@ const THROWS = {
   [WeaponId.FOTANGLAR]: WEAPON_SOUND.THROW_FOTANGLAR,
 } as const;
 
-// Kaparen's own (?lab=kaparen): Tysta Tora (#1484) and Entrahaken (#1494) came after these families, and have no sounds yet (#1769)
+// Kaparen's own (?character=kaparen): Tysta Tora (#1484) and Entrahaken (#1494) came after these families, and have no sounds yet (#1769)
 const KAPARENS = {
   [WeaponId.TYSTA_TORA]: null,
   [WeaponId.ENTRAHAKEN]: null,
