@@ -136,9 +136,9 @@ export function lingerAt(plan: Readonly<Linger>, t: number, out: { x: number; z:
     out.z = a.to.z;
     // turning the short way to the way they rest, decided once, with their looking about on top: about the way they
     // turned to at a spot, about the way they stand back home
-    const k = eased((t - walkFrom - a.walkS) / turnS),
+    const turn = eased((t - walkFrom - a.walkS) / turnS),
       restH = a === ambles[ambles.length - 1] ? plan.h : a.restH;
-    out.h = wrap(a.h + (wrap(restH - a.h) + looked) * k);
+    out.h = wrap(a.h + (wrap(restH - a.h) + looked) * turn);
   }
   return out;
 }
