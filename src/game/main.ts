@@ -985,11 +985,13 @@ registerSettingsCommands(commands, settings);   // settings outlines off, settin
 // lab on <id> writes ?lab= and loads the page again, with ?at= so you start where you stand (or where the car you drive does)
 registerLabCommands(commands, { lab, search: () => location.search, reload: search => { location.search = search; }, at: () => atParam(spotNow()) });
 registerUrlCommand(commands, { search: () => location.search, reload: search => { location.search = search; }, at: () => atParam(spotNow()), vehicleIds: VEHICLES.map(v => v.id) });   // url clouds=clear time=18
-// go ringbanan (lab rc, #2068): RINGBANAN_BEHIND_M behind the RC plane on the line from the ring course's first ring, facing
-// it, so E throws the plane that way; Torget until the lab's code has loaded
-const RINGBANAN_BEHIND_M = 1.2;   // within reach of the plane, and farther from the RC car, which stands on its other side
+// go ringbanan (lab rc, #2068): RINGBANAN_BESIDE_M off the RC plane, square to the row its stand stands in (the car on one
+// side of the plane, the helicopter on the other) and on the side away from the ring course's first ring, facing that
+// ring, so E takes the plane, not the toy beside it, and throws it that way; Torget until the lab's code has loaded
+const RINGBANAN_BESIDE_M = 1.2;   // within reach of the plane, and farther from the car and the helicopter, 1.6 m along the row
 function ringbananSpot() { const p = rc?.plane, r0 = rings?.course.rings[0]; if (!p || !r0) return { ...HOME, name: 'Torget' };
-  const h = Math.atan2(r0.x - p.x, -(r0.z - p.z)); return { x: p.x - Math.sin(h) * RINGBANAN_BEHIND_M, z: p.z + Math.cos(h) * RINGBANAN_BEHIND_M, h, name: "the RC plane's stand, facing the ring course" }; }
+  const dx = r0.x - p.x, dz = r0.z - p.z, h = Math.atan2(dx, -dz), side = Math.sin(p.h) * dx - Math.cos(p.h) * dz > 0 ? -1 : 1;   // the plane's nose is square to the row
+  return { x: p.x + Math.sin(p.h) * side * RINGBANAN_BESIDE_M, z: p.z - Math.cos(p.h) * side * RINGBANAN_BESIDE_M, h, name: "the RC plane's stand, facing the ring course" }; }
 // where you stand (or the car you drive does) and where the camera looks: ?at= for lab on, and for the coordinates line further down
 function spotNow(): Viewpoint { const o = game.inCar && game.pcar ? game.pcar : player; return { x: o.x, z: o.z, yaw: view.camYaw, pitch: view.camPitch }; }
 // go <place>: you, or the car you drive, straight there, out of any safehouse first

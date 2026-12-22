@@ -49,6 +49,10 @@ function setup(storage = memory()) {
       collide: () => false,
       world: { groundAt: () => 0, roofAbove: () => world.roofM, inWater: () => false },
       toast: () => {},
+      descending: false,
+      fireHeld: false,
+      rnd: () => 0.5,
+      fireShot: () => {},
     },
     stand,
     Math.PI / 2,
@@ -185,6 +189,33 @@ describe('ring course run with the RC plane', () => {
     expect(t.run.flying).toBe(true);
     expect(t.run.state.next).toBe(0);
     expect(t.run.state.penaltyS).toBe(0);
+  });
+
+  it('is not there to fly with the helicopter: flying it through the first ring starts no clock', () => {
+    const t = setup();
+    t.lab.take(ToyKind.HELI);
+    t.step();
+    expect(t.lab.steering).toBe(ToyKind.HELI);
+    expect(t.run.flying).toBe(false);
+    let at = { x: t.lab.heli.x, y: t.lab.heli.y, z: t.lab.heli.z };
+    const fly = (to: RingPoint) => {
+      t.lab.remember();
+      t.lab.step(DT, 0, 0, false);
+      Object.assign(t.lab.heli, to);
+      t.run.step(DT);
+    };
+    for (const to of courseWaypoints().slice(0, 2)) {
+      const n = Math.ceil(Math.hypot(to.x - at.x, to.y - at.y, to.z - at.z) / (SPEED_MS * DT));
+      for (let i = 1; i <= n; i++) {
+        const k = i / n;
+        fly({ x: at.x + (to.x - at.x) * k, y: at.y + (to.y - at.y) * k, z: at.z + (to.z - at.z) * k });
+      }
+      at = { ...to };
+    }
+    expect(t.run.flying).toBe(false);
+    expect(t.run.state.started).toBe(false);
+    expect(t.run.state.clockS).toBe(0);
+    expect(t.heard).toEqual([]);
   });
 
   it('ends the run when the remote is put down', () => {
