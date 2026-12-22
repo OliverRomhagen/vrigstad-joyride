@@ -36,7 +36,7 @@ import {
   steerResponseOf,
   topSpeedOf,
 } from './sim/upgrades';
-import { type CarType, specFor, type VehicleSpec } from './sim/vehicle-spec';
+import { type CarType, newCarPaints, specFor, type VehicleSpec } from './sim/vehicle-spec';
 
 const WIDEST_ROAD_M = Math.max(...Object.values(ROAD_W)); // the widest road's width (m)
 
@@ -398,7 +398,9 @@ export class Fleet {
           const id = model ?? pick(ids.filter(rolled)),
             type = models.get(id)!, // choice() only gives back a name from the list
             own = specFor(type).cols, // of a name several paints share, the car's own if it comes in one
-            colour = choices ? (choices.find(p => own.includes(p)) ?? pick(choices)) : pick(own); // no paint given: rolled here, not by addCar from the shared stream
+            colour = choices
+              ? (choices.find(p => own.includes(p)) ?? pick(choices))
+              : pick(newCarPaints(specFor(type))); // no paint given: rolled here, not by addCar from the shared stream
           const o = { x: this.g.player.x + CAR_BY_YOU_M, z: this.g.player.z };
           this.g.buildings.collide(o, PARK_CLEAR_M);
           const c = this.g.addCar(type, o.x, o.z, facing(), CarMode.PARKED, id === type ? undefined : id, colour); // a type picks one of its models
