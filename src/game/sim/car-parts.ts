@@ -19,12 +19,14 @@ import { HEADLIGHTS, TAIL_LIGHTS } from './parts/lamps';
 import { NEON } from './parts/neon';
 import { RIMS } from './parts/rims';
 import { ROOF } from './parts/roof';
+import { SMOKE } from './parts/smoke';
 import { SPOILER } from './parts/spoiler';
 import { STICKER } from './parts/sticker';
 import { SUSPENSION } from './parts/suspension';
 import { TINT } from './parts/tint';
 import { TURBO } from './parts/turbo';
 import { TYRES } from './parts/tyres';
+import { UNDERHOOD } from './parts/underhood';
 import { VINYL } from './parts/vinyl';
 import type { CarType } from './vehicle-spec';
 
@@ -46,6 +48,8 @@ export const PART_SHELVES: readonly PartShelf[] = [
   GEARBOX,
   BRAKES,
   TYRES,
+  SMOKE,
+  UNDERHOOD,
   SUSPENSION,
   NEON,
   BIKE_PLASTICS,
