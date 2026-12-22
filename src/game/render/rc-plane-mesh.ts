@@ -15,6 +15,7 @@ const WHITE = '#f2f2f0',
   TRIM = '#d8262c',
   DARK = '#2b2b2b',
   TYRE = '#1c1c1c';
+const _inView = new THREE.Vector3(); // the aim cross's place in the camera's frame
 /** where the propeller turns, in the plane's own frame (m): at the nose, on the fuselage's line */
 const PROP_AT: readonly [x: number, y: number, z: number] = [0, 0.2, -0.44];
 /** turns a second at full throttle */
@@ -176,10 +177,12 @@ export class RcAimCross {
     if (!at) return;
     m.position.set(at.x, at.y, at.z);
     m.rotation.set(turn.pitch, -turn.h, -turn.roll, 'YXZ');
-    // what one pixel of the view's height is, in m, as far from the camera as the cross
+    // what one pixel of the view's height is, in m, at the cross's depth along the view: its straight-line distance
+    // would draw it 1/cos too big off the view's middle
     const { camera } = this,
-      tall = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / camera.zoom;
-    m.scale.setScalar((camera.position.distanceTo(m.position) * tall) / Math.max(1, this.heightPx()));
+      tall = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / camera.zoom,
+      depth = -_inView.copy(m.position).applyMatrix4(camera.matrixWorldInverse).z;
+    m.scale.setScalar((depth * tall) / Math.max(1, this.heightPx()));
   }
 
   /**

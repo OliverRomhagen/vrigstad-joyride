@@ -132,7 +132,7 @@ export const TOY_PARTS: readonly ToyPart[] = [
     coolS: 0.15, // a pair: about 13 shots a second between them
     speedMs: 45, // slow enough to follow the stream by eye: with a plane's 16 m/s, a shot is 30 m ahead in 0.55 s
     spreadRad: 0.012,
-    sizeK: 0.45, // a shot 4.3 cm across and a splat 54 cm across, where the pickadoll's are 9.6 cm and 1.2 m
+    sizeK: 0.45, // a shot that hits 4.3 cm across and splats 54 cm across, where the pickadoll's are 9.6 cm and 1.2 m; drawn 7 cm across (SHOT_MIN_M), to be followed by eye
   },
 ];
 

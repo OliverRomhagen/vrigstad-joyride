@@ -520,6 +520,7 @@ const flakeWarmer = new FlakeWarmer({ renderer, scene, camera, standInGeo: carGe
 // +z is the car's forward, the model's −z): turned half a turn about y. Until its code has loaded, the car is placed as before
 const _flip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
 const _q = new THREE.Quaternion();
+const _viewSize = new THREE.Vector2();   // the view's CSS size, as the loop last set it on resize: read from the renderer, not the canvas, so a frame forces no layout
 function placeCarMesh(c: Car, turn = 0, at?: Readonly<Pose>, wheels = false) {
   carMeshes.placeCar(c as RenderedCar, turn, at, wheels); // the turntable, the respray and the wheels, as for any car
   const pose = turn ? null : rapierDrive?.poseOf(c); // a Rapier-driven car is drawn at its body's own pose, not between steps
@@ -1299,7 +1300,7 @@ const OTHERS_RC_CAR = '#2f6fd0';   // another player's RC car is blue, so yours,
 if (lab.on('rc')) Promise.all([import('./rc-lab'), import('./render/rc-plane-mesh'), import('./toy-workshop-hud')]).then(([m, r, w]) => {
   const run: RcLab = new m.RcLab({ coarse, get mouseFlies() { return settings.get(SETTINGS.FLY_WITH_MOUSE); }, get invertClimb() { return settings.get(SETTINGS.INVERT_CLIMB); }, game, view, player, get inside() { return !!places.inside; }, drive: (c, thr, steer, brake, dt, canDrift) => fleet.drive(c, thr, steer, brake, dt, canDrift), addCar: (t, x, z, h, mode, model, colour) => addCar(t, x, z, h, mode, model, colour), placeCar: c => loop.placeAfterSteps(c), collide, toast,
     world: { groundAt, roofAbove: (x, z) => roofsOnFoot.aboveGround(x, z), inWater }, get fireHeld() { return pickadoll.triggerHeld; }, rnd: makeRnd(7030), fireShot: (shot, sizeK, seed) => pickadoll.fireFrom(shot, sizeK, seed, true) }, { x: HOME.x + 3, z: HOME.z - 3 }, Math.PI / 2);   // the plane's guns fire on the weapons' trigger, their shots among the weapons' own
-  const planeMesh: RcPlaneMesh = new r.RcPlaneMesh(scene), drawn = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 }, aimCross: RcAimCross = new r.RcAimCross(scene, camera, () => canvas.clientHeight), aimAt = { x: 0, y: 0, z: 0 };
+  const planeMesh: RcPlaneMesh = new r.RcPlaneMesh(scene), drawn = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 }, aimCross: RcAimCross = new r.RcAimCross(scene, camera, () => renderer.getSize(_viewSize).y), aimAt = { x: 0, y: 0, z: 0 };
   let last = performance.now(), armed: RcLab['planeGuns'] | null = null;   // the guns the mesh shows: the build mode can change them
   loop.addFrameUpdate(alpha => { const now = performance.now(), dt = game.paused ? 0 : Math.min(0.1, (now - last) / 1000), p = run.plane; last = now;
     if (armed !== run.planeGuns) planeMesh.arm(armed = run.planeGuns);

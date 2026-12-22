@@ -12,12 +12,12 @@ beforeAll(async () => {
 
 const LEVEL = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
 
-// how many pixels of a view `heightPx` tall the cross spans, drawn `distM` ahead of the camera
-function crossPx(distM: number, heightPx: number) {
+// how many pixels of a view `heightPx` tall the cross spans, drawn `distM` ahead of the camera and `sideM` to its right
+function crossPx(distM: number, heightPx: number, sideM = 0) {
   const scene = new THREE.Scene(),
     camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 1000),
     cross = new RcAimCross(scene, camera, () => heightPx);
-  cross.update({ x: 0, y: 0, z: -distM }, LEVEL);
+  cross.update({ x: sideM, y: 0, z: -distM }, LEVEL);
   const mesh = scene.children.find(c => c instanceof THREE.Mesh) as THREE.Mesh;
   mesh.updateMatrixWorld();
   mesh.geometry.computeBoundingBox();
@@ -34,6 +34,11 @@ describe('rc plane: the aim’s cross', () => {
         expect(px).toBeGreaterThan(20);
         expect(px).toBeLessThan(32);
       }
+  });
+
+  it('is as big off the view’s middle as in it, at the same depth along the view', () => {
+    const centred = crossPx(30, 720).px;
+    expect(crossPx(30, 720, 25).px).toBeCloseTo(centred, 6);
   });
 
   it('is unlit, not tone mapped, and leaves the scene with its geometry when disposed', () => {
