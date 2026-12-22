@@ -2,6 +2,7 @@
 // Every vehicle but the police car, the motocross included.
 import { PART_EFFECTS, PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
 import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
+import { specFor } from '#game/sim/vehicle-spec';
 import { PERFORMANCE } from './performance';
 
 export const TYRES: PartShelf = {
@@ -40,6 +41,6 @@ export const TYRES: PartShelf = {
       },
     },
   ],
-  fits: type => type !== 'polis',
+  fits: type => type !== 'polis' && !specFor(type).toy, // a toy (lab rc) never comes to his workshop
   done: '”Nya gummin! Kör dom varma först.”',
 };

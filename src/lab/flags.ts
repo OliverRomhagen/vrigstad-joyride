@@ -43,6 +43,11 @@ export const LAB_EXPERIMENTS = [
     cost: 'No download; for each chasing police car, a light lookup and at most one ray through the physics world a step',
   },
   {
+    id: 'rc',
+    name: 'Radio-controlled toys: an RC car and an RC plane to steer from where you stand',
+    cost: 'Nothing to download; one small car and one small plane more, about 500 triangles, drawn once each',
+  },
+  {
     id: 'kaparen',
     name: 'Play as Kaparen, the pirate sniper',
     cost: 'Nothing to download; his model has more boxes than the box person, about 1,100 triangles against 60, drawn once',

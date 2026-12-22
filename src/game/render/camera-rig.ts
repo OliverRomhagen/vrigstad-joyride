@@ -2,6 +2,7 @@
 // drive; a crash shakes it. The sun's shadow and the sky dome follow it.
 // Moved from src/game/main.ts (#177); main.ts passes in the camera, the sun, the sky and the shared view state.
 import type * as THREE from 'three';
+import type { ToyCamera } from '#game/rc-lab';
 import { SHOWROOM_CAMERA_FROM_NOSE_RAD, SHOWROOM_PITCH_DEFAULT_RAD } from '#game/sim/showroom-views';
 import { topSpeedOf } from '#game/sim/upgrades';
 import type { GameState, ViewState } from '#game/state';
@@ -66,6 +67,7 @@ export interface CameraRigDeps {
   readonly showroomPitch?: number | null; // the pitch the open shelf's view wants (rad), null once a drag took the camera
   readonly showroomCar?: Readonly<{ height: number; length: number }>; // the car on the turntable (m), 0 until measured (render/showroom.ts)
   readonly posing?: boolean; // the character builder is open (#18): on foot, the camera comes in close to look at you
+  readonly toy?: ToyCamera | null; // the toy you steer by remote (lab rc): the camera follows it, and T is where it is drawn
 }
 const SHOWROOM_DIST_M = 7, // off a Volvo 240, 4.82 m long: the car the framing was tuned on
   SHOWROOM_LOOK_M = -0.4, // aims under the car, which lifts it in the frame, above the stats at the bottom
@@ -99,6 +101,7 @@ export class CameraRig {
   private readonly joltNow = { x: 0, y: 0, z: 0 }; // m the shake moves the camera this frame: zero when still
   private rise = 0; // m the camera is lifted for what you stand on, easing after `floor`
   private showing = false; // the garage's camera was on last frame
+  private followedToy = false; // the camera followed a toy you steer by remote last frame (lab rc)
   private fov = CAMERA_FOV_DEG; // the view angle (°), easing after the speed; the weapons' scope scales camera.fov, so it isn't read back
   private fitDist = 0; // m the garage's camera stands off the car, easing after its size
   private fitLook = 0; // m over the ground it aims at
@@ -158,9 +161,14 @@ export class CameraRig {
       // reduced motion: hops don't move the view; high up, it follows still, eased, so you stay in the picture
       hop =
         (this.g.calmMotion.matches ? 0 : HOP_FOLLOW * Math.min(above, HOP_HIGH_M)) + Math.max(0, above - HOP_HIGH_M);
+    const toy = game.started && !game.inCar ? this.g.toy : null;
+    if (this.followedToy && !toy) this.rise = floor; // back on you from a toy's height, at once: the view cuts to you anyway
+    this.followedToy = !!toy;
     this.rise += (floor + hop - this.rise) * (1 - Math.exp(-RISE_K * dt));
     let dist: number,
       lookY = 1.5, // m over the ground the camera aims at
+      up = 1.5, // m over T the camera rides, before its pitch lifts it
+      clear = 0.8, // m over the terrain it stays at least
       ty = groundAt(T.x, T.z) + this.rise;
     if (!game.started) {
       view.camYaw = wrap(view.camYaw + dt * 0.07);
@@ -209,6 +217,19 @@ export class CameraRig {
       if (view.lookIdle > 1.2 && !this.g.dragging) view.lookOff *= 0.02 ** dt;
       view.camYaw += wrap(game.pcar.h - game.pcar.slip * 0.6 + view.lookOff - view.camYaw) * Math.min(1, dt * 4.5);
       dist = 10 + Math.abs(game.pcar.v) * 0.09;
+    } else if (toy) {
+      // a toy you steer by remote (lab rc): close behind it and low, as the car camera is behind a car, at its own height
+      // rather than eased after it, as a plane climbs and dives faster than the rise follows
+      if (this.showing) this.leaveShowroom();
+      view.lookIdle += dt;
+      if (view.lookIdle > 1.2 && !this.g.dragging) view.lookOff *= 0.02 ** dt;
+      view.camYaw += wrap(toy.h + view.lookOff - view.camYaw) * Math.min(1, dt * 4.5);
+      this.rise = Math.max(0, T.y ?? 0);
+      ty = groundAt(T.x, T.z) + this.rise;
+      dist = toy.distM + Math.abs(toy.v) * toy.distPerMs;
+      lookY = toy.lookM;
+      up = toy.upM;
+      clear = toy.clearM;
     } else {
       if (this.showing) this.leaveShowroom(); // out of the car with the garage open, as a sale or a respawn does
       dist = this.g.posing ? POSE_DIST_M : this.g.inside ? 15 : 6.2;
@@ -220,10 +241,13 @@ export class CameraRig {
     }
     // driving, the view widens with speed, so top speed reads as fast; everywhere else it stays at the base angle
     // reduced motion keeps it at the base angle; the share is of the car's real top speed, upgrades and the limiter included
-    const share =
-        game.inCar && game.pcar && !this.showing && !this.g.calmMotion.matches
+    const share = this.g.calmMotion.matches
+        ? 0
+        : game.inCar && game.pcar && !this.showing
           ? clamp(Math.abs(game.pcar.v) / topSpeedOf(game.pcar), 0, 1)
-          : 0,
+          : toy
+            ? clamp(Math.abs(toy.v) / toy.topMs, 0, 1)
+            : 0,
       toFov = CAMERA_FOV_DEG + FOV_TOP_ADD_DEG * share * share;
     this.fov += (toFov - this.fov) * (this.g.calmMotion.matches ? 1 : 1 - Math.exp(-FOV_K * dt));
     if (camera.fov !== this.fov) {
@@ -233,7 +257,7 @@ export class CameraRig {
     const cp = Math.cos(view.camPitch),
       cx = T.x - Math.sin(view.camYaw) * dist * cp,
       cz = T.z + Math.cos(view.camYaw) * dist * cp;
-    camera.position.set(cx, Math.max(ty + 1.5 + dist * Math.sin(view.camPitch), hAt(cx, cz) + 0.8), cz);
+    camera.position.set(cx, Math.max(ty + up + dist * Math.sin(view.camPitch), hAt(cx, cz) + clear), cz);
     camera.lookAt(T.x, ty + lookY, T.z);
     if (this.shakeT > 0) {
       this.shakeT -= dt;
