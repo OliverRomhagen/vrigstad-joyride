@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import type { GameState, ViewState } from '#game/state';
 import { col } from '#world/three-legacy';
 import type { RenderedCar } from './car-meshes';
+import { BOLT_ON_FLAG } from './car-parts/bolt-ons';
 import { DECAL_NODE } from './paint-decals';
 import { BODY_NODE, COCKPIT_NODE, isPaintedPanel, STAND_IN_FLAG, UNPAINTED_NODE } from './vehicle-registry';
 import { ZoomSwitch } from './zoom-switch';
@@ -64,6 +65,7 @@ const _q = new THREE.Quaternion();
 const _e = new THREE.Euler(0, 0, 0, 'YXZ');
 const _m = new THREE.Matrix4();
 const _box = new THREE.Box3();
+const _mid = new THREE.Vector3();
 
 // whether `now` wears another colour than `was`; a material without one (the simple car's paint is in its geometry) never does
 const recoloured = (now: THREE.Material, was: THREE.Material | undefined) => {
@@ -278,7 +280,7 @@ export class Cockpit {
   private noCabin: THREE.Object3D | null = null; // a body enter() found no cabin in, so it isn't searched again every frame
   private interior: ReturnType<typeof buildInterior> | null = null;
   private readonly eye = new THREE.Vector3();
-  private readonly hiddenGlass: THREE.Object3D[] = [];
+  private readonly hidden: THREE.Object3D[] = []; // the glass, and the bolt-ons in the cut-away cabin, while you sit inside
   // the painted meshes, their own materials and the clipped clones put on them in their place
   private readonly clipped: {
     mesh: THREE.Mesh;
@@ -411,7 +413,7 @@ export class Cockpit {
     body.traverse(o => {
       if (o instanceof THREE.Mesh && o.name.startsWith('glass') && o.visible) {
         o.visible = false;
-        this.hiddenGlass.push(o);
+        this.hidden.push(o);
       }
     });
     // the body, clipped through materials of its own, so other cars that share them keep their roofs
@@ -419,6 +421,18 @@ export class Cockpit {
     belt.set(new THREE.Vector3(0, -1, 0), cabin.belt + CLIP_OVER_BELT_M);
     screen.set(new THREE.Vector3(0, 0, -1), cabin.front);
     rearWindow.set(new THREE.Vector3(0, 0, 1), -cabin.rear);
+    // a bolt-on over the cut-away cabin (a roof box, a light bar) would float in the opened view: hidden, not clipped, as the
+    // lamps swap the lens's material while you drive. One whose middle is outside the cut (a spoiler, a bumper) stays
+    body.updateWorldMatrix(true, true);
+    const toBody = _m.copy(body.matrixWorld).invert();
+    body.traverse(o => {
+      if (!(o instanceof THREE.Mesh) || !o.userData[BOLT_ON_FLAG] || !o.visible) return;
+      o.geometry.computeBoundingBox();
+      _box.copy(o.geometry.boundingBox!).getCenter(_mid).applyMatrix4(o.matrixWorld).applyMatrix4(toBody);
+      if (_mid.y <= cabin.belt + CLIP_OVER_BELT_M || _mid.z <= cabin.front || _mid.z >= cabin.rear) return;
+      o.visible = false;
+      this.hidden.push(o);
+    });
     // the paint and any decal on it; one bought while inside gets clipped too, as the repaint calls reclip
     // (the tractor's unpainted cab frame and glass are clipped with it: they are part of what hides the view)
     const painted = (o: THREE.Object3D) =>
@@ -489,8 +503,8 @@ export class Cockpit {
 
   private leave() {
     if (!this.car) return;
-    for (const o of this.hiddenGlass) o.visible = true;
-    this.hiddenGlass.length = 0;
+    for (const o of this.hidden) o.visible = true;
+    this.hidden.length = 0;
     let resprayed = false; // inside, a respray goes onto the clipped clones: the materials put back still wear the old paint
     for (const { mesh, material, clones, standIn } of this.clipped) {
       standIn?.group.removeFromParent(); // its geometry is the mesh's own, and stays
