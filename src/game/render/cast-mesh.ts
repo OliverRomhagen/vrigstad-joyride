@@ -157,6 +157,14 @@ export function castWalker(p: CastPerson, { castShadow = true }: CastMeshOptions
   return { root, body, legs: [right, left] };
 }
 
+/** Swings a walker's legs `rad` about their hips, the right leg back (for a positive `rad`) as the left goes forward
+ * by as much, and gives how far to lower them (m) so their feet stay on the ground: a swung leg reaches less far down. */
+export function swingLegs(w: Pick<CastWalker, 'legs'>, rad: number): number {
+  w.legs[0].rotation.x = rad;
+  w.legs[1].rotation.x = -rad;
+  return w.legs[0].position.y * (1 - Math.cos(rad));
+}
+
 function paintedCast(parts: BoxPart[], p: CastPerson) {
   const geo = boxGeo(parts);
   paintGrime(geo, p.grime, p.id.length);

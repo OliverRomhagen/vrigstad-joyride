@@ -2,21 +2,29 @@
 // their camp at the edge of the woods to a few stops and back, and at night Knallen keeps the camp while Dragen, as
 // Draugr, walks the woods alone. Plain data and rules, no three.js or DOM: render/knallen-meshes.ts draws them.
 //
-// The day is a timeline worked out from the date: which stops, in which order, and the walks between them along the
-// paths (#1232's walking routes), planned once a date. Where the two are is then a function of the hour, so every player
-// on the same day finds them in the same place, as one village needs (docs/multiplayer.md), and `time 16:30` just puts
-// them where they'd be. Draugr answers to the player, so he alone keeps state of his own, from a stream of his own.
+// The day is a timeline (sim/day-timeline.ts) worked out from the date: which stops, in which order, and the walks
+// between them along the paths (sim/walk-router.ts), planned once a date. What is Knallen's own here is how he plans
+// it: where he may stop, the ways he'd rather walk, and how he fills a day from sunrise to sunset; and Dragen at his
+// side. Draugr answers to the player, so he alone keeps state of his own, from a stream of his own.
 
 import { RUN_MS } from '#game/player';
+import {
+  besideAt,
+  DayTimeline,
+  type Keeping,
+  keepingAt,
+  pieceAt,
+  placeAt,
+  type Stay,
+  type TimelinePiece,
+} from '#game/sim/day-timeline';
+import { type Linger, type LingerStyle, lingerAt, planLinger } from '#game/sim/linger';
+import { pointAlong, type Spot, type Walk, WalkRouter } from '#game/sim/walk-router';
 import { RoadClass } from '#world/data';
 import { wrap } from '#world/math';
 import { pointInPolygon } from '#world/polygon';
 import { makeRnd, type Rnd } from '#world/random';
-import { nodeKey, type Point, type RoadLine } from '#world/roads';
-import { buildRoadGraph, nearestOnGraph, planRoute, type RoadGraph, RouteMode } from '#world/route';
-
-/** A spot on the ground (m). */
-export type Spot = { x: number; z: number };
+import type { RoadLine } from '#world/roads';
 
 /** Where Knallen can stop for the day: where the houses meet the woods, a few metres off a street, clear of the houses.
  * A luffare keeps to the edge of the village, not its square. */
@@ -64,15 +72,48 @@ export const EARLIEST_START_H = 7; // and never before this hour: a midsummer su
 // A stop is a short one, so they're on the move most of the day: the game keeps real time, and a player who finds them
 // standing for an hour has seen one piece of their round all session. They walk stop after stop until the day is full.
 const STOP_MIN_H = 0.1, // 6 min: long enough to set the shop out and sell a little,
-  STOP_SPREAD_H = 0.07; // and up to 10 min (h)
-export const STOP_MAX_H = 0.2; // the longest a stop is stretched to fill the day (h)
+  STOP_SPREAD_H = 0.04; // and up to 8 or so (h)
+// the longest a stop is stretched to fill the day (h), 9 min: what a long day has over slows the walks instead
+export const STOP_MAX_H = 0.15;
 const MIN_LEG_M = 400; // the next stop is at least this far (m) in a straight line, where one is: short legs mean more standing
 const RECENT_STOPS = 2; // and isn't one of the last this many they stood at
-const DRAGEN_BEHIND_M = 2.2; // by day Dragen walks this far behind Knallen (m),
-const DRAGEN_ASIDE_M = 0.9; // and this far to his right, away from the road (m): beside him where they stand, and
-// falling back to the step behind over the first metres of a walk and catching up over the last, so he never jumps
-const DRAGEN_SWING_M = 3.5; // his side swings round over this much of the walk (m), so even arriving at the camp from
-// the far side, to sit facing the village, he comes round Knallen at a walk
+/** How Dragen keeps by Knallen by day. */
+const DRAGEN_KEEPS: Readonly<Keeping> = {
+  behindM: 2.2, // a step behind as they walk (m),
+  asideM: 0.9, // and to his right, away from the road (m): beside him where they stand, and falling back to the step
+  // behind over the first metres of a walk and catching up over the last, so he never jumps
+  swingM: 3.5, // his side swings round over this much of the walk (m), so even arriving at the camp from the far side,
+  // to sit facing the village, he comes round Knallen at a walk
+};
+
+// At a stop neither stands frozen (docs/plans/npc-drafts/knallen.md, "At a stop"; sim/linger.ts): Knallen keeps his spot
+// by the goods and looks about him, now up the street, now down it, turning the way he'll go before he sets off; Dragen
+// looks about beside him, then wanders his side of the pitch, stopping a while here and there, and is back beside him
+// before they go on.
+const KNALLEN_LINGERS: Readonly<LingerStyle> = {
+  look: { everyS: 5, spreadS: 9, rad: 0.7 }, // another way every 5 to 14 s, up to 40° either side of the way he stands
+  roam: null,
+  turnS: 1.2,
+};
+const DRAGEN_LINGERS: Readonly<LingerStyle> = {
+  look: { everyS: 6, spreadS: 8, rad: 0.7 },
+  roam: {
+    minM: 2, // spots 2 to 3.3 m from Knallen: inside the 3.5 m he keeps from him by day,
+    spreadM: 1.3,
+    sideRad: Math.PI / 2, // about his right, which is mostly away from the road; canStand keeps him off it where not,
+    arcRad: 0.87, // within 50° of it, so a way between two keeps 2 m × cos 50° from Knallen: never through him
+    ms: 0.6, // an amble (m/s)
+    pauseS: 5, // he stands 5 to 15 s at each, looking about
+    pauseSpreadS: 10,
+    lookRad: 0.7,
+    homeS: 20, // and is beside Knallen the first and last of a stop, where the walks start and end with him (s)
+  },
+  turnS: 1.2,
+};
+// a stop's two streams, Knallen's and Dragen's, are the date's key × this, plus twice its piece's index and 0 or 1: far
+// more than a midsummer day's hundred or so pieces, so no two stops share one; and the date's own stream, which picks the
+// stops, isn't shifted by them
+const STOP_STREAMS = 4096;
 
 // The camp's layout (cast/knallen.ts, "At the camp"): the two seats side by side, the fire before them, all facing the
 // village, their backs to the woods.
@@ -85,34 +126,25 @@ const campSpot = (right: number, ahead: number): Readonly<Spot> => ({
   z: CAMP.z + Math.sin(CAMP_H) * right - Math.cos(CAMP_H) * ahead,
 });
 /** Knallen's crate, where he sits at the camp and sets off from. */
-export const KNALLEN_AT_CAMP = campSpot(-DRAGEN_ASIDE_M / 2, 0);
+export const KNALLEN_AT_CAMP = campSpot(-DRAGEN_KEEPS.asideM / 2, 0);
 /** Dragen's chopping block, at Knallen's right: where Draugr leaves from at dusk and comes back to before dawn, so the
  * one turns into the other in place. */
-export const DRAGEN_AT_CAMP = campSpot(DRAGEN_ASIDE_M / 2, 0);
+export const DRAGEN_AT_CAMP = campSpot(DRAGEN_KEEPS.asideM / 2, 0);
 /** The fireplace before them. */
 export const FIRE_AT_CAMP = campSpot(0, FIRE_AHEAD_M);
+// Knallen on his crate, over the fire to the village, with Dragen's seat (Draugr's, DRAGEN_AT_CAMP) at his right
+const AT_CAMP = { at: KNALLEN_AT_CAMP, h: CAMP_H };
+const CAMP_ALL_DAY: TimelinePiece = { fromH: 0, toH: 24, stay: AT_CAMP, walk: null }; // at night, and on no day
 
-/** One walk of the day: its points from the stop it leaves to the one it reaches, and the distance along them (m). */
-interface Walk {
-  pts: Point[];
-  cum: number[];
-  len: number;
-}
-
-/** A way on the paths before it's moved to the walking line, with the road piece each segment of it runs on. */
-interface Way {
-  pts: Point[];
-  pieces: (RoadPiece | undefined)[];
-}
-
-/** A piece of the day's timeline, from `fromH` to `toH`: at a stop (or the camp), or walking. */
-interface Piece {
-  fromH: number;
-  toH: number;
+/** What Knallen is doing through a piece of his day: at a stop (or the camp), or walking. */
+interface RoundStep {
   activity: KnallenActivity;
   stop: RoundStop | null; // at a stop, or walking to it; null for the camp
-  walk: Walk | null;
+  linger?: { knallen: Linger; dragen: Linger }; // how they pass a stop
 }
+
+/** A piece of the day's timeline. */
+type Piece = TimelinePiece & RoundStep;
 
 /** A date's round: its stops, in order, and its timeline from sunrise to sunset. */
 export interface DayRound {
@@ -156,9 +188,11 @@ export interface RoundDeps {
   lines: readonly RoadLine[];
   /** the mapped woods' outlines (flat [x, z, …]), whose paths they keep to */
   woods: readonly number[][];
-  /** how far from the centreline of road `ri` (an index into `lines`) a walker keeps on its `side` (−1 left, 1 right of
-   * the way it's drawn): the pavement's middle where there is one, as the crowd walks (m) */
+  /** how far from the centreline of road `ri` a walker keeps on its `side` (WalkRouterDeps) */
   walkOffset(ri: number, side: -1 | 1): number;
+  /** whether Dragen can stand at (x, z) as he wanders about a stop, from the map as drawn only (LingerStay); anywhere,
+   * without it */
+  canStand?(x: number, z: number): boolean;
 }
 
 // What a metre of each way costs them as they choose it, so they keep to the woods and the edges of the village: a path
@@ -176,97 +210,15 @@ const ROAD_COST: Readonly<Record<RoadClass, number>> = {
 const CENTRE_R_M = 300, // the village round Torget that they keep out of (m)
   CENTRE_COST = 4;
 
-const SAME_POINT_M = 0.05; // a point this close to the one before it on a walk is the same point (m)
-const MITRE_MIN_COS = 0.5; // a corner's offset grows by 1 / cos(half its turn), up to twice the walking line at a hairpin
-
-/** The key of the road piece from `from` to `to`, as roadPiecesOf files it: the one place its format is written. */
-const pieceKey = (from: Point, to: Point) => `${nodeKey(from)}|${nodeKey(to)}`;
-
-/** A road piece as a walk runs along it: its class, its road (an index into the lines) and whether the walk runs the way
- * the road is drawn. */
-export interface RoadPiece {
-  c: RoadClass;
-  ri: number;
-  forward: boolean;
-}
-
-/** Each road piece, by the keys of its two ends, both ways round: which road a route's segment runs on, and which way. */
-function roadPiecesOf(lines: readonly RoadLine[]): Map<string, RoadPiece> {
-  const out = new Map<string, RoadPiece>();
-  lines.forEach((r, ri) => {
-    for (let i = 1; i < r.p.length; i++) {
-      const a = r.p[i - 1],
-        b = r.p[i],
-        known = out.get(pieceKey(a, b));
-      // a piece two roads share takes the bigger (a lower class), whose pavement is the further out
-      if (known && known.c <= r.c) continue;
-      out.set(pieceKey(a, b), { c: r.c, ri, forward: true });
-      out.set(pieceKey(b, a), { c: r.c, ri, forward: false });
-    }
-  });
-  return out;
-}
-
-/** A walk's points moved to the right of the way they're walked, to the walking line the crowd keeps on a street or a
- * service road (`walkOffset`), along the mitre of each corner's two right-hand normals, as far as keeps both segments
- * that far off their centrelines, and no more than twice that at a hairpin; on a track or a path, its middle.
- * `pieces[i]` is the road segment i runs on (roadPiecesOf's), undefined off the roads. A corner whose offset would
- * double back on a tight bend is dropped. */
-export function toVerge(
-  route: readonly Point[],
-  pieces: readonly (RoadPiece | undefined)[],
-  walkOffset: RoundDeps['walkOffset'],
-): Point[] {
-  const segs = route.slice(1).map((p, i) => {
-    const q = route[i],
-      dx = p[0] - q[0],
-      dz = p[1] - q[1],
-      len = Math.hypot(dx, dz) || 1,
-      piece = pieces[i];
-    // right of the way walked: with x east and z south, (−dz, dx) turns a heading a quarter clockwise; on the road's
-    // own sides that's its right when the walk runs the way it's drawn, its left when not
-    return {
-      nx: -dz / len,
-      nz: dx / len,
-      m: piece && piece.c <= RoadClass.SERVICE ? walkOffset(piece.ri, piece.forward ? 1 : -1) : 0,
-    };
-  });
-  const moved = route.map((p, i): Point => {
-    const a = segs[i - 1] ?? segs[i],
-      b = segs[i] ?? segs[i - 1];
-    if (!a || !b) return p;
-    const m = Math.max(a.m, b.m),
-      bx = a.nx + b.nx,
-      bz = a.nz + b.nz,
-      bl = Math.hypot(bx, bz);
-    if (!m || bl < 1e-6) return p;
-    // the mitre: along the bisector, m / cos(half the turn), which is bl / 2
-    const k = m / Math.max(bl / 2, MITRE_MIN_COS) / bl;
-    return [p[0] + bx * k, p[1] + bz * k];
-  });
-  // a corner whose moved segment runs against the road's own: the offset line looping back on a tight bend
-  const out: Point[] = moved.slice(0, 1);
-  for (let i = 1; i < moved.length; i++) {
-    const last = out[out.length - 1],
-      along =
-        (moved[i][0] - last[0]) * (route[i][0] - route[i - 1][0]) +
-        (moved[i][1] - last[1]) * (route[i][1] - route[i - 1][1]);
-    if (along > 0) out.push(moved[i]);
-  }
-  return out;
-}
-
 /** Plans each date's round once, and says where the two are at an hour of it. */
 export class KnallenRound {
-  private readonly g: RoundDeps;
-  private graph: RoadGraph | null = null; // built the first time a round is planned
+  private readonly router: WalkRouter;
+  private readonly canStand: RoundDeps['canStand'];
   private day: DayRound | null = null;
-  private readonly walks = new Map<string, Walk>(); // a walk between two spots, planned once whatever the date
-  private readonly ways = new Map<string, Way>(); // a way on the paths between two spots, routed one way round only
-  private pieces: Map<string, RoadPiece> | null = null; // each road piece, by its two ends: made with the graph
 
   constructor(g: RoundDeps) {
-    this.g = g;
+    this.canStand = g.canStand?.bind(g);
+    this.router = new WalkRouter({ lines: g.lines, walkOffset: g.walkOffset, costOf: pedlarsCost(g.woods) });
   }
 
   /** The round of the date `key` (year × 1000 + day), whose sun rises and sets at `rise` and `set` (h). */
@@ -279,57 +231,26 @@ export class KnallenRound {
   /** Where they are at `hour` (local, 0 to 24) on round `day`, into `out`. */
   poseAt(day: DayRound, hour: number, out: RoundPose): RoundPose {
     out.night = hour < day.rise || hour >= day.set;
-    const { pieces } = day;
-    let i = -1;
-    for (let j = 0; j < pieces.length; j++) if (hour >= pieces[j].fromH && hour < pieces[j].toH) i = j;
-    const piece = pieces[i];
+    const { pieces } = day,
+      i = pieceAt(pieces, hour),
+      piece = pieces[i];
     if (!piece || out.night) {
-      this.stand(out, KNALLEN_AT_CAMP, KnallenActivity.CAMP, null, CAMP_H);
+      out.activity = KnallenActivity.CAMP;
+      out.stop = null;
+      placeAt(CAMP_ALL_DAY, hour, out);
+      besideAt(AT_CAMP, DRAGEN_KEEPS, out.dragen);
       return out;
     }
-    const { walk } = piece;
-    if (!walk) {
-      this.stand(
-        out,
-        piece.stop ? ROUND_STOPS[piece.stop] : KNALLEN_AT_CAMP,
-        piece.activity,
-        piece.stop,
-        standHeading(day, i),
-      );
-      return out;
-    }
-    const s = ((hour - piece.fromH) / (piece.toH - piece.fromH)) * walk.len;
-    pointAlong(walk, s, out);
-    out.activity = KnallenActivity.WALK;
+    out.activity = piece.activity;
     out.stop = piece.stop;
-    out.walked = s;
-    // Dragen a step behind on the same way, so he follows round corners, and to its outside; beside him where the walk
-    // starts and ends, where they stand
-    const behind = pointAlong(walk, s - Math.min(DRAGEN_BEHIND_M, s, walk.len - s), _behind),
-      // his side turns from the way they stood to the way they walk over the first metres, and to the way they'll
-      // stand over the last, so he never swings across in a step
-      from = Math.min(1, s / DRAGEN_SWING_M),
-      to = Math.min(1, (walk.len - s) / DRAGEN_SWING_M),
-      startH = standHeading(day, i - 1),
-      endH = standHeading(day, i + 1),
-      side = wrap(behind.h + wrap(startH - behind.h) * (1 - from) + wrap(endH - behind.h) * (1 - to));
-    out.dragen.x = behind.x + Math.cos(side) * DRAGEN_ASIDE_M;
-    out.dragen.z = behind.z + Math.sin(side) * DRAGEN_ASIDE_M;
-    out.dragen.h = behind.h;
+    placeAt(piece, hour, out);
+    if (piece.linger) {
+      const t = (hour - piece.fromH) * 3600;
+      lingerAt(piece.linger.knallen, t, out);
+      lingerAt(piece.linger.dragen, t, out.dragen);
+    } else if (piece.stay) besideAt(piece.stay, DRAGEN_KEEPS, out.dragen);
+    else keepingAt(piece.walk, out.walked, DRAGEN_KEEPS, standH(pieces[i - 1]), standH(pieces[i + 1]), out.dragen);
     return out;
-  }
-
-  // Knallen standing at `at`, facing `h`, with Dragen at his right
-  private stand(out: RoundPose, at: Spot, activity: KnallenActivity, stop: RoundStop | null, h: number) {
-    out.x = at.x;
-    out.z = at.z;
-    out.h = h;
-    out.activity = activity;
-    out.stop = stop;
-    out.walked = 0;
-    out.dragen.x = at.x + Math.cos(h) * DRAGEN_ASIDE_M;
-    out.dragen.z = at.z + Math.sin(h) * DRAGEN_ASIDE_M;
-    out.dragen.h = h;
   }
 
   // The day: from the camp, a walk and a short stop in turn, each next stop drawn from the date's stream, until one more
@@ -338,6 +259,7 @@ export class KnallenRound {
   private plan(key: number, rise: number, set: number, rnd: Rnd): DayRound {
     const start = Math.max(rise + BREAK_CAMP_H, EARLIEST_START_H),
       hoursOf = (w: Walk) => w.len / WALK_MS / 3600,
+      walkBetween = (a: Spot, b: Spot) => this.router.walkBetween(a, b),
       legs: { stop: RoundStop; walk: Walk; stopH: number }[] = [],
       recent: RoundStop[] = [];
     let at: Spot = KNALLEN_AT_CAMP,
@@ -348,24 +270,25 @@ export class KnallenRound {
         pool = far.length ? far : fresh,
         stop = pool[Math.floor(rnd() * pool.length)],
         stopH = STOP_MIN_H + rnd() * STOP_SPREAD_H,
-        walk = this.walkBetween(at, ROUND_STOPS[stop]);
-      if (h + hoursOf(walk) + stopH + hoursOf(this.walkBetween(ROUND_STOPS[stop], KNALLEN_AT_CAMP)) > set) break;
+        walk = walkBetween(at, ROUND_STOPS[stop]);
+      if (h + hoursOf(walk) + stopH + hoursOf(walkBetween(ROUND_STOPS[stop], KNALLEN_AT_CAMP)) > set) break;
       legs.push({ stop, walk, stopH });
       h += hoursOf(walk) + stopH;
       at = ROUND_STOPS[stop];
       recent.push(stop);
       if (recent.length > RECENT_STOPS) recent.shift();
     }
+    const camp: RoundStep = { activity: KnallenActivity.CAMP, stop: null };
     if (!legs.length)
       // a day too short for even one stop: he keeps the camp
       return {
         key,
         stops: [],
-        pieces: [{ fromH: 0, toH: 24, activity: KnallenActivity.CAMP, stop: null, walk: null }],
+        pieces: new DayTimeline<RoundStep>().stay(24, KNALLEN_AT_CAMP, camp, CAMP_H).pieces,
         rise,
         set,
       };
-    const home = this.walkBetween(at, KNALLEN_AT_CAMP),
+    const home = walkBetween(at, KNALLEN_AT_CAMP),
       walkH = legs.reduce((sum, l) => sum + hoursOf(l.walk), hoursOf(home));
     let slack = set - h - hoursOf(home);
     // the stops stretched first, each by the same share of what it has left to STOP_MAX_H
@@ -377,126 +300,59 @@ export class KnallenRound {
     const walkRoom = walkH * (WALK_MS / MIN_WALK_MS - 1),
       slow = walkRoom > 0 ? 1 + Math.min(slack, walkRoom) / walkH : 1;
     slack -= Math.min(slack, walkRoom);
-    // the camp until he sets off; then a walk and a stop in turn; the last walk ends at the camp as the sun sets
-    const setOff = start + slack,
-      pieces: Piece[] = [{ fromH: 0, toH: setOff, activity: KnallenActivity.CAMP, stop: null, walk: null }];
-    h = setOff;
-    const walkPiece = (walk: Walk, stop: RoundStop | null) => {
-      const toH = h + hoursOf(walk) * slow;
-      pieces.push({ fromH: h, toH, activity: KnallenActivity.WALK, stop, walk });
-      h = toH;
-    };
+    // the camp until he sets off; then a walk and a stop in turn, each stop faced the way he came; the last walk ends at
+    // the camp as the sun sets
+    const day = new DayTimeline<RoundStep>();
+    day.stay(start + slack, KNALLEN_AT_CAMP, camp, CAMP_H);
     for (const l of legs) {
-      walkPiece(l.walk, l.stop);
-      pieces.push({ fromH: h, toH: h + l.stopH, activity: KnallenActivity.STOP, stop: l.stop, walk: null });
-      h += l.stopH;
+      day.walk(l.walk, hoursOf(l.walk) * slow, { activity: KnallenActivity.WALK, stop: l.stop });
+      day.stayFor(l.stopH, ROUND_STOPS[l.stop], { activity: KnallenActivity.STOP, stop: l.stop });
     }
-    walkPiece(home, null);
-    pieces.push({ fromH: h, toH: 24, activity: KnallenActivity.CAMP, stop: null, walk: null });
-    return { key, stops: legs.map(l => l.stop), pieces, rise, set };
-  }
-
-  // the way from `a` to `b` along the paths, kept to the walking line: from `a` to the nearest point on the paths, along
-  // them, and off them at the point nearest `b`, so only the last steps to a stop or the camp leave the path, and the walk
-  // meets the stops exactly.
-  private walkBetween(a: Spot, b: Spot): Walk {
-    const k = `${a.x},${a.z}>${b.x},${b.z}`,
-      known = this.walks.get(k);
-    if (known) return known;
-    const way = this.wayBetween(a, b),
-      pts: Point[] = [[a.x, a.z], ...toVerge(way.pts, way.pieces, this.g.walkOffset), [b.x, b.z]],
-      cum = [0];
-    for (let i = 1; i < pts.length; i++)
-      cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-    const walk: Walk = { pts, cum, len: cum[cum.length - 1] };
-    this.walks.set(k, walk);
-    return walk;
-  }
-
-  // the way between two spots, routed always from the one whose key sorts first and reversed for the other way: routing
-  // isn't the same both ways round, and which way a round met a pair first depends on the days it planned before, so a
-  // player who started yesterday and one who starts today would see different walks
-  private wayBetween(a: Spot, b: Spot): Way {
-    const ka = `${a.x},${a.z}`,
-      kb = `${b.x},${b.z}`,
-      ahead = ka < kb,
-      key = ahead ? `${ka}>${kb}` : `${kb}>${ka}`;
-    let way = this.ways.get(key);
-    if (!way) {
-      way = ahead ? this.onPaths(a, b) : this.onPaths(b, a);
-      this.ways.set(key, way);
-    }
-    return ahead
-      ? way
-      : { pts: [...way.pts].reverse(), pieces: [...way.pieces].reverse().map(p => p && { ...p, forward: !p.forward }) };
-  }
-
-  // the points of the way from `a` to `b` on the paths, from the foot of `a` to the foot of `b`, and the road piece each
-  // segment runs on; empty when no path leads there, and the walk goes straight
-  private onPaths(a: Spot, b: Spot): Way {
-    this.pieces ??= roadPiecesOf(this.g.lines);
-    this.graph ??= pedlarsGraph(buildRoadGraph(this.g.lines, RouteMode.WALK), this.pieces, this.g.woods);
-    const g = this.graph,
-      route = planRoute(g, [a.x, a.z], [b.x, b.z]),
-      fa = nearestOnGraph(g, [a.x, a.z]),
-      fb = nearestOnGraph(g, [b.x, b.z]);
-    if (!route || !fa || !fb) return { pts: [], pieces: [] };
-    const pieceOf = (p: Point, q: Point) => this.pieces?.get(pieceKey(p, q)),
-      // a foot onto the piece it lies on, then along it to the route's first vertex, which is one of its ends
-      endOf = (f: typeof fa, v: Point | undefined) =>
-        v && nodeKey(v) === nodeKey(g.pos[f.a])
-          ? g.pos[f.b]
-          : v && nodeKey(v) === nodeKey(g.pos[f.b])
-            ? g.pos[f.a]
-            : null;
-    const pts: Point[] = [],
-      pieces: (RoadPiece | undefined)[] = [];
-    const add = (p: Point, piece: RoadPiece | undefined) => {
-      const last = pts[pts.length - 1];
-      if (last && Math.hypot(p[0] - last[0], p[1] - last[1]) < SAME_POINT_M) return;
-      if (last) pieces.push(piece);
-      pts.push(p);
-    };
-    if (!route.length) {
-      // both on one piece: along it from one foot to the other
-      add([fa.x, fa.z], undefined);
-      add([fb.x, fb.z], pieceOf(fa.t <= fb.t ? g.pos[fa.a] : g.pos[fa.b], fa.t <= fb.t ? g.pos[fa.b] : g.pos[fa.a]));
-      return { pts, pieces };
-    }
-    const first = route[0],
-      last = route[route.length - 1],
-      behindFirst = endOf(fa, first), // the far end of a's piece, which the walk along it comes from
-      pastLast = endOf(fb, last);
-    if (behindFirst) add([fa.x, fa.z], undefined);
-    add(first, behindFirst ? pieceOf(behindFirst, first) : undefined);
-    for (let i = 1; i < route.length; i++) add(route[i], pieceOf(route[i - 1], route[i]));
-    if (pastLast) add([fb.x, fb.z], pieceOf(last, pastLast));
-    return { pts, pieces };
+    day.walk(home, hoursOf(home) * slow, { activity: KnallenActivity.WALK, stop: null });
+    day.stay(24, KNALLEN_AT_CAMP, camp, CAMP_H);
+    day.pieces.forEach((p, i) => {
+      const goes = day.pieces[i + 1]?.walk;
+      if (p.activity === KnallenActivity.STOP && p.stay && goes)
+        p.linger = lingerOf(key, i, p.stay, (p.toH - p.fromH) * 3600, goes, this.canStand);
+    });
+    return { key, stops: legs.map(l => l.stop), pieces: day.pieces, rise, set };
   }
 }
 
-/** `graph` with each way weighed by what it costs a pedlar (ROAD_COST and the rest): through the woods, round the
- * village. `pieces` is roadPiecesOf's. */
-function pedlarsGraph(graph: RoadGraph, pieces: ReadonlyMap<string, RoadPiece>, woods: readonly number[][]): RoadGraph {
+// how Knallen and Dragen pass `stay`, the day's piece `i`, of `stayS` seconds, before the walk `goes` (STOP_STREAMS)
+function lingerOf(key: number, i: number, stay: Stay, stayS: number, goes: Walk, canStand: RoundDeps['canStand']) {
+  const { at, h } = stay,
+    leaveH = pointAlong(goes, 0, { x: 0, z: 0, h }).h,
+    beside = besideAt(stay, DRAGEN_KEEPS, { x: 0, z: 0, h: 0 });
+  return {
+    knallen: planLinger(
+      makeRnd(key * STOP_STREAMS + 2 * i),
+      { around: at, home: at, h, leaveH, stayS },
+      KNALLEN_LINGERS,
+    ),
+    // back beside him, Dragen turns the way they'll go too, as the walk has him facing (keepingAt)
+    dragen: planLinger(
+      makeRnd(key * STOP_STREAMS + 2 * i + 1),
+      { around: at, home: beside, h, leaveH, stayS, canStand },
+      DRAGEN_LINGERS,
+    ),
+  };
+}
+
+// the way they face standing through `piece`: over the fire to the village at the camp, and at a stop as they came
+const standH = (piece: Piece | undefined) => piece?.stay?.h ?? CAMP_H;
+
+/** What a metre of a way costs a pedlar (ROAD_COST and the rest): through the woods, round the village. */
+function pedlarsCost(woods: readonly number[][]) {
   const boxes = woods.map(boxOf),
     inWoods = (x: number, z: number) =>
       woods.some((w, i) => {
         const [x0, z0, x1, z1] = boxes[i];
         return x >= x0 && x <= x1 && z >= z0 && z <= z1 && pointInPolygon(w, x, z);
-      }),
-    { pos } = graph,
-    adj = graph.adj.map((ways, a) =>
-      ways.map(({ to, w }) => {
-        const mx = (pos[a][0] + pos[to][0]) / 2,
-          mz = (pos[a][1] + pos[to][1]) / 2,
-          road = pieces.get(pieceKey(pos[a], pos[to]))?.c ?? RoadClass.PATH,
-          cost =
-            (inWoods(mx, mz) ? IN_WOODS_COST : ROAD_COST[road]) *
-            (Math.hypot(mx - CENTRE.x, mz - CENTRE.z) < CENTRE_R_M ? CENTRE_COST : 1);
-        return { to, w: w * cost };
-      }),
-    );
-  return { pos, adj, segs: graph.segs };
+      });
+  return (c: RoadClass, x: number, z: number) =>
+    (inWoods(x, z) ? IN_WOODS_COST : ROAD_COST[c]) *
+    (Math.hypot(x - CENTRE.x, z - CENTRE.z) < CENTRE_R_M ? CENTRE_COST : 1);
 }
 
 // the box round a flat [x, z, …] outline: [x0, z0, x1, z1]
@@ -509,33 +365,6 @@ function boxOf(p: readonly number[]): [number, number, number, number] {
     b[3] = Math.max(b[3], p[i + 1]);
   }
   return b;
-}
-
-const _behind = { x: 0, z: 0, h: 0 },
-  _arrived = { x: 0, z: 0, h: 0 }; // arrivalHeading's own, so it can't move a point being worked out
-
-// the point `s` metres along `walk`, and the heading there, into `out`
-function pointAlong(walk: Walk, s: number, out: { x: number; z: number; h: number }) {
-  const { pts, cum } = walk;
-  let i = 1;
-  while (i < pts.length - 1 && cum[i] < s) i++;
-  const [ax, az] = pts[i - 1],
-    [bx, bz] = pts[Math.min(i, pts.length - 1)],
-    seg = cum[i] - cum[i - 1],
-    t = seg > 0 ? Math.min(1, Math.max(0, (s - cum[i - 1]) / seg)) : 1;
-  out.x = ax + (bx - ax) * t;
-  out.z = az + (bz - az) * t;
-  if (bx !== ax || bz !== az) out.h = Math.atan2(bx - ax, -(bz - az));
-  return out;
-}
-
-// the way he faces standing through the day's piece `i`: over the fire to the village at the camp, with Dragen's seat
-// (Draugr's, DRAGEN_AT_CAMP) at his right, and at a stop as he came, along the end of the walk before it
-function standHeading(day: DayRound, i: number): number {
-  const piece = day.pieces[i],
-    before = day.pieces[i - 1];
-  if (!piece?.stop || piece.walk) return CAMP_H;
-  return before?.walk ? pointAlong(before.walk, before.walk.len, _arrived).h : 0;
 }
 
 const dist = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
