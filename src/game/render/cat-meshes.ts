@@ -149,9 +149,13 @@ export class CatMeshes {
       { cats } = this.g.colony;
     for (const k of drawn.keys())
       if (!cats.includes(k)) {
-        const { mesh } = drawn.get(k)!;
+        const { mesh, shadow } = drawn.get(k)!;
         mesh.removeFromParent(); // despawned, or sent home: a cat called back gets a new mesh
-        mesh.skeleton.dispose(); // its bones' texture, where the renderer keeps them in one; the geometry is shared
+        // WebGPURenderer keeps a mesh's draw state, and its bones, until the mesh and its blob fire dispose; WebGLRenderer
+        // keeps the bones in a texture of the skeleton's own. The geometry and the paint are shared
+        mesh.dispose();
+        shadow.dispose();
+        mesh.skeleton.dispose();
         drawn.delete(k);
       }
     for (const k of cats) {

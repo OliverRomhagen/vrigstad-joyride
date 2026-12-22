@@ -155,16 +155,19 @@ describe('drawing the cats', () => {
     expect(back.children[0].position.y).toBe(0.06);
   });
 
-  it('takes a despawned cat out of the scene', () => {
+  it('takes a despawned cat out of the scene, and lets the renderer free it and its blob', () => {
     const { c, cat, player, scene, meshes } = drawn();
     meshes.update(1 / 30);
-    const m = meshes.meshOf(cat)!;
+    const m = meshes.meshOf(cat)!,
+      freed: THREE.Object3D[] = [];
+    for (const o of [m, m.children[0]]) o.addEventListener('dispose', () => freed.push(o));
     expect(m.parent).toBe(scene);
     player.x = 1000; // far past the despawn radius
     run(c, player, 1);
     meshes.update(1 / 30);
     expect(c.cats).not.toContain(cat);
     expect(m.parent).toBeNull();
+    expect(freed).toEqual([m, m.children[0]]);
   });
 });
 
