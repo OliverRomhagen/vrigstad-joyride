@@ -9,6 +9,8 @@
 # own code out of the review just by its name. A file a PR adds under a marked folder is left out too, so keep those
 # folders few.
 data/vrigstad.json linguist-generated=true
+# tests/e2e/timings.json is written by tools/e2e-shard.ts from CI's logs, which its header says how to do.
+tests/e2e/timings.json linguist-generated=true
 data/raw/** linguist-vendored=true
 # The review still lists a pnpm-lock.yaml changed without a package.json or pnpm-workspace.yaml as one to read by hand.
 pnpm-lock.yaml linguist-generated=true
