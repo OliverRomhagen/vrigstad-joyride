@@ -37,8 +37,12 @@ const _forces: BodyForces = { lateral: 0, longitudinal: 0, vertical: 0 };
 // Rendering only: tilts each car's sprung nodes from how the car moved since the last frame.
 export class BodyMotion {
   private readonly entries = new Map<Car, Entry>();
-  /** `rideY` gives how high the car's mesh sits where the car is (m): on the ground, or sunk in water. */
-  constructor(private readonly rideY: (car: Car) => number) {}
+  /** `rideY` gives how high the car's mesh sits where the car is (m): on the ground, or sunk in water.
+   *  `hopHidden`: this car's hop isn't drawn now, as you look from its seat and asked for less motion. */
+  constructor(
+    private readonly rideY: (car: Car) => number,
+    private readonly hopHidden: (car: Car) => boolean = () => false,
+  ) {}
   add(car: Car, suspension: Suspension, ...nodes: THREE.Object3D[]) {
     this.entries.set(car, {
       car,
@@ -125,7 +129,8 @@ export class BodyMotion {
   }
   private apply(e: Entry) {
     // The car's frame is −Z forward, +X right: +x rotation lifts the nose, +z rotation leans the roof left.
-    const hop = hopShape(e.hopS), // the camera follows the car, not this body: the hop never shakes the view
+    // the camera follows the car, not this body, so a hop shakes the view only from the driver's seat, which rides the body
+    const hop = e.hopS >= 0 && !this.hopHidden(e.car) ? hopShape(e.hopS) : 0,
       y = e.state.heave + e.rideOffsetM + hop * HOP_PEAK_M,
       pitch = e.state.pitch + hop * HOP_PITCH_RAD * (e.hopNose ? 1 : -1);
     for (const node of e.nodes) {
