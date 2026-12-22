@@ -114,6 +114,8 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
   private opened = false;
   private want: { -readonly [K in keyof ToyBuild]: ToyBuild[K] } = {};
   private apply: ((build: ToyBuild) => boolean) | null = null;
+  private shownBuild: ToyBuild = {}; // a copy of what you try, made again when `version` moves past `shownAt`
+  private shownAt = -1;
   tab: ToyTab = ToyTab.BUILDS;
   shelf: ToyShelf = ToyShelf.BUILDS;
   version = 0; // goes up whenever what the screen draws changes
@@ -161,6 +163,20 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
     const verb = toy.motion === ToyMotion.ROLLS ? 'drive' : 'throw',
       ammo = gunOf(this.want, this.parts) ? `, ${this.pickedName(ToyShelf.AMMO).toLowerCase()}` : '';
     return `${toy.name}: ${this.pickedName(ToyShelf.BUILDS)}${ammo}. E to ${verb} it.`;
+  }
+
+  /**
+   * The build to draw on the toy while the build mode is open, so it changes as you pick: what you try, or the toy's own
+   * while what you try has no chassis to fit the parts to. A new object after each pick, as the meshes compare by it.
+   */
+  get shown(): ToyBuild | null {
+    if (!this.opened || !this.toy) return null;
+    if (!this.want[ToySlot.CHASSIS]) return this.toy.build;
+    if (this.shownAt !== this.version) {
+      this.shownBuild = { ...this.want };
+      this.shownAt = this.version;
+    }
+    return this.shownBuild;
   }
 
   /** Why the build you try can't be made, or null when it can. */

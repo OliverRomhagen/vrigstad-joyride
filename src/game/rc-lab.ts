@@ -597,6 +597,11 @@ export class RcLab {
     return this.builds[kind];
   }
 
+  /** What to draw `kind` as: while its build mode is open, the build you try on it, so it changes as you pick. */
+  shownBuildOf(kind: ToyKind): ToyBuild {
+    return (this.building === kind ? this.workshop.shown : null) ?? this.builds[kind];
+  }
+
   /**
    * Puts `build` on `kind`: the car's pull and top speed, the plane's flight and the steepest climb the mouse aims it at,
    * the helicopter's hover. Refused (false) while you steer that toy, for a build that can't be made, for one that moves

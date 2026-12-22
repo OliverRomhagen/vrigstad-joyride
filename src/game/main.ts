@@ -1355,7 +1355,7 @@ if (lab.on('rc')) Promise.all([import('./rc-lab'), import('./render/rc-plane-mes
   const toyCarParts = new WeakMap<Car, ToyParts>(), fitCar = (c: Car, build: ToyBuild, spin: number, dt: number) => { let parts = toyCarParts.get(c); if (!parts) toyCarParts.set(c, parts = new tp.ToyParts(meshed(c).body, false)); parts.build(build); parts.update(spin, dt); };
   let last = performance.now();
   loop.addFrameUpdate(alpha => { const now = performance.now(), dt = game.paused ? 0 : Math.min(0.1, (now - last) / 1000), p = run.plane; last = now;
-    planeMesh.build(run.buildOf(m.ToyKind.PLANE)); fitCar(run.car, run.buildOf(m.ToyKind.CAR), run.steering === m.ToyKind.CAR ? Math.abs(run.car.thr) : 0, dt);   // the build mode can change their parts; drawn again only when it does
+    planeMesh.build(run.shownBuildOf(m.ToyKind.PLANE)); fitCar(run.car, run.shownBuildOf(m.ToyKind.CAR), run.steering === m.ToyKind.CAR ? Math.abs(run.car.thr) : 0, dt);   // drawn as the build mode shows them while it is open on one, so a pick changes the toy at once; drawn again only when the build changes
     planeMesh.update(run.planePose(alpha, drawn), p.onGround || p.downed ? p.thr : Math.max(p.thr, 0.08), run.planeBroken, dt);   // gliding, the air turns the propeller a little; shot down, it stands still
     planeMesh.mark(p.wear, p.paint, p.paintAmmo);   // what other players' guns did to it (lab multiplayer)
     aimCross.update(run.aimMark(alpha, aimAt) ? aimAt : null, drawn, dt); });   // where its guns aim, while you fly it

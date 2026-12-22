@@ -173,3 +173,26 @@ describe('toy workshop: the guns’ ammo', () => {
     expect(shop.tryOn()).not.toContain('pang');
   });
 });
+
+describe('toy workshop: the toy as you build it', () => {
+  it('shows the build you try as you pick, a new object each pick, and nothing once closed', () => {
+    const { shop } = open();
+    expect(shop.shown).toEqual(DEFAULT_BUILDS.RC_PLANE);
+    const before = shop.shown;
+    shop.pick(3); // the glider
+    expect(shop.shown).toEqual(VARIANT_BUILDS.GLIDER.build);
+    expect(shop.shown).not.toBe(before);
+    expect(shop.shown).toBe(shop.shown); // the same object between picks, so the meshes aren't rebuilt every frame
+    shop.close();
+    expect(shop.shown).toBeNull();
+  });
+
+  it('shows a motor you pick on the car before Prova', () => {
+    const { shop, applied } = open(CAR);
+    shop.setTab(ToyTab.PARTS);
+    shop.setShelf(ToyShelf.MOTOR);
+    shop.pick(1); // the propeller
+    expect(shop.shown?.[ToySlot.MOTOR]).toBe('propeller');
+    expect(applied).toEqual([]);
+  });
+});
