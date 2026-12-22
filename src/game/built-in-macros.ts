@@ -51,6 +51,13 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: "on the motocross on Plåt-Pelle's lift at noon with 5 000 riksdaler, ready for E to open the garage",
     showcase: true,
   },
+  // noon held, since he only works the yard while Skroten is open
+  {
+    name: 'skroten',
+    lines: 'time noon; time hold; go skroten',
+    help: "in Skroten's yard at noon, where Plåt-Pelle walks between the heaps and throws plåt onto them",
+    showcase: true,
+  },
   {
     name: 'hot-potato',
     lines: 'potato',
