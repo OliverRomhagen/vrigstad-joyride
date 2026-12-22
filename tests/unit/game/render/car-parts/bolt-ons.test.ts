@@ -24,6 +24,10 @@ function carWith() {
     target: PartTarget = {
       root,
       materials,
+      lamps: [], // the model's own lamps, which only the lamp parts restyle
+      lit: () => {
+        throw new Error('no lamp part is fitted here');
+      },
       modelId: model.id,
       kit: kitOf(model),
       body,

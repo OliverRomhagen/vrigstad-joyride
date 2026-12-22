@@ -1,5 +1,5 @@
 // The cats' shape and coats (#1151): a cat as boxes, and the coats the strays wear. Plain data, so the wiki builds the same
-// cat as the game. The boxes come in groups (legs, body, head, tail) so a later PR can pose each group on its own.
+// cat as the game. Each box follows one bone of the cat's skeleton (CatBone), which render/cat-pose.ts turns as the cat moves.
 import type { BoxPart } from './box-part';
 
 /** The coats' ids, kebab-case; each names its coat's geometry in the cache. */
@@ -42,6 +42,8 @@ export interface CatCoat {
   marks: { legs?: readonly BoxPart[]; body?: readonly BoxPart[]; head?: readonly BoxPart[]; tail?: readonly BoxPart[] };
 }
 
+/** where along the cat its back bends (m): the chest is in front of it, toward −z */
+export const SPINE_Z = 0;
 const MARK_M = 0.004; // a mark stands this far proud of the face it covers (m), so the two don't flicker
 const PINK = '#d98a8a', // the nose and the inside of the ears
   PUPIL = '#141414', // as Bulten's eyes (yard-dog.ts)
@@ -252,7 +254,7 @@ export const CAT_COATS: readonly CatCoat[] = [
   },
 ];
 
-/** The cat's boxes by group, each group with its coat's marks: what a later PR poses. */
+/** The cat's boxes by group, each group with its coat's marks. */
 function catGroups(c: CatCoat) {
   const tail = c.tail ?? c.body;
   const ear = (side: number, colour: string): BoxPart[] => [
@@ -265,7 +267,7 @@ function catGroups(c: CatCoat) {
     [0.008, 0.026, 0.004, side * 0.04, 0.335, -0.317, PUPIL], // a slit
   ];
   return {
-    // pivots at the top of each leg, (±0.065, 0.11, ∓0.14)
+    // front left, front right, hind left, hind right (the cat faces −z, so its right is +x)
     legs: [
       [0.045, 0.11, 0.05, -0.065, 0.055, -0.14, c.legs], // front, short
       [0.045, 0.11, 0.05, 0.065, 0.055, -0.14, c.legs],
@@ -281,7 +283,6 @@ function catGroups(c: CatCoat) {
       ...(c.bib ? [[0.14, 0.09, 0.008, 0, 0.195, -0.2, c.bib] as BoxPart] : []),
       ...(c.marks.body ?? []),
     ] as BoxPart[],
-    // pivots at (0, 0.27, −0.19)
     head: [
       [0.16, 0.13, 0.13, 0, 0.31, -0.24, c.body], // skull
       [0.2, 0.07, 0.1, 0, 0.283, -0.25, c.body], // cheeks, wider than the skull: a round tomcat face
@@ -293,20 +294,121 @@ function catGroups(c: CatCoat) {
       ...ear(1, c.ears[1]),
       ...(c.marks.head ?? []),
     ] as BoxPart[],
-    // a question mark, its hook in its own colour; pivots at (0, 0.235, 0.19)
+    // a question mark, its hook in its own colour: the root, the riser in two, and the hook, one box to each tail bone
     tail: [
       [0.045, 0.045, 0.1, 0, 0.235, 0.24, tail], // root, straight back from the rump
-      [0.045, 0.2, 0.045, 0, 0.33, 0.29, tail], // riser
+      [0.045, 0.1, 0.045, 0, 0.28, 0.29, tail], // riser, lower half
+      [0.045, 0.1, 0.045, 0, 0.38, 0.29, tail], // riser, upper half
       [0.045, 0.045, 0.08, 0, 0.43, 0.265, c.tip ?? tail], // hook, bent forward over the back
       ...(c.marks.tail ?? []),
     ] as BoxPart[],
   };
 }
 
+/** The bones of a cat's skeleton, as indices into CAT_BONES. */
+export const CatBone = {
+  BODY: 0, // the hips, and the rear half of the body
+  CHEST: 1, // the front half, bending from the middle of the back
+  LEG_FRONT_LEFT: 2,
+  LEG_FRONT_RIGHT: 3,
+  LEG_HIND_LEFT: 4,
+  LEG_HIND_RIGHT: 5,
+  HEAD: 6,
+  TAIL_ROOT: 7,
+  TAIL_LOW: 8,
+  TAIL_HIGH: 9,
+  TAIL_HOOK: 10,
+} as const;
+export type CatBone = (typeof CatBone)[keyof typeof CatBone];
+
 /**
- * A cat in coat `c` as boxes for boxGeo, each [width, height, depth, x, y, z, colour] in metres: standing on y = 0, facing −z.
+ * Each bone's pivot, in the standing cat's frame (m), and the bone it hangs from (−1 for none), in CatBone's order. The body
+ * turns about the hind hips, so a cat sits down onto its haunches, and its chest bends from the middle of its back, so it
+ * bunches and stretches as it runs; the legs turn at their tops, the head at the neck, and the tail is a chain of four, so
+ * it can curl round the paws.
  */
+export const CAT_BONES: readonly { at: readonly [x: number, y: number, z: number]; parent: number }[] = [
+  { at: [0, 0.11, 0.14], parent: -1 },
+  { at: [0, 0.18, SPINE_Z], parent: CatBone.BODY },
+  { at: [-0.065, 0.11, -0.14], parent: CatBone.CHEST },
+  { at: [0.065, 0.11, -0.14], parent: CatBone.CHEST },
+  { at: [-0.065, 0.11, 0.14], parent: CatBone.BODY },
+  { at: [0.065, 0.11, 0.14], parent: CatBone.BODY },
+  { at: [0, 0.27, -0.19], parent: CatBone.CHEST },
+  { at: [0, 0.235, 0.19], parent: CatBone.BODY },
+  { at: [0, 0.235, 0.29], parent: CatBone.TAIL_ROOT },
+  { at: [0, 0.33, 0.29], parent: CatBone.TAIL_LOW },
+  { at: [0, 0.43, 0.29], parent: CatBone.TAIL_HIGH },
+];
+
+// a body box that crosses the middle of the back is cut in two there, each half on its own side's bone, and each half
+// reaches this far past the cut (m), so no gap opens at the belly or the back as the spine bends: a sitting cat's back
+// bends open by about 3 cm
+const SPINE_OVERLAP_M = 0.035;
+/** the box `p`, from `z0` to `z1` along the cat, `inset` (m) narrower and lower on every side */
+const zSlice = (p: BoxPart, z0: number, z1: number, inset = 0): BoxPart => [
+  p[0] - 2 * inset,
+  p[1] - 2 * inset,
+  z1 - z0,
+  p[3],
+  p[4],
+  (z0 + z1) / 2,
+  p[6],
+];
+// where the halves overlap their faces would lie in one plane, and the ink at each half's end would flicker as the two
+// fight to be drawn: the hips' half is this much (m) inside the chest's
+const SPINE_INSET_M = 0.001;
+
+const LEG_BONES = [CatBone.LEG_FRONT_LEFT, CatBone.LEG_FRONT_RIGHT, CatBone.LEG_HIND_LEFT, CatBone.LEG_HIND_RIGHT],
+  TAIL_BONES = [CatBone.TAIL_ROOT, CatBone.TAIL_LOW, CatBone.TAIL_HIGH, CatBone.TAIL_HOOK];
+// a group of one box to each bone, then its marks: each mark follows the bone of the box whose centre is nearest its own
+function rigGroup(parts: BoxPart[], bones: readonly number[], out: { parts: BoxPart[]; bones: number[] }) {
+  parts.forEach((p, i) => {
+    let bone = bones[i];
+    if (i >= bones.length) {
+      let best = Infinity;
+      bones.forEach((b, j) => {
+        const q = parts[j],
+          d = (p[3] - q[3]) ** 2 + (p[4] - q[4]) ** 2 + (p[5] - q[5]) ** 2;
+        if (d < best) {
+          best = d;
+          bone = b;
+        }
+      });
+    }
+    out.parts.push(p);
+    out.bones.push(bone);
+  });
+}
+
+/**
+ * A cat in coat `c`: its boxes for boxGeo, each [width, height, depth, x, y, z, colour] in metres, standing on y = 0 and
+ * facing −z, and the bone (CatBone) each box follows, in the same order.
+ */
+export function catRig(c: CatCoat) {
+  const g = catGroups(c),
+    out = { parts: [] as BoxPart[], bones: [] as number[] };
+  rigGroup(g.legs, LEG_BONES, out);
+  for (const p of g.body) {
+    const z0 = p[5] - p[2] / 2,
+      z1 = p[5] + p[2] / 2;
+    if (z1 <= SPINE_Z + SPINE_OVERLAP_M || z0 >= SPINE_Z - SPINE_OVERLAP_M) {
+      out.parts.push(p);
+      out.bones.push(p[5] < SPINE_Z ? CatBone.CHEST : CatBone.BODY);
+    } else {
+      out.parts.push(zSlice(p, z0, SPINE_Z + SPINE_OVERLAP_M), zSlice(p, SPINE_Z - SPINE_OVERLAP_M, z1, SPINE_INSET_M));
+      out.bones.push(CatBone.CHEST, CatBone.BODY);
+    }
+  }
+  for (const p of g.head) {
+    out.parts.push(p);
+    out.bones.push(CatBone.HEAD);
+  }
+  rigGroup(g.tail, TAIL_BONES, out);
+  return out;
+}
+
+/** A cat in coat `c` as boxes for boxGeo, standing on y = 0, facing −z: catRig's boxes. */
 export function catParts(c: CatCoat): BoxPart[] {
-  const g = catGroups(c);
-  return [...g.legs, ...g.body, ...g.head, ...g.tail];
+  return catRig(c).parts;
 }
