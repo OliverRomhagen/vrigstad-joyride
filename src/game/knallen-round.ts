@@ -249,8 +249,7 @@ export class KnallenRound {
       lingerAt(piece.linger.knallen, t, out);
       lingerAt(piece.linger.dragen, t, out.dragen);
     } else if (piece.stay) besideAt(piece.stay, DRAGEN_KEEPS, out.dragen);
-    else if (piece.walk)
-      keepingAt(piece.walk, out.walked, DRAGEN_KEEPS, standH(pieces[i - 1]), standH(pieces[i + 1]), out.dragen);
+    else keepingAt(piece.walk, out.walked, DRAGEN_KEEPS, standH(pieces[i - 1]), standH(pieces[i + 1]), out.dragen);
     return out;
   }
 

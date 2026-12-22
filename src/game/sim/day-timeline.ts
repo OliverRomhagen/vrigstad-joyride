@@ -35,7 +35,7 @@ export interface Placed {
 export class DayTimeline<T extends object> {
   readonly pieces: (TimelinePiece & T)[] = [];
   private h = 0;
-  private readonly _arrived = { x: 0, z: 0, h: 0 };
+  private readonly arrived = { x: 0, z: 0, h: 0 };
 
   /** A stay at `at` until `toH`, facing `h`, or the way the piece before left them facing. */
   stay(toH: number, at: Spot, what: T, h = this.facingH()): this {
@@ -58,8 +58,9 @@ export class DayTimeline<T extends object> {
     return this;
   }
 
-  // a piece's end, kept from before its start and past midnight: a planner that runs late gets a piece cut short, not
-  // one that pieceAt never finds, which would leave them standing in their last pose
+  // a piece's end, kept from before its start and past midnight: a planner that runs late gets a shorter piece, not one
+  // that pieceAt never finds, which would leave them standing in their last pose. A stay is cut short; a walk is still
+  // walked whole, squeezed into the time left (placeAt), so they get there faster rather than stop partway
   private until(toH: number) {
     return Math.min(24, Math.max(this.h, toH));
   }
@@ -67,7 +68,7 @@ export class DayTimeline<T extends object> {
   // the way the last walk arrived, or the last stay faced, or north before either
   private facingH() {
     const before = this.pieces[this.pieces.length - 1];
-    if (before?.walk) return pointAlong(before.walk, before.walk.len, this._arrived).h;
+    if (before?.walk) return pointAlong(before.walk, before.walk.len, this.arrived).h;
     return before?.stay?.h ?? 0;
   }
 }

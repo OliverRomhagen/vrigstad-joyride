@@ -60,7 +60,7 @@ describe('a day timeline', () => {
     expect(pieces[1].stay?.h).toBe(1);
   });
 
-  it('cuts a piece short at midnight, and never ends one before it starts', () => {
+  it('ends a piece at midnight, squeezing a late walk into the time left, and never ends one before it starts', () => {
     const { pieces } = new DayTimeline<{ doing: Doing }>()
       .stay(20, HOME, { doing: Doing.HOME })
       .walk(there, 6, { doing: Doing.OUT }) // a planner running late: it would end at 2 the next day
@@ -70,6 +70,8 @@ describe('a day timeline', () => {
       [20, 24],
       [24, 24],
     ]);
+    const end = placeAt(pieces[1], 24 - 1e-9, { x: 0, z: 0, h: 0, walked: 0 });
+    expect(end.walked).toBeCloseTo(there.len, 6); // the whole walk, in 4 h instead of 6
   });
 
   it('keeps a companion beside them where they stand, and a step behind as they walk', () => {
