@@ -9,8 +9,10 @@ import {
   EARLIEST_START_H,
   FIRE_AT_CAMP,
   KNALLEN_AT_CAMP,
+  KnallenActivity,
   KnallenRound,
   LANTERN_SAFE_M,
+  makeRoundPose,
   ROUND_STOPS,
   woodsAt,
 } from '#game/knallen-round';
@@ -31,7 +33,14 @@ const forests = D.l.filter(w => w.k === LandUse.FOREST).map(w => w.p);
 // the crowd's walking line where a street has no pavement (main.ts, walkOffset): the tests have no streetscape
 const SHOULDER_M = 0.8;
 const walkOffset = (ri: number) => ROAD_WIDTH_M[roads.lines[ri].c] / 2 + SHOULDER_M;
-const round = () => new KnallenRound({ lines: roads.lines, woods: forests, walkOffset });
+// where Dragen can stand as he wanders about a stop, as the lab has it (knallen-lab.ts): off the carriageway, out of the
+// water, clear of the walls
+const canStand = (x: number, z: number) => {
+  const near = roads.nearestRoad(x, z);
+  if (near.ri >= 0 && roads.lines[near.ri].c <= RoadClass.SERVICE && near.d < 0.3) return false;
+  return !water.inWater(x, z) && !buildings.collide({ x, z }, 0.35);
+};
+const round = () => new KnallenRound({ lines: roads.lines, woods: forests, walkOffset, canStand });
 // the nearest edge of a flat [x, z, …] outline to (x, z) (m)
 const edgeDist = (p: readonly number[], x: number, z: number) => {
   let d = Infinity;
@@ -60,6 +69,24 @@ describe("Knallen's round on the real map", () => {
       expect(buildings.collide({ x: s.x, z: s.z }, 1.5)).toBe(false);
       expect(water.inWater(s.x, s.z)).toBe(false);
       expect(roads.nearestRoad(s.x, s.z).d).toBeLessThan(12);
+    }
+  });
+
+  it('keeps Dragen clear of houses, water and the carriageway as he wanders about a stop', () => {
+    const r = round(),
+      pose = makeRoundPose();
+    for (let d = 0; d < 40; d++) {
+      const day = r.dayOf(2026000 + d * 9, 3.75 + (d % 5), 22 - (d % 7));
+      for (const p of day.pieces)
+        if (p.activity === KnallenActivity.STOP)
+          for (let h = p.fromH; h < p.toH; h += 2 / 3600) {
+            const { x, z } = r.poseAt(day, h, pose).dragen,
+              near = roads.nearestRoad(x, z);
+            expect(buildings.collide({ x, z }, 0.3)).toBe(false);
+            expect(water.inWater(x, z)).toBe(false);
+            // off the carriageway (the distance is from its edge); a path or a track he may stand on
+            if (near.ri >= 0 && roads.lines[near.ri].c <= RoadClass.SERVICE) expect(near.d).toBeGreaterThan(0);
+          }
     }
   });
 
