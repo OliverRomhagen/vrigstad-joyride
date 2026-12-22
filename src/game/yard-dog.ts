@@ -6,12 +6,16 @@
 // His rules are written in the shape docs/plans/npc-behaviour.md proposes for every NPC: a mode from an `as const` map, how
 // long he has been in it, and a countdown of its own, on plain data. The shared brain (`src/game/sim/brain.ts`, #1118)
 // isn't built yet; when it is, these modes become his table on it.
-import { clamp, wrap } from '#world/math';
+import { wrap } from '#world/math';
 import type { Rnd } from '#world/random';
 import type { BoxPart } from './box-part';
+import { mirrored } from './cast/body';
+import { GREY_BEARD, PELLE_RED } from './cast/plat-pelle';
 import { type Cat, CatState, dogFriends } from './cats';
+import { awaySide, carComing, type DodgeRule, dodgeBy, type Incoming } from './sim/dodge';
 import { OWNER_SAYS } from './skroten';
 import { worldToYard, YARD, yardToWorld } from './skroten-yard';
+import { faceTowards, type Gait, stepTowards, turnTowards, type YardGround } from './yard-walk';
 
 /** Whom he is keeping company on his way about the yard. */
 const Company = { NONE: 0, OWNER: 1, YOU: 2 } as const;
@@ -36,8 +40,8 @@ const DOG_SAYS = DOG_NAME + ': ';
 const WALK_MS = 1.1, // ambling about the yard (m/s)
   RUN_MS = 6.5; // chasing: faster than your walk (4.6), slower than your sprint (8), so you get away by running
 const DOG_R_M = 0.35; // half as wide as he collides (m)
-const TURN_RAD_S = 12; // how fast he turns (rad/s): about in a quarter of a second
-const SLIDE_TURNS = [0, 0.6, -0.6, 1.2, -1.2] as const; // with the fence in the way, his step turned this far, either way (rad)
+// he turns at 12 rad/s, about in a quarter of a second
+const DOG_GAIT: Gait = { r: DOG_R_M, turnRadS: 12 };
 const NOTICE_M = 14; // he notices you, on foot or in a car, from this close (m)
 const FORGET_M = 30; // and forgets you once you are this far (m)
 // he hears you coming, from further than he notices you: he trots over to greet you, or to the gate if you're still outside
@@ -64,6 +68,8 @@ const CAR_KEEP_M = 4.5; // runs no closer than this to a car you drive (m): bark
 const LEAP_CAR_MS = 1,
   LEAP_WARN_S = 1.3,
   LEAP_PATH_HALF_M = 2.2;
+const LEAP_RULE: DodgeRule = { minMs: LEAP_CAR_MS, warnS: LEAP_WARN_S, pathHalfM: LEAP_PATH_HALF_M },
+  _incoming: Incoming = { fx: 0, fz: 0, ahead: 0, side: 0 }; // carComing writes here: no allocation per car per step
 const LEAP_CLEAR_M = 1, // he lands this far outside the car's path (m)
   LEAP_MS = 9, // and how fast (m/s)
   LEAP_S = 0.5; // the longest a leap lasts (s); then he goes back to what he was doing
@@ -149,9 +155,7 @@ export interface Dog extends Point {
 }
 
 /** What Bulten reads from the rest of the game. The getters are read when used, so main.ts can declare those later. */
-export interface YardDogDeps {
-  inYard(x: number, z: number): boolean; // inside Skroten's fence, the workshop included
-  collide(o: Point, r: number): boolean; // pushes o out of walls, the fence and the gate; true when it hit one
+export interface YardDogDeps extends YardGround {
   rnd: Rnd; // his own stream (AGENTS.md, rule 5)
   readonly you: Point; // where you are: on foot, or the car you drive
   readonly owner: Point; // Plåt-Pelle, whom he likes to hang about
@@ -473,20 +477,11 @@ export class YardDog {
   private leapFromCar() {
     const { dog, g } = this;
     for (const c of g.cars) {
-      const speed = Math.abs(c.v);
-      if (speed < LEAP_CAR_MS) continue;
-      const dx = dog.x - c.x,
-        dz = dog.z - c.z;
-      if (dx * dx + dz * dz > (speed * LEAP_WARN_S + LEAP_PATH_HALF_M) ** 2) continue;
-      const dir = Math.sign(c.v),
-        fx = Math.sin(c.h) * dir, // the way it is going
-        fz = -Math.cos(c.h) * dir,
-        ahead = dx * fx + dz * fz,
-        side = dx * -fz + dz * fx; // to the right of its path, as it goes
-      if (ahead < -LEAP_PATH_HALF_M || ahead > speed * LEAP_WARN_S || Math.abs(side) > LEAP_PATH_HALF_M) continue;
-      const away = side >= 0 ? 1 : -1;
+      if (!carComing(dog, c.x, c.z, c.h, c.v, LEAP_RULE, _incoming)) continue;
+      const { fx, fz } = _incoming,
+        away = awaySide(_incoming);
       for (const s of [away, -away]) {
-        const by = s * (LEAP_PATH_HALF_M + LEAP_CLEAR_M) - side, // across the path, from where he is to where he lands
+        const by = dodgeBy(_incoming, s, LEAP_PATH_HALF_M, LEAP_CLEAR_M), // across the path, from where he is to where he lands
           tx = dog.x - fz * by,
           tz = dog.z + fx * by;
         if (!g.inYard(tx, tz)) continue;
@@ -624,42 +619,16 @@ export class YardDog {
     dog.tz = dog.z;
   }
 
-  // a step towards (x, z), `left` m away, at `speed`, kept out of walls and inside the yard. He guards the yard and doesn't
-  // leave it: where the fence or the gate is in the way, he slides along it, as far as the step's share along the fence takes him.
-  // He looks the way he goes, or at `look` if given: one heading a step, so two turns don't fight and swing him to and fro
   private moveTo(x: number, z: number, speed: number, dt: number, left: number, look?: Point) {
-    const { dog, g } = this,
-      step = Math.min(left, speed * dt),
-      want = Math.atan2(x - dog.x, -(z - dog.z)),
-      ox = dog.x,
-      oz = dog.z;
-    for (const turn of SLIDE_TURNS) {
-      const a = want + turn,
-        s = step * Math.cos(turn);
-      dog.x = ox + Math.sin(a) * s;
-      dog.z = oz - Math.cos(a) * s;
-      g.collide(dog, DOG_R_M);
-      if (g.inYard(dog.x, dog.z)) break;
-      dog.x = ox;
-      dog.z = oz;
-    }
-    const moved = Math.hypot(dog.x - ox, dog.z - oz);
-    dog.speed = moved / dt;
-    if (look) this.face(look, dt);
-    // he looks the way he goes: along the fence when he slides, at where he wants to be when he can't move at all
-    else this.turnTo(moved > step * 0.2 ? Math.atan2(dog.x - ox, -(dog.z - oz)) : want, dt);
+    stepTowards(this.dog, this.g, DOG_GAIT, x, z, speed, dt, left, look);
   }
 
   private face(p: Point, dt: number) {
-    const { dog } = this;
-    if (Math.hypot(p.x - dog.x, p.z - dog.z) > 0.01) this.turnTo(Math.atan2(p.x - dog.x, -(p.z - dog.z)), dt);
+    faceTowards(this.dog, DOG_GAIT, p, dt);
   }
 
-  // turns him towards heading h, no faster than TURN_RAD_S: a turn about takes him a moment, rather than a frame
   private turnTo(h: number, dt: number) {
-    const { dog } = this,
-      most = TURN_RAD_S * dt;
-    dog.h = wrap(dog.h + clamp(wrap(h - dog.h), -most, most));
+    turnTowards(this.dog, DOG_GAIT, h, dt);
   }
 
   // true when he barked: not again so soon, and never over another line
@@ -687,52 +656,50 @@ export class YardDog {
 
 /**
  * Bulten's body as boxes, nose towards -z and feet at y = 0, as the cats' parts are: a scruffy, wiry grey mutt, darker and
- * shaggier than the jägare's neat jämthund (docs/plans/npc-drafts/people-model.ts), with a beard, bushy brows, ragged tufts
- * along his back and legs, one ear half up and one flopped, and a red collar in Plåt-Pelle's red. The tufts stick out at
- * uneven heights on purpose: that is the scruff. His tail is its own part (dogTailParts), so it can wag.
+ * shaggier than the jägare's neat jämthund (docs/plans/npc-drafts/people-model.ts), short in the leg with a big head and
+ * nose (taller legs and a chin beard read as a goat), bushy brows, whiskers, ragged tufts along his back, one ear half up
+ * and one flopped. His red collar, in Plåt-Pelle's red, sits below his jaw and wider than his head, so it shows from
+ * every side, with a brass nut for a tag: "bulten" is the bolt. The tufts stick out at uneven heights on purpose: that
+ * is the scruff. His tail is its own part (dogTailParts), so it can wag. From the art-director agent's review (#1152).
  */
 export function dogParts(): BoxPart[] {
   const coat = '#6f6b65', // salt-and-pepper grey
     dark = '#45423e', // the darker grizzle on his back, ears and brows
-    pale = '#aaa49a', // his beard, chest and feet, gone grey-white
+    pale = GREY_BEARD, // his whiskers, brows, chest and feet, gone grey-white: Plåt-Pelle's beard is the same grey
     rust = '#7b6650'; // a dirty brownish tinge on his legs, from the yard
   return [
-    [0.26, 0.24, 0.6, 0, 0.42, 0, coat], // body
-    [0.27, 0.05, 0.42, 0, 0.555, 0.03, dark], // a darker back
-    // ragged tufts along his back and flanks, at uneven heights
-    [0.1, 0.05, 0.08, -0.05, 0.595, -0.16, dark],
-    [0.08, 0.06, 0.07, 0.06, 0.6, -0.02, coat],
-    [0.11, 0.045, 0.09, -0.03, 0.59, 0.13, dark],
-    [0.07, 0.05, 0.06, 0.04, 0.585, 0.25, coat],
-    [0.03, 0.08, 0.14, -0.14, 0.33, -0.05, coat], // shaggy fringe hanging off his belly, left and right
-    [0.03, 0.07, 0.12, 0.14, 0.32, 0.1, coat],
-    [0.03, 0.06, 0.1, -0.14, 0.34, 0.2, dark],
-    [0.2, 0.17, 0.06, 0, 0.38, -0.31, pale], // shaggy chest
-    [0.12, 0.08, 0.05, 0.02, 0.29, -0.3, pale], // and its ragged bottom edge
-    [0.08, 0.32, 0.08, -0.085, 0.16, -0.22, coat], // front legs
-    [0.08, 0.32, 0.08, 0.085, 0.16, -0.22, coat],
-    [0.09, 0.32, 0.09, -0.085, 0.16, 0.22, coat], // hind legs
-    [0.09, 0.32, 0.09, 0.085, 0.16, 0.22, coat],
+    [0.26, 0.24, 0.6, 0, 0.36, 0, coat], // body
+    [0.27, 0.05, 0.42, 0, 0.495, 0.03, dark], // a darker back
+    [0.1, 0.05, 0.08, -0.05, 0.535, -0.16, dark], // ragged tufts, at uneven heights
+    [0.08, 0.06, 0.07, 0.06, 0.54, -0.02, coat],
+    [0.11, 0.045, 0.09, -0.03, 0.53, 0.13, dark],
+    [0.07, 0.05, 0.06, 0.04, 0.525, 0.25, coat],
+    [0.03, 0.08, 0.14, -0.14, 0.27, -0.05, coat], // the shaggy belly fringe
+    [0.03, 0.07, 0.12, 0.14, 0.26, 0.1, coat],
+    [0.03, 0.06, 0.1, -0.14, 0.28, 0.2, dark],
+    [0.2, 0.17, 0.06, 0, 0.32, -0.31, pale], // shaggy chest
+    [0.12, 0.08, 0.05, 0.02, 0.23, -0.3, pale],
+    ...mirrored([0.08, 0.26, 0.08, 0.085, 0.13, -0.22, coat]), // front legs
+    ...mirrored([0.09, 0.26, 0.09, 0.085, 0.13, 0.22, coat]), // hind legs
     [0.1, 0.1, 0.1, -0.085, 0.09, -0.22, rust], // wiry, dirty leg furnishings round each lower leg
     [0.1, 0.12, 0.1, 0.085, 0.08, -0.22, rust],
     [0.11, 0.09, 0.11, -0.085, 0.1, 0.22, rust],
     [0.11, 0.11, 0.11, 0.085, 0.09, 0.22, rust],
-    [0.1, 0.03, 0.11, -0.085, 0.015, -0.24, pale], // big front paws
-    [0.1, 0.03, 0.11, 0.085, 0.015, -0.24, pale],
-    [0.19, 0.05, 0.16, 0, 0.58, -0.33, '#b8322a'], // collar, in Plåt-Pelle's red
-    [0.22, 0.2, 0.2, 0, 0.66, -0.4, coat], // head
-    [0.08, 0.06, 0.06, 0.03, 0.78, -0.37, dark], // a scruffy tuft on top
-    [0.14, 0.1, 0.15, 0, 0.6, -0.555, coat], // muzzle
-    [0.16, 0.08, 0.1, 0, 0.53, -0.57, pale], // and its beard, longer below
-    [0.07, 0.05, 0.04, 0.02, 0.48, -0.58, pale], // a straggle hanging off it
-    [0.05, 0.04, 0.03, 0, 0.64, -0.635, '#141414'], // nose
-    [0.03, 0.03, 0.01, -0.055, 0.7, -0.505, '#141414'], // eyes
-    [0.03, 0.03, 0.01, 0.055, 0.7, -0.505, '#141414'],
-    [0.08, 0.04, 0.04, -0.06, 0.735, -0.505, pale], // bushy brows over them
-    [0.08, 0.04, 0.04, 0.065, 0.74, -0.505, pale],
-    [0.04, 0.15, 0.08, -0.125, 0.64, -0.38, dark], // the left ear flopped down the side of his head
-    [0.07, 0.07, 0.03, 0.08, 0.79, -0.36, dark], // the right one half up, its tip folded over
-    [0.07, 0.03, 0.06, 0.1, 0.82, -0.39, dark],
+    ...mirrored([0.1, 0.03, 0.11, 0.085, 0.015, -0.24, pale]), // big front paws
+    [0.27, 0.07, 0.14, 0, 0.47, -0.29, PELLE_RED], // the collar, wider than his head and below his jaw: seen all round
+    [0.07, 0.06, 0.02, 0, 0.455, -0.37, '#a8843f'], // a brass nut for a tag,
+    [0.025, 0.025, 0.005, 0, 0.455, -0.382, '#2e2e2e'], // its hole
+    [0.25, 0.23, 0.22, 0, 0.6, -0.4, coat], // head, big for his size
+    [0.08, 0.06, 0.06, 0.03, 0.735, -0.37, dark], // a scruffy tuft on top
+    [0.16, 0.1, 0.12, 0, 0.55, -0.56, coat], // muzzle, short and wide
+    [0.22, 0.05, 0.07, 0, 0.535, -0.57, pale], // whiskers flared at the muzzle's sides, wider than long: no goat's beard
+    [0.07, 0.05, 0.04, 0, 0.585, -0.635, '#141414'], // a big black nose, the clearest "dog"
+    ...mirrored([0.04, 0.04, 0.01, 0.06, 0.635, -0.515, '#141414']), // eyes, as big as the cast's, to read at 10 m
+    [0.08, 0.04, 0.04, -0.065, 0.675, -0.515, pale], // bushy brows
+    [0.08, 0.04, 0.04, 0.07, 0.68, -0.515, pale],
+    [0.04, 0.15, 0.08, -0.14, 0.58, -0.38, dark], // the left ear flopped, the right half up and folded over
+    [0.07, 0.07, 0.03, 0.09, 0.745, -0.36, dark],
+    [0.07, 0.03, 0.06, 0.11, 0.775, -0.39, dark],
   ];
 }
 
@@ -744,4 +711,4 @@ export function dogTailParts(): BoxPart[] {
   ];
 }
 /** Where his tail's root is on his body (m). */
-export const DOG_TAIL_AT = { y: 0.52, z: 0.3 } as const;
+export const DOG_TAIL_AT = { y: 0.46, z: 0.3 } as const;

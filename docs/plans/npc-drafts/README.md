@@ -204,25 +204,24 @@ Bone white is his colour. Who he is, his gear and how he could come into the gam
 
 ### Plåt-Pelle and Bulten
 
-Skroten's pair, beside how the game draws them today, from the `art-director` agent's review. Today Pelle is a
-pedestrian's body in blue overalls, so he reads as a passer-by, and Bulten's red collar is hidden inside his head.
+Skroten's pair, before and after the `art-director` agent's review, and now in the game. Before, Pelle was a
+pedestrian's body in blue overalls, so he read as a passer-by, and Bulten's red collar was hidden inside his head.
 
 - **Pelle is the yard's boss,** sizing up your car: arms crossed over a belly, work boots, a big grey beard and a
-  welded patch on one knee in Skroten's orange. His signature is his own price card in his cap band: the man who
-  prices everything has priced himself. He is built by the cast's builder, as the kiosk keeper is
+  welded patch on one knee in Skroten's orange, and a patch in Skroten's orange on the front of his cap, a stand-in for the yard's logo.
+  He is built by the cast's builder, as the kiosk keeper is
   (`src/game/cast/plat-pelle.ts`), with a squint and one bushy brow up, and oil to the shins.
 - **Bulten stops looking like a goat:** shorter legs, a bigger head and nose, and whiskers instead of a chin beard.
   His collar sits below his jaw, wider than his head, so it shows from every side, with a brass nut for a tag
-  ("bulten" is the bolt). His boxes stay in the drafts (`skroten-model.ts`), as the builder makes only people, but he
+  ("bulten" is the bolt). The builder makes only people, so his boxes are his own (`src/game/yard-dog.ts`), but he
   gets the cast's shading and mud to the belly.
-- **They read as a pair:** red is their household's colour, on his cap and its collar and nobody else's, and the
+- **They read as a pair:** red is their household's colour, on his cap and his dog's collar and nobody else's, and the
   owner's beard is the grey of his dog's.
 
-Nothing here is in the game yet: it still draws today's Pelle (`render/skroten.ts`) and Bulten (`yard-dog.ts`).
 Whether Bulten gets the ink outline in the game is a choice for every animal at once, as the cats have none either.
 
-![Plåt-Pelle and Bulten, today and the draft](skroten-pair.png)
-![The draft pair, close up](skroten-draft.png)
+![Plåt-Pelle and Bulten in the game](skroten-pair.png)
+![Plåt-Pelle, close up](skroten-draft.png)
 
 ### Every car, and the game's props
 
@@ -231,6 +230,18 @@ game builds in code), with a few of the game's street props along the kerb: a la
 and a silage bale. **Props** shows each piece of street furniture on its own, or all of them in a row. The game's
 other props (the kiosk, Skroten's workshop and yard, the shooting range, the trees) aren't in it yet: most are built
 inside their scenes' classes and would need exporting from the game's code first.
+
+### Plåt-Pelle in the gritty look
+
+Skroten's owner modelled in Blender as Wagge and Conny are (`blender/plat_pelle.py`, with their kit), shown in the
+gritty look on `gritty-people.html` (the Plåt-Pelle view): the game's Pelle (#1152) as a man, not boxes. Stocky with his
+belly out front and his arms crossed on it, a red work cap with a flat front and an orange patch where his
+yard's logo would go (a round red cap with a white badge read as a famous plumber), a blåställ with oil
+where he wipes his hands and a cream name tag on his chest, a full grey beard in his dog Bulten's grey, darker brows with one raised, a welded patch in
+Skroten's orange on his left knee, and work boots. One mesh, 4.5k triangles, no weapon. Not decided, not in the game.
+
+![Plåt-Pelle between Wagge and Conny, in the gritty look](gritty-pelle.jpg)
+![Plåt-Pelle close up](gritty-pelle-head.jpg)
 
 ## The two tests
 
