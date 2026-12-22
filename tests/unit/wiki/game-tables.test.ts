@@ -16,6 +16,11 @@ describe('GAME_TABLES', () => {
     expect(t.rows.at(-1)).toEqual(['Nothing', 'Most tickets (90 %)']); // one ticket in ten wins
     expect(t.note).toContain('about 20 %'); // 587 000 kr back on 100 000 tickets at 30 kr
   });
+
+  it("names the vehicles Pelle paints no decal on by the game's rule, and leaves out the police car", () => {
+    const decal = GAME_TABLES['skroten-work']().rows.find(r => r[2].startsWith('Flames'));
+    expect(decal?.[2]).toBe('Flames, rally stripes or a start number; not on the Motocross or the Traktor');
+  });
 });
 
 describe('GAME_FACTS', () => {
