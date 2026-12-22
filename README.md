@@ -14,7 +14,7 @@ A small open-world driving game set in the real village of Vrigstad, Sweden (57.
   <img src="media/poster.png" width="360" alt="Poster: a red Volvo 240 ahead of the police under the line “Nothing ever happens here”, with the title Vrigstad Joyride">
 </p>
 
-The teaser and poster are rendered from the game itself by the scripts in `tools/trailer/` (`pnpm install` in the repo root and in `tools/trailer/`, a pnpm project of its own, then `pnpm run trailer` and `pnpm run poster` there; needs Node and Chrome). `pnpm run timelapse` there renders `media/timelapse.mp4`: the same police chase in every release (the `v*` tags) and then today's game, cut fast between cameras, to show how it grew.
+The teaser and poster are rendered from the game itself by the scripts in `tools/trailer/` (`pnpm install` in the repo root and in `tools/trailer/`, a pnpm project of its own, then `pnpm run trailer` and `pnpm run poster` there; needs Node and Chrome). Without Google Chrome, set `CHROME` to Playwright's Chromium (`~/Library/Caches/ms-playwright/chromium-*/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing`). `pnpm run release-trailer` renders `media/release-v0.1.0.mp4` and its gif, a cut of what a release brings (`tools/trailer/release-shots.js`, whose `VERSION` names the release). `pnpm run timelapse` there renders `media/timelapse.mp4`: the same police chase in every release (the `v*` tags) and then today's game, cut fast between cameras, to show how it grew.
 
 ## Play
 

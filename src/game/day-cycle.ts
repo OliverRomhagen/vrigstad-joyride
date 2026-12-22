@@ -102,8 +102,8 @@ export function makePace(running = true): DayPace {
 }
 
 /**
- * One fixed step of the game's rules (dt s) at the clock's pace, so it stands still while paused and keeps time with the
- * rules. Returns whether the time moved, so the light is only worked out when it did.
+ * dt s at the clock's pace: one fixed step of the game's rules, so it keeps time with them, or while paused a frame's real
+ * time, so the day doesn't stop behind the menu. Returns whether the time moved, so the light is only worked out when it did.
  */
 export function stepClock(c: DayClock, pace: DayPace, dt: number): boolean {
   if (!pace.running || pace.real) return false;
@@ -513,8 +513,8 @@ export function registerDayCommands(
     group({
       help: 'show or set the time of day, hold the clock, or speed it up',
       details: c.real
-        ? `The clock keeps Swedish time. dawn and dusk are ${REAL_EDGE_H} h after today's sunrise and before its sunset, night is ${REAL_NIGHT_H}:00. An hour or a speed leaves Swedish time: the clock then runs on the game's time, which stands still while paused and falls behind below 15 fps, until time real.`
-        : `The night is a ${NIGHT_S} s skip from dusk to dawn: night jumps to its middle. The clock runs on the game's time, which stands still while paused and falls behind below 15 fps.`,
+        ? `The clock keeps Swedish time. dawn and dusk are ${REAL_EDGE_H} h after today's sunrise and before its sunset, night is ${REAL_NIGHT_H}:00. An hour or a speed leaves Swedish time: the clock then runs on the game's time, and on real time while paused, and falls behind below 15 fps, until time real.`
+        : `The night is a ${NIGHT_S} s skip from dusk to dawn: night jumps to its middle. The clock runs on the game's time, and on real time while paused, and falls behind below 15 fps.`,
       examples: ['time', 'time 16:30', 'time dusk', 'time hold', 'time speed 20'],
       args: [
         optional(

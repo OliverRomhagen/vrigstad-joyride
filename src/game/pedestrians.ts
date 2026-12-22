@@ -10,10 +10,12 @@ import { type Car, CarMode } from './cars';
 import { type CrowdZone, crowdMultiplierAt, TORGET_CROWD } from './crowd-hours';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 import { awaySide, carComing, type DodgeRule, dodgeBy, type Incoming } from './sim/dodge';
+import { glanceRangeM } from './sim/raggar';
 
 // Each 50 m cell gets a density (0..1): how built-up the cell and its neighbours are, plus a boost near named places.
 // NPC_ZONES hand-tunes spots on top of that (m multiplies the density within r metres), with hours of their own (#1779).
 const _onCar = { x: 0, z: 0 }; // nearestOnSpine writes here: no allocation per walker per car
+const _spot = { x: 0, z: 0, dx: 0, dz: 0 }; // pathSpot writes here
 const NPC_ZONES: readonly (CrowdZone & { m: number })[] = [{ x: -8.9, z: 30.1, r: 80, m: 1.8, hours: TORGET_CROWD }]; // Torget
 const THIN_MIN_M = 150; // when the area or the hour wants fewer people, one at a time leaves from at least this far away, where few would notice
 /** the most pedestrians around the player at once, in the busiest places */
@@ -21,6 +23,10 @@ export const NPC_MAX = 42;
 const NPC_MAX_COARSE = 26; // on a touch screen
 const NPC_NEAR = 200,
   NPC_FAR = 250; // spawn / despawn radius around the player (m)
+// Two people standing still close together turn to face each other, as if chatting: paired once, when one of them
+// stops, with the nearest one already standing; the pair lasts until either walks on. No rolls, so nothing shifts.
+const CHAT_M = 2.5; // how close another standing person must be to pair with (m)
+const CHAT_MIN_S = 1; // and how much longer both must still stand, or the pair is over before it shows (s)
 const LOST_RUN = 2; // back on their feet off their path, they run back to it at this many times their walking speed
 export const LOST_MAX_S = 8; // and if they're not there after this long (s), a house is in the way: they're put on it
 
@@ -78,6 +84,7 @@ const THROWN_SEED = 1763;
 type Point = { x: number; z: number };
 /** Where a pedestrian is on the walk graph: road ri, from vertex a towards a + dir, t metres along; the same shape as a car's. */
 export interface Npc extends Point {
+  id: number; // stable while they're in the crowd (an index isn't: removals shift it), for links between people
   ri: number;
   a: number;
   dir: number;
@@ -96,6 +103,11 @@ export interface Npc extends Point {
   scale: number; // their size: 1 is the standard person; drawn by render/pedestrian-meshes.ts, which owns their model
   down?: boolean; // knocked over: the ragdolls (src/game/ragdolls.ts) move them until they clear this
   lost?: number; // back on their feet off their path: they run back to it rather than snap, for at most this many more seconds
+  // Standing together with the person whose id this is, turned to face them (chatH, the heading set when they paired); both
+  // are cleared when either walks on. A link to another person is their id, never the object, so the crowd stays plain data
+  // that copies to a worker or over the network: later links between people (groups, following) copy this shape.
+  chatId?: number;
+  chatH?: number;
   dodge?: Dodge; // jumping out of a car's way, while s > 0: made on the first jump and reused after
 }
 
@@ -134,6 +146,7 @@ export interface CrowdDeps {
   readonly hit?: ((n: Npc, car: Point) => boolean) | null;
   readonly player: Point; // angry pedestrians run at it
   readonly inCar: boolean;
+  readonly raggar?: number; // the Raggarpoäng of the car you drive (0 on foot): a loud car draws glances from further off
   /** the player is out of reach (in a safehouse, or on the Gripen! or Däckad! card, put somewhere else after it): angry pedestrians give up */
   readonly outOfReach: boolean;
   toast(msg: string): void;
@@ -162,6 +175,7 @@ export class Crowd {
   private readonly lineRnd = makeRnd(2910); // own stream: who shouts what doesn't shift the game's rolls
   private readonly thrownRnd = makeRnd(THROWN_SEED); // own stream: a thrown-out driver's look doesn't shift the game's rolls
   private shoutT = 0; // s until someone knocked down can shout again
+  private nextId = 1; // the id the next person to join the crowd gets
 
   constructor(g: CrowdDeps) {
     this.g = g;
@@ -238,6 +252,7 @@ export class Crowd {
         speed: 1.05 + rnd() * 0.45,
         idle: rnd() < 0.3 ? 2 + rnd() * 10 : 0,
         walk: 10 + rnd() * 30,
+        id: this.nextId++,
         x: 0,
         z: 0,
         h: 0,
@@ -264,6 +279,7 @@ export class Crowd {
     const roll = this.thrownRnd,
       at = this.nearestSegment(x, z),
       n: Npc = {
+        id: this.nextId++,
         ri: at.ri,
         a: at.a,
         dir: 1,
@@ -326,19 +342,22 @@ export class Crowd {
 
   private updateNpc(n: Npc, dt: number) {
     if (n.down) {
+      if (n.chatId !== undefined) this.unpair(n); // knocked over: the one they stood with faces their own way again
       // knocked over mid-jump, by a car or a shot: the jump is over, so it mustn't resume along the old car's line once they're up
       if (n.dodge) n.dodge.s = 0;
       return;
     }
-    const { rnd, advance, cars, hit, player, inCar, outOfReach, walkOffset, toast, sayLater, shove } = this.g,
+    const { rnd, advance, cars, hit, player, inCar, outOfReach, toast, sayLater, shove } = this.g,
       { R } = this;
     const d0 = this.densAt(n.x, n.z),
       mad = n.mad > 0;
+    let stopped = false; // stopped walking this step: they pair up once they're where they'll stand
     if (n.gawk > 0) n.gawk -= dt;
     // a jump is over once they're angry: chasing you beats it, and it mustn't wait to resume along an old car's line
     if (mad && n.dodge) n.dodge.s = 0;
     else if (!mad && !(n.dodge && n.dodge.s > 0)) this.spotCar(n);
     const dodge = !mad && n.dodge && n.dodge.s > 0 ? n.dodge : null;
+    if (n.chatId !== undefined && (mad || dodge || n.idle <= 0)) this.unpair(n); // walked on, after the player or jumped from a car
     if (mad) {
       // chasing: their place on the path waits for them
       n.mad -= dt;
@@ -360,6 +379,7 @@ export class Crowd {
         else {
           n.idle = (3 + rnd() * 12) * (1 - NIGHT_STOP_CUT * dark);
           n.walk = (12 + rnd() * 40 * (1.2 - d0)) * (1 + NIGHT_WALK_LONGER * dark); // busy places: shorter walks between stops
+          stopped = !n.lost; // not while running back to their path
         }
       }
     }
@@ -371,14 +391,8 @@ export class Crowd {
       r = R[n.ri];
       L = this.segLen(r, n.a, n.a + n.dir);
     }
-    const A = r.p[n.a],
-      B = r.p[n.a + n.dir],
-      dx = (B[0] - A[0]) / L,
-      dz = (B[1] - A[1]) / L,
-      off = r.c <= 3 ? walkOffset(n.ri, (n.side * n.dir) as -1 | 1) * n.side : 0; // side of travel times direction: the road's own side
-    const k = n.first ? 1 : Math.min(1, dt * 4),
-      px = A[0] + dx * n.t - dz * off,
-      pz = A[1] + dz * n.t + dx * off;
+    const { x: px, z: pz, dx, dz } = this.pathSpot(n); // their place on the path, and the way along it
+    const k = n.first ? 1 : Math.min(1, dt * 4);
     let rx = 0,
       rz = 0;
     if (mad) {
@@ -440,6 +454,8 @@ export class Crowd {
       n.x += (px - n.x) * k;
       n.z += (pz - n.z) * k;
     }
+    // from (px, pz), not n.x/n.z: they still trail their place on the path and ease the rest of the way after stopping
+    if (stopped) this.pairUp(n, px, pz);
     for (const c of cars) {
       if (Math.abs(n.x - c.x) > c.T.lengthM || Math.abs(n.z - c.z) > c.T.lengthM) continue;
       nearestOnSpine(c, n.x, n.z, _onCar);
@@ -472,8 +488,8 @@ export class Crowd {
       }
     }
     this.collide(n, 0.35);
-    // walking: face the way along the path; standing around: glance at the player when they come close, or stare while gawking;
-    // angry: glare at the player
+    // walking: face the way along the path; standing around: glance at the player when they come close, or stare while gawking,
+    // else face whoever they stand with; angry: glare at the player
     const ph = Math.hypot(player.x - n.x, player.z - n.z),
       want =
         n.mad > 0
@@ -483,12 +499,81 @@ export class Crowd {
             : dodge
               ? n.h // startled by a car: frozen as they were, for a moment
               : n.idle > 0
-                ? ph < 8 || n.gawk > 0
+                ? ph < glanceRangeM(this.g.inCar ? (this.g.raggar ?? 0) : 0) || n.gawk > 0
                   ? Math.atan2(player.x - n.x, -(player.z - n.z))
-                  : n.h
+                  : (n.chatH ?? n.h)
                 : Math.atan2(dx, -dz);
     n.h = n.first ? want : wrap(n.h + wrap(want - n.h) * Math.min(1, dt * 5));
     n.first = false; // drawn by render/pedestrian-meshes.ts, between this step and the last
+  }
+
+  /** n has just stopped, to stand at (x, z): pairs them with the nearest other person standing within CHAT_M, who isn't paired yet. Both must stand at least CHAT_MIN_S more. */
+  private pairUp(n: Npc, x: number, z: number) {
+    if (n.idle < CHAT_MIN_S) return; // today's shortest stop (1.5 s, at night) is longer, but a shorter one would pair for a blink
+    let best: Npc | null = null,
+      bestD = CHAT_M,
+      bx = 0,
+      bz = 0;
+    for (const m of this.npcs) {
+      if (
+        m === n ||
+        m.chatId !== undefined ||
+        m.down ||
+        m.mad > 0 ||
+        m.lost ||
+        (m.dodge && m.dodge.s > 0) ||
+        m.idle < CHAT_MIN_S
+      )
+        continue;
+      // where m stands once settled: one who stopped a moment ago still trails it
+      const at = this.pathSpot(m),
+        d = Math.hypot(at.x - x, at.z - z);
+      if (d < bestD) {
+        best = m;
+        bestD = d;
+        bx = at.x;
+        bz = at.z;
+      }
+    }
+    if (!best) return;
+    // they stand still while paired, so each faces where the other will stand
+    n.chatId = best.id;
+    n.chatH = Math.atan2(bx - x, -(bz - z));
+    best.chatId = n.id;
+    best.chatH = Math.atan2(x - bx, -(z - bz));
+  }
+
+  /** n's place on the path, where a calm person eases to, and the unit direction along it, into a shared scratch point: read it before the next call. */
+  private pathSpot(n: Npc) {
+    const r = this.R[n.ri],
+      L = this.segLen(r, n.a, n.a + n.dir),
+      A = r.p[n.a],
+      B = r.p[n.a + n.dir],
+      dx = (B[0] - A[0]) / L,
+      dz = (B[1] - A[1]) / L,
+      off = r.c <= 3 ? this.g.walkOffset(n.ri, (n.side * n.dir) as -1 | 1) * n.side : 0; // side of travel times direction: the road's own side
+    _spot.x = A[0] + dx * n.t - dz * off;
+    _spot.z = A[1] + dz * n.t + dx * off;
+    _spot.dx = dx;
+    _spot.dz = dz;
+    return _spot;
+  }
+
+  /** Ends n's pair, for both of them: a scan of the crowd, only when a pair ends. */
+  private unpair(n: Npc) {
+    for (const m of this.npcs)
+      if (m !== n && m.id === n.chatId && m.chatId === n.id) {
+        m.chatId = undefined;
+        m.chatH = undefined;
+      }
+    n.chatId = undefined;
+    n.chatH = undefined;
+  }
+
+  /** Takes npcs[i] out of the crowd, ending any pair they were in. */
+  private remove(i: number) {
+    this.unpair(this.npcs[i]);
+    this.npcs.splice(i, 1);
   }
 
   // A car coming at n starts a jump out of its way, to the side of its path they're on. Traffic is left out: it keeps to its
@@ -537,7 +622,7 @@ export class Crowd {
     for (let i = npcs.length - 1; i >= 0; i--) {
       const n = npcs[i];
       if (!n.down && n.mad <= 0 && Math.hypot(n.x - T.x, n.z - T.z) > THIN_MIN_M) {
-        npcs.splice(i, 1);
+        this.remove(i);
         return;
       }
     }
@@ -554,7 +639,7 @@ export class Crowd {
       this.npcX = T.x;
       this.npcZ = T.z;
       for (let i = npcs.length - 1; i >= 0; i--)
-        if (Math.hypot(npcs[i].x - T.x, npcs[i].z - T.z) > NPC_FAR) npcs.splice(i, 1);
+        if (Math.hypot(npcs[i].x - T.x, npcs[i].z - T.z) > NPC_FAR) this.remove(i);
       let s = 0;
       for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) s += this.densAt(T.x + i * RC, T.z + j * RC);
       const want = Math.round(

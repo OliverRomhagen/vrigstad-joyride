@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { LIT_WINDOWS_NAME, LitWindows } from '#game/render/lit-windows';
+import { LIT_WINDOWS_NAME, LitWindows, windowLook } from '#game/render/lit-windows';
 
 const house = { x: 12, z: -30 };
 /** adds `n` windows of one house along a wall running east, 1 m apart */
@@ -34,17 +34,39 @@ describe('LitWindows', () => {
   it('draws nothing by day, and fades the panes in as it gets dark', () => {
     const { lit, mesh } = build(50),
       material = mesh?.material as THREE.MeshBasicMaterial;
-    lit.update(0);
+    lit.update(0, 21);
     expect(mesh?.visible).toBe(false);
     expect(lit.shown).toBe(false);
-    lit.update(0.35);
+    lit.update(0.35, 21);
     expect(mesh?.visible).toBe(true);
     expect(lit.shown).toBe(true);
     const half = material.color.r;
     expect(half).toBeGreaterThan(0);
     expect(half).toBeLessThan(1);
-    lit.update(1);
+    lit.update(1, 21);
     expect(material.color.r).toBe(1);
+  });
+
+  it('draws fewer panes at 02:00 than at 21:00: the ones that stay up latest, the same every night', () => {
+    const { lit, mesh } = build(400),
+      shownAt = (hour: number) => {
+        lit.update(1, hour);
+        const g = mesh?.geometry as THREE.BufferGeometry,
+          xs = new Set<number>();
+        // the panes stand 1 m apart, so the middle of one's first and third corner is its window's number
+        for (let i = 0; i < g.drawRange.count; i += 6) {
+          const x = (k: number) => g.getAttribute('position').getX(g.index?.getX(i + k) as number);
+          xs.add(Math.round((x(0) + x(2)) / 2));
+        }
+        return xs;
+      };
+    const evening = shownAt(21),
+      night = shownAt(2);
+    expect(evening.size).toBe(lit.count);
+    const upLate = [...evening].filter(w => windowLook(house.x, house.z, w).bedtime < 0.1);
+    expect(night).toEqual(new Set(upLate));
+    expect(night.size).toBeGreaterThan(0);
+    expect(shownAt(2)).toEqual(night);
   });
 
   it('frees its mesh and material', () => {

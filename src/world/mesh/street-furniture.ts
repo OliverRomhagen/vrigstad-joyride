@@ -1,8 +1,9 @@
 import '#world/three-legacy';
 import * as THREE from 'three';
 import { placementFeet } from '#world/furniture/bales';
-import type { FurnitureModelId, FurnitureSource } from '#world/furniture/definitions';
+import { type FurnitureModelId, type FurnitureSource, POLE_WIRES } from '#world/furniture/definitions';
 import type { FurniturePlacement } from '#world/furniture/placement';
+import { wireSpans } from '#world/furniture/poles';
 import { SOURCE_TINTS } from './sidewalk-mesh';
 
 // Street furniture as low-poly Swedish small-town models (#144): one InstancedMesh per model and map cell, set once
@@ -229,6 +230,59 @@ function silageBale(wrap: number): FurnitureModel {
   };
 }
 
+const POLE_WOOD = 0x6b5a48,
+  INSULATOR = 0xd9d6cc;
+/** A weathered wooden utility pole with a crossarm square to the road and an insulator under each of its three wires. */
+function utilityPole(): FurnitureModel {
+  const insulatorM = 0.2,
+    [, top] = POLE_WIRES,
+    [arm] = POLE_WIRES;
+  return {
+    body: merge([
+      [cylinder(0.1, 0.15, top.y - insulatorM, 7, 0), POLE_WOOD],
+      [box(0.1, 0.12, 2 * Math.abs(arm.z) + 0.2, 0, arm.y - insulatorM - 0.06, 0), POLE_WOOD],
+      ...POLE_WIRES.map(({ y, z }): Part => [box(0.08, insulatorM, 0.08, 0, y - insulatorM / 2, z), INSULATOR]),
+    ]),
+  };
+}
+const WIRE = 0x23262a;
+/** how far a wire sags in its middle, as a share of its span: it still clears a truck past a missing pole */
+const WIRE_SAG_SHARE = 0.016;
+/** straight pieces a wire is drawn in */
+const WIRE_PIECES = 8;
+
+/** Every span's three wires as one mesh of line segments. */
+function wires(placements: readonly FurniturePlacement[], groundAt: (x: number, z: number) => number) {
+  const pos: number[] = [];
+  const end = (p: FurniturePlacement, w: { y: number; z: number }) => ({
+    x: p.x + Math.sin(p.rotationY) * w.z * p.scale,
+    y: groundAt(p.x, p.z) + w.y * p.scale,
+    z: p.z + Math.cos(p.rotationY) * w.z * p.scale,
+  });
+  for (const [from, to] of wireSpans(placements))
+    for (const w of POLE_WIRES) {
+      const a = end(from, w),
+        b = end(to, w),
+        sagM = WIRE_SAG_SHARE * Math.hypot(b.x - a.x, b.z - a.z);
+      const at = (t: number) =>
+        pos.push(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - 4 * sagM * t * (1 - t), a.z + (b.z - a.z) * t);
+      for (let i = 0; i < WIRE_PIECES; i++) {
+        at(i / WIRE_PIECES);
+        at((i + 1) / WIRE_PIECES);
+      }
+    }
+  if (!pos.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  const mesh = new THREE.LineSegments(
+    g,
+    new THREE.LineBasicMaterial({ color: new THREE.Color(WIRE).convertSRGBToLinear() }),
+  );
+  mesh.name = 'furniture:wires';
+  mesh.matrixAutoUpdate = false;
+  return mesh;
+}
+
 /** Every model by id; the registry is the seam where a GLB-backed model could later stand in (#59). */
 export const FURNITURE_MODELS: Readonly<Record<FurnitureModelId, () => FurnitureModel>> = {
   'lamp-arm': () => lamp(6.5, 1.25, 1),
@@ -248,6 +302,7 @@ export const FURNITURE_MODELS: Readonly<Record<FurnitureModelId, () => Furniture
   'roadside-post': roadsidePost,
   'silage-bale-white': () => silageBale(0xe9ebe6),
   'silage-bale-green': () => silageBale(0x3d6545),
+  'utility-pole': utilityPole,
 };
 
 export interface StreetFurnitureOptions {
@@ -272,6 +327,8 @@ const CELL_M = 400;
  */
 export class StreetFurniture {
   readonly meshes: THREE.InstancedMesh[] = [];
+  /** the wires between the utility poles, null without any */
+  readonly wires: THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial> | null;
   /** the lamp glass, shared by every lamp, for the night (#99) to light */
   readonly materials: { body: THREE.MeshLambertMaterial; luminaire: THREE.MeshLambertMaterial };
   readonly triangles: number;
@@ -351,6 +408,7 @@ export class StreetFurniture {
       }
     }
     this.triangles = triangles;
+    this.wires = wires(placements, groundAt);
   }
 
   /**
@@ -434,6 +492,8 @@ export class StreetFurniture {
       mesh.geometry.dispose();
       mesh.dispose();
     }
+    this.wires?.geometry.dispose();
+    this.wires?.material.dispose();
     this.materials.body.dispose();
     if (this.ownsLuminaire) this.materials.luminaire.dispose();
   }
