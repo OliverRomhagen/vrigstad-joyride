@@ -37,33 +37,30 @@ import {
 } from './sim/upgrades';
 import { LIFT_JOBS, type LiftJob, type LiftOffer, paintName, type Skroten, shortLine } from './skroten';
 import type { GameState } from './state';
+import type { Workshop, WorkshopChoice, WorkshopNote, WorkshopStat, WorkshopTab } from './workshop';
 
 /** The garage's shelves besides the upgrades, which are a shelf each under their own names (sim/upgrades.ts). */
 export const GARAGE_SHELVES = { FIX: 'fix', PAINT: 'paint', SPECIAL: 'special', DECAL: 'decal' } as const;
 export type GarageShelf = (typeof GARAGE_SHELVES)[keyof typeof GARAGE_SHELVES] | Upgrade | PartSlot;
 export const GARAGE_TAB_IDS = PART_TABS; // the parts' shelves name their tab (sim/car-part-types.ts)
 export type GarageTab = PartTab;
-export interface GarageTabDef {
-  id: GarageTab;
-  label: string;
-  cats: readonly GarageShelf[];
-}
+export type GarageTabDef = WorkshopTab<GarageTab, GarageShelf>;
 // the tabs and their shelves, before the car narrows them: each part's shelf sits where its catalogue entry says, after the tab's own
 const partsOn = (tab: PartTab) => PART_SHELVES.filter(s => s.tab === tab).map(s => s.slot);
 export const GARAGE_TABS: readonly GarageTabDef[] = [
   {
     id: GARAGE_TAB_IDS.WORK,
     label: 'Verkstan',
-    cats: [GARAGE_SHELVES.FIX, ...UPGRADE_ORDER, ...partsOn(PART_TABS.WORK)],
+    shelves: [GARAGE_SHELVES.FIX, ...UPGRADE_ORDER, ...partsOn(PART_TABS.WORK)],
   },
   {
     id: GARAGE_TAB_IDS.PAINT,
     label: 'Lack & dekor',
-    cats: [GARAGE_SHELVES.PAINT, GARAGE_SHELVES.SPECIAL, GARAGE_SHELVES.DECAL, ...partsOn(PART_TABS.PAINT)],
+    shelves: [GARAGE_SHELVES.PAINT, GARAGE_SHELVES.SPECIAL, GARAGE_SHELVES.DECAL, ...partsOn(PART_TABS.PAINT)],
   },
-  { id: GARAGE_TAB_IDS.BODY, label: 'Kaross', cats: partsOn(PART_TABS.BODY) },
-  { id: GARAGE_TAB_IDS.SPECIAL, label: 'Specialare', cats: partsOn(PART_TABS.SPECIAL) },
-  { id: GARAGE_TAB_IDS.TUNING, label: 'Trimning', cats: partsOn(PART_TABS.TUNING) },
+  { id: GARAGE_TAB_IDS.BODY, label: 'Kaross', shelves: partsOn(PART_TABS.BODY) },
+  { id: GARAGE_TAB_IDS.SPECIAL, label: 'Specialare', shelves: partsOn(PART_TABS.SPECIAL) },
+  { id: GARAGE_TAB_IDS.TUNING, label: 'Trimning', shelves: partsOn(PART_TABS.TUNING) },
 ];
 /** Each shelf's name as the garage shows it, in Swedish. */
 export const SHELF_LABELS: Readonly<Record<GarageShelf, string>> = {
@@ -103,37 +100,14 @@ const BAR_TOP_KMH = 200,
   BAR_BRAKE = 1.6,
   BAR_STEER = 1.8; // how quick the steering is against the car's own: sport springs and the bench's quickest steps reach about 1.75
 
-/** A choice on the open shelf, as the HUD draws it. */
-export interface GarageChoice {
-  name: string;
-  help: string;
-  price: string; // 'Fitted' for what the car has, else its price
-  swatch: string | null; // a paint's colour
-  picked: boolean;
-  locked: boolean; // can't be picked: an upgrade doesn't come off again
-}
-/** One row of what the picks do to the car: now, and with what's picked. Shares are 0–1, for a bar. */
-export interface GarageStat {
-  label: string;
-  from: string;
-  to: string;
-  fromShare: number;
-  toShare: number;
-  better: boolean; // the picks improve it, or leave it
-}
-/** A line under the stats; `limiterKey` shows the key that flips an EPA's limiter beside it. */
-export interface GarageNote {
-  text: string;
-  limiterKey: boolean;
-}
-type Choice = { choice: GarageChoice; set(): void };
+type Choice = { choice: WorkshopChoice; set(): void };
 type ChoiceMaker = (
   name: string,
   help: string,
   price: string,
   picked: boolean,
-  extra?: Partial<GarageChoice>,
-) => GarageChoice;
+  extra?: Partial<WorkshopChoice>,
+) => WorkshopChoice;
 
 /** What the garage reads from the rest of the game. */
 export interface GarageDeps {
@@ -147,7 +121,7 @@ export interface GarageDeps {
 }
 
 /** The garage's state: the car on the lift, the open shelf, and what you've picked for it. */
-export class Garage {
+export class Garage implements Workshop<GarageTab, GarageShelf> {
   private readonly g: GarageDeps;
   private c: Car | null = null;
   private offer: LiftOffer | null = null;
@@ -162,7 +136,7 @@ export class Garage {
   };
   private said: string | null = null;
   tab: GarageTab = GARAGE_TAB_IDS.WORK;
-  cat: GarageShelf = GARAGE_SHELVES.FIX;
+  shelf: GarageShelf = GARAGE_SHELVES.FIX;
   /** Where the turntable is turning to (rad, as `turn`), or null when it isn't: a drag cancels it. */
   turnGoal: number | null = null;
   /** The camera pitch the open shelf's view wants (rad), or null after a drag took the camera. */
@@ -191,9 +165,9 @@ export class Garage {
     // the workshop's repair when it's needed, else its first shelf this car is offered (the bike has no engine shelf)
     const first = this.tabs()[0];
     this.tab = first?.id ?? GARAGE_TAB_IDS.WORK;
-    this.cat = offer.fixKr
+    this.shelf = offer.fixKr
       ? GARAGE_SHELVES.FIX
-      : (first?.cats.find(cat => cat !== GARAGE_SHELVES.FIX) ?? GARAGE_SHELVES.FIX);
+      : (first?.shelves.find(cat => cat !== GARAGE_SHELVES.FIX) ?? GARAGE_SHELVES.FIX);
     this.said = null;
     this.turn = 0;
     this.showShelf(true);
@@ -236,7 +210,7 @@ export class Garage {
 
   // sets the goals for the open shelf's view; `now` puts the turntable there without the glide
   private showShelf(now = false) {
-    const view = SHELF_VIEWS[this.cat];
+    const view = SHELF_VIEWS[this.shelf];
     this.turnGoal = turnFor(view);
     this.pitchGoal = SHOWROOM_VIEW_TABLE[view].pitch;
     if (now) {
@@ -255,7 +229,7 @@ export class Garage {
     const tab = this.tabs().find(t => t.id === id);
     if (!tab) return;
     this.tab = id;
-    this.cat = tab.cats[0];
+    this.shelf = tab.shelves[0];
     this.said = null;
     this.showShelf();
     this.version++;
@@ -275,27 +249,30 @@ export class Garage {
       // the bike takes no paint, and so no decal over it: its own graphics are parts (#1814)
       return cat === GARAGE_SHELVES.FIX || !!this.offer?.paints.length;
     };
-    return GARAGE_TABS.map(t => ({ ...t, cats: t.cats.filter(shown) })).filter(t => t.cats.length);
+    return GARAGE_TABS.map(t => ({ ...t, shelves: t.shelves.filter(shown) })).filter(t => t.shelves.length);
   }
   setShelf(cat: GarageShelf) {
-    this.cat = cat;
+    this.shelf = cat;
     this.said = null;
     this.showShelf();
     this.version++;
   }
   stepShelf(d: 1 | -1) {
-    const cats = this.cats(),
-      i = cats.indexOf(this.cat);
-    this.setShelf(cats[(i + d + cats.length) % cats.length]!);
+    const shelves = this.shelves(),
+      i = shelves.indexOf(this.shelf);
+    this.setShelf(shelves[(i + d + shelves.length) % shelves.length]!);
   }
   /** The open tab's shelves. */
-  cats(): readonly GarageShelf[] {
-    return (this.tabs().find(t => t.id === this.tab) ?? this.tabs()[0]!).cats;
+  shelves(): readonly GarageShelf[] {
+    return (this.tabs().find(t => t.id === this.tab) ?? this.tabs()[0]!).shelves;
+  }
+  shelfLabel(s: GarageShelf): string {
+    return SHELF_LABELS[s];
   }
 
   /** The colour picker is open: the own-colour choice is picked on the special paint shelf, where it's one of his specials. */
   get customOpen() {
-    return !!this.c && this.cat === GARAGE_SHELVES.SPECIAL && this.want.custom;
+    return !!this.c && this.shelf === GARAGE_SHELVES.SPECIAL && this.want.custom;
   }
   /** The paint wanted, as #rrggbb: where the colour picker starts. */
   get customColour() {
@@ -325,12 +302,12 @@ export class Garage {
   }
 
   /** What the open shelf offers. */
-  choices(): GarageChoice[] {
-    return this.shelf().map(s => s.choice);
+  choices(): WorkshopChoice[] {
+    return this.shelfChoices().map(s => s.choice);
   }
   /** What's picked on a shelf, for the menu of shelves. */
   pickedName(cat: GarageShelf): string {
-    return this.shelf(cat).find(s => s.choice.picked)?.choice.name ?? '';
+    return this.shelfChoices(cat).find(s => s.choice.picked)?.choice.name ?? '';
   }
   /** The shelf has a pick that isn't on the car yet. */
   changed(cat: GarageShelf): boolean {
@@ -353,7 +330,7 @@ export class Garage {
 
   /** Picks the i-th choice on the open shelf, and tries it on. */
   pick(i: number) {
-    const s = this.shelf()[i];
+    const s = this.shelfChoices()[i];
     if (!s || s.choice.locked) return;
     s.set();
     this.tryOn(this.want.paint, this.want.decal, this.want.parts);
@@ -432,7 +409,7 @@ export class Garage {
     if (!c || !o) return '';
     const price = (cat: typeof GARAGE_SHELVES.PAINT | typeof GARAGE_SHELVES.SPECIAL) =>
       fmtKr(o.paints.find(p => p.special === (cat === GARAGE_SHELVES.SPECIAL))?.kr ?? 0);
-    switch (this.cat) {
+    switch (this.shelf) {
       case GARAGE_SHELVES.FIX:
         if (!o.fixKr) return '”Fin ' + this.g.carName(c) + '! Va ska ja göra mä den?”';
         if (c.dmg <= 0) return '”Punka, va? ' + fmtKr(o.fixKr) + ' för ett nytt däck, så rullar den rakt igen.”';
@@ -464,12 +441,12 @@ export class Garage {
           ? '”Lite dekor? Ja målar för hand, så den blir som ingen annans.”'
           : '”På en traktor? Dä finns ju ingen plåt å måla på.”';
       default:
-        return shelfFor(this.cat)?.pelle ?? '';
+        return shelfFor(this.shelf)?.pelle ?? '';
     }
   }
 
   /** What the picks do to the car, now → with them. */
-  stats(): GarageStat[] {
+  stats(): WorkshopStat[] {
     const c = this.c;
     if (!c) return [];
     const now = { ...c, parts: this.own.parts }, // c wears what's tried on
@@ -484,7 +461,7 @@ export class Garage {
       fa: string,
       fb: string,
       lowerIsBetter = false,
-    ): GarageStat => ({
+    ): WorkshopStat => ({
       label,
       from: fa,
       to: fb,
@@ -541,17 +518,17 @@ export class Garage {
    * its top speed whatever a part does (topSpeedOf): shown while the picks would raise it, so the gain a part such as the bench's long
    * gearing or a turbo promises reads as lost, not missing.
    */
-  note(): GarageNote | null {
+  note(): WorkshopNote | null {
     const c = this.c;
     if (!c) return null;
     const mods = this.want.mods,
       switchable = hasLimiterSwitch({ type: c.type, mods });
     if (!hasLimiterSwitch(c) && switchable)
-      return { text: 'T flips the limiter under the wheel: a Volvo’s top speed.', limiterKey: true };
+      return { text: 'T flips the limiter under the wheel: a Volvo’s top speed.', key: 'T' };
     const limited = c.type === 'epa' && !(switchable && c.limiterOff);
     const top = effectOf(this.want.parts, PART_EFFECTS.TOP_SPEED);
     return limited && top > 1 && top !== effectOf(this.own.parts, PART_EFFECTS.TOP_SPEED)
-      ? { text: 'The limiter holds its top speed: what a part adds to it is lost.', limiterKey: false }
+      ? { text: 'The limiter holds its top speed: what a part adds to it is lost.', key: null }
       : null;
   }
 
@@ -644,7 +621,7 @@ export class Garage {
   }
 
   // the choices on a shelf, each with what picking it does
-  private shelf(cat: GarageShelf = this.cat): Choice[] {
+  private shelfChoices(cat: GarageShelf = this.shelf): Choice[] {
     const o = this.offer,
       c = this.c,
       w = this.want;
@@ -654,8 +631,8 @@ export class Garage {
       help: string,
       price: string,
       picked: boolean,
-      extra: Partial<GarageChoice> = {},
-    ): GarageChoice => ({
+      extra: Partial<WorkshopChoice> = {},
+    ): WorkshopChoice => ({
       name,
       help,
       price,
@@ -760,7 +737,7 @@ export class Garage {
   private partShelf(
     slot: PartSlot,
     o: LiftOffer,
-    choice: (name: string, help: string, price: string, picked: boolean) => GarageChoice,
+    choice: (name: string, help: string, price: string, picked: boolean) => WorkshopChoice,
   ): Choice[] {
     const shelf = shelfFor(slot),
       offer = o.parts.find(p => p.slot === slot);

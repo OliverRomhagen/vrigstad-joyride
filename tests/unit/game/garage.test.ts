@@ -74,7 +74,7 @@ function onLift(o: { type?: CarType; car?: Partial<Car>; kr?: number; calm?: boo
   });
   // picks the choice named `name` on shelf `cat`
   const pick = (cat: Parameters<Garage['setShelf']>[0], name: string) => {
-    garage.setTab(GARAGE_TABS.find(t => t.cats.includes(cat))!.id);
+    garage.setTab(GARAGE_TABS.find(t => t.shelves.includes(cat))!.id);
     garage.setShelf(cat);
     const i = garage.choices().findIndex(c => c.name === name);
     expect(i, name + ' on ' + cat).toBeGreaterThanOrEqual(0);
@@ -89,7 +89,7 @@ describe("Plåt-Pelle's garage", () => {
     expect(t.skroten.open()).toBe(true);
     expect(t.garage.isOpen).toBe(true);
     expect(t.garage.car).toBe(t.car);
-    expect(t.garage.cat).toBe('fix');
+    expect(t.garage.shelf).toBe('fix');
     expect(t.garage.choices().map(c => c.name)).toEqual(['Som den ä', 'Laga']);
   });
 
@@ -338,7 +338,7 @@ describe("Plåt-Pelle's garage", () => {
     t.skroten.open();
     expect(t.garage.note()).toBe(null);
     t.pick('engine', 'Trimma motorn');
-    expect(t.garage.note()).toMatchObject({ text: expect.stringContaining('limiter'), limiterKey: true });
+    expect(t.garage.note()).toMatchObject({ text: expect.stringContaining('limiter'), key: 'T' });
   });
 
   it('offers a tractor no decals, which has no panels for one', () => {
@@ -605,7 +605,7 @@ describe('the garage turning the car to the shelf', () => {
     const t = onLift();
     t.skroten.open();
     t.garage.setTab(GARAGE_TAB_IDS.BODY);
-    expect(t.garage.cats()).toEqual(expect.arrayContaining([PART_SLOTS.HEADLIGHTS, PART_SLOTS.TAIL_LIGHTS]));
+    expect(t.garage.shelves()).toEqual(expect.arrayContaining([PART_SLOTS.HEADLIGHTS, PART_SLOTS.TAIL_LIGHTS]));
     t.garage.setShelf(PART_SLOTS.HEADLIGHTS);
     expect(t.garage.turnGoal).toBeCloseTo(turnFor(SHOWROOM_VIEWS.FRONT));
     t.garage.setShelf(PART_SLOTS.TAIL_LIGHTS);
@@ -631,8 +631,8 @@ describe('parts in the garage', () => {
   it('opens a bike, which has no engine shelf, on the first shelf it is offered', () => {
     const t = onLift({ type: 'crosser' });
     t.skroten.open();
-    expect(t.garage.cats()).not.toContain('engine');
-    expect(t.garage.cats()).toContain(t.garage.cat);
+    expect(t.garage.shelves()).not.toContain('engine');
+    expect(t.garage.shelves()).toContain(t.garage.shelf);
     expect(t.garage.choices().length).toBeGreaterThan(0);
   });
 
@@ -646,7 +646,7 @@ describe('parts in the garage', () => {
   it('lists the rims after the decals, stock first, with prices', () => {
     const t = onLift();
     openRims(t);
-    expect(t.garage.cats()).toEqual(['paint', 'special', 'decal', 'rims', 'finish', 'vinyl', 'sticker', 'tint']);
+    expect(t.garage.shelves()).toEqual(['paint', 'special', 'decal', 'rims', 'finish', 'vinyl', 'sticker', 'tint']);
     expect(t.garage.choices().map(c => [c.name, c.price, c.picked])).toEqual([
       ['Original', 'Fitted', true],
       ['Krom', fmtKr(rimKr(RIM_FINISHES.CHROME)), false],
@@ -715,7 +715,7 @@ describe('parts in the garage', () => {
     bike.skroten.open();
     const paint = bike.garage.tabs().find(t => t.id === 'paint')!;
     // no Lack, Speciallack or Dekor: its paint is part of its model (#1814)
-    expect(paint.cats).toEqual([
+    expect(paint.shelves).toEqual([
       PART_SLOTS.BIKE_PLASTICS,
       PART_SLOTS.BIKE_GRAPHICS,
       PART_SLOTS.BIKE_NUMBER,
@@ -723,7 +723,7 @@ describe('parts in the garage', () => {
     ]);
     const tractor = onLift({ type: 'traktor' });
     tractor.skroten.open();
-    expect(tractor.garage.tabs().find(t => t.id === 'paint')!.cats).not.toContain(PART_SLOTS.RIMS);
+    expect(tractor.garage.tabs().find(t => t.id === 'paint')!.shelves).not.toContain(PART_SLOTS.RIMS);
     expect(tractor.garage.bill().jobs).toBe(0);
   });
 
@@ -784,7 +784,7 @@ describe('parts in the garage', () => {
     epa.pick(PART_SLOTS.TUNE_GEARING, 'Kort');
     expect(epa.garage.note()).toBe(null); // a short gearing lowers the top speed, which the limiter lets through
     epa.pick(PART_SLOTS.TUNE_GEARING, 'Lång');
-    expect(epa.garage.note()).toMatchObject({ text: expect.stringContaining('is lost'), limiterKey: false });
+    expect(epa.garage.note()).toMatchObject({ text: expect.stringContaining('is lost'), key: null });
     epa.pick(PART_SLOTS.TURBO, 'Liten turbo'); // it pulls harder, and what it adds to the top speed is lost too
     expect(epa.garage.note()).toMatchObject({ text: expect.stringContaining('is lost') });
     const turbo = onLift({ type: 'epa', car: { parts: { [PART_SLOTS.TURBO]: 'small' } } });
