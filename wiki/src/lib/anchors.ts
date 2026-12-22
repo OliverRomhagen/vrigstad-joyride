@@ -8,3 +8,6 @@ export const headingId = (text: string) =>
     .toLowerCase()
     .replace(/[^\p{L}\p{M}\p{Nd}\p{Nl}\p{Pc}\p{Alphabetic} -]/gu, '')
     .replace(/ /g, '-');
+
+/** The id of a page's "Linked from" box (routes/wiki/[...slug]): no heading may take it, as the lore index checks. */
+export const LINKED_FROM_ID = 'linked-from';
