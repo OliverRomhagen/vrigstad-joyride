@@ -1,10 +1,20 @@
 // A look from the character builder (#18) as a box person: the box person's plan with its head, hair, cap and legs
 // changed, the colours to paint it in, and how wide to draw it. The colours and shapes are placeholders, as the option
 // lists are, until the wardrobe (#137) and the village's posable people (#1025) bring the real ones. The default look is
-// the box person exactly, in the player's old yellow shirt and blue jeans.
+// the box person, in the player's old yellow shirt and blue jeans, with a face (#2086).
 import { SKIN, SKIN_DARK } from '#game/appearance-colours';
+import { faceParts, SKIN_DARK_SHADE, SKIN_SHADE } from '#game/cast/body';
 import { type Appearance, Bottom, Build, Face, Hair, Hat, Skin, Top } from '#game/sim/appearance';
-import { BOX_PERSON, type BodyBox, BodyPartName, type BodyPlan, LookSlot, type Paint, partOf } from './person-body';
+import {
+  BOX_PERSON,
+  type BodyBox,
+  BodyPartName,
+  type BodyPlan,
+  LookSlot,
+  type OwnColour,
+  type Paint,
+  partOf,
+} from './person-body';
 
 const SKINS: Record<Appearance['skin'], string> = {
   [Skin.LIGHT]: '#f0cfb0',
@@ -14,6 +24,12 @@ const SKINS: Record<Appearance['skin'], string> = {
 const TOPS: Record<Appearance['top'], string> = { [Top.TSHIRT]: '#f2c230', [Top.JACKET]: '#3d5a40' };
 const BOTTOMS: Record<Appearance['bottom'], string> = { [Bottom.JEANS]: '#2b3a55', [Bottom.SHORTS]: '#6b5a3a' };
 const HAIR_COLOUR = '#5a4632';
+/** The nose, a shade darker than each skin, as the cast's are (cast/body.ts); the light one darkened as SKIN_SHADE is. */
+const SKIN_SHADES: Record<Appearance['skin'], string> = {
+  [Skin.LIGHT]: '#dcb392',
+  [Skin.MEDIUM]: SKIN_SHADE,
+  [Skin.DARK]: SKIN_DARK_SHADE,
+};
 /** How wide each build is drawn, as a share of the box person's width. */
 const WIDTHS: Record<Appearance['build'], number> = { [Build.SLIM]: 0.88, [Build.AVERAGE]: 1, [Build.BROAD]: 1.14 };
 
@@ -33,10 +49,20 @@ const SHORTS_LEG: readonly BodyBox[] = [
   [0.17, 0.45, 0.19, 0, -0.575, 0, LookSlot.SKIN],
 ];
 
+/** The face on `head`'s front: the cast's face kit (faceParts in cast/body.ts) with brows in the hair's colour, turned
+ * from the kit's facing (+z) to the box person's (−z). Its boxes are merged into the body's mesh, so it costs no draw
+ * call, and first person hides it with the body. */
+const faceOn = (head: BodyBox, shade: string): BodyBox[] =>
+  faceParts(head, { brow: HAIR_COLOUR, shade }).map(
+    // every colour the kit paints a face in is a hex of its own, which no look changes
+    ([sx, sy, sz, x, y, z, colour]): BodyBox => [sx, sy, sz, -x, y, -z, colour as OwnColour],
+  );
+
 /** The plan, paint and width that draw `look`. */
 export function lookBody(look: Appearance): { plan: BodyPlan; paint: Paint; widthK: number } {
   const hair = look.hair === Hair.BALD ? [] : look.hair === Hair.LONG ? [HAIR_TOP, HAIR_BACK] : [HAIR_TOP],
-    body = [TORSO, look.face === Face.LONG ? LONG_HEAD : HEAD, ...hair, ...(look.hat === Hat.CAP ? CAP : [])],
+    head = look.face === Face.LONG ? LONG_HEAD : HEAD,
+    body = [TORSO, head, ...faceOn(head, SKIN_SHADES[look.skin]), ...hair, ...(look.hat === Hat.CAP ? CAP : [])],
     leg = look.bottom === Bottom.SHORTS ? SHORTS_LEG : [LEG];
   const plan = BOX_PERSON.map(part => {
     if (part.name === BodyPartName.BODY) return { ...part, boxes: body };

@@ -1,15 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { SKIN } from '#game/appearance-colours';
+import { INK } from '#game/cast/body';
 import { lookBody } from '#game/render/look-body';
 import { BOX_PERSON, BodyPartName, LookSlot, partOf } from '#game/render/person-body';
 import { type Appearance, Bottom, Build, DEFAULT_APPEARANCE, Face, Hair, Hat, Skin } from '#game/sim/appearance';
 
+const luma = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map(i => Number.parseInt(hex.slice(i, i + 2), 16));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
 const boxes = (look: Appearance, name: BodyPartName) => partOf(lookBody(look).plan, name).boxes;
 
 describe('lookBody', () => {
-  it('draws the default look as the box person in the player’s old clothes', () => {
+  it('draws the default look as the box person in the player’s old clothes, with a face', () => {
     const { plan, paint, widthK } = lookBody(DEFAULT_APPEARANCE);
-    expect(plan).toEqual(BOX_PERSON);
+    for (const name of Object.values(BodyPartName))
+      if (name !== BodyPartName.BODY) expect(partOf(plan, name)).toEqual(partOf(BOX_PERSON, name));
+    // the box person's body, and the face's boxes in colours of their own, which no look changes
+    const body = partOf(plan, BodyPartName.BODY).boxes;
+    expect(body.filter(b => !b[6].startsWith('#'))).toEqual(partOf(BOX_PERSON, BodyPartName.BODY).boxes);
     expect(paint).toEqual({ shirt: '#f2c230', pants: '#2b3a55', hair: '#5a4632', skin: SKIN });
     expect(widthK).toBe(1);
   });
@@ -22,10 +31,34 @@ describe('lookBody', () => {
     expect(hairOf(Hair.LONG)).toHaveLength(2);
   });
 
+  it('puts eyes, brows, a nose and a mouth on the front of either head, a shade darker nose on every skin', () => {
+    for (const face of Object.values(Face))
+      for (const skin of Object.values(Skin)) {
+        const look = { ...DEFAULT_APPEARANCE, face, skin },
+          [, head, ...rest] = boxes(look, BodyPartName.BODY),
+          front = head[5] - head[2] / 2, // the box person faces −z
+          faceBoxes = rest.filter(b => b[6].startsWith('#'));
+        expect(faceBoxes.map(b => b[6])).toEqual([INK, INK, '#5a4632', '#5a4632', expect.any(String), '#5a3a30']);
+        for (const [sx, sy, sz, x, y, z] of faceBoxes) {
+          // each plate lies on the front, within the head's front face, and stands out of it towards −z
+          expect(z + sz / 2).toBeCloseTo(front, 5);
+          expect(Math.abs(x) + sx / 2).toBeLessThanOrEqual(head[0] / 2);
+          expect(Math.abs(y - head[4]) + sy / 2).toBeLessThanOrEqual(head[1] / 2);
+        }
+        const nose = faceBoxes[4][6];
+        expect(nose).not.toBe(lookBody(look).paint.skin);
+        expect(luma(nose)).toBeLessThan(luma(lookBody(look).paint.skin));
+        // the eyes stay far darker than any skin, so they read on each
+        expect(luma(lookBody(look).paint.skin) - luma(INK)).toBeGreaterThan(60);
+      }
+  });
+
   it('gives a long face a taller head, a cap two more boxes, and shorts bare legs below the knee', () => {
     const headHeight = (face: Appearance['face']) => boxes({ ...DEFAULT_APPEARANCE, face }, BodyPartName.BODY)[1][1];
     expect(headHeight(Face.LONG)).toBeGreaterThan(headHeight(Face.ROUND));
-    expect(boxes({ ...DEFAULT_APPEARANCE, hat: Hat.CAP }, BodyPartName.BODY)).toHaveLength(5);
+    expect(boxes({ ...DEFAULT_APPEARANCE, hat: Hat.CAP }, BodyPartName.BODY)).toHaveLength(
+      boxes(DEFAULT_APPEARANCE, BodyPartName.BODY).length + 2,
+    );
     for (const leg of [BodyPartName.LEFT_LEG, BodyPartName.RIGHT_LEG])
       expect(boxes({ ...DEFAULT_APPEARANCE, bottom: Bottom.SHORTS }, leg).map(b => b[6])).toEqual([
         LookSlot.PANTS,

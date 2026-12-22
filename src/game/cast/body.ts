@@ -151,8 +151,8 @@ const armsOf = ({ arms }: CastBody): [right: BoxPart[], left: BoxPart[]] =>
 // art-director agent's design.
 const MOUTH = '#5a3a30'; // brown, never red: no red at a face or a neck beside the gegga
 
-/** The boxes of face `f` on head `head`. */
-function faceParts([w, h, d, x, y, z]: BoxPart, f: FaceKit): BoxPart[] {
+/** The boxes of face `f` on head `head`, facing +z. */
+export function faceParts([w, h, d, x, y, z]: Readonly<BoxPart>, f: FaceKit): BoxPart[] {
   // a 1 cm plate centred half its depth out, so its back face lies on the head and nothing is buried: a buried edge
   // would draw its ink through the skin, as the ink is pulled a little towards the camera
   const front = z + d / 2 + 0.005,

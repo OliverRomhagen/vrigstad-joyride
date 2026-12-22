@@ -12,7 +12,7 @@ export type LookSlot = (typeof LookSlot)[keyof typeof LookSlot];
 export type Paint = Record<LookSlot, string>;
 
 /** A colour of a box's own (sRGB, `#rrggbb`), which no look changes: a badge, a camo patch, a strap. */
-type OwnColour = `#${string}`;
+export type OwnColour = `#${string}`;
 /**
  * One box of a part: its size, its centre from the part's pivot (m), and what it's painted in: a slot of the look, or a
  * colour of its own. The instanced crowd (instanced-crowd.ts) draws only slot boxes, so a plan for the crowd keeps to
