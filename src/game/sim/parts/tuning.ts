@@ -1,6 +1,8 @@
 // Plåt-Pelle's tuning bench (#463): four shelves of five steps, the stock setting in the middle, all free and changed back any time on
-// the lift. A step is a small multiplier on the car's own numbers (at most 8 %), so the bench trades one thing for another and never
-// buys anything the parts at Skroten don't. Presets that set all four at once are in tune-presets.ts.
+// the lift. A step is a small multiplier on the car's own numbers (at most 8 %), so it never buys anything the parts at Skroten don't.
+// The springs, the gearing and the brakes trade one thing for another. The steering doesn't: the driving model reads its effect only
+// as how fast the wheel follows the stick, so Snabb costs nothing and is a choice of feel (whether a cost belongs there is #1994).
+// Presets that set all four at once are in tune-presets.ts.
 import {
   PART_EFFECTS,
   PART_SLOTS,
@@ -23,12 +25,15 @@ export const TUNING = {
   STEERING_STEP: 0.04, // the time the steering takes to follow the stick: 8 % at two steps
 };
 
+/** The ids of a tuning shelf's steps, as a car's `parts` stores them (the stock setting is no part). */
+export const TUNE_STEPS = { MIN: 'min', LESS: 'less', MORE: 'more', MAX: 'max' } as const;
+
 /** Steps from the stock setting: negative towards the first name on the shelf, positive towards the last. */
 const STEPS = [
-  { id: 'min', at: -2 },
-  { id: 'less', at: -1 },
-  { id: 'more', at: 1 },
-  { id: 'max', at: 2 },
+  { id: TUNE_STEPS.MIN, at: -2 },
+  { id: TUNE_STEPS.LESS, at: -1 },
+  { id: TUNE_STEPS.MORE, at: 1 },
+  { id: TUNE_STEPS.MAX, at: 2 },
 ] as const;
 
 // An option's effects read TUNING when asked, so the tunables take effect while you play. `per` gives each effect's factor for a step
