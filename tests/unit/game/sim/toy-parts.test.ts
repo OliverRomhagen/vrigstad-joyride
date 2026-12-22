@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'vitest';
+import { RC_PLANE } from '#game/sim/rc-plane';
+import {
+  aimClimbMaxRad,
+  buildToy,
+  carSpecOf,
+  DEFAULT_BUILDS,
+  planeSpecOf,
+  TOY_PARTS,
+  type ToyBuild,
+  ToyMotion,
+  type ToyNumbers,
+  type ToyPart,
+  ToyPartKind,
+  ToySlot,
+} from '#game/sim/toy-parts';
+import { specFor } from '#game/sim/vehicle-spec';
+
+const numbersOf = (build: ToyBuild, parts?: readonly ToyPart[]): ToyNumbers => {
+  const r = buildToy(build, parts);
+  if (!r.numbers) throw new Error(r.refusal);
+  return r.numbers;
+};
+// the catalogue with one more part, for builds it has no part for
+const withPart = (part: ToyPart) => [...TOY_PARTS, part];
+const PLANE = DEFAULT_BUILDS.RC_PLANE;
+
+describe('toy parts: the default builds', () => {
+  it('give the RC car the numbers it had before parts', () => {
+    const car = numbersOf(DEFAULT_BUILDS.RC_CAR),
+      spec = carSpecOf(specFor('rc'), car);
+    expect(car.motion).toBe(ToyMotion.ROLLS);
+    expect(spec.acc).toBeCloseTo(specFor('rc').acc, 10);
+    expect(spec.max).toBeCloseTo(specFor('rc').max, 10);
+    expect(spec.handling).toBe(specFor('rc').handling); // the chassis's handling stays its own
+  });
+
+  it('give the RC plane the numbers it had before parts', () => {
+    const plane = numbersOf(PLANE),
+      spec = planeSpecOf(plane);
+    expect(plane.motion).toBe(ToyMotion.FLIES);
+    expect(spec.THRUST_MS2).toBeCloseTo(RC_PLANE.THRUST_MS2, 10);
+    expect(spec.DRAG_PER_M).toBeCloseTo(RC_PLANE.DRAG_PER_M, 10);
+    expect(spec.STALL_MS).toBeCloseTo(RC_PLANE.STALL_MS, 10);
+    expect(spec.BANK_MAX_RAD).toBe(RC_PLANE.BANK_MAX_RAD); // handling is the trainer's
+  });
+
+  it('let the mouse aim the plane up to half a radian', () => {
+    expect(aimClimbMaxRad(planeSpecOf(numbersOf(PLANE)))).toBeCloseTo(0.5, 2);
+  });
+});
+
+describe('toy parts: what a part changes', () => {
+  const BIG_MOTOR: ToyPart = {
+    id: 'big-motor',
+    kind: ToyPartKind.MOTOR,
+    name: 'Big motor',
+    massKg: 0.25,
+    dragKgPerM: 0.004,
+    thrustN: 24,
+  };
+  const HEAVY_TRAINER: ToyPart = {
+    id: 'heavy-trainer',
+    kind: ToyPartKind.CHASSIS,
+    name: 'Heavy trainer',
+    motion: ToyMotion.FLIES,
+    massKg: 1.05, // 0.2 kg more than the trainer, as a pair of guns will be
+    dragKgPerM: 0.022,
+    wingM2: 0.25,
+    mounts: 2,
+  };
+
+  it('fits a motor to any chassis, and a stronger one speeds both toys up sooner', () => {
+    const parts = withPart(BIG_MOTOR),
+      car = carSpecOf(specFor('rc'), numbersOf({ ...DEFAULT_BUILDS.RC_CAR, [ToySlot.MOTOR]: 'big-motor' }, parts)),
+      plane = planeSpecOf(numbersOf({ ...PLANE, [ToySlot.MOTOR]: 'big-motor' }, parts));
+    expect(car.acc).toBeGreaterThan(specFor('rc').acc);
+    expect(plane.THRUST_MS2).toBeGreaterThan(RC_PLANE.THRUST_MS2);
+    expect(numbersOf({ ...DEFAULT_BUILDS.RC_CAR, [ToySlot.MOTOR]: 'propeller' }).motion).toBe(ToyMotion.ROLLS);
+  });
+
+  it('makes a heavier plane slower to speed up, quicker to stall and less steep under the mouse', () => {
+    const heavy = planeSpecOf(numbersOf({ ...PLANE, [ToySlot.CHASSIS]: 'heavy-trainer' }, withPart(HEAVY_TRAINER)));
+    expect(heavy.THRUST_MS2).toBeLessThan(RC_PLANE.THRUST_MS2);
+    expect(heavy.STALL_MS).toBeGreaterThan(RC_PLANE.STALL_MS);
+    expect(aimClimbMaxRad(heavy)).toBeLessThan(0.45);
+  });
+});
+
+describe('toy parts: builds that are refused', () => {
+  it('names the problem: an unknown part, a part in the wrong slot, a missing chassis or motor', () => {
+    expect(buildToy({ ...PLANE, [ToySlot.MOTOR]: 'jet' }).refusal).toBe('unknown-part');
+    expect(buildToy({ ...PLANE, [ToySlot.CHASSIS]: 'propeller' }).refusal).toBe('wrong-slot');
+    expect(buildToy({ ...PLANE, [ToySlot.LEFT_MOUNT]: 'propeller' }).refusal).toBe('wrong-slot');
+    expect(buildToy({ [ToySlot.MOTOR]: 'propeller' }).refusal).toBe('no-chassis');
+    expect(buildToy({ [ToySlot.CHASSIS]: 'trainer' }).refusal).toBe('no-motor');
+  });
+
+  it('refuses a plane too heavy for its motor, and one with too much drag to glide', () => {
+    const lead: ToyPart = { ...(TOY_PARTS.find(p => p.id === 'trainer') as ToyPart), id: 'lead', massKg: 2.5 },
+      brick: ToyPart = { ...(TOY_PARTS.find(p => p.id === 'trainer') as ToyPart), id: 'brick', dragKgPerM: 0.05 };
+    expect(buildToy({ ...PLANE, [ToySlot.CHASSIS]: 'lead' }, withPart(lead)).refusal).toBe('too-heavy');
+    expect(buildToy({ ...PLANE, [ToySlot.CHASSIS]: 'brick' }, withPart(brick)).refusal).toBe('no-glide');
+  });
+
+  it('refuses a flying chassis with no wings or a wing too small for a throw, and parts with no pull or no drag', () => {
+    const trainer = TOY_PARTS.find(p => p.id === 'trainer') as ToyPart,
+      motor = TOY_PARTS.find(p => p.id === 'can-motor') as ToyPart,
+      parts = [
+        ...TOY_PARTS,
+        { ...trainer, id: 'wingless', wingM2: 0 },
+        { ...trainer, id: 'stubby', wingM2: 0.1, dragKgPerM: 0.008 },
+        { ...motor, id: 'dead-motor', thrustN: 0 },
+        { ...trainer, id: 'slick', dragKgPerM: 0, motion: ToyMotion.ROLLS },
+      ] as ToyPart[];
+    expect(buildToy({ ...PLANE, [ToySlot.CHASSIS]: 'wingless' }, parts).refusal).toBe('no-wings');
+    expect(buildToy({ ...PLANE, [ToySlot.CHASSIS]: 'stubby' }, parts).refusal).toBe('too-heavy');
+    expect(buildToy({ ...PLANE, [ToySlot.MOTOR]: 'dead-motor' }, parts).refusal).toBe('no-pull');
+    expect(buildToy({ [ToySlot.CHASSIS]: 'slick', [ToySlot.MOTOR]: 'can-motor' }, parts).refusal).toBe('unphysical');
+  });
+
+  it('refuses none of the parts the toys stand as', () => {
+    for (const build of Object.values(DEFAULT_BUILDS)) expect(buildToy(build).refusal).toBeNull();
+  });
+});

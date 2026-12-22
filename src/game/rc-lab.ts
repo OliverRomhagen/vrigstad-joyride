@@ -10,17 +10,17 @@ import { type Car, CarMode, type Fleet, NO_FLAT } from './cars';
 import { wrecked } from './health';
 import type { PlayerState } from './player';
 import {
-  AIM_CLIMB_MAX_RAD,
   newPlane,
   PlaneEvent,
+  type PlaneSpec,
   type PlaneStick,
   type PlaneWorld,
-  RC_PLANE,
   type RcPlane,
   stepPlane,
   stickToward,
   throwPlane,
 } from './sim/rc-plane';
+import { aimClimbMaxRad, buildToy, carSpecOf, DEFAULT_BUILDS, planeSpecOf, type ToyBuild } from './sim/toy-parts';
 import type { GameState, ViewState } from './state';
 
 type Point = { x: number; z: number };
@@ -59,6 +59,13 @@ export function signalAt(d: number, range: number) {
   if (d >= range) return 0;
   const from = range * SIGNAL_FADE_FROM;
   return d <= from ? 1 : 1 - (d - from) / (range - from);
+}
+
+/** A build's numbers: the toys' own builds always add up, so one that doesn't is a mistake in the catalogue. */
+function built(build: ToyBuild) {
+  const r = buildToy(build);
+  if (!r.numbers) throw new Error(`RC toy build refused: ${r.refusal}`);
+  return r.numbers;
 }
 
 /** What the controller reads from the rest of the game. */
@@ -147,6 +154,8 @@ export class RcLab {
   private aimYaw = 0; // where the mouse points the plane, flying with it: a heading (rad) and a climb, nose up positive (rad)
   private aimPitch = 0;
   private readonly stick: PlaneStick = { bank: 0, climb: 0, throttle: 0 };
+  private readonly planeSpec: PlaneSpec = planeSpecOf(built(DEFAULT_BUILDS.RC_PLANE)); // what the plane's build flies on
+  private readonly aimClimbMax = aimClimbMaxRad(this.planeSpec);
 
   /** Puts the two toys at their stand, `at`, facing h: the car first, the plane beside it to its right. */
   constructor(g: RcLabDeps, at: Point, h: number) {
@@ -155,6 +164,7 @@ export class RcLab {
     g.collide(carAt, 0.6);
     this.carHome = { x: carAt.x, z: carAt.z, h };
     this.car = g.addCar('rc', carAt.x, carAt.z, h, CarMode.PARKED, null, '#d8262c');
+    this.car.T = carSpecOf(this.car.T, built(DEFAULT_BUILDS.RC_CAR));
     const planeAt = { x: at.x + Math.cos(h) * 1.6, z: at.z + Math.sin(h) * 1.6 };
     g.collide(planeAt, 0.8);
     this.planeHome = { x: planeAt.x, z: planeAt.z, h };
@@ -198,7 +208,7 @@ export class RcLab {
    */
   aimBy(dYaw: number, dPitch: number) {
     this.aimYaw = wrap(this.aimYaw + dYaw);
-    this.aimPitch = clamp(this.aimPitch - dPitch, -RC_PLANE.PITCH_MAX_RAD, AIM_CLIMB_MAX_RAD);
+    this.aimPitch = clamp(this.aimPitch - dPitch, -this.planeSpec.PITCH_MAX_RAD, this.aimClimbMax);
   }
 
   /** The car you steer, while you steer the car: the loop draws the camera after it as it draws the car. */
@@ -352,7 +362,7 @@ export class RcLab {
       if (!byMouse) {
         // flown by keys, or with the setting off: the aim stays on the nose, so the mouse takes over from where it points
         this.aimYaw = this.plane.h;
-        this.aimPitch = Math.min(this.plane.pitch, AIM_CLIMB_MAX_RAD);
+        this.aimPitch = Math.min(this.plane.pitch, this.aimClimbMax);
       }
       const stick = this.stick;
       if (byMouse)
@@ -374,7 +384,7 @@ export class RcLab {
         stick.climb = 0;
         stick.throttle = 0;
       }
-      const event = stepPlane(this.plane, stick, world, dt);
+      const event = stepPlane(this.plane, stick, world, dt, this.planeSpec);
       if (event !== PlaneEvent.NONE) this.planeEvent = event;
       if (event === PlaneEvent.CRASHED || event === PlaneEvent.SPLASHED) {
         this.planeBrokenT = BROKEN_S;
