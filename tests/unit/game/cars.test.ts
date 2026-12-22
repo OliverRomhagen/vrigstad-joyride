@@ -445,6 +445,24 @@ describe('drive', () => {
     expect(c.boost).toBeGreaterThan(0);
   });
 
+  it('breaks the rear loose on a flick, steering hard one way and then the other at speed, but not on a tap or for police', () => {
+    const looseAfterFlick = (holdS: number, mode: CarMode) => {
+      const { cars } = fleet();
+      const c = car('volvo', 0, 800, 0, mode);
+      const player = mode === CarMode.PLAYER;
+      for (let t = 0; t < holdS; t += DT) {
+        c.v = 20; // hold the speed, so only the steering differs
+        cars.drive(c, 1, -1, false, DT, player);
+      }
+      expect(c.loose).toBe(0); // steering one way alone never breaks it loose
+      cars.drive(c, 1, 1, false, DT, player);
+      return c.loose;
+    };
+    expect(looseAfterFlick(DRIVING.FLICK_LOAD_S + 0.1, CarMode.PLAYER)).toBeCloseTo(DRIVING.FLICK_LOOSE - DT); // less the step it starts in
+    expect(looseAfterFlick(DRIVING.FLICK_LOAD_S / 2, CarMode.PLAYER)).toBe(0); // a short tap is a correction
+    expect(looseAfterFlick(DRIVING.FLICK_LOAD_S + 0.1, CarMode.POLICE)).toBe(0);
+  });
+
   it('keeps less sideways grip on the dirt than on grass', () => {
     // off the road, a car's line of travel catches up with its nose at the grip's rate: slower on the dirt
     const slipAfterOneStep = (onTrack: boolean) => {
