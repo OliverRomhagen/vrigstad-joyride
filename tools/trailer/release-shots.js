@@ -220,8 +220,14 @@ const NEW = [
     document.getElementById('tx').style.zIndex = 10000; Object.assign(document.querySelector('#tx .cap').style, { top: '12%', bottom: 'auto', left: '20%', right: '20%', lineHeight: 1.1 });
     const click = act => { const b = root.querySelector(`[data-act="${act}"]`); if (b && !b.disabled) b.click(); };
     // a hat and a top have two options each (none or a cap, a t-shirt or a jacket), so Your look puts on one of each, then shorts (hair hides under the cap)
-    const steps = { 16: 'choose:conny', 38: 'choose:lillebror', 60: 'choose:kaparen', 88: 'tab:look', 94: 'part:hat', 100: 'pick:1', 108: 'part:top', 114: 'pick:1', 122: 'part:bottom', 128: 'pick:1' };
+    // You again before Your look, so its button saves the look to play as yourself, not as Kaparen
+    let yaw0 = 0;
+    const steps = { 16: 'choose:conny', 38: 'choose:lillebror', 60: 'choose:kaparen', 82: 'choose:you', 88: 'tab:look', 94: 'part:hat', 100: 'pick:1', 108: 'part:top', 114: 'pick:1', 122: 'part:bottom', 128: 'pick:1' };
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); if (steps[i]) click(steps[i]); if (i === 16) X.mark('characters', i);
+      // the box person has no eyes or mouth yet, so straight on its front reads as its back: on Your look the camera eases a
+      // little round to the side, where the cap's brim and the shorts show which way you face
+      if (i === 0) yaw0 = G.view.camYaw;
+      G.view.camYaw = yaw0 - 0.65 * X.ss((i - 84) / 14);
       X.caps(i, [[6, 82, '<small>In the lab: a character builder</small>Play as Conny,<br>EPA-lillebror or Kaparen'], [90, 146, '<small>In the lab</small>Or build your own look']]); }; } },
 
   // carjacking (#1776, #1777): a car in traffic, stopped beside you; E opens its door, throws its driver out and climbs in. The car is
