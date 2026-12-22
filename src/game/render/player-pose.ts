@@ -110,6 +110,13 @@ export class PlayerPose {
     }
   }
 
+  /** Playing with your cat (#1892): the wand held out and down in the right hand, the wrist bobbing it a little. */
+  wand(t: number) {
+    this.finger.visible = false;
+    this.limbs(0, 0, 0, 0, 1 + 0.06 * Math.sin(5 * t), 0.08 * Math.sin(3 * t));
+    return this.body(0, 0.05, 0);
+  }
+
   private limbs(legL: number, legR: number, armLX: number, armLZ: number, armRX: number, armRZ: number, reachR = 1) {
     const { legs, arms } = this.m;
     arms![1].scale.y = reachR; // the right arm's length, as a share of its own

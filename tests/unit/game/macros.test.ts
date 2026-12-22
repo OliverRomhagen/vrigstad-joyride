@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { registerBuilderCommands } from '#game/builder';
 import { BUILT_IN_MACROS, MODES } from '#game/built-in-macros';
+import type { Cat } from '#game/cats';
 import { choice, command } from '#game/command-args';
 import { type Call, Commands, REFUSAL, reloading, splitLines } from '#game/commands';
 import { makeClock, makePace, registerDayCommands } from '#game/day-cycle';
@@ -8,6 +9,7 @@ import { registerWalletCommands } from '#game/economy';
 import { newHealth, registerHealthCommands } from '#game/health';
 import { HotPotato } from '#game/hot-potato';
 import { MACRO_REFUSAL, type MacroStorage, Macros } from '#game/macros';
+import { Pets, type PetsDeps } from '#game/pets';
 import { Places } from '#game/places';
 import { type PoliceCar, Wanted } from '#game/police';
 import { CIVILIAN_CAR_TYPES } from '#game/render/vehicle-registry';
@@ -290,6 +292,17 @@ describe('built-in macros', () => {
       caught: () => {},
       lyingLow: false,
       god: false,
+    }).registerCommands(commands);
+    // the cats mode adopts one: a colony that hands over a cat, as a new one by you would be
+    new Pets({
+      colony: { owned: null, spawnNear: () => ({}) as Cat, adopt: () => {} } as unknown as PetsDeps['colony'],
+      button: { hidden: true },
+      openMenu: () => {},
+      openRename: () => {},
+      esc: t => t,
+      caller: { x: 0, z: 0 },
+      inCar: false,
+      showHeart: () => {},
     }).registerCommands(commands);
     registerBuilderCommands(commands, {
       base: makeWorld(),
