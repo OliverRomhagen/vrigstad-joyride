@@ -4,6 +4,7 @@
 // saying what it is and its unit (tests/unit/wiki/game-docs.test.ts). That comment is for developers; what players read is
 // written here.
 
+import { DRIVING } from '#game/cars';
 import { clockText } from '#game/day-cycle';
 import {
   CUSTOM_PAINT_KR,
@@ -32,6 +33,7 @@ import { PART_SHELVES } from '#game/sim/car-parts';
 import { takesDecal, WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
 import { UPGRADES } from '#game/sim/upgrades';
 import { type CarType, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
+import { kmh } from './units';
 
 export type GameTable = {
   title: string;
@@ -57,6 +59,7 @@ const hours = ({ opensH, closesH }: OpeningHours): GameFact => ({
 export const GAME_FACTS: Record<string, () => GameFact> = {
   'kiosk-hours': () => hours(KIOSK_HOURS),
   'skroten-hours': () => hours(SKROTEN_HOURS),
+  'drift-from': () => ({ label: 'Drifts from', value: `${kmh(DRIVING.DRIFT_MIN_V)} km/h` }),
 };
 
 // in the same Swedish style as the prizes (10 000), and to one decimal when it isn't whole (1 in 12.5)
