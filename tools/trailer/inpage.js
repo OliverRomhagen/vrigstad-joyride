@@ -147,11 +147,11 @@
   X.dress = function* (prefer = [], tabs = ['paint', 'body', 'special'], skip = ['fix', 'paint', 'special', 'decal']) {
     const root = document.getElementById('garage'), click = sel => { const b = root.querySelector(sel); if (b && !b.disabled) b.click(); return !!b; };
     for (const tab of tabs) {
-      if (!click(`[data-act="tab:${tab}"]`)) continue;
+      if (!click(`[data-act^="tab:"][data-id="${tab}"]`)) continue;
       yield 'tab';
-      const shelves = [...root.querySelectorAll('[data-act^="cat:"]')].map(b => b.dataset.act.slice(4)).filter(s => !skip.includes(s));
+      const shelves = [...root.querySelectorAll('[data-act^="shelf:"]')].map(b => b.dataset.id).filter(s => !skip.includes(s));
       for (const shelf of shelves) {
-        click(`[data-act="cat:${shelf}"]`); yield 'shelf';
+        click(`[data-act^="shelf:"][data-id="${shelf}"]`); yield 'shelf';
         const picks = [...root.querySelectorAll('[data-act^="pick:"]:not(:disabled)')];
         const pick = picks.find(b => prefer.includes(b.querySelector('.g-ttl')?.textContent)) || picks[picks.length - 1];
         if (pick && pick.getAttribute('aria-pressed') !== 'true') { pick.click(); yield 'pick'; } } }
@@ -163,8 +163,8 @@
   // step frames between calls to next(), so the screen draws each step
   X.mix = function* (hex, steps) {
     const root = document.getElementById('garage'), click = sel => { const b = root.querySelector(sel); if (b && !b.disabled) b.click(); return !!b; };
-    click('[data-act="tab:paint"]'); yield 'tab';
-    click('[data-act="cat:special"]'); yield 'shelf';
+    click('[data-act^="tab:"][data-id="paint"]'); yield 'tab';
+    click('[data-act^="shelf:"][data-id="special"]'); yield 'shelf';
     const own = [...root.querySelectorAll('[data-act^="pick:"]')].find(b => b.querySelector('.g-ttl')?.textContent === 'Egen färg');
     if (!own) throw new Error('X.mix: no Egen färg on the special paint shelf');
     own.click(); yield 'pick';

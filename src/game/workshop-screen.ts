@@ -61,12 +61,22 @@ export interface WorkshopScreenDeps<T extends string, S extends string> {
 // what a button on the screen does, as its data-act says: `<act>` or `<act>:<argument>`; a way out's is its id
 const ACTS = { TAB: 'tab', SHELF: 'shelf', PICK: 'pick', PAY: 'pay', UNDO: 'undo' } as const;
 
+/**
+ * The data-act of the button to focus again after a redraw, given the one that had the focus. A shelf's button is by its
+ * place on the tab, so once the tab has changed (← or →) the same place is another shelf: the focus isn't put there, and
+ * falls to the page, where Enter pays.
+ */
+export function refocusAct(focused: string | undefined, tabChanged: boolean): string | undefined {
+  return tabChanged && focused?.startsWith(ACTS.SHELF + ':') ? undefined : focused;
+}
+
 /** Draws a workshop while it's open, and takes its clicks and keys. */
 export class WorkshopScreen<T extends string, S extends string> {
   private readonly g: WorkshopScreenDeps<T, S>;
   private drawn = -1; // the Workshop version drawn
   private drawnKr = -1;
   private drawnShelf = ''; // the tab and shelf drawn: the parts plate keeps its scroll while they stay the same
+  private drawnTab = ''; // the tab drawn: a focused shelf isn't focused again on another tab
   private drawnLeave = ''; // which ways out could be pressed, as drawn
   // the colour on the own-colour row's swatch: a move between two mixed colours doesn't change the workshop's version, so the
   // swatch is recoloured in place, as a redraw would take the focus out of a typed hex and close a phone's keyboard
@@ -129,6 +139,7 @@ export class WorkshopScreen<T extends string, S extends string> {
         this.live.textContent = ''; // so the first line is read again next time it opens
         this.closePicker();
         this.drawnShelf = ''; // opened again, it starts at the plate's top
+        this.drawnTab = '';
       }
       body.classList.toggle(this.g.bodyClass, open);
       this.wasOpen = open;
@@ -257,14 +268,14 @@ export class WorkshopScreen<T extends string, S extends string> {
       .tabs()
       .map((t, i) => {
         const n = t.shelves.filter(s => workshop.changed(s)).length;
-        return `<button type="button" role="tab" data-act="${ACTS.TAB}:${i}" aria-selected="${t.id === workshop.tab}">${esc(t.label)}<small>${n ? n + ' ●' : ''}</small></button>`;
+        return `<button type="button" role="tab" data-act="${ACTS.TAB}:${i}" data-id="${esc(t.id)}" aria-selected="${t.id === workshop.tab}">${esc(t.label)}<small>${n ? n + ' ●' : ''}</small></button>`;
       })
       .join('');
     const shelves = workshop
       .shelves()
       .map(
         (s, i) =>
-          `<button type="button" class="g-row" data-act="${ACTS.SHELF}:${i}" aria-pressed="${s === workshop.shelf}"><span class="g-name">${esc(workshop.shelfLabel(s))}</span><span class="g-sub">${esc(workshop.pickedName(s))}</span><span class="g-dot">${workshop.changed(s) ? '●' : ''}</span></button>`,
+          `<button type="button" class="g-row" data-act="${ACTS.SHELF}:${i}" data-id="${esc(s)}" aria-pressed="${s === workshop.shelf}"><span class="g-name">${esc(workshop.shelfLabel(s))}</span><span class="g-sub">${esc(workshop.pickedName(s))}</span><span class="g-dot">${workshop.changed(s) ? '●' : ''}</span></button>`,
       )
       .join('');
     const choices = workshop
@@ -287,7 +298,11 @@ export class WorkshopScreen<T extends string, S extends string> {
       said = workshop.line(),
       line = speaker ? `${speaker}: ${said}` : said,
       focused = root.ownerDocument.activeElement,
-      refocus = focused instanceof HTMLElement && root.contains(focused) ? focused.dataset.act : undefined;
+      refocus = refocusAct(
+        focused instanceof HTMLElement && root.contains(focused) ? focused.dataset.act : undefined,
+        this.drawnTab !== workshop.tab,
+      );
+    this.drawnTab = workshop.tab;
     const hadFocus = this.pickerHost.contains(focused) ? (focused as HTMLElement) : null; // the redraw takes the node out of the page, which drops its focus
     // the parts plate scrolls on a phone, and the redraw makes it anew at its top: on the same shelf, put it back where it was,
     // so the colour wheel doesn't scroll out of view when a drag changes the bill
