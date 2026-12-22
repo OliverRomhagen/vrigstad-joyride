@@ -1,8 +1,18 @@
 // The menu's tabs (#1471; docs/plans/panels.md, "The menu: one screen with tabs"), by id: the address (?menu=) and the
 // test hook name them. Plain data; the pause menu (pause-menu.ts) shows them.
 
-/** The menu's tabs. Later work adds to it (the bag, Friends in the multiplayer lab). Kebab-case, as the address shows them. */
-export const MenuTab = { PLAY: 'play', SETTINGS: 'settings', LAB: 'lab', HELP: 'help', ABOUT: 'about' } as const;
+/**
+ * The menu's tabs. Later work adds to it (the bag). Kebab-case, as the address shows them. Friends is there only with the
+ * multiplayer lab on; a tab the menu never added opens its first instead.
+ */
+export const MenuTab = {
+  PLAY: 'play',
+  SETTINGS: 'settings',
+  LAB: 'lab',
+  HELP: 'help',
+  ABOUT: 'about',
+  FRIENDS: 'friends',
+} as const;
 export type MenuTab = (typeof MenuTab)[keyof typeof MenuTab];
 
 const TABS: readonly string[] = Object.values(MenuTab);

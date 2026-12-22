@@ -24,10 +24,13 @@ export const BEACON_PARTS = /^lamp_(blue_module|police_grille)/;
 export const isPaintedPanel = (name: string) => name === BODY_NODE || name.startsWith(BODY_NODE + '_');
 /** A child of the body holding what its paint leaves alone (the John Deere's black, yellow and grey): see tools/vehicles/jd6820_split_paint.py */
 export const UNPAINTED_NODE = 'parts_unpainted';
+/** The EPA-traktor's slow-vehicle triangle, which its LGF part restyles (car-parts/epa-lgf.ts). */
+export const LGF_NODE = 'trim_lgf_orange';
 /** Parts the game addresses separately, which compression must keep named. */
 export const keepVehiclePart = (name: string) =>
   isPaintedPanel(name) ||
   name === UNPAINTED_NODE ||
+  name === LGF_NODE ||
   name.startsWith(GLASS_PREFIX) ||
   BEACON_PARTS.test(name) ||
   WHEEL_NODES.some(wheel => wheel === name);

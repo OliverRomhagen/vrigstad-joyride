@@ -37,8 +37,18 @@ import { boxGeo, paintMat } from './models';
 import { type Pose, Smoothing } from './smoothing';
 
 const FACE_TURN = Math.PI; // the cast faces +z, and a heading of 0 looks along −z
-const STRIDE_M = 0.7, // a step's length (m): each leg swings forward and back over two
-  LEG_SWING_RAD = 0.35, // each leg swings this far either way, as Plåt-Pelle's
+const STRIDE_M = 0.7, // a step's length at his pace (m): each leg swings forward and back over two
+  LEG_SWING_RAD = 0.35, // each leg swings this far either way at his pace, as Plåt-Pelle's
+  // slower, the steps shorten and swing less, down to this share at an amble about a stop, so a slow walk takes short
+  // quick steps rather than his long ones in slow motion
+  PACE_MS = 1.1, // his pace, at which they're full (m/s; WALK_MS in knallen-round.ts)
+  SHORTEST_STEP = 0.6,
+  SPEED_SETTLE_PER_S = 4, // how fast the drawn speed they step by follows the real one (1/s)
+  SETTLED_RAD = 0.01, // legs this near together are standing (rad)
+  // their stride cycles at most this fast (rad/s, π a step): a little over his pace's 4.9, so with the clock sped up
+  // (`time speed`) they still walk with a stride you can see, gliding further each step, rather than legs flickering
+  // faster than a frame, which the easing evens out to standing
+  MAX_STRIDE_RAD_S = 6,
   JUMP_M = 2; // moved further than this in a frame, they were put there (a clock set), not walked: no steps for it
 // Draugr's skulk: hunched forward over his creeping feet, swaying side to side with each step, and dead still when he
 // freezes, hunched less, as if listening (rad)
@@ -105,10 +115,10 @@ export class KnallenMeshes {
   private sway = 0;
   private skulkSwing = 0; // his legs' swing as drawn (rad), easing as his sway does, so a freeze stops them softly
   private readonly swingById = { [KnallenCastId.KNALLEN]: 0, [KnallenCastId.DRAGEN]: 0 }; // and Knallen's and Dragen's, easing to standing when a walk ends
-  // how far each has been drawn moving on this walk (m), and where they were last drawn
+  // where each is in their stride (rad: a step is π), how fast they're drawn moving (m/s), and where they were last drawn
   private readonly stepsById = {
-    [KnallenCastId.KNALLEN]: { walked: 0, x: Number.NaN, z: Number.NaN },
-    [KnallenCastId.DRAGEN]: { walked: 0, x: Number.NaN, z: Number.NaN },
+    [KnallenCastId.KNALLEN]: { phase: 0, ms: 0, x: Number.NaN, z: Number.NaN },
+    [KnallenCastId.DRAGEN]: { phase: 0, ms: 0, x: Number.NaN, z: Number.NaN },
   };
   private lastS = -1; // the game's time the last frame was drawn at (s); −1 before the first, which moves nothing
   // whether a frame has drawn them yet: everything is shown on the first, by day too, so the ink pass bakes their edges and
@@ -203,7 +213,6 @@ export class KnallenMeshes {
   /** Each frame: `alpha` (0 to 1) of the way through the step after their last. */
   draw = (alpha: number) => {
     const { pose, draugr } = this.g,
-      walking = pose.activity === KnallenActivity.WALK,
       atCamp = pose.activity === KnallenActivity.CAMP,
       all = !this.drawnOnce, // the first frame shows everything (drawnOnce)
       out = draugr.state !== DraugrState.AWAY && draugr.state !== DraugrState.GONE,
@@ -211,8 +220,8 @@ export class KnallenMeshes {
       dt = this.lastS < 0 ? 0 : Math.max(0, t - this.lastS);
     this.lastS = t;
     this.drawnOnce = true;
-    this.walk(KnallenCastId.KNALLEN, pose, alpha, walking, dt);
-    this.walk(KnallenCastId.DRAGEN, pose.dragen, alpha, walking, dt);
+    this.walk(KnallenCastId.KNALLEN, pose, alpha, dt);
+    this.walk(KnallenCastId.DRAGEN, pose.dragen, alpha, dt);
     this.place(this.knallenSat, pose, alpha);
     this.place(this.dragenSat, pose.dragen, alpha);
     this.meshes[KnallenCastId.KNALLEN].visible = all || !atCamp;
@@ -253,22 +262,27 @@ export class KnallenMeshes {
     halo.scale.setScalar(FIRE_HALO_M * (0.9 + 0.1 * f));
   }
 
-  // Knallen or Dragen where `p` is drawn this frame, their legs swinging by how far that has moved them on this walk, so
-  // any way they move steps, Dragen's coming round to Knallen's side included, and between the game's steps: each leg
-  // forward and back over two steps, highest as they pass each other, and easing to standing when the walk ends
-  private walk(id: Walking, p: Readonly<Pose>, alpha: number, walking: boolean, dt: number) {
+  // Knallen or Dragen where `p` is drawn this frame, their legs swinging by how far that has moved them since they last
+  // stood still, so any way they move steps, Dragen's coming round to Knallen's side and his ambles about a stop
+  // included, and between the game's steps: each leg forward and back over two steps, highest as they pass each other,
+  // and easing to standing in the frame they stop, starting their next walk from standing
+  private walk(id: Walking, p: Readonly<Pose>, alpha: number, dt: number) {
     const m = this.meshes[id],
       steps = this.stepsById[id];
     this.smoothing.between(p, alpha, _at);
     const moved = Math.hypot(_at.x - steps.x, _at.z - steps.z), // NaN before the first frame, so that adds nothing
-      stepped = moved < JUMP_M; // and a jump steps no legs: they ease towards standing, as at a walk's end
-    steps.walked = walking ? steps.walked + (stepped ? moved : 0) : 0;
+      stepping = moved > 0 && moved < JUMP_M, // a jump steps no legs: they ease towards standing, as at a walk's end
+      settle = 1 - Math.exp(-dt * SETTLE_PER_S); // the share of the way there this frame, the same at any frame rate
     steps.x = _at.x;
     steps.z = _at.z;
-    this.swingById[id] =
-      steps.walked && stepped
-        ? Math.sin((steps.walked / STRIDE_M) * Math.PI) * LEG_SWING_RAD
-        : this.swingById[id] * Math.exp(-dt * SETTLE_PER_S);
+    if (dt > 0) steps.ms += ((stepping ? moved / dt : 0) - steps.ms) * (1 - Math.exp(-dt * SPEED_SETTLE_PER_S));
+    const share = Math.min(1, Math.max(SHORTEST_STEP, steps.ms / PACE_MS));
+    // the stride as a phase, so a step that shortens as they slow keeps its place in it
+    if (stepping) steps.phase += Math.min((moved / (STRIDE_M * share)) * Math.PI, MAX_STRIDE_RAD_S * dt);
+    else if (Math.abs(this.swingById[id]) < SETTLED_RAD) steps.phase = 0; // the next walk starts from standing
+    // always eased towards where the legs should be, so neither stopping nor setting off again mid-settle snaps them
+    const swing = stepping ? Math.sin(steps.phase) * LEG_SWING_RAD * share : 0;
+    this.swingById[id] += (swing - this.swingById[id]) * settle;
     const drop = swingLegs(this.walkers[id], this.swingById[id]);
     m.position.set(_at.x, this.g.groundAt(_at.x, _at.z) - drop, _at.z);
     m.rotation.y = FACE_TURN - _at.h;
