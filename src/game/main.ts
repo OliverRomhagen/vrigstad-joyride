@@ -101,7 +101,7 @@ import { RouteGuide } from './route-guide';
 import { Waypoint } from './waypoint';
 import { Actions, WANTED_LINES } from './actions';
 import { Crowd, NPC_MAX } from './pedestrians';
-import { ActionPrompt, NEON_KEY, WHO_KEY } from './prompt';
+import { ActionPrompt, NEON_KEY, SECOND_KEY } from './prompt';
 import { type NamedCharacter, wikiHref } from './characters';
 import { Crashes } from './crashes';
 import { Onlookers } from './onlookers';
@@ -698,7 +698,7 @@ collide(player, 0.6); scene.add(player.mesh);
 const playerPose = new PlayerPose(player.mesh);   // walking, jumping and emotes (src/game/render/player-pose.ts)
 // why you can't start an emote now (src/game/emotes.ts), or null: the states the loop stops one in, and wading, where sit would sink your head
 function whyCantEmote(): EmoteRefusal | null { return game.inCar ? { code: EMOTE_REFUSAL.IN_CAR, text: 'Get out of the car first.' } : places.inside ? { code: EMOTE_REFUSAL.INDOORS, text: 'Come out of the house first.' } : player.floor === 0 && inWater(player.x, player.z) ? { code: EMOTE_REFUSAL.IN_WATER, text: 'Not in the water.' } : game.titleCardT > 0 || player.y > player.floor ? { code: EMOTE_REFUSAL.NOT_NOW, text: 'Not now.' } : null; }   // in the air; standing on a car is fine, in the lake too (#451)
-const jumpOk = () => !game.inCar && !places.inside && game.titleCardT <= 0;   // queue only where a jump can start, so a press inside a safehouse or under Gripen! can't fire as it ends
+const jumpOk = () => !game.inCar && !places.inside && game.titleCardT <= 0 && !panels.screenOpen;   // queue only where a jump can start, so a press inside a safehouse, under Gripen! or behind a screen (a workshop's) can't fire as it ends
 const health = newHealth();
 const wallet = newWallet();
 const policeClearLine = lab.on('heist') ? physicsClearLine(() => rapierLab?.world ?? null, (x, z) => roads.groundAt(x, z)) : undefined;   // the police's line of sight, for the chase and the heist's patrols
@@ -843,7 +843,7 @@ const moose = new MooseHerd({ inWater, nearestRoad: (x, z, out) => roads.nearest
 const mooseMesh = new MooseMesh({ scene, groundAt, geoCache, boxGeo, paintMat, blob, herd: moose });
 // ---------- garage (#3): the lift's jobs on one screen, the car on a turntable in its own showroom (src/game/garage.ts, garage-hud.ts, render/showroom.ts) ----------
 const garage = new Garage({ skroten, game, wallet, carName, recentColours: new RecentColours(() => localStorage), calmMotion: () => calmMotion.matches });
-const garageHud = garageScreen({ root: $('garage'), body: document.body, garage, wallet, carName: () => (garage.car ? carName(garage.car) : ''),
+const garageHud = garageScreen({ root: $('garage'), canvas, body: document.body, garage, wallet, carName: () => (garage.car ? carName(garage.car) : ''),
   panels,
   getOut: () => { const o = commands.execute('exit', 'input'); if (!o.ok) toast(o.text, 2); } });   // the exit command, as E is: its refusals and hooks apply
 const showroom = new Showroom({ scene, groundAt });
@@ -896,7 +896,7 @@ wanted.registerCommands(commands);
 registerHealthCommands(commands, health, drawHealth);
 registerInventoryCommands(commands, items, game, inventoryChanged);   // hold, stow, give (#713)
 // first person on foot (#923, src/game/render/first-person.ts): zooming in past the closest camera looks from your own eyes; first-person [on|off] in the console
-const firstPerson = new FirstPerson({ camera, game, view, player, shadowCamera: sun.shadow.camera, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, jolt: cameraRig.jolt, get inside() { return !!places.inside; }, get showroom() { return inGarage(); }, get posing() { return lookBuilder.isOpen; }, get steeringToy() { return !!rc?.steering; }, waterLevelAt });
+const firstPerson = new FirstPerson({ camera, game, view, player, shadowCamera: sun.shadow.camera, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, jolt: cameraRig.jolt, get inside() { return !!places.inside; }, get showroom() { return inGarage(); }, get posing() { return lookBuilder.isOpen; }, get steeringToy() { return !!rc?.steering || !!rc?.building; }, waterLevelAt });
 firstPerson.registerCommands(commands);
 registerCarDamageCommand(commands, () => (game.inCar ? game.pcar : null));
 registerFlatTyreCommand(commands, () => (game.inCar ? game.pcar : null));   // flat <wheel|off>: what the fotanglar do to a tyre
@@ -1135,6 +1135,7 @@ const input = new Input({ win: window, doc: document, canvas, $, coarse, menuKey
     if (pickadoll.wheelLook(dx, dy)) return;   // the weapon wheel points with the raw move: up is up, whatever invert Y says
     const lookSpeed = settings.get(SETTINGS.LOOK_SPEED); dx *= lookSpeed; dy *= settings.get(SETTINGS.INVERT_LOOK) ? -lookSpeed : lookSpeed;
     if (inGarage()) { garage.spin(dx); view.camPitch = clamp(view.camPitch + dy * 0.002, 0.1, 0.5); return; }   // turn the car, tilt the camera a little
+    if (rc?.building) { rc.spinWorkshop(dx, dy); return; }   // an RC toy's build mode (lab rc): round the toy, and tilt
     if (pickadoll.aimLook(dx, dy)) return;
     if (firstPerson.look(dx, dy)) return;
     if (rc?.aiming) { rc.aimBy(dx * LOOK_YAW_K, dy * LOOK_PITCH_K); return; }   // flying the RC plane with the mouse: it points where to fly (the camera follows the aim)
@@ -1206,7 +1207,7 @@ function hurtPlayer(n: number) { if (!canHurt(health, n)) return; const was = he
 const prompt = new ActionPrompt({ get remote() { return rc; }, $, game, places, wanted, get kioskSide() { return kioskFront(); }, kioskBack, get menuOpen() { return !kmenu.hidden; }, coarse, get inDriverSeat() { return cockpit.inside; }, get hasDriverSeat() { return cockpit.offered; }, nearPlace, skrotenBuys: () => skroten.buys(), skrotenLiftRepairKr: () => skroten.liftRepairKr(), skrotenDeals: () => skroten.deals(), nearOwner: () => skroten.nearOwner(nearestCar()), nearDog: () => yardDog.canPet(yardOwner.owner, nearestCar()), nearRange: () => gallery.offers(), get wandOut() { return !!colony.wand; }, nearCat, nearestCar, catFirst, carName, esc, showWho });
 // who a named character is (#1476): their wiki page in a new tab, on B beside them or the prompt's chip on touch; the game pauses as the tab hides
 function showWho(who: NamedCharacter) { window.open(wikiHref(who), '_blank', 'noopener'); }
-input.addControl({ codes: [WHO_KEY.CODE], press: () => { if (prompt.who) showWho(prompt.who); } });   // a control: not with a menu or the console open
+input.addControl({ codes: [SECOND_KEY.CODE], press: () => { if (prompt.who) showWho(prompt.who); else if (prompt.offersBuild) rc?.openWorkshop(); } });   // a control: not with a menu or the console open. B: who's this, or at an RC toy its build mode (lab rc)
 
 // ---------- multiplayer prototype: ?lab=multiplayer shows the players of this browser's other tabs; with &net=webrtc, a friend's on another computer (src/game/net/start.ts, the design in #1457) ----------
 let net: { update(): void; readonly peers: number; readonly onFoot: number; isVillageCar(c: Car): boolean } | null = null;
@@ -1227,7 +1228,7 @@ if (lab.on('multiplayer')) { const made = import('./net/friends.svelte').then(m 
 // vendor/rapier.mjs, as the shared world's does; until then, and for traffic and police always, the car runs on drive() as before
 // ---------- main loop (src/game/loop.ts) ----------
 // pruneCars spares the village's cars in a room: they are shared, and taking one away here would park a new one only this window has (#1404)
-const loop = new GameLoop({ get remote() { return rc; }, $, renderer, drawWithoutOwn: (draw, spot) => { if (standIn) standIn.drawWithoutOwn(draw, spot); else draw(); }, scene, camera, canvas, coarse, bounds: BOUNDS, game, view, player, pose: playerPose, get wandOut() { return !!colony.wand; }, health, input, places, get posing() { return lookBuilder.isOpen; }, wanted, cars, startCam: START_CAM, barMat, barColours: [BAR_BLUE, BAR_RED], cameraRig: { update: placeCamera },
+const loop = new GameLoop({ get remote() { return rc; }, $, renderer, drawWithoutOwn: (draw, spot) => { if (standIn) standIn.drawWithoutOwn(draw, spot); else draw(); }, scene, camera, canvas, coarse, bounds: BOUNDS, game, view, player, pose: playerPose, get wandOut() { return !!colony.wand; }, health, input, places, get posing() { return lookBuilder.isOpen || !!rc?.building; }, wanted, cars, startCam: START_CAM, barMat, barColours: [BAR_BLUE, BAR_RED], cameraRig: { update: placeCamera },
   get toasting() { return hud.toasting; }, get footMoves() { return powerMoves; }, inWater, collide, groundAt, roofs: roofsOnFoot, collideOnFoot: (p, r) => collide(p, r, roofs.under(groundAt(p.x, p.z) + p.y)), spaceBrakes: (c, held, steer) => fleet.spaceBrakes(c, held, steer), drive: (c, thr, steer, brake, dt, canDrift) => inGarage() ? drive(c, 0, 0, true, dt, canDrift) : rapierDrive && canDrift ? (rapierDrive.step(c, thr, steer, brake, dt, cars), rapierDrive.forEachMoved(placeMoved), loop.placeAfterSteps(c)) : (drive(c, thr, steer, brake, dt, canDrift), canDrift && (towPull.ax || towPull.az) && tugCar(c, towPull.ax, towPull.az, dt)), updateTraffic, pruneCars: T => fleet.pruneAbandoned(T, game.lastCar, c => { colony.hopOffCar(meshed(c)); removeCar(c); }, c => !!net?.isVillageCar(c)), knockedOut, hurtPlayer, runOver: (x, z, speedMs) => impactSound.knockDown(x, z, speedMs), shake, toast, hideTitleCard: () => hud.hideTitleCard(), releaseTitleCard: () => hud.releaseTitleCard(),
   stepDay, passPausedTime, updateTrisslott: dt => trisslott.update(dt), updatePotato: dt => hotPotato.update(dt), updateClosingTime: dt => closingTime.update(dt), updatePlaces: dt => { placeMeshes.update(dt); if (!game.paused) potatoPlayers.update(dt, hotPotato); skrotenMeshes.update(dt, player, skrotenGate.closedShare); }, updateDriftFx, updateLights: () => { dark = lightLevel(dayClock, lightsMode); streetLights.update(); const hour = hourOf(dayClock); litWindows.update(dark, hour); windowSpill.update(dark, hour); }, updateVehicles: (T, dt) => { vehicleVisuals.update(T, dt); priceTags.update(); garage.settle(); garage.glide(dt); placeGarage(); garageHud.update(); }, updateSmoke, updatePuffs: dt => puffs.update(dt), updateBanknotes: dt => banknotes.update(dt), updateConfetti: dt => confetti.update(dt), updateNpcs, updateRagdolls: dt => { ragdolls.update(dt); ragdollMeshes.update(); pickadoll.update(dt); net?.update(); }, updateCats, drawCats: (dt, between) => catMeshes.update(dt, between), cats, rememberNpcs: () => npcMeshes.remember(), drawNpcs: (pose, alpha) => npcMeshes.update(pose, alpha), npcs: crowd.npcs, drawCarAt: (c, at) => placeCar(meshed(c), 0, at, true),
   updateBodies: (T, dt) => { bodyMotion.update(T, dt); carMeshes.updateLamps(cars, lampsOf); carGlow.update(cars, dark, lampsOf, T); carBeams.update(cars, dark, lampsOf, T); carNeon.update(cars, dark, T, game.clockS, inGarage() ? meshed(garage.car!) : null); carHeadlight.update(game.inCar && game.pcar ? meshed(game.pcar) : null, dark, game.inCar && game.pcar ? lampsOf(game.pcar) : noLamps); }, updateDaylight, drawHearts, updateHud: dt => hud.update(dt), drawMini,
@@ -1319,13 +1320,16 @@ if (lab.on('heist')) Promise.all([import('./heist-lab'), import('./heist-hud'), 
 
 // ?lab=rc: an RC car and an RC plane by Torget (#703): E beside one takes its remote, and you steer it from where you
 // stand (src/game/rc-lab.ts, the plane's flight in sim/rc-plane.ts, its mesh in render/rc-plane-mesh.ts)
-if (lab.on('rc')) Promise.all([import('./rc-lab'), import('./render/rc-plane-mesh')]).then(([m, r]) => {
+if (lab.on('rc')) Promise.all([import('./rc-lab'), import('./render/rc-plane-mesh'), import('./toy-workshop-hud')]).then(([m, r, w]) => {
   const run: RcLab = new m.RcLab({ coarse, get mouseFlies() { return settings.get(SETTINGS.FLY_WITH_MOUSE); }, get invertClimb() { return settings.get(SETTINGS.INVERT_CLIMB); }, game, view, player, get inside() { return !!places.inside; }, drive: (c, thr, steer, brake, dt, canDrift) => fleet.drive(c, thr, steer, brake, dt, canDrift), addCar: (t, x, z, h, mode, model, colour) => addCar(t, x, z, h, mode, model, colour), placeCar: c => loop.placeAfterSteps(c), collide, toast,
     world: { groundAt, roofAbove: (x, z) => roofsOnFoot.aboveGround(x, z), inWater } }, { x: HOME.x + 3, z: HOME.z - 3 }, Math.PI / 2);
   const planeMesh: RcPlaneMesh = new r.RcPlaneMesh(scene), drawn = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
   let last = performance.now();
   loop.addFrameUpdate(alpha => { const now = performance.now(), dt = game.paused ? 0 : Math.min(0.1, (now - last) / 1000), p = run.plane; last = now;
     planeMesh.update(run.planePose(alpha, drawn), p.onGround ? p.thr : Math.max(p.thr, 0.08), run.planeBroken, dt); });   // gliding, the air turns the propeller a little
+  // B at a toy you don't steer: its build mode, a workshop screen with the camera round the toy (src/game/toy-workshop.ts, toy-workshop-hud.ts); you stand still meanwhile
+  const workshopHud = w.toyWorkshopHud({ stage: $('stage'), canvas, body: document.body, workshop: run.workshop, panels, toast });
+  loop.addFrameUpdate(() => workshopHud.update());
   rc = run;
 }).catch(err => console.warn('Lab: rc failed', err));
 // ?lab=knallen: Knallen and Dragen walk a round of the village by day, the same for everyone on the same date, and at night

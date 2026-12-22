@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_BUILDS,
+  TOY_PARTS,
+  type ToyBuild,
+  ToyMotion,
+  type ToyPart,
+  ToySlot,
+  VARIANT_BUILDS,
+} from '#game/sim/toy-parts';
+import { specFor } from '#game/sim/vehicle-spec';
+import { REFUSAL_TEXT, ToyShelf, ToyTab, ToyWorkshop } from '#game/toy-workshop';
+
+const PLANE = { name: 'RC-plan', motion: ToyMotion.FLIES, build: DEFAULT_BUILDS.RC_PLANE, base: null },
+  CAR = { name: 'RC-bil', motion: ToyMotion.ROLLS, build: DEFAULT_BUILDS.RC_CAR, base: specFor('rc') };
+
+// opened on `toy`, with what Prova puts on it caught in `applied`
+function open(toy: typeof PLANE | typeof CAR = PLANE, parts?: readonly ToyPart[]) {
+  const shop = new ToyWorkshop({ parts }),
+    applied: ToyBuild[] = [];
+  shop.open(toy, b => {
+    applied.push(b);
+    return true;
+  });
+  return { shop, applied };
+}
+
+describe('toy workshop: the shelves', () => {
+  it('opens on the ready-made builds that fly, the plane’s own first and fitted', () => {
+    const { shop } = open();
+    expect(shop.tab).toBe(ToyTab.BUILDS);
+    expect(shop.choices().map(c => c.name)).toEqual(['Standard', 'Racer', 'Glider']);
+    expect(shop.choices()[0]).toMatchObject({ picked: true, price: 'Fitted' });
+    expect(shop.pickedName(ToyShelf.BUILDS)).toBe('Standard');
+  });
+
+  it('offers the car the fan buggy, and only chassis that roll', () => {
+    const { shop } = open(CAR);
+    expect(shop.choices().map(c => c.name)).toEqual(['Standard', 'Fan buggy']);
+    shop.setTab(ToyTab.PARTS);
+    expect(shop.shelf).toBe(ToyShelf.CHASSIS);
+    expect(shop.choices().map(c => c.name)).toEqual(['Buggy']);
+    shop.stepShelf(1);
+    expect(shop.choices().map(c => c.name)).toEqual(['Can motor', 'Propeller', 'Racing propeller']);
+  });
+
+  it('marks what differs from the toy, and names parts that make no ready-made build its own', () => {
+    const { shop } = open(CAR);
+    shop.setTab(ToyTab.PARTS);
+    shop.setShelf(ToyShelf.MOTOR);
+    shop.pick(2); // the racing propeller
+    expect(shop.changed(ToyShelf.MOTOR)).toBe(true);
+    expect(shop.changed(ToyShelf.CHASSIS)).toBe(false);
+    expect(shop.pickedName(ToyShelf.BUILDS)).toBe('Eget bygge');
+  });
+});
+
+describe('toy workshop: the stats', () => {
+  it('shows the glider gliding slower than the trainer, which is better', () => {
+    const { shop } = open();
+    shop.pick(2); // Glider
+    const glide = shop.stats().find(s => s.label === 'Slowest glide')!;
+    expect(Number.parseFloat(glide.to)).toBeLessThan(Number.parseFloat(glide.from));
+    expect(glide.better).toBe(true);
+  });
+
+  it('shows the fan buggy’s lower top speed and pull, which are worse', () => {
+    const { shop } = open(CAR);
+    shop.pick(1);
+    const [top, pull] = shop.stats();
+    expect(top).toMatchObject({ label: 'Top speed', from: '54 km/h', better: false });
+    expect(pull!.better).toBe(false);
+  });
+});
+
+describe('toy workshop: Prova and refusals', () => {
+  it('puts the build you tried on the toy only on Prova, after closing', () => {
+    const { shop, applied } = open();
+    shop.pick(1); // Racer
+    shop.close();
+    expect(applied).toEqual([]);
+    expect(shop.tryOn()).toContain('Racer');
+    expect(applied).toEqual([VARIANT_BUILDS.RACER.build]);
+    expect(shop.tryOn()).toBeNull(); // once
+  });
+
+  it('says in words why a build can’t be made, and won’t try it', () => {
+    const lead: ToyPart = {
+      ...(TOY_PARTS.find(p => p.id === 'trainer') as ToyPart),
+      id: 'lead',
+      name: 'Lead',
+      massKg: 3,
+    };
+    const { shop, applied } = open(PLANE, [...TOY_PARTS, lead]);
+    shop.setTab(ToyTab.PARTS);
+    shop.pick(shop.choices().findIndex(c => c.name === 'Lead'));
+    expect(shop.refusal).toBe('too-heavy');
+    expect(shop.line()).toBe(REFUSAL_TEXT['too-heavy']);
+    expect(shop.stats().every(s => s.from === s.to)).toBe(true); // what the toy has, unchanged
+    expect(shop.pickedName(ToyShelf.CHASSIS)).toBe('Lead'); // kept, so it can be fixed
+    shop.close();
+    expect(shop.tryOn()).toBeNull();
+    expect(applied).toEqual([]);
+    expect(DEFAULT_BUILDS.RC_PLANE[ToySlot.CHASSIS]).toBe('trainer');
+  });
+});

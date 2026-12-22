@@ -8,6 +8,7 @@ import { WorkshopScreen } from './workshop-screen';
 /** What the garage's screen draws into and reads. */
 export interface GarageHudDeps {
   root: HTMLElement; // #garage
+  canvas: Pick<HTMLElement, 'focus'>; // gets the focus back when the garage closes
   body: HTMLElement; // gets .in-garage, which hides the driving HUD
   garage: Garage;
   wallet: Wallet;
@@ -24,6 +25,7 @@ export function garageScreen(g: GarageHudDeps): WorkshopScreen<GarageTab, Garage
   const { garage, wallet } = g;
   return new WorkshopScreen({
     root: g.root,
+    canvas: g.canvas,
     body: g.body,
     bodyClass: 'in-garage',
     panelId: PanelId.GARAGE,
@@ -33,11 +35,12 @@ export function garageScreen(g: GarageHudDeps): WorkshopScreen<GarageTab, Garage
     speaker: 'Plåt-Pelle',
     subject: g.carName,
     tabsLabel: 'Verkstan',
+    tabsLang: 'sv',
     statsLabel: 'What it does to the car',
     keys: KEYS,
     leave: [
-      { id: 'out', label: 'Kliv ur', act: g.getOut },
-      { id: 'close', label: 'Nä, dä får va', act: () => {} }, // closing is all it does
+      { id: 'out', label: 'Kliv ur', lang: 'sv', act: g.getOut },
+      { id: 'close', label: 'Nä, dä får va', lang: 'sv', act: () => {} }, // closing is all it does
     ],
     till: {
       kr: () => wallet.kr,

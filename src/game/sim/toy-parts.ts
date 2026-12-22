@@ -75,6 +75,16 @@ export const TOY_PARTS: readonly ToyPart[] = [
     mounts: 0,
   },
   {
+    id: 'glider',
+    kind: ToyPartKind.CHASSIS,
+    name: 'Glider',
+    motion: ToyMotion.FLIES,
+    massKg: 0.7, // a slim body under a long, light wing: more wing for its weight than the trainer, so it flies slower
+    dragKgPerM: 0.022, // and its wing drags a little more, so it tops out a little slower too, but glides far on it
+    wingM2: 0.45,
+    mounts: 0,
+  },
+  {
     id: 'trainer',
     kind: ToyPartKind.CHASSIS,
     name: 'Trainer',
@@ -86,6 +96,15 @@ export const TOY_PARTS: readonly ToyPart[] = [
   },
   { id: 'can-motor', kind: ToyPartKind.MOTOR, name: 'Can motor', massKg: 0.1, dragKgPerM: 0, thrustN: 18 },
   { id: 'propeller', kind: ToyPartKind.MOTOR, name: 'Propeller', massKg: 0.15, dragKgPerM: 0.004, thrustN: 7 },
+  // a bigger motor and a pitchier propeller: a fifth heavier for nearly half as much thrust again, so it climbs faster
+  {
+    id: 'racing-propeller',
+    kind: ToyPartKind.MOTOR,
+    name: 'Racing propeller',
+    massKg: 0.2,
+    dragKgPerM: 0.005,
+    thrustN: 10,
+  },
 ];
 
 /** What a toy is built of: slot to part id. The chassis and the motor are needed; an empty mount mounts nothing. */
@@ -97,8 +116,24 @@ export const DEFAULT_BUILDS = {
   RC_PLANE: { [ToySlot.CHASSIS]: 'trainer', [ToySlot.MOTOR]: 'propeller' },
 } as const satisfies Record<string, ToyBuild>;
 
+/** A build with the name the workshop shows it by. */
+export interface NamedBuild {
+  readonly name: string;
+  readonly build: ToyBuild;
+}
+
+/**
+ * Ready-made builds besides the toys' own, to try at their stand: the propeller on the buggy, which pulls it along
+ * slower than its motor; the trainer with the racing propeller, which climbs faster; and the glider, which stalls slower.
+ */
+export const VARIANT_BUILDS = {
+  FAN_BUGGY: { name: 'Fan buggy', build: { [ToySlot.CHASSIS]: 'buggy', [ToySlot.MOTOR]: 'propeller' } },
+  RACER: { name: 'Racer', build: { [ToySlot.CHASSIS]: 'trainer', [ToySlot.MOTOR]: 'racing-propeller' } },
+  GLIDER: { name: 'Glider', build: { [ToySlot.CHASSIS]: 'glider', [ToySlot.MOTOR]: 'propeller' } },
+} as const satisfies Record<string, NamedBuild>;
+
 /** Why a build can't be made, or can't move as its chassis would. */
-const ToyRefusal = {
+export const ToyRefusal = {
   UNKNOWN_PART: 'unknown-part', // a slot names a part there is none of
   WRONG_SLOT: 'wrong-slot', // a part in a slot it doesn't go in
   NO_CHASSIS: 'no-chassis',
@@ -202,6 +237,16 @@ export function planeSpecOf(n: ToyNumbers): PlaneSpec {
 export function aimClimbMaxRad(P: PlaneSpec) {
   const v = AIM_CLIMB_OVER_STALL * P.STALL_MS;
   return Math.min(AIM_CLIMB_CAP_RAD, Math.asin(clamp((P.THRUST_MS2 - P.DRAG_PER_M * v * v) / P.GRAVITY_MS2, -1, 1)));
+}
+
+/**
+ * m/s a plane climbs at full throttle at AIM_CLIMB_OVER_STALL × its stall speed, where the mouse's aim climbs it: its
+ * thrust over its drag there, as a share of its weight, times that speed. Not capped as the aim is, so a stronger motor
+ * always shows.
+ */
+export function climbMs(P: PlaneSpec) {
+  const v = AIM_CLIMB_OVER_STALL * P.STALL_MS;
+  return Math.max(0, v * clamp((P.THRUST_MS2 - P.DRAG_PER_M * v * v) / P.GRAVITY_MS2, -1, 1));
 }
 
 /** A rolling build's numbers for the fleet's driving: its pull and top speed on `base`, the chassis's own spec. */

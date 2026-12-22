@@ -20,14 +20,30 @@ import {
   stickToward,
   throwPlane,
 } from './sim/rc-plane';
-import { aimClimbMaxRad, buildToy, carSpecOf, DEFAULT_BUILDS, planeSpecOf, type ToyBuild } from './sim/toy-parts';
+import {
+  aimClimbMaxRad,
+  buildToy,
+  carSpecOf,
+  DEFAULT_BUILDS,
+  planeSpecOf,
+  type ToyBuild,
+  ToyMotion,
+  type ToyNumbers,
+} from './sim/toy-parts';
+import type { VehicleSpec } from './sim/vehicle-spec';
 import type { GameState, ViewState } from './state';
+import { ToyWorkshop } from './toy-workshop';
 
 type Point = { x: number; z: number };
 
 /** The toys you can steer. */
 export const ToyKind = { CAR: 'car', PLANE: 'plane' } as const;
 export type ToyKind = (typeof ToyKind)[keyof typeof ToyKind];
+/** How each toy moves: a build for it must move the same way. */
+const MOTION_OF: Readonly<Record<ToyKind, ToyMotion>> = {
+  [ToyKind.CAR]: ToyMotion.ROLLS,
+  [ToyKind.PLANE]: ToyMotion.FLIES,
+};
 
 /** m from a toy that E reaches it, as a car's door */
 const REACH_M = 2.2;
@@ -117,10 +133,28 @@ export interface ToyCamera {
 
 const CAR_CAMERA = { distM: 1.7, distPerMs: 0.05, upM: 0.25, lookM: 0.15, clearM: 0.2 },
   PLANE_CAMERA = { distM: 4.2, distPerMs: 0.1, upM: 0.5, lookM: 0.25, clearM: 0.5 };
+/**
+ * The build mode's camera round the toy at its stand: low, about two and a half times the toy's length off (the car
+ * 0.46 m, the plane's wing about 1.1 m), aimed a little over it. It looks from across the toy, back towards you.
+ */
+const BUILD_CAMERA: Readonly<Record<ToyKind, { distM: number; lookM: number }>> = {
+    [ToyKind.CAR]: { distM: 1.3, lookM: 0.15 },
+    [ToyKind.PLANE]: { distM: 2.6, lookM: 0.3 },
+  },
+  // rad off the way from the toy to you that the camera looks: from the toy's far side, so you stand behind it, off to one
+  // side, rather than between the camera and the toy
+  BUILD_OFF_YOU_RAD = 0.7,
+  BUILD_PITCH_RAD = 0.3,
+  BUILD_PITCH_MIN_RAD = 0.1, // dragging up and down tilts it between these
+  BUILD_PITCH_MAX_RAD = 0.8,
+  BUILD_SPIN_RAD_PER_PX = 0.009, // as the garage's turntable: a drag across a 700 px wide middle goes a full round
+  BUILD_TILT_RAD_PER_PX = 0.003;
 /** rad the camera looks down at each toy as you take its remote; dragging changes it as ever */
 export const TOY_PITCH_RAD: Readonly<Record<ToyKind, number>> = { [ToyKind.CAR]: 0.2, [ToyKind.PLANE]: 0.14 };
 
 type PlanePose = { x: number; y: number; z: number; h: number; pitch: number; roll: number };
+/** The plane's name on the build mode's plate and the speed plate. */
+const PLANE_NAME = 'RC-plan';
 
 export class RcLab {
   private readonly g: RcLabDeps;
@@ -154,8 +188,19 @@ export class RcLab {
   private aimYaw = 0; // where the mouse points the plane, flying with it: a heading (rad) and a climb, nose up positive (rad)
   private aimPitch = 0;
   private readonly stick: PlaneStick = { bank: 0, climb: 0, throttle: 0 };
-  private readonly planeSpec: PlaneSpec = planeSpecOf(built(DEFAULT_BUILDS.RC_PLANE)); // what the plane's build flies on
-  private readonly aimClimbMax = aimClimbMaxRad(this.planeSpec);
+  private planeSpec: PlaneSpec = planeSpecOf(built(DEFAULT_BUILDS.RC_PLANE)); // what the plane's build flies on
+  private aimClimbMax = aimClimbMaxRad(this.planeSpec);
+  private readonly carBase: VehicleSpec; // the car's own spec, which its build's numbers are put on
+  private readonly builds: Record<ToyKind, ToyBuild> = {
+    [ToyKind.CAR]: DEFAULT_BUILDS.RC_CAR,
+    [ToyKind.PLANE]: DEFAULT_BUILDS.RC_PLANE,
+  };
+  /** The build mode at the toys' stand: open on the toy in front of you, while `building` says which. */
+  readonly workshop = new ToyWorkshop();
+  private buildingNow: ToyKind | null = null;
+  private buildYaw = 0; // rad: where the build mode's camera looks from, off the toy's heading, and its pitch
+  private buildPitch = BUILD_PITCH_RAD;
+  private readonly viewBefore = { yaw: 0, pitch: 0 }; // the camera as the build mode opened, given back as it closes
 
   /** Puts the two toys at their stand, `at`, facing h: the car first, the plane beside it to its right. */
   constructor(g: RcLabDeps, at: Point, h: number) {
@@ -164,7 +209,8 @@ export class RcLab {
     g.collide(carAt, 0.6);
     this.carHome = { x: carAt.x, z: carAt.z, h };
     this.car = g.addCar('rc', carAt.x, carAt.z, h, CarMode.PARKED, null, '#d8262c');
-    this.car.T = carSpecOf(this.car.T, built(DEFAULT_BUILDS.RC_CAR));
+    this.carBase = this.car.T;
+    this.car.T = carSpecOf(this.carBase, built(DEFAULT_BUILDS.RC_CAR));
     const planeAt = { x: at.x + Math.cos(h) * 1.6, z: at.z + Math.sin(h) * 1.6 };
     g.collide(planeAt, 0.8);
     this.planeHome = { x: planeAt.x, z: planeAt.z, h };
@@ -224,7 +270,16 @@ export class RcLab {
   /** The toy within reach of your hands, if you could take its remote now. */
   near(): ToyKind | null {
     const { game, player } = this.g;
-    if (this.now || !game.started || game.inCar || game.onRoof || this.g.inside || game.titleCardT > 0) return null;
+    if (
+      this.now ||
+      this.workshop.isOpen ||
+      !game.started ||
+      game.inCar ||
+      game.onRoof ||
+      this.g.inside ||
+      game.titleCardT > 0
+    )
+      return null;
     const dCar = this.carBrokenT > 0 ? Infinity : Math.hypot(this.car.x - player.x, this.car.z - player.z),
       dPlane =
         this.planeBrokenT > 0 || !this.planeResting
@@ -239,6 +294,75 @@ export class RcLab {
     if (this.now) return 'Put the remote down';
     const near = this.near();
     return near === ToyKind.CAR ? 'Drive the RC car' : near === ToyKind.PLANE ? 'Throw the RC plane' : null;
+  }
+
+  /** The prompt's second key beside a toy: its build mode. Null when it isn't offered. */
+  get buildPrompt(): string | null {
+    return this.near() ? 'Bygg om' : null;
+  }
+
+  /** The toy the build mode is open on, or null. */
+  get building(): ToyKind | null {
+    return this.workshop.isOpen ? this.buildingNow : null;
+  }
+
+  /** B at a toy you don't steer: opens the build mode on it, the camera round it. Returns whether it opened. */
+  openWorkshop(): boolean {
+    const kind = this.near();
+    if (!kind) return false;
+    const { view, player } = this.g,
+      toy = kind === ToyKind.CAR ? this.car : this.plane;
+    this.buildingNow = kind;
+    this.stood.x = player.x;
+    this.stood.z = player.z;
+    this.viewBefore.yaw = view.camYaw;
+    this.viewBefore.pitch = view.camPitch;
+    const toYou = Math.atan2(player.x - toy.x, -(player.z - toy.z)); // the heading from the toy to you
+    this.buildYaw = wrap(toYou + BUILD_OFF_YOU_RAD - toy.h);
+    this.buildPitch = BUILD_PITCH_RAD;
+    // the view cuts to the toy as it opens, as the camera's target does: no swing round it
+    view.camYaw = wrap(toy.h + this.buildYaw);
+    view.camPitch = this.buildPitch;
+    view.lookOff = 0;
+    this.workshop.open(
+      {
+        name: kind === ToyKind.CAR ? this.car.T.name : PLANE_NAME,
+        motion: MOTION_OF[kind],
+        build: this.builds[kind],
+        base: kind === ToyKind.CAR ? this.carBase : null,
+      },
+      b => this.applyBuild(kind, b),
+    );
+    return true;
+  }
+
+  /** A drag while the build mode is open: `dx` px right swings the camera round the toy, `dy` px down tilts it down. */
+  spinWorkshop(dx: number, dy: number) {
+    if (!this.building) return;
+    this.buildYaw = wrap(this.buildYaw + dx * BUILD_SPIN_RAD_PER_PX);
+    this.buildPitch = clamp(this.buildPitch + dy * BUILD_TILT_RAD_PER_PX, BUILD_PITCH_MIN_RAD, BUILD_PITCH_MAX_RAD);
+  }
+
+  /** What `kind` is built of now. */
+  buildOf(kind: ToyKind): ToyBuild {
+    return this.builds[kind];
+  }
+
+  /**
+   * Puts `build` on `kind`: the car's pull and top speed, the plane's flight and the steepest climb the mouse aims it at.
+   * Refused (false) while you steer that toy, for a build that can't be made, and for one that moves another way.
+   */
+  applyBuild(kind: ToyKind, build: ToyBuild): boolean {
+    if (this.now === kind) return false;
+    const n: ToyNumbers | null = buildToy(build).numbers;
+    if (!n || n.motion !== MOTION_OF[kind]) return false;
+    if (kind === ToyKind.CAR) this.car.T = carSpecOf(this.carBase, n);
+    else {
+      this.planeSpec = planeSpecOf(n);
+      this.aimClimbMax = aimClimbMaxRad(this.planeSpec);
+    }
+    this.builds[kind] = build;
+    return true;
   }
 
   /** E: puts the remote down, or takes the one of the toy in reach. Returns whether it did either. */
@@ -311,6 +435,7 @@ export class RcLab {
    */
   step(dt: number, throttle: number, steer: number, brake: boolean) {
     const { game, player, drive, world, toast } = this.g;
+    this.settleWorkshop();
     if (
       this.now &&
       (game.inCar ||
@@ -399,8 +524,16 @@ export class RcLab {
 
   /** The steered toy as this frame draws it, `alpha` of the way from its last step to this one; false when you steer none. */
   drawnAt(alpha: number, out: ToyPose): boolean {
-    const { world } = this.g;
-    if (this.now === ToyKind.PLANE) {
+    const { world } = this.g,
+      building = this.building;
+    if (building === ToyKind.CAR) {
+      out.x = this.car.x;
+      out.z = this.car.z;
+      out.h = this.car.h;
+      out.y = 0;
+      return true;
+    }
+    if (this.now === ToyKind.PLANE || building === ToyKind.PLANE) {
       const p = this.planePose(alpha, _plane);
       out.x = p.x;
       out.z = p.z;
@@ -426,8 +559,21 @@ export class RcLab {
 
   /** How the camera follows the toy you steer; null when you steer none. */
   get camera(): ToyCamera | null {
+    const v = this.view,
+      building = this.building;
+    if (building) {
+      const toy = building === ToyKind.CAR ? this.car : this.plane;
+      Object.assign(v, BUILD_CAMERA[building]);
+      v.upM = 0;
+      v.clearM = 0.15;
+      v.distPerMs = 0;
+      v.v = 0;
+      v.topMs = 1;
+      v.h = wrap(toy.h + this.buildYaw);
+      v.pitch = this.buildPitch;
+      return v;
+    }
     if (!this.now) return null;
-    const v = this.view;
     if (this.now === ToyKind.CAR) {
       Object.assign(v, CAR_CAMERA);
       v.pitch = null;
@@ -464,7 +610,7 @@ export class RcLab {
       // only when what it says changes: the prompt reads it a few times a second
       this.plateKey = key;
       const signal = '▮'.repeat(bars) + '▯'.repeat(4 - bars);
-      p.name = this.now === ToyKind.CAR ? `${this.car.T.name} · ${signal}` : `RC-plan · ${height} m · ${signal}`;
+      p.name = this.now === ToyKind.CAR ? `${this.car.T.name} · ${signal}` : `${PLANE_NAME} · ${height} m · ${signal}`;
       p.brake = this.now === ToyKind.CAR ? 'Brake' : 'Glide';
     }
     return p;
@@ -475,17 +621,49 @@ export class RcLab {
     return this.planeBrokenT > 0;
   }
 
-  /** For the test hook: what you steer, the signal, and where the toys are. */
+  /** For the test hook: what you steer or rebuild, the toys' builds, the signal, and where the toys are and how fast they go. */
   get report() {
     const { car, plane } = this;
     return {
       steering: this.now,
+      building: this.building,
+      builds: this.builds,
       signal: this.signal,
       breaks: this.breaks,
       planeEvent: this.planeEvent,
-      car: { x: car.x, z: car.z, v: car.v },
-      plane: { x: plane.x, y: plane.y, z: plane.z, v: plane.v, onGround: plane.onGround, broken: plane.broken },
+      car: { x: car.x, z: car.z, v: car.v, topMs: car.T.max },
+      plane: {
+        x: plane.x,
+        y: plane.y,
+        z: plane.z,
+        v: plane.v,
+        onGround: plane.onGround,
+        broken: plane.broken,
+        stallMs: this.planeSpec.STALL_MS,
+      },
     };
+  }
+
+  // the build mode closed (Prova, Avbryt, Esc): the camera back where it was. Or you were moved from where you stood, or
+  // the toy broke, under you: it closes
+  private settleWorkshop() {
+    const kind = this.buildingNow;
+    if (!kind) return;
+    const { game, player, view } = this.g;
+    if (
+      this.workshop.isOpen &&
+      (game.inCar ||
+        this.g.inside ||
+        game.titleCardT > 0 ||
+        (kind === ToyKind.CAR ? this.carBrokenT > 0 : this.planeBrokenT > 0 || !this.planeResting) ||
+        Math.hypot(player.x - this.stood.x, player.z - this.stood.z) > STAND_SLACK_M)
+    )
+      this.workshop.close();
+    if (this.workshop.isOpen) return;
+    this.buildingNow = null;
+    view.camYaw = this.viewBefore.yaw;
+    view.camPitch = this.viewBefore.pitch;
+    view.lookOff = 0;
   }
 
   // m the plane is above the ground under it
