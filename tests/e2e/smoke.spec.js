@@ -1126,6 +1126,12 @@ test.describe('game (index.html)', () => {
     expect((await state(page)).waypoint).not.toBeNull();
     await page.getByRole('button', { name: 'Clear waypoint' }).click();
     expect((await state(page)).waypoint).toBeNull();
+    await map.hover();
+    await page.mouse.wheel(0, 5000); // all the way out, where the wide screen has a margin beside the world (#1241)
+    await map.click({ position: { x: 5, y: 180 } });
+    expect((await state(page)).waypoint).toBeNull();
+    await map.click();
+    expect((await state(page)).waypoint).not.toBeNull();
     expect(errors).toEqual([]);
   });
 
