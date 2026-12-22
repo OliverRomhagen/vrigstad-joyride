@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { Car } from '#game/cars';
 import { type DriveHost, makeRapierDrive, type RapierDeps } from '#game/rapier-drive';
 import { STEP_S } from '#game/sim/fixed-step';
-import { yawRate } from '#game/sim/handling';
 import type { Rapier } from '#game/sim/physics-world';
 import { RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
 import { noMods } from '#game/sim/upgrades';
@@ -45,6 +44,9 @@ const car = () =>
   }) as unknown as Car; // test-only: the fields the Rapier model doesn't read are left out
 
 const flat: RapierDeps = { heightAt: () => 0, bounds: [-50, -50, 50, 50], surfaceAt: () => Surface.ASPHALT };
+// a wider world for the long driving scenarios, which would otherwise reach the edge
+const wide: RapierDeps = { ...flat, bounds: [-300, -300, 300, 300] };
+const onSurface = (sf: Surface): RapierDeps => ({ ...wide, surfaceAt: () => sf });
 const makeRig = (deps: RapierDeps = flat) => {
   const host = makeHost();
   return { drive: makeRapierDrive(R, host, deps), host };
@@ -62,6 +64,22 @@ function run(rig: Rig, c: Car, thr: number, steer: number, seconds: number) {
   for (let i = 0; i < seconds * 60; i++) tick(rig, c, thr, steer, false);
 }
 
+// How upright the body is: 1 level, 0 on its side, -1 on its roof (the y part of the pose's up vector).
+function upright(rig: Rig, c: Car) {
+  const pose = rig.drive.poseOf(c);
+  if (!pose) return NaN;
+  const q = pose.rotation;
+  return 1 - 2 * (q.x * q.x + q.z * q.z);
+}
+
+// The radius of the turn the car is driving: speed over yaw rate (m).
+function turnRadius(rig: Rig, c: Car) {
+  const h0 = c.h,
+    v = c.v;
+  run(rig, c, 0.15, 0.6, 0.5);
+  return v / ((c.h - h0) / 0.5);
+}
+
 describe('rapier drive', () => {
   it('drives forward under throttle (the car faces −z at heading 0)', () => {
     const rig = makeRig(),
@@ -72,16 +90,104 @@ describe('rapier drive', () => {
     expect(Math.abs(c.x)).toBeLessThan(0.5);
   });
 
-  it('turns at about the rate the existing model does at 15 m/s', () => {
-    const rig = makeRig(),
+  it('cornering grips: the body slip stays small and it follows a finite turn', () => {
+    const rig = makeRig(wide),
       c = car();
     for (let i = 0; i < 3000 && c.v < 15; i++) tick(rig, c, 1, 0, false); // up to speed on a straight
-    const v = c.v,
+    const h0 = c.h;
+    let maxSlip = 0;
+    for (let i = 0; i < 60; i++) {
+      tick(rig, c, 0.3, 0.5, false); // one second at a steady right steer
+      maxSlip = Math.max(maxSlip, Math.abs(c.slip));
+    }
+    const yaw = c.h - h0,
+      radius = c.v / yaw;
+    expect(yaw).toBeGreaterThan(0.1); // it turns
+    expect(maxSlip).toBeLessThan(0.2); // without sliding sideways: the wheels roll and grip
+    expect(radius).toBeGreaterThan(5);
+    expect(radius).toBeLessThan(100);
+    expect(upright(rig, c)).toBeGreaterThan(0.9);
+  });
+
+  it('skidpad: throttle in a steady turn changes the line but the slip stays bounded', () => {
+    const rig = makeRig(wide),
+      c = car();
+    for (let i = 0; i < 3000 && c.v < 15; i++) tick(rig, c, 1, 0, false);
+    run(rig, c, 0.15, 0.35, 4); // settle onto a steady turn at 15 m/s
+    const v0 = c.v,
       h0 = c.h;
-    for (let i = 0; i < 30; i++) tick(rig, c, 0.3, 0.5, false); // half a second at a steady right steer
-    const rate = (c.h - h0) / 0.5;
-    expect(rate).toBeGreaterThan(0.8 * yawRate(v, 0.5, 2.8));
-    expect(rate).toBeLessThan(1.2 * yawRate(v, 0.5, 2.8));
+    let maxSlip = 0;
+    for (let i = 0; i < 90; i++) {
+      tick(rig, c, 0.35, 0.35, false); // 1.5 s of power-on
+      maxSlip = Math.max(maxSlip, Math.abs(c.slip));
+    }
+    expect(maxSlip).toBeLessThan(0.2); // grip, not a wild slide
+    expect(c.v).toBeGreaterThan(v0); // power changes the line
+    expect(c.h - h0).toBeGreaterThan(0.2); // and it is still turning
+    expect(upright(rig, c)).toBeGreaterThan(0.9);
+  });
+
+  it('grips less on gravel than on asphalt, and less on grass than on gravel', () => {
+    const radius = (sf: Surface) => {
+      const rig = makeRig(onSurface(sf)),
+        c = car();
+      for (let i = 0; i < 3000 && c.v < 10; i++) tick(rig, c, 1, 0, false);
+      run(rig, c, 0.15, 0.6, 2); // settle on the surface's own turn
+      return turnRadius(rig, c);
+    };
+    const asphalt = radius(Surface.ASPHALT),
+      gravel = radius(Surface.GRAVEL),
+      grass = radius(Surface.GRASS);
+    expect(gravel).toBeGreaterThan(asphalt * 1.05);
+    expect(grass).toBeGreaterThan(gravel * 1.05);
+  });
+
+  it('coasting on grass slows a little more than on asphalt, not to a crawl', () => {
+    const coast = (sf: Surface) => {
+      const rig = makeRig(onSurface(sf)),
+        c = car();
+      for (let i = 0; i < 3000 && c.v < 25; i++) tick(rig, c, 1, 0, false);
+      const v0 = c.v;
+      run(rig, c, 0, 0, 2);
+      return { decel: (v0 - c.v) / 2, v: c.v };
+    };
+    const asphalt = coast(Surface.ASPHALT),
+      grass = coast(Surface.GRASS);
+    expect(grass.decel).toBeGreaterThan(asphalt.decel); // rolling resistance, not the same as asphalt
+    expect(grass.decel - asphalt.decel).toBeLessThan(0.8); // not an invisible brake
+    expect(grass.v).toBeGreaterThan(15); // and not to a crawl
+  });
+
+  it('full-lock from standstill and a swerve stay finite and upright at varied input cadence', () => {
+    // full lock from rest, with and without throttle
+    for (const thr of [0, 1]) {
+      const rig = makeRig(wide),
+        c = car();
+      let minUp = 1;
+      for (let i = 0; i < 180; i++) {
+        tick(rig, c, thr, 1, false);
+        minUp = Math.min(minUp, upright(rig, c));
+      }
+      expect(Number.isFinite(c.x + c.z + c.h + c.v + c.slip)).toBe(true);
+      expect(minUp).toBeGreaterThan(0.9);
+    }
+    // a hard swerve at 20 m/s, the steer changing every `cadence` ticks (60, 30 and 20 Hz inputs)
+    for (const cadence of [1, 2, 3]) {
+      const rig = makeRig(wide),
+        c = car();
+      for (let i = 0; i < 3000 && c.v < 20; i++) tick(rig, c, 1, 0, false);
+      let minUp = 1,
+        maxSlip = 0;
+      for (let i = 0; i < 120; i++) {
+        const steer = Math.floor(i / cadence) % 4 < 2 ? 1 : -1;
+        tick(rig, c, 0.3, steer, false);
+        minUp = Math.min(minUp, upright(rig, c));
+        maxSlip = Math.max(maxSlip, Math.abs(c.slip));
+      }
+      expect(Number.isFinite(c.x + c.z + c.h + c.v + c.slip)).toBe(true);
+      expect(minUp).toBeGreaterThan(0.9);
+      expect(maxSlip).toBeLessThan(1);
+    }
   });
 
   it('braking straight from 15 m/s stops the car without rolling it back', () => {
@@ -95,44 +201,6 @@ describe('rapier drive', () => {
     }
     expect(c.v).toBeLessThan(0.5); // stopped
     expect(lowest).toBeGreaterThan(-0.2); // and never rolling back
-  });
-
-  it('Space and a steer above speed start a slide, and letting go of Space ends it', () => {
-    const rig = makeRig(),
-      c = car();
-    for (let i = 0; i < 3000 && c.v < 15; i++) tick(rig, c, 1, 0, false);
-    for (let i = 0; i < 30; i++) tick(rig, c, 0.3, 0.5, true);
-    expect(c.drift).not.toBe(0);
-    for (let i = 0; i < 10; i++) tick(rig, c, 0.3, 0.5, false);
-    expect(c.drift).toBe(0);
-  });
-
-  it('after a hard slide runs out of speed, the throttle still works while Space is held', () => {
-    const rig = makeRig(),
-      c = car();
-    for (let i = 0; i < 3000 && c.v < 15; i++) tick(rig, c, 1, 0, false);
-    for (let i = 0; i < 240; i++) tick(rig, c, 0.3, 1, true); // four seconds of full-lock slide with Space
-    const slow = c.v;
-    expect(slow).toBeLessThan(6);
-    for (let i = 0; i < 60; i++) tick(rig, c, 1, 0, true); // Space still held, full throttle
-    expect(c.v).toBeGreaterThan(slow + 1);
-  });
-
-  it('with Space held the rear slides under steer, turning faster but not spinning out', () => {
-    const rig = makeRig();
-    const grip = car();
-    for (let i = 0; i < 3000 && grip.v < 15; i++) tick(rig, grip, 1, 0, false);
-    const hGrip0 = grip.h;
-    for (let i = 0; i < 60; i++) tick(rig, grip, 0.3, 0.5, false);
-    const plain = grip.h - hGrip0; // one second, steer right, no Space
-    const slide = car();
-    for (let i = 0; i < 3000 && slide.v < 15; i++) tick(rig, slide, 1, 0, false);
-    const hSlide0 = slide.h;
-    for (let i = 0; i < 60; i++) tick(rig, slide, 0.3, 0.5, true);
-    const turned = slide.h - hSlide0;
-    expect(turned).toBeGreaterThan(1.3 * plain);
-    for (let i = 0; i < 60; i++) tick(rig, slide, 0.3, 0.5, true);
-    expect(Math.abs(slide.h - hSlide0)).toBeLessThan(Math.PI);
   });
 
   it('keeps the car inside the world edge when it is driven at it', () => {
@@ -179,32 +247,32 @@ describe('rapier drive', () => {
     }
   });
 
-  it('a car made again every step drives as one that never is: its pose, speed and slide carry over', () => {
-    // a slide at speed, stepped the same way twice: once as it is, once made again every step, as a slider dragged
+  it('a car made again every step drives as one that never is: its pose, heading and speed carry over', () => {
+    // a turn at speed, stepped the same way twice: once as it is, once made again every step, as a slider dragged
     // across the mass does (the numbers unchanged, so only the rebuild differs)
-    const slide = (rebuild: boolean) => {
-      const rig = makeRig(),
+    const turn = (rebuild: boolean) => {
+      const rig = makeRig(wide),
         c = car();
       for (let i = 0; i < 3000 && c.v < 15; i++) tick(rig, c, 1, 0, false);
       for (let i = 0; i < 50; i++) {
         if (rebuild) RAPIER_DRIVE.generation++;
-        tick(rig, c, 0.3, 0.5, true);
+        tick(rig, c, 0.3, 0.5, false);
       }
       return c;
     };
-    const kept = slide(false),
-      remade = slide(true);
-    expect(kept.drift).not.toBe(0); // it is a slide
+    const kept = turn(false),
+      remade = turn(true);
+    expect(kept.h).toBeGreaterThan(0.2); // it is turning
     expect(remade.x).toBeCloseTo(kept.x, 3);
     expect(remade.z).toBeCloseTo(kept.z, 3);
     expect(remade.h).toBeCloseTo(kept.h, 3);
     expect(remade.v).toBeCloseTo(kept.v, 3);
-    expect(remade.drift).toBe(kept.drift);
+    expect(remade.slip).toBeCloseTo(kept.slip, 3);
   });
 
   it('brakes as hard at any mass', () => {
     const stopsIn = () => {
-      const rig = makeRig(),
+      const rig = makeRig(wide),
         c = car();
       for (let i = 0; i < 3000 && c.v < 15; i++) tick(rig, c, 1, 0, false);
       let steps = 0;
