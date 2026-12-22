@@ -40,6 +40,8 @@ const ParamKey = { LAB: 'lab', AT: 'at', TIME: 'time' } as const;
 interface UrlParam {
   readonly key: string;
   readonly values?: readonly string[];
+  /** takes several of its values at once, comma-separated */
+  readonly takesSeveral?: boolean;
   /** reads a free value as the game will, as it goes in the address; throws a UsageError for one the game can't use */
   readonly parse?: (typed: string) => string;
   readonly help: string;
@@ -87,7 +89,8 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
     {
       key: 'debug',
       values: Object.values(DebugView),
-      help: 'tint by evidence, source or context, show coords, outline plots or record frame times (with dev)',
+      takesSeveral: true,
+      help: 'tint by evidence, source or context, show coords, outline plots or record frame times (with dev); several with commas',
     },
     { key: 'vehicle', values: vehicleIds, help: 'the car parked at Torget' },
     { key: 'space', values: Object.values(SpaceSetting), help: 'no sound coming back off the houses' },
@@ -227,7 +230,8 @@ export function registerUrlCommand(commands: Pick<Commands, 'register'>, deps: U
         const { key } = param,
           typed = word.slice(eq + 1),
           value = !typed ? '' : param.parse ? param.parse(typed) : param.values ? typed.toLowerCase() : typed;
-        if (value && param.values && !param.values.includes(value))
+        const picked = param.takesSeveral ? value.split(',') : [value];
+        if (value && param.values && !picked.every(v => param.values?.includes(v)))
           throw new UsageError(`${key} takes ${param.values.join(', ')}, not ${typed}. ${key}= removes it.`);
         const unknown = key === ParamKey.LAB ? unknownLabIds(value) : [];
         if (unknown.length)
