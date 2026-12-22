@@ -465,7 +465,10 @@ flies within about 55 m of its own and has it within 35° of its nose, as the ow
 loads. A plane shot down says by whom in its snapshots (`downedBy`) while it is down, and the shooter is told when the
 plane as drawn goes down. Its `wear` and `paint` go out in its snapshots for everyone to draw, left out while they
 are 0. As with a car's damage, the owner applies the hits to its own plane, so a player who changes their game can
-ignore them: trusted among friends, as cars are. Toy shots hurt nobody else: a toy's pang wears only planes.
+ignore them: trusted among friends, as cars are. The other way round, a changed game can say it fires and hits
+without ever missing; then only the cap of 14 hits a second bounds it, which downs a plane within range in about
+3.3 s. The shooter hears it downed a plane only if it hit that plane in the last 4 s, so a forged `downedBy` shows
+nothing. Toy shots hurt nobody else: a toy's pang wears only planes.
 
 ### Across two computers: the `webrtc` connector
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Commands } from '#game/commands';
 import { DEFAULT_ROOM_RULES, type RoomRules, registerRoomCommands, rulesFromUrl, ToyHits } from '#game/net/room-rules';
 import {
+  DOWN_CREDIT_MS,
   downedLine,
   HIT_CONE_RAD,
   HIT_RANGE_M,
@@ -35,8 +36,11 @@ const planeAt = (x: number, y: number, z: number): ToyPlaneState => ({
 const PANG_PLANE: ToyBuild = { ...DEFAULT_BUILDS.RC_PLANE, ammo: AmmoId.PANG };
 const RATE = maxHitsPerS(buildToy(PANG_PLANE).numbers!);
 
-/** This player's side of the fights, their plane flying at `mine`, with what it took and the toasts. */
-function fights(mine: ToyPlaneState | null = planeAt(0, 20, 0), damages = true) {
+/**
+ * This player's side of the fights, their plane flying at `mine`, with what it took and the toasts. Shooters `b` and `c`
+ * have been seen once with no hits and no shots, unless `fresh`: a shooter's first total is where its count starts.
+ */
+function fights(mine: ToyPlaneState | null = planeAt(0, 20, 0), damages = true, fresh = false) {
   const struck: { ammo: AmmoId; hits: number; damages: boolean }[] = [],
     toasts: string[] = [];
   let wear = 0;
@@ -55,6 +59,7 @@ function fights(mine: ToyPlaneState | null = planeAt(0, 20, 0), damages = true) 
   const mended = () => {
     wear = 0;
   };
+  if (!fresh) for (const id of ['b', 'c']) f.hitBy(id, shooter(0), null, PANG_PLANE, 0);
   return { f, struck, toasts, mended };
 }
 
@@ -114,6 +119,13 @@ describe('rc plane fights: the shooter counts its hits, in its snapshots', () =>
 describe("rc plane fights: the owner takes a shooter's hits from its totals", () => {
   const take = (f: ToyFights, sent: ToyPlaneState, clock: number, build: ToyBuild = PANG_PLANE) =>
     f.hitBy('b', sent, sent, build, clock);
+
+  it('takes the first total it sees of a shooter as where its count starts, and none of it', () => {
+    const { f, struck } = fights(planeAt(0, 20, 0), true, true);
+    expect(f.hitBy('b', shooter(30), shooter(30), PANG_PLANE, 0)).toBe(0); // hits from before: never taken late
+    expect(f.hitBy('b', shooter(32), shooter(32), PANG_PLANE, 100)).toBe(2);
+    expect(struck.map(s => s.hits)).toEqual([2]);
+  });
 
   it('takes what the total rose by since the last snapshot, so a lost one loses no hits and a late one adds none', () => {
     const { f, struck } = fights();
@@ -201,18 +213,30 @@ describe("rc plane fights: the owner takes a shooter's hits from its totals", ()
 });
 
 describe('rc plane fights: the shooter hears of a down', () => {
+  const plane = (wear: number, downedBy?: string): ToyPlaneState => ({ ...planeAt(0, 20, 0), wear, downedBy });
+
   it('when the plane as drawn goes down, by this player, once a down', () => {
     const { f, toasts } = fights();
-    const plane = (wear: number, downedBy?: string): ToyPlaneState => ({ ...planeAt(0, 20, 0), wear, downedBy });
-    f.drawn('b', plane(0.5), 1);
-    f.drawn('b', plane(1, 'me'), 1);
-    f.drawn('b', plane(1, 'me'), 1);
+    f.shot('b', AmmoId.PANG, 0);
+    f.drawn('b', plane(0.5), 1, 100);
+    f.drawn('b', plane(1, 'me'), 1, 200);
+    f.drawn('b', plane(1, 'me'), 1, 300);
     expect(toasts).toEqual(["Pang! You shot down player 2's plane."]);
-    f.drawn('b', plane(0), 1); // mended, and down again
-    f.drawn('b', plane(1, 'me'), 1);
+    f.drawn('b', plane(0), 1, 400); // mended, and down again
+    f.shot('b', AmmoId.PANG, 500);
+    f.drawn('b', plane(1, 'me'), 1, 600);
     expect(toasts).toHaveLength(2);
-    f.drawn('c', plane(1, 'b'), 2); // another's down: not this player's to hear of
+    f.shot('c', AmmoId.PANG, 600);
+    f.drawn('c', plane(1, 'b'), 2, 700); // another's down: not this player's to hear of
     expect(toasts).toHaveLength(2);
+  });
+
+  it('only when this player hit that plane within DOWN_CREDIT_MS: a forged downedBy shows nothing', () => {
+    const { f, toasts } = fights();
+    f.drawn('b', plane(1, 'me'), 1, 100); // never hit it
+    f.shot('c', AmmoId.PANG, 0);
+    f.drawn('c', plane(1, 'me'), 2, DOWN_CREDIT_MS + 1); // hit it, too long ago
+    expect(toasts).toHaveLength(0);
   });
 });
 

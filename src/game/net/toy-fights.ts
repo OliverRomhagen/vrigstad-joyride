@@ -34,6 +34,11 @@ export const HIT_RANGE_M = GUN_REACH_M + 2 * PLANE_TOP_MS * HIT_LAG_S;
  * straight ahead, so 35° is all slack, for the shooter turning while it is drawn behind
  */
 export const HIT_CONE_RAD = (35 * Math.PI) / 180;
+/**
+ * ms after this player's last hit on a plane that its going down is still theirs to hear of: a peer's word that this
+ * player shot it down (`downedBy`) is taken only then, so a forged one shows nothing
+ */
+export const DOWN_CREDIT_MS = 4000;
 /** hits a shooter may land past the rise in its shots counter: a shot counted in a snapshot that was lost or late */
 export const SHOTS_SLACK = 4;
 /** m above the ground that a plane counts as flying: a shooter's on its wheels can't have hit anything */
@@ -154,7 +159,8 @@ export class ToyFights {
       rate = numbers ? maxHitsPerS(numbers) : 0;
     let s = this.seen.get(from);
     if (!s) {
-      s = { n: 0, shots: sent.shots, owed: SHOTS_SLACK, tokens: rate, at: clock };
+      // its first total seen is where its count starts: hits from before this player saw it aren't taken late
+      s = { n: sent.hitsOn?.[this.g.me]?.n ?? 0, shots: sent.shots, owed: SHOTS_SLACK, tokens: rate, at: clock };
       this.seen.set(from, s);
     }
     // a counter that went back is a player who reloaded: it counts from there
@@ -199,16 +205,17 @@ export class ToyFights {
 
   /**
    * The plane of the player `id` is drawn here as `plane` this frame, at the stand `seat`: the first frame it is drawn
-   * shot down, by this player, says so, once a down.
+   * shot down, by this player, says so, once a down; only when this player hit it within DOWN_CREDIT_MS of `clock`.
    */
-  drawn(id: string, plane: Readonly<ToyPlaneState>, seat: number) {
+  drawn(id: string, plane: Readonly<ToyPlaneState>, seat: number, clock: number) {
     if (plane.wear < 1) {
       this.downSeen.delete(id);
       return;
     }
     if (this.downSeen.has(id)) return;
     this.downSeen.add(id);
-    if (plane.downedBy === this.g.me) this.g.toast(downedLine(true, seat));
+    const hit = this.totals.get(id);
+    if (plane.downedBy === this.g.me && hit && clock - hit.at <= DOWN_CREDIT_MS) this.g.toast(downedLine(true, seat));
   }
 
   /** Forgets a player who left. */

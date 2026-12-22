@@ -12,17 +12,24 @@ import { type MountedGun, ToySlot } from './toy-parts';
 /** The weapon a toy gun fires a smaller copy of: its shot, splat and push, at the gun's sizeK. */
 export const TOY_GUN_FIRES = WeaponId.PICKADOLL;
 
-/** What a hit does that a toy's pellet can't: it throws or knocks no one down, and dents, punctures or shoves no car. */
+/**
+ * What a hit does that a toy's pellet can't: it throws or knocks no one down, sets no one dancing, dents, punctures or
+ * shoves no car, and drops no spikes, the one effect that reaches you on foot (shots themselves never hit the player:
+ * HitKind has no kind for them). A toy's gun takes no dans or fotanglar (toy-parts.ts), but a build sent by a peer or
+ * set from the console is only a word
+ */
 const HURTS: readonly EffectKind[] = [
   EffectKind.THROW,
   EffectKind.KNOCK,
+  EffectKind.DANCE,
   EffectKind.DAMAGE,
   EffectKind.PUNCTURE,
   EffectKind.SHOVE,
+  EffectKind.SPIKES,
 ];
 
 /**
- * Each ammo as a toy gun's shot lands on people and cars, in AMMOS's order: its splat, stare and the rest, without what
+ * Each ammo as a toy gun's shot lands on people and cars, in AMMOS's order: its splat, stare and spatter, without what
  * HURTS. Toys hurt nobody: pang from a toy only wears down another player's plane (./toy-hits.ts, which reads the ammo
  * whole).
  */

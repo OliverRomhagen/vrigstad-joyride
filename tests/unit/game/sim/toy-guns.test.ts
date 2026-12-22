@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AMMOS, AmmoId, EffectKind, effectOf } from '#game/sim/ammo';
 import { RC_PLANE } from '#game/sim/rc-plane';
-import { knockbackOf, SHOTS_MAX, stumbles, WEAPONS } from '#game/sim/shots';
+import { HitKind, knockbackOf, SHOTS_MAX, stumbles, WEAPONS } from '#game/sim/shots';
 import { blotPushOf } from '#game/sim/splat';
 import {
   aimPoint,
@@ -182,6 +182,17 @@ describe('rc toy guns: toys hurt nobody', () => {
       expect(effectOf(toy(id), EffectKind.SPLAT)).toBeDefined();
     }
     expect(effectOf(toy(AmmoId.GEGGA), EffectKind.STARE)).toBeDefined(); // they still look round
+  });
+
+  it('sets nobody dancing with dans, should a toy’s gun be given it', () => {
+    expect(effectOf(toy(AmmoId.DANS), EffectKind.DANCE)).toBeUndefined();
+    expect(effectOf(toy(AmmoId.DANS), EffectKind.SPLAT)).toBeDefined();
+    expect(effectOf(AMMOS.find(a => a.id === AmmoId.DANS)!, EffectKind.DANCE)).toBeDefined(); // the player's own still does
+  });
+
+  it('never reaches you on foot: a shot hits no player, and a toy drops no spikes', () => {
+    expect(Object.values(HitKind)).toEqual(['ground', 'wall', 'car', 'person', 'prop']); // `person` is the crowd's
+    for (const a of TOY_AMMOS) expect(effectOf(a, EffectKind.SPIKES)).toBeUndefined();
   });
 
   it('dents, punctures and shoves no car with a toy’s pang', () => {

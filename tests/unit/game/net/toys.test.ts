@@ -1013,3 +1013,28 @@ describe('rc toys in a room: the room’s rules', () => {
     expect(b.session.rules.toyHits).toBe(ToyHits.PAINT);
   });
 });
+
+describe('rc toys in a room: the host’s rules arrive out of order', () => {
+  it('keeps the rules of the newest snapshot, whatever comes late, and a welcome only before any', () => {
+    const hub = new LoopbackHub();
+    let now = 0;
+    const host = hub.join('a'), // a lower id than 'm': the host
+      m = player(hub, 'm', () => now);
+    const send = (msg: object) => {
+      host.send({ host: 'a', ...msg }, false);
+      now += FRAME_MS;
+      hub.advance(now);
+      m.session.update();
+    };
+    const snap = (t: number) => ({ ...blankSnapshot(), t });
+    send({ snap: snap(0) });
+    expect(m.session.hosting).toBe(false);
+    send({ snap: snap(200), rules: { toyHits: ToyHits.PAINT } });
+    send({ snap: snap(100), rules: { toyHits: ToyHits.DAMAGE } }); // sent earlier, came late
+    expect(m.session.rules.toyHits).toBe(ToyHits.PAINT);
+    send({ rules: { toyHits: ToyHits.DAMAGE } }); // a welcome after a snapshot's rules: older
+    expect(m.session.rules.toyHits).toBe(ToyHits.PAINT);
+    send({ snap: snap(300), rules: { toyHits: ToyHits.DAMAGE } });
+    expect(m.session.rules.toyHits).toBe(ToyHits.DAMAGE);
+  });
+});

@@ -247,6 +247,7 @@ export class Session {
   private ownRules: RoomRules; // the rules this player sets while they host
   private hostRules: RoomRules = { ...DEFAULT_ROOM_RULES }; // the host's, as last heard, while they don't
   private rulesLeft = 0; // as the host: snapshots that still carry the rules since they changed
+  private rulesAt = Number.NEGATIVE_INFINITY; // the host's time (ms) of the snapshot whose rules were last taken
   private readonly fights: ToyFights | null; // the planes' fights, with the toys
 
   constructor(g: SessionDeps) {
@@ -341,6 +342,7 @@ export class Session {
     if (id === this.host) return;
     const wasHosting = this.hosting;
     this.host = id;
+    this.rulesAt = Number.NEGATIVE_INFINITY; // another host's snapshots run on another clock
     this.welcomed.clear();
     if (this.hosting) {
       // a guest who takes over (the host left) keeps the room's rules as they were: theirs aren't the room's
@@ -379,9 +381,18 @@ export class Session {
       const handingOver = clock <= (this.handoverUntil.get(from) ?? -Infinity);
       this.cars.fromGuest(from, m, this.shown.get(from)?.at ?? null, handingOver);
     } else if (from === this.host) this.cars.fromHost(m);
-    if (m.rules && from === this.host && !this.hosting) this.hostRules = { toyHits: m.rules.toyHits }; // the known fields only
+    if (m.rules && from === this.host && !this.hosting) this.hostRulesFrom(m.rules, m.snap ? m.snap.t : null);
     if (m.snap) this.snapshot(from, m.snap, clock);
   };
+
+  // The host's rules, from a snapshot sent at `t` on their clock, or from the welcome (`t` null). Snapshots go on a
+  // channel that may reorder them: a late one's rules are older than those already taken, and are left. The welcome's
+  // are taken only before any snapshot's
+  private hostRulesFrom(rules: RoomRules, t: number | null) {
+    if (t === null ? this.rulesAt !== Number.NEGATIVE_INFINITY : t <= this.rulesAt) return;
+    if (t !== null) this.rulesAt = t;
+    this.hostRules = { toyHits: rules.toyHits }; // the known fields only
+  }
 
   private snapshot(from: string, snap: Snapshot, clock: number) {
     let peer = this.shown.get(from);
@@ -517,7 +528,7 @@ export class Session {
       g.remotes.show(id, out);
       if (out.toys) {
         g.toys?.show(id, out.toys, out);
-        this.fights?.drawn(id, out.toys.plane, out.toys.seat);
+        this.fights?.drawn(id, out.toys.plane, out.toys.seat, clock);
       } else g.toys?.remove(id);
     }
   }
