@@ -35,6 +35,7 @@ const SUBCOMMANDS: readonly string[] = Object.values(SUBCOMMAND);
 export class Macros {
   private readonly saved = new Map<string, readonly string[]>(); // your own, by name: each one's lines
   private readonly builtIn = new Map(BUILT_IN_MACROS.map(m => [m.name, m]));
+  private readonly renamed: string[] = []; // `old → new` for each saved macro whose name a built-in has taken
   private readonly running: string[] = []; // the macros running now, outermost first, to refuse one that runs itself
 
   constructor(private readonly storage: () => MacroStorage) {
@@ -45,6 +46,16 @@ export class Macros {
           `built-in macro ${m.name}: a kebab-case name, not ${SUBCOMMANDS.join(', ')}, and a line or more`,
         );
     this.load();
+  }
+
+  /**
+   * What to tell the player about their macros that a new built-in took the names of, or nothing. Keeps them under their
+   * new names, so it is told once.
+   */
+  tellRenamed(): string | undefined {
+    if (!this.renamed.length) return undefined;
+    const kept = this.save() ? '' : NOT_KEPT;
+    return `A built-in macro has taken the name of one you saved, so yours is renamed: ${this.renamed.join(', ')}.${kept}`;
   }
 
   /** Every macro's name, built-in and saved, sorted. */
@@ -200,12 +211,15 @@ export class Macros {
     for (const [name, lines] of Object.entries(data))
       if (
         this.nameIsFree(name) &&
-        !this.builtIn.has(name) &&
         Array.isArray(lines) &&
         lines.every(l => typeof l === 'string') &&
         splitLines(lines.join(';')).length > 0
-      )
-        this.saved.set(name, splitLines(lines.join(';')));
+      ) {
+        let kept = name;
+        for (let n = 2; this.builtIn.has(kept) || (kept !== name && kept in data); n++) kept = `${name}-${n}`;
+        if (kept !== name) this.renamed.push(`${name} → ${kept}`);
+        this.saved.set(kept, splitLines(lines.join(';')));
+      }
   }
 
   /** Writes the saved macros; false when the browser keeps no storage here. */

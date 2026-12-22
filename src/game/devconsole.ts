@@ -165,7 +165,8 @@ export class DevConsole {
     this.hint.hidden = !usage;
   }
 
-  private print(text: string, cls?: string) {
+  /** Shows a text in the console, open or not. */
+  print(text: string, cls?: string) {
     const li = document.createElement('li');
     // as text, never HTML
     text.split('\n').forEach((line, i) => {
