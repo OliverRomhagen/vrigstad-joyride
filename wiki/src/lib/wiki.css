@@ -286,51 +286,9 @@ h2 {
   font: 600 1.0625rem var(--font);
   text-transform: uppercase;
 }
-/* a wiki page's game table (routes/wiki/[...slug]): its cells after the row's name are numbers (a price, a chance), lined up
-   on the right with digits of one width; a stacked table's last cell is its sentence, which reads from the left. Not every
-   .data-table: the garage's car table has names and paint swatches in its cells */
-.game-table :is(td, thead th:not(:first-child)) {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.game-table.stacked :is(td, thead th):last-child {
-  text-align: left;
-}
 /* a long table's rows faintly banded, so the eye keeps its row across; a browser without :has() shows them plain */
 :is(.data-table, .prose table) tbody:has(> tr:nth-child(11)) > tr:nth-child(even) {
   background: #ffffff08;
-}
-/* a table whose last column is a sentence, on a phone: each row a block, its name and numbers on one line and the sentence
-   under them at the full width, instead of a column a few words wide. The headings stay for a screen reader, and the
-   table's roles, said outright in its markup, keep it a table */
-@media (width <= 30em) {
-  .data-table.stacked thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .data-table.stacked tr {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 2px 12px;
-    padding: 10px 0;
-    border-bottom: 1px solid var(--line);
-  }
-  .data-table.stacked :is(th, td) {
-    padding: 0;
-    border: 0;
-  }
-  .data-table.stacked tbody th {
-    flex: 1;
-  }
-  .data-table.stacked td:last-child {
-    flex-basis: 100%;
-    min-width: 0;
-  }
 }
 
 /* ---------- over a map or a model while it loads: a turning wheel and what is coming, in the frame's middle ---------- */

@@ -113,6 +113,7 @@ function skrotenWork(): GameTable {
   return {
     title: 'The workshop',
     head: ['Shelf', 'Price', 'Does'],
+    endsWithSentence: true,
     rows: [
       [SHELF_LABELS.fix, 'By the damage', 'Mends the damage and a flat tyre: the table above gives the most it costs'],
       [
@@ -153,6 +154,7 @@ function partsTable(title: string, types: readonly CarType[]): GameTable {
   return {
     title,
     head: ['Part', 'Price', 'Does'],
+    endsWithSentence: true,
     rows,
     note: 'Putting the part the vehicle came with back on is free.',
   };

@@ -3,7 +3,7 @@
 // id is its slug (its path in docs/lore/ without .md), which is also its route. No three.js, no DOM, no Vite: lore.ts reads
 // the files and builds the index; tests build one by hand. Server only (node:path): a page gets what its load returns.
 import { posix } from 'node:path';
-import { headingId } from './anchors';
+import { headingId, PAGE_IDS } from './anchors';
 import { folderOf, sectionOf } from './sections';
 
 type Base = {
@@ -34,7 +34,7 @@ const BASE_KEYS = ['kind', 'title', 'summary', 'tags', 'tables', 'facts'];
 const plainText = (md: string) =>
   md
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/[*_`]/g, '')
+    .replace(/[*`]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu, '') // an underscore inside a word is text, as headingId keeps it
     .trim();
 
 /** A page's Markdown headings of every level, in order: none from its frontmatter or inside a fenced code block. */
@@ -206,12 +206,15 @@ export function parseEntry(file: LoreFile, rules: LoreRules): Entry {
       if (ids.indexOf(id) !== i) throw loreError(slug, `the game ${what} "${id}" is listed twice`);
     }
   // every heading's id and every table's (which its heading takes) once on the page: the Markdown would number a repeat
-  // (`prices-1`), and the contents list would link the wrong one
-  const ids = new Set<string>(base.tables);
+  // (`prices-1`), and the contents list would link the wrong one. The page's own ids (its main, its menu, its "Linked from" box) are taken already
+  const ids = new Set<string>([...PAGE_IDS, ...base.tables]);
   for (const { text } of headings) {
     const id = headingId(text);
     if (ids.has(id))
-      throw loreError(slug, `the heading "${text}" has the id "${id}", which another heading or a game table has too`);
+      throw loreError(
+        slug,
+        `the heading "${text}" has the id "${id}", which another heading, a game table or the page itself has too`,
+      );
     ids.add(id);
   }
   // the kind's own fields, checked by the kind; `kind` says which member of Entry they make
