@@ -34,6 +34,7 @@ const SUBCOMMANDS: readonly string[] = Object.values(SUBCOMMAND);
 /** The macros you saved and the built-in ones, and the `macro` command that adds, lists, removes and runs them. */
 export class Macros {
   private readonly saved = new Map<string, readonly string[]>(); // your own, by name: each one's lines
+  private readonly unread = new Map<string, unknown>(); // saved entries that aren't macros here (a newer build's): kept as they were
   private readonly builtIn = new Map(BUILT_IN_MACROS.map(m => [m.name, m]));
   private readonly renamed: string[] = []; // `old → new` for each saved macro whose name a built-in has taken
   private readonly running: string[] = []; // the macros running now, outermost first, to refuse one that runs itself
@@ -77,6 +78,7 @@ export class Macros {
     if (lines.length === 0) return refuse(MACRO_REFUSAL.EMPTY, `${name} needs at least one line.`);
     const replaced = this.saved.has(name);
     this.saved.set(name, lines);
+    this.unread.delete(name);
     const n = `${lines.length} line${lines.length > 1 ? 's' : ''}`;
     return `${replaced ? 'Replaced' : 'Saved'} ${name}: ${n}.${this.save() ? '' : NOT_KEPT}`;
   }
@@ -88,14 +90,16 @@ export class Macros {
     return `Removed ${name}.${this.save() ? '' : NOT_KEPT}`;
   }
 
-  /** Every macro with its lines, built-in ones marked. */
+  /** Every macro with its lines, built-in ones marked, and a saved one that shares a built-in's name but for a number. */
   list(): string {
     const names = this.names();
     if (names.length === 0) return 'No macros yet. Save one with macro add <name> <lines>.';
     return names
       .map(n => {
         const b = this.builtIn.get(n);
-        return b ? `${n}: ${b.lines} (built in: ${b.help})` : `${n}: ${this.saved.get(n)?.join('; ')}`;
+        if (b) return `${n}: ${b.lines} (built in: ${b.help})`;
+        const base = n.replace(/-\d+$/, ''); // the name it had, if a built-in took it (see load)
+        return `${n}: ${this.saved.get(n)?.join('; ')}${this.builtIn.has(base) ? ` (yours; ${base} is built in)` : ''}`;
       })
       .join('\n');
   }
@@ -219,13 +223,13 @@ export class Macros {
         for (let n = 2; this.builtIn.has(kept) || (kept !== name && kept in data); n++) kept = `${name}-${n}`;
         if (kept !== name) this.renamed.push(`${name} → ${kept}`);
         this.saved.set(kept, splitLines(lines.join(';')));
-      }
+      } else this.unread.set(name, lines);
   }
 
-  /** Writes the saved macros; false when the browser keeps no storage here. */
+  /** Writes the saved macros, and the entries `load` couldn't read; false when the browser keeps no storage here. */
   private save(): boolean {
     try {
-      this.storage().setItem(STORE_KEY, JSON.stringify(Object.fromEntries(this.saved)));
+      this.storage().setItem(STORE_KEY, JSON.stringify(Object.fromEntries([...this.unread, ...this.saved])));
       return true;
     } catch {
       return false;

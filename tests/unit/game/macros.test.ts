@@ -174,6 +174,19 @@ describe('macros', () => {
     const next = setup(storage);
     expect(next.macros.linesOf('dusk-torget-3')).toEqual(['echo mine']);
     expect(next.macros.tellRenamed()).toBeUndefined();
+    expect(next.commands.run('macro list')).toContain('dusk-torget-3: echo mine (yours; dusk-torget is built in)');
+  });
+
+  it('keeps saved entries it cannot read when it saves, until you save over one', () => {
+    const newer = { lines: ['echo a'], help: 'a newer format' };
+    const storage = memory({ 'joyride.macros': JSON.stringify({ 'dusk-torget': ['echo mine'], newer, Bad: [] }) });
+    const stored = () => JSON.parse(storage.data['joyride.macros']);
+    const { commands, macros } = setup(storage);
+    macros.tellRenamed();
+    expect(stored()).toEqual({ 'dusk-torget-2': ['echo mine'], newer, Bad: [] });
+    commands.run('macro add newer echo b');
+    commands.run('macro remove newer');
+    expect(stored()).toEqual({ 'dusk-torget-2': ['echo mine'], Bad: [] });
   });
 
   it('lists every macro with its lines, built-in ones marked, with or without list', () => {
