@@ -548,7 +548,7 @@ export class SkrotenMeshes {
     }
     hips.rotation.x = pitch;
     // his arms swing while he walks, against his legs; standing, he crosses them again
-    const walking = o.mode === OwnerMode.WALK && !working;
+    const walking = o.mode === OwnerMode.WALK;
     rig.arms[0].rotation.x = -ARM_SWING_RAD * k * swing;
     rig.arms[1].rotation.x = ARM_SWING_RAD * k * swing;
     for (const a of rig.arms) a.visible = walking;
