@@ -15,13 +15,13 @@ This page says what works today, what doesn't, and how to report a barrier. It i
 - **Look controls** in the pause menu: look speed and inverting the look.
 - **Screen readers** get labels on the game view, the minimap, the health and car damage meters, the dialogs (pause, garage, map, console, and the RC toys' build mode in the lab) and the kiosk menu, and a change in the kiosk menu while it is open is announced. The weapon wheel's name is announced too.
 - **Hover styles** apply only to pointers that hover in most of the HUD.
+- **Dialogs keep the focus.** The map, the garage and the RC toys' build mode take it when they open (the garage and the build mode on the picked choice), keep Tab inside, and give it back when they close.
 
 ### Known limitations
 
 - **The game view isn't readable by a screen reader.** The world, the cars and the people are drawn on a canvas. Driving and the chase are visual.
 - **The map can't be panned or given a waypoint from the keyboard.** Both take a pointer (dragging, and tapping a spot); only its zoom buttons, Centre on me and its close button work from the keyboard.
 - **Opening a menu on the menu plate (the kiosk, cats, pets, Skroten) probably isn't announced:** the menu is written while it is still hidden, and screen readers usually skip that.
-- **The map dialog doesn't take focus** when it opens, and aren't marked as modal, so a screen reader can wander out of it. The garage and the RC toys' build mode take it, on the picked choice, and give it back when they close.
 - **On a touch screen you can't open the map or go back to Torget when stuck:** only the M and R keys do. The garage's car, and the camera round an RC toy in its build mode, turn only by dragging, and the map's buttons are smaller than 44 px.
 - **Keys can't be remapped yet**, and there is **no gamepad support**. The keys are fixed, and some actions (such as steering and braking at once) need several keys together.
 - **Reduced motion follows only your system's setting;** there is no switch in the game. Some motion ignores it: the camera keeps circling the village behind the title screen, the police cars' light bars and the minimap's police dots still blink, and the red flash on a hit still shows.

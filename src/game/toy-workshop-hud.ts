@@ -50,7 +50,7 @@ export function toyWorkshopHud(g: ToyWorkshopHudDeps): WorkshopScreen<ToyTab, To
         id: 'try',
         label: 'Prova',
         lang: 'sv',
-        enter: true, // Enter tries the build, as it pays at the garage
+        pressedByEnter: true, // Enter tries the build, as it pays at the garage
         act: () => {
           const said = workshop.tryOn();
           if (said) g.toast(said, 3);

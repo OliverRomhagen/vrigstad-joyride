@@ -18,7 +18,7 @@ export interface WorkshopLeave {
    * it reads must change the workshop's version. It stays in the Tab order, with the screen's line saying why. */
   disabled?(): boolean;
   /** Enter presses it, away from the screen's buttons, as it pays at a till; one way out at most, on a screen without a till. */
-  enter?: boolean;
+  pressedByEnter?: boolean;
   /** The label's language, when it isn't English ('sv' for Prova). */
   lang?: string;
 }
@@ -167,13 +167,13 @@ export class WorkshopScreen<T extends string, S extends string> {
       } else this.g.panels.close(this.g.panelId); // locks the mouse again if it was locked before
       root.hidden = !open;
       if (!open) {
-        this.returnFocus();
         this.live.textContent = ''; // so the first line is read again next time it opens
         this.closePicker();
         this.drawnShelf = ''; // opened again, it starts at the plate's top
         this.drawnTab = '';
       }
       body.classList.toggle(this.g.bodyClass, open);
+      if (!open) this.returnFocus(); // after the class goes, so a HUD button that had the focus can be seen, and take it, again
       this.wasOpen = open;
       this.drawn = -1;
     }
@@ -200,7 +200,7 @@ export class WorkshopScreen<T extends string, S extends string> {
         onButton &&
         e.target.dataset.act?.startsWith(ACTS.PICK + ':') &&
         e.target.getAttribute('aria-pressed') === 'true',
-      enterWay = this.g.leave.find(l => l.enter);
+      enterWay = this.g.leave.find(l => l.pressedByEnter);
     if (e.target instanceof Node && this.pickerHost.contains(e.target) && e.code !== 'Escape') return false; // its keys, if any got here
     if (e.code === 'Escape' || e.code === 'KeyE') {
       if (!e.repeat) workshop.close(); // a held E opened it: its repeats mustn't close it again
@@ -217,6 +217,15 @@ export class WorkshopScreen<T extends string, S extends string> {
         // a held Enter pays or tries once
       } else if (till) till.pay();
       else if (enterWay && !enterWay.disabled?.()) this.leaveBy(enterWay);
+    } else if (e.code === 'Tab') {
+      // Tab wraps inside the screen, as the map's does, so it never reaches the HUD hidden behind it (the root is aria-modal)
+      const buttons = [...this.view.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')],
+        at = buttons.indexOf(e.target as HTMLButtonElement),
+        to = e.shiftKey ? (at <= 0 ? buttons.length - 1 : -1) : at < 0 || at === buttons.length - 1 ? 0 : -1;
+      if (to < 0) return true; // inside, not at an end: the browser moves it
+      e.preventDefault();
+      buttons[to]?.focus();
+      return true;
     } else if (till && e.code === 'Backspace') till.undo();
     else if (e.code === 'Space') {
       // the game's Space (a jump on foot, the brake) waits while the screen is open; on a button, its own Space presses it
@@ -261,7 +270,7 @@ export class WorkshopScreen<T extends string, S extends string> {
     const back = this.focusBefore;
     this.focusBefore = null;
     if (back?.isConnected && !this.g.root.contains(back)) back.focus({ preventScroll: true });
-    else this.g.canvas.focus({ preventScroll: true });
+    if (this.g.root.ownerDocument.activeElement !== back) this.g.canvas.focus({ preventScroll: true }); // gone, hidden or not focusable
   }
 
   // puts the colour picker in its slot: made when the slot first shows, and taken down when it goes
