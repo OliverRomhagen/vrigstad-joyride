@@ -13,6 +13,8 @@ export class Friends {
   phase = $state<NetPhase>(NetPhase.CONNECTING);
   /** how many other players are connected and shown */
   peers = $state(0);
+  /** another player hosts the room, so what the host runs, such as the time of day, is theirs to set */
+  guest = $state(false);
   /** why multiplayer couldn't start, or stopped, for the player; '' when nobody knows */
   problem = $state('');
   /** the swap of codes, for a connector whose players join by codes (webrtc) */
@@ -23,6 +25,7 @@ export class Friends {
   /** multiplayer has stopped: the tab says so, and hands out no codes or link for a connection that is closed */
   stop(problem = '') {
     this.phase = NetPhase.STOPPED;
+    this.guest = false;
     if (problem) this.problem = problem;
   }
 }
