@@ -1,9 +1,12 @@
 // The RC plane's mesh (#703, lab rc): a high-wing trainer 1.2 m across, white with a yellow wing, its propeller spinning
-// with the motor. Reads the plane's pose, never writes it; the flight is in sim/rc-plane.ts.
+// with the motor, and a gegga gun under the wing on each mount its build has one on; and the cross ahead of it where its
+// guns aim. Reads the plane's pose, never writes it; the flight is in sim/rc-plane.ts, the guns in sim/toy-guns.ts.
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
 import type { ToyPlaneMesh } from '#game/net/remote-toys';
 import { RC_PLANE } from '#game/sim/rc-plane';
+import { MUZZLE_AT } from '#game/sim/toy-guns';
+import { type MountedGun, ToySlot } from '#game/sim/toy-parts';
 import { INK_FLAG } from './ink-flag';
 import { boxGeo, paintMat } from './models';
 
@@ -12,6 +15,7 @@ const WHITE = '#f2f2f0',
   TRIM = '#d8262c',
   DARK = '#2b2b2b',
   TYRE = '#1c1c1c';
+const _inView = new THREE.Vector3(); // the aim cross's place in the camera's frame
 /** where the propeller turns, in the plane's own frame (m): at the nose, on the fuselage's line */
 const PROP_AT: readonly [x: number, y: number, z: number] = [0, 0.2, -0.44];
 /** turns a second at full throttle */
@@ -39,6 +43,13 @@ const PLANE: BoxPart[] = [
   [0.01, 0.12, 0.01, 0, 0.1, 0.5, DARK], // tail wheel's leg, down to the ground
   [0.02, 0.04, 0.04, 0, 0.02, 0.5, TYRE], // tail wheel
 ];
+/** m a gun's barrel reaches back from its muzzle */
+const BARREL_M = 0.15;
+/** A gun on the mount whose muzzle is at (x, y, z): a dark barrel, and a hopper of gegga hanging under it. */
+const gunAt = ([x, y, z]: readonly [number, number, number]): BoxPart[] => [
+  [0.022, 0.022, BARREL_M, x, y, z + BARREL_M / 2, DARK],
+  [0.034, 0.03, 0.05, x, y - 0.024, z + BARREL_M * 0.65, '#ff3b6b'], // gegga's pink
+];
 const PROP: BoxPart[] = [
   [0.26, 0.025, 0.012, 0, 0, 0, DARK],
   [0.03, 0.03, 0.03, 0, 0, -0.01, WHITE], // spinner
@@ -59,6 +70,7 @@ export class RcPlaneMesh implements ToyPlaneMesh {
   private readonly root = new THREE.Group();
   private readonly body: THREE.Mesh;
   private readonly prop: THREE.Mesh;
+  private readonly guns: Record<MountedGun['slot'], THREE.Mesh>;
   private spin = 0;
 
   constructor(scene: THREE.Scene) {
@@ -68,7 +80,13 @@ export class RcPlaneMesh implements ToyPlaneMesh {
     body.castShadow = true;
     this.prop = new THREE.Mesh(boxGeo(PROP), paintMat);
     this.prop.position.set(...PROP_AT);
-    this.root.add(body, this.prop);
+    const gun = (slot: MountedGun['slot']) => {
+      const m = new THREE.Mesh(boxGeo(gunAt(MUZZLE_AT[slot])), paintMat);
+      m.visible = false;
+      return m;
+    };
+    this.guns = { [ToySlot.LEFT_MOUNT]: gun(ToySlot.LEFT_MOUNT), [ToySlot.RIGHT_MOUNT]: gun(ToySlot.RIGHT_MOUNT) };
+    this.root.add(body, this.prop, this.guns[ToySlot.LEFT_MOUNT], this.guns[ToySlot.RIGHT_MOUNT]);
     this.root.userData[INK_FLAG] = true; // outlined in the toon style, as the cars are
     scene.add(this.root);
   }
@@ -88,10 +106,93 @@ export class RcPlaneMesh implements ToyPlaneMesh {
     this.prop.rotation.z = this.spin;
   }
 
+  /** Shows a gun on each mount `guns` has one on, and none on the others. */
+  arm(guns: readonly MountedGun[]) {
+    for (const [slot, mesh] of Object.entries(this.guns)) mesh.visible = guns.some(g => g.slot === slot);
+  }
+
   /** Takes the plane out of the scene, and frees its geometry: another player's, who left (net/remote-toys.ts). */
   remove() {
     this.scene.remove(this.root);
     this.body.geometry.dispose();
     this.prop.geometry.dispose();
+    for (const mesh of Object.values(this.guns)) mesh.geometry.dispose();
+  }
+}
+
+/**
+ * The aim's cross in screen pixels, at whatever distance it is drawn: px across, how thick its bars, and the dark rim
+ * around them. Its geometry is built in pixels, and scaled each frame to what a pixel is where it stands
+ */
+const CROSS_PX = 24,
+  CROSS_THICK_PX = 3,
+  CROSS_RIM_PX = 1.5;
+// pale on a dark rim, so it reads against the sky and the grass alike. Drawn in this order, over each other: the rim first
+const CROSS: BoxPart[] = [
+  [CROSS_PX + CROSS_RIM_PX * 2, CROSS_THICK_PX + CROSS_RIM_PX * 2, 0.1, 0, 0, 0, DARK],
+  [CROSS_THICK_PX + CROSS_RIM_PX * 2, CROSS_PX + CROSS_RIM_PX * 2, 0.1, 0, 0, 0, DARK],
+  [CROSS_PX, CROSS_THICK_PX, 0.1, 0, 0, 0, '#f4f4ec'],
+  [CROSS_THICK_PX, CROSS_PX, 0.1, 0, 0, 0, '#f4f4ec'],
+];
+
+/**
+ * The cross ahead of the plane you fly where its guns' shots meet (RcLab.aimMark): flat across the plane's line, as
+ * its pose turns it, and drawn over what is in front of it, as a sight is.
+ */
+export class RcAimCross {
+  private readonly mesh: THREE.Mesh;
+  private readonly scene: THREE.Scene;
+  private readonly camera: THREE.PerspectiveCamera;
+  private readonly heightPx: () => number;
+
+  /** In `scene`, as seen by `camera` on a view `heightPx` CSS pixels tall, which the cross keeps its size on. */
+  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, heightPx: () => number) {
+    this.scene = scene;
+    this.camera = camera;
+    this.heightPx = heightPx;
+    // unlit and over everything: a sight, not a thing in the world; no fog, which would fade it into the sky, and no
+    // tone mapping, as the other unlit markers have none, so its white stays white
+    const material = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      depthTest: false,
+      depthWrite: false,
+      transparent: true,
+      opacity: 0.8,
+      fog: false,
+      toneMapped: false,
+    });
+    this.mesh = new THREE.Mesh(boxGeo(CROSS), material);
+    this.mesh.renderOrder = 10;
+    this.mesh.visible = false;
+    scene.add(this.mesh);
+  }
+
+  /**
+   * Puts the cross at `at`, turned as the plane is (`turn`, its pose), the same few pixels across however far it is, or
+   * hides it when `at` is null.
+   */
+  update(at: Readonly<{ x: number; y: number; z: number }> | null, turn: Readonly<PlaneDrawn>) {
+    const m = this.mesh;
+    m.visible = !!at;
+    if (!at) return;
+    m.position.set(at.x, at.y, at.z);
+    m.rotation.set(turn.pitch, -turn.h, -turn.roll, 'YXZ');
+    // what one pixel of the view's height is, in m, at the cross's depth along the view: its straight-line distance
+    // would draw it 1/cos too big off the view's middle
+    const { camera } = this,
+      tall = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / camera.zoom,
+      depth = -_inView.copy(m.position).applyMatrix4(camera.matrixWorldInverse).z;
+    m.scale.setScalar((depth * tall) / Math.max(1, this.heightPx()));
+  }
+
+  /**
+   * Takes the cross out of the scene, and frees its geometry and material. Nothing takes the lab down yet, so only its
+   * test calls it; it is here so whatever does first (the lab switched off while you play) has it.
+   */
+  // fallow-ignore-next-line unused-class-member
+  dispose() {
+    this.scene.remove(this.mesh);
+    this.mesh.geometry.dispose();
+    (this.mesh.material as THREE.Material).dispose();
   }
 }

@@ -492,6 +492,16 @@ const STAGGER_BELOW_NS = 12;
 /** Whether a throw that pushes `pushNs` (N·s, a headshot's extra included) only staggers who it hits. */
 export const staggers = (pushNs: number) => pushNs < STAGGER_BELOW_NS;
 
+// a gegga hit lighter than this splats and stares but leaves who it hits on their feet, no stumble: an RC toy's pellet
+// (3.6 N·s, ./toy-guns.ts) on the body, so a stream of them doesn't stagger someone as a full Pickadoll hit does. Below
+// the Artpuffra's whole rain (5.3 N·s), which is weighed whole, not drop by drop, and so stumbles them as before
+const STUMBLE_FROM_NS = 4.5;
+/**
+ * Whether a knock (gegga) makes who it hits stumble, for a shot that pushes `pushNs` whole (N·s, before a rain's share,
+ * a headshot's extra included).
+ */
+export const stumbles = (pushNs: number) => pushNs >= STUMBLE_FROM_NS;
+
 // a gegga hit this hard sits who it hits down on the ground, instead of a stumble: the Knallen's and the Älgstudsare's,
 // not the Pickadoll's 40 N·s even on the head, so falling over stays a heavy gun's
 const KNOCK_DOWN_FROM_NS = 100;

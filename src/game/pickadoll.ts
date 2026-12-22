@@ -73,7 +73,6 @@ import {
   blastPush,
   flightPath,
   HitKind,
-  knockbackOf,
   knocksDown,
   MUZZLE_M,
   newHit,
@@ -90,10 +89,13 @@ import {
   slideCar,
   staggers,
   stepShot,
+  stumbles,
   WEAPONS,
   WeaponId,
 } from './sim/shots';
 import { dropSpike, newSpikeStep, type Spike, type SpikeWorld, stepSpikes, tyreHit } from './sim/spikes';
+import { SHOT_MIN_M } from './sim/splat';
+import { type GunShot, hasRoomFor, type SizedShot, sizedShot, TOY_GUN_FIRES } from './sim/toy-guns';
 import type { GameState, ViewState } from './state';
 import { type AmmoLabel, WeaponHud } from './ui/weapon-hud.svelte';
 import { WeaponWheel, type WheelSlot } from './ui/weapon-wheel.svelte';
@@ -114,6 +116,9 @@ const LINE_TIE_M = 1.2, // Entrahaken's line pulls on him this high above his fe
   TELEPORT_M = 3; // moved further than this between two of its pulls, something else moved him: the line lets go
 // the weapon you start with
 const START_WEAPON = WEAPONS.findIndex(w => w.id === WeaponId.PICKADOLL);
+// what an RC toy's gun fires (lab rc): a smaller pickadoll's shot (sim/toy-guns.ts), of gegga
+const TOY_GUN_WEAPON = WEAPONS.findIndex(w => w.id === TOY_GUN_FIRES),
+  GEGGA = AMMOS.findIndex(a => a.id === AmmoId.GEGGA);
 // hold to aim (the right mouse button, C, or the Aim button): the camera tucks in over your right shoulder and turns
 // about it, so you can look nearly straight up and down, the crosshair sits in the middle, and you face where you aim
 const AIM_BACK_M = 3, // the camera sits this far behind your shoulder
@@ -264,6 +269,11 @@ const FLAT_LINES = ['”PANG! Dä va däcket, dä.”', '”Punka! Klart dä sku
   SPIKE_HURT_EVERY_S = 1; // at most this often
 
 type Point = { x: number; z: number };
+// a shot in the air: its ammo (index in AMMOS), its roll for colour and spread, the car it left, which it passes through
+// until it first bounces, its size as a share of its weapon's (1 but for an RC toy's gun), and whether it is yours:
+// another player's toy's only splats and pushes here, and never marks your crosshair, scores a round or reaches the
+// heist's ears (its impact still sounds)
+type FlyingShot = Shot & { seed: number; ammo: number; from: RenderedCar | null; sizeK: number; isMine: boolean };
 
 export interface PickadollDeps {
   input: Pick<Input, 'addControl' | 'keys'>;
@@ -277,6 +287,7 @@ export interface PickadollDeps {
   coarse: boolean;
   game: Pick<GameState, 'started' | 'paused' | 'inCar' | 'pcar' | 'titleCardT'>;
   readonly steeringToy?: boolean; // you steer a toy by remote (lab rc): both hands are on the remote, so no aim and no shot
+  readonly toyGunsInHand?: boolean; // the toy you steer has guns (lab rc), which the trigger fires: Fire shows for them on touch
   view: Pick<ViewState, 'camYaw' | 'camPitch'>;
   calmMotion: { readonly matches: boolean }; // prefers-reduced-motion: the camera changes place at once
   player: PlayerState & Emoting & { mesh: Person }; // emote: aiming or firing ends one (#296)
@@ -340,9 +351,9 @@ function movingOf(c: RenderedCar, o: typeof _bike) {
 /** The weapons: built once, stepped every frame. */
 export class Pickadoll {
   private readonly g: PickadollDeps;
-  // ammo: its index in AMMOS; from: the car it was fired from, which it passes through until it first bounces
-  private readonly shots: (Shot & { seed: number; ammo: number; from: RenderedCar | null })[] = [];
-  private readonly spareShots: (Shot & { seed: number; ammo: number; from: RenderedCar | null })[] = []; // landed, to be fired again
+  private readonly shots: FlyingShot[] = [];
+  private readonly spareShots: FlyingShot[] = []; // landed, to be fired again
+  private othersInAir = 0; // of the shots, other players' toys' (OTHERS_SHOTS_MAX)
   private readonly dancers: { npc: Npc; leftS: number }[] = [];
   private readonly staggering: { npc: Npc; leftS: number; hopS: number; dx: number; dz: number }[] = []; // hopS: the stumble's time so far by the frame's clock, for a hop as smooth as the screen
   private readonly spikes: Spike[] = [];
@@ -378,6 +389,7 @@ export class Pickadoll {
   private headshots = 0; // for the test hook
   private punctures = 0; // tyres a shot burst, for the test hook
   private readonly hit = newHit();
+  private readonly sized: SizedShot = { shotM: 0, splatM: 0, pushNs: 0, damage: 0 }; // what a hit's shot is at its size
   private readonly aimHit = newHit();
   private readonly line = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: -1 };
   private readonly aim = { yaw: 0, pitch: 0 };
@@ -444,7 +456,7 @@ export class Pickadoll {
   private ready = false;
   private castThrough: PickadollDeps['physics'] = null; // the world this.world.cast asks
   private sittingIn: RenderedCar | null = null; // the car you sit in this frame, which the aim and your blasts pass by
-  // shots fired and hits landed so far, for the test hook (state)
+  // your shots fired and hits landed so far, for the test hook (state); another player's toy's aren't counted
   private fired = 0;
   private hits = 0;
   // the wheel: its slots (those of the weapons you own), what you held before, how long Q or the weapon button
@@ -740,6 +752,14 @@ export class Pickadoll {
     changeTo(this.history, this.loadout); // every change of weapon or ammo passes here
   }
 
+  // Fire on the touch pad for an RC toy's guns; a finger still on it as it goes never lets go there, so it is let go here
+  private showToyFire() {
+    const toyGuns = !!this.g.toyGunsInHand;
+    if (toyGuns === this.hud.isFireShown) return;
+    if (!toyGuns && !this.hud.isShown) this.trigger.dropAll();
+    this.hud.showFireFor(toyGuns);
+  }
+
   // C and the Aim button switch aiming on until they switch it off
   private keepAim(on: boolean) {
     this.aimKept = on;
@@ -989,6 +1009,7 @@ export class Pickadoll {
         6,
       );
     }
+    this.showToyFire();
     this.coolS -= dt;
     this.reelIn(dt, car);
     // every car can be hit; a shot passes through the one it left (world.passCar), and the aim through yours
@@ -1248,8 +1269,9 @@ export class Pickadoll {
         )
           fx.impact(hit, this.radiusOf(s), this.flightColourOf(s)); // at the size it flew, a scattered pea's smaller
         // a few droplets fly off whatever it hit, in its splat's colour; not off one that went off, nor a fotangel
-        if (!hit.wentOff && !effectOf(AMMOS[s.ammo], EffectKind.SPIKES)) fx.spray(hit, this.colourOf(s));
+        if (!hit.wentOff && !effectOf(AMMOS[s.ammo], EffectKind.SPIKES)) fx.spray(hit, this.colourOf(s), s.sizeK);
       }
+      if (!s.isMine) this.othersInAir--;
       this.spareShots.push(s);
       this.shots[i] = this.shots[this.shots.length - 1];
       this.shots.pop();
@@ -1263,8 +1285,44 @@ export class Pickadoll {
     this.stepSpikes(dt);
   }
 
-  private readonly radiusOf = (s: Shot) => WEAPONS[s.weapon].shotM * (s.scattered ? SCATTERED_SIZE_K : 1);
+  // a toy's smaller shot is drawn no smaller than SHOT_MIN_M, so its stream can be followed; it hits at its own size
+  private readonly radiusOf = (s: FlyingShot) =>
+    Math.max(SHOT_MIN_M, WEAPONS[s.weapon].shotM * s.sizeK) * (s.scattered ? SCATTERED_SIZE_K : 1);
   private readonly streakOf = (s: Shot) => WEAPONS[s.weapon].streakM;
+
+  /** The trigger is held (the left mouse button, X or the Fire button), whatever is in your hands: an RC plane's guns read it. */
+  get triggerHeld() {
+    return this.trigger.held;
+  }
+
+  /**
+   * Fires a shot of gegga from somewhere other than your hands, an RC toy's gun (lab rc): from where `shot` says and at
+   * its speed, `sizeK` the size of the pickadoll's, and its splat with it, its colour from `seed` (0 to 1). It flies,
+   * hits and splats as yours do. One that isn't yours (`isMine` false: another player's toy) only splats and pushes:
+   * it doesn't mark your crosshair, score in your round or raise the heist's noise, and such shots have a share of
+   * the shots in the air of their own (OTHERS_SHOTS_MAX), so yours always have room.
+   */
+  fireFrom(shot: Readonly<GunShot>, sizeK: number, seed: number, isMine: boolean) {
+    if (!hasRoomFor(this.shots.length, this.othersInAir, isMine, SHOTS_MAX)) return;
+    const s = this.spareShots.pop() ?? { ...this.flown, seed: 0, ammo: GEGGA, from: null, sizeK, isMine };
+    s.x = shot.x;
+    s.y = shot.y;
+    s.z = shot.z;
+    s.vx = shot.vx;
+    s.vy = shot.vy;
+    s.vz = shot.vz;
+    s.ageS = s.bounced = s.lifeS = 0;
+    s.lying = false;
+    s.scattered = false;
+    s.weapon = TOY_GUN_WEAPON;
+    s.from = null;
+    s.seed = seed;
+    s.ammo = GEGGA;
+    s.sizeK = sizeK;
+    s.isMine = isMine;
+    if (!isMine) this.othersInAir++;
+    this.shots.push(s);
+  }
 
   // on foot only: from a car you aim with the car's own camera
   private get aiming() {
@@ -1545,7 +1603,7 @@ export class Pickadoll {
       cvz = this.carVz;
     for (let i = 0; i < weapon.pellets && this.shots.length < SHOTS_MAX; i++) {
       // a shot that has landed is used again, so firing makes no garbage once the pool has grown
-      const s = this.spareShots.pop() ?? { ...this.flown, seed: 0, ammo, from: null };
+      const s = this.spareShots.pop() ?? { ...this.flown, seed: 0, ammo, from: null, sizeK: 1, isMine: true };
       aimShot(weapon, yaw, pitch, rnd() * 2 - 1, rnd() * 2 - 1, s);
       s.vx += cvx;
       s.vz += cvz;
@@ -1559,6 +1617,8 @@ export class Pickadoll {
       s.from = car;
       s.seed = rnd();
       s.ammo = ammo;
+      s.sizeK = 1;
+      s.isMine = true;
       this.shots.push(s);
       if ('hook' in weapon) {
         // a new hook lets go of the last one
@@ -1634,10 +1694,10 @@ export class Pickadoll {
   }
 
   // a shot splits where it is into its weapon's scatterInto smaller ones, which keep its ammo and rain on
-  private scatter(s: Shot & { seed: number; ammo: number; from: RenderedCar | null }) {
+  private scatter(s: FlyingShot) {
     const { rnd } = this.g;
     for (let k = 0; k < WEAPONS[s.weapon].scatterInto && this.shots.length < SHOTS_MAX; k++) {
-      const c = this.spareShots.pop() ?? { ...this.flown, seed: 0, ammo: s.ammo, from: null };
+      const c = this.spareShots.pop() ?? { ...this.flown, seed: 0, ammo: s.ammo, from: null, sizeK: 1, isMine: true };
       scatterSpeed(s, rnd, c);
       c.x = s.x;
       c.y = s.y;
@@ -1649,18 +1709,22 @@ export class Pickadoll {
       c.seed = rnd();
       c.ammo = s.ammo;
       c.from = s.bounced ? null : s.from; // as their shot would: through the car it left, until it had bounced
+      c.sizeK = s.sizeK;
+      c.isMine = s.isMine;
+      if (!c.isMine) this.othersInAir++;
       this.shots.push(c);
     }
   }
 
   // what a hit does: its ammo's effects, on who or what it landed on; a weapon with a blast then reaches everyone around it
-  private land(s: Shot & { seed: number; ammo: number }, hit: ShotHit) {
+  private land(s: FlyingShot, hit: ShotHit) {
     const { fx, crowd, rnd } = this.g,
       weapon = WEAPONS[s.weapon],
       ammo: Ammo = AMMOS[s.ammo],
       colour = this.colourOf(s),
       splat = effectOf(ammo, EffectKind.SPLAT),
-      splatM = weapon.splatM * (splat?.sizeK ?? 0);
+      sized = sizedShot(weapon, s.sizeK, this.sized), // the weapon's own at sizeK 1
+      splatM = sized.splatM * (splat?.sizeK ?? 0);
     this.g.sounds.landed(
       weapon.id,
       ammo.id,
@@ -1668,13 +1732,15 @@ export class Pickadoll {
       hit.x,
       hit.y,
       hit.z,
-      knockbackOf(weapon) * shareOf(s),
+      sized.pushNs * shareOf(s),
       hit.fliesOn,
       hit.wentOff,
     );
     if (hit.fliesOn && weapon.fuseS) return; // a grenade only bounces and lies until its fuse runs out
-    this.hits++;
-    this.g.landed?.(hit.x, hit.y, hit.z, hit.kind);
+    if (s.isMine) {
+      this.hits++;
+      this.g.landed?.(hit.x, hit.y, hit.z, hit.kind); // the heist hears yours, not another player's
+    }
     if (effectOf(ammo, EffectKind.SPIKES)) {
       dropSpike(this.spikes, hit, this.g.world.groundAt, s.seed);
       fx.drawSpikes(this.spikes);
@@ -1683,7 +1749,7 @@ export class Pickadoll {
     const person = hit.kind === HitKind.PERSON ? crowd.npcs[hit.target] : null,
       car = hit.kind === HitKind.CAR ? this.world.cars[hit.target] : null,
       share = shareOf(s),
-      knockbackNs = knockbackOf(weapon) * share;
+      knockbackNs = sized.pushNs * share;
     // how far the person's middle is to the side of the shot's way (hit.dx, hit.dz is a unit vector along the ground)
     const isHead =
       !!person &&
@@ -1693,14 +1759,27 @@ export class Pickadoll {
         person.scale,
       );
     let movedProp = false; // whether a prop hit is knocked (all but a range target standing, under its fall)
-    if (person) this.hitPerson(person, ammo, hit.dx, hit.dz, hit.y, knockbackNs, weapon.splatM, colour, s.seed, isHead);
+    if (person)
+      this.hitPerson(
+        person,
+        ammo,
+        hit.dx,
+        hit.dz,
+        hit.y,
+        knockbackNs,
+        sized.splatM,
+        colour,
+        s.seed,
+        isHead,
+        sized.pushNs, // weighed whole for a stumble, a rain's drops too
+      );
     else if (car) {
       // the tyre first: a heavy shot's shove moves the car away from where the shot met it
       const wheel = effectOf(ammo, EffectKind.PUNCTURE)
         ? tyreHit(car, hit, hit.y - this.g.world.groundAt(hit.x, hit.z))
         : null;
       if (wheel !== null && this.burst(car, wheel)) this.punctures++;
-      this.hitCar(car, ammo, hit.dx, hit.dz, knockbackNs, weapon.damage * share);
+      this.hitCar(car, ammo, hit.dx, hit.dz, knockbackNs, sized.damage * share);
       if (splat) fx.splatOn(car.mesh, hit, splatM, colour, s.seed);
     } else if (hit.kind === HitKind.PROP) {
       // a range target keeps the mark, on its model, and only the hardest pushes knock it over, though any shot moves
@@ -1709,8 +1788,8 @@ export class Pickadoll {
       const isTarget = !!this.g.physics?.isTarget(hit.target),
         board = isTarget ? this.g.targetMesh(hit.target) : null;
       if (splat && board) fx.splatOn(board, hit, splatM, colour, s.seed);
-      // a board that scores in a round goes down whatever hit it, gegga too: the hit has to show
-      const scored = isTarget && this.g.hitTarget(hit.target, hit.x, hit.y, hit.z),
+      // a board that scores in a round goes down whatever hit it, gegga too: the hit has to show. Only yours score
+      const scored = isTarget && s.isMine && this.g.hitTarget(hit.target, hit.x, hit.y, hit.z),
         pushNs = scored ? Math.max(knockbackNs, TARGET_FALL_NS) : knockbackNs;
       movedProp = !isTarget || scored || fellsTarget(knockbackNs) || !!this.g.physics?.isLoose(hit.target);
       if (movedProp)
@@ -1724,7 +1803,7 @@ export class Pickadoll {
           hit.dz * pushNs,
         );
     } else if (splat) fx.splat(hit, splatM, colour, s.seed);
-    if (person || car) this.mark(isHead);
+    if ((person || car) && s.isMine) this.mark(isHead);
     // a heavy shot holds the picture on whatever it moves: a person, a car or a prop it knocks (a prop has no head),
     // not a range target that stays standing
     if (person || car || movedProp) {
@@ -1743,7 +1822,7 @@ export class Pickadoll {
     }
     for (const c of this.world.cars)
       if (c !== car && c !== this.sittingIn && blastPush(hit.x, hit.z, weapon.blastM, c.x, c.z, push))
-        this.hitCar(c, ammo, push.dx, push.dz, knockbackNs * BLAST_SHARE, weapon.damage * share * BLAST_SHARE);
+        this.hitCar(c, ammo, push.dx, push.dz, knockbackNs * BLAST_SHARE, sized.damage * share * BLAST_SHARE);
     const spatter = effectOf(ammo, EffectKind.SPATTER);
     for (let i = 0; spatter && i < spatter.drops; i++) {
       const a = rnd() * Math.PI * 2,
@@ -1795,6 +1874,7 @@ export class Pickadoll {
     colour: string,
     turn: number,
     isHead = false, // a headshot: more of each effect (HEAD_*_K)
+    shotNs = knockbackNs, // the whole shot's push (N·s), before a rain's share: whether a knock stumbles them
   ) {
     const { fx, crowd, ragdolls } = this.g;
     for (const e of ammo.effects)
@@ -1831,6 +1911,8 @@ export class Pickadoll {
         case EffectKind.KNOCK:
           // a heavy hit tips them over even mid-stumble
           if (knocksDown(knockbackNs * (isHead ? HEAD_THROW_K : 1)) && ragdolls.push(n, dx, dz, KNOCK_DOWN_MS)) break;
+          // too light a hit (an RC toy's pellet) only splats and stares: no stumble
+          if (!stumbles(shotNs * (isHead ? HEAD_THROW_K : 1))) break;
           // a stream of light hits (the Minigun's) keeps one stumble going rather than starting it over, which would push
           // them back a step every hit
           if (!this.staggering.some(s => s.npc === n)) this.stagger(n, dx, dz);

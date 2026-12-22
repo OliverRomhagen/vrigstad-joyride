@@ -206,7 +206,7 @@ import { ShotFx } from './render/shot-fx';
 import { WeaponSound } from './audio/weapon-sound';
 import type { HeistLab } from './heist-lab';
 import type { RcLab } from './rc-lab';
-import type { RcPlaneMesh } from './render/rc-plane-mesh';
+import type { RcAimCross, RcPlaneMesh } from './render/rc-plane-mesh';
 import type { KnallenLab } from './knallen-lab';
 import type { HeistHud } from './heist-hud';
 import type { HeistProps } from './render/heist-props';
@@ -541,6 +541,7 @@ const flakeWarmer = new FlakeWarmer({ renderer, scene, camera, standInGeo: carGe
 // +z is the car's forward, the model's −z): turned half a turn about y. Until its code has loaded, the car is placed as before
 const _flip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
 const _q = new THREE.Quaternion();
+const _viewSize = new THREE.Vector2();   // the view's CSS size, as the loop last set it on resize: read from the renderer, not the canvas, so a frame forces no layout
 function placeCarMesh(c: Car, turn = 0, at?: Readonly<Pose>, wheels = false) {
   carMeshes.placeCar(c as RenderedCar, turn, at, wheels); // the turntable, the respray and the wheels, as for any car
   const pose = turn ? null : rapierDrive?.poseOf(c); // a Rapier-driven car is drawn at its body's own pose, not between steps
@@ -1300,7 +1301,7 @@ const RANGE_MUSIC_OWNER = 'range';   // who holds the music slot through a round
 // boarding hook Entrahaken the minigun's (#1494): his own, so his from the start
 const ownRifle = kaparen && { weapon: WeaponId.TYSTA_TORA, replaces: WeaponId.ALGSTUDSARE, model: tystaToraInHand(true) };
 const gunLook = ownRifle ? (weapon: WeaponId | null) => { const held = weapon === ownRifle.weapon; ownRifle.model.visible = held; if (kaparen) kaparen.backRifle.visible = !held; return held ? ownRifle.model : null; } : undefined;
-const pickadoll = new Pickadoll({ get steeringToy() { return !!rc?.steering; }, tow: (ax, az) => { towPull.ax = ax; towPull.az = az; rapierDrive?.pullBy(ax, az); }, ownWeapons: ownRifle ? [ownRifle, { weapon: WeaponId.ENTRAHAKEN, replaces: WeaponId.MINIGUN }] : undefined, gunLook, input, commands, items, inventory: game.inventory, canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, holdPicture: s => loop.holdPicture(s), firstPerson, get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
+const pickadoll = new Pickadoll({ get steeringToy() { return !!rc?.steering; }, get toyGunsInHand() { return !!rc?.gunsInHand; }, tow: (ax, az) => { towPull.ax = ax; towPull.az = az; rapierDrive?.pullBy(ax, az); }, ownWeapons: ownRifle ? [ownRifle, { weapon: WeaponId.ENTRAHAKEN, replaces: WeaponId.MINIGUN }] : undefined, gunLook, input, commands, items, inventory: game.inventory, canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, holdPicture: s => loop.holdPicture(s), firstPerson, get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
   fx: new ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null, sounds: new WeaponSound(sounds),
   landed: (x, y, z, kind) => heist?.shotLanded(x, y, z, kind),   // with ?lab=heist too, a shot at a street lamp's head breaks it
   hitTarget: (i, x, y, z) => gallery.hit(i, x, y, z) });
@@ -1329,16 +1330,18 @@ if (lab.on('heist')) Promise.all([import('./heist-lab'), import('./heist-hud'), 
 const OTHERS_RC_CAR = '#2f6fd0';   // another player's RC car is blue, so yours, red, is the one you know
 if (lab.on('rc')) Promise.all([import('./rc-lab'), import('./render/rc-plane-mesh'), import('./toy-workshop-hud')]).then(([m, r, w]) => {
   const run: RcLab = new m.RcLab({ coarse, get mouseFlies() { return settings.get(SETTINGS.FLY_WITH_MOUSE); }, get invertClimb() { return settings.get(SETTINGS.INVERT_CLIMB); }, game, view, player, get inside() { return !!places.inside; }, drive: (c, thr, steer, brake, dt, canDrift) => fleet.drive(c, thr, steer, brake, dt, canDrift), addCar: (t, x, z, h, mode, model, colour) => addCar(t, x, z, h, mode, model, colour), placeCar: c => loop.placeAfterSteps(c), collide, toast,
-    world: { groundAt, roofAbove: (x, z) => roofsOnFoot.aboveGround(x, z), inWater } }, { x: HOME.x + 3, z: HOME.z - 3 }, Math.PI / 2);
-  const planeMesh: RcPlaneMesh = new r.RcPlaneMesh(scene), drawn = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
-  let last = performance.now();
+    world: { groundAt, roofAbove: (x, z) => roofsOnFoot.aboveGround(x, z), inWater }, get fireHeld() { return pickadoll.triggerHeld; }, rnd: makeRnd(7030), fireShot: (shot, sizeK, seed) => pickadoll.fireFrom(shot, sizeK, seed, true) }, { x: HOME.x + 3, z: HOME.z - 3 }, Math.PI / 2);   // the plane's guns fire on the weapons' trigger, their shots among the weapons' own
+  const planeMesh: RcPlaneMesh = new r.RcPlaneMesh(scene), drawn = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 }, aimCross: RcAimCross = new r.RcAimCross(scene, camera, () => renderer.getSize(_viewSize).y), aimAt = { x: 0, y: 0, z: 0 };
+  let last = performance.now(), armed: RcLab['planeGuns'] | null = null;   // the guns the mesh shows: the build mode can change them
   loop.addFrameUpdate(alpha => { const now = performance.now(), dt = game.paused ? 0 : Math.min(0.1, (now - last) / 1000), p = run.plane; last = now;
-    planeMesh.update(run.planePose(alpha, drawn), p.onGround ? p.thr : Math.max(p.thr, 0.08), run.planeBroken, dt); });   // gliding, the air turns the propeller a little
+    if (armed !== run.planeGuns) planeMesh.arm(armed = run.planeGuns);
+    planeMesh.update(run.planePose(alpha, drawn), p.onGround ? p.thr : Math.max(p.thr, 0.08), run.planeBroken, dt);   // gliding, the air turns the propeller a little
+    aimCross.update(run.aimMark(alpha, aimAt) ? aimAt : null, drawn); });   // where its guns aim, while you fly it
   // B at a toy you don't steer: its build mode, a workshop screen with the camera round the toy (src/game/toy-workshop.ts, toy-workshop-hud.ts); you stand still meanwhile
   const workshopHud = w.toyWorkshopHud({ stage: $('stage'), canvas, body: document.body, workshop: run.workshop, panels, toast });
   loop.addFrameUpdate(() => workshopHud.update());
   rc = run;
-  if (lab.on('multiplayer')) import('./net/remote-toys').then(t => { rcOthers = new t.RemoteToys({ addCar: (x, z, h) => addCar('rc', x, z, h, CarMode.REMOTE, null, OTHERS_RC_CAR), removeCar, placeCar: c => placeCar(meshed(c)), makePlane: () => new r.RcPlaneMesh(scene), groundAt, clock: () => performance.now() }); }).catch(err => console.warn('Lab: rc in multiplayer failed', err));
+  if (lab.on('multiplayer')) import('./net/remote-toys').then(t => { rcOthers = new t.RemoteToys({ addCar: (x, z, h) => addCar('rc', x, z, h, CarMode.REMOTE, null, OTHERS_RC_CAR), removeCar, placeCar: c => placeCar(meshed(c)), makePlane: () => new r.RcPlaneMesh(scene), groundAt, clock: () => performance.now(), fireShot: (shot, sizeK, seed) => pickadoll.fireFrom(shot, sizeK, seed, false), rnd: makeRnd(7031), youAt: () => camera.position }); }).catch(err => console.warn('Lab: rc in multiplayer failed', err));
 }).catch(err => console.warn('Lab: rc failed', err));
 // ?lab=knallen: Knallen and Dragen walk a round of the village by day, the same for everyone on the same date, and at night
 // Dragen walks the woods by their camp as Draugr, watching and following you at a distance (src/game/knallen-lab.ts, the

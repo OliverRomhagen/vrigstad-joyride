@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { type Car, CarMode, newCar } from '#game/cars';
 import { RANGE_M, RcLab, signalAt, TOY_PITCH_RAD, ToyKind } from '#game/rc-lab';
 import { RC_PLANE } from '#game/sim/rc-plane';
+import type { GunShot } from '#game/sim/toy-guns';
 import { DEFAULT_BUILDS, ToySlot, VARIANT_BUILDS } from '#game/sim/toy-parts';
 import { specFor } from '#game/sim/vehicle-spec';
 
@@ -12,7 +13,9 @@ function setup(mouseFlies = false, invertClimb = false) {
   const game = { started: true, inCar: false, onRoof: false, titleCardT: 0 },
     view = { camYaw: Math.PI / 2, camPitch: 0.3, lookOff: 0 },
     player = { x: -1, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: Math.PI / 2, speed: 0, phase: 0 },
-    toasts: string[] = [];
+    toasts: string[] = [],
+    trigger = { held: false },
+    shots: { shot: GunShot; sizeK: number }[] = [];
   const lab = new RcLab(
     {
       coarse: false,
@@ -35,11 +38,16 @@ function setup(mouseFlies = false, invertClimb = false) {
       toast: msg => {
         toasts.push(msg);
       },
+      get fireHeld() {
+        return trigger.held;
+      },
+      rnd: () => 0.5, // no spread
+      fireShot: (shot, sizeK) => void shots.push({ shot: { ...shot }, sizeK }),
     },
     { x: 0, z: 0 },
     Math.PI / 2,
   );
-  return { game, view, player, lab, toasts };
+  return { game, view, player, lab, toasts, trigger, shots };
 }
 
 describe('rc lab: the remote’s range', () => {
@@ -277,6 +285,48 @@ describe('rc lab: rebuilding a toy at its stand', () => {
     lab.workshop.close();
     expect(lab.workshop.tryOn()).toContain('Fan buggy');
     expect(lab.buildOf(ToyKind.CAR)).toEqual(VARIANT_BUILDS.FAN_BUGGY.build);
+  });
+});
+
+describe('rc lab: the plane’s guns', () => {
+  // flying the plane east from the stand, the trigger let go
+  const airborne = () => {
+    const s = setup();
+    s.player.x = 0;
+    s.player.z = 1.6;
+    s.lab.press();
+    for (let i = 0; i < 30; i++) s.lab.step(DT, 0, 0, false);
+    return s;
+  };
+
+  it('fire only while you fly the plane and hold the trigger, both guns in turn', () => {
+    const { lab, trigger, shots } = airborne();
+    expect(shots).toHaveLength(0);
+    trigger.held = true;
+    for (let i = 0; i < 60; i++) lab.step(DT, 0, 0, false);
+    // a pair at 0.15 s a gun: about 13 a second
+    expect(shots.length).toBeGreaterThanOrEqual(13);
+    expect(shots.length).toBeLessThanOrEqual(14);
+    expect(lab.toys.plane.shots).toBe(shots.length); // what the others in a room fire as many of
+    // left and right in turn: the first two leave either side of the plane's line, which runs east
+    expect(shots[0].shot.z).toBeLessThan(lab.plane.z);
+    expect(shots[1].shot.z).toBeGreaterThan(lab.plane.z);
+    // ahead, faster than the plane, and small
+    expect(shots[0].shot.vx).toBeGreaterThan(lab.plane.v + 40); // the gun's 45 m/s on top
+    expect(shots[0].sizeK).toBeLessThan(1);
+    lab.press(); // the remote down: no more
+    const n = shots.length;
+    for (let i = 0; i < 60; i++) lab.step(DT, 0, 0, false);
+    expect(shots).toHaveLength(n);
+  });
+
+  it('draws the aim’s cross ahead of the plane only while you fly it', () => {
+    const { lab } = airborne(),
+      at = { x: 0, y: 0, z: 0 };
+    expect(lab.aimMark(1, at)).toBe(true);
+    expect(at.x - lab.plane.x).toBeGreaterThan(20); // ahead, to the east
+    lab.press();
+    expect(lab.aimMark(1, at)).toBe(false);
   });
 });
 

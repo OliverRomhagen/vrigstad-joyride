@@ -6,6 +6,7 @@ import {
   carSpecOf,
   climbMs,
   DEFAULT_BUILDS,
+  type GunPart,
   planeSpecOf,
   TOY_PARTS,
   type ToyBuild,
@@ -25,7 +26,10 @@ const numbersOf = (build: ToyBuild, parts?: readonly ToyPart[]): ToyNumbers => {
 };
 // the catalogue with one more part, for builds it has no part for
 const withPart = (part: ToyPart) => [...TOY_PARTS, part];
-const PLANE = DEFAULT_BUILDS.RC_PLANE;
+const PLANE = DEFAULT_BUILDS.RC_PLANE,
+  // the plane as it was before its guns: the trainer and its propeller
+  AIRFRAME: ToyBuild = { [ToySlot.CHASSIS]: 'trainer', [ToySlot.MOTOR]: 'propeller' };
+const GUN = TOY_PARTS.find(p => p.id === 'gegga-gun') as GunPart;
 
 describe('toy parts: the default builds', () => {
   it('give the RC car the numbers it had before parts', () => {
@@ -37,8 +41,8 @@ describe('toy parts: the default builds', () => {
     expect(spec.handling).toBe(specFor('rc').handling); // the chassis's handling stays its own
   });
 
-  it('give the RC plane the numbers it had before parts', () => {
-    const plane = numbersOf(PLANE),
+  it('give the RC plane, without its guns, the numbers it had before parts', () => {
+    const plane = numbersOf(AIRFRAME),
       spec = planeSpecOf(plane);
     expect(plane.motion).toBe(ToyMotion.FLIES);
     expect(spec.THRUST_MS2).toBeCloseTo(RC_PLANE.THRUST_MS2, 10);
@@ -47,8 +51,49 @@ describe('toy parts: the default builds', () => {
     expect(spec.BANK_MAX_RAD).toBe(RC_PLANE.BANK_MAX_RAD); // handling is the trainer's
   });
 
-  it('let the mouse aim the plane up to half a radian', () => {
-    expect(aimClimbMaxRad(planeSpecOf(numbersOf(PLANE)))).toBeCloseTo(0.5, 2);
+  it('let the mouse aim the plane without guns up to half a radian', () => {
+    expect(aimClimbMaxRad(planeSpecOf(numbersOf(AIRFRAME)))).toBeCloseTo(0.5, 2);
+  });
+
+  it('arm the plane with a pair of gegga guns, which cost it climb and lift its stall, and the car with none', () => {
+    const plane = numbersOf(PLANE),
+      spec = planeSpecOf(plane);
+    expect(plane.guns.map(g => g.slot)).toEqual([ToySlot.LEFT_MOUNT, ToySlot.RIGHT_MOUNT]);
+    expect(plane.massKg).toBeCloseTo(1.12, 10);
+    expect(spec.THRUST_MS2).toBeCloseTo(6.25, 2);
+    expect(spec.STALL_MS).toBeCloseTo(7.41, 2);
+    // the steepest climb the mouse aims: about a quarter less than without them, and still a climb
+    expect(aimClimbMaxRad(spec)).toBeCloseTo(0.38, 2);
+    expect(numbersOf(DEFAULT_BUILDS.RC_CAR).guns).toEqual([]);
+  });
+});
+
+describe('toy parts: the gegga gun', () => {
+  it('weighs and drags a little, and fires small gegga quickly', () => {
+    expect(GUN.kind).toBe(ToyPartKind.GUN);
+    expect(GUN.massKg).toBe(0.06);
+    expect(GUN.dragKgPerM).toBe(0.0015);
+    expect(1 / GUN.coolS).toBeCloseTo(6.67, 2); // a second, each gun of a pair
+    expect(GUN.speedMs).toBe(45);
+    expect(GUN.spreadRad).toBe(0.012);
+    expect(GUN.sizeK).toBe(0.45);
+  });
+
+  it('goes on either mount, and only on a mount the chassis has', () => {
+    const one: ToyPart = {
+      ...(TOY_PARTS.find(p => p.id === 'trainer') as ToyPart),
+      id: 'one-gun',
+      mounts: 1,
+    } as ToyPart;
+    expect(buildToy({ ...AIRFRAME, [ToySlot.LEFT_MOUNT]: 'gegga-gun' }).refusal).toBeNull();
+    expect(buildToy({ ...AIRFRAME, [ToySlot.RIGHT_MOUNT]: 'gegga-gun' }).refusal).toBeNull();
+    expect(buildToy({ ...AIRFRAME, [ToySlot.MOTOR]: 'gegga-gun' }).refusal).toBe('wrong-slot');
+    expect(buildToy({ ...DEFAULT_BUILDS.RC_CAR, [ToySlot.LEFT_MOUNT]: 'gegga-gun' }).refusal).toBe('no-mount');
+    const parts = withPart(one);
+    expect(buildToy({ ...PLANE, [ToySlot.CHASSIS]: 'one-gun' }, parts).refusal).toBe('no-mount');
+    expect(
+      buildToy({ ...AIRFRAME, [ToySlot.CHASSIS]: 'one-gun', [ToySlot.LEFT_MOUNT]: 'gegga-gun' }, parts).refusal,
+    ).toBeNull();
   });
 });
 
@@ -141,8 +186,17 @@ describe('toy parts: the ready-made builds', () => {
     expect(fan.max).toBeLessThan(stock.max);
   });
 
-  it('climbs faster on the racing propeller', () => {
+  it('climbs faster on the racing propeller, guns and all', () => {
     expect(climbMs(plane(VARIANT_BUILDS.RACER.build))).toBeGreaterThan(climbMs(plane(PLANE)));
+    expect(numbersOf(VARIANT_BUILDS.RACER.build).guns.map(g => g.gun.id)).toEqual(['gegga-gun', 'gegga-gun']);
+  });
+
+  it('flies the unarmed trainer as the plane flew before its guns, and none other is armed but the racer', () => {
+    const unarmed = numbersOf(VARIANT_BUILDS.UNARMED.build);
+    expect(VARIANT_BUILDS.UNARMED.build).toEqual(AIRFRAME);
+    expect(unarmed.guns).toEqual([]);
+    expect(aimClimbMaxRad(planeSpecOf(unarmed))).toBeCloseTo(0.5, 2);
+    expect(numbersOf(VARIANT_BUILDS.GLIDER.build).guns).toEqual([]);
   });
 
   it('stalls slower on the glider, and still glides with the motor off', () => {

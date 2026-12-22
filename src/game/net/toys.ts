@@ -20,9 +20,11 @@ export interface ToyCarState {
 }
 
 /**
- * A player's RC plane: `y` its wheels' height above the ground under it (m), which every client has the same of, and
- * `pitch` and `roll` as the flight has them (rad); whether its motor runs, whether it lies broken, and its parts, sent
- * as the car's are.
+ * A player's RC plane: `y` its height above the ground under it (m), which every client has the same of: the sim's y
+ * less the ground, so GEAR_M (not 0) at rest on its wheels; `pitch` and `roll` as the flight has them (rad) and `v` its
+ * airspeed (m/s); whether its motor runs, whether it lies broken, how many shots its guns have fired so far, and its
+ * parts, sent as the car's are. The others fire as many from where they draw it (remote-toys.ts), so their shots and
+ * splats are theirs to work out, not sent.
  */
 export interface ToyPlaneState {
   x: number;
@@ -31,8 +33,10 @@ export interface ToyPlaneState {
   h: number;
   pitch: number;
   roll: number;
+  v: number;
   motor: boolean;
   broken: boolean;
+  shots: number;
   build?: ToyBuild;
 }
 
@@ -64,7 +68,7 @@ export const blankToys = (): Toys => ({
   seat: 0,
   remote: null,
   car: { x: 0, z: 0, h: 0, v: 0, dmg: 0, build: {} },
-  plane: { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0, motor: false, broken: false, build: {} },
+  plane: { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0, v: 0, motor: false, broken: false, shots: 0, build: {} },
 });
 
 /** Copies `from` into `to`, field by field: whatever else a peer put in them stays out. The builds are shared, never changed. */
@@ -81,8 +85,10 @@ export function copyToys(from: Toys, to: Toys): Toys {
     h: p.h,
     pitch: p.pitch,
     roll: p.roll,
+    v: p.v,
     motor: p.motor,
     broken: p.broken,
+    shots: p.shots,
     build: p.build,
   });
   return to;
@@ -110,6 +116,7 @@ export function blendToys(out: Toys, b: Toys, k: number) {
     p.h += wrap(bp.h - p.h) * k;
     p.pitch = lerp(p.pitch, bp.pitch, k);
     p.roll = lerp(p.roll, bp.roll, k);
+    p.v = lerp(p.v, bp.v, k);
   }
 }
 

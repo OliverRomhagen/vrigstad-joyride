@@ -6,6 +6,7 @@
 // The car is a car to the sim, of type `rc` (VEHICLE_SPECS), driven by the Fleet's drive() like any other; only the
 // plane has a model of its own (sim/rc-plane.ts). No three.js, no DOM.
 import { clamp, wrap } from '#world/math';
+import type { Rnd } from '#world/random';
 import { type Car, CarMode, type Fleet, NO_FLAT } from './cars';
 import { wrecked } from './health';
 import type { Toys } from './net/toys';
@@ -21,11 +22,13 @@ import {
   stickToward,
   throwPlane,
 } from './sim/rc-plane';
+import { aimPoint, type GunShot, type GunTimers, gunShot, newGunTimers, stepGuns, toyShotSeed } from './sim/toy-guns';
 import {
   aimClimbMaxRad,
   buildToy,
   carSpecOf,
   DEFAULT_BUILDS,
+  type MountedGun,
   planeSpecOf,
   type ToyBuild,
   ToyMotion,
@@ -130,6 +133,10 @@ export interface RcLabDeps {
   collide(o: Point, r: number): unknown; // pushes o out of the buildings
   world: PlaneWorld;
   toast(msg: string, secs?: number): void;
+  readonly fireHeld: boolean; // the fire control (the left mouse button or X) is held: the plane's guns fire
+  rnd: Rnd; // the guns' spread: a stream of the toys' own
+  /** fires a gegga shot `sizeK` the size of the pickadoll's from where `shot` says, at its speed, its colour from `seed` */
+  fireShot(shot: Readonly<GunShot>, sizeK: number, seed: number): void;
 }
 
 /** Where a steered toy is drawn this frame, for the camera: `y` is its height above the ground (m). */
@@ -234,6 +241,11 @@ export class RcLab {
   private buildYaw = 0; // rad: where the build mode's camera looks from, off the toy's heading, and its pitch
   private buildPitch = BUILD_PITCH_RAD;
   private readonly viewBefore = { yaw: 0, pitch: 0 }; // the camera as the build mode opened, given back as it closes
+  private guns: readonly MountedGun[] = built(DEFAULT_BUILDS.RC_PLANE).guns; // the plane's, left first
+  private gunTimers: GunTimers = newGunTimers(this.guns);
+  private readonly firing: number[] = []; // the guns that fire this step, reused
+  private readonly shot: GunShot = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
+  private shotsFired = 0; // by the plane's guns, ever: the others in a room fire as many (net/toys.ts)
 
   /** Puts the two toys at their stand, `at`, facing h: the car first, the plane beside it to its right. */
   constructor(g: RcLabDeps, at: Point, h: number) {
@@ -259,8 +271,10 @@ export class RcLab {
         h: 0,
         pitch: 0,
         roll: 0,
+        v: 0,
         motor: false,
         broken: false,
+        shots: 0,
         build: this.builds[ToyKind.PLANE],
       },
     }; // the builds are read again each time: the build mode puts new ones on
@@ -314,9 +328,21 @@ export class RcLab {
     p.h = plane.h;
     p.pitch = plane.pitch;
     p.roll = plane.roll;
+    p.v = plane.v;
     p.motor = plane.thr > MOTOR_RUNS;
     p.broken = this.planeBroken;
+    p.shots = this.shotsFired;
     return sent;
+  }
+
+  /** The plane's guns, left first, as its build has them: the mesh draws them. */
+  get planeGuns(): readonly MountedGun[] {
+    return this.guns;
+  }
+
+  /** Whether the toy you steer has guns, which the trigger fires: the plane, built with them. */
+  get gunsInHand(): boolean {
+    return this.now === ToyKind.PLANE && this.guns.length > 0;
   }
 
   /**
@@ -460,6 +486,8 @@ export class RcLab {
     else {
       this.planeSpec = planeSpecOf(n);
       this.aimClimbMax = aimClimbMaxRad(this.planeSpec);
+      this.guns = n.guns;
+      this.gunTimers = newGunTimers(n.guns);
     }
     this.builds[kind] = build;
     return true;
@@ -501,13 +529,15 @@ export class RcLab {
       this.aimYaw = this.plane.h;
       this.aimPitch = this.plane.pitch;
       const forwardClimbs = !this.g.invertClimb,
-        climb = forwardClimbs ? 'up climbs, down dives' : 'up dives, down climbs';
+        climb = forwardClimbs ? 'up climbs, down dives' : 'up dives, down climbs',
+        fire = this.guns.length ? 'Click or X: fire · ' : '',
+        fireTouch = this.guns.length ? 'Fire: fire · ' : '';
       toast(
         this.aiming
-          ? 'Mouse: point where to fly · W/S, A/D: fly by keys · Space: motor off, to glide and land · E: put the remote down'
+          ? `Mouse: point where to fly · ${fire}W/S, A/D: fly by keys · Space: motor off, to glide and land · E: put the remote down`
           : this.g.coarse
-            ? `Joystick: left and right bank, ${climb} · Glide: motor off, to land · Use: put the remote down`
-            : `A/D: bank and turn · ${forwardClimbs ? 'W: climb · S: dive' : 'W: dive · S: climb'} · Space: motor off, to glide and land · E: put the remote down`,
+            ? `Joystick: left and right bank, ${climb} · ${fireTouch}Glide: motor off, to land · Use: put the remote down`
+            : `A/D: bank and turn · ${forwardClimbs ? 'W: climb · S: dive' : 'W: dive · S: climb'} · ${fire}Space: motor off, to glide and land · E: put the remote down`,
         6,
       );
     }
@@ -620,6 +650,29 @@ export class RcLab {
         );
       }
     }
+    this.fireGuns(dt);
+  }
+
+  // the plane's guns, while you fly it and hold the trigger: each shot from its gun's muzzle, as the plane is after the step
+  private fireGuns(dt: number) {
+    const held = this.now === ToyKind.PLANE && !this.plane.broken && this.g.fireHeld,
+      n = stepGuns(this.gunTimers, this.guns, held, dt, this.firing);
+    for (let k = 0; k < n; k++) {
+      const mounted = this.guns[this.firing[k]],
+        seed = toyShotSeed(this.standNow, this.shotsFired); // as the others in a room work it out: the same colour there
+      this.g.fireShot(gunShot(this.plane, this.plane.v, mounted, this.g.rnd, this.shot), mounted.gun.sizeK, seed);
+      this.shotsFired++;
+    }
+  }
+
+  /**
+   * Where the aim's cross is drawn this frame, `alpha` of the way from the plane's last step to this one: where its guns'
+   * shots meet ahead of it. False while you don't fly it, it has no guns or it lies broken.
+   */
+  aimMark(alpha: number, out: { x: number; y: number; z: number }): boolean {
+    if (this.now !== ToyKind.PLANE || !this.guns.length || this.plane.broken) return false;
+    aimPoint(this.planePose(alpha, _plane), this.plane.v, this.guns[0].gun, out);
+    return true;
   }
 
   /** The steered toy as this frame draws it, `alpha` of the way from its last step to this one; false when you steer none. */
@@ -731,6 +784,7 @@ export class RcLab {
       signal: this.signal,
       breaks: this.breaks,
       planeEvent: this.planeEvent,
+      shots: this.shotsFired,
       car: { x: car.x, z: car.z, v: car.v, topMs: car.T.max },
       plane: {
         x: plane.x,

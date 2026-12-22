@@ -133,8 +133,10 @@ const isToyPlane = (p: ToyPlaneState) =>
   within(p.y, MAX_HEIGHT_M) &&
   within(p.pitch, MAX_TILT_RAD) &&
   within(p.roll, MAX_TILT_RAD) &&
+  (p.v === undefined || within(p.v, MAX_SPEED_MS)) && // a tab from before the plane's guns sends neither, read as 0
   typeof p.motor === 'boolean' &&
   typeof p.broken === 'boolean' &&
+  (p.shots === undefined || isSeq(p.shots)) &&
   (p.build === undefined || isBuild(p.build));
 const isToys = (t: Toys) =>
   !!t &&
@@ -342,6 +344,8 @@ export class Session {
     }
     const { toys } = snap;
     if (toys) {
+      toys.plane.v ??= 0; // from a tab before the plane's guns: no airspeed, and no shots
+      toys.plane.shots ??= 0;
       // a build that came is kept, unless an older one came late; one that didn't come is the last kept
       if (toys.car.build && newer) peer.carBuild = toys.car.build;
       else toys.car.build = peer.carBuild;
