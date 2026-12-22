@@ -149,6 +149,17 @@ describe('owning a cat', () => {
     expect(t.hearts).toEqual([]);
   });
 
+  it('doesn’t pounce at the feather until you flick it, and plays on after a pounce it gave up', () => {
+    const t = playing();
+    t.hold(() => !!t.cat.pounce, 60); // 2 s, with the feather where it was
+    expect(t.cat.pounce).toBeNull();
+    t.wave(() => !!t.cat.pounce);
+    expect(t.cat.pounce).not.toBeNull();
+    t.cat.pounce = null; // given up while it crouched
+    t.wave(() => !!t.cat.pounce);
+    expect(t.cat.pounce).not.toBeNull();
+  });
+
   it('puts the wand away when you walk off, or the feather lies still until your cat is bored', () => {
     const t = playing();
     t.player.speed = 1;

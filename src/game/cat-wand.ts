@@ -39,7 +39,7 @@ export interface WandPlay {
   /** the cat's catches so far, and how long it rests before it plays on (s) */
   catches: number;
   restS: number;
-  /** where the pounce under way is to land, from where the feather was when the cat crouched: null between pounces */
+  /** where the pounce under way is to land, from where the feather was when the cat crouched (its `pounce`): null between pounces */
   landing: Point | null;
 }
 
@@ -97,7 +97,7 @@ export type WandMove = (typeof WandMove)[keyof typeof WandMove];
 export function wandMove(w: WandPlay): WandMove {
   if (w.restS > 0 || w.landing) return WandMove.WATCH;
   const d = Math.hypot(w.toy.x - w.cat.x, w.toy.z - w.cat.z),
-    fresh = w.stillS < WAND_FRESH_S;
+    fresh = w.stillS < WAND_FRESH_S && w.stillS < w.t; // still for the whole game so far: you haven't flicked it yet
   if (fresh && d >= WAND_POUNCE_NEAR_M && d <= WAND_POUNCE_FAR_M) return WandMove.POUNCE;
   if (fresh && d > WAND_POUNCE_FAR_M && d < WAND_STALK_M) return WandMove.STALK;
   return WandMove.WATCH;

@@ -47,6 +47,7 @@ describe('wandMove', () => {
   it('pounces at a feather that just moved within reach, creeps after one further off, and only watches one held still', () => {
     const { cat } = colony(),
       w = startWand(cat, { x: 0, z: 0 }, 0, 0.06);
+    w.t = 10; // well into the game
     const at = (d: number, stillS: number) => {
       Object.assign(cat, { x: w.toy.x + d, z: w.toy.z });
       w.stillS = stillS;
@@ -59,5 +60,17 @@ describe('wandMove', () => {
     expect(at(5, 0.2)).toBe(WandMove.WATCH); // too far to bother
     w.restS = 1;
     expect(at(1, 0.2)).toBe(WandMove.WATCH); // resting after a pounce
+  });
+
+  it('waits for the first flick of a new game', () => {
+    const { cat } = colony(),
+      at = { x: 0, z: 0 },
+      w = startWand(cat, at, 0, 0.06);
+    Object.assign(cat, { x: w.toy.x + 1, z: w.toy.z }); // within reach of the feather
+    expect(wandMove(w)).toBe(WandMove.WATCH);
+    moveToy(w, at, 0, 0.06, 0.1); // the camera held still
+    expect(wandMove(w)).toBe(WandMove.WATCH);
+    moveToy(w, at, 0.1, 0.06, 0.1); // the first flick
+    expect(wandMove(w)).toBe(WandMove.POUNCE);
   });
 });
