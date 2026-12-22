@@ -12,7 +12,7 @@ import { dressPerson, type Person, playerPerson } from './models';
 /** Where a stand-in goes. */
 export interface StandInDeps {
   scene: Pick<THREE.Object3D, 'add' | 'remove'>;
-  /** your own body: hidden while another stands in, and where they stand */
+  /** your own body: left out of the picture while another stands in, and where they stand */
   own: THREE.Object3D;
   /** ?lab=powers: Conny and lillebror are the box person then, as when you play them (main.ts); a stand-in wears no items */
   boxBodies: boolean;
@@ -23,10 +23,8 @@ export class StandIn {
   private readonly g: StandInDeps;
   private readonly bodies = new Map<Playable, THREE.Object3D>();
   private shownBody: THREE.Object3D | null = null;
-  /** whether your own body showed before a stand-in hid it: the cloak (?lab=powers) hides it too, and keeps it hidden */
-  private ownWasVisible = true;
   /** who stands in for you now, or null when your own body shows */
-  shown: Playable | null = null;
+  standingIn: Playable | null = null;
 
   constructor(g: StandInDeps) {
     this.g = g;
@@ -36,18 +34,36 @@ export class StandIn {
   show(who: Playable | null, look: Appearance) {
     const body = who ? this.bodyOf(who) : null;
     if (who === Playable.YOU) dressPerson(body as Person, look); // made by personParts, below
-    this.shown = who;
+    this.standingIn = who;
     if (body === this.shownBody) return;
     const { scene, own } = this.g;
     if (this.shownBody) scene.remove(this.shownBody);
-    else this.ownWasVisible = own.visible;
     this.shownBody = body;
-    own.visible = body ? false : this.ownWasVisible;
     if (!body) return;
     // where you stand, facing your way: only the heading, not an emote's lean or lift (loop.ts poses your own body)
     body.position.copy(own.position);
     body.rotation.set(0, own.rotation.y, 0, 'YXZ');
     scene.add(body);
+  }
+
+  /**
+   * Runs `draw` with your own body left out while someone stands in. Only for the draw: outside it your body's `visible`
+   * stays what the cloak, a house or a scope last set, so whatever changes it while the builder is open still holds
+   * when it closes.
+   */
+  drawWithoutOwn(draw: () => void) {
+    const { own } = this.g;
+    const visible = own.visible;
+    if (!this.shownBody || !visible) {
+      draw();
+      return;
+    }
+    own.visible = false;
+    try {
+      draw();
+    } finally {
+      own.visible = visible;
+    }
   }
 
   private bodyOf(who: Playable): THREE.Object3D {

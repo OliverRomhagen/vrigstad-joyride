@@ -236,8 +236,9 @@ export class LookBuilderHud {
       this.g.dress(builder.look);
     }
     // your own body while it is whom the mirror shows: you as yourself, or the character you play
-    const shown = builder.isOpen && builder.shown !== (builder.playingAs ?? Playable.YOU) ? builder.shown : null;
-    this.g.preview(shown, builder.look);
+    const standingIn =
+      builder.isOpen && builder.inMirror !== (builder.playingAs ?? Playable.YOU) ? builder.inMirror : null;
+    this.g.preview(standingIn, builder.look);
     if (builder.isOpen && this.drawn !== builder.version) this.draw();
     if (builder.isOpen) this.say();
   }

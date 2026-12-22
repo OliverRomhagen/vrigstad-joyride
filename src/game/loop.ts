@@ -131,6 +131,7 @@ export interface GameLoopDeps {
   perf: Pick<Perf, 'startFrame' | 'lap' | 'endFrame'>; // where each frame's time goes (#359): the loop laps it after each section
   timeFrame(workStart: number): void; // after drawing: the frame's work began at workStart (ms, performance.now)
   showPaused(): void; // after drawing while paused, which draws only when something changed: the frame times say so rather than freeze
+  drawWithoutOwn(draw: () => void): void; // runs the draw with your own body left out while the character builder stands someone in your place (#1875)
 }
 
 /** Runs the game: `start` begins the frames, `startGame` is the Start button. */
@@ -629,8 +630,12 @@ export class GameLoop {
     this.lap(PerfSection.RENDER);
   }
 
-  // through the style when it's on, so pausing keeps the look
   private draw() {
+    this.g.drawWithoutOwn(this.drawScene);
+  }
+
+  // through the style when it's on, so pausing keeps the look
+  private drawScene = () => {
     const { scene, camera, renderer } = this.g;
     if (this.style) {
       this.style.render(scene, camera);
@@ -647,5 +652,5 @@ export class GameLoop {
     } finally {
       scene.matrixWorldAutoUpdate = autoUpdate;
     }
-  }
+  };
 }

@@ -66,7 +66,7 @@ export class LookBuilder {
   }
 
   /** Who stands in the mirror: you on Your look, the character shown on Characters. */
-  get shown(): Playable {
+  get inMirror(): Playable {
     return this.tab === BuilderTab.LOOK ? Playable.YOU : this.chosen;
   }
 

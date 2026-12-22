@@ -84,13 +84,13 @@ describe('LookBuilder', () => {
     expect(b.tabs).toEqual([BuilderTab.CHARACTERS, BuilderTab.LOOK]);
     expect(b.tab).toBe(BuilderTab.CHARACTERS);
     expect(b.chosen).toBe(Playable.KAPAREN);
-    expect(b.shown).toBe(Playable.KAPAREN);
+    expect(b.inMirror).toBe(Playable.KAPAREN);
     const v = b.version;
     b.choose(Playable.KAPAREN);
     expect(b.version).toBe(v); // the same one changes nothing
     b.stepTab(-1);
     expect(b.tab).toBe(BuilderTab.LOOK);
-    expect(b.shown).toBe(Playable.YOU); // Your look shows you, in the look you build
+    expect(b.inMirror).toBe(Playable.YOU); // Your look shows you, in the look you build
     b.stepTab(1);
     expect(b.tab).toBe(BuilderTab.CHARACTERS);
   });
@@ -100,7 +100,7 @@ describe('LookBuilder', () => {
     const b = new LookBuilder({ look: DEFAULT_APPEARANCE, save: look => saved.push(look), playingAs: Playable.YOU });
     b.open();
     b.choose(Playable.CONNY);
-    expect(b.shown).toBe(Playable.CONNY);
+    expect(b.inMirror).toBe(Playable.CONNY);
     expect(b.toPlay).toBe(Playable.CONNY);
     b.close();
     expect(b.chosen).toBe(Playable.YOU);
