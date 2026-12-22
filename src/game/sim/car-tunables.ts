@@ -309,7 +309,8 @@ export function registerCarTunables(t: Tunables): void {
       help: 'of the crash damage a reinforced body takes',
     },
   });
-  for (const type of Object.keys(VEHICLE_SPECS) as CarType[]) registerType(t, type);
+  // a toy (lab rc) gets none until the lab graduates, so `tune list` shows nothing of it with the flag off
+  for (const type of Object.keys(VEHICLE_SPECS) as CarType[]) if (!VEHICLE_SPECS[type].toy) registerType(t, type);
 }
 
 const SPEC: Record<'max' | 'acc' | 'off', TunableSpec & { name: string }> = {

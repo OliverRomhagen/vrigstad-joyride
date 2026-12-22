@@ -89,8 +89,11 @@ function trisslott(): GameTable {
 }
 
 const pct = (share: number) => `${Math.round(share * 100)} %`;
-// every vehicle type, as players read its name; the police car is in none of Skroten's tables, since he won't touch one
-const vehicles = (Object.keys(VEHICLE_SPECS) as CarType[]).map(type => ({ type, name: VEHICLE_SPECS[type].name }));
+// every vehicle type, as players read its name; the police car is in none of Skroten's tables, since he won't touch one.
+// A toy (lab rc) stays out until the lab graduates: with the flag off the game has none
+const vehicles = (Object.keys(VEHICLE_SPECS) as CarType[])
+  .filter(type => !VEHICLE_SPECS[type].toy)
+  .map(type => ({ type, name: VEHICLE_SPECS[type].name }));
 
 // a sum without its unit, in the same Swedish style as fmtKr (2 000), for a table that names the unit once: three columns of
 // "riksdaler" don't fit a phone
