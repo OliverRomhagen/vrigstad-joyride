@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { type LampState, lampsOff } from '#game/car-lamps';
+import { CarGlow } from '#game/render/car-glow';
+import type { RenderedCar } from '#game/render/car-meshes';
 import { PART_SLOTS } from '#game/sim/car-part-types';
 import { HEADLIGHT_OPTIONS, TAIL_LIGHT_OPTIONS } from '#game/sim/parts/lamps';
-import { type LampState, lampsOff } from '../../../../src/game/car-lamps';
-import { CarGlow } from '../../../../src/game/render/car-glow';
-import type { RenderedCar } from '../../../../src/game/render/car-meshes';
 
 const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) } as never;
 const car = (x: number, z: number, h = 0, type = 'volvo') => {
