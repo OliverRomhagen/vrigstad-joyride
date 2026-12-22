@@ -231,6 +231,7 @@ export class ActionPrompt {
     const bl = game.inCar ? 'Brake' : toy ? toy.brake : 'Jump';
     if ($('p-brake').textContent !== bl) $('p-brake').textContent = bl;
     $('speed').hidden = !game.inCar && !toy;
+    $('dmg').hidden = !!toy; // a toy has no damage to show: the meter would still hold the last car's
     if (toy) {
       $('kmh').textContent = String(Math.round(Math.abs(toy.ms) * 3.6));
       $('carname').textContent = toy.name;

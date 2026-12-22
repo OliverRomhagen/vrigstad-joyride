@@ -46,8 +46,9 @@ export function signalAt(d: number, range: number) {
 
 /** What the controller reads from the rest of the game. */
 export interface RcLabDeps {
+  coarse: boolean; // a touch screen: the controls are the joystick and the pad's buttons, not keys
   game: Pick<GameState, 'started' | 'inCar' | 'onRoof' | 'titleCardT'>;
-  view: Pick<ViewState, 'camPitch' | 'lookOff'>; // the camera looks down at a toy as you take its remote, and back at you after
+  view: Pick<ViewState, 'camYaw' | 'camPitch' | 'lookOff'>; // the camera looks down at a toy as you take its remote, and back at you after; a plane is thrown where it looks
   player: PlayerState;
   readonly inside: boolean; // in a safehouse
   drive: Fleet['drive'];
@@ -98,8 +99,9 @@ export class RcLab {
   private readonly planeBefore: PlanePose = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 }; // before the last step, to draw between
   private lastSignal = 1;
   private pitchBefore = 0; // the camera's pitch as you took the remote, given back as you put it down
-  /** how many times each toy has broken, for the test hook */
+  /** how many times a toy has broken, and how the plane last came down, for the test hook */
   private breaks = 0;
+  private planeEvent: PlaneEvent = PlaneEvent.NONE;
   private readonly view = {
     h: 0,
     v: 0,
@@ -177,20 +179,28 @@ export class RcLab {
   take(kind: ToyKind) {
     const { player, world, toast } = this.g;
     this.now = kind;
-    this.pitchBefore = this.g.view.camPitch;
+    this.pitchBefore = this.g.view.camPitch; // before the throw below reads the yaw: only the pitch changes
     this.g.view.camPitch = TOY_PITCH_RAD[kind];
     this.g.view.lookOff = 0;
     this.stood.x = player.x;
     this.stood.z = player.z;
     if (kind === ToyKind.CAR) {
       this.car.mode = CarMode.PLAYER;
-      toast('W/S: throttle and reverse · A/D: steer · Space: brake, or drift at speed · E: put the remote down', 5);
-    } else {
-      // thrown from your hand the way you face, which is towards the plane as you walk up to it
-      throwPlane(this.plane, player.x, world.groundAt(player.x, player.z), player.z, player.h);
-      Object.assign(this.planeBefore, this.planeNow());
       toast(
-        `A/D: bank and turn · ${FORWARD_CLIMBS ? 'W: climb · S: dive' : 'W: dive · S: climb'} · Space: motor off, to glide and land · E: put the remote down`,
+        this.g.coarse
+          ? 'Joystick: drive and steer · Brake: brake, or drift at speed · Use: put the remote down'
+          : 'W/S: throttle and reverse · A/D: steer · Space: brake, or drift at speed · E: put the remote down',
+        5,
+      );
+    } else {
+      // thrown from your hand where the camera looks, which is where you aim it before you press E
+      throwPlane(this.plane, player.x, world.groundAt(player.x, player.z), player.z, this.g.view.camYaw);
+      Object.assign(this.planeBefore, this.planeNow());
+      const climb = FORWARD_CLIMBS ? 'up climbs, down dives' : 'up dives, down climbs';
+      toast(
+        this.g.coarse
+          ? `Joystick: left and right bank, ${climb} · Glide: motor off, to land · Use: put the remote down`
+          : `A/D: bank and turn · ${FORWARD_CLIMBS ? 'W: climb · S: dive' : 'W: dive · S: climb'} · Space: motor off, to glide and land · E: put the remote down`,
         6,
       );
     }
@@ -272,6 +282,7 @@ export class RcLab {
           world,
           dt,
         );
+      if (event !== PlaneEvent.NONE) this.planeEvent = event;
       if (event === PlaneEvent.CRASHED || event === PlaneEvent.SPLASHED) {
         this.planeBrokenT = BROKEN_S;
         this.breaks++;
@@ -353,6 +364,7 @@ export class RcLab {
       steering: this.now,
       signal: this.signal,
       breaks: this.breaks,
+      planeEvent: this.planeEvent,
       car: { x: car.x, z: car.z, v: car.v },
       plane: { x: plane.x, y: plane.y, z: plane.z, v: plane.v, onGround: plane.onGround, broken: plane.broken },
     };

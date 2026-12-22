@@ -8,11 +8,12 @@ const DT = 1 / 60;
 // the toys' stand at (0, 0), facing east: the car there, the plane 1.6 m south of it, on flat ground with no houses
 function setup() {
   const game = { started: true, inCar: false, onRoof: false, titleCardT: 0 },
-    view = { camPitch: 0.3, lookOff: 0 },
+    view = { camYaw: Math.PI / 2, camPitch: 0.3, lookOff: 0 },
     player = { x: -1, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: Math.PI / 2, speed: 0, phase: 0 },
     toasts: string[] = [];
   const lab = new RcLab(
     {
+      coarse: false,
       game,
       view,
       player,
@@ -90,7 +91,7 @@ describe('rc lab: taking and putting down the remote', () => {
     expect(lab.steering).toBeNull();
   });
 
-  it('throws the plane the way you face, and it flies on alone when you put the remote down', () => {
+  it('throws the plane where the camera looks, and it flies on alone when you put the remote down', () => {
     const { lab, player } = setup();
     player.x = 0;
     player.z = 1.6;
@@ -98,7 +99,7 @@ describe('rc lab: taking and putting down the remote', () => {
     lab.press();
     expect(lab.plane.onGround).toBe(false);
     lab.step(DT, 0, 0, false);
-    expect(lab.plane.x).toBeGreaterThan(0); // east, the way you face
+    expect(lab.plane.x).toBeGreaterThan(0); // east, where the camera looks
     lab.press();
     const x = lab.plane.x;
     lab.step(DT, 0, 0, false);
