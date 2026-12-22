@@ -1,4 +1,4 @@
-// What Conny's moves look like (#1527, ?lab=conny): a puff of olive gas and the word PRUTT under him on a boost, a faint
+// What Conny's moves look like (#1527, ?character=conny): a puff of olive gas and the word PRUTT under him on a boost, a faint
 // ring on the floor below him while he slams down, and where he lands three shockwaves of his gas rolling out over the
 // ground, a step apart, with a burst of cartoon stars: the gross with something fun, and the stars are what a daze will
 // look like once a slam dazes people. Subtle first: thin and see-through. With less motion asked for, nothing grows,

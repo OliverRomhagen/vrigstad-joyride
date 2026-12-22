@@ -4,7 +4,7 @@
 // A burst into a wall runs him up it a set height (#1541). A lower wall he runs past the top of, keeping his speed, out
 // over the roof; a higher one he slides back down, unless its edge is close enough at the top to grab. Each burst leaves
 // an afterimage of him where it starts, which the police chase for a moment instead of him (#1542): the trickster's move.
-// Plain data and functions: no DOM, no three.js. The `?lab=lillebror` page code (lillebror-lab.ts) steps it.
+// Plain data and functions: no DOM, no three.js. The `?character=lillebror` page code (lillebror-lab.ts) steps it.
 import type { FootInput, HopStep, PlayerState } from '#game/player';
 
 // Each number's unit, range and meaning are in registerCharacterTunables (character-tunables.ts), and only there, so
