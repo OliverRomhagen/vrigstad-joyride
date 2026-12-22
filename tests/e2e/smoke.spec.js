@@ -670,6 +670,63 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  // A test of its own: playing someone else loads the page a second time (AGENTS.md, Tests)
+  test('?lab=characters picks who you play in the character builder, and loads the page again as them (#1872)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 }); // checks the builder, the address and the hook
+    const errors = watchErrors(page);
+    await page.goto('/play/?menu=play&lab=characters&outlines=off');
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).character).toBe('you');
+    await page.getByRole('button', { name: 'Change character' }).click();
+    await expect(page.getByRole('tab', { name: 'Characters' })).toHaveAttribute('aria-selected', 'true');
+    const focusedAct = () => page.evaluate(() => document.activeElement?.getAttribute('data-act'));
+    // the garage's keys (#1875): ← → swap the rows under the focus, which lands on the new tab's lit row, inside the dialog
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(focusedAct).toMatch(/^part:/);
+    await page.keyboard.press('ArrowLeft');
+    await expect.poll(focusedAct).toBe('shelf:characters');
+    // a pick stands Conny in your place at once, without loading the page; Esc leaves with nothing changed
+    await page.evaluate(() => {
+      window.__sameLoad = true; // gone if the page loads again
+    });
+    await page.keyboard.press('Digit2');
+    await expect.poll(async () => (await state(page)).standIn).toBe('conny');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#look')).toBeHidden();
+    expect(await state(page)).toMatchObject({ standIn: null, character: 'you' });
+    expect(await page.evaluate(() => window.__sameLoad)).toBe(true);
+    // Enter confirms: it plays whom you picked
+    await page.keyboard.press('Escape'); // the menu, where Change character is
+    await page.getByRole('tab', { name: 'Play' }).click();
+    await page.getByRole('button', { name: 'Change character' }).click();
+    await page.keyboard.press('Digit2');
+    await expect(page.getByRole('button', { name: 'Play as Conny' })).toBeEnabled();
+    // a held Enter confirms once: a repeat, as from Enter held since before the builder opened, plays no one;
+    // sent on the focused shelf by hand, since Playwright's keyboard can't send a repeat
+    await page.evaluate(() =>
+      document.activeElement.dispatchEvent(
+        new KeyboardEvent('keydown', { code: 'Enter', key: 'Enter', repeat: true, bubbles: true, cancelable: true }),
+      ),
+    );
+    await frames(page, 3);
+    await expect(page.locator('#look')).toBeVisible();
+    expect(await state(page)).toMatchObject({ standIn: 'conny', character: 'you' });
+    expect(await page.evaluate(() => window.__sameLoad)).toBe(true);
+    await page.keyboard.press('Enter');
+    // every other parameter stays, and ?at= starts you where you stood
+    await page.waitForURL(url => url.searchParams.get('character') === 'conny');
+    const search = new URL(page.url()).searchParams;
+    expect(search.get('lab')).toBe('characters');
+    expect(search.get('at')).toMatch(/^-?[\d.]+,-?[\d.]+,/);
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).character).toBe('conny');
+    // his lab loads behind what he wears: without this, a page that never ran his code would pass
+    await expect.poll(async () => (await state(page)).conny, { timeout: 60000 }).toMatchObject({ gas: 1 });
+    expect(errors).toEqual([]);
+  });
+
   test('weapons given in the console fire a shot through Rapier that lands, switch weapon and ammo, and aim through a scope', async ({
     page,
   }) => {
@@ -1166,6 +1223,12 @@ test.describe('game (index.html)', () => {
     expect((await state(page)).waypoint).not.toBeNull();
     await page.getByRole('button', { name: 'Clear waypoint' }).click();
     expect((await state(page)).waypoint).toBeNull();
+    await map.hover();
+    await page.mouse.wheel(0, 5000); // all the way out, where the wide screen has a margin beside the world (#1241)
+    await map.click({ position: { x: 5, y: 180 } });
+    expect((await state(page)).waypoint).toBeNull();
+    await map.click();
+    expect((await state(page)).waypoint).not.toBeNull();
     expect(errors).toEqual([]);
   });
 
@@ -1458,11 +1521,19 @@ test.describe('game (index.html)', () => {
     await page.keyboard.up('KeyW');
     expect(await state(page)).toMatchObject({ x: lookX, z: lookZ });
     await page.keyboard.press('ArrowUp'); // round the list to the last part, the hat
-    await page.keyboard.press('Digit2'); // the cap
+    await page.keyboard.press('Digit2'); // the cap, tried on
     await expect(page.locator('#look .g-row[aria-pressed="true"] .g-sub')).toHaveText('Cap');
-    await page.keyboard.press('Escape');
+    const savedHat = () => page.evaluate(() => JSON.parse(localStorage.getItem('vrigstad-joyride.look') ?? '{}').hat);
+    await page.keyboard.press('Escape'); // leaves without it, as leaving the garage does (#1875)
     await expect(page.locator('#look')).toBeHidden();
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('vrigstad-joyride.look')).hat)).toBe('cap'); // kept for the next visit
+    expect(await savedHat()).not.toBe('cap');
+    if (!(await state(page)).devcon) await page.keyboard.press('Backquote'); // the console again, if Esc closed it too
+    await run('look'); // still on the hat
+    await expect(page.locator('#look')).toBeVisible();
+    await page.keyboard.press('Digit2');
+    await page.keyboard.press('Enter'); // confirms, and closes
+    await expect(page.locator('#look')).toBeHidden();
+    expect(await savedHat()).toBe('cap'); // kept for the next visit
   });
 
   test('with ?dev, Tab completes in the console, fps shows frame times and errors, errors clear empties them (and L makes it rain)', async ({
@@ -1563,7 +1634,7 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('Escape');
     expect(await state(page)).toMatchObject({ emote: 'twerk' });
     await page.keyboard.press('KeyE'); // E stops it at once, whatever else it does
-    expect(await state(page)).toMatchObject({ emote: null });
+    expect(await state(page)).toMatchObject({ emote: null, inCar: false }); // not by getting into a car (#729)
     expect(errors).toEqual([]);
   });
 
@@ -1585,8 +1656,9 @@ test.describe('game (index.html)', () => {
     const here = await state(page);
     await run('lab on hello');
     await page.waitForURL(/\?dev&lab=hello&at=[-\d.,]+$/); // ?dev kept, the flag and the place added
-    await expect.poll(async () => (await state(page)).lab).toEqual(['hello']);
+    await page.waitForFunction(() => window.__joyride !== undefined, undefined, { timeout: 0, polling: 100 });
     const there = await state(page);
+    expect(there.lab).toEqual(['hello']);
     expect(Math.hypot(there.x - here.x, there.z - here.z)).toBeLessThan(0.5);
     expect(errors).toEqual([]);
   });

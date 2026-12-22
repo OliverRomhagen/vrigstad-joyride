@@ -1,7 +1,7 @@
 // Conny's moves (#1527): the raggare from Moheda, whose own way through Vrigstad is the air. His farts are thrust: a
 // higher hop than the box person's, a boost on a jump in the air, a hover while Jump is held there, and a slam on Use in
 // the air. One gas meter limits them and fills while he stands on anything, a roof included (#1526).
-// Plain data and functions: no DOM, no three.js. The `?lab=conny` page code (conny-lab.ts) steps it.
+// Plain data and functions: no DOM, no three.js. The `?character=conny` page code (conny-lab.ts) steps it.
 import type { HopStep, PlayerState } from '#game/player';
 
 // Each number's unit, range and meaning are in registerCharacterTunables (character-tunables.ts), and only there, so

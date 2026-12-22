@@ -5,9 +5,10 @@ import { DRIVING } from '#game/cars';
 import { AIRTIME } from './airtime';
 import { STEERING } from './handling';
 import { PERFORMANCE } from './parts/performance';
+import { TUNING } from './parts/tuning';
 import type { TunableSpec, Tunables } from './tunables';
 import { UPGRADES } from './upgrades';
-import { type CarType, specsOfType, tuneResponse, VEHICLE_SPECS } from './vehicle-spec';
+import { type CarType, NON_TOY_TYPES, specsOfType, tuneResponse, VEHICLE_SPECS } from './vehicle-spec';
 
 /** Adds every car number to the registry. */
 export function registerCarTunables(t: Tunables): void {
@@ -289,6 +290,65 @@ export function registerCarTunables(t: Tunables): void {
     PIPE_ACC: { name: 'pipe-acceleration', unit: '×', min: 0.5, max: 3, help: "an expansion chamber's acceleration" },
     PIPE_TOP: { name: 'pipe-top-speed', unit: '×', min: 0.5, max: 2, help: "an expansion chamber's top speed" },
   });
+  // the tuning bench's steps (#463): each step from the stock setting moves the number by this share
+  t.addFields('part.tune', TUNING, {
+    SPRINGS_GRIP_STEP: {
+      name: 'springs-grip-step',
+      unit: 'share',
+      min: 0,
+      max: 0.2,
+      help: 'grip lost per step towards hard springs',
+    },
+    SPRINGS_STEER_STEP: {
+      name: 'springs-steer-step',
+      unit: 'share',
+      min: 0,
+      max: 0.2,
+      help: 'steering response time cut per step towards hard springs',
+    },
+    SPRINGS_DIRT_STEP: {
+      name: 'springs-dirt-step',
+      unit: 'share',
+      min: 0,
+      max: 0.2,
+      help: 'dirt grip lost per step towards hard springs',
+    },
+    GEARING_ACC_STEP: {
+      name: 'gearing-acceleration-step',
+      unit: 'share',
+      min: 0,
+      max: 0.2,
+      help: 'acceleration lost per step towards long gearing',
+    },
+    GEARING_TOP_STEP: {
+      name: 'gearing-top-speed-step',
+      unit: 'share',
+      min: 0,
+      max: 0.2,
+      help: 'top speed gained per step towards long gearing',
+    },
+    BRAKE_STEP: {
+      name: 'brake-balance-step',
+      unit: 'share',
+      min: 0,
+      max: 0.2,
+      help: 'braking lost per step towards the rear',
+    },
+    BRAKE_TURN_STEP: {
+      name: 'brake-balance-turn-step',
+      unit: 'share',
+      min: 0,
+      max: 0.2,
+      help: 'steering response time cut per step towards the rear',
+    },
+    STEERING_STEP: {
+      name: 'steering-step',
+      unit: 'share',
+      min: 0,
+      max: 0.2,
+      help: 'steering response time cut per step towards quick',
+    },
+  });
   t.addFields('upgrade', UPGRADES, {
     ENGINE_TOP: { name: 'engine-top-speed', unit: '×', min: 1, max: 2, help: "a tuned engine's top speed" },
     ENGINE_ACC: { name: 'engine-acceleration', unit: '×', min: 1, max: 3, help: "a tuned engine's acceleration" },
@@ -309,7 +369,7 @@ export function registerCarTunables(t: Tunables): void {
       help: 'of the crash damage a reinforced body takes',
     },
   });
-  for (const type of Object.keys(VEHICLE_SPECS) as CarType[]) registerType(t, type);
+  for (const type of NON_TOY_TYPES) registerType(t, type);
 }
 
 const SPEC: Record<'max' | 'acc' | 'off', TunableSpec & { name: string }> = {

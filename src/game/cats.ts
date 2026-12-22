@@ -49,6 +49,11 @@ export function twilightOf(dark: number): number {
 }
 const CAT_SCARE_CAR_M = 12,
   CAT_SCARE_RUN_M = 5; // a moving car / sprinting player closer than this sends it running
+// a startled cat first freezes, staring at what scared it, so the player sees the bolt coming; one already this close bolts at once
+const CAT_FREEZE_MIN_S = 0.3,
+  CAT_FREEZE_SPREAD_S = 0.3; // how long it freezes: at least this, plus up to this more (s)
+const CAT_BOLT_CAR_M = 6,
+  CAT_BOLT_RUN_M = 2.5; // a moving car / sprinting player closer than this skips the freeze (m)
 // riding on an EPA-traktor's flak: a sitting cat near a standing EPA now and then trots over and hops up, and stays on while it drives
 const CAT_EPA_M = 8,
   CAT_EPA_ON = 0.03,
@@ -170,8 +175,8 @@ export interface CatCar extends Point {
   h: number;
   cat?: Cat | null;
   trimmad?: boolean;
-  /** the car's spec, of which only this is read: a two-wheeler takes no cat */
-  T?: { twoWheel?: true };
+  /** the car's spec, of which only this is read: a two-wheeler takes no cat, nor hides one, and nor does a toy (lab rc) */
+  T?: { twoWheel?: true; toy?: true };
   /** who drives it: a scared cat hides only in a car nobody drives */
   mode?: CarMode;
 }
@@ -191,6 +196,7 @@ export interface Hop {
 export const CatState = {
   SIT: 'sit',
   WALK: 'walk',
+  FREEZE: 'freeze', // startled by you or a car: crouched still, staring at it, a moment before it bolts
   FLEE: 'flee', // running from you or a car
   EPA: 'epa', // trotting after an EPA-traktor to ride it
   HOP: 'hop', // jumping onto or off a car
@@ -260,7 +266,12 @@ export function registerDogFriendsCommand(commands: Pick<Commands, 'register'>, 
 
 /** Whether a cat's menu stays open: you're on foot, near it, and it isn't running off. */
 export function canTend(k: Pick<Cat, 'x' | 'z' | 'state'>, player: Point, inCar: boolean) {
-  return !inCar && k.state !== CatState.FLEE && Math.hypot(k.x - player.x, k.z - player.z) < CAT_MENU_M;
+  return (
+    !inCar &&
+    k.state !== CatState.FLEE &&
+    k.state !== CatState.FREEZE &&
+    Math.hypot(k.x - player.x, k.z - player.z) < CAT_MENU_M
+  );
 }
 
 /** What the cats read from the rest of the game. The getters are read when used, so main.ts can declare those later. */
@@ -363,6 +374,7 @@ export class CatColony {
       if (
         d < bd &&
         k.state !== CatState.FLEE &&
+        k.state !== CatState.FREEZE &&
         k.state !== CatState.UNDER &&
         k.state !== CatState.HOP &&
         k.state !== CatState.PLAY &&
@@ -570,6 +582,7 @@ export class CatColony {
       k.dog.fright = r >= rest ? CatFright.HIDE : r < rest / 2 ? CatFright.BOLT : CatFright.COWER;
     }
     if (
+      k.state === CatState.FREEZE ||
       k.state === CatState.FLEE ||
       k.state === CatState.COWER ||
       k.state === CatState.UNDER ||
@@ -633,6 +646,7 @@ export class CatColony {
         ((c.x - k.x) * fx + (c.z - k.z) * fz) / ((d || 1) * fd) < CAT_HIDE_AWAY_COS &&
         Math.abs(c.v) < STILL_MS &&
         !c.T?.twoWheel &&
+        !c.T?.toy &&
         (c.mode === CarMode.PARKED || c.mode === CarMode.IDLE) &&
         this.clearWay(k, c)
       ) {
@@ -1000,7 +1014,8 @@ export class CatColony {
       }
     }
     let fx = 0,
-      fz = 0;
+      fz = 0,
+      close = false; // a threat near enough to skip the freeze
     // a moving car close by scares it off; your cat isn't scared of your own car
     for (const c of g.cars)
       if (Math.abs(c.v) > 2 && !(k.owned && c === g.pcar)) {
@@ -1010,6 +1025,7 @@ export class CatColony {
         if (d < CAT_SCARE_CAR_M && d > 0.01) {
           fx += dx / d;
           fz += dz / d;
+          if (d < CAT_BOLT_CAR_M) close = true;
         }
       }
     if (!k.owned && !g.inCar && !g.inside && (g.joy.on ? player.speed > 7.5 : g.keys.run && player.speed > 6)) {
@@ -1020,19 +1036,32 @@ export class CatColony {
       if (d < CAT_SCARE_RUN_M && d > 0.01) {
         fx += dx / d;
         fz += dz / d;
+        if (d < CAT_BOLT_RUN_M) close = true;
       }
     }
-    if (fx || fz) {
+    if ((fx || fz) && (close || k.state === CatState.FLEE)) {
       k.state = CatState.FLEE;
       k.t = 1.5 + rnd();
       k.want = Math.atan2(fx, -fz);
       k.epa = null;
+    } else if ((fx || fz) && k.state !== CatState.FREEZE) {
+      k.state = CatState.FREEZE;
+      k.t = CAT_FREEZE_MIN_S + rnd() * CAT_FREEZE_SPREAD_S;
+      k.h = k.want = Math.atan2(-fx, fz); // turned at once towards what scared it: the stare is what the player reads
+      k.epa = null;
     }
     k.t -= dt;
+    if (k.state === CatState.FREEZE && k.t <= 0) {
+      // off, away from what it stared at, whether or not that is still coming
+      k.state = CatState.FLEE;
+      k.t = 1.5 + rnd();
+      k.want = wrap(k.want + Math.PI);
+    }
     if (k.nope > 0) k.nope -= dt;
     let follow = 0; // how fast the owned cat walks after the player this frame (m/s)
     if (
       k.owned &&
+      k.state !== CatState.FREEZE &&
       k.state !== CatState.FLEE &&
       k.state !== CatState.COWER &&
       k.state !== CatState.ROMP &&
@@ -1059,7 +1088,7 @@ export class CatColony {
         k.state = CatState.SIT;
         k.t = 4 + rnd() * 8;
       }
-    } else if (car && k.state !== CatState.FLEE) {
+    } else if (car && k.state !== CatState.FLEE && k.state !== CatState.FREEZE) {
       // run to your car and hop in; left behind, it waits, and catches up when you walk again
       const dx = car.x - k.x,
         dz = car.z - k.z,

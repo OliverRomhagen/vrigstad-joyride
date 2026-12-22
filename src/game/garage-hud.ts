@@ -250,7 +250,7 @@ export class GarageHud {
   <div class="g-actions"><button type="button" data-act="${ACTS.UNDO}"${jobs ? '' : ' disabled'}>Ångra</button><button type="button" class="g-pay" data-act="${ACTS.PAY}"${!jobs || over ? ' disabled' : ''}>Betala &amp; montera</button></div>
   <div class="g-leave"><button type="button" class="g-close" data-act="${ACTS.OUT}">Kliv ur</button><button type="button" class="g-close" data-act="${ACTS.CLOSE}">Nä, dä får va</button></div>
 </section>
-<section class="g-stats plate" aria-label="What it does to the car">${stats}${note ? `<p class="g-note"><kbd>T</kbd>${esc(note)}</p>` : ''}</section>
+<section class="g-stats plate" aria-label="What it does to the car">${stats}${note ? `<p class="g-note">${note.limiterKey ? '<kbd>T</kbd>' : ''}${esc(note.text)}</p>` : ''}</section>
 <div class="g-keys">${KEYS}</div>`;
     const opening = garage.customOpen && !this.picker; // placePicker scrolls a new wheel into view: leave that be
     this.placePicker(root.querySelector('.g-picker-slot'), hadFocus);

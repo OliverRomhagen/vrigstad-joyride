@@ -215,7 +215,7 @@ export interface Car extends Point {
   dmg: number; // damage, and the clock (s) of the last hit (health.ts)
   hitAt: number;
   flat: Wheel | typeof NO_FLAT; // the burst tyre (fotanglar burst one)
-  color: string; // the paint (sRGB): one of T.cols, or one of Plåt-Pelle's special paints (sim/paint-jobs.ts)
+  color: string; // the paint (sRGB): one of T.cols, one his lot sells cars in (FRESH_COLOURS), or one he painted: a special or a mix (sim/paint-jobs.ts)
   decal: Decal | null; // his flames, stripes or rally number; only his workshop paints them
   mods: CarMods; // Plåt-Pelle's upgrades (sim/upgrades.ts)
   parts: CarParts; // his parts: rims and the like (sim/car-parts.ts); replaced by a new object when one changes
@@ -897,6 +897,21 @@ export class Fleet {
         nz /= L;
         const push = apart - d,
           oh = o.mode === CarMode.AI ? o.h : o.vh; // traffic steers by h alone
+        if (o.T.toy && !c.T.toy) {
+          // a toy (lab rc) is shoved aside whole, and neither takes damage: it weighs two kilos
+          o.x -= nx * push;
+          o.z -= nz * push;
+          pushBodyOut(o, this.collideBuildings);
+          placeCar(o);
+          continue;
+        }
+        if (c.T.toy && !o.T.toy) {
+          // a toy against a car stops dead and moves it not at all, and harms neither
+          c.x += nx * push;
+          c.z += nz * push;
+          c.v *= 0.02 ** dt;
+          continue;
+        }
         crash(
           c,
           o,

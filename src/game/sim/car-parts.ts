@@ -4,7 +4,7 @@
 // A new part is one file in sim/parts/ (its shelf: the options, their prices and what he says), one line in PART_SHELVES below and its
 // slot in PART_SLOTS, plus one drawer in render/car-parts/ (PART_DRAWERS is a Record over the slots, so the typecheck asks for it).
 // The garage, the lift's jobs and the test hook read the catalogue and need no change.
-import type { CarParts, PartEffect, PartOption, PartShelf, PartSlot } from './car-part-types';
+import type { CarParts, PartEffect, PartOption, PartSets, PartShelf, PartSlot } from './car-part-types';
 import { BIKE_GRAPHICS } from './parts/bike-graphics';
 import { BIKE_NUMBER } from './parts/bike-number';
 import { BIKE_PLASTICS } from './parts/bike-plastics';
@@ -29,6 +29,8 @@ import { SPROCKET } from './parts/sprocket';
 import { STICKER } from './parts/sticker';
 import { SUSPENSION } from './parts/suspension';
 import { TINT } from './parts/tint';
+import { TUNE_PRESET } from './parts/tune-presets';
+import { TUNE_BRAKES, TUNE_GEARING, TUNE_SPRINGS, TUNE_STEERING } from './parts/tuning';
 import { TURBO } from './parts/turbo';
 import { TYRES } from './parts/tyres';
 import { UNDERHOOD } from './parts/underhood';
@@ -54,6 +56,11 @@ export const PART_SHELVES: readonly PartShelf[] = [
   GEARBOX,
   BRAKES,
   TYRES,
+  TUNE_SPRINGS,
+  TUNE_GEARING,
+  TUNE_BRAKES,
+  TUNE_STEERING,
+  TUNE_PRESET,
   BIKE_SUSPENSION,
   SPROCKET,
   BIKE_TYRES,
@@ -92,6 +99,18 @@ export function effectOf(
   return k;
 }
 
+/** `parts` with a preset's slots set (null takes the part off). A new object, as the car's `parts` always is. */
+export function withSets(parts: CarParts, sets: PartSets): CarParts {
+  const out: CarParts = { ...parts };
+  for (const [slot, id] of Object.entries(sets) as [PartSlot, string | null][]) {
+    if (id === null) delete out[slot];
+    else out[slot] = id;
+  }
+  return out;
+}
+/** Whether `parts` already wear everything a preset sets. */
+export const hasSets = (parts: CarParts, sets: PartSets) =>
+  (Object.entries(sets) as [PartSlot, string | null][]).every(([slot, id]) => (parts[slot] ?? null) === id);
 /** How much higher a car's roof is to stand on with its parts fitted (m): the sum of what its options raise it by. */
 export function roofRiseOf(parts: CarParts | undefined, shelves: readonly PartShelf[] = PART_SHELVES) {
   let rise = 0;

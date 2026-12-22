@@ -22,7 +22,15 @@ import { tooFastToGetOut } from './player';
 import { PART_SLOTS, type PartSlot } from './sim/car-part-types';
 import { optionOf, partsFor, shelfFor } from './sim/car-parts';
 import { isHexColour } from './sim/colour';
-import { DECAL_NAMES, DECAL_ORDER, DECALS, type Decal, takesDecal, WORKSHOP_PAINTS } from './sim/paint-jobs';
+import {
+  DECAL_NAMES,
+  DECAL_ORDER,
+  DECALS,
+  type Decal,
+  takesDecal,
+  takesPaint,
+  WORKSHOP_PAINTS,
+} from './sim/paint-jobs';
 import { UPGRADES, type Upgrade, upgradesFor } from './sim/upgrades';
 import type { CarType } from './sim/vehicle-spec';
 import { LIFT_RING_M, type YardCar, yardHeading, yardToWorld } from './skroten-yard';
@@ -83,7 +91,7 @@ export type LiftJob =
 export interface LiftOffer {
   fixKr: number; // what he asks to mend it: 0 for a whole car
   upgrades: readonly { upgrade: Upgrade; name: string; help: string; kr: number; fitted: boolean }[];
-  paints: readonly { paint: string; name: string; kr: number; special: boolean }[]; // the car type's paints, then his special ones
+  paints: readonly { paint: string; name: string; kr: number; special: boolean }[]; // the car type's paints, then his special ones; none for one he can't respray (takesPaint)
   customPaintKr: number; // his price to mix any colour
   decals: readonly { decal: Decal; name: string; kr: number }[]; // none for a tractor, which has no panels for one
   parts: readonly { slot: PartSlot; fitted: string | null; options: readonly { id: string; kr: number }[] }[]; // the shelves that fit the car (sim/car-parts.ts); `fitted` is the option it wears, null for the stock part
@@ -303,10 +311,12 @@ export class Skroten {
         kr: UPGRADE_KR[u],
         fitted: c.mods[u],
       })),
-      paints: [
-        ...c.T.cols.map(paint => ({ paint, name: paintName(paint), kr: RESPRAY_KR, special: false })),
-        ...WORKSHOP_PAINTS.map(({ paint, name }) => ({ paint, name, kr: SPECIAL_PAINT_KR, special: true })),
-      ],
+      paints: takesPaint(c.type)
+        ? [
+            ...c.T.cols.map(paint => ({ paint, name: paintName(paint), kr: RESPRAY_KR, special: false })),
+            ...WORKSHOP_PAINTS.map(({ paint, name }) => ({ paint, name, kr: SPECIAL_PAINT_KR, special: true })),
+          ]
+        : [],
       customPaintKr: CUSTOM_PAINT_KR,
       decals: takesDecal(c.type) ? DECAL_ORDER.map(decal => ({ decal, name: DECAL_NAMES[decal], kr: DECAL_KR })) : [],
       parts: partsFor(c.type).map(shelf => ({
@@ -324,7 +334,7 @@ export class Skroten {
     if (job.kind === LIFT_JOBS.PAINT) {
       const { paint } = job,
         special = WORKSHOP_PAINTS.find(p => p.paint === paint);
-      if (paint === c.color || (!special && !otherPaints(c).includes(paint))) return false;
+      if (!takesPaint(c.type) || paint === c.color || (!special && !otherPaints(c).includes(paint))) return false;
       return this.work(c, special ? SPECIAL_PAINT_KR : RESPRAY_KR, () => {
         c.color = paint;
         return special ? specialDone(special.name) : RESPRAY_DONE;
@@ -332,7 +342,7 @@ export class Skroten {
     }
     if (job.kind === LIFT_JOBS.CUSTOM_PAINT) {
       const { paint } = job;
-      if (!isHexColour(paint) || paint === c.color) return false;
+      if (!takesPaint(c.type) || !isHexColour(paint) || paint === c.color) return false;
       return this.work(c, CUSTOM_PAINT_KR, () => {
         c.color = paint;
         return CUSTOM_PAINT_DONE;

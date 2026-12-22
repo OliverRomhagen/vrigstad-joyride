@@ -73,6 +73,8 @@ export interface HeistLabDeps {
   readonly onFoot: boolean;
   /** inside a safehouse: nobody sees you */
   readonly hidden: boolean;
+  /** the Raggarpoäng of the car you drive, 0 on foot: a patrol grows sure of a loud car quicker (sim/raggar.ts) */
+  readonly raggar?: number;
   /** the police's line of sight (police-sight.ts's physicsClearLine) */
   clearLine: ClearLine;
   groundAt(x: number, z: number): number;
@@ -277,6 +279,7 @@ export class HeistLab {
         dt,
         this.noises,
         g.hidden ? NEVER_CLEAR : g.clearLine,
+        g.raggar ?? 0,
       );
       if (p.eyes.mode === PoliceMode.SUSPICIOUS && p.wasMode !== PoliceMode.SUSPICIOUS) g.toast(MUTTER, 2);
       p.wasMode = p.eyes.mode;

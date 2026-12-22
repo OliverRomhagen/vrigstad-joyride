@@ -4,7 +4,7 @@
 // game's messages and nothing of how they travel, so any connector can carry it. No three.js or DOM here.
 import type { Car } from '#game/cars';
 import { DMG_MAX } from '#game/health';
-import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
+import { type CarType, NON_TOY_TYPES } from '#game/sim/vehicle-spec';
 import {
   type CarMessage,
   type Drivers,
@@ -85,7 +85,7 @@ const isColor = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(
 const isLook = (l: CarLook) =>
   !!l &&
   typeof l.type === 'string' &&
-  Object.hasOwn(VEHICLE_SPECS, l.type) &&
+  NON_TOY_TYPES.includes(l.type as CarType) &&
   (l.model === null || isStr(l.model)) &&
   isColor(l.color);
 const isDmg = (v: unknown) => isNum(v) && (v as number) >= 0 && (v as number) <= DMG_MAX;

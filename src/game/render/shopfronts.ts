@@ -157,7 +157,7 @@ export function addShopfronts(
 
 /**
  * The light behind each shop's glass at night, and what it throws on the ground outside (#1660), added to the houses' own lit
- * windows: a shop is lit or dark as a whole, rolled from where its front starts. Only the glass between the frame's bars is
+ * windows: a shop is lit or dark as a whole, rolled from where its front starts, and a lit one stays on all night. Only the glass between the frame's bars is
  * lit: a pane over the whole front would show on top of the bars at a flat angle. Called before the houses are built,
  * which make the panes' mesh.
  */
@@ -173,7 +173,7 @@ export function lightShopfronts(
         const s = (s0 + s1) / 2,
           x = f.ax + f.ux * s + f.nx * LIT_OUT_M,
           z = f.az + f.uz * s + f.nz * LIT_OUT_M;
-        litWindows.add(x, (y0 + y1) / 2, z, f.ux, f.uz, (s1 - s0) / 2, (y1 - y0) / 2, corner, 0, LIT_SHOP_SHARE);
+        litWindows.add(x, (y0 + y1) / 2, z, f.ux, f.uz, (s1 - s0) / 2, (y1 - y0) / 2, corner, 0, LIT_SHOP_SHARE, true);
       },
       { left, right } = postsOf(f),
       doorLeft = f.entranceAt - f.entranceW / 2,
@@ -193,7 +193,7 @@ export function lightShopfronts(
       coneW = glassW / cones;
     for (let i = 0; i < cones; i++) {
       const s = SHOP_MARGIN_M + (i + 0.5) * coneW;
-      windowSpill.add(f.ax + f.ux * s, f.az + f.uz * s, f.nx, f.nz, f.ux, f.uz, coneW, corner, 0, LIT_SHOP_SHARE);
+      windowSpill.add(f.ax + f.ux * s, f.az + f.uz * s, f.nx, f.nz, f.ux, f.uz, coneW, corner, 0, LIT_SHOP_SHARE, true);
     }
   }
 }

@@ -13,6 +13,7 @@ import {
   makeRealClock,
   makeSky,
   NIGHT_S,
+  pausedSkyMs,
   registerDayCommands,
   type Sky,
   START_H,
@@ -195,6 +196,15 @@ describe('the pace of the clock', () => {
     expect(ticked.hour).toBeGreaterThan(DAWN_H);
     expect(stepped.hour).toBeCloseTo(ticked.hour, 6);
     expect(stepped.night).toBeCloseTo(ticked.night, 6);
+  });
+
+  it('draws the sky behind the pause menu every 30 s at the normal pace, sooner on a faster clock, never more than once a second', () => {
+    const pace = makePace();
+    expect(pausedSkyMs(pace)).toBe(30_000);
+    pace.speed = 10;
+    expect(pausedSkyMs(pace)).toBe(3000);
+    pace.speed = 200; // `time speed 200`: the sun visibly sets behind the menu
+    expect(pausedSkyMs(pace)).toBe(1000);
   });
 });
 

@@ -31,12 +31,14 @@ import {
   wayOf,
 } from './player';
 import type { Wanted } from './police';
+import type { RcLab } from './rc-lab';
 import type { CameraRig } from './render/camera-rig';
 import type { CatsBetween } from './render/cat-meshes';
 import type { Person } from './render/models';
 import type { NpcPose } from './render/pedestrian-meshes';
 import type { PlayerPose } from './render/player-pose';
 import { type Pose, Smoothing } from './render/smoothing';
+import type { StandSpot } from './render/stand-in';
 import type { ToonStyle } from './render/toon-style';
 import { bodyRadius, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 import { FixedStep, MAX_STEPS_PER_FRAME, STEP_S } from './sim/fixed-step';
@@ -62,7 +64,7 @@ export interface GameLoopDeps {
   game: GameState;
   view: ViewState;
   player: PlayerState & Emoting & { mesh: Person };
-  pose: Pick<PlayerPose, 'walk' | 'emote' | 'wand'>; // the player's arms and legs
+  pose: Pick<PlayerPose, 'walk' | 'emote' | 'wand' | 'remote'>; // the player's arms and legs
   /** whether you hold the cat wand out, playing with your cat (cat-wand.ts) */
   readonly wandOut: boolean;
   health: Health;
@@ -80,7 +82,9 @@ export interface GameLoopDeps {
   collide(o: Point, r: number): unknown;
   collideOnFoot(p: PlayerState, r: number): unknown; // collide, but walls whose roof is under your feet you pass over (#1526)
   roofs: RoofsToStandOn;
-  readonly footMoves: FootMoves | null; // a character's own moves on foot (?lab=conny, ?lab=lillebror); null for the box person's
+  /** the toys you steer by remote (#703, lab rc): null without the lab, and until it has loaded */
+  readonly remote?: Pick<RcLab, 'steering' | 'steeredCar' | 'remember' | 'step' | 'drawnAt'> | null;
+  readonly footMoves: FootMoves | null; // a character's own moves on foot (?character=conny, ?character=lillebror); null for the box person's
   groundAt(x: number, z: number): number;
   drive: Fleet['drive'];
   spaceBrakes: Fleet['spaceBrakes']; // whether Space brakes the car you drive, or slides or hops a bike
@@ -133,6 +137,7 @@ export interface GameLoopDeps {
   perf: Pick<Perf, 'startFrame' | 'lap' | 'endFrame'>; // where each frame's time goes (#359): the loop laps it after each section
   timeFrame(workStart: number): void; // after drawing: the frame's work began at workStart (ms, performance.now)
   showPaused(): void; // after drawing while paused, which draws only when something changed: the frame times say so rather than freeze
+  drawWithoutOwn(draw: () => void, spot: Readonly<StandSpot>): void; // runs the draw with your own body left out while the character builder stands someone in your place, at spot (#1875)
 }
 
 /** Runs the game: `start` begins the frames, `startGame` is the Start button. */
@@ -172,7 +177,9 @@ export class GameLoop {
   private readonly playerOnly: readonly PlayerState[];
   private playerYBefore = 0; // how high the player was before the last step (m): hops are drawn between steps too
   private readonly at: Pose = { x: 0, z: 0, h: 0 }; // where to draw a car or the player this frame
+  private readonly feet: StandSpot = { x: 0, y: 0, z: 0, yaw: 0 }; // where your feet are drawn and the way you face, before an emote's pose: where a stand-in goes (#1875)
   private readonly focus = { x: 0, z: 0, h: 0, floor: 0, y: 0 }; // what the camera follows this frame: you or your car, as drawn
+  private readonly toyAt = { x: 0, z: 0, h: 0, y: 0 }; // where the toy you steer by remote is drawn this frame (lab rc)
   private wetNow = false; // whether the player stands in water after the last step
   private groundY = 0; // how high the ground under the player is drawn this frame (m): see playerGroundY
   private chased = false; // whether the police chased you in the last step: their light bars blink while they do
@@ -379,6 +386,7 @@ export class GameLoop {
       this.smoothing.remember(g.cats);
       this.smoothing.remember(g.npcs);
       g.rememberNpcs();
+      g.remote?.remember();
       // someone knocked down gets up between two steps, where their ragdoll lies (ragdolls.ts): drawn from there, not
       // swept from where they were hit
       for (const npc of g.npcs) if (npc.down) this.smoothing.forget(npc);
@@ -420,8 +428,19 @@ export class GameLoop {
     g.updatePotato(dt);
     this.lap(PerfSection.OTHER);
 
-    const jump = game.jumpQ;
+    let jump = game.jumpQ;
     game.jumpQ = false;
+    // a toy you steer by remote (lab rc) takes the stick, and you stand still holding the remote: on foot all the same,
+    // so a car can still run you over and the police still find you there
+    const remote = g.remote;
+    if (remote) {
+      const steering = !!remote.steering && !game.inCar;
+      remote.step(dt, steering ? my : 0, steering ? mx : 0, steering && !!keys.brake);
+      if (remote.steering) {
+        mx = my = 0;
+        jump = false;
+      }
+    }
     if (game.inCar && game.pcar) {
       g.drive(game.pcar, my, mx, g.spaceBrakes(game.pcar, !!keys.brake, mx), dt, true); // on the motocross Space slides or hops (cars.ts)
       ride(player, game.pcar);
@@ -563,9 +582,15 @@ export class GameLoop {
       const y = this.playerYBefore + (player.y - this.playerYBefore) * alpha,
         e = player.emote,
         air = player.y > player.floor,
-        pose = e ? g.pose.emote(e.id, e.t) : g.wandOut ? g.pose.wand(now / 1000) : g.pose.walk(player.phase, air),
+        pose = e
+          ? g.pose.emote(e.id, e.t)
+          : g.wandOut
+            ? g.pose.wand(now / 1000)
+            : g.remote?.steering
+              ? g.pose.remote(now / 1000)
+              : g.pose.walk(player.phase, air),
         m = player.mesh,
-        size = m.scale.y, // a character drawn smaller than the box person (?lab=lillebror) sits and bobs to scale
+        size = m.scale.y, // a character drawn smaller than the box person (?character=lillebror) sits and bobs to scale
         poseLift = pose.lift * size,
         lift = y + poseLift;
       m.blob.position.y = (0.06 - lift) / size; // the blob shadow stays flat on the ground: in the model's own units
@@ -574,8 +599,25 @@ export class GameLoop {
       this.groundY = standY - y + (e ? Math.min(0, poseLift) : 0); // a sit takes the eye down with you; a bob or a dance doesn't
       m.position.set(at.x, standY + poseLift, at.z);
       m.rotation.set(pose.lean, -at.h + pose.twist, 0, 'YXZ'); // heading last, so the lean is forward whichever way you face
+      const feet = this.feet;
+      feet.x = at.x;
+      feet.y = standY;
+      feet.z = at.z;
+      feet.yaw = -at.h;
       focus.floor = player.floor;
       focus.y = y;
+    }
+    // a toy you steer by remote (lab rc): the camera follows it, while you stand drawn where you are
+    const toyCar = game.inCar ? null : (g.remote?.steeredCar ?? null);
+    if (toyCar) {
+      this.smoothing.between(toyCar, alpha, at);
+      focus.floor = focus.y = toyCar.air;
+    } else if (!game.inCar && g.remote?.drawnAt(alpha, this.toyAt)) {
+      const toy = this.toyAt;
+      at.x = toy.x;
+      at.z = toy.z;
+      at.h = toy.h;
+      focus.floor = focus.y = toy.y;
     }
     focus.x = at.x;
     focus.h = at.h; // the trailer rig's cameras (capture-hook.ts) aim by it
@@ -647,8 +689,12 @@ export class GameLoop {
     this.lap(PerfSection.RENDER);
   }
 
-  // through the style when it's on, so pausing keeps the look
   private draw() {
+    this.g.drawWithoutOwn(this.drawScene, this.feet);
+  }
+
+  // through the style when it's on, so pausing keeps the look
+  private drawScene = () => {
     const { scene, camera, renderer } = this.g;
     if (this.style) {
       this.style.render(scene, camera);
@@ -665,5 +711,5 @@ export class GameLoop {
     } finally {
       scene.matrixWorldAutoUpdate = autoUpdate;
     }
-  }
+  };
 }

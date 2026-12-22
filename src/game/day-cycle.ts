@@ -111,6 +111,17 @@ export function stepClock(c: DayClock, pace: DayPace, dt: number): boolean {
   return true;
 }
 
+const PAUSED_SKY_MS = 30_000, // how often a paused game draws the sky again at the normal pace: the sun moves 0.1° in that time
+  PAUSED_SKY_MIN_MS = 1000; // and at most this often, however fast the clock runs
+
+/**
+ * How long a paused game waits before it draws the sky again, in ms: the menu draws the scene only when something changed,
+ * and at the normal pace the sun moves too slowly to see, so a phone isn't kept busy for it. A faster clock draws sooner.
+ */
+export function pausedSkyMs(pace: DayPace): number {
+  return Math.max(PAUSED_SKY_MIN_MS, PAUSED_SKY_MS / pace.speed);
+}
+
 /** Advances the clock by dt real seconds. Time past dusk or past the skip carries on, so a long step lands where it should. */
 export function tickClock(c: DayClock, dt: number) {
   if (c.real) return tickReal(c, c.real, dt);
