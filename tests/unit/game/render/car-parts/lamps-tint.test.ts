@@ -53,6 +53,12 @@ const targetOf = (lamps: Lamp[], root = new THREE.Group()): PartTarget => ({
       Object.assign(new THREE.MeshStandardMaterial({ color: colour }), { emissiveIntensity: i });
     return { [LampLook.RUN]: make(0.5 * scale), [LampLook.FULL]: make(2) };
   },
+  // nothing is bolted on here
+  modelId: 'volvo240',
+  kit: undefined,
+  body: undefined,
+  shade: () => {},
+  lamp: () => () => {},
 });
 
 describe('lamp drawers', () => {

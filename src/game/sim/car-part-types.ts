@@ -9,6 +9,8 @@ export const PART_SLOTS = {
   FINISH: 'finish',
   VINYL: 'vinyl',
   STICKER: 'sticker',
+  SPOILER: 'spoiler',
+  ROOF: 'roof',
   TINT: 'tint',
   HEADLIGHTS: 'headlights',
   TAIL_LIGHTS: 'tail-lights',
@@ -55,6 +57,7 @@ export interface PartOption {
   kr: number;
   raggar: 0 | 1 | 2 | 3; // style points for the Raggarpoäng (#464)
   effects?: Partial<Record<PartEffect, number>>;
+  roofRiseM?: number; // how much higher the car's roof is to stand on with it fitted (m): a roof box (#451, #456)
   done?: string; // what he says after fitting it, when it differs from the shelf's
 }
 

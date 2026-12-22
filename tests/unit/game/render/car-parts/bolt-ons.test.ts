@@ -1,0 +1,128 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { PART_DRAWERS, type PartTarget } from '#game/render/car-parts';
+import { BOLT_ON_FLAG, builtCount } from '#game/render/car-parts/bolt-ons';
+import { INK_EDGE_ATTRIBUTE } from '#game/render/ink-flag';
+import { isPaintedPanel, kitOf, VEHICLES } from '#game/render/vehicle-registry';
+import { PART_SLOTS } from '#game/sim/car-part-types';
+
+const model = VEHICLES.find(v => v.id === 'volvo240')!;
+
+function carWith() {
+  const root = new THREE.Group(),
+    sprung = new THREE.Group(),
+    body = new THREE.Mesh(
+      new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshStandardMaterial({ color: 0x336699, name: 'paint' }),
+    );
+  body.name = 'body';
+  sprung.add(body);
+  root.add(sprung);
+  const lamps: THREE.Mesh[] = [],
+    materials = new Set<THREE.Material>(),
+    target: PartTarget = {
+      root,
+      materials,
+      lamps: [], // the model's own lamps, which only the lamp parts restyle
+      lit: () => {
+        throw new Error('no lamp part is fitted here');
+      },
+      modelId: model.id,
+      kit: kitOf(model),
+      body,
+      shade: mesh => {
+        mesh.castShadow = true;
+      },
+      lamp: mesh => {
+        lamps.push(mesh);
+        return () => lamps.splice(lamps.indexOf(mesh), 1);
+      },
+    };
+  return { target, body, lamps, materials };
+}
+const meshes = (body: THREE.Object3D) => {
+  const found: THREE.Mesh[] = [];
+  body.traverse(n => n instanceof THREE.Mesh && n !== body && found.push(n));
+  return found;
+};
+
+describe('bolt-on parts (#456)', () => {
+  it('draws a wing on the body: painted in the body colour, flagged, with no uv and its ink baked', () => {
+    const { target, body, materials } = carWith();
+    PART_DRAWERS[PART_SLOTS.SPOILER].apply(target, 'big-wing');
+    const parts = meshes(body),
+      painted = parts.filter(m => isPaintedPanel(m.name));
+    expect(parts.length).toBeLessThanOrEqual(2); // paint and plastic: two draw calls
+    expect(painted).toHaveLength(1);
+    const paint = painted[0]!.material as THREE.MeshStandardMaterial;
+    expect(materials.has(paint)).toBe(true); // the car's own, so a respray recolours it in place
+    expect(paint.color.getHex()).toBe(new THREE.Color(0x336699).getHex());
+    for (const m of parts) {
+      expect(m.userData[BOLT_ON_FLAG]).toBe(true);
+      expect(m.geometry.hasAttribute('uv')).toBe(false);
+      expect(m.geometry.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(true);
+      expect(m.name.startsWith('glass_')).toBe(false);
+    }
+    // sits on the deck: its lowest point (the posts sink a little) is not above the seat, its blade is above it
+    const box = new THREE.Box3().setFromObject(body.children[0]!);
+    const { deck } = kitOf(model)!;
+    expect(box.min.y).toBeLessThan(deck.y + 0.01);
+    expect(box.max.y).toBeGreaterThan(deck.y + 0.2);
+    expect(box.max.z).toBeGreaterThan(deck.z - 0.1);
+  });
+
+  it('shares a model and option geometry between cars, and frees it when the last takes it off', () => {
+    const a = carWith(),
+      b = carWith(),
+      before = builtCount();
+    const dispose: string[] = [];
+    PART_DRAWERS[PART_SLOTS.SPOILER].apply(a.target, 'lip');
+    PART_DRAWERS[PART_SLOTS.SPOILER].apply(b.target, 'lip');
+    expect(builtCount()).toBe(before + 1);
+    const geometry = meshes(a.body)[0]!.geometry;
+    expect(meshes(b.body)[0]!.geometry).toBe(geometry);
+    geometry.addEventListener('dispose', () => dispose.push('freed'));
+    PART_DRAWERS[PART_SLOTS.SPOILER].apply(a.target, null);
+    expect(dispose).toEqual([]);
+    expect(meshes(a.body)).toHaveLength(0);
+    PART_DRAWERS[PART_SLOTS.SPOILER].apply(b.target, null);
+    expect(dispose).toEqual(['freed']);
+    expect(builtCount()).toBe(before);
+    expect(b.materials.size).toBe(0); // the car's paint for the part went with it
+  });
+
+  it('swaps one option for another, and does not draw twice for the same one', () => {
+    const { target, body } = carWith(),
+      drawer = PART_DRAWERS[PART_SLOTS.SPOILER];
+    drawer.apply(target, 'lip');
+    const first = body.children[0];
+    drawer.apply(target, 'lip');
+    expect(body.children[0]).toBe(first);
+    drawer.apply(target, 'big-wing');
+    expect(body.children).toHaveLength(1);
+    expect(body.children[0]).not.toBe(first);
+    drawer.apply(target, null);
+    expect(body.children).toHaveLength(0);
+  });
+
+  it('draws nothing on a model without a kit', () => {
+    const { target, body } = carWith();
+    PART_DRAWERS[PART_SLOTS.ROOF].apply({ ...target, kit: undefined }, 'roof-box');
+    expect(body.children).toHaveLength(0);
+  });
+
+  it('puts a roof box over the roof, as high as standing on it counts, and lights the bar with the head lamps', () => {
+    const { target, body, lamps } = carWith(),
+      { roof } = kitOf(model)!;
+    PART_DRAWERS[PART_SLOTS.ROOF].apply(target, 'roof-box');
+    const box = new THREE.Box3().setFromObject(body.children[0]!);
+    expect(box.max.y - roof.y).toBeCloseTo(0.22, 2);
+    expect(box.min.z).toBeGreaterThan(roof.zFront);
+    expect(box.max.z).toBeLessThan(roof.zBack);
+    expect(lamps).toHaveLength(0);
+    PART_DRAWERS[PART_SLOTS.ROOF].apply(target, 'light-bar');
+    expect(lamps).toHaveLength(1); // one merged lens mesh for all its lamps
+    PART_DRAWERS[PART_SLOTS.ROOF].apply(target, null);
+    expect(lamps).toHaveLength(0);
+  });
+});

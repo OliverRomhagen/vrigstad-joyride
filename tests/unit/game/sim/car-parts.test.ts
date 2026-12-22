@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { PART_EFFECTS, PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
-import { effectOf, isPartSlot, optionOf, PART_SHELVES, partOf, partsFor, shelfFor } from '#game/sim/car-parts';
+import {
+  effectOf,
+  isPartSlot,
+  optionOf,
+  PART_SHELVES,
+  partOf,
+  partsFor,
+  roofRiseOf,
+  shelfFor,
+} from '#game/sim/car-parts';
 import { NEON_IDS } from '#game/sim/parts/neon';
 import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 import { accelOf, damageShare, flipNeon, gripShare, noMods, topSpeedOf } from '#game/sim/upgrades';
@@ -36,6 +45,37 @@ describe('the car parts catalogue', () => {
     const fits = TYPES.filter(t => partsFor(t).some(s => s.slot === PART_SLOTS.RIMS));
     expect(fits).toEqual(['volvo', 'saab', 'epa']);
     expect(partsFor('polis')).toEqual([]);
+  });
+
+  it('fits spoilers and roof parts on the same cars as rims, on the body tab', () => {
+    for (const slot of [PART_SLOTS.SPOILER, PART_SLOTS.ROOF]) {
+      expect(TYPES.filter(t => partsFor(t).some(s => s.slot === slot))).toEqual(['volvo', 'saab', 'epa']);
+      expect(shelfFor(slot)!.tab).toBe(PART_TABS.BODY);
+    }
+    expect(shelfFor(PART_SLOTS.SPOILER)!.view).toBe(SHOWROOM_VIEWS.REAR);
+    expect(shelfFor(PART_SLOTS.ROOF)!.view).toBe(SHOWROOM_VIEWS.FRONT_HIGH);
+  });
+
+  it('prices the spoilers and the roof parts', () => {
+    const list = (slot: string) => shelfFor(slot)!.options.map(o => [o.id, o.name, o.kr, o.raggar]);
+    expect(list(PART_SLOTS.SPOILER)).toEqual([
+      ['lip', 'Läppspoiler', 250, 1],
+      ['welded-wing', 'Hemsvetsad vinge', 600, 2],
+      ['big-wing', 'Stor vinge', 1100, 3],
+    ]);
+    expect(list(PART_SLOTS.ROOF)).toEqual([
+      ['roof-box', 'Takbox', 450, 1],
+      ['scoop', 'Takskopa', 300, 1],
+      ['light-bar', 'Extraljusramp', 900, 3],
+    ]);
+  });
+
+  it('only a roof box raises the roof, and none changes the numbers', () => {
+    expect(roofRiseOf({ roof: 'roof-box' })).toBeCloseTo(0.22);
+    expect(roofRiseOf({ roof: 'scoop', spoiler: 'big-wing' })).toBe(0);
+    expect(roofRiseOf(undefined)).toBe(0);
+    expect(effectOf({ roof: 'roof-box', spoiler: 'big-wing' }, PART_EFFECTS.TOP_SPEED)).toBe(1);
+    expect(effectOf({ roof: 'roof-box', spoiler: 'big-wing' }, PART_EFFECTS.GRIP)).toBe(1);
   });
 
   it('fits tint, headlights and tail lights on the Volvo, the Saab and the EPA-traktor, each on its own shelf', () => {
