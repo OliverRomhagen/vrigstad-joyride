@@ -25,9 +25,10 @@ describe("the EPA-traktor's own shelves (#466)", () => {
     expect(shelfFor(PART_SLOTS.DICE)!.options.map(o => o.id)).toEqual(['white', 'pink', 'red']);
   });
 
-  it('has Plåt-Pelle warn about taking the sign off', () => {
+  it('has Plåt-Pelle say his own line on taking the sign off, promising no police reaction until there is one (#1828)', () => {
     const off = shelfFor(PART_SLOTS.LGF)!.options.find(o => o.id === LGF_OPTIONS.OFF)!;
-    expect(off.done).toMatch(/Snuten/);
+    expect(off.done).toBeTruthy();
+    expect(`${off.help} ${off.done}`).not.toMatch(/police|polis|snut/i);
   });
 
   it('never change the top speed, the pull or any other number', () => {

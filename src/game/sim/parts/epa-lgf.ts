@@ -19,10 +19,10 @@ export const LGF: PartShelf = {
     {
       id: LGF_OPTIONS.OFF,
       name: 'Ta bort',
-      help: 'Illegal. The police will notice',
+      help: 'Illegal, strictly speaking',
       kr: 150,
       raggar: 0,
-      done: '”Ja skruvade av den, men säg inte att du fick den idén av mig. Snuten ä SÅ glada i en EPA utan skylt.”',
+      done: '”Ja skruvade av den, men säg inte att du fick den idén av mig. Den ligger kvar i lådan om du ångrar dej.”',
     },
   ],
   fits: type => type === 'epa',
