@@ -78,7 +78,7 @@ export const DRIVING = {
   SLOPE_MAX: 0.4, // the steepest grade a car feels (rise over run): a step, a curb or a ramp's lip isn't a hill
   ROLL_DRAG_MS2: 2, // m/s² a coasting car loses on a road
   ROLL_DRAG_OFF_MS2: 5, // m/s² a coasting car loses off the road, on grass or dirt
-  OVERSPEED_DRAG: 0.5, // 1/s: on a road, speed over the limit (a turbo that ran out) decays by this share of the excess each second, a time constant of 2 s
+  OVERSPEED_DRAG: 0.5, // 1/s: on a road, speed over its own limit (after a turbo or down a hill) decays by this share of the excess each second, a time constant of 2 s
   LIMIT_BRAKE_MS2: 14, // m/s² a car over a lower limit than its own loses: a flat tyre, damage, off the road or in water
   FLAT_PULL: 0.15, // enough to feel and correct, not enough to put you in the ditch
   FLAT_TOP: 0.6,
