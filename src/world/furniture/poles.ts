@@ -15,8 +15,8 @@ const POLE_EDGE_M = 2.5;
 const POLE_PAST_SIDEWALK_M = 1;
 /** a road shorter than this gets no line (m): two poles and a wire by a yard lead nowhere */
 const LINE_MIN_M = 150;
-/** wires reach over one missing pole, and no further (m): past that the line ends, and starts again at the next pole */
-const SPAN_MAX_M = 115;
+/** a wire reaches at most this many poles on, so over one missing pole; past that the line ends, and starts again at the next pole */
+const SPAN_MAX_POLES = 2;
 const POLE_ID = 'gen:utility-pole:';
 
 /** One piece of a road in a line, `reversed` when the line runs against the way it was drawn in. */
@@ -103,10 +103,11 @@ export function wireSpans(placements: readonly FurniturePlacement[]): [Furniture
     byLine.set(line, [...(byLine.get(line) ?? []), { n: Number(pole.id.slice(cut + 1)), pole }]);
   }
   return [...byLine.values()].flatMap(line => {
-    const poles = line.sort((a, b) => a.n - b.n).map(p => p.pole);
-    return poles
+    line.sort((a, b) => a.n - b.n);
+    return line
       .slice(1)
-      .map((pole, i): [FurniturePlacement, FurniturePlacement] => [poles[i], pole])
-      .filter(([a, b]) => Math.hypot(a.x - b.x, a.z - b.z) <= SPAN_MAX_M);
+      .flatMap((to, i): [FurniturePlacement, FurniturePlacement][] =>
+        to.n - line[i].n <= SPAN_MAX_POLES ? [[line[i].pole, to.pole]] : [],
+      );
   });
 }

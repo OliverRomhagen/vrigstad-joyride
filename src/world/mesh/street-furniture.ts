@@ -246,8 +246,8 @@ function utilityPole(): FurnitureModel {
   };
 }
 const WIRE = 0x23262a;
-/** how far a wire sags in the middle of a 50 m span (m); it grows with the span's square, as a hanging wire's does */
-const WIRE_SAG_M = 0.8;
+/** how far a wire sags in its middle, as a share of its span: it still clears a truck past a missing pole */
+const WIRE_SAG_SHARE = 0.016;
 /** straight pieces a wire is drawn in */
 const WIRE_PIECES = 8;
 
@@ -263,7 +263,7 @@ function wires(placements: readonly FurniturePlacement[], groundAt: (x: number, 
     for (const w of POLE_WIRES) {
       const a = end(from, w),
         b = end(to, w),
-        sagM = WIRE_SAG_M * (Math.hypot(b.x - a.x, b.z - a.z) / 50) ** 2;
+        sagM = WIRE_SAG_SHARE * Math.hypot(b.x - a.x, b.z - a.z);
       const at = (t: number) =>
         pos.push(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - 4 * sagM * t * (1 - t), a.z + (b.z - a.z) * t);
       for (let i = 0; i < WIRE_PIECES; i++) {

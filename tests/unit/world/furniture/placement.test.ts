@@ -623,6 +623,11 @@ describe('placeFurniture: utility poles along the country roads (#305)', () => {
     const line = poles({ r: [MAIN()] }).sort((a, b) => a.x - b.x);
     expect(wireSpans(line.filter((_, i) => i !== 5)).length).toBe(10);
     expect(wireSpans(line.filter((_, i) => i !== 5 && i !== 6)).length).toBe(8);
+    // also when the poles either side of the missing one have moved 15 m away from it, 130 m apart
+    const apart = line
+      .filter((_, i) => i !== 5)
+      .map(p => (p === line[4] ? { ...p, x: p.x - 15 } : p === line[6] ? { ...p, x: p.x + 15 } : p));
+    expect(wireSpans(apart).length).toBe(10);
   });
 });
 
