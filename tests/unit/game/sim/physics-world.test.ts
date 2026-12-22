@@ -542,6 +542,25 @@ describe('PhysicsWorld', () => {
     expect(q?.w).toBeCloseTo(Math.cos((Math.PI - c.h) / 2));
   });
 
+  it('leaves the externally driven car without a kinematic body, and gives it one again once released', () => {
+    const w = world(flat),
+      a = car(0),
+      b = car(-20);
+    // biome-ignore lint/complexity/useLiteralKeys: carBodies is private, so w.carBodies would not compile
+    const bodies = w['carBodies'];
+    w.follow([a, b], null, a, null);
+    expect(bodies.has(a)).toBe(true);
+    w.setDynamicDriven(a);
+    expect(bodies.has(a)).toBe(false); // the kinematic body already made for it is removed
+    w.follow([a, b], null, a, null);
+    expect(bodies.has(a)).toBe(false);
+    expect(bodies.has(b)).toBe(true);
+    w.setDynamicDriven(null);
+    w.follow([a, b], null, a, null);
+    expect(bodies.has(a)).toBe(true);
+    w.dispose();
+  });
+
   it("jumps a car that is put somewhere far, so it doesn't sweep across the village and launch what it touches", () => {
     const w = world(flat, [mailbox(10, 0)]),
       c = car(-60);

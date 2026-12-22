@@ -284,7 +284,7 @@ export class PhysicsWorld {
   /** the spin damping the rolling bales were given, so dampRolls sees when `physics.roll-damping` changes (1/s) */
   private rollDampingSet = PHYSICS.ROLL_DAMPING_PER_S;
   private readonly R: Rapier;
-  private readonly world: InstanceType<Rapier['World']>;
+  private readonly rapierWorld: InstanceType<Rapier['World']>;
   /** the ground as drawn, where the people, the cars and the player stand (PhysicsWorldOptions.groundAt) */
   private readonly standAt: (x: number, z: number) => number;
   /** the terrain's own height, which Rapier's ground mesh follows */
@@ -356,6 +356,11 @@ export class PhysicsWorld {
   private readonly carByCollider = new Map<number, CarBody>();
   /** the car the player drives, as `follow` was last told; null on foot */
   private yours: CarBody | null = null;
+  /**
+   * the car whose body is simulated outside this world (the lab's dynamic chassis, rapier-drive.ts): `follow` leaves it
+   * to its own body instead of making it a kinematic capsule. Null when no car is driven that way.
+   */
+  private dynamicDriven: CarBody | null = null;
   private readonly personBodies = new Map<PersonBody, Body>();
   private readonly personByCollider = new Map<number, PersonBody>();
   private readonly playerBody: Body;
@@ -464,31 +469,32 @@ export class PhysicsWorld {
       if (cell) cell.push(i);
       else this.propCells.set(key, [i]);
     });
-    this.world = new R.World({ x: 0, y: -PHYSICS.GRAVITY, z: 0 });
-    this.world.timestep = STEP_S;
+    this.rapierWorld = new R.World({ x: 0, y: -PHYSICS.GRAVITY, z: 0 });
+    this.rapierWorld.timestep = STEP_S;
     this.events = new R.EventQueue(true);
     this.ray = new R.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
-    const fixed = this.world.createRigidBody(R.RigidBodyDesc.fixed());
+    const fixed = this.rapierWorld.createRigidBody(R.RigidBodyDesc.fixed());
     const ground = groundTriangles(heightfield);
     this.groundColliders.add(
-      this.world.createCollider(R.ColliderDesc.trimesh(ground.vertices, ground.indices), fixed).handle,
+      this.rapierWorld.createCollider(R.ColliderDesc.trimesh(ground.vertices, ground.indices), fixed).handle,
     );
     const walls = wallTriangles(data, heightfield, new Set(passable));
-    if (walls.indices.length) this.world.createCollider(R.ColliderDesc.trimesh(walls.vertices, walls.indices), fixed);
-    this.playerBody = this.world.createRigidBody(
+    if (walls.indices.length)
+      this.rapierWorld.createCollider(R.ColliderDesc.trimesh(walls.vertices, walls.indices), fixed);
+    this.playerBody = this.rapierWorld.createRigidBody(
       R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -1000, 0), // out of the way until `follow` places it
     );
-    this.world.createCollider(R.ColliderDesc.capsule(PLAYER_HALF_HEIGHT_M, PERSON_RADIUS_M), this.playerBody);
+    this.rapierWorld.createCollider(R.ColliderDesc.capsule(PLAYER_HALF_HEIGHT_M, PERSON_RADIUS_M), this.playerBody);
     for (const b of blocks)
-      this.world.createCollider(R.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z), fixed);
+      this.rapierWorld.createCollider(R.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z), fixed);
     for (const s of solids) {
       const hull = R.ColliderDesc.convexHull(solidPoints(s, heightfield));
-      if (hull) this.world.createCollider(hull, fixed);
+      if (hull) this.rapierWorld.createCollider(hull, fixed);
     }
     props.forEach((p, i) => {
       if (p.isTarget || p.moves) this.join(i);
     });
-    this.world.step(); // ray casts read the broad phase, which a step builds: one now, so they work before the first frame
+    this.rapierWorld.step(); // ray casts read the broad phase, which a step builds: one now, so they work before the first frame
   }
 
   /** the time the last step took (ms) */
@@ -499,6 +505,28 @@ export class PhysicsWorld {
   /** how many steps have run since the world was built */
   get steps() {
     return this.stepCount;
+  }
+
+  /** the Rapier world itself, for a lab that builds its own bodies in it (rapier-drive.ts) */
+  get world(): InstanceType<Rapier['World']> {
+    return this.rapierWorld;
+  }
+
+  /**
+   * Marks `car` as simulated outside this world (the lab's dynamic chassis), so `follow` leaves it to its own body, or
+   * null to let it be a kinematic capsule again. A kinematic body already made for it is removed.
+   */
+  setDynamicDriven(car: CarBody | null) {
+    if (car === this.dynamicDriven) return;
+    this.dynamicDriven = car;
+    const body = car ? this.carBodies.get(car) : undefined;
+    if (car && body) {
+      this.carByCollider.delete(body.collider(0).handle);
+      this.rapierWorld.removeRigidBody(body);
+      this.carBodies.delete(car);
+      this.carColliders.delete(car);
+      this.targets.delete(body);
+    }
   }
 
   /**
@@ -520,6 +548,7 @@ export class PhysicsWorld {
     this.joinsThisStep = 0;
     this.yours = driven;
     for (const car of cars) {
+      if (car === this.dynamicDriven) continue; // its own dynamic body is the car, not a kinematic capsule
       seen.add(car);
       let body = this.carBodies.get(car);
       // the capsule the game's own collisions give the car (car-body.ts), so the two agree on where its body is
@@ -527,7 +556,7 @@ export class PhysicsWorld {
         half = Math.max(0.01, spineHalf(car)),
         ahead = spineAhead(car);
       if (!body) {
-        body = this.world.createRigidBody(
+        body = this.rapierWorld.createRigidBody(
           R.RigidBodyDesc.kinematicPositionBased().setTranslation(
             car.x,
             this.standAt(car.x, car.z) + (car.air ?? 0) + r,
@@ -536,7 +565,7 @@ export class PhysicsWorld {
         );
         // a capsule lies along the body's z, and the body turns so that z points where the car does; a model whose body
         // sits off its origin has its capsule that far along z too
-        const collider = this.world.createCollider(
+        const collider = this.rapierWorld.createCollider(
           R.ColliderDesc.capsule(half, r)
             .setRotation({ x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 })
             .setTranslation(0, 0, ahead)
@@ -568,7 +597,7 @@ export class PhysicsWorld {
       const body = this.carBodies.get(car);
       if (body && !seen.has(car)) {
         this.carByCollider.delete(body.collider(0).handle);
-        this.world.removeRigidBody(body);
+        this.rapierWorld.removeRigidBody(body);
         this.carBodies.delete(car);
         this.carColliders.delete(car);
         this.targets.delete(body);
@@ -601,8 +630,8 @@ export class PhysicsWorld {
       const y = this.standAt(p.x, p.z) + (PERSON_RADIUS_M + PLAYER_HALF_HEIGHT_M) * p.scale;
       let body = this.personBodies.get(p);
       if (!body) {
-        body = this.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(p.x, y, p.z));
-        const collider = this.world.createCollider(
+        body = this.rapierWorld.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(p.x, y, p.z));
+        const collider = this.rapierWorld.createCollider(
           R.ColliderDesc.capsule(PLAYER_HALF_HEIGHT_M * p.scale, PERSON_RADIUS_M * p.scale),
           body,
         );
@@ -615,7 +644,7 @@ export class PhysicsWorld {
       const body = this.personBodies.get(p);
       if (body && !seen.has(p)) {
         this.personByCollider.delete(body.collider(0).handle);
-        this.world.removeRigidBody(body);
+        this.rapierWorld.removeRigidBody(body);
         this.personBodies.delete(p);
         this.targets.delete(body);
       }
@@ -661,8 +690,8 @@ export class PhysicsWorld {
    */
   step(now: () => number = () => 0) {
     const t0 = now();
-    if (this.world.gravity.y !== -PHYSICS.GRAVITY) {
-      this.world.gravity = { x: 0, y: -PHYSICS.GRAVITY, z: 0 };
+    if (this.rapierWorld.gravity.y !== -PHYSICS.GRAVITY) {
+      this.rapierWorld.gravity = { x: 0, y: -PHYSICS.GRAVITY, z: 0 };
       // a change of gravity wakes nothing by itself: a prop asleep in mid-air at zero gravity would stay there
       for (const i of this.loosened) this.propBodies[i]?.wakeUp();
     }
@@ -693,7 +722,7 @@ export class PhysicsWorld {
       this.keepPrev(i);
       this.keepPreVel(i);
     }
-    this.world.step(this.events);
+    this.rapierWorld.step(this.events);
     this.dampRolls();
     this.events.drainCollisionEvents(this.loosenTouched);
     this.events.drainContactForceEvents(this.addPushBack);
@@ -840,7 +869,7 @@ export class PhysicsWorld {
     ray.dir.x = dx;
     ray.dir.y = dy;
     ray.dir.z = dz;
-    const hit = this.world.castRay(ray, maxM, true);
+    const hit = this.rapierWorld.castRay(ray, maxM, true);
     return hit ? hit.timeOfImpact : null;
   }
 
@@ -947,7 +976,7 @@ export class PhysicsWorld {
 
   dispose() {
     this.events.free(); // the queue is Rapier's memory too, and the world doesn't own it
-    this.world.free();
+    this.rapierWorld.free();
   }
 
   /**
@@ -1192,12 +1221,12 @@ export class PhysicsWorld {
       p = this.props[i];
     const s = this.stand,
       k = i * 4;
-    const body = this.world.createRigidBody(
+    const body = this.rapierWorld.createRigidBody(
       (p.moves ? R.RigidBodyDesc.kinematicPositionBased() : R.RigidBodyDesc.fixed())
         .setTranslation(s[k], s[k + 1], s[k + 2])
         .setRotation(yaw(s[k + 3])),
     );
-    const collider = this.world.createCollider(
+    const collider = this.rapierWorld.createCollider(
       (p.round
         ? R.ColliderDesc.cylinder(p.widthM / 2, p.heightM / 2).setRotation(Z_TO_X) // Rapier's cylinder stands along y
         : R.ColliderDesc.cuboid(p.widthM / 2, p.heightM / 2, p.depthM / 2)
@@ -1208,7 +1237,7 @@ export class PhysicsWorld {
     );
     this.propByCollider.set(collider.handle, i);
     for (const part of p.parts ?? []) {
-      const extra = this.world.createCollider(
+      const extra = this.rapierWorld.createCollider(
         R.ColliderDesc.cuboid(part.hx, part.hy, part.hz)
           .setTranslation(part.x, part.y, part.z)
           .setMass(part.massKg)
@@ -1456,7 +1485,7 @@ export class PhysicsWorld {
         }
       if (near) continue;
       for (let c = 0; c < body.numColliders(); c++) this.propByCollider.delete(body.collider(c).handle);
-      this.world.removeRigidBody(body);
+      this.rapierWorld.removeRigidBody(body);
       this.propBodies[i] = null;
       this.hasPrev[i] = 0;
       joined[k] = joined[joined.length - 1];
@@ -1562,8 +1591,8 @@ export class PhysicsWorld {
       r = (key % CELL_STRIDE) - CELL_OFFSET,
       tri = raisedTriangles(c * PROP_CELL_M, r * PROP_CELL_M, this.standAt, this.terrainAt);
     if (!tri) return;
-    const body = this.world.createRigidBody(this.R.RigidBodyDesc.fixed()),
-      collider = this.world.createCollider(this.R.ColliderDesc.trimesh(tri.vertices, tri.indices), body).handle;
+    const body = this.rapierWorld.createRigidBody(this.R.RigidBodyDesc.fixed()),
+      collider = this.rapierWorld.createCollider(this.R.ColliderDesc.trimesh(tri.vertices, tri.indices), body).handle;
     this.groundColliders.add(collider);
     this.raisedBuilt.set(key, { body, collider });
   }
@@ -1597,7 +1626,7 @@ export class PhysicsWorld {
       const built = this.raisedBuilt.get(key);
       if (!built) continue; // still queued: built, then freed at the next check
       this.groundColliders.delete(built.collider);
-      this.world.removeRigidBody(built.body); // and its collider with it
+      this.rapierWorld.removeRigidBody(built.body); // and its collider with it
       this.raisedBuilt.delete(key);
     }
   }
