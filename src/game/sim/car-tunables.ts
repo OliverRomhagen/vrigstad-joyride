@@ -127,7 +127,14 @@ export function registerCarTunables(t: Tunables): void {
       unit: '1/s',
       min: 0.05,
       max: 10,
-      help: "share of the speed over a road car's limit that fades each second, once a turbo has ended",
+      help: "share of the speed over a car's own top speed that fades each second on a road, as after a turbo or a hill",
+    },
+    LIMIT_BRAKE_MS2: {
+      name: 'limit-brake',
+      unit: 'm/s²',
+      min: 0,
+      max: 40,
+      help: 'braking back down to a lower limit: a flat tyre, damage, off the road or in water',
     },
     FLAT_PULL: {
       name: 'flat-pull',

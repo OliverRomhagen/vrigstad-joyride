@@ -79,6 +79,7 @@ export const DRIVING = {
   ROLL_DRAG_MS2: 2, // m/s² a coasting car loses on a road
   ROLL_DRAG_OFF_MS2: 5, // m/s² a coasting car loses off the road, on grass or dirt
   OVERSPEED_DRAG: 0.5, // 1/s: on a road, speed over the limit (a turbo that ran out) decays by this share of the excess each second, a time constant of 2 s
+  LIMIT_BRAKE_MS2: 14, // m/s² a car over a lower limit than its own loses: a flat tyre, damage, off the road or in water
   FLAT_PULL: 0.15, // enough to feel and correct, not enough to put you in the ditch
   FLAT_TOP: 0.6,
   DIRT_SHARE: 0.5, // #117: on Hagabanan's dirt, better than grass, worse than asphalt
@@ -784,13 +785,13 @@ export class Fleet {
       (c.boost > 0 ? DRIVING.TURBO_TOP : 1) *
       topSpeedShare(c.dmg) *
       flatTop(c);
-    if (c.boost > 0 && c.v < max) c.v = Math.min(max, c.v + DRIVING.TURBO_ACC * dt); // only up to the limit, so it never cancels the overspeed braking below
+    if (c.boost > 0 && c.v < max) c.v = Math.min(max, c.v + DRIVING.TURBO_ACC * dt); // only up to the limit, so it never works against the fade and the brake below
     // on a road, speed over the car's own limit (top speed, times the turbo while it lasts) fades out and the throttle adds nothing
     // to it; below that, a lower limit from damage or a flat tyre, off the road (grass, dirt) and in water brake the car hard, as the surface would
     const roadTop = top * (c.boost > 0 ? DRIVING.TURBO_TOP : 1);
     if (road && !c.wet && c.v > roadTop)
       c.v = Math.max(roadTop, Math.min(c.v, v0) - Math.max(0, v0 - roadTop) * Math.min(1, DRIVING.OVERSPEED_DRAG * dt));
-    if (c.v > max && (!road || c.wet || max < roadTop)) c.v = Math.max(max, c.v - 14 * dt);
+    if (c.v > max && (!road || c.wet || max < roadTop)) c.v = Math.max(max, c.v - DRIVING.LIMIT_BRAKE_MS2 * dt);
     // a hill: downhill adds to the speed, past the flat-ground limit, which fades it out again above; uphill takes it off
     if (this.g.groundAt && c.air <= 0 && !c.wet) {
       const { groundAt } = this.g,

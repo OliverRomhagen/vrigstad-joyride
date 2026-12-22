@@ -279,6 +279,28 @@ describe('drive', () => {
     expect(c.v).toBeLessThanOrEqual(c.T.max * c.T.off * 1.01);
   });
 
+  it("brakes to a flat tyre's limit on the road with the throttle held too, as hard as LIMIT_BRAKE_MS2 says", () => {
+    const speedAfter = (seconds: number) => {
+      const { cars } = fleet();
+      const c = car('volvo', 0, 800, 0, CarMode.PLAYER);
+      c.flat = WHEEL.FRONT_LEFT;
+      c.v = c.T.max * DRIVING.FLAT_TOP * 1.3; // near the limit, so it is there before the flat pulls it off the road
+      driveFor(cars, c, seconds, 1, 0, false);
+      return { v: c.v, limit: c.T.max * DRIVING.FLAT_TOP };
+    };
+    const { v, limit } = speedAfter(1);
+    expect(v).toBeGreaterThan(limit * 0.95); // held at the limit, not under it
+    expect(v).toBeLessThanOrEqual(limit + 1e-6);
+    const firm = DRIVING.LIMIT_BRAKE_MS2,
+      before = speedAfter(0.3).v;
+    DRIVING.LIMIT_BRAKE_MS2 = firm / 2;
+    try {
+      expect(speedAfter(0.3).v).toBeGreaterThan(before);
+    } finally {
+      DRIVING.LIMIT_BRAKE_MS2 = firm;
+    }
+  });
+
   it("still brakes hard to a flat tyre's limit on the road", () => {
     const { cars } = fleet();
     const c = car('volvo', 0, 800, 0, CarMode.PLAYER);
