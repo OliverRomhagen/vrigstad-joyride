@@ -74,6 +74,37 @@ describe('connecting to the relay', () => {
     expect(asked).toBe(false);
     expect(opened).toEqual([]);
   });
+
+  it('says a link from another version is one before the player is asked to agree to the relay', async () => {
+    search = '?net=relay&room=abcdefghijkm&build=other-build';
+    let asked = false;
+    const said = await connect(Connector.RELAY, 'abcdefghijkm', async () => {
+      asked = true;
+    }).then(
+      () => 'joined',
+      (err: Error) => err.message,
+    );
+    expect(said).toMatch(/another version/);
+    expect(asked).toBe(false);
+    expect(opened).toEqual([]);
+    // already this build's, so a reload joins the room in this version
+    expect(search).toBe('?net=relay&room=abcdefghijkm&build=test-build');
+  });
+
+  it('asks the player to agree to the relay for a whole link of this build, or of none', async () => {
+    for (const query of ['?net=relay&room=abcdefghijkm&build=test-build', '?net=relay&room=abcdefghijkm']) {
+      vi.useFakeTimers();
+      search = query;
+      let asked = false;
+      const joining = connect(Connector.RELAY, 'abcdefghijkm', async () => {
+        asked = true;
+      }).catch(() => 'no welcome');
+      await vi.runAllTimersAsync(); // past the wait for the relay, which never answers here
+      await joining;
+      expect(asked).toBe(true);
+      expect(search).toBe(query);
+    }
+  });
 });
 
 describe('RelayRoom.connect', () => {
@@ -102,6 +133,19 @@ describe('RelayRoom.connect', () => {
     expect(said).toMatch(/link is broken/);
     // a reload wouldn't mend it, so the address isn't moved to this build
     expect(search).toBe('?room=abcdefg&build=other-build');
+  });
+
+  it('stops a link from another version without connecting, and moves the address to this one', async () => {
+    const { said, opened, search } = await connectAt('?room=abcdefghijkm&build=other-build');
+    expect(said).toMatch(/another version/);
+    expect(opened).toEqual([]);
+    expect(search).toBe('?room=abcdefghijkm&build=test-build');
+  });
+
+  it('joins with a link from before builds were written', async () => {
+    const { opened, search } = await connectAt('?room=abcdefghijkm');
+    expect(search).toBe('?room=abcdefghijkm');
+    expect(opened).toHaveLength(1);
   });
 
   it('makes a new room, and puts it in the address, when the link names none', async () => {
