@@ -38,6 +38,7 @@ import { makeRnd } from '#world/random';
 import { col, srgb } from '#world/three-legacy';
 import { oilTexture } from './car-damage';
 import { type CastWalker, castWalker } from './cast-mesh';
+import { CastStride, type StrideStyle } from './cast-stride';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
 import { blob, blobParts, boxGeo, cached, carGeo, mergeGeo, paintMat } from './models';
@@ -74,11 +75,16 @@ const OWNER_SEES_M = 30; // he turns to face you inside this distance
 const OWNER_TURN_K = 3; // how quickly he turns, per second
 // Plåt-Pelle's walk and his work (#449), from the art-director agent's design: a heavy man's plod, belly first, his arms crossed
 // until he works. A pedestrian swings 0.6 rad at 2.1 rad a metre; his shorter legs swing less, and more often
-const STRIDE_RAD_PER_M = 2.8, // how far his walk's cycle turns, per metre he walks
-  LEG_SWING_RAD = 0.35, // each leg swings this far either way
-  FULL_STRIDE_MS = 0.6, // and the full swing from this speed (m/s), less when slower, so he stops on both feet
-  BOB_M = 0.025, // he rises this much as his legs pass each other
-  WADDLE_RAD = 0.06, // and rolls onto the leg he steps on: what says heavy from the chase camera
+// his walk (cast-stride.ts): short steps for short legs, at his pace (WALK_MS in yard-owner.ts), down to 0.6 of a step
+// slower, and a stride at most a little over his hurry's 9.1 rad/s (HURRY_MS, 1.6 m/s, back to his post)
+const PELLE_STRIDE: Readonly<StrideStyle> = {
+  strideM: 0.55,
+  legSwingRad: 0.35,
+  paceMs: 1,
+  shortestStep: 0.6,
+  maxStrideRadS: 10,
+};
+const WADDLE_RAD = 0.06, // he rolls onto each leg as it passes under him: what says heavy from the chase camera
   LEAN_BACK_RAD = 0.04; // leaning back as he walks, so the belly leads
 // One throw of plåt onto a heap (s from its start): he bends to pick a sheet up, winds up, heaves it, settles and stands a moment
 const THROW_S = 2.6,
@@ -158,11 +164,11 @@ export class SkrotenMeshes {
   private readonly rig: PelleRig;
   private readonly sim: (() => Owner) | null;
   private readonly now: () => number;
-  private lastS = 0;
+  private lastS = -1; // the game's time he was last drawn at (s); −1 before the first frame, which moves nothing
   private readonly smoothing = new Smoothing();
   private drawnOwner: readonly Owner[] = []; // him, as the one thing smoothing remembers: made once, at the first step
   private readonly heightAt: (x: number, z: number) => number;
-  private walkPhase = 0; // his walk's cycle (rad)
+  private readonly stride: CastStride;
   private readonly nightLevel: () => number;
   private readonly calm: Pick<MediaQueryList, 'matches'>;
   private neon: ((night: number, t: number, steady: boolean) => void) | null = null;
@@ -427,6 +433,7 @@ export class SkrotenMeshes {
     }
 
     this.rig = pelleRig();
+    this.stride = new CastStride(this.rig.walker, PELLE_STRIDE);
     this.sim = g.owner ?? null;
     this.now = g.now ?? (() => 0);
     this.heightAt = heightAt;
@@ -523,7 +530,7 @@ export class SkrotenMeshes {
   drawOwner = (alpha: number) => {
     if (!this.sim) return;
     const t = this.now(),
-      dt = Math.max(0, t - this.lastS),
+      dt = this.lastS < 0 ? 0 : Math.max(0, t - this.lastS),
       o = this.sim();
     this.lastS = t;
     this.smoothing.between(o, alpha, _drawnAt);
@@ -536,14 +543,10 @@ export class SkrotenMeshes {
       { walker, hips, sheet } = rig;
     n.position.set(at.x, this.heightAt(at.x, at.z), at.z);
     n.rotation.y = -at.h;
-    this.walkPhase = (this.walkPhase + o.speed * dt * STRIDE_RAD_PER_M) % (Math.PI * 2);
-    const k = Math.min(1, o.speed / FULL_STRIDE_MS),
-      swing = Math.sin(this.walkPhase);
-    walker.legs[0].rotation.x = LEG_SWING_RAD * k * swing;
-    walker.legs[1].rotation.x = -LEG_SWING_RAD * k * swing;
-    walker.root.position.y = BOB_M * k * Math.abs(Math.cos(this.walkPhase));
-    hips.rotation.z = WADDLE_RAD * k * swing;
-    let pitch = -LEAN_BACK_RAD * k,
+    // lowered as his legs swing, so a foot stays on the ground; his blob shadow, on `n`, stays where it is
+    walker.root.position.y = -this.stride.step(at, dt);
+    hips.rotation.z = WADDLE_RAD * this.stride.roll;
+    let pitch = -LEAN_BACK_RAD * this.stride.pace,
       working = false;
     sheet.visible = false;
     if (o.mode === OwnerMode.WORK) {
