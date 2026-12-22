@@ -15,7 +15,7 @@ The game has two kinds of text, and each gets its own set.
 |---|---|---|
 | Interface: headings, body, the HUD's numbers, buttons | [Allo](https://allo.joshpuckett.me) 1.0.3, roundness about 60 | OFL, no Reserved Font Name |
 | Street and road signs | [Tratex](https://www.transportstyrelsen.se/sv/vagtrafik/trafikregler-och-vagmarken/vagmarken/om-vagmarken/teckensnitt/), the Swedish road-sign face; Barlow Condensed until its licence is clear | free for illustrations and print (see below) |
-| Printed things: posters, adverts, the kiosk's paper | Ultra, Oswald, Abril Fatface, Old Standard TT; Rye and Ewert sparingly | OFL |
+| Printed things: posters, adverts, the kiosk's paper | Ultra, Oswald, Abril Fatface, Old Standard TT; Rye and Ewert sparingly | OFL, but Ultra is Apache 2.0 |
 | Handwriting: painted signs, notes | Caveat Brush for signs, Caveat for notes | OFL |
 | Readable-font setting | Atkinson Hyperlegible | OFL |
 | Logo | lettering drawn for the game, after the *Småland* masthead below ([#440](https://github.com/OliverRomhagen/vrigstad-joyride/issues/440)) | ours |
@@ -30,7 +30,7 @@ The game has two kinds of text, and each gets its own set.
 - It has no width axis, so it can't narrow for a street sign. That's fine once the street sign belongs to the world's set.
 - Its latin subset (`allo/allo-latin.woff2`, made with `pyftsubset`) is 272 KB, against Barlow's six files of about 22 KB each today. A trimmed subset (fewer features, no obliques) is worth measuring before it ships.
 
-The other candidates from #796 and the closed fonts PR, set in the same text:
+The other candidates from #796 and the closed fonts PR (#350), set in the same text:
 
 ![Barlow Condensed + Barlow, Bricolage Grotesque + Barlow, Saira + Barlow, Archivo + Atkinson Hyperlegible](pairings.png)
 
@@ -40,7 +40,7 @@ Saira + Barlow is Axel's and Martina's pick from that PR. Allo against Saira is 
 
 ### Småland, 1893
 
-The newspaper *Småland*, printed in Jönköping, 21 November 1893: a striped, shaded script masthead, tall condensed wood type, fat slab serifs, a few shaded and outlined letters and small newspaper text. Scans of the front page and a poster for its second issue (public domain):
+The newspaper *Småland*, printed in Jönköping, 21 November 1893: a striped, shaded script masthead, tall condensed wood type, fat slab serifs, a few shaded and outlined letters and small newspaper text. Scans of the front page and a poster for its second issue (public domain, as printed in 1893; where these two scans were taken from wasn't noted when they were added, so that needs finding before anything is copied from them):
 
 <p>
 <img src="smaland-1893-front-page.jpg" alt="Front page of Småland, 21 November 1893" width="49%">
