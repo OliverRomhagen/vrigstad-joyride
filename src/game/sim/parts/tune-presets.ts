@@ -1,8 +1,9 @@
 // Plåt-Pelle's settings (#463): one pick sets all four tuning shelves. The shelf stores nothing on the car; it shows as picked while the
 // four shelves hold exactly what a preset sets, and "Original" puts the four back to normal. Stock settings are `null` (the middle step).
-import { PART_SLOTS, PART_TABS, type PartSets, type PartShelf } from '../car-part-types';
-import { SHOWROOM_VIEWS } from '../showroom-views';
+import { PART_SLOTS, PART_TABS, type PartSets, type PartShelf } from '#game/sim/car-part-types';
+import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 import { TUNE_STEPS } from './tuning';
+import { TURBO_TYPES } from './turbo';
 
 const { TUNE_SPRINGS: SP, TUNE_GEARING: GE, TUNE_BRAKES: BR, TUNE_STEERING: ST } = PART_SLOTS;
 const { MIN, LESS, MORE, MAX } = TUNE_STEPS;
@@ -58,6 +59,6 @@ export const TUNE_PRESET: PartShelf = {
       [ST]: MORE,
     }),
   ],
-  fits: type => ['volvo', 'saab', 'epa', 'traktor'].includes(type),
+  fits: type => TURBO_TYPES.includes(type), // the shelves it sets fit the same cars (tuning.ts)
   done: '”Där, inställd. Ha dä bra.”',
 };

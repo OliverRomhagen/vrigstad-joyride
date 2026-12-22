@@ -10,8 +10,9 @@ import {
   type PartEffect,
   type PartOption,
   type PartShelf,
-} from '../car-part-types';
-import { SHOWROOM_VIEWS } from '../showroom-views';
+} from '#game/sim/car-part-types';
+import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
+import { TURBO_TYPES } from './turbo';
 
 /** The size of one step from the stock setting (the registry holds the units); a step's effect is 1 plus or minus this times its distance. */
 export const TUNING = {
@@ -46,7 +47,6 @@ function stepEffects(n: number, per: readonly (readonly [PartEffect, (n: number)
 }
 
 type Per = readonly (readonly [PartEffect, (n: number) => number])[];
-const TUNE_TYPES = ['volvo', 'saab', 'epa', 'traktor'];
 
 function bench(
   slot: PartShelf['slot'],
@@ -76,7 +76,7 @@ function bench(
         effects: stepEffects(step.at, per),
       }),
     ),
-    fits: type => TUNE_TYPES.includes(type),
+    fits: type => TURBO_TYPES.includes(type), // what has a drivetrain to tune, as the turbo and the gearbox
     done,
   };
 }

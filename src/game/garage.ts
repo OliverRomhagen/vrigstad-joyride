@@ -15,7 +15,7 @@ import {
   type PartSlot,
   type PartTab,
 } from './sim/car-part-types';
-import { hasSets, isPartSlot, PART_SHELVES, shelfFor, withSets } from './sim/car-parts';
+import { effectOf, hasSets, isPartSlot, PART_SHELVES, shelfFor, withSets } from './sim/car-parts';
 import { isHexColour } from './sim/colour';
 import type { Decal } from './sim/paint-jobs';
 import { SHOWROOM_VIEW_TABLE, SHOWROOM_VIEWS, type ShowroomView, turnFor } from './sim/showroom-views';
@@ -29,6 +29,7 @@ import {
   hasLimiterSwitch,
   landingShare,
   offroadGripShare,
+  steerResponseOf,
   topSpeedOf,
   UPGRADE_ORDER,
   type Upgrade,
@@ -98,7 +99,8 @@ const SPIN_RAD_PER_PX = 0.009; // a drag across a 700 px wide middle turns the c
 const BAR_TOP_KMH = 200,
   BAR_ACC = 17,
   BAR_GRIP = 1.8,
-  BAR_BRAKE = 1.6;
+  BAR_BRAKE = 1.6,
+  BAR_STEER = 1.8; // how quick the steering is against the car's own: sport springs and the bench's quickest steps reach about 1.75
 
 /** A choice on the open shelf, as the HUD draws it. */
 export interface GarageChoice {
@@ -117,6 +119,11 @@ export interface GarageStat {
   fromShare: number;
   toShare: number;
   better: boolean; // the picks improve it, or leave it
+}
+/** A line under the stats; `limiterKey` shows the key that flips an EPA's limiter beside it. */
+export interface GarageNote {
+  text: string;
+  limiterKey: boolean;
 }
 type Choice = { choice: GarageChoice; set(): void };
 type ChoiceMaker = (
@@ -487,7 +494,13 @@ export class Garage {
       ],
       [da, db] = [damageShare(now.mods, now.parts), damageShare(next.mods, next.parts)],
       [ba, bb] = [brakeShare(now.parts), brakeShare(next.parts)],
-      [la, lb] = [landingShare(now.parts), landingShare(next.parts)];
+      [la, lb] = [landingShare(now.parts), landingShare(next.parts)],
+      // how quickly the steering follows the stick, against the car's own (a shorter response time is quicker)
+      quickness = (x: Car) => {
+        const s = steerResponseOf(x);
+        return s > 0 ? c.T.handling.steerResponseS / s : 1; // a response tuned to 0 (?tune=) follows at once: show it as the car's own
+      },
+      [sa, sb] = [quickness(now), quickness(next)];
     return [
       row('Toppfart', ta, tb, BAR_TOP_KMH, ta + ' km/h', tb + ' km/h'),
       row('Acceleration', aa, ab, BAR_ACC, aa.toFixed(1) + ' m/s²', ab.toFixed(1) + ' m/s²'),
@@ -496,6 +509,7 @@ export class Garage {
       row('Grepp på banan', ra, rb, BAR_GRIP, pct(ra), pct(rb)),
       row('Krockskada', da, db, 1, pct(da), pct(db), true),
       row('Bromsar', ba, bb, BAR_BRAKE, pct(ba), pct(bb)),
+      row('Styrning', sa, sb, BAR_STEER, pct(sa), pct(sb)),
       // how hard a landing hits, which past a speed throws you off (sim/airtime.ts): only for a vehicle offered a part that softens it
       ...(this.softensLandings() ? [row('Landning', la, lb, 1, pct(la), pct(lb), true)] : []),
     ];
@@ -508,11 +522,22 @@ export class Garage {
     );
   }
 
-  /** A tuned EPA-traktor's switch, which the picks would give it: a line for under the stats, or null. */
-  note(): string | null {
+  /**
+   * A line for under the stats, or null: a tuned EPA-traktor's switch, which the picks would give it, or an EPA's limiter, which holds
+   * its top speed whatever a part does (topSpeedOf): shown while the picks would raise it, so the gain a part such as the bench's long
+   * gearing or a turbo promises reads as lost, not missing.
+   */
+  note(): GarageNote | null {
     const c = this.c;
-    return c && !hasLimiterSwitch(c) && hasLimiterSwitch({ type: c.type, mods: this.want.mods })
-      ? 'T flips the limiter under the wheel: a Volvo’s top speed.'
+    if (!c) return null;
+    const mods = this.want.mods,
+      switchable = hasLimiterSwitch({ type: c.type, mods });
+    if (!hasLimiterSwitch(c) && switchable)
+      return { text: 'T flips the limiter under the wheel: a Volvo’s top speed.', limiterKey: true };
+    const limited = c.type === 'epa' && !(switchable && c.limiterOff);
+    const top = effectOf(this.want.parts, PART_EFFECTS.TOP_SPEED);
+    return limited && top > 1 && top !== effectOf(this.own.parts, PART_EFFECTS.TOP_SPEED)
+      ? { text: 'The limiter holds its top speed: what a part adds to it is lost.', limiterKey: false }
       : null;
   }
 
@@ -728,6 +753,7 @@ export class Garage {
     if (!shelf || !offer) return [];
     const w = this.want,
       own = this.own.parts[slot] ?? null,
+      owns = (sets: PartSets) => hasSets(this.own.parts, sets), // a preset is fitted while the car wears all it sets
       pickPart = (id: string | null) => () => {
         const { [slot]: _off, ...rest } = w.parts;
         w.parts = id === null ? rest : { ...rest, [slot]: id };
@@ -742,7 +768,7 @@ export class Garage {
         choice: choice(
           shelf.stock.name,
           shelf.stock.help,
-          own === null && !stockSets ? 'Fitted' : 'Free',
+          (stockSets ? owns(stockSets) : own === null) ? 'Fitted' : 'Free',
           stockSets ? hasSets(w.parts, stockSets) : (w.parts[slot] ?? null) === null,
         ),
         set: stockSets ? pickSets(stockSets) : pickPart(null),
@@ -751,7 +777,7 @@ export class Garage {
         choice: choice(
           opt.name,
           opt.help,
-          price(offer.options.find(x => x.id === opt.id)?.kr ?? opt.kr, own === opt.id),
+          price(offer.options.find(x => x.id === opt.id)?.kr ?? opt.kr, opt.sets ? owns(opt.sets) : own === opt.id),
           opt.sets ? hasSets(w.parts, opt.sets) : w.parts[slot] === opt.id,
         ),
         set: opt.sets ? pickSets(opt.sets) : pickPart(opt.id),
