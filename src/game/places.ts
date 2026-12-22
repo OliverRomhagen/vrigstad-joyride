@@ -46,6 +46,8 @@ export const GO_REFUSAL = {
   NO_TRAFFIC: 'no-traffic',
   /** `go knallen` (lab knallen) before his code has loaded */
   NO_KNALLEN: 'no-knallen',
+  /** `go rc` (lab rc) before the toys' code has loaded */
+  NO_RC: 'no-rc',
 } as const;
 
 export interface Place {

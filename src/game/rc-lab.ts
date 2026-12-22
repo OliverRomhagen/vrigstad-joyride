@@ -48,6 +48,10 @@ const MOTION_OF: Readonly<Record<ToyKind, ToyMotion>> = {
 
 /** m from a toy that E reaches it, as a car's door */
 const REACH_M = 2.2;
+/** m behind the plane's tail that `go rc` puts you: within REACH_M, and nearer the plane than the car beside it */
+const BEHIND_PLANE_M = 1.5;
+/** m from its stand that the plane still counts as at it, for `go rc` */
+const AT_HOME_M = 0.1;
 /** m from you each toy answers its remote; past it, the signal is lost and the toy carries on alone */
 export const RANGE_M: Readonly<Record<ToyKind, number>> = { [ToyKind.CAR]: 80, [ToyKind.PLANE]: 180 };
 /** the share of the range past which the signal starts to break up, shown as fewer bars */
@@ -311,6 +315,25 @@ export class RcLab {
     p.motor = plane.thr > MOTOR_RUNS;
     p.broken = this.planeBroken;
     return sent;
+  }
+
+  /**
+   * Where `go rc` puts you: on foot behind the plane's tail at its stand, facing the way it flies, so E throws it. Puts
+   * the remote down first, and brings the plane back to its stand when it is anywhere else (landed away, in the air,
+   * broken), so it is always there to take.
+   */
+  readyAtStand(): Point & { h: number; name: string } {
+    if (this.now) this.putDown();
+    const { x, z, h } = this.planeHome;
+    if (this.planeBrokenT > 0 || !this.planeResting || Math.hypot(this.plane.x - x, this.plane.z - z) > AT_HOME_M)
+      this.planeHomeAgain();
+    // a heading looks along (sin h, −cos h)
+    return {
+      x: x - Math.sin(h) * BEHIND_PLANE_M,
+      z: z + Math.cos(h) * BEHIND_PLANE_M,
+      h,
+      name: "the RC toys' stand",
+    };
   }
 
   /** The toy you steer, or null. */
