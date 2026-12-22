@@ -1310,7 +1310,7 @@ if (lab.on('rc')) Promise.all([import('./rc-lab'), import('./render/rc-plane-mes
   const workshopHud = w.toyWorkshopHud({ stage: $('stage'), canvas, body: document.body, workshop: run.workshop, panels, toast });
   loop.addFrameUpdate(() => workshopHud.update());
   rc = run;
-  if (lab.on('multiplayer')) import('./net/remote-toys').then(t => { rcOthers = new t.RemoteToys({ addCar: (x, z, h) => addCar('rc', x, z, h, CarMode.REMOTE, null, OTHERS_RC_CAR), removeCar, placeCar: c => placeCar(meshed(c)), makePlane: () => new r.RcPlaneMesh(scene), groundAt, clock: () => performance.now(), fireShot: (shot, sizeK, seed) => pickadoll.fireFrom(shot, sizeK, seed, false), rnd: makeRnd(7031), youAt: () => (game.inCar && game.pcar ? game.pcar : player) }); }).catch(err => console.warn('Lab: rc in multiplayer failed', err));
+  if (lab.on('multiplayer')) import('./net/remote-toys').then(t => { rcOthers = new t.RemoteToys({ addCar: (x, z, h) => addCar('rc', x, z, h, CarMode.REMOTE, null, OTHERS_RC_CAR), removeCar, placeCar: c => placeCar(meshed(c)), makePlane: () => new r.RcPlaneMesh(scene), groundAt, clock: () => performance.now(), fireShot: (shot, sizeK, seed) => pickadoll.fireFrom(shot, sizeK, seed, false), rnd: makeRnd(7031), youAt: () => camera.position }); }).catch(err => console.warn('Lab: rc in multiplayer failed', err));
 }).catch(err => console.warn('Lab: rc failed', err));
 // ?lab=knallen: Knallen and Dragen walk a round of the village by day, the same for everyone on the same date, and at night
 // Dragen walks the woods by their camp as Draugr, watching and following you at a distance (src/game/knallen-lab.ts, the

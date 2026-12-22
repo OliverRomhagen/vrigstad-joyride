@@ -271,7 +271,8 @@ const FLAT_LINES = ['”PANG! Dä va däcket, dä.”', '”Punka! Klart dä sku
 type Point = { x: number; z: number };
 // a shot in the air: its ammo (index in AMMOS), its roll for colour and spread, the car it left, which it passes through
 // until it first bounces, its size as a share of its weapon's (1 but for an RC toy's gun), and whether it is yours:
-// another player's toy's only splats and pushes here, and never marks your crosshair, scores a round or is heard
+// another player's toy's only splats and pushes here, and never marks your crosshair, scores a round or reaches the
+// heist's ears (its impact still sounds)
 type FlyingShot = Shot & { seed: number; ammo: number; from: RenderedCar | null; sizeK: number; isMine: boolean };
 
 export interface PickadollDeps {
@@ -455,7 +456,7 @@ export class Pickadoll {
   private ready = false;
   private castThrough: PickadollDeps['physics'] = null; // the world this.world.cast asks
   private sittingIn: RenderedCar | null = null; // the car you sit in this frame, which the aim and your blasts pass by
-  // shots fired and hits landed so far, for the test hook (state)
+  // your shots fired and hits landed so far, for the test hook (state); another player's toy's aren't counted
   private fired = 0;
   private hits = 0;
   // the wheel: its slots (those of the weapons you own), what you held before, how long Q or the weapon button
@@ -1736,8 +1737,10 @@ export class Pickadoll {
       hit.wentOff,
     );
     if (hit.fliesOn && weapon.fuseS) return; // a grenade only bounces and lies until its fuse runs out
-    this.hits++;
-    if (s.isMine) this.g.landed?.(hit.x, hit.y, hit.z, hit.kind); // the heist hears yours, not another player's
+    if (s.isMine) {
+      this.hits++;
+      this.g.landed?.(hit.x, hit.y, hit.z, hit.kind); // the heist hears yours, not another player's
+    }
     if (effectOf(ammo, EffectKind.SPIKES)) {
       dropSpike(this.spikes, hit, this.g.world.groundAt, s.seed);
       fx.drawSpikes(this.spikes);

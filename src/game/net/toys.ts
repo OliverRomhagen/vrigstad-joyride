@@ -20,10 +20,11 @@ export interface ToyCarState {
 }
 
 /**
- * A player's RC plane: `y` its wheels' height above the ground under it (m), which every client has the same of,
- * `pitch` and `roll` as the flight has them (rad) and `v` its airspeed (m/s); whether its motor runs, whether it lies
- * broken, how many shots its guns have fired so far, and its parts, sent as the car's are. The others fire as many from where they draw it
- * (remote-toys.ts), so their shots and splats are theirs to work out, not sent.
+ * A player's RC plane: `y` its height above the ground under it (m), which every client has the same of: the sim's y
+ * less the ground, so GEAR_M (not 0) at rest on its wheels; `pitch` and `roll` as the flight has them (rad) and `v` its
+ * airspeed (m/s); whether its motor runs, whether it lies broken, how many shots its guns have fired so far, and its
+ * parts, sent as the car's are. The others fire as many from where they draw it (remote-toys.ts), so their shots and
+ * splats are theirs to work out, not sent.
  */
 export interface ToyPlaneState {
   x: number;

@@ -71,7 +71,10 @@ export interface RemoteToysDeps {
   /** fires a gegga shot `sizeK` the size of the pickadoll's from where `shot` says, at its speed: another player's */
   fireShot(shot: Readonly<GunShot>, sizeK: number, seed: number): void;
   rnd: Rnd; // the guns' spread: a stream of its own
-  /** where you are, on foot or in a car: a plane further than SHOTS_SEEN_M off fires none of its shots here */
+  /**
+   * where you watch from (the camera, which follows a toy you steer, not where you stand): a plane further than
+   * SHOTS_SEEN_M off fires none of its shots here
+   */
   youAt(): Readonly<{ x: number; z: number }>;
 }
 
