@@ -7,7 +7,7 @@
 // from an `as const` map, how long he has been in it and a countdown of its own. When the shared brain (#1118) is built,
 // these modes become his table on it.
 import type { Rnd } from '#world/random';
-import { type Heap, OWNER_UV, yardToWorld } from './skroten-yard';
+import { HEAP_SIDE_PER_R, type Heap, OWNER_UV, yardToWorld } from './skroten-yard';
 import { faceTowards, type Gait, stepTowards, type Walker, type YardGround } from './yard-walk';
 
 export const OwnerMode = {
@@ -39,8 +39,8 @@ const CHAT_M = 8, // from this close he has a word with you, between jobs (m),
 // Heaps he works at: those within this of the yard's middle (m). The one behind the workshop is too far from his post.
 const HEAP_REACH_M = 32,
   HEAP_STAND_M = 0.8; // he stands this far off a heap's edge (m)
-// A heap is laid out as two squares of 1.6 r, one turned 45° (skroten-yard.ts): its corners reach out 1.13 r.
-const HEAP_CORNER_PER_R = 1.6 / Math.SQRT2;
+// A heap's turned square (skroten-yard.ts) reaches out to its corners: 1.13 r.
+const HEAP_CORNER_PER_R = HEAP_SIDE_PER_R / Math.SQRT2;
 
 /**
  * He goes from spot to spot through the middle of the yard, an open patch between his post, the heaps and the rows of cars, so
