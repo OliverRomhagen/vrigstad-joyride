@@ -1228,6 +1228,28 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('?mode=cats: Leka gets the wand out for your cat, and E puts it away (#1892)', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    const errors = watchErrors(page);
+    await page.goto('/play/?mode=cats'); // no ?dev: a mode is for every player (#1516)
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).ownCat).toBe(true);
+    // your cat comes to you and sits: E then opens its menu
+    await expect
+      .poll(async () => page.locator('#prompt').textContent(), { timeout: 60_000 })
+      .toMatch(/^EHang out with /);
+    expect((await state(page)).catWand).toBeNull();
+    await page.keyboard.press('KeyE');
+    await expect(page.locator('#kmenu')).toBeVisible();
+    await page.locator('#kmenu button[data-k="play"]').click();
+    await expect(page.locator('#kmenu')).toBeHidden();
+    await expect.poll(async () => (await state(page)).catWand).toMatchObject({ catches: 0 });
+    await expect(page.locator('#prompt')).toHaveText(/^EPut the wand away/);
+    await page.keyboard.press('KeyE');
+    await expect.poll(async () => (await state(page)).catWand).toBeNull();
+    expect(errors).toEqual([]);
+  });
+
   test('draws the sunlight streaks and the sun disc facing a low evening sun (#212)', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
     // Torget looking west at 18:30, the clock held and the sky clear, so nothing covers the sun

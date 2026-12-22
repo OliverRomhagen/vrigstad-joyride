@@ -80,7 +80,11 @@ export interface MultiplayerDeps {
   /** what the menu's Friends tab shows: made with the tab, before this code loaded */
   friends: Friends;
   game: Pick<GameState, 'inCar' | 'pcar' | 'paused' | 'started'>;
-  player: { x: number; z: number; h: number; speed: number; y: number; phase: number };
+  player: { x: number; z: number; h: number; speed: number; y: number; floor: number; phase: number };
+  /** the car that carries the player on foot: the one they stand on, or are in the air above */
+  carriedBy: () => Car | null;
+  /** writes where this frame draws the car `c`, between its last two steps */
+  drawnAt: (c: Car, out: { x: number; z: number; h: number }) => void;
   /** whether the player is inside a safehouse */
   inside: () => boolean;
   cars: readonly Car[];
@@ -160,6 +164,19 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     clock: () => performance.now(), // never set back or forward, as the computer's own clock can be
     transport,
     remotes,
+    // the car this player drives is drawn between its last two steps; the others' cars where the session puts them
+    drawnAt: (c, out) => {
+      if (c === driven()) g.drawnAt(c, out);
+      else {
+        out.x = c.x;
+        out.z = c.z;
+        out.h = c.h;
+      }
+    },
+    carrier: () => {
+      const c = driven() ? null : g.carriedBy();
+      return c && { car: c, above: Math.max(0, g.player.y - g.player.floor) };
+    },
     local: () => {
       const c = driven(),
         p = g.player;
