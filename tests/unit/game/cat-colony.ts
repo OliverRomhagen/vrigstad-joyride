@@ -15,6 +15,7 @@ export function colony(water: (x: number, z: number) => boolean = () => false, c
   const bulten = { at: null as { x: number; z: number } | null };
   const pockets = { treats: 0 };
   const keys: { run?: boolean } = {};
+  const sky = { dark: 0 };
   const view = { camYaw: 0, camPitch: 0.5 }; // looking north, a little down
   const hearts: Cat[] = [];
   const hands = { free: true }; // no weapon drawn
@@ -48,6 +49,9 @@ export function colony(water: (x: number, z: number) => boolean = () => false, c
     get dog() {
       return bulten.at;
     },
+    get dark() {
+      return sky.dark;
+    },
     view,
     heart: k => {
       hearts.push(k);
@@ -59,7 +63,7 @@ export function colony(water: (x: number, z: number) => boolean = () => false, c
   const c = new CatColony(deps);
   const cat = stray({ x: 1, z: 0 });
   c.cats.push(cat);
-  return { c, cat, player, toasts, drive, pockets, bulten, keys, view, hearts, hands };
+  return { c, cat, player, toasts, drive, pockets, bulten, keys, sky, view, hearts, hands };
 }
 
 /** A sitting stray, with `over` changed. */
