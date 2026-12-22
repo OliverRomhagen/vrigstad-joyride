@@ -6,7 +6,7 @@ import { Session, type SessionDeps, SILENT_MS, type ToyRoom } from '#game/net/se
 import { blankSnapshot, SnapshotBuffer, sentSnapshot } from '#game/net/snapshots';
 import { BUILD_REFRESH_MS, BuildSender, MAX_SEATS, pickSeat, type Toys } from '#game/net/toys';
 import { RANGE_M, RcLab, standFor, ToyKind } from '#game/rc-lab';
-import { buildToy, DEFAULT_BUILDS, type ToyBuild, ToySlot } from '#game/sim/toy-parts';
+import { buildToy, carSpecOf, DEFAULT_BUILDS, type ToyBuild, ToySlot, VARIANT_BUILDS } from '#game/sim/toy-parts';
 import { specFor } from '#game/sim/vehicle-spec';
 
 const DT = 1 / 60;
@@ -55,7 +55,7 @@ type DrawnPlane = { x: number; y: number; z: number; pitch: number; roll: number
  * `planes` (the last place each plane mesh was drawn at).
  */
 function player(hub: LoopbackHub, me: string, now: () => number) {
-  const { lab } = rcLab(),
+  const { lab, player: you } = rcLab(),
     { remote, cars: others, planes } = remoteToys(now);
   const toys: ToyRoom = {
     local: () => lab.toys,
@@ -67,7 +67,7 @@ function player(hub: LoopbackHub, me: string, now: () => number) {
   };
   const deps = quietDeps(hub, me, now),
     session = new Session({ ...deps, toys });
-  return { lab, session, others, planes, transport: deps.transport };
+  return { lab, you, session, others, planes, remote, transport: deps.transport };
 }
 
 /**
@@ -194,6 +194,26 @@ describe('rc toys in a room: the stands', () => {
     expect(lab.car.z).toBeCloseTo(at.z);
     expect(lab.plane.x).toBe(x);
     expect(lab.plane.z).toBe(z);
+  });
+
+  it("opens the build mode on the toy at this player's own stand, and closes it when the stand moves", () => {
+    const { lab, player } = rcLab(),
+      at = standFor(STAND, EAST, 1);
+    lab.stand = 1;
+    player.x = at.x - 1; // beside the car at stand 1, far from stand 0
+    player.z = at.z;
+    expect(lab.openWorkshop()).toBe(true);
+    expect(lab.building).toBe(ToyKind.CAR);
+    const pose = { x: 0, y: 0, z: 0, h: 0 };
+    expect(lab.drawnAt(1, pose)).toBe(true);
+    expect(pose.x).toBeCloseTo(at.x); // the camera goes round the car at stand 1
+    expect(pose.z).toBeCloseTo(at.z);
+    // the room moves the toys to another stand: the car leaves your hands, and the build mode closes
+    lab.stand = 2;
+    lab.step(DT, 0, 0, false);
+    expect(lab.workshop.isOpen).toBe(false);
+    expect(lab.building).toBeNull();
+    expect(lab.camera).toBeNull();
   });
 
   it('keeps the stand of the host, and of the lower id between two guests; the other takes the lowest free one', () => {
@@ -463,6 +483,52 @@ describe('rc toys in a room: two players over the loopback connector', () => {
     run(SILENT_MS + 500);
     expect(a.others).toHaveLength(0);
     expect(a.planes).toHaveLength(0);
+  });
+});
+
+describe('rc toys in a room: a build tried in the build mode', () => {
+  it('reaches the other player at once, who draws the toy with its numbers', () => {
+    const hub = new LoopbackHub({ lagMs: 40, jitterMs: 30 }); // no loss: between refreshes a build goes once
+    let now = 0;
+    const a = player(hub, 'a', () => now),
+      b = player(hub, 'b', () => now),
+      run = (ms: number) => {
+        for (const end = now + ms; now < end; ) {
+          now += FRAME_MS;
+          hub.advance(now);
+          a.session.update();
+          b.session.update();
+        }
+      };
+    run(3000);
+    // whichever moved, b tries the fan buggy on its car and the glider on its plane, at its own stand
+    const buildAt = (kind: ToyKind, i: number) => {
+      const toy = kind === ToyKind.CAR ? b.lab.car : b.lab.plane;
+      b.you.x = toy.x - 1;
+      b.you.z = toy.z;
+      expect(b.lab.openWorkshop()).toBe(true);
+      expect(b.lab.building).toBe(kind);
+      b.lab.workshop.pick(i);
+      b.lab.workshop.close();
+      expect(b.lab.workshop.tryOn()).not.toBeNull();
+      b.lab.step(DT, 0, 0, false);
+    };
+    buildAt(ToyKind.CAR, 1); // the fan buggy
+    buildAt(ToyKind.PLANE, 2); // the glider
+    expect(b.lab.buildOf(ToyKind.CAR)).toEqual(VARIANT_BUILDS.FAN_BUGGY.build);
+    expect(b.lab.buildOf(ToyKind.PLANE)).toEqual(VARIANT_BUILDS.GLIDER.build);
+    // well before the next refresh: a change goes with the next snapshot
+    run(300);
+    const [seen] = a.remote.report,
+      fan = buildToy(VARIANT_BUILDS.FAN_BUGGY.build).numbers;
+    if (!fan) throw new Error('the fan buggy is built');
+    expect(seen.seat).toBe(b.lab.stand);
+    expect(seen.carBuild).toEqual(VARIANT_BUILDS.FAN_BUGGY.build);
+    expect(seen.planeBuild).toEqual(VARIANT_BUILDS.GLIDER.build);
+    // a's copy of b's car has the fan buggy's top speed, as b's own has
+    expect(a.others[0].T.max).toBeCloseTo(carSpecOf(specFor('rc'), fan).max);
+    expect(a.others[0].T.max).toBeCloseTo(b.lab.car.T.max);
+    expect(a.others[0].T.max).toBeLessThan(carSpecOf(specFor('rc'), buildToy(DEFAULT_BUILDS.RC_CAR).numbers!).max);
   });
 });
 

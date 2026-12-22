@@ -246,8 +246,18 @@ export class RcLab {
       seat: 0,
       remote: null,
       car: { x: 0, z: 0, h: 0, v: 0, dmg: 0, build: this.builds[ToyKind.CAR] },
-      plane: { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0, motor: false, broken: false, build: this.builds[ToyKind.PLANE] },
-    };
+      plane: {
+        x: 0,
+        y: 0,
+        z: 0,
+        h: 0,
+        pitch: 0,
+        roll: 0,
+        motor: false,
+        broken: false,
+        build: this.builds[ToyKind.PLANE],
+      },
+    }; // the builds are read again each time: the build mode puts new ones on
   }
 
   /** The stand the toys belong to: 0 but in a room (lab multiplayer), where each player's set has its own. */
@@ -257,11 +267,12 @@ export class RcLab {
 
   /**
    * Moves the toys' stand to `seat` (standFor): a toy waiting at the old one goes to the new one now, and one that is out
-   * goes there the next time it breaks.
+   * goes there the next time it breaks. The build mode, open on a toy that waits, closes: the toy leaves your hands.
    */
   set stand(seat: number) {
     if (seat === this.standNow) return;
     this.standNow = seat;
+    this.workshop.close();
     const { car, plane, carHome, planeHome } = this,
       carWaits =
         this.now !== ToyKind.CAR &&
@@ -284,6 +295,8 @@ export class RcLab {
       p = sent.plane;
     sent.seat = this.standNow;
     sent.remote = this.now;
+    c.build = this.builds[ToyKind.CAR]; // what the build mode last put on: BuildSender sends it as it changes
+    p.build = this.builds[ToyKind.PLANE];
     c.x = car.x;
     c.z = car.z;
     c.h = car.h;

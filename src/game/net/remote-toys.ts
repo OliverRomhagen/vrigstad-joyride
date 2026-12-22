@@ -6,7 +6,8 @@
 // moves only while they steer it from within its range, and never faster than its parts allow.
 import { type Car, CarMode } from '#game/cars';
 import { RANGE_M, ToyKind } from '#game/rc-lab';
-import { buildToy, type ToyBuild, ToyMotion } from '#game/sim/toy-parts';
+import { buildToy, carSpecOf, type ToyBuild, ToyMotion, type ToyNumbers } from '#game/sim/toy-parts';
+import type { VehicleSpec } from '#game/sim/vehicle-spec';
 import { clamp } from '#world/math';
 import type { ToyRoom } from './session';
 import { sameBuild, type Toys } from './toys';
@@ -51,22 +52,20 @@ type Shown = {
   car: Car | null;
   plane: ToyPlaneMesh | null;
   carBuild: ToyBuild | undefined; // the build last checked, and whether it makes a car that rolls
-  carOk: boolean;
-  carTop: number; // the fastest the car's build goes (m/s), as carSpecOf has it
+  carNumbers: ToyNumbers | null; // what the car's build adds up to, null when it makes no car that rolls
+  carBase: VehicleSpec | null; // the drawn car's own spec, which its build's numbers are put on, as on the owner's
   carAt: number; // this clock when the car's build was last checked
   planeBuild: ToyBuild | undefined;
   planeOk: boolean;
   planeAt: number;
+  seat: number; // the stand their toys belong to, as last shown
   last: number; // this clock at the last show
 };
 
-/**
- * What `build` makes when it is a toy that moves as `motion`: its top speed on the ground (m/s), as carSpecOf has it.
- * Null when the parts are refused, or make the other kind of toy.
- */
-function builds(build: ToyBuild | undefined, motion: ToyMotion) {
+/** What `build` adds up to when it makes a toy that moves as `motion`; null when the parts are refused, or make the other kind. */
+function builds(build: ToyBuild | undefined, motion: ToyMotion): ToyNumbers | null {
   const n = build && buildToy(build).numbers;
-  return n && n.motion === motion ? Math.sqrt(n.thrustN / n.dragKgPerM) : null;
+  return n && n.motion === motion ? n : null;
 }
 
 /** Draws every other player's toys. */
@@ -92,27 +91,28 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
         car: null,
         plane: null,
         carBuild: undefined,
-        carOk: false,
-        carTop: 0,
+        carNumbers: null,
+        carBase: null,
         carAt: Number.NEGATIVE_INFINITY,
         planeBuild: undefined,
         planeOk: false,
         planeAt: Number.NEGATIVE_INFINITY,
+        seat: toys.seat,
         last: clock,
       };
       this.shown.set(id, s);
     }
     const dt = Math.min(0.1, Math.max(0, clock - s.last) / 1000);
     s.last = clock;
+    s.seat = toys.seat;
     // a build is checked when it changes, not every frame, and at most once every REBUILD_MS: until then the toy stays
     // as it was checked last
     const { car, plane } = toys;
     if (!sameBuild(car.build, s.carBuild) && clock - s.carAt >= REBUILD_MS) {
       s.carBuild = car.build;
       s.carAt = clock;
-      const top = builds(car.build, ToyMotion.ROLLS);
-      s.carOk = top !== null;
-      s.carTop = top ?? 0;
+      s.carNumbers = builds(car.build, ToyMotion.ROLLS);
+      if (s.car && s.carBase && s.carNumbers) s.car.T = carSpecOf(s.carBase, s.carNumbers);
     }
     if (!sameBuild(plane.build, s.planeBuild) && clock - s.planeAt >= REBUILD_MS) {
       s.planeBuild = plane.build;
@@ -120,9 +120,13 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
       s.planeOk = builds(plane.build, ToyMotion.FLIES) !== null;
     }
 
-    if (!s.carOk) this.dropCar(s);
+    if (!s.carNumbers) this.dropCar(s);
     else {
-      if (!s.car) s.car = g.addCar(car.x, car.z, car.h);
+      if (!s.car) {
+        s.car = g.addCar(car.x, car.z, car.h);
+        s.carBase = s.car.T;
+        s.car.T = carSpecOf(s.carBase, s.carNumbers); // their build's numbers, as their own car has them: the fan buggy's lower top speed too
+      }
       const c = s.car;
       c.mode = CarMode.REMOTE;
       c.x = car.x;
@@ -131,7 +135,7 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
       const steered =
         toys.remote === ToyKind.CAR &&
         Math.hypot(owner.x - car.x, owner.z - car.z) <= RANGE_M[ToyKind.CAR] + RANGE_SLACK_M;
-      const top = s.carTop * TOP_SPEED_SLACK;
+      const top = c.T.max * TOP_SPEED_SLACK;
       c.v = steered ? clamp(car.v, -top, top) : 0;
       c.dmg = car.dmg;
       g.placeCar(c);
@@ -150,6 +154,18 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
       at.roll = plane.roll;
       s.plane.update(at, plane.motor ? 1 : plane.y > GLIDING_M ? GLIDE_SPIN : 0, plane.broken, dt);
     }
+  }
+
+  /** For the test hook: each other player's stand, the builds their toys are drawn with, and their car's top speed (m/s). */
+  get report() {
+    return [...this.shown].map(([id, s]) => ({
+      id,
+      seat: s.seat,
+      carBuild: s.carBuild ?? null,
+      planeBuild: s.planeBuild ?? null,
+      car: s.car && { x: s.car.x, z: s.car.z, topMs: s.car.T.max },
+      plane: s.planeOk,
+    }));
   }
 
   /** Takes the toys of the player `id` away. */
