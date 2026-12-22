@@ -335,6 +335,27 @@ describe('Plåt-Pelle upgrades and paints the car on the lift', () => {
     expect(o.decals.map(d => d.decal)).toEqual(['flames', 'stripes', 'rally-number']);
   });
 
+  it('offers the motocross none of the cars upgrades, and refuses one asked for', () => {
+    const t = onLift({ car: { type: 'crosser' }, kr: 5000 }),
+      o = t.s.liftOffer(t.car);
+    if (typeof o === 'string') throw new Error(o);
+    expect(o.upgrades).toEqual([]);
+    expect(o.parts.map(p => p.slot)).toEqual([
+      'brakes',
+      'bike-suspension',
+      'sprocket',
+      'bike-tyres',
+      'pipe',
+      'neon',
+      'plastics',
+      'graphics',
+      'number',
+      'bike-rims',
+    ]); // neon fits the bike too
+    expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.UPGRADE, upgrade: 'engine' })).toBe(false);
+    expect(t.wallet.kr).toBe(5000);
+  });
+
   it('fits an upgrade once you pay, once', () => {
     const t = onLift({ kr: 2000 });
     expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.UPGRADE, upgrade: 'engine' })).toBe(true);

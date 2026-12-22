@@ -23,7 +23,7 @@ import { PART_SLOTS, type PartSlot } from './sim/car-part-types';
 import { optionOf, partsFor, shelfFor } from './sim/car-parts';
 import { isHexColour } from './sim/colour';
 import { DECAL_NAMES, DECAL_ORDER, DECALS, type Decal, takesDecal, WORKSHOP_PAINTS } from './sim/paint-jobs';
-import { UPGRADE_ORDER, UPGRADES, type Upgrade } from './sim/upgrades';
+import { UPGRADES, type Upgrade, upgradesFor } from './sim/upgrades';
 import type { CarType } from './sim/vehicle-spec';
 import { LIFT_RING_M, type YardCar, yardHeading, yardToWorld } from './skroten-yard';
 import type { GameState } from './state';
@@ -263,6 +263,7 @@ export class Skroten {
   private upgrade(c: Car, u: Upgrade) {
     return (
       !c.mods[u] &&
+      upgradesFor(c.type).includes(u) &&
       this.work(c, UPGRADE_KR[u], () => {
         c.mods[u] = true;
         return u === 'engine' && c.type === 'epa' ? EPA_TUNED : UPGRADE_DONE[u];
@@ -295,7 +296,7 @@ export class Skroten {
     if (no) return no;
     return {
       fixKr: this.repairKr(c),
-      upgrades: UPGRADE_ORDER.map(u => ({
+      upgrades: upgradesFor(c.type).map(u => ({
         upgrade: u,
         name: UPGRADE_NAMES[u],
         help: upgradeHelp(u, c),

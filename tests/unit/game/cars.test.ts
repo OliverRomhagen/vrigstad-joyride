@@ -18,6 +18,9 @@ import {
 import { Commands } from '#game/commands';
 import { CRASH_COOL_S, DMG_MAX } from '#game/health';
 import { WHEEL_NODES } from '#game/render/vehicle-registry';
+import { AIRTIME } from '#game/sim/airtime';
+import { PART_SLOTS } from '#game/sim/car-part-types';
+import { PERFORMANCE } from '#game/sim/parts/performance';
 import { UPGRADES } from '#game/sim/upgrades';
 import { type CarType, specFor } from '#game/sim/vehicle-spec';
 import { BuildingIndex } from '#world/buildings';
@@ -511,6 +514,41 @@ describe('drive', () => {
     expect(slipOnDirt({ tyres: 'studded' })).toBeLessThan(slipOnDirt({}));
     expect(slipOnDirt({ tyres: 'sport' })).toBeLessThan(slipOnDirt({}));
     expect(slipOnDirt({ tyres: 'studded' })).toBeLessThan(slipOnDirt({ tyres: 'sport' })); // only the dirt grip puts studs ahead
+  });
+
+  it("lands the bike on long-travel suspension where a stock one's landing throws it off", () => {
+    const crashedLanding = (parts: Car['parts']) => {
+      const { cars, log } = fleet({ r: [MAIN_ROAD] }, undefined, undefined, undefined, {
+        groundAt: () => 0,
+        canLaunch: () => false,
+      });
+      const c = car('crosser', 300, 0, 0, CarMode.PLAYER);
+      c.parts = parts;
+      // a hair above the ground, falling halfway between the hardest landing that holds stock and the hardest on long travel
+      c.air = 0.001;
+      c.vy = -(AIRTIME.HARD_LAND_MS + AIRTIME.HARD_LAND_MS / PERFORMANCE.LONG_TRAVEL_LANDING) / 2;
+      cars.drive(c, 0, 0, false, DT, true);
+      expect(c.air).toBe(0); // it landed in this step
+      return log.crashes.length > 0;
+    };
+    expect(crashedLanding({})).toBe(true);
+    expect(crashedLanding({ [PART_SLOTS.BIKE_SUSPENSION]: 'long-travel' })).toBe(false);
+  });
+
+  it('keeps the bike on knobbly tyres gripping harder than stock off the road, and less on it', () => {
+    const slip = (x: number, parts: Car['parts']) => {
+      const { cars } = fleet();
+      const c = car('crosser', x, 0, 0, CarMode.PLAYER);
+      c.parts = parts;
+      c.v = 10;
+      c.vh = -0.3; // the line of travel is off the nose
+      cars.drive(c, 0, 0, false, DT, true);
+      return Math.abs(c.slip);
+    };
+    const offRoadX = 300,
+      onRoadX = 0;
+    expect(slip(offRoadX, { [PART_SLOTS.BIKE_TYRES]: 'knobbly' })).toBeLessThan(slip(offRoadX, {}));
+    expect(slip(onRoadX, { [PART_SLOTS.BIKE_TYRES]: 'knobbly' })).toBeGreaterThan(slip(onRoadX, {}));
   });
 
   it('only rolls when it is wrecked', () => {
