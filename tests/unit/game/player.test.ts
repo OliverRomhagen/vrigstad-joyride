@@ -18,6 +18,7 @@ import {
   WALL_R_M,
   walk,
 } from '#game/player';
+import { ROOF_BOX_HEIGHT_M } from '#game/sim/parts/roof';
 import { specFor } from '#game/sim/vehicle-spec';
 import { BuildingIndex } from '#world/buildings';
 import { BuildingKind, type WorldBounds } from '#world/data';
@@ -242,6 +243,13 @@ describe('standing on cars (#451)', () => {
     expect(carTopAt(c, 0, 1)).toBe(1.54); // under the roof
     expect(carTopAt(c, 0, -1.5)).toBe(0.98); // the bonnet, ahead of the windscreen
     expect(carTopAt(c, 0, 2.2)).toBe(0.98); // the load deck behind the roof
+  });
+
+  it('puts you higher on a car with a roof box, and not with the other roof parts (#456)', () => {
+    const c = volvo();
+    expect(carTopAt({ ...c, parts: { roof: 'roof-box' } }, 0, 1)).toBeCloseTo(1.54 + ROOF_BOX_HEIGHT_M);
+    expect(carTopAt({ ...c, parts: { roof: 'light-bar' } }, 0, 1)).toBe(1.54);
+    expect(carTopAt({ ...c, parts: { roof: 'roof-box' } }, 0, 2.2)).toBe(0.98); // the boot has no box
   });
 
   it('pulls you up onto the roof when you jump at the side of a car', () => {
