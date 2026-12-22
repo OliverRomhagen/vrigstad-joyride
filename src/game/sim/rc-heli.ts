@@ -18,6 +18,11 @@ export const RC_HELI = {
   GRAVITY_MS2: 9.8,
   /** 1/s: how quickly the rotor's inflow damps a climb or a sink, so a full stick up climbs at about 4 m/s */
   VERT_DAMP_PER_S: 2.5,
+  /**
+   * the share of the weight the collective lets go of at full stick down, so it sinks at about 2.4 m/s: under
+   * CRASH_SINK_MS, as down is a key held to the ground and a touch button, with nothing between it and centred
+   */
+  SINK_SHARE: 0.6,
   /** the steepest it tilts at full stick (rad), and how quickly the tilt follows the stick (s) */
   TILT_MAX_RAD: 0.45,
   TILT_RESPONSE_S: 0.25,
@@ -104,7 +109,10 @@ export function stepHeli(c: RcHeli, stick: HeliStick, w: PlaneWorld, dt: number,
   const ground = w.groundAt(c.x, c.z),
     height = c.y - ground,
     // the collective's share: above the hover share climbs, below it sinks; the climb fades out towards the ceiling
-    share = lift >= 0 ? hover + lift * (1 - hover) * clamp(1 - height / H.CEILING_M, 0, 1) : hover * (1 + lift);
+    share =
+      lift >= 0
+        ? hover + lift * (1 - hover) * clamp(1 - height / H.CEILING_M, 0, 1)
+        : hover * (1 + lift * H.SINK_SHARE);
   // trimmed so a tilt costs no height, arcade style: the rotor's pull up against the weight, and the inflow's damping
   c.vy += (share * H.THRUST_MS2 - H.GRAVITY_MS2 - H.VERT_DAMP_PER_S * c.vy) * dt;
 

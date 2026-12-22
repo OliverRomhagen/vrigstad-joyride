@@ -41,7 +41,7 @@ describe('rc heli: hovering', () => {
     fly(c, stick({ lift: 1 }), 2);
     expect(c.y).toBeGreaterThan(15);
     const y = c.y;
-    fly(c, stick({ lift: -0.5 }), 2);
+    fly(c, stick({ lift: -1 }), 2);
     expect(c.y).toBeLessThan(y - 2);
   });
 
@@ -97,8 +97,15 @@ describe('rc heli: the ground', () => {
     expect(c.y).toBe(0);
   });
 
-  it('crashes into the ground sinking fast', () => {
+  it('lands at full stick down without breaking: down is a key held to the ground', () => {
     const c = aloft(30);
+    expect(fly(c, stick({ lift: -1 }), 20)).toBe(HeliEvent.LANDED);
+    expect(c.broken).toBe(false);
+  });
+
+  it('crashes into the ground sinking fast', () => {
+    const c = aloft(1);
+    c.vy = -1.5 * RC_HELI.CRASH_SINK_MS; // dropped, as off a roof's edge with the collective cut
     expect(fly(c, stick({ lift: -1 }), 20)).toBe(HeliEvent.CRASHED);
     expect(c.broken).toBe(true);
     expect(fly(c, stick({ lift: 1 }), 1)).toBe(HeliEvent.NONE); // broken, it stays down
