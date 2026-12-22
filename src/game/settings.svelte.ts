@@ -102,6 +102,15 @@ export const SETTINGS = {
     default: true,
     needsReload: false,
   },
+  INVERT_CLIMB: {
+    id: 'invert-climb',
+    kind: SettingKind.TOGGLE,
+    label: 'Invert the climb',
+    help: 'Flying the RC plane (Lab: rc) by keys or the joystick, up dives and down climbs, as on a real RC stick.',
+    group: SETTING_GROUPS.CONTROLS,
+    default: false,
+    needsReload: false,
+  },
   CEL_SHADED,
   OUTLINES: {
     id: 'outlines',

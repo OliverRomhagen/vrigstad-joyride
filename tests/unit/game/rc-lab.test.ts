@@ -7,7 +7,7 @@ import { specFor } from '#game/sim/vehicle-spec';
 const DT = 1 / 60;
 
 // the toys' stand at (0, 0), facing east: the car there, the plane 1.6 m south of it, on flat ground with no houses
-function setup(mouseFlies = false) {
+function setup(mouseFlies = false, invertClimb = false) {
   const game = { started: true, inCar: false, onRoof: false, titleCardT: 0 },
     view = { camYaw: Math.PI / 2, camPitch: 0.3, lookOff: 0 },
     player = { x: -1, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: Math.PI / 2, speed: 0, phase: 0 },
@@ -16,6 +16,7 @@ function setup(mouseFlies = false) {
     {
       coarse: false,
       mouseFlies,
+      invertClimb,
       game,
       view,
       player,
@@ -174,6 +175,15 @@ describe('rc lab: flying with the mouse', () => {
     for (let i = 0; i < 60; i++) lab.step(DT, 0, 0, false);
     expect(lab.plane.pitch).toBeGreaterThan(0.2);
     expect(lab.plane.y).toBeGreaterThan(y);
+  });
+
+  it('dives on the stick forward with the climb inverted', () => {
+    const s = setup(false, true);
+    s.player.x = 0;
+    s.player.z = 1.6;
+    s.lab.press();
+    for (let i = 0; i < 30; i++) s.lab.step(DT, 1, 0, false);
+    expect(s.lab.plane.pitch).toBeLessThan(0);
   });
 
   it('flies by the keys while one is held, whatever the mouse points at', () => {

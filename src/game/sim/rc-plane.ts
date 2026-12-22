@@ -188,7 +188,7 @@ function breakUp(p: RcPlane, how: PlaneEvent, w: PlaneWorld) {
  * Flying with the mouse (the `fly-with-mouse` setting): how hard the stick follows the aim. The bank is this times the
  * heading still to turn (rad), the climb this times the pitch still to reach, each at most a full stick.
  */
-export const MOUSE_AIM = {
+const MOUSE_AIM = {
   BANK_PER_RAD: 2.5,
   CLIMB_PER_RAD: 3,
 };
