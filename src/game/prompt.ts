@@ -180,10 +180,15 @@ export class ActionPrompt {
       this.show(pr, '<kbd>E</kbd>Go outside');
     } else if (this.g.remote?.steering) {
       pr.hidden = this.g.menuOpen;
-      // on a keyboard, what Space does with the toy beside it, after the controls' toast has gone; touch labels its button
+      // on a keyboard, what Space (and Shift, for the helicopter) does with the toy, after the controls' toast has gone; touch labels its buttons
       const space = coarse
         ? ''
-        : '<span class="also"><kbd>Space</kbd>' + (this.g.remote.plate?.brake ?? '') + '</span>';
+        : '<span class="also"><kbd>Space</kbd>' +
+          (this.g.remote.plate?.brake ?? '') +
+          '</span>' +
+          (this.g.remote.plate?.down
+            ? '<span class="also"><kbd>Shift</kbd>' + this.g.remote.plate.down + '</span>'
+            : '');
       this.show(pr, '<kbd>E</kbd>' + this.g.remote.prompt + space);
     } else if (this.g.wandOut) {
       pr.hidden = this.g.menuOpen;

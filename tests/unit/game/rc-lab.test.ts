@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type Car, CarMode, newCar } from '#game/cars';
-import { RANGE_M, RcLab, signalAt, ToyKind } from '#game/rc-lab';
+import { RANGE_M, RcLab, signalAt, TOY_PITCH_RAD, ToyKind } from '#game/rc-lab';
+import { HeliEvent } from '#game/sim/rc-heli';
 import { RC_PLANE } from '#game/sim/rc-plane';
 import type { GunShot } from '#game/sim/toy-guns';
 import { DEFAULT_BUILDS, ToySlot, VARIANT_BUILDS } from '#game/sim/toy-parts';
@@ -8,19 +9,24 @@ import { specFor } from '#game/sim/vehicle-spec';
 
 const DT = 1 / 60;
 
-// the toys' stand at (0, 0), facing east: the car there, the plane 1.6 m south of it, on flat ground with no houses
+// the toys' stand at (0, 0), facing east: the car there, the plane 1.6 m south of it and the helicopter 3.2 m, on flat
+// ground with no houses
 function setup(mouseFlies = false, invertClimb = false) {
   const game = { started: true, inCar: false, onRoof: false, titleCardT: 0 },
     view = { camYaw: Math.PI / 2, camPitch: 0.3, lookOff: 0 },
     player = { x: -1, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: Math.PI / 2, speed: 0, phase: 0 },
     toasts: string[] = [],
     trigger = { held: false },
-    shots: { shot: GunShot; sizeK: number }[] = [];
+    shots: { shot: GunShot; sizeK: number }[] = [],
+    held = { down: false }; // Shift, or the touch Down button
   const lab = new RcLab(
     {
       coarse: false,
       mouseFlies,
       invertClimb,
+      get descending() {
+        return held.down;
+      },
       game,
       view,
       player,
@@ -47,7 +53,7 @@ function setup(mouseFlies = false, invertClimb = false) {
     { x: 0, z: 0 },
     Math.PI / 2,
   );
-  return { game, view, player, lab, toasts, trigger, shots };
+  return { game, view, player, lab, toasts, trigger, shots, held };
 }
 
 describe('rc lab: the remote’s range', () => {
@@ -316,5 +322,115 @@ describe('rc lab: the plane’s guns', () => {
     expect(at.x - lab.plane.x).toBeGreaterThan(20); // ahead, to the east
     lab.press();
     expect(lab.aimMark(1, at)).toBe(false);
+  });
+});
+
+describe('rc lab: the helicopter', () => {
+  // beside the helicopter at its stand, 3.2 m south of the car, with its remote taken
+  const flying = (mouseFlies = false) => {
+    const s = setup(mouseFlies);
+    s.player.x = 0;
+    s.player.z = 3.6;
+    expect(s.lab.near()).toBe(ToyKind.HELI);
+    expect(s.lab.prompt).toBe('Fly the RC helicopter');
+    s.lab.press();
+    return s;
+  };
+  // Space, the collective up, held for `secs` s
+  const climb = (lab: RcLab, secs: number) => {
+    for (let t = 0; t < secs; t += DT) lab.step(DT, 0, 0, true);
+  };
+
+  it('takes the helicopter’s remote, and it waits on its skids until the collective goes up', () => {
+    const { lab } = flying();
+    expect(lab.steering).toBe(ToyKind.HELI);
+    for (let i = 0; i < 60; i++) lab.step(DT, 1, 1, false); // the stick alone doesn't lift it
+    expect(lab.heli.onGround).toBe(true);
+    expect(lab.heli.z).toBeCloseTo(3.2);
+    expect(lab.plate?.brake).toBe('Up');
+    expect(lab.plate?.down).toBe('Down');
+  });
+
+  it('takes off with the collective up, and holds its height with it centred', () => {
+    const { lab } = flying();
+    climb(lab, 1.5);
+    expect(lab.heli.onGround).toBe(false);
+    expect(lab.report.heliEvent).toBe(HeliEvent.TOOK_OFF);
+    const y = lab.heli.y;
+    expect(y).toBeGreaterThan(2);
+    for (let i = 0; i < 60; i++) lab.step(DT, 0, 0, false);
+    expect(Math.abs(lab.heli.y - y)).toBeLessThan(1.5); // the climb fading, then held
+    expect(lab.heliRotor).toBeGreaterThan(0.5);
+  });
+
+  it('flies forward on W and turns on D', () => {
+    const { lab } = flying();
+    climb(lab, 1.5);
+    for (let i = 0; i < 120; i++) lab.step(DT, 1, 0, false);
+    expect(lab.heli.x).toBeGreaterThan(5); // east, where its nose points
+    expect(Math.abs(lab.heli.z - 3.2)).toBeLessThan(0.5);
+    const h = lab.heli.h;
+    for (let i = 0; i < 30; i++) lab.step(DT, 0, 1, false);
+    expect(lab.heli.h).toBeGreaterThan(h + 0.5); // right, towards the south
+    expect(lab.camera?.h).toBeCloseTo(lab.heli.h);
+  });
+
+  it('lands softly on the collective down, and keeps its remote in your hand', () => {
+    const { lab, held } = flying();
+    climb(lab, 1.5);
+    held.down = true;
+    let steps = 0;
+    while (!lab.heli.onGround && steps++ < 60 * 20) lab.step(DT, 0, 0, false);
+    expect(lab.heli.onGround).toBe(true);
+    expect(lab.heli.broken).toBe(false);
+    expect(lab.report.heliEvent).toBe(HeliEvent.LANDED);
+    expect(lab.steering).toBe(ToyKind.HELI);
+  });
+
+  it('crashes flying into the ground at speed, and is back at its stand a moment later', () => {
+    const { lab, held } = flying();
+    climb(lab, 1.5);
+    for (let i = 0; i < 120; i++) lab.step(DT, 1, 0, false); // up to speed
+    held.down = true;
+    for (let t = 0; t < 10 && !lab.heliBroken; t += DT) lab.step(DT, 1, 0, false); // down, still tilted forward
+    expect(lab.heliBroken).toBe(true);
+    expect(lab.report.heli.broken).toBe(true);
+    expect(lab.report.breaks).toBe(1);
+    held.down = false;
+    for (let t = 0; t < 3; t += DT) lab.step(DT, 0, 0, false);
+    expect(lab.heliBroken).toBe(false);
+    expect(lab.steering).toBeNull();
+    expect(lab.heli.onGround).toBe(true);
+    expect(lab.heli.broken).toBe(false);
+    expect(lab.heli.x).toBeCloseTo(0);
+    expect(lab.heli.z).toBeCloseTo(3.2);
+  });
+
+  it('out of range drops the remote, and the helicopter sinks down to land on its own', () => {
+    const { lab, player } = flying();
+    climb(lab, 1.5);
+    let steps = 0;
+    while (lab.steering && steps++ < 60 * 60) lab.step(DT, 1, 0, false);
+    expect(lab.steering).toBeNull();
+    expect(Math.hypot(lab.heli.x - player.x, lab.heli.z - player.z)).toBeGreaterThanOrEqual(RANGE_M[ToyKind.HELI]);
+    steps = 0;
+    while (!lab.heli.onGround && steps++ < 60 * 60) lab.step(DT, 0, 0, false);
+    expect(lab.heli.onGround).toBe(true);
+    expect(lab.heli.broken).toBe(false);
+  });
+
+  it('turns where the mouse points, flying with the mouse, and slides sideways on A/D', () => {
+    const { lab, view } = flying(true);
+    expect(lab.aiming).toBe(true);
+    climb(lab, 1.5);
+    lab.aimBy(-Math.PI / 2, 0.1); // from east to north, and the camera tilts down a little
+    expect(view.camPitch).toBeCloseTo(TOY_PITCH_RAD[ToyKind.HELI] + 0.1);
+    expect(lab.camera?.h).toBeCloseTo(0);
+    for (let i = 0; i < 120; i++) lab.step(DT, 0, 0, false);
+    expect(Math.abs(lab.heli.h)).toBeLessThan(0.1);
+    const x = lab.heli.x;
+    for (let i = 0; i < 90; i++) lab.step(DT, 0, 1, false); // D: to the right, east, with the nose still north
+    expect(lab.heli.x).toBeGreaterThan(x + 1);
+    expect(Math.abs(lab.heli.h)).toBeLessThan(0.1);
   });
 });
