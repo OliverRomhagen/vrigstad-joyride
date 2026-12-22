@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { expect, test, vi } from 'vitest';
 import { GROUND_RELIEF_MATERIAL } from '#game/render/ground-materials';
 import { HOUSE_FRAMES_MATERIAL, HOUSE_SHELLS_MATERIAL } from '#game/render/house-materials';
+import { bakeInkEdges } from '#game/render/ink-edges';
 import {
   INK_ANY_DISTANCE_FLAG,
   INK_COVERS_KEY,
@@ -16,6 +17,7 @@ import { hasFlakes, setFlakes } from '#game/render/paint-flakes';
 import {
   FINISH_LEVELS,
   finishOf,
+  INK_CREASE_DEG,
   INK_NEAR_COARSE_M,
   INK_NEAR_M,
   INK_NEAR_MARGIN_M,
@@ -794,16 +796,18 @@ test('with the ink pass, nothing is baked on a frame the pass does not draw, and
   expect(flat.geometry.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(false);
 });
 
-test('with the ink pass, a mesh inked after another mesh baked their shared geometry has its shader built again', () => {
+test('with the ink pass, a mesh drawn before another baked their shared geometry has its shader built again once inked', () => {
   // already non-indexed, so the bake adds the edges without changing the attributes a shader built before it reads
   const shared = new THREE.BoxGeometry().toNonIndexed(),
     scene = new THREE.Scene(),
     first = new THREE.Mesh(shared, new THREE.MeshLambertMaterial()),
     later = new THREE.Mesh(shared, new THREE.MeshLambertMaterial()),
     { style } = screenInkStyle({ render: () => {} });
+  scene.add(later);
+  style.render(scene, camera); // later is drawn without ink, before the geometry has its edges
   first.userData[INK_FLAG] = true;
-  scene.add(first, later);
-  style.render(scene, camera); // first bakes the geometry; later is drawn without ink
+  scene.add(first);
+  style.render(scene, camera); // first bakes the geometry
   expect(shared.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(true);
   const version = later.material.version;
   later.userData[INK_FLAG] = true;
@@ -818,6 +822,22 @@ test('with the ink pass, a mesh inked after another mesh baked their shared geom
   scene.add(fresh);
   style.render(scene, camera);
   expect(fresh.material.version).toBe(0);
+});
+
+test('with the ink pass, a mesh first drawn on a baked geometry without ink keeps its shader once inked', () => {
+  // a cat: its coat's geometry is baked when it's built, and the cat is inked only once it rides a car (#1959)
+  const baked = new THREE.BoxGeometry().toNonIndexed(),
+    scene = new THREE.Scene(),
+    cat = new THREE.Mesh(baked, new THREE.MeshLambertMaterial()),
+    { style } = screenInkStyle({ render: () => {} });
+  bakeInkEdges(baked, INK_CREASE_DEG);
+  scene.add(cat);
+  style.render(scene, camera); // on the ground, without ink
+  const version = cat.material.version;
+  cat.userData[INK_FLAG] = true; // gets into a car
+  style.render(scene, camera);
+  style.render(scene, camera);
+  expect(cat.material.version).toBe(version);
 });
 
 test('with the ink pass, a mesh inked while outlines are off has its shader built again once another bakes their geometry', () => {

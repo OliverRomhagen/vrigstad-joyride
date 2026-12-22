@@ -4,10 +4,11 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { LampState } from '#game/car-lamps';
 import { NO_FLAT } from '#game/cars';
 import { type CarParts, noParts, PART_SLOTS, type PartSlot } from '#game/sim/car-part-types';
+import { STEP_S } from '#game/sim/fixed-step';
 import { DECALS, type Decal } from '#game/sim/paint-jobs';
 import { paintLook } from '#game/sim/parts/finish';
 import { projectOnBody } from './body-projection';
-import { PART_DRAWERS, type PartTarget } from './car-parts';
+import { PART_DRAWERS, type PartDrawer, type PartFrame, type PartTarget } from './car-parts';
 import { LAMP_GROUPS, type Lamp, type LampGroup, LampLook, type LitLook } from './lamp-look';
 import { decalMeshes, disposeDecal } from './paint-decals';
 import { ownedFor, restyle, setPaintOf } from './paint-looks';
@@ -24,7 +25,17 @@ import {
   WHEEL_NODES,
 } from './vehicle-registry';
 
-type Car = { mesh: THREE.Object3D; x: number; z: number; h: number; saleKr?: number; flat?: number; parts?: CarParts }; // flat: the burst tyre, as on the sim's Car
+type Car = {
+  mesh: THREE.Object3D;
+  x: number;
+  z: number;
+  h: number;
+  saleKr?: number;
+  flat?: number;
+  parts?: CarParts;
+  v?: number;
+  yr?: number;
+}; // v, yr: speed and yaw rate; flat: the burst tyre, as on the sim's Car
 type Definition = NonNullable<ReturnType<typeof vehicleDefinition>>;
 // y: the pivot's height with the tyre whole; steered: inside the model's steering node, which turns it
 type Wheel = { pivot: THREE.Group; spin: THREE.Group; front: boolean; radius: number; y: number; steered: boolean };
@@ -55,6 +66,11 @@ type View = {
   decal: Decal | null; // Plåt-Pelle's decal, and its meshes on the loaded model's body
   decals: THREE.Mesh[];
   parts: CarParts; // the car's parts, as last handed over; drawn on the model once it has loaded
+  moving: { drawer: PartDrawer; id: string }[]; // the worn parts that animate (a drawer's tick), set when they are fitted
+  target?: PartTarget; // the model and materials the drawers work on, made once with the model
+  lastSpeed: number; // the car's speed when it last changed (m/s), for the acceleration the moving parts read
+  sinceSpeedS: number; // time since the speed last changed (s): it changes only on a sim step, not every frame
+  longAcc: number; // the acceleration last measured over those steps (m/s²)
   steering?: Steering;
   steer: number; // rad the front wheels are turned, as last synced
 };
@@ -138,7 +154,9 @@ export class VehicleVisuals {
     private readonly coarse: boolean,
     private readonly onBody?: (car: Car, body: THREE.Object3D) => (() => void) | undefined,
     private readonly lampsOf?: (car: Car) => LampState,
+    private readonly calmMotion?: () => boolean, // reduced motion: the moving parts (blinking, swinging) hold still
   ) {}
+  private readonly partFrame: PartFrame = { timeS: 0, dt: 0, calm: false, longAcc: 0, latAcc: 0 };
   /** A model's loaded scene, fetched and parsed once and shared: clone it, or read it without changing it. */
   template(definition: { id: string; url: string }) {
     let task = this.templates.get(definition.id);
@@ -330,8 +348,18 @@ export class VehicleVisuals {
         },
         lamp: (mesh, group) => this.addLamp(view, mesh, group),
       };
-    for (const slot of Object.keys(PART_DRAWERS) as PartSlot[])
-      PART_DRAWERS[slot].apply(target, view.parts[slot] ?? null);
+    view.target = target;
+    view.moving = [];
+    // parts fitted on a standing car start from its speed now, not the one it had when it was attached
+    view.lastSpeed = view.car.v ?? 0;
+    view.sinceSpeedS = 0;
+    view.longAcc = 0;
+    for (const slot of Object.keys(PART_DRAWERS) as PartSlot[]) {
+      const drawer = PART_DRAWERS[slot],
+        id = view.parts[slot];
+      drawer.apply(target, id ?? null);
+      if (id && drawer.tick) view.moving.push({ drawer, id });
+    }
     if (view.color) this.paint(view.car, view.color); // a part painted with the car takes its colour
   }
   // a part's mesh that lights with the car's lamps of a group, like the model's own; the function it returns takes it off the car
@@ -382,6 +410,10 @@ export class VehicleVisuals {
       decal: null,
       decals: [],
       parts: car.parts ?? noParts(), // a car that comes with parts has them drawn once its model loads
+      moving: [],
+      lastSpeed: car.v ?? 0,
+      sinceSpeedS: 0,
+      longAcc: 0,
       selected: false,
       removed: false,
       x: car.x,
@@ -452,7 +484,30 @@ export class VehicleVisuals {
       for (const beacon of view.beacons)
         beacon.emissiveIntensity = view.selected && Math.floor(this.time / 0.22) % 2 ? 1.8 : 0;
       if (this.lampsOf && view.lamps.length && view.root?.visible) this.light(view, this.lampsOf(view.car));
+      if (view.moving.length) this.moveParts(view, dt);
     }
+  }
+  // the worn parts that animate, from the car's own speed and yaw: a standing car or a hidden model costs the loop one check
+  private moveParts(view: View, dt: number) {
+    const car = view.car,
+      frame = this.partFrame;
+    frame.timeS = this.time;
+    frame.dt = dt;
+    frame.calm = this.calmMotion?.() ?? false;
+    // the speed moves only on a sim step, so measure over the steps' time: at 144 Hz most frames see no step, and dividing by the
+    // frame's dt would read nothing, then 2.4 times the push. With no step for longer than one, the car holds its speed
+    const v = car.v ?? 0;
+    view.sinceSpeedS += dt;
+    if (v !== view.lastSpeed) {
+      // no time passed (a paused redraw after a console command, a teleport): a new speed, but no push to read from it
+      if (view.sinceSpeedS > 0) view.longAcc = (v - view.lastSpeed) / view.sinceSpeedS;
+      view.lastSpeed = v;
+      view.sinceSpeedS = 0;
+    } else if (view.sinceSpeedS > STEP_S * 1.5) view.longAcc = 0;
+    frame.longAcc = view.longAcc;
+    frame.latAcc = v * (car.yr ?? 0);
+    if (!view.root?.visible || !view.target) return;
+    for (const m of view.moving) m.drawer.tick?.(view.target, m.id, frame);
   }
   /** Whether the car's detailed model has loaded (false while loading, if it failed, or for a car without one). */
   loaded(car: Car) {

@@ -6,11 +6,20 @@ import type { CarType } from './vehicle-spec';
 /** The places on a car that take a part. Extended by each part's PR. */
 export const PART_SLOTS = {
   RIMS: 'rims',
+  LGF: 'lgf',
+  DICE: 'dice',
   FINISH: 'finish',
   VINYL: 'vinyl',
   STICKER: 'sticker',
   SPOILER: 'spoiler',
   ROOF: 'roof',
+  FRONT_BUMPER: 'front-bumper',
+  REAR_BUMPER: 'rear-bumper',
+  MOOSE_BAR: 'moose-bar',
+  SKIRTS: 'skirts',
+  DIFFUSER: 'diffuser',
+  HOOD: 'hood',
+  ARCHES: 'arches',
   EXHAUST: 'exhaust',
   TINT: 'tint',
   HEADLIGHTS: 'headlights',
@@ -19,6 +28,12 @@ export const PART_SLOTS = {
   GEARBOX: 'gearbox',
   BRAKES: 'brakes',
   TYRES: 'tyres',
+  BIKE_SUSPENSION: 'bike-suspension',
+  SPROCKET: 'sprocket',
+  BIKE_TYRES: 'bike-tyres',
+  PIPE: 'pipe',
+  SMOKE: 'smoke',
+  UNDERHOOD: 'underhood',
   SUSPENSION: 'suspension',
   NEON: 'neon',
   BIKE_PLASTICS: 'plastics',
@@ -47,6 +62,8 @@ export const PART_EFFECTS = {
   DAMAGE: 'damage',
   BRAKE: 'brake', // the braking deceleration
   DIRT_GRIP: 'dirt-grip', // the share of its grip a car keeps on the raceway's dirt
+  OFFROAD_GRIP: 'offroad-grip', // the share of its grip a vehicle keeps off the road, on grass and dirt both
+  LANDING: 'landing', // the share of a landing's downward speed that is felt: under 1, a landing that would crash holds
 } as const;
 export type PartEffect = (typeof PART_EFFECTS)[keyof typeof PART_EFFECTS];
 

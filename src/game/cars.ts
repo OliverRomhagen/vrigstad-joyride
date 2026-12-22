@@ -32,7 +32,9 @@ import {
   type CarMods,
   dirtGripShare,
   gripShare,
+  landingShare,
   noMods,
+  offroadGripShare,
   steerResponseOf,
   topSpeedOf,
 } from './sim/upgrades';
@@ -45,9 +47,11 @@ const WIDEST_ROAD_M = Math.max(...Object.values(ROAD_W)); // the widest road's w
 const CAR_BY_YOU_M = 3.5, // the car command parks this far to your side
   PARK_CLEAR_M = 2.6; // a parked car stands this clear of any wall
 export const PARK_HALF_LENGTH_M = 2.75; // half the longest model (impala1970, 5.49 m): it can stand across a crossing road's edge
-// The driving model's numbers, in one object so the tunables registry can change them while the game runs; drive()
-// reads them every frame as plain properties. Each one's unit, range and meaning are in sim/car-tunables.ts, and only
-// there, so they can't drift apart; the comments here keep the reasons.
+/**
+ * The driving model's numbers, in one object so the tunables registry can change them while the game runs; drive()
+ * reads them every frame as plain properties. Each one's unit, range and meaning are in sim/car-tunables.ts, and only
+ * there, so they can't drift apart; the comments here keep the reasons. The wiki shows DRIFT_MIN_V, in m/s.
+ */
 export const DRIVING = {
   DRIFT_MIN_V: 7.5,
   DRIFT_KEEP_V: 4,
@@ -817,7 +821,11 @@ export class Fleet {
       c.spin *= Math.exp(-DRIVING.SPIN_DECAY * dt);
     } else c.spin = 0;
     c.h = wrap(c.h + (c.yr * c.spin > 0 ? (Math.abs(c.yr) > Math.abs(c.spin) ? c.yr : c.spin) : c.yr + c.spin) * dt); // steering into the slide doesn't stack on the carried yaw; counter-steer cancels it
-    const full = DRIVING.GRIP * gripShare(c.mods, c.parts) * (dirt ? DRIVING.DIRT_GRIP * dirtGripShare(c.parts) : 1), // sport springs and tyres grip harder
+    const full =
+        DRIVING.GRIP *
+        gripShare(c.mods, c.parts) *
+        (dirt ? DRIVING.DIRT_GRIP * dirtGripShare(c.parts) : 1) *
+        (road ? 1 : offroadGripShare(c.parts)), // sport springs and tyres grip harder
       grip = c.drift
         ? DRIVING.DRIFT_GRIP
         : c.loose > 0
@@ -849,7 +857,8 @@ export class Fleet {
     clampInside(bounds, c, 4);
     if (this.g.groundAt && this.g.canLaunch) {
       const landedMs = stepAir(c, g0, this.g.groundAt(c.x, c.z), dt, this.g.canLaunch(lx, lz));
-      if (landedMs > 0 && landingKind(landedMs) === LandingKind.CRASH) this.g.crash(c, null, landedMs, c); // it lands on its own wheels: the touch is under the car
+      const felt = landedMs * landingShare(c.parts); // long-travel suspension takes some of it
+      if (felt > 0 && landingKind(felt) === LandingKind.CRASH) this.g.crash(c, null, felt, c); // it lands on its own wheels: the touch is under the car
     }
     const vx = Math.sin(c.vh) * c.v,
       vz = -Math.cos(c.vh) * c.v,

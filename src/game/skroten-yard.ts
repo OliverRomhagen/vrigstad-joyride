@@ -43,13 +43,14 @@ const HALL_H_M = 6,
 const FENCE_H_M = 2.9, // to the top wire
   HUT_H_M = 2.85,
   CONTAINERS_H_M = 5.2, // two side by side and a third across them
-  OWNER_H_M = 1.8,
   WRECK_H_M = 1.5,
   STACKED_WRECKS_H_M = 2.7,
   TRACTOR_H_M = 2.8,
   LOOSE_WHEEL_H_M = 0.5,
   HEAP_H_PER_R = 0.65, // a heap's height, per metre of its radius
   TYRE_H_M = 0.24; // one tyre, of a stack of n
+/** A heap is laid out as two squares this wide per metre of its radius, one turned 45°. */
+export const HEAP_SIDE_PER_R = 1.6;
 /** The workshop's garage door: wide and tall enough to drive in, in the middle of its end towards the road. */
 export const WORKSHOP_DOOR = { w: 6.5, h: 3.8 } as const;
 /**
@@ -589,7 +590,6 @@ export function yardLayout(
 
   solid(rect(HUT.u, HUT.v, HUT.w, HUT.d), HUT_H_M);
   solid(rect(CONTAINERS.u, CONTAINERS.v, CONTAINERS.w, CONTAINERS.d * 2), CONTAINERS_H_M);
-  solid(rect(OWNER_UV.u, OWNER_UV.v, 0.7, 0.7), OWNER_H_M); // Plåt-Pelle stands his ground
 
   const yardCars: YardCar[] = [],
     forSale: YardCar[] = [];
@@ -658,8 +658,8 @@ export function yardLayout(
     { u: 28, v: 46, r: 4 }, // behind the workshop
   ];
   for (const h of heaps) {
-    solid(rect(h.u, h.v, h.r * 1.6, h.r * 1.6, Math.PI / 4), h.r * HEAP_H_PER_R);
-    solid(rect(h.u, h.v, h.r * 1.6, h.r * 1.6), h.r * HEAP_H_PER_R);
+    solid(rect(h.u, h.v, h.r * HEAP_SIDE_PER_R, h.r * HEAP_SIDE_PER_R, Math.PI / 4), h.r * HEAP_H_PER_R);
+    solid(rect(h.u, h.v, h.r * HEAP_SIDE_PER_R, h.r * HEAP_SIDE_PER_R), h.r * HEAP_H_PER_R);
   }
 
   const tyres: Tyres[] = [

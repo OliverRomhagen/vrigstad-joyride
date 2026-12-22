@@ -23,6 +23,11 @@ export class MenuTabs implements TabsState {
   selected = $state<MenuTab | null>(null);
   /** how many times the menu has opened: a tab that shows the game as it was at that moment reads it afresh on each */
   opens = $state(0);
+
+  /** `tab` if the bar has it, else its first: Friends is added only with the multiplayer lab on, yet ?menu= can name it */
+  orFirst(tab: MenuTab): MenuTab | null {
+    return this.list.some(t => t.id === tab) ? tab : (this.list[0]?.id ?? null);
+  }
 }
 
 /** The trisslott's record, as the kiosk's tickets report it. */

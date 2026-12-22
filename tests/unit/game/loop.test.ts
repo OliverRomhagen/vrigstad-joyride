@@ -18,7 +18,17 @@ const noop = () => {};
 function makeLoop(extra: Partial<GameLoopDeps> = {}) {
   const car = { x: 0, z: 0, h: 0, vh: 0, v: 0, mode: CarMode.PLAYER };
   const known: Partial<GameLoopDeps> = {
-    game: { paused: false, started: false, inCar: true, pcar: car, clockS: 0, titleCardT: 0, ramCool: 0, jumpQ: false },
+    game: {
+      paused: false,
+      started: false,
+      inCar: true,
+      pcar: car,
+      clockS: 0,
+      titleCardT: 0,
+      titleCardShowT: 0,
+      ramCool: 0,
+      jumpQ: false,
+    },
     player: { x: 0, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0, emote: null },
     health: { hp: 3 },
     places: { inside: null },
@@ -83,6 +93,31 @@ describe('GameLoop', () => {
     loop.addFrameUpdate(alpha => alphas.push(alpha));
     frame(STEP_S * 1500); // a step and a half (ms)
     expect(alphas[0]).toBeCloseTo(0.5);
+  });
+
+  it("frees you after a title card's hold, and keeps a long card's text up until it has been read", () => {
+    const releaseTitleCard = vi.fn(),
+      hideTitleCard = vi.fn(),
+      { frame, game } = makeLoop({ releaseTitleCard, hideTitleCard }),
+      second = (s: number) => {
+        for (let i = 1; i <= 60; i++) frame((s - 1) * 1000 + (i * 1000) / 60);
+      };
+    game.titleCardT = 2.9; // under the 3 s checked below: steps of 1/60 s leave a crumb of float
+    game.titleCardShowT = 5.9; // a radio line to read
+    for (let s = 1; s <= 3; s++) second(s);
+    expect(game.titleCardT).toBeLessThanOrEqual(0); // you move again
+    expect(releaseTitleCard).toHaveBeenCalledTimes(1);
+    expect(hideTitleCard).not.toHaveBeenCalled(); // and the text stays
+    for (let s = 4; s <= 6; s++) second(s);
+    expect(hideTitleCard).toHaveBeenCalledTimes(1);
+
+    const plainRelease = vi.fn(),
+      plainHide = vi.fn(),
+      plain = makeLoop({ releaseTitleCard: plainRelease, hideTitleCard: plainHide });
+    plain.game.titleCardT = plain.game.titleCardShowT = 2.9; // a card with nothing more to read
+    for (let i = 1; i <= 240; i++) plain.frame((i * 1000) / 60);
+    expect(plainHide).toHaveBeenCalledTimes(1); // it goes as you move again
+    expect(plainRelease).not.toHaveBeenCalled();
   });
 
   it('moves the time of day once a step, by the step, and not while paused', () => {
