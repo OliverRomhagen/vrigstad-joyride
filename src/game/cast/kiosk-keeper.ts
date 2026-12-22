@@ -147,19 +147,25 @@ const NIGHT_BODY: CastBody = {
 };
 
 /** The kiosk keeper by day: the service smile, the korvtång up and the hagelbössa on its hooks under the counter, or
- * `armed`, up over the counter at you instead of the korvtång. */
-export const kioskKeeper = (armed = false): CastPerson => ({
+ * `armed`, up over the counter at you instead of the korvtång. Without `gunOnHooks` the hooks and the gun on them are
+ * left out: the game turns her to watch you (render/kiosk-keeper.ts), and turned they would poke out through the
+ * kiosk's front wall at her knees. */
+export const kioskKeeper = (armed = false, { gunOnHooks = true } = {}): CastPerson => ({
   id: KioskKeeperId.DAY,
   body: {
     ...DAY_BODY,
     body: armed
       ? [...DAY_BODY.body.filter(p => !KEEPER_AT_COUNTER.includes(p)), ...KEEPER_ARMED]
-      : [...DAY_BODY.body, ...KIOSK_HAGELBOSSA],
+      : [...DAY_BODY.body, ...(gunOnHooks ? KIOSK_HAGELBOSSA : [])],
   },
   head: [0.26, 0.26, 0.25, 0, 1.58, 0.01, SKIN],
   face: { brow: '#3a2a22', mouth: [0.34, 0.06, 0] }, // the service smile
   grime: { mudM: 0, mud: 0, wear: 0.04 }, // indoors behind the counter
 });
+
+/** The day look the game draws behind the counter: no gun on the hooks, as she turns (kioskKeeper). Her bringing it
+ * up over the counter when angered is its own thing, still to come (#1635). */
+export const KIOSK_KEEPER_IN_GAME = kioskKeeper(false, { gunOnHooks: false });
 
 /** How long the front shutter takes to come down at closing, and to roll up at dawn (s of game time): quick to shut,
  * slow to open. The drawing (render/kiosk-keeper.ts) and the sounds (sim/sounds/kiosk-shutter.ts) both keep to them. */

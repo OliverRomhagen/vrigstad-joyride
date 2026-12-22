@@ -8,6 +8,19 @@ export const PART_SLOTS = {
   RIMS: 'rims',
   LGF: 'lgf',
   DICE: 'dice',
+  FINISH: 'finish',
+  VINYL: 'vinyl',
+  STICKER: 'sticker',
+  SPOILER: 'spoiler',
+  ROOF: 'roof',
+  EXHAUST: 'exhaust',
+  TINT: 'tint',
+  HEADLIGHTS: 'headlights',
+  TAIL_LIGHTS: 'tail-lights',
+  TURBO: 'turbo',
+  GEARBOX: 'gearbox',
+  BRAKES: 'brakes',
+  TYRES: 'tyres',
   SUSPENSION: 'suspension',
   NEON: 'neon',
   BIKE_PLASTICS: 'plastics',
@@ -29,7 +42,14 @@ export const PART_TABS = { WORK: 'work', PAINT: 'paint', BODY: 'body', SPECIAL: 
 export type PartTab = (typeof PART_TABS)[keyof typeof PART_TABS];
 
 /** What an option does to the car's numbers: a multiplier on one of them (1 = no change). */
-export const PART_EFFECTS = { TOP_SPEED: 'top-speed', ACCEL: 'accel', GRIP: 'grip', DAMAGE: 'damage' } as const;
+export const PART_EFFECTS = {
+  TOP_SPEED: 'top-speed',
+  ACCEL: 'accel',
+  GRIP: 'grip',
+  DAMAGE: 'damage',
+  BRAKE: 'brake', // the braking deceleration
+  DIRT_GRIP: 'dirt-grip', // the share of its grip a car keeps on the raceway's dirt
+} as const;
 export type PartEffect = (typeof PART_EFFECTS)[keyof typeof PART_EFFECTS];
 
 /** One thing he sells on a shelf. */
@@ -40,6 +60,7 @@ export interface PartOption {
   kr: number;
   raggar: 0 | 1 | 2 | 3; // style points for the Raggarpoäng (#464)
   effects?: Partial<Record<PartEffect, number>>;
+  roofRiseM?: number; // how much higher the car's roof is to stand on with it fitted (m): a roof box (#451, #456)
   done?: string; // what he says after fitting it, when it differs from the shelf's
 }
 

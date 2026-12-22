@@ -6,6 +6,8 @@ import { wrap } from '#world/math';
 import { ROOF_STEP_M, type RoofEdge } from '#world/roofs';
 import { CarMode } from './cars';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
+import type { CarParts } from './sim/car-part-types';
+import { roofRiseOf } from './sim/car-parts';
 import type { VehicleSpec } from './sim/vehicle-spec';
 
 export const HOME = { x: -8.9, z: 30.1 }; // Torget: you start here, and the police drop you off here
@@ -233,6 +235,7 @@ export function hop(p: PlayerState, dt: number, jump: boolean, how: Readonly<Hop
 
 /** A car, as standing on it sees it: where its body is (sim/car-body.ts), and how high its top is. */
 export type CarToStandOn = CarBody & {
+  parts?: CarParts; // a roof box is more to stand on (sim/car-parts.ts roofRiseOf)
   T: Pick<VehicleSpec, 'lengthM' | 'widthM' | 'deckM' | 'roofM' | 'roofRearM' | 'roofFrontM'>;
 };
 
@@ -242,7 +245,7 @@ const ahead = (c: CarToStandOn, x: number, z: number) => (x - c.x) * Math.sin(c.
 /** How high c's top is at (x, z), in m above the ground: its roof, or its bonnet, boot or load bed. */
 export function carTopAt(c: CarToStandOn, x: number, z: number) {
   const s = ahead(c, x, z);
-  return s >= c.T.roofRearM && s <= c.T.roofFrontM ? c.T.roofM : c.T.deckM;
+  return s >= c.T.roofRearM && s <= c.T.roofFrontM ? c.T.roofM + roofRiseOf(c.parts) : c.T.deckM;
 }
 
 const _spine = { x: 0, z: 0 };

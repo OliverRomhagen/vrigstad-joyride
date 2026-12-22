@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { BoxPart } from '#game/box-part';
-import { CAT_COATS, catParts } from '#game/cat-coats';
+import { CAT_COATS, CatBone, catParts } from '#game/cat-coats';
 import { type CatCar, CatState } from '#game/cats';
 import { CatMeshes, catMesh } from '#game/render/cat-meshes';
 import { Smoothing } from '#game/render/smoothing';
@@ -38,6 +38,7 @@ function drawn(water?: (x: number, z: number) => boolean) {
     },
     colony: t.c,
     carMesh,
+    player: t.player,
   });
   // steps the colony and draws a frame after each step, for `s` seconds
   const play = (s: number, until?: () => boolean) => {
@@ -61,7 +62,9 @@ describe('drawing the cats', () => {
     expect(m.parent).toBe(scene);
     expect(m.position.x).toBe(cat.x);
     expect(m.position.y).toBe(0);
-    expect(m.rotation.x).toBeCloseTo(0.3, 1); // sitting: front up
+    expect(m.rotation.x).toBe(0); // the mesh stays level: its body bone sits it up
+    const { bones } = (m as THREE.SkinnedMesh).skeleton;
+    expect(bones[CatBone.BODY].rotation.x + bones[CatBone.CHEST].rotation.x).toBeCloseTo(0.7, 1); // sitting: front up
     expect(m.scale.x).toBe(cat.size);
   });
 
@@ -152,16 +155,19 @@ describe('drawing the cats', () => {
     expect(back.children[0].position.y).toBe(0.06);
   });
 
-  it('takes a despawned cat out of the scene', () => {
+  it('takes a despawned cat out of the scene, and lets the renderer free it and its blob', () => {
     const { c, cat, player, scene, meshes } = drawn();
     meshes.update(1 / 30);
-    const m = meshes.meshOf(cat)!;
+    const m = meshes.meshOf(cat)!,
+      freed: THREE.Object3D[] = [];
+    for (const o of [m, m.children[0]]) o.addEventListener('dispose', () => freed.push(o));
     expect(m.parent).toBe(scene);
     player.x = 1000; // far past the despawn radius
     run(c, player, 1);
     meshes.update(1 / 30);
     expect(c.cats).not.toContain(cat);
     expect(m.parent).toBeNull();
+    expect(freed).toEqual([m, m.children[0]]);
   });
 });
 
@@ -204,7 +210,8 @@ describe('drawing the cats between steps', () => {
     c.adopt(cat);
     meshes.update(1 / 30); // drawn once: its first frame is where it is
     const x0 = cat.x;
-    c.play(cat);
+    cat.pounce = { x: cat.x + 0.8, z: cat.z, s: 0 }; // as at the end of a crouch at play
+    c.update(player, 1 / 30); // it jumps
     c.update(player, 1 / 30); // one step into the hop
     expect(cat.hop?.p).toBeGreaterThan(0);
     meshes.update(1 / 30, {
