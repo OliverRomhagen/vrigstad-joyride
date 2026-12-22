@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type Car, NO_FLAT, WHEEL } from '#game/cars';
-import { DECAL_KR, fmtKr, RESPRAY_KR, SPECIAL_PAINT_KR, TYRE_KR, UPGRADE_KR } from '#game/economy';
+import { CUSTOM_PAINT_KR, DECAL_KR, fmtKr, RESPRAY_KR, SPECIAL_PAINT_KR, TYRE_KR, UPGRADE_KR } from '#game/economy';
 import type { MenuItem } from '#game/pets';
 import { CIVILIAN_CAR_TYPES } from '#game/render/vehicle-registry';
 import { PART_SLOTS } from '#game/sim/car-part-types';
@@ -377,6 +377,20 @@ describe('Plåt-Pelle upgrades and paints the car on the lift', () => {
     expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.PAINT, paint: cols[1]! })).toBe(true);
     expect(t.car.color).toBe(cols[1]);
     expect(t.wallet.kr).toBe(500 - RESPRAY_KR);
+  });
+
+  it('mixes any colour to order for its own price, and refuses what is not a colour or is short', () => {
+    const t = onLift({ kr: 1000 });
+    expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.CUSTOM_PAINT, paint: 'red' })).toBe(false);
+    expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.CUSTOM_PAINT, paint: t.car.color })).toBe(false);
+    expect(t.wallet.kr).toBe(1000);
+    expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.CUSTOM_PAINT, paint: '#3a7f9c' })).toBe(true);
+    expect(t.car.color).toBe('#3a7f9c');
+    expect(t.wallet.kr).toBe(1000 - CUSTOM_PAINT_KR);
+    const broke = onLift({ kr: CUSTOM_PAINT_KR - 1 }),
+      own = broke.car.color;
+    expect(broke.s.liftJob(broke.car, { kind: LIFT_JOBS.CUSTOM_PAINT, paint: '#3a7f9c' })).toBe(false);
+    expect(broke.car.color).toBe(own);
   });
 
   it('sprays one of his special paints, and resprays a specially painted car in a stock colour', () => {

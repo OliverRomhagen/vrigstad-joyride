@@ -20,6 +20,36 @@ import {
   SKIN_SHADE,
 } from '../../../src/game/cast/body';
 import { KIOSK_KEEPER_NIGHT, KioskKeeperId, kioskKeeper } from '../../../src/game/cast/kiosk-keeper';
+import {
+  DRAGEN,
+  DRAGEN_ARMS,
+  DRAGEN_GUITAR,
+  DRAGEN_SHIRT,
+  DRAGEN_STRAP,
+  DRAUGR,
+  KETTLE,
+  KNALLE_BOOT,
+  KNALLE_TWINE,
+  KNALLEN_AT_REST,
+  KNALLEN_LEFT_ARM,
+  KnallenCastId,
+  knallekapp,
+  knallen,
+  lifted,
+  NEST,
+  NEST_ON_RUG,
+  OATMEAL,
+  OCHRE,
+  PACK_BELL,
+  PACK_FRAME,
+  PACK_GOODS,
+  PACK_RUG,
+  PACK_STRAPS,
+  RAG_RUG,
+  seated,
+  TAG,
+  TOBACCO,
+} from '../../../src/game/cast/knallen';
 import { paintGrime } from '../../../src/game/render/cast-mesh';
 import { boxGeo, mergeGeo, paintMat, personParts } from '../../../src/game/render/models';
 
@@ -565,8 +595,9 @@ export const BodyKind = {
   POLICE_SWAT: 'police-swat',
   LANDSFISKAL: 'landsfiskal',
   KAPAREN: 'kaparen',
-  KNALLEN: 'knallen',
-  DRAGEN: 'dragen',
+  KNALLEN: KnallenCastId.KNALLEN,
+  DRAGEN: KnallenCastId.DRAGEN,
+  DRAUGR: KnallenCastId.DRAUGR,
 } as const;
 type AnyKind = (typeof BodyKind)[keyof typeof BodyKind];
 // ordered so each neighbour contrasts, and the EPA gang stands together, as they go about in threes
@@ -640,6 +671,8 @@ const BODY_NAMES: Partial<Record<AnyKind, string>> = {
   // Knallen's old bandmate, who walks the round with him. Dragen is what everyone calls him; nobody knows his real
   // name, and Knallen won't tell. A nod to Småland's rock king, with none of his face, tattoos or songs
   [BodyKind.DRAGEN]: 'Dragen',
+  // Dragen after dark, who leaves the camp and walks the woods alone: the village calls him Draugr
+  [BodyKind.DRAUGR]: 'Draugr',
 };
 
 // The jägare's jämthund: grey, pricked ears, the tail curled over its back, the hunting club's orange collar. Feet at
@@ -819,176 +852,13 @@ const KAPAREN_SLING: BoxPart[] = [0, 1, 2, 3, 4].map(
   (i): BoxPart => [0.08, 0.11, 0.012, 0.16 - i * 0.075, 1.42 - i * 0.1, 0.138, TWINE],
 );
 
-// ---------- Knallen: the pedlar on a round, a draft ----------
-// A pedlar from Borås who lives like a luffare (docs/plans/npc-drafts/knallen.md): short and wide under a carrying
-// frame with a bundle taller than his head, goods hanging off it, each with a white price tag. From the art-director
-// agent's design. His colour is the bundle's ochre oilcloth: nobody else wears it. The tag's white is his mark, as gold
-// is a legendary's, not his colour: every white is someone's already. Tags go on goods only, never on him: Plåt-Pelle
-// already priced himself.
-const OCHRE = '#b47e2c',
-  TOBACCO = '#6e5236', // the waistcoat
-  OATMEAL = '#cbbd9f', // the shirt
-  CORDUROY = '#4a4238',
-  KNALLE_CAP = '#5c5248', // darker than the pensioner man's
-  KNALLE_TWINE = '#cdb67a',
-  TAG = '#f6f3ea',
-  RAG_RUG = '#6f8a7a',
-  TIN = '#9aa0a4',
-  KETTLE = '#45484c',
-  JUNIPER = '#9a6a3a',
-  KNALLE_GREY = '#8a7f70', // his hair and beard: a brown grey, dark enough to read against the shirt
-  KNALLE_BOOT = '#3b2a1e';
-// a white card tag facing back (on the bundle's back) or out to a side (on its sides)
-const tagBack = (x: number, y: number, z: number, w = 0.07, h = 0.09): BoxPart => [w, h, 0.01, x, y, z, TAG];
-const tagSide = (x: number, y: number, z: number): BoxPart => [0.01, 0.09, 0.07, x, y, z, TAG];
-// The bundle on its frame, with what hangs off it. The rug rolled across the top, wider than his shoulders, makes his
-// outline a T from behind, and its tag, the biggest, swings at the middle of his back where the chase camera sees it.
-const PACK_FRAME: BoxPart[] = [
-  ...mirrored([0.05, 1.2, 0.05, 0.2, 1.45, -0.22, WOOD]), // the frame's uprights
-  [0.5, 0.05, 0.3, 0, 1.0, -0.4, WOOD], // its shelf
-  [0.56, 1.0, 0.42, 0, 1.53, -0.45, OCHRE], // the bundle in oilcloth,
-  [0.58, 0.04, 0.44, 0, 1.3, -0.45, KNALLE_TWINE], // tied with twine
-  [0.58, 0.04, 0.44, 0, 1.8, -0.45, KNALLE_TWINE],
-];
-const PACK_STRAPS: BoxPart[] = [
-  ...mirrored([0.06, 0.1, 0.36, 0.12, 1.33, -0.04, VEST_LEATHER]), // the straps over his shoulders,
-  ...mirrored([0.06, 0.3, 0.012, 0.12, 1.15, 0.166, VEST_LEATHER]), // and down his front
-];
-const PACK_RUG: BoxPart[] = [
-  [0.7, 0.16, 0.16, 0, 2.11, -0.45, RAG_RUG], // the rag rug rolled across the top,
-  ...mirrored([0.04, 0.165, 0.165, 0.24, 2.11, -0.45, OATMEAL]), // its stripes
-  tagBack(0, 1.93, -0.67, 0.12, 0.16), // its tag, the biggest
-];
-// the bullfinch's nest in the rug's fold, at y = 0, for the rug or the bundle to lift
-const NEST: BoxPart[] = [
-  [0.12, 0.03, 0.12, 0.18, 0.015, -0.45, '#8a6e4b'], // the nest, and the bird on it,
-  [0.07, 0.06, 0.09, 0.18, 0.06, -0.45, '#8a8a8e'], // grey,
-  [0.06, 0.05, 0.01, 0.18, 0.05, -0.4, '#d9603b'], // the cock's red breast,
-  [0.05, 0.05, 0.05, 0.18, 0.1, -0.41, '#1f1f1f'], // a black cap
-  [0.02, 0.06, 0.03, 0.18, 0.05, -0.505, '#1f1f1f'], // and tail
-];
-const lifted = (parts: BoxPart[], dx: number, dy: number, dz: number) =>
-  parts.map((q): BoxPart => [q[0], q[1], q[2], q[3] + dx, q[4] + dy, q[5] + dz, q[6]]);
-const PACK_BELL: BoxPart[] = [
-  [0.02, 0.04, 0.02, -0.33, 2.04, -0.45, TIN], // the tin cowbell, off the rug's end
-  [0.07, 0.09, 0.06, -0.33, 1.98, -0.45, TIN],
-];
-const PACK_GOODS: BoxPart[] = [
-  [0.16, 0.14, 0.16, 0.36, 1.25, -0.45, KETTLE], // the kettle on his left,
-  [0.1, 0.04, 0.04, 0.46, 1.24, -0.45, KETTLE], // its spout
-  tagSide(0.445, 1.12, -0.45),
-  [0.1, 0.18, 0.12, -0.36, 1.1, -0.42, KNALLE_BOOT], // a pair of boots by their laces, on his right
-  [0.1, 0.18, 0.12, -0.36, 1.06, -0.54, KNALLE_BOOT],
-  tagSide(-0.415, 0.94, -0.48),
-  [0.015, 0.08, 0.015, 0.12, 1.04, -0.68, KETTLE], // a kerosene lamp off the back
-  [0.1, 0.14, 0.1, 0.12, 0.93, -0.68, '#e6c66a'],
-  tagBack(0.12, 0.8, -0.7),
-];
-const NEST_ON_RUG = lifted(NEST, 0, 2.19, 0);
-const KNALLE_PACK: BoxPart[] = [
-  ...PACK_FRAME,
-  ...PACK_STRAPS,
-  ...PACK_RUG,
-  ...NEST_ON_RUG,
-  ...PACK_BELL,
-  ...PACK_GOODS,
-];
-// The knallekäpp: crooked juniper, taller than he is, forked at the top round an old glass fishing float, like a
-// crystal ball: the village half believes he's a klok gubbe, the wise man who knows a little svartkonst, and the staff
-// is the one hint of it (no robe, no pointed hat: the cap and the pack keep him a pedlar). Neither Smedjan's iron and
-// ash nor Jaktlaget's green and orange: his own ochre wound on as the grip, and one tag, the only thing of his that
-// isn't for sale ("inte till salu").
-const FLOAT_GLASS = '#a9d6c8';
-const knallekapp = (x: number, y0: number, z: number): BoxPart[] => [
-  [0.045, 1.9, 0.045, x, y0 + 0.95, z, JUNIPER], // the shaft, 1.9 m,
-  [0.07, 0.06, 0.07, x + 0.02, y0 + 1.6, z, JUNIPER], // a knot,
-  ...[-1, 1].map((sd): BoxPart => [0.03, 0.14, 0.03, x + sd * 0.07, y0 + 1.95, z, JUNIPER]), // the fork,
-  [0.17, 0.03, 0.045, x, y0 + 1.88, z, JUNIPER],
-  [0.12, 0.12, 0.12, x, y0 + 1.97, z, FLOAT_GLASS], // the glass float in it,
-  [0.13, 0.015, 0.13, x, y0 + 1.97, z, KNALLE_TWINE], // in its old net of twine
-  [0.055, 0.2, 0.055, x, y0 + 0.95, z, OCHRE], // the grip,
-  [0.05, 0.05, 0.05, x, y0 + 0.025, z, STEEL], // a steel ferrule
-  tagBack(x, y0 + 0.79, z + 0.03),
-];
-// Planted in his right hand as he walks: the arm down and a little forward to the grip.
-const KNALLEN_AT_REST: BoxPart[] = [
-  [0.12, 0.3, 0.14, -0.31, 1.12, 0.02, OATMEAL],
-  [0.11, 0.11, 0.2, -0.34, 0.97, 0.1, OATMEAL],
-  [0.1, 0.1, 0.11, -0.36, 0.97, 0.18, SKIN],
-  ...knallekapp(-0.36, 0, 0.18),
-];
-// Armed, raised upright before him in both hands, the float high over his head: the right hand on the grip, the left
-// across his waist on the shaft below it, clear of his beard.
-const KNALLEN_ARMED: BoxPart[] = [
-  [0.12, 0.2, 0.14, -0.31, 1.2, 0.02, OATMEAL],
-  [0.1, 0.1, 0.26, -0.28, 1.3, 0.17, OATMEAL],
-  [0.1, 0.1, 0.11, -0.24, 1.33, 0.3, SKIN],
-  ...knallekapp(-0.24, 0.45, 0.3),
-  [0.12, 0.3, 0.14, 0.31, 1.13, 0.02, OATMEAL], // the left arm, which hangs at rest,
-  [0.1, 0.1, 0.22, 0.29, 1.03, 0.15, OATMEAL], // the elbow forward,
-  [0.46, 0.09, 0.1, 0.05, 1.02, 0.27, OATMEAL], // the forearm across his waist
-  [0.1, 0.1, 0.11, -0.18, 1.02, 0.3, SKIN],
-];
-// his left arm, down at rest; armed, it holds the staff too
-const KNALLEN_LEFT_ARM: BoxPart[] = [
-  [0.12, 0.46, 0.14, 0.31, 1.04, 0, OATMEAL],
-  [0.1, 0.1, 0.11, 0.31, 0.77, 0.01, SKIN],
-];
-
-// ---------- Dragen: Knallen's old bandmate, a draft ----------
-// The guitarist of the sleaze band the two of them had in Borås in the 80s, who still walks the round with Knallen and
-// plays at the stops while Knallen sells: the music draws the crowd. A goblin of a man, 1.4 m: a big head with big ears
-// and a big nose, arms that reach his knees, pointed boots, and a guitar on his back taller than he is, which is the
-// joke. The long stringy hair of those days is still dyed black, but he's stopped keeping up: grey grows through it in
-// streaks. His colour is the guitar's burgundy, on his scarf too: nobody else wears it. Not yet shown to the
-// art-director agent.
-const BURGUNDY = '#8e3b5a',
-  DRAGEN_SHIRT = '#45474d', // a band shirt washed to grey
-  DRAGEN_JEANS = '#3a3d44', // black jeans, lifted off the ink like every dark cloth
-  DRAGEN_BOOT = '#4a3a30',
-  DRAGEN_BLACK = '#36343a', // dyed black, lifted off the ink
-  DRAGEN_GREY = '#9a958c'; // what grows through it
-const DRAGEN_HAIR: BoxPart[] = [
-  [0.31, 0.05, 0.29, 0, 1.385, 0.05, DRAGEN_BLACK], // a thin top, parted in the middle,
-  ...mirrored([0.12, 0.04, 0.28, 0.085, 1.415, 0.05, DRAGEN_BLACK]),
-  ...[-0.09, -0.02, 0.06].map(
-    (x, i): BoxPart => [0.05, 0.05 + i * 0.01, 0.02, x, 1.335 - i * 0.005, 0.2, i === 1 ? DRAGEN_GREY : DRAGEN_BLACK],
-  ), // a ragged fringe, above his eyes,
-  ...[-0.12, -0.06, 0, 0.06, 0.12].map(
-    (x, i): BoxPart => [
-      0.06,
-      0.38 + (i % 3) * 0.06,
-      0.05,
-      x,
-      1.16 - (i % 3) * 0.03,
-      -0.11,
-      i % 2 ? DRAGEN_GREY : DRAGEN_BLACK,
-    ],
-  ), // in strands down his back,
-  ...[-1, 1].flatMap((sd): BoxPart[] => [
-    [0.05, 0.36, 0.08, sd * 0.17, 1.2, -0.03, DRAGEN_BLACK], // and down each side, the ears poking out between,
-    [0.05, 0.44, 0.05, sd * 0.17, 1.13, 0.12, sd > 0 ? DRAGEN_GREY : DRAGEN_BLACK],
-  ]),
-];
-// the guitar on his back, its headstock over his head, on a strap across his chest in steps
-const DRAGEN_GUITAR: BoxPart[] = [
-  [0.42, 0.26, 0.08, 0.03, 0.6, -0.16, BURGUNDY], // the body, wide at the bottom,
-  [0.32, 0.2, 0.08, 0.03, 0.82, -0.16, BURGUNDY], // narrower at the top,
-  [0.16, 0.1, 0.081, 0.07, 0.64, -0.16, '#2b2c2e'], // its pickguard,
-  [0.06, 0.6, 0.04, 0.03, 1.22, -0.16, '#6b4a30'], // the neck,
-  [0.08, 0.14, 0.04, 0.03, 1.59, -0.16, BURGUNDY], // the headstock
-];
-const DRAGEN_STRAP: BoxPart[] = [0, 1, 2, 3, 4].map(
-  (i): BoxPart => [0.07, 0.09, 0.012, 0.14 - i * 0.07, 0.98 - i * 0.08, 0.126, '#2b2c2e'],
-);
-const DRAGEN_ARMS: BoxPart[] = [
-  ...mirrored([0.08, 0.48, 0.09, 0.2, 0.78, 0.04, DRAGEN_SHIRT]), // arms to his knees,
-  ...mirrored([0.09, 0.09, 0.09, 0.2, 0.5, 0.05, SKIN]),
-];
 // the people who have moved into the game (src/game/cast/): their data is the game's, and the tables below leave them out
 const IN_GAME = {
   [BodyKind.KIOSK_KEEPER]: (armed: boolean) => kioskKeeper(armed),
   [BodyKind.KIOSK_KEEPER_NIGHT]: () => KIOSK_KEEPER_NIGHT,
+  [BodyKind.KNALLEN]: (armed: boolean) => knallen(armed),
+  [BodyKind.DRAGEN]: () => DRAGEN,
+  [BodyKind.DRAUGR]: () => DRAUGR,
 } as const;
 type DraftKind = Exclude<AnyKind, keyof typeof IN_GAME>;
 
@@ -1858,65 +1728,6 @@ const BODIES: Record<DraftKind, CastBody> = {
       ...KAPAREN_RIFLE,
     ],
   },
-  // Dragen, 1.4 m to his hair and 1.66 m to his guitar's headstock: a goblin beside Knallen, hunched a little forward.
-  [BodyKind.DRAGEN]: {
-    hipY: 0.55,
-    legX: 0.08,
-    leg: [
-      [0.12, 0.45, 0.14, 0, -0.225, 0, DRAGEN_JEANS], // skinny black jeans,
-      [0.16, 0.11, 0.26, 0, -0.495, 0.05, DRAGEN_BOOT], // worn boots,
-      [0.1, 0.06, 0.1, 0, -0.52, 0.22, DRAGEN_BOOT], // pointed
-      [0.162, 0.03, 0.06, 0, -0.46, -0.06, '#9aa0a4'], // a chain round each heel
-    ],
-    body: [
-      [0.28, 0.1, 0.18, 0, 0.57, 0, DRAGEN_JEANS],
-      [0.3, 0.05, 0.2, 0, 0.62, 0, '#2b2722'], // a studded belt,
-      ...[-0.09, 0, 0.09].map((x): BoxPart => [0.025, 0.025, 0.01, x, 0.62, 0.105, '#9aa0a4']),
-      [0.3, 0.38, 0.2, 0, 0.83, 0.02, DRAGEN_SHIRT], // the band shirt,
-      [0.12, 0.1, 0.01, 0, 0.85, 0.121, '#7a7c80'], // its print, washed out
-      [0.34, 0.1, 0.22, 0, 1.0, 0.04, DRAGEN_SHIRT],
-      ...DRAGEN_GUITAR,
-      ...DRAGEN_STRAP,
-      ...DRAGEN_ARMS,
-      [0.28, 0.06, 0.2, 0, 1.06, 0.06, BURGUNDY], // a scarf round his neck,
-      [0.06, 0.18, 0.02, 0.07, 0.95, 0.17, BURGUNDY], // its end hanging
-      [0.3, 0.3, 0.28, 0, 1.22, 0.05, SKIN], // the head, big for him,
-      ...mirrored([0.08, 0.1, 0.03, 0.19, 1.25, 0.02, SKIN]), // big ears,
-      ...mirrored([0.04, 0.05, 0.03, 0.235, 1.31, 0.02, SKIN]), // to a point
-      [0.07, 0.08, 0.08, 0, 1.2, 0.22, SKIN_SHADE], // a big nose
-      ...DRAGEN_HAIR,
-    ],
-  },
-  // Knallen, 1.64 m to his cap and 2.19 m to the rug on his pack: a short, wide man under a walking pile of goods.
-  [BodyKind.KNALLEN]: {
-    hipY: 0.72,
-    legX: 0.13,
-    leg: [
-      [0.21, 0.6, 0.23, 0, -0.3, 0, CORDUROY],
-      [0.23, 0.12, 0.3, 0, -0.66, 0.04, KNALLE_BOOT],
-    ],
-    body: [
-      [0.5, 0.12, 0.32, 0, 0.74, 0, CORDUROY],
-      [0.54, 0.5, 0.32, 0, 1.04, 0, TOBACCO], // the waistcoat,
-      [0.54, 0.025, 0.01, 0, 0.95, 0.165, OCHRE], // a windowpane check on its front, lines and not the police's squares
-      [0.54, 0.025, 0.01, 0, 1.13, 0.165, OCHRE],
-      ...mirrored([0.025, 0.5, 0.01, 0.2, 1.04, 0.165, OCHRE]),
-      [0.14, 0.12, 0.012, 0, 1.22, 0.166, OATMEAL], // the shirt at his neck
-      [0.56, 0.12, 0.3, 0, 1.3, 0, OATMEAL],
-      ...KNALLEN_LEFT_ARM,
-      ...KNALLEN_AT_REST,
-      [0.27, 0.27, 0.26, 0, 1.46, 0, SKIN], // the head, a little big for him,
-      [0.3, 0.12, 0.06, 0, 1.48, -0.12, KNALLE_GREY], // grey hair sticking out under the cap,
-      ...mirrored([0.03, 0.12, 0.12, 0.14, 1.48, -0.03, KNALLE_GREY]),
-      [0.25, 0.14, 0.05, 0, 1.36, 0.16, KNALLE_GREY], // a scruffy beard over the waistcoat,
-      [0.14, 0.14, 0.05, 0.02, 1.23, 0.16, KNALLE_GREY], // to a crooked point
-      [0.18, 0.035, 0.02, 0, 1.43, 0.19, KNALLE_GREY], // and a moustache that's his mouth
-      [0.29, 0.06, 0.29, 0, 1.62, 0, KNALLE_CAP], // the flat cap,
-      [0.24, 0.025, 0.1, 0, 1.6, 0.17, KNALLE_CAP],
-      [0.015, 0.015, 0.12, -0.145, 1.5, -0.02, '#c8553a'], // a pencil behind his ear
-      ...KNALLE_PACK,
-    ],
-  },
 };
 
 // ---------- the cast's shared refinements ----------
@@ -1997,9 +1808,6 @@ const HOLD_POSES: Partial<
     own: EPA_KID_OWN_ARMED,
     hand: [-0.3, 0.815, 0.18],
   }, // on the BMX grip
-  // Knallen's own is his staff, drawn in his body: raised in both hands. No hand yet for a weapon he's handed, so one
-  // goes where it would without a pose, and his staff stays planted.
-  [BodyKind.KNALLEN]: { atRest: [...KNALLEN_AT_REST, ...KNALLEN_LEFT_ARM], armed: KNALLEN_ARMED },
 };
 /** The hand a held thing goes in when the body takes its holding pose, or null when it has none. */
 export const holdHandOf = (kind: string) => HOLD_POSES[kind as AnyKind]?.hand ?? null;
@@ -2133,25 +1941,6 @@ const DRAGEN_CARD_ARMS: BoxPart[] = [
   [0.04, 0.06, 0.005, 0.2, 0.83, 0.3, CARD], // the ace, out of his cuff,
   [0.015, 0.02, 0.006, 0.2, 0.835, 0.3, PIP],
 ];
-/** `person` sat with their hips at `seatY`: the body lowered, `away` taken off and `arms` put on, the thighs forward
- * and the shins down to the ground, in the trousers' and the boots' colours (`leg`'s first and second boxes). */
-function seated(person: CastPerson, seatY: number, away: readonly BoxPart[], arms: BoxPart[]): CastPerson {
-  const b = person.body,
-    dy = seatY - b.hipY,
-    [trousers, boot] = b.leg,
-    legs = (
-      [
-        [trousers[0], 0.18, 0.46, b.legX, seatY, 0.2, trousers[6]], // the thighs, forward,
-        [trousers[0], seatY, trousers[2], b.legX, seatY / 2, 0.42, trousers[6]], // the shins, down
-        [boot[0], boot[1], boot[2], b.legX, boot[1] / 2, 0.46, boot[6]], // the boots
-      ] satisfies BoxPart[]
-    ).flatMap(mirrored);
-  return {
-    ...person,
-    head: lifted([person.head], 0, dy, 0)[0],
-    body: { ...b, leg: [], body: [...lifted([...b.body.filter(p => !away.includes(p)), ...arms], 0, dy, 0), ...legs] },
-  };
-}
 const drawn = (person: CastPerson, edges: Edges) => {
   const g = single(allParts(castParts(person)), edges, person.head);
   paintGrime((g.children[0] as THREE.Mesh).geometry, person.grime, person.id.length);
@@ -2245,8 +2034,6 @@ const HEADS: Record<DraftKind, BoxPart> = {
   [BodyKind.POLICE_SWAT]: [0.27, 0.29, 0.27, 0, 1.58, 0, SKIN],
   [BodyKind.LANDSFISKAL]: [0.27, 0.29, 0.27, 0, 2.02, 0.01, SKIN],
   [BodyKind.KAPAREN]: [0.26, 0.28, 0.26, 0, 1.64, 0, SKIN],
-  [BodyKind.KNALLEN]: [0.27, 0.27, 0.26, 0, 1.46, 0, SKIN],
-  [BodyKind.DRAGEN]: [0.3, 0.3, 0.28, 0, 1.22, 0.05, SKIN],
 };
 
 const FACES: Record<DraftKind, FaceKit | null> = {
@@ -2320,18 +2107,6 @@ const FACES: Record<DraftKind, FaceKit | null> = {
   },
   // only the eyes show between the hood's peak and the bandana: brows low, a squint down the scope
   [BodyKind.KAPAREN]: { brow: '#3b2e24', browH: 0.035, browDy: -0.02, eyeH: 0.55, nose: false, smile: false },
-  // bushy grey brows, raised: always halfway through a sales pitch
-  [BodyKind.KNALLEN]: { brow: '#8a7f70', browH: 0.045, browW: 0.28, browDy: 0.01, smile: false }, // the moustache is his mouth
-  // a wide grin, one brow cocked: he has a story about that; the big nose is in his body
-  [BodyKind.DRAGEN]: {
-    brow: '#36343a',
-    browH: 0.03,
-    browCock: 0.02,
-    eyeH: 0.6,
-    nose: false,
-    mouth: [0.42, 0.06, 0.02],
-    teeth: true,
-  },
 };
 
 // ---------- grime, painted into the vertex colours ----------
@@ -2365,8 +2140,6 @@ const GRIME: Record<DraftKind, Grime> = {
   [BodyKind.POLICE_SWAT]: { mudM: 0.3, mud: 0.4, wear: 0.12 },
   [BodyKind.LANDSFISKAL]: { mudM: 0, mud: 0, wear: 0.02 }, // new from the kommun
   [BodyKind.KAPAREN]: { mudM: 0.45, mud: 0.55, wear: 0.16 }, // shale and mud from the track to the knee
-  [BodyKind.KNALLEN]: { mudM: 0.3, mud: 0.45, wear: 0.14 }, // every road from Borås, on foot
-  [BodyKind.DRAGEN]: { mudM: 0.25, mud: 0.35, wear: 0.15 }, // the same roads, in boots made for a stage
 };
 
 /** A person's head box, for what happens to it (the effects' knockout). */

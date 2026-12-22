@@ -1,7 +1,10 @@
 // Draws Bulten, Skroten's yard dog (src/game/yard-dog.ts): his body, a tail on a pivot that wags, and a blob shadow, drawn
 // between his last two steps as the cats are. Reads the dog; never writes him.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { type Grime, refined } from '#game/cast/body';
 import { DOG_TAIL_AT, type Dog, DogMode, dogParts, dogTailParts } from '#game/yard-dog';
+import { paintGrime } from './cast-mesh';
 import type { CatMeshMaker } from './cat-meshes';
 import { type Pose, Smoothing } from './smoothing';
 
@@ -27,6 +30,24 @@ export interface YardDogMeshDeps extends CatMeshMaker {
   now(): number; // the game's time as drawn (s), for his steps and his wag
 }
 
+// a yard dog's dirt, painted in as the cast's builder paints a person's (#1152): mud up his legs to the belly, and a
+// coat whose shade wanders more than a person's clothes. His boxes go through the cast's refined() too, which changes
+// none of today's colours (no skin, nothing darker than its dark floor) but keeps a new one off the ink's black
+const GRIME: Grime = { mudM: 0.3, mud: 0.5, wear: 0.2 },
+  GRIME_SEED = 'bulten'.length; // seeded as castMesh seeds a person, by the id's length
+
+// He is grimed whole, his tail where it sits on him, so the mud line and the side shade go by the dog's heights, not the
+// tail's own (alone, its sides came out lighter than his rump); the colours are then copied back to each.
+function grimedDog(body: THREE.BufferGeometry, tail: THREE.BufferGeometry) {
+  const whole = mergeGeometries([body, tail.clone().translate(0, DOG_TAIL_AT.y, DOG_TAIL_AT.z)]),
+    painted = whole.attributes.color.array,
+    split = body.attributes.color.array.length;
+  paintGrime(whole, GRIME, GRIME_SEED);
+  body.attributes.color.array.set(painted.subarray(0, split));
+  tail.attributes.color.array.set(painted.subarray(split));
+  whole.dispose();
+}
+
 const _at: Pose = { x: 0, z: 0, h: 0 };
 
 /** Bulten's mesh, placed each frame where he is between his last two steps. */
@@ -43,8 +64,13 @@ export class YardDogMesh {
 
   constructor(g: YardDogMeshDeps) {
     this.g = g;
-    g.geoCache.yardDog ||= g.boxGeo(dogParts());
-    g.geoCache.yardDogTail ||= g.boxGeo(dogTailParts());
+    if (!g.geoCache.yardDog || !g.geoCache.yardDogTail) {
+      const body = g.boxGeo(dogParts().map(refined)),
+        tail = g.boxGeo(dogTailParts().map(refined));
+      grimedDog(body, tail);
+      g.geoCache.yardDog = body;
+      g.geoCache.yardDogTail = tail;
+    }
     const mesh = new THREE.Mesh(g.geoCache.yardDog, g.paintMat);
     mesh.rotation.order = 'YXZ';
     const shadow = g.blob(mesh, 0.4, 0.8); // no real shadow, as the cats: the blob grounds him

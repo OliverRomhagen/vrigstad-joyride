@@ -37,6 +37,7 @@ export function throwWorld(o: { collide?: ThrowDeps['collide']; seed?: number; c
     labels: [],
     walkOffset: () => 0,
     coarse: false,
+    hour: 10,
     rnd,
     pick: a => a[Math.floor(rnd() * a.length)],
     advance: n => {

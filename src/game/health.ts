@@ -24,7 +24,8 @@ export const RUN_OVER_MIN_MS = 4,
   RUN_OVER_HP_PER_MS = 8; // on foot, hit by a car: from ~15 km/h, then this much health per m/s
 export const CRASH_COOL_S = 0.5; // after a hit, the same car takes no new hit for this long: contact lasts several frames
 
-export const DMG_MAX = 100; // a car at this much damage is wrecked: it won't drive
+/** The damage at which a car is wrecked and won't drive (damage points, from 0 for a whole car). */
+export const DMG_MAX = 100;
 export const SMOKE_AT = 50,
   BLACK_SMOKE_AT = 80; // grey smoke from the bonnet, then black
 export const LIMP_AT = 50,
