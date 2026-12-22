@@ -205,7 +205,7 @@ export class CarBeams {
     let r = 0;
     if (dark > 0)
       for (const c of cars) {
-        if (f > BEAM_MAX - 2 || r > POOL_MAX - 4) break;
+        if (f > BEAM_MAX - 2 || r >= POOL_MAX) break;
         if (!hasLamps(c.type)) continue;
         const fade = clamp(2 * (1 - Math.hypot(c.x - focus.x, c.z - focus.z) / BEAM_RANGE_M), 0, 1);
         if (fade === 0) continue;
@@ -219,6 +219,7 @@ export class CarBeams {
         const k = dark * fade;
         const lampSide = Math.max(0.2, c.T.widthM / 2 - LAMP_IN_M);
         if (s.hazard) {
+          if (r > POOL_MAX - 4) continue; // no room for all four: the cars after it may still have room for their one
           // a wreck lights nothing else: a small amber cone at each corner, in step with the glow of its indicators
           for (let dir = -1; dir <= 1; dir += 2)
             for (let sgn = -1; sgn <= 1; sgn += 2) {

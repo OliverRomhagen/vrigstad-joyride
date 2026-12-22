@@ -74,6 +74,15 @@ describe('CarBeams (#979)', () => {
       { x: 40, z: 0 },
     );
     expect(beams.rear).toBe(64);
+    // and cars that aren't wrecks still get every pool there is, also after a wreck with no room for its four
+    const cars = Array.from({ length: 80 }, (_, i) => car(i, 0));
+    beams.update(cars, 1, lit({ head: 1, rear: 0.6 }), { x: 40, z: 0 });
+    expect([beams.front, beams.rear]).toEqual([128, 64]);
+    beams.update(cars, 1, c => ({ ...lampsOff(), ...(c === cars[62] ? { hazard: 1 } : { rear: 0.6 }) }), {
+      x: 40,
+      z: 0,
+    });
+    expect(beams.rear).toBe(64);
   });
 
   it('lays every corner of a beam and a pool on the ground under it, over a crest and across a slope', () => {
