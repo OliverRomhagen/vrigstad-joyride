@@ -77,8 +77,9 @@ h2 {
   height: 100%;
   padding: 16px;
   background: var(--panel);
-  border: 1px solid var(--line);
+  border: 1.5px solid var(--ink);
   border-radius: 12px;
+  box-shadow: var(--ink-lift);
   color: var(--cream);
   text-decoration: none;
 }

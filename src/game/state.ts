@@ -14,9 +14,13 @@ export interface GameState {
   jumpQ: boolean; // set by a fresh Space / Jump press on foot, used up by the next frame: a held key (braking, then getting out) never jumps, a tap between frames isn't lost
   stolen: number; // cars stolen, each counted the first time you take it
   ramCool: number; // s until ramming a police car can give another star
-  titleCardT: number; // s the title card (Gripen!, Däckad!) stays up
+  titleCardT: number; // s the title card (Gripen!, Däckad!) still holds you still: at most TITLE_CARD_S
+  titleCardShowT: number; // s it stays on screen: longer than titleCardT when it has a long line to read
   inventory: Inventory; // what you own and hold: cat treats and weapons (src/game/sim/inventory.ts); never replaced, as the weapons keep it
 }
+
+/** s a title card holds you still; a card with more to read stays on screen after, without the tint and its title. */
+export const TITLE_CARD_S = 3;
 
 export const newGameState = (): GameState => ({
   started: false,
@@ -30,6 +34,7 @@ export const newGameState = (): GameState => ({
   stolen: 0,
   ramCool: 0,
   titleCardT: 0,
+  titleCardShowT: 0,
   inventory: newInventory(),
 });
 
