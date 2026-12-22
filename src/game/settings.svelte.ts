@@ -6,6 +6,7 @@
 
 import { type LabId, withParam } from '#lab/flags';
 import { num, toggle } from './command-args';
+import { clockText, DAY_H, LAST_HOUR } from './day-cycle';
 
 /** How a setting is changed: a switch, or a slider between two numbers. */
 export const SettingKind = { TOGGLE: 'toggle', RANGE: 'range' } as const;
@@ -15,6 +16,7 @@ export const SETTING_GROUPS = {
   CONTROLS: { id: 'controls', label: 'Controls' },
   GRAPHICS: { id: 'graphics', label: 'Graphics' },
   SOUND: { id: 'sound', label: 'Sound' },
+  TIME: { id: 'time', label: 'Time' },
 } as const;
 
 type SettingGroup = (typeof SETTING_GROUPS)[keyof typeof SETTING_GROUPS];
@@ -32,6 +34,8 @@ interface SettingBase {
   readonly needsReload: boolean;
   /** A switch this setting only does anything under: the menu disables it while that one is off. */
   readonly requires?: ToggleDef;
+  /** A switch this setting does nothing under: the menu disables it while that one is on. */
+  readonly unless?: ToggleDef;
   /** The lab experiment this setting belongs to: the menu and the console’s `settings` leave it out while that one is off. */
   readonly lab?: LabId;
 }
@@ -47,6 +51,8 @@ interface RangeDef extends SettingBase {
   readonly min: number;
   readonly max: number;
   readonly step: number;
+  /** The value as the menu shows it beside the slider, for a number that means more written out (an hour as 16:30). */
+  readonly format?: (value: number) => string;
 }
 
 /** A setting the player can change. */
@@ -68,6 +74,16 @@ const SOUND = {
   label: 'Sound',
   help: 'Engines, clicks and everything else you hear. Off: the game is silent.',
   group: SETTING_GROUPS.SOUND,
+  default: true,
+  needsReload: false,
+} as const satisfies SettingDef;
+
+const SWEDISH_TIME = {
+  id: 'swedish-time',
+  kind: SettingKind.TOGGLE,
+  label: 'Follow Swedish time',
+  help: 'The sun and the dark are as in Vrigstad right now. Off: you choose the hour.',
+  group: SETTING_GROUPS.TIME,
   default: true,
   needsReload: false,
 } as const satisfies SettingDef;
@@ -171,6 +187,33 @@ export const SETTINGS = {
     needsReload: false,
     requires: SOUND,
   },
+  SWEDISH_TIME,
+  // the hour and whether the clock runs are what the game's clock has: the game writes them as they change (track), so
+  // the menu shows the clock as it is and the next visit starts where this one left off
+  HOUR: {
+    id: 'hour',
+    kind: SettingKind.RANGE,
+    label: 'Hour',
+    help: 'Drag to the time of day you want. The day goes on from there unless the clock is held.',
+    group: SETTING_GROUPS.TIME,
+    default: 12,
+    min: 0,
+    max: DAY_H,
+    step: 0.25, // a quarter of an hour
+    format: hour => clockText(Math.min(hour, LAST_HOUR)), // 24 sets the clock a minute before midnight, so it says so
+    needsReload: false,
+    unless: SWEDISH_TIME,
+  },
+  CLOCK_RUNS: {
+    id: 'clock-runs',
+    kind: SettingKind.TOGGLE,
+    label: 'Clock runs',
+    help: 'The day goes on at its real pace. Off: the sun stays at the hour above.',
+    group: SETTING_GROUPS.TIME,
+    default: true,
+    needsReload: false,
+    unless: SWEDISH_TIME,
+  },
 } as const satisfies Record<string, SettingDef>;
 
 export type Setting = (typeof SETTINGS)[keyof typeof SETTINGS];
@@ -227,6 +270,9 @@ export class Settings {
   private readonly saved: Values;
   // what each value was when the page loaded, which is what the game built with
   private readonly loaded: Values;
+  // why the game holds a group's settings for now, by group id (a guest in a room doesn't set the time of day): state, so
+  // the menu draws again when the game adds one, and each reads what it depends on, such as the room's
+  private holds = $state.raw<Partial<Record<SettingGroupId, () => string | null>>>({});
   // a plain Map, not a SvelteMap: no one renders from it, the game only calls it
   private readonly listeners = new Map<SettingId, ((value: boolean | number) => void)[]>();
 
@@ -274,19 +320,68 @@ export class Settings {
     if (changed) for (const listener of this.listeners.get(setting.id) ?? []) listener(valid);
   }
 
-  /** Puts every setting back to its default, as `set` does each one. */
-  reset() {
-    for (const setting of Object.values(SETTINGS)) this.set(setting, setting.default as SettingValue<typeof setting>);
+  /**
+   * Shows a value the game moved by itself, such as the hour as the clock runs. No one watching is told, since the game
+   * already has it. It is saved too, unless `save` is false (a link's time holds for its visit), the address gives
+   * it, which holds for the visit as well, or the game holds its group: a guest's clock is the host's, and their next
+   * visit on their own starts at their own hour.
+   */
+  track<S extends Setting>(setting: S, value: SettingValue<S>, { save = true } = {}) {
+    const valid = accept(setting, value);
+    if (valid === undefined) return;
+    this.write(setting, valid);
+    if (
+      !save ||
+      this.saved[setting.id] === valid ||
+      this.heldWhy(setting.group) !== null ||
+      new URLSearchParams(this.address?.search() ?? '').has(setting.id)
+    )
+      return;
+    (this.saved as Record<SettingId, boolean | number>)[setting.id] = valid;
+    this.save();
   }
 
-  /** Whether a setting does anything: the one it requires, if any, is on, as the page has it. */
+  /** Holds a group's settings while `why` gives a reason: the menu disables them and says why. */
+  hold(group: SettingGroup, why: () => string | null) {
+    this.holds = { ...this.holds, [group.id]: why };
+  }
+
+  /** Why the game holds a group's settings now, for the player; null when it doesn't. */
+  heldWhy(group: SettingGroup): string | null {
+    return this.holds[group.id]?.() ?? null;
+  }
+
+  /**
+   * Puts every setting back to its default, as `set` does each one, but for the groups the game holds, which it leaves
+   * as they are, as a change from the menu or the console is refused there. Returns those groups, each with why.
+   */
+  reset(): { group: SettingGroup; why: string }[] {
+    const held: { group: SettingGroup; why: string }[] = [];
+    for (const group of Object.values(SETTING_GROUPS)) {
+      const why = this.heldWhy(group);
+      if (why !== null) held.push({ group, why });
+    }
+    for (const setting of Object.values(SETTINGS))
+      if (!held.some(h => h.group === setting.group))
+        this.set(setting, setting.default as SettingValue<typeof setting>);
+    return held;
+  }
+
+  /**
+   * Whether a setting does anything: the game doesn't hold its group, the one it requires, if any, is on, and the one it
+   * does nothing under, if any, is off, as the page has them.
+   */
   isAvailable(setting: SettingDef): boolean {
-    const required = setting.requires;
-    if (!required) return true;
-    // one that waits for a reload is what the page loaded with until then: the cel-shaded style switched off still
-    // draws its ink, so Outlines still works
-    const values = required.needsReload ? this.loaded : this.values;
-    return values[required.id as SettingId] !== false;
+    if (this.heldWhy(setting.group)) return false;
+    return this.switchIs(setting.requires, true) && this.switchIs(setting.unless, false);
+  }
+
+  // whether a switch is `on`, as the page has it; true when there is none. One that waits for a reload is what the page
+  // loaded with until then: the cel-shaded style switched off still draws its ink, so Outlines still works
+  private switchIs(toggle: ToggleDef | undefined, on: boolean): boolean {
+    if (!toggle) return true;
+    const values = toggle.needsReload ? this.loaded : this.values;
+    return values[toggle.id as SettingId] === on;
   }
 
   /** Calls `listener` with the new value whenever `setting` changes; for a setting the game can change while it runs. */

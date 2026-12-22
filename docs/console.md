@@ -429,6 +429,12 @@ Each step is a PR of its own, in this order; the first two are what #218 asks fo
    menu does, and `settings reset`. It is a `player` command. The address gives a setting under its id
    (`?outlines=off`) for that visit, unsaved; while it does, a change from the menu or the console is written back into
    the address, so a reload keeps it. A setting the game reads only at load says so after the change.
+   The Time settings (#1871: `swedish-time`, `hour`, `clock-runs`) are the clock's own: `time` changes them too, and
+   the game writes the clock's hour into them (`Settings.track`) while paused, while the tab is hidden and before a
+   `settings` command runs, so the menu, the console and the next visit agree. A group the game holds
+   (`Settings.hold`, the time of day for a guest in a room) refuses a change and says why, `settings reset` leaves it
+   as it is, and what the clock writes into it isn't saved, so a guest's next visit on their own starts at their own
+   hour.
 
 4. **Tabs, panels and the Log tab.** The console box gets the panel contract (see [Panels and
    plugins](#panels-and-plugins)), and the Dev tab and a Log tab are its first two panels. The Log is a small `Log` in

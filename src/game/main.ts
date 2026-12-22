@@ -118,7 +118,7 @@ import CircleQuestionMark from '@lucide/svelte/icons/circle-question-mark';
 import Info from '@lucide/svelte/icons/info';
 import FlaskConical from '@lucide/svelte/icons/flask-conical';
 import Users from '@lucide/svelte/icons/users';
-import { Settings, SETTINGS, shownSettings } from './settings.svelte';
+import { SETTING_GROUPS, Settings, SETTINGS, shownSettings } from './settings.svelte';
 import { Mixer } from './audio/mixer.svelte';
 import { DoorSound } from './audio/door-sound';
 import { EngineSound } from './audio/engine-sound';
@@ -256,7 +256,7 @@ import { newGameState, newViewState, TITLE_CARD_S } from './state';
 import { Trisslott, trisslottSeed } from './trisslott';
 import { HotPotato, POTATO_NAMES, registerPotatoTunables } from './hot-potato';
 import { PotatoPlayers } from './render/potato-players';
-import { CycleSetting, SunraysSetting, gameMomentOf, hourOf, makePace, makeRealClock, makeSky, pausedSkyMs, registerDayCommands, setToUtc, skyAt, stepClock } from './day-cycle';
+import { CycleSetting, SunraysSetting, gameMomentOf, hourOf, makePace, makeRealClock, makeSky, pausedSkyMs, registerDayCommands, setHour, setToUtc, skyAt, stepClock } from './day-cycle';
 import { DebugView, showsDebugView } from './debug-view';
 import { MODES } from './built-in-macros';
 import { Macros } from './macros';
@@ -399,10 +399,14 @@ if (lab.on('hello')) console.info('Lab: hello is on.'); // the smallest gate, fo
 const filmGrain = new FilmGrain(document.body, lab.on('grain'));
 
 // ---------- time of day: Swedish time, at the real pace and through the night, on today's date (#1677: src/game/day-cycle.ts, src/game/render/daylight.ts) ----------
-// ?time=18.5 starts at that hour today and runs from there; ?cycle=off holds it there; the console's `time` changes both while you play (#575)
+// ?time=18.5 starts at that hour today and runs from there; ?cycle=off holds it there, and a link's time holds for its visit. Without one, the pause
+// menu's Time settings say where the clock starts (#1871): Swedish time, or the hour the last visit left off at, running or held. The console's `time` changes them while you play (#575)
 const dayQs = new URLSearchParams(location.search);
-const dayClock = makeRealClock(Date.now(), dayQs.get('time') ? Number(dayQs.get('time')) : undefined), dayPace = makePace(dayQs.get('cycle') !== CycleSetting.OFF);
-dayPace.real = !dayQs.get('time');
+let linkTime = dayQs.has('time') || dayQs.has('cycle');   // the hour a link gives isn't saved, nor one a ?mode= or ?cmd= sets with `time` (runningLinkLines), until you change the time yourself
+const swedishTime = linkTime ? !dayQs.get('time') && dayQs.get('cycle') !== CycleSetting.OFF : settings.get(SETTINGS.SWEDISH_TIME);
+const startHour = linkTime ? (dayQs.get('time') ? Number(dayQs.get('time')) : undefined) : swedishTime ? undefined : settings.get(SETTINGS.HOUR);   // undefined: now
+const dayClock = makeRealClock(Date.now(), startHour), dayPace = makePace(linkTime ? dayQs.get('cycle') !== CycleSetting.OFF : swedishTime || settings.get(SETTINGS.CLOCK_RUNS));
+dayPace.real = swedishTime;
 const daylight = new Daylight({ sun, hemi, sunDir: SUN_DIR, dome: skyDome.uniforms as DaylightTargets['dome'], fog: (scene.fog as THREE.FogExp2).color, background: scene.background as THREE.Color });
 const sky = skyAt(dayClock, makeSky());
 daylight.apply(sky);
@@ -419,7 +423,23 @@ function syncRealClock() { const now = Date.now(); if (dayPace.real && dayPace.r
 let skyDrawnAt = 0;   // performance.now() when a frame last drew the sky: the menu's first draw starts the wait too
 function landLamps() { const d = lightLevel(dayClock, LightsMode.AUTO); streetLamps.land(d, game.clockS); streetLamps.step(d, game.clockS); }   // lit or dark at once for the clock's dark, and stepped here, as a paused game takes no steps
 function passPausedTime(dt: number) { if (game.started && stepClock(dayClock, dayPace, dt)) dayMoved = true; syncRealClock(); const now = performance.now(); if (!dayMoved || now - skyDrawnAt < pausedSkyMs(dayPace)) return false; landLamps(); return true; }
-function updateDaylight(dt: number) { skyDrawnAt = performance.now(); syncRealClock(); if (dayMoved) { dayMoved = false; daylight.apply(skyAt(dayClock, sky)); } waterLook.tick(dt, daylight.sunIntensity > 0 ? (daylight.glint * sun.intensity) / daylight.sunIntensity : 0); }   // no direct sun midway through the night skip: 0, not 0/0
+function updateDaylight(dt: number) { skyDrawnAt = performance.now(); if (game.paused) keepTimeSettings(); syncRealClock(); if (dayMoved) { dayMoved = false; daylight.apply(skyAt(dayClock, sky)); } waterLook.tick(dt, daylight.sunIntensity > 0 ? (daylight.glint * sun.intensity) / daylight.sunIntensity : 0); }   // no direct sun midway through the night skip: 0, not 0/0
+// the pause menu's Time settings and the clock (#1871): a change in the menu moves the clock; the clock's own moves, the hour as it runs and a console
+// `time`, show in the menu as it draws and are saved, so the next visit starts where this one left off. Swedish time held by `time hold` shows as a held hour
+const MINUTE_H = 1 / 60;
+function keepTimeSettings(save = !linkTime) {
+  const swedish = !!dayPace.real && dayPace.running;
+  settings.track(SETTINGS.SWEDISH_TIME, swedish, { save });
+  settings.track(SETTINGS.HOUR, Math.round(hourOf(dayClock) / MINUTE_H) * MINUTE_H, { save: save && !swedish });   // to the minute, the menu's own: saved once a minute at most, and not while Swedish time sets it
+  if (!swedish) settings.track(SETTINGS.CLOCK_RUNS, dayPace.running, { save });   // Swedish time always runs: whether yours does is kept for when it's off
+}
+keepTimeSettings();
+document.addEventListener('visibilitychange', () => { if (document.hidden) keepTimeSettings(); });   // closed or put away while playing: the hour it left off at, which a phone may not say on pagehide
+function timeChanged() { linkTime = false; daylight.apply(skyAt(dayClock, sky)); landLamps(); keepTimeSettings(); loop.redraw(); }   // the lamps land lit or dark at once, as after a `time`; drawn behind the menu
+settings.watch(SETTINGS.SWEDISH_TIME, on => { dayPace.real = on; if (on) { dayPace.speed = 1; dayPace.running = true; setToUtc(dayClock, Date.now()); } else dayPace.running = settings.get(SETTINGS.CLOCK_RUNS); timeChanged(); });   // off: on from Swedish time now
+// the hour and the clock are Swedish time's while it's on, as the menu shows by greying them out: `settings hour 19` and `settings reset` leave them be
+settings.watch(SETTINGS.HOUR, hour => { if (settings.get(SETTINGS.SWEDISH_TIME)) return; dayPace.real = false; setHour(dayClock, hour); timeChanged(); });
+settings.watch(SETTINGS.CLOCK_RUNS, on => { if (settings.get(SETTINGS.SWEDISH_TIME)) return; dayPace.real = false; dayPace.running = on; timeChanged(); });
 
 // ---------- ground texture (also feeds the minimap: src/game/render/ground-texture.ts) ----------
 const ground = new GroundTexture(D, { coarse, maxTextureSize: gpu ? gpu.maxTextureSize : renderer.capabilities.maxTextureSize, maxAnisotropy, shore });
@@ -982,7 +1002,7 @@ registerBuilderCommands(commands, {
   toggleMode: on => buildMode.toggle(on),
 });
 registerEmoteCommand(commands, player, whyCantEmote);   // emote dance, emote kiss, …
-registerSettingsCommands(commands, settings, shownSettings(id => lab.on(id)));   // settings outlines off, settings reset: as the pause menu does, saved
+registerSettingsCommands(commands, settings, shownSettings(id => lab.on(id)), () => keepTimeSettings());   // settings outlines off, settings reset: as the pause menu does, saved; the hour caught up with the clock first, which the game writes only while paused
 // lab on <id> writes ?lab= and loads the page again, with ?at= so you start where you stand (or where the car you drive does)
 registerLabCommands(commands, { lab, search: () => location.search, reload: search => { location.search = search; }, at: () => atParam(spotNow()) });
 registerUrlCommand(commands, { search: () => location.search, reload: search => { location.search = search; }, at: () => atParam(spotNow()), vehicleIds: VEHICLES.map(v => v.id) });   // url clouds=clear time=18
@@ -1017,15 +1037,21 @@ let linkLines = DEV ? new URLSearchParams(location.search).get('cmd') : null;
 const modeAsked = new URLSearchParams(location.search).get('mode')?.toLowerCase() ?? null;
 let mode = modeAsked && MODES.includes(modeAsked) ? modeAsked : null;
 if (modeAsked && !mode) console.warn(`?mode=${modeAsked} is no mode; the modes are ${MODES.join(', ')}`);
+// while a link's lines run: a `time` among them is the link's hour, kept from the Time settings as ?time= is. Watched here, not
+// by the lines' source, since a mode's macro runs its own lines as `script`
+let runningLinkLines = false;
 function runLinkLines() {
-  if (mode) { const out = commands.execute('macro ' + mode, 'url'); if (!out.ok) console.warn(`?mode=${mode} stopped: ${out.text}`); mode = null; }
-  if (!linkLines) return; const lines = linkLines; linkLines = null;   // once, whatever Start does next
-  history.replaceState(history.state, '', location.pathname + withParam(location.search, 'cmd', null) + location.hash);
-  for (const run of commands.executeLines(lines, 'url')) if (!run.outcome.ok) console.warn(`?cmd= stopped at ${run.line}: ${run.outcome.text}`); }
+  runningLinkLines = true;
+  try {
+    if (mode) { const out = commands.execute('macro ' + mode, 'url'); if (!out.ok) console.warn(`?mode=${mode} stopped: ${out.text}`); mode = null; }
+    if (!linkLines) return; const lines = linkLines; linkLines = null;   // once, whatever Start does next
+    history.replaceState(history.state, '', location.pathname + withParam(location.search, 'cmd', null) + location.hash);
+    for (const run of commands.executeLines(lines, 'url')) if (!run.outcome.ok) console.warn(`?cmd= stopped at ${run.line}: ${run.outcome.text}`);
+  } finally { runningLinkLines = false; } }
 fleet.registerCommands(commands, CIVILIAN_CAR_TYPES, paintsByName([...CIVILIAN_CAR_TYPES.values()].flatMap(t => specFor(t).cols)), () => view.camYaw, c => carName(c), makeRnd(crypto.getRandomValues(new Uint32Array(1))[0]!));   // car [model] [paint]; own stream, seeded per visit
 debugOverlay?.registerCommands(commands);
 if (DEV) registerPerfCommands(commands, perf);   // perf top
-registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(dayClock, sky)); landLamps(); });   // time <hour>: the lamps land lit or dark at once
+registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(dayClock, sky)); landLamps(); }, () => { linkTime = runningLinkLines; keepTimeSettings(); });   // time <hour>: the lamps land lit or dark at once; the Time settings show and keep what changed, but for a link's
 
 // ---------- the menu: Esc or the Menu button stops the game and shows its tabs (src/game/pause-menu.ts, #1471) ----------
 const pause = new PauseMenu({ root: $('pause'), resumeEl: $('resume'), tabsEl: $('menu-tabs'), panelsEl: $('menu-panels'), titleEl: $('menu-title'), subtitleEl: $('menu-subtitle'), canvas, behind: [$('ui'), $('kmenu')], game, get input() { return input; }, panels, storage: () => localStorage });
@@ -1206,6 +1232,7 @@ input.addControl({ codes: [SECOND_KEY.CODE], press: () => { if (prompt.who) show
 let net: { update(): void; readonly peers: number; readonly onFoot: number; isVillageCar(c: Car): boolean } | null = null;
 let friends: Friends | null = null;   // what the menu's Friends tab shows of the room
 if (lab.on('multiplayer')) { const made = import('./net/friends.svelte').then(m => (friends = new m.Friends()));
+  made.then(room => settings.hold(SETTING_GROUPS.TIME, () => (room.guest ? 'In a room, the host sets the time of day.' : null))).catch(() => {});   // the room shares the host's clock: #1307
   // the tab is added at once, not once the code below has loaded: ?menu=friends and a replayed Start tap can open it first; its panel fills in as it loads
   pause.addTab({ id: MenuTab.FRIENDS, title: 'Friends', icon: Users, mount: el => { Promise.all([made, import('./ui/InvitePanel.svelte')]).then(([room, m]) => { mount(m.default, { target: el, props: { friends: room } }); }).catch(err => console.warn('Lab: multiplayer tab failed', err)); } });
   const seeded = cars.filter(c => c.mode === CarMode.PARKED), seededAt = seeded.map(c => ({ x: c.x, z: c.z, h: c.h, dmg: c.dmg }));   // now, before anyone takes or pushes one: the import below comes back later
