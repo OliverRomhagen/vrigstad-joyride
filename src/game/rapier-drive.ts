@@ -194,7 +194,7 @@ export class RapierDrive {
     else if (thr < 0) a = (v > 0.5 ? DRIVING.COUNTER_MS2 : acc * 0.6) * thr;
     else if (Math.abs(v) > 0.05) a = -Math.sign(v) * 2;
     if (this.boost > 0 && v < top * DRIVING.TURBO_TOP) a += DRIVING.TURBO_ACC;
-    if (v > top) a -= 14; // pulled by a line too, as drive() keeps it: a car faster than this stretches the line until it snaps
+    if (v > top) a -= RAPIER_DRIVE.OVERSPEED_BRAKE_MS2; // pulled by a line too, as drive() keeps it: a car faster than this stretches the line until it snaps
     const { pull } = this,
       isPulled = pull.ax !== 0 || pull.az !== 0;
     for (const i of REAR) ctl.setWheelEngineForce(i, (RAPIER_DRIVE.MASS_KG * a) / 2); // the two driven wheels share the push
