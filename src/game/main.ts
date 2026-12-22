@@ -1147,7 +1147,9 @@ const actions = new Actions({ game, view, player, cars, places, wanted, health, 
 const { nearestCar, action, busted, knockedOut } = actions;
 actions.registerCommands(commands);   // enter, exit: what E runs at a car
 // macro: lines saved under a name; storage is a getter, as for the pause menu: reading localStorage can throw
-new Macros(() => localStorage).registerCommands(commands);
+const macros = new Macros(() => localStorage);
+macros.registerCommands(commands);
+if (DEV) { const told = macros.tellRenamed(); if (told) devcon.print(told); }   // only where the console can be opened to read it
 // ---------- character builder (#18): `look` opens it, you stand still and the camera comes round to your front (src/game/look-builder.ts, look-builder-hud.ts, render/look-body.ts) ----------
 const appearance = new AppearanceStore(() => localStorage);   // a getter: reading localStorage throws where site data is blocked
 const records = new RecordsStore(() => localStorage);   // the best scores and times (#1747), the same way

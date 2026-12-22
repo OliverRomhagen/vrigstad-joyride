@@ -318,7 +318,7 @@ order and shows each line's answer; `macro list` (or `macro` alone) shows them, 
   `script`. A Record hook keeps one of the two; which, and how it tells a line inside a macro from a bind's, comes with
   it (see Hooks).
 - **Built-in macros** are one list in `src/game/built-in-macros.ts`: a name, the lines as typed after `macro add`, and
-  a line of help each. Adding one is a line there. A saved macro can't take a built-in's name, and a built-in can't be
+  a line of help each. Adding one is a line there. A saved macro can't take a built-in's name (one whose name a later built-in takes is kept as `<name>-2`, and the console says so once), and a built-in can't be
   removed.
 - **A line that loads the page again ends what runs.** `url`, `lab on` and `lab off` return `reloading(…)` (`src/game/commands.ts`)
   when they reload, and `executeLines` refuses the line after one (`after-reload`) rather than run it on a page that

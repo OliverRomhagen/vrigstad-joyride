@@ -163,6 +163,19 @@ describe('macros', () => {
     expect(commands.run('macro remove hej')).toBe('Removed hej.');
   });
 
+  it('keeps a saved macro whose name a built-in has taken, under a free name, and tells it once', () => {
+    const storage = memory({
+      'joyride.macros': JSON.stringify({ 'dusk-torget': ['echo mine'], 'dusk-torget-2': ['echo other'] }),
+    });
+    const { commands, macros } = setup(storage);
+    expect(commands.run('macro dusk-torget-3')).toContain('> echo mine');
+    expect(commands.run('macro dusk-torget-2')).toContain('> echo other');
+    expect(macros.tellRenamed()).toContain('dusk-torget → dusk-torget-3.');
+    const next = setup(storage);
+    expect(next.macros.linesOf('dusk-torget-3')).toEqual(['echo mine']);
+    expect(next.macros.tellRenamed()).toBeUndefined();
+  });
+
   it('lists every macro with its lines, built-in ones marked, with or without list', () => {
     const { commands } = setup();
     commands.run('macro add hej echo hej; echo då');
