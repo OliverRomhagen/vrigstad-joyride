@@ -141,7 +141,10 @@ describe('bolt-on parts (#456)', () => {
         expect(box.max.z).toBeLessThan(1);
         expect(box.max.x).toBeLessThan(kit.exhaust.sideX + 0.06);
         expect(box.max.x).toBeGreaterThan(kit.exhaust.sideX - 0.1);
-        expect(Math.abs(box.min.y - kit.exhaust.sillY)).toBeLessThan(0.08);
+        // hung just under the sill on brackets that reach up to it, and clear of the road
+        expect(box.max.y).toBeCloseTo(kit.exhaust.sillY, 3);
+        expect(box.min.y).toBeGreaterThan(kit.exhaust.sillY - 0.12);
+        expect(box.min.y).toBeGreaterThan(0.05);
       } else {
         // out of the rear face by a hand's breadth at most, at the height of the anchor
         expect(box.max.z - kit.exhaust.z).toBeGreaterThan(0.05);
