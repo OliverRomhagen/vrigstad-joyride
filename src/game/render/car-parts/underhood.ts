@@ -19,6 +19,7 @@ const _box = new THREE.Box3(),
   _to = new THREE.Matrix4(),
   _m = new THREE.Matrix4();
 let _dot: THREE.CanvasTexture | null = null;
+let _plane: THREE.PlaneGeometry | null = null; // one unit quad, flat on the ground, that every car's glow shares and sizes with its scale: never disposed
 
 /** The model's box in its own frame (m), whatever it hangs under and however it is turned: each mesh's own box, carried into the
  * root's frame. (Box3.setFromObject measures along the world's axes, which on the turning garage floor is a bigger, shifted box.) */
@@ -42,12 +43,12 @@ export const UNDERHOOD_DRAWER: PartDrawer = {
       root.remove(old);
       materials.delete(old.material as THREE.Material);
       (old.material as THREE.Material).dispose();
-      old.geometry.dispose();
     }
     if (!id) return;
     const box = localBox(root);
     box.getSize(_size);
     _dot ??= glowDot(document);
+    _plane ??= new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     const mat = new THREE.MeshBasicMaterial({
       map: _dot,
       color: col(GLOW_COLOUR),
@@ -56,14 +57,13 @@ export const UNDERHOOD_DRAWER: PartDrawer = {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       toneMapped: false,
+      fog: false, // additive: in fog it would add the fog's colour, a pale smear (as car-beams.ts)
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -4,
     });
-    const glow = new THREE.Mesh(
-      new THREE.PlaneGeometry(_size.x * GLOW_WIDTH_SHARE, _size.z * GLOW_LENGTH_SHARE).rotateX(-Math.PI / 2),
-      mat,
-    );
+    const glow = new THREE.Mesh(_plane, mat);
+    glow.scale.set(_size.x * GLOW_WIDTH_SHARE, 1, _size.z * GLOW_LENGTH_SHARE);
     glow.name = GLOW_NAME;
     glow.castShadow = false;
     glow.receiveShadow = false;
