@@ -26,7 +26,7 @@ The game has two kinds of text, and each gets its own set.
 
 - One variable file covers display, body and the HUD's numbers: weight 100–900, optical size 9–32 (headings get the display drawing, small text the text drawing) and roundness 0–100. It has tabular figures and covers å ä ö.
 - Its warmth suits an affectionate, slightly silly village better than Saira, which reads as a generic rally game, or Barlow, which is plain.
-- The roundness axis is a lever no other candidate has: the HUD could soften on *Gripen!* or a win and sharpen in a chase.
+- The roundness axis is a lever no other candidate has. At HUD sizes the settings look nearly alike (the four cards); it shows in big words, as the two *Gripen!* at the bottom do. Roundness 60, a little past the middle setting of Allo's static files, is the proposed default. A word that changes roundness by itself would be motion, so it would stay still for players who ask for less.
 - It has no width axis, so it can't narrow for a street sign. That's fine once the street sign belongs to the world's set.
 - Its latin subset (`allo/allo-latin.woff2`, made with `pyftsubset`) is 272 KB, against Barlow's six files of about 22 KB each today. A trimmed subset (fewer features, no obliques) is worth measuring before it ships.
 
@@ -75,5 +75,11 @@ Heading letter spacing is tightened slightly and body text runs at 1.5 line heig
 - **Tratex's licence** for a web font: ask Transportstyrelsen.
 - **Allo's file size:** 272 KB for latin; how small a trimmed subset gets.
 - **The logo:** drawn lettering after the masthead, under #440.
+- **The game's big moments.** The art-director agent's review proposes setting *Gripen!*, a win and a place's name card as things the village printed (Ultra or Oswald), not in Allo, which in a big word looks like an app. The 1893 board shows *Gripen!* that way.
+- **Which village maker letters what:** a rule, not a font list. For example, Plåt-Pelle paints in Caveat Brush, the kiosk has hand-lettered price signs, and the local-history society prints in letterpress. The 1893 set may then be only for old things (the logo, local-history posters).
+- **Over the game:** the HUD sits on the 3D scene, not on dark cards. Allo and Saira need a mock over a game screenshot, at a phone's width (about 390 px) and a desktop's (about 1280 px).
+- **Signs at a distance:** world lettering is painted into textures and seen from the chase camera. Abril Fatface's and Old Standard TT's thin strokes may vanish; look at a sign from about 20 m.
+- **How many files:** the world's set adds about nine font files to Allo's. Each needs a size budget, and a plan for when it loads before a texture is painted (`technical-artist`).
+- **Atkinson Hyperlegible** as the readable-font setting has no specimen yet.
 - **The stickers** ([#1886](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1886)) could take a 1970s font (Shrikhand) rather than one of these.
 - **Paid, later:** a Swedish studio's face for the marketing site, such as Inline from Letters from Sweden (#796 lists the options).
