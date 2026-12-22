@@ -84,4 +84,20 @@ describe('BodyMotion', () => {
     motion.remove(car);
     expect(motion.state(car)).toBeNull();
   });
+  it('draws no hop for the car whose hop is hidden, and draws it again once it is not (#1983)', () => {
+    let hidden = true;
+    const { car, node } = setup(),
+      motion = new BodyMotion(
+        () => 0,
+        c => hidden && c === car,
+      );
+    motion.add(car, VEHICLE_SPECS.volvo.suspension, node);
+    motion.update(car, dt);
+    motion.hop(car);
+    motion.update(car, 0.08);
+    expect([node.position.y, node.rotation.x]).toEqual([0, 0]);
+    hidden = false; // out of the seat, mid-hop
+    motion.update(car, dt);
+    expect(node.position.y).toBeGreaterThan(0.1);
+  });
 });

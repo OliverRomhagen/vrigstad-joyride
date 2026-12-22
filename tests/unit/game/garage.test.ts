@@ -40,6 +40,7 @@ function onLift(o: { type?: CarType; car?: Partial<Car>; kr?: number; calm?: boo
   const skroten: Skroten = new Skroten({
     game,
     player: { x: 0, z: 0 },
+    owner: { x: 1000, z: 1000 }, // Plåt-Pelle, out of the way
     get stars() {
       return police.stars;
     },
@@ -285,6 +286,36 @@ describe("Plåt-Pelle's garage", () => {
     expect(row?.toShare).toBeGreaterThan(row?.fromShare ?? 1);
   });
 
+  it('shows the bike’s tyres off the road and on the track as the driving model counts them', () => {
+    const rows = (name: string) => {
+      const t = onLift({ type: 'crosser' });
+      t.skroten.open();
+      t.pick(PART_SLOTS.BIKE_TYRES, name);
+      const stats = t.garage.stats();
+      return ['Grepp i terrängen', 'Grepp på banan'].map(label => stats.find(r => r.label === label));
+    };
+    const [knobblyOffroad, knobblyTrack] = rows('Knobbiga'),
+      [supermotoOffroad, supermotoTrack] = rows('Supermoto');
+    expect(knobblyOffroad).toMatchObject({ from: '100 %', to: '120 %', better: true });
+    expect(knobblyTrack).toMatchObject({ from: '80 %', to: '96 %', better: true });
+    expect(supermotoOffroad).toMatchObject({ from: '100 %', to: '88 %', better: false });
+    expect(supermotoTrack).toMatchObject({ from: '80 %', to: '70 %', better: false });
+  });
+
+  it('shows how hard the bike’s landings hit, and no landing row for a car', () => {
+    const bike = onLift({ type: 'crosser' });
+    bike.skroten.open();
+    bike.pick(PART_SLOTS.BIKE_SUSPENSION, 'Långslagsfjädring');
+    expect(bike.garage.stats().find(r => r.label === 'Landning')).toMatchObject({
+      from: '100 %',
+      to: '70 %',
+      better: true,
+    });
+    const car = onLift();
+    car.skroten.open();
+    expect(car.garage.stats().find(r => r.label === 'Landning')).toBeUndefined();
+  });
+
   it('turns the car’s model on the turntable as you drag, but not the car, and faces it the way it came when it closes', () => {
     const t = onLift({ car: { h: 1 } });
     t.garage.spin(100); // nothing to turn before it opens
@@ -307,7 +338,7 @@ describe("Plåt-Pelle's garage", () => {
     t.skroten.open();
     expect(t.garage.note()).toBe(null);
     t.pick('engine', 'Trimma motorn');
-    expect(t.garage.note()).toContain('limiter');
+    expect(t.garage.note()).toMatchObject({ text: expect.stringContaining('limiter'), limiterKey: true });
   });
 
   it('offers a tractor no decals, which has no panels for one', () => {
@@ -597,6 +628,14 @@ describe('the garage turning the car to the shelf', () => {
 });
 
 describe('parts in the garage', () => {
+  it('opens a bike, which has no engine shelf, on the first shelf it is offered', () => {
+    const t = onLift({ type: 'crosser' });
+    t.skroten.open();
+    expect(t.garage.cats()).not.toContain('engine');
+    expect(t.garage.cats()).toContain(t.garage.cat);
+    expect(t.garage.choices().length).toBeGreaterThan(0);
+  });
+
   const rimKr = (id: string) => shelfFor(PART_SLOTS.RIMS)!.options.find(o => o.id === id)!.kr;
   const openRims = (t: ReturnType<typeof onLift>) => {
     t.skroten.open();
@@ -671,22 +710,94 @@ describe('parts in the garage', () => {
   it('shows only the tabs that have a shelf for the car, and no rims on a car they do not fit', () => {
     const volvo = onLift();
     volvo.skroten.open();
-    expect(volvo.garage.tabs().map(t => t.id)).toEqual(['work', 'paint', 'body', 'special']);
+    expect(volvo.garage.tabs().map(t => t.id)).toEqual(['work', 'paint', 'body', 'special', 'tuning']);
     const bike = onLift({ type: 'crosser' });
     bike.skroten.open();
     const paint = bike.garage.tabs().find(t => t.id === 'paint')!;
-    expect(paint.cats).toEqual(
-      expect.arrayContaining([
-        PART_SLOTS.BIKE_PLASTICS,
-        PART_SLOTS.BIKE_GRAPHICS,
-        PART_SLOTS.BIKE_NUMBER,
-        PART_SLOTS.BIKE_RIMS,
-      ]),
-    );
-    expect(paint.cats).not.toContain(PART_SLOTS.RIMS);
+    // no Lack, Speciallack or Dekor: its paint is part of its model (#1814)
+    expect(paint.cats).toEqual([
+      PART_SLOTS.BIKE_PLASTICS,
+      PART_SLOTS.BIKE_GRAPHICS,
+      PART_SLOTS.BIKE_NUMBER,
+      PART_SLOTS.BIKE_RIMS,
+    ]);
     const tractor = onLift({ type: 'traktor' });
     tractor.skroten.open();
     expect(tractor.garage.tabs().find(t => t.id === 'paint')!.cats).not.toContain(PART_SLOTS.RIMS);
     expect(tractor.garage.bill().jobs).toBe(0);
+  });
+
+  it('has the bench on its own tab: the stock step in the middle, free, and a preset sets the four shelves', () => {
+    const t = onLift();
+    t.skroten.open();
+    t.garage.setTab('tuning');
+    t.garage.setShelf(PART_SLOTS.TUNE_SPRINGS);
+    expect(t.garage.choices().map(c => c.name)).toEqual(['Mjuk', 'Mjukare', 'Normal', 'Hårdare', 'Hård']);
+    expect(t.garage.choices().map(c => c.price)).toEqual(['Free', 'Free', 'Fitted', 'Free', 'Free']);
+    t.pick(PART_SLOTS.TUNE_PRESET, 'Polisjakt');
+    expect(t.car.parts).toEqual({
+      [PART_SLOTS.TUNE_SPRINGS]: 'more',
+      [PART_SLOTS.TUNE_GEARING]: 'min',
+      [PART_SLOTS.TUNE_BRAKES]: 'min',
+      [PART_SLOTS.TUNE_STEERING]: 'max',
+    });
+    expect(t.garage.pickedName(PART_SLOTS.TUNE_PRESET)).toBe('Polisjakt');
+    expect(t.garage.changed(PART_SLOTS.TUNE_PRESET)).toBe(true); // the shelf you picked it on shows its dot, as the four it set do
+    expect(t.garage.changed(PART_SLOTS.RIMS)).toBe(false);
+    t.pick(PART_SLOTS.TUNE_STEERING, 'Normal');
+    expect(t.garage.pickedName(PART_SLOTS.TUNE_PRESET)).toBe('');
+    expect(t.garage.bill().kr).toBe(0);
+    expect(t.garage.pay()).toBe(true);
+    expect(t.car.parts[PART_SLOTS.TUNE_GEARING]).toBe('min');
+  });
+
+  it('shows a preset the car wears as fitted, and Normal while it wears no setting', () => {
+    const t = onLift();
+    t.skroten.open();
+    t.garage.setTab('tuning');
+    t.garage.setShelf(PART_SLOTS.TUNE_PRESET);
+    const priceOf = (name: string) => t.garage.choices().find(c => c.name === name)!.price;
+    expect(priceOf('Normal')).toBe('Fitted');
+    t.pick(PART_SLOTS.TUNE_PRESET, 'Polisjakt');
+    expect(t.garage.pay()).toBe(true);
+    t.skroten.open();
+    t.garage.setTab('tuning');
+    t.garage.setShelf(PART_SLOTS.TUNE_PRESET);
+    expect(priceOf('Polisjakt')).toBe('Fitted');
+    expect(priceOf('Normal')).toBe('Free');
+  });
+
+  it('shows how quick the steering is, which the bench changes', () => {
+    const t = onLift();
+    t.skroten.open();
+    t.pick(PART_SLOTS.TUNE_STEERING, 'Snabb');
+    expect(t.garage.stats().find(r => r.label === 'Styrning')).toMatchObject({
+      from: '100 %',
+      to: '109 %',
+      better: true,
+    });
+  });
+
+  it('tells an EPA-traktor that its limiter holds what long gearing would add, but not one with its limiter off', () => {
+    const epa = onLift({ type: 'epa' });
+    epa.skroten.open();
+    epa.pick(PART_SLOTS.TUNE_GEARING, 'Kort');
+    expect(epa.garage.note()).toBe(null); // a short gearing lowers the top speed, which the limiter lets through
+    epa.pick(PART_SLOTS.TUNE_GEARING, 'Lång');
+    expect(epa.garage.note()).toMatchObject({ text: expect.stringContaining('is lost'), limiterKey: false });
+    epa.pick(PART_SLOTS.TURBO, 'Liten turbo'); // it pulls harder, and what it adds to the top speed is lost too
+    expect(epa.garage.note()).toMatchObject({ text: expect.stringContaining('is lost') });
+    const turbo = onLift({ type: 'epa', car: { parts: { [PART_SLOTS.TURBO]: 'small' } } });
+    turbo.skroten.open();
+    turbo.garage.setTab(GARAGE_TAB_IDS.PAINT);
+    expect(turbo.garage.note()).toBe(null); // not on every shelf for a turbo it already wears
+    const free = onLift({ type: 'epa', car: { mods: { ...noMods(), engine: true }, limiterOff: true } });
+    free.skroten.open();
+    free.pick(PART_SLOTS.TUNE_GEARING, 'Lång');
+    expect(free.garage.note()).toBe(null);
+    const volvo = onLift();
+    volvo.skroten.open();
+    volvo.pick(PART_SLOTS.TUNE_GEARING, 'Lång');
+    expect(volvo.garage.note()).toBe(null);
   });
 });

@@ -1,8 +1,20 @@
 import { describe, expect, it } from 'vitest';
+import { AIRTIME, LandingKind, landingKind } from '#game/sim/airtime';
 import { PART_SLOTS } from '#game/sim/car-part-types';
 import { partsFor, shelfFor } from '#game/sim/car-parts';
 import { PERFORMANCE } from '#game/sim/parts/performance';
-import { accelOf, brakeShare, dirtGripShare, gripShare, noMods, topSpeedOf, UPGRADES } from '#game/sim/upgrades';
+import {
+  accelOf,
+  brakeShare,
+  dirtGripShare,
+  gripShare,
+  landingShare,
+  noMods,
+  offroadGripShare,
+  topSpeedOf,
+  UPGRADES,
+  upgradesFor,
+} from '#game/sim/upgrades';
 import { type CarType, specFor, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 
 const carOf = (type: CarType, parts = {}, engine = false) => ({
@@ -32,11 +44,23 @@ describe("Plåt-Pelle's performance parts (#462)", () => {
     ]);
   });
 
-  it('fits turbo and gearbox on the cars and tractors, brakes and tyres on every vehicle but the police car', () => {
+  it('fits turbo and gearbox on the cars and tractors, brakes on every vehicle but the police car, tyres on every car', () => {
     const slots = (t: CarType) => partsFor(t).map(s => s.slot);
     expect(slots('volvo')).toEqual(expect.arrayContaining(['turbo', 'gearbox', 'brakes', 'tyres']));
     expect(slots('traktor')).toEqual(expect.arrayContaining(['turbo', 'gearbox', 'brakes', 'tyres']));
-    expect(slots('crosser')).toEqual(['brakes', 'tyres', 'neon', 'plastics', 'graphics', 'number', 'bike-rims']); // and its own looks
+    expect(slots('crosser')).toEqual([
+      'brakes',
+      'bike-suspension',
+      'sprocket',
+      'bike-tyres',
+      'pipe',
+      'neon',
+      'plastics',
+      'graphics',
+      'number',
+      'bike-rims',
+    ]); // neon fits every civilian type, the bike too
+    expect(slots('volvo')).not.toContain('sprocket');
     expect(slots('polis')).toEqual([]);
   });
 
@@ -109,5 +133,56 @@ describe("Plåt-Pelle's performance parts (#462)", () => {
     PERFORMANCE.SMALL_TURBO_TOP = 1.2;
     expect(topSpeedOf(volvo({ turbo: 'small' }))).toBeGreaterThan(before);
     PERFORMANCE.SMALL_TURBO_TOP = 1.04;
+  });
+
+  it('leaves the cars tyres off the motocross, which has its own, and the lift offers it none of the cars upgrades', () => {
+    expect(partsFor('crosser').map(s => s.slot)).not.toContain('tyres');
+    expect(upgradesFor('crosser')).toEqual([]);
+    expect(upgradesFor('volvo')).toEqual(['engine', 'springs', 'body']);
+  });
+
+  it('takes the sting out of a landing with long-travel suspension, so a landing that crashed holds', () => {
+    expect(landingShare({})).toBe(1);
+    const share = landingShare({ 'bike-suspension': 'long-travel' });
+    expect(share).toBe(PERFORMANCE.LONG_TRAVEL_LANDING);
+    const crash = AIRTIME.HARD_LAND_MS + 1;
+    expect(landingKind(crash)).toBe(LandingKind.CRASH);
+    expect(landingKind(crash * share)).toBe(LandingKind.JOLT);
+    expect(landingKind((AIRTIME.HARD_LAND_MS / share) * 1.01)).toBe(LandingKind.CRASH); // still not a free pass
+  });
+
+  it('trades top speed for pull with the big sprocket, the reverse with the small one', () => {
+    const bike = (parts = {}) => carOf('crosser', parts);
+    const { max, acc } = VEHICLE_SPECS.crosser;
+    expect(accelOf(bike({ sprocket: 'big' }))).toBeCloseTo(acc * PERFORMANCE.BIG_SPROCKET_ACC);
+    expect(topSpeedOf(bike({ sprocket: 'big' }))).toBeLessThan(max);
+    expect(accelOf(bike({ sprocket: 'small' }))).toBeLessThan(acc);
+    expect(topSpeedOf(bike({ sprocket: 'small' }))).toBeCloseTo(max * PERFORMANCE.SMALL_SPROCKET_TOP);
+  });
+
+  it('gives the expansion chamber a bit more power', () => {
+    const c = carOf('crosser', { pipe: 'expansion' });
+    expect(accelOf(c)).toBeCloseTo(VEHICLE_SPECS.crosser.acc * PERFORMANCE.PIPE_ACC);
+    expect(topSpeedOf(c)).toBeCloseTo(VEHICLE_SPECS.crosser.max * PERFORMANCE.PIPE_TOP);
+  });
+
+  it('grips off the road on knobbly tyres and on tarmac on supermoto ones', () => {
+    const on = (tyres: string) => gripShare(noMods(), { 'bike-tyres': tyres });
+    const off = (tyres: string) => on(tyres) * offroadGripShare({ 'bike-tyres': tyres });
+    expect(on('knobbly')).toBeLessThan(1);
+    expect(off('knobbly')).toBeGreaterThan(1);
+    expect(on('supermoto')).toBeGreaterThan(1);
+    expect(off('supermoto')).toBeLessThan(1);
+    expect(off('knobbly')).toBeGreaterThan(off('supermoto'));
+    expect(on('supermoto')).toBeGreaterThan(on('knobbly'));
+  });
+
+  it('keeps a fully upgraded motocross under the police car on the road, and quicker off the mark than stock', () => {
+    const stock = carOf('crosser'),
+      full = carOf('crosser', { sprocket: 'big', pipe: 'expansion' }),
+      quick = carOf('crosser', { sprocket: 'small', pipe: 'expansion' });
+    expect(accelOf(full)).toBeGreaterThan(accelOf(stock));
+    expect(topSpeedOf(quick)).toBeGreaterThan(topSpeedOf(stock));
+    expect(topSpeedOf(quick)).toBeLessThan(VEHICLE_SPECS.polis.max);
   });
 });

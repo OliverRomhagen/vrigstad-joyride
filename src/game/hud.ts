@@ -1,7 +1,7 @@
 // HUD: toasts, the clock, wanted stars, the health and damage bars, the minimap and the street sign. DOM over the canvas.
 // Moved from src/game/main.ts (#177); main.ts passes in what the HUD reads from the rest of the game.
 import type { Label } from '#world/data';
-import type { RoadNetwork, Point as RoutePoint } from '#world/roads';
+import { RoadNetwork, type Point as RoutePoint } from '#world/roads';
 import { CarMode } from './cars';
 import { clockText, type DayClock, hudMinute } from './day-cycle';
 import { fmtKr } from './economy';
@@ -48,6 +48,7 @@ export class Hud {
   private readonly mctx: CanvasRenderingContext2D;
   private readonly MW: number; // minimap side (px)
   private toastT = 0; // s until the toast hides
+  private saidN = 0; // counts toasts, so a frame's late write for screen readers says only the newest
   private clockS = 0; // the game clock (s) the route plans against, so it can replan every few seconds
   private shownKr = Number.NaN; // what the money plate shows; NaN until the first draw
   private shownMinute = -1; // what the clock plate shows; -1 until the first draw
@@ -72,6 +73,14 @@ export class Hud {
   toast(msg: string, secs?: number, cls?: string) {
     const t = this.g.$('toast');
     t.textContent = msg;
+    // for screen readers: emptied, then written a frame later, so the same line twice in a row is read out twice; of two
+    // toasts in one frame only the newer is written, as writing both could read both out
+    const said = this.g.$('toast-said');
+    said.textContent = '';
+    const n = ++this.saidN;
+    requestAnimationFrame(() => {
+      if (n === this.saidN && this.toastT > 0) said.textContent = msg;
+    });
     t.className = 'plate';
     if (cls) {
       void t.offsetWidth;
@@ -85,6 +94,7 @@ export class Hud {
   hideToast() {
     this.toastT = 0;
     this.g.$('toast').hidden = true;
+    this.g.$('toast-said').textContent = '';
   }
 
   /** Sets the health bar, and the damage bar on the speed plate while driving (`carDamage` is null on foot). */
@@ -113,7 +123,10 @@ export class Hud {
     if (this.toastT > 0) {
       this.toastT -= dt;
       if (this.toastT <= 0.3) $('toast').style.opacity = '0';
-      if (this.toastT <= 0) $('toast').hidden = true;
+      if (this.toastT <= 0) {
+        $('toast').hidden = true;
+        $('toast-said').textContent = '';
+      }
     }
   }
 
@@ -178,12 +191,21 @@ export class Hud {
     const { $ } = this.g;
     $('title-card-t').textContent = title;
     $('title-card-p').textContent = msg;
-    $('title-card').hidden = false;
+    const card = $('title-card');
+    card.classList.remove('reading');
+    card.hidden = false;
     this.hideToast();
   }
 
+  /** You can move again: the tint and the big title go, and the text stays until the card is hidden. */
+  releaseTitleCard() {
+    this.g.$('title-card').classList.add('reading');
+  }
+
   hideTitleCard() {
-    this.g.$('title-card').hidden = true;
+    const card = this.g.$('title-card');
+    card.hidden = true;
+    card.classList.remove('reading');
   }
 
   /** A red flash that fades, stronger for a harder hurt of `n` health. */
@@ -329,7 +351,8 @@ export class Hud {
         best = l;
       }
     }
-    this.street = n.ri >= 0 && n.d < 9 && R[n.ri].n ? R[n.ri].n : best && bd < 45 ? best.t : 'Vrigstad';
+    this.street =
+      n.ri >= 0 && n.d < RoadNetwork.ON_ROAD_M && R[n.ri].n ? R[n.ri].n : best && bd < 45 ? best.t : 'Vrigstad';
     $('street').textContent = this.street;
     $('near').textContent = best && this.street !== best.t ? 'near ' + best.t : '';
   }

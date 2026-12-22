@@ -250,13 +250,22 @@ export class GarageHud {
   <div class="g-actions"><button type="button" data-act="${ACTS.UNDO}"${jobs ? '' : ' disabled'}>Ångra</button><button type="button" class="g-pay" data-act="${ACTS.PAY}"${!jobs || over ? ' disabled' : ''}>Betala &amp; montera</button></div>
   <div class="g-leave"><button type="button" class="g-close" data-act="${ACTS.OUT}">Kliv ur</button><button type="button" class="g-close" data-act="${ACTS.CLOSE}">Nä, dä får va</button></div>
 </section>
-<section class="g-stats plate" aria-label="What it does to the car">${stats}${note ? `<p class="g-note"><kbd>T</kbd>${esc(note)}</p>` : ''}</section>
+<section class="g-stats plate" aria-label="What it does to the car">${stats}${note ? `<p class="g-note">${note.limiterKey ? '<kbd>T</kbd>' : ''}${esc(note.text)}</p>` : ''}</section>
 <div class="g-keys">${KEYS}</div>`;
     const opening = garage.customOpen && !this.picker; // placePicker scrolls a new wheel into view: leave that be
     this.placePicker(root.querySelector('.g-picker-slot'), hadFocus);
     const parts = this.view.querySelector('.g-parts'); // after the picker is back in it, or the plate is too short to scroll that far
     if (parts && scrolled && !opening) parts.scrollTop = scrolled;
     if (this.live.textContent !== line) this.live.textContent = line;
+    // on a phone the shelves scroll (a row sideways held upright, a short column held sideways), and a redraw puts them back at the
+    // start: bring the open shelf into view on whichever axis scrolls
+    const nav = this.view.querySelector<HTMLElement>('.g-nav'),
+      open = nav?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (nav && open) {
+      const [n, o] = [nav.getBoundingClientRect(), open.getBoundingClientRect()];
+      if (nav.scrollWidth > nav.clientWidth) nav.scrollLeft += o.left - n.left - (n.width - o.width) / 2;
+      if (nav.scrollHeight > nav.clientHeight) nav.scrollTop += o.top - n.top - (n.height - o.height) / 2;
+    }
     // the button you were on is a new node now: focus it again, so Tab carries on from there instead of from the top
     if (refocus)
       this.view

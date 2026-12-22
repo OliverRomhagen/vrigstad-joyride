@@ -10,6 +10,7 @@ import {
   roofRiseOf,
   shelfFor,
 } from '#game/sim/car-parts';
+import { ARCHES, HOODS } from '#game/sim/parts/body-kit';
 import { NEON_IDS } from '#game/sim/parts/neon';
 import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 import { accelOf, damageShare, flipNeon, gripShare, noMods, topSpeedOf } from '#game/sim/upgrades';
@@ -34,7 +35,8 @@ describe('the car parts catalogue', () => {
       expect(new Set(ids).size).toBe(ids.length);
       for (const o of s.options) {
         expect(o.id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
-        expect(o.kr).toBeGreaterThan(0);
+        expect(o.kr).toBeGreaterThanOrEqual(s.free ? 0 : 1); // the tuning bench is free, a free shelf's options are all 0
+        if (s.free) expect(o.kr).toBe(0);
         expect(o.raggar).toBeGreaterThanOrEqual(0);
         expect(o.raggar).toBeLessThanOrEqual(3);
       }
@@ -188,10 +190,13 @@ describe('part effects', () => {
     const bike = [PART_SLOTS.BIKE_PLASTICS, PART_SLOTS.BIKE_GRAPHICS, PART_SLOTS.BIKE_NUMBER, PART_SLOTS.BIKE_RIMS];
     expect(partsFor('crosser').map(s => s.slot)).toEqual([
       PART_SLOTS.BRAKES,
-      PART_SLOTS.TYRES,
+      PART_SLOTS.BIKE_SUSPENSION,
+      PART_SLOTS.SPROCKET,
+      PART_SLOTS.BIKE_TYRES,
+      PART_SLOTS.PIPE,
       PART_SLOTS.NEON,
       ...bike,
-    ]); // brakes, tyres and neon fit every civilian type, the bike too
+    ]); // brakes, its own performance parts, neon and its looks, in shelf order
     for (const t of TYPES.filter(t => t !== 'crosser'))
       for (const slot of bike) expect(partsFor(t).map(s => s.slot)).not.toContain(slot);
     expect(shelfFor(PART_SLOTS.BIKE_NUMBER)!.options.map(o => o.id)).toEqual([
@@ -202,5 +207,53 @@ describe('part effects', () => {
       'nr-99',
     ]);
     for (const slot of bike) expect(shelfFor(slot)!.tab).toBe(PART_TABS.PAINT);
+  });
+});
+
+describe('the body kit (#457)', () => {
+  const SLOTS = [
+    PART_SLOTS.FRONT_BUMPER,
+    PART_SLOTS.REAR_BUMPER,
+    PART_SLOTS.MOOSE_BAR,
+    PART_SLOTS.SKIRTS,
+    PART_SLOTS.DIFFUSER,
+    PART_SLOTS.HOOD,
+    PART_SLOTS.ARCHES,
+  ];
+  it('has a shelf for each kind of part, on the body tab, on the cars that have a kit and not the tractor or the police car', () => {
+    for (const slot of SLOTS) {
+      const shelf = shelfFor(slot)!;
+      expect(shelf.tab).toBe(PART_TABS.BODY);
+      expect(shelf.fits('volvo') && shelf.fits('saab') && shelf.fits('epa')).toBe(true);
+      expect(shelf.fits('polis') || shelf.fits('traktor') || shelf.fits('crosser')).toBe(false);
+    }
+    expect(SLOTS.map(s => shelfFor(s)!.options.length)).toEqual([2, 2, 1, 2, 1, 2, 1]);
+  });
+
+  it('prices the parts in riksdaler like the rims, and changes no number of the car', () => {
+    for (const slot of SLOTS) {
+      for (const o of shelfFor(slot)!.options) {
+        expect(o.kr).toBeGreaterThanOrEqual(150);
+        expect(o.kr).toBeLessThanOrEqual(1200);
+        expect(o.effects).toBeUndefined(); // the wide arches add no grip
+        expect(o.roofRiseM).toBeUndefined();
+      }
+    }
+    expect(effectOf({ arches: ARCHES.WIDE, hood: HOODS.MATT }, PART_EFFECTS.GRIP)).toBe(1);
+  });
+});
+
+describe('the showcar extras (#465)', () => {
+  it('colours the tyre smoke by option, one colour per option', async () => {
+    const { SMOKE, SMOKE_COLOURS } = await import('#game/sim/parts/smoke');
+    expect(SMOKE.options.map(o => o.id).sort()).toEqual(Object.keys(SMOKE_COLOURS).sort());
+    expect(new Set(Object.values(SMOKE_COLOURS)).size).toBe(SMOKE.options.length);
+  });
+
+  it('fits the smoke and the engine light on the Volvo, the Saab and the EPA only, in the special tab', () => {
+    for (const slot of [PART_SLOTS.SMOKE, PART_SLOTS.UNDERHOOD]) {
+      expect(TYPES.filter(t => partsFor(t).some(s => s.slot === slot))).toEqual(['volvo', 'saab', 'epa']);
+      expect(shelfFor(slot)?.tab).toBe(PART_TABS.SPECIAL);
+    }
   });
 });

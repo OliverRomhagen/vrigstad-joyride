@@ -9,12 +9,14 @@ import type { Cat } from './cats';
 import { command } from './command-args';
 import { type Commands, type Outcome, refuse } from './commands';
 import { fine, fmtKr, pay, type Wallet } from './economy';
+import type { Emoting } from './emotes';
 import { type Health, HP_MAX, wakeSpot, wrecked } from './health';
 import { KEEPER_NIGHT_LINE, type KioskBackHatch } from './kiosk-back-hatch';
 import type { Place, Places } from './places';
 import { carInReach, HOME, type PlayerState, standAt, stepOut, tooFastToGetOut } from './player';
 import type { Wanted } from './police';
 import { stow } from './sim/inventory';
+import { RadioEvent, radioToastSecs, withRadio } from './sim/police-radio';
 import type { GameState, ViewState } from './state';
 
 type Point = { x: number; z: number };
@@ -31,7 +33,7 @@ export const WANTED_LINES = [
 export interface ActionsDeps {
   game: GameState;
   view: ViewState;
-  player: PlayerState;
+  player: PlayerState & Emoting;
   readonly cars: readonly Car[];
   places: Pick<Places, 'inside' | 'list' | 'doors'>;
   wanted: Pick<Wanted, 'addStar' | 'police' | 'stars' | 'clear'>;
@@ -69,7 +71,8 @@ export interface ActionsDeps {
   replaceTaken(taken: Car, p: Point): void; // a traffic car you take: a new one drives in out of sight of p
   drawStolen(): void;
   drawHealth(): void;
-  titleCard(title: string, msg: string): void;
+  titleCard(title: string, msg: string, secs?: number): void; // secs: how long it stays on screen, else TITLE_CARD_S; it holds you still for TITLE_CARD_S at most
+  radio(e: RadioEvent): string; // the police radio's line for this moment (sim/police-radio.ts)
   caught(): void; // Gripen!, however it came: a night heist that runs (lab heist) ends, and its loot goes back
   abandonHeist(): void; // back to Torget or a safehouse without Gripen! (R, a knock-out): a running night heist ends the same way
   sayLater(line: string): void;
@@ -84,7 +87,7 @@ export interface ActionsDeps {
 export const ACTION_REFUSAL = {
   /** Start isn't pressed yet */
   NOT_STARTED: 'not-started',
-  /** a title card (Gripen!, Däckad!) is still up */
+  /** a title card (Gripen!, Däckad!) still holds you still */
   TITLE_CARD: 'title-card',
   /** you are inside a safehouse */
   INDOORS: 'indoors',
@@ -109,7 +112,7 @@ const notPlaying = (game: GameState): Outcome | undefined =>
   !game.started
     ? refuse(ACTION_REFUSAL.NOT_STARTED, 'Press Start first.')
     : game.titleCardT > 0
-      ? refuse(ACTION_REFUSAL.TITLE_CARD, 'Wait for the title card to go.')
+      ? refuse(ACTION_REFUSAL.TITLE_CARD, 'Wait a moment.')
       : undefined;
 
 // a car you can get straight back into: one you got out of, while it still drives
@@ -180,6 +183,7 @@ export class Actions {
     view.lookOff = 0;
   };
   action = () => {
+    this.g.player.emote = null; // whatever else E does
     const {
       game,
       places,
@@ -276,6 +280,7 @@ export class Actions {
       drawStolen,
       pickLine,
     } = this.g;
+    player.emote = null; // typed, it gets here without E
     // E checks these before it picks, but a typed line, a script or a test gets here without E
     const refusal = notPlaying(game);
     if (refusal) return refusal;
@@ -291,7 +296,7 @@ export class Actions {
       // as fast as you could get out of a car, and no faster, you can still pull its door open
       if (tooFastToGetOut(c)) return refuse(ACTION_REFUSAL.CAR_MOVING, 'The ' + carName(c) + ' is moving too fast.');
       driverOut(c);
-      toast(
+      wanted.addStar(
         pick([
           '”Hörru! Det där är min bil!”',
           '”Men va fan gör du?!”',
@@ -299,7 +304,6 @@ export class Actions {
           '”Ring snuten! Han snor min bil!”',
         ]) + ' The driver calls the police.',
       );
-      wanted.addStar();
       replaceTaken(c, player);
     } else if (!c.owned) {
       if (wanted.police.length || rnd() < 0.35)
@@ -351,6 +355,7 @@ export class Actions {
       this.leaveCar();
     }
     standAt(player, HOME.x, HOME.z);
+    player.emote = null;
     this.g.settleMoves();
     game.jumpQ = false;
     collide(player, 0.6);
@@ -368,17 +373,19 @@ export class Actions {
   };
   // the fine goes by the stars you had, which are already cleared
   busted = (stars = 0) => {
-    const { health, wallet, drawHealth, titleCard, caught } = this.g;
+    const { health, wallet, drawHealth, titleCard, caught, radio } = this.g;
+    const said = radio(RadioEvent.CAUGHT); // asked before the respawn, so it names the street you were caught on
     caught();
     const fineKr = fine(wallet.kr, stars);
     pay(wallet, fineKr);
     this.respawn();
     health.hp = HP_MAX;
     drawHealth();
-    titleCard(
-      'Gripen!',
+    const msg = withRadio(
       'Busted. The police ' + (fineKr ? 'fine you ' + fmtKr(fineKr) + ' and ' : '') + 'drop you off at Torget.',
+      said,
     );
+    titleCard('Gripen!', msg, said ? radioToastSecs(msg) : undefined); // a radio line makes the card long: it stays on screen long enough to read, as a toast does, though you move again after TITLE_CARD_S
   };
   // health at zero: with the police after you it's Gripen!, otherwise you come to at the nearest safehouse, or Torget
   knockedOut = () => {

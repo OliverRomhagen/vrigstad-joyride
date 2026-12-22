@@ -22,16 +22,22 @@ import { tooFastToGetOut } from './player';
 import { PART_SLOTS, type PartSlot } from './sim/car-part-types';
 import { optionOf, partsFor, shelfFor } from './sim/car-parts';
 import { isHexColour } from './sim/colour';
-import { DECAL_NAMES, DECAL_ORDER, DECALS, type Decal, takesDecal, WORKSHOP_PAINTS } from './sim/paint-jobs';
-import { UPGRADE_ORDER, UPGRADES, type Upgrade } from './sim/upgrades';
+import {
+  DECAL_NAMES,
+  DECAL_ORDER,
+  DECALS,
+  type Decal,
+  takesDecal,
+  takesPaint,
+  WORKSHOP_PAINTS,
+} from './sim/paint-jobs';
+import { UPGRADES, type Upgrade, upgradesFor } from './sim/upgrades';
 import type { CarType } from './sim/vehicle-spec';
-import { LIFT_RING_M, OWNER_UV, type YardCar, yardHeading, yardToWorld } from './skroten-yard';
+import { LIFT_RING_M, type YardCar, yardHeading, yardToWorld } from './skroten-yard';
 import type { GameState } from './state';
 
 /** How his lines begin in a toast or on the menu plate. */
 export const OWNER_SAYS = 'Plåt-Pelle: ';
-/** Where Plåt-Pelle stands (m). */
-export const OWNER_AT = yardToWorld(OWNER_UV.u, OWNER_UV.v);
 const TALK_M = 3; // how close you stand to talk to him
 const SALE_REACH_M = 5; // his price stays on the plate while you stand this close to the car; a little over the reach to get in
 const NO_POLICE = OWNER_SAYS + '”En polisbil? Ä du inte klok? Den rör ja inte.”';
@@ -85,7 +91,7 @@ export type LiftJob =
 export interface LiftOffer {
   fixKr: number; // what he asks to mend it: 0 for a whole car
   upgrades: readonly { upgrade: Upgrade; name: string; help: string; kr: number; fitted: boolean }[];
-  paints: readonly { paint: string; name: string; kr: number; special: boolean }[]; // the car type's paints, then his special ones
+  paints: readonly { paint: string; name: string; kr: number; special: boolean }[]; // the car type's paints, then his special ones; none for one he can't respray (takesPaint)
   customPaintKr: number; // his price to mix any colour
   decals: readonly { decal: Decal; name: string; kr: number }[]; // none for a tractor, which has no panels for one
   parts: readonly { slot: PartSlot; fitted: string | null; options: readonly { id: string; kr: number }[] }[]; // the shelves that fit the car (sim/car-parts.ts); `fitted` is the option it wears, null for the stock part
@@ -106,6 +112,7 @@ export const OWNER_LINES = [
 export interface SkrotenDeps {
   game: Pick<GameState, 'inCar' | 'pcar'>;
   player: { readonly x: number; readonly z: number };
+  readonly owner: { readonly x: number; readonly z: number }; // where Plåt-Pelle is (yard-owner.ts)
   readonly stars: number;
   readonly isOpen: boolean; // it is inside SKROTEN_HOURS
   openMenu(
@@ -175,7 +182,7 @@ export class Skroten {
   /** You stand on foot next to Plåt-Pelle, nearer him than `car` (the car E would get you into), so E right after getting out on the ring gets you back in. */
   nearOwner(car?: { x: number; z: number } | null) {
     const { game, player } = this.g,
-      d = Math.hypot(player.x - OWNER_AT.x, player.z - OWNER_AT.z);
+      d = Math.hypot(player.x - this.g.owner.x, player.z - this.g.owner.z);
     return !game.inCar && d < TALK_M && (!car || d < Math.hypot(player.x - car.x, player.z - car.z));
   }
 
@@ -264,6 +271,7 @@ export class Skroten {
   private upgrade(c: Car, u: Upgrade) {
     return (
       !c.mods[u] &&
+      upgradesFor(c.type).includes(u) &&
       this.work(c, UPGRADE_KR[u], () => {
         c.mods[u] = true;
         return u === 'engine' && c.type === 'epa' ? EPA_TUNED : UPGRADE_DONE[u];
@@ -296,17 +304,19 @@ export class Skroten {
     if (no) return no;
     return {
       fixKr: this.repairKr(c),
-      upgrades: UPGRADE_ORDER.map(u => ({
+      upgrades: upgradesFor(c.type).map(u => ({
         upgrade: u,
         name: UPGRADE_NAMES[u],
         help: upgradeHelp(u, c),
         kr: UPGRADE_KR[u],
         fitted: c.mods[u],
       })),
-      paints: [
-        ...c.T.cols.map(paint => ({ paint, name: paintName(paint), kr: RESPRAY_KR, special: false })),
-        ...WORKSHOP_PAINTS.map(({ paint, name }) => ({ paint, name, kr: SPECIAL_PAINT_KR, special: true })),
-      ],
+      paints: takesPaint(c.type)
+        ? [
+            ...c.T.cols.map(paint => ({ paint, name: paintName(paint), kr: RESPRAY_KR, special: false })),
+            ...WORKSHOP_PAINTS.map(({ paint, name }) => ({ paint, name, kr: SPECIAL_PAINT_KR, special: true })),
+          ]
+        : [],
       customPaintKr: CUSTOM_PAINT_KR,
       decals: takesDecal(c.type) ? DECAL_ORDER.map(decal => ({ decal, name: DECAL_NAMES[decal], kr: DECAL_KR })) : [],
       parts: partsFor(c.type).map(shelf => ({
@@ -324,7 +334,7 @@ export class Skroten {
     if (job.kind === LIFT_JOBS.PAINT) {
       const { paint } = job,
         special = WORKSHOP_PAINTS.find(p => p.paint === paint);
-      if (paint === c.color || (!special && !otherPaints(c).includes(paint))) return false;
+      if (!takesPaint(c.type) || paint === c.color || (!special && !otherPaints(c).includes(paint))) return false;
       return this.work(c, special ? SPECIAL_PAINT_KR : RESPRAY_KR, () => {
         c.color = paint;
         return special ? specialDone(special.name) : RESPRAY_DONE;
@@ -332,7 +342,7 @@ export class Skroten {
     }
     if (job.kind === LIFT_JOBS.CUSTOM_PAINT) {
       const { paint } = job;
-      if (!isHexColour(paint) || paint === c.color) return false;
+      if (!takesPaint(c.type) || !isHexColour(paint) || paint === c.color) return false;
       return this.work(c, CUSTOM_PAINT_KR, () => {
         c.color = paint;
         return CUSTOM_PAINT_DONE;

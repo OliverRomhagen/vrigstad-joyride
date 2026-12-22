@@ -91,9 +91,11 @@ export interface GameLoopDeps {
   runOver(x: number, z: number, speedMs: number): void; // a car hit you at (x, z), at speedMs towards you: what you hear
   shake(dmg: number): void;
   toast(msg: string, secs?: number): void;
-  hideTitleCard(): void; // when titleCardT runs out
+  hideTitleCard(): void; // when titleCardShowT runs out
+  releaseTitleCard(): void; // when titleCardT runs out before it: you move again, and the card keeps only its text
   // the rules: stepped every fixed step (sim/fixed-step.ts), in this order
   stepDay(dt: number): void; // the time of day and the street lamps, first: it runs on the game's time like every other rule
+  passPausedTime(dt: number): boolean; // while paused, the time of day by dt s of real time: true when the sky should be drawn again
   updateTrisslott(dt: number): void;
   updatePotato(dt: number): void; // het potatis: its fuse runs in the same fixed steps
   updateNpcs(T: Point, dt: number): void; // the pedestrians
@@ -355,8 +357,10 @@ export class GameLoop {
       dt = clamp(frameS, 0, STEP_S * MAX_STEPS_PER_FRAME); // for what is drawn: the camera, the HUD and the effects ease by the frame's time
     this.last = now;
     if (game.paused) {
-      // the scene stands still: draw it as the menu opens, and again only when it changed, rather than every frame. The whole
-      // frame, with no time passing, so what the console changed shows too: the lamps after a `time`, a car after a `go`
+      if (g.passPausedTime(frameS)) this.drawnPaused = false; // the time of day doesn't pause: the clock is real time
+      // the scene stands still but for the time of day: draw it as the menu opens, and again only when it changed, rather than
+      // every frame. The whole frame, with no game time passing, so what the console changed shows too: the lamps after a
+      // `time`, a car after a `go`
       if (!this.drawnPaused) {
         this.drawFrame(now, 0, 0);
         this.drawnPaused = true; // after drawing: a frame that threw is tried again
@@ -403,9 +407,13 @@ export class GameLoop {
     g.stepDay(dt);
     if (game.started) regen(health, dt);
     if (health.hp <= 0) g.knockedOut(); // here, not where the hit lands: that can be halfway through moving the car
+    if (game.titleCardShowT > 0) {
+      game.titleCardShowT -= dt;
+      if (game.titleCardShowT <= 0) g.hideTitleCard();
+    }
     if (game.titleCardT > 0) {
       game.titleCardT -= dt;
-      if (game.titleCardT <= 0) g.hideTitleCard();
+      if (game.titleCardT <= 0 && game.titleCardShowT > 0) g.releaseTitleCard();
     }
     if (game.ramCool > 0) game.ramCool -= dt;
     g.updateTrisslott(dt);
@@ -619,7 +627,7 @@ export class GameLoop {
     // HUD
     g.drawHearts(dt);
     g.updateHud(dt);
-    if (!g.toasting && this.laterLines.length && game.titleCardT <= 0 && !game.paused) {
+    if (!g.toasting && this.laterLines.length && game.titleCardShowT <= 0 && !game.paused) {
       g.toast(this.laterLines.shift() as string, 3);
     }
     this.signT -= dt;
