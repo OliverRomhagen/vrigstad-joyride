@@ -86,7 +86,10 @@ export interface ActionPromptDeps {
   nearDog(): boolean; // you stand on foot next to Bulten, and can pet him
   nearRange(): boolean; // you stand on foot at the shooting range's firing line, where E starts a round (#545)
   readonly wandOut: boolean; // you play with your cat with the wand, and E puts it away (cats.ts)
-  readonly remote?: Pick<RcLab, 'steering' | 'prompt' | 'rangePrompt' | 'plate' | 'buildPrompt' | 'openWorkshop'> | null; // the toys you steer by remote (lab rc); null without the lab
+  readonly remote?: Pick<
+    RcLab,
+    'steering' | 'prompt' | 'rangePrompt' | 'plate' | 'buildPrompt' | 'openWorkshop'
+  > | null; // the toys you steer by remote (lab rc); null without the lab
   nearCat(): Cat | null;
   nearestCar(): Car | null;
   catFirst(kt: Cat | null, pl: Place | null): boolean;

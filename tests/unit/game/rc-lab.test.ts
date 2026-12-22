@@ -284,6 +284,29 @@ describe('rc lab: rebuilding a toy at its stand', () => {
   });
 });
 
+describe('rc lab: rebuilding the helicopter', () => {
+  it('offers no build mode at the helicopter', () => {
+    const { lab, player } = setup();
+    player.x = 0;
+    player.z = 3.6; // beside the helicopter
+    expect(lab.near()).toBe(ToyKind.HELI);
+    expect(lab.buildPrompt).toBeNull();
+    expect(lab.openWorkshop()).toBe(false);
+    expect(lab.building).toBeNull();
+  });
+
+  it('puts a hovering build on it, and refuses one with guns, which nothing fires', () => {
+    const { lab } = setup();
+    const lighter = { [ToySlot.CHASSIS]: 'heli', [ToySlot.MOTOR]: 'can-motor' };
+    expect(lab.applyBuild(ToyKind.HELI, lighter)).toBe(true);
+    expect(lab.buildOf(ToyKind.HELI)).toBe(lighter);
+    const armed = { ...DEFAULT_BUILDS.RC_HELI, [ToySlot.LEFT_MOUNT]: 'gegga-gun', [ToySlot.RIGHT_MOUNT]: 'gegga-gun' };
+    expect(lab.applyBuild(ToyKind.HELI, armed)).toBe(false);
+    expect(lab.applyBuild(ToyKind.HELI, DEFAULT_BUILDS.RC_PLANE)).toBe(false);
+    expect(lab.report.builds[ToyKind.HELI]).toEqual(lighter);
+  });
+});
+
 describe('rc lab: the plane’s guns', () => {
   // flying the plane east from the stand, the trigger let go
   const airborne = () => {

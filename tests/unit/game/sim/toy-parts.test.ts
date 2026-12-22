@@ -82,6 +82,12 @@ describe('toy parts: the default builds', () => {
     expect(spec.TILT_MAX_RAD).toBe(RC_HELI.TILT_MAX_RAD); // handling is the toy's
   });
 
+  it('put the rotor only on a chassis that hovers', () => {
+    expect(buildToy({ ...AIRFRAME, [ToySlot.MOTOR]: 'rotor' }).refusal).toBe('wrong-slot');
+    expect(buildToy({ ...DEFAULT_BUILDS.RC_CAR, [ToySlot.MOTOR]: 'rotor' }).refusal).toBe('wrong-slot');
+    expect(buildToy({ ...DEFAULT_BUILDS.RC_HELI, [ToySlot.MOTOR]: 'can-motor' }).refusal).toBeNull();
+  });
+
   it('give each build only the numbers for how it moves', () => {
     expect(() => carSpecOf(specFor('rc'), numbersOf(DEFAULT_BUILDS.RC_HELI))).toThrow();
     expect(() => planeSpecOf(numbersOf(DEFAULT_BUILDS.RC_HELI))).toThrow();

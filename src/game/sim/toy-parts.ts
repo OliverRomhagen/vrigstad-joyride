@@ -53,10 +53,14 @@ interface ChassisPart extends PartBase {
   readonly mounts: number; // guns it takes, on the left mount first: a gun on a mount past these is refused (NO_MOUNT)
 }
 
-/** What pushes it: the same meaning whatever the toy, so a motor fits any chassis. */
+/**
+ * What pushes it: the same meaning whatever the toy, so a motor fits any chassis, but one made for a single way of
+ * moving (`only`): a rotor lifts, so on a car or a plane it would be a light, strong propeller. Elsewhere it is WRONG_SLOT.
+ */
 interface MotorPart extends PartBase {
   readonly kind: typeof ToyPartKind.MOTOR;
   readonly thrustN: number;
+  readonly only?: ToyMotion;
 }
 
 /**
@@ -150,7 +154,15 @@ export const TOY_PARTS: readonly ToyPart[] = [
   },
   // two blades turning each way, so the toy doesn't spin under them; 8 N lifts the helicopter's 3.9 N twice over, and
   // still 1.57 times over with a pair of guns on its mounts (0.06 kg and 0.0015 kg/m of drag each, 0.12 kg the pair)
-  { id: 'rotor', kind: ToyPartKind.MOTOR, name: 'Rotor', massKg: 0.1, dragKgPerM: 0.002, thrustN: 8 },
+  {
+    id: 'rotor',
+    kind: ToyPartKind.MOTOR,
+    name: 'Rotor',
+    massKg: 0.1,
+    dragKgPerM: 0.002,
+    thrustN: 8,
+    only: ToyMotion.HOVERS,
+  },
 ];
 
 /** What a toy is built of: slot to part id. The chassis and the motor are needed; an empty mount mounts nothing. */
@@ -209,7 +221,7 @@ export const VARIANT_BUILDS = {
 /** Why a build can't be made, or can't move as its chassis would. */
 export const ToyRefusal = {
   UNKNOWN_PART: 'unknown-part', // a slot names a part there is none of
-  WRONG_SLOT: 'wrong-slot', // a part in a slot it doesn't go in
+  WRONG_SLOT: 'wrong-slot', // a part in a slot it doesn't go in, or a motor made for another way of moving
   NO_CHASSIS: 'no-chassis',
   NO_MOTOR: 'no-motor',
   NO_MOUNT: 'no-mount', // a gun on a mount the chassis hasn't got
@@ -268,7 +280,7 @@ export function buildToy(build: ToyBuild, parts: readonly ToyPart[] = TOY_PARTS)
     thrustN = 0,
     dragKgPerM = 0,
     chassis: ChassisPart | null = null,
-    motor = false;
+    motor: MotorPart | null = null;
   const guns: MountedGun[] = [];
   for (const slot of Object.values(ToySlot)) {
     const id = build[slot];
@@ -282,11 +294,12 @@ export function buildToy(build: ToyBuild, parts: readonly ToyPart[] = TOY_PARTS)
     else if (part.kind === ToyPartKind.GUN) guns.push({ slot: slot as MountSlot, gun: part });
     else {
       thrustN += part.thrustN;
-      motor = true;
+      motor = part;
     }
   }
   if (!chassis) return refused(ToyRefusal.NO_CHASSIS);
   if (!motor) return refused(ToyRefusal.NO_MOTOR);
+  if (motor.only && motor.only !== chassis.motion) return refused(ToyRefusal.WRONG_SLOT);
   const mounts = chassis.mounts;
   if (guns.some(g => MOUNTS.indexOf(g.slot) >= mounts)) return refused(ToyRefusal.NO_MOUNT);
   if (thrustN <= 0) return refused(ToyRefusal.NO_PULL);

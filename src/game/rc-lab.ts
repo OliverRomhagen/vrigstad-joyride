@@ -76,14 +76,16 @@ const SIGNAL_FADE_FROM = 0.8;
 const BROKEN_S = 2.5;
 /** m you may be moved from where you stood (a push, a respawn) before the remote drops from your hands */
 const STAND_SLACK_M = 1.5;
-/** m from the car to the plane at one stand, along the stand's right */
-const PLANE_BESIDE_M = 1.6;
+/** m from the car to the plane at one stand, along the stand's right, and to the helicopter beyond it */
+const PLANE_BESIDE_M = 1.6,
+  HELI_BESIDE_M = 3.2;
 /**
  * The stands in a room (lab multiplayer), each player's set at their own: in rows of STANDS_PER_ROW along the first
- * stand's right, STAND_GAP_M apart, each row ROW_GAP_M behind the one before. Wider than a car and a plane side by side.
+ * stand's right, STAND_GAP_M apart, each row ROW_GAP_M behind the one before. Wider than a car, a plane and a helicopter
+ * side by side, so the next stand's car doesn't stand on this one's helicopter.
  */
 const STANDS_PER_ROW = 4,
-  STAND_GAP_M = 3.5,
+  STAND_GAP_M = 5,
   ROW_GAP_M = 3;
 /**
  * m a toy may be from its stand and still count as standing there, waiting to be taken: moved with it. Past a shove from
@@ -296,7 +298,7 @@ export class RcLab {
   readonly heli: RcHeli;
   private heliSpec: HeliSpec = heliSpecOf(built(DEFAULT_BUILDS.RC_HELI));
   private heliTop = heliTopMs(this.heliSpec); // m/s at full tilt, for the view widening with speed
-  private readonly heliHome: { x: number; z: number; h: number };
+  private readonly heliHome = { x: 0, z: 0, h: 0 };
   private heliBrokenT = 0;
   private readonly heliBefore: FlyerPose = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
   private heliEvent: HeliEvent = HeliEvent.NONE;
@@ -315,10 +317,8 @@ export class RcLab {
     this.car.T = carSpecOf(this.carBase, built(DEFAULT_BUILDS.RC_CAR));
     this.plane = newPlane(planeHome.x, g.world.groundAt(planeHome.x, planeHome.z), planeHome.z, h);
     this.rest(this.plane);
-    const heliAt = { x: at.x + Math.cos(h) * 3.2, z: at.z + Math.sin(h) * 3.2 };
-    g.collide(heliAt, 0.5);
-    this.heliHome = { x: heliAt.x, z: heliAt.z, h };
-    this.heli = newHeli(heliAt.x, g.world.groundAt(heliAt.x, heliAt.z), heliAt.z, h);
+    const { heliHome } = this;
+    this.heli = newHeli(heliHome.x, g.world.groundAt(heliHome.x, heliHome.z), heliHome.z, h);
     this.remember();
     this.sent = {
       seat: 0,
@@ -353,7 +353,7 @@ export class RcLab {
     if (seat === this.standNow) return;
     this.standNow = seat;
     this.workshop.close();
-    const { car, plane, carHome, planeHome } = this,
+    const { car, plane, heli, carHome, planeHome, heliHome } = this,
       carWaits =
         this.now !== ToyKind.CAR &&
         this.carBrokenT <= 0 &&
@@ -362,10 +362,16 @@ export class RcLab {
         this.now !== ToyKind.PLANE &&
         this.planeBrokenT <= 0 &&
         this.planeResting &&
-        Math.hypot(plane.x - planeHome.x, plane.z - planeHome.z) < AT_STAND_M;
+        Math.hypot(plane.x - planeHome.x, plane.z - planeHome.z) < AT_STAND_M,
+      heliWaits =
+        this.now !== ToyKind.HELI &&
+        this.heliWhole &&
+        heli.onGround &&
+        Math.hypot(heli.x - heliHome.x, heli.z - heliHome.z) < AT_STAND_M;
     this.placeHomes();
     if (carWaits) this.carHomeAgain();
     if (planeWaits) this.planeHomeAgain();
+    if (heliWaits) this.heliHomeAgain();
   }
 
   /** The toys as the others in a room are sent them (net/toys.ts): the same object each time, changed in place. */
@@ -492,9 +498,10 @@ export class RcLab {
           : null;
   }
 
-  /** The prompt's second key beside a toy: its build mode. Null when it isn't offered. */
+  /** The prompt's second key beside a toy: its build mode. Null when it isn't offered: the helicopter has none yet. */
   get buildPrompt(): string | null {
-    return this.near() ? 'Bygg om' : null;
+    const near = this.near();
+    return near && near !== ToyKind.HELI ? 'Bygg om' : null;
   }
 
   /** The toy the build mode is open on, or null. */
@@ -505,7 +512,7 @@ export class RcLab {
   /** B at a toy you don't steer: opens the build mode on it, the camera round it. Returns whether it opened. */
   openWorkshop(): boolean {
     const kind = this.near();
-    if (!kind) return false;
+    if (!kind || kind === ToyKind.HELI) return false; // the workshop shows rolling and flying builds, not hovering ones
     const { view, player } = this.g,
       toy = kind === ToyKind.CAR ? this.car : this.plane;
     this.buildingNow = kind;
@@ -545,15 +552,20 @@ export class RcLab {
   }
 
   /**
-   * Puts `build` on `kind`: the car's pull and top speed, the plane's flight and the steepest climb the mouse aims it at.
-   * Refused (false) while you steer that toy, for a build that can't be made, and for one that moves another way.
+   * Puts `build` on `kind`: the car's pull and top speed, the plane's flight and the steepest climb the mouse aims it at,
+   * the helicopter's hover. Refused (false) while you steer that toy, for a build that can't be made, for one that moves
+   * another way, and for a helicopter with guns, which nothing fires yet.
    */
   applyBuild(kind: ToyKind, build: ToyBuild): boolean {
     if (this.now === kind) return false;
     const n: ToyNumbers | null = buildToy(build).numbers;
     if (!n || n.motion !== MOTION_OF[kind]) return false;
     if (kind === ToyKind.CAR) this.car.T = carSpecOf(this.carBase, n);
-    else {
+    else if (kind === ToyKind.HELI) {
+      if (n.guns.length) return false;
+      this.heliSpec = heliSpecOf(n);
+      this.heliTop = heliTopMs(this.heliSpec);
+    } else {
       this.planeSpec = planeSpecOf(n);
       this.aimClimbMax = aimClimbMaxRad(this.planeSpec);
       this.guns = n.guns;
@@ -891,7 +903,11 @@ export class RcLab {
     return {
       steering: this.now,
       building: this.building,
-      builds: { [ToyKind.CAR]: { ...this.builds[ToyKind.CAR] }, [ToyKind.PLANE]: { ...this.builds[ToyKind.PLANE] } }, // copies: the hook only reads
+      builds: {
+        [ToyKind.CAR]: { ...this.builds[ToyKind.CAR] },
+        [ToyKind.PLANE]: { ...this.builds[ToyKind.PLANE] },
+        [ToyKind.HELI]: { ...this.builds[ToyKind.HELI] },
+      }, // copies: the hook only reads
       signal: this.signal,
       breaks: this.breaks,
       planeEvent: this.planeEvent,
@@ -949,7 +965,7 @@ export class RcLab {
     copyPose(this.plane, out);
   }
 
-  // where the car and the plane of the stand the toys belong to stand, out of the buildings
+  // where the car, the plane and the helicopter of the stand the toys belong to stand, out of the buildings
   private placeHomes() {
     const h = this.standH,
       carAt = standFor(this.firstStand, h, this.standNow);
@@ -958,6 +974,9 @@ export class RcLab {
     const planeAt = { x: carAt.x + Math.cos(h) * PLANE_BESIDE_M, z: carAt.z + Math.sin(h) * PLANE_BESIDE_M };
     this.g.collide(planeAt, 0.8);
     Object.assign(this.planeHome, planeAt, { h });
+    const heliAt = { x: carAt.x + Math.cos(h) * HELI_BESIDE_M, z: carAt.z + Math.sin(h) * HELI_BESIDE_M };
+    this.g.collide(heliAt, 0.5);
+    Object.assign(this.heliHome, heliAt, { h });
   }
 
   private rest(p: RcPlane) {
