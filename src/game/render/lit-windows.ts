@@ -72,6 +72,13 @@ export function onCount(sorted: readonly number[], hour: number): number {
   return low;
 }
 
+/** The bars across a window's glass, which its pane leaves dark: half their width along and up the wall (m), and how far above the glass's middle the one across runs. */
+export interface CrossBars {
+  halfW: number;
+  halfH: number;
+  up: number;
+}
+
 export class LitWindows {
   /** how many windows have a light on: the test hook's `lights.windows` */
   count = 0;
@@ -102,7 +109,7 @@ export class LitWindows {
   /**
    * A window's pane, if the window rolls lit: `halfW` and `halfH` m of glass round its middle (x, y, z), the wall running
    * along (ux, uz). `house` and `window` are what windowRoll hashes: where the house is and which window of it this is. `share` of such windows are lit;
-   * one that `isOnAllNight` has no bedtime.
+   * one that `isOnAllNight` has no bedtime. `bars` split the pane in four, all of the one window's look.
    */
   add(
     x: number,
@@ -116,18 +123,31 @@ export class LitWindows {
     window: number,
     share = LIT_SHARE,
     isOnAllNight = false,
+    bars?: CrossBars,
   ) {
     const { lit, colour, k, bedtime } = windowLook(house.x, house.z, window, share);
     if (!lit) return;
-    for (const [s, up] of [
-      [-1, -1],
-      [1, -1],
-      [1, 1],
-      [-1, 1],
-    ])
-      this.position.push(x + ux * halfW * s, y + halfH * up, z + uz * halfW * s);
-    for (let i = 0; i < 4; i++) this.colour.push(colour.r * k, colour.g * k, colour.b * k);
-    this.bedtimes.push(isOnAllNight ? 0 : bedtime);
+    // a piece of glass from s0 to s1 along the wall and h0 to h1 up it, from the middle (m)
+    const piece = (s0: number, s1: number, h0: number, h1: number) => {
+      for (const [s, h] of [
+        [s0, h0],
+        [s1, h0],
+        [s1, h1],
+        [s0, h1],
+      ])
+        this.position.push(x + ux * s, y + h, z + uz * s);
+      for (let i = 0; i < 4; i++) this.colour.push(colour.r * k, colour.g * k, colour.b * k);
+      this.bedtimes.push(isOnAllNight ? 0 : bedtime);
+    };
+    if (bars)
+      for (const [s0, s1] of [
+        [-halfW, -bars.halfW],
+        [bars.halfW, halfW],
+      ]) {
+        piece(s0, s1, -halfH, bars.up - bars.halfH);
+        piece(s0, s1, bars.up + bars.halfH, halfH);
+      }
+    else piece(-halfW, halfW, -halfH, halfH);
     this.count++;
   }
 

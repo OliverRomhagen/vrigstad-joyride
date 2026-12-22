@@ -31,6 +31,24 @@ describe('LitWindows', () => {
     expect(Math.abs(p.getY(2) - p.getY(0))).toBeCloseTo(1, 5);
   });
 
+  it('leaves the cross bars dark: four pieces of glass round them, still one window with one bedtime', () => {
+    const scene = new THREE.Scene(),
+      lit = new LitWindows();
+    const window = [...Array(200).keys()].find(w => windowLook(house.x, house.z, w).lit) as number;
+    lit.add(0, 5, -30, 1, 0, 0.4, 0.5, house, window, undefined, false, { halfW: 0.05, halfH: 0.04, up: 0.2 });
+    lit.finish(scene);
+    const g = (scene.getObjectByName(LIT_WINDOWS_NAME) as THREE.Mesh).geometry,
+      p = g.getAttribute('position');
+    expect(lit.count).toBe(1);
+    expect(p.count).toBe(16);
+    for (let i = 0; i < p.count; i++) {
+      expect(Math.abs(p.getX(i))).toBeGreaterThanOrEqual(0.05 - 1e-6); // beside the bar up the middle
+      expect(Math.abs(p.getY(i) - 5.2)).toBeGreaterThanOrEqual(0.04 - 1e-6); // over or under the one across
+    }
+    lit.update(1, 21);
+    expect(g.drawRange.count).toBe(24);
+  });
+
   it('draws nothing by day, and fades the panes in as it gets dark', () => {
     const { lit, mesh } = build(50),
       material = mesh?.material as THREE.MeshBasicMaterial;

@@ -2,6 +2,7 @@
 // the world (world/chunks.ts), so the houses out of view are culled and a house that changes redraws only its chunks.
 // Moved from src/game/render/world-meshes.ts, where `addBuildings` now only creates this (#779).
 import * as THREE from 'three';
+import { LIT_SHARE } from '#game/window-lights';
 import {
   CANOPY_BASE_M,
   CANOPY_DEPTH_M,
@@ -58,6 +59,9 @@ const WINDOW_SKIN_OUT_M = 0.04;
 /** a lit pane stands this far out from the wall (m), just over the painted window, and is the glass inside a frame this wide (m) */
 const LIT_PANE_OUT_M = WINDOW_SKIN_OUT_M + 0.03,
   GLASS_INSET_M = 0.08;
+/** the painted window's cross bars: their width, and how far over the sill the one across has its middle (m) */
+const CROSS_BAR_M = 0.07,
+  CROSS_BAR_UP_M = 0.815;
 const BOARD_M = 0.2, // the width of a timber house's panel boards in the toon style (m)
   BOARD_SEAM_ALPHA = 0.28;
 /** how far the plinth stands out from a house's wall (m) */
@@ -188,8 +192,8 @@ function houseDrawing(
     const top = WINDOW_SILL_M + WINDOW_H_M;
     const left = 1.3 - WINDOW_W_M / 2,
       bar = 0.08, // the frame's width round the glass (m)
-      cross = 0.07, // the cross bars' width (m)
-      crossY = WINDOW_SILL_M + 0.815; // where the cross bar runs across, its middle (m up)
+      cross = CROSS_BAR_M,
+      crossY = WINDOW_SILL_M + CROSS_BAR_UP_M; // where the cross bar runs across, its middle (m up)
     x.fillRect(u(left), y(top), u(WINDOW_W_M), y(WINDOW_SILL_M) - y(top)); // the frame
     x.fillStyle = toonWindows ? WINDOW_GLASS : '#26323a';
     x.fillRect(u(left + bar), y(top - bar), u(WINDOW_W_M - 2 * bar), y(WINDOW_SILL_M + bar) - y(top - bar));
@@ -522,6 +526,15 @@ function houseDrawing(
                 ((WINDOW_H_M - 2 * GLASS_INSET_M) * th) / STOREY / 2,
                 house,
                 windowIndex,
+                LIT_SHARE,
+                false,
+                toonWindows
+                  ? undefined
+                  : {
+                      halfW: (CROSS_BAR_M * tw) / WIN_W / 2,
+                      halfH: (CROSS_BAR_M * th) / STOREY / 2,
+                      up: ((CROSS_BAR_UP_M - WINDOW_H_M / 2) * th) / STOREY,
+                    },
               );
               if (windowFramesM)
                 frames.push(
