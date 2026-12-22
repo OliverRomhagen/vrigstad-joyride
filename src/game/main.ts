@@ -74,7 +74,7 @@ import { IMPACT } from './sim/sounds/impacts';
 import { VEGETATION_PALETTE } from '#world/vegetation-palette';
 import { classifyStreetscape, sideSpecOf } from '#world/streetscape-rules';
 import { houseFronts } from '#world/furniture/houses';
-import { DrivewaySource, layoutPlots, propertyLineM } from '#world/plots';
+import { DrivewaySource, drivewayCrossesRoad, layoutPlots, propertyLineM } from '#world/plots';
 import { PlotOutlines } from '#world/mesh/plot-outlines';
 import { PlotBoundaries } from '#world/mesh/plot-boundaries';
 import { BoundaryIndex, type BoundaryRun, drivewaySurface, industrialFences, layoutBoundaries } from '#world/plot-boundaries';
@@ -451,7 +451,7 @@ const street = (function () {
   const t0 = performance.now(), sides = classifyStreetscape(D, roads, buildings, STREETSCAPE_OVERRIDES);
   // the plots (#401, further down) need the streets' sides, and the streetscape lowers the curb at their generated driveways
   const p0 = performance.now(), plotLayout = layoutPlots({ data: D, roads, buildings, fronts: houseFronts(D, roads, () => true), inWater, frontEdgeM: (ri, side) => propertyLineM(sideSpecOf(sides[ri], side), R[ri].c) }), plotMs = performance.now() - p0;
-  const driveways = plotLayout.flatMap(p => (p.driveway?.source === DrivewaySource.INFERRED ? [{ ri: p.ri, x: p.driveway.p[0], z: p.driveway.p[1], widthM: p.driveway.widthM }] : []));
+  const driveways = plotLayout.flatMap(p => (p.driveway?.source === DrivewaySource.INFERRED && !p.driveway.joinsDriveway ? [{ ri: p.driveway.fromRi ?? p.ri, x: p.driveway.p[0], z: p.driveway.p[1], widthM: p.driveway.widthM }] : []));
   const layout = buildStreetscape({ data: D, roads, heightfield, buildings, water, sides, driveways, avoidTrees: forestSpots.filter((_, i) => i % 3 < 2), treeRoadClearanceM: TREE_ROAD_CLEARANCE_M });
   streetIndex = new StreetscapeIndex(layout, D, heightfield);
   const { meshes, tris } = addStreetscapeMeshes(scene, layout, D, heightfield, roadRibbons, DEBUG_STREETSCAPE);
@@ -689,6 +689,20 @@ let builtFences: (fences: PlotBoundaries) => void = () => {}, failedFences: (err
 // for the Rapier world, which knocks their panels off
 const fencesBuilt = new Promise<PlotBoundaries>((resolve, reject) => { builtFences = resolve; failedFences = reject; });
 fencesBuilt.catch(() => {});   // handled here, so a failure isn't an unhandled rejection; the build's own catch warns
+// where a driveway's paving starts, along it (m): where its street's strips end (fullM), or sooner where they aren't
+// drawn, as where a house stands at the street and the sidewalk stops short of its wall. The strips are looked for
+// first, within CURB_SEARCH_M: on the outside of a bend the 0.15 m curb top can start a few centimetres out
+const PAVED_STEP_M = 0.1, CURB_SEARCH_M = 0.5;
+const pavedFromM = (p: readonly number[], fullM: number) => {
+  const [ax, az, bx, bz] = p, length = Math.hypot(bx - ax, bz - az) || 1;   // its first piece, which leaves the street (or a track's path)
+  let onStrips = false;
+  for (let m = PAVED_STEP_M; m < Math.min(fullM, length); m += PAVED_STEP_M) {
+    const on = streetIndex!.surfaceAt(ax + ((bx - ax) * m) / length, az + ((bz - az) * m) / length) !== null;
+    if (on) onStrips = true;
+    else if (onStrips || m >= CURB_SEARCH_M) return onStrips ? m : PAVED_STEP_M;
+  }
+  return fullM;
+};
 requestAnimationFrame(() => setTimeout(() => { try {
   const t0 = performance.now(), layout = plots.layout;
   const mailboxes = furniture.layout.placements.filter(p => p.kind === 'mailbox' || p.kind === 'mailbox-stand');
@@ -696,9 +710,11 @@ requestAnimationFrame(() => setTimeout(() => { try {
   plots.runs = [...layoutBoundaries(layout, ri => street.sides[ri].profile, { mailboxes, buildings: buildings.footprints, roads: roads.lines.map((l, ri) => ({ p: l.p, c: l.c, use: D.r[ri].s, widthM: D.r[ri].w })), fences: industrial }), ...industrial];
   const fences = new PlotBoundaries(plots.runs, { groundAt }); scene.add(...fences.meshes); plots.draw = fences;
   plots.drives = new DrivewaySurfaces(layout, { groundAt, surfaceOf: p => drivewaySurface(p, street.sides[p.ri].profile),
-    // a generated driveway starts at its street's carriageway edge, at right angles to it (driveway() in plots.ts), but
-    // past a street's end, where plots.ts carries the street on: about 1 in 15 start in the grass there
-    pavingStartM: p => streetsideBackM(sideSpecOf(street.sides[p.ri], p.side), R[p.ri].c) - ROAD_W[R[p.ri].c] / 2 }); scene.add(...plots.drives.meshes);
+    // a generated driveway starts at its street's carriageway edge, at right angles to it (driveway() in plots.ts), or
+    // past a street's end at the nearest edge of the street as mapped; a track there may start on another road or path,
+    // or join another plot's driveway, where no strips are found and it is laid from its start
+    pavingStartM: p => pavedFromM(p.driveway!.p, streetsideBackM(sideSpecOf(street.sides[p.ri], p.side), R[p.ri].c) - ROAD_W[R[p.ri].c] / 2),
+    crossesRoad: p => drivewayCrossesRoad(p.driveway!, ri => ri === p.ri || ri === p.driveway!.fromRi || (!!R[p.ri].n && R[ri].n === R[p.ri].n), roads) }); scene.add(...plots.drives.meshes);
   boundaryIndex = new BoundaryIndex(plots.runs);   // what cars drive into
   plots.ms += performance.now() - t0; plots.ready = true; builtFences(fences);
 } catch (err) { console.warn('Plots: the boundaries and paving failed to build', err); failedFences(err); } }));

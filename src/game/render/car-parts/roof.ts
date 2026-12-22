@@ -3,6 +3,7 @@
 // headlamps (night, or lights on).
 
 import { extrude } from '#game/render/extrude';
+import { LAMP_GROUPS } from '#game/render/lamp-look';
 import type { VehicleKit } from '#game/render/vehicle-registry';
 import { ROOF_BOX_HEIGHT_M, ROOF_PARTS } from '#game/sim/parts/roof';
 import { type BoltOnDesign, type BoltOnDesigner, BoltOnMaterial, boltOnDrawer } from './bolt-ons';
@@ -80,7 +81,7 @@ const lightBar: BoltOnDesigner = kit => {
   const lamps = Array.from({ length: BAR_LAMPS }, (_, i) => i);
   return {
     seat: seatOf(kit, kit.roof.zFront + 0.14),
-    lampGroup: 'head',
+    lampGroup: LAMP_GROUPS.HEAD,
     shapes: {
       [BoltOnMaterial.PLASTIC]: [
         box(barWidth, housing.h, housing.d, 0, y, 0),

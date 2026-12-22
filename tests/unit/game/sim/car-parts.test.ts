@@ -70,12 +70,32 @@ describe('the car parts catalogue', () => {
     ]);
   });
 
+  it('prices the exhausts, fitted on the same cars, looking at the rear', () => {
+    expect(TYPES.filter(t => partsFor(t).some(s => s.slot === PART_SLOTS.EXHAUST))).toEqual(['volvo', 'saab', 'epa']);
+    expect(shelfFor(PART_SLOTS.EXHAUST)!.view).toBe(SHOWROOM_VIEWS.REAR_LOW);
+    expect(shelfFor(PART_SLOTS.EXHAUST)!.options.map(o => [o.id, o.name, o.kr, o.raggar])).toEqual([
+      ['chrome-tip', 'Kromspets', 150, 1],
+      ['twin', 'Dubbla rör', 500, 2],
+      ['side', 'Sidorör', 800, 3],
+      ['kanon', 'Kanonrör', 1000, 3],
+    ]);
+  });
+
   it('only a roof box raises the roof, and none changes the numbers', () => {
     expect(roofRiseOf({ roof: 'roof-box' })).toBeCloseTo(0.22);
     expect(roofRiseOf({ roof: 'scoop', spoiler: 'big-wing' })).toBe(0);
     expect(roofRiseOf(undefined)).toBe(0);
     expect(effectOf({ roof: 'roof-box', spoiler: 'big-wing' }, PART_EFFECTS.TOP_SPEED)).toBe(1);
     expect(effectOf({ roof: 'roof-box', spoiler: 'big-wing' }, PART_EFFECTS.GRIP)).toBe(1);
+  });
+
+  it('fits tint, headlights and tail lights on the Volvo, the Saab and the EPA-traktor, each on its own shelf', () => {
+    for (const slot of [PART_SLOTS.TINT, PART_SLOTS.HEADLIGHTS, PART_SLOTS.TAIL_LIGHTS])
+      expect(TYPES.filter(t => partsFor(t).some(s => s.slot === slot))).toEqual(['volvo', 'saab', 'epa']);
+    expect([PART_SLOTS.HEADLIGHTS, PART_SLOTS.TAIL_LIGHTS].map(s => shelfFor(s)!.tab)).toEqual([
+      PART_TABS.BODY,
+      PART_TABS.BODY,
+    ]);
   });
 
   it('fits neon on every type but the police car, in the special tab', () => {

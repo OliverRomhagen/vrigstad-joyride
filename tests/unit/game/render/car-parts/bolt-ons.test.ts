@@ -5,6 +5,7 @@ import { BOLT_ON_FLAG, builtCount } from '#game/render/car-parts/bolt-ons';
 import { INK_EDGE_ATTRIBUTE } from '#game/render/ink-flag';
 import { isPaintedPanel, kitOf, VEHICLES } from '#game/render/vehicle-registry';
 import { PART_SLOTS } from '#game/sim/car-part-types';
+import { EXHAUSTS } from '#game/sim/parts/exhaust';
 
 const model = VEHICLES.find(v => v.id === 'volvo240')!;
 
@@ -23,6 +24,10 @@ function carWith() {
     target: PartTarget = {
       root,
       materials,
+      lamps: [], // the model's own lamps, which only the lamp parts restyle
+      lit: () => {
+        throw new Error('no lamp part is fitted here');
+      },
       modelId: model.id,
       kit: kitOf(model),
       body,
@@ -120,5 +125,34 @@ describe('bolt-on parts (#456)', () => {
     expect(lamps).toHaveLength(1); // one merged lens mesh for all its lamps
     PART_DRAWERS[PART_SLOTS.ROOF].apply(target, null);
     expect(lamps).toHaveLength(0);
+  });
+
+  it.each(VEHICLES.filter(v => kitOf(v)))('$id: fits every exhaust at the back or the sill, in chrome (#458)', spec => {
+    const kit = kitOf(spec)!;
+    for (const id of Object.values(EXHAUSTS)) {
+      const { target, body } = carWith();
+      PART_DRAWERS[PART_SLOTS.EXHAUST].apply({ ...target, modelId: spec.id, kit }, id);
+      const parts = meshes(body);
+      expect(parts.map(m => m.name).sort()).toEqual(['kit_chrome', 'kit_plastic']);
+      const box = new THREE.Box3().setFromObject(body.children[0]!);
+      if (id === EXHAUSTS.SIDE) {
+        // under the doors, between the wheels, not out past the body's side by more than a pipe's width
+        expect(box.min.z).toBeGreaterThan(-1);
+        expect(box.max.z).toBeLessThan(1);
+        expect(box.max.x).toBeLessThan(kit.exhaust.sideX + 0.06);
+        expect(box.max.x).toBeGreaterThan(kit.exhaust.sideX - 0.1);
+        // hung just under the sill on brackets that reach up to it, and clear of the road
+        expect(box.max.y).toBeCloseTo(kit.exhaust.sillY, 3);
+        expect(box.min.y).toBeGreaterThan(kit.exhaust.sillY - 0.12);
+        expect(box.min.y).toBeGreaterThan(0.05);
+      } else {
+        // out of the rear face by a hand's breadth at most, at the height of the anchor
+        expect(box.max.z - kit.exhaust.z).toBeGreaterThan(0.05);
+        expect(box.max.z - kit.exhaust.z).toBeLessThan(0.16);
+        expect(box.max.y).toBeLessThan(kit.exhaust.y + 0.1);
+        expect(box.min.y).toBeGreaterThan(kit.exhaust.y - 0.1);
+      }
+      PART_DRAWERS[PART_SLOTS.EXHAUST].apply({ ...target, modelId: spec.id, kit }, null);
+    }
   });
 });
