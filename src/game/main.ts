@@ -118,7 +118,7 @@ import CircleQuestionMark from '@lucide/svelte/icons/circle-question-mark';
 import Info from '@lucide/svelte/icons/info';
 import FlaskConical from '@lucide/svelte/icons/flask-conical';
 import Users from '@lucide/svelte/icons/users';
-import { Settings, SETTINGS } from './settings.svelte';
+import { Settings, SETTINGS, shownSettings } from './settings.svelte';
 import { Mixer } from './audio/mixer.svelte';
 import { DoorSound } from './audio/door-sound';
 import { EngineSound } from './audio/engine-sound';
@@ -971,7 +971,7 @@ registerBuilderCommands(commands, {
   toggleMode: on => buildMode.toggle(on),
 });
 registerEmoteCommand(commands, player, whyCantEmote);   // emote dance, emote kiss, …
-registerSettingsCommands(commands, settings);   // settings outlines off, settings reset: as the pause menu does, saved
+registerSettingsCommands(commands, settings, shownSettings(id => lab.on(id)));   // settings outlines off, settings reset: as the pause menu does, saved
 // lab on <id> writes ?lab= and loads the page again, with ?at= so you start where you stand (or where the car you drive does)
 registerLabCommands(commands, { lab, search: () => location.search, reload: search => { location.search = search; }, at: () => atParam(spotNow()) });
 registerUrlCommand(commands, { search: () => location.search, reload: search => { location.search = search; }, at: () => atParam(spotNow()), vehicleIds: VEHICLES.map(v => v.id) });   // url clouds=clear time=18
@@ -1016,7 +1016,7 @@ pause.addTab({ id: MenuTab.PLAY, title: 'Play', icon: PlayIcon,
   mount: el => { mount(PlayPanel, { target: el, props: { tabs: pause.tabs, counts: playCounts,
     backToTorget: () => { pause.resume(); actions.backToTorget(); },
     openCharacters: lab.on('characters') ? () => { pause.resume(); const why = lookHud.tryOpen(BuilderTab.CHARACTERS); if (why) toast(why, 2); } : null } }); } });   // with ?lab=characters, a way to the picker without the console (#1872)
-pause.addTab({ id: MenuTab.SETTINGS, title: 'Settings', icon: SettingsIcon, mount: el => { mount(SettingsPanel, { target: el, props: { settings, reload: () => location.reload() } }); } });
+pause.addTab({ id: MenuTab.SETTINGS, title: 'Settings', icon: SettingsIcon, mount: el => { mount(SettingsPanel, { target: el, props: { settings, all: shownSettings(id => lab.on(id)), reload: () => location.reload() } }); } });
 // Lab: every experiment with a switch (#1678); a switch loads the page again with ?at=, as the console's `lab on` does
 pause.addTab({ id: MenuTab.LAB, title: 'Lab', icon: FlaskConical, mount: el => { mount(LabPanel, { target: el, props: { lab,
   switchTo: (id: LabId, on: boolean) => { const o = commands.execute(`lab ${on ? 'on' : 'off'} ${id}`, 'panel'); if (!o.ok || !o.reloads) toast(o.text, 2); return o.ok && o.reloads === true; } } }); } });   // the lab command, as the console's: its refusals and hooks apply
