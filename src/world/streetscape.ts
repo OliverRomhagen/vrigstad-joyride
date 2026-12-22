@@ -802,9 +802,10 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
       if (sp.sidewalk !== 'present') continue;
       const myCuts = cuts.filter(c => c.ri === ri && c.side === side);
       const myOpenings = openings.filter(o => o.ri === ri && o.side === side);
-      // stations: every sample, plus every cut edge and opening edge
+      // stations: every sample, plus every cut edge and opening edge, and a cut's middle, which is dropped below: a cut
+      // shorter than a sample step has no sample inside it, and without one the strip would run on through it
       const at = new Set<number>(rs.s);
-      for (const c of myCuts) for (const v of [c.s0, c.s1]) if (v > 0 && v < L) at.add(v);
+      for (const c of myCuts) for (const v of [c.s0, (c.s0 + c.s1) / 2, c.s1]) if (v > 0 && v < L) at.add(v);
       for (const o of myOpenings) {
         for (const v of [o.s - o.half - OPENING_EASE_M, o.s - o.half, o.s + o.half, o.s + o.half + OPENING_EASE_M])
           if (v > 0 && v < L) at.add(v);

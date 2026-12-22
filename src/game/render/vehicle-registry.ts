@@ -50,6 +50,20 @@ const XC70_LAMPS: VehicleLamps = {
   hazard: ['parts_indicator_amber'],
 };
 
+/**
+ * Where a model takes the bolt-on parts (#456), measured on its file by tools/vehicle-kit.ts and checked by
+ * tests/unit/vehicles/kit.test.ts, in the car's frame like the rest of the registry (metres, +z to the rear). A model without
+ * one (the tractor, the bike, the police car) takes no bolt-ons. `roof` is the flat top: its height, where it runs (z), and
+ * how far out from the middle it stays flat. `deck` is the seat of a spoiler at the back: where along the car it is chosen by
+ * eye (DECK_SEAT_Z there), the rest is measured; `pitchRad` is how far the surface there falls towards the rear (rotation about x).
+ */
+export interface VehicleKit {
+  roof: { y: number; zFront: number; zBack: number; halfWidth: number };
+  deck: { z: number; y: number; halfWidth: number; pitchRad: number };
+  /** Where the tailpipe leaves the back: its height (chosen) and the rear face there (z), and for side pipes the body's half width at the sill and the underside under it. */
+  exhaust: { y: number; z: number; sideX: number; sillY: number };
+}
+
 export const VEHICLES = [
   {
     id: 'volvo240',
@@ -73,6 +87,11 @@ export const VEHICLES = [
     },
     rallyNumber: { at: 0.36 }, // on the front door, ahead of its handle, which the usual spot runs into
     police: false,
+    kit: {
+      roof: { y: 1.43, zFront: -0.44, zBack: 0.98, halfWidth: 0.72 },
+      deck: { z: 2.05, y: 0.957, halfWidth: 0.78, pitchRad: 0.051 },
+      exhaust: { y: 0.32, z: 2.31, sideX: 0.834, sillY: 0.27 },
+    },
   },
   {
     id: 'saab900',
@@ -90,6 +109,11 @@ export const VEHICLES = [
     roofFront: 0.5,
     lamps: { head: ['round3_headlamp_ivory'], rear: ['round3_tail_lamp_red'], hazard: ['round3_indicator_amber'] },
     police: false,
+    kit: {
+      roof: { y: 1.42, zFront: -0.5, zBack: 0.96, halfWidth: 0.66 },
+      deck: { z: 1.05, y: 1.345, halfWidth: 0.68, pitchRad: 0.317 },
+      exhaust: { y: 0.32, z: 2.24, sideX: 0.829, sillY: 0.235 },
+    },
   },
   {
     id: 'xc70',
@@ -119,6 +143,11 @@ export const VEHICLES = [
     lamps: XC70_LAMPS,
     coolHead: true, // a newer car's whiter headlamps
     police: false,
+    kit: {
+      roof: { y: 1.519, zFront: -0.26, zBack: 2.12, halfWidth: 0.64 },
+      deck: { z: 2.1, y: 1.494, halfWidth: 0.6, pitchRad: 0.086 },
+      exhaust: { y: 0.38, z: 2.287, sideX: 0.91, sillY: 0.213 },
+    },
   },
   {
     id: 'xc70-police',
@@ -162,6 +191,11 @@ export const VEHICLES = [
     },
     rallyNumber: { at: 0.36 }, // on the front door, ahead of its handle, which the usual spot runs into
     police: false,
+    kit: {
+      roof: { y: 1.397, zFront: -0.56, zBack: 0.92, halfWidth: 0.8 },
+      deck: { z: 2.3, y: 0.889, halfWidth: 1, pitchRad: 0.21 },
+      exhaust: { y: 0.32, z: 2.652, sideX: 0.919, sillY: 0.2 },
+    },
   },
   {
     id: 'micra-k11',
@@ -181,6 +215,11 @@ export const VEHICLES = [
     lamps: { head: ['lamp_headlights'], rear: ['lamp_taillights_red'], hazard: ['parts_amber_indicators'] },
     rallyNumber: { lift: 0.05 }, // up from the sill, where the body curves in under the car
     police: false,
+    kit: {
+      roof: { y: 1.43, zFront: 0.04, zBack: 1.2, halfWidth: 0.6 },
+      deck: { z: 1.25, y: 1.381, halfWidth: 0.6, pitchRad: 0.224 },
+      exhaust: { y: 0.38, z: 1.823, sideX: 0.775, sillY: 0.185 },
+    },
   },
   {
     id: 'duett-epa',
@@ -199,6 +238,11 @@ export const VEHICLES = [
     roofFront: 0.2,
     lamps: { head: ['lamp_headlamp'], rear: ['parts_tail_red'], hazard: ['lamp_indicator'] },
     police: false,
+    kit: {
+      roof: { y: 1.75, zFront: 0.06, zBack: 0.66, halfWidth: 0.54 },
+      deck: { z: 2.05, y: 0.765, halfWidth: 0.78, pitchRad: 0 },
+      exhaust: { y: 0.55, z: 2.289, sideX: 0.749, sillY: 0.252 },
+    },
   },
   {
     id: 'jd6820',
@@ -255,6 +299,8 @@ export const VEHICLES = [
 ] as const satisfies readonly (Record<string, unknown> & { archetype: CarType })[];
 export type VehicleId = (typeof VEHICLES)[number]['id'];
 export const vehicleDefinition = (id: string | null) => VEHICLES.find(v => v.id === id);
+/** A model's bolt-on anchors, or undefined for one that takes none. */
+export const kitOf = (definition: object): VehicleKit | undefined => (definition as { kit?: VehicleKit }).kit;
 /** The kind of car each civilian model is, by id, and `traktor`, the tractor by its type, which picks its model: what Skroten buys and sells and the `car` command parks. */
 export const CIVILIAN_CAR_TYPES: ReadonlyMap<string, CarType> = new Map<string, CarType>([
   ...VEHICLES.filter(v => !v.police).map(v => [v.id, v.archetype] as const),

@@ -6,14 +6,16 @@
 // His rules are written in the shape docs/plans/npc-behaviour.md proposes for every NPC: a mode from an `as const` map, how
 // long he has been in it, and a countdown of its own, on plain data. The shared brain (`src/game/sim/brain.ts`, #1118)
 // isn't built yet; when it is, these modes become his table on it.
-import { clamp, wrap } from '#world/math';
+import { wrap } from '#world/math';
 import type { Rnd } from '#world/random';
 import type { BoxPart } from './box-part';
 import { mirrored } from './cast/body';
 import { GREY_BEARD, PELLE_RED } from './cast/plat-pelle';
 import { type Cat, CatState, dogFriends } from './cats';
+import { awaySide, carComing, type DodgeRule, dodgeBy, type Incoming } from './sim/dodge';
 import { OWNER_SAYS } from './skroten';
 import { worldToYard, YARD, yardToWorld } from './skroten-yard';
+import { faceTowards, type Gait, stepTowards, turnTowards, type YardGround } from './yard-walk';
 
 /** Whom he is keeping company on his way about the yard. */
 const Company = { NONE: 0, OWNER: 1, YOU: 2 } as const;
@@ -38,8 +40,8 @@ const DOG_SAYS = DOG_NAME + ': ';
 const WALK_MS = 1.1, // ambling about the yard (m/s)
   RUN_MS = 6.5; // chasing: faster than your walk (4.6), slower than your sprint (8), so you get away by running
 const DOG_R_M = 0.35; // half as wide as he collides (m)
-const TURN_RAD_S = 12; // how fast he turns (rad/s): about in a quarter of a second
-const SLIDE_TURNS = [0, 0.6, -0.6, 1.2, -1.2] as const; // with the fence in the way, his step turned this far, either way (rad)
+// he turns at 12 rad/s, about in a quarter of a second
+const DOG_GAIT: Gait = { r: DOG_R_M, turnRadS: 12 };
 const NOTICE_M = 14; // he notices you, on foot or in a car, from this close (m)
 const FORGET_M = 30; // and forgets you once you are this far (m)
 // he hears you coming, from further than he notices you: he trots over to greet you, or to the gate if you're still outside
@@ -66,6 +68,8 @@ const CAR_KEEP_M = 4.5; // runs no closer than this to a car you drive (m): bark
 const LEAP_CAR_MS = 1,
   LEAP_WARN_S = 1.3,
   LEAP_PATH_HALF_M = 2.2;
+const LEAP_RULE: DodgeRule = { minMs: LEAP_CAR_MS, warnS: LEAP_WARN_S, pathHalfM: LEAP_PATH_HALF_M },
+  _incoming: Incoming = { fx: 0, fz: 0, ahead: 0, side: 0 }; // carComing writes here: no allocation per car per step
 const LEAP_CLEAR_M = 1, // he lands this far outside the car's path (m)
   LEAP_MS = 9, // and how fast (m/s)
   LEAP_S = 0.5; // the longest a leap lasts (s); then he goes back to what he was doing
@@ -151,9 +155,7 @@ export interface Dog extends Point {
 }
 
 /** What Bulten reads from the rest of the game. The getters are read when used, so main.ts can declare those later. */
-export interface YardDogDeps {
-  inYard(x: number, z: number): boolean; // inside Skroten's fence, the workshop included
-  collide(o: Point, r: number): boolean; // pushes o out of walls, the fence and the gate; true when it hit one
+export interface YardDogDeps extends YardGround {
   rnd: Rnd; // his own stream (AGENTS.md, rule 5)
   readonly you: Point; // where you are: on foot, or the car you drive
   readonly owner: Point; // Plåt-Pelle, whom he likes to hang about
@@ -475,20 +477,11 @@ export class YardDog {
   private leapFromCar() {
     const { dog, g } = this;
     for (const c of g.cars) {
-      const speed = Math.abs(c.v);
-      if (speed < LEAP_CAR_MS) continue;
-      const dx = dog.x - c.x,
-        dz = dog.z - c.z;
-      if (dx * dx + dz * dz > (speed * LEAP_WARN_S + LEAP_PATH_HALF_M) ** 2) continue;
-      const dir = Math.sign(c.v),
-        fx = Math.sin(c.h) * dir, // the way it is going
-        fz = -Math.cos(c.h) * dir,
-        ahead = dx * fx + dz * fz,
-        side = dx * -fz + dz * fx; // to the right of its path, as it goes
-      if (ahead < -LEAP_PATH_HALF_M || ahead > speed * LEAP_WARN_S || Math.abs(side) > LEAP_PATH_HALF_M) continue;
-      const away = side >= 0 ? 1 : -1;
+      if (!carComing(dog, c.x, c.z, c.h, c.v, LEAP_RULE, _incoming)) continue;
+      const { fx, fz } = _incoming,
+        away = awaySide(_incoming);
       for (const s of [away, -away]) {
-        const by = s * (LEAP_PATH_HALF_M + LEAP_CLEAR_M) - side, // across the path, from where he is to where he lands
+        const by = dodgeBy(_incoming, s, LEAP_PATH_HALF_M, LEAP_CLEAR_M), // across the path, from where he is to where he lands
           tx = dog.x - fz * by,
           tz = dog.z + fx * by;
         if (!g.inYard(tx, tz)) continue;
@@ -626,42 +619,16 @@ export class YardDog {
     dog.tz = dog.z;
   }
 
-  // a step towards (x, z), `left` m away, at `speed`, kept out of walls and inside the yard. He guards the yard and doesn't
-  // leave it: where the fence or the gate is in the way, he slides along it, as far as the step's share along the fence takes him.
-  // He looks the way he goes, or at `look` if given: one heading a step, so two turns don't fight and swing him to and fro
   private moveTo(x: number, z: number, speed: number, dt: number, left: number, look?: Point) {
-    const { dog, g } = this,
-      step = Math.min(left, speed * dt),
-      want = Math.atan2(x - dog.x, -(z - dog.z)),
-      ox = dog.x,
-      oz = dog.z;
-    for (const turn of SLIDE_TURNS) {
-      const a = want + turn,
-        s = step * Math.cos(turn);
-      dog.x = ox + Math.sin(a) * s;
-      dog.z = oz - Math.cos(a) * s;
-      g.collide(dog, DOG_R_M);
-      if (g.inYard(dog.x, dog.z)) break;
-      dog.x = ox;
-      dog.z = oz;
-    }
-    const moved = Math.hypot(dog.x - ox, dog.z - oz);
-    dog.speed = moved / dt;
-    if (look) this.face(look, dt);
-    // he looks the way he goes: along the fence when he slides, at where he wants to be when he can't move at all
-    else this.turnTo(moved > step * 0.2 ? Math.atan2(dog.x - ox, -(dog.z - oz)) : want, dt);
+    stepTowards(this.dog, this.g, DOG_GAIT, x, z, speed, dt, left, look);
   }
 
   private face(p: Point, dt: number) {
-    const { dog } = this;
-    if (Math.hypot(p.x - dog.x, p.z - dog.z) > 0.01) this.turnTo(Math.atan2(p.x - dog.x, -(p.z - dog.z)), dt);
+    faceTowards(this.dog, DOG_GAIT, p, dt);
   }
 
-  // turns him towards heading h, no faster than TURN_RAD_S: a turn about takes him a moment, rather than a frame
   private turnTo(h: number, dt: number) {
-    const { dog } = this,
-      most = TURN_RAD_S * dt;
-    dog.h = wrap(dog.h + clamp(wrap(h - dog.h), -most, most));
+    turnTowards(this.dog, DOG_GAIT, h, dt);
   }
 
   // true when he barked: not again so soon, and never over another line

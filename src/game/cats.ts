@@ -9,6 +9,19 @@ import { pointInPolygon as inPoly } from '#world/polygon';
 import { makeRnd } from '#world/random';
 import { CarMode } from './cars';
 import { CAT_COATS, type CatCoat } from './cat-coats';
+import {
+  landed,
+  moveToy,
+  startWand,
+  WAND_CROUCH_MIN_S,
+  WAND_CROUCH_SPREAD_S,
+  WAND_STALK_MS,
+  WandEnd,
+  WandMove,
+  type WandPlay,
+  wandMove,
+  wandOver,
+} from './cat-wand';
 import { command, optional, toggle } from './command-args';
 import type { Commands } from './commands';
 import { countOf, type Inventory, type ItemDef, ItemKind } from './sim/inventory';
@@ -45,14 +58,14 @@ export const CAT_HOP_S = 0.5; // seconds per hop
 const CAT_TROT = 1.4,
   FLAK_Y = 0.77; // m/s; flak floor height in the car's frame (m), where +z points backwards: the Duett model's (#176); a far EPA's simpler fallback flak sits higher
 /** Where a riding cat sits on a car and how it is turned, in the car's frame (see CAT_SEATS), and what you say when yours gets on. */
-export type Seat = { x: number; y: number; z: number; ry: number; rx: number; inside?: boolean; hi: string };
-// where a riding cat sits, in the car's frame (m; +z points backwards), how it is turned (rad; rx > 0 is sitting up), and what you say when
+export type Seat = { x: number; y: number; z: number; ry: number; inside?: boolean; hi: string };
+// where a riding cat sits, in the car's frame (m; +z points backwards), how it is turned (rad), and what you say when
 // your own cat gets on: on the EPA's flak looking out the back, on the tractor's cab roof, or on the back seat of any other car, where it
 // is hidden (the car glass isn't see-through). Only the EPA takes cats that aren't yours. {n} is your cat's name.
 const CAT_SEATS: Record<string, Seat> = {
-  epa: { x: 0, y: FLAK_Y, z: 1.5, ry: Math.PI, rx: 0.3, hi: '”Upp på flaket mä dä, {n}!”' },
-  traktor: { x: 0, y: 2.75, z: 0.8, ry: 0, rx: 0.3, hi: '”Håll i dä, {n}, nu åker vi traktor!”' },
-  car: { x: 0.35, y: 0.8, z: 0.55, ry: 0, rx: 0.3, inside: true, hi: '”Mjau.”\n”Hoppa in, {n}. Baksätet ä ditt.”' },
+  epa: { x: 0, y: FLAK_Y, z: 1.5, ry: Math.PI, hi: '”Upp på flaket mä dä, {n}!”' },
+  traktor: { x: 0, y: 2.75, z: 0.8, ry: 0, hi: '”Håll i dä, {n}, nu åker vi traktor!”' },
+  car: { x: 0.35, y: 0.8, z: 0.55, ry: 0, inside: true, hi: '”Mjau.”\n”Hoppa in, {n}. Baksätet ä ditt.”' },
 };
 const CAT_BOARD_M = 3; // your cat hops into your car from this close (m)
 const CAT_MENU_M = 4; // a cat's menu (the adopt question, or your own cat's) closes when you get further than this from it (m), or it bolts, or you get in a car
@@ -118,18 +131,29 @@ const CAT_PET_OWN = [
   '”Mjau!”\n”Ja ja, vi går snart, {n}.”',
   '”Där ja. Vem ä en go kisse? {n} ä en go kisse.”',
 ]; // {n}: its name
-// your cat's menu: a treat (cat first, then you, as in CAT_PET), and playing, when it pounces a little way off
+// your cat's menu: a treat (cat first, then you, as in CAT_PET), and playing with the wand: you wave it, it catches it,
+// and you give up, or it does
 const CAT_TREAT_OWN = [
   '”Här, {n}, en godisbit.”\n”Mjam!”',
   '”Titta va ja har! Kattgodis!”\n”Mjaaau!”',
   '”Mjam mjam…”\n”En bit te? Ja ja, en bit te, {n}.”',
 ];
-const CAT_PLAY = [
-  '”Mjau!”\n”Kom igen, {n}, ta’n!”',
+const CAT_WAND_START = ['”Titta här, {n}! Va ä dä här, då?”', '”Kom igen, {n}, ta’n!”'];
+const CAT_WAND_CATCH = [
+  '”Mjau!”\n”Där fick du’n! Duktig, {n}!”',
   '”Hoppsan! Du ä la en riktig tiger, du.”',
   '”Va snabb du ä, {n}!”',
 ];
-const CAT_POUNCE_M = 0.8; // how far your cat pounces when you play with it (m)
+const CAT_WAND_END: Partial<Record<WandEnd, readonly string[]>> = {
+  [WandEnd.TIRED]: ['”Nu orkar {n} inte mer.”', '”Mjau.”\n”Ja ja, du vann, du vann.”'],
+  [WandEnd.BORED]: ['”Ä dä tråkit nu, {n}?”'],
+};
+const CAT_WAND_TIRED_S = 20, // a tired cat won't play again for this long after (s); it can still be petted
+  CAT_WAND_GONE_M = 8; // you this far from your cat ends the game: you were moved, it was (m)
+const CAT_WAND_LATER = ['”Mjau.”\n”Nä, {n} orkar inte leka mer just nu.”'];
+const CAT_WAND_ARMED = ['”Inte me vapnet framme, {n} blir ju rädd.”']; // Leka with a weapon drawn: the wand takes that hand
+const CAT_WAND_BUSY = ['”{n} har annat för sej just nu.”']; // Leka while it cowers, romps with Bulten or rides
+const CAT_WAND_STILL = ['”Stå still, {n}, så ska du få se!”']; // Leka on the move: walking off ends the game, so it doesn't start
 export const CAT_NAME = 'Kisse',
   CAT_NAME_MAX = 16; // a new cat's name until you give it one; longest name (code points)
 const CAT_BOLT = [
@@ -174,6 +198,7 @@ export const CatState = {
   COWER: 'cower', // scared by Bulten: crouched behind you
   ROMP: 'romp', // playing tag with Bulten
   UNDER: 'under', // scared by Bulten: hiding under a parked car
+  PLAY: 'play', // your own cat, after the feather on your cat wand (cat-wand.ts)
 } as const;
 export type CatState = (typeof CatState)[keyof typeof CatState];
 export interface Cat extends Point {
@@ -183,7 +208,6 @@ export interface Cat extends Point {
   state: CatState;
   t: number;
   nope: number;
-  phase: number;
   /** how fast it walks or runs (m/s); 0 sitting, hopping or riding */
   speed: number;
   /** its coat, one of CAT_COATS, and how many times its parts' size it is */
@@ -203,6 +227,8 @@ export interface Cat extends Point {
    * it hides under, whether he is the one chasing in tag, and until it can pounce at him again (s).
    */
   dog: { x: number; z: number; s: number; fright: CatFright; car: CatCar | null; chasing: boolean; pounceS: number };
+  /** while it crouches to pounce when you play with it: where it will land, and until it jumps (s) */
+  pounce: { x: number; z: number; s: number } | null;
 }
 
 /** Whether your cat and Bulten are friends: they play instead of him barking at it. */
@@ -259,6 +285,12 @@ export interface CatDeps {
   readonly dog: Point | null;
   /** how dark it is, 0 by day … 1 in full dark (the street lamps' dark): strays roam more at dawn and dusk */
   readonly dark: number;
+  /** where the camera looks: which way (rad, 0 north) and how steeply down (rad): the feather on the wand lies there */
+  readonly view: { readonly camYaw: number; readonly camPitch: number };
+  /** a heart over cat `k`, as for a treat */
+  heart(k: Cat): void;
+  /** no weapon drawn: the wand takes the hand a weapon would, so drawing one calls the game off */
+  readonly handsFree: boolean;
 }
 
 /** The cats around the player: spawns them by the house walls, moves them, and lets the player pet one. */
@@ -269,6 +301,9 @@ export class CatColony {
   owned: Cat | null = null;
   /** the owned cat was sent home: it is out of the world until it is called */
   home = false;
+  /** you playing with your cat with the wand, while you do */
+  wand: WandPlay | null = null;
+  private wandTiredS = 0; // until your cat will play again after tiring of it (s)
   private readonly g: CatDeps;
   private readonly max: number; // count around the player
   private readonly rnd = makeRnd(9094);
@@ -301,6 +336,7 @@ export class CatColony {
       for (let i = 0; i < (jump ? 30 : 2) && cats.length < this.max; i++) this.spawn(T, jump ? 4 : 80);
     }
     this.twilight = twilightOf(this.g.dark);
+    this.stepWand(dt);
     for (const k of cats) this.updateCat(k, dt);
   }
 
@@ -329,6 +365,7 @@ export class CatColony {
         k.state !== CatState.FLEE &&
         k.state !== CatState.UNDER &&
         k.state !== CatState.HOP &&
+        k.state !== CatState.PLAY &&
         !k.ride &&
         k.nope <= 0
       ) {
@@ -388,33 +425,100 @@ export class CatColony {
     return true;
   }
 
-  /** Plays with your cat: it pounces a little way off, in a direction of its own, and lands sitting. */
+  /** Plays with your cat: the wand comes out, its feather on the ground where you look, and the cat goes after it. */
   play(k: Cat) {
-    if (!k.owned) return;
-    const g = this.g;
-    let a = this.rnd() * Math.PI * 2,
-      tx = 0,
-      tz = 0;
-    for (let i = 0; i < 4; i++, a += Math.PI / 2) {
-      tx = k.x + Math.sin(a) * CAT_POUNCE_M;
-      tz = k.z - Math.cos(a) * CAT_POUNCE_M;
-      if (!g.inWater(tx, tz)) break;
+    if (!k.owned || this.wand) return;
+    const g = this.g,
+      calm =
+        (k.state === CatState.SIT || k.state === CatState.WALK || k.state === CatState.FOLLOW) && !k.ride && !k.hop,
+      refusal = !g.handsFree
+        ? CAT_WAND_ARMED
+        : g.player.speed > 0
+          ? CAT_WAND_STILL
+          : !calm
+            ? CAT_WAND_BUSY
+            : this.wandTiredS > 0
+              ? CAT_WAND_LATER
+              : null;
+    if (refusal) {
+      g.toast(
+        this.pick(refusal).replace('{n}', () => k.name),
+        2.5,
+      );
+      return;
     }
-    if (g.inWater(tx, tz)) {
-      tx = k.x;
-      tz = k.z;
-    } // nowhere dry to land: it jumps on the spot
-    k.h = k.want = a;
-    k.nope = CAT_PET_S;
-    this.startHop(k, k.x, k.z, null, tx, tz);
+    this.wand = startWand(k, g.player, g.view.camYaw, g.view.camPitch);
+    k.state = CatState.PLAY;
+    k.speed = 0;
+    k.pounce = null;
     g.toast(
-      this.pick(CAT_PLAY).replace('{n}', () => k.name),
+      this.pick(CAT_WAND_START).replace('{n}', () => k.name),
       3,
     );
   }
 
+  /** Puts the wand away (E, or the Use button), or ends the game for `why`: your cat sits, and a tired one won't play on. */
+  endWand(why: WandEnd = WandEnd.PUT_AWAY) {
+    const w = this.wand;
+    if (!w) return;
+    const k = w.cat,
+      g = this.g;
+    this.wand = null;
+    k.pounce = null;
+    if (k.state === CatState.PLAY) {
+      k.state = CatState.SIT;
+      k.speed = 0;
+      k.t = 4;
+    }
+    if (why === WandEnd.TIRED) this.wandTiredS = CAT_WAND_TIRED_S;
+    const lines = CAT_WAND_END[why];
+    if (lines)
+      g.toast(
+        this.pick(lines).replace('{n}', () => k.name),
+        3,
+      );
+  }
+
+  // the game with the wand, before the cats move: the feather after your aim, a landed pounce judged, and the end
+  private stepWand(dt: number) {
+    if (this.wandTiredS > 0) this.wandTiredS -= dt;
+    const w = this.wand;
+    if (!w) return;
+    const g = this.g,
+      k = w.cat;
+    if (g.player.speed > 0) return this.endWand(WandEnd.WALKED);
+    const playing =
+      k.state === CatState.PLAY || k.state === CatState.HOP || (k.state === CatState.SIT && w.landing !== null);
+    if (
+      g.inCar ||
+      g.inside ||
+      !g.handsFree ||
+      this.home ||
+      !k.owned ||
+      !playing ||
+      !this.cats.includes(k) ||
+      Math.hypot(k.x - g.player.x, k.z - g.player.z) > CAT_WAND_GONE_M
+    )
+      return this.endWand(WandEnd.CALLED_OFF);
+    moveToy(w, g.player, g.view.camYaw, g.view.camPitch, dt);
+    if (k.state === CatState.SIT) {
+      // the pounce has landed (the hop sat it down)
+      k.state = CatState.PLAY;
+      if (landed(w)) {
+        g.heart(k);
+        g.toast(
+          this.pick(CAT_WAND_CATCH).replace('{n}', () => k.name),
+          2.5,
+        );
+      }
+    }
+    const over = wandOver(w);
+    if (over) this.endWand(over);
+  }
+
   /** The cat becomes the player's own and follows them. Mid-hop onto an EPA, the hop then lands it back on the ground. */
   adopt(k: Cat) {
+    this.wandTiredS = 0; // a new cat hasn't tired of playing
     k.owned = true;
     k.pets = 0;
     this.owned = k;
@@ -503,9 +607,10 @@ export class CatColony {
       k.state !== CatState.ROMP &&
       k.state !== CatState.SIT &&
       k.state !== CatState.WALK &&
-      k.state !== CatState.FOLLOW
+      k.state !== CatState.FOLLOW &&
+      k.state !== CatState.PLAY
     )
-      return; // scared off by a car, say
+      return; // scared off by a car, say; from the wand's game he takes it over, and the game ends (stepWand)
     k.state = CatState.ROMP;
     k.epa = null;
     k.dog.x = dog.x;
@@ -550,8 +655,16 @@ export class CatColony {
     return true;
   }
 
+  // whether a pounce from the cat to `to` lands on dry ground, clear of walls and fences, with none of them in the way
+  private clearPounce(k: Cat, to: Point) {
+    _way.x = to.x;
+    _way.z = to.z;
+    return !this.g.inWater(to.x, to.z) && !this.collide(_way, CAT_R_M) && this.clearWay(k, to);
+  }
+
   // puts the cat on dry land about d metres from T, or right at T if every try lands in water
   private placeNear(k: Cat, T: Point, d: number) {
+    k.pounce = null; // moved: whatever it crouched to pounce at is somewhere else now
     for (let i = 0; i < 8; i++) {
       const a = this.rnd() * Math.PI * 2;
       k.x = T.x + Math.sin(a) * d;
@@ -567,6 +680,7 @@ export class CatColony {
   sendHome() {
     const k = this.owned;
     if (!k || this.home) return;
+    this.endWand(WandEnd.CALLED_OFF);
     this.drop(k);
     this.cats.splice(this.cats.indexOf(k), 1);
     this.home = true;
@@ -589,6 +703,7 @@ export class CatColony {
   setFree() {
     const k = this.owned;
     if (!k) return;
+    this.endWand(WandEnd.CALLED_OFF);
     k.owned = false;
     k.pets = 0;
     this.owned = null;
@@ -663,7 +778,6 @@ export class CatColony {
       state: CatState.SIT,
       t: 3 + rnd() * 15,
       nope: 0,
-      phase: 0,
       speed: 0,
       coat,
       size,
@@ -675,6 +789,7 @@ export class CatColony {
       owned: false,
       dogPals: 0,
       dog: { x: 0, z: 0, s: 0, fright: CatFright.BOLT, car: null, chasing: false, pounceS: 0 },
+      pounce: null,
     };
     this.cats.push(k);
     return k;
@@ -688,6 +803,7 @@ export class CatColony {
     k.ride = k.hop = k.epa = null;
     k.seat = null;
     k.speed = 0;
+    k.pounce = null;
   }
 
   // a still EPA with an empty flak, close enough to go for; trimmade EPAs (not in the game yet) won't take cats
@@ -872,6 +988,17 @@ export class CatColony {
       this.stepHop(k, dt);
       return;
     }
+    if (k.pounce) {
+      const p = k.pounce;
+      p.s -= dt;
+      if ((k.state !== CatState.SIT && k.state !== CatState.PLAY) || k.speed || car || g.inside)
+        k.pounce = null; // it got up: after you, or scared off
+      else if (p.s <= 0) {
+        k.pounce = null;
+        this.startHop(k, k.x, k.z, null, p.x, p.z);
+        return;
+      }
+    }
     let fx = 0,
       fz = 0;
     // a moving car close by scares it off; your cat isn't scared of your own car
@@ -910,6 +1037,7 @@ export class CatColony {
       k.state !== CatState.COWER &&
       k.state !== CatState.ROMP &&
       k.state !== CatState.UNDER &&
+      k.state !== CatState.PLAY &&
       !g.inCar &&
       !g.inside
     ) {
@@ -1051,6 +1179,21 @@ export class CatColony {
     }
     // strays only: your own cat keeps its habits; the same rolls either way, only their results are scaled
     const twilight = k.owned ? 0 : this.twilight;
+    let playSpeed = 0; // how fast your cat creeps after the feather this frame (m/s)
+    const w = this.wand;
+    if (k.state === CatState.PLAY && w?.cat === k) {
+      k.t = 1; // the game ends it, not its timer
+      if (!k.pounce) {
+        k.want = Math.atan2(w.toy.x - k.x, -(w.toy.z - k.z)); // eyes on the feather
+        const move = wandMove(w);
+        if (move === WandMove.STALK) playSpeed = WAND_STALK_MS;
+        else if (move === WandMove.POUNCE && this.clearPounce(k, w.toy)) {
+          // at where the feather is now: flicked away before it jumps, it misses
+          k.pounce = { x: w.toy.x, z: w.toy.z, s: WAND_CROUCH_MIN_S + rnd() * WAND_CROUCH_SPREAD_S };
+          w.landing = { x: w.toy.x, z: w.toy.z };
+        }
+      }
+    }
     if (k.t <= 0) {
       k.epa = null;
       if (k.state === CatState.SIT && !k.owned) {
@@ -1076,7 +1219,9 @@ export class CatColony {
               ? follow
               : k.state === CatState.COWER || k.state === CatState.ROMP || k.state === CatState.UNDER
                 ? dogSpeed
-                : 0;
+                : k.state === CatState.PLAY
+                  ? playSpeed
+                  : 0;
     k.h = wrap(k.h + wrap(k.want - k.h) * Math.min(1, dt * (sp > 1 ? 10 : 3)));
     if (sp) {
       const nx = k.x + Math.sin(k.h) * sp * dt,
@@ -1088,7 +1233,6 @@ export class CatColony {
         clampInside(bounds, k, 2);
       }
       if (this.collide(k, CAT_R_M) && k.state === CatState.WALK) k.want = wrap(k.h + (rnd() < 0.5 ? 1.6 : -1.6));
-      k.phase += sp * dt * 9;
     }
     k.speed = sp;
   }

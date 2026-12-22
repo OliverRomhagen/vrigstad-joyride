@@ -10,6 +10,7 @@ import { hasLamps, type LampState } from '#game/car-lamps';
 import { LEGACY_LIGHT } from '#world/three-legacy';
 import { HEAD } from './car-glow';
 import type { RenderedCar } from './car-meshes';
+import { headColourOf } from './car-parts/lamps';
 import { drawnHeading } from './smoothing';
 
 /** the light's reach (m) and the half-angle of its cone (rad), with a soft edge (three's penumbra, 0 to 1) */
@@ -47,6 +48,7 @@ export class CarHeadlight {
     this.on = k > 0 && this.light.parent !== null;
     this.light.intensity = INTENSITY * k;
     if (!car) return;
+    this.light.color.copy(headColourOf(car.parts, HEAD)); // yellow headlights light the road yellow, as their beams and glow do
     const h = drawnHeading(car.mesh); // where and which way the car is drawn, between two of the game's steps (render/smoothing.ts)
     const fx = Math.sin(h),
       fz = -Math.cos(h);
