@@ -8,6 +8,7 @@ import type { Car } from '#game/cars';
 import { clamp } from '#world/math';
 import { BRAKE, HEAD, LAMP_IN_M, REVERSE, TAIL } from './car-glow';
 import type { RenderedCar } from './car-meshes';
+import { headColourOf, tailShareOf } from './car-parts/lamps';
 import { coneTexture } from './cone-texture';
 import { drawnHeading } from './smoothing';
 
@@ -228,7 +229,7 @@ export class CarBeams {
               BEAM_LENGTH_M,
               BEAM_NEAR_M,
               BEAM_FAR_M,
-              HEAD,
+              headColourOf(c.parts, HEAD),
               k * s.head * BEAM_STRENGTH,
             );
         }
@@ -249,7 +250,7 @@ export class CarBeams {
             width,
             width,
             rear,
-            k * POOL_STRENGTH,
+            k * POOL_STRENGTH * (rear === TAIL ? tailShareOf(c.parts) : 1),
           );
         }
       }
