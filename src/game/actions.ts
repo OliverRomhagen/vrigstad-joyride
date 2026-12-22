@@ -9,6 +9,7 @@ import type { Cat } from './cats';
 import { command } from './command-args';
 import { type Commands, type Outcome, refuse } from './commands';
 import { fine, fmtKr, pay, type Wallet } from './economy';
+import type { Emoting } from './emotes';
 import { type Health, HP_MAX, wakeSpot, wrecked } from './health';
 import { KEEPER_NIGHT_LINE, type KioskBackHatch } from './kiosk-back-hatch';
 import type { Place, Places } from './places';
@@ -32,7 +33,7 @@ export const WANTED_LINES = [
 export interface ActionsDeps {
   game: GameState;
   view: ViewState;
-  player: PlayerState;
+  player: PlayerState & Emoting;
   readonly cars: readonly Car[];
   places: Pick<Places, 'inside' | 'list' | 'doors'>;
   wanted: Pick<Wanted, 'addStar' | 'police' | 'stars' | 'clear'>;
@@ -182,6 +183,7 @@ export class Actions {
     view.lookOff = 0;
   };
   action = () => {
+    this.g.player.emote = null; // whatever else E does
     const {
       game,
       places,
@@ -278,6 +280,7 @@ export class Actions {
       drawStolen,
       pickLine,
     } = this.g;
+    player.emote = null; // typed, it gets here without E
     // E checks these before it picks, but a typed line, a script or a test gets here without E
     const refusal = notPlaying(game);
     if (refusal) return refusal;
@@ -352,6 +355,7 @@ export class Actions {
       this.leaveCar();
     }
     standAt(player, HOME.x, HOME.z);
+    player.emote = null;
     this.g.settleMoves();
     game.jumpQ = false;
     collide(player, 0.6);

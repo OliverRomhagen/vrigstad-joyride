@@ -1523,7 +1523,7 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('Escape');
     expect(await state(page)).toMatchObject({ emote: 'twerk' });
     await page.keyboard.press('KeyE'); // E stops it at once, whatever else it does
-    expect(await state(page)).toMatchObject({ emote: null });
+    expect(await state(page)).toMatchObject({ emote: null, inCar: false }); // not by getting into a car (#729)
     expect(errors).toEqual([]);
   });
 
