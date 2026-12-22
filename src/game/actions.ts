@@ -78,7 +78,7 @@ export interface ActionsDeps {
   abandonHeist(): void; // back to Torget or a safehouse without Gripen! (R, a knock-out): a running night heist ends the same way
   sayLater(line: string): void;
   pickLine(lines: readonly string[]): string;
-  readonly remote?: Pick<RcLab, 'steering' | 'press'> | null; // the toys you steer by remote (lab rc); null without the lab
+  readonly remote?: Pick<RcLab, 'steering' | 'press' | 'pressFromRange'> | null; // the toys you steer by remote (lab rc); null without the lab
   settleMoves(): void; // you are put down (a respawn, into a car): a lab character's move under way in the air ends there, not landed
 }
 
@@ -261,7 +261,10 @@ export class Actions {
       return;
     }
     const c = this.nearestCar();
-    if (!c) return;
+    if (!c) {
+      remote?.pressFromRange(); // no car near: the helicopter in the air or on a roof, taken back from where you stand
+      return;
+    }
     if (c.saleKr) offerCar(c);
     else this.press('enter');
   };

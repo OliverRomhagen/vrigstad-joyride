@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
 import { INK_FLAG } from './ink-flag';
 import { boxGeo, paintMat } from './models';
-import { spinStep } from './spin-step';
+import { FULL_TURNS_PER_S, spinStep } from './spin-step';
 
 const BODY = '#2a6fd0',
   TRIM = '#f2c230',
@@ -16,9 +16,12 @@ const LOWER_ROTOR_AT: readonly [x: number, y: number, z: number] = [0, 0.2, -0.0
   UPPER_ROTOR_AT: readonly [x: number, y: number, z: number] = [0, 0.235, -0.02];
 /** where the tail rotor turns: on the right of the fin, at the boom's end */
 const TAIL_ROTOR_AT: readonly [x: number, y: number, z: number] = [0.01, 0.135, 0.29];
-/** turns a second at full collective: a toy's rotors, and its tail rotor faster */
-const ROTOR_TURNS_FULL = 22,
-  TAIL_TURNS_FULL = 45;
+/**
+ * turns a second at full collective, the rotors and the tail rotor alike: a real toy's are faster, but a frame can show
+ * no more (./spin-step.ts), and slower they still read as idle, hovering and climbing
+ */
+const ROTOR_TURNS_FULL = FULL_TURNS_PER_S,
+  TAIL_TURNS_FULL = FULL_TURNS_PER_S;
 /** m a broken helicopter is lifted, lying on its side, so its cabin rests on the ground rather than in it */
 const BROKEN_LIFT_M = 0.07;
 

@@ -216,6 +216,12 @@ const HELI_AIM_YAW_PER_RAD = 3;
  * 2.35 m/s, under RC_HELI.CRASH_SINK_MS), so it is down before it drifts far
  */
 const HELI_FAILSAFE_LIFT = -1;
+/**
+ * the failsafe holds its height until it drifts slower than this (m/s) and tilts less than this (rad): braking from
+ * speed it tilts back steeply, and sinking then it would touch down tilted past RC_HELI.CRASH_TILT_RAD and crash
+ */
+const HELI_FAILSAFE_STILL_MS = 1.5,
+  HELI_FAILSAFE_LEVEL_RAD = 0.15;
 /** m above the ground under it a helicopter resting on a roof is, at least, so its remote is taken from the range */
 const HELI_ON_ROOF_M = 0.5;
 /** s the rotor takes to spin up or down to what the collective asks */
@@ -433,42 +439,47 @@ export class RcLab {
     return this.now ? this.lastSignal : 1;
   }
 
-  /**
-   * The toy whose remote you could take now: the helicopter in the air within its remote's range, which you take back
-   * from where you stand before it sinks away, else a toy within reach of your hands, else the helicopter resting on a
-   * roof within the range.
-   */
+  // whether E may take a remote at all now: on foot, in the open, playing
+  private get free() {
+    const { game } = this.g;
+    return (
+      !this.now &&
+      !this.workshop.isOpen &&
+      game.started &&
+      !game.inCar &&
+      !game.onRoof &&
+      !this.g.inside &&
+      game.titleCardT <= 0
+    );
+  }
+
+  /** The toy within reach of your hands, if you could take its remote now. Asked before the cars, as a car's door is. */
   near(): ToyKind | null {
-    const { game, player } = this.g;
-    if (
-      this.now ||
-      this.workshop.isOpen ||
-      !game.started ||
-      game.inCar ||
-      game.onRoof ||
-      this.g.inside ||
-      game.titleCardT > 0
-    )
-      return null;
-    const c = this.heli,
-      // its signal must be clear (not breaking up), so the remote isn't dropped again a moment later
-      heliInRange =
-        !c.broken &&
-        this.heliBrokenT <= 0 &&
-        Math.hypot(c.x - player.x, c.z - player.z) < RANGE_M[ToyKind.HELI] * SIGNAL_FADE_FROM;
-    if (heliInRange && !c.onGround) return ToyKind.HELI;
-    const dCar = this.carBrokenT > 0 ? Infinity : Math.hypot(this.car.x - player.x, this.car.z - player.z),
+    if (!this.free) return null;
+    const { player } = this.g,
+      dCar = this.carBrokenT > 0 ? Infinity : Math.hypot(this.car.x - player.x, this.car.z - player.z),
       dPlane =
         this.planeBrokenT > 0 || !this.planeResting
           ? Infinity
           : Math.hypot(this.plane.x - player.x, this.plane.z - player.z),
-      dHeli = heliInRange ? Math.hypot(c.x - player.x, c.z - player.z) : Infinity;
-    if (Math.min(dCar, dPlane, dHeli) <= REACH_M)
-      return dHeli < Math.min(dCar, dPlane) ? ToyKind.HELI : dCar <= dPlane ? ToyKind.CAR : ToyKind.PLANE;
-    return heliInRange && this.heliOnRoof ? ToyKind.HELI : null;
+      dHeli = this.heliWhole ? Math.hypot(this.heli.x - player.x, this.heli.z - player.z) : Infinity;
+    if (Math.min(dCar, dPlane, dHeli) > REACH_M) return null;
+    return dHeli < Math.min(dCar, dPlane) ? ToyKind.HELI : dCar <= dPlane ? ToyKind.CAR : ToyKind.PLANE;
   }
 
-  /** What E does here, for the prompt: null when it does nothing of the toys'. */
+  /**
+   * Whether you could take back the helicopter's remote from where you stand: in the air, or resting on a roof, out of
+   * your hands' reach but within its signal. Asked only after the cars, so E beside a car still takes the car.
+   */
+  get heliFromRange(): boolean {
+    if (!this.free || !this.heliWhole || !(this.heliOnRoof || !this.heli.onGround)) return false;
+    const { player } = this.g,
+      d = Math.hypot(this.heli.x - player.x, this.heli.z - player.z);
+    // its signal must be clear (not breaking up), so the remote isn't dropped again a moment later
+    return d > REACH_M && d < RANGE_M[ToyKind.HELI] * SIGNAL_FADE_FROM;
+  }
+
+  /** What E does here, for the prompt: null when it does nothing of the toys'. Asked before the cars. */
   get prompt(): string | null {
     if (this.now) return 'Put the remote down';
     const near = this.near();
@@ -552,6 +563,11 @@ export class RcLab {
     return true;
   }
 
+  /** What E does for the helicopter from range, for the prompt: null when nothing. Asked after the cars. */
+  get rangePrompt(): string | null {
+    return this.heliFromRange ? 'Fly the RC helicopter' : null;
+  }
+
   /** E: puts the remote down, or takes the one of the toy in reach. Returns whether it did either. */
   press(): boolean {
     if (this.now) {
@@ -561,6 +577,13 @@ export class RcLab {
     const near = this.near();
     if (!near) return false;
     this.take(near);
+    return true;
+  }
+
+  /** E with no car near: takes back the helicopter's remote from range. Returns whether it did. */
+  pressFromRange(): boolean {
+    if (!this.heliFromRange) return false;
+    this.take(ToyKind.HELI);
     return true;
   }
 
@@ -1023,7 +1046,11 @@ export class RcLab {
       s.yaw = byMouse ? clamp(wrap(this.aimYaw - c.h) * HELI_AIM_YAW_PER_RAD, -1, 1) : steer;
       if (!byMouse) this.aimYaw = c.h;
     } else {
-      s.lift = c.onGround ? 0 : HELI_FAILSAFE_LIFT;
+      const settled =
+        Math.hypot(c.vx, c.vz) < HELI_FAILSAFE_STILL_MS &&
+        Math.abs(c.pitch) < HELI_FAILSAFE_LEVEL_RAD &&
+        Math.abs(c.roll) < HELI_FAILSAFE_LEVEL_RAD;
+      s.lift = c.onGround || !settled ? 0 : HELI_FAILSAFE_LIFT; // level and slow first, then down
       s.forward = s.side = s.yaw = 0;
     }
     const rotorTo = c.onGround
@@ -1051,6 +1078,11 @@ export class RcLab {
   private get heliHeight() {
     const c = this.heli;
     return Math.max(0, c.y - heliFloorAt(this.g.world, c.x, c.z));
+  }
+
+  // whole, not lying broken
+  private get heliWhole() {
+    return !this.heli.broken && this.heliBrokenT <= 0;
   }
 
   // resting on a roof, out of your hands' reach, where its remote is taken back from within its range

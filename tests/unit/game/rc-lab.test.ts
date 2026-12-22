@@ -426,16 +426,36 @@ describe('rc lab: the helicopter', () => {
     for (let i = 0; i < 150; i++) lab.step(DT, 1, 0, false); // away east, out of your hands' reach
     lab.press(); // the remote down
     expect(lab.steering).toBeNull();
+    const y = lab.heli.y;
     for (let i = 0; i < 120; i++) lab.step(DT, 0, 0, false);
+    expect(Math.abs(lab.heli.y - y)).toBeLessThan(0.5); // braking to a spot first, holding its height
+    let steps = 0;
+    while (lab.heli.vy > -2.3 && steps++ < 60 * 10) lab.step(DT, 0, 0, false);
     expect(lab.heli.onGround).toBe(false);
-    expect(lab.heli.vy).toBeCloseTo(-2.35, 1); // the failsafe's sink
+    expect(lab.heli.vy).toBeCloseTo(-2.35, 1); // then the failsafe's sink
     expect(Math.hypot(lab.heli.x - player.x, lab.heli.z - player.z)).toBeGreaterThan(10);
-    expect(lab.near()).toBe(ToyKind.HELI);
-    expect(lab.prompt).toBe('Fly the RC helicopter');
-    lab.press();
+    expect(lab.near()).toBe(ToyKind.PLANE); // a toy in your hands' reach comes first, before the cars
+    expect(lab.heliFromRange).toBe(true); // the helicopter only after them: E beside a car takes the car
+    expect(lab.rangePrompt).toBe('Fly the RC helicopter');
+    expect(lab.pressFromRange()).toBe(true);
     expect(lab.steering).toBe(ToyKind.HELI);
     climb(lab, 1);
     expect(lab.heli.vy).toBeGreaterThan(0); // flown again
+  });
+
+  it('put down at full speed low over the ground, levels out before it sinks, and lands whole', () => {
+    const { lab } = flying();
+    climb(lab, 0.45);
+    for (let i = 0; i < 240; i++) lab.step(DT, 1, 0, false); // full speed ahead, holding its height
+    expect(Math.hypot(lab.heli.vx, lab.heli.vz)).toBeGreaterThan(9);
+    expect(lab.heli.y).toBeGreaterThan(1);
+    expect(lab.heli.y).toBeLessThan(2);
+    lab.press(); // the remote down, still tilted forward
+    let steps = 0;
+    while (!lab.heli.onGround && !lab.heliBroken && steps++ < 60 * 30) lab.step(DT, 0, 0, false);
+    expect(lab.heliBroken).toBe(false);
+    expect(lab.heli.onGround).toBe(true);
+    expect(lab.report.heliEvent).toBe(HeliEvent.LANDED);
   });
 
   it('lands on a roof and waits there, its remote taken from the ground below', () => {
@@ -458,10 +478,11 @@ describe('rc lab: the helicopter', () => {
     lab.press();
     for (let i = 0; i < 60; i++) lab.step(DT, 0, 0, false);
     expect(lab.heli.y).toBe(4); // still on the roof
-    expect(lab.near()).toBe(ToyKind.PLANE); // a toy in your hands' reach comes first
+    expect(lab.heliFromRange).toBe(true);
     player.x = -6; // a few steps west, away from the stand
-    expect(lab.near()).toBe(ToyKind.HELI);
-    lab.press();
+    expect(lab.near()).toBeNull();
+    expect(lab.rangePrompt).toBe('Fly the RC helicopter');
+    expect(lab.pressFromRange()).toBe(true);
     climb(lab, 1);
     expect(lab.heli.y).toBeGreaterThan(5);
   });
