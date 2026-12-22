@@ -1,7 +1,8 @@
 // A step that slides along what is in its way: tried straight, then turned a little either way, then more, each turn
 // shortened to its share along the way wanted, so a walker blocked by a fence or a wall moves along it rather than
 // stopping. Who walks decides what blocks them (a wall, the yard's fence, the edge of the woods); this is only where the
-// step lands for each turn. Shared by Skroten's yard (yard-walk.ts) and Draugr in the woods (knallen-round.ts).
+// step lands for each turn. Shared by Skroten's yard (yard-walk.ts), Draugr in the woods (knallen-round.ts) and the
+// moose (moose.ts).
 
 type Point = { x: number; z: number };
 
