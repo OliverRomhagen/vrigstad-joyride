@@ -23,7 +23,7 @@ export interface Ring {
   radiusM: number;
 }
 
-export interface Course {
+export interface RingCourse {
   /** kebab-case, as a lab or vehicle id */
   id: string;
   name: string;
@@ -73,7 +73,7 @@ export function restartCourse(s: CourseState) {
 export const totalTimeS = (s: CourseState) => s.clockS + s.penaltyS;
 
 /** A point the flyer was or is at, heights above sea level (m). */
-export interface CoursePoint {
+export interface RingPoint {
   x: number;
   y: number;
   z: number;
@@ -92,7 +92,7 @@ interface Crossing {
  * ring's own direction counts: a hoop is a gate with a front, so a course is one route, and a flyer turning back after a
  * ring can't pass it again on the way, or pass the one before it backwards.
  */
-function crossing(r: Ring, groundAt: (x: number, z: number) => number, from: CoursePoint, to: CoursePoint) {
+function crossing(r: Ring, groundAt: (x: number, z: number) => number, from: RingPoint, to: RingPoint) {
   // the ring's normal points the way it's flown: heading 0 is north (−z), π/2 east (+x)
   const nx = Math.sin(r.h),
     nz = -Math.cos(r.h),
@@ -116,9 +116,9 @@ function crossing(r: Ring, groundAt: (x: number, z: number) => number, from: Cou
  */
 export function stepCourse(
   s: CourseState,
-  course: Course,
-  from: CoursePoint,
-  to: CoursePoint,
+  course: RingCourse,
+  from: RingPoint,
+  to: RingPoint,
   dt: number,
   groundAt: (x: number, z: number) => number,
 ): CourseEvent {
@@ -174,7 +174,7 @@ function finishIfLast(s: CourseState, count: number, t: number, dt: number) {
  * over the shops to the east to 40 m, coming back low from the west and ending 8 m over the square. A first layout for
  * the level designer to refine; consecutive rings are 55–120 m apart and turn gently enough for the plane at 15 m/s.
  */
-export const TORGET_RINGS: Course = {
+export const TORGET_RINGS: RingCourse = {
   id: 'torget-rings',
   name: 'Ringarna över Torget',
   parTimeS: 45,

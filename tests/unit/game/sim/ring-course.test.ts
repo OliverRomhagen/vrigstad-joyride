@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { RC_PLANE } from '#game/sim/rc-plane';
 import {
-  type Course,
   CourseEvent,
-  type CoursePoint,
   MISS_PENALTY_S,
   MISS_REACH_M,
   newCourseState,
+  type RingCourse,
+  type RingPoint,
   restartCourse,
   stepCourse,
   TORGET_RINGS,
@@ -16,16 +16,16 @@ import {
 const DT = 1 / 60;
 const flat = () => 0;
 // three rings in a row along north (−z), 50 m apart, 10 m up, each flown heading north
-const line: Course = {
+const line: RingCourse = {
   id: 'test-line',
   name: 'Test',
   parTimeS: 10,
   rings: [0, -50, -100].map(z => ({ x: 0, y: 10, z, h: 0, radiusM: 3 })),
 };
-const at = (x: number, y: number, z: number): CoursePoint => ({ x, y, z });
+const at = (x: number, y: number, z: number): RingPoint => ({ x, y, z });
 
 // flies a straight line at `speedMs` from `start` toward `end`, collecting every event that isn't NONE
-function fly(course: Course, start: CoursePoint, end: CoursePoint, speedMs: number, state = newCourseState()) {
+function fly(course: RingCourse, start: RingPoint, end: RingPoint, speedMs: number, state = newCourseState()) {
   const len = Math.hypot(end.x - start.x, end.y - start.y, end.z - start.z),
     steps = Math.ceil(len / (speedMs * DT));
   const events: CourseEvent[] = [];
@@ -93,7 +93,7 @@ describe('stepCourse', () => {
   });
 
   it('counts a ring skipped for the one after it as missed', () => {
-    const course: Course = {
+    const course: RingCourse = {
       ...line,
       rings: [
         { x: 0, y: 10, z: 0, h: 0, radiusM: 3 },
