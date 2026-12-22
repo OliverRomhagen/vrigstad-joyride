@@ -588,9 +588,10 @@ export class CatColony {
       k.state !== CatState.ROMP &&
       k.state !== CatState.SIT &&
       k.state !== CatState.WALK &&
-      k.state !== CatState.FOLLOW
+      k.state !== CatState.FOLLOW &&
+      k.state !== CatState.PLAY
     )
-      return; // scared off by a car, say
+      return; // scared off by a car, say; from the wand's game he takes it over, and the game ends (stepWand)
     k.state = CatState.ROMP;
     k.epa = null;
     k.dog.x = dog.x;

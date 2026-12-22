@@ -90,7 +90,7 @@ export function moveToy(w: WandPlay, player: Point, yaw: number, pitch: number, 
   if (w.restS > 0) w.restS -= dt;
 }
 
-/** What the cat does about the feather this step, when it isn't pouncing or resting: its speed (m/s), or a pounce. */
+/** What the cat does about the feather this step, when it isn't pouncing or resting: watches it, stalks it, or pounces. */
 export const WandMove = { WATCH: 'watch', STALK: 'stalk', POUNCE: 'pounce' } as const;
 export type WandMove = (typeof WandMove)[keyof typeof WandMove];
 

@@ -204,6 +204,17 @@ describe('owning a cat', () => {
     expect(p.cat.state).toBe('sit');
   });
 
+  it('lets Bulten’s game of tag take your cat from the wand, even between pounces', () => {
+    const t = playing();
+    t.cat.dogPals = CAT_DOG_PALS;
+    t.c.playDog({ x: 3, z: 0 }, true);
+    expect(t.cat.state).toBe('romp');
+    t.step();
+    expect(t.c.wand).toBeNull();
+    expect(t.cat.pounce).toBeNull();
+    expect(t.cat.state).toBe('romp');
+  });
+
   it('won’t start while you walk, which would end it at once', () => {
     const t = colony();
     petUntilReady(t.c, t.cat);
