@@ -10,6 +10,7 @@ import { BIKE_NUMBER } from './parts/bike-number';
 import { BIKE_PLASTICS } from './parts/bike-plastics';
 import { BIKE_RIMS } from './parts/bike-rims';
 import { BRAKES } from './parts/brakes';
+import { EXHAUST } from './parts/exhaust';
 import { FINISH } from './parts/finish';
 import { GEARBOX } from './parts/gearbox';
 import { HEADLIGHTS, TAIL_LIGHTS } from './parts/lamps';
@@ -33,6 +34,7 @@ export const PART_SHELVES: readonly PartShelf[] = [
   STICKER,
   SPOILER,
   ROOF,
+  EXHAUST,
   TINT,
   HEADLIGHTS,
   TAIL_LIGHTS,

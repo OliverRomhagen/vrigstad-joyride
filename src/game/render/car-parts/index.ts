@@ -5,6 +5,7 @@ import type { Lamp } from '#game/render/lamp-look';
 import type { VehicleKit, VehicleLamps } from '#game/render/vehicle-registry';
 import { PART_SLOTS, type PartSlot } from '#game/sim/car-part-types';
 import { BIKE_GRAPHICS_DRAWER, BIKE_NUMBER_DRAWER, BIKE_PLASTICS_DRAWER, BIKE_RIMS_DRAWER } from './bike-drawers';
+import { EXHAUST_DRAWER } from './exhaust';
 import { FINISH_DRAWER } from './finish';
 import { HEADLIGHTS_DRAWER, TAIL_LIGHTS_DRAWER } from './lamps';
 import { NEON_DRAWER } from './neon';
@@ -49,6 +50,7 @@ export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = {
   // lamp parts, which restyle a light bar's lens with the car's headlamps
   [PART_SLOTS.SPOILER]: SPOILER_DRAWER,
   [PART_SLOTS.ROOF]: ROOF_DRAWER,
+  [PART_SLOTS.EXHAUST]: EXHAUST_DRAWER,
   [PART_SLOTS.FINISH]: FINISH_DRAWER,
   [PART_SLOTS.VINYL]: VINYL_DRAWER,
   [PART_SLOTS.STICKER]: STICKER_DRAWER,

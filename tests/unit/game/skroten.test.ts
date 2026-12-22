@@ -664,9 +664,14 @@ describe('Skroten fits parts on the lift', () => {
     expect(o.parts.map(p => p.slot)).toEqual(partsFor(t.car.type).map(s => s.slot)); // only what fits the car
     expect(
       o.parts.filter(p =>
-        [PART_SLOTS.RIMS, PART_SLOTS.SPOILER, PART_SLOTS.ROOF, PART_SLOTS.SUSPENSION, PART_SLOTS.NEON].some(
-          slot => slot === p.slot,
-        ),
+        [
+          PART_SLOTS.RIMS,
+          PART_SLOTS.SPOILER,
+          PART_SLOTS.ROOF,
+          PART_SLOTS.EXHAUST,
+          PART_SLOTS.SUSPENSION,
+          PART_SLOTS.NEON,
+        ].some(slot => slot === p.slot),
       ),
     ).toEqual([
       {
@@ -694,6 +699,16 @@ describe('Skroten fits parts on the lift', () => {
           { id: 'roof-box', kr: 450 },
           { id: 'scoop', kr: 300 },
           { id: 'light-bar', kr: 900 },
+        ],
+      },
+      {
+        slot: 'exhaust',
+        fitted: null,
+        options: [
+          { id: 'chrome-tip', kr: 150 },
+          { id: 'twin', kr: 500 },
+          { id: 'side', kr: 800 },
+          { id: 'kanon', kr: 1000 },
         ],
       },
       {

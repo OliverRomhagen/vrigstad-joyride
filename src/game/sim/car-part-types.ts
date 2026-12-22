@@ -11,6 +11,7 @@ export const PART_SLOTS = {
   STICKER: 'sticker',
   SPOILER: 'spoiler',
   ROOF: 'roof',
+  EXHAUST: 'exhaust',
   TINT: 'tint',
   HEADLIGHTS: 'headlights',
   TAIL_LIGHTS: 'tail-lights',
