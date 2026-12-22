@@ -1,19 +1,35 @@
 // How each part looks on a car's loaded model (#454). A drawer restyles the model for an option id, or puts the stock part back for null.
 // PART_DRAWERS is a Record over every slot, so a new slot in sim/car-part-types.ts doesn't typecheck until it has its drawer.
 import type * as THREE from 'three';
+import type { VehicleKit, VehicleLamps } from '#game/render/vehicle-registry';
 import { PART_SLOTS, type PartSlot } from '#game/sim/car-part-types';
 import { BIKE_GRAPHICS_DRAWER, BIKE_NUMBER_DRAWER, BIKE_PLASTICS_DRAWER, BIKE_RIMS_DRAWER } from './bike-drawers';
+import { FINISH_DRAWER } from './finish';
 import { NEON_DRAWER } from './neon';
 import { RIMS_DRAWER } from './rims';
+import { ROOF_DRAWER } from './roof';
+import { SPOILER_DRAWER } from './spoiler';
+import { STICKER_DRAWER } from './sticker';
+import { VINYL_DRAWER } from './vinyl';
 
 /** What a drawer works on: the model, and the car's own materials, which the car frees when it goes (clone before changing a shared one). */
 export interface PartTarget {
   root: THREE.Object3D;
   materials: Set<THREE.Material>;
+  // for the bolt-on parts (bolt-ons.ts, #456), which are built on the model rather than recolouring it:
+  modelId: string; // the model's registry id: what a built part is cached by
+  kit: VehicleKit | undefined; // its anchors, undefined for a model that takes none
+  body: THREE.Object3D | undefined; // its body node, which rolls with the springs and which the respray reaches: a part hangs on it
+  /** Makes a mesh cast and receive shadows as the model's own parts do. */
+  shade(mesh: THREE.Mesh): void;
+  /** Lights a mesh with the car's lamps of `group` and makes the lamp's material of the mesh's own; returns what takes it off again. */
+  lamp(mesh: THREE.Mesh, group: keyof VehicleLamps): () => void;
 }
 export interface PartDrawer {
   /** Draws option `id` of the slot on the model, or the stock part when null. Called again whenever the id changes, never every frame. */
   apply(target: PartTarget, id: string | null): void;
+  /** Frees what the drawer made for this model that the car's materials don't own (geometry), when the car goes. */
+  release?(root: THREE.Object3D): void;
 }
 
 /** For the parts that change no mesh: Pelle's performance parts (the drivetrain is under the car, no model has a part to show), and the
@@ -22,6 +38,12 @@ const UNDRAWN: PartDrawer = { apply() {} };
 
 export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = {
   [PART_SLOTS.RIMS]: RIMS_DRAWER,
+  // the bolt-on parts before the finish, which restyles their paint too when they're fitted in the same pass
+  [PART_SLOTS.SPOILER]: SPOILER_DRAWER,
+  [PART_SLOTS.ROOF]: ROOF_DRAWER,
+  [PART_SLOTS.FINISH]: FINISH_DRAWER,
+  [PART_SLOTS.VINYL]: VINYL_DRAWER,
+  [PART_SLOTS.STICKER]: STICKER_DRAWER,
   [PART_SLOTS.TURBO]: UNDRAWN,
   [PART_SLOTS.GEARBOX]: UNDRAWN,
   [PART_SLOTS.BRAKES]: UNDRAWN,
