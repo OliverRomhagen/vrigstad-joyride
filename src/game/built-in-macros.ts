@@ -87,6 +87,13 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   },
   // no mode for the night heist while it's a lab (#1722): a mode's name is for good, and a lab can be dropped. Until it
   // graduates, its link is ?lab=heist&dev&cmd=time hold;time night;go heist, and the graduation adds the `heist` mode
+  // nor for the RC toys (lab rc, #703), for the same reason: ?lab=rc&dev&cmd=macro rc-stand until they graduate, when
+  // this becomes the `rc-stand` mode
+  {
+    name: 'rc-stand',
+    lines: 'time noon; time hold; go rc',
+    help: "behind the RC plane at the toys' stand on Torget at noon, ready for E to throw it (lab rc)",
+  },
   // these load the page again, as `url` does, so `url` is their last line: lines after it would not run
   {
     name: 'low-spec',
