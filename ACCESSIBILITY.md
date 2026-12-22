@@ -12,7 +12,7 @@ This page says what works today, what doesn't, and how to report a barrier. It i
 - **Touch** has a stick and buttons on any touch screen.
 - **Messages are read out.** Each message that shows over the game (a toast) is also announced, politely, to a screen reader.
 - **Reduced motion.** With `prefers-reduced-motion: reduce` set in your system, the stars' blink, the health beat and the win toast stop, a win throws no confetti, and the camera shake on a crash, the car camera's widening with speed and the adopt heart stay still. The film grain's motion does too, in the lab (`?lab=grain`).
-- **Look controls** in the pause menu: look speed and inverting the look.
+- **Look controls** in the pause menu: look speed, inverting the look, and inverting the RC plane's climb (with `?lab=rc`).
 - **Screen readers** get labels on the game view, the minimap, the health and car damage meters, the dialogs (pause, garage, map, console, and the RC toys' build mode in the lab) and the kiosk menu, and a change in the kiosk menu while it is open is announced. The weapon wheel's name is announced too.
 - **Hover styles** apply only to pointers that hover in most of the HUD.
 - **Dialogs keep the focus.** The map, the garage and the RC toys' build mode take it when they open (the garage and the build mode on the picked choice), keep Tab inside, and give it back when they close.

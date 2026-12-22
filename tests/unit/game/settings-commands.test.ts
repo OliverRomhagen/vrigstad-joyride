@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { Commands } from '../../../src/game/commands';
-import { SETTINGS, Settings } from '../../../src/game/settings.svelte';
-import { registerSettingsCommands } from '../../../src/game/settings-commands';
+import { Commands } from '#game/commands';
+import { SETTINGS, Settings } from '#game/settings.svelte';
+import { registerSettingsCommands } from '#game/settings-commands';
 
 /** The console over a fresh store, nothing saved, with the address `search`; `written` holds what it wrote there. */
 function console_(search = '') {
   const written: string[] = [],
     settings = new Settings(null, { search: () => written.at(-1) ?? search, replace: s => void written.push(s) }),
     c = new Commands();
-  registerSettingsCommands(c, settings);
+  registerSettingsCommands(c, settings, Object.values(SETTINGS));
   return { c, settings, written };
 }
 

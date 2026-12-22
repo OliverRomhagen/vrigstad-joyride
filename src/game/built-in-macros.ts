@@ -1,6 +1,6 @@
 // The macros every dev console has (#584): `macro <name>` runs one, `macro list` shows them beside your own. To add
 // one, add a line: a kebab-case name, its lines as you would type them after `macro add <name>`, and what it is for.
-// A saved macro can't take a built-in's name, and a built-in can't be removed.
+// A saved macro can't take a built-in's name: one that had it first is renamed (macros.ts). A built-in can't be removed.
 
 /** A macro that comes with the game. */
 export interface BuiltInMacro {
