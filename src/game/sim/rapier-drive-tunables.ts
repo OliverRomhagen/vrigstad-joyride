@@ -4,8 +4,18 @@
 // and the car is made again.
 import { PHYSICS } from './physics-tunables';
 import type { TunableSpec, Tunables } from './tunables';
+import type { TyreParams } from './tyre';
 // The mass the brake and the springs' force cap were measured at; both scale from it.
 export const MEASURED_AT_KG = 1200;
+
+// The car's tyre numbers (drive-v5's DRIVE_V5, #1997): the bike (#1996) adds its own instance of TyreParams later.
+export const CAR_TYRE: TyreParams = {
+  mu: 1.05, // dry asphalt on road tyres
+  slideGrip: 0.72, // what a sliding tyre keeps of its peak: the grip a drift is held on
+  slideFalloff: 1.2, // past the peak, how soon the grip falls to slideGrip (in peak slips)
+  peakSlipAngle: 0.15, // about 8.5°
+  loadExp: 0.85, // below 1: twice the load gives less than twice the grip, so weight transfer costs grip overall
+};
 
 export const RAPIER_DRIVE = {
   // shortcut: one mass for every car type, starting at the shared physics world's, so a car weighs the same to a prop as
@@ -119,5 +129,45 @@ export function registerRapierDriveTunables(t: Tunables): void {
     min: 0,
     max: 10,
     help: 'how fast a roll or pitch dies down',
+  });
+  // the tyre numbers are read every step, so a change applies at once
+  const tyre = (name: string, field: keyof TyreParams, spec: TunableSpec) =>
+    t.add(
+      `physics.drive.tyre.${name}`,
+      spec,
+      () => CAR_TYRE[field],
+      v => {
+        CAR_TYRE[field] = v;
+      },
+    );
+  tyre('mu', 'mu', {
+    unit: 'share',
+    min: 0.2,
+    max: 2,
+    help: 'the tyre’s grip on dry asphalt at the reference load, about a friction coefficient',
+  });
+  tyre('slide-grip', 'slideGrip', {
+    unit: 'share',
+    min: 0,
+    max: 1,
+    help: 'what a sliding tyre keeps of its peak grip',
+  });
+  tyre('slide-falloff', 'slideFalloff', {
+    unit: 'peak slips',
+    min: 0.2,
+    max: 5,
+    help: 'past the peak, how soon the grip falls to the sliding grip',
+  });
+  tyre('peak-slip-angle', 'peakSlipAngle', {
+    unit: 'rad',
+    min: 0.03,
+    max: 0.6,
+    help: 'the slip angle at which the tyre grips most; 0.15 is about 8.5°',
+  });
+  tyre('load-exp', 'loadExp', {
+    unit: 'exponent',
+    min: 0.5,
+    max: 1,
+    help: 'how grip scales with load; below 1, twice the load gives less than twice the grip',
   });
 }
