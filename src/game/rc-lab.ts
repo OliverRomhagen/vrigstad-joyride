@@ -5,11 +5,22 @@
 // at its stand a moment later.
 // The car is a car to the sim, of type `rc` (VEHICLE_SPECS), driven by the Fleet's drive() like any other; only the
 // plane has a model of its own (sim/rc-plane.ts). No three.js, no DOM.
-import { wrap } from '#world/math';
+import { clamp, wrap } from '#world/math';
 import { type Car, CarMode, type Fleet, NO_FLAT } from './cars';
 import { wrecked } from './health';
 import type { PlayerState } from './player';
-import { newPlane, PlaneEvent, type PlaneWorld, type RcPlane, stepPlane, throwPlane } from './sim/rc-plane';
+import {
+  AIM_CLIMB_MAX_RAD,
+  newPlane,
+  PlaneEvent,
+  type PlaneStick,
+  type PlaneWorld,
+  RC_PLANE,
+  type RcPlane,
+  stepPlane,
+  stickToward,
+  throwPlane,
+} from './sim/rc-plane';
 import type { GameState, ViewState } from './state';
 
 type Point = { x: number; z: number };
@@ -20,6 +31,10 @@ export type ToyKind = (typeof ToyKind)[keyof typeof ToyKind];
 
 /** m from a toy that E reaches it, as a car's door */
 const REACH_M = 2.2;
+/** m behind the plane's tail that `go rc` puts you: within REACH_M, and nearer the plane than the car beside it */
+const BEHIND_PLANE_M = 1.5;
+/** m from its stand that the plane still counts as at it, for `go rc` */
+const AT_HOME_M = 0.1;
 /** m from you each toy answers its remote; past it, the signal is lost and the toy carries on alone */
 export const RANGE_M: Readonly<Record<ToyKind, number>> = { [ToyKind.CAR]: 80, [ToyKind.PLANE]: 180 };
 /** the share of the range past which the signal starts to break up, shown as fewer bars */
@@ -28,11 +43,13 @@ const SIGNAL_FADE_FROM = 0.8;
 const BROKEN_S = 2.5;
 /** m you may be moved from where you stood (a push, a respawn) before the remote drops from your hands */
 const STAND_SLACK_M = 1.5;
+/** rad the camera comes down behind the plane per rad its aim climbs, flying with the mouse, so a climb looks up */
+const AIM_CAMERA_PITCH_PER_RAD = 0.6;
 /**
- * Whether pushing the stick forward (W, up) climbs. A model plane's stick dives when pushed, but here forward is the
- * same key that drives the car forward, and "up goes up" is what someone who has never flown expects.
+ * rad the lowest the mouse puts the camera on foot (the look clamp in main.ts): flying with the mouse takes it lower, as
+ * a steep climb is seen from below, so with the setting turned off mid-flight it eases back up to here
  */
-const FORWARD_CLIMBS = true;
+const CAMERA_PITCH_MOUSE_MIN_RAD = 0.06;
 
 /**
  * How strong the remote's signal is at `d` m from you, for a toy of range `range` m: 1 close by, falling to 0 over the
@@ -47,6 +64,10 @@ export function signalAt(d: number, range: number) {
 /** What the controller reads from the rest of the game. */
 export interface RcLabDeps {
   coarse: boolean; // a touch screen: the controls are the joystick and the pad's buttons, not keys
+  readonly mouseFlies: boolean; // the `fly-with-mouse` setting: the mouse points the plane where to go
+  // the `invert-climb` setting: pushing the stick forward (W, up) dives, as a model plane's stick does. Off by default:
+  // forward is the key that drives the car forward, and "up goes up" is what someone who has never flown expects
+  readonly invertClimb: boolean;
   game: Pick<GameState, 'started' | 'inCar' | 'onRoof' | 'titleCardT'>;
   view: Pick<ViewState, 'camYaw' | 'camPitch' | 'lookOff'>; // the camera looks down at a toy as you take its remote, and back at you after; a plane is thrown where it looks
   player: PlayerState;
@@ -84,6 +105,7 @@ export interface ToyCamera {
   readonly upM: number; // m above it the camera rides, before its pitch lifts it
   readonly lookM: number; // m above it the camera aims
   readonly clearM: number; // m above the terrain the camera stays at least
+  readonly pitch: number | null; // the pitch the camera eases to (rad), flying with the mouse; null: wherever the mouse put it
 }
 
 const CAR_CAMERA = { distM: 1.7, distPerMs: 0.05, upM: 0.25, lookM: 0.15, clearM: 0.2 },
@@ -120,7 +142,11 @@ export class RcLab {
     upM: 0,
     lookM: 0,
     clearM: 0,
+    pitch: null as number | null,
   };
+  private aimYaw = 0; // where the mouse points the plane, flying with it: a heading (rad) and a climb, nose up positive (rad)
+  private aimPitch = 0;
+  private readonly stick: PlaneStick = { bank: 0, climb: 0, throttle: 0 };
 
   /** Puts the two toys at their stand, `at`, facing h: the car first, the plane beside it to its right. */
   constructor(g: RcLabDeps, at: Point, h: number) {
@@ -137,9 +163,42 @@ export class RcLab {
     this.remember();
   }
 
+  /**
+   * Where `go rc` puts you: on foot behind the plane's tail at its stand, facing the way it flies, so E throws it. Puts
+   * the remote down first, and brings the plane back to its stand when it is anywhere else (landed away, in the air,
+   * broken), so it is always there to take.
+   */
+  readyAtStand(): Point & { h: number; name: string } {
+    if (this.now) this.putDown();
+    const { x, z, h } = this.planeHome;
+    if (this.planeBrokenT > 0 || !this.planeResting || Math.hypot(this.plane.x - x, this.plane.z - z) > AT_HOME_M)
+      this.planeHomeAgain();
+    // a heading looks along (sin h, −cos h)
+    return {
+      x: x - Math.sin(h) * BEHIND_PLANE_M,
+      z: z + Math.cos(h) * BEHIND_PLANE_M,
+      h,
+      name: "the RC toys' stand",
+    };
+  }
+
   /** The toy you steer, or null. */
   get steering(): ToyKind | null {
     return this.now;
+  }
+
+  /** Whether the mouse points the plane where to fly: you fly the plane, with the `fly-with-mouse` setting on and a mouse. */
+  get aiming(): boolean {
+    return this.now === ToyKind.PLANE && this.g.mouseFlies && !this.g.coarse;
+  }
+
+  /**
+   * Moves where the mouse points the plane: `dYaw` right positive and `dPitch` down positive (rad), as the mouse turns
+   * the camera on foot. The aim climbs and dives no steeper than the plane can.
+   */
+  aimBy(dYaw: number, dPitch: number) {
+    this.aimYaw = wrap(this.aimYaw + dYaw);
+    this.aimPitch = clamp(this.aimPitch - dPitch, -RC_PLANE.PITCH_MAX_RAD, AIM_CLIMB_MAX_RAD);
   }
 
   /** The car you steer, while you steer the car: the loop draws the camera after it as it draws the car. */
@@ -205,11 +264,16 @@ export class RcLab {
       // thrown from your hand where the camera looks, which is where you aim it before you press E
       throwPlane(this.plane, player.x, world.groundAt(player.x, player.z), player.z, this.g.view.camYaw);
       this.copyPlane(this.planeBefore);
-      const climb = FORWARD_CLIMBS ? 'up climbs, down dives' : 'up dives, down climbs';
+      this.aimYaw = this.plane.h;
+      this.aimPitch = this.plane.pitch;
+      const forwardClimbs = !this.g.invertClimb,
+        climb = forwardClimbs ? 'up climbs, down dives' : 'up dives, down climbs';
       toast(
-        this.g.coarse
-          ? `Joystick: left and right bank, ${climb} · Glide: motor off, to land · Use: put the remote down`
-          : `A/D: bank and turn · ${FORWARD_CLIMBS ? 'W: climb · S: dive' : 'W: dive · S: climb'} · Space: motor off, to glide and land · E: put the remote down`,
+        this.aiming
+          ? 'Mouse: point where to fly · W/S, A/D: fly by keys · Space: motor off, to glide and land · E: put the remote down'
+          : this.g.coarse
+            ? `Joystick: left and right bank, ${climb} · Glide: motor off, to land · Use: put the remote down`
+            : `A/D: bank and turn · ${forwardClimbs ? 'W: climb · S: dive' : 'W: dive · S: climb'} · Space: motor off, to glide and land · E: put the remote down`,
         6,
       );
     }
@@ -284,14 +348,33 @@ export class RcLab {
       }
     } else if (this.now === ToyKind.PLANE || !this.planeResting) {
       const flying = this.now === ToyKind.PLANE,
-        event = stepPlane(
+        byMouse = flying && this.aiming && throttle === 0 && steer === 0; // the keys win while held
+      if (!byMouse) {
+        // flown by keys, or with the setting off: the aim stays on the nose, so the mouse takes over from where it points
+        this.aimYaw = this.plane.h;
+        this.aimPitch = Math.min(this.plane.pitch, AIM_CLIMB_MAX_RAD);
+      }
+      const stick = this.stick;
+      if (byMouse)
+        stickToward(
           this.plane,
-          flying
-            ? { bank: steer, climb: FORWARD_CLIMBS ? throttle : -throttle, throttle: brake ? 0 : 1 }
-            : { bank: 0, climb: 0, throttle: 0 }, // a model's failsafe: motor off, stick centred, so it glides down
-          world,
-          dt,
+          this.aimYaw,
+          this.aimPitch,
+          brake ? 0 : 1,
+          this.plane.y - world.groundAt(this.plane.x, this.plane.z),
+          stick,
         );
+      else if (flying) {
+        stick.bank = steer;
+        stick.climb = this.g.invertClimb ? -throttle : throttle;
+        stick.throttle = brake ? 0 : 1;
+      } else {
+        // a model's failsafe: motor off, stick centred, so it glides down
+        stick.bank = 0;
+        stick.climb = 0;
+        stick.throttle = 0;
+      }
+      const event = stepPlane(this.plane, stick, world, dt);
       if (event !== PlaneEvent.NONE) this.planeEvent = event;
       if (event === PlaneEvent.CRASHED || event === PlaneEvent.SPLASHED) {
         this.planeBrokenT = BROKEN_S;
@@ -337,12 +420,19 @@ export class RcLab {
     const v = this.view;
     if (this.now === ToyKind.CAR) {
       Object.assign(v, CAR_CAMERA);
+      v.pitch = null;
       v.h = this.car.h - this.car.slip * 0.6;
       v.v = this.car.v;
       v.topMs = this.car.T.max;
     } else {
       Object.assign(v, PLANE_CAMERA);
-      v.h = this.plane.h;
+      const aiming = this.aiming;
+      v.h = aiming ? this.aimYaw : this.plane.h;
+      v.pitch = aiming
+        ? TOY_PITCH_RAD[ToyKind.PLANE] - this.aimPitch * AIM_CAMERA_PITCH_PER_RAD
+        : this.g.view.camPitch < CAMERA_PITCH_MOUSE_MIN_RAD
+          ? TOY_PITCH_RAD[ToyKind.PLANE] // the setting turned off while the aim had the camera low: back where the mouse can move it
+          : null;
       v.v = this.plane.v;
       v.topMs = 20;
     }

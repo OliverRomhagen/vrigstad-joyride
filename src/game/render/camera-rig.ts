@@ -237,6 +237,7 @@ export class CameraRig {
       view.lookIdle += dt;
       if (view.lookIdle > 1.2 && !this.g.dragging) view.lookOff *= 0.02 ** dt;
       view.camYaw += wrap(toy.h + view.lookOff - view.camYaw) * Math.min(1, dt * 4.5);
+      if (toy.pitch !== null) view.camPitch += (toy.pitch - view.camPitch) * Math.min(1, dt * 4.5); // flying with the mouse: a climb looks up
       this.rise = Math.max(0, T.y ?? 0);
       ty = groundAt(T.x, T.z) + this.rise;
       dist = toy.distM + Math.abs(toy.v) * toy.distPerMs;

@@ -251,7 +251,7 @@ import { Trisslott, trisslottSeed } from './trisslott';
 import { HotPotato, POTATO_NAMES, registerPotatoTunables } from './hot-potato';
 import { PotatoPlayers } from './render/potato-players';
 import { CycleSetting, SunraysSetting, gameMomentOf, hourOf, makePace, makeRealClock, makeSky, pausedSkyMs, registerDayCommands, setHour, setToUtc, skyAt, stepClock } from './day-cycle';
-import { DebugView } from './debug-view';
+import { DebugView, showsDebugView } from './debug-view';
 import { MODES } from './built-in-macros';
 import { Macros } from './macros';
 import { Daylight, type DaylightTargets } from './render/daylight';
@@ -492,7 +492,8 @@ const TREE_M2_PER_TRY = 110, TREE_ROAD_CLEARANCE_M = 2.5;   // one try at a tree
 const forestSpots = treeSpots(D, rnd, { squareMetresPerTry: TREE_M2_PER_TRY, minScale: 0.7, scaleSpread: 0.8, roads, roadClearanceM: TREE_ROAD_CLEARANCE_M });
 
 // ---------- streetscape: curbs, pavements, verges, crossings and parking from OSM, rules where OSM says nothing (#187) ----------
-const DEBUG_STREETSCAPE = new URLSearchParams(location.search).get('debug') === DebugView.STREETSCAPE;   // ?debug=streetscape tints by evidence
+const DEBUG_PARAM = new URLSearchParams(location.search).get('debug');   // one view or several: ?debug=fps,coords (src/game/debug-view.ts)
+const DEBUG_STREETSCAPE = showsDebugView(DEBUG_PARAM, DebugView.STREETSCAPE);   // ?debug=streetscape tints by evidence
 const street = (function () {
   const t0 = performance.now(), sides = classifyStreetscape(D, roads, buildings, STREETSCAPE_OVERRIDES);
   // the plots (#401, further down) need the streets' sides, and the streetscape lowers the curb at their generated driveways
@@ -571,7 +572,7 @@ const fleet = new Fleet({ roads, buildings, water, bounds: BOUNDS, onTrack: (x, 
 const cars = fleet.cars as RenderedCar[], drive = fleet.drive.bind(fleet), advance = fleet.advance.bind(fleet), spawnTraffic = fleet.spawnTraffic.bind(fleet), updateTraffic = fleet.updateTraffic.bind(fleet);
 const selectedVehicle = vehicleDefinition(new URLSearchParams(location.search).get('vehicle'));
 // in dev mode, uncaught errors show over the game (a phone has no devtools), and the console's fps or ?debug=fps shows frame times (src/game/presentation/debug-overlay.ts)
-const DEBUG_FPS = new URLSearchParams(location.search).get('debug') === DebugView.FPS; // ?debug=fps shows the frame times from the start
+const DEBUG_FPS = showsDebugView(DEBUG_PARAM, DebugView.FPS); // ?debug=fps shows the frame times from the start
 if (DEBUG_FPS && !DEV) console.warn('?debug=fps works in dev mode only: add ?dev');
 // where each frame's time goes, section by section (src/game/sim/perf.ts, #359): measured in dev mode only, so a player's frames pay nothing
 const perf = new Perf(() => performance.now(), DEV);
@@ -725,7 +726,7 @@ const priceTags = new PriceTags({ doc: document, cars, visibleModel: c => vehicl
 addFootprint([KIOSK.x - KIOSK.w / 2, KIOSK.z - KIOSK.d / 2, KIOSK.x + KIOSK.w / 2, KIOSK.z - KIOSK.d / 2, KIOSK.x + KIOSK.w / 2, KIOSK.z + KIOSK.d / 2, KIOSK.x - KIOSK.w / 2, KIOSK.z + KIOSK.d / 2]);   // the kiosk collides like a building
 // ---------- street furniture: lamps, benches and bins from OSM, rules where OSM says nothing (#144, src/world/furniture/) ----------
 // after the trees, the streetscape and the places, which it keeps clear of; the kiosk is a footprint by now
-const DEBUG_FURNITURE = new URLSearchParams(location.search).get('debug') === DebugView.FURNITURE;   // ?debug=furniture tints by source
+const DEBUG_FURNITURE = showsDebugView(DEBUG_PARAM, DebugView.FURNITURE);   // ?debug=furniture tints by source
 // the lamps' glass: one material for every furniture draw, so a draw rebuilt in build mode keeps the glass the street lights light
 const lampGlass = new THREE.MeshLambertMaterial({ vertexColors: true });
 const furniture = (function () {
@@ -737,7 +738,7 @@ const furniture = (function () {
 let furnitureAtLoad = furniture.layout.placements; // the builder's preview starts from this (#779); a save makes the preview it
 // ---------- plots: the ground each house owns, its driveway and the hedges, fences and walls round it, and the fences round industrial land, inferred (#401) ----------
 // after the furniture: the hedges make room for the mailboxes
-const DEBUG_PLOTS = new URLSearchParams(location.search).get('debug') === DebugView.PLOTS;   // ?debug=plots outlines the plots and driveways
+const DEBUG_PLOTS = showsDebugView(DEBUG_PARAM, DebugView.PLOTS);   // ?debug=plots outlines the plots and driveways
 // the boundaries, the industrial fences and the driveways' paving cost a good part of the page's start: they are built
 // after the first frame, behind the intro, or by Start when that comes first (#1362); test-hook readers wait for `ready`
 const plots = { layout: street.plotLayout, runs: [] as BoundaryRun[], draw: { meshes: [] as THREE.Mesh[], triangles: 0 }, drives: { meshes: [] as THREE.Mesh[], triangles: 0 }, ready: false, ms: street.plotMs };   // laid out with the streetscape, which lowers the curb at their driveways
@@ -788,7 +789,7 @@ const vegetation = (function () {
   const layout = placeVegetation({ data: D, roads, buildings, heightfield, water, trees: allTreeSpots, furniture: furniture.layout.placements, street: streetIndex ?? undefined, track: raceTrack });
   const asked = params.get('veg'), quality = Object.values(VegetationQuality).find(q => q === asked) ?? (coarse ? VegetationQuality.LOW : VegetationQuality.HIGH);
   const lod = detailLevelNamed(params.get('lod'));
-  const debug = params.get('debug') === DebugView.VEGETATION;
+  const debug = showsDebugView(DEBUG_PARAM, DebugView.VEGETATION);
   const draw = new VegetationRenderer(layout.placements, { groundAt, colour: t => col(VEGETATION_PALETTE[t]), quality, forceLevel: lod, tint: debug ? p => VEG_DEBUG_TINT[p.context] : undefined });
   scene.add(...draw.meshes);
   // a soft tint of the canopy on the ground, lighter than the forest's shadows: it shades, it doesn't stand in for the moving sun's
@@ -1005,7 +1006,8 @@ places.registerCommands(commands, (x, z, name, h) => { leaveHouse(); const c = g
       return at ? { ...at, name: "a traffic car's door" } : refuse(GO_REFUSAL.NO_TRAFFIC, 'No traffic to go to.'); },
     range: { ...GALLERY_SPOT, name: "the shooting range's firing line" },   // go range: where E starts a round (#545)
     ...(lab.on('heist') ? { heist: { x: BANK_HEIST.start.x, z: BANK_HEIST.start.z, h: START_HEADING, name: 'the start of the night heist' } } : {}),   // go heist (lab heist): by the kiosk, facing the bank
-    ...(lab.on('knallen') ? { knallen: () => knallenLab ? knallenLab.meetAt() : refuse(GO_REFUSAL.NO_KNALLEN, 'Knallen is not out yet.') } : {}) });   // go knallen (lab knallen): beside him by day, at the woods' edge near Draugr by night
+    ...(lab.on('knallen') ? { knallen: () => knallenLab ? knallenLab.meetAt() : refuse(GO_REFUSAL.NO_KNALLEN, 'Knallen is not out yet.') } : {}),   // go knallen (lab knallen): beside him by day, at the woods' edge near Draugr by night
+    ...(lab.on('rc') ? { rc: () => game.inCar ? refuse(GO_REFUSAL.IN_CAR, 'Get out of the car first.') : rc ? rc.readyAtStand() : refuse(GO_REFUSAL.NO_RC, 'The RC toys are not out yet.') } : {}) });   // go rc (lab rc): behind the plane at your stand, the plane brought back to it if it is away
 // ?cmd=go torget;time dusk runs those console lines once, at Start, in dev mode only (#360, docs/console.md step 7), with
 // source `url`, so a hook can refuse a line from a link. Taken out of the address first, so `url` and `lab on`, which load
 // the page again with its parameters, don't run them a second time
@@ -1129,6 +1131,7 @@ const input = new Input({ win: window, doc: document, canvas, $, coarse, menuKey
     if (inGarage()) { garage.spin(dx); view.camPitch = clamp(view.camPitch + dy * 0.002, 0.1, 0.5); return; }   // turn the car, tilt the camera a little
     if (pickadoll.aimLook(dx, dy)) return;
     if (firstPerson.look(dx, dy)) return;
+    if (rc?.aiming) { rc.aimBy(dx * LOOK_YAW_K, dy * LOOK_PITCH_K); return; }   // flying the RC plane with the mouse: it points where to fly (the camera follows the aim)
     if (game.inCar || rc?.steering) { view.lookOff = wrap(view.lookOff + dx * LOOK_YAW_K); view.lookIdle = 0; } else view.camYaw = wrap(view.camYaw + dx * LOOK_YAW_K);   // steering a toy (lab rc) looks round it as in a car
     view.camPitch = clamp(view.camPitch + dy * LOOK_PITCH_K, 0.06, 1.25); },
   zoom: (f, at) => { if (buildMode.active) { buildMode.zoomBy(f, at); return; }   // build mode's camera, toward the pointer
@@ -1151,7 +1154,7 @@ function drawHealth() { hud.drawHealth(health.hp, game.inCar && game.pcar ? game
 function titleCard(title: string, msg: string, secs = TITLE_CARD_S) { hud.showTitleCard(title, msg); game.titleCardT = Math.min(secs, TITLE_CARD_S); game.titleCardShowT = secs; loop.dropLater(); }   // what was waiting to be said no longer fits where the card puts you
 
 // ---------- coordinates under the minimap: ?debug=coords or the console's coords, a tap copies an ?at= link (src/game/coords-line.ts) ----------
-const coordsLine = new CoordsLine({ el: $('coords'), roads, where: spotNow, location, clipboard: navigator.clipboard, shown: new URLSearchParams(location.search).get('debug') === DebugView.COORDS });
+const coordsLine = new CoordsLine({ el: $('coords'), roads, where: spotNow, location, clipboard: navigator.clipboard, shown: showsDebugView(DEBUG_PARAM, DebugView.COORDS) });
 registerCoordsCommands(commands, coordsLine);
 
 // ---------- stealing and getting caught (the wanted level and the police: src/game/police.ts) ----------
@@ -1164,7 +1167,9 @@ const actions = new Actions({ game, view, player, cars, places, wanted, health, 
 const { nearestCar, action, busted, knockedOut } = actions;
 actions.registerCommands(commands);   // enter, exit: what E runs at a car
 // macro: lines saved under a name; storage is a getter, as for the pause menu: reading localStorage can throw
-new Macros(() => localStorage).registerCommands(commands);
+const macros = new Macros(() => localStorage);
+macros.registerCommands(commands);
+if (DEV) { const told = macros.tellRenamed(); if (told) devcon.print(told); }   // only where the console can be opened to read it
 // ---------- character builder (#18): `look` opens it, you stand still and the camera comes round to your front (src/game/look-builder.ts, look-builder-hud.ts, render/look-body.ts) ----------
 const appearance = new AppearanceStore(() => localStorage);   // a getter: reading localStorage throws where site data is blocked
 const records = new RecordsStore(() => localStorage);   // the best scores and times (#1747), the same way
@@ -1309,7 +1314,7 @@ if (lab.on('heist')) Promise.all([import('./heist-lab'), import('./heist-hud'), 
 // ?lab=rc: an RC car and an RC plane by Torget (#703): E beside one takes its remote, and you steer it from where you
 // stand (src/game/rc-lab.ts, the plane's flight in sim/rc-plane.ts, its mesh in render/rc-plane-mesh.ts)
 if (lab.on('rc')) Promise.all([import('./rc-lab'), import('./render/rc-plane-mesh')]).then(([m, r]) => {
-  const run: RcLab = new m.RcLab({ coarse, game, view, player, get inside() { return !!places.inside; }, drive: (c, thr, steer, brake, dt, canDrift) => fleet.drive(c, thr, steer, brake, dt, canDrift), addCar: (t, x, z, h, mode, model, colour) => addCar(t, x, z, h, mode, model, colour), placeCar: c => loop.placeAfterSteps(c), collide, toast,
+  const run: RcLab = new m.RcLab({ coarse, get mouseFlies() { return settings.get(SETTINGS.FLY_WITH_MOUSE); }, get invertClimb() { return settings.get(SETTINGS.INVERT_CLIMB); }, game, view, player, get inside() { return !!places.inside; }, drive: (c, thr, steer, brake, dt, canDrift) => fleet.drive(c, thr, steer, brake, dt, canDrift), addCar: (t, x, z, h, mode, model, colour) => addCar(t, x, z, h, mode, model, colour), placeCar: c => loop.placeAfterSteps(c), collide, toast,
     world: { groundAt, roofAbove: (x, z) => roofsOnFoot.aboveGround(x, z), inWater } }, { x: HOME.x + 3, z: HOME.z - 3 }, Math.PI / 2);
   const planeMesh: RcPlaneMesh = new r.RcPlaneMesh(scene), drawn = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
   let last = performance.now();

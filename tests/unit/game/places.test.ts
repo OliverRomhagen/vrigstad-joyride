@@ -57,9 +57,15 @@ describe('streetDoor', () => {
 describe('Places', () => {
   it('has a ring outside each safehouse door that is found, then the kiosk counter and Skroten', () => {
     const { places: p } = places();
-    expect(p.doors).toEqual([{ mx: 40, mz: -50, nx: 0, nz: -1 }]);
     expect(p.list).toEqual([
-      { kind: 'safe', name: 'Gästgivaregatan', x: 40, z: -51.4 },
+      {
+        kind: 'safe',
+        name: 'Gästgivaregatan',
+        x: 40,
+        z: -51.4,
+        door: { mx: 40, mz: -50, nx: 0, nz: -1 },
+        outline: expect.any(Array),
+      },
       { kind: 'kiosk', name: 'Kiosken', x: KIOSK.x, z: KIOSK.z + KIOSK.counterZ },
       { kind: 'skrot', name: 'Skroten', x: SKROTEN.x, z: SKROTEN.z },
     ]);
