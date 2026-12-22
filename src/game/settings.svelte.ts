@@ -318,9 +318,15 @@ export class Settings {
     return this.holds[group.id]?.() ?? null;
   }
 
-  /** Puts every setting back to its default, as `set` does each one. */
-  reset() {
-    for (const setting of Object.values(SETTINGS)) this.set(setting, setting.default as SettingValue<typeof setting>);
+  /**
+   * Puts every setting back to its default, as `set` does each one, but for the groups the game holds, which it leaves
+   * as they are and returns, as a change from the menu or the console is refused there.
+   */
+  reset(): SettingGroup[] {
+    const held = Object.values(SETTING_GROUPS).filter(g => this.heldWhy(g) !== null);
+    for (const setting of Object.values(SETTINGS))
+      if (!held.includes(setting.group)) this.set(setting, setting.default as SettingValue<typeof setting>);
+    return held;
   }
 
   /**

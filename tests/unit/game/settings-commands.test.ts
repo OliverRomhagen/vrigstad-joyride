@@ -87,4 +87,16 @@ describe('settings command', () => {
     expect(c.run('settings hour 7')).toBe('hour is 7.');
     expect(moved).toEqual([7]);
   });
+
+  it('leaves a group the game holds as it is on reset, and says why', () => {
+    const { c, settings } = console_();
+    settings.set(SETTINGS.SWEDISH_TIME, false);
+    settings.set(SETTINGS.INVERT_LOOK, true);
+    settings.hold(SETTINGS.HOUR.group, () => 'In a room, the host sets the time of day.');
+    expect(c.run('settings reset')).toBe(
+      'Every other setting is back to its default. The Time settings stay: In a room, the host sets the time of day.',
+    );
+    expect(settings.get(SETTINGS.SWEDISH_TIME)).toBe(false);
+    expect(settings.get(SETTINGS.INVERT_LOOK)).toBe(false);
+  });
 });

@@ -44,8 +44,9 @@ export function registerSettingsCommands(
           args: [],
           run: () => {
             catchUp();
-            settings.reset();
-            return 'Every setting is back to its default.' + reloadNote();
+            const held = settings.reset(); // the menu and `settings <id> <value>` refuse these too
+            const kept = held.map(g => ` The ${g.label} settings stay: ${settings.heldWhy(g)}`).join('');
+            return `Every ${held.length ? 'other ' : ''}setting is back to its default.${kept}` + reloadNote();
           },
         }),
       },

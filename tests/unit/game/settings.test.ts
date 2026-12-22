@@ -244,6 +244,22 @@ describe('a group the game holds', () => {
     expect(settings.heldWhy(SETTINGS.HOUR.group)).toBeNull();
     expect(settings.isAvailable(SETTINGS.HOUR)).toBe(true);
   });
+
+  it('is left as it is by reset, which returns it; the other groups go back to their defaults', () => {
+    const settings = new Settings(storage());
+    let guest = true;
+    settings.set(SETTINGS.SWEDISH_TIME, false);
+    settings.set(SETTINGS.HOUR, 19);
+    settings.set(SETTINGS.OUTLINES, false);
+    settings.hold(SETTINGS.HOUR.group, () => (guest ? 'In a room, the host sets the time of day.' : null));
+    expect(settings.reset()).toEqual([SETTINGS.HOUR.group]);
+    expect(settings.get(SETTINGS.SWEDISH_TIME)).toBe(false);
+    expect(settings.get(SETTINGS.HOUR)).toBe(19);
+    expect(settings.get(SETTINGS.OUTLINES)).toBe(true);
+    guest = false;
+    expect(settings.reset()).toEqual([]);
+    expect(settings.get(SETTINGS.SWEDISH_TIME)).toBe(true);
+  });
 });
 
 describe('Settings from the address', () => {
