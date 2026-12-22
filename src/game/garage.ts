@@ -53,6 +53,7 @@ export const GARAGE_TABS: readonly GarageTabDef[] = [
   { id: GARAGE_TAB_IDS.BODY, label: 'Kaross', cats: partsOn(PART_TABS.BODY) },
   { id: GARAGE_TAB_IDS.SPECIAL, label: 'Specialare', cats: partsOn(PART_TABS.SPECIAL) },
 ];
+/** Each shelf's name as the garage shows it, in Swedish. */
 export const SHELF_LABELS: Readonly<Record<GarageShelf, string>> = {
   [GARAGE_SHELVES.FIX]: 'Laga',
   engine: 'Motor',

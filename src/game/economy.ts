@@ -21,7 +21,8 @@ const FINE_SHARE = 0.25; // Gripen! costs this share of your money, or FINE_PER_
 export const FINE_PER_STAR_KR = 100;
 
 // Skroten buys stolen cars: by the model a car wears, else by its type; damage takes the price down to SCRAP_KR. It never buys a police car.
-export const SCRAP_KR = 100; // a wrecked car is still worth this much as scrap
+/** What Skroten pays for a wrecked car (kr): it is still worth this much as scrap. */
+export const SCRAP_KR = 100;
 const CAR_KR_BY_TYPE: Readonly<Record<string, number>> = {
   volvo: 800,
   saab: 1000,
@@ -42,13 +43,18 @@ const SALE_MARKUP = 2.5; // Plåt-Pelle sells a car on his lot for this many tim
 // Plåt-Pelle mends a car on the workshop's lift for a share of what he pays for one whole, by how damaged it is
 const REPAIR_SHARE = 0.5; // what mending a wreck costs, as a share of the car's whole price
 export const REPAIR_MIN_KR = 50; // he picks up a spanner for no less
-export const TYRE_KR = 100; // and a flat tyre (fotanglar) costs this on top: cheap next to limping home on a rim
-// His upgrades on the lift, the same price for every car: cheaper than a car, dearer than a few trisslotter
+/** What mending a flat tyre (fotanglar) costs on top of the damage (kr): cheap next to limping home on a rim. */
+export const TYRE_KR = 100;
+/** His upgrades on the lift, by upgrade (kr), the same price for every car: cheaper than a car, dearer than a few trisslotter. */
 export const UPGRADE_KR: Readonly<Record<Upgrade, number>> = { engine: 600, springs: 400, body: 500 };
+/** A respray in one of the car's own colours (kr). */
 export const RESPRAY_KR = 150;
-export const SPECIAL_PAINT_KR = 400; // one of his special paints, which no car comes in
-export const CUSTOM_PAINT_KR = 300; // a colour mixed to order (#1044): he blends it himself, so more than a stock respray, less than his special paints
-export const DECAL_KR = 500; // flames, stripes or a rally number
+/** One of his special paints, which no car comes in (kr). */
+export const SPECIAL_PAINT_KR = 400;
+/** A colour mixed to order (kr, #1044): he blends it himself, so more than a stock respray, less than his special paints. */
+export const CUSTOM_PAINT_KR = 300;
+/** A decal: flames, stripes or a rally number (kr). */
+export const DECAL_KR = 500;
 
 /** How many tickets the trisslott vinstplan counts its wins in. */
 export const TRISS_TICKETS = 100_000;
