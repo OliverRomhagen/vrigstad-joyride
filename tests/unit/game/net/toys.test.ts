@@ -4,7 +4,7 @@ import { LoopbackHub } from '#game/net/loopback';
 import { REBUILD_MS, RemoteToys, SHOTS_SEEN_M, type ToyPlaneMesh } from '#game/net/remote-toys';
 import { Session, type SessionDeps, SILENT_MS, type ToyRoom } from '#game/net/session';
 import { blankSnapshot, SnapshotBuffer, sentSnapshot } from '#game/net/snapshots';
-import { BUILD_REFRESH_MS, BuildSender, MAX_SEATS, pickSeat, type Toys } from '#game/net/toys';
+import { BUILD_REFRESH_MS, BUILD_REPEATS, BuildSender, MAX_SEATS, pickSeat, type Toys } from '#game/net/toys';
 import { RANGE_M, RcLab, standFor, ToyKind } from '#game/rc-lab';
 import type { GunShot } from '#game/sim/toy-guns';
 import { buildToy, carSpecOf, DEFAULT_BUILDS, type ToyBuild, ToySlot, VARIANT_BUILDS } from '#game/sim/toy-parts';
@@ -447,22 +447,41 @@ describe("rc toys in a room: another player's plane fires its shots here", () =>
 });
 
 describe('rc toys in a room: what goes on the wire', () => {
-  it('sends a build when it changed and every BUILD_REFRESH_MS, and leaves it out between', () => {
+  it('sends a build in the next BUILD_REPEATS snapshots after it changed and every BUILD_REFRESH_MS, and none between', () => {
     const sender = new BuildSender(),
       toys = goodToys(),
-      has = (t: Toys) => [!!t.car.build, !!t.plane.build];
-    expect(has(sender.toSend(toys, 0))).toEqual([true, true]);
-    expect(has(sender.toSend(toys, 66))).toEqual([false, false]);
+      has = (t: Toys) => [!!t.car.build, !!t.plane.build],
+      frames = (from: number, n: number) =>
+        Array.from({ length: n }, (_, i) => has(sender.toSend(toys, from + i * 66)));
+    // the first: both, in as many snapshots in a row as a lost or late one needs
+    expect(frames(0, BUILD_REPEATS)).toEqual(Array(BUILD_REPEATS).fill([true, true]));
+    expect(frames(300, 2)).toEqual([
+      [false, false],
+      [false, false],
+    ]);
     // a new car: only its build goes, and the same parts in a new object count as no change
     toys.car.build = { ...DEFAULT_BUILDS.RC_PLANE };
     toys.plane.build = { ...DEFAULT_BUILDS.RC_PLANE };
-    expect(has(sender.toSend(toys, 133))).toEqual([true, false]);
-    expect(has(sender.toSend(toys, 200))).toEqual([false, false]);
-    expect(has(sender.toSend(toys, BUILD_REFRESH_MS))).toEqual([true, true]);
-    expect(has(sender.toSend(toys, BUILD_REFRESH_MS + 66))).toEqual([false, false]);
+    expect(frames(500, BUILD_REPEATS + 1)).toEqual([...Array(BUILD_REPEATS).fill([true, false]), [false, false]]);
+    expect(frames(BUILD_REFRESH_MS, BUILD_REPEATS + 1)).toEqual([
+      ...Array(BUILD_REPEATS).fill([true, true]),
+      [false, false],
+    ]);
     sender.refresh(); // someone came in
-    expect(has(sender.toSend(toys, BUILD_REFRESH_MS + 133))).toEqual([true, true]);
+    expect(frames(BUILD_REFRESH_MS + 500, BUILD_REPEATS + 1)).toEqual([
+      ...Array(BUILD_REPEATS).fill([true, true]),
+      [false, false],
+    ]);
     expect(toys.car.build).toBeDefined(); // what it was given is left as it is
+  });
+
+  it('leaves a build out as undefined, which the wire drops and a receiver takes', () => {
+    const sender = new BuildSender(),
+      toys = goodToys();
+    for (let i = 0; i < BUILD_REPEATS; i++) sender.toSend(toys, i);
+    const out = sender.toSend(toys, BUILD_REPEATS);
+    expect(out.car.build).toBeUndefined();
+    expect(JSON.parse(JSON.stringify(out)).car).not.toHaveProperty('build');
   });
 });
 
@@ -491,6 +510,48 @@ describe('rc toys in a room: the stands hold', () => {
     }
     expect(stands.length).toBeGreaterThan(0);
     expect(stands.length).toBeLessThanOrEqual(3); // at 0 s, then no more than once every 4 s
+  });
+});
+
+describe('rc toys in a room: the stands hold for each peer', () => {
+  it("moves this player's toys at once when a second peer claims the new stand, though the first just moved them", () => {
+    const hub = new LoopbackHub(),
+      host = hub.join('a'), // the host: keeps any stand it claims
+      guest = hub.join('b'); // a lower id than 'm': keeps a stand from m too
+    let now = 0;
+    const { lab } = rcLab(),
+      stands: number[] = [];
+    const room: ToyRoom = {
+      local: () => lab.toys,
+      seat: n => {
+        lab.stand = n;
+        stands.push(n);
+      },
+      show: () => {},
+      remove: () => {},
+    };
+    const session = new Session({ ...quietDeps(hub, 'm', () => now), toys: room });
+    let aSeat = 0,
+      bSeat = 5; // b starts far off
+    const run = (ms: number) => {
+      for (const end = now + ms; now < end; now += FRAME_MS) {
+        host.send({ host: 'a', snap: { ...blankSnapshot(), t: now, toys: { ...goodToys(), seat: aSeat } } }, false);
+        guest.send({ host: 'a', snap: { ...blankSnapshot(), t: now, toys: { ...goodToys(), seat: bSeat } } }, false);
+        hub.advance(now);
+        session.update();
+      }
+    };
+    run(500); // a holds stand 0, m's: m moves to the lowest stand nobody holds
+    expect(stands).toEqual([1]);
+    bSeat = 1; // b claims it within a second
+    run(500);
+    expect(stands).toEqual([1, 2]);
+    aSeat = 2; // a, which moved m less than SEAT_HOLD_MS ago, claims that one too: m waits
+    run(1500);
+    expect(stands).toEqual([1, 2]);
+    run(3000); // then moves
+    expect(stands.length).toBe(3);
+    expect(stands[2]).not.toBe(2);
   });
 });
 
@@ -574,7 +635,7 @@ describe('rc toys in a room: two players over the loopback connector', () => {
 
 describe('rc toys in a room: a build tried in the build mode', () => {
   it('reaches the other player at once, who draws the toy with its numbers', () => {
-    const hub = new LoopbackHub({ lagMs: 40, jitterMs: 30 }); // no loss: between refreshes a build goes once
+    const hub = new LoopbackHub({ lagMs: 40, jitterMs: 30 });
     let now = 0;
     const a = player(hub, 'a', () => now),
       b = player(hub, 'b', () => now),
@@ -611,6 +672,9 @@ describe('rc toys in a room: a build tried in the build mode', () => {
     expect(seen.seat).toBe(b.lab.stand);
     expect(seen.carBuild).toEqual(VARIANT_BUILDS.FAN_BUGGY.build);
     expect(seen.planeBuild).toEqual(VARIANT_BUILDS.GLIDER.build);
+    // the test hook's copy: changing it changes nothing the session keeps
+    (seen.carBuild as Record<string, string>)[ToySlot.CHASSIS] = 'nothing';
+    expect(a.remote.report[0].carBuild).toEqual(VARIANT_BUILDS.FAN_BUGGY.build);
     // a's copy of b's car has the fan buggy's top speed, as b's own has
     expect(a.others[0].T.max).toBeCloseTo(carSpecOf(specFor('rc'), fan).max);
     expect(a.others[0].T.max).toBeCloseTo(b.lab.car.T.max);

@@ -754,7 +754,7 @@ export class RcLab {
     return {
       steering: this.now,
       building: this.building,
-      builds: this.builds,
+      builds: { [ToyKind.CAR]: { ...this.builds[ToyKind.CAR] }, [ToyKind.PLANE]: { ...this.builds[ToyKind.PLANE] } }, // copies: the hook only reads
       signal: this.signal,
       breaks: this.breaks,
       planeEvent: this.planeEvent,

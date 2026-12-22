@@ -2,12 +2,12 @@
 // how the others draw them between two snapshots. Each player owns and flies only their own set; the others only draw
 // it, and no toy is ever handed over. Plain data, so it can cross a channel as it is. No three.js or DOM here.
 import type { ToyKind } from '#game/rc-lab';
-import type { ToyBuild } from '#game/sim/toy-parts';
+import { sameBuild, type ToyBuild } from '#game/sim/toy-parts';
 import { wrap } from '#world/math';
 import { MAX_ROOM } from './relay-protocol';
 
 /**
- * A player's RC car: where it is, its speed (m/s) and damage, and the parts it is built of. The build is sent only when
+ * A player's RC car: where it is, its speed (m/s) and damage, and the parts it is built of. The build is sent only after
  * it changed and every BUILD_REFRESH_MS (BuildSender); a receiver keeps the last one it heard.
  */
 export interface ToyCarState {
@@ -120,57 +120,76 @@ export function blendToys(out: Toys, b: Toys, k: number) {
 }
 
 /**
- * The stand this player's toys belong to, `mine` now, when the others hold the stands in `others` (player id to
- * stand). A player keeps their stand unless another holds it who comes first: the host, or between two guests the
- * lower id. Then they move to the lowest stand nobody holds. Each player works it out from what everyone sends, so two
- * who claimed one stand at once agree which of them moves.
+ * The player who holds `mine`, this player's stand, and comes first: the host, or between two guests the lower id. Null
+ * when nobody does, and this player keeps their stand.
  */
-export function pickSeat(me: string, mine: number, others: Iterable<[string, number]>, host: string): number {
-  const taken = new Set<number>();
-  let lost = false;
-  for (const [id, seat] of others) {
-    taken.add(seat);
-    if (seat === mine && id !== me && (id === host || (me !== host && id < me))) lost = true;
-  }
-  if (!lost) return mine;
+export function seatHolder(me: string, mine: number, others: Iterable<readonly [string, number]>, host: string) {
+  for (const [id, seat] of others)
+    if (seat === mine && id !== me && (id === host || (me !== host && id < me))) return id;
+  return null;
+}
+
+/**
+ * The stand this player's toys belong to, `mine` now, when the others hold the stands in `others` (player id to
+ * stand). A player keeps their stand unless another holds it who comes first (seatHolder). Then they move to the
+ * lowest stand nobody holds. Each player works it out from what everyone sends, so two who claimed one stand at once
+ * agree which of them moves.
+ */
+export function pickSeat(
+  me: string,
+  mine: number,
+  others: readonly (readonly [string, number])[],
+  host: string,
+): number {
+  if (!seatHolder(me, mine, others, host)) return mine;
+  const taken = new Set(others.map(([, seat]) => seat));
   for (let seat = 0; seat < MAX_SEATS; seat++) if (!taken.has(seat)) return seat;
   return mine; // every stand held: share this one
 }
 
-/** Whether two builds have the same parts in the same slots. */
-export function sameBuild(a: ToyBuild | undefined, b: ToyBuild | undefined) {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  const ka = Object.keys(a) as (keyof ToyBuild)[];
-  return ka.length === Object.keys(b).length && ka.every(k => a[k] === b[k]);
-}
+/**
+ * How many snapshots in a row carry a build once it is due: snapshots go on the fast channel, which may lose or reorder
+ * one, so a build sent once could leave the others on the old one until the next refresh.
+ */
+export const BUILD_REPEATS = 3;
 
 /**
- * Which of a player's builds go in the next snapshot: a toy's when it changed since it was last sent, and both every
- * BUILD_REFRESH_MS, or at once after `refresh()`, for a player who came in since.
+ * Which of a player's builds go in the next snapshot: a toy's in the next BUILD_REPEATS snapshots after it changed, and
+ * both in the next BUILD_REPEATS every BUILD_REFRESH_MS, or at once after `refresh()`, for a player who came in since.
  */
 export class BuildSender {
   private car: ToyBuild | undefined;
   private plane: ToyBuild | undefined;
+  private carLeft = 0; // snapshots that still carry the car's build
+  private planeLeft = 0;
   private sentAt = Number.NEGATIVE_INFINITY;
   private readonly out: Toys = blankToys();
 
-  /** sends both builds with the next snapshot */
+  /** sends both builds with the next BUILD_REPEATS snapshots */
   refresh() {
     this.sentAt = Number.NEGATIVE_INFINITY;
   }
 
   /** `toys` as they go out at `clock` (ms): a copy, with the builds left out that needn't go. Reused, as `toys` is. */
   toSend(toys: Readonly<Toys>, clock: number): Toys {
-    const due = clock - this.sentAt >= BUILD_REFRESH_MS,
-      car = due || !sameBuild(toys.car.build, this.car),
-      plane = due || !sameBuild(toys.plane.build, this.plane),
-      out = copyToys(toys, this.out);
-    if (due) this.sentAt = clock;
-    if (car) this.car = toys.car.build;
-    else delete out.car.build;
-    if (plane) this.plane = toys.plane.build;
-    else delete out.plane.build;
+    if (clock - this.sentAt >= BUILD_REFRESH_MS) {
+      this.sentAt = clock;
+      this.carLeft = this.planeLeft = BUILD_REPEATS;
+    }
+    if (!sameBuild(toys.car.build, this.car)) {
+      this.car = toys.car.build;
+      this.carLeft = BUILD_REPEATS;
+    }
+    if (!sameBuild(toys.plane.build, this.plane)) {
+      this.plane = toys.plane.build;
+      this.planeLeft = BUILD_REPEATS;
+    }
+    const out = copyToys(toys, this.out);
+    // set to undefined rather than deleted, which keeps the reused object's shape; JSON leaves it out all the same
+    if (this.carLeft > 0) this.carLeft--;
+    else out.car.build = undefined;
+    if (this.planeLeft > 0) this.planeLeft--;
+    else out.plane.build = undefined;
     return out;
   }
 }

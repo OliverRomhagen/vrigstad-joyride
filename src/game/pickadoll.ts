@@ -320,7 +320,7 @@ export interface PickadollDeps {
   readonly firstPerson: { readonly on: boolean; pitch: number };
   /**
    * A character's own weapon, which takes the place of the one it was made from and is theirs from the start: Kaparen's
-   * Tysta Tora (?lab=kaparen).
+   * Tysta Tora (?character=kaparen).
    */
   ownWeapons?: readonly { weapon: WeaponId; replaces: WeaponId }[];
   /** Pulls the vehicle you ride this hard (m/s², along the ground) in every step from now on, until told 0, 0: Entrahaken's tow. */

@@ -3,7 +3,7 @@ import { type Car, CarMode, newCar } from '#game/cars';
 import { RANGE_M, RcLab, signalAt, ToyKind } from '#game/rc-lab';
 import { RC_PLANE } from '#game/sim/rc-plane';
 import type { GunShot } from '#game/sim/toy-guns';
-import { DEFAULT_BUILDS, VARIANT_BUILDS } from '#game/sim/toy-parts';
+import { DEFAULT_BUILDS, ToySlot, VARIANT_BUILDS } from '#game/sim/toy-parts';
 import { specFor } from '#game/sim/vehicle-spec';
 
 const DT = 1 / 60;
@@ -244,6 +244,12 @@ describe('rc lab: rebuilding a toy at its stand', () => {
     expect(lab.applyBuild(ToyKind.CAR, VARIANT_BUILDS.FAN_BUGGY.build)).toBe(true);
     expect(lab.report.car.topMs).toBeLessThan(top);
     expect(lab.buildOf(ToyKind.CAR)).toBe(VARIANT_BUILDS.FAN_BUGGY.build);
+  });
+
+  it("reports the toys' builds as copies, which the test hook can't change", () => {
+    const { lab } = setup();
+    (lab.report.builds[ToyKind.CAR] as Record<string, string>)[ToySlot.CHASSIS] = 'nothing';
+    expect(lab.buildOf(ToyKind.CAR)).toEqual(DEFAULT_BUILDS.RC_CAR);
   });
 
   it('puts a build on the plane: the glider stalls slower', () => {
