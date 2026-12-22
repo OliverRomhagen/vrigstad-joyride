@@ -55,6 +55,7 @@ function skroten(o: { car?: Partial<Car>; model?: string; stars?: number; kr?: n
   const g: SkrotenDeps = {
     game,
     player: { x: 0, z: 0 },
+    owner: yardToWorld(OWNER_UV.u, OWNER_UV.v), // Plåt-Pelle at his post
     stars: o.stars ?? 0,
     isOpen: o.isOpen ?? true,
     openMenu: (kind, title, items, pick, stay) => {
@@ -332,6 +333,27 @@ describe('Plåt-Pelle upgrades and paints the car on the lift', () => {
     expect(o.paints.filter(p => !p.special).map(p => p.paint)).toEqual(specFor('volvo').cols);
     expect(o.paints.filter(p => p.special).map(p => p.name)).toEqual(WORKSHOP_PAINTS.map(p => p.name));
     expect(o.decals.map(d => d.decal)).toEqual(['flames', 'stripes', 'rally-number']);
+  });
+
+  it('offers the motocross none of the cars upgrades, and refuses one asked for', () => {
+    const t = onLift({ car: { type: 'crosser' }, kr: 5000 }),
+      o = t.s.liftOffer(t.car);
+    if (typeof o === 'string') throw new Error(o);
+    expect(o.upgrades).toEqual([]);
+    expect(o.parts.map(p => p.slot)).toEqual([
+      'brakes',
+      'bike-suspension',
+      'sprocket',
+      'bike-tyres',
+      'pipe',
+      'neon',
+      'plastics',
+      'graphics',
+      'number',
+      'bike-rims',
+    ]); // neon fits the bike too
+    expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.UPGRADE, upgrade: 'engine' })).toBe(false);
+    expect(t.wallet.kr).toBe(5000);
   });
 
   it('fits an upgrade once you pay, once', () => {
@@ -664,9 +686,14 @@ describe('Skroten fits parts on the lift', () => {
     expect(o.parts.map(p => p.slot)).toEqual(partsFor(t.car.type).map(s => s.slot)); // only what fits the car
     expect(
       o.parts.filter(p =>
-        [PART_SLOTS.RIMS, PART_SLOTS.SPOILER, PART_SLOTS.ROOF, PART_SLOTS.SUSPENSION, PART_SLOTS.NEON].some(
-          slot => slot === p.slot,
-        ),
+        [
+          PART_SLOTS.RIMS,
+          PART_SLOTS.SPOILER,
+          PART_SLOTS.ROOF,
+          PART_SLOTS.EXHAUST,
+          PART_SLOTS.SUSPENSION,
+          PART_SLOTS.NEON,
+        ].some(slot => slot === p.slot),
       ),
     ).toEqual([
       {
@@ -694,6 +721,16 @@ describe('Skroten fits parts on the lift', () => {
           { id: 'roof-box', kr: 450 },
           { id: 'scoop', kr: 300 },
           { id: 'light-bar', kr: 900 },
+        ],
+      },
+      {
+        slot: 'exhaust',
+        fitted: null,
+        options: [
+          { id: 'chrome-tip', kr: 150 },
+          { id: 'twin', kr: 500 },
+          { id: 'side', kr: 800 },
+          { id: 'kanon', kr: 1000 },
         ],
       },
       {

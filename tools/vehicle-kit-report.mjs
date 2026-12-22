@@ -6,5 +6,5 @@ const { VEHICLES } = (await runnerImport(new URL('../src/game/render/vehicle-reg
   .module;
 for (const [id, deckZ] of Object.entries(tool.DECK_SEAT_Z)) {
   const model = VEHICLES.find(v => v.id === id);
-  console.log(id, JSON.stringify(await tool.measureModel(model.url, deckZ)));
+  console.log(id, JSON.stringify(await tool.measureModel(model.url, deckZ, tool.EXHAUST_SEAT_Y[id])));
 }

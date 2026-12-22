@@ -53,6 +53,9 @@ figure {
   aspect-ratio: 4 / 5; /* a standing person */
   max-height: 60vh;
   border-radius: 8px;
+  /* a hair of light round its edge, so the sky behind the model doesn't melt into the panel round it */
+  outline: 1px solid #ffffff14;
+  outline-offset: -1px;
   /* the sky at the top of the page, behind the model */
   background: linear-gradient(var(--sky-2), var(--sky-1));
 }

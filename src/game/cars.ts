@@ -32,11 +32,13 @@ import {
   type CarMods,
   dirtGripShare,
   gripShare,
+  landingShare,
   noMods,
+  offroadGripShare,
   steerResponseOf,
   topSpeedOf,
 } from './sim/upgrades';
-import { type CarType, specFor, type VehicleSpec } from './sim/vehicle-spec';
+import { type CarType, newCarPaints, specFor, type VehicleSpec } from './sim/vehicle-spec';
 
 const WIDEST_ROAD_M = Math.max(...Object.values(ROAD_W)); // the widest road's width (m)
 
@@ -45,9 +47,11 @@ const WIDEST_ROAD_M = Math.max(...Object.values(ROAD_W)); // the widest road's w
 const CAR_BY_YOU_M = 3.5, // the car command parks this far to your side
   PARK_CLEAR_M = 2.6; // a parked car stands this clear of any wall
 export const PARK_HALF_LENGTH_M = 2.75; // half the longest model (impala1970, 5.49 m): it can stand across a crossing road's edge
-// The driving model's numbers, in one object so the tunables registry can change them while the game runs; drive()
-// reads them every frame as plain properties. Each one's unit, range and meaning are in sim/car-tunables.ts, and only
-// there, so they can't drift apart; the comments here keep the reasons.
+/**
+ * The driving model's numbers, in one object so the tunables registry can change them while the game runs; drive()
+ * reads them every frame as plain properties. Each one's unit, range and meaning are in sim/car-tunables.ts, and only
+ * there, so they can't drift apart; the comments here keep the reasons. The wiki shows DRIFT_MIN_V, in m/s.
+ */
 export const DRIVING = {
   DRIFT_MIN_V: 7.5,
   DRIFT_KEEP_V: 4,
@@ -119,6 +123,10 @@ const TRAFFIC_LIMIT_MS = [13.9, 11, 8.3] as const; // speed limit (m/s) on a pri
 const TRAFFIC_PULL_SHARE = 0.05;
 /** traffic slower than this (m/s) is standing: its foot on the brake, the pedal up */
 const TRAFFIC_ROLLING_MS = 0.5;
+// each driver keeps their own share of the limit, rolled once when the car drives in, so a queue has gaps and a slow
+// one holds up those behind it, as on a real road: a little under the limit to a little over it
+const TRAFFIC_PACE_MIN = 0.85,
+  TRAFFIC_PACE_MAX = 1.1;
 const TRAFFIC_ACC_MS2 = 3,
   TRAFFIC_BRAKE_MS2 = 9; // how fast traffic speeds up to the limit and slows for what's ahead
 // traffic slowing harder than this shows its brake lights (#304): about where a real driver is on the pedal rather than coasting
@@ -284,6 +292,7 @@ const againstOneWay = (road: Pick<RoadLine, 'ow'>, dir: number) => road.ow !== u
 export interface TrafficCar extends Car, OnRoad {
   t: number;
   first: boolean;
+  pace: number; // the share of the speed limit its driver keeps, TRAFFIC_PACE_MIN to TRAFFIC_PACE_MAX; 1 without `paceRnd`
 }
 
 /**
@@ -299,6 +308,7 @@ export interface FleetDeps {
   water: Pick<Water, 'inWater'>;
   bounds: WorldBounds; // the world's [x0, z0, x1, z1] (m)
   rnd: () => number; // the game's seeded stream, so the rolls stay in the order they were
+  paceRnd?: () => number; // traffic drivers' own stream for their pace, so rolling it shifts none of `rnd`'s rolls; absent in tests, where every driver keeps the limit
   pick: <T>(a: readonly T[]) => T;
   addCar: (
     type: CarType,
@@ -392,7 +402,9 @@ export class Fleet {
           const id = model ?? pick(ids.filter(rolled)),
             type = models.get(id)!, // choice() only gives back a name from the list
             own = specFor(type).cols, // of a name several paints share, the car's own if it comes in one
-            colour = choices ? (choices.find(p => own.includes(p)) ?? pick(choices)) : pick(own); // no paint given: rolled here, not by addCar from the shared stream
+            colour = choices
+              ? (choices.find(p => own.includes(p)) ?? pick(choices))
+              : pick(newCarPaints(specFor(type))); // no paint given: rolled here, not by addCar from the shared stream
           const o = { x: this.g.player.x + CAR_BY_YOU_M, z: this.g.player.z };
           this.g.buildings.collide(o, PARK_CLEAR_M);
           const c = this.g.addCar(type, o.x, o.z, facing(), CarMode.PARKED, id === type ? undefined : id, colour); // a type picks one of its models
@@ -588,7 +600,9 @@ export class Fleet {
       if (farFrom && Math.hypot(p[0] - farFrom.x, p[1] - farFrom.z) < SPAWN_AWAY_M) continue;
       if (!this.isClear(p[0], p[1])) continue;
       const type = rnd() < 0.5 ? 'volvo' : rnd() < 0.7 ? 'saab' : 'epa';
-      return Object.assign(this.g.addCar(type, p[0], p[1], 0, CarMode.AI), { ri, a, dir, t: 0, first: true });
+      const { paceRnd } = this.g,
+        pace = paceRnd ? TRAFFIC_PACE_MIN + paceRnd() * (TRAFFIC_PACE_MAX - TRAFFIC_PACE_MIN) : 1;
+      return Object.assign(this.g.addCar(type, p[0], p[1], 0, CarMode.AI), { ri, a, dir, t: 0, first: true, pace });
     }
   }
   /**
@@ -622,7 +636,8 @@ export class Fleet {
       L = Math.max(0.01, Math.hypot(B[0] - A[0], B[1] - A[1]));
     const fx = Math.sin(c.h),
       fz = -Math.cos(c.h);
-    let blocked = false;
+    let blocked = false,
+      follow = Infinity; // the speed (m/s) of the slowest car driving on ahead, which this one keeps to rather than stopping for
     if (c.ghost > 0) c.ghost -= dt;
     else {
       for (const o of cars) {
@@ -631,8 +646,15 @@ export class Fleet {
           dz = o.z - c.z,
           fw = dx * fx + dz * fz;
         if (fw > 0 && fw < LOOK_CAR_M && Math.abs(-dx * fz + dz * fx) < LOOK_CAR_SIDE_M) {
-          blocked = true;
-          break;
+          // drivers keep different paces, so a faster one catches up a slower one: it follows it, and only what stands
+          // or comes the other way stops it, and so can make it a ghost after STUCK_S
+          const oh = o.mode === CarMode.AI ? o.h : o.vh, // traffic steers by h alone; any other car moves along vh
+            away = o.v * (Math.sin(oh) * fx - Math.cos(oh) * fz);
+          if (away > TRAFFIC_ROLLING_MS) follow = Math.min(follow, away);
+          else {
+            blocked = true;
+            break;
+          }
         }
       }
       if (!blocked && !this.g.inCar) {
@@ -654,7 +676,11 @@ export class Fleet {
     const target =
       blocked || wrecked(c)
         ? 0
-        : Math.min(c.T.max * topSpeedShare(c.dmg) * flatTop(c), TRAFFIC_LIMIT_MS[R[c.ri].c as 0 | 1 | 2]);
+        : Math.min(
+            c.T.max * topSpeedShare(c.dmg) * flatTop(c),
+            TRAFFIC_LIMIT_MS[R[c.ri].c as 0 | 1 | 2] * c.pace,
+            follow,
+          );
     const v0 = c.v;
     c.v += clamp(target - c.v, -TRAFFIC_BRAKE_MS2 * dt, TRAFFIC_ACC_MS2 * dt);
     // slowing hard, or standing with a foot on the brake behind what holds it up, so a queue shows a row of red
@@ -797,7 +823,11 @@ export class Fleet {
       c.spin *= Math.exp(-DRIVING.SPIN_DECAY * dt);
     } else c.spin = 0;
     c.h = wrap(c.h + (c.yr * c.spin > 0 ? (Math.abs(c.yr) > Math.abs(c.spin) ? c.yr : c.spin) : c.yr + c.spin) * dt); // steering into the slide doesn't stack on the carried yaw; counter-steer cancels it
-    const full = DRIVING.GRIP * gripShare(c.mods, c.parts) * (dirt ? DRIVING.DIRT_GRIP * dirtGripShare(c.parts) : 1), // sport springs and tyres grip harder
+    const full =
+        DRIVING.GRIP *
+        gripShare(c.mods, c.parts) *
+        (dirt ? DRIVING.DIRT_GRIP * dirtGripShare(c.parts) : 1) *
+        (road ? 1 : offroadGripShare(c.parts)), // sport springs and tyres grip harder
       grip = c.drift
         ? DRIVING.DRIFT_GRIP
         : c.loose > 0
@@ -829,7 +859,8 @@ export class Fleet {
     clampInside(bounds, c, 4);
     if (this.g.groundAt && this.g.canLaunch) {
       const landedMs = stepAir(c, g0, this.g.groundAt(c.x, c.z), dt, this.g.canLaunch(lx, lz));
-      if (landedMs > 0 && landingKind(landedMs) === LandingKind.CRASH) this.g.crash(c, null, landedMs, c); // it lands on its own wheels: the touch is under the car
+      const felt = landedMs * landingShare(c.parts); // long-travel suspension takes some of it
+      if (felt > 0 && landingKind(felt) === LandingKind.CRASH) this.g.crash(c, null, felt, c); // it lands on its own wheels: the touch is under the car
     }
     const vx = Math.sin(c.vh) * c.v,
       vz = -Math.cos(c.vh) * c.v,

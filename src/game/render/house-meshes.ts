@@ -488,9 +488,14 @@ function houseDrawing(
           s1z = w1z + uz * run.start,
           s2x = w2x - ux * run.start,
           s2z = w2z - uz * run.start;
-        if (wind > 0) quad(skins.wp, s2x, s2z, s1x, s1z, yb, yt, yb, yt);
-        else quad(skins.wp, s1x, s1z, s2x, s2z, yb, yt, yb, yt);
-        skins.wu.push(0, 0, nwin, 0, nwin, rows, 0, 0, nwin, rows, 0, rows);
+        // none painted behind a shopfront's glass, which they show through at a flat angle
+        const row0 = behindGlass ? 1 : 0,
+          y0 = yb + (row0 * (yt - yb)) / rows;
+        if (row0 < rows) {
+          if (wind > 0) quad(skins.wp, s2x, s2z, s1x, s1z, y0, yt, y0, yt);
+          else quad(skins.wp, s1x, s1z, s2x, s2z, y0, yt, y0, yt);
+          skins.wu.push(0, row0, nwin, row0, nwin, rows, 0, row0, nwin, rows, 0, rows);
+        }
         if (lit || windowFramesM || spill) {
           // where the tile puts each window: centred along its stretched tile, its frame 0.9-2.15 m up a 2.8 m storey
           const tw = run.tile,

@@ -3,6 +3,7 @@
 // whole village, nothing drawn by day). Which windows are lit is render/lit-windows.ts's windowLook, so a cone is always
 // under a pane that glows. Upper floors throw none: their light would land far away, and thinly.
 import * as THREE from 'three';
+import { LIT_SHARE } from '#game/window-lights';
 import { coneTexture } from './cone-texture';
 import { litAmount, windowLook } from './lit-windows';
 import { fogToBlack } from './street-lights';
@@ -54,7 +55,7 @@ export class WindowSpill {
 
   /**
    * A cone out from the wall at (x, z), for the window `window` of `house`, if that window is lit: the wall's outward
-   * normal is (nx, nz), it runs along (ux, uz), and the window's glass is `glassW` m wide. Each corner's height is set in `finish`, once the streetscape is built.
+   * normal is (nx, nz), it runs along (ux, uz), and the window's glass is `glassW` m wide; `share` of such windows are lit. Each corner's height is set in `finish`, once the streetscape is built.
    */
   add(
     x: number,
@@ -66,8 +67,9 @@ export class WindowSpill {
     glassW: number,
     house: { x: number; z: number },
     window: number,
+    share = LIT_SHARE,
   ) {
-    const { lit, colour, k } = windowLook(house.x, house.z, window);
+    const { lit, colour, k } = windowLook(house.x, house.z, window, share);
     if (!lit) return;
     const x0 = x + nx * SPILL_OUT_M,
       z0 = z + nz * SPILL_OUT_M,

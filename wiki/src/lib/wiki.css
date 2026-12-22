@@ -18,6 +18,10 @@
   --hairline: #ffffff2a; /* a pane's edge */
   /* a pane lifted off what is behind it: a hair of light round its edge, a tight shadow and a wide soft one */
   --lift: 0 0 0 1px #ffffff1f, 0 1px 2px #0004, 0 10px 30px #0005;
+  /* the game's ink outline round a panel set on the page, as round its models and cars, and a short hard shadow under it */
+  --ink: #0b0c10;
+  --ink-lift: 0 2px 0 #0007;
+  --ink-lift-up: 0 3px 0 #0008; /* the same, a notch higher: a card under the pointer */
   --font: "Barlow Condensed", "Avenir Next Condensed", "Arial Narrow", system-ui, sans-serif;
   /* hand-painted signs, such as Skroten's gate: the display font until the game has a handwritten one */
   --hand: var(--font);
@@ -29,6 +33,9 @@
 }
 html {
   background: var(--road);
+  /* whatever the page scrolls to, a heading a link jumps to or a link the Tab key reaches going back up, lands under the
+     header that stays at the window's top, not behind it */
+  scroll-padding-top: 5.5rem;
 }
 body {
   margin: 0;
@@ -120,10 +127,33 @@ h2 {
   white-space: nowrap;
 }
 
-/* a heading a link jumps to lands under the header that stays at the window's top, not behind it */
-:is(h2, h3)[id],
-:target {
-  scroll-margin-top: 5.5rem;
+/* and shows where it landed for a moment: the sidebar's gold line for the page you're on, beside the heading, fading out.
+   A line of its own, out in the margin, so nothing in the page moves. Only for those who haven't asked for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  :is(h2, h3):target {
+    position: relative;
+  }
+  :is(h2, h3):target::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 -12px;
+    width: 3px;
+    background: var(--gold);
+    opacity: 0;
+    animation: arrival-mark 1.4s ease-out;
+  }
+}
+@keyframes arrival-mark {
+  from,
+  20% {
+    opacity: 1;
+  }
+}
+
+/* the keyboard's place: a gold ring a little out from what has it, as the sidebar's line marks the page you're on */
+:where(a, button, summary):focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
 }
 
 /* ---------- the village's sign: the site's name, on every page ---------- */
@@ -235,6 +265,10 @@ h2 {
   border-radius: 6px;
   text-decoration: none;
 }
+/* a gold ring round a gold button reads as the button grown: cream shows it's a ring */
+.button:focus-visible {
+  outline-color: var(--cream);
+}
 /* a finger leaves :hover stuck on after a tap: only for a pointer that can hover */
 @media (hover: hover) {
   .button:hover {
@@ -280,8 +314,12 @@ h2 {
   color: var(--muted);
 }
 :is(.data-table, .prose table) tbody th {
-  font: 700 1.1875rem var(--font);
+  font: 600 1.0625rem var(--font);
   text-transform: uppercase;
+}
+/* a long table's rows faintly banded, so the eye keeps its row across; a browser without :has() shows them plain */
+:is(.data-table, .prose table) tbody:has(> tr:nth-child(11)) > tr:nth-child(even) {
+  background: #ffffff08;
 }
 
 /* ---------- over a map or a model while it loads: a turning wheel and what is coming, in the frame's middle ---------- */

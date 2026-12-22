@@ -7,7 +7,7 @@ import { type Car, DRIVING, NO_FLAT } from './cars';
 import { fmtKr, type Wallet } from './economy';
 import { tooFastToGetOut } from './player';
 import type { RecentColours } from './recent-colours';
-import { type CarParts, PART_TABS, type PartSlot, type PartTab } from './sim/car-part-types';
+import { type CarParts, PART_EFFECTS, PART_TABS, type PartSlot, type PartTab } from './sim/car-part-types';
 import { isPartSlot, PART_SHELVES, shelfFor } from './sim/car-parts';
 import { isHexColour } from './sim/colour';
 import type { Decal } from './sim/paint-jobs';
@@ -20,6 +20,8 @@ import {
   dirtGripShare,
   gripShare,
   hasLimiterSwitch,
+  landingShare,
+  offroadGripShare,
   topSpeedOf,
   UPGRADE_ORDER,
   type Upgrade,
@@ -170,8 +172,12 @@ export class Garage {
     if (typeof offer === 'string') return false;
     this.c = c;
     this.load(offer);
-    this.tab = GARAGE_TAB_IDS.WORK;
-    this.cat = offer.fixKr ? GARAGE_SHELVES.FIX : 'engine';
+    // the workshop's repair when it's needed, else its first shelf this car is offered (the bike has no engine shelf)
+    const first = this.tabs()[0];
+    this.tab = first?.id ?? GARAGE_TAB_IDS.WORK;
+    this.cat = offer.fixKr
+      ? GARAGE_SHELVES.FIX
+      : (first?.cats.find(cat => cat !== GARAGE_SHELVES.FIX) ?? GARAGE_SHELVES.FIX);
     this.said = null;
     this.turn = 0;
     this.showShelf(true);
@@ -245,10 +251,11 @@ export class Garage {
   }
   /** The tabs for this car: the shelves of its parts that don't fit it are left out, and so is a tab with none left. */
   tabs(): readonly GarageTabDef[] {
-    const fitting = new Set<string>(this.offer?.parts.map(p => p.slot));
-    return GARAGE_TABS.map(t => ({ ...t, cats: t.cats.filter(cat => !isPartSlot(cat) || fitting.has(cat)) })).filter(
-      t => t.cats.length,
-    );
+    const fitting = new Set<string>(this.offer?.parts.map(p => p.slot)),
+      upgrades = new Set<string>(this.offer?.upgrades.map(u => u.upgrade));
+    const shown = (cat: GarageShelf) =>
+      isPartSlot(cat) ? fitting.has(cat) : !UPGRADE_ORDER.includes(cat as Upgrade) || upgrades.has(cat);
+    return GARAGE_TABS.map(t => ({ ...t, cats: t.cats.filter(shown) })).filter(t => t.cats.length);
   }
   setShelf(cat: GarageShelf) {
     this.cat = cat;
@@ -464,21 +471,33 @@ export class Garage {
     const [ta, tb] = [kmh(now), kmh(next)],
       [aa, ab] = [accelOf(now), accelOf(next)],
       [ga, gb] = [gripShare(now.mods, now.parts), gripShare(next.mods, next.parts)],
-      // on Hagabanan's dirt: what studded tyres are for
+      // off the road, as the driving model counts it (cars.ts): grass and gravel, and on top of that Hagabanan's dirt, what studded and knobbly tyres are for
+      [oa, ob] = [ga * offroadGripShare(now.parts), gb * offroadGripShare(next.parts)],
       [ra, rb] = [
-        ga * DRIVING.DIRT_GRIP * dirtGripShare(now.parts),
-        gb * DRIVING.DIRT_GRIP * dirtGripShare(next.parts),
+        oa * DRIVING.DIRT_GRIP * dirtGripShare(now.parts),
+        ob * DRIVING.DIRT_GRIP * dirtGripShare(next.parts),
       ],
       [da, db] = [damageShare(now.mods, now.parts), damageShare(next.mods, next.parts)],
-      [ba, bb] = [brakeShare(now.parts), brakeShare(next.parts)];
+      [ba, bb] = [brakeShare(now.parts), brakeShare(next.parts)],
+      [la, lb] = [landingShare(now.parts), landingShare(next.parts)];
     return [
       row('Toppfart', ta, tb, BAR_TOP_KMH, ta + ' km/h', tb + ' km/h'),
       row('Acceleration', aa, ab, BAR_ACC, aa.toFixed(1) + ' m/s²', ab.toFixed(1) + ' m/s²'),
       row('Grepp', ga, gb, BAR_GRIP, pct(ga), pct(gb)),
-      row('Grepp på grus', ra, rb, BAR_GRIP, pct(ra), pct(rb)),
+      row('Grepp i terrängen', oa, ob, BAR_GRIP, pct(oa), pct(ob)),
+      row('Grepp på banan', ra, rb, BAR_GRIP, pct(ra), pct(rb)),
       row('Krockskada', da, db, 1, pct(da), pct(db), true),
       row('Bromsar', ba, bb, BAR_BRAKE, pct(ba), pct(bb)),
+      // how hard a landing hits, which past a speed throws you off (sim/airtime.ts): only for a vehicle offered a part that softens it
+      ...(this.softensLandings() ? [row('Landning', la, lb, 1, pct(la), pct(lb), true)] : []),
     ];
+  }
+
+  /** Some shelf the car on the lift is offered has a part that softens its landings (the bike's long-travel suspension). */
+  private softensLandings(): boolean {
+    return !!this.offer?.parts.some(p =>
+      shelfFor(p.slot)?.options.some(o => o.effects?.[PART_EFFECTS.LANDING] !== undefined),
+    );
   }
 
   /** A tuned EPA-traktor's switch, which the picks would give it: a line for under the stats, or null. */

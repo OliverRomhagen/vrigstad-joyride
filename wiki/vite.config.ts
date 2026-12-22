@@ -4,6 +4,7 @@ import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { mdsvex } from 'mdsvex';
 import { defineConfig } from 'vite';
+import { headingId } from './src/lib/anchors.ts';
 
 // the live site's address, from the repo's CNAME, the one place the domain is written. Set before Vite reads the
 // environment, so the pages get it as import.meta.env.VITE_SITE_URL like the addresses in wiki/.env; the shell can override it.
@@ -24,7 +25,11 @@ export default defineConfig({
         '.md',
         '.svx',
       ],
-      heading_ids: true, // ids as GitHub makes them, so the #anchors in docs/ work in both places
+      // ids as GitHub makes them, so the #anchors in docs/ work in both places; the wiki's own rule, so a page's contents
+      // list (routes/wiki/[...slug]) links them by the same
+      heading_ids: {
+        slug: headingId,
+      },
       templates: {
         default: '/src/lib/Page.svelte',
       },
@@ -79,8 +84,8 @@ export default defineConfig({
   resolve: {
     // the game's own code, which the infoboxes, tables and garage show, its world code, data and fonts: one path to each,
     // so a move in src/ or data/ is an edit here and in tsconfig.json (for tsc and Fallow), for #game/ and #world/ also in
-    // the root's package.json (`imports`, which the game's own code uses), and for #game/ in the root's vitest.config.ts
-    // and tsconfig.tests.json. A Vite alias, as SvelteKit's `alias` is deprecated and a subpath
+    // the root's package.json (`imports`, which the game's own code uses), and for #game/ and #world/ in the root's
+    // vitest.config.ts and tsconfig.tests.json. A Vite alias, as SvelteKit's `alias` is deprecated and a subpath
     // import can't leave wiki/
     alias: [
       {

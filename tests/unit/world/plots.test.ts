@@ -3,7 +3,7 @@ import { BuildingIndex } from '#world/buildings';
 import { type Building, BuildingKind, LandUse, type Road, RoadClass, RoadUse } from '#world/data';
 import { houseFronts } from '#world/furniture/houses';
 import { Heightfield } from '#world/heightfield';
-import { layoutPlots, type Plot } from '#world/plots';
+import { type Driveway, DrivewaySource, drivewayCrossesRoad, layoutPlots, type Plot } from '#world/plots';
 import { pointInPolygon, polygonBounds, segmentDistance } from '#world/polygon';
 import { RoadNetwork } from '#world/roads';
 import { centred, makeWorld, square } from './fixture';
@@ -206,6 +206,138 @@ describe('layoutPlots', () => {
     const [front, behind] = plots([house(-10, 6, 24, 10), house(-2, 20)]);
     expect(front.driveway).not.toBeNull();
     expect(behind.driveway).toBeNull();
+  });
+
+  it('lets a house share the driveway of the house behind it, where both would run up the same side', () => {
+    // a house behind another, both 10 m wide; the neighbour on the left sends both up the right side, at x 12
+    const [, front, behind] = plots([house(-16, 10), house(0, 10), house(0, 26)]);
+    expect(behind.driveway).toMatchObject({ source: 'inferred' });
+    expect(behind.driveway!.p[0]).toBeCloseTo(12, 6);
+    expect(behind.driveway!.p[3]).toBeGreaterThan(26);
+    // the shorter would lie on it: two strips in one place flicker
+    expect(front.driveway).toBeNull();
+  });
+
+  it("starts a driveway past its street's end at the street's edge as mapped, where the street bends away", () => {
+    // the street ends at x 0 and goes on, by the same name, east and a little south: a house at its end, its driveway
+    // on its right, past the end, where the street carried on straight east would put its start in the carriageway
+    const ON: Road = { c: RoadClass.STREET, n: 'Villagatan', p: [0, 0, 40, 10], i: 2 };
+    const END: Road = { ...STREET, p: [-200, 0, 0, 0] };
+    const p = plots([house(-20, 8, 10, 6), house(-8, 8, 10, 6)], [END, ON]).find(q => q.house[0] === -8)!;
+    const [x, z] = p.driveway!.p;
+    expect(x).toBeGreaterThan(2); // beside the house, not at its front
+    const fromCentre = Math.min(segmentDistance(x, z, -200, 0, 0, 0), segmentDistance(x, z, 0, 0, 40, 10));
+    expect(fromCentre).toBeCloseTo(2.75, 6);
+    // on the piece it leaves, not the house's own, so the curb is lowered there
+    expect(p.driveway!.fromRi).toBe(1);
+    // a sidewalk mapped with the street's name isn't a piece of it: the driveway still starts at the carriageway
+    const WALK: Road = { c: RoadClass.PATH, n: 'Villagatan', p: [0, 5, 40, 5], i: 3, s: RoadUse.SIDEWALK };
+    const walked = plots([house(-20, 8, 10, 6), house(-8, 8, 10, 6)], [END, ON, WALK]).find(q => q.house[0] === -8)!;
+    expect(walked.driveway).toEqual(p.driveway);
+  });
+
+  it("keeps a driveway's start out of a junction's corner, where the house has another way in", () => {
+    // a side street south from the street at x 0; a corner house, its left side 10 m from the side street's centre line,
+    // with room for a driveway on that side but none on its right, by its neighbour
+    const SIDE: Road = { c: RoadClass.STREET, n: 'Tvärgatan', p: [0, 0, 0, 100], i: 2 };
+    const [corner] = plots([house(10, 8, 10, 6), house(26, 8, 10, 6)], [STREET, SIDE]).filter(p => p.house[0] === 10);
+    // straight to its front, 15 m along, rather than beside it at 8, 5.25 m from the side street's edge
+    expect(corner.driveway!.p[0]).toBeCloseTo(15, 6);
+    // and one nearer the side street, every way in within reach of it and its right side by its neighbour, keeps the
+    // first of them: straight to its front
+    const [only] = plots([house(5, 4, 8, 8), house(14, 4, 10, 8)], [STREET, SIDE]).filter(p => p.house[0] === 5);
+    expect(only.driveway!.p).toEqual([9, 2.75, 9, 4]);
+  });
+
+  it("gives a house past its street's end a gravel track where a driveway would run into a shed, joined to a path", () => {
+    // a dead end at x 0 and a house past it: straight from the street's square end, beside the house
+    const END: Road = { ...STREET, p: [-200, 0, 0, 0] };
+    const [open] = plots([house(10, 8, 10, 8)], [END]);
+    expect(open.driveway).toEqual({ p: [0, 2.75, 8, 12], widthM: 3.2, source: 'inferred' });
+    // a shed in the way: a track on along where the street would run, then in
+    const shed = house(2, 5, 4, 4);
+    const [bent] = plots([house(10, 8, 10, 8), shed], [END]).filter(p => p.house[0] === 10);
+    expect(bent.driveway).toMatchObject({ widthM: 2.2, isTrack: true });
+    for (const [i, v] of [0, 2.75, 22, 2.75, 22, 12].entries()) expect(bent.driveway!.p[i]).toBeCloseTo(v, 6);
+    // however far past the end the bend is: 36 m along the street's line here
+    const [farther] = plots([house(18, 8, 16, 8), house(2, 5, 4, 4), house(8, 6, 4, 4)], [END]).filter(
+      p => p.house[0] === 18,
+    );
+    for (const [i, v] of [0, 2.75, 36, 2.75, 36, 12].entries()) expect(farther.driveway!.p[i]).toBeCloseTo(v, 6);
+    // and a path behind it: straight from the path's edge instead, joining it rather than running beside it
+    const PATH: Road = { c: RoadClass.PATH, n: '', p: [-30, 30, 60, 30], i: 2 };
+    const [joined] = plots([house(10, 8, 10, 8), shed], [END, PATH]).filter(p => p.house[0] === 10);
+    expect(joined.driveway!.isTrack).toBe(true);
+    for (const [i, v] of [22, 29.25, 22, 12].entries()) expect(joined.driveway!.p[i]).toBeCloseTo(v, 6);
+    expect(joined.driveway!.fromRi).toBeDefined(); // the path's curb, not the street's, for the streetscape
+    // the nearest path of two, and none out of TRACK_REACH_M (30 m), where it goes round instead
+    const far: Road = { ...PATH, p: [-30, 40, 60, 40], i: 3 }; // its edge 27.25 m from the house's end, in reach
+    const [nearer] = plots([house(10, 8, 10, 8), shed], [END, far, PATH]).filter(p => p.house[0] === 10);
+    expect(nearer.driveway!.p[1]).toBeCloseTo(29.25, 6);
+    const [round] = plots([house(10, 8, 10, 8), shed], [END, { ...far, p: [-30, 50, 60, 50] }]).filter(
+      p => p.house[0] === 10,
+    );
+    expect(round.driveway!.p).toHaveLength(6);
+  });
+
+  it("lays a track round a neighbour's driveway, joined onto it, rather than taking its place", () => {
+    // the last house before the dead end has its driveway at x 0, where the track to the house past it would start
+    const END: Road = { ...STREET, p: [-200, 0, 0, 0] };
+    const laid = plots([house(-24, 8, 10, 8), house(-12, 8, 10, 8), house(10, 8, 10, 8), house(2, 5, 4, 4)], [END]);
+    const [before, past] = [-12, 10].map(x => laid.find(p => p.house[0] === x)!.driveway!);
+    expect(before).toEqual({ p: [0, 2.75, 0, 12], widthM: 3.2, source: 'inferred' });
+    // from its edge, 1.6 m east of its centre line, on along the street's line and in
+    expect(past).toMatchObject({ isTrack: true, joinsDriveway: true });
+    for (const [i, v] of [1.6, 2.75, 22, 2.75, 22, 12].entries()) expect(past.p[i]).toBeCloseTo(v, 5);
+  });
+
+  it("lays a track straight onto a neighbour's driveway that runs beside the house's end of it", () => {
+    // past the dead end, a shed in the way from the street's edge and another on its right: from the driveway at x 0,
+    // square to it
+    const END: Road = { ...STREET, p: [-200, 0, 0, 0] };
+    const sheds = [house(2, 4, 2.5, 2.5), house(17, 6, 3, 3)];
+    const laid = plots([house(-24, 8, 10, 8), house(-12, 8, 10, 8), house(8, 4, 8, 8), ...sheds], [END]);
+    const track = laid.find(p => p.house[0] === 8)!.driveway!;
+    expect(track).toMatchObject({ isTrack: true, joinsDriveway: true });
+    for (const [i, v] of [1.6, 8, 6, 8].entries()) expect(track.p[i]).toBeCloseTo(v, 6);
+  });
+
+  it('keeps a track off one laid before it, carrying on from it along the street where both go round', () => {
+    // two houses past the dead end, the first's track round along the street's line and in at x 8: the second's
+    // carries on along the line from where it leaves the first's strip, 1.1 m past its centre line
+    const END: Road = { ...STREET, p: [-200, 0, 0, 0] };
+    const laid = plots([house(10, 8, 10, 8), house(2, 5, 4, 4), house(23, 14, 8, 8)], [END]);
+    const [first, second] = [10, 23].map(x => laid.find(p => p.house[0] === x)!.driveway!);
+    for (const [i, v] of [0, 2.75, 8, 2.75, 8, 12].entries()) expect(first.p[i]).toBeCloseTo(v, 6);
+    expect(second).toMatchObject({ isTrack: true, joinsDriveway: true });
+    for (const [i, v] of [9.1, 2.75, 33, 2.75, 33, 18].entries()) expect(second.p[i]).toBeCloseTo(v, 5);
+  });
+
+  it("tells whether a driveway crosses another road or path than its own street's", () => {
+    const d: Driveway = { p: [0, 2.75, 0, 20], widthM: 3.2, source: DrivewaySource.INFERRED };
+    // its street, a piece of it, a path 1.5 m wide across it at z 12, and one beside it, its edge 0.1 m clear of the
+    // driveway's
+    const lines = [
+      { p: [[-200, 0] as const, [0, 0] as const], c: RoadClass.STREET },
+      { p: [[0, 0] as const, [0, 200] as const], c: RoadClass.STREET },
+      { p: [[-10, 12] as const, [10, 12] as const], c: RoadClass.PATH },
+      { p: [[2.45, 5] as const, [2.45, 20] as const], c: RoadClass.PATH },
+    ];
+    // every segment of these roads, wherever asked: a stand-in for RoadNetwork's grid
+    const network = (ris: number[]) => ({
+      lines,
+      forEachSegmentNear: (_x: number, _z: number, _r: number, visit: (...s: number[]) => void) => {
+        for (const ri of ris)
+          for (let i = 1; i < lines[ri].p.length; i++) visit(...lines[ri].p[i - 1], ...lines[ri].p[i], ri);
+      },
+    });
+    const ownStreet = (ri: number) => ri <= 1;
+    expect(drivewayCrossesRoad(d, ownStreet, network([0, 1]))).toBe(false);
+    expect(drivewayCrossesRoad(d, ri => ri === 0, network([0, 1]))).toBe(true);
+    expect(drivewayCrossesRoad(d, ownStreet, network([0, 1, 2]))).toBe(true);
+    expect(drivewayCrossesRoad(d, ownStreet, network([0, 1, 3]))).toBe(false);
+    // a mapped one is a road of its own, drawn by its ribbon
+    expect(drivewayCrossesRoad({ ...d, source: DrivewaySource.MAPPED }, ownStreet, network([0, 1, 2]))).toBe(false);
   });
 
   it('runs it straight to the front when there is no room beside, and gives none at the carriageway', () => {

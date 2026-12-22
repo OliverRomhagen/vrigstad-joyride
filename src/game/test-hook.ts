@@ -19,6 +19,7 @@ import type { Health } from './health';
 import type { KnallenReport } from './knallen-lab';
 import type { MenuTab } from './menu-tab';
 import type { MooseState } from './moose';
+import type { NetPhase } from './net/friends.svelte';
 import type { PlayerState } from './player';
 import type { RapierLabState } from './rapier-lab';
 import type { BikeRider } from './render/bike-rider';
@@ -29,6 +30,7 @@ import type { SunStreaks } from './render/sun-streaks';
 import type { Perf } from './sim/perf';
 import type { GameState, ViewState } from './state';
 import type { StreetLamps } from './street-lamps';
+import type { Owner } from './yard-owner';
 
 /** What the smoke tests can read. The getters are read when a test asks. */
 export interface TestHookDeps {
@@ -49,6 +51,7 @@ export interface TestHookDeps {
   readonly styled: boolean; // frames are drawn through the cel-shaded style (#206): on unless the player turned it off in Graphics
   readonly remotePlayers: number | null; // other players shown (lab: multiplayer); null until its code has loaded
   readonly remoteOnFoot: number | null; // of them, the ones drawn on foot now: not in a car, a safehouse or on the title screen
+  readonly multiplayer: NetPhase | null; // where multiplayer is, as the menu's Friends tab says it: connecting, ready or stopped; null without its lab, or until its code has loaded
   readonly ragdolls: number; // people knocked over right now
   readonly pedestrians: number; // people in the crowd around the player, as many as the area and the hour want (#1779)
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
@@ -105,7 +108,7 @@ export interface TestHookDeps {
     runs: readonly Pick<BoundaryRun, 'kind' | 'p'>[];
     draw: { meshes: readonly unknown[]; triangles: number };
     drives: { meshes: readonly unknown[]; triangles: number };
-    /** the boundaries and the paving are built after the first frame: until then they are empty */
+    /** the boundaries and the paving are built after the first frame, or by Start before it: until then they are empty */
     ready: boolean;
     ms: number;
   };
@@ -136,7 +139,8 @@ export interface TestHookDeps {
   readonly fps: boolean; // the console's frame times show
   readonly perf: Pick<Perf, 'sections' | 'stepsPerFrame'>; // where the frames' time went over the last second, costliest first, and the fixed steps a frame ran (src/game/sim/perf.ts): empty outside dev mode and in the first second
   readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts), its hour through the night skip too (hourOf), and the sun's share of its light
-  readonly skroten: { readonly open: boolean; readonly gateClosedShare: number }; // its hours, and how far its gate has slid across: 0 open, 1 shut
+  // its hours, how far its gate has slid across (0 open, 1 shut), and Plåt-Pelle as his rules move him (yard-owner.ts)
+  readonly skroten: { readonly open: boolean; readonly gateClosedShare: number; readonly owner: Readonly<Owner> };
   readonly kioskKeeper: {
     readonly look: KioskKeeperId | null;
     readonly shutterDown: number;
@@ -318,6 +322,7 @@ export function installTestHook(g: TestHookDeps) {
         styled: g.styled,
         remotePlayers: g.remotePlayers,
         remoteOnFoot: g.remoteOnFoot,
+        multiplayer: g.multiplayer,
         sound: g.sound,
         ragdolls: g.ragdolls,
         pedestrians: g.pedestrians,
@@ -401,7 +406,11 @@ export function installTestHook(g: TestHookDeps) {
         hour: g.day.hour,
         night: g.day.night,
         sunLight: g.day.sunLight,
-        skroten: { open: g.skroten.open, gateClosedShare: g.skroten.gateClosedShare },
+        skroten: {
+          open: g.skroten.open,
+          gateClosedShare: g.skroten.gateClosedShare,
+          owner: { ...g.skroten.owner },
+        },
         kioskKeeper: {
           look: g.kioskKeeper.look,
           shutterDown: g.kioskKeeper.shutterDown,

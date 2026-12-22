@@ -8,6 +8,10 @@
         "@sveltejs/mcp@0.1.31"
       ],
       "env": {}
+    },
+    "cloudflare": {
+      "type": "http",
+      "url": "https://docs.mcp.cloudflare.com/mcp"
     }
   }
 }

@@ -26,7 +26,7 @@ export const LAB_EXPERIMENTS = [
   {
     id: 'multiplayer',
     name: 'Multiplayer',
-    cost: 'Nothing to download: shows the players of other tabs of this browser (?room= names the room), or with &net=webrtc a friend you swap invite codes with',
+    cost: 'Nothing to download: shows the players of other tabs of this browser (?room= names the room), with &net=webrtc a friend you swap invite codes with, or with &net=relay everyone with the link, through our relay server',
   },
   {
     id: 'grain',
@@ -56,7 +56,7 @@ export const LAB_EXPERIMENTS = [
   {
     id: 'knallen',
     name: 'Knallen and Dragen on a round of the village by day, and Draugr in the woods by night',
-    cost: 'No download; three more people drawn, about 1,500 triangles and a shadow each, and their walks planned once a day',
+    cost: 'No download; three more people drawn, about 1,500 triangles each in three draw calls and three shadow draws, and their walks planned once a day',
   },
 ] as const satisfies readonly LabExperiment[];
 

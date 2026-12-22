@@ -301,6 +301,35 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('has the hedges, fences and walls in place when Start is clicked before the first frame (#1362)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    // no frame until the test lets them: the boundaries are otherwise built right after the first one
+    await page.addInitScript(() => {
+      const raf = window.requestAnimationFrame.bind(window),
+        held = [];
+      let holding = true;
+      window.requestAnimationFrame = cb => (holding ? held.push(cb) : raf(cb));
+      window.__letFrames = () => {
+        holding = false;
+        for (const cb of held) raf(cb);
+      };
+    });
+    await page.goto('/play/?dev'); // ?dev measures the steps read below
+    const ready = await page.evaluate(() => {
+      const plotsReady = () => window.__joyride.state().plots.ready,
+        before = plotsReady();
+      document.getElementById('go').click();
+      return { before, after: plotsReady() };
+    });
+    expect(ready).toEqual({ before: false, after: true });
+    await page.evaluate(() => window.__letFrames());
+    await expect.poll(async () => (await state(page)).perf.stepsPerFrame).toBeGreaterThan(0); // and the game runs on from there
+    expect(errors).toEqual([]);
+  });
+
   test('places street lamps, benches and bins, and hedges, fences and walls round the plots, also in the debug view', async ({
     page,
   }, testInfo) => {
@@ -493,7 +522,7 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#stars b')).toHaveCount(0); // <b> is a lit star: none when not wanted
     await expect(page.locator('#mini')).toBeVisible();
     await expect(page.locator('#clock')).toHaveText(/^\d\d:\d\d$/);
-    expect((await state(page)).skroten).toEqual({ open: true, gateClosedShare: 0 });
+    expect((await state(page)).skroten).toMatchObject({ open: true, gateClosedShare: 0 });
     await expect(page.locator('#hp')).toHaveAttribute('aria-valuenow', '100'); // full health
     expect(await state(page)).toMatchObject({ hp: 100, carDmg: null });
 
@@ -1068,6 +1097,8 @@ test.describe('game (index.html)', () => {
     expect(await state(page)).toMatchObject({ menuTab: 'help' }); // the first time it opens on Help (#1471)
     // About names the renderer: never WebGLRenderer, which draws only when the WebGPU renderer fails to start
     await expect(page.locator('#pause-about dd').first()).toHaveText(/^(WebGPU|WebGL 2 \(WebGPU fallback\))$/);
+    // and below it the intro card's credits, with the map's attribution, which must stay visible
+    await expect(page.locator('#pause-about + .fine a[href*="openstreetmap.org"]')).toBeAttached(); // About isn't the tab shown
     await page.getByRole('tab', { name: 'Settings' }).click();
     await page.getByLabel('Invert look up/down').check();
     await page.getByRole('tab', { name: 'Play' }).click();
@@ -1642,6 +1673,8 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('KeyE');
     expect(await state(page)).toMatchObject({ inCar: true, kr: 200 });
     await expect(page.locator('#prompt')).toHaveText('ESell the Volvo 240 at Skroten');
+    // a car standing on the ring calls Plåt-Pelle to his post from his work about the yard (#449)
+    await expect.poll(async () => (await state(page)).skroten.owner.mode, { timeout: 60_000 }).toBe('serve');
     await page.keyboard.press('KeyE');
     await expect(page.locator('#kmenu')).toContainText('800 riksdaler');
     await page.screenshot({ path: testInfo.outputPath('game-skroten-menu.png') });
@@ -1755,7 +1788,9 @@ test.describe('game (index.html)', () => {
     // by the road, 2.4 m from the gate (YARD_GATE), with your back to it and looking down: little is in view, which is cheaper
     await page.goto('/play/?dev&at=-443.48,1028.20,2.4785,1.2&time=18&cycle=off&clouds=off&sunrays=off&veg=low');
     await page.locator('#go').click();
-    await expect.poll(async () => (await state(page)).skroten).toEqual({ open: false, gateClosedShare: 1 });
+    await expect
+      .poll(async () => (await state(page)).skroten)
+      .toMatchObject({ open: false, gateClosedShare: 1, owner: { mode: 'serve' } }); // and Plåt-Pelle stays at his post
     // how far into the yard you stand, from the gate's line (m): along INTO in src/game/skroten-yard.ts
     const inYard = async () => {
       const { x, z } = await state(page);
