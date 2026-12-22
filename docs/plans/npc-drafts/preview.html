@@ -503,6 +503,7 @@ import {
   knockoutFor,
   TICK_EFFECTS,
 } from './effects-model.ts';
+import { detailedPelle } from './pelle-detailed.ts';
 import {
   BONE,
   BodyKind,
@@ -526,7 +527,6 @@ import {
   TWINE,
   trianglesOf,
 } from './people-model.ts';
-import { draftSkroten, SKROTEN_IDS, SkrotenId, skrotenName } from './skroten-model.ts';
 
 const KAPAREN_SCENE = 'kaparen'; // Kaparen beside his bike, in the scenes
 const KNALLEN_SCENE = 'knallen-shop'; // Knallen at a stop, his shop set out, in the scenes
@@ -721,29 +721,25 @@ const LIBRARY = [
     family: 'Skroten',
     status: Status.IN_GAME,
     source: 'src/game/render/skroten.ts',
-    note: 'As the game draws him today (Martina’s)',
+    note: 'As the game draws him, with the cast’s builder (src/game/cast/plat-pelle.ts)',
   },
   {
-    id: `sk:${SkrotenId.PELLE}`,
-    name: skrotenName(SkrotenId.PELLE),
+    id: 'pelle-detailed',
+    name: 'Plåt-Pelle · detailed',
     category: Category.PEOPLE,
     family: 'Skroten',
     status: Status.DRAFT,
-    source: 'src/game/cast/plat-pelle.ts',
-    note: 'A belly, crossed arms, boots and his own price card in his cap band (skroten-model.ts)',
+    source: 'docs/plans/npc-drafts/pelle-detailed.ts',
+    note: 'A proposal for #298: more detail up close and softer edges per part',
   },
-  ...[SkrotenId.BULTEN_NOW, SkrotenId.BULTEN].map(id => ({
-    id: `sk:${id}`,
-    name: skrotenName(id),
-    category: Category.ANIMALS,
+  {
+    id: 'pelle-both',
+    name: 'Plåt-Pelle, in the game and detailed',
+    category: Category.SCENES,
     family: 'Skroten',
-    status: id === SkrotenId.BULTEN ? Status.DRAFT : Status.IN_GAME,
-    source: id === SkrotenId.BULTEN ? 'docs/plans/npc-drafts/skroten-model.ts' : 'src/game/yard-dog.ts',
-    note:
-      id === SkrotenId.BULTEN
-        ? 'Shorter legs, a bigger head and nose, his red collar showing and a brass nut for a tag'
-        : 'As the game draws him today (src/game/yard-dog.ts)',
-  })),
+    status: Status.DRAFT,
+    note: 'The same man from 20 m; the detail is for talking distance',
+  },
   ...[
     ['now', 'Today’s one body'],
     ['a', 'A · Tidier boxes'],
@@ -813,14 +809,6 @@ const LIBRARY = [
     family: 'On the road',
     status: Status.DRAFT,
     note: 'The pack laid down for a table, poker by the lamp; Dragen has an ace up his sleeve',
-  },
-  {
-    id: `sk:${SKROTEN_IDS.join(',')}`,
-    name: 'Pelle and Bulten, today and the draft',
-    category: Category.SCENES,
-    family: 'Skroten',
-    status: Status.DRAFT,
-    note: 'Red is their household colour, and the owner’s beard is his dog’s grey',
   },
 ];
 const ENTRIES = new Map(LIBRARY.map(e => [e.id, e]));
@@ -1321,16 +1309,6 @@ function build(id) {
       animals: true,
     };
   }
-  if (kind === 'sk' && kinds.every(k => SKROTEN_IDS.includes(k))) {
-    const models = kinds.map(k => named(draftSkroten(k), skrotenName(k)));
-    return {
-      model: rowBySize(models),
-      caption: kinds.map(skrotenName).join(' · '),
-      group: kinds.length > 1,
-      total: kinds.length,
-      animals: true,
-    };
-  }
   if (kind === 'ctx' && CONTEXT_CARS.some(c => c.id === rest)) return inContext(rest);
   if (id === KAPAREN_SCENE) return kaparenScene();
   if (id === KNALLEN_SCENE) return knallenScene();
@@ -1359,10 +1337,21 @@ function build(id) {
     };
   }
   if (id === 'pelle') {
-    // Plåt-Pelle as the game draws him today: facing -z, so turned to face the camera like everyone else
+    // Plåt-Pelle as the game draws him: facing -z, so turned to face the camera like everyone else
     const pelle = platPelle();
     pelle.rotation.y = Math.PI;
-    return { model: row([pelle]), caption: 'Plåt-Pelle, as the game draws him today (Martina’s)' };
+    return { model: row([pelle]), caption: 'Plåt-Pelle, as the game draws him' };
+  }
+  if (id === 'pelle-detailed') return { model: row([detailedPelle()]), caption: 'Plåt-Pelle, detailed' };
+  if (id === 'pelle-both') {
+    const pelle = platPelle();
+    pelle.rotation.y = Math.PI;
+    return {
+      model: row([named(pelle, 'In the game'), named(detailedPelle(), 'Detailed')]),
+      caption: 'Plåt-Pelle in the game · detailed',
+      group: true,
+      total: 2,
+    };
   }
   // an id this page doesn't know, such as a typo: say so, show nothing else
   return {

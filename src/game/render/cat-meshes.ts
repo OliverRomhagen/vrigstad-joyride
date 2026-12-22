@@ -1,20 +1,26 @@
 // Draws the cats (src/game/cats.ts, #49): a mesh for each cat in the colony, on the ground, mid-hop, or seated on a car,
 // where it rides as a child of the car's mesh and so leans with its suspension. On the ground and mid-hop they are drawn
-// between the game's last two steps, as the cars and the player are. Reads the cats; never writes them.
+// between the game's last two steps, as the cars and the player are. Each has a skeleton its pose turns (cat-pose.ts), so
+// it walks, sits and lashes its tail in one draw call. Reads the cats; never writes them.
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
-import { type CatCoat, catParts } from '#game/cat-coats';
+import { CAT_BONES, type CatCoat, catRig } from '#game/cat-coats';
 import { CAT_HOP_S, CAT_SIZE_MIN, CAT_SIZE_SPREAD, type Cat, type CatCar, CatState, type Hop } from '#game/cats';
+import { CatPose, type CatPoseInput } from './cat-pose';
 import type { Pose } from './smoothing';
 
+type Point = { x: number; z: number };
+
 const BLOB_Y_M = 0.06; // a blob shadow's height above what it lies on (render/models.ts)
-const HOP_ARC_M = 0.7; // how far a hop rises above the straight line from where it starts to where it lands, at its middle (m)
-const BOB_M = 0.03; // how far a walking or running cat bobs up with each step (m)
-const SIT_PITCH = 0.3,
-  SIT_EASE = 4; // a sitting cat's front is this far up (rad); it sits up or stands at this rate (per s)
+const HOP_ARC_M = 0.7, // how far a hop rises above the straight line from where it starts to where it lands, at its middle (m)
+  POUNCE_ARC_M = 0.25; // and a pounce along the ground, at the feather on your wand (cat-wand.ts): low and quick
+const UP_OR_DOWN_M = 0.2; // a hop that starts or ends this much higher than the other end is onto or off a car
 const COWER_SQUASH = 0.3, // a cowering cat is this share of its height lower (cats.ts, scared of a dog), as it is under a car
-  COWER_PITCH = -0.12, // with its front down (rad)
   COWER_EASE = 8; // crouching or getting up at this rate (per s)
+const VERTS_PER_BOX = 36; // boxGeo's boxes aren't indexed: 6 faces of 2 triangles
+// how far past its standing self a cat can reach as it poses (a leap, a puffed tail): its bounds, for culling, are this
+// much larger than the standing cat's, as they're worked out once rather than from its pose every frame
+const POSE_REACH = 1.4;
 
 /** What building a cat's mesh needs: the shared box geometry, the paint and a blob shadow. */
 export type CatMeshMaker = {
@@ -24,19 +30,51 @@ export type CatMeshMaker = {
   blob(parent: THREE.Object3D, w: number, l: number): THREE.Object3D;
 };
 
+// a coat's geometry, each vertex bound wholly to the bone its box follows
+function skinnedGeo(c: CatCoat, g: CatMeshMaker) {
+  const { parts, bones } = catRig(c),
+    geo = g.boxGeo(parts),
+    n = geo.getAttribute('position')?.count ?? 0,
+    index = new Uint16Array(n * 4),
+    weight = new Float32Array(n * 4);
+  // every box must come out as one box's vertices, or each would follow another box's bone: say so rather than draw that
+  if (n > 0 && n !== parts.length * VERTS_PER_BOX)
+    throw new Error(`cat geometry has ${n} vertices, not ${VERTS_PER_BOX} for each of its ${parts.length} boxes`);
+  for (let v = 0; v < n; v++) {
+    index[v * 4] = bones[Math.floor(v / VERTS_PER_BOX)] ?? 0;
+    weight[v * 4] = 1;
+  }
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(index, 4));
+  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weight, 4));
+  return geo;
+}
+
 /**
- * A cat in coat `c` (one of CAT_COATS), `scale` times its parts' size, with its soft shadow: how the colony's cats are drawn,
- * and the wiki's cat. `scale` defaults to the middle of the strays' sizes. Each coat's geometry is built once, in geoCache,
- * and shared by every cat in that coat.
+ * A cat in coat `c` (one of CAT_COATS), `scale` times its parts' size, with its soft shadow and its skeleton, standing:
+ * how the colony's cats are drawn, and the wiki's cat. `scale` defaults to the middle of the strays' sizes. Each coat's
+ * geometry is built once, in geoCache, and shared by every cat in that coat; each cat has bones of its own.
  */
 export function catMesh(c: CatCoat, g: CatMeshMaker, scale = CAT_SIZE_MIN + CAT_SIZE_SPREAD / 2) {
   const key = 'cat-' + c.id;
-  g.geoCache[key] ||= g.boxGeo(catParts(c));
+  g.geoCache[key] ||= skinnedGeo(c, g);
   // no real shadow: the blob below grounds it, and a caster per cat costs a shadow draw call (#239)
-  const mesh = new THREE.Mesh(g.geoCache[key], g.paintMat);
+  const mesh = new THREE.SkinnedMesh(g.geoCache[key], g.paintMat),
+    shadow = g.blob(mesh, 0.32, 0.55), // its first child
+    bones = CAT_BONES.map(() => new THREE.Bone());
+  CAT_BONES.forEach(({ at, parent }, i) => {
+    const up = CAT_BONES[parent]?.at ?? [0, 0, 0]; // a bone is placed from the one it hangs from
+    bones[i].position.set(at[0] - up[0], at[1] - up[1], at[2] - up[2]);
+    (parent < 0 ? mesh : bones[parent]).add(bones[i]);
+  });
+  mesh.updateMatrixWorld(true); // bound standing, at the mesh's own size: its scale and crouch then apply on top
+  mesh.bind(new THREE.Skeleton(bones));
+  if (mesh.geometry.getAttribute('position')?.count) {
+    mesh.computeBoundingSphere();
+    mesh.boundingSphere!.radius *= POSE_REACH;
+  }
   mesh.rotation.order = 'YXZ';
   mesh.scale.setScalar(scale);
-  return Object.assign(mesh, { shadow: g.blob(mesh, 0.32, 0.55) });
+  return Object.assign(mesh, { shadow, bones });
 }
 
 /** Where to draw the cats between the game's last two steps. */
@@ -61,23 +99,26 @@ const AT_LAST_STEP: CatsBetween = {
 export interface CatMeshDeps extends CatMeshMaker {
   scene: THREE.Scene;
   groundAt(x: number, z: number): number;
-  colony: { readonly cats: readonly Cat[] };
+  colony: { readonly cats: readonly Cat[]; readonly wand: { readonly cat: Cat; readonly toy: Point } | null };
   /** the mesh a car is drawn with, which a riding cat sits on */
   carMesh(c: CatCar): THREE.Object3D;
+  /** where you are: a cat close by turns its head to you */
+  readonly player: { readonly x: number; readonly z: number };
 }
 
 /** One cat's mesh, and what drawing it remembers between frames. */
 interface Drawn {
-  mesh: THREE.Mesh;
+  mesh: THREE.SkinnedMesh;
   shadow: THREE.Object3D; // its blob, a child of the mesh, held on the ground while it hops
-  pitch: number; // how far its front is up (rad), easing as it sits up and stands
+  pose: CatPose;
   crouch: number; // how far down it is crouched, as a share of its height, easing as it cowers and gets up
   hop: Hop | null; // the hop `from` is the start of
   from: THREE.Vector3; // where that hop starts, as drawn (m)
 }
 
 const _to = new THREE.Vector3(),
-  _at: Pose = { x: 0, z: 0, h: 0 };
+  _at: Pose = { x: 0, z: 0, h: 0 },
+  _input: CatPoseInput = { player: { x: 0, z: 0 }, hopP: null, toy: null };
 
 /** Keeps a mesh for each cat in the colony, and puts it where its cat is. */
 export class CatMeshes {
@@ -86,6 +127,15 @@ export class CatMeshes {
 
   constructor(g: CatMeshDeps) {
     this.g = g;
+  }
+
+  // what the pose reads this frame, in one object kept for every cat
+  private poseInput(k: Cat, hopP: number | null) {
+    const { wand } = this.g.colony;
+    _input.player = this.g.player;
+    _input.hopP = hopP;
+    _input.toy = wand?.cat === k ? wand.toy : null;
+    return _input;
   }
 
   /** The mesh cat `k` is drawn with, once it has been drawn, while it is in the world. */
@@ -99,7 +149,13 @@ export class CatMeshes {
       { cats } = this.g.colony;
     for (const k of drawn.keys())
       if (!cats.includes(k)) {
-        drawn.get(k)!.mesh.removeFromParent(); // despawned, or sent home: a cat called back gets a new mesh
+        const { mesh, shadow } = drawn.get(k)!;
+        mesh.removeFromParent(); // despawned, or sent home: a cat called back gets a new mesh
+        // WebGPURenderer keeps a mesh's draw state, and its bones, until the mesh and its blob fire dispose; WebGLRenderer
+        // keeps the bones in a texture of the skeleton's own. The geometry and the paint are shared
+        mesh.dispose();
+        shadow.dispose();
+        mesh.skeleton.dispose();
         drawn.delete(k);
       }
     for (const k of cats) {
@@ -107,7 +163,14 @@ export class CatMeshes {
         at = between;
       if (!d) {
         const mesh = catMesh(k.coat, this.g, k.size);
-        d = { mesh, shadow: mesh.shadow, pitch: 0, crouch: 0, hop: null, from: new THREE.Vector3() };
+        d = {
+          mesh,
+          shadow: mesh.shadow,
+          pose: new CatPose(mesh.bones),
+          crouch: 0,
+          hop: null,
+          from: new THREE.Vector3(),
+        };
         drawn.set(k, d);
         at = AT_LAST_STEP; // drawn first where it is: a called cat isn't swept from where it was sent home
       }
@@ -123,12 +186,12 @@ export class CatMeshes {
         car = carMesh(k.ride);
       if (mesh.parent !== car) car.add(mesh);
       mesh.position.set(S.x, S.y, S.z);
-      mesh.rotation.set(S.rx, S.ry, 0);
+      mesh.rotation.set(0, S.ry, 0); // upright: its pose sits it, as on the ground
       mesh.visible = !S.inside; // on the back seat it is hidden: the car glass isn't see-through
       shadow.position.y = BLOB_Y_M;
-      d.pitch = S.rx;
       d.hop = null;
       this.crouch(k, d, 0);
+      d.pose.update(k, dt, this.poseInput(k, null));
       return;
     }
     const H = k.hop;
@@ -149,10 +212,11 @@ export class CatMeshes {
         { from } = d,
         x = from.x + (_to.x - from.x) * p,
         z = from.z + (_to.z - from.z) * p,
-        y = from.y + (_to.y - from.y) * p + Math.sin(p * Math.PI) * HOP_ARC_M;
+        arc = H.onto || Math.abs(from.y - _to.y) > UP_OR_DOWN_M ? HOP_ARC_M : POUNCE_ARC_M,
+        y = from.y + (_to.y - from.y) * p + Math.sin(p * Math.PI) * arc;
       mesh.position.set(x, y, z);
-      d.pitch = 0;
       this.crouch(k, d, 0);
+      d.pose.update(k, dt, this.poseInput(k, p));
       mesh.rotation.set(0, -k.h, 0); // turned at once as it takes off, as the rules turn it: not swept from before a ride
       // the blob stays on the ground below, not under the cat's belly; in the cat's own scale, as it's a child of the mesh
       shadow.position.y = (BLOB_Y_M + groundAt(x, z) - y) / mesh.scale.y;
@@ -160,12 +224,11 @@ export class CatMeshes {
     }
     d.hop = null;
     shadow.position.y = BLOB_Y_M;
-    mesh.position.set(_at.x, groundAt(_at.x, _at.z) + (k.speed ? Math.abs(Math.sin(k.phase)) * BOB_M : 0), _at.z);
+    mesh.position.set(_at.x, groundAt(_at.x, _at.z), _at.z); // its steps bob its body, in its pose
     const cowering = (k.state === CatState.COWER || k.state === CatState.UNDER) && !k.speed; // behind you, or under a car
-    d.pitch +=
-      ((k.state === CatState.SIT ? SIT_PITCH : cowering ? COWER_PITCH : 0) - d.pitch) * Math.min(1, dt * SIT_EASE); // sitting: front up, rear down
     this.crouch(k, d, d.crouch + ((cowering ? COWER_SQUASH : 0) - d.crouch) * Math.min(1, dt * COWER_EASE));
-    mesh.rotation.set(d.pitch, -_at.h, 0);
+    mesh.rotation.set(0, -_at.h, 0);
+    d.pose.update(k, dt, this.poseInput(k, null));
   }
 
   // squashes the cat down by `crouch` of its height; 0 stands it at its own size

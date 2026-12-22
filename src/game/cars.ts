@@ -26,7 +26,16 @@ import {
 import { type CarParts, noParts } from './sim/car-part-types';
 import { approach, limitYawRate, rearPivotShift, yawRate } from './sim/handling';
 import type { Decal } from './sim/paint-jobs';
-import { accelOf, type CarMods, gripShare, noMods, steerResponseOf, topSpeedOf } from './sim/upgrades';
+import {
+  accelOf,
+  brakeShare,
+  type CarMods,
+  dirtGripShare,
+  gripShare,
+  noMods,
+  steerResponseOf,
+  topSpeedOf,
+} from './sim/upgrades';
 import { type CarType, specFor, type VehicleSpec } from './sim/vehicle-spec';
 
 const WIDEST_ROAD_M = Math.max(...Object.values(ROAD_W)); // the widest road's width (m)
@@ -110,6 +119,10 @@ const TRAFFIC_LIMIT_MS = [13.9, 11, 8.3] as const; // speed limit (m/s) on a pri
 const TRAFFIC_PULL_SHARE = 0.05;
 /** traffic slower than this (m/s) is standing: its foot on the brake, the pedal up */
 const TRAFFIC_ROLLING_MS = 0.5;
+// each driver keeps their own share of the limit, rolled once when the car drives in, so a queue has gaps and a slow
+// one holds up those behind it, as on a real road: a little under the limit to a little over it
+const TRAFFIC_PACE_MIN = 0.85,
+  TRAFFIC_PACE_MAX = 1.1;
 const TRAFFIC_ACC_MS2 = 3,
   TRAFFIC_BRAKE_MS2 = 9; // how fast traffic speeds up to the limit and slows for what's ahead
 // traffic slowing harder than this shows its brake lights (#304): about where a real driver is on the pedal rather than coasting
@@ -275,6 +288,7 @@ const againstOneWay = (road: Pick<RoadLine, 'ow'>, dir: number) => road.ow !== u
 export interface TrafficCar extends Car, OnRoad {
   t: number;
   first: boolean;
+  pace: number; // the share of the speed limit its driver keeps, TRAFFIC_PACE_MIN to TRAFFIC_PACE_MAX; 1 without `paceRnd`
 }
 
 /**
@@ -290,6 +304,7 @@ export interface FleetDeps {
   water: Pick<Water, 'inWater'>;
   bounds: WorldBounds; // the world's [x0, z0, x1, z1] (m)
   rnd: () => number; // the game's seeded stream, so the rolls stay in the order they were
+  paceRnd?: () => number; // traffic drivers' own stream for their pace, so rolling it shifts none of `rnd`'s rolls; absent in tests, where every driver keeps the limit
   pick: <T>(a: readonly T[]) => T;
   addCar: (
     type: CarType,
@@ -579,7 +594,9 @@ export class Fleet {
       if (farFrom && Math.hypot(p[0] - farFrom.x, p[1] - farFrom.z) < SPAWN_AWAY_M) continue;
       if (!this.isClear(p[0], p[1])) continue;
       const type = rnd() < 0.5 ? 'volvo' : rnd() < 0.7 ? 'saab' : 'epa';
-      return Object.assign(this.g.addCar(type, p[0], p[1], 0, CarMode.AI), { ri, a, dir, t: 0, first: true });
+      const { paceRnd } = this.g,
+        pace = paceRnd ? TRAFFIC_PACE_MIN + paceRnd() * (TRAFFIC_PACE_MAX - TRAFFIC_PACE_MIN) : 1;
+      return Object.assign(this.g.addCar(type, p[0], p[1], 0, CarMode.AI), { ri, a, dir, t: 0, first: true, pace });
     }
   }
   /**
@@ -613,7 +630,8 @@ export class Fleet {
       L = Math.max(0.01, Math.hypot(B[0] - A[0], B[1] - A[1]));
     const fx = Math.sin(c.h),
       fz = -Math.cos(c.h);
-    let blocked = false;
+    let blocked = false,
+      follow = Infinity; // the speed (m/s) of the slowest car driving on ahead, which this one keeps to rather than stopping for
     if (c.ghost > 0) c.ghost -= dt;
     else {
       for (const o of cars) {
@@ -622,8 +640,15 @@ export class Fleet {
           dz = o.z - c.z,
           fw = dx * fx + dz * fz;
         if (fw > 0 && fw < LOOK_CAR_M && Math.abs(-dx * fz + dz * fx) < LOOK_CAR_SIDE_M) {
-          blocked = true;
-          break;
+          // drivers keep different paces, so a faster one catches up a slower one: it follows it, and only what stands
+          // or comes the other way stops it, and so can make it a ghost after STUCK_S
+          const oh = o.mode === CarMode.AI ? o.h : o.vh, // traffic steers by h alone; any other car moves along vh
+            away = o.v * (Math.sin(oh) * fx - Math.cos(oh) * fz);
+          if (away > TRAFFIC_ROLLING_MS) follow = Math.min(follow, away);
+          else {
+            blocked = true;
+            break;
+          }
         }
       }
       if (!blocked && !this.g.inCar) {
@@ -645,7 +670,11 @@ export class Fleet {
     const target =
       blocked || wrecked(c)
         ? 0
-        : Math.min(c.T.max * topSpeedShare(c.dmg) * flatTop(c), TRAFFIC_LIMIT_MS[R[c.ri].c as 0 | 1 | 2]);
+        : Math.min(
+            c.T.max * topSpeedShare(c.dmg) * flatTop(c),
+            TRAFFIC_LIMIT_MS[R[c.ri].c as 0 | 1 | 2] * c.pace,
+            follow,
+          );
     const v0 = c.v;
     c.v += clamp(target - c.v, -TRAFFIC_BRAKE_MS2 * dt, TRAFFIC_ACC_MS2 * dt);
     // slowing hard, or standing with a foot on the brake behind what holds it up, so a queue shows a row of red
@@ -737,7 +766,7 @@ export class Fleet {
     if (c.drift) {
       c.v += ((thr > 0 ? acc * DRIVING.DRIFT_THR * thr : 0) - DRIVING.DRIFT_DRAG) * dt;
       if (Math.abs(c.slip) > 0.25) c.charge += dt;
-    } else if (brake) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), DRIVING.BRAKE_MS2 * dt);
+    } else if (brake) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), DRIVING.BRAKE_MS2 * brakeShare(c.parts) * dt);
     else if (c.loose > 0 && Math.abs(c.slip) > 0.1 && c.v > DRIVING.DRIFT_KEEP_V)
       c.v += ((thr > 0 ? acc * DRIVING.DRIFT_THR * thr : 0) - DRIVING.DRIFT_DRAG) * dt; // still scrubbing sideways, or tapping Space would beat holding it
     else if (thr > 0) c.v += (c.v < 0 ? DRIVING.COUNTER_MS2 : acc * (1 - (0.6 * Math.max(0, c.v)) / top)) * thr * dt;
@@ -770,7 +799,8 @@ export class Fleet {
       const held =
         Math.abs(c.v) < 0.05 &&
         (brake || thr === 0) &&
-        Math.abs(pull) <= (brake ? DRIVING.BRAKE_MS2 : road ? DRIVING.ROLL_DRAG_MS2 : DRIVING.ROLL_DRAG_OFF_MS2);
+        Math.abs(pull) <=
+          (brake ? DRIVING.BRAKE_MS2 * brakeShare(c.parts) : road ? DRIVING.ROLL_DRAG_MS2 : DRIVING.ROLL_DRAG_OFF_MS2);
       if (!held) c.v -= pull * dt;
     }
     if (c.v < -7) c.v = -7;
@@ -787,7 +817,7 @@ export class Fleet {
       c.spin *= Math.exp(-DRIVING.SPIN_DECAY * dt);
     } else c.spin = 0;
     c.h = wrap(c.h + (c.yr * c.spin > 0 ? (Math.abs(c.yr) > Math.abs(c.spin) ? c.yr : c.spin) : c.yr + c.spin) * dt); // steering into the slide doesn't stack on the carried yaw; counter-steer cancels it
-    const full = DRIVING.GRIP * gripShare(c.mods, c.parts) * (dirt ? DRIVING.DIRT_GRIP : 1), // sport springs grip harder
+    const full = DRIVING.GRIP * gripShare(c.mods, c.parts) * (dirt ? DRIVING.DIRT_GRIP * dirtGripShare(c.parts) : 1), // sport springs and tyres grip harder
       grip = c.drift
         ? DRIVING.DRIFT_GRIP
         : c.loose > 0

@@ -13,17 +13,22 @@ import type { CarLook } from './snapshots';
 const BACKUP_MS = 200; // with no frame for this long, the session runs on a timer instead (ms)
 // with no frame for this long the game has stopped, paused or not (the GPU lost, say), so the player stands still (ms)
 const STOPPED_MS = 1000;
-// How many paints the others may bring for cars made here. Each car type in each paint is a geometry kept for good
-// (carGeo in render/models.ts), so a peer that sends new colours without end would fill this window's memory; past
-// this, a new paint is drawn as the first one brought. A paint this window already keeps for that type isn't counted,
-// so the village's own colours never run out, and a car only changes colour for a peer that sends dozens of new ones
+// How many distinct paints the others may bring for cars made here; past this, a new paint is drawn as the first one
+// brought. A paint a car here has already built that type's body in isn't counted, so the village's own colours never
+// run out. It was set when each car type in each paint was a geometry kept for good; a colour mixed to order now gets a
+// body of its own, freed when it is painted over (carGeo in render/models.ts), so memory no longer grows without it.
+// Whether to keep it is #1848
 const MAX_PAINTS = 32;
 
 /** What multiplayer reads from the game, and the few things it does to it. */
 export interface MultiplayerDeps {
   stage: HTMLElement;
   game: Pick<GameState, 'inCar' | 'pcar' | 'paused' | 'started'>;
-  player: { x: number; z: number; h: number; speed: number; y: number; phase: number };
+  player: { x: number; z: number; h: number; speed: number; y: number; floor: number; phase: number };
+  /** the car that carries the player on foot: the one they stand on, or are in the air above */
+  carriedBy: () => Car | null;
+  /** writes where this frame draws the car `c`, between its last two steps */
+  drawnAt: (c: Car, out: { x: number; z: number; h: number }) => void;
   /** whether the player is inside a safehouse */
   inside: () => boolean;
   cars: readonly Car[];
@@ -90,6 +95,19 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     clock: () => performance.now(), // never set back or forward, as the computer's own clock can be
     transport,
     remotes,
+    // the car this player drives is drawn between its last two steps; the others' cars where the session puts them
+    drawnAt: (c, out) => {
+      if (c === driven()) g.drawnAt(c, out);
+      else {
+        out.x = c.x;
+        out.z = c.z;
+        out.h = c.h;
+      }
+    },
+    carrier: () => {
+      const c = driven() ? null : g.carriedBy();
+      return c && { car: c, above: Math.max(0, g.player.y - g.player.floor) };
+    },
     local: () => {
       const c = driven(),
         p = g.player;
