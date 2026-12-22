@@ -341,7 +341,13 @@ body.in-look #gl:active { cursor: grabbing; }
   display: grid; grid-template-columns: 220px minmax(0, 1fr) 260px; grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas: "top top top" "nav . parts" "keys keys keys"; gap: 10px 22px; }
 #look .g-nav, #look .g-parts { align-self: start; }
-@media (max-width: 560px) { #look { grid-template-columns: 1fr 1fr; grid-template-areas: "top top" "nav parts" "keys keys"; gap: 6px; } #look .g-keys { display: none; } }
+/* with ?lab=characters (#1872): the Characters and Your look tabs, over the plates on your left, so they keep off you */
+#look.tabbed { grid-template-rows: auto auto minmax(0, 1fr) auto; grid-template-areas: "top top top" "tabs . ." "nav . parts" "keys keys keys"; }
+#look .g-parts { max-height: 100%; }   /* scrolls on a short screen, a phone held sideways, rather than running off it */
+#look .g-tabs button { font-size: 15px !important; min-height: 44px; padding: 4px 6px; }   /* not the garage's 36 px on a small screen: a touch target */
+#look .g-sign small { font-size: 12px; }
+#look .g-reload { margin: 0; font: 500 12px/1.35 var(--body); opacity: .78; text-wrap: pretty; }   /* kept on a phone, where the garage's help lines go */
+@media (max-width: 560px) { #look { grid-template-columns: 1fr 1fr; grid-template-areas: "top top" "nav parts" "keys keys"; gap: 6px; } #look.tabbed { grid-template-areas: "top top" "tabs tabs" "nav parts" "keys keys"; } #look .g-keys, #look .g-part kbd { display: none; } #look .g-tabs { width: 100%; } #look .g-row .g-name { white-space: normal; overflow-wrap: anywhere; } }
 /* a workshop's screen over the canvas (src/game/workshop-screen.ts): Plåt-Pelle's garage (#3), a toy's build mode; the plates keep to the edges, the camera circles the car in the middle */
 body:is(.in-garage, .in-toy-workshop) :is(#ui, #prompt, #heist-marks) { visibility: hidden; }
 body:is(.in-garage, .in-toy-workshop) #gl { cursor: grab; }   /* dragging turns the car on its turntable, or the camera round a toy (lab rc) */
@@ -351,11 +357,11 @@ body:is(.in-garage, .in-toy-workshop) #gl:active { cursor: grabbing; }
   display: grid; grid-template-columns: 236px minmax(0, 1fr) 372px; grid-template-rows: auto auto minmax(0, 1fr) auto auto;
   grid-template-areas: "top top top" "tabs tabs tabs" "nav . parts" "nav stats parts" "nav keys parts"; gap: 10px 22px; }
 :is(.workshop, #look) > * { pointer-events: auto; }
-.workshop .g-view { display: contents; }   /* what each draw rebuilds; its plates are the grid's items */
-.workshop .g-live, .workshop .g-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* Plåt-Pelle's line, and better or worse beside a stat's colour, for screen readers */
+.workshop .g-view, #look .g-view { display: contents; }   /* what each draw rebuilds; its plates are the grid's items */
+.workshop .g-live, .workshop .g-sr, #look .g-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* Plåt-Pelle's line, and better or worse beside a stat's colour, for screen readers */
 .workshop:focus { outline: none; }   /* the screen itself takes the focus only when no choice can: its plates show where you are */
 :is(.workshop, #look) button { font: inherit; color: inherit; cursor: pointer; }
-:is(.workshop, #look) button:disabled { cursor: not-allowed; }
+:is(.workshop, #look) button:is(:disabled, [aria-disabled="true"]) { cursor: not-allowed; }
 :is(.workshop, #look) :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 :is(.workshop, #look) kbd { display: inline-block; min-width: 22px; text-align: center; background: var(--ink); color: #161c1a; border-radius: 3px; padding: 0 5px; font: 700 14px var(--display); }
 :is(.workshop, #look) .plate { background: rgba(16, 22, 20, .86); }
@@ -399,7 +405,7 @@ body:is(.in-garage, .in-toy-workshop) #gl:active { cursor: grabbing; }
 .g-actions button { min-height: 44px; padding: 0 14px; border: 2px solid rgba(244, 241, 230, .4); border-radius: 3px; background: transparent; font: 600 17px var(--display) !important; letter-spacing: .03em; }
 .g-actions .g-pay { flex: 1; border: 0; background: var(--gold); color: #1a1a14 !important; font: 700 18px var(--display) !important; letter-spacing: .04em; text-transform: uppercase; }
 .g-actions button:disabled { opacity: .45; }
-.g-actions .g-pay:disabled { background: rgba(244, 241, 230, .12); color: rgba(244, 241, 230, .6) !important; opacity: 1; }
+.g-actions .g-pay:is(:disabled, [aria-disabled="true"]) { background: rgba(244, 241, 230, .12); color: rgba(244, 241, 230, .6) !important; opacity: 1; }
 .g-leave { display: flex; gap: 8px; } /* E on the lift opens the garage, so getting out is here */
 .g-leave .g-close { flex: 1; }
 .g-close { min-height: 44px; border: 0; border-radius: 3px; background: rgba(244, 241, 230, .08); font: 600 16px var(--display) !important; letter-spacing: .03em; }
@@ -424,6 +430,7 @@ body:is(.in-garage, .in-toy-workshop) #gl:active { cursor: grabbing; }
   .g-stats, .g-keys, .g-sign small { display: none; }
   .g-sign, .g-car { font-size: 16px; } .g-tabs button { min-height: 44px; font-size: 16px !important; }
   .g-part { min-height: 44px; } .g-help { display: none; } .g-pelle { font-size: 15px; min-height: 0; }
+  #look .g-help { display: revert; }   /* who each character is: the builder has no stats plate to say it */
 }
 /* a phone held upright: one column, the shelves a strip across the top, the parts and the bill at the bottom, the car between */
 @media (max-width: 560px) {
@@ -453,7 +460,7 @@ body:is(.in-garage, .in-toy-workshop) #gl:active { cursor: grabbing; }
   <div id="kmenu" class="plate" role="group" aria-labelledby="kmenu-t" aria-live="polite" hidden></div>
   <canvas id="confetti" aria-hidden="true" hidden></canvas>
   <div id="garage" class="workshop" role="dialog" aria-label="Plåt-Pelle’s garage" hidden></div>
-  <div id="look" role="dialog" aria-label="Character builder" hidden></div>
+  <div id="look" role="dialog" aria-modal="true" aria-label="Character builder" hidden></div>
   <div id="toast" class="plate" hidden></div>
   <div id="toast-said" role="status"></div>
   <div id="build-panel" class="plate" role="region" aria-label="Build mode" hidden>

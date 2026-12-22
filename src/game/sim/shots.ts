@@ -258,7 +258,7 @@ export const WEAPONS = [
     scatterNearM: 0,
     ammo: null,
   },
-  // Kaparen's own (?lab=kaparen, #1484): the club's Älgstudsare he took to the woods, blacked over, with a suppressor and
+  // Kaparen's own (?character=kaparen, #1484): the club's Älgstudsare he took to the woods, blacked over, with a suppressor and
   // a stronger scope. The same shot; slower to work its bolt, and nobody sees where the shot came from
   {
     id: WeaponId.TYSTA_TORA,
@@ -276,7 +276,7 @@ export const WEAPONS = [
     ammo: null,
     suppressed: true,
   },
-  // Kaparen's boarding hook (?lab=kaparen, #1494): a grappling hook on a line of baler twine, welded from a speargun
+  // Kaparen's boarding hook (?character=kaparen, #1494): a grappling hook on a line of baler twine, welded from a speargun
   // and a tractor's winch. It doesn't splat or hurt: where it catches, it reels him there (sim/hook.ts)
   {
     id: WeaponId.ENTRAHAKEN,

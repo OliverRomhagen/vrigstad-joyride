@@ -1,4 +1,4 @@
-// EPA-lillebror's tracks (#1538, ?lab=lillebror): neon-green prints of his sneakers' soles left on the ground behind a
+// EPA-lillebror's tracks (#1538, ?character=lillebror): neon-green prints of his sneakers' soles left on the ground behind a
 // burst, left and right, that glow a moment and shrink away, up the face of a wall he runs up (#1541), and a quick ring of the same green kicked up where a burst
 // starts. The green is the EPA gang's, the stripe on his soles. One instanced mesh for every print. With less motion
 // asked for, the ring doesn't spread: it only fades, as the prints do.
