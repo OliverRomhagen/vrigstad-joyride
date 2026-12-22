@@ -37,7 +37,8 @@ aside {
   padding: 10px 10px 14px;
   background: var(--panel);
   border: 1.5px solid var(--ink);
-  border-radius: 12px;
+  /* concentric with the map's and the model's frames inside it: their 8px, the 10px between, and this border */
+  border-radius: calc(8px + 10px + 1.5px);
   box-shadow: var(--ink-lift);
 }
 </style>
