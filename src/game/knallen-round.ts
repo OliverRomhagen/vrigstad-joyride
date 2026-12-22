@@ -136,8 +136,7 @@ export interface RoundPose {
   walked: number;
   /** the sun is down: Knallen keeps the camp, and Dragen is out as Draugr */
   night: boolean;
-  /** Dragen, with `walked` his own metres along the walk, for his steps: none while he waits to fall in behind */
-  dragen: { x: number; z: number; h: number; walked: number };
+  dragen: { x: number; z: number; h: number };
 }
 
 /** A pose to write into. */
@@ -149,7 +148,7 @@ export const makeRoundPose = (): RoundPose => ({
   stop: null,
   walked: 0,
   night: false,
-  dragen: { x: CAMP.x, z: CAMP.z, h: 0, walked: 0 },
+  dragen: { x: CAMP.x, z: CAMP.z, h: 0 },
 });
 
 /** What the round reads from the world. */
@@ -306,8 +305,7 @@ export class KnallenRound {
     out.walked = s;
     // Dragen a step behind on the same way, so he follows round corners, and to its outside; beside him where the walk
     // starts and ends, where they stand
-    const dragenS = s - Math.min(DRAGEN_BEHIND_M, s, walk.len - s),
-      behind = pointAlong(walk, dragenS, _behind),
+    const behind = pointAlong(walk, s - Math.min(DRAGEN_BEHIND_M, s, walk.len - s), _behind),
       // his side turns from the way they stood to the way they walk over the first metres, and to the way they'll
       // stand over the last, so he never swings across in a step
       from = Math.min(1, s / DRAGEN_SWING_M),
@@ -318,7 +316,6 @@ export class KnallenRound {
     out.dragen.x = behind.x + Math.cos(side) * DRAGEN_ASIDE_M;
     out.dragen.z = behind.z + Math.sin(side) * DRAGEN_ASIDE_M;
     out.dragen.h = behind.h;
-    out.dragen.walked = dragenS;
     return out;
   }
 
@@ -333,7 +330,6 @@ export class KnallenRound {
     out.dragen.x = at.x + Math.cos(h) * DRAGEN_ASIDE_M;
     out.dragen.z = at.z + Math.sin(h) * DRAGEN_ASIDE_M;
     out.dragen.h = h;
-    out.dragen.walked = 0;
   }
 
   // The day: from the camp, a walk and a short stop in turn, each next stop drawn from the date's stream, until one more

@@ -154,9 +154,6 @@ describe("Knallen's round", () => {
       // at most about three times Knallen's pace, catching up as they arrive and coming round his side as they turn
       expect(Math.hypot(pose.dragen.x - x, pose.dragen.z - z)).toBeLessThan(0.35);
       ({ x, z } = pose.dragen);
-      // and his steps are his own: none while he waits to fall in, never ahead of Knallen's
-      expect(pose.dragen.walked).toBeGreaterThanOrEqual(0);
-      expect(pose.dragen.walked).toBeLessThanOrEqual(pose.walked);
     }
     // where the day's walking ends, Dragen sits where Draugr will get up from
     r.poseAt(day, SET - 1e-9, pose);
