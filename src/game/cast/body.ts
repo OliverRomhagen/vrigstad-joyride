@@ -22,6 +22,10 @@ export interface CastBody {
   hipY: number;
   legX: number;
   leg: BoxPart[];
+  /** Boxes on one leg only, measured as `leg`'s, such as a patch on a knee: the +x leg is the person's left, as they
+   * face +z. */
+  leftLeg?: BoxPart[];
+  rightLeg?: BoxPart[];
   body: BoxPart[];
 }
 
@@ -70,7 +74,7 @@ export interface CastPerson {
 // - mitten hands: a hand is at most 11 × 12 × 10 cm and a shade darker than the face, so it stops reading as a loaf;
 // - no large dark area darker than DARK_FLOOR, so cloth stays off the ink's black (the eyes and small parts keep theirs);
 // - a sole stripe in each family's colour, as the EPA gang's green, which the chase camera sees from behind.
-const DARK_FLOOR = '#3a3d44';
+export const DARK_FLOOR = '#3a3d44';
 const HAND_MAX_M = 0.15, // a skin box no bigger than this,
   HAND_OFF_M = 0.1, // and at least this far off the middle (the neck and the head sit at x = 0), is a hand
   MITTEN_M = [0.11, 0.12, 0.1] as const, // the most a hand is across, up and deep: the 11 × 12 × 10 cm above
@@ -117,9 +121,16 @@ const soleStripes = (legs: BoxPart[], colour: string | undefined): BoxPart[] =>
         .map((p): BoxPart => [p[0] + 0.01, 0.025, p[2] + 0.01, p[3], 0.0125, p[5], colour])
     : [];
 
-/** Both legs of a body, each at its side of the hip: its boxes in the body's own space. */
-const legsOf = (b: CastBody): BoxPart[] =>
-  [-b.legX, b.legX].flatMap(x => b.leg.map((p): BoxPart => [p[0], p[1], p[2], p[3] + x, p[4] + b.hipY, p[5], p[6]]));
+/** The two legs of a body, right (−x) then left (+x), each at its side of the hip: its boxes in the body's own space. */
+const legsOf = (b: CastBody): [right: BoxPart[], left: BoxPart[]] =>
+  (
+    [
+      [-b.legX, b.rightLeg],
+      [b.legX, b.leftLeg],
+    ] as const
+  ).map(([x, own = []]) =>
+    [...b.leg, ...own].map((p): BoxPart => [p[0], p[1], p[2], p[3] + x, p[4] + b.hipY, p[5], p[6]]),
+  ) as [BoxPart[], BoxPart[]];
 
 // ---------- faces ----------
 // One kit for every head, sized from its box, so a new body gets a face with nothing placed by hand: two eyes, two
@@ -165,16 +176,23 @@ interface CastParts {
   face: BoxPart[];
   legs: BoxPart[];
   soles: BoxPart[];
+  /** The same legs and soles by leg, right (−x) then left (+x), for a walk that swings each: told apart by the leg
+   * they belong to, not by where their boxes end up, which can be on the other side of x = 0 or on it */
+  legSides: [right: BoxPart[], left: BoxPart[]];
 }
 
 /** Person `p`'s boxes, refined, with their face and sole stripes. */
 export function castParts(p: CastPerson): CastParts {
-  const legs = legsOf(p.body);
+  const [right, left] = legsOf(p.body).map(l => ({ legs: l.map(refined), soles: soleStripes(l, p.sole) }));
   return {
     body: p.body.body.map(refined),
     face: p.face ? faceParts(p.head, p.face) : [],
-    legs: legs.map(refined),
-    soles: soleStripes(legs, p.sole),
+    legs: [...right.legs, ...left.legs],
+    soles: [...right.soles, ...left.soles],
+    legSides: [
+      [...right.legs, ...right.soles],
+      [...left.legs, ...left.soles],
+    ],
   };
 }
 

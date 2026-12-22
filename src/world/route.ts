@@ -82,6 +82,19 @@ function accessAt(g: RoadGraph, p: Point, entering: boolean): Access[] {
 
 const runs = (g: RoadGraph, from: number, to: number): boolean => g.adj[from].some(e => e.to === to);
 
+/** The point on the roads nearest `p`, the road piece it lies on (its nodes `a` and `b`) and how far along it from `a`
+ * (`t`, 0 to 1): where a walker from `p` steps onto the paths. Null when the graph has no pieces. */
+export function nearestOnGraph(
+  g: RoadGraph,
+  p: Point,
+): { x: number; z: number; a: number; b: number; t: number } | null {
+  const [n] = nearPieces(g, p);
+  if (!n) return null;
+  const [ax, az] = g.pos[n.a],
+    [bx, bz] = g.pos[n.b];
+  return { x: ax + (bx - ax) * n.t, z: az + (bz - az) * n.t, a: n.a, b: n.b, t: n.t };
+}
+
 /** The road pieces nearest `p` (all that tie), each with `t`, how far along it from `a` to `b` the spot projects (0 to 1). */
 function nearPieces(g: RoadGraph, p: Point): { a: number; b: number; t: number }[] {
   const near: { a: number; b: number; t: number; d: number }[] = [];

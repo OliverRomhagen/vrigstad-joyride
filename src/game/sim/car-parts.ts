@@ -10,19 +10,36 @@ import { BIKE_NUMBER } from './parts/bike-number';
 import { BIKE_PLASTICS } from './parts/bike-plastics';
 import { BIKE_RIMS } from './parts/bike-rims';
 import { BRAKES } from './parts/brakes';
+import { EXHAUST } from './parts/exhaust';
+import { FINISH } from './parts/finish';
 import { GEARBOX } from './parts/gearbox';
+import { HEADLIGHTS, TAIL_LIGHTS } from './parts/lamps';
 import { NEON } from './parts/neon';
 import { RIMS } from './parts/rims';
+import { ROOF } from './parts/roof';
+import { SPOILER } from './parts/spoiler';
+import { STICKER } from './parts/sticker';
 import { SUSPENSION } from './parts/suspension';
+import { TINT } from './parts/tint';
 import { TUNE_PRESET } from './parts/tune-presets';
 import { TUNE_BRAKES, TUNE_GEARING, TUNE_SPRINGS, TUNE_STEERING } from './parts/tuning';
 import { TURBO } from './parts/turbo';
 import { TYRES } from './parts/tyres';
+import { VINYL } from './parts/vinyl';
 import type { CarType } from './vehicle-spec';
 
 /** Every shelf, in the order the garage lists them. */
 export const PART_SHELVES: readonly PartShelf[] = [
   RIMS,
+  FINISH,
+  VINYL,
+  STICKER,
+  SPOILER,
+  ROOF,
+  EXHAUST,
+  TINT,
+  HEADLIGHTS,
+  TAIL_LIGHTS,
   TURBO,
   GEARBOX,
   BRAKES,
@@ -76,3 +93,9 @@ export function withSets(parts: CarParts, sets: PartSets): CarParts {
 /** Whether `parts` already wear everything a preset sets. */
 export const hasSets = (parts: CarParts, sets: PartSets) =>
   (Object.entries(sets) as [PartSlot, string | null][]).every(([slot, id]) => (parts[slot] ?? null) === id);
+/** How much higher a car's roof is to stand on with its parts fitted (m): the sum of what its options raise it by. */
+export function roofRiseOf(parts: CarParts | undefined, shelves: readonly PartShelf[] = PART_SHELVES) {
+  let rise = 0;
+  if (parts) for (const shelf of shelves) rise += optionOf(shelf, parts[shelf.slot])?.roofRiseM ?? 0;
+  return rise;
+}
