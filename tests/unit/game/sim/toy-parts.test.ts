@@ -11,6 +11,7 @@ import {
   ToyMotion,
   type ToyNumbers,
   type ToyPart,
+  ToyPartKind,
   ToySlot,
 } from '#game/sim/toy-parts';
 import { specFor } from '#game/sim/vehicle-spec';
@@ -52,7 +53,7 @@ describe('toy parts: the default builds', () => {
 describe('toy parts: what a part changes', () => {
   const BIG_MOTOR: ToyPart = {
     id: 'big-motor',
-    slot: ToySlot.MOTOR,
+    kind: ToyPartKind.MOTOR,
     name: 'Big motor',
     massKg: 0.25,
     dragKgPerM: 0.004,
@@ -60,7 +61,7 @@ describe('toy parts: what a part changes', () => {
   };
   const HEAVY_TRAINER: ToyPart = {
     id: 'heavy-trainer',
-    slot: ToySlot.CHASSIS,
+    kind: ToyPartKind.CHASSIS,
     name: 'Heavy trainer',
     motion: ToyMotion.FLIES,
     massKg: 1.05, // 0.2 kg more than the trainer, as a pair of guns will be
@@ -100,6 +101,22 @@ describe('toy parts: builds that are refused', () => {
       brick: ToyPart = { ...(TOY_PARTS.find(p => p.id === 'trainer') as ToyPart), id: 'brick', dragKgPerM: 0.05 };
     expect(buildToy({ ...PLANE, [ToySlot.CHASSIS]: 'lead' }, withPart(lead)).refusal).toBe('too-heavy');
     expect(buildToy({ ...PLANE, [ToySlot.CHASSIS]: 'brick' }, withPart(brick)).refusal).toBe('no-glide');
+  });
+
+  it('refuses a flying chassis with no wings or a wing too small for a throw, and parts with no pull or no drag', () => {
+    const trainer = TOY_PARTS.find(p => p.id === 'trainer') as ToyPart,
+      motor = TOY_PARTS.find(p => p.id === 'can-motor') as ToyPart,
+      parts = [
+        ...TOY_PARTS,
+        { ...trainer, id: 'wingless', wingM2: 0 },
+        { ...trainer, id: 'stubby', wingM2: 0.1, dragKgPerM: 0.008 },
+        { ...motor, id: 'dead-motor', thrustN: 0 },
+        { ...trainer, id: 'slick', dragKgPerM: 0, motion: ToyMotion.ROLLS },
+      ] as ToyPart[];
+    expect(buildToy({ ...PLANE, [ToySlot.CHASSIS]: 'wingless' }, parts).refusal).toBe('no-wings');
+    expect(buildToy({ ...PLANE, [ToySlot.CHASSIS]: 'stubby' }, parts).refusal).toBe('too-heavy');
+    expect(buildToy({ ...PLANE, [ToySlot.MOTOR]: 'dead-motor' }, parts).refusal).toBe('no-pull');
+    expect(buildToy({ [ToySlot.CHASSIS]: 'slick', [ToySlot.MOTOR]: 'can-motor' }, parts).refusal).toBe('unphysical');
   });
 
   it('refuses none of the parts the toys stand as', () => {

@@ -16,6 +16,18 @@ export const ToySlot = {
 } as const;
 export type ToySlot = (typeof ToySlot)[keyof typeof ToySlot];
 
+/** What a part is, which says the slots it goes in: a gun fits either mount. */
+export const ToyPartKind = { CHASSIS: 'chassis', MOTOR: 'motor', GUN: 'gun' } as const;
+export type ToyPartKind = (typeof ToyPartKind)[keyof typeof ToyPartKind];
+
+/** The kind of part each slot takes. */
+const SLOT_TAKES: Readonly<Record<ToySlot, ToyPartKind>> = {
+  [ToySlot.CHASSIS]: ToyPartKind.CHASSIS,
+  [ToySlot.MOTOR]: ToyPartKind.MOTOR,
+  [ToySlot.LEFT_MOUNT]: ToyPartKind.GUN,
+  [ToySlot.RIGHT_MOUNT]: ToyPartKind.GUN,
+};
+
 /** How a chassis moves: on its wheels as the fleet's cars drive, or on its wings as the plane flies. */
 export const ToyMotion = { ROLLS: 'rolls', FLIES: 'flies' } as const;
 export type ToyMotion = (typeof ToyMotion)[keyof typeof ToyMotion];
@@ -31,15 +43,15 @@ interface PartBase {
 
 /** The body: how the toy moves, its wing area, and how many guns it mounts. */
 interface ChassisPart extends PartBase {
-  readonly slot: typeof ToySlot.CHASSIS;
+  readonly kind: typeof ToyPartKind.CHASSIS;
   readonly motion: ToyMotion;
   readonly wingM2: number;
-  readonly mounts: number;
+  readonly mounts: number; // guns it takes, on the left mount first; the guns' PR refuses one past these
 }
 
 /** What pushes it: the same meaning whatever the toy, so a motor fits any chassis. */
 interface MotorPart extends PartBase {
-  readonly slot: typeof ToySlot.MOTOR;
+  readonly kind: typeof ToyPartKind.MOTOR;
   readonly thrustN: number;
 }
 
@@ -54,7 +66,7 @@ export type ToyPart = ChassisPart | MotorPart;
 export const TOY_PARTS: readonly ToyPart[] = [
   {
     id: 'buggy',
-    slot: ToySlot.CHASSIS,
+    kind: ToyPartKind.CHASSIS,
     name: 'Buggy',
     motion: ToyMotion.ROLLS,
     massKg: 1.4, // the body and its four wheels
@@ -64,7 +76,7 @@ export const TOY_PARTS: readonly ToyPart[] = [
   },
   {
     id: 'trainer',
-    slot: ToySlot.CHASSIS,
+    kind: ToyPartKind.CHASSIS,
     name: 'Trainer',
     motion: ToyMotion.FLIES,
     massKg: 0.85, // the body, its gear and the high wing
@@ -72,8 +84,8 @@ export const TOY_PARTS: readonly ToyPart[] = [
     wingM2: 0.25,
     mounts: 2,
   },
-  { id: 'can-motor', slot: ToySlot.MOTOR, name: 'Can motor', massKg: 0.1, dragKgPerM: 0, thrustN: 18 },
-  { id: 'propeller', slot: ToySlot.MOTOR, name: 'Propeller', massKg: 0.15, dragKgPerM: 0.004, thrustN: 7 },
+  { id: 'can-motor', kind: ToyPartKind.MOTOR, name: 'Can motor', massKg: 0.1, dragKgPerM: 0, thrustN: 18 },
+  { id: 'propeller', kind: ToyPartKind.MOTOR, name: 'Propeller', massKg: 0.15, dragKgPerM: 0.004, thrustN: 7 },
 ];
 
 /** What a toy is built of: slot to part id. The chassis and the motor are needed; an empty mount mounts nothing. */
@@ -91,7 +103,10 @@ const ToyRefusal = {
   WRONG_SLOT: 'wrong-slot', // a part in a slot it doesn't go in
   NO_CHASSIS: 'no-chassis',
   NO_MOTOR: 'no-motor',
-  TOO_HEAVY: 'too-heavy', // a flying build the motor can't get up to a safe margin over its stall
+  NO_PULL: 'no-pull', // a motor with no thrust, so it never moves
+  UNPHYSICAL: 'unphysical', // parts with no mass or no drag in all, which would move without limit
+  NO_WINGS: 'no-wings', // a flying chassis with no wing area
+  TOO_HEAVY: 'too-heavy', // a flying build its motor can't climb, or that stalls too close to a throw's speed
   NO_GLIDE: 'no-glide', // a flying build with so much drag that its glide with the motor off stalls
 } as const;
 export type ToyRefusal = (typeof ToyRefusal)[keyof typeof ToyRefusal];
@@ -114,8 +129,8 @@ export type BuildResult =
 const LIFT_KG_PER_M3 = 0.8;
 /** a flying build needs thrust of at least this share of its weight, or it can't climb out of a throw */
 const MIN_THRUST_TO_WEIGHT = 0.45;
-/** a flying build's top speed must be at least this many times its stall speed, or it never flies clear of the stall */
-const MIN_TOP_OVER_STALL = 1.2;
+/** a throw (RC_PLANE.THROW_MS) must be at least this many times a flying build's stall speed, or it drops from the hand */
+const MIN_THROW_OVER_STALL = 1.2;
 /** its glide with the motor off (at RC_PLANE.GLIDE_PITCH_RAD) must be at least this many times its stall speed */
 const MIN_GLIDE_OVER_STALL = 1.15;
 /** the steepest the mouse aims a climb (rad), and the share over the stall speed the aim's climb still holds */
@@ -136,10 +151,10 @@ export function buildToy(build: ToyBuild, parts: readonly ToyPart[] = TOY_PARTS)
     if (id === undefined) continue;
     const part = parts.find(p => p.id === id);
     if (!part) return refused(ToyRefusal.UNKNOWN_PART);
-    if (part.slot !== slot) return refused(ToyRefusal.WRONG_SLOT); // nothing goes on a mount until the guns do
+    if (part.kind !== SLOT_TAKES[slot]) return refused(ToyRefusal.WRONG_SLOT);
     massKg += part.massKg;
     dragKgPerM += part.dragKgPerM;
-    if (part.slot === ToySlot.CHASSIS) chassis = part;
+    if (part.kind === ToyPartKind.CHASSIS) chassis = part;
     else {
       thrustN += part.thrustN;
       motor = true;
@@ -147,15 +162,21 @@ export function buildToy(build: ToyBuild, parts: readonly ToyPart[] = TOY_PARTS)
   }
   if (!chassis) return refused(ToyRefusal.NO_CHASSIS);
   if (!motor) return refused(ToyRefusal.NO_MOTOR);
+  if (thrustN <= 0) return refused(ToyRefusal.NO_PULL);
+  if (massKg <= 0 || dragKgPerM <= 0) return refused(ToyRefusal.UNPHYSICAL);
   const numbers: ToyNumbers = { motion: chassis.motion, massKg, thrustN, dragKgPerM, wingM2: chassis.wingM2 };
   if (numbers.motion === ToyMotion.FLIES) {
-    const g = RC_PLANE.GRAVITY_MS2,
-      stall = stallMs(numbers);
-    if (thrustN < MIN_THRUST_TO_WEIGHT * massKg * g || Math.sqrt(thrustN / dragKgPerM) < MIN_TOP_OVER_STALL * stall)
+    if (numbers.wingM2 <= 0) return refused(ToyRefusal.NO_WINGS);
+    if (
+      thrustN < MIN_THRUST_TO_WEIGHT * massKg * RC_PLANE.GRAVITY_MS2 ||
+      RC_PLANE.THROW_MS < MIN_THROW_OVER_STALL * stallMs(numbers)
+    )
       return refused(ToyRefusal.TOO_HEAVY);
     // the glide's speed over the stall's: the mass cancels out, so only the drag against the wing wears it down
-    const glide = Math.sqrt((Math.sin(-RC_PLANE.GLIDE_PITCH_RAD) * LIFT_KG_PER_M3 * numbers.wingM2) / dragKgPerM);
-    if (glide < MIN_GLIDE_OVER_STALL) return refused(ToyRefusal.NO_GLIDE);
+    const glideOverStall = Math.sqrt(
+      (Math.sin(-RC_PLANE.GLIDE_PITCH_RAD) * LIFT_KG_PER_M3 * numbers.wingM2) / dragKgPerM,
+    );
+    if (glideOverStall < MIN_GLIDE_OVER_STALL) return refused(ToyRefusal.NO_GLIDE);
   }
   return { numbers, refusal: null };
 }
@@ -165,6 +186,7 @@ const stallMs = (n: ToyNumbers) => Math.sqrt((RC_PLANE.GRAVITY_MS2 * n.massKg) /
 
 /** A flying build's numbers for the flight model: its thrust, drag and stall, and the trainer's handling for the rest. */
 export function planeSpecOf(n: ToyNumbers): PlaneSpec {
+  if (n.motion !== ToyMotion.FLIES) throw new Error('A rolling build has no flight numbers');
   return {
     ...RC_PLANE,
     THRUST_MS2: n.thrustN / n.massKg,

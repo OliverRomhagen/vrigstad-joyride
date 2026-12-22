@@ -184,7 +184,7 @@ export class RcLab {
    */
   aimBy(dYaw: number, dPitch: number) {
     this.aimYaw = wrap(this.aimYaw + dYaw);
-    this.aimPitch = clamp(this.aimPitch - dPitch, -RC_PLANE.PITCH_MAX_RAD, this.aimClimbMax);
+    this.aimPitch = clamp(this.aimPitch - dPitch, -this.planeSpec.PITCH_MAX_RAD, this.aimClimbMax);
   }
 
   /** The car you steer, while you steer the car: the loop draws the camera after it as it draws the car. */
