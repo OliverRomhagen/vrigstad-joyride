@@ -219,7 +219,7 @@ import { buildStage, pixelRatio, pixelRatioParam, SUN_DIR, setUpRenderer, wantsM
 import { type MakeScreenInk, ToonStyle } from './render/toon-style';
 import { LitWindows } from './render/lit-windows';
 import { WindowSpill } from './render/window-spill';
-import { addShopfronts } from './render/shopfronts';
+import { addShopfronts, lightShopfronts } from './render/shopfronts';
 import { addSigns } from './render/signs';
 import { planShopfronts, planSigns, type Shopfront } from '#world/signage';
 import { addBridges, addBuildings, addRoadRibbons, addStreetscapeMeshes, addTerrain, addTrees, addWater } from './render/world-meshes';
@@ -446,6 +446,7 @@ const litWindows = new LitWindows(), windowSpill = new WindowSpill(document);
 const shopfrontByBuilding = new Map<number, Shopfront>();
 const planShopfrontsOf = (b: WorldData['b']) => { const fronts = planShopfronts({ ...D, b }, heightfield, roads); shopfrontByBuilding.clear(); for (const f of fronts) shopfrontByBuilding.set(f.building, f); return fronts; };
 const shopfrontsAtLoad = planShopfrontsOf(D.b);
+lightShopfronts(shopfrontsAtLoad, litWindows, windowSpill);   // before the houses, which make the panes' mesh
 const houses = addBuildings(scene, D, heightfield, { rnd, pick, maxAnisotropy, addedKeys, skip: [SKROT_HALL], shopfronts: shopfrontByBuilding, noDoorAt: SAFEHOUSES.map(([, x, z]) => ({ x, z })), roads, flatWalls: celShaded, boardSeams: celShaded, toonWindows: celShaded, windowFramesM: celShaded ? (coarse ? WINDOW_FRAMES_COARSE_M : WINDOW_FRAMES_M) : 0, litWindows, windowSpill });   // rolls rnd() for the house colours, before any tree spot
 let shopfrontMeshes = addShopfronts(scene, shopfrontsAtLoad, hAt);
 let signMeshes = addSigns(scene, planSigns(D, heightfield, roads), maxAnisotropy);   // generic shop signs (#798) on the buildings the POIs in D.poi say are shops, from the data only: no rnd()
