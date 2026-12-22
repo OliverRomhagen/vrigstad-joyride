@@ -45,6 +45,10 @@ const STRIDE_M = 0.7, // a step's length at his pace (m): each leg swings forwar
   SHORTEST_STEP = 0.6,
   SPEED_SETTLE_PER_S = 4, // how fast the drawn speed they step by follows the real one (1/s)
   SETTLED_RAD = 0.01, // legs this near together are standing (rad)
+  // their stride cycles at most this fast (rad/s, π a step): a little over his pace's 4.9, so with the clock sped up
+  // (`time speed`) they still walk with a stride you can see, gliding further each step, rather than legs flickering
+  // faster than a frame, which the easing evens out to standing
+  MAX_STRIDE_RAD_S = 6,
   JUMP_M = 2; // moved further than this in a frame, they were put there (a clock set), not walked: no steps for it
 // Draugr's skulk: hunched forward over his creeping feet, swaying side to side with each step, and dead still when he
 // freezes, hunched less, as if listening (rad)
@@ -274,7 +278,7 @@ export class KnallenMeshes {
     if (dt > 0) steps.ms += ((stepping ? moved / dt : 0) - steps.ms) * (1 - Math.exp(-dt * SPEED_SETTLE_PER_S));
     const share = Math.min(1, Math.max(SHORTEST_STEP, steps.ms / PACE_MS));
     // the stride as a phase, so a step that shortens as they slow keeps its place in it
-    if (stepping) steps.phase += (moved / (STRIDE_M * share)) * Math.PI;
+    if (stepping) steps.phase += Math.min((moved / (STRIDE_M * share)) * Math.PI, MAX_STRIDE_RAD_S * dt);
     else if (Math.abs(this.swingById[id]) < SETTLED_RAD) steps.phase = 0; // the next walk starts from standing
     // always eased towards where the legs should be, so neither stopping nor setting off again mid-settle snaps them
     const swing = stepping ? Math.sin(steps.phase) * LEG_SWING_RAD * share : 0;

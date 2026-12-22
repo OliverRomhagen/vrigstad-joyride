@@ -185,6 +185,11 @@ describe('the knallen meshes', () => {
     expect(amble).toBeGreaterThan(0.15);
   });
 
+  it('still strides, as fast as it can be seen, with the clock sped up', () => {
+    // 20 times his pace, as `time speed 20` walks him: a step's worth in every frame
+    expect(walking().walk(22, 2)).toBeGreaterThan(0.25);
+  });
+
   it('starts walking again mid-settle without a snap', () => {
     const { scene, clock, meshes, walk } = walking();
     walk(1.1, 1);
