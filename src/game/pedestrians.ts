@@ -14,7 +14,7 @@ import { awaySide, carComing, type DodgeRule, dodgeBy, type Incoming } from './s
 // Each 50 m cell gets a density (0..1): how built-up the cell and its neighbours are, plus a boost near named places.
 // NPC_ZONES hand-tunes spots on top of that (m multiplies the density within r metres), with hours of their own (#1779).
 const _onCar = { x: 0, z: 0 }; // nearestOnSpine writes here: no allocation per walker per car
-const _spot = { x: 0, z: 0 }; // pathSpot writes here
+const _spot = { x: 0, z: 0, dx: 0, dz: 0 }; // pathSpot writes here
 const NPC_ZONES: readonly (CrowdZone & { m: number })[] = [{ x: -8.9, z: 30.1, r: 80, m: 1.8, hours: TORGET_CROWD }]; // Torget
 const THIN_MIN_M = 150; // when the area or the hour wants fewer people, one at a time leaves from at least this far away, where few would notice
 /** the most pedestrians around the player at once, in the busiest places */
@@ -345,7 +345,7 @@ export class Crowd {
       if (n.dodge) n.dodge.s = 0;
       return;
     }
-    const { rnd, advance, cars, hit, player, inCar, outOfReach, walkOffset, toast, sayLater, shove } = this.g,
+    const { rnd, advance, cars, hit, player, inCar, outOfReach, toast, sayLater, shove } = this.g,
       { R } = this;
     const d0 = this.densAt(n.x, n.z),
       mad = n.mad > 0;
@@ -389,14 +389,8 @@ export class Crowd {
       r = R[n.ri];
       L = this.segLen(r, n.a, n.a + n.dir);
     }
-    const A = r.p[n.a],
-      B = r.p[n.a + n.dir],
-      dx = (B[0] - A[0]) / L,
-      dz = (B[1] - A[1]) / L,
-      off = r.c <= 3 ? walkOffset(n.ri, (n.side * n.dir) as -1 | 1) * n.side : 0; // side of travel times direction: the road's own side
-    const k = n.first ? 1 : Math.min(1, dt * 4),
-      px = A[0] + dx * n.t - dz * off,
-      pz = A[1] + dz * n.t + dx * off; // their place on the path: keep in step with pathSpot
+    const { x: px, z: pz, dx, dz } = this.pathSpot(n); // their place on the path, and the way along it
+    const k = n.first ? 1 : Math.min(1, dt * 4);
     let rx = 0,
       rz = 0;
     if (mad) {
@@ -546,7 +540,7 @@ export class Crowd {
     best.chatH = Math.atan2(x - bx, -(z - bz));
   }
 
-  /** n's place on the path, where a calm person eases to (as updateNpc places them), into a shared scratch point. */
+  /** n's place on the path, where a calm person eases to, and the unit direction along it, into a shared scratch point: read it before the next call. */
   private pathSpot(n: Npc) {
     const r = this.R[n.ri],
       L = this.segLen(r, n.a, n.a + n.dir),
@@ -554,9 +548,11 @@ export class Crowd {
       B = r.p[n.a + n.dir],
       dx = (B[0] - A[0]) / L,
       dz = (B[1] - A[1]) / L,
-      off = r.c <= 3 ? this.g.walkOffset(n.ri, (n.side * n.dir) as -1 | 1) * n.side : 0;
+      off = r.c <= 3 ? this.g.walkOffset(n.ri, (n.side * n.dir) as -1 | 1) * n.side : 0; // side of travel times direction: the road's own side
     _spot.x = A[0] + dx * n.t - dz * off;
     _spot.z = A[1] + dz * n.t + dx * off;
+    _spot.dx = dx;
+    _spot.dz = dz;
     return _spot;
   }
 
