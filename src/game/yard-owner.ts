@@ -29,7 +29,7 @@ const IDLE_S = 3, // stands at a spot this long,
 const WORK_S = 5, // works at a heap this long,
   WORK_SPREAD_S = 4; // and up to this much more (s)
 const ARRIVE_M = 0.3; // close enough to a spot to call it reached (m)
-const STUCK_MS = 0.15, // walking slower than this (m/s): something is in his way, such as your car,
+const STUCK_MS = 0.15, // walking slower than this (m/s): something is in his way, such as a fence he slides along (cars aren't),
   STUCK_S = 2; // and for this long, he gives up on that spot (s)
 const LINGER_S = 10; // once the customer is gone, he stays at his post this long before going back to work (s)
 const LISTEN_S = 6; // you spoke to him: he stops where he is and faces you this long, then goes back to work (s)
@@ -130,6 +130,11 @@ export class YardOwner {
     this.chatS = CHAT_GAP_S; // you have his line already: no second one of his own on top of it
   }
 
+  private get atPost() {
+    const post = this.spots[POST];
+    return Math.hypot(this.owner.x - post.x, this.owner.z - post.z) < ARRIVE_M;
+  }
+
   /** Someone needs him at his post: your car on the ring, your stars, or closing time. */
   private get needed() {
     const { g } = this;
@@ -163,8 +168,12 @@ export class YardOwner {
         const near = !g.inCar && Math.hypot(g.you.x - o.x, g.you.z - o.z) < WATCH_M;
         if (this.waitS <= 0) this.listening = false;
         faceTowards(o, GAIT, near || this.listening ? g.you : spot.look, dt);
-        if (this.spot === POST && this.needed) this.become(OwnerMode.SERVE, 0);
-        else if (near && this.chatS === 0 && g.canSpeak && Math.hypot(g.you.x - o.x, g.you.z - o.z) < CHAT_M) {
+        // needed, he serves only at his post: stopped on his way there (you spoke to him, or he was stuck), he sets off
+        // again once he's done
+        if (this.needed && this.atPost) this.become(OwnerMode.SERVE, 0);
+        else if (this.needed) {
+          if (this.waitS <= 0) this.walkTo(POST);
+        } else if (near && this.chatS === 0 && g.canSpeak && Math.hypot(g.you.x - o.x, g.you.z - o.z) < CHAT_M) {
           g.chat();
           this.chatS = CHAT_GAP_S;
           this.waitS = Math.max(this.waitS, IDLE_S); // a word takes a moment
