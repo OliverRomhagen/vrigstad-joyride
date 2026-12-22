@@ -11,8 +11,8 @@ import { NoiseKind, NoiseSource, newHeardNoise } from '#game/sim/senses';
 
 const DT = 1 / 60;
 
-/** A heist with stand-ins for the world: `light` everywhere, one lamp at (10, 10), and you at its start. */
-function lab(opts: { dark?: number; light?: number } = {}) {
+/** A heist with stand-ins for the world: `light` everywhere, one lamp at (10, 10), and you at its start: on foot, or in a car rated `raggar`. */
+function lab(opts: { dark?: number; light?: number; raggar?: number } = {}) {
   const world = {
     dark: opts.dark ?? 1,
     light: opts.light ?? 0,
@@ -70,7 +70,8 @@ function lab(opts: { dark?: number; light?: number } = {}) {
     get speed() {
       return world.speed;
     },
-    onFoot: true,
+    onFoot: opts.raggar === undefined,
+    raggar: opts.raggar ?? 0,
     hidden: false,
     clearLine: () => true,
     groundAt: () => 0,
@@ -142,6 +143,24 @@ describe('the night heist (#1722)', () => {
     expect(heist.markers[0].mode).toBe(PoliceMode.SEARCH);
     expect(car.v).toBeCloseTo(PATROL_MS * WARY_SHARE);
     expect(world.toasts.filter(t => t.includes('Va va'))).toHaveLength(1);
+  });
+
+  it('a patrol grows sure of you quicker in a car with Raggarpoäng 10 than in one with 0', () => {
+    const suspicionAfterHalfSecond = (raggar: number) => {
+      const { heist, world } = lab({ light: 1, raggar });
+      run(heist, DT);
+      const car = world.cars[0];
+      for (let t = 0; t < 0.5; t += DT) {
+        world.you = { x: car.x + Math.sin(car.h) * 30, z: car.z - Math.cos(car.h) * 30 };
+        heist.step(DT);
+      }
+      return heist.markers[0].suspicion;
+    };
+    const plain = suspicionAfterHalfSecond(0),
+      loud = suspicionAfterHalfSecond(10);
+    expect(plain).toBeGreaterThan(0);
+    expect(loud).toBeLessThan(1); // not yet sure, so the two still differ
+    expect(loud).toBeGreaterThan(plain);
   });
 
   it('a wrecked patrol stops, and sees nothing', () => {
