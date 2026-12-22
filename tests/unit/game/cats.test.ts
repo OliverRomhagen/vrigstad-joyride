@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CarMode } from '#game/cars';
+import { WandMove, wandMove } from '#game/cat-wand';
 import {
   CAT_DOG_PALS,
   type Cat,
@@ -22,6 +23,9 @@ function petUntilReady(c: CatColony, cat: Cat) {
   }
   throw new Error('never ready');
 }
+
+// how far your cat is from the feather (m)
+const toyFromCat = (t: { c: CatColony; cat: Cat }) => Math.hypot(t.c.wand!.toy.x - t.cat.x, t.c.wand!.toy.z - t.cat.z);
 
 describe('owning a cat', () => {
   it('asks to be adopted on the third good pet, not before', () => {
@@ -93,18 +97,174 @@ describe('owning a cat', () => {
     expect(pockets.treats).toBe(1);
   });
 
-  it('playing makes your cat pounce a little way off and land sitting', () => {
-    const { c, cat, player } = colony();
-    petUntilReady(c, cat);
-    c.adopt(cat);
-    const x = cat.x,
-      z = cat.z;
-    c.play(cat);
-    expect(cat.state).toBe('hop');
-    expect(c.nearest()).toBeNull(); // no menu mid-pounce
-    for (let i = 0; i < 20; i++) c.update(player, 1 / 30);
-    expect(cat.state).toBe('sit');
-    expect(Math.hypot(cat.x - x, cat.z - z)).toBeCloseTo(0.8);
+  // your own cat, playing with the wand, and the feather waved (the camera swung a little each step) until `until` says stop
+  function playing(...world: Parameters<typeof colony>) {
+    const t = colony(...world);
+    petUntilReady(t.c, t.cat);
+    t.c.adopt(t.cat);
+    t.c.play(t.cat);
+    let s = 0;
+    const step = () => t.c.update(t.player, 1 / 30);
+    const wave = (until: () => boolean, most = 300) => {
+      for (let i = 0; i < most && !until(); i++) {
+        s += 1 / 30;
+        t.view.camYaw = 0.4 * Math.sin(s * 3);
+        step();
+      }
+    };
+    const hold = (until: () => boolean, most = 300) => {
+      for (let i = 0; i < most && !until(); i++) step();
+    };
+    return { ...t, wave, hold, step };
+  }
+
+  it('Leka brings out the wand: the feather lies where you look, and your cat creeps after it, crouches and pounces', () => {
+    const t = playing();
+    const w = t.c.wand!;
+    expect(w.cat).toBe(t.cat);
+    expect(w.toy.z).toBeLessThan(-1); // ahead of you, north
+    expect(t.cat.state).toBe('play');
+    t.wave(() => !!t.cat.pounce);
+    expect(t.cat.pounce).not.toBeNull();
+    expect(toyFromCat(t)).toBeLessThan(1.45); // close enough to pounce
+    t.hold(() => t.cat.state === CatState.HOP);
+    expect(t.cat.state).toBe('hop');
+  });
+
+  it('catches the feather you hold still while it crouches: a heart and a line', () => {
+    const t = playing();
+    t.wave(() => !!t.cat.pounce);
+    t.hold(() => t.c.wand!.restS > 0);
+    expect(t.c.wand!.catches).toBe(1);
+    expect(t.hearts).toEqual([t.cat]);
+    expect(t.cat.state).toBe('play');
+  });
+
+  it('misses the feather you flick away while it crouches', () => {
+    const t = playing();
+    t.wave(() => !!t.cat.pounce);
+    t.view.camYaw += 1.2; // the feather well off to the side
+    t.hold(() => t.c.wand!.restS > 0);
+    expect(t.c.wand!.catches).toBe(0);
+    expect(t.hearts).toEqual([]);
+  });
+
+  it('puts the wand away when you walk off, or the feather lies still until your cat is bored', () => {
+    const t = playing();
+    t.player.speed = 1;
+    t.step();
+    expect(t.c.wand).toBeNull();
+    expect(t.cat.state).toBe('sit');
+    const b = playing();
+    b.hold(() => !b.c.wand);
+    expect(b.c.wand).toBeNull();
+    expect(b.toasts.at(-1)).toContain('tråkit');
+  });
+
+  it('tires your cat after three catches: the game ends, and it won’t play again for a while', () => {
+    const t = playing();
+    let caught = 0;
+    for (let n = 0; n < 3; n++) {
+      t.wave(() => !!t.cat.pounce);
+      t.hold(() => t.c.wand!.restS > 0);
+      caught = t.c.wand!.catches;
+      t.hold(() => !t.c.wand || t.c.wand.restS <= 0);
+    }
+    expect(caught).toBe(3);
+    expect(t.c.wand).toBeNull();
+    expect(t.cat.nope).toBeLessThan(5); // its menu still opens: it can be petted
+    t.c.play(t.cat);
+    expect(t.c.wand).toBeNull();
+    expect(t.toasts.at(-1)).toContain('orkar inte');
+  });
+
+  it('ends the game when you’re moved far from your cat, or set it free', () => {
+    const t = playing();
+    t.player.x += 20; // a jump, not a walk: speed stays 0
+    t.step();
+    expect(t.c.wand).toBeNull();
+    const f = playing();
+    f.c.setFree();
+    expect(f.c.wand).toBeNull();
+    expect(f.cat.state).toBe('sit');
+  });
+
+  it('won’t start with a weapon drawn, and drawing one calls the game off', () => {
+    const t = colony();
+    petUntilReady(t.c, t.cat);
+    t.c.adopt(t.cat);
+    t.hands.free = false;
+    t.c.play(t.cat);
+    expect(t.c.wand).toBeNull();
+    expect(t.toasts.at(-1)).toContain('vapnet');
+    const p = playing();
+    p.hands.free = false;
+    p.step();
+    expect(p.c.wand).toBeNull();
+    expect(p.cat.state).toBe('sit');
+  });
+
+  it('lets Bulten’s game of tag take your cat from the wand, even between pounces', () => {
+    const t = playing();
+    t.cat.dogPals = CAT_DOG_PALS;
+    t.c.playDog({ x: 3, z: 0 }, true);
+    expect(t.cat.state).toBe('romp');
+    t.step();
+    expect(t.c.wand).toBeNull();
+    expect(t.cat.pounce).toBeNull();
+    expect(t.cat.state).toBe('romp');
+  });
+
+  it('won’t start while you walk, which would end it at once', () => {
+    const t = colony();
+    petUntilReady(t.c, t.cat);
+    t.c.adopt(t.cat);
+    t.player.speed = 1.5;
+    t.c.play(t.cat);
+    expect(t.c.wand).toBeNull();
+    expect(t.toasts.at(-1)).toContain('Stå still');
+  });
+
+  it('won’t start while your cat cowers, romps with Bulten, rides or hops', () => {
+    const t = colony();
+    petUntilReady(t.c, t.cat);
+    t.c.adopt(t.cat);
+    for (const state of [CatState.COWER, CatState.ROMP, CatState.UNDER, CatState.HOP, CatState.EPA]) {
+      t.cat.state = state;
+      t.c.play(t.cat);
+      expect(t.c.wand).toBeNull();
+      expect(t.cat.state).toBe(state);
+    }
+    t.cat.state = CatState.SIT;
+    t.cat.ride = { x: 1, z: 0 } as CatCar; // sat on a car
+    t.c.play(t.cat);
+    expect(t.c.wand).toBeNull();
+    expect(t.toasts.at(-1)).toContain('annat för sej');
+    t.cat.ride = null;
+    t.c.play(t.cat);
+    expect(t.c.wand).not.toBeNull();
+  });
+
+  it('doesn’t pounce through a wall at a feather behind it', () => {
+    const t = playing(
+      (_x, _z) => false,
+      o => o.z < -1,
+    ); // a wall north of z = −1, where the feather lies
+    t.wave(() => !!t.cat.pounce);
+    expect(t.cat.pounce).toBeNull();
+    expect(wandMove(t.c.wand!)).toBe(WandMove.POUNCE); // it would, in reach of a moving feather: the wall stops it
+  });
+
+  it('ends the game when you send your cat home, and your cat called back doesn’t pounce', () => {
+    const t = playing();
+    t.wave(() => !!t.cat.pounce);
+    t.c.sendHome();
+    t.c.call(t.player);
+    t.step();
+    expect(t.c.wand).toBeNull();
+    expect(t.cat.pounce).toBeNull();
+    t.hold(() => t.cat.state === CatState.HOP, 40);
+    expect(t.cat.state).not.toBe('hop');
   });
 
   it('spawnNear makes a new stray on dry land right by the player, ready to adopt', () => {

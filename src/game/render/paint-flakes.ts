@@ -2,7 +2,8 @@
 // angle and glint as the car or the camera moves. The car models have no UVs, so the flakes are cells of the body's own space,
 // worked out in the paint's shader: a patch on the model's material, which VehicleVisuals.paint puts on and takes off.
 import * as THREE from 'three';
-import { WORKSHOP_PAINTS } from '../sim/paint-jobs';
+import { WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
+import { hasPearl, setPearl } from './paint-pearl';
 import { isPaintedPanel } from './vehicle-registry';
 
 /** A metallic paint's finish: the scene has no environment map, so a real metal has nothing to reflect and draws black; a
@@ -73,6 +74,12 @@ export function setFlakes(material: THREE.MeshStandardMaterial | THREE.MeshToonM
   material.needsUpdate = true;
 }
 
+// the patches the warm-up compiles, by the kind that is added to the program's key
+const PATCHES: readonly (readonly [string, (m: THREE.MeshStandardMaterial) => void])[] = [
+  ['flakes', m => setFlakes(m, true)],
+  ['pearl', m => setPearl(m, true)],
+];
+
 /** What the warm-up needs: the renderer that compiles, and the scene and camera it draws with, so the lights and fog match. */
 export interface FlakeWarmerDeps {
   renderer: Pick<THREE.WebGLRenderer, 'compileAsync'>;
@@ -103,9 +110,10 @@ export class FlakeWarmer {
     body.traverse(node => {
       if (!(node instanceof THREE.Mesh) || !isPaintedPanel(node.name)) return;
       for (const m of [node.material].flat()) {
+        // a panel already wearing our own patch (a metallic paint, a finish) is warmed too: the clone below drops the patch
         if (
           !(m instanceof THREE.MeshStandardMaterial) ||
-          m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile
+          (m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile && !hasFlakes(m) && !hasPearl(m))
         )
           continue;
         const { attributes } = node.geometry,
@@ -132,12 +140,16 @@ export class FlakeWarmer {
             !!attributes.uv,
             !!attributes.tangent,
           ].join();
-        if (this.kept.has(key)) continue;
-        const copy = m.clone();
-        setFlakes(copy, true);
-        this.kept.set(key, copy);
-        added.push(key);
-        meshes.push(new THREE.Mesh(node.geometry, copy));
+        // the flakes' program and the pearl finish's (paint-pearl.ts): both are first drawn on a car in the garage
+        for (const [kind, patch] of PATCHES) {
+          const kept = key + kind;
+          if (this.kept.has(kept)) continue;
+          const copy = m.clone();
+          patch(copy);
+          this.kept.set(kept, copy);
+          added.push(kept);
+          meshes.push(new THREE.Mesh(node.geometry, copy));
+        }
       }
     });
     const standIn = !this.standInWarm;

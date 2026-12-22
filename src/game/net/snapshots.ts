@@ -18,6 +18,19 @@ export interface CarRef {
   look: CarLook;
 }
 
+/**
+ * Where a player on foot is on the car that carries them (one they stand on, or are in the air above), in the car's
+ * own frame. Every client draws them there on that car as it shows it now: drawn by where they are in the world, a
+ * rider is drawn where the car was a moment ago, behind it (#1893). The same place will seat a passenger (#736).
+ */
+export interface OnCar {
+  id: string; // the car's id, the same on every client (shared-cars.ts)
+  x: number; // m to the car's right of its middle
+  z: number; // m ahead of its middle
+  y: number; // m above where they stand on it: a jump
+  h: number; // rad: their heading less the car's
+}
+
 /** One player at one moment: on foot, or the car they drive when `car` is set. */
 export interface Snapshot {
   t: number; // ms, on the sender's own clock: each receiver times a sender's snapshots against its own (session.ts)
@@ -30,6 +43,7 @@ export interface Snapshot {
   phase: number; // the walk cycle, on foot
   hidden: boolean; // inside a safehouse
   car: CarRef | null;
+  on: OnCar | null; // the car that carries them, on foot; x, z and h are still where they are, for a client without it
 }
 
 export const SEND_HZ = 15;
@@ -39,12 +53,88 @@ const KEEP = 8; // snapshots kept per player: half a second
 // a gap this long between two snapshots is a sender whose page was suspended: they are not blended across it
 const GAP_MS = 500;
 
+// What a peer is sent is rounded, in the copy sent only: finer is lost in the drawing, and every snapshot carries it.
+// Unrounded, each number is some 18 digits (#1895)
+const CM_PER_M = 100; // places and heights to the centimetre, speeds to the cm/s
+const MRAD_PER_RAD = 1000; // headings and the walk cycle to the milliradian
+const DMG_STEPS = 100; // damage to the hundredth of a point, rounded down: never wrecked on another screen first
+
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 const sameCar = (a: CarRef | null, b: CarRef | null) => a?.id === b?.id;
+/** `v` to the nearest 1/`per`: `round(x, CM_PER_M)` is x to the centimetre. */
+const round = (v: number, per: number) => Math.round(v * per) / per;
+const cm = (m: number) => round(m, CM_PER_M);
+const mrad = (rad: number) => round(rad, MRAD_PER_RAD);
+
+/** Where a player at `p` is on the car `c`, whose id is `id`, `y` metres above where they stand on it. */
+export function toCarFrame(
+  p: { x: number; z: number; h: number },
+  c: { x: number; z: number; h: number },
+  id: string,
+  y: number,
+): OnCar {
+  const dx = p.x - c.x,
+    dz = p.z - c.z,
+    sn = Math.sin(c.h),
+    cs = Math.cos(c.h);
+  // the car's right is (cos h, sin h) and its nose (sin h, -cos h): x east, z south, h 0 north
+  return { id, x: dx * cs + dz * sn, z: dx * sn - dz * cs, y, h: wrap(p.h - c.h) };
+}
+
+/** A pose as sent: to the centimetre and the milliradian. Spreads `p`, so the rest of it goes as it is. */
+export const sentPose = <P extends { x: number; z: number; h: number }>(p: P): P => ({
+  ...p,
+  x: cm(p.x),
+  z: cm(p.z),
+  h: mrad(p.h),
+});
+
+/** Damage as sent: rounded down, so a car close to wrecked isn't wrecked on another screen before its own. */
+// The 1e-6 keeps a hundredth a hundredth (0.29 * 100 is 28.999…): a word passed on again, by a host to a player who
+// joins or a driver who takes the car over, would otherwise lose 0.01 each time
+export const sentDmg = (dmg: number) => Math.floor(dmg * DMG_STEPS + 1e-6) / DMG_STEPS;
+
+/** A car as sent. */
+export const sentRef = (c: CarRef): CarRef => ({ ...c, dmg: sentDmg(c.dmg) });
+
+/** The copy of a snapshot that is sent, rounded; the snapshot itself is left as it is. */
+export function sentSnapshot(s: Snapshot): Snapshot {
+  return {
+    ...sentPose(s),
+    t: Math.round(s.t), // to the millisecond
+    vh: mrad(s.vh),
+    v: cm(s.v),
+    y: cm(s.y),
+    phase: mrad(s.phase),
+    car: s.car && sentRef(s.car),
+    on: s.on && { ...sentPose(s.on), y: cm(s.on.y) },
+  };
+}
+
+// the five fields only: whatever else a peer put in a place stays out of the buffer's own
+function copyOn(from: OnCar, to: OnCar) {
+  to.id = from.id;
+  to.x = from.x;
+  to.z = from.z;
+  to.y = from.y;
+  to.h = from.h;
+  return to;
+}
+
+/** Puts `out` where `on` is on the car `c` as it stands now. */
+export function fromCarFrame(on: OnCar, c: { x: number; z: number; h: number }, out: Snapshot) {
+  const sn = Math.sin(c.h),
+    cs = Math.cos(c.h);
+  out.x = c.x + on.x * cs + on.z * sn;
+  out.z = c.z + on.x * sn - on.z * cs;
+  out.h = c.h + on.h;
+}
 
 /** The last snapshots of one remote player, and where that player is at a time between or just after them. */
 export class SnapshotBuffer {
   private readonly snaps: Snapshot[] = [];
+  // `sample` writes a rider's place here, never into the snapshot it came from
+  private readonly on: OnCar = { id: '', x: 0, z: 0, y: 0, h: 0 };
 
   /** the time of the newest snapshot (ms), or -Infinity before the first */
   get newest() {
@@ -68,6 +158,7 @@ export class SnapshotBuffer {
       b = snaps[i + 1];
     Object.assign(out, a);
     out.t = t;
+    out.on = a.on ? copyOn(a.on, this.on) : null; // an older build sends none
     if (t <= a.t) return true; // before the oldest: hold it
     if (!b) {
       // after the newest: coast along the line of travel
@@ -87,6 +178,14 @@ export class SnapshotBuffer {
     out.phase = lerp(a.phase, b.phase, k);
     out.h = a.h + wrap(b.h - a.h) * k; // the short way round
     out.vh = a.vh + wrap(b.vh - a.vh) * k;
+    // on the same car in both: their place on it too, so a rider walking along a moving car walks along it
+    const on = out.on;
+    if (on && b.on?.id === on.id) {
+      on.x = lerp(on.x, b.on.x, k);
+      on.z = lerp(on.z, b.on.z, k);
+      on.y = lerp(on.y, b.on.y, k);
+      on.h += wrap(b.on.h - on.h) * k;
+    }
     return true;
   }
 }
@@ -103,4 +202,5 @@ export const blankSnapshot = (): Snapshot => ({
   phase: 0,
   hidden: false,
   car: null,
+  on: null,
 });

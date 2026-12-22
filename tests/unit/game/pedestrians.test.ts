@@ -1,22 +1,49 @@
 import { describe, expect, it } from 'vitest';
-import { Crowd, type CrowdDeps, MAD_GIVE_UP_M, MAD_S, MAD_SHOUT_GAP_S, type Npc, SHOVE_HP } from '#game/pedestrians';
-import type { CarBody } from '#game/sim/car-body';
+import { CarMode } from '#game/cars';
+import {
+  Crowd,
+  type CrowdCar,
+  type CrowdDeps,
+  DARK_WALK_ON_S,
+  MAD_GIVE_UP_M,
+  MAD_S,
+  MAD_SHOUT_GAP_S,
+  NIGHT_PACE_UP,
+  NIGHT_STOP_CUT,
+  NIGHT_WALK_LONGER,
+  type Npc,
+  SHOVE_HP,
+  STAND_MIN_LIGHT,
+} from '#game/pedestrians';
 import type { BuildingIndex } from '#world/buildings';
 import type { RoadLine } from '#world/roads';
 
 // a round car (as long as it's wide), so its spine is a point and the crowd's push is plain distance
-const car = (x: number, z: number): CarBody => ({ x, z, h: 0, T: { lengthM: 1.8, widthM: 1.8 } });
+const car = (x: number, z: number, v = 0, vh = 0, mode: CarMode = CarMode.PARKED): CrowdCar => ({
+  x,
+  z,
+  h: vh,
+  vh,
+  v,
+  mode,
+  T: { lengthM: 1.8, widthM: 1.8 },
+});
 
 // One footpath along x from -200 to 200 and no roads in the grid (so nothing spawns); the player on foot at the origin.
 function crowd() {
   const toasts: string[] = [],
     later: string[] = [],
     hurts: number[] = [],
-    shoves: { dx: number; dz: number }[] = [];
+    shoves: { dx: number; dz: number }[] = [],
+    rolls = { n: 0 }, // how often the game's stream is rolled
+    // a house wall the crowd collides with: none unless a test sets one (pushes o out and says so, as BuildingIndex.collide)
+    walls = { collide: (_o: { x: number; z: number }, _r: number) => false };
   const player = { x: 0, z: 0 },
     // knocks: whether the ragdolls take a car's hit (your car, fast enough, room for one more): they decide, not the crowd
     drive = { inCar: false, outOfReach: false, airborne: false, knocks: false },
-    cars: CarBody[] = [];
+    // how dark it is, and how lit the ground is wherever anyone stands (one value for the whole path)
+    sky = { dark: 0, light: 1 },
+    cars: CrowdCar[] = [];
   const path: RoadLine = {
     p: [
       [-200, 0],
@@ -28,12 +55,22 @@ function crowd() {
   const deps: CrowdDeps = {
     roads: { lines: [path], grid: new Map() },
     // only what the pedestrians touch; a real index needs the map data
-    buildings: { collide: () => false, footprints: [] } as unknown as BuildingIndex,
+    buildings: {
+      collide: (o: { x: number; z: number }, r: number) => walls.collide(o, r),
+      footprints: [],
+    } as unknown as BuildingIndex,
     labels: [],
     walkOffset: () => 0,
     coarse: false,
     hour: 10,
-    rnd: () => 0.5,
+    get dark() {
+      return sky.dark;
+    },
+    lightAt: () => sky.light,
+    rnd: () => {
+      rolls.n++;
+      return 0.5;
+    },
     pick: a => a[0],
     advance: n => {
       n.dir = -n.dir;
@@ -89,7 +126,7 @@ function crowd() {
   const run = (secs: number) => {
     for (let t = 0; t < secs; t += 0.05) c.update(player, 0.05);
   };
-  return { c, n, player, drive, cars, toasts, later, hurts, shoves, run };
+  return { c, n, player, drive, sky, cars, toasts, later, hurts, shoves, rolls, walls, run };
 }
 
 describe('a crowd larger than the area and the hour want', () => {
@@ -228,5 +265,252 @@ describe('pedestrians you drive into', () => {
     w.n.idle = 0;
     w.c.stare(w.n, 5, 10);
     expect(w.n.idle).toBe(0);
+  });
+});
+
+describe('pedestrians and a car coming at them', () => {
+  const EAST = Math.PI / 2; // a line of travel heading east, along the path
+  // drives the car on east at its speed while the crowd steps, as the game's step would
+  const drive = (w: ReturnType<typeof crowd>, c: CrowdCar, secs: number) => {
+    for (let t = 0; t < secs; t += 0.05) {
+      c.x += Math.sin(c.vh) * c.v * 0.05;
+      c.z -= Math.cos(c.vh) * c.v * 0.05;
+      w.c.update(w.player, 0.05);
+    }
+  };
+  const aimed = (w: ReturnType<typeof crowd>, v: number, z = 0, mode: CarMode = CarMode.PLAYER) => {
+    const c = car(w.n.x - 20, z, v, EAST, mode);
+    w.cars.push(c);
+    w.drive.inCar = true;
+    w.drive.knocks = true; // a hit knocks them over: the dodge has to keep them out of reach
+    return c;
+  };
+
+  it('jump clear of a car at 8 m/s, freezing a moment first, and are not knocked over', () => {
+    const w = crowd(),
+      c = aimed(w, 8);
+    drive(w, c, 1.3); // seen 10 m off, 1.25 s in: they freeze
+    expect(w.n.dodge?.s).toBeGreaterThan(0);
+    expect(Math.abs(w.n.z)).toBeLessThan(0.01);
+    drive(w, c, 0.7); // then dash, before it reaches them at about 2.3 s
+    expect(w.n.dodge).toBeDefined();
+    expect(w.n.down).toBeFalsy();
+    expect(Math.abs(w.n.z)).toBeGreaterThan(1.3); // off its path: 0.9 m of car and 0.4 m of person
+    drive(w, c, 1);
+    expect(w.n.down).toBeFalsy(); // it has gone by
+  });
+
+  it('still get hit by a car at 20 m/s', () => {
+    const w = crowd(),
+      c = aimed(w, 20);
+    drive(w, c, 1.2);
+    expect(w.n.down).toBe(true);
+  });
+
+  it('leave a car alone that passes wide of them, or that is parked', () => {
+    const wide = crowd();
+    drive(wide, aimed(wide, 8, 3), 3);
+    expect(wide.n.dodge).toBeUndefined();
+    const parked = crowd();
+    parked.cars.push(car(parked.n.x - 3, 0));
+    drive(parked, parked.cars[0], 1);
+    expect(parked.n.dodge).toBeUndefined();
+  });
+
+  it("don't jump from traffic, which keeps to its lane", () => {
+    const w = crowd(),
+      c = aimed(w, 8, 0, CarMode.AI);
+    drive(w, c, 0.9);
+    expect(w.n.dodge).toBeUndefined();
+  });
+
+  it("don't jump while angry", () => {
+    const angry = crowd();
+    angry.n.mad = MAD_S;
+    angry.drive.inCar = true; // you in your car nearby: they wait, glaring, rather than run at you
+    const c = car(angry.n.x - 20, 0, 8, EAST, CarMode.PLAYER);
+    angry.cars.push(c);
+    drive(angry, c, 0.5);
+    expect(angry.n.dodge).toBeUndefined();
+  });
+
+  it("roll the game's stream the same with a jump: it only puts their next stop off", () => {
+    // walking east, due a new stop (two rolls) 1.5 s in: the jump, from 1.25 s, falls across it
+    const walker = (w: ReturnType<typeof crowd>) => {
+      w.n.idle = 0;
+      w.n.walk = 1.5;
+      return w;
+    };
+    const quiet = walker(crowd()),
+      jumping = walker(crowd()),
+      c = aimed(jumping, 8);
+    drive(quiet, car(-1000, 0), 4);
+    drive(jumping, c, 4);
+    expect(jumping.n.dodge).toBeDefined();
+    expect(jumping.n.down).toBeFalsy();
+    expect(quiet.rolls.n).toBe(2);
+    expect(jumping.rolls.n).toBe(quiet.rolls.n);
+  });
+
+  it('jump from a car reversing at them, and from a police car', () => {
+    const reversing = crowd(),
+      back = car(reversing.n.x + 20, 0, -8, EAST, CarMode.PLAYER); // east of them, nose east, backing west
+    reversing.cars.push(back);
+    reversing.drive.inCar = true;
+    drive(reversing, back, 1.4);
+    expect(reversing.n.dodge).toBeDefined();
+    const police = crowd(),
+      p = aimed(police, 8, 0, CarMode.POLICE);
+    drive(police, p, 1.4);
+    expect(police.n.dodge).toBeDefined();
+  });
+
+  it('jump away from a house wall, to the other side of the car', () => {
+    const w = crowd();
+    // a wall 1 m north of the path's other side: everything south of z = 1 is open, beyond it is a house
+    w.walls.collide = (o, r) => {
+      if (o.z + r <= 1) return false;
+      o.z = 1 - r;
+      return true;
+    };
+    const c = aimed(w, 8);
+    drive(w, c, 2);
+    expect(w.n.down).toBeFalsy();
+    expect(w.n.z).toBeLessThan(-1.3); // dashed south, away from the wall, out of the car's reach
+  });
+
+  it('give up a jump they were hit in, and never finish it later', () => {
+    const w = crowd(),
+      c = aimed(w, 20);
+    drive(w, c, 1.2);
+    expect(w.n.down).toBe(true);
+    expect(w.n.dodge?.s ?? 0).toBe(0);
+    // back on their feet, angry, then calm again: nothing sends them sideways along the old car's line
+    w.cars.length = 0;
+    w.n.down = false;
+    w.n.mad = 0.1;
+    const z = w.n.z;
+    drive(w, c, 0.5);
+    expect(w.n.dodge?.s ?? 0).toBe(0);
+    expect(w.n.lost === undefined || Math.abs(w.n.z - z) < 1.5).toBe(true);
+  });
+
+  it('give up a jump when a shot knocks them over, and keep their way back once up', () => {
+    const w = crowd(),
+      c = aimed(w, 8);
+    drive(w, c, 1.3);
+    expect(w.n.dodge?.s).toBeGreaterThan(0);
+    // a weapon hit, as the ragdolls do it: down, with no anger and nothing done to the jump
+    w.n.down = true;
+    w.cars.length = 0;
+    w.c.update(w.player, 0.05);
+    // up again, as the ragdolls' standUp leaves them: off their path, running back to it
+    w.n.down = false;
+    w.n.z = -5;
+    w.n.lost = 5;
+    for (let i = 0; i < 20; i++) w.c.update(w.player, 0.05); // a second up: an old jump would have run out and reset lost
+    expect(w.n.dodge?.s ?? 0).toBe(0);
+    expect(w.n.lost).toBeLessThan(5); // counting down, not started again at LOST_MAX_S or more
+    expect(Math.abs(w.n.z)).toBeLessThan(5); // closing in on their path
+  });
+
+  it('clear a Volvo-size car at 13 m/s dead centre, and are hit at 17 m/s', () => {
+    const volvo = (w: ReturnType<typeof crowd>, v: number) => {
+      const c = { ...car(w.n.x - 25, 0, v, EAST, CarMode.PLAYER), T: { lengthM: 4.8, widthM: 1.8 } };
+      w.cars.push(c);
+      w.drive.inCar = true;
+      w.drive.knocks = true;
+      return c;
+    };
+    const slow = crowd();
+    drive(slow, volvo(slow, 13), 3);
+    expect(slow.n.down).toBeFalsy();
+    const fast = crowd();
+    drive(fast, volvo(fast, 17), 3);
+    expect(fast.n.down).toBe(true);
+  });
+
+  it('run back to their path once the car has gone', () => {
+    const w = crowd(),
+      c = aimed(w, 8);
+    drive(w, c, 2);
+    expect(w.n.lost).toBeGreaterThan(0);
+    drive(w, c, 4);
+    expect(Math.abs(w.n.z)).toBeLessThan(0.05);
+  });
+});
+
+describe('pedestrians after dark', () => {
+  // walking on and on, with no stop due: how far they get in 2 s
+  const walked = (dark: number) => {
+    const w = crowd();
+    Object.assign(w.n, { idle: 0, walk: 1e9 });
+    w.sky.dark = dark;
+    const t0 = w.n.t;
+    w.run(2);
+    return w.n.t - t0;
+  };
+  // one step at the end of a walk: the stop they take and the walk after it, and how often the game's stream rolled
+  const stopAt = (dark: number, light = 1) => {
+    const w = crowd();
+    Object.assign(w.n, { idle: 0, walk: 0.01 });
+    w.sky.dark = dark;
+    w.sky.light = light;
+    w.c.update(w.player, 0.05);
+    return { idle: w.n.idle, walk: w.n.walk, rolls: w.rolls.n, w };
+  };
+
+  it('walk faster in the dark, eased in with it', () => {
+    const day = walked(0);
+    expect(walked(1)).toBeCloseTo(day * (1 + NIGHT_PACE_UP), 6);
+    expect(walked(0.5)).toBeCloseTo(day * (1 + NIGHT_PACE_UP / 2), 6); // halfway through dusk: halfway there
+  });
+
+  it('stop less long and less often in the dark, eased in with it', () => {
+    const day = stopAt(0),
+      night = stopAt(1),
+      dusk = stopAt(0.5);
+    expect(day.idle).toBe(3 + 0.5 * 12); // the stop the rolls give by day, as before
+    expect(night.idle).toBeCloseTo(day.idle * (1 - NIGHT_STOP_CUT), 6);
+    expect(night.walk).toBeCloseTo(day.walk * (1 + NIGHT_WALK_LONGER), 6);
+    expect(dusk.idle).toBeCloseTo(day.idle * (1 - NIGHT_STOP_CUT / 2), 6);
+  });
+
+  it("don't stand about where it's dark: they walk on and stop under the next light", () => {
+    const dark = stopAt(1, STAND_MIN_LIGHT / 2);
+    expect(dark.idle).toBe(0);
+    expect(dark.walk).toBe(DARK_WALK_ON_S);
+    dark.w.sky.light = 1; // walked on into a lamp's pool
+    dark.w.run(DARK_WALK_ON_S + 0.1);
+    expect(dark.w.n.idle).toBeGreaterThan(0);
+  });
+
+  it('by day the light at their feet makes no difference', () => {
+    expect(stopAt(0, 0).idle).toBe(stopAt(0, 1).idle);
+  });
+
+  it("roll the game's stream the same for a stop by day and by night, and not at all while looking for light", () => {
+    const day = stopAt(0).rolls,
+      none = stopAt(0, 1),
+      walkOn = stopAt(1, 0);
+    expect(day).toBeGreaterThan(0);
+    expect(stopAt(1).rolls).toBe(day); // a stop at night, in the light: the same two rolls
+    // walking on from a dark spot rolls nothing: one roll fewer per number a stop takes
+    Object.assign(none.w.n, { walk: 1e9 }); // a step with no stop due, to count what the rest of the step rolls
+    const before = none.w.rolls.n;
+    none.w.c.update(none.w.player, 0.05);
+    const rest = none.w.rolls.n - before;
+    expect(walkOn.rolls).toBe(rest);
+    expect(day - rest).toBe(2);
+  });
+
+  it('never cut a stare short: someone stared at in the dark stands the stare out', () => {
+    const w = crowd();
+    Object.assign(w.n, { idle: 0, walk: 1e9 });
+    w.sky.dark = 1;
+    w.c.stare(w.n, 5, 3);
+    w.run(2.5);
+    expect(w.n.idle).toBeGreaterThan(0); // still standing, not hurried on by the night
+    expect(w.n.idle).toBeCloseTo(3 - 2.5, 1);
   });
 });

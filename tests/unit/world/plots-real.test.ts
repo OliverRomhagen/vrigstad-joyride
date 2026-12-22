@@ -1,9 +1,11 @@
-// The plots on the real map (data/vrigstad.json): one per house, none overlapping, none on a road.
+// The plots on the real map (data/vrigstad.json): one per house, none overlapping, none on a road, and their driveways
+// and boundaries clear of each other.
 import { describe, expect, it } from 'vitest';
 import { BuildingIndex } from '#world/buildings';
 import { ROAD_WIDTH_M, RoadUse, type WorldData } from '#world/data';
 import { houseFronts } from '#world/furniture/houses';
 import { Heightfield } from '#world/heightfield';
+import { layoutBoundaries } from '#world/plot-boundaries';
 import { DrivewaySource, layoutPlots, propertyLineM } from '#world/plots';
 import { pointInPolygon, polygonBounds, segmentDistance } from '#world/polygon';
 import { RoadNetwork } from '#world/roads';
@@ -52,22 +54,91 @@ describe('the plots on the real map', () => {
   });
 
   it('runs no generated driveway through a building', () => {
-    // the driveway's strip, 0.25 m in from its edges and ends, sampled every 0.5 m
+    // each piece of the driveway's strip, a track's bend included, 0.25 m in from its edges and ends, every 0.5 m
     const through = plots.filter(p => {
       const d = p.driveway;
       if (d?.source !== DrivewaySource.INFERRED) return false;
-      const [ax, az, bx, bz] = d.p;
-      const length = Math.hypot(bx - ax, bz - az);
-      const [ux, uz] = [(bx - ax) / length, (bz - az) / length];
-      for (let t = 0.25; t <= length - 0.25; t += 0.5)
-        for (let w = -d.widthM / 2 + 0.25; w <= d.widthM / 2 - 0.25; w += 0.5) {
-          const [x, z] = [ax + ux * t - uz * w, az + uz * t + ux * w];
-          if (buildings.footprints.some(f => x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1 && pointInPolygon(f.p, x, z)))
-            return true;
-        }
+      for (let i = 2; i < d.p.length; i += 2) {
+        const [ax, az, bx, bz] = [d.p[i - 2], d.p[i - 1], d.p[i], d.p[i + 1]];
+        const length = Math.hypot(bx - ax, bz - az);
+        const [ux, uz] = [(bx - ax) / length, (bz - az) / length];
+        for (let t = 0.25; t <= length - 0.25; t += 0.5)
+          for (let w = -d.widthM / 2 + 0.25; w <= d.widthM / 2 - 0.25; w += 0.5) {
+            const [x, z] = [ax + ux * t - uz * w, az + uz * t + ux * w];
+            const inside = (f: (typeof buildings.footprints)[number]) =>
+              x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1 && pointInPolygon(f.p, x, z);
+            if (buildings.footprints.some(inside)) return true;
+          }
+      }
       return false;
     });
     expect(through.map(p => p.key)).toEqual([]);
+  });
+
+  it('lays no generated driveway on another', () => {
+    // each one's centre line, every 0.5 m, against the others' strips: Kyrkogatan had two, one asphalt, one gravel
+    const generated = plots.flatMap(p => (p.driveway?.source === DrivewaySource.INFERRED ? [p] : []));
+    const on: string[] = [];
+    for (const p of generated) {
+      const dp = p.driveway!.p;
+      for (const q of generated) {
+        const d = q.driveway!;
+        if (q === p || Math.hypot(d.p[0] - dp[0], d.p[1] - dp[1]) > 120) continue;
+        // every 0.5 m along each piece of p's, against each piece of q's
+        const hit = () => {
+          for (let i = 2; i < dp.length; i += 2) {
+            const [ax, az, bx, bz] = [dp[i - 2], dp[i - 1], dp[i], dp[i + 1]];
+            const length = Math.hypot(bx - ax, bz - az);
+            for (let t = 0; t <= length; t += 0.5) {
+              const [x, z] = [ax + ((bx - ax) * t) / length, az + ((bz - az) * t) / length];
+              for (let j = 2; j < d.p.length; j += 2)
+                // a track that joins another starts on its edge, which isn't on it
+                if (segmentDistance(x, z, d.p[j - 2], d.p[j - 1], d.p[j], d.p[j + 1]) < d.widthM / 2 - 0.05)
+                  return true;
+            }
+          }
+          return false;
+        };
+        if (hit()) on.push(`${p.key} on ${q.key}`);
+      }
+    }
+    expect(on).toEqual([]);
+  });
+
+  it("stands no hedge, fence or wall on a plot's driveway, its own or another's", () => {
+    // every 0.25 m of every run, against every driveway's strip 0.15 m in from its edges, the mapped ones too, with the
+    // roads the game gives: a house behind another has its driveway along the front plot's side, where six of them had
+    // a hedge or a fence down the middle
+    const roadLines = roads.lines.map((l, ri) => ({ p: l.p, c: l.c, use: D.r[ri].s, widthM: D.r[ri].w }));
+    const runs = layoutBoundaries(plots, ri => sides[ri].profile, {
+      buildings: buildings.footprints,
+      roads: roadLines,
+    });
+    const driveways = [
+      ...plots.flatMap(p => (p.driveway ? [p.driveway] : [])),
+      ...roadLines.flatMap(r =>
+        r.use === RoadUse.DRIVEWAY ? [{ p: r.p.flat(), widthM: r.widthM ?? ROAD_WIDTH_M[r.c] }] : [],
+      ),
+    ];
+    const on = new Set<string>();
+    for (const r of runs) {
+      const box = polygonBounds(r.p);
+      for (const d of driveways) {
+        const b = polygonBounds(d.p);
+        if (b.x0 > box.x1 + 3 || b.x1 < box.x0 - 3 || b.z0 > box.z1 + 3 || b.z1 < box.z0 - 3) continue;
+        for (let i = 2; i < r.p.length; i += 2) {
+          const length = Math.hypot(r.p[i] - r.p[i - 2], r.p[i + 1] - r.p[i - 1]);
+          for (let t = 0; t <= length; t += 0.25) {
+            const x = r.p[i - 2] + ((r.p[i] - r.p[i - 2]) * t) / (length || 1);
+            const z = r.p[i - 1] + ((r.p[i + 1] - r.p[i - 1]) * t) / (length || 1);
+            for (let j = 2; j < d.p.length; j += 2)
+              if (segmentDistance(x, z, d.p[j - 2], d.p[j - 1], d.p[j], d.p[j + 1]) < d.widthM / 2 - 0.15)
+                on.add(r.key);
+          }
+        }
+      }
+    }
+    expect([...on]).toEqual([]);
   });
 
   it('lets no two plots overlap by more than the growing step', () => {
