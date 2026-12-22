@@ -7,6 +7,7 @@ import ChevronRight from '@lucide/svelte/icons/chevron-right';
 import Fish from '@lucide/svelte/icons/fish';
 import House from '@lucide/svelte/icons/house';
 import Ticket from '@lucide/svelte/icons/ticket';
+import UsersRound from '@lucide/svelte/icons/users-round';
 import { fmtKr } from '#game/economy';
 import type { MenuTabs, PlayCounts } from '#game/menu-tabs.svelte';
 
@@ -14,10 +15,13 @@ const {
   tabs,
   counts,
   backToTorget,
+  openCharacters,
 }: {
   tabs: Pick<MenuTabs, 'opens'>;
   counts: PlayCounts;
   backToTorget: () => void;
+  /** opens the character builder on its Characters tab, with ?lab=characters (#1872); null without the lab */
+  openCharacters: (() => void) | null;
 } = $props();
 </script>
 
@@ -54,6 +58,12 @@ const {
         <House aria-hidden="true" /><span>Back to Torget</span>
         <ChevronRight class="go" aria-hidden="true" />
       </button>
+      {#if openCharacters}
+        <button type="button" onclick={openCharacters}>
+          <UsersRound aria-hidden="true" /><span>Change character</span>
+          <ChevronRight class="go" aria-hidden="true" />
+        </button>
+      {/if}
     </div>
   </section>
 {/if}

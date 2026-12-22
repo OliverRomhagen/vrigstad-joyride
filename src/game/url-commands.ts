@@ -20,6 +20,7 @@ import { MenuTab } from './menu-tab';
 import { Connector, NetParam } from './net/connector-names';
 import { GPU_PARAM, GpuBackend } from './render/gpu-backend';
 import { SETTINGS, SettingKind, wordOf } from './settings.svelte';
+import { CHARACTER_PARAM, PLAYABLE_ORDER } from './sim/playable';
 
 export interface UrlCommandDeps {
   /** the page's query string now: `location.search` */
@@ -96,6 +97,7 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
       help: 'sounds the same in both ears, or placed as a head hears them',
     },
     { key: 'tune', help: 'tunables, key:value,…: tune list has the keys' },
+    { key: CHARACTER_PARAM, values: PLAYABLE_ORDER, help: 'who you play as, with ?lab=characters' },
     { key: 'wear', help: 'items and their tiers, with ?lab=powers: raketen:3,dojorna:1,armbandet:2 (1–3; alone, 3)' },
     { key: 'seed', help: 'the trisslott seed: a whole number' },
     { key: 'capture', help: 'the camera hook the trailer rig uses, with any value' },
