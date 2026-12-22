@@ -6,10 +6,15 @@ import { choice, command, group, num, optional, toggle, word } from './command-a
 import type { Commands } from './commands';
 import { SETTINGS, type Setting, SettingKind, type Settings, type SettingValue, wordOf } from './settings.svelte';
 
-/** Adds `settings`, which lists the player's settings and changes one, with `reset` under it. */
+/**
+ * Adds `settings`, which lists the player's settings and changes one, with `reset` under it. `catchUp` brings the
+ * values the game moves by itself (the hour as the clock runs) up to date before each run, so a change is compared
+ * with what the game has now, not with what it last wrote.
+ */
 export function registerSettingsCommands(
   commands: Pick<Commands, 'register'>,
   settings: Pick<Settings, 'get' | 'set' | 'reset' | 'waitingForReload' | 'isAvailable' | 'heldWhy'>,
+  catchUp: () => void = () => {},
 ): void {
   const all: readonly Setting[] = Object.values(SETTINGS);
   const byId = new Map(all.map(s => [s.id, s]));
@@ -38,6 +43,7 @@ export function registerSettingsCommands(
           help: 'put every setting back to its default',
           args: [],
           run: () => {
+            catchUp();
             settings.reset();
             return 'Every setting is back to its default.' + reloadNote();
           },
@@ -45,6 +51,7 @@ export function registerSettingsCommands(
       },
       args: [optional(choice('setting', () => all.map(s => s.id))), optional(word('value'))],
       run: ({ setting: id, value }) => {
+        catchUp();
         const setting = id === undefined ? undefined : byId.get(id);
         if (!setting) return all.map(line).join('\n') + reloadNote();
         if (value === undefined) return line(setting);

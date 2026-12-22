@@ -979,7 +979,7 @@ registerBuilderCommands(commands, {
   toggleMode: on => buildMode.toggle(on),
 });
 registerEmoteCommand(commands, player, whyCantEmote);   // emote dance, emote kiss, …
-registerSettingsCommands(commands, settings);   // settings outlines off, settings reset: as the pause menu does, saved
+registerSettingsCommands(commands, settings, () => keepTimeSettings());   // settings outlines off, settings reset: as the pause menu does, saved; the hour caught up with the clock first, which the game writes only while paused
 // lab on <id> writes ?lab= and loads the page again, with ?at= so you start where you stand (or where the car you drive does)
 registerLabCommands(commands, { lab, search: () => location.search, reload: search => { location.search = search; }, at: () => atParam(spotNow()) });
 registerUrlCommand(commands, { search: () => location.search, reload: search => { location.search = search; }, at: () => atParam(spotNow()), vehicleIds: VEHICLES.map(v => v.id) });   // url clouds=clear time=18
