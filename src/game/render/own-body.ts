@@ -1,4 +1,4 @@
-// A playable character's own body (?lab=conny, ?lab=lillebror): boxes in colours of their own, on the box person's
+// A playable character's own body (?character=conny, ?character=lillebror): boxes in colours of their own, on the box person's
 // joints (BOX_PERSON in person-body.ts), so they walk, emote and ride the motocross bike as it does: the poses and the
 // bike's riding pose (bike-rider.ts) are measured on those joints. Kaparen's (#1486) is built the same way by hand; one
 // builder for every drafted body is #1537.

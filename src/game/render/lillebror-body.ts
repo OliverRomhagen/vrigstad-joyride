@@ -1,4 +1,4 @@
-// EPA-lillebror, the player as the EPA gang's youngest (?lab=lillebror, #1540): a kid in a dark hoodie with the gang's
+// EPA-lillebror, the player as the EPA gang's youngest (?character=lillebror, #1540): a kid in a dark hoodie with the gang's
 // green on the chest, his cap on backwards with its green brim to the chase camera, and white sneakers with the neon-green
 // sole stripe his tracks come from. Drafted in the people workbench (docs/plans/npc-drafts/people-model.ts,
 // BodyKind.EPA_KID), with the Basbazookan at rest: here he carries nothing, so nothing gives him away.
