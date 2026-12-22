@@ -39,7 +39,7 @@ import { col, srgb } from '#world/three-legacy';
 import { oilTexture } from './car-damage';
 import { type CastWalker, castWalker } from './cast-mesh';
 import { INK_FLAG } from './ink-flag';
-import { blob, blobParts, boxGeo, carGeo, mergeGeo, paintMat } from './models';
+import { blob, blobParts, boxGeo, cached, carGeo, mergeGeo, paintMat } from './models';
 import { ringMaterial, SKROT_COLOUR } from './places';
 import { smooth } from './pose-blend';
 import { HAND_FONT } from './price-tags';
@@ -807,7 +807,10 @@ function pelleRig(): PelleRig {
   const walker = castWalker(PLAT_PELLE),
     { hipY } = PLAT_PELLE.body,
     hips = new THREE.Group(),
-    sheet = new THREE.Mesh(boxGeo(SHEET_PARTS), paintMat);
+    sheet = new THREE.Mesh(
+      cached('skroten-sheet', () => boxGeo(SHEET_PARTS)), // cached as the rest of him: the wiki's garage frees none of him
+      paintMat,
+    );
   const walking = castWalker(PLAT_PELLE_WALKING),
     arms = walking.arms!;
   hips.position.y = hipY;

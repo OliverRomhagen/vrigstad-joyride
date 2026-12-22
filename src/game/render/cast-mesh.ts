@@ -142,7 +142,8 @@ export function castWalker(p: CastPerson, { castShadow = true }: CastMeshOptions
           ]
         : []),
     ],
-    key = `cast-walker:${JSON.stringify([allParts(parts), p.grime, p.id.length])}`,
+    // keyed by limb, not by allParts: limbs that meet at x = 0 and share no boxes can split the same flat list two ways
+    key = `cast-walker:${JSON.stringify([parts.body, parts.face, limbs.map(l => l.boxes), p.grime, p.id.length])}`,
     keys = [`${key}:body`, ...limbs.map((_, i) => `${key}:${i}`)];
   if (keys.some(k => !geoCache[k])) {
     const geos = [boxGeo([...parts.body, ...parts.face]), ...limbs.map(l => boxGeo(l.boxes))];
