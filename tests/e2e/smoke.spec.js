@@ -1381,6 +1381,18 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#prompt')).toHaveText(/^EPut the wand away/);
     await page.keyboard.press('KeyE');
     await expect.poll(async () => (await state(page)).catWand).toBeNull();
+    // the mode's `time noon; time hold` is the link's hour: putting the tab away, when the game writes the hour it left
+    // off at, saves none of it, so the next plain visit still keeps Swedish time (#1871)
+    const savedTime = await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+      const { values = {} } = JSON.parse(localStorage.getItem('vrigstad-joyride.settings') ?? '{}');
+      return { swedish: values['swedish-time'], runs: values['clock-runs'] };
+    });
+    // not saved, or saved as the defaults by some other setting: never the mode's held clock
+    expect(savedTime.swedish).not.toBe(false);
+    expect(savedTime.runs).not.toBe(false);
     expect(errors).toEqual([]);
   });
 

@@ -396,7 +396,7 @@ const filmGrain = new FilmGrain(document.body, lab.on('grain'));
 // ?time=18.5 starts at that hour today and runs from there; ?cycle=off holds it there, and a link's time holds for its visit. Without one, the pause
 // menu's Time settings say where the clock starts (#1871): Swedish time, or the hour the last visit left off at, running or held. The console's `time` changes them while you play (#575)
 const dayQs = new URLSearchParams(location.search);
-const linkTime = dayQs.has('time') || dayQs.has('cycle');   // the hour a link gives isn't saved
+let linkTime = dayQs.has('time') || dayQs.has('cycle');   // the hour a link gives isn't saved, nor one a ?mode= or ?cmd= sets with `time` (runningLinkLines), until you change the time yourself
 const swedishTime = linkTime ? !dayQs.get('time') && dayQs.get('cycle') !== CycleSetting.OFF : settings.get(SETTINGS.SWEDISH_TIME);
 const startHour = linkTime ? (dayQs.get('time') ? Number(dayQs.get('time')) : undefined) : swedishTime ? undefined : settings.get(SETTINGS.HOUR);   // undefined: now
 const dayClock = makeRealClock(Date.now(), startHour), dayPace = makePace(linkTime ? dayQs.get('cycle') !== CycleSetting.OFF : swedishTime || settings.get(SETTINGS.CLOCK_RUNS));
@@ -429,7 +429,7 @@ function keepTimeSettings(save = !linkTime) {
 }
 keepTimeSettings();
 document.addEventListener('visibilitychange', () => { if (document.hidden) keepTimeSettings(); });   // closed or put away while playing: the hour it left off at, which a phone may not say on pagehide
-function timeChanged() { daylight.apply(skyAt(dayClock, sky)); landLamps(); keepTimeSettings(true); loop.redraw(); }   // the lamps land lit or dark at once, as after a `time`; drawn behind the menu
+function timeChanged() { linkTime = false; daylight.apply(skyAt(dayClock, sky)); landLamps(); keepTimeSettings(); loop.redraw(); }   // the lamps land lit or dark at once, as after a `time`; drawn behind the menu
 settings.watch(SETTINGS.SWEDISH_TIME, on => { dayPace.real = on; if (on) { dayPace.speed = 1; dayPace.running = true; setToUtc(dayClock, Date.now()); } else dayPace.running = settings.get(SETTINGS.CLOCK_RUNS); timeChanged(); });   // off: on from Swedish time now
 // the hour and the clock are Swedish time's while it's on, as the menu shows by greying them out: `settings hour 19` and `settings reset` leave them be
 settings.watch(SETTINGS.HOUR, hour => { if (settings.get(SETTINGS.SWEDISH_TIME)) return; dayPace.real = false; setHour(dayClock, hour); timeChanged(); });
@@ -1018,15 +1018,21 @@ let linkLines = DEV ? new URLSearchParams(location.search).get('cmd') : null;
 const modeAsked = new URLSearchParams(location.search).get('mode')?.toLowerCase() ?? null;
 let mode = modeAsked && MODES.includes(modeAsked) ? modeAsked : null;
 if (modeAsked && !mode) console.warn(`?mode=${modeAsked} is no mode; the modes are ${MODES.join(', ')}`);
+// while a link's lines run: a `time` among them is the link's hour, kept from the Time settings as ?time= is. Watched here, not
+// by the lines' source, since a mode's macro runs its own lines as `script`
+let runningLinkLines = false;
 function runLinkLines() {
-  if (mode) { const out = commands.execute('macro ' + mode, 'url'); if (!out.ok) console.warn(`?mode=${mode} stopped: ${out.text}`); mode = null; }
-  if (!linkLines) return; const lines = linkLines; linkLines = null;   // once, whatever Start does next
-  history.replaceState(history.state, '', location.pathname + withParam(location.search, 'cmd', null) + location.hash);
-  for (const run of commands.executeLines(lines, 'url')) if (!run.outcome.ok) console.warn(`?cmd= stopped at ${run.line}: ${run.outcome.text}`); }
+  runningLinkLines = true;
+  try {
+    if (mode) { const out = commands.execute('macro ' + mode, 'url'); if (!out.ok) console.warn(`?mode=${mode} stopped: ${out.text}`); mode = null; }
+    if (!linkLines) return; const lines = linkLines; linkLines = null;   // once, whatever Start does next
+    history.replaceState(history.state, '', location.pathname + withParam(location.search, 'cmd', null) + location.hash);
+    for (const run of commands.executeLines(lines, 'url')) if (!run.outcome.ok) console.warn(`?cmd= stopped at ${run.line}: ${run.outcome.text}`);
+  } finally { runningLinkLines = false; } }
 fleet.registerCommands(commands, CIVILIAN_CAR_TYPES, paintsByName([...CIVILIAN_CAR_TYPES.values()].flatMap(t => specFor(t).cols)), () => view.camYaw, c => carName(c), makeRnd(crypto.getRandomValues(new Uint32Array(1))[0]!));   // car [model] [paint]; own stream, seeded per visit
 debugOverlay?.registerCommands(commands);
 if (DEV) registerPerfCommands(commands, perf);   // perf top
-registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(dayClock, sky)); landLamps(); }, () => keepTimeSettings(true));   // time <hour>: the lamps land lit or dark at once; the Time settings show and keep what changed
+registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(dayClock, sky)); landLamps(); }, () => { linkTime = runningLinkLines; keepTimeSettings(); });   // time <hour>: the lamps land lit or dark at once; the Time settings show and keep what changed, but for a link's
 
 // ---------- the menu: Esc or the Menu button stops the game and shows its tabs (src/game/pause-menu.ts, #1471) ----------
 const pause = new PauseMenu({ root: $('pause'), resumeEl: $('resume'), tabsEl: $('menu-tabs'), panelsEl: $('menu-panels'), titleEl: $('menu-title'), subtitleEl: $('menu-subtitle'), canvas, behind: [$('ui'), $('kmenu')], game, get input() { return input; }, panels, storage: () => localStorage });
