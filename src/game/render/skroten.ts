@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BoxPart } from '#game/box-part';
-import { PLAT_PELLE, PLAT_PELLE_WALKING, PLAT_PELLE_WORKING } from '#game/cast/plat-pelle';
+import { PELLE_CUP_ARM, PLAT_PELLE, PLAT_PELLE_WALKING, PLAT_PELLE_WORKING } from '#game/cast/plat-pelle';
 import { MARK_COLOUR, MarkPurpose } from '#game/interactions';
 import { SKROTEN_HOURS } from '#game/opening-hours';
 import {
@@ -33,17 +33,17 @@ import {
   yardFloorAt,
   yardToWorld,
 } from '#game/skroten-yard';
-import { type Owner, OwnerMode } from '#game/yard-owner';
+import { HUT_DOOR_UV, type Owner, OwnerMode } from '#game/yard-owner';
 import { pointInPolygon } from '#world/polygon';
 import { makeRnd } from '#world/random';
 import { col, srgb } from '#world/three-legacy';
 import { oilTexture } from './car-damage';
-import { type CastWalker, castPose, castWalker } from './cast-mesh';
+import { type CastWalker, castPose, castWalker, paintGrimeTogether } from './cast-mesh';
 import { CastStride, type StrideStyle } from './cast-stride';
 import { MARK_RING_WIDTH_M, markRingMaterial } from './ground-ring';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
-import { blob, blobParts, boxGeo, cached, carGeo, mergeGeo, paintMat } from './models';
+import { blob, blobParts, boxGeo, boxPart, cached, carGeo, mergeGeo, paintMat } from './models';
 import { smooth } from './pose-blend';
 import { HAND_FONT } from './price-tags';
 import { type Pose, Smoothing } from './smoothing';
@@ -102,6 +102,21 @@ const BEND_RAD = 0.3, // bending forward to pick the sheet up
 // the sheet in his hands, from his hips (m), and how it flies: forward, up onto the heap, over a little arc, tumbling
 const SHEET_HELD = { y: 0.3, z: 0.56 } as const,
   SHEET_FLIES = { z: 1.5, rise: 0.3, arc: 0.5, turns: 1.5 } as const;
+// His coffee: standing, he lifts the cup to his beard every few seconds (s from the start of each sip). Drinking, his arm
+// turns at the shoulder, the elbow and the wrist by SIP_POSE (rad, x y z as three.js turns them): worked out to bring the
+// mug's top to the front of his beard, over his mouth, tipped 0.5 rad towards him, with his elbow clear of his belly
+const SIP_EVERY_S = 7,
+  SIP_FIRST_S = 1.5, // the first, this long after he stops
+  SIP_RAISE_S = 0.6,
+  SIP_HOLD_S = 1,
+  SIP_STILL_PACE = 0.25, // standing: slower than this share of his pace
+  SIP_POSE = { shoulder: [-0.72, 0.49, 0.29], elbow: -0.48, wrist: [0.65, -0.17, -0.18] } as const;
+const MUG_SIDES = 12; // round enough to read as round, few enough for the cast's blocky look
+// His hut's door (#449): its size and its middle along the hut's end (m, from the hut's middle along v), the dark inside
+// behind it. It swings out, square to the wall, as far as the rules have it open (yard-owner.ts)
+const HUT_DOOR = { w: 0.95, h: 2, y: 1.3, v: HUT_DOOR_UV.v - HUT.v } as const,
+  DOOR_OPEN_RAD = 1.6,
+  THROUGH_M = 1.1; // he steps this far in from his spot outside the door, through the wall and out of sight
 const CAR_DETAIL_M = 150, // the cars wear the game's car models inside this distance of the yard's middle, on a computer
   CAR_LOAD_M = 300; // and the models start loading when you come this close
 const WRECK_SINK_M = 0.12; // a wreck's flat tyres
@@ -175,6 +190,9 @@ export class SkrotenMeshes {
   private readonly calm: Pick<MediaQueryList, 'matches'>;
   private neon: ((night: number, t: number, steady: boolean) => void) | null = null;
   private readonly leaf = new THREE.Group(); // the gate's, as it stands when shut
+  private readonly door = new THREE.Group(); // the hut's, at its hinge
+  private readonly doorIn: { x: number; z: number }; // the way into the hut through its door, in the world (a unit vector)
+  private sipS = 0; // his sips' cycle (s)
   private leafDropM = 0; // how much lower the ground lies where the leaf stands open than where it stands shut
   private ownerH = 0;
   private readonly middle = yardToWorld(0, YARD.depth / 2);
@@ -269,8 +287,7 @@ export class SkrotenMeshes {
         [HUT.w + 0.4, 0.15, HUT.d + 0.4, 0, 2.78, 0, '#3b3b3b'],
         [1.4, 0.9, 0.06, -1.6, 1.7, -HUT.d / 2 - 0.02, '#26323a'],
         [1.4, 0.9, 0.06, 1.2, 1.7, -HUT.d / 2 - 0.02, '#26323a'],
-        [0.06, 2, 0.95, HUT.w / 2 + 0.02, 1.3, 0.3, '#4a3a2a'],
-        [0.1, 0.1, 0.1, HUT.w / 2 + 0.07, 1.3, 0.65, '#c8c8c0'],
+        [0.012, HUT_DOOR.h, HUT_DOOR.w, HUT.w / 2 + 0.004, HUT_DOOR.y, HUT_DOOR.v, '#1c1e1d'], // the dark inside, behind the door
       ]),
       HUT.u,
       groundY(HUT.u, HUT.v),
@@ -400,6 +417,19 @@ export class SkrotenMeshes {
     this.leafDropM = groundY(0, LEAF_V_M) - groundY(-2 * YARD.gateHalf, LEAF_V_M);
     this.leaf.visible = false;
     yard.add(this.leaf);
+    // the hut's door, hinged on its side towards the road, its knob on the other: open, it stands clear of him on the side
+    // he never comes from
+    const door = new THREE.Mesh(
+      boxGeo([
+        [0.06, HUT_DOOR.h, HUT_DOOR.w, 0, HUT_DOOR.y, HUT_DOOR.w / 2, '#4a3a2a'],
+        [0.1, 0.1, 0.1, 0.05, HUT_DOOR.y, HUT_DOOR.w - 0.125, '#c8c8c0'],
+      ]),
+      paintMat,
+    );
+    door.castShadow = door.receiveShadow = true;
+    this.door.position.set(HUT.u + HUT.w / 2 + 0.02, groundY(HUT.u, HUT.v), HUT.v + HUT_DOOR.v - HUT_DOOR.w / 2);
+    this.door.add(door);
+    yard.add(this.door);
     // TILL SALU flat on the workshop's wall that faces the cars for sale, just off its face and clear of its plinth
     const { saleSign } = g.layout;
     if (saleSign) {
@@ -448,6 +478,10 @@ export class SkrotenMeshes {
     owner.rotation.y = -this.ownerH;
     scene.add(owner);
     this.owner = owner;
+    const out = yardToWorld(HUT_DOOR_UV.u, HUT_DOOR_UV.v),
+      into = yardToWorld(HUT_DOOR_UV.lookU, HUT_DOOR_UV.lookV),
+      d = Math.hypot(into.x - out.x, into.z - out.z);
+    this.doorIn = { x: (into.x - out.x) / d, z: (into.z - out.z) / d };
   }
 
   // the game's car models for the cars standing alone: one model loaded per kind, its paint and the rest each drawn as one instanced
@@ -539,14 +573,22 @@ export class SkrotenMeshes {
     this.moveOwner(o, _drawnAt, dt);
   };
 
-  // Plåt-Pelle where the rules have him, drawn at `at`, his legs swinging as he walks, and throwing plåt as he works
+  // Plåt-Pelle where the rules have him, drawn at `at`, his legs swinging as he walks, throwing plåt as he works, going
+  // through his hut's door, and sipping his coffee
   private moveOwner(o: Owner, at: Readonly<Pose>, dt: number) {
     const { rig, owner: n } = this,
-      { walker, hips, sheet } = rig;
-    n.position.set(at.x, this.heightAt(at.x, at.z), at.z);
+      { walker, hips, sheet } = rig,
+      // in the door: stepping through it, in from his spot outside, at a walk
+      through = o.mode === OwnerMode.INSIDE && o.indoors > 0 && o.indoors < 1,
+      x = at.x + this.doorIn.x * o.indoors * THROUGH_M,
+      z = at.z + this.doorIn.z * o.indoors * THROUGH_M;
+    n.visible = o.indoors < 1;
+    n.position.set(x, this.heightAt(x, z), z);
     n.rotation.y = -at.h;
-    // lowered as his legs swing, so a foot stays on the ground; his blob shadow, on `n`, stays where it is
-    walker.root.position.y = -this.stride.step(at, dt);
+    this.door.rotation.y = DOOR_OPEN_RAD * smooth(o.door); // out, towards the yard
+    // lowered as his legs swing, so a foot stays on the ground; his blob shadow, on `n`, stays where it is. Through his
+    // door, he steps where he's drawn, in from his spot outside
+    walker.root.position.y = -this.stride.step({ x, z }, dt);
     hips.rotation.z = WADDLE_RAD * this.stride.roll;
     let pitch = -LEAN_BACK_RAD * this.stride.pace,
       working = false;
@@ -578,16 +620,35 @@ export class SkrotenMeshes {
         sheet.rotation.set(letGo + flown * SHEET_FLIES.turns * Math.PI * 2, 0, 0);
       }
     }
-    // his arms swing while he walks, against his legs; standing, he crosses them again
-    const walking = o.mode === OwnerMode.WALK,
+    // his arms swing while he walks, against his legs; standing, he crosses them again, unless he holds his coffee, in
+    // place of his right arm
+    const free = !working && (o.mode === OwnerMode.WALK || through || o.cup),
       arm = (ARM_SWING_RAD * walker.legs[0].rotation.x) / PELLE_STRIDE.legSwingRad; // as far through its swing as the legs, easing with them
     rig.arms[0].rotation.x = -arm;
     rig.arms[1].rotation.x = arm;
-    for (const a of rig.arms) a.visible = walking;
-    walker.body.visible = !working && !walking;
-    rig.walking.visible = walking;
+    rig.arms[0].visible = free && !o.cup;
+    rig.arms[1].visible = free;
+    rig.cupArm.visible = free && o.cup;
+    walker.body.visible = !working && !free;
+    rig.walking.visible = free;
     rig.working.visible = working;
+    // a sip now and then, standing; the first a while after he stops
+    if (o.cup && this.stride.pace < SIP_STILL_PACE) this.sipS += dt;
+    else this.sipS = SIP_EVERY_S - SIP_FIRST_S;
+    const lift = sipLift(this.sipS % SIP_EVERY_S);
+    const { shoulder: sh, elbow, wrist: wr } = SIP_POSE;
+    rig.cupArm.rotation.set(sh[0] * lift, sh[1] * lift, sh[2] * lift);
+    rig.cupElbow.rotation.x = elbow * lift;
+    rig.cupWrist.rotation.set(wr[0] * lift, wr[1] * lift, wr[2] * lift);
   }
+}
+
+// how far he has lifted his cup to his beard, t s into a sip: 0 at his belly, 1 drinking
+function sipLift(t: number) {
+  if (t < SIP_RAISE_S) return smooth(t / SIP_RAISE_S);
+  if (t < SIP_RAISE_S + SIP_HOLD_S) return 1;
+  if (t < 2 * SIP_RAISE_S + SIP_HOLD_S) return 1 - smooth((t - SIP_RAISE_S - SIP_HOLD_S) / SIP_RAISE_S);
+  return 0;
 }
 
 // how far he leans forward in a throw, t s from its start (rad; back is negative): bending to pick the sheet up, winding up,
@@ -833,6 +894,10 @@ interface PelleRig {
   arms: [THREE.Mesh, THREE.Mesh];
   /** his body as he throws, in place of `walker.body` */
   working: THREE.Mesh;
+  /** his right arm holding his coffee, in place of the free one, pivoted at the shoulder, and its forearm at the elbow */
+  cupArm: THREE.Group;
+  cupElbow: THREE.Group;
+  cupWrist: THREE.Group;
   /** the sheet he throws, in his cast's frame, so it flies on its own once he lets go */
   sheet: THREE.Mesh;
 }
@@ -841,6 +906,20 @@ const SHEET_PARTS: BoxPart[] = [
   [0.6, 0.45, 0.02, 0, 0, 0, '#9aa0a3'], // a sheet of galvanised plåt,
   [0.6, 0.04, 0.024, 0, -0.2, 0, '#8a4f2e'], // with a rusty edge
 ];
+
+// his hand round his mug: the mug a cylinder, the one round thing on the cast, with a rim and a disc of coffee on top. Sides
+// of MUG_SIDES are a crease apart under INK_CREASE_DEG, so only its top and bottom edges are inked, not every side
+function cupHandGeo() {
+  const { hand, mug: m } = PELLE_CUP_ARM,
+    top = m.y + m.h / 2,
+    cyl = (r: number, h: number, y: number) => new THREE.CylinderGeometry(r, r, h, MUG_SIDES).translate(m.x, y, m.z);
+  return mergeGeo([
+    ...hand.map(boxPart),
+    [cyl(m.r, m.h, m.y), m.body],
+    [cyl(m.r + 0.003, 0.012, top - 0.006), m.rim],
+    [cyl(m.r - 0.012, 0.004, top + 0.001), m.coffee],
+  ]);
+}
 
 function pelleRig(): PelleRig {
   const walker = castWalker(PLAT_PELLE),
@@ -867,6 +946,45 @@ function pelleRig(): PelleRig {
     a.position.y -= hipY;
     a.visible = false;
   }
+  // his right arm with his coffee, at the free right arm's shoulder: upper arm, forearm and hand, each turning at its joint,
+  // grimed as one where each sits on the arm
+  const { shoulderY, x: shoulderX } = PLAT_PELLE_WALKING.body.arms!,
+    { elbow, wrist } = PELLE_CUP_ARM,
+    [upperGeo, foreGeo] = (['upper', 'forearm'] as const).map(k =>
+      cached(`pelle-cup-arm:${k}`, () => boxGeo(PELLE_CUP_ARM[k])),
+    ),
+    handGeo = cached('pelle-cup-arm:hand', cupHandGeo);
+  if (!handGeo.userData.grimed) {
+    handGeo.userData.grimed = true;
+    const y = shoulderY + elbow.y;
+    paintGrimeTogether(
+      [
+        { geo: upperGeo, at: { x: -shoulderX, y: shoulderY, z: 0 } },
+        { geo: foreGeo, at: { x: -shoulderX, y, z: elbow.z } },
+        { geo: handGeo, at: { x: -shoulderX, y, z: elbow.z + wrist.z } },
+      ],
+      PLAT_PELLE.grime,
+      PLAT_PELLE.id.length,
+    );
+    for (const g of [upperGeo, foreGeo, handGeo]) bakeInkEdges(g, INK_CREASE_DEG);
+  }
+  const cupArm = new THREE.Group(),
+    cupElbow = new THREE.Group(),
+    cupWrist = new THREE.Group();
+  const limb = (geo: THREE.BufferGeometry) => {
+    const m = new THREE.Mesh(geo, paintMat);
+    m.castShadow = true;
+    m.userData[INK_FLAG] = true;
+    return m;
+  };
+  cupWrist.position.z = wrist.z;
+  cupWrist.add(limb(handGeo));
+  cupElbow.position.set(0, elbow.y, elbow.z);
+  cupElbow.add(limb(foreGeo), cupWrist);
+  cupArm.add(limb(upperGeo), cupElbow);
+  cupArm.position.set(-shoulderX, shoulderY - hipY, 0);
+  cupArm.visible = false;
+  hips.add(cupArm);
   walker.root.add(hips, sheet);
   sheet.visible = false;
   sheet.castShadow = true;
@@ -878,6 +996,9 @@ function pelleRig(): PelleRig {
     walking,
     arms,
     working,
+    cupArm,
+    cupElbow,
+    cupWrist,
     sheet,
   };
 }

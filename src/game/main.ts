@@ -205,7 +205,7 @@ import { Showroom } from './render/showroom';
 import { inYard, SKROT_HALL, yardFloorAt, yardLayout } from './skroten-yard';
 import { YardDog } from './yard-dog';
 import { YardDogMesh } from './render/yard-dog-mesh';
-import { YardOwner } from './yard-owner';
+import { OwnerMode, YardOwner } from './yard-owner';
 import { MOOSE_HIT_KEEP, MooseHerd } from './moose';
 import { MooseMesh } from './render/moose-mesh';
 import { SkrotenMeshes } from './render/skroten';
@@ -950,7 +950,7 @@ const skrotenOpen = () => isOpenAt(SKROTEN_HOURS, hourOf(dayClock));   // its ho
 let soldFrom: Car | null = null;
 // the car the village parked in place of each one sold, for the multiplayer lab to give the others too
 const replacedBy = new WeakMap<Car, Car>();
-const skroten: Skroten = new Skroten({ game, player, get owner() { return yardOwner.owner; }, get stars() { return wanted.stars; }, get isOpen() { return skrotenOpen(); }, openMenu, toast, atSkroten, liftAt: yard.workshop?.bay ?? null,
+const skroten: Skroten = new Skroten({ game, player, get owner() { return yardOwner.owner.mode === OwnerMode.INSIDE ? null : yardOwner.owner; }, get stars() { return wanted.stars; }, get isOpen() { return skrotenOpen(); }, openMenu, toast, atSkroten, liftAt: yard.workshop?.bay ?? null,
   modelId: c => vehicleVisuals.definition(meshed(c))?.id, carName, wallet,
   sellCar: c => { colony.hopOffCar(meshed(c)); actions.getOut(); soldFrom = game.lastCar; game.lastCar = null; removeCar(c); const nc = fleet.replaceSold(c, player); if (nc && lab.on('multiplayer')) replacedBy.set(c, nc); },
   openGarage: c => { if (garage.open(c)) flakeWarmer.warm(c.type, meshed(c).mesh); } });   // warmed on opening, so the first special paint tried on doesn't stall
@@ -961,7 +961,7 @@ buildings.addBarrier(skrotenGate);
 const canSpeak = () => !hud.toasting && game.titleCardShowT <= 0 && !!kmenu.hidden;   // nothing else is being said: Skroten's lines wait their turn
 const closingTime: ClosingTime = new ClosingTime({ get isOpen() { return skrotenOpen(); }, inYard: () => inYard(yard, player.x, player.z), get canSpeak() { return canSpeak(); }, toast });
 // Bulten, Plåt-Pelle's yard dog (src/game/yard-dog.ts): barks at you, chases you out with stars or after closing, and E pets him
-const yardOwner: YardOwner = new YardOwner({ inYard: (x, z) => inYard(yard, x, z), collide, rnd: makeRnd(449), heaps: yard.heaps, get you() { return game.inCar && game.pcar ? game.pcar : player; }, get inCar() { return game.inCar; }, get stars() { return wanted.stars; }, get isOpen() { return skrotenOpen(); }, get carOnRing() { return atSkroten() && Math.abs(game.pcar!.v) < RING_STOPPED_MS; }, get canSpeak() { return canSpeak(); }, chat: () => skroten.talk() });   // Plåt-Pelle working his yard (#449)
+const yardOwner: YardOwner = new YardOwner({ inYard: (x, z) => inYard(yard, x, z), collide, rnd: makeRnd(449), heaps: yard.heaps, get you() { return game.inCar && game.pcar ? game.pcar : player; }, get inCar() { return game.inCar; }, get stars() { return wanted.stars; }, get isOpen() { return skrotenOpen(); }, get carOnRing() { return atSkroten() && Math.abs(game.pcar!.v) < RING_STOPPED_MS; }, get canSpeak() { return canSpeak(); }, crowd: crowd.npcs, cars, chat: () => skroten.talk() });   // Plåt-Pelle working his yard (#449), and his hut
 const yardDog: YardDog = new YardDog({ inYard: (x, z) => inYard(yard, x, z), collide, rnd: makeRnd(687), get you() { return game.inCar && game.pcar ? game.pcar : player; }, owner: yardOwner.owner, get inCar() { return game.inCar; }, get stars() { return wanted.stars; }, get sentAfterYou() { return closingTime.sendsDog; }, cars, get canSpeak() { return canSpeak(); }, get cat() { const k = colony.owned; return k && !colony.home && !k.ride && !game.inCar ? k : null; }, metCat: good => colony.metDog(good), scareCat: from => colony.scare(from), playCat: (from, chasing) => colony.playDog(from, chasing), toast, shove: shovePlayer });
 const yardDogMesh = new YardDogMesh({ scene, groundAt, geoCache, boxGeo, paintMat, blob, dog: yardDog.dog, now: () => loop.drawnS });
 await step(LoadPartId.FINISHING);

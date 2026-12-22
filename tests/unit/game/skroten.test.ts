@@ -160,6 +160,9 @@ describe('Skroten', () => {
     expect(t.s.nearOwner({ x: at.x + 7, z: at.z })).toBe(true);
     Object.assign(t.g.player, { x: at.x + 3.1 });
     expect(t.s.nearOwner()).toBe(false);
+    Object.assign(t.g.player, { x: at.x + 2.9 });
+    Object.assign(t.g, { owner: null }); // in his hut: nobody to talk to
+    expect(t.s.nearOwner()).toBe(false);
     t.s.talk();
     t.s.talk();
     expect(t.calls).toEqual(['toast Plåt-Pelle: ' + OWNER_LINES[0], 'toast Plåt-Pelle: ' + OWNER_LINES[1]]);
