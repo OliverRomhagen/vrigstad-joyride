@@ -58,8 +58,8 @@ const whoNote = (name: string, coarse: boolean) =>
 // beside an RC toy's prompt (lab rc): the key that opens its build mode; on touch, a chip to tap, as the pad is full
 const buildNote = (label: string, coarse: boolean) =>
   coarse
-    ? `<button type="button" class="build" data-build>${label}</button>`
-    : `<span class="also"><kbd>${SECOND_KEY.LABEL}</kbd>${label}</span>`;
+    ? `<button type="button" class="build" data-build lang="sv">${label}</button>`
+    : `<span class="also"><kbd>${SECOND_KEY.LABEL}</kbd><span lang="sv">${label}</span></span>`;
 
 // the kiosk's prompt by its side: no E while the shutter is down, as it sells nothing then (E still gets her word that
 // it's shut); her night side is round the back
@@ -100,6 +100,9 @@ export class ActionPrompt {
   private readonly g: ActionPromptDeps;
   // the named character the prompt is beside, whose page B opens; null when it is beside none
   private whoNear: NamedCharacter | null = null;
+  // the prompt offers an RC toy's build mode (lab rc), which B opens: only then, not whenever a toy is in reach, as the
+  // prompt can be offering something else (a cat, the kiosk) with a toy beside it
+  private buildOffered = false;
   // what the prompt last showed: it is drawn a few times a second, and rewriting the same HTML would swap the who
   // chip out from under a finger
   private shown = '';
@@ -113,7 +116,7 @@ export class ActionPrompt {
       if (chip && this.whoNear) {
         g.showWho(this.whoNear);
         chip.blur(); // or Enter, the game's action key, would also press the chip again
-      } else if (build) {
+      } else if (build && this.buildOffered) {
         this.g.remote?.openWorkshop();
         build.blur();
       }
@@ -123,6 +126,11 @@ export class ActionPrompt {
   /** the named character the prompt is beside, whose page B opens; null when it is beside none */
   get who() {
     return this.whoNear;
+  }
+
+  /** the prompt offers an RC toy's build mode, which B opens (lab rc) */
+  get offersBuild() {
+    return this.buildOffered;
   }
 
   private show(pr: HTMLElement, html: string) {
@@ -158,6 +166,7 @@ export class ActionPrompt {
       c = canReach && !game.inCar && !places.inside ? nearestCar() : null,
       liftKr = game.inCar ? skrotenLiftRepairKr() : null;
     this.whoNear = null;
+    this.buildOffered = false;
     $('hide').hidden = !places.inside;
     if (places.inside) {
       $('hide').innerHTML = wanted.stars
@@ -236,6 +245,7 @@ export class ActionPrompt {
     } else if (!game.inCar && this.g.remote?.prompt) {
       pr.hidden = this.g.menuOpen;
       const build = this.g.remote.buildPrompt;
+      this.buildOffered = !!build;
       this.show(pr, '<kbd>E</kbd>' + this.g.remote.prompt + (build ? buildNote(build, coarse) : ''));
     } else if (c?.saleKr) {
       pr.hidden = this.g.menuOpen || !skrotenDeals(); // like the sell prompt, none when Plåt-Pelle would refuse: with stars, or closed

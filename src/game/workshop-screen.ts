@@ -15,8 +15,12 @@ export interface WorkshopLeave {
   label: string;
   act(): void;
   /** The button can't be pressed now (a build that can't be made can't be tried). Read as the screen draws, so what
-   * it reads must change the workshop's version. */
+   * it reads must change the workshop's version. It stays in the Tab order, with the screen's line saying why. */
   disabled?(): boolean;
+  /** Enter presses it, away from the screen's buttons, as it pays at a till; one way out at most, on a screen without a till. */
+  enter?: boolean;
+  /** The label's language, when it isn't English ('sv' for Prova). */
+  lang?: string;
 }
 
 /** A till: what's picked is paid for on one bill, from the wallet. */
@@ -37,7 +41,8 @@ export interface WorkshopPaint {
 
 /** What a workshop's screen draws into and reads. */
 export interface WorkshopScreenDeps<T extends string, S extends string> {
-  root: HTMLElement; // gets the screen's plates; its class `workshop` lays them out
+  root: HTMLElement; // gets the screen's plates; its class `workshop` lays them out. A dialog: it takes the focus while open
+  canvas: Pick<HTMLElement, 'focus'>; // gets the focus back on close, when what had it before is gone
   body: HTMLElement; // gets `bodyClass` while it's open, which hides the driving HUD
   bodyClass: string;
   panelId: PanelId;
@@ -50,6 +55,8 @@ export interface WorkshopScreenDeps<T extends string, S extends string> {
   subject(): string;
   /** The tab strip's name, for a screen reader. */
   tabsLabel: string;
+  /** The tabs' language, when it isn't English ('sv'), so a screen reader says them right. */
+  tabsLang?: string;
   /** The stats plate's name, for a screen reader. */
   statsLabel: string;
   /** The key strip at the foot: HTML, written by the caller, never from data. */
@@ -62,13 +69,27 @@ export interface WorkshopScreenDeps<T extends string, S extends string> {
 // what a button on the screen does, as its data-act says: `<act>` or `<act>:<argument>`; a way out's is its id
 const ACTS = { TAB: 'tab', SHELF: 'shelf', PICK: 'pick', PAY: 'pay', UNDO: 'undo' } as const;
 
+/** What refocusAct gives for the shelf's picked choice, where Enter pays or tries the build. */
+export const PICKED = 'picked';
+
 /**
- * The data-act of the button to focus again after a redraw, given the one that had the focus. A shelf's button is by its
- * place on the tab, so once the tab has changed (← or →) the same place is another shelf: the focus isn't put there, and
- * falls to the page, where Enter pays.
+ * The data-act of the button to focus again after a redraw, given the one that had the focus, or PICKED. Shelves are
+ * buttons by their place, so once the tab has changed (← or →) a shelf's place is another shelf: the focus goes to the
+ * picked choice instead. A choice's focus follows the pick (a number key, ↑ or ↓ to another shelf), so Enter then pays
+ * for or tries what is picked, rather than picking again the choice that had the focus.
  */
 export function refocusAct(focused: string | undefined, tabChanged: boolean): string | undefined {
-  return tabChanged && focused?.startsWith(ACTS.SHELF + ':') ? undefined : focused;
+  if (focused?.startsWith(ACTS.SHELF + ':') && tabChanged) return PICKED;
+  if (focused?.startsWith(ACTS.PICK + ':')) return PICKED;
+  return focused;
+}
+
+/**
+ * Whether Enter presses the screen's Enter way (the till's Betala, or a way out such as Prova): when the focus isn't on a
+ * button, whose own Enter would press it, or is on the picked choice, which picking again would leave as it is.
+ */
+export function enterPays(onButton: boolean, onPickedChoice: boolean): boolean {
+  return !onButton || onPickedChoice;
 }
 
 /** Draws a workshop while it's open, and takes its clicks and keys. */
@@ -94,13 +115,19 @@ export class WorkshopScreen<T extends string, S extends string> {
   // which reads its colour only when made, is made again from it
   private pickerSent = '';
   private pickerDown = false;
+  // what had the focus when the screen opened, which gets it back on close; null for the page itself
+  private focusBefore: HTMLElement | null = null;
+  private focusOnDraw = false; // the screen has just opened: its first draw puts the focus in it
 
   constructor(g: WorkshopScreenDeps<T, S>) {
     this.g = g;
     g.root.classList.add('workshop');
+    g.root.setAttribute('aria-modal', 'true');
+    g.root.tabIndex = -1; // takes the focus when no choice can: Enter pays from there
     g.root.innerHTML = '<div class="g-view"></div><p class="g-live" aria-live="polite"></p>';
     this.view = g.root.firstElementChild as HTMLElement;
     this.live = g.root.lastElementChild as HTMLElement;
+    this.live.id = `${g.root.id || 'workshop'}-line`; // a way out that can't be pressed points at it for why
     g.root.addEventListener('click', this.runAction);
     this.pickerHost = g.root.ownerDocument.createElement('div');
     this.pickerHost.className = 'g-picker';
@@ -132,10 +159,15 @@ export class WorkshopScreen<T extends string, S extends string> {
     const { workshop, root, body, till, paint } = this.g,
       open = workshop.isOpen;
     if (open !== this.wasOpen) {
-      if (open) this.g.panels.open(this.g.panelId);
-      else this.g.panels.close(this.g.panelId); // locks the mouse again if it was locked before
+      if (open) {
+        const had = root.ownerDocument.activeElement;
+        this.focusBefore = had instanceof HTMLElement && had !== root.ownerDocument.body ? had : null;
+        this.focusOnDraw = true;
+        this.g.panels.open(this.g.panelId);
+      } else this.g.panels.close(this.g.panelId); // locks the mouse again if it was locked before
       root.hidden = !open;
       if (!open) {
+        this.returnFocus();
         this.live.textContent = ''; // so the first line is read again next time it opens
         this.closePicker();
         this.drawnShelf = ''; // opened again, it starts at the plate's top
@@ -163,7 +195,12 @@ export class WorkshopScreen<T extends string, S extends string> {
     const { workshop, till } = this.g;
     if (!workshop.isOpen) return false;
     const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code),
-      onButton = e.target instanceof HTMLButtonElement;
+      onButton = e.target instanceof HTMLButtonElement,
+      onPicked =
+        onButton &&
+        e.target.dataset.act?.startsWith(ACTS.PICK + ':') &&
+        e.target.getAttribute('aria-pressed') === 'true',
+      enterWay = this.g.leave.find(l => l.enter);
     if (e.target instanceof Node && this.pickerHost.contains(e.target) && e.code !== 'Escape') return false; // its keys, if any got here
     if (e.code === 'Escape' || e.code === 'KeyE') {
       if (!e.repeat) workshop.close(); // a held E opened it: its repeats mustn't close it again
@@ -171,9 +208,21 @@ export class WorkshopScreen<T extends string, S extends string> {
     else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') workshop.stepShelf(e.code === 'ArrowUp' ? -1 : 1);
     else if (n) {
       if (!e.repeat) workshop.pick(Number(n[1]) - 1); // a number held since before the workshop opened picks nothing
-    } else if (till && (e.code === 'Enter' || e.code === 'NumpadEnter') && !onButton) till.pay();
-    else if (till && e.code === 'Backspace') till.undo();
-    else return false;
+    } else if (
+      (till || enterWay) &&
+      (e.code === 'Enter' || e.code === 'NumpadEnter') &&
+      enterPays(onButton, !!onPicked)
+    ) {
+      if (e.repeat) {
+        // a held Enter pays or tries once
+      } else if (till) till.pay();
+      else if (enterWay && !enterWay.disabled?.()) this.leaveBy(enterWay);
+    } else if (till && e.code === 'Backspace') till.undo();
+    else if (e.code === 'Space') {
+      // the game's Space (a jump on foot, the brake) waits while the screen is open; on a button, its own Space presses it
+      if (!onButton) e.preventDefault();
+      return true;
+    } else return false;
     e.preventDefault();
     this.update();
     return true;
@@ -181,7 +230,7 @@ export class WorkshopScreen<T extends string, S extends string> {
 
   private runAction = (e: MouseEvent) => {
     const el = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-act]');
-    if (!el || el.disabled) return;
+    if (!el || el.disabled || el.getAttribute('aria-disabled') === 'true') return;
     const { workshop, till } = this.g,
       [act, arg] = el.dataset.act!.split(':'),
       i = Number(arg);
@@ -196,14 +245,24 @@ export class WorkshopScreen<T extends string, S extends string> {
     else if (act === ACTS.UNDO) till?.undo();
     else {
       const way = this.g.leave.find(l => l.id === act);
-      if (way) {
-        workshop.close(); // first, so what you only tried on comes off
-        this.update(); // and off the panels, which would refuse a command (the exit) while a screen is open
-        way.act();
-      }
+      if (way) this.leaveBy(way);
     }
     this.update();
   };
+
+  private leaveBy(way: WorkshopLeave) {
+    this.g.workshop.close(); // first, so what you only tried on comes off
+    this.update(); // and off the panels, which would refuse a command (the exit) while a screen is open
+    way.act();
+  }
+
+  // the focus goes back where it was before the screen opened, or to the game's canvas when that is gone
+  private returnFocus() {
+    const back = this.focusBefore;
+    this.focusBefore = null;
+    if (back?.isConnected && !this.g.root.contains(back)) back.focus({ preventScroll: true });
+    else this.g.canvas.focus({ preventScroll: true });
+  }
 
   // puts the colour picker in its slot: made when the slot first shows, and taken down when it goes
   private placePicker(slot: Element | null, hadFocus: HTMLElement | null) {
@@ -279,17 +338,21 @@ export class WorkshopScreen<T extends string, S extends string> {
         const lo = Math.min(s.fromShare, s.toShare) * 100,
           hi = Math.max(s.fromShare, s.toShare) * 100,
           changed = s.from !== s.to;
-        return `<div class="g-stat"><span>${esc(s.label)}</span><div class="g-bar"><i style="width:${hi}%" class="${s.better ? 'up' : 'down'}"></i><i style="width:${lo}%"></i></div><span class="g-val">${esc(s.from)}${changed ? ` <em class="${s.better ? 'up' : 'down'}">→ ${esc(s.to)}</em>` : ''}</span></div>`;
+        return `<div class="g-stat"><span>${esc(s.label)}</span><div class="g-bar"><i style="width:${hi}%" class="${s.better ? 'up' : 'down'}"></i><i style="width:${lo}%"></i></div><span class="g-val">${esc(s.from)}${changed ? ` <em class="${s.better ? 'up' : 'down'}">→ ${esc(s.to)}<span class="g-sr"> (${s.better ? 'better' : 'worse'})</span></em>` : ''}</span></div>`;
       })
       .join('');
     const note = workshop.note(),
       said = workshop.line(),
       line = speaker ? `${speaker}: ${said}` : said,
       focused = root.ownerDocument.activeElement,
-      refocus = refocusAct(
-        focused instanceof HTMLElement && root.contains(focused) ? focused.dataset.act : undefined,
-        this.drawnTab !== workshop.tab,
-      );
+      hadFocusIn = this.focusOnDraw || (focused instanceof HTMLElement && root.contains(focused)),
+      refocus = this.focusOnDraw
+        ? PICKED // just opened: the focus goes in, on the picked choice
+        : refocusAct(
+            focused instanceof HTMLElement && root.contains(focused) ? focused.dataset.act : undefined,
+            this.drawnTab !== workshop.tab,
+          );
+    this.focusOnDraw = false;
     this.drawnTab = workshop.tab;
     const hadFocus = this.pickerHost.contains(focused) ? (focused as HTMLElement) : null; // the redraw takes the node out of the page, which drops its focus
     // the parts plate scrolls on a phone, and the redraw makes it anew at its top: on the same shelf, put it back where it was,
@@ -300,12 +363,12 @@ export class WorkshopScreen<T extends string, S extends string> {
     const leave = this.g.leave
       .map(
         l =>
-          `<button type="button" class="g-close" data-act="${esc(l.id)}"${l.disabled?.() ? ' disabled' : ''}>${esc(l.label)}</button>`,
+          `<button type="button" class="g-close" data-act="${esc(l.id)}"${l.lang ? ` lang="${esc(l.lang)}"` : ''}${l.disabled?.() ? ` aria-disabled="true" aria-describedby="${this.live.id}"` : ''}>${esc(l.label)}</button>`,
       )
       .join('');
     this.view.innerHTML = `
 <header class="g-top"><div class="g-sign">${esc(sign.title)}<small>${esc(sign.sub)}</small></div><div class="g-car plate"><b>${esc(this.g.subject())}</b></div>${till ? `<div class="g-kr plate">${fmtKr(till.kr())}</div>` : ''}</header>
-<div class="g-tabs" role="tablist" aria-label="${esc(this.g.tabsLabel)}">${tabs}</div>
+<div class="g-tabs" role="tablist" aria-label="${esc(this.g.tabsLabel)}"${this.g.tabsLang ? ` lang="${esc(this.g.tabsLang)}"` : ''}>${tabs}</div>
 <nav class="g-nav plate" aria-label="Shelves">${shelves}</nav>
 <section class="g-parts plate" aria-label="Parts">
   <p class="g-pelle" aria-hidden="true">${esc(line)}</p>
@@ -331,11 +394,15 @@ export class WorkshopScreen<T extends string, S extends string> {
       if (nav.scrollWidth > nav.clientWidth) nav.scrollLeft += o.left - n.left - (n.width - o.width) / 2;
       if (nav.scrollHeight > nav.clientHeight) nav.scrollTop += o.top - n.top - (n.height - o.height) / 2;
     }
-    // the button you were on is a new node now: focus it again, so Tab carries on from there instead of from the top
-    if (refocus)
-      this.view
-        .querySelector<HTMLElement>(`[data-act="${CSS.escape(refocus)}"]:not(:disabled)`)
-        ?.focus({ preventScroll: true });
+    // the button you were on is a new node now: focus it again, so Tab carries on from there instead of from the top. The
+    // focus stays in the screen: on the picked choice, else on the screen itself, where Enter still pays
+    const again = !refocus
+      ? null
+      : refocus === PICKED
+        ? this.view.querySelector<HTMLElement>(`[data-act^="${ACTS.PICK}:"][aria-pressed="true"]:not(:disabled)`)
+        : this.view.querySelector<HTMLElement>(`[data-act="${CSS.escape(refocus)}"]:not(:disabled)`);
+    if (again) again.focus({ preventScroll: true });
+    else if (hadFocusIn && !root.contains(root.ownerDocument.activeElement)) root.focus({ preventScroll: true });
   }
 
   // the bill, Ångra and Betala: what's picked, paid for at once

@@ -7,6 +7,7 @@ import { WorkshopScreen } from './workshop-screen';
 /** What the build mode's screen draws into and reads. */
 export interface ToyWorkshopHudDeps {
   stage: HTMLElement; // what its element goes in, over the canvas
+  canvas: Pick<HTMLElement, 'focus'>; // gets the focus back when the build mode closes
   body: HTMLElement; // gets .in-toy-workshop, which hides the HUD and the prompt
   workshop: ToyWorkshop;
   panels: Pick<Panels, 'register' | 'open' | 'close'>;
@@ -17,7 +18,7 @@ export interface ToyWorkshopHudDeps {
 const BODY_CLASS = 'in-toy-workshop';
 
 const KEYS =
-  '<span><kbd>← →</kbd>Tab</span><span><kbd>↑ ↓</kbd>Shelf</span><span><kbd>1–9</kbd>Pick</span><span><kbd>Esc</kbd>Avbryt</span><span>Drag to look round it</span><span>The toy looks the same whatever its parts, for now</span>';
+  '<span><kbd>← →</kbd>Tab</span><span><kbd>↑ ↓</kbd>Shelf</span><span><kbd>1–9</kbd>Pick</span><span><kbd>Enter</kbd><span lang="sv">Prova</span></span><span><kbd>Esc</kbd><span lang="sv">Avbryt</span></span><span>Drag to look round it</span><span>The toy looks the same whatever its parts, for now</span>';
 
 /** Makes the build mode's element and its screen. */
 export function toyWorkshopHud(g: ToyWorkshopHudDeps): WorkshopScreen<ToyTab, ToyShelf> {
@@ -30,6 +31,7 @@ export function toyWorkshopHud(g: ToyWorkshopHudDeps): WorkshopScreen<ToyTab, To
   const { workshop } = g;
   return new WorkshopScreen({
     root,
+    canvas: g.canvas,
     body: g.body,
     bodyClass: BODY_CLASS,
     panelId: PanelId.TOY_WORKSHOP,
@@ -39,6 +41,7 @@ export function toyWorkshopHud(g: ToyWorkshopHudDeps): WorkshopScreen<ToyTab, To
     speaker: '',
     subject: () => workshop.subject,
     tabsLabel: 'Bygg om',
+    tabsLang: 'sv',
     statsLabel: 'What it does to the toy',
     keys: KEYS,
     leave: [
@@ -46,13 +49,15 @@ export function toyWorkshopHud(g: ToyWorkshopHudDeps): WorkshopScreen<ToyTab, To
       {
         id: 'try',
         label: 'Prova',
+        lang: 'sv',
+        enter: true, // Enter tries the build, as it pays at the garage
         act: () => {
           const said = workshop.tryOn();
           if (said) g.toast(said, 3);
         },
         disabled: () => !!workshop.refusal,
       },
-      { id: 'cancel', label: 'Avbryt', act: () => {} }, // closing is all it does: the toy stays as it was
+      { id: 'cancel', label: 'Avbryt', lang: 'sv', act: () => {} }, // closing is all it does: the toy stays as it was
     ],
   });
 }

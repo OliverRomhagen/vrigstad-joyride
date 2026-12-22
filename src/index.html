@@ -352,7 +352,8 @@ body:is(.in-garage, .in-toy-workshop) #gl:active { cursor: grabbing; }
   grid-template-areas: "top top top" "tabs tabs tabs" "nav . parts" "nav stats parts" "nav keys parts"; gap: 10px 22px; }
 :is(.workshop, #look) > * { pointer-events: auto; }
 .workshop .g-view { display: contents; }   /* what each draw rebuilds; its plates are the grid's items */
-.workshop .g-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* Plåt-Pelle's line, for screen readers */
+.workshop .g-live, .workshop .g-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* Plåt-Pelle's line, and better or worse beside a stat's colour, for screen readers */
+.workshop:focus { outline: none; }   /* the screen itself takes the focus only when no choice can: its plates show where you are */
 :is(.workshop, #look) button { font: inherit; color: inherit; cursor: pointer; }
 :is(.workshop, #look) button:disabled { cursor: not-allowed; }
 :is(.workshop, #look) :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
@@ -401,7 +402,8 @@ body:is(.in-garage, .in-toy-workshop) #gl:active { cursor: grabbing; }
 .g-actions .g-pay:disabled { background: rgba(244, 241, 230, .12); color: rgba(244, 241, 230, .6) !important; opacity: 1; }
 .g-leave { display: flex; gap: 8px; } /* E on the lift opens the garage, so getting out is here */
 .g-leave .g-close { flex: 1; }
-.g-close { min-height: 40px; border: 0; border-radius: 3px; background: rgba(244, 241, 230, .08); font: 600 16px var(--display) !important; letter-spacing: .03em; }
+.g-close { min-height: 44px; border: 0; border-radius: 3px; background: rgba(244, 241, 230, .08); font: 600 16px var(--display) !important; letter-spacing: .03em; }
+.g-close[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }   /* can't be pressed now, and still in the Tab order, where it says why */
 .g-stats { grid-area: stats; justify-self: center; width: min(100%, 620px); box-sizing: border-box; padding: 10px 16px; display: flex; flex-direction: column; gap: 6px; }
 .g-stat { display: grid; grid-template-columns: 104px minmax(0, 1fr) 190px; align-items: center; gap: 12px; }
 .g-stat > span:first-child { font: 600 16px var(--display); letter-spacing: .03em; }
@@ -420,7 +422,7 @@ body:is(.in-garage, .in-toy-workshop) #gl:active { cursor: grabbing; }
 @media (max-width: 900px), (max-height: 560px) {
   .workshop { grid-template-columns: 170px minmax(0, 1fr) 270px; grid-template-areas: "top top top" "tabs tabs tabs" "nav . parts" "nav . parts" "nav . parts"; gap: 6px 10px; }
   .g-stats, .g-keys, .g-sign small { display: none; }
-  .g-sign, .g-car { font-size: 16px; } .g-tabs button { min-height: 36px; font-size: 16px !important; }
+  .g-sign, .g-car { font-size: 16px; } .g-tabs button { min-height: 44px; font-size: 16px !important; }
   .g-part { min-height: 44px; } .g-help { display: none; } .g-pelle { font-size: 15px; min-height: 0; }
 }
 /* a phone held upright: one column, the shelves a strip across the top, the parts and the bill at the bottom, the car between */
