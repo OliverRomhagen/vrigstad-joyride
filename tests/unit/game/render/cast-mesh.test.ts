@@ -129,6 +129,19 @@ describe('a drafted person whose legs swing', () => {
     expect(l.geometry.attributes.position.count).toBe(plainL.geometry.attributes.position.count);
   });
 
+  it('tells apart two people whose boxes differ only in which leg they are on', () => {
+    // no shared leg boxes and legs meeting at x = 0: listed flat, [a, b] + [c] and [a] + [b, c] are the same boxes
+    const box = (y: number): BoxPart => [0.1, 0.1, 0.1, 0, y, 0, '#888888'],
+      [a, b, c] = [box(-0.2), box(-0.4), box(-0.6)],
+      bare = { ...PLAT_PELLE.body, legX: 0, leg: [] },
+      twoOnRight = { ...PLAT_PELLE, id: 'split-right', body: { ...bare, rightLeg: [a, b], leftLeg: [c] } },
+      twoOnLeft = { ...PLAT_PELLE, id: 'split-lefts', body: { ...bare, rightLeg: [a], leftLeg: [b, c] } },
+      first = castWalker(twoOnRight).legs,
+      second = castWalker(twoOnLeft).legs;
+    expect(first[0].geometry.attributes.position.count).toBe(2 * second[0].geometry.attributes.position.count);
+    expect(second[1].geometry.attributes.position.count).toBe(2 * first[1].geometry.attributes.position.count);
+  });
+
   it('is built once per look and shared, inked and shadowed as castMesh is', () => {
     const a = castWalker(PLAT_PELLE),
       b = castWalker(PLAT_PELLE);
