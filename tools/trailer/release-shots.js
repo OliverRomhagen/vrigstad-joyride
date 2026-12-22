@@ -177,7 +177,7 @@ const NEW = [
 
   // carjacking (#1776, #1777): a car in traffic, stopped beside you; E opens its door, throws its driver out and climbs in. The car is
   // held still through the climb (the animation stops if it moves), then pulls away. The camera stands ahead of the car on the door's side
-  { name: 'r14_carjack', n: 120, setup: () => { const G = __G, X = __X, p = G.player; X.start(); X.mode('cine'); X.fov(46);
+  { name: 'r14_carjack', n: 90, setup: () => { const G = __G, X = __X, p = G.player; X.start(); X.mode('cine'); X.fov(46);
     __step(60); X.hideToast();
     const c = G.cars.filter(o => o.mode === 'ai' && !X.inBuilding(o.x, o.z, 4)).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
     if (!c) throw new Error('r14_carjack: no car in traffic');
@@ -189,8 +189,54 @@ const NEW = [
     window.__frame = (i, n) => { X.k = i / (n - 1);
       if (i === 14) { G.action(); X.mark('carjack', i); }
       if (i === 15) X.hideToast();
-      if (i === 70) { hold = false; X.pts = X.route(c.x, c.z, c.h, 200); X.autopilot(X.pts, { max: 9 }); }
-      X.caps(i, [[24, 112, '<small>New</small>Any car is yours. Its driver disagrees']]); }; } },
+      if (i === 50) { hold = false; X.pts = X.route(c.x, c.z, c.h, 200); X.autopilot(X.pts, { max: 9 }); }   // the door is shut by 40
+      X.caps(i, [[24, 84, '<small>New</small>Any car is yours. Its driver disagrees']]); }; } },
+
+  // people jumping clear of a car coming at them (#1930): the carjack's own car, taken the same way off the same street, driven
+  // on down the road at town speed (9 m/s, which they clear) at three people crossing it. They're held where they stand, facing
+  // the car (angry people wait where they are while you're in a car), and let go once it is close enough for them to see it, so
+  // the crowd's own rule makes each one freeze, then leap to the side of its path they're on. The camera stands in the road beyond them
+  { name: 'r14b_dodge', n: 60, setup: () => { const G = __G, X = __X, p = G.player; X.start(); X.mode('cine'); X.fov(40);
+    __step(60); X.hideToast();
+    const c = G.cars.filter(o => o.mode === 'ai' && !X.inBuilding(o.x, o.z, 4)).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+    if (!c) throw new Error('r14b_dodge: no car in traffic');
+    let hold = true; X.pre.push(() => { if (hold) c.v = 0; });
+    p.x = c.x - Math.cos(c.h) * 2.2 - Math.sin(c.h) * 0.3; p.z = c.z - Math.sin(c.h) * 2.2 + Math.cos(c.h) * 0.3; __step(4);
+    G.action(); __step(45); hold = false; X.hideToast();
+    if (!G.game.inCar || G.game.pcar !== c) throw new Error('r14b_dodge: the carjack did not put you in the car');
+    const pts = X.route(c.x, c.z, c.h, 260); X.clearTraffic(pts);
+    X.pre.push(() => G.wanted.clear());   // the theft's star brings a police car up behind it, into the frame: kept out of this shot
+    // a straight stretch 50 m or more down the road, so the car is at speed when it gets there
+    const len = pts.reduce((s, q, i) => i ? s + Math.hypot(q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]) : 0, 0);
+    let s0 = -1;
+    for (let s = 50; s < len - 30 && s0 < 0; s += 2) { const a = X.along(pts, s - 30).h, b = X.along(pts, s + 15).h;
+      if (Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a))) < 0.06) s0 = s; }
+    if (s0 < 0) throw new Error('r14b_dodge: no straight stretch down the road');
+    const mid = X.along(pts, s0), fx = Math.sin(mid.h), fz = -Math.cos(mid.h), rx = -fz, rz = fx;   // the car's way there, and its right
+    // three people crossing, spread across its path (m along, m right of its line): each leaps to the side of the car's path they're
+    // on as it reaches them, so the group splits both ways
+    const AT = [[0, -0.8], [1.4, 0.35], [-0.9, 1.1]];
+    const crowd = G.crowd.npcs.filter(n => !n.down && !(n.mad > 0)).sort((a, b) => Math.hypot(a.x - mid.x, a.z - mid.z) - Math.hypot(b.x - mid.x, b.z - mid.z)).slice(0, 3);
+    if (crowd.length < 3) throw new Error('r14b_dodge: not three people in the crowd');
+    const spot = crowd.map((n, j) => ({ n, x: mid.x + fx * AT[j][0] + rx * AT[j][1], z: mid.z + fz * AT[j][0] + rz * AT[j][1], held: true }));
+    X.pre.push(() => { for (const o of spot) { if (!o.held) continue;
+      const ahead = (o.x - c.x) * Math.sin(c.h) - (o.z - c.z) * Math.cos(c.h);
+      if (ahead < 9.8) { o.held = false; o.n.mad = 0; continue; }   // let go: the crowd sees the car in this same step
+      o.n.x = o.x; o.n.z = o.z; o.n.mad = 30; o.n.dodge && (o.n.dodge.s = 0); } });
+    X.autopilot(pts, { max: 9 }); X.pts = pts;
+    for (let t = 0; t < 600 && Math.hypot(c.x - mid.x, c.z - mid.z) > 19; t++) __step(1);
+    if (Math.hypot(c.x - mid.x, c.z - mid.z) > 19) throw new Error('r14b_dodge: the car never got near them');   // else they'd stay held, and nobody leaps
+    if (c.v < 7) throw new Error('r14b_dodge: the car is not at speed (' + c.v.toFixed(1) + ' m/s)');
+    X.hideToast();
+    // the camera: in the road beyond them, off the car's left, looking back up the road at it coming
+    const cx = mid.x + fx * 6.5 - rx * 3, cz = mid.z + fz * 6.5 - rz * 3;
+    if (X.inBuilding(cx, cz, 1)) throw new Error('r14b_dodge: the camera would stand in a building');
+    let lx = mid.x, lz = mid.z;
+    X.setCam(cam => { const tx = (mid.x * 3 + c.x) / 4, tz = (mid.z * 3 + c.z) / 4; lx += (tx - lx) * 0.15; lz += (tz - lz) * 0.15;
+      X.lens(cam, 40); cam.position.set(cx, G.hAt(cx, cz) + 1.2, cz); cam.lookAt(lx, G.hAt(lx, lz) + 0.9, lz); });
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
+      if (crowd.some(q => q.dodge && q.dodge.s > 0 && q.dodge.s <= q.dodge.dashS)) X.mark('leap', i);   // the first of them off their feet
+      X.caps(i, [[6, 56, '<small>New</small>People jump clear. Mostly']]); }; } },
 
   // Plåt-Pelle and Bulten in their new look (#1861): Skroten at noon, you 3 m south of Pelle (the side his PR's own link looks from), so
   // he turns to watch you, and Bulten comes to greet you. The camera stands low, 2.6 m to your side, and frames the two: Pelle
@@ -351,8 +397,8 @@ const NEW = [
 // A shot of something still in a lab of an open PR plays only when this checkout has that lab: Knallen's round is PR 1856, and
 // without it the shot's setup would throw and end the whole render
 const hasLab = id => require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'src', 'lab', 'flags.ts'), 'utf8').includes(`id: '${id}'`);
-// The cut, in the order the shots play (101 s with Knallen's round, 97 s without)
-const CUT = ['01_open', '02_aerial', 'r01_version', 'r02_bike_gate', 'r03_bike_jump', 'r04_trees', 'r05_drift', 'r14_carjack', 'r22_skroten', 'r19_garage', 'r20_hop', 'r06_roof', 'r16_moose', 'r07_cats', 'r07b_loaf', 'r08_potato', 'r10_map', 'r12_menu', ...(hasLab('knallen') ? ['r21_knallen'] : []), 'r11_also', '15_gripen', 'r09_title', 'r13_discord', 'r18_stinger'];
+// The cut, in the order the shots play (102.5 s with Knallen's round, 98.5 s without)
+const CUT = ['01_open', '02_aerial', 'r01_version', 'r02_bike_gate', 'r03_bike_jump', 'r04_trees', 'r05_drift', 'r14_carjack', 'r14b_dodge', 'r22_skroten', 'r19_garage', 'r20_hop', 'r06_roof', 'r16_moose', 'r07_cats', 'r07b_loaf', 'r08_potato', 'r10_map', 'r12_menu', ...(hasLab('knallen') ? ['r21_knallen'] : []), 'r11_also', '15_gripen', 'r09_title', 'r13_discord', 'r18_stinger'];
 const ALL = [...teaser.all, ...NEW];
 module.exports = CUT.map(name => { const s = ALL.find(o => o.name === name); if (!s) throw new Error('no shot ' + name); return { ...s, head: 0, len: s.n }; });
 module.exports.spare = [];
