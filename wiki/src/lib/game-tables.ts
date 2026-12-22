@@ -33,7 +33,7 @@ import { KIOSK_HOURS, type OpeningHours, SKROTEN_HOURS } from '#game/opening-hou
 import { PART_SHELVES } from '#game/sim/car-parts';
 import { takesDecal, takesPaint, WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
 import { UPGRADES } from '#game/sim/upgrades';
-import { type CarType, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
+import { type CarType, NON_TOY_TYPES, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import { lineArc } from '#world/race-track';
 import { kmh } from './units';
 
@@ -90,7 +90,7 @@ function trisslott(): GameTable {
 
 const pct = (share: number) => `${Math.round(share * 100)} %`;
 // every vehicle type, as players read its name; the police car is in none of Skroten's tables, since he won't touch one
-const vehicles = (Object.keys(VEHICLE_SPECS) as CarType[]).map(type => ({ type, name: VEHICLE_SPECS[type].name }));
+const vehicles = NON_TOY_TYPES.map(type => ({ type, name: VEHICLE_SPECS[type].name }));
 
 // a sum without its unit, in the same Swedish style as fmtKr (2 000), for a table that names the unit once: three columns of
 // "riksdaler" don't fit a phone
