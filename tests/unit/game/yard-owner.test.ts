@@ -129,4 +129,37 @@ describe('Plåt-Pelle working his yard', () => {
     expect(y.owner.h).toBeCloseTo(Math.PI / 2, 2); // facing east, at you
     expect(run(10, m => m === Mode.WALK)).toBe(true);
   });
+
+  it('serves only at his post: spoken to on his way back, he walks on there once he has listened', () => {
+    const you = { x: 0, z: 0 },
+      { y, g, run } = owner({ you, inCar: false });
+    run(40); // out working somewhere
+    g.stars = 1; // needed at his post
+    run(1);
+    expect(y.owner.mode).toBe(Mode.WALK);
+    expect(fromPost(y.owner)).toBeGreaterThan(2);
+    you.x = y.owner.x + 2;
+    you.z = y.owner.z;
+    y.listen();
+    run(4);
+    expect(y.owner.mode).toBe(Mode.IDLE); // listening where he stopped, not serving there
+    expect(run(40, m => m === Mode.SERVE)).toBe(true);
+    expect(fromPost(y.owner)).toBeLessThan(0.5);
+  });
+
+  it('serves only at his post: stuck on his way back, he sets off there again', () => {
+    let blocked = false;
+    const { y, g, run } = owner({ collide: () => blocked, inYard: () => !blocked }); // as the give-up test above blocks him
+    run(40); // out working somewhere
+    g.isOpen = false; // closing time: needed at his post
+    run(1);
+    expect(fromPost(y.owner)).toBeGreaterThan(2);
+    blocked = true;
+    expect(run(5, m => m === Mode.IDLE)).toBe(true); // he gives up the leg he's on
+    run(1);
+    expect(y.owner.mode).not.toBe(Mode.SERVE);
+    blocked = false;
+    expect(run(40, m => m === Mode.SERVE)).toBe(true);
+    expect(fromPost(y.owner)).toBeLessThan(0.5);
+  });
 });
