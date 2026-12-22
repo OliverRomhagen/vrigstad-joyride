@@ -276,6 +276,7 @@ export interface PickadollDeps {
   $(id: string): HTMLElement;
   coarse: boolean;
   game: Pick<GameState, 'started' | 'paused' | 'inCar' | 'pcar' | 'titleCardT'>;
+  readonly steeringToy?: boolean; // you steer a toy by remote (lab rc): both hands are on the remote, so no aim and no shot
   view: Pick<ViewState, 'camYaw' | 'camPitch'>;
   calmMotion: { readonly matches: boolean }; // prefers-reduced-motion: the camera changes place at once
   player: PlayerState & Emoting & { mesh: Person }; // emote: aiming or firing ends one (#296)
@@ -1005,7 +1006,8 @@ export class Pickadoll {
     // The line of sight is read from the camera as the last frame left it. On the first frame after Start that is
     // still the intro's, circling far off, so the weapons wait one frame
     this.startedFrames = game.started ? Math.min(2, this.startedFrames + 1) : 0;
-    const ready = this.startedFrames > 1 && !this.g.menuOpen && !this.g.inside && game.titleCardT <= 0;
+    const ready =
+      this.startedFrames > 1 && !this.g.menuOpen && !this.g.inside && game.titleCardT <= 0 && !this.g.steeringToy;
     this.ready = ready;
     if (
       this.wheelDownMs >= 0 &&

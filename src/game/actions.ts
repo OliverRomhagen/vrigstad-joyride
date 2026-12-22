@@ -15,6 +15,7 @@ import { KEEPER_NIGHT_LINE, type KioskBackHatch } from './kiosk-back-hatch';
 import type { Place, Places } from './places';
 import { carInReach, HOME, type PlayerState, standAt, stepOut, tooFastToGetOut } from './player';
 import type { Wanted } from './police';
+import type { RcLab } from './rc-lab';
 import { stow } from './sim/inventory';
 import { RadioEvent, radioToastSecs, withRadio } from './sim/police-radio';
 import type { GameState, ViewState } from './state';
@@ -77,6 +78,7 @@ export interface ActionsDeps {
   abandonHeist(): void; // back to Torget or a safehouse without Gripen! (R, a knock-out): a running night heist ends the same way
   sayLater(line: string): void;
   pickLine(lines: readonly string[]): string;
+  readonly remote?: Pick<RcLab, 'steering' | 'press'> | null; // the toys you steer by remote (lab rc); null without the lab
   settleMoves(): void; // you are put down (a respawn, into a car): a lab character's move under way in the air ends there, not landed
 }
 
@@ -117,6 +119,8 @@ const notPlaying = (game: GameState): Outcome | undefined =>
 
 // a car you can get straight back into: one you got out of, while it still drives
 const enterable = (c: Car) => c.mode === CarMode.IDLE && !wrecked(c);
+// a car with a seat: not a radio-controlled toy (lab rc), whose remote E takes instead
+const hasSeat = (c: Car) => !c.T.toy;
 
 /** What E does, and putting you back on your feet. */
 export class Actions {
@@ -154,7 +158,7 @@ export class Actions {
 
   nearestCar = () => {
     const { player, cars } = this.g,
-      c = carInReach(player, cars);
+      c = carInReach(player, cars, hasSeat);
     // E only asks the price of a car on Skroten's lot, so the car you got out of beats a nearer one of those: you step out right
     // beside them. Only then: anywhere else the nearest car wins, or you couldn't walk up to a car beside your own and take it
     return c?.saleKr ? (carInReach(player, cars, enterable) ?? c) : c;
@@ -214,6 +218,11 @@ export class Actions {
       closeMenu();
       return;
     }
+    const { remote } = this.g;
+    if (remote?.steering) {
+      remote.press(); // puts the remote down, whatever else is in reach
+      return;
+    }
     if (game.onRoof && !game.inCar) return; // up on a roof, nothing below is in reach (#1526), and the prompt offers none
     const pl = nearPlace(),
       kt = nearCat();
@@ -245,6 +254,7 @@ export class Actions {
       talkToOwner();
       return;
     }
+    if (!game.inCar && remote?.press()) return; // a toy in reach: its remote
     if (game.inCar) {
       // too fast, exit refuses; otherwise Skroten's offer for the car on its ring comes before getting out
       if (tooFastToGetOut(game.pcar!) || !openSkroten()) this.press('exit');

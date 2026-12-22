@@ -49,6 +49,11 @@ export const LAB_EXPERIMENTS = [
     cost: "No download; the character's own body in place of the box person, their effects and a small meter in the HUD. Picking one loads the page again",
   },
   {
+    id: 'rc',
+    name: 'Radio-controlled toys: an RC car and an RC plane to steer from where you stand',
+    cost: 'Nothing to download; one small car and one small plane more, about 500 triangles, drawn once each',
+  },
+  {
     id: 'powers',
     name: "Powers as items: Conny's rocket, lillebror's sneakers and Kaparen's cloaking bracelet, with ?wear=raketen:3,dojorna:1",
     cost: "No download; the characters' effects and meters together, on the box person, and a Cloak button on a touch screen",

@@ -43,6 +43,8 @@ const _f = new THREE.Vector3(),
   _shift = new THREE.Vector3();
 const BIKE_BLOB_W_M = 1.2, // a two-wheeler's blob shadow: about its own width and length, not a car's (#299)
   BIKE_BLOB_L_M = 2.5;
+const RC_BLOB_W_M = 0.4, // a radio-controlled toy's (lab rc): a little over its 0.3 × 0.46 m
+  RC_BLOB_L_M = 0.6;
 const IDENTITY = new THREE.Matrix4(); // the procedural shell is already in the body's frame
 
 /** A car with its meshes: `mesh` is placed on the ground, and `body`, the procedural one, rolls on its springs inside it. */
@@ -215,7 +217,11 @@ export class CarMeshes {
     fallback.userData[INK_SHARE_KEY] = 'car:' + type;
     mesh.add(fallback);
     // the fallback sits apart from the blob, so it can roll on its springs
-    const shadow = T.twoWheel ? blob(mesh, BIKE_BLOB_W_M, BIKE_BLOB_L_M) : blob(mesh, 2.8, 5.8);
+    const shadow = T.twoWheel
+      ? blob(mesh, BIKE_BLOB_W_M, BIKE_BLOB_L_M)
+      : T.toy
+        ? blob(mesh, RC_BLOB_W_M, RC_BLOB_L_M)
+        : blob(mesh, 2.8, 5.8);
     if (T.twoWheel) this.bikeBlobs.set(car, { blob: shadow, y: shadow.position.y });
     if (type === 'polis') {
       const bar = new THREE.Mesh(barGeo, barMat);

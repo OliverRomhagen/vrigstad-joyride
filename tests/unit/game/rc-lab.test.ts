@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import { type Car, CarMode, newCar } from '#game/cars';
+import { RANGE_M, RcLab, signalAt, ToyKind } from '#game/rc-lab';
+import { RC_PLANE } from '#game/sim/rc-plane';
+import { specFor } from '#game/sim/vehicle-spec';
+
+const DT = 1 / 60;
+
+// the toys' stand at (0, 0), facing east: the car there, the plane 1.6 m south of it, on flat ground with no houses
+function setup() {
+  const game = { started: true, inCar: false, onRoof: false, titleCardT: 0 },
+    view = { camYaw: Math.PI / 2, camPitch: 0.3, lookOff: 0 },
+    player = { x: -1, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: Math.PI / 2, speed: 0, phase: 0 },
+    toasts: string[] = [];
+  const lab = new RcLab(
+    {
+      coarse: false,
+      game,
+      view,
+      player,
+      inside: false,
+      // the car rolls along its heading at the throttle's share of 10 m/s: enough to carry it out of range
+      drive: (c: Car, thr: number, _steer: number, _brake: boolean, dt: number) => {
+        c.v = thr * 10;
+        c.x += Math.sin(c.h) * c.v * dt;
+        c.z -= Math.cos(c.h) * c.v * dt;
+      },
+      addCar: (type, x, z, h, mode, _model, colour) => newCar(type, x, z, h, mode, specFor(type), colour),
+      placeCar: () => {},
+      collide: () => false,
+      world: { groundAt: () => 0, roofAbove: () => Number.NEGATIVE_INFINITY, inWater: () => false },
+      toast: msg => {
+        toasts.push(msg);
+      },
+    },
+    { x: 0, z: 0 },
+    Math.PI / 2,
+  );
+  return { game, view, player, lab, toasts };
+}
+
+describe('rc lab: the remote’s range', () => {
+  it('has a full signal close by, fading over the last fifth of the range, and none past it', () => {
+    expect(signalAt(0, 100)).toBe(1);
+    expect(signalAt(80, 100)).toBe(1);
+    expect(signalAt(90, 100)).toBeCloseTo(0.5);
+    expect(signalAt(100, 100)).toBe(0);
+    expect(signalAt(250, 100)).toBe(0);
+  });
+
+  it('drops the remote when the car drives out of range: control goes back to you and the car stops', () => {
+    const { lab, player } = setup();
+    expect(lab.press()).toBe(true);
+    expect(lab.steering).toBe(ToyKind.CAR);
+    let steps = 0;
+    while (lab.steering && steps++ < 60 * 30) lab.step(DT, 1, 0, false);
+    expect(lab.steering).toBeNull();
+    expect(Math.hypot(lab.car.x - player.x, lab.car.z - player.z)).toBeGreaterThanOrEqual(RANGE_M[ToyKind.CAR]);
+    expect(lab.car.v).toBe(0);
+    expect(lab.car.mode).toBe(CarMode.PARKED);
+  });
+});
+
+describe('rc lab: taking and putting down the remote', () => {
+  it('takes the remote of the toy in reach, and gives it back on a second press', () => {
+    const { lab, view } = setup();
+    expect(lab.near()).toBe(ToyKind.CAR);
+    expect(lab.prompt).toBe('Drive the RC car');
+    lab.press();
+    expect(lab.prompt).toBe('Put the remote down');
+    expect(view.camPitch).not.toBe(0.3); // the camera looks down at the toy
+    lab.press();
+    expect(lab.steering).toBeNull();
+    expect(view.camPitch).toBe(0.3); // and back at you as it was
+  });
+
+  it('offers nothing while you drive a car, or out of reach of both toys', () => {
+    const { lab, game, player } = setup();
+    game.inCar = true;
+    expect(lab.near()).toBeNull();
+    game.inCar = false;
+    player.x = 10;
+    expect(lab.near()).toBeNull();
+    expect(lab.press()).toBe(false);
+  });
+
+  it('drops the remote when you are moved from where you stood', () => {
+    const { lab, player } = setup();
+    lab.press();
+    player.x += 5; // Gripen!, a respawn, a car into you
+    lab.step(DT, 0, 0, false);
+    expect(lab.steering).toBeNull();
+  });
+
+  it('throws the plane where the camera looks, and it flies on alone when you put the remote down', () => {
+    const { lab, player } = setup();
+    player.x = 0;
+    player.z = 1.6;
+    expect(lab.near()).toBe(ToyKind.PLANE);
+    lab.press();
+    expect(lab.plane.onGround).toBe(false);
+    lab.step(DT, 0, 0, false);
+    expect(lab.plane.x).toBeGreaterThan(0); // east, where the camera looks
+    lab.press();
+    const x = lab.plane.x;
+    lab.step(DT, 0, 0, false);
+    expect(lab.plane.x).toBeGreaterThan(x);
+  });
+
+  it('takes off again from where it rolled to a stop, while you still hold the remote', () => {
+    const { lab, player } = setup();
+    player.x = 0;
+    player.z = 1.6;
+    lab.press();
+    Object.assign(lab.plane, { y: RC_PLANE.GEAR_M, v: 0, pitch: 0, roll: 0, thr: 0, onGround: true }); // landed and stopped
+    for (let t = 0; t < 5 && lab.plane.onGround; t += DT) lab.step(DT, 1, 0, false); // motor on, W
+    expect(lab.plane.onGround).toBe(false);
+    expect(lab.steering).toBe(ToyKind.PLANE);
+  });
+
+  it('puts a broken plane back at its stand, whole, a moment after it hits', () => {
+    const { lab, player } = setup();
+    player.x = 0;
+    player.z = 1.6;
+    lab.press();
+    for (let t = 0; t < 10 && !lab.planeBroken; t += DT) lab.step(DT, -1, 0, false); // S: dive into the ground
+    expect(lab.planeBroken).toBe(true);
+    expect(lab.steering).toBe(ToyKind.PLANE); // the camera stays on the wreck a moment
+    for (let t = 0; t < 3; t += DT) lab.step(DT, 0, 0, false);
+    expect(lab.planeBroken).toBe(false);
+    expect(lab.steering).toBeNull();
+    expect(lab.plane.onGround).toBe(true);
+    expect(lab.plane.z).toBeCloseTo(1.6);
+  });
+});

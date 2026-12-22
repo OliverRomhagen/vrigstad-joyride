@@ -37,6 +37,7 @@ function makeLoop(extra: Partial<GameLoopDeps> = {}) {
     cars: [car],
     roofs: { aboveGround: () => -Infinity, edgeNear: () => null },
     footMoves: null,
+    remote: null,
     cats: [],
     npcs: [],
     toasting: false,

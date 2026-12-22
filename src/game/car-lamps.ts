@@ -32,7 +32,7 @@ export const lightsModeOf = (param: string | null): LightsMode =>
   param === LightsMode.ON || param === LightsMode.OFF ? param : LightsMode.AUTO;
 
 /** Whether a car type has lamps to light: the tractor and the two-wheelers have none, on their procedural bodies or models. */
-export const hasLamps = (type: CarType) => type !== 'traktor' && !specFor(type).twoWheel;
+export const hasLamps = (type: CarType) => type !== 'traktor' && !specFor(type).twoWheel && !specFor(type).toy;
 
 const _sun = { x: 0, y: 1, z: 0, elevationDeg: 90 }; // lightLevel runs every frame: sunAt writes here rather than allocate
 const smoothstep = (a: number, b: number, x: number) => {

@@ -170,8 +170,8 @@ export interface CatCar extends Point {
   h: number;
   cat?: Cat | null;
   trimmad?: boolean;
-  /** the car's spec, of which only this is read: a two-wheeler takes no cat */
-  T?: { twoWheel?: true };
+  /** the car's spec, of which only this is read: a two-wheeler takes no cat, nor hides one, and nor does a toy (lab rc) */
+  T?: { twoWheel?: true; toy?: true };
   /** who drives it: a scared cat hides only in a car nobody drives */
   mode?: CarMode;
 }
@@ -633,6 +633,7 @@ export class CatColony {
         ((c.x - k.x) * fx + (c.z - k.z) * fz) / ((d || 1) * fd) < CAT_HIDE_AWAY_COS &&
         Math.abs(c.v) < STILL_MS &&
         !c.T?.twoWheel &&
+        !c.T?.toy &&
         (c.mode === CarMode.PARKED || c.mode === CarMode.IDLE) &&
         this.clearWay(k, c)
       ) {

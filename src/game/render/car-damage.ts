@@ -264,7 +264,7 @@ export class CarDamageFx {
   }
   private crackGlass(c: RenderedCar, v: DamageView, lv: number) {
     const { vehicleVisuals } = this.g;
-    if (!lv || c.T.twoWheel) return; // a bike has no glass (#299)
+    if (!lv || c.T.twoWheel || c.T.toy) return; // a bike has no glass (#299), nor has a toy (lab rc)
     if (v.crack !== lv) {
       if (!v.crackMesh) {
         v.crackMesh = new THREE.Mesh(this.crackGeo(c.type), this.crackMats[lv]!);
@@ -313,7 +313,7 @@ export class CarDamageFx {
         if (v?.crack) mendGlass(v); // mended on Plåt-Pelle's lift, or the mending picked in his garage
       }
       const lv = smokeLevel(dmg);
-      if (!lv || c.wet || Math.abs(c.x - T.x) > SMOKE_NEAR_M || Math.abs(c.z - T.z) > SMOKE_NEAR_M) continue;
+      if (!lv || c.wet || c.T.toy || Math.abs(c.x - T.x) > SMOKE_NEAR_M || Math.abs(c.z - T.z) > SMOKE_NEAR_M) continue;
       const v = this.view(c);
       v.smokeT += dt * SMOKE_RATE[lv];
       for (; v.smokeT >= 1; v.smokeT--) {
