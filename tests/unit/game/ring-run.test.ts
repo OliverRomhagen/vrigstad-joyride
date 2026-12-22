@@ -3,7 +3,7 @@ import { type Car, newCar } from '#game/cars';
 import type { MacroStorage } from '#game/macros';
 import { RANGE_M, RcLab, ToyKind } from '#game/rc-lab';
 import { RECORDS_KEY, RecordsStore } from '#game/records-store';
-import { finishLines, stopwatchText } from '#game/ring-course-hud';
+import { finishLines, spokenTime, stopwatchText } from '#game/ring-course-hud';
 import { RingRun, RunEvent, recordIdOf } from '#game/ring-run';
 import { MISS_PENALTY_S, type RingPoint, TORGET_RINGS } from '#game/sim/ring-course';
 import { specFor } from '#game/sim/vehicle-spec';
@@ -220,6 +220,14 @@ describe('ring course run with the RC plane', () => {
     expect(again.run.state.bestS).toBeCloseTo(best, 6);
   });
 
+  it('reads a saved best that no run could have made as none', () => {
+    for (const bad of [0, -4, 3601, 1e12]) {
+      const storage = memory();
+      storage.setItem(RECORDS_KEY, JSON.stringify({ v: 1, records: { [recordIdOf(TORGET_RINGS)]: bad } }));
+      expect(setup(storage).run.state.bestS).toBeNull();
+    }
+  });
+
   it('keeps the course within the plane’s remote range of its stand', () => {
     const stand = { x: -5.9, z: 27.1 };
     for (const r of TORGET_RINGS.rings)
@@ -232,6 +240,19 @@ describe('ring course HUD text', () => {
     expect(stopwatchText(0)).toBe('0:00.0');
     expect(stopwatchText(43.27)).toBe('0:43.2');
     expect(stopwatchText(65.05)).toBe('1:05.0');
+  });
+
+  it('stops at 99:59.9, and shows nothing it can’t read as 0', () => {
+    expect(stopwatchText(1e9)).toBe('99:59.9');
+    expect(stopwatchText(Number.POSITIVE_INFINITY)).toBe('99:59.9');
+    expect(stopwatchText(Number.NaN)).toBe('0:00.0');
+    expect(stopwatchText(-3)).toBe('0:00.0');
+  });
+
+  it('says a time in words for a screen reader', () => {
+    expect(spokenTime(51.23)).toBe('51.2 seconds');
+    expect(spokenTime(65)).toBe('1 minute 5.0 seconds');
+    expect(spokenTime(130.5)).toBe('2 minutes 10.5 seconds');
   });
 
   it('says a finish against the best and the par', () => {
@@ -250,8 +271,15 @@ describe('ring course HUD text', () => {
       bestBeforeS: 40,
       isRecord: false,
     });
-    expect(slow.missed).toBe('1 missed · +5 s');
+    expect(slow.missed).toBe('1 missed · +5.0 s');
     expect(slow.best).toBe('Best 0:40.0');
     expect(slow.par).toBe('5.0 s over par (0:45.0)');
+    // the live region's words, with no stopwatch in them
+    const said = finishLines(
+      { ...base, totalS: 50, penaltyS: 5, missed: 1, bestS: 40, bestBeforeS: 40, isRecord: false },
+      { time: spokenTime, diff: spokenTime },
+    );
+    expect(said.total).toBe('50.0 seconds');
+    expect(said.par).toBe('5.0 seconds over par (45.0 seconds)');
   });
 });

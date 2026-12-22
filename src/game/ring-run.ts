@@ -46,6 +46,11 @@ export interface RingRunDeps {
   heard?(event: RunEvent, ring: number): void;
 }
 
+/** s past which a saved best can't be a run's: one edited by hand, or broken. A run's total is under it by far */
+const BEST_MAX_S = 3600;
+/** A saved best that could be a run's, or null: none, or one of 0 s or less, or over an hour. */
+const believable = (s: number | null) => (s !== null && s > 0 && s <= BEST_MAX_S ? s : null);
+
 /** The record id a course's best total is kept under. */
 export const recordIdOf = (course: RingCourse) => `rings.${course.id}`;
 
@@ -61,7 +66,7 @@ export class RingRun {
   constructor(g: RingRunDeps, course: RingCourse) {
     this.g = g;
     this.course = course;
-    this.state.bestS = g.records.best(recordIdOf(course));
+    this.state.bestS = believable(g.records.best(recordIdOf(course)));
   }
 
   /** Whether you fly the plane, so the course is there to fly: the HUD and the next ring's mark show. */
@@ -135,7 +140,7 @@ export class RingRun {
     const s = this.state,
       total = totalTimeS(s),
       outcome = this.g.records.offer(recordIdOf(this.course), total, RecordOrder.LOWER);
-    s.bestS = outcome.best ?? total;
+    s.bestS = believable(outcome.best) ?? total;
     this.resultNow = {
       totalS: total,
       clockS: s.clockS,
