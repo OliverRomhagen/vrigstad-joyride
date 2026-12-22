@@ -189,7 +189,7 @@ export class ToonStyle {
   // geometries bakeInkEdges turned down (morph targets, per-instance attributes), so each is judged once, not every frame
   private readonly unbakeableInk = new WeakSet<THREE.BufferGeometry>();
   // meshes the pass drew while their geometry had no ink edges: their shaders were built without them
-  private readonly drawnWithoutEdges = new WeakSet<THREE.Object3D>();
+  private readonly drawnWithoutEdges = new WeakSet<THREE.Mesh>();
   /**
    * Writes what the ink pass reads off a drawn object: whether it covers what's behind it and its kind of ink; and bakes
    * an inked mesh's ink edges into its geometry (bakeInkEdges), before the geometry is first drawn with ink. Checked
@@ -223,7 +223,8 @@ export class ToonStyle {
       kind !== InkKind.NONE &&
       hasEdges &&
       this.drawnWithoutEdges.has(object);
-    if (object instanceof THREE.Mesh && !hasEdges) this.drawnWithoutEdges.add(object);
+    // only one drawn with no ink: an inked one without edges is baked a few lines below
+    if (kind === InkKind.NONE && object instanceof THREE.Mesh && !hasEdges) this.drawnWithoutEdges.add(object);
     object.userData[INK_KIND_KEY] = kind;
     if (inkedOntoBaked) {
       this.rebuildShaders((object as THREE.Mesh).material);
@@ -236,7 +237,7 @@ export class ToonStyle {
         return;
       }
       this.rebuildShaders(material);
-      this.drawnWithoutEdges.delete(object);
+      this.drawnWithoutEdges.delete(object as THREE.Mesh);
     }
   }
   /**
