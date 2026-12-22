@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PART_FITTING_TYPES, PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
 import { partsFor } from '#game/sim/car-parts';
-import { DECAL_ORDER, DECALS, takesDecal, WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
+import { DECAL_ORDER, DECALS, FRESH_COLOURS, takesDecal, WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
 import { newPoliceEyes, stepPoliceEyes } from '#game/sim/police-sight';
 import {
   fullPointsFor,
@@ -14,7 +14,7 @@ import {
   recognitionK,
 } from '#game/sim/raggar';
 import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
-import type { CarType } from '#game/sim/vehicle-spec';
+import { type CarType, specFor } from '#game/sim/vehicle-spec';
 
 const shelf: PartShelf = {
   slot: PART_SLOTS.RIMS,
@@ -29,7 +29,7 @@ const shelf: PartShelf = {
   ],
   fits: () => true,
 };
-const stock = { type: 'volvo' as CarType, color: '#336699', decal: null, parts: {} };
+const stock = { type: 'volvo' as CarType, color: specFor('volvo').cols[0], decal: null, parts: {} };
 // the test shelf's loudest option, metallic paint and flames
 const FULL = 3 + PAINT_POINTS.METALLIC + PAINT_POINTS.DECAL.flames;
 
@@ -50,6 +50,12 @@ describe('raggarOf', () => {
     expect(raggarOf({ ...stock, color: metal.paint }, [shelf])).toBe(pts(PAINT_POINTS.METALLIC));
     expect(raggarOf({ ...stock, decal: DECALS.FLAMES }, [shelf])).toBe(pts(PAINT_POINTS.DECAL.flames));
   });
+  it('counts a colour he mixes to order as one of his paints, and any colour a car is born in, its type’s or his lot’s, as none', () => {
+    const pts = Math.round((PAINT_POINTS.WORKSHOP / FULL) * 100) / 10;
+    expect(raggarOf({ ...stock, color: '#336699' }, [shelf])).toBe(pts);
+    for (const color of specFor('volvo').cols) expect(raggarOf({ ...stock, color }, [shelf])).toBe(0);
+    for (const color of FRESH_COLOURS) expect(raggarOf({ ...stock, color }, [shelf])).toBe(0); // bought off his lot as it was
+  });
   it('never passes 10', () => {
     const metal = WORKSHOP_PAINTS.find(p => p.metallic)!;
     const loud = { ...stock, color: metal.paint, decal: DECALS.FLAMES, parts: { rims: 'a' } };
@@ -59,7 +65,9 @@ describe('raggarOf', () => {
   it('leaves out a shelf that does not fit the type, in the worn points and the full mark', () => {
     const volvoOnly = { ...shelf, fits: (t: CarType) => t === 'volvo' };
     expect(fullPointsFor('saab', [volvoOnly])).toBe(FULL - 3);
-    expect(raggarOf({ ...stock, type: 'saab', parts: { rims: 'a' } }, [volvoOnly])).toBe(0);
+    expect(
+      raggarOf({ ...stock, type: 'saab', color: specFor('saab').cols[0], parts: { rims: 'a' } }, [volvoOnly]),
+    ).toBe(0);
   });
 });
 
