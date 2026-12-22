@@ -6,6 +6,7 @@ import { CAT_TREAT, type Cat, type CatColony, canTend, treatsOf } from './cats';
 import { brokeLine, fmtKr, KORV_KR, pay, RULLE_KR, TREAT_BAG, TREATS_KR, TRISS_KR, type Wallet } from './economy';
 import { type Health, HP_MAX, heal, KORV_HP, RULLE_HP } from './health';
 import { POTATO } from './hot-potato';
+import type { KioskVisits } from './kiosk-visits';
 import { closedLine, KIOSK_HOURS } from './opening-hours';
 import type { MenuItem } from './pets';
 import type { Place } from './places';
@@ -35,6 +36,8 @@ export interface KioskCatMenusDeps {
   wallet: Wallet;
   nearPlace(): Place | null;
   readonly kioskSide: KioskSide; // by the clock (kioskSideAt)
+  visits: Pick<KioskVisits, 'greet'>; // the keeper remembers you for the session, and greets you by it
+  readonly stars: number; // wanted now: she noticed the sirens
   showHeart(k: Cat): void;
   drawPets(): void;
   drawTreats(): void;
@@ -59,7 +62,7 @@ export class KioskCatMenus {
     }
     openMenu(
       'kiosk',
-      '”Va ska dä va?”',
+      this.g.esc(this.g.visits.greet(this.g.stars > 0)), // her lines hold no markup; escaped all the same
       [
         ['triss', 'Trisslott <small>' + fmtKr(TRISS_KR) + '</small>'],
         ['potato', 'Het potatis <small>' + fmtKr(POTATO.FEE_KR) + ' · vinst ' + fmtKr(POTATO.PRIZE_KR) + '</small>'],
