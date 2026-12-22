@@ -2,11 +2,17 @@
 // One setting in the settings panel: its label, a slider or a switch, and its line of help. The store comes from the
 // panel's context (./context.ts).
 import { type Setting, SettingKind } from '#game/settings.svelte';
-import { getSettings } from './context';
+import { getSettings, heldNoteId } from './context';
 import Switch from './Switch.svelte';
 
 let { setting }: { setting: Setting } = $props();
 const settings = $derived.by(getSettings());
+// where a slider is while it's dragged, until it's let go: the store can change meanwhile, as the clock moves the hour
+let dragged = $state<number | null>(null);
+// the help line, and why the game holds the group when it does
+const describedBy = $derived(
+  `setting-${setting.id}-help${settings.heldWhy(setting.group) ? ` ${heldNoteId(setting.group.id)}` : ''}`,
+);
 </script>
 
 <li class={{ off: !settings.isAvailable(setting) }}>
@@ -20,17 +26,28 @@ const settings = $derived.by(getSettings());
         min={setting.min}
         max={setting.max}
         step={setting.step}
-        value={settings.get(setting)}
-        aria-describedby="setting-{setting.id}-help"
+        value={dragged ?? settings.get(setting)}
+        aria-valuetext={setting.format?.(dragged ?? settings.get(setting))}
+        aria-describedby={describedBy}
         disabled={!settings.isAvailable(setting)}
-        onchange={e => settings.set(setting, e.currentTarget.valueAsNumber)}
+        oninput={e => (dragged = e.currentTarget.valueAsNumber)}
+        onchange={e => {
+          settings.set(setting, e.currentTarget.valueAsNumber);
+          dragged = null;
+        }}
       >
+      {#if setting.format}
+        <!-- for the eye: aria-valuetext says it, and inside the label it would join the slider's name -->
+        <output for="setting-{setting.id}" aria-hidden="true"
+          >{setting.format(dragged ?? settings.get(setting))}</output
+        >
+      {/if}
     {:else}
       <Switch
         id="setting-{setting.id}"
         checked={settings.get(setting)}
         change={on => settings.set(setting, on)}
-        describedBy="setting-{setting.id}-help"
+        {describedBy}
         disabled={!settings.isAvailable(setting)}
       />
     {/if}
@@ -59,6 +76,11 @@ input[type="range"] {
   max-width: 140px;
   margin: 0;
   accent-color: var(--gold);
+}
+output {
+  min-width: 5ch;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
 }
 input[type="range"]:focus-visible {
   outline: 2px solid var(--ink);

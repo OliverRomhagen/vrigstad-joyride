@@ -48,6 +48,17 @@ describe('settings command', () => {
     );
   });
 
+  it('says when a setting does nothing while the one it does nothing under is on', () => {
+    expect(console_().c.run('settings hour 19')).toBe('hour is 19. It does nothing while swedish-time is on.');
+  });
+
+  it('changes nothing in a group the game holds, and says why', () => {
+    const { c, settings } = console_();
+    settings.hold(SETTINGS.HOUR.group, () => 'In a room, the host sets the time of day.');
+    expect(c.run('settings hour 19')).toBe('hour stays 12: In a room, the host sets the time of day.');
+    expect(settings.get(SETTINGS.HOUR)).toBe(12);
+  });
+
   it('writes a change into the address when the address gives that setting', () => {
     const { c, written } = console_('?outlines=off');
     c.run('settings outlines on');

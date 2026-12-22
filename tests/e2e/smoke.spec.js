@@ -1047,6 +1047,17 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#pause-about + .fine a[href*="openstreetmap.org"]')).toBeAttached(); // About isn't the tab shown
     await page.getByRole('tab', { name: 'Settings' }).click();
     await page.getByLabel('Invert look up/down').check();
+    // the Time settings (#1871): the link's hour has Swedish time off; on, which leaves the hour to it, off again, and an hour picked
+    await page.getByRole('tab', { name: 'Time' }).click();
+    const swedishTime = page.getByRole('switch', { name: /Follow Swedish time/ }),
+      hourSlider = page.locator('#setting-hour');
+    await expect(swedishTime).not.toBeChecked();
+    await swedishTime.check();
+    await expect(hourSlider).toBeDisabled();
+    await swedishTime.uncheck();
+    await hourSlider.fill('19');
+    await expect(page.locator('output[for="setting-hour"]')).toHaveText('19:00');
+    expect((await state(page)).hour).toBeCloseTo(19, 1); // the clock jumped there, behind the menu
     await page.getByRole('tab', { name: 'Play' }).click();
     await page.getByRole('button', { name: 'Resume' }).click();
     await expect(page.locator('#pause')).toBeHidden();

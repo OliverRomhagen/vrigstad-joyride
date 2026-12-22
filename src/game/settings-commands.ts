@@ -9,7 +9,7 @@ import { SETTINGS, type Setting, SettingKind, type Settings, type SettingValue, 
 /** Adds `settings`, which lists the player's settings and changes one, with `reset` under it. */
 export function registerSettingsCommands(
   commands: Pick<Commands, 'register'>,
-  settings: Pick<Settings, 'get' | 'set' | 'reset' | 'waitingForReload' | 'isAvailable'>,
+  settings: Pick<Settings, 'get' | 'set' | 'reset' | 'waitingForReload' | 'isAvailable' | 'heldWhy'>,
 ): void {
   const all: readonly Setting[] = Object.values(SETTINGS);
   const byId = new Map(all.map(s => [s.id, s]));
@@ -19,6 +19,10 @@ export function registerSettingsCommands(
     settings.waitingForReload.length
       ? `\nTakes effect when the page loads again: ${settings.waitingForReload.map(s => s.id).join(', ')}.`
       : '';
+
+  // the switch that makes a setting do nothing: one it requires that is off, or one it does nothing under that is on
+  const idleWhile = (s: Setting) =>
+    'requires' in s ? `${s.requires.id} is off` : 'unless' in s ? `${s.unless.id} is on` : 'another setting is off';
 
   commands.register(
     'settings',
@@ -44,15 +48,15 @@ export function registerSettingsCommands(
         const setting = id === undefined ? undefined : byId.get(id);
         if (!setting) return all.map(line).join('\n') + reloadNote();
         if (value === undefined) return line(setting);
+        const held = settings.heldWhy(setting.group);
+        if (held) return `${setting.id} stays ${wordOf(settings.get(setting))}: ${held}`;
         const parsed =
           setting.kind === SettingKind.TOGGLE
             ? toggle('value').parse(value)
             : num('value', { min: setting.min, max: setting.max }).parse(value);
         settings.set(setting, parsed as SettingValue<typeof setting>);
         // the menu greys such a one out; here it is said instead
-        const idle = settings.isAvailable(setting)
-          ? ''
-          : ` It does nothing while ${'requires' in setting ? setting.requires.id : 'another setting'} is off.`;
+        const idle = settings.isAvailable(setting) ? '' : ` It does nothing while ${idleWhile(setting)}.`;
         return `${setting.id} is ${wordOf(settings.get(setting))}.${idle}` + reloadNote();
       },
     }),
