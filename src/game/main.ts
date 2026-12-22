@@ -145,6 +145,8 @@ import LabPanel from './ui/LabPanel.svelte';
 import TunePanel from './ui/TunePanel.svelte';
 import AboutPanel from './ui/AboutPanel.svelte';
 import PlayPanel from './ui/PlayPanel.svelte';
+import { Connector, JOIN_NOTICE_ID, joinLine, NetParam } from './net/connector-names';
+import { relayNotice } from './net/relay-transport';
 import { PlayCounts } from './menu-tabs.svelte';
 import { KioskCatMenus } from './kiosk-cat-menus';
 import { KioskVisits } from './kiosk-visits';
@@ -329,6 +331,8 @@ let startTap: MouseEvent | null = null;
 const keepStartTap = (e: MouseEvent) => { startTap = e; };
 // A start that fails hands back a fresh canvas for the WebGLRenderer made in its place (startOnCanvas says why)
 $('go').addEventListener('click', keepStartTap);
+// ?lab=multiplayer&net=relay: what joining tells the relay shows above Start before Start can be tapped, so a tap kept above was made with it in view (net/start.ts takes the line over, and joins only after Start)
+if (lab.on('multiplayer') && new URLSearchParams(location.search).get(NetParam.NET) === Connector.RELAY) { const line = document.createElement('p'); line.id = JOIN_NOTICE_ID; line.className = 'fine'; line.textContent = joinLine(relayNotice()); $('go').before(line); }
 // ---------- settings: the player's, saved in the browser (src/game/settings.svelte.ts, #78) ----------
 // made before the renderer starts: Force WebGL 2 decides which backend it draws on
 // localStorage itself throws where site data is blocked; the settings then keep their defaults and aren't saved
@@ -983,7 +987,9 @@ pause.addTab({ id: MenuTab.ABOUT, title: 'About', icon: Info, mount: el => {
   const about = el.appendChild(document.createElement('div'));
   about.id = 'pause-about';
   mount(AboutPanel, { target: about, props: { renderer: drawnWith, build: __BUILD__ } });
-  el.append($('card').querySelector('.fine')!.cloneNode(true));
+  const credits = $('credits').cloneNode(true) as HTMLElement;   // by its id: with ?net=relay the join notice above Start is the card's first .fine line
+  credits.removeAttribute('id');
+  el.append(credits);
 } });
 $('build').textContent = __BUILD__;
 // The map already pauses the game; opening the pause menu under it would make closing the map lock the mouse over the menu.

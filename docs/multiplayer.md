@@ -472,6 +472,74 @@ The browsers then talk straight to each other. There is no server of ours, and n
 - **Tested live once.** Two devices on one Wi-Fi connected once a VPN on one was off, and so did a player on
   another network; one on a strict network did not (No TURN, above). The smoke test only swaps the codes.
 
+### Everyone with one link: the `relay` connector
+
+Add `&net=relay`: `?lab=multiplayer&net=relay`. The page makes a new room and puts it in the address
+(`&room=k3m9…`, with `&build=` the commit the page was built from); the panel's **Invite** shows the room's link, with
+**Share** and **Copy link**. Everyone who opens the link is in the room, on any network a web page works on, with no
+codes to swap. The relay keeps each build's rooms apart, as two builds' messages can mean different things, so a
+link opened, or a page reloaded, after the site has been deployed again names a build the page isn't: the page says
+the link is from another version and doesn't join, rather than put the player alone in an empty room. It puts its own
+build in the address, keeping the room, so a second reload joins that room in the new version, and the others join it
+as they reload too.
+
+The relay is a Cloudflare Worker with one Durable Object per room (`server/relay/`). Cloudflare makes a room the
+first time anyone names it, so there is no step to create one, and it is gone when the last player leaves. The relay
+passes each player's messages on to the rest of the room and reads none of them; what the two ends say is in
+`src/game/net/relay-protocol.ts`, which both import.
+
+- **Who is who** comes from the relay: it gives each connection an id and sends every message on under the id of
+  the connection it came in on, so a player can't speak as someone else. A message can still say anything, as over
+  WebRTC, and the session checks it the same way.
+- **What a player gives away.** The others never see a player's address; the relay does. It runs on a personal
+  Cloudflare account until the association has one of its own (#1289). It keeps a player's address for a
+  minute, in the per-address join limit, and nothing else; its logs are off (`server/relay/wrangler.jsonc`). The title screen says so above Start, and the page connects to the relay only
+  once Start is pressed, so nobody's address reaches it before they have read that; the panel says it again.
+- **Anyone with the link can join.** A room's id is 12 random letters, which nobody finds by guessing; a link passed
+  on is the way in. Rooms take 16 players.
+- **Limits.** The relay takes pages from the game's own site (the deploy gives it the repo's `CNAME`), this
+  computer and the home network only, and one address may open 60
+  connections a minute. It closes a connection that sends a message over 32 kB, twice the biggest the game sends, and drops messages past 100 a
+  second (200 in a burst), closing the connection only after 1,000 dropped within 10 s: a flood, not a busy moment.
+  A script outside a browser can send any origin, so the limits are what hold.
+- **Only the game's relay.** `&relay=` names another only on this computer or the home network
+  (`ws://localhost:8788`), and the link to share carries it then: a link that named someone else's relay would hand
+  it everyone who follows the link. The panel names a relay that isn't the game's. The game's relay is deployed
+  on Cloudflare (`RELAY_URL` in `src/game/net/relay-transport.ts`), so every build reaches it, previews included.
+- **Each build has its own rooms** (`/v1/<build>/room/<id>`): a link opened in another build is another room, as
+  with the tabs connector. A relay can serve two versions of the protocol at once by the `v1`.
+- **No reconnect yet.** A dropped connection says so in the panel; reloading joins the room again as a new player.
+- **Reliable only.** A WebSocket delivers everything in order, so a lost packet holds up what follows it for a round
+  trip. Remote players are drawn 120 ms in the past and coast through a short stall; when the socket backs up, the
+  connector skips snapshots, as the WebRTC one does.
+- **Its address** is `RELAY_URL` in `src/game/net/relay-transport.ts`; `&relay=ws://localhost:8788` uses another,
+  such as `pnpm exec wrangler dev -c server/relay/wrangler.jsonc --port 8788` on this computer, which needs no account.
+  `.github/workflows/relay.yml` deploys it from `main`; it says which secret and variable it needs.
+
+The project's `.mcp.json` lists Cloudflare's docs MCP server (`https://docs.mcp.cloudflare.com/mcp`), for an agent
+looking up Cloudflare's docs. It reaches no account. The server that acts on an account (`https://mcp.cloudflare.com/mcp`)
+isn't shared: an agent signed in to it that reads untrusted text, such as a fork's PR, could be talked into changing
+or deleting Workers. Whoever needs it adds it to their own config. Deploys go through `relay.yml`.
+
+**What it costs.** Cloudflare bills a room by the messages that come into it (20 count as one request), and by the
+time it is open (at 128 MB); passing messages on is free, and their size costs Cloudflare nothing (not so a player
+on a data plan, who gets every other player's snapshots: about 15 × 15 a second in a full room). So what keeps the relay
+cheap is **one message per player per tick**: everything a player sends (their snapshot, the cars, the world a host
+simulates later) goes in it, never one message per thing. Today a player sends 15 snapshots a second while anyone else is in the room
+(alone, nothing, so a room left open on the title screen costs no requests), and a word about cars only when one
+changes hands: about 15 messages a second, whatever the room's size. At about 20 a second
+per player:
+
+| | Free plan | Paid plan ($5 a month) |
+|---|---|---|
+| Included | 100,000 requests and 13,000 GB-s a day | 1 million requests and 400,000 GB-s a month |
+| Lasts for | about 28 player-hours and 28 room-hours a day | about 280 player-hours and 860 room-hours |
+| Beyond that | requests fail until midnight UTC | about a cent per hour of a room of 8 |
+
+One room handles about 1,000 incoming messages a second, so 16 to 24 players before the send rates must drop or
+players get only what is near them (Scaling). Voice chat doesn't go through the relay: it belongs on WebRTC with a
+TURN server.
+
 Cars are the same car in every window:
 
 - **Ids.** The cars parked when the village is built get `p0`, `p1`, … from the order they were made in, which the
@@ -547,7 +615,8 @@ What it leaves out, on purpose:
 - **When the host leaves**, the room ends, as proposed for now: the world is the host's (#741), and each guest goes
   on playing alone in their own copy. Handing the host's role to a guest is an open question. The prototype does
   hand it on: its guests pick a new host among themselves ("Trying the two-tab prototype", "The host").
-- No reconnect: a link that fails needs a new swap of codes, and a player who rejoins gets a new id.
+- No reconnect: a link that fails needs a new swap of codes (webrtc) or a reload (relay), and a player who rejoins
+  gets a new id.
 - A build mismatch is refused at the hello, with a message saying who must reload.
 - A parked car nobody has driven yet shows each player's own `?vehicle=` model (#1400).
 

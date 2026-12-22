@@ -1,11 +1,12 @@
 // Multiplayer prototype (lab: multiplayer, the design in #1457): joins the room the page's address names and connects
-// the session to the game. ?net= picks the connector (tabs by default, or webrtc) and ?room= the room (torget).
-// Page code: it reads the address, and shows the invite panel for a connector that joins by codes.
+// the session to the game. ?net= picks the connector (tabs by default, webrtc or relay) and ?room= the room
+// (torget for tabs; the relay makes a new one).
+// Page code: it reads the address, and shows the invite panel for a connector that joins by codes or by a link.
 import type { Car } from '#game/cars';
 import { RemotePlayers, type RemotePlayersDeps } from '#game/render/remote-players';
 import type { GameState } from '#game/state';
-import { Connector } from './connector';
-import { connect } from './connectors';
+import { Connector, JOIN_NOTICE_ID, joinLine, NetParam } from './connector-names';
+import { type BeforeJoin, connect } from './connectors';
 import { Session } from './session';
 import type { Pose } from './shared-cars';
 import type { CarLook } from './snapshots';
@@ -19,6 +20,57 @@ const STOPPED_MS = 1000;
 // body of its own, freed when it is painted over (carGeo in render/models.ts), so memory no longer grows without it.
 // Whether to keep it is #1848
 const MAX_PAINTS = 32;
+const START_POLL_MS = 100; // how often joining checks whether the player has pressed Start (ms)
+
+/**
+ * Shows what joining tells the relay on the title screen, above Start, and waits for Start: pressing it is the
+ * player's choice to join, with the notice read. main.ts puts the line up before Start can be tapped, so a tap it kept
+ * while the renderer started, which has started the game by the time this code loads, was made with the notice in view
+ * too; this takes the line over. Only with no line shown, which the relay never has, is the notice a toast after.
+ */
+function noticeBeforeStart(g: MultiplayerDeps): BeforeJoin {
+  return notice =>
+    new Promise(resolve => {
+      const shown = document.getElementById(JOIN_NOTICE_ID);
+      if (g.game.started) {
+        if (shown) shown.remove();
+        else g.toast(notice, 8);
+        return resolve();
+      }
+      const line = shown ?? document.createElement('p');
+      line.id = JOIN_NOTICE_ID;
+      line.className = 'fine';
+      line.textContent = joinLine(notice);
+      if (!shown) document.getElementById('go')?.before(line);
+      const wait = setInterval(() => {
+        if (!g.game.started) return;
+        clearInterval(wait);
+        line.remove();
+        resolve();
+      }, START_POLL_MS);
+    });
+}
+
+/**
+ * Says why the player gets no room. Before Start, as a broken link or one from another build fails before the notice is shown, the line above
+ * Start, which says Start joins the room, would stay and a toast would be gone before they looked: the line says it
+ * instead, and the toast follows once they have pressed Start.
+ */
+function sayNoRoom(g: MultiplayerDeps, why: string) {
+  const shown = document.getElementById(JOIN_NOTICE_ID);
+  if (g.game.started || !shown) {
+    shown?.remove();
+    g.toast(why, 6);
+    return;
+  }
+  shown.textContent = why;
+  const wait = setInterval(() => {
+    if (!g.game.started) return;
+    clearInterval(wait);
+    shown.remove();
+    g.toast(why, 6);
+  }, START_POLL_MS);
+}
 
 /** What multiplayer reads from the game, and the few things it does to it. */
 export interface MultiplayerDeps {
@@ -75,7 +127,15 @@ export interface Multiplayer {
 /** Joins the room, and shows the invite panel when the connector needs one. */
 export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer> {
   const query = new URLSearchParams(location.search),
-    transport = await connect(query.get('net') || Connector.TABS, query.get('room') || 'torget'),
+    transport = await connect(
+      query.get(NetParam.NET) || Connector.TABS,
+      query.get(NetParam.ROOM),
+      noticeBeforeStart(g),
+    ).catch((err: unknown) => {
+      // the player asked for a room and gets none: say so, rather than leave them alone in the village
+      sayNoRoom(g, err instanceof Error ? err.message : String(err));
+      throw err;
+    }),
     driven = () => (g.game.inCar ? g.game.pcar : null);
   // while the game is paused the speed is 0, whatever it was when the game stopped, or the others would coast the player
   // on past where they stand, and pull them back at each snapshot. The pause, not a gap between frames: below five
@@ -150,10 +210,13 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
       },
     },
   });
-  const { invites } = transport;
+  const { invites, roomLink } = transport,
+    panel = { stage: g.stage, peers: () => session.peers };
   const closePanel = invites
-    ? (await import('./invite-panel')).showInvitePanel({ stage: g.stage, invites, peers: () => session.peers })
-    : null;
+    ? (await import('./invite-panel')).showInvitePanel(panel, invites)
+    : roomLink
+      ? (await import('./invite-panel')).showRoomLinkPanel(panel, roomLink)
+      : null;
 
   let running = true,
     lastUpdate = performance.now(); // never set back, as the computer's own clock can be

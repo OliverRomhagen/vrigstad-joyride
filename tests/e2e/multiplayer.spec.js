@@ -156,3 +156,27 @@ test('two pages swap WebRTC invite and reply codes through the panel', async ({ 
   }
   expect(errors.flat()).toEqual([]);
 });
+
+// A broken relay link (a room id the page refuses, so no relay is reached) says so on the line above Start, and the pause
+// menu's About keeps the map's credits: About once cloned the card's first small-print line, which this notice then was
+test('a broken relay link says so above Start, and About keeps the credits', async ({ page }) => {
+  const errors = watchErrors(page);
+  await load(page, `/play/?lab=multiplayer&net=relay&room=abcdefg&${NO_CLOUDS}`);
+  const notice = page.locator('#mp-join-notice');
+  await expect(notice).toHaveText(/invite link is broken/);
+  await expect(notice).toHaveCount(1);
+  await expect(page.locator('#card #mp-join-notice')).toBeVisible();
+  await expect(page.locator('#pause-about + .fine a[href*="openstreetmap.org"]')).toBeAttached();
+  expect(errors).toEqual([]);
+});
+
+// A link from before the site's last deploy names the old build: it says so above Start too, before the player agrees to
+// the relay, and the address moves to this build, so a reload joins the room in this version
+test('a relay link from another build says so above Start, and moves the address to this build', async ({ page }) => {
+  const errors = watchErrors(page);
+  await load(page, `/play/?lab=multiplayer&net=relay&room=abcdefghijkm&build=an-old-build&${NO_CLOUDS}`);
+  await expect(page.locator('#mp-join-notice')).toHaveText(/another version/);
+  expect(new URL(page.url()).searchParams.get('build')).not.toBe('an-old-build');
+  expect(new URL(page.url()).searchParams.get('room')).toBe('abcdefghijkm');
+  expect(errors).toEqual([]);
+});

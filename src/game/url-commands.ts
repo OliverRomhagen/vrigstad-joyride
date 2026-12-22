@@ -17,7 +17,7 @@ import { CycleSetting, clockTime, DAY_H, SunraysSetting } from './day-cycle';
 import { DebugView } from './debug-view';
 import { SUBCOMMAND } from './macros';
 import { MenuTab } from './menu-tab';
-import { Connector } from './net/connector';
+import { Connector, NetParam } from './net/connector-names';
 import { GPU_PARAM, GpuBackend } from './render/gpu-backend';
 import { SETTINGS, SettingKind, wordOf } from './settings.svelte';
 
@@ -96,8 +96,23 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
     { key: 'seed', help: 'the trisslott seed: a whole number' },
     { key: 'capture', help: 'the camera hook the trailer rig uses, with any value' },
     // the multiplayer lab's (src/game/net/start.ts, the design in #1457)
-    { key: 'net', values: Object.values(Connector), help: 'multiplayer lab: other tabs, or a friend by invite codes' },
-    { key: 'room', help: 'multiplayer lab: which tabs play together, a name' },
+    {
+      key: NetParam.NET,
+      values: Object.values(Connector),
+      help: 'multiplayer lab: other tabs, a friend by invite codes, or everyone with the link through the relay',
+    },
+    {
+      key: NetParam.ROOM,
+      help: 'multiplayer lab: which tabs play together, a name; on the relay, the room from the link',
+    },
+    {
+      key: NetParam.BUILD,
+      help: 'multiplayer lab: on the relay, the build the link’s room is on; a page of another build won’t join it',
+    },
+    {
+      key: NetParam.RELAY,
+      help: 'multiplayer lab: a relay on this computer or the home network, as ws://localhost:8788',
+    },
     { key: 'stun', help: 'multiplayer lab: the STUN server as host:port, or off' },
     { key: 'cmd', help: 'with dev, console lines to run once at Start, split on ;' },
     { key: 'mode', values: MODES, help: 'start in a mode, for any player: a showcase macro run at Start' },
