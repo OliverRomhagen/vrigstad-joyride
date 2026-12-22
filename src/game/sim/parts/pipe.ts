@@ -1,6 +1,6 @@
 // The motocross's expansion chamber (#1785): a bit more power. The louder, sharper two-stroke note waits for the bike's own engine sound (#1467).
-import { PART_EFFECTS, PART_SLOTS, PART_TABS, type PartShelf } from '../car-part-types';
-import { SHOWROOM_VIEWS } from '../showroom-views';
+import { PART_EFFECTS, PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
+import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 import { PERFORMANCE } from './performance';
 
 export const PIPE: PartShelf = {

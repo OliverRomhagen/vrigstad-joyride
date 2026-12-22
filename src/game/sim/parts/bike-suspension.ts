@@ -1,7 +1,7 @@
 // Long-travel suspension for the motocross (#1785): the fork and shock take more of a landing, so a jump that would throw you off (#1447) holds.
 // The drawing of the fork and shock (#1438) is a follow-up.
-import { PART_EFFECTS, PART_SLOTS, PART_TABS, type PartShelf } from '../car-part-types';
-import { SHOWROOM_VIEWS } from '../showroom-views';
+import { PART_EFFECTS, PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
+import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 import { PERFORMANCE } from './performance';
 
 export const BIKE_SUSPENSION: PartShelf = {

@@ -275,15 +275,34 @@ describe("Plåt-Pelle's garage", () => {
     expect(crash).toMatchObject({ from: '100 %', to: '50 %', better: true });
   });
 
-  it('shows the bike’s tyres on dirt as the driving model counts them, off the road', () => {
-    const dirt = (name: string) => {
+  it('shows the bike’s tyres off the road and on the track as the driving model counts them', () => {
+    const rows = (name: string) => {
       const t = onLift({ type: 'crosser' });
       t.skroten.open();
       t.pick(PART_SLOTS.BIKE_TYRES, name);
-      return t.garage.stats().find(r => r.label === 'Grepp på grus')!;
+      const stats = t.garage.stats();
+      return ['Grepp i terrängen', 'Grepp på banan'].map(label => stats.find(r => r.label === label));
     };
-    expect(dirt('Knobbiga')).toMatchObject({ from: '80 %', to: '96 %', better: true });
-    expect(dirt('Supermoto')).toMatchObject({ from: '80 %', to: '70 %', better: false });
+    const [knobblyOffroad, knobblyTrack] = rows('Knobbiga'),
+      [supermotoOffroad, supermotoTrack] = rows('Supermoto');
+    expect(knobblyOffroad).toMatchObject({ from: '100 %', to: '120 %', better: true });
+    expect(knobblyTrack).toMatchObject({ from: '80 %', to: '96 %', better: true });
+    expect(supermotoOffroad).toMatchObject({ from: '100 %', to: '88 %', better: false });
+    expect(supermotoTrack).toMatchObject({ from: '80 %', to: '70 %', better: false });
+  });
+
+  it('shows how hard the bike’s landings hit, and no landing row for a car', () => {
+    const bike = onLift({ type: 'crosser' });
+    bike.skroten.open();
+    bike.pick(PART_SLOTS.BIKE_SUSPENSION, 'Långslagsfjädring');
+    expect(bike.garage.stats().find(r => r.label === 'Landning')).toMatchObject({
+      from: '100 %',
+      to: '70 %',
+      better: true,
+    });
+    const car = onLift();
+    car.skroten.open();
+    expect(car.garage.stats().find(r => r.label === 'Landning')).toBeUndefined();
   });
 
   it('turns the car’s model on the turntable as you drag, but not the car, and faces it the way it came when it closes', () => {

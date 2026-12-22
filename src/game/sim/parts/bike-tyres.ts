@@ -1,7 +1,7 @@
 // The motocross's own tyres (#1785). The driving model has three grounds: tarmac (a road), the raceway's dirt and everything else
 // (grass, gravel); OFFROAD_GRIP covers the last two, off the road. Knobbly ones bite loose ground and wash out on tarmac; supermoto the reverse.
-import { PART_EFFECTS, PART_SLOTS, PART_TABS, type PartShelf } from '../car-part-types';
-import { SHOWROOM_VIEWS } from '../showroom-views';
+import { PART_EFFECTS, PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
+import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 import { PERFORMANCE } from './performance';
 
 export const BIKE_TYRES: PartShelf = {
