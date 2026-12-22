@@ -7,8 +7,8 @@ export default defineConfig({
   // one tsconfig for every file: a test that imports wiki/ code would otherwise be compiled with wiki/tsconfig.json,
   // whose `$app/tsconfig` exists only once the wiki has run `svelte-kit sync`, which the unit job doesn't do
   tsconfig: 'tsconfig.tests.json',
-  // the wiki's aliases for the game's code and its world data (wiki/vite.config.ts), for tests of wiki code that reads
-  // them; #game/ is also mapped for the tests themselves, ahead of package.json's imports
+  // the wiki's aliases for the game's code, its world code and its world data (wiki/vite.config.ts), for tests of wiki
+  // code that reads them; #game/ is also mapped for the tests themselves, ahead of package.json's imports
   resolve: {
     alias: [
       {
@@ -18,6 +18,10 @@ export default defineConfig({
       {
         find: /^#data\//,
         replacement: fileURLToPath(new URL('./data/', import.meta.url)),
+      },
+      {
+        find: /^#world\//,
+        replacement: fileURLToPath(new URL('./src/world/', import.meta.url)),
       },
     ],
   },
