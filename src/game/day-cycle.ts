@@ -365,6 +365,10 @@ function dayEdgesOf(real: RealDate) {
   return edges;
 }
 
+/** The hours (local, 0 to 24) the sun of a real date rises and sets, as the light has them: 0 and 24 on a day it
+ * never sets. Kept for the last date asked, so a caller each step costs nothing. */
+export const sunHoursOf = (real: RealDate): Readonly<{ rise: number; set: number }> => dayEdgesOf(real);
+
 /**
  * The clock's moment on the game's own day, for what follows that day and its skip (the birds' chorus, ambience.ts).
  * A real clock's sunrise to sunset is spread over DAWN_H–DUSK_H, and its night (the sky's `night`, 0 → 1 → 0) is

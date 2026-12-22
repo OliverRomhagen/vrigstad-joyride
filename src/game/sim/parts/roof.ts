@@ -1,9 +1,7 @@
 // Roof parts (#456): a box, a scoop or a bar of rally lights on the roof. Looks only, except that a roof box is something more
 // to stand on (#451). The same types as the spoilers: the Volvo, the Saab and the EPA-traktor.
-import { PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
+import { PART_FITTING_TYPES, PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
 import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
-
-const ROOF_TYPES = ['volvo', 'saab', 'epa'];
 
 /** The roof options' ids: the drawer (render/car-parts/roof.ts) draws each. */
 export const ROOF_PARTS = { BOX: 'roof-box', SCOOP: 'scoop', LIGHT_BAR: 'light-bar' } as const;
@@ -30,6 +28,6 @@ export const ROOF: PartShelf = {
     { id: ROOF_PARTS.SCOOP, name: 'Takskopa', help: 'Looks like the car breathes', kr: 300, raggar: 1 },
     { id: ROOF_PARTS.LIGHT_BAR, name: 'Extraljusramp', help: 'Rally lights, for the forest roads', kr: 900, raggar: 3 },
   ],
-  fits: type => ROOF_TYPES.includes(type),
+  fits: type => PART_FITTING_TYPES.includes(type),
   done: '”Nu syns du! Både på långt håll och i skogen.”',
 };

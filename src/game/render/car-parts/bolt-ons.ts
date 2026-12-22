@@ -31,7 +31,7 @@ export interface BoltOnDesign {
   shapes: Partial<Record<BoltOnMaterial, readonly THREE.BufferGeometry[]>>;
   lampGroup?: keyof VehicleLamps;
 }
-/** Draws a part for a model, or returns null where its kit has no place for it. */
+/** Draws a part for a model, at the anchors of its kit. */
 export type BoltOnDesigner = (kit: VehicleKit) => BoltOnDesign;
 
 // Names the model's paint and the cel-shaded style (toon-style.ts finishOf) read: `body_kit_` is painted bodywork (isPaintedPanel),
@@ -135,8 +135,10 @@ export function boltOnDrawer(designs: Readonly<Record<string, BoltOnDesigner>>):
     fitted.delete(target.root);
     for (const free of was.unlamp) free();
     was.group.removeFromParent();
-    target.materials.delete(was.paint);
-    was.paint.dispose();
+    // the paint the part wears now, too: a finish (car-parts/finish.ts) swaps its own copy in, which the car owns
+    const painted = was.group.getObjectByName(MESH_NAMES[BoltOnMaterial.PAINT]),
+      worn = painted instanceof THREE.Mesh ? [painted.material].flat() : [];
+    for (const m of new Set([was.paint, ...worn])) if (target.materials.delete(m) || m === was.paint) m.dispose();
     release(was.key);
   };
   return {

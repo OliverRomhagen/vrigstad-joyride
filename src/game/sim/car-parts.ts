@@ -10,19 +10,33 @@ import { BIKE_NUMBER } from './parts/bike-number';
 import { BIKE_PLASTICS } from './parts/bike-plastics';
 import { BIKE_RIMS } from './parts/bike-rims';
 import { BODY_KIT_SHELVES } from './parts/body-kit';
+import { BRAKES } from './parts/brakes';
+import { FINISH } from './parts/finish';
+import { GEARBOX } from './parts/gearbox';
 import { NEON } from './parts/neon';
 import { RIMS } from './parts/rims';
 import { ROOF } from './parts/roof';
 import { SPOILER } from './parts/spoiler';
+import { STICKER } from './parts/sticker';
 import { SUSPENSION } from './parts/suspension';
+import { TURBO } from './parts/turbo';
+import { TYRES } from './parts/tyres';
+import { VINYL } from './parts/vinyl';
 import type { CarType } from './vehicle-spec';
 
 /** Every shelf, in the order the garage lists them. */
 export const PART_SHELVES: readonly PartShelf[] = [
   RIMS,
+  FINISH,
+  VINYL,
+  STICKER,
   SPOILER,
   ROOF,
   ...BODY_KIT_SHELVES,
+  TURBO,
+  GEARBOX,
+  BRAKES,
+  TYRES,
   SUSPENSION,
   NEON,
   BIKE_PLASTICS,

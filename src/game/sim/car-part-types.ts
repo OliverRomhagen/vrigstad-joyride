@@ -6,6 +6,9 @@ import type { CarType } from './vehicle-spec';
 /** The places on a car that take a part. Extended by each part's PR. */
 export const PART_SLOTS = {
   RIMS: 'rims',
+  FINISH: 'finish',
+  VINYL: 'vinyl',
+  STICKER: 'sticker',
   SPOILER: 'spoiler',
   ROOF: 'roof',
   FRONT_BUMPER: 'front-bumper',
@@ -15,6 +18,10 @@ export const PART_SLOTS = {
   DIFFUSER: 'diffuser',
   HOOD: 'hood',
   ARCHES: 'arches',
+  TURBO: 'turbo',
+  GEARBOX: 'gearbox',
+  BRAKES: 'brakes',
+  TYRES: 'tyres',
   SUSPENSION: 'suspension',
   NEON: 'neon',
   BIKE_PLASTICS: 'plastics',
@@ -36,7 +43,14 @@ export const PART_TABS = { WORK: 'work', PAINT: 'paint', BODY: 'body', SPECIAL: 
 export type PartTab = (typeof PART_TABS)[keyof typeof PART_TABS];
 
 /** What an option does to the car's numbers: a multiplier on one of them (1 = no change). */
-export const PART_EFFECTS = { TOP_SPEED: 'top-speed', ACCEL: 'accel', GRIP: 'grip', DAMAGE: 'damage' } as const;
+export const PART_EFFECTS = {
+  TOP_SPEED: 'top-speed',
+  ACCEL: 'accel',
+  GRIP: 'grip',
+  DAMAGE: 'damage',
+  BRAKE: 'brake', // the braking deceleration
+  DIRT_GRIP: 'dirt-grip', // the share of its grip a car keeps on the raceway's dirt
+} as const;
 export type PartEffect = (typeof PART_EFFECTS)[keyof typeof PART_EFFECTS];
 
 /** One thing he sells on a shelf. */

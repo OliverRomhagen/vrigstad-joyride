@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { type Car, NO_FLAT, WHEEL } from '#game/cars';
-import { DECAL_KR, fmtKr, RESPRAY_KR, SPECIAL_PAINT_KR, TYRE_KR, UPGRADE_KR } from '#game/economy';
+import { CUSTOM_PAINT_KR, DECAL_KR, fmtKr, RESPRAY_KR, SPECIAL_PAINT_KR, TYRE_KR, UPGRADE_KR } from '#game/economy';
 import type { MenuItem } from '#game/pets';
 import { CIVILIAN_CAR_TYPES } from '#game/render/vehicle-registry';
 import { PART_SLOTS } from '#game/sim/car-part-types';
-import { shelfFor } from '#game/sim/car-parts';
+import { partsFor, shelfFor } from '#game/sim/car-parts';
 import { WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
 import { NEON_IDS } from '#game/sim/parts/neon';
 import { RIM_FINISHES } from '#game/sim/parts/rims';
@@ -379,6 +379,20 @@ describe('Plåt-Pelle upgrades and paints the car on the lift', () => {
     expect(t.wallet.kr).toBe(500 - RESPRAY_KR);
   });
 
+  it('mixes any colour to order for its own price, and refuses what is not a colour or is short', () => {
+    const t = onLift({ kr: 1000 });
+    expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.CUSTOM_PAINT, paint: 'red' })).toBe(false);
+    expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.CUSTOM_PAINT, paint: t.car.color })).toBe(false);
+    expect(t.wallet.kr).toBe(1000);
+    expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.CUSTOM_PAINT, paint: '#3a7f9c' })).toBe(true);
+    expect(t.car.color).toBe('#3a7f9c');
+    expect(t.wallet.kr).toBe(1000 - CUSTOM_PAINT_KR);
+    const broke = onLift({ kr: CUSTOM_PAINT_KR - 1 }),
+      own = broke.car.color;
+    expect(broke.s.liftJob(broke.car, { kind: LIFT_JOBS.CUSTOM_PAINT, paint: '#3a7f9c' })).toBe(false);
+    expect(broke.car.color).toBe(own);
+  });
+
   it('sprays one of his special paints, and resprays a specially painted car in a stock colour', () => {
     const t = onLift({ kr: 1000 }),
       special = WORKSHOP_PAINTS[0]!;
@@ -647,19 +661,58 @@ describe('Skroten fits parts on the lift', () => {
     const t = onLift({ kr: 1000, car: { parts: { rims: RIM_FINISHES.GOLD } } }),
       o = t.s.liftOffer(t.car);
     if (typeof o === 'string') throw new Error(o);
-    expect(o.parts.map(p => p.slot)).toEqual([
-      'rims',
-      'spoiler',
-      'roof',
-      'front-bumper',
-      'moose-bar',
-      'hood',
-      'skirts',
-      'arches',
-      'rear-bumper',
-      'diffuser',
-      'suspension',
-      'neon',
+    expect(o.parts.map(p => p.slot)).toEqual(partsFor(t.car.type).map(s => s.slot)); // only what fits the car
+    expect(
+      o.parts.filter(p =>
+        [PART_SLOTS.RIMS, PART_SLOTS.SPOILER, PART_SLOTS.ROOF, PART_SLOTS.SUSPENSION, PART_SLOTS.NEON].some(
+          slot => slot === p.slot,
+        ),
+      ),
+    ).toEqual([
+      {
+        slot: 'rims',
+        fitted: 'gold',
+        options: [
+          { id: 'chrome', kr: 350 },
+          { id: 'gold', kr: 500 },
+          { id: 'black', kr: 250 },
+        ],
+      },
+      {
+        slot: 'spoiler',
+        fitted: null,
+        options: [
+          { id: 'lip', kr: 250 },
+          { id: 'welded-wing', kr: 600 },
+          { id: 'big-wing', kr: 1100 },
+        ],
+      },
+      {
+        slot: 'roof',
+        fitted: null,
+        options: [
+          { id: 'roof-box', kr: 450 },
+          { id: 'scoop', kr: 300 },
+          { id: 'light-bar', kr: 900 },
+        ],
+      },
+      {
+        slot: 'suspension',
+        fitted: null,
+        options: [
+          { id: 'lowered', kr: 300 },
+          { id: 'hydraulics', kr: 1100 },
+        ],
+      },
+      {
+        slot: 'neon',
+        fitted: null,
+        options: [
+          { id: 'blue', kr: 600 },
+          { id: 'pink', kr: 700 },
+          { id: 'green', kr: 650 },
+        ],
+      },
     ]);
     expect(o.parts[0]).toEqual({
       slot: 'rims',
