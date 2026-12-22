@@ -985,7 +985,8 @@ places.registerCommands(commands, (x, z, name, h) => { leaveHouse(); const c = g
       return at ? { ...at, name: "a traffic car's door" } : refuse(GO_REFUSAL.NO_TRAFFIC, 'No traffic to go to.'); },
     range: { ...GALLERY_SPOT, name: "the shooting range's firing line" },   // go range: where E starts a round (#545)
     ...(lab.on('heist') ? { heist: { x: BANK_HEIST.start.x, z: BANK_HEIST.start.z, h: START_HEADING, name: 'the start of the night heist' } } : {}),   // go heist (lab heist): by the kiosk, facing the bank
-    ...(lab.on('knallen') ? { knallen: () => knallenLab ? knallenLab.meetAt() : refuse(GO_REFUSAL.NO_KNALLEN, 'Knallen is not out yet.') } : {}) });   // go knallen (lab knallen): beside him by day, at the woods' edge near Draugr by night
+    ...(lab.on('knallen') ? { knallen: () => knallenLab ? knallenLab.meetAt() : refuse(GO_REFUSAL.NO_KNALLEN, 'Knallen is not out yet.') } : {}),   // go knallen (lab knallen): beside him by day, at the woods' edge near Draugr by night
+    ...(lab.on('rc') ? { rc: () => game.inCar ? refuse(GO_REFUSAL.IN_CAR, 'Get out of the car first.') : rc ? rc.readyAtStand() : refuse(GO_REFUSAL.NO_RC, 'The RC toys are not out yet.') } : {}) });   // go rc (lab rc): behind the plane at your stand, the plane brought back to it if it is away
 // ?cmd=go torget;time dusk runs those console lines once, at Start, in dev mode only (#360, docs/console.md step 7), with
 // source `url`, so a hook can refuse a line from a link. Taken out of the address first, so `url` and `lab on`, which load
 // the page again with its parameters, don't run them a second time
@@ -1109,6 +1110,7 @@ const input = new Input({ win: window, doc: document, canvas, $, coarse, menuKey
     if (inGarage()) { garage.spin(dx); view.camPitch = clamp(view.camPitch + dy * 0.002, 0.1, 0.5); return; }   // turn the car, tilt the camera a little
     if (pickadoll.aimLook(dx, dy)) return;
     if (firstPerson.look(dx, dy)) return;
+    if (rc?.aiming) { rc.aimBy(dx * LOOK_YAW_K, dy * LOOK_PITCH_K); return; }   // flying the RC plane with the mouse: it points where to fly (the camera follows the aim)
     if (game.inCar || rc?.steering) { view.lookOff = wrap(view.lookOff + dx * LOOK_YAW_K); view.lookIdle = 0; } else view.camYaw = wrap(view.camYaw + dx * LOOK_YAW_K);   // steering a toy (lab rc) looks round it as in a car
     view.camPitch = clamp(view.camPitch + dy * LOOK_PITCH_K, 0.06, 1.25); },
   zoom: (f, at) => { if (buildMode.active) { buildMode.zoomBy(f, at); return; }   // build mode's camera, toward the pointer
@@ -1288,7 +1290,7 @@ if (lab.on('heist')) Promise.all([import('./heist-lab'), import('./heist-hud'), 
 // ?lab=rc: an RC car and an RC plane by Torget (#703): E beside one takes its remote, and you steer it from where you
 // stand (src/game/rc-lab.ts, the plane's flight in sim/rc-plane.ts, its mesh in render/rc-plane-mesh.ts)
 if (lab.on('rc')) Promise.all([import('./rc-lab'), import('./render/rc-plane-mesh')]).then(([m, r]) => {
-  const run: RcLab = new m.RcLab({ coarse, game, view, player, get inside() { return !!places.inside; }, drive: (c, thr, steer, brake, dt, canDrift) => fleet.drive(c, thr, steer, brake, dt, canDrift), addCar: (t, x, z, h, mode, model, colour) => addCar(t, x, z, h, mode, model, colour), placeCar: c => loop.placeAfterSteps(c), collide, toast,
+  const run: RcLab = new m.RcLab({ coarse, get mouseFlies() { return settings.get(SETTINGS.FLY_WITH_MOUSE); }, get invertClimb() { return settings.get(SETTINGS.INVERT_CLIMB); }, game, view, player, get inside() { return !!places.inside; }, drive: (c, thr, steer, brake, dt, canDrift) => fleet.drive(c, thr, steer, brake, dt, canDrift), addCar: (t, x, z, h, mode, model, colour) => addCar(t, x, z, h, mode, model, colour), placeCar: c => loop.placeAfterSteps(c), collide, toast,
     world: { groundAt, roofAbove: (x, z) => roofsOnFoot.aboveGround(x, z), inWater } }, { x: HOME.x + 3, z: HOME.z - 3 }, Math.PI / 2);
   const planeMesh: RcPlaneMesh = new r.RcPlaneMesh(scene), drawn = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
   let last = performance.now();

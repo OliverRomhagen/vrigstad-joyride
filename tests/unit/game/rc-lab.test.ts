@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { type Car, CarMode, newCar } from '#game/cars';
-import { RANGE_M, RcLab, signalAt, ToyKind } from '#game/rc-lab';
+import { RANGE_M, RcLab, signalAt, TOY_PITCH_RAD, ToyKind } from '#game/rc-lab';
 import { RC_PLANE } from '#game/sim/rc-plane';
 import { specFor } from '#game/sim/vehicle-spec';
 
 const DT = 1 / 60;
 
 // the toys' stand at (0, 0), facing east: the car there, the plane 1.6 m south of it, on flat ground with no houses
-function setup() {
+function setup(mouseFlies = false, invertClimb = false) {
   const game = { started: true, inCar: false, onRoof: false, titleCardT: 0 },
     view = { camYaw: Math.PI / 2, camPitch: 0.3, lookOff: 0 },
     player = { x: -1, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: Math.PI / 2, speed: 0, phase: 0 },
@@ -15,6 +15,8 @@ function setup() {
   const lab = new RcLab(
     {
       coarse: false,
+      mouseFlies,
+      invertClimb,
       game,
       view,
       player,
@@ -131,5 +133,115 @@ describe('rc lab: taking and putting down the remote', () => {
     expect(lab.steering).toBeNull();
     expect(lab.plane.onGround).toBe(true);
     expect(lab.plane.z).toBeCloseTo(1.6);
+  });
+});
+
+describe('rc lab: flying with the mouse', () => {
+  // beside the plane, the camera looking east, with the setting on
+  const flying = () => {
+    const s = setup(true);
+    s.player.x = 0;
+    s.player.z = 1.6;
+    s.lab.press();
+    return s;
+  };
+
+  it('aims only while you fly the plane with the setting on', () => {
+    expect(flying().lab.aiming).toBe(true);
+    const { lab } = setup(true);
+    lab.press(); // the car
+    expect(lab.aiming).toBe(false);
+    const off = setup(false);
+    off.player.x = 0;
+    off.player.z = 1.6;
+    off.lab.press();
+    expect(off.lab.aiming).toBe(false);
+  });
+
+  it('turns the plane towards where the mouse points, and the camera with the aim', () => {
+    const { lab } = flying();
+    lab.aimBy(-Math.PI / 2, 0); // from east to north
+    expect(lab.camera?.h).toBeCloseTo(0);
+    for (let i = 0; i < 60 * 4; i++) lab.step(DT, 0, 0, false);
+    expect(Math.abs(lab.plane.h)).toBeLessThan(0.2);
+  });
+
+  it('climbs where the mouse points up, and the camera comes down behind it to look up', () => {
+    const { lab } = flying();
+    const level = lab.camera?.pitch ?? 0;
+    lab.aimBy(0, -0.4); // the mouse up
+    expect(lab.camera?.pitch).toBeLessThan(level);
+    const y = lab.plane.y;
+    for (let i = 0; i < 60; i++) lab.step(DT, 0, 0, false);
+    expect(lab.plane.pitch).toBeGreaterThan(0.2);
+    expect(lab.plane.y).toBeGreaterThan(y);
+  });
+
+  it('eases the camera back up when the setting is off and the aim left it low, then lets the mouse have it', () => {
+    const s = setup(false);
+    s.player.x = 0;
+    s.player.z = 1.6;
+    s.lab.press();
+    s.view.camPitch = 0.02; // where the aim left it, below where the mouse can move it
+    expect(s.lab.camera?.pitch).toBe(TOY_PITCH_RAD[ToyKind.PLANE]);
+    s.view.camPitch = 0.06; // back up
+    expect(s.lab.camera?.pitch).toBeNull();
+  });
+
+  it('dives on the stick forward with the climb inverted', () => {
+    const s = setup(false, true);
+    s.player.x = 0;
+    s.player.z = 1.6;
+    s.lab.press();
+    for (let i = 0; i < 30; i++) s.lab.step(DT, 1, 0, false);
+    expect(s.lab.plane.pitch).toBeLessThan(0);
+  });
+
+  it('flies by the keys while one is held, and holds the heading they left it on', () => {
+    const { lab } = flying();
+    lab.aimBy(-Math.PI / 2, 0); // north
+    for (let i = 0; i < 30; i++) lab.step(DT, 0, 1, false); // right: a bank to the south
+    expect(lab.plane.roll).toBeGreaterThan(0);
+    const h = lab.plane.h;
+    for (let i = 0; i < 60; i++) lab.step(DT, 0, 0, false); // let go: no swing back north
+    expect(Math.abs(lab.plane.h - h)).toBeLessThan(0.3);
+    expect(lab.camera?.h).toBeCloseTo(lab.plane.h, 1);
+  });
+
+  it('glides down and lands with the motor off and the aim level', () => {
+    const { lab } = flying();
+    let steps = 0;
+    while (!lab.plane.onGround && !lab.plane.broken && steps++ < 60 * 30) lab.step(DT, 0, 0, true);
+    expect(lab.plane.broken).toBe(false);
+    expect(lab.plane.onGround).toBe(true);
+  });
+});
+
+describe('rc lab: go rc', () => {
+  it('puts you behind the plane at its stand, facing the way it flies, where E takes the plane and not the car', () => {
+    const { lab, player } = setup();
+    const at = lab.readyAtStand();
+    // the stand faces east, the plane 1.6 m south of the car: 1.5 m west of the plane, facing east
+    expect(at.x).toBeCloseTo(-1.5);
+    expect(at.z).toBeCloseTo(1.6);
+    expect(at.h).toBeCloseTo(Math.PI / 2);
+    Object.assign(player, { x: at.x, z: at.z, h: at.h });
+    expect(lab.press()).toBe(true);
+    expect(lab.steering).toBe(ToyKind.PLANE);
+  });
+
+  it('brings back a plane that is away, and puts the remote down, so E takes the plane again', () => {
+    const { lab, player } = setup();
+    Object.assign(player, lab.readyAtStand());
+    lab.press();
+    for (let i = 0; i < 60 * 3; i++) lab.step(DT, 0, 0, false);
+    expect(Math.hypot(lab.plane.x, lab.plane.z - 1.6)).toBeGreaterThan(5);
+    const at = lab.readyAtStand();
+    expect(lab.steering).toBeNull();
+    expect(lab.plane.x).toBeCloseTo(0);
+    expect(lab.plane.z).toBeCloseTo(1.6);
+    Object.assign(player, { x: at.x, z: at.z, h: at.h });
+    expect(lab.press()).toBe(true);
+    expect(lab.steering).toBe(ToyKind.PLANE);
   });
 });
