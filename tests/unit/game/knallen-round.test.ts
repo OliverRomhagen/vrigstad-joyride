@@ -158,6 +158,31 @@ describe("Knallen's round", () => {
     expect(pose.dragen.z).toBeCloseTo(DRAGEN_AT_CAMP.z, 3);
   });
 
+  it('doesn’t stand frozen at a stop: Dragen wanders his side and is back beside Knallen, who looks about him', () => {
+    const r = round(),
+      day = r.dayOf(WINTER, RISE, SET),
+      pose = makeRoundPose(),
+      stops = day.pieces.filter(p => p.activity === KnallenActivity.STOP);
+    expect(stops.length).toBeGreaterThan(2);
+    for (const stop of stops) {
+      const beside = (h: number) => {
+          r.poseAt(day, h, pose);
+          return Math.hypot(pose.dragen.x - pose.x, pose.dragen.z - pose.z);
+        },
+        ways = new Set<string>();
+      let awayS = 0;
+      for (let h = stop.fromH; h < stop.toH; h += 1 / 3600) {
+        r.poseAt(day, h, pose);
+        ways.add(pose.h.toFixed(2));
+        if (Math.hypot(pose.dragen.x - pose.x, pose.dragen.z - pose.z) > 1.5) awayS++;
+      }
+      expect(awayS).toBeGreaterThan(60); // a minute or more of a six-minute stop
+      expect(ways.size).toBeGreaterThan(10);
+      expect(beside(stop.fromH)).toBeCloseTo(0.9, 9); // beside him as they arrive
+      expect(beside(stop.toH - 1e-9)).toBeCloseTo(0.9, 9); // and as they leave
+    }
+  });
+
   it('keeps the camp on a day too short for a stop', () => {
     const day = round().dayOf(WINTER, 11, 11.6); // he'd set off at 11:30, with six minutes to sunset
     expect(day.stops).toEqual([]);

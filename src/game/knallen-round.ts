@@ -15,9 +15,11 @@ import {
   keepingAt,
   pieceAt,
   placeAt,
+  type Stay,
   type TimelinePiece,
 } from '#game/sim/day-timeline';
-import { type Spot, type Walk, WalkRouter } from '#game/sim/walk-router';
+import { type Linger, type LingerStyle, lingerAt, planLinger } from '#game/sim/linger';
+import { pointAlong, type Spot, type Walk, WalkRouter } from '#game/sim/walk-router';
 import { RoadClass } from '#world/data';
 import { wrap } from '#world/math';
 import { pointInPolygon } from '#world/polygon';
@@ -70,8 +72,9 @@ export const EARLIEST_START_H = 7; // and never before this hour: a midsummer su
 // A stop is a short one, so they're on the move most of the day: the game keeps real time, and a player who finds them
 // standing for an hour has seen one piece of their round all session. They walk stop after stop until the day is full.
 const STOP_MIN_H = 0.1, // 6 min: long enough to set the shop out and sell a little,
-  STOP_SPREAD_H = 0.07; // and up to 10 min (h)
-export const STOP_MAX_H = 0.2; // the longest a stop is stretched to fill the day (h)
+  STOP_SPREAD_H = 0.04; // and up to 8 or so (h)
+// the longest a stop is stretched to fill the day (h), 9 min: what a long day has over slows the walks instead
+export const STOP_MAX_H = 0.15;
 const MIN_LEG_M = 400; // the next stop is at least this far (m) in a straight line, where one is: short legs mean more standing
 const RECENT_STOPS = 2; // and isn't one of the last this many they stood at
 /** How Dragen keeps by Knallen by day. */
@@ -82,6 +85,35 @@ const DRAGEN_KEEPS: Readonly<Keeping> = {
   swingM: 3.5, // his side swings round over this much of the walk (m), so even arriving at the camp from the far side,
   // to sit facing the village, he comes round Knallen at a walk
 };
+
+// At a stop neither stands frozen (docs/plans/npc-drafts/knallen.md, "At a stop"; sim/linger.ts): Knallen keeps his spot
+// by the goods and looks about him, now up the street, now down it, turning the way he'll go before he sets off; Dragen
+// looks about beside him, then wanders his side of the pitch, stopping a while here and there, and is back beside him
+// before they go on.
+const KNALLEN_LINGERS: Readonly<LingerStyle> = {
+  look: { everyS: 5, spreadS: 9, rad: 0.7 }, // another way every 5 to 14 s, up to 40° either side of the way he stands
+  roam: null,
+  turnS: 1.2,
+};
+const DRAGEN_LINGERS: Readonly<LingerStyle> = {
+  look: { everyS: 6, spreadS: 8, rad: 0.7 },
+  roam: {
+    minM: 2, // spots 2 to 3.3 m from Knallen: inside the 3.5 m he keeps from him by day,
+    spreadM: 1.3,
+    sideRad: Math.PI / 2, // about his right, which is mostly away from the road; canStand keeps him off it where not,
+    arcRad: 0.87, // within 50° of it, so a way between two keeps 2 m × cos 50° from Knallen: never through him
+    ms: 0.6, // an amble (m/s)
+    pauseS: 5, // he stands 5 to 15 s at each, looking about
+    pauseSpreadS: 10,
+    lookRad: 0.7,
+    homeS: 20, // and is beside Knallen the first and last of a stop, where the walks start and end with him (s)
+  },
+  turnS: 1.2,
+};
+// a stop's two streams, Knallen's and Dragen's, are the date's key × this, plus twice its piece's index and 0 or 1: far
+// more than a midsummer day's hundred or so pieces, so no two stops share one; and the date's own stream, which picks the
+// stops, isn't shifted by them
+const STOP_STREAMS = 4096;
 
 // The camp's layout (cast/knallen.ts, "At the camp"): the two seats side by side, the fire before them, all facing the
 // village, their backs to the woods.
@@ -108,6 +140,7 @@ const CAMP_ALL_DAY: TimelinePiece = { fromH: 0, toH: 24, stay: AT_CAMP, walk: nu
 interface RoundStep {
   activity: KnallenActivity;
   stop: RoundStop | null; // at a stop, or walking to it; null for the camp
+  linger?: { knallen: Linger; dragen: Linger }; // how they pass a stop
 }
 
 /** A piece of the day's timeline. */
@@ -157,6 +190,9 @@ export interface RoundDeps {
   woods: readonly number[][];
   /** how far from the centreline of road `ri` a walker keeps on its `side` (WalkRouterDeps) */
   walkOffset(ri: number, side: -1 | 1): number;
+  /** whether Dragen can stand at (x, z) as he wanders about a stop, from the map as drawn only (LingerStay); anywhere,
+   * without it */
+  canStand?(x: number, z: number): boolean;
 }
 
 // What a metre of each way costs them as they choose it, so they keep to the woods and the edges of the village: a path
@@ -177,9 +213,11 @@ const CENTRE_R_M = 300, // the village round Torget that they keep out of (m)
 /** Plans each date's round once, and says where the two are at an hour of it. */
 export class KnallenRound {
   private readonly router: WalkRouter;
+  private readonly canStand: RoundDeps['canStand'];
   private day: DayRound | null = null;
 
   constructor(g: RoundDeps) {
+    this.canStand = g.canStand?.bind(g);
     this.router = new WalkRouter({ lines: g.lines, walkOffset: g.walkOffset, costOf: pedlarsCost(g.woods) });
   }
 
@@ -206,7 +244,11 @@ export class KnallenRound {
     out.activity = piece.activity;
     out.stop = piece.stop;
     placeAt(piece, hour, out);
-    if (piece.stay) besideAt(piece.stay, DRAGEN_KEEPS, out.dragen);
+    if (piece.linger) {
+      const t = (hour - piece.fromH) * 3600;
+      lingerAt(piece.linger.knallen, t, out);
+      lingerAt(piece.linger.dragen, t, out.dragen);
+    } else if (piece.stay) besideAt(piece.stay, DRAGEN_KEEPS, out.dragen);
     else if (piece.walk)
       keepingAt(piece.walk, out.walked, DRAGEN_KEEPS, standH(pieces[i - 1]), standH(pieces[i + 1]), out.dragen);
     return out;
@@ -269,8 +311,33 @@ export class KnallenRound {
     }
     day.walk(home, hoursOf(home) * slow, { activity: KnallenActivity.WALK, stop: null });
     day.stay(24, KNALLEN_AT_CAMP, camp, CAMP_H);
+    day.pieces.forEach((p, i) => {
+      const goes = day.pieces[i + 1]?.walk;
+      if (p.activity === KnallenActivity.STOP && p.stay && goes)
+        p.linger = lingerOf(key, i, p.stay, (p.toH - p.fromH) * 3600, goes, this.canStand);
+    });
     return { key, stops: legs.map(l => l.stop), pieces: day.pieces, rise, set };
   }
+}
+
+// how Knallen and Dragen pass `stay`, the day's piece `i`, of `stayS` seconds, before the walk `goes` (STOP_STREAMS)
+function lingerOf(key: number, i: number, stay: Stay, stayS: number, goes: Walk, canStand: RoundDeps['canStand']) {
+  const { at, h } = stay,
+    leaveH = pointAlong(goes, 0, { x: 0, z: 0, h }).h,
+    beside = besideAt(stay, DRAGEN_KEEPS, { x: 0, z: 0, h: 0 });
+  return {
+    knallen: planLinger(
+      makeRnd(key * STOP_STREAMS + 2 * i),
+      { around: at, home: at, h, leaveH, stayS },
+      KNALLEN_LINGERS,
+    ),
+    // back beside him, Dragen turns the way they'll go too, as the walk has him facing (keepingAt)
+    dragen: planLinger(
+      makeRnd(key * STOP_STREAMS + 2 * i + 1),
+      { around: at, home: beside, h, leaveH, stayS, canStand },
+      DRAGEN_LINGERS,
+    ),
+  };
 }
 
 // the way they face standing through `piece`: over the fire to the village at the camp, and at a stop as they came

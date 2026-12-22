@@ -192,6 +192,20 @@ follower crossing town or a gang member walking home needs a path. The walk grap
 small; an A* over it, run once per decision and cached on the brain, not per step, is a ticket of its own (ticket 5),
 not part of the base.
 
+**Planned days, built for Knallen and shared.** Someone whose day is planned rather than played out, the same for every
+player in a room, needs no brain to be where they should be. Three shared pieces in `src/game/sim/` do that, and a
+character writes only their planner (which places, when, the ways they'd rather walk) on top:
+
+- `walk-router.ts`: a walk between two spots along the paths and streets, weighed by what each way costs that walker
+  and kept to the pavement, routed once and kept.
+- `day-timeline.ts`: a day as stays and walks back to back, where someone is at any hour, and a companion who keeps a
+  step behind or beside them.
+- `linger.ts`: what someone does through a stay, so nobody stands frozen: looks about, and roams spots about the
+  place where they can stand, planned once a stay from a stream of its own.
+
+Knallen and Dragen's round (`knallen-round.ts`) is the first planner. A brain can still take over from it near the
+player, as Draugr does at night.
+
 ## How it fits with #55 and #63
 
 **Status: open. Proposed: build it now, shaped so neither decision has to undo it.**
