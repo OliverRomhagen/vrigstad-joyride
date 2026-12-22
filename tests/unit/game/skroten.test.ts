@@ -55,6 +55,7 @@ function skroten(o: { car?: Partial<Car>; model?: string; stars?: number; kr?: n
   const g: SkrotenDeps = {
     game,
     player: { x: 0, z: 0 },
+    owner: yardToWorld(OWNER_UV.u, OWNER_UV.v), // Plåt-Pelle at his post
     stars: o.stars ?? 0,
     isOpen: o.isOpen ?? true,
     openMenu: (kind, title, items, pick, stay) => {
