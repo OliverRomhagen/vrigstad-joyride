@@ -95,7 +95,7 @@ import {
 } from './sim/shots';
 import { dropSpike, newSpikeStep, type Spike, type SpikeWorld, stepSpikes, tyreHit } from './sim/spikes';
 import { SHOT_MIN_M } from './sim/splat';
-import { type GunShot, hasRoomFor, type SizedShot, sizedShot, TOY_GUN_FIRES } from './sim/toy-guns';
+import { type GunShot, hasRoomFor, type SizedShot, sizedShot, TOY_AMMOS, TOY_GUN_FIRES } from './sim/toy-guns';
 import type { GameState, ViewState } from './state';
 import { type AmmoLabel, WeaponHud } from './ui/weapon-hud.svelte';
 import { WeaponWheel, type WheelSlot } from './ui/weapon-wheel.svelte';
@@ -273,7 +273,8 @@ type Point3 = { x: number; y: number; z: number };
 // a shot in the air: its ammo (index in AMMOS), its roll for colour and spread, the car it left, which it passes through
 // until it first bounces, its size as a share of its weapon's (1 but for an RC toy's gun), and whether it is yours:
 // another player's toy's only splats and pushes here, and never marks your crosshair, scores a round or reaches the
-// heist's ears (its impact still sounds); and whether it is from your RC plane's guns, whose shots can hit another player's plane (lab rc, toyShotHits)
+// heist's ears (its impact still sounds); and whether it is from an RC toy's guns, yours or another player's: it hurts
+// nobody (TOY_AMMOS), and yours can hit another player's plane (lab rc, toyShotHits)
 type FlyingShot = Shot & {
   seed: number;
   ammo: number;
@@ -1251,7 +1252,7 @@ export class Pickadoll {
       this.world.passCar = s.from;
       const step = stepShot(s, dt, this.world, this.hit);
       // your RC plane's shot, through another player's plane on its way: it is taken there, and lands nowhere else
-      if (s.fromToy && step !== ShotStep.GONE && this.toyShotHit(s, x, y, z, step === ShotStep.HIT)) {
+      if (s.fromToy && s.isMine && step !== ShotStep.GONE && this.toyShotHit(s, x, y, z, step === ShotStep.HIT)) {
         this.spareShots.push(s);
         this.shots[i] = this.shots[this.shots.length - 1];
         this.shots.pop();
@@ -1335,7 +1336,8 @@ export class Pickadoll {
   /**
    * Fires a shot of `ammo` from somewhere other than your hands, an RC toy's gun (lab rc): from where `shot` says and at
    * its speed, `sizeK` the size of the pickadoll's, and its splat with it, its colour from `seed` (0 to 1). It flies,
-   * hits and splats as yours do. One that isn't yours (`isMine` false: another player's toy) only splats and pushes:
+   * hits and splats as yours do, but hurts nobody: it throws or knocks no one down, and dents, punctures or shoves no
+   * car (TOY_AMMOS). One that isn't yours (`isMine` false: another player's toy) only splats and pushes:
    * it doesn't mark your crosshair, score in your round or raise the heist's noise, and such shots have a share of
    * the shots in the air of their own (OTHERS_SHOTS_MAX), so yours always have room.
    */
@@ -1368,7 +1370,7 @@ export class Pickadoll {
     ); // a peer's word, which their build had checked: gegga if not
     s.sizeK = sizeK;
     s.isMine = isMine;
-    s.fromToy = isMine;
+    s.fromToy = true;
     if (!isMine) this.othersInAir++;
     this.shots.push(s);
   }
@@ -1787,7 +1789,7 @@ export class Pickadoll {
   private land(s: FlyingShot, hit: ShotHit) {
     const { fx, crowd, rnd } = this.g,
       weapon = WEAPONS[s.weapon],
-      ammo: Ammo = AMMOS[s.ammo],
+      ammo: Ammo = (s.fromToy ? TOY_AMMOS : AMMOS)[s.ammo], // a toy's shot hurts nobody: it only splats
       colour = this.colourOf(s),
       splat = effectOf(ammo, EffectKind.SPLAT),
       sized = sizedShot(weapon, s.sizeK, this.sized), // the weapon's own at sizeK 1

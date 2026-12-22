@@ -3,6 +3,7 @@
 // aim's cross. The shot itself then flies, hits and splats as the player's do (./shots.ts), scaled by the gun's sizeK.
 // Plain data and functions: no three.js, no DOM.
 import type { Rnd } from '#world/random';
+import { AMMOS, type Ammo, EffectKind } from './ammo';
 import { RC_PLANE } from './rc-plane';
 import { GRAVITY_MS2, knockbackOf, type Weapon, WeaponId } from './shots';
 import { scaledPushOf } from './splat';
@@ -10,6 +11,25 @@ import { type MountedGun, ToySlot } from './toy-parts';
 
 /** The weapon a toy gun fires a smaller copy of: its shot, splat and push, at the gun's sizeK. */
 export const TOY_GUN_FIRES = WeaponId.PICKADOLL;
+
+/** What a hit does that a toy's pellet can't: it throws or knocks no one down, and dents, punctures or shoves no car. */
+const HURTS: readonly EffectKind[] = [
+  EffectKind.THROW,
+  EffectKind.KNOCK,
+  EffectKind.DAMAGE,
+  EffectKind.PUNCTURE,
+  EffectKind.SHOVE,
+];
+
+/**
+ * Each ammo as a toy gun's shot lands on people and cars, in AMMOS's order: its splat, stare and the rest, without what
+ * HURTS. Toys hurt nobody: pang from a toy only wears down another player's plane (./toy-hits.ts, which reads the ammo
+ * whole).
+ */
+export const TOY_AMMOS: readonly Ammo[] = AMMOS.map(a => ({
+  ...a,
+  effects: a.effects.filter(e => !HURTS.includes(e.kind)),
+}));
 
 /** m ahead of the plane where the two guns' lines meet, as it sees them: they are toed in towards it */
 const CONVERGE_M = 25;
