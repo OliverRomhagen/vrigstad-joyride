@@ -35,10 +35,11 @@ describe('lookBody', () => {
     for (const face of Object.values(Face))
       for (const skin of Object.values(Skin)) {
         const look = { ...DEFAULT_APPEARANCE, face, skin },
+          mouth = skin === Skin.DARK ? '#3a2420' : '#5a3a30', // darker on dark skin, so it reads there
           [, head, ...rest] = boxes(look, BodyPartName.BODY),
           front = head[5] - head[2] / 2, // the box person faces −z
           faceBoxes = rest.filter(b => b[6].startsWith('#'));
-        expect(faceBoxes.map(b => b[6])).toEqual([INK, INK, '#5a4632', '#5a4632', expect.any(String), '#5a3a30']);
+        expect(faceBoxes.map(b => b[6])).toEqual([INK, INK, '#5a4632', '#5a4632', expect.any(String), mouth]);
         for (const [sx, sy, sz, x, y, z] of faceBoxes) {
           // each plate lies on the front, within the head's front face, and stands out of it towards −z
           expect(z + sz / 2).toBeCloseTo(front, 5);
@@ -48,8 +49,24 @@ describe('lookBody', () => {
         const nose = faceBoxes[4][6];
         expect(nose).not.toBe(lookBody(look).paint.skin);
         expect(luma(nose)).toBeLessThan(luma(lookBody(look).paint.skin));
-        // the eyes stay far darker than any skin, so they read on each
+        // the eyes and the mouth stay well darker than any skin, so they read on each
         expect(luma(lookBody(look).paint.skin) - luma(INK)).toBeGreaterThan(60);
+        expect(luma(lookBody(look).paint.skin) - luma(mouth)).toBeGreaterThan(55);
+      }
+  });
+
+  it('fits the face to what shows of the head: above the shirt, and under the hair unless bald', () => {
+    const shirtTop = 1.13 + 0.65 / 2, // the box person's torso
+      hairBottom = 1.78 - 0.1 / 2; // its short hair
+    for (const face of Object.values(Face))
+      for (const hair of Object.values(Hair)) {
+        const look = { ...DEFAULT_APPEARANCE, face, hair },
+          [, head, ...rest] = boxes(look, BodyPartName.BODY),
+          faceBoxes = rest.filter(b => b[6].startsWith('#')),
+          top = Math.max(...faceBoxes.map(b => b[4] + b[1] / 2)),
+          bottom = Math.min(...faceBoxes.map(b => b[4] - b[1] / 2));
+        expect(bottom).toBeGreaterThan(shirtTop);
+        expect(top).toBeLessThan(hair === Hair.BALD ? head[4] + head[1] / 2 : hairBottom);
       }
   });
 
