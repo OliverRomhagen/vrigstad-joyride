@@ -1,5 +1,8 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { LitWindows } from '#game/render/lit-windows';
 import { lightShopfronts } from '#game/render/shopfronts';
+import { WindowSpill } from '#game/render/window-spill';
 import { LIT_SHARE, LIT_SHOP_SHARE, windowRoll } from '#game/window-lights';
 import type { Shopfront } from '#world/signage';
 
@@ -76,6 +79,24 @@ describe('lightShopfronts', () => {
     expect(new Set([...panes, ...cones].map(p => p.roll)).size).toBe(1);
     expect(new Set([...panes, ...cones].map(p => p.share))).toEqual(new Set([LIT_SHOP_SHARE]));
     expect(LIT_SHOP_SHARE).toBeGreaterThan(LIT_SHARE);
+  });
+
+  it('keeps every lit shop on at 02:00, when most houses’ windows are out', () => {
+    const scene = new THREE.Scene(),
+      lit = new LitWindows(),
+      spill = new WindowSpill({ createElement: () => ({ width: 0, height: 0, getContext: () => null }) } as never);
+    lightShopfronts(
+      Array.from({ length: 40 }, (_, i) => ({ ...front, ax: 20 * i })),
+      lit,
+      spill,
+    );
+    lit.finish(scene);
+    spill.finish(scene, () => 0);
+    lit.update(1, 2);
+    spill.update(1, 2);
+    expect(lit.count).toBeGreaterThan(0);
+    for (const { geometry } of scene.children as THREE.Mesh[])
+      expect(geometry.drawRange.count).toBe(geometry.index?.count);
   });
 
   it('covers the whole glass with cones of light no wider than 6 m', () => {

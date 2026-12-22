@@ -41,13 +41,34 @@ describe('WindowSpill', () => {
     const { spill, mesh } = build(40);
     if (!mesh) throw new Error('no cone');
     const strength = () => (mesh.material as THREE.MeshBasicMaterial).color.r;
-    spill.update(0);
+    spill.update(0, 21);
     expect(mesh.visible).toBe(false);
-    spill.update(0.35);
+    spill.update(0.35, 21);
     expect(mesh.visible).toBe(true);
     expect(strength()).toBeCloseTo(litAmount(0.35), 5);
-    spill.update(1);
+    spill.update(1, 21);
     expect(strength()).toBe(1);
+  });
+
+  it('puts a cone out with its window', () => {
+    const { spill, mesh } = build(400),
+      shown = (hour: number) => {
+        spill.update(1, hour);
+        const g = mesh?.geometry as THREE.BufferGeometry,
+          cones = new Set<number>();
+        for (let i = 0; i < g.drawRange.count; i++) cones.add(Math.floor((g.index?.getX(i) as number) / 16));
+        return cones;
+      };
+    // the cones are made in the windows' order, for the lit ones only
+    const beds: number[] = [];
+    for (let w = 0; w < 400; w++) {
+      const { lit, bedtime } = windowLook(house.x, house.z, w);
+      if (lit) beds.push(bedtime);
+    }
+    expect(shown(21).size).toBe(spill.count);
+    const upLate = beds.flatMap((bed, i) => (bed < 0.1 ? [i] : []));
+    expect(upLate.length).toBeGreaterThan(0);
+    expect(shown(2)).toEqual(new Set(upLate));
   });
 
   it('frees its geometry, material and texture on dispose', () => {
