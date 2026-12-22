@@ -326,6 +326,12 @@ function drawer(dialog: HTMLDialogElement) {
 :is(.skip, .play):focus-visible {
   outline-color: var(--cream);
 }
+/* but on the sky at the top of the page, before the header has its dark ground, gold and cream read under 3:1: a dark
+   ring there. The skip link always sits on the sky */
+.skip:focus-visible,
+.top:not(.scrolled) :focus-visible {
+  outline-color: var(--road);
+}
 
 .page {
   display: flex;
@@ -384,12 +390,13 @@ function drawer(dialog: HTMLDialogElement) {
   cursor: pointer;
 }
 /* the village's sign (.brand) is in wiki.css: the marketing page wears it too */
-/* a control with an icon beside its words: the two on one line, their middles level */
+/* a control with an icon beside its words: the two on one line, their middles level, and a finger's height */
 .menu,
 .play,
 .drawer-close {
   align-items: center;
   gap: 6px;
+  min-height: 44px;
 }
 .play {
   display: inline-flex;
@@ -537,8 +544,19 @@ function drawer(dialog: HTMLDialogElement) {
   color: var(--cream);
   text-decoration: none;
 }
-/* the sidebar scrolls by itself and clips what is drawn outside it: the ring goes just inside the link */
+/* the link with the focus, in a list you move down with the keys: the hover edge made solid and a gold underline, quieter
+   than a box round every link. The outline is there only for forced colours, as the filter's; the sidebar scrolls by
+   itself and would clip one drawn outside, so it goes just inside */
 :is(.side, .drawer) ul a:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  color: var(--gold);
+  box-shadow: inset 3px 0 color-mix(in oklab, var(--gold) 50%, transparent);
+  text-decoration: underline 2px var(--gold);
+  text-underline-offset: 4px;
+}
+/* the filter's clear button sits at the sidebar's edge too: its ring inside */
+.found .clear:focus-visible {
   outline-offset: -2px;
 }
 /* the page you're on: gold, with a gold edge like a road's centre line, and no block behind it */
@@ -546,6 +564,16 @@ function drawer(dialog: HTMLDialogElement) {
   color: var(--gold);
   font-weight: 600;
   box-shadow: inset 3px 0 var(--gold);
+}
+/* the page you're on, with the focus: its full edge stays, and the underline says it has the focus */
+:is(.side, .drawer) a[aria-current="page"]:focus-visible {
+  box-shadow: inset 3px 0 var(--gold);
+}
+/* on a touch screen wide enough for the sidebar (a tablet), its links get a finger's height too */
+@media (pointer: coarse) {
+  .side ul a {
+    padding-block: 10px;
+  }
 }
 /* a button that reads as a link in the sentence */
 .found .clear {

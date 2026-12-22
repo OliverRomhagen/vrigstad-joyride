@@ -103,7 +103,7 @@ h2 {
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .cards a:hover {
     translate: 0 -1px;
-    box-shadow: 0 3px 0 #0008;
+    box-shadow: var(--ink-lift-up);
   }
 }
 .cards strong {

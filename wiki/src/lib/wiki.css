@@ -21,6 +21,7 @@
   /* the game's ink outline round a panel set on the page, as round its models and cars, and a short hard shadow under it */
   --ink: #0b0c10;
   --ink-lift: 0 2px 0 #0007;
+  --ink-lift-up: 0 3px 0 #0008; /* the same, a notch higher: a card under the pointer */
   --font: "Barlow Condensed", "Avenir Next Condensed", "Arial Narrow", system-ui, sans-serif;
   /* hand-painted signs, such as Skroten's gate: the display font until the game has a handwritten one */
   --hand: var(--font);
@@ -32,6 +33,9 @@
 }
 html {
   background: var(--road);
+  /* whatever the page scrolls to, a heading a link jumps to or a link the Tab key reaches going back up, lands under the
+     header that stays at the window's top, not behind it */
+  scroll-padding-top: 5.5rem;
 }
 body {
   margin: 0;
@@ -123,11 +127,6 @@ h2 {
   white-space: nowrap;
 }
 
-/* a heading a link jumps to lands under the header that stays at the window's top, not behind it */
-:is(h2, h3)[id],
-:target {
-  scroll-margin-top: 5.5rem;
-}
 /* and shows where it landed for a moment: the sidebar's gold line for the page you're on, beside the heading, fading out.
    A line of its own, out in the margin, so nothing in the page moves. Only for those who haven't asked for less motion. */
 @media (prefers-reduced-motion: no-preference) {
