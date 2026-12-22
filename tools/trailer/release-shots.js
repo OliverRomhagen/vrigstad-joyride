@@ -96,21 +96,57 @@ const NEW = [
       if (i === 30) { G.commands.run('emote dance', 'script'); X.hideToast(); }
       X.caps(i, [[8, 58, '<small>New</small>Roofs you can stand on'], [72, 128, '<small>The police</small>Will wait']]); }; } },
 
-  // cats (#1624): rounder, with eleven coats. A moment at Torget for the cats to come out by the walls, then the camera at a cat's
-  // height beside the nearest one, on the open side of it, following it and pushing in from 2.4 m to 1.8 m so the coat fills the frame
-  { name: 'r07_cats', n: 105, setup: () => { const G = __G, X = __X, p = G.player; X.start(); X.mode('cine'); X.fov(34);
-    for (let t = 0; t < 600 && G.colony.cats.length === 0; t++) __step(1);
-    __step(30); X.hideToast();
-    const cats = G.colony.cats.slice().sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)), k = cats[0];
-    if (!k) throw new Error('r07_cats: no cat came out at Torget in 20 s');
-    p.x = k.x + 6; p.z = k.z + 6;   // you, out of the frame, but near enough that the cat stays
-    // a spot 2.4 m off, a metre clear of the walls the cats keep to, turned to the cat's side; it eases after the cat as it moves
-    const spot = X.openSpot(k.x, k.z, 2.4, 2.4, k.h + Math.PI / 2, 1) || X.openSpot(k.x, k.z, 2.4, 2.4, 0, 0.6) || { a: k.h + 1.2 };
-    const ax = Math.sin(spot.a), az = -Math.cos(spot.a);
-    let cx = k.x + ax * 2.4, cz = k.z + az * 2.4;
-    X.setCam(cam => { const r = X.lerp(2.4, 1.8, X.ss(X.k)); cx += (k.x + ax * r - cx) * 0.08; cz += (k.z + az * r - cz) * 0.08;
-      cam.position.set(cx, G.hAt(cx, cz) + 0.4, cz); cam.lookAt(k.x, G.hAt(k.x, k.z) + 0.2, k.z); });
-    window.__frame = (i, n) => { X.k = i / (n - 1); X.caps(i, [[12, 98, '<small>Cats: eleven new coats</small>Same attitude']]); }; } },
+  // your cat and the cat wand (#1892, #1908): the `cats` mode's lines (Torget at noon, a cat of your own), then Leka once it sits at
+  // your heels. The wand's feather lies where the game's view looks, so the shot moves the view: it flicks the feather about while the
+  // cat stalks, and holds it still once it crouches, so the pounce lands on it. The camera lies low beyond the feather, on the side
+  // away from you, so the cat creeps and pounces towards it
+  { name: 'r07_cats', n: 135, setup: () => { const G = __G, X = __X, p = G.player; X.start(); X.mode('cine'); X.fov(38);
+    for (const line of ['go torget', 'time noon', 'time hold', 'adopt cat']) G.commands.run(line, 'script');
+    X.pre.push(() => { for (const q of G.crowd.npcs) if (Math.hypot(q.x - p.x, q.z - p.z) < 25) { q.x = 600; q.z = 600; } });   // the crowd keeps out of the frame
+    const k = G.colony.cats.find(c => c.owned);
+    if (!k) throw new Error('r07_cats: adopt cat gave you no cat');
+    for (let t = 0; t < 300 && k.state !== 'sit'; t++) __step(1);   // it comes to your heels and sits
+    // the feather 2.2 m off on the far side of you from the cat (a level view puts it furthest), so the cat crosses to it
+    const base = Math.atan2(p.x - k.x, -(p.z - k.z)) - 0.45; G.view.camYaw = base; G.view.camPitch = 0.06;
+    G.colony.play(k);
+    const w = G.colony.wand; if (!w) throw new Error('r07_cats: Leka did not start the wand (state ' + k.state + ')');
+    let t = 0;   // the flick: the feather swings while the cat stalks, and lies still while it crouches and flies
+    X.pre.push(dt => { const w = G.colony.wand; if (!w) return; if (!k.pounce && !w.landing && w.restS <= 0) t += dt; G.view.camYaw = base + 0.28 * Math.sin(t * 2.6); });
+    for (let s = 0; s < 150 && !(k.state === 'play' && !k.pounce && Math.hypot(k.x - w.toy.x, k.z - w.toy.z) < 2); s++) __step(1);   // into the stalk, near the feather
+    if (!G.colony.wand || k.state !== 'play') throw new Error('r07_cats: the wand game ended before the stalk (' + k.state + ')');
+    X.hideToast();
+    // low beyond the feather, away from the cat, turned 40° to one side; you stand near the line from the cat to the feather, so
+    // which side the flick has swung it to decides it
+    const fx = w.toy.x - k.x, fz = w.toy.z - k.z, L = Math.hypot(fx, fz) || 1, ux = fx / L, uz = fz / L, side = ((p.x - w.toy.x) * uz - (p.z - w.toy.z) * ux) > 0 ? -1 : 1;
+    const a = 0.7 * side, rx = ux * Math.cos(a) - uz * Math.sin(a), rz = ux * Math.sin(a) + uz * Math.cos(a);
+    const cx = w.toy.x + rx * 1.4, cz = w.toy.z + rz * 1.4;
+    let lx = (k.x + w.toy.x) / 2, lz = (k.z + w.toy.z) / 2;
+    X.setCam(cam => { const m = G.colony.wand ? G.colony.wand.toy : k; lx += ((k.x + m.x) / 2 - lx) * 0.1; lz += ((k.z + m.z) / 2 - lz) * 0.1;
+      cam.position.set(cx, G.hAt(cx, cz) + 0.32, cz); cam.lookAt(lx, G.hAt(lx, lz) + 0.16, lz); });
+    let crouched = false;
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
+      if (k.pounce) crouched = true; else if (crouched) { crouched = false; X.mark('pounce', i); }   // it leaves the ground
+      X.caps(i, [[12, 126, '<small>New: a cat wand</small>Play with your cat']]); }; } },
+
+  // and the loaf (#1908): your cat, sat long enough to settle onto its belly with its paws tucked under, on the grass where the wand
+  // shot plays. The camera, at the cat's height, comes slowly round it, looking out over Torget
+  { name: 'r07b_loaf', n: 90, setup: () => { const G = __G, X = __X, p = G.player; X.start(); X.mode('cine'); X.fov(34);
+    for (const line of ['go torget', 'time noon', 'time hold', 'adopt cat']) G.commands.run(line, 'script');
+    const kiosk = G.places.list.find(q => q.kind === 'kiosk');
+    X.pre.push(() => { for (const q of G.crowd.npcs) if (Math.hypot(q.x - p.x, q.z - p.z) < 25) { q.x = 600; q.z = 600; } });   // the crowd keeps out of the frame
+    const k = G.colony.cats.find(c => c.owned);
+    if (!k) throw new Error('r07b_loaf: adopt cat gave you no cat');
+    for (let t = 0; t < 300 && k.state !== 'sit'; t++) __step(1);
+    __step(30 * 9); X.hideToast();   // 6 s sitting before it loafs, and the settling
+    if (k.state !== 'sit') throw new Error('r07b_loaf: your cat got up (' + k.state + ')');
+    X.pre.push(() => { p.mesh.visible = false; });   // you, a metre off, would stand in the frame: hidden, as the game hides you in a car
+    // square to the line from the cat to you, so you stay out of the frame, on the side nearer the kiosk, so it looks out over Torget;
+    // it comes round away from you
+    const aP = Math.atan2(p.x - k.x, -(p.z - k.z)), off = s => Math.hypot(k.x + Math.sin(aP + s * 1.6) - kiosk.x, k.z - Math.cos(aP + s * 1.6) - kiosk.z),
+      side = off(1) < off(-1) ? 1 : -1, a0 = aP + side * 1.6;
+    X.setCam(cam => { const e = X.ss(X.k), a = a0 + side * 0.4 * e, r = X.lerp(1.5, 1.2, e), x = k.x + Math.sin(a) * r, z = k.z - Math.cos(a) * r;
+      cam.position.set(x, G.hAt(x, z) + 0.3, z); cam.lookAt(k.x, G.hAt(k.x, k.z) + 0.12, k.z); });
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); X.caps(i, [[10, 82, '<small>Cats move like cats</small>Sit, loaf, pounce']]); }; } },
 
   // het potatis (#1142): the kiosk's new game. `potato` takes you there and pays; the village players walk in, and the bomb goes
   // round in the HUD's own toasts, so this shot keeps the HUD (as the trisslott's does)
@@ -155,6 +191,22 @@ const NEW = [
       if (i === 70) { hold = false; X.pts = X.route(c.x, c.z, c.h, 200); X.autopilot(X.pts, { max: 9 }); }
       X.caps(i, [[24, 112, '<small>New</small>Any car is yours. Its driver disagrees']]); }; } },
 
+  // Plåt-Pelle and Bulten in their new look (#1861): Skroten at noon, you 3 m south of Pelle (the side his PR's own link looks from), so
+  // he turns to watch you, and Bulten comes to greet you. The camera stands low, 2.6 m to your side, and frames the two: Pelle
+  // looking your way, his dog at your feet
+  { name: 'r22_skroten', n: 90, setup: () => { const G = __G, X = __X, p = G.player, o = G.owner, d = G.dog; X.start(); X.mode('cine'); X.fov(44);
+    for (const line of ['time noon', 'time hold']) G.commands.run(line, 'script');
+    const SIDE = 1;   // the camera's side of you: west of the line from Pelle to you, where the yard is open
+    p.x = o.x - 0.4; p.z = o.z + 3.2;
+    __step(30 * 2); X.hideToast();   // Pelle turns to you, and Bulten comes over
+    const ux = (p.x - o.x) / Math.hypot(p.x - o.x, p.z - o.z), uz = (p.z - o.z) / Math.hypot(p.x - o.x, p.z - o.z), rx = -uz * SIDE, rz = ux * SIDE;
+    let mx = o.x, mz = o.z, my = 1;
+    X.setCam(cam => { const e = X.ss(X.k), back = X.lerp(0.6, 0.2, e), cx = p.x + ux * back + rx * 2.6, cz = p.z + uz * back + rz * 2.6;
+      const near = Math.hypot(d.x - p.x, d.z - p.z) < 4, tx = near ? o.x * 0.6 + d.x * 0.4 : o.x, tz = near ? o.z * 0.6 + d.z * 0.4 : o.z, ty = near ? 0.8 : 1.2;
+      mx += (tx - mx) * 0.08; mz += (tz - mz) * 0.08; my += (ty - my) * 0.08;
+      cam.position.set(cx, G.hAt(cx, cz) + 1.05, cz); cam.lookAt(mx, G.hAt(mx, mz) + my, mz); });
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); X.caps(i, [[10, 82, '<small>A new look for</small>Plåt-Pelle and Bulten']]); }; } },
+
   // Plåt-Pelle's paint and parts (#454, #1789, #1796, #1798, #1800, #1825): the game's own `garage` mode puts a Volvo 240 on his lift
   // at noon, and E opens the garage. The shot keeps its screen and its camera. X.mix opens his own colour and turns its wheel 300°
   // from red, the car taking each colour as it goes; then X.dress clicks through every shelf that fits the car, the turntable
@@ -170,8 +222,8 @@ const NEW = [
     // Plåt-Pelle's toast is hidden: what he says is on the screen's own plate already
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); if (i === 10) X.mark('garage', i);
       if (i >= 10 && i < 22 && (i - 10) % 3 === 0) mix.next(); else if (i >= 22 && i < 52) mix.next();
-      if (i >= 60 && i % 6 === 0) steps.next();
-      X.caps(i, [[6, 56, '<small>New: any colour</small>Mix your own paint'], [62, 116, '<small>New at Skroten</small>Plåt-Pelle\'s parts'], [124, 175, '<small>Rims, neon, hydraulics</small>Build your raggarbil']]); }; } },
+      if (i >= 60 && i % 5 === 0) steps.next();   // a shelf every 5 frames: the spoiler, roof and finish shelves (#1813, #1817) fill what was spare
+      X.caps(i, [[6, 56, '<small>New: any colour</small>Mix your own paint'], [62, 116, '<small>New at Skroten</small>Plåt-Pelle\'s parts'], [124, 175, '<small>Wings, rims, hydraulics, neon</small>Build your raggarbil']]); }; } },
 
   // the hydraulics (#459, #1825) and the neon (#1800): the same Volvo dressed on the lift at noon in December, then 15:00, held,
   // the low sun just before a December sunset, which leaves the body its colour and the neon its glow, and carried to Torget. The camera sits low off the front corner as J hops it, nose and tail
@@ -289,8 +341,8 @@ const NEW = [
 // A shot of something still in a lab of an open PR plays only when this checkout has that lab: Knallen's round is PR 1856, and
 // without it the shot's setup would throw and end the whole render
 const hasLab = id => require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'src', 'lab', 'flags.ts'), 'utf8').includes(`id: '${id}'`);
-// The cut, in the order the shots play (94 s with Knallen's round, 90 s without)
-const CUT = ['01_open', '02_aerial', 'r01_version', 'r02_bike_gate', 'r03_bike_jump', 'r04_trees', 'r05_drift', 'r14_carjack', 'r19_garage', 'r20_hop', 'r06_roof', 'r16_moose', 'r07_cats', 'r08_potato', 'r10_map', 'r12_menu', ...(hasLab('knallen') ? ['r21_knallen'] : []), 'r11_also', '15_gripen', 'r09_title', 'r13_discord', 'r18_stinger'];
+// The cut, in the order the shots play (101 s with Knallen's round, 97 s without)
+const CUT = ['01_open', '02_aerial', 'r01_version', 'r02_bike_gate', 'r03_bike_jump', 'r04_trees', 'r05_drift', 'r14_carjack', 'r22_skroten', 'r19_garage', 'r20_hop', 'r06_roof', 'r16_moose', 'r07_cats', 'r07b_loaf', 'r08_potato', 'r10_map', 'r12_menu', ...(hasLab('knallen') ? ['r21_knallen'] : []), 'r11_also', '15_gripen', 'r09_title', 'r13_discord', 'r18_stinger'];
 const ALL = [...teaser.all, ...NEW];
 module.exports = CUT.map(name => { const s = ALL.find(o => o.name === name); if (!s) throw new Error('no shot ' + name); return { ...s, head: 0, len: s.n }; });
 module.exports.spare = [];

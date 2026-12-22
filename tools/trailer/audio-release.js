@@ -48,10 +48,11 @@ sweep(tMoose, 0.5, 480, 60, 0.9);
 brass(tMoose + BEAT, BEAT * 2, 55, 1.3, 0.02, 0.1); brass(tMoose + BEAT * 4, BEAT * 3, 49, 1.3, 0.03, 0.15);
 pad(tMoose, at.r07_cats - tMoose, [110, 164.81], 0.5, 0.6, 0.3);
 
-// --- E. the cats: soft, a pad and a chime
+// --- E. the cats: soft, a pad and a chime, and another on the pounce
 const tCats = at.r07_cats;
 pad(tCats, at.r08_potato - tCats + 0.4, [220, 277.18, 329.63, 440], 1, 0.3, 0.5);
 ding(tCats + 0.4, 0.7);
+ding(ev('r07_cats', 'pounce', 70), 0.6);   // the pounce
 
 // --- F. het potatis: a tick that speeds up, a chime on each pass the HUD shows
 const tPot = at.r08_potato, tPotEnd = at.r10_map;
