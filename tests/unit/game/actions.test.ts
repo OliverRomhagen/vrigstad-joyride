@@ -7,6 +7,7 @@ import { FINE_PER_STAR_KR } from '#game/economy';
 import { HP_MAX } from '#game/health';
 import type { Door, Place } from '#game/places';
 import { HOME } from '#game/player';
+import { radioToastSecs } from '#game/sim/police-radio';
 import { newGameState, newViewState } from '#game/state';
 import { throwDriver } from '#game/thrown-driver';
 import { throwWorld } from './throw-world';
@@ -54,6 +55,7 @@ function actions(
 ) {
   const calls: string[] = [],
     screens: string[] = [],
+    cardSecs: (number | undefined)[] = [],
     settled = { n: 0 };
   const game = { ...newGameState(), started: true },
     view = newViewState(0, 0);
@@ -133,11 +135,13 @@ function actions(
     replaceTaken: () => void calls.push('traffic'),
     drawStolen: () => void calls.push('stolen ' + game.stolen),
     drawHealth: () => {},
-    titleCard: (t, msg) => {
+    titleCard: (t, msg, secs) => {
       calls.push('title card ' + t);
       screens.push(msg);
+      cardSecs.push(secs);
     },
     sayLater: l => void calls.push('later ' + l),
+    radio: () => '', // silent: the radio's own tests are in sim/police-radio.test.ts
     pickLine: a => a[0],
     caught: () => void calls.push('caught'),
     abandonHeist: () => void calls.push('abandon'),
@@ -152,6 +156,7 @@ function actions(
     ran,
     calls,
     screens,
+    cardSecs,
     settled,
     game,
     view,
@@ -328,8 +333,7 @@ describe('Actions.action', () => {
     t.a.action();
     expect(t.calls).toEqual([
       'driverOut',
-      'toast ”Hörru! Det där är min bil!” The driver calls the police.',
-      'star ',
+      'star ”Hörru! Det där är min bil!” The driver calls the police.',
       'traffic',
       'stolen 1',
     ]);
@@ -344,7 +348,9 @@ describe('Actions.action', () => {
     expect(w.crowd.npcs.length).toBe(1);
     expect(w.crowd.npcs[0].down).toBe(true);
     expect(w.ragdolls.count).toBe(1);
-    expect(t.calls.filter(c => c.startsWith('star'))).toEqual(['star ']);
+    expect(t.calls.filter(c => c.startsWith('star'))).toEqual([
+      'star ”Hörru! Det där är min bil!” The driver calls the police.',
+    ]);
   });
 
   it('refuses a car someone drives faster than you could get out of one, with no star and no driver out', () => {
@@ -507,7 +513,7 @@ describe('enter and exit as commands', () => {
     expect(waiting.commands.run('enter')).toBe('Press Start first.');
     waiting.game.started = true;
     waiting.game.titleCardT = 1;
-    expect(waiting.commands.run('exit')).toBe('Wait for the title card to go.');
+    expect(waiting.commands.run('exit')).toBe('Wait a moment.');
     const roof = actions({ cars: [parked()] });
     roof.game.onRoof = true;
     expect(roof.commands.run('enter')).toBe('Get down from the roof first.');
@@ -596,6 +602,30 @@ describe('Actions after a chase or a crash', () => {
     expect([t.player.x, t.player.z]).toEqual([HOME.x, HOME.z]);
     expect(t.health.hp).toBe(HP_MAX);
     expect(t.calls.at(-1)).toBe('title card Gripen!');
+  });
+
+  it('busted asks the radio on the spot you were caught, and shows its line on the Gripen! card', () => {
+    const t = actions();
+    t.player.x = 120;
+    t.player.z = -40;
+    let at: [number, number] | null = null;
+    t.deps.radio = () => {
+      at = [t.player.x, t.player.z];
+      return '”Ja känner din mor, ska du veta.”';
+    };
+    t.a.busted();
+    expect(at).toEqual([120, -40]); // not Torget, where Gripen! puts you
+    expect(t.screens.at(-1)).toBe(
+      'Busted. The police drop you off at Torget.\nPolice radio: ”Ja känner din mor, ska du veta.”',
+    );
+    expect(t.cardSecs.at(-1)).toBe(radioToastSecs(t.screens.at(-1) ?? '')); // long enough to read the line, as a toast with one
+    expect(t.cardSecs.at(-1)).toBeGreaterThan(3); // outlasts a plain card's 3 s
+  });
+
+  it('a Gripen! card with no radio line stays up its usual time', () => {
+    const t = actions();
+    t.a.busted();
+    expect(t.cardSecs.at(-1)).toBeUndefined();
   });
 
   it('busted fines you by the stars you had, never more than you have', () => {
