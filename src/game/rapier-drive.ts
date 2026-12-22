@@ -205,8 +205,9 @@ export class RapierDrive {
       brakeInput = (RAPIER_DRIVE.BRAKE_PER_1200_KG * RAPIER_DRIVE.MASS_KG) / MEASURED_AT_KG,
       brakeN = brake ? brakeInput * BRAKE_N_PER_UNIT : 0; // the foot brake on all four wheels
     const n0 = (RAPIER_DRIVE.MASS_KG * G) / 4, // static load per wheel: the tyre's load-sensitivity reference
-      // shortcut: a quarter of the mass as the effective mass at a wheel: conservative, since the body's roll and yaw
-      // make the true effective mass larger, so the velocity clamp never overshoots
+      // a quarter of the body mass per wheel (the four share it): a stability bound for the clamp below, not an exact
+      // effective-mass solve. Chosen to hold the stiff tyre stable at the 1/60 step; tuned against the swerve and
+      // full-lock tests (finite, upright). The true contact effective mass varies with the body's inertia and pose
       mEff = RAPIER_DRIVE.MASS_KG / 4,
       q = body.rotation(),
       // the body's state before any of this step's tyre impulses: all four wheels read the same velocities
@@ -256,7 +257,8 @@ export class RapierDrive {
       let demand = i >= 2 ? engineN / 2 : 0;
       if (brakeN > 0) demand -= Math.sign(forwardV) * (brakeN / 4);
       tyreForce({ load, n0, muScale: g.mu, rr: g.rr, demand, forwardV, lateralV }, CAR_TYRE, _force);
-      // velocity clamp: never more impulse than nulls the contact's velocity along each axis, so 1/60 can't overshoot
+      // velocity clamp: cap a decelerating tyre impulse at the quarter-mass stability bound (mEff) along each axis, so
+      // the stiff tyre can't fling the body at the 1/60 step
       let along = _force.along * STEP_S,
         lateral = _force.lateral * STEP_S;
       if (along * forwardV < 0) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SURFACE_MU, type TyreParams, tireCurve, tyreForce } from '#game/sim/tyre';
+import { SURFACE_MU, type TyreParams, tyreCurve, tyreForce } from '#game/sim/tyre';
 import { Surface } from '#world/data';
 
 // the car's numbers (CAR_TYRE), written out here so the tyre core is tested on its own
@@ -18,11 +18,11 @@ const contact = (over: Partial<Parameters<typeof tyreForce>[0]> = {}) => ({
 
 describe('the tyre curve', () => {
   it('rises to its peak at slip 1, falls past it, and keeps a sliding grip far past it, never nothing', () => {
-    expect(tireCurve(0, P)).toBe(0);
-    expect(tireCurve(0.5, P)).toBeLessThan(tireCurve(1, P));
-    expect(tireCurve(1, P)).toBeCloseTo(1);
-    expect(tireCurve(2, P)).toBeLessThan(1);
-    expect(tireCurve(50, P)).toBeCloseTo(P.slideGrip, 2);
+    expect(tyreCurve(0, P)).toBe(0);
+    expect(tyreCurve(0.5, P)).toBeLessThan(tyreCurve(1, P));
+    expect(tyreCurve(1, P)).toBeCloseTo(1);
+    expect(tyreCurve(2, P)).toBeLessThan(1);
+    expect(tyreCurve(50, P)).toBeCloseTo(P.slideGrip, 2);
   });
 });
 

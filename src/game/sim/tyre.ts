@@ -58,7 +58,7 @@ interface TyreForce {
 }
 
 /** The tyre's grip for a normalised combined slip s (1 is the peak): rises to 1, then falls towards slideGrip. */
-export function tireCurve(s: number, p: TyreParams): number {
+export function tyreCurve(s: number, p: TyreParams): number {
   if (s <= 1) return s * (2 - s);
   return p.slideGrip + (1 - p.slideGrip) * Math.exp(-(s - 1) / p.slideFalloff);
 }
@@ -74,7 +74,7 @@ export function tyreForce(c: TyreContact, p: TyreParams, out: TyreForce): TyreFo
     sy = c.lateralV / d / Math.tan(p.peakSlipAngle),
     sx = grip > 0 ? c.demand / grip : 0,
     comb = Math.hypot(sx, sy),
-    force = grip * tireCurve(comb, p);
+    force = grip * tyreCurve(comb, p);
   const along0 = comb > 1e-6 ? (force * sx) / comb : 0,
     lateral = comb > 1e-6 ? (-force * sy) / comb : 0;
   // the tyre never pushes along harder than the demand asked
