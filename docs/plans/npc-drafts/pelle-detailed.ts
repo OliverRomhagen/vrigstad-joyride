@@ -68,7 +68,7 @@ const PELLE_DETAILED: CastPerson = {
       [0.02, 0.22, 0.12, -0.285, 0.76, 0, RAG], // a rag hanging off his right hip
       [0.13, 0.06, 0.13, 0, 1.47, 0, SKIN], // the neck
       HEAD,
-      ...mirrored([0.025, 0.07, 0.05, 0.1475, 1.62, 0.005, SKIN]), // ears
+      ...mirrored([0.025, 0.07, 0.05, 0.1375, 1.62, 0.005, SKIN]), // ears, in to the tapered head's side (12.5 cm at their foot), so no slit shows
       CROWN, // the cap's crown,
       [0.29, 0.03, 0.13, 0, 1.76, 0.205, PELLE_RED], // its peak,
       [0.27, 0.03, 0.04, 0, 1.745, 0.29, PELLE_RED], // and its lip, turned down, so the peak reads as curved
@@ -77,7 +77,7 @@ const PELLE_DETAILED: CastPerson = {
       BEARD_JAW, // a stepped beard: the jaw, wider than his head,
       BEARD_SPADE, // a spade onto his chest,
       [0.18, 0.04, 0.04, 0, 1.565, 0.205, GREY_BEARD], // a moustache under the nose, 5 mm proud of the beard: his mouth
-      ...mirrored([0.025, 0.185, 0.09, 0.1475, 1.6375, 0.085, GREY_BEARD]), // sideburns from the cap into the jaw
+      ...mirrored([0.025, 0.185, 0.09, 0.1345, 1.6375, 0.085, GREY_BEARD]), // sideburns from the cap into the jaw, against the head where it is narrowest
     ],
   },
   face: { ...PLAT_PELLE.face, browW: 0.25 }, // bushier brows
