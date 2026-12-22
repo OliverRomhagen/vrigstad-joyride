@@ -166,6 +166,7 @@ const TAIL_PUFF = 1.3, // a scared cat's tail is this many times as thick (and l
 export function catMood(k: Pick<Cat, 'state' | 'speed' | 'owned' | 'ride' | 'dog' | 'pounce'>): CatMood {
   if (k.pounce) return CatMood.STALKING; // crouched to pounce when you play with it
   switch (k.state) {
+    case CatState.FREEZE: // startled, before it bolts
     case CatState.FLEE:
     case CatState.COWER:
     case CatState.UNDER:
