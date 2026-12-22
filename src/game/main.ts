@@ -610,7 +610,7 @@ const ragdollMeshes = new RagdollMeshes({ scene, groundAt, geoCache, boxGeo, pai
 const colony = new CatColony({ buildings, inWater, bounds: BOUNDS, coarse, cars, toast,
   get player() { return player; }, get keys() { return keys; }, get joy() { return joy; }, get kmenu() { return kmenu; }, get inCar() { return game.inCar; }, get pcar() { return game.pcar; }, get inside() { return places.inside; },
   useTreat() { if (!take(game.inventory, CAT_TREAT.id)) return false; inventoryChanged(CAT_TREAT.id); return true; }, scratched() { hurtPlayer(CAT_SCRATCH_HP); },
-  get dog() { return yardDog.dog; }, view, heart: k => showHeart(k), get handsFree() { return pickadoll.isHolstered; } });   // Bulten and the hearts are made further down; the cats only read them once the game runs
+  get dog() { return yardDog.dog; }, get dark() { return streetLamps.dark; }, view, heart: k => showHeart(k), get handsFree() { return pickadoll.isHolstered; } });   // Bulten, the street lamps and the hearts are made further down; the cats only read them once the game runs
 const { cats } = colony, updateCats = (T: { x: number; z: number }, dt: number) => { colony.update(T, dt); const w = colony.wand; if (w && player.emote) colony.endWand(); else if (w) player.h = Math.atan2(w.toy.x - player.x, -(w.toy.z - player.z)); },   // playing with the wand, you face the feather; an emote (the console's) needs the hand, and puts it away
   catFirst = colony.catFirst.bind(colony), nearCat = colony.nearest.bind(colony);
 const catMeshes = new CatMeshes({ scene, groundAt, geoCache, boxGeo, paintMat, blob, colony, carMesh: c => meshed(c as Car).mesh, get player() { return player; } });
