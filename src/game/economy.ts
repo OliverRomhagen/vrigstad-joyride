@@ -47,6 +47,7 @@ export const TYRE_KR = 100; // and a flat tyre (fotanglar) costs this on top: ch
 export const UPGRADE_KR: Readonly<Record<Upgrade, number>> = { engine: 600, springs: 400, body: 500 };
 export const RESPRAY_KR = 150;
 export const SPECIAL_PAINT_KR = 400; // one of his special paints, which no car comes in
+export const CUSTOM_PAINT_KR = 300; // a colour mixed to order (#1044): he blends it himself, so more than a stock respray, less than his special paints
 export const DECAL_KR = 500; // flames, stripes or a rally number
 
 /** How many tickets the trisslott vinstplan counts its wins in. */

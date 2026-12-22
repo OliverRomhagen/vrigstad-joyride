@@ -177,7 +177,12 @@ describe('part effects', () => {
 
   it('fits the crosser alone with plastics, graphics, a start number and rims of its own', () => {
     const bike = [PART_SLOTS.BIKE_PLASTICS, PART_SLOTS.BIKE_GRAPHICS, PART_SLOTS.BIKE_NUMBER, PART_SLOTS.BIKE_RIMS];
-    expect(partsFor('crosser').map(s => s.slot)).toEqual([PART_SLOTS.NEON, ...bike]); // neon fits every civilian type, the bike too
+    expect(partsFor('crosser').map(s => s.slot)).toEqual([
+      PART_SLOTS.BRAKES,
+      PART_SLOTS.TYRES,
+      PART_SLOTS.NEON,
+      ...bike,
+    ]); // brakes, tyres and neon fit every civilian type, the bike too
     for (const t of TYPES.filter(t => t !== 'crosser'))
       for (const slot of bike) expect(partsFor(t).map(s => s.slot)).not.toContain(slot);
     expect(shelfFor(PART_SLOTS.BIKE_NUMBER)!.options.map(o => o.id)).toEqual([

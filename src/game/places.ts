@@ -44,6 +44,8 @@ export const GO_REFUSAL = {
   IN_CAR: 'in-car',
   /** no traffic car that isn't wrecked */
   NO_TRAFFIC: 'no-traffic',
+  /** `go knallen` (lab knallen) before his code has loaded */
+  NO_KNALLEN: 'no-knallen',
 } as const;
 
 export interface Place {
