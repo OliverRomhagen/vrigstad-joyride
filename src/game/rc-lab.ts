@@ -15,7 +15,6 @@ import {
   type PlaneSpec,
   type PlaneStick,
   type PlaneWorld,
-  RC_PLANE,
   type RcPlane,
   stepPlane,
   stickToward,

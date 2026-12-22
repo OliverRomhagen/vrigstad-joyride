@@ -18,7 +18,7 @@ export type ToySlot = (typeof ToySlot)[keyof typeof ToySlot];
 
 /** What a part is, which says the slots it goes in: a gun fits either mount. */
 export const ToyPartKind = { CHASSIS: 'chassis', MOTOR: 'motor', GUN: 'gun' } as const;
-export type ToyPartKind = (typeof ToyPartKind)[keyof typeof ToyPartKind];
+type ToyPartKind = (typeof ToyPartKind)[keyof typeof ToyPartKind];
 
 /** The kind of part each slot takes. */
 const SLOT_TAKES: Readonly<Record<ToySlot, ToyPartKind>> = {
