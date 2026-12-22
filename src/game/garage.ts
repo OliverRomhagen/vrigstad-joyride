@@ -473,8 +473,8 @@ export class Garage {
       [da, db] = [damageShare(now.mods, now.parts), damageShare(next.mods, next.parts)],
       [ba, bb] = [brakeShare(now.parts), brakeShare(next.parts)],
       [pa, pb] = [
-        raggarOf({ color: this.own.color, decal: this.own.decal, parts: this.own.parts }),
-        raggarOf({ color: this.want.paint, decal: this.want.decal, parts: this.want.parts }),
+        raggarOf({ type: c.type, color: this.own.color, decal: this.own.decal, parts: this.own.parts }),
+        raggarOf({ type: c.type, color: this.want.paint, decal: this.want.decal, parts: this.want.parts }),
       ];
     return [
       row('Toppfart', ta, tb, BAR_TOP_KMH, ta + ' km/h', tb + ' km/h'),

@@ -1,18 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
-import { DECALS, WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
+import { PART_FITTING_TYPES, PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
+import { partsFor } from '#game/sim/car-parts';
+import { DECAL_ORDER, DECALS, takesDecal, WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
 import { newPoliceEyes, stepPoliceEyes } from '#game/sim/police-sight';
 import {
+  fullPointsFor,
   GLANCE_BASE_M,
   GLANCE_RAGGAR_M,
   glanceRangeM,
   PAINT_POINTS,
-  RAGGAR_FULL_POINTS,
   RAGGAR_MAX,
   raggarOf,
   recognitionK,
 } from '#game/sim/raggar';
 import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
+import type { CarType } from '#game/sim/vehicle-spec';
 
 const shelf: PartShelf = {
   slot: PART_SLOTS.RIMS,
@@ -27,12 +29,15 @@ const shelf: PartShelf = {
   ],
   fits: () => true,
 };
-const stock = { color: '#336699', decal: null, parts: {} };
+const stock = { type: 'volvo' as CarType, color: '#336699', decal: null, parts: {} };
+// the test shelf's loudest option, metallic paint and flames
+const FULL = 3 + PAINT_POINTS.METALLIC + PAINT_POINTS.DECAL.flames;
 
 describe('raggarOf', () => {
   it('rates a stock car 0', () => expect(raggarOf(stock, [shelf])).toBe(0));
-  it('adds the worn options of every shelf, scaled to 10 at RAGGAR_FULL_POINTS', () => {
-    expect(raggarOf({ ...stock, parts: { rims: 'a' } }, [shelf])).toBeCloseTo((3 / RAGGAR_FULL_POINTS) * 10, 1);
+  it('adds the worn options of every shelf, scaled to 10 at the type’s full points', () => {
+    expect(fullPointsFor('volvo', [shelf])).toBe(FULL);
+    expect(raggarOf({ ...stock, parts: { rims: 'a' } }, [shelf])).toBeCloseTo((3 / FULL) * 10, 1);
     expect(raggarOf({ ...stock, parts: { rims: 'b' } }, [shelf])).toBe(0);
   });
   it('ignores an option the shelf does not sell', () =>
@@ -40,17 +45,37 @@ describe('raggarOf', () => {
   it('counts his special paints and decals from one table', () => {
     const plain = WORKSHOP_PAINTS.find(p => !p.metallic)!,
       metal = WORKSHOP_PAINTS.find(p => p.metallic)!;
-    const pts = (n: number) => Math.round((n / RAGGAR_FULL_POINTS) * 100) / 10;
-    expect(raggarOf({ ...stock, color: plain.paint }, [])).toBe(pts(PAINT_POINTS.WORKSHOP));
-    expect(raggarOf({ ...stock, color: metal.paint }, [])).toBe(pts(PAINT_POINTS.METALLIC));
-    expect(raggarOf({ ...stock, decal: DECALS.FLAMES }, [])).toBe(pts(PAINT_POINTS.DECAL.flames));
+    const pts = (n: number) => Math.round((n / FULL) * 100) / 10;
+    expect(raggarOf({ ...stock, color: plain.paint }, [shelf])).toBe(pts(PAINT_POINTS.WORKSHOP));
+    expect(raggarOf({ ...stock, color: metal.paint }, [shelf])).toBe(pts(PAINT_POINTS.METALLIC));
+    expect(raggarOf({ ...stock, decal: DECALS.FLAMES }, [shelf])).toBe(pts(PAINT_POINTS.DECAL.flames));
   });
   it('never passes 10', () => {
     const metal = WORKSHOP_PAINTS.find(p => p.metallic)!;
-    const loud = { color: metal.paint, decal: DECALS.FLAMES, parts: { rims: 'a' } };
+    const loud = { ...stock, color: metal.paint, decal: DECALS.FLAMES, parts: { rims: 'a' } };
     const many = { ...shelf, options: [{ ...shelf.options[0], raggar: 3 as const }] };
     expect(raggarOf(loud, [many, many, many, many, many, many])).toBe(RAGGAR_MAX);
   });
+  it('leaves out a shelf that does not fit the type, in the worn points and the full mark', () => {
+    const volvoOnly = { ...shelf, fits: (t: CarType) => t === 'volvo' };
+    expect(fullPointsFor('saab', [volvoOnly])).toBe(FULL - 3);
+    expect(raggarOf({ ...stock, type: 'saab', parts: { rims: 'a' } }, [volvoOnly])).toBe(0);
+  });
+});
+
+describe('the loudest fit of the real catalogue', () => {
+  // every shelf that fits at its loudest option, his metallic paint, and the loudest decal where he paints one
+  const loudest = (type: CarType) => {
+    const parts: Record<string, string> = {};
+    for (const s of partsFor(type)) parts[s.slot] = s.options.reduce((a, b) => (b.raggar > a.raggar ? b : a)).id;
+    const decal = takesDecal(type)
+      ? DECAL_ORDER.reduce((a, b) => (PAINT_POINTS.DECAL[b] > PAINT_POINTS.DECAL[a] ? b : a))
+      : null;
+    return { type, color: WORKSHOP_PAINTS.find(p => p.metallic)!.paint, decal, parts };
+  };
+  it.each([...PART_FITTING_TYPES, 'traktor', 'crosser'] as CarType[])('rates a fully dressed %s 10', type =>
+    expect(raggarOf(loudest(type))).toBe(RAGGAR_MAX),
+  );
 });
 
 describe('what a high rating does', () => {
