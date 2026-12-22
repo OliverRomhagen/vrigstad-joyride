@@ -34,6 +34,7 @@ import { PART_SHELVES } from '#game/sim/car-parts';
 import { takesDecal, WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
 import { UPGRADES } from '#game/sim/upgrades';
 import { type CarType, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
+import { lineArc } from '#world/race-track';
 import { kmh } from './units';
 
 export type GameTable = {
@@ -62,19 +63,9 @@ export const GAME_FACTS: Record<string, () => GameFact> = {
   'skroten-hours': () => hours(SKROTEN_HOURS),
   'drift-from': () => ({ label: 'Drifts from', value: `${kmh(DRIVING.DRIFT_MIN_V)} km/h` }),
   // Hagabanan is the one raceway in the data, as the game's `go hagabanan` assumes
-  'track-length': () => ({ label: 'Lap', value: `${km(loopM(raceways[0].loop))} km` }),
+  'track-length': () => ({ label: 'Lap', value: `${km(lineArc(raceways[0].loop, true))} km` }),
   'dirt-grip': () => ({ label: 'Grip on the dirt', value: `${Math.round(DRIVING.DIRT_GRIP * 100)} % of a road's` }),
 };
-
-// a closed racing line's length (m), from its points as x, z pairs
-function loopM(loop: readonly number[]): number {
-  let m = 0;
-  for (let i = 0; i < loop.length; i += 2) {
-    const j = (i + 2) % loop.length;
-    m += Math.hypot(loop[j] - loop[i], loop[j + 1] - loop[i + 1]);
-  }
-  return m;
-}
 
 // metres as km to one decimal, as a place's "Where" line gives its distance (whereabouts.ts): 1.7
 const km = (m: number) => (m / 1000).toFixed(1);
