@@ -172,7 +172,7 @@ describe('Session over the loopback connector', () => {
     expect([a.session.hosting, b.session.hosting, c.session.hosting]).toEqual([false, true, false]);
   });
 
-  it('moves the car a player drives, and leaves it exactly where they got out, whatever was lost', () => {
+  it('moves the car a player drives, and leaves it where they got out to the centimetre, whatever was lost', () => {
     const { join, run } = room({ ...BAD, loss: 0.5 }),
       a = join('a'),
       b = join('b');
@@ -189,8 +189,54 @@ describe('Session over the loopback connector', () => {
       run(1000);
       expect(other.cars).toHaveLength(2);
       expect(other.cars[1]).toMatchObject({ mode: 'idle', v: 0 });
-      expect(other.cars[1].x).toBe(driver.cars[1].x);
+      // sent to the centimetre: the driver keeps their own car where it stopped
+      expect(Math.abs(other.cars[1].x - driver.cars[1].x)).toBeLessThanOrEqual(0.0051);
     }
+  });
+
+  it('sends what it says rounded, keeps its own numbers, and is still drawn within a centimetre', () => {
+    const { join, run } = room(),
+      a = join('a'),
+      b = join('b'),
+      sent: { snap?: Snapshot; cars?: { x: number; z: number; h: number; dmg: number }[] }[] = [],
+      send = a.transport.send;
+    a.transport.send = (m, reliable) => {
+      sent.push(m as (typeof sent)[number]);
+      send(m, reliable);
+    };
+    const toCm = (v: number) => Number.isInteger(Math.round(v * 100 * 1e6) / 1e6);
+    const toMrad = (v: number) => Number.isInteger(Math.round(v * 1000 * 1e6) / 1e6);
+    run(500);
+    const car = a.cars[1];
+    a.getIn(car);
+    car.h = 0.123456789;
+    car.dmg = 12.3456789;
+    run(1000, dt => {
+      car.x += Math.PI * dt;
+    });
+    a.getOut();
+    a.p.x += 1 / 3;
+    run(1000, () => {}, FRAME_MS + 1 / 7); // a clock with fractions of a millisecond
+    const snaps = sent.flatMap(m => (m.snap ? [m.snap] : []));
+    expect(snaps.some(s => s.car)).toBe(true);
+    for (const s of snaps) {
+      expect(Number.isInteger(s.t)).toBe(true);
+      for (const v of [s.x, s.z, s.y, s.v]) expect(toCm(v)).toBe(true);
+      for (const v of [s.h, s.vh, s.phase]) expect(toMrad(v)).toBe(true);
+      if (s.car) expect(s.car.dmg).toBe(12.34); // rounded down
+    }
+    const left = sent.flatMap(m => m.cars ?? []);
+    expect(left.length).toBeGreaterThan(0);
+    for (const r of left)
+      expect([toCm(r.x), toCm(r.z), toMrad(r.h), r.dmg === 12.34]).toEqual([true, true, true, true]);
+    // the sender's own are as they were
+    expect(car.h).toBe(0.123456789);
+    expect(car.dmg).toBe(12.3456789);
+    expect(toCm(car.x)).toBe(false);
+    // and the others draw them within a centimetre
+    expect(Math.abs(b.seen.get('a')!.x - a.p.x)).toBeLessThanOrEqual(0.0051);
+    expect(Math.abs(b.cars[1].x - car.x)).toBeLessThanOrEqual(0.0051);
+    expect(Math.abs(b.cars[1].h - car.h)).toBeLessThanOrEqual(0.00051);
   });
 
   it('tells a player who joins later where the cars were left', () => {

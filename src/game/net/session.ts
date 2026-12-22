@@ -14,6 +14,7 @@ import {
   type RestingCar,
   SharedCars,
   type SharedCarsDeps,
+  sentCarMessage,
 } from './shared-cars';
 import {
   blankSnapshot,
@@ -24,6 +25,7 @@ import {
   SEND_HZ,
   type Snapshot,
   SnapshotBuffer,
+  sentSnapshot,
   toCarFrame,
 } from './snapshots';
 import type { Transport } from './transport';
@@ -195,8 +197,11 @@ export class Session {
     return this.host === this.g.transport.me;
   }
 
-  private send(m: CarMessage & { snap?: Snapshot }, reliable: boolean) {
-    this.g.transport.send({ ...m, host: this.host } satisfies Message, reliable);
+  // rounded on the way out, in the copy sent: this player goes on with its own numbers as they are
+  private send({ snap, ...cars }: CarMessage & { snap?: Snapshot }, reliable: boolean) {
+    const m: Message = { ...sentCarMessage(cars), host: this.host };
+    if (snap) m.snap = sentSnapshot(snap);
+    this.g.transport.send(m, reliable);
   }
 
   // how many players follow `id`, this one included: a host with guests keeps the place
