@@ -1,6 +1,8 @@
 // ?lab=knallen: Knallen and Dragen on their round by day, and Draugr in the woods by night (knallen-round.ts). Steps both
 // from the game's clock and says where they are, for the meshes, the console's `go knallen` and the test hook. Plain
 // data, no three.js or DOM: render/knallen-meshes.ts draws them.
+
+import type { Spot } from '#game/sim/walk-router';
 import { LandUse, type WorldData } from '#world/data';
 import type { RoadLine } from '#world/roads';
 import { DAWN_H, type DayClock, DUSK_H, hourOf, sunHoursOf } from './day-cycle';
@@ -15,7 +17,6 @@ import {
   type RoundDeps,
   type RoundPose,
   type RoundStop,
-  type Spot,
   woodsAt,
 } from './knallen-round';
 
