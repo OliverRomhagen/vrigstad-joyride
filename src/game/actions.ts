@@ -17,7 +17,8 @@ import { carInReach, HOME, type PlayerState, standAt, stepOut, tooFastToGetOut }
 import type { Wanted } from './police';
 import type { RcLab } from './rc-lab';
 import { stow } from './sim/inventory';
-import { RadioEvent, radioToastSecs, withRadio } from './sim/police-radio';
+import { RadioEvent, withRadio } from './sim/police-radio';
+import { toastSecs } from './sim/toast-secs';
 import type { GameState, ViewState } from './state';
 
 type Point = { x: number; z: number };
@@ -395,7 +396,7 @@ export class Actions {
       'Busted. The police ' + (fineKr ? 'fine you ' + fmtKr(fineKr) + ' and ' : '') + 'drop you off at Torget.',
       said,
     );
-    titleCard('Gripen!', msg, said ? radioToastSecs(msg) : undefined); // a radio line makes the card long: it stays on screen long enough to read, as a toast does, though you move again after TITLE_CARD_S
+    titleCard('Gripen!', msg, said ? toastSecs(msg) : undefined); // a radio line makes the card long: it stays on screen long enough to read, as a toast does, though you move again after TITLE_CARD_S
   };
   // health at zero: with the police after you it's Gripen!, otherwise you come to at the nearest safehouse, or Torget
   knockedOut = () => {

@@ -11,7 +11,7 @@ import {
   type WantedDeps,
   type WantedSight,
 } from '#game/police';
-import { RadioEvent, radioToastSecs } from '#game/sim/police-radio';
+import { RadioEvent } from '#game/sim/police-radio';
 import { makeRnd } from '#world/random';
 import type { RoadNetwork } from '#world/roads';
 
@@ -32,7 +32,6 @@ function wanted(moving = false, top = 14, sight?: WantedSight) {
     driveable: [0],
   } as unknown as Pick<RoadNetwork, 'lines' | 'driveable'>;
   const toasts: string[] = [],
-    toastSecs: (number | undefined)[] = [],
     driven: { thr: number; steer: number; brake: boolean }[] = [];
   const world = { lyingLow: false, god: false, caught: 0, removed: 0, evading: false };
   const deps: WantedDeps = {
@@ -51,9 +50,8 @@ function wanted(moving = false, top = 14, sight?: WantedSight) {
       c.x += Math.sin(c.h) * c.v * dt;
       c.z -= Math.cos(c.h) * c.v * dt;
     },
-    toast: (msg, secs) => {
+    toast: msg => {
       toasts.push(msg);
-      toastSecs.push(secs);
     },
     drawStars: () => {},
     showEvading: on => {
@@ -70,7 +68,7 @@ function wanted(moving = false, top = 14, sight?: WantedSight) {
     },
     sight,
   };
-  return { w: new Wanted(deps), deps, toasts, toastSecs, driven, world };
+  return { w: new Wanted(deps), deps, toasts, driven, world };
 }
 const target = { x: 0, z: 0 };
 // runs `secs` of frames at 10 ms, or until `stop`
@@ -604,16 +602,9 @@ describe('the police radio on the chase', () => {
     expect(toasts).toEqual(['The police gave up. The coast is clear.\nPolice radio: ”safehouse-gave-up”']);
   });
 
-  it('leaves the messages as they were without a radio, up for the usual time', () => {
-    const { w, toasts, toastSecs } = wanted();
+  it('leaves the messages as they were without a radio', () => {
+    const { w, toasts } = wanted();
     w.addStar('A neighbour called the police.');
     expect(toasts).toEqual(['A neighbour called the police.']);
-    expect(toastSecs).toEqual([undefined]);
-  });
-
-  it('keeps a toast with a radio line up long enough to read both', () => {
-    const { w, toasts, toastSecs } = radioed();
-    w.addStar('A neighbour called the police.');
-    expect(toastSecs).toEqual([radioToastSecs(toasts[0])]);
   });
 });

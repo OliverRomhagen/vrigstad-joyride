@@ -8,6 +8,7 @@ import { fmtKr } from './economy';
 import { LOW_HP } from './health';
 import { MAX_STARS } from './police';
 import type { RouteGuide } from './route-guide';
+import { toastSecs } from './sim/toast-secs';
 import { minimapOffset, type Waypoint } from './waypoint';
 
 const ROUTE_DASH = [6, 5]; // the route's dashes, as setLineDash takes them (px)
@@ -69,7 +70,7 @@ export class Hud {
     return this.toastT > 0;
   }
 
-  /** cls 'win' pops the toast in; the reflow in between restarts the pop when one win follows another */
+  /** Shows `msg` for `secs`, or for as long as it takes to read. cls 'win' pops the toast in; the reflow in between restarts the pop when one win follows another */
   toast(msg: string, secs?: number, cls?: string) {
     const t = this.g.$('toast');
     t.textContent = msg;
@@ -88,7 +89,7 @@ export class Hud {
     }
     t.hidden = false;
     t.style.opacity = '1';
-    this.toastT = secs || 3.5;
+    this.toastT = secs || toastSecs(msg);
   }
 
   hideToast() {
