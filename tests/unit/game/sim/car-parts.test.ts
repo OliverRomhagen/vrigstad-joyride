@@ -70,6 +70,17 @@ describe('the car parts catalogue', () => {
     ]);
   });
 
+  it('prices the exhausts, fitted on the same cars, looking at the rear', () => {
+    expect(TYPES.filter(t => partsFor(t).some(s => s.slot === PART_SLOTS.EXHAUST))).toEqual(['volvo', 'saab', 'epa']);
+    expect(shelfFor(PART_SLOTS.EXHAUST)!.view).toBe(SHOWROOM_VIEWS.REAR_LOW);
+    expect(shelfFor(PART_SLOTS.EXHAUST)!.options.map(o => [o.id, o.name, o.kr, o.raggar])).toEqual([
+      ['chrome-tip', 'Kromspets', 150, 1],
+      ['twin', 'Dubbla rör', 500, 2],
+      ['side', 'Sidorör', 800, 3],
+      ['kanon', 'Kanonrör', 1000, 3],
+    ]);
+  });
+
   it('only a roof box raises the roof, and none changes the numbers', () => {
     expect(roofRiseOf({ roof: 'roof-box' })).toBeCloseTo(0.22);
     expect(roofRiseOf({ roof: 'scoop', spoiler: 'big-wing' })).toBe(0);

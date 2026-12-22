@@ -14,6 +14,7 @@ import {
   REAR_BUMPER_DRAWER,
   SKIRTS_DRAWER,
 } from './body-kit';
+import { EXHAUST_DRAWER } from './exhaust';
 import { FINISH_DRAWER } from './finish';
 import { HEADLIGHTS_DRAWER, TAIL_LIGHTS_DRAWER } from './lamps';
 import { NEON_DRAWER } from './neon';
@@ -65,6 +66,7 @@ export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = {
   [PART_SLOTS.DIFFUSER]: DIFFUSER_DRAWER,
   [PART_SLOTS.HOOD]: HOOD_DRAWER,
   [PART_SLOTS.ARCHES]: ARCHES_DRAWER,
+  [PART_SLOTS.EXHAUST]: EXHAUST_DRAWER,
   [PART_SLOTS.FINISH]: FINISH_DRAWER,
   [PART_SLOTS.VINYL]: VINYL_DRAWER,
   [PART_SLOTS.STICKER]: STICKER_DRAWER,

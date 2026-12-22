@@ -75,6 +75,8 @@ export interface VehicleKit {
   };
   /** The body's side between the wheels, at the doors: its half width (x), the middle z, and the height of the underside of the body there (y), where a skirt hangs from. */
   side: { x: number; z: number; y: number };
+  /** Where the tailpipe leaves the back: its height (chosen) and the rear face there (z), and for side pipes the body's half width at the sill and the underside under it. */
+  exhaust: { y: number; z: number; sideX: number; sillY: number };
 }
 
 export const VEHICLES = [
@@ -114,6 +116,7 @@ export const VEHICLES = [
       side: { x: 0.846, z: -0.095, y: 0.271 },
       roof: { y: 1.43, zFront: -0.44, zBack: 0.98, halfWidth: 0.72 },
       deck: { z: 2.05, y: 0.957, halfWidth: 0.78, pitchRad: 0.051 },
+      exhaust: { y: 0.32, z: 2.31, sideX: 0.834, sillY: 0.27 },
     },
   },
   {
@@ -146,6 +149,7 @@ export const VEHICLES = [
       side: { x: 0.836, z: -0.002, y: 0.244 },
       roof: { y: 1.42, zFront: -0.5, zBack: 0.96, halfWidth: 0.66 },
       deck: { z: 1.05, y: 1.345, halfWidth: 0.68, pitchRad: 0.317 },
+      exhaust: { y: 0.32, z: 2.24, sideX: 0.829, sillY: 0.235 },
     },
   },
   {
@@ -190,6 +194,7 @@ export const VEHICLES = [
       side: { x: 0.915, z: 0.011, y: 0.242 },
       roof: { y: 1.519, zFront: -0.26, zBack: 2.12, halfWidth: 0.64 },
       deck: { z: 2.1, y: 1.494, halfWidth: 0.6, pitchRad: 0.086 },
+      exhaust: { y: 0.38, z: 2.287, sideX: 0.91, sillY: 0.213 },
     },
   },
   {
@@ -248,6 +253,7 @@ export const VEHICLES = [
       side: { x: 0.925, z: -0.282, y: 0.237 },
       roof: { y: 1.397, zFront: -0.56, zBack: 0.92, halfWidth: 0.8 },
       deck: { z: 2.3, y: 0.889, halfWidth: 1, pitchRad: 0.21 },
+      exhaust: { y: 0.32, z: 2.652, sideX: 0.919, sillY: 0.2 },
     },
   },
   {
@@ -282,6 +288,7 @@ export const VEHICLES = [
       side: { x: 0.781, z: 0.047, y: 0.2 },
       roof: { y: 1.43, zFront: 0.04, zBack: 1.2, halfWidth: 0.6 },
       deck: { z: 1.25, y: 1.381, halfWidth: 0.6, pitchRad: 0.224 },
+      exhaust: { y: 0.38, z: 1.823, sideX: 0.775, sillY: 0.185 },
     },
   },
   {
@@ -315,6 +322,7 @@ export const VEHICLES = [
       side: { x: 0.764, z: 0.2, y: 0.263 },
       roof: { y: 1.75, zFront: 0.06, zBack: 0.66, halfWidth: 0.54 },
       deck: { z: 2.05, y: 0.765, halfWidth: 0.78, pitchRad: 0 },
+      exhaust: { y: 0.55, z: 2.289, sideX: 0.749, sillY: 0.252 },
     },
   },
   {

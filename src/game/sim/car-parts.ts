@@ -11,6 +11,7 @@ import { BIKE_PLASTICS } from './parts/bike-plastics';
 import { BIKE_RIMS } from './parts/bike-rims';
 import { BODY_KIT_SHELVES } from './parts/body-kit';
 import { BRAKES } from './parts/brakes';
+import { EXHAUST } from './parts/exhaust';
 import { FINISH } from './parts/finish';
 import { GEARBOX } from './parts/gearbox';
 import { HEADLIGHTS, TAIL_LIGHTS } from './parts/lamps';
@@ -35,6 +36,7 @@ export const PART_SHELVES: readonly PartShelf[] = [
   SPOILER,
   ROOF,
   ...BODY_KIT_SHELVES,
+  EXHAUST,
   TINT,
   HEADLIGHTS,
   TAIL_LIGHTS,

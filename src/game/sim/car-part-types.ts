@@ -18,6 +18,7 @@ export const PART_SLOTS = {
   DIFFUSER: 'diffuser',
   HOOD: 'hood',
   ARCHES: 'arches',
+  EXHAUST: 'exhaust',
   TINT: 'tint',
   HEADLIGHTS: 'headlights',
   TAIL_LIGHTS: 'tail-lights',

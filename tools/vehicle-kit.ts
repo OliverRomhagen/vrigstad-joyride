@@ -46,7 +46,8 @@ const _dirX = new THREE.Vector3(),
   _dirUp = new THREE.Vector3();
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
-async function measureKit(glb: Buffer, deckZ: number): Promise<VehicleKit> {
+/** The model's scene, and its meshes with the wheels left out, in the car's frame. */
+async function loadSolid(glb: Buffer): Promise<{ scene: THREE.Group; solid: THREE.Mesh[] }> {
   const { scene } = await loader.parseAsync(new Uint8Array(glb).buffer, '');
   scene.updateMatrixWorld(true);
   const solid: THREE.Mesh[] = [];
@@ -55,6 +56,11 @@ async function measureKit(glb: Buffer, deckZ: number): Promise<VehicleKit> {
     for (let up: THREE.Object3D | null = node; up; up = up.parent) if (up.name.startsWith('wheel_')) return;
     solid.push(node);
   });
+  return { scene, solid };
+}
+
+async function measureKit(glb: Buffer, deckZ: number): Promise<Omit<VehicleKit, 'exhaust'>> {
+  const { scene, solid } = await loadSolid(glb);
   const ray = new THREE.Raycaster(),
     from = new THREE.Vector3(),
     down = new THREE.Vector3(0, -1, 0);
@@ -173,5 +179,39 @@ async function measureKit(glb: Buffer, deckZ: number): Promise<VehicleKit> {
   };
 }
 
+/** How high each model's tailpipe comes out of the back (y, m), by eye: low under the bumper, or under the load bed on the tractor. */
+export const EXHAUST_SEAT_Y: Readonly<Record<string, number>> = {
+  volvo240: 0.32,
+  saab900: 0.32,
+  xc70: 0.38,
+  impala1970: 0.32,
+  'micra-k11': 0.38,
+  'duett-epa': 0.55,
+};
+const EXHAUST_OFFSET_X_M = 0.55, // a tailpipe's rear face is read this far from the middle, clear of the bumper's centre plate
+  SIDE_PIPE_Y_M = 0.4, // the body's width is read at this height along the sill
+  SIDE_PIPE_Z_M = 0.3, // and here along the car, beside the doors
+  SILL_UNDER_X_M = 0.6; // the underside under the sill is read this far out
+
+/** The exhaust anchors of a model: where its tailpipe leaves the back, and the body's side and underside where side pipes run. */
+async function measureExhaust(glb: Buffer, y: number): Promise<VehicleKit['exhaust']> {
+  const { solid } = await loadSolid(glb);
+  const ray = new THREE.Raycaster(),
+    from = new THREE.Vector3(),
+    hit = (x: number, y0: number, z: number, dir: THREE.Vector3) => {
+      ray.set(from.set(x, y0, z), dir);
+      return ray.intersectObjects(solid, false)[0]?.point;
+    };
+  return {
+    y,
+    z: round(hit(EXHAUST_OFFSET_X_M, y, 6, new THREE.Vector3(0, 0, -1))!.z),
+    sideX: round(hit(3, SIDE_PIPE_Y_M, SIDE_PIPE_Z_M, new THREE.Vector3(-1, 0, 0))!.x),
+    sillY: round(hit(SILL_UNDER_X_M, -1, SIDE_PIPE_Z_M, new THREE.Vector3(0, 1, 0))!.y),
+  };
+}
+
 /** The kit of a registry model, measured on its file. */
-export const measureModel = (url: string, deckZ: number) => measureKit(readFileSync('src/public/' + url), deckZ);
+export const measureModel = async (url: string, deckZ: number, exhaustY: number): Promise<VehicleKit> => {
+  const glb = readFileSync('src/public/' + url);
+  return { ...(await measureKit(glb, deckZ)), exhaust: await measureExhaust(glb, exhaustY) };
+};
