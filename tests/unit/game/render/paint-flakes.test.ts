@@ -35,9 +35,10 @@ describe('FlakeWarmer', () => {
       { mesh, paint } = carMesh();
     w.warm('volvo', mesh);
     expect(compiled).toHaveLength(1);
-    const [copy, standInMesh] = compiled[0]! as THREE.Mesh[];
+    const [copy, pearl, standInMesh] = compiled[0]! as THREE.Mesh[];
     expect(copy!.material).not.toBe(paint);
     expect((copy!.material as THREE.Material).customProgramCacheKey()).toBe('paint-flakes');
+    expect((pearl!.material as THREE.Material).customProgramCacheKey()).toBe('paint-pearl'); // the pearl finish's, warmed with it
     expect(standInMesh!.material).toBe(standIn);
     expect(paint.onBeforeCompile).toBe(THREE.Material.prototype.onBeforeCompile); // the car keeps its paint until it's bought
   });
@@ -89,7 +90,7 @@ describe('FlakeWarmer', () => {
     w.warm('volvo', carMesh().mesh);
     fails = false;
     w.warm('volvo', carMesh().mesh);
-    expect(compiled).toEqual([2]); // the car's flaked paint and the stand-in's, both again
+    expect(compiled).toEqual([3]); // the car's flaked and pearl paints and the stand-in's, both again
     warn.mockRestore();
   });
 });
