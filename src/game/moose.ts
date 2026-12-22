@@ -1,6 +1,8 @@
 // Moose (älg) around Vrigstad (#33): a handful stream in near the lake and along the roads as the player moves, graze,
 // amble a little, and keep out of water, buildings and the carriageway. Plain data and rules, no three.js or DOM:
 // render/moose-mesh.ts draws them. All rolls come from the herd's own seeded stream, as the cats' and the yard dog's do.
+
+import { SLIDE_TURNS, slideProbe } from '#game/sim/slide-step';
 import { insideBounds } from '#world/bounds';
 import type { WorldBounds } from '#world/data';
 import { wrap } from '#world/math';
@@ -90,7 +92,6 @@ export const ROAD_BAND_M = 12, // how near a road counts as roadside (m)
   ROAD_KEEP_M = 2.5; // how far off the carriageway edge to stay (m)
 const BOUNDS_MARGIN_M = 10; // spawns stay at least this far inside the world's bounds (m)
 const TURN_RAD_S = 4; // how fast a moose turns (rad/s)
-const SLIDE_TURNS = [0, 0.6, -0.6, 1.2, -1.2] as const; // with something in the way, try the step turned this far (rad)
 const PHASE_RAD_PER_M = 1.6; // leg cycle per metre walked (rad)
 const ESCAPE_PROBES = 12,
   ESCAPE_STEP_M = 1,
@@ -102,6 +103,7 @@ const MOOSE_SIZE_MIN = 0.9,
 
 const _near: NearestRoad = { d: 1e9, ri: -1 },
   _probe = { x: 0, z: 0 },
+  _step = { x: 0, z: 0 }, // where a walking moose's step lands, apart from _probe, which canStand moves
   _onCar = { x: 0, z: 0 },
   _onMoose = { x: 0, z: 0 },
   // the moose being checked, as a body like a car's: a capsule along its heading, as long as the drawn bull
@@ -212,13 +214,10 @@ export class MooseHerd {
       oz = m.z;
     m.h = wrap(m.h + wrap(m.want - m.h) * Math.min(1, dt * TURN_RAD_S));
     for (const turn of SLIDE_TURNS) {
-      const a = m.h + turn,
-        s = step * Math.cos(turn),
-        nx = ox + Math.sin(a) * s,
-        nz = oz - Math.cos(a) * s;
-      if (!this.canStand(nx, nz)) continue;
-      m.x = nx;
-      m.z = nz;
+      slideProbe(_step, ox, oz, m.h, turn, step);
+      if (!this.canStand(_step.x, _step.z)) continue;
+      m.x = _step.x;
+      m.z = _step.z;
       break;
     }
     const moved = Math.hypot(m.x - ox, m.z - oz);
