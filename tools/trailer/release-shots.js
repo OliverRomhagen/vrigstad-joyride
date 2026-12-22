@@ -154,6 +154,31 @@ const NEW = [
       X.lens(cam, 34); cam.position.set(x, G.hAt(x, z) + 0.42, z); cam.lookAt(k.x, G.hAt(k.x, k.z) + 0.14, k.z); });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); X.caps(i, [[10, 82, '<small>Cats move like cats</small>Sit, loaf, pounce']]); }; } },
 
+  // the cats' coats (#1624) on their rounder shape: six strays in six coats, sat in a row on Torget, filmed low as the camera slides
+  // along them. A stray's coat is rolled when it is made, so the shot makes strays until it has six coats, keeps one of each and
+  // lets the rest go (the cats' meshes follow colony.cats). Each is held sat in its place, facing the camera's path; you are hidden
+  { name: 'r07c_coats', n: 90, setup: () => { const G = __G, X = __X, p = G.player, col = G.colony; X.start(); X.mode('cine'); X.fov(36);
+    for (const line of ['go torget', 'time noon', 'time hold']) G.commands.run(line, 'script');
+    X.pre.push(() => { p.mesh.visible = false; for (const q of G.crowd.npcs) if (Math.hypot(q.x - p.x, q.z - p.z) < 25) { q.x = 600; q.z = 600; } });   // the crowd keeps out of the frame
+    __step(10); X.hideToast();
+    // a heading with 8 m of open ground ahead of you, for the row and the camera
+    const open = h => [2, 4, 6, 8].every(d => !X.inBuilding(p.x + Math.sin(h) * d, p.z - Math.cos(h) * d, 1.5));
+    let h0 = null; for (let a = 0; a < 16 && h0 === null; a++) if (open(a * Math.PI / 8)) h0 = a * Math.PI / 8;
+    if (h0 === null) throw new Error('r07c_coats: no open ground round you on Torget');
+    const keep = [], seen = new Set();
+    for (let t = 0; t < 80 && keep.length < 6; t++) { const k = col.spawnNear(p); if (!seen.has(k.coat.id)) { seen.add(k.coat.id); keep.push(k); } }
+    if (keep.length < 6) throw new Error('r07c_coats: only ' + keep.length + ' coats in 80 strays');
+    col.cats.splice(0, col.cats.length, ...keep);
+    const fx = Math.sin(h0), fz = -Math.cos(h0), rx = Math.cos(h0), rz = Math.sin(h0), c = { x: p.x + fx * 4, z: p.z + fz * 4 };   // 4 m ahead of you, the row across your view
+    const spots = keep.map((k, j) => ({ k, x: c.x + rx * (j - 2.5) * 0.7, z: c.z + rz * (j - 2.5) * 0.7 }));
+    const hold = () => { for (const { k, x, z } of spots) { k.x = x; k.z = z; k.h = k.want = h0 + Math.PI; k.state = 'sit'; k.speed = 0; k.t = 5; k.pounce = null; } };
+    hold(); X.pre.push(hold); __step(20); X.hideToast();
+    // low, 3.2 m off the row (four or five cats in frame), sliding along it from one end to the other and looking a little ahead of where it is
+    X.setCam(cam => { const s = X.lerp(-1.3, 1.3, X.ss(X.k)), x = c.x - fx * 3.2 + rx * s, z = c.z - fz * 3.2 + rz * s, tx = c.x + rx * s * 0.6, tz = c.z + rz * s * 0.6;
+      X.lens(cam, 36); cam.position.set(x, G.hAt(x, z) + 0.4, z); cam.lookAt(tx, G.hAt(tx, tz) + 0.15, tz); });
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); if (i === 0) X.mark('coats', i);
+      X.caps(i, [[8, 82, '<small>New cats</small>Rounder, in eleven coats']]); }; } },
+
   // het potatis (#1142): the kiosk's new game. `potato` takes you there and pays; the village players walk in, and the bomb goes
   // round in the HUD's own toasts, so this shot keeps the HUD (as the trisslott's does)
   { name: 'r08_potato', n: 150, setup: () => { const G = __G, X = __X; X.start(); X.fov(50); G.wallet.kr = 500; X.capLeft();
@@ -178,7 +203,32 @@ const NEW = [
     const tab = k => { const b = document.querySelectorAll('#menu-tabs button')[k]; if (b) b.click(); };
     window.__frame = (i, n) => { X.k = i / (n - 1); if (i === 4) press('Escape'); if (i === 30) tab(1); if (i === 58) { document.getElementById('tab-lab').click(); X.mark('lab', i); }
       if (!document.getElementById('pause').hidden) X.mark('menu', i);
-      X.caps(i, [[10, 54, '<small>New</small>One menu, with tabs'], [62, 114, '<small>In the lab tab</small>A night heist, three new characters']]); }; } },
+      X.caps(i, [[10, 54, '<small>New</small>One menu, with tabs'], [62, 114, '<small>In the lab tab</small>A night heist']]); }; } },
+
+  // the character builder (#1263) and who you play as (#1875), both in the lab for players: `look` opens it where you stand, the
+  // camera round to your front. With ?lab=characters its first tab is Characters, and picking one stands them in your place at once,
+  // as a part shows on the car on the lift: Conny, EPA-lillebror, Kaparen. Then Your look: a cap, a jacket, shorts. Nothing is
+  // confirmed, as playing someone loads the page again. The shot keeps the builder's screen and the game's camera, as r19_garage does
+  { name: 'r23_look', n: 150, query: '&lab=characters', setup: () => { const G = __G, X = __X, p = G.player; X.start(); X.fov(50);
+    for (const line of ['go torget', 'time noon', 'time hold']) G.commands.run(line, 'script');
+    X.pre.push(() => { for (const q of G.crowd.npcs) if (Math.hypot(q.x - p.x, q.z - p.z) < 25) { q.x = 600; q.z = 600; } });   // the crowd keeps out of the frame
+    __step(10); X.hideToast(); G.commands.run('look', 'script'); __step(4);
+    const root = document.getElementById('look');
+    if (!root || root.hidden) throw new Error('r23_look: look did not open the character builder');
+    if (!root.querySelector('[data-act="choose:conny"]')) throw new Error('r23_look: no Characters tab (is the characters lab on?)');
+    // the caption over the builder's screen, at the top between its plates (each about a fifth of the width)
+    document.getElementById('tx').style.zIndex = 10000; Object.assign(document.querySelector('#tx .cap').style, { top: '12%', bottom: 'auto', left: '20%', right: '20%', lineHeight: 1.1 });
+    const click = act => { const b = root.querySelector(`[data-act="${act}"]`); if (b && !b.disabled) b.click(); };
+    // a hat and a top have two options each (none or a cap, a t-shirt or a jacket), so Your look puts on one of each, then shorts (hair hides under the cap)
+    // You again before Your look, so its button saves the look to play as yourself, not as Kaparen
+    let yaw0 = 0;
+    const steps = { 16: 'choose:conny', 38: 'choose:lillebror', 60: 'choose:kaparen', 82: 'choose:you', 88: 'tab:look', 94: 'part:hat', 100: 'pick:1', 108: 'part:top', 114: 'pick:1', 122: 'part:bottom', 128: 'pick:1' };
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); if (steps[i]) click(steps[i]); if (i === 16) X.mark('characters', i);
+      // the box person has no eyes or mouth yet, so straight on its front reads as its back: on Your look the camera eases a
+      // little round to the side, where the cap's brim and the shorts show which way you face
+      if (i === 0) yaw0 = G.view.camYaw;
+      G.view.camYaw = yaw0 - 0.65 * X.ss((i - 84) / 14);
+      X.caps(i, [[6, 82, '<small>In the lab: a character builder</small>Play as Conny,<br>EPA-lillebror or Kaparen'], [90, 146, '<small>In the lab</small>Or build your own look']]); }; } },
 
   // carjacking (#1776, #1777): a car in traffic, stopped beside you; E opens its door, throws its driver out and climbs in. The car is
   // held still through the climb (the animation stops if it moves), then pulls away. The camera stands ahead of the car on the door's side
@@ -402,8 +452,8 @@ const NEW = [
 // A shot of something still in a lab of an open PR plays only when this checkout has that lab: Knallen's round is PR 1856, and
 // without it the shot's setup would throw and end the whole render
 const hasLab = id => require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'src', 'lab', 'flags.ts'), 'utf8').includes(`id: '${id}'`);
-// The cut, in the order the shots play (104 s with Knallen's round, 100 s without)
-const CUT = ['01_open', '02_aerial', 'r01_version', 'r02_bike_gate', 'r03_bike_jump', 'r04_trees', 'r05_drift', 'r14_carjack', 'r14b_dodge', 'r22_skroten', 'r19_garage', 'r20_hop', 'r06_roof', 'r16_moose', 'r07_cats', 'r07b_loaf', 'r08_potato', 'r10_map', 'r12_menu', ...(hasLab('knallen') ? ['r21_knallen'] : []), 'r11_also', '15_gripen', 'r09_title', 'r13_discord', 'r18_stinger'];
+// The cut, in the order the shots play (112 s with Knallen's round, 108 s without)
+const CUT = ['01_open', '02_aerial', 'r01_version', 'r02_bike_gate', 'r03_bike_jump', 'r04_trees', 'r05_drift', 'r14_carjack', 'r14b_dodge', 'r22_skroten', 'r19_garage', 'r20_hop', 'r06_roof', 'r16_moose', 'r07_cats', 'r07b_loaf', 'r07c_coats', 'r08_potato', 'r10_map', 'r12_menu', 'r23_look', ...(hasLab('knallen') ? ['r21_knallen'] : []), 'r11_also', '15_gripen', 'r09_title', 'r13_discord', 'r18_stinger'];
 const ALL = [...teaser.all, ...NEW];
 module.exports = CUT.map(name => { const s = ALL.find(o => o.name === name); if (!s) throw new Error('no shot ' + name); return { ...s, head: 0, len: s.n }; });
 module.exports.spare = [];
@@ -411,4 +461,4 @@ module.exports.version = VERSION;
 module.exports.out = 'release-' + VERSION;
 module.exports.still = false;
 module.exports.gif = [['r02_bike_gate', 0.6, 2.6], ['r03_bike_jump', 1.4, 3.4], ['r04_trees', 1.2, 3.2], ['r05_drift', 0.8, 2.6], ['r14_carjack', 0.4, 2.2], ['r20_hop', 1.1, 3.3], ['r06_roof', 1.2, 3.4], ['r16_moose', 0.6, 2.4],
-  ['r07_cats', 0.5, 2.3], ['r08_potato', 1, 3], ['r10_map', 0.4, 2], ['r12_menu', 0.4, 2], ['15_gripen', 1.1, 2.9]];
+  ['r07_cats', 0.5, 2.3], ['r07c_coats', 0.4, 2.4], ['r08_potato', 1, 3], ['r10_map', 0.4, 2], ['r12_menu', 0.4, 2], ['r23_look', 0.4, 2.6], ['15_gripen', 1.1, 2.9]];

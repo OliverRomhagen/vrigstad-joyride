@@ -58,6 +58,8 @@ export interface InvitePanelDeps {
   friends: Friends;
   /** how many other players are connected and shown */
   peers(): number;
+  /** whether this player hosts the room */
+  hosting(): boolean;
   /** says a change on the HUD: friendsToasts' toast, which the menu holds back */
   tell: Tell;
   /** the room's rules, which the tab shows and its host sets there; absent without the rc lab, whose rules they are */
@@ -125,6 +127,7 @@ export function showInvitePanel(g: InvitePanelDeps, { invites, roomLink }: JoinB
     if (peers > friends.peers) tell(peers - friends.peers === 1 ? 'A friend joined.' : 'Friends joined.', TOAST_S);
     else if (peers < friends.peers) tell(friends.peers - peers === 1 ? 'A friend left.' : 'Friends left.', TOAST_S);
     friends.peers = peers;
+    friends.guest = peers > 0 && !g.hosting();
   }, POLL_MS);
   return () => {
     clearInterval(poll);

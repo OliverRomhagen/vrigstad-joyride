@@ -31,16 +31,40 @@ function toasts() {
 function panel() {
   const friends = new Friends();
   friends.phase = NetPhase.READY;
-  let peers = 0;
+  let peers = 0,
+    hosting = true;
   const { toast, tell, showTab } = toasts();
   const room = relayRoom();
-  const stop = showInvitePanel({ friends, peers: () => peers, tell }, { roomLink: room.roomLink });
-  return { friends, toast, room, stop, showTab, setPeers: (n: number) => (peers = n) };
+  const stop = showInvitePanel(
+    { friends, peers: () => peers, hosting: () => hosting, tell },
+    { roomLink: room.roomLink },
+  );
+  return {
+    friends,
+    toast,
+    room,
+    stop,
+    showTab,
+    setPeers: (n: number) => (peers = n),
+    setHosting: (on: boolean) => (hosting = on),
+  };
 }
 
 describe('showInvitePanel', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
+
+  it('says this player is a guest while a friend hosts the room, and not once it has stopped', () => {
+    const p = panel();
+    p.setPeers(1);
+    vi.advanceTimersByTime(POLL_MS);
+    expect(p.friends.guest).toBe(false); // the room's first player hosts it
+    p.setHosting(false);
+    vi.advanceTimersByTime(POLL_MS);
+    expect(p.friends.guest).toBe(true);
+    p.stop();
+    expect(p.friends.guest).toBe(false);
+  });
 
   it('says a friend joined and left, on the HUD', () => {
     const p = panel();

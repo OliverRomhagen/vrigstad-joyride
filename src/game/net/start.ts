@@ -235,7 +235,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
   });
   registerRoomCommands(g.commands, session);
   const closePanel = showInvitePanel(
-    { friends: g.friends, peers: () => session.peers, tell, rules: g.toys ? session : undefined },
+    { friends: g.friends, peers: () => session.peers, hosting: () => session.hosting, tell, rules: g.toys ? session : undefined },
     transport,
   );
   g.friends.phase = NetPhase.READY;
