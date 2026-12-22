@@ -618,7 +618,7 @@ const driftFx = new DriftFx({ scene, groundAt, profiles: PROFILES, turboAt: TURB
 const youRaggar = () => (game.inCar && game.pcar ? raggarOf(game.pcar) : 0);   // the Raggarpoäng of the car you drive, 0 on foot: people and police notice a loud car (sim/raggar.ts)
 // the getters are read when the pedestrians use them, so they can name things declared further down
 const crowd = new Crowd({ roads, buildings, labels: D.labels, walkOffset, coarse, get hour() { return hourOf(dayClock); }, rnd, pick, advance, cars,
-  get dark() { return streetLamps.dark; }, lightAt: (x, z) => lightAt(x, z, streetLamps),   // people hurry home after dark, and don't stand about in it
+  get dark() { return streetLamps.dark; }, lightAt: (x, z) => lightAt(x, z, streetLamps), inWater,   // people hurry home after dark, and don't stand about in it
   get player() { return player; }, get inCar() { return game.inCar; }, get raggar() { return youRaggar(); }, get hit() { return knockOver; },
   get outOfReach() { return !!places.inside || game.titleCardT > 0; }, toast, sayLater: line => loop.sayLater(line),
   shove: shovePlayer });

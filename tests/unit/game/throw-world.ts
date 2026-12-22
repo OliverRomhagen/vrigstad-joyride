@@ -40,6 +40,7 @@ export function throwWorld(o: { collide?: ThrowDeps['collide']; seed?: number; c
     hour: 10,
     dark: 0,
     lightAt: () => 1,
+    inWater: () => false,
     rnd,
     pick: a => a[Math.floor(rnd() * a.length)],
     advance: n => {
