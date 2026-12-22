@@ -12,6 +12,8 @@ if (!DISCORD) throw new Error('release-shots.js: no VITE_DISCORD_URL in wiki/.en
 
 const card = html => new Function(`const X = __X; X.mode('cine'); X.fade(1); window.__frame = (i, n) => X.card(${JSON.stringify(html)}, X.io(i, 1, n - 1, 3));`);
 
+const DRIFT = teaser.all.find(o => o.name === '14e_drift');
+
 const NEW = [
   { name: 'r01_version', n: 60, setup: card(`<p>Until</p><h2>${VERSION}</h2>`) },
 
@@ -75,8 +77,11 @@ const NEW = [
     window.__frame = (i, n) => { X.k = i / (n - 1); if (dist() < 2.5) X.mark('tree', i);
       X.caps(i, [[40, 98, 'Young birches: also not a barrier']]); }; } },
 
-  // tyre smoke (#1497): the teaser's drift (14e_drift), with its own caption; the game's own drift puts the smoke out
-  { ...teaser.all.find(o => o.name === '14e_drift'), name: 'r05_drift', caps: [[30, 84, '<small>New</small>Tyre smoke']] },
+  // tyre smoke (#1497) in colour (#1826): the teaser's drift (14e_drift), its setup run as is and the Volvo then given Specialare's
+  // blue smoke, with its own caption and the crowd kept out of it; the game's own drift puts the smoke out
+  { ...DRIFT, name: 'r05_drift', setup: new Function(`(${DRIFT.setup})(); const G = __G, c = G.game.pcar; c.parts = { ...c.parts, smoke: 'blue' };
+    __X.pre.push(() => { for (const p of G.crowd.npcs) if (Math.hypot(p.x - c.x, p.z - c.z) < 25) { p.x = 600; p.z = 600; } });`),
+    caps: [[30, 84, '<small>New</small>Tyre smoke, in colour']] },
 
   // roofs (#1530): ?at= on the house beside Torget starts you on its ridge. Three stars, the police staged between the camera and the
   // house, and a dance: up there nothing below can reach you, so they wait (#1528). The camera stands on open ground with a clear view
@@ -238,21 +243,20 @@ const NEW = [
       if (crowd.some(q => q.dodge && q.dodge.s > 0 && q.dodge.s <= q.dodge.dashS)) X.mark('leap', i);   // the first of them off their feet
       X.caps(i, [[6, 56, '<small>New</small>People jump clear. Mostly']]); }; } },
 
-  // Plåt-Pelle and Bulten in their new look (#1861): Skroten at noon, you 3 m south of Pelle (the side his PR's own link looks from), so
-  // he turns to watch you, and Bulten comes to greet you. The camera stands low, 2.6 m to your side, and frames the two: Pelle
-  // looking your way, his dog at your feet
-  { name: 'r22_skroten', n: 90, setup: () => { const G = __G, X = __X, p = G.player, o = G.owner, d = G.dog; X.start(); X.mode('cine'); X.fov(44);
+  // Plåt-Pelle at work (#1861, #1948, #1954): Skroten at noon, the yard run on until he is at a heap throwing plåt onto it. You stand
+  // 25 m off, further than he turns to watch you from, so he keeps working; the camera stands low, 5 m to his side and a little
+  // behind, and frames him with the heap
+  { name: 'r22_skroten', n: 90, setup: () => { const G = __G, X = __X, p = G.player, o = G.owner; X.start(); X.mode('cine'); X.fov(44);
     for (const line of ['time noon', 'time hold']) G.commands.run(line, 'script');
-    const SIDE = 1;   // the camera's side of you: west of the line from Pelle to you, where the yard is open
-    p.x = o.x - 0.4; p.z = o.z + 3.2;
-    __step(30 * 2); X.hideToast();   // Pelle turns to you, and Bulten comes over
-    const ux = (p.x - o.x) / Math.hypot(p.x - o.x, p.z - o.z), uz = (p.z - o.z) / Math.hypot(p.x - o.x, p.z - o.z), rx = -uz * SIDE, rz = ux * SIDE;
-    let mx = o.x, mz = o.z, my = 1;
-    X.setCam(cam => { const e = X.ss(X.k), back = X.lerp(0.6, 0.2, e), cx = p.x + ux * back + rx * 2.6, cz = p.z + uz * back + rz * 2.6;
-      const near = Math.hypot(d.x - p.x, d.z - p.z) < 4, tx = near ? o.x * 0.6 + d.x * 0.4 : o.x, tz = near ? o.z * 0.6 + d.z * 0.4 : o.z, ty = near ? 0.8 : 1.2;
-      mx += (tx - mx) * 0.08; mz += (tz - mz) * 0.08; my += (ty - my) * 0.08;
-      cam.position.set(cx, G.hAt(cx, cz) + 1.05, cz); cam.lookAt(mx, G.hAt(mx, mz) + my, mz); });
-    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); X.caps(i, [[10, 82, '<small>A new look for</small>Plåt-Pelle and Bulten']]); }; } },
+    const away = () => { const a = o.h + Math.PI; p.x = o.x + Math.sin(a) * 25; p.z = o.z - Math.cos(a) * 25; };
+    let t = 0; for (; t < 30 * 90 && !(o.mode === 'work' && o.modeS >= 1); t++) { away(); __step(1); }   // up to 90 s of his day, to a second into a job: turned to the heap, 4 s of it left
+    if (o.mode !== 'work') throw new Error('r22_skroten: Plåt-Pelle never got to work (' + o.mode + ')');
+    X.hideToast();
+    const fx = Math.sin(o.h), fz = -Math.cos(o.h), side = [1, -1].map(k => ({ x: o.x - fz * 5 * k - fx * 1.5, z: o.z + fx * 5 * k - fz * 1.5 })).find(c => !X.inBuilding(c.x, c.z, 0.8));
+    if (!side) throw new Error('r22_skroten: no open side to film Plåt-Pelle from');
+    X.setCam(cam => { const k = X.ss(X.k), x = o.x + (side.x - o.x) * X.lerp(1, 0.85, k), z = o.z + (side.z - o.z) * X.lerp(1, 0.85, k);   // pushing in
+      cam.position.set(x, G.hAt(x, z) + 1.2, z); cam.lookAt(o.x + fx * 1.2, G.hAt(o.x, o.z) + 1.1, o.z + fz * 1.2); });
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); X.caps(i, [[10, 82, '<small>New</small>Plåt-Pelle works his yard']]); }; } },
 
   // Plåt-Pelle's paint and parts (#454, #1789, #1796, #1798, #1800, #1825): the game's own `garage` mode puts a Volvo 240 on his lift
   // at noon, and E opens the garage. The shot keeps its screen and its camera. X.mix opens his own colour and turns its wheel 300°
@@ -265,12 +269,13 @@ const NEW = [
     // the caption over the garage's screen, at the top between its plates: the bottom has the car's numbers
     document.getElementById('tx').style.zIndex = 10000; Object.assign(document.querySelector('#tx .cap').style, { top: '15%', bottom: 'auto' });
     // the wheel: four steps to open it and type the red, three frames apart, then 10° of hue a frame for 30 frames (to a magenta)
-    const mix = X.mix('#d9482b', 30), steps = X.dress(['Guld', 'Hydraulik', 'Rosa neon']);
+    // the shelves that show from the turntable's distance, the rest skipped so the whole round fits (r20_hop dresses it the same)
+    const mix = X.mix('#d9482b', 30), steps = X.dress(['Guld', 'Hydraulik', 'Rosa neon'], undefined, ['fix', 'paint', 'special', 'decal', 'finish', 'vinyl', 'sticker', 'tint', 'hood', 'rear-bumper', 'diffuser', 'exhaust', 'headlights', 'tail-lights', 'smoke', 'underhood']);
     // Plåt-Pelle's toast is hidden: what he says is on the screen's own plate already
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); if (i === 10) X.mark('garage', i);
       if (i >= 10 && i < 22 && (i - 10) % 3 === 0) mix.next(); else if (i >= 22 && i < 52) mix.next();
-      if (i >= 60 && i % 4 === 0 && steps.next().value === 'pay') X.mark('paid', i);   // a step every 4 frames, to fit the shelves merged since (#1812, #1813, #1817, #1820)
-      X.caps(i, [[6, 56, '<small>New: any colour</small>Mix your own paint'], [62, 116, '<small>New at Skroten</small>Plåt-Pelle\'s parts'], [124, 190, '<small>Wings, rims, hydraulics, neon</small>Build your raggarbil']]); }; } },
+      if (i >= 60 && i % 4 === 0 && steps.next().value === 'pay') X.mark('paid', i);   // a step every 4 frames
+      X.caps(i, [[6, 56, '<small>New: any colour</small>Mix your own paint'], [62, 116, '<small>New at Skroten</small>Plåt-Pelle\'s parts'], [124, 190, '<small>Wide arches, wings, rims, neon</small>Build your raggarbil']]); }; } },
 
   // the hydraulics (#459, #1825) and the neon (#1800): the same Volvo dressed on the lift at noon in December, then 15:00, held,
   // the low sun just before a December sunset, which leaves the body its colour and the neon its glow, and carried to Torget. The camera sits low off the front corner as J hops it, nose and tail
@@ -278,7 +283,7 @@ const NEW = [
     for (const line of ['time noon', 'time hold', 'kr 50000', 'car volvo240', 'enter', 'go verkstan']) G.commands.run(line, 'script');
     __step(10); X.hideToast(); G.action(); __step(4);
     for (const _ of X.mix('#d9482b', 30)) __step(1);   // the magenta the garage shot mixed
-    for (const _ of X.dress(['Guld', 'Hydraulik', 'Rosa neon'])) __step(2);
+    for (const _ of X.dress(['Guld', 'Hydraulik', 'Rosa neon'], undefined, ['fix', 'paint', 'special', 'decal', 'finish', 'vinyl', 'sticker', 'tint', 'hood', 'rear-bumper', 'diffuser', 'exhaust', 'headlights', 'tail-lights', 'smoke', 'underhood'])) __step(2);   // dressed as r19_garage dresses it
     document.querySelector('#garage [data-act="close"]')?.click(); __step(4);
     for (const line of ['time 15:00', 'time hold', 'go torget']) G.commands.run(line, 'script');
     // the crowd keeps out of the frame
@@ -349,8 +354,8 @@ const NEW = [
 
   // and the rest: a card for each, held three beats so it can be read (45 frames), the last a bar (60), over the chase seen from
   // above, dimmed. The new sounds are named here, since the rig records none of the game's own sound
-  { name: 'r11_also', n: 240, setup: () => { const X = __X; X.chase('volvo', '#7a2530', 260, [12, 20, 28], 30); X.mode('cine'); X.fov(52); X.setCam(X.rigDrone(18, 14, 6, 9));
-    const lines = ['<p>Also new</p><h2>Every engine its own sound</h2>', '<p>Also new</p><h2>Footsteps, woods, lake and wind</h2>', '<p>Also new</p><h2>Waypoints that clear</h2>', '<p>Also new</p><h2>Respray your tractor</h2>', '<p>And</p><h2>15 fixes and speed-ups</h2>'];
+  { name: 'r11_also', n: 285, setup: () => { const X = __X; X.chase('volvo', '#7a2530', 260, [12, 20, 28], 30); X.mode('cine'); X.fov(52); X.setCam(X.rigDrone(18, 14, 6, 9));
+    const lines = ['<p>Also new</p><h2>Every engine its own sound</h2>', '<p>Also new</p><h2>Footsteps, woods, lake and wind</h2>', '<p>Also new</p><h2>Waypoints that clear</h2>', '<p>Also new</p><h2>Respray your tractor</h2>', '<p>Also new</p><h2>The police radio speaks Småländska</h2>', '<p>And</p><h2>Over 20 fixes and speed-ups</h2>'];
     const HOLD = 45;
     window.__frame = (i, n) => { X.k = i / (n - 1); X.fade(0.55); const j = Math.min(lines.length - 1, Math.floor(i / HOLD)), from = j * HOLD, to = j === lines.length - 1 ? n - 1 : from + HOLD - 1;
       X.card(lines[j], X.io(i - from, 0, to - from, 5)); if (i === from) X.mark('card' + j, i); }; } },
@@ -397,7 +402,7 @@ const NEW = [
 // A shot of something still in a lab of an open PR plays only when this checkout has that lab: Knallen's round is PR 1856, and
 // without it the shot's setup would throw and end the whole render
 const hasLab = id => require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'src', 'lab', 'flags.ts'), 'utf8').includes(`id: '${id}'`);
-// The cut, in the order the shots play (102.5 s with Knallen's round, 98.5 s without)
+// The cut, in the order the shots play (104 s with Knallen's round, 100 s without)
 const CUT = ['01_open', '02_aerial', 'r01_version', 'r02_bike_gate', 'r03_bike_jump', 'r04_trees', 'r05_drift', 'r14_carjack', 'r14b_dodge', 'r22_skroten', 'r19_garage', 'r20_hop', 'r06_roof', 'r16_moose', 'r07_cats', 'r07b_loaf', 'r08_potato', 'r10_map', 'r12_menu', ...(hasLab('knallen') ? ['r21_knallen'] : []), 'r11_also', '15_gripen', 'r09_title', 'r13_discord', 'r18_stinger'];
 const ALL = [...teaser.all, ...NEW];
 module.exports = CUT.map(name => { const s = ALL.find(o => o.name === name); if (!s) throw new Error('no shot ' + name); return { ...s, head: 0, len: s.n }; });
