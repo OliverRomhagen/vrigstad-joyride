@@ -13,7 +13,7 @@ import type { Rapier } from '#game/sim/physics-world';
 import { MEASURED_AT_KG, RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
 import { accelOf, topSpeedOf } from '#game/sim/upgrades';
 import { clampInside } from '#world/bounds';
-import type { WorldBounds } from '#world/data';
+import type { Surface, WorldBounds } from '#world/data';
 import { type Car, DRIVING, TURBO_AT, TURBO_S } from './cars';
 
 const WHEEL_RADIUS_M = 0.33;
@@ -31,6 +31,8 @@ const REAR = [2, 3] as const;
 
 export interface RapierDeps {
   heightAt(x: number, z: number): number;
+  /** the ground's surface at (x, z), for the tyre's grip and rolling resistance */
+  surfaceAt(x: number, z: number): Surface;
   /** the world's [x0, z0, x1, z1] (m): the world is not square since it grew east */
   bounds: WorldBounds;
 }

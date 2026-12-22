@@ -6,6 +6,7 @@ import { yawRate } from '#game/sim/handling';
 import type { Rapier } from '#game/sim/physics-world';
 import { RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
 import { noMods } from '#game/sim/upgrades';
+import { Surface } from '#world/data';
 
 // the engine as main.ts gets it: loaded once, initialised, then handed to the drive
 const R = (await import('@dimforge/rapier3d-compat')).default as unknown as Rapier;
@@ -43,7 +44,7 @@ const car = () =>
     },
   }) as unknown as Car; // test-only: the fields the Rapier model doesn't read are left out
 
-const flat: RapierDeps = { heightAt: () => 0, bounds: [-50, -50, 50, 50] };
+const flat: RapierDeps = { heightAt: () => 0, bounds: [-50, -50, 50, 50], surfaceAt: () => Surface.ASPHALT };
 const makeRig = (deps: RapierDeps = flat) => {
   const host = makeHost();
   return { drive: makeRapierDrive(R, host, deps), host };
