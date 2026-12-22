@@ -10,7 +10,7 @@ import {
   industrialFences,
   layoutBoundaries,
 } from '#world/plot-boundaries';
-import type { Plot } from '#world/plots';
+import { DrivewaySource, type Plot } from '#world/plots';
 import { pointInPolygon, polygonBounds } from '#world/polygon';
 import { RoadNetwork } from '#world/roads';
 import type { Profile } from '#world/streetscape-rules';
@@ -179,6 +179,70 @@ describe('layoutBoundaries', () => {
     const at40 = layoutBoundaries(row(40), centre, { roads: [mapped] }).filter(r => xs(r).every(x => x === 40));
     expect(at40.length).toBeGreaterThan(0);
     for (const r of at40) expect(zs(r).every(z => z < 25 - 2 || z > 25 + 2)).toBe(true);
+  });
+
+  it("moves a boundary off another plot's driveway that runs along it, and leaves out what stands on its own", () => {
+    // a house behind the first plot, its driveway from the street up the line x = 20 between the first two plots and on
+    // along its own plot's side, its centre 1 m inside: every boundary on that line stands on it, its own plot's too
+    const back: Plot = {
+      key: 'back',
+      ri: 99,
+      side: 1,
+      outline: [0, 40, 20, 40, 20, 70, 0, 70],
+      house: [5, 50, 15, 50, 15, 60, 5, 60],
+      driveway: { p: [19, 2.75, 19, 55], widthM: 3.2, source: DrivewaySource.INFERRED },
+    };
+    const runs = layoutBoundaries([...row(3), back], centre);
+    const onLine = runs.filter(r => xs(r).every(x => x === 20) && Math.min(...zs(r)) < 55);
+    expect(onLine).toEqual([]);
+    // the second plot's side stands again beside it instead, on its house's side, 0.3 m clear of its edge: from its
+    // centre at x 19, 1.9 m east (the first plot rolls no boundaries at all)
+    const moved = runs.filter(r => r.key === 'p1' && xs(r).every(x => Math.abs(x - 20.9) < 1e-6));
+    expect(moved.length).toBeGreaterThan(0);
+    expect(Math.max(...moved.flatMap(zs)) - Math.min(...moved.flatMap(zs))).toBeGreaterThan(30);
+    // a driveway along it for only 6 m, by the street, leaves it out rather than moving a stub of it
+    const short = layoutBoundaries(
+      [...row(3), { ...back, driveway: { ...back.driveway!, p: [19, 2.75, 19, 11] } }],
+      centre,
+    );
+    expect(short.some(r => r.key === 'p1' && xs(r).some(x => Math.abs(x - 20.9) < 1e-6))).toBe(false);
+    expect(short.filter(r => xs(r).every(x => x === 20)).every(r => Math.min(...zs(r)) > 11)).toBe(true);
+    // its own plot's side, on its own driveway, is left out rather than moved; past the driveway's end it stands again,
+    // and the next line along, x = 40, which no driveway runs on, keeps its boundaries
+    expect(runs.some(r => r.key === 'back' && xs(r).every(x => x === 20))).toBe(true);
+    expect(runs.some(r => xs(r).every(x => x === 40))).toBe(true);
+    // a mapped driveway that crosses the line at a shallow angle, standing on it for over 10 m, leaves it out rather
+    // than moving it into a slanting hedge across the second plot's yard
+    const slanting = layoutBoundaries(row(3), centre, {
+      roads: [
+        {
+          p: [
+            [15, 0],
+            [25, 45],
+          ],
+          c: RoadClass.SERVICE,
+          use: RoadUse.DRIVEWAY,
+          widthM: 5,
+        },
+      ],
+    });
+    expect(slanting.filter(r => new Set(xs(r)).size > 1 && new Set(zs(r)).size > 1)).toEqual([]);
+  });
+
+  it('moves a boundary off a narrow track as off a driveway, by its own width', () => {
+    // a gravel track 2.2 m wide up the line x = 20 to the house behind: the second plot's side stands again 0.3 m clear
+    // of its edge, at 19.5 + 1.1 + 0.3
+    const back: Plot = {
+      key: 'back',
+      ri: 99,
+      side: 1,
+      outline: [0, 40, 20, 40, 20, 70, 0, 70],
+      house: [5, 50, 15, 50, 15, 60, 5, 60],
+      driveway: { p: [19.5, 2.75, 19.5, 55], widthM: 2.2, source: DrivewaySource.INFERRED, isTrack: true },
+    };
+    const runs = layoutBoundaries([...row(3), back], centre);
+    expect(runs.filter(r => xs(r).every(x => x === 20) && Math.min(...zs(r)) < 55)).toEqual([]);
+    expect(runs.some(r => r.key === 'p1' && xs(r).every(x => Math.abs(x - 20.9) < 1e-6))).toBe(true);
   });
 
   it('leaves its own boundary out along an industrial chain-link fence, and only a narrow gap where one meets it', () => {
@@ -399,6 +463,9 @@ describe('drivewaySurface', () => {
     expect(asphalt('centre')).toBeGreaterThan(0.5);
     expect(asphalt('outskirts')).toBeLessThan(0.25);
     expect(drivewaySurface(plots[7], 'centre')).toBe(drivewaySurface(plots[7], 'centre'));
+    // a track is always gravel, wherever it is
+    const track = { ...plots[0], driveway: { ...plots[0].driveway!, isTrack: true as const } };
+    expect(drivewaySurface(track, 'centre')).toBe(Surface.GRAVEL);
   });
 });
 
