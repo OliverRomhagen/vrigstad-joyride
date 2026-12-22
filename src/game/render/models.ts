@@ -374,6 +374,9 @@ export const BAR_BLUE = col(0x2f6bff),
   BAR_RED = col(0xff3b30);
 export const barMat = new THREE.MeshBasicMaterial({ color: BAR_BLUE.clone() }),
   barGeo = new THREE.BoxGeometry(1.1, 0.16, 0.3);
+/** The player's own box person, before the character builder dresses it: in main.ts, and standing in for you (stand-in.ts). */
+export const playerPerson = () => personParts('#f2c230', '#2b3a55', null, true, true);
+
 /** A box person (person-body.ts) in these clothes, with the legs apart to swing, and the arms too where `arms` asks. */
 export function personParts(shirt: string, pants: string, hair?: string | null, arms?: boolean, castsShadow = false) {
   // arms: separate meshes that swing from the shoulder (two more draw calls, so only the player has them)

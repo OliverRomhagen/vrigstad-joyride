@@ -1,0 +1,70 @@
+// Whom the character builder's mirror shows (#1875): while you pick, the character you look at stands in your place, as
+// a pick in the garage shows on the car on the lift, so you see them before the page loads again to play them. Each body
+// is made the first time it's shown and kept for the visit. It stands still: the builder holds you still too.
+import type * as THREE from 'three';
+import type { Appearance } from '#game/sim/appearance';
+import { Playable } from '#game/sim/playable';
+import { connyParts } from './conny-body';
+import { kaparenParts } from './kaparen-body';
+import { KID_SCALE, lillebrorParts } from './lillebror-body';
+import { dressPerson, type Person, playerPerson } from './models';
+
+/** Where a stand-in goes. */
+export interface StandInDeps {
+  scene: Pick<THREE.Object3D, 'add' | 'remove'>;
+  /** your own body: hidden while another stands in, and where they stand */
+  own: THREE.Object3D;
+  /** ?lab=powers: Conny and lillebror are the box person then, as when you play them (main.ts); a stand-in wears no items */
+  boxBodies: boolean;
+}
+
+/** Stands one character in your place, or nobody. */
+export class StandIn {
+  private readonly g: StandInDeps;
+  private readonly bodies = new Map<Playable, THREE.Object3D>();
+  private shownBody: THREE.Object3D | null = null;
+  /** whether your own body showed before a stand-in hid it: the cloak (?lab=powers) hides it too, and keeps it hidden */
+  private ownWasVisible = true;
+  /** who stands in for you now, or null when your own body shows */
+  shown: Playable | null = null;
+
+  constructor(g: StandInDeps) {
+    this.g = g;
+  }
+
+  /** Stands `who` in your place, in `look` if it's you; null puts your own body back. */
+  show(who: Playable | null, look: Appearance) {
+    const body = who ? this.bodyOf(who) : null;
+    if (who === Playable.YOU) dressPerson(body as Person, look); // made by personParts, below
+    this.shown = who;
+    if (body === this.shownBody) return;
+    const { scene, own } = this.g;
+    if (this.shownBody) scene.remove(this.shownBody);
+    else this.ownWasVisible = own.visible;
+    this.shownBody = body;
+    own.visible = body ? false : this.ownWasVisible;
+    if (!body) return;
+    // where you stand, facing your way: only the heading, not an emote's lean or lift (loop.ts poses your own body)
+    body.position.copy(own.position);
+    body.rotation.set(0, own.rotation.y, 0, 'YXZ');
+    scene.add(body);
+  }
+
+  private bodyOf(who: Playable): THREE.Object3D {
+    let body = this.bodies.get(who);
+    if (!body) {
+      const { boxBodies } = this.g;
+      body =
+        who === Playable.CONNY && !boxBodies
+          ? connyParts(true)
+          : who === Playable.LILLEBROR && !boxBodies
+            ? lillebrorParts(true)
+            : who === Playable.KAPAREN
+              ? kaparenParts(true)
+              : playerPerson();
+      if (who === Playable.LILLEBROR && !boxBodies) body.scale.setScalar(KID_SCALE); // the lab shrinks him on foot
+      this.bodies.set(who, body);
+    }
+    return body;
+  }
+}

@@ -62,6 +62,7 @@ export interface TestHookDeps {
   readonly lillebror: object | null; // ?character=lillebror once its code runs: his charges, whether he's bursting, and the bursts so far
   readonly cloak: object | null; // ?lab=powers with the bracelet at tier 2 or more, once its code runs: whether you're unseen, the next vanish's charge, and the vanishes so far
   readonly worn: object; // each item's tier, 0 when not worn: ?character=conny wears the rocket, ?character=lillebror the sneakers, ?lab=powers any
+  readonly standIn: string | null; // who stands in your place while the character builder shows them (#1875): you, conny, lillebror or kaparen; null for your own body
   readonly kaparen: boolean | null; // ?character=kaparen once his body is built: whether it is the player's model (#1717); null when you play someone else
   readonly sound: {
     readonly context: string;
@@ -342,6 +343,7 @@ export function installTestHook(g: TestHookDeps) {
         lillebror: g.lillebror,
         cloak: g.cloak,
         worn: g.worn,
+        standIn: g.standIn,
         kaparen: g.kaparen,
         webgpu: g.webgpu,
         x: player.x,

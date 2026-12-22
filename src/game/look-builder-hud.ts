@@ -1,7 +1,9 @@
 // The character builder's screen (#18): DOM over the canvas that draws LookBuilder (look-builder.ts), takes its clicks and
-// keys, and opens from the console's `look`. You stand in the middle, so the plates keep to the edges, as the garage's do.
-// With ?lab=characters its Characters tab picks who you play as (#1872): playing one loads the page again, through the
-// console's `play-as`, so stepping through them with the arrow keys only shows each one.
+// keys, and opens from the console's `look`. You stand in the middle, so the plates keep to the edges, as the garage's do,
+// and it works as the garage does: tabs on top, shelves on the left, choices on the right with Ångra and the confirm button
+// under them; ← → switch tab, ↑ ↓ shelf, 1–9 pick, Enter confirms and Esc leaves with nothing changed. A pick shows on you
+// at once. With ?lab=characters its Characters tab picks who you play as (#1872): confirming one loads the page again,
+// through the console's `play-as`.
 // Page code; main.ts saves the look through AppearanceStore (appearance-store.ts).
 import type { Commands } from './commands';
 import { BuilderTab, LOOK_PARTS, type LookBuilder } from './look-builder';
@@ -19,6 +21,7 @@ export interface LookBuilderHudDeps {
   refusal(): string | null; // why the builder can't open now (in a car, inside a house), or null
   turnCamera(): void; // round to your front as it opens
   dress(look: Appearance): void; // puts the look on your character
+  preview(who: Playable | null, look: Appearance): void; // stands them in your place, in that look if it's you; null for your own body
   playAs(who: Playable): void; // loads the page again as them, with ?lab=characters
 }
 
@@ -40,17 +43,27 @@ const TAB_LABELS: Readonly<Record<BuilderTab, string>> = {
   [BuilderTab.LOOK]: 'Your look',
 };
 
-// what a button on the screen does, as its data-act says: `<act>` or `<act>:<argument>`
-const ACTS = { PART: 'part', PICK: 'pick', CLOSE: 'close', TAB: 'tab', CHOOSE: 'choose', PLAY: 'play' } as const;
+// what a button on the screen does, as its data-act says: `<act>` or `<act>:<argument>`. SHELF is the Characters tab's
+// one shelf, the characters themselves, as PART is each of Your look's
+const ACTS = {
+  PART: 'part',
+  PICK: 'pick',
+  SHELF: 'shelf',
+  CHOOSE: 'choose',
+  TAB: 'tab',
+  UNDO: 'undo',
+  CONFIRM: 'confirm',
+  CLOSE: 'close',
+} as const;
 
-// the key that goes to the other tab, and the letter its hint shows: Q, beside the E that closes
-const TAB_KEY = { CODE: 'KeyQ', LABEL: 'Q' } as const;
-
-const DRAG = '<span>Drag to look around, scroll to zoom</span>';
-const LOOK_KEYS = `<span><kbd>↑ ↓</kbd>Part</span><span><kbd>← →</kbd>Option</span><span><kbd>1–9</kbd>Pick</span>`;
-const CHARACTER_KEYS = '<span><kbd>↑ ↓</kbd>Character</span><span><kbd>Enter</kbd>Play</span>';
-const TAB_KEYS = `<span><kbd>${TAB_KEY.LABEL}</kbd>Other tab</span>`;
-const DONE_KEYS = '<span><kbd>Esc</kbd>Done</span>';
+// the garage's keys (garage-hud.ts), so the two screens play alike; ↑ ↓ only on Your look, as the characters are one shelf
+const TAB_KEYS = '<span><kbd>← →</kbd>Tab</span>';
+const PART_KEYS = '<span><kbd>↑ ↓</kbd>Part</span>';
+const KEYS =
+  '<span><kbd>1–9</kbd>Pick</span><span><kbd>Enter</kbd>Confirm</span><span><kbd>Esc</kbd>Leave</span><span>Drag to look around, scroll to zoom</span>';
+// what confirming costs when it plays someone else: beside the button, and read out as you pick them
+const RELOAD_LINE =
+  'Playing someone else loads the page again: you start where you stand, on foot, and your car, money and stars start over.';
 
 /** Draws the builder while it's open, and takes its clicks and keys. */
 export class LookBuilderHud {
@@ -106,25 +119,28 @@ export class LookBuilderHud {
     this.focusLitRow();
   }
 
-  /** Focuses the row the tab lights: the character shown on Characters, the part being changed on Your look. */
+  /** Focuses the shelf the tab lights: the characters' one on Characters, the part being changed on Your look. */
   private focusLitRow() {
     const { builder } = this.g;
     this.focus(
-      builder.tab === BuilderTab.CHARACTERS ? `${ACTS.CHOOSE}:${builder.chosen}` : `${ACTS.PART}:${builder.part}`,
+      builder.tab === BuilderTab.CHARACTERS ? `${ACTS.SHELF}:${BuilderTab.CHARACTERS}` : `${ACTS.PART}:${builder.part}`,
     );
   }
 
   private focus(act: string) {
-    this.g.root.querySelector<HTMLElement>(`[data-act="${CSS.escape(act)}"]`)?.focus({ preventScroll: true });
+    this.g.root
+      .querySelector<HTMLElement>(`[data-act="${CSS.escape(act)}"]:not(:disabled)`)
+      ?.focus({ preventScroll: true });
   }
 
   close = () => {
     const { builder, panels, root, body } = this.g;
     if (!builder.isOpen) return;
-    builder.close();
+    builder.close(); // takes off what you only tried on
     panels.close(PanelId.LOOK); // locks the mouse again if it was locked before
     root.hidden = true;
     body.classList.remove('in-look');
+    this.sync(); // and puts your own body and look back
   };
 
   /** The builder sees each key first while it's open; true when it used it. */
@@ -132,39 +148,29 @@ export class LookBuilderHud {
     const { builder } = this.g;
     if (!builder.isOpen) return false;
     const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code),
-      up = e.code === 'ArrowUp',
-      enter = e.code === 'Enter' || e.code === 'NumpadEnter',
       characters = builder.tab === BuilderTab.CHARACTERS;
     let switched = false;
     if (e.code === 'Escape' || e.code === 'KeyE') {
-      if (!e.repeat) this.close();
-    } else if (e.code === TAB_KEY.CODE && builder.tabs.length > 1) {
-      if (!e.repeat) {
-        builder.nextTab();
-        switched = true;
-      }
-    } else if (characters && enter && e.repeat) {
-      // a held Enter: the first press moved the focus to Play, and its repeats mustn't press it and reload the page
-    } else if (characters && (up || e.code === 'ArrowDown')) builder.stepChosen(up ? -1 : 1);
-    else if (characters && enter && !this.onButton()) {
-      // to the Play button, with the line on what playing costs: a second Enter plays, so one key never ends the run
-      this.sync();
-      this.focus(ACTS.PLAY);
-    } else if (characters && n) {
-      const who = PLAYABLE_ORDER[Number(n[1]) - 1];
-      if (who) builder.choose(who);
-    } else if (characters) return false;
-    else if (up || e.code === 'ArrowDown') builder.stepPart(up ? -1 : 1);
-    else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') builder.stepOption(e.code === 'ArrowLeft' ? -1 : 1);
-    else if (n) builder.pick(Number(n[1]) - 1);
+      if (!e.repeat) this.close(); // a held E opened it: its repeats mustn't close it again
+    } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+      builder.stepTab(e.code === 'ArrowLeft' ? -1 : 1);
+      switched = true;
+    } else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
+      if (!characters) builder.stepPart(e.code === 'ArrowUp' ? -1 : 1); // the characters are one shelf
+    } else if (n) {
+      // a number held since before the builder opened picks nothing
+      if (!e.repeat) characters ? this.choose(Number(n[1]) - 1) : builder.pick(Number(n[1]) - 1);
+    } else if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !this.onButton()) {
+      if (!e.repeat) this.confirm(); // a held Enter confirms once, and loads the page once
+    } else if (e.code === 'Backspace') builder.undo();
     else return false;
     e.preventDefault();
-    const onRow = this.focusedAct()?.startsWith(`${ACTS.CHOOSE}:`);
+    const onShelf = this.onShelf();
     this.sync();
     // the other tab's rows replace the ones you were on: start on its lit row, as opening does, so the focus stays inside
-    if (switched) this.focusLitRow();
-    // the focus follows the lit character, so Enter on it plays whom the screen shows, not the row you started on
-    else if (onRow && characters) this.focus(`${ACTS.CHOOSE}:${builder.chosen}`);
+    if (switched && builder.isOpen) this.focusLitRow();
+    // the focus follows the lit shelf, so Enter on it confirms, as on the screen around it
+    else if (onShelf && builder.isOpen) this.focusLitRow();
     return true;
   };
 
@@ -179,43 +185,59 @@ export class LookBuilderHud {
     if (!el) return;
     const { builder } = this.g,
       [act, arg] = el.dataset.act!.split(':');
+    if (el.disabled) return;
     if (act === ACTS.PART) builder.setPart(arg as AppearancePart);
     else if (act === ACTS.PICK) builder.pick(Number(arg));
     else if (act === ACTS.TAB) builder.setTab(arg as BuilderTab);
     else if (act === ACTS.CHOOSE) builder.choose(arg as Playable);
-    else if (act === ACTS.PLAY) return this.play();
+    else if (act === ACTS.UNDO) builder.undo();
+    else if (act === ACTS.CONFIRM) return this.confirm();
     else if (act === ACTS.CLOSE) return this.close();
     this.sync();
     // Safari and Firefox don't focus a clicked button: a row the new tab lacks drops the focus out of the dialog
     if (act === ACTS.TAB && !this.focusedAct()) this.focus(`${ACTS.TAB}:${arg}`);
   };
 
+  /** Whether a shelf's row has the focus: where the builder puts it, on the lit one, as it opens. */
+  private onShelf(): boolean {
+    const act = this.focusedAct();
+    return !!act && (act.startsWith(`${ACTS.PART}:`) || act.startsWith(`${ACTS.SHELF}:`));
+  }
+
   /**
-   * Whether a button of the screen has the focus: Enter then presses it, as it would anywhere. Not a character's row:
-   * the focus follows the lit one, so Enter there goes on to Play, as on the screen around it.
+   * Whether a button of the screen has the focus: Enter then presses it, as it would anywhere. Not a shelf's row: the
+   * focus starts on the lit one and follows it, and pressing it again does nothing, so Enter there confirms.
    */
   private onButton(): boolean {
     const focused = this.g.root.ownerDocument.activeElement;
-    return (
-      focused instanceof HTMLButtonElement &&
-      this.g.root.contains(focused) &&
-      !focused.dataset.act?.startsWith(`${ACTS.CHOOSE}:`)
-    );
+    return focused instanceof HTMLButtonElement && this.g.root.contains(focused) && !this.onShelf();
   }
 
-  /** Plays the character the Characters tab shows, unless you already do. */
-  private play() {
+  /** Shows the character the Characters tab numbers `i`; nothing for a number it doesn't have. */
+  private choose(i: number) {
+    const who = PLAYABLE_ORDER[i];
+    if (who) this.g.builder.choose(who);
+  }
+
+  /** Keeps the look you tried on and leaves; playing someone else loads the page again as them. Nothing when nothing changed. */
+  private confirm() {
     const { builder } = this.g;
-    if (builder.playingAs && builder.chosen !== builder.playingAs) this.g.playAs(builder.chosen);
+    if (!builder.changed) return;
+    const who = builder.confirm();
+    this.close();
+    if (who) this.g.playAs(who);
   }
 
-  /** Dresses you in a look that changed, and draws the screen again when anything did. */
+  /** Dresses you in a look that changed, stands in whom the mirror shows, and draws the screen again when anything did. */
   private sync() {
     const { builder } = this.g;
     if (builder.look !== this.dressed) {
       this.dressed = builder.look;
       this.g.dress(builder.look);
     }
+    // your own body while it is whom the mirror shows: you as yourself, or the character you play
+    const shown = builder.isOpen && builder.shown !== (builder.playingAs ?? Playable.YOU) ? builder.shown : null;
+    this.g.preview(shown, builder.look);
     if (builder.isOpen && this.drawn !== builder.version) this.draw();
     if (builder.isOpen) this.say();
   }
@@ -227,7 +249,7 @@ export class LookBuilderHud {
     const who = PLAYABLES[builder.chosen],
       line =
         builder.tab === BuilderTab.CHARACTERS
-          ? `${TAB_LABELS[builder.tab]}: ${who.name}. ${who.about}`
+          ? `${TAB_LABELS[builder.tab]}: ${who.name}. ${who.about}${builder.toPlay ? ` Enter plays them. ${RELOAD_LINE}` : ''}`
           : TAB_LABELS[builder.tab];
     if (line === this.said) return;
     this.said = line;
@@ -247,7 +269,7 @@ export class LookBuilderHud {
           )
           .join('')}</div>`
       : '';
-    const keys = [characters ? CHARACTER_KEYS : LOOK_KEYS, tabbed ? TAB_KEYS : '', DONE_KEYS, DRAG].join('');
+    const keys = (tabbed ? TAB_KEYS : '') + (characters ? '' : PART_KEYS) + KEYS;
     const refocus = this.focusedAct();
     root.classList.toggle('tabbed', tabbed);
     this.view.innerHTML = `
@@ -257,14 +279,16 @@ ${characters ? this.charactersView() : this.lookView()}
 <div class="g-keys">${keys}</div>`;
     // the button you were on is a new node now: focus it again, so Tab carries on from there instead of from the top
     if (refocus) this.focus(refocus);
+    // a button that went disabled (Ångra once it undid) can't take the focus: the lit shelf does, so Tab stays inside
+    if (refocus && !this.focusedAct()) this.focusLitRow();
   }
 
-  /** The parts down one side, the options of the one you're changing on the other. */
+  /** The parts down one side, the options of the one you're changing on the other, with the buttons under them. */
   private lookView(): string {
     const { builder } = this.g;
     const parts = LOOK_PARTS.map(
       p =>
-        `<button type="button" class="g-row" data-act="${ACTS.PART}:${p}" aria-pressed="${p === builder.part}"><span class="g-name">${PART_LABELS[p]}</span><span class="g-sub">${optionLabel(builder.look[p])}</span></button>`,
+        `<button type="button" class="g-row" data-act="${ACTS.PART}:${p}" aria-pressed="${p === builder.part}"><span class="g-name">${PART_LABELS[p]}</span><span class="g-sub">${optionLabel(builder.look[p])}</span><span class="g-dot" aria-hidden="true">${builder.lookChanged(p) ? '●' : ''}</span></button>`,
     ).join('');
     const options = builder
       .options()
@@ -283,31 +307,37 @@ ${characters ? this.charactersView() : this.lookView()}
 <section class="g-parts plate" aria-label="${PART_LABELS[builder.part]}">
   ${note}
   <div class="g-list">${options}</div>
-  <div class="g-fill"></div>
-  <div class="g-leave"><button type="button" class="g-close" data-act="${ACTS.CLOSE}">Done</button></div>
+  ${this.buttons()}
 </section>`;
   }
 
-  /** The characters down one side; the one you're looking at on the other, with the button that plays them. */
+  /** The characters as one shelf, as the garage's tabs have theirs; each character a choice on the other side. */
   private charactersView(): string {
     const { builder } = this.g;
-    const rows = PLAYABLE_ORDER.map(
+    const shelf = `<button type="button" class="g-row" data-act="${ACTS.SHELF}:${BuilderTab.CHARACTERS}" aria-pressed="true"><span class="g-name">${TAB_LABELS[BuilderTab.CHARACTERS]}</span><span class="g-sub">${PLAYABLES[builder.chosen].name}</span><span class="g-dot" aria-hidden="true">${builder.toPlay ? '●' : ''}</span></button>`;
+    const choices = PLAYABLE_ORDER.map(
       (p, i) =>
-        `<button type="button" class="g-row" data-act="${ACTS.CHOOSE}:${p}" aria-pressed="${p === builder.chosen}"><kbd>${i + 1}</kbd><span class="g-name">${PLAYABLES[p].name}</span><span class="g-sub">${p === builder.playingAs ? 'Playing' : ''}</span></button>`,
+        `<button type="button" class="g-part" data-act="${ACTS.CHOOSE}:${p}" aria-pressed="${p === builder.chosen}"><kbd>${i + 1}</kbd><span class="g-txt"><span class="g-ttl">${PLAYABLES[p].name}</span><span class="g-help">${PLAYABLES[p].about}</span></span><span class="g-price">${p === builder.playingAs ? 'Playing' : ''}</span></button>`,
     ).join('');
-    const { name, about } = PLAYABLES[builder.chosen],
-      playing = builder.chosen === builder.playingAs;
-    // one button either way, aria-disabled rather than disabled, so the focus stays on it as the arrows step past you
-    const play = `<button type="button" class="g-pay" data-act="${ACTS.PLAY}" aria-describedby="look-reload" aria-disabled="${playing}">${playing ? 'Playing' : 'Play'} as ${name}</button>`;
     return `
-<nav class="g-nav plate" aria-label="Characters">${rows}</nav>
-<section class="g-parts plate" aria-label="${name}">
-  <p class="g-who">${name}</p>
-  <p class="g-about">${about}</p>
-  <div class="g-fill"></div>
-  <p class="g-reload" id="look-reload">Playing someone else loads the page again: you start where you stand, on foot, and your car, money and stars start over.</p>
-  <div class="g-actions">${play}</div>
-  <div class="g-leave"><button type="button" class="g-close" data-act="${ACTS.CLOSE}">Done</button></div>
+<nav class="g-nav plate" aria-label="Shelves">${shelf}</nav>
+<section class="g-parts plate" aria-label="Characters">
+  <div class="g-list">${choices}</div>
+  ${this.buttons()}
 </section>`;
+  }
+
+  /** Under the choices on either tab, as under the garage's: Ångra and the confirm button, then leaving. */
+  private buttons(): string {
+    const { builder } = this.g,
+      who = builder.toPlay,
+      look = builder.lookChanged();
+    const label = who ? `${look ? 'Save &amp; play' : 'Play'} as ${PLAYABLES[who].name}` : 'Save look';
+    // playing someone else costs the run: say so beside the button that does it
+    const reload = who ? `<p class="g-reload" id="look-reload">${RELOAD_LINE}</p>` : '';
+    return `<div class="g-fill"></div>
+  ${reload}
+  <div class="g-actions"><button type="button" data-act="${ACTS.UNDO}"${builder.changed ? '' : ' disabled'}>Ångra</button><button type="button" class="g-pay" data-act="${ACTS.CONFIRM}"${who ? ' aria-describedby="look-reload"' : ''}${builder.changed ? '' : ' disabled'}>${label}</button></div>
+  <div class="g-leave"><button type="button" class="g-close" data-act="${ACTS.CLOSE}">Leave</button></div>`;
   }
 }

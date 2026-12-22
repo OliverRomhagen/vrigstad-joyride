@@ -337,11 +337,8 @@ body.in-look #gl:active { cursor: grabbing; }
 #look .g-parts { max-height: 100%; }   /* scrolls on a short screen, a phone held sideways, rather than running off it */
 #look .g-tabs button { font-size: 15px !important; min-height: 44px; padding: 4px 6px; }   /* not the garage's 36 px on a small screen: a touch target */
 #look .g-sign small { font-size: 12px; }
-#look .g-row kbd { font-size: 12px; min-width: 18px; }
-#look .g-who { margin: 0; font: 600 22px/1.2 var(--display); letter-spacing: .03em; color: var(--gold); }
-#look .g-about { margin: 0; font: 500 14px/1.4 var(--body); text-wrap: pretty; }
 #look .g-reload { margin: 0; font: 500 12px/1.35 var(--body); opacity: .78; text-wrap: pretty; }   /* kept on a phone, where the garage's help lines go */
-@media (max-width: 560px) { #look { grid-template-columns: 1fr 1fr; grid-template-areas: "top top" "nav parts" "keys keys"; gap: 6px; } #look.tabbed { grid-template-areas: "top top" "tabs tabs" "nav parts" "keys keys"; } #look .g-keys, #look .g-row kbd { display: none; } #look .g-tabs { width: 100%; } #look .g-row .g-name { white-space: normal; overflow-wrap: anywhere; } }
+@media (max-width: 560px) { #look { grid-template-columns: 1fr 1fr; grid-template-areas: "top top" "nav parts" "keys keys"; gap: 6px; } #look.tabbed { grid-template-areas: "top top" "tabs tabs" "nav parts" "keys keys"; } #look .g-keys { display: none; } #look .g-tabs { width: 100%; } #look .g-row .g-name { white-space: normal; overflow-wrap: anywhere; } }
 /* Plåt-Pelle's garage (#3) over the canvas (src/game/garage-hud.ts); the plates keep to the edges, the camera circles the car in the middle */
 body.in-garage #ui, body.in-garage #prompt, body.in-garage #heist-marks { visibility: hidden; }
 body.in-garage #gl { cursor: grab; }   /* dragging turns the car on its turntable */
@@ -422,6 +419,7 @@ body.in-garage #gl:active { cursor: grabbing; }
   .g-stats, .g-keys, .g-sign small { display: none; }
   .g-sign, .g-car { font-size: 16px; } .g-tabs button { min-height: 36px; font-size: 16px !important; }
   .g-part { min-height: 44px; } .g-help { display: none; } .g-pelle { font-size: 15px; min-height: 0; }
+  #look .g-help { display: revert; }   /* who each character is: the builder has no stats plate to say it */
 }
 /* a phone held upright: one column, the shelves a strip across the top, the parts and the bill at the bottom, the car between */
 @media (max-width: 560px) {

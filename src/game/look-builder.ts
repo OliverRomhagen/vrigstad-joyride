@@ -1,8 +1,9 @@
 // The character builder (#18): the part of your look you're changing and the look so far, as plain state. Its screen is
 // look-builder-hud.ts; the camera frames you while it's open (render/camera-rig.ts), and render/look-body.ts dresses you.
-// With ?lab=characters it also picks who you play as (#1872), in a Characters tab before Your look.
+// With ?lab=characters it also picks who you play as (#1872), in a Characters tab before Your look. As in the garage, a
+// pick only shows on you: confirming keeps the look and plays the character, and closing any other way puts back both.
 import { type Appearance, AppearancePart, PART_OPTIONS } from './sim/appearance';
-import { PLAYABLE_ORDER, Playable } from './sim/playable';
+import { Playable } from './sim/playable';
 
 /** The builder's tabs: the premade characters, with ?lab=characters, and your own look. */
 export const BuilderTab = { CHARACTERS: 'characters', LOOK: 'look' } as const;
@@ -13,7 +14,7 @@ export const LOOK_PARTS: readonly AppearancePart[] = Object.values(AppearancePar
 
 export interface LookBuilderDeps {
   look: Appearance; // the look saved last time
-  save(look: Appearance): void; // after every change, so closing the tab keeps it
+  save(look: Appearance): void; // on confirming, so closing the tab keeps it
   playingAs?: Playable | null; // who this page load plays as, with ?lab=characters; without it, null, and no Characters tab
 }
 
@@ -21,7 +22,10 @@ export interface LookBuilderDeps {
 export class LookBuilder {
   isOpen = false;
   part: AppearancePart = LOOK_PARTS[0];
+  /** the look you try on: what you wear while the builder is open */
   look: Appearance;
+  /** the look you keep: the one saved last time, or confirmed since */
+  private saved: Appearance;
   /** Goes up on every change, so the screen and the character are redrawn only then. */
   version = 0;
   /** the tabs there are, in the order they show: only Your look without ?lab=characters */
@@ -35,7 +39,7 @@ export class LookBuilder {
 
   constructor(g: LookBuilderDeps) {
     this.g = g;
-    this.look = g.look;
+    this.look = this.saved = g.look;
     this.playingAs = g.playingAs ?? null;
     this.chosen = this.playingAs ?? Playable.YOU;
     this.tabs = this.playingAs ? [BuilderTab.CHARACTERS, BuilderTab.LOOK] : [BuilderTab.LOOK];
@@ -48,22 +52,55 @@ export class LookBuilder {
     this.version++;
   }
 
-  /** The other tab, round the list; nothing with only one. */
-  nextTab() {
-    this.setTab(this.tabs[(this.tabs.indexOf(this.tab) + 1) % this.tabs.length]);
+  /** The next tab (+1) or the one before (-1), round the list; nothing with only one. */
+  stepTab(d: number) {
+    const n = this.tabs.length;
+    this.setTab(this.tabs[(this.tabs.indexOf(this.tab) + d + n) % n]);
   }
 
-  /** Shows a character in the Characters tab; nothing without it. Playing them is the page's: it loads again. */
+  /** Shows a character in the Characters tab; nothing without it. Playing them waits for confirm(), as the page loads again. */
   choose(who: Playable) {
     if (!this.playingAs || who === this.chosen) return;
     this.chosen = who;
     this.version++;
   }
 
-  /** The next character (+1) or the one before (-1), round the list. */
-  stepChosen(d: number) {
-    const n = PLAYABLE_ORDER.length;
-    this.choose(PLAYABLE_ORDER[(PLAYABLE_ORDER.indexOf(this.chosen) + d + n) % n]);
+  /** Who stands in the mirror: you on Your look, the character shown on Characters. */
+  get shown(): Playable {
+    return this.tab === BuilderTab.LOOK ? Playable.YOU : this.chosen;
+  }
+
+  /** The character confirming would play, or null when it's whom you play already. */
+  get toPlay(): Playable | null {
+    return this.playingAs && this.chosen !== this.playingAs ? this.chosen : null;
+  }
+
+  /** Whether the look you try on differs from the one you keep: in one part when given, else in any. */
+  lookChanged(part?: AppearancePart): boolean {
+    return part ? this.look[part] !== this.saved[part] : LOOK_PARTS.some(p => this.look[p] !== this.saved[p]);
+  }
+
+  /** Whether there is anything to confirm or take back. */
+  get changed(): boolean {
+    return this.lookChanged() || this.toPlay !== null;
+  }
+
+  /** Takes every pick back off: the look you keep, and whom you play. */
+  undo() {
+    if (!this.changed) return;
+    this.look = this.saved;
+    this.chosen = this.playingAs ?? Playable.YOU;
+    this.version++;
+  }
+
+  /** Keeps the look you try on, and gives the character to play, or null; the page closes the builder and plays them. */
+  confirm(): Playable | null {
+    if (this.lookChanged()) {
+      this.saved = this.look;
+      this.g.save(this.look);
+      this.version++;
+    }
+    return this.toPlay;
   }
 
   open() {
@@ -71,7 +108,9 @@ export class LookBuilder {
     this.version++;
   }
 
+  /** Closes, and takes back what wasn't confirmed, as leaving the garage takes the picks off the car. */
   close() {
+    this.undo();
     this.isOpen = false;
     this.version++;
   }
@@ -92,20 +131,12 @@ export class LookBuilder {
     this.setPart(LOOK_PARTS[(LOOK_PARTS.indexOf(this.part) + d + n) % n]);
   }
 
-  /** Puts on option `i` of the part being changed; nothing for an index it doesn't have. */
+  /** Tries on option `i` of the part being changed; nothing for an index it doesn't have. */
   pick(i: number) {
     const option = this.options()[i];
     if (option === undefined || option === this.look[this.part]) return;
     // the option comes from the part's own list, so the look stays one parseAppearance accepts
     this.look = { ...this.look, [this.part]: option } as Appearance;
-    this.g.save(this.look);
     this.version++;
-  }
-
-  /** The next option (+1) or the one before (-1) of the part being changed, round its list. */
-  stepOption(d: number) {
-    const options = this.options(),
-      n = options.length;
-    this.pick((options.indexOf(this.look[this.part]) + d + n) % n);
   }
 }
