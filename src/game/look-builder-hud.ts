@@ -62,10 +62,10 @@ const TAB_KEYS = '<span><kbd>← →</kbd>Tab</span>';
 const PART_KEYS = '<span><kbd>↑ ↓</kbd>Part</span>';
 const KEYS =
   '<span><kbd>1–9</kbd>Pick</span><span><kbd>Enter</kbd>Confirm</span><span><kbd>Esc</kbd>Leave</span><span>Drag to look around, scroll to zoom</span>';
-// what confirming costs when it plays someone else: beside the button, and read out as you pick them
 // the ids of the lines that describe the confirm button: what playing someone else costs, and where your look shows
 const RELOAD_ID = 'look-reload',
   NOTE_ID = 'look-note';
+// what confirming costs when it plays someone else: beside the button, and read out as you pick them
 const RELOAD_LINE =
   'Playing someone else loads the page again: you start where you stand, on foot, and your car, money and stars start over.';
 
@@ -257,12 +257,21 @@ export class LookBuilderHud {
     if (who) this.g.builder.choose(who);
   }
 
-  /** Keeps the look you tried on and leaves; on Characters, playing someone else loads the page again as them. Nothing
-   * when there is nothing to confirm. */
+  /** Keeps the look you tried on and leaves; on Characters, playing someone else loads the page again as them. Saving
+   * your look while a character is picked keeps the pick and the builder open. Nothing when there is nothing to confirm. */
   private confirm() {
     const { builder } = this.g;
     if (!builder.canConfirm) return;
-    const who = builder.confirm();
+    const keptPick = builder.saveKeepsPick ? builder.keptPickLine : null,
+      who = builder.confirm();
+    if (keptPick) {
+      // the pick stays for Characters' button: the builder stays open, and says where to play them from. Not kept in
+      // `said`, so the next say() leaves it be until the tab or character changes
+      this.sync();
+      this.live.textContent = keptPick;
+      if (!this.focusedAct()) this.focusLitRow();
+      return;
+    }
     this.close();
     if (who) this.g.playAs(who);
   }
@@ -290,7 +299,7 @@ export class LookBuilderHud {
       line =
         builder.tab === BuilderTab.CHARACTERS
           ? `${TAB_LABELS[builder.tab]}: ${who.name}. ${who.about}${builder.toPlay ? ` The Play as ${who.name} button below plays them, and loads the page again.` : ''}`
-          : TAB_LABELS[builder.tab];
+          : `${TAB_LABELS[builder.tab]}${builder.lookNote ? `. ${builder.lookNote}` : ''}`;
     if (line === this.said) return;
     this.said = line;
     this.live.textContent = line;

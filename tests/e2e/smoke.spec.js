@@ -707,6 +707,11 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('ArrowRight');
     await expect(page.getByRole('button', { name: 'Save look' })).toBeDisabled();
     await expect(page.locator('#look-note')).toHaveText(/You picked Conny/);
+    // saving it keeps the builder open and Conny picked, to play from Characters
+    await page.keyboard.press('Digit1');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#look .g-live')).toHaveText('Look saved. Play as Conny from Characters.');
+    await expect(page.locator('#look')).toBeVisible();
     await page.keyboard.press('ArrowLeft');
     await expect(page.getByRole('button', { name: 'Play as Conny' })).toBeEnabled();
     // a held Enter confirms once: a repeat, as from Enter held since before the builder opened, plays no one;

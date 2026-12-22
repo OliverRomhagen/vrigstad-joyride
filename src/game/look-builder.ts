@@ -88,6 +88,17 @@ export class LookBuilder {
     return who ? `${this.lookChanged() ? 'Save & play' : 'Play'} as ${PLAYABLES[who].name}` : 'Save look';
   }
 
+  /** Whether confirming keeps a character picked on Characters: saving your look on Your look while one is picked keeps
+   * the pick, for Characters' button to play (#2087); the page then leaves the builder open. */
+  get saveKeepsPick(): boolean {
+    return this.tab === BuilderTab.LOOK && this.toPlay !== null;
+  }
+
+  /** What the screen says after a save that kept the pick; null with no pick. */
+  get keptPickLine(): string | null {
+    return this.toPlay ? `Look saved. Play as ${PLAYABLES[this.toPlay].name} from Characters.` : null;
+  }
+
   /** Whether the confirm button has anything to do: on Your look, a changed look; on Characters, a look or a character. */
   get canConfirm(): boolean {
     return this.tab === BuilderTab.LOOK ? this.lookChanged() : this.changed;

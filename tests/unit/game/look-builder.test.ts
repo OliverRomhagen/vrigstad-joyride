@@ -127,9 +127,16 @@ describe('LookBuilder', () => {
     b.pick(b.options().indexOf(Hat.CAP));
     expect(b.confirmLabel).toBe('Save look');
     expect(b.canConfirm).toBe(true);
+    expect(b.saveKeepsPick).toBe(true);
+    expect(b.keptPickLine).toBe('Look saved. Play as Kaparen from Characters.');
     expect(b.confirm()).toBeNull(); // saves, and plays no one
     expect(saved).toEqual([{ ...DEFAULT_APPEARANCE, hat: Hat.CAP }]);
+    expect(b.chosen).toBe(Playable.KAPAREN); // the pick stays for Characters' button
+    expect(b.toPlay).toBe(Playable.KAPAREN);
+    expect(b.look).toEqual({ ...DEFAULT_APPEARANCE, hat: Hat.CAP });
+    expect(b.canConfirm).toBe(false); // nothing more to save
     b.setTab(BuilderTab.CHARACTERS);
+    expect(b.saveKeepsPick).toBe(false); // Characters plays them
     expect(b.confirmLabel).toBe('Play as Kaparen');
     expect(b.lookNote).toBeNull(); // only on Your look
   });
@@ -143,6 +150,8 @@ describe('LookBuilder', () => {
     b.setPart(AppearancePart.HAT);
     b.pick(b.options().indexOf(Hat.CAP));
     expect(b.confirmLabel).toBe('Save look');
+    expect(b.saveKeepsPick).toBe(false); // no pick: saving closes the builder, as before
+    expect(b.keptPickLine).toBeNull();
     b.setTab(BuilderTab.CHARACTERS);
     b.choose(Playable.CONNY);
     expect(b.confirmLabel).toBe('Save & play as Conny');
