@@ -6,7 +6,7 @@ import { PART_SLOTS } from '#game/sim/car-part-types';
 import { shelfFor } from '#game/sim/car-parts';
 import { WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
 import { RIM_FINISHES } from '#game/sim/parts/rims';
-import { SHOWROOM_VIEW_TABLE, turnFor } from '#game/sim/showroom-views';
+import { SHOWROOM_VIEW_TABLE, SHOWROOM_VIEWS, turnFor } from '#game/sim/showroom-views';
 import { noMods } from '#game/sim/upgrades';
 import { type CarType, specFor } from '#game/sim/vehicle-spec';
 import { LIFT_JOBS, Skroten } from '#game/skroten';
@@ -560,6 +560,31 @@ describe('the garage turning the car to the shelf', () => {
     expect(t.garage.turn).toBeCloseTo(turnFor(SHELF_VIEWS.springs));
     expect(t.garage.turnGoal).toBeNull();
   });
+
+  it('shows the headlights from the front and the tail lights from behind, each on its own shelf', () => {
+    const t = onLift();
+    t.skroten.open();
+    t.garage.setTab(GARAGE_TAB_IDS.BODY);
+    expect(t.garage.cats()).toEqual(expect.arrayContaining([PART_SLOTS.HEADLIGHTS, PART_SLOTS.TAIL_LIGHTS]));
+    t.garage.setShelf(PART_SLOTS.HEADLIGHTS);
+    expect(t.garage.turnGoal).toBeCloseTo(turnFor(SHOWROOM_VIEWS.FRONT));
+    t.garage.setShelf(PART_SLOTS.TAIL_LIGHTS);
+    expect(t.garage.turnGoal).toBeCloseTo(turnFor(SHOWROOM_VIEWS.REAR));
+    expect(t.garage.pitchGoal).toBe(SHOWROOM_VIEW_TABLE[SHOWROOM_VIEWS.REAR].pitch);
+  });
+
+  it('fits yellow headlights and smoked tail lights in one visit, on one bill', () => {
+    const t = onLift({ kr: 1000 }),
+      kr = (slot: typeof PART_SLOTS.HEADLIGHTS | typeof PART_SLOTS.TAIL_LIGHTS) => shelfFor(slot)!.options[0].kr;
+    t.skroten.open();
+    t.pick(PART_SLOTS.HEADLIGHTS, 'Gula strålkastare');
+    t.pick(PART_SLOTS.TAIL_LIGHTS, 'Mörka bakljus');
+    expect(t.car.parts).toEqual({ headlights: 'yellow', 'tail-lights': 'smoked' });
+    expect(t.garage.bill()).toEqual({ jobs: 2, kr: kr(PART_SLOTS.HEADLIGHTS) + kr(PART_SLOTS.TAIL_LIGHTS) });
+    expect(t.garage.pay()).toBe(true);
+    expect(t.car.parts).toEqual({ headlights: 'yellow', 'tail-lights': 'smoked' });
+    expect(t.wallet.kr).toBe(1000 - kr(PART_SLOTS.HEADLIGHTS) - kr(PART_SLOTS.TAIL_LIGHTS));
+  });
 });
 
 describe('parts in the garage', () => {
@@ -573,7 +598,7 @@ describe('parts in the garage', () => {
   it('lists the rims after the decals, stock first, with prices', () => {
     const t = onLift();
     openRims(t);
-    expect(t.garage.cats()).toEqual(['paint', 'special', 'decal', 'rims', 'finish', 'vinyl', 'sticker']);
+    expect(t.garage.cats()).toEqual(['paint', 'special', 'decal', 'rims', 'finish', 'vinyl', 'sticker', 'tint']);
     expect(t.garage.choices().map(c => [c.name, c.price, c.picked])).toEqual([
       ['Original', 'Fitted', true],
       ['Krom', fmtKr(rimKr(RIM_FINISHES.CHROME)), false],

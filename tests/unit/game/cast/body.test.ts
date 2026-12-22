@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SKIN } from '#game/appearance-colours';
 import type { BoxPart } from '#game/box-part';
 import { allParts, type CastPerson, castParts, INK, refined, SKIN_SHADE } from '#game/cast/body';
-import { KIOSK_KEEPER_NIGHT, KioskSide, kioskKeeper, kioskSideAt } from '#game/cast/kiosk-keeper';
+import { KIOSK_KEEPER_IN_GAME, KIOSK_KEEPER_NIGHT, KioskSide, kioskKeeper, kioskSideAt } from '#game/cast/kiosk-keeper';
 
 const top = (parts: BoxPart[]) => Math.max(...parts.map(p => p[4] + p[1] / 2));
 const bottom = (parts: BoxPart[]) => Math.min(...parts.map(p => p[4] - p[1] / 2));
@@ -87,6 +87,15 @@ describe('the kiosk keeper', () => {
   it('holds the korvtång by day, and puts it down when the hagelbössa comes up', () => {
     expect(has(kioskKeeper().body.body, korvtang)).toBe(true);
     expect(has(kioskKeeper(true).body.body, korvtang)).toBe(false);
+  });
+
+  it("draws her in the game without the hagelbössa's hooks or the gun on them, which would show through the wall as she turns", () => {
+    const drafted = kioskKeeper().body.body,
+      inGame = KIOSK_KEEPER_IN_GAME.body.body,
+      gun = drafted.filter(p => !has(inGame, p));
+    expect(gun.length).toBe(19); // the gun's 15 boxes and its hooks' 4
+    expect(gun.every(p => p[4] < 0.7)).toBe(true); // all of it at knee height, nothing else of her
+    expect(inGame.length).toBe(drafted.length - gun.length);
   });
 
   it('keeps its day side from dawn to 17:00, shuts for an hour, and keeps her night side from 18:00 through the night skip', () => {

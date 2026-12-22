@@ -47,6 +47,7 @@ import { HAND_FONT } from './price-tags';
 import { type Pose, Smoothing } from './smoothing';
 import { INK_CREASE_DEG } from './toon-style';
 import { BODY_NODE, CIVILIAN_CAR_TYPES, isPaintedPanel, VEHICLES } from './vehicle-registry';
+import { easeHeading } from './watch';
 
 const LIFT_RING_FLOAT_M = 0.02; // the lift's ring stands this far off the floor
 const LIFT_OIL_N = 3; // oil pools under the lift, besides the four over the floor
@@ -508,9 +509,7 @@ export class SkrotenMeshes {
       dx = you.x - n.position.x,
       dz = you.z - n.position.z;
     if (Math.hypot(dx, dz) > OWNER_SEES_M) return;
-    let d = Math.atan2(dx, -dz) - this.ownerH;
-    d = Math.atan2(Math.sin(d), Math.cos(d));
-    this.ownerH += d * Math.min(1, dt * OWNER_TURN_K);
+    this.ownerH = easeHeading(this.ownerH, Math.atan2(dx, -dz), dt, OWNER_TURN_K);
     n.rotation.y = -this.ownerH;
   }
 
