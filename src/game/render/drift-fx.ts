@@ -2,6 +2,8 @@
 // tyre smoke.
 // Moved from src/game/main.ts (#177); main.ts passes in what the effects read from the rest of the game.
 import * as THREE from 'three';
+import { type CarParts, PART_SLOTS } from '#game/sim/car-part-types';
+import { SMOKE_COLOURS } from '#game/sim/parts/smoke';
 import { makeRnd } from '#world/random';
 import { col } from '#world/three-legacy';
 import type { PuffLook, PuffPool } from './puffs';
@@ -23,6 +25,8 @@ const tyreLook: PuffLook = {
   alpha: 0.45,
   color: col(0xd8d4c8),
 }; // life, vx, vz set per puff
+const STOCK_SMOKE = tyreLook.color.clone();
+const SMOKE_LOOKS = new Map(Object.entries(SMOKE_COLOURS).map(([id, hex]) => [id, col(hex)])); // by option id; read in the loop, so made once
 const SPARK_COLS = [col(0xfff2c0), col(0x4aa8ff), col(0xff8a1f)];
 const _sp = new THREE.Vector3(),
   _sq = new THREE.Quaternion(),
@@ -41,6 +45,7 @@ export interface DriftCar {
   slip: number;
   charge: number;
   boost: number;
+  parts?: CarParts; // the smoke's colour comes from the tyre smoke part (#465)
 }
 
 /** What the drift effects read from the rest of the game. */
@@ -167,6 +172,7 @@ export class DriftFx {
     }
     const n = puffsOwed(this.smokeOwed, dt, TYRE_SMOKE_PER_S);
     this.smokeOwed += dt * TYRE_SMOKE_PER_S - n;
+    tyreLook.color = SMOKE_LOOKS.get(c.parts?.[PART_SLOTS.SMOKE] ?? '') ?? STOCK_SMOKE;
     for (let i = 0; i < n; i++)
       for (let w = 0; w < 2; w++) {
         const side = w ? 0.8 : -0.8,

@@ -13,9 +13,11 @@ import { HEADLIGHTS_DRAWER, TAIL_LIGHTS_DRAWER } from './lamps';
 import { NEON_DRAWER } from './neon';
 import { RIMS_DRAWER } from './rims';
 import { ROOF_DRAWER } from './roof';
+import { SMOKE_DRAWER } from './smoke';
 import { SPOILER_DRAWER } from './spoiler';
 import { STICKER_DRAWER } from './sticker';
 import { TINT_DRAWER } from './tint';
+import { UNDERHOOD_DRAWER } from './underhood';
 import { VINYL_DRAWER } from './vinyl';
 
 /** What a drawer works on: the model, and the car's own materials, which the car frees when it goes (clone before changing a shared one). */
@@ -75,6 +77,8 @@ export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = {
   [PART_SLOTS.GEARBOX]: UNDRAWN,
   [PART_SLOTS.BRAKES]: UNDRAWN,
   [PART_SLOTS.TYRES]: UNDRAWN,
+  [PART_SLOTS.SMOKE]: SMOKE_DRAWER,
+  [PART_SLOTS.UNDERHOOD]: UNDERHOOD_DRAWER,
   [PART_SLOTS.SUSPENSION]: UNDRAWN,
   [PART_SLOTS.BIKE_PLASTICS]: BIKE_PLASTICS_DRAWER,
   [PART_SLOTS.BIKE_GRAPHICS]: BIKE_GRAPHICS_DRAWER,
