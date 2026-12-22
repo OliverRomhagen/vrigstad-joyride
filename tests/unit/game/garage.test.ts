@@ -734,6 +734,8 @@ describe('parts in the garage', () => {
       [PART_SLOTS.TUNE_STEERING]: 'max',
     });
     expect(t.garage.pickedName(PART_SLOTS.TUNE_PRESET)).toBe('Polisjakt');
+    expect(t.garage.changed(PART_SLOTS.TUNE_PRESET)).toBe(true); // the shelf you picked it on shows its dot, as the four it set do
+    expect(t.garage.changed(PART_SLOTS.RIMS)).toBe(false);
     t.pick(PART_SLOTS.TUNE_STEERING, 'Normal');
     expect(t.garage.pickedName(PART_SLOTS.TUNE_PRESET)).toBe('');
     expect(t.garage.bill().kr).toBe(0);

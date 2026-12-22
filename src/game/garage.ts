@@ -338,7 +338,11 @@ export class Garage {
         (this.isSpecial(w.paint) || this.isMixed(w.paint)) === (cat === GARAGE_SHELVES.SPECIAL)
       );
     if (cat === GARAGE_SHELVES.DECAL) return w.decal !== this.own.decal;
-    if (isPartSlot(cat)) return (w.parts[cat] ?? null) !== (this.own.parts[cat] ?? null);
+    if (isPartSlot(cat)) {
+      // a preset shelf stores nothing of its own: it has changed when a slot it sets has
+      const slots = Object.keys(shelfFor(cat)?.stockSets ?? { [cat]: null }) as PartSlot[];
+      return slots.some(s => (w.parts[s] ?? null) !== (this.own.parts[s] ?? null));
+    }
     return w.mods[cat] !== this.c?.mods[cat];
   }
 
