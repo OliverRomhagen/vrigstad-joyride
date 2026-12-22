@@ -51,26 +51,30 @@ export class Onlookers {
     const car = g.yourCar;
     this.driftS = car && car.drift !== 0 ? this.driftS + dt : 0;
     if (!g.started) return;
-    if (g.stars > 0 && this.clockS - this.chaseLookAt >= LOOK_EVERY_S) {
-      this.chaseLookAt = this.clockS;
-      const { you } = g;
-      for (const p of g.police)
-        if (
-          !outOfChase(p) &&
-          Math.abs(p.v) >= CHASE_MOVING_MS &&
-          Math.hypot(p.x - you.x, p.z - you.z) <= CHASE_NEAR_YOU_M
-        )
-          g.stare(p, CHASE_SEEN_M, CHASE_STARE_S);
-    }
-    if (
-      car &&
-      (this.driftS >= DRIFT_SEEN_S || Math.abs(car.v) >= FAST_SEEN_MS) &&
-      this.clockS - this.showLookAt >= LOOK_EVERY_S
-    ) {
-      this.showLookAt = this.clockS;
-      g.stare(car, SHOW_SEEN_M, SHOW_STARE_S);
-    }
+    if (g.stars > 0 && this.clockS - this.chaseLookAt >= LOOK_EVERY_S) this.watchChase();
+    if (car && this.clockS - this.showLookAt >= LOOK_EVERY_S) this.watchDriving(car);
   };
+
+  /** Everyone near a police car that is chasing you, moving and near you stares at it. */
+  private watchChase() {
+    const g = this.g;
+    this.chaseLookAt = this.clockS;
+    const { you } = g;
+    for (const p of g.police)
+      if (
+        !outOfChase(p) &&
+        Math.abs(p.v) >= CHASE_MOVING_MS &&
+        Math.hypot(p.x - you.x, p.z - you.z) <= CHASE_NEAR_YOU_M
+      )
+        g.stare(p, CHASE_SEEN_M, CHASE_STARE_S);
+  }
+
+  /** A held drift or a fast pass draws a look from everyone near your car. */
+  private watchDriving(car: Point & { v: number }) {
+    if (this.driftS < DRIFT_SEEN_S && Math.abs(car.v) < FAST_SEEN_MS) return;
+    this.showLookAt = this.clockS;
+    this.g.stare(car, SHOW_SEEN_M, SHOW_STARE_S);
+  }
 
   /** Your car crashed at `at`, as hard as `impactMs`: a hard one draws a look from everyone near, once per crash. */
   crashed = (at: Point, impactMs: number) => {
