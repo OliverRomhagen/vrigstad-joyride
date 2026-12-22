@@ -6,6 +6,8 @@ import { expect, test } from 'vitest';
 import { hasLamps } from '#game/car-lamps';
 import {
   BODY_NODE,
+  keepVehiclePart,
+  LGF_NODE,
   pickVariant,
   VEHICLE_VARIANTS,
   VEHICLES,
@@ -71,6 +73,15 @@ test.each(VEHICLES)(
     for (const name of Object.values(lamps).flat()) expect(meshes, name).toContain(name);
   },
 );
+test('the EPA-traktor has its LGF sign as a mesh of its own, which compression keeps named (#466)', () => {
+  const spec = VEHICLES.find(model => model.archetype === 'epa')!;
+  const bytes = readFileSync('src/public/' + spec.url);
+  const json = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString()) as {
+    nodes: { name?: string; mesh?: number }[];
+  };
+  expect(json.nodes.filter(n => n.mesh !== undefined).map(n => n.name)).toContain(LGF_NODE);
+  expect(keepVehiclePart(LGF_NODE)).toBe(true);
+});
 test('every model is in the world, worn only by its own simulation type', () => {
   const used = Object.entries(VEHICLE_VARIANTS).flatMap(([archetype, variants]) =>
     variants.map(([id]) => {

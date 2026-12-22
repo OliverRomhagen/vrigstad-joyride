@@ -14,6 +14,8 @@
     }
   },
   "include": [
+    // __BUILD__, which code a test imports may read (the relay's connector)
+    "src/build.d.ts",
     "tests/unit",
     "tools/streetscape-report.ts",
     "tools/vehicle-parts.ts",

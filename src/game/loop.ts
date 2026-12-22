@@ -91,7 +91,8 @@ export interface GameLoopDeps {
   runOver(x: number, z: number, speedMs: number): void; // a car hit you at (x, z), at speedMs towards you: what you hear
   shake(dmg: number): void;
   toast(msg: string, secs?: number): void;
-  hideTitleCard(): void; // when titleCardT runs out
+  hideTitleCard(): void; // when titleCardShowT runs out
+  releaseTitleCard(): void; // when titleCardT runs out before it: you move again, and the card keeps only its text
   // the rules: stepped every fixed step (sim/fixed-step.ts), in this order
   stepDay(dt: number): void; // the time of day and the street lamps, first: it runs on the game's time like every other rule
   updateTrisslott(dt: number): void;
@@ -403,9 +404,13 @@ export class GameLoop {
     g.stepDay(dt);
     if (game.started) regen(health, dt);
     if (health.hp <= 0) g.knockedOut(); // here, not where the hit lands: that can be halfway through moving the car
+    if (game.titleCardShowT > 0) {
+      game.titleCardShowT -= dt;
+      if (game.titleCardShowT <= 0) g.hideTitleCard();
+    }
     if (game.titleCardT > 0) {
       game.titleCardT -= dt;
-      if (game.titleCardT <= 0) g.hideTitleCard();
+      if (game.titleCardT <= 0 && game.titleCardShowT > 0) g.releaseTitleCard();
     }
     if (game.ramCool > 0) game.ramCool -= dt;
     g.updateTrisslott(dt);
@@ -619,7 +624,7 @@ export class GameLoop {
     // HUD
     g.drawHearts(dt);
     g.updateHud(dt);
-    if (!g.toasting && this.laterLines.length && game.titleCardT <= 0 && !game.paused) {
+    if (!g.toasting && this.laterLines.length && game.titleCardShowT <= 0 && !game.paused) {
       g.toast(this.laterLines.shift() as string, 3);
     }
     this.signT -= dt;
