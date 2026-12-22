@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { type Car, CarMode, newCar } from '#game/cars';
 import { LoopbackHub } from '#game/net/loopback';
-import { RemoteToys, type ToyPlaneMesh } from '#game/net/remote-toys';
+import { REBUILD_MS, RemoteToys, type ToyPlaneMesh } from '#game/net/remote-toys';
 import { Session, type SessionDeps, SILENT_MS, type ToyRoom } from '#game/net/session';
 import { blankSnapshot, SnapshotBuffer, sentSnapshot } from '#game/net/snapshots';
-import { MAX_SEATS, pickSeat, type Toys } from '#game/net/toys';
-import { RcLab, standFor, ToyKind } from '#game/rc-lab';
-import { DEFAULT_BUILDS, ToySlot } from '#game/sim/toy-parts';
+import { BUILD_REFRESH_MS, BuildSender, MAX_SEATS, pickSeat, type Toys } from '#game/net/toys';
+import { RANGE_M, RcLab, standFor, ToyKind } from '#game/rc-lab';
+import { buildToy, DEFAULT_BUILDS, type ToyBuild, ToySlot } from '#game/sim/toy-parts';
 import { specFor } from '#game/sim/vehicle-spec';
 
 const DT = 1 / 60;
@@ -56,19 +56,41 @@ type DrawnPlane = { x: number; y: number; z: number; pitch: number; roll: number
  */
 function player(hub: LoopbackHub, me: string, now: () => number) {
   const { lab } = rcLab(),
-    others: Car[] = [],
-    planes: DrawnPlane[] = [];
+    { remote, cars: others, planes } = remoteToys(now);
+  const toys: ToyRoom = {
+    local: () => lab.toys,
+    seat: n => {
+      lab.stand = n;
+    },
+    show: (id, t, at) => remote.show(id, t, at),
+    remove: id => remote.remove(id),
+  };
+  const deps = quietDeps(hub, me, now),
+    session = new Session({ ...deps, toys });
+  return { lab, session, others, planes, transport: deps.transport };
+}
+
+/**
+ * The others' toys drawn on the clock `now`: their cars in `cars`, each plane mesh's last place in `planes`, and how
+ * many cars and planes were ever made in `made`.
+ */
+function remoteToys(now: () => number) {
+  const cars: Car[] = [],
+    planes: DrawnPlane[] = [],
+    made = { cars: 0, planes: 0 };
   const remote = new RemoteToys({
     addCar: (x, z, h) => {
       const c = newCar('rc', x, z, h, CarMode.REMOTE, specFor('rc'), '#2f6fd0');
-      others.push(c);
+      cars.push(c);
+      made.cars++;
       return c;
     },
-    removeCar: c => void others.splice(others.indexOf(c), 1),
+    removeCar: c => void cars.splice(cars.indexOf(c), 1),
     placeCar: () => {},
     makePlane: (): ToyPlaneMesh => {
       const drawn: DrawnPlane = { x: 0, y: 0, z: 0, pitch: 0, roll: 0, spin: 0, broken: false };
       planes.push(drawn);
+      made.planes++;
       return {
         update: (at, spin, broken) => void Object.assign(drawn, at, { spin, broken }),
         remove: () => void planes.splice(planes.indexOf(drawn), 1),
@@ -77,16 +99,7 @@ function player(hub: LoopbackHub, me: string, now: () => number) {
     groundAt: () => 0,
     clock: now,
   });
-  const toys: ToyRoom = {
-    local: () => lab.toys,
-    seat: n => {
-      lab.stand = n;
-    },
-    show: (id, t) => remote.show(id, t),
-    remove: id => remote.remove(id),
-  };
-  const session = new Session({ ...quietDeps(hub, me, now), toys });
-  return { lab, session, others, planes };
+  return { remote, cars, planes, made };
 }
 
 /** A session's deps with no cars and nobody drawn: only the toys travel. */
@@ -252,37 +265,146 @@ describe('rc toys in a room: what a snapshot may say of them', () => {
   });
 
   it('draws no toy whose build this game refuses, or that is not the kind it is sent as', () => {
-    const cars: Car[] = [],
-      planes: unknown[] = [];
-    const remote = new RemoteToys({
-      addCar: (x, z, h) => {
-        const c = newCar('rc', x, z, h, CarMode.REMOTE, specFor('rc'), '#2f6fd0');
-        cars.push(c);
-        return c;
-      },
-      removeCar: c => void cars.splice(cars.indexOf(c), 1),
-      placeCar: () => {},
-      makePlane: () => {
-        const p = { update: () => {}, remove: () => void planes.splice(planes.indexOf(p), 1) };
-        planes.push(p);
-        return p;
-      },
-      groundAt: () => 0,
-      clock: () => 0,
-    });
-    const g = goodToys();
-    remote.show('p', g);
+    let now = 0;
+    const { remote, cars, planes } = remoteToys(() => now),
+      g = goodToys(),
+      owner = { x: 0, z: 0 };
+    remote.show('p', g, owner);
     expect([cars.length, planes.length]).toEqual([1, 1]);
     // a part nobody has, and the plane's parts on the car: neither is drawn
-    remote.show('p', {
-      ...g,
-      car: { ...g.car, build: { [ToySlot.CHASSIS]: 'hovercraft', [ToySlot.MOTOR]: 'can-motor' } },
-      plane: { ...g.plane, build: DEFAULT_BUILDS.RC_CAR },
-    });
+    now += REBUILD_MS;
+    remote.show(
+      'p',
+      {
+        ...g,
+        car: { ...g.car, build: { [ToySlot.CHASSIS]: 'hovercraft', [ToySlot.MOTOR]: 'can-motor' } },
+        plane: { ...g.plane, build: DEFAULT_BUILDS.RC_CAR },
+      },
+      owner,
+    );
     expect([cars.length, planes.length]).toEqual([0, 0]);
-    remote.show('p', g);
+    now += REBUILD_MS;
+    remote.show('p', g, owner);
+    expect([cars.length, planes.length]).toEqual([1, 1]);
     remote.remove('p');
     expect([cars.length, planes.length]).toEqual([0, 0]);
+  });
+
+  it('draws no toy before its build has come', () => {
+    const { remote, cars, planes } = remoteToys(() => 0),
+      g = goodToys();
+    remote.show('p', { ...g, car: { ...g.car, build: undefined }, plane: { ...g.plane, build: undefined } }, g.car);
+    expect([cars.length, planes.length]).toEqual([0, 0]);
+  });
+
+  it('takes toys sent without their builds, as every snapshot but a few is', () => {
+    const g = goodToys();
+    expect(takes({ ...g, car: { ...g.car, build: undefined }, plane: { ...g.plane, build: undefined } })).toBe(true);
+  });
+
+  it("makes a peer's toy again at most once every REBUILD_MS, whatever builds they flip between", () => {
+    let now = 0;
+    const { remote, made } = remoteToys(() => now),
+      g = goodToys(),
+      refused: ToyBuild = { [ToySlot.CHASSIS]: 'hovercraft' };
+    // every snapshot for 3 s, a build this game takes and one it refuses, in turn
+    for (let i = 0; i < 45; i++, now += 1000 / 15) {
+      const ok = i % 2 === 0;
+      remote.show(
+        'p',
+        {
+          ...g,
+          car: { ...g.car, build: ok ? g.car.build : refused },
+          plane: { ...g.plane, build: ok ? g.plane.build : refused },
+        },
+        g.car,
+      );
+    }
+    expect(made.cars).toBeLessThanOrEqual(2); // made at 0 s, then at most once more in the next two checks, a second apart
+    expect(made.planes).toBeLessThanOrEqual(2);
+  });
+});
+
+describe("rc toys in a room: another player's car hits only as fast as it can go", () => {
+  /** the speed a peer's car is drawn at, sent going `v`, held by a player at `owner` who holds `remote` */
+  function drawnSpeed(v: number, owner: { x: number; z: number }, remote: ToyKind | null = ToyKind.CAR) {
+    const { remote: toys, cars } = remoteToys(() => 0),
+      g = goodToys();
+    toys.show('p', { ...g, remote, car: { ...g.car, v } }, owner);
+    return cars[0].v;
+  }
+  const top = () => {
+    const n = buildToy(DEFAULT_BUILDS.RC_CAR).numbers;
+    if (!n) throw new Error('the RC car is built');
+    return Math.sqrt(n.thrustN / n.dragKgPerM); // as carSpecOf has it
+  };
+
+  it('moves while its owner steers it from within its range', () => {
+    const car = goodToys().car;
+    expect(drawnSpeed(5, { x: car.x - 1, z: car.z })).toBe(5);
+    expect(drawnSpeed(-3, { x: car.x - RANGE_M[ToyKind.CAR], z: car.z })).toBe(-3);
+  });
+
+  it('stands still when its owner is out of range, or holds no remote, or the plane’s', () => {
+    const car = goodToys().car;
+    expect(drawnSpeed(5, { x: car.x - RANGE_M[ToyKind.CAR] - 50, z: car.z })).toBe(0);
+    expect(drawnSpeed(5, car, null)).toBe(0);
+    expect(drawnSpeed(5, car, ToyKind.PLANE)).toBe(0);
+  });
+
+  it("goes no faster than a little past its build's top speed, either way", () => {
+    const car = goodToys().car;
+    expect(top()).toBeGreaterThan(5);
+    expect(drawnSpeed(149, car)).toBeCloseTo(top() * 1.1);
+    expect(drawnSpeed(-149, car)).toBeCloseTo(-top() * 1.1);
+  });
+});
+
+describe('rc toys in a room: what goes on the wire', () => {
+  it('sends a build when it changed and every BUILD_REFRESH_MS, and leaves it out between', () => {
+    const sender = new BuildSender(),
+      toys = goodToys(),
+      has = (t: Toys) => [!!t.car.build, !!t.plane.build];
+    expect(has(sender.toSend(toys, 0))).toEqual([true, true]);
+    expect(has(sender.toSend(toys, 66))).toEqual([false, false]);
+    // a new car: only its build goes, and the same parts in a new object count as no change
+    toys.car.build = { ...DEFAULT_BUILDS.RC_PLANE };
+    toys.plane.build = { ...DEFAULT_BUILDS.RC_PLANE };
+    expect(has(sender.toSend(toys, 133))).toEqual([true, false]);
+    expect(has(sender.toSend(toys, 200))).toEqual([false, false]);
+    expect(has(sender.toSend(toys, BUILD_REFRESH_MS))).toEqual([true, true]);
+    expect(has(sender.toSend(toys, BUILD_REFRESH_MS + 66))).toEqual([false, false]);
+    sender.refresh(); // someone came in
+    expect(has(sender.toSend(toys, BUILD_REFRESH_MS + 133))).toEqual([true, true]);
+    expect(toys.car.build).toBeDefined(); // what it was given is left as it is
+  });
+});
+
+describe('rc toys in a room: the stands hold', () => {
+  it("moves this player's toys to another stand at most once every few seconds, however a peer claims theirs", () => {
+    const hub = new LoopbackHub(),
+      peer = hub.join('a'); // a lower id than 'm', and the room's host: 'a' keeps any stand it claims
+    let now = 0;
+    const { lab } = rcLab(),
+      stands: number[] = [];
+    const room: ToyRoom = {
+      local: () => lab.toys,
+      seat: n => {
+        lab.stand = n;
+        stands.push(n);
+      },
+      show: () => {},
+      remove: () => {},
+    };
+    const session = new Session({ ...quietDeps(hub, 'm', () => now), toys: room });
+    for (; now < 10_000; now += FRAME_MS) {
+      // every frame, a claims the stand m has now
+      peer.send({ host: 'a', snap: { ...blankSnapshot(), t: now, toys: { ...goodToys(), seat: lab.stand } } }, false);
+      hub.advance(now);
+      session.update();
+    }
+    expect(stands.length).toBeGreaterThan(0);
+    expect(stands.length).toBeLessThanOrEqual(3); // at 0 s, then no more than once every 4 s
   });
 });
 
@@ -341,6 +463,41 @@ describe('rc toys in a room: two players over the loopback connector', () => {
     run(SILENT_MS + 500);
     expect(a.others).toHaveLength(0);
     expect(a.planes).toHaveLength(0);
+  });
+});
+
+describe('rc toys in a room: a player who comes in later', () => {
+  it("sees the others' toys within BUILD_REFRESH_MS, though most snapshots carry no build", () => {
+    const hub = new LoopbackHub({ lagMs: 40, jitterMs: 30, loss: 0.1 });
+    let now = 0;
+    const a = player(hub, 'a', () => now),
+      b = player(hub, 'b', () => now),
+      run = (ms: number, all: { session: Session }[]) => {
+        for (const end = now + ms; now < end; ) {
+          now += FRAME_MS;
+          hub.advance(now);
+          for (const p of all) p.session.update();
+        }
+      };
+    run(3000, [a, b]);
+    // c comes in: c counts what a sends
+    const c = player(hub, 'c', () => now),
+      heard = c.transport.receive,
+      count = { snaps: 0, builds: 0 };
+    c.transport.receive = (from, data) => {
+      const toys = (data as { snap?: { toys?: Toys } }).snap?.toys;
+      if (from === 'a' && toys) {
+        count.snaps++;
+        if (toys.car.build) count.builds++;
+      }
+      heard(from, data);
+    };
+    run(BUILD_REFRESH_MS, [a, b, c]);
+    expect(c.others).toHaveLength(2);
+    expect(c.planes).toHaveLength(2);
+    run(4000, [a, b, c]);
+    expect(count.builds).toBeGreaterThan(0);
+    expect(count.builds).toBeLessThan(count.snaps / 5);
   });
 });
 

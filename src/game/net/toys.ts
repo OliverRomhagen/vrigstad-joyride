@@ -6,19 +6,23 @@ import type { ToyBuild } from '#game/sim/toy-parts';
 import { wrap } from '#world/math';
 import { MAX_ROOM } from './relay-protocol';
 
-/** A player's RC car: where it is, its speed (m/s) and damage, and the parts it is built of. */
+/**
+ * A player's RC car: where it is, its speed (m/s) and damage, and the parts it is built of. The build is sent only when
+ * it changed and every BUILD_REFRESH_MS (BuildSender); a receiver keeps the last one it heard.
+ */
 export interface ToyCarState {
   x: number;
   z: number;
   h: number;
   v: number;
   dmg: number;
-  build: ToyBuild;
+  build?: ToyBuild;
 }
 
 /**
  * A player's RC plane: `y` its wheels' height above the ground under it (m), which every client has the same of, and
- * `pitch` and `roll` as the flight has them (rad); whether its motor runs, whether it lies broken, and its parts.
+ * `pitch` and `roll` as the flight has them (rad); whether its motor runs, whether it lies broken, and its parts, sent
+ * as the car's are.
  */
 export interface ToyPlaneState {
   x: number;
@@ -29,7 +33,7 @@ export interface ToyPlaneState {
   roll: number;
   motor: boolean;
   broken: boolean;
-  build: ToyBuild;
+  build?: ToyBuild;
 }
 
 /**
@@ -45,6 +49,11 @@ export interface Toys {
 
 /** As many stands as a room has players (relay-protocol.ts), so each player has one of their own. */
 export const MAX_SEATS = MAX_ROOM;
+/**
+ * ms between two sends of the builds when neither changed: how long a player who just came in waits to see the others'
+ * toys. The builds are most of what the toys weigh on the wire, so they don't go in every snapshot
+ */
+export const BUILD_REFRESH_MS = 2000;
 /** m a toy moves between two snapshots past which it was put back at its stand, not driven there: it isn't blended */
 const TOY_JUMP_M = 10;
 
@@ -120,4 +129,42 @@ export function pickSeat(me: string, mine: number, others: Iterable<[string, num
   if (!lost) return mine;
   for (let seat = 0; seat < MAX_SEATS; seat++) if (!taken.has(seat)) return seat;
   return mine; // every stand held: share this one
+}
+
+/** Whether two builds have the same parts in the same slots. */
+export function sameBuild(a: ToyBuild | undefined, b: ToyBuild | undefined) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const ka = Object.keys(a) as (keyof ToyBuild)[];
+  return ka.length === Object.keys(b).length && ka.every(k => a[k] === b[k]);
+}
+
+/**
+ * Which of a player's builds go in the next snapshot: a toy's when it changed since it was last sent, and both every
+ * BUILD_REFRESH_MS, or at once after `refresh()`, for a player who came in since.
+ */
+export class BuildSender {
+  private car: ToyBuild | undefined;
+  private plane: ToyBuild | undefined;
+  private sentAt = Number.NEGATIVE_INFINITY;
+  private readonly out: Toys = blankToys();
+
+  /** sends both builds with the next snapshot */
+  refresh() {
+    this.sentAt = Number.NEGATIVE_INFINITY;
+  }
+
+  /** `toys` as they go out at `clock` (ms): a copy, with the builds left out that needn't go. Reused, as `toys` is. */
+  toSend(toys: Readonly<Toys>, clock: number): Toys {
+    const due = clock - this.sentAt >= BUILD_REFRESH_MS,
+      car = due || !sameBuild(toys.car.build, this.car),
+      plane = due || !sameBuild(toys.plane.build, this.plane),
+      out = copyToys(toys, this.out);
+    if (due) this.sentAt = clock;
+    if (car) this.car = toys.car.build;
+    else delete out.car.build;
+    if (plane) this.plane = toys.plane.build;
+    else delete out.plane.build;
+    return out;
+  }
 }
