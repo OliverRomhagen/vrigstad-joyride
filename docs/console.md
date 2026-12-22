@@ -308,6 +308,8 @@ A line is split on spaces; there is no quoting. A `rest` argument gets the words
 order and shows each line's answer; `macro list` (or `macro` alone) shows them, and `macro remove <name>` deletes one
 (#584). The rules are `Macros` in `src/game/macros.ts`, sim code: the page passes in where the saved ones are kept
 (`localStorage`, under `joyride.macros`), and with storage blocked they last for the visit.
+A saved entry this build can't read, such as a newer build's, isn't listed and `macro remove` can't delete it, but it is
+kept when macros are saved, until `macro add` replaces it.
 
 - **The lines run through the registry** with `commands.executeLines(text, 'script')`, which splits on `;` and stops
   after the first line that isn't `ok`. `?cmd=` (step 7) uses the same function, with source `url`.
