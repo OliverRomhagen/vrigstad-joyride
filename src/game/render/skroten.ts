@@ -36,7 +36,7 @@ import { pointInPolygon } from '#world/polygon';
 import { makeRnd } from '#world/random';
 import { col, srgb } from '#world/three-legacy';
 import { oilTexture } from './car-damage';
-import { castMesh } from './cast-mesh';
+import { castWalker } from './cast-mesh';
 import { blob, blobParts, boxGeo, carGeo, mergeGeo, paintMat } from './models';
 import { ringMaterial, SKROT_COLOUR } from './places';
 import { HAND_FONT } from './price-tags';
@@ -694,8 +694,9 @@ function liftRing(ws: Workshop) {
  */
 export function platPelle(): THREE.Group {
   const owner = new THREE.Group(),
-    // a real shadow, unlike the pedestrians: he stands still, close up, among things that all cast one
-    body = castMesh(PLAT_PELLE);
+    // a real shadow, unlike the pedestrians: he stands close up, among things that all cast one. His legs are drawn
+    // apart, to swing once he walks the yard (#449)
+    body = castWalker(PLAT_PELLE).root;
   body.rotation.y = Math.PI; // the cast faces +z
   owner.add(body);
   blob(owner, blobParts.personBlobM, blobParts.personBlobM); // and the blob everyone has

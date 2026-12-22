@@ -61,6 +61,7 @@ export type VehicleSpec = {
 // the tractor's from its rear wheels to its bonnet); a GLB model brings its own measured ones.
 // Response times: the civilian cars answer a little late, so they feel some weight; the police stay sharp for the chase.
 // The tunables registry (car-tunables.ts) changes the numbers in each spec while the game runs; a type's spec is never replaced.
+/** Each vehicle type's spec: its name as players read it, its speeds (m/s), size (m) and handling. */
 export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
   volvo: {
     name: 'Volvo 240',
