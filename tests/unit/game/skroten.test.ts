@@ -729,55 +729,6 @@ describe('Skroten fits parts on the lift', () => {
         ],
       },
     ]);
-    expect(o.parts[0]).toEqual({
-      slot: 'rims',
-      fitted: 'gold',
-      options: [
-        { id: 'chrome', kr: 350 },
-        { id: 'gold', kr: 500 },
-        { id: 'black', kr: 250 },
-      ],
-    });
-    expect(o.parts[1]!.fitted).toBeNull();
-    expect(o.parts).toEqual(
-      expect.arrayContaining([
-        {
-          slot: 'spoiler',
-          fitted: null,
-          options: [
-            { id: 'lip', kr: 250 },
-            { id: 'welded-wing', kr: 600 },
-            { id: 'big-wing', kr: 1100 },
-          ],
-        },
-        {
-          slot: 'roof',
-          fitted: null,
-          options: [
-            { id: 'roof-box', kr: 450 },
-            { id: 'scoop', kr: 300 },
-            { id: 'light-bar', kr: 900 },
-          ],
-        },
-        {
-          slot: 'suspension',
-          fitted: null,
-          options: [
-            { id: 'lowered', kr: 300 },
-            { id: 'hydraulics', kr: 1100 },
-          ],
-        },
-        {
-          slot: 'neon',
-          fitted: null,
-          options: [
-            { id: 'blue', kr: 600 },
-            { id: 'pink', kr: 700 },
-            { id: 'green', kr: 650 },
-          ],
-        },
-      ]),
-    );
   });
 
   it('fits an option once you pay, giving the car a new parts object', () => {

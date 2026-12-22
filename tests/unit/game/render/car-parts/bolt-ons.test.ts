@@ -5,7 +5,14 @@ import { BOLT_ON_FLAG, builtCount } from '#game/render/car-parts/bolt-ons';
 import { INK_EDGE_ATTRIBUTE } from '#game/render/ink-flag';
 import { isPaintedPanel, kitOf, VEHICLES, WHEEL_NODES } from '#game/render/vehicle-registry';
 import { PART_SLOTS } from '#game/sim/car-part-types';
-import { ARCH_TRACK_WIDEN_M, ARCH_TYRE_WIDEN } from '#game/sim/parts/body-kit';
+import {
+  ARCH_TRACK_WIDEN_M,
+  ARCH_TYRE_WIDEN,
+  ARCHES,
+  BODY_KIT_SHELVES,
+  MOOSE_BARS,
+  SKIRTS,
+} from '#game/sim/parts/body-kit';
 import { EXHAUSTS } from '#game/sim/parts/exhaust';
 
 const model = VEHICLES.find(v => v.id === 'volvo240')!;
@@ -159,28 +166,16 @@ describe('bolt-on parts (#456)', () => {
 });
 
 describe('the body kit (#457)', () => {
-  const ids = Object.fromEntries(VEHICLES.filter(v => kitOf(v)).map(v => [v.id, v]));
-  it.each(Object.keys(ids))(
+  const specsById = Object.fromEntries(VEHICLES.filter(v => kitOf(v)).map(v => [v.id, v]));
+  it.each(Object.keys(specsById))(
     '%s: every body kit option draws something near the car, painted ones in paint',
     modelId => {
-      const spec = ids[modelId]!,
+      const spec = specsById[modelId]!,
         kit = kitOf(spec)!,
-        parts: [string, string][] = [
-          [PART_SLOTS.FRONT_BUMPER, 'chrome'],
-          [PART_SLOTS.FRONT_BUMPER, 'racing'],
-          [PART_SLOTS.REAR_BUMPER, 'chrome'],
-          [PART_SLOTS.REAR_BUMPER, 'racing'],
-          [PART_SLOTS.MOOSE_BAR, 'moose-bar'],
-          [PART_SLOTS.SKIRTS, 'painted'],
-          [PART_SLOTS.SKIRTS, 'racing'],
-          [PART_SLOTS.DIFFUSER, 'diffuser'],
-          [PART_SLOTS.HOOD, 'scoop'],
-          [PART_SLOTS.HOOD, 'matt'],
-          [PART_SLOTS.ARCHES, 'wide'],
-        ];
+        parts = BODY_KIT_SHELVES.flatMap(shelf => shelf.options.map(o => [shelf.slot, o.id] as const));
       for (const [slot, id] of parts) {
         const { target, body } = carWith();
-        PART_DRAWERS[slot as keyof typeof PART_DRAWERS].apply({ ...target, modelId, kit }, id);
+        PART_DRAWERS[slot].apply({ ...target, modelId, kit }, id);
         const found = meshes(body);
         expect(found.length, `${slot} ${id}`).toBeGreaterThan(0);
         expect(found.length).toBeLessThanOrEqual(3);
@@ -199,12 +194,12 @@ describe('the body kit (#457)', () => {
   it('puts the skirts between the wheels and the bumper at the nose, the bar ahead of it', () => {
     const { target, body } = carWith(),
       kit = kitOf(model)!;
-    PART_DRAWERS[PART_SLOTS.SKIRTS].apply(target, 'painted');
+    PART_DRAWERS[PART_SLOTS.SKIRTS].apply(target, SKIRTS.PAINTED);
     let box = new THREE.Box3().setFromObject(body.children[0]!);
     expect(box.min.z).toBeGreaterThan(kit.wheels.front.z);
     expect(box.max.z).toBeLessThan(kit.wheels.rear.z);
     PART_DRAWERS[PART_SLOTS.SKIRTS].apply(target, null);
-    PART_DRAWERS[PART_SLOTS.MOOSE_BAR].apply(target, 'moose-bar');
+    PART_DRAWERS[PART_SLOTS.MOOSE_BAR].apply(target, MOOSE_BARS.MOOSE_BAR);
     box = new THREE.Box3().setFromObject(body.children[0]!);
     expect(box.min.z).toBeLessThan(kit.nose.z - 0.15);
   });
@@ -222,7 +217,7 @@ describe('the body kit (#457)', () => {
         target.root.add(pivot);
         return { wheel, pivot, x: pivot.position.x };
       });
-    PART_DRAWERS[PART_SLOTS.ARCHES].apply(target, 'wide');
+    PART_DRAWERS[PART_SLOTS.ARCHES].apply(target, ARCHES.WIDE);
     for (const { wheel, pivot, x } of pivots) {
       expect(Math.abs(pivot.position.x)).toBeCloseTo(Math.abs(x) + ARCH_TRACK_WIDEN_M, 5);
       expect(Math.sign(pivot.position.x)).toBe(Math.sign(x));
