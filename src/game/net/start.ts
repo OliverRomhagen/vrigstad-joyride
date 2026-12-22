@@ -52,7 +52,7 @@ function noticeBeforeStart(g: MultiplayerDeps): BeforeJoin {
 }
 
 /**
- * Says why the player gets no room. Before Start, as a broken link fails before the notice is shown, the line above
+ * Says why the player gets no room. Before Start, as a broken link or one from another build fails before the notice is shown, the line above
  * Start, which says Start joins the room, would stay and a toast would be gone before they looked: the line says it
  * instead, and the toast follows once they have pressed Start.
  */

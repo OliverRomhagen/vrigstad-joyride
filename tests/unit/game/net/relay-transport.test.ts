@@ -90,6 +90,21 @@ describe('connecting to the relay', () => {
     // already this build's, so a reload joins the room in this version
     expect(search).toBe('?net=relay&room=abcdefghijkm&build=test-build');
   });
+
+  it('asks the player to agree to the relay for a whole link of this build, or of none', async () => {
+    for (const query of ['?net=relay&room=abcdefghijkm&build=test-build', '?net=relay&room=abcdefghijkm']) {
+      vi.useFakeTimers();
+      search = query;
+      let asked = false;
+      const joining = connect(Connector.RELAY, 'abcdefghijkm', async () => {
+        asked = true;
+      }).catch(() => 'no welcome');
+      await vi.runAllTimersAsync(); // past the wait for the relay, which never answers here
+      await joining;
+      expect(asked).toBe(true);
+      expect(search).toBe(query);
+    }
+  });
 });
 
 describe('RelayRoom.connect', () => {
