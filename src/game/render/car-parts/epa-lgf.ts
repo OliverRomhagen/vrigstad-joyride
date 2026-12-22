@@ -1,12 +1,12 @@
 // The EPA-traktor's LGF sign (#466): the model's `trim_lgf_orange` mesh, a child of its body. Extra stor scales it up about its own
 // middle, Blinkande LED gives it a pulsing glow, Ta bort hides it. The stock sign is put back for null.
 import * as THREE from 'three';
+import { LGF_NODE } from '#game/render/vehicle-registry';
 import { LGF_OPTIONS } from '#game/sim/parts/epa-lgf';
 import { lgfGlow } from '#game/sim/parts/epa-motion';
 import { col } from '#world/three-legacy';
 import type { PartDrawer, PartFrame, PartTarget } from './index';
 
-const LGF_MESH = 'trim_lgf_orange';
 const STOCK_KEY = 'stockLgf'; // on the mesh's userData: its material, position and scale before any part
 const BIG_SCALE = 2; // across the sign's face; its thickness stays
 const LED_PEAK = 1.7; // the emissive intensity of a lit blink
@@ -19,7 +19,7 @@ interface Stock {
 }
 
 const meshOf = (root: THREE.Object3D) => {
-  const node = root.getObjectByName(LGF_MESH);
+  const node = root.getObjectByName(LGF_NODE);
   return node instanceof THREE.Mesh && !Array.isArray(node.material) ? node : null;
 };
 
