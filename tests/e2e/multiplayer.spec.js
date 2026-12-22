@@ -169,3 +169,14 @@ test('a broken relay link says so above Start, and About keeps the credits', asy
   await expect(page.locator('#pause-about + .fine a[href*="openstreetmap.org"]')).toBeAttached();
   expect(errors).toEqual([]);
 });
+
+// A link from before the site's last deploy names the old build: it says so above Start too, before the player agrees to
+// the relay, and the address moves to this build, so a reload joins the room in this version
+test('a relay link from another build says so above Start, and moves the address to this build', async ({ page }) => {
+  const errors = watchErrors(page);
+  await load(page, `/play/?lab=multiplayer&net=relay&room=abcdefghijkm&build=an-old-build&${NO_CLOUDS}`);
+  await expect(page.locator('#mp-join-notice')).toHaveText(/another version/);
+  expect(new URL(page.url()).searchParams.get('build')).not.toBe('an-old-build');
+  expect(new URL(page.url()).searchParams.get('room')).toBe('abcdefghijkm');
+  expect(errors).toEqual([]);
+});
