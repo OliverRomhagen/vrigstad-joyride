@@ -10,6 +10,7 @@ import {
   roofRiseOf,
   shelfFor,
 } from '#game/sim/car-parts';
+import { ARCHES, HOODS } from '#game/sim/parts/body-kit';
 import { NEON_IDS } from '#game/sim/parts/neon';
 import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 import { accelOf, damageShare, flipNeon, gripShare, noMods, topSpeedOf } from '#game/sim/upgrades';
@@ -234,7 +235,7 @@ describe('the body kit (#457)', () => {
         expect(o.roofRiseM).toBeUndefined();
       }
     }
-    expect(effectOf({ arches: 'wide', hood: 'matt' }, PART_EFFECTS.GRIP)).toBe(1);
+    expect(effectOf({ arches: ARCHES.WIDE, hood: HOODS.MATT }, PART_EFFECTS.GRIP)).toBe(1);
   });
 });
 
