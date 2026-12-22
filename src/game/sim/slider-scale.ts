@@ -1,6 +1,6 @@
 // Where a tunable's value sits on the tune panel's slider (#277). Most ranges are straight; one that spans a hundredfold or
-// more is logarithmic, or every value near its low end is in the slider's first few pixels (physics.drive.wheel-friction
-// runs 0.5 to 1000 with its default at 2). Pure: the panel reads it, a test checks it.
+// more is logarithmic, or every value near its low end is in the slider's first few pixels (a range running 0.5 to 1000
+// with its default at 2). Pure: the panel reads it, a test checks it.
 
 /** A range whose top is this many times its bottom, or more, gets a logarithmic slider. */
 const LOG_RANGE_RATIO = 100;

@@ -177,9 +177,10 @@ describe('rapier drive', () => {
         c = car();
       for (let i = 0; i < 3000 && c.v < 20; i++) tick(rig, c, 1, 0, false);
       let minUp = 1,
-        maxSlip = 0;
+        maxSlip = 0,
+        steer = 0;
       for (let i = 0; i < 120; i++) {
-        const steer = Math.floor(i / cadence) % 4 < 2 ? 1 : -1;
+        if (i % cadence === 0) steer = i < 24 ? 1 : i < 72 ? -1 : 1; // right, left, right: a hard swerve
         tick(rig, c, 0.3, steer, false);
         minUp = Math.min(minUp, upright(rig, c));
         maxSlip = Math.max(maxSlip, Math.abs(c.slip));
@@ -212,10 +213,12 @@ describe('rapier drive', () => {
   });
 
   it('an engine tune makes the car quicker, as it does in drive()', () => {
+    // half throttle: full throttle from rest already spins the rear tyres past their peak grip, where more demand
+    // slides more and grips less, so the tune shows in the range the tyres can use
     const plain = car(),
       tuned = { ...car(), mods: { ...noMods(), engine: true } } as Car;
-    run(makeRig(), plain, 1, 0, 2);
-    run(makeRig(), tuned, 1, 0, 2);
+    run(makeRig(wide), plain, 0.5, 0, 2);
+    run(makeRig(wide), tuned, 0.5, 0, 2);
     expect(tuned.v).toBeGreaterThan(plain.v);
   });
 

@@ -194,7 +194,7 @@ export class RapierDrive {
         { x: RAPIER_DRIVE.MASS_KG * pull.ax * STEP_S, y: 0, z: RAPIER_DRIVE.MASS_KG * pull.az * STEP_S },
         true,
       );
-    // the longitudinal demand of drive()'s engine formula (without the drift/turbo branches), in newtons
+    // the longitudinal demand of drive()'s engine formula, in newtons
     let a = 0;
     if (brake) a = 0;
     else if (thr > 0) a = acc * (1 - (0.6 * Math.max(0, v)) / top) * thr;
