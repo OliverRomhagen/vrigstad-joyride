@@ -159,6 +159,7 @@
         "!src/game/garage-hud.ts",
         "!src/game/workshop-screen.ts",
         "!src/game/toy-workshop-hud.ts",
+        "!src/game/ring-course-hud.ts",
         "!src/game/look-builder-hud.ts",
         "!src/game/inventory-screen.svelte.ts",
         "!src/game/settings.svelte.ts",
