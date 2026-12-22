@@ -173,8 +173,8 @@ const NEW = [
     const spots = keep.map((k, j) => ({ k, x: c.x + rx * (j - 2.5) * 0.7, z: c.z + rz * (j - 2.5) * 0.7 }));
     const hold = () => { for (const { k, x, z } of spots) { k.x = x; k.z = z; k.h = k.want = h0 + Math.PI; k.state = 'sit'; k.speed = 0; k.t = 5; k.pounce = null; } };
     hold(); X.pre.push(hold); __step(20); X.hideToast();
-    // low, 2.4 m off the row, sliding along it from one end to the other and looking a little ahead of where it is
-    X.setCam(cam => { const s = X.lerp(-1.3, 1.3, X.ss(X.k)), x = c.x - fx * 2.4 + rx * s, z = c.z - fz * 2.4 + rz * s, tx = c.x + rx * s * 0.6, tz = c.z + rz * s * 0.6;
+    // low, 3.2 m off the row (four or five cats in frame), sliding along it from one end to the other and looking a little ahead of where it is
+    X.setCam(cam => { const s = X.lerp(-1.3, 1.3, X.ss(X.k)), x = c.x - fx * 3.2 + rx * s, z = c.z - fz * 3.2 + rz * s, tx = c.x + rx * s * 0.6, tz = c.z + rz * s * 0.6;
       X.lens(cam, 36); cam.position.set(x, G.hAt(x, z) + 0.4, z); cam.lookAt(tx, G.hAt(tx, tz) + 0.15, tz); });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); if (i === 0) X.mark('coats', i);
       X.caps(i, [[8, 82, '<small>New cats</small>Rounder, in eleven coats']]); }; } },
@@ -207,7 +207,7 @@ const NEW = [
 
   // the character builder (#1263) and who you play as (#1875), both in the lab for players: `look` opens it where you stand, the
   // camera round to your front. With ?lab=characters its first tab is Characters, and picking one stands them in your place at once,
-  // as a part shows on the car on the lift: Conny, EPA-lillebror, Kaparen. Then Your look, stepping through hats and tops. Nothing is
+  // as a part shows on the car on the lift: Conny, EPA-lillebror, Kaparen. Then Your look: a cap, a jacket, shorts. Nothing is
   // confirmed, as playing someone loads the page again. The shot keeps the builder's screen and the game's camera, as r19_garage does
   { name: 'r23_look', n: 150, query: '&lab=characters', setup: () => { const G = __G, X = __X, p = G.player; X.start(); X.fov(50);
     for (const line of ['go torget', 'time noon', 'time hold']) G.commands.run(line, 'script');
@@ -216,12 +216,13 @@ const NEW = [
     const root = document.getElementById('look');
     if (!root || root.hidden) throw new Error('r23_look: look did not open the character builder');
     if (!root.querySelector('[data-act="choose:conny"]')) throw new Error('r23_look: no Characters tab (is the characters lab on?)');
-    // the caption over the builder's screen, at the top between its plates, as over the garage's
-    document.getElementById('tx').style.zIndex = 10000; Object.assign(document.querySelector('#tx .cap').style, { top: '15%', bottom: 'auto' });
+    // the caption over the builder's screen, at the top between its plates (each about a fifth of the width)
+    document.getElementById('tx').style.zIndex = 10000; Object.assign(document.querySelector('#tx .cap').style, { top: '12%', bottom: 'auto', left: '20%', right: '20%', lineHeight: 1.1 });
     const click = act => { const b = root.querySelector(`[data-act="${act}"]`); if (b && !b.disabled) b.click(); };
-    const steps = { 16: 'choose:conny', 38: 'choose:lillebror', 60: 'choose:kaparen', 88: 'tab:look', 94: 'part:hat', 100: 'pick:1', 108: 'pick:2', 116: 'part:top', 122: 'pick:1', 130: 'pick:3' };
+    // a hat and a top have two options each (none or a cap, a t-shirt or a jacket), so Your look puts on one of each, then shorts (hair hides under the cap)
+    const steps = { 16: 'choose:conny', 38: 'choose:lillebror', 60: 'choose:kaparen', 88: 'tab:look', 94: 'part:hat', 100: 'pick:1', 108: 'part:top', 114: 'pick:1', 122: 'part:bottom', 128: 'pick:1' };
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); if (steps[i]) click(steps[i]); if (i === 16) X.mark('characters', i);
-      X.caps(i, [[6, 82, '<small>In the lab: a character builder</small>Play as Conny, EPA-lillebror or Kaparen'], [90, 146, '<small>In the lab</small>Or build your own look']]); }; } },
+      X.caps(i, [[6, 82, '<small>In the lab: a character builder</small>Play as Conny,<br>EPA-lillebror or Kaparen'], [90, 146, '<small>In the lab</small>Or build your own look']]); }; } },
 
   // carjacking (#1776, #1777): a car in traffic, stopped beside you; E opens its door, throws its driver out and climbs in. The car is
   // held still through the climb (the animation stops if it moves), then pulls away. The camera stands ahead of the car on the door's side
