@@ -3,20 +3,19 @@ import { Commands } from '#game/commands';
 import { DEFAULT_ROOM_RULES, type RoomRules, registerRoomCommands, rulesFromUrl, ToyHits } from '#game/net/room-rules';
 import {
   downedLine,
-  HIT_BATCH_MS,
+  HIT_CONE_RAD,
   HIT_RANGE_M,
-  isHits,
-  MAX_HITS_PER_S,
-  type ToyFightMessage,
+  HITS_KEPT_MS,
+  isHitsOn,
+  maxHitsPerS,
+  SHOTS_SLACK,
   ToyFights,
-  type ToyHit,
 } from '#game/net/toy-fights';
-import type { ToyPlaneState } from '#game/net/toys';
-import { ToyKind } from '#game/rc-lab';
+import type { HitsOn, ToyPlaneState } from '#game/net/toys';
 import { AmmoId } from '#game/sim/ammo';
-import { DEFAULT_BUILDS, type ToyBuild } from '#game/sim/toy-parts';
+import { buildToy, DEFAULT_BUILDS, type ToyBuild } from '#game/sim/toy-parts';
 
-/** A plane in the air at (x, y above the ground, z). */
+/** A plane in the air at (x, y above the ground, z), nose north (−z). */
 const planeAt = (x: number, y: number, z: number): ToyPlaneState => ({
   x,
   y,
@@ -34,137 +33,207 @@ const planeAt = (x: number, y: number, z: number): ToyPlaneState => ({
 });
 
 const PANG_PLANE: ToyBuild = { ...DEFAULT_BUILDS.RC_PLANE, ammo: AmmoId.PANG };
+const RATE = maxHitsPerS(buildToy(PANG_PLANE).numbers!);
 
-/** This player's side of the fights, their plane flying at `mine`, with what it was told and what it took. */
+/** This player's side of the fights, their plane flying at `mine`, with what it took and the toasts. */
 function fights(mine: ToyPlaneState | null = planeAt(0, 20, 0), damages = true) {
   const struck: { ammo: AmmoId; hits: number; damages: boolean }[] = [],
-    sent: ToyFightMessage[] = [],
-    downs: string[] = [];
+    toasts: string[] = [];
   let wear = 0;
   const f = new ToyFights({
     me: 'me',
-    plane: () => mine,
+    plane: () => mine && { ...mine, wear: Math.max(mine.wear, wear) },
     struck: (ammo, gun, hits, _seed, d) => {
       struck.push({ ammo: ammo.id, hits, damages: d });
-      if (d) wear += gun.damage * hits;
-      return wear >= 1;
+      if (d) wear = Math.min(1, wear + gun.damage * hits);
+      return d && wear >= 1 && wear - gun.damage * hits < 1;
     },
     damages: () => damages,
-    send: m => void sent.push(m),
-    shotDown: by => void downs.push(by),
+    seatOf: id => (id === 'b' ? 1 : null),
+    toast: line => void toasts.push(line),
   });
-  return { f, struck, sent, downs };
+  const mended = () => {
+    wear = 0;
+  };
+  return { f, struck, toasts, mended };
 }
 
-const hit = (hits: number, ammo: AmmoId = AmmoId.PANG, to = 'me'): ToyHit[] => [{ to, toy: ToyKind.PLANE, ammo, hits }];
-const shooter = (plane: ToyPlaneState | null = planeAt(10, 20, 0), build: ToyBuild | undefined = PANG_PLANE) => ({
-  plane,
-  build,
+/**
+ * A shooter `b` flying 10 m south of this player's plane, nose towards it: its snapshot, having fired `shots` and landed
+ * `n` hits of `ammo` on this player's so far.
+ */
+const shooter = (n: number, shots = n, ammo: AmmoId = AmmoId.PANG, at = planeAt(0, 20, 10)): ToyPlaneState => ({
+  ...at,
+  shots,
+  hitsOn: n ? { me: { n, ammo } } : undefined,
 });
 
-describe('rc plane fights: the shooter sends its hits in batches', () => {
-  it('gathers a batch for HIT_BATCH_MS from its first hit, and sends it in one message', () => {
+describe('rc plane fights: the shooter counts its hits, in its snapshots', () => {
+  it('keeps a running total per victim, sent while the victim was hit in the last HITS_KEPT_MS', () => {
     const { f } = fights();
-    f.shot('b', AmmoId.PANG, 0);
+    expect(f.hitsOn(0)).toBeUndefined();
+    expect(f.shot('b', AmmoId.PANG, 0)).toBe(true);
     f.shot('b', AmmoId.PANG, 30);
-    f.shot('c', AmmoId.PANG, 60);
-    expect(f.batch(HIT_BATCH_MS - 1)).toBeNull();
-    expect(f.batch(HIT_BATCH_MS)).toEqual([
-      { to: 'b', toy: ToyKind.PLANE, ammo: AmmoId.PANG, hits: 2 },
-      { to: 'c', toy: ToyKind.PLANE, ammo: AmmoId.PANG, hits: 1 },
-    ]);
-    expect(f.batch(HIT_BATCH_MS * 3)).toBeNull(); // nothing more to send
-    f.shot('b', AmmoId.PANG, 500);
-    expect(f.batch(550)).toBeNull();
-    expect(f.batch(600)).toHaveLength(1);
+    f.shot('c', AmmoId.GEGGA, 60);
+    expect(f.hitsOn(100)).toEqual({ b: { n: 2, ammo: AmmoId.PANG }, c: { n: 1, ammo: AmmoId.GEGGA } });
+    expect(f.hitsOn(60 + HITS_KEPT_MS + 1)).toBeUndefined();
+    f.shot('b', AmmoId.PANG, 5000);
+    expect(f.hitsOn(5000)).toEqual({ b: { n: 3, ammo: AmmoId.PANG } }); // the total goes on where it was
   });
 
-  it('drops the hits on a player who left', () => {
+  it('counts no hit once its own plane is shot down, or gone', () => {
+    const down = fights({ ...planeAt(0, 20, 0), wear: 1 });
+    expect(down.f.shot('b', AmmoId.PANG, 0)).toBe(false);
+    expect(down.f.hitsOn(0)).toBeUndefined();
+    expect(fights(null).f.shot('b', AmmoId.PANG, 0)).toBe(false);
+  });
+
+  it('forgets a player who left', () => {
     const { f } = fights();
     f.shot('b', AmmoId.PANG, 0);
     f.drop('b');
-    expect(f.batch(HIT_BATCH_MS)).toBeNull();
+    expect(f.hitsOn(0)).toBeUndefined();
   });
 
-  it('takes from a peer only a batch named as the toys are, no longer than a room', () => {
-    expect(isHits(hit(3), 8)).toBe(true);
-    expect(isHits(hit(0), 8)).toBe(false);
-    expect(isHits(hit(1000), 8)).toBe(false);
-    expect(isHits(hit(1.5), 8)).toBe(false);
-    expect(isHits([{ to: 'me', toy: 'boat', ammo: AmmoId.PANG, hits: 1 }], 8)).toBe(false);
-    expect(isHits([{ to: 'me', toy: ToyKind.PLANE, ammo: 'laser', hits: 1 }], 8)).toBe(false);
+  it('takes from a peer only totals named as the toys are, no more victims than a room', () => {
+    const one = (n: unknown, ammo: unknown = AmmoId.PANG) => ({ me: { n, ammo } });
+    expect(isHitsOn(one(3), 8)).toBe(true);
+    expect(isHitsOn(one(0), 8)).toBe(true);
+    expect(isHitsOn(one(-1), 8)).toBe(false);
+    expect(isHitsOn(one(1.5), 8)).toBe(false);
+    expect(isHitsOn(one(2e9), 8)).toBe(false);
+    expect(isHitsOn(one(1, 'laser'), 8)).toBe(false);
     expect(
-      isHits(
-        Array.from({ length: 9 }, () => hit(1)[0]),
-        8,
-      ),
+      isHitsOn(Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`p${i}`, { n: 1, ammo: AmmoId.PANG }])), 8),
     ).toBe(false);
-    expect(isHits({ to: 'me' }, 8)).toBe(false);
+    expect(isHitsOn([{ n: 1, ammo: AmmoId.PANG }], 8)).toBe(false);
+    expect(isHitsOn('me', 8)).toBe(false);
   });
 });
 
-describe("rc plane fights: the owner checks a shooter's hits", () => {
-  it('takes at most MAX_HITS_PER_S a second from one shooter', () => {
+describe("rc plane fights: the owner takes a shooter's hits from its totals", () => {
+  const take = (f: ToyFights, sent: ToyPlaneState, clock: number, build: ToyBuild = PANG_PLANE) =>
+    f.hitBy('b', sent, sent, build, clock);
+
+  it('takes what the total rose by since the last snapshot, so a lost one loses no hits and a late one adds none', () => {
     const { f, struck } = fights();
-    expect(f.hitBy('b', hit(20), shooter(), 0)).toBe(MAX_HITS_PER_S);
-    expect(f.hitBy('b', hit(5), shooter(), 900)).toBe(0);
-    expect(f.hitBy('c', hit(5), shooter(), 900)).toBe(5); // another shooter has a rate of their own
-    expect(f.hitBy('b', hit(5), shooter(), 1000)).toBe(5);
-    expect(struck.map(s => s.hits)).toEqual([MAX_HITS_PER_S, 5, 5]);
+    expect(take(f, shooter(2), 0)).toBe(2);
+    expect(take(f, shooter(5), 200)).toBe(3); // the snapshot at 3 was lost: its hit still lands
+    expect(take(f, shooter(5), 300)).toBe(0); // the same total again: nothing new
+    expect(take(f, shooter(4), 400)).toBe(0); // and an older one, came late: nothing either
+    expect(struck.map(s => s.hits)).toEqual([2, 3]);
   });
 
-  it('takes none from a shooter further than HIT_RANGE_M off, as drawn here', () => {
+  it('takes no more than the shooter’s shots counter rose by, and SHOTS_SLACK', () => {
     const { f } = fights();
-    expect(f.hitBy('b', hit(3), shooter(planeAt(HIT_RANGE_M + 1, 20, 0)), 0)).toBe(0);
-    expect(f.hitBy('b', hit(3), shooter(planeAt(0, 20 + HIT_RANGE_M - 1, 0)), 0)).toBe(3);
+    expect(take(f, shooter(SHOTS_SLACK + 6, 0), 0)).toBe(SHOTS_SLACK); // says it hit with shots it never fired
+    expect(take(f, shooter(SHOTS_SLACK + 9, 3), 500)).toBe(3);
+  });
+
+  it('takes no more than maxHitsPerS a second, 14 for a pair of gegga guns, refilled as time goes', () => {
+    expect(RATE).toBe(14);
+    const { f } = fights();
+    take(f, shooter(0), 0); // seen first with no hits yet: its counter counts from here
+    expect(take(f, shooter(40, 40), 0)).toBe(RATE);
+    expect(take(f, shooter(45, 45), 250)).toBe(Math.floor(RATE / 4)); // a quarter of a second's worth
+    expect(take(f, shooter(60, 60), 1250)).toBe(RATE); // the bucket holds a second's at most
+  });
+
+  it('takes none from a shooter further than HIT_RANGE_M off, about 55 m, as drawn here', () => {
+    expect(HIT_RANGE_M).toBeGreaterThan(53);
+    expect(HIT_RANGE_M).toBeLessThan(57);
+    const far = fights(),
+      near = fights();
+    expect(
+      far.f.hitBy('b', shooter(3), shooter(3, 3, AmmoId.PANG, planeAt(0, 20, HIT_RANGE_M + 1)), PANG_PLANE, 0),
+    ).toBe(0);
+    expect(
+      near.f.hitBy('b', shooter(3), shooter(3, 3, AmmoId.PANG, planeAt(0, 20, HIT_RANGE_M - 1)), PANG_PLANE, 0),
+    ).toBe(3);
+  });
+
+  it('takes none when this plane is outside HIT_CONE_RAD of the shooter’s nose, as drawn here', () => {
+    const turned = (h: number) => ({ ...planeAt(0, 20, 10), h });
+    const off = fights(),
+      within = fights(),
+      behind = fights();
+    expect(off.f.hitBy('b', shooter(3), turned(HIT_CONE_RAD + 0.05), PANG_PLANE, 0)).toBe(0);
+    expect(within.f.hitBy('b', shooter(3), turned(HIT_CONE_RAD - 0.05), PANG_PLANE, 0)).toBe(3);
+    expect(behind.f.hitBy('b', shooter(3), turned(Math.PI), PANG_PLANE, 0)).toBe(0);
   });
 
   it('takes none from a shooter on its wheels, broken, shot down, or not drawn here yet', () => {
     const { f, struck } = fights();
-    expect(f.hitBy('b', hit(3), shooter(planeAt(5, 0.12, 0)), 0)).toBe(0);
-    expect(f.hitBy('b', hit(3), shooter({ ...planeAt(5, 20, 0), broken: true }), 0)).toBe(0);
-    expect(f.hitBy('b', hit(3), shooter({ ...planeAt(5, 20, 0), wear: 1 }), 0)).toBe(0);
-    expect(f.hitBy('b', hit(3), shooter(null), 0)).toBe(0);
-    expect(f.hitBy('b', hit(3), { plane: planeAt(5, 20, 0), build: undefined }, 0)).toBe(0); // its build not come yet
+    expect(f.hitBy('b', shooter(3), planeAt(0, 0.12, 10), PANG_PLANE, 0)).toBe(0);
+    expect(f.hitBy('b', shooter(6), { ...planeAt(0, 20, 10), broken: true }, PANG_PLANE, 0)).toBe(0);
+    expect(f.hitBy('b', shooter(9), { ...planeAt(0, 20, 10), wear: 1 }, PANG_PLANE, 0)).toBe(0);
+    expect(f.hitBy('b', shooter(12), null, PANG_PLANE, 0)).toBe(0);
+    expect(f.hitBy('b', shooter(15), planeAt(0, 20, 10), undefined, 0)).toBe(0); // its build not come yet
     expect(struck).toHaveLength(0);
   });
 
   it("takes none of an ammo the shooter's build doesn't load, or from a build without guns", () => {
     const { f } = fights();
-    expect(f.hitBy('b', hit(3, AmmoId.GEGGA), shooter(), 0)).toBe(0); // its build loads pang
-    expect(f.hitBy('b', hit(3, AmmoId.GEGGA), shooter(planeAt(5, 20, 0), DEFAULT_BUILDS.RC_PLANE), 0)).toBe(3);
+    expect(take(f, shooter(3, 3, AmmoId.GEGGA), 0)).toBe(0); // its build loads pang
+    expect(take(f, shooter(6, 6, AmmoId.GEGGA), 100, DEFAULT_BUILDS.RC_PLANE)).toBe(3);
     const unarmed = { chassis: 'trainer', motor: 'propeller', ammo: AmmoId.PANG } as const;
-    expect(f.hitBy('c', hit(3), shooter(planeAt(5, 20, 0), unarmed), 0)).toBe(0);
+    expect(fights().f.hitBy('c', shooter(3), shooter(3), unarmed, 0)).toBe(0);
   });
 
-  it("takes none on another player's plane, or on this one while it has none", () => {
-    expect(fights().f.hitBy('b', hit(3, AmmoId.PANG, 'c'), shooter(), 0)).toBe(0);
-    expect(fights(null).f.hitBy('b', hit(3), shooter(), 0)).toBe(0);
+  it("takes none from a total on another player's plane, or while this one has none", () => {
+    const other: ToyPlaneState = { ...shooter(0), hitsOn: { c: { n: 3, ammo: AmmoId.PANG } } satisfies HitsOn };
+    expect(fights().f.hitBy('b', other, other, PANG_PLANE, 0)).toBe(0);
+    expect(fights(null).f.hitBy('b', shooter(3), shooter(3), PANG_PLANE, 0)).toBe(0);
   });
 
-  it('says who shot the plane down, to everyone, with the ammo of their hit', () => {
-    const { f, sent, downs } = fights();
-    for (let s = 0; s < 3; s++) f.hitBy('b', hit(MAX_HITS_PER_S), shooter(), s * 1000);
-    expect(sent).toEqual([{ downed: { by: 'b', ammo: AmmoId.PANG } }]);
-    expect(downs).toEqual(['b']);
+  it('says by whom it was shot down while it is down, and tells its owner once', () => {
+    const { f, toasts, mended } = fights();
+    let n = 0;
+    for (let t = 0; t < 6000 && !f.downedBy(); t += 100) {
+      n += 2;
+      take(f, shooter(n), t);
+    }
+    expect(f.downedBy()).toBe('b');
+    expect(toasts).toEqual(['Pang! Your plane was shot down by player 2.']);
+    mended(); // back at its stand
+    expect(f.downedBy()).toBeUndefined();
+  });
+});
+
+describe('rc plane fights: the shooter hears of a down', () => {
+  it('when the plane as drawn goes down, by this player, once a down', () => {
+    const { f, toasts } = fights();
+    const plane = (wear: number, downedBy?: string): ToyPlaneState => ({ ...planeAt(0, 20, 0), wear, downedBy });
+    f.drawn('b', plane(0.5), 1);
+    f.drawn('b', plane(1, 'me'), 1);
+    f.drawn('b', plane(1, 'me'), 1);
+    expect(toasts).toEqual(["Pang! You shot down player 2's plane."]);
+    f.drawn('b', plane(0), 1); // mended, and down again
+    f.drawn('b', plane(1, 'me'), 1);
+    expect(toasts).toHaveLength(2);
+    f.drawn('c', plane(1, 'b'), 2); // another's down: not this player's to hear of
+    expect(toasts).toHaveLength(2);
   });
 });
 
 describe('rc plane fights: the room’s rule', () => {
+  const take = (f: ToyFights, n: number, clock: number) => f.hitBy('b', shooter(n), shooter(n), PANG_PLANE, clock);
+
   it('lets pang do damage in a room that does damage, the default', () => {
     expect(DEFAULT_ROOM_RULES.toyHits).toBe(ToyHits.DAMAGE);
-    const { f, struck, sent } = fights(planeAt(0, 20, 0), true);
-    for (let s = 0; s < 3; s++) f.hitBy('b', hit(MAX_HITS_PER_S), shooter(), s * 1000);
+    const { f, struck } = fights(planeAt(0, 20, 0), true);
+    for (let t = 0; t < 6000; t += 100) take(f, t / 50, t);
     expect(struck.every(s => s.damages)).toBe(true);
-    expect(sent).toHaveLength(1);
+    expect(f.downedBy()).toBe('b');
   });
 
   it('lets no hit do damage in a room where hits only paint', () => {
-    const { f, struck, sent } = fights(planeAt(0, 20, 0), false);
-    for (let s = 0; s < 5; s++) f.hitBy('b', hit(MAX_HITS_PER_S), shooter(), s * 1000);
-    expect(struck).toHaveLength(5);
+    const { f, struck, toasts } = fights(planeAt(0, 20, 0), false);
+    for (let t = 0; t < 6000; t += 100) take(f, t / 50, t);
+    expect(struck.length).toBeGreaterThan(10);
     expect(struck.every(s => !s.damages)).toBe(true);
-    expect(sent).toHaveLength(0);
+    expect(f.downedBy()).toBeUndefined();
+    expect(toasts).toHaveLength(0);
   });
 
   it('reads the rule from the address, and the default for a word it doesn’t know', () => {
@@ -195,10 +264,10 @@ describe('rc plane fights: the room’s rule', () => {
 });
 
 describe('rc plane fights: what a plane shot down says', () => {
-  it('names the other player by their stand, in Swedish, the verb the ammo’s', () => {
-    expect(downedLine(AmmoId.PANG, true, 1)).toBe('Du pangade ner spelare 2:s plan!');
-    expect(downedLine(AmmoId.PANG, false, 0)).toBe('Nedpangad av spelare 1!');
-    expect(downedLine(AmmoId.GEGGA, true, 2)).toBe('Du geggade ner spelare 3:s plan!');
-    expect(downedLine(AmmoId.PANG, false, null)).toBe('Nedpangad av någon!');
+  it('names the other player by their stand, in English UI text', () => {
+    expect(downedLine(true, 1)).toBe("Pang! You shot down player 2's plane.");
+    expect(downedLine(false, 0)).toBe('Pang! Your plane was shot down by player 1.');
+    expect(downedLine(true, null)).toBe("Pang! You shot down someone's plane.");
+    expect(downedLine(false, null)).toBe('Pang! Your plane was shot down by someone.');
   });
 });

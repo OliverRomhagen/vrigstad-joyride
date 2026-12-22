@@ -135,8 +135,11 @@ export interface Multiplayer {
   readonly onFoot: number;
   /** whether `c` is one of the village's own cars, which the room shares */
   isVillageCar(c: Car): boolean;
-  /** a shot of this player's plane hit the plane of the player `to`, as drawn here (lab rc) */
-  toyHit(to: string, ammo: AmmoId): void;
+  /**
+   * a shot of this player's plane hit the plane of the player `to`, as drawn here (lab rc); false when it doesn't count,
+   * with this player's own plane shot down
+   */
+  toyHit(to: string, ammo: AmmoId): boolean;
 }
 
 /** Joins the room, and shows it in the menu's Friends tab. */
@@ -285,8 +288,6 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
       return running ? remotes.onFoot : 0;
     },
     isVillageCar: c => running && session.isVillageCar(c),
-    toyHit: (to, ammo) => {
-      if (running) session.toyHit(to, ammo);
-    },
+    toyHit: (to, ammo) => running && session.toyHit(to, ammo),
   };
 }

@@ -1,72 +1,66 @@
 // Multiplayer prototype (lab: multiplayer) with the RC toys (lab rc, #703): planes shooting each other. The shooter
-// sees its own shots pass another player's plane as it draws it, and tells that player, a batch of hits at a time; the
-// plane's owner checks what it is told against what it sees, and takes the hits on its own plane (sim/toy-hits.ts),
-// which only its owner flies. When they shoot it down, the owner says who did. No three.js or DOM here.
-import { ToyKind } from '#game/rc-lab';
-import { AMMOS, type Ammo, AmmoId } from '#game/sim/ammo';
-import { buildToy, type GunPart, type ToyBuild } from '#game/sim/toy-parts';
+// sees its own shots pass another player's plane as it draws it, and counts them: a running total per victim, which
+// rides its plane in every snapshot (net/toys.ts, HitsOn), so no hit needs a message of its own, and a lost or late
+// snapshot loses none and repeats none. The plane's owner checks the totals against what it sees, and takes the hits
+// it hadn't taken yet on its own plane (sim/toy-hits.ts), which only its owner flies. Shot down, its snapshots say by
+// whom while it is down, and the shooter is told when the plane as drawn goes down. No three.js or DOM here.
+import { AMMOS, type Ammo, type AmmoId } from '#game/sim/ammo';
+import { RC_PLANE } from '#game/sim/rc-plane';
+import { buildToy, type GunPart, type ToyBuild, type ToyNumbers } from '#game/sim/toy-parts';
 import { hash01 } from '#world/random';
-import type { ToyPlaneState } from './toys';
+import type { HitsOn, ToyPlaneState } from './toys';
 
-/** Hits on the toy `toy` of the player `to`, by a gun firing `ammo`. */
-export interface ToyHit {
-  to: string;
-  toy: ToyKind;
-  ammo: AmmoId;
-  hits: number;
-}
-
-/** A player's plane was shot down, by `by`, whose last hit on it was of `ammo`. */
-export interface Downed {
-  by: string;
-  ammo: AmmoId;
-}
-
-/** What the toys' fights say to the other players, reliably: hits a shooter saw, and a plane shot down. */
-export interface ToyFightMessage {
-  hit?: ToyHit[];
-  downed?: Downed;
-}
-
-/** ms a shooter gathers hits before it sends them, in one message */
-export const HIT_BATCH_MS = 100;
-/** hits a second the owner takes from one shooter at most: past a pair of guns' every shot landing */
-export const MAX_HITS_PER_S = 8;
-/** hits one entry of a batch may say at most: more can't land in HIT_BATCH_MS, and a peer may say anything */
-const MAX_HITS_SENT = 20;
-/** m from the owner's plane, as its owner draws the shooter's, past which a shooter's hits aren't taken */
-export const HIT_RANGE_M = 40;
+/** ms a victim stays in a shooter's snapshots after its last hit: long enough for a lost snapshot or two to be made up */
+export const HITS_KEPT_MS = 2000;
+/** a running total a peer may send at most: far past any fight, so a total never wraps */
+const MAX_HITS_TOTAL = 1e9;
+/** m a toy gun's shot can land a hit at: at 45 m/s it takes 0.9 s to fly 40 m, dropping 4 m under its aim */
+const GUN_REACH_M = 40;
+/** m/s the trainer flies at, flat out: √(thrust / drag) */
+const PLANE_TOP_MS = Math.sqrt(RC_PLANE.THRUST_MS2 / RC_PLANE.DRAG_PER_M);
+/**
+ * s each player's plane is drawn behind where it is, on the other's screen: INTERP_DELAY_MS (0.12 s), a link's delay
+ * (about 0.2 s through the relay) and up to a snapshot's period (0.07 s) before the total goes out, rounded up
+ */
+const HIT_LAG_S = 0.45;
+/**
+ * m between the two planes, as the owner has them (its own where it is, the shooter's as drawn), past which a shooter's
+ * hits aren't taken: the gun's reach, and as far again as both planes can fly flat out while each is drawn behind
+ * where it is on the other's screen. About 55 m
+ */
+export const HIT_RANGE_M = GUN_REACH_M + 2 * PLANE_TOP_MS * HIT_LAG_S;
+/**
+ * rad off the nose of the shooter as drawn here that the owner's plane may be for its hits to be taken: the guns fire
+ * straight ahead, so 35° is all slack, for the shooter turning while it is drawn behind
+ */
+export const HIT_CONE_RAD = (35 * Math.PI) / 180;
+/** hits a shooter may land past the rise in its shots counter: a shot counted in a snapshot that was lost or late */
+export const SHOTS_SLACK = 4;
 /** m above the ground that a plane counts as flying: a shooter's on its wheels can't have hit anything */
 const FLYING_M = 0.3;
 
-const AMMO_IDS: readonly string[] = AMMOS.map(a => a.id),
-  TOY_KINDS: readonly string[] = Object.values(ToyKind);
+const AMMO_IDS: readonly string[] = AMMOS.map(a => a.id);
 const isStr = (v: unknown) => typeof v === 'string' && v.length < 80;
 
-/** Whether a batch of hits from a peer is whole: a list no longer than a room, each entry named as the toys are. */
-export const isHits = (v: unknown, maxEntries: number): v is ToyHit[] =>
-  Array.isArray(v) &&
-  v.length <= maxEntries &&
-  v.every(
-    (h: ToyHit) =>
-      !!h &&
-      isStr(h.to) &&
-      TOY_KINDS.includes(h.toy) &&
-      AMMO_IDS.includes(h.ammo) &&
-      Number.isInteger(h.hits) &&
-      h.hits > 0 &&
-      h.hits <= MAX_HITS_SENT,
+/** Whether the totals a peer sends are whole: an object of no more victims than a room holds, each a count and an ammo. */
+export const isHitsOn = (v: unknown, maxEntries: number): v is HitsOn => {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+  const entries = Object.entries(v);
+  return (
+    entries.length <= maxEntries &&
+    entries.every(
+      ([to, t]) =>
+        isStr(to) && !!t && Number.isInteger(t.n) && t.n >= 0 && t.n <= MAX_HITS_TOTAL && AMMO_IDS.includes(t.ammo),
+    )
   );
+};
 
-/** Whether a word that a plane was shot down is whole. */
-export const isDowned = (v: unknown): v is Downed =>
-  !!v && isStr((v as Downed).by) && AMMO_IDS.includes((v as Downed).ammo);
-
-/** What the owner sees of a shooter, to check their hits against: their plane as drawn here, and its build. */
-export interface Shooter {
-  plane: Readonly<ToyPlaneState> | null;
-  build: ToyBuild | undefined;
-}
+/**
+ * Hits a second the owner takes from a shooter at most: every shot of its guns landing, ceil(guns / cooldown), 14 for a
+ * pair of gegga guns. Never reached in a fair fight: a cap against a peer that says more than its guns can fire.
+ */
+export const maxHitsPerS = (n: Pick<ToyNumbers, 'guns'>) =>
+  n.guns.length ? Math.ceil(n.guns.length / n.guns[0].gun.coolS) : 0;
 
 /** What the fights read from the rest of the game. */
 export interface ToyFightsDeps {
@@ -80,109 +74,159 @@ export interface ToyFightsDeps {
   struck(ammo: Ammo, gun: Pick<GunPart, 'sizeK' | 'damage'>, hits: number, seed: number, damages: boolean): boolean;
   /** whether the room's rule lets hits do damage (ToyHits.DAMAGE) */
   damages(): boolean;
-  send(m: ToyFightMessage): void;
-  /** this player's plane was shot down by `by`, with `ammo` */
-  shotDown(by: string, ammo: AmmoId): void;
+  /** the stand of the player `id`'s toys, which names them until players have names; null when not seen */
+  seatOf(id: string): number | null;
+  /** tells this player what happened in a fight */
+  toast(line: string): void;
 }
 
-type Taken = { since: number; hits: number }; // a shooter's hits taken in the second from `since` (ms)
+/** A shooter's running total on one victim, the ammo of its last hit, and when that was (ms, this clock). */
+type Total = { n: number; ammo: AmmoId; at: number };
 
-/** This player's side of the fights: the hits it saw its shots land, and those it is told of on its own plane. */
+/**
+ * What the owner has seen of a shooter: the total of its hits on this player's plane, its shots counter, the hits its
+ * shots still allow (the counter's rise, and SHOTS_SLACK), and a bucket of hits refilled at maxHitsPerS, as of `at`.
+ */
+type Seen = { n: number; shots: number; owed: number; tokens: number; at: number };
+
+/** This player's side of the fights: the hits it saw its shots land, and those it takes on its own plane. */
 export class ToyFights {
   private readonly g: ToyFightsDeps;
-  private readonly pending = new Map<string, ToyHit>(); // the batch being gathered, by whom and with what
-  private batchSince = Number.NEGATIVE_INFINITY; // this clock when the batch's first hit came
-  private readonly taken = new Map<string, Taken>();
+  private readonly totals = new Map<string, Total>(); // as the shooter: by victim
+  private readonly seen = new Map<string, Seen>(); // as the owner: by shooter
+  private readonly downSeen = new Set<string>(); // the players whose plane is drawn shot down here, told once a down
+  private downer: string | undefined; // who shot this player's plane down, while it is down
   private struckN = 0; // hits taken so far, for each one's roll
 
   constructor(g: ToyFightsDeps) {
     this.g = g;
   }
 
-  /** A shot of this player's plane hit the plane of `to`, as drawn here: one more for the next batch. */
-  shot(to: string, ammo: AmmoId, clock: number) {
-    if (!this.pending.size) this.batchSince = clock;
-    const key = to + '|' + ammo,
-      h = this.pending.get(key);
-    if (h) h.hits = Math.min(MAX_HITS_SENT, h.hits + 1);
-    else this.pending.set(key, { to, toy: ToyKind.PLANE, ammo, hits: 1 });
+  /**
+   * A shot of this player's plane hit the plane of `to`, as drawn here: one more on their total. Refused (false) once this
+   * player's own plane is shot down, or gone: its shots still in the air hit nobody then.
+   */
+  shot(to: string, ammo: AmmoId, clock: number): boolean {
+    const mine = this.g.plane();
+    if (!mine || mine.wear >= 1) return false;
+    const t = this.totals.get(to);
+    if (t) {
+      t.n++;
+      t.ammo = ammo;
+      t.at = clock;
+    } else this.totals.set(to, { n: 1, ammo, at: clock });
+    return true;
   }
 
-  /** The batch to send now, once HIT_BATCH_MS has passed since its first hit; null while there is none to send. */
-  batch(clock: number): ToyHit[] | null {
-    if (!this.pending.size || clock - this.batchSince < HIT_BATCH_MS) return null;
-    const out = [...this.pending.values()];
-    this.pending.clear();
+  /** The totals to send with this player's plane: the victims hit in the last HITS_KEPT_MS; undefined for none. */
+  hitsOn(clock: number): HitsOn | undefined {
+    let out: HitsOn | undefined;
+    for (const [to, t] of this.totals)
+      if (clock - t.at <= HITS_KEPT_MS) {
+        out ??= {};
+        out[to] = { n: t.n, ammo: t.ammo };
+      }
     return out;
   }
 
+  /** Who shot this player's plane down, while it is down: sent with it, so the shooter hears; undefined otherwise. */
+  downedBy(): string | undefined {
+    const mine = this.g.plane();
+    if (!mine || mine.wear < 1) this.downer = undefined;
+    return this.downer;
+  }
+
   /**
-   * Hits `from` says it landed: those on this player's plane are taken, after the checks. Only as many a second as
-   * MAX_HITS_PER_S; only from a shooter whose plane flies, within HIT_RANGE_M of this one, as drawn here; only of the
-   * ammo its build loads, with its build's gun. What the plane is immune to (sim/toy-hits.ts) doesn't land. Returns the
-   * hits taken.
+   * A newer snapshot of the player `from`'s plane, `sent`, came: the hits on this player's plane that its total has
+   * risen by since the last are taken, after the checks, against `drawn`, their plane as drawn here, and `build`, its
+   * build. Only from a shooter whose plane flies, within HIT_RANGE_M and with this plane inside HIT_CONE_RAD of its
+   * nose; only of the ammo its build loads, with its build's gun; and no more than its shots counter rose by (and
+   * SHOTS_SLACK), nor than maxHitsPerS refills. Hits refused are never taken later. Returns the hits taken.
    */
-  hitBy(from: string, hits: readonly ToyHit[], shooter: Shooter, clock: number): number {
-    const mine = this.g.plane(),
-      they = shooter.plane,
-      numbers = shooter.build && buildToy(shooter.build).numbers;
-    if (!mine || !they || !numbers?.guns.length) return 0;
-    if (they.broken || they.wear >= 1 || they.y < FLYING_M) return 0;
-    if (Math.hypot(they.x - mine.x, they.y - mine.y, they.z - mine.z) > HIT_RANGE_M) return 0;
-    const ammo = AMMOS.find(a => a.id === numbers.ammo),
-      { gun } = numbers.guns[0];
-    let n = 0;
-    for (const h of hits) {
-      if (h.to !== this.g.me || h.toy !== ToyKind.PLANE || h.ammo !== numbers.ammo || !ammo) continue;
-      n += this.take(from, ammo, gun, h.hits, clock);
+  hitBy(
+    from: string,
+    sent: Readonly<ToyPlaneState>,
+    drawn: Readonly<ToyPlaneState> | null,
+    build: ToyBuild | undefined,
+    clock: number,
+  ): number {
+    const numbers = build ? buildToy(build).numbers : null,
+      rate = numbers ? maxHitsPerS(numbers) : 0;
+    let s = this.seen.get(from);
+    if (!s) {
+      s = { n: 0, shots: sent.shots, owed: SHOTS_SLACK, tokens: rate, at: clock };
+      this.seen.set(from, s);
+    }
+    // a counter that went back is a player who reloaded: it counts from there
+    if (sent.shots > s.shots) s.owed += sent.shots - s.shots;
+    s.shots = sent.shots;
+    s.owed = Math.min(s.owed, rate + SHOTS_SLACK);
+    s.tokens = Math.min(rate, s.tokens + (rate * Math.max(0, clock - s.at)) / 1000);
+    s.at = clock;
+    const total = sent.hitsOn?.[this.g.me];
+    if (!total) return 0;
+    const fresh = total.n - s.n;
+    s.n = total.n; // and a total that went back is one that reloaded too
+    if (fresh <= 0 || !numbers || !this.fair(drawn, numbers, total.ammo)) return 0;
+    const ammo = AMMOS.find(a => a.id === total.ammo)!,
+      n = Math.min(fresh, Math.floor(s.tokens), s.owed);
+    if (n <= 0) return 0;
+    s.tokens -= n;
+    s.owed -= n;
+    if (this.g.struck(ammo, numbers.guns[0].gun, n, hash01(from, this.struckN++), this.g.damages())) {
+      this.downer = from;
+      this.g.toast(downedLine(false, this.g.seatOf(from)));
     }
     return n;
   }
 
-  // takes up to `hits` of the shooter's, within their rate. The hit that shoots the plane down is the last on it, so its
-  // shooter is who shot it down: everyone is told
-  private take(from: string, ammo: Ammo, gun: GunPart, hits: number, clock: number) {
-    let t = this.taken.get(from);
-    if (!t || clock - t.since >= 1000) {
-      t = { since: clock, hits: 0 };
-      this.taken.set(from, t);
+  // whether hits of `ammo` from a shooter drawn at `they`, built as `numbers`, can have landed on this player's plane
+  private fair(they: Readonly<ToyPlaneState> | null, numbers: ToyNumbers, ammo: AmmoId) {
+    const mine = this.g.plane();
+    if (!mine || !they || !numbers.guns.length || ammo !== numbers.ammo) return false;
+    if (they.broken || they.wear >= 1 || they.y < FLYING_M) return false;
+    // the heights are above the ground under each, which is near enough the same ground this close
+    const dx = mine.x - they.x,
+      dy = mine.y - they.y,
+      dz = mine.z - they.z,
+      d = Math.hypot(dx, dy, dz);
+    if (d > HIT_RANGE_M) return false;
+    if (d < 1) return true; // as good as touching: any way it points
+    const cp = Math.cos(they.pitch),
+      ahead = (Math.sin(they.h) * cp * dx + Math.sin(they.pitch) * dy - Math.cos(they.h) * cp * dz) / d;
+    return ahead >= Math.cos(HIT_CONE_RAD);
+  }
+
+  /**
+   * The plane of the player `id` is drawn here as `plane` this frame, at the stand `seat`: the first frame it is drawn
+   * shot down, by this player, says so, once a down.
+   */
+  drawn(id: string, plane: Readonly<ToyPlaneState>, seat: number) {
+    if (plane.wear < 1) {
+      this.downSeen.delete(id);
+      return;
     }
-    const n = Math.min(hits, MAX_HITS_PER_S - t.hits);
-    if (n <= 0) return 0;
-    t.hits += n;
-    if (this.g.struck(ammo, gun, n, hash01(from, this.struckN++), this.g.damages())) {
-      this.g.send({ downed: { by: from, ammo: ammo.id } });
-      this.g.shotDown(from, ammo.id);
-    }
-    return n;
+    if (this.downSeen.has(id)) return;
+    this.downSeen.add(id);
+    if (plane.downedBy === this.g.me) this.g.toast(downedLine(true, seat));
   }
 
   /** Forgets a player who left. */
   drop(peer: string) {
-    this.taken.delete(peer);
-    for (const [key, h] of this.pending) if (h.to === peer) this.pending.delete(key);
+    this.totals.delete(peer);
+    this.seen.delete(peer);
+    this.downSeen.delete(peer);
   }
 }
 
-/**
- * What a plane shot down says, to whoever shot it (`shooter`) or whose it was, naming the other: by their stand, `seat`,
- * until players have names; null for one not seen. In local Swedish, the verb the ammo's.
- */
-const DOWN_LINES: Readonly<
-  Partial<Record<AmmoId, { shooter: (whose: string) => string; victim: (who: string) => string }>>
-> = {
-  [AmmoId.GEGGA]: { shooter: whose => `Du geggade ner ${whose} plan!`, victim: who => `Nedgeggad av ${who}!` },
-  [AmmoId.PANG]: { shooter: whose => `Du pangade ner ${whose} plan!`, victim: who => `Nedpangad av ${who}!` },
-};
-
 /** A player's name for now: the stand their toys belong to, counted from 1, or someone not seen. */
-const nameOf = (seat: number | null) => (seat === null ? 'någon' : `spelare ${seat + 1}`);
-/** "spelare 2:s", "någons": a name's genitive, with a colon after a number as Swedish writes it. */
-const genitive = (name: string) => (/\d$/.test(name) ? `${name}:s` : `${name}s`);
+const nameOf = (seat: number | null) => (seat === null ? 'someone' : `player ${seat + 1}`);
 
-/** The toast for a plane shot down with `ammo`: to its shooter (`shooter`), or to whose it was, naming the other by `seat`. */
-export function downedLine(ammo: AmmoId, shooter: boolean, seat: number | null) {
-  const lines = DOWN_LINES[ammo] ?? DOWN_LINES[AmmoId.PANG]!,
-    name = nameOf(seat);
-  return shooter ? lines.shooter(genitive(name)) : lines.victim(name);
+/**
+ * The toast for a plane shot down: to its shooter (`shooter`), or to whose it was, naming the other by their stand,
+ * `seat`, until players have names; null for one not seen. Only pang shoots a plane down.
+ */
+export function downedLine(shooter: boolean, seat: number | null) {
+  const name = nameOf(seat);
+  return shooter ? `Pang! You shot down ${name}'s plane.` : `Pang! Your plane was shot down by ${name}.`;
 }

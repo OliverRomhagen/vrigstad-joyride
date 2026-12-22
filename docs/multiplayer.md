@@ -447,17 +447,24 @@ again, and they meet as above: the room carries on, with every car where it last
 each window times a sender's snapshots against its own `performance.now()`, by the shortest delay seen from them in
 the last 3 s.
 
-**Room rules.** The host's rules for the room travel reliably as `{ rules }` (`src/game/net/room-rules.ts`): in the
-welcome to each guest, and again when the host changes one. A guest plays by the last it heard from its host, and
-takes only the fields it knows. The first is `toyHits` (`damage`, the default, or `paint`), set by the host's
-`room toy-hits` console line or `?toy-hits=` in their address; a menu, and a friendly-fire rule, come later.
+**Room rules.** The host's rules for the room travel as `rules` (`src/game/net/room-rules.ts`), never in a message
+of their own: with the first message of the reliable welcome to each guest, and with the host's next three snapshots
+when the host changes one (three, as a lost snapshot may be). A guest plays by the last it heard from its host, and
+takes only the fields it knows. When the host leaves, the guest who takes over keeps the rules as they were. The first
+is `toyHits` (`damage`, the default, or `paint`), set by the host's `room toy-hits` console line or `?toy-hits=` in
+their address; a friendly-fire rule comes later.
 
 **RC planes shooting each other** (with lab rc, #703; `src/game/net/toy-fights.ts`). The shooter tests its own
-shots against the other planes as it draws them, and sends what landed every 100 ms in one reliable message,
-`{ hit: [{ to, toy, ammo, hits }] }`. Only the plane's owner changes it: it takes at most 8 hits a second from one
-shooter, and only from one whose plane flies within 40 m of its own, as the owner draws it, with the ammo its build
-loads. The hit that shoots a plane down is the last on it, so the owner tells everyone `{ downed: { by, ammo } }`. A
-plane's `wear` and `paint` then go out in its snapshots for everyone to draw.
+shots against the other planes as it draws them and counts what landed: a running total per victim, which rides its
+own plane in every snapshot as `hitsOn: { [victim]: { n, ammo } }` (only victims hit in the last 2 s), so a fight adds
+no message of its own. Only the plane's owner changes it, by the difference from the last total it saw: a lost
+snapshot loses no hits, and a late or repeated one adds none. It takes no more hits from one shooter than its guns can
+land (14 a second for a pair, refilled as it goes) or than its `shots` counter rose by, and only from one whose plane
+flies within about 55 m of its own and has it within 35° of its nose, as the owner draws it, with the ammo its build
+loads. A plane shot down says by whom in its snapshots (`downedBy`) while it is down, and the shooter is told when the
+plane as drawn goes down. Its `wear` and `paint` go out in its snapshots for everyone to draw, left out while they
+are 0. As with a car's damage, the owner applies the hits to its own plane, so a player who changes their game can
+ignore them: trusted among friends, as cars are. Toy shots hurt nobody else: a toy's pang wears only planes.
 
 ### Across two computers: the `webrtc` connector
 

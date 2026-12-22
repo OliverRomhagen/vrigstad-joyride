@@ -26,7 +26,9 @@ export interface ToyCarState {
  * airspeed (m/s); whether its motor runs, whether it lies broken, how many shots its guns have fired so far, and its
  * parts, sent as the car's are. The others fire as many from where they draw it (remote-toys.ts), so their shots and
  * splats are theirs to work out, not sent. What the others' guns did to it, its `wear` (1 shot down) and its
- * `paint`, of the ammo `paintAmmo`, its owner works out and sends (sim/toy-hits.ts).
+ * `paint`, of the ammo `paintAmmo`, its owner works out and sends (sim/toy-hits.ts); while it is shot down, `downedBy`
+ * says by whom. `hitsOn` is what its own guns did: the running total of hits on each player's plane it hit lately
+ * (net/toy-fights.ts).
  */
 export interface ToyPlaneState {
   x: number;
@@ -42,8 +44,13 @@ export interface ToyPlaneState {
   wear: number;
   paint: number;
   paintAmmo: AmmoId | null;
+  downedBy?: string;
+  hitsOn?: HitsOn;
   build?: ToyBuild;
 }
+
+/** A shooter's running totals of hits, by the id of the player whose plane they landed on, with the ammo of the last. */
+export type HitsOn = Record<string, { n: number; ammo: AmmoId }>;
 
 /**
  * One player's toys at one moment: the stand they belong to (`seat`), which toy's remote the player holds, if any, and
@@ -112,6 +119,7 @@ export function copyToys(from: Toys, to: Toys): Toys {
     wear: p.wear,
     paint: p.paint,
     paintAmmo: p.paintAmmo,
+    downedBy: p.downedBy,
     build: p.build,
   });
   return to;
