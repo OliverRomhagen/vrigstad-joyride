@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { Crowd, type CrowdDeps, MAD_GIVE_UP_M, MAD_S, MAD_SHOUT_GAP_S, type Npc, SHOVE_HP } from '#game/pedestrians';
+import {
+  Crowd,
+  type CrowdDeps,
+  DARK_WALK_ON_S,
+  MAD_GIVE_UP_M,
+  MAD_S,
+  MAD_SHOUT_GAP_S,
+  NIGHT_PACE_UP,
+  NIGHT_STOP_CUT,
+  NIGHT_WALK_LONGER,
+  type Npc,
+  SHOVE_HP,
+  STAND_MIN_LIGHT,
+} from '#game/pedestrians';
 import type { CarBody } from '#game/sim/car-body';
 import { GLANCE_BASE_M, GLANCE_RAGGAR_M, RAGGAR_MAX } from '#game/sim/raggar';
 import type { BuildingIndex } from '#world/buildings';
@@ -17,6 +30,9 @@ function crowd() {
   const player = { x: 0, z: 0 },
     // knocks: whether the ragdolls take a car's hit (your car, fast enough, room for one more): they decide, not the crowd
     drive = { inCar: false, outOfReach: false, airborne: false, knocks: false, raggar: 0 },
+    // how dark it is, and how lit the ground is wherever anyone stands (one value for the whole path)
+    sky = { dark: 0, light: 1 },
+    rolls = { n: 0 }, // how often the game's stream was rolled
     cars: CarBody[] = [];
   const path: RoadLine = {
     p: [
@@ -33,7 +49,15 @@ function crowd() {
     labels: [],
     walkOffset: () => 0,
     coarse: false,
-    rnd: () => 0.5,
+    hour: 10,
+    get dark() {
+      return sky.dark;
+    },
+    lightAt: () => sky.light,
+    rnd: () => {
+      rolls.n++;
+      return 0.5;
+    },
     pick: a => a[0],
     advance: n => {
       n.dir = -n.dir;
@@ -92,7 +116,7 @@ function crowd() {
   const run = (secs: number) => {
     for (let t = 0; t < secs; t += 0.05) c.update(player, 0.05);
   };
-  return { c, n, player, drive, cars, toasts, later, hurts, shoves, run };
+  return { c, n, player, drive, sky, rolls, cars, toasts, later, hurts, shoves, run };
 }
 
 describe('pedestrians glancing at your car', () => {
@@ -110,6 +134,24 @@ describe('pedestrians glancing at your car', () => {
   it('turn to look at a loud car from further off than at a plain one', () => {
     expect(standingBetween(RAGGAR_MAX)).toBeCloseTo(-Math.PI / 2, 1); // facing west, at the player
     expect(standingBetween(0)).toBe(0); // still facing north
+  });
+});
+
+describe('a crowd larger than the area and the hour want', () => {
+  // the fixture's grid has no roads, so it wants nobody: everyone is one too many
+  it('loses one calm person at a time, far from the player, never anyone near, angry or knocked down', () => {
+    const w = crowd();
+    const far: Npc = { ...w.n, x: 180 },
+      farther: Npc = { ...w.n, x: 190 },
+      angry: Npc = { ...w.n, x: 185, mad: MAD_S },
+      down: Npc = { ...w.n, x: 175, down: true };
+    w.c.npcs.push(angry, down, far, farther);
+    w.c.update(w.player, 0.05);
+    expect(w.c.npcs).toHaveLength(4); // one went: the last calm one
+    expect(w.c.npcs).not.toContain(farther);
+    expect(w.c.npcs).toContain(w.n); // 30 m away: too near
+    expect(w.c.npcs).toContain(angry);
+    expect(w.c.npcs).toContain(down);
   });
 });
 
@@ -231,5 +273,80 @@ describe('pedestrians you drive into', () => {
     w.n.idle = 0;
     w.c.stare(w.n, 5, 10);
     expect(w.n.idle).toBe(0);
+  });
+});
+
+describe('pedestrians after dark', () => {
+  // walking on and on, with no stop due: how far they get in 2 s
+  const walked = (dark: number) => {
+    const w = crowd();
+    Object.assign(w.n, { idle: 0, walk: 1e9 });
+    w.sky.dark = dark;
+    const t0 = w.n.t;
+    w.run(2);
+    return w.n.t - t0;
+  };
+  // one step at the end of a walk: the stop they take and the walk after it, and how often the game's stream rolled
+  const stopAt = (dark: number, light = 1) => {
+    const w = crowd();
+    Object.assign(w.n, { idle: 0, walk: 0.01 });
+    w.sky.dark = dark;
+    w.sky.light = light;
+    w.c.update(w.player, 0.05);
+    return { idle: w.n.idle, walk: w.n.walk, rolls: w.rolls.n, w };
+  };
+
+  it('walk faster in the dark, eased in with it', () => {
+    const day = walked(0);
+    expect(walked(1)).toBeCloseTo(day * (1 + NIGHT_PACE_UP), 6);
+    expect(walked(0.5)).toBeCloseTo(day * (1 + NIGHT_PACE_UP / 2), 6); // halfway through dusk: halfway there
+  });
+
+  it('stop less long and less often in the dark, eased in with it', () => {
+    const day = stopAt(0),
+      night = stopAt(1),
+      dusk = stopAt(0.5);
+    expect(day.idle).toBe(3 + 0.5 * 12); // the stop the rolls give by day, as before
+    expect(night.idle).toBeCloseTo(day.idle * (1 - NIGHT_STOP_CUT), 6);
+    expect(night.walk).toBeCloseTo(day.walk * (1 + NIGHT_WALK_LONGER), 6);
+    expect(dusk.idle).toBeCloseTo(day.idle * (1 - NIGHT_STOP_CUT / 2), 6);
+  });
+
+  it("don't stand about where it's dark: they walk on and stop under the next light", () => {
+    const dark = stopAt(1, STAND_MIN_LIGHT / 2);
+    expect(dark.idle).toBe(0);
+    expect(dark.walk).toBe(DARK_WALK_ON_S);
+    dark.w.sky.light = 1; // walked on into a lamp's pool
+    dark.w.run(DARK_WALK_ON_S + 0.1);
+    expect(dark.w.n.idle).toBeGreaterThan(0);
+  });
+
+  it('by day the light at their feet makes no difference', () => {
+    expect(stopAt(0, 0).idle).toBe(stopAt(0, 1).idle);
+  });
+
+  it("roll the game's stream the same for a stop by day and by night, and not at all while looking for light", () => {
+    const day = stopAt(0).rolls,
+      none = stopAt(0, 1),
+      walkOn = stopAt(1, 0);
+    expect(day).toBeGreaterThan(0);
+    expect(stopAt(1).rolls).toBe(day); // a stop at night, in the light: the same two rolls
+    // walking on from a dark spot rolls nothing: one roll fewer per number a stop takes
+    Object.assign(none.w.n, { walk: 1e9 }); // a step with no stop due, to count what the rest of the step rolls
+    const before = none.w.rolls.n;
+    none.w.c.update(none.w.player, 0.05);
+    const rest = none.w.rolls.n - before;
+    expect(walkOn.rolls).toBe(rest);
+    expect(day - rest).toBe(2);
+  });
+
+  it('never cut a stare short: someone stared at in the dark stands the stare out', () => {
+    const w = crowd();
+    Object.assign(w.n, { idle: 0, walk: 1e9 });
+    w.sky.dark = 1;
+    w.c.stare(w.n, 5, 3);
+    w.run(2.5);
+    expect(w.n.idle).toBeGreaterThan(0); // still standing, not hurried on by the night
+    expect(w.n.idle).toBeCloseTo(3 - 2.5, 1);
   });
 });

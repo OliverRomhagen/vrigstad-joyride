@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BoxPart } from '#game/box-part';
+import { PLAT_PELLE } from '#game/cast/plat-pelle';
 import { SKROTEN_HOURS } from '#game/opening-hours';
 import {
   CONTAINERS,
@@ -35,10 +36,12 @@ import { pointInPolygon } from '#world/polygon';
 import { makeRnd } from '#world/random';
 import { col, srgb } from '#world/three-legacy';
 import { oilTexture } from './car-damage';
-import { boxGeo, carGeo, mergeGeo, type Person, paintMat, personParts } from './models';
+import { castWalker } from './cast-mesh';
+import { blob, blobParts, boxGeo, carGeo, mergeGeo, paintMat } from './models';
 import { ringMaterial, SKROT_COLOUR } from './places';
 import { HAND_FONT } from './price-tags';
 import { BODY_NODE, CIVILIAN_CAR_TYPES, isPaintedPanel, VEHICLES } from './vehicle-registry';
+import { easeHeading } from './watch';
 
 const LIFT_RING_FLOAT_M = 0.02; // the lift's ring stands this far off the floor
 const LIFT_OIL_N = 3; // oil pools under the lift, besides the four over the floor
@@ -119,7 +122,7 @@ export interface SkrotenMeshDeps {
 
 /** The yard and Plåt-Pelle; `update` turns him towards you. */
 export class SkrotenMeshes {
-  private readonly owner: Person;
+  private readonly owner: THREE.Group;
   private readonly nightLevel: () => number;
   private readonly calm: Pick<MediaQueryList, 'matches'>;
   private neon: ((night: number, t: number, steady: boolean) => void) | null = null;
@@ -460,9 +463,7 @@ export class SkrotenMeshes {
       dx = you.x - n.position.x,
       dz = you.z - n.position.z;
     if (Math.hypot(dx, dz) > OWNER_SEES_M) return;
-    let d = Math.atan2(dx, -dz) - this.ownerH;
-    d = Math.atan2(Math.sin(d), Math.cos(d));
-    this.ownerH += d * Math.min(1, dt * OWNER_TURN_K);
+    this.ownerH = easeHeading(this.ownerH, Math.atan2(dx, -dz), dt, OWNER_TURN_K);
     n.rotation.y = -this.ownerH;
   }
 }
@@ -686,19 +687,18 @@ function liftRing(ws: Workshop) {
   return ring;
 }
 
-/** Plåt-Pelle: blue overalls, a red cap with a peak, and a grey beard. Standing at the origin, facing −z. */
-export function platPelle(): Person {
-  // a real shadow, unlike the pedestrians: he stands still, close up, among things that all cast one, and it's 3 draw calls
-  const owner = personParts('#2f4f7f', '#2f4f7f', '#b8322a', false, true);
-  owner.add(
-    new THREE.Mesh(
-      boxGeo([
-        [0.29, 0.04, 0.16, 0, 1.74, -0.21, '#b8322a'],
-        [0.27, 0.12, 0.06, 0, 1.52, -0.15, '#b9b4aa'],
-      ]),
-      paintMat,
-    ),
-  );
+/**
+ * Plåt-Pelle, as the cast's builder draws him (#game/cast/plat-pelle.ts): arms crossed over his belly, a patch on his
+ * cap. Standing at the origin, facing −z, as the yard places him.
+ */
+export function platPelle(): THREE.Group {
+  const owner = new THREE.Group(),
+    // a real shadow, unlike the pedestrians: he stands close up, among things that all cast one. His legs are drawn
+    // apart, to swing once he walks the yard (#449)
+    body = castWalker(PLAT_PELLE).root;
+  body.rotation.y = Math.PI; // the cast faces +z
+  owner.add(body);
+  blob(owner, blobParts.personBlobM, blobParts.personBlobM); // and the blob everyone has
   return owner;
 }
 

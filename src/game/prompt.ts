@@ -12,6 +12,7 @@ import { KIOSK_HOURS } from './opening-hours';
 import type { Place } from './places';
 import { tooFastToGetOut } from './player';
 import { PART_SLOTS } from './sim/car-part-types';
+import { hasHydraulics } from './sim/parts/suspension';
 import { hasLimiterSwitch } from './sim/upgrades';
 import type { GameState } from './state';
 import { DOG_NAME } from './yard-dog';
@@ -74,6 +75,7 @@ export interface ActionPromptDeps {
   nearOwner(): boolean; // you stand on foot next to Plåt-Pelle
   nearDog(): boolean; // you stand on foot next to Bulten, and can pet him
   nearRange(): boolean; // you stand on foot at the shooting range's firing line, where E starts a round (#545)
+  readonly wandOut: boolean; // you play with your cat with the wand, and E puts it away (cats.ts)
   nearCat(): Cat | null;
   nearestCar(): Car | null;
   catFirst(kt: Cat | null, pl: Place | null): boolean;
@@ -150,6 +152,9 @@ export class ActionPrompt {
         : 'Safehouse · ' + places.inside.name;
       pr.hidden = false;
       this.show(pr, '<kbd>E</kbd>Go outside');
+    } else if (this.g.wandOut) {
+      pr.hidden = this.g.menuOpen;
+      this.show(pr, '<kbd>E</kbd>Put the wand away');
     } else if (kt && catFirst(kt, pl)) {
       pr.hidden = this.g.menuOpen;
       this.show(
@@ -224,5 +229,6 @@ export class ActionPrompt {
         (wrecked(game.pcar) ? ' · wrecked' : limiterNote(game.pcar, coarse) + neonNote(game.pcar, coarse));
     }
     $('p-limiter').hidden = !(game.inCar && game.pcar && hasLimiterSwitch(game.pcar));
+    $('p-hop').hidden = !(game.inCar && game.pcar && hasHydraulics(game.pcar.parts));
   }
 }

@@ -6,13 +6,15 @@ import { wrap } from '#world/math';
 import { makeRnd } from '#world/random';
 import { nodeKey, ROAD_CELL_M as RC, type RoadLine, type RoadNetwork } from '#world/roads';
 import type { Look } from './appearance-colours';
+import { type CrowdZone, crowdMultiplierAt, TORGET_CROWD } from './crowd-hours';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 import { glanceRangeM } from './sim/raggar';
 
 // Each 50 m cell gets a density (0..1): how built-up the cell and its neighbours are, plus a boost near named places.
-// NPC_ZONES hand-tunes spots on top of that (m multiplies the density within r metres).
+// NPC_ZONES hand-tunes spots on top of that (m multiplies the density within r metres), with hours of their own (#1779).
 const _onCar = { x: 0, z: 0 }; // nearestOnSpine writes here: no allocation per walker per car
-const NPC_ZONES = [{ x: -8.9, z: 30.1, r: 80, m: 1.8 }]; // Torget
+const NPC_ZONES: readonly (CrowdZone & { m: number })[] = [{ x: -8.9, z: 30.1, r: 80, m: 1.8, hours: TORGET_CROWD }]; // Torget
+const THIN_MIN_M = 150; // when the area or the hour wants fewer people, one at a time leaves from at least this far away, where few would notice
 /** the most pedestrians around the player at once, in the busiest places */
 export const NPC_MAX = 42;
 const NPC_MAX_COARSE = 26; // on a touch screen
@@ -20,6 +22,15 @@ const NPC_NEAR = 200,
   NPC_FAR = 250; // spawn / despawn radius around the player (m)
 const LOST_RUN = 2; // back on their feet off their path, they run back to it at this many times their walking speed
 export const LOST_MAX_S = 8; // and if they're not there after this long (s), a house is in the way: they're put on it
+
+// After dark people hurry home: they walk faster, stop less often and for less long, and never stand about where it's dark.
+// Each scales with the dark (lightLevel's, 0 by day to 1 in full dark), which eases in over dusk and out over dawn, so
+// nothing changes at one minute. By day every one is 1, and the crowd walks exactly as it did.
+export const NIGHT_PACE_UP = 0.15; // in full dark they walk this much faster (a share of their own speed)
+export const NIGHT_STOP_CUT = 0.5; // and stand this much less long at a stop (a share of the stop)
+export const NIGHT_WALK_LONGER = 0.5; // and walk this much longer between stops (a share of the walk), so they stop less often
+export const STAND_MIN_LIGHT = 0.35; // a spot lit less than this (lightAt's, 0 … 1) is too dark to stand in: they walk on
+export const DARK_WALK_ON_S = 2; // and look for a spot again this long later (s), so they stop under the next lamp they reach
 const SHIRTS = ['#b5463a', '#3f6b8a', '#5c7a4a', '#7a5a8a', '#d8d4c8', '#2b3a55', '#c9862f', '#8c1c1c', '#4d4a48'],
   PANTS = ['#3a3a3a', '#2b3a55', '#4a4038', '#5a6470', '#23272b'],
   HAIR = ['#5a4632', '#2a2320', '#c9a560', '#8a8580', '#7a3f22'];
@@ -77,6 +88,12 @@ export interface CrowdDeps {
   /** how far from road ri's centre line people walk on `side` (-1 left, +1 right of the road's own direction) (m) */
   walkOffset(ri: number, side: -1 | 1): number;
   coarse: boolean; // touch screen: fewer pedestrians
+  /** the hour on the game's clock, 0 to 24 (hourOf in day-cycle.ts): how busy the village is follows it */
+  readonly hour: number;
+  /** how dark it is, 0 by day to 1 in full dark (the street lamps' dark, lightLevel's): how people walk follows it */
+  readonly dark: number;
+  /** how lit the ground at (x, z) is, 0 … 1 (light-at.ts): nobody stops to stand where it's dark */
+  lightAt(x: number, z: number): number;
   rnd(): number; // the game's seeded stream, so the rolls stay in the order they were
   pick<T>(a: readonly T[]): T;
   /** moves a walker on to the next segment at a junction of `graph` */
@@ -292,14 +309,20 @@ export class Crowd {
       n.idle -= dt;
       n.phase *= 0.8;
     } else {
-      n.t += n.speed * dt;
-      n.phase += n.speed * dt * 2.1;
+      const dark = this.g.dark,
+        pace = 1 + NIGHT_PACE_UP * dark;
+      n.t += n.speed * pace * dt;
+      n.phase += n.speed * pace * dt * 2.1;
       n.walk -= dt;
       if (n.walk <= 0) {
-        n.idle = 3 + rnd() * 12;
-        n.walk = 12 + rnd() * 40 * (1.2 - d0);
+        // each stop rolls the same two numbers by day and by night; a walker in the dark rolls nothing until they reach light
+        if (dark > 0 && this.g.lightAt(n.x, n.z) < STAND_MIN_LIGHT) n.walk = DARK_WALK_ON_S;
+        else {
+          n.idle = (3 + rnd() * 12) * (1 - NIGHT_STOP_CUT * dark);
+          n.walk = (12 + rnd() * 40 * (1.2 - d0)) * (1 + NIGHT_WALK_LONGER * dark); // busy places: shorter walks between stops
+        }
       }
-    } // busy places: shorter walks between stops
+    }
     let r = R[n.ri],
       L = this.segLen(r, n.a, n.a + n.dir);
     for (let g = 0; n.t >= L && g < 8; g++) {
@@ -421,6 +444,18 @@ export class Crowd {
     return seen;
   }
 
+  /** One person walks out of the crowd when the hour wants fewer: someone calm, well away from the player. */
+  private thinOut(T: Point) {
+    const { npcs } = this;
+    for (let i = npcs.length - 1; i >= 0; i--) {
+      const n = npcs[i];
+      if (!n.down && n.mad <= 0 && Math.hypot(n.x - T.x, n.z - T.z) > THIN_MIN_M) {
+        npcs.splice(i, 1);
+        return;
+      }
+    }
+  }
+
   /** Keeps a crowd around the player that matches how busy the area is, refilling everything after a teleport, and moves everyone; T is where the player (or their car) is. */
   update(T: Point, dt: number) {
     const { npcs } = this;
@@ -435,8 +470,11 @@ export class Crowd {
         if (Math.hypot(npcs[i].x - T.x, npcs[i].z - T.z) > NPC_FAR) npcs.splice(i, 1);
       let s = 0;
       for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) s += this.densAt(T.x + i * RC, T.z + j * RC);
-      const want = Math.round(this.max * Math.min(1, (s / 81) * 2.2));
+      const want = Math.round(
+        this.max * Math.min(1, (s / 81) * 2.2 * crowdMultiplierAt(NPC_ZONES, T.x, T.z, this.g.hour)),
+      );
       for (let i = 0; i < (jump ? 60 : 3) && npcs.length < want; i++) this.spawn(T, jump ? 0 : 90);
+      if (npcs.length > want) this.thinOut(T);
     }
     for (const n of npcs) this.updateNpc(n, dt);
   }

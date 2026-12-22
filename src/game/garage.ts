@@ -3,25 +3,29 @@
 // choices and the try-on. garage-hud.ts draws it. No three.js or DOM here.
 
 import { wrap } from '#world/math';
-import { type Car, NO_FLAT } from './cars';
+import { type Car, DRIVING, NO_FLAT } from './cars';
 import { fmtKr, type Wallet } from './economy';
 import { tooFastToGetOut } from './player';
+import type { RecentColours } from './recent-colours';
 import { type CarParts, PART_TABS, type PartSlot, type PartTab } from './sim/car-part-types';
 import { isPartSlot, PART_SHELVES, shelfFor } from './sim/car-parts';
+import { isHexColour } from './sim/colour';
 import type { Decal } from './sim/paint-jobs';
 import { RAGGAR_MAX, raggarOf } from './sim/raggar';
 import { SHOWROOM_VIEW_TABLE, SHOWROOM_VIEWS, type ShowroomView, turnFor } from './sim/showroom-views';
 import {
   accelOf,
+  brakeShare,
   type CarMods,
   damageShare,
+  dirtGripShare,
   gripShare,
   hasLimiterSwitch,
   topSpeedOf,
   UPGRADE_ORDER,
   type Upgrade,
 } from './sim/upgrades';
-import { LIFT_JOBS, type LiftJob, type LiftOffer, type Skroten, shortLine } from './skroten';
+import { LIFT_JOBS, type LiftJob, type LiftOffer, paintName, type Skroten, shortLine } from './skroten';
 import type { GameState } from './state';
 
 /** The garage's shelves besides the upgrades, which are a shelf each under their own names (sim/upgrades.ts). */
@@ -50,6 +54,7 @@ export const GARAGE_TABS: readonly GarageTabDef[] = [
   { id: GARAGE_TAB_IDS.BODY, label: 'Kaross', cats: partsOn(PART_TABS.BODY) },
   { id: GARAGE_TAB_IDS.SPECIAL, label: 'Specialare', cats: partsOn(PART_TABS.SPECIAL) },
 ];
+/** Each shelf's name as the garage shows it, in Swedish. */
 export const SHELF_LABELS: Readonly<Record<GarageShelf, string>> = {
   [GARAGE_SHELVES.FIX]: 'Laga',
   engine: 'Motor',
@@ -60,6 +65,10 @@ export const SHELF_LABELS: Readonly<Record<GarageShelf, string>> = {
   [GARAGE_SHELVES.DECAL]: 'Dekor',
   ...(Object.fromEntries(PART_SHELVES.map(s => [s.slot, s.label])) as Record<PartSlot, string>),
 };
+const CUSTOM_PAINT_NAME = 'Egen färg';
+const MIXED_PAINT_KEY = 'mixed'; // every mixed colour is one paint job to the bill: no #rrggbb is this
+// the own-colour choice's swatch while it isn't picked: a colour wheel, as CSS
+const WHEEL_SWATCH = 'conic-gradient(#e0554f, #e8c34a, #6bbf59, #4ab5c4, #5b6fd6, #b45bc8, #e0554f)';
 /** The view each shelf shows its part from (#1786). */
 export const SHELF_VIEWS: Readonly<Record<GarageShelf, ShowroomView>> = {
   [GARAGE_SHELVES.FIX]: SHOWROOM_VIEWS.THREE_QUARTER,
@@ -78,8 +87,9 @@ const KMH_PER_MS = 3.6;
 const SPIN_RAD_PER_PX = 0.009; // a drag across a 700 px wide middle turns the car a full round
 // where each stat's bar is full: a little over the best a car on the lift gets to
 const BAR_TOP_KMH = 200,
-  BAR_ACC = 14,
-  BAR_GRIP = 1.6;
+  BAR_ACC = 17,
+  BAR_GRIP = 1.8,
+  BAR_BRAKE = 1.6;
 
 /** A choice on the open shelf, as the HUD draws it. */
 export interface GarageChoice {
@@ -100,6 +110,13 @@ export interface GarageStat {
   better: boolean; // the picks improve it, or leave it
 }
 type Choice = { choice: GarageChoice; set(): void };
+type ChoiceMaker = (
+  name: string,
+  help: string,
+  price: string,
+  picked: boolean,
+  extra?: Partial<GarageChoice>,
+) => GarageChoice;
 
 /** What the garage reads from the rest of the game. */
 export interface GarageDeps {
@@ -107,6 +124,7 @@ export interface GarageDeps {
   game: Pick<GameState, 'pcar'>;
   wallet: Wallet;
   carName(c: Car): string;
+  recentColours?: Pick<RecentColours, 'list' | 'add'>; // the colours painted lately, offered again in the colour picker (#1044)
   /** The player asked for less motion: the car turns to a view at once. */
   calmMotion?(): boolean;
 }
@@ -121,6 +139,7 @@ export class Garage {
     fix: false,
     mods: { engine: false, springs: false, body: false } as CarMods,
     paint: '',
+    custom: false, // the colour comes from the colour picker (the own-colour choice), not from a shelf's list
     decal: null as Decal | null,
     parts: {} as CarParts,
   };
@@ -248,6 +267,37 @@ export class Garage {
     return (this.tabs().find(t => t.id === this.tab) ?? this.tabs()[0]!).cats;
   }
 
+  /** The colour picker is open: the own-colour choice is picked on the special paint shelf, where it's one of his specials. */
+  get customOpen() {
+    return !!this.c && this.cat === GARAGE_SHELVES.SPECIAL && this.want.custom;
+  }
+  /** The paint wanted, as #rrggbb: where the colour picker starts. */
+  get customColour() {
+    return this.want.paint;
+  }
+  /** The presets under the colour picker: the car's paints and Plåt-Pelle's, then the colours painted lately (#1044). */
+  pickerPresets(): { name: string; hex: string; recent: boolean }[] {
+    const out = (this.offer?.paints ?? []).map(p => ({ name: p.name, hex: p.paint, recent: false }));
+    for (const hex of this.g.recentColours?.list() ?? [])
+      if (!out.some(p => p.hex === hex)) out.push({ name: paintName(hex), hex, recent: true });
+    return out;
+  }
+
+  /**
+   * The colour picker moved: tries the colour on the car at once. The screen is drawn again only when the bill or the dots
+   * change (the kind of paint job changes: the car's own colour, a listed paint, or a mixed one), so a drag isn't cut by a redraw.
+   */
+  setCustomColour(hex: string) {
+    if (!this.customOpen || !isHexColour(hex)) return;
+    const was = this.paintJobKey(this.want.paint);
+    this.want.paint = hex;
+    this.tryOn(hex, this.want.decal, this.want.parts);
+    if (this.paintJobKey(hex) !== was) {
+      this.said = null;
+      this.version++;
+    }
+  }
+
   /** What the open shelf offers. */
   choices(): GarageChoice[] {
     return this.shelf().map(s => s.choice);
@@ -261,7 +311,11 @@ export class Garage {
     const w = this.want;
     if (cat === GARAGE_SHELVES.FIX) return w.fix;
     if (cat === GARAGE_SHELVES.PAINT || cat === GARAGE_SHELVES.SPECIAL)
-      return w.paint !== this.own.color && this.isSpecial(w.paint) === (cat === GARAGE_SHELVES.SPECIAL);
+      // a colour he mixes counts as one of his specials, as the own-colour choice sits on that shelf
+      return (
+        w.paint !== this.own.color &&
+        (this.isSpecial(w.paint) || this.isMixed(w.paint)) === (cat === GARAGE_SHELVES.SPECIAL)
+      );
     if (cat === GARAGE_SHELVES.DECAL) return w.decal !== this.own.decal;
     if (isPartSlot(cat)) return (w.parts[cat] ?? null) !== (this.own.parts[cat] ?? null);
     return w.mods[cat] !== this.c?.mods[cat];
@@ -323,7 +377,11 @@ export class Garage {
     }
     this.tryOn(this.own.color, this.own.decal, this.own.parts); // he paints from the car's own look, as on his menus
     let done = 0;
-    for (const { job } of jobs) if (this.g.skroten.liftJob(c, job)) done++;
+    for (const { job } of jobs) {
+      if (!this.g.skroten.liftJob(c, job)) continue;
+      done++;
+      if (job.kind === LIFT_JOBS.CUSTOM_PAINT) this.g.recentColours?.add(job.paint);
+    }
     const offer = this.g.skroten.liftOffer(c);
     if (typeof offer === 'string') this.close();
     else {
@@ -368,7 +426,9 @@ export class Garage {
       case GARAGE_SHELVES.PAINT:
         return '”Vicken färg ska den ha? ' + price(GARAGE_SHELVES.PAINT) + ', vilken du vill.”';
       case GARAGE_SHELVES.SPECIAL:
-        return '”Dom här har ingen annan. ' + price(GARAGE_SHELVES.SPECIAL) + ', å du blir ensam i stan om färgen.”';
+        return this.want.custom
+          ? '”Vilken färg du vill. Ja blandar själv, för ' + fmtKr(o.customPaintKr) + '.”'
+          : '”Dom här har ingen annan. ' + price(GARAGE_SHELVES.SPECIAL) + ', å du blir ensam i stan om färgen.”';
       case GARAGE_SHELVES.DECAL:
         return o.decals.length
           ? '”Lite dekor? Ja målar för hand, så den blir som ingen annans.”'
@@ -405,8 +465,14 @@ export class Garage {
     const [ta, tb] = [kmh(now), kmh(next)],
       [aa, ab] = [accelOf(now), accelOf(next)],
       [ga, gb] = [gripShare(now.mods, now.parts), gripShare(next.mods, next.parts)],
-      [da, db] = [damageShare(now.mods, now.parts), damageShare(next.mods, next.parts)],
+      // on Hagabanan's dirt: what studded tyres are for
       [ra, rb] = [
+        ga * DRIVING.DIRT_GRIP * dirtGripShare(now.parts),
+        gb * DRIVING.DIRT_GRIP * dirtGripShare(next.parts),
+      ],
+      [da, db] = [damageShare(now.mods, now.parts), damageShare(next.mods, next.parts)],
+      [ba, bb] = [brakeShare(now.parts), brakeShare(next.parts)],
+      [pa, pb] = [
         raggarOf({ color: this.own.color, decal: this.own.decal, parts: this.own.parts }),
         raggarOf({ color: this.want.paint, decal: this.want.decal, parts: this.want.parts }),
       ];
@@ -414,8 +480,10 @@ export class Garage {
       row('Toppfart', ta, tb, BAR_TOP_KMH, ta + ' km/h', tb + ' km/h'),
       row('Acceleration', aa, ab, BAR_ACC, aa.toFixed(1) + ' m/s²', ab.toFixed(1) + ' m/s²'),
       row('Grepp', ga, gb, BAR_GRIP, pct(ga), pct(gb)),
+      row('Grepp på grus', ra, rb, BAR_GRIP, pct(ra), pct(rb)),
       row('Krockskada', da, db, 1, pct(da), pct(db), true),
-      row('Raggarpoäng', ra, rb, RAGGAR_MAX, ra.toFixed(1), rb.toFixed(1)),
+      row('Bromsar', ba, bb, BAR_BRAKE, pct(ba), pct(bb)),
+      row('Raggarpoäng', pa, pb, RAGGAR_MAX, pa.toFixed(1), pb.toFixed(1)),
     ];
   }
 
@@ -431,7 +499,9 @@ export class Garage {
     const c = this.c!;
     this.offer = offer;
     this.own = { color: c.color, decal: c.decal, parts: c.parts };
-    this.want = { fix: false, mods: { ...c.mods }, paint: c.color, decal: c.decal, parts: c.parts };
+    // a car already in a mixed colour has the own-colour choice picked, so its paint shows as fitted
+    const custom = this.isMixed(c.color);
+    this.want = { fix: false, mods: { ...c.mods }, paint: c.color, custom, decal: c.decal, parts: c.parts };
     this.tryOn(c.color, c.decal, c.parts);
   }
 
@@ -443,8 +513,17 @@ export class Garage {
     this.c.parts = parts;
   }
 
+  /** Which paint job a colour makes: the car's own colour or a listed paint (its own #rrggbb), or any mixed colour (one key for all). */
+  private paintJobKey(paint: string) {
+    return paint === this.own.color || this.offer?.paints.some(p => p.paint === paint) ? paint : MIXED_PAINT_KEY;
+  }
+
   private isSpecial(paint: string) {
     return !!this.offer?.paints.find(p => p.paint === paint)?.special;
+  }
+  // a colour mixed to order: none of the listed paints (a car's colour is its type's, one of his specials, or mixed)
+  private isMixed(paint: string) {
+    return isHexColour(paint) && !this.offer?.paints.some(p => p.paint === paint);
   }
 
   private jobs(): { job: LiftJob; kr: number }[] {
@@ -457,7 +536,11 @@ export class Garage {
     for (const u of o.upgrades)
       if (w.mods[u.upgrade] && !u.fitted) out.push({ job: { kind: LIFT_JOBS.UPGRADE, upgrade: u.upgrade }, kr: u.kr });
     const paint = o.paints.find(p => p.paint === w.paint);
-    if (w.paint !== this.own.color && paint) out.push({ job: { kind: LIFT_JOBS.PAINT, paint: w.paint }, kr: paint.kr });
+    if (w.paint !== this.own.color) {
+      if (paint) out.push({ job: { kind: LIFT_JOBS.PAINT, paint: w.paint }, kr: paint.kr });
+      else if (w.custom && isHexColour(w.paint))
+        out.push({ job: { kind: LIFT_JOBS.CUSTOM_PAINT, paint: w.paint }, kr: o.customPaintKr });
+    }
     if (w.decal !== this.own.decal)
       out.push({
         job: { kind: LIFT_JOBS.DECAL, decal: w.decal },
@@ -472,6 +555,32 @@ export class Garage {
       });
     }
     return out;
+  }
+
+  // the own-colour choice, last on the special paint shelf: picking it opens the colour picker, which starts from the paint wanted
+  private customChoice(o: LiftOffer, choice: ChoiceMaker): Choice {
+    const w = this.want,
+      fitted = w.custom && w.paint === this.own.color && this.isMixed(w.paint); // the car's own mixed colour, kept
+    return {
+      choice: choice(
+        CUSTOM_PAINT_NAME,
+        fitted ? 'The paint it has' : 'Any colour, mixed to order',
+        // a listed paint landed on in the picker is billed as that paint; the car's own colour, not moved yet, at the price of a mix
+        fitted
+          ? 'Fitted'
+          : fmtKr(
+              (w.custom && w.paint !== this.own.color && o.paints.find(p => p.paint === w.paint)?.kr) ||
+                o.customPaintKr,
+            ),
+        w.custom,
+        {
+          swatch: w.custom ? w.paint : WHEEL_SWATCH,
+        },
+      ),
+      set: () => {
+        w.custom = true;
+      },
+    };
   }
 
   // the choices on a shelf, each with what picking it does
@@ -513,7 +622,8 @@ export class Garage {
       ];
     }
     if (cat === GARAGE_SHELVES.PAINT || cat === GARAGE_SHELVES.SPECIAL) {
-      return o.paints
+      const own = cat === GARAGE_SHELVES.SPECIAL ? [this.customChoice(o, choice)] : [];
+      const listed = o.paints
         .filter(p => p.special === (cat === GARAGE_SHELVES.SPECIAL))
         .map(p => {
           const own = p.paint === this.own.color;
@@ -522,16 +632,18 @@ export class Garage {
               p.name,
               own ? 'The paint it has' : p.special ? 'Only at Plåt-Pelle’s' : 'A full respray',
               own ? 'Fitted' : fmtKr(p.kr),
-              w.paint === p.paint,
+              w.paint === p.paint && !w.custom,
               {
                 swatch: p.paint,
               },
             ),
             set: () => {
               w.paint = p.paint;
+              w.custom = false;
             },
           };
         });
+      return [...listed, ...own];
     }
     if (cat === GARAGE_SHELVES.DECAL) {
       const none: Choice = {

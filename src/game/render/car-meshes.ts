@@ -5,13 +5,14 @@ import type { LampState } from '#game/car-lamps';
 import type { Car } from '#game/cars';
 import type { CarParts } from '#game/sim/car-part-types';
 import { DECALS, type Decal } from '#game/sim/paint-jobs';
+import { rideOffsetM } from '#game/sim/parts/suspension';
 import type { CarType } from '#game/sim/vehicle-spec';
 import { makeRnd } from '#world/random';
 import { col } from '#world/three-legacy';
 import type { BodyMotion } from './body-motion';
-import { INK_FLAG } from './ink-flag';
+import { INK_FLAG, INK_SHARE_KEY } from './ink-flag';
 import { carShellGeo } from './models';
-import { decalMeshes, disposeDecal } from './paint-decals';
+import { decalMeshes, disposeDecal, stripeColour } from './paint-decals';
 import type { Pose } from './smoothing';
 import { pickVariant, type VehicleId } from './vehicle-registry';
 import type { VehicleVisuals } from './vehicle-visuals';
@@ -59,7 +60,8 @@ export interface CarMeshesDeps {
   scene: THREE.Scene;
   groundAt: (x: number, z: number) => number;
   normalAt: (x: number, z: number) => THREE.Vector3;
-  carGeo: (type: CarType, color: string) => THREE.BufferGeometry; // the procedural body, cached by type and colour
+  carGeo: (type: CarType, color: string) => THREE.BufferGeometry; // the procedural body: shared by type and colour for the stock and workshop paints, a new one for any other
+  sharesCarGeo: (color: string) => boolean; // carGeo's body in this colour is shared; any other is the car's own, to dispose (models.ts)
   lampGeo: (type: CarType, end: 1 | -1) => THREE.BufferGeometry | null; // its rear (1) or head (-1) lamps, to light over it; null when it has none
   carMat(paint: string): THREE.Material | THREE.Material[]; // the procedural body's, by its paint: a metallic one shines (models.ts carMatFor)
   blob: (parent: THREE.Object3D, w: number, l: number) => THREE.Mesh; // the soft shadow under it
@@ -137,15 +139,21 @@ export class CarMeshes {
   groundY(c: RenderedCar, at: Readonly<Pose> = c) {
     return this.g.groundAt(at.x, at.z) - (c.wet ? WET_SINK_M : 0);
   }
-  // a respray: the procedural body's geometry carries its paint (cached by type and colour, so the old one isn't disposed), the model its materials
+  // a respray: the procedural body's geometry carries its paint, the model its materials. A stock or workshop paint's body is
+  // shared by every car in it and kept; a colour mixed to order gets a body of its own, disposed when it is painted over
   // the decal is projected onto the procedural body's painted shell, and hung on it, so it rolls with it; the model gets its own
-  // only the stripes take their colour from the paint, so a respray leaves any other decal as it is
+  // only the stripes take their colour from the paint, and only light or dark, so a respray redraws them only when that flips:
+  // a drag across the colour wheel would otherwise re-project them at every step
   private repaint(c: RenderedCar, look: Look) {
     const { carGeo, vehicleVisuals } = this.g,
       recolour = look.paint !== c.color,
-      redecal = look.decal !== c.decal || (recolour && c.decal === DECALS.STRIPES);
+      redecal =
+        look.decal !== c.decal ||
+        (recolour && c.decal === DECALS.STRIPES && stripeColour(look.paint) !== stripeColour(c.color));
     if (recolour) {
+      const old = c.body.geometry;
       c.body.geometry = carGeo(c.type, c.color);
+      if (!this.g.sharesCarGeo(look.paint)) old.dispose(); // a colour mixed to order: the body was this car's own
       c.body.material = this.g.carMat(c.color);
       vehicleVisuals.paint(c, c.color);
     }
@@ -156,7 +164,10 @@ export class CarMeshes {
       for (const m of look.meshes) c.body.add(m);
       vehicleVisuals.decorate(c, c.decal, c.color);
     }
-    if (look.parts !== c.parts) vehicleVisuals.setParts(c, c.parts); // the garage and Skroten give a car a new object when a part changes
+    if (look.parts !== c.parts) {
+      vehicleVisuals.setParts(c, c.parts);
+      this.g.bodyMotion.setRide(c, rideOffsetM(c.parts));
+    } // the garage and Skroten give a car a new object when a part changes
     look.paint = c.color;
     look.decal = c.decal;
     look.parts = c.parts;
@@ -200,6 +211,8 @@ export class CarMeshes {
       fallback = new THREE.Mesh(carGeo(type, color), carMat(color)),
       mesh = new THREE.Group();
     fallback.castShadow = true;
+    // every body of a type has one shape, whatever its paint: its lines outlive a mixed colour's body, disposed on a respray
+    fallback.userData[INK_SHARE_KEY] = 'car:' + type;
     mesh.add(fallback);
     // the fallback sits apart from the blob, so it can roll on its springs
     const shadow = T.twoWheel ? blob(mesh, BIKE_BLOB_W_M, BIKE_BLOB_L_M) : blob(mesh, 2.8, 5.8);
@@ -214,6 +227,7 @@ export class CarMeshes {
     scene.add(mesh);
     this.looks.set(c, { paint: color, decal: null, parts: c.parts, meshes: [] });
     bodyMotion.add(c, T.suspension, fallback);
+    bodyMotion.setRide(c, rideOffsetM(c.parts));
     if (assetId) vehicleVisuals.attach(c, assetId, fallback, color); // before placeCar, so a car that comes with a decal hands it to its model too
     this.placeCar(c);
     return c;
@@ -222,7 +236,9 @@ export class CarMeshes {
   detach(c: RenderedCar) {
     const { scene, vehicleVisuals, bodyMotion } = this.g;
     vehicleVisuals.dispose(c);
-    disposeDecal(this.looks.get(c)?.meshes ?? []);
+    const look = this.looks.get(c);
+    if (look && !this.g.sharesCarGeo(look.paint)) c.body.geometry.dispose(); // its own body, in a colour mixed to order
+    disposeDecal(look?.meshes ?? []);
     this.looks.delete(c);
     this.rearLamps.delete(c); // its meshes go with the car's; the geometry and materials are shared
     this.headLamps.delete(c);
