@@ -32,6 +32,21 @@ const CAT_NEAR = 150,
 const CAT_WALK = 0.7,
   CAT_RUN = 6.5,
   CAT_PET_M = 1.6; // m/s, m/s, reach to pet (m)
+// Strays roam most at dawn and dusk, as cats do: at the twilight's peak (twilightOf, below) a sit after a wander lasts
+// this share of its rolled length (a sit after a flee, a trot or a follow keeps its full length), a walk this many times
+// its rolled length, and the walk goes this share faster. By full day and full night every factor is exactly 1.
+const CAT_TWILIGHT_SIT = 0.5,
+  CAT_TWILIGHT_WALK = 1.5,
+  CAT_TWILIGHT_PACE = 0.1;
+
+/**
+ * How much of the twilight there is, 0…1, from the street lamps' dark (lightLevel's: 0 by day, 1 in full dark). The dark
+ * eases in as the sun drops from 6° above the horizon to 4° below, so this peaks with the sun about 1° up, near sunset and
+ * sunrise, covering the golden hour into early civil twilight, and is exactly 0 by full day and full night.
+ */
+export function twilightOf(dark: number): number {
+  return 4 * dark * (1 - dark);
+}
 const CAT_SCARE_CAR_M = 12,
   CAT_SCARE_RUN_M = 5; // a moving car / sprinting player closer than this sends it running
 // riding on an EPA-traktor's flak: a sitting cat near a standing EPA now and then trots over and hops up, and stays on while it drives
@@ -268,6 +283,8 @@ export interface CatDeps {
   useTreat(): boolean;
   /** Bulten, Skroten's yard dog (yard-dog.ts), where he is: your cat hiding from him watches him, and stays hidden until he's gone */
   readonly dog: Point | null;
+  /** how dark it is, 0 by day … 1 in full dark (the street lamps' dark): strays roam more at dawn and dusk */
+  readonly dark: number;
   /** where the camera looks: which way (rad, 0 north) and how steeply down (rad): the feather on the wand lies there */
   readonly view: { readonly camYaw: number; readonly camPitch: number };
   /** a heart over cat `k`, as for a treat */
@@ -294,6 +311,7 @@ export class CatColony {
   private spawnT = 0; // s until the next spawn check
   private lastX = 1e9; // where the player was at the last spawn check (m)
   private lastZ = 1e9;
+  private twilight = 0; // twilightOf the dark, read once per update
 
   constructor(g: CatDeps) {
     this.g = g;
@@ -317,6 +335,7 @@ export class CatColony {
         }
       for (let i = 0; i < (jump ? 30 : 2) && cats.length < this.max; i++) this.spawn(T, jump ? 4 : 80);
     }
+    this.twilight = twilightOf(this.g.dark);
     this.stepWand(dt);
     for (const k of cats) this.updateCat(k, dt);
   }
@@ -1158,6 +1177,8 @@ export class CatColony {
         return;
       } else k.want = Math.atan2(bx - k.x, -(bz - k.z));
     }
+    // strays only: your own cat keeps its habits; the same rolls either way, only their results are scaled
+    const twilight = k.owned ? 0 : this.twilight;
     let playSpeed = 0; // how fast your cat creeps after the feather this frame (m/s)
     const w = this.wand;
     if (k.state === CatState.PLAY && w?.cat === k) {
@@ -1178,18 +1199,20 @@ export class CatColony {
       if (k.state === CatState.SIT && !k.owned) {
         // your own cat sits and waits rather than wander off
         k.state = CatState.WALK;
-        k.t = 2 + rnd() * 4;
+        k.t = (2 + rnd() * 4) * (1 + (CAT_TWILIGHT_WALK - 1) * twilight);
         k.want = rnd() * Math.PI * 2;
       } else {
+        // only a wander ends in a shorter sit: one after a flee or a trot to an EPA keeps its length
+        const sitK = k.state === CatState.WALK ? 1 - (1 - CAT_TWILIGHT_SIT) * twilight : 1;
         k.state = CatState.SIT;
-        k.t = 4 + rnd() * 16;
+        k.t = (4 + rnd() * 16) * sitK;
       }
     }
     const sp =
       k.state === CatState.FLEE
         ? CAT_RUN
         : k.state === CatState.WALK
-          ? CAT_WALK
+          ? CAT_WALK * (1 + CAT_TWILIGHT_PACE * twilight)
           : k.state === CatState.EPA
             ? CAT_TROT
             : k.state === CatState.FOLLOW

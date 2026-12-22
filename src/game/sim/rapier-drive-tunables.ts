@@ -31,6 +31,8 @@ export const RAPIER_DRIVE = {
   BRAKE_PER_1200_KG: 150,
   // the rear's sideways grip while a slide runs (1 is normal): 0.25 slides without spinning out at full steer
   DRIFT_REAR_GRIP: 0.25,
+  // m/s² taken off a car over its own top speed (after a turbo or a hill), where drive() fades it on a road (DRIVING.OVERSPEED_DRAG)
+  OVERSPEED_BRAKE_MS2: 14,
   // how fast a roll or pitch dies down in the air and on the ground (1/s)
   ANGULAR_DAMPING: 0,
   // bumped when a number needs the car made again
@@ -113,6 +115,12 @@ export function registerRapierDriveTunables(t: Tunables): void {
     min: 0,
     max: 1,
     help: 'of the rear grip left while sliding',
+  });
+  add('overspeed-brake', 'OVERSPEED_BRAKE_MS2', {
+    unit: 'm/s²',
+    min: 0,
+    max: 40,
+    help: "braking back down to the car's own top speed, as after a turbo or a hill",
   });
   add('angular-damping', 'ANGULAR_DAMPING', {
     unit: '1/s',

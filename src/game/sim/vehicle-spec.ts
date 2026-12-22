@@ -28,8 +28,10 @@ export type VehicleSpec = {
   acc: number;
   /** Share of the top speed off the road. */
   off: number;
-  /** Paint colours a car of this type is picked from. */
+  /** The type's own paint colours: what a new car is picked from, unless `spawnCols` says otherwise, and what Plåt-Pelle can respray it. */
   cols: readonly string[];
+  /** The paints a new car of this type comes in, where that isn't all of `cols`. */
+  spawnCols?: readonly string[];
   /** The body's length and width (m, no mirrors): its hitbox (sim/car-body.ts). */
   lengthM: number;
   widthM: number;
@@ -171,6 +173,7 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
     acc: 3.5,
     off: 1,
     cols: ['#367c2b', '#b3392b', '#2f5d8a', '#d98a1f'], // John Deere green first, which the model comes in; the rest are what Plåt-Pelle can respray it
+    spawnCols: ['#367c2b'],
     lengthM: 3.8,
     widthM: 1.9,
     deckM: 1.52, // the bonnet; the cab's roof over the rear wheels
@@ -214,6 +217,9 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
     },
   },
 };
+
+/** The paints a new car of this type is picked from: a respray offers all of `cols`. */
+export const newCarPaints = (T: Pick<VehicleSpec, 'cols' | 'spawnCols'>) => T.spawnCols ?? T.cols;
 
 /** Where a model draws its tyres (m ahead of and behind the car's centre) and how big they are (m, each axle's radius). */
 export type TyresM = { aheadM: number; behindM: number; frontRadiusM: number; rearRadiusM: number };
