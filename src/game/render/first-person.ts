@@ -34,7 +34,7 @@ export interface FirstPersonDeps {
   readonly inside: boolean; // in a safehouse
   readonly showroom: boolean; // the garage is open
   readonly posing: boolean; // the character builder is open: the camera frames your front, so your body has to show
-  readonly steeringToy?: boolean; // you steer a toy by remote (lab rc): the camera follows the toy, not your eyes
+  readonly steeringToy?: boolean; // you steer a toy by remote, or its build mode is open (lab rc): the camera follows or circles the toy, not your eyes
   waterLevelAt(x: number, z: number): number; // the water's surface (m) where it is wet, -Infinity where it is dry
 }
 

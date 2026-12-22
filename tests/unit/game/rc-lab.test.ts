@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { type Car, CarMode, newCar } from '#game/cars';
 import { RANGE_M, RcLab, signalAt, TOY_PITCH_RAD, ToyKind } from '#game/rc-lab';
 import { RC_PLANE } from '#game/sim/rc-plane';
+import { DEFAULT_BUILDS, ToySlot, VARIANT_BUILDS } from '#game/sim/toy-parts';
 import { specFor } from '#game/sim/vehicle-spec';
 
 const DT = 1 / 60;
@@ -214,6 +215,68 @@ describe('rc lab: flying with the mouse', () => {
     while (!lab.plane.onGround && !lab.plane.broken && steps++ < 60 * 30) lab.step(DT, 0, 0, true);
     expect(lab.plane.broken).toBe(false);
     expect(lab.plane.onGround).toBe(true);
+  });
+});
+
+describe('rc lab: rebuilding a toy at its stand', () => {
+  it('opens the build mode on the toy in reach, framing it, and gives the camera back as it closes', () => {
+    const { lab, view } = setup();
+    expect(lab.buildPrompt).toBe('Bygg om');
+    expect(lab.openWorkshop()).toBe(true);
+    expect(lab.building).toBe(ToyKind.CAR);
+    expect(lab.near()).toBeNull(); // E doesn't take the remote meanwhile
+    expect(lab.camera?.distM).toBeLessThan(2);
+    lab.workshop.close();
+    lab.step(DT, 0, 0, false);
+    expect(lab.building).toBeNull();
+    expect(view.camYaw).toBeCloseTo(Math.PI / 2);
+    expect(view.camPitch).toBe(0.3);
+  });
+
+  it('closes when you are moved from where you stood', () => {
+    const { lab, player } = setup();
+    lab.openWorkshop();
+    player.x += 5;
+    lab.step(DT, 0, 0, false);
+    expect(lab.workshop.isOpen).toBe(false);
+  });
+
+  it('puts a build on the car: the fan buggy is slower', () => {
+    const { lab } = setup();
+    const top = lab.report.car.topMs;
+    expect(lab.applyBuild(ToyKind.CAR, VARIANT_BUILDS.FAN_BUGGY.build)).toBe(true);
+    expect(lab.report.car.topMs).toBeLessThan(top);
+    expect(lab.buildOf(ToyKind.CAR)).toBe(VARIANT_BUILDS.FAN_BUGGY.build);
+  });
+
+  it("reports the toys' builds as copies, which the test hook can't change", () => {
+    const { lab } = setup();
+    (lab.report.builds[ToyKind.CAR] as Record<string, string>)[ToySlot.CHASSIS] = 'nothing';
+    expect(lab.buildOf(ToyKind.CAR)).toEqual(DEFAULT_BUILDS.RC_CAR);
+  });
+
+  it('puts a build on the plane: the glider stalls slower', () => {
+    const { lab } = setup();
+    expect(lab.report.plane.stallMs).toBeCloseTo(RC_PLANE.STALL_MS, 0);
+    expect(lab.applyBuild(ToyKind.PLANE, VARIANT_BUILDS.GLIDER.build)).toBe(true);
+    expect(lab.report.plane.stallMs).toBeLessThan(RC_PLANE.STALL_MS - 1);
+  });
+
+  it('refuses a build while you steer that toy, and one that moves another way', () => {
+    const { lab } = setup();
+    lab.press(); // the car
+    expect(lab.applyBuild(ToyKind.CAR, VARIANT_BUILDS.FAN_BUGGY.build)).toBe(false);
+    expect(lab.applyBuild(ToyKind.PLANE, DEFAULT_BUILDS.RC_CAR)).toBe(false);
+    expect(lab.buildOf(ToyKind.PLANE)).toBe(DEFAULT_BUILDS.RC_PLANE);
+  });
+
+  it('applies what was tried on Prova, so the next E drives it', () => {
+    const { lab } = setup();
+    lab.openWorkshop();
+    lab.workshop.pick(1); // the fan buggy
+    lab.workshop.close();
+    expect(lab.workshop.tryOn()).toContain('Fan buggy');
+    expect(lab.buildOf(ToyKind.CAR)).toEqual(VARIANT_BUILDS.FAN_BUGGY.build);
   });
 });
 

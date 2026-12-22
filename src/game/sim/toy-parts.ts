@@ -1,0 +1,262 @@
+// Toys built from parts (#703, lab rc): each RC toy is a build, a part in each slot, and what it does comes from what
+// it is made of. A part carries plain physical numbers (its mass, the drag it adds, its thrust, its wing area), the
+// build adds them up, and the toy's numbers follow from the sums: a motor that pulls harder speeds a toy up sooner, a
+// heavier build stalls sooner, more drag lowers its top speed. The chassis says how the toy moves; a helicopter, a tank
+// or a boat later is a chassis with a new way of moving, not a new slot. Plain data and functions: no three.js, no DOM.
+import { clamp } from '#world/math';
+import { type PlaneSpec, RC_PLANE } from './rc-plane';
+import type { VehicleSpec } from './vehicle-spec';
+
+/** The places on a toy that take a part. The mounts take a gun each, left and right, so a mirrored pair reads as one. */
+export const ToySlot = {
+  CHASSIS: 'chassis',
+  MOTOR: 'motor',
+  LEFT_MOUNT: 'left-mount',
+  RIGHT_MOUNT: 'right-mount',
+} as const;
+export type ToySlot = (typeof ToySlot)[keyof typeof ToySlot];
+
+/** What a part is, which says the slots it goes in: a gun fits either mount. */
+export const ToyPartKind = { CHASSIS: 'chassis', MOTOR: 'motor', GUN: 'gun' } as const;
+type ToyPartKind = (typeof ToyPartKind)[keyof typeof ToyPartKind];
+
+/** The kind of part each slot takes. */
+const SLOT_TAKES: Readonly<Record<ToySlot, ToyPartKind>> = {
+  [ToySlot.CHASSIS]: ToyPartKind.CHASSIS,
+  [ToySlot.MOTOR]: ToyPartKind.MOTOR,
+  [ToySlot.LEFT_MOUNT]: ToyPartKind.GUN,
+  [ToySlot.RIGHT_MOUNT]: ToyPartKind.GUN,
+};
+
+/** How a chassis moves: on its wheels as the fleet's cars drive, or on its wings as the plane flies. */
+export const ToyMotion = { ROLLS: 'rolls', FLIES: 'flies' } as const;
+export type ToyMotion = (typeof ToyMotion)[keyof typeof ToyMotion];
+
+interface PartBase {
+  /** kebab-case; what a build names it by */
+  readonly id: string;
+  readonly name: string;
+  readonly massKg: number;
+  /** kg/m: the drag it adds, so the force is this times the speed squared (N); half the air's density × Cd × area */
+  readonly dragKgPerM: number;
+}
+
+/** The body: how the toy moves, its wing area, and how many guns it mounts. */
+interface ChassisPart extends PartBase {
+  readonly kind: typeof ToyPartKind.CHASSIS;
+  readonly motion: ToyMotion;
+  readonly wingM2: number;
+  readonly mounts: number; // guns it takes, on the left mount first; the guns' PR refuses one past these
+}
+
+/** What pushes it: the same meaning whatever the toy, so a motor fits any chassis. */
+interface MotorPart extends PartBase {
+  readonly kind: typeof ToyPartKind.MOTOR;
+  readonly thrustN: number;
+}
+
+/** A part a toy can be built from. The guns on the mounts come in their own PR. */
+export type ToyPart = ChassisPart | MotorPart;
+
+/**
+ * Every part there is. The four the two toys were made of before parts, chosen so that their builds give exactly the
+ * numbers the toys had: the car 12 m/s² and 15 m/s (VEHICLE_SPECS.rc), the plane 7 m/s², 0.024 /m and a 7 m/s stall
+ * (RC_PLANE).
+ */
+export const TOY_PARTS: readonly ToyPart[] = [
+  {
+    id: 'buggy',
+    kind: ToyPartKind.CHASSIS,
+    name: 'Buggy',
+    motion: ToyMotion.ROLLS,
+    massKg: 1.4, // the body and its four wheels
+    dragKgPerM: 0.08,
+    wingM2: 0,
+    mounts: 0,
+  },
+  {
+    id: 'glider',
+    kind: ToyPartKind.CHASSIS,
+    name: 'Glider',
+    motion: ToyMotion.FLIES,
+    massKg: 0.7, // a slim body under a long, light wing: more wing for its weight than the trainer, so it flies slower
+    dragKgPerM: 0.022, // and its wing drags a little more, so it tops out a little slower too, but glides far on it
+    wingM2: 0.45,
+    mounts: 0,
+  },
+  {
+    id: 'trainer',
+    kind: ToyPartKind.CHASSIS,
+    name: 'Trainer',
+    motion: ToyMotion.FLIES,
+    massKg: 0.85, // the body, its gear and the high wing
+    dragKgPerM: 0.02,
+    wingM2: 0.25,
+    mounts: 2,
+  },
+  { id: 'can-motor', kind: ToyPartKind.MOTOR, name: 'Can motor', massKg: 0.1, dragKgPerM: 0, thrustN: 18 },
+  { id: 'propeller', kind: ToyPartKind.MOTOR, name: 'Propeller', massKg: 0.15, dragKgPerM: 0.004, thrustN: 7 },
+  // a bigger motor and a pitchier propeller: a fifth heavier for nearly half as much thrust again, so it climbs faster
+  {
+    id: 'racing-propeller',
+    kind: ToyPartKind.MOTOR,
+    name: 'Racing propeller',
+    massKg: 0.2,
+    dragKgPerM: 0.005,
+    thrustN: 10,
+  },
+];
+
+/** What a toy is built of: slot to part id. The chassis and the motor are needed; an empty mount mounts nothing. */
+export type ToyBuild = Readonly<Partial<Record<ToySlot, string>>>;
+
+/** Whether two builds have the same part in every slot; a toy with no build yet has none in any. */
+export function sameBuild(a: ToyBuild | undefined, b: ToyBuild | undefined) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return Object.values(ToySlot).every(s => a[s] === b[s]);
+}
+
+/** The builds the toys by Torget stand as. */
+export const DEFAULT_BUILDS = {
+  RC_CAR: { [ToySlot.CHASSIS]: 'buggy', [ToySlot.MOTOR]: 'can-motor' },
+  RC_PLANE: { [ToySlot.CHASSIS]: 'trainer', [ToySlot.MOTOR]: 'propeller' },
+} as const satisfies Record<string, ToyBuild>;
+
+/** A build with the name the workshop shows it by. */
+export interface NamedBuild {
+  readonly name: string;
+  readonly build: ToyBuild;
+}
+
+/**
+ * Ready-made builds besides the toys' own, to try at their stand: the propeller on the buggy, which pulls it along
+ * slower than its motor; the trainer with the racing propeller, which climbs faster; and the glider, which stalls slower.
+ */
+export const VARIANT_BUILDS = {
+  FAN_BUGGY: { name: 'Fan buggy', build: { [ToySlot.CHASSIS]: 'buggy', [ToySlot.MOTOR]: 'propeller' } },
+  RACER: { name: 'Racer', build: { [ToySlot.CHASSIS]: 'trainer', [ToySlot.MOTOR]: 'racing-propeller' } },
+  GLIDER: { name: 'Glider', build: { [ToySlot.CHASSIS]: 'glider', [ToySlot.MOTOR]: 'propeller' } },
+} as const satisfies Record<string, NamedBuild>;
+
+/** Why a build can't be made, or can't move as its chassis would. */
+export const ToyRefusal = {
+  UNKNOWN_PART: 'unknown-part', // a slot names a part there is none of
+  WRONG_SLOT: 'wrong-slot', // a part in a slot it doesn't go in
+  NO_CHASSIS: 'no-chassis',
+  NO_MOTOR: 'no-motor',
+  NO_PULL: 'no-pull', // a motor with no thrust, so it never moves
+  UNPHYSICAL: 'unphysical', // parts with no mass or no drag in all, which would move without limit
+  NO_WINGS: 'no-wings', // a flying chassis with no wing area
+  TOO_HEAVY: 'too-heavy', // a flying build its motor can't climb, or that stalls too close to a throw's speed
+  NO_GLIDE: 'no-glide', // a flying build with so much drag that its glide with the motor off stalls
+} as const;
+export type ToyRefusal = (typeof ToyRefusal)[keyof typeof ToyRefusal];
+
+/** What a build adds up to. */
+export interface ToyNumbers {
+  readonly motion: ToyMotion;
+  readonly massKg: number;
+  readonly thrustN: number;
+  readonly dragKgPerM: number;
+  readonly wingM2: number;
+}
+
+/** A build's numbers, or why it can't be made. */
+export type BuildResult =
+  | { readonly numbers: ToyNumbers; readonly refusal: null }
+  | { readonly numbers: null; readonly refusal: ToyRefusal };
+
+/** kg/m³: half the air's density times the wing's lift coefficient, the same for every wing (1.225 × 1.31 / 2) */
+const LIFT_KG_PER_M3 = 0.8;
+/** a flying build needs thrust of at least this share of its weight, or it can't climb out of a throw */
+const MIN_THRUST_TO_WEIGHT = 0.45;
+/** a throw (RC_PLANE.THROW_MS) must be at least this many times a flying build's stall speed, or it drops from the hand */
+const MIN_THROW_OVER_STALL = 1.2;
+/** its glide with the motor off (at RC_PLANE.GLIDE_PITCH_RAD) must be at least this many times its stall speed */
+const MIN_GLIDE_OVER_STALL = 1.15;
+/** the steepest the mouse aims a climb (rad), and the share over the stall speed the aim's climb still holds */
+const AIM_CLIMB_CAP_RAD = 0.5,
+  AIM_CLIMB_OVER_STALL = 1.4;
+
+const refused = (refusal: ToyRefusal): BuildResult => ({ numbers: null, refusal });
+
+/** Adds a build up: its parts' numbers, summed, or why it can't be made. `parts`: the catalogue to take them from. */
+export function buildToy(build: ToyBuild, parts: readonly ToyPart[] = TOY_PARTS): BuildResult {
+  let massKg = 0,
+    thrustN = 0,
+    dragKgPerM = 0,
+    chassis: ChassisPart | null = null,
+    motor = false;
+  for (const slot of Object.values(ToySlot)) {
+    const id = build[slot];
+    if (id === undefined) continue;
+    const part = parts.find(p => p.id === id);
+    if (!part) return refused(ToyRefusal.UNKNOWN_PART);
+    if (part.kind !== SLOT_TAKES[slot]) return refused(ToyRefusal.WRONG_SLOT);
+    massKg += part.massKg;
+    dragKgPerM += part.dragKgPerM;
+    if (part.kind === ToyPartKind.CHASSIS) chassis = part;
+    else {
+      thrustN += part.thrustN;
+      motor = true;
+    }
+  }
+  if (!chassis) return refused(ToyRefusal.NO_CHASSIS);
+  if (!motor) return refused(ToyRefusal.NO_MOTOR);
+  if (thrustN <= 0) return refused(ToyRefusal.NO_PULL);
+  if (massKg <= 0 || dragKgPerM <= 0) return refused(ToyRefusal.UNPHYSICAL);
+  const numbers: ToyNumbers = { motion: chassis.motion, massKg, thrustN, dragKgPerM, wingM2: chassis.wingM2 };
+  if (numbers.motion === ToyMotion.FLIES) {
+    if (numbers.wingM2 <= 0) return refused(ToyRefusal.NO_WINGS);
+    if (
+      thrustN < MIN_THRUST_TO_WEIGHT * massKg * RC_PLANE.GRAVITY_MS2 ||
+      RC_PLANE.THROW_MS < MIN_THROW_OVER_STALL * stallMs(numbers)
+    )
+      return refused(ToyRefusal.TOO_HEAVY);
+    // the glide's speed over the stall's: the mass cancels out, so only the drag against the wing wears it down
+    const glideOverStall = Math.sqrt(
+      (Math.sin(-RC_PLANE.GLIDE_PITCH_RAD) * LIFT_KG_PER_M3 * numbers.wingM2) / dragKgPerM,
+    );
+    if (glideOverStall < MIN_GLIDE_OVER_STALL) return refused(ToyRefusal.NO_GLIDE);
+  }
+  return { numbers, refusal: null };
+}
+
+// m/s below which the wing can't carry the weight: where lift, LIFT × wing area × v², is the weight
+const stallMs = (n: ToyNumbers) => Math.sqrt((RC_PLANE.GRAVITY_MS2 * n.massKg) / (LIFT_KG_PER_M3 * n.wingM2));
+
+/** A flying build's numbers for the flight model: its thrust, drag and stall, and the trainer's handling for the rest. */
+export function planeSpecOf(n: ToyNumbers): PlaneSpec {
+  if (n.motion !== ToyMotion.FLIES) throw new Error('A rolling build has no flight numbers');
+  return {
+    ...RC_PLANE,
+    THRUST_MS2: n.thrustN / n.massKg,
+    DRAG_PER_M: n.dragKgPerM / n.massKg,
+    STALL_MS: stallMs(n),
+  };
+}
+
+/**
+ * The steepest climb the mouse may aim a plane at (rad): what its motor holds at a margin over its stall, at most
+ * AIM_CLIMB_CAP_RAD, so a heavy build aimed up climbs rather than stalling over and over.
+ */
+export function aimClimbMaxRad(P: PlaneSpec) {
+  const v = AIM_CLIMB_OVER_STALL * P.STALL_MS;
+  return Math.min(AIM_CLIMB_CAP_RAD, Math.asin(clamp((P.THRUST_MS2 - P.DRAG_PER_M * v * v) / P.GRAVITY_MS2, -1, 1)));
+}
+
+/**
+ * m/s a plane climbs at full throttle at AIM_CLIMB_OVER_STALL × its stall speed, where the mouse's aim climbs it: its
+ * thrust over its drag there, as a share of its weight, times that speed. Not capped as the aim is, so a stronger motor
+ * always shows.
+ */
+export function climbMs(P: PlaneSpec) {
+  const v = AIM_CLIMB_OVER_STALL * P.STALL_MS;
+  return Math.max(0, v * clamp((P.THRUST_MS2 - P.DRAG_PER_M * v * v) / P.GRAVITY_MS2, -1, 1));
+}
+
+/** A rolling build's numbers for the fleet's driving: its pull and top speed on `base`, the chassis's own spec. */
+export function carSpecOf(base: VehicleSpec, n: ToyNumbers): VehicleSpec {
+  return { ...base, acc: n.thrustN / n.massKg, max: Math.sqrt(n.thrustN / n.dragKgPerM) };
+}

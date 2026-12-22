@@ -10,7 +10,7 @@ import { Connector, JOIN_NOTICE_ID, joinLine, NetParam } from './connector-names
 import { type BeforeJoin, connect } from './connectors';
 import { type Friends, NetPhase } from './friends.svelte';
 import { friendsToasts, showInvitePanel } from './invite-panel';
-import { Session } from './session';
+import { Session, type ToyRoom } from './session';
 import type { Pose } from './shared-cars';
 import type { CarLook } from './snapshots';
 
@@ -97,6 +97,8 @@ export interface MultiplayerDeps {
   /** whether a car standing at (x, z) is where it can be sold: at Skroten, whatever this player's clock says of its hours */
   canSell: (x: number, z: number) => boolean;
   remotes: RemotePlayersDeps;
+  /** the RC toys, this player's and the others' (lab rc, with this lab); absent without it */
+  toys?: ToyRoom;
   /** the vehicle id of a car's model, if it wears one */
   modelOf: (c: Car) => string | null;
   /** whether this window already keeps a geometry for a car of this type in this paint */
@@ -164,6 +166,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     clock: () => performance.now(), // never set back or forward, as the computer's own clock can be
     transport,
     remotes,
+    toys: g.toys,
     // the car this player drives is drawn between its last two steps; the others' cars where the session puts them
     drawnAt: (c, out) => {
       if (c === driven()) g.drawnAt(c, out);
@@ -219,7 +222,10 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
       },
     },
   });
-  const closePanel = showInvitePanel({ friends: g.friends, peers: () => session.peers, tell }, transport);
+  const closePanel = showInvitePanel(
+    { friends: g.friends, peers: () => session.peers, hosting: () => session.hosting, tell },
+    transport,
+  );
   g.friends.phase = NetPhase.READY;
 
   let running = true,
