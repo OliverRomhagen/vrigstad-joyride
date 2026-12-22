@@ -250,6 +250,14 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
   },
 };
 
+/**
+ * Every vehicle type but the toys: a toy (lab rc) stays out of the wiki, the tunables and what another player may name
+ * until its lab graduates, so with the flag off the game has none.
+ */
+export const NON_TOY_TYPES: readonly CarType[] = (Object.keys(VEHICLE_SPECS) as CarType[]).filter(
+  type => !VEHICLE_SPECS[type].toy,
+);
+
 /** The paints a new car of this type is picked from: a respray offers all of `cols`. */
 export const newCarPaints = (T: Pick<VehicleSpec, 'cols' | 'spawnCols'>) => T.spawnCols ?? T.cols;
 

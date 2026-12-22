@@ -1,5 +1,5 @@
 // The RC plane's mesh (#703, lab rc): a high-wing trainer 1.2 m across, white with a yellow wing, its propeller spinning
-// with the motor. Reads the plane's pose, never writes it; the flight is in ../sim/rc-plane.ts.
+// with the motor. Reads the plane's pose, never writes it; the flight is in sim/rc-plane.ts.
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
 import { RC_PLANE } from '#game/sim/rc-plane';

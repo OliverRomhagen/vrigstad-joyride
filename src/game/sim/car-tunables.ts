@@ -7,7 +7,7 @@ import { STEERING } from './handling';
 import { PERFORMANCE } from './parts/performance';
 import type { TunableSpec, Tunables } from './tunables';
 import { UPGRADES } from './upgrades';
-import { type CarType, specsOfType, tuneResponse, VEHICLE_SPECS } from './vehicle-spec';
+import { type CarType, NON_TOY_TYPES, specsOfType, tuneResponse, VEHICLE_SPECS } from './vehicle-spec';
 
 /** Adds every car number to the registry. */
 export function registerCarTunables(t: Tunables): void {
@@ -309,8 +309,7 @@ export function registerCarTunables(t: Tunables): void {
       help: 'of the crash damage a reinforced body takes',
     },
   });
-  // a toy (lab rc) gets none until the lab graduates, so `tune list` shows nothing of it with the flag off
-  for (const type of Object.keys(VEHICLE_SPECS) as CarType[]) if (!VEHICLE_SPECS[type].toy) registerType(t, type);
+  for (const type of NON_TOY_TYPES) registerType(t, type);
 }
 
 const SPEC: Record<'max' | 'acc' | 'off', TunableSpec & { name: string }> = {
