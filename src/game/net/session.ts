@@ -4,6 +4,8 @@
 // game's messages and nothing of how they travel, so any connector can carry it. No three.js or DOM here.
 import type { Car } from '#game/cars';
 import { DMG_MAX } from '#game/health';
+import { ToyKind } from '#game/rc-lab';
+import { type ToyBuild, ToySlot } from '#game/sim/toy-parts';
 import { type CarType, NON_TOY_TYPES } from '#game/sim/vehicle-spec';
 import {
   type CarMessage,
@@ -28,6 +30,7 @@ import {
   sentSnapshot,
   toCarFrame,
 } from './snapshots';
+import { BuildSender, MAX_SEATS, pickSeat, seatHolder, type ToyCarState, type ToyPlaneState, type Toys } from './toys';
 import type { Transport } from './transport';
 
 export const SILENT_MS = 3000; // a player not heard from this long has gone (closed, or a page the browser suspended)
@@ -36,8 +39,10 @@ const MAX_POS_M = 1500,
   MAX_SPEED_MS = 150,
   MAX_HEIGHT_M = 500,
   MAX_ON_CAR_M = 20, // a place on a car, from its middle: past half the longest
+  MAX_TILT_RAD = 2 * Math.PI, // a toy plane's pitch and roll: once round either way
   MAX_ANGLE_RAD = 1e4, // headings aren't wrapped: a player who spins on the spot counts up
   MAX_SEQ = 2 ** 40, // a player's requests are counted; far past any session's
+  SEAT_HOLD_MS = 4000, // the least time between two moves of this player's toys that one peer causes: none hops them about
   RESTART_MS = 1000, // a snapshot this much older than a sender's newest is from a new page
   // Each receiver times a sender's snapshots by its own clock: the sender's time plus the shortest delay seen lately,
   // which is the delivery with least queueing. Lately, not ever: two computers' clocks run at slightly different
@@ -62,6 +67,18 @@ export interface RemoteView {
   remove(id: string): void;
 }
 
+/** The RC toys (lab rc) in a room: this player's own, which only they fly, and the others', drawn: net/remote-toys.ts. */
+export interface ToyRoom {
+  /** this player's toys now, or null while they have none */
+  local(): Toys | null;
+  /** moves this player's toys to the stand `seat` (net/toys.ts pickSeat) */
+  seat(seat: number): void;
+  /** draws the toys of the player `id` as they are now, with the player where `at` has them */
+  show(id: string, toys: Toys, at: { x: number; z: number }): void;
+  /** takes away the toys of a player who left, or who has put theirs away */
+  remove(id: string): void;
+}
+
 /** What the session reads from the game. */
 export interface SessionDeps {
   transport: Transport;
@@ -75,6 +92,8 @@ export interface SessionDeps {
   carrier: () => { car: Car; above: number } | null;
   remotes: RemoteView;
   cars: Omit<SharedCarsDeps, 'me' | 'hosting' | 'send'>;
+  /** the RC toys, with lab rc on too */
+  toys?: ToyRoom;
 }
 
 const isNum = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
@@ -99,6 +118,32 @@ const isOn = (o: OnCar) =>
   within(o.z, MAX_ON_CAR_M) &&
   within(o.y, MAX_HEIGHT_M) &&
   within(o.h, MAX_ANGLE_RAD);
+const TOY_SLOTS: readonly string[] = Object.values(ToySlot),
+  TOY_KINDS: readonly unknown[] = Object.values(ToyKind);
+// a build as part ids, one to a slot: whether the parts make a toy is the receiver's to work out (remote-toys.ts)
+const isBuild = (b: unknown) =>
+  !!b &&
+  typeof b === 'object' &&
+  !Array.isArray(b) &&
+  Object.entries(b).every(([slot, id]) => TOY_SLOTS.includes(slot) && isStr(id));
+const isToyCar = (c: ToyCarState) =>
+  isPose(c) && within(c.v, MAX_SPEED_MS) && isDmg(c.dmg) && (c.build === undefined || isBuild(c.build)); // sent now and then
+const isToyPlane = (p: ToyPlaneState) =>
+  isPose(p) &&
+  within(p.y, MAX_HEIGHT_M) &&
+  within(p.pitch, MAX_TILT_RAD) &&
+  within(p.roll, MAX_TILT_RAD) &&
+  typeof p.motor === 'boolean' &&
+  typeof p.broken === 'boolean' &&
+  (p.build === undefined || isBuild(p.build));
+const isToys = (t: Toys) =>
+  !!t &&
+  Number.isInteger(t.seat) &&
+  t.seat >= 0 &&
+  t.seat < MAX_SEATS &&
+  (t.remote === null || TOY_KINDS.includes(t.remote)) &&
+  isToyCar(t.car) &&
+  isToyPlane(t.plane);
 const isSnap = (s: Snapshot) =>
   isPose(s) &&
   isNum(s.t) &&
@@ -108,7 +153,8 @@ const isSnap = (s: Snapshot) =>
   within(s.phase, 1e9) &&
   typeof s.hidden === 'boolean' &&
   (s.car === null || isRef(s.car)) &&
-  (s.on === undefined || s.on === null || isOn(s.on)); // an older build sends none
+  (s.on === undefined || s.on === null || isOn(s.on)) && // an older build sends none
+  (s.toys === undefined || s.toys === null || isToys(s.toys)); // nor does one without lab rc
 const isResting = (r: RestingCar) =>
   isPose(r) &&
   isStr(r.id) &&
@@ -149,6 +195,9 @@ type Shown = {
   delays: { at: number; ms: number }[];
   delay: number;
   at: { x: number; z: number }; // where the newest snapshot put them, which a request for a car is checked against
+  seat: number | null; // the stand their toys belong to, as their newest snapshot says; null without toys
+  carBuild: ToyBuild | undefined; // the builds of their toys last heard: they come now and then, not in every snapshot
+  planeBuild: ToyBuild | undefined;
 };
 
 /** This player in a room. `update` runs every frame. */
@@ -165,6 +214,8 @@ export class Session {
   private readonly handoverUntil = new Map<string, number>();
   private host: string; // whose word this player follows: their own while they host
   private sendIn = 0;
+  private readonly builds = new BuildSender(); // which of this player's toys' builds go out with a snapshot
+  private readonly seatMovedBy = new Map<string, number>(); // peer id to this clock when their claim last moved this player's toys
   private lastFrame: number; // this clock at the last update
 
   constructor(g: SessionDeps) {
@@ -268,7 +319,13 @@ export class Session {
         delays: [],
         delay: 0,
         at: { x: snap.x, z: snap.z },
+        seat: null,
+        carBuild: undefined,
+        planeBuild: undefined,
       };
+      // someone new gets the builds with the next snapshot, not up to BUILD_REFRESH_MS later; one who reloaded, with the
+      // next refresh, so a peer that keeps restarting can't have them sent with every snapshot
+      if (!this.shown.has(from)) this.builds.refresh();
       this.shown.set(from, peer);
     }
     peer.snapAt = clock;
@@ -279,7 +336,18 @@ export class Session {
     for (const d of delays) delay = Math.min(delay, d.ms);
     peer.delay = delay;
     const newer = snap.t > peer.buffer.newest;
-    if (newer) peer.at = { x: snap.x, z: snap.z };
+    if (newer) {
+      peer.at = { x: snap.x, z: snap.z };
+      peer.seat = snap.toys ? snap.toys.seat : null;
+    }
+    const { toys } = snap;
+    if (toys) {
+      // a build that came is kept, unless an older one came late; one that didn't come is the last kept
+      if (toys.car.build && newer) peer.carBuild = toys.car.build;
+      else toys.car.build = peer.carBuild;
+      if (toys.plane.build && newer) peer.planeBuild = toys.plane.build;
+      else toys.plane.build = peer.planeBuild;
+    }
     peer.buffer.push(snap);
     // a guest's requests for cars that waited for where they are
     if (newer && this.hosting && this.hostByPeer.get(from) === this.g.transport.me)
@@ -292,6 +360,7 @@ export class Session {
     this.hostByPeer.delete(peer);
     this.welcomed.delete(peer);
     this.handoverUntil.delete(peer);
+    this.seatMovedBy.delete(peer);
     this.hide(peer);
     this.cars.remove(peer);
     // the host left: this player hosts, and meets any other who does
@@ -300,7 +369,9 @@ export class Session {
 
   // the player is not seen any more; the car they drove stays where it stands
   private hide(peer: string) {
-    if (this.shown.delete(peer)) this.g.remotes.remove(peer);
+    if (!this.shown.delete(peer)) return;
+    this.g.remotes.remove(peer);
+    this.g.toys?.remove(peer);
   }
 
   /** Leaves the room: hears nothing more, and takes the others away, letting go of the cars they drove. */
@@ -310,6 +381,7 @@ export class Session {
     transport.left = () => {};
     transport.close();
     for (const id of [...this.heard.keys()]) this.drop(id);
+    this.g.toys?.seat(0); // alone again: the toys belong to the first stand
   }
 
   /**
@@ -326,9 +398,13 @@ export class Session {
     this.sendIn -= dt;
     if (this.sendIn <= 0) {
       this.sendIn = 1 / SEND_HZ;
+      if (g.toys) this.keepSeat(g.toys, clock); // before the toys are read, so they go out at their new stand
       const me = g.local(),
-        car = cars.local();
-      this.send({ snap: { ...me, car, on: car ? null : this.onCar(me), t: clock } }, false);
+        car = cars.local(),
+        snap: Snapshot = { ...me, car, on: car ? null : this.onCar(me), t: clock },
+        toys = g.toys?.local();
+      if (toys) snap.toys = this.builds.toSend(toys, clock);
+      this.send({ snap }, false);
     }
     for (const [id, at] of this.heard) if (clock - at > SILENT_MS) this.drop(id);
     for (const [id, peer] of this.shown) {
@@ -349,7 +425,25 @@ export class Session {
         fromCarFrame(out.on, this.drawn, out);
       }
       g.remotes.show(id, out);
+      if (out.toys) g.toys?.show(id, out.toys, out);
+      else g.toys?.remove(id);
     }
+  }
+
+  // moves this player's toys to another stand when another player holds theirs and comes first (toys.ts pickSeat), at
+  // most once every SEAT_HOLD_MS for the same player: a claim by another one moves them at once, so no two stay on one
+  private keepSeat(toys: ToyRoom, clock: number) {
+    const mine = toys.local()?.seat;
+    if (mine === undefined) return;
+    const held: [string, number][] = [];
+    for (const [id, { seat }] of this.shown) if (seat !== null) held.push([id, seat]);
+    const me = this.g.transport.me,
+      holder = seatHolder(me, mine, held, this.host);
+    if (!holder || clock - (this.seatMovedBy.get(holder) ?? Number.NEGATIVE_INFINITY) < SEAT_HOLD_MS) return;
+    const seat = pickSeat(me, mine, held, this.host);
+    if (seat === mine) return;
+    this.seatMovedBy.set(holder, clock);
+    toys.seat(seat);
   }
 
   // where this player is on the car that carries them, when the room shares that car: traffic isn't shared, so on it

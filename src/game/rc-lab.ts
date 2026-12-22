@@ -8,6 +8,7 @@
 import { clamp, wrap } from '#world/math';
 import { type Car, CarMode, type Fleet, NO_FLAT } from './cars';
 import { wrecked } from './health';
+import type { Toys } from './net/toys';
 import type { PlayerState } from './player';
 import {
   newPlane,
@@ -59,6 +60,20 @@ const SIGNAL_FADE_FROM = 0.8;
 const BROKEN_S = 2.5;
 /** m you may be moved from where you stood (a push, a respawn) before the remote drops from your hands */
 const STAND_SLACK_M = 1.5;
+/** m from the car to the plane at one stand, along the stand's right */
+const PLANE_BESIDE_M = 1.6;
+/**
+ * The stands in a room (lab multiplayer), each player's set at their own: in rows of STANDS_PER_ROW along the first
+ * stand's right, STAND_GAP_M apart, each row ROW_GAP_M behind the one before. Wider than a car and a plane side by side.
+ */
+const STANDS_PER_ROW = 4,
+  STAND_GAP_M = 3.5,
+  ROW_GAP_M = 3;
+/**
+ * m a toy may be from its stand and still count as standing there, waiting to be taken: moved with it. Past a shove from
+ * another player's toy drawn on the same spot for a moment, before the two stands are settled
+ */
+const AT_STAND_M = 1.5;
 /** rad the camera comes down behind the plane per rad its aim climbs, flying with the mouse, so a climb looks up */
 const AIM_CAMERA_PITCH_PER_RAD = 0.6;
 /**
@@ -75,6 +90,20 @@ export function signalAt(d: number, range: number) {
   if (d >= range) return 0;
   const from = range * SIGNAL_FADE_FROM;
   return d <= from ? 1 : 1 - (d - from) / (range - from);
+}
+
+/**
+ * Where the car of the stand `seat` stands, for the first stand at `at` facing `h`: stand 0 is `at` itself, as with
+ * nobody else in the room; the next ones go along its right, then row after row behind it.
+ */
+export function standFor(at: Point, h: number, seat: number): Point {
+  const along = (seat % STANDS_PER_ROW) * STAND_GAP_M,
+    back = Math.floor(seat / STANDS_PER_ROW) * ROW_GAP_M;
+  // right is (cos h, sin h) and the nose (sin h, −cos h): x east, z south, h 0 north
+  return {
+    x: at.x + Math.cos(h) * along - Math.sin(h) * back,
+    z: at.z + Math.sin(h) * along + Math.cos(h) * back,
+  };
 }
 
 /** A build's numbers: the toys' own builds always add up, so one that doesn't is a mistake in the catalogue. */
@@ -160,8 +189,12 @@ export class RcLab {
   private readonly g: RcLabDeps;
   readonly car: Car;
   readonly plane: RcPlane;
-  private readonly carHome: { x: number; z: number; h: number };
-  private readonly planeHome: { x: number; z: number; h: number };
+  private readonly firstStand: Point; // where stand 0 is, and the way every stand faces
+  private readonly standH: number;
+  private standNow = 0; // the stand the toys belong to: 0 alone, another in a room where another player holds 0
+  private readonly carHome = { x: 0, z: 0, h: 0 };
+  private readonly planeHome = { x: 0, z: 0, h: 0 };
+  private readonly sent: Toys; // what toys() gives, reused
   private now: ToyKind | null = null;
   private readonly stood = { x: 0, z: 0 }; // where you stood when you took the remote
   private carBrokenT = 0; // s until a wrecked or drowned car is back at its stand; 0 while it's whole
@@ -205,18 +238,85 @@ export class RcLab {
   /** Puts the two toys at their stand, `at`, facing h: the car first, the plane beside it to its right. */
   constructor(g: RcLabDeps, at: Point, h: number) {
     this.g = g;
-    const carAt = { x: at.x, z: at.z };
-    g.collide(carAt, 0.6);
-    this.carHome = { x: carAt.x, z: carAt.z, h };
-    this.car = g.addCar('rc', carAt.x, carAt.z, h, CarMode.PARKED, null, '#d8262c');
+    this.firstStand = { x: at.x, z: at.z };
+    this.standH = h;
+    this.placeHomes();
+    const { carHome, planeHome } = this;
+    this.car = g.addCar('rc', carHome.x, carHome.z, h, CarMode.PARKED, null, '#d8262c');
     this.carBase = this.car.T;
     this.car.T = carSpecOf(this.carBase, built(DEFAULT_BUILDS.RC_CAR));
-    const planeAt = { x: at.x + Math.cos(h) * 1.6, z: at.z + Math.sin(h) * 1.6 };
-    g.collide(planeAt, 0.8);
-    this.planeHome = { x: planeAt.x, z: planeAt.z, h };
-    this.plane = newPlane(planeAt.x, g.world.groundAt(planeAt.x, planeAt.z), planeAt.z, h);
+    this.plane = newPlane(planeHome.x, g.world.groundAt(planeHome.x, planeHome.z), planeHome.z, h);
     this.rest(this.plane);
     this.remember();
+    this.sent = {
+      seat: 0,
+      remote: null,
+      car: { x: 0, z: 0, h: 0, v: 0, dmg: 0, build: this.builds[ToyKind.CAR] },
+      plane: {
+        x: 0,
+        y: 0,
+        z: 0,
+        h: 0,
+        pitch: 0,
+        roll: 0,
+        motor: false,
+        broken: false,
+        build: this.builds[ToyKind.PLANE],
+      },
+    }; // the builds are read again each time: the build mode puts new ones on
+  }
+
+  /** The stand the toys belong to: 0 but in a room (lab multiplayer), where each player's set has its own. */
+  get stand() {
+    return this.standNow;
+  }
+
+  /**
+   * Moves the toys' stand to `seat` (standFor): a toy waiting at the old one goes to the new one now, and one that is out
+   * goes there the next time it breaks. The build mode, open on a toy that waits, closes: the toy leaves your hands.
+   */
+  set stand(seat: number) {
+    if (seat === this.standNow) return;
+    this.standNow = seat;
+    this.workshop.close();
+    const { car, plane, carHome, planeHome } = this,
+      carWaits =
+        this.now !== ToyKind.CAR &&
+        this.carBrokenT <= 0 &&
+        Math.hypot(car.x - carHome.x, car.z - carHome.z) < AT_STAND_M,
+      planeWaits =
+        this.now !== ToyKind.PLANE &&
+        this.planeBrokenT <= 0 &&
+        this.planeResting &&
+        Math.hypot(plane.x - planeHome.x, plane.z - planeHome.z) < AT_STAND_M;
+    this.placeHomes();
+    if (carWaits) this.carHomeAgain();
+    if (planeWaits) this.planeHomeAgain();
+  }
+
+  /** The toys as the others in a room are sent them (net/toys.ts): the same object each time, changed in place. */
+  get toys(): Readonly<Toys> {
+    const { sent, car, plane } = this,
+      c = sent.car,
+      p = sent.plane;
+    sent.seat = this.standNow;
+    sent.remote = this.now;
+    c.build = this.builds[ToyKind.CAR]; // what the build mode last put on: BuildSender sends it as it changes
+    p.build = this.builds[ToyKind.PLANE];
+    c.x = car.x;
+    c.z = car.z;
+    c.h = car.h;
+    c.v = car.v;
+    c.dmg = car.dmg;
+    p.x = plane.x;
+    p.y = plane.y - this.g.world.groundAt(plane.x, plane.z);
+    p.z = plane.z;
+    p.h = plane.h;
+    p.pitch = plane.pitch;
+    p.roll = plane.roll;
+    p.motor = plane.thr > MOTOR_RUNS;
+    p.broken = this.planeBroken;
+    return sent;
   }
 
   /**
@@ -627,7 +727,7 @@ export class RcLab {
     return {
       steering: this.now,
       building: this.building,
-      builds: this.builds,
+      builds: { [ToyKind.CAR]: { ...this.builds[ToyKind.CAR] }, [ToyKind.PLANE]: { ...this.builds[ToyKind.PLANE] } }, // copies: the hook only reads
       signal: this.signal,
       breaks: this.breaks,
       planeEvent: this.planeEvent,
@@ -688,6 +788,17 @@ export class RcLab {
     out.roll = p.roll;
   }
 
+  // where the car and the plane of the stand the toys belong to stand, out of the buildings
+  private placeHomes() {
+    const h = this.standH,
+      carAt = standFor(this.firstStand, h, this.standNow);
+    this.g.collide(carAt, 0.6);
+    Object.assign(this.carHome, carAt, { h });
+    const planeAt = { x: carAt.x + Math.cos(h) * PLANE_BESIDE_M, z: carAt.z + Math.sin(h) * PLANE_BESIDE_M };
+    this.g.collide(planeAt, 0.8);
+    Object.assign(this.planeHome, planeAt, { h });
+  }
+
   private rest(p: RcPlane) {
     p.y = this.g.world.groundAt(p.x, p.z) + 0.12;
   }
@@ -722,4 +833,6 @@ export class RcLab {
   }
 }
 
+/** the throttle past which the others draw the plane's motor running */
+const MOTOR_RUNS = 0.1;
 const _plane: PlanePose = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };

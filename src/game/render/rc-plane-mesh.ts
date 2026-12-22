@@ -2,6 +2,7 @@
 // with the motor. Reads the plane's pose, never writes it; the flight is in sim/rc-plane.ts.
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
+import type { ToyPlaneMesh } from '#game/net/remote-toys';
 import { RC_PLANE } from '#game/sim/rc-plane';
 import { INK_FLAG } from './ink-flag';
 import { boxGeo, paintMat } from './models';
@@ -53,13 +54,17 @@ export interface PlaneDrawn {
   roll: number;
 }
 
-export class RcPlaneMesh {
+export class RcPlaneMesh implements ToyPlaneMesh {
+  private readonly scene: THREE.Scene;
   private readonly root = new THREE.Group();
+  private readonly body: THREE.Mesh;
   private readonly prop: THREE.Mesh;
   private spin = 0;
 
   constructor(scene: THREE.Scene) {
+    this.scene = scene;
     const body = new THREE.Mesh(boxGeo(PLANE), paintMat);
+    this.body = body;
     body.castShadow = true;
     this.prop = new THREE.Mesh(boxGeo(PROP), paintMat);
     this.prop.position.set(...PROP_AT);
@@ -81,5 +86,12 @@ export class RcPlaneMesh {
     else r.rotation.set(at.pitch, -at.h, -at.roll, 'YXZ');
     if (!broken) this.spin += PROP_TURNS_FULL * spin * Math.PI * 2 * dt;
     this.prop.rotation.z = this.spin;
+  }
+
+  /** Takes the plane out of the scene, and frees its geometry: another player's, who left (net/remote-toys.ts). */
+  remove() {
+    this.scene.remove(this.root);
+    this.body.geometry.dispose();
+    this.prop.geometry.dispose();
   }
 }

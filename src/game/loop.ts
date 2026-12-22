@@ -508,7 +508,7 @@ export class GameLoop {
             player.z += (dz / d) * out;
             const a = c.mode === CarMode.AI ? c.h : c.vh,
               towardsMs = impactSpeed(Math.sin(a) * c.v, -Math.cos(a) * c.v, -dx / d, -dz / d), // the car's speed towards you
-              n = runOverHurt(towardsMs);
+              n = c.T.toy ? 0 : runOverHurt(towardsMs); // a toy (lab rc) weighs two kilos: it pushes you, never hurts you
             if (n > 0 && game.clockS - this.runOverAt >= CRASH_COOL_S) {
               this.runOverAt = game.clockS;
               g.runOver(player.x, player.z, towardsMs);
