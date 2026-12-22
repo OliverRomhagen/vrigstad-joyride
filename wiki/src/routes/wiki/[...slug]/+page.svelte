@@ -6,6 +6,10 @@ import { resolve } from '$app/paths';
 
 let { data } = $props();
 const entry = $derived(data.entry);
+
+// a stacked table (its rules are in this page's <style>) shows its rows as flex boxes on a phone, and some browsers then stop reading it as a table: its
+// roles, said outright, keep it one for a screen reader. Only there: elsewhere they would repeat what the elements say.
+const stackedRole = (t: { endsWithSentence?: boolean }, role: string) => (t.endsWithSentence ? role : undefined);
 </script>
 
 <Head title={entry.title} description={entry.summary} />
@@ -21,34 +25,43 @@ const entry = $derived(data.entry);
   <div class="head"><PageHead label={data.label} title={entry.title} summary={entry.summary} tags={entry.tags} /></div>
 
   {#if data.hasInfobox}
-    <div class="box"><Infobox {entry} /></div>
+    <div class="box"><Infobox {entry} facts={data.facts} /></div>
   {/if}
 
   <div class="prose">
+    {#if data.contents.length}
+      <nav class="contents" aria-label="On this page">
+        <ul>
+          {#each data.contents as c (c.id)}
+            <li><a href="#{c.id}">{c.text}</a></li>
+          {/each}
+        </ul>
+      </nav>
+    {/if}
     {#if data.Page}
       <data.Page />
     {/if}
     <!-- the game's own numbers, read from its code when the wiki was built: after the prose, each under its own heading
          (docs/README.md). A table's headings, rows and cells never change in the page, so their each blocks have no key:
          nothing in a table is sure to be unique. -->
-    {#each data.tables as t (t.title)}
+    {#each data.tables as t (t.id)}
       <section>
-        <h2>{t.title}</h2>
+        <h2 id={t.id}>{t.title}</h2>
         <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
+          <table class={['data-table', { stacked: t.endsWithSentence }]} role={stackedRole(t, 'table')}>
+            <thead role={stackedRole(t, 'rowgroup')}>
+              <tr role={stackedRole(t, 'row')}>
                 {#each t.head as heading}
-                  <th>{heading}</th>
+                  <th role={stackedRole(t, 'columnheader')}>{heading}</th>
                 {/each}
               </tr>
             </thead>
-            <tbody>
+            <tbody role={stackedRole(t, 'rowgroup')}>
               {#each t.rows as [name, ...cells]}
-                <tr>
-                  <th scope="row">{name}</th>
+                <tr role={stackedRole(t, 'row')}>
+                  <th scope="row" role={stackedRole(t, 'rowheader')}>{name}</th>
                   {#each cells as cell}
-                    <td>{cell}</td>
+                    <td role={stackedRole(t, 'cell')}>{cell}</td>
                   {/each}
                 </tr>
               {/each}
@@ -104,7 +117,8 @@ const entry = $derived(data.entry);
   grid-area: prose;
 }
 /* the prose is the page's Markdown, a component of its own */
-.has-box .prose > :global(:first-child) {
+.has-box .prose > :global(:first-child),
+.has-box .contents + :global(*) {
   margin-top: 0;
 }
 @media (width <= 68.75em) {
@@ -115,6 +129,23 @@ const entry = $derived(data.entry);
     margin-bottom: 24px;
     max-width: 68ch;
   }
+}
+
+/* the page's headings and tables as one line of links, under its summary; wraps on a phone */
+.contents ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9375rem;
+}
+/* each link a 44 px target: a list of links to tap, not words in a sentence */
+.contents a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 
 .backlinks {
@@ -134,5 +165,38 @@ const entry = $derived(data.entry);
 .backlinks ul {
   margin: 0;
   padding-left: 18px;
+}
+
+/* a table whose last column is a sentence, on a phone: each row a block, its name and numbers on one line and the sentence
+   under them at the full width, instead of a column a few words wide. The headings stay for a screen reader, and the
+   table's roles, said outright in its markup, keep it a table */
+@media (width <= 30em) {
+  .data-table.stacked thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .data-table.stacked tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .data-table.stacked :is(th, td) {
+    padding: 0;
+    border: 0;
+  }
+  .data-table.stacked tbody th {
+    flex: 1;
+  }
+  .data-table.stacked td:last-child {
+    flex-basis: 100%;
+    min-width: 0;
+  }
 }
 </style>

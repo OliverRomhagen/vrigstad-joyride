@@ -283,7 +283,6 @@ h2 {
   font: 700 1.1875rem var(--font);
   text-transform: uppercase;
 }
-
 /* ---------- over a map or a model while it loads: a turning wheel and what is coming, in the frame's middle ---------- */
 .loading-3d {
   position: absolute;

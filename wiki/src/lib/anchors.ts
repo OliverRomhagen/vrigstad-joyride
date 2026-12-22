@@ -1,0 +1,10 @@
+// A heading's id, the one rule for the wiki's #anchors: the Markdown gives each heading its id by it (vite.config.ts), and a
+// page's contents list links its headings by it (routes/wiki/[...slug]). The rule GitHub uses too, so an #anchor in docs/
+// works on GitHub and on the wiki: lower case, punctuation dropped, spaces to hyphens.
+
+/** A heading's id: `Where to sell` is `where-to-sell`. A page never repeats one: the lore index checks (lore-index.ts). */
+export const headingId = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{Nd}\p{Nl}\p{Pc}\p{Alphabetic} -]/gu, '')
+    .replace(/ /g, '-');
