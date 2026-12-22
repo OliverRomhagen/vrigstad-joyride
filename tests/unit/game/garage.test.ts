@@ -572,7 +572,7 @@ describe('parts in the garage', () => {
   it('lists the rims after the decals, stock first, with prices', () => {
     const t = onLift();
     openRims(t);
-    expect(t.garage.cats()).toEqual(['paint', 'special', 'decal', 'rims']);
+    expect(t.garage.cats()).toEqual(['paint', 'special', 'decal', 'rims', 'finish', 'vinyl', 'sticker']);
     expect(t.garage.choices().map(c => [c.name, c.price, c.picked])).toEqual([
       ['Original', 'Fitted', true],
       ['Krom', fmtKr(rimKr(RIM_FINISHES.CHROME)), false],
