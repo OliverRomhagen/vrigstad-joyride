@@ -1136,6 +1136,45 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  // a test of its own, not steps in the one above: with them that one passed its two minutes in CI
+  test('the Time settings follow Swedish time or set the hour, and the Hour slider follows the clock after a drag let go where it began (#1871)', async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook and the DOM
+    // the link's hour has Swedish time off, and at 20× the time beside the slider moves on in seconds
+    await page.goto(`/play/?dev&time=12&menu=settings&cmd=${encodeURIComponent('time speed 20')}`);
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).menuTab).toBe('settings');
+    await page.getByRole('tab', { name: 'Time' }).click();
+    const swedishTime = page.getByRole('switch', { name: /Follow Swedish time/ }),
+      hourSlider = page.locator('#setting-hour'),
+      shown = page.locator('output[for="setting-hour"]');
+    await expect(swedishTime).not.toBeChecked();
+    // what a browser sends for a drag let go where it began: no change event. Sent by hand, as a real drag's start has to
+    // hit the thumb's pixel exactly, and with nothing else clicked: leaving the slider clears the drag by itself
+    const draggedFrom = await hourSlider.evaluate(input => {
+      const slider = /** @type {HTMLInputElement} */ (input),
+        from = slider.value;
+      slider.value = String(Number(from) + 2);
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+      slider.value = from;
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+      slider.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+      return from;
+    });
+    const stuck = `${String(Math.floor(Number(draggedFrom))).padStart(2, '0')}:${String((Number(draggedFrom) % 1) * 60).padStart(2, '0')}`;
+    await expect(shown).not.toHaveText(stuck, { timeout: 30_000 }); // with the clock, not held where it was let go
+    // Swedish time on leaves the hour to it; off again, and an hour picked
+    await swedishTime.check();
+    await expect(hourSlider).toBeDisabled();
+    await swedishTime.uncheck();
+    await hourSlider.fill('19');
+    await expect(shown).toHaveText(/^19:0\d$/); // at 20×, ten minutes take half a minute
+    expect((await state(page)).hour).toBeCloseTo(19, 0); // the clock jumped there, behind the menu
+    expect(errors).toEqual([]);
+  });
+
   test('M opens the map over the game and M or Esc closes it, and the car does not drive while it is open (#707)', async ({
     page,
   }) => {
@@ -1342,6 +1381,18 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#prompt')).toHaveText(/^EPut the wand away/);
     await page.keyboard.press('KeyE');
     await expect.poll(async () => (await state(page)).catWand).toBeNull();
+    // the mode's `time noon; time hold` is the link's hour: putting the tab away, when the game writes the hour it left
+    // off at, saves none of it, so the next plain visit still keeps Swedish time (#1871)
+    const savedTime = await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+      const { values = {} } = JSON.parse(localStorage.getItem('vrigstad-joyride.settings') ?? '{}');
+      return { swedish: values['swedish-time'], runs: values['clock-runs'] };
+    });
+    // not saved, or saved as the defaults by some other setting: never the mode's held clock
+    expect(savedTime.swedish).not.toBe(false);
+    expect(savedTime.runs).not.toBe(false);
     expect(errors).toEqual([]);
   });
 
