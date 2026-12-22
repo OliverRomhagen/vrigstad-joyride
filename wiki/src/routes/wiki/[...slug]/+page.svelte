@@ -7,7 +7,7 @@ import { resolve } from '$app/paths';
 let { data } = $props();
 const entry = $derived(data.entry);
 
-// a stacked table (wiki.css) shows its rows as flex boxes on a phone, and some browsers then stop reading it as a table: its
+// a stacked table (its rules are in this page's <style>) shows its rows as flex boxes on a phone, and some browsers then stop reading it as a table: its
 // roles, said outright, keep it one for a screen reader. Only there: elsewhere they would repeat what the elements say.
 const stackedRole = (t: { endsWithSentence?: boolean }, role: string) => (t.endsWithSentence ? role : undefined);
 </script>
@@ -165,5 +165,38 @@ const stackedRole = (t: { endsWithSentence?: boolean }, role: string) => (t.ends
 .backlinks ul {
   margin: 0;
   padding-left: 18px;
+}
+
+/* a table whose last column is a sentence, on a phone: each row a block, its name and numbers on one line and the sentence
+   under them at the full width, instead of a column a few words wide. The headings stay for a screen reader, and the
+   table's roles, said outright in its markup, keep it a table */
+@media (width <= 30em) {
+  .data-table.stacked thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .data-table.stacked tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .data-table.stacked :is(th, td) {
+    padding: 0;
+    border: 0;
+  }
+  .data-table.stacked tbody th {
+    flex: 1;
+  }
+  .data-table.stacked td:last-child {
+    flex-basis: 100%;
+    min-width: 0;
+  }
 }
 </style>

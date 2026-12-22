@@ -29,6 +29,14 @@ describe('parseEntry', () => {
     expect(parseEntry(file('x', { title: 'X' }, source), rules).headings).toEqual(['Where to sell', 'The big lift']);
   });
 
+  it('keeps an underscore inside a word, as the heading id does, and drops one that marks emphasis', () => {
+    const source = '## The car_parts table\n## A _quiet_ corner';
+    expect(parseEntry(file('x', { title: 'X' }, source), rules).headings).toEqual([
+      'The car_parts table',
+      'A quiet corner',
+    ]);
+  });
+
   it('reads a fence as closed only by its own mark, and no heading from the frontmatter', () => {
     const source = '---\ntitle: X\n## not one\n---\n~~~\n```\n## inside\n~~~\n  ## Indented';
     expect(parseEntry(file('x', { title: 'X' }, source), rules).headings).toEqual(['Indented']);

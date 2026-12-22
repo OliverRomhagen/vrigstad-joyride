@@ -34,7 +34,7 @@ const BASE_KEYS = ['kind', 'title', 'summary', 'tags', 'tables', 'facts'];
 const plainText = (md: string) =>
   md
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/[*_`]/g, '')
+    .replace(/[*`]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu, '') // an underscore inside a word is text, as headingId keeps it
     .trim();
 
 /** A page's Markdown headings of every level, in order: none from its frontmatter or inside a fenced code block. */
