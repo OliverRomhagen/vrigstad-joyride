@@ -41,11 +41,11 @@ export interface WindowLook {
 }
 const _look: WindowLook = { lit: false, colour: WARM, k: 0 };
 
-/** The look of the window `window` of the house at (x, z): the same every time, from windowRoll. */
-export function windowLook(x: number, z: number, window: number): WindowLook {
+/** The look of the window `window` of the house at (x, z): the same every time, from windowRoll. `share` of such windows are lit. */
+export function windowLook(x: number, z: number, window: number, share = LIT_SHARE): WindowLook {
   const roll = windowRoll(x, z, window);
-  _look.lit = roll < LIT_SHARE;
-  // the roll is below LIT_SHARE for a lit window, so its digits further down tell the window's own look
+  _look.lit = roll < share;
+  // the roll is below `share` for a lit window, so its digits further down tell the window's own look
   _look.colour = (roll * 1e6) % 1 < COOL_SHARE ? COOL : WARM;
   _look.k = DIMMEST + (1 - DIMMEST) * ((roll * 1e4) % 1);
   return _look;
@@ -79,7 +79,7 @@ export class LitWindows {
 
   /**
    * A window's pane, if the window rolls lit: `halfW` and `halfH` m of glass round its middle (x, y, z), the wall running
-   * along (ux, uz). `house` and `window` are what windowRoll hashes: where the house is and which window of it this is.
+   * along (ux, uz). `house` and `window` are what windowRoll hashes: where the house is and which window of it this is. `share` of such windows are lit.
    */
   add(
     x: number,
@@ -91,8 +91,9 @@ export class LitWindows {
     halfH: number,
     house: { x: number; z: number },
     window: number,
+    share = LIT_SHARE,
   ) {
-    const { lit, colour, k } = windowLook(house.x, house.z, window);
+    const { lit, colour, k } = windowLook(house.x, house.z, window, share);
     if (!lit) return;
     for (const [s, up] of [
       [-1, -1],

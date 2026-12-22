@@ -221,12 +221,12 @@ import { buildStage, pixelRatio, pixelRatioParam, SUN_DIR, setUpRenderer, wantsM
 import { type MakeScreenInk, ToonStyle } from './render/toon-style';
 import { LitWindows } from './render/lit-windows';
 import { WindowSpill } from './render/window-spill';
-import { addShopfronts } from './render/shopfronts';
+import { addShopfronts, lightShopfronts } from './render/shopfronts';
 import { addSigns } from './render/signs';
 import { planShopfronts, planSigns, type Shopfront } from '#world/signage';
 import { addBridges, addBuildings, addRoadRibbons, addStreetscapeMeshes, addTerrain, addTrees, addWater } from './render/world-meshes';
 import { WINDOW_FRAMES_COARSE_M, WINDOW_FRAMES_M } from './render/window-frames';
-import { type CarType, specFor } from './sim/vehicle-spec';
+import { type CarType, newCarPaints, specFor } from './sim/vehicle-spec';
 import { Tunables } from './sim/tunables';
 import { registerCarTunables } from './sim/car-tunables';
 import { registerPhysicsTunables } from './sim/physics-tunables';
@@ -448,6 +448,7 @@ const litWindows = new LitWindows(), windowSpill = new WindowSpill(document);
 const shopfrontByBuilding = new Map<number, Shopfront>();
 const planShopfrontsOf = (b: WorldData['b']) => { const fronts = planShopfronts({ ...D, b }, heightfield, roads); shopfrontByBuilding.clear(); for (const f of fronts) shopfrontByBuilding.set(f.building, f); return fronts; };
 const shopfrontsAtLoad = planShopfrontsOf(D.b);
+lightShopfronts(shopfrontsAtLoad, litWindows, windowSpill);   // before the houses, which make the panes' mesh
 const houses = addBuildings(scene, D, heightfield, { rnd, pick, maxAnisotropy, addedKeys, skip: [SKROT_HALL], shopfronts: shopfrontByBuilding, noDoorAt: SAFEHOUSES.map(([, x, z]) => ({ x, z })), roads, flatWalls: celShaded, boardSeams: celShaded, toonWindows: celShaded, windowFramesM: celShaded ? (coarse ? WINDOW_FRAMES_COARSE_M : WINDOW_FRAMES_M) : 0, litWindows, windowSpill });   // rolls rnd() for the house colours, before any tree spot
 let shopfrontMeshes = addShopfronts(scene, shopfrontsAtLoad, hAt);
 let signMeshes = addSigns(scene, planSigns(D, heightfield, roads), maxAnisotropy);   // generic shop signs (#798) on the buildings the POIs in D.poi say are shops, from the data only: no rnd()
@@ -525,7 +526,7 @@ const meshed = (c: Car) => c as RenderedCar;
 // assetId null: no model, and no roll of the model stream for one
 function addCar(type: CarType, x: number, z: number, h: number, mode: CarMode, assetId: VehicleId | null | undefined = carMeshes.pickModel(type), colour?: string) {
   const T = specFor(type, vehicleDefinition(assetId ?? null));
-  return fleet.add(carMeshes.attach(newCar(type, x, z, h, mode, T, colour ?? pick(T.cols), assetId ?? null), assetId ?? undefined));
+  return fleet.add(carMeshes.attach(newCar(type, x, z, h, mode, T, colour ?? pick(newCarPaints(T)), assetId ?? null), assetId ?? undefined));
 }
 function removeCar(c: Car) { rapierDrive?.remove(c); carMeshes.detach(meshed(c)); fleet.remove(c); }
 let boundaryIndex: BoundaryIndex | null = null;   // the hedges, fences and walls cars drive into, once the plots are laid out further down (#401)
@@ -696,7 +697,7 @@ const lampGlass = new THREE.MeshLambertMaterial({ vertexColors: true });
 const furniture = (function () {
   const t0 = performance.now(), exclusions = furnitureExclusions(places.list);
   const layout = placeFurniture({ data: D, roads, heightfield, buildings, water, trees: allTreeSpots, street: street.layout, exclusions, overrides: FURNITURE_OVERRIDES });
-  const draw = new StreetFurniture(layout.placements, { groundAt, debugSources: DEBUG_FURNITURE, luminaire: lampGlass }); scene.add(...draw.meshes);
+  const draw = new StreetFurniture(layout.placements, { groundAt, debugSources: DEBUG_FURNITURE, luminaire: lampGlass }); scene.add(...draw.meshes); if (draw.wires) scene.add(draw.wires);
   return { layout, draw, ms: performance.now() - t0 };
 })();
 let furnitureAtLoad = furniture.layout.placements; // the builder's preview starts from this (#779); a save makes the preview it
@@ -704,7 +705,7 @@ let furnitureAtLoad = furniture.layout.placements; // the builder's preview star
 // after the furniture: the hedges make room for the mailboxes
 const DEBUG_PLOTS = new URLSearchParams(location.search).get('debug') === DebugView.PLOTS;   // ?debug=plots outlines the plots and driveways
 // the boundaries, the industrial fences and the driveways' paving cost a good part of the page's start: they are built
-// after the first frame, behind the intro, and test-hook readers wait for `ready`
+// after the first frame, behind the intro, or by Start when that comes first (#1362); test-hook readers wait for `ready`
 const plots = { layout: street.plotLayout, runs: [] as BoundaryRun[], draw: { meshes: [] as THREE.Mesh[], triangles: 0 }, drives: { meshes: [] as THREE.Mesh[], triangles: 0 }, ready: false, ms: street.plotMs };   // laid out with the streetscape, which lowers the curb at their driveways
 if (DEBUG_PLOTS) scene.add(new PlotOutlines(plots.layout, groundAt).mesh);
 let builtFences: (fences: PlotBoundaries) => void = () => {}, failedFences: (err: unknown) => void = () => {};
@@ -725,7 +726,9 @@ const pavedFromM = (p: readonly number[], fullM: number) => {
   }
   return fullM;
 };
-requestAnimationFrame(() => setTimeout(() => { try {
+let plotsBuilt = false;
+/** Builds the boundaries and the paving, the first time it is called. */
+function buildPlots() { if (plotsBuilt) return; plotsBuilt = true; try {
   const t0 = performance.now(), layout = plots.layout;
   const mailboxes = furniture.layout.placements.filter(p => p.kind === 'mailbox' || p.kind === 'mailbox-stand');
   const industrial = industrialFences({ data: D, roads, buildings, keepOut: yard.outlines, driveways: layout.flatMap(p => (p.driveway ? [p.driveway] : [])), inWater });
@@ -739,7 +742,8 @@ requestAnimationFrame(() => setTimeout(() => { try {
     crossesRoad: p => drivewayCrossesRoad(p.driveway!, ri => ri === p.ri || ri === p.driveway!.fromRi || (!!R[p.ri].n && R[ri].n === R[p.ri].n), roads) }); scene.add(...plots.drives.meshes);
   boundaryIndex = new BoundaryIndex(plots.runs);   // what cars drive into
   plots.ms += performance.now() - t0; plots.ready = true; builtFences(fences);
-} catch (err) { console.warn('Plots: the boundaries and paving failed to build', err); failedFences(err); } }));
+} catch (err) { console.warn('Plots: the boundaries and paving failed to build', err); failedFences(err); } }
+requestAnimationFrame(() => setTimeout(buildPlots));
 
 // ---------- town trees and riverside greenery (#250): placed by src/world/vegetation.ts, drawn per chunk by src/world/mesh/vegetation-renderer.ts ----------
 // after the furniture, which trunks keep clear of. ?veg=low|medium|high overrides the quality (touch screens get low until #72),
@@ -920,8 +924,9 @@ const buildMode = new BuildMode({
     const placements = previewFurniture(furnitureAtLoad, pending);
     const draw = new StreetFurniture(placements, { groundAt, debugSources: DEBUG_FURNITURE, luminaire: lampGlass });
     for (const mesh of furniture.draw.meshes) scene.remove(mesh);
+    furniture.draw.wires?.removeFromParent();
     furniture.draw.dispose(); // frees its meshes, geometry and body material; the lamp glass is shared, so it stays
-    scene.add(...draw.meshes);
+    scene.add(...draw.meshes); if (draw.wires) scene.add(draw.wires);
     furniture.draw = draw;
     furniture.layout = { ...furniture.layout, placements };
   },
@@ -1195,7 +1200,7 @@ let entryDrawnS = 0;   // the climb into a car, by the drawn time as the bike's,
 loop.addFrameUpdate(() => { const now = loop.drawnS, dt = clamp(now - entryDrawnS, 0, 0.1); entryDrawnS = now; carEntry.frame(dt); }, PerfSection.CAR_MESHES);
 // ?menu=settings opens the menu on that tab once Start is pressed (#1471), for links, screenshots and the smoke tests
 const menuAtStart = new URLSearchParams(location.search).get('menu');
-function startGame(e: MouseEvent) { loop.startGame(e); if (isMenuTab(menuAtStart)) pause.open(false, menuAtStart); }
+function startGame(e: MouseEvent) { buildPlots(); loop.startGame(e); if (isMenuTab(menuAtStart)) pause.open(false, menuAtStart); }
 $('go').addEventListener('click', startGame);
 $('go').addEventListener('click', runLinkLines);   // after Start, so a line such as enter meets a started game
 commands.use((_call, next) => { try { return next(); } finally { loop.redraw(); } });   // a command run while paused shows what it changed (time, go, car, tp, …)

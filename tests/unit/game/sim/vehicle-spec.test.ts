@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { vehicleDefinition } from '#game/render/vehicle-registry';
-import { type CarType, specFor, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
+import { type CarType, newCarPaints, specFor, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
+
+describe('newCarPaints', () => {
+  it('is only the green for a tractor, whichever model it is, and all of the other types’ paints', () => {
+    expect(newCarPaints(specFor('traktor', vehicleDefinition('jd6820')))).toEqual(['#367c2b']);
+    for (const T of Object.values(VEHICLE_SPECS)) {
+      if (T !== VEHICLE_SPECS.traktor) expect(newCarPaints(T)).toBe(T.cols);
+      for (const paint of newCarPaints(T)) expect(T.cols).toContain(paint); // so the garage offers it back
+    }
+  });
+});
 
 describe('specFor', () => {
   it('returns the type as it is when the model changes nothing', () => {

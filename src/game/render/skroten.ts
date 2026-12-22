@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BoxPart } from '#game/box-part';
-import { PLAT_PELLE, PLAT_PELLE_WORKING } from '#game/cast/plat-pelle';
+import { PLAT_PELLE, PLAT_PELLE_WALKING, PLAT_PELLE_WORKING } from '#game/cast/plat-pelle';
 import { SKROTEN_HOURS } from '#game/opening-hours';
 import {
   CONTAINERS,
@@ -85,6 +85,7 @@ const PELLE_STRIDE: Readonly<StrideStyle> = {
   maxStrideRadS: 10,
 };
 const WADDLE_RAD = 0.06, // he rolls onto each leg as it passes under him: what says heavy from the chase camera
+  ARM_SWING_RAD = 0.3, // each arm swings this far either way at a full stride, against the leg on its side
   LEAN_BACK_RAD = 0.04; // leaning back as he walks, so the belly leads
 // One throw of plåt onto a heap (s from its start): he bends to pick a sheet up, winds up, heaves it, settles and stands a moment
 const THROW_S = 2.6,
@@ -576,7 +577,14 @@ export class SkrotenMeshes {
         sheet.rotation.set(letGo + flown * SHEET_FLIES.turns * Math.PI * 2, 0, 0);
       }
     }
-    walker.body.visible = !working;
+    // his arms swing while he walks, against his legs; standing, he crosses them again
+    const walking = o.mode === OwnerMode.WALK,
+      arm = (ARM_SWING_RAD * walker.legs[0].rotation.x) / PELLE_STRIDE.legSwingRad; // as far through its swing as the legs, easing with them
+    rig.arms[0].rotation.x = -arm;
+    rig.arms[1].rotation.x = arm;
+    for (const a of rig.arms) a.visible = walking;
+    walker.body.visible = !working && !walking;
+    rig.walking.visible = walking;
     rig.working.visible = working;
   }
 }
@@ -824,8 +832,12 @@ interface PelleRig {
   walker: CastWalker;
   /** his body, at his hips: it leans, waddles and heaves from there */
   hips: THREE.Group;
-  /** his body as he throws, in place of `walker.body`: a mesh of its own, not a swapped geometry, as the WebGL fallback's
-   * ink lines are made once per mesh, from the geometry it has when first seen */
+  /** his body with his arms uncrossed, while he walks, and the arms that then swing from his shoulders. Each pose's body
+   * is a mesh of its own, not a swapped geometry, as the WebGL fallback's ink lines are made once per mesh, from the
+   * geometry it has when first seen */
+  walking: THREE.Mesh;
+  arms: [THREE.Mesh, THREE.Mesh];
+  /** his body as he throws, in place of `walker.body` */
   working: THREE.Mesh;
   /** the sheet he throws, in his cast's frame, so it flies on its own once he lets go */
   sheet: THREE.Mesh;
@@ -844,15 +856,24 @@ function pelleRig(): PelleRig {
       cached('skroten-sheet', () => boxGeo(SHEET_PARTS)), // cached as the rest of him: the wiki's garage frees none of him
       paintMat,
     );
-  const working = castWalker(PLAT_PELLE_WORKING).body;
+  const walkingWalker = castWalker(PLAT_PELLE_WALKING),
+    walking = walkingWalker.body,
+    arms = walkingWalker.arms!,
+    working = castWalker(PLAT_PELLE_WORKING).body;
   // the toon style bakes a mesh's ink the first frame it shows, and rebuilds the shared paint's shaders to read it: baked
-  // now, his throwing body comes in with its ink at his first throw, without a hitch
-  bakeInkEdges(working.geometry, INK_CREASE_DEG);
+  // now, the bodies he walks and throws in come in with their ink, without a hitch
+  for (const m of [walking, working, ...arms]) bakeInkEdges(m.geometry, INK_CREASE_DEG);
   hips.position.y = hipY;
   walker.body.position.y = -hipY;
-  working.position.y = -hipY;
-  working.visible = false;
-  hips.add(walker.body, working);
+  hips.add(walker.body, walking, working, ...arms); // the arms swing from his shoulders, and lean and waddle with his body
+  for (const m of [walking, working]) {
+    m.position.y = -hipY;
+    m.visible = false;
+  }
+  for (const a of arms) {
+    a.position.y -= hipY;
+    a.visible = false;
+  }
   walker.root.add(hips, sheet);
   sheet.visible = false;
   sheet.castShadow = true;
@@ -861,6 +882,8 @@ function pelleRig(): PelleRig {
     group: platPelleAround(walker.root),
     walker,
     hips,
+    walking,
+    arms,
     working,
     sheet,
   };

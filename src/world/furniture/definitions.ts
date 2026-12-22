@@ -12,7 +12,8 @@ export type FurnitureKind =
   | 'street-cabinet'
   // along the country roads and in the fields (#305)
   | 'roadside-post'
-  | 'silage-bale';
+  | 'silage-bale'
+  | 'utility-pole';
 /** every model src/world/mesh/street-furniture.ts can build, so a misspelt id is a compile error */
 export type FurnitureModelId =
   | 'lamp-arm'
@@ -31,7 +32,8 @@ export type FurnitureModelId =
   | 'street-cabinet'
   | 'roadside-post'
   | 'silage-bale-white'
-  | 'silage-bale-green';
+  | 'silage-bale-green'
+  | 'utility-pole';
 /** where a road or place is, for what furniture it gets; see context.ts */
 export type FurnitureContext = 'torget' | 'centre' | 'main' | 'residential' | 'outer' | 'path';
 /** osm: drawn where OpenStreetMap maps it; override: local knowledge in overrides.ts; procedural: a rule placed it */
@@ -191,7 +193,27 @@ export const FURNITURE: Readonly<Record<FurnitureKind, FurnitureDefinition>> = {
     junctionKeepM: 0,
     maxSlopeDeg: 12,
   },
+  // #305: along the country roads; the footprint is the pole's, as the crossarm is high over everything
+  'utility-pole': {
+    kind: 'utility-pole',
+    modelId: 'utility-pole',
+    widthM: 0.3,
+    depthM: 0.3,
+    heightM: 8.7,
+    clearanceM: 0.5,
+    carriagewayClearanceM: 1.5,
+    treeClearanceM: 2,
+    dedupeRadiusM: 20,
+    junctionKeepM: 0, // its distance to every carriageway keeps it out of a side road's mouth
+    maxSlopeDeg: 25,
+  },
 };
+/** where a utility pole's three wires hang (m, model space): over the crossarm's ends and the pole's top */
+export const POLE_WIRES: readonly { y: number; z: number }[] = [
+  { y: 8.35, z: -0.75 },
+  { y: 8.7, z: 0 },
+  { y: 8.35, z: 0.75 },
+];
 /** a silage bale's wrap: white plastic, or green */
 export const BALE_MODELS = ['silage-bale-white', 'silage-bale-green'] as const satisfies readonly FurnitureModelId[];
 

@@ -18,6 +18,7 @@ export const WORKWEAR = '#2f4f7f', // his blåställ, the blue of the vice in hi
 
 const HEAD: BoxPart = [0.27, 0.27, 0.27, 0, 1.62, 0, SKIN];
 
+const UPPER_ARMS = mirrored([0.14, 0.38, 0.2, 0.345, 1.25, 0.06, WORKWEAR]); // down to the elbows
 // arms crossed: one forearm over the other, not one bar, each hand at its far end (mittens, by refined)
 const CROSSED_ARMS: BoxPart[] = [
   [0.62, 0.12, 0.15, -0.07, 1.1, 0.19, WORKWEAR], // the lower one, from his right elbow,
@@ -46,7 +47,7 @@ export const PLAT_PELLE: CastPerson = {
     body: [
       [0.55, 0.66, 0.28, 0, 1.125, 0, WORKWEAR], // the torso, a little wider than a pedestrian's, down to the hip
       [0.48, 0.28, 0.14, 0, 0.92, 0.19, WORKWEAR], // the belly, jutting out, the arms resting on it
-      ...mirrored([0.14, 0.38, 0.2, 0.345, 1.25, 0.06, WORKWEAR]), // upper arms, down to the elbows
+      ...UPPER_ARMS,
       ...CROSSED_ARMS,
       [0.13, 0.06, 0.13, 0, 1.47, 0, SKIN], // the neck, so no daylight shows under his head
       HEAD,
@@ -70,5 +71,24 @@ export const PLAT_PELLE_WORKING: CastPerson = {
   body: {
     ...PLAT_PELLE.body,
     body: PLAT_PELLE.body.body.flatMap(p => (p === CROSSED_ARMS[0] ? ARMS_OUT : CROSSED_ARMS.includes(p) ? [] : [p])),
+  },
+};
+
+/** Plåt-Pelle walking, as render/skroten.ts swaps him in while he goes about his yard: his arms uncrossed, hanging free
+ * from the shoulders to swing as he walks. Standing, he crosses them again. */
+export const PLAT_PELLE_WALKING: CastPerson = {
+  ...PLAT_PELLE,
+  body: {
+    ...PLAT_PELLE.body,
+    body: PLAT_PELLE.body.body.filter(p => !UPPER_ARMS.includes(p) && !CROSSED_ARMS.includes(p)),
+    arms: {
+      shoulderY: 1.42,
+      x: 0.345,
+      arm: [
+        [0.14, 0.38, 0.2, 0, -0.17, 0.06, WORKWEAR], // the upper arm, where it hangs when he stands,
+        [0.13, 0.34, 0.15, 0, -0.52, 0.08, WORKWEAR], // the forearm, down past the belly's sides,
+        [0.1, 0.11, 0.08, 0, -0.73, 0.08, SKIN], // and a hand by his hip (a mitten, by refined)
+      ],
+    },
   },
 };

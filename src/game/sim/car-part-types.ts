@@ -28,6 +28,10 @@ export const PART_SLOTS = {
   GEARBOX: 'gearbox',
   BRAKES: 'brakes',
   TYRES: 'tyres',
+  BIKE_SUSPENSION: 'bike-suspension',
+  SPROCKET: 'sprocket',
+  BIKE_TYRES: 'bike-tyres',
+  PIPE: 'pipe',
   SMOKE: 'smoke',
   UNDERHOOD: 'underhood',
   SUSPENSION: 'suspension',
@@ -58,6 +62,8 @@ export const PART_EFFECTS = {
   DAMAGE: 'damage',
   BRAKE: 'brake', // the braking deceleration
   DIRT_GRIP: 'dirt-grip', // the share of its grip a car keeps on the raceway's dirt
+  OFFROAD_GRIP: 'offroad-grip', // the share of its grip a vehicle keeps off the road, on grass and dirt both
+  LANDING: 'landing', // the share of a landing's downward speed that is felt: under 1, a landing that would crash holds
 } as const;
 export type PartEffect = (typeof PART_EFFECTS)[keyof typeof PART_EFFECTS];
 

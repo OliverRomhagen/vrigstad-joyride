@@ -4,7 +4,7 @@ import { SKIN } from '#game/appearance-colours';
 import type { BoxPart } from '#game/box-part';
 import { allParts, castParts } from '#game/cast/body';
 import { KIOSK_KEEPER_NIGHT, kioskKeeper } from '#game/cast/kiosk-keeper';
-import { PLAT_PELLE } from '#game/cast/plat-pelle';
+import { PLAT_PELLE, PLAT_PELLE_WALKING } from '#game/cast/plat-pelle';
 import { INK_FLAG } from '#game/render/ink-flag';
 import { col } from '#world/three-legacy';
 
@@ -151,5 +151,24 @@ describe('a drafted person whose legs swing', () => {
       expect(m.userData[INK_FLAG]).toBe(true);
       expect(m.castShadow).toBe(true);
     }
+  });
+
+  it('has no arms of its own where they are part of the body: Plåt-Pelle’s, crossed', () => {
+    expect(castWalker(PLAT_PELLE).arms).toBeNull();
+  });
+
+  it('swings free arms from the shoulders, and still looks, standing, as the one mesh does', () => {
+    const w = castWalker(PLAT_PELLE_WALKING),
+      arms = w.arms!,
+      { shoulderY, x } = PLAT_PELLE_WALKING.body.arms!;
+    expect(arms.map(a => a.position.toArray())).toEqual([
+      [-x, shoulderY, 0],
+      [x, shoulderY, 0],
+    ]);
+    for (const a of arms) {
+      a.geometry.computeBoundingBox();
+      expect(a.geometry.boundingBox!.max.y).toBeCloseTo(0.02, 2); // hangs from the pivot, the shoulder's top just above it
+    }
+    expect(vertices(w.body, ...w.legs, ...arms)).toEqual(vertices(castMesh(PLAT_PELLE_WALKING)));
   });
 });

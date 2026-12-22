@@ -189,10 +189,13 @@ describe('part effects', () => {
     const bike = [PART_SLOTS.BIKE_PLASTICS, PART_SLOTS.BIKE_GRAPHICS, PART_SLOTS.BIKE_NUMBER, PART_SLOTS.BIKE_RIMS];
     expect(partsFor('crosser').map(s => s.slot)).toEqual([
       PART_SLOTS.BRAKES,
-      PART_SLOTS.TYRES,
+      PART_SLOTS.BIKE_SUSPENSION,
+      PART_SLOTS.SPROCKET,
+      PART_SLOTS.BIKE_TYRES,
+      PART_SLOTS.PIPE,
       PART_SLOTS.NEON,
       ...bike,
-    ]); // brakes, tyres and neon fit every civilian type, the bike too
+    ]); // brakes, its own performance parts, neon and its looks, in shelf order
     for (const t of TYPES.filter(t => t !== 'crosser'))
       for (const slot of bike) expect(partsFor(t).map(s => s.slot)).not.toContain(slot);
     expect(shelfFor(PART_SLOTS.BIKE_NUMBER)!.options.map(o => o.id)).toEqual([

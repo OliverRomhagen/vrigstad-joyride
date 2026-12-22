@@ -18,6 +18,9 @@ import {
 import { Commands } from '#game/commands';
 import { CRASH_COOL_S, DMG_MAX } from '#game/health';
 import { WHEEL_NODES } from '#game/render/vehicle-registry';
+import { AIRTIME } from '#game/sim/airtime';
+import { PART_SLOTS } from '#game/sim/car-part-types';
+import { PERFORMANCE } from '#game/sim/parts/performance';
 import { UPGRADES } from '#game/sim/upgrades';
 import { type CarType, specFor } from '#game/sim/vehicle-spec';
 import { BuildingIndex } from '#world/buildings';
@@ -279,6 +282,28 @@ describe('drive', () => {
     expect(c.v).toBeLessThanOrEqual(c.T.max * c.T.off * 1.01);
   });
 
+  it("brakes to a flat tyre's limit on the road with the throttle held too, as hard as LIMIT_BRAKE_MS2 says", () => {
+    const speedAfter = (seconds: number) => {
+      const { cars } = fleet();
+      const c = car('volvo', 0, 800, 0, CarMode.PLAYER);
+      c.flat = WHEEL.FRONT_LEFT;
+      c.v = c.T.max * DRIVING.FLAT_TOP * 1.3; // near the limit, so it is there before the flat pulls it off the road
+      driveFor(cars, c, seconds, 1, 0, false);
+      return { v: c.v, limit: c.T.max * DRIVING.FLAT_TOP };
+    };
+    const { v, limit } = speedAfter(1);
+    expect(v).toBeGreaterThan(limit * 0.95); // held at the limit, not under it
+    expect(v).toBeLessThanOrEqual(limit + 1e-6);
+    const firm = DRIVING.LIMIT_BRAKE_MS2,
+      before = speedAfter(0.3).v;
+    DRIVING.LIMIT_BRAKE_MS2 = firm / 2;
+    try {
+      expect(speedAfter(0.3).v).toBeGreaterThan(before);
+    } finally {
+      DRIVING.LIMIT_BRAKE_MS2 = firm;
+    }
+  });
+
   it("still brakes hard to a flat tyre's limit on the road", () => {
     const { cars } = fleet();
     const c = car('volvo', 0, 800, 0, CarMode.PLAYER);
@@ -511,6 +536,41 @@ describe('drive', () => {
     expect(slipOnDirt({ tyres: 'studded' })).toBeLessThan(slipOnDirt({}));
     expect(slipOnDirt({ tyres: 'sport' })).toBeLessThan(slipOnDirt({}));
     expect(slipOnDirt({ tyres: 'studded' })).toBeLessThan(slipOnDirt({ tyres: 'sport' })); // only the dirt grip puts studs ahead
+  });
+
+  it("lands the bike on long-travel suspension where a stock one's landing throws it off", () => {
+    const crashedLanding = (parts: Car['parts']) => {
+      const { cars, log } = fleet({ r: [MAIN_ROAD] }, undefined, undefined, undefined, {
+        groundAt: () => 0,
+        canLaunch: () => false,
+      });
+      const c = car('crosser', 300, 0, 0, CarMode.PLAYER);
+      c.parts = parts;
+      // a hair above the ground, falling halfway between the hardest landing that holds stock and the hardest on long travel
+      c.air = 0.001;
+      c.vy = -(AIRTIME.HARD_LAND_MS + AIRTIME.HARD_LAND_MS / PERFORMANCE.LONG_TRAVEL_LANDING) / 2;
+      cars.drive(c, 0, 0, false, DT, true);
+      expect(c.air).toBe(0); // it landed in this step
+      return log.crashes.length > 0;
+    };
+    expect(crashedLanding({})).toBe(true);
+    expect(crashedLanding({ [PART_SLOTS.BIKE_SUSPENSION]: 'long-travel' })).toBe(false);
+  });
+
+  it('keeps the bike on knobbly tyres gripping harder than stock off the road, and less on it', () => {
+    const slip = (x: number, parts: Car['parts']) => {
+      const { cars } = fleet();
+      const c = car('crosser', x, 0, 0, CarMode.PLAYER);
+      c.parts = parts;
+      c.v = 10;
+      c.vh = -0.3; // the line of travel is off the nose
+      cars.drive(c, 0, 0, false, DT, true);
+      return Math.abs(c.slip);
+    };
+    const offRoadX = 300,
+      onRoadX = 0;
+    expect(slip(offRoadX, { [PART_SLOTS.BIKE_TYRES]: 'knobbly' })).toBeLessThan(slip(offRoadX, {}));
+    expect(slip(onRoadX, { [PART_SLOTS.BIKE_TYRES]: 'knobbly' })).toBeGreaterThan(slip(onRoadX, {}));
   });
 
   it('only rolls when it is wrecked', () => {
@@ -1112,6 +1172,26 @@ describe('the car command', () => {
     expect(specFor('volvo').cols).toContain(log.colours.at(-1)); // one of the type's own, rolled by the command
     c.run('car traktor');
     expect(log.models.at(-1)).toBeUndefined(); // a type: main.ts picks one of its models
+  });
+
+  it('parks a tractor in John Deere green every time, and in another of its paints when you name one', () => {
+    const [green, red] = specFor('traktor').cols as [string, string];
+    const { cars, log } = fleet(),
+      c = new Commands();
+    cars.registerCommands(
+      c,
+      MODELS,
+      new Map([['röd', [volvoRed, red]]]),
+      () => 0,
+      x => x.T.name,
+      makeRnd(1),
+    );
+    for (let i = 0; i < 12; i++) {
+      c.run('car traktor');
+      expect(log.colours.at(-1)).toBe(green);
+    }
+    c.run('car traktor röd');
+    expect(log.colours.at(-1)).toBe(red);
   });
 
   it('parks a car of that model in that paint', () => {
