@@ -9,6 +9,7 @@ import { MUZZLE_AT } from '#game/sim/toy-guns';
 import { type MountedGun, ToySlot } from '#game/sim/toy-parts';
 import { INK_FLAG } from './ink-flag';
 import { boxGeo, paintMat } from './models';
+import { FULL_TURNS_PER_S, spinStep } from './spin-step';
 
 const WHITE = '#f2f2f0',
   WING = '#f2c230',
@@ -18,8 +19,8 @@ const WHITE = '#f2f2f0',
 const _inView = new THREE.Vector3(); // the aim cross's place in the camera's frame
 /** where the propeller turns, in the plane's own frame (m): at the nose, on the fuselage's line */
 const PROP_AT: readonly [x: number, y: number, z: number] = [0, 0.2, -0.44];
-/** turns a second at full throttle */
-const PROP_TURNS_FULL = 28;
+/** turns a second at full throttle: as fast as a frame can show it turning forwards (./spin-step.ts) */
+const PROP_TURNS_FULL = FULL_TURNS_PER_S;
 /** m a broken plane is lifted, tipped on its side, so its lower wing tip rests on the ground rather than in it */
 const BROKEN_LIFT_M = 0.45;
 
@@ -71,7 +72,7 @@ export class RcPlaneMesh implements ToyPlaneMesh {
   private readonly body: THREE.Mesh;
   private readonly prop: THREE.Mesh;
   private readonly guns: Record<MountedGun['slot'], THREE.Mesh>;
-  private spin = 0;
+  private spin = 0; // the propeller's angle (rad), kept within a turn
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -102,7 +103,7 @@ export class RcPlaneMesh implements ToyPlaneMesh {
     // heading, then pitch, then roll, each about the plane's own axes: right wing down is a turn of −z here, as +x is right
     if (broken) r.rotation.set(-0.5, -at.h, 1.3, 'YXZ');
     else r.rotation.set(at.pitch, -at.h, -at.roll, 'YXZ');
-    if (!broken) this.spin += PROP_TURNS_FULL * spin * Math.PI * 2 * dt;
+    if (!broken) this.spin = spinStep(this.spin, PROP_TURNS_FULL * spin, dt);
     this.prop.rotation.z = this.spin;
   }
 

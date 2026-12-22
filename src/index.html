@@ -263,12 +263,12 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 /* with the lab's Fire and Aim the pad has four buttons: on a narrow phone they stack two and two, Fire and Aim under the thumb, or Fire lies under the joystick */
 @media (max-width: 480px) { #pad.lab { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
 /* in a car View makes three buttons, which fit beside the joystick from 390 px, and Limiter or Hop (hydraulics, never with a Limiter) a fourth, which needs 458: stacked the same way.
-   With the lab in a car View makes five (546 px) and Limiter six (614 px).
+   With the lab in a car View makes five (546 px) and Limiter six (614 px). The RC helicopter's Down (lab rc) is a third the same way, beside Up and Use.
    Rules of their own, so a browser without :has() drops only these and keeps the lab's above */
 @media (max-width: 613px) { #pad.lab:has(#p-view:not([hidden])):has(#p-limiter:not([hidden]), #p-hop:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
-@media (max-width: 545px) { #pad.lab:has(#p-view:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
+@media (max-width: 545px) { #pad.lab:has(#p-view:not([hidden]), #p-down:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
 @media (max-width: 480px) { #pad:has(#p-view:not([hidden])):has(#p-limiter:not([hidden]), #p-hop:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
-@media (max-width: 389px) { #pad:has(#p-view:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
+@media (max-width: 389px) { #pad:has(#p-view:not([hidden]), #p-down:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
 #pets, #menu, .lab-weapon, .bag { border: 0; cursor: pointer; pointer-events: auto; }
 .lab-weapon { display: inline-flex; align-items: center; touch-action: none; }   /* the key, the ammo's icon and its name, their middles level; a drag from the weapon button points into the wheel, not pans */
 .lab-weapon svg { width: 1.15em; height: 1.15em; margin-right: 5px; flex: none; opacity: .85; }
@@ -453,7 +453,7 @@ body:is(.in-garage, .in-toy-workshop) #gl:active { cursor: grabbing; }
     <div id="bl"><div id="joy" hidden><div id="knob"></div></div></div>
     <div id="br">
       <div id="speed" class="plate" hidden><em id="carname"></em><b id="kmh">0</b><span>km/h</span><div id="dmg" class="meter" role="meter" aria-label="Car damage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span>Damage</span><i><b></b></i></div></div>
-      <div id="pad" hidden><button type="button" id="p-brake">Brake</button><button type="button" id="p-act">Use</button><button type="button" id="p-view" hidden>View</button><button type="button" id="p-limiter" hidden>Limiter</button><button type="button" id="p-hop" hidden>Hop</button><button type="button" id="p-cloak" hidden>Cloak</button></div>
+      <div id="pad" hidden><button type="button" id="p-brake">Brake</button><button type="button" id="p-down" hidden>Down</button><button type="button" id="p-act">Use</button><button type="button" id="p-view" hidden>View</button><button type="button" id="p-limiter" hidden>Limiter</button><button type="button" id="p-hop" hidden>Hop</button><button type="button" id="p-cloak" hidden>Cloak</button></div>
     </div>
   </div>
   <div id="prompt" class="plate" hidden></div>

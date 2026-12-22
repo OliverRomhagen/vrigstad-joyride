@@ -282,10 +282,11 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
     const slot = this.shelf;
     // a chassis that moves another way would make the toy another toy: not at its stand yet
     return this.parts
-      .filter(p =>
-        slot === ToySlot.CHASSIS
-          ? p.kind === ToyPartKind.CHASSIS && p.motion === toy.motion
-          : p.kind === ToyPartKind.MOTOR,
+      .filter(
+        p =>
+          slot === ToySlot.CHASSIS
+            ? p.kind === ToyPartKind.CHASSIS && p.motion === toy.motion
+            : p.kind === ToyPartKind.MOTOR && (!p.only || p.only === toy.motion), // the rotor only on a helicopter
       )
       .map(p => ({
         choice: choice(p.name, partHelp(p), toy.build[slot] === p.id, this.want[slot] === p.id),

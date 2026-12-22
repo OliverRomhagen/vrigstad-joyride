@@ -25,6 +25,7 @@ function rcLab(cars: Car[] = []) {
       coarse: false,
       mouseFlies: false,
       invertClimb: false,
+      descending: false,
       game: { started: true, inCar: false, onRoof: false, titleCardT: 0 },
       view: { camYaw: EAST, camPitch: 0.3, lookOff: 0 },
       player,
@@ -169,11 +170,12 @@ const goodToys = (): Toys => ({
 });
 
 describe('rc toys in a room: the stands', () => {
-  it('puts every stand in a room apart from every other, the car and the plane of each clear of the rest', () => {
+  it('puts every stand in a room apart from every other, the car, the plane and the helicopter of each clear of the rest', () => {
     const toys: { x: number; z: number }[] = [];
     for (let seat = 0; seat < MAX_SEATS; seat++) {
       const car = standFor(STAND, EAST, seat);
-      toys.push(car, { x: car.x, z: car.z + 1.6 }); // the plane, 1.6 m to the right of an east-facing stand
+      // the plane 1.6 m to the right of an east-facing stand, the helicopter 3.2 m
+      toys.push(car, { x: car.x, z: car.z + 1.6 }, { x: car.x, z: car.z + 3.2 });
     }
     expect(standFor(STAND, EAST, 0)).toEqual(STAND); // alone, the stand is where it always was
     for (let i = 0; i < toys.length; i++)
@@ -188,6 +190,8 @@ describe('rc toys in a room: the stands', () => {
     expect(lab.car.x).toBeCloseTo(at.x);
     expect(lab.car.z).toBeCloseTo(at.z);
     expect(lab.plane.z).toBeCloseTo(at.z + 1.6);
+    expect(lab.heli.x).toBeCloseTo(at.x);
+    expect(lab.heli.z).toBeCloseTo(at.z + 3.2);
     // the car driven off: the stand moving doesn't move it
     player.z = at.z;
     expect(lab.press()).toBe(true);

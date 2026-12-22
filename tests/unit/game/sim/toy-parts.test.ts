@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { HeliEvent, newHeli, RC_HELI, stepHeli } from '#game/sim/rc-heli';
 import { RC_PLANE } from '#game/sim/rc-plane';
 import {
   aimClimbMaxRad,
@@ -7,6 +8,9 @@ import {
   climbMs,
   DEFAULT_BUILDS,
   type GunPart,
+  heliSpecOf,
+  hoverClimbMs,
+  MIN_HOVER_CLIMB_MS,
   planeSpecOf,
   TOY_PARTS,
   type ToyBuild,
@@ -30,6 +34,8 @@ const PLANE = DEFAULT_BUILDS.RC_PLANE,
   // the plane as it was before its guns: the trainer and its propeller
   AIRFRAME: ToyBuild = { [ToySlot.CHASSIS]: 'trainer', [ToySlot.MOTOR]: 'propeller' };
 const GUN = TOY_PARTS.find(p => p.id === 'gegga-gun') as GunPart;
+// flat ground at 0, no houses, no water
+const field = { groundAt: () => 0, roofAbove: () => Number.NEGATIVE_INFINITY, inWater: () => false };
 
 describe('toy parts: the default builds', () => {
   it('give the RC car the numbers it had before parts', () => {
@@ -65,6 +71,27 @@ describe('toy parts: the default builds', () => {
     // the steepest climb the mouse aims: about a quarter less than without them, and still a climb
     expect(aimClimbMaxRad(spec)).toBeCloseTo(0.38, 2);
     expect(numbersOf(DEFAULT_BUILDS.RC_CAR).guns).toEqual([]);
+  });
+
+  it('give the RC helicopter the numbers RC_HELI has', () => {
+    const heli = numbersOf(DEFAULT_BUILDS.RC_HELI),
+      spec = heliSpecOf(heli);
+    expect(heli.motion).toBe(ToyMotion.HOVERS);
+    expect(spec.THRUST_MS2).toBeCloseTo(RC_HELI.THRUST_MS2, 10);
+    expect(spec.DRAG_PER_M).toBeCloseTo(RC_HELI.DRAG_PER_M, 10);
+    expect(spec.TILT_MAX_RAD).toBe(RC_HELI.TILT_MAX_RAD); // handling is the toy's
+  });
+
+  it('put the rotor only on a chassis that hovers', () => {
+    expect(buildToy({ ...AIRFRAME, [ToySlot.MOTOR]: 'rotor' }).refusal).toBe('wrong-slot');
+    expect(buildToy({ ...DEFAULT_BUILDS.RC_CAR, [ToySlot.MOTOR]: 'rotor' }).refusal).toBe('wrong-slot');
+    expect(buildToy({ ...DEFAULT_BUILDS.RC_HELI, [ToySlot.MOTOR]: 'can-motor' }).refusal).toBeNull();
+  });
+
+  it('give each build only the numbers for how it moves', () => {
+    expect(() => carSpecOf(specFor('rc'), numbersOf(DEFAULT_BUILDS.RC_HELI))).toThrow();
+    expect(() => planeSpecOf(numbersOf(DEFAULT_BUILDS.RC_HELI))).toThrow();
+    expect(() => heliSpecOf(numbersOf(PLANE))).toThrow();
   });
 });
 
@@ -134,6 +161,25 @@ describe('toy parts: what a part changes', () => {
   });
 });
 
+describe('toy parts: a heavier helicopter', () => {
+  it('climbs slower on the same rotor', () => {
+    const heliChassis = TOY_PARTS.find(p => p.id === 'heli') as ToyPart,
+      parts = withPart({ ...heliChassis, id: 'heavy-heli', massKg: 0.42 }), // 0.12 kg more, as a pair of guns will be
+      heavy = heliSpecOf(numbersOf({ ...DEFAULT_BUILDS.RC_HELI, [ToySlot.CHASSIS]: 'heavy-heli' }, parts)),
+      climbAfter = (spec: typeof RC_HELI) => {
+        const c = newHeli(0, 0, 0, 0);
+        for (let t = 0; t < 2; t += 1 / 60)
+          expect(stepHeli(c, { lift: 1, forward: 0, side: 0, yaw: 0 }, field, 1 / 60, spec)).not.toBe(
+            HeliEvent.CRASHED,
+          );
+        return c.y;
+      };
+    expect(heavy.THRUST_MS2).toBeLessThan(RC_HELI.THRUST_MS2);
+    expect(climbAfter(heavy)).toBeGreaterThan(0.5); // it still lifts off
+    expect(climbAfter(heavy)).toBeLessThan(climbAfter(RC_HELI) - 2);
+  });
+});
+
 describe('toy parts: builds that are refused', () => {
   it('names the problem: an unknown part, a part in the wrong slot, a missing chassis or motor', () => {
     expect(buildToy({ ...PLANE, [ToySlot.MOTOR]: 'jet' }).refusal).toBe('unknown-part');
@@ -164,6 +210,27 @@ describe('toy parts: builds that are refused', () => {
     expect(buildToy({ ...PLANE, [ToySlot.CHASSIS]: 'stubby' }, parts).refusal).toBe('too-heavy');
     expect(buildToy({ ...PLANE, [ToySlot.MOTOR]: 'dead-motor' }, parts).refusal).toBe('no-pull');
     expect(buildToy({ [ToySlot.CHASSIS]: 'slick', [ToySlot.MOTOR]: 'can-motor' }, parts).refusal).toBe('unphysical');
+  });
+
+  it('refuses a helicopter its rotor barely lifts: one that climbs slower than MIN_HOVER_CLIMB_MS', () => {
+    const heliChassis = TOY_PARTS.find(p => p.id === 'heli') as ToyPart,
+      parts = [
+        ...TOY_PARTS,
+        { ...heliChassis, id: 'lead-heli', massKg: 0.5 }, // 0.6 kg on 8 N: thrust 1.36 × its weight, climbing 1.4 m/s
+        { ...heliChassis, id: 'stout-heli', massKg: 0.48 }, // 0.58 kg: 1.41 × its weight, climbing 1.6 m/s
+      ] as ToyPart[],
+      heli = (chassis: string) => ({ ...DEFAULT_BUILDS.RC_HELI, [ToySlot.CHASSIS]: chassis });
+    expect(buildToy(heli('lead-heli'), parts).refusal).toBe('too-heavy');
+    expect(buildToy(heli('stout-heli'), parts).refusal).toBeNull();
+    expect(hoverClimbMs(numbersOf(heli('stout-heli'), parts))).toBeGreaterThanOrEqual(MIN_HOVER_CLIMB_MS);
+  });
+
+  it('works out the climb a hovering build holds at full collective, as it flies', () => {
+    const numbers = numbersOf(DEFAULT_BUILDS.RC_HELI),
+      c = newHeli(0, 0, 0, 0);
+    for (let t = 0; t < 3; t += 1 / 60)
+      stepHeli(c, { lift: 1, forward: 0, side: 0, yaw: 0 }, field, 1 / 60, { ...heliSpecOf(numbers), CEILING_M: 1e6 });
+    expect(c.vy).toBeCloseTo(hoverClimbMs(numbers), 1); // the ceiling out of the way, which fades the climb
   });
 
   it('refuses none of the parts the toys stand as', () => {

@@ -4,6 +4,7 @@
 // heavier build stalls sooner, more drag lowers its top speed. The chassis says how the toy moves; a helicopter, a tank
 // or a boat later is a chassis with a new way of moving, not a new slot. Plain data and functions: no three.js, no DOM.
 import { clamp } from '#world/math';
+import { type HeliSpec, RC_HELI } from './rc-heli';
 import { type PlaneSpec, RC_PLANE } from './rc-plane';
 import type { VehicleSpec } from './vehicle-spec';
 
@@ -28,8 +29,11 @@ const SLOT_TAKES: Readonly<Record<ToySlot, ToyPartKind>> = {
   [ToySlot.RIGHT_MOUNT]: ToyPartKind.GUN,
 };
 
-/** How a chassis moves: on its wheels as the fleet's cars drive, or on its wings as the plane flies. */
-export const ToyMotion = { ROLLS: 'rolls', FLIES: 'flies' } as const;
+/**
+ * How a chassis moves: on its wheels as the fleet's cars drive, on its wings as the plane flies, or on its rotor as the
+ * helicopter hovers.
+ */
+export const ToyMotion = { ROLLS: 'rolls', FLIES: 'flies', HOVERS: 'hovers' } as const;
 export type ToyMotion = (typeof ToyMotion)[keyof typeof ToyMotion];
 
 interface PartBase {
@@ -49,10 +53,14 @@ interface ChassisPart extends PartBase {
   readonly mounts: number; // guns it takes, on the left mount first: a gun on a mount past these is refused (NO_MOUNT)
 }
 
-/** What pushes it: the same meaning whatever the toy, so a motor fits any chassis. */
+/**
+ * What pushes it: the same meaning whatever the toy, so a motor fits any chassis, but one made for a single way of
+ * moving (`only`): a rotor lifts, so on a car or a plane it would be a light, strong propeller. Elsewhere it is WRONG_SLOT.
+ */
 interface MotorPart extends PartBase {
   readonly kind: typeof ToyPartKind.MOTOR;
   readonly thrustN: number;
+  readonly only?: ToyMotion;
 }
 
 /**
@@ -77,7 +85,7 @@ export type ToyPart = ChassisPart | MotorPart | GunPart;
 /**
  * Every part there is. The four the two toys were made of before parts, chosen so that their builds give exactly the
  * numbers the toys had: the car 12 m/s² and 15 m/s (VEHICLE_SPECS.rc), the plane 7 m/s², 0.024 /m and a 7 m/s stall
- * (RC_PLANE).
+ * (RC_PLANE). The helicopter's two give RC_HELI's 20 m/s² and 0.04 /m.
  */
 export const TOY_PARTS: readonly ToyPart[] = [
   {
@@ -110,6 +118,16 @@ export const TOY_PARTS: readonly ToyPart[] = [
     wingM2: 0.25,
     mounts: 2,
   },
+  {
+    id: 'heli',
+    kind: ToyPartKind.CHASSIS,
+    name: 'Helicopter',
+    motion: ToyMotion.HOVERS,
+    massKg: 0.3, // the body, its skids and the tail, about 0.4 m long
+    dragKgPerM: 0.014,
+    wingM2: 0,
+    mounts: 2,
+  },
   { id: 'can-motor', kind: ToyPartKind.MOTOR, name: 'Can motor', massKg: 0.1, dragKgPerM: 0, thrustN: 18 },
   { id: 'propeller', kind: ToyPartKind.MOTOR, name: 'Propeller', massKg: 0.15, dragKgPerM: 0.004, thrustN: 7 },
   // a bigger motor and a pitchier propeller: a fifth heavier for nearly half as much thrust again, so it climbs faster
@@ -134,6 +152,17 @@ export const TOY_PARTS: readonly ToyPart[] = [
     spreadRad: 0.012,
     sizeK: 0.45, // a shot that hits 4.3 cm across and splats 54 cm across, where the pickadoll's are 9.6 cm and 1.2 m; drawn 7 cm across (SHOT_MIN_M), to be followed by eye
   },
+  // two blades turning each way, so the toy doesn't spin under them; 8 N lifts the helicopter's 3.9 N twice over, and
+  // still 1.57 times over with a pair of guns on its mounts (0.06 kg and 0.0015 kg/m of drag each, 0.12 kg the pair)
+  {
+    id: 'rotor',
+    kind: ToyPartKind.MOTOR,
+    name: 'Rotor',
+    massKg: 0.1,
+    dragKgPerM: 0.002,
+    thrustN: 8,
+    only: ToyMotion.HOVERS,
+  },
 ];
 
 /** What a toy is built of: slot to part id. The chassis and the motor are needed; an empty mount mounts nothing. */
@@ -155,6 +184,7 @@ export const DEFAULT_BUILDS = {
     [ToySlot.LEFT_MOUNT]: 'gegga-gun',
     [ToySlot.RIGHT_MOUNT]: 'gegga-gun',
   },
+  RC_HELI: { [ToySlot.CHASSIS]: 'heli', [ToySlot.MOTOR]: 'rotor' },
 } as const satisfies Record<string, ToyBuild>;
 
 /** The mounts in order: a chassis with one mount has the left. */
@@ -191,14 +221,14 @@ export const VARIANT_BUILDS = {
 /** Why a build can't be made, or can't move as its chassis would. */
 export const ToyRefusal = {
   UNKNOWN_PART: 'unknown-part', // a slot names a part there is none of
-  WRONG_SLOT: 'wrong-slot', // a part in a slot it doesn't go in
+  WRONG_SLOT: 'wrong-slot', // a part in a slot it doesn't go in, or a motor made for another way of moving
   NO_CHASSIS: 'no-chassis',
   NO_MOTOR: 'no-motor',
   NO_MOUNT: 'no-mount', // a gun on a mount the chassis hasn't got
   NO_PULL: 'no-pull', // a motor with no thrust, so it never moves
   UNPHYSICAL: 'unphysical', // parts with no mass or no drag in all, which would move without limit
   NO_WINGS: 'no-wings', // a flying chassis with no wing area
-  TOO_HEAVY: 'too-heavy', // a flying build its motor can't climb, or that stalls too close to a throw's speed
+  TOO_HEAVY: 'too-heavy', // a flying build its motor can't climb or that stalls too close to a throw's speed, or a hovering one its rotor barely lifts
   NO_GLIDE: 'no-glide', // a flying build with so much drag that its glide with the motor off stalls
 } as const;
 export type ToyRefusal = (typeof ToyRefusal)[keyof typeof ToyRefusal];
@@ -233,6 +263,11 @@ const MIN_THRUST_TO_WEIGHT = 0.45;
 const MIN_THROW_OVER_STALL = 1.2;
 /** its glide with the motor off (at RC_PLANE.GLIDE_PITCH_RAD) must be at least this many times its stall speed */
 const MIN_GLIDE_OVER_STALL = 1.15;
+/**
+ * m/s a hovering build must climb at least at full collective, or it barely leaves the ground: its rotor's pull over
+ * its weight, damped by the inflow, (T/W − 1)·g / RC_HELI.VERT_DAMP_PER_S; thrust about 1.38 times its weight
+ */
+export const MIN_HOVER_CLIMB_MS = 1.5;
 /** the steepest the mouse aims a climb (rad), and the share over the stall speed the aim's climb still holds */
 const AIM_CLIMB_CAP_RAD = 0.5,
   AIM_CLIMB_OVER_STALL = 1.4;
@@ -245,7 +280,7 @@ export function buildToy(build: ToyBuild, parts: readonly ToyPart[] = TOY_PARTS)
     thrustN = 0,
     dragKgPerM = 0,
     chassis: ChassisPart | null = null,
-    motor = false;
+    motor: MotorPart | null = null;
   const guns: MountedGun[] = [];
   for (const slot of Object.values(ToySlot)) {
     const id = build[slot];
@@ -259,11 +294,12 @@ export function buildToy(build: ToyBuild, parts: readonly ToyPart[] = TOY_PARTS)
     else if (part.kind === ToyPartKind.GUN) guns.push({ slot: slot as MountSlot, gun: part });
     else {
       thrustN += part.thrustN;
-      motor = true;
+      motor = part;
     }
   }
   if (!chassis) return refused(ToyRefusal.NO_CHASSIS);
   if (!motor) return refused(ToyRefusal.NO_MOTOR);
+  if (motor.only && motor.only !== chassis.motion) return refused(ToyRefusal.WRONG_SLOT);
   const mounts = chassis.mounts;
   if (guns.some(g => MOUNTS.indexOf(g.slot) >= mounts)) return refused(ToyRefusal.NO_MOUNT);
   if (thrustN <= 0) return refused(ToyRefusal.NO_PULL);
@@ -282,21 +318,35 @@ export function buildToy(build: ToyBuild, parts: readonly ToyPart[] = TOY_PARTS)
     );
     if (glideOverStall < MIN_GLIDE_OVER_STALL) return refused(ToyRefusal.NO_GLIDE);
   }
+  if (numbers.motion === ToyMotion.HOVERS && hoverClimbMs(numbers) < MIN_HOVER_CLIMB_MS)
+    return refused(ToyRefusal.TOO_HEAVY);
   return { numbers, refusal: null };
 }
 
 // m/s below which the wing can't carry the weight: where lift, LIFT × wing area × v², is the weight
 const stallMs = (n: ToyNumbers) => Math.sqrt((RC_PLANE.GRAVITY_MS2 * n.massKg) / (LIFT_KG_PER_M3 * n.wingM2));
 
+/** m/s a hovering build climbs at full collective, once the inflow's damping has caught up with its rotor's pull. */
+export function hoverClimbMs(n: ToyNumbers) {
+  const g = RC_HELI.GRAVITY_MS2;
+  return ((n.thrustN / (n.massKg * g) - 1) * g) / RC_HELI.VERT_DAMP_PER_S;
+}
+
 /** A flying build's numbers for the flight model: its thrust, drag and stall, and the trainer's handling for the rest. */
 export function planeSpecOf(n: ToyNumbers): PlaneSpec {
-  if (n.motion !== ToyMotion.FLIES) throw new Error('A rolling build has no flight numbers');
+  if (n.motion !== ToyMotion.FLIES) throw new Error('Only a flying build has flight numbers');
   return {
     ...RC_PLANE,
     THRUST_MS2: n.thrustN / n.massKg,
     DRAG_PER_M: n.dragKgPerM / n.massKg,
     STALL_MS: stallMs(n),
   };
+}
+
+/** A hovering build's numbers for the hover model: its rotor's thrust and its drag, and the toy's handling for the rest. */
+export function heliSpecOf(n: ToyNumbers): HeliSpec {
+  if (n.motion !== ToyMotion.HOVERS) throw new Error('Only a hovering build has hover numbers');
+  return { ...RC_HELI, THRUST_MS2: n.thrustN / n.massKg, DRAG_PER_M: n.dragKgPerM / n.massKg };
 }
 
 /**
@@ -320,5 +370,6 @@ export function climbMs(P: PlaneSpec) {
 
 /** A rolling build's numbers for the fleet's driving: its pull and top speed on `base`, the chassis's own spec. */
 export function carSpecOf(base: VehicleSpec, n: ToyNumbers): VehicleSpec {
+  if (n.motion !== ToyMotion.ROLLS) throw new Error('Only a rolling build has driving numbers');
   return { ...base, acc: n.thrustN / n.massKg, max: Math.sqrt(n.thrustN / n.dragKgPerM) };
 }

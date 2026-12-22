@@ -86,7 +86,10 @@ export interface ActionPromptDeps {
   nearDog(): boolean; // you stand on foot next to Bulten, and can pet him
   nearRange(): boolean; // you stand on foot at the shooting range's firing line, where E starts a round (#545)
   readonly wandOut: boolean; // you play with your cat with the wand, and E puts it away (cats.ts)
-  readonly remote?: Pick<RcLab, 'steering' | 'prompt' | 'plate' | 'buildPrompt' | 'openWorkshop'> | null; // the toys you steer by remote (lab rc); null without the lab
+  readonly remote?: Pick<
+    RcLab,
+    'steering' | 'prompt' | 'rangePrompt' | 'plate' | 'buildPrompt' | 'openWorkshop'
+  > | null; // the toys you steer by remote (lab rc); null without the lab
   nearCat(): Cat | null;
   nearestCar(): Car | null;
   catFirst(kt: Cat | null, pl: Place | null): boolean;
@@ -180,10 +183,15 @@ export class ActionPrompt {
       this.show(pr, '<kbd>E</kbd>Go outside');
     } else if (this.g.remote?.steering) {
       pr.hidden = this.g.menuOpen;
-      // on a keyboard, what Space does with the toy beside it, after the controls' toast has gone; touch labels its button
+      // on a keyboard, what Space (and Shift, for the helicopter) does with the toy, after the controls' toast has gone; touch labels its buttons
       const space = coarse
         ? ''
-        : '<span class="also"><kbd>Space</kbd>' + (this.g.remote.plate?.brake ?? '') + '</span>';
+        : '<span class="also"><kbd>Space</kbd>' +
+          (this.g.remote.plate?.brake ?? '') +
+          '</span>' +
+          (this.g.remote.plate?.down
+            ? '<span class="also"><kbd>Shift</kbd>' + this.g.remote.plate.down + '</span>'
+            : '');
       this.show(pr, '<kbd>E</kbd>' + this.g.remote.prompt + space);
     } else if (this.g.wandOut) {
       pr.hidden = this.g.menuOpen;
@@ -256,6 +264,9 @@ export class ActionPrompt {
         pr,
         '<kbd>E</kbd>' + (c.owned ? 'Get in the ' : 'Steal the ') + carName(c) + (wrecked(c) ? ' (wrecked)' : ''),
       );
+    } else if (!game.inCar && this.g.remote?.rangePrompt) {
+      pr.hidden = this.g.menuOpen; // asked after the cars, as E does
+      this.show(pr, '<kbd>E</kbd>' + this.g.remote.rangePrompt);
     } else pr.hidden = true;
     const toy = game.inCar ? null : (this.g.remote?.plate ?? null);
     const bl = game.inCar ? 'Brake' : toy ? toy.brake : 'Jump';

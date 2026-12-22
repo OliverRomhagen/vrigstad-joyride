@@ -51,6 +51,7 @@ function actions(
     range?: boolean;
     back?: { canKnock: boolean; canTalk: boolean; answering?: boolean }; // standing at the kiosk's back hatch
     kr?: number;
+    remote?: (calls: string[]) => ActionsDeps['remote']; // the RC toys' remotes (lab rc), recording into calls
   } = {},
 ) {
   const calls: string[] = [],
@@ -157,6 +158,7 @@ function actions(
     caught: () => void calls.push('caught'),
     abandonHeist: () => void calls.push('abandon'),
     settleMoves: () => void settled.n++,
+    remote: o.remote?.(calls) ?? null,
   };
   const a = new Actions(g);
   a.registerCommands(commands);
@@ -283,6 +285,25 @@ describe('Actions.action', () => {
     expect(t.game.inCar).toBe(false);
     expect(t.ran).toEqual(['gallery from input']);
     expect(t.calls).toEqual(['toast Not with the police after you.']);
+  });
+
+  it('takes the RC helicopter back from range only when no car is in reach (lab rc)', () => {
+    // nothing in your hands' reach; the helicopter on a roof or in the air within its range
+    const remote = (calls: string[]) => ({
+      steering: null,
+      press: () => false,
+      pressFromRange: () => {
+        calls.push('heli from range');
+        return true;
+      },
+    });
+    const beside = actions({ cars: [parked()], remote });
+    beside.a.action();
+    expect(beside.game.inCar).toBe(true); // the car, not the helicopter
+    expect(beside.calls).not.toContain('heli from range');
+    const alone = actions({ remote });
+    alone.a.action();
+    expect(alone.calls).toEqual(['heli from range']);
   });
 
   it("asks Plåt-Pelle his price for a car on Skroten's lot instead of stealing it", () => {

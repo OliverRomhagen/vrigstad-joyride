@@ -15,6 +15,7 @@ function setup({ catNear = false } = {}) {
     steering: null,
     prompt: 'Drive the RC car',
     plate: null,
+    rangePrompt: null,
     buildPrompt: 'Bygg om',
     openWorkshop: () => true,
   };
