@@ -20,7 +20,7 @@ export const upgradesFor = (type: string): readonly Upgrade[] => (type === 'cros
 
 export const noMods = (): CarMods => ({ engine: false, springs: false, body: false });
 
-// What each upgrade does, in one object so the tunables registry can change it (car-tunables.ts holds the units and ranges).
+/** What each upgrade does, as multipliers on the car's numbers and an EPA's limit (m/s), in one object so the tunables registry can change it (car-tunables.ts holds the units and ranges). */
 export const UPGRADES = {
   ENGINE_TOP: 1.15, // enough to feel on Växjövägen; the police still catch a tuned Volvo in the bends
   ENGINE_ACC: 1.3, // more than the top speed's gain: in the village you feel the pull out of every junction, long before the top speed
