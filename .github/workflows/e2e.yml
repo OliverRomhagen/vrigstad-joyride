@@ -16,7 +16,7 @@ on:
 permissions:
   contents: read
 
-# A new push to a PR cancels its run still going: the suite takes four runners for minutes, and only the newest commit's
+# A new push to a PR cancels its run still going: the suite takes five runners for minutes, and only the newest commit's
 # result counts. Runs on main each get their own group, so every merge is tested. smoke-result still runs on a cancelled
 # run (always()) and reports it as cancelled, never as passing.
 concurrency:
@@ -62,9 +62,10 @@ jobs:
       fail-fast: false # a red shard still lets the others finish, so one run shows every failing test
       matrix:
         include:
-          - { part: shard 1/3, id: 1, shard: 1/3, tests: --test-list=shard-tests.txt }
-          - { part: shard 2/3, id: 2, shard: 2/3, tests: --test-list=shard-tests.txt }
-          - { part: shard 3/3, id: 3, shard: 3/3, tests: --test-list=shard-tests.txt }
+          - { part: shard 1/4, id: 1, shard: 1/4, tests: --test-list=shard-tests.txt }
+          - { part: shard 2/4, id: 2, shard: 2/4, tests: --test-list=shard-tests.txt }
+          - { part: shard 3/4, id: 3, shard: 3/4, tests: --test-list=shard-tests.txt }
+          - { part: shard 4/4, id: 4, shard: 4/4, tests: --test-list=shard-tests.txt }
           - { part: multiplayer, id: multiplayer, tests: tests/e2e/multiplayer.spec.js }
     container:
       image: mcr.microsoft.com/playwright:v${{ needs.playwright.outputs.version }}-noble
