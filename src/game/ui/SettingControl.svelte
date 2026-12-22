@@ -9,6 +9,14 @@ let { setting }: { setting: Setting } = $props();
 const settings = $derived.by(getSettings());
 // where a slider is while it's dragged, until it's let go: the store can change meanwhile, as the clock moves the hour
 let dragged = $state<number | null>(null);
+// where the slider was when the pointer went down: a drag let go there sends no change event, so nothing clears `dragged`
+let pressedAt: number | null = null;
+// let go without a change to save: follow the store again. Cleared only when no change event will come, since one
+// that comes after would read the value back from the store instead of where it was let go
+function releaseUnchanged(value: number) {
+  if (value === pressedAt) dragged = null;
+  pressedAt = null;
+}
 // the help line, and why the game holds the group when it does
 const describedBy = $derived(
   `setting-${setting.id}-help${settings.heldWhy(setting.group) ? ` ${heldNoteId(setting.group.id)}` : ''}`,
@@ -30,11 +38,15 @@ const describedBy = $derived(
         aria-valuetext={setting.format?.(dragged ?? settings.get(setting))}
         aria-describedby={describedBy}
         disabled={!settings.isAvailable(setting)}
+        onpointerdown={e => (pressedAt = e.currentTarget.valueAsNumber)}
+        onpointerup={e => releaseUnchanged(e.currentTarget.valueAsNumber)}
+        onpointercancel={e => releaseUnchanged(e.currentTarget.valueAsNumber)}
         oninput={e => (dragged = e.currentTarget.valueAsNumber)}
         onchange={e => {
           settings.set(setting, e.currentTarget.valueAsNumber);
           dragged = null;
         }}
+        onblur={() => (dragged = null)}
       >
       {#if setting.format}
         <!-- for the eye: aria-valuetext says it, and inside the label it would join the slider's name -->

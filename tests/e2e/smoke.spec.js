@@ -1047,17 +1047,6 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#pause-about + .fine a[href*="openstreetmap.org"]')).toBeAttached(); // About isn't the tab shown
     await page.getByRole('tab', { name: 'Settings' }).click();
     await page.getByLabel('Invert look up/down').check();
-    // the Time settings (#1871): the link's hour has Swedish time off; on, which leaves the hour to it, off again, and an hour picked
-    await page.getByRole('tab', { name: 'Time' }).click();
-    const swedishTime = page.getByRole('switch', { name: /Follow Swedish time/ }),
-      hourSlider = page.locator('#setting-hour');
-    await expect(swedishTime).not.toBeChecked();
-    await swedishTime.check();
-    await expect(hourSlider).toBeDisabled();
-    await swedishTime.uncheck();
-    await hourSlider.fill('19');
-    await expect(page.locator('output[for="setting-hour"]')).toHaveText('19:00');
-    expect((await state(page)).hour).toBeCloseTo(19, 1); // the clock jumped there, behind the menu
     await page.getByRole('tab', { name: 'Play' }).click();
     await page.getByRole('button', { name: 'Resume' }).click();
     await expect(page.locator('#pause')).toBeHidden();
@@ -1087,6 +1076,46 @@ test.describe('game (index.html)', () => {
     await expect(page.getByRole('switch', { name: /Outlines/ })).toBeDisabled(); // no ink in the plain look
     await page.keyboard.press('Escape');
     await expect(page.locator('#pause')).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
+  // a test of its own, not steps in the one above: with them that one passed its two minutes in CI
+  test('the Time settings follow Swedish time or set the hour, and the Hour slider follows the clock after a drag let go where it began (#1871)', async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook and the DOM
+    // the link's hour has Swedish time off, and at 20× the time beside the slider moves on in seconds
+    await page.goto(`/play/?dev&time=12&menu=settings&cmd=${encodeURIComponent('time speed 20')}`);
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).menuTab).toBe('settings');
+    await page.getByRole('tab', { name: 'Time' }).click();
+    const swedishTime = page.getByRole('switch', { name: /Follow Swedish time/ }),
+      hourSlider = page.locator('#setting-hour'),
+      shown = page.locator('output[for="setting-hour"]');
+    await expect(swedishTime).not.toBeChecked();
+    // what a browser sends for a drag let go where it began: no change event. Sent by hand, as a real drag's start has to
+    // hit the thumb's pixel exactly, and with nothing else clicked: leaving the slider clears the drag by itself
+    const draggedFrom = await hourSlider.evaluate(input => {
+      const slider = /** @type {HTMLInputElement} */ (input),
+        from = slider.value;
+      slider.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      slider.value = String(Number(from) + 2);
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+      slider.value = from;
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+      slider.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+      return from;
+    });
+    const stuck = `${String(Math.floor(Number(draggedFrom))).padStart(2, '0')}:${String((Number(draggedFrom) % 1) * 60).padStart(2, '0')}`;
+    await expect(shown).not.toHaveText(stuck, { timeout: 30_000 }); // with the clock, not held where it was let go
+    // Swedish time on leaves the hour to it; off again, and an hour picked
+    await swedishTime.check();
+    await expect(hourSlider).toBeDisabled();
+    await swedishTime.uncheck();
+    await hourSlider.fill('19');
+    await expect(shown).toHaveText(/^19:0\d$/); // at 20×, ten minutes take half a minute
+    expect((await state(page)).hour).toBeCloseTo(19, 0); // the clock jumped there, behind the menu
     expect(errors).toEqual([]);
   });
 
