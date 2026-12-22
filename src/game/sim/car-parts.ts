@@ -12,12 +12,14 @@ import { BIKE_RIMS } from './parts/bike-rims';
 import { BRAKES } from './parts/brakes';
 import { FINISH } from './parts/finish';
 import { GEARBOX } from './parts/gearbox';
+import { HEADLIGHTS, TAIL_LIGHTS } from './parts/lamps';
 import { NEON } from './parts/neon';
 import { RIMS } from './parts/rims';
 import { ROOF } from './parts/roof';
 import { SPOILER } from './parts/spoiler';
 import { STICKER } from './parts/sticker';
 import { SUSPENSION } from './parts/suspension';
+import { TINT } from './parts/tint';
 import { TURBO } from './parts/turbo';
 import { TYRES } from './parts/tyres';
 import { VINYL } from './parts/vinyl';
@@ -31,6 +33,9 @@ export const PART_SHELVES: readonly PartShelf[] = [
   STICKER,
   SPOILER,
   ROOF,
+  TINT,
+  HEADLIGHTS,
+  TAIL_LIGHTS,
   TURBO,
   GEARBOX,
   BRAKES,
