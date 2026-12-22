@@ -447,6 +447,18 @@ again, and they meet as above: the room carries on, with every car where it last
 each window times a sender's snapshots against its own `performance.now()`, by the shortest delay seen from them in
 the last 3 s.
 
+**Room rules.** The host's rules for the room travel reliably as `{ rules }` (`src/game/net/room-rules.ts`): in the
+welcome to each guest, and again when the host changes one. A guest plays by the last it heard from its host, and
+takes only the fields it knows. The first is `toyHits` (`damage`, the default, or `paint`), set by the host's
+`room toy-hits` console line or `?toy-hits=` in their address; a menu, and a friendly-fire rule, come later.
+
+**RC planes shooting each other** (with lab rc, #703; `src/game/net/toy-fights.ts`). The shooter tests its own
+shots against the other planes as it draws them, and sends what landed every 100 ms in one reliable message,
+`{ hit: [{ to, toy, ammo, hits }] }`. Only the plane's owner changes it: it takes at most 8 hits a second from one
+shooter, and only from one whose plane flies within 40 m of its own, as the owner draws it, with the ammo its build
+loads. The hit that shoots a plane down is the last on it, so the owner tells everyone `{ downed: { by, ammo } }`. A
+plane's `wear` and `paint` then go out in its snapshots for everyone to draw.
+
 ### Across two computers: the `webrtc` connector
 
 Add `&net=webrtc`: `?lab=multiplayer&net=webrtc`. The menu's Friends tab (`&menu=friends` opens it at Start) swaps

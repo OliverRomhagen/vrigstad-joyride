@@ -60,6 +60,7 @@ const GAP_MS = 500;
 const CM_PER_M = 100; // places and heights to the centimetre, speeds to the cm/s
 const MRAD_PER_RAD = 1000; // headings and the walk cycle to the milliradian
 const DMG_STEPS = 100; // damage to the hundredth of a point, rounded down: never wrecked on another screen first
+const SHARE_STEPS = 100; // a toy plane's wear and paint to the hundredth
 
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 const sameCar = (a: CarRef | null, b: CarRef | null) => a?.id === b?.id;
@@ -106,7 +107,15 @@ function sentToys(t: Toys): Toys {
     seat: t.seat,
     remote: t.remote,
     car: { ...sentPose(car), v: cm(car.v), dmg: sentDmg(car.dmg) },
-    plane: { ...sentPose(plane), y: cm(plane.y), pitch: mrad(plane.pitch), roll: mrad(plane.roll), v: cm(plane.v) },
+    plane: {
+      ...sentPose(plane),
+      y: cm(plane.y),
+      pitch: mrad(plane.pitch),
+      roll: mrad(plane.roll),
+      v: cm(plane.v),
+      wear: Math.floor(plane.wear * SHARE_STEPS + 1e-6) / SHARE_STEPS, // down, as damage: never shot down here first
+      paint: round(plane.paint, SHARE_STEPS),
+    },
   };
 }
 
