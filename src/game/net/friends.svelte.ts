@@ -1,0 +1,28 @@
+// Multiplayer prototype (lab: multiplayer, the design in #1457): what the menu's Friends tab shows of the room, besides
+// the steps of an invite. main.ts makes it with the tab, before the multiplayer code has loaded, so the tab can say it is
+// connecting; ./start.ts and ./invite-panel.ts fill it in. The tab is src/game/ui/InvitePanel.svelte.
+import type { InviteSwap } from './invite-swap.svelte';
+import type { RoomLinkShare } from './room-link.svelte';
+
+/** Where multiplayer is: the Friends tab and the test hook say it. */
+export const NetPhase = { CONNECTING: 'connecting', READY: 'ready', STOPPED: 'stopped' } as const;
+export type NetPhase = (typeof NetPhase)[keyof typeof NetPhase];
+
+/** The room as the Friends tab shows it. */
+export class Friends {
+  phase = $state<NetPhase>(NetPhase.CONNECTING);
+  /** how many other players are connected and shown */
+  peers = $state(0);
+  /** why multiplayer couldn't start, or stopped, for the player; '' when nobody knows */
+  problem = $state('');
+  /** the swap of codes, for a connector whose players join by codes (webrtc) */
+  swap = $state.raw<InviteSwap | null>(null);
+  /** the room's link, for a connector whose players join by one (the relay) */
+  link = $state.raw<RoomLinkShare | null>(null);
+
+  /** multiplayer has stopped: the tab says so, and hands out no codes or link for a connection that is closed */
+  stop(problem = '') {
+    this.phase = NetPhase.STOPPED;
+    if (problem) this.problem = problem;
+  }
+}

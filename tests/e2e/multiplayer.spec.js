@@ -11,7 +11,7 @@ test.describe.configure({ mode: 'serial' });
 const NO_CLOUDS = 'clouds=off',
   NEAR_VOLVO = 'at=-6.4,30.1';
 // Start asks for the pointer lock, which headless Chromium grants on Linux (CI) but not on macOS. Locked, the canvas
-// takes every click, Invite's too, so these pages never get it, as in the game's own smoke tests
+// takes every click, so these pages never get it, as in the game's own smoke tests
 const twoPages = async context => {
   await context.addInitScript(() => {
     HTMLCanvasElement.prototype.requestPointerLock = undefined;
@@ -45,6 +45,7 @@ test('two tabs in one room show each other, on foot and in a car', async ({ cont
   // b starts first: a is in the room but still on its title screen, so b draws nobody at Torget for it (#1399)
   await b.locator('#go').click();
   await expect.poll(async () => (await state(b)).remotePlayers).toBe(1);
+  expect((await state(b)).multiplayer).toBe('ready'); // the menu's Friends tab shows the room
   // held a while: a player's person is made at the frame after their first snapshot, so 0 at once proves nothing
   for (let i = 0; i < 5; i++) {
     await b.waitForTimeout(250);
@@ -92,17 +93,20 @@ test('two tabs in one room show each other, on foot and in a car', async ({ cont
   expect(errors.flat()).toEqual([]);
 });
 
-// the webrtc connector (&net=webrtc): two pages swap an invite code and a reply code through the panel.
-// &stun=off: the test asks no server outside this computer
-test('two pages swap WebRTC invite and reply codes through the panel', async ({ context }, info) => {
+// the webrtc connector (&net=webrtc): two pages swap an invite code and a reply code through the menu's Friends tab,
+// which &menu=friends opens once Start is pressed. &stun=off: the test asks no server outside this computer
+test('two pages swap WebRTC invite and reply codes through the Friends tab', async ({ context }, info) => {
   test.setTimeout(TWO_PAGES_TIMEOUT_MS);
   const pages = await twoPages(context);
   const errors = pages.map(watchErrors);
-  await Promise.all(pages.map(page => load(page, `/play/?lab=multiplayer&net=webrtc&stun=off&${NO_CLOUDS}`)));
+  await Promise.all(
+    pages.map(page => load(page, `/play/?lab=multiplayer&net=webrtc&stun=off&menu=friends&${NO_CLOUDS}`)),
+  );
   for (const page of pages) {
     await page.locator('#go').click();
-    const invite = page.locator('#mp button', { hasText: 'Invite' }).first();
-    await invite.click();
+    await expect.poll(async () => (await state(page)).menuTab).toBe('friends');
+    await expect.poll(async () => (await state(page)).multiplayer).toBe('ready');
+    await expect(page.locator('#friends-phase')).toHaveText('Playing alone');
   }
   const [a, b] = pages;
   const code = page => page.locator('#mp-out');
@@ -151,8 +155,33 @@ test('two pages swap WebRTC invite and reply codes through the panel', async ({ 
   await expect(status).toHaveText(/^(Connected\.|Couldn't connect\. A VPN)/, { timeout: 40_000 });
   // connected, the room is full: another invite is refused in words
   if ((await status.textContent()) === 'Connected.') {
+    await expect(a.locator('#friends-phase')).toHaveText('Playing with 1 friend');
     await a.getByRole('button', { name: 'Invite a friend' }).click();
     await expect(status).toHaveText('The room is full: it is two players for now.');
   }
   expect(errors.flat()).toEqual([]);
+});
+
+// A broken relay link (a room id the page refuses, so no relay is reached) says so on the line above Start, and the pause
+// menu's About keeps the map's credits: About once cloned the card's first small-print line, which this notice then was
+test('a broken relay link says so above Start, and About keeps the credits', async ({ page }) => {
+  const errors = watchErrors(page);
+  await load(page, `/play/?lab=multiplayer&net=relay&room=abcdefg&${NO_CLOUDS}`);
+  const notice = page.locator('#mp-join-notice');
+  await expect(notice).toHaveText(/invite link is broken/);
+  await expect(notice).toHaveCount(1);
+  await expect(page.locator('#card #mp-join-notice')).toBeVisible();
+  await expect(page.locator('#pause-about + .fine a[href*="openstreetmap.org"]')).toBeAttached();
+  expect(errors).toEqual([]);
+});
+
+// A link from before the site's last deploy names the old build: it says so above Start too, before the player agrees to
+// the relay, and the address moves to this build, so a reload joins the room in this version
+test('a relay link from another build says so above Start, and moves the address to this build', async ({ page }) => {
+  const errors = watchErrors(page);
+  await load(page, `/play/?lab=multiplayer&net=relay&room=abcdefghijkm&build=an-old-build&${NO_CLOUDS}`);
+  await expect(page.locator('#mp-join-notice')).toHaveText(/another version/);
+  expect(new URL(page.url()).searchParams.get('build')).not.toBe('an-old-build');
+  expect(new URL(page.url()).searchParams.get('room')).toBe('abcdefghijkm');
+  expect(errors).toEqual([]);
 });

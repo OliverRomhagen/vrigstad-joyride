@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { type Car, newCar } from '#game/cars';
-import { type CarMessage, ENTER_REACH_M, MAX_ADDED_CARS, SharedCars } from '#game/net/shared-cars';
-import { blankSnapshot, type CarLook, type Snapshot } from '#game/net/snapshots';
+import { tooBig } from '#game/net/relay-protocol';
+import { type CarMessage, ENTER_REACH_M, MAX_ADDED_CARS, SharedCars, sentCarMessage } from '#game/net/shared-cars';
+import { blankSnapshot, type CarLook, type Snapshot, sentDmg } from '#game/net/snapshots';
 import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 
 const look: CarLook = { type: 'volvo', model: null, color: '#27406b' };
@@ -259,6 +260,21 @@ describe('SharedCars', () => {
     deliver();
     expect(guest.cars).toHaveLength(1);
     expect(guest.cars[0].x).toBe(55);
+  });
+
+  it('still tells the room of a sale when a rider names the sold car before the next snapshot', () => {
+    const { host, guest, deliver } = pair();
+    guest.getIn(guest.cars[1]);
+    guest.snap();
+    deliver();
+    const sold = host.cars[1];
+    guest.cars.splice(1, 1); // sold at Skroten while driving it
+    expect(guest.shared.carWithId('p1')).toBeNull(); // a rider on its roof, drawn this frame
+    guest.state.driven = null;
+    guest.snap();
+    deliver();
+    expect(host.cars).toHaveLength(1); // the host heard of the sale
+    expect(host.cars).not.toContain(sold);
   });
 
   it('leaves the car of a player who vanished where it stood, free for the next', () => {
@@ -654,7 +670,11 @@ describe('SharedCars', () => {
     h.state.hosting = true;
     const pieces = h.shared.welcome().filter(m => m.cars);
     expect(pieces.flatMap(m => m.cars ?? [])).toHaveLength(MAX_ADDED_CARS);
-    for (const m of pieces) expect(JSON.stringify(m).length).toBeLessThan(16_384);
+    for (const m of pieces) {
+      expect(JSON.stringify(m).length).toBeLessThan(16_384);
+      // with the longest host id a session takes, the relay passes it on
+      expect(tooBig(JSON.stringify({ ...m, host: 'x'.repeat(79) }))).toBe(false);
+    }
     expect(pieces.length).toBeGreaterThan(1);
   });
 
@@ -815,5 +835,34 @@ describe('SharedCars', () => {
     const again = host.cars.at(-1)!;
     expect(again).not.toBe(pruned);
     expect(host.shared.isVillageCar(again)).toBe(true); // p0, made again under its id
+  });
+});
+
+describe('a message about cars as sent', () => {
+  const rest = (id: string) => ({ id, x: 12.345678, z: -0.333333, h: 1.23456789, dmg: 12.3456789, look, gone: false });
+
+  it("rounds a guest's places and damage, and leaves the message as it was", () => {
+    const m: CarMessage = {
+        enter: { seq: 1, car: { id: 'p0', dmg: 50.009, look }, x: 1.23456, z: 7.891011, h: -2.6543219 },
+        exit: { seq: 2, rest: rest('p0'), replacement: rest('p1') },
+        cars: [rest('p2')],
+        drivers: { table: [['p0', 'b']], settled: [['b', 2]] },
+      },
+      was = structuredClone(m),
+      rounded = { x: 12.35, z: -0.33, h: 1.235, dmg: 12.34 };
+    expect(sentCarMessage(m)).toEqual({
+      enter: { seq: 1, car: { id: 'p0', dmg: 50, look }, x: 1.23, z: 7.89, h: -2.654 },
+      exit: { seq: 2, rest: { ...rest('p0'), ...rounded }, replacement: { ...rest('p1'), ...rounded } },
+      cars: [{ ...rest('p2'), ...rounded }],
+      drivers: m.drivers,
+    });
+    expect(m).toEqual(was);
+    expect(sentCarMessage({ exit: { seq: 3, rest: null } })).toEqual({ exit: { seq: 3, rest: null } });
+  });
+
+  it('rounds damage down, and keeps one already rounded as it is when it is passed on', () => {
+    expect(sentDmg(99.999)).toBe(99.99); // never wrecked on another screen before its own
+    expect(sentDmg(100)).toBe(100);
+    for (const d of [0.29, 0.57, 1.13, 12.34, 64.33]) expect(sentDmg(sentDmg(d))).toBe(d);
   });
 });

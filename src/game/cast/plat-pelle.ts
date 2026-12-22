@@ -5,17 +5,31 @@
 // data: render/cast-mesh.ts draws him. The face along +z.
 import { SKIN } from '#game/appearance-colours';
 import type { BoxPart } from '#game/box-part';
-import { type CastPerson, INK, mirrored } from './body';
+import { type CastPerson, DARK_FLOOR, INK, mirrored } from './body';
 
 /** The household's red: Plåt-Pelle's cap and Bulten's collar, and nobody else's. */
 export const PELLE_RED = '#b8322a';
 /** Plåt-Pelle's beard and Bulten's whiskers, brows and chest: the owner looks like his dog. */
 export const GREY_BEARD = '#bdb6a8';
-const BROW_GREY = '#8a857b', // his bushy brows, darker than the beard: the same grey vanishes against his skin
-  WORKWEAR = '#2f4f7f', // his blåställ, the blue of the vice in his garage
+const BROW_GREY = '#8a857b'; // his bushy brows, darker than the beard: the same grey vanishes against his skin
+export const WORKWEAR = '#2f4f7f', // his blåställ, the blue of the vice in his garage
+  CUFF_LINING = '#3d5e90', // his cuffs' lining, lighter than the overalls
   SKROT_ORANGE = '#d2692f'; // Skroten's orange: the patch on his cap and the one on his knee
 
 const HEAD: BoxPart = [0.27, 0.27, 0.27, 0, 1.62, 0, SKIN];
+
+// arms crossed: one forearm over the other, not one bar, each hand at its far end (mittens, by refined)
+const CROSSED_ARMS: BoxPart[] = [
+  [0.62, 0.12, 0.15, -0.07, 1.1, 0.19, WORKWEAR], // the lower one, from his right elbow,
+  [0.1, 0.11, 0.08, 0.27, 1.1, 0.2, SKIN], // its hand tucked under the other arm
+  [0.62, 0.12, 0.15, 0.07, 1.17, 0.23, WORKWEAR], // the upper one, from his left elbow, in front,
+  [0.1, 0.11, 0.1, -0.27, 1.19, 0.21, SKIN], // its hand gripping his right arm
+];
+// and held out from the elbows, the hands about a sheet of plåt's width apart, to throw it (render/skroten.ts draws the sheet)
+const ARMS_OUT: BoxPart[] = [
+  ...mirrored([0.13, 0.12, 0.4, 0.33, 1.1, 0.26, WORKWEAR]),
+  ...mirrored([0.1, 0.11, 0.08, 0.33, 1.1, 0.5, SKIN]),
+];
 
 /** Plåt-Pelle: a squint and one brow up as he sizes up your car, the beard where a mouth would be. */
 export const PLAT_PELLE: CastPerson = {
@@ -25,19 +39,15 @@ export const PLAT_PELLE: CastPerson = {
     legX: 0.13,
     leg: [
       [0.19, 0.68, 0.21, 0, -0.34, 0, WORKWEAR], // shorter than a pedestrian's, over
-      [0.23, 0.06, 0.25, 0, -0.64, 0, '#3d5e90'], // a turned-up cuff, its lining lighter than the overalls
-      [0.21, 0.13, 0.27, 0, -0.735, 0.03, '#3a3d44'], // and a work boot, the cast's dark floor
+      [0.23, 0.06, 0.25, 0, -0.64, 0, CUFF_LINING], // a turned-up cuff
+      [0.21, 0.13, 0.27, 0, -0.735, 0.03, DARK_FLOOR], // and a work boot, the cast's dark floor
     ],
+    leftLeg: [[0.13, 0.13, 0.02, 0, -0.42, 0.115, SKROT_ORANGE]], // a patch welded over his left knee, on the leg so it swings with it
     body: [
       [0.55, 0.66, 0.28, 0, 1.125, 0, WORKWEAR], // the torso, a little wider than a pedestrian's, down to the hip
       [0.48, 0.28, 0.14, 0, 0.92, 0.19, WORKWEAR], // the belly, jutting out, the arms resting on it
       ...mirrored([0.14, 0.38, 0.2, 0.345, 1.25, 0.06, WORKWEAR]), // upper arms, down to the elbows
-      // arms crossed: one forearm over the other, not one bar, each hand at its far end (mittens, by refined)
-      [0.62, 0.12, 0.15, -0.07, 1.1, 0.19, WORKWEAR], // the lower one, from his right elbow,
-      [0.1, 0.11, 0.08, 0.27, 1.1, 0.2, SKIN], // its hand tucked under the other arm
-      [0.62, 0.12, 0.15, 0.07, 1.17, 0.23, WORKWEAR], // the upper one, from his left elbow, in front,
-      [0.1, 0.11, 0.1, -0.27, 1.19, 0.21, SKIN], // its hand gripping his right arm
-      [0.13, 0.13, 0.02, 0.13, 0.38, 0.115, SKROT_ORANGE], // a patch welded over his left knee
+      ...CROSSED_ARMS,
       [0.13, 0.06, 0.13, 0, 1.47, 0, SKIN], // the neck, so no daylight shows under his head
       HEAD,
       [0.29, 0.1, 0.29, 0, 1.78, 0, PELLE_RED], // the cap,
@@ -52,4 +62,13 @@ export const PLAT_PELLE: CastPerson = {
   head: HEAD,
   face: { brow: BROW_GREY, browH: 0.035, browDy: -0.02, browCock: 0.025, eyeH: 0.6, smile: false },
   grime: { mudM: 0.3, mud: 0.45, wear: 0.15 }, // a scrapyard: oil to the shins, overalls worn pale
+};
+
+/** Plåt-Pelle at work, as render/skroten.ts swaps him in while he throws plåt onto a heap: his arms out, not crossed. */
+export const PLAT_PELLE_WORKING: CastPerson = {
+  ...PLAT_PELLE,
+  body: {
+    ...PLAT_PELLE.body,
+    body: PLAT_PELLE.body.body.flatMap(p => (p === CROSSED_ARMS[0] ? ARMS_OUT : CROSSED_ARMS.includes(p) ? [] : [p])),
+  },
 };

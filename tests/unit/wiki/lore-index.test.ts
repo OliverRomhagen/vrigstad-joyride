@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { LINKED_FROM_ID, MAIN_ID } from '../../../wiki/src/lib/anchors';
 import { hasInfobox, kindLabel, type LoreFile, LoreIndex, parseEntry } from '../../../wiki/src/lib/lore-index';
 
-const rules = { models: new Set(['plat-pelle', 'cat']), tables: new Set(['kiosk']) };
+const rules = { models: new Set(['plat-pelle', 'cat']), tables: new Set(['kiosk']), facts: new Set(['kiosk-hours']) };
 const file = (slug: string, meta: Record<string, unknown>, source = ''): LoreFile => ({ slug, meta, source });
 
 const index = new LoreIndex(
@@ -23,6 +24,37 @@ const index = new LoreIndex(
 );
 
 describe('parseEntry', () => {
+  it("records the page's own ## headings as they read, none from a code block", () => {
+    const source =
+      '# Not this\n## Where to sell\n\n```\n## not a heading\n```\n## The **big** [lift](lift.md) ##\n### Nor this';
+    expect(parseEntry(file('x', { title: 'X' }, source), rules).headings).toEqual(['Where to sell', 'The big lift']);
+  });
+
+  it('keeps an underscore inside a word, as the heading id does, and drops one that marks emphasis', () => {
+    const source = '## The car_parts table\n## A _quiet_ corner';
+    expect(parseEntry(file('x', { title: 'X' }, source), rules).headings).toEqual([
+      'The car_parts table',
+      'A quiet corner',
+    ]);
+  });
+
+  it('reads a fence as closed only by its own mark, and no heading from the frontmatter', () => {
+    const source = '---\ntitle: X\n## not one\n---\n~~~\n```\n## inside\n~~~\n  ## Indented';
+    expect(parseEntry(file('x', { title: 'X' }, source), rules).headings).toEqual(['Indented']);
+  });
+
+  it('refuses a heading whose id another heading or a game table has too', () => {
+    const twice = file('x', { title: 'X' }, '### Prices\n## Prices');
+    expect(() => parseEntry(twice, rules)).toThrow('the heading "Prices" has the id "prices"');
+    const table = file('x', { title: 'X', tables: ['kiosk'] }, '## Kiosk');
+    expect(() => parseEntry(table, rules)).toThrow('the heading "Kiosk" has the id "kiosk"');
+    // the page's own "Linked from" box has that id already
+    const box = file('x', { title: 'X' }, '## Linked from');
+    expect(() => parseEntry(box, rules)).toThrow(`the heading "Linked from" has the id "${LINKED_FROM_ID}"`);
+    const main = file('x', { title: 'X' }, '## Main');
+    expect(() => parseEntry(main, rules)).toThrow(`the heading "Main" has the id "${MAIN_ID}"`);
+  });
+
   it('types an entry by its kind, and treats one without a kind as a note', () => {
     expect(index.get('places/torget')).toMatchObject({ kind: 'place', position: [-9, 30], tags: ['spawn'] });
     expect(index.get('places/slattsjon')).toMatchObject({ kind: 'place', start: [-411, -761] });
@@ -31,7 +63,13 @@ describe('parseEntry', () => {
       kind: 'animal',
       model: 'cat',
     });
-    expect(index.get('about')).toMatchObject({ kind: 'note', title: 'About the wiki', tags: [], tables: [] });
+    expect(index.get('about')).toMatchObject({
+      kind: 'note',
+      title: 'About the wiki',
+      tags: [],
+      tables: [],
+      facts: [],
+    });
     expect(parseEntry(file('kiosk', { title: 'Kiosken', tables: ['kiosk'] }), rules)).toMatchObject({
       tables: ['kiosk'],
     });
@@ -53,6 +91,10 @@ describe('parseEntry', () => {
     expect(() => parseEntry(file('x', { title: 'X', tags: 'spawn' }), rules)).toThrow('`tags` should be a list');
     expect(() => parseEntry(file('x', { title: 'X', tables: ['menu'] }), rules)).toThrow('no game table "menu"');
     expect(() => parseEntry(file('x', { title: 'X', tables: ['kiosk', 'kiosk'] }), rules)).toThrow('listed twice');
+    expect(() => parseEntry(file('x', { title: 'X', facts: ['hours'] }), rules)).toThrow('no game fact "hours"');
+    expect(() => parseEntry(file('x', { title: 'X', facts: ['kiosk-hours', 'kiosk-hours'] }), rules)).toThrow(
+      'listed twice',
+    );
     expect(() => parseEntry(file('x', { title: 'X', kind: 'place', postion: [1, 2] }), rules)).toThrow(
       "docs/lore/x.md: `postion` isn't a key for kind place",
     );
@@ -86,6 +128,8 @@ describe('parseEntry', () => {
     expect(hasInfobox(parseEntry(file('characters/nobody', { title: 'Nobody', kind: 'character' }), rules))).toBe(
       false,
     );
+    // facts have no other place to show: a note with facts gets an infobox of them
+    expect(hasInfobox(parseEntry(file('kiosk-times', { title: 'Times', facts: ['kiosk-hours'] }), rules))).toBe(true);
   });
 });
 

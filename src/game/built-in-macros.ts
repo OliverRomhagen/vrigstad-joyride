@@ -44,6 +44,13 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: "in a Volvo on Plåt-Pelle's lift at noon with 5 000 riksdaler, ready for E to open the garage",
     showcase: true,
   },
+  // noon held, since he only works the yard while Skroten is open
+  {
+    name: 'skroten',
+    lines: 'time noon; time hold; go skroten',
+    help: "in Skroten's yard at noon, where Plåt-Pelle walks between the heaps and throws plåt onto them",
+    showcase: true,
+  },
   {
     name: 'hot-potato',
     lines: 'potato',
@@ -55,6 +62,13 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     name: 'range',
     lines: 'go range',
     help: "on the shooting range's firing line: E starts a round, with the pickadoll lent",
+    showcase: true,
+  },
+  // the strays come out by Torget's walls; a cat of your own follows you, tail up, and sits when you stop (#1151)
+  {
+    name: 'cats',
+    lines: 'go torget; time noon; time hold; adopt cat',
+    help: 'on Torget at noon with a cat of your own, among the strays: walk, run and stop to see them move, and pick Leka in your cat’s menu to play with the wand',
     showcase: true,
   },
   // tonight's dark, whatever the hour you open it: the clock keeps Swedish time (#1677), so by day there's no night to see

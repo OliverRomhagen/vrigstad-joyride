@@ -10,6 +10,7 @@ This page says what works today, what doesn't, and how to report a barrier. It i
 
 - **Keyboard and mouse** play the whole game (the keys are in the [README](README.md#play)). The menus and the pause menu can be used with the keyboard.
 - **Touch** has a stick and buttons on any touch screen.
+- **Messages are read out.** Each message that shows over the game (a toast) is also announced, politely, to a screen reader.
 - **Reduced motion.** With `prefers-reduced-motion: reduce` set in your system, the stars' blink, the health beat and the win toast stop, a win throws no confetti, and the camera shake on a crash, the car camera's widening with speed and the adopt heart stay still. The film grain's motion does too, in the lab (`?lab=grain`).
 - **Look controls** in the pause menu: look speed and inverting the look.
 - **Screen readers** get labels on the game view, the minimap, the health and car damage meters, the dialogs (pause, garage, map, console) and the kiosk menu, and a change in the kiosk menu while it is open is announced. The weapon wheel's name is announced too.
@@ -27,7 +28,7 @@ This page says what works today, what doesn't, and how to report a barrier. It i
 - **Some buttons stay lit on a touch screen after a tap:** the kiosk menu, Start and the 3D map page's tools.
 - **Text size can't be changed in the game, and the game page blocks zoom:** pinch-zoom on phones, and ctrl/⌘ with the wheel or + and − on a computer. Some text is small on a phone, and some is 11 px at any size: the "near …" line under the street sign, and on a wide screen the garage sign's second line.
 - **Colour carries meaning in places**, and not every such place has a second cue (a shape or a word) yet.
-- **Messages aren't read out:** no toast is announced, and the wanted level can't be read at all, as its plate says only "Wanted level" whatever the level ([#884](https://github.com/OliverRomhagen/vrigstad-joyride/issues/884)).
+- **The wanted level can't be read**, as its plate says only "Wanted level" whatever the level, and the messages that are read out are read in an English voice, Swedish lines too ([#884](https://github.com/OliverRomhagen/vrigstad-joyride/issues/884)).
 - **Swedish buttons are read with an English voice** ("Ångra", "Kliv ur", "Spara"), as the page is marked as English.
 - **It needs WebGL**, and a phone or computer that can draw a 3D world. On a slow device the frame rate drops.
 - We haven't tested with every screen reader, browser or assistive device. What is listed above as working was checked in the code, not by people who rely on these tools. If you do, we would like to hear what you find.

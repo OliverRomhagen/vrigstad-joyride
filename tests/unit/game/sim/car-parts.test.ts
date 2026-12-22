@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { PART_EFFECTS, PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
-import { effectOf, isPartSlot, optionOf, PART_SHELVES, partOf, partsFor, shelfFor } from '#game/sim/car-parts';
+import {
+  effectOf,
+  isPartSlot,
+  optionOf,
+  PART_SHELVES,
+  partOf,
+  partsFor,
+  roofRiseOf,
+  shelfFor,
+} from '#game/sim/car-parts';
+import { ARCHES, HOODS } from '#game/sim/parts/body-kit';
 import { NEON_IDS } from '#game/sim/parts/neon';
 import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 import { accelOf, damageShare, flipNeon, gripShare, noMods, topSpeedOf } from '#game/sim/upgrades';
@@ -36,6 +46,57 @@ describe('the car parts catalogue', () => {
     const fits = TYPES.filter(t => partsFor(t).some(s => s.slot === PART_SLOTS.RIMS));
     expect(fits).toEqual(['volvo', 'saab', 'epa']);
     expect(partsFor('polis')).toEqual([]);
+  });
+
+  it('fits spoilers and roof parts on the same cars as rims, on the body tab', () => {
+    for (const slot of [PART_SLOTS.SPOILER, PART_SLOTS.ROOF]) {
+      expect(TYPES.filter(t => partsFor(t).some(s => s.slot === slot))).toEqual(['volvo', 'saab', 'epa']);
+      expect(shelfFor(slot)!.tab).toBe(PART_TABS.BODY);
+    }
+    expect(shelfFor(PART_SLOTS.SPOILER)!.view).toBe(SHOWROOM_VIEWS.REAR);
+    expect(shelfFor(PART_SLOTS.ROOF)!.view).toBe(SHOWROOM_VIEWS.FRONT_HIGH);
+  });
+
+  it('prices the spoilers and the roof parts', () => {
+    const list = (slot: string) => shelfFor(slot)!.options.map(o => [o.id, o.name, o.kr, o.raggar]);
+    expect(list(PART_SLOTS.SPOILER)).toEqual([
+      ['lip', 'Läppspoiler', 250, 1],
+      ['welded-wing', 'Hemsvetsad vinge', 600, 2],
+      ['big-wing', 'Stor vinge', 1100, 3],
+    ]);
+    expect(list(PART_SLOTS.ROOF)).toEqual([
+      ['roof-box', 'Takbox', 450, 1],
+      ['scoop', 'Takskopa', 300, 1],
+      ['light-bar', 'Extraljusramp', 900, 3],
+    ]);
+  });
+
+  it('prices the exhausts, fitted on the same cars, looking at the rear', () => {
+    expect(TYPES.filter(t => partsFor(t).some(s => s.slot === PART_SLOTS.EXHAUST))).toEqual(['volvo', 'saab', 'epa']);
+    expect(shelfFor(PART_SLOTS.EXHAUST)!.view).toBe(SHOWROOM_VIEWS.REAR_LOW);
+    expect(shelfFor(PART_SLOTS.EXHAUST)!.options.map(o => [o.id, o.name, o.kr, o.raggar])).toEqual([
+      ['chrome-tip', 'Kromspets', 150, 1],
+      ['twin', 'Dubbla rör', 500, 2],
+      ['side', 'Sidorör', 800, 3],
+      ['kanon', 'Kanonrör', 1000, 3],
+    ]);
+  });
+
+  it('only a roof box raises the roof, and none changes the numbers', () => {
+    expect(roofRiseOf({ roof: 'roof-box' })).toBeCloseTo(0.22);
+    expect(roofRiseOf({ roof: 'scoop', spoiler: 'big-wing' })).toBe(0);
+    expect(roofRiseOf(undefined)).toBe(0);
+    expect(effectOf({ roof: 'roof-box', spoiler: 'big-wing' }, PART_EFFECTS.TOP_SPEED)).toBe(1);
+    expect(effectOf({ roof: 'roof-box', spoiler: 'big-wing' }, PART_EFFECTS.GRIP)).toBe(1);
+  });
+
+  it('fits tint, headlights and tail lights on the Volvo, the Saab and the EPA-traktor, each on its own shelf', () => {
+    for (const slot of [PART_SLOTS.TINT, PART_SLOTS.HEADLIGHTS, PART_SLOTS.TAIL_LIGHTS])
+      expect(TYPES.filter(t => partsFor(t).some(s => s.slot === slot))).toEqual(['volvo', 'saab', 'epa']);
+    expect([PART_SLOTS.HEADLIGHTS, PART_SLOTS.TAIL_LIGHTS].map(s => shelfFor(s)!.tab)).toEqual([
+      PART_TABS.BODY,
+      PART_TABS.BODY,
+    ]);
   });
 
   it('fits neon on every type but the police car, in the special tab', () => {
@@ -142,5 +203,53 @@ describe('part effects', () => {
       'nr-99',
     ]);
     for (const slot of bike) expect(shelfFor(slot)!.tab).toBe(PART_TABS.PAINT);
+  });
+});
+
+describe('the body kit (#457)', () => {
+  const SLOTS = [
+    PART_SLOTS.FRONT_BUMPER,
+    PART_SLOTS.REAR_BUMPER,
+    PART_SLOTS.MOOSE_BAR,
+    PART_SLOTS.SKIRTS,
+    PART_SLOTS.DIFFUSER,
+    PART_SLOTS.HOOD,
+    PART_SLOTS.ARCHES,
+  ];
+  it('has a shelf for each kind of part, on the body tab, on the cars that have a kit and not the tractor or the police car', () => {
+    for (const slot of SLOTS) {
+      const shelf = shelfFor(slot)!;
+      expect(shelf.tab).toBe(PART_TABS.BODY);
+      expect(shelf.fits('volvo') && shelf.fits('saab') && shelf.fits('epa')).toBe(true);
+      expect(shelf.fits('polis') || shelf.fits('traktor') || shelf.fits('crosser')).toBe(false);
+    }
+    expect(SLOTS.map(s => shelfFor(s)!.options.length)).toEqual([2, 2, 1, 2, 1, 2, 1]);
+  });
+
+  it('prices the parts in riksdaler like the rims, and changes no number of the car', () => {
+    for (const slot of SLOTS) {
+      for (const o of shelfFor(slot)!.options) {
+        expect(o.kr).toBeGreaterThanOrEqual(150);
+        expect(o.kr).toBeLessThanOrEqual(1200);
+        expect(o.effects).toBeUndefined(); // the wide arches add no grip
+        expect(o.roofRiseM).toBeUndefined();
+      }
+    }
+    expect(effectOf({ arches: ARCHES.WIDE, hood: HOODS.MATT }, PART_EFFECTS.GRIP)).toBe(1);
+  });
+});
+
+describe('the showcar extras (#465)', () => {
+  it('colours the tyre smoke by option, one colour per option', async () => {
+    const { SMOKE, SMOKE_COLOURS } = await import('#game/sim/parts/smoke');
+    expect(SMOKE.options.map(o => o.id).sort()).toEqual(Object.keys(SMOKE_COLOURS).sort());
+    expect(new Set(Object.values(SMOKE_COLOURS)).size).toBe(SMOKE.options.length);
+  });
+
+  it('fits the smoke and the engine light on the Volvo, the Saab and the EPA only, in the special tab', () => {
+    for (const slot of [PART_SLOTS.SMOKE, PART_SLOTS.UNDERHOOD]) {
+      expect(TYPES.filter(t => partsFor(t).some(s => s.slot === slot))).toEqual(['volvo', 'saab', 'epa']);
+      expect(shelfFor(slot)?.tab).toBe(PART_TABS.SPECIAL);
+    }
   });
 });
