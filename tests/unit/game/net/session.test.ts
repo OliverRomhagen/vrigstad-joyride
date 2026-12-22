@@ -19,12 +19,14 @@ function room(link: Partial<Link> = {}) {
   function join(me: string, skewMs = 0) {
     const cars: Car[] = [0, 10].map(x => newCar('volvo', x, 0, 0, 'parked', VEHICLE_SPECS.volvo, look.color)),
       seen = new Map<string, Snapshot>(), // the other players as last drawn
-      p = { x: 0, driven: null as Car | null, playing: true, skewMs, lost: 0 };
+      p = { x: 0, driven: null as Car | null, on: null as Car | null, playing: true, skewMs, lost: 0 };
     const transport = hub.join(me);
     const session = new Session({
       transport,
       clock: () => now + p.skewMs,
       local: () => ({ x: p.driven?.x ?? p.x, z: 0, h: 0, vh: Math.PI / 2, v: 0, y: 0, phase: 0, hidden: false }),
+      carrier: () => (p.on ? { car: p.on, above: 0 } : null),
+      drawnAt: (c, out) => void Object.assign(out, { x: c.x, z: c.z, h: c.h }),
       remotes: { show: (id, s) => void seen.set(id, { ...s }), remove: id => void seen.delete(id) },
       cars: {
         cars,
@@ -93,6 +95,38 @@ describe('Session over the loopback connector', () => {
     expect(a.session.peers).toBe(1);
     expect(b.seen.get('a')!.x).toBeGreaterThan(18);
     expect(worst).toBeLessThan(4 * 0.6); // never more than 0.6 s behind
+  });
+
+  it("draws a player riding on a car on its roof on the driver's screen, not where the car was a moment ago", () => {
+    const { join, run } = room(BAD),
+      a = join('a'),
+      b = join('b');
+    run(500);
+    a.getIn(a.cars[0]);
+    run(500);
+    let worst = 0;
+    run(3000, dt => {
+      a.p.driven!.x += 15 * dt; // 54 km/h
+      // b stands on the car as b's screen shows it, a metre to its left
+      b.p.on = b.cars[0];
+      b.p.x = b.cars[0].x - 1;
+      const shown = a.seen.get('b');
+      if (shown?.on) worst = Math.max(worst, Math.abs(shown.x - (a.cars[0].x - 1)));
+    });
+    expect(a.seen.get('b')!.on?.id).toBe('p0');
+    // at most a frame behind the car as a draws it, against 3 m behind by where b was
+    expect(worst).toBeLessThan(15 * (FRAME_MS / 1000) + 1e-6);
+  });
+
+  it('sends a player on a car the room does not share, such as traffic, by where they are', () => {
+    const { join, run } = room(),
+      a = join('a'),
+      b = join('b');
+    b.p.on = newCar('volvo', 50, 0, 0, 'ai', VEHICLE_SPECS.volvo, look.color);
+    b.p.x = 50;
+    run(1000);
+    expect(a.seen.get('b')!.on).toBeNull();
+    expect(a.seen.get('b')!.x).toBe(50);
   });
 
   it("draws a player as smoothly when the two computers' clocks are minutes apart", () => {
@@ -337,6 +371,8 @@ describe('Session over the loopback connector', () => {
           transport: hub.join(me),
           clock: () => 0,
           local: () => ({ x: 0, z: 0, h: 0, vh: 0, v: 0, y: 0, phase: 0, hidden: false }),
+          carrier: () => null,
+          drawnAt: () => {},
           remotes: { show: () => {}, remove: () => {} },
           cars: {
             cars: [],
@@ -380,6 +416,8 @@ describe('Session over the loopback connector', () => {
       transport: hub.join('me'),
       clock: () => 200,
       local: () => ({ x: 0, z: 0, h: 0, vh: 0, v: 0, y: 0, phase: 0, hidden: false }),
+      carrier: () => null,
+      drawnAt: () => {},
       remotes: { show: id => void seen.push(id), remove: () => {} },
       cars: {
         cars,
@@ -424,6 +462,9 @@ describe('Session over the loopback connector', () => {
       { host, snap: { ...snap, car: { ...car, look: { ...look, type: ['volvo'] } } } },
       // flags that aren't true or false: a car said to be sold that way would be taken out of the game
       { host, snap: { ...snap, hidden: 'yes' } },
+      // a place on a car far off it, or no place at all
+      { host, snap: { ...snap, on: { id: 'p0', x: 1e6, z: 0, y: 0, h: 0 } } },
+      { host, snap: { ...snap, on: 'roof' } },
       { host, snap, cars: [{ ...rest, gone: 1 }] },
       { host, snap, cars: [{ ...rest, gone: 'x' }] },
       // requests and tables that aren't counted or paired as they should be

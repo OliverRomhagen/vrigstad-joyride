@@ -15,7 +15,17 @@ import {
   SharedCars,
   type SharedCarsDeps,
 } from './shared-cars';
-import { blankSnapshot, type CarLook, INTERP_DELAY_MS, SEND_HZ, type Snapshot, SnapshotBuffer } from './snapshots';
+import {
+  blankSnapshot,
+  type CarLook,
+  fromCarFrame,
+  INTERP_DELAY_MS,
+  type OnCar,
+  SEND_HZ,
+  type Snapshot,
+  SnapshotBuffer,
+  toCarFrame,
+} from './snapshots';
 import type { Transport } from './transport';
 
 export const SILENT_MS = 3000; // a player not heard from this long has gone (closed, or a page the browser suspended)
@@ -23,6 +33,7 @@ export const SILENT_MS = 3000; // a player not heard from this long has gone (cl
 const MAX_POS_M = 1500,
   MAX_SPEED_MS = 150,
   MAX_HEIGHT_M = 500,
+  MAX_ON_CAR_M = 20, // a place on a car, from its middle: past half the longest
   MAX_ANGLE_RAD = 1e4, // headings aren't wrapped: a player who spins on the spot counts up
   MAX_SEQ = 2 ** 40, // a player's requests are counted; far past any session's
   RESTART_MS = 1000, // a snapshot this much older than a sender's newest is from a new page
@@ -54,8 +65,12 @@ export interface SessionDeps {
   transport: Transport;
   /** this computer's clock (ms); it only has to run evenly, and is never compared with another computer's */
   clock: () => number;
-  /** this player now, or the car they drive; `t` and `car` are filled in here */
-  local(): Omit<Snapshot, 't' | 'car'>;
+  /** this player now, or the car they drive; `t`, `car` and `on` are filled in here */
+  local(): Omit<Snapshot, 't' | 'car' | 'on'>;
+  /** writes where this frame draws the car `c`: between its last two steps for the one this player drives */
+  drawnAt: (c: Car, out: { x: number; z: number; h: number }) => void;
+  /** the car that carries this player on foot, and how far above where they stand on it they are (m) */
+  carrier: () => { car: Car; above: number } | null;
   remotes: RemoteView;
   cars: Omit<SharedCarsDeps, 'me' | 'hosting' | 'send'>;
 }
@@ -75,6 +90,13 @@ const isDmg = (v: unknown) => isNum(v) && (v as number) >= 0 && (v as number) <=
 const isPose = (p: { x: number; z: number; h: number }) =>
   !!p && within(p.x, MAX_POS_M) && within(p.z, MAX_POS_M) && within(p.h, MAX_ANGLE_RAD);
 const isRef = (c: Snapshot['car']) => !!c && isStr(c.id) && isDmg(c.dmg) && isLook(c.look);
+const isOn = (o: OnCar) =>
+  !!o &&
+  isStr(o.id) &&
+  within(o.x, MAX_ON_CAR_M) &&
+  within(o.z, MAX_ON_CAR_M) &&
+  within(o.y, MAX_HEIGHT_M) &&
+  within(o.h, MAX_ANGLE_RAD);
 const isSnap = (s: Snapshot) =>
   isPose(s) &&
   isNum(s.t) &&
@@ -83,7 +105,8 @@ const isSnap = (s: Snapshot) =>
   within(s.y, MAX_HEIGHT_M) &&
   within(s.phase, 1e9) &&
   typeof s.hidden === 'boolean' &&
-  (s.car === null || isRef(s.car));
+  (s.car === null || isRef(s.car)) &&
+  (s.on === undefined || s.on === null || isOn(s.on)); // an older build sends none
 const isResting = (r: RestingCar) =>
   isPose(r) &&
   isStr(r.id) &&
@@ -112,9 +135,14 @@ const valid = (m: Message) =>
   (m.exit === undefined || isExit(m.exit)) &&
   (m.drivers === undefined || isDrivers(m.drivers));
 
-/** A player shown: their snapshots, when one last came (ms, this clock), and the delays of the last few. */
+/**
+ * A player shown: their snapshots, when one last came (ms, this clock), the delays of the last few, and where this
+ * frame draws them.
+ */
 type Shown = {
   buffer: SnapshotBuffer;
+  out: Snapshot;
+  drawn: boolean; // whether `out` holds this frame's place
   snapAt: number;
   delays: { at: number; ms: number }[];
   delay: number;
@@ -125,6 +153,7 @@ type Shown = {
 export class Session {
   private readonly g: SessionDeps;
   private readonly cars: SharedCars;
+  private readonly drawn = { x: 0, z: 0, h: 0 }; // where this frame draws a rider's car
   private readonly shown = new Map<string, Shown>();
   // when each other player last sent anything (ms, this clock), and whose word they follow
   private readonly heard = new Map<string, number>();
@@ -133,7 +162,6 @@ export class Session {
   // as the host: until when (ms, this clock) each player who gave up hosting to this one may hand over their cars
   private readonly handoverUntil = new Map<string, number>();
   private host: string; // whose word this player follows: their own while they host
-  private readonly out = blankSnapshot();
   private sendIn = 0;
   private lastFrame: number; // this clock at the last update
 
@@ -227,7 +255,15 @@ export class Session {
   private snapshot(from: string, snap: Snapshot, clock: number) {
     let peer = this.shown.get(from);
     if (!peer || snap.t < peer.buffer.newest - RESTART_MS) {
-      peer = { buffer: new SnapshotBuffer(), snapAt: 0, delays: [], delay: 0, at: { x: snap.x, z: snap.z } };
+      peer = {
+        buffer: new SnapshotBuffer(),
+        out: blankSnapshot(),
+        drawn: false,
+        snapAt: 0,
+        delays: [],
+        delay: 0,
+        at: { x: snap.x, z: snap.z },
+      };
       this.shown.set(from, peer);
     }
     peer.snapAt = clock;
@@ -277,7 +313,7 @@ export class Session {
    * silent for SILENT_MS on theirs.
    */
   update() {
-    const { g, cars, out } = this,
+    const { g, cars } = this,
       clock = g.clock(),
       // never below 0: a computer's clock set back would otherwise hold the next snapshot back as far
       dt = Math.max(0, clock - this.lastFrame) / 1000;
@@ -285,15 +321,37 @@ export class Session {
     this.sendIn -= dt;
     if (this.sendIn <= 0) {
       this.sendIn = 1 / SEND_HZ;
-      this.send({ snap: { ...g.local(), car: cars.local(), t: clock } }, false);
+      const me = g.local(),
+        car = cars.local();
+      this.send({ snap: { ...me, car, on: car ? null : this.onCar(me), t: clock } }, false);
     }
     for (const [id, at] of this.heard) if (clock - at > SILENT_MS) this.drop(id);
     for (const [id, peer] of this.shown) {
-      if (clock - peer.snapAt > SILENT_MS) this.hide(id);
-      else if (peer.buffer.sample(clock - peer.delay - INTERP_DELAY_MS, out)) {
-        cars.show(id, out);
-        g.remotes.show(id, out);
+      if (clock - peer.snapAt > SILENT_MS) {
+        this.hide(id);
+        continue;
       }
+      peer.drawn = peer.buffer.sample(clock - peer.delay - INTERP_DELAY_MS, peer.out);
+      if (peer.drawn) cars.show(id, peer.out);
     }
+    // then the players, once every car stands where this frame draws it: a rider goes on their car there, which is
+    // where the car is now for its driver, and as far in the past as its driver's snapshots for everyone else
+    for (const [id, { drawn, out }] of this.shown) {
+      if (!drawn) continue;
+      const carrier = out.on && this.cars.carWithId(out.on.id);
+      if (out.on && carrier) {
+        g.drawnAt(carrier, this.drawn);
+        fromCarFrame(out.on, this.drawn, out);
+      }
+      g.remotes.show(id, out);
+    }
+  }
+
+  // where this player is on the car that carries them, when the room shares that car: traffic isn't shared, so on it
+  // they are sent only by where they are
+  private onCar(me: { x: number; z: number; h: number }) {
+    const held = this.g.carrier(),
+      id = held && this.cars.idOf(held.car);
+    return id ? toCarFrame(me, held.car, id, held.above) : null;
   }
 }

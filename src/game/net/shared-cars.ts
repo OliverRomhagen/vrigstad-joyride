@@ -303,6 +303,20 @@ export class SharedCars {
     return id !== undefined && (this.startById.has(id) || this.replaceable.has(id));
   }
 
+  /** The id the room knows `c` by, or null for one it doesn't share, such as traffic. Never makes one. */
+  idOf(c: Car) {
+    return this.ids.get(c) ?? null;
+  }
+
+  /**
+   * The car this player has for the id `id`, if it has one in the village. Only looks: a car the game just took away
+   * keeps its id here until `local` tells the room (a sale), which a rider naming it every frame must not cut short.
+   */
+  carWithId(id: string) {
+    const c = this.byId.get(id);
+    return c && this.g.cars.includes(c) ? c : null;
+  }
+
   private isStandIn(id: string) {
     return this.replaceable.has(id) && !this.startById.has(id);
   }
