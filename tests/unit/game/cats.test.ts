@@ -189,6 +189,51 @@ describe('owning a cat', () => {
     expect(f.cat.state).toBe('sit');
   });
 
+  it('won’t start with a weapon drawn, and drawing one calls the game off', () => {
+    const t = colony();
+    petUntilReady(t.c, t.cat);
+    t.c.adopt(t.cat);
+    t.hands.free = false;
+    t.c.play(t.cat);
+    expect(t.c.wand).toBeNull();
+    expect(t.toasts.at(-1)).toContain('vapnet');
+    const p = playing();
+    p.hands.free = false;
+    p.step();
+    expect(p.c.wand).toBeNull();
+    expect(p.cat.state).toBe('sit');
+  });
+
+  it('won’t start while you walk, which would end it at once', () => {
+    const t = colony();
+    petUntilReady(t.c, t.cat);
+    t.c.adopt(t.cat);
+    t.player.speed = 1.5;
+    t.c.play(t.cat);
+    expect(t.c.wand).toBeNull();
+    expect(t.toasts.at(-1)).toContain('Stå still');
+  });
+
+  it('won’t start while your cat cowers, romps with Bulten, rides or hops', () => {
+    const t = colony();
+    petUntilReady(t.c, t.cat);
+    t.c.adopt(t.cat);
+    for (const state of [CatState.COWER, CatState.ROMP, CatState.UNDER, CatState.HOP, CatState.EPA]) {
+      t.cat.state = state;
+      t.c.play(t.cat);
+      expect(t.c.wand).toBeNull();
+      expect(t.cat.state).toBe(state);
+    }
+    t.cat.state = CatState.SIT;
+    t.cat.ride = { x: 1, z: 0 } as CatCar; // sat on a car
+    t.c.play(t.cat);
+    expect(t.c.wand).toBeNull();
+    expect(t.toasts.at(-1)).toContain('annat för sej');
+    t.cat.ride = null;
+    t.c.play(t.cat);
+    expect(t.c.wand).not.toBeNull();
+  });
+
   it('doesn’t pounce through a wall at a feather behind it', () => {
     const t = playing(
       (_x, _z) => false,

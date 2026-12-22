@@ -16,6 +16,7 @@ export function colony(water: (x: number, z: number) => boolean = () => false, c
   const pockets = { treats: 0 };
   const view = { camYaw: 0, camPitch: 0.5 }; // looking north, a little down
   const hearts: Cat[] = [];
+  const hands = { free: true }; // no weapon drawn
   const deps: CatDeps = {
     // only what the cats touch; a real index needs the map data
     buildings: { collide, grid: new Map(), footprints: [] } as unknown as BuildingIndex,
@@ -50,11 +51,14 @@ export function colony(water: (x: number, z: number) => boolean = () => false, c
     heart: k => {
       hearts.push(k);
     },
+    get handsFree() {
+      return hands.free;
+    },
   };
   const c = new CatColony(deps);
   const cat = stray({ x: 1, z: 0 });
   c.cats.push(cat);
-  return { c, cat, player, toasts, drive, pockets, bulten, view, hearts };
+  return { c, cat, player, toasts, drive, pockets, bulten, view, hearts, hands };
 }
 
 /** A sitting stray, with `over` changed. */

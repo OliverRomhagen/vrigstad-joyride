@@ -136,6 +136,9 @@ const CAT_WAND_END: Partial<Record<WandEnd, readonly string[]>> = {
 const CAT_WAND_TIRED_S = 20, // a tired cat won't play again for this long after (s); it can still be petted
   CAT_WAND_GONE_M = 8; // you this far from your cat ends the game: you were moved, it was (m)
 const CAT_WAND_LATER = ['”Mjau.”\n”Nä, {n} orkar inte leka mer just nu.”'];
+const CAT_WAND_ARMED = ['”Inte me vapnet framme, {n} blir ju rädd.”']; // Leka with a weapon drawn: the wand takes that hand
+const CAT_WAND_BUSY = ['”{n} har annat för sej just nu.”']; // Leka while it cowers, romps with Bulten or rides
+const CAT_WAND_STILL = ['”Stå still, {n}, så ska du få se!”']; // Leka on the move: walking off ends the game, so it doesn't start
 export const CAT_NAME = 'Kisse',
   CAT_NAME_MAX = 16; // a new cat's name until you give it one; longest name (code points)
 const CAT_BOLT = [
@@ -269,6 +272,8 @@ export interface CatDeps {
   readonly view: { readonly camYaw: number; readonly camPitch: number };
   /** a heart over cat `k`, as for a treat */
   heart(k: Cat): void;
+  /** no weapon drawn: the wand takes the hand a weapon would, so drawing one calls the game off */
+  readonly handsFree: boolean;
 }
 
 /** The cats around the player: spawns them by the house walls, moves them, and lets the player pet one. */
@@ -404,10 +409,21 @@ export class CatColony {
   /** Plays with your cat: the wand comes out, its feather on the ground where you look, and the cat goes after it. */
   play(k: Cat) {
     if (!k.owned || this.wand) return;
-    const g = this.g;
-    if (this.wandTiredS > 0) {
+    const g = this.g,
+      calm =
+        (k.state === CatState.SIT || k.state === CatState.WALK || k.state === CatState.FOLLOW) && !k.ride && !k.hop,
+      refusal = !g.handsFree
+        ? CAT_WAND_ARMED
+        : g.player.speed > 0
+          ? CAT_WAND_STILL
+          : !calm
+            ? CAT_WAND_BUSY
+            : this.wandTiredS > 0
+              ? CAT_WAND_LATER
+              : null;
+    if (refusal) {
       g.toast(
-        this.pick(CAT_WAND_LATER).replace('{n}', () => k.name),
+        this.pick(refusal).replace('{n}', () => k.name),
         2.5,
       );
       return;
@@ -457,6 +473,7 @@ export class CatColony {
     if (
       g.inCar ||
       g.inside ||
+      !g.handsFree ||
       this.home ||
       !k.owned ||
       !playing ||

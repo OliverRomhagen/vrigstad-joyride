@@ -1304,6 +1304,7 @@ test.describe('game (index.html)', () => {
     await page.locator('#kmenu button[data-k="play"]').click();
     await expect(page.locator('#kmenu')).toBeHidden();
     await expect.poll(async () => (await state(page)).catWand).toMatchObject({ catches: 0 });
+    await expect(page.locator('#prompt')).toHaveText(/^EPut the wand away/);
     await page.keyboard.press('KeyE');
     await expect.poll(async () => (await state(page)).catWand).toBeNull();
     expect(errors).toEqual([]);
