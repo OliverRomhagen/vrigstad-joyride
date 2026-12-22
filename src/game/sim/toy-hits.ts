@@ -13,11 +13,15 @@ import type { GunPart } from './toy-parts';
 export const HIT_RADIUS_M = 0.7;
 /** m the plane's middle is above its `y`: the fuselage, GEAR_M under `y` and 0.2 m over its wheels' bottom */
 const MIDDLE_UP_M = 0.08;
-/** rad a knock or a throw rolls the plane, one way or the other, and pitches its nose down, per hit */
+/** rad a knock or a throw rolls the plane, one way or the other, and pitches its nose down, per kick */
 const WOBBLE_ROLL_RAD = 0.15,
-  WOBBLE_NOSE_RAD = 0.04;
-/** hits of a batch that wobble it: a batch of many still kicks it about as a few would, not over on its back */
-const WOBBLE_HITS_MAX = 2;
+  WOBBLE_NOSE_RAD = 0.03;
+/**
+ * kicks a second a stream of hits wobbles it at most, however many land: 0.12 rad/s of nose down under steady fire,
+ * which a trainer's own levelling (PITCH_LEVEL_PER_S, 0.8/s) holds at about 0.15 rad below level, well above the
+ * CRASH_NOSE_RAD it would crash on near the ground (0.35)
+ */
+export const WOBBLE_KICKS_PER_S = 4;
 /** paint a hit puts on, per share of its ammo's splat and of the gun's size: about nine of a gegga gun's to cover it */
 const PAINT_PER_SPLAT = 0.25;
 /** s with no paint landing before the paint starts to wear off, and how fast it does (share a second) */
@@ -46,7 +50,8 @@ export function isImmune(p: Readonly<RcPlane>) {
 
 /**
  * `hits` hits from a gun `gun` firing `ammo` on the plane `p`: what each of the ammo's effects does to a plane. A splat
- * paints it in the ammo's colours, a knock or a throw wobbles it (its way rolled from `seed`, 0 to 1), and damage wears
+ * paints it in the ammo's colours, a knock or a throw wobbles it (its way rolled from `seed`, 0 to 1; at most
+ * WOBBLE_KICKS_PER_S times a second), and damage wears
  * it by the gun's own damage, unless `damages` is false (the room's rule, ToyHits.PAINT). Nothing lands on an immune
  * plane. Returns whether this shot it down.
  */
@@ -65,9 +70,10 @@ export function hitToy(
       p.paintAmmo = ammo.id;
       p.paintedS = 0;
     } else if (e.kind === EffectKind.KNOCK || e.kind === EffectKind.THROW) {
-      for (let i = 0; i < Math.min(hits, WOBBLE_HITS_MAX); i++) {
-        p.roll += (hash01(seed, i) < 0.5 ? -1 : 1) * WOBBLE_ROLL_RAD;
+      if (p.wobbledS >= 1 / WOBBLE_KICKS_PER_S) {
+        p.roll += (hash01(seed, 0) < 0.5 ? -1 : 1) * WOBBLE_ROLL_RAD;
         p.pitch -= WOBBLE_NOSE_RAD;
+        p.wobbledS = 0;
       }
     } else if (e.kind === EffectKind.DAMAGE && damages) p.wear = Math.min(1, p.wear + gun.damage * hits);
   }
@@ -83,6 +89,7 @@ export function hitToy(
  */
 export function stepHits(p: RcPlane, dt: number): boolean {
   if (p.thrownS < THROWN_IMMUNE_S) p.thrownS += dt;
+  p.wobbledS += dt;
   p.paintedS += dt;
   if (p.paintedS > PAINT_HOLD_S) p.paint = Math.max(0, p.paint - PAINT_FADE_PER_S * dt);
   if (p.paint === 0) p.paintAmmo = null;

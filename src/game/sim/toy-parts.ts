@@ -156,7 +156,7 @@ export const TOY_PARTS: readonly ToyPart[] = [
     spreadRad: 0.012,
     sizeK: 0.45, // a shot that hits 4.3 cm across and splats 54 cm across, where the pickadoll's are 9.6 cm and 1.2 m; drawn 7 cm across (SHOT_MIN_M), to be followed by eye
     ammo: null, // whatever any weapon fires: gegga, pang and dans, not fotanglar
-    damage: 0.06, // 17 hits of pang shoot a trainer down: 3.5 to 4 s of a pair's steady stream on it
+    damage: 0.022, // 46 hits of pang shoot a trainer down: 3.55 s of a pair's every shot landing (13 a second)
   },
   // two blades turning each way, so the toy doesn't spin under them; 8 N lifts the helicopter's 3.9 N twice over, and
   // still 1.57 times over with a pair of guns on its mounts (0.06 kg and 0.0015 kg/m of drag each, 0.12 kg the pair)

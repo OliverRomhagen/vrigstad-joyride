@@ -50,7 +50,7 @@ const SHELF_LINES: Readonly<Record<ToyShelf, string>> = {
   [ToyShelf.CHASSIS]: 'What the toy is built on: its weight, its drag and, on a plane, its wing.',
   [ToyShelf.MOTOR]: 'What pushes it. Any motor fits any chassis.',
   [ToyShelf.AMMO]:
-    'What its guns fire, both of them. In a room, pang wears another plane down and gegga only paints it.',
+    'What both its guns fire. In a room, only pang can shoot a plane down, and only when hits do damage.',
 };
 
 /** Why a build can't be tried, in words: said in place of the shelf's line, so it doesn't rest on a colour. */
@@ -303,7 +303,7 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
       }));
     if (this.shelf === ToyShelf.AMMO) {
       const gun = gunOf(this.want, this.parts);
-      return AMMOS.filter(a => gun && accepts(gun, a.id)).map(a => ({
+      return AMMOS.filter(a => gun && accepts(gun, a.id) && AMMO_HELP[a.id]).map(a => ({
         choice: {
           ...choice(a.name, AMMO_HELP[a.id] ?? '', buildAmmo(toy.build) === a.id, buildAmmo(this.want) === a.id),
           swatch: a.colours[0],
@@ -345,11 +345,13 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
   }
 }
 
-/** What each ammo does to a plane in a room, as its row's help. */
+/**
+ * What each ammo the shelf offers does to a plane in a room, as its row's help. Only these are offered: dans, which a gun
+ * would fire, does nothing to a plane yet, so it isn't on the shelf.
+ */
 const AMMO_HELP: Readonly<Partial<Record<AmmoId, string>>> = {
   [AmmoId.GEGGA]: 'Paints a plane and knocks it about. Never shoots one down.',
   [AmmoId.PANG]: 'Wears a plane down until it spirals out of the sky.',
-  [AmmoId.DANS]: 'Paints a plane pink. Nothing else.',
 };
 
 // a part's numbers, as its row's help

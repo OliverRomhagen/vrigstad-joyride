@@ -141,7 +141,7 @@ describe('toy workshop: the guns’ ammo', () => {
     shop.setTab(ToyTab.PARTS);
     expect(shop.shelves()).toEqual([ToyShelf.CHASSIS, ToyShelf.MOTOR, ToyShelf.AMMO]);
     shop.setShelf(ToyShelf.AMMO);
-    expect(shop.choices().map(c => c.name)).toEqual(['Gegga', 'Pang', 'Dans']); // no fotanglar
+    expect(shop.choices().map(c => c.name)).toEqual(['Gegga', 'Pang']); // no fotanglar, nor dans, which does nothing to a plane yet
     expect(shop.choices()[0]).toMatchObject({ picked: true, price: 'Fitted' });
     expect(shop.choices().every(c => c.swatch)).toBe(true);
   });

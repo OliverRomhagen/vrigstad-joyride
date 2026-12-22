@@ -126,11 +126,11 @@ describe('toy parts: the gegga gun', () => {
 });
 
 describe('toy parts: the guns’ ammo', () => {
-  it('loads gegga unless the build names another, and does 0.06 of wear a hit', () => {
+  it('loads gegga unless the build names another, and does 0.022 of wear a hit', () => {
     expect(numbersOf(PLANE).ammo).toBe(AmmoId.GEGGA);
     expect(numbersOf({ ...PLANE, ammo: AmmoId.PANG }).ammo).toBe(AmmoId.PANG);
     expect(numbersOf({ ...PLANE, ammo: AmmoId.DANS }).ammo).toBe(AmmoId.DANS);
-    expect(GUN.damage).toBe(0.06);
+    expect(GUN.damage).toBe(0.022);
   });
 
   it('refuses an ammo the guns don’t fire, or one there is none of', () => {

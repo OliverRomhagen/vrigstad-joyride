@@ -87,7 +87,8 @@ export interface RcPlane {
   /**
    * What other players' toy guns did to it (./toy-hits.ts): `wear` 0 to 1, 1 shot down; `paint` 0 to 1, of the ammo
    * `paintAmmo` (null with none on it); `downed`, shot down and spiralling until it breaks. The timers are s: since it
-   * was thrown, since paint last landed on it, since it was downed, and where it is in the worn motor's sputter.
+   * was thrown, since paint last landed on it, since it was downed, since a hit last wobbled it, and where it is in the
+   * worn motor's sputter.
    */
   wear: number;
   paint: number;
@@ -96,6 +97,7 @@ export interface RcPlane {
   thrownS: number;
   paintedS: number;
   downedS: number;
+  wobbledS: number;
   sputterS: number;
 }
 
@@ -134,6 +136,7 @@ export function newPlane(x: number, y: number, z: number, h: number): RcPlane {
     thrownS: 0,
     paintedS: 0,
     downedS: 0,
+    wobbledS: 0,
     sputterS: 0,
   };
 }

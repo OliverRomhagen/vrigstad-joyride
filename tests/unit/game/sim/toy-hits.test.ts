@@ -9,6 +9,7 @@ import {
   isSputtering,
   shotPassesPlane,
   stepHits,
+  WOBBLE_KICKS_PER_S,
   wornDragK,
   wornSpec,
 } from '#game/sim/toy-hits';
@@ -64,9 +65,9 @@ describe('rc plane hits: what each ammo does to a plane', () => {
     expect(p.paint).toBeGreaterThan(0);
   });
 
-  it('shoots a trainer down with 17 hits of pang, and not 16', () => {
+  it('shoots a trainer down with 46 hits of pang, and not 45', () => {
     const p = flying();
-    for (let i = 0; i < 16; i++) expect(hitToy(p, ammo(AmmoId.PANG), GUN, 1, i / 17)).toBe(false);
+    for (let i = 0; i < 45; i++) expect(hitToy(p, ammo(AmmoId.PANG), GUN, 1, i / 46)).toBe(false);
     expect(p.downed).toBe(false);
     expect(hitToy(p, ammo(AmmoId.PANG), GUN, 1, 0.9)).toBe(true);
     expect(p.downed).toBe(true);
@@ -91,6 +92,39 @@ describe('rc plane hits: what each ammo does to a plane', () => {
       expect(hitToy(p, ammo(AmmoId.PANG), GUN, 5, 0.5)).toBe(false);
       expect([p.wear, p.paint]).toEqual([0, 0]);
     }
+  });
+});
+
+describe('rc plane hits: the wobble', () => {
+  it('kicks the plane at most WOBBLE_KICKS_PER_S times a second, however many hits land', () => {
+    const p = flying();
+    let kicks = 0;
+    for (let frame = 0; frame < 60; frame++) {
+      const pitch = p.pitch;
+      hitToy(p, ammo(AmmoId.GEGGA), GUN, 5, frame / 60);
+      if (p.pitch < pitch) kicks++;
+      stepHits(p, 1 / 60);
+    }
+    expect(kicks).toBe(WOBBLE_KICKS_PER_S);
+  });
+
+  it('never noses a keyboard flyer into the ground under a pair’s steady fire, low over it', () => {
+    const world = { groundAt: () => 0, roofAbove: () => Number.NEGATIVE_INFINITY, inWater: () => false },
+      p = flying(),
+      stick = { bank: 0, climb: 0, throttle: 1 }; // keys let go: the trainer levels itself
+    p.y = 6;
+    p.pitch = 0;
+    p.v = 15;
+    let lowest = 0;
+    for (let t = 0; t < 8; t += 1 / 60) {
+      // a pair's stream: about 13 hits a second, here every frame they come in, at 15 a second
+      if (Math.round(t * 60) % 4 === 0) hitToy(p, ammo(AmmoId.PANG), GUN, 1, t, false);
+      stepHits(p, 1 / 60);
+      expect(stepPlane(p, stick, world, 1 / 60)).not.toBe(PlaneEvent.CRASHED);
+      lowest = Math.min(lowest, p.pitch);
+    }
+    expect(lowest).toBeGreaterThan(-RC_PLANE.CRASH_NOSE_RAD);
+    expect(p.broken).toBe(false);
   });
 });
 
