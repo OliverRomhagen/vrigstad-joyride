@@ -9,6 +9,7 @@ import { BIKE_GRAPHICS } from './parts/bike-graphics';
 import { BIKE_NUMBER } from './parts/bike-number';
 import { BIKE_PLASTICS } from './parts/bike-plastics';
 import { BIKE_RIMS } from './parts/bike-rims';
+import { BODY_KIT_SHELVES } from './parts/body-kit';
 import { BRAKES } from './parts/brakes';
 import { DICE } from './parts/epa-dice';
 import { LGF } from './parts/epa-lgf';
@@ -40,6 +41,7 @@ export const PART_SHELVES: readonly PartShelf[] = [
   STICKER,
   SPOILER,
   ROOF,
+  ...BODY_KIT_SHELVES,
   EXHAUST,
   TINT,
   HEADLIGHTS,
