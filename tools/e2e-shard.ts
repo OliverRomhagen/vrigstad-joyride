@@ -125,7 +125,8 @@ function writeShard(shardArg: string, file: string | undefined, filters: readonl
   if (matched !== lines.length) {
     throw new Error(`Shard ${shardArg} lists ${lines.length} tests, but Playwright finds ${matched} of them`);
   }
-  const minutes = lines.reduce((sum, line) => sum + (secondsByTest[line] ?? 0), 0) / 60;
+  const fallback = median(Object.values(secondsByTest)); // a test without a time counts as dealTests counts it
+  const minutes = lines.reduce((sum, line) => sum + (secondsByTest[line] ?? fallback), 0) / 60;
   process.stdout.write(
     `${lines.join('\n')}\n${lines.length} tests, about ${minutes.toFixed(1)} min summed, which the runner's workers share\n`,
   );
