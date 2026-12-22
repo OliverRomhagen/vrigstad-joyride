@@ -103,7 +103,7 @@ export interface TestHookDeps {
     runs: readonly Pick<BoundaryRun, 'kind' | 'p'>[];
     draw: { meshes: readonly unknown[]; triangles: number };
     drives: { meshes: readonly unknown[]; triangles: number };
-    /** the boundaries and the paving are built after the first frame: until then they are empty */
+    /** the boundaries and the paving are built after the first frame, or by Start before it: until then they are empty */
     ready: boolean;
     ms: number;
   };
