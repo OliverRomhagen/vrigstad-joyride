@@ -76,9 +76,11 @@ const STANDS_PER_ROW = 4,
 const AT_STAND_M = 1.5;
 /** rad the camera comes down behind the plane per rad its aim climbs, flying with the mouse, so a climb looks up */
 const AIM_CAMERA_PITCH_PER_RAD = 0.6;
-/** the camera's pitch range as the mouse gives it on foot (rad): above the ground, and not straight down */
-const CAMERA_PITCH_MIN_RAD = -0.25, // flying with the mouse, under the plane's height: a climb aimed steeply is seen from below
-  CAMERA_PITCH_MAX_RAD = 1.25;
+/**
+ * rad the lowest the mouse puts the camera on foot (the look clamp in main.ts): flying with the mouse takes it lower, as
+ * a steep climb is seen from below, so with the setting turned off mid-flight it eases back up to here
+ */
+const CAMERA_PITCH_MOUSE_MIN_RAD = 0.06;
 
 /**
  * How strong the remote's signal is at `d` m from you, for a toy of range `range` m: 1 close by, falling to 0 over the
@@ -587,24 +589,27 @@ export class RcLab {
         this.aimYaw = this.plane.h;
         this.aimPitch = Math.min(this.plane.pitch, this.aimClimbMax);
       }
-      const event = stepPlane(
-        this.plane,
-        !flying
-          ? { bank: 0, climb: 0, throttle: 0 } // a model's failsafe: motor off, stick centred, so it glides down
-          : byMouse
-            ? stickToward(
-                this.plane,
-                this.aimYaw,
-                this.aimPitch,
-                brake ? 0 : 1,
-                this.plane.y - world.groundAt(this.plane.x, this.plane.z),
-                this.stick,
-              )
-            : { bank: steer, climb: this.g.invertClimb ? -throttle : throttle, throttle: brake ? 0 : 1 },
-        world,
-        dt,
-        this.planeSpec,
-      );
+      const stick = this.stick;
+      if (byMouse)
+        stickToward(
+          this.plane,
+          this.aimYaw,
+          this.aimPitch,
+          brake ? 0 : 1,
+          this.plane.y - world.groundAt(this.plane.x, this.plane.z),
+          stick,
+        );
+      else if (flying) {
+        stick.bank = steer;
+        stick.climb = this.g.invertClimb ? -throttle : throttle;
+        stick.throttle = brake ? 0 : 1;
+      } else {
+        // a model's failsafe: motor off, stick centred, so it glides down
+        stick.bank = 0;
+        stick.climb = 0;
+        stick.throttle = 0;
+      }
+      const event = stepPlane(this.plane, stick, world, dt, this.planeSpec);
       if (event !== PlaneEvent.NONE) this.planeEvent = event;
       if (event === PlaneEvent.CRASHED || event === PlaneEvent.SPLASHED) {
         this.planeBrokenT = BROKEN_S;
@@ -680,12 +685,10 @@ export class RcLab {
       const aiming = this.aiming;
       v.h = aiming ? this.aimYaw : this.plane.h;
       v.pitch = aiming
-        ? clamp(
-            TOY_PITCH_RAD[ToyKind.PLANE] - this.aimPitch * AIM_CAMERA_PITCH_PER_RAD,
-            CAMERA_PITCH_MIN_RAD,
-            CAMERA_PITCH_MAX_RAD,
-          )
-        : null;
+        ? TOY_PITCH_RAD[ToyKind.PLANE] - this.aimPitch * AIM_CAMERA_PITCH_PER_RAD
+        : this.g.view.camPitch < CAMERA_PITCH_MOUSE_MIN_RAD
+          ? TOY_PITCH_RAD[ToyKind.PLANE] // the setting turned off while the aim had the camera low: back where the mouse can move it
+          : null;
       v.v = this.plane.v;
       v.topMs = 20;
     }

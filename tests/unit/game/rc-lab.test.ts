@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type Car, CarMode, newCar } from '#game/cars';
-import { RANGE_M, RcLab, signalAt, ToyKind } from '#game/rc-lab';
+import { RANGE_M, RcLab, signalAt, TOY_PITCH_RAD, ToyKind } from '#game/rc-lab';
 import { RC_PLANE } from '#game/sim/rc-plane';
 import { DEFAULT_BUILDS, ToySlot, VARIANT_BUILDS } from '#game/sim/toy-parts';
 import { specFor } from '#game/sim/vehicle-spec';
@@ -176,6 +176,17 @@ describe('rc lab: flying with the mouse', () => {
     for (let i = 0; i < 60; i++) lab.step(DT, 0, 0, false);
     expect(lab.plane.pitch).toBeGreaterThan(0.2);
     expect(lab.plane.y).toBeGreaterThan(y);
+  });
+
+  it('eases the camera back up when the setting is off and the aim left it low, then lets the mouse have it', () => {
+    const s = setup(false);
+    s.player.x = 0;
+    s.player.z = 1.6;
+    s.lab.press();
+    s.view.camPitch = 0.02; // where the aim left it, below where the mouse can move it
+    expect(s.lab.camera?.pitch).toBe(TOY_PITCH_RAD[ToyKind.PLANE]);
+    s.view.camPitch = 0.06; // back up
+    expect(s.lab.camera?.pitch).toBeNull();
   });
 
   it('dives on the stick forward with the climb inverted', () => {
