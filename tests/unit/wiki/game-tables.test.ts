@@ -35,6 +35,6 @@ describe('GAME_FACTS', () => {
 
   it("gives Hagabanan's lap in km and the grip a car keeps on its dirt", () => {
     expect(GAME_FACTS['track-length']()).toEqual({ label: 'Lap', value: '1.7 km' });
-    expect(GAME_FACTS['dirt-grip']()).toEqual({ label: 'Grip on the dirt', value: "80% of a road's" });
+    expect(GAME_FACTS['dirt-grip']()).toEqual({ label: 'Grip on the dirt', value: "80 % of a road's" });
   });
 });

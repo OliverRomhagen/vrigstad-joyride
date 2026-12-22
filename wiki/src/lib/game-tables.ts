@@ -63,7 +63,7 @@ export const GAME_FACTS: Record<string, () => GameFact> = {
   'drift-from': () => ({ label: 'Drifts from', value: `${kmh(DRIVING.DRIFT_MIN_V)} km/h` }),
   // Hagabanan is the one raceway in the data, as the game's `go hagabanan` assumes
   'track-length': () => ({ label: 'Lap', value: `${km(loopM(raceways[0].loop))} km` }),
-  'dirt-grip': () => ({ label: 'Grip on the dirt', value: `${Math.round(DRIVING.DIRT_GRIP * 100)}% of a road's` }),
+  'dirt-grip': () => ({ label: 'Grip on the dirt', value: `${Math.round(DRIVING.DIRT_GRIP * 100)} % of a road's` }),
 };
 
 // a closed racing line's length (m), from its points as x, z pairs
