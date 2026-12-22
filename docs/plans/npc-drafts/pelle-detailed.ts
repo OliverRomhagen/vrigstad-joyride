@@ -36,7 +36,7 @@ const LEG: BoxPart = [0.19, 0.68, 0.21, 0, -0.34, 0, WORKWEAR],
 const UPPER_ARMS = mirrored([0.14, 0.38, 0.2, 0.345, 1.25, 0.06, WORKWEAR]);
 const CROWN: BoxPart = [0.29, 0.11, 0.29, 0, 1.785, 0, PELLE_RED],
   BEARD_JAW: BoxPart = [0.31, 0.12, 0.1, 0, 1.5, 0.17, GREY_BEARD],
-  BEARD_SPADE: BoxPart = [0.24, 0.21, 0.08, 0, 1.34, 0.18, GREY_BEARD]; // onto his chest, tapering to a point
+  BEARD_SPADE: BoxPart = [0.24, 0.21, 0.08, 0, 1.34, 0.18, GREY_BEARD]; // onto his chest, full to the bottom (TAPERS)
 
 const PELLE_DETAILED: CastPerson = {
   ...PLAT_PELLE,
