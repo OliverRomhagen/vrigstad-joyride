@@ -549,30 +549,43 @@ export class SkrotenMeshes {
     if (o.mode === OwnerMode.WORK) {
       const t = o.modeS % THROW_S;
       working = t < SETTLE_S;
-      if (t < PICK_UP_S) pitch = BEND_RAD * Math.sin((Math.PI * t) / PICK_UP_S);
-      else if (t < WIND_UP_S) pitch = -WIND_UP_RAD * smooth((t - PICK_UP_S) / (WIND_UP_S - PICK_UP_S));
-      else if (t < HEAVE_S)
-        pitch = -WIND_UP_RAD + (WIND_UP_RAD + HEAVE_RAD) * smooth((t - WIND_UP_S) / (HEAVE_S - WIND_UP_S));
-      else if (t < SETTLE_S) pitch = HEAVE_RAD * (1 - smooth((t - HEAVE_S) / (SETTLE_S - HEAVE_S)));
-      const flown = (t - LET_GO_S) / FLIGHT_S;
-      if (t < LET_GO_S) {
-        sheet.visible = true;
-        sheet.position.set(0, SHEET_HELD.y, SHEET_HELD.z);
-        sheet.rotation.x = 0;
-      } else if (flown < 1) {
-        sheet.visible = true;
-        sheet.position.set(
-          0,
-          SHEET_HELD.y + SHEET_FLIES.rise * flown + 4 * SHEET_FLIES.arc * flown * (1 - flown),
-          SHEET_HELD.z + SHEET_FLIES.z * flown,
-        );
-        sheet.rotation.x = flown * SHEET_FLIES.turns * Math.PI * 2;
-      }
+      if (working) pitch = throwPitch(t);
     }
     hips.rotation.x = pitch;
+    if (o.mode === OwnerMode.WORK) {
+      // the sheet is in his cast's frame, not his hips': held, it follows his hips; let go, it flies on from where he let
+      // go of it, and his settling back no longer swings it
+      const t = o.modeS % THROW_S,
+        flown = (t - LET_GO_S) / FLIGHT_S;
+      if (t < LET_GO_S) {
+        sheet.visible = true;
+        sheet.position.set(0, SHEET_HELD.y, SHEET_HELD.z).applyEuler(hips.rotation).add(hips.position);
+        sheet.rotation.copy(hips.rotation);
+      } else if (flown < 1) {
+        const letGo = throwPitch(LET_GO_S);
+        sheet.visible = true;
+        sheet.position
+          .set(0, SHEET_HELD.y, SHEET_HELD.z)
+          .applyEuler(_e.set(letGo, 0, 0)) // only x: the shared order doesn't matter
+          .add(hips.position);
+        sheet.position.y += SHEET_FLIES.rise * flown + 4 * SHEET_FLIES.arc * flown * (1 - flown);
+        sheet.position.z += SHEET_FLIES.z * flown;
+        sheet.rotation.set(letGo + flown * SHEET_FLIES.turns * Math.PI * 2, 0, 0);
+      }
+    }
     walker.body.visible = !working;
     rig.working.visible = working;
   }
+}
+
+// how far he leans forward in a throw, t s from its start (rad; back is negative): bending to pick the sheet up, winding up,
+// heaving it and settling back
+function throwPitch(t: number) {
+  if (t < PICK_UP_S) return BEND_RAD * Math.sin((Math.PI * t) / PICK_UP_S);
+  if (t < WIND_UP_S) return -WIND_UP_RAD * smooth((t - PICK_UP_S) / (WIND_UP_S - PICK_UP_S));
+  if (t < HEAVE_S) return -WIND_UP_RAD + (WIND_UP_RAD + HEAVE_RAD) * smooth((t - WIND_UP_S) / (HEAVE_S - WIND_UP_S));
+  if (t < SETTLE_S) return HEAVE_RAD * (1 - smooth((t - HEAVE_S) / (SETTLE_S - HEAVE_S)));
+  return 0;
 }
 
 // dark oil on the workshop's floor: a few soft pools, spread by their own stream and kept inside the hall (the floor's outline), and
@@ -811,7 +824,7 @@ interface PelleRig {
   /** his body as he throws, in place of `walker.body`: a mesh of its own, not a swapped geometry, as the WebGL fallback's
    * ink lines are made once per mesh, from the geometry it has when first seen */
   working: THREE.Mesh;
-  /** the sheet he throws, in his hips' frame */
+  /** the sheet he throws, in his cast's frame, so it flies on its own once he lets go */
   sheet: THREE.Mesh;
 }
 
@@ -836,8 +849,8 @@ function pelleRig(): PelleRig {
   walker.body.position.y = -hipY;
   working.position.y = -hipY;
   working.visible = false;
-  hips.add(walker.body, working, sheet);
-  walker.root.add(hips);
+  hips.add(walker.body, working);
+  walker.root.add(hips, sheet);
   sheet.visible = false;
   sheet.castShadow = true;
   sheet.userData[INK_FLAG] = true;
@@ -860,8 +873,8 @@ function platPelleAround(cast: THREE.Group): THREE.Group {
   return owner;
 }
 
-// the matrix that places a model at (x, y, z), turned about y, then tilted about its length
 const _drawnAt: Pose = { x: 0, z: 0, h: 0 }; // Plåt-Pelle where he is drawn this frame
+// the matrix that places a model at (x, y, z), turned about y, then tilted about its length
 const _q = new THREE.Quaternion(),
   _e = new THREE.Euler(0, 0, 0, 'YXZ'),
   _scale = new THREE.Vector3();
