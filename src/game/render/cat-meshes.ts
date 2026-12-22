@@ -232,7 +232,8 @@ export class CatMeshes {
     d.hop = null;
     shadow.position.y = BLOB_Y_M;
     mesh.position.set(_at.x, groundAt(_at.x, _at.z), _at.z); // its steps bob its body, in its pose
-    const cowering = (k.state === CatState.COWER || k.state === CatState.UNDER) && !k.speed; // behind you, or under a car
+    const cowering =
+      (k.state === CatState.COWER || k.state === CatState.UNDER || k.state === CatState.FREEZE) && !k.speed; // behind you, under a car, or startled
     this.crouch(k, d, d.crouch + ((cowering ? COWER_SQUASH : 0) - d.crouch) * Math.min(1, dt * COWER_EASE));
     mesh.rotation.set(0, -_at.h, 0);
     d.pose.update(k, dt, this.poseInput(k, null));
