@@ -151,7 +151,7 @@ export const DEFAULT_BUILDS = {
 } as const satisfies Record<string, ToyBuild>;
 
 /** The mounts in order: a chassis with one mount has the left. */
-const MOUNTS = [ToySlot.LEFT_MOUNT, ToySlot.RIGHT_MOUNT] as const;
+export const MOUNTS = [ToySlot.LEFT_MOUNT, ToySlot.RIGHT_MOUNT] as const;
 type MountSlot = (typeof MOUNTS)[number];
 
 /** A build with the name the workshop shows it by. */
@@ -162,11 +162,22 @@ export interface NamedBuild {
 
 /**
  * Ready-made builds besides the toys' own, to try at their stand: the propeller on the buggy, which pulls it along
- * slower than its motor; the trainer with the racing propeller, which climbs faster; and the glider, which stalls slower.
+ * slower than its motor; the trainer without its guns, which climbs and stalls as it did before them, so what they cost
+ * can be felt; the trainer with the racing propeller, which climbs faster, guns and all; and the glider, which stalls
+ * slower and has no mounts for guns.
  */
 export const VARIANT_BUILDS = {
   FAN_BUGGY: { name: 'Fan buggy', build: { [ToySlot.CHASSIS]: 'buggy', [ToySlot.MOTOR]: 'propeller' } },
-  RACER: { name: 'Racer', build: { [ToySlot.CHASSIS]: 'trainer', [ToySlot.MOTOR]: 'racing-propeller' } },
+  UNARMED: { name: 'Unarmed', build: { [ToySlot.CHASSIS]: 'trainer', [ToySlot.MOTOR]: 'propeller' } },
+  RACER: {
+    name: 'Racer',
+    build: {
+      [ToySlot.CHASSIS]: 'trainer',
+      [ToySlot.MOTOR]: 'racing-propeller',
+      [ToySlot.LEFT_MOUNT]: 'gegga-gun',
+      [ToySlot.RIGHT_MOUNT]: 'gegga-gun',
+    },
+  },
   GLIDER: { name: 'Glider', build: { [ToySlot.CHASSIS]: 'glider', [ToySlot.MOTOR]: 'propeller' } },
 } as const satisfies Record<string, NamedBuild>;
 

@@ -5,6 +5,7 @@
 import type { Rnd } from '#world/random';
 import { RC_PLANE } from './rc-plane';
 import { GRAVITY_MS2, knockbackOf, type Weapon, WeaponId } from './shots';
+import { scaledPushOf } from './splat';
 import { type MountedGun, ToySlot } from './toy-parts';
 
 /** The weapon a toy gun fires a smaller copy of: its shot, splat and push, at the gun's sizeK. */
@@ -35,26 +36,51 @@ interface Pose {
 
 type Vec = { x: number; y: number; z: number };
 
-/** A shot's drawn radius, its splat's radius (m) and its push (N·s). */
+/** A shot's drawn radius, its splat's radius (m), its push (N·s) and the damage it does a car. */
 export interface SizedShot {
   shotM: number;
   splatM: number;
   pushNs: number;
+  damage: number;
 }
 
 /**
- * A shot's size, its splat's and its push, for a gun `sizeK` the size of `weapon`'s: the splat's radius scales with
- * the shot, so its area with sizeK squared, and its push with the paint in it, sizeK cubed. Written into `out`.
+ * A shot's size, its splat's, its push and its damage, for a gun `sizeK` the size of `weapon`'s: the splat's radius
+ * scales with the shot, so its area with sizeK squared, and its push and damage with the paint in it, as the splat's
+ * own rule has them (scaledPushOf). Written into `out`.
  */
 export function sizedShot(
-  weapon: Pick<Weapon, 'shotM' | 'splatM' | 'shotMassKg' | 'speedMs'>,
+  weapon: Pick<Weapon, 'shotM' | 'splatM' | 'shotMassKg' | 'speedMs' | 'damage'>,
   sizeK: number,
-  out: SizedShot = { shotM: 0, splatM: 0, pushNs: 0 },
+  out: SizedShot = { shotM: 0, splatM: 0, pushNs: 0, damage: 0 },
 ): SizedShot {
   out.shotM = weapon.shotM * sizeK;
   out.splatM = weapon.splatM * sizeK;
-  out.pushNs = knockbackOf(weapon) * sizeK ** 3;
+  out.pushNs = scaledPushOf(knockbackOf(weapon), sizeK);
+  out.damage = scaledPushOf(weapon.damage, sizeK);
   return out;
+}
+
+/**
+ * Shots of other players' toys that may be in the air here at once, of the weapons' SHOTS_MAX (./shots.ts): the rest
+ * of the pool stays yours, so a room of planes firing can't leave your own weapon with nothing to fire
+ */
+export const OTHERS_SHOTS_MAX = 96;
+
+/** Whether one more shot fits, with `inAir` in the air of which `othersInAir` are other players': `isMine` says whose. */
+export const hasRoomFor = (inAir: number, othersInAir: number, isMine: boolean, max: number) =>
+  inAir < max && (isMine || othersInAir < OTHERS_SHOTS_MAX);
+
+/**
+ * The roll a toy's shot's colour comes from, the same on every screen: from the stand its toys belong to, `seat`, which
+ * each player in a room has their own of, and the shot's number `n` (its toy's shots fired before it), so a shot is the
+ * same colour for whoever sees it. 0 to 1.
+ */
+export function toyShotSeed(seat: number, n: number): number {
+  let h = Math.imul(seat + 1, 0x9e3779b1) ^ Math.imul(n + 1, 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
 }
 
 /** s each gun waits before it may fire again; one per gun, in the build's order. */

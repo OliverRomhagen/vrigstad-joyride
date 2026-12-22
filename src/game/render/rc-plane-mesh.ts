@@ -119,16 +119,19 @@ export class RcPlaneMesh implements ToyPlaneMesh {
   }
 }
 
-/** m across each arm of the aim's cross, how thick, and the dark rim around it */
-const CROSS_M = 1,
-  CROSS_THICK_M = 0.08,
-  CROSS_RIM_M = 0.04;
+/**
+ * The aim's cross in screen pixels, at whatever distance it is drawn: px across, how thick its bars, and the dark rim
+ * around them. Its geometry is built in pixels, and scaled each frame to what a pixel is where it stands
+ */
+const CROSS_PX = 24,
+  CROSS_THICK_PX = 3,
+  CROSS_RIM_PX = 1.5;
 // pale on a dark rim, so it reads against the sky and the grass alike. Drawn in this order, over each other: the rim first
 const CROSS: BoxPart[] = [
-  [CROSS_M + CROSS_RIM_M * 2, CROSS_THICK_M + CROSS_RIM_M * 2, 0.01, 0, 0, 0, DARK],
-  [CROSS_THICK_M + CROSS_RIM_M * 2, CROSS_M + CROSS_RIM_M * 2, 0.01, 0, 0, 0, DARK],
-  [CROSS_M, CROSS_THICK_M, 0.01, 0, 0, 0, '#f4f4ec'],
-  [CROSS_THICK_M, CROSS_M, 0.01, 0, 0, 0, '#f4f4ec'],
+  [CROSS_PX + CROSS_RIM_PX * 2, CROSS_THICK_PX + CROSS_RIM_PX * 2, 0.1, 0, 0, 0, DARK],
+  [CROSS_THICK_PX + CROSS_RIM_PX * 2, CROSS_PX + CROSS_RIM_PX * 2, 0.1, 0, 0, 0, DARK],
+  [CROSS_PX, CROSS_THICK_PX, 0.1, 0, 0, 0, '#f4f4ec'],
+  [CROSS_THICK_PX, CROSS_PX, 0.1, 0, 0, 0, '#f4f4ec'],
 ];
 
 /**
@@ -137,9 +140,17 @@ const CROSS: BoxPart[] = [
  */
 export class RcAimCross {
   private readonly mesh: THREE.Mesh;
+  private readonly scene: THREE.Scene;
+  private readonly camera: THREE.PerspectiveCamera;
+  private readonly heightPx: () => number;
 
-  constructor(scene: THREE.Scene) {
-    // unlit and over everything: a sight, not a thing in the world; no fog, which would fade it into the sky
+  /** In `scene`, as seen by `camera` on a view `heightPx` CSS pixels tall, which the cross keeps its size on. */
+  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, heightPx: () => number) {
+    this.scene = scene;
+    this.camera = camera;
+    this.heightPx = heightPx;
+    // unlit and over everything: a sight, not a thing in the world; no fog, which would fade it into the sky, and no
+    // tone mapping, as the other unlit markers have none, so its white stays white
     const material = new THREE.MeshBasicMaterial({
       vertexColors: true,
       depthTest: false,
@@ -147,6 +158,7 @@ export class RcAimCross {
       transparent: true,
       opacity: 0.8,
       fog: false,
+      toneMapped: false,
     });
     this.mesh = new THREE.Mesh(boxGeo(CROSS), material);
     this.mesh.renderOrder = 10;
@@ -154,12 +166,30 @@ export class RcAimCross {
     scene.add(this.mesh);
   }
 
-  /** Puts the cross at `at`, turned as the plane is (`turn`, its pose), or hides it when `at` is null. */
+  /**
+   * Puts the cross at `at`, turned as the plane is (`turn`, its pose), the same few pixels across however far it is, or
+   * hides it when `at` is null.
+   */
   update(at: Readonly<{ x: number; y: number; z: number }> | null, turn: Readonly<PlaneDrawn>) {
     const m = this.mesh;
     m.visible = !!at;
     if (!at) return;
     m.position.set(at.x, at.y, at.z);
     m.rotation.set(turn.pitch, -turn.h, -turn.roll, 'YXZ');
+    // what one pixel of the view's height is, in m, as far from the camera as the cross
+    const { camera } = this,
+      tall = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / camera.zoom;
+    m.scale.setScalar((camera.position.distanceTo(m.position) * tall) / Math.max(1, this.heightPx()));
+  }
+
+  /**
+   * Takes the cross out of the scene, and frees its geometry and material. Nothing takes the lab down yet, so only its
+   * test calls it; it is here so whatever does first (the lab switched off while you play) has it.
+   */
+  // fallow-ignore-next-line unused-class-member
+  dispose() {
+    this.scene.remove(this.mesh);
+    this.mesh.geometry.dispose();
+    (this.mesh.material as THREE.Material).dispose();
   }
 }

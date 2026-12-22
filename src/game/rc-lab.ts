@@ -22,7 +22,7 @@ import {
   stickToward,
   throwPlane,
 } from './sim/rc-plane';
-import { aimPoint, type GunShot, type GunTimers, gunShot, newGunTimers, stepGuns } from './sim/toy-guns';
+import { aimPoint, type GunShot, type GunTimers, gunShot, newGunTimers, stepGuns, toyShotSeed } from './sim/toy-guns';
 import {
   aimClimbMaxRad,
   buildToy,
@@ -129,8 +129,8 @@ export interface RcLabDeps {
   toast(msg: string, secs?: number): void;
   readonly fireHeld: boolean; // the fire control (the left mouse button or X) is held: the plane's guns fire
   rnd: Rnd; // the guns' spread: a stream of the toys' own
-  /** fires a gegga shot `sizeK` the size of the pickadoll's from where `shot` says, at its speed */
-  fireShot(shot: Readonly<GunShot>, sizeK: number): void;
+  /** fires a gegga shot `sizeK` the size of the pickadoll's from where `shot` says, at its speed, its colour from `seed` */
+  fireShot(shot: Readonly<GunShot>, sizeK: number, seed: number): void;
 }
 
 /** Where a steered toy is drawn this frame, for the camera: `y` is its height above the ground (m). */
@@ -334,6 +334,11 @@ export class RcLab {
     return this.guns;
   }
 
+  /** Whether the toy you steer has guns, which the trigger fires: the plane, built with them. */
+  get gunsInHand(): boolean {
+    return this.now === ToyKind.PLANE && this.guns.length > 0;
+  }
+
   /** The toy you steer, or null. */
   get steering(): ToyKind | null {
     return this.now;
@@ -500,12 +505,13 @@ export class RcLab {
       this.aimPitch = this.plane.pitch;
       const forwardClimbs = !this.g.invertClimb,
         climb = forwardClimbs ? 'up climbs, down dives' : 'up dives, down climbs',
-        fire = this.guns.length ? 'Click or X: fire · ' : ''; // no touch button fires them yet
+        fire = this.guns.length ? 'Click or X: fire · ' : '',
+        fireTouch = this.guns.length ? 'Fire: fire · ' : '';
       toast(
         this.aiming
           ? `Mouse: point where to fly · ${fire}W/S, A/D: fly by keys · Space: motor off, to glide and land · E: put the remote down`
           : this.g.coarse
-            ? `Joystick: left and right bank, ${climb} · Glide: motor off, to land · Use: put the remote down`
+            ? `Joystick: left and right bank, ${climb} · ${fireTouch}Glide: motor off, to land · Use: put the remote down`
             : `A/D: bank and turn · ${forwardClimbs ? 'W: climb · S: dive' : 'W: dive · S: climb'} · ${fire}Space: motor off, to glide and land · E: put the remote down`,
         6,
       );
@@ -624,8 +630,9 @@ export class RcLab {
     const held = this.now === ToyKind.PLANE && !this.plane.broken && this.g.fireHeld,
       n = stepGuns(this.gunTimers, this.guns, held, dt, this.firing);
     for (let k = 0; k < n; k++) {
-      const mounted = this.guns[this.firing[k]];
-      this.g.fireShot(gunShot(this.plane, this.plane.v, mounted, this.g.rnd, this.shot), mounted.gun.sizeK);
+      const mounted = this.guns[this.firing[k]],
+        seed = toyShotSeed(this.standNow, this.shotsFired); // as the others in a room work it out: the same colour there
+      this.g.fireShot(gunShot(this.plane, this.plane.v, mounted, this.g.rnd, this.shot), mounted.gun.sizeK, seed);
       this.shotsFired++;
     }
   }

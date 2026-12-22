@@ -7,7 +7,7 @@
 // as many shots as its player's did, from where it is drawn.
 import { type Car, CarMode } from '#game/cars';
 import { RANGE_M, ToyKind } from '#game/rc-lab';
-import { type GunShot, type GunTimers, gunShot, newGunTimers, stepGuns } from '#game/sim/toy-guns';
+import { type GunShot, type GunTimers, gunShot, newGunTimers, stepGuns, toyShotSeed } from '#game/sim/toy-guns';
 import { buildToy, carSpecOf, type MountedGun, type ToyBuild, ToyMotion, type ToyNumbers } from '#game/sim/toy-parts';
 import type { VehicleSpec } from '#game/sim/vehicle-spec';
 import { clamp } from '#world/math';
@@ -33,8 +33,13 @@ export const REBUILD_MS = 1000;
  * stall in the snapshots the guns don't go on firing long after its player let go
  */
 const OWED_MAX = 14;
+/**
+ * m from you past which a plane's shots aren't fired here, only counted off: they would land too far off to see, and
+ * would take room in the shots in the air (pickadoll.ts) for nothing
+ */
+export const SHOTS_SEEN_M = 150;
 
-/** Where a plane is drawn: its wheels' bottom at (x, y, z), y above sea level, and its attitude (rad). */
+/** Where a plane is drawn: at (x, y, z), y above sea level as the sim's is, GEAR_M above its wheels' bottom, and its attitude (rad). */
 type PlaneAt = { x: number; y: number; z: number; h: number; pitch: number; roll: number };
 
 /** A plane's mesh, as render/rc-plane-mesh.ts draws one. */
@@ -56,8 +61,10 @@ export interface RemoteToysDeps {
   /** this computer's clock (ms), for the propeller */
   clock(): number;
   /** fires a gegga shot `sizeK` the size of the pickadoll's from where `shot` says, at its speed: another player's */
-  fireShot(shot: Readonly<GunShot>, sizeK: number): void;
+  fireShot(shot: Readonly<GunShot>, sizeK: number, seed: number): void;
   rnd: Rnd; // the guns' spread: a stream of its own
+  /** where you are, on foot or in a car: a plane further than SHOTS_SEEN_M off fires none of its shots here */
+  youAt(): Readonly<{ x: number; z: number }>;
 }
 
 /** One player's toys as drawn here, and the builds last checked for them. */
@@ -186,19 +193,25 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
       at.roll = plane.roll;
       s.plane.update(at, plane.motor ? 1 : plane.y > GLIDING_M ? GLIDE_SPIN : 0, plane.broken, dt);
     }
-    this.fireOwed(s, plane.shots, plane.broken || !s.planeOk, plane.v, dt);
+    const you = g.youAt(),
+      far = Math.hypot(plane.x - you.x, plane.z - you.z) > SHOTS_SEEN_M;
+    this.fireOwed(s, plane.shots, plane.broken || !s.planeOk, far, plane.v, dt);
   }
 
-  // the shots the plane's player fired since the last snapshot, fired here at its guns' own pace from where it is drawn
-  private fireOwed(s: Shown, shots: number, gone: boolean, v: number, dt: number) {
-    // the first time, and after a count that went back (a player who joined again), none are owed
+  // the shots the plane's player fired since the last snapshot, fired here at its guns' own pace from where it is drawn;
+  // one `far` from you is counted off as it would fire, and not fired
+  private fireOwed(s: Shown, shots: number, gone: boolean, far: boolean, v: number, dt: number) {
+    // the first time none are owed, and after a count that went back (a player who reloaded) none still are
     if (s.shots !== null && shots > s.shots) s.owed = Math.min(OWED_MAX, s.owed + shots - s.shots);
+    else if (s.shots !== null && shots < s.shots) s.owed = 0;
     s.shots = shots;
     if (gone) s.owed = 0;
     const n = stepGuns(s.timers, s.guns, s.owed > 0, dt, this.firing);
     for (let k = 0; k < n && s.owed > 0; k++, s.owed--) {
-      const mounted = s.guns[this.firing[k]];
-      this.g.fireShot(gunShot(this.at, v, mounted, this.g.rnd, this.shot), mounted.gun.sizeK);
+      if (far) continue;
+      const mounted = s.guns[this.firing[k]],
+        seed = toyShotSeed(s.seat, shots - s.owed); // the shot's number, as its player had it: its colour as there
+      this.g.fireShot(gunShot(this.at, v, mounted, this.g.rnd, this.shot), mounted.gun.sizeK, seed);
     }
   }
 

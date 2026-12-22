@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { RC_PLANE } from '#game/sim/rc-plane';
-import { knockbackOf, WEAPONS } from '#game/sim/shots';
+import { knockbackOf, SHOTS_MAX, stumbles, WEAPONS } from '#game/sim/shots';
+import { blotPushOf } from '#game/sim/splat';
 import {
   aimPoint,
   type GunShot,
   gunShot,
+  hasRoomFor,
   MUZZLE_AT,
   newGunTimers,
+  OTHERS_SHOTS_MAX,
   sizedShot,
   stepGuns,
   TOY_GUN_FIRES,
+  toyShotSeed,
 } from '#game/sim/toy-guns';
 import { buildToy, DEFAULT_BUILDS, ToySlot } from '#game/sim/toy-parts';
 
@@ -106,13 +110,58 @@ describe('toy guns: the shot and its splat', () => {
     expect(sized.splatM).toBeCloseTo(pickadoll.splatM * k, 10);
     expect(sized.splatM / sized.shotM).toBeCloseTo(pickadoll.splatM / pickadoll.shotM, 10);
     expect((sized.splatM / pickadoll.splatM) ** 2).toBeCloseTo(k * k, 10);
-    // its push goes with the paint in it: a toy's hit makes someone stumble, not fly
-    expect(sized.pushNs).toBeCloseTo(knockbackOf(pickadoll) * k ** 3, 10);
-    expect(sized.pushNs).toBeLessThan(5);
+    // its push goes with the paint in it, by the splat's own rule: the push of a blot the size of its splat
+    expect(sized.pushNs).toBeCloseTo(blotPushOf(sized.splatM), 6);
+    expect(sized.pushNs).toBeCloseTo(knockbackOf(pickadoll) * k ** 3, 6);
+    // and so does what it does to a car: a twentieth of the push, as every weapon's
+    expect(sized.damage).toBeCloseTo(pickadoll.damage * k ** 3, 6);
+    expect(sized.damage / sized.pushNs).toBeCloseTo(pickadoll.damage / knockbackOf(pickadoll), 6);
   });
 
   it('leaves a weapon as it is at sizeK 1', () => {
     const same = sizedShot(pickadoll, 1);
-    expect(same).toEqual({ shotM: pickadoll.shotM, splatM: pickadoll.splatM, pushNs: knockbackOf(pickadoll) });
+    expect(same.shotM).toBe(pickadoll.shotM);
+    expect(same.splatM).toBe(pickadoll.splatM);
+    expect(same.pushNs).toBeCloseTo(knockbackOf(pickadoll), 10);
+    expect(same.damage).toBeCloseTo(pickadoll.damage, 10);
+  });
+
+  it('splats and stares but makes nobody stumble on the body; a headshot does, as every weapon’s whole shot does', () => {
+    const pushNs = sizedShot(pickadoll, LEFT.gun.sizeK).pushNs;
+    expect(stumbles(pushNs)).toBe(false);
+    expect(stumbles(pushNs * 1.5)).toBe(true); // the head's extra (HEAD_THROW_K)
+    // every weapon that fires gegga stumbles someone as before, a rain weighed whole
+    for (const w of WEAPONS)
+      if (knockbackOf(w) > 1 && !('hook' in w)) expect(stumbles(knockbackOf(w)), w.id).toBe(true);
+  });
+});
+
+describe('toy guns: other players’ shots', () => {
+  it('fills no more than their own share of the shots in the air, and leaves the rest for yours', () => {
+    let inAir = 0,
+      others = 0;
+    while (hasRoomFor(inAir, others, false, SHOTS_MAX)) {
+      inAir++;
+      others++;
+    }
+    expect(others).toBe(OTHERS_SHOTS_MAX);
+    let mine = 0;
+    while (hasRoomFor(inAir, others, true, SHOTS_MAX)) {
+      inAir++;
+      mine++;
+    }
+    expect(mine).toBe(SHOTS_MAX - OTHERS_SHOTS_MAX);
+    expect(hasRoomFor(inAir, others, true, SHOTS_MAX)).toBe(false); // the pool is full all the same
+  });
+
+  it('gives a shot the same colour roll on every screen, from its stand and its number, each its own', () => {
+    expect(toyShotSeed(1, 7)).toBe(toyShotSeed(1, 7));
+    const seeds = new Set<number>();
+    for (let seat = 0; seat < 4; seat++) for (let n = 0; n < 50; n++) seeds.add(toyShotSeed(seat, n));
+    expect(seeds.size).toBe(200);
+    for (const v of seeds) {
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThan(1);
+    }
   });
 });

@@ -1,11 +1,13 @@
 // A toy's build mode at its stand (#703, lab rc): a workshop (workshop.ts) where you try another build of the RC toy in
 // front of you, a ready-made one or part by part, see what it does to the toy's numbers, and Prova puts it on the toy.
-// It costs nothing, so it has no till. The guns' mounts come with the guns. No three.js, no DOM.
+// It costs nothing, so it has no till. Guns come with a ready-made build; there is no shelf for the mounts yet. No
+// three.js, no DOM.
 import {
   buildToy,
   carSpecOf,
   climbMs,
   DEFAULT_BUILDS,
+  MOUNTS,
   type NamedBuild,
   planeSpecOf,
   TOY_PARTS,
@@ -289,13 +291,21 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
         choice: choice(p.name, partHelp(p), toy.build[slot] === p.id, this.want[slot] === p.id),
         set: () => {
           this.want = { ...this.want, [slot]: p.id };
+          // a chassis with fewer mounts takes the guns past them off, rather than refuse the build
+          if (p.kind === ToyPartKind.CHASSIS) for (const m of MOUNTS.slice(p.mounts)) delete this.want[m];
         },
       }));
   }
 
-  // a build's parts, as its row's help
+  // a build's parts, as its row's help: its guns too, when it has any
   private partsLine(build: ToyBuild) {
-    return [ToySlot.CHASSIS, ToySlot.MOTOR].map(s => this.parts.find(p => p.id === build[s])?.name ?? '–').join(' · ');
+    const named = (s: ToySlot) => this.parts.find(p => p.id === build[s])?.name ?? '–',
+      guns = MOUNTS.filter(m => build[m]);
+    return [
+      named(ToySlot.CHASSIS),
+      named(ToySlot.MOTOR),
+      ...(guns.length ? [`${guns.length} × ${named(guns[0]!)}`] : []),
+    ].join(' · ');
   }
 }
 

@@ -29,8 +29,9 @@ const DAMAGE_PER_NS = 0.05;
 // a shot is drawn this share of the blot it will leave, between a pea and a moose ball: big enough to follow in flight,
 // and no bigger, so the blot it leaves is the surprise. 0.12 drew the heavy guns' balls like oranges
 const SHOT_SIZE_K = 0.08,
-  SHOT_MIN_M = 0.035,
   SHOT_MAX_M = 0.09;
+/** m: the smallest a shot is drawn, so the eye can follow it in flight; a smaller one (an RC toy's) is drawn this big */
+export const SHOT_MIN_M = 0.035;
 // a shot faster than this is drawn as a streak one step of its flight long, so it reads as one shot and not as a row of
 // dots: about the Luftgevär's speed and up
 const STREAK_FROM_MS = 120,
@@ -38,6 +39,12 @@ const STREAK_FROM_MS = 120,
 
 /** The push one blot of `radiusM` gives, N·s. */
 export const blotPushOf = (radiusM: number) => PUSH_NS_PER_M3 * radiusM ** 3;
+
+/**
+ * The push of a blot `sizeK` the size of one that pushes `pushNs`: blotPushOf's own rule, the paint in it, so the push
+ * and the two can't drift apart. A twentieth of it is a car's damage too (DAMAGE_PER_NS), so damage scales the same.
+ */
+export const scaledPushOf = (pushNs: number, sizeK: number) => (pushNs * blotPushOf(sizeK)) / blotPushOf(1);
 
 /** The blot radius that gives `pushNs`: for writing a weapon's splat from the push it was tuned to. */
 export const blotRadiusFor = (pushNs: number) => Math.cbrt(pushNs / PUSH_NS_PER_M3);

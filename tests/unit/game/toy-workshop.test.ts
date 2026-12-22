@@ -29,7 +29,7 @@ describe('toy workshop: the shelves', () => {
   it('opens on the ready-made builds that fly, the plane’s own first and fitted', () => {
     const { shop } = open();
     expect(shop.tab).toBe(ToyTab.BUILDS);
-    expect(shop.choices().map(c => c.name)).toEqual(['Standard', 'Racer', 'Glider']);
+    expect(shop.choices().map(c => c.name)).toEqual(['Standard', 'Unarmed', 'Racer', 'Glider']);
     expect(shop.choices()[0]).toMatchObject({ picked: true, price: 'Fitted' });
     expect(shop.pickedName(ToyShelf.BUILDS)).toBe('Standard');
   });
@@ -55,10 +55,39 @@ describe('toy workshop: the shelves', () => {
   });
 });
 
+describe('toy workshop: the guns', () => {
+  it('names the guns a ready-made build has in its row', () => {
+    const { shop } = open();
+    const [standard, unarmed, racer, glider] = shop.choices().map(c => c.help);
+    expect(standard).toBe('Trainer · Propeller · 2 × Geggagevär');
+    expect(unarmed).toBe('Trainer · Propeller');
+    expect(racer).toContain('2 × Geggagevär');
+    expect(glider).not.toContain('Geggagevär');
+  });
+
+  it('takes the guns off as a chassis with no mounts is picked, rather than refuse the build', () => {
+    const { shop } = open();
+    shop.setTab(ToyTab.PARTS);
+    shop.pick(shop.choices().findIndex(c => c.name === 'Glider'));
+    expect(shop.refusal).toBeNull();
+    shop.close();
+    expect(shop.tryOn()).toContain('Glider');
+  });
+
+  it('shows the unarmed trainer climbing faster and stalling slower than the armed one', () => {
+    const { shop } = open();
+    shop.pick(1); // Unarmed
+    const [climb, glide] = shop.stats();
+    expect(climb).toMatchObject({ label: 'Climb', better: true });
+    expect(Number.parseFloat(climb!.to)).toBeGreaterThan(Number.parseFloat(climb!.from));
+    expect(glide!.better).toBe(true);
+  });
+});
+
 describe('toy workshop: the stats', () => {
   it('shows the glider gliding slower than the trainer, which is better', () => {
     const { shop } = open();
-    shop.pick(2); // Glider
+    shop.pick(3); // Glider
     const glide = shop.stats().find(s => s.label === 'Slowest glide')!;
     expect(Number.parseFloat(glide.to)).toBeLessThan(Number.parseFloat(glide.from));
     expect(glide.better).toBe(true);
@@ -76,7 +105,7 @@ describe('toy workshop: the stats', () => {
 describe('toy workshop: Prova and refusals', () => {
   it('puts the build you tried on the toy only on Prova, after closing', () => {
     const { shop, applied } = open();
-    shop.pick(1); // Racer
+    shop.pick(2); // Racer
     shop.close();
     expect(applied).toEqual([]);
     expect(shop.tryOn()).toContain('Racer');

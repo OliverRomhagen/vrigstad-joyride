@@ -186,8 +186,17 @@ describe('toy parts: the ready-made builds', () => {
     expect(fan.max).toBeLessThan(stock.max);
   });
 
-  it('climbs faster on the racing propeller', () => {
+  it('climbs faster on the racing propeller, guns and all', () => {
     expect(climbMs(plane(VARIANT_BUILDS.RACER.build))).toBeGreaterThan(climbMs(plane(PLANE)));
+    expect(numbersOf(VARIANT_BUILDS.RACER.build).guns.map(g => g.gun.id)).toEqual(['gegga-gun', 'gegga-gun']);
+  });
+
+  it('flies the unarmed trainer as the plane flew before its guns, and none other is armed but the racer', () => {
+    const unarmed = numbersOf(VARIANT_BUILDS.UNARMED.build);
+    expect(VARIANT_BUILDS.UNARMED.build).toEqual(AIRFRAME);
+    expect(unarmed.guns).toEqual([]);
+    expect(aimClimbMaxRad(planeSpecOf(unarmed))).toBeCloseTo(0.5, 2);
+    expect(numbersOf(VARIANT_BUILDS.GLIDER.build).guns).toEqual([]);
   });
 
   it('stalls slower on the glider, and still glides with the motor off', () => {
