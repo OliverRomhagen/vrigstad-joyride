@@ -2,11 +2,10 @@
 // so they combine (a chrome bumper behind an älgfångare, skirts with arches). Looks only: no number of the car changes (the wide
 // arches add no grip: a wider tyre on a model that is only drawn wider would be a gift Plåt-Pelle can't back up). The same types as the
 // spoilers: the Volvo, the Saab and the EPA-traktor, each model with a `kit` in the registry. The tractor and the police car get none.
-import { PART_SLOTS, PART_TABS, type PartShelf } from '../car-part-types';
-import { SHOWROOM_VIEWS } from '../showroom-views';
+import { PART_FITTING_TYPES, PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
+import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 
-const BODY_KIT_TYPES = ['volvo', 'saab', 'epa'];
-const fits = (type: string) => BODY_KIT_TYPES.includes(type);
+const fits: PartShelf['fits'] = type => PART_FITTING_TYPES.includes(type);
 
 /** How far the wide arches push each wheel out from the middle of the car (m), and how much wider they make its tyre (a share): the drawer (render/car-parts/arches.ts) moves the wheels and draws the flares to cover them. */
 export const ARCH_TRACK_WIDEN_M = 0.05;

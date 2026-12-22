@@ -2,9 +2,9 @@
 // the car's hitbox and grip are the same (sim/parts/body-kit.ts). The flares are a part like the others (bolt-ons.ts); moving the
 // wheels is the one thing here that changes the model, so it is put back when the arches come off.
 import type * as THREE from 'three';
+import { extrude } from '#game/render/extrude';
+import { WHEEL_NODES } from '#game/render/vehicle-registry';
 import { ARCH_TRACK_WIDEN_M, ARCH_TYRE_WIDEN, ARCHES } from '#game/sim/parts/body-kit';
-import { extrude } from '../extrude';
-import { WHEEL_NODES } from '../vehicle-registry';
 import { type BoltOnDesigner, BoltOnMaterial, boltOnDrawer } from './bolt-ons';
 import type { PartDrawer, PartTarget } from './index';
 

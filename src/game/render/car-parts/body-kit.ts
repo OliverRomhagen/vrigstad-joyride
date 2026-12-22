@@ -1,11 +1,15 @@
 // The body kit (#457): bumpers, an älgfångare, side skirts, a rear diffuser and a hood, each drawn on its anchors in the model's `kit`
 // (nose, tail, side, hood: see VehicleKit). Painted parts are in the car's colour, black parts are plastic, the bars are chrome. The
 // wide arches are in arches.ts. A part is laid over the stock one where there is one (a bumper over the old bumper), a little proud of it.
+
+import { extrude } from '#game/render/extrude';
+import type { VehicleKit } from '#game/render/vehicle-registry';
 import { BUMPERS, DIFFUSERS, HOODS, MOOSE_BARS, SKIRTS } from '#game/sim/parts/body-kit';
-import { extrude } from '../extrude';
-import type { VehicleKit } from '../vehicle-registry';
 import { type BoltOnDesigner, BoltOnMaterial, boltOnDrawer } from './bolt-ons';
 import { box, rodAcross } from './shapes';
+
+type Bumper = (typeof BUMPERS)[keyof typeof BUMPERS];
+type Skirt = (typeof SKIRTS)[keyof typeof SKIRTS];
 
 const BUMPER_OVERHANG_M = 0.02; // a bumper is this much wider than the car where it sits, each side
 const SKIRT_MIN_LENGTH_M = 0.3;
@@ -17,7 +21,7 @@ const BAR_BOTTOM_M = -0.08;
 
 /** A bumper at an end of the car: `dir` -1 for the front (the nose faces -z), +1 for the rear. A mirror of one design. */
 const bumperAt =
-  (end: 'nose' | 'tail', style: string): BoltOnDesigner =>
+  (end: keyof Pick<VehicleKit, 'nose' | 'tail'>, style: Bumper): BoltOnDesigner =>
   kit => {
     const { z, y, halfWidth } = kit[end],
       dir = end === 'nose' ? -1 : 1,
@@ -76,7 +80,7 @@ const mooseBar: BoltOnDesigner = kit => {
 };
 
 const skirts =
-  (style: string): BoltOnDesigner =>
+  (style: Skirt): BoltOnDesigner =>
   kit => {
     const { wheels, side } = kit,
       half = Math.max(SKIRT_MIN_LENGTH_M / 2, (wheels.rear.z - wheels.front.z) / 2 - wheels.radius - SKIRT_WHEEL_GAP_M),
