@@ -93,6 +93,15 @@ export const SETTINGS = {
     default: false,
     needsReload: false,
   },
+  FLY_WITH_MOUSE: {
+    id: 'fly-with-mouse',
+    kind: SettingKind.TOGGLE,
+    label: 'Fly with the mouse',
+    help: 'Flying the RC plane (Lab: rc), the mouse points where to go and the plane turns after it. Off: the mouse looks around the plane, and the keys fly it.',
+    group: SETTING_GROUPS.CONTROLS,
+    default: true,
+    needsReload: false,
+  },
   CEL_SHADED,
   OUTLINES: {
     id: 'outlines',

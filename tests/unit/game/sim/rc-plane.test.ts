@@ -8,6 +8,7 @@ import {
   RC_PLANE,
   type RcPlane,
   stepPlane,
+  stickToward,
   throwPlane,
 } from '#game/sim/rc-plane';
 
@@ -137,5 +138,34 @@ describe('rc plane: coming down', () => {
     const { x, y, z } = p;
     expect(fly(p, LEVEL, 1)).toBe(PlaneEvent.NONE);
     expect([p.x, p.y, p.z]).toEqual([x, y, z]);
+  });
+});
+
+describe('rc plane: the mouse aim', () => {
+  const stick = (): PlaneStick => ({ bank: 0, climb: 0, throttle: 0 });
+
+  it('banks towards the aim, the short way round, and levels its wings once it points there', () => {
+    const p = thrown(); // heading north
+    expect(stickToward(p, 0.3, p.pitch, 1, stick()).bank).toBeGreaterThan(0); // aim to the right
+    expect(stickToward(p, -0.3, p.pitch, 1, stick()).bank).toBeLessThan(0);
+    expect(stickToward(p, -3, p.pitch, 1, stick()).bank).toBe(-1); // behind on the left: a full bank left
+    expect(stickToward(p, 0, p.pitch, 1, stick()).bank).toBe(0);
+  });
+
+  it('pitches to the aim and passes the throttle through', () => {
+    const p = thrown();
+    const s = stickToward(p, 0, p.pitch + 0.5, 0, stick());
+    expect(s.climb).toBe(1);
+    expect(s.throttle).toBe(0);
+    expect(stickToward(p, 0, p.pitch - 0.1, 1, stick()).climb).toBeLessThan(0);
+  });
+
+  it('flies onto the aim and holds it', () => {
+    const p = thrown();
+    const s = stick();
+    for (let t = 0; t < 6; t += DT) stepPlane(p, stickToward(p, Math.PI / 2, 0, 1, s), field(), DT);
+    expect(p.broken).toBe(false);
+    expect(p.h).toBeCloseTo(Math.PI / 2, 1);
+    expect(Math.abs(p.pitch)).toBeLessThan(0.05);
   });
 });

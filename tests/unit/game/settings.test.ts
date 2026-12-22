@@ -91,6 +91,7 @@ describe('Settings', () => {
       values: {
         'look-speed': 1.75,
         'invert-look': false,
+        'fly-with-mouse': true,
         'cel-shaded': true,
         outlines: false,
         'force-webgl2': false,

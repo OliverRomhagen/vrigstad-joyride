@@ -183,3 +183,24 @@ function breakUp(p: RcPlane, how: PlaneEvent, w: PlaneWorld) {
   p.y = w.groundAt(p.x, p.z) + RC_PLANE.GEAR_M;
   return how;
 }
+
+/**
+ * Flying with the mouse (the `fly-with-mouse` setting): how hard the stick follows the aim. The bank is this times the
+ * heading still to turn (rad), the climb this times the pitch still to reach, each at most a full stick.
+ */
+export const MOUSE_AIM = {
+  BANK_PER_RAD: 2.5,
+  CLIMB_PER_RAD: 3,
+};
+
+/**
+ * The stick that turns the plane's nose towards an aim: `yaw` a heading as the plane's (rad) and `pitch` nose up
+ * positive (rad), the way the mouse points. It banks into the turn and pitches to the aim's climb, as a dogfighting
+ * game's mouse aim does; `throttle` is passed through. Writes into `out` and returns it.
+ */
+export function stickToward(p: RcPlane, yaw: number, pitch: number, throttle: number, out: PlaneStick): PlaneStick {
+  out.bank = clamp(wrap(yaw - p.h) * MOUSE_AIM.BANK_PER_RAD, -1, 1);
+  out.climb = clamp((pitch - p.pitch) * MOUSE_AIM.CLIMB_PER_RAD, -1, 1);
+  out.throttle = throttle;
+  return out;
+}

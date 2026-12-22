@@ -7,7 +7,7 @@ import { specFor } from '#game/sim/vehicle-spec';
 const DT = 1 / 60;
 
 // the toys' stand at (0, 0), facing east: the car there, the plane 1.6 m south of it, on flat ground with no houses
-function setup() {
+function setup(mouseFlies = false) {
   const game = { started: true, inCar: false, onRoof: false, titleCardT: 0 },
     view = { camYaw: Math.PI / 2, camPitch: 0.3, lookOff: 0 },
     player = { x: -1, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: Math.PI / 2, speed: 0, phase: 0 },
@@ -15,6 +15,7 @@ function setup() {
   const lab = new RcLab(
     {
       coarse: false,
+      mouseFlies,
       game,
       view,
       player,
@@ -131,5 +132,54 @@ describe('rc lab: taking and putting down the remote', () => {
     expect(lab.steering).toBeNull();
     expect(lab.plane.onGround).toBe(true);
     expect(lab.plane.z).toBeCloseTo(1.6);
+  });
+});
+
+describe('rc lab: flying with the mouse', () => {
+  // beside the plane, the camera looking east, with the setting on
+  const flying = () => {
+    const s = setup(true);
+    s.player.x = 0;
+    s.player.z = 1.6;
+    s.lab.press();
+    return s;
+  };
+
+  it('aims only while you fly the plane with the setting on', () => {
+    expect(flying().lab.aiming).toBe(true);
+    const { lab } = setup(true);
+    lab.press(); // the car
+    expect(lab.aiming).toBe(false);
+    const off = setup(false);
+    off.player.x = 0;
+    off.player.z = 1.6;
+    off.lab.press();
+    expect(off.lab.aiming).toBe(false);
+  });
+
+  it('turns the plane towards where the mouse points, and the camera with the aim', () => {
+    const { lab } = flying();
+    lab.aimBy(-Math.PI / 2, 0); // from east to north
+    expect(lab.camera?.h).toBeCloseTo(0);
+    for (let i = 0; i < 60 * 4; i++) lab.step(DT, 0, 0, false);
+    expect(Math.abs(lab.plane.h)).toBeLessThan(0.2);
+  });
+
+  it('climbs where the mouse points up, and the camera comes down behind it to look up', () => {
+    const { lab } = flying();
+    const level = lab.camera?.pitch ?? 0;
+    lab.aimBy(0, -0.4); // the mouse up
+    expect(lab.camera?.pitch).toBeLessThan(level);
+    const y = lab.plane.y;
+    for (let i = 0; i < 60; i++) lab.step(DT, 0, 0, false);
+    expect(lab.plane.pitch).toBeGreaterThan(0.2);
+    expect(lab.plane.y).toBeGreaterThan(y);
+  });
+
+  it('flies by the keys while one is held, whatever the mouse points at', () => {
+    const { lab } = flying();
+    lab.aimBy(-Math.PI / 2, 0); // north
+    for (let i = 0; i < 30; i++) lab.step(DT, 0, 1, false); // right: a bank to the south
+    expect(lab.plane.roll).toBeGreaterThan(0);
   });
 });
