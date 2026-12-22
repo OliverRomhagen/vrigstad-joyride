@@ -1019,19 +1019,22 @@ test.describe('game (index.html)', () => {
   });
 
   // The pause menu's settings, before and after one reload: Esc and the cel-shaded style were a test each, two boots each
-  test('Esc pauses the game and shows the settings, Resume carries on, and the settings and the cel-shaded style are kept over a reload', async ({
+  test('Esc pauses the game but not the time of day, shows the settings, Resume carries on, and the settings and the cel-shaded style are kept over a reload', async ({
     page,
   }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook and the DOM; keep software WebGL affordable
-    await page.goto('/play/');
+    await page.goto('/play/?time=12'); // a set hour runs on the game's clock, not the computer's
     await page.locator('#go').click();
     await expect(page.locator('#intro')).toBeHidden();
 
     await page.keyboard.press('Escape');
     await expect(page.locator('#pause')).toBeVisible();
     expect(await state(page)).toMatchObject({ paused: true });
-    const { x, z } = await state(page);
+    const { x, z, hour } = await state(page);
+    await expect
+      .poll(async () => (await state(page)).hour, { intervals: [250], timeout: 20_000 })
+      .toBeGreaterThan(hour + 0.5 / 3600); // the day goes on behind the menu: half a second of real time, as a set hour runs at the real pace
     await page.keyboard.down('KeyW'); // the game keys wait while paused
     await page.waitForTimeout(400);
     await page.keyboard.up('KeyW');

@@ -131,6 +131,28 @@ describe('GameLoop', () => {
     expect(stepDay).toHaveBeenCalledTimes(60);
   });
 
+  it('while paused, moves the time of day by each frame’s real time, and draws again only when it says the sky changed', () => {
+    const passPausedTime = vi.fn((_frameS: number) => false),
+      stepDay = vi.fn(),
+      showPaused = vi.fn(), // after each frame drawn while paused
+      { frame, game } = makeLoop({ passPausedTime, stepDay, showPaused });
+    game.paused = true;
+    frame(1000 / 60); // the menu opens: drawn once
+    expect(showPaused).toHaveBeenCalledTimes(1);
+    frame(1000 / 60 + 2000); // a frame after two seconds,
+    expect(2).toBeGreaterThan(STEP_S * MAX_STEPS_PER_FRAME); // past the clamp on what is drawn
+    expect(passPausedTime.mock.calls[0][0]).toBeCloseTo(1 / 60);
+    expect(passPausedTime.mock.calls[1][0]).toBeCloseTo(2); // the real time, unclamped
+    expect(showPaused).toHaveBeenCalledTimes(1); // nothing changed: not drawn again
+    passPausedTime.mockReturnValueOnce(true);
+    frame(1000 / 60 + 2100);
+    expect(passPausedTime.mock.calls[2][0]).toBeCloseTo(0.1);
+    expect(showPaused).toHaveBeenCalledTimes(2); // the sky changed: drawn again
+    frame(1000 / 60 + 2200);
+    expect(showPaused).toHaveBeenCalledTimes(2);
+    expect(stepDay).not.toHaveBeenCalled(); // no step runs while paused
+  });
+
   it('chases you by the on-foot rules on foot, and by the car rules inside a safehouse', () => {
     const update = vi.fn((_dt: number, _target: unknown, _speed: number, _onFoot: boolean) => false),
       places: { inside: object | null } = { inside: {} },
