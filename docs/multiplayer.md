@@ -422,7 +422,14 @@ What it is, in `src/game/net/`, in the layers described above:
 - `transport.ts`: what a connector gives the session, a `Transport` that only moves messages in a room.
 - `tabs-transport.ts`: the `tabs` connector, over a `BroadcastChannel`. `connectors.ts` holds the connectors by
   name and loads the one picked with `import()`.
-- `webrtc-transport.ts`: the `webrtc` connector (see below), and `invite-panel.ts`, which mounts the panel for its codes (`src/game/ui/InvitePanel.svelte`) over the steps of the swap in `invite-swap.svelte.ts`.
+- `webrtc-transport.ts`: the `webrtc` connector (see below).
+- The menu's Friends tab, there only with the lab on: `src/game/ui/InvitePanel.svelte`, which `main.ts` adds as a tab
+  at once, so `?menu=friends` can open it before the rest has loaded. It shows the room (connecting, how many play,
+  or that multiplayer stopped, from `friends.svelte.ts`) and the way to invite: the swap of codes in
+  `invite-swap.svelte.ts` or the room's link in `room-link.svelte.ts`. `invite-panel.ts` fills it in from the
+  transport, and puts on the HUD, as toasts, what the closed menu would hide: a friend joining or leaving, a swap that
+  failed, a room the relay lost. Opening the menu pauses the game, so a player who opens Friends while driving stands
+  still for the others until they close it; before Start the menu can't open.
 - `loopback.ts`: the `loopback` connector, a room in memory with lag, jitter and loss on a clock the test moves.
 - `session.ts`: sends this player's snapshots, checks and draws the others', keeps the shared cars, and works out
   who hosts. It never touches the page, so the unit tests run two or three sessions over a bad loopback room.
@@ -442,13 +449,14 @@ the last 3 s.
 
 ### Across two computers: the `webrtc` connector
 
-Add `&net=webrtc`: `?lab=multiplayer&net=webrtc`. A panel in the corner swaps two codes by hand, over any chat:
+Add `&net=webrtc`: `?lab=multiplayer&net=webrtc`. The menu's Friends tab (`&menu=friends` opens it at Start) swaps
+two codes by hand, over any chat:
 
 1. You press **Invite a friend** and send them the invite code.
 2. They press **I have an invite**, paste it, and send back the reply code they get.
 3. You paste the reply and press **Connect**.
 
-![The panel with a reply code to send back](multiplayer-invite-panel.png)
+![The menu's Friends tab with an invite code to send, waiting for the reply](multiplayer-invite-panel.png)
 
 The browsers then talk straight to each other. There is no server of ours, and nothing to run or pay for.
 
@@ -475,9 +483,9 @@ The browsers then talk straight to each other. There is no server of ours, and n
 ### Everyone with one link: the `relay` connector
 
 Add `&net=relay`: `?lab=multiplayer&net=relay`. The page makes a new room and puts it in the address
-(`&room=k3m9…`, with `&build=` the commit the page was built from); the panel's **Invite** shows the room's link, with
-**Share** and **Copy link**. Everyone who opens the link is in the room, on any network a web page works on, with no
-codes to swap. The relay keeps each build's rooms apart, as two builds' messages can mean different things, so a
+(`&room=k3m9…`, with `&build=` the commit the page was built from); the menu's Friends tab shows the room's link,
+with **Share** and **Copy link**. Everyone who opens the link is in the room, on any network a web page works on, with
+no codes to swap. The relay keeps each build's rooms apart, as two builds' messages can mean different things, so a
 link opened, or a page reloaded, after the site has been deployed again names a build the page isn't: the page says
 the link is from another version and doesn't join, rather than put the player alone in an empty room. It puts its own
 build in the address, keeping the room, so a second reload joins that room in the new version, and the others join it
@@ -508,7 +516,7 @@ passes each player's messages on to the rest of the room and reads none of them;
   on Cloudflare (`RELAY_URL` in `src/game/net/relay-transport.ts`), so every build reaches it, previews included.
 - **Each build has its own rooms** (`/v1/<build>/room/<id>`): a link opened in another build is another room, as
   with the tabs connector. A relay can serve two versions of the protocol at once by the `v1`.
-- **No reconnect yet.** A dropped connection says so in the panel; reloading joins the room again as a new player.
+- **No reconnect yet.** A dropped connection says so in the Friends tab and on the HUD; reloading joins the room again as a new player.
 - **Reliable only.** A WebSocket delivers everything in order, so a lost packet holds up what follows it for a round
   trip. Remote players are drawn 120 ms in the past and coast through a short stall; when the socket backs up, the
   connector skips snapshots, as the WebRTC one does.

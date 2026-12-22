@@ -69,7 +69,11 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
     { key: 'wind', help: 'wind from degrees, in m/s: 250,7' },
     { key: 'sunrays', values: Object.values(SunraysSetting), help: 'no sunlight streaks or sun disc' },
     { key: 'lights', values: Object.values(LightsMode), help: 'car lamps lit by the hour, or always on or off' },
-    { key: 'menu', values: Object.values(MenuTab), help: 'open the menu on a tab once Start is pressed' },
+    {
+      key: 'menu',
+      values: Object.values(MenuTab),
+      help: 'open the menu on a tab once Start is pressed (friends: multiplayer lab only)',
+    },
     { key: 'veg', values: Object.values(VegetationQuality), help: 'how many town trees and how much greenery' },
     // main.ts reads ?lod= as DetailLevel's names in lower case
     {

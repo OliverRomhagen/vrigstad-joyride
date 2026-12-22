@@ -1,12 +1,15 @@
 // Multiplayer prototype (lab: multiplayer, the design in #1457): joins the room the page's address names and connects
 // the session to the game. ?net= picks the connector (tabs by default, webrtc or relay) and ?room= the room
 // (torget for tabs; the relay makes a new one).
-// Page code: it reads the address, and shows the invite panel for a connector that joins by codes or by a link.
+// Page code: it reads the address, and fills in the menu's Friends tab (./invite-panel.ts).
 import type { Car } from '#game/cars';
+import type { MenuTab } from '#game/menu-tab';
 import { RemotePlayers, type RemotePlayersDeps } from '#game/render/remote-players';
 import type { GameState } from '#game/state';
 import { Connector, JOIN_NOTICE_ID, joinLine, NetParam } from './connector-names';
 import { type BeforeJoin, connect } from './connectors';
+import { type Friends, NetPhase } from './friends.svelte';
+import { friendsToasts, showInvitePanel } from './invite-panel';
 import { Session } from './session';
 import type { Pose } from './shared-cars';
 import type { CarLook } from './snapshots';
@@ -56,11 +59,11 @@ function noticeBeforeStart(g: MultiplayerDeps): BeforeJoin {
  * Start, which says Start joins the room, would stay and a toast would be gone before they looked: the line says it
  * instead, and the toast follows once they have pressed Start.
  */
-function sayNoRoom(g: MultiplayerDeps, why: string) {
+function sayNoRoom(g: MultiplayerDeps, tell: MultiplayerDeps['toast'], why: string) {
   const shown = document.getElementById(JOIN_NOTICE_ID);
   if (g.game.started || !shown) {
     shown?.remove();
-    g.toast(why, 6);
+    tell(why, 6);
     return;
   }
   shown.textContent = why;
@@ -68,13 +71,14 @@ function sayNoRoom(g: MultiplayerDeps, why: string) {
     if (!g.game.started) return;
     clearInterval(wait);
     shown.remove();
-    g.toast(why, 6);
+    tell(why, 6);
   }, START_POLL_MS);
 }
 
 /** What multiplayer reads from the game, and the few things it does to it. */
 export interface MultiplayerDeps {
-  stage: HTMLElement;
+  /** what the menu's Friends tab shows: made with the tab, before this code loaded */
+  friends: Friends;
   game: Pick<GameState, 'inCar' | 'pcar' | 'paused' | 'started'>;
   player: { x: number; z: number; h: number; speed: number; y: number; floor: number; phase: number };
   /** the car that carries the player on foot: the one they stand on, or are in the air above */
@@ -110,6 +114,8 @@ export interface MultiplayerDeps {
   /** puts the player back on their feet */
   getOut: () => void;
   toast: (text: string, seconds: number) => void;
+  /** the tab the menu shows, null while it's closed: the room's toasts wait for it to close (friendsToasts) */
+  menuTab: () => MenuTab | null;
 }
 
 /** This player in a room, as the game's loop sees it. */
@@ -124,16 +130,19 @@ export interface Multiplayer {
   isVillageCar(c: Car): boolean;
 }
 
-/** Joins the room, and shows the invite panel when the connector needs one. */
+/** Joins the room, and shows it in the menu's Friends tab. */
 export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer> {
-  const query = new URLSearchParams(location.search),
+  const tell = friendsToasts({ toast: g.toast, menuTab: g.menuTab }),
+    query = new URLSearchParams(location.search),
     transport = await connect(
       query.get(NetParam.NET) || Connector.TABS,
       query.get(NetParam.ROOM),
       noticeBeforeStart(g),
     ).catch((err: unknown) => {
-      // the player asked for a room and gets none: say so, rather than leave them alone in the village
-      sayNoRoom(g, err instanceof Error ? err.message : String(err));
+      // the player asked for a room and gets none: say so, rather than leave them alone in the village, and in the tab
+      const why = err instanceof Error ? err.message : String(err);
+      sayNoRoom(g, tell, why);
+      g.friends.stop(why);
       throw err;
     }),
     driven = () => (g.game.inCar ? g.game.pcar : null);
@@ -210,13 +219,8 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
       },
     },
   });
-  const { invites, roomLink } = transport,
-    panel = { stage: g.stage, peers: () => session.peers };
-  const closePanel = invites
-    ? (await import('./invite-panel')).showInvitePanel(panel, invites)
-    : roomLink
-      ? (await import('./invite-panel')).showRoomLinkPanel(panel, roomLink)
-      : null;
+  const closePanel = showInvitePanel({ friends: g.friends, peers: () => session.peers, tell }, transport);
+  g.friends.phase = NetPhase.READY;
 
   let running = true,
     lastUpdate = performance.now(); // never set back, as the computer's own clock can be
@@ -247,13 +251,15 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
       } catch (e) {
         console.warn('Lab: multiplayer could not leave', e);
       }
-      // after the leave, so a panel that fails to go can't keep the session in the room; left up, it would still hand
-      // out codes for the connection the leave closed
+      // after the leave, so a panel that fails to stop can't keep the session in the room. Its tab says multiplayer
+      // stopped, and the HUD too, for a player with the menu closed
       try {
-        closePanel?.();
+        closePanel();
       } catch (e) {
-        console.warn('Lab: multiplayer could not take its invite panel away', e);
+        console.warn('Lab: multiplayer could not stop its invite panel', e);
       }
+      g.friends.stop(); // here too, so the tab says it stopped even when the panel's stop threw
+      tell('Multiplayer stopped.', 6);
     }
   }
   return {
