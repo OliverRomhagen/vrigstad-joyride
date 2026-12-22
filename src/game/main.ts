@@ -245,7 +245,7 @@ import { newGameState, newViewState, TITLE_CARD_S } from './state';
 import { Trisslott, trisslottSeed } from './trisslott';
 import { HotPotato, POTATO_NAMES, registerPotatoTunables } from './hot-potato';
 import { PotatoPlayers } from './render/potato-players';
-import { CycleSetting, SunraysSetting, gameMomentOf, hourOf, makePace, makeRealClock, makeSky, registerDayCommands, setToUtc, skyAt, stepClock } from './day-cycle';
+import { CycleSetting, SunraysSetting, gameMomentOf, hourOf, makePace, makeRealClock, makeSky, pausedSkyMs, registerDayCommands, setToUtc, skyAt, stepClock } from './day-cycle';
 import { DebugView } from './debug-view';
 import { MODES } from './built-in-macros';
 import { Macros } from './macros';
@@ -399,12 +399,11 @@ const REAL_SYNC_MS = 1000;   // how often a real clock reads the computer's: the
 let realSyncedAt = 0;
 function syncRealClock() { const now = Date.now(); if (dayPace.real && dayPace.running && now - realSyncedAt >= REAL_SYNC_MS) { realSyncedAt = now; setToUtc(dayClock, now); dayMoved = true; } }
 // while paused the time of day keeps going: the clock by the frame's real time, the real one from the computer's. The menu
-// draws the scene only when it changed, so the sky is drawn again at most once a second; the lamps land lit or dark at
-// once, as after a `time`, since the game's time they warm up by stands still
-const PAUSED_SKY_MS = 1000;
+// draws the scene only when it changed, so the sky is drawn again every 30 s at the normal pace, sooner on a faster clock
+// (pausedSkyMs, #2002); the lamps land lit or dark at once, as after a `time`, since the game's time they warm up by stands still
 let pausedSkyAt = 0;
 function landLamps() { const d = lightLevel(dayClock, LightsMode.AUTO); streetLamps.land(d, game.clockS); streetLamps.step(d, game.clockS); }   // lit or dark at once for the clock's dark, and stepped here, as a paused game takes no steps
-function passPausedTime(dt: number) { if (game.started && stepClock(dayClock, dayPace, dt)) dayMoved = true; syncRealClock(); const now = performance.now(); if (!dayMoved || now - pausedSkyAt < PAUSED_SKY_MS) return false; pausedSkyAt = now; landLamps(); return true; }
+function passPausedTime(dt: number) { if (game.started && stepClock(dayClock, dayPace, dt)) dayMoved = true; syncRealClock(); const now = performance.now(); if (!dayMoved || now - pausedSkyAt < pausedSkyMs(dayPace)) return false; pausedSkyAt = now; landLamps(); return true; }
 function updateDaylight(dt: number) { syncRealClock(); if (dayMoved) { dayMoved = false; daylight.apply(skyAt(dayClock, sky)); } waterLook.tick(dt, daylight.sunIntensity > 0 ? (daylight.glint * sun.intensity) / daylight.sunIntensity : 0); }   // no direct sun midway through the night skip: 0, not 0/0
 
 // ---------- ground texture (also feeds the minimap: src/game/render/ground-texture.ts) ----------
