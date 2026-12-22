@@ -18,6 +18,7 @@ import {
 import { effectOf, hasSets, isPartSlot, PART_SHELVES, shelfFor, withSets } from './sim/car-parts';
 import { isHexColour } from './sim/colour';
 import type { Decal } from './sim/paint-jobs';
+import { RAGGAR_MAX, raggarOf } from './sim/raggar';
 import { SHOWROOM_VIEW_TABLE, SHOWROOM_VIEWS, type ShowroomView, turnFor } from './sim/showroom-views';
 import {
   accelOf,
@@ -508,7 +509,11 @@ export class Garage {
         const s = steerResponseOf(x);
         return s > 0 ? c.T.handling.steerResponseS / s : 1; // a response tuned to 0 (?tune=) follows at once: show it as the car's own
       },
-      [sa, sb] = [quickness(now), quickness(next)];
+      [sa, sb] = [quickness(now), quickness(next)],
+      [pa, pb] = [
+        raggarOf({ type: c.type, color: this.own.color, decal: this.own.decal, parts: this.own.parts }),
+        raggarOf({ type: c.type, color: this.want.paint, decal: this.want.decal, parts: this.want.parts }),
+      ];
     return [
       row('Toppfart', ta, tb, BAR_TOP_KMH, ta + ' km/h', tb + ' km/h'),
       row('Acceleration', aa, ab, BAR_ACC, aa.toFixed(1) + ' m/s²', ab.toFixed(1) + ' m/s²'),
@@ -520,6 +525,7 @@ export class Garage {
       row('Styrning', sa, sb, BAR_STEER, pct(sa), pct(sb)),
       // how hard a landing hits, which past a speed throws you off (sim/airtime.ts): only for a vehicle offered a part that softens it
       ...(this.softensLandings() ? [row('Landning', la, lb, 1, pct(la), pct(lb), true)] : []),
+      row('Raggarpoäng', pa, pb, RAGGAR_MAX, pa.toFixed(1), pb.toFixed(1)),
     ];
   }
 

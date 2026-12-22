@@ -276,6 +276,16 @@ describe("Plåt-Pelle's garage", () => {
     expect(crash).toMatchObject({ from: '100 %', to: '50 %', better: true });
   });
 
+  it('shows the Raggarpoäng a pick would give, 0 to 10', () => {
+    const t = onLift({ kr: 5000 });
+    t.skroten.open();
+    t.pick(GARAGE_SHELVES.DECAL, 'Flammor');
+    const row = t.garage.stats().find(r => r.label === 'Raggarpoäng');
+    expect(row).toMatchObject({ from: '0.0', better: true });
+    expect(Number(row?.to)).toBeGreaterThan(0);
+    expect(row?.toShare).toBeGreaterThan(row?.fromShare ?? 1);
+  });
+
   it('shows the bike’s tyres off the road and on the track as the driving model counts them', () => {
     const rows = (name: string) => {
       const t = onLift({ type: 'crosser' });
