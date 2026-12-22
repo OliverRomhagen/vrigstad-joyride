@@ -10,6 +10,7 @@ import { type Car, CarMode, type Fleet, NO_FLAT } from './cars';
 import { wrecked } from './health';
 import type { PlayerState } from './player';
 import {
+  AIM_CLIMB_MAX_RAD,
   newPlane,
   PlaneEvent,
   type PlaneStick,
@@ -41,7 +42,7 @@ const STAND_SLACK_M = 1.5;
 /** rad the camera comes down behind the plane per rad its aim climbs, flying with the mouse, so a climb looks up */
 const AIM_CAMERA_PITCH_PER_RAD = 0.6;
 /** the camera's pitch range as the mouse gives it on foot (rad): above the ground, and not straight down */
-const CAMERA_PITCH_MIN_RAD = 0.06,
+const CAMERA_PITCH_MIN_RAD = -0.25, // flying with the mouse, under the plane's height: a climb aimed steeply is seen from below
   CAMERA_PITCH_MAX_RAD = 1.25;
 
 /**
@@ -172,7 +173,7 @@ export class RcLab {
    */
   aimBy(dYaw: number, dPitch: number) {
     this.aimYaw = wrap(this.aimYaw + dYaw);
-    this.aimPitch = clamp(this.aimPitch - dPitch, -RC_PLANE.PITCH_MAX_RAD, RC_PLANE.PITCH_MAX_RAD);
+    this.aimPitch = clamp(this.aimPitch - dPitch, -RC_PLANE.PITCH_MAX_RAD, AIM_CLIMB_MAX_RAD);
   }
 
   /** The car you steer, while you steer the car: the loop draws the camera after it as it draws the car. */
@@ -322,16 +323,29 @@ export class RcLab {
       }
     } else if (this.now === ToyKind.PLANE || !this.planeResting) {
       const flying = this.now === ToyKind.PLANE,
-        event = stepPlane(
-          this.plane,
-          !flying
-            ? { bank: 0, climb: 0, throttle: 0 } // a model's failsafe: motor off, stick centred, so it glides down
-            : this.aiming && throttle === 0 && steer === 0
-              ? stickToward(this.plane, this.aimYaw, this.aimPitch, brake ? 0 : 1, this.stick) // the keys win while held
-              : { bank: steer, climb: this.g.invertClimb ? -throttle : throttle, throttle: brake ? 0 : 1 },
-          world,
-          dt,
-        );
+        byMouse = flying && this.aiming && throttle === 0 && steer === 0; // the keys win while held
+      if (!byMouse) {
+        // flown by keys, or with the setting off: the aim stays on the nose, so the mouse takes over from where it points
+        this.aimYaw = this.plane.h;
+        this.aimPitch = Math.min(this.plane.pitch, AIM_CLIMB_MAX_RAD);
+      }
+      const event = stepPlane(
+        this.plane,
+        !flying
+          ? { bank: 0, climb: 0, throttle: 0 } // a model's failsafe: motor off, stick centred, so it glides down
+          : byMouse
+            ? stickToward(
+                this.plane,
+                this.aimYaw,
+                this.aimPitch,
+                brake ? 0 : 1,
+                this.plane.y - world.groundAt(this.plane.x, this.plane.z),
+                this.stick,
+              )
+            : { bank: steer, climb: this.g.invertClimb ? -throttle : throttle, throttle: brake ? 0 : 1 },
+        world,
+        dt,
+      );
       if (event !== PlaneEvent.NONE) this.planeEvent = event;
       if (event === PlaneEvent.CRASHED || event === PlaneEvent.SPLASHED) {
         this.planeBrokenT = BROKEN_S;

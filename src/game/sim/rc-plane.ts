@@ -191,16 +191,39 @@ function breakUp(p: RcPlane, how: PlaneEvent, w: PlaneWorld) {
 const MOUSE_AIM = {
   BANK_PER_RAD: 2.5,
   CLIMB_PER_RAD: 3,
+  /**
+   * rad the nose may point down at most per m above the ground: near it the aim flares, so a dive aimed at the ground
+   * levels off and touches down sinking slower than CRASH_SINK_MS, where the keys' trim would level it by itself
+   */
+  FLARE_RAD_PER_M: 0.06,
 };
+/**
+ * rad the mouse may aim the plane's climb at most: under the steepest climb the motor holds above the stall (about 0.6
+ * rad), so an aim held there climbs rather than stalling over and over
+ */
+export const AIM_CLIMB_MAX_RAD = 0.5;
 
 /**
  * The stick that turns the plane's nose towards an aim: `yaw` a heading as the plane's (rad) and `pitch` nose up
  * positive (rad), the way the mouse points. It banks into the turn and pitches to the aim's climb, as a dogfighting
- * game's mouse aim does; `throttle` is passed through. Writes into `out` and returns it.
+ * game's mouse aim does; `throttle` is passed through. `heightM` is how high the plane flies over the ground. Writes
+ * into `out` and returns it.
  */
-export function stickToward(p: RcPlane, yaw: number, pitch: number, throttle: number, out: PlaneStick): PlaneStick {
+export function stickToward(
+  p: RcPlane,
+  yaw: number,
+  pitch: number,
+  throttle: number,
+  heightM: number,
+  out: PlaneStick,
+): PlaneStick {
   out.bank = clamp(wrap(yaw - p.h) * MOUSE_AIM.BANK_PER_RAD, -1, 1);
-  out.climb = clamp((pitch - p.pitch) * MOUSE_AIM.CLIMB_PER_RAD, -1, 1);
+  // with the motor off the nose goes no higher than the glide's, so a level aim glides down to land instead of stalling
+  const to = Math.max(
+    throttle < 0.1 ? Math.min(pitch, RC_PLANE.GLIDE_PITCH_RAD) : pitch,
+    -MOUSE_AIM.FLARE_RAD_PER_M * Math.max(0, heightM),
+  );
+  out.climb = clamp((to - p.pitch) * MOUSE_AIM.CLIMB_PER_RAD, -1, 1);
   out.throttle = throttle;
   return out;
 }

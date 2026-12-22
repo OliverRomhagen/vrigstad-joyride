@@ -186,10 +186,22 @@ describe('rc lab: flying with the mouse', () => {
     expect(s.lab.plane.pitch).toBeLessThan(0);
   });
 
-  it('flies by the keys while one is held, whatever the mouse points at', () => {
+  it('flies by the keys while one is held, and holds the heading they left it on', () => {
     const { lab } = flying();
     lab.aimBy(-Math.PI / 2, 0); // north
     for (let i = 0; i < 30; i++) lab.step(DT, 0, 1, false); // right: a bank to the south
     expect(lab.plane.roll).toBeGreaterThan(0);
+    const h = lab.plane.h;
+    for (let i = 0; i < 60; i++) lab.step(DT, 0, 0, false); // let go: no swing back north
+    expect(Math.abs(lab.plane.h - h)).toBeLessThan(0.3);
+    expect(lab.camera?.h).toBeCloseTo(lab.plane.h, 1);
+  });
+
+  it('glides down and lands with the motor off and the aim level', () => {
+    const { lab } = flying();
+    let steps = 0;
+    while (!lab.plane.onGround && !lab.plane.broken && steps++ < 60 * 30) lab.step(DT, 0, 0, true);
+    expect(lab.plane.broken).toBe(false);
+    expect(lab.plane.onGround).toBe(true);
   });
 });
