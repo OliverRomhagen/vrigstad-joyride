@@ -25,6 +25,7 @@ function storage(saved?: unknown, legacy?: unknown): SettingsStorage & { saved: 
 describe('Settings', () => {
   it('shows a lab experiment’s setting only while it is on', () => {
     expect(shownSettings(() => false)).not.toContain(SETTINGS.INVERT_CLIMB);
+    expect(shownSettings(() => false)).not.toContain(SETTINGS.FLY_WITH_MOUSE);
     expect(shownSettings(() => false)).toContain(SETTINGS.INVERT_LOOK);
     expect(shownSettings(id => id === 'rc')).toEqual(Object.values(SETTINGS));
   });
@@ -104,6 +105,7 @@ describe('Settings', () => {
       values: {
         'look-speed': 1.75,
         'invert-look': false,
+        'fly-with-mouse': true,
         'invert-climb': false,
         'cel-shaded': true,
         outlines: false,
