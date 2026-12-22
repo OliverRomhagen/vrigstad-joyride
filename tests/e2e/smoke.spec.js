@@ -1005,7 +1005,7 @@ test.describe('game (index.html)', () => {
     const { x, z, hour } = await state(page);
     await expect
       .poll(async () => (await state(page)).hour, { intervals: [250], timeout: 20_000 })
-      .toBeGreaterThan(hour + 0.005); // the day goes on behind the menu: about a second of real time
+      .toBeGreaterThan(hour + 0.5 / 3600); // the day goes on behind the menu: half a second of real time, as a set hour runs at the real pace
     await page.keyboard.down('KeyW'); // the game keys wait while paused
     await page.waitForTimeout(400);
     await page.keyboard.up('KeyW');
