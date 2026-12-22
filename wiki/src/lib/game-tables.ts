@@ -31,7 +31,7 @@ import { SHELF_LABELS } from '#game/garage';
 import { DMG_MAX, KORV_HP, RULLE_HP } from '#game/health';
 import { KIOSK_HOURS, type OpeningHours, SKROTEN_HOURS } from '#game/opening-hours';
 import { PART_SHELVES } from '#game/sim/car-parts';
-import { takesDecal, WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
+import { takesDecal, takesPaint, WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
 import { UPGRADES } from '#game/sim/upgrades';
 import { type CarType, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import { lineArc } from '#world/race-track';
@@ -113,11 +113,13 @@ function skrotenCars(): GameTable {
 
 function skrotenWork(): GameTable {
   const epaKmh = Math.round(UPGRADES.EPA_TOP_MS * 3.6);
-  // the vehicles he buys and mends but paints no decal on; the police car he never works on at all
-  const noDecal = vehicles
-    .filter(v => !takesDecal(v.type) && carPrice(v.type, undefined, 0) !== null)
-    .map(v => `the ${v.name}`)
-    .join(' or ');
+  // the vehicles he buys and mends but does no such job on; the police car he never works on at all
+  const without = (takes: (type: string) => boolean) =>
+    vehicles
+      .filter(v => !takes(v.type) && carPrice(v.type, undefined, 0) !== null)
+      .map(v => `the ${v.name}`)
+      .join(' or ');
+  const noPaint = without(takesPaint);
   return {
     title: 'The workshop',
     head: ['Shelf', 'Price', 'Does'],
@@ -131,14 +133,14 @@ function skrotenWork(): GameTable {
       ],
       [SHELF_LABELS.springs, fmtKr(UPGRADE_KR.springs), 'Grips and steers better'],
       [SHELF_LABELS.body, fmtKr(UPGRADE_KR.body), `${pct(1 - UPGRADES.BODY_DAMAGE)} less damage in a crash`],
-      [SHELF_LABELS.paint, fmtKr(RESPRAY_KR), 'Another of the colours the car comes in'],
+      [SHELF_LABELS.paint, fmtKr(RESPRAY_KR), `Another of the colours the car comes in; not on ${noPaint}`],
       [
         SHELF_LABELS.special,
         fmtKr(SPECIAL_PAINT_KR),
-        `One of his ${WORKSHOP_PAINTS.length} own colours, which no car comes in`,
+        `One of his ${WORKSHOP_PAINTS.length} own colours, which no car comes in; not on ${noPaint}`,
       ],
-      [SHELF_LABELS.special, fmtKr(CUSTOM_PAINT_KR), 'Any colour you mix on the colour wheel'],
-      [SHELF_LABELS.decal, fmtKr(DECAL_KR), `Flames, rally stripes or a start number; not on ${noDecal}`],
+      [SHELF_LABELS.special, fmtKr(CUSTOM_PAINT_KR), `Any colour you mix on the colour wheel; not on ${noPaint}`],
+      [SHELF_LABELS.decal, fmtKr(DECAL_KR), `Flames, rally stripes or a start number; not on ${without(takesDecal)}`],
     ],
     note: 'Each upgrade is bought once, for that car only, and the prices are the same for every car.',
   };

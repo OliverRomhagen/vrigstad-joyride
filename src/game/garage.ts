@@ -268,8 +268,12 @@ export class Garage {
   tabs(): readonly GarageTabDef[] {
     const fitting = new Set<string>(this.offer?.parts.map(p => p.slot)),
       upgrades = new Set<string>(this.offer?.upgrades.map(u => u.upgrade));
-    const shown = (cat: GarageShelf) =>
-      isPartSlot(cat) ? fitting.has(cat) : !UPGRADE_ORDER.includes(cat as Upgrade) || upgrades.has(cat);
+    const shown = (cat: GarageShelf) => {
+      if (isPartSlot(cat)) return fitting.has(cat);
+      if (UPGRADE_ORDER.includes(cat as Upgrade)) return upgrades.has(cat);
+      // the bike takes no paint, and so no decal over it: its own graphics are parts (#1814)
+      return cat === GARAGE_SHELVES.FIX || !!this.offer?.paints.length;
+    };
     return GARAGE_TABS.map(t => ({ ...t, cats: t.cats.filter(shown) })).filter(t => t.cats.length);
   }
   setShelf(cat: GarageShelf) {

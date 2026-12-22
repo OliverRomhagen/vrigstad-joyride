@@ -704,15 +704,13 @@ describe('parts in the garage', () => {
     const bike = onLift({ type: 'crosser' });
     bike.skroten.open();
     const paint = bike.garage.tabs().find(t => t.id === 'paint')!;
-    expect(paint.cats).toEqual(
-      expect.arrayContaining([
-        PART_SLOTS.BIKE_PLASTICS,
-        PART_SLOTS.BIKE_GRAPHICS,
-        PART_SLOTS.BIKE_NUMBER,
-        PART_SLOTS.BIKE_RIMS,
-      ]),
-    );
-    expect(paint.cats).not.toContain(PART_SLOTS.RIMS);
+    // no Lack, Speciallack or Dekor: its paint is part of its model (#1814)
+    expect(paint.cats).toEqual([
+      PART_SLOTS.BIKE_PLASTICS,
+      PART_SLOTS.BIKE_GRAPHICS,
+      PART_SLOTS.BIKE_NUMBER,
+      PART_SLOTS.BIKE_RIMS,
+    ]);
     const tractor = onLift({ type: 'traktor' });
     tractor.skroten.open();
     expect(tractor.garage.tabs().find(t => t.id === 'paint')!.cats).not.toContain(PART_SLOTS.RIMS);
