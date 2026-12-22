@@ -149,7 +149,7 @@ export const TOY_PARTS: readonly ToyPart[] = [
     sizeK: 0.45, // a shot that hits 4.3 cm across and splats 54 cm across, where the pickadoll's are 9.6 cm and 1.2 m; drawn 7 cm across (SHOT_MIN_M), to be followed by eye
   },
   // two blades turning each way, so the toy doesn't spin under them; 8 N lifts the helicopter's 3.9 N twice over, and
-  // still 1.36 times over with a pair of guns' 0.2 kg on its mounts
+  // still 1.57 times over with a pair of guns on its mounts (0.06 kg and 0.0015 kg/m of drag each, 0.12 kg the pair)
   { id: 'rotor', kind: ToyPartKind.MOTOR, name: 'Rotor', massKg: 0.1, dragKgPerM: 0.002, thrustN: 8 },
 ];
 
@@ -251,8 +251,11 @@ const MIN_THRUST_TO_WEIGHT = 0.45;
 const MIN_THROW_OVER_STALL = 1.2;
 /** its glide with the motor off (at RC_PLANE.GLIDE_PITCH_RAD) must be at least this many times its stall speed */
 const MIN_GLIDE_OVER_STALL = 1.15;
-/** a hovering build needs thrust of at least this share of its weight, or it barely climbs off the ground */
-const MIN_HOVER_THRUST_TO_WEIGHT = 1.3;
+/**
+ * m/s a hovering build must climb at least at full collective, or it barely leaves the ground: its rotor's pull over
+ * its weight, damped by the inflow, (T/W − 1)·g / RC_HELI.VERT_DAMP_PER_S; thrust about 1.38 times its weight
+ */
+export const MIN_HOVER_CLIMB_MS = 1.5;
 /** the steepest the mouse aims a climb (rad), and the share over the stall speed the aim's climb still holds */
 const AIM_CLIMB_CAP_RAD = 0.5,
   AIM_CLIMB_OVER_STALL = 1.4;
@@ -302,13 +305,19 @@ export function buildToy(build: ToyBuild, parts: readonly ToyPart[] = TOY_PARTS)
     );
     if (glideOverStall < MIN_GLIDE_OVER_STALL) return refused(ToyRefusal.NO_GLIDE);
   }
-  if (numbers.motion === ToyMotion.HOVERS && thrustN < MIN_HOVER_THRUST_TO_WEIGHT * massKg * RC_HELI.GRAVITY_MS2)
+  if (numbers.motion === ToyMotion.HOVERS && hoverClimbMs(numbers) < MIN_HOVER_CLIMB_MS)
     return refused(ToyRefusal.TOO_HEAVY);
   return { numbers, refusal: null };
 }
 
 // m/s below which the wing can't carry the weight: where lift, LIFT × wing area × v², is the weight
 const stallMs = (n: ToyNumbers) => Math.sqrt((RC_PLANE.GRAVITY_MS2 * n.massKg) / (LIFT_KG_PER_M3 * n.wingM2));
+
+/** m/s a hovering build climbs at full collective, once the inflow's damping has caught up with its rotor's pull. */
+export function hoverClimbMs(n: ToyNumbers) {
+  const g = RC_HELI.GRAVITY_MS2;
+  return ((n.thrustN / (n.massKg * g) - 1) * g) / RC_HELI.VERT_DAMP_PER_S;
+}
 
 /** A flying build's numbers for the flight model: its thrust, drag and stall, and the trainer's handling for the rest. */
 export function planeSpecOf(n: ToyNumbers): PlaneSpec {

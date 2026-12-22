@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HeliEvent, type HeliStick, newHeli, RC_HELI, type RcHeli, stepHeli } from '#game/sim/rc-heli';
+import { HeliEvent, type HeliStick, heliTopMs, newHeli, RC_HELI, type RcHeli, stepHeli } from '#game/sim/rc-heli';
 import type { PlaneWorld } from '#game/sim/rc-plane';
 
 const DT = 1 / 60;
@@ -74,6 +74,17 @@ describe('rc heli: moving', () => {
     expect(Math.abs(c.x)).toBeLessThan(1e-6);
   });
 
+  it('levels out at the top speed its tilt and drag give, and no faster on a diagonal stick', () => {
+    const straight = aloft(),
+      diagonal = aloft();
+    fly(straight, stick({ forward: 1 }), 20);
+    fly(diagonal, stick({ forward: 1, side: 1 }), 20);
+    expect(flat(straight)).toBeCloseTo(heliTopMs(RC_HELI), 1);
+    expect(heliTopMs(RC_HELI)).toBeCloseTo(10.9, 1);
+    expect(Math.hypot(diagonal.pitch, diagonal.roll)).toBeLessThanOrEqual(RC_HELI.TILT_MAX_RAD + 1e-9);
+    expect(flat(diagonal)).toBeLessThan(flat(straight) * 1.01);
+  });
+
   it('turns on the spot on the yaw stick', () => {
     const c = aloft();
     fly(c, stick({ yaw: 1 }), 0.5);
@@ -123,6 +134,39 @@ describe('rc heli: the ground', () => {
     c.h = Math.PI / 2; // east, towards the house
     expect(fly(c, stick({ forward: 1 }), 10, world)).toBe(HeliEvent.CRASHED);
     expect(c.y).toBe(0);
+  });
+
+  // a house east of x 5 whose roof is 4 m over the ground
+  const house = field({ roofAbove: x => (x > 5 ? 4 : Number.NEGATIVE_INFINITY) });
+
+  it('lands on a roof coming down onto it, rests there, and takes off from it again', () => {
+    const c = newHeli(10, 8, 0, 0);
+    c.onGround = false;
+    expect(fly(c, stick({ lift: -1 }), 20, house)).toBe(HeliEvent.LANDED);
+    expect(c.y).toBe(4);
+    expect(c.broken).toBe(false);
+    expect(fly(c, CENTRED, 1, house)).toBe(HeliEvent.NONE);
+    expect(c.y).toBe(4); // on the roof, not dropped to the ground under it
+    expect(fly(c, stick({ lift: 1 }), 1, house)).toBe(HeliEvent.TOOK_OFF);
+    fly(c, stick({ lift: 1 }), 1, house);
+    expect(c.y).toBeGreaterThan(6);
+  });
+
+  it('flies in over a roof from beside the house, and lands on it', () => {
+    const c = aloft(6, Math.PI / 2); // over the ground west of the house, above its roof, facing it
+    expect(fly(c, stick({ forward: 1 }), 2.5, house)).toBe(HeliEvent.NONE);
+    expect(fly(c, CENTRED, 5, house)).toBe(HeliEvent.NONE); // let go, it brakes to a spot over the roof
+    expect(c.x).toBeGreaterThan(7);
+    expect(fly(c, stick({ lift: -1 }), 20, house)).toBe(HeliEvent.LANDED);
+    expect(c.y).toBe(4);
+  });
+
+  it('crashes onto a roof coming down too fast, and lies on the roof', () => {
+    const c = newHeli(10, 5, 0, 0);
+    c.onGround = false;
+    c.vy = -1.5 * RC_HELI.CRASH_SINK_MS;
+    expect(fly(c, stick({ lift: -1 }), 5, house)).toBe(HeliEvent.CRASHED);
+    expect(c.y).toBe(4);
   });
 
   it('splashes into the water, however gently it comes down', () => {

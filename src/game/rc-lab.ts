@@ -11,7 +11,16 @@ import { type Car, CarMode, type Fleet, NO_FLAT } from './cars';
 import { wrecked } from './health';
 import type { Toys } from './net/toys';
 import type { PlayerState } from './player';
-import { HeliEvent, type HeliSpec, type HeliStick, newHeli, type RcHeli, stepHeli } from './sim/rc-heli';
+import {
+  HeliEvent,
+  type HeliSpec,
+  type HeliStick,
+  heliFloorAt,
+  heliTopMs,
+  newHeli,
+  type RcHeli,
+  stepHeli,
+} from './sim/rc-heli';
 import {
   newPlane,
   PlaneEvent,
@@ -202,15 +211,18 @@ export const TOY_PITCH_RAD: Readonly<Record<ToyKind, number>> = {
 };
 /** the helicopter's yaw stick per rad between its nose and where the mouse points, flying with the mouse */
 const HELI_AIM_YAW_PER_RAD = 3;
-/** the collective's share with the remote put down: a model's failsafe, sinking it slowly to land where it is (m/s ~1.2) */
-const HELI_FAILSAFE_LIFT = -0.3;
+/**
+ * the collective with the remote put down: a model's failsafe, sinking it to land where it is, as Down held does (about
+ * 2.35 m/s, under RC_HELI.CRASH_SINK_MS), so it is down before it drifts far
+ */
+const HELI_FAILSAFE_LIFT = -1;
+/** m above the ground under it a helicopter resting on a roof is, at least, so its remote is taken from the range */
+const HELI_ON_ROOF_M = 0.5;
 /** s the rotor takes to spin up or down to what the collective asks */
 const ROTOR_RESPONSE_S = 0.4;
 /** the rotor's share of its full turns resting with the remote in your hand, and hovering */
 const ROTOR_IDLE = 0.3,
   ROTOR_HOVER = 0.75;
-/** m/s the helicopter flies at full tilt (RC_HELI's drag), for the view widening with speed */
-const HELI_TOP_MS = 11;
 
 /** A flying toy's pose: the plane's or the helicopter's, as it is or between two steps. */
 type FlyerPose = { x: number; y: number; z: number; h: number; pitch: number; roll: number };
@@ -277,6 +289,7 @@ export class RcLab {
   // the helicopter (#703): its hover numbers, its stand, before the last step, and how it last came down
   readonly heli: RcHeli;
   private heliSpec: HeliSpec = heliSpecOf(built(DEFAULT_BUILDS.RC_HELI));
+  private heliTop = heliTopMs(this.heliSpec); // m/s at full tilt, for the view widening with speed
   private readonly heliHome: { x: number; z: number; h: number };
   private heliBrokenT = 0;
   private readonly heliBefore: FlyerPose = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
@@ -420,7 +433,11 @@ export class RcLab {
     return this.now ? this.lastSignal : 1;
   }
 
-  /** The toy within reach of your hands, if you could take its remote now. */
+  /**
+   * The toy whose remote you could take now: the helicopter in the air within its remote's range, which you take back
+   * from where you stand before it sinks away, else a toy within reach of your hands, else the helicopter resting on a
+   * roof within the range.
+   */
   near(): ToyKind | null {
     const { game, player } = this.g;
     if (
@@ -433,14 +450,22 @@ export class RcLab {
       game.titleCardT > 0
     )
       return null;
+    const c = this.heli,
+      // its signal must be clear (not breaking up), so the remote isn't dropped again a moment later
+      heliInRange =
+        !c.broken &&
+        this.heliBrokenT <= 0 &&
+        Math.hypot(c.x - player.x, c.z - player.z) < RANGE_M[ToyKind.HELI] * SIGNAL_FADE_FROM;
+    if (heliInRange && !c.onGround) return ToyKind.HELI;
     const dCar = this.carBrokenT > 0 ? Infinity : Math.hypot(this.car.x - player.x, this.car.z - player.z),
       dPlane =
         this.planeBrokenT > 0 || !this.planeResting
           ? Infinity
           : Math.hypot(this.plane.x - player.x, this.plane.z - player.z),
-      dHeli = !this.heliResting ? Infinity : Math.hypot(this.heli.x - player.x, this.heli.z - player.z);
-    if (Math.min(dCar, dPlane, dHeli) > REACH_M) return null;
-    return dHeli < Math.min(dCar, dPlane) ? ToyKind.HELI : dCar <= dPlane ? ToyKind.CAR : ToyKind.PLANE;
+      dHeli = heliInRange ? Math.hypot(c.x - player.x, c.z - player.z) : Infinity;
+    if (Math.min(dCar, dPlane, dHeli) <= REACH_M)
+      return dHeli < Math.min(dCar, dPlane) ? ToyKind.HELI : dCar <= dPlane ? ToyKind.CAR : ToyKind.PLANE;
+    return heliInRange && this.heliOnRoof ? ToyKind.HELI : null;
   }
 
   /** What E does here, for the prompt: null when it does nothing of the toys'. */
@@ -779,7 +804,7 @@ export class RcLab {
       v.h = this.aiming ? this.aimYaw : this.heli.h;
       v.pitch = null; // the mouse up and down tilts the camera, flying with it too (aimBy)
       v.v = Math.hypot(this.heli.vx, this.heli.vz);
-      v.topMs = HELI_TOP_MS;
+      v.topMs = this.heliTop;
     } else {
       Object.assign(v, PLANE_CAMERA);
       const aiming = this.aiming;
@@ -1022,15 +1047,16 @@ export class RcLab {
     }
   }
 
-  // m the helicopter's skids are above the ground under it
+  // m the helicopter's skids are above what they would land on under it: the ground, or a roof
   private get heliHeight() {
     const c = this.heli;
-    return Math.max(0, c.y - this.g.world.groundAt(c.x, c.z));
+    return Math.max(0, c.y - heliFloorAt(this.g.world, c.x, c.z));
   }
 
-  // on its skids and whole, where its remote can be taken
-  private get heliResting() {
-    return this.heli.onGround && !this.heli.broken && this.heliBrokenT <= 0;
+  // resting on a roof, out of your hands' reach, where its remote is taken back from within its range
+  private get heliOnRoof() {
+    const c = this.heli;
+    return c.onGround && c.y - this.g.world.groundAt(c.x, c.z) > HELI_ON_ROOF_M;
   }
 
   private get heliReport() {

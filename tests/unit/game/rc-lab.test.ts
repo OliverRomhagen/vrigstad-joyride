@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { type Car, CarMode, newCar } from '#game/cars';
 import { RANGE_M, RcLab, signalAt, TOY_PITCH_RAD, ToyKind } from '#game/rc-lab';
 import { HeliEvent } from '#game/sim/rc-heli';
-import { RC_PLANE } from '#game/sim/rc-plane';
+import { type PlaneWorld, RC_PLANE } from '#game/sim/rc-plane';
 import type { GunShot } from '#game/sim/toy-guns';
 import { DEFAULT_BUILDS, ToySlot, VARIANT_BUILDS } from '#game/sim/toy-parts';
 import { specFor } from '#game/sim/vehicle-spec';
@@ -10,8 +10,9 @@ import { specFor } from '#game/sim/vehicle-spec';
 const DT = 1 / 60;
 
 // the toys' stand at (0, 0), facing east: the car there, the plane 1.6 m south of it and the helicopter 3.2 m, on flat
-// ground with no houses
-function setup(mouseFlies = false, invertClimb = false) {
+// ground with no houses, unless `world` has some
+const FLAT: PlaneWorld = { groundAt: () => 0, roofAbove: () => Number.NEGATIVE_INFINITY, inWater: () => false };
+function setup(mouseFlies = false, invertClimb = false, world = FLAT) {
   const game = { started: true, inCar: false, onRoof: false, titleCardT: 0 },
     view = { camYaw: Math.PI / 2, camPitch: 0.3, lookOff: 0 },
     player = { x: -1, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: Math.PI / 2, speed: 0, phase: 0 },
@@ -40,7 +41,7 @@ function setup(mouseFlies = false, invertClimb = false) {
       addCar: (type, x, z, h, mode, _model, colour) => newCar(type, x, z, h, mode, specFor(type), colour),
       placeCar: () => {},
       collide: () => false,
-      world: { groundAt: () => 0, roofAbove: () => Number.NEGATIVE_INFINITY, inWater: () => false },
+      world,
       toast: msg => {
         toasts.push(msg);
       },
@@ -327,8 +328,8 @@ describe('rc lab: the plane’s guns', () => {
 
 describe('rc lab: the helicopter', () => {
   // beside the helicopter at its stand, 3.2 m south of the car, with its remote taken
-  const flying = (mouseFlies = false) => {
-    const s = setup(mouseFlies);
+  const flying = (mouseFlies = false, world = FLAT) => {
+    const s = setup(mouseFlies, false, world);
     s.player.x = 0;
     s.player.z = 3.6;
     expect(s.lab.near()).toBe(ToyKind.HELI);
@@ -417,6 +418,52 @@ describe('rc lab: the helicopter', () => {
     while (!lab.heli.onGround && steps++ < 60 * 60) lab.step(DT, 0, 0, false);
     expect(lab.heli.onGround).toBe(true);
     expect(lab.heli.broken).toBe(false);
+  });
+
+  it('put down in the air, sinks to land as Down held does, and E takes its remote back from where you stand', () => {
+    const { lab, player } = flying();
+    climb(lab, 2);
+    for (let i = 0; i < 150; i++) lab.step(DT, 1, 0, false); // away east, out of your hands' reach
+    lab.press(); // the remote down
+    expect(lab.steering).toBeNull();
+    for (let i = 0; i < 120; i++) lab.step(DT, 0, 0, false);
+    expect(lab.heli.onGround).toBe(false);
+    expect(lab.heli.vy).toBeCloseTo(-2.35, 1); // the failsafe's sink
+    expect(Math.hypot(lab.heli.x - player.x, lab.heli.z - player.z)).toBeGreaterThan(10);
+    expect(lab.near()).toBe(ToyKind.HELI);
+    expect(lab.prompt).toBe('Fly the RC helicopter');
+    lab.press();
+    expect(lab.steering).toBe(ToyKind.HELI);
+    climb(lab, 1);
+    expect(lab.heli.vy).toBeGreaterThan(0); // flown again
+  });
+
+  it('lands on a roof and waits there, its remote taken from the ground below', () => {
+    // a house from 6 m to 40 m east, its roof 4 m up
+    const house = { ...FLAT, roofAbove: (x: number) => (x > 6 && x < 40 ? 4 : Number.NEGATIVE_INFINITY) },
+      { lab, held, player } = flying(false, house);
+    climb(lab, 2.5);
+    expect(lab.heli.y).toBeGreaterThan(6);
+    for (let i = 0; i < 90; i++) lab.step(DT, 1, 0, false); // east, over the roof
+    for (let i = 0; i < 300; i++) lab.step(DT, 0, 0, false); // let go, it brakes to a spot
+    expect(lab.heli.x).toBeGreaterThan(8);
+    expect(lab.heli.x).toBeLessThan(38);
+    held.down = true;
+    let steps = 0;
+    while (!lab.heli.onGround && steps++ < 60 * 20) lab.step(DT, 0, 0, false);
+    expect(lab.report.heliEvent).toBe(HeliEvent.LANDED);
+    expect(lab.heli.y).toBe(4);
+    expect(lab.plate?.name).toContain(' 0 m '); // its height over the roof it stands on
+    held.down = false;
+    lab.press();
+    for (let i = 0; i < 60; i++) lab.step(DT, 0, 0, false);
+    expect(lab.heli.y).toBe(4); // still on the roof
+    expect(lab.near()).toBe(ToyKind.PLANE); // a toy in your hands' reach comes first
+    player.x = -6; // a few steps west, away from the stand
+    expect(lab.near()).toBe(ToyKind.HELI);
+    lab.press();
+    climb(lab, 1);
+    expect(lab.heli.y).toBeGreaterThan(5);
   });
 
   it('turns where the mouse points, flying with the mouse, and slides sideways on A/D', () => {

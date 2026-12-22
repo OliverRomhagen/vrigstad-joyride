@@ -37,9 +37,15 @@ export const RC_HELI = {
   CRASH_SINK_MS: 3,
   CRASH_TILT_RAD: 0.3,
   CRASH_SLIDE_MS: 4,
-  /** m above the ground where the rotor runs out of climb, so it can't rise out of sight */
+  /** m above the ground (or the roof) where the rotor runs out of climb, so it can't rise out of sight */
   CEILING_M: 60,
 };
+
+/**
+ * m the skids may have been under a roof's top on the step before they reach it and still set down on it rather than fly
+ * into its wall: what one step climbs up a roof's pitch (0.7 m a metre) at the helicopter's top speed, with some to spare
+ */
+const ROOF_SLACK_M = 0.15;
 /** A helicopter's numbers: the coaxial toy's (RC_HELI), or a build's (./toy-parts.ts). */
 export type HeliSpec = typeof RC_HELI;
 
@@ -85,6 +91,21 @@ export interface HeliStick {
   yaw: number;
 }
 
+/**
+ * What the skids rest on at (x, z), in the terrain's heights (m): the roof's top over it, or the ground where no roof is.
+ * Roofs are landing pads (pitched ones too: it sets down level on the slope where it touches it).
+ */
+export function heliFloorAt(w: PlaneWorld, x: number, z: number) {
+  const ground = w.groundAt(x, z),
+    roof = w.roofAbove(x, z);
+  return roof > 0 ? ground + roof : ground;
+}
+
+/** m/s the helicopter levels out at in level flight at full tilt, where the tilt's push, g·tan(tilt), meets the drag */
+export function heliTopMs(H: HeliSpec) {
+  return Math.sqrt((H.GRAVITY_MS2 * Math.tan(H.TILT_MAX_RAD)) / H.DRAG_PER_M);
+}
+
 /** A helicopter resting on its skids at (x, z), nose towards h. */
 export function newHeli(x: number, y: number, z: number, h: number): RcHeli {
   return { x, y, z, h, pitch: 0, roll: 0, vx: 0, vy: 0, vz: 0, onGround: true, broken: false };
@@ -101,13 +122,12 @@ export function stepHeli(c: RcHeli, stick: HeliStick, w: PlaneWorld, dt: number,
   if (c.onGround) {
     // on its skids it sits still, level, until the collective pulls more than its weight
     c.pitch = c.roll = c.vx = c.vy = c.vz = 0;
-    c.y = w.groundAt(c.x, c.z);
+    c.y = heliFloorAt(w, c.x, c.z);
     if (lift <= 0) return HeliEvent.NONE;
     c.onGround = false;
     return HeliEvent.TOOK_OFF;
   }
-  const ground = w.groundAt(c.x, c.z),
-    height = c.y - ground,
+  const height = c.y - heliFloorAt(w, c.x, c.z),
     // the collective's share: above the hover share climbs, below it sinks; the climb fades out towards the ceiling
     share =
       lift >= 0
@@ -129,42 +149,50 @@ export function stepHeli(c: RcHeli, stick: HeliStick, w: PlaneWorld, dt: number,
     pitchTo =
       -fwd * H.TILT_MAX_RAD + (1 - Math.abs(fwd)) * clamp(vFwd * H.HOLD_RAD_PER_MS, -H.TILT_MAX_RAD, H.TILT_MAX_RAD),
     rollTo =
-      side * H.TILT_MAX_RAD - (1 - Math.abs(side)) * clamp(vSide * H.HOLD_RAD_PER_MS, -H.TILT_MAX_RAD, H.TILT_MAX_RAD);
-  c.pitch = easeTo(c.pitch, pitchTo, H.TILT_RESPONSE_S, dt);
-  c.roll = easeTo(c.roll, rollTo, H.TILT_RESPONSE_S, dt);
+      side * H.TILT_MAX_RAD - (1 - Math.abs(side)) * clamp(vSide * H.HOLD_RAD_PER_MS, -H.TILT_MAX_RAD, H.TILT_MAX_RAD),
+    // the tilt pitch and roll make together, no more than the steepest, so a diagonal stick isn't faster than a straight one
+    tiltTo = Math.hypot(pitchTo, rollTo),
+    tiltScale = tiltTo > H.TILT_MAX_RAD ? H.TILT_MAX_RAD / tiltTo : 1;
+  c.pitch = easeTo(c.pitch, pitchTo * tiltScale, H.TILT_RESPONSE_S, dt);
+  c.roll = easeTo(c.roll, rollTo * tiltScale, H.TILT_RESPONSE_S, dt);
   const aFwd = H.GRAVITY_MS2 * Math.tan(-c.pitch),
     aSide = H.GRAVITY_MS2 * Math.tan(c.roll),
     speed = Math.hypot(c.vx, c.vz),
     drag = H.DRAG_PER_M * speed; // times the velocity: the speed squared, against it
   c.vx += (aFwd * fx + aSide * rx - drag * c.vx) * dt;
   c.vz += (aFwd * fz + aSide * rz - drag * c.vz) * dt;
+  const yBefore = c.y;
   c.x += c.vx * dt;
   c.y += c.vy * dt;
   c.z += c.vz * dt;
 
   const under = w.groundAt(c.x, c.z),
-    roof = w.roofAbove(c.x, c.z);
-  if (roof > 0 && c.y - under < roof) return breakUp(c, HeliEvent.CRASHED, w); // into a house: a wall or its roof
-  if (c.y > under) return HeliEvent.NONE;
-  // down on the ground
-  c.y = under;
-  if (w.inWater(c.x, c.z)) return breakUp(c, HeliEvent.SPLASHED, w);
+    roof = w.roofAbove(c.x, c.z),
+    floor = roof > 0 ? under + roof : under;
+  // under a roof's top it came in from beside the house, into its wall, unless it was over the top a step ago: that is
+  // a landing on the roof, as on the ground
+  if (roof > 0 && c.y < floor && yBefore < floor - ROOF_SLACK_M) return breakUp(c, HeliEvent.CRASHED, under);
+  if (c.y > floor) return HeliEvent.NONE;
+  // down on the ground, or on a roof
+  c.y = floor;
+  if (w.inWater(c.x, c.z)) return breakUp(c, HeliEvent.SPLASHED, floor);
   if (
     -c.vy > H.CRASH_SINK_MS ||
     Math.abs(c.pitch) > H.CRASH_TILT_RAD ||
     Math.abs(c.roll) > H.CRASH_TILT_RAD ||
     Math.hypot(c.vx, c.vz) > H.CRASH_SLIDE_MS
   )
-    return breakUp(c, HeliEvent.CRASHED, w);
+    return breakUp(c, HeliEvent.CRASHED, floor);
   c.onGround = true;
   c.pitch = c.roll = c.vx = c.vy = c.vz = 0;
   return HeliEvent.LANDED;
 }
 
-// broken, it falls where it is: off a wall it ends at the wall's foot, not where it hit in the air
-function breakUp(c: RcHeli, how: HeliEvent, w: PlaneWorld) {
+// broken, it lies at `y`: off a wall it ends at the wall's foot, not where it hit in the air; landed too hard on a roof,
+// on the roof
+function breakUp(c: RcHeli, how: HeliEvent, y: number) {
   c.broken = true;
   c.vx = c.vy = c.vz = 0;
-  c.y = w.groundAt(c.x, c.z);
+  c.y = y;
   return how;
 }
