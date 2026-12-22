@@ -4,6 +4,7 @@
 // saying what it is and its unit (tests/unit/wiki/game-docs.test.ts). That comment is for developers; what players read is
 // written here.
 
+import { rc as raceways } from '#data/vrigstad.json'; // only the raceways, read on the server
 import { DRIVING } from '#game/cars';
 import { clockText } from '#game/day-cycle';
 import {
@@ -33,6 +34,7 @@ import { PART_SHELVES } from '#game/sim/car-parts';
 import { takesDecal, WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
 import { UPGRADES } from '#game/sim/upgrades';
 import { type CarType, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
+import { lineArc } from '#world/race-track';
 import { kmh } from './units';
 
 export type GameTable = {
@@ -60,7 +62,13 @@ export const GAME_FACTS: Record<string, () => GameFact> = {
   'kiosk-hours': () => hours(KIOSK_HOURS),
   'skroten-hours': () => hours(SKROTEN_HOURS),
   'drift-from': () => ({ label: 'Drifts from', value: `${kmh(DRIVING.DRIFT_MIN_V)} km/h` }),
+  // Hagabanan is the one raceway in the data, as the game's `go hagabanan` assumes
+  'track-length': () => ({ label: 'Lap', value: `${km(lineArc(raceways[0].loop, true))} km` }),
+  'dirt-grip': () => ({ label: 'Grip on the dirt', value: `${Math.round(DRIVING.DIRT_GRIP * 100)} % of a road's` }),
 };
+
+// metres as km to one decimal, as a place's "Where" line gives its distance (whereabouts.ts): 1.7
+const km = (m: number) => (m / 1000).toFixed(1);
 
 // in the same Swedish style as the prizes (10 000), and to one decimal when it isn't whole (1 in 12.5)
 const oneIn = (tickets: number) =>

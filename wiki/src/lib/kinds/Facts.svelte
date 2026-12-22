@@ -39,5 +39,7 @@ dt {
 dd {
   margin: 0;
   text-align: right;
+  text-wrap: pretty; /* a long value, such as where a place is, breaks without a lone last word */
+  font-variant-numeric: tabular-nums; /* opening hours one under the other, digit for digit */
 }
 </style>
