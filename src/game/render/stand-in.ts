@@ -17,7 +17,7 @@ export interface StandSpot {
   yaw: number;
 }
 
-/** Where a stand-in goes. */
+/** What a stand-in needs: the scene, your own body to leave out, and which bodies to make. */
 export interface StandInDeps {
   scene: Pick<THREE.Object3D, 'add' | 'remove'>;
   /** your own body: left out of the picture while another stands in */

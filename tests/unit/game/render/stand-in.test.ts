@@ -40,6 +40,7 @@ describe('StandIn', () => {
     const body = scene.children.find(o => o !== own);
     expect(body?.position.toArray()).toEqual([40, 2, -15]);
     expect(body?.rotation.x).toBe(0);
+    expect(body?.rotation.z).toBe(0);
     expect(body?.rotation.y).toBeCloseTo(1.2);
   });
 
