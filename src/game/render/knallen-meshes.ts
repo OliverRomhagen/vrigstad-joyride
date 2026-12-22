@@ -31,20 +31,20 @@ import {
 } from '#game/knallen-round';
 import { col } from '#world/three-legacy';
 import { glowDot } from './car-glow';
-import { castMesh } from './cast-mesh';
+import { type CastWalker, castMesh, castWalker, swingLegs } from './cast-mesh';
 import { boxGeo, paintMat } from './models';
 import { type Pose, Smoothing } from './smoothing';
 
 const FACE_TURN = Math.PI; // the cast faces +z, and a heading of 0 looks along −z
-const BOB_M = 0.04, // how far each step lifts them (m)
-  STRIDE_M = 0.7; // a step's length (m): two bobs a stride
+const STRIDE_M = 0.7, // a step's length (m): each leg swings forward and back over two
+  LEG_SWING_RAD = 0.35; // each leg swings this far either way, as Plåt-Pelle's
 // Draugr's skulk: hunched forward over his creeping feet, swaying side to side with each step, and dead still when he
 // freezes, hunched less, as if listening (rad)
 const SKULK_LEAN = 0.16,
   FROZEN_LEAN = 0.07,
   SKULK_SWAY = 0.09,
   SKULK_STRIDE_M = 0.45, // shorter steps than a walk (m)
-  SKULK_BOB_M = 0.02,
+  SKULK_LEG_SWING_RAD = 0.22, // his creeping legs swing this far either way: short steps
   SETTLE_PER_S = 13; // how fast he eases to his new lean and sway (1/s): most of the way there in about a fifth of a second
 
 // Knallen's lantern at night: its glass lit, a soft warm halo round it and a warm pool of light on the ground round the
@@ -88,7 +88,8 @@ const _at: Pose = { x: 0, z: 0, h: 0 };
 export class KnallenMeshes {
   private readonly g: KnallenMeshDeps;
   private readonly smoothing = new Smoothing();
-  private readonly meshes: Record<KnallenCastId, THREE.Mesh>;
+  private readonly walkers: Record<KnallenCastId, CastWalker>; // the three standing, their legs apart so they swing
+  private readonly meshes: Record<KnallenCastId, THREE.Group>; // and each one's root, turned, leant and bobbed
   private readonly posed: readonly Readonly<Pose>[]; // the three smoothed, made once: the round and Draugr keep their objects
   private readonly lantern = new THREE.Group(); // at Knallen's feet as he sits by the fire, lit, at night
   private readonly knallenSat: THREE.Mesh; // the two sat at the camp: Knallen on his crate,
@@ -98,6 +99,8 @@ export class KnallenMeshes {
   private readonly pool: THREE.Mesh; // the lantern's light on the ground round the camp
   private lean = FROZEN_LEAN; // Draugr's lean and sway as drawn, easing to what his creeping wants (rad)
   private sway = 0;
+  private skulkSwing = 0; // his legs' swing as drawn (rad), easing as his sway does, so a freeze stops them softly
+  private readonly swingById = { [KnallenCastId.KNALLEN]: 0, [KnallenCastId.DRAGEN]: 0 }; // and Knallen's and Dragen's, easing to standing when a walk ends
   private lastS = -1; // the game's time the last frame was drawn at (s); −1 before the first, which moves nothing
   // whether a frame has drawn them yet: everything is shown on the first, by day too, so the ink pass bakes their edges and
   // rebuilds the shared shaders then, at load, and not as a hitch at dusk (toon-style.ts)
@@ -106,10 +109,15 @@ export class KnallenMeshes {
   constructor(g: KnallenMeshDeps) {
     this.g = g;
     this.posed = [g.pose, g.pose.dragen, g.draugr];
+    this.walkers = {
+      [KnallenCastId.KNALLEN]: castWalker(knallen()),
+      [KnallenCastId.DRAGEN]: castWalker(DRAGEN),
+      [KnallenCastId.DRAUGR]: castWalker(DRAUGR),
+    };
     this.meshes = {
-      [KnallenCastId.KNALLEN]: castMesh(knallen()),
-      [KnallenCastId.DRAGEN]: castMesh(DRAGEN),
-      [KnallenCastId.DRAUGR]: castMesh(DRAUGR),
+      [KnallenCastId.KNALLEN]: this.walkers[KnallenCastId.KNALLEN].root,
+      [KnallenCastId.DRAGEN]: this.walkers[KnallenCastId.DRAGEN].root,
+      [KnallenCastId.DRAUGR]: this.walkers[KnallenCastId.DRAUGR].root,
     };
     for (const [id, m] of Object.entries(this.meshes)) {
       m.name = id;
@@ -194,10 +202,10 @@ export class KnallenMeshes {
       dt = this.lastS < 0 ? 0 : Math.max(0, t - this.lastS);
     this.lastS = t;
     this.drawnOnce = true;
-    this.place(this.meshes[KnallenCastId.KNALLEN], pose, alpha, walking ? pose.walked : 0);
-    this.place(this.meshes[KnallenCastId.DRAGEN], pose.dragen, alpha, walking ? pose.walked : 0);
-    this.place(this.knallenSat, pose, alpha, 0);
-    this.place(this.dragenSat, pose.dragen, alpha, 0);
+    this.walk(KnallenCastId.KNALLEN, pose, alpha, walking ? pose.walked : 0, dt);
+    this.walk(KnallenCastId.DRAGEN, pose.dragen, alpha, walking ? pose.dragen.walked : 0, dt);
+    this.place(this.knallenSat, pose, alpha);
+    this.place(this.dragenSat, pose.dragen, alpha);
     this.meshes[KnallenCastId.KNALLEN].visible = all || !atCamp;
     this.knallenSat.visible = all || atCamp;
     this.meshes[KnallenCastId.DRAGEN].visible = all || (!atCamp && !pose.night);
@@ -215,14 +223,12 @@ export class KnallenMeshes {
       moving = draugr.speed > 0,
       stride = (draugr.walked / SKULK_STRIDE_M) * Math.PI;
     this.smoothing.between(draugr, alpha, _at);
-    m.position.set(
-      _at.x,
-      this.g.groundAt(_at.x, _at.z) + (moving ? Math.abs(Math.sin(stride)) * SKULK_BOB_M : 0),
-      _at.z,
-    );
     const settle = 1 - Math.exp(-dt * SETTLE_PER_S); // the share of the way there this frame, the same at any frame rate
     this.lean += ((moving ? SKULK_LEAN : FROZEN_LEAN) - this.lean) * settle;
     this.sway += ((moving ? Math.sin(stride) * SKULK_SWAY : 0) - this.sway) * settle;
+    this.skulkSwing += ((moving ? Math.sin(stride) * SKULK_LEG_SWING_RAD : 0) - this.skulkSwing) * settle;
+    const drop = swingLegs(this.walkers[KnallenCastId.DRAUGR], this.skulkSwing);
+    m.position.set(_at.x, this.g.groundAt(_at.x, _at.z) - drop, _at.z);
     m.rotation.set(this.lean, FACE_TURN - _at.h, this.sway);
   }
 
@@ -237,11 +243,29 @@ export class KnallenMeshes {
     halo.scale.setScalar(FIRE_HALO_M * (0.9 + 0.1 * f));
   }
 
-  // `m` where `p` is drawn this frame, bobbing with each step while `walked` runs on
-  private place(m: THREE.Object3D, p: Readonly<Pose>, alpha: number, walked: number) {
+  // Knallen or Dragen where `p` is drawn this frame, their legs swinging while `walked` (their own, m) runs on: each leg
+  // forward and back over two steps, highest as they pass each other, and easing to standing once it's back to 0
+  private walk(
+    id: typeof KnallenCastId.KNALLEN | typeof KnallenCastId.DRAGEN,
+    p: Readonly<Pose>,
+    alpha: number,
+    walked: number,
+    dt: number,
+  ) {
+    const m = this.meshes[id];
+    this.swingById[id] = walked
+      ? Math.sin((walked / STRIDE_M) * Math.PI) * LEG_SWING_RAD
+      : this.swingById[id] * Math.exp(-dt * SETTLE_PER_S);
     this.smoothing.between(p, alpha, _at);
-    const bob = walked ? Math.abs(Math.sin((walked / STRIDE_M) * Math.PI)) * BOB_M : 0;
-    m.position.set(_at.x, this.g.groundAt(_at.x, _at.z) + bob, _at.z);
+    const drop = swingLegs(this.walkers[id], this.swingById[id]);
+    m.position.set(_at.x, this.g.groundAt(_at.x, _at.z) - drop, _at.z);
+    m.rotation.y = FACE_TURN - _at.h;
+  }
+
+  // `m`, still, where `p` is drawn this frame
+  private place(m: THREE.Object3D, p: Readonly<Pose>, alpha: number) {
+    this.smoothing.between(p, alpha, _at);
+    m.position.set(_at.x, this.g.groundAt(_at.x, _at.z), _at.z);
     m.rotation.y = FACE_TURN - _at.h;
   }
 }
