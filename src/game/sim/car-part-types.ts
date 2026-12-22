@@ -6,6 +6,8 @@ import type { CarType } from './vehicle-spec';
 /** The places on a car that take a part. Extended by each part's PR. */
 export const PART_SLOTS = {
   RIMS: 'rims',
+  LGF: 'lgf',
+  DICE: 'dice',
   FINISH: 'finish',
   VINYL: 'vinyl',
   STICKER: 'sticker',
