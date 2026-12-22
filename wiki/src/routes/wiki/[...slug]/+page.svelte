@@ -1,4 +1,5 @@
 <script lang="ts">
+import { LINKED_FROM_ID } from '#lib/anchors';
 import Head from '#lib/Head.svelte';
 import Infobox from '#lib/kinds/Infobox.svelte';
 import PageHead from '#lib/PageHead.svelte';
@@ -48,7 +49,7 @@ const stackedRole = (t: { endsWithSentence?: boolean }, role: string) => (t.ends
       <section>
         <h2 id={t.id}>{t.title}</h2>
         <div class="table-wrap">
-          <table class={['data-table', { stacked: t.endsWithSentence }]} role={stackedRole(t, 'table')}>
+          <table class={['data-table', 'game-table', { stacked: t.endsWithSentence }]} role={stackedRole(t, 'table')}>
             <thead role={stackedRole(t, 'rowgroup')}>
               <tr role={stackedRole(t, 'row')}>
                 {#each t.head as heading}
@@ -73,20 +74,19 @@ const stackedRole = (t: { endsWithSentence?: boolean }, role: string) => (t.ends
         {/if}
       </section>
     {/each}
+    <!-- in the prose's column, so it is as wide as the text above it -->
+    {#if data.backlinks.length}
+      <aside class="backlinks" aria-labelledby={LINKED_FROM_ID}>
+        <h2 id={LINKED_FROM_ID}>Linked from</h2>
+        <ul>
+          {#each data.backlinks as b (b.slug)}
+            <li><a href={resolve('/wiki/[...slug]', { slug: b.slug })}>{b.title}</a></li>
+          {/each}
+        </ul>
+      </aside>
+    {/if}
   </div>
 </article>
-
-{#if data.backlinks.length}
-  <aside class="backlinks">
-    <h2>Linked from</h2>
-    <ul>
-      {#each data.backlinks as b (b.slug)}
-        <li><a href={resolve('/wiki/[...slug]', { slug: b.slug })}>{b.title}</a></li>
-      {/each}
-    </ul>
-  </aside>
-{/if}
-
 <style>
 .crumbs {
   font-size: 0.875rem;
@@ -148,25 +148,59 @@ const stackedRole = (t: { endsWithSentence?: boolean }, role: string) => (t.ends
   min-height: 44px;
 }
 
+/* the pages that link here, on one line under the prose: "Linked from: Torget · Slättsjön" */
 .backlinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
   margin-top: 48px;
-  padding: 12px 16px;
+  padding: 10px 16px;
   background: var(--panel);
+  border: 1.5px solid var(--ink);
   border-radius: 10px;
+  box-shadow: var(--ink-lift);
   max-width: 68ch;
 }
 .backlinks h2 {
-  font-size: 1rem;
+  font: 600 0.875rem var(--font);
   text-transform: uppercase;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   color: var(--muted);
-  margin: 0 0 4px;
+  margin: 0;
+}
+.backlinks h2::after {
+  content: ":";
+  /* biome-ignore lint/suspicious/noDuplicateProperties: the line above is the fallback for a browser without alt text (Firefox before 128, Safari before 17.4), which drops this one */
+  content: ":" / "";
 }
 .backlinks ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 0;
   margin: 0;
-  padding-left: 18px;
+  padding: 0;
+  list-style: none;
+}
+/* a dot between two links, not read aloud: a list already says where one ends */
+.backlinks li + li::before {
+  content: "·";
+  /* biome-ignore lint/suspicious/noDuplicateProperties: the same fallback; without it the links would run together */
+  content: "·" / "";
+  margin: 0 8px;
+  color: var(--muted);
 }
 
+/* a game table: its cells after the row's name are numbers (a price, a chance), lined up
+   on the right with digits of one width; a stacked table's last cell is its sentence, which reads from the left. Not every
+   .data-table: the garage's car table has names and paint swatches in its cells */
+.game-table :is(td, thead th:not(:first-child)) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.game-table.stacked :is(td, thead th):last-child {
+  text-align: left;
+}
 /* a table whose last column is a sentence, on a phone: each row a block, its name and numbers on one line and the sentence
    under them at the full width, instead of a column a few words wide. The headings stay for a screen reader, and the
    table's roles, said outright in its markup, keep it a table */
