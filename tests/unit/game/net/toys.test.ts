@@ -1,0 +1,368 @@
+import { describe, expect, it } from 'vitest';
+import { type Car, CarMode, newCar } from '#game/cars';
+import { LoopbackHub } from '#game/net/loopback';
+import { RemoteToys, type ToyPlaneMesh } from '#game/net/remote-toys';
+import { Session, type SessionDeps, SILENT_MS, type ToyRoom } from '#game/net/session';
+import { blankSnapshot, SnapshotBuffer, sentSnapshot } from '#game/net/snapshots';
+import { MAX_SEATS, pickSeat, type Toys } from '#game/net/toys';
+import { RcLab, standFor, ToyKind } from '#game/rc-lab';
+import { DEFAULT_BUILDS, ToySlot } from '#game/sim/toy-parts';
+import { specFor } from '#game/sim/vehicle-spec';
+
+const DT = 1 / 60;
+const FRAME_MS = 16;
+const STAND = { x: 0, z: 0 },
+  EAST = Math.PI / 2;
+
+/** An RC lab on flat open ground, its first stand at STAND facing east, with a player beside it. */
+function rcLab(cars: Car[] = []) {
+  const player = { x: -1, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: EAST, speed: 0, phase: 0 };
+  const lab = new RcLab(
+    {
+      coarse: false,
+      mouseFlies: false,
+      invertClimb: false,
+      game: { started: true, inCar: false, onRoof: false, titleCardT: 0 },
+      view: { camYaw: EAST, camPitch: 0.3, lookOff: 0 },
+      player,
+      inside: false,
+      drive: (c: Car, thr: number, _steer: number, _brake: boolean, dt: number) => {
+        c.v = thr * 10;
+        c.x += Math.sin(c.h) * c.v * dt;
+        c.z -= Math.cos(c.h) * c.v * dt;
+      },
+      addCar: (type, x, z, h, mode, _model, colour) => {
+        const c = newCar(type, x, z, h, mode, specFor(type), colour);
+        cars.push(c);
+        return c;
+      },
+      placeCar: () => {},
+      collide: () => false,
+      world: { groundAt: () => 0, roofAbove: () => Number.NEGATIVE_INFINITY, inWater: () => false },
+      toast: () => {},
+    },
+    STAND,
+    EAST,
+  );
+  return { lab, player };
+}
+
+/** What a remote plane mesh was last told: where, spinning or not, broken or not. */
+type DrawnPlane = { x: number; y: number; z: number; pitch: number; roll: number; spin: number; broken: boolean };
+
+/**
+ * A player in a room over the loopback: an RC lab, a session, and the others' toys drawn into `others` (cars) and
+ * `planes` (the last place each plane mesh was drawn at).
+ */
+function player(hub: LoopbackHub, me: string, now: () => number) {
+  const { lab } = rcLab(),
+    others: Car[] = [],
+    planes: DrawnPlane[] = [];
+  const remote = new RemoteToys({
+    addCar: (x, z, h) => {
+      const c = newCar('rc', x, z, h, CarMode.REMOTE, specFor('rc'), '#2f6fd0');
+      others.push(c);
+      return c;
+    },
+    removeCar: c => void others.splice(others.indexOf(c), 1),
+    placeCar: () => {},
+    makePlane: (): ToyPlaneMesh => {
+      const drawn: DrawnPlane = { x: 0, y: 0, z: 0, pitch: 0, roll: 0, spin: 0, broken: false };
+      planes.push(drawn);
+      return {
+        update: (at, spin, broken) => void Object.assign(drawn, at, { spin, broken }),
+        remove: () => void planes.splice(planes.indexOf(drawn), 1),
+      };
+    },
+    groundAt: () => 0,
+    clock: now,
+  });
+  const toys: ToyRoom = {
+    local: () => lab.toys,
+    seat: n => {
+      lab.stand = n;
+    },
+    show: (id, t) => remote.show(id, t),
+    remove: id => remote.remove(id),
+  };
+  const session = new Session({ ...quietDeps(hub, me, now), toys });
+  return { lab, session, others, planes };
+}
+
+/** A session's deps with no cars and nobody drawn: only the toys travel. */
+function quietDeps(hub: LoopbackHub, me: string, now: () => number): SessionDeps {
+  return {
+    transport: hub.join(me),
+    clock: now,
+    local: () => ({ x: -1, z: 0, h: 0, vh: 0, v: 0, y: 0, phase: 0, hidden: false }),
+    carrier: () => null,
+    drawnAt: () => {},
+    remotes: { show: () => {}, remove: () => {} },
+    cars: {
+      cars: [],
+      seeded: [],
+      seededAt: [],
+      replacementOf: () => null,
+      canSell: () => true,
+      driven: () => null,
+      look: () => ({ type: 'volvo', model: null, color: '#27406b' }),
+      modelOf: () => null,
+      replaces: () => true,
+      setReplaceable: () => {},
+      addCar: () => {
+        throw new Error('no cars in this room');
+      },
+      removeCar: () => {},
+      rebuilt: () => {},
+      placeCar: () => {},
+      lostCar: () => {},
+    },
+  };
+}
+
+/** A whole, plausible set of toys, as a player sends them. */
+const goodToys = (): Toys => ({
+  seat: 0,
+  remote: null,
+  car: { x: 3, z: -3, h: EAST, v: 0, dmg: 0, build: DEFAULT_BUILDS.RC_CAR },
+  plane: {
+    x: 3,
+    y: 0.12,
+    z: -1.4,
+    h: EAST,
+    pitch: 0,
+    roll: 0,
+    motor: false,
+    broken: false,
+    build: DEFAULT_BUILDS.RC_PLANE,
+  },
+});
+
+describe('rc toys in a room: the stands', () => {
+  it('puts every stand in a room apart from every other, the car and the plane of each clear of the rest', () => {
+    const toys: { x: number; z: number }[] = [];
+    for (let seat = 0; seat < MAX_SEATS; seat++) {
+      const car = standFor(STAND, EAST, seat);
+      toys.push(car, { x: car.x, z: car.z + 1.6 }); // the plane, 1.6 m to the right of an east-facing stand
+    }
+    expect(standFor(STAND, EAST, 0)).toEqual(STAND); // alone, the stand is where it always was
+    for (let i = 0; i < toys.length; i++)
+      for (let j = i + 1; j < toys.length; j++)
+        expect(Math.hypot(toys[i].x - toys[j].x, toys[i].z - toys[j].z)).toBeGreaterThan(1.5);
+  });
+
+  it('moves toys waiting at their stand to the new one, and leaves one that is out where it is', () => {
+    const { lab, player } = rcLab();
+    lab.stand = 1;
+    const at = standFor(STAND, EAST, 1);
+    expect(lab.car.x).toBeCloseTo(at.x);
+    expect(lab.car.z).toBeCloseTo(at.z);
+    expect(lab.plane.z).toBeCloseTo(at.z + 1.6);
+    // the car driven off: the stand moving doesn't move it
+    player.z = at.z;
+    expect(lab.press()).toBe(true);
+    for (let i = 0; i < 30; i++) lab.step(DT, 1, 0, false);
+    lab.press();
+    const { x, z } = lab.car;
+    lab.stand = 2;
+    expect(lab.car.x).toBe(x);
+    expect(lab.car.z).toBe(z);
+    expect(lab.toys.seat).toBe(2);
+  });
+
+  it('moves the car waiting at its stand while you fly the plane, and leaves the plane in the air', () => {
+    const { lab, player } = rcLab();
+    player.z = 1.6; // beside the plane
+    lab.take(ToyKind.PLANE);
+    for (let i = 0; i < 30; i++) lab.step(DT, 0, 0, false);
+    const { x, z } = lab.plane;
+    lab.stand = 1;
+    const at = standFor(STAND, EAST, 1);
+    expect(lab.car.z).toBeCloseTo(at.z);
+    expect(lab.plane.x).toBe(x);
+    expect(lab.plane.z).toBe(z);
+  });
+
+  it('keeps the stand of the host, and of the lower id between two guests; the other takes the lowest free one', () => {
+    // two guests on stand 0: the lower id keeps it
+    expect(pickSeat('a', 0, [['b', 0]], 'h')).toBe(0);
+    expect(pickSeat('b', 0, [['a', 0]], 'h')).toBe(1);
+    // the host keeps theirs, whatever their id
+    expect(pickSeat('z', 0, [['a', 0]], 'z')).toBe(0);
+    expect(pickSeat('a', 0, [['z', 0]], 'z')).toBe(1);
+    // the lowest stand nobody holds
+    expect(
+      pickSeat(
+        'c',
+        0,
+        [
+          ['a', 0],
+          ['b', 1],
+        ],
+        'a',
+      ),
+    ).toBe(2);
+    // a stand nobody else holds is kept
+    expect(pickSeat('c', 3, [['a', 0]], 'a')).toBe(3);
+  });
+});
+
+describe('rc toys in a room: what a snapshot may say of them', () => {
+  /** whether a session takes a snapshot that carries `toys`: it shows the sender, and their toys */
+  function takes(toys: unknown) {
+    const hub = new LoopbackHub(),
+      peer = hub.join('peer'),
+      shown: string[] = [];
+    const room: ToyRoom = { local: () => null, seat: () => {}, show: id => void shown.push(id), remove: () => {} };
+    const session = new Session({ ...quietDeps(hub, 'me', () => 1000), toys: room });
+    peer.send({ host: 'peer', snap: { ...blankSnapshot(), t: 1, toys } }, false);
+    hub.advance(1);
+    session.update();
+    return session.peers === 1 && shown.includes('peer');
+  }
+
+  it('takes whole toys, and a snapshot with none', () => {
+    expect(takes(goodToys())).toBe(true);
+    expect(takes({ ...goodToys(), remote: ToyKind.PLANE })).toBe(true);
+  });
+
+  it('drops a snapshot whose toys are not whole, in range and named as the toys are', () => {
+    const g = goodToys();
+    for (const bad of [
+      'toys',
+      { ...g, seat: -1 },
+      { ...g, seat: 1.5 },
+      { ...g, seat: MAX_SEATS }, // past the stands there are
+      { ...g, remote: 'tank' },
+      { ...g, car: null },
+      { ...g, car: { ...g.car, x: 1e6 } },
+      { ...g, car: { ...g.car, v: 9000 } },
+      { ...g, car: { ...g.car, dmg: -5 } },
+      { ...g, car: { ...g.car, build: 'buggy' } }, // a build is part ids by slot
+      { ...g, car: { ...g.car, build: { wheels: 'buggy' } } }, // in a slot there is none of
+      { ...g, car: { ...g.car, build: { [ToySlot.CHASSIS]: 7 } } },
+      { ...g, car: { ...g.car, build: { [ToySlot.CHASSIS]: 'x'.repeat(200) } } },
+      { ...g, plane: { ...g.plane, y: 1e4 } },
+      { ...g, plane: { ...g.plane, pitch: null } }, // what NaN becomes on the wire
+      { ...g, plane: { ...g.plane, roll: 100 } },
+      { ...g, plane: { ...g.plane, motor: 1 } },
+      { ...g, plane: { ...g.plane, broken: 'no' } },
+    ])
+      expect(takes(bad), JSON.stringify(bad)).toBe(false);
+  });
+
+  it('draws no toy whose build this game refuses, or that is not the kind it is sent as', () => {
+    const cars: Car[] = [],
+      planes: unknown[] = [];
+    const remote = new RemoteToys({
+      addCar: (x, z, h) => {
+        const c = newCar('rc', x, z, h, CarMode.REMOTE, specFor('rc'), '#2f6fd0');
+        cars.push(c);
+        return c;
+      },
+      removeCar: c => void cars.splice(cars.indexOf(c), 1),
+      placeCar: () => {},
+      makePlane: () => {
+        const p = { update: () => {}, remove: () => void planes.splice(planes.indexOf(p), 1) };
+        planes.push(p);
+        return p;
+      },
+      groundAt: () => 0,
+      clock: () => 0,
+    });
+    const g = goodToys();
+    remote.show('p', g);
+    expect([cars.length, planes.length]).toEqual([1, 1]);
+    // a part nobody has, and the plane's parts on the car: neither is drawn
+    remote.show('p', {
+      ...g,
+      car: { ...g.car, build: { [ToySlot.CHASSIS]: 'hovercraft', [ToySlot.MOTOR]: 'can-motor' } },
+      plane: { ...g.plane, build: DEFAULT_BUILDS.RC_CAR },
+    });
+    expect([cars.length, planes.length]).toEqual([0, 0]);
+    remote.show('p', g);
+    remote.remove('p');
+    expect([cars.length, planes.length]).toEqual([0, 0]);
+  });
+});
+
+describe('rc toys in a room: two players over the loopback connector', () => {
+  it('gives each player a stand of their own, and shows each the toys the other flies and drives', () => {
+    const hub = new LoopbackHub({ lagMs: 40, jitterMs: 30, loss: 0.1 });
+    let now = 0;
+    const a = player(hub, 'a', () => now),
+      b = player(hub, 'b', () => now);
+    let bHere = true;
+    const run = (ms: number, move: () => void = () => {}) => {
+      for (const end = now + ms; now < end; ) {
+        now += FRAME_MS;
+        move();
+        hub.advance(now);
+        a.session.update();
+        if (bHere) b.session.update();
+      }
+    };
+    run(1000);
+    // both came in on stand 0; one keeps it, the other moved, and its toys with it
+    expect([a.lab.stand, b.lab.stand].sort()).toEqual([0, 1]);
+    const mover = a.lab.stand === 1 ? a : b,
+      at = standFor(STAND, EAST, 1);
+    expect(mover.lab.car.x).toBeCloseTo(at.x);
+    expect(mover.lab.car.z).toBeCloseTo(at.z);
+    // each sees the other's car and plane, standing where the other's are
+    expect(a.others).toHaveLength(1);
+    expect(a.planes).toHaveLength(1);
+    expect(a.others[0].x).toBeCloseTo(b.lab.car.x, 1);
+    expect(a.others[0].z).toBeCloseTo(b.lab.car.z, 1);
+
+    // a throws the plane and flies it; b drives the car off
+    a.lab.take(ToyKind.PLANE);
+    b.lab.take(ToyKind.CAR);
+    run(3000, () => {
+      a.lab.remember();
+      a.lab.step(FRAME_MS / 1000, 0.2, 0, false); // a gentle climb
+      b.lab.remember();
+      b.lab.step(FRAME_MS / 1000, 1, 0, false);
+    });
+    expect(a.lab.plane.onGround).toBe(false);
+    expect(a.lab.toys.remote).toBe(ToyKind.PLANE);
+    // b draws a's plane in the air, a little behind where a has it (drawn in the past), with its motor running
+    const seen = b.planes[0];
+    expect(seen.y).toBeGreaterThan(1);
+    expect(Math.hypot(seen.x - a.lab.plane.x, seen.z - a.lab.plane.z)).toBeLessThan(5);
+    expect(seen.spin).toBe(1);
+    // and a draws b's car where b drove it
+    expect(Math.hypot(a.others[0].x - b.lab.car.x, a.others[0].z - b.lab.car.z)).toBeLessThan(3);
+    expect(a.others[0].x).toBeGreaterThan(10);
+
+    // b leaves: a's room takes b's toys away, once the snapshots still on their way have come and gone quiet too
+    b.session.leave();
+    bHere = false;
+    run(SILENT_MS + 500);
+    expect(a.others).toHaveLength(0);
+    expect(a.planes).toHaveLength(0);
+  });
+});
+
+describe('rc toys in a room: drawn between two snapshots', () => {
+  it('moves a toy smoothly between two snapshots, and puts one back at its stand without sliding it there', () => {
+    const buffer = new SnapshotBuffer(),
+      out = blankSnapshot(),
+      first = goodToys(),
+      flying = { ...first.plane, x: 20, y: 10 },
+      later = { ...first.plane, x: 21, y: 11 },
+      home = goodToys().plane;
+    buffer.push(sentSnapshot({ ...blankSnapshot(), t: 0, toys: { ...first, plane: flying } }));
+    buffer.push(sentSnapshot({ ...blankSnapshot(), t: 100, toys: { ...first, plane: later } }));
+    buffer.push(sentSnapshot({ ...blankSnapshot(), t: 200, toys: { ...first, plane: home } }));
+    buffer.sample(50, out);
+    expect(out.toys?.plane.x).toBeCloseTo(20.5);
+    expect(out.toys?.plane.y).toBeCloseTo(10.5);
+    buffer.sample(150, out);
+    expect(out.toys?.plane.x).toBe(21); // not halfway home across the field
+  });
+
+  it('sends no toys field at all without toys', () => {
+    expect('toys' in sentSnapshot(blankSnapshot())).toBe(false);
+  });
+});

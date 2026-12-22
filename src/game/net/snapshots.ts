@@ -3,6 +3,7 @@
 
 import type { CarType } from '#game/sim/vehicle-spec';
 import { wrap } from '#world/math';
+import { blankToys, blendToys, copyToys, type Toys } from './toys';
 
 /** How the car a player drives looks: enough for another client to build the same one. */
 export interface CarLook {
@@ -44,6 +45,7 @@ export interface Snapshot {
   hidden: boolean; // inside a safehouse
   car: CarRef | null;
   on: OnCar | null; // the car that carries them, on foot; x, z and h are still where they are, for a client without it
+  toys?: Toys | null; // their RC toys (lab rc, toys.ts); absent without the lab, as from an older build
 }
 
 export const SEND_HZ = 15;
@@ -97,9 +99,20 @@ export const sentDmg = (dmg: number) => Math.floor(dmg * DMG_STEPS + 1e-6) / DMG
 /** A car as sent. */
 export const sentRef = (c: CarRef): CarRef => ({ ...c, dmg: sentDmg(c.dmg) });
 
+/** The copy of a player's toys that is sent: rounded as the rest of a snapshot is. The builds go as they are. */
+function sentToys(t: Toys): Toys {
+  const { car, plane } = t;
+  return {
+    seat: t.seat,
+    remote: t.remote,
+    car: { ...sentPose(car), v: cm(car.v), dmg: sentDmg(car.dmg) },
+    plane: { ...sentPose(plane), y: cm(plane.y), pitch: mrad(plane.pitch), roll: mrad(plane.roll) },
+  };
+}
+
 /** The copy of a snapshot that is sent, rounded; the snapshot itself is left as it is. */
 export function sentSnapshot(s: Snapshot): Snapshot {
-  return {
+  const sent: Snapshot = {
     ...sentPose(s),
     t: Math.round(s.t), // to the millisecond
     vh: mrad(s.vh),
@@ -109,6 +122,9 @@ export function sentSnapshot(s: Snapshot): Snapshot {
     car: s.car && sentRef(s.car),
     on: s.on && { ...sentPose(s.on), y: cm(s.on.y) },
   };
+  if (s.toys) sent.toys = sentToys(s.toys);
+  else delete sent.toys; // none to send: not even the field
+  return sent;
 }
 
 // the five fields only: whatever else a peer put in a place stays out of the buffer's own
@@ -135,6 +151,7 @@ export class SnapshotBuffer {
   private readonly snaps: Snapshot[] = [];
   // `sample` writes a rider's place here, never into the snapshot it came from
   private readonly on: OnCar = { id: '', x: 0, z: 0, y: 0, h: 0 };
+  private readonly toys: Toys = blankToys(); // and the toys' places here
 
   /** the time of the newest snapshot (ms), or -Infinity before the first */
   get newest() {
@@ -159,18 +176,25 @@ export class SnapshotBuffer {
     Object.assign(out, a);
     out.t = t;
     out.on = a.on ? copyOn(a.on, this.on) : null; // an older build sends none
+    out.toys = a.toys ? copyToys(a.toys, this.toys) : null; // toys stand where they were after the newest: never coasted
     if (t <= a.t) return true; // before the oldest: hold it
     if (!b) {
       // after the newest: coast along the line of travel
       const s = Math.min(t - a.t, COAST_MS) / 1000;
       out.x += Math.sin(a.vh) * a.v * s;
       out.z -= Math.cos(a.vh) * a.v * s;
-      if (t - a.t >= COAST_MS) out.v = 0; // stood still: a car drawn here at a speed would hit like a moving one
+      // stood still: a car drawn here at a speed would hit like a moving one, and so would a toy car
+      if (t - a.t >= COAST_MS) {
+        out.v = 0;
+        if (out.toys) out.toys.car.v = 0;
+      }
       return true;
     }
-    // got in or out between the two: no blend between a walk and a car; nor across a page that was suspended
-    if (!sameCar(a.car, b.car) || b.t - a.t > GAP_MS) return true;
+    if (b.t - a.t > GAP_MS) return true; // not across a page that was suspended
     const k = (t - a.t) / (b.t - a.t);
+    if (out.toys && b.toys) blendToys(out.toys, b.toys, k); // whether the player got into a car or not
+    // got in or out between the two: no blend between a walk and a car
+    if (!sameCar(a.car, b.car)) return true;
     out.x = lerp(a.x, b.x, k);
     out.z = lerp(a.z, b.z, k);
     out.y = lerp(a.y, b.y, k);
