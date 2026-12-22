@@ -10,6 +10,8 @@ import { BIKE_NUMBER } from './parts/bike-number';
 import { BIKE_PLASTICS } from './parts/bike-plastics';
 import { BIKE_RIMS } from './parts/bike-rims';
 import { BRAKES } from './parts/brakes';
+import { DICE } from './parts/epa-dice';
+import { LGF } from './parts/epa-lgf';
 import { EXHAUST } from './parts/exhaust';
 import { FINISH } from './parts/finish';
 import { GEARBOX } from './parts/gearbox';
@@ -29,6 +31,8 @@ import type { CarType } from './vehicle-spec';
 /** Every shelf, in the order the garage lists them. */
 export const PART_SHELVES: readonly PartShelf[] = [
   RIMS,
+  LGF,
+  DICE,
   FINISH,
   VINYL,
   STICKER,
