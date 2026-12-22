@@ -46,11 +46,11 @@ Live site: https://vrigstad-joyride.se/ (GitHub Pages, from the `gh-pages` branc
     ```sh
     blob=$(git hash-object -w shot.png)
     folder=$(printf '100644 blob %s\tshot.png\n' "$blob" | git mktree)
-    tree=$({ git ls-tree origin/pr-assets | awk -F'\t' '$2 != "pr-123"'; printf '040000 tree %s\tpr-123\n' "$folder"; } | git mktree)
+    tree=$({ git ls-tree --full-tree origin/pr-assets | awk -F'\t' '$2 != "pr-123"'; printf '040000 tree %s\tpr-123\n' "$folder"; } | git mktree)
     commit=$(git commit-tree "$tree" -p origin/pr-assets -m 'docs: pictures for #123')
     git push origin "${commit}:refs/heads/pr-assets"
     ```
-    The first `printf` lists the whole folder: add a line for each picture, and to add to a folder that exists, list its old pictures too (`git ls-tree origin/pr-assets:pr-123` prints their lines), or their links break. Keep the braces in `${commit}:refs/…`: in zsh, a bare `$commit:r` is a modifier that cuts the refspec.
+    The first `printf` lists the whole folder: add a line for each picture, and to add to a folder that exists, list its old pictures too (`git ls-tree --full-tree origin/pr-assets:pr-123` prints their lines), or their links break. Keep the braces in `${commit}:refs/…`: in zsh, a bare `$commit:r` is a modifier that cuts the refspec. Keep `--full-tree` too: without it, `git ls-tree` run in a subfolder lists only that folder's paths, and the push drops every other folder on the branch, or the old pictures of the folder you add to.
   - Link one as `![what it shows](https://github.com/OliverRomhagen/vrigstad-joyride/blob/pr-assets/pr-123/shot.png?raw=true)`. It's a push like any other and needs the same approval. Nothing cleans old folders up yet (#716).
 - A PR into `main` that changes code, a workflow or AGENTS.md gets a review by Claude once it's out of draft ([#469](https://github.com/OliverRomhagen/vrigstad-joyride/issues/469), an experiment), posted as inline comments with a summary comment that shows what it cost.
   - PRs from forks aren't reviewed. Nor are the upper PRs of a stack until they're retargeted to `main`, when the one below them merges, and then pushed again: the push from `gh stack sync` gets the review, so the lower PR's merged code isn't reviewed again.
