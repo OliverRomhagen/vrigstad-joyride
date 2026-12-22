@@ -6,6 +6,7 @@ import X from '@lucide/svelte/icons/x';
 import { onMount } from 'svelte';
 import type { Attachment } from 'svelte/attachments';
 import { MediaQuery } from 'svelte/reactivity';
+import { DRAWER_ID, MAIN_ID } from '#lib/anchors';
 import { filterShortcut, isFilterShortcut, matchesFilter } from '#lib/filter';
 import Nightfall from '#lib/Nightfall.svelte';
 import { GAME_URL } from '#lib/site';
@@ -234,7 +235,7 @@ function drawer(dialog: HTMLDialogElement) {
   <!-- the garage is a scene that fills the window: no wiki frame around it -->
   {@render children()}
 {:else}
-  <a class="skip" href="#main">Skip to the page</a>
+  <a class="skip" href={`#${MAIN_ID}`}>Skip to the page</a>
   <!-- the page is at least as tall as the window: the shell takes what room there is, so the village at nightfall stands at
        the window's bottom on a short page too -->
   <div class="page">
@@ -251,7 +252,7 @@ function drawer(dialog: HTMLDialogElement) {
           class="menu"
           aria-haspopup="dialog"
           aria-expanded={menuOpen}
-          aria-controls="wiki-drawer"
+          aria-controls={DRAWER_ID}
           onclick={openMenu}
         >
           <Menu size="1em" strokeWidth={2.5} />
@@ -260,7 +261,7 @@ function drawer(dialog: HTMLDialogElement) {
       </header>
       <nav class="side" aria-label="Wiki">{@render links(keepSideFilter)}</nav>
       <!-- tabindex: so the skip link can move the keyboard's focus here -->
-      <main id="main" tabindex="-1">{@render children()}</main>
+      <main id={MAIN_ID} tabindex="-1">{@render children()}</main>
     </div>
     <!-- the credit is written on the dark ground the village stands on -->
     <footer>
@@ -275,7 +276,7 @@ function drawer(dialog: HTMLDialogElement) {
   <!-- a click on the backdrop lands on the dialog itself, outside the panel inside it -->
   <!-- biome-ignore lint/a11y/useKeyWithClickEvents: the keyboard closes the dialog with Escape (oncancel) and its Close button -->
   <dialog
-    id="wiki-drawer"
+    id={DRAWER_ID}
     class="drawer"
     aria-label="Wiki"
     {@attach drawer}

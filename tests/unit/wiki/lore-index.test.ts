@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { LINKED_FROM_ID, MAIN_ID } from '../../../wiki/src/lib/anchors';
 import { hasInfobox, kindLabel, type LoreFile, LoreIndex, parseEntry } from '../../../wiki/src/lib/lore-index';
 
 const rules = { models: new Set(['plat-pelle', 'cat']), tables: new Set(['kiosk']), facts: new Set(['kiosk-hours']) };
@@ -29,6 +30,14 @@ describe('parseEntry', () => {
     expect(parseEntry(file('x', { title: 'X' }, source), rules).headings).toEqual(['Where to sell', 'The big lift']);
   });
 
+  it('keeps an underscore inside a word, as the heading id does, and drops one that marks emphasis', () => {
+    const source = '## The car_parts table\n## A _quiet_ corner';
+    expect(parseEntry(file('x', { title: 'X' }, source), rules).headings).toEqual([
+      'The car_parts table',
+      'A quiet corner',
+    ]);
+  });
+
   it('reads a fence as closed only by its own mark, and no heading from the frontmatter', () => {
     const source = '---\ntitle: X\n## not one\n---\n~~~\n```\n## inside\n~~~\n  ## Indented';
     expect(parseEntry(file('x', { title: 'X' }, source), rules).headings).toEqual(['Indented']);
@@ -39,6 +48,11 @@ describe('parseEntry', () => {
     expect(() => parseEntry(twice, rules)).toThrow('the heading "Prices" has the id "prices"');
     const table = file('x', { title: 'X', tables: ['kiosk'] }, '## Kiosk');
     expect(() => parseEntry(table, rules)).toThrow('the heading "Kiosk" has the id "kiosk"');
+    // the page's own "Linked from" box has that id already
+    const box = file('x', { title: 'X' }, '## Linked from');
+    expect(() => parseEntry(box, rules)).toThrow(`the heading "Linked from" has the id "${LINKED_FROM_ID}"`);
+    const main = file('x', { title: 'X' }, '## Main');
+    expect(() => parseEntry(main, rules)).toThrow(`the heading "Main" has the id "${MAIN_ID}"`);
   });
 
   it('types an entry by its kind, and treats one without a kind as a note', () => {
