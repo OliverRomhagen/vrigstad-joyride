@@ -566,7 +566,7 @@ fleet.parkForSale(carsForSale(yard.forSale, id => CIVILIAN_CAR_TYPES.get(id)));
 const dmgRnd = makeRnd(808);                   // own stream for the shake and the smoke puffs, which roll every frame
 // ?lab=rc: the radio-controlled toys (#703), declared here as the camera, the loop, E and the prompt read it; made near the end
 let rc: RcLab | null = null;
-const cameraRig = new CameraRig({ camera, sun, skyDome, game, view, get toy() { return rc?.camera ?? null; }, get dragging() { return input.dragging; }, get inside() { return !!places.inside; },
+const cameraRig = new CameraRig({ camera, sun, skyDome, game, view, get toy() { return rc?.camera ?? null; }, roofTopAt: (x, z) => roofs.topAt(x, z), get dragging() { return input.dragging; }, get inside() { return !!places.inside; },
   groundAt, heightAt: hAt, rnd: dmgRnd, calmMotion, get sunIntensity() { return daylight.sunIntensity; },
   get showroom() { return inGarage(); }, get showroomPitch() { return garage.pitchGoal; }, get showroomCar() { return showroom.size; }, get posing() { return lookBuilder.isOpen; } });   // the camera circles the car while the garage is open, fitted to its size
 const shake = cameraRig.shake;
@@ -839,7 +839,7 @@ wanted.registerCommands(commands);
 registerHealthCommands(commands, health, drawHealth);
 registerInventoryCommands(commands, items, game, inventoryChanged);   // hold, stow, give (#713)
 // first person on foot (#923, src/game/render/first-person.ts): zooming in past the closest camera looks from your own eyes; first-person [on|off] in the console
-const firstPerson = new FirstPerson({ camera, game, view, player, shadowCamera: sun.shadow.camera, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, jolt: cameraRig.jolt, get inside() { return !!places.inside; }, get showroom() { return inGarage(); }, get posing() { return lookBuilder.isOpen; }, waterLevelAt });
+const firstPerson = new FirstPerson({ camera, game, view, player, shadowCamera: sun.shadow.camera, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, jolt: cameraRig.jolt, get inside() { return !!places.inside; }, get showroom() { return inGarage(); }, get posing() { return lookBuilder.isOpen; }, get steeringToy() { return !!rc?.steering; }, waterLevelAt });
 firstPerson.registerCommands(commands);
 registerCarDamageCommand(commands, () => (game.inCar ? game.pcar : null));
 registerFlatTyreCommand(commands, () => (game.inCar ? game.pcar : null));   // flat <wheel|off>: what the fotanglar do to a tyre
@@ -1208,7 +1208,7 @@ const RANGE_MUSIC_OWNER = 'range';   // who holds the music slot through a round
 // boarding hook Entrahaken the minigun's (#1494): his own, so his from the start
 const ownRifle = kaparen && { weapon: WeaponId.TYSTA_TORA, replaces: WeaponId.ALGSTUDSARE, model: tystaToraInHand(true) };
 const gunLook = ownRifle ? (weapon: WeaponId | null) => { const held = weapon === ownRifle.weapon; ownRifle.model.visible = held; if (kaparen) kaparen.backRifle.visible = !held; return held ? ownRifle.model : null; } : undefined;
-const pickadoll = new Pickadoll({ tow: (ax, az) => { towPull.ax = ax; towPull.az = az; rapierDrive?.pullBy(ax, az); }, ownWeapons: ownRifle ? [ownRifle, { weapon: WeaponId.ENTRAHAKEN, replaces: WeaponId.MINIGUN }] : undefined, gunLook, input, commands, items, inventory: game.inventory, canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, holdPicture: s => loop.holdPicture(s), firstPerson, get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
+const pickadoll = new Pickadoll({ get steeringToy() { return !!rc?.steering; }, tow: (ax, az) => { towPull.ax = ax; towPull.az = az; rapierDrive?.pullBy(ax, az); }, ownWeapons: ownRifle ? [ownRifle, { weapon: WeaponId.ENTRAHAKEN, replaces: WeaponId.MINIGUN }] : undefined, gunLook, input, commands, items, inventory: game.inventory, canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, holdPicture: s => loop.holdPicture(s), firstPerson, get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
   fx: new ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null, sounds: new WeaponSound(sounds),
   landed: (x, y, z, kind) => heist?.shotLanded(x, y, z, kind),   // with ?lab=heist too, a shot at a street lamp's head breaks it
   hitTarget: (i, x, y, z) => gallery.hit(i, x, y, z) });

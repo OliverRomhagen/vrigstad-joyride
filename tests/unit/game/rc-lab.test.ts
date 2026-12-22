@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type Car, CarMode, newCar } from '#game/cars';
 import { RANGE_M, RcLab, signalAt, ToyKind } from '#game/rc-lab';
+import { RC_PLANE } from '#game/sim/rc-plane';
 import { specFor } from '#game/sim/vehicle-spec';
 
 const DT = 1 / 60;
@@ -104,6 +105,17 @@ describe('rc lab: taking and putting down the remote', () => {
     const x = lab.plane.x;
     lab.step(DT, 0, 0, false);
     expect(lab.plane.x).toBeGreaterThan(x);
+  });
+
+  it('takes off again from where it rolled to a stop, while you still hold the remote', () => {
+    const { lab, player } = setup();
+    player.x = 0;
+    player.z = 1.6;
+    lab.press();
+    Object.assign(lab.plane, { y: RC_PLANE.GEAR_M, v: 0, pitch: 0, roll: 0, thr: 0, onGround: true }); // landed and stopped
+    for (let t = 0; t < 5 && lab.plane.onGround; t += DT) lab.step(DT, 1, 0, false); // motor on, W
+    expect(lab.plane.onGround).toBe(false);
+    expect(lab.steering).toBe(ToyKind.PLANE);
   });
 
   it('puts a broken plane back at its stand, whole, a moment after it hits', () => {

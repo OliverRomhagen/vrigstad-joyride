@@ -140,8 +140,8 @@ export function stepPlane(p: RcPlane, stick: PlaneStick, w: PlaneWorld, dt: numb
     p.x += Math.sin(p.h) * p.v * dt;
     p.z -= Math.cos(p.h) * p.v * dt;
     p.y = w.groundAt(p.x, p.z) + P.GEAR_M;
-    if (w.inWater(p.x, p.z)) return breakUp(p, PlaneEvent.SPLASHED);
-    if (w.roofAbove(p.x, p.z) > P.GEAR_M) return breakUp(p, PlaneEvent.CRASHED); // rolled into a wall
+    if (w.inWater(p.x, p.z)) return breakUp(p, PlaneEvent.SPLASHED, w);
+    if (w.roofAbove(p.x, p.z) > P.GEAR_M) return breakUp(p, PlaneEvent.CRASHED, w); // rolled into a wall
     if (p.v > P.STALL_MS && p.pitch > 0.05) {
       p.onGround = false;
       return PlaneEvent.TOOK_OFF;
@@ -164,20 +164,22 @@ export function stepPlane(p: RcPlane, stick: PlaneStick, w: PlaneWorld, dt: numb
   p.y += sink * dt;
   const under = w.groundAt(p.x, p.z),
     roof = w.roofAbove(p.x, p.z);
-  if (roof > 0 && p.y - under < roof) return breakUp(p, PlaneEvent.CRASHED); // into a house: a wall or its roof
+  if (roof > 0 && p.y - under < roof) return breakUp(p, PlaneEvent.CRASHED, w); // into a house: a wall or its roof
   if (p.y - under > P.GEAR_M) return PlaneEvent.NONE;
   // down on the ground
   p.y = under + P.GEAR_M;
-  if (w.inWater(p.x, p.z)) return breakUp(p, PlaneEvent.SPLASHED);
+  if (w.inWater(p.x, p.z)) return breakUp(p, PlaneEvent.SPLASHED, w);
   if (-sink > P.CRASH_SINK_MS || Math.abs(p.roll) > P.CRASH_BANK_RAD || p.pitch < -P.CRASH_NOSE_RAD)
-    return breakUp(p, PlaneEvent.CRASHED);
+    return breakUp(p, PlaneEvent.CRASHED, w);
   p.onGround = true;
   p.pitch = Math.max(0, p.pitch);
   return PlaneEvent.LANDED;
 }
 
-function breakUp(p: RcPlane, how: PlaneEvent) {
+// broken, it falls where it is: off a wall it ends at the wall's foot, on its side, not where it hit in the air
+function breakUp(p: RcPlane, how: PlaneEvent, w: PlaneWorld) {
   p.broken = true;
   p.v = p.thr = 0;
+  p.y = w.groundAt(p.x, p.z) + RC_PLANE.GEAR_M;
   return how;
 }

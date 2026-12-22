@@ -6,7 +6,7 @@
 // The car is a car to the sim, of type `rc` (VEHICLE_SPECS), driven by the Fleet's drive() like any other; only the
 // plane has a model of its own (sim/rc-plane.ts). No three.js, no DOM.
 import { wrap } from '#world/math';
-import { type Car, CarMode, type Fleet } from './cars';
+import { type Car, CarMode, type Fleet, NO_FLAT } from './cars';
 import { wrecked } from './health';
 import type { PlayerState } from './player';
 import { newPlane, PlaneEvent, type PlaneWorld, type RcPlane, stepPlane, throwPlane } from './sim/rc-plane';
@@ -67,6 +67,13 @@ export interface ToyPose {
   y: number;
 }
 
+/** The speed plate while you steer a toy: its speed (m/s), its name with the signal, and the touch Brake button's label. */
+export interface ToyPlate {
+  ms: number;
+  name: string;
+  brake: string;
+}
+
 /** How the camera follows the toy you steer. */
 export interface ToyCamera {
   readonly h: number; // its heading (rad), which the camera swings in behind
@@ -98,6 +105,8 @@ export class RcLab {
   private planeBrokenT = 0;
   private readonly planeBefore: PlanePose = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 }; // before the last step, to draw between
   private lastSignal = 1;
+  private readonly plateNow: ToyPlate = { ms: 0, name: '', brake: '' }; // the speed plate, reused
+  private plateKey = ''; // what the plate's name was made for: the toy, the signal's bars and the plane's height
   private pitchBefore = 0; // the camera's pitch as you took the remote, given back as you put it down
   /** how many times a toy has broken, and how the plane last came down, for the test hook */
   private breaks = 0;
@@ -195,7 +204,7 @@ export class RcLab {
     } else {
       // thrown from your hand where the camera looks, which is where you aim it before you press E
       throwPlane(this.plane, player.x, world.groundAt(player.x, player.z), player.z, this.g.view.camYaw);
-      Object.assign(this.planeBefore, this.planeNow());
+      this.copyPlane(this.planeBefore);
       const climb = FORWARD_CLIMBS ? 'up climbs, down dives' : 'up dives, down climbs';
       toast(
         this.g.coarse
@@ -219,7 +228,7 @@ export class RcLab {
 
   /** Before every step, with the cars and the player: where the toys were, to draw them between two steps. */
   remember() {
-    Object.assign(this.planeBefore, this.planeNow());
+    this.copyPlane(this.planeBefore);
   }
 
   /**
@@ -264,7 +273,8 @@ export class RcLab {
     } else if (this.carBrokenT > 0) {
       this.carBrokenT -= dt;
       if (this.carBrokenT <= 0) this.carHomeAgain();
-    }
+    } else if (this.car.wet || wrecked(this.car)) this.carBrokenT = BROKEN_S; // shoved into the lake while parked, or shot to bits
+
     // the plane: steered, or alone with its failsafe (motor off, wings level, a gentle glide) until it rests
     if (this.planeBrokenT > 0) {
       this.planeBrokenT -= dt;
@@ -272,7 +282,7 @@ export class RcLab {
         if (this.now === ToyKind.PLANE) this.putDown();
         this.planeHomeAgain();
       }
-    } else if (!this.planeResting) {
+    } else if (this.now === ToyKind.PLANE || !this.planeResting) {
       const flying = this.now === ToyKind.PLANE,
         event = stepPlane(
           this.plane,
@@ -343,13 +353,21 @@ export class RcLab {
    * The speed plate while you steer a toy: its speed (m/s), its name with the remote's signal as bars, and what the
    * touch Brake button does with it; null when you steer none.
    */
-  get plate(): { ms: number; name: string; brake: string } | null {
+  get plate(): Readonly<ToyPlate> | null {
     if (!this.now) return null;
-    const bars = Math.ceil(this.lastSignal * 4),
-      signal = '▮'.repeat(bars) + '▯'.repeat(4 - bars);
-    return this.now === ToyKind.CAR
-      ? { ms: this.car.v, name: `${this.car.T.name} · ${signal}`, brake: 'Brake' }
-      : { ms: this.plane.v, name: `RC-plan · ${Math.round(this.heightNow)} m · ${signal}`, brake: 'Glide' };
+    const p = this.plateNow,
+      bars = Math.ceil(this.lastSignal * 4),
+      height = this.now === ToyKind.PLANE ? Math.round(this.heightNow) : 0,
+      key = `${this.now}:${bars}:${height}`;
+    p.ms = this.now === ToyKind.CAR ? this.car.v : this.plane.v;
+    if (key !== this.plateKey) {
+      // only when what it says changes: the prompt reads it a few times a second
+      this.plateKey = key;
+      const signal = '▮'.repeat(bars) + '▯'.repeat(4 - bars);
+      p.name = this.now === ToyKind.CAR ? `${this.car.T.name} · ${signal}` : `RC-plan · ${height} m · ${signal}`;
+      p.brake = this.now === ToyKind.CAR ? 'Brake' : 'Glide';
+    }
+    return p;
   }
 
   /** Whether the plane is broken, lying where it hit; the mesh tips it over. */
@@ -381,9 +399,15 @@ export class RcLab {
     return this.plane.onGround && this.plane.v < 0.05 && !this.plane.broken;
   }
 
-  private planeNow(): PlanePose {
+  // the plane's pose as it is now, into `out`: every step, so no new object
+  private copyPlane(out: PlanePose) {
     const p = this.plane;
-    return { x: p.x, y: p.y, z: p.z, h: p.h, pitch: p.pitch, roll: p.roll };
+    out.x = p.x;
+    out.y = p.y;
+    out.z = p.z;
+    out.h = p.h;
+    out.pitch = p.pitch;
+    out.roll = p.roll;
   }
 
   private rest(p: RcPlane) {
@@ -407,6 +431,7 @@ export class RcLab {
     c.h = c.vh = home.h;
     c.dmg = 0;
     c.wet = false;
+    c.flat = NO_FLAT; // a shot or a fotangel's burst tyre, mended with the rest
     this.parkCar();
   }
 

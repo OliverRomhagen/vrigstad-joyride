@@ -156,7 +156,11 @@ export class ActionPrompt {
       this.show(pr, '<kbd>E</kbd>Go outside');
     } else if (this.g.remote?.steering) {
       pr.hidden = this.g.menuOpen;
-      this.show(pr, '<kbd>E</kbd>' + this.g.remote.prompt);
+      // on a keyboard, what Space does with the toy beside it, after the controls' toast has gone; touch labels its button
+      const space = coarse
+        ? ''
+        : '<span class="also"><kbd>Space</kbd>' + (this.g.remote.plate?.brake ?? '') + '</span>';
+      this.show(pr, '<kbd>E</kbd>' + this.g.remote.prompt + space);
     } else if (this.g.wandOut) {
       pr.hidden = this.g.menuOpen;
       this.show(pr, '<kbd>E</kbd>Put the wand away');
@@ -231,10 +235,11 @@ export class ActionPrompt {
     const bl = game.inCar ? 'Brake' : toy ? toy.brake : 'Jump';
     if ($('p-brake').textContent !== bl) $('p-brake').textContent = bl;
     $('speed').hidden = !game.inCar && !toy;
-    $('dmg').hidden = !!toy; // a toy has no damage to show: the meter would still hold the last car's
+    if ($('dmg').hidden !== !!toy) $('dmg').hidden = !!toy; // a toy has no damage to show: the meter would still hold the last car's
     if (toy) {
-      $('kmh').textContent = String(Math.round(Math.abs(toy.ms) * 3.6));
-      $('carname').textContent = toy.name;
+      const kmh = String(Math.round(Math.abs(toy.ms) * 3.6));
+      if ($('kmh').textContent !== kmh) $('kmh').textContent = kmh;
+      if ($('carname').textContent !== toy.name) $('carname').textContent = toy.name;
     } else if (game.inCar && game.pcar) {
       $('kmh').textContent = String(Math.round(Math.abs(game.pcar.v) * 3.6));
       $('carname').textContent =
