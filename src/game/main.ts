@@ -676,7 +676,7 @@ const lampGlass = new THREE.MeshLambertMaterial({ vertexColors: true });
 const furniture = (function () {
   const t0 = performance.now(), exclusions = furnitureExclusions(places.list);
   const layout = placeFurniture({ data: D, roads, heightfield, buildings, water, trees: allTreeSpots, street: street.layout, exclusions, overrides: FURNITURE_OVERRIDES });
-  const draw = new StreetFurniture(layout.placements, { groundAt, debugSources: DEBUG_FURNITURE, luminaire: lampGlass }); scene.add(...draw.meshes);
+  const draw = new StreetFurniture(layout.placements, { groundAt, debugSources: DEBUG_FURNITURE, luminaire: lampGlass }); scene.add(...draw.meshes); if (draw.wires) scene.add(draw.wires);
   return { layout, draw, ms: performance.now() - t0 };
 })();
 let furnitureAtLoad = furniture.layout.placements; // the builder's preview starts from this (#779); a save makes the preview it
@@ -898,8 +898,9 @@ const buildMode = new BuildMode({
     const placements = previewFurniture(furnitureAtLoad, pending);
     const draw = new StreetFurniture(placements, { groundAt, debugSources: DEBUG_FURNITURE, luminaire: lampGlass });
     for (const mesh of furniture.draw.meshes) scene.remove(mesh);
+    furniture.draw.wires?.removeFromParent();
     furniture.draw.dispose(); // frees its meshes, geometry and body material; the lamp glass is shared, so it stays
-    scene.add(...draw.meshes);
+    scene.add(...draw.meshes); if (draw.wires) scene.add(draw.wires);
     furniture.draw = draw;
     furniture.layout = { ...furniture.layout, placements };
   },

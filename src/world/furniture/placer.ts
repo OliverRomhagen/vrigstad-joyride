@@ -261,7 +261,7 @@ export class Placer {
   readonly generated: Partial<Record<CandidateOrigin, Record<FurnitureKind, number>>> = {};
   private readonly torgetRoads: Set<number>;
   /** per road: the pieces that carry straight on from its ends, the same street where OSM split the way */
-  private readonly sameStreet: Set<number>[];
+  readonly sameStreet: Set<number>[];
   private readonly junctions = new PointGrid<{ x: number; z: number }>();
   private readonly trees = new PointGrid<{ x: number; z: number }>();
   private readonly lots: { p: number[]; x0: number; x1: number; z0: number; z1: number }[];
