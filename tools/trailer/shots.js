@@ -173,8 +173,8 @@ const ALL = [
     window.__frame = (i, n) => { X.k = i / (n - 1);
       if (stopAt < 0 && Math.hypot(car.x - bay.x, car.z - bay.z) < 1.3) { X.autopilot(null); G.keys.brake = true; stopAt = i; }   // brake to a stop on the ring
       if (stopAt >= 0 && i === stopAt + 8) { G.keys.brake = false; X.setCam(null); G.action(); open = i; }
-      if (open >= 0 && i === open + 10) click('[data-act="tab:paint"]');
-      if (open >= 0 && i === open + 16) click('[data-act="cat:special"]');
+      if (open >= 0 && i === open + 10) click('[data-act^="tab:"][data-id="paint"]');
+      if (open >= 0 && i === open + 16) click('[data-act^="shelf:"][data-id="special"]');
       if (open >= 0 && i === open + 22) click('[data-act="pick:0"]');
       if (open >= 0 && i === open + 42) click('.g-pay');
       if (open >= 0 && i === open + 60) { click('[data-act="close"]'); car.h += Math.PI; car.vh = car.h; G.placeCar(car); X.setCam(doorCam); X.autopilot([[bay.x, bay.z], [bay.x - fx * 40, bay.z - fz * 40]], { max: 7, look: 5 }); }

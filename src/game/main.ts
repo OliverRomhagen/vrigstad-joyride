@@ -165,7 +165,7 @@ import { isOpenAt, SKROTEN_HOURS } from './opening-hours';
 import { carsForSale, paintsByName, Skroten } from './skroten';
 import { Garage } from './garage';
 import { RecentColours } from './recent-colours';
-import { GarageHud } from './garage-hud';
+import { garageScreen } from './garage-hud';
 import { BuilderTab, LookBuilder } from './look-builder';
 import { LookBuilderHud } from './look-builder-hud';
 import type { StandIn } from './render/stand-in';
@@ -843,7 +843,7 @@ const moose = new MooseHerd({ inWater, nearestRoad: (x, z, out) => roads.nearest
 const mooseMesh = new MooseMesh({ scene, groundAt, geoCache, boxGeo, paintMat, blob, herd: moose });
 // ---------- garage (#3): the lift's jobs on one screen, the car on a turntable in its own showroom (src/game/garage.ts, garage-hud.ts, render/showroom.ts) ----------
 const garage = new Garage({ skroten, game, wallet, carName, recentColours: new RecentColours(() => localStorage), calmMotion: () => calmMotion.matches });
-const garageHud = new GarageHud({ root: $('garage'), body: document.body, garage, wallet, carName: () => (garage.car ? carName(garage.car) : ''),
+const garageHud = garageScreen({ root: $('garage'), body: document.body, garage, wallet, carName: () => (garage.car ? carName(garage.car) : ''),
   panels,
   getOut: () => { const o = commands.execute('exit', 'input'); if (!o.ok) toast(o.text, 2); } });   // the exit command, as E is: its refusals and hooks apply
 const showroom = new Showroom({ scene, groundAt });

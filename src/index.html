@@ -345,22 +345,22 @@ body.in-look #gl:active { cursor: grabbing; }
 #look .g-sign small { font-size: 12px; }
 #look .g-reload { margin: 0; font: 500 12px/1.35 var(--body); opacity: .78; text-wrap: pretty; }   /* kept on a phone, where the garage's help lines go */
 @media (max-width: 560px) { #look { grid-template-columns: 1fr 1fr; grid-template-areas: "top top" "nav parts" "keys keys"; gap: 6px; } #look.tabbed { grid-template-areas: "top top" "tabs tabs" "nav parts" "keys keys"; } #look .g-keys, #look .g-part kbd { display: none; } #look .g-tabs { width: 100%; } #look .g-row .g-name { white-space: normal; overflow-wrap: anywhere; } }
-/* Plåt-Pelle's garage (#3) over the canvas (src/game/garage-hud.ts); the plates keep to the edges, the camera circles the car in the middle */
+/* a workshop's screen over the canvas (src/game/workshop-screen.ts): Plåt-Pelle's garage (#3), a toy's build mode; the plates keep to the edges, the camera circles the car in the middle */
 body.in-garage #ui, body.in-garage #prompt, body.in-garage #heist-marks { visibility: hidden; }
 body.in-garage #gl { cursor: grab; }   /* dragging turns the car on its turntable */
 body.in-garage #gl:active { cursor: grabbing; }
-#garage { position: fixed; inset: 0; box-sizing: border-box; pointer-events: none; color: var(--ink); font: 500 14px/1.4 var(--body);
+.workshop { position: fixed; inset: 0; box-sizing: border-box; pointer-events: none; color: var(--ink); font: 500 14px/1.4 var(--body);
   padding: max(14px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(14px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
   display: grid; grid-template-columns: 236px minmax(0, 1fr) 372px; grid-template-rows: auto auto minmax(0, 1fr) auto auto;
   grid-template-areas: "top top top" "tabs tabs tabs" "nav . parts" "nav stats parts" "nav keys parts"; gap: 10px 22px; }
-:is(#garage, #look) > * { pointer-events: auto; }
-#garage .g-view, #look .g-view { display: contents; }   /* what each draw rebuilds; its plates are the grid's items */
-#garage .g-live, #look .g-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* Plåt-Pelle's line, for screen readers */
-:is(#garage, #look) button { font: inherit; color: inherit; cursor: pointer; }
-:is(#garage, #look) button:is(:disabled, [aria-disabled="true"]) { cursor: not-allowed; }
-:is(#garage, #look) :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-:is(#garage, #look) kbd { display: inline-block; min-width: 22px; text-align: center; background: var(--ink); color: #161c1a; border-radius: 3px; padding: 0 5px; font: 700 14px var(--display); }
-:is(#garage, #look) .plate { background: rgba(16, 22, 20, .86); }
+:is(.workshop, #look) > * { pointer-events: auto; }
+.workshop .g-view, #look .g-view { display: contents; }   /* what each draw rebuilds; its plates are the grid's items */
+.workshop .g-live, #look .g-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* Plåt-Pelle's line, for screen readers */
+:is(.workshop, #look) button { font: inherit; color: inherit; cursor: pointer; }
+:is(.workshop, #look) button:is(:disabled, [aria-disabled="true"]) { cursor: not-allowed; }
+:is(.workshop, #look) :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+:is(.workshop, #look) kbd { display: inline-block; min-width: 22px; text-align: center; background: var(--ink); color: #161c1a; border-radius: 3px; padding: 0 5px; font: 700 14px var(--display); }
+:is(.workshop, #look) .plate { background: rgba(16, 22, 20, .86); }
 .g-top { grid-area: top; display: flex; align-items: center; justify-content: space-between; gap: 16px; pointer-events: none; }
 .g-top > * { pointer-events: auto; }
 .g-sign { background: var(--sign); color: #fff; border: 2px solid #fff; border-radius: 4px; padding: 3px 12px 4px; font: 600 20px/1.15 var(--display); letter-spacing: .02em; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
@@ -421,7 +421,7 @@ body.in-garage #gl:active { cursor: grabbing; }
 .g-keys { grid-area: keys; display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 16px; font: 600 15px var(--display); letter-spacing: .03em; text-shadow: 0 1px 3px rgba(0, 0, 0, .6); pointer-events: none; }
 .g-keys kbd { margin-right: 6px; text-shadow: none; }
 @media (max-width: 900px), (max-height: 560px) {
-  #garage { grid-template-columns: 170px minmax(0, 1fr) 270px; grid-template-areas: "top top top" "tabs tabs tabs" "nav . parts" "nav . parts" "nav . parts"; gap: 6px 10px; }
+  .workshop { grid-template-columns: 170px minmax(0, 1fr) 270px; grid-template-areas: "top top top" "tabs tabs tabs" "nav . parts" "nav . parts" "nav . parts"; gap: 6px 10px; }
   .g-stats, .g-keys, .g-sign small { display: none; }
   .g-sign, .g-car { font-size: 16px; } .g-tabs button { min-height: 36px; font-size: 16px !important; }
   .g-part { min-height: 44px; } .g-help { display: none; } .g-pelle { font-size: 15px; min-height: 0; }
@@ -429,11 +429,11 @@ body.in-garage #gl:active { cursor: grabbing; }
 }
 /* a phone held upright: one column, the shelves a strip across the top, the parts and the bill at the bottom, the car between */
 @media (max-width: 560px) {
-  #garage { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr) auto; grid-template-areas: "top" "tabs" "nav" "." "parts"; gap: 6px; }
+  .workshop { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr) auto; grid-template-areas: "top" "tabs" "nav" "." "parts"; gap: 6px; }
   .g-top { flex-wrap: wrap; gap: 6px; } .g-car { padding: 4px 10px; }
-  #garage .g-nav { flex-direction: row; overflow: auto hidden; max-height: none; padding: 6px; }
-  #garage .g-row { width: auto; flex: none; } #garage .g-row .g-sub { display: none; }
-  #garage .g-parts { max-height: 55vh; max-height: 55dvh; padding: 10px; }
+  .workshop .g-nav { flex-direction: row; overflow: auto hidden; max-height: none; padding: 6px; }
+  .workshop .g-row { width: auto; flex: none; } .workshop .g-row .g-sub { display: none; }
+  .workshop .g-parts { max-height: 55vh; max-height: 55dvh; padding: 10px; }
   .g-pelle { margin: 0; }
 }
 </style>
@@ -454,7 +454,7 @@ body.in-garage #gl:active { cursor: grabbing; }
   <div id="prompt" class="plate" hidden></div>
   <div id="kmenu" class="plate" role="group" aria-labelledby="kmenu-t" aria-live="polite" hidden></div>
   <canvas id="confetti" aria-hidden="true" hidden></canvas>
-  <div id="garage" role="dialog" aria-label="Plåt-Pelle’s garage" hidden></div>
+  <div id="garage" class="workshop" role="dialog" aria-label="Plåt-Pelle’s garage" hidden></div>
   <div id="look" role="dialog" aria-modal="true" aria-label="Character builder" hidden></div>
   <div id="toast" class="plate" hidden></div>
   <div id="toast-said" role="status"></div>
