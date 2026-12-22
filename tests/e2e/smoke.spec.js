@@ -1515,7 +1515,6 @@ test.describe('game (index.html)', () => {
     await page.waitForURL(/\?dev&lab=hello&at=[-\d.,]+$/); // ?dev kept, the flag and the place added
     await page.waitForFunction(() => window.__joyride !== undefined, undefined, { timeout: 0, polling: 100 });
     const there = await state(page);
-    const there = await state(page);
     expect(there.lab).toEqual(['hello']);
     expect(Math.hypot(there.x - here.x, there.z - here.z)).toBeLessThan(0.5);
     expect(errors).toEqual([]);
