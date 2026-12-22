@@ -401,10 +401,10 @@ function syncRealClock() { const now = Date.now(); if (dayPace.real && dayPace.r
 // while paused the time of day keeps going: the clock by the frame's real time, the real one from the computer's. The menu
 // draws the scene only when it changed, so the sky is drawn again every 30 s at the normal pace, sooner on a faster clock
 // (pausedSkyMs, #2002); the lamps land lit or dark at once, as after a `time`, since the game's time they warm up by stands still
-let pausedSkyAt = 0;
+let skyDrawnAt = 0;   // performance.now() when a frame last drew the sky: the menu's first draw starts the wait too
 function landLamps() { const d = lightLevel(dayClock, LightsMode.AUTO); streetLamps.land(d, game.clockS); streetLamps.step(d, game.clockS); }   // lit or dark at once for the clock's dark, and stepped here, as a paused game takes no steps
-function passPausedTime(dt: number) { if (game.started && stepClock(dayClock, dayPace, dt)) dayMoved = true; syncRealClock(); const now = performance.now(); if (!dayMoved || now - pausedSkyAt < pausedSkyMs(dayPace)) return false; pausedSkyAt = now; landLamps(); return true; }
-function updateDaylight(dt: number) { syncRealClock(); if (dayMoved) { dayMoved = false; daylight.apply(skyAt(dayClock, sky)); } waterLook.tick(dt, daylight.sunIntensity > 0 ? (daylight.glint * sun.intensity) / daylight.sunIntensity : 0); }   // no direct sun midway through the night skip: 0, not 0/0
+function passPausedTime(dt: number) { if (game.started && stepClock(dayClock, dayPace, dt)) dayMoved = true; syncRealClock(); const now = performance.now(); if (!dayMoved || now - skyDrawnAt < pausedSkyMs(dayPace)) return false; landLamps(); return true; }
+function updateDaylight(dt: number) { skyDrawnAt = performance.now(); syncRealClock(); if (dayMoved) { dayMoved = false; daylight.apply(skyAt(dayClock, sky)); } waterLook.tick(dt, daylight.sunIntensity > 0 ? (daylight.glint * sun.intensity) / daylight.sunIntensity : 0); }   // no direct sun midway through the night skip: 0, not 0/0
 
 // ---------- ground texture (also feeds the minimap: src/game/render/ground-texture.ts) ----------
 const ground = new GroundTexture(D, { coarse, maxTextureSize: gpu ? gpu.maxTextureSize : renderer.capabilities.maxTextureSize, maxAnisotropy, shore });
