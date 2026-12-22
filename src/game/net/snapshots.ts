@@ -106,7 +106,7 @@ function sentToys(t: Toys): Toys {
     seat: t.seat,
     remote: t.remote,
     car: { ...sentPose(car), v: cm(car.v), dmg: sentDmg(car.dmg) },
-    plane: { ...sentPose(plane), y: cm(plane.y), pitch: mrad(plane.pitch), roll: mrad(plane.roll) },
+    plane: { ...sentPose(plane), y: cm(plane.y), pitch: mrad(plane.pitch), roll: mrad(plane.roll), v: cm(plane.v) },
   };
 }
 

@@ -133,8 +133,10 @@ const isToyPlane = (p: ToyPlaneState) =>
   within(p.y, MAX_HEIGHT_M) &&
   within(p.pitch, MAX_TILT_RAD) &&
   within(p.roll, MAX_TILT_RAD) &&
+  within(p.v, MAX_SPEED_MS) &&
   typeof p.motor === 'boolean' &&
   typeof p.broken === 'boolean' &&
+  isSeq(p.shots) &&
   (p.build === undefined || isBuild(p.build));
 const isToys = (t: Toys) =>
   !!t &&

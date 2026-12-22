@@ -204,7 +204,7 @@ import { ShotFx } from './render/shot-fx';
 import { WeaponSound } from './audio/weapon-sound';
 import type { HeistLab } from './heist-lab';
 import type { RcLab } from './rc-lab';
-import type { RcPlaneMesh } from './render/rc-plane-mesh';
+import type { RcAimCross, RcPlaneMesh } from './render/rc-plane-mesh';
 import type { KnallenLab } from './knallen-lab';
 import type { HeistHud } from './heist-hud';
 import type { HeistProps } from './render/heist-props';
@@ -1286,16 +1286,18 @@ if (lab.on('heist')) Promise.all([import('./heist-lab'), import('./heist-hud'), 
 const OTHERS_RC_CAR = '#2f6fd0';   // another player's RC car is blue, so yours, red, is the one you know
 if (lab.on('rc')) Promise.all([import('./rc-lab'), import('./render/rc-plane-mesh'), import('./toy-workshop-hud')]).then(([m, r, w]) => {
   const run: RcLab = new m.RcLab({ coarse, get mouseFlies() { return settings.get(SETTINGS.FLY_WITH_MOUSE); }, get invertClimb() { return settings.get(SETTINGS.INVERT_CLIMB); }, game, view, player, get inside() { return !!places.inside; }, drive: (c, thr, steer, brake, dt, canDrift) => fleet.drive(c, thr, steer, brake, dt, canDrift), addCar: (t, x, z, h, mode, model, colour) => addCar(t, x, z, h, mode, model, colour), placeCar: c => loop.placeAfterSteps(c), collide, toast,
-    world: { groundAt, roofAbove: (x, z) => roofsOnFoot.aboveGround(x, z), inWater } }, { x: HOME.x + 3, z: HOME.z - 3 }, Math.PI / 2);
-  const planeMesh: RcPlaneMesh = new r.RcPlaneMesh(scene), drawn = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
-  let last = performance.now();
+    world: { groundAt, roofAbove: (x, z) => roofsOnFoot.aboveGround(x, z), inWater }, get fireHeld() { return pickadoll.triggerHeld; }, rnd: makeRnd(7030), fireShot: (shot, sizeK) => pickadoll.fireFrom(shot, sizeK, true) }, { x: HOME.x + 3, z: HOME.z - 3 }, Math.PI / 2);   // the plane's guns fire on the weapons' trigger, their shots among the weapons' own
+  const planeMesh: RcPlaneMesh = new r.RcPlaneMesh(scene), drawn = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 }, aimCross: RcAimCross = new r.RcAimCross(scene), aimAt = { x: 0, y: 0, z: 0 };
+  let last = performance.now(), armed: RcLab['planeGuns'] | null = null;   // the guns the mesh shows: the build mode can change them
   loop.addFrameUpdate(alpha => { const now = performance.now(), dt = game.paused ? 0 : Math.min(0.1, (now - last) / 1000), p = run.plane; last = now;
-    planeMesh.update(run.planePose(alpha, drawn), p.onGround ? p.thr : Math.max(p.thr, 0.08), run.planeBroken, dt); });   // gliding, the air turns the propeller a little
+    if (armed !== run.planeGuns) planeMesh.arm(armed = run.planeGuns);
+    planeMesh.update(run.planePose(alpha, drawn), p.onGround ? p.thr : Math.max(p.thr, 0.08), run.planeBroken, dt);   // gliding, the air turns the propeller a little
+    aimCross.update(run.aimMark(alpha, aimAt) ? aimAt : null, drawn); });   // where its guns aim, while you fly it
   // B at a toy you don't steer: its build mode, a workshop screen with the camera round the toy (src/game/toy-workshop.ts, toy-workshop-hud.ts); you stand still meanwhile
   const workshopHud = w.toyWorkshopHud({ stage: $('stage'), canvas, body: document.body, workshop: run.workshop, panels, toast });
   loop.addFrameUpdate(() => workshopHud.update());
   rc = run;
-  if (lab.on('multiplayer')) import('./net/remote-toys').then(t => { rcOthers = new t.RemoteToys({ addCar: (x, z, h) => addCar('rc', x, z, h, CarMode.REMOTE, null, OTHERS_RC_CAR), removeCar, placeCar: c => placeCar(meshed(c)), makePlane: () => new r.RcPlaneMesh(scene), groundAt, clock: () => performance.now() }); }).catch(err => console.warn('Lab: rc in multiplayer failed', err));
+  if (lab.on('multiplayer')) import('./net/remote-toys').then(t => { rcOthers = new t.RemoteToys({ addCar: (x, z, h) => addCar('rc', x, z, h, CarMode.REMOTE, null, OTHERS_RC_CAR), removeCar, placeCar: c => placeCar(meshed(c)), makePlane: () => new r.RcPlaneMesh(scene), groundAt, clock: () => performance.now(), fireShot: (shot, sizeK) => pickadoll.fireFrom(shot, sizeK, false), rnd: makeRnd(7031) }); }).catch(err => console.warn('Lab: rc in multiplayer failed', err));
 }).catch(err => console.warn('Lab: rc failed', err));
 // ?lab=knallen: Knallen and Dragen walk a round of the village by day, the same for everyone on the same date, and at night
 // Dragen walks the woods by their camp as Draugr, watching and following you at a distance (src/game/knallen-lab.ts, the

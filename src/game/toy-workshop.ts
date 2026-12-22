@@ -50,6 +50,7 @@ export const REFUSAL_TEXT: Readonly<Record<ToyRefusal, string>> = {
   [ToyRefusal.WRONG_SLOT]: 'A part sits in a slot it doesn’t fit.',
   [ToyRefusal.NO_CHASSIS]: 'It needs a chassis to be built on.',
   [ToyRefusal.NO_MOTOR]: 'It needs a motor to move.',
+  [ToyRefusal.NO_MOUNT]: 'Its chassis has no mount for one of its guns.',
   [ToyRefusal.NO_PULL]: 'Its motor has no pull: it would never move.',
   [ToyRefusal.UNPHYSICAL]: 'Its parts add up to no weight or no drag, which no toy can.',
   [ToyRefusal.NO_WINGS]: 'It has no wing to fly on.',
@@ -302,5 +303,6 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
 function partHelp(p: ToyPart): string {
   const g = `${Math.round(p.massKg * 1000)} g`;
   if (p.kind === ToyPartKind.MOTOR) return `${p.thrustN} N of thrust · ${g}`;
+  if (p.kind === ToyPartKind.GUN) return `${Math.round(1 / p.coolS)} shots a second · ${g}`;
   return p.wingM2 > 0 ? `${p.wingM2} m² of wing · ${g}` : g;
 }
