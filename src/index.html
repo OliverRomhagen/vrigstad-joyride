@@ -344,7 +344,7 @@ body.in-look #gl:active { cursor: grabbing; }
 /* with ?lab=characters (#1872): the Characters and Your look tabs, over the plates on your left, so they keep off you */
 #look.tabbed { grid-template-rows: auto auto minmax(0, 1fr) auto; grid-template-areas: "top top top" "tabs . ." "nav . parts" "keys keys keys"; }
 #look .g-parts { max-height: 100%; }   /* scrolls on a short screen, a phone held sideways, rather than running off it */
-#look .g-tabs button { font-size: 15px !important; min-height: 44px; padding: 4px 6px; }   /* not the garage's 36 px on a small screen: a touch target */
+#look .g-tabs button { font-size: 15px !important; min-height: 44px; padding: 4px 6px; }   /* narrower than the garage's tabs, so both fit over the plates' narrow column, and still 44 px high: a touch target */
 #look .g-sign small { font-size: 12px; }
 #look .g-reload { margin: 0; font: 500 12px/1.35 var(--body); opacity: .78; text-wrap: pretty; }   /* kept on a phone, where the garage's help lines go */
 @media (max-width: 560px) { #look { grid-template-columns: 1fr 1fr; grid-template-areas: "top top" "nav parts" "keys keys"; gap: 6px; } #look.tabbed { grid-template-areas: "top top" "tabs tabs" "nav parts" "keys keys"; } #look .g-keys, #look .g-part kbd { display: none; } #look .g-tabs { width: 100%; } #look .g-row .g-name { white-space: normal; overflow-wrap: anywhere; } }
