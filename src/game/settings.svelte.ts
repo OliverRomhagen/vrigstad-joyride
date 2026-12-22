@@ -32,7 +32,7 @@ interface SettingBase {
   readonly needsReload: boolean;
   /** A switch this setting only does anything under: the menu disables it while that one is off. */
   readonly requires?: ToggleDef;
-  /** The lab experiment this setting belongs to: neither the menu nor the console shows it while that one is off. */
+  /** The lab experiment this setting belongs to: the menu and the console’s `settings` leave it out while that one is off. */
   readonly lab?: LabId;
 }
 
