@@ -110,6 +110,13 @@ export const TOY_PARTS: readonly ToyPart[] = [
 /** What a toy is built of: slot to part id. The chassis and the motor are needed; an empty mount mounts nothing. */
 export type ToyBuild = Readonly<Partial<Record<ToySlot, string>>>;
 
+/** Whether two builds have the same part in every slot; a toy with no build yet has none in any. */
+export function sameBuild(a: ToyBuild | undefined, b: ToyBuild | undefined) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return Object.values(ToySlot).every(s => a[s] === b[s]);
+}
+
 /** The builds the toys by Torget stand as. */
 export const DEFAULT_BUILDS = {
   RC_CAR: { [ToySlot.CHASSIS]: 'buggy', [ToySlot.MOTOR]: 'can-motor' },

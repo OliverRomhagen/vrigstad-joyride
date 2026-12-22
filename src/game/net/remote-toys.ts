@@ -6,11 +6,11 @@
 // moves only while they steer it from within its range, and never faster than its parts allow.
 import { type Car, CarMode } from '#game/cars';
 import { RANGE_M, ToyKind } from '#game/rc-lab';
-import { buildToy, carSpecOf, type ToyBuild, ToyMotion, type ToyNumbers } from '#game/sim/toy-parts';
+import { buildToy, carSpecOf, sameBuild, type ToyBuild, ToyMotion, type ToyNumbers } from '#game/sim/toy-parts';
 import type { VehicleSpec } from '#game/sim/vehicle-spec';
 import { clamp } from '#world/math';
 import type { ToyRoom } from './session';
-import { sameBuild, type Toys } from './toys';
+import type { Toys } from './toys';
 
 /** m above the ground past which a plane with its motor off is gliding, and the air turns its propeller a little */
 const GLIDING_M = 0.3;
@@ -161,8 +161,8 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
     return [...this.shown].map(([id, s]) => ({
       id,
       seat: s.seat,
-      carBuild: s.carBuild ?? null,
-      planeBuild: s.planeBuild ?? null,
+      carBuild: s.carBuild ? { ...s.carBuild } : null, // copies of the session's builds: the hook only reads
+      planeBuild: s.planeBuild ? { ...s.planeBuild } : null,
       car: s.car && { x: s.car.x, z: s.car.z, topMs: s.car.T.max },
       plane: s.planeOk,
     }));

@@ -30,7 +30,7 @@ import {
   sentSnapshot,
   toCarFrame,
 } from './snapshots';
-import { BuildSender, MAX_SEATS, pickSeat, type ToyCarState, type ToyPlaneState, type Toys } from './toys';
+import { BuildSender, MAX_SEATS, pickSeat, seatHolder, type ToyCarState, type ToyPlaneState, type Toys } from './toys';
 import type { Transport } from './transport';
 
 export const SILENT_MS = 3000; // a player not heard from this long has gone (closed, or a page the browser suspended)
@@ -42,7 +42,7 @@ const MAX_POS_M = 1500,
   MAX_TILT_RAD = 2 * Math.PI, // a toy plane's pitch and roll: once round either way
   MAX_ANGLE_RAD = 1e4, // headings aren't wrapped: a player who spins on the spot counts up
   MAX_SEQ = 2 ** 40, // a player's requests are counted; far past any session's
-  SEAT_HOLD_MS = 4000, // the least time between two moves of this player's toys to another stand: no peer hops them about
+  SEAT_HOLD_MS = 4000, // the least time between two moves of this player's toys that one peer causes: none hops them about
   RESTART_MS = 1000, // a snapshot this much older than a sender's newest is from a new page
   // Each receiver times a sender's snapshots by its own clock: the sender's time plus the shortest delay seen lately,
   // which is the delivery with least queueing. Lately, not ever: two computers' clocks run at slightly different
@@ -215,7 +215,7 @@ export class Session {
   private host: string; // whose word this player follows: their own while they host
   private sendIn = 0;
   private readonly builds = new BuildSender(); // which of this player's toys' builds go out with a snapshot
-  private seatAt = Number.NEGATIVE_INFINITY; // this clock when this player's toys last moved to another stand
+  private readonly seatMovedBy = new Map<string, number>(); // peer id to this clock when their claim last moved this player's toys
   private lastFrame: number; // this clock at the last update
 
   constructor(g: SessionDeps) {
@@ -360,6 +360,7 @@ export class Session {
     this.hostByPeer.delete(peer);
     this.welcomed.delete(peer);
     this.handoverUntil.delete(peer);
+    this.seatMovedBy.delete(peer);
     this.hide(peer);
     this.cars.remove(peer);
     // the host left: this player hosts, and meets any other who does
@@ -430,15 +431,18 @@ export class Session {
   }
 
   // moves this player's toys to another stand when another player holds theirs and comes first (toys.ts pickSeat), at
-  // most once every SEAT_HOLD_MS
+  // most once every SEAT_HOLD_MS for the same player: a claim by another one moves them at once, so no two stay on one
   private keepSeat(toys: ToyRoom, clock: number) {
     const mine = toys.local()?.seat;
-    if (mine === undefined || clock - this.seatAt < SEAT_HOLD_MS) return;
+    if (mine === undefined) return;
     const held: [string, number][] = [];
     for (const [id, { seat }] of this.shown) if (seat !== null) held.push([id, seat]);
-    const seat = pickSeat(this.g.transport.me, mine, held, this.host);
+    const me = this.g.transport.me,
+      holder = seatHolder(me, mine, held, this.host);
+    if (!holder || clock - (this.seatMovedBy.get(holder) ?? Number.NEGATIVE_INFINITY) < SEAT_HOLD_MS) return;
+    const seat = pickSeat(me, mine, held, this.host);
     if (seat === mine) return;
-    this.seatAt = clock;
+    this.seatMovedBy.set(holder, clock);
     toys.seat(seat);
   }
 

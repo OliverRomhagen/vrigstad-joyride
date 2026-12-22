@@ -8,6 +8,7 @@ import {
   DEFAULT_BUILDS,
   type NamedBuild,
   planeSpecOf,
+  sameBuild,
   TOY_PARTS,
   type ToyBuild,
   ToyMotion,
@@ -88,7 +89,6 @@ export interface ToyWorkshopDeps {
 
 type Choice = { choice: WorkshopChoice; set(): void };
 
-const sameBuild = (a: ToyBuild, b: ToyBuild) => Object.values(ToySlot).every(s => a[s] === b[s]);
 const kg = (n: number) => `${n.toFixed(2)} kg`;
 
 /** The build mode's state: the toy in front of you, and the build you try on it. */
