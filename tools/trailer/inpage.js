@@ -193,6 +193,9 @@
   // ----- cameras -----
   X.setCam = fn => { window.__cam = fn ? (cam, T) => { fn(cam, T); const s = X.sunAt || T; G.sun.target.position.set(s.x, G.hAt(s.x, s.z), s.z); G.sun.position.copy(G.sun.target.position).addScaledVector(G.SUN_DIR, 400); } : null; };
   X.fov = f => { G.camera.fov = f; G.camera.updateProjectionMatrix(); };
+  // the game's camera puts its own angle back every frame (the view that widens with speed), so X.fov only holds until the next
+  // frame: a shot that needs its lens sets it with X.lens from its X.setCam, which runs after the game's camera
+  X.lens = (cam, f) => { if (cam.fov !== f) { cam.fov = f; cam.updateProjectionMatrix(); } };
   X.wideShadows = () => { const s = G.sun.shadow; Object.assign(s.camera, { left: -900, right: 900, top: 900, bottom: -900, near: 10, far: 1800 }); s.camera.updateProjectionMatrix(); s.bias = -0.003; };
   let sh = null; const head = T => { sh = sh == null ? T.h : sh + wrap(T.h - sh) * 0.12; return sh; };
   // low, ahead of the hero, looking back at the pursuit

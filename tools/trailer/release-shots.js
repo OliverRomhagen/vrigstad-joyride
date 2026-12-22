@@ -98,9 +98,9 @@ const NEW = [
 
   // your cat and the cat wand (#1892, #1908): the `cats` mode's lines (Torget at noon, a cat of your own), then Leka once it sits at
   // your heels. The wand's feather lies where the game's view looks, so the shot moves the view: it flicks the feather about while the
-  // cat stalks, and holds it still once it crouches, so the pounce lands on it. The camera lies low beyond the feather, on the side
-  // away from you, so the cat creeps and pounces towards it
-  { name: 'r07_cats', n: 135, setup: () => { const G = __G, X = __X, p = G.player; X.start(); X.mode('cine'); X.fov(38);
+  // cat stalks, and holds it still once it crouches, so the pounce lands on it. The camera stands beyond the feather, so the cat
+  // creeps and pounces towards it
+  { name: 'r07_cats', n: 135, setup: () => { const G = __G, X = __X, p = G.player; X.start(); X.mode('cine'); X.fov(30);
     for (const line of ['go torget', 'time noon', 'time hold', 'adopt cat']) G.commands.run(line, 'script');
     X.pre.push(() => { for (const q of G.crowd.npcs) if (Math.hypot(q.x - p.x, q.z - p.z) < 25) { q.x = 600; q.z = 600; } });   // the crowd keeps out of the frame
     const k = G.colony.cats.find(c => c.owned);
@@ -115,37 +115,38 @@ const NEW = [
     for (let s = 0; s < 150 && !(k.state === 'play' && !k.pounce && Math.hypot(k.x - w.toy.x, k.z - w.toy.z) < 2); s++) __step(1);   // into the stalk, near the feather
     if (!G.colony.wand || k.state !== 'play') throw new Error('r07_cats: the wand game ended before the stalk (' + k.state + ')');
     X.hideToast();
-    // low beyond the feather, away from the cat, turned 40° to one side; you stand near the line from the cat to the feather, so
-    // which side the flick has swung it to decides it
-    const fx = w.toy.x - k.x, fz = w.toy.z - k.z, L = Math.hypot(fx, fz) || 1, ux = fx / L, uz = fz / L, side = ((p.x - w.toy.x) * uz - (p.z - w.toy.z) * ux) > 0 ? -1 : 1;
-    const a = 0.7 * side, rx = ux * Math.cos(a) - uz * Math.sin(a), rz = ux * Math.sin(a) + uz * Math.cos(a);
-    const cx = w.toy.x + rx * 1.4, cz = w.toy.z + rz * 1.4;
-    let lx = (k.x + w.toy.x) / 2, lz = (k.z + w.toy.z) / 2;
-    X.setCam(cam => { const m = G.colony.wand ? G.colony.wand.toy : k; lx += ((k.x + m.x) / 2 - lx) * 0.1; lz += ((k.z + m.z) / 2 - lz) * 0.1;
-      cam.position.set(cx, G.hAt(cx, cz) + 0.32, cz); cam.lookAt(lx, G.hAt(lx, lz) + 0.16, lz); });
+    // in front of the cat, beyond the feather it watches, so its face is to the camera: 25° off its heading, to the side that
+    // keeps you behind it holding the wand, at the height of a crouching person. It follows the cat's heading, eased, so the cat
+    // stays face on as it turns after the flick, and 2 m off as it comes, so the pounce lands in the frame
+    const fx = w.toy.x - k.x, fz = w.toy.z - k.z, side = ((p.x - k.x) * fz - (p.z - k.z) * fx) > 0 ? -1 : 1;
+    let hx = Math.sin(k.h), hz = -Math.cos(k.h), lx = k.x, lz = k.z;
+    X.setCam(cam => { hx += (Math.sin(k.h) - hx) * 0.06; hz += (-Math.cos(k.h) - hz) * 0.06; const l = Math.hypot(hx, hz) || 1, ux = hx / l, uz = hz / l;
+      lx += (k.x - lx) * 0.15; lz += (k.z - lz) * 0.15;
+      const a = 0.44 * side, rx = ux * Math.cos(a) - uz * Math.sin(a), rz = ux * Math.sin(a) + uz * Math.cos(a), r = 2,
+        cx = lx + rx * r, cz = lz + rz * r, tx = lx + ux * 0.5, tz = lz + uz * 0.5;
+      X.lens(cam, 30); cam.position.set(cx, G.hAt(cx, cz) + 0.5, cz); cam.lookAt(tx, G.hAt(tx, tz) + 0.18, tz); });
     let crouched = false;
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
       if (k.pounce) crouched = true; else if (crouched) { crouched = false; X.mark('pounce', i); }   // it leaves the ground
       X.caps(i, [[12, 126, '<small>New: a cat wand</small>Play with your cat']]); }; } },
 
   // and the loaf (#1908): your cat, sat long enough to settle onto its belly with its paws tucked under, on the grass where the wand
-  // shot plays. The camera, at the cat's height, comes slowly round it, looking out over Torget
+  // shot plays, filmed face on as it looks at you
   { name: 'r07b_loaf', n: 90, setup: () => { const G = __G, X = __X, p = G.player; X.start(); X.mode('cine'); X.fov(34);
     for (const line of ['go torget', 'time noon', 'time hold', 'adopt cat']) G.commands.run(line, 'script');
-    const kiosk = G.places.list.find(q => q.kind === 'kiosk');
     X.pre.push(() => { for (const q of G.crowd.npcs) if (Math.hypot(q.x - p.x, q.z - p.z) < 25) { q.x = 600; q.z = 600; } });   // the crowd keeps out of the frame
     const k = G.colony.cats.find(c => c.owned);
     if (!k) throw new Error('r07b_loaf: adopt cat gave you no cat');
     for (let t = 0; t < 300 && k.state !== 'sit'; t++) __step(1);
+    // you step round to 2 m in front of it, inside the 2.5 m it follows from, so it stays sat and its head turns to you: the camera
+    // stands between, so it looks into the lens. You are hidden, as the game hides you in a car
+    const h0 = k.h; p.x = k.x + Math.sin(h0) * 2; p.z = k.z - Math.cos(h0) * 2;
+    X.pre.push(() => { p.mesh.visible = false; });
     __step(30 * 9); X.hideToast();   // 6 s sitting before it loafs, and the settling
     if (k.state !== 'sit') throw new Error('r07b_loaf: your cat got up (' + k.state + ')');
-    X.pre.push(() => { p.mesh.visible = false; });   // you, a metre off, would stand in the frame: hidden, as the game hides you in a car
-    // square to the line from the cat to you, so you stay out of the frame, on the side nearer the kiosk, so it looks out over Torget;
-    // it comes round away from you
-    const aP = Math.atan2(p.x - k.x, -(p.z - k.z)), off = s => Math.hypot(k.x + Math.sin(aP + s * 1.6) - kiosk.x, k.z - Math.cos(aP + s * 1.6) - kiosk.z),
-      side = off(1) < off(-1) ? 1 : -1, a0 = aP + side * 1.6;
-    X.setCam(cam => { const e = X.ss(X.k), a = a0 + side * 0.4 * e, r = X.lerp(1.5, 1.2, e), x = k.x + Math.sin(a) * r, z = k.z - Math.cos(a) * r;
-      cam.position.set(x, G.hAt(x, z) + 0.3, z); cam.lookAt(k.x, G.hAt(k.x, k.z) + 0.12, k.z); });
+    // face on, a little above it, coming slowly round from one cheek to the other
+    X.setCam(cam => { const e = X.ss(X.k), a = h0 + X.lerp(-0.35, 0.35, e), r = X.lerp(1.5, 1.25, e), x = k.x + Math.sin(a) * r, z = k.z - Math.cos(a) * r;
+      X.lens(cam, 34); cam.position.set(x, G.hAt(x, z) + 0.42, z); cam.lookAt(k.x, G.hAt(k.x, k.z) + 0.14, k.z); });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); X.caps(i, [[10, 82, '<small>Cats move like cats</small>Sit, loaf, pounce']]); }; } },
 
   // het potatis (#1142): the kiosk's new game. `potato` takes you there and pays; the village players walk in, and the bomb goes
@@ -211,7 +212,7 @@ const NEW = [
   // at noon, and E opens the garage. The shot keeps its screen and its camera. X.mix opens his own colour and turns its wheel 300°
   // from red, the car taking each colour as it goes; then X.dress clicks through every shelf that fits the car, the turntable
   // turning the car to show each part, so the parts that merge before the release come into the shot by themselves
-  { name: 'r19_garage', n: 180, setup: () => { const G = __G, X = __X; X.start(); X.fov(50);
+  { name: 'r19_garage', n: 195, setup: () => { const G = __G, X = __X; X.start(); X.fov(50);
     for (const line of ['time noon', 'time hold', 'kr 50000', 'car volvo240', 'enter', 'go verkstan']) G.commands.run(line, 'script');
     __step(10); X.hideToast(); G.action(); __step(4);
     if (document.getElementById('garage').hidden) throw new Error('r19_garage: E did not open the garage on the lift');
@@ -222,8 +223,8 @@ const NEW = [
     // Plåt-Pelle's toast is hidden: what he says is on the screen's own plate already
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); if (i === 10) X.mark('garage', i);
       if (i >= 10 && i < 22 && (i - 10) % 3 === 0) mix.next(); else if (i >= 22 && i < 52) mix.next();
-      if (i >= 60 && i % 5 === 0) steps.next();   // a shelf every 5 frames: the spoiler, roof and finish shelves (#1813, #1817) fill what was spare
-      X.caps(i, [[6, 56, '<small>New: any colour</small>Mix your own paint'], [62, 116, '<small>New at Skroten</small>Plåt-Pelle\'s parts'], [124, 175, '<small>Wings, rims, hydraulics, neon</small>Build your raggarbil']]); }; } },
+      if (i >= 60 && i % 4 === 0 && steps.next().value === 'pay') X.mark('paid', i);   // a step every 4 frames, to fit the shelves merged since (#1812, #1813, #1817, #1820)
+      X.caps(i, [[6, 56, '<small>New: any colour</small>Mix your own paint'], [62, 116, '<small>New at Skroten</small>Plåt-Pelle\'s parts'], [124, 190, '<small>Wings, rims, hydraulics, neon</small>Build your raggarbil']]); }; } },
 
   // the hydraulics (#459, #1825) and the neon (#1800): the same Volvo dressed on the lift at noon in December, then 15:00, held,
   // the low sun just before a December sunset, which leaves the body its colour and the neon its glow, and carried to Torget. The camera sits low off the front corner as J hops it, nose and tail
@@ -258,21 +259,32 @@ const NEW = [
     if (!m) throw new Error('r16_moose: no moose by the road');
     X.hideToast();
     const dx = m.x - car.x, dz = m.z - car.z, fx = Math.sin(car.h), fz = -Math.cos(car.h);
-    const side = Math.sign(dx * -fz + dz * fx) || 1, cx = m.x - fz * side * 4.5 + fx * 5, cz = m.z + fx * side * 4.5 + fz * 5;   // just past the moose, on its far side from the road
-    // on the moose as it walks, aimed low so it stands above the caption
-    X.setCam(cam => { cam.position.set(cx, G.hAt(cx, cz) + 1.2, cz); cam.lookAt(m.x, G.hAt(m.x, m.z) + 0.9, m.z); });
+    const side = Math.sign(dx * -fz + dz * fx) || 1;   // which side of the road it is on
+    // 45° off its head, on whichever side is further from the road, 7 m off: face on, with the road beside or behind it
+    const ax = -fz * side, az = fx * side, ux = Math.sin(m.h), uz = -Math.cos(m.h),
+      turned = a => [ux * Math.cos(a) - uz * Math.sin(a), ux * Math.sin(a) + uz * Math.cos(a)],
+      [rx, rz] = [turned(0.8), turned(-0.8)].sort((p, q) => (q[0] * ax + q[1] * az) - (p[0] * ax + p[1] * az))[0];
+    const px = m.x + rx * 7, pz = m.z + rz * 7;
+    let lx = m.x, lz = m.z;
+    X.setCam(cam => { lx += (m.x - lx) * 0.1; lz += (m.z - lz) * 0.1; const tx = lx + ux * 0.8, tz = lz + uz * 0.8;
+      X.lens(cam, 40); cam.position.set(px, G.hAt(px, pz) + 1.2, pz); cam.lookAt(tx, G.hAt(tx, tz) + 1.1, tz); });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.caps(i, [[14, 112, '<small>New</small>Moose. Mind the verge']]); }; } },
 
   // Knallen and Dragen (#1119, in the lab as `knallen`): the pedlar under his pack on his round of the village by day, his old
-  // bandmate a step behind. The lab's code loads behind its flag, so the setup waits for it, then moves the clock on by half hours
-  // until he is out walking, and films the two walking towards a camera that stands ahead of them, off to one side. Draugr, his
+  // bandmate a step behind. The lab's code loads behind its flag, so the setup waits for it, then looks through the day ten minutes
+  // at a time for a walk that lasts, runs the clock again, and films the two walking up to a camera on the verge ahead of them. Draugr, his
   // night, stays for players to find
   { name: 'r21_knallen', n: 120, query: '&lab=knallen', setup: async () => { const G = __G, X = __X, kn = () => window.__joyride?.state().knallen; X.start(); X.mode('cine'); X.fov(40);
     for (let t = 0; t < 100 && !kn(); t++) { __step(1); await new Promise(r => setTimeout(r, 100)); }
     if (!kn()) throw new Error('r21_knallen: ?lab=knallen did not load (it is PR 1856)');
+    // his day is planned on the clock, so the search holds it, and the take runs it again: held, the two stand frozen mid-step.
+    // A walk counts once he is still on it ten minutes on, so it doesn't end at a stop during the take
+    const at = m => { G.commands.run(`time ${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`, 'script'); __step(3); return kn().activity === 'walk'; };
     G.commands.run('time hold', 'script');
-    for (let m = 8 * 60; m <= 17 * 60 && kn().activity !== 'walk'; m += 30) { G.commands.run(`time ${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`, 'script'); __step(3); }
-    if (kn().activity !== 'walk') throw new Error('r21_knallen: Knallen is never out walking today');
+    let found = -1;
+    for (let m = 8 * 60; m <= 17 * 60 && found < 0; m += 10) if (at(m) && at(m + 10)) found = m;
+    if (found < 0 || !at(found + 2)) throw new Error('r21_knallen: Knallen is never out walking today');
+    G.commands.run('time run', 'script');
     G.commands.run('go knallen', 'script'); __step(2);
     // his heading, from where he walked: a second and a half at a time, until he has gone half a metre
     const a = { ...kn().knallen }; let b = a;
@@ -281,14 +293,12 @@ const NEW = [
     G.player.x = b.x - fx * 30; G.player.z = b.z - fz * 30;   // you, out of the frame behind them
     X.pre.push(() => { for (const p of G.crowd.npcs) if (Math.hypot(p.x - b.x, p.z - b.z) < 20) { p.x = 600; p.z = 600; } });
     __step(2); X.hideToast();
-    // a camera that walks backwards ahead of them, a little to one side, at their pace: it eases after Knallen and the way he walks,
-    // so it follows him round a corner, and looks back past him to Dragen
-    let lx = b.x, lz = b.z, hx = fx, hz = fz, px = b.x, pz = b.z;
-    X.setCam(cam => { const k = kn().knallen, dx = k.x - px, dz = k.z - pz, d = Math.hypot(dx, dz); px = k.x; pz = k.z;
-      if (d > 1e-3) { hx += (dx / d - hx) * 0.05; hz += (dz / d - hz) * 0.05; const l = Math.hypot(hx, hz); hx /= l; hz /= l; }
-      lx += (k.x - lx) * 0.2; lz += (k.z - lz) * 0.2;
-      const r = X.lerp(4.6, 3.8, X.ss(X.k)), cx = lx + hx * r - hz * 1.6, cz = lz + hz * r + hx * 1.6;
-      cam.position.set(cx, G.hAt(cx, cz) + 1.35, cz); cam.lookAt(lx - hx * 1.4, G.hAt(lx, lz) + 1.3, lz - hz * 1.4); });
+    // a camera that stands on the verge ahead of them, a step to one side, so they walk up to it and the village moves behind
+    // them: it only turns to keep Knallen in the frame, and looks back past him to Dragen
+    const ax = b.x + fx * 9 - fz * 1.8, az = b.z + fz * 9 + fx * 1.8;
+    let lx = b.x, lz = b.z;
+    X.setCam(cam => { const k = kn().knallen; lx += (k.x - lx) * 0.2; lz += (k.z - lz) * 0.2;
+      X.lens(cam, 40); cam.position.set(ax, G.hAt(ax, az) + 1.3, az); cam.lookAt(lx - fx * 1.2, G.hAt(lx, lz) + 1.2, lz - fz * 1.2); });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); X.caps(i, [[14, 112, '<small>Also in the lab</small>Knallen and Dragen walk the village']]); }; } },
 
   // and the rest: a card for each, held three beats so it can be read (45 frames), the last a bar (60), over the chase seen from
