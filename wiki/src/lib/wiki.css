@@ -18,6 +18,9 @@
   --hairline: #ffffff2a; /* a pane's edge */
   /* a pane lifted off what is behind it: a hair of light round its edge, a tight shadow and a wide soft one */
   --lift: 0 0 0 1px #ffffff1f, 0 1px 2px #0004, 0 10px 30px #0005;
+  /* the game's ink outline round a panel set on the page, as round its models and cars, and a short hard shadow under it */
+  --ink: #0b0c10;
+  --ink-lift: 0 2px 0 #0007;
   --font: "Barlow Condensed", "Avenir Next Condensed", "Arial Narrow", system-ui, sans-serif;
   /* hand-painted signs, such as Skroten's gate: the display font until the game has a handwritten one */
   --hand: var(--font);
@@ -280,8 +283,12 @@ h2 {
   color: var(--muted);
 }
 :is(.data-table, .prose table) tbody th {
-  font: 700 1.1875rem var(--font);
+  font: 600 1.0625rem var(--font);
   text-transform: uppercase;
+}
+/* a long table's rows faintly banded, so the eye keeps its row across; a browser without :has() shows them plain */
+:is(.data-table, .prose table) tbody:has(> tr:nth-child(11)) > tr:nth-child(even) {
+  background: #ffffff08;
 }
 
 /* ---------- over a map or a model while it loads: a turning wheel and what is coming, in the frame's middle ---------- */

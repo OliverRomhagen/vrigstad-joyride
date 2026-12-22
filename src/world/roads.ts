@@ -133,6 +133,9 @@ export class RoadNetwork {
     });
   }
 
+  /** You're on a road within this distance of its line (m): the street sign and the police radio name it. */
+  static readonly ON_ROAD_M = 9;
+
   /**
    * The nearest road within the cell around (x, z), written into `near`. Without one, every call returns the same
    * object: copy what you keep.

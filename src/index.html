@@ -192,15 +192,21 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 #toast { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); padding: 8px 16px; max-width: min(86vw, 520px); text-align: center;
   font: 500 15px var(--body); white-space: pre-line; transition: opacity .3s; }
 #toast.count { font: 700 34px/1.1 var(--display); padding: 4px 22px 6px; }   /* the count before a round at the range: Tre… Två… Ett… Eld! */
+#toast-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* each toast, said by a screen reader: always in the page, only emptied, since a live region shown and filled at once can be skipped */
 #toast.win { font-weight: 600; box-shadow: 0 0 0 2px var(--gold); animation: pop .45s cubic-bezier(.3, 1.6, .5, 1); }
 @keyframes pop { from { transform: translateX(-50%) scale(.6); } to { transform: translateX(-50%) scale(1); } }
 #confetti { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #hide { position: absolute; left: 50%; top: 12%; transform: translateX(-50%); padding: 6px 16px 8px; text-align: center; white-space: nowrap;
   font: 600 14px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--gold); }
 #hide b { display: block; font: 700 34px/1 var(--display); letter-spacing: .02em; color: var(--ink); font-variant-numeric: tabular-nums; }
-#title-card { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; background: rgba(120, 20, 12, .45); }
+#title-card { position: absolute; inset: 0; pointer-events: none; display: grid; place-content: center; text-align: center; background: rgba(120, 20, 12, .45);
+  padding: 0 max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); }
 #title-card h2 { margin: 0; font: 700 clamp(56px, 16vw, 140px)/.95 var(--display); letter-spacing: .02em; color: #fff; text-shadow: 0 4px 0 var(--alarm); }
-#title-card p { margin: 6px 0 0; font: 500 16px var(--body); }
+#title-card p { margin: 6px auto 0; padding: 8px 16px; border-radius: 4px; max-width: 34em; font: 500 16px var(--body); white-space: pre-line; }   /* pre-line: the police radio's line comes on a line of its own */
+#title-card.reading { background: transparent; }   /* you move again: only the text stays, to finish reading */
+#title-card.reading h2 { opacity: 0; }   /* kept in the layout, so the text doesn't jump */
+#title-card.reading p { background: var(--hud); }   /* a toast's plate, to read over a bright road */
+@media (prefers-reduced-motion: no-preference) { #title-card.reading, #title-card.reading h2, #title-card.reading p { transition: background-color .25s ease-out, opacity .25s ease-out; } }
 
 #intro { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: auto; overflow: auto;
   background: linear-gradient(to top, rgba(12, 18, 16, .82), rgba(12, 18, 16, .25));
@@ -444,6 +450,7 @@ body.in-garage #gl:active { cursor: grabbing; }
   <div id="garage" role="dialog" aria-label="Plåt-Pelle’s garage" hidden></div>
   <div id="look" role="dialog" aria-label="Character builder" hidden></div>
   <div id="toast" class="plate" hidden></div>
+  <div id="toast-said" role="status"></div>
   <div id="build-panel" class="plate" role="region" aria-label="Build mode" hidden>
     <p id="bp-title">Build mode</p>
     <label>Wall colour <input type="color" id="bp-colour" value="#c8a060" disabled></label>
@@ -486,7 +493,7 @@ body.in-garage #gl:active { cursor: grabbing; }
         <dt>Back to Torget</dt><dd>R</dd>
       </dl>
       <button type="button" id="go">Start</button>
-      <p class="fine">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Elevation: Mapzen terrain tiles. Vehicle models by Axel Tidehorn, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; tractor model by Axel Tidehorn, created with Meshy, CC BY 4.0 (<a href="media/vehicles/NOTICE.txt" target="_blank" rel="noopener">sources and licence</a>).</p>
+      <p id="credits" class="fine">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Elevation: Mapzen terrain tiles. Vehicle models by Axel Tidehorn, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; tractor model by Axel Tidehorn, created with Meshy, CC BY 4.0 (<a href="media/vehicles/NOTICE.txt" target="_blank" rel="noopener">sources and licence</a>).</p>
     </div>
   </div>
 </div>

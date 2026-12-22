@@ -49,6 +49,8 @@ const FENCE_H_M = 2.9, // to the top wire
   LOOSE_WHEEL_H_M = 0.5,
   HEAP_H_PER_R = 0.65, // a heap's height, per metre of its radius
   TYRE_H_M = 0.24; // one tyre, of a stack of n
+/** A heap is laid out as two squares this wide per metre of its radius, one turned 45°. */
+export const HEAP_SIDE_PER_R = 1.6;
 /** The workshop's garage door: wide and tall enough to drive in, in the middle of its end towards the road. */
 export const WORKSHOP_DOOR = { w: 6.5, h: 3.8 } as const;
 /**
@@ -656,8 +658,8 @@ export function yardLayout(
     { u: 28, v: 46, r: 4 }, // behind the workshop
   ];
   for (const h of heaps) {
-    solid(rect(h.u, h.v, h.r * 1.6, h.r * 1.6, Math.PI / 4), h.r * HEAP_H_PER_R);
-    solid(rect(h.u, h.v, h.r * 1.6, h.r * 1.6), h.r * HEAP_H_PER_R);
+    solid(rect(h.u, h.v, h.r * HEAP_SIDE_PER_R, h.r * HEAP_SIDE_PER_R, Math.PI / 4), h.r * HEAP_H_PER_R);
+    solid(rect(h.u, h.v, h.r * HEAP_SIDE_PER_R, h.r * HEAP_SIDE_PER_R), h.r * HEAP_H_PER_R);
   }
 
   const tyres: Tyres[] = [
