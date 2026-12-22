@@ -80,7 +80,7 @@ export const PART_LOOKS: Readonly<Record<string, PartLook>> = {
     pieces: [
       [0.02, 0.02, 0.3, 0, 0.01, -0.08, DARK], // belly skid
       [0.07, 0.07, 0.56, 0, 0.055, -0.08, GLIDER], // fuselage
-      [0.05, 0.03, 0.12, 0, 0.1, -0.24, GLASS], // canopy
+      [0.05, 0.025, 0.12, 0, 0.0975, -0.24, GLASS], // canopy, low enough for the racing propeller's blades
       [0.04, 0.04, 0.36, 0, 0.06, 0.38, GLIDER], // tail boom
       [1.7, 0.015, 0.13, 0, 0.0985, -0.08, CANVAS], // wing, on the fuselage's top
       [0.08, 0.016, 0.131, -0.81, 0.0985, -0.08, TAPE], // tape at the tips
@@ -118,11 +118,12 @@ export const PART_LOOKS: Readonly<Record<string, PartLook>> = {
       },
     ],
   },
-  // a dark motor can behind a two-blade propeller and a pale spinner
+  // a motor can in the trainer's yellow, so on another toy it reads as borrowed from it, behind a two-blade propeller
+  // and a pale spinner
   propeller: {
     pieces: [
       [0.077, 0.077, CLAMP_D, 0, 0, -CLAMP_D / 2, CLAMP],
-      [0.07, 0.07, 0.06, 0, 0, -CLAMP_D - 0.03, DARK],
+      [0.07, 0.07, 0.06, 0, 0, -CLAMP_D - 0.03, YELLOW],
     ],
     spins: [
       {
@@ -276,6 +277,7 @@ function placeAt(group: THREE.Group, fit: Fit, look: PartLook) {
  */
 export class ToyParts {
   private readonly slots: Record<ToySlot, Slot>;
+  private readonly slotList: readonly Slot[]; // the slots in a list, made once: the frame's loops make none
   private built: ToyBuild | null = null;
   private readonly chassisShadow: boolean;
 
@@ -293,6 +295,7 @@ export class ToyParts {
       [ToySlot.LEFT_MOUNT]: slot(),
       [ToySlot.RIGHT_MOUNT]: slot(),
     };
+    this.slotList = Object.values(this.slots);
   }
 
   /** Draws `build`'s parts, each slot again only when its part or the chassis it fits on changed. */
@@ -347,7 +350,7 @@ export class ToyParts {
 
   /** Turns what turns on by `dt` s at `share` of its full turns (the throttle, or what the air gives it). */
   update(share: number, dt: number) {
-    for (const s of Object.values(this.slots))
+    for (const s of this.slotList)
       for (const p of s.spins) {
         p.angle = spinStep(p.angle, share * FULL_TURNS_PER_S * p.dir, dt);
         p.mesh.rotation[p.axis] = p.angle;
@@ -356,7 +359,7 @@ export class ToyParts {
 
   /** Holds every piece that turns at `angle` (rad): a broken helicopter's blades along its body. */
   rest(angle: number) {
-    for (const s of Object.values(this.slots))
+    for (const s of this.slotList)
       for (const p of s.spins) {
         p.angle = angle;
         p.mesh.rotation[p.axis] = angle;

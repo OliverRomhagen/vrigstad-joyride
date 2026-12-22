@@ -59,12 +59,12 @@ const CHASSIS_FITS: Readonly<Record<string, Fits>> = {
       stand: { heightM: 0.14, footM: 0.035, guarded: false },
     },
   },
-  // the rear deck, on the chassis plate under the wing; a propeller there pushes, raised over the wing in a guard
+  // on the rear wing, clamped to it; a propeller there pushes, raised over the wing in a guard
   buggy: {
     [ToySlot.MOTOR]: {
-      at: [0, 0.069, 0.135],
+      at: [0, 0.194, 0.16],
       drive: FitDrive.PUSH,
-      stand: { heightM: 0.25, footM: 0.025, guarded: true },
+      stand: { heightM: 0.13, footM: 0.025, guarded: true },
     },
   },
   // on the hump over the cabin, where the mast goes up
