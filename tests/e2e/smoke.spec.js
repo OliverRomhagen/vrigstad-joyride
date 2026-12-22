@@ -301,6 +301,35 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('has the hedges, fences and walls in place when Start is clicked before the first frame (#1362)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    // no frame until the test lets them: the boundaries are otherwise built right after the first one
+    await page.addInitScript(() => {
+      const raf = window.requestAnimationFrame.bind(window),
+        held = [];
+      let holding = true;
+      window.requestAnimationFrame = cb => (holding ? held.push(cb) : raf(cb));
+      window.__letFrames = () => {
+        holding = false;
+        for (const cb of held) raf(cb);
+      };
+    });
+    await page.goto('/play/?dev'); // ?dev measures the steps read below
+    const ready = await page.evaluate(() => {
+      const plotsReady = () => window.__joyride.state().plots.ready,
+        before = plotsReady();
+      document.getElementById('go').click();
+      return { before, after: plotsReady() };
+    });
+    expect(ready).toEqual({ before: false, after: true });
+    await page.evaluate(() => window.__letFrames());
+    await expect.poll(async () => (await state(page)).perf.stepsPerFrame).toBeGreaterThan(0); // and the game runs on from there
+    expect(errors).toEqual([]);
+  });
+
   test('places street lamps, benches and bins, and hedges, fences and walls round the plots, also in the debug view', async ({
     page,
   }, testInfo) => {
