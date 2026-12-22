@@ -14,7 +14,7 @@ This page says what works today, what doesn't, and how to report a barrier. It i
 - **Reduced motion.** With `prefers-reduced-motion: reduce` set in your system, the stars' blink, the health beat and the win toast stop, a win throws no confetti, and the camera shake on a crash, the car camera's widening with speed and the adopt heart stay still. The film grain's motion does too, in the lab (`?lab=grain`).
 - **Look controls** in the pause menu: look speed and inverting the look.
 - **Screen readers** get labels on the game view, the minimap, the health and car damage meters, the dialogs (pause, garage, map, console) and the kiosk menu, and a change in the kiosk menu while it is open is announced. The weapon wheel's name is announced too.
-- **Hover styles** apply only to pointers that hover in most of the HUD.
+- **Hover styles** apply only to pointers that hover, so a button doesn't stay lit after a tap.
 
 ### Known limitations
 
@@ -25,7 +25,6 @@ This page says what works today, what doesn't, and how to report a barrier. It i
 - **On a touch screen you can't open the map or go back to Torget when stuck:** only the M and R keys do. The garage's car turns only by dragging, and the map's buttons are smaller than 44 px.
 - **Keys can't be remapped yet**, and there is **no gamepad support**. The keys are fixed, and some actions (such as steering and braking at once) need several keys together.
 - **Reduced motion follows only your system's setting;** there is no switch in the game. Some motion ignores it: the camera keeps circling the village behind the title screen, the police cars' light bars and the minimap's police dots still blink, and the red flash on a hit still shows.
-- **Some buttons stay lit on a touch screen after a tap:** the kiosk menu, Start and the 3D map page's tools.
 - **Text size can't be changed in the game, and the game page blocks zoom:** pinch-zoom on phones, and ctrl/⌘ with the wheel or + and − on a computer. Some text is small on a phone, and some is 11 px at any size: the "near …" line under the street sign, and on a wide screen the garage sign's second line.
 - **Colour carries meaning in places**, and not every such place has a second cue (a shape or a word) yet.
 - **The wanted level can't be read**, as its plate says only "Wanted level" whatever the level, and the messages that are read out are read in an English voice, Swedish lines too ([#884](https://github.com/OliverRomhagen/vrigstad-joyride/issues/884)).
