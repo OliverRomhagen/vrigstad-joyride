@@ -11,3 +11,11 @@ export const headingId = (text: string) =>
 
 /** The id of a page's "Linked from" box (routes/wiki/[...slug]): no heading may take it, as the lore index checks. */
 export const LINKED_FROM_ID = 'linked-from';
+
+/** The ids every wiki page's layout gives its own elements (routes/wiki/+layout.svelte): the skip link's target and the
+ * phone's menu. No heading may take them either. */
+export const MAIN_ID = 'main';
+export const DRAWER_ID = 'wiki-drawer';
+
+/** Every id a page has before its headings get theirs: the lore index refuses a heading that would repeat one. */
+export const PAGE_IDS: readonly string[] = [MAIN_ID, DRAWER_ID, LINKED_FROM_ID];

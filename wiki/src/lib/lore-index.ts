@@ -3,7 +3,7 @@
 // id is its slug (its path in docs/lore/ without .md), which is also its route. No three.js, no DOM, no Vite: lore.ts reads
 // the files and builds the index; tests build one by hand. Server only (node:path): a page gets what its load returns.
 import { posix } from 'node:path';
-import { headingId, LINKED_FROM_ID } from './anchors';
+import { headingId, PAGE_IDS } from './anchors';
 import { folderOf, sectionOf } from './sections';
 
 type Base = {
@@ -206,8 +206,8 @@ export function parseEntry(file: LoreFile, rules: LoreRules): Entry {
       if (ids.indexOf(id) !== i) throw loreError(slug, `the game ${what} "${id}" is listed twice`);
     }
   // every heading's id and every table's (which its heading takes) once on the page: the Markdown would number a repeat
-  // (`prices-1`), and the contents list would link the wrong one. The page's own "Linked from" box has its id taken already
-  const ids = new Set<string>([LINKED_FROM_ID, ...base.tables]);
+  // (`prices-1`), and the contents list would link the wrong one. The page's own ids (its main, its menu, its "Linked from" box) are taken already
+  const ids = new Set<string>([...PAGE_IDS, ...base.tables]);
   for (const { text } of headings) {
     const id = headingId(text);
     if (ids.has(id))
