@@ -198,7 +198,7 @@ describe('showInvitePanel: the room’s rules (lab rc)', () => {
     const friends = new Friends();
     friends.phase = NetPhase.READY;
     const stop = showInvitePanel(
-      { friends, peers: () => 1, tell: toasts().tell, rules: book },
+      { friends, peers: () => 1, hosting: () => book.hosting, tell: toasts().tell, rules: book },
       { roomLink: relayRoom().roomLink },
     );
     return { friends, book, stop };
@@ -206,7 +206,7 @@ describe('showInvitePanel: the room’s rules (lab rc)', () => {
 
   it('shows no rules without the rc lab', () => {
     const friends = new Friends();
-    const stop = showInvitePanel({ friends, peers: () => 0, tell: toasts().tell }, {});
+    const stop = showInvitePanel({ friends, peers: () => 0, hosting: () => false, tell: toasts().tell }, {});
     expect(friends.toyHits).toBeNull();
     expect(friends.setToyHits(ToyHits.PAINT)).toBe(false);
     stop();
