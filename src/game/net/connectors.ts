@@ -17,9 +17,10 @@ const CONNECTORS: Readonly<Record<Connector, (room: string | null, beforeJoin: B
   // its room is whoever swapped invites
   [Connector.WEBRTC]: async () => (await import('./webrtc-transport')).webrtcTransport(),
   [Connector.RELAY]: async (room, beforeJoin) => {
-    const { brokenLink, RelayRoom, relayNotice } = await import('./relay-transport');
-    const broken = brokenLink(room);
-    if (broken) throw broken;
+    const { RelayRoom, relayNotice, unjoinableLink } = await import('./relay-transport');
+    // a broken link, or one from another build, is said before the notice: Start would otherwise promise a room
+    const unjoinable = unjoinableLink(room);
+    if (unjoinable) throw unjoinable;
     // the relay sees the player's IP address as soon as the page connects
     await beforeJoin(relayNotice());
     return RelayRoom.connect(room); // a new room when none is named

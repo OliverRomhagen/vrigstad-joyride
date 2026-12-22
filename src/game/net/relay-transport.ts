@@ -53,11 +53,20 @@ const notice = (relay: Relay) =>
 
 /**
  * Why the room the address names can't be joined, or null when it can, or names none (`room` is null: a new room).
- * First of all, as no reload mends it, only a new link: before the notice, so the player doesn't agree to join a room
- * that can't be joined. An empty id is a link cut right after `room=`.
+ * Neither needs the relay, so both are said before the notice: the player doesn't agree to join a room that can't be
+ * joined. A broken id comes first, as no reload mends it, only a new link (an empty id is a link cut right after `room=`).
+ * Then a link from another build: the relay keeps each build's rooms apart, and the site's next deploy is one. The
+ * address takes this build, keeping the room, so a reload joins the room in this version: the room's maker's address
+ * names the old build too, and would otherwise be refused at every reload. A link from before builds were written joins.
  */
-export const brokenLink = (room: string | null) =>
-  room !== null && !ROOM_ID.test(room) ? new Error(BROKEN_LINK) : null;
+export function unjoinableLink(room: string | null): Error | null {
+  if (room === null) return null;
+  if (!ROOM_ID.test(room)) return new Error(BROKEN_LINK);
+  const linked = new URLSearchParams(location.search).get(NetParam.BUILD);
+  if (!linked || linked === __BUILD__) return null;
+  history.replaceState(history.state, '', withParam(location.search, NetParam.BUILD, __BUILD__) + location.hash);
+  return new Error(OTHER_BUILD);
+}
 
 /** What joining the room tells the relay, for the player to read before the page connects. */
 export const relayNotice = () => notice(pageRelay());
@@ -109,17 +118,10 @@ export class RelayRoom implements Transport {
    * rooms apart, and the site's next deploy is one.
    */
   static connect(room: string | null): Promise<RelayRoom> {
-    const broken = brokenLink(room);
-    if (broken) return Promise.reject(broken);
-    const relay = pageRelay(),
-      linked = new URLSearchParams(location.search).get(NetParam.BUILD);
-    // before connecting, so the relay never sees a player who can't join; a link from before builds were written joins.
-    // The address takes this build, keeping the room, so a reload joins the room in this version: the room's maker's
-    // address names the old build too, and would otherwise be refused at every reload
-    if (room && linked && linked !== __BUILD__) {
-      history.replaceState(history.state, '', withParam(location.search, NetParam.BUILD, __BUILD__) + location.hash);
-      return Promise.reject(new Error(OTHER_BUILD));
-    }
+    // before connecting, so the relay never sees a player who can't join
+    const unjoinable = unjoinableLink(room);
+    if (unjoinable) return Promise.reject(unjoinable);
+    const relay = pageRelay();
     if (!room) {
       room = newRoomId(crypto.getRandomValues(new Uint8Array(ROOM_ID_LENGTH)));
       const search = withParam(withParam(location.search, NetParam.ROOM, room), NetParam.BUILD, __BUILD__);
