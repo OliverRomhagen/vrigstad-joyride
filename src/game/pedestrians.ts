@@ -25,7 +25,7 @@ const NPC_NEAR = 200,
 // Two people standing still close together turn to face each other, as if chatting: paired once, when one of them
 // stops, with the nearest one already standing; the pair lasts until either walks on. No rolls, so nothing shifts.
 const CHAT_M = 2.5; // how close another standing person must be to pair with (m)
-const CHAT_MIN_S = 1; // and how much longer they must still stand, or the pair is over before it shows (s)
+const CHAT_MIN_S = 1; // and how much longer both must still stand, or the pair is over before it shows (s)
 const LOST_RUN = 2; // back on their feet off their path, they run back to it at this many times their walking speed
 export const LOST_MAX_S = 8; // and if they're not there after this long (s), a house is in the way: they're put on it
 
@@ -505,8 +505,9 @@ export class Crowd {
     n.first = false; // drawn by render/pedestrian-meshes.ts, between this step and the last
   }
 
-  /** n has just stopped, to stand at (x, z): pairs them with the nearest other person standing within CHAT_M for at least CHAT_MIN_S more, who isn't paired yet. */
+  /** n has just stopped, to stand at (x, z): pairs them with the nearest other person standing within CHAT_M, who isn't paired yet. Both must stand at least CHAT_MIN_S more. */
   private pairUp(n: Npc, x: number, z: number) {
+    if (n.idle < CHAT_MIN_S) return; // today's shortest stop (1.5 s, at night) is longer, but a shorter one would pair for a blink
     let best: Npc | null = null,
       bestD = CHAT_M,
       bx = 0,
