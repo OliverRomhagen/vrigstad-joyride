@@ -39,8 +39,11 @@ export interface RapierDeps {
 export interface DriveHost {
   /** the shared Rapier world the chassis body and vehicle controller live in */
   readonly world: RAPIER.World;
-  /** mark this car as externally simulated so the shared world won't make it a kinematic body; null releases it */
-  setDynamicDriven(car: Car | null): void;
+  /**
+   * mark this car as simulated by `body`, its chassis in this world, so the shared world won't make it a kinematic body
+   * and lets the chassis knock props loose; null releases it
+   */
+  setDynamicDriven(car: Car | null, body?: RAPIER.RigidBody | null): void;
 }
 
 // The chassis's local forward is +z (Rapier's vehicle drives that way), so a car at heading h has the rotation about y by
@@ -290,7 +293,7 @@ export class RapierDrive {
       this.controller = world.createVehicleController(this.body);
       this.wheels(c);
       this.bound = c;
-      this.host.setDynamicDriven(c);
+      this.host.setDynamicDriven(c, this.body);
     }
     const body = this.body as RAPIER.RigidBody,
       y = heightAt(c.x, c.z) + SUSPENSION_M + WHEEL_RADIUS_M - CONNECT_Y_M;
