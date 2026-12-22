@@ -1,9 +1,13 @@
 <script lang="ts">
 import ArrowRight from '@lucide/svelte/icons/arrow-right';
 import Menu from '@lucide/svelte/icons/menu';
+import Search from '@lucide/svelte/icons/search';
 import X from '@lucide/svelte/icons/x';
+import { onMount } from 'svelte';
+import type { Attachment } from 'svelte/attachments';
 import { MediaQuery } from 'svelte/reactivity';
 import { DRAWER_ID, MAIN_ID } from '#lib/anchors';
+import { filterShortcut, isFilterShortcut, matchesFilter } from '#lib/filter';
 import Nightfall from '#lib/Nightfall.svelte';
 import { GAME_URL } from '#lib/site';
 import { goto, onNavigate } from '$app/navigation';
@@ -21,6 +25,76 @@ const scrolled = $derived(scrollY > 16);
 // resolve()'s, and the HTML would get the wrong frame and no aria-current until the page hydrates
 const here = (route: string, slug?: string) =>
   page.route.id === route && (slug === undefined || page.params.slug === slug);
+
+// The sidebar's filter: a few words narrow its list to the pages that have them (lib/filter.ts). The sidebar and the phone's
+// drawer show the same list, so they share what is typed.
+let query = $state('');
+const filtering = $derived(query.trim() !== '');
+const sections = $derived(
+  data.sections
+    .map(g => ({ ...g, entries: g.entries.filter(e => matchesFilter(query, e)) }))
+    .filter(g => g.entries.length),
+);
+// the wiki's pages that aren't lore pages, which the filter finds by their title
+const GAME_PAGES = [
+  { title: 'The map', href: resolve('/wiki/map'), route: '/wiki/map' },
+  { title: 'The garage', href: resolve('/wiki/garage') },
+  { title: 'About the game', href: resolve('/') },
+];
+const gamePages = $derived(GAME_PAGES.filter(p => matchesFilter(query, p)));
+const found = $derived(sections.reduce((n, g) => n + g.entries.length, 0) + gamePages.length);
+
+// what the status line says aloud, once the typing pauses: said at every key, the counts would queue up one after another
+const ANNOUNCE_AFTER_MS = 450;
+let announced = $state('');
+$effect(() => {
+  const text = filtering && found > 0 ? `${found} ${found === 1 ? 'page' : 'pages'} found, Enter opens the first` : '';
+  const wait = setTimeout(() => (announced = text), ANNOUNCE_AFTER_MS);
+  return () => clearTimeout(wait);
+});
+
+// ⌘K on a Mac, Ctrl K elsewhere, puts the keyboard in the sidebar's box from anywhere on the page. Which one is known only
+// in the browser, so the page is prerendered without the hint, which comes once it has loaded.
+let isMac = $state<boolean>();
+const shortcut = $derived(isMac === undefined ? undefined : filterShortcut(isMac));
+onMount(() => (isMac = /Mac|iPhone|iPad/.test(navigator.userAgent)));
+// the sidebar's box; the phone's drawer has its own, which the menu reaches
+let sideFilter: HTMLInputElement | undefined;
+const keepSideFilter: Attachment<HTMLInputElement> = input => {
+  sideFilter = input;
+  return () => (sideFilter = undefined);
+};
+function focusFilter(e: KeyboardEvent) {
+  // not on a phone's width, where the sidebar is hidden (no box to show)
+  if (e.isComposing || isMac === undefined || !isFilterShortcut(e, isMac) || !sideFilter?.getClientRects().length)
+    return;
+  e.preventDefault();
+  sideFilter.focus();
+  sideFilter.select();
+}
+
+// while the box narrows the list, Down and Up step from it through the links it leaves, and back up to it
+function stepThroughList(e: KeyboardEvent) {
+  if (!filtering || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+  const nav = (e.currentTarget as HTMLElement).closest('nav');
+  if (!nav) return;
+  const stops = [...nav.querySelectorAll<HTMLElement>('.filter input, ul a')];
+  const i = stops.indexOf(e.currentTarget as HTMLElement);
+  e.preventDefault();
+  stops[Math.min(Math.max(i + (e.key === 'ArrowDown' ? 1 : -1), 0), stops.length - 1)]?.focus();
+}
+// Enter opens the first page found; Escape empties the box, and only a second one closes the drawer. Not while an input
+// method is putting a word together, whose own Enter and arrows pick the word.
+function openOrClearFilter(e: KeyboardEvent & { currentTarget: HTMLInputElement }) {
+  if (e.isComposing) return;
+  if (e.key === 'Enter' && filtering) {
+    e.preventDefault();
+    e.currentTarget.closest('nav')?.querySelector<HTMLAnchorElement>('ul a')?.click();
+  } else if (e.key === 'Escape' && query) {
+    e.preventDefault();
+    query = '';
+  } else stepThroughList(e);
+}
 
 // On a phone the sidebar is a drawer over the page. Opening it is a shallow history entry (page.state.menu), so going back,
 // a swipe or the browser's button, closes it and leaves you on the page, as on any app; every way of closing it goes back.
@@ -75,6 +149,10 @@ function drawer(dialog: HTMLDialogElement) {
     .menu.menu.menu {
       display: none;
     }
+    /* the filter needs a script to narrow the list */
+    .filter.filter.filter {
+      display: none;
+    }
     /* and with no drawer to hold it, the way to the game stays in a phone's header */
     .top.top.top .play.play.play {
       display: inline-flex;
@@ -95,10 +173,36 @@ function drawer(dialog: HTMLDialogElement) {
   </noscript>
 </svelte:head>
 
-<svelte:window bind:scrollY />
+<svelte:window bind:scrollY onkeydown={focusFilter} />
 
-{#snippet links()}
-  {#each data.sections as g (g.folder)}
+{#snippet links(keepBox?: Attachment<HTMLInputElement>)}
+  <div class="filter">
+    <Search size="1em" strokeWidth={2.25} />
+    <input
+      type="search"
+      aria-label="Filter pages"
+      placeholder="Filter pages"
+      autocomplete="off"
+      spellcheck="false"
+      enterkeyhint="go"
+      bind:value={query}
+      onkeydown={openOrClearFilter}
+      aria-keyshortcuts={keepBox && shortcut?.aria}
+      {@attach keepBox}
+    >
+    {#if keepBox && shortcut}
+      <kbd aria-hidden="true">{shortcut.hint}</kbd>
+    {/if}
+  </div>
+  <!-- said as the list narrows; shown only when nothing is left -->
+  <p class="found" role="status">
+    {#if filtering && found === 0}
+      No page matches. <button type="button" class="clear" onclick={() => (query = '')}>Clear the filter</button>
+    {:else if filtering}
+      <span class="visually-hidden">{announced}</span>
+    {/if}
+  </p>
+  {#each sections as g (g.folder)}
     <h2>{g.label}</h2>
     <ul>
       {#each g.entries as p (p.slug)}
@@ -106,18 +210,25 @@ function drawer(dialog: HTMLDialogElement) {
           <a
             href={resolve('/wiki/[...slug]', { slug: p.slug })}
             aria-current={here('/wiki/[...slug]', p.slug) ? 'page' : undefined}
+            onkeydown={stepThroughList}
             >{p.title}</a
           >
         </li>
       {/each}
     </ul>
   {/each}
-  <h2>From the game</h2>
-  <ul>
-    <li><a href={resolve('/wiki/map')} aria-current={here('/wiki/map') ? 'page' : undefined}>The map</a></li>
-    <li><a href={resolve('/wiki/garage')}>The garage</a></li>
-    <li><a href={resolve('/')}>About the game</a></li>
-  </ul>
+  {#if gamePages.length}
+    <h2>From the game</h2>
+    <ul>
+      {#each gamePages as p (p.href)}
+        <li>
+          <a href={p.href} aria-current={p.route && here(p.route) ? 'page' : undefined} onkeydown={stepThroughList}
+            >{p.title}</a
+          >
+        </li>
+      {/each}
+    </ul>
+  {/if}
 {/snippet}
 
 {#if here('/wiki/garage')}
@@ -148,7 +259,7 @@ function drawer(dialog: HTMLDialogElement) {
           Menu
         </button>
       </header>
-      <nav class="side" aria-label="Wiki">{@render links()}</nav>
+      <nav class="side" aria-label="Wiki">{@render links(keepSideFilter)}</nav>
       <!-- tabindex: so the skip link can move the keyboard's focus here -->
       <main id={MAIN_ID} tabindex="-1">{@render children()}</main>
     </div>
@@ -169,6 +280,7 @@ function drawer(dialog: HTMLDialogElement) {
     class="drawer"
     aria-label="Wiki"
     {@attach drawer}
+    onclose={() => (query = '')}
     oncancel={e => {
       e.preventDefault();
       closeMenu();
@@ -322,8 +434,86 @@ function drawer(dialog: HTMLDialogElement) {
   color: var(--muted);
   margin: 24px 0 6px;
 }
-.side h2:first-child {
-  margin-top: 0;
+/* the filter: a line at the list's top rather than a box, in the sidebar's own quiet colours, a 44 px target, with its shortcut
+   at its end where there is a keyboard. Focus turns its line and icon gold, drawn inside the field: the sidebar scrolls by
+   itself, which clips anything drawn outside its edges, as an outline is */
+.filter {
+  position: relative;
+  margin-bottom: 4px;
+  color: var(--muted);
+}
+.filter > :global(svg) {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  translate: 0 -50%;
+  pointer-events: none;
+}
+.filter input {
+  appearance: none;
+  width: 100%;
+  min-height: 44px;
+  padding: 7px 0 7px 1.625em;
+  font: inherit;
+  color: var(--cream);
+  background: none;
+  border: 0;
+  border-bottom: 1px solid #8a90a0; /* over 3:1 against the page behind the sidebar, the sky's foot included: the line has to show */
+  border-radius: 0;
+}
+.filter input::placeholder {
+  color: var(--muted);
+}
+.filter input:focus-visible {
+  outline: 2px solid transparent; /* shown only in forced colours, where the border and the shadow lose their gold */
+  outline-offset: -2px;
+  border-bottom-color: var(--gold);
+  box-shadow: inset 0 -2px var(--gold);
+}
+.filter:has(input:focus-visible) {
+  color: var(--gold);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .filter,
+  .filter input {
+    transition-property: color, border-color, box-shadow;
+    transition-duration: 150ms;
+    transition-timing-function: ease-out;
+  }
+}
+.filter kbd {
+  display: none;
+  position: absolute;
+  right: 2px; /* its edge clear of the sidebar's, which clips */
+  top: 50%;
+  translate: 0 -50%;
+  padding: 0 6px;
+  font: 600 0.8125rem var(--font);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  pointer-events: none;
+}
+/* a mouse is the best sign of a keyboard; and nothing shows over what is typed */
+@media (hover: hover) and (pointer: fine) {
+  .filter kbd {
+    display: block;
+  }
+  /* room for the hint while it shows; once there is text, the browser's clear button takes the end instead */
+  .filter input:placeholder-shown:has(+ kbd) {
+    padding-right: 56px;
+  }
+  .filter input:not(:placeholder-shown) + kbd {
+    display: none;
+  }
+}
+.found {
+  margin: 0 0 16px;
+  font-size: 0.9375rem;
+  color: var(--muted);
+}
+.found:empty {
+  margin: 0;
 }
 :is(.side, .drawer) ul {
   list-style: none;
@@ -342,6 +532,16 @@ function drawer(dialog: HTMLDialogElement) {
   color: var(--gold);
   font-weight: 600;
   box-shadow: inset 3px 0 var(--gold);
+}
+/* a button that reads as a link in the sentence */
+.found .clear {
+  padding: 0;
+  font: inherit;
+  color: var(--gold);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 main {
