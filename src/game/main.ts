@@ -224,7 +224,7 @@ import { addSigns } from './render/signs';
 import { planShopfronts, planSigns, type Shopfront } from '#world/signage';
 import { addBridges, addBuildings, addRoadRibbons, addStreetscapeMeshes, addTerrain, addTrees, addWater } from './render/world-meshes';
 import { WINDOW_FRAMES_COARSE_M, WINDOW_FRAMES_M } from './render/window-frames';
-import { type CarType, specFor } from './sim/vehicle-spec';
+import { type CarType, newCarPaints, specFor } from './sim/vehicle-spec';
 import { Tunables } from './sim/tunables';
 import { registerCarTunables } from './sim/car-tunables';
 import { registerPhysicsTunables } from './sim/physics-tunables';
@@ -391,13 +391,20 @@ dayPace.real = !dayQs.get('time');
 const daylight = new Daylight({ sun, hemi, sunDir: SUN_DIR, dome: skyDome.uniforms as DaylightTargets['dome'], fog: (scene.fog as THREE.FogExp2).color, background: scene.background as THREE.Color });
 const sky = skyAt(dayClock, makeSky());
 daylight.apply(sky);
-// the clock moves on the game's steps, so it stands still while paused, and not on the title screen: Start begins at the start hour.
+// the clock moves on the game's steps, and by real time while paused (passPausedTime), not on the title screen: Start begins at the start hour.
 // The light follows once a frame, when a step moved it: at 60 steps a second the sun moves 0.1° a step at `time speed 20`, too little to see step
 let dayMoved = false;   // a step moved the clock since the light was last worked out
 function stepDay(dt: number) { if (game.started && stepClock(dayClock, dayPace, dt)) dayMoved = true; streetLamps.step(lightLevel(dayClock, LightsMode.AUTO), game.clockS); }   // the street lamps with the clock, before anyone thinks: the rules read how lit a spot is (light-at.ts), so they strike on a step, not on a drawn frame, and on the clock's dark, never ?lights='s
 const REAL_SYNC_MS = 1000;   // how often a real clock reads the computer's: the sun moves 0.004° a second
 let realSyncedAt = 0;
 function syncRealClock() { const now = Date.now(); if (dayPace.real && dayPace.running && now - realSyncedAt >= REAL_SYNC_MS) { realSyncedAt = now; setToUtc(dayClock, now); dayMoved = true; } }
+// while paused the time of day keeps going: the clock by the frame's real time, the real one from the computer's. The menu
+// draws the scene only when it changed, so the sky is drawn again at most once a second; the lamps land lit or dark at
+// once, as after a `time`, since the game's time they warm up by stands still
+const PAUSED_SKY_MS = 1000;
+let pausedSkyAt = 0;
+function landLamps() { const d = lightLevel(dayClock, LightsMode.AUTO); streetLamps.land(d, game.clockS); streetLamps.step(d, game.clockS); }   // lit or dark at once for the clock's dark, and stepped here, as a paused game takes no steps
+function passPausedTime(dt: number) { if (game.started && stepClock(dayClock, dayPace, dt)) dayMoved = true; syncRealClock(); const now = performance.now(); if (!dayMoved || now - pausedSkyAt < PAUSED_SKY_MS) return false; pausedSkyAt = now; landLamps(); return true; }
 function updateDaylight(dt: number) { syncRealClock(); if (dayMoved) { dayMoved = false; daylight.apply(skyAt(dayClock, sky)); } waterLook.tick(dt, daylight.sunIntensity > 0 ? (daylight.glint * sun.intensity) / daylight.sunIntensity : 0); }   // no direct sun midway through the night skip: 0, not 0/0
 
 // ---------- ground texture (also feeds the minimap: src/game/render/ground-texture.ts) ----------
@@ -524,7 +531,7 @@ const meshed = (c: Car) => c as RenderedCar;
 // assetId null: no model, and no roll of the model stream for one
 function addCar(type: CarType, x: number, z: number, h: number, mode: CarMode, assetId: VehicleId | null | undefined = carMeshes.pickModel(type), colour?: string) {
   const T = specFor(type, vehicleDefinition(assetId ?? null));
-  return fleet.add(carMeshes.attach(newCar(type, x, z, h, mode, T, colour ?? pick(T.cols), assetId ?? null), assetId ?? undefined));
+  return fleet.add(carMeshes.attach(newCar(type, x, z, h, mode, T, colour ?? pick(newCarPaints(T)), assetId ?? null), assetId ?? undefined));
 }
 function removeCar(c: Car) { rapierDrive?.remove(c); carMeshes.detach(meshed(c)); fleet.remove(c); }
 let boundaryIndex: BoundaryIndex | null = null;   // the hedges, fences and walls cars drive into, once the plots are laid out further down (#401)
@@ -693,7 +700,7 @@ const lampGlass = new THREE.MeshLambertMaterial({ vertexColors: true });
 const furniture = (function () {
   const t0 = performance.now(), exclusions = furnitureExclusions(places.list);
   const layout = placeFurniture({ data: D, roads, heightfield, buildings, water, trees: allTreeSpots, street: street.layout, exclusions, overrides: FURNITURE_OVERRIDES });
-  const draw = new StreetFurniture(layout.placements, { groundAt, debugSources: DEBUG_FURNITURE, luminaire: lampGlass }); scene.add(...draw.meshes);
+  const draw = new StreetFurniture(layout.placements, { groundAt, debugSources: DEBUG_FURNITURE, luminaire: lampGlass }); scene.add(...draw.meshes); if (draw.wires) scene.add(draw.wires);
   return { layout, draw, ms: performance.now() - t0 };
 })();
 let furnitureAtLoad = furniture.layout.placements; // the builder's preview starts from this (#779); a save makes the preview it
@@ -701,7 +708,7 @@ let furnitureAtLoad = furniture.layout.placements; // the builder's preview star
 // after the furniture: the hedges make room for the mailboxes
 const DEBUG_PLOTS = new URLSearchParams(location.search).get('debug') === DebugView.PLOTS;   // ?debug=plots outlines the plots and driveways
 // the boundaries, the industrial fences and the driveways' paving cost a good part of the page's start: they are built
-// after the first frame, behind the intro, and test-hook readers wait for `ready`
+// after the first frame, behind the intro, or by Start when that comes first (#1362); test-hook readers wait for `ready`
 const plots = { layout: street.plotLayout, runs: [] as BoundaryRun[], draw: { meshes: [] as THREE.Mesh[], triangles: 0 }, drives: { meshes: [] as THREE.Mesh[], triangles: 0 }, ready: false, ms: street.plotMs };   // laid out with the streetscape, which lowers the curb at their driveways
 if (DEBUG_PLOTS) scene.add(new PlotOutlines(plots.layout, groundAt).mesh);
 let builtFences: (fences: PlotBoundaries) => void = () => {}, failedFences: (err: unknown) => void = () => {};
@@ -722,7 +729,9 @@ const pavedFromM = (p: readonly number[], fullM: number) => {
   }
   return fullM;
 };
-requestAnimationFrame(() => setTimeout(() => { try {
+let plotsBuilt = false;
+/** Builds the boundaries and the paving, the first time it is called. */
+function buildPlots() { if (plotsBuilt) return; plotsBuilt = true; try {
   const t0 = performance.now(), layout = plots.layout;
   const mailboxes = furniture.layout.placements.filter(p => p.kind === 'mailbox' || p.kind === 'mailbox-stand');
   const industrial = industrialFences({ data: D, roads, buildings, keepOut: yard.outlines, driveways: layout.flatMap(p => (p.driveway ? [p.driveway] : [])), inWater });
@@ -736,7 +745,8 @@ requestAnimationFrame(() => setTimeout(() => { try {
     crossesRoad: p => drivewayCrossesRoad(p.driveway!, ri => ri === p.ri || ri === p.driveway!.fromRi || (!!R[p.ri].n && R[ri].n === R[p.ri].n), roads) }); scene.add(...plots.drives.meshes);
   boundaryIndex = new BoundaryIndex(plots.runs);   // what cars drive into
   plots.ms += performance.now() - t0; plots.ready = true; builtFences(fences);
-} catch (err) { console.warn('Plots: the boundaries and paving failed to build', err); failedFences(err); } }));
+} catch (err) { console.warn('Plots: the boundaries and paving failed to build', err); failedFences(err); } }
+requestAnimationFrame(() => setTimeout(buildPlots));
 
 // ---------- town trees and riverside greenery (#250): placed by src/world/vegetation.ts, drawn per chunk by src/world/mesh/vegetation-renderer.ts ----------
 // after the furniture, which trunks keep clear of. ?veg=low|medium|high overrides the quality (touch screens get low until #72),
@@ -917,8 +927,9 @@ const buildMode = new BuildMode({
     const placements = previewFurniture(furnitureAtLoad, pending);
     const draw = new StreetFurniture(placements, { groundAt, debugSources: DEBUG_FURNITURE, luminaire: lampGlass });
     for (const mesh of furniture.draw.meshes) scene.remove(mesh);
+    furniture.draw.wires?.removeFromParent();
     furniture.draw.dispose(); // frees its meshes, geometry and body material; the lamp glass is shared, so it stays
-    scene.add(...draw.meshes);
+    scene.add(...draw.meshes); if (draw.wires) scene.add(draw.wires);
     furniture.draw = draw;
     furniture.layout = { ...furniture.layout, placements };
   },
@@ -982,7 +993,7 @@ function runLinkLines() {
 fleet.registerCommands(commands, CIVILIAN_CAR_TYPES, paintsByName([...CIVILIAN_CAR_TYPES.values()].flatMap(t => specFor(t).cols)), () => view.camYaw, c => carName(c), makeRnd(crypto.getRandomValues(new Uint32Array(1))[0]!));   // car [model] [paint]; own stream, seeded per visit
 debugOverlay?.registerCommands(commands);
 if (DEV) registerPerfCommands(commands, perf);   // perf top
-registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(dayClock, sky)); const d = lightLevel(dayClock, LightsMode.AUTO); streetLamps.land(d, game.clockS); streetLamps.step(d, game.clockS); });   // time <hour>: the lamps land lit or dark at once, and are stepped here, as a paused game takes no steps
+registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(dayClock, sky)); landLamps(); });   // time <hour>: the lamps land lit or dark at once
 
 // ---------- the menu: Esc or the Menu button stops the game and shows its tabs (src/game/pause-menu.ts, #1471) ----------
 const pause = new PauseMenu({ root: $('pause'), resumeEl: $('resume'), tabsEl: $('menu-tabs'), panelsEl: $('menu-panels'), titleEl: $('menu-title'), subtitleEl: $('menu-subtitle'), canvas, behind: [$('ui'), $('kmenu')], game, get input() { return input; }, panels, storage: () => localStorage });
@@ -1168,7 +1179,7 @@ if (lab.on('multiplayer')) { const made = import('./net/friends.svelte').then(m 
 // pruneCars spares the village's cars in a room: they are shared, and taking one away here would park a new one only this window has (#1404)
 const loop = new GameLoop({ $, renderer, scene, camera, canvas, coarse, bounds: BOUNDS, game, view, player, pose: playerPose, get wandOut() { return !!colony.wand; }, health, input, places, get posing() { return lookBuilder.isOpen; }, wanted, cars, startCam: START_CAM, barMat, barColours: [BAR_BLUE, BAR_RED], cameraRig: { update: placeCamera },
   get toasting() { return hud.toasting; }, get footMoves() { return powerMoves; }, inWater, collide, groundAt, roofs: roofsOnFoot, collideOnFoot: (p, r) => collide(p, r, roofs.under(groundAt(p.x, p.z) + p.y)), spaceBrakes: (c, held, steer) => fleet.spaceBrakes(c, held, steer), drive: (c, thr, steer, brake, dt, canDrift) => inGarage() ? drive(c, 0, 0, true, dt, canDrift) : rapierDrive && canDrift ? (rapierDrive.step(c, thr, steer, brake, dt, cars), rapierDrive.forEachMoved(placeMoved), loop.placeAfterSteps(c)) : (drive(c, thr, steer, brake, dt, canDrift), canDrift && (towPull.ax || towPull.az) && tugCar(c, towPull.ax, towPull.az, dt)), updateTraffic, pruneCars: T => fleet.pruneAbandoned(T, game.lastCar, c => { colony.hopOffCar(meshed(c)); removeCar(c); }, c => !!net?.isVillageCar(c)), knockedOut, hurtPlayer, runOver: (x, z, speedMs) => impactSound.knockDown(x, z, speedMs), shake, toast, hideTitleCard: () => hud.hideTitleCard(), releaseTitleCard: () => hud.releaseTitleCard(),
-  stepDay, updateTrisslott: dt => trisslott.update(dt), updatePotato: dt => hotPotato.update(dt), updateClosingTime: dt => closingTime.update(dt), updatePlaces: dt => { placeMeshes.update(dt); if (!game.paused) potatoPlayers.update(dt, hotPotato); skrotenMeshes.update(dt, player, skrotenGate.closedShare); }, updateDriftFx, updateLights: () => { dark = lightLevel(dayClock, lightsMode); streetLights.update(); const hour = hourOf(dayClock); litWindows.update(dark, hour); windowSpill.update(dark, hour); }, updateVehicles: (T, dt) => { vehicleVisuals.update(T, dt); priceTags.update(); garage.settle(); garage.glide(dt); placeGarage(); garageHud.update(); }, updateSmoke, updatePuffs: dt => puffs.update(dt), updateBanknotes: dt => banknotes.update(dt), updateConfetti: dt => confetti.update(dt), updateNpcs, updateRagdolls: dt => { ragdolls.update(dt); ragdollMeshes.update(); pickadoll.update(dt); net?.update(); }, updateCats, drawCats: (dt, between) => catMeshes.update(dt, between), cats, rememberNpcs: () => npcMeshes.remember(), drawNpcs: (pose, alpha) => npcMeshes.update(pose, alpha), npcs: crowd.npcs, drawCarAt: (c, at) => placeCar(meshed(c), 0, at, true),
+  stepDay, passPausedTime, updateTrisslott: dt => trisslott.update(dt), updatePotato: dt => hotPotato.update(dt), updateClosingTime: dt => closingTime.update(dt), updatePlaces: dt => { placeMeshes.update(dt); if (!game.paused) potatoPlayers.update(dt, hotPotato); skrotenMeshes.update(dt, player, skrotenGate.closedShare); }, updateDriftFx, updateLights: () => { dark = lightLevel(dayClock, lightsMode); streetLights.update(); const hour = hourOf(dayClock); litWindows.update(dark, hour); windowSpill.update(dark, hour); }, updateVehicles: (T, dt) => { vehicleVisuals.update(T, dt); priceTags.update(); garage.settle(); garage.glide(dt); placeGarage(); garageHud.update(); }, updateSmoke, updatePuffs: dt => puffs.update(dt), updateBanknotes: dt => banknotes.update(dt), updateConfetti: dt => confetti.update(dt), updateNpcs, updateRagdolls: dt => { ragdolls.update(dt); ragdollMeshes.update(); pickadoll.update(dt); net?.update(); }, updateCats, drawCats: (dt, between) => catMeshes.update(dt, between), cats, rememberNpcs: () => npcMeshes.remember(), drawNpcs: (pose, alpha) => npcMeshes.update(pose, alpha), npcs: crowd.npcs, drawCarAt: (c, at) => placeCar(meshed(c), 0, at, true),
   updateBodies: (T, dt) => { bodyMotion.update(T, dt); carMeshes.updateLamps(cars, lampsOf); carGlow.update(cars, dark, lampsOf, T); carBeams.update(cars, dark, lampsOf, T); carNeon.update(cars, dark, T, game.clockS, inGarage() ? meshed(garage.car!) : null); carHeadlight.update(game.inCar && game.pcar ? meshed(game.pcar) : null, dark, game.inCar && game.pcar ? lampsOf(game.pcar) : noLamps); }, updateDaylight, drawHearts, updateHud: dt => hud.update(dt), drawMini,
   updateSign: T => { updateSign(T); coordsLine.update(); }, catRideLines: () => crashes.catRideLines(), closeMenuIfLeft: () => menuPlate.closeIfLeft(), updatePrompt: () => prompt.update(), drawHealth,
   perf, timeFrame: workStart => { if (!debugOverlay) return; const t = performance.now(); debugOverlay.frame(t, t - workStart, gpu ? gpu.info : renderer.info); }, showPaused: () => debugOverlay?.pause(gpu ? gpu.info : renderer.info) });
@@ -1192,7 +1203,7 @@ let entryDrawnS = 0;   // the climb into a car, by the drawn time as the bike's,
 loop.addFrameUpdate(() => { const now = loop.drawnS, dt = clamp(now - entryDrawnS, 0, 0.1); entryDrawnS = now; carEntry.frame(dt); }, PerfSection.CAR_MESHES);
 // ?menu=settings opens the menu on that tab once Start is pressed (#1471), for links, screenshots and the smoke tests
 const menuAtStart = new URLSearchParams(location.search).get('menu');
-function startGame(e: MouseEvent) { loop.startGame(e); if (isMenuTab(menuAtStart)) pause.open(false, menuAtStart); }
+function startGame(e: MouseEvent) { buildPlots(); loop.startGame(e); if (isMenuTab(menuAtStart)) pause.open(false, menuAtStart); }
 $('go').addEventListener('click', startGame);
 $('go').addEventListener('click', runLinkLines);   // after Start, so a line such as enter meets a started game
 commands.use((_call, next) => { try { return next(); } finally { loop.redraw(); } });   // a command run while paused shows what it changed (time, go, car, tp, …)

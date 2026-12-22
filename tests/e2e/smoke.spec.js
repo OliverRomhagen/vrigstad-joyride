@@ -301,6 +301,35 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('has the hedges, fences and walls in place when Start is clicked before the first frame (#1362)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    // no frame until the test lets them: the boundaries are otherwise built right after the first one
+    await page.addInitScript(() => {
+      const raf = window.requestAnimationFrame.bind(window),
+        held = [];
+      let holding = true;
+      window.requestAnimationFrame = cb => (holding ? held.push(cb) : raf(cb));
+      window.__letFrames = () => {
+        holding = false;
+        for (const cb of held) raf(cb);
+      };
+    });
+    await page.goto('/play/?dev'); // ?dev measures the steps read below
+    const ready = await page.evaluate(() => {
+      const plotsReady = () => window.__joyride.state().plots.ready,
+        before = plotsReady();
+      document.getElementById('go').click();
+      return { before, after: plotsReady() };
+    });
+    expect(ready).toEqual({ before: false, after: true });
+    await page.evaluate(() => window.__letFrames());
+    await expect.poll(async () => (await state(page)).perf.stepsPerFrame).toBeGreaterThan(0); // and the game runs on from there
+    expect(errors).toEqual([]);
+  });
+
   test('places street lamps, benches and bins, and hedges, fences and walls round the plots, also in the debug view', async ({
     page,
   }, testInfo) => {
@@ -990,19 +1019,22 @@ test.describe('game (index.html)', () => {
   });
 
   // The pause menu's settings, before and after one reload: Esc and the cel-shaded style were a test each, two boots each
-  test('Esc pauses the game and shows the settings, Resume carries on, and the settings and the cel-shaded style are kept over a reload', async ({
+  test('Esc pauses the game but not the time of day, shows the settings, Resume carries on, and the settings and the cel-shaded style are kept over a reload', async ({
     page,
   }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook and the DOM; keep software WebGL affordable
-    await page.goto('/play/');
+    await page.goto('/play/?time=12'); // a set hour runs on the game's clock, not the computer's
     await page.locator('#go').click();
     await expect(page.locator('#intro')).toBeHidden();
 
     await page.keyboard.press('Escape');
     await expect(page.locator('#pause')).toBeVisible();
     expect(await state(page)).toMatchObject({ paused: true });
-    const { x, z } = await state(page);
+    const { x, z, hour } = await state(page);
+    await expect
+      .poll(async () => (await state(page)).hour, { intervals: [250], timeout: 20_000 })
+      .toBeGreaterThan(hour + 0.5 / 3600); // the day goes on behind the menu: half a second of real time, as a set hour runs at the real pace
     await page.keyboard.down('KeyW'); // the game keys wait while paused
     await page.waitForTimeout(400);
     await page.keyboard.up('KeyW');

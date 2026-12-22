@@ -1,12 +1,12 @@
 // The cars' lamps light the road at night (#979): a soft warm beam on the road ahead of each lit headlamp, two cones that
-// start at the lamps and overlap in the middle of the road, and a pool behind the car, red for the tail and brake lights, white reversing. Drawn like decals on the ground, not
+// start at the lamps and overlap in the middle of the road, and a pool behind the car, red for the tail and brake lights, white reversing. A wreck's hazards blink amber on the road at its four corners (#1445). Drawn like decals on the ground, not
 // lights in the scene: two meshes (front, rear), additive, no shader cost, and nothing drawn by day. They
 // light the road only; the houses and trees ahead catching the player's own lamps is #980.
 import * as THREE from 'three';
 import { hasLamps, type LampState } from '#game/car-lamps';
 import type { Car } from '#game/cars';
 import { clamp } from '#world/math';
-import { BRAKE, HEAD, LAMP_IN_M, REVERSE, TAIL } from './car-glow';
+import { BRAKE, HAZARD, HEAD, LAMP_IN_M, REVERSE, TAIL } from './car-glow';
 import type { RenderedCar } from './car-meshes';
 import { headColourOf, tailShareOf } from './car-parts/lamps';
 import { coneTexture } from './cone-texture';
@@ -19,6 +19,11 @@ const BEAM_LENGTH_M = 22,
 /** the pool behind a car: its length (m), and how much wider than the car it is */
 const POOL_LENGTH_M = 4.5,
   POOL_EXTRA_M = 1;
+/** a wreck's amber cone at each corner: its length and its width at the lamp and at its far end (m), and how far out from the car's way it points */
+const HAZARD_LENGTH_M = 3,
+  HAZARD_NEAR_M = 0.6,
+  HAZARD_FAR_M = 2.6,
+  HAZARD_OUT_RAD = 0.7; // 40°
 /** cars further than this from the camera's focus (m) light no road; a beam fades out towards this, as the fog would fade it */
 const BEAM_RANGE_M = 150;
 /** how much a full beam and a full pool add to the road: low, so the asphalt stays asphalt */
@@ -163,7 +168,7 @@ export class StripBatch {
 }
 
 export class CarBeams {
-  /** how many beams and pools were drawn in the last update: the test hook's `lights.beams` */
+  /** how many beams and pools (a wreck's four amber cones too) were drawn in the last update: the test hook's `lights.beams` */
   front = 0;
   rear = 0;
   private readonly beams: StripBatch;
@@ -194,7 +199,7 @@ export class CarBeams {
     scene.add(this.beams.mesh, this.pools.mesh);
   }
 
-  /** Once a frame: a beam ahead of each car with lit headlights and a pool behind each with lit rear lamps, scaled by `dark` (lightLevel's). */
+  /** Once a frame: a beam ahead of each car with lit headlights and a pool behind each with lit rear lamps, or a wreck's amber ones, scaled by `dark` (lightLevel's). */
   update(cars: readonly RenderedCar[], dark: number, lampsOf: (c: Car) => LampState, focus: { x: number; z: number }) {
     let f = 0;
     let r = 0;
@@ -205,7 +210,6 @@ export class CarBeams {
         const fade = clamp(2 * (1 - Math.hypot(c.x - focus.x, c.z - focus.z) / BEAM_RANGE_M), 0, 1);
         if (fade === 0) continue;
         const s = lampsOf(c);
-        if (s.hazard) continue; // a wreck lights nothing; its blinking is the glow's
         const h = drawnHeading(c.mesh); // where and which way the car is drawn, between two of the game's steps (render/smoothing.ts)
         const fx = Math.sin(h);
         const fz = -Math.cos(h);
@@ -213,8 +217,34 @@ export class CarBeams {
         const z = c.mesh.position.z;
         const half = c.T.lengthM / 2;
         const k = dark * fade;
+        const lampSide = Math.max(0.2, c.T.widthM / 2 - LAMP_IN_M);
+        if (s.hazard) {
+          if (r > POOL_MAX - 4) continue; // no room for all four: the cars after it may still have room for their one
+          // a wreck lights nothing else: a small amber cone at each corner, in step with the glow of its indicators
+          for (let dir = -1; dir <= 1; dir += 2)
+            for (let sgn = -1; sgn <= 1; sgn += 2) {
+              // along the car's way at that end, turned out from its middle
+              const turned = h + sgn * dir * HAZARD_OUT_RAD;
+              this.pools.place(
+                r++,
+                this.groundAt,
+                x + fx * half * dir - fz * lampSide * sgn,
+                z + fz * half * dir + fx * lampSide * sgn,
+                Math.sin(turned),
+                -Math.cos(turned),
+                0,
+                0,
+                dir,
+                HAZARD_LENGTH_M,
+                HAZARD_NEAR_M,
+                HAZARD_FAR_M,
+                HAZARD,
+                k * s.hazard * POOL_STRENGTH,
+              );
+            }
+          continue;
+        }
         if (s.head > 0) {
-          const side = Math.max(0.2, c.T.widthM / 2 - LAMP_IN_M);
           for (let sgn = -1; sgn <= 1; sgn += 2)
             this.beams.place(
               f++,
@@ -224,7 +254,7 @@ export class CarBeams {
               fx,
               fz,
               half,
-              side * sgn,
+              lampSide * sgn,
               1,
               BEAM_LENGTH_M,
               BEAM_NEAR_M,
@@ -234,8 +264,8 @@ export class CarBeams {
             );
         }
         const rear = s.brake ? BRAKE : s.reverse ? REVERSE : s.rear > 0 ? TAIL : null;
-        if (rear) {
-          const width = c.T.widthM + POOL_EXTRA_M;
+        const width = c.T.widthM + POOL_EXTRA_M;
+        if (rear)
           this.pools.place(
             r++,
             this.groundAt,
@@ -252,7 +282,6 @@ export class CarBeams {
             rear,
             k * POOL_STRENGTH * (rear === TAIL ? tailShareOf(c.parts) : 1),
           );
-        }
       }
     this.front = f;
     this.rear = r;

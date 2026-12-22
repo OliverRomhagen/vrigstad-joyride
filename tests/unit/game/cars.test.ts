@@ -282,6 +282,28 @@ describe('drive', () => {
     expect(c.v).toBeLessThanOrEqual(c.T.max * c.T.off * 1.01);
   });
 
+  it("brakes to a flat tyre's limit on the road with the throttle held too, as hard as LIMIT_BRAKE_MS2 says", () => {
+    const speedAfter = (seconds: number) => {
+      const { cars } = fleet();
+      const c = car('volvo', 0, 800, 0, CarMode.PLAYER);
+      c.flat = WHEEL.FRONT_LEFT;
+      c.v = c.T.max * DRIVING.FLAT_TOP * 1.3; // near the limit, so it is there before the flat pulls it off the road
+      driveFor(cars, c, seconds, 1, 0, false);
+      return { v: c.v, limit: c.T.max * DRIVING.FLAT_TOP };
+    };
+    const { v, limit } = speedAfter(1);
+    expect(v).toBeGreaterThan(limit * 0.95); // held at the limit, not under it
+    expect(v).toBeLessThanOrEqual(limit + 1e-6);
+    const firm = DRIVING.LIMIT_BRAKE_MS2,
+      before = speedAfter(0.3).v;
+    DRIVING.LIMIT_BRAKE_MS2 = firm / 2;
+    try {
+      expect(speedAfter(0.3).v).toBeGreaterThan(before);
+    } finally {
+      DRIVING.LIMIT_BRAKE_MS2 = firm;
+    }
+  });
+
   it("still brakes hard to a flat tyre's limit on the road", () => {
     const { cars } = fleet();
     const c = car('volvo', 0, 800, 0, CarMode.PLAYER);
@@ -1115,6 +1137,26 @@ describe('the car command', () => {
     expect(specFor('volvo').cols).toContain(log.colours.at(-1)); // one of the type's own, rolled by the command
     c.run('car traktor');
     expect(log.models.at(-1)).toBeUndefined(); // a type: main.ts picks one of its models
+  });
+
+  it('parks a tractor in John Deere green every time, and in another of its paints when you name one', () => {
+    const [green, red] = specFor('traktor').cols as [string, string];
+    const { cars, log } = fleet(),
+      c = new Commands();
+    cars.registerCommands(
+      c,
+      MODELS,
+      new Map([['röd', [volvoRed, red]]]),
+      () => 0,
+      x => x.T.name,
+      makeRnd(1),
+    );
+    for (let i = 0; i < 12; i++) {
+      c.run('car traktor');
+      expect(log.colours.at(-1)).toBe(green);
+    }
+    c.run('car traktor röd');
+    expect(log.colours.at(-1)).toBe(red);
   });
 
   it('parks a car of that model in that paint', () => {
