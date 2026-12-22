@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
 import { INK_FLAG } from './ink-flag';
 import { boxGeo, paintMat } from './models';
+import { spinStep } from './spin-step';
 
 const BODY = '#2a6fd0',
   TRIM = '#f2c230',
@@ -14,7 +15,7 @@ const BODY = '#2a6fd0',
 const LOWER_ROTOR_AT: readonly [x: number, y: number, z: number] = [0, 0.2, -0.02],
   UPPER_ROTOR_AT: readonly [x: number, y: number, z: number] = [0, 0.235, -0.02];
 /** where the tail rotor turns: on the right of the fin, at the boom's end */
-const TAIL_ROTOR_AT: readonly [x: number, y: number, z: number] = [0.02, 0.135, 0.29];
+const TAIL_ROTOR_AT: readonly [x: number, y: number, z: number] = [0.01, 0.135, 0.29];
 /** turns a second at full collective: a toy's rotors, and its tail rotor faster */
 const ROTOR_TURNS_FULL = 22,
   TAIL_TURNS_FULL = 45;
@@ -26,7 +27,7 @@ const HELI: BoxPart[] = [
   [0.1, 0.11, 0.18, 0, 0.1, -0.03, BODY], // cabin
   [0.09, 0.07, 0.07, 0, 0.09, -0.135, GLASS], // the bubble at the nose
   [0.08, 0.04, 0.1, 0, 0.165, 0.0, BODY], // the hump under the mast
-  [0.012, 0.06, 0.012, 0, 0.19, -0.02, DARK], // mast
+  [0.012, 0.08, 0.012, 0, 0.2, -0.02, DARK], // mast, from the hump up through both rotors
   [0.03, 0.03, 0.22, 0, 0.12, 0.17, BODY], // tail boom
   [0.012, 0.08, 0.05, 0, 0.155, 0.28, TRIM], // fin
   [0.1, 0.01, 0.04, 0, 0.13, 0.25, TRIM], // tailplane
@@ -61,7 +62,10 @@ export class RcHeliMesh {
   private readonly lower: THREE.Mesh;
   private readonly upper: THREE.Mesh;
   private readonly tail: THREE.Mesh;
-  private spin = 0;
+  // each rotor's own angle (rad), kept within a turn
+  private lowerAt = 0;
+  private upperAt = 0.8;
+  private tailAt = 0;
 
   constructor(scene: THREE.Scene) {
     const body = new THREE.Mesh(boxGeo(HELI), paintMat),
@@ -73,7 +77,6 @@ export class RcHeliMesh {
     this.upper.position.set(...UPPER_ROTOR_AT);
     this.tail = new THREE.Mesh(boxGeo(TAIL_ROTOR), paintMat);
     this.tail.position.set(...TAIL_ROTOR_AT);
-    this.lower.castShadow = this.upper.castShadow = true;
     this.root.add(body, this.lower, this.upper, this.tail);
     this.root.userData[INK_FLAG] = true; // outlined in the toon style, as the cars are
     scene.add(this.root);
@@ -81,7 +84,7 @@ export class RcHeliMesh {
 
   /**
    * Places the helicopter at `at`, its rotors turned on by `dt` s at `spin`, a share of their full turns (the collective).
-   * A broken helicopter lies on its side where it fell, its rotors still.
+   * A broken helicopter lies on its side where it fell, its rotors still, their blades along the body.
    */
   update(at: Readonly<HeliDrawn>, spin: number, broken: boolean, dt: number) {
     const r = this.root;
@@ -89,10 +92,17 @@ export class RcHeliMesh {
     // heading, then pitch, then roll, each about its own axes: right side down is a turn of −z here, as +x is right
     if (broken) r.rotation.set(0.2, -at.h, 1.45, 'YXZ');
     else r.rotation.set(at.pitch, -at.h, -at.roll, 'YXZ');
-    if (!broken) this.spin += spin * Math.PI * 2 * dt;
+    if (broken) {
+      // along the boom, so the blades don't reach into the ground it lies on
+      this.lower.rotation.y = this.upper.rotation.y = Math.PI / 2;
+      return;
+    }
     // the two rotors turn opposite ways, as a coaxial toy's do, so it doesn't spin under them
-    this.lower.rotation.y = this.spin * ROTOR_TURNS_FULL;
-    this.upper.rotation.y = -this.spin * ROTOR_TURNS_FULL + 0.8;
-    this.tail.rotation.x = this.spin * TAIL_TURNS_FULL;
+    this.lowerAt = spinStep(this.lowerAt, spin * ROTOR_TURNS_FULL, dt);
+    this.upperAt = spinStep(this.upperAt, -spin * ROTOR_TURNS_FULL, dt);
+    this.tailAt = spinStep(this.tailAt, spin * TAIL_TURNS_FULL, dt);
+    this.lower.rotation.y = this.lowerAt;
+    this.upper.rotation.y = this.upperAt;
+    this.tail.rotation.x = this.tailAt;
   }
 }

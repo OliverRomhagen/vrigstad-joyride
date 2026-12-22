@@ -9,6 +9,7 @@ import { MUZZLE_AT } from '#game/sim/toy-guns';
 import { type MountedGun, ToySlot } from '#game/sim/toy-parts';
 import { INK_FLAG } from './ink-flag';
 import { boxGeo, paintMat } from './models';
+import { spinStep } from './spin-step';
 
 const WHITE = '#f2f2f0',
   WING = '#f2c230',
@@ -71,7 +72,7 @@ export class RcPlaneMesh implements ToyPlaneMesh {
   private readonly body: THREE.Mesh;
   private readonly prop: THREE.Mesh;
   private readonly guns: Record<MountedGun['slot'], THREE.Mesh>;
-  private spin = 0;
+  private spin = 0; // the propeller's angle (rad), kept within a turn
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -102,7 +103,7 @@ export class RcPlaneMesh implements ToyPlaneMesh {
     // heading, then pitch, then roll, each about the plane's own axes: right wing down is a turn of −z here, as +x is right
     if (broken) r.rotation.set(-0.5, -at.h, 1.3, 'YXZ');
     else r.rotation.set(at.pitch, -at.h, -at.roll, 'YXZ');
-    if (!broken) this.spin += PROP_TURNS_FULL * spin * Math.PI * 2 * dt;
+    if (!broken) this.spin = spinStep(this.spin, PROP_TURNS_FULL * spin, dt);
     this.prop.rotation.z = this.spin;
   }
 

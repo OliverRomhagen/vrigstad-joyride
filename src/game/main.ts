@@ -1300,7 +1300,7 @@ if (lab.on('heist')) Promise.all([import('./heist-lab'), import('./heist-hud'), 
 // render/rc-plane-mesh.ts and render/rc-heli-mesh.ts). The helicopter's Down is Shift or the touch #p-down, added here
 const OTHERS_RC_CAR = '#2f6fd0';   // another player's RC car is blue, so yours, red, is the one you know
 if (lab.on('rc')) Promise.all([import('./rc-lab'), import('./render/rc-plane-mesh'), import('./toy-workshop-hud'), import('./render/rc-heli-mesh')]).then(([m, r, w, rh]) => {
-  const heliDown = input.addControl({}); heliDown.hold($('p-down'));   // no key of its own: Shift, run on foot, is read as it is held
+  const downButton = $('p-down'), heliDown = input.addControl({}); heliDown.hold(downButton);   // no key of its own: Shift, run on foot, is read as it is held
   const run: RcLab = new m.RcLab({ coarse, get mouseFlies() { return settings.get(SETTINGS.FLY_WITH_MOUSE); }, get invertClimb() { return settings.get(SETTINGS.INVERT_CLIMB); }, get descending() { return !!keys.run || heliDown.held; }, game, view, player, get inside() { return !!places.inside; }, drive: (c, thr, steer, brake, dt, canDrift) => fleet.drive(c, thr, steer, brake, dt, canDrift), addCar: (t, x, z, h, mode, model, colour) => addCar(t, x, z, h, mode, model, colour), placeCar: c => loop.placeAfterSteps(c), collide, toast,
     world: { groundAt, roofAbove: (x, z) => roofsOnFoot.aboveGround(x, z), inWater }, get fireHeld() { return pickadoll.triggerHeld; }, rnd: makeRnd(7030), fireShot: (shot, sizeK, seed) => pickadoll.fireFrom(shot, sizeK, seed, true) }, { x: HOME.x + 3, z: HOME.z - 3 }, Math.PI / 2);   // the plane's guns fire on the weapons' trigger, their shots among the weapons' own
   const planeMesh: RcPlaneMesh = new r.RcPlaneMesh(scene), drawn = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 }, aimCross: RcAimCross = new r.RcAimCross(scene, camera, () => renderer.getSize(_viewSize).y), aimAt = { x: 0, y: 0, z: 0 };
@@ -1313,7 +1313,7 @@ if (lab.on('rc')) Promise.all([import('./rc-lab'), import('./render/rc-plane-mes
   let lastHeli = performance.now();
   loop.addFrameUpdate(alpha => { const now = performance.now(), dt = game.paused ? 0 : Math.min(0.1, (now - lastHeli) / 1000); lastHeli = now;
     heliMesh.update(run.heliPose(alpha, heliDrawn), run.heliRotor, run.heliBroken, dt);
-    const noDown = run.steering !== m.ToyKind.HELI; if ($('p-down').hidden !== noDown) { $('p-down').hidden = noDown; if (noDown) heliDown.dropAll(); } });   // the touch Down button only while you fly the helicopter; taken away mid-press, it lets go
+    const noDown = run.steering !== m.ToyKind.HELI; if (downButton.hidden !== noDown) { downButton.hidden = noDown; if (noDown) heliDown.dropAll(); } });   // the touch Down button only while you fly the helicopter; taken away mid-press, it lets go
   // B at a toy you don't steer: its build mode, a workshop screen with the camera round the toy (src/game/toy-workshop.ts, toy-workshop-hud.ts); you stand still meanwhile
   const workshopHud = w.toyWorkshopHud({ stage: $('stage'), canvas, body: document.body, workshop: run.workshop, panels, toast });
   loop.addFrameUpdate(() => workshopHud.update());
