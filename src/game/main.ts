@@ -151,6 +151,7 @@ import { Connector, JOIN_NOTICE_ID, joinLine, NetParam } from './net/connector-n
 import { relayNotice } from './net/relay-transport';
 import { PlayCounts } from './menu-tabs.svelte';
 import { KioskCatMenus } from './kiosk-cat-menus';
+import { KioskVisits } from './kiosk-visits';
 import { Pets } from './pets';
 import { Commands, refuse } from './commands';
 import { CashRain } from './cash-rain';
@@ -488,7 +489,7 @@ const vehicleVisuals = new VehicleVisuals(coarse, (c, body) => {
   bodyMotion.addNode(c as RenderedCar, body);
   if (kaparenBike && (c as RenderedCar).T.twoWheel && body.parent) return kaparenBike.dressKaparenBike(body.parent, body, !coarse);
   return undefined;
-}, c => lampsOf(c as RenderedCar));
+}, c => lampsOf(c as RenderedCar), () => calmMotion.matches);
 // the motocross bike's rider, flight and lean (#299, src/game/render/bike-rider.ts); its getters name things declared further down
 const bikeRider = new BikeRider({ person: () => player.mesh, ridden: () => (game.inCar && game.pcar?.T.twoWheel ? meshed(game.pcar) : null), groundY: (c, at) => carMeshes.groundY(meshed(c), at), place: (c, at) => placeCar(meshed(c), 0, at), springs: c => bodyMotion.state(meshed(c)), bars: c => vehicleVisuals.steeringOf(meshed(c)), hidden: () => cockpit.inside, spaceHeld: () => !!input.keys.brake, wheelieHeld: () => !!input.keys.run });
 const carMeshes = new CarMeshes({ scene, groundAt, normalAt, carGeo, sharesCarGeo, lampGeo, carMat: carMatFor, blob, barGeo, barMat, vehicleVisuals, bodyMotion, repainted: c => cockpit.reclip(c), bike: bikeRider });
@@ -523,7 +524,7 @@ function addCar(type: CarType, x: number, z: number, h: number, mode: CarMode, a
 }
 function removeCar(c: Car) { rapierDrive?.remove(c); carMeshes.detach(meshed(c)); fleet.remove(c); }
 let boundaryIndex: BoundaryIndex | null = null;   // the hedges, fences and walls cars drive into, once the plots are laid out further down (#401)
-const fleet = new Fleet({ roads, buildings, water, bounds: BOUNDS, onTrack: (x, z) => raceTrack.onTrack(x, z), groundAt, canLaunch: (x, z) => raceTrack.launchAt(x, z), rnd, pick, addCar: (t, x, z, h, m, model, colour) => addCar(t, x, z, h, m, model as VehicleId | null | undefined, colour), placeCar: c => loop.placeAfterSteps(c), crash: (c, o, impact, at) => { const cracks = crackLevel(c.dmg) + (o ? crackLevel(o.dmg) : 0); crashes.crash(c, o, impact); impactSound.crash(c, o, impact, at, crackLevel(c.dmg) + (o ? crackLevel(o.dmg) : 0) > cracks); },   // the glass is heard breaking when the hit cracks it
+const fleet = new Fleet({ roads, buildings, water, bounds: BOUNDS, onTrack: (x, z) => raceTrack.onTrack(x, z), groundAt, canLaunch: (x, z) => raceTrack.launchAt(x, z), rnd, paceRnd: makeRnd(4117), pick, addCar: (t, x, z, h, m, model, colour) => addCar(t, x, z, h, m, model as VehicleId | null | undefined, colour), placeCar: c => loop.placeAfterSteps(c), crash: (c, o, impact, at) => { const cracks = crackLevel(c.dmg) + (o ? crackLevel(o.dmg) : 0); crashes.crash(c, o, impact); impactSound.crash(c, o, impact, at, crackLevel(c.dmg) + (o ? crackLevel(o.dmg) : 0) > cracks); },   // the glass is heard breaking when the hit cracks it
   canPark: (x, z) => streetIndex!.surfaceAt(x, z) === null,   // streetIndex is built before parkCars runs
   boundariesTouching: (x, z, r) => boundaryIndex?.touching(x, z, r) ?? 0,
   rammed: c => { if (c === game.pcar && game.ramCool <= 0) { game.ramCool = 6; wanted.addStar(pickLine(WANTED_LINES) + ' Ramming a police car. That will not help.'); } },
@@ -594,6 +595,7 @@ const driftFx = new DriftFx({ scene, groundAt, profiles: PROFILES, turboAt: TURB
 // ---------- pedestrians: walk the streets and footpaths, now and then stop for a while (src/game/pedestrians.ts) ----------
 // the getters are read when the pedestrians use them, so they can name things declared further down
 const crowd = new Crowd({ roads, buildings, labels: D.labels, walkOffset, coarse, get hour() { return hourOf(dayClock); }, rnd, pick, advance, cars,
+  get dark() { return streetLamps.dark; }, lightAt: (x, z) => lightAt(x, z, streetLamps),   // people hurry home after dark, and don't stand about in it
   get player() { return player; }, get inCar() { return game.inCar; }, get hit() { return knockOver; },
   get outOfReach() { return !!places.inside || game.titleCardT > 0; }, toast, sayLater: line => loop.sayLater(line),
   shove: shovePlayer });
@@ -614,7 +616,7 @@ const ragdollMeshes = new RagdollMeshes({ scene, groundAt, geoCache, boxGeo, pai
 const colony = new CatColony({ buildings, inWater, bounds: BOUNDS, coarse, cars, toast,
   get player() { return player; }, get keys() { return keys; }, get joy() { return joy; }, get kmenu() { return kmenu; }, get inCar() { return game.inCar; }, get pcar() { return game.pcar; }, get inside() { return places.inside; },
   useTreat() { if (!take(game.inventory, CAT_TREAT.id)) return false; inventoryChanged(CAT_TREAT.id); return true; }, scratched() { hurtPlayer(CAT_SCRATCH_HP); },
-  get dog() { return yardDog.dog; }, view, heart: k => showHeart(k), get handsFree() { return pickadoll.isHolstered; } });   // Bulten and the hearts are made further down; the cats only read them once the game runs
+  get dog() { return yardDog.dog; }, get dark() { return streetLamps.dark; }, view, heart: k => showHeart(k), get handsFree() { return pickadoll.isHolstered; } });   // Bulten, the street lamps and the hearts are made further down; the cats only read them once the game runs
 const { cats } = colony, updateCats = (T: { x: number; z: number }, dt: number) => { colony.update(T, dt); const w = colony.wand; if (w && player.emote) colony.endWand(); else if (w) player.h = Math.atan2(w.toy.x - player.x, -(w.toy.z - player.z)); },   // playing with the wand, you face the feather; an emote (the console's) needs the hand, and puts it away
   catFirst = colony.catFirst.bind(colony), nearCat = colony.nearest.bind(colony);
 const catMeshes = new CatMeshes({ scene, groundAt, geoCache, boxGeo, paintMat, blob, colony, carMesh: c => meshed(c as Car).mesh, get player() { return player; } });
@@ -751,7 +753,8 @@ const kioskSide = () => kioskSideAt(hourOf(dayClock));   // the kiosk keeps its 
 const kioskBack = new KioskBackHatch({ get side() { return kioskSide(); }, player, get onFoot() { return !game.inCar; } });   // her night side, round the back (#1521)
 const kioskShutter = new KioskShutter();   // its front shutter, rolled down at closing (#1521)
 const kioskFront = () => kioskShutter.frontSide(kioskSide());   // what its front hatch serves: shut until the shutter is all the way up
-const kioskCatMenus = new KioskCatMenus({ game, items, player, colony, health, openMenu, esc, toast, scratch: () => trisslott.scratch(), potato: () => { if (hotPotato.holding && hotPotato.aimedAt < 0) openPassMenu(); else hotPotato.start(); }, wallet, nearPlace, get kioskSide() { return kioskFront(); }, showHeart, drawPets, drawTreats: () => inventoryChanged(CAT_TREAT.id), drawHealth });
+const kioskVisits = new KioskVisits();   // she remembers your visits for the session (src/game/kiosk-visits.ts)
+const kioskCatMenus = new KioskCatMenus({ game, items, player, colony, health, openMenu, esc, toast, scratch: () => trisslott.scratch(), potato: () => { if (hotPotato.holding && hotPotato.aimedAt < 0) openPassMenu(); else hotPotato.start(); }, wallet, nearPlace, get kioskSide() { return kioskFront(); }, visits: kioskVisits, get stars() { return wanted.stars; }, showHeart, drawPets, drawTreats: () => inventoryChanged(CAT_TREAT.id), drawHealth });
 const { openKiosk, petCat, openOwnCat } = kioskCatMenus;
 // Skroten, which buys the car you drive in (src/game/skroten.ts); actions is declared further down
 const atSkroten = () => !!(game.inCar && game.pcar && places.skrotenAt(game.pcar.x, game.pcar.z));
@@ -1241,7 +1244,7 @@ if (lab.on('heist')) Promise.all([import('./heist-lab'), import('./heist-hud'), 
 // rules in knallen-round.ts, the meshes in render/knallen-meshes.ts)
 let knallenLab: KnallenLab | null = null;
 if (lab.on('knallen')) Promise.all([import('./knallen-lab'), import('./render/knallen-meshes')]).then(([m, r]) => {
-  const run = new m.KnallenLab({ data: D, lines: roads.lines, collide, clock: dayClock, walkOffset, you: () => (places.inside ? null : game.inCar && game.pcar ? game.pcar : player), onFoot: () => !game.inCar });
+  const run = new m.KnallenLab({ data: D, roads, collide, inWater, clock: dayClock, walkOffset, you: () => (places.inside ? null : game.inCar && game.pcar ? game.pcar : player), onFoot: () => !game.inCar });
   const meshes = new r.KnallenMeshes({ scene, doc: document, groundAt, pose: run.pose, draugr: run.stalker.draugr, now: () => loop.drawnS });
   knallenLab = run;
   loop.addStepUpdate(dt => { meshes.remember(); run.step(dt); });   // remembered first, so they are drawn between where the step starts and leaves them
@@ -1272,6 +1275,7 @@ if (lab.on('powers') && hasPower(Move.INVISIBILITY)) Promise.all([import('./cloa
   input.addControl({ codes: ['KeyZ'], press: () => cloak?.vanish() }).hold($('p-cloak'));
   loop.addFrameUpdate(() => { if (!cloak) return; cloak.draw(loop.drawnS); $('p-cloak').hidden = game.inCar || !!places.inside; });   // where it can't work, no button
 }).catch(err => console.warn('Lab: powers (armbandet) failed', err));
+loop.addStepUpdate(() => kioskVisits.see(kioskSide(), nearPlace()?.kind === 'kiosk', dayClock.real ? dayClock.real.year * 1000 + dayClock.real.day : null));   // when you've left her hatch, and a night between two visits, for her greeting
 loop.addStepUpdate(dt => kioskBack.update(dt));   // the back hatch's rules, stepped apart from what draws and hears it
 kioskShutter.update(hourOf(dayClock), 0); loop.addStepUpdate(dt => kioskShutter.update(hourOf(dayClock), dt));   // so is the front shutter (src/game/kiosk-shutter.ts), before what draws and hears it
 // the kiosk keeper behind the open hatch, who rolls its shutter down at closing and up on her night side (#1521)

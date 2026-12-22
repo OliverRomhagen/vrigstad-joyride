@@ -206,7 +206,7 @@ export class BuildingIndex {
   readonly solids: Footprint[] = [];
   private readonly solidGrid = new Map<string, number[]>();
 
-  constructor(data: WorldData) {
+  constructor(data: Pick<WorldData, 'b'>) {
     for (const b of data.b) this.addFootprint(b.p);
   }
 

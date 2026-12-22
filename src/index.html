@@ -159,7 +159,7 @@ body { isolation: isolate; }
 #kmenu { position: absolute; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); min-width: 230px; padding: 10px 12px 12px; pointer-events: auto;
   box-sizing: border-box; max-height: calc(100vh - 22px - 12px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px));
   max-height: calc(100dvh - 22px - 12px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px)); overflow-y: auto; overscroll-behavior: contain; }   /* a long menu (the lift's) scrolls on a short screen rather than run off its top */
-#kmenu p { margin: 0 0 4px; font: 600 17px var(--display); letter-spacing: .03em; color: var(--gold); }
+#kmenu p { max-width: 28ch; margin: 0 0 4px; font: 600 17px var(--display); letter-spacing: .03em; color: var(--gold); text-wrap: balance; }   /* a long title (the kiosk keeper's greeting) wraps instead of widening the plate */
 #kmenu button { display: block; width: 100%; margin-top: 6px; padding: 6px 10px; border: 0; border-radius: 3px; background: rgba(244, 241, 230, .08); color: var(--ink);
   font: 600 17px var(--display); letter-spacing: .03em; text-align: left; cursor: pointer; }
 #kmenu input { display: block; box-sizing: border-box; width: 100%; margin-top: 6px; padding: 6px 10px; border: 2px solid var(--gold); border-radius: 3px; background: rgba(244, 241, 230, .1); color: var(--ink); font: 600 16px var(--body); outline: none; }

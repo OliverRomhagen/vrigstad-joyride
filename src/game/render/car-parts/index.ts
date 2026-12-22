@@ -5,15 +5,19 @@ import type { Lamp } from '#game/render/lamp-look';
 import type { VehicleKit, VehicleLamps } from '#game/render/vehicle-registry';
 import { PART_SLOTS, type PartSlot } from '#game/sim/car-part-types';
 import { BIKE_GRAPHICS_DRAWER, BIKE_NUMBER_DRAWER, BIKE_PLASTICS_DRAWER, BIKE_RIMS_DRAWER } from './bike-drawers';
+import { DICE_DRAWER } from './epa-dice';
+import { LGF_DRAWER } from './epa-lgf';
 import { EXHAUST_DRAWER } from './exhaust';
 import { FINISH_DRAWER } from './finish';
 import { HEADLIGHTS_DRAWER, TAIL_LIGHTS_DRAWER } from './lamps';
 import { NEON_DRAWER } from './neon';
 import { RIMS_DRAWER } from './rims';
 import { ROOF_DRAWER } from './roof';
+import { SMOKE_DRAWER } from './smoke';
 import { SPOILER_DRAWER } from './spoiler';
 import { STICKER_DRAWER } from './sticker';
 import { TINT_DRAWER } from './tint';
+import { UNDERHOOD_DRAWER } from './underhood';
 import { VINYL_DRAWER } from './vinyl';
 
 /** What a drawer works on: the model, and the car's own materials, which the car frees when it goes (clone before changing a shared one). */
@@ -33,9 +37,19 @@ export interface PartTarget {
   /** Lights a mesh with the car's lamps of `group` and makes the lamp's material of the mesh's own; returns what takes it off again. */
   lamp(mesh: THREE.Mesh, group: keyof VehicleLamps): () => void;
 }
+/** What a moving part reads each frame. One object, rewritten before every call (no allocation in the loop). */
+export interface PartFrame {
+  timeS: number; // the renderer's clock
+  dt: number;
+  calm: boolean; // reduced motion: a moving part holds still
+  longAcc: number; // the car's acceleration along its nose (m/s², forward positive), from its speed
+  latAcc: number; // across it (m/s², right positive), from its speed and yaw rate
+}
 export interface PartDrawer {
   /** Draws option `id` of the slot on the model, or the stock part when null. Called again whenever the id changes, never every frame. */
   apply(target: PartTarget, id: string | null): void;
+  /** Every frame for a car that wears option `id` of the slot (one with nothing to animate leaves it out). */
+  tick?(target: PartTarget, id: string, frame: PartFrame): void;
   /** Frees what the drawer made for this model that the car's materials don't own (geometry), when the car goes. */
   release?(root: THREE.Object3D): void;
 }
@@ -46,6 +60,8 @@ const UNDRAWN: PartDrawer = { apply() {} };
 
 export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = {
   [PART_SLOTS.RIMS]: RIMS_DRAWER,
+  [PART_SLOTS.LGF]: LGF_DRAWER,
+  [PART_SLOTS.DICE]: DICE_DRAWER,
   // the bolt-on parts before the finish, which restyles their paint too when they're fitted in the same pass, and before the
   // lamp parts, which restyle a light bar's lens with the car's headlamps
   [PART_SLOTS.SPOILER]: SPOILER_DRAWER,
@@ -61,6 +77,8 @@ export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = {
   [PART_SLOTS.GEARBOX]: UNDRAWN,
   [PART_SLOTS.BRAKES]: UNDRAWN,
   [PART_SLOTS.TYRES]: UNDRAWN,
+  [PART_SLOTS.SMOKE]: SMOKE_DRAWER,
+  [PART_SLOTS.UNDERHOOD]: UNDERHOOD_DRAWER,
   [PART_SLOTS.SUSPENSION]: UNDRAWN,
   [PART_SLOTS.BIKE_PLASTICS]: BIKE_PLASTICS_DRAWER,
   [PART_SLOTS.BIKE_GRAPHICS]: BIKE_GRAPHICS_DRAWER,
