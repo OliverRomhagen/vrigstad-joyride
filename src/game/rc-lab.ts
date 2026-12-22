@@ -29,12 +29,6 @@ const BROKEN_S = 2.5;
 /** m you may be moved from where you stood (a push, a respawn) before the remote drops from your hands */
 const STAND_SLACK_M = 1.5;
 /**
- * Whether pushing the stick forward (W, up) climbs. A model plane's stick dives when pushed, but here forward is the
- * same key that drives the car forward, and "up goes up" is what someone who has never flown expects.
- */
-const FORWARD_CLIMBS = true;
-
-/**
  * How strong the remote's signal is at `d` m from you, for a toy of range `range` m: 1 close by, falling to 0 over the
  * last fifth of the range, and 0 beyond it.
  */
@@ -46,6 +40,11 @@ export function signalAt(d: number, range: number) {
 
 /** What the controller reads from the rest of the game. */
 export interface RcLabDeps {
+  /**
+   * Whether pushing the stick forward (W, up) dives, as a model plane's does: the player's setting. Off by default, since
+   * forward is the key that drives the car forward, and "up goes up" is what someone who has never flown expects.
+   */
+  readonly invertClimb: boolean;
   coarse: boolean; // a touch screen: the controls are the joystick and the pad's buttons, not keys
   game: Pick<GameState, 'started' | 'inCar' | 'onRoof' | 'titleCardT'>;
   view: Pick<ViewState, 'camYaw' | 'camPitch' | 'lookOff'>; // the camera looks down at a toy as you take its remote, and back at you after; a plane is thrown where it looks
@@ -205,11 +204,12 @@ export class RcLab {
       // thrown from your hand where the camera looks, which is where you aim it before you press E
       throwPlane(this.plane, player.x, world.groundAt(player.x, player.z), player.z, this.g.view.camYaw);
       this.copyPlane(this.planeBefore);
-      const climb = FORWARD_CLIMBS ? 'up climbs, down dives' : 'up dives, down climbs';
+      const { invertClimb } = this.g;
+      const climb = invertClimb ? 'up dives, down climbs' : 'up climbs, down dives';
       toast(
         this.g.coarse
           ? `Joystick: left and right bank, ${climb} · Glide: motor off, to land · Use: put the remote down`
-          : `A/D: bank and turn · ${FORWARD_CLIMBS ? 'W: climb · S: dive' : 'W: dive · S: climb'} · Space: motor off, to glide and land · E: put the remote down`,
+          : `A/D: bank and turn · ${invertClimb ? 'W: dive · S: climb' : 'W: climb · S: dive'} · Space: motor off, to glide and land · E: put the remote down`,
         6,
       );
     }
@@ -287,7 +287,7 @@ export class RcLab {
         event = stepPlane(
           this.plane,
           flying
-            ? { bank: steer, climb: FORWARD_CLIMBS ? throttle : -throttle, throttle: brake ? 0 : 1 }
+            ? { bank: steer, climb: this.g.invertClimb ? -throttle : throttle, throttle: brake ? 0 : 1 }
             : { bank: 0, climb: 0, throttle: 0 }, // a model's failsafe: motor off, stick centred, so it glides down
           world,
           dt,

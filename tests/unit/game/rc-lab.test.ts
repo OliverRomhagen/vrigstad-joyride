@@ -7,13 +7,14 @@ import { specFor } from '#game/sim/vehicle-spec';
 const DT = 1 / 60;
 
 // the toys' stand at (0, 0), facing east: the car there, the plane 1.6 m south of it, on flat ground with no houses
-function setup() {
+function setup({ invertClimb = false } = {}) {
   const game = { started: true, inCar: false, onRoof: false, titleCardT: 0 },
     view = { camYaw: Math.PI / 2, camPitch: 0.3, lookOff: 0 },
     player = { x: -1, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: Math.PI / 2, speed: 0, phase: 0 },
     toasts: string[] = [];
   const lab = new RcLab(
     {
+      invertClimb,
       coarse: false,
       game,
       view,
@@ -105,6 +106,19 @@ describe('rc lab: taking and putting down the remote', () => {
     const x = lab.plane.x;
     lab.step(DT, 0, 0, false);
     expect(lab.plane.x).toBeGreaterThan(x);
+  });
+
+  it('climbs on forward, or dives with the climb inverted, and says which as you throw it', () => {
+    for (const invertClimb of [false, true]) {
+      const { lab, player, toasts } = setup({ invertClimb });
+      player.x = 0;
+      player.z = 1.6;
+      lab.press();
+      const pitch = lab.plane.pitch;
+      lab.step(DT, 1, 0, false);
+      expect(lab.plane.pitch > pitch).toBe(!invertClimb);
+      expect(toasts.at(-1)).toContain(invertClimb ? 'W: dive · S: climb' : 'W: climb · S: dive');
+    }
   });
 
   it('takes off again from where it rolled to a stop, while you still hold the remote', () => {

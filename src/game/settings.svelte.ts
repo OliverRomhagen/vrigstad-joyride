@@ -93,6 +93,15 @@ export const SETTINGS = {
     default: false,
     needsReload: false,
   },
+  INVERT_CLIMB: {
+    id: 'invert-climb',
+    kind: SettingKind.TOGGLE,
+    label: 'Invert the RC plane’s climb',
+    help: 'Up dives and down climbs, as on a real remote. For the RC plane in the Lab.',
+    group: SETTING_GROUPS.CONTROLS,
+    default: false,
+    needsReload: false,
+  },
   CEL_SHADED,
   OUTLINES: {
     id: 'outlines',
