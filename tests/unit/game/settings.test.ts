@@ -252,13 +252,30 @@ describe('a group the game holds', () => {
     settings.set(SETTINGS.HOUR, 19);
     settings.set(SETTINGS.OUTLINES, false);
     settings.hold(SETTINGS.HOUR.group, () => (guest ? 'In a room, the host sets the time of day.' : null));
-    expect(settings.reset()).toEqual([SETTINGS.HOUR.group]);
+    expect(settings.reset()).toEqual([
+      { group: SETTINGS.HOUR.group, why: 'In a room, the host sets the time of day.' },
+    ]);
     expect(settings.get(SETTINGS.SWEDISH_TIME)).toBe(false);
     expect(settings.get(SETTINGS.HOUR)).toBe(19);
     expect(settings.get(SETTINGS.OUTLINES)).toBe(true);
     guest = false;
     expect(settings.reset()).toEqual([]);
     expect(settings.get(SETTINGS.SWEDISH_TIME)).toBe(true);
+  });
+
+  it('shows what the clock moves in it, but saves none of it: a guest’s next visit starts at their own hour', () => {
+    const saved = storage(),
+      settings = new Settings(saved);
+    let guest = true;
+    settings.hold(SETTINGS.HOUR.group, () => (guest ? 'In a room, the host sets the time of day.' : null));
+    settings.track(SETTINGS.HOUR, 19);
+    settings.track(SETTINGS.SWEDISH_TIME, false);
+    expect(settings.get(SETTINGS.HOUR)).toBe(19);
+    expect(new Settings(saved).get(SETTINGS.HOUR)).toBe(SETTINGS.HOUR.default);
+    expect(new Settings(saved).get(SETTINGS.SWEDISH_TIME)).toBe(true);
+    guest = false;
+    settings.track(SETTINGS.HOUR, 20);
+    expect(new Settings(saved).get(SETTINGS.HOUR)).toBe(20);
   });
 });
 

@@ -295,14 +295,20 @@ export class Settings {
 
   /**
    * Shows a value the game moved by itself, such as the hour as the clock runs. No one watching is told, since the game
-   * already has it. It is saved too, unless `save` is false (a link's time holds for its visit) or the address gives
-   * it, which holds for the visit as well.
+   * already has it. It is saved too, unless `save` is false (a link's time holds for its visit), the address gives
+   * it, which holds for the visit as well, or the game holds its group: a guest's clock is the host's, and their next
+   * visit on their own starts at their own hour.
    */
   track<S extends Setting>(setting: S, value: SettingValue<S>, { save = true } = {}) {
     const valid = accept(setting, value);
     if (valid === undefined) return;
     this.write(setting, valid);
-    if (!save || this.saved[setting.id] === valid || new URLSearchParams(this.address?.search() ?? '').has(setting.id))
+    if (
+      !save ||
+      this.saved[setting.id] === valid ||
+      this.heldWhy(setting.group) !== null ||
+      new URLSearchParams(this.address?.search() ?? '').has(setting.id)
+    )
       return;
     (this.saved as Record<SettingId, boolean | number>)[setting.id] = valid;
     this.save();
@@ -320,12 +326,17 @@ export class Settings {
 
   /**
    * Puts every setting back to its default, as `set` does each one, but for the groups the game holds, which it leaves
-   * as they are and returns, as a change from the menu or the console is refused there.
+   * as they are, as a change from the menu or the console is refused there. Returns those groups, each with why.
    */
-  reset(): SettingGroup[] {
-    const held = Object.values(SETTING_GROUPS).filter(g => this.heldWhy(g) !== null);
+  reset(): { group: SettingGroup; why: string }[] {
+    const held: { group: SettingGroup; why: string }[] = [];
+    for (const group of Object.values(SETTING_GROUPS)) {
+      const why = this.heldWhy(group);
+      if (why !== null) held.push({ group, why });
+    }
     for (const setting of Object.values(SETTINGS))
-      if (!held.includes(setting.group)) this.set(setting, setting.default as SettingValue<typeof setting>);
+      if (!held.some(h => h.group === setting.group))
+        this.set(setting, setting.default as SettingValue<typeof setting>);
     return held;
   }
 
