@@ -1,6 +1,7 @@
 // Multiplayer prototype (lab: multiplayer): the rules the host sets for a room, sent to every guest. The first of them
 // says what other players' toy guns do to your RC toys (lab rc, #703); a friendly-fire setting and the rest of a
-// match's settings join it here. Until a menu sets them, the host's console (`room`) and the address (`?toy-hits=`) do.
+// match's settings join it here. The host sets them from the menu's Friends tab, the console (`room`) or the address
+// (`?toy-hits=`).
 // No three.js or DOM here.
 
 import { choice, command, group, optional } from '#game/command-args';
@@ -49,6 +50,16 @@ export interface RuleBook {
   setRules(r: RoomRules): void;
 }
 
+/**
+ * Sets the room's toy-hits rule to `rule`, as its host: the console's `room toy-hits` and the menu's switch both do it
+ * here. False, and nothing set, for a guest: the host's word is the room's.
+ */
+export function setToyHits(book: RuleBook, rule: ToyHits): boolean {
+  if (!book.hosting) return false;
+  book.setRules({ ...book.rules, toyHits: rule });
+  return true;
+}
+
 /** What each value of the toy-hits rule means, for the console. */
 const TOY_HITS_LINE: Readonly<Record<ToyHits, string>> = {
   [ToyHits.DAMAGE]: 'Toy hits do damage: pang can shoot a plane down.',
@@ -70,8 +81,7 @@ export function registerRoomCommands(commands: Pick<Commands, 'register'>, book:
           args: [optional(choice('rule', Object.values(ToyHits)))],
           run: ({ rule }) => {
             if (rule === undefined) return TOY_HITS_LINE[book.rules.toyHits];
-            if (!book.hosting) return refuse('not-host', "Only the room's host sets its rules.");
-            book.setRules({ ...book.rules, toyHits: rule });
+            if (!setToyHits(book, rule)) return refuse('not-host', "Only the room's host sets its rules.");
             return TOY_HITS_LINE[rule];
           },
         }),

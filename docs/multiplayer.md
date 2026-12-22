@@ -451,8 +451,9 @@ the last 3 s.
 of their own: with the first message of the reliable welcome to each guest, and with the host's next three snapshots
 when the host changes one (three, as a lost snapshot may be). A guest plays by the last it heard from its host, and
 takes only the fields it knows. When the host leaves, the guest who takes over keeps the rules as they were. The first
-is `toyHits` (`damage`, the default, or `paint`), set by the host's `room toy-hits` console line or `?toy-hits=` in
-their address; a friendly-fire rule comes later.
+is `toyHits` (`damage`, the default, or `paint`), set by the host's switch "Toy hits only paint" in the menu's
+Friends tab (with lab rc on; a guest sees it, greyed), their `room toy-hits` console line or `?toy-hits=` in their
+address; a friendly-fire rule comes later.
 
 **RC planes shooting each other** (with lab rc, #703; `src/game/net/toy-fights.ts`). The shooter tests its own
 shots against the other planes as it draws them and counts what landed: a running total per victim, which rides its
