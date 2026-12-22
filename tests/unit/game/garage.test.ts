@@ -275,6 +275,17 @@ describe("Plåt-Pelle's garage", () => {
     expect(crash).toMatchObject({ from: '100 %', to: '50 %', better: true });
   });
 
+  it('shows the bike’s tyres on dirt as the driving model counts them, off the road', () => {
+    const dirt = (name: string) => {
+      const t = onLift({ type: 'crosser' });
+      t.skroten.open();
+      t.pick(PART_SLOTS.BIKE_TYRES, name);
+      return t.garage.stats().find(r => r.label === 'Grepp på grus')!;
+    };
+    expect(dirt('Knobbiga')).toMatchObject({ from: '80 %', to: '96 %', better: true });
+    expect(dirt('Supermoto')).toMatchObject({ from: '80 %', to: '70 %', better: false });
+  });
+
   it('turns the car’s model on the turntable as you drag, but not the car, and faces it the way it came when it closes', () => {
     const t = onLift({ car: { h: 1 } });
     t.garage.spin(100); // nothing to turn before it opens

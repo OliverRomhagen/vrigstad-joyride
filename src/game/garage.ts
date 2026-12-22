@@ -20,6 +20,7 @@ import {
   dirtGripShare,
   gripShare,
   hasLimiterSwitch,
+  offroadGripShare,
   topSpeedOf,
   UPGRADE_ORDER,
   type Upgrade,
@@ -469,10 +470,10 @@ export class Garage {
     const [ta, tb] = [kmh(now), kmh(next)],
       [aa, ab] = [accelOf(now), accelOf(next)],
       [ga, gb] = [gripShare(now.mods, now.parts), gripShare(next.mods, next.parts)],
-      // on Hagabanan's dirt: what studded tyres are for
+      // on Hagabanan's dirt, which is off the road, as the driving model counts it (cars.ts): what studded and knobbly tyres are for
       [ra, rb] = [
-        ga * DRIVING.DIRT_GRIP * dirtGripShare(now.parts),
-        gb * DRIVING.DIRT_GRIP * dirtGripShare(next.parts),
+        ga * DRIVING.DIRT_GRIP * dirtGripShare(now.parts) * offroadGripShare(now.parts),
+        gb * DRIVING.DIRT_GRIP * dirtGripShare(next.parts) * offroadGripShare(next.parts),
       ],
       [da, db] = [damageShare(now.mods, now.parts), damageShare(next.mods, next.parts)],
       [ba, bb] = [brakeShare(now.parts), brakeShare(next.parts)];
