@@ -14,6 +14,8 @@ import { FINISH } from './parts/finish';
 import { GEARBOX } from './parts/gearbox';
 import { NEON } from './parts/neon';
 import { RIMS } from './parts/rims';
+import { ROOF } from './parts/roof';
+import { SPOILER } from './parts/spoiler';
 import { STICKER } from './parts/sticker';
 import { SUSPENSION } from './parts/suspension';
 import { TURBO } from './parts/turbo';
@@ -27,6 +29,8 @@ export const PART_SHELVES: readonly PartShelf[] = [
   FINISH,
   VINYL,
   STICKER,
+  SPOILER,
+  ROOF,
   TURBO,
   GEARBOX,
   BRAKES,
@@ -61,4 +65,11 @@ export function effectOf(
   if (!parts) return k;
   for (const shelf of shelves) k *= optionOf(shelf, parts[shelf.slot])?.effects?.[effect] ?? 1;
   return k;
+}
+
+/** How much higher a car's roof is to stand on with its parts fitted (m): the sum of what its options raise it by. */
+export function roofRiseOf(parts: CarParts | undefined, shelves: readonly PartShelf[] = PART_SHELVES) {
+  let rise = 0;
+  if (parts) for (const shelf of shelves) rise += optionOf(shelf, parts[shelf.slot])?.roofRiseM ?? 0;
+  return rise;
 }

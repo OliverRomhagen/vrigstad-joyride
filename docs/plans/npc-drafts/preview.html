@@ -503,6 +503,7 @@ import {
   knockoutFor,
   TICK_EFFECTS,
 } from './effects-model.ts';
+import { detailedPelle } from './pelle-detailed.ts';
 import {
   BONE,
   BodyKind,
@@ -721,6 +722,23 @@ const LIBRARY = [
     status: Status.IN_GAME,
     source: 'src/game/render/skroten.ts',
     note: 'As the game draws him, with the cast’s builder (src/game/cast/plat-pelle.ts)',
+  },
+  {
+    id: 'pelle-detailed',
+    name: 'Plåt-Pelle · detailed',
+    category: Category.PEOPLE,
+    family: 'Skroten',
+    status: Status.DRAFT,
+    source: 'docs/plans/npc-drafts/pelle-detailed.ts',
+    note: 'A proposal for #298: more detail up close and softer edges per part',
+  },
+  {
+    id: 'pelle-both',
+    name: 'Plåt-Pelle, in the game and detailed',
+    category: Category.SCENES,
+    family: 'Skroten',
+    status: Status.DRAFT,
+    note: 'The same man from 20 m; the detail is for talking distance',
   },
   ...[
     ['now', 'Today’s one body'],
@@ -1323,6 +1341,17 @@ function build(id) {
     const pelle = platPelle();
     pelle.rotation.y = Math.PI;
     return { model: row([pelle]), caption: 'Plåt-Pelle, as the game draws him' };
+  }
+  if (id === 'pelle-detailed') return { model: row([detailedPelle()]), caption: 'Plåt-Pelle, detailed' };
+  if (id === 'pelle-both') {
+    const pelle = platPelle();
+    pelle.rotation.y = Math.PI;
+    return {
+      model: row([named(pelle, 'In the game'), named(detailedPelle(), 'Detailed')]),
+      caption: 'Plåt-Pelle in the game · detailed',
+      group: true,
+      total: 2,
+    };
   }
   // an id this page doesn't know, such as a typo: say so, show nothing else
   return {
