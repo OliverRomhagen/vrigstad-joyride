@@ -1513,7 +1513,8 @@ test.describe('game (index.html)', () => {
     const here = await state(page);
     await run('lab on hello');
     await page.waitForURL(/\?dev&lab=hello&at=[-\d.,]+$/); // ?dev kept, the flag and the place added
-    // asked once, not polled: the page is busy starting for up to 35 s in CI, and expect.poll gives up after 30 without an answer
+    await page.waitForFunction(() => window.__joyride !== undefined, undefined, { timeout: 0, polling: 100 });
+    const there = await state(page);
     const there = await state(page);
     expect(there.lab).toEqual(['hello']);
     expect(Math.hypot(there.x - here.x, there.z - here.z)).toBeLessThan(0.5);
