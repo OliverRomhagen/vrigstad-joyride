@@ -4,6 +4,7 @@ import {
   aimClimbMaxRad,
   buildToy,
   carSpecOf,
+  climbMs,
   DEFAULT_BUILDS,
   planeSpecOf,
   TOY_PARTS,
@@ -13,6 +14,7 @@ import {
   type ToyPart,
   ToyPartKind,
   ToySlot,
+  VARIANT_BUILDS,
 } from '#game/sim/toy-parts';
 import { specFor } from '#game/sim/vehicle-spec';
 
@@ -121,5 +123,31 @@ describe('toy parts: builds that are refused', () => {
 
   it('refuses none of the parts the toys stand as', () => {
     for (const build of Object.values(DEFAULT_BUILDS)) expect(buildToy(build).refusal).toBeNull();
+  });
+});
+
+describe('toy parts: the ready-made builds', () => {
+  const car = (b: ToyBuild) => carSpecOf(specFor('rc'), numbersOf(b)),
+    plane = (b: ToyBuild) => planeSpecOf(numbersOf(b));
+
+  it('all build, none refused', () => {
+    for (const { build } of Object.values(VARIANT_BUILDS)) expect(buildToy(build).refusal).toBeNull();
+  });
+
+  it('pulls the fan buggy along slower than the can motor, and to a lower top speed', () => {
+    const fan = car(VARIANT_BUILDS.FAN_BUGGY.build),
+      stock = car(DEFAULT_BUILDS.RC_CAR);
+    expect(fan.acc).toBeLessThan(stock.acc);
+    expect(fan.max).toBeLessThan(stock.max);
+  });
+
+  it('climbs faster on the racing propeller', () => {
+    expect(climbMs(plane(VARIANT_BUILDS.RACER.build))).toBeGreaterThan(climbMs(plane(PLANE)));
+  });
+
+  it('stalls slower on the glider, and still glides with the motor off', () => {
+    const glider = plane(VARIANT_BUILDS.GLIDER.build);
+    expect(glider.STALL_MS).toBeLessThan(plane(PLANE).STALL_MS);
+    expect(numbersOf(VARIANT_BUILDS.GLIDER.build).motion).toBe(ToyMotion.FLIES);
   });
 });

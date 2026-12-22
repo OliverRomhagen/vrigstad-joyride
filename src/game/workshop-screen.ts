@@ -14,7 +14,8 @@ export interface WorkshopLeave {
   id: string;
   label: string;
   act(): void;
-  /** The button can't be pressed now (a build that can't be made can't be tried). */
+  /** The button can't be pressed now (a build that can't be made can't be tried). Read as the screen draws, so what
+   * it reads must change the workshop's version. */
   disabled?(): boolean;
 }
 
@@ -77,7 +78,6 @@ export class WorkshopScreen<T extends string, S extends string> {
   private drawnKr = -1;
   private drawnShelf = ''; // the tab and shelf drawn: the parts plate keeps its scroll while they stay the same
   private drawnTab = ''; // the tab drawn: a focused shelf isn't focused again on another tab
-  private drawnLeave = ''; // which ways out could be pressed, as drawn
   // the colour on the own-colour row's swatch: a move between two mixed colours doesn't change the workshop's version, so the
   // swatch is recoloured in place, as a redraw would take the focus out of a typed hex and close a phone's keyboard
   private drawnColour = '';
@@ -145,20 +145,9 @@ export class WorkshopScreen<T extends string, S extends string> {
       this.wasOpen = open;
       this.drawn = -1;
     }
-    if (
-      open &&
-      !this.pickerDown &&
-      (this.drawn !== workshop.version || (till && this.drawnKr !== till.kr()) || this.drawnLeave !== this.leaveKey())
-    )
+    if (open && !this.pickerDown && (this.drawn !== workshop.version || (till && this.drawnKr !== till.kr())))
       this.draw();
     if (open && paint?.customOpen && this.drawnColour !== paint.customColour) this.recolourSwatch(paint);
-  }
-
-  // which ways out can be pressed, as one string to compare
-  private leaveKey() {
-    let k = '';
-    for (const l of this.g.leave) k += l.disabled?.() ? '0' : '1';
-    return k;
   }
 
   // the picked row with a swatch, while the picker is open, is the own-colour choice: the shelf's listed paints aren't picked then
@@ -262,7 +251,6 @@ export class WorkshopScreen<T extends string, S extends string> {
     const { workshop, root, till, paint, sign, speaker } = this.g;
     this.drawn = workshop.version;
     this.drawnKr = till ? till.kr() : -1;
-    this.drawnLeave = this.leaveKey();
     if (paint) this.drawnColour = paint.customColour;
     const tabs = workshop
       .tabs()

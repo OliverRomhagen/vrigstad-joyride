@@ -1,0 +1,306 @@
+// A toy's build mode at its stand (#703, lab rc): a workshop (workshop.ts) where you try another build of the RC toy in
+// front of you, a ready-made one or part by part, see what it does to the toy's numbers, and Prova puts it on the toy.
+// It costs nothing, so it has no till. The guns' mounts come with the guns. No three.js, no DOM.
+import {
+  buildToy,
+  carSpecOf,
+  climbMs,
+  DEFAULT_BUILDS,
+  type NamedBuild,
+  planeSpecOf,
+  TOY_PARTS,
+  type ToyBuild,
+  ToyMotion,
+  type ToyPart,
+  ToyPartKind,
+  ToyRefusal,
+  ToySlot,
+  VARIANT_BUILDS,
+} from './sim/toy-parts';
+import type { VehicleSpec } from './sim/vehicle-spec';
+import type { Workshop, WorkshopChoice, WorkshopStat, WorkshopTab } from './workshop';
+
+/** The build mode's tabs: the ready-made builds, and the parts slot by slot. */
+export const ToyTab = { BUILDS: 'builds', PARTS: 'parts' } as const;
+export type ToyTab = (typeof ToyTab)[keyof typeof ToyTab];
+
+/** Its shelves: the ready-made builds, and a shelf per slot that has parts to pick. */
+export const ToyShelf = { BUILDS: 'builds', CHASSIS: ToySlot.CHASSIS, MOTOR: ToySlot.MOTOR } as const;
+export type ToyShelf = (typeof ToyShelf)[keyof typeof ToyShelf];
+
+const TABS: readonly WorkshopTab<ToyTab, ToyShelf>[] = [
+  { id: ToyTab.BUILDS, label: 'Byggen', shelves: [ToyShelf.BUILDS] },
+  { id: ToyTab.PARTS, label: 'Delar', shelves: [ToyShelf.CHASSIS, ToyShelf.MOTOR] },
+];
+const SHELF_LABELS: Readonly<Record<ToyShelf, string>> = {
+  [ToyShelf.BUILDS]: 'Färdiga byggen',
+  [ToyShelf.CHASSIS]: 'Chassi',
+  [ToyShelf.MOTOR]: 'Motor',
+};
+// what is said over each shelf's choices, while the build can be made
+const SHELF_LINES: Readonly<Record<ToyShelf, string>> = {
+  [ToyShelf.BUILDS]: 'Pick a ready-made build to try it, or put one together from the parts.',
+  [ToyShelf.CHASSIS]: 'What the toy is built on: its weight, its drag and, on a plane, its wing.',
+  [ToyShelf.MOTOR]: 'What pushes it. Any motor fits any chassis.',
+};
+
+/** Why a build can't be tried, in words: said in place of the shelf's line, so it doesn't rest on a colour. */
+export const REFUSAL_TEXT: Readonly<Record<ToyRefusal, string>> = {
+  [ToyRefusal.UNKNOWN_PART]: 'One of its parts isn’t in the box. Pick another.',
+  [ToyRefusal.WRONG_SLOT]: 'A part sits in a slot it doesn’t fit.',
+  [ToyRefusal.NO_CHASSIS]: 'It needs a chassis to be built on.',
+  [ToyRefusal.NO_MOTOR]: 'It needs a motor to move.',
+  [ToyRefusal.NO_PULL]: 'Its motor has no pull: it would never move.',
+  [ToyRefusal.UNPHYSICAL]: 'Its parts add up to no weight or no drag, which no toy can.',
+  [ToyRefusal.NO_WINGS]: 'It has no wing to fly on.',
+  [ToyRefusal.TOO_HEAVY]:
+    'Too heavy for its motor: it would drop from your hand. Try a lighter chassis or a stronger motor.',
+  [ToyRefusal.NO_GLIDE]: 'Too much drag: with the motor off it would stall instead of gliding. Try a cleaner chassis.',
+};
+
+/** The name the toy's own build has on the builds shelf. */
+const STOCK_NAME = 'Standard';
+/** What picked parts that make no ready-made build are called. */
+const OWN_BUILD_NAME = 'Eget bygge';
+
+// where the stats' bars are full: a little past the fastest, strongest, heaviest builds there are
+const BAR_TOP_KMH = 80,
+  BAR_PULL_MS2 = 20,
+  BAR_CLIMB_MS = 8,
+  BAR_STALL_KMH = 40,
+  BAR_ROLLING_KG = 2.5,
+  BAR_FLYING_KG = 1.5;
+
+/** The toy in front of you, as the build mode works on it. */
+export interface ToyOnStand {
+  readonly name: string; // what the plate beside the sign calls it
+  readonly motion: ToyMotion;
+  readonly build: ToyBuild; // what it is built of now
+  /** A rolling toy's own spec, which its build's numbers are put on; unused for a flying one. */
+  readonly base: VehicleSpec | null;
+}
+
+/** What the build mode reads from the rest of the game. */
+export interface ToyWorkshopDeps {
+  /** The part catalogue; a test passes its own. */
+  parts?: readonly ToyPart[];
+}
+
+type Choice = { choice: WorkshopChoice; set(): void };
+
+const sameBuild = (a: ToyBuild, b: ToyBuild) => Object.values(ToySlot).every(s => a[s] === b[s]);
+const kg = (n: number) => `${n.toFixed(2)} kg`;
+
+/** The build mode's state: the toy in front of you, and the build you try on it. */
+export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
+  private readonly parts: readonly ToyPart[];
+  private toy: ToyOnStand | null = null; // the toy it was last opened on: kept after it closes, for Prova
+  private opened = false;
+  private want: Partial<Record<ToySlot, string>> = {};
+  private apply: ((build: ToyBuild) => boolean) | null = null;
+  tab: ToyTab = ToyTab.BUILDS;
+  shelf: ToyShelf = ToyShelf.BUILDS;
+  version = 0; // goes up whenever what the screen draws changes
+
+  constructor(g: ToyWorkshopDeps = {}) {
+    this.parts = g.parts ?? TOY_PARTS;
+  }
+
+  get isOpen() {
+    return this.opened;
+  }
+
+  /** The toy you work on. */
+  get subject(): string {
+    return this.toy?.name ?? '';
+  }
+
+  /** Opens on `toy`; `apply` puts a build on it when you press Prova, and says whether it took. */
+  open(toy: ToyOnStand, apply: (build: ToyBuild) => boolean) {
+    this.toy = toy;
+    this.opened = true;
+    this.want = { ...toy.build };
+    this.apply = apply;
+    this.tab = ToyTab.BUILDS;
+    this.shelf = ToyShelf.BUILDS;
+    this.version++;
+  }
+
+  /** Closes, leaving the toy as it was. What you tried stays, for Prova, which the screen runs after closing. */
+  close() {
+    if (!this.opened) return;
+    this.opened = false;
+    this.version++;
+  }
+
+  /**
+   * Prova, after the screen closed it: puts the build you tried on the toy. Says what it did, or null when the build
+   * can't be made or the toy refused it.
+   */
+  tryOn(): string | null {
+    const toy = this.toy,
+      apply = this.apply;
+    this.apply = null; // once: a second Prova would need the build mode opened again
+    if (!toy || !apply || this.refusal || !apply({ ...this.want })) return null;
+    const verb = toy.motion === ToyMotion.ROLLS ? 'drive' : 'throw';
+    return `${toy.name}: ${this.pickedName(ToyShelf.BUILDS)}. E to ${verb} it.`;
+  }
+
+  /** Why the build you try can't be made, or null when it can. */
+  get refusal(): ToyRefusal | null {
+    return buildToy(this.want, this.parts).refusal;
+  }
+
+  tabs(): readonly WorkshopTab<ToyTab, ToyShelf>[] {
+    return TABS;
+  }
+  setTab(id: ToyTab) {
+    const tab = TABS.find(t => t.id === id);
+    if (!tab) return;
+    this.tab = id;
+    this.shelf = tab.shelves[0]!;
+    this.version++;
+  }
+  stepTab(d: 1 | -1) {
+    const i = TABS.findIndex(t => t.id === this.tab);
+    this.setTab(TABS[(i + d + TABS.length) % TABS.length]!.id);
+  }
+  shelves(): readonly ToyShelf[] {
+    return (TABS.find(t => t.id === this.tab) ?? TABS[0]!).shelves;
+  }
+  shelfLabel(s: ToyShelf): string {
+    return SHELF_LABELS[s];
+  }
+  setShelf(s: ToyShelf) {
+    this.shelf = s;
+    this.version++;
+  }
+  stepShelf(d: 1 | -1) {
+    const shelves = this.shelves(),
+      i = shelves.indexOf(this.shelf);
+    this.setShelf(shelves[(i + d + shelves.length) % shelves.length]!);
+  }
+
+  pickedName(s: ToyShelf): string {
+    if (s === ToyShelf.BUILDS) return this.builds().find(b => sameBuild(b.build, this.want))?.name ?? OWN_BUILD_NAME;
+    return this.parts.find(p => p.id === this.want[s])?.name ?? '';
+  }
+  changed(s: ToyShelf): boolean {
+    const own = this.toy?.build;
+    if (!own) return false;
+    return s === ToyShelf.BUILDS ? !sameBuild(own, this.want) : own[s] !== this.want[s];
+  }
+
+  choices(): WorkshopChoice[] {
+    return this.shelfChoices().map(c => c.choice);
+  }
+  pick(i: number) {
+    const c = this.shelfChoices()[i];
+    if (!c || c.choice.locked) return;
+    c.set();
+    this.version++;
+  }
+
+  line(): string {
+    const refusal = this.refusal;
+    return refusal ? REFUSAL_TEXT[refusal] : SHELF_LINES[this.shelf];
+  }
+  note() {
+    return null;
+  }
+
+  /** What the build you try does to the toy: from its own build's numbers to the tried one's. */
+  stats(): WorkshopStat[] {
+    const toy = this.toy;
+    if (!toy) return [];
+    const from = buildToy(toy.build, this.parts).numbers;
+    if (!from) return [];
+    const to = buildToy(this.want, this.parts).numbers ?? from; // a build that can't be made shows only what the toy has
+    // a row: `higher` when more is better
+    const row = (label: string, a: number, b: number, top: number, fmt: (n: number) => string, higher = true) => ({
+      label,
+      from: fmt(a),
+      to: fmt(b),
+      fromShare: Math.min(1, a / top),
+      toShare: Math.min(1, b / top),
+      better: higher ? b >= a : b <= a,
+    });
+    if (toy.motion === ToyMotion.ROLLS && toy.base) {
+      const [f, t] = [carSpecOf(toy.base, from), carSpecOf(toy.base, to)];
+      return [
+        row('Top speed', f.max * 3.6, t.max * 3.6, BAR_TOP_KMH, n => `${Math.round(n)} km/h`),
+        row('Pull', f.acc, t.acc, BAR_PULL_MS2, n => `${n.toFixed(1)} m/s²`),
+        row('Weight', from.massKg, to.massKg, BAR_ROLLING_KG, kg, false),
+      ];
+    }
+    const [f, t] = [planeSpecOf(from), planeSpecOf(to)];
+    return [
+      row('Climb', climbMs(f), climbMs(t), BAR_CLIMB_MS, n => `${n.toFixed(1)} m/s`),
+      // the slowest it flies with the motor off: where it stalls, and so how slowly it can come in to land
+      row('Slowest glide', f.STALL_MS * 3.6, t.STALL_MS * 3.6, BAR_STALL_KMH, n => `${Math.round(n)} km/h`, false),
+      row('Weight', from.massKg, to.massKg, BAR_FLYING_KG, kg, false),
+    ];
+  }
+
+  // the ready-made builds that move as the toy does: its own build first
+  private builds(): NamedBuild[] {
+    const toy = this.toy;
+    if (!toy) return [];
+    const stock = toy.motion === ToyMotion.ROLLS ? DEFAULT_BUILDS.RC_CAR : DEFAULT_BUILDS.RC_PLANE;
+    return [{ name: STOCK_NAME, build: stock }, ...Object.values(VARIANT_BUILDS)].filter(
+      b => this.motionOf(b.build) === toy.motion,
+    );
+  }
+
+  private motionOf(build: ToyBuild): ToyMotion | null {
+    const chassis = this.parts.find(p => p.id === build[ToySlot.CHASSIS]);
+    return chassis?.kind === ToyPartKind.CHASSIS ? chassis.motion : null;
+  }
+
+  // the choices on the open shelf, each with what picking it does
+  private shelfChoices(): Choice[] {
+    const toy = this.toy;
+    if (!toy) return [];
+    const choice = (name: string, help: string, own: boolean, picked: boolean): WorkshopChoice => ({
+      name,
+      help,
+      price: own ? 'Fitted' : '',
+      swatch: null,
+      picked,
+      locked: false,
+    });
+    if (this.shelf === ToyShelf.BUILDS)
+      return this.builds().map(b => ({
+        choice: choice(b.name, this.partsLine(b.build), sameBuild(b.build, toy.build), sameBuild(b.build, this.want)),
+        set: () => {
+          this.want = { ...b.build };
+        },
+      }));
+    const slot = this.shelf;
+    // a chassis that moves another way would make the toy another toy: not at its stand yet
+    return this.parts
+      .filter(p =>
+        slot === ToySlot.CHASSIS
+          ? p.kind === ToyPartKind.CHASSIS && p.motion === toy.motion
+          : p.kind === ToyPartKind.MOTOR,
+      )
+      .map(p => ({
+        choice: choice(p.name, partHelp(p), toy.build[slot] === p.id, this.want[slot] === p.id),
+        set: () => {
+          this.want = { ...this.want, [slot]: p.id };
+        },
+      }));
+  }
+
+  // a build's parts, as its row's help
+  private partsLine(build: ToyBuild) {
+    return [ToySlot.CHASSIS, ToySlot.MOTOR].map(s => this.parts.find(p => p.id === build[s])?.name ?? '–').join(' · ');
+  }
+}
+
+// a part's numbers, as its row's help
+function partHelp(p: ToyPart): string {
+  const g = `${Math.round(p.massKg * 1000)} g`;
+  if (p.kind === ToyPartKind.MOTOR) return `${p.thrustN} N of thrust · ${g}`;
+  return p.wingM2 > 0 ? `${p.wingM2} m² of wing · ${g}` : g;
+}

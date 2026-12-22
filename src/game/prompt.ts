@@ -30,8 +30,11 @@ const neonNote = (c: Car, coarse: boolean) =>
 const viewNote = (inDriverSeat: boolean) =>
   '<span class="also"><kbd>V</kbd>' + (inDriverSeat ? 'Behind the car' : 'Driver’s seat') + '</span>';
 
-/** The key that shows who a named character is (#1476): one constant for the key and the letter the prompt shows. */
-export const WHO_KEY = { CODE: 'KeyB', LABEL: 'B' } as const;
+/**
+ * The prompt's quieter second key: who a named character is (#1476), or an RC toy's build mode at its stand (lab rc),
+ * which are never in reach together. One constant for the key and the letter the prompt shows.
+ */
+export const SECOND_KEY = { CODE: 'KeyB', LABEL: 'B' } as const;
 
 // Lucide's external-link and circle-question-mark (ISC), inline: the prompt is plain HTML, not a Svelte component
 const lucideIcon = (paths: string) =>
@@ -50,7 +53,13 @@ const WHO_ICON = lucideIcon(
 const whoNote = (name: string, coarse: boolean) =>
   coarse
     ? `<button type="button" class="who" data-who aria-label="Who’s ${name}? Opens the wiki in a new tab" title="Who’s this?">${WHO_ICON}</button>`
-    : `<span class="also"><kbd>${WHO_KEY.LABEL}</kbd>Who’s this? ${EXTERNAL_LINK_ICON}</span>`;
+    : `<span class="also"><kbd>${SECOND_KEY.LABEL}</kbd>Who’s this? ${EXTERNAL_LINK_ICON}</span>`;
+
+// beside an RC toy's prompt (lab rc): the key that opens its build mode; on touch, a chip to tap, as the pad is full
+const buildNote = (label: string, coarse: boolean) =>
+  coarse
+    ? `<button type="button" class="build" data-build>${label}</button>`
+    : `<span class="also"><kbd>${SECOND_KEY.LABEL}</kbd>${label}</span>`;
 
 // the kiosk's prompt by its side: no E while the shutter is down, as it sells nothing then (E still gets her word that
 // it's shut); her night side is round the back
@@ -77,7 +86,7 @@ export interface ActionPromptDeps {
   nearDog(): boolean; // you stand on foot next to Bulten, and can pet him
   nearRange(): boolean; // you stand on foot at the shooting range's firing line, where E starts a round (#545)
   readonly wandOut: boolean; // you play with your cat with the wand, and E puts it away (cats.ts)
-  readonly remote?: Pick<RcLab, 'steering' | 'prompt' | 'plate'> | null; // the toys you steer by remote (lab rc); null without the lab
+  readonly remote?: Pick<RcLab, 'steering' | 'prompt' | 'plate' | 'buildPrompt' | 'openWorkshop'> | null; // the toys you steer by remote (lab rc); null without the lab
   nearCat(): Cat | null;
   nearestCar(): Car | null;
   catFirst(kt: Cat | null, pl: Place | null): boolean;
@@ -98,10 +107,16 @@ export class ActionPrompt {
   constructor(g: ActionPromptDeps) {
     this.g = g;
     g.$('prompt').addEventListener('click', e => {
-      const chip = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-who]') : null;
-      if (!chip || !this.whoNear) return;
-      g.showWho(this.whoNear);
-      chip.blur(); // or Enter, the game's action key, would also press the chip again
+      const at = e.target instanceof Element ? e.target : null,
+        chip = at?.closest<HTMLElement>('[data-who]'),
+        build = at?.closest<HTMLElement>('[data-build]');
+      if (chip && this.whoNear) {
+        g.showWho(this.whoNear);
+        chip.blur(); // or Enter, the game's action key, would also press the chip again
+      } else if (build) {
+        this.g.remote?.openWorkshop();
+        build.blur();
+      }
     });
   }
 
@@ -220,7 +235,8 @@ export class ActionPrompt {
       this.show(pr, '<kbd>E</kbd>Get out' + (this.g.hasDriverSeat ? viewNote(this.g.inDriverSeat) : ''));
     } else if (!game.inCar && this.g.remote?.prompt) {
       pr.hidden = this.g.menuOpen;
-      this.show(pr, '<kbd>E</kbd>' + this.g.remote.prompt);
+      const build = this.g.remote.buildPrompt;
+      this.show(pr, '<kbd>E</kbd>' + this.g.remote.prompt + (build ? buildNote(build, coarse) : ''));
     } else if (c?.saleKr) {
       pr.hidden = this.g.menuOpen || !skrotenDeals(); // like the sell prompt, none when Plåt-Pelle would refuse: with stars, or closed
       this.show(pr, '<kbd>E</kbd>Buy the ' + carName(c) + ' · ' + fmtKr(c.saleKr));
