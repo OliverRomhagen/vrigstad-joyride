@@ -1117,6 +1117,26 @@ describe('the car command', () => {
     expect(log.models.at(-1)).toBeUndefined(); // a type: main.ts picks one of its models
   });
 
+  it('parks a tractor in John Deere green every time, and in another of its paints when you name one', () => {
+    const [green, red] = specFor('traktor').cols as [string, string];
+    const { cars, log } = fleet(),
+      c = new Commands();
+    cars.registerCommands(
+      c,
+      MODELS,
+      new Map([['röd', [volvoRed, red]]]),
+      () => 0,
+      x => x.T.name,
+      makeRnd(1),
+    );
+    for (let i = 0; i < 12; i++) {
+      c.run('car traktor');
+      expect(log.colours.at(-1)).toBe(green);
+    }
+    c.run('car traktor röd');
+    expect(log.colours.at(-1)).toBe(red);
+  });
+
   it('parks a car of that model in that paint', () => {
     const { log, c } = withCommand();
     expect(c.run('car volvo240 guldmetallic')).toBe(
