@@ -194,7 +194,7 @@ div + div > section {
   margin: 0;
   cursor: pointer;
 }
-.rule:has(:disabled) {
+.rule:has(:global(:disabled)) {
   cursor: default;
   opacity: 0.45; /* as Settings dims a setting that can't change */
 }
