@@ -4,19 +4,19 @@
 
 import { choice, command, group, num, optional, toggle, word } from './command-args';
 import type { Commands } from './commands';
-import { SETTINGS, type Setting, SettingKind, type Settings, type SettingValue, wordOf } from './settings.svelte';
+import { type Setting, SettingKind, type Settings, type SettingValue, wordOf } from './settings.svelte';
 
 /**
- * Adds `settings`, which lists the player's settings and changes one, with `reset` under it. `catchUp` brings the
- * values the game moves by itself (the hour as the clock runs) up to date before each run, so a change is compared
- * with what the game has now, not with what it last wrote.
+ * Adds `settings`, which lists the player's settings, `all` of those shown, and changes one, with `reset` under it.
+ * `catchUp` brings the values the game moves by itself (the hour as the clock runs) up to date before each run, so a
+ * change is compared with what the game has now, not with what it last wrote.
  */
 export function registerSettingsCommands(
   commands: Pick<Commands, 'register'>,
   settings: Pick<Settings, 'get' | 'set' | 'reset' | 'waitingForReload' | 'isAvailable' | 'heldWhy'>,
+  all: readonly Setting[],
   catchUp: () => void = () => {},
 ): void {
-  const all: readonly Setting[] = Object.values(SETTINGS);
   const byId = new Map(all.map(s => [s.id, s]));
   const takes = (s: Setting) => (s.kind === SettingKind.TOGGLE ? 'on|off' : `${s.min} to ${s.max}`);
   const line = (s: Setting) => `${s.id} ${wordOf(settings.get(s))} (${takes(s)}): ${s.label}`;

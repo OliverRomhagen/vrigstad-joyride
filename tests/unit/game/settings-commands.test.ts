@@ -8,7 +8,7 @@ function console_(search = '', catchUp?: (settings: Settings) => void) {
   const written: string[] = [],
     settings = new Settings(null, { search: () => written.at(-1) ?? search, replace: s => void written.push(s) }),
     c = new Commands();
-  registerSettingsCommands(c, settings, catchUp && (() => catchUp(settings)));
+  registerSettingsCommands(c, settings, Object.values(SETTINGS), catchUp && (() => catchUp(settings)));
   return { c, settings, written };
 }
 

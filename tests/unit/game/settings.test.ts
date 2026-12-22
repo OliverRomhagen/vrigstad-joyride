@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { LEGACY_SETTINGS_KEY, SETTINGS, SETTINGS_KEY, Settings, type SettingsStorage } from '#game/settings.svelte';
+import {
+  LEGACY_SETTINGS_KEY,
+  SETTINGS,
+  SETTINGS_KEY,
+  Settings,
+  type SettingsStorage,
+  shownSettings,
+} from '#game/settings.svelte';
 
 /** A storage that holds saved entries, as localStorage would: this store's, and the first pause menu's if given. */
 function storage(saved?: unknown, legacy?: unknown): SettingsStorage & { saved: Map<string, string> } {
@@ -16,6 +23,13 @@ function storage(saved?: unknown, legacy?: unknown): SettingsStorage & { saved: 
 }
 
 describe('Settings', () => {
+  it('shows a lab experiment’s setting only while it is on', () => {
+    expect(shownSettings(() => false)).not.toContain(SETTINGS.INVERT_CLIMB);
+    expect(shownSettings(() => false)).not.toContain(SETTINGS.FLY_WITH_MOUSE);
+    expect(shownSettings(() => false)).toContain(SETTINGS.INVERT_LOOK);
+    expect(shownSettings(id => id === 'rc')).toEqual(Object.values(SETTINGS));
+  });
+
   it('starts from the defaults with no storage, or nothing saved', () => {
     for (const s of [new Settings(null), new Settings(storage())]) {
       expect(s.get(SETTINGS.LOOK_SPEED)).toBe(1);
