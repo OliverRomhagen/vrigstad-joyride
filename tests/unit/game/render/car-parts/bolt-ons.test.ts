@@ -3,8 +3,16 @@ import { describe, expect, it } from 'vitest';
 import { PART_DRAWERS, type PartTarget } from '#game/render/car-parts';
 import { BOLT_ON_FLAG, builtCount } from '#game/render/car-parts/bolt-ons';
 import { INK_EDGE_ATTRIBUTE } from '#game/render/ink-flag';
-import { isPaintedPanel, kitOf, VEHICLES } from '#game/render/vehicle-registry';
+import { isPaintedPanel, kitOf, VEHICLES, WHEEL_NODES } from '#game/render/vehicle-registry';
 import { PART_SLOTS } from '#game/sim/car-part-types';
+import {
+  ARCH_TRACK_WIDEN_M,
+  ARCH_TYRE_WIDEN,
+  ARCHES,
+  BODY_KIT_SHELVES,
+  MOOSE_BARS,
+  SKIRTS,
+} from '#game/sim/parts/body-kit';
 import { EXHAUSTS } from '#game/sim/parts/exhaust';
 
 const model = VEHICLES.find(v => v.id === 'volvo240')!;
@@ -154,5 +162,73 @@ describe('bolt-on parts (#456)', () => {
       }
       PART_DRAWERS[PART_SLOTS.EXHAUST].apply({ ...target, modelId: spec.id, kit }, null);
     }
+  });
+});
+
+describe('the body kit (#457)', () => {
+  const specsById = Object.fromEntries(VEHICLES.filter(v => kitOf(v)).map(v => [v.id, v]));
+  it.each(Object.keys(specsById))(
+    '%s: every body kit option draws something near the car, painted ones in paint',
+    modelId => {
+      const spec = specsById[modelId]!,
+        kit = kitOf(spec)!,
+        parts = BODY_KIT_SHELVES.flatMap(shelf => shelf.options.map(o => [shelf.slot, o.id] as const));
+      for (const [slot, id] of parts) {
+        const { target, body } = carWith();
+        PART_DRAWERS[slot].apply({ ...target, modelId, kit }, id);
+        const found = meshes(body);
+        expect(found.length, `${slot} ${id}`).toBeGreaterThan(0);
+        expect(found.length).toBeLessThanOrEqual(3);
+        const box = new THREE.Box3().setFromObject(body.children[0]!);
+        // inside the car's length and a little more, not above the roof, not under the road
+        expect(box.min.y, `${slot} ${id}`).toBeGreaterThan(0.05);
+        expect(box.max.y).toBeLessThan(kit.roof.y);
+        expect(box.min.z).toBeGreaterThan(kit.nose.z - 0.6);
+        expect(box.max.z).toBeLessThan(kit.tail.z + 0.6);
+        expect(Math.max(box.max.x, -box.min.x)).toBeLessThan(spec.width / 2 + 0.3);
+        for (const m of found) expect(m.name.startsWith('glass_')).toBe(false);
+      }
+    },
+  );
+
+  it('puts the skirts between the wheels and the bumper at the nose, the bar ahead of it', () => {
+    const { target, body } = carWith(),
+      kit = kitOf(model)!;
+    PART_DRAWERS[PART_SLOTS.SKIRTS].apply(target, SKIRTS.PAINTED);
+    let box = new THREE.Box3().setFromObject(body.children[0]!);
+    expect(box.min.z).toBeGreaterThan(kit.wheels.front.z);
+    expect(box.max.z).toBeLessThan(kit.wheels.rear.z);
+    PART_DRAWERS[PART_SLOTS.SKIRTS].apply(target, null);
+    PART_DRAWERS[PART_SLOTS.MOOSE_BAR].apply(target, MOOSE_BARS.MOOSE_BAR);
+    box = new THREE.Box3().setFromObject(body.children[0]!);
+    expect(box.min.z).toBeLessThan(kit.nose.z - 0.15);
+  });
+
+  it('moves the wheels out and widens the tyres for the wide arches, and puts them back', () => {
+    const { target, body } = carWith(),
+      pivots = WHEEL_NODES.map(name => {
+        const wheel = new THREE.Group(),
+          spin = new THREE.Group(),
+          pivot = new THREE.Group();
+        wheel.name = name;
+        pivot.position.x = name.endsWith('l') ? -0.7 : 0.7;
+        spin.add(wheel);
+        pivot.add(spin);
+        target.root.add(pivot);
+        return { wheel, pivot, x: pivot.position.x };
+      });
+    PART_DRAWERS[PART_SLOTS.ARCHES].apply(target, ARCHES.WIDE);
+    for (const { wheel, pivot, x } of pivots) {
+      expect(Math.abs(pivot.position.x)).toBeCloseTo(Math.abs(x) + ARCH_TRACK_WIDEN_M, 5);
+      expect(Math.sign(pivot.position.x)).toBe(Math.sign(x));
+      expect(wheel.scale.x).toBeCloseTo(ARCH_TYRE_WIDEN, 5);
+    }
+    expect(body.children).toHaveLength(1);
+    PART_DRAWERS[PART_SLOTS.ARCHES].apply(target, null);
+    for (const { wheel, pivot, x } of pivots) {
+      expect(pivot.position.x).toBe(x);
+      expect(wheel.scale.x).toBe(1);
+    }
+    expect(body.children).toHaveLength(0);
   });
 });

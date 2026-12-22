@@ -4,7 +4,7 @@
 import { MAX_STARS } from '#game/police';
 import { GAME_URL } from '#lib/site';
 import type { WorldData } from '#world/data';
-import { CAR_NAME, createGetaway, type GetawayHud, Phase } from './getaway';
+import { CAR_NAME, createGetaway, type GetawayHud, GRASS, Phase } from './getaway';
 
 const hud: GetawayHud = $state({
   phase: Phase.READY,
@@ -39,7 +39,7 @@ function setUp(canvas: HTMLCanvasElement) {
 const focus = (el: HTMLElement) => el.focus({ preventScroll: true });
 </script>
 
-<div class={['chase', { running: hud.phase === Phase.RUNNING }]}>
+<div class={['chase', { running: hud.phase === Phase.RUNNING }]} style:--grass={GRASS}>
   <canvas
     tabindex="0"
     aria-label="Top-down chase on the map of Vrigstad. Steer with the arrow keys or WASD, or hold the pointer where you want to drive."
@@ -102,7 +102,7 @@ const focus = (el: HTMLElement) => el.focus({ preventScroll: true });
   position: relative;
   border-radius: 6px;
   overflow: hidden;
-  background: #9db87a;
+  background: var(--grass);
   border: 3px solid var(--glass);
 }
 canvas {
@@ -215,7 +215,7 @@ canvas:focus-visible {
 }
 kbd {
   font: 600 0.8125rem var(--body);
-  border: 1px solid var(--line);
+  border: 1px solid var(--hairline);
   border-bottom-width: 2px;
   border-radius: 3px;
   padding: 0 5px;

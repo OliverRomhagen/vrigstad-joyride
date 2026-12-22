@@ -257,6 +257,15 @@ export class GarageHud {
     const parts = this.view.querySelector('.g-parts'); // after the picker is back in it, or the plate is too short to scroll that far
     if (parts && scrolled && !opening) parts.scrollTop = scrolled;
     if (this.live.textContent !== line) this.live.textContent = line;
+    // on a phone the shelves scroll (a row sideways held upright, a short column held sideways), and a redraw puts them back at the
+    // start: bring the open shelf into view on whichever axis scrolls
+    const nav = this.view.querySelector<HTMLElement>('.g-nav'),
+      open = nav?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (nav && open) {
+      const [n, o] = [nav.getBoundingClientRect(), open.getBoundingClientRect()];
+      if (nav.scrollWidth > nav.clientWidth) nav.scrollLeft += o.left - n.left - (n.width - o.width) / 2;
+      if (nav.scrollHeight > nav.clientHeight) nav.scrollTop += o.top - n.top - (n.height - o.height) / 2;
+    }
     // the button you were on is a new node now: focus it again, so Tab carries on from there instead of from the top
     if (refocus)
       this.view

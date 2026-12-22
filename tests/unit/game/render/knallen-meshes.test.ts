@@ -124,7 +124,9 @@ describe('the knallen meshes', () => {
     return [right.rotation.x, left.rotation.x];
   };
 
-  it('swings Knallen’s and Dragen’s legs as they walk, feet on the ground, and eases them to standing at a stop', () => {
+  // Knallen and Dragen (or those in `who`) drawn walking east at `ms` for `s` seconds, a frame at a time at 60 a second;
+  // the widest swing of the first of them
+  const walking = () => {
     const scene = new THREE.Scene(),
       pose = makeRoundPose(),
       clock = { s: 0 },
@@ -135,59 +137,80 @@ describe('the knallen meshes', () => {
         pose,
         draugr: draugr(DraugrState.AWAY),
         now: () => clock.s,
-      }),
-      y = () => (scene.getObjectByName(KnallenCastId.KNALLEN) as THREE.Object3D).position.y,
-      KNALLEN_HIP_M = 0.72;
+      });
     meshes.remember();
     meshes.draw(1);
-    pose.activity = KnallenActivity.WALK;
-    pose.x += 0.35; // half a step: one leg forward, the other back, as far as they go
-    pose.dragen.x += 0.35;
-    meshes.draw(1);
+    const walk = (ms: number, s: number, who = [KnallenCastId.KNALLEN, KnallenCastId.DRAGEN]) => {
+      let widest = 0;
+      for (let i = 0; i < s * 60; i++) {
+        clock.s += 1 / 60;
+        if (who.includes(KnallenCastId.KNALLEN)) pose.x += ms / 60;
+        if (who.includes(KnallenCastId.DRAGEN)) pose.dragen.x += ms / 60;
+        meshes.draw(1);
+        widest = Math.max(widest, Math.abs(legsOf(scene, who[0])[0]));
+      }
+      return widest;
+    };
+    return { scene, pose, clock, meshes, walk };
+  };
+
+  it('swings Knallen’s and Dragen’s legs as they walk, feet on the ground, and eases them to standing at a stop', () => {
+    const { scene, clock, meshes, walk } = walking(),
+      y = () => (scene.getObjectByName(KnallenCastId.KNALLEN) as THREE.Object3D).position.y,
+      KNALLEN_HIP_M = 0.72;
+    const widest = walk(1.1, 2);
+    expect(widest).toBeGreaterThan(0.3); // nearly the full 0.35 rad either way at his pace
+    expect(widest).toBeLessThanOrEqual(0.35);
     for (const id of [KnallenCastId.KNALLEN, KnallenCastId.DRAGEN]) {
       const [right, left] = legsOf(scene, id);
-      expect(right).toBeCloseTo(0.35);
-      expect(left).toBeCloseTo(-0.35);
+      expect(left).toBeCloseTo(-right, 9); // one forward, the other back
     }
     // legs apart reach less far down: lowered by as much, so his feet stay on the ground
-    expect(y()).toBeCloseTo(GROUND_M - KNALLEN_HIP_M * (1 - Math.cos(0.35)));
-    pose.x += 1.05; // two steps on: legs passing, at his full height
+    const swing = legsOf(scene, KnallenCastId.KNALLEN)[0];
+    expect(y()).toBeCloseTo(GROUND_M - KNALLEN_HIP_M * (1 - Math.cos(swing)), 9);
+    // the walk ends: no snap, eased to standing
+    clock.s += 1 / 60;
     meshes.draw(1);
-    expect(legsOf(scene, KnallenCastId.KNALLEN)[0]).toBeCloseTo(0);
-    expect(y()).toBeCloseTo(GROUND_M);
-    pose.x += 0.35; // legs apart again as they arrive, then the walk ends: no snap, eased to standing
-    meshes.draw(1);
-    pose.activity = KnallenActivity.STOP;
-    clock.s = 1 / 60;
-    meshes.draw(1);
-    expect(legsOf(scene, KnallenCastId.KNALLEN)[0]).toBeGreaterThan(0.2);
-    clock.s = 1;
+    expect(Math.abs(legsOf(scene, KnallenCastId.KNALLEN)[0])).toBeGreaterThan(Math.abs(swing) * 0.7);
+    clock.s += 1;
     meshes.draw(1);
     expect(Math.abs(legsOf(scene, KnallenCastId.KNALLEN)[0])).toBeLessThan(0.001);
     expect(y()).toBeCloseTo(GROUND_M);
   });
 
+  it('takes shorter, smaller steps at an amble than at his pace, as quick, not in slow motion', () => {
+    const amble = walking().walk(0.6, 3),
+      pace = walking().walk(1.1, 3);
+    expect(amble).toBeLessThan(pace * 0.75);
+    expect(amble).toBeGreaterThan(0.15);
+  });
+
+  it('still strides, as fast as it can be seen, with the clock sped up', () => {
+    // 20 times his pace, as `time speed 20` walks him: a step's worth in every frame
+    expect(walking().walk(22, 2)).toBeGreaterThan(0.25);
+  });
+
+  it('starts walking again mid-settle without a snap', () => {
+    const { scene, clock, meshes, walk } = walking();
+    walk(1.1, 1);
+    let last = legsOf(scene, KnallenCastId.KNALLEN)[0];
+    for (let i = 0; i < 6; i++) {
+      // stopped a tenth of a second, then walking on
+      clock.s += 1 / 60;
+      meshes.draw(1);
+      const now = legsOf(scene, KnallenCastId.KNALLEN)[0];
+      expect(Math.abs(now - last)).toBeLessThan(0.1);
+      last = now;
+    }
+    walk(1.1, 0.05);
+    expect(Math.abs(legsOf(scene, KnallenCastId.KNALLEN)[0] - last)).toBeLessThan(0.15);
+  });
+
   it('steps Dragen however he moves: still while he waits to fall in, stepping as he comes round to Knallen’s side', () => {
-    const scene = new THREE.Scene(),
-      pose = makeRoundPose(),
-      meshes = new KnallenMeshes({
-        scene,
-        doc: document,
-        groundAt: () => GROUND_M,
-        pose,
-        draugr: draugr(DraugrState.AWAY),
-        now: () => 0,
-      });
-    meshes.remember();
-    meshes.draw(1);
-    pose.activity = KnallenActivity.WALK;
-    pose.x += 0.35;
-    meshes.draw(1);
-    expect(legsOf(scene, KnallenCastId.KNALLEN)[0]).toBeCloseTo(0.35);
+    const { scene, walk } = walking();
+    expect(walk(1.1, 1, [KnallenCastId.KNALLEN])).toBeGreaterThan(0.2);
     expect(legsOf(scene, KnallenCastId.DRAGEN)[0]).toBe(0);
-    pose.dragen.z += 0.35; // round to his side, before he walks on along the way
-    meshes.draw(1);
-    expect(legsOf(scene, KnallenCastId.DRAGEN)[0]).toBeCloseTo(0.35);
+    expect(walk(1.1, 1, [KnallenCastId.DRAGEN])).toBeGreaterThan(0.2); // round to his side, before he walks on
   });
 
   it('takes no steps for a jump, as when the clock is set or sped up, and eases the legs towards standing', () => {

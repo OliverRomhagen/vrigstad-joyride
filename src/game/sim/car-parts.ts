@@ -9,15 +9,23 @@ import { BIKE_GRAPHICS } from './parts/bike-graphics';
 import { BIKE_NUMBER } from './parts/bike-number';
 import { BIKE_PLASTICS } from './parts/bike-plastics';
 import { BIKE_RIMS } from './parts/bike-rims';
+import { BIKE_SUSPENSION } from './parts/bike-suspension';
+import { BIKE_TYRES } from './parts/bike-tyres';
+import { BODY_KIT_SHELVES } from './parts/body-kit';
 import { BRAKES } from './parts/brakes';
+import { DICE } from './parts/epa-dice';
+import { LGF } from './parts/epa-lgf';
 import { EXHAUST } from './parts/exhaust';
 import { FINISH } from './parts/finish';
 import { GEARBOX } from './parts/gearbox';
 import { HEADLIGHTS, TAIL_LIGHTS } from './parts/lamps';
 import { NEON } from './parts/neon';
+import { PIPE } from './parts/pipe';
 import { RIMS } from './parts/rims';
 import { ROOF } from './parts/roof';
+import { SMOKE } from './parts/smoke';
 import { SPOILER } from './parts/spoiler';
+import { SPROCKET } from './parts/sprocket';
 import { STICKER } from './parts/sticker';
 import { SUSPENSION } from './parts/suspension';
 import { TINT } from './parts/tint';
@@ -25,17 +33,21 @@ import { TUNE_PRESET } from './parts/tune-presets';
 import { TUNE_BRAKES, TUNE_GEARING, TUNE_SPRINGS, TUNE_STEERING } from './parts/tuning';
 import { TURBO } from './parts/turbo';
 import { TYRES } from './parts/tyres';
+import { UNDERHOOD } from './parts/underhood';
 import { VINYL } from './parts/vinyl';
 import type { CarType } from './vehicle-spec';
 
 /** Every shelf, in the order the garage lists them. */
 export const PART_SHELVES: readonly PartShelf[] = [
   RIMS,
+  LGF,
+  DICE,
   FINISH,
   VINYL,
   STICKER,
   SPOILER,
   ROOF,
+  ...BODY_KIT_SHELVES,
   EXHAUST,
   TINT,
   HEADLIGHTS,
@@ -49,6 +61,12 @@ export const PART_SHELVES: readonly PartShelf[] = [
   TUNE_BRAKES,
   TUNE_STEERING,
   TUNE_PRESET,
+  BIKE_SUSPENSION,
+  SPROCKET,
+  BIKE_TYRES,
+  PIPE,
+  SMOKE,
+  UNDERHOOD,
   SUSPENSION,
   NEON,
   BIKE_PLASTICS,

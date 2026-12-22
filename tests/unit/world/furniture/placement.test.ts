@@ -36,6 +36,7 @@ import {
   placeFurniture,
   TORGET_TARGETS,
 } from '#world/furniture/placement';
+import { wireSpans } from '#world/furniture/poles';
 import { Heightfield } from '#world/heightfield';
 import { segmentDistance } from '#world/polygon';
 import { RoadNetwork } from '#world/roads';
@@ -571,6 +572,62 @@ describe('placeFurniture: along the country roads (#305)', () => {
     const posts = kinds(placements, 'roadside-post');
     expect(posts.length).toBeGreaterThan(0);
     for (const p of posts) expect(Math.hypot(p.x, p.z)).toBeGreaterThanOrEqual(10);
+  });
+});
+
+describe('placeFurniture: utility poles along the country roads (#305)', () => {
+  const poles = (world: Partial<WorldData>, extra: Partial<Fixture> = {}) =>
+    kinds(place({ world, profiles: world.r!.map(() => sides('outskirts')), ...extra }).placements, 'utility-pole');
+
+  it('stands poles every 50 m on one side of an outer road, with a wire from each to the next', () => {
+    const line = poles({ r: [MAIN()] }); // 600 m
+    expect(line.map(p => Math.round(p.x)).sort((a, b) => a - b)).toEqual([
+      -275, -225, -175, -125, -75, -25, 25, 75, 125, 175, 225, 275,
+    ]);
+    // the pole's near side 2.5 m past the carriageway's edge, all on one side
+    const z = ROAD_WIDTH_M[RoadClass.PRIMARY] / 2 + 2.5 + 0.15;
+    for (const p of line) expect(p.z).toBeCloseTo(Math.sign(line[0].z) * z, 6);
+    const spans = wireSpans(line);
+    expect(spans.length).toBe(11);
+    for (const [a, b] of spans) expect(Math.abs(a.x - b.x)).toBeCloseTo(50, 6);
+  });
+
+  it('runs one line on over a join, on one side, though the pieces are drawn in opposite directions', () => {
+    const west = road(RoadClass.PRIMARY, [-300, 0, 0, 0], { i: 1001 }),
+      east = road(RoadClass.PRIMARY, [300, 0, 0, 0], { i: 1002 });
+    for (const r of [
+      [west, east],
+      [east, west],
+    ]) {
+      const line = poles({ r });
+      expect(line.length).toBe(12);
+      expect(new Set(line.map(p => Math.sign(p.z))).size).toBe(1);
+      expect(wireSpans(line).length).toBe(11);
+    }
+  });
+
+  it('puts none in the built-up area, nor along a short road or a track', () => {
+    expect(kinds(place({ world: { r: [MAIN()] } }).placements, 'utility-pole')).toEqual([]);
+    expect(poles({ r: [road(RoadClass.STREET, [0, 0, 140, 0])] })).toEqual([]);
+    expect(poles({ r: [road(RoadClass.TRACK, [-300, 0, 300, 0])] })).toEqual([]);
+  });
+
+  it('moves a pole along when a tree stands in its place', () => {
+    const r = [MAIN()],
+      before = poles({ r }).find(p => Math.round(p.x) === 25)!;
+    const after = poles({ r }, { trees: [before.x, before.z, 1] }).find(p => p.id === before.id)!;
+    expect(Math.abs(after.x - before.x)).toBeCloseTo(5, 6);
+  });
+
+  it('hangs the wire past one missing pole, and ends the line at two', () => {
+    const line = poles({ r: [MAIN()] }).sort((a, b) => a.x - b.x);
+    expect(wireSpans(line.filter((_, i) => i !== 5)).length).toBe(10);
+    expect(wireSpans(line.filter((_, i) => i !== 5 && i !== 6)).length).toBe(8);
+    // also when the poles either side of the missing one have moved 15 m away from it, 130 m apart
+    const apart = line
+      .filter((_, i) => i !== 5)
+      .map(p => (p === line[4] ? { ...p, x: p.x - 15 } : p === line[6] ? { ...p, x: p.x + 15 } : p));
+    expect(wireSpans(apart).length).toBe(10);
   });
 });
 

@@ -141,6 +141,10 @@ iframe {
     display: flex;
   }
 }
+/* the button covers the frame, which clips what is drawn outside it: the ring inside (a keyboard on a tablet) */
+.use:focus-visible {
+  outline-offset: -5px;
+}
 /* top left: the map's tools are top right, and its OpenStreetMap credit bottom right */
 .open {
   position: absolute;

@@ -113,48 +113,70 @@ export function castMesh(p: CastPerson, { castShadow = true }: CastMeshOptions =
   return m;
 }
 
-/** A drafted person whose legs swing: the body, face and all, and each leg turned about its hip on x. */
+/** A drafted person whose legs swing: the body, face and all, and each leg turned about its hip on x; and their arms
+ * about their shoulders, where they hang free. */
 export interface CastWalker {
   root: THREE.Group;
   body: THREE.Mesh;
   /** the −x leg (the person's right) and the +x one (their left), each with its pivot at the hip */
   legs: [THREE.Mesh, THREE.Mesh];
+  /** the arms the same way, each with its pivot at the shoulder; null where the arms are part of the body */
+  arms: [THREE.Mesh, THREE.Mesh] | null;
 }
 
-/** Person `p` as castMesh draws them, but in three meshes, so their legs can swing as they walk: three draw calls where
- * castMesh has one, so for a named person, not a crowd. Standing, they look exactly as castMesh's mesh does: the legs
- * are grimed with the body. The geometries are cached and shared as castMesh's are. */
+/** Person `p` as castMesh draws them, but with their limbs apart, so their legs, and free arms, can swing as they walk:
+ * three draw calls where castMesh has one, five with free arms, so for a named person, not a crowd. Standing, they look
+ * exactly as castMesh's mesh does: the limbs are grimed with the body. The geometries are cached and shared as
+ * castMesh's are. */
 export function castWalker(p: CastPerson, { castShadow = true }: CastMeshOptions = {}): CastWalker {
   const parts = castParts(p),
-    { hipY, legX } = p.body,
-    // keyed by leg, not by allParts: legs that meet at x = 0 and share no boxes can split the same flat list two ways
-    key = `cast-walker:${JSON.stringify([parts.body, parts.face, parts.legSides, p.grime, p.id.length])}`,
-    keys = [`${key}:body`, `${key}:right`, `${key}:left`];
+    { hipY, legX, arms } = p.body,
+    // each limb's boxes, and its pivot: the hips, then the shoulders
+    limbs = [
+      { boxes: parts.legSides[0], x: -legX, y: hipY },
+      { boxes: parts.legSides[1], x: legX, y: hipY },
+      ...(arms
+        ? [
+            { boxes: parts.armSides[0], x: -arms.x, y: arms.shoulderY },
+            { boxes: parts.armSides[1], x: arms.x, y: arms.shoulderY },
+          ]
+        : []),
+    ],
+    // keyed by limb, not by allParts: limbs that meet at x = 0 and share no boxes can split the same flat list two ways
+    key = `cast-walker:${JSON.stringify([parts.body, parts.face, limbs.map(l => l.boxes), p.grime, p.id.length])}`,
+    keys = [`${key}:body`, ...limbs.map((_, i) => `${key}:${i}`)];
   if (keys.some(k => !geoCache[k])) {
-    const geos = [boxGeo([...parts.body, ...parts.face]), ...parts.legSides.map(boxGeo)];
+    const geos = [boxGeo([...parts.body, ...parts.face]), ...limbs.map(l => boxGeo(l.boxes))];
     paintGrimeTogether(
       geos.map(geo => ({ geo, at: { x: 0, y: 0, z: 0 } })),
       p.grime,
       p.id.length,
     );
-    // each leg's pivot at its hip, so turning it about x swings it
-    geos[1].translate(legX, -hipY, 0);
-    geos[2].translate(-legX, -hipY, 0);
+    // each limb's pivot at its hip or shoulder, so turning it about x swings it
+    limbs.forEach((l, i) => {
+      geos[i + 1].translate(-l.x, -l.y, 0);
+    });
     keys.forEach((k, i) => {
       geoCache[k] = geos[i];
     });
   }
   const root = new THREE.Group(),
-    [body, right, left] = keys.map(k => {
+    [body, ...meshes] = keys.map(k => {
       const m = new THREE.Mesh(geoCache[k], paintMat);
       m.castShadow = castShadow;
       m.userData[INK_FLAG] = true;
       root.add(m);
       return m;
     });
-  right.position.set(-legX, hipY, 0);
-  left.position.set(legX, hipY, 0);
-  return { root, body, legs: [right, left] };
+  limbs.forEach((l, i) => {
+    meshes[i].position.set(l.x, l.y, 0);
+  });
+  return {
+    root,
+    body,
+    legs: [meshes[0], meshes[1]],
+    arms: arms ? [meshes[2], meshes[3]] : null,
+  };
 }
 
 /** Swings a walker's legs `rad` about their hips, the right leg back (for a positive `rad`) as the left goes forward
