@@ -73,6 +73,8 @@ export class LookBuilderHud {
   private readonly view: HTMLElement; // what each draw rebuilds
   private readonly live: HTMLElement; // read out by screen readers, kept between draws: the character or tab you went to
   private said = ''; // the last line put in it
+  private drawnShelf = ''; // the tab and part drawn: the plate keeps its scroll while they stay the same
+  private returnFocus: HTMLElement | null = null; // where the focus was before the builder took it, given back on close
 
   constructor(g: LookBuilderHudDeps) {
     this.g = g;
@@ -109,6 +111,8 @@ export class LookBuilderHud {
   open() {
     const { builder, panels, root, body } = this.g;
     if (builder.isOpen) return;
+    const before = root.ownerDocument.activeElement;
+    this.returnFocus = before instanceof HTMLElement && !root.contains(before) ? before : null;
     builder.open();
     panels.open(PanelId.LOOK);
     root.hidden = false;
@@ -140,7 +144,16 @@ export class LookBuilderHud {
     panels.close(PanelId.LOOK); // locks the mouse again if it was locked before
     root.hidden = true;
     body.classList.remove('in-look');
+    this.said = ''; // so the first line is read again next time it opens
+    this.live.textContent = '';
+    this.drawnShelf = ''; // opened again, it starts at the plate's top
     this.sync(); // and puts your own body and look back
+    // the focus was on a button that's hidden now: give it back where it was (the pause menu's button, the console), or
+    // to the game when that's gone too
+    const back = this.returnFocus;
+    this.returnFocus = null;
+    if (back?.isConnected && back.offsetParent !== null) back.focus({ preventScroll: true });
+    else root.ownerDocument.getElementById('gl')?.focus({ preventScroll: true });
   };
 
   /** The builder sees each key first while it's open; true when it used it. */
@@ -150,11 +163,13 @@ export class LookBuilderHud {
     const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code),
       characters = builder.tab === BuilderTab.CHARACTERS;
     let switched = false;
+    if (e.code === 'Tab') return this.wrapTab(e);
     if (e.code === 'Escape' || e.code === 'KeyE') {
       if (!e.repeat) this.close(); // a held E opened it: its repeats mustn't close it again
     } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+      const was = builder.tab;
       builder.stepTab(e.code === 'ArrowLeft' ? -1 : 1);
-      switched = true;
+      switched = builder.tab !== was; // with one tab, nothing changes and the focus stays where it is
     } else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
       if (!characters) builder.stepPart(e.code === 'ArrowUp' ? -1 : 1); // the characters are one shelf
     } else if (n) {
@@ -173,6 +188,25 @@ export class LookBuilderHud {
     else if (onShelf && builder.isOpen) this.focusLitRow();
     return true;
   };
+
+  /**
+   * Keeps Tab inside the builder, as a modal dialog does: past the last button it goes to the first, and Shift+Tab from
+   * the first to the last. The game's canvas comes before the builder in the page and can't be made inert, as dragging it
+   * looks around. True when it moved the focus; in between, the browser's own Tab does.
+   */
+  private wrapTab(e: KeyboardEvent): boolean {
+    const { root } = this.g;
+    const buttons = [...root.querySelectorAll<HTMLElement>('button:not(:disabled)')].filter(
+      b => b.offsetParent !== null,
+    );
+    if (!buttons.length) return false;
+    const at = buttons.indexOf(root.ownerDocument.activeElement as HTMLElement),
+      to = e.shiftKey ? (at <= 0 ? buttons.length - 1 : -1) : at === -1 || at === buttons.length - 1 ? 0 : -1;
+    if (to < 0) return false;
+    e.preventDefault();
+    buttons[to].focus({ preventScroll: true });
+    return true;
+  }
 
   /** The data-act of the screen's button that has the focus, if one has. */
   private focusedAct(): string | undefined {
@@ -250,7 +284,7 @@ export class LookBuilderHud {
     const who = PLAYABLES[builder.chosen],
       line =
         builder.tab === BuilderTab.CHARACTERS
-          ? `${TAB_LABELS[builder.tab]}: ${who.name}. ${who.about}${builder.toPlay ? ` Enter plays them. ${RELOAD_LINE}` : ''}`
+          ? `${TAB_LABELS[builder.tab]}: ${who.name}. ${who.about}${builder.toPlay ? ` The Play as ${who.name} button below plays them, and loads the page again.` : ''}`
           : TAB_LABELS[builder.tab];
     if (line === this.said) return;
     this.said = line;
@@ -272,12 +306,19 @@ export class LookBuilderHud {
       : '';
     const keys = (tabbed ? TAB_KEYS : '') + (characters ? '' : PART_KEYS) + KEYS;
     const refocus = this.focusedAct();
+    // the plate scrolls on a short screen, and the redraw makes it anew at its top: on the same tab and part, put it back,
+    // so a pick doesn't scroll the confirm button out of view (as the garage does)
+    const shelf = `${builder.tab}:${builder.part}`,
+      scrolled = shelf === this.drawnShelf ? (this.view.querySelector('.g-parts')?.scrollTop ?? 0) : 0;
+    this.drawnShelf = shelf;
     root.classList.toggle('tabbed', tabbed);
     this.view.innerHTML = `
 <header class="g-top"><div class="g-sign">Spegeln<small>${characters ? 'Who you play' : 'Your look'}</small></div></header>
 ${tabs}
 ${characters ? this.charactersView() : this.lookView()}
 <div class="g-keys">${keys}</div>`;
+    const parts = this.view.querySelector('.g-parts');
+    if (parts && scrolled) parts.scrollTop = scrolled;
     // the button you were on is a new node now: focus it again, so Tab carries on from there instead of from the top
     if (refocus) this.focus(refocus);
     // a button that went disabled (Ångra once it undid) can't take the focus: the lit shelf does, so Tab stays inside
@@ -338,7 +379,7 @@ ${characters ? this.charactersView() : this.lookView()}
     const reload = who ? `<p class="g-reload" id="look-reload">${RELOAD_LINE}</p>` : '';
     return `<div class="g-fill"></div>
   ${reload}
-  <div class="g-actions"><button type="button" data-act="${ACTS.UNDO}"${builder.changed ? '' : ' disabled'}>Ångra</button><button type="button" class="g-pay" data-act="${ACTS.CONFIRM}"${who ? ' aria-describedby="look-reload"' : ''}${builder.changed ? '' : ' disabled'}>${label}</button></div>
+  <div class="g-actions"><button type="button" lang="sv" data-act="${ACTS.UNDO}"${builder.changed ? '' : ' disabled'}>Ångra</button><button type="button" class="g-pay" data-act="${ACTS.CONFIRM}"${who ? ' aria-describedby="look-reload"' : ''}${builder.changed ? '' : ' disabled'}>${label}</button></div>
   <div class="g-leave"><button type="button" class="g-close" data-act="${ACTS.CLOSE}">Leave</button></div>`;
   }
 }

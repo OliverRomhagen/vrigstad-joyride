@@ -20,6 +20,17 @@ function setUp() {
 }
 
 describe('StandIn', () => {
+  it('stands where you are at each draw, as Gripen! or a knock-out can move you while the builder is open', () => {
+    const { scene, own, standIn } = setUp();
+    standIn.show(Playable.CONNY, DEFAULT_APPEARANCE);
+    own.position.set(40, 2, -15);
+    own.rotation.y = 1.2;
+    standIn.drawWithoutOwn(() => {});
+    const body = scene.children.find(o => o !== own);
+    expect(body?.position.toArray()).toEqual([40, 2, -15]);
+    expect(body?.rotation.y).toBeCloseTo(1.2);
+  });
+
   it('leaves your own body out of the draw while someone stands in, and only then', () => {
     const { own, standIn } = setUp();
     const seen: boolean[] = [];

@@ -36,13 +36,11 @@ export class StandIn {
     if (who === Playable.YOU) dressPerson(body as Person, look); // made by personParts, below
     this.standingIn = who;
     if (body === this.shownBody) return;
-    const { scene, own } = this.g;
+    const { scene } = this.g;
     if (this.shownBody) scene.remove(this.shownBody);
     this.shownBody = body;
     if (!body) return;
-    // where you stand, facing your way: only the heading, not an emote's lean or lift (loop.ts poses your own body)
-    body.position.copy(own.position);
-    body.rotation.set(0, own.rotation.y, 0, 'YXZ');
+    this.standWhereYouAre(body);
     scene.add(body);
   }
 
@@ -58,12 +56,20 @@ export class StandIn {
       draw();
       return;
     }
+    this.standWhereYouAre(this.shownBody); // again each draw: Gripen! or a knock-out can move you while the builder is open
     own.visible = false;
     try {
       draw();
     } finally {
       own.visible = visible;
     }
+  }
+
+  /** Where you stand, facing your way: only the heading, not an emote's lean or lift (loop.ts poses your own body). */
+  private standWhereYouAre(body: THREE.Object3D) {
+    const { own } = this.g;
+    body.position.copy(own.position);
+    body.rotation.set(0, own.rotation.y, 0, 'YXZ');
   }
 
   private bodyOf(who: Playable): THREE.Object3D {
