@@ -84,8 +84,8 @@ export default defineConfig({
   resolve: {
     // the game's own code, which the infoboxes, tables and garage show, its world code, data and fonts: one path to each,
     // so a move in src/ or data/ is an edit here and in tsconfig.json (for tsc and Fallow), for #game/ and #world/ also in
-    // the root's package.json (`imports`, which the game's own code uses), and for #game/ in the root's vitest.config.ts
-    // and tsconfig.tests.json. A Vite alias, as SvelteKit's `alias` is deprecated and a subpath
+    // the root's package.json (`imports`, which the game's own code uses), and for #game/ and #world/ in the root's
+    // vitest.config.ts and tsconfig.tests.json. A Vite alias, as SvelteKit's `alias` is deprecated and a subpath
     // import can't leave wiki/
     alias: [
       {

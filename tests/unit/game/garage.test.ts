@@ -40,6 +40,7 @@ function onLift(o: { type?: CarType; car?: Partial<Car>; kr?: number; calm?: boo
   const skroten: Skroten = new Skroten({
     game,
     player: { x: 0, z: 0 },
+    owner: { x: 1000, z: 1000 }, // Plåt-Pelle, out of the way
     get stars() {
       return police.stars;
     },

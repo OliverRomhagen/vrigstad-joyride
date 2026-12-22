@@ -4,7 +4,16 @@ import type * as THREE from 'three';
 import type { Lamp } from '#game/render/lamp-look';
 import type { VehicleKit, VehicleLamps } from '#game/render/vehicle-registry';
 import { PART_SLOTS, type PartSlot } from '#game/sim/car-part-types';
+import { ARCHES_DRAWER } from './arches';
 import { BIKE_GRAPHICS_DRAWER, BIKE_NUMBER_DRAWER, BIKE_PLASTICS_DRAWER, BIKE_RIMS_DRAWER } from './bike-drawers';
+import {
+  DIFFUSER_DRAWER,
+  FRONT_BUMPER_DRAWER,
+  HOOD_DRAWER,
+  MOOSE_BAR_DRAWER,
+  REAR_BUMPER_DRAWER,
+  SKIRTS_DRAWER,
+} from './body-kit';
 import { DICE_DRAWER } from './epa-dice';
 import { LGF_DRAWER } from './epa-lgf';
 import { EXHAUST_DRAWER } from './exhaust';
@@ -66,6 +75,13 @@ export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = {
   // lamp parts, which restyle a light bar's lens with the car's headlamps
   [PART_SLOTS.SPOILER]: SPOILER_DRAWER,
   [PART_SLOTS.ROOF]: ROOF_DRAWER,
+  [PART_SLOTS.FRONT_BUMPER]: FRONT_BUMPER_DRAWER,
+  [PART_SLOTS.REAR_BUMPER]: REAR_BUMPER_DRAWER,
+  [PART_SLOTS.MOOSE_BAR]: MOOSE_BAR_DRAWER,
+  [PART_SLOTS.SKIRTS]: SKIRTS_DRAWER,
+  [PART_SLOTS.DIFFUSER]: DIFFUSER_DRAWER,
+  [PART_SLOTS.HOOD]: HOOD_DRAWER,
+  [PART_SLOTS.ARCHES]: ARCHES_DRAWER,
   [PART_SLOTS.EXHAUST]: EXHAUST_DRAWER,
   [PART_SLOTS.FINISH]: FINISH_DRAWER,
   [PART_SLOTS.VINYL]: VINYL_DRAWER,

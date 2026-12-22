@@ -148,6 +148,11 @@ const stackedRole = (t: { endsWithSentence?: boolean }, role: string) => (t.ends
   min-height: 44px;
 }
 
+/* a table's note: a sentence under it, with no last line of one word */
+.muted {
+  text-wrap: pretty;
+}
+
 /* the pages that link here, on one line under the prose: "Linked from: Torget · Slättsjön" */
 .backlinks {
   display: flex;

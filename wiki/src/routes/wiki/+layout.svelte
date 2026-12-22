@@ -322,6 +322,16 @@ function drawer(dialog: HTMLDialogElement) {
 .skip:focus {
   top: 12px;
 }
+/* a gold ring round a gold button reads as the button grown: cream shows it's a ring */
+:is(.skip, .play):focus-visible {
+  outline-color: var(--cream);
+}
+/* but on the sky at the top of the page, before the header has its dark ground, gold and cream read under 3:1: a dark
+   ring there. The skip link always sits on the sky */
+.skip:focus-visible,
+.top:not(.scrolled) :focus-visible {
+  outline-color: var(--road);
+}
 
 .page {
   display: flex;
@@ -380,12 +390,13 @@ function drawer(dialog: HTMLDialogElement) {
   cursor: pointer;
 }
 /* the village's sign (.brand) is in wiki.css: the marketing page wears it too */
-/* a control with an icon beside its words: the two on one line, their middles level */
+/* a control with an icon beside its words: the two on one line, their middles level, and a finger's height */
 .menu,
 .play,
 .drawer-close {
   align-items: center;
   gap: 6px;
+  min-height: 44px;
 }
 .play {
   display: inline-flex;
@@ -402,8 +413,10 @@ function drawer(dialog: HTMLDialogElement) {
   .play:hover {
     filter: brightness(1.08);
   }
+  /* a faint gold edge, the current page's line half-drawn: where a click would take you */
   .side a:hover {
     color: var(--gold);
+    box-shadow: inset 3px 0 color-mix(in oklab, var(--gold) 50%, transparent);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -426,6 +439,10 @@ function drawer(dialog: HTMLDialogElement) {
   align-self: start;
   max-height: calc(100dvh - 5.25rem - 16px);
   overflow-y: auto;
+  /* a scrolling box clips what is outside its padding: room for the links, which reach 10px out to the left, so their gold
+     edge shows, with the list where it was */
+  padding-left: 10px;
+  margin-left: -10px;
 }
 :is(.side, .drawer) h2 {
   font: 600 0.875rem var(--font);
@@ -527,11 +544,36 @@ function drawer(dialog: HTMLDialogElement) {
   color: var(--cream);
   text-decoration: none;
 }
+/* the link with the focus, in a list you move down with the keys: the hover edge made solid and a gold underline, quieter
+   than a box round every link. The outline is there only for forced colours, as the filter's; the sidebar scrolls by
+   itself and would clip one drawn outside, so it goes just inside */
+:is(.side, .drawer) ul a:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  color: var(--gold);
+  box-shadow: inset 3px 0 color-mix(in oklab, var(--gold) 50%, transparent);
+  text-decoration: underline 2px var(--gold);
+  text-underline-offset: 4px;
+}
+/* the filter's clear button sits at the sidebar's edge too: its ring inside */
+.found .clear:focus-visible {
+  outline-offset: -2px;
+}
 /* the page you're on: gold, with a gold edge like a road's centre line, and no block behind it */
 :is(.side, .drawer) a[aria-current="page"] {
   color: var(--gold);
   font-weight: 600;
   box-shadow: inset 3px 0 var(--gold);
+}
+/* the page you're on, with the focus: its full edge stays, and the underline says it has the focus */
+:is(.side, .drawer) a[aria-current="page"]:focus-visible {
+  box-shadow: inset 3px 0 var(--gold);
+}
+/* on a touch screen wide enough for the sidebar (a tablet), its links get a finger's height too */
+@media (pointer: coarse) {
+  .side ul a {
+    padding-block: 10px;
+  }
 }
 /* a button that reads as a link in the sentence */
 .found .clear {
@@ -604,20 +646,18 @@ footer p {
   color: var(--cream);
   overscroll-behavior: contain;
 }
-.drawer[open] {
-  animation: drawer-in 0.2s ease-out;
-}
 .drawer::backdrop {
   background: #0009;
+}
+/* it slides in from the edge, for those who haven't asked for less motion; the others get it there at once */
+@media (prefers-reduced-motion: no-preference) {
+  .drawer[open] {
+    animation: drawer-in 0.2s ease-out;
+  }
 }
 @keyframes drawer-in {
   from {
     translate: 100% 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .drawer[open] {
-    animation: none;
   }
 }
 /* the page behind an open drawer stays put */
@@ -649,6 +689,10 @@ footer p {
   cursor: pointer;
 }
 /* the drawer's links are cream and stand one to a line; Play keeps its own dark on gold, and its own shape */
+/* a finger's target: each link at least 44 px tall */
+.drawer ul a {
+  padding-block: 10px;
+}
 .drawer .play {
   display: inline-flex;
   margin: 0;

@@ -22,7 +22,7 @@ You start on [Torget](../places/torget.md) with a Volvo 240 parked beside you an
 
 On a phone, the joystick on the left drives and steers: pull it back to slow down and reverse. **Brake** is the handbrake, the same as Space, **Use** gets you in and out, and **View** changes the view.
 
-The motocross has no driver's seat to look from, so V does nothing on it. Space slides it when you steer and hops it when you don't, and **Shift** pulls a wheelie.
+The motocross has no driver's seat to look from, so V does nothing on it. Space slides it when you steer and hops it when you don't, and **Shift** pulls a wheelie. It's at home on [Hagabanan](../places/hagabanan.md), the dirt track east of the village.
 
 ## Drifting
 
