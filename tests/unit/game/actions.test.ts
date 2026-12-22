@@ -42,7 +42,6 @@ function actions(
     stars?: number;
     place?: Place | null;
     places?: Place[];
-    doors?: Door[];
     inside?: Place | null;
     cat?: Cat | null;
     menuOpen?: boolean;
@@ -96,7 +95,7 @@ function actions(
     view,
     player,
     cars: o.cars ?? [],
-    places: { inside: o.inside ?? null, list: o.places ?? [], doors: o.doors ?? [] },
+    places: { inside: o.inside ?? null, list: o.places ?? [] },
     wanted,
     health,
     wallet,
@@ -703,9 +702,10 @@ describe('Actions after a chase or a crash', () => {
   });
 
   it('a knock-out at a safehouse turns the camera to its door', () => {
-    const safe: Place = { kind: 'safe', name: 'Storgatan', x: 1, z: 0 };
     const door: Door = { mx: 0, mz: 0, nx: 1, nz: 0 }; // wall faces east, so the door is to the west of where you stand
-    const t = actions({ places: [safe], doors: [door] });
+    const safe: Place = { kind: 'safe', name: 'Storgatan', x: 1, z: 0, door };
+    const far: Place = { ...safe, name: 'Backgränd', x: 90, door: { mx: 90, mz: 0, nx: 0, nz: 1 } };
+    const t = actions({ places: [{ kind: 'kiosk', name: 'Kiosken', x: 50, z: 50 }, far, safe] }); // the order doesn't matter
     t.view.camYaw = 2;
     t.a.knockedOut();
     // the camera looks along (sin yaw, -cos yaw): west is (-1, 0)
