@@ -75,6 +75,7 @@ export interface ActionPromptDeps {
   nearOwner(): boolean; // you stand on foot next to Plåt-Pelle
   nearDog(): boolean; // you stand on foot next to Bulten, and can pet him
   nearRange(): boolean; // you stand on foot at the shooting range's firing line, where E starts a round (#545)
+  readonly wandOut: boolean; // you play with your cat with the wand, and E puts it away (cats.ts)
   nearCat(): Cat | null;
   nearestCar(): Car | null;
   catFirst(kt: Cat | null, pl: Place | null): boolean;
@@ -151,6 +152,9 @@ export class ActionPrompt {
         : 'Safehouse · ' + places.inside.name;
       pr.hidden = false;
       this.show(pr, '<kbd>E</kbd>Go outside');
+    } else if (this.g.wandOut) {
+      pr.hidden = this.g.menuOpen;
+      this.show(pr, '<kbd>E</kbd>Put the wand away');
     } else if (kt && catFirst(kt, pl)) {
       pr.hidden = this.g.menuOpen;
       this.show(
