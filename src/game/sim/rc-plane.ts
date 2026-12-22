@@ -4,7 +4,10 @@
 // drops its nose. Plain data and functions: no three.js, no DOM.
 import { clamp, wrap } from '#world/math';
 
-/** The plane's numbers, in one object as DRIVING is, so a tunable can reach them later. */
+/**
+ * The plane's numbers, in one object as DRIVING is, so a tunable can reach them later. The trainer's own: a build of
+ * other parts (./toy-parts.ts) gets its thrust, drag and stall from what it is made of, and the rest from here.
+ */
 export const RC_PLANE = {
   /** m/s² the motor pulls at full throttle */
   THRUST_MS2: 7,
@@ -49,6 +52,8 @@ export const RC_PLANE = {
   /** m above the ground where the motor runs out of pull, so it can't climb out of sight */
   CEILING_M: 120,
 };
+/** A plane's numbers: the trainer's (RC_PLANE), or a build's (./toy-parts.ts). */
+export type PlaneSpec = typeof RC_PLANE;
 
 /** What a plane step did, for the sound, the camera and the toasts. */
 export const PlaneEvent = {
@@ -115,19 +120,24 @@ export function throwPlane(p: RcPlane, x: number, groundY: number, z: number, h:
 }
 
 /** How much of its lift the wing gives at airspeed v: 1 above the stall, none well below it. */
-export const liftShare = (v: number) =>
-  clamp((v - RC_PLANE.STALL_MS * RC_PLANE.STALL_SOFT) / (RC_PLANE.STALL_MS * (1 - RC_PLANE.STALL_SOFT)), 0, 1);
+export const liftShare = (v: number, P: PlaneSpec = RC_PLANE) =>
+  clamp((v - P.STALL_MS * P.STALL_SOFT) / (P.STALL_MS * (1 - P.STALL_SOFT)), 0, 1);
 
 const easeTo = (from: number, to: number, responseS: number, dt: number) =>
   from + (to - from) * (1 - Math.exp(-dt / responseS));
 
 /** One step of the plane: the stick, then the air, then what it hits. A broken plane doesn't move. */
-export function stepPlane(p: RcPlane, stick: PlaneStick, w: PlaneWorld, dt: number): PlaneEvent {
+export function stepPlane(
+  p: RcPlane,
+  stick: PlaneStick,
+  w: PlaneWorld,
+  dt: number,
+  P: PlaneSpec = RC_PLANE,
+): PlaneEvent {
   if (p.broken) return PlaneEvent.NONE;
-  const P = RC_PLANE;
   p.thr = easeTo(p.thr, clamp(stick.throttle, 0, 1), 0.3, dt);
   const ground = w.groundAt(p.x, p.z),
-    lift = liftShare(p.v),
+    lift = liftShare(p.v, P),
     height = p.y - ground,
     pull = p.thr * P.THRUST_MS2 * clamp(1 - height / P.CEILING_M, 0, 1);
   if (p.onGround) {
@@ -197,11 +207,6 @@ const MOUSE_AIM = {
    */
   FLARE_RAD_PER_M: 0.06,
 };
-/**
- * rad the mouse may aim the plane's climb at most: under the steepest climb the motor holds above the stall (about 0.6
- * rad), so an aim held there climbs rather than stalling over and over
- */
-export const AIM_CLIMB_MAX_RAD = 0.5;
 
 /**
  * The stick that turns the plane's nose towards an aim: `yaw` a heading as the plane's (rad) and `pitch` nose up
