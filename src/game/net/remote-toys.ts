@@ -56,8 +56,8 @@ type PlaneAt = { x: number; y: number; z: number; h: number; pitch: number; roll
 /** A plane's mesh, as render/rc-plane-mesh.ts draws one. */
 export interface ToyPlaneMesh {
   update(at: Readonly<PlaneAt>, spin: number, broken: boolean, dt: number): void;
-  /** shows a gun on each mount `guns` has one on, and none on the others */
-  arm(guns: readonly MountedGun[]): void;
+  /** draws it as `build` is built: its body, its motor and a gun on each mount that has one */
+  build(build: ToyBuild): void;
   /** shows what shots did to it: its wear (1 shot down) and its paint, of the ammo `paintAmmo` */
   mark(wear: number, paint: number, paintAmmo: AmmoId | null): void;
   remove(): void;
@@ -69,6 +69,8 @@ export interface RemoteToysDeps {
   addCar(x: number, z: number, h: number): Car;
   removeCar(c: Car): void;
   placeCar(c: Car): void;
+  /** draws a car as `build` is built, what turns on it turned on by `dt` s at `spin`, a share of its full turns */
+  fitCar(c: Car, build: ToyBuild, spin: number, dt: number): void;
   makePlane(): ToyPlaneMesh;
   groundAt(x: number, z: number): number;
   /** this computer's clock (ms), for the propeller */
@@ -176,7 +178,7 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
       s.guns = n?.guns ?? NO_GUNS;
       s.ammo = n?.ammo ?? AmmoId.GEGGA;
       s.timers = newGunTimers(s.guns);
-      s.plane?.arm(s.guns);
+      if (n && plane.build) s.plane?.build(plane.build);
     }
 
     if (!s.carNumbers) this.dropCar(s);
@@ -198,6 +200,7 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
       c.v = steered ? clamp(car.v, -top, top) : 0;
       c.dmg = car.dmg;
       g.placeCar(c);
+      if (s.carBuild) g.fitCar(c, s.carBuild, Math.min(1, Math.abs(c.v) / c.T.max), dt);
     }
 
     s.flying = false;
@@ -205,7 +208,7 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
     else {
       if (!s.plane) {
         s.plane = g.makePlane();
-        s.plane.arm(s.guns);
+        if (s.planeBuild) s.plane.build(s.planeBuild);
       }
       const at = this.at,
         ground = g.groundAt(plane.x, plane.z);

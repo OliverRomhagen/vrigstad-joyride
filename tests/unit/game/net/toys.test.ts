@@ -121,13 +121,14 @@ function remoteToys(now: () => number) {
     },
     removeCar: c => void cars.splice(cars.indexOf(c), 1),
     placeCar: () => {},
+    fitCar: () => {},
     makePlane: (): ToyPlaneMesh => {
       const drawn: DrawnPlane = { x: 0, y: 0, z: 0, pitch: 0, roll: 0, spin: 0, broken: false };
       planes.push(drawn);
       made.planes++;
       return {
         update: (at, spin, broken) => void Object.assign(drawn, at, { spin, broken }),
-        arm: () => {},
+        build: () => {},
         mark: () => {},
         remove: () => void planes.splice(planes.indexOf(drawn), 1),
       };

@@ -433,11 +433,6 @@ export class RcLab {
     return hitToy(this.plane, ammo, gun, hits, seed, damages);
   }
 
-  /** The plane's guns, left first, as its build has them: the mesh draws them. */
-  get planeGuns(): readonly MountedGun[] {
-    return this.guns;
-  }
-
   /** Whether the toy you steer has guns, which the trigger fires: the plane, built with them. */
   get gunsInHand(): boolean {
     return this.now === ToyKind.PLANE && this.guns.length > 0;
