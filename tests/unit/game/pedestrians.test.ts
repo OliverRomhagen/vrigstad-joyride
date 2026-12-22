@@ -614,6 +614,7 @@ describe('pedestrians and a car coming at them', () => {
     drive(w, c, 1.3); // seen and frozen: the pair is over for both
     expect(w.n.dodge?.s).toBeGreaterThan(0);
     expect(w.n.chatId).toBeUndefined();
+    expect(m.dodge?.s ?? 0).toBe(0); // the other hasn't jumped yet, so the pair was ended for them
     expect(m.chatId).toBeUndefined();
   });
 });
