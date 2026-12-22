@@ -112,4 +112,51 @@ describe('LookBuilder', () => {
     expect(b.confirm()).toBe(Playable.LILLEBROR);
     expect(saved).toEqual([{ ...DEFAULT_APPEARANCE, hat: Hat.CAP }]);
   });
+
+  it('only saves the look on Your look, whoever is picked, and says the look waits for You (#2087)', () => {
+    const saved: Appearance[] = [];
+    const b = new LookBuilder({ look: DEFAULT_APPEARANCE, save: look => saved.push(look), playingAs: Playable.YOU });
+    b.open();
+    b.choose(Playable.KAPAREN);
+    expect(b.confirmLabel).toBe('Play as Kaparen'); // the Characters tab keeps its button
+    b.setTab(BuilderTab.LOOK);
+    expect(b.confirmLabel).toBe('Save look');
+    expect(b.canConfirm).toBe(false); // nothing to save yet, though a character is picked
+    expect(b.lookNote).toBe('You picked Kaparen. This is the look you have when you play as You.');
+    b.setPart(AppearancePart.HAT);
+    b.pick(b.options().indexOf(Hat.CAP));
+    expect(b.confirmLabel).toBe('Save look');
+    expect(b.canConfirm).toBe(true);
+    expect(b.confirm()).toBeNull(); // saves, and plays no one
+    expect(saved).toEqual([{ ...DEFAULT_APPEARANCE, hat: Hat.CAP }]);
+    b.setTab(BuilderTab.CHARACTERS);
+    expect(b.confirmLabel).toBe('Play as Kaparen');
+    expect(b.lookNote).toBeNull(); // only on Your look
+  });
+
+  it('saves the look on Your look with You picked, with no note; saves and plays on Characters', () => {
+    const saved: Appearance[] = [];
+    const b = new LookBuilder({ look: DEFAULT_APPEARANCE, save: look => saved.push(look), playingAs: Playable.YOU });
+    b.open();
+    b.setTab(BuilderTab.LOOK);
+    expect(b.lookNote).toBeNull();
+    b.setPart(AppearancePart.HAT);
+    b.pick(b.options().indexOf(Hat.CAP));
+    expect(b.confirmLabel).toBe('Save look');
+    b.setTab(BuilderTab.CHARACTERS);
+    b.choose(Playable.CONNY);
+    expect(b.confirmLabel).toBe('Save & play as Conny');
+    expect(b.confirm()).toBe(Playable.CONNY);
+    expect(saved).toEqual([{ ...DEFAULT_APPEARANCE, hat: Hat.CAP }]);
+  });
+
+  it('says on Your look whom you play when it is not You', () => {
+    const b = new LookBuilder({ look: DEFAULT_APPEARANCE, save: () => {}, playingAs: Playable.KAPAREN });
+    b.setTab(BuilderTab.LOOK);
+    expect(b.lookNote).toBe('You play as Kaparen now. This is the look you have when you play as You.');
+    b.setPart(AppearancePart.HAT);
+    b.pick(b.options().indexOf(Hat.CAP));
+    expect(b.confirmLabel).toBe('Save look');
+    expect(b.confirm()).toBeNull();
+  });
 });

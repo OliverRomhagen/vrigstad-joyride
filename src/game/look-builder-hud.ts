@@ -7,6 +7,7 @@
 // Page code; main.ts saves the look through AppearanceStore (appearance-store.ts).
 import type { Commands } from './commands';
 import { BuilderTab, LOOK_PARTS, type LookBuilder } from './look-builder';
+import { esc } from './menu';
 import { PanelId, PanelKind, type Panels } from './panels.svelte';
 import { type Appearance, AppearancePart, Hat, Top } from './sim/appearance';
 import { PLAYABLE_ORDER, PLAYABLES, Playable } from './sim/playable';
@@ -62,6 +63,9 @@ const PART_KEYS = '<span><kbd>↑ ↓</kbd>Part</span>';
 const KEYS =
   '<span><kbd>1–9</kbd>Pick</span><span><kbd>Enter</kbd>Confirm</span><span><kbd>Esc</kbd>Leave</span><span>Drag to look around, scroll to zoom</span>';
 // what confirming costs when it plays someone else: beside the button, and read out as you pick them
+// the ids of the lines that describe the confirm button: what playing someone else costs, and where your look shows
+const RELOAD_ID = 'look-reload',
+  NOTE_ID = 'look-note';
 const RELOAD_LINE =
   'Playing someone else loads the page again: you start where you stand, on foot, and your car, money and stars start over.';
 
@@ -253,10 +257,11 @@ export class LookBuilderHud {
     if (who) this.g.builder.choose(who);
   }
 
-  /** Keeps the look you tried on and leaves; playing someone else loads the page again as them. Nothing when nothing changed. */
+  /** Keeps the look you tried on and leaves; on Characters, playing someone else loads the page again as them. Nothing
+   * when there is nothing to confirm. */
   private confirm() {
     const { builder } = this.g;
-    if (!builder.changed) return;
+    if (!builder.canConfirm) return;
     const who = builder.confirm();
     this.close();
     if (who) this.g.playAs(who);
@@ -339,15 +344,9 @@ ${characters ? this.charactersView() : this.lookView()}
           `<button type="button" class="g-part" data-act="${ACTS.PICK}:${i}" aria-pressed="${o === builder.look[builder.part]}"><kbd>${i + 1}</kbd><span class="g-ttl">${optionLabel(o)}</span></button>`,
       )
       .join('');
-    // playing someone else, the look waits for you: their bodies keep their own colours
-    const other = builder.playingAs && builder.playingAs !== Playable.YOU ? PLAYABLES[builder.playingAs].name : null;
-    const note = other
-      ? `<p class="g-note">You play as ${other} now. This is the look you have when you play as You.</p>`
-      : '';
     return `
 <nav class="g-nav plate" aria-label="Parts">${parts}</nav>
 <section class="g-parts plate" aria-label="${PART_LABELS[builder.part]}">
-  ${note}
   <div class="g-list">${options}</div>
   ${this.buttons()}
 </section>`;
@@ -372,14 +371,17 @@ ${characters ? this.charactersView() : this.lookView()}
   /** Under the choices on either tab, as under the garage's: Ångra and the confirm button, then leaving. */
   private buttons(): string {
     const { builder } = this.g,
-      who = builder.toPlay,
-      look = builder.lookChanged();
-    const label = who ? `${look ? 'Save &amp; play' : 'Play'} as ${PLAYABLES[who].name}` : 'Save look';
+      who = builder.confirmPlays,
+      // playing someone else, the look waits for you: their bodies keep their own colours
+      lookNote = builder.lookNote;
     // playing someone else costs the run: say so beside the button that does it
-    const reload = who ? `<p class="g-reload" id="look-reload">${RELOAD_LINE}</p>` : '';
+    const reload = who ? `<p class="g-reload" id="${RELOAD_ID}">${RELOAD_LINE}</p>` : '',
+      note = lookNote ? `<p class="g-note" id="${NOTE_ID}">${esc(lookNote)}</p>` : '',
+      describedBy = who ? RELOAD_ID : lookNote ? NOTE_ID : null;
     return `<div class="g-fill"></div>
   ${reload}
-  <div class="g-actions"><button type="button" lang="sv" data-act="${ACTS.UNDO}"${builder.changed ? '' : ' disabled'}>Ångra</button><button type="button" class="g-pay" data-act="${ACTS.CONFIRM}"${who ? ' aria-describedby="look-reload"' : ''}${builder.changed ? '' : ' disabled'}>${label}</button></div>
+  <div class="g-actions"><button type="button" lang="sv" data-act="${ACTS.UNDO}"${builder.changed ? '' : ' disabled'}>Ångra</button><button type="button" class="g-pay" data-act="${ACTS.CONFIRM}"${describedBy ? ` aria-describedby="${describedBy}"` : ''}${builder.canConfirm ? '' : ' disabled'}>${esc(builder.confirmLabel)}</button></div>
+  ${note}
   <div class="g-leave"><button type="button" class="g-close" data-act="${ACTS.CLOSE}">Leave</button></div>`;
   }
 }
