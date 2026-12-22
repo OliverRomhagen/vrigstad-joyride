@@ -11,3 +11,7 @@ export const DebugView = {
   PLOTS: 'plots',
   FPS: 'fps',
 } as const;
+type DebugView = (typeof DebugView)[keyof typeof DebugView];
+
+/** Whether `?debug=` asks for this view: `param` is its value, one view or several with commas between (`fps,coords`). */
+export const showsDebugView = (param: string | null, view: DebugView) => !!param?.split(',').includes(view);
