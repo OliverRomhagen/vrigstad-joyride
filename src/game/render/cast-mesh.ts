@@ -127,7 +127,8 @@ export interface CastWalker {
 export function castWalker(p: CastPerson, { castShadow = true }: CastMeshOptions = {}): CastWalker {
   const parts = castParts(p),
     { hipY, legX } = p.body,
-    key = `cast-walker:${JSON.stringify([allParts(parts), p.grime, p.id.length])}`,
+    // keyed by leg, not by allParts: legs that meet at x = 0 and share no boxes can split the same flat list two ways
+    key = `cast-walker:${JSON.stringify([parts.body, parts.face, parts.legSides, p.grime, p.id.length])}`,
     keys = [`${key}:body`, `${key}:right`, `${key}:left`];
   if (keys.some(k => !geoCache[k])) {
     const geos = [boxGeo([...parts.body, ...parts.face]), ...parts.legSides.map(boxGeo)];
