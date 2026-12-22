@@ -9,10 +9,18 @@ import { kaparenParts } from './kaparen-body';
 import { KID_SCALE, lillebrorParts } from './lillebror-body';
 import { dressPerson, type Person, playerPerson } from './models';
 
+/** Where your feet are drawn this frame and the way you face (radians, as an Object3D's rotation.y), before an emote's pose. */
+export interface StandSpot {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+}
+
 /** Where a stand-in goes. */
 export interface StandInDeps {
   scene: Pick<THREE.Object3D, 'add' | 'remove'>;
-  /** your own body: left out of the picture while another stands in, and where they stand */
+  /** your own body: left out of the picture while another stands in */
   own: THREE.Object3D;
   /** ?lab=powers: Conny and lillebror are the box person then, as when you play them (main.ts); a stand-in wears no items */
   boxBodies: boolean;
@@ -40,36 +48,35 @@ export class StandIn {
     if (this.shownBody) scene.remove(this.shownBody);
     this.shownBody = body;
     if (!body) return;
-    this.standWhereYouAre(body);
-    scene.add(body);
+    scene.add(body); // placed by the next draw, before anything is drawn
   }
 
   /**
-   * Runs `draw` with your own body left out while someone stands in. Only for the draw: outside it your body's `visible`
-   * stays what the cloak, a house or a scope last set, so whatever changes it while the builder is open still holds
-   * when it closes.
+   * Runs `draw` with your own body left out while someone stands in, at `spot`. Only for the draw: outside it your body's
+   * `visible` stays what the cloak, a house or a scope last set, so whatever changes it while the builder is open still
+   * holds when it closes.
    */
-  drawWithoutOwn(draw: () => void) {
-    const { own } = this.g;
+  drawWithoutOwn(draw: () => void, spot: Readonly<StandSpot>) {
+    const { own } = this.g,
+      body = this.shownBody;
+    if (body) {
+      // each draw: Gripen! or a knock-out can move you while the builder is open. From your feet and heading, not your
+      // posed body: an emote that loops (a sit, a dance) keeps playing while the builder holds you still, and would sink
+      // or bob them
+      body.position.set(spot.x, spot.y, spot.z);
+      body.rotation.set(0, spot.yaw, 0);
+    }
     const visible = own.visible;
-    if (!this.shownBody || !visible) {
+    if (!body || !visible) {
       draw();
       return;
     }
-    this.standWhereYouAre(this.shownBody); // again each draw: Gripen! or a knock-out can move you while the builder is open
     own.visible = false;
     try {
       draw();
     } finally {
       own.visible = visible;
     }
-  }
-
-  /** Where you stand, facing your way: only the heading, not an emote's lean or lift (loop.ts poses your own body). */
-  private standWhereYouAre(body: THREE.Object3D) {
-    const { own } = this.g;
-    body.position.copy(own.position);
-    body.rotation.set(0, own.rotation.y, 0, 'YXZ');
   }
 
   private bodyOf(who: Playable): THREE.Object3D {

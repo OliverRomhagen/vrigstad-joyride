@@ -12,6 +12,8 @@ beforeAll(async () => {
   ({ StandIn } = await import('#game/render/stand-in'));
 });
 
+const SPOT = { x: 0, y: 0, z: 0, yaw: 0 };
+
 function setUp() {
   const scene = new THREE.Scene(),
     own = new THREE.Object3D();
@@ -20,14 +22,24 @@ function setUp() {
 }
 
 describe('StandIn', () => {
-  it('stands where you are at each draw, as Gripen! or a knock-out can move you while the builder is open', () => {
+  it('stands where your feet are at each draw, as Gripen! or a knock-out can move you while the builder is open', () => {
     const { scene, own, standIn } = setUp();
     standIn.show(Playable.CONNY, DEFAULT_APPEARANCE);
-    own.position.set(40, 2, -15);
-    own.rotation.y = 1.2;
-    standIn.drawWithoutOwn(() => {});
+    standIn.drawWithoutOwn(() => {}, { x: 40, y: 2, z: -15, yaw: 1.2 });
     const body = scene.children.find(o => o !== own);
     expect(body?.position.toArray()).toEqual([40, 2, -15]);
+    expect(body?.rotation.y).toBeCloseTo(1.2);
+  });
+
+  it("takes neither the lift nor the lean nor the twist of an emote on your own body: a sit doesn't sink them", () => {
+    const { scene, own, standIn } = setUp();
+    own.position.set(40, 2 - 0.7, -15); // sitting
+    own.rotation.set(0.3, 1.2 + 0.4, 0, 'YXZ'); // leaning and twisting in a dance
+    standIn.show(Playable.CONNY, DEFAULT_APPEARANCE);
+    standIn.drawWithoutOwn(() => {}, { x: 40, y: 2, z: -15, yaw: 1.2 });
+    const body = scene.children.find(o => o !== own);
+    expect(body?.position.toArray()).toEqual([40, 2, -15]);
+    expect(body?.rotation.x).toBe(0);
     expect(body?.rotation.y).toBeCloseTo(1.2);
   });
 
@@ -35,12 +47,12 @@ describe('StandIn', () => {
     const { own, standIn } = setUp();
     const seen: boolean[] = [];
     const draw = () => seen.push(own.visible);
-    standIn.drawWithoutOwn(draw);
+    standIn.drawWithoutOwn(draw, SPOT);
     standIn.show(Playable.CONNY, DEFAULT_APPEARANCE);
-    standIn.drawWithoutOwn(draw);
+    standIn.drawWithoutOwn(draw, SPOT);
     expect(own.visible).toBe(true); // outside the draw, your body is as whoever else set it
     standIn.show(null, DEFAULT_APPEARANCE);
-    standIn.drawWithoutOwn(draw);
+    standIn.drawWithoutOwn(draw, SPOT);
     expect(seen).toEqual([true, false, true]);
     expect(standIn.standingIn).toBeNull();
   });
@@ -50,15 +62,15 @@ describe('StandIn', () => {
     own.visible = false; // vanished (?lab=powers)
     standIn.show(Playable.KAPAREN, DEFAULT_APPEARANCE);
     own.visible = true; // the cloak runs out while the builder is open
-    standIn.drawWithoutOwn(() => expect(own.visible).toBe(false));
+    standIn.drawWithoutOwn(() => expect(own.visible).toBe(false), SPOT);
     standIn.show(null, DEFAULT_APPEARANCE);
     expect(own.visible).toBe(true);
   });
 
   it('puts the one who stands in into the scene where you stand, and takes them out again', () => {
     const { scene, own, standIn } = setUp();
-    own.position.set(3, 0, -4);
     standIn.show(Playable.CONNY, DEFAULT_APPEARANCE);
+    standIn.drawWithoutOwn(() => {}, { x: 3, y: 0, z: -4, yaw: 0 });
     expect(scene.children).toHaveLength(2);
     expect(scene.children[1].position.toArray()).toEqual([3, 0, -4]);
     standIn.show(null, DEFAULT_APPEARANCE);

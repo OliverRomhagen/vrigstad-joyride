@@ -37,6 +37,7 @@ import type { Person } from './render/models';
 import type { NpcPose } from './render/pedestrian-meshes';
 import type { PlayerPose } from './render/player-pose';
 import { type Pose, Smoothing } from './render/smoothing';
+import type { StandSpot } from './render/stand-in';
 import type { ToonStyle } from './render/toon-style';
 import { bodyRadius, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 import { FixedStep, MAX_STEPS_PER_FRAME, STEP_S } from './sim/fixed-step';
@@ -132,7 +133,7 @@ export interface GameLoopDeps {
   perf: Pick<Perf, 'startFrame' | 'lap' | 'endFrame'>; // where each frame's time goes (#359): the loop laps it after each section
   timeFrame(workStart: number): void; // after drawing: the frame's work began at workStart (ms, performance.now)
   showPaused(): void; // after drawing while paused, which draws only when something changed: the frame times say so rather than freeze
-  drawWithoutOwn(draw: () => void): void; // runs the draw with your own body left out while the character builder stands someone in your place (#1875)
+  drawWithoutOwn(draw: () => void, spot: Readonly<StandSpot>): void; // runs the draw with your own body left out while the character builder stands someone in your place, at spot (#1875)
 }
 
 /** Runs the game: `start` begins the frames, `startGame` is the Start button. */
@@ -172,6 +173,7 @@ export class GameLoop {
   private readonly playerOnly: readonly PlayerState[];
   private playerYBefore = 0; // how high the player was before the last step (m): hops are drawn between steps too
   private readonly at: Pose = { x: 0, z: 0, h: 0 }; // where to draw a car or the player this frame
+  private readonly feet: StandSpot = { x: 0, y: 0, z: 0, yaw: 0 }; // where your feet are drawn and the way you face, before an emote's pose: where a stand-in goes (#1875)
   private readonly focus = { x: 0, z: 0, h: 0, floor: 0, y: 0 }; // what the camera follows this frame: you or your car, as drawn
   private wetNow = false; // whether the player stands in water after the last step
   private groundY = 0; // how high the ground under the player is drawn this frame (m): see playerGroundY
@@ -572,6 +574,11 @@ export class GameLoop {
       this.groundY = standY - y + (e ? Math.min(0, poseLift) : 0); // a sit takes the eye down with you; a bob or a dance doesn't
       m.position.set(at.x, standY + poseLift, at.z);
       m.rotation.set(pose.lean, -at.h + pose.twist, 0, 'YXZ'); // heading last, so the lean is forward whichever way you face
+      const feet = this.feet;
+      feet.x = at.x;
+      feet.y = standY;
+      feet.z = at.z;
+      feet.yaw = -at.h;
       focus.floor = player.floor;
       focus.y = y;
     }
@@ -646,7 +653,7 @@ export class GameLoop {
   }
 
   private draw() {
-    this.g.drawWithoutOwn(this.drawScene);
+    this.g.drawWithoutOwn(this.drawScene, this.feet);
   }
 
   // through the style when it's on, so pausing keeps the look
