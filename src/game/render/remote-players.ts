@@ -31,7 +31,7 @@ export class RemotePlayers implements RemoteView {
     }
     person.visible = !s.car && !s.hidden;
     if (!person.visible) return;
-    const air = s.y > 0,
+    const air = s.on ? s.on.y > 0 : s.y > 0, // on a car's roof is standing, not a jump
       swing = air ? 0.5 : Math.sin(s.phase) * 0.75;
     person.legs[0].rotation.x = swing;
     person.legs[1].rotation.x = -swing;

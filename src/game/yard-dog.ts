@@ -12,6 +12,7 @@ import type { BoxPart } from './box-part';
 import { mirrored } from './cast/body';
 import { GREY_BEARD, PELLE_RED } from './cast/plat-pelle';
 import { type Cat, CatState, dogFriends } from './cats';
+import { awaySide, carComing, type DodgeRule, dodgeBy, type Incoming } from './sim/dodge';
 import { OWNER_SAYS } from './skroten';
 import { worldToYard, YARD, yardToWorld } from './skroten-yard';
 import { faceTowards, type Gait, stepTowards, turnTowards, type YardGround } from './yard-walk';
@@ -67,6 +68,8 @@ const CAR_KEEP_M = 4.5; // runs no closer than this to a car you drive (m): bark
 const LEAP_CAR_MS = 1,
   LEAP_WARN_S = 1.3,
   LEAP_PATH_HALF_M = 2.2;
+const LEAP_RULE: DodgeRule = { minMs: LEAP_CAR_MS, warnS: LEAP_WARN_S, pathHalfM: LEAP_PATH_HALF_M },
+  _incoming: Incoming = { fx: 0, fz: 0, ahead: 0, side: 0 }; // carComing writes here: no allocation per car per step
 const LEAP_CLEAR_M = 1, // he lands this far outside the car's path (m)
   LEAP_MS = 9, // and how fast (m/s)
   LEAP_S = 0.5; // the longest a leap lasts (s); then he goes back to what he was doing
@@ -474,20 +477,11 @@ export class YardDog {
   private leapFromCar() {
     const { dog, g } = this;
     for (const c of g.cars) {
-      const speed = Math.abs(c.v);
-      if (speed < LEAP_CAR_MS) continue;
-      const dx = dog.x - c.x,
-        dz = dog.z - c.z;
-      if (dx * dx + dz * dz > (speed * LEAP_WARN_S + LEAP_PATH_HALF_M) ** 2) continue;
-      const dir = Math.sign(c.v),
-        fx = Math.sin(c.h) * dir, // the way it is going
-        fz = -Math.cos(c.h) * dir,
-        ahead = dx * fx + dz * fz,
-        side = dx * -fz + dz * fx; // to the right of its path, as it goes
-      if (ahead < -LEAP_PATH_HALF_M || ahead > speed * LEAP_WARN_S || Math.abs(side) > LEAP_PATH_HALF_M) continue;
-      const away = side >= 0 ? 1 : -1;
+      if (!carComing(dog, c.x, c.z, c.h, c.v, LEAP_RULE, _incoming)) continue;
+      const { fx, fz } = _incoming,
+        away = awaySide(_incoming);
       for (const s of [away, -away]) {
-        const by = s * (LEAP_PATH_HALF_M + LEAP_CLEAR_M) - side, // across the path, from where he is to where he lands
+        const by = dodgeBy(_incoming, s, LEAP_PATH_HALF_M, LEAP_CLEAR_M), // across the path, from where he is to where he lands
           tx = dog.x - fz * by,
           tz = dog.z + fx * by;
         if (!g.inYard(tx, tz)) continue;

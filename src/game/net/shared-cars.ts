@@ -6,7 +6,7 @@
 // answer, and where each car nobody drives stands. A guest gets in at once and asks the host (`enter`); the host's
 // table of drivers is the answer, and a guest it gives the car to someone else gets out. No three.js or DOM here.
 import { type Car, CarMode } from '#game/cars';
-import type { CarLook, CarRef, Snapshot } from './snapshots';
+import { type CarLook, type CarRef, type Snapshot, sentDmg, sentPose, sentRef } from './snapshots';
 
 /** Where a shared car was left, or that it is gone (sold). The host's word is the room's. */
 export interface RestingCar {
@@ -58,6 +58,25 @@ export interface CarMessage {
   exit?: Exit;
   drivers?: Drivers;
   cars?: RestingCar[];
+}
+
+const sentRest = (r: RestingCar): RestingCar => ({ ...sentPose(r), dmg: sentDmg(r.dmg) });
+
+/**
+ * The copy of a message about cars that is sent, its places rounded as a snapshot's are (snapshots.ts). This player
+ * keeps its own word as it was: put back where it rounds to, a car left here would move by up to half a centimetre.
+ * Nothing compares a place for equality: a sale is checked by where the car stands, a request by its distance.
+ */
+export function sentCarMessage(m: CarMessage): CarMessage {
+  const out: CarMessage = { ...m };
+  if (m.enter) out.enter = { ...sentPose(m.enter), car: sentRef(m.enter.car) };
+  if (m.exit) {
+    const { rest, replacement } = m.exit;
+    out.exit = { ...m.exit, rest: rest && sentRest(rest) };
+    if (replacement) out.exit.replacement = sentRest(replacement);
+  }
+  if (m.cars) out.cars = m.cars.map(sentRest);
+  return out;
 }
 
 /** What the shared cars read from the game. The callbacks are function properties: they are called detached. */
@@ -301,6 +320,20 @@ export class SharedCars {
   isVillageCar(c: Car) {
     const id = this.ids.get(c);
     return id !== undefined && (this.startById.has(id) || this.replaceable.has(id));
+  }
+
+  /** The id the room knows `c` by, or null for one it doesn't share, such as traffic. Never makes one. */
+  idOf(c: Car) {
+    return this.ids.get(c) ?? null;
+  }
+
+  /**
+   * The car this player has for the id `id`, if it has one in the village. Only looks: a car the game just took away
+   * keeps its id here until `local` tells the room (a sale), which a rider naming it every frame must not cut short.
+   */
+  carWithId(id: string) {
+    const c = this.byId.get(id);
+    return c && this.g.cars.includes(c) ? c : null;
   }
 
   private isStandIn(id: string) {
