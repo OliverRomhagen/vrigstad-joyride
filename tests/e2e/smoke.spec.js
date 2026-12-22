@@ -1126,6 +1126,12 @@ test.describe('game (index.html)', () => {
     expect((await state(page)).waypoint).not.toBeNull();
     await page.getByRole('button', { name: 'Clear waypoint' }).click();
     expect((await state(page)).waypoint).toBeNull();
+    await map.hover();
+    await page.mouse.wheel(0, 5000); // all the way out, where the wide screen has a margin beside the world (#1241)
+    await map.click({ position: { x: 5, y: 180 } });
+    expect((await state(page)).waypoint).toBeNull();
+    await map.click();
+    expect((await state(page)).waypoint).not.toBeNull();
     expect(errors).toEqual([]);
   });
 
@@ -1523,7 +1529,7 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('Escape');
     expect(await state(page)).toMatchObject({ emote: 'twerk' });
     await page.keyboard.press('KeyE'); // E stops it at once, whatever else it does
-    expect(await state(page)).toMatchObject({ emote: null });
+    expect(await state(page)).toMatchObject({ emote: null, inCar: false }); // not by getting into a car (#729)
     expect(errors).toEqual([]);
   });
 

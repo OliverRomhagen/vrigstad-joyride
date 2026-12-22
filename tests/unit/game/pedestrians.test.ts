@@ -15,6 +15,7 @@ import {
   SHOVE_HP,
   STAND_MIN_LIGHT,
 } from '#game/pedestrians';
+import { GLANCE_BASE_M, GLANCE_RAGGAR_M, RAGGAR_MAX } from '#game/sim/raggar';
 import type { BuildingIndex } from '#world/buildings';
 import type { RoadLine } from '#world/roads';
 
@@ -41,7 +42,7 @@ function crowd(sideM = 0) {
     walls = { collide: (_o: { x: number; z: number }, _r: number) => false };
   const player = { x: 0, z: 0 },
     // knocks: whether the ragdolls take a car's hit (your car, fast enough, room for one more): they decide, not the crowd
-    drive = { inCar: false, outOfReach: false, airborne: false, knocks: false },
+    drive = { inCar: false, outOfReach: false, airborne: false, knocks: false, raggar: 0 },
     // how dark it is, and how lit the ground is wherever anyone stands (one value for the whole path)
     sky = { dark: 0, light: 1 },
     cars: CrowdCar[] = [];
@@ -85,6 +86,9 @@ function crowd(sideM = 0) {
     },
     get outOfReach() {
       return drive.outOfReach;
+    },
+    get raggar() {
+      return drive.raggar;
     },
     toast: msg => {
       toasts.push(msg);
@@ -130,6 +134,24 @@ function crowd(sideM = 0) {
   };
   return { c, n, player, drive, sky, cars, toasts, later, hurts, shoves, rolls, walls, run };
 }
+
+describe('pedestrians glancing at your car', () => {
+  // standing between the range everyone glances from and the range of the loudest car, north-facing, east of the player
+  const standingBetween = (raggar: number) => {
+    const w = crowd();
+    w.drive.inCar = true;
+    w.drive.raggar = raggar;
+    w.n.x = GLANCE_BASE_M + GLANCE_RAGGAR_M / 2;
+    w.n.t = w.n.x + 200; // its place along the path, which starts at x = -200
+    w.run(1);
+    return w.n.h;
+  };
+
+  it('turn to look at a loud car from further off than at a plain one', () => {
+    expect(standingBetween(RAGGAR_MAX)).toBeCloseTo(-Math.PI / 2, 1); // facing west, at the player
+    expect(standingBetween(0)).toBe(0); // still facing north
+  });
+});
 
 describe('a crowd larger than the area and the hour want', () => {
   // the fixture's grid has no roads, so it wants nobody: everyone is one too many

@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { type Car, NO_FLAT, WHEEL } from '#game/cars';
 import { CUSTOM_PAINT_KR, DECAL_KR, fmtKr, RESPRAY_KR, SPECIAL_PAINT_KR, TYRE_KR, UPGRADE_KR } from '#game/economy';
 import type { MenuItem } from '#game/pets';
-import { CIVILIAN_CAR_TYPES } from '#game/render/vehicle-registry';
+import { CIVILIAN_CAR_TYPES, VEHICLES } from '#game/render/vehicle-registry';
 import { PART_SLOTS } from '#game/sim/car-part-types';
 import { partsFor, shelfFor } from '#game/sim/car-parts';
-import { WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
+import { takesPaint, WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
 import { NEON_IDS } from '#game/sim/parts/neon';
 import { RIM_FINISHES } from '#game/sim/parts/rims';
 import { noMods } from '#game/sim/upgrades';
@@ -453,15 +453,23 @@ describe('Plåt-Pelle upgrades and paints the car on the lift', () => {
     expect(t.car.color).toBe(WORKSHOP_PAINTS[0]!.paint);
   });
 
-  it('offers the crosser its own parts and no car decal (#1784)', () => {
+  it('offers the crosser its own parts, and no car decal or respray (#1784, #1814)', () => {
     const t = onLift({ car: { type: 'crosser', T: specFor('crosser'), color: specFor('crosser').cols[0]! }, kr: 2000 }),
       o = t.s.liftOffer(t.car);
     if (typeof o === 'string') throw new Error(o);
     expect(o.decals).toEqual([]);
+    expect(o.paints).toEqual([]);
     expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.DECAL, decal: 'flames' })).toBe(false);
+    expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.PAINT, paint: WORKSHOP_PAINTS[0]!.paint })).toBe(false);
+    expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.CUSTOM_PAINT, paint: '#123456' })).toBe(false);
+    expect(t.wallet.kr).toBe(2000);
     expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.PART, slot: PART_SLOTS.BIKE_PLASTICS, id: 'orange' })).toBe(true);
     expect(t.car.parts[PART_SLOTS.BIKE_PLASTICS]).toBe('orange');
     expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.PART, slot: PART_SLOTS.RIMS, id: 'gold' })).toBe(false); // the cars' rims
+  });
+
+  it('resprays every kind of vehicle but those with the paint baked into the model', () => {
+    for (const v of VEHICLES) expect(takesPaint(v.archetype), v.id).toBe(!('bakedPaint' in v));
   });
 
   it('paints nothing you cannot pay for', () => {

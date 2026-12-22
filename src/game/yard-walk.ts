@@ -1,6 +1,7 @@
 // Walking about Skroten's yard, for whoever lives there: Bulten (yard-dog.ts) and, next, Plåt-Pelle (#449). A step towards a
 // spot, kept out of walls and inside the fence, and a turn that takes a moment rather than a frame. Plain data and
 // functions: no three.js or DOM here.
+import { SLIDE_TURNS, slideProbe } from '#game/sim/slide-step';
 import { clamp, wrap } from '#world/math';
 
 type Point = { x: number; z: number };
@@ -20,8 +21,6 @@ export interface Gait {
   r: number;
   turnRadS: number;
 }
-
-const SLIDE_TURNS = [0, 0.6, -0.6, 1.2, -1.2] as const; // with the fence in the way, the step turned this far, either way (rad)
 
 /**
  * A step towards (x, z), `left` m away, at `speed`, kept out of walls and inside the yard: where the fence or the gate is in
@@ -44,10 +43,7 @@ export function stepTowards(
     ox = w.x,
     oz = w.z;
   for (const turn of SLIDE_TURNS) {
-    const a = want + turn,
-      s = step * Math.cos(turn);
-    w.x = ox + Math.sin(a) * s;
-    w.z = oz - Math.cos(a) * s;
+    slideProbe(w, ox, oz, want, turn, step);
     ground.collide(w, gait.r);
     if (ground.inYard(w.x, w.z)) break;
     w.x = ox;

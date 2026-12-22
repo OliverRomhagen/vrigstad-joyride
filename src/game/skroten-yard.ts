@@ -5,6 +5,7 @@
 // cars and people collide with them. No three.js or DOM here.
 import { pointInPolygon } from '#world/polygon';
 import { makeRnd } from '#world/random';
+import { FRESH_COLOURS } from './sim/paint-jobs';
 
 /**
  * The yard is laid out in its own frame: u runs along the road (south-westwards, to its end), v from the road into the yard
@@ -424,8 +425,6 @@ const WRECK_ROWS = [
   { u0: 5, u1: 10.8, v: 20, stacks: false, fresh: true },
   { u0: 5, u1: 10.8, v: 26.5, stacks: false, fresh: true },
 ];
-/** Cars for sale: clean paint in the colours of the day. */
-export const FRESH_COLOURS = ['#b9bab4', '#1f3b6a', '#8c1c1c', '#e8e4d8', '#2b2b2b', '#3c5a3a', '#6d7f8f'];
 /** The TILL SALU board's width (m): it hangs on the workshop's wall facing the cars for sale (YardLayout.saleSign). */
 export const SALE_SIGN_W_M = 5;
 const WRECK_GAP_M = 2.6; // between the middles of neighbours in a row

@@ -18,6 +18,7 @@ export const TREE_PUSH_KG: Readonly<Record<CarType, number>> = {
   polis: 1700,
   traktor: 6000, // a John Deere 6820 with its loader
   crosser: 200, // a 250 cc motocross bike and its rider
+  rc: 2, // a 1:10 radio-controlled buggy: it snaps nothing, a trunk stops it as a wall
 };
 
 /**

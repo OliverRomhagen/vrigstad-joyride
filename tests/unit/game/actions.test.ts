@@ -4,6 +4,7 @@ import { type Car, CarMode } from '#game/cars';
 import type { Cat } from '#game/cats';
 import { Commands, refuse } from '#game/commands';
 import { FINE_PER_STAR_KR } from '#game/economy';
+import { EmoteId, type Emoting, startEmote } from '#game/emotes';
 import { HP_MAX } from '#game/health';
 import type { Door, Place } from '#game/places';
 import { HOME } from '#game/player';
@@ -59,7 +60,18 @@ function actions(
     settled = { n: 0 };
   const game = { ...newGameState(), started: true },
     view = newViewState(0, 0);
-  const player = { x: 0, z: 0, y: 1, vy: 2, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0 },
+  const player = {
+      x: 0,
+      z: 0,
+      y: 1,
+      vy: 2,
+      floor: 0,
+      landedMs: 0,
+      h: 0,
+      speed: 0,
+      phase: 0,
+      emote: null as Emoting['emote'],
+    },
     mesh = { visible: true };
   const wanted = {
     stars: o.stars ?? 0,
@@ -416,6 +428,21 @@ describe('which car lastCar keeps', () => {
     expect(t.settled.n).toBe(1);
     t.a.respawn();
     expect(t.settled.n).toBe(2);
+  });
+});
+
+describe('an emote playing', () => {
+  it.each<[string, (a: Actions) => unknown]>([
+    ['E, with nothing in reach', a => a.action()],
+    ['the enter command, with no car in reach', a => a.enterCar()],
+    ['R', a => a.backToTorget()],
+    ['Gripen!', a => a.busted()],
+    ['Däckad!', a => a.knockedOut()],
+  ])('stops on %s (#726, #729)', (_name, run) => {
+    const t = actions();
+    startEmote(t.player, EmoteId.DANCE);
+    run(t.a);
+    expect(t.player.emote).toBeNull();
   });
 });
 

@@ -26,8 +26,14 @@ export const WORKSHOP_PAINTS: readonly { readonly paint: string; readonly name: 
     { paint: '#f2661c', name: 'Vägverksorange', metallic: false },
   ];
 
+/** Cars for sale on his lot: clean paint in the colours of the day (skroten-yard.ts). A car is born in these as in its type's own. */
+export const FRESH_COLOURS = ['#b9bab4', '#1f3b6a', '#8c1c1c', '#e8e4d8', '#2b2b2b', '#3c5a3a', '#6d7f8f'];
+
 /** Whether he paints a decal on this type of car: the tractor has no panels of its own for one, and the crosser has its own graphics kit and number (sim/parts/bike-graphics.ts). */
 export const takesDecal = (type: string) => type !== 'traktor' && type !== 'crosser';
+
+/** Whether he resprays this type of car: the crosser's livery is part of its model (`bakedPaint` in render/vehicle-registry.ts), so a respray would change nothing. */
+export const takesPaint = (type: string) => type !== 'crosser';
 
 /** Whether this paint is one of his metallic ones. */
 export const isMetallicPaint = (paint: string) => WORKSHOP_PAINTS.some(p => p.metallic && p.paint === paint);

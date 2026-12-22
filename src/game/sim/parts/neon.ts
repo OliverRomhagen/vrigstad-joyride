@@ -3,6 +3,7 @@
 // car, which he turns away. The glow is one batch over all the cars wearing it, so the slot's drawer on the model does nothing.
 import { PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
 import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
+import { specFor } from '#game/sim/vehicle-spec';
 
 /** The option ids, which the glow's colours are looked up by (render/car-neon.ts). */
 export const NEON_IDS = { BLUE: 'blue', PINK: 'pink', GREEN: 'green' } as const;
@@ -19,6 +20,6 @@ export const NEON: PartShelf = {
     { id: NEON_IDS.PINK, name: 'Rosa neon', help: 'Hot pink, seen from the church', kr: 700, raggar: 3 },
     { id: NEON_IDS.GREEN, name: 'Grönt neon', help: 'Toxic green, nice at night', kr: 650, raggar: 2 },
   ],
-  fits: type => type !== 'polis',
+  fits: type => type !== 'polis' && !specFor(type).toy, // a toy (lab rc) never comes to his workshop
   done: '”Nu lyser ho som en julgran! Kör försiktigt, så du inte bländar grannen.”',
 };

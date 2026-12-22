@@ -582,6 +582,8 @@ describe('Session over the loopback connector', () => {
       { host, snap: { ...snap, car: { ...car, look: { ...look, type: 'constructor' } } } },
       { host, cars: 'all of them' },
       { host, cars: [{ ...rest, look: { ...look, type: 'tank' } }] },
+      // a toy (lab rc), which a player without the lab has no model for
+      { host, snap: { ...snap, car: { ...car, look: { ...look, type: 'rc' } } } },
       // numbers that would overflow the blending or speed a car up
       { host, snap: { ...snap, x: 1e308 } },
       { host, snap: { ...snap, v: 9000 } },

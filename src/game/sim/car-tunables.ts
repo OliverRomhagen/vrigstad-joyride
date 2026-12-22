@@ -8,7 +8,7 @@ import { PERFORMANCE } from './parts/performance';
 import { TUNING } from './parts/tuning';
 import type { TunableSpec, Tunables } from './tunables';
 import { UPGRADES } from './upgrades';
-import { type CarType, specsOfType, tuneResponse, VEHICLE_SPECS } from './vehicle-spec';
+import { type CarType, NON_TOY_TYPES, specsOfType, tuneResponse, VEHICLE_SPECS } from './vehicle-spec';
 
 /** Adds every car number to the registry. */
 export function registerCarTunables(t: Tunables): void {
@@ -369,7 +369,7 @@ export function registerCarTunables(t: Tunables): void {
       help: 'of the crash damage a reinforced body takes',
     },
   });
-  for (const type of Object.keys(VEHICLE_SPECS) as CarType[]) registerType(t, type);
+  for (const type of NON_TOY_TYPES) registerType(t, type);
 }
 
 const SPEC: Record<'max' | 'acc' | 'off', TunableSpec & { name: string }> = {

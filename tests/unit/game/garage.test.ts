@@ -276,6 +276,16 @@ describe("Plåt-Pelle's garage", () => {
     expect(crash).toMatchObject({ from: '100 %', to: '50 %', better: true });
   });
 
+  it('shows the Raggarpoäng a pick would give, 0 to 10', () => {
+    const t = onLift({ kr: 5000 });
+    t.skroten.open();
+    t.pick(GARAGE_SHELVES.DECAL, 'Flammor');
+    const row = t.garage.stats().find(r => r.label === 'Raggarpoäng');
+    expect(row).toMatchObject({ from: '0.0', better: true });
+    expect(Number(row?.to)).toBeGreaterThan(0);
+    expect(row?.toShare).toBeGreaterThan(row?.fromShare ?? 1);
+  });
+
   it('shows the bike’s tyres off the road and on the track as the driving model counts them', () => {
     const rows = (name: string) => {
       const t = onLift({ type: 'crosser' });
@@ -704,15 +714,13 @@ describe('parts in the garage', () => {
     const bike = onLift({ type: 'crosser' });
     bike.skroten.open();
     const paint = bike.garage.tabs().find(t => t.id === 'paint')!;
-    expect(paint.cats).toEqual(
-      expect.arrayContaining([
-        PART_SLOTS.BIKE_PLASTICS,
-        PART_SLOTS.BIKE_GRAPHICS,
-        PART_SLOTS.BIKE_NUMBER,
-        PART_SLOTS.BIKE_RIMS,
-      ]),
-    );
-    expect(paint.cats).not.toContain(PART_SLOTS.RIMS);
+    // no Lack, Speciallack or Dekor: its paint is part of its model (#1814)
+    expect(paint.cats).toEqual([
+      PART_SLOTS.BIKE_PLASTICS,
+      PART_SLOTS.BIKE_GRAPHICS,
+      PART_SLOTS.BIKE_NUMBER,
+      PART_SLOTS.BIKE_RIMS,
+    ]);
     const tractor = onLift({ type: 'traktor' });
     tractor.skroten.open();
     expect(tractor.garage.tabs().find(t => t.id === 'paint')!.cats).not.toContain(PART_SLOTS.RIMS);

@@ -11,6 +11,7 @@ import type { KioskBackHatch } from './kiosk-back-hatch';
 import { KIOSK_HOURS } from './opening-hours';
 import type { Place } from './places';
 import { tooFastToGetOut } from './player';
+import type { RcLab } from './rc-lab';
 import { PART_SLOTS } from './sim/car-part-types';
 import { hasHydraulics } from './sim/parts/suspension';
 import { hasLimiterSwitch } from './sim/upgrades';
@@ -76,6 +77,7 @@ export interface ActionPromptDeps {
   nearDog(): boolean; // you stand on foot next to Bulten, and can pet him
   nearRange(): boolean; // you stand on foot at the shooting range's firing line, where E starts a round (#545)
   readonly wandOut: boolean; // you play with your cat with the wand, and E puts it away (cats.ts)
+  readonly remote?: Pick<RcLab, 'steering' | 'prompt' | 'plate'> | null; // the toys you steer by remote (lab rc); null without the lab
   nearCat(): Cat | null;
   nearestCar(): Car | null;
   catFirst(kt: Cat | null, pl: Place | null): boolean;
@@ -152,6 +154,13 @@ export class ActionPrompt {
         : 'Safehouse · ' + places.inside.name;
       pr.hidden = false;
       this.show(pr, '<kbd>E</kbd>Go outside');
+    } else if (this.g.remote?.steering) {
+      pr.hidden = this.g.menuOpen;
+      // on a keyboard, what Space does with the toy beside it, after the controls' toast has gone; touch labels its button
+      const space = coarse
+        ? ''
+        : '<span class="also"><kbd>Space</kbd>' + (this.g.remote.plate?.brake ?? '') + '</span>';
+      this.show(pr, '<kbd>E</kbd>' + this.g.remote.prompt + space);
     } else if (this.g.wandOut) {
       pr.hidden = this.g.menuOpen;
       this.show(pr, '<kbd>E</kbd>Put the wand away');
@@ -209,6 +218,9 @@ export class ActionPrompt {
     } else if (game.inCar && game.pcar && !coarse) {
       pr.hidden = tooFastToGetOut(game.pcar);
       this.show(pr, '<kbd>E</kbd>Get out' + (this.g.hasDriverSeat ? viewNote(this.g.inDriverSeat) : ''));
+    } else if (!game.inCar && this.g.remote?.prompt) {
+      pr.hidden = this.g.menuOpen;
+      this.show(pr, '<kbd>E</kbd>' + this.g.remote.prompt);
     } else if (c?.saleKr) {
       pr.hidden = this.g.menuOpen || !skrotenDeals(); // like the sell prompt, none when Plåt-Pelle would refuse: with stars, or closed
       this.show(pr, '<kbd>E</kbd>Buy the ' + carName(c) + ' · ' + fmtKr(c.saleKr));
@@ -219,10 +231,16 @@ export class ActionPrompt {
         '<kbd>E</kbd>' + (c.owned ? 'Get in the ' : 'Steal the ') + carName(c) + (wrecked(c) ? ' (wrecked)' : ''),
       );
     } else pr.hidden = true;
-    const bl = game.inCar ? 'Brake' : 'Jump';
+    const toy = game.inCar ? null : (this.g.remote?.plate ?? null);
+    const bl = game.inCar ? 'Brake' : toy ? toy.brake : 'Jump';
     if ($('p-brake').textContent !== bl) $('p-brake').textContent = bl;
-    $('speed').hidden = !game.inCar;
-    if (game.inCar && game.pcar) {
+    $('speed').hidden = !game.inCar && !toy;
+    if ($('dmg').hidden !== !!toy) $('dmg').hidden = !!toy; // a toy has no damage to show: the meter would still hold the last car's
+    if (toy) {
+      const kmh = String(Math.round(Math.abs(toy.ms) * 3.6));
+      if ($('kmh').textContent !== kmh) $('kmh').textContent = kmh;
+      if ($('carname').textContent !== toy.name) $('carname').textContent = toy.name;
+    } else if (game.inCar && game.pcar) {
       $('kmh').textContent = String(Math.round(Math.abs(game.pcar.v) * 3.6));
       $('carname').textContent =
         carName(game.pcar) +

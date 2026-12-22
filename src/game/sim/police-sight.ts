@@ -4,7 +4,9 @@
 // shared senses (senses.ts); the chase (police.ts) and the night heist's patrols (#1722) step it.
 //
 // Every number here is a first guess, for systems-designer to own.
+
 import { newSegmentHit, type PhysicsWorld, SurfaceKind } from './physics-world';
+import { recognitionK } from './raggar';
 import {
   type ClearLine,
   litShare,
@@ -123,7 +125,8 @@ const _heard = newHeardNoise(); // stepPoliceEyes runs every step: the noise it 
 /**
  * One step (`dt`, s) of a police car's perception. `player` stands in light `playerLight` (lightAt's, 0 … 1) and moves
  * at `playerSpeed` (m/s); `dark` is lightLevel's, for the headlights. `noises` are the step's noises, if any are raised;
- * `clearLine` the line-of-sight ray, as in `sees`.
+ * `clearLine` the line-of-sight ray, as in `sees`. `raggar` is the Raggarpoäng of the car you drive (0 on foot): a loud
+ * car is recognised quicker, so suspicion fills faster (raggar.ts); sight range and the evade rules are as before.
  */
 export function stepPoliceEyes(
   eyes: PoliceEyes,
@@ -135,6 +138,7 @@ export function stepPoliceEyes(
   dt: number,
   noises: Pick<Noises, 'clearestHeard'> | null,
   clearLine: ClearLine,
+  raggar = 0,
 ): void {
   // the beam lights you only where nothing lights you more
   const beam = playerLight < HEADLIGHT_LIGHT && dark >= NIGHT_DARK && inHeadlights(car, player.x, player.z),
@@ -147,7 +151,10 @@ export function stepPoliceEyes(
     const d = Math.hypot(player.x - car.x, player.z - car.z),
       near = Math.max(0, 1 - d / (beam ? HEADLIGHT_RANGE_M : sightRangeM(POLICE, light))),
       move = playerSpeed > MOVING_MS ? MOVING_FILL : 1;
-    eyes.suspicion = Math.min(1, eyes.suspicion + SUSPICION_FILL_PER_S * litShare(light) * near * move * dt);
+    eyes.suspicion = Math.min(
+      1,
+      eyes.suspicion + SUSPICION_FILL_PER_S * litShare(light) * near * move * recognitionK(raggar) * dt,
+    );
   } else {
     eyes.lostS += dt;
     if (eyes.lostS > SUSPICION_HOLD_S) eyes.suspicion = Math.max(0, eyes.suspicion - SUSPICION_DRAIN_PER_S * dt);
