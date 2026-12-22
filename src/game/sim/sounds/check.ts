@@ -106,7 +106,7 @@ export function checkPatch(patch: Patch): string[] {
     const at = `wire ${i + 1} (${w.from} → ${w.to}${w.knob ? '.' + w.knob : ''})`;
     const first = patch.wires.findIndex(o => o.from === w.from && o.to === w.to && o.knob === w.knob);
     if (first < i) {
-      problems.push(`${at}: the same as wire ${first + 1}, which would count twice`);
+      problems.push(`${at}: the same as wire ${first + 1}, so list it once`);
       continue;
     }
     if (!moduleIn(modules, w.from)) {
