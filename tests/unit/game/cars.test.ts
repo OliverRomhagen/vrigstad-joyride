@@ -588,6 +588,41 @@ describe('drive', () => {
     expect(c.z).toBeGreaterThan(798); // yours is pushed back off it instead
   });
 
+  it('shoves a toy aside whole, and neither crashes nor slows the car that hits it (lab rc)', () => {
+    const drivenAt10 = (withToy: boolean) => {
+      const { cars, log } = fleet();
+      const c = car('volvo', 0, 800, 0, CarMode.PLAYER),
+        toy = car('rc', 0, 798, 0, CarMode.PARKED);
+      cars.add(c);
+      if (withToy) cars.add(toy);
+      c.v = 10;
+      cars.drive(c, 0, 0, false, DT);
+      return { c, toy, log };
+    };
+    const { c, toy, log } = drivenAt10(true);
+    expect(log.crashes).toEqual([]);
+    expect(toy.z).toBeLessThan(798);
+    expect(log.placed.has(toy)).toBe(true);
+    expect(c.v).toBe(drivenAt10(false).c.v); // as fast as with nothing in its way
+  });
+
+  it('stops a toy that drives into a car, without moving or harming either (lab rc)', () => {
+    const { cars, log } = fleet();
+    const parked = car('volvo', 0, 790, 0, CarMode.PARKED),
+      toy = car('rc', 0, 0, 0, CarMode.PLAYER);
+    const touchingZ = parked.z + (parked.T.lengthM + toy.T.lengthM) / 2;
+    toy.z = touchingZ - 0.1; // its nose just inside the car's tail
+    cars.add(parked);
+    cars.add(toy);
+    toy.v = 5;
+    driveFor(cars, toy, 1, 0, 0, false);
+    expect(log.crashes).toEqual([]);
+    expect(parked.z).toBe(790);
+    expect(log.placed.has(parked)).toBe(false);
+    expect(toy.v).toBeLessThan(0.2);
+    expect(toy.z).toBeGreaterThan(touchingZ - 0.2); // held at the car's tail, not driven into it
+  });
+
   it('reports ramming a police car only at speed', () => {
     const { cars, log } = fleet();
     const c = car('volvo', 0, 800, 0, CarMode.PLAYER),
