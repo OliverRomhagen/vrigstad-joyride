@@ -3,7 +3,7 @@
 // slides up when you knock (#game/kiosk-back-hatch.ts).
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
-import { KIOSK_KEEPER_NIGHT, KioskKeeperId, kioskKeeper } from '#game/cast/kiosk-keeper';
+import { KIOSK_KEEPER_IN_GAME, KIOSK_KEEPER_NIGHT, KioskKeeperId } from '#game/cast/kiosk-keeper';
 import { type KioskShutter, SHUTTER_OUT_M } from '#game/kiosk-shutter';
 import { KIOSK } from '#game/places';
 import { castMesh } from './cast-mesh';
@@ -12,10 +12,19 @@ import { INK_FLAG } from './ink-flag';
 import { boxGeo, paintMat } from './models';
 import { KIOSK_BACK_HATCH, KIOSK_HATCH } from './places';
 import { INK_CREASE_DEG } from './toon-style';
+import { easeHeading, watchTarget } from './watch';
 
 /** Where she stands in the kiosk, from its middle (m): her front at the counter's, her forearms lying on its top. */
 const AT_Z_M = KIOSK_HATCH.counterFrontZ - 0.72, // the drafts' stand-in counter's front is 0.72 m in front of her
   LIFT_M = KIOSK_HATCH.counterTopM - 1.05; // and its top 1.05 m up, where her forearms lie
+
+// By day she watches you go by, as Plåt-Pelle does at Skroten (render/skroten.ts), but from behind her counter, and
+// only towards someone in front of the hatch. Her whole mesh turns; it reads as her head and shoulders, as her legs
+// are hidden in the block under the counter.
+const KEEPER_SEES_M = 20, // she turns to look at you inside this distance
+  KEEPER_TURN_K = 3, // how quickly she turns, per second
+  KEEPER_LOOK_MAX_RAD = (35 * Math.PI) / 180; // how far she turns either way from facing straight out of the hatch
+const KEEPER_REST_RAD = 0; // her rest facing: the mesh's own front, +z, out of the hatch
 
 // The shutter: steel slats on the front of the hatch, rolled up into a box over it, outside the front, past her cap's
 // brim. How far down it is comes from kiosk-shutter.ts.
@@ -49,6 +58,7 @@ export class KioskKeeperMeshes {
   private slats = 0; // how many of the shutter's slats are below the box, and drawn
   private backOpenShare = 0; // how far up the back hatch is, 0 to 1 (kiosk-back-hatch.ts)
   private readonly ground: number;
+  private keeperH = KEEPER_REST_RAD; // which way her day look faces, as rotation.y: 0 straight out of the hatch
 
   constructor(scene: THREE.Scene, heightAt: (x: number, z: number) => number) {
     const ground = heightAt(KIOSK.x, KIOSK.z);
@@ -56,7 +66,7 @@ export class KioskKeeperMeshes {
     // no shadow: it would fall inside the kiosk, which takes no shadows, a draw in the shadow pass for nothing
     const unshadowed = { castShadow: false };
     this.looks = {
-      [KioskKeeperId.DAY]: castMesh(kioskKeeper(), unshadowed),
+      [KioskKeeperId.DAY]: castMesh(KIOSK_KEEPER_IN_GAME, unshadowed),
       [KioskKeeperId.NIGHT]: castMesh(KIOSK_KEEPER_NIGHT, unshadowed),
     };
     for (const [id, m] of Object.entries(this.looks)) {
@@ -102,6 +112,22 @@ export class KioskKeeperMeshes {
     this.down = shutter.downShare;
     this.backOpenShare = backOpenShare;
     this.draw();
+  }
+
+  /** Turns her day look towards `you` while you're in front of the hatch and near, and back to rest when you go. */
+  watch(you: { x: number; z: number }, dt: number) {
+    const day = this.looks[KioskKeeperId.DAY];
+    if (!day.visible) {
+      // behind the shutter, or the kiosk round on her night side: she comes back at dawn facing straight out
+      this.keeperH = day.rotation.y = KEEPER_REST_RAD;
+      return;
+    }
+    const dx = you.x - day.position.x,
+      dz = you.z - day.position.z,
+      // the mesh faces +z at 0, so facing (dx, dz) is atan2(dx, dz)
+      target = watchTarget(Math.atan2(dx, dz), Math.hypot(dx, dz), KEEPER_SEES_M, KEEPER_REST_RAD, KEEPER_LOOK_MAX_RAD);
+    this.keeperH = easeHeading(this.keeperH, target, dt, KEEPER_TURN_K);
+    day.rotation.y = this.keeperH;
   }
 
   // The shutter rolls as a real one does: it rises into its box whole, its slats the size they are, and only the slats

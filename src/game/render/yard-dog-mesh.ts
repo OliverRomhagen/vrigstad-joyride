@@ -1,10 +1,9 @@
 // Draws Bulten, Skroten's yard dog (src/game/yard-dog.ts): his body, a tail on a pivot that wags, and a blob shadow, drawn
 // between his last two steps as the cats are. Reads the dog; never writes him.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { type Grime, refined } from '#game/cast/body';
 import { DOG_TAIL_AT, type Dog, DogMode, dogParts, dogTailParts } from '#game/yard-dog';
-import { paintGrime } from './cast-mesh';
+import { paintGrimeTogether } from './cast-mesh';
 import type { CatMeshMaker } from './cat-meshes';
 import { type Pose, Smoothing } from './smoothing';
 
@@ -39,13 +38,14 @@ const GRIME: Grime = { mudM: 0.3, mud: 0.5, wear: 0.2 },
 // He is grimed whole, his tail where it sits on him, so the mud line and the side shade go by the dog's heights, not the
 // tail's own (alone, its sides came out lighter than his rump); the colours are then copied back to each.
 function grimedDog(body: THREE.BufferGeometry, tail: THREE.BufferGeometry) {
-  const whole = mergeGeometries([body, tail.clone().translate(0, DOG_TAIL_AT.y, DOG_TAIL_AT.z)]),
-    painted = whole.attributes.color.array,
-    split = body.attributes.color.array.length;
-  paintGrime(whole, GRIME, GRIME_SEED);
-  body.attributes.color.array.set(painted.subarray(0, split));
-  tail.attributes.color.array.set(painted.subarray(split));
-  whole.dispose();
+  paintGrimeTogether(
+    [
+      { geo: body, at: { x: 0, y: 0, z: 0 } },
+      { geo: tail, at: { x: 0, ...DOG_TAIL_AT } },
+    ],
+    GRIME,
+    GRIME_SEED,
+  );
 }
 
 const _at: Pose = { x: 0, z: 0, h: 0 };

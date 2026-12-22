@@ -663,7 +663,16 @@ describe('Skroten fits parts on the lift', () => {
     if (typeof o === 'string') throw new Error(o);
     expect(o.parts.map(p => p.slot)).toEqual(partsFor(t.car.type).map(s => s.slot)); // only what fits the car
     expect(
-      o.parts.filter(p => p.slot === PART_SLOTS.RIMS || p.slot === PART_SLOTS.SUSPENSION || p.slot === PART_SLOTS.NEON),
+      o.parts.filter(p =>
+        [
+          PART_SLOTS.RIMS,
+          PART_SLOTS.SPOILER,
+          PART_SLOTS.ROOF,
+          PART_SLOTS.EXHAUST,
+          PART_SLOTS.SUSPENSION,
+          PART_SLOTS.NEON,
+        ].some(slot => slot === p.slot),
+      ),
     ).toEqual([
       {
         slot: 'rims',
@@ -672,6 +681,34 @@ describe('Skroten fits parts on the lift', () => {
           { id: 'chrome', kr: 350 },
           { id: 'gold', kr: 500 },
           { id: 'black', kr: 250 },
+        ],
+      },
+      {
+        slot: 'spoiler',
+        fitted: null,
+        options: [
+          { id: 'lip', kr: 250 },
+          { id: 'welded-wing', kr: 600 },
+          { id: 'big-wing', kr: 1100 },
+        ],
+      },
+      {
+        slot: 'roof',
+        fitted: null,
+        options: [
+          { id: 'roof-box', kr: 450 },
+          { id: 'scoop', kr: 300 },
+          { id: 'light-bar', kr: 900 },
+        ],
+      },
+      {
+        slot: 'exhaust',
+        fitted: null,
+        options: [
+          { id: 'chrome-tip', kr: 150 },
+          { id: 'twin', kr: 500 },
+          { id: 'side', kr: 800 },
+          { id: 'kanon', kr: 1000 },
         ],
       },
       {

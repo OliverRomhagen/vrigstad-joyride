@@ -265,6 +265,21 @@ describe('buildStreetscape: junctions', () => {
     }
   });
 
+  it('fillets the wide corner too, where its cut is shorter than a sample step', () => {
+    // a road that runs on east as a second piece, and a street leaving at 60°: the corner between the road's west piece
+    // and the street is 120° wide, so its cut is about 3 m, with no sample of the west piece inside it
+    const a = Math.PI / 3;
+    const { layout } = build({
+      r: [street([-150, 0, 0, 0]), street([0, 0, 150, 0]), street([0, 0, 100 * Math.cos(a), -100 * Math.sin(a)])],
+    });
+    expect(layout.corners).toHaveLength(2);
+    const ends = new Set(layout.strips.flatMap(s => [s.inner.slice(0, 2).join(), s.inner.slice(-2).join()]));
+    for (const c of layout.corners) {
+      expect(ends.has(c.inner.slice(0, 2).join())).toBe(true);
+      expect(ends.has(c.inner.slice(-2).join())).toBe(true);
+    }
+  });
+
   it('rounds a half junction into the street without a sidewalk, and ramps it down there', () => {
     // the stem runs south; its left (east, +x) side has no sidewalk
     const { data, layout } = build({

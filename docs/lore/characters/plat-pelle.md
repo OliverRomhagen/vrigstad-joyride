@@ -12,4 +12,4 @@ Drive a car onto the ring inside the gate and he'll make you an offer: good mone
 
 His dog, Bulten, a scruffy grey mutt with a red collar, has the run of the yard. He's friendly enough when you come on your own, but turn up with the police after you and he'll see you out of the gate.
 
-His yard is also [the garage](https://vrigstad-joyride.se/wiki/garage), where every car in the game stands on the ring for you to look at.
+He sells cars too, and mends, tunes and paints the one you drive onto his lift: [Skroten](../places/skroten.md) has his prices. His yard is also [the garage](https://vrigstad-joyride.se/wiki/garage), where every car in the game stands on the ring for you to look at.
