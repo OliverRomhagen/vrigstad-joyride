@@ -36,11 +36,12 @@ import { pointInPolygon } from '#world/polygon';
 import { makeRnd } from '#world/random';
 import { col, srgb } from '#world/three-legacy';
 import { oilTexture } from './car-damage';
-import { castMesh } from './cast-mesh';
+import { castWalker } from './cast-mesh';
 import { blob, blobParts, boxGeo, carGeo, mergeGeo, paintMat } from './models';
 import { ringMaterial, SKROT_COLOUR } from './places';
 import { HAND_FONT } from './price-tags';
 import { BODY_NODE, CIVILIAN_CAR_TYPES, isPaintedPanel, VEHICLES } from './vehicle-registry';
+import { easeHeading } from './watch';
 
 const LIFT_RING_FLOAT_M = 0.02; // the lift's ring stands this far off the floor
 const LIFT_OIL_N = 3; // oil pools under the lift, besides the four over the floor
@@ -462,9 +463,7 @@ export class SkrotenMeshes {
       dx = you.x - n.position.x,
       dz = you.z - n.position.z;
     if (Math.hypot(dx, dz) > OWNER_SEES_M) return;
-    let d = Math.atan2(dx, -dz) - this.ownerH;
-    d = Math.atan2(Math.sin(d), Math.cos(d));
-    this.ownerH += d * Math.min(1, dt * OWNER_TURN_K);
+    this.ownerH = easeHeading(this.ownerH, Math.atan2(dx, -dz), dt, OWNER_TURN_K);
     n.rotation.y = -this.ownerH;
   }
 }
@@ -694,8 +693,9 @@ function liftRing(ws: Workshop) {
  */
 export function platPelle(): THREE.Group {
   const owner = new THREE.Group(),
-    // a real shadow, unlike the pedestrians: he stands still, close up, among things that all cast one
-    body = castMesh(PLAT_PELLE);
+    // a real shadow, unlike the pedestrians: he stands close up, among things that all cast one. His legs are drawn
+    // apart, to swing once he walks the yard (#449)
+    body = castWalker(PLAT_PELLE).root;
   body.rotation.y = Math.PI; // the cast faces +z
   owner.add(body);
   blob(owner, blobParts.personBlobM, blobParts.personBlobM); // and the blob everyone has

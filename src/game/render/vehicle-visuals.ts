@@ -7,7 +7,8 @@ import { type CarParts, noParts, PART_SLOTS, type PartSlot } from '#game/sim/car
 import { DECALS, type Decal } from '#game/sim/paint-jobs';
 import { paintLook } from '#game/sim/parts/finish';
 import { projectOnBody } from './body-projection';
-import { PART_DRAWERS } from './car-parts';
+import { PART_DRAWERS, type PartTarget } from './car-parts';
+import { LAMP_GROUPS, type Lamp, type LampGroup, LampLook, type LitLook } from './lamp-look';
 import { decalMeshes, disposeDecal } from './paint-decals';
 import { ownedFor, restyle, setPaintOf } from './paint-looks';
 import type { Pose } from './smoothing';
@@ -15,6 +16,7 @@ import {
   BEACON_PARTS,
   BODY_NODE,
   isPaintedPanel,
+  kitOf,
   STEERING_NODE,
   type VehicleId,
   type VehicleLamps,
@@ -29,18 +31,6 @@ type Wheel = { pivot: THREE.Group; spin: THREE.Group; front: boolean; radius: nu
 /** A model's steering node (STEERING_NODE), how it sits straight ahead, and the axis it turns about, in its own frame. */
 type Steering = { node: THREE.Object3D; rest: THREE.Quaternion; axis: THREE.Vector3 };
 const _turn = new THREE.Quaternion();
-type LampGroup = keyof VehicleLamps;
-/** How a lamp looks: its model's own material, or lit dimly (dipped headlights, rear position lights) or fully. */
-const LampLook = { OFF: 'off', RUN: 'run', FULL: 'full' } as const;
-type LampLook = (typeof LampLook)[keyof typeof LampLook];
-type LitLook = Exclude<LampLook, typeof LampLook.OFF>;
-type Lamp = {
-  mesh: THREE.Mesh;
-  group: LampGroup;
-  off: THREE.Material;
-  lit: Record<LitLook, THREE.Material>;
-  look: LampLook;
-};
 
 type View = {
   car: Car;
@@ -113,8 +103,8 @@ function castsShadow(node: THREE.Mesh) {
 }
 /** How a lamp group looks for state s: headlights dipped or full, tails run or brake, the others on or off. */
 function lookOf(group: LampGroup, s: LampState): LampLook {
-  if (group === 'head') return s.head >= 0.5 ? LampLook.FULL : s.head > 0 ? LampLook.RUN : LampLook.OFF;
-  if (group === 'rear') return s.brake ? LampLook.FULL : s.rear > 0 ? LampLook.RUN : LampLook.OFF;
+  if (group === LAMP_GROUPS.HEAD) return s.head >= 0.5 ? LampLook.FULL : s.head > 0 ? LampLook.RUN : LampLook.OFF;
+  if (group === LAMP_GROUPS.REAR) return s.brake ? LampLook.FULL : s.rear > 0 ? LampLook.RUN : LampLook.OFF;
   return s[group] ? LampLook.FULL : LampLook.OFF;
 }
 // Rendering owns resource lifetime; no simulation or gameplay rules are mutated.
@@ -137,8 +127,10 @@ export class VehicleVisuals {
   private elapsed = REFRESH_SECONDS;
   private time = 0;
   // lit variants of each lamp material, shared by every car of a model: a car's lamps swap materials, never clone them.
-  // At most two per lamp material of the fleet (about 40), kept for the page's life like the templates.
-  private readonly lit = new Map<THREE.Material, Record<LitLook, THREE.Material>>();
+  // At most two per lamp material, colour and dimming of the fleet (about 40), kept for the page's life like the templates. By
+  // colour too, as a bolt-on's lens is one material on every model and lights in each model's headlight colour (an XC70's
+  // is cooler), and by dimming, as a smoked tail light is its stock lens dimmed (#460)
+  private readonly lit = new Map<THREE.Material, Map<string, Record<LitLook, THREE.Material>>>();
   // onBody hands out each loaded model's sprung body, the part that rolls and pitches without the wheels; what it adds to
   // the model it may free in the function it returns, which runs when the car goes. lampsOf says what a car's lamps show
   // this frame (car-lamps.ts); without it the lamps stay as modelled.
@@ -211,7 +203,10 @@ export class VehicleVisuals {
           if (!(node instanceof THREE.Mesh)) return;
           const group = (Object.keys(lamps) as LampGroup[]).find(g => lamps[g]?.includes(node.name));
           if (group && !Array.isArray(node.material)) {
-            const lit = this.litVariants(node.material, group === 'head' && cool ? COOL_HEAD : LAMP_COLOURS[group]);
+            const lit = this.litVariants(
+              node.material,
+              group === LAMP_GROUPS.HEAD && cool ? COOL_HEAD : LAMP_COLOURS[group],
+            );
             view.lamps.push({ mesh: node, group, off: node.material, lit, look: LampLook.OFF });
           }
           node.castShadow = !this.coarse && castsShadow(node);
@@ -239,8 +234,15 @@ export class VehicleVisuals {
         }
       });
   }
-  private litVariants(off: THREE.Material, colour: number) {
-    let variants = this.lit.get(off);
+  // `intensityScale` dims the running look of a lamp a part has smoked, never its full one: brake lights stay readable (#460)
+  private litVariants(off: THREE.Material, colour: number, intensityScale = 1) {
+    let byLook = this.lit.get(off);
+    if (!byLook) {
+      byLook = new Map();
+      this.lit.set(off, byLook);
+    }
+    const key = `${colour}:${intensityScale}`;
+    let variants = byLook.get(key);
     if (!variants) {
       const make = (intensity: number) => {
         const m = off.clone() as THREE.MeshStandardMaterial;
@@ -249,8 +251,8 @@ export class VehicleVisuals {
         m.toneMapped = false;
         return m;
       };
-      variants = { [LampLook.RUN]: make(LAMP_RUN_I), [LampLook.FULL]: make(LAMP_FULL_I) };
-      this.lit.set(off, variants);
+      variants = { [LampLook.RUN]: make(LAMP_RUN_I * intensityScale), [LampLook.FULL]: make(LAMP_FULL_I) };
+      byLook.set(key, variants);
     }
     return variants;
   }
@@ -307,9 +309,47 @@ export class VehicleVisuals {
   }
   private fit(view: View) {
     if (!view.root) return;
-    const target = { root: view.root, materials: view.materials };
+    const root = view.root,
+      cool = 'coolHead' in view.definition && view.definition.coolHead,
+      target: PartTarget = {
+        root,
+        materials: view.materials,
+        lamps: view.lamps,
+        lit: (lamp, off, colour, intensityScale) =>
+          this.litVariants(
+            off,
+            colour ?? (lamp.group === LAMP_GROUPS.HEAD && cool ? COOL_HEAD : LAMP_COLOURS[lamp.group]),
+            intensityScale,
+          ),
+        modelId: view.definition.id,
+        kit: kitOf(view.definition),
+        body: root.getObjectByName(BODY_NODE) ?? undefined,
+        shade: mesh => {
+          mesh.castShadow = !this.coarse && castsShadow(mesh);
+          mesh.receiveShadow = true;
+        },
+        lamp: (mesh, group) => this.addLamp(view, mesh, group),
+      };
     for (const slot of Object.keys(PART_DRAWERS) as PartSlot[])
       PART_DRAWERS[slot].apply(target, view.parts[slot] ?? null);
+    if (view.color) this.paint(view.car, view.color); // a part painted with the car takes its colour
+  }
+  // a part's mesh that lights with the car's lamps of a group, like the model's own; the function it returns takes it off the car
+  private addLamp(view: View, mesh: THREE.Mesh, group: LampGroup) {
+    const off = mesh.material as THREE.Material,
+      cool = 'coolHead' in view.definition && view.definition.coolHead,
+      lamp: Lamp = {
+        mesh,
+        group,
+        off,
+        lit: this.litVariants(off, group === LAMP_GROUPS.HEAD && cool ? COOL_HEAD : LAMP_COLOURS[group]),
+        look: LampLook.OFF,
+      };
+    view.lamps.push(lamp);
+    return () => {
+      const at = view.lamps.indexOf(lamp);
+      if (at >= 0) view.lamps.splice(at, 1);
+    };
   }
   // the decal projected onto the model's painted panels, measured in the car's frame and hung on the sprung body, so it rolls with it
   private dress(view: View) {
@@ -456,6 +496,10 @@ export class VehicleVisuals {
     disposeDecal(view.decals);
     if (view.root) for (const slot of Object.keys(PART_DRAWERS) as PartSlot[]) PART_DRAWERS[slot].release?.(view.root);
     view.undress?.();
+    if (view.root) {
+      view.parts = noParts(); // takes the bolt-on parts off, which frees the geometry they share with other cars
+      this.fit(view);
+    }
     for (const m of view.materials) m.dispose();
     this.views.splice(this.views.indexOf(view), 1);
     this.records.delete(car);
