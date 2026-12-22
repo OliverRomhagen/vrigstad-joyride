@@ -38,11 +38,14 @@ import { makeRnd } from '#world/random';
 import { col, srgb } from '#world/three-legacy';
 import { oilTexture } from './car-damage';
 import { type CastWalker, castWalker } from './cast-mesh';
+import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
 import { blob, blobParts, boxGeo, cached, carGeo, mergeGeo, paintMat } from './models';
 import { ringMaterial, SKROT_COLOUR } from './places';
 import { smooth } from './pose-blend';
 import { HAND_FONT } from './price-tags';
+import { type Pose, Smoothing } from './smoothing';
+import { INK_CREASE_DEG } from './toon-style';
 import { BODY_NODE, CIVILIAN_CAR_TYPES, isPaintedPanel, VEHICLES } from './vehicle-registry';
 
 const LIFT_RING_FLOAT_M = 0.02; // the lift's ring stands this far off the floor
@@ -140,6 +143,8 @@ export interface SkrotenMeshDeps {
   ownerUV?: { u: number; v: number };
   /** Plåt-Pelle as the game's rules move him (yard-owner.ts): when left out, as in the wiki's garage, he stands at `ownerUV` and turns to you. */
   owner?(): Owner;
+  /** The game's time as drawn (s), for his steps, with `owner`. */
+  now?(): number;
   /** How dark it is outside, 0 by day to 1 at night (main.ts's `dark`): the neon sign lights up with it. */
   nightLevel?: () => number;
   /** prefers-reduced-motion: the neon holds steady instead of buzzing. Steady when left out. */
@@ -151,6 +156,10 @@ export class SkrotenMeshes {
   private readonly owner: THREE.Group;
   private readonly rig: PelleRig;
   private readonly sim: (() => Owner) | null;
+  private readonly now: () => number;
+  private lastS = 0;
+  private readonly smoothing = new Smoothing();
+  private drawnOwner: readonly Owner[] = []; // him, as the one thing smoothing remembers: made once, at the first step
   private readonly heightAt: (x: number, z: number) => number;
   private walkPhase = 0; // his walk's cycle (rad)
   private readonly nightLevel: () => number;
@@ -418,6 +427,7 @@ export class SkrotenMeshes {
 
     this.rig = pelleRig();
     this.sim = g.owner ?? null;
+    this.now = g.now ?? (() => 0);
     this.heightAt = heightAt;
     const owner = this.rig.group;
     const { u, v } = g.ownerUV ?? OWNER_UV;
@@ -492,10 +502,7 @@ export class SkrotenMeshes {
       this.nearCars.visible = near;
       this.farCars.visible = !near;
     }
-    if (this.sim) {
-      this.moveOwner(this.sim(), dt);
-      return;
-    }
+    if (this.sim) return; // drawOwner places him, each frame
     const n = this.owner,
       dx = you.x - n.position.x,
       dz = you.z - n.position.z;
@@ -506,12 +513,30 @@ export class SkrotenMeshes {
     n.rotation.y = -this.ownerH;
   }
 
-  // Plåt-Pelle where the rules have him, his legs swinging as he walks, and throwing plåt as he works
-  private moveOwner(o: Owner, dt: number) {
+  /** Before each of the game's steps, so Plåt-Pelle is drawn between where it starts and where it leaves him. */
+  rememberOwner = () => {
+    // not in the constructor: main.ts builds the yard before his rules, so `owner` can only be read once the steps run
+    if (this.sim && !this.drawnOwner.length) this.drawnOwner = [this.sim()];
+    this.smoothing.remember(this.drawnOwner);
+  };
+
+  /** Each frame, where the game's rules move him: `alpha` (0 to 1) of the way through the step after his last. */
+  drawOwner = (alpha: number) => {
+    if (!this.sim) return;
+    const t = this.now(),
+      dt = Math.max(0, t - this.lastS),
+      o = this.sim();
+    this.lastS = t;
+    this.smoothing.between(o, alpha, _drawnAt);
+    this.moveOwner(o, _drawnAt, dt);
+  };
+
+  // Plåt-Pelle where the rules have him, drawn at `at`, his legs swinging as he walks, and throwing plåt as he works
+  private moveOwner(o: Owner, at: Readonly<Pose>, dt: number) {
     const { rig, owner: n } = this,
       { walker, hips, sheet } = rig;
-    n.position.set(o.x, this.heightAt(o.x, o.z), o.z);
-    n.rotation.y = -o.h;
+    n.position.set(at.x, this.heightAt(at.x, at.z), at.z);
+    n.rotation.y = -at.h;
     this.walkPhase = (this.walkPhase + o.speed * dt * STRIDE_RAD_PER_M) % (Math.PI * 2);
     const k = Math.min(1, o.speed / FULL_STRIDE_MS),
       swing = Math.sin(this.walkPhase);
@@ -546,7 +571,8 @@ export class SkrotenMeshes {
       }
     }
     hips.rotation.x = pitch;
-    walker.body.geometry = working ? rig.working : rig.crossed;
+    walker.body.visible = !working;
+    rig.working.visible = working;
   }
 }
 
@@ -783,8 +809,9 @@ interface PelleRig {
   walker: CastWalker;
   /** his body, at his hips: it leans, waddles and heaves from there */
   hips: THREE.Group;
-  crossed: THREE.BufferGeometry;
-  working: THREE.BufferGeometry;
+  /** his body as he throws, in place of `walker.body`: a mesh of its own, not a swapped geometry, as the WebGL fallback's
+   * ink lines are made once per mesh, from the geometry it has when first seen */
+  working: THREE.Mesh;
   /** the sheet he throws, in his hips' frame */
   sheet: THREE.Mesh;
 }
@@ -802,9 +829,15 @@ function pelleRig(): PelleRig {
       cached('skroten-sheet', () => boxGeo(SHEET_PARTS)), // cached as the rest of him: the wiki's garage frees none of him
       paintMat,
     );
+  const working = castWalker(PLAT_PELLE_WORKING).body;
+  // the toon style bakes a mesh's ink the first frame it shows, and rebuilds the shared paint's shaders to read it: baked
+  // now, his throwing body comes in with its ink at his first throw, without a hitch
+  bakeInkEdges(working.geometry, INK_CREASE_DEG);
   hips.position.y = hipY;
   walker.body.position.y = -hipY;
-  hips.add(walker.body, sheet);
+  working.position.y = -hipY;
+  working.visible = false;
+  hips.add(walker.body, working, sheet);
   walker.root.add(hips);
   sheet.visible = false;
   sheet.castShadow = true;
@@ -813,8 +846,7 @@ function pelleRig(): PelleRig {
     group: platPelleAround(walker.root),
     walker,
     hips,
-    crossed: walker.body.geometry,
-    working: castWalker(PLAT_PELLE_WORKING).body.geometry,
+    working,
     sheet,
   };
 }
@@ -830,6 +862,7 @@ function platPelleAround(cast: THREE.Group): THREE.Group {
 }
 
 // the matrix that places a model at (x, y, z), turned about y, then tilted about its length
+const _drawnAt: Pose = { x: 0, z: 0, h: 0 }; // Plåt-Pelle where he is drawn this frame
 const _q = new THREE.Quaternion(),
   _e = new THREE.Euler(0, 0, 0, 'YXZ'),
   _scale = new THREE.Vector3();
