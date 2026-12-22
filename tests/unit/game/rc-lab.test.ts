@@ -193,6 +193,17 @@ describe('rc lab: flying with the mouse', () => {
     expect(lab.plane.y).toBeGreaterThan(y);
   });
 
+  it('eases the camera back up when the setting is off and the aim left it low, then lets the mouse have it', () => {
+    const s = setup(false);
+    s.player.x = 0;
+    s.player.z = 1.6;
+    s.lab.press();
+    s.view.camPitch = 0.02; // where the aim left it, below where the mouse can move it
+    expect(s.lab.camera?.pitch).toBe(TOY_PITCH_RAD[ToyKind.PLANE]);
+    s.view.camPitch = 0.06; // back up
+    expect(s.lab.camera?.pitch).toBeNull();
+  });
+
   it('dives on the stick forward with the climb inverted', () => {
     const s = setup(false, true);
     s.player.x = 0;
