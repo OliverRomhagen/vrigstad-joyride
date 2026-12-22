@@ -14,7 +14,8 @@ function crashes(o: { cat?: boolean; viewer?: { x: number; z: number }; god?: bo
   const game = newGameState(),
     toasts: string[] = [],
     hurts: number[] = [],
-    shakes: number[] = [];
+    shakes: number[] = [],
+    crashes: { at: { x: number; z: number }; impact: number }[] = [];
   const pcar = car({ mode: CarMode.PLAYER });
   game.inCar = true;
   game.pcar = pcar;
@@ -27,8 +28,9 @@ function crashes(o: { cat?: boolean; viewer?: { x: number; z: number }; god?: bo
     hurtPlayer: n => void hurts.push(n),
     god: o.god ?? false,
     shake: d => void shakes.push(d),
+    crashed: (at, impact) => void crashes.push({ at, impact }),
   });
-  return { c, game, pcar, toasts, hurts, shakes };
+  return { c, game, pcar, toasts, hurts, shakes, crashes };
 }
 
 describe('Crashes.crash', () => {
@@ -62,6 +64,23 @@ describe('Crashes.crash', () => {
     t.c.crash(t.pcar, null, HARD_MS);
     expect(t.hurts).toHaveLength(2);
     expect(t.toasts).toHaveLength(1);
+  });
+
+  it('tells the onlookers about a hit on your car, not one between two other cars nor a repeat within the cooldown', () => {
+    const t = crashes();
+    t.c.crash(t.pcar, car(), HARD_MS);
+    expect(t.crashes).toHaveLength(1);
+    expect(t.crashes[0]!.at).toBe(t.pcar);
+    expect(t.crashes[0]!.impact).toBe(HARD_MS);
+    t.game.clockS = 0.2; // within CRASH_COOL_S of that hit: the same contact, so no new hit
+    t.c.crash(t.pcar, car(), HARD_MS);
+    expect(t.crashes).toHaveLength(1);
+    const a = car(),
+      b = car();
+    t.c.crash(a, b, HARD_MS);
+    expect(a.dmg).toBe(45); // a real crash, just not yours
+    expect(b.dmg).toBe(45);
+    expect(t.crashes).toHaveLength(1);
   });
 
   it('says the car is wrecked, and with your cat along says it to the cat', () => {
