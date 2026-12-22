@@ -65,7 +65,7 @@ export const LAB_EXPERIMENTS = [
   {
     id: 'knallen',
     name: 'Knallen and Dragen on a round of the village by day, and Draugr in the woods by night',
-    cost: 'No download; three more people drawn, about 1,500 triangles and a shadow each, and their walks planned once a day',
+    cost: 'No download; three more people drawn, about 1,500 triangles each in three draw calls and three shadow draws, and their walks planned once a day',
   },
 ] as const satisfies readonly LabExperiment[];
 
