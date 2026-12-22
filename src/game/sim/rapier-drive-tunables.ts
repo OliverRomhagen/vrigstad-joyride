@@ -24,14 +24,8 @@ export const RAPIER_DRIVE = {
   MASS_KG: PHYSICS.CAR_MASS_KG,
   // the chassis box's centre above the body's centre: its top is the roof a rolled car rests on
   CHASSIS_OFFSET_Y_M: 0.185,
-  // the centre of mass above the body's centre (m): lower, and a slide's sideways pull has less leverage to roll the car.
-  // With WHEEL_FRICTION, a third of the rolls the box's centre (0.185) and unlimited grip gave, in 720 seeded hard slides
-  // and swerves on flat, sloping and bumpy ground: 14 % of them rolled, 5 % now
+  // the centre of mass above the body's centre (m): lower, and a sideways pull at the tyres has less leverage to roll the car
   CENTRE_OF_MASS_Y_M: 0.05,
-  // Rapier's friction slip of each wheel, about a tyre's friction coefficient: 1000 held without limit, so a hard slide
-  // tripped the car over its tyres instead of sliding. At 2 the brake still reaches its 18 m/s², and twice as many hard
-  // slides slide (1.5 would cap braking near 15 m/s²)
-  WHEEL_FRICTION: 2,
   // Rapier's vehicle examples' value, not separately measured here
   SUSPENSION_STIFFNESS: 24,
   // damped: with the default, a stop rebounded the car about 1 m/s backwards
@@ -39,8 +33,6 @@ export const RAPIER_DRIVE = {
   // Rapier's brake input is not a force in newtons, and what it stops is the car's mass: 150 gave about 18 m/s² at 1200 kg
   // (the existing model's BRAKE_MS2 is 21). Per 1200 kg, so the car brakes the same at any mass: step() scales it
   BRAKE_PER_1200_KG: 150,
-  // the rear's sideways grip while a slide runs (1 is normal): 0.25 slides without spinning out at full steer
-  DRIFT_REAR_GRIP: 0.25,
   // how fast a roll or pitch dies down in the air and on the ground (1/s)
   ANGULAR_DAMPING: 0,
   // bumped when a number needs the car made again
@@ -94,12 +86,6 @@ export function registerRapierDriveTunables(t: Tunables): void {
     },
     true,
   );
-  add('wheel-friction', 'WHEEL_FRICTION', {
-    unit: 'slip',
-    min: 0.5,
-    max: 1000,
-    help: 'how hard the tyres hold the road, about a friction coefficient',
-  });
   add('suspension-stiffness', 'SUSPENSION_STIFFNESS', {
     unit: 'stiffness',
     min: 5,
@@ -117,12 +103,6 @@ export function registerRapierDriveTunables(t: Tunables): void {
     min: 20,
     max: 400,
     help: 'the braking force for each 1200 kg of the car’s mass, so the brakes stop it the same at any mass (150 is about 18 m/s²)',
-  });
-  add('drift-rear-grip', 'DRIFT_REAR_GRIP', {
-    unit: 'share',
-    min: 0,
-    max: 1,
-    help: 'of the rear grip left while sliding',
   });
   add('angular-damping', 'ANGULAR_DAMPING', {
     unit: '1/s',
