@@ -101,7 +101,8 @@ export class LitWindows {
 
   /**
    * A window's pane, if the window rolls lit: `halfW` and `halfH` m of glass round its middle (x, y, z), the wall running
-   * along (ux, uz). `house` and `window` are what windowRoll hashes: where the house is and which window of it this is. `share` of such windows are lit.
+   * along (ux, uz). `house` and `window` are what windowRoll hashes: where the house is and which window of it this is. `share` of such windows are lit;
+   * one that `isOnAllNight` has no bedtime.
    */
   add(
     x: number,
@@ -114,6 +115,7 @@ export class LitWindows {
     house: { x: number; z: number },
     window: number,
     share = LIT_SHARE,
+    isOnAllNight = false,
   ) {
     const { lit, colour, k, bedtime } = windowLook(house.x, house.z, window, share);
     if (!lit) return;
@@ -125,7 +127,7 @@ export class LitWindows {
     ])
       this.position.push(x + ux * halfW * s, y + halfH * up, z + uz * halfW * s);
     for (let i = 0; i < 4; i++) this.colour.push(colour.r * k, colour.g * k, colour.b * k);
-    this.bedtimes.push(bedtime);
+    this.bedtimes.push(isOnAllNight ? 0 : bedtime);
     this.count++;
   }
 

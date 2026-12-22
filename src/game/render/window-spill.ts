@@ -56,7 +56,7 @@ export class WindowSpill {
 
   /**
    * A cone out from the wall at (x, z), for the window `window` of `house`, if that window is lit: the wall's outward
-   * normal is (nx, nz), it runs along (ux, uz), and the window's glass is `glassW` m wide; `share` of such windows are lit. Each corner's height is set in `finish`, once the streetscape is built.
+   * normal is (nx, nz), it runs along (ux, uz), and the window's glass is `glassW` m wide; `share` of such windows are lit, and one that `isOnAllNight` has no bedtime. Each corner's height is set in `finish`, once the streetscape is built.
    */
   add(
     x: number,
@@ -69,6 +69,7 @@ export class WindowSpill {
     house: { x: number; z: number },
     window: number,
     share = LIT_SHARE,
+    isOnAllNight = false,
   ) {
     const { lit, colour, k, bedtime } = windowLook(house.x, house.z, window, share);
     if (!lit) return;
@@ -87,7 +88,7 @@ export class WindowSpill {
         this.uv.push(c / COLS, t);
       }
     }
-    this.bedtimes.push(bedtime);
+    this.bedtimes.push(isOnAllNight ? 0 : bedtime);
     this.count++;
   }
 

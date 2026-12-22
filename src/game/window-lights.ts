@@ -3,7 +3,7 @@
 
 /** the share of windows that have a light on */
 export const LIT_SHARE = 0.3;
-/** and of shopfronts (#1660): most shops leave the light on behind the glass, a few are dark */
+/** and of shopfronts (#1660): most shops leave the light on behind the glass all night, a few are dark */
 export const LIT_SHOP_SHARE = 0.8;
 
 /** A number from 0 to 1 from where a window is: its house's middle (x, z) and which window it is there. The same every time. */
