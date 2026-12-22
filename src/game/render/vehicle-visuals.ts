@@ -138,8 +138,9 @@ export class VehicleVisuals {
   private elapsed = REFRESH_SECONDS;
   private time = 0;
   // lit variants of each lamp material, shared by every car of a model: a car's lamps swap materials, never clone them.
-  // At most two per lamp material of the fleet (about 40), kept for the page's life like the templates.
-  private readonly lit = new Map<THREE.Material, Record<LitLook, THREE.Material>>();
+  // At most two per lamp material and colour of the fleet (about 40), kept for the page's life like the templates. By colour
+  // too, as a bolt-on's lens is one material on every model and lights in each model's headlight colour (an XC70's is cooler)
+  private readonly lit = new Map<THREE.Material, Map<number, Record<LitLook, THREE.Material>>>();
   // onBody hands out each loaded model's sprung body, the part that rolls and pitches without the wheels; what it adds to
   // the model it may free in the function it returns, which runs when the car goes. lampsOf says what a car's lamps show
   // this frame (car-lamps.ts); without it the lamps stay as modelled.
@@ -241,7 +242,12 @@ export class VehicleVisuals {
       });
   }
   private litVariants(off: THREE.Material, colour: number) {
-    let variants = this.lit.get(off);
+    let byColour = this.lit.get(off);
+    if (!byColour) {
+      byColour = new Map();
+      this.lit.set(off, byColour);
+    }
+    let variants = byColour.get(colour);
     if (!variants) {
       const make = (intensity: number) => {
         const m = off.clone() as THREE.MeshStandardMaterial;
@@ -251,7 +257,7 @@ export class VehicleVisuals {
         return m;
       };
       variants = { [LampLook.RUN]: make(LAMP_RUN_I), [LampLook.FULL]: make(LAMP_FULL_I) };
-      this.lit.set(off, variants);
+      byColour.set(colour, variants);
     }
     return variants;
   }

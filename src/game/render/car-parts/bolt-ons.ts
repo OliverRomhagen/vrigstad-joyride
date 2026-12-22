@@ -31,7 +31,7 @@ export interface BoltOnDesign {
   shapes: Partial<Record<BoltOnMaterial, readonly THREE.BufferGeometry[]>>;
   lampGroup?: keyof VehicleLamps;
 }
-/** Draws a part for a model, or returns null where its kit has no place for it. */
+/** Draws a part for a model, at the anchors of its kit. */
 export type BoltOnDesigner = (kit: VehicleKit) => BoltOnDesign;
 
 // Names the model's paint and the cel-shaded style (toon-style.ts finishOf) read: `body_kit_` is painted bodywork (isPaintedPanel),

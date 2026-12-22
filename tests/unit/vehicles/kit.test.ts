@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { kitOf, VEHICLES } from '#game/render/vehicle-registry';
-import { measureModel } from '../../../tools/vehicle-kit';
+import { DECK_SEAT_Z, measureModel } from '../../../tools/vehicle-kit';
 
 const TOLERANCE_M = 0.02;
 const WITH_KIT = VEHICLES.filter(v => kitOf(v));
@@ -11,7 +11,8 @@ test('the bolt-on models are the civilian cars with a boot or a roof, and no tra
 
 test.each(WITH_KIT)('$id: its kit anchors are where the model is (#456)', async spec => {
   const kit = kitOf(spec)!;
-  const measured = await measureModel(spec.url, kit.deck.z);
+  // at the report's own seat, so the registry and the list `pnpm run vehicles:kit` prints from can't drift apart
+  const measured = await measureModel(spec.url, DECK_SEAT_Z[spec.id]!);
   for (const group of ['roof', 'deck'] as const)
     for (const [key, value] of Object.entries(kit[group]))
       expect(Math.abs(value - (measured[group] as Record<string, number>)[key]!), `${group}.${key}`).toBeLessThan(
