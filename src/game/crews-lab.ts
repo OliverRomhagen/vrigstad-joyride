@@ -1,8 +1,10 @@
 // The crews (?lab=crews, #704): the gangs the game runs, going about as one. The first is EPA-gänget, who hang behind
 // their gang EPA in the car park behind Hemköp and now and then all get in and cruise a lap or two of the village at
 // 30 km/h (sim/crew-epa-gang.ts). Their car can be taken only while it stands or crawls; taken or wrecked, they stand
-// at the roadside without it, and get a new one once you are well away from them and their spot, and the spot is clear.
-// The rules are in sim/crews.ts; the members are drawn by render/crew-members.ts. No three.js or DOM here.
+// where it was lost without it. Once you are well away from them and their spot, they take their own car back if it was
+// left on the spot, or get a new one there; when another car stands on the spot, after STRANDED_GIVE_UP_S they get it a
+// little further along their lap. The rules are in sim/crews.ts; the members are drawn by render/crew-members.ts. No
+// three.js or DOM here.
 
 import { makeRnd, type Rnd } from '#world/random';
 import { type Car, CarMode, SPAWN_CLEAR_M } from './cars';
@@ -12,9 +14,11 @@ import {
   type CrewDef,
   CrewMode,
   type CrewState,
+  clearParkAlongM,
   homeCrew,
   newCrew,
   parkCrewCar,
+  parkPoseAt,
   stepCrew,
   strandCrew,
 } from './sim/crews';
@@ -31,8 +35,6 @@ const LOOK_FAR_M = 300;
 /** a stranded crew whose spot a car stands on, one it can't take back, waits this long (s), while you are far away, then
  * gets its new car a little further along its lap instead */
 const STRANDED_GIVE_UP_S = 60;
-/** how far apart the places along the lap from the spot are that it tries, once it gives up waiting (m) */
-const ALONG_STEP_M = 2;
 
 export interface CrewsLabDeps {
   /** adds a car to the world, standing at (x, z) facing `h`, in `mode`, painted `colour` */
@@ -70,6 +72,10 @@ export class CrewsLab {
   ];
   private readonly rnd: Rnd = makeRnd(CREWS_SEED + 1);
   private readonly g: CrewsLabDeps;
+  /** where the crew's car parks on its spot: scratch, written each stranded step */
+  private readonly park = { x: 0, z: 0, h: 0 };
+  /** the car the clearance checks overlook: a stranded crew's own wreck, about to be taken away */
+  private ignore: Car | null = null;
 
   constructor(g: CrewsLabDeps) {
     this.g = g;
@@ -131,15 +137,17 @@ export class CrewsLab {
   private stepStranded(c: CrewOut, lost: Car, dt: number) {
     const { g } = this,
       { def, state: s } = c,
-      [hx, hz] = def.lap[def.spotLeg];
+      park = parkPoseAt(def, 0, this.park);
+    // while you are near, nothing happens, the wait for a taken spot included
     if (Math.hypot(g.you.x - s.spot.x, g.you.z - s.spot.z) < NEW_CAR_FAR_M) return;
-    if (Math.hypot(g.you.x - hx, g.you.z - hz) < NEW_CAR_FAR_M) return;
+    if (Math.hypot(g.you.x - park.x, g.you.z - park.z) < NEW_CAR_FAR_M) return;
     const there = g.cars.includes(lost);
     if (
       there &&
       !wrecked(lost) &&
       (lost.mode === CarMode.PARKED || lost.mode === CarMode.IDLE) &&
-      Math.hypot(lost.x - hx, lost.z - hz) < SPAWN_CLEAR_M
+      Math.hypot(lost.x - park.x, lost.z - park.z) < SPAWN_CLEAR_M &&
+      this.isClear(park.x, park.z, lost)
     ) {
       // their own, driven back to the spot and left there: it's theirs again
       lost.mode = CarMode.CREW;
@@ -148,15 +156,15 @@ export class CrewsLab {
       return;
     }
     // a wreck still theirs is taken away; one you took is yours now, and stays
-    const old = there && lost.mode === CarMode.CREW ? lost : null;
+    this.ignore = there && lost.mode === CarMode.CREW ? lost : null;
     let alongM = 0;
-    if (!this.isClear(hx, hz, old)) {
+    if (!this.isClear(park.x, park.z, this.ignore)) {
       c.blockedS += dt;
       if (c.blockedS < STRANDED_GIVE_UP_S) return;
-      alongM = this.clearAlongM(def, old);
+      alongM = clearParkAlongM(def, SPAWN_CLEAR_M, this.clearOfOthers);
       if (alongM < 0) return;
     }
-    if (old) g.removeCar(old);
+    if (this.ignore) g.removeCar(this.ignore);
     this.home(c, this.spawnCar(def), alongM);
   }
 
@@ -164,25 +172,18 @@ export class CrewsLab {
     c.car = car;
     c.blockedS = 0;
     homeCrew(c.state, c.def, car, this.rnd, alongM);
+    car.engineOff = true; // parked, the crew beside it, from the first frame: stepOne switches it on when they set off
     this.g.placeCar(car);
   }
 
-  /** no car but `old`, about to be taken away, stands within SPAWN_CLEAR_M of (x, z) */
+  /** no car but `old` stands within SPAWN_CLEAR_M of (x, z) */
   private isClear(x: number, z: number, old: Car | null): boolean {
     for (const o of this.g.cars) if (o !== old && Math.hypot(o.x - x, o.z - z) < SPAWN_CLEAR_M) return false;
     return true;
   }
 
-  /** The first clear place along the lap's leg from the spot, as how far along it (m), or -1 when there is none. */
-  private clearAlongM(def: CrewDef, old: Car | null): number {
-    const n = def.lap.length,
-      [ax, az] = def.lap[def.spotLeg],
-      [bx, bz] = def.lap[(def.spotLeg + 1) % n],
-      len = Math.hypot(bx - ax, bz - az);
-    for (let m = SPAWN_CLEAR_M; m <= len; m += ALONG_STEP_M)
-      if (this.isClear(ax + ((bx - ax) * m) / len, az + ((bz - az) * m) / len, old)) return m;
-    return -1;
-  }
+  /** isClear but for `ignore`, the crew's wreck about to be taken away: made once, so a search makes nothing */
+  private readonly clearOfOthers = (x: number, z: number) => this.isClear(x, z, this.ignore);
 
   private spawnCar(def: CrewDef): Car {
     const { ride } = def,

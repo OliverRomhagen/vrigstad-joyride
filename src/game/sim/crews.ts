@@ -93,6 +93,13 @@ const CENTRE_M = 0.3;
 const FRONT_SEAT_M = 0.3,
   BACK_SEAT_M = -0.2;
 
+/** how far apart the places along the lap are that a crew tries for its car when its spot is taken (m) */
+const ALONG_STEP_M = 2;
+/** how far along its lap from the spot it looks for a clear place at most (m): about a street's length */
+export const ALONG_MAX_M = 80;
+/** it parks no nearer a point of the lap than this (m), where the lap turns and a car would stand across the corner */
+const CORNER_KEEP_M = 3;
+
 const rollHang = (def: CrewDef, rnd: Rnd) => def.hangS[0] + rnd() * (def.hangS[1] - def.hangS[0]);
 
 function enter(s: CrewState, mode: CrewMode, waitS = 0) {
@@ -122,6 +129,51 @@ export function parkCrewCar(s: CrewState, def: CrewDef, car: CrewCar, alongM = 0
   s.spot.x = car.x;
   s.spot.z = car.z;
   s.spot.h = car.h;
+}
+
+// scratch for parkPoseAt, so a search along the lap makes nothing
+const _drive = newPatrolDrive(),
+  _car: CrewCar = { x: 0, z: 0, h: 0, vh: 0, v: 0 },
+  _pose: Pose = { x: 0, z: 0, h: 0 };
+
+/** Where parkCrewCar puts a car `alongM` (m) along the lap from the crew's spot, kept right of the line, into `out`. */
+export function parkPoseAt(def: CrewDef, alongM: number, out: Pose): Pose {
+  _drive.leg = def.spotLeg;
+  _drive.t = alongM;
+  _drive.v = _drive.blockedS = _drive.ghostS = 0;
+  _drive.first = true;
+  stepPatrol(_car, _drive, def.lap, false, 0, false, 0);
+  out.x = _car.x;
+  out.z = _car.z;
+  out.h = _car.h;
+  return out;
+}
+
+/**
+ * The first place along the lap from the spot, at least `fromM` (m) on and at most ALONG_MAX_M, where `isClear` says a
+ * car can park, kept off the lap's corners: how far along (m), for parkCrewCar, or -1 when there is none.
+ */
+export function clearParkAlongM(def: CrewDef, fromM: number, isClear: (x: number, z: number) => boolean): number {
+  const r = def.lap,
+    n = r.length;
+  let base = 0,
+    leg = def.spotLeg;
+  for (let g = 0; g < n && base < ALONG_MAX_M; g++) {
+    const a = r[leg],
+      b = r[(leg + 1) % n],
+      len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    for (
+      let t = Math.max(CORNER_KEEP_M, fromM - base);
+      t < len - CORNER_KEEP_M && base + t <= ALONG_MAX_M;
+      t += ALONG_STEP_M
+    ) {
+      parkPoseAt(def, base + t, _pose);
+      if (isClear(_pose.x, _pose.z)) return base + t;
+    }
+    base += len;
+    leg = (leg + 1) % n;
+  }
+  return -1;
 }
 
 /** How far along its lap the car still has to drive to its spot (m). */

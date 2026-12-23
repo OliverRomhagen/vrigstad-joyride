@@ -124,6 +124,8 @@ describe('isDrivenByOthers', () => {
     expect(isDrivenByOthers(car(0, { mode: MODE.REMOTE }), null)).toBe(true); // a friend's car, in multiplayer
     expect(isDrivenByOthers(car(0, { mode: MODE.CREW }), null)).toBe(true); // a crew's (?lab=crews)
     expect(isDrivenByOthers(car(0, { mode: MODE.CREW, engineOff: true }), null)).toBe(false); // parked, the crew beside it
+    // the switch counts only on a crew's car: one a friend just took runs at once
+    expect(isDrivenByOthers(car(0, { mode: MODE.REMOTE, engineOff: true }), null)).toBe(true);
     expect(isDrivenByOthers(car(0, { mode: MODE.PARKED }), null)).toBe(false);
     expect(isDrivenByOthers(car(0, { mode: MODE.IDLE }), null)).toBe(false);
     expect(isDrivenByOthers(car(0, { dmg: DMG_MAX }), null)).toBe(false);

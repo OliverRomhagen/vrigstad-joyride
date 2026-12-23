@@ -98,6 +98,7 @@ describe('the crews lab (#704)', () => {
     expect(taken.mode).toBe(CarMode.CREW);
     expect(taken.owned).toBe(false);
     expect(lab.crews[0].car).toBe(taken);
+    expect(taken.engineOff).toBe(true); // parked and dark from the first frame
   });
 
   it('brings its new car a little along the lap when another car stands on their spot too long', () => {
@@ -130,5 +131,47 @@ describe('the crews lab (#704)', () => {
     expect(lab.report[0].mode).toBe('HANG');
     expect(cars.includes(wreck)).toBe(false);
     expect(cars).toHaveLength(1);
+  });
+
+  it('takes back neither a wrecked car of theirs on the spot nor one left off it', () => {
+    const { lab, cars, you } = setUp();
+    lab.step(DT);
+    const taken = cars[0];
+    taken.mode = CarMode.PLAYER;
+    lab.step(DT);
+    taken.mode = CarMode.IDLE;
+    taken.dmg = DMG_MAX; // you wrecked it on their spot and walked off
+    you.x = 1000;
+    lab.step(DT);
+    expect(lab.report[0].mode).toBe('STRANDED');
+    expect(taken.mode).toBe(CarMode.IDLE);
+    taken.dmg = 0;
+    taken.x += 30; // or left it whole down the road
+    lab.step(DT);
+    expect(lab.report[0].mode).toBe('HANG');
+    expect(taken.mode).toBe(CarMode.IDLE);
+    expect(cars).toHaveLength(2);
+  });
+
+  it('waits for a taken spot only while you are far away', () => {
+    const { lab, cars, you } = setUp();
+    lab.step(DT);
+    const taken = cars[0],
+      [sx, sz] = EPA_CREW.lap[EPA_CREW.spotLeg];
+    taken.x = 1000;
+    taken.mode = CarMode.PLAYER;
+    cars.push(newCar('volvo', sx, sz, 0, CarMode.PARKED, specFor('volvo'), '#ffffff'));
+    you.x = -1000;
+    for (let t = 0; t < 30; t += 0.5) lab.step(0.5);
+    you.x = sx; // back by their spot for a while
+    you.z = sz;
+    for (let t = 0; t < 60; t += 0.5) lab.step(0.5);
+    expect(lab.report[0].mode).toBe('STRANDED');
+    you.x = -1000;
+    for (let t = 0; t < 29; t += 0.5) lab.step(0.5);
+    expect(lab.report[0].mode).toBe('STRANDED');
+    for (let t = 0; t < 2; t += 0.5) lab.step(0.5);
+    expect(lab.report[0].mode).toBe('HANG');
+    expect(lab.crews[0].car?.engineOff).toBe(true);
   });
 });

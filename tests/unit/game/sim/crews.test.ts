@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { EPA_CREW } from '#game/sim/crew-epa-gang';
 import {
+  ALONG_MAX_M,
   BOARD_S,
   type CrewDef,
   CrewMode,
+  clearParkAlongM,
   homeCrew,
   memberAt,
   membersOut,
   newCrew,
   parkCrewCar,
+  parkPoseAt,
   stepCrew,
   strandCrew,
   toSpotM,
@@ -154,5 +157,18 @@ describe('a crew (#704)', () => {
     expect(s.mode).toBe(CrewMode.HANG);
     expect(s.drive.ghostS).toBe(0);
     expect(s.drive.blockedS).toBe(0);
+  });
+
+  it("finds a clear place along the lap, into the next leg when the spot's own is taken, where parkCrewCar puts it", () => {
+    const { s, car } = setUp();
+    // the spot's leg runs south down x = 100 for 50 m; past (95, ·) is the next, west along z = 100
+    const along = clearParkAlongM(SQUARE, 7, x => x < 95);
+    expect(along).toBe(57);
+    parkCrewCar(s, SQUARE, car, along);
+    expect(car.x).toBeCloseTo(93);
+    expect(car.z).toBeCloseTo(98.6); // kept right of the line, as parked
+    expect(parkPoseAt(SQUARE, along, { x: 0, z: 0, h: 0 })).toEqual(s.spot);
+    expect(clearParkAlongM(SQUARE, 7, () => false)).toBe(-1); // nowhere within ALONG_MAX_M
+    expect(clearParkAlongM(SQUARE, 7, (x, z) => z > 99 && x < 100 - ALONG_MAX_M)).toBe(-1);
   });
 });
