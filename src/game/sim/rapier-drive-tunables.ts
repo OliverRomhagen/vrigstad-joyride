@@ -122,7 +122,7 @@ export function registerRapierDriveTunables(t: Tunables): void {
     unit: 'per 1200 kg',
     min: 20,
     max: 400,
-    help: 'the braking force for each 1200 kg of the car’s mass, so the brakes stop it the same at any mass (150 is about 18 m/s²)',
+    help: 'the braking force for each 1200 kg of the car’s mass, so the brakes stop it the same at any mass; past 150 the tyres set the stop, at about 14 m/s²',
   });
   add('drift-rear-grip', 'DRIFT_REAR_GRIP', {
     unit: 'share',

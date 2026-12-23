@@ -706,6 +706,25 @@ describe('rapier drive', () => {
     });
   });
 
+  it('left mid-slide by a respawn, it keeps no slide or turbo to fire when driven again', () => {
+    const rig = makeRig(wide),
+      c = car();
+    for (let i = 0; i < 600 && c.v < 10; i++) tick(rig, c, 1, 0, false);
+    for (let i = 0; i < 2 * 60; i++) tick(rig, c, 1, 1, true); // a slide long enough to charge a turbo
+    expect(c.drift).toBe(1);
+    for (let i = 0; i < 10; i++) {
+      // the player is gone with no stop: the car is only held, as the game holds a car left standing
+      rig.drive.hold();
+      rig.host.world.step();
+      rig.drive.readBack();
+    }
+    expect(c.drift).toBe(0);
+    expect(c.boost).toBe(0);
+    tick(rig, c, 1, 0, false); // back in, Space up: what would end a slide and fire its turbo
+    rig.drive.readBack();
+    expect(c.boost).toBe(0);
+  });
+
   it('a flick at speed breaks the rear loose, as in drive()', () => {
     const rig = makeRig(wide),
       c = car();

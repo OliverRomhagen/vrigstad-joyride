@@ -528,6 +528,12 @@ export class RapierDrive {
       this.drove = false;
       return;
     }
+    // not driven this step: a slide, its turbo and its recovery end with the drive, however it ended (a respawn, a
+    // knock-out, someone else taking the car), so getting back in doesn't fire an old turbo or carry on a frozen one; nor
+    // does a shove the drive didn't take land later
+    this.drift = this.charge = this.boost = this.loose = 0;
+    this.brakeSpent = false;
+    this.shove.x = this.shove.z = 0;
     const ctl = this.controller,
       body = this.body;
     if (!ctl || !body || body.isSleeping()) return;
