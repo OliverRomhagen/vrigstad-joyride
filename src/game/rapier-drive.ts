@@ -510,7 +510,7 @@ export class RapierDrive {
   /**
    * A held slide turns and carries on as drive()'s does: its nose swings at drive()'s drift yaw, and its line follows the
    * nose as drive()'s DRIFT_GRIP turns it, kept within DRIVING.DRIFT_MAX_SLIP of it. The sliding tyres alone pull about
-   * 5 m/s², a donut needs about 23, so what they can't give is added, up to DRIFT_ASSIST_MS2: the yaw stays below
+   * 5 m/s², a donut at 10 m/s needs about 34, so what they can't give is added, up to DRIFT_ASSIST_MS2: the yaw stays below
    * DRIFT_ASSIST_MS2 / v, so the pull that holds the slip at its cap is always there and the slide can't spin out.
    */
   private holdSlide(c: Car, body: RAPIER.RigidBody, steer: number) {

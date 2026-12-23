@@ -553,12 +553,12 @@ describe('rapier drive', () => {
   }
   const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
-  it('holds a donut as drive() does: about 130°/s round a circle of about 10 m, the nose a radian in', () => {
+  it('holds a donut as drive() does: about 195°/s round a circle of about 6 m, the nose a radian in', () => {
     const { steps } = slide(10, 6, () => 1),
       last = steps.slice(-180);
     const yaw = mean(last.map(s => s.yaw));
-    expect(yaw).toBeGreaterThan((110 * Math.PI) / 180); // drive(): about 130°/s at 10 m/s
-    expect(yaw).toBeLessThan((150 * Math.PI) / 180);
+    expect(yaw).toBeGreaterThan((175 * Math.PI) / 180); // drive(): about 195°/s at 10 m/s
+    expect(yaw).toBeLessThan((215 * Math.PI) / 180);
     expect(last.every(s => s.yaw > 0)).toBe(true); // one way round, never back
     expect(steps.every(s => Math.abs(s.slip) < DRIVING.DRIFT_MAX_SLIP + 0.1)).toBe(true); // never past the cap: no spin-out
     expect(mean(last.map(s => Math.abs(s.slip)))).toBeGreaterThan(0.85);
@@ -566,8 +566,8 @@ describe('rapier drive', () => {
     expect(mean(last.map(s => s.speed))).toBeLessThan(10.5);
     const xs = last.map(s => s.x),
       zs = last.map(s => s.z);
-    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(13);
-    expect(Math.max(...zs) - Math.min(...zs)).toBeLessThan(13);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(9);
+    expect(Math.max(...zs) - Math.min(...zs)).toBeLessThan(9);
     expect(Math.min(...steps.map(s => s.up))).toBeGreaterThan(0.9); // on its wheels
   });
 
@@ -612,8 +612,8 @@ describe('rapier drive', () => {
     const { steps } = slide(20, 3, () => 1);
     expect(steps.every(s => Math.abs(s.slip) < DRIVING.DRIFT_MAX_SLIP + 0.1)).toBe(true);
     expect(steps.slice(30).every(s => s.yaw > 0)).toBe(true);
-    // wider: its turn held to what the assist can pull, 25 / v, about 1.25 rad/s at 20 m/s against 2.3 in a donut
-    expect(mean(steps.slice(-60).map(s => s.yaw))).toBeLessThan(1.6);
+    // wider: its turn held to what the assist can pull, 35 / v, about 1.75 rad/s at 20 m/s against 3.4 in a donut
+    expect(mean(steps.slice(-60).map(s => s.yaw))).toBeLessThan(1.9);
   });
 
   describe("with Plåt-Pelle's parts and the car's damage, as in drive()", () => {

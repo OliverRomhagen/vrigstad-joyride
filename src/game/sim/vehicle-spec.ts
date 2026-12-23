@@ -177,6 +177,7 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
   rc: {
     name: 'RC-bil',
     toy: true,
+    drift: { maxSlipRad: 1.0, yaw: 1.7 }, // a car's slip cap, and the drift yaw the cars had before their tighter donuts (2165): on its 0.28 m wheelbase 2.4 spun it on the spot
     max: 15,
     acc: 12,
     off: 0.7,
