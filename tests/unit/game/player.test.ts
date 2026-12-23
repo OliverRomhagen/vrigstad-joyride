@@ -15,6 +15,7 @@ import {
   standOn,
   stepOut,
   tooFastToGetOut,
+  tooFastToTake,
   WALL_R_M,
   walk,
 } from '#game/player';
@@ -62,6 +63,13 @@ describe('player', () => {
     expect(tooFastToGetOut({ v: 3 })).toBe(false);
     expect(tooFastToGetOut({ v: 3.1 })).toBe(true);
     expect(tooFastToGetOut({ v: -3.1 })).toBe(true);
+  });
+
+  it("can't take a car traffic or a crew drives faster than that, but can take any other", () => {
+    expect(tooFastToTake({ mode: CarMode.AI, v: 3.1 })).toBe(true);
+    expect(tooFastToTake({ mode: CarMode.CREW, v: 3.1 })).toBe(true);
+    expect(tooFastToTake({ mode: CarMode.CREW, v: 3 })).toBe(false);
+    expect(tooFastToTake({ mode: CarMode.IDLE, v: 5 })).toBe(false); // a car you left rolling
   });
 
   const open = () => false,

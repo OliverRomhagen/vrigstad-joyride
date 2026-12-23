@@ -107,11 +107,12 @@ describe('other cars’ sounds', () => {
 });
 
 describe('isDrivenByOthers', () => {
-  it('is traffic, the police and another player, not parked cars, the car you left, a wreck or the car you drive', () => {
+  it('is traffic, the police, a crew and another player, not parked cars, the car you left, a wreck or the car you drive', () => {
     const traffic = car(0);
     expect(isDrivenByOthers(traffic, null)).toBe(true);
     expect(isDrivenByOthers(car(0, { mode: MODE.POLICE }), null)).toBe(true);
     expect(isDrivenByOthers(car(0, { mode: MODE.REMOTE }), null)).toBe(true); // a friend's car, in multiplayer
+    expect(isDrivenByOthers(car(0, { mode: MODE.CREW }), null)).toBe(true); // a crew's
     expect(isDrivenByOthers(car(0, { mode: MODE.PARKED }), null)).toBe(false);
     expect(isDrivenByOthers(car(0, { mode: MODE.IDLE }), null)).toBe(false);
     expect(isDrivenByOthers(car(0, { dmg: DMG_MAX }), null)).toBe(false);

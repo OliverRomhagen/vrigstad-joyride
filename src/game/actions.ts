@@ -13,7 +13,7 @@ import type { Emoting } from './emotes';
 import { type Health, HP_MAX, wakeSpot, wrecked } from './health';
 import { KEEPER_NIGHT_LINE, type KioskBackHatch } from './kiosk-back-hatch';
 import type { Place, Places } from './places';
-import { carInReach, HOME, type PlayerState, standAt, stepOut, tooFastToGetOut } from './player';
+import { carInReach, HOME, type PlayerState, standAt, stepOut, tooFastToGetOut, tooFastToTake } from './player';
 import type { Wanted } from './police';
 import type { RcLab } from './rc-lab';
 import { stow } from './sim/inventory';
@@ -306,9 +306,9 @@ export class Actions {
     const c = this.nearestCar();
     if (!c) return refuse(ACTION_REFUSAL.NO_CAR_IN_REACH, 'No car in reach.');
     if (c.saleKr) return refuse(ACTION_REFUSAL.CAR_FOR_SALE, 'The ' + carName(c) + ' is for sale at Skroten.');
+    // as fast as you could get out of a car, and no faster, you can still pull open the door of one someone drives
+    if (tooFastToTake(c)) return refuse(ACTION_REFUSAL.CAR_MOVING, 'The ' + carName(c) + ' is moving too fast.');
     if (c.mode === CarMode.AI) {
-      // as fast as you could get out of a car, and no faster, you can still pull its door open
-      if (tooFastToGetOut(c)) return refuse(ACTION_REFUSAL.CAR_MOVING, 'The ' + carName(c) + ' is moving too fast.');
       driverOut(c);
       wanted.addStar(
         pick([
@@ -319,6 +319,18 @@ export class Actions {
         ]) + ' The driver calls the police.',
       );
       replaceTaken(c, player);
+    } else if (c.mode === CarMode.CREW) {
+      // the crew's members are drawn by the crew itself and stand where they lost it, so nobody is thrown out of the door,
+      // and no car takes its place in traffic. The EPA gang names its EPA; any other crew (Moheda's raggare, #704) its car
+      const isEpa = c.type === 'epa';
+      wanted.addStar(
+        pick([
+          isEpa ? '”Hörru! Dä ä våran EPA!”' : '”Hörru! Dä ä våran bil!”',
+          isEpa ? "”Va fan, han snor EPA:n! Kom tebaks mä'n!”" : "”Va fan, han snor bilen! Kom tebaks mä'n!”",
+          "”Men sluta! Vi har ju precis vaxat'n!”",
+          "”Ge hit'n! Ja har inte ens fått köra än!”",
+        ]) + ' Someone nearby calls the police.',
+      );
     } else if (!c.owned) {
       if (wanted.police.length || rnd() < 0.35)
         wanted.addStar(
