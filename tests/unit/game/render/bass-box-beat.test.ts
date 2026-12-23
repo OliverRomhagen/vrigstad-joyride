@@ -273,3 +273,13 @@ describe('the rays', () => {
     expect(seen(fans(scene))).toHaveLength(0);
   });
 });
+
+describe('freeing the beat (dispose)', () => {
+  it('takes every ring and ray out of the scene', () => {
+    const { beat, box } = setup();
+    const scene = box.parent as THREE.Scene;
+    expect(scene.children.length).toBeGreaterThan(1);
+    beat.dispose();
+    expect(scene.children).toEqual([box]);
+  });
+});

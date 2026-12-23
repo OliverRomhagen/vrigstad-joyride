@@ -75,6 +75,7 @@ export interface ActionsDeps {
   drawHealth(): void;
   titleCard(title: string, msg: string, secs?: number): void; // secs: how long it stays on screen, else TITLE_CARD_S; it holds you still for TITLE_CARD_S at most
   radio(e: RadioEvent): string; // the police radio's line for this moment (sim/police-radio.ts)
+  respawned?(): void; // you are put back somewhere safe, however it came (Gripen!, R, knocked out): whoever was after you loses you
   caught(): void; // Gripen!, however it came: a night heist that runs (lab heist) ends, and its loot goes back
   abandonHeist(): void; // back to Torget or a safehouse without Gripen! (R, a knock-out): a running night heist ends the same way
   sayLater(line: string): void;
@@ -375,6 +376,7 @@ export class Actions {
     standAt(player, HOME.x, HOME.z);
     player.emote = null;
     this.g.settleMoves();
+    this.g.respawned?.();
     game.jumpQ = false;
     collide(player, 0.6);
   };

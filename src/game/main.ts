@@ -195,6 +195,7 @@ import { RendererKind } from './sim/renderer-kind';
 import { CAT_SCRATCH_HP, canHurt, CRASH_MIN_MS, crackLevel, damageCar, LOW_HP, hurt, newHealth, registerCarDamageCommand, registerHealthCommands } from './health';
 import { type FootMoves, HOME, HOP, standAt } from './player';
 import { isDown, knockDown, newKnockdown, standUp } from './sim/knockdown';
+import { STEP_S } from './sim/fixed-step';
 import { EMOTE_REFUSAL, type EmoteRefusal, type Emoting, registerEmoteCommand } from './emotes';
 import { PlayerPose } from './render/player-pose';
 import { BikeRider } from './render/bike-rider';
@@ -1199,7 +1200,7 @@ const driverOut = (c: Car) => { throwDriver(c, { crowd, ragdolls, collide, inWat
 // what E does, and putting you back on your feet after Gripen! or a knock-out (src/game/actions.ts)
 const actions = new Actions({ game, view, player, cars, places, wanted, health, wallet, kioskBack, commands, menuOpen: () => panels.screenOpen, closeMenu, showPlayer: v => { player.mesh.visible = v; }, nearPlace, openSkroten: skroten.open, nearOwner: () => skroten.nearOwner(nearestCar()), talkToOwner: () => { yardOwner.listen(); skroten.talk(); }, nearDog: () => yardDog.canPet(yardOwner.owner, nearestCar()), petDog: yardDog.pet, nearRange: () => gallery.offers(), offerCar: skroten.offerCar, enterHouse, leaveHouse, nearCat, catFirst, openOwnCat, petCat, openKiosk, collide, inWater, placeCar, rnd, pick, toast, carName,
   spokenName: c => vehicleVisuals.definition(meshed(c))?.spokenName, driverOut, replaceTaken: (c, p) => fleet.replaceTaken(c, p), drawStolen: () => { playCounts.stolen = game.stolen; }, drawHealth, titleCard, radio: radioSays, sayLater: line => loop.sayLater(line), pickLine,
-  get remote() { return rc; }, settleMoves: () => { standUp(knockdown); conny?.settle(); lillebror?.settle(); }, get knockedDown() { return isDown(knockdown); }, caught: () => heist?.caught(), abandonHeist: () => heist?.abandoned() });   // a respawn or a car puts you down: ?character=conny's slam or ?character=lillebror's burst under way ends there, not at Torget (#1527, #1538); Gripen!, R or a knock-out ends a night heist (lab heist): Ängeln goes back
+  get remote() { return rc; }, settleMoves: () => { standUp(knockdown); conny?.settle(); lillebror?.settle(); }, get knockedDown() { return isDown(knockdown); }, respawned: () => crews?.calm(), caught: () => heist?.caught(), abandonHeist: () => heist?.abandoned() });   // a respawn or a car puts you down: ?character=conny's slam or ?character=lillebror's burst under way ends there, not at Torget (#1527, #1538); Gripen!, R or a knock-out ends a night heist (lab heist): Ängeln goes back
 const { nearestCar, action, busted, knockedOut } = actions;
 actions.registerCommands(commands);   // enter, exit: what E runs at a car
 // macro: lines saved under a name; storage is a getter, as for the pause menu: reading localStorage can throw
@@ -1363,17 +1364,17 @@ if (lab.on('crews')) Promise.all([import('./crews-lab'), import('./render/crew-m
   const blasts = new b.BassCannonBlasts({ crowd, ragdolls, player, get pcar() { return game.inCar ? game.pcar : null; }, shovePlayer, shake, knockDown: knockPlayer, groundAt, burst: (x, y, z) => waves.burst(x, y, z),
     shoveCar: (c, dvx, dvz) => { if (inGarage()) return; if (rapierDrive) rapierDrive.shoveBy(dvx, dvz); else tugCar(c, dvx, dvz, 1); },   // over a step of 1 s, tugCar adds the whole shove at once; in the garage the car stands still
     damageCar: (c, n) => { if (!health.god && !inGarage()) damageCar(c, n); } });
-  const cannon = { kicks: k.kickTrack(PIECES[PIECE.EPA_DUNK], EPA_DUNK_VOICE.KICK), get driving() { return game.inCar ? game.pcar : null; }, beatOf: (c: Car) => bassBoxes.beatOf(meshed(c)), blast: blasts.blast.bind(blasts), sendWave: blasts.sendWave.bind(blasts), toast };
+  const cannon = { kicks: k.kickTrack(PIECES[PIECE.EPA_DUNK], EPA_DUNK_VOICE.KICK), get driving() { return game.inCar ? game.pcar : null; }, beatOf: (c: Car) => bassBoxes.beatOf(meshed(c)), blast: blasts.blast.bind(blasts), sendWave: blasts.sendWave.bind(blasts), get hidden() { return !!places.inside; }, toast };
   const run: CrewsLab = new m.CrewsLab({ addCar: (type, x, z, h, mode, colour) => addCar(type, x, z, h, mode, carMeshes.pickModel(type), colour), removeCar, placeCar: c => loop.placeAfterSteps(c), cars,
     get started() { return game.started; }, get you() { return game.inCar && game.pcar ? game.pcar : player; }, cannon });
   run.registerCommands(commands);   // crews angry
-  const members: CrewMembers = new r.CrewMembers({ scene, crews: run.crews, groundAt, now: () => loop.drawnS, mans: c => run.mans(c), meshOf: c => meshed(c).mesh });
+  const members: CrewMembers = new r.CrewMembers({ scene, crews: run.crews, groundAt, now: () => loop.drawnS, rides: c => run.rides(c), yawOf: c => bassBoxes.yawOf(meshed(c)), meshOf: c => meshed(c).mesh });
   crews = run;
   loop.addStepUpdate(dt => { members.remember(); run.step(dt); members.place(); }, PerfSection.TRAFFIC);   // remembered first, so they are drawn between where the step starts and leaves them
   loop.addFrameUpdate(members.draw, PerfSection.CROWD_MESHES);
   loop.addStepUpdate(dt => blasts.step(dt), PerfSection.TRAFFIC);   // the bass waves in flight, and their bursts
   let wavesDrawnS = loop.drawnS;
-  loop.addFrameUpdate(() => { const now = loop.drawnS; waves.update(blasts.waves, clamp(now - wavesDrawnS, 0, 0.1)); wavesDrawnS = now; }, PerfSection.CROWD_MESHES);
+  loop.addFrameUpdate(alpha => { const now = loop.drawnS; waves.update(blasts.waves, clamp(now - wavesDrawnS, 0, 0.1), (1 - alpha) * STEP_S); wavesDrawnS = now; }, PerfSection.CROWD_MESHES);   // drawn between the steps, as far short of the last as the frame is
 }).catch(err => console.warn('Lab: crews failed', err));
 
 // ?lab=rc: an RC car, an RC plane and an RC helicopter by Torget (#703): E beside one takes its remote, and you steer it
@@ -1542,7 +1543,8 @@ loop.addFrameUpdate(() => { if (game.started) placedMusic.update(game.paused); }
 // the bass boxes (src/game/bass-boxes.ts, #704): a car wearing one plays EPA-dunk from it and shows its beat; EPA-gänget's gang EPA (lab crews) wears one
 const bassBoxes = new BassBoxes({ cars: cars as RenderedCar[], music: placedMusic, piece: PIECE.EPA_DUNK, armed: c => !!crews?.armed(c), beat: new BassBoxBeat({ scene, camera, calmMotion, coarse, piece: PIECES[PIECE.EPA_DUNK], kickVoice: EPA_DUNK_VOICE.KICK }) });
 let boxesDrawnS = 0;
-loop.addFrameUpdate(() => { const now = loop.drawnS, dt = clamp(now - boxesDrawnS, 0, 0.1); boxesDrawnS = now; if (game.started) bassBoxes.update(dt); }, PerfSection.CAR_MESHES);
+loop.addStepUpdate(bassBoxes.remember);   // before the crews' steps turn a turret (lab crews), registered after this
+loop.addFrameUpdate(alpha => { const now = loop.drawnS, dt = clamp(now - boxesDrawnS, 0, 0.1); boxesDrawnS = now; if (game.started) bassBoxes.update(dt, alpha); }, PerfSection.CAR_MESHES);
 const stepSound = new StepSound(sounds, groundAt, surfaceUnder, inWater);
 loop.addFrameUpdate(() => stepSound.update(game.inCar ? null : player, game.paused), PerfSection.AUDIO);
 

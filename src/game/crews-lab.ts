@@ -5,7 +5,8 @@
 // left on the spot, or get a new one there; when another car stands on the spot, after STRANDED_GIVE_UP_S they get it a
 // little further along their lap. Shoot their car or crash into it and they turn on you for ANGRY_S: their gunner climbs
 // onto the load bed, turns the bass box on you and fires it as the bass cannon on the music's kicks (#2136,
-// sim/bass-cannon.ts), while the crew stays at its spot or drives its lap as before. The rules are in sim/crews.ts; the
+// sim/bass-cannon.ts), while the crew stays at its spot or drives its lap as before, the gunner riding the bed to the
+// end of it. A respawn or a safehouse loses them. The rules are in sim/crews.ts; the
 // members are drawn by render/crew-members.ts. No three.js or DOM here.
 
 import { makeRnd, type Rnd } from '#world/random';
@@ -18,6 +19,7 @@ import { aimMount, aimOff, mountAt, mountHeading } from './sim/car-mount';
 import { PART_SLOTS } from './sim/car-part-types';
 import { EPA_CREW } from './sim/crew-epa-gang';
 import {
+  BOARD_S,
   type CrewDef,
   CrewMode,
   type CrewState,
@@ -59,6 +61,9 @@ const ANGRY_HINT = ' EPA-gänget turn their bass box on you.';
  * parking beside it, driving past it, or being run into by it */
 const RAM_GAP_M = 0.3;
 const RAM_MS = 2;
+/** in a safehouse, they lose you only with their car further than this (m), as the police must be (places.ts's
+ * SAFE_SEEN_M): ducking into a door under their fire doesn't shake them */
+const LOSE_INSIDE_M = 60;
 
 /** What the bass cannon (#2136) needs of the game: the kicks it fires on, the beat each box's music has got to, and
  * what a blast does. */
@@ -72,6 +77,8 @@ export interface CrewCannonDeps {
   blast(x: number, z: number, heading: number, b: Blast): void;
   /** a bass wave sent from (x, z) to the ground at (tx, tz), on the drop (sim/bass-cannon.ts, BASS_WAVE) */
   sendWave(x: number, z: number, tx: number, tz: number): void;
+  /** you are where they can't follow you: in a safehouse, where they lose you as the police do */
+  readonly hidden: boolean;
   toast(msg: string, secs?: number): void;
 }
 
@@ -117,6 +124,9 @@ export interface CrewOut {
   fired: number;
   /** turned on you before its car came: its gunner shouts once they man it */
   shoutDue: boolean;
+  /** its gunner stands on the load bed: from manning the cannon until the car is back at its spot, so one who climbed
+   * up on a lap rides it out there rather than vanish into the cab when the anger ends */
+  onBed: boolean;
 }
 
 export class CrewsLab {
@@ -130,6 +140,7 @@ export class CrewsLab {
       lastBeat: null,
       fired: 0,
       shoutDue: false,
+      onBed: false,
     },
   ];
   private readonly rnd: Rnd = makeRnd(CREWS_SEED + 1);
@@ -181,6 +192,19 @@ export class CrewsLab {
       c.def.gunner !== undefined &&
       !!c.car.parts[PART_SLOTS.BASS_BOX]
     );
+  }
+
+  /** Whether `c`'s gunner is drawn on its car's load bed (onBed), with the car still theirs. */
+  rides(c: CrewOut): boolean {
+    return c.onBed && !!c.car && c.state.mode !== CrewMode.STRANDED;
+  }
+
+  /** You are put back somewhere safe (a respawn: Gripen!, R or knocked out): every crew loses you and cools off. */
+  calm() {
+    for (const c of this.crews) {
+      c.angryS = 0;
+      c.shoutDue = false;
+    }
   }
 
   /** Whether `car`'s bass box is manned as the cannon. */
@@ -241,6 +265,7 @@ export class CrewsLab {
     if (s.mode !== CrewMode.STRANDED && (car.mode !== CarMode.CREW || wrecked(car) || !g.cars.includes(car))) {
       strandCrew(s, car);
       c.angryS = 0; // with no car, no cannon: back with one, they've cooled off
+      c.onBed = false;
       car.engineOff = false; // yours now, or a wreck: whoever drives it next runs it
     }
     if (s.mode === CrewMode.STRANDED) {
@@ -271,10 +296,19 @@ export class CrewsLab {
   // music's kicks, with you near and in its sights, a blast; the loop's first kick a drop
   private stepCannon(c: CrewOut, car: Car, dt: number) {
     const { cannon, you } = this.g;
-    if (!cannon || !car.parts[PART_SLOTS.BASS_BOX]) return;
-    c.angryS = Math.max(0, c.angryS - dt);
+    if (!cannon || !car.parts[PART_SLOTS.BASS_BOX]) {
+      c.onBed = false;
+      return;
+    }
+    const lost = cannon.hidden && Math.hypot(car.x - you.x, car.z - you.z) > LOSE_INSIDE_M;
+    c.angryS = lost ? 0 : Math.max(0, c.angryS - dt);
     if (this.rams(cannon.driving, car)) this.anger(c);
     const manned = this.mans(c);
+    // up on the bed while manning; down again only once the car stands at its spot, not off a moving one, and after a
+    // lap once the others have walked out of its doors, so the gunner isn't drawn coming out of the cab
+    const walkingOut = c.state.mode === CrewMode.HANG && c.state.fromCar && c.state.modeS < BOARD_S;
+    if (manned) c.onBed = true;
+    else if (c.state.mode !== CrewMode.CRUISE && !walkingOut) c.onBed = false;
     if (manned && c.shoutDue) this.shout();
     c.shoutDue = false;
     if (manned) car.turretYaw = aimMount(car.turretYaw, car, BASS_BOX_MOUNT, you.x, you.z, dt);

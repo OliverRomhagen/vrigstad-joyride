@@ -15,6 +15,7 @@ import { eachKick, type KickTrack, kickTrack } from '#game/sim/bass-cannon';
 import type { Piece } from '#game/sim/sounds/music';
 import { col } from '#world/three-legacy';
 import { bassBoxCones, bassBoxTurret } from './car-parts/bass-box';
+import { disposeTrees } from './dispose-tree';
 import { INK_COLOR } from './ink-flag';
 
 /** a box farther than this from the camera (m) shows no rings, and its cones don't pump */
@@ -293,6 +294,11 @@ export class BassBoxBeat {
   }
 
   // one kick of the box this frame is for: the cones pump from it, and a ring fires unless one did too lately
+  /** Takes its rings and rays out of the scene and frees their geometries and materials. */
+  dispose() {
+    disposeTrees([...this.rings.map(r => r.mesh), this.rayGroup, this.trailGroup]);
+  }
+
   private readonly onKick = (kickBeat: number, loopStart: boolean, barStart: boolean) => {
     const seen = this.kickSeen;
     if (!seen || !this.kickBox) return;

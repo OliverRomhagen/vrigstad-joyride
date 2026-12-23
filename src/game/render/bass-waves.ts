@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { EPA_GREEN } from '#game/cast/epa-gang';
 import { BASS_WAVE, type BassWave, waveAt } from '#game/sim/bass-cannon';
 import { col } from '#world/three-legacy';
+import { disposeTrees } from './dispose-tree';
 import { INK_COLOR } from './ink-flag';
 
 const WAVES = 3; // in flight at once
@@ -111,18 +112,20 @@ export class BassWaves {
     b.ageS = 0;
   }
 
-  /** Once a frame, `dt` the frame's time (s): the waves in flight where they are, and the shockwaves on. */
-  update(waves: readonly BassWave[], dt: number) {
+  /** Once a frame, `dt` the frame's time (s): the waves in flight where they are, drawn `behindS` (s) short of where the
+   * last step left them (the share of a step the frame is yet to reach), and the shockwaves on. */
+  update(waves: readonly BassWave[], dt: number, behindS: number) {
     const calm = this.deps.calmMotion.matches;
     for (let i = 0; i < WAVES; i++) {
       const b = waves[i],
         { ring, ink } = this.marks[i];
       ring.visible = !!b;
-      for (let j = 0; j < HOOPS; j++) this.moveHoop(this.hoops[i][j], b, j);
+      const t = b ? Math.max(0, b.t - behindS) : -1;
+      for (let j = 0; j < HOOPS; j++) this.moveHoop(this.hoops[i][j], b, t, j);
       if (!b) continue;
       ring.position.set(b.x1, b.y1 - BASS_WAVE.TO_Y_M + OFF_GROUND_M, b.z1);
       ring.scale.setScalar(BASS_WAVE.RADIUS_M);
-      const coming = Math.min(1, b.t / BASS_WAVE.FLIGHT_S);
+      const coming = Math.min(1, t / BASS_WAVE.FLIGHT_S);
       ring.material.opacity = MARK_OPACITY * coming;
       ink.opacity = MARK_INK_OPACITY * coming;
     }
@@ -137,10 +140,15 @@ export class BassWaves {
     }
   }
 
-  // the `j`th hoop of wave `b`'s train, HOOP_TRAIL_S behind the one ahead, facing along its path and growing as it goes;
-  // hidden before it leaves and once it lands
-  private moveHoop({ ring, ink }: ReturnType<typeof greenRing>, b: BassWave | undefined, j: number) {
-    const t = b ? b.t - j * HOOP_TRAIL_S : -1;
+  /** Takes its rings out of the scene and frees their geometries and materials. */
+  dispose() {
+    disposeTrees([...this.hoops.flat(), ...this.marks, ...this.bursts].map(r => r.ring));
+  }
+
+  // the `j`th hoop of wave `b`'s train, drawn `waveS` (s) into its flight, HOOP_TRAIL_S behind the one ahead, facing along
+  // its path and growing as it goes; hidden before it leaves and once it lands
+  private moveHoop({ ring, ink }: ReturnType<typeof greenRing>, b: BassWave | undefined, waveS: number, j: number) {
+    const t = b ? waveS - j * HOOP_TRAIL_S : -1;
     ring.visible = !!b && t >= 0 && t < BASS_WAVE.FLIGHT_S;
     if (!b || !ring.visible) return;
     const u = t / BASS_WAVE.FLIGHT_S;

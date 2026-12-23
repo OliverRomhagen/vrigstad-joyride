@@ -4,6 +4,7 @@ import { type CrewCannonDeps, CrewsLab } from '#game/crews-lab';
 import { DMG_MAX } from '#game/health';
 import { BASS_CANNON, type Blast, type KickTrack } from '#game/sim/bass-cannon';
 import { mountAt, mountHeading } from '#game/sim/car-mount';
+import { BOARD_S, CrewMode } from '#game/sim/crews';
 import { BASS_BOX_MOUNT } from '#game/sim/parts/bass-box';
 import { specFor } from '#game/sim/vehicle-spec';
 
@@ -17,7 +18,8 @@ function setUp() {
     blasts: { x: number; z: number; heading: number; b: Blast }[] = [],
     sent: { x: number; z: number; tx: number; tz: number }[] = [],
     toasts: string[] = [];
-  const cannon: CrewCannonDeps & { driving: Car | null } = {
+  const cannon: CrewCannonDeps & { driving: Car | null; hidden: boolean } = {
+    hidden: false,
     kicks: KICKS,
     driving: null,
     beatOf: () => null,
@@ -165,5 +167,41 @@ describe("EPA-gänget's bass cannon (#2136)", () => {
     run(0.1);
     expect(lab.report[0].mode).toBe('STRANDED');
     expect(lab.report[0].angry).toBe(false);
+  });
+
+  it('loses you when you respawn or hide in a safehouse', () => {
+    const { lab, car, cannon, behind, run } = setUp();
+    behind(5);
+    lab.provoke(car);
+    lab.calm(); // Gripen!, R or knocked out
+    expect(lab.report[0].angry).toBe(false);
+    lab.provoke(car);
+    cannon.hidden = true; // ducked into a door under their fire: still after you
+    run(0.1);
+    expect(lab.report[0].angry).toBe(true);
+    behind(61); // in a house further than the police must be to lose you
+    run(0.1);
+    expect(lab.report[0].angry).toBe(false);
+  });
+
+  it('keeps its gunner on the load bed to the end of a lap, down only at the spot', () => {
+    const { lab, car, behind, run } = setUp();
+    const crew = lab.crews[0];
+    behind(5);
+    lab.provoke(car);
+    run(0.1);
+    expect(lab.rides(crew)).toBe(true);
+    crew.state.mode = CrewMode.CRUISE; // off on a lap
+    lab.calm();
+    run(0.1);
+    expect(lab.mans(crew)).toBe(false);
+    expect(lab.rides(crew)).toBe(true); // not off a moving car
+    crew.state.mode = CrewMode.HANG; // back at the spot, the others walking out of its doors
+    crew.state.fromCar = true;
+    crew.state.modeS = 0;
+    run(0.1);
+    expect(lab.rides(crew)).toBe(true);
+    run(BOARD_S);
+    expect(lab.rides(crew)).toBe(false);
   });
 });

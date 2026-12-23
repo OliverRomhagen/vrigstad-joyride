@@ -39,7 +39,7 @@ describe('BassBoxes', () => {
   it('plays a box from each car that wears one, and none from a car without', () => {
     const cars = [car(0, 0, 0), car(10, 0, 0, false)];
     const { boxes, sources, shown } = setup(cars);
-    boxes.update(0.016);
+    boxes.update(0.016, 1);
     expect(boxes.count).toBe(1);
     expect(sources.map(s => s.piece)).toEqual(['epa-dunk']);
     expect(shown[0]).toEqual([{ mesh: cars[0].mesh, beat: 3.5, yaw: 0, armed: false }]);
@@ -48,14 +48,14 @@ describe('BassBoxes', () => {
   it('stops a box whose car is gone or took it off, and starts one on a car that put it on', () => {
     const cars = [car(0, 0, 0), car(10, 0, 0, false)];
     const { boxes, sources, removed } = setup(cars);
-    boxes.update(0.016);
+    boxes.update(0.016, 1);
     cars[0].parts = {};
     cars[1].parts = { [PART_SLOTS.BASS_BOX]: BASS_BOX_OPTIONS.GANG };
-    boxes.update(0.016);
+    boxes.update(0.016, 1);
     expect(removed).toEqual([sources[0]]);
     expect(boxes.count).toBe(1);
     cars.length = 0;
-    boxes.update(0.016);
+    boxes.update(0.016, 1);
     expect(removed).toEqual([sources[0], sources[1]]);
     expect(boxes.count).toBe(0);
   });
@@ -63,12 +63,12 @@ describe('BassBoxes', () => {
   it('falls silent and shows no beat while its driver has it off, and plays at its knob', () => {
     const cars = [car(0, 0, 0)];
     const { boxes, sources, shown } = setup(cars);
-    boxes.update(0.016);
+    boxes.update(0.016, 1);
     expect(sources[0].gain?.()).toBe(1); // the knob where it starts: the piece as mixed
     cars[0].bassBoxStep = BASS_BOX_START_STEP + 1;
     expect(sources[0].gain?.()).toBeGreaterThan(1);
     cars[0].bassBoxOff = true;
-    boxes.update(0.016);
+    boxes.update(0.016, 1);
     expect(sources[0].at({ x: 0, y: 0, z: 0 })).toBe(false);
     expect(shown[1]).toEqual([{ mesh: cars[0].mesh, beat: null, yaw: 0, armed: false }]);
     expect(boxes.count).toBe(1); // it keeps its beat, to come back on it
@@ -78,7 +78,7 @@ describe('BassBoxes', () => {
     const waiting = car(0, 0, 0);
     (waiting as { mesh?: THREE.Group }).mesh = undefined;
     const { boxes } = setup([waiting]);
-    boxes.update(0.016);
+    boxes.update(0.016, 1);
     expect(boxes.count).toBe(0);
   });
 });
@@ -103,8 +103,20 @@ describe('speakerOf', () => {
     cars[0].turretYaw = 0.7;
     const { boxes, shown } = setup(cars, () => true);
     expect(boxes.beatOf(cars[0])).toBeNull(); // before its first frame
-    boxes.update(0.016);
+    boxes.update(0.016, 1);
     expect(shown[0]).toEqual([{ mesh: cars[0].mesh, beat: 3.5, yaw: 0.7, armed: true }]);
     expect(boxes.beatOf(cars[0])).toBe(3.5);
+  });
+
+  it('draws the turret between where a step starts and where it leaves it (yawOf)', () => {
+    const cars = [car(0, 0, 0)];
+    const { boxes } = setup(cars);
+    boxes.update(0.016, 1);
+    boxes.remember();
+    cars[0].turretYaw = 0.1; // a step turns it
+    boxes.update(0.008, 0.5);
+    expect(boxes.yawOf(cars[0])).toBeCloseTo(0.05);
+    boxes.update(0.008, 1);
+    expect(boxes.yawOf(cars[0])).toBeCloseTo(0.1);
   });
 });

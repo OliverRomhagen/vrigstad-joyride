@@ -26,6 +26,8 @@ interface Box {
   readonly source: MusicSource;
   readonly remove: () => void;
   readonly shown: { mesh: RenderedCar['mesh']; beat: number | null; yaw: number; armed: boolean };
+  /** its car's turret yaw before the latest step (rad): drawn between it and the yaw the step left */
+  yawWas: number;
   /** the frame it was last seen on a car wearing it */
   frame: number;
 }
@@ -48,8 +50,20 @@ export class BassBoxes {
     return this.boxes.size;
   }
 
-  /** Once a frame, `dt` its time (s): a box for each car that now wears one, none for a car gone or one that took it off. */
-  update(dt: number) {
+  /** How far `car`'s turret is drawn turned (rad, as the car's `turretYaw`): between the last two steps' turns, for the
+   * gunner standing on it (render/crew-members.ts) to turn with it. */
+  yawOf(car: RenderedCar): number {
+    return this.boxes.get(car)?.shown.yaw ?? car.turretYaw;
+  }
+
+  /** Before each of the game's steps: where each turret is, so it is drawn between where a step starts and leaves it. */
+  remember = () => {
+    for (const box of this.boxes.values()) box.yawWas = box.car.turretYaw;
+  };
+
+  /** Once a frame, `dt` its time (s) and `alpha` (0 to 1) of the way through the step after the last: a box for each car
+   * that now wears one, none for a car gone or one that took it off. */
+  update(dt: number, alpha: number) {
     const { deps, boxes } = this;
     const frame = ++this.frame;
     for (const car of deps.cars) {
@@ -67,7 +81,7 @@ export class BassBoxes {
       }
       box.shown.mesh = box.car.mesh;
       box.shown.beat = box.car.bassBoxOff ? null : deps.music.beatOf(box.source); // switched off, no rings either
-      box.shown.yaw = box.car.turretYaw;
+      box.shown.yaw = box.yawWas + (box.car.turretYaw - box.yawWas) * alpha; // clamped to its stops, never wraps
       box.shown.armed = deps.armed(box.car);
       this.shown.push(box.shown);
     }
@@ -84,7 +98,8 @@ export class BassBoxes {
       car,
       source,
       remove: this.deps.music.add(source),
-      shown: { mesh: car.mesh, beat: null, yaw: 0, armed: false },
+      shown: { mesh: car.mesh, beat: null, yaw: car.turretYaw, armed: false },
+      yawWas: car.turretYaw,
       frame: this.frame,
     };
     this.boxes.set(car, box);
