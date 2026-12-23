@@ -1,4 +1,4 @@
-<!-- The marketing page (#170): what the game is, its trailer, a getaway to poke at on the real map, and the way in. It has
+<!-- The marketing page (#170): what the game is, its teaser, a getaway to poke at on the real map, and the way in. It has
      its own header and footer, not the wiki's (+layout.svelte), and its own look (landing.css). -->
 <script lang="ts">
 import ArrowDown from '@lucide/svelte/icons/arrow-down';
@@ -10,13 +10,12 @@ import MapPin from '@lucide/svelte/icons/map-pin';
 import Play from '@lucide/svelte/icons/play';
 import Siren from '@lucide/svelte/icons/siren';
 import Smartphone from '@lucide/svelte/icons/smartphone';
+import Tractor from '@lucide/svelte/icons/tractor';
 import { SAFE_S, SAFE_SEEN_M, SAFEHOUSES } from '#game/places';
 import { EVADE_DIST_M, EVADE_S } from '#game/police';
 import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import BrandIcon from '#lib/landing/BrandIcon.svelte';
 import Getaway from '#lib/landing/Getaway.svelte';
-import HeroVillage from '#lib/landing/HeroVillage.svelte';
-import RoadSign, { SignKind } from '#lib/landing/RoadSign.svelte';
 import Nightfall from '#lib/Nightfall.svelte';
 import { DISCORD_URL, GAME_URL, LIVE_SITE_URL, MAP_URL, MEDIA_URL, SOURCE_URL, tabTitle } from '#lib/site';
 import { resolve } from '$app/paths';
@@ -25,46 +24,37 @@ import '#lib/landing/landing.css';
 let { data } = $props();
 
 // the poster is on the live site: only the deploy copies media/ next to the pages, so a preview and `pnpm run dev` have
-// none of their own. The trailers are in the media bucket (MEDIA_URL), never in the repo, and are fetched only once
-// someone plays one: until then a still stands in for the newest, and a visit asks the bucket's host for nothing. A new
-// release's trailer (tools/trailer, `pnpm run release-trailer`) changes the version here and its still by hand: the release
-// cut writes no still, so media/release-still.jpg is its frame at 22 s, taken with ffmpeg and stripped of its metadata
-const TRAILER_VERSION = 'v0.1.0';
-const TRAILER = `release-${TRAILER_VERSION}.mp4`;
+// none of their own. The teaser is in the media bucket (MEDIA_URL), never in the repo, and is fetched only once
+// someone plays it: until then its still at 0.5 s (media/teaser-still.jpg) stands in for it, and a visit asks the bucket's host for nothing
 const LIVE_MEDIA_URL = `${LIVE_SITE_URL}media/`;
 
 const FEATURES = [
   {
-    sign: SignKind.INFO,
     icon: MapPin,
     title: 'The real Vrigstad',
     text: 'Every building, road, field and lake comes from OpenStreetMap and real elevation data. Drive past the church, round Slättsjön, up Gästgivaregatan.',
   },
   {
-    sign: SignKind.WARNING,
     icon: Siren,
     title: 'Police with patience',
     text: `Up to three stars, one police car each. Lose them for ${EVADE_S} seconds and they go back to their coffee.`,
   },
   {
-    sign: SignKind.INFO,
     icon: House,
     title: 'Safehouses',
     text: `${SAFEHOUSES.length} houses around the village. Get inside with no police within ${SAFE_SEEN_M} m, lie low for ${SAFE_S} seconds, and the stars are gone.`,
   },
   {
-    sign: SignKind.SLOW_VEHICLE,
+    icon: Tractor,
     title: 'The EPA-traktor',
     text: `A car legally limited to ${Math.round(VEHICLE_SPECS.epa.max * 3.6)} km/h, a Swedish rural classic. Perfect for getaways, if nobody is chasing you.`,
   },
   {
-    sign: SignKind.WARNING,
     icon: Cat,
     title: 'Cats',
     text: "They live around the village. Some let you pet them. Some don't. A treat helps.",
   },
   {
-    sign: SignKind.INFO,
     icon: Smartphone,
     title: 'Plays on your phone',
     text: 'No install, no account. Open the link, press Start. A stick and buttons appear on touch screens.',
@@ -151,27 +141,25 @@ const OLD_GAME_LINK_REDIRECT =
         <span class="hint" aria-live="polite">{HINTS[heroStars]}</span>
       </div>
     </div>
-    <div class="village"><HeroVillage stars={heroStars} /></div>
   </header>
 
   <main>
     <section id="trailer">
       <div class="wrap">
-        <p class="kicker">The {TRAILER_VERSION} trailer · turn the sound on</p>
-        <h2>What's new in <em>Småland</em></h2>
+        <p class="kicker">The teaser · turn the sound on</p>
+        <h2>Fifty seconds of <em>Småland</em></h2>
         <div class="screen">
           <!-- svelte-ignore a11y_media_has_caption -->
-          <!-- biome-ignore lint/a11y/useMediaCaption: the trailer has no speech, only synthesised music and engines (tools/trailer/audio-release.js); its label describes what it shows -->
+          <!-- biome-ignore lint/a11y/useMediaCaption: the teaser has no speech, only synthesised music and engines (tools/trailer/synth.js); its label describes what it shows -->
           <video
             controls
             playsinline
             preload="none"
-            poster="{LIVE_MEDIA_URL}release-still.jpg"
-            src="{MEDIA_URL}{TRAILER}"
-            aria-label="Trailer of {TRAILER_VERSION}: the village from the air, a motocross bike off Hagabanan's jumps, the red Volvo 240 drifting through the village, cats in eleven coats, a moose by the verge, the garage's paint and neon, Plåt-Pelle's scrapyard, an RC plane over the rooftops, and the title card"
+            poster="{LIVE_MEDIA_URL}teaser-still.jpg"
+            src="{MEDIA_URL}teaser.mp4"
+            aria-label="Teaser trailer: the village from the air, a red Volvo 240 chased by three police cars, an EPA-traktor at 30 km/h, and the title card"
           ></video>
         </div>
-        <p class="note">Or the first one: <a href="{MEDIA_URL}teaser.mp4">the teaser, fifty seconds</a>.</p>
       </div>
     </section>
 
@@ -202,7 +190,7 @@ const OLD_GAME_LINK_REDIRECT =
         <ul class="grid">
           {#each FEATURES as f (f.title)}
             <li>
-              <RoadSign kind={f.sign} icon={f.icon} />
+              <f.icon size="1.75rem" strokeWidth={2} aria-hidden="true" />
               <h3>{f.title}</h3>
               <p>{f.text}</p>
             </li>
@@ -273,15 +261,9 @@ section {
     var(--road) 100%
   );
 }
-/* the village by day along the hero's foot, over the darkening into the page and under the words */
-.hero .village {
-  position: absolute;
-  inset: auto 0 0;
-  z-index: 1;
-}
 .hero .wrap {
   position: relative;
-  z-index: 2;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: 24px;
@@ -399,9 +381,8 @@ nav {
 .hint {
   display: block;
   font-size: 0.8125rem;
+  color: var(--muted);
   margin-top: 6px;
-  color: var(--cream); /* not muted: on a wide window it sits over the village's haze, which needs the brighter text */
-  text-shadow: 0 1px 4px var(--road);
 }
 /* Three stars on the hero: blue lights at the window's edges. The two sides alternate, 2.5 flashes a second in all, under WCAG
    2.3.1's three, and hold still with reduced motion. */
@@ -445,7 +426,7 @@ nav {
   }
 }
 
-/* ---------- trailer ---------- */
+/* ---------- teaser ---------- */
 #trailer {
   padding-top: 24px;
 }
@@ -477,19 +458,15 @@ nav {
 }
 
 /* ---------- features ---------- */
-/* the numbers in the grid's columns, each under a gold rule like the one under the hero's tagline */
 .stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 24px;
+  display: flex;
+  gap: clamp(24px, 6vw, 72px);
+  flex-wrap: wrap;
   margin-top: 36px;
 }
 .stats div {
-  font: 700 clamp(2.75rem, 6vw, 4rem) / 1 var(--font);
+  font: 700 clamp(2.75rem, 7vw, 4.5rem) / 1 var(--font);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  padding-top: 14px;
-  border-top: 2px solid var(--gold);
 }
 .stats small {
   display: block;
@@ -506,7 +483,7 @@ nav {
   background: var(--line);
   border: 1px solid var(--line);
   border-radius: 6px;
-  overflow: clip; /* not hidden, which would make the grid the scroller the cards' step-in follows */
+  overflow: hidden;
   margin: 40px 0 0;
   padding: 0;
   list-style: none;
@@ -514,10 +491,11 @@ nav {
 .grid li {
   background: var(--road);
   padding: 26px 24px 28px;
+  color: var(--gold);
 }
 .grid h3 {
   font-size: 1.625rem;
-  margin: 14px 0 8px;
+  margin: 12px 0 8px;
   color: var(--cream);
 }
 .grid p {
@@ -525,43 +503,9 @@ nav {
   color: var(--muted);
   font-size: 1rem;
 }
-/* the cards step in as they come into view, each column a beat behind the one to its left; a browser without scroll-driven
-   animations shows them as they are. The ranges are in pixels, not the card's height, so a card taller than the window (zoomed,
-   or a phone on its side) is done fading before its text is read */
-@media screen and (prefers-reduced-motion: no-preference) {
-  @supports (animation-timeline: view()) {
-    .grid li {
-      animation: step-in linear both;
-      animation-timeline: view();
-      animation-range: entry 0px entry 120px;
-    }
-    /* a beat for each column to the left: three columns on a desktop, two on a tablet, none on a phone */
-    @media (min-width: 901px) {
-      .grid li:nth-child(3n + 2) {
-        animation-range: entry 40px entry 160px;
-      }
-      .grid li:nth-child(3n + 3) {
-        animation-range: entry 80px entry 200px;
-      }
-    }
-    @media (min-width: 641px) and (max-width: 900px) {
-      .grid li:nth-child(2n + 2) {
-        animation-range: entry 40px entry 160px;
-      }
-    }
-  }
-}
-@keyframes step-in {
-  from {
-    opacity: 0;
-    translate: 0 12px;
-  }
-}
 
 /* ---------- finale and footer ---------- */
-/* the page starts by day and ends at nightfall: the last section's sky darkens into the dusk behind the village below */
 .finale {
-  background: linear-gradient(var(--road) 30%, var(--dusk));
   text-align: center;
   padding-bottom: 0; /* the village at nightfall, under it, is the end of the page */
 }
@@ -573,7 +517,6 @@ nav {
   margin-top: 36px;
 }
 footer {
-  background: var(--dusk);
   color: var(--muted);
   font-size: 0.875rem;
 }
@@ -589,14 +532,6 @@ footer {
 }
 
 @media (max-width: 900px) {
-  .stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 32px;
-  }
-  /* two columns of about 130 px on a 320 px phone: "6.1 km²" at the desktop floor would run into the next */
-  .stats div {
-    font-size: clamp(2.25rem, 11vw, 2.75rem);
-  }
   .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -604,19 +539,6 @@ footer {
 @media (max-width: 640px) {
   .grid {
     grid-template-columns: 1fr;
-  }
-  /* one column: the sign beside the title and text, as on a roadside post */
-  .grid li {
-    display: grid;
-    grid-template-columns: 56px 1fr;
-    column-gap: 18px;
-    align-items: start;
-  }
-  .grid li :global(.road-sign) {
-    grid-row: span 2;
-  }
-  .grid h3 {
-    margin-top: 4px;
   }
   .links {
     gap: 16px;

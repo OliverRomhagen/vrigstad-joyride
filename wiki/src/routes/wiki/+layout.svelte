@@ -1,6 +1,5 @@
 <script lang="ts">
 import ArrowRight from '@lucide/svelte/icons/arrow-right';
-import House from '@lucide/svelte/icons/house';
 import Menu from '@lucide/svelte/icons/menu';
 import Search from '@lucide/svelte/icons/search';
 import X from '@lucide/svelte/icons/x';
@@ -243,8 +242,6 @@ function drawer(dialog: HTMLDialogElement) {
     <div class="shell">
       <header class={['top', { scrolled }]}>
         <a class="brand" href="{resolve('/wiki')}/"><span lang="sv">Vrigstad</span> <b>wiki</b></a>
-        <!-- the way back to the front page, beside the way to the game; a phone has it in the drawer -->
-        <a class="home" href={resolve('/')}><House size="1em" strokeWidth={2.5} /> Front page</a>
         <a class="play" rel="external" href={GAME_URL}
           >Play<span class="play-long"> the game</span> <ArrowRight size="1em" strokeWidth={2.5} /></a
         >
@@ -302,7 +299,6 @@ function drawer(dialog: HTMLDialogElement) {
           <X size="1em" strokeWidth={2.5} /> Close
         </button>
       </div>
-      <a class="home" href={resolve('/')}><House size="1em" strokeWidth={2.5} /> Front page</a>
       {@render links()}
     </nav>
   </dialog>
@@ -394,29 +390,6 @@ function drawer(dialog: HTMLDialogElement) {
   cursor: pointer;
 }
 /* the village's sign (.brand) is in wiki.css: the marketing page wears it too */
-/* the way back to the front page: quieter than Play beside it, and on the menu button's pane, as the header's sky behind it is
-   too light for cream text before the page scrolls */
-.home {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  margin-left: auto;
-  font: 600 1rem var(--font);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--cream);
-  background: #1d1f2499;
-  border: 1px solid var(--hairline);
-  padding: 7px 12px;
-  border-radius: 6px;
-  text-decoration: none;
-}
-@media (hover: hover) {
-  .home:hover {
-    color: var(--gold);
-  }
-}
 /* a control with an icon beside its words: the two on one line, their middles level, and a finger's height */
 .menu,
 .play,
@@ -435,10 +408,6 @@ function drawer(dialog: HTMLDialogElement) {
   padding: 8px 11px 8px 14px; /* less on the icon's side, so the two sides look alike */
   border-radius: 6px;
   text-decoration: none;
-}
-/* the front page's link takes the free space before the two, and the header's gap is all that's between them */
-.home + .play {
-  margin-left: 0;
 }
 @media (hover: hover) {
   .play:hover {
@@ -655,8 +624,7 @@ footer p {
     white-space: nowrap;
     padding: 7px 10px;
   }
-  .top .play,
-  .top .home {
+  .top .play {
     display: none;
   }
   /* the drawer (below) takes the sidebar's place */
@@ -709,15 +677,6 @@ footer p {
   gap: 12px;
   margin-bottom: 8px;
 }
-/* under Play and Close, on their left edge: the drawer's list links reach out for their gold edge, this one doesn't, and the
-   drawer is dark enough to need no pane */
-.drawer .home {
-  display: flex;
-  padding: 0;
-  margin: 0 0 8px;
-  background: none;
-  border: 0;
-}
 .drawer-close {
   display: flex;
   font: 600 1.125rem var(--font);
@@ -738,7 +697,6 @@ footer p {
   display: inline-flex;
   margin: 0;
   padding: 7px 11px 7px 14px;
-  font-stretch: 75%; /* "Play the game" on one line beside Close from a 360 px phone up; on a narrower one it wraps */
   color: var(--road);
 }
 </style>
