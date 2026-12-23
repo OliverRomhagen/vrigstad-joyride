@@ -1,4 +1,4 @@
-import { makeRnd } from '../../world/random';
+import { makeRnd } from '#world/random';
 
 // Full strength is the compositor opacity at the settings slider's top, the grain as it was in the lab (#211); the
 // player's amount (0 to 1) scales it. Scale is CSS pixels per fine grain sample, independent of the renderer's
