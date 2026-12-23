@@ -224,7 +224,7 @@ export interface Car extends Point {
   limiterOff: boolean; // a tuned EPA-traktor's switch under the wheel is on: it drives as fast as a car
   neonOff: boolean; // its neon is switched off with N (flipNeon in sim/upgrades.ts); fitting new neon switches it on
   brk: boolean; // the brake lights (#304): the pedal, or traffic slowing harder than BRAKE_LIGHT_DECEL_MS2; written here, read only by car-lamps.ts
-  engineOff: boolean; // the game drives it, but it stands switched off, lamps and engine: a crew's car while they hang beside it (crews-lab.ts)
+  engineOff: boolean; // a crew's car standing switched off, lamps and engine, while they hang beside it (crews-lab.ts); read only in CarMode.CREW, so a car you just took runs at once
 }
 
 /** A new car standing still at (x, z), nose towards h. `color` is the caller's roll from T.cols, so the world's rolls stay in their order. */

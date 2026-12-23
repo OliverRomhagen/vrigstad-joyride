@@ -54,6 +54,8 @@ describe('lampState', () => {
   it("leaves a crew's car dark at night while it stands switched off, the crew beside it", () => {
     expect(lampState(car({ mode: CarMode.CREW, v: 0, engineOff: true }), 1, 0, lampsOff())).toEqual(lampsOff());
     expect(lampState(car({ mode: CarMode.CREW }), 1, 0, lampsOff()).head).toBeCloseTo(1); // out on its lap
+    // taken: lit from the moment you get in, before the crews' step clears its switch
+    expect(lampState(car({ mode: CarMode.PLAYER, engineOff: true }), 1, 0, lampsOff()).head).toBeCloseTo(1);
   });
 
   it('blinks only the hazards on a wreck, at HAZARD_HZ, from its own last hit', () => {

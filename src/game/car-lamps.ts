@@ -74,7 +74,7 @@ export function lampState(
     return out;
   }
   // nobody at the wheel, you included once you've got out, or a crew's car switched off while they hang beside it
-  if (c.mode === CarMode.PARKED || c.mode === CarMode.IDLE || c.engineOff) return out;
+  if (c.mode === CarMode.PARKED || c.mode === CarMode.IDLE || (c.mode === CarMode.CREW && c.engineOff)) return out;
   out.head = DRL_SHARE + (1 - DRL_SHARE) * dark;
   out.rear = REAR_RUN + REAR_DARK * dark;
   out.brake = c.brk ? 1 : 0;

@@ -34,7 +34,7 @@ export const isDrivenByOthers = (car: OtherCar, driven: OtherCar | null) =>
     car.mode === CarMode.POLICE ||
     car.mode === CarMode.CREW ||
     car.mode === CarMode.REMOTE) &&
-  !car.engineOff &&
+  !(car.mode === CarMode.CREW && car.engineOff) &&
   car.dmg < DMG_MAX;
 
 /**
