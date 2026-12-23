@@ -648,7 +648,9 @@ test.describe('game (index.html)', () => {
     // the lab loads behind its flag, and a failure to load only warns: without this, the plain game would pass
     await expect
       .poll(async () => (await state(page)).crews, { timeout: 60000 })
-      .toEqual([{ id: 'epa-ganget', mode: 'HANG', lapsLeft: 0, car: expect.objectContaining({ v: 0 }), angry: false, fired: 0 }]); // left alone, their bass cannon (#2136) is quiet
+      .toEqual([
+        { id: 'epa-ganget', mode: 'HANG', lapsLeft: 0, car: expect.objectContaining({ v: 0 }), angry: false, fired: 0 },
+      ]); // left alone, their bass cannon (#2136) is quiet
     const { car } = (await state(page)).crews[0];
     expect(Math.hypot(car.x - 80, car.z - 45)).toBeLessThan(3); // at their spot in the car park
     // the bass box on its bed plays EPA-dunk, heard from where `go crews` stands you
