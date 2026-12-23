@@ -29,11 +29,12 @@ export const BASS_BOX_KEYS = {
   DOWN: { CODE: 'Comma', LABEL: ',' },
   UP: { CODE: 'Period', LABEL: '.' },
 } as const;
-// the box's switch and knob on the speed plate, on a keyboard only: the pad has no room for them
-const bassBoxNote = (c: Car, coarse: boolean) =>
-  c.parts[PART_SLOTS.BASS_BOX] && !coarse
-    ? (c.bassBoxOff ? ' · music off' : ' · music on') +
-      ` (${BASS_BOX_KEYS.POWER.LABEL} · volume ${BASS_BOX_KEYS.DOWN.LABEL} and ${BASS_BOX_KEYS.UP.LABEL})`
+// beside "Get out", in a car with a bass box: its switch and its volume, as keys (the prompt shows on a keyboard only:
+// the pad has no room for them)
+const bassBoxNote = (c: Car) =>
+  c.parts[PART_SLOTS.BASS_BOX]
+    ? `<span class="also"><kbd>${BASS_BOX_KEYS.POWER.LABEL}</kbd>${c.bassBoxOff ? 'Music on' : 'Music off'}</span>` +
+      `<span class="also"><kbd>${BASS_BOX_KEYS.DOWN.LABEL}</kbd><kbd>${BASS_BOX_KEYS.UP.LABEL}</kbd>Volume</span>`
     : '';
 // the neon's switch on the speed plate, on a keyboard only: a touch screen has no button for it yet (#1844)
 const neonNote = (c: Car, coarse: boolean) =>
@@ -260,8 +261,14 @@ export class ActionPrompt {
           : '<kbd>E</kbd>Upgrade or paint the ' + carName(game.pcar),
       );
     } else if (game.inCar && game.pcar && !coarse) {
-      pr.hidden = tooFastToGetOut(game.pcar);
-      this.show(pr, '<kbd>E</kbd>Get out' + (this.g.hasDriverSeat ? viewNote(this.g.inDriverSeat) : ''));
+      // too fast to get out, only the bass box's keys stay: you play it while you drive
+      const fast = tooFastToGetOut(game.pcar),
+        music = bassBoxNote(game.pcar);
+      pr.hidden = fast && !music;
+      this.show(
+        pr,
+        fast ? music : '<kbd>E</kbd>Get out' + (this.g.hasDriverSeat ? viewNote(this.g.inDriverSeat) : '') + music,
+      );
     } else if (!game.inCar && this.g.remote?.prompt) {
       pr.hidden = this.g.menuOpen;
       const build = this.g.remote.buildPrompt;
@@ -293,9 +300,7 @@ export class ActionPrompt {
       $('kmh').textContent = String(Math.round(Math.abs(game.pcar.v) * 3.6));
       $('carname').textContent =
         carName(game.pcar) +
-        (wrecked(game.pcar)
-          ? ' · wrecked'
-          : limiterNote(game.pcar, coarse) + neonNote(game.pcar, coarse) + bassBoxNote(game.pcar, coarse));
+        (wrecked(game.pcar) ? ' · wrecked' : limiterNote(game.pcar, coarse) + neonNote(game.pcar, coarse));
     }
     $('p-limiter').hidden = !(game.inCar && game.pcar && hasLimiterSwitch(game.pcar));
     $('p-hop').hidden = !(game.inCar && game.pcar && hasHydraulics(game.pcar.parts));

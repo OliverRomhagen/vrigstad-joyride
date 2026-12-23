@@ -166,6 +166,7 @@ body { isolation: isolate; }
   font: 600 18px var(--display); letter-spacing: .03em; white-space: nowrap; }
 #prompt .also { margin-left: 16px; opacity: .6; font-size: 15px; }   /* a second key beside the first (V in a car): there, quieter */
 #prompt .also kbd { font-size: 13px; min-width: 18px; }
+#prompt .also:first-child { margin-left: 0; }   /* the quieter keys on their own (the bass box's, driving too fast to get out) */
 #prompt .icon { vertical-align: -0.12em; }   /* a Lucide icon, level with the words beside it */
 /* a named character's who chip on touch (#1476): the one part of the prompt that takes a tap, at least 44 px for a finger,
    at the left end */
