@@ -656,6 +656,12 @@ test.describe('game (index.html)', () => {
       .poll(async () => (await state(page)).sound.placedMusic, { timeout: 30_000 })
       .toEqual({ heard: 'epa-dunk', sources: 1 });
     expect((await state(page)).sound.bassBoxes).toBe(1);
+    // turned on you, the gunner mans the box and fires on its kicks, counted on the game's clock: slow software frames
+    // only slow it down
+    await page.keyboard.press('Backquote');
+    await page.locator('#devcon input').fill('crews angry');
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await state(page)).crews[0].fired, { timeout: 60_000 }).toBeGreaterThan(0);
     expect(errors).toEqual([]);
   });
 
