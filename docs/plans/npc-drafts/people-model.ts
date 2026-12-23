@@ -53,6 +53,10 @@ import {
 } from '../../../src/game/cast/knallen';
 import { paintGrime } from '../../../src/game/render/cast-mesh';
 import { boxGeo, mergeGeo, paintMat, personParts } from '../../../src/game/render/models';
+import { EPA_CREW } from '../../../src/game/sim/crew-epa-gang';
+import { BOARD_S, CrewMode, type CrewState, memberAt, newCrew, type Pose } from '../../../src/game/sim/crews';
+import { specFor } from '../../../src/game/sim/vehicle-spec';
+import { makeRnd } from '../../../src/world/random';
 
 /** One kind of villager, with the colours each variant dresses them in. */
 interface Villager {
@@ -1929,6 +1933,109 @@ export function cardGame(edges: Edges = Edges.BOX): THREE.Group {
   const g = new THREE.Group();
   g.add(single(CARD_TABLE), props, k, d);
   return g;
+}
+
+// ---------- EPA-gänget as a crew: at their spot by their EPA ----------
+// The game's first crew (?lab=crews, src/game/sim/crews.ts) staged beside their gang EPA, which the page draws through the
+// game's own VehicleVisuals with the crew's paint, decal and parts (preview.html). The first two are placed by the game's
+// own memberAt, so they show exactly where the game puts the three; the third is a pose the game doesn't do yet. The car
+// stands at the origin side-on to the camera, nose to +x.
+export const CrewScene = { HANG: 'hang', BOARD: 'board', TAILGATE: 'tailgate' } as const;
+export type CrewScene = (typeof CrewScene)[keyof typeof CrewScene];
+/** where the car stands: at the origin, nose to +x (a heading of π/2, as the game measures one) */
+const CREW_CAR: Pose = { x: 0, z: 0, h: Math.PI / 2 };
+// a member drawn where `at` puts them, as render/crew-members.ts does: the cast faces +z, a heading of 0 looks along −z
+function placed(person: CastPerson, at: Pose, edges: Edges): THREE.Group {
+  const g = drawn(person, edges);
+  g.position.set(at.x, 0, at.z);
+  g.rotation.y = Math.PI - at.h;
+  return g;
+}
+// the crew as the game holds it, parked at the car's pose: hanging, or `boardS` into getting in
+function crewState(mode: CrewMode, waitS: number): CrewState {
+  const s = newCrew(EPA_CREW, makeRnd(704));
+  s.spot = { ...CREW_CAR };
+  s.mode = mode;
+  s.waitS = waitS;
+  return s;
+}
+
+// The tailgate: a pose the game doesn't do yet (#704 has them only stand in the arc). The girl sat on the load bed's
+// back edge, legs over it, the tall one leant on the rear corner beside her, and the DJ's speaker up on the roof playing,
+// his arms free at last, stood back to listen.
+// Where on the Duett's model (media/vehicles/duett-p210-epa.glb) they sit and the speaker stands, measured off it in the
+// car's frame, m ahead of the car's middle: the model is 4.1 m long, its back 2.31 m behind the car's middle, where the
+// spec (sim/vehicle-spec.ts) has 4.8 m, and its cab roof 1.75 m up, where the spec has 1.56 m
+const TAILGATE = { backM: -2.31, topM: 1.08 },
+  CAB_ROOF = { alongM: -0.3, topM: 1.75 };
+/** a body sat on an edge `seatY` high, the legs hanging over it rather than down to the ground (seated's are) */
+function perched(person: CastPerson, seatY: number): CastPerson {
+  const b = person.body,
+    dy = seatY - b.hipY,
+    [trousers, boot, ...soles] = b.leg,
+    shinM = Math.min(trousers[1] * 0.55, seatY - boot[1]),
+    // the trainers' bottom, off the ground, and their soles under it
+    footY = seatY - shinM - boot[1],
+    legs = (
+      [
+        [trousers[0], 0.16, 0.42, b.legX, seatY, 0.17, trousers[6]], // the thighs, out over the edge,
+        [trousers[0], shinM, trousers[2], b.legX, seatY - shinM / 2, 0.36, trousers[6]], // the shins, hanging,
+        [boot[0], boot[1], boot[2], b.legX, footY + boot[1] / 2, 0.4, boot[6]], // the trainers
+        ...soles.map((p): BoxPart => [p[0], p[1], p[2], b.legX, footY, 0.4, p[6]]),
+      ] satisfies BoxPart[]
+    ).flatMap(mirrored);
+  return {
+    ...person,
+    head: lifted([person.head], 0, dy, 0)[0],
+    body: { ...b, leg: [], body: [...lifted(b.body, 0, dy, 0), ...legs] },
+  };
+}
+const SPEAKER_WHITE = '#e4e4e0';
+// the DJ's raised arm and the speaker on his shoulder, off him (cast/epa-gang.ts): anything of his left of 0.2 m up
+// past his elbow
+const DJ = EPA_GANG[EpaGangId.EPA_SHORT],
+  DJ_SPEAKER_ARM = DJ.body.body.filter(p => p[3] < -0.2 && p[4] > 1.1),
+  // his right arm and hand mirrored to his left, hanging
+  DJ_LEFT_ARM: BoxPart[] = DJ.body.body
+    .filter(p => p[3] > 0.25 && p[4] > 0.68 && p[4] < 1.0)
+    .map((p): BoxPart => [p[0], p[1], p[2], -p[3], p[4], p[5], p[6]]),
+  dj = (): CastPerson => ({
+    ...DJ,
+    body: { ...DJ.body, body: [...DJ.body.body.filter(p => !DJ_SPEAKER_ARM.includes(p)), ...DJ_LEFT_ARM] },
+  });
+/** the speaker on the roof, lying along the car, in the car's frame (x along it to the nose, z to its right) */
+const ROOF_SPEAKER: BoxPart[] = [
+  [0.36, 0.14, 0.13, 0, 0.07, 0, SPEAKER_WHITE],
+  ...[-0.18, 0.18].map((x): BoxPart => [0.02, 0.145, 0.135, x, 0.07, 0, EPA_GREEN]),
+];
+
+/** The three of EPA-gänget in a crew scene, and where their car stands, for the page to put the car under them. */
+export function epaCrew(scene: CrewScene, edges: Edges = Edges.BOX): { people: THREE.Group; car: Pose } {
+  const g = new THREE.Group(),
+    members = EPA_CREW.members;
+  if (scene === CrewScene.TAILGATE) {
+    const spec = specFor(EPA_CREW.ride.type),
+      back = TAILGATE.backM,
+      [tall, girl] = members,
+      // the girl on the tailgate's top edge, facing out the back (−x)
+      sat = placed(perched(girl, TAILGATE.topM), { x: back + 0.12, z: 0.25, h: -Math.PI / 2 }, edges),
+      // the tall one leant on the rear corner on the camera's side, facing out across the car park
+      leant = placed(tall, { x: back + 0.35, z: spec.widthM / 2 + 0.3, h: Math.PI }, edges),
+      // the DJ stood back off the boot, turned to the roof to listen
+      him = placed(dj(), { x: back - 1.4, z: 0.7, h: Math.PI / 2 + 0.35 }, edges),
+      speaker = single(ROOF_SPEAKER);
+    leant.rotation.x = -0.08; // his weight back against the car
+    speaker.position.set(CAB_ROOF.alongM, CAB_ROOF.topM, 0);
+    g.add(sat, leant, him, speaker);
+    return { people: g, car: CREW_CAR };
+  }
+  const s = crewState(
+      scene === CrewScene.BOARD ? CrewMode.BOARD : CrewMode.HANG,
+      scene === CrewScene.BOARD ? BOARD_S / 2 : EPA_CREW.hangS[0],
+    ),
+    at: Pose = { x: 0, z: 0, h: 0 };
+  for (let i = 0; i < members.length; i++) g.add(placed(members[i], memberAt(s, EPA_CREW, CREW_CAR, i, at), edges));
+  return { people: g, car: CREW_CAR };
 }
 
 // ---------- faces ----------

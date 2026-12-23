@@ -485,9 +485,10 @@ import { boxGeo, carGeo, carMatFor, paintMat } from '/src/game/render/models.ts'
 import { platPelle } from '/src/game/render/skroten.ts';
 import { gameLights, pixelRatio, SUN_DIR, setUpRenderer } from '/src/game/render/stage.ts';
 import { ToonStyle } from '/src/game/render/toon-style.ts';
-import { isPaintedPanel, VEHICLES, vehicleDefinition } from '/src/game/render/vehicle-registry.ts';
+import { isPaintedPanel, pickVariant, VEHICLES, vehicleDefinition } from '/src/game/render/vehicle-registry.ts';
 import { VehicleVisuals } from '/src/game/render/vehicle-visuals.ts';
 import { addBuildings } from '/src/game/render/world-meshes.ts';
+import { EPA_CREW } from '/src/game/sim/crew-epa-gang.ts';
 import { VEHICLE_SPECS } from '/src/game/sim/vehicle-spec.ts';
 import { FURNITURE_MODELS } from '/src/world/mesh/street-furniture.ts';
 import { col, srgb } from '/src/world/three-legacy.ts';
@@ -511,10 +512,12 @@ import {
   CAMO_DARK,
   CAMO_OLIVE,
   CAMO_STONE,
+  CrewScene,
   cardGame,
   draftPerson,
   EDGES_NAMES,
   Edges,
+  epaCrew,
   GLOVE,
   handOf,
   headOf,
@@ -531,6 +534,26 @@ import {
 const KAPAREN_SCENE = 'kaparen'; // Kaparen beside his bike, in the scenes
 const KNALLEN_SCENE = 'knallen-shop'; // Knallen at a stop, his shop set out, in the scenes
 const CARDS_SCENE = 'knallen-cards'; // Knallen and Dragen at poker over the pack, in the scenes
+// EPA-gänget as the game's crew (?lab=crews) by their gang EPA, in the scenes: `crew:hang`, `crew:board`, `crew:tailgate`
+const CREW_PREFIX = 'crew';
+const CREW_SCENES = {
+  [CrewScene.HANG]: {
+    name: 'EPA-gänget at their spot',
+    note: 'The three in the arc behind their EPA’s boot, where the game’s crew rules put them (?lab=crews)',
+    caption: 'EPA-gänget hanging at their spot behind Hemköp, placed by the game’s own crew rules, by their gang EPA',
+  },
+  [CrewScene.BOARD]: {
+    name: 'EPA-gänget getting in',
+    note: 'Halfway from the arc to their doors, as the game walks them when they set off on a lap',
+    caption: 'EPA-gänget halfway to their doors, setting off on a lap: the driver’s side for the tall one and the DJ',
+  },
+  [CrewScene.TAILGATE]: {
+    name: 'EPA-gänget on the tailgate',
+    note: 'A pose the game doesn’t do yet: sat on the tailgate, leant on the car, the speaker on the roof',
+    caption:
+      'Not in the game yet: the girl on the tailgate, the tall one leant on the corner, the DJ’s speaker up on the roof',
+  },
+};
 
 const K = BodyKind;
 const q = new URLSearchParams(location.search);
@@ -810,6 +833,14 @@ const LIBRARY = [
     status: Status.DRAFT,
     note: 'The pack laid down for a table, poker by the lamp; Dragen has an ace up his sleeve',
   },
+  ...Object.entries(CREW_SCENES).map(([scene, { name, note }]) => ({
+    id: `${CREW_PREFIX}:${scene}`,
+    name,
+    category: Category.SCENES,
+    family: 'Crews',
+    status: scene === CrewScene.TAILGATE ? Status.SKETCH : Status.DRAFT,
+    note,
+  })),
 ];
 const ENTRIES = new Map(LIBRARY.map(e => [e.id, e]));
 const CAST = kindsOf('d'); // the whole cast in the order it stands, each neighbour a contrast
@@ -1252,6 +1283,53 @@ function knallenScene() {
   };
 }
 
+// ---------- EPA-gänget as a crew, by their gang EPA ----------
+// The car as the game draws a crew's: its GLB through the game's VehicleVisuals, in the crew's paint, decal and parts
+// (sim/crew-epa-gang.ts), with a box of its size in the gang's green standing in while it loads or if it fails. A loader
+// of its own, as each scene attaches a car to it and frees it with the scene.
+const crewCars = new VehicleVisuals(false);
+const LOAD_WAIT_MS = 50;
+async function crewCar(ride, at) {
+  const spec = VEHICLE_SPECS[ride.type],
+    fallback = new THREE.Mesh(
+      boxGeo([[spec.widthM, spec.roofM, spec.lengthM, 0, spec.roofM / 2, 0, ride.color]]),
+      paintMat,
+    ),
+    car = { mesh: new THREE.Group(), x: at.x, z: at.z, h: at.h, v: 0, parts: { ...ride.parts } };
+  car.mesh.add(fallback);
+  car.mesh.position.set(at.x, 0, at.z);
+  car.mesh.rotation.y = -at.h; // a −z-forward model, as the game turns its cars
+  const def = vehicleDefinition(pickVariant(ride.type, 0));
+  // fetched first from this page's BASE_URL (see vehicle()): the loader keeps it by id, so the car's load finds it there
+  // and never tries the registry's url relative to this page
+  await crewCars.template({ id: def.id, url: `${import.meta.env.BASE_URL}${def.url}` }).catch(() => null);
+  crewCars.attach(car, def.id, fallback, ride.color);
+  crewCars.decorate(car, ride.decal, ride.color);
+  crewCars.update(at, 1); // picks it to draw in detail, which starts the load
+  while (crewCars.state(car)?.status === 'loading') await new Promise(r => setTimeout(r, LOAD_WAIT_MS));
+  crewCars.update(at, 0); // the worn parts' first frame (the LED sign, the dice)
+  // its geometry and materials are the loader's and the car's own: freed by the loader, with the stand-in's box
+  car.mesh.userData.shared = true;
+  car.mesh.userData.owned = [fallback.geometry, { dispose: () => crewCars.dispose(car) }];
+  return car.mesh;
+}
+async function crewScene(scene) {
+  const g = new THREE.Group(),
+    { people, car: at } = epaCrew(scene, state.edges),
+    car = await crewCar(EPA_CREW.ride, at),
+    grass = new THREE.Mesh(
+      new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2),
+      new THREE.MeshLambertMaterial({ color: col('#8a8a84') }), // the car park's tarmac, not inked, as the lawn
+    );
+  grass.position.y = -0.005;
+  grass.receiveShadow = true;
+  people.traverse(n => {
+    if (n.isMesh) n.castShadow = n.receiveShadow = true;
+  });
+  g.add(car, people);
+  return { model: g, lawn: grass, caption: CREW_SCENES[scene].caption, context: true, fit: [g], fitK: 2.2 };
+}
+
 const PERSON_KINDS = new Set(Object.values(K));
 const inMenu = id => ENTRIES.has(id);
 // a lineup shows a page of at most 8 (3 on a phone), so nobody in it is too small to judge
@@ -1312,6 +1390,7 @@ function build(id) {
   if (kind === 'ctx' && CONTEXT_CARS.some(c => c.id === rest)) return inContext(rest);
   if (id === KAPAREN_SCENE) return kaparenScene();
   if (id === KNALLEN_SCENE) return knallenScene();
+  if (kind === CREW_PREFIX && Object.hasOwn(CREW_SCENES, rest)) return crewScene(rest);
   if (id === CARDS_SCENE) {
     const g = cardGame(state.edges);
     g.traverse(n => {

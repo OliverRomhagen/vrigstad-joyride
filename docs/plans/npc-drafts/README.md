@@ -231,6 +231,14 @@ and a silage bale. **Props** shows each piece of street furniture on its own, or
 other props (the kiosk, Skroten's workshop and yard, the shooting range, the trees) aren't in it yet: most are built
 inside their scenes' classes and would need exporting from the game's code first.
 
+### EPA-gänget as a crew
+
+**Scenes → Crews** stages EPA-gänget by their gang EPA as the crews experiment (`?lab=crews`) has them: the Duett's
+GLB through the game's own car code, in the crew's paint, stripes and parts. `crew:hang` has the three in the arc behind
+its boot and `crew:board` halfway to their doors, both placed by the game's own crew rules (`src/game/sim/crews.ts`), so
+they show where the game puts them. `crew:tailgate` is a pose the game doesn't do yet: the girl on the tailgate, the
+tall one leant on the corner and the DJ's speaker on the roof. `&yaw=-50&pitch=30` looks at them from behind the car.
+
 ### Plåt-Pelle in the gritty look
 
 Skroten's owner modelled in Blender as Wagge and Conny are (`blender/plat_pelle.py`, with their kit), shown in the
