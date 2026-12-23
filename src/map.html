@@ -62,7 +62,7 @@ body { background: var(--sky); color: var(--ink); font-family: var(--body); font
 .btns button { appearance: none; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--ink); font: 500 13px var(--body);
   padding: 8px 12px; text-align: left; cursor: pointer; }
 .btns button:last-child { border-bottom: 0; }
-.btns button:hover { background: var(--line); }
+@media (hover: hover) { .btns button:hover { background: var(--line); } }
 .btns button:focus-visible, summary:focus-visible, .check input:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .check { display: flex; gap: 6px; align-items: center; padding: 7px 12px; font-size: 13px; cursor: pointer; }
 .check input { accent-color: var(--accent); margin: 0; }
