@@ -335,11 +335,12 @@ export class Actions {
       replaceTaken(c, player);
     } else if (c.mode === CarMode.CREW) {
       // the crew's members are drawn by the crew itself and stand where they lost it, so nobody is thrown out of the door,
-      // and no car takes its place in traffic
+      // and no car takes its place in traffic. The EPA gang names its EPA; any other crew (Moheda's raggare, #704) its car
+      const isEpa = c.type === 'epa';
       wanted.addStar(
         pick([
-          '”Hörru! Dä ä våran EPA!”',
-          "”Va fan, han snor EPA:n! Kom tebaks mä'n!”",
+          isEpa ? '”Hörru! Dä ä våran EPA!”' : '”Hörru! Dä ä våran bil!”',
+          isEpa ? "”Va fan, han snor EPA:n! Kom tebaks mä'n!”" : "”Va fan, han snor bilen! Kom tebaks mä'n!”",
           "”Men sluta! Vi har ju precis vaxat'n!”",
           "”Ge hit'n! Ja har inte ens fått köra än!”",
         ]) + ' Someone nearby calls the police.',
