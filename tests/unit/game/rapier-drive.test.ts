@@ -132,8 +132,8 @@ describe('rapier drive', () => {
     const radius = (sf: Surface) => {
       const rig = makeRig(onSurface(sf)),
         c = car();
-      for (let i = 0; i < 3000 && c.v < 10; i++) tick(rig, c, 1, 0, false);
-      run(rig, c, 0.15, 0.6, 2); // settle on the surface's own turn
+      for (let i = 0; i < 3000 && c.v < 15; i++) tick(rig, c, 1, 0, false);
+      run(rig, c, 0.3, 1, 2); // full lock at speed, past what any surface grips: settle on the surface's own turn
       return turnRadius(rig, c);
     };
     const asphalt = radius(Surface.ASPHALT),
@@ -221,6 +221,14 @@ describe('rapier drive', () => {
     run(makeRig(wide), plain, 0.5, 0, 2);
     run(makeRig(wide), tuned, 0.5, 0, 2);
     expect(tuned.v).toBeGreaterThan(plain.v);
+  });
+
+  it('full throttle pulls at least as hard as half: traction control holds the tyres at their peak', () => {
+    const half = car(),
+      full = car();
+    run(makeRig(wide), half, 0.5, 0, 2);
+    run(makeRig(wide), full, 1, 0, 2);
+    expect(full.v).toBeGreaterThanOrEqual(half.v);
   });
 
   it('turns right for a positive steer (heading grows toward +x, east)', () => {

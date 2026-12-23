@@ -9,11 +9,11 @@
 // in rapier-lab.ts).
 import type * as RAPIER from '@dimforge/rapier3d-compat';
 import { STEP_S } from '#game/sim/fixed-step';
-import { STEERING } from '#game/sim/handling';
+import { approach, STEERING } from '#game/sim/handling';
 import { CHASSIS_GROUPS, type Rapier } from '#game/sim/physics-world';
 import { CAR_TYRE, MEASURED_AT_KG, RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
 import { SURFACE_MU, tyreForce } from '#game/sim/tyre';
-import { accelOf, topSpeedOf } from '#game/sim/upgrades';
+import { accelOf, steerResponseOf, topSpeedOf } from '#game/sim/upgrades';
 import { clampInside } from '#world/bounds';
 import type { Surface, WorldBounds } from '#world/data';
 import { type Car, DRIVING } from './cars';
@@ -240,8 +240,10 @@ export class RapierDrive {
     const ctl = this.controller;
     const body = this.body;
     if (!ctl || !body) return;
-    c.thr = thr;
-    c.st = steer;
+    // eased in as drive() eases them, by the car's own responses: a key snaps to full, and a full lock at once threw the
+    // rear out
+    thr = c.thr = Math.abs(thr - c.thr) < 0.02 ? thr : approach(c.thr, thr, c.T.handling.throttleResponseS, STEP_S);
+    steer = c.st = approach(c.st, steer, steerResponseOf(c), STEP_S);
     body.wakeUp(); // a parked car hold() put to sleep
     const acc = accelOf(c),
       top = topSpeedOf(c); // with Plåt-Pelle's engine tune and the EPA's limiter switch, as drive() has them
@@ -277,7 +279,7 @@ export class RapierDrive {
     else if (thr < 0) a = (v > 0.5 ? DRIVING.COUNTER_MS2 : acc * 0.6) * thr;
     else if (Math.abs(v) > 0.05) a = -Math.sign(v) * 2;
     if (v > top) a -= RAPIER_DRIVE.OVERSPEED_BRAKE_MS2; // pulled by a line too, as drive() keeps it: a car faster than this stretches the line until it snaps
-    const engineN = RAPIER_DRIVE.MASS_KG * a, // the two driven (rear) wheels share the push
+    const engineN = RAPIER_DRIVE.MASS_KG * a, // all four wheels share the push: on the rear alone it tops out near half the grip, below every car's acc
       brakeN = brake ? brakeInput() * BRAKE_N_PER_UNIT : 0; // the foot brake on all four wheels
     this.tyres(ctl, body, s, engineN, brakeN);
     this.drove = true;
@@ -309,7 +311,7 @@ export class RapierDrive {
   }
 
   // Each wheel in contact pushes the body with the tyre model's force (sim/tyre.ts), from this step's suspension load:
-  // `s` is the front wheels' steer (rad), `engineN` the push the rear pair shares and `brakeN` the brake all four share (N)
+  // `s` is the front wheels' steer (rad), `engineN` the push and `brakeN` the brake, each shared by all four (N)
   private tyres(
     ctl: RAPIER.DynamicRayCastVehicleController,
     body: RAPIER.RigidBody,
@@ -366,15 +368,18 @@ export class RapierDrive {
         forwardV = cvx * _fwd.x + cvy * _fwd.y + cvz * _fwd.z,
         lateralV = cvx * _side.x + cvy * _side.y + cvz * _side.z,
         g = SURFACE_MU[this.deps.surfaceAt(point.x, point.z)];
-      // longitudinal demand: engine on the rear pair (2, 3), brake on all four opposing the wheel's rolling direction
-      let demand = i >= 2 ? engineN / 2 : 0;
+      // longitudinal demand: the engine and the brake on all four, the brake opposing the wheel's rolling direction
+      let demand = engineN / 4;
       if (brakeN > 0) demand -= Math.sign(forwardV) * (brakeN / 4);
       tyreForce({ load, n0, muScale: g.mu, rr: g.rr, demand, forwardV, lateralV }, CAR_TYRE, _force);
       // velocity clamp: cap a decelerating tyre impulse at the quarter-mass stability bound (mEff) along each axis, so
       // the stiff tyre can't fling the body at the 1/60 step
       let along = _force.along * STEP_S,
         lateral = _force.lateral * STEP_S;
-      if (along * forwardV < 0) {
+      // the engine's own push isn't capped: from rolling back on a hill, or a standstill's drift, it would have been cut to
+      // almost nothing, and full throttle went nowhere
+      const engineDrives = brakeN === 0 && demand !== 0 && Math.sign(demand) === Math.sign(along);
+      if (along * forwardV < 0 && !engineDrives) {
         const cap = mEff * Math.abs(forwardV);
         if (Math.abs(along) > cap) along = Math.sign(along) * cap;
       }

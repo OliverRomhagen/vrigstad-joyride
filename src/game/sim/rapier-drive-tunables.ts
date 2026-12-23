@@ -10,11 +10,16 @@ export const MEASURED_AT_KG = 1200;
 
 // The car's tyre numbers (drive-v5's DRIVE_V5, #1997): the bike (#1996) adds its own instance of TyreParams later.
 export const CAR_TYRE: TyreParams = {
-  mu: 1.05, // dry asphalt on road tyres
+  // a road tyre's 1.05 gave about 1 g in a corner, where drive() gives 1.4 (LAT_MAX_MS2) and players know that car:
+  // this matches it, after what load transfer costs
+  mu: 1.45,
   slideGrip: 0.72, // what a sliding tyre keeps of its peak: the grip a drift is held on
   slideFalloff: 1.2, // past the peak, how soon the grip falls to slideGrip (in peak slips)
   peakSlipAngle: 0.15, // about 8.5°
   loadExp: 0.85, // below 1: twice the load gives less than twice the grip, so weight transfer costs grip overall
+  // keyboard throttle, brake and lock are all or nothing: without it a full press spins or locks the tyres past their
+  // peak, where grip falls, so half throttle beat full and throttle in a bend threw the rear out
+  assist: 0.95,
 };
 
 export const RAPIER_DRIVE = {
@@ -28,7 +33,9 @@ export const RAPIER_DRIVE = {
   // car. The body's centre sits 0.73 m above the ground, so -0.2 puts the centre of mass 0.53 m up, as a real car's,
   // with a rollover threshold near 1.3 g against the tyres' 1.05: forces applied at the contact patches roll the body far
   // more than the old connection-point seam did, which sat at 0.05
-  CENTRE_OF_MASS_Y_M: -0.2,
+  // -0.3 (0.43 m up, the chassis box's floor) for the tyres' 1.45: at -0.2 the car would roll over near 1.3 g, below
+  // what they now grip; here near 1.6 g
+  CENTRE_OF_MASS_Y_M: -0.3,
   // Rapier's vehicle examples' value, not separately measured here
   SUSPENSION_STIFFNESS: 24,
   // damped: with the default, a stop rebounded the car about 1 m/s backwards
@@ -154,6 +161,12 @@ export function registerRapierDriveTunables(t: Tunables): void {
     min: 0.03,
     max: 0.6,
     help: 'the slip angle at which the tyre grips most; 0.15 is about 8.5°',
+  });
+  tyre('assist', 'assist', {
+    unit: 'share',
+    min: 0,
+    max: 1,
+    help: 'how near its peak traction control and ABS hold the tyre under throttle and brake; 0 turns them off',
   });
   tyre('load-exp', 'loadExp', {
     unit: 'exponent',

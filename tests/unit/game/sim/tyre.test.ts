@@ -3,7 +3,7 @@ import { SURFACE_MU, type TyreParams, tyreCurve, tyreForce } from '#game/sim/tyr
 import { Surface } from '#world/data';
 
 // the car's numbers (CAR_TYRE), written out here so the tyre core is tested on its own
-const P: TyreParams = { mu: 1.05, slideGrip: 0.72, slideFalloff: 1.2, peakSlipAngle: 0.15, loadExp: 0.85 };
+const P: TyreParams = { mu: 1.05, slideGrip: 0.72, slideFalloff: 1.2, peakSlipAngle: 0.15, loadExp: 0.85, assist: 0 };
 const out = { along: 0, lateral: 0 };
 const contact = (over: Partial<Parameters<typeof tyreForce>[0]> = {}) => ({
   load: 3000,
@@ -103,5 +103,26 @@ describe('the surfaces', () => {
     expect(mu(Surface.UNKNOWN)).toBeCloseTo(mu(Surface.GRASS));
     expect(SURFACE_MU[Surface.GRASS].rr).toBeGreaterThan(SURFACE_MU[Surface.GRAVEL].rr);
     expect(SURFACE_MU[Surface.GRAVEL].rr).toBeGreaterThan(SURFACE_MU[Surface.ASPHALT].rr);
+  });
+});
+
+describe('traction control and ABS (assist)', () => {
+  const A: TyreParams = { ...P, mu: 1, assist: 0.95 };
+  it('holds a full press at the peak, so pressing harder never gives less', () => {
+    const half = tyreForce(contact({ demand: 1500 }), A, out).along,
+      full = tyreForce(contact({ demand: 9000 }), A, out).along,
+      brake = tyreForce(contact({ demand: -9000 }), A, out).along;
+    expect(full).toBeGreaterThanOrEqual(half);
+    // a slip held at 0.95 of the peak, where the curve is all but flat: nearly the whole grip
+    expect(full).toBeCloseTo(3000 * tyreCurve(0.95, A), 0);
+    expect(brake).toBeCloseTo(-3000 * tyreCurve(0.95, A), 0);
+  });
+
+  it('gives the drive nothing at the sideways peak: a corner keeps its grip under throttle', () => {
+    const side = Math.tan(P.peakSlipAngle) * 10; // the lateral speed at the peak slip, at 10 m/s
+    const cornering = tyreForce(contact({ lateralV: side }), A, out).lateral,
+      withThrottle = tyreForce(contact({ lateralV: side, demand: 9000 }), A, out);
+    expect(withThrottle.along).toBeCloseTo(0, 0);
+    expect(withThrottle.lateral).toBeCloseTo(cornering, 0);
   });
 });

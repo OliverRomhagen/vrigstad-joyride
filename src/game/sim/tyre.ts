@@ -16,6 +16,11 @@ export interface TyreParams {
   peakSlipAngle: number;
   /** below 1: twice the load gives less than twice the grip, so weight transfer costs grip overall */
   loadExp: number;
+  /**
+   * how near its peak traction control and ABS hold the drive and brake slip (share; 0 is off): only within what the
+   * friction circle has left after the sideways slip, so a corner keeps its grip and a full press never spins or locks
+   */
+  assist: number;
 }
 
 /** One surface's grip: its multiplier on TyreParams.mu, and its rolling-resistance share of the wheel's load. */
@@ -72,7 +77,10 @@ export function tyreForce(c: TyreContact, p: TyreParams, out: TyreForce): TyreFo
     grip = p.mu * c.muScale * c.n0 * (load / c.n0) ** p.loadExp;
   const d = Math.max(Math.abs(c.forwardV), LOW_SPEED_MS),
     sy = c.lateralV / d / Math.tan(p.peakSlipAngle),
-    sx = grip > 0 ? c.demand / grip : 0,
+    asked = grip > 0 ? c.demand / grip : 0,
+    // sideways first: the drive and brake get what the circle has left, held below the peak
+    most = p.assist * Math.sqrt(Math.max(0, 1 - Math.min(1, Math.abs(sy)) ** 2)),
+    sx = p.assist > 0 ? Math.max(-most, Math.min(most, asked)) : asked,
     comb = Math.hypot(sx, sy),
     force = grip * tyreCurve(comb, p);
   const along0 = comb > 1e-6 ? (force * sx) / comb : 0,
