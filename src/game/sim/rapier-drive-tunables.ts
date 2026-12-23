@@ -40,8 +40,8 @@ export const RAPIER_DRIVE = {
   SUSPENSION_STIFFNESS: 24,
   // damped: with the default, a stop rebounded the car about 1 m/s backwards
   SUSPENSION_DAMPING: 10,
-  // Rapier's brake input is not a force in newtons, and what it stops is the car's mass: 150 gave about 18 m/s² at 1200 kg
-  // (the existing model's BRAKE_MS2 is 21). Per 1200 kg, so the car brakes the same at any mass: step() scales it
+  // the foot brake's input, per 1200 kg so the car brakes the same at any mass (step() scales it): through the tyres it
+  // asks more than they hold, so they set the stop, at about 14 m/s² (drive()'s BRAKE_MS2 is 21)
   BRAKE_PER_1200_KG: 150,
   // m/s² taken off a car over its own top speed (down a hill, on a tow line or from a blast), where drive() fades it on a road (DRIVING.OVERSPEED_DRAG)
   OVERSPEED_BRAKE_MS2: 14,
