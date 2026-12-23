@@ -498,6 +498,7 @@ nav {
   text-transform: uppercase;
   color: var(--muted);
   margin-top: 6px;
+  white-space: normal; /* the number above can't wrap, but a label can: "Named streets" is wider than a 320 px phone's column */
 }
 .grid {
   display: grid;
