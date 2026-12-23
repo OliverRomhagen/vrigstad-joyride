@@ -77,8 +77,9 @@ const MARKS: Readonly<Record<string, BodyMarks>> = {
     brokenLiftM: 0.72,
   },
 };
-/** the splats' count, the same on every body */
-const SPLATS = MARKS.trainer.splats.length;
+/** the most splats and soot marks any body has: a mesh each, those a body has fewer of hidden */
+const MOST_SPLATS = Math.max(...Object.values(MARKS).map(m => m.splats.length)),
+  MOST_SOOT = Math.max(...Object.values(MARKS).map(m => m.soot.length));
 /** the marks of a body there are none for: the trainer's */
 const marksOf = (chassis: string | undefined) => (chassis !== undefined && MARKS[chassis]) || MARKS.trainer;
 
@@ -136,8 +137,8 @@ export class RcPlaneMesh implements ToyPlaneMesh {
       m.visible = false;
       return m;
     };
-    this.paint = Array.from({ length: SPLATS }, hidden);
-    this.soot = MARKS.trainer.soot.map(hidden);
+    this.paint = Array.from({ length: MOST_SPLATS }, hidden);
+    this.soot = Array.from({ length: MOST_SOOT }, hidden);
     this.flap = hidden();
     this.root.add(...this.paint, ...this.soot, this.flap);
     this.root.userData[INK_FLAG] = true; // outlined in the toon style, as the cars are
@@ -174,8 +175,9 @@ export class RcPlaneMesh implements ToyPlaneMesh {
       this.paintAmmo = paintAmmo;
       this.colourSplats();
     }
-    const splatsShown = paintAmmo === null ? 0 : Math.ceil(paint * SPLATS - 1e-6),
-      sootShown = wear > SOOT_FROM ? Math.ceil(((wear - SOOT_FROM) / (1 - SOOT_FROM)) * this.soot.length - 1e-6) : 0;
+    const { splats, soot } = this.marks,
+      splatsShown = paintAmmo === null ? 0 : Math.ceil(paint * splats.length - 1e-6),
+      sootShown = wear > SOOT_FROM ? Math.ceil(((wear - SOOT_FROM) / (1 - SOOT_FROM)) * soot.length - 1e-6) : 0;
     this.paint.forEach((m, i) => {
       m.visible = i < splatsShown;
     });
@@ -189,8 +191,9 @@ export class RcPlaneMesh implements ToyPlaneMesh {
   private colourSplats() {
     const ammo = this.paintAmmo;
     if (ammo === null) return;
+    const { chassis, marks } = this;
     this.paint.forEach((m, i) => {
-      m.geometry = splatGeo(this.chassis, this.marks, ammo, i);
+      m.geometry = i < marks.splats.length ? splatGeo(chassis, marks, ammo, i) : NO_GEO;
     });
   }
 
@@ -203,7 +206,7 @@ export class RcPlaneMesh implements ToyPlaneMesh {
     this.marks = marksOf(chassis);
     const { soot, flap, flapAt } = this.marks;
     this.soot.forEach((m, i) => {
-      m.geometry = markGeo(`rc-soot:${chassis}:${i}`, soot[i]);
+      m.geometry = i < soot.length ? markGeo(`rc-soot:${chassis}:${i}`, soot[i]) : NO_GEO;
     });
     this.flap.geometry = markGeo(`rc-flap:${chassis}`, flap);
     this.flap.position.set(...flapAt);

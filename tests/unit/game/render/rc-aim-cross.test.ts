@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { AmmoId } from '#game/sim/ammo';
+import { DEFAULT_BUILDS, type ToyBuild, VARIANT_BUILDS } from '#game/sim/toy-parts';
 import '#world/three-legacy';
 
 // the render code it reaches draws a blob shadow on a canvas as it loads: one whose 2D context draws nothing
@@ -83,9 +84,10 @@ describe('rc plane: the aim’s cross flashes on a hit', () => {
 
 describe('rc plane: what shots did to it', () => {
   // the plane's meshes that show now, by how many triangles each has: one box is 12
-  const shown = (wear: number, paint: number, ammo: AmmoId | null) => {
+  const shown = (wear: number, paint: number, ammo: AmmoId | null, builds: readonly ToyBuild[] = []) => {
     const scene = new THREE.Scene(),
       plane = new RcPlaneMesh(scene);
+    for (const b of builds) plane.build(b);
     plane.mark(wear, paint, ammo);
     const meshes: THREE.Mesh[] = [];
     scene.traverse(o => {
@@ -99,5 +101,14 @@ describe('rc plane: what shots did to it', () => {
     expect(shown(0, 0.5, AmmoId.GEGGA).oneBox).toBe(clean + 3); // half the six splats
     expect(shown(1, 0, null).oneBox).toBe(clean + 3 + 1); // every soot mark, and the loose flap
     expect(shown(0.75, 1, AmmoId.PANG).oneBox).toBe(clean + 6 + 2 + 1);
+  });
+
+  it('shows every mark of whichever body it is rebuilt as, the glider’s as the trainer’s', () => {
+    const trainer = DEFAULT_BUILDS.RC_PLANE,
+      glider = VARIANT_BUILDS.GLIDER.build;
+    for (const builds of [[glider], [glider, trainer], [trainer, glider]]) {
+      const clean = shown(0, 0, null, builds).oneBox;
+      expect(shown(1, 1, AmmoId.GEGGA, builds).oneBox).toBe(clean + 6 + 3 + 1);
+    }
   });
 });
