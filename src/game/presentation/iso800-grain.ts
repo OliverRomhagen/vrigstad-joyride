@@ -1,8 +1,9 @@
 import { makeRnd } from '../../world/random';
 
-// Strength is compositor opacity; scale is CSS pixels per fine grain sample,
-// independent of the renderer's resolution and device pixel ratio.
-const ISO800_STRENGTH = 0.4;
+// Full strength is the compositor opacity at the settings slider's top, the grain as it was in the lab (#211); the
+// player's amount (0 to 1) scales it. Scale is CSS pixels per fine grain sample, independent of the renderer's
+// resolution and device pixel ratio.
+const GRAIN_FULL_OPACITY = 0.4;
 const ISO800_SCALE_PX = 1;
 export const GRAIN_TILE_SIZE = 256;
 const COARSE_GRID_SIZE = 64;
@@ -79,9 +80,22 @@ export function grainPixels() {
   return pixels;
 }
 
+// The grain's tile as a CSS image, drawn once; undefined when the page can't make a 2D canvas.
+function grainTexture(): string | undefined {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = GRAIN_TILE_SIZE;
+  const context = canvas.getContext('2d');
+  if (!context) return undefined;
+  const image = context.createImageData(GRAIN_TILE_SIZE, GRAIN_TILE_SIZE);
+  image.data.set(grainPixels());
+  context.putImageData(image, 0, 0);
+  return `url("${canvas.toDataURL('image/png')}")`;
+}
+
 /** Renderer-independent final presentation, including HTML HUD and menus. */
 export class FilmGrain {
-  private readonly layer?: HTMLDivElement;
+  private layer?: HTMLDivElement;
+  private texture?: string;
   private motion?: MediaQueryList;
   private animation?: Animation;
   private moving = false;
@@ -98,17 +112,30 @@ export class FilmGrain {
     }
   };
 
-  /** `enabled` comes from main.ts: `?lab=grain`, which the older `?grain=on` is rewritten as (grainAsLab). */
-  constructor(host: HTMLElement, enabled: boolean) {
-    if (!enabled) return;
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = GRAIN_TILE_SIZE;
-    const context = canvas.getContext('2d');
-    if (!context) return; // Keep the game usable when canvas allocation is unavailable.
-    const image = context.createImageData(GRAIN_TILE_SIZE, GRAIN_TILE_SIZE);
-    image.data.set(grainPixels());
-    context.putImageData(image, 0, 0);
-    const texture = `url("${canvas.toDataURL('image/png')}")`;
+  /** `amount` comes from main.ts: the Graphics settings' grain switch and slider, 0 while the switch is off. */
+  constructor(
+    private readonly host: HTMLElement,
+    amount: number,
+  ) {
+    this.amount = amount;
+  }
+
+  /**
+   * How strong the grain is, 0 to 1 of full strength, changed while the game runs. 0 takes the layer away, so grain
+   * switched off costs nothing; any more makes it again, from the texture drawn the first time.
+   */
+  set amount(amount: number) {
+    if (!(amount > 0)) {
+      this.removeLayer();
+      return;
+    }
+    const layer = this.layer ?? this.makeLayer();
+    if (layer) layer.style.opacity = String(Math.min(1, amount) * GRAIN_FULL_OPACITY);
+  }
+
+  private makeLayer(): HTMLDivElement | undefined {
+    this.texture ??= grainTexture();
+    if (!this.texture) return undefined; // Keep the game usable when canvas allocation is unavailable.
     const layer = document.createElement('div');
     layer.id = 'iso800-grain';
     layer.setAttribute('aria-hidden', 'true');
@@ -122,17 +149,26 @@ export class FilmGrain {
       pointerEvents: 'none',
       userSelect: 'none',
       mixBlendMode: 'soft-light',
-      opacity: String(ISO800_STRENGTH),
-      backgroundImage: `${texture}, ${texture}`,
+      backgroundImage: `${this.texture}, ${this.texture}`,
       backgroundRepeat: 'repeat',
       backgroundPosition: '0 0, -73px -151px',
       backgroundSize: `${GRAIN_TILE_SIZE * ISO800_SCALE_PX}px ${GRAIN_TILE_SIZE * ISO800_SCALE_PX}px, ${GRAIN_TILE_SIZE * ISO800_SCALE_PX * Math.SQRT2}px ${GRAIN_TILE_SIZE * ISO800_SCALE_PX * Math.SQRT2}px`,
     });
-    host.append(layer);
+    this.host.append(layer);
     this.layer = layer;
     this.motion = matchMedia('(prefers-reduced-motion: reduce)');
     this.motion.addEventListener('change', this.updateMotion);
     this.updateMotion();
+    return layer;
+  }
+
+  private removeLayer() {
+    this.motion?.removeEventListener('change', this.updateMotion);
+    this.animation?.cancel();
+    this.animation = undefined;
+    this.motion = undefined;
+    this.layer?.remove();
+    this.layer = undefined;
   }
 
   /** False when grain is off: the host can skip its per-frame motion check. */
@@ -148,10 +184,6 @@ export class FilmGrain {
   }
 
   dispose() {
-    this.motion?.removeEventListener('change', this.updateMotion);
-    this.animation?.cancel();
-    this.animation = undefined;
-    this.motion = undefined;
-    this.layer?.remove();
+    this.removeLayer();
   }
 }

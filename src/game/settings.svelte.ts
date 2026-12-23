@@ -78,6 +78,16 @@ const SOUND = {
   needsReload: false,
 } as const satisfies SettingDef;
 
+const GRAIN = {
+  id: 'grain',
+  kind: SettingKind.TOGGLE,
+  label: 'Film grain',
+  help: 'A fine, moving film grain over the whole picture, which ties the game and its menus together. Off: a clean picture, a little lighter to draw.',
+  group: SETTING_GROUPS.GRAPHICS,
+  default: true,
+  needsReload: false,
+} as const satisfies SettingDef;
+
 const SWEDISH_TIME = {
   id: 'swedish-time',
   kind: SettingKind.TOGGLE,
@@ -141,6 +151,21 @@ export const SETTINGS = {
     default: true,
     needsReload: false,
     requires: CEL_SHADED, // the ink is the cel-shaded style's
+  },
+  GRAIN,
+  GRAIN_AMOUNT: {
+    id: 'grain-amount',
+    kind: SettingKind.RANGE,
+    label: 'Grain amount',
+    help: 'How strong the film grain is, from barely there to heavy.',
+    group: SETTING_GROUPS.GRAPHICS,
+    default: 0.3, // × full strength: barely noticeable, there to hold the picture together rather than to be seen
+    min: 0.1,
+    max: 1,
+    step: 0.05,
+    format: amount => `${Math.round(amount * 100)}%`,
+    needsReload: false,
+    requires: GRAIN,
   },
   FORCE_WEBGL2: {
     id: 'force-webgl2',

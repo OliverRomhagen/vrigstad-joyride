@@ -109,6 +109,8 @@ describe('Settings', () => {
         'invert-climb': false,
         'cel-shaded': true,
         outlines: false,
+        grain: true,
+        'grain-amount': 0.3,
         'force-webgl2': false,
         'limit-fps': false,
         sound: true,

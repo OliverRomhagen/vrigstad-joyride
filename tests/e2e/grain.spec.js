@@ -37,17 +37,21 @@ async function expectCoverage(page) {
   ).toBe(true);
 }
 
-test('grain covers canvas and UI, boils through resize, and preserves mouse/keyboard input', async ({ page }, info) => {
+const opacity = page => layer(page).evaluate(element => Number(element.style.opacity));
+
+test('grain covers canvas and UI, boils through resize, preserves mouse/keyboard input, and the Graphics settings switch and scale it', async ({
+  page,
+}, info) => {
   const errors = watchErrors(page);
   await page.addInitScript(() => {
     HTMLCanvasElement.prototype.requestPointerLock = undefined;
   });
   await page.setViewportSize({ width: 800, height: 600 });
-  await page.goto('/play/?grain=on&lab=from-a-newer-preview');
+  // the grain left the lab (#2172): an old ?lab=grain link loads cleanly; at full strength, for a link's visit, the
+  // amount is the one it had in the lab
+  await page.goto('/play/?lab=grain&grain-amount=1');
   await expect(layer(page)).toBeVisible();
-  // the older parameter becomes the lab flag, so the console's lab command sees the grain as on and can switch it off;
-  // an experiment this build doesn't know stays in the address
-  expect(new URL(page.url()).search).toBe('?lab=from-a-newer-preview,grain');
+  expect(await opacity(page)).toBeCloseTo(0.4);
   await expectCoverage(page);
   const texture = await layer(page).evaluate(element => element.style.backgroundImage);
   const position = await layer(page).evaluate(element => getComputedStyle(element).backgroundPosition);
@@ -84,12 +88,27 @@ test('grain covers canvas and UI, boils through resize, and preserves mouse/keyb
   await expectCoverage(page);
   expect(await layer(page).evaluate(element => element.style.backgroundImage)).toBe(texture);
   await page.screenshot({ path: info.outputPath('iso800-game.png') });
+  // the pause menu's Graphics settings change it while you play: off takes the layer away and greys out the slider, which
+  // keeps its amount for when it's switched on again
+  await page.keyboard.press('Escape');
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  await page.getByRole('tab', { name: 'Graphics' }).click();
+  const grainSwitch = page.getByRole('switch', { name: /Film grain/ }),
+    amount = page.locator('#setting-grain-amount');
+  await grainSwitch.uncheck();
+  await expect(layer(page)).toHaveCount(0);
+  await expect(amount).toBeDisabled();
+  await grainSwitch.check();
+  await expect(layer(page)).toBeVisible();
+  expect(await opacity(page)).toBeCloseTo(0.4);
+  await amount.fill('0.5');
+  await expect.poll(() => opacity(page)).toBeCloseTo(0.2);
   expect(errors).toEqual([]);
 });
 
-// Two boots in all, each a page load in software WebGL: that grain is off by default is checked by the first-load smoke test,
-// ?grain=off and the rewrite to ?lab=grain by unit tests (tests/unit/lab/flags.test.ts), and the first test above runs the
-// grain through its lab flag, so neither needs a boot of its own.
+// Two boots in all, each a page load in software WebGL: that grain is on by default, at its barely-there strength, is
+// checked by the first-load smoke test, and that ?lab=grain is ignored by unit tests (tests/unit/lab/flags.test.ts) as
+// well as the first test above, so neither needs a boot of its own.
 test('grain keeps CSS-pixel scale and touch controls on a high-DPR viewport, and holds still for reduced motion', async ({
   browser,
   baseURL,
@@ -107,6 +126,7 @@ test('grain keeps CSS-pixel scale and touch controls on a high-DPR viewport, and
     const page = await context.newPage(),
       errors = watchErrors(page);
     // outlines off: the ink pass's shaders take seconds to compile in software WebGL (#1213), and this test isn't about them
+    // ?grain=on is how links switched the grain on in the lab: it now names the grain's switch, already on
     await page.goto('/play/?grain=on&outlines=off');
     await expect(layer(page)).toBeVisible();
     expect(await layer(page).evaluate(element => element.getAnimations().length)).toBe(0); // reduced motion: the texture holds still

@@ -37,7 +37,7 @@ import '../fonts/barlow';
 import type { RapierDrive } from './rapier-drive';
 import { tugCar } from './sim/hook';
 import { loadRapier, type RapierLabState, startRapierLab } from './rapier-lab';
-import { characterLabsAsPicker, grainAsLab, LabFlags, type LabId, withParam } from '#lab/flags';
+import { characterLabsAsPicker, LabFlags, type LabId, withParam } from '#lab/flags';
 import { refuseSavesFromLinks, registerUrlCommand } from './url-commands';
 import { registerLabCommands } from '#lab/lab-commands';
 import { registerSettingsCommands } from './settings-commands';
@@ -313,10 +313,8 @@ const normalAt = (x: number, z: number) => (bridges.onDeck(x, z) ? baseGround : 
 // code behind a gate is loaded with import(), so with everything off the game runs exactly as without the lab.
 // Experiments start after the renderer check below, so none starts behind the fail screen. One that fails to load or
 // start should only warn.
-// The grain is imported statically, not with import(), as it covers the title screen too; it creates nothing while its
-// flag is off. The older ?grain=on (or iso800) is rewritten as ?lab=grain (grainAsLab) before the flags are read, and the
-// older ?lab=conny, ?lab=lillebror and ?lab=kaparen as ?lab=characters&character=<id> (characterLabsAsPicker, #1872)
-{ const search = characterLabsAsPicker(grainAsLab(location.search)); if (search !== location.search) history.replaceState(history.state, '', location.pathname + search + location.hash); }
+// The older ?lab=conny, ?lab=lillebror and ?lab=kaparen as ?lab=characters&character=<id> (characterLabsAsPicker, #1872)
+{ const search = characterLabsAsPicker(location.search); if (search !== location.search) history.replaceState(history.state, '', location.pathname + search + location.hash); }
 const lab = LabFlags.fromSearch(location.search);
 // who you play as (#1872): with ?lab=characters, ?character=conny, lillebror or kaparen, picked in the character builder;
 // null without the lab, when you play yourself and the builder has no Characters tab (src/game/sim/playable.ts)
@@ -410,8 +408,13 @@ const liveRapierDrive = () => (rapierDrive && !rapierLab?.world ? (rapierDrive =
 const towPull = { ax: 0, az: 0 }; // Entrahaken's tow pulling the car you drive (m/s²; ?character=kaparen, #1494), set by the weapons, applied in each step
 let roadLift = (_x: number, _z: number) => 0;
 if (lab.on('hello')) console.info('Lab: hello is on.'); // the smallest gate, for trying the flags
-// ?lab=grain lays the ISO 800 grain over the whole page; static, as it covers the title screen too
-const filmGrain = new FilmGrain(document.body, lab.on('grain'));
+
+// ---------- film grain: ISO 800 grain over the whole page, title screen and menus included (src/game/presentation/, #2172) ----------
+// on by default and barely noticeable; made after the renderer check, so the fail screen stays clean; the Graphics settings' switch and slider change it while you play, and switched off it leaves no layer
+const grainAmount = () => (settings.get(SETTINGS.GRAIN) ? settings.get(SETTINGS.GRAIN_AMOUNT) : 0);
+const filmGrain = new FilmGrain(document.body, grainAmount());
+settings.watch(SETTINGS.GRAIN, () => { filmGrain.amount = grainAmount(); });
+settings.watch(SETTINGS.GRAIN_AMOUNT, () => { filmGrain.amount = grainAmount(); });
 
 // ---------- time of day: Swedish time, at the real pace and through the night, on today's date (#1677: src/game/day-cycle.ts, src/game/render/daylight.ts) ----------
 // ?time=18.5 starts at that hour today and runs from there; ?cycle=off holds it there, and a link's time holds for its visit. Without one, the pause

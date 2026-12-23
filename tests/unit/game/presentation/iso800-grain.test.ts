@@ -7,18 +7,18 @@ import {
   GRAIN_UPDATES_PER_SECOND,
   grainKeyframes,
   grainPixels,
-} from '../../../../src/game/presentation/iso800-grain';
+} from '#game/presentation/iso800-grain';
 
 describe('ISO 800 presentation texture', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('allocates nothing when disabled', () => {
+  it('allocates nothing when switched off', () => {
     vi.stubGlobal('document', {
       createElement: vi.fn(() => {
         throw new Error('allocation');
       }),
     });
-    const grain = new FilmGrain({} as HTMLElement, false);
+    const grain = new FilmGrain({} as HTMLElement, 0);
     expect(grain.enabled).toBe(false);
     expect(() => grain.dispose()).not.toThrow();
   });
@@ -55,7 +55,7 @@ describe('ISO 800 presentation texture', () => {
             }
           : layer,
     });
-    const grain = new FilmGrain({ append: vi.fn() } as unknown as HTMLElement, true);
+    const grain = new FilmGrain({ append: vi.fn() } as unknown as HTMLElement, 1);
     expect(grain.enabled).toBe(true);
     expect(animate).toHaveBeenCalledOnce();
     expect(animation.playbackRate).toBeCloseTo(still);
@@ -76,6 +76,43 @@ describe('ISO 800 presentation texture', () => {
     listener();
     expect(animate).toHaveBeenCalledTimes(2);
     expect(remove).toHaveBeenCalledOnce();
+  });
+
+  it('scales its strength by the amount, takes the layer away at 0 and makes it again from the same texture', () => {
+    const layers: { style: Record<string, string>; remove: () => void }[] = [];
+    const toDataURL = vi.fn(() => 'data:image/png;base64,test');
+    const append = vi.fn();
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    vi.stubGlobal('document', {
+      createElement: (tag: string) => {
+        if (tag === 'canvas')
+          return {
+            getContext: () => ({
+              createImageData: () => ({ data: new Uint8ClampedArray(256 ** 2 * 4) }),
+              putImageData: vi.fn(),
+            }),
+            toDataURL,
+          };
+        const layer = { style: {}, setAttribute: vi.fn(), remove: vi.fn() };
+        layers.push(layer);
+        return layer;
+      },
+    });
+    const grain = new FilmGrain({ append } as unknown as HTMLElement, 0.3);
+    expect(Number(layers[0].style.opacity)).toBeCloseTo(0.12); // 30% of the lab's 0.4
+    grain.amount = 1;
+    expect(Number(layers[0].style.opacity)).toBeCloseTo(0.4);
+    grain.amount = 2; // held at full strength
+    expect(Number(layers[0].style.opacity)).toBeCloseTo(0.4);
+    grain.amount = 0;
+    expect(grain.enabled).toBe(false);
+    expect(layers[0].remove).toHaveBeenCalledOnce();
+    grain.amount = 0.5;
+    expect(grain.enabled).toBe(true);
+    expect(layers).toHaveLength(2);
+    expect(Number(layers[1].style.opacity)).toBeCloseTo(0.2);
+    expect(append).toHaveBeenCalledTimes(2);
+    expect(toDataURL).toHaveBeenCalledOnce(); // the texture is drawn once, however often it's switched
   });
 
   it('counts the camera as still below a millimetre and a tenth of a milliradian per frame', () => {
