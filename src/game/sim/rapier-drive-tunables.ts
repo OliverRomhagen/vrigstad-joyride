@@ -49,9 +49,12 @@ export const RAPIER_DRIVE = {
   // out at full steer on the old tyres
   DRIFT_REAR_GRIP: 0.25,
   // the most pull a held slide may add past the tyres (m/s²), to turn its line as drive()'s slide turns: the sliding tyres
-  // give about 5, a donut at 10 m/s needs about 34 at drive()'s drift yaw, all but the whole of it; above about 10 m/s a slide asks for more and runs wider than drive()'s
+  // give about 5, a donut at 10 m/s needs about 34 at DRIFT_YAW, all but the whole of it; above about 10 m/s a slide asks for more and runs wider than drive()'s
   DRIFT_ASSIST_MS2: 35,
-  // how fast a held slide's turn eases to drive()'s drift yaw (1/s): 0.1 s gives the swing-out its weight
+  // how much faster the nose turns in a held slide than when gripping, as drive()'s DRIVING.DRIFT_YAW is its: drive()'s 1.7
+  // played wide on this car in the playtest of 2165, so a held donut at 10 m/s turns about 195°/s, about 6 m across
+  DRIFT_YAW: 2.4,
+  // how fast a held slide's turn eases to DRIFT_YAW (1/s): 0.1 s gives the swing-out its weight
   DRIFT_YAW_RESPONSE: 10,
   // how fast a roll or pitch dies down in the air and on the ground (1/s)
   ANGULAR_DAMPING: 0,
@@ -134,13 +137,19 @@ export function registerRapierDriveTunables(t: Tunables): void {
     unit: 'm/s²',
     min: 0,
     max: 60,
-    help: 'the most pull a held slide adds past the tyres to turn its line as drive() does: a donut at 10 m/s needs about 34',
+    help: 'the most pull a held slide adds past the tyres to turn its line: a donut at 10 m/s needs about 34 at its drift yaw',
+  });
+  add('drift-yaw', 'DRIFT_YAW', {
+    unit: '×',
+    min: 0.5,
+    max: 4,
+    help: 'how much faster the nose turns in a held slide; drive() has its own, driving.drift-yaw',
   });
   add('drift-yaw-response', 'DRIFT_YAW_RESPONSE', {
     unit: '1/s',
     min: 1,
     max: 40,
-    help: 'how fast a held slide’s turn eases to drive()’s drift yaw',
+    help: 'how fast a held slide’s turn eases to its drift yaw',
   });
   add('overspeed-brake', 'OVERSPEED_BRAKE_MS2', {
     unit: 'm/s²',

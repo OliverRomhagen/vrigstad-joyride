@@ -215,7 +215,7 @@ export class RapierDrive {
   private gripAll = 1;
   private gripOff = 1;
   private gripAlong = 1; // and how much further they grip along than across: the brakes' share, while braking
-  private yawCmd = 0; // the held slide's turn (rad/s, as the game's heading grows), eased to drive()'s drift yaw
+  private yawCmd = 0; // the held slide's turn (rad/s, as the game's heading grows), eased to RAPIER_DRIVE.DRIFT_YAW
   private readonly shove = { x: 0, z: 0 }; // a shove to the player's car's speed in its next step (m/s): a bass blast's
 
   constructor(R: Rapier, host: DriveHost, deps: RapierDeps) {
@@ -508,7 +508,7 @@ export class RapierDrive {
   }
 
   /**
-   * A held slide turns and carries on as drive()'s does: its nose swings at drive()'s drift yaw, and its line follows the
+   * A held slide turns and carries on as drive()'s does: its nose swings at RAPIER_DRIVE.DRIFT_YAW, and its line follows the
    * nose as drive()'s DRIFT_GRIP turns it, kept within DRIVING.DRIFT_MAX_SLIP of it. The sliding tyres alone pull about
    * 5 m/s², a donut at 10 m/s needs about 34, so what they can't give is added, up to DRIFT_ASSIST_MS2: the yaw stays below
    * DRIFT_ASSIST_MS2 / v, so the pull that holds the slip at its cap is always there and the slide can't spin out.
@@ -521,7 +521,7 @@ export class RapierDrive {
       most = RAPIER_DRIVE.DRIFT_ASSIST_MS2,
       // drive()'s drift steer: the nose always swings the slide's way; steering tightens or widens it
       sd = d * (0.6 + 0.4 * steer * d),
-      want = yawRate(v, sd, c.T.handling.wheelbaseM) * (c.T.drift?.yaw ?? DRIVING.DRIFT_YAW),
+      want = yawRate(v, sd, c.T.handling.wheelbaseM) * (c.T.drift?.yaw ?? RAPIER_DRIVE.DRIFT_YAW),
       target = Math.sign(want) * Math.min(Math.abs(want), most / v);
     this.yawCmd += (target - this.yawCmd) * Math.min(1, RAPIER_DRIVE.DRIFT_YAW_RESPONSE * STEP_S);
     const av = body.angvel();

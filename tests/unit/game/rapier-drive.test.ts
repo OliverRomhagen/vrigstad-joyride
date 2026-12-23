@@ -553,11 +553,11 @@ describe('rapier drive', () => {
   }
   const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
-  it('holds a donut as drive() does: about 195°/s round a circle of about 6 m, the nose a radian in', () => {
+  it('holds a donut at its own drift yaw: about 195°/s round a circle of about 6 m, the nose a radian in', () => {
     const { steps } = slide(10, 6, () => 1),
       last = steps.slice(-180);
     const yaw = mean(last.map(s => s.yaw));
-    expect(yaw).toBeGreaterThan((175 * Math.PI) / 180); // drive(): about 195°/s at 10 m/s
+    expect(yaw).toBeGreaterThan((175 * Math.PI) / 180); // RAPIER_DRIVE.DRIFT_YAW 2.4: about 195°/s at 10 m/s
     expect(yaw).toBeLessThan((215 * Math.PI) / 180);
     expect(last.every(s => s.yaw > 0)).toBe(true); // one way round, never back
     expect(steps.every(s => Math.abs(s.slip) < DRIVING.DRIFT_MAX_SLIP + 0.1)).toBe(true); // never past the cap: no spin-out

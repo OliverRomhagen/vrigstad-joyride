@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DRIVING } from '#game/cars';
 import { CAR_TYRE, RAPIER_DRIVE, registerRapierDriveTunables } from '#game/sim/rapier-drive-tunables';
 import { Tunables } from '#game/sim/tunables';
 
@@ -17,12 +18,24 @@ describe('rapier drive tunables', () => {
     expect(keys).toContain('physics.drive.tyre.assist');
     expect(keys).toContain('physics.drive.overspeed-brake');
     expect(keys).toContain('physics.drive.drift-rear-grip');
-    expect(keys.length).toBe(17);
+    expect(keys.length).toBe(18);
+    expect(keys).toContain('physics.drive.drift-yaw');
     expect(keys).toContain('physics.drive.drift-assist');
     expect(keys).toContain('physics.drive.drift-yaw-response');
     expect(keys).not.toContain('physics.drive.wheel-friction');
     expect(t.get('physics.drive.mass')).toBe(RAPIER_DRIVE.MASS_KG);
     expect(t.get('physics.drive.tyre.mu')).toBe(CAR_TYRE.mu);
+  });
+
+  it("keeps the lab car's drift yaw apart from drive()'s, which every player drives on", () => {
+    const t = new Tunables();
+    registerRapierDriveTunables(t);
+    expect(DRIVING.DRIFT_YAW).toBe(1.7);
+    t.set('physics.drive.drift-yaw', 3);
+    expect(RAPIER_DRIVE.DRIFT_YAW).toBe(3);
+    expect(DRIVING.DRIFT_YAW).toBe(1.7);
+    t.reset();
+    expect(RAPIER_DRIVE.DRIFT_YAW).toBe(2.4);
   });
 
   it('a set value reaches the car at once; mass and chassis also ask for the car to be made again', () => {
