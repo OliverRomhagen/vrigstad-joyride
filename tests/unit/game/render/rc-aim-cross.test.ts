@@ -1,15 +1,17 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { AmmoId } from '#game/sim/ammo';
+import { DEFAULT_BUILDS, TOY_PARTS, type ToyBuild, ToyMotion, ToyPartKind, VARIANT_BUILDS } from '#game/sim/toy-parts';
 import '#world/three-legacy';
 
 // the render code it reaches draws a blob shadow on a canvas as it loads: one whose 2D context draws nothing
 let RcAimCross: typeof import('#game/render/rc-plane-mesh').RcAimCross;
 let RcPlaneMesh: typeof import('#game/render/rc-plane-mesh').RcPlaneMesh;
+let MARKS: typeof import('#game/render/rc-plane-mesh').MARKS;
 beforeAll(async () => {
   const ctx = new Proxy({}, { get: () => () => ({ addColorStop: () => {} }) });
   vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
-  ({ RcAimCross, RcPlaneMesh } = await import('#game/render/rc-plane-mesh'));
+  ({ RcAimCross, RcPlaneMesh, MARKS } = await import('#game/render/rc-plane-mesh'));
 });
 
 const LEVEL = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
@@ -83,9 +85,10 @@ describe('rc plane: the aim’s cross flashes on a hit', () => {
 
 describe('rc plane: what shots did to it', () => {
   // the plane's meshes that show now, by how many triangles each has: one box is 12
-  const shown = (wear: number, paint: number, ammo: AmmoId | null) => {
+  const shown = (wear: number, paint: number, ammo: AmmoId | null, builds: readonly ToyBuild[] = []) => {
     const scene = new THREE.Scene(),
       plane = new RcPlaneMesh(scene);
+    for (const b of builds) plane.build(b);
     plane.mark(wear, paint, ammo);
     const meshes: THREE.Mesh[] = [];
     scene.traverse(o => {
@@ -99,5 +102,41 @@ describe('rc plane: what shots did to it', () => {
     expect(shown(0, 0.5, AmmoId.GEGGA).oneBox).toBe(clean + 3); // half the six splats
     expect(shown(1, 0, null).oneBox).toBe(clean + 3 + 1); // every soot mark, and the loose flap
     expect(shown(0.75, 1, AmmoId.PANG).oneBox).toBe(clean + 6 + 2 + 1);
+  });
+
+  it('has marks for every flying chassis, so none falls back to the trainer’s, off its body', () => {
+    for (const p of TOY_PARTS)
+      if (p.kind === ToyPartKind.CHASSIS && p.motion === ToyMotion.FLIES) expect(MARKS[p.id], p.id).toBeDefined();
+  });
+
+  it('shows every mark of whichever body it is rebuilt as, the glider’s as the trainer’s', () => {
+    const trainer = DEFAULT_BUILDS.RC_PLANE,
+      glider = VARIANT_BUILDS.GLIDER.build;
+    for (const builds of [[glider], [glider, trainer], [trainer, glider]]) {
+      const clean = shown(0, 0, null, builds).oneBox;
+      expect(shown(1, 1, AmmoId.GEGGA, builds).oneBox).toBe(clean + 6 + 3 + 1);
+    }
+  });
+});
+
+describe('rc plane: another player’s, who leaves', () => {
+  it('frees what the renderer holds for each of its meshes, and keeps the geometry it shares', () => {
+    const scene = new THREE.Scene(),
+      plane = new RcPlaneMesh(scene),
+      meshes: THREE.Mesh[] = [];
+    scene.traverse(o => {
+      if (o instanceof THREE.Mesh) meshes.push(o);
+    });
+    const freed = new Set<THREE.Object3D>(),
+      geoFreed = vi.fn();
+    for (const m of meshes) {
+      m.addEventListener('dispose', () => freed.add(m));
+      m.geometry.addEventListener('dispose', geoFreed);
+    }
+    plane.remove();
+    expect(scene.children).toHaveLength(0);
+    expect(meshes.length).toBeGreaterThan(0);
+    for (const m of meshes) expect(freed.has(m)).toBe(true);
+    expect(geoFreed).not.toHaveBeenCalled();
   });
 });

@@ -18,7 +18,7 @@ export interface ToyWorkshopHudDeps {
 const BODY_CLASS = 'in-toy-workshop';
 
 const KEYS =
-  '<span><kbd>← →</kbd>Tab</span><span><kbd>↑ ↓</kbd>Shelf</span><span><kbd>1–9</kbd>Pick</span><span><kbd>Enter</kbd><span lang="sv">Prova</span></span><span><kbd>Esc</kbd><span lang="sv">Avbryt</span></span><span>Drag to look round it</span><span>The toy looks the same whatever its parts, for now</span>';
+  '<span><kbd>← →</kbd>Tab</span><span><kbd>↑ ↓</kbd>Shelf</span><span><kbd>1–9</kbd>Pick</span><span><kbd>Enter</kbd><span lang="sv">Prova</span></span><span><kbd>Esc</kbd><span lang="sv">Avbryt</span></span><span>Drag to look round it</span>';
 
 /** Makes the build mode's element and its screen. */
 export function toyWorkshopHud(g: ToyWorkshopHudDeps): WorkshopScreen<ToyTab, ToyShelf> {
