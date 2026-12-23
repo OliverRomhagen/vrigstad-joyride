@@ -7,6 +7,7 @@ import {
   CrewMode,
   clearParkAlongM,
   homeCrew,
+  homingIn,
   memberAt,
   membersOut,
   newCrew,
@@ -203,6 +204,34 @@ describe('a crew (#704)', () => {
     while (s.mode === CrewMode.CRUISE && t < 900) step();
     expect(laps).toBe(2); // counted as the spot is passed with laps still to go: the short stretch, then one whole lap
     expect(Math.hypot(car.x - 98.6, car.z - 50)).toBeLessThan(0.5); // and home on its spot again
+  });
+
+  it('waits for a car that only stops it near its spot, then drives on and parks on the spot', () => {
+    const { s, car, rnd } = setUp();
+    // a car crossing its way 8 m short of the spot: it stops the crew inside HOME_BLOCKED_M, then goes after half a second
+    const crossing = { x: 98.6, z: 50 - 8 },
+      inWay = { x: 1e6, z: 1e6 };
+    let t = 0,
+      stoodS = 0,
+      gone = false;
+    while (s.mode !== CrewMode.CRUISE && t < 300) {
+      stepCrew(s, SQUARE, car, false, false, DT, rnd);
+      t += DT;
+    }
+    while (s.mode === CrewMode.CRUISE && t < 600) {
+      if (!gone && inWay.x > 1e5 && s.lapsLeft === 1 && car.z > 90) Object.assign(inWay, crossing);
+      const blocked = inPatrolWay(car, inWay.x, inWay.z);
+      if (blocked && homingIn(s, SQUARE) && s.drive.v < 0.1) stoodS += DT;
+      if (stoodS >= 0.5 && !gone) {
+        inWay.x = inWay.z = 1e6;
+        gone = true;
+      }
+      stepCrew(s, SQUARE, car, blocked, false, DT, rnd);
+      t += DT;
+    }
+    expect(gone).toBe(true); // it did stop for the car near the spot
+    expect(s.mode).toBe(CrewMode.HANG);
+    expect(Math.hypot(car.x - 98.6, car.z - 50)).toBeLessThan(0.5); // home on its spot, not where it stopped
   });
 
   it('drives through a car standing short of its spot, and parks on the spot, not in it', () => {
