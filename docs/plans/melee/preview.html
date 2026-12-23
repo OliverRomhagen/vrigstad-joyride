@@ -1,0 +1,1119 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Melee sandbox</title>
+<style>
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #b9d3dc;
+  font:
+    14px / 1.35 system-ui,
+    sans-serif;
+  color: #262b2f;
+  -webkit-user-select: none;
+  user-select: none;
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.panel {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  width: 272px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.72);
+  box-sizing: border-box;
+}
+.panel h1 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+.styles {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.styles button,
+.toggles button {
+  font: inherit;
+  text-align: left;
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 8px;
+  background: rgb(0 0 0 / 0.06);
+  color: inherit;
+  cursor: pointer;
+}
+.styles button[aria-pressed="true"] {
+  background: #2f363c;
+  color: #f3efe4;
+}
+.styles kbd,
+.keys kbd,
+.toggles kbd {
+  display: inline-block;
+  min-width: 1.2em;
+  padding: 0 4px;
+  margin-right: 4px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.1);
+  font:
+    12px / 1.5 ui-monospace,
+    monospace;
+  text-align: center;
+}
+.styles button[aria-pressed="true"] kbd {
+  background: rgb(255 255 255 / 0.2);
+}
+.about {
+  margin: 8px 0;
+  font-size: 13px;
+}
+.keys {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.keys li {
+  margin: 2px 0;
+}
+.toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+.toggles button[aria-pressed="false"] {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+.panel.folded .fold-away {
+  display: none;
+}
+.panel.folded {
+  width: auto;
+  padding-right: 40px;
+}
+.fold {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  color: inherit;
+}
+.score {
+  position: fixed;
+  top: 12px;
+  right: 16px;
+  text-align: right;
+  pointer-events: none;
+}
+.combo {
+  font:
+    800 40px / 1 system-ui,
+    sans-serif;
+  color: #f3efe4;
+  -webkit-text-stroke: 2px #2f363c;
+  opacity: 0;
+}
+.knocked {
+  margin-top: 4px;
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .combo {
+    transition: opacity 0.25s;
+  }
+}
+/* the touch pad: a stick on the left, the buttons on the right; only for a pointer that can't hover */
+.pad {
+  display: none;
+}
+@media (pointer: coarse) {
+  .pad {
+    display: block;
+  }
+  .panel .keys {
+    display: none;
+  }
+}
+.stick {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: 50%;
+  height: 55%;
+}
+.stick-base {
+  position: absolute;
+  width: 110px;
+  height: 110px;
+  margin: -55px 0 0 -55px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.25);
+  display: none;
+}
+.stick-knob {
+  position: absolute;
+  left: 35px;
+  top: 35px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.7);
+}
+.buttons {
+  position: fixed;
+  right: 14px;
+  bottom: 18px;
+  display: grid;
+  grid-template-columns: 72px 72px;
+  gap: 10px;
+}
+.buttons button {
+  width: 72px;
+  height: 72px;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.55);
+  font:
+    600 14px system-ui,
+    sans-serif;
+  color: #262b2f;
+  touch-action: none;
+}
+.buttons .hit {
+  background: rgb(243 239 228 / 0.9);
+}
+</style>
+
+<div class="panel" id="panel">
+  <button type="button" class="fold" id="fold" aria-label="Fold the panel">–</button>
+  <h1>Melee sandbox</h1>
+  <div class="fold-away">
+    <div class="styles" id="styles"></div>
+    <p class="about" id="about"></p>
+    <ul class="keys" id="keys"></ul>
+    <div class="toggles">
+      <button type="button" id="t-pause"><kbd>H</kbd>Hit pause</button>
+      <button type="button" id="t-lunge"><kbd>L</kbd>Lunge</button>
+      <button type="button" id="t-sound"><kbd>M</kbd>Sound</button>
+      <button type="button" id="t-reset"><kbd>R</kbd>Reset</button>
+    </div>
+  </div>
+</div>
+<div class="score">
+  <div class="combo" id="combo"></div>
+  <div class="knocked" id="knocked">Knocked over: 0</div>
+</div>
+<div class="pad">
+  <div class="stick" id="stick">
+    <div class="stick-base" id="stick-base"><div class="stick-knob" id="stick-knob"></div></div>
+  </div>
+  <div class="buttons">
+    <button type="button" id="b-dodge">Dodge</button>
+    <button type="button" id="b-jump">Jump</button>
+    <button type="button" id="b-special">Special</button>
+    <button type="button" class="hit" id="b-hit">Hit</button>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { toonGradient } from '/src/game/render/toon-style.ts';
+import { col, LEGACY_LIGHT, srgb } from '/src/world/three-legacy.ts';
+import {
+  Action,
+  ARENA_M,
+  FIXED_STEP_S,
+  FxKind,
+  Kind,
+  newWorld,
+  PersonState,
+  Style,
+  SwingKind,
+  step,
+} from './melee-sim.ts';
+
+// ---------- what each style is, for the panel ----------
+const STYLES = {
+  [Style.SNAPPY]: {
+    name: 'Snappy (Kingdom Hearts)',
+    about:
+      'Each hit lunges at the nearest person. Tap three times for a chain that ends in a finisher; launch someone up and keep hitting them in the air.',
+    keys: [
+      ['J / left click', 'hit; tap again for the chain'],
+      ['K / right click', 'launcher: pops them up, you follow'],
+      ['J in the air', 'air hits; the third slams them down'],
+    ],
+    hitPause: true,
+    lunge: true,
+  },
+  [Style.WORLD]: {
+    name: 'World is your weapon (Dad \u2019n Me)',
+    about:
+      'Tap to jab, hold to pick up whatever is in front of you: a bin, a gnome, a crate, a gas bottle, a person. Throw it, or swing it as a club.',
+    keys: [
+      ['J / left click', 'jab; hold to pick up'],
+      ['J holding something', 'throw it'],
+      ['K holding something', 'swing it as a club'],
+      ['K empty-handed', 'kick (try the ball)'],
+    ],
+    hitPause: true,
+    lunge: false,
+  },
+  [Style.FLOPPY]: {
+    name: 'Floppy (Gang Beasts)',
+    about:
+      'Big swings carried by your own speed: run into a haymaker. Hold to grab and drag, hold the second button to spin, let go to fling. The dropkick floors you too.',
+    keys: [
+      ['J / left click', 'haymaker; run first for more'],
+      ['hold J', 'grab and drag; let go to drop'],
+      ['hold K while dragging', 'spin; let go to fling'],
+      ['K empty-handed', 'dropkick'],
+    ],
+    hitPause: false,
+    lunge: false,
+  },
+};
+const COMMON_KEYS = [
+  ['WASD / arrows', 'move'],
+  ['Space', 'jump'],
+  ['Shift', 'dodge roll (cancels a swing)'],
+  ['Q / E', 'turn the camera'],
+];
+
+// ---------- the scene ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; // as the game's stage
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = srgb('#b9d3dc');
+scene.fog = new THREE.Fog(srgb('#b9d3dc'), 30, 60);
+const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 120);
+const sun = new THREE.DirectionalLight(0xffffff, 0.8 * LEGACY_LIGHT);
+sun.position.set(-8, 16, 6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 50 });
+sun.shadow.camera.updateProjectionMatrix(); // the shadow keeps three's ±5 m box without it
+scene.add(sun, new THREE.HemisphereLight(0xffffff, col('#7a8068'), 0.32 * LEGACY_LIGHT));
+
+const gradientMap = toonGradient();
+const materials = new Map();
+const toon = c => {
+  if (!materials.has(c)) materials.set(c, new THREE.MeshToonMaterial({ color: col(c), gradientMap }));
+  return materials.get(c);
+};
+const box = (w, h, d, c) => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), toon(c));
+  m.castShadow = true;
+  m.receiveShadow = true;
+  return m;
+};
+const cyl = (r0, r1, h, c, seg = 14) => {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg), toon(c));
+  m.castShadow = true;
+  return m;
+};
+
+// the ground: grass, with a paved square in the middle
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(ARENA_M * 2 + 2, ARENA_M * 2 + 2), toon('#6f8a48'));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+const square = new THREE.Mesh(new THREE.CircleGeometry(8.5, 48), toon('#a39a86'));
+square.rotation.x = -Math.PI / 2;
+square.position.y = 0.01;
+square.receiveShadow = true;
+scene.add(ground, square);
+
+// ---------- the people and the props ----------
+const SHIRTS = ['#7a3b3b', '#3f6b5a', '#5b5f8a', '#8a6d3b', '#6b4a6b', '#2f5f74', '#8c3f2a', '#4b6b2f', '#6d6d5e'];
+const PANTS = ['#2f3440', '#3b4a63', '#4a3f35', '#383838'];
+const SKINS = ['#e0b48f', '#c99a74', '#8d5f42', '#f0c9a5'];
+
+function makePerson(shirt, pants, skin, hair) {
+  const group = new THREE.Group();
+  const legL = new THREE.Group();
+  const legR = new THREE.Group();
+  for (const [leg, x] of [
+    [legL, -0.11],
+    [legR, 0.11],
+  ]) {
+    leg.position.set(x, -0.1, 0);
+    const m = box(0.17, 0.8, 0.19, pants);
+    m.position.y = -0.4;
+    leg.add(m);
+    group.add(leg);
+  }
+  const torso = box(0.52, 0.62, 0.3, shirt);
+  torso.position.y = 0.21;
+  const head = box(0.34, 0.34, 0.34, skin);
+  head.position.y = 0.7;
+  const top = box(0.36, 0.1, 0.36, hair);
+  top.position.y = 0.9;
+  const armL = new THREE.Group();
+  const armR = new THREE.Group();
+  for (const [arm, x] of [
+    [armL, -0.34],
+    [armR, 0.34],
+  ]) {
+    arm.position.set(x, 0.48, 0);
+    const m = box(0.15, 0.62, 0.17, shirt);
+    m.position.y = -0.28;
+    const hand = box(0.13, 0.12, 0.14, skin);
+    hand.position.y = -0.62;
+    arm.add(m, hand);
+    group.add(arm);
+  }
+  group.add(torso, head, top);
+  return { group, legL, legR, armL, armR, phase: 0 };
+}
+
+function makeProp(kind) {
+  const g = new THREE.Group();
+  switch (kind) {
+    case Kind.BIN: {
+      g.add(cyl(0.31, 0.27, 0.86, '#2f4f3a'));
+      const lid = cyl(0.34, 0.34, 0.06, '#24382b');
+      lid.position.y = 0.46;
+      g.add(lid);
+      break;
+    }
+    case Kind.GNOME: {
+      const body = cyl(0.12, 0.17, 0.24, '#33558a');
+      body.position.y = -0.1;
+      const face = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 8), toon('#e9c3a0'));
+      face.position.y = 0.06;
+      const beard = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.16, 10), toon('#ece6d6'));
+      beard.position.set(0, -0.02, -0.06);
+      beard.rotation.x = Math.PI;
+      const hat = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.22, 12), toon('#a3322b'));
+      hat.position.y = 0.2;
+      for (const m of [body, face, beard, hat]) m.castShadow = true;
+      g.add(body, face, beard, hat);
+      break;
+    }
+    case Kind.CRATE: {
+      g.add(box(0.72, 0.72, 0.72, '#9a7444'));
+      for (const y of [-0.2, 0.2]) {
+        const slat = box(0.76, 0.08, 0.76, '#7d5c34');
+        slat.position.y = y;
+        g.add(slat);
+      }
+      break;
+    }
+    case Kind.GAS: {
+      g.add(cyl(0.18, 0.18, 0.66, '#b13a2c'));
+      const neck = cyl(0.07, 0.12, 0.12, '#8d8d86');
+      neck.position.y = 0.39;
+      g.add(neck);
+      break;
+    }
+    case Kind.BALL: {
+      const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.22, 1), toon('#eeeae0'));
+      m.castShadow = true;
+      g.add(m);
+      break;
+    }
+  }
+  return g;
+}
+
+// the player: a mustard jacket, and in Snappy a tyre iron in the hand
+const me = makePerson('#b8892f', '#3b4a63', '#e0b48f', '#3a2a20');
+const iron = cyl(0.025, 0.025, 0.75, '#2e3136', 8);
+iron.rotation.x = Math.PI / 2;
+iron.position.set(0, -0.62, -0.3);
+me.armR.add(iron);
+scene.add(me.group);
+
+// ---------- effects ----------
+const STAR = (() => {
+  const s = new THREE.Shape();
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const r = i % 2 ? 0.45 : 1;
+    s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
+  }
+  return new THREE.ShapeGeometry(s);
+})();
+const ARC = new THREE.RingGeometry(0.35, 1, 24, 1, Math.PI / 2 - 1, 2);
+ARC.rotateX(-Math.PI / 2);
+const BALL = new THREE.SphereGeometry(1, 20, 14);
+const starMaterial = new THREE.MeshBasicMaterial({ color: col('#f2d24b') });
+
+const WORDS = {
+  [FxKind.HIT]: ['PANG!', 'SMACK!', 'PLASK!'],
+  [FxKind.BIG_HIT]: ['KLONK!', 'BOFF!', 'SMÄLL!'],
+  [FxKind.BOOM]: ['BOM!'],
+  [FxKind.THUD]: ['DUNS'],
+  [FxKind.BREAK]: ['KRASCH!'],
+};
+const wordTextures = new Map();
+function wordTexture(text) {
+  if (wordTextures.has(text)) return wordTextures.get(text);
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 96;
+  const g = c.getContext('2d');
+  g.font = '900 64px system-ui, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineJoin = 'round';
+  g.lineWidth = 10;
+  g.strokeStyle = '#2f363c';
+  g.strokeText(text, 128, 50);
+  g.fillStyle = '#f2d24b';
+  g.fillText(text, 128, 50);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  wordTextures.set(text, t);
+  return t;
+}
+
+const effects = [];
+let wordTurn = 0;
+function spawn(mesh, life, update) {
+  scene.add(mesh);
+  effects.push({ mesh, life, t: 0, update });
+}
+function fade(mesh, k) {
+  mesh.material.opacity = 1 - k;
+}
+
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let shake = 0;
+
+function showFx(f) {
+  sound(f.kind);
+  if (f.kind === FxKind.SWING) {
+    const m = new THREE.Mesh(
+      ARC,
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.7,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    );
+    m.position.set(f.x, f.y, f.z);
+    m.rotation.y = -f.heading;
+    m.scale.setScalar(f.reach);
+    spawn(m, 0.16, (mm, k) => {
+      fade(mm, k);
+      mm.scale.setScalar(f.reach * (1 + k * 0.15));
+    });
+    return;
+  }
+  if (f.kind === FxKind.GRAB || f.kind === FxKind.THROW) return;
+  const big = f.kind === FxKind.BIG_HIT || f.kind === FxKind.BOOM || f.kind === FxKind.BREAK;
+  shake = Math.max(shake, f.kind === FxKind.BOOM ? 0.45 : big ? 0.16 : f.kind === FxKind.THUD ? 0.05 : 0.07);
+  if (f.kind === FxKind.BOOM) {
+    const m = new THREE.Mesh(
+      BALL,
+      new THREE.MeshBasicMaterial({ color: col('#f0a23a'), transparent: true, depthWrite: false }),
+    );
+    m.position.set(f.x, f.y, f.z);
+    spawn(m, 0.4, (mm, k) => {
+      mm.scale.setScalar(0.5 + k * 4);
+      fade(mm, k);
+    });
+  } else if (f.kind !== FxKind.THUD) {
+    const m = new THREE.Mesh(
+      STAR,
+      new THREE.MeshBasicMaterial({ color: col(big ? '#f2d24b' : '#ffffff'), transparent: true, depthWrite: false }),
+    );
+    m.position.set(f.x, f.y, f.z);
+    spawn(m, 0.16, (mm, k) => {
+      mm.quaternion.copy(camera.quaternion);
+      mm.scale.setScalar((big ? 0.8 : 0.45) * (0.4 + k));
+      fade(mm, k);
+    });
+  }
+  const words = WORDS[f.kind];
+  if (!words) return;
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: wordTexture(words[wordTurn++ % words.length]),
+      transparent: true,
+      depthTest: false,
+    }),
+  );
+  sprite.position.set(f.x, f.y + 0.6, f.z);
+  const size = f.kind === FxKind.BOOM ? 2.6 : big ? 1.6 : 1.1;
+  spawn(sprite, 0.55, (s, k) => {
+    s.scale.set(size * (k < 0.15 ? k / 0.15 : 1), (size * 96) / 256, 1);
+    s.position.y += 0.012;
+    s.material.opacity = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
+  });
+}
+
+// ---------- sound: small synthesised hits, made on the first press ----------
+let soundOn = true;
+let ac = null;
+let noise = null;
+function audio() {
+  if (!ac) {
+    ac = new AudioContext();
+    noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    const d = noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+function burst(freq0, freq1, len, gain, type = 'bandpass') {
+  const a = audio();
+  const t = a.currentTime;
+  const src = a.createBufferSource();
+  src.buffer = noise;
+  const f = a.createBiquadFilter();
+  f.type = type;
+  f.frequency.setValueAtTime(freq0, t);
+  f.frequency.exponentialRampToValueAtTime(freq1, t + len);
+  const g = a.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(gain, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  src.connect(f).connect(g).connect(a.destination);
+  src.start(t);
+  src.stop(t + len + 0.05);
+}
+function thump(freq, len, gain) {
+  const a = audio();
+  const t = a.currentTime;
+  const o = a.createOscillator();
+  o.frequency.setValueAtTime(freq, t);
+  o.frequency.exponentialRampToValueAtTime(freq * 0.4, t + len);
+  const g = a.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(gain, t + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  o.connect(g).connect(a.destination);
+  o.start(t);
+  o.stop(t + len + 0.05);
+}
+function sound(kind) {
+  if (!soundOn || !ac) return;
+  switch (kind) {
+    case FxKind.SWING:
+      burst(500, 1800, 0.14, 0.05);
+      break;
+    case FxKind.HIT:
+      burst(1400, 500, 0.09, 0.22);
+      thump(170, 0.1, 0.25);
+      break;
+    case FxKind.BIG_HIT:
+    case FxKind.BREAK:
+      burst(900, 250, 0.16, 0.3);
+      thump(120, 0.18, 0.4);
+      break;
+    case FxKind.THUD:
+      thump(90, 0.12, 0.2);
+      break;
+    case FxKind.BOOM:
+      burst(900, 60, 0.7, 0.5, 'lowpass');
+      thump(70, 0.5, 0.5);
+      break;
+    case FxKind.GRAB:
+      thump(300, 0.06, 0.08);
+      break;
+  }
+}
+
+// ---------- the world, and drawing it ----------
+let style = Style.SNAPPY;
+const options = { hitPause: true, lunge: true };
+let world;
+let views = [];
+let wallGroup = null;
+const studs = [];
+
+/** Removes a group and frees its geometries; the toon materials are cached and shared, so they stay. */
+function drop(group) {
+  scene.remove(group);
+  group.traverse(o => {
+    if (o.geometry && o.geometry !== STAR) o.geometry.dispose();
+  });
+}
+
+function buildWalls() {
+  if (wallGroup) drop(wallGroup);
+  wallGroup = new THREE.Group();
+  const studGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.1, 10);
+  for (const wl of world.walls) {
+    const w = wl.x1 - wl.x0;
+    const d = wl.z1 - wl.z0;
+    const brick = box(w, wl.h, d, wl.h < 1.1 ? '#a3473a' : '#8c4b3c');
+    brick.position.set((wl.x0 + wl.x1) / 2, wl.h / 2, (wl.z0 + wl.z1) / 2);
+    wallGroup.add(brick);
+    for (let x = wl.x0 + 0.25; x < wl.x1; x += 0.5)
+      for (let z = wl.z0 + 0.25; z < wl.z1; z += 0.5) studs.push([x, wl.h + 0.05, z, wl.h < 1.1]);
+  }
+  for (const low of [true, false]) {
+    const list = studs.filter(s => s[3] === low);
+    const inst = new THREE.InstancedMesh(studGeo, toon(low ? '#a3473a' : '#8c4b3c'), list.length);
+    const m = new THREE.Matrix4();
+    list.forEach((s, i) => {
+      inst.setMatrixAt(i, m.makeTranslation(s[0], s[1], s[2]));
+    });
+    wallGroup.add(inst);
+  }
+  studs.length = 0;
+  scene.add(wallGroup);
+}
+
+function reset() {
+  for (const v of views) {
+    drop(v.group);
+    for (const s of v.stars ?? []) scene.remove(s);
+  }
+  world = newWorld(style, options);
+  views = world.bodies.map((b, i) => {
+    if (b.kind === Kind.PERSON) {
+      const v = makePerson(
+        SHIRTS[i % SHIRTS.length],
+        PANTS[i % PANTS.length],
+        SKINS[i % SKINS.length],
+        i % 3 ? '#3a2a20' : '#b49a5c',
+      );
+      v.stars = [0, 1, 2].map(() => {
+        const s = new THREE.Mesh(STAR, starMaterial);
+        s.scale.setScalar(0.09);
+        s.visible = false;
+        scene.add(s);
+        return s;
+      });
+      scene.add(v.group);
+      return v;
+    }
+    const group = makeProp(b.kind);
+    scene.add(group);
+    return { group };
+  });
+  buildWalls();
+  shownCombo = -1;
+}
+
+const _q = new THREE.Quaternion();
+const _qt = new THREE.Quaternion();
+const _axis = new THREE.Vector3();
+const Y = new THREE.Vector3(0, 1, 0);
+const _head = new THREE.Vector3();
+
+/** Turns a group to a heading, then tips it over by `tilt` toward `tiltTo` (both rad, headings). */
+function orient(group, heading, tilt, tiltTo) {
+  _q.setFromAxisAngle(Y, -heading);
+  _axis.set(Math.cos(tiltTo), 0, Math.sin(tiltTo));
+  _qt.setFromAxisAngle(_axis, -tilt);
+  group.quaternion.copy(_qt).multiply(_q);
+}
+
+function walk(v, speed, dt) {
+  v.phase += speed * dt * 3.2;
+  const s = Math.min(1, speed / 3) * 0.7;
+  v.legL.rotation.x = Math.sin(v.phase) * s;
+  v.legR.rotation.x = -Math.sin(v.phase) * s;
+  v.armL.rotation.x = -Math.sin(v.phase) * s * 0.8;
+  v.armR.rotation.x = Math.sin(v.phase) * s * 0.8;
+  v.armL.rotation.z = 0;
+  v.armR.rotation.z = 0;
+}
+
+const ease = k => 1 - (1 - k) ** 3;
+let clock = 0;
+
+function drawPlayer(dt) {
+  const p = world.player;
+  const v = me;
+  iron.visible = style === Style.SNAPPY;
+  walk(v, p.onGround ? Math.hypot(p.vx, p.vz) : 0, dt);
+  let tilt = p.lean;
+  const tiltTo = p.heading;
+  let centre = 0.9;
+  const k = p.len ? Math.min(1, p.t / p.len) : 0;
+  if (p.action === Action.SWING) {
+    const swing = ease(Math.min(1, k * 1.8));
+    const arm = p.step === 1 && p.swingKind !== SwingKind.CLUB ? v.armL : v.armR;
+    if (p.swingKind === SwingKind.KICK) {
+      v.legR.rotation.x = -1.6 * Math.sin(Math.PI * k);
+    } else if (
+      (p.swingKind === SwingKind.CHAIN && p.step === 2) ||
+      p.swingKind === SwingKind.CLUB ||
+      p.swingKind === SwingKind.LAUNCH
+    ) {
+      // the finisher, the club and the launcher: both arms, overhead to down, or low to up for the launcher
+      const up = p.swingKind === SwingKind.LAUNCH;
+      const a = up ? 0.8 - swing * 3.6 : -3 + swing * 2.6;
+      v.armL.rotation.x = v.armR.rotation.x = a;
+    } else {
+      arm.rotation.x = 1.2 - swing * 2.9;
+      arm.rotation.z = (arm === v.armR ? -1 : 1) * swing * 0.5;
+    }
+    if (p.swingKind === SwingKind.HAYMAKER) tilt += Math.sin(Math.PI * k) * 0.45;
+  }
+  if (p.held >= 0) {
+    if (style === Style.FLOPPY) v.armL.rotation.x = v.armR.rotation.x = -1.5;
+    else if (p.action !== Action.SWING) v.armL.rotation.x = v.armR.rotation.x = -3.0;
+  }
+  if (p.action === Action.ROLL) {
+    tilt = Math.PI * 2 * k;
+    centre = 0.55;
+  } else if (p.action === Action.DROPKICK) {
+    tilt = -1.3;
+    v.legL.rotation.x = v.legR.rotation.x = -1.4;
+    centre = 0.6;
+  } else if (p.action === Action.DOWN) {
+    tilt = -Math.PI / 2;
+    centre = 0.2;
+  }
+  if (style === Style.FLOPPY && p.action !== Action.ROLL && p.action !== Action.DOWN) {
+    // a wobble: Gang Beasts' bodies never quite stand still
+    tilt += Math.sin(clock * 5.3) * 0.05;
+  }
+  v.group.position.set(p.x, p.y + centre, p.z);
+  orient(v.group, p.heading, tilt, tiltTo);
+}
+
+function drawBodies(dt) {
+  world.bodies.forEach((b, i) => {
+    const v = views[i];
+    v.group.visible = !b.gone;
+    if (b.gone) {
+      if (v.stars) for (const s of v.stars) s.visible = false;
+      return;
+    }
+    const lying = Math.abs(Math.sin(b.tilt));
+    if (b.kind === Kind.PERSON) {
+      const moving = b.state === PersonState.STAND ? Math.hypot(b.vx, b.vz) : 0;
+      walk(v, moving, dt);
+      if (b.state === PersonState.FLYING || b.state === PersonState.HELD) {
+        // arms and legs out: flailing
+        v.armL.rotation.z = 1.2 + Math.sin(clock * 20 + i) * 0.4;
+        v.armR.rotation.z = -1.2 - Math.sin(clock * 20 + i) * 0.4;
+        v.legL.rotation.x = Math.sin(clock * 18 + i) * 0.6;
+        v.legR.rotation.x = -Math.sin(clock * 18 + i) * 0.6;
+      }
+      v.group.position.set(b.x, b.y + 0.9 - lying * 0.72, b.z);
+      const down = b.state === PersonState.DOWN;
+      v.group.updateMatrixWorld();
+      _head.set(0, 0.85, 0);
+      v.group.localToWorld(_head);
+      v.stars.forEach((s, j) => {
+        s.visible = down;
+        if (!down) return;
+        const a = clock * 4 + (j * Math.PI * 2) / 3;
+        s.position.set(
+          _head.x + Math.cos(a) * 0.32,
+          _head.y + 0.25 + Math.sin(a * 2) * 0.04,
+          _head.z + Math.sin(a) * 0.32,
+        );
+        s.quaternion.copy(camera.quaternion);
+      });
+    } else {
+      v.group.position.set(b.x, b.y + b.h / 2 - lying * (b.h / 2 - b.r), b.z);
+    }
+    orient(v.group, b.heading, b.tilt, b.tiltTo);
+    // a squash on a hit: the flash of a cartoon
+    const sq = b.flash > 0 ? 1 + b.flash * 1.6 : 1;
+    v.group.scale.set(sq, 1 / sq, sq);
+  });
+}
+
+// ---------- the camera ----------
+let camYaw = 0; // rad, the heading the camera looks along
+const camAt = new THREE.Vector3();
+function drawCamera(dt) {
+  const p = world.player;
+  camAt.lerp(_head.set(p.x, p.y * 0.5 + 1, p.z), 1 - Math.exp(-8 * dt));
+  const fx = Math.sin(camYaw);
+  const fz = -Math.cos(camYaw);
+  camera.position.set(camAt.x - fx * 9, camAt.y + 7.5, camAt.z - fz * 9);
+  camera.lookAt(camAt);
+  if (shake > 0.001 && !reduceMotion) {
+    camera.position.x += (Math.sin(clock * 91) + Math.sin(clock * 53)) * shake * 0.5;
+    camera.position.y += Math.sin(clock * 77) * shake * 0.5;
+  }
+  shake *= Math.exp(-12 * dt);
+}
+
+// ---------- input: keys, mouse and the touch pad become one intent ----------
+const held = new Set();
+const edges = {
+  hitPressed: false,
+  hitReleased: false,
+  specialPressed: false,
+  specialReleased: false,
+  jump: false,
+  dodge: false,
+};
+const stick = { x: 0, y: 0 };
+function press(name, down) {
+  if (down) audio();
+  if (name === 'hit' || name === 'special') {
+    if (down === held.has(name)) return;
+    edges[down ? `${name}Pressed` : `${name}Released`] = true;
+  } else if (down) edges[name] = true;
+  if (down) held.add(name);
+  else held.delete(name);
+}
+const KEY_BUTTONS = { KeyJ: 'hit', KeyK: 'special', Space: 'jump', ShiftLeft: 'dodge', ShiftRight: 'dodge' };
+addEventListener('keydown', e => {
+  if (e.repeat) return;
+  if (KEY_BUTTONS[e.code]) {
+    press(KEY_BUTTONS[e.code], true);
+    e.preventDefault();
+  }
+  held.add(e.code);
+  if (e.code === 'Digit1') pickStyle(Style.SNAPPY);
+  if (e.code === 'Digit2') pickStyle(Style.WORLD);
+  if (e.code === 'Digit3') pickStyle(Style.FLOPPY);
+  if (e.code === 'KeyH') toggle('hitPause');
+  if (e.code === 'KeyL') toggle('lunge');
+  if (e.code === 'KeyM') toggleSound();
+  if (e.code === 'KeyR') reset();
+});
+addEventListener('keyup', e => {
+  if (KEY_BUTTONS[e.code]) press(KEY_BUTTONS[e.code], false);
+  held.delete(e.code);
+});
+addEventListener('blur', () => {
+  for (const n of ['hit', 'special']) if (held.has(n)) press(n, false);
+  held.clear();
+});
+renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
+renderer.domElement.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'mouse') return;
+  press(e.button === 2 ? 'special' : 'hit', true);
+});
+addEventListener('pointerup', e => {
+  if (e.pointerType !== 'mouse') return;
+  press(e.button === 2 ? 'special' : 'hit', false);
+});
+
+// the touch pad
+const stickEl = document.getElementById('stick');
+const baseEl = document.getElementById('stick-base');
+const knobEl = document.getElementById('stick-knob');
+let stickId = null;
+let stickX = 0;
+let stickY = 0;
+stickEl.addEventListener('pointerdown', e => {
+  stickId = e.pointerId;
+  stickX = e.clientX;
+  stickY = e.clientY;
+  baseEl.style.display = 'block';
+  baseEl.style.left = `${e.clientX}px`;
+  baseEl.style.top = `${e.clientY - stickEl.getBoundingClientRect().top}px`;
+  stickEl.setPointerCapture(e.pointerId);
+  audio();
+});
+stickEl.addEventListener('pointermove', e => {
+  if (e.pointerId !== stickId) return;
+  const dx = e.clientX - stickX;
+  const dy = e.clientY - stickY;
+  const d = Math.hypot(dx, dy);
+  const k = Math.min(1, d / 45) / (d || 1);
+  stick.x = dx * k;
+  stick.y = dy * k;
+  knobEl.style.transform = `translate(${stick.x * 35}px, ${stick.y * 35}px)`;
+});
+const endStick = e => {
+  if (e.pointerId !== stickId) return;
+  stickId = null;
+  stick.x = stick.y = 0;
+  baseEl.style.display = 'none';
+  knobEl.style.transform = '';
+};
+stickEl.addEventListener('pointerup', endStick);
+stickEl.addEventListener('pointercancel', endStick);
+for (const [id, name] of [
+  ['b-hit', 'hit'],
+  ['b-special', 'special'],
+  ['b-jump', 'jump'],
+  ['b-dodge', 'dodge'],
+]) {
+  const el = document.getElementById(id);
+  el.addEventListener('pointerdown', e => {
+    el.setPointerCapture(e.pointerId);
+    press(name, true);
+  });
+  const up = () => press(name, false);
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+}
+
+function intent() {
+  let fwd = (held.has('KeyW') || held.has('ArrowUp') ? 1 : 0) - (held.has('KeyS') || held.has('ArrowDown') ? 1 : 0);
+  let right =
+    (held.has('KeyD') || held.has('ArrowRight') ? 1 : 0) - (held.has('KeyA') || held.has('ArrowLeft') ? 1 : 0);
+  if (stick.x || stick.y) {
+    fwd = -stick.y;
+    right = stick.x;
+  }
+  const fx = Math.sin(camYaw);
+  const fz = -Math.cos(camYaw);
+  let mx = fx * fwd + -fz * right;
+  let mz = fz * fwd + fx * right;
+  const m = Math.hypot(mx, mz);
+  if (m > 1) {
+    mx /= m;
+    mz /= m;
+  }
+  return {
+    mx,
+    mz,
+    jump: edges.jump,
+    dodge: edges.dodge,
+    hitHeld: held.has('hit'),
+    hitPressed: edges.hitPressed,
+    hitReleased: edges.hitReleased,
+    specialHeld: held.has('special'),
+    specialPressed: edges.specialPressed,
+    specialReleased: edges.specialReleased,
+  };
+}
+function clearEdges() {
+  for (const k in edges) edges[k] = false;
+}
+
+// ---------- the panel ----------
+const stylesEl = document.getElementById('styles');
+const styleButtons = Object.entries(STYLES).map(([id, s], i) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.innerHTML = `<kbd>${i + 1}</kbd>`;
+  b.append(s.name);
+  b.addEventListener('click', () => pickStyle(id));
+  stylesEl.append(b);
+  return [id, b];
+});
+function pickStyle(id) {
+  style = id;
+  options.hitPause = STYLES[id].hitPause;
+  options.lunge = STYLES[id].lunge;
+  reset();
+  drawPanel();
+}
+function toggle(name) {
+  options[name] = !options[name];
+  drawPanel();
+}
+function toggleSound() {
+  soundOn = !soundOn;
+  drawPanel();
+}
+document.getElementById('t-pause').addEventListener('click', () => toggle('hitPause'));
+document.getElementById('t-lunge').addEventListener('click', () => toggle('lunge'));
+document.getElementById('t-sound').addEventListener('click', toggleSound);
+document.getElementById('t-reset').addEventListener('click', () => reset());
+document.getElementById('fold').addEventListener('click', () => {
+  const folded = document.getElementById('panel').classList.toggle('folded');
+  document.getElementById('fold').textContent = folded ? '+' : '–';
+});
+function drawPanel() {
+  for (const [id, b] of styleButtons) b.setAttribute('aria-pressed', String(id === style));
+  document.getElementById('about').textContent = STYLES[style].about;
+  const keys = document.getElementById('keys');
+  keys.replaceChildren(
+    ...[...STYLES[style].keys, ...COMMON_KEYS].map(([k, what]) => {
+      const li = document.createElement('li');
+      const kbd = document.createElement('kbd');
+      kbd.textContent = k;
+      li.append(kbd, what);
+      return li;
+    }),
+  );
+  document.getElementById('t-pause').setAttribute('aria-pressed', String(options.hitPause));
+  document.getElementById('t-lunge').setAttribute('aria-pressed', String(options.lunge));
+  document.getElementById('t-sound').setAttribute('aria-pressed', String(soundOn));
+}
+
+const comboEl = document.getElementById('combo');
+const knockedEl = document.getElementById('knocked');
+let shownCombo = -1;
+let shownKnocked = -1;
+function drawScore() {
+  if (world.combo !== shownCombo) {
+    shownCombo = world.combo;
+    if (world.combo >= 2) comboEl.textContent = `${world.combo} hits`;
+    comboEl.style.opacity = world.combo >= 2 ? '1' : '0';
+  }
+  if (world.knockedOver !== shownKnocked) {
+    shownKnocked = world.knockedOver;
+    knockedEl.textContent = `Knocked over: ${world.knockedOver}`;
+  }
+}
+
+// ---------- the loop: fixed steps of 1/60 s, at most four a frame, as the game's ----------
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  // a phone held upright sees as much of the square across as a wide window does
+  camera.fov = camera.aspect < 1 ? 72 : 50;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+reset();
+drawPanel();
+// a narrow screen starts with the panel folded, so it covers no fight
+if (innerWidth < 600) document.getElementById('fold').click();
+
+let last = performance.now();
+let acc = 0;
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  clock += dt;
+  if (held.has('KeyQ')) camYaw -= 1.8 * dt;
+  if (held.has('KeyE')) camYaw += 1.8 * dt;
+  acc += dt;
+  let steps = 0;
+  while (acc >= FIXED_STEP_S && steps < 4) {
+    // a press during a hit pause is kept for the step after it, so a chain can be pressed in rhythm
+    const live = world.hitstop === 0;
+    step(world, intent());
+    if (live) clearEdges();
+    for (const f of world.fx) showFx(f);
+    world.fx.length = 0;
+    acc -= FIXED_STEP_S;
+    steps++;
+  }
+  if (steps === 4) acc = 0;
+  for (let i = effects.length - 1; i >= 0; i--) {
+    const e = effects[i];
+    e.t += dt;
+    const k = Math.min(1, e.t / e.life);
+    e.update(e.mesh, k);
+    if (k >= 1) {
+      scene.remove(e.mesh);
+      e.mesh.material.dispose();
+      effects.splice(i, 1);
+    }
+  }
+  drawPlayer(dt);
+  drawBodies(dt);
+  drawCamera(dt);
+  drawScore();
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>

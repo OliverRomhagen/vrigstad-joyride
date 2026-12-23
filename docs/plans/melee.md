@@ -6,6 +6,22 @@ The inspiration for melee, gathered before anything is built, for [#2185 "Fight 
 
 **Snappy for the one who swings, floppy for the one who is hit.** Your hits go where you meant, quickly, and commit you for a short moment. A pedestrian they land on goes over in the ragdolls the game already has; a player goes flat on their back in the knock-down pose, since a player is never a ragdoll today. Slapstick, never gore.
 
+## Try it
+
+A sandbox to feel the three styles side by side, before any of it goes into the game: a small square with people, bins, garden gnomes, crates, gas bottles and a ball, and brick walls to throw them at. Its rules are in `melee/melee-sim.ts` (plain data, no three.js, its own small physics rather than Rapier), its drawing in `melee/preview.html`.
+
+```sh
+pnpm exec vite --config docs/plans/melee/vite.config.mjs
+```
+
+Then open <http://localhost:5198/docs/plans/melee/preview.html>. Keys 1, 2 and 3 switch between:
+
+1. **Snappy**, after Kingdom Hearts: every hit lunges at the nearest person, three taps make a chain with a finisher, the launcher pops someone up and you jump after them for hits in the air, the third of which slams them down.
+2. **World is your weapon**, after Dad 'n Me: tap to jab, hold to pick up whatever is in front of you, a person too; then throw it, or swing it as a club. Crates break after three swings, gas bottles go up, and a thrown body bowls over whoever it meets.
+3. **Floppy**, after Gang Beasts: a haymaker carried by your own speed, grab and drag, spin with someone and let go, and a dropkick that floors you too.
+
+H turns the hit pause off and on, L the lunge, so each can be felt with and without. The panel lists the keys; on a phone, a stick and four buttons stand in for them.
+
 ## The references
 
 ### Kingdom Hearts: the anchor
