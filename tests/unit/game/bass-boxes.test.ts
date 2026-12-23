@@ -5,7 +5,7 @@ import { BassBoxes, speakerOf } from '#game/bass-boxes';
 import type { BeatBox } from '#game/render/bass-box-beat';
 import type { RenderedCar } from '#game/render/car-meshes';
 import { PART_SLOTS } from '#game/sim/car-part-types';
-import { BASS_BOX_OPTIONS, BASS_BOX_SPEAKER } from '#game/sim/parts/bass-box';
+import { BASS_BOX_OPTIONS, BASS_BOX_SPEAKER, BASS_BOX_START_STEP } from '#game/sim/parts/bass-box';
 
 const car = (x: number, z: number, h: number, withBox = true) =>
   ({
@@ -14,6 +14,8 @@ const car = (x: number, z: number, h: number, withBox = true) =>
     h,
     parts: withBox ? { [PART_SLOTS.BASS_BOX]: BASS_BOX_OPTIONS.GANG } : {},
     mesh: new THREE.Group(),
+    bassBoxOff: false,
+    bassBoxStep: BASS_BOX_START_STEP,
   }) as unknown as RenderedCar;
 
 function setup(cars: RenderedCar[]) {
@@ -55,6 +57,20 @@ describe('BassBoxes', () => {
     boxes.update(0.016);
     expect(removed).toEqual([sources[0], sources[1]]);
     expect(boxes.count).toBe(0);
+  });
+
+  it('falls silent and shows no beat while its driver has it off, and plays at its knob', () => {
+    const cars = [car(0, 0, 0)];
+    const { boxes, sources, shown } = setup(cars);
+    boxes.update(0.016);
+    expect(sources[0].gain?.()).toBe(1); // the knob where it starts: the piece as mixed
+    cars[0].bassBoxStep = BASS_BOX_START_STEP + 1;
+    expect(sources[0].gain?.()).toBeGreaterThan(1);
+    cars[0].bassBoxOff = true;
+    boxes.update(0.016);
+    expect(sources[0].at({ x: 0, y: 0, z: 0 })).toBe(false);
+    expect(shown[1]).toEqual([{ mesh: cars[0].mesh, beat: null }]);
+    expect(boxes.count).toBe(1); // it keeps its beat, to come back on it
   });
 
   it('waits for a car’s model before playing its box', () => {

@@ -181,6 +181,17 @@ describe('PlacedMusic', () => {
     expect(fades()[0].gain.target).toBe(0.25);
   });
 
+  it('plays as loud as its source asks', () => {
+    const { placed, runTo, fades } = setup();
+    let gain = 0.5;
+    placed.add({ ...sourceAt(20, 0).source, gain: () => gain });
+    runTo(10.1);
+    expect(fades()[0].gain.target).toBe(0.5);
+    gain = 2;
+    runTo(10.2);
+    expect(fades()[0].gain.target).toBe(2);
+  });
+
   it('plays flat with ?place=off, quieter with distance all the same', () => {
     const { placed, runTo, nodes, fades } = setup({ placing: PlaceSetting.OFF });
     placed.add(sourceAt(32, 0).source);

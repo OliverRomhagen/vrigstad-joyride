@@ -7,7 +7,7 @@ import type { MusicSource, PlacedMusic } from './audio/placed-music';
 import type { BassBoxBeat, BeatBox } from './render/bass-box-beat';
 import type { RenderedCar } from './render/car-meshes';
 import { PART_SLOTS } from './sim/car-part-types';
-import { BASS_BOX_SPEAKER } from './sim/parts/bass-box';
+import { BASS_BOX_SPEAKER, bassBoxGain } from './sim/parts/bass-box';
 
 export interface BassBoxesDeps {
   /** every car in the game */
@@ -58,14 +58,18 @@ export class BassBoxes {
         continue;
       }
       box.shown.mesh = box.car.mesh;
-      box.shown.beat = deps.music.beatOf(box.source);
+      box.shown.beat = box.car.bassBoxOff ? null : deps.music.beatOf(box.source); // switched off, no rings either
       this.shown.push(box.shown);
     }
     deps.beat.update(this.shown, dt);
   }
 
   private add(car: RenderedCar): Box {
-    const source: MusicSource = { piece: this.deps.piece, at: out => speakerOf(car, out) };
+    const source: MusicSource = {
+      piece: this.deps.piece,
+      at: out => speakerOf(car, out),
+      gain: () => bassBoxGain(car.bassBoxStep),
+    };
     const box: Box = {
       car,
       source,
@@ -78,12 +82,12 @@ export class BassBoxes {
   }
 }
 
-/** Where a car's box speakers are in the world (m), from where the car stands and its nose points. Always playing. */
-export function speakerOf(car: Pick<RenderedCar, 'x' | 'z' | 'h' | 'mesh'>, out: WorldPoint): boolean {
+/** Where a car's box speakers are in the world (m), from where the car stands and its nose points; false while it is off. */
+export function speakerOf(car: Pick<RenderedCar, 'x' | 'z' | 'h' | 'mesh' | 'bassBoxOff'>, out: WorldPoint): boolean {
   // the box faces back from the bed: BASS_BOX_SPEAKER.z behind the car's middle, along its nose (h, 0 north, -z)
   const back = BASS_BOX_SPEAKER.z;
   out.x = car.x - Math.sin(car.h) * back;
   out.z = car.z + Math.cos(car.h) * back;
   out.y = car.mesh.position.y + BASS_BOX_SPEAKER.y;
-  return true;
+  return !car.bassBoxOff;
 }

@@ -48,6 +48,8 @@ export interface MusicSource {
   readonly referenceM?: number;
   /** Writes where it plays from now into `out`; false while it is silent (its box switched off). */
   at(out: WorldPoint): boolean;
+  /** how loud it plays now, as a share of the piece as mixed (its box's volume knob); 1 when left out */
+  gain?(): number;
 }
 
 export interface PlacedMusicDeps {
@@ -225,7 +227,8 @@ export class PlacedMusic {
     // flat, nothing makes it quieter with distance but this, as the panner would
     const referenceM = hearing.source.source.referenceM ?? REFERENCE_M;
     const distance = hearing.placement ? 1 : Math.min(1, referenceM / Math.max(m, 1e-3));
-    const level = distance * (this.deps.scoreOn() ? UNDER_SCORE : 1);
+    const own = hearing.source.source.gain?.() ?? 1;
+    const level = distance * own * (this.deps.scoreOn() ? UNDER_SCORE : 1);
     hearing.fade.gain.setTargetAtTime(level, now, FADE_S);
   }
 

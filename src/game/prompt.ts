@@ -23,6 +23,18 @@ const limiterNote = (c: Car, coarse: boolean) =>
   hasLimiterSwitch(c) ? (c.limiterOff ? ' · limiter off' : ' · limiter on') + (coarse ? '' : ' (T)') : '';
 /** The key that switches a car's neon off and on (sim/parts/neon.ts): one constant for the key and the letter the speed plate shows. */
 export const NEON_KEY = { CODE: 'KeyN', LABEL: 'N' } as const;
+/** The keys a driver plays a car's bass box with (sim/parts/bass-box.ts): off and on, and the volume down and up. */
+export const BASS_BOX_KEYS = {
+  POWER: { CODE: 'KeyK', LABEL: 'K' },
+  DOWN: { CODE: 'Comma', LABEL: ',' },
+  UP: { CODE: 'Period', LABEL: '.' },
+} as const;
+// the box's switch and knob on the speed plate, on a keyboard only: the pad has no room for them
+const bassBoxNote = (c: Car, coarse: boolean) =>
+  c.parts[PART_SLOTS.BASS_BOX] && !coarse
+    ? (c.bassBoxOff ? ' · music off' : ' · music on') +
+      ` (${BASS_BOX_KEYS.POWER.LABEL} · volume ${BASS_BOX_KEYS.DOWN.LABEL} and ${BASS_BOX_KEYS.UP.LABEL})`
+    : '';
 // the neon's switch on the speed plate, on a keyboard only: a touch screen has no button for it yet (#1844)
 const neonNote = (c: Car, coarse: boolean) =>
   c.parts[PART_SLOTS.NEON] && !coarse ? (c.neonOff ? ' · neon off' : ' · neon on') + ` (${NEON_KEY.LABEL})` : '';
@@ -281,7 +293,9 @@ export class ActionPrompt {
       $('kmh').textContent = String(Math.round(Math.abs(game.pcar.v) * 3.6));
       $('carname').textContent =
         carName(game.pcar) +
-        (wrecked(game.pcar) ? ' · wrecked' : limiterNote(game.pcar, coarse) + neonNote(game.pcar, coarse));
+        (wrecked(game.pcar)
+          ? ' · wrecked'
+          : limiterNote(game.pcar, coarse) + neonNote(game.pcar, coarse) + bassBoxNote(game.pcar, coarse));
     }
     $('p-limiter').hidden = !(game.inCar && game.pcar && hasLimiterSwitch(game.pcar));
     $('p-hop').hidden = !(game.inCar && game.pcar && hasHydraulics(game.pcar.parts));
