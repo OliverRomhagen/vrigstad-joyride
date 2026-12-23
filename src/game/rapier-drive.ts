@@ -1,4 +1,4 @@
-// Lab experiment rapier-drive (?lab=rapier-drive): the player's car driven by Rapier's ray-cast vehicle (wheels, suspension)
+// The player's car, driven by Rapier's ray-cast vehicle (wheels, suspension)
 // and the ported drive-v5 tyre model (sim/tyre.ts, #1997). Its chassis is a dynamic body in the shared Rapier world
 // (PhysicsWorld, built by rapier-lab.ts), on that world's ground, concave house walls and props (mailboxes, bins, fence
 // panels), so it can knock them over; the shared world is the one stepper (rapier-run.ts). step() runs the vehicle
