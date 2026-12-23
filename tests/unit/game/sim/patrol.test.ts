@@ -55,6 +55,15 @@ describe('a patrol on its round (#1722)', () => {
     expect(p.v).toBeCloseTo(PATROL_MS);
   });
 
+  it('drives its round at a speed of its own, and eases to a new one', () => {
+    const car = newCar(),
+      p = newPatrolDrive();
+    for (let t = 0; t < 10; t += DT) stepPatrol(car, p, SQUARE, false, DT, false, 8);
+    expect(p.v).toBeCloseTo(8);
+    for (let t = 0; t < 5; t += DT) stepPatrol(car, p, SQUARE, false, DT, false, 0);
+    expect(p.v).toBe(0);
+  });
+
   it('sees what is ahead on its line, not beside it or behind', () => {
     const car = { x: 0, z: 0, h: Math.PI / 2 }; // facing east
     expect(inPatrolWay(car, 6, 0.5)).toBe(true);

@@ -1,6 +1,6 @@
 // The macros every dev console has (#584): `macro <name>` runs one, `macro list` shows them beside your own. To add
 // one, add a line: a kebab-case name, its lines as you would type them after `macro add <name>`, and what it is for.
-// A saved macro can't take a built-in's name, and a built-in can't be removed.
+// A saved macro can't take a built-in's name: one that had it first is renamed (macros.ts). A built-in can't be removed.
 
 /** A macro that comes with the game. */
 export interface BuiltInMacro {
@@ -44,6 +44,20 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: "in a Volvo on Plåt-Pelle's lift at noon with 5 000 riksdaler, ready for E to open the garage",
     showcase: true,
   },
+  // the same lift with the motocross on it, for its own shelves: springs, sprockets, tyres and the pipe (#1785)
+  {
+    name: 'bike-garage',
+    lines: 'time noon; time hold; kr 5000; car husqvarna-250cr; enter; go verkstan',
+    help: "on the motocross on Plåt-Pelle's lift at noon with 5 000 riksdaler, ready for E to open the garage",
+    showcase: true,
+  },
+  // noon held, since he only works the yard while Skroten is open
+  {
+    name: 'skroten',
+    lines: 'time noon; time hold; go skroten',
+    help: "in Skroten's yard at noon, where Plåt-Pelle walks between the heaps and throws plåt onto them",
+    showcase: true,
+  },
   {
     name: 'hot-potato',
     lines: 'potato',
@@ -73,6 +87,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   },
   // no mode for the night heist while it's a lab (#1722): a mode's name is for good, and a lab can be dropped. Until it
   // graduates, its link is ?lab=heist&dev&cmd=time hold;time night;go heist, and the graduation adds the `heist` mode
+  // nor for the RC toys (lab rc, #703), for the same reason: ?lab=rc&dev&cmd=macro rc-stand until they graduate, when
+  // this becomes the `rc-stand` mode. Nor for the crews (lab crews, #704): ?lab=crews&dev&cmd=time hold;time noon;go crews
+  // until they graduate
+  {
+    name: 'rc-stand',
+    lines: 'time noon; time hold; go rc',
+    help: "behind the RC plane at the toys' stand on Torget at noon, ready for E to throw it (lab rc)",
+  },
   // these load the page again, as `url` does, so `url` is their last line: lines after it would not run
   {
     name: 'low-spec',

@@ -102,13 +102,24 @@ export function makePace(running = true): DayPace {
 }
 
 /**
- * One fixed step of the game's rules (dt s) at the clock's pace, so it stands still while paused and keeps time with the
- * rules. Returns whether the time moved, so the light is only worked out when it did.
+ * dt s at the clock's pace: one fixed step of the game's rules, so it keeps time with them, or while paused a frame's real
+ * time, so the day doesn't stop behind the menu. Returns whether the time moved, so the light is only worked out when it did.
  */
 export function stepClock(c: DayClock, pace: DayPace, dt: number): boolean {
   if (!pace.running || pace.real) return false;
   tickClock(c, dt * pace.speed);
   return true;
+}
+
+const PAUSED_SKY_MS = 30_000, // how often a paused game draws the sky again at the normal pace: the sun moves 0.1° in that time
+  PAUSED_SKY_MIN_MS = 1000; // and at most this often, however fast the clock runs
+
+/**
+ * How long a paused game waits before it draws the sky again, in ms: the menu draws the scene only when something changed,
+ * and at the normal pace the sun moves too slowly to see, so a phone isn't kept busy for it. A faster clock draws sooner.
+ */
+export function pausedSkyMs(pace: DayPace): number {
+  return Math.max(PAUSED_SKY_MIN_MS, PAUSED_SKY_MS / pace.speed);
 }
 
 /** Advances the clock by dt real seconds. Time past dusk or past the skip carries on, so a long step lands where it should. */
@@ -135,6 +146,8 @@ export function tickClock(c: DayClock, dt: number) {
 // ---------- the real clock (#1677) ----------
 export const DAY_H = 24; // hours in a whole day
 const HOUR_S = 3600;
+/** The last hour a real clock is set to: a minute before midnight, for 24. */
+export const LAST_HOUR = DAY_H - 1 / 60;
 const DAY_MS = 24 * HOUR_S * 1000;
 const CET_H = 1,
   CEST_H = 2; // Sweden's winter and summer time, hours ahead of UTC
@@ -204,8 +217,14 @@ export function setToUtc(c: DayClock, utcMs: number) {
 export function makeRealClock(utcMs: number, hour?: number): DayClock {
   const c: DayClock = { hour: 0, night: 0 };
   setToUtc(c, utcMs);
-  if (hour !== undefined && Number.isFinite(hour)) c.hour = clamp(hour, 0, DAY_H - 1 / 60);
+  if (hour !== undefined && Number.isFinite(hour)) setHour(c, hour);
   return c;
+}
+
+/** Sets a real clock to `hour` today, 0 to 24, out of any night: 24 is a minute before midnight, so it stays today. */
+export function setHour(c: DayClock, hour: number) {
+  c.hour = clamp(hour, 0, LAST_HOUR);
+  c.night = 0;
 }
 
 /** The moment a real clock shows, in ms since 1970 UTC. */
@@ -446,7 +465,6 @@ const REAL_NIGHT_H = 23; // where `time night` puts a real clock: tonight, not t
 // where `time dawn` and `time dusk` put a real clock: this long after the date's sunrise and before its sunset, a low,
 // warm sun as the game's own dawn and dusk were, rather than 05:00 and 19:00, which are black night in winter
 const REAL_EDGE_H = 1;
-const LAST_HOUR = DAY_H - 1 / 60; // the last hour a real clock is set to: a minute before midnight, for 24
 // the words `time` takes in place of an hour, and where each puts the clock
 const MOMENTS = { DAWN: 'dawn', NOON: 'noon', DUSK: 'dusk', NIGHT: 'night' } as const;
 type Moment = (typeof MOMENTS)[keyof typeof MOMENTS];
@@ -477,17 +495,24 @@ function clockLine(c: DayClock, pace: DayPace): string {
 /**
  * The dev console's `time`: `time 16:30` jumps to an hour of the day, `time night` to the middle of the night skip,
  * `time hold` and `time run` stop and start the clock, and `time speed 20` runs it that many times faster. `applyLight` runs
- * after a jump, so the light follows while the clock is held.
+ * after a jump, so the light follows while the clock is held; `changed` after anything the command changes, so the pause
+ * menu's Time settings show it.
  */
 export function registerDayCommands(
   commands: Pick<Commands, 'register'>,
   c: DayClock,
   pace: DayPace,
   applyLight: () => void,
+  changed: () => void = () => {},
 ) {
+  // a line saying where the clock is, once whoever shows the clock has heard of the change
+  const told = () => {
+    changed();
+    return clockLine(c, pace);
+  };
   const setRunning = (running: boolean) => {
     pace.running = running;
-    return clockLine(c, pace);
+    return told();
   };
   // a real clock takes any hour, and `time night` is late tonight; jumping or changing the speed leaves Swedish time
   const lastHour = c.real ? DAY_H : DUSK_H;
@@ -513,8 +538,8 @@ export function registerDayCommands(
     group({
       help: 'show or set the time of day, hold the clock, or speed it up',
       details: c.real
-        ? `The clock keeps Swedish time. dawn and dusk are ${REAL_EDGE_H} h after today's sunrise and before its sunset, night is ${REAL_NIGHT_H}:00. An hour or a speed leaves Swedish time: the clock then runs on the game's time, which stands still while paused and falls behind below 15 fps, until time real.`
-        : `The night is a ${NIGHT_S} s skip from dusk to dawn: night jumps to its middle. The clock runs on the game's time, which stands still while paused and falls behind below 15 fps.`,
+        ? `The clock keeps Swedish time. dawn and dusk are ${REAL_EDGE_H} h after today's sunrise and before its sunset, night is ${REAL_NIGHT_H}:00. An hour or a speed leaves Swedish time: the clock then runs on the game's time, and on real time while paused, and falls behind below 15 fps, until time real.`
+        : `The night is a ${NIGHT_S} s skip from dusk to dawn: night jumps to its middle. The clock runs on the game's time, and on real time while paused, and falls behind below 15 fps.`,
       examples: ['time', 'time 16:30', 'time dusk', 'time hold', 'time speed 20'],
       args: [
         optional(
@@ -531,6 +556,7 @@ export function registerDayCommands(
           c.hour = at.hour;
           c.night = at.night;
           applyLight();
+          return told();
         }
         return clockLine(c, pace);
       },
@@ -544,7 +570,7 @@ export function registerDayCommands(
           run: ({ factor }) => {
             pace.speed = factor;
             pace.real = false;
-            return clockLine(c, pace);
+            return told();
           },
         }),
         ...(c.real ? { real: realCommand } : {}),

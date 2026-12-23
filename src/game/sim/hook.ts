@@ -1,4 +1,4 @@
-// Entrahaken, Kaparen's boarding hook (?lab=kaparen, #1494): a hook on a line of baler twine that reels him to
+// Entrahaken, Kaparen's boarding hook (?character=kaparen, #1494): a hook on a line of baler twine that reels him to
 // what it caught, as a hookshot does. Plain data and functions: the weapons (../pickadoll.ts) fire the hook as a
 // shot, starts a reel where it lands, and steps the reel; the line is drawn by render/shot-fx.ts.
 

@@ -2,7 +2,7 @@
 // render/vehicle-registry.ts can override parts of it. Pure data and functions, no three.js.
 import type { Handling } from './handling';
 
-export type CarType = 'volvo' | 'saab' | 'epa' | 'traktor' | 'polis' | 'crosser';
+export type CarType = 'volvo' | 'saab' | 'epa' | 'traktor' | 'polis' | 'crosser' | 'rc';
 
 export type Suspension = {
   /** Natural frequency of the springs in Hz; lower is softer and floatier. */
@@ -28,8 +28,10 @@ export type VehicleSpec = {
   acc: number;
   /** Share of the top speed off the road. */
   off: number;
-  /** Paint colours a car of this type is picked from. */
+  /** The type's own paint colours: what a new car is picked from, unless `spawnCols` says otherwise, and what Plåt-Pelle can respray it. */
   cols: readonly string[];
+  /** The paints a new car of this type comes in, where that isn't all of `cols`. */
+  spawnCols?: readonly string[];
   /** The body's length and width (m, no mirrors): its hitbox (sim/car-body.ts). */
   lengthM: number;
   widthM: number;
@@ -53,6 +55,11 @@ export type VehicleSpec = {
   suspension: Suspension;
   /** A two-wheeler (#299): it has no glass to crack, its rider is drawn on it, and Space slides it rather than braking. */
   twoWheel?: true;
+  /**
+   * A radio-controlled toy (#703, lab rc): nobody gets in, E takes its remote instead, and you steer it from where you
+   * stand. The fleet never spawns one.
+   */
+  toy?: true;
   /** How it drifts, where not as a car (DRIVING): the most its nose points off its line (rad), and how much faster than gripping it swings. */
   drift?: { maxSlipRad: number; yaw: number };
 };
@@ -165,12 +172,40 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
       maxHeaveM: 0.1,
     },
   },
+  // A 1:10 radio-controlled buggy (#703, lab rc): a toy, so nobody sits in it (`toy`). Quick and twitchy: a short
+  // wheelbase, steering that answers at once, and real RC speed, which looks far faster at knee height than it is
+  rc: {
+    name: 'RC-bil',
+    toy: true,
+    max: 15,
+    acc: 12,
+    off: 0.7,
+    cols: ['#d8262c', '#1f6fd1'],
+    lengthM: 0.46,
+    widthM: 0.3,
+    deckM: 0,
+    roofM: 0,
+    roofRearM: 0,
+    roofFrontM: 0,
+    handling: { wheelbaseM: 0.28, rearAxleM: 0.14, steerResponseS: 0.04, throttleResponseS: 0.06 },
+    suspension: {
+      freqHz: 3.2,
+      damping: 0.4,
+      rollPerAcc: 0.006,
+      maxRollRad: 0.12,
+      pitchPerAcc: 0.005,
+      maxPitchRad: 0.1,
+      heavePerAcc: 0.002,
+      maxHeaveM: 0.02,
+    },
+  },
   traktor: {
     name: 'Traktor',
     max: 11,
     acc: 3.5,
     off: 1,
     cols: ['#367c2b', '#b3392b', '#2f5d8a', '#d98a1f'], // John Deere green first, which the model comes in; the rest are what Plåt-Pelle can respray it
+    spawnCols: ['#367c2b'],
     lengthM: 3.8,
     widthM: 1.9,
     deckM: 1.52, // the bonnet; the cab's roof over the rear wheels
@@ -214,6 +249,17 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
     },
   },
 };
+
+/**
+ * Every vehicle type but the toys: a toy (lab rc) stays out of the wiki, the tunables and what another player may name
+ * until its lab graduates, so with the flag off the game has none.
+ */
+export const NON_TOY_TYPES: readonly CarType[] = (Object.keys(VEHICLE_SPECS) as CarType[]).filter(
+  type => !VEHICLE_SPECS[type].toy,
+);
+
+/** The paints a new car of this type is picked from: a respray offers all of `cols`. */
+export const newCarPaints = (T: Pick<VehicleSpec, 'cols' | 'spawnCols'>) => T.spawnCols ?? T.cols;
 
 /** Where a model draws its tyres (m ahead of and behind the car's centre) and how big they are (m, each axle's radius). */
 export type TyresM = { aheadM: number; behindM: number; frontRadiusM: number; rearRadiusM: number };

@@ -85,6 +85,15 @@ describe('url command', () => {
     expect(page.loaded).toBe('?dev&veg=low&lod=near&lights=on&debug=vegetation&at=10,-20,1.57,0');
   });
 
+  it('takes several debug views at once, and refuses the lot when one is misspelt', () => {
+    const { commands, page } = setup('');
+    expect(commands.run('url debug=fps,cords')).toContain('debug takes streetscape');
+    expect(commands.execute('url clouds=clear,mostly')).toMatchObject({ ok: false, code: 'usage' });
+    expect(page.loaded).toBeUndefined();
+    commands.run('url debug=fps,coords at=0,0');
+    expect(page.loaded).toBe('?debug=fps,coords&at=0,0');
+  });
+
   it('takes the hour as the console does, 16:30 as 16.5, at night too, and refuses one outside the clock', () => {
     const { commands, page } = setup('');
     commands.run('url time=16:30 at=0,0');
@@ -129,6 +138,8 @@ describe('url command', () => {
   it('does not offer a parameter already on the line', () => {
     const { commands } = setup('');
     expect(commands.complete('url clouds=clear cl')).toEqual([
+      'clock-runs=off',
+      'clock-runs=on',
       'cloudQuality=high',
       'cloudQuality=low',
       'cloudSeed=',

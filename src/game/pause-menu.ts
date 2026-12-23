@@ -85,7 +85,9 @@ export class PauseMenu {
   }
 
   /** Shows a tab, open or not. */
-  select = (tab: MenuTab) => {
+  select = (asked: MenuTab) => {
+    const tab = this.tabs.orFirst(asked);
+    if (!tab) return;
     for (const [id, section] of this.sections) section.hidden = id !== tab;
     this.tabs.selected = tab;
     const panel = this.panelsByTab.get(tab);

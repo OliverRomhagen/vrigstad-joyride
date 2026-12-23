@@ -24,10 +24,13 @@ export const BEACON_PARTS = /^lamp_(blue_module|police_grille)/;
 export const isPaintedPanel = (name: string) => name === BODY_NODE || name.startsWith(BODY_NODE + '_');
 /** A child of the body holding what its paint leaves alone (the John Deere's black, yellow and grey): see tools/vehicles/jd6820_split_paint.py */
 export const UNPAINTED_NODE = 'parts_unpainted';
+/** The EPA-traktor's slow-vehicle triangle, which its LGF part restyles (car-parts/epa-lgf.ts). */
+export const LGF_NODE = 'trim_lgf_orange';
 /** Parts the game addresses separately, which compression must keep named. */
 export const keepVehiclePart = (name: string) =>
   isPaintedPanel(name) ||
   name === UNPAINTED_NODE ||
+  name === LGF_NODE ||
   name.startsWith(GLASS_PREFIX) ||
   BEACON_PARTS.test(name) ||
   WHEEL_NODES.some(wheel => wheel === name);
@@ -60,6 +63,21 @@ const XC70_LAMPS: VehicleLamps = {
 export interface VehicleKit {
   roof: { y: number; zFront: number; zBack: number; halfWidth: number };
   deck: { z: number; y: number; halfWidth: number; pitchRad: number };
+  /** The body kit's (#457). `nose` and `tail`: the foremost and rearmost point of the middle between the bumper's heights (z, y), and how wide the car is there. */
+  nose: { z: number; y: number; halfWidth: number };
+  tail: { z: number; y: number; halfWidth: number };
+  /** The bonnet's flat middle: its height, where it runs (z), how far out from the middle it stays flat, and how far it falls towards the rear (positive when the front is higher). */
+  hood: { y: number; zFront: number; zBack: number; halfWidth: number; pitchRad: number };
+  /** The wheels, measured on the model's nodes: where each axle is (z), its wheel's distance from the middle (x), and the body's half width over it (fenderX, just above the wheel's middle); one wheel's middle height, radius and width (the front's). */
+  wheels: {
+    front: { z: number; x: number; fenderX: number };
+    rear: { z: number; x: number; fenderX: number };
+    y: number;
+    radius: number;
+    width: number;
+  };
+  /** The body's side between the wheels, at the doors: its half width (x), the middle z, and the height of the underside of the body there (y), where a skirt hangs from. */
+  side: { x: number; z: number; y: number };
   /** Where the tailpipe leaves the back: its height (chosen) and the rear face there (z), and for side pipes the body's half width at the sill and the underside under it. */
   exhaust: { y: number; z: number; sideX: number; sillY: number };
 }
@@ -88,6 +106,17 @@ export const VEHICLES = [
     rallyNumber: { at: 0.36 }, // on the front door, ahead of its handle, which the usual spot runs into
     police: false,
     kit: {
+      nose: { z: -2.41, y: 0.4, halfWidth: 0.86 },
+      tail: { z: 2.41, y: 0.4, halfWidth: 0.86 },
+      hood: { y: 0.952, zFront: -2.06, zBack: -0.93, halfWidth: 0.84, pitchRad: -0.072 },
+      wheels: {
+        front: { z: -1.42, x: 0.691, fenderX: 0.855 },
+        rear: { z: 1.23, x: 0.656, fenderX: 0.855 },
+        y: 0.315,
+        radius: 0.315,
+        width: 0.258,
+      },
+      side: { x: 0.846, z: -0.095, y: 0.271 },
       roof: { y: 1.43, zFront: -0.44, zBack: 0.98, halfWidth: 0.72 },
       deck: { z: 2.05, y: 0.957, halfWidth: 0.78, pitchRad: 0.051 },
       exhaust: { y: 0.32, z: 2.31, sideX: 0.834, sillY: 0.27 },
@@ -110,6 +139,17 @@ export const VEHICLES = [
     lamps: { head: ['round3_headlamp_ivory'], rear: ['round3_tail_lamp_red'], hazard: ['round3_indicator_amber'] },
     police: false,
     kit: {
+      nose: { z: -2.32, y: 0.4, halfWidth: 0.84 },
+      tail: { z: 2.34, y: 0.42, halfWidth: 0.84 },
+      hood: { y: 0.851, zFront: -1.96, zBack: -1.37, halfWidth: 0.74, pitchRad: -0.16 },
+      wheels: {
+        front: { z: -1.26, x: 0.687, fenderX: 0.835 },
+        rear: { z: 1.257, x: 0.687, fenderX: 0.837 },
+        y: 0.305,
+        radius: 0.305,
+        width: 0.285,
+      },
+      side: { x: 0.836, z: -0.002, y: 0.244 },
       roof: { y: 1.42, zFront: -0.5, zBack: 0.96, halfWidth: 0.66 },
       deck: { z: 1.05, y: 1.345, halfWidth: 0.68, pitchRad: 0.317 },
       exhaust: { y: 0.32, z: 2.24, sideX: 0.829, sillY: 0.235 },
@@ -144,6 +184,17 @@ export const VEHICLES = [
     coolHead: true, // a newer car's whiter headlamps
     police: false,
     kit: {
+      nose: { z: -2.3, y: 0.44, halfWidth: 0.82 },
+      tail: { z: 2.411, y: 0.54, halfWidth: 0.88 },
+      hood: { y: 1.01, zFront: -1.94, zBack: -1.57, halfWidth: 0.8, pitchRad: -0.244 },
+      wheels: {
+        front: { z: -1.37, x: 0.796, fenderX: 0.922 },
+        rear: { z: 1.393, x: 0.796, fenderX: 0.923 },
+        y: 0.345,
+        radius: 0.345,
+        width: 0.333,
+      },
+      side: { x: 0.915, z: 0.011, y: 0.242 },
       roof: { y: 1.519, zFront: -0.26, zBack: 2.12, halfWidth: 0.64 },
       deck: { z: 2.1, y: 1.494, halfWidth: 0.6, pitchRad: 0.086 },
       exhaust: { y: 0.38, z: 2.287, sideX: 0.91, sillY: 0.213 },
@@ -192,6 +243,17 @@ export const VEHICLES = [
     rallyNumber: { at: 0.36 }, // on the front door, ahead of its handle, which the usual spot runs into
     police: false,
     kit: {
+      nose: { z: -2.743, y: 0.48, halfWidth: 1.02 },
+      tail: { z: 2.743, y: 0.4, halfWidth: 1.04 },
+      hood: { y: 0.913, zFront: -2.38, zBack: -1.53, halfWidth: 1, pitchRad: -0.11 },
+      wheels: {
+        front: { z: -1.793, x: 0.762, fenderX: 1.013 },
+        rear: { z: 1.229, x: 0.761, fenderX: 1.007 },
+        y: 0.35,
+        radius: 0.35,
+        width: 0.339,
+      },
+      side: { x: 0.925, z: -0.282, y: 0.237 },
       roof: { y: 1.397, zFront: -0.56, zBack: 0.92, halfWidth: 0.8 },
       deck: { z: 2.3, y: 0.889, halfWidth: 1, pitchRad: 0.21 },
       exhaust: { y: 0.32, z: 2.652, sideX: 0.919, sillY: 0.2 },
@@ -216,6 +278,17 @@ export const VEHICLES = [
     rallyNumber: { lift: 0.05 }, // up from the sill, where the body curves in under the car
     police: false,
     kit: {
+      nose: { z: -1.85, y: 0.4, halfWidth: 0.78 },
+      tail: { z: 1.847, y: 0.36, halfWidth: 0.78 },
+      hood: { y: 0.908, zFront: -1.5, zBack: -0.67, halfWidth: 0.74, pitchRad: -0.083 },
+      wheels: {
+        front: { z: -1.133, x: 0.633, fenderX: 0.778 },
+        rear: { z: 1.227, x: 0.629, fenderX: 0.783 },
+        y: 0.276,
+        radius: 0.276,
+        width: 0.285,
+      },
+      side: { x: 0.781, z: 0.047, y: 0.2 },
       roof: { y: 1.43, zFront: 0.04, zBack: 1.2, halfWidth: 0.6 },
       deck: { z: 1.25, y: 1.381, halfWidth: 0.6, pitchRad: 0.224 },
       exhaust: { y: 0.38, z: 1.823, sideX: 0.775, sillY: 0.185 },
@@ -239,6 +312,17 @@ export const VEHICLES = [
     lamps: { head: ['lamp_headlamp'], rear: ['parts_tail_red'], hazard: ['lamp_indicator'] },
     police: false,
     kit: {
+      nose: { z: -1.793, y: 0.46, halfWidth: 0.8 },
+      tail: { z: 2.307, y: 0.56, halfWidth: 0.78 },
+      hood: { y: 1.135, zFront: -1.44, zBack: -0.51, halfWidth: 0.42, pitchRad: -0.09 },
+      wheels: {
+        front: { z: -1.1, x: 0.591, fenderX: 0.824 },
+        rear: { z: 1.5, x: 0.591, fenderX: 0.805 },
+        y: 0.335,
+        radius: 0.335,
+        width: 0.342,
+      },
+      side: { x: 0.764, z: 0.2, y: 0.263 },
       roof: { y: 1.75, zFront: 0.06, zBack: 0.66, halfWidth: 0.54 },
       deck: { z: 2.05, y: 0.765, halfWidth: 0.78, pitchRad: 0 },
       exhaust: { y: 0.55, z: 2.289, sideX: 0.749, sillY: 0.252 },

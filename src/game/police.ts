@@ -6,6 +6,7 @@ import { DRIVING, NO_FLAT } from './cars';
 import { command, int } from './command-args';
 import type { Commands } from './commands';
 import { RUN_OVER_MIN_MS, wrecked } from './health';
+import { RadioEvent, withRadio } from './sim/police-radio';
 import { alertPoliceEyes, newPoliceEyes, type PoliceEyes, stepPoliceEyes } from './sim/police-sight';
 import type { ClearLine, Noises } from './sim/senses';
 
@@ -82,8 +83,14 @@ export interface WantedDeps {
   caught(stars: number): void; // Gripen! with this many stars: back to Torget; the stars are already cleared
   readonly lyingLow: boolean; // inside a safehouse
   readonly god: boolean; // god mode: they chase you, but can't catch you
+  readonly raggar?: number; // the Raggarpoäng of the car you drive, 0 on foot: the police recognise a loud car quicker
   readonly sight?: WantedSight; // the police see you instead of knowing where you are; without it they always know
+  radio?(e: RadioEvent): string; // the police radio's line for this moment (sim/police-radio.ts); without it the police say nothing
 }
+
+/** The radio's moment for a star that brought the stars to `stars`: at three, every further star is the third's. */
+export const starEvent = (stars: number): RadioEvent =>
+  stars >= MAX_STARS ? RadioEvent.STAR_3 : stars === 2 ? RadioEvent.STAR_2 : RadioEvent.STAR_1;
 
 /** The wanted level and the police cars that come with it. */
 export class Wanted {
@@ -104,13 +111,19 @@ export class Wanted {
     this.g = g;
   }
 
-  addStar(msg?: string) {
+  /** A star, with `msg` saying why; the radio answers it with the line for the stars reached, or for `radio` when given. */
+  addStar(msg?: string, radio?: RadioEvent) {
     if (this.stars < MAX_STARS) this.stars++;
     this.evade = 0;
     this.callIn = true;
     this.recall();
     this.g.drawStars();
-    if (msg) this.g.toast(msg);
+    if (msg) this.say(msg, radio ?? starEvent(this.stars));
+  }
+
+  /** Toasts `msg` with the radio's line for `e` after it; a moment with no message gets no line (police-radio.ts). */
+  private say(msg: string, e: RadioEvent) {
+    this.g.toast(withRadio(msg, this.g.radio?.(e)));
   }
 
   /**
@@ -273,7 +286,7 @@ export class Wanted {
       this.evade += dt;
       if (this.evade > EVADE_S) {
         this.clear();
-        this.g.toast('You lost them.');
+        this.say('You lost them.', RadioEvent.LOST);
         return true; // lost: the safehouse timer mustn't clear them again
       }
     } else this.evade = 0;
@@ -282,7 +295,7 @@ export class Wanted {
       this.hideLeft -= dt;
       if (this.hideLeft <= 0) {
         this.sendAway();
-        this.g.toast('The police gave up. The coast is clear.');
+        this.say('The police gave up. The coast is clear.', RadioEvent.SAFEHOUSE_GAVE_UP);
       }
     } else if (!this.g.god && !onRoof && bustMd < BUST_DIST_M && (onFoot || speed < BUST_SPEED_MS)) {
       this.bust += dt;
@@ -321,7 +334,7 @@ export class Wanted {
     const sight = this.g.sight;
     if (!sight || outOfChase(c)) return T;
     const eyes = this.eyesOf(c, T);
-    stepPoliceEyes(eyes, c, T, speed, light, sight.dark, dt, sight.noises ?? null, sight.clearLine);
+    stepPoliceEyes(eyes, c, T, speed, light, sight.dark, dt, sight.noises ?? null, sight.clearLine, this.g.raggar ?? 0);
     return eyes.noticed ? T : eyes.mem;
   }
 

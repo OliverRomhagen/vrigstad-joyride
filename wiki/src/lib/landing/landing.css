@@ -116,6 +116,6 @@
 }
 .landing .sign small {
   display: block;
-  font: 500 0.6875rem var(--body);
+  font: 500 0.75rem var(--body);
   opacity: 0.85;
 }

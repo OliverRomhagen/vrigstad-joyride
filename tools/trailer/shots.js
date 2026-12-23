@@ -1,5 +1,6 @@
 // Shot list for the teaser. Each setup runs inside a freshly loaded game page and defines window.__frame(i, n),
 // which is called before every rendered frame. Frame counts are multiples of 15 so cuts land on the beat (120 BPM at 30 fps).
+// A shot can also carry caps, [[from, to, html], …]: captions capture.js draws over it, so another cut can reuse it with its own.
 const card = html => new Function(`const X = __X; X.mode('cine'); X.fade(1); window.__frame = (i, n) => X.card(${JSON.stringify(html)}, X.io(i, 1, n - 1, 3));`);
 const HERO = "'volvo', '#7a2530'";   // the dark red Volvo 240 used in every shot
 
@@ -144,7 +145,7 @@ const ALL = [
     let sv = car.vh;   // beside the line of travel, looking at the car itself, so the nose swinging round shows
     X.setCam(cam => { sv += wrapA(car.vh - sv) * 0.12; const fx = Math.sin(sv), fz = -Math.cos(sv), x = car.x - fz * 7.5 + fx * 3, z = car.z + fx * 7.5 + fz * 3;
       cam.position.set(x, G.hAt(x, z) + 1.0, z); cam.lookAt(car.x, G.hAt(car.x, car.z) + 0.9, car.z); });
-    window.__frame = (i, n) => { X.k = i / (n - 1); if (from < 0 && X.autoS() >= 100) from = 0; else if (from >= 0) from++; }; } },
+    window.__frame = (i, n) => { X.k = i / (n - 1); if (from < 0 && X.autoS() >= 100) { from = 0; X.mark('drift', i); } else if (from >= 0) from++; }; } },   // the mark is for the release trailer's cut, which reuses this shot
 
   // cinematic: the chase car goes straight through a silage-bale pyramid (the Rapier lab knocks the bales about once it has loaded)
   { name: '14b_bales', n: 90, setup: async () => { const G = __G, X = __X; X.start(); X.mode('cine'); X.fov(50);
@@ -172,8 +173,8 @@ const ALL = [
     window.__frame = (i, n) => { X.k = i / (n - 1);
       if (stopAt < 0 && Math.hypot(car.x - bay.x, car.z - bay.z) < 1.3) { X.autopilot(null); G.keys.brake = true; stopAt = i; }   // brake to a stop on the ring
       if (stopAt >= 0 && i === stopAt + 8) { G.keys.brake = false; X.setCam(null); G.action(); open = i; }
-      if (open >= 0 && i === open + 10) click('[data-act="tab:paint"]');
-      if (open >= 0 && i === open + 16) click('[data-act="cat:special"]');
+      if (open >= 0 && i === open + 10) click('[data-act^="tab:"][data-id="paint"]');
+      if (open >= 0 && i === open + 16) click('[data-act^="shelf:"][data-id="special"]');
       if (open >= 0 && i === open + 22) click('[data-act="pick:0"]');
       if (open >= 0 && i === open + 42) click('.g-pay');
       if (open >= 0 && i === open + 60) { click('[data-act="close"]'); car.h += Math.PI; car.vh = car.h; G.placeCar(car); X.setCam(doorCam); X.autopilot([[bay.x, bay.z], [bay.x - fx * 40, bay.z - fz * 40]], { max: 7, look: 5 }); }
@@ -204,3 +205,9 @@ const CUT = ['01_open', '02_aerial', '13a_dance_bridge', '13b_kiss', '03_torget'
 const TRIM = { '14c_lift': 15 };   // the slow roll in to the lift
 module.exports = CUT.map(name => { const s = ALL.find(o => o.name === name), head = TRIM[name] || 0; return { ...s, head, len: s.n - head }; });
 module.exports.spare = ALL.filter(s => !CUT.includes(s.name));
+module.exports.all = ALL;   // release-shots.js reuses some of the teaser's shots
+module.exports.out = 'teaser';
+module.exports.still = true;   // the wiki's player shows a still of the teaser
+// the README gif: a few highlights, as seconds into each shot
+module.exports.gif = [['02_aerial', 2.1, 3.9], ['13a_dance_bridge', 0.3, 2.1], ['13b_kiss', 0.3, 2], ['04_steal', 0.7, 2.7], ['14a_roof_surf', 1, 3], ['14c_lift', 1, 2.8],
+  ['14b_bales', 1.2, 3], ['13c_triss_win', 1.8, 3.8], ['15_gripen', 1.1, 2.9]];

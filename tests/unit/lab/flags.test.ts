@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { grainAsLab, LAB_EXPERIMENTS, LabFlags, parseLabFlags, withLabFlag, withParam } from '#lab/flags';
+import {
+  characterLabsAsPicker,
+  grainAsLab,
+  LAB_EXPERIMENTS,
+  LabFlags,
+  parseLabFlags,
+  withLabFlag,
+  withParam,
+} from '#lab/flags';
 
 describe('parseLabFlags', () => {
   it('is empty without a lab parameter', () => {
@@ -123,5 +131,35 @@ describe('LAB_EXPERIMENTS', () => {
       expect(e.name).not.toBe('');
       expect(e.cost).not.toBe('');
     }
+  });
+});
+
+describe('characterLabsAsPicker', () => {
+  it('leaves a query string without an older character lab as it was', () => {
+    for (const search of ['', '?dev', '?lab=hello', '?lab=characters&character=conny', '?character=kaparen'])
+      expect(characterLabsAsPicker(search)).toBe(search);
+  });
+
+  it('rewrites each older character lab as the picker with that character', () => {
+    expect(characterLabsAsPicker('?lab=conny')).toBe('?lab=characters&character=conny');
+    expect(characterLabsAsPicker('?lab=lillebror')).toBe('?lab=characters&character=lillebror');
+    expect(characterLabsAsPicker('?lab=KAPAREN')).toBe('?lab=characters&character=kaparen');
+    expect(characterLabsAsPicker('?dev&lab=hello,kaparen&at=1,2')).toBe(
+      '?dev&lab=hello,characters&at=1,2&character=kaparen',
+    );
+  });
+
+  it('picks whom the game chose before when several are on: Conny, then lillebror, then Kaparen', () => {
+    expect(characterLabsAsPicker('?lab=kaparen,lillebror,conny')).toBe('?lab=characters&character=conny');
+    expect(characterLabsAsPicker('?lab=kaparen&lab=lillebror')).toBe('?lab=characters&character=lillebror');
+  });
+
+  it('keeps a character already given, and the picker once', () => {
+    expect(characterLabsAsPicker('?lab=conny,characters&character=kaparen')).toBe('?lab=characters&character=kaparen');
+    expect(characterLabsAsPicker('?lab=Characters,conny')).toBe('?lab=Characters&character=conny');
+  });
+
+  it('gives the character when the one given is empty', () => {
+    expect(characterLabsAsPicker('?lab=conny&character=')).toBe('?lab=characters&character=conny');
   });
 });

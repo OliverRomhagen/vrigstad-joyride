@@ -141,6 +141,7 @@
         "!src/game/pause-menu.ts",
         "!src/game/loop.ts",
         "!src/game/prompt.ts",
+        "!src/game/bass-boxes.ts",
         "!src/game/test-hook.ts",
         "!src/game/capture-hook.ts",
         "!src/game/devconsole.ts",
@@ -157,6 +158,9 @@
         "!src/game/lillebror-lab.ts",
         "!src/game/cloak-lab.ts",
         "!src/game/garage-hud.ts",
+        "!src/game/workshop-screen.ts",
+        "!src/game/toy-workshop-hud.ts",
+        "!src/game/ring-course-hud.ts",
         "!src/game/look-builder-hud.ts",
         "!src/game/inventory-screen.svelte.ts",
         "!src/game/settings.svelte.ts",
@@ -171,7 +175,11 @@
         "!src/game/net/webrtc-transport.ts",
         "!src/game/net/invite-panel.ts",
         "!src/game/net/invite-swap.svelte.ts",
-        "!src/game/net/start.ts"
+        "!src/game/net/start.ts",
+        "!src/game/net/relay-transport.ts",
+        "!src/game/net/room-link.svelte.ts",
+        "!src/game/net/share-text.ts",
+        "!src/game/net/friends.svelte.ts"
       ],
       "plugins": [
         // Rule 2: a listener on any object, such as an element passed in, which noRestrictedGlobals can't see.

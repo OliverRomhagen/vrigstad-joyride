@@ -9,7 +9,7 @@ type Point = { x: number; z: number };
 type Pose = Point & { h: number }; // h: heading (rad), which the rig's moving cameras aim by
 type CaptureWindow = { __G?: unknown; __cam?: ((camera: THREE.PerspectiveCamera, target: Pose) => void) | null };
 
-/** What the rig reads and drives. tools/trailer/inpage.js and shots.js use these names. The rig is plain JS, so the ones only
+/** What the rig reads and drives. tools/trailer/inpage.js, shots.js and release-shots.js use these names. The rig is plain JS, so the ones only
  * it reads are `unknown`: what the typecheck holds is that each name is here, and no other. */
 export interface CaptureHookDeps {
   renderer: THREE.WebGLRenderer;
@@ -47,6 +47,14 @@ export interface CaptureHookDeps {
   crowd: unknown;
   /** the Rapier lab once it has loaded (the bales and bins are knocked about by it), or null before */
   rapier: unknown;
+  /** the cats round the player (colony.cats), for a shot that films one */
+  colony: unknown;
+  /** every tree drawn, flat [x, z, scale, …]: the trees a car can snap */
+  treeSpots: unknown;
+  /** the moose near the player (moose.moose), for a shot that places one where it would graze */
+  moose: unknown;
+  /** Plåt-Pelle as he works his yard (yardOwner.owner): where he is, which way he faces and what he is doing, for a shot that films him */
+  owner: unknown;
   /** refreshes what the game places round the camera (the toon style's window frames, #413) once the rig has moved it */
   followCamera?: () => void;
 }

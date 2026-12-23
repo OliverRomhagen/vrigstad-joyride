@@ -3,6 +3,7 @@
 // The game reads them once, at page load, so until experiments can start and stop while it runs, a change takes a reload:
 // the console's `lab on <id>` (lab-commands.ts, #501) and the menu's Lab tab (LabPanel.svelte, #1678) write the URL with
 // withLabFlag and reload.
+import { CHARACTER_PARAM, Playable } from '#game/sim/playable';
 
 /** One experiment: its id in `?lab=`, an English name, and one line on what it costs. */
 export interface LabExperiment {
@@ -25,7 +26,7 @@ export const LAB_EXPERIMENTS = [
   {
     id: 'multiplayer',
     name: 'Multiplayer',
-    cost: 'Nothing to download: shows the players of other tabs of this browser (?room= names the room), or with &net=webrtc a friend you swap invite codes with',
+    cost: 'Nothing to download: shows the players of other tabs of this browser (?room= names the room), with &net=webrtc a friend you swap invite codes with, or with &net=relay everyone with the link, through our relay server',
   },
   {
     id: 'grain',
@@ -43,19 +44,14 @@ export const LAB_EXPERIMENTS = [
     cost: 'No download; for each chasing police car, a light lookup and at most one ray through the physics world a step',
   },
   {
-    id: 'kaparen',
-    name: 'Play as Kaparen, the pirate sniper',
-    cost: 'Nothing to download; his model has more boxes than the box person, about 1,100 triangles against 60, drawn once',
+    id: 'characters',
+    name: 'Play as Conny, EPA-lillebror or Kaparen, picked in the character builder',
+    cost: "No download; the character's own body in place of the box person, their effects and a small meter in the HUD. Picking one loads the page again",
   },
   {
-    id: 'conny',
-    name: 'Conny: a raggare whose farts boost, hover and slam',
-    cost: 'No download; his own body in place of the box person, a few see-through meshes and sprites for his puffs, rings and stars, and a small meter in the HUD',
-  },
-  {
-    id: 'lillebror',
-    name: 'EPA-lillebror: a burst of super speed, a run up walls, and an afterimage the police chase',
-    cost: 'No download; his own body in place of the box person, one instanced mesh for his neon prints, a ring, a see-through copy of him for the afterimage (its shader built at the first burst), and a small meter in the HUD',
+    id: 'rc',
+    name: 'RC toys by Torget: a car, a plane with guns and a helicopter, a build mode (B), a ring course and dogfights',
+    cost: "Nothing to download. Always drawn: the ring course's ten rings, one draw call of about 5,800 triangles, and the three toys, about 800 triangles in about 10 draw calls; the aiming cross while you fly. In a room (with multiplayer), the same again for each other player's toys",
   },
   {
     id: 'powers',
@@ -66,6 +62,11 @@ export const LAB_EXPERIMENTS = [
     id: 'knallen',
     name: 'Knallen and Dragen on a round of the village by day, and Draugr in the woods by night',
     cost: 'No download; three more people drawn, about 1,500 triangles each in three draw calls and three shadow draws, and their walks planned once a day',
+  },
+  {
+    id: 'crews',
+    name: 'Crews: EPA-gänget hang behind Hemköp and cruise the village in their gang EPA',
+    cost: 'No download; one more car, and three people drawn in three draw calls each with their shadows',
   },
 ] as const satisfies readonly LabExperiment[];
 
@@ -135,6 +136,28 @@ export function grainAsLab(search: string): string {
   const ids = new URLSearchParams(search).getAll('lab').join(',').split(',').filter(Boolean);
   if (!ids.some(id => id.trim().toLowerCase() === 'grain')) ids.push('grain');
   return withParam(withParam(search, 'lab', ids.map(encodeURIComponent).join(',')), 'grain', null);
+}
+
+/**
+ * The character labs that came before the picker (#1872), in the order the game chose between them when more than one
+ * was on: each is now `?lab=characters&character=<id>`, so an old link still starts you as them.
+ */
+const OLD_CHARACTER_LABS: readonly Playable[] = [Playable.CONNY, Playable.LILLEBROR, Playable.KAPAREN];
+
+/**
+ * The older `?lab=conny`, `?lab=lillebror` and `?lab=kaparen` rewritten as `?lab=characters&character=<id>`, the first of
+ * them in OLD_CHARACTER_LABS when there are several (with ?lab=powers too, the game used to show Kaparen's body over
+ * the others'; Conny now plays, as the box person powers give). A character already given stays. The other ids in `lab` stay, as
+ * grainAsLab keeps them; any other query string comes back as it was.
+ */
+export function characterLabsAsPicker(search: string): string {
+  const ids = new URLSearchParams(search).getAll('lab').join(',').split(',').filter(Boolean);
+  const old = OLD_CHARACTER_LABS.find(p => ids.some(id => id.trim().toLowerCase() === p));
+  if (!old) return search;
+  const kept = ids.filter(id => !OLD_CHARACTER_LABS.some(p => p === id.trim().toLowerCase()));
+  if (!kept.some(id => id.trim().toLowerCase() === 'characters')) kept.push('characters');
+  const withLab = withParam(search, 'lab', kept.map(encodeURIComponent).join(','));
+  return new URLSearchParams(search).get(CHARACTER_PARAM)?.trim() ? withLab : withParam(withLab, CHARACTER_PARAM, old);
 }
 
 /** The experiments switched on for this page load. Everything is off by default. */

@@ -6,7 +6,7 @@ import { forest, lake, wind } from './ambience';
 import { carDoorOpen, carDoorShut, engineOff, engineStart } from './car-doors';
 import { type EngineVoice, engine } from './engine';
 import { IMPACT, IMPACTS, type ImpactMember } from './impacts';
-import { accordion, comp, oompah, reed } from './instruments';
+import { accordion, comp, dunkBass, kick, oompah, reed } from './instruments';
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { kioskHatchUp, kioskKnock } from './kiosk-back';
 import { kioskShutterDown, kioskShutterUp } from './kiosk-shutter';
@@ -155,6 +155,9 @@ const TRAKTOR: EngineVoice = {
 // the motocross bike, a 250 cc two-stroke: buzzy, revving high (#299). Its first guess, as it came in, not yet heard
 // against its real engine as the cars above were
 const CROSSER: EngineVoice = { idleHz: 34, topHz: 220, roughness: 0.3, brightHz: 1900 };
+// a radio-controlled toy's electric motor (#703, lab rc): a smooth whine an octave and more above any engine, with no
+// exhaust to boom and no pistons to beat. A first guess, measured but not yet heard against a real one
+const RC: EngineVoice = { idleHz: 70, topHz: 520, roughness: 0, brightHz: 5000, boom: 0, pistons: 0 };
 
 /**
  * how many other cars are heard at once, the nearest (other-cars.ts): an engine each, and a squeal while one slides.
@@ -313,6 +316,7 @@ export const SOUND = {
   ENGINE_IMPALA: 'engine-impala',
   ENGINE_MICRA: 'engine-micra',
   ENGINE_CROSSER: 'engine-crosser',
+  ENGINE_RC: 'engine-rc',
   /** the same engines in the cars that pass you, traffic and the police (#1181) */
   OTHER_ENGINE_VOLVO: 'other-engine-volvo',
   OTHER_ENGINE_SAAB: 'other-engine-saab',
@@ -383,6 +387,10 @@ export const SOUND = {
   INSTRUMENT_OOMPAH: 'instrument-oompah',
   /** the range's afterbeat chords, a tone a track (instruments.ts) */
   INSTRUMENT_COMP: 'instrument-comp',
+  /** the EPA gang's bass box's kick, EPA-dunk's (instruments.ts) */
+  INSTRUMENT_KICK: 'instrument-kick',
+  /** and its offbeat bass, the "dunka" (instruments.ts) */
+  INSTRUMENT_DUNK_BASS: 'instrument-dunk-bass',
   /** a board hit in a round at the shooting range: two bell notes, rising */
   RANGE_HIT: 'range-hit',
   /** the weapons': guns, throws, landings and hit marks (weapons.ts) */
@@ -421,6 +429,7 @@ export const SOUNDS = {
   [SOUND.ENGINE_EPA]: engine(EPA),
   [SOUND.ENGINE_TRAKTOR]: engine(TRAKTOR),
   [SOUND.ENGINE_CROSSER]: engine(CROSSER),
+  [SOUND.ENGINE_RC]: engine(RC),
   [SOUND.OTHER_ENGINE_VOLVO]: fromAnotherCar(engine({ ...VOLVO, passing: true })),
   [SOUND.OTHER_ENGINE_SAAB]: fromAnotherCar(engine({ ...SAAB, passing: true })),
   [SOUND.OTHER_ENGINE_XC70]: fromAnotherCar(engine({ ...XC70, passing: true })),
@@ -474,6 +483,8 @@ export const SOUNDS = {
   [SOUND.INSTRUMENT_ACCORDION]: accordion,
   [SOUND.INSTRUMENT_OOMPAH]: oompah,
   [SOUND.INSTRUMENT_COMP]: comp,
+  [SOUND.INSTRUMENT_KICK]: kick,
+  [SOUND.INSTRUMENT_DUNK_BASS]: dunkBass,
   // the weapons', a family each for pops, throws, the minigun, splats and hit marks (weapons.ts)
   ...weaponSounds(),
   // the kiosk's roller shutter, at its hatch (kiosk-shutter.ts)
@@ -514,6 +525,7 @@ export const ENGINE_BY_CAR: Readonly<Record<CarType, SoundId>> = {
   traktor: SOUND.ENGINE_TRAKTOR,
   polis: SOUND.ENGINE_POLIS,
   crosser: SOUND.ENGINE_CROSSER,
+  rc: SOUND.ENGINE_RC,
 };
 
 /** Each model's engine, by its id in the vehicle registry (src/game/render/vehicle-registry.ts). */

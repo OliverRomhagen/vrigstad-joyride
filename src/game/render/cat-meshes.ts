@@ -7,7 +7,9 @@ import type { BoxPart } from '#game/box-part';
 import { CAT_BONES, type CatCoat, catRig } from '#game/cat-coats';
 import { CAT_HOP_S, CAT_SIZE_MIN, CAT_SIZE_SPREAD, type Cat, type CatCar, CatState, type Hop } from '#game/cats';
 import { CatPose, type CatPoseInput } from './cat-pose';
+import { bakeInkEdges } from './ink-edges';
 import type { Pose } from './smoothing';
+import { INK_CREASE_DEG } from './toon-style';
 
 type Point = { x: number; z: number };
 
@@ -46,6 +48,11 @@ function skinnedGeo(c: CatCoat, g: CatMeshMaker) {
   }
   geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(index, 4));
   geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weight, 4));
+  // the ink edges baked now, with the coat, not when a cat of it first rides a car (#1959): baked then, the coat's shared
+  // geometry changed mid-game and every cat in it had its shader built again that frame. Each box follows one bone whole,
+  // so a crease in the standing pose is one in every pose, and the boxes aren't indexed, so the skin stays in step.
+  // A cat on the ground isn't inked: the pass draws its edges times its ink kind, none, so they don't show (#1648)
+  if (n > 0) bakeInkEdges(geo, INK_CREASE_DEG);
   return geo;
 }
 
@@ -225,7 +232,8 @@ export class CatMeshes {
     d.hop = null;
     shadow.position.y = BLOB_Y_M;
     mesh.position.set(_at.x, groundAt(_at.x, _at.z), _at.z); // its steps bob its body, in its pose
-    const cowering = (k.state === CatState.COWER || k.state === CatState.UNDER) && !k.speed; // behind you, or under a car
+    const cowering =
+      (k.state === CatState.COWER || k.state === CatState.UNDER || k.state === CatState.FREEZE) && !k.speed; // behind you, under a car, or startled
     this.crouch(k, d, d.crouch + ((cowering ? COWER_SQUASH : 0) - d.crouch) * Math.min(1, dt * COWER_EASE));
     mesh.rotation.set(0, -_at.h, 0);
     d.pose.update(k, dt, this.poseInput(k, null));

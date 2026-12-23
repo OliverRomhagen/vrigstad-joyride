@@ -1,15 +1,15 @@
 // What every street furniture rule shares (#144): the types, the queries over the world, the geometric checks and the
 // order candidates are accepted in. Pure: no three.js, no DOM. The rules themselves are in lamps.ts, seats.ts, bins.ts
 // and homes.ts; placement.ts runs them in order.
-import { insideBounds } from '../bounds';
-import { BUILDING_CELL_M } from '../buildings';
-import { type FurniturePoint, ROAD_WIDTH_M, RoadClass, type WorldData } from '../data';
-import { pointInPolygon, polygonBounds, segmentDistance, segmentParam } from '../polygon';
-import { arcLengths, pointAtArc } from '../polyline';
-import { fnv1a, hash01 } from '../random';
-import { nodeKey, type Point, type RoadLine } from '../roads';
-import { type Opening, OpeningKind, sidewalkCentreM } from '../streetscape';
-import { type SideSpec, type StreetSides, sideSpecOf } from '../streetscape-rules';
+import { insideBounds } from '#world/bounds';
+import { BUILDING_CELL_M } from '#world/buildings';
+import { type FurniturePoint, ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
+import { pointInPolygon, polygonBounds, segmentDistance, segmentParam } from '#world/polygon';
+import { arcLengths, pointAtArc } from '#world/polyline';
+import { fnv1a, hash01 } from '#world/random';
+import { nodeKey, type Point, type RoadLine } from '#world/roads';
+import { type Opening, OpeningKind, sidewalkCentreM } from '#world/streetscape';
+import { type SideSpec, type StreetSides, sideSpecOf } from '#world/streetscape-rules';
 import { roadContexts, type TorgetArea, torgetArea } from './context';
 import {
   FURNITURE,
@@ -261,7 +261,7 @@ export class Placer {
   readonly generated: Partial<Record<CandidateOrigin, Record<FurnitureKind, number>>> = {};
   private readonly torgetRoads: Set<number>;
   /** per road: the pieces that carry straight on from its ends, the same street where OSM split the way */
-  private readonly sameStreet: Set<number>[];
+  readonly sameStreet: Set<number>[];
   private readonly junctions = new PointGrid<{ x: number; z: number }>();
   private readonly trees = new PointGrid<{ x: number; z: number }>();
   private readonly lots: { p: number[]; x0: number; x1: number; z0: number; z1: number }[];

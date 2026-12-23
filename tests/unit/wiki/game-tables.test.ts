@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fmtKr, KORV_KR, TRISS_PLAN } from '#game/economy';
-import { GAME_TABLES } from '../../../wiki/src/lib/game-tables';
+import { GAME_FACTS, GAME_TABLES } from '../../../wiki/src/lib/game-tables';
 
 describe('GAME_TABLES', () => {
   it("lists the kiosk's menu at the game's prices", () => {
@@ -20,5 +20,21 @@ describe('GAME_TABLES', () => {
   it("names the vehicles Pelle paints no decal on by the game's rule, and leaves out the police car", () => {
     const decal = GAME_TABLES['skroten-work']().rows.find(r => r[2].startsWith('Flames'));
     expect(decal?.[2]).toBe('Flames, rally stripes or a start number; not on the Motocross or the Traktor');
+  });
+});
+
+describe('GAME_FACTS', () => {
+  it("gives a place's hours as its clock shows them", () => {
+    expect(GAME_FACTS['skroten-hours']()).toEqual({ label: 'Open', value: '08:00–17:00' });
+    expect(GAME_FACTS['kiosk-hours']()).toEqual({ label: 'Open', value: '05:00–17:00' });
+  });
+
+  it('gives the speed a slide starts at in km/h', () => {
+    expect(GAME_FACTS['drift-from']()).toEqual({ label: 'Drifts from', value: '27 km/h' });
+  });
+
+  it("gives Hagabanan's lap in km and the grip a car keeps on its dirt", () => {
+    expect(GAME_FACTS['track-length']()).toEqual({ label: 'Lap', value: '1.7 km' });
+    expect(GAME_FACTS['dirt-grip']()).toEqual({ label: 'Grip on the dirt', value: "80 % of a road's" });
   });
 });

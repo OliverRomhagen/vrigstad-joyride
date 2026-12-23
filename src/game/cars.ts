@@ -26,17 +26,20 @@ import {
 import { type CarParts, noParts } from './sim/car-part-types';
 import { approach, limitYawRate, rearPivotShift, yawRate } from './sim/handling';
 import type { Decal } from './sim/paint-jobs';
+import { BASS_BOX_START_STEP } from './sim/parts/bass-box';
 import {
   accelOf,
   brakeShare,
   type CarMods,
   dirtGripShare,
   gripShare,
+  landingShare,
   noMods,
+  offroadGripShare,
   steerResponseOf,
   topSpeedOf,
 } from './sim/upgrades';
-import { type CarType, specFor, type VehicleSpec } from './sim/vehicle-spec';
+import { type CarType, newCarPaints, specFor, type VehicleSpec } from './sim/vehicle-spec';
 
 const WIDEST_ROAD_M = Math.max(...Object.values(ROAD_W)); // the widest road's width (m)
 
@@ -45,9 +48,11 @@ const WIDEST_ROAD_M = Math.max(...Object.values(ROAD_W)); // the widest road's w
 const CAR_BY_YOU_M = 3.5, // the car command parks this far to your side
   PARK_CLEAR_M = 2.6; // a parked car stands this clear of any wall
 export const PARK_HALF_LENGTH_M = 2.75; // half the longest model (impala1970, 5.49 m): it can stand across a crossing road's edge
-// The driving model's numbers, in one object so the tunables registry can change them while the game runs; drive()
-// reads them every frame as plain properties. Each one's unit, range and meaning are in sim/car-tunables.ts, and only
-// there, so they can't drift apart; the comments here keep the reasons.
+/**
+ * The driving model's numbers, in one object so the tunables registry can change them while the game runs; drive()
+ * reads them every frame as plain properties. Each one's unit, range and meaning are in sim/car-tunables.ts, and only
+ * there, so they can't drift apart; the comments here keep the reasons. The wiki shows DRIFT_MIN_V, in m/s.
+ */
 export const DRIVING = {
   DRIFT_MIN_V: 7.5,
   DRIFT_KEEP_V: 4,
@@ -76,7 +81,8 @@ export const DRIVING = {
   SLOPE_MAX: 0.4, // the steepest grade a car feels (rise over run): a step, a curb or a ramp's lip isn't a hill
   ROLL_DRAG_MS2: 2, // m/s² a coasting car loses on a road
   ROLL_DRAG_OFF_MS2: 5, // m/s² a coasting car loses off the road, on grass or dirt
-  OVERSPEED_DRAG: 0.5, // 1/s: on a road, speed over the limit (a turbo that ran out) decays by this share of the excess each second, a time constant of 2 s
+  OVERSPEED_DRAG: 0.5, // 1/s: on a road, speed over its own limit (after a turbo or down a hill) decays by this share of the excess each second, a time constant of 2 s
+  LIMIT_BRAKE_MS2: 14, // m/s² a car over a lower limit than its own loses: a flat tyre, damage, off the road or in water
   FLAT_PULL: 0.15, // enough to feel and correct, not enough to put you in the ditch
   FLAT_TOP: 0.6,
   DIRT_SHARE: 0.5, // #117: on Hagabanan's dirt, better than grass, worse than asphalt
@@ -155,14 +161,14 @@ const BOUNDARY_KEEP_PER_S: Record<BoundaryKind, number> = {
 const BOUNDARY_KINDS = Object.values(BoundaryKind);
 const SPAWN_AWAY_M = 260; // new traffic, and a car parked to replace a sold one, appears at least this far from you
 const PARKED_CARS = 58; // parked when the village is built
-const SPAWN_CLEAR_M = 7; // a new car, parked or in traffic, appears at least this far from every other car (#409)
+export const SPAWN_CLEAR_M = 7; // a new car, parked or in traffic, appears at least this far from every other car (#409)
 const ABANDONED_FAR_M = 400; // a car you got out of and left is taken away once you are this far from it (#70)
 const PARK_AWAY_TRIES = 300; // tries at a far kerbside spot before giving up
 
 type Point = { x: number; z: number };
 /**
- * Who drives a car: nobody yet (`parked`), nobody since you got out (`idle`), traffic (`ai`), the police, you, or
- * another player (`remote`: their client moves it, net/shared-cars.ts).
+ * Who drives a car: nobody yet (`parked`), nobody since you got out (`idle`), traffic (`ai`), the police, you,
+ * another player (`remote`: their client moves it, net/shared-cars.ts), or a crew (`crew`).
  */
 export const CarMode = {
   PARKED: 'parked',
@@ -171,8 +177,12 @@ export const CarMode = {
   POLICE: 'police',
   PLAYER: 'player',
   REMOTE: 'remote',
+  /** a crew's car: driven by the game along a way of its own, not traffic's road, nor the police's chase */
+  CREW: 'crew',
 } as const;
 export type CarMode = (typeof CarMode)[keyof typeof CarMode];
+/** Whether the game drives a car in this mode: traffic, the police or a crew. A new mode the game drives goes here. */
+export const drivenByGame = (mode: CarMode) => mode === CarMode.AI || mode === CarMode.POLICE || mode === CarMode.CREW;
 /** A car. `h` is where its nose points and `vh` its line of travel (rad, 0 is north; they differ in a slide), `v` its speed along `vh` (m/s). */
 export interface Car extends Point {
   type: CarType;
@@ -210,13 +220,17 @@ export interface Car extends Point {
   dmg: number; // damage, and the clock (s) of the last hit (health.ts)
   hitAt: number;
   flat: Wheel | typeof NO_FLAT; // the burst tyre (fotanglar burst one)
-  color: string; // the paint (sRGB): one of T.cols, or one of Plåt-Pelle's special paints (sim/paint-jobs.ts)
+  color: string; // the paint (sRGB): one of T.cols, one his lot sells cars in (FRESH_COLOURS), or one he painted: a special or a mix (sim/paint-jobs.ts)
   decal: Decal | null; // his flames, stripes or rally number; only his workshop paints them
   mods: CarMods; // Plåt-Pelle's upgrades (sim/upgrades.ts)
   parts: CarParts; // his parts: rims and the like (sim/car-parts.ts); replaced by a new object when one changes
   limiterOff: boolean; // a tuned EPA-traktor's switch under the wheel is on: it drives as fast as a car
   neonOff: boolean; // its neon is switched off with N (flipNeon in sim/upgrades.ts); fitting new neon switches it on
+  bassBoxOff: boolean; // its bass box is switched off by its driver (flipBassBox in sim/parts/bass-box.ts)
+  bassBoxStep: number; // its bass box's volume knob, 1 to BASS_BOX_STEPS
+  turretYaw: number; // how far its mount's turret is turned from facing straight back (rad; sim/car-mount.ts)
   brk: boolean; // the brake lights (#304): the pedal, or traffic slowing harder than BRAKE_LIGHT_DECEL_MS2; written here, read only by car-lamps.ts
+  engineOff: boolean; // a crew's car standing switched off, lamps and engine, while they hang beside it (crews-lab.ts); read only in CarMode.CREW, so a car you just took runs at once
 }
 
 /** A new car standing still at (x, z), nose towards h. `color` is the caller's roll from T.cols, so the world's rolls stay in their order. */
@@ -273,7 +287,11 @@ export function newCar(
     parts: noParts(),
     limiterOff: false,
     neonOff: false,
+    bassBoxOff: false,
+    bassBoxStep: BASS_BOX_START_STEP,
+    turretYaw: 0,
     brk: false,
+    engineOff: false,
   };
 }
 /** Where a car or a walker is on the street network: road ri, from vertex a towards a + dir. */
@@ -398,7 +416,9 @@ export class Fleet {
           const id = model ?? pick(ids.filter(rolled)),
             type = models.get(id)!, // choice() only gives back a name from the list
             own = specFor(type).cols, // of a name several paints share, the car's own if it comes in one
-            colour = choices ? (choices.find(p => own.includes(p)) ?? pick(choices)) : pick(own); // no paint given: rolled here, not by addCar from the shared stream
+            colour = choices
+              ? (choices.find(p => own.includes(p)) ?? pick(choices))
+              : pick(newCarPaints(specFor(type))); // no paint given: rolled here, not by addCar from the shared stream
           const o = { x: this.g.player.x + CAR_BY_YOU_M, z: this.g.player.z };
           this.g.buildings.collide(o, PARK_CLEAR_M);
           const c = this.g.addCar(type, o.x, o.z, facing(), CarMode.PARKED, id === type ? undefined : id, colour); // a type picks one of its models
@@ -782,13 +802,13 @@ export class Fleet {
       (c.boost > 0 ? DRIVING.TURBO_TOP : 1) *
       topSpeedShare(c.dmg) *
       flatTop(c);
-    if (c.boost > 0 && c.v < max) c.v = Math.min(max, c.v + DRIVING.TURBO_ACC * dt); // only up to the limit, so it never cancels the overspeed braking below
+    if (c.boost > 0 && c.v < max) c.v = Math.min(max, c.v + DRIVING.TURBO_ACC * dt); // only up to the limit, so it never works against the fade and the brake below
     // on a road, speed over the car's own limit (top speed, times the turbo while it lasts) fades out and the throttle adds nothing
     // to it; below that, a lower limit from damage or a flat tyre, off the road (grass, dirt) and in water brake the car hard, as the surface would
     const roadTop = top * (c.boost > 0 ? DRIVING.TURBO_TOP : 1);
     if (road && !c.wet && c.v > roadTop)
       c.v = Math.max(roadTop, Math.min(c.v, v0) - Math.max(0, v0 - roadTop) * Math.min(1, DRIVING.OVERSPEED_DRAG * dt));
-    if (c.v > max && (!road || c.wet || max < roadTop)) c.v = Math.max(max, c.v - 14 * dt);
+    if (c.v > max && (!road || c.wet || max < roadTop)) c.v = Math.max(max, c.v - DRIVING.LIMIT_BRAKE_MS2 * dt);
     // a hill: downhill adds to the speed, past the flat-ground limit, which fades it out again above; uphill takes it off
     if (this.g.groundAt && c.air <= 0 && !c.wet) {
       const { groundAt } = this.g,
@@ -817,7 +837,11 @@ export class Fleet {
       c.spin *= Math.exp(-DRIVING.SPIN_DECAY * dt);
     } else c.spin = 0;
     c.h = wrap(c.h + (c.yr * c.spin > 0 ? (Math.abs(c.yr) > Math.abs(c.spin) ? c.yr : c.spin) : c.yr + c.spin) * dt); // steering into the slide doesn't stack on the carried yaw; counter-steer cancels it
-    const full = DRIVING.GRIP * gripShare(c.mods, c.parts) * (dirt ? DRIVING.DIRT_GRIP * dirtGripShare(c.parts) : 1), // sport springs and tyres grip harder
+    const full =
+        DRIVING.GRIP *
+        gripShare(c.mods, c.parts) *
+        (dirt ? DRIVING.DIRT_GRIP * dirtGripShare(c.parts) : 1) *
+        (road ? 1 : offroadGripShare(c.parts)), // sport springs and tyres grip harder
       grip = c.drift
         ? DRIVING.DRIFT_GRIP
         : c.loose > 0
@@ -849,7 +873,8 @@ export class Fleet {
     clampInside(bounds, c, 4);
     if (this.g.groundAt && this.g.canLaunch) {
       const landedMs = stepAir(c, g0, this.g.groundAt(c.x, c.z), dt, this.g.canLaunch(lx, lz));
-      if (landedMs > 0 && landingKind(landedMs) === LandingKind.CRASH) this.g.crash(c, null, landedMs, c); // it lands on its own wheels: the touch is under the car
+      const felt = landedMs * landingShare(c.parts); // long-travel suspension takes some of it
+      if (felt > 0 && landingKind(felt) === LandingKind.CRASH) this.g.crash(c, null, felt, c); // it lands on its own wheels: the touch is under the car
     }
     const vx = Math.sin(c.vh) * c.v,
       vz = -Math.cos(c.vh) * c.v,
@@ -885,6 +910,21 @@ export class Fleet {
         nz /= L;
         const push = apart - d,
           oh = o.mode === CarMode.AI ? o.h : o.vh; // traffic steers by h alone
+        if (o.T.toy && !c.T.toy) {
+          // a toy (lab rc) is shoved aside whole, and neither takes damage: it weighs two kilos
+          o.x -= nx * push;
+          o.z -= nz * push;
+          pushBodyOut(o, this.collideBuildings);
+          placeCar(o);
+          continue;
+        }
+        if (c.T.toy && !o.T.toy) {
+          // a toy against a car stops dead and moves it not at all, and harms neither
+          c.x += nx * push;
+          c.z += nz * push;
+          c.v *= 0.02 ** dt;
+          continue;
+        }
         crash(
           c,
           o,

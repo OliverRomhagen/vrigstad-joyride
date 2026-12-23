@@ -44,7 +44,7 @@ header {
 }
 .tags li {
   padding: 1px 8px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
+  background: var(--panel);
+  border-radius: 2px;
 }
 </style>

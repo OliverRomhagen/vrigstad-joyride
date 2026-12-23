@@ -1,4 +1,4 @@
-// Conny, the player as the raggare from Moheda (?lab=conny, #1533): a pear, wide at the hips with the belly out front and
+// Conny, the player as the raggare from Moheda (?character=conny, #1533): a pear, wide at the hips with the belly out front and
 // short legs, in the pair's cream tee, too short now, so a strip of belly shows over the belt; a dark denim vest that won't
 // close over it, with the rust fox of Wagge's tail sewn on the back, where the chase camera sees it; and a mullet. Drafted
 // in the people workbench (docs/plans/npc-drafts/people-model.ts, BodyKind.RAGGARE_CONNY); here he is boxes on the box

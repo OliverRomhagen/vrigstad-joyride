@@ -263,6 +263,7 @@ function softTractor(c: string) {
 function softCar(t: CarType, c: string) {
   if (t === 'traktor') return softTractor(c);
   if (specFor(t).twoWheel) return bikeGeo(c);
+  if (specFor(t).toy) return rcCarGeo(c);
   const P = PROFILES[t];
   const parts: Part[] = [
     [extrude(P.body, P.w, 0.07), c],
@@ -290,6 +291,32 @@ function bikeGeo(c: string) {
     boxPart([0.06, 0.9, 0.06, 0, 0.75, -0.55, '#8a8f93']), // forks
     boxPart([0.76, 0.04, 0.04, 0, 1.22, -0.19, '#2b2b2b']), // handlebar
     boxPart([0.5, 0.03, 0.05, 0, 0.4, 0.08, '#8a8f93']), // footpegs
+  ];
+  return mergeGeo(parts);
+}
+// A 1:10 radio-controlled buggy, 0.46 m long (nose at -z, as the cars), with `c` on its shell (#703, lab rc): chunky
+// tyres sticking out past a low chassis, a cab-forward shell, a wing on struts over the rear axle and the aerial.
+function rcCarGeo(c: string) {
+  const wheel = (x: number, z: number, r: number): Part[] => [
+    [new THREE.CylinderGeometry(r, r, 0.05, 14).rotateZ(Math.PI / 2).translate(x, r, z), TYRE],
+    [new THREE.CylinderGeometry(r * 0.55, r * 0.55, 0.052, 10).rotateZ(Math.PI / 2).translate(x, r, z), '#e8e8e2'],
+  ];
+  const parts: Part[] = [
+    ...wheel(-0.125, -0.14, 0.055),
+    ...wheel(0.125, -0.14, 0.055),
+    ...wheel(-0.125, 0.14, 0.062),
+    ...wheel(0.125, 0.14, 0.062),
+    boxPart([0.16, 0.018, 0.42, 0, 0.035, 0, '#2b2b2b']), // chassis plate
+    boxPart([0.2, 0.012, 0.012, 0, 0.075, -0.14, '#8a8f93']), // front and rear axles
+    boxPart([0.2, 0.012, 0.012, 0, 0.075, 0.14, '#8a8f93']),
+    boxPart([0.17, 0.055, 0.24, 0, 0.075, -0.01, c]), // shell
+    boxPart([0.15, 0.035, 0.12, 0, 0.12, 0.03, c]), // its roof, the cab forward of the wing
+    boxPart([0.13, 0.03, 0.06, 0, 0.115, -0.06, '#1a2430']), // windscreen
+    boxPart([0.19, 0.022, 0.03, 0, 0.04, -0.225, '#2b2b2b']), // front bumper
+    boxPart([0.012, 0.06, 0.012, -0.06, 0.13, 0.17, '#2b2b2b']), // wing struts
+    boxPart([0.012, 0.06, 0.012, 0.06, 0.13, 0.17, '#2b2b2b']),
+    boxPart([0.25, 0.008, 0.07, 0, 0.165, 0.18, c]), // wing
+    boxPart([0.006, 0.2, 0.006, 0.055, 0.2, 0.09, '#18181a']), // aerial
   ];
   return mergeGeo(parts);
 }
@@ -359,6 +386,9 @@ export const BAR_BLUE = col(0x2f6bff),
   BAR_RED = col(0xff3b30);
 export const barMat = new THREE.MeshBasicMaterial({ color: BAR_BLUE.clone() }),
   barGeo = new THREE.BoxGeometry(1.1, 0.16, 0.3);
+/** The player's own box person, before the character builder dresses it: in main.ts, and standing in for you (stand-in.ts). */
+export const playerPerson = () => personParts('#f2c230', '#2b3a55', null, true, true);
+
 /** A box person (person-body.ts) in these clothes, with the legs apart to swing, and the arms too where `arms` asks. */
 export function personParts(shirt: string, pants: string, hair?: string | null, arms?: boolean, castsShadow = false) {
   // arms: separate meshes that swing from the shoulder (two more draw calls, so only the player has them)
@@ -400,11 +430,11 @@ export function personParts(shirt: string, pants: string, hair?: string | null, 
 
 /**
  * Dresses a box person in a look from the character builder (#18, render/look-body.ts): new boxes on the same meshes, so
- * its pose, its shadow and anything held in its hand stay as they are.
+ * its pose, its shadow and anything held in its hand stay as they are. `face` puts a face on it (?lab=characters).
  */
-export function dressPerson(p: Person, look: Appearance) {
-  const { plan, paint, widthK } = lookBody(look),
-    key = 'look:' + Object.values(look).join(','); // the look's options name its boxes and colours
+export function dressPerson(p: Person, look: Appearance, face: boolean) {
+  const { plan, paint, widthK } = lookBody(look, face),
+    key = 'look:' + Object.values(look).join(',') + (face ? ':face' : ''); // the look's options name its boxes and colours
   p.body.geometry = cached(key + (p.arms ? ':body' : ':body-arms'), () =>
     boxGeo(paintedBoxes([partOf(plan, BodyPartName.BODY), ...(p.arms ? [] : armsOf(plan))], paint, false)),
   );

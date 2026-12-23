@@ -17,9 +17,11 @@ import { CycleSetting, clockTime, DAY_H, SunraysSetting } from './day-cycle';
 import { DebugView } from './debug-view';
 import { SUBCOMMAND } from './macros';
 import { MenuTab } from './menu-tab';
-import { Connector } from './net/connector';
+import { Connector, NetParam } from './net/connector-names';
+import { TOY_HITS_PARAM, ToyHits } from './net/room-rules';
 import { GPU_PARAM, GpuBackend } from './render/gpu-backend';
 import { SETTINGS, SettingKind, wordOf } from './settings.svelte';
+import { CHARACTER_PARAM, PLAYABLE_ORDER } from './sim/playable';
 
 export interface UrlCommandDeps {
   /** the page's query string now: `location.search` */
@@ -39,6 +41,8 @@ const ParamKey = { LAB: 'lab', AT: 'at', TIME: 'time' } as const;
 interface UrlParam {
   readonly key: string;
   readonly values?: readonly string[];
+  /** takes several of its values at once, comma-separated */
+  readonly takesSeveral?: boolean;
   /** reads a free value as the game will, as it goes in the address; throws a UsageError for one the game can't use */
   readonly parse?: (typed: string) => string;
   readonly help: string;
@@ -69,7 +73,11 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
     { key: 'wind', help: 'wind from degrees, in m/s: 250,7' },
     { key: 'sunrays', values: Object.values(SunraysSetting), help: 'no sunlight streaks or sun disc' },
     { key: 'lights', values: Object.values(LightsMode), help: 'car lamps lit by the hour, or always on or off' },
-    { key: 'menu', values: Object.values(MenuTab), help: 'open the menu on a tab once Start is pressed' },
+    {
+      key: 'menu',
+      values: Object.values(MenuTab),
+      help: 'open the menu on a tab once Start is pressed (friends: multiplayer lab only)',
+    },
     { key: 'veg', values: Object.values(VegetationQuality), help: 'how many town trees and how much greenery' },
     // main.ts reads ?lod= as DetailLevel's names in lower case
     {
@@ -82,7 +90,8 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
     {
       key: 'debug',
       values: Object.values(DebugView),
-      help: 'tint by evidence, source or context, show coords, outline plots or record frame times (with dev)',
+      takesSeveral: true,
+      help: 'tint by evidence, source or context, show coords, outline plots or record frame times (with dev); several with commas',
     },
     { key: 'vehicle', values: vehicleIds, help: 'the car parked at Torget' },
     { key: 'space', values: Object.values(SpaceSetting), help: 'no sound coming back off the houses' },
@@ -92,13 +101,34 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
       help: 'sounds the same in both ears, or placed as a head hears them',
     },
     { key: 'tune', help: 'tunables, key:value,…: tune list has the keys' },
+    { key: CHARACTER_PARAM, values: PLAYABLE_ORDER, help: 'who you play as, with ?lab=characters' },
     { key: 'wear', help: 'items and their tiers, with ?lab=powers: raketen:3,dojorna:1,armbandet:2 (1–3; alone, 3)' },
     { key: 'seed', help: 'the trisslott seed: a whole number' },
     { key: 'capture', help: 'the camera hook the trailer rig uses, with any value' },
     // the multiplayer lab's (src/game/net/start.ts, the design in #1457)
-    { key: 'net', values: Object.values(Connector), help: 'multiplayer lab: other tabs, or a friend by invite codes' },
-    { key: 'room', help: 'multiplayer lab: which tabs play together, a name' },
+    {
+      key: NetParam.NET,
+      values: Object.values(Connector),
+      help: 'multiplayer lab: other tabs, a friend by invite codes, or everyone with the link through the relay',
+    },
+    {
+      key: NetParam.ROOM,
+      help: 'multiplayer lab: which tabs play together, a name; on the relay, the room from the link',
+    },
+    {
+      key: NetParam.BUILD,
+      help: 'multiplayer lab: on the relay, the build the link’s room is on; a page of another build won’t join it',
+    },
+    {
+      key: NetParam.RELAY,
+      help: 'multiplayer lab: a relay on this computer or the home network, as ws://localhost:8788',
+    },
     { key: 'stun', help: 'multiplayer lab: the STUN server as host:port, or off' },
+    {
+      key: TOY_HITS_PARAM,
+      values: Object.values(ToyHits),
+      help: 'multiplayer lab, with rc: in a room you host, whether toy hits do damage or only paint',
+    },
     { key: 'cmd', help: 'with dev, console lines to run once at Start, split on ;' },
     { key: 'mode', values: MODES, help: 'start in a mode, for any player: a showcase macro run at Start' },
     // the pause menu's settings, under their ids: for this visit, not saved (src/game/settings.svelte.ts)
@@ -206,7 +236,8 @@ export function registerUrlCommand(commands: Pick<Commands, 'register'>, deps: U
         const { key } = param,
           typed = word.slice(eq + 1),
           value = !typed ? '' : param.parse ? param.parse(typed) : param.values ? typed.toLowerCase() : typed;
-        if (value && param.values && !param.values.includes(value))
+        const picked = param.takesSeveral ? value.split(',') : [value];
+        if (value && param.values && !picked.every(v => param.values?.includes(v)))
           throw new UsageError(`${key} takes ${param.values.join(', ')}, not ${typed}. ${key}= removes it.`);
         const unknown = key === ParamKey.LAB ? unknownLabIds(value) : [];
         if (unknown.length)

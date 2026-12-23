@@ -9,12 +9,16 @@ import type { Cat } from './cats';
 import { command } from './command-args';
 import { type Commands, type Outcome, refuse } from './commands';
 import { fine, fmtKr, pay, type Wallet } from './economy';
+import type { Emoting } from './emotes';
 import { type Health, HP_MAX, wakeSpot, wrecked } from './health';
 import { KEEPER_NIGHT_LINE, type KioskBackHatch } from './kiosk-back-hatch';
 import type { Place, Places } from './places';
-import { carInReach, HOME, type PlayerState, standAt, stepOut, tooFastToGetOut } from './player';
+import { carInReach, HOME, type PlayerState, standAt, stepOut, tooFastToGetOut, tooFastToTake } from './player';
 import type { Wanted } from './police';
+import type { RcLab } from './rc-lab';
 import { stow } from './sim/inventory';
+import { RadioEvent, withRadio } from './sim/police-radio';
+import { toastSecs } from './sim/toast-secs';
 import type { GameState, ViewState } from './state';
 
 type Point = { x: number; z: number };
@@ -31,9 +35,9 @@ export const WANTED_LINES = [
 export interface ActionsDeps {
   game: GameState;
   view: ViewState;
-  player: PlayerState;
+  player: PlayerState & Emoting;
   readonly cars: readonly Car[];
-  places: Pick<Places, 'inside' | 'list' | 'doors'>;
+  places: Pick<Places, 'inside' | 'list'>;
   wanted: Pick<Wanted, 'addStar' | 'police' | 'stars' | 'clear'>;
   health: Health;
   wallet: Wallet;
@@ -69,12 +73,17 @@ export interface ActionsDeps {
   replaceTaken(taken: Car, p: Point): void; // a traffic car you take: a new one drives in out of sight of p
   drawStolen(): void;
   drawHealth(): void;
-  titleCard(title: string, msg: string): void;
+  titleCard(title: string, msg: string, secs?: number): void; // secs: how long it stays on screen, else TITLE_CARD_S; it holds you still for TITLE_CARD_S at most
+  radio(e: RadioEvent): string; // the police radio's line for this moment (sim/police-radio.ts)
+  readonly bassBoxSeat?: { readonly on: boolean; near(): boolean; climb(): void; leave(): void } | null; // a bass box to climb onto and man (lab crews, #2140)
+  respawned?(): void; // you are put back somewhere safe, however it came (Gripen!, R, knocked out): whoever was after you loses you
   caught(): void; // Gripen!, however it came: a night heist that runs (lab heist) ends, and its loot goes back
   abandonHeist(): void; // back to Torget or a safehouse without Gripen! (R, a knock-out): a running night heist ends the same way
   sayLater(line: string): void;
   pickLine(lines: readonly string[]): string;
+  readonly remote?: Pick<RcLab, 'steering' | 'press' | 'pressFromRange'> | null; // the toys you steer by remote (lab rc); null without the lab
   settleMoves(): void; // you are put down (a respawn, into a car): a lab character's move under way in the air ends there, not landed
+  readonly knockedDown?: boolean; // knocked flat on foot (sim/knockdown.ts): you get up before you do anything
 }
 
 /**
@@ -84,7 +93,7 @@ export interface ActionsDeps {
 export const ACTION_REFUSAL = {
   /** Start isn't pressed yet */
   NOT_STARTED: 'not-started',
-  /** a title card (Gripen!, Däckad!) is still up */
+  /** a title card (Gripen!, Däckad!) still holds you still */
   TITLE_CARD: 'title-card',
   /** you are inside a safehouse */
   INDOORS: 'indoors',
@@ -101,6 +110,8 @@ export const ACTION_REFUSAL = {
   TOO_FAST: 'too-fast',
   /** the car in reach has someone driving it and is too fast to take (#1763) */
   CAR_MOVING: 'car-moving',
+  /** you are knocked flat (sim/knockdown.ts) */
+  KNOCKED_DOWN: 'knocked-down',
 } as const;
 
 // the refusal when nobody can act at all, if that is so: Start not pressed, or a title card still up. E ignores the
@@ -109,11 +120,13 @@ const notPlaying = (game: GameState): Outcome | undefined =>
   !game.started
     ? refuse(ACTION_REFUSAL.NOT_STARTED, 'Press Start first.')
     : game.titleCardT > 0
-      ? refuse(ACTION_REFUSAL.TITLE_CARD, 'Wait for the title card to go.')
+      ? refuse(ACTION_REFUSAL.TITLE_CARD, 'Wait a moment.')
       : undefined;
 
 // a car you can get straight back into: one you got out of, while it still drives
 const enterable = (c: Car) => c.mode === CarMode.IDLE && !wrecked(c);
+// a car with a seat: not a radio-controlled toy (lab rc), whose remote E takes instead
+const hasSeat = (c: Car) => !c.T.toy;
 
 /** What E does, and putting you back on your feet. */
 export class Actions {
@@ -151,7 +164,7 @@ export class Actions {
 
   nearestCar = () => {
     const { player, cars } = this.g,
-      c = carInReach(player, cars);
+      c = carInReach(player, cars, hasSeat);
     // E only asks the price of a car on Skroten's lot, so the car you got out of beats a nearer one of those: you step out right
     // beside them. Only then: anywhere else the nearest car wins, or you couldn't walk up to a car beside your own and take it
     return c?.saleKr ? (carInReach(player, cars, enterable) ?? c) : c;
@@ -180,6 +193,7 @@ export class Actions {
     view.lookOff = 0;
   };
   action = () => {
+    this.g.player.emote = null; // whatever else E does
     const {
       game,
       places,
@@ -201,13 +215,22 @@ export class Actions {
       nearRange,
       offerCar,
     } = this.g;
-    if (!game.started || game.titleCardT > 0) return;
+    if (!game.started || game.titleCardT > 0 || this.g.knockedDown) return;
     if (places.inside) {
       leaveHouse();
       return;
     }
     if (menuOpen()) {
       closeMenu();
+      return;
+    }
+    const { remote, bassBoxSeat: seat } = this.g;
+    if (seat?.on) {
+      seat.leave(); // up on a box you man, E gets you down, whatever else is in reach
+      return;
+    }
+    if (remote?.steering) {
+      remote.press(); // puts the remote down, whatever else is in reach
       return;
     }
     if (game.onRoof && !game.inCar) return; // up on a roof, nothing below is in reach (#1526), and the prompt offers none
@@ -241,13 +264,21 @@ export class Actions {
       talkToOwner();
       return;
     }
+    if (!game.inCar && remote?.press()) return; // a toy in reach: its remote
     if (game.inCar) {
       // too fast, exit refuses; otherwise Skroten's offer for the car on its ring comes before getting out
       if (tooFastToGetOut(game.pcar!) || !openSkroten()) this.press('exit');
       return;
     }
+    if (!game.inCar && seat?.near()) {
+      seat.climb(); // at its car's tail, before the car itself: its doors are further forward
+      return;
+    }
     const c = this.nearestCar();
-    if (!c) return;
+    if (!c) {
+      remote?.pressFromRange(); // no car near: the helicopter in the air or on a roof, taken back from where you stand
+      return;
+    }
     if (c.saleKr) offerCar(c);
     else this.press('enter');
   };
@@ -276,22 +307,24 @@ export class Actions {
       drawStolen,
       pickLine,
     } = this.g;
+    player.emote = null; // typed, it gets here without E
     // E checks these before it picks, but a typed line, a script or a test gets here without E
     const refusal = notPlaying(game);
     if (refusal) return refusal;
     if (places.inside) return refuse(ACTION_REFUSAL.INDOORS, 'You are inside a house.');
     if (menuOpen()) return refuse(ACTION_REFUSAL.MENU_OPEN, 'Close the menu first.');
+    if (this.g.knockedDown) return refuse(ACTION_REFUSAL.KNOCKED_DOWN, 'Get up first.');
     if (game.onRoof && !game.inCar) return refuse(ACTION_REFUSAL.ON_ROOF, 'Get down from the roof first.');
     if (game.inCar)
       return refuse(ACTION_REFUSAL.ALREADY_DRIVING, 'You are already in the ' + carName(game.pcar!) + '.');
     const c = this.nearestCar();
     if (!c) return refuse(ACTION_REFUSAL.NO_CAR_IN_REACH, 'No car in reach.');
     if (c.saleKr) return refuse(ACTION_REFUSAL.CAR_FOR_SALE, 'The ' + carName(c) + ' is for sale at Skroten.');
+    // as fast as you could get out of a car, and no faster, you can still pull open the door of one someone drives
+    if (tooFastToTake(c)) return refuse(ACTION_REFUSAL.CAR_MOVING, 'The ' + carName(c) + ' is moving too fast.');
     if (c.mode === CarMode.AI) {
-      // as fast as you could get out of a car, and no faster, you can still pull its door open
-      if (tooFastToGetOut(c)) return refuse(ACTION_REFUSAL.CAR_MOVING, 'The ' + carName(c) + ' is moving too fast.');
       driverOut(c);
-      toast(
+      wanted.addStar(
         pick([
           '”Hörru! Det där är min bil!”',
           '”Men va fan gör du?!”',
@@ -299,8 +332,19 @@ export class Actions {
           '”Ring snuten! Han snor min bil!”',
         ]) + ' The driver calls the police.',
       );
-      wanted.addStar();
       replaceTaken(c, player);
+    } else if (c.mode === CarMode.CREW) {
+      // the crew's members are drawn by the crew itself and stand where they lost it, so nobody is thrown out of the door,
+      // and no car takes its place in traffic. The EPA gang names its EPA; any other crew (Moheda's raggare, #704) its car
+      const isEpa = c.type === 'epa';
+      wanted.addStar(
+        pick([
+          isEpa ? '”Hörru! Dä ä våran EPA!”' : '”Hörru! Dä ä våran bil!”',
+          isEpa ? "”Va fan, han snor EPA:n! Kom tebaks mä'n!”" : "”Va fan, han snor bilen! Kom tebaks mä'n!”",
+          "”Men sluta! Vi har ju precis vaxat'n!”",
+          "”Ge hit'n! Ja har inte ens fått köra än!”",
+        ]) + ' Someone nearby calls the police.',
+      );
     } else if (!c.owned) {
       if (wanted.police.length || rnd() < 0.35)
         wanted.addStar(
@@ -351,7 +395,9 @@ export class Actions {
       this.leaveCar();
     }
     standAt(player, HOME.x, HOME.z);
+    player.emote = null;
     this.g.settleMoves();
+    this.g.respawned?.();
     game.jumpQ = false;
     collide(player, 0.6);
   };
@@ -368,17 +414,19 @@ export class Actions {
   };
   // the fine goes by the stars you had, which are already cleared
   busted = (stars = 0) => {
-    const { health, wallet, drawHealth, titleCard, caught } = this.g;
+    const { health, wallet, drawHealth, titleCard, caught, radio } = this.g;
+    const said = radio(RadioEvent.CAUGHT); // asked before the respawn, so it names the street you were caught on
     caught();
     const fineKr = fine(wallet.kr, stars);
     pay(wallet, fineKr);
     this.respawn();
     health.hp = HP_MAX;
     drawHealth();
-    titleCard(
-      'Gripen!',
+    const msg = withRadio(
       'Busted. The police ' + (fineKr ? 'fine you ' + fmtKr(fineKr) + ' and ' : '') + 'drop you off at Torget.',
+      said,
     );
+    titleCard('Gripen!', msg, said ? toastSecs(msg) : undefined); // a radio line makes the card long: it stays on screen long enough to read, as a toast does, though you move again after TITLE_CARD_S
   };
   // health at zero: with the police after you it's Gripen!, otherwise you come to at the nearest safehouse, or Torget
   knockedOut = () => {
@@ -395,7 +443,7 @@ export class Actions {
     standAt(player, spot.x, spot.z);
     collide(player, 0.6);
     // you and the camera face the door, which is behind the spot: the spot is the door's outward normal away, so the door is the other way
-    const door = places.doors[places.list.indexOf(spot as Place)];
+    const { door } = spot as Place;
     if (door) view.camYaw = player.h = Math.atan2(-door.nx, door.nz);
     health.hp = HP_MAX;
     drawHealth();

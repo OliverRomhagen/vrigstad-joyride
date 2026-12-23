@@ -19,6 +19,7 @@ import {
   type TimelinePiece,
 } from '#game/sim/day-timeline';
 import { type Linger, type LingerStyle, lingerAt, planLinger } from '#game/sim/linger';
+import { SLIDE_TURNS, slideProbe } from '#game/sim/slide-step';
 import { pointAlong, type Spot, type Walk, WalkRouter } from '#game/sim/walk-router';
 import { RoadClass } from '#world/data';
 import { wrap } from '#world/math';
@@ -476,7 +477,6 @@ const FLEE_TURN_RAD_S = 12; // he turns his back on you in a blink as he bolts (
 const TURN_RAD_S = 3,
   STUCK_S = 2,
   ARRIVED_M = 1;
-const SLIDE_TURNS = [0, 0.6, -0.6, 1.2, -1.2] as const;
 
 const _probe = { x: 0, z: 0 };
 
@@ -756,9 +756,7 @@ export class DraugrStalker {
       // and out of the lantern's light once out of it: only his walk home before dawn goes back in
       keepOut = woods && !inLight(ox, oz);
     for (const turn of SLIDE_TURNS) {
-      const s = len * Math.cos(turn);
-      _probe.x = ox + Math.sin(a + turn) * s;
-      _probe.z = oz - Math.cos(a + turn) * s;
+      slideProbe(_probe, ox, oz, a, turn, len);
       if (!allowed(_probe, keepIn, keepOut, this.g.woods)) continue;
       this.g.collide(_probe, DRAUGR_R_M);
       if (!allowed(_probe, keepIn, keepOut, this.g.woods)) continue; // pushed out of the woods, or into the light

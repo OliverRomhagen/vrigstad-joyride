@@ -16,7 +16,7 @@ on:
 permissions:
   contents: read
 
-# A new push to a PR cancels its run still going: the suite takes four runners for minutes, and only the newest commit's
+# A new push to a PR cancels its run still going: the suite takes five runners for minutes, and only the newest commit's
 # result counts. Runs on main each get their own group, so every merge is tested. smoke-result still runs on a cancelled
 # run (always()) and reports it as cancelled, never as passing.
 concurrency:
@@ -48,7 +48,9 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
   # Software WebGL is CPU-bound, so more workers on one runner gain little: split the suite over runners instead (#276).
-  # With fullyParallel (playwright.config.js) Playwright splits by test, by count and order, not by how long a test takes.
+  # Playwright's own --shard cuts the tests in file order into slices of equal count, which put the slow ones together on one
+  # runner, near its 15 minutes, while another took 6: tools/e2e-shard.ts deals them out longest first instead, by the times
+  # in tests/e2e/timings.json, as a test list. Its header says how to refresh the times when the runners drift apart.
   # The multiplayer tests run two pages each, one test after the other, and take 3 to 12 minutes: in a shard they pushed it
   # past its 15 minutes (#1082), so they get a runner of their own and the shards leave them out. --grep matches a test's
   # file name as well as its title, so the shards' --grep-invert leaves out the whole file, and so does any later test in it.
@@ -60,9 +62,10 @@ jobs:
       fail-fast: false # a red shard still lets the others finish, so one run shows every failing test
       matrix:
         include:
-          - { part: shard 1/3, id: 1, tests: --shard=1/3 --grep-invert=multiplayer.spec }
-          - { part: shard 2/3, id: 2, tests: --shard=2/3 --grep-invert=multiplayer.spec }
-          - { part: shard 3/3, id: 3, tests: --shard=3/3 --grep-invert=multiplayer.spec }
+          - { part: shard 1/4, id: 1, shard: 1/4, tests: --test-list=shard-tests.txt }
+          - { part: shard 2/4, id: 2, shard: 2/4, tests: --test-list=shard-tests.txt }
+          - { part: shard 3/4, id: 3, shard: 3/4, tests: --test-list=shard-tests.txt }
+          - { part: shard 4/4, id: 4, shard: 4/4, tests: --test-list=shard-tests.txt }
           - { part: multiplayer, id: multiplayer, tests: tests/e2e/multiplayer.spec.js }
     container:
       image: mcr.microsoft.com/playwright:v${{ needs.playwright.outputs.version }}-noble
@@ -89,6 +92,10 @@ jobs:
       - run: pnpm --filter ./wiki build && cp -r dist-site/. dist/
       # The built pages are not committed (#45): fail if a merge brought one back.
       - run: test -z "$(git ls-files index.html map.html)"
+      - if: ${{ matrix.shard }}
+        # It fails when Playwright, reading the list back, finds a different number of tests than it holds: a line that matches
+        # no test is skipped without an error, so a list whose lines all missed would run nothing and pass.
+        run: node tools/e2e-shard.ts ${{ matrix.shard }} shard-tests.txt --grep-invert=multiplayer.spec
       - run: pnpm test:e2e ${{ matrix.tests }}
       # Screenshots of both pages, plus a trace of any failed test. Not pixel-diffed: headless WebGL output varies.
       # Each runner uploads its own; smoke-result merges them into one e2e-screenshots artifact.

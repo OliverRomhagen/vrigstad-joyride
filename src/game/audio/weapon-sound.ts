@@ -8,7 +8,15 @@ import type { GunHeat } from '#game/sim/gun-heat';
 import { HitKind, type WeaponId } from '#game/sim/shots';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { SOUND } from '#game/sim/sounds/library';
-import { landSound, landWeight, MINIGUN_SOUND, SHOT_SOUND, WEAPON_SOUND } from '#game/sim/sounds/weapons';
+import {
+  landSound,
+  landWeight,
+  MINIGUN_SOUND,
+  SHATTER_SOUND,
+  SHOT_SOUND,
+  WEAPON_SOUND,
+  type WeaponSoundId,
+} from '#game/sim/sounds/weapons';
 import type { WorldPoint } from './place';
 import type { PlayingSound, SoundPlayer } from './player';
 import type { InputShares } from './voice';
@@ -35,9 +43,20 @@ export class WeaponSound {
     if (id) this.player.play(id, {}, this.place(x, y, z));
   }
 
+  /** A shot with a sound of its own left at (x, y, z): a bass box's, on its music's grid (lab crews). */
+  firedOwn(id: WeaponSoundId, x: number, y: number, z: number) {
+    this.player.play(id, {}, this.place(x, y, z));
+  }
+
+  /** A flare's shot shattered where it landed, at (x, y, z). */
+  shattered(x: number, y: number, z: number) {
+    this.player.play(SHATTER_SOUND, {}, this.place(x, y, z));
+  }
+
   /**
    * A shot of `weapon`'s, loaded with `ammo`, met `kind` at (x, y, z) with `pushNs` of push. `bounced`: it flies on, off
-   * the ground, a wall or a car; `wentOff`: a grenade's fuse ran out, or it met a person.
+   * the ground, a wall or a car; `wentOff`: a grenade's fuse ran out, or it met a person. `isStream`: one of a stream's
+   * many, a bass box's paint shots.
    */
   landed(
     weapon: WeaponId,
@@ -49,10 +68,11 @@ export class WeaponSound {
     pushNs: number,
     bounced: boolean,
     wentOff: boolean,
+    isStream = false,
   ) {
     // pang on a person is someone thrown over: the impacts' knock-down, as a car's is
     const isKnockDown = ammo === AmmoId.PANG && kind === HitKind.PERSON && !bounced && !wentOff;
-    const id = isKnockDown ? SOUND.KNOCK_DOWN : landSound(weapon, ammo, kind, bounced, wentOff);
+    const id = isKnockDown ? SOUND.KNOCK_DOWN : landSound(weapon, ammo, kind, bounced, wentOff, isStream);
     if (id) this.player.play(id, { [GAME_INPUT.IMPACT]: landWeight(pushNs) }, this.place(x, y, z));
   }
 

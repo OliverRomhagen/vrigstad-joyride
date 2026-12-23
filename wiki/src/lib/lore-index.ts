@@ -3,6 +3,7 @@
 // id is its slug (its path in docs/lore/ without .md), which is also its route. No three.js, no DOM, no Vite: lore.ts reads
 // the files and builds the index; tests build one by hand. Server only (node:path): a page gets what its load returns.
 import { posix } from 'node:path';
+import { headingId, PAGE_IDS } from './anchors';
 import { folderOf, sectionOf } from './sections';
 
 type Base = {
@@ -12,18 +13,46 @@ type Base = {
   tags: string[];
   /** the game's tables the page shows after its prose, by their ids in wiki/src/lib/game-tables.ts */
   tables: string[];
+  /** the game's facts the infobox lists first (a place's hours), by their ids in wiki/src/lib/game-tables.ts */
+  facts: string[];
   /** the slugs this entry links to */
   links: string[];
+  /** the text of the page's own `##` headings, in order, without their Markdown: what its contents list shows */
+  headings: string[];
 };
 
 /** One file as read from docs/lore/: its slug, its frontmatter (untyped YAML) and its Markdown source. */
 export type LoreFile = { slug: string; meta: Record<string, unknown>; source: string };
 
 /** What the frontmatter is checked against that the index can't know itself. */
-export type LoreRules = { models: ReadonlySet<string>; tables: ReadonlySet<string> };
+export type LoreRules = { models: ReadonlySet<string>; tables: ReadonlySet<string>; facts: ReadonlySet<string> };
 
 /** The frontmatter keys every kind takes; a kind adds its own (KINDS), and any other key is a typo or another kind's. */
-const BASE_KEYS = ['kind', 'title', 'summary', 'tags', 'tables'];
+const BASE_KEYS = ['kind', 'title', 'summary', 'tags', 'tables', 'facts'];
+
+// a heading's text as it reads: a link's words, and no emphasis or code marks
+const plainText = (md: string) =>
+  md
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[*`]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu, '') // an underscore inside a word is text, as headingId keeps it
+    .trim();
+
+/** A page's Markdown headings of every level, in order: none from its frontmatter or inside a fenced code block. */
+function headingsOf(source: string): { level: number; text: string }[] {
+  let fence: string | undefined;
+  const found: { level: number; text: string }[] = [];
+  for (const line of source.replace(/^---\n[\s\S]*?\n---\n/, '').split('\n')) {
+    // a fence closes only on the same mark it opened with, at least as long
+    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (mark && (!fence || (mark[0] === fence[0] && mark.length >= fence.length))) {
+      fence = fence ? undefined : mark;
+      continue;
+    }
+    const m = !fence && /^ {0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/.exec(line);
+    if (m) found.push({ level: m[1].length, text: plainText(m[2]) });
+  }
+  return found;
+}
 
 /** An error that names the lore file it's about, so a failed build says which page to fix. */
 const loreError = (slug: string, problem: string) => new Error(`docs/lore/${slug}.md: ${problem}`);
@@ -134,7 +163,8 @@ const isKind = (kind: unknown): kind is Kind => typeof kind === 'string' && Obje
 /** What a page's header calls an entry's kind, if anything. */
 export const kindLabel = (entry: Entry): string | undefined => KINDS[entry.kind].label;
 /** Whether the entry has what its kind's infobox shows: a place its position, a character their model. */
-export const hasInfobox = (entry: Entry): boolean => (KINDS[entry.kind].hasInfobox as (e: Entry) => boolean)(entry);
+export const hasInfobox = (entry: Entry): boolean =>
+  entry.facts.length > 0 || (KINDS[entry.kind].hasInfobox as (e: Entry) => boolean)(entry);
 
 /** A file as an entry of its kind; throws, naming the file, on frontmatter its kind can't use. */
 export function parseEntry(file: LoreFile, rules: LoreRules): Entry {
@@ -155,6 +185,7 @@ export function parseEntry(file: LoreFile, rules: LoreRules): Entry {
         slug,
         `\`${key}\` isn't a key for kind ${kind}; it takes ${known.map(k => `\`${k}\``).join(', ')}`,
       );
+  const headings = headingsOf(source);
   const base: Base = {
     slug,
     // always from the frontmatter: the page's header shows it as the page's one h1
@@ -162,11 +193,29 @@ export function parseEntry(file: LoreFile, rules: LoreRules): Entry {
     summary: optionalString(file, 'summary'),
     tags: strings(file, 'tags'),
     tables: strings(file, 'tables'),
+    facts: strings(file, 'facts'),
     links: linksOf(slug, source),
+    headings: headings.filter(h => h.level === 2).map(h => h.text),
   };
-  for (const [i, id] of base.tables.entries()) {
-    if (!rules.tables.has(id)) throw loreError(slug, `no game table "${id}" in wiki/src/lib/game-tables.ts`);
-    if (base.tables.indexOf(id) !== i) throw loreError(slug, `the game table "${id}" is listed twice`);
+  for (const [ids, known, what] of [
+    [base.tables, rules.tables, 'table'],
+    [base.facts, rules.facts, 'fact'],
+  ] as const)
+    for (const [i, id] of ids.entries()) {
+      if (!known.has(id)) throw loreError(slug, `no game ${what} "${id}" in wiki/src/lib/game-tables.ts`);
+      if (ids.indexOf(id) !== i) throw loreError(slug, `the game ${what} "${id}" is listed twice`);
+    }
+  // every heading's id and every table's (which its heading takes) once on the page: the Markdown would number a repeat
+  // (`prices-1`), and the contents list would link the wrong one. The page's own ids (its main, its menu, its "Linked from" box) are taken already
+  const ids = new Set<string>([...PAGE_IDS, ...base.tables]);
+  for (const { text } of headings) {
+    const id = headingId(text);
+    if (ids.has(id))
+      throw loreError(
+        slug,
+        `the heading "${text}" has the id "${id}", which another heading, a game table or the page itself has too`,
+      );
+    ids.add(id);
   }
   // the kind's own fields, checked by the kind; `kind` says which member of Entry they make
   return { ...base, kind, ...KINDS[kind].parse(file, rules) } as Entry;

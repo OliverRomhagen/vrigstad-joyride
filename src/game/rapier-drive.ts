@@ -90,6 +90,7 @@ export class RapierDrive {
   private builtGen = -1; // the registry's generation the body was made with: a mass or chassis change makes it again
   private brakeSpent = false; // the brake was used up by a slide that ended at low speed, with Space still held
   private readonly pull = { ax: 0, az: 0 }; // a line pulling the player's car (m/s², along the ground): Entrahaken's tow
+  private readonly shove = { x: 0, z: 0 }; // a shove to the player's car's speed in its next step (m/s): a bass blast's
 
   constructor(R: Rapier, host: DriveHost, deps: RapierDeps) {
     this.R = R;
@@ -205,10 +206,14 @@ export class RapierDrive {
     else if (thr < 0) a = (v > 0.5 ? DRIVING.COUNTER_MS2 : acc * 0.6) * thr;
     else if (Math.abs(v) > 0.05) a = -Math.sign(v) * 2;
     if (this.boost > 0 && v < top * DRIVING.TURBO_TOP) a += DRIVING.TURBO_ACC;
-    if (v > top) a -= 14; // pulled by a line too, as drive() keeps it: a car faster than this stretches the line until it snaps
+    if (v > top) a -= RAPIER_DRIVE.OVERSPEED_BRAKE_MS2; // pulled by a line too, as drive() keeps it: a car faster than this stretches the line until it snaps
     const { pull } = this,
       isPulled = pull.ax !== 0 || pull.az !== 0;
     for (const i of REAR) ctl.setWheelEngineForce(i, (RAPIER_DRIVE.MASS_KG * a) / 2); // the two driven wheels share the push
+    if (this.shove.x !== 0 || this.shove.z !== 0) {
+      body.applyImpulse({ x: RAPIER_DRIVE.MASS_KG * this.shove.x, y: 0, z: RAPIER_DRIVE.MASS_KG * this.shove.z }, true);
+      this.shove.x = this.shove.z = 0;
+    }
     if (isPulled)
       body.applyImpulse(
         { x: RAPIER_DRIVE.MASS_KG * pull.ax * STEP_S, y: 0, z: RAPIER_DRIVE.MASS_KG * pull.az * STEP_S },
@@ -221,6 +226,12 @@ export class RapierDrive {
   pullBy(ax: number, az: number) {
     this.pull.ax = ax;
     this.pull.az = az;
+  }
+
+  /** Adds (dvx, dvz) (m/s, along the ground) to the player's car's speed once, in its next step: a blast's shove. */
+  shoveBy(dvx: number, dvz: number) {
+    this.shove.x += dvx;
+    this.shove.z += dvz;
   }
 
   /** The game removed this car: its body leaves the world, so it isn't an invisible obstacle. */

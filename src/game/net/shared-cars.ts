@@ -6,6 +6,7 @@
 // answer, and where each car nobody drives stands. A guest gets in at once and asks the host (`enter`); the host's
 // table of drivers is the answer, and a guest it gives the car to someone else gets out. No three.js or DOM here.
 import { type Car, CarMode } from '#game/cars';
+import { utf8Bytes } from './relay-protocol';
 import { type CarLook, type CarRef, type Snapshot, sentDmg, sentPose, sentRef } from './snapshots';
 
 /** Where a shared car was left, or that it is gone (sold). The host's word is the room's. */
@@ -151,18 +152,6 @@ interface Waiting {
   checked: boolean;
 }
 
-// how many bytes a string takes in UTF-8, as a data channel sends it (TextEncoder is the page's, not the sim's)
-function utf8Bytes(text: string) {
-  let n = 0;
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    if (c >= 0xd800 && c < 0xdc00) {
-      n += 4; // a surrogate pair: one character past the first 65 536, four bytes
-      i++;
-    } else n += c < 0x80 ? 1 : c < 0x800 ? 2 : 3;
-  }
-  return n;
-}
 // resting cars in pieces of at most MAX_CARS, and short enough for any data channel
 function pieces(cars: readonly RestingCar[]) {
   const out: RestingCar[][] = [];

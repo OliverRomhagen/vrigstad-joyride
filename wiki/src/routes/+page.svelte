@@ -130,7 +130,7 @@ const OLD_GAME_LINK_REDIRECT =
           onclick={() => (heroStars = (heroStars + 1) % 4)}
         >
           {#each [0, 1, 2] as i (i)}
-            <b class={{ on: i < heroStars }}>★</b>
+            <b class={{ on: i < heroStars }}>{i < heroStars ? '★' : '☆'}</b>
           {/each}
         </button>
         <span class="hint" aria-live="polite">{HINTS[heroStars]}</span>

@@ -6,6 +6,8 @@ const fs = require('fs');
 
 const ROOT = path.join(__dirname, '..', '..');
 const WORK = path.join(__dirname, '.work');
+// every shot starts at 10:00 on 15 July in Vrigstad (08:00 UTC), as the smoke tests do (tests/e2e/render-helpers.js): a summer morning
+const START_MS = Date.UTC(2026, 6, 15, 8);
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
 // Builds .work/index.html: the game from this checkout. Opened with ?capture, it puts its internals on window.__G and calls
@@ -17,29 +19,34 @@ async function buildCaptureCopy() {
   return path.join(WORK, 'index.html');
 }
 
-/** Opens a hooked game page: `file` if given, else a fresh build of this checkout. `query` adds URL parameters, such as '&seed=7'. */
-async function open({ width = 1280, height = 720, scale = 1.5, file = null, query = '' } = {}) {
+/** Opens a hooked game page: `file` if given, else a fresh build of this checkout. `query` adds URL parameters, such as '&seed=7'; `startMs`
+ * the date and time it starts at (ms since 1970, UTC), a summer morning unless given. */
+async function open({ width = 1280, height = 720, scale = 1.5, file = null, query = '', startMs = START_MS } = {}) {
   file = file || await buildCaptureCopy();
   const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new',
     args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--hide-scrollbars', '--allow-file-access-from-files', `--window-size=${width},${height}`] });
   const page = await browser.newPage();
   await page.setViewport({ width, height, deviceScaleFactor: scale });
   page.on('pageerror', e => console.error('PAGE ERROR', e.message));
-  await page.evaluateOnNewDocument(() => {
+  await page.evaluateOnNewDocument(startMs => {
     // virtual clock: the game only advances when __step is called
     let vt = 1000, cbs = [];
     window.requestAnimationFrame = cb => { cbs.push(cb); return cbs.length; };
     performance.now = () => vt;
+    // the date too, on the same clock: the game keeps Swedish time (#1677), so without this a shot is lit by the hour it is rendered at
+    const RealDate = Date;
+    class RigDate extends RealDate { constructor(...args) { if (args.length) super(...args); else super(startMs + vt - 1000); } static now() { return startMs + vt - 1000; } }
+    globalThis.Date = RigDate;
     window.__pre = null;
     window.__step = (n = 1) => { for (let i = 0; i < n; i++) { vt += 1000 / 30; if (window.__pre) window.__pre(1 / 30); const l = cbs; cbs = []; for (const c of l) c(vt); } };
-  });
+  }, startMs);
   // an error while the game boots (a renamed internal, say) fails now instead of after the timeout;
   // listen before goto, since most boot errors are thrown while the page loads
   let onError;
   const failed = new Promise((_, reject) => { onError = reject; page.on('pageerror', onError); });
   failed.catch(() => {});
   try { await page.goto('file://' + file + '?capture' + query);
-    await Promise.race([page.waitForFunction('window.__G && window.__G.player && document.fonts.status === "loaded"', { timeout: 60000 }), failed]); }
+    await Promise.race([page.waitForFunction('window.__G && window.__G.player && document.fonts.status === "loaded"', { timeout: 60000, polling: 100 }), failed]); }
   catch (e) { await browser.close(); throw e; }
   finally { page.off('pageerror', onError); }
   await page.evaluate(fs.readFileSync(path.join(__dirname, 'inpage.js'), 'utf8'));

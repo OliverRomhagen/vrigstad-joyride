@@ -1,13 +1,13 @@
 <!-- Every type of car the game has, with the numbers it drives by (src/game/sim/vehicle-spec.ts) and the paints it comes in. -->
 <script lang="ts">
 import { VEHICLES } from '#game/render/vehicle-registry';
-import { type CarType, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
+import { NON_TOY_TYPES, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import { colourName } from './colour-name';
 import { kmh } from './units';
 
-const rows = (Object.entries(VEHICLE_SPECS) as [CarType, (typeof VEHICLE_SPECS)[CarType]][]).map(([type, s]) => ({
+const rows = NON_TOY_TYPES.map(type => ({
   type,
-  ...s,
+  ...VEHICLE_SPECS[type],
   models: VEHICLES.filter(v => v.archetype === type).map(v => v.name),
 }));
 </script>

@@ -78,6 +78,30 @@
     }
     return pts;
   };
+  // a flat [x, z, …] list (the world data's lines) as the [[x, z], …] points the autopilot and along() take
+  X.pairs = flat => { const out = []; for (let i = 0; i + 1 < flat.length; i += 2) out.push([flat[i], flat[i + 1]]); return out; };
+  // the rest of a polyline from distance s on, so the autopilot can start part way along it
+  X.from = (pts, s) => { const o = X.along(pts, s), out = [[o.x, o.z]]; let acc = 0;
+    for (let i = 1; i < pts.length; i++) { acc += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); if (acc > s) out.push(pts[i]); }
+    return out; };
+  // ----- open ground: the buildings' outlines (D.b, flat [x, z, …], closed), so a camera or a path keeps out of walls -----
+  const boxOf = b => { if (!b.box) { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < b.p.length; i += 2) { x0 = Math.min(x0, b.p[i]); x1 = Math.max(x1, b.p[i]); z0 = Math.min(z0, b.p[i + 1]); z1 = Math.max(z1, b.p[i + 1]); } b.box = [x0, z0, x1, z1]; } return b.box; };
+  const inPoly = (p, x, z) => { let inside = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { const xi = p[i], zi = p[i + 1], xj = p[j], zj = p[j + 1];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside; } return inside; };
+  const cross = (ax, az, bx, bz, cx, cz, dx, dz) => { const d = (bx - ax) * (dz - cz) - (bz - az) * (dx - cx); if (!d) return false;
+    const t = ((cx - ax) * (dz - cz) - (cz - az) * (dx - cx)) / d, u = ((cx - ax) * (bz - az) - (cz - az) * (bx - ax)) / d; return t > 0 && t < 1 && u > 0 && u < 1; };
+  /** whether (x, z) is inside a building, or within `pad` m of one's box */
+  X.inBuilding = (x, z, pad = 0) => G.D.b.some(b => { const [x0, z0, x1, z1] = boxOf(b); return x > x0 - pad && x < x1 + pad && z > z0 - pad && z < z1 + pad && (pad > 0 || inPoly(b.p, x, z)); });
+  /** whether the straight line from a to b crosses no building's wall, but the one b stands on or in (a roof you're on) */
+  X.clearLine = (ax, az, bx, bz) => G.D.b.every(b => { const [x0, z0, x1, z1] = boxOf(b);
+    if (Math.max(ax, bx) < x0 || Math.min(ax, bx) > x1 || Math.max(az, bz) < z0 || Math.min(az, bz) > z1 || inPoly(b.p, bx, bz)) return true;
+    for (let i = 0, j = b.p.length - 2; i < b.p.length; j = i, i += 2) if (cross(ax, az, bx, bz, b.p[j], b.p[j + 1], b.p[i], b.p[i + 1])) return false; return true; });
+  /** a spot r0 to r1 m from (x, z), clear of buildings by `pad` m, with a clear line to (x, z); tried from angle a0 (rad, 0 north) outwards both ways. Null if none */
+  X.openSpot = (x, z, r0, r1, a0 = 0, pad = 2) => { for (let k = 0; k <= 36; k++) { const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 18);
+    for (let r = r0; r <= r1; r += 2) { const cx = x + Math.sin(a) * r, cz = z - Math.cos(a) * r; if (!X.inBuilding(cx, cz, pad) && X.clearLine(cx, cz, x, z)) return { x: cx, z: cz, a }; } } return null; };
+  // the frame a moment happens in a shot (a jump, a tree going down), the first time only: capture.js keeps it in meta.json for the score
+  X.marks = {};
+  X.mark = (key, i) => { if (X.marks[key] == null) X.marks[key] = i; };
   // point at distance s along a polyline
   X.along = (pts, s) => { for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (s <= L || i === pts.length - 1) { const t = clamp(s / (L || 1), 0, 1); return { x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, h: Math.atan2(b[0] - a[0], -(b[1] - a[1])) }; } s -= L; } };
 
@@ -114,6 +138,42 @@
   X.recolor = (c, type, hex) => { const n = X.makeCar(type, hex, c.x, c.z, c.h);
     for (const k of ['mode', 'ri', 'a', 'dir', 't', 'v', 'first']) if (k in c) n[k] = c[k];
     G.removeCar(c); return n; };
+  // a key pressed as a player's is: a keydown and keyup on the page, which the game's input and the open panel read
+  X.press = code => { for (const type of ['keydown', 'keyup']) document.body.dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true })); };
+  // Plåt-Pelle's garage, open on the lift: steps through its tabs and every shelf on them that fits the car, picking an option on each
+  // (one named in `prefer`, else the shelf's last), then pays. It reads the shelves off the garage's own buttons, so a part shelf
+  // added later is fitted too, with no change here. A generator: each step clicks once, and the screen draws itself again on the
+  // next frame, so step frames between calls to next(). The paint shelves are skipped, so the car keeps the paint it was made in
+  X.dress = function* (prefer = [], tabs = ['paint', 'body', 'special'], skip = ['fix', 'paint', 'special', 'decal']) {
+    const root = document.getElementById('garage'), click = sel => { const b = root.querySelector(sel); if (b && !b.disabled) b.click(); return !!b; };
+    for (const tab of tabs) {
+      if (!click(`[data-act^="tab:"][data-id="${tab}"]`)) continue;
+      yield 'tab';
+      const shelves = [...root.querySelectorAll('[data-act^="shelf:"]')].map(b => b.dataset.id).filter(s => !skip.includes(s));
+      for (const shelf of shelves) {
+        click(`[data-act^="shelf:"][data-id="${shelf}"]`); yield 'shelf';
+        const picks = [...root.querySelectorAll('[data-act^="pick:"]:not(:disabled)')];
+        const pick = picks.find(b => prefer.includes(b.querySelector('.g-ttl')?.textContent)) || picks[picks.length - 1];
+        if (pick && pick.getAttribute('aria-pressed') !== 'true') { pick.click(); yield 'pick'; } } }
+    click('[data-act="pay"]'); yield 'pay';
+  };
+  // the garage's own colour (#1798), open on the lift: picks Egen färg, last on the special paint shelf, which opens the colour
+  // wheel; types `hex` into its field, then turns the hue `steps` times by 10°, as Shift and → on the wheel do. The wheel is
+  // driven by its keys, since a pointer made up by a script can't take the capture its drag needs. A generator, as X.dress is:
+  // step frames between calls to next(), so the screen draws each step
+  X.mix = function* (hex, steps) {
+    const root = document.getElementById('garage'), click = sel => { const b = root.querySelector(sel); if (b && !b.disabled) b.click(); return !!b; };
+    click('[data-act^="tab:"][data-id="paint"]'); yield 'tab';
+    click('[data-act^="shelf:"][data-id="special"]'); yield 'shelf';
+    const own = [...root.querySelectorAll('[data-act^="pick:"]')].find(b => b.querySelector('.g-ttl')?.textContent === 'Egen färg');
+    if (!own) throw new Error('X.mix: no Egen färg on the special paint shelf');
+    own.click(); yield 'pick';
+    const field = root.querySelector('.cp-hex'), wheel = root.querySelector('.cp-wheel');
+    if (!field || !wheel) throw new Error('X.mix: Egen färg opened no colour wheel');
+    wheel.scrollIntoView({ block: 'center' });   // the garage scrolls it only to the plate's edge, where the frame cuts it in half
+    field.value = hex; field.dispatchEvent(new Event('input', { bubbles: true })); yield 'hex';
+    for (let i = 0; i < steps; i++) { wheel.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', shiftKey: true, bubbles: true })); yield 'hue'; }
+  };
   X.getIn = (car, silent) => { G.player.x = car.x - Math.cos(car.h) * 2.2; G.player.z = car.z - Math.sin(car.h) * 2.2; if (silent) car.owned = true; G.action(); };
   X.clearTraffic = pts => { for (const c of G.cars.slice()) { if (c.mode !== 'ai' && c.mode !== 'parked') continue;
     let near = false; for (let i = 1; i < pts.length && !near; i++) { const a = pts[i - 1], b = pts[i], dx = b[0] - a[0], dz = b[1] - a[1], L = dx * dx + dz * dz, t = L ? clamp(((c.x - a[0]) * dx + (c.z - a[1]) * dz) / L, 0, 1) : 0; if (Math.hypot(c.x - a[0] - dx * t, c.z - a[1] - dz * t) < (c.mode === 'ai' ? 30 : 4.5)) near = true; }
@@ -133,6 +193,9 @@
   // ----- cameras -----
   X.setCam = fn => { window.__cam = fn ? (cam, T) => { fn(cam, T); const s = X.sunAt || T; G.sun.target.position.set(s.x, G.hAt(s.x, s.z), s.z); G.sun.position.copy(G.sun.target.position).addScaledVector(G.SUN_DIR, 400); } : null; };
   X.fov = f => { G.camera.fov = f; G.camera.updateProjectionMatrix(); };
+  // the game's camera puts its own angle back every frame (the view that widens with speed), so X.fov only holds until the next
+  // frame: a shot that needs its lens sets it with X.lens from its X.setCam, which runs after the game's camera
+  X.lens = (cam, f) => { if (cam.fov !== f) { cam.fov = f; cam.updateProjectionMatrix(); } };
   X.wideShadows = () => { const s = G.sun.shadow; Object.assign(s.camera, { left: -900, right: 900, top: 900, bottom: -900, near: 10, far: 1800 }); s.camera.updateProjectionMatrix(); s.bias = -0.003; };
   let sh = null; const head = T => { sh = sh == null ? T.h : sh + wrap(T.h - sh) * 0.12; return sh; };
   // low, ahead of the hero, looking back at the pursuit

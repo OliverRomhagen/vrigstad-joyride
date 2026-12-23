@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { type LampState, lampsOff } from '#game/car-lamps';
 import { CarBeams } from '#game/render/car-beams';
+import { HAZARD } from '#game/render/car-glow';
 import type { RenderedCar } from '#game/render/car-meshes';
 
 const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) } as never;
@@ -30,6 +31,58 @@ describe('CarBeams (#979)', () => {
     beams.update([car(0, 0)], 1, lit({ head: 1, rear: 0.6 }), { x: 0, z: 0 });
     expect([beams.front, beams.rear]).toEqual([2, 1]);
     expect(meshOf(scene, 'car-beams:front').visible).toBe(true);
+  });
+
+  it("blinks a wreck's hazards amber on the road at its four corners, turned outwards", () => {
+    const scene = new THREE.Scene(),
+      beams = new CarBeams({ scene, doc, groundAt: flat }),
+      wreck = car(0, 0); // 4.8 m long, facing -z
+    beams.update([wreck], 1, lit({ hazard: 1 }), { x: 0, z: 0 });
+    expect([beams.front, beams.rear]).toEqual([0, 4]);
+    const g = meshOf(scene, 'car-beams:rear').geometry,
+      pos = g.getAttribute('position'),
+      col = g.getAttribute('color'),
+      // the middle of a cone's edge at the lamp (row 0) and at its far end (row 3): 5 corners a row, 20 a cone
+      middle = (cone: number, row: number) => {
+        const v = cone * 20 + row * 5 + 2;
+        return { x: pos.getX(v), z: pos.getZ(v) };
+      };
+    const corners = new Set<string>();
+    for (let cone = 0; cone < 4; cone++) {
+      const lamp = middle(cone, 0),
+        far = middle(cone, 3);
+      expect(Math.abs(lamp.x)).toBeCloseTo(0.6, 4); // half of 1.8 m, less the lamp's 0.3 m in
+      expect(Math.abs(lamp.z)).toBeCloseTo(2.4, 4);
+      expect((far.x - lamp.x) * Math.sign(lamp.x)).toBeGreaterThan(1.5); // out from the car's middle
+      expect((far.z - lamp.z) * Math.sign(lamp.z)).toBeGreaterThan(1.5); // and away from its end
+      corners.add(`${Math.sign(lamp.x)},${Math.sign(lamp.z)}`);
+    }
+    expect(corners.size).toBe(4);
+    for (const v of [0, 79]) expect(col.getY(v) / col.getX(v)).toBeCloseTo(HAZARD.g / HAZARD.r, 4);
+    // between the blinks a wreck's lamps are all off
+    beams.update([wreck], 1, lit({}), { x: 0, z: 0 });
+    expect(beams.rear).toBe(0);
+    expect(meshOf(scene, 'car-beams:rear').visible).toBe(false);
+  });
+
+  it('never draws more pools than it has room for, with every car a wreck', () => {
+    const beams = new CarBeams({ scene: new THREE.Scene(), doc, groundAt: flat });
+    beams.update(
+      Array.from({ length: 80 }, (_, i) => car(i, 0)),
+      1,
+      lit({ hazard: 1 }),
+      { x: 40, z: 0 },
+    );
+    expect(beams.rear).toBe(64);
+    // and cars that aren't wrecks still get every pool there is, also after a wreck with no room for its four
+    const cars = Array.from({ length: 80 }, (_, i) => car(i, 0));
+    beams.update(cars, 1, lit({ head: 1, rear: 0.6 }), { x: 40, z: 0 });
+    expect([beams.front, beams.rear]).toEqual([128, 64]);
+    beams.update(cars, 1, c => ({ ...lampsOff(), ...(c === cars[62] ? { hazard: 1 } : { rear: 0.6 }) }), {
+      x: 40,
+      z: 0,
+    });
+    expect(beams.rear).toBe(64);
   });
 
   it('lays every corner of a beam and a pool on the ground under it, over a crest and across a slope', () => {

@@ -19,6 +19,7 @@ import {
   SKIN_DARK_SHADE,
   SKIN_SHADE,
 } from '../../../src/game/cast/body';
+import { EPA_GANG, EPA_GREEN, EpaGangId } from '../../../src/game/cast/epa-gang';
 import { KIOSK_KEEPER_NIGHT, KioskKeeperId, kioskKeeper } from '../../../src/game/cast/kiosk-keeper';
 import {
   DRAGEN,
@@ -52,6 +53,10 @@ import {
 } from '../../../src/game/cast/knallen';
 import { paintGrime } from '../../../src/game/render/cast-mesh';
 import { boxGeo, mergeGeo, paintMat, personParts } from '../../../src/game/render/models';
+import { EPA_CREW } from '../../../src/game/sim/crew-epa-gang';
+import { BOARD_S, CrewMode, type CrewState, memberAt, newCrew, type Pose } from '../../../src/game/sim/crews';
+import { specFor } from '../../../src/game/sim/vehicle-spec';
+import { makeRnd } from '../../../src/world/random';
 
 /** One kind of villager, with the colours each variant dresses them in. */
 interface Villager {
@@ -115,9 +120,8 @@ export const VARIANT_NAMES: Record<Variant, string> = {
 };
 
 const ORANGE = '#e8681a';
-// the EPA gang's green, on everything of theirs that is green: clothes, cans, stripes and their effects. The family's
-// one colour; nobody else wears it, and Freddie's notes only borrow it
-export const EPA_GREEN = '#3fd14a';
+
+export { EPA_GREEN };
 
 /** The kinds `variant` draws, in the order of its lineup. */
 export const kindsOf = (variant: Variant): readonly AnyKind[] => (variant === Variant.BODIES ? BODY_KINDS : KINDS);
@@ -576,7 +580,7 @@ export function trianglesOf(model: THREE.Object3D): number {
 // `hipY` at ±`legX`, their boxes measured down from the hip, so a walk can swing them as today.
 export const BodyKind = {
   ...Kind,
-  EPA_GIRL: 'epa-girl',
+  EPA_GIRL: EpaGangId.EPA_GIRL,
   EPA_KID: 'epa-kid',
   PENSIONER: 'pensioner',
   PENSIONER_MAN: 'pensioner-man',
@@ -584,7 +588,7 @@ export const BodyKind = {
   RAGGARE_CONNY: 'raggare-conny',
   RAGGARE_FUSION: 'raggare-fusion',
   RAGGARE_LEGEND: 'raggare-legend',
-  EPA_SHORT: 'epa-short',
+  EPA_SHORT: EpaGangId.EPA_SHORT,
   JAGARE_SHORT: 'jagare-short',
   PRAM_PARENT: 'pram-parent',
   FARMER: 'farmer',
@@ -860,6 +864,9 @@ const KAPAREN_SLING: BoxPart[] = [0, 1, 2, 3, 4].map(
 
 // the people who have moved into the game (src/game/cast/): their data is the game's, and the tables below leave them out
 const IN_GAME = {
+  [BodyKind.EPA]: () => EPA_GANG[EpaGangId.EPA],
+  [BodyKind.EPA_GIRL]: () => EPA_GANG[EpaGangId.EPA_GIRL],
+  [BodyKind.EPA_SHORT]: () => EPA_GANG[EpaGangId.EPA_SHORT],
   [BodyKind.KIOSK_KEEPER]: (armed: boolean) => kioskKeeper(armed),
   [BodyKind.KIOSK_KEEPER_NIGHT]: () => KIOSK_KEEPER_NIGHT,
   [BodyKind.KNALLEN]: (armed: boolean) => knallen(armed),
@@ -889,54 +896,6 @@ const BODIES: Record<DraftKind, CastBody> = {
       [0.46, 0.03, 0.46, 0, 1.745, 0, '#2f3a24'],
       [0.3, 0.1, 0.3, 0, 1.8, 0, '#2f3a24'],
       [0.31, 0.03, 0.31, 0, 1.765, 0, '#f07a22'],
-    ],
-  },
-  // 1.76 m, a thin line with a lump on top: the hood up, a cap's brim out of it, white trainers; dark to the ankle
-  [BodyKind.EPA]: {
-    hipY: 0.92,
-    legX: 0.11,
-    leg: [
-      [0.17, 0.8, 0.19, 0, -0.4, 0, '#3a3d44'],
-      [0.21, 0.12, 0.32, 0, -0.86, 0.05, '#ececec'],
-      [0.215, 0.03, 0.325, 0, -0.905, 0.05, EPA_GREEN], // a green sole: the gang's shoe
-    ],
-    body: [
-      [0.4, 0.12, 0.24, 0, 0.94, 0, '#3a3d44'],
-      [0.42, 0.58, 0.26, 0, 1.21, 0, '#25272b'],
-      [0.42, 0.12, 0.26, 0, 1.46, 0.03, '#25272b'],
-      ...mirrored([0.12, 0.62, 0.15, 0.27, 1.17, 0, '#25272b']),
-      ...mirrored([0.1, 0.09, 0.11, 0.27, 0.82, 0.02, SKIN]),
-      [0.065, 0.14, 0.065, 0.27, 0.8, 0.09, EPA_GREEN],
-      [0.25, 0.26, 0.24, 0, 1.58, 0.04, SKIN],
-      [0.33, 0.32, 0.3, 0, 1.6, -0.02, '#25272b'],
-      [0.22, 0.02, 0.12, 0, 1.7, 0.2, '#1b1b1b'],
-      [0.26, 0.08, 0.01, 0, 1.3, 0.131, EPA_GREEN], // the gang's green stripe, 8 cm so it reads at 20 m
-      ...mirrored([0.02, 0.16, 0.02, 0.06, 1.36, 0.14, EPA_GREEN]), // green drawstrings
-    ],
-  },
-  // The EPA gang goes about in threes: dark hoodies, spotless white trainers and one green stripe each. 1.62 m, a
-  // cropped puffer, wide on top over slim legs and platform trainers, a balaclava in the gang's green and a ponytail
-  // out the back. She is nobody real, and no act's look: the balaclava is hers.
-  [BodyKind.EPA_GIRL]: {
-    hipY: 0.82,
-    legX: 0.09,
-    leg: [
-      [0.14, 0.7, 0.16, 0, -0.35, 0, '#3a3d44'],
-      [0.17, 0.14, 0.28, 0, -0.75, 0.04, '#ececec'],
-      [0.175, 0.03, 0.285, 0, -0.805, 0.04, EPA_GREEN],
-    ],
-    body: [
-      [0.34, 0.1, 0.22, 0, 0.84, 0, '#3a3d44'],
-      [0.5, 0.42, 0.32, 0, 1.1, 0, '#25272b'], // the puffer
-      [0.52, 0.04, 0.34, 0, 1.06, 0, '#1b1c1f'], // one quilted rib, so it reads as padded
-      [0.32, 0.1, 0.28, 0, 1.34, 0, '#25272b'],
-      [0.24, 0.08, 0.01, 0, 1.18, 0.161, EPA_GREEN],
-      ...mirrored([0.14, 0.42, 0.18, 0.3, 1.08, 0, '#25272b']),
-      ...mirrored([0.09, 0.08, 0.1, 0.3, 0.83, 0.01, SKIN]),
-      [0.25, 0.27, 0.25, 0, 1.49, 0, EPA_GREEN], // the balaclava
-      [0.17, 0.05, 0.01, 0, 1.51, 0.126, SKIN], // its eye slit
-      ...mirrored([0.03, 0.03, 0.01, 0.045, 1.51, 0.131, INK]),
-      [0.07, 0.2, 0.07, 0, 1.45, -0.15, '#e6c98a'], // the ponytail: a hook behind, as the raggare's quiff is in front
     ],
   },
   // 1.17 m with the cap: the child's frame in his big brother's clothes. He copies him: the same green can (soda),
@@ -987,39 +946,6 @@ const BODIES: Record<DraftKind, CastBody> = {
   // The short adults, beside the children in the crowd (decided). Short is only height and a
   // smaller frame: each stands at adult proportions (a head a sixth of the height, not a child's quarter) and has a
   // grown-up's job in their family, and a signature about that job, never about size.
-  // 1.50 m with the cap, a grown member of the gang: the speaker on his shoulder, white with the gang's green at its
-  // ends, the elbow out holding it. A cap worn forward, a fuzz of a moustache, the EPA's key in his hand and a snus
-  // tin's ring worn into his back pocket.
-  [BodyKind.EPA_SHORT]: {
-    hipY: 0.68,
-    legX: 0.1,
-    leg: [
-      [0.16, 0.56, 0.18, 0, -0.28, 0, '#3a3d44'],
-      [0.2, 0.12, 0.3, 0, -0.62, 0.05, '#ececec'],
-      [0.205, 0.03, 0.305, 0, -0.665, 0.05, EPA_GREEN],
-    ],
-    body: [
-      [0.38, 0.12, 0.24, 0, 0.72, 0, '#3a3d44'],
-      [0.08, 0.08, 0.01, 0.09, 0.7, -0.125, '#6e7380'], // the snus tin's ring
-      [0.44, 0.44, 0.27, 0, 0.98, 0, '#25272b'],
-      [0.3, 0.1, 0.1, 0, 1.19, -0.15, '#25272b'],
-      [0.26, 0.08, 0.01, 0, 1.05, 0.136, EPA_GREEN],
-      [0.12, 0.44, 0.14, 0.28, 0.97, 0, '#25272b'],
-      [0.1, 0.08, 0.11, 0.28, 0.71, 0.02, SKIN],
-      [0.03, 0.08, 0.02, 0.28, 0.63, 0.07, '#b8bcc0'], // the EPA's key: steel, never gold
-      [0.2, 0.12, 0.14, -0.32, 1.14, 0, '#25272b'], // the elbow out,
-      [0.11, 0.22, 0.12, -0.37, 1.29, 0, '#25272b'], // the forearm up,
-      [0.08, 0.09, 0.1, -0.3, 1.33, 0, SKIN], // the hand on the speaker
-      [0.13, 0.14, 0.36, -0.235, 1.28, 0, '#e4e4e0'], // the speaker on his shoulder
-      [0.135, 0.145, 0.02, -0.235, 1.28, 0.18, EPA_GREEN],
-      [0.135, 0.145, 0.02, -0.235, 1.28, -0.18, EPA_GREEN],
-      [0.1, 0.04, 0.1, 0, 1.22, 0, SKIN],
-      [0.22, 0.22, 0.21, 0, 1.34, 0.01, SKIN],
-      [0.12, 0.02, 0.01, 0, 1.3, 0.12, '#9a7a4a'], // a fuzz of a moustache
-      [0.25, 0.06, 0.24, 0, 1.47, 0.01, '#1b1b1b'], // the cap, worn forward
-      [0.22, 0.02, 0.14, 0, 1.445, 0.2, '#1b1b1b'],
-    ],
-  },
   // 1.48 m with the cap, a triangle: the hunting club's old hand in its olive, the jacket flared at the hem, the
   // jägare's hat green in her rubber boots, binoculars on her chest and the coffee in her hand. The club's orange on
   // top, ear flaps out, a grey bun under it, and her seat pad on its elastic over her backside, for the morning on the
@@ -2009,16 +1935,119 @@ export function cardGame(edges: Edges = Edges.BOX): THREE.Group {
   return g;
 }
 
+// ---------- EPA-gänget as a crew: at their spot by their EPA ----------
+// The game's first crew (?lab=crews, src/game/sim/crews.ts) staged beside their gang EPA, which the page draws through the
+// game's own VehicleVisuals with the crew's paint, decal and parts, the bass box on its bed among them (preview.html).
+// The hang, the board and the cannon are placed by the game's own memberAt, so they show exactly where the game puts the
+// three; on the cannon the gunner stands where the game stands them, on the box's own spot behind its handlebar, which
+// only the loaded car has, so the page puts them there. The tailgate is a pose the game doesn't do yet. The car stands
+// at the origin side-on to the camera, nose to +x.
+export const CrewScene = { HANG: 'hang', BOARD: 'board', CANNON: 'cannon', TAILGATE: 'tailgate' } as const;
+export type CrewScene = (typeof CrewScene)[keyof typeof CrewScene];
+/** where the car stands: at the origin, nose to +x (a heading of π/2, as the game measures one) */
+const CREW_CAR: Pose = { x: 0, z: 0, h: Math.PI / 2 };
+// a member drawn where `at` puts them, as render/crew-members.ts does: the cast faces +z, a heading of 0 looks along −z
+function placed(person: CastPerson, at: Pose, edges: Edges): THREE.Group {
+  const g = drawn(person, edges);
+  g.position.set(at.x, 0, at.z);
+  g.rotation.y = Math.PI - at.h;
+  return g;
+}
+// the crew as the game holds it, parked at the car's pose: hanging, or `boardS` into getting in
+function crewState(mode: CrewMode, waitS: number): CrewState {
+  const s = newCrew(EPA_CREW, makeRnd(704));
+  s.spot = { ...CREW_CAR };
+  s.mode = mode;
+  s.waitS = waitS;
+  return s;
+}
+
+// The tailgate: a pose the game doesn't do yet (#704 has them only stand in the arc). The girl sat on the load bed's
+// back edge, legs over it, in the corner beside the bass box's cabinet (it fills the bed's middle, 1 m wide), the tall
+// one leant on the rear corner on the other side, and the DJ, his speaker set down and his arms free at last, stood back
+// to listen to the box.
+// Where on the Duett's model (media/vehicles/duett-p210-epa.glb) they sit, measured off it in the car's frame, m ahead of
+// the car's middle: the model is 4.1 m long, its back 2.31 m behind the car's middle, where the spec
+// (sim/vehicle-spec.ts) has 4.8 m
+const TAILGATE = { backM: -2.31, topM: 1.08, girlSideM: -0.58 };
+/** how far the cannon scene's box is turned (rad, as a car's `turretYaw`): round towards the camera */
+const CANNON_YAW = 1.2;
+/** a body sat on an edge `seatY` high, the legs hanging over it rather than down to the ground (seated's are) */
+function perched(person: CastPerson, seatY: number): CastPerson {
+  const b = person.body,
+    dy = seatY - b.hipY,
+    [trousers, boot, ...soles] = b.leg,
+    shinM = Math.min(trousers[1] * 0.55, seatY - boot[1]),
+    // the trainers' bottom, off the ground, and their soles under it
+    footY = seatY - shinM - boot[1],
+    legs = (
+      [
+        [trousers[0], 0.16, 0.42, b.legX, seatY, 0.17, trousers[6]], // the thighs, out over the edge,
+        [trousers[0], shinM, trousers[2], b.legX, seatY - shinM / 2, 0.36, trousers[6]], // the shins, hanging,
+        [boot[0], boot[1], boot[2], b.legX, footY + boot[1] / 2, 0.4, boot[6]], // the trainers
+        ...soles.map((p): BoxPart => [p[0], p[1], p[2], b.legX, footY, 0.4, p[6]]),
+      ] satisfies BoxPart[]
+    ).flatMap(mirrored);
+  return {
+    ...person,
+    head: lifted([person.head], 0, dy, 0)[0],
+    body: { ...b, leg: [], body: [...lifted(b.body, 0, dy, 0), ...legs] },
+  };
+}
+// the DJ's raised arm and the speaker on his shoulder, off him (cast/epa-gang.ts): anything of his left of 0.2 m up
+// past his elbow
+const DJ = EPA_GANG[EpaGangId.EPA_SHORT],
+  DJ_SPEAKER_ARM = DJ.body.body.filter(p => p[3] < -0.2 && p[4] > 1.1),
+  // his right arm and hand mirrored to his left, hanging
+  DJ_LEFT_ARM: BoxPart[] = DJ.body.body
+    .filter(p => p[3] > 0.25 && p[4] > 0.68 && p[4] < 1.0)
+    .map((p): BoxPart => [p[0], p[1], p[2], -p[3], p[4], p[5], p[6]]),
+  dj = (): CastPerson => ({
+    ...DJ,
+    body: { ...DJ.body, body: [...DJ.body.body.filter(p => !DJ_SPEAKER_ARM.includes(p)), ...DJ_LEFT_ARM] },
+  });
+/** The three of EPA-gänget in a crew scene, and where their car stands, for the page to put the car under them. On the
+ * cannon, the gunner comes apart, unplaced, with how far the box is turned: the page stands them on the box's spot. */
+export function epaCrew(
+  scene: CrewScene,
+  edges: Edges = Edges.BOX,
+): { people: THREE.Group; car: Pose; gunner?: { person: THREE.Group; turretYaw: number } } {
+  const g = new THREE.Group(),
+    members = EPA_CREW.members;
+  if (scene === CrewScene.TAILGATE) {
+    const spec = specFor(EPA_CREW.ride.type),
+      back = TAILGATE.backM,
+      [tall, girl] = members,
+      // the girl on the tailgate's top edge, facing out the back (−x)
+      sat = placed(perched(girl, TAILGATE.topM), { x: back + 0.12, z: TAILGATE.girlSideM, h: -Math.PI / 2 }, edges),
+      // the tall one leant on the rear corner on the camera's side, facing out across the car park
+      leant = placed(tall, { x: back + 0.35, z: spec.widthM / 2 + 0.3, h: Math.PI }, edges),
+      // the DJ stood back off the boot, turned to the roof to listen
+      him = placed(dj(), { x: back - 1.4, z: 0.7, h: Math.PI / 2 + 0.35 }, edges);
+    leant.rotation.x = -0.08; // his weight back against the car
+    g.add(sat, leant, him);
+    return { people: g, car: CREW_CAR };
+  }
+  // turned on you, the crew stays at its spot (crews-lab.ts): the others in the arc, its gunner up on the box
+  const s = crewState(
+      scene === CrewScene.BOARD ? CrewMode.BOARD : CrewMode.HANG,
+      scene === CrewScene.BOARD ? BOARD_S / 2 : EPA_CREW.hangS[0],
+    ),
+    gunnerAt = scene === CrewScene.CANNON ? EPA_CREW.gunner : undefined,
+    at: Pose = { x: 0, z: 0, h: 0 };
+  for (let i = 0; i < members.length; i++)
+    if (i !== gunnerAt) g.add(placed(members[i], memberAt(s, EPA_CREW, CREW_CAR, i, at), edges));
+  if (gunnerAt === undefined) return { people: g, car: CREW_CAR };
+  return { people: g, car: CREW_CAR, gunner: { person: drawn(members[gunnerAt], edges), turretYaw: CANNON_YAW } };
+}
+
 // ---------- faces ----------
 // What each kind's face has, for the game's face kit (faceParts in src/game/cast/body.ts).
 // each kind's head box, as in its body, for the face to be sized from
 const HEADS: Record<DraftKind, BoxPart> = {
   [BodyKind.CHILD]: [0.25, 0.25, 0.24, 0, 0.99, 0, SKIN],
   [BodyKind.JAGARE]: [0.29, 0.27, 0.28, 0, 1.6, 0, SKIN],
-  [BodyKind.EPA_GIRL]: [0.25, 0.27, 0.25, 0, 1.49, 0, EPA_GREEN],
-  [BodyKind.EPA]: [0.25, 0.26, 0.24, 0, 1.58, 0.04, SKIN],
   [BodyKind.EPA_KID]: [0.25, 0.25, 0.24, 0, 0.99, 0, SKIN],
-  [BodyKind.EPA_SHORT]: [0.22, 0.22, 0.21, 0, 1.34, 0.01, SKIN],
   [BodyKind.JAGARE_SHORT]: [0.22, 0.22, 0.21, 0, 1.33, 0.01, SKIN],
   [BodyKind.RAGGARE_BRUD]: [0.24, 0.26, 0.24, 0, 1.53, 0, SKIN],
   [BodyKind.RAGGARE]: [0.26, 0.27, 0.26, 0, 1.71, 0, SKIN],
@@ -2045,10 +2074,7 @@ const HEADS: Record<DraftKind, BoxPart> = {
 const FACES: Record<DraftKind, FaceKit | null> = {
   [BodyKind.CHILD]: { brow: '#c9a46a' },
   [BodyKind.JAGARE]: { brow: '#9a948a', browH: 0.035, eyeH: 0.5, smile: false }, // squints into the wind; the beard is his mouth
-  [BodyKind.EPA_GIRL]: null, // the balaclava's slit is her face
-  [BodyKind.EPA]: { brow: '#c9a46a', eyeH: 0.6, browDy: -0.01, smile: false }, // heavy-lidded: bored by all but the tractor
   [BodyKind.EPA_KID]: { brow: '#c9a46a', eyeH: 0.6, browDy: -0.01, smile: false }, // copies his brother's face too
-  [BodyKind.EPA_SHORT]: { brow: '#9a7a4a', eyeH: 0.6, smile: false }, // the moustache is in his body
   [BodyKind.JAGARE_SHORT]: { brow: '#b8b2a8', mouth: [0.26, 0.05, 0] },
   [BodyKind.RAGGARE_BRUD]: { eyes: false, mouth: [0.3, 0.06, 0], mouthColour: '#9a5560' }, // sunglasses on; rose, not red
   [BodyKind.RAGGARE]: { brow: '#1a1614', browH: 0.03, browCock: 0.015, mouth: [0.3, 0.05, 0.1] }, // one brow up, a smirk
@@ -2120,14 +2146,11 @@ const FACES: Record<DraftKind, FaceKit | null> = {
 const GRIME: Record<DraftKind, Grime> = {
   [BodyKind.JAGARE]: { mudM: 0.45, mud: 0.55, wear: 0.1 }, // in the forest every morning
   // the gang's trainers stay spotless: that's the joke
-  [BodyKind.EPA]: { mudM: 0, mud: 0, wear: 0.08 },
-  [BodyKind.EPA_GIRL]: { mudM: 0, mud: 0, wear: 0.05 },
   [BodyKind.EPA_KID]: { mudM: 0, mud: 0, wear: 0.1 },
   [BodyKind.RAGGARE_BRUD]: { mudM: 0.06, mud: 0.1, wear: 0.05 }, // as shiny as his car
   [BodyKind.RAGGARE_LEGEND]: { mudM: 0.06, mud: 0.1, wear: 0.1 }, // boots polished; the leather broken in since the 80s
   [BodyKind.RAGGARE_FUSION]: { mudM: 0.08, mud: 0.15, wear: 0.08 }, // Wagge's shine below, Conny's vest above
   [BodyKind.RAGGARE_CONNY]: { mudM: 0.1, mud: 0.2, wear: 0.09 }, // the vest has never been washed: it's broken in
-  [BodyKind.EPA_SHORT]: { mudM: 0, mud: 0, wear: 0.07 }, // spotless trainers, like the rest of the gang
   [BodyKind.JAGARE_SHORT]: { mudM: 0.35, mud: 0.5, wear: 0.08 }, // the forest to the top of her boots
   [BodyKind.PRAM_PARENT]: { mudM: 0.2, mud: 0.25, wear: 0.06 }, // the gravel path to förskolan, wheels and all
   [BodyKind.FARMER]: { mudM: 0.55, mud: 0.65, wear: 0.11 }, // the cowshed: muddier than the jägare

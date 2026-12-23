@@ -60,7 +60,8 @@ const TORGET = { x: 0, z: 0 };
 
 const ROAD_FILL = ['#55585a', '#5d6062', '#66696a', '#77776f', '#a08c6c', '#b8ab90'];
 const LAND = ['#a6c083', '#d9cf8b', '#b9b4a8', '#8fc072', '#93b77d', '#6f9a5e', '#7cc163'];
-const GRASS = '#9db87a';
+/** the map's open ground (sRGB), and the page's colour behind the canvas until it is drawn */
+export const GRASS = '#9db87a';
 
 const DRIVE_KEYS = new Set([
   'ArrowUp',

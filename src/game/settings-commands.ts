@@ -4,14 +4,19 @@
 
 import { choice, command, group, num, optional, toggle, word } from './command-args';
 import type { Commands } from './commands';
-import { SETTINGS, type Setting, SettingKind, type Settings, type SettingValue, wordOf } from './settings.svelte';
+import { type Setting, SettingKind, type Settings, type SettingValue, wordOf } from './settings.svelte';
 
-/** Adds `settings`, which lists the player's settings and changes one, with `reset` under it. */
+/**
+ * Adds `settings`, which lists the player's settings, `all` of those shown, and changes one, with `reset` under it.
+ * `catchUp` brings the values the game moves by itself (the hour as the clock runs) up to date before each run, so a
+ * change is compared with what the game has now, not with what it last wrote.
+ */
 export function registerSettingsCommands(
   commands: Pick<Commands, 'register'>,
-  settings: Pick<Settings, 'get' | 'set' | 'reset' | 'waitingForReload' | 'isAvailable'>,
+  settings: Pick<Settings, 'get' | 'set' | 'reset' | 'waitingForReload' | 'isAvailable' | 'heldWhy'>,
+  all: readonly Setting[],
+  catchUp: () => void = () => {},
 ): void {
-  const all: readonly Setting[] = Object.values(SETTINGS);
   const byId = new Map(all.map(s => [s.id, s]));
   const takes = (s: Setting) => (s.kind === SettingKind.TOGGLE ? 'on|off' : `${s.min} to ${s.max}`);
   const line = (s: Setting) => `${s.id} ${wordOf(settings.get(s))} (${takes(s)}): ${s.label}`;
@@ -19,6 +24,10 @@ export function registerSettingsCommands(
     settings.waitingForReload.length
       ? `\nTakes effect when the page loads again: ${settings.waitingForReload.map(s => s.id).join(', ')}.`
       : '';
+
+  // the switch that makes a setting do nothing: one it requires that is off, or one it does nothing under that is on
+  const idleWhile = (s: Setting) =>
+    'requires' in s ? `${s.requires.id} is off` : 'unless' in s ? `${s.unless.id} is on` : 'another setting is off';
 
   commands.register(
     'settings',
@@ -34,25 +43,28 @@ export function registerSettingsCommands(
           help: 'put every setting back to its default',
           args: [],
           run: () => {
-            settings.reset();
-            return 'Every setting is back to its default.' + reloadNote();
+            catchUp();
+            const held = settings.reset(); // the menu and `settings <id> <value>` refuse these too
+            const kept = held.map(({ group, why }) => ` The ${group.label} settings stay: ${why}`).join('');
+            return `Every ${held.length ? 'other ' : ''}setting is back to its default.${kept}` + reloadNote();
           },
         }),
       },
       args: [optional(choice('setting', () => all.map(s => s.id))), optional(word('value'))],
       run: ({ setting: id, value }) => {
+        catchUp();
         const setting = id === undefined ? undefined : byId.get(id);
         if (!setting) return all.map(line).join('\n') + reloadNote();
         if (value === undefined) return line(setting);
+        const held = settings.heldWhy(setting.group);
+        if (held) return `${setting.id} stays ${wordOf(settings.get(setting))}: ${held}`;
         const parsed =
           setting.kind === SettingKind.TOGGLE
             ? toggle('value').parse(value)
             : num('value', { min: setting.min, max: setting.max }).parse(value);
         settings.set(setting, parsed as SettingValue<typeof setting>);
         // the menu greys such a one out; here it is said instead
-        const idle = settings.isAvailable(setting)
-          ? ''
-          : ` It does nothing while ${'requires' in setting ? setting.requires.id : 'another setting'} is off.`;
+        const idle = settings.isAvailable(setting) ? '' : ` It does nothing while ${idleWhile(setting)}.`;
         return `${setting.id} is ${wordOf(settings.get(setting))}.${idle}` + reloadNote();
       },
     }),

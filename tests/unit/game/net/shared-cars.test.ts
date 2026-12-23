@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type Car, newCar } from '#game/cars';
+import { tooBig } from '#game/net/relay-protocol';
 import { type CarMessage, ENTER_REACH_M, MAX_ADDED_CARS, SharedCars, sentCarMessage } from '#game/net/shared-cars';
 import { blankSnapshot, type CarLook, type Snapshot, sentDmg } from '#game/net/snapshots';
 import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
@@ -669,7 +670,11 @@ describe('SharedCars', () => {
     h.state.hosting = true;
     const pieces = h.shared.welcome().filter(m => m.cars);
     expect(pieces.flatMap(m => m.cars ?? [])).toHaveLength(MAX_ADDED_CARS);
-    for (const m of pieces) expect(JSON.stringify(m).length).toBeLessThan(16_384);
+    for (const m of pieces) {
+      expect(JSON.stringify(m).length).toBeLessThan(16_384);
+      // with the longest host id a session takes, the relay passes it on
+      expect(tooBig(JSON.stringify({ ...m, host: 'x'.repeat(79) }))).toBe(false);
+    }
     expect(pieces.length).toBeGreaterThan(1);
   });
 

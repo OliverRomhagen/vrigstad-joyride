@@ -155,6 +155,8 @@ export const PIECE = {
   SCALE: 'scale',
   /** the shooting range's round (#545): a schottis, bright and cheeky, as a fairground's */
   RANGE_SCHOTTIS: 'range-schottis',
+  /** the bass box on the EPA gang's tractor (placed-music.ts): homemade dunk, a kick on every beat and the bass between */
+  EPA_DUNK: 'epa-dunk',
 } as const;
 
 /** The range schottis's stings: the count's start, a round's end, and a round that set a record. */
@@ -244,6 +246,48 @@ const schottisTune: Note[] = [
   [52, B5, EIGHTH, 1], [52.5, A5, EIGHTH, 0.85], [53, G5, EIGHTH, 0.9], [53.5, E5, EIGHTH, 0.85], [54, C5, QUARTER, 0.9], [55, E5, EIGHTH, 0.8], [55.5, C5, EIGHTH, 0.8],
   [56, D5, EIGHTH, 1], [56.5, Fs5, EIGHTH, 0.85], [57, A5, QUARTER, 0.95], [58, C6, EIGHTH, 0.9], [58.5, B5, EIGHTH, 0.85], [59, A5, EIGHTH, 0.9], [59.5, Fs5, EIGHTH, 0.85],
   [60, G5, QUARTER, 1], [61, D5, EIGHTH, 0.85], [61.5, B4, EIGHTH, 0.85], [62, G4, QUARTER, 0.9], [63, null, 1],
+];
+
+// ---------- EPA-dunk ----------
+// The EPA gang's bass box: an original four bars of dunk at 150, straight, in A minor, i VI VII i (Am F G Am). A kick on
+// every beat, a hair behind it, but for bar 4's beats 3 and 4, the stop the whole loop breathes on; the bass's root on
+// every offbeat; and a square's two-bar hook over them, answered in bars 3 and 4, with a fill in the stop.
+
+/** EPA-dunk's voices by name: a ring goes out from the box on each of the kick's notes. */
+export const EPA_DUNK_VOICE = { KICK: 'kick', BASS: 'bass', LEAD: 'lead' } as const;
+
+const A1 = 33,
+  F2 = 41;
+/** the kick's pitch is its own (instruments.ts, kick): its notes say A1 only so they name a pitch */
+const KICK_MIDI = A1;
+/** how far behind the beat each kick lands (beats): 5 ms at 150, enough to lean back */
+const KICK_LATE = 0.0125;
+/** how long a kick sounds (beats): 0.1 s at 150, its gate the whole of its envelope */
+const KICK_BEATS = 0.25;
+/** and a dunk of the bass: short, so it bounces off the kicks */
+const DUNK_BEATS = 0.3;
+/** the beats of the last bar the kick leaves out: the stop */
+const DUNK_STOP_BEATS = [2, 3];
+const DUNK_ROOTS = [A2, F2, G2, A2];
+
+const dunkKicks = DUNK_ROOTS.flatMap((_root, bar): Note[] =>
+  [0, 1, 2, 3]
+    .filter(beat => bar < DUNK_ROOTS.length - 1 || !DUNK_STOP_BEATS.includes(beat))
+    .map(beat => [bar * 4 + beat + KICK_LATE, KICK_MIDI, KICK_BEATS]),
+);
+const dunkBassNotes = DUNK_ROOTS.flatMap((root, bar): Note[] =>
+  [0.5, 1.5, 2.5, 3.5].map((beat, i) => [bar * 4 + beat, root, DUNK_BEATS, i % 2 ? 0.85 : 1]),
+);
+/** how long a note of the hook sounds (beats): a little short of an eighth, so the square chirps */
+const HOOK_EIGHTH = 0.4;
+// biome-ignore format: a bar a line, as it is read
+const dunkHook: Note[] = [
+  // the hook: up the A minor chord on the push, and down again (Am, F)
+  [0, A4, HOOK_EIGHTH, 1], [0.75, C5, HOOK_EIGHTH, 0.85], [1.5, E5, 0.9, 0.95], [2.5, D5, HOOK_EIGHTH, 0.85], [3, C5, HOOK_EIGHTH, 0.9], [3.5, A4, HOOK_EIGHTH, 0.8],
+  [4, C5, HOOK_EIGHTH, 1], [4.75, A4, HOOK_EIGHTH, 0.85], [5.5, C5, 0.9, 0.9], [6.5, D5, HOOK_EIGHTH, 0.85], [7, C5, 0.9, 0.9],
+  // its answer, a step up the G chord, and a fill in the stop that leads back round (G, Am)
+  [8, B4, HOOK_EIGHTH, 1], [8.75, D5, HOOK_EIGHTH, 0.85], [9.5, G5, 0.9, 0.95], [10.5, E5, HOOK_EIGHTH, 0.85], [11, D5, HOOK_EIGHTH, 0.9], [11.5, B4, HOOK_EIGHTH, 0.8],
+  [12, C5, HOOK_EIGHTH, 1], [12.75, A4, HOOK_EIGHTH, 0.85], [13.5, E5, HOOK_EIGHTH, 0.9], [14.5, E5, HOOK_EIGHTH, 0.9], [15, D5, 0.2, 0.8], [15.25, E5, 0.2, 0.85], [15.5, G5, HOOK_EIGHTH, 0.95],
 ];
 
 export const PIECES: Readonly<Record<string, Piece>> = {
@@ -387,5 +431,25 @@ export const PIECES: Readonly<Record<string, Piece>> = {
         },
       ],
     },
+  }),
+  [PIECE.EPA_DUNK]: definePiece({
+    id: PIECE.EPA_DUNK,
+    bpm: 150,
+    swing: 0,
+    beatsPerBar: 4,
+    loopBars: DUNK_ROOTS.length,
+    // measured (pnpm run sound:measure): at 10 m from the box, 2 dB down on its 8 m reference, the kick held open sits
+    // about 3 dB under an engine idling (−27 dB), the bass and the hook a few dB under the kick
+    voices: {
+      [EPA_DUNK_VOICE.KICK]: { patch: SOUND.INSTRUMENT_KICK, gainDb: -12 },
+      [EPA_DUNK_VOICE.BASS]: { patch: SOUND.INSTRUMENT_DUNK_BASS, gainDb: -11 },
+      [EPA_DUNK_VOICE.LEAD]: { patch: SOUND.INSTRUMENT_COMP, gainDb: -10 },
+    },
+    tracks: [
+      { voice: EPA_DUNK_VOICE.KICK, notes: dunkKicks },
+      { voice: EPA_DUNK_VOICE.BASS, notes: dunkBassNotes },
+      { voice: EPA_DUNK_VOICE.LEAD, notes: dunkHook },
+    ],
+    stings: {},
   }),
 };

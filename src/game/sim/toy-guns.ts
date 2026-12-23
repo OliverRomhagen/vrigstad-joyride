@@ -1,0 +1,237 @@
+// The guns on an RC toy (#703, lab rc): a gun on each of the plane's mounts, firing gegga, smaller than the player's.
+// When each gun fires, where its shot leaves and how fast, and where the pair's shots meet ahead of the plane, for the
+// aim's cross. The shot itself then flies, hits and splats as the player's do (./shots.ts), scaled by the gun's sizeK.
+// Plain data and functions: no three.js, no DOM.
+import type { Rnd } from '#world/random';
+import { AMMOS, type Ammo, EffectKind } from './ammo';
+import { RC_PLANE } from './rc-plane';
+import { GRAVITY_MS2, knockbackOf, type Weapon, WeaponId } from './shots';
+import type { WeaponSoundId } from './sounds/weapons';
+import { scaledPushOf } from './splat';
+import { type MountedGun, ToySlot } from './toy-parts';
+
+/** The weapon a toy gun fires a smaller copy of: its shot, splat and push, at the gun's sizeK. */
+export const TOY_GUN_FIRES = WeaponId.PICKADOLL;
+
+/**
+ * What a hit does that a toy's pellet can't: it throws or knocks no one down, sets no one dancing, dents, punctures or
+ * shoves no car, and drops no spikes, the one effect that reaches you on foot (shots themselves never hit the player:
+ * HitKind has no kind for them). A toy's gun takes no dans or fotanglar (toy-parts.ts), but a build sent by a peer or
+ * set from the console is only a word
+ */
+const HURTS: readonly EffectKind[] = [
+  EffectKind.THROW,
+  EffectKind.KNOCK,
+  EffectKind.DANCE,
+  EffectKind.DAMAGE,
+  EffectKind.PUNCTURE,
+  EffectKind.SHOVE,
+  EffectKind.SPIKES,
+];
+
+/**
+ * Each ammo as a toy gun's shot lands on people and cars, in AMMOS's order: its splat, stare and spatter, without what
+ * HURTS. Toys hurt nobody: pang from a toy only wears down another player's plane (./toy-hits.ts, which reads the ammo
+ * whole).
+ */
+export const TOY_AMMOS: readonly Ammo[] = AMMOS.map(a => ({
+  ...a,
+  effects: a.effects.filter(e => !HURTS.includes(e.kind)),
+}));
+
+/** m ahead of the plane where the two guns' lines meet, as it sees them: they are toed in towards it */
+const CONVERGE_M = 25;
+
+/**
+ * Where each mount's gun is on the plane, in the plane's own frame as its mesh is drawn: m to the right, up from the
+ * wheels' bottom and ahead (−z is the nose), at the muzzle. Under the wing, either side of its struts.
+ */
+export const MUZZLE_AT: Readonly<Record<MountSlot, readonly [x: number, y: number, z: number]>> = {
+  [ToySlot.LEFT_MOUNT]: [-0.2, 0.255, -0.26],
+  [ToySlot.RIGHT_MOUNT]: [0.2, 0.255, -0.26],
+};
+type MountSlot = MountedGun['slot'];
+
+/** A plane's pose, as the sim has it: `y` GEAR_M above its wheels' bottom, as RcPlane's. */
+interface Pose {
+  x: number;
+  y: number;
+  z: number;
+  h: number;
+  pitch: number;
+  roll: number;
+}
+
+type Vec = { x: number; y: number; z: number };
+
+/** A shot's drawn radius, its splat's radius (m), its push (N·s) and the damage it does a car. */
+export interface SizedShot {
+  shotM: number;
+  splatM: number;
+  pushNs: number;
+  damage: number;
+}
+
+/**
+ * A shot's size, its splat's, its push and its damage, for a gun `sizeK` the size of `weapon`'s: the splat's radius
+ * scales with the shot, so its area with sizeK squared, and its push and damage with the paint in it, as the splat's
+ * own rule has them (scaledPushOf). Written into `out`.
+ */
+export function sizedShot(
+  weapon: Pick<Weapon, 'shotM' | 'splatM' | 'shotMassKg' | 'speedMs' | 'damage'>,
+  sizeK: number,
+  out: SizedShot = { shotM: 0, splatM: 0, pushNs: 0, damage: 0 },
+): SizedShot {
+  out.shotM = weapon.shotM * sizeK;
+  out.splatM = weapon.splatM * sizeK;
+  out.pushNs = scaledPushOf(knockbackOf(weapon), sizeK);
+  out.damage = scaledPushOf(weapon.damage, sizeK);
+  return out;
+}
+
+/**
+ * Shots of other players' toys that may be in the air here at once, of the weapons' SHOTS_MAX (./shots.ts): the rest
+ * of the pool stays yours, so a room of planes firing can't leave your own weapon with nothing to fire
+ */
+export const OTHERS_SHOTS_MAX = 96;
+
+/** Whether one more shot fits, with `inAir` in the air of which `othersInAir` are other players': `isMine` says whose. */
+export const hasRoomFor = (inAir: number, othersInAir: number, isMine: boolean, max: number) =>
+  inAir < max && (isMine || othersInAir < OTHERS_SHOTS_MAX);
+
+/**
+ * The roll a toy's shot's colour comes from, the same on every screen: from the stand its toys belong to, `seat`, which
+ * each player in a room has their own of, and the shot's number `n` (its toy's shots fired before it), so a shot is the
+ * same colour for whoever sees it. 0 to 1.
+ */
+export function toyShotSeed(seat: number, n: number): number {
+  let h = Math.imul(seat + 1, 0x9e3779b1) ^ Math.imul(n + 1, 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+}
+
+/** s each gun waits before it may fire again; one per gun, in the build's order. */
+export type GunTimers = number[];
+
+/** Timers for `guns`, ready to fire: the first at once, the others in turn behind it. */
+export const newGunTimers = (guns: readonly MountedGun[]): GunTimers => guns.map((g, i) => readyIn(g, i, guns.length));
+
+// s gun i of n waits after the trigger is pulled: a share of its wait, so a pair takes turns
+const readyIn = (g: MountedGun, i: number, n: number) => (i * g.gun.coolS) / n;
+
+/**
+ * One step of the guns with the trigger `held`: writes the index of each gun that fires now into `out` and returns how
+ * many did. Held, each fires every coolS; the pair takes turns, the second half its wait behind the first, so a stream
+ * leaves them evenly. Let go, they get ready again: the first fires as soon as the trigger is pulled.
+ */
+export function stepGuns(
+  timers: GunTimers,
+  guns: readonly MountedGun[],
+  held: boolean,
+  dt: number,
+  out: number[],
+): number {
+  let n = 0;
+  for (let i = 0; i < guns.length; i++) {
+    if (!held) {
+      timers[i] = Math.max(timers[i] - dt, readyIn(guns[i], i, guns.length));
+      continue;
+    }
+    timers[i] -= dt;
+    if (timers[i] > 0) continue;
+    timers[i] = Math.max(timers[i], -dt) + guns[i].gun.coolS; // what this step overshot comes off the next wait
+    out[n++] = i;
+  }
+  return n;
+}
+
+// the plane's own frame to the world's: roll about the nose, then pitch, then heading, as its mesh turns (YXZ)
+function toWorld(p: Pose, lx: number, ly: number, lz: number, out: Vec): Vec {
+  const cr = Math.cos(-p.roll),
+    sr = Math.sin(-p.roll),
+    x1 = lx * cr - ly * sr,
+    y1 = lx * sr + ly * cr,
+    cp = Math.cos(p.pitch),
+    sp = Math.sin(p.pitch),
+    y2 = y1 * cp - lz * sp,
+    z2 = y1 * sp + lz * cp,
+    ch = Math.cos(-p.h),
+    sh = Math.sin(-p.h);
+  out.x = x1 * ch + z2 * sh;
+  out.y = y2;
+  out.z = -x1 * sh + z2 * ch;
+  return out;
+}
+
+const _d = { x: 0, y: 0, z: 0 },
+  _r = { x: 0, y: 0, z: 0 },
+  _u = { x: 0, y: 0, z: 0 },
+  _nose = { x: 0, y: 0, z: 0 };
+
+/**
+ * A look of its own for a shot fired from somewhere else than a gun in the hands (a bass box's, lab crews): drawn as a
+ * streak this long (m) instead of its gun's, leaving a puff this big (m) in its colour where it starts, sounding as
+ * `sound` does as it leaves (null for silent), and where it lands shattering into this many shards of paint, thrown
+ * out all round (0 for none).
+ */
+export interface ShotFlare {
+  streakM: number;
+  puffM: number;
+  sound: WeaponSoundId | null;
+  shatterInto: number;
+}
+
+/** Where a shot leaves (x, y, z, m) and its speed (vx, vy, vz, m/s). */
+export interface GunShot {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+}
+
+/**
+ * The shot the gun `mounted` fires from a plane at `p` flying `v` m/s along its nose: from its muzzle, towards where
+ * the pair's lines meet, within its spread (two rolls of `rnd`), at its speed plus the plane's. Written into `out`.
+ */
+export function gunShot(p: Pose, v: number, mounted: MountedGun, rnd: Rnd, out: GunShot): GunShot {
+  const [mx, my, mz] = MUZZLE_AT[mounted.slot],
+    { gun } = mounted,
+    base = p.y - RC_PLANE.GEAR_M;
+  toWorld(p, mx, my, mz, _d);
+  out.x = p.x + _d.x;
+  out.y = base + _d.y;
+  out.z = p.z + _d.z;
+  // the gun's line, in the plane's frame: from its muzzle to the point the pair meets, on the guns' height
+  const dx = -mx,
+    dz = -CONVERGE_M - mz,
+    len = Math.hypot(dx, dz),
+    a = (rnd() * 2 - 1) * gun.spreadRad,
+    b = (rnd() * 2 - 1) * gun.spreadRad;
+  toWorld(p, dx / len, 0, dz / len, _d);
+  toWorld(p, 1, 0, 0, _r);
+  toWorld(p, 0, 1, 0, _u);
+  toWorld(p, 0, 0, -1, _nose);
+  out.vx = (_d.x + _r.x * a + _u.x * b) * gun.speedMs + _nose.x * v;
+  out.vy = (_d.y + _r.y * a + _u.y * b) * gun.speedMs + _nose.y * v;
+  out.vz = (_d.z + _r.z * a + _u.z * b) * gun.speedMs + _nose.z * v;
+  return out;
+}
+
+/**
+ * Where the guns' shots cross the plane's line, for a plane at `p` flying `v` m/s with `gun`'s muzzle speed: they are
+ * toed in to meet CONVERGE_M ahead as the plane sees them, and carry its speed too, so they meet further ahead of where
+ * it is now, dropped as far as a shot falls on the way. What stands there now is what they hit: the aim's cross is
+ * drawn there. Written into `out`.
+ */
+export function aimPoint(p: Pose, v: number, gun: Pick<MountedGun['gun'], 'speedMs'>, out: Vec): Vec {
+  const [, my] = MUZZLE_AT[ToySlot.LEFT_MOUNT],
+    t = CONVERGE_M / gun.speedMs;
+  toWorld(p, 0, my, -(CONVERGE_M + v * t), out);
+  out.x += p.x;
+  out.y += p.y - RC_PLANE.GEAR_M - (GRAVITY_MS2 * t * t) / 2;
+  out.z += p.z;
+  return out;
+}

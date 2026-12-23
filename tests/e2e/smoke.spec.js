@@ -301,6 +301,35 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('has the hedges, fences and walls in place when Start is clicked before the first frame (#1362)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    // no frame until the test lets them: the boundaries are otherwise built right after the first one
+    await page.addInitScript(() => {
+      const raf = window.requestAnimationFrame.bind(window),
+        held = [];
+      let holding = true;
+      window.requestAnimationFrame = cb => (holding ? held.push(cb) : raf(cb));
+      window.__letFrames = () => {
+        holding = false;
+        for (const cb of held) raf(cb);
+      };
+    });
+    await page.goto('/play/?dev'); // ?dev measures the steps read below
+    const ready = await page.evaluate(() => {
+      const plotsReady = () => window.__joyride.state().plots.ready,
+        before = plotsReady();
+      document.getElementById('go').click();
+      return { before, after: plotsReady() };
+    });
+    expect(ready).toEqual({ before: false, after: true });
+    await page.evaluate(() => window.__letFrames());
+    await expect.poll(async () => (await state(page)).perf.stepsPerFrame).toBeGreaterThan(0); // and the game runs on from there
+    expect(errors).toEqual([]);
+  });
+
   test('places street lamps, benches and bins, and hedges, fences and walls round the plots, also in the debug view', async ({
     page,
   }, testInfo) => {
@@ -493,7 +522,7 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#stars b')).toHaveCount(0); // <b> is a lit star: none when not wanted
     await expect(page.locator('#mini')).toBeVisible();
     await expect(page.locator('#clock')).toHaveText(/^\d\d:\d\d$/);
-    expect((await state(page)).skroten).toEqual({ open: true, gateClosedShare: 0 });
+    expect((await state(page)).skroten).toMatchObject({ open: true, gateClosedShare: 0 });
     await expect(page.locator('#hp')).toHaveAttribute('aria-valuenow', '100'); // full health
     expect(await state(page)).toMatchObject({ hp: 100, carDmg: null });
 
@@ -609,6 +638,35 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('?lab=crews has EPA-gänget hanging at their spot behind Hemköp, with their gang EPA and its bass box (#704)', async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
+    await page.goto(`/play/?lab=crews&dev&cmd=${encodeURIComponent('time hold;time 12:00;go crews')}`);
+    await page.locator('#go').click();
+    // the lab loads behind its flag, and a failure to load only warns: without this, the plain game would pass
+    await expect
+      .poll(async () => (await state(page)).crews, { timeout: 60000 })
+      .toEqual([
+        { id: 'epa-ganget', mode: 'HANG', lapsLeft: 0, car: expect.objectContaining({ v: 0 }), angry: false, fired: 0 },
+      ]); // left alone, their bass cannon (#2136) is quiet
+    const { car } = (await state(page)).crews[0];
+    expect(Math.hypot(car.x - 80, car.z - 45)).toBeLessThan(3); // at their spot in the car park
+    // the bass box on its bed plays EPA-dunk, heard from where `go crews` stands you
+    await expect
+      .poll(async () => (await state(page)).sound.placedMusic, { timeout: 30_000 })
+      .toEqual({ heard: 'epa-dunk', sources: 1 });
+    expect((await state(page)).sound.bassBoxes).toBe(1);
+    // turned on you, the gunner mans the box and fires on its kicks, counted on the game's clock: slow software frames
+    // only slow it down
+    await page.keyboard.press('Backquote');
+    await page.locator('#devcon input').fill('crews angry');
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await state(page)).crews[0].fired, { timeout: 60_000 }).toBeGreaterThan(0);
+    expect(errors).toEqual([]);
+  });
+
   test('?lab=conny boosts Conny on a jump in the air, spending gas', async ({ page }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
@@ -638,6 +696,74 @@ test.describe('game (index.html)', () => {
     // null without the lab: without this, a page that never ran Kaparen's code would pass (#1717)
     await expect.poll(async () => (await state(page)).kaparen, { timeout: 60000 }).toBe(true);
     await frames(page, 3); // a few frames with him as the player, so an error in drawing or stepping him shows
+    expect(errors).toEqual([]);
+  });
+
+  // A test of its own: playing someone else loads the page a second time (AGENTS.md, Tests)
+  test('?lab=characters picks who you play in the character builder, and loads the page again as them (#1872)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 }); // checks the builder, the address and the hook
+    const errors = watchErrors(page);
+    await page.goto('/play/?menu=play&lab=characters&outlines=off');
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).character).toBe('you');
+    await page.getByRole('button', { name: 'Change character' }).click();
+    await expect(page.getByRole('tab', { name: 'Characters' })).toHaveAttribute('aria-selected', 'true');
+    const focusedAct = () => page.evaluate(() => document.activeElement?.getAttribute('data-act'));
+    // the garage's keys (#1875): ← → swap the rows under the focus, which lands on the new tab's lit row, inside the dialog
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(focusedAct).toMatch(/^part:/);
+    await page.keyboard.press('ArrowLeft');
+    await expect.poll(focusedAct).toBe('shelf:characters');
+    // a pick stands Conny in your place at once, without loading the page; Esc leaves with nothing changed
+    await page.evaluate(() => {
+      window.__sameLoad = true; // gone if the page loads again
+    });
+    await page.keyboard.press('Digit2');
+    await expect.poll(async () => (await state(page)).standIn).toBe('conny');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#look')).toBeHidden();
+    expect(await state(page)).toMatchObject({ standIn: null, character: 'you' });
+    expect(await page.evaluate(() => window.__sameLoad)).toBe(true);
+    // Enter confirms: it plays whom you picked
+    await page.keyboard.press('Escape'); // the menu, where Change character is
+    await page.getByRole('tab', { name: 'Play' }).click();
+    await page.getByRole('button', { name: 'Change character' }).click();
+    await page.keyboard.press('Digit2');
+    await expect(page.getByRole('button', { name: 'Play as Conny' })).toBeEnabled();
+    // Your look only saves your look, whoever is picked, and says it waits for You (#2087)
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('button', { name: 'Save look' })).toBeDisabled();
+    await expect(page.locator('#look-note')).toHaveText(/You picked Conny/);
+    // saving it keeps the builder open and Conny picked, to play from Characters
+    await page.keyboard.press('Digit1');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#look .g-live')).toHaveText('Look saved. Play as Conny from Characters.');
+    await expect(page.locator('#look')).toBeVisible();
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByRole('button', { name: 'Play as Conny' })).toBeEnabled();
+    // a held Enter confirms once: a repeat, as from Enter held since before the builder opened, plays no one;
+    // sent on the focused shelf by hand, since Playwright's keyboard can't send a repeat
+    await page.evaluate(() =>
+      document.activeElement.dispatchEvent(
+        new KeyboardEvent('keydown', { code: 'Enter', key: 'Enter', repeat: true, bubbles: true, cancelable: true }),
+      ),
+    );
+    await frames(page, 3);
+    await expect(page.locator('#look')).toBeVisible();
+    expect(await state(page)).toMatchObject({ standIn: 'conny', character: 'you' });
+    expect(await page.evaluate(() => window.__sameLoad)).toBe(true);
+    await page.keyboard.press('Enter');
+    // every other parameter stays, and ?at= starts you where you stood
+    await page.waitForURL(url => url.searchParams.get('character') === 'conny');
+    const search = new URL(page.url()).searchParams;
+    expect(search.get('lab')).toBe('characters');
+    expect(search.get('at')).toMatch(/^-?[\d.]+,-?[\d.]+,/);
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).character).toBe('conny');
+    // his lab loads behind what he wears: without this, a page that never ran his code would pass
+    await expect.poll(async () => (await state(page)).conny, { timeout: 60000 }).toMatchObject({ gas: 1 });
     expect(errors).toEqual([]);
   });
 
@@ -990,19 +1116,22 @@ test.describe('game (index.html)', () => {
   });
 
   // The pause menu's settings, before and after one reload: Esc and the cel-shaded style were a test each, two boots each
-  test('Esc pauses the game and shows the settings, Resume carries on, and the settings and the cel-shaded style are kept over a reload', async ({
+  test('Esc pauses the game but not the time of day, shows the settings, Resume carries on, and the settings and the cel-shaded style are kept over a reload', async ({
     page,
   }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook and the DOM; keep software WebGL affordable
-    await page.goto('/play/');
+    await page.goto('/play/?time=12'); // a set hour runs on the game's clock, not the computer's
     await page.locator('#go').click();
     await expect(page.locator('#intro')).toBeHidden();
 
     await page.keyboard.press('Escape');
     await expect(page.locator('#pause')).toBeVisible();
     expect(await state(page)).toMatchObject({ paused: true });
-    const { x, z } = await state(page);
+    const { x, z, hour } = await state(page);
+    await expect
+      .poll(async () => (await state(page)).hour, { intervals: [250], timeout: 20_000 })
+      .toBeGreaterThan(hour + 0.5 / 3600); // the day goes on behind the menu: half a second of real time, as a set hour runs at the real pace
     await page.keyboard.down('KeyW'); // the game keys wait while paused
     await page.waitForTimeout(400);
     await page.keyboard.up('KeyW');
@@ -1011,6 +1140,8 @@ test.describe('game (index.html)', () => {
     expect(await state(page)).toMatchObject({ menuTab: 'help' }); // the first time it opens on Help (#1471)
     // About names the renderer: never WebGLRenderer, which draws only when the WebGPU renderer fails to start
     await expect(page.locator('#pause-about dd').first()).toHaveText(/^(WebGPU|WebGL 2 \(WebGPU fallback\))$/);
+    // and below it the intro card's credits, with the map's attribution, which must stay visible
+    await expect(page.locator('#pause-about + .fine a[href*="openstreetmap.org"]')).toBeAttached(); // About isn't the tab shown
     await page.getByRole('tab', { name: 'Settings' }).click();
     await page.getByLabel('Invert look up/down').check();
     await page.getByRole('tab', { name: 'Play' }).click();
@@ -1042,6 +1173,45 @@ test.describe('game (index.html)', () => {
     await expect(page.getByRole('switch', { name: /Outlines/ })).toBeDisabled(); // no ink in the plain look
     await page.keyboard.press('Escape');
     await expect(page.locator('#pause')).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
+  // a test of its own, not steps in the one above: with them that one passed its two minutes in CI
+  test('the Time settings follow Swedish time or set the hour, and the Hour slider follows the clock after a drag let go where it began (#1871)', async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook and the DOM
+    // the link's hour has Swedish time off, and at 20× the time beside the slider moves on in seconds
+    await page.goto(`/play/?dev&time=12&menu=settings&cmd=${encodeURIComponent('time speed 20')}`);
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).menuTab).toBe('settings');
+    await page.getByRole('tab', { name: 'Time' }).click();
+    const swedishTime = page.getByRole('switch', { name: /Follow Swedish time/ }),
+      hourSlider = page.locator('#setting-hour'),
+      shown = page.locator('output[for="setting-hour"]');
+    await expect(swedishTime).not.toBeChecked();
+    // what a browser sends for a drag let go where it began: no change event. Sent by hand, as a real drag's start has to
+    // hit the thumb's pixel exactly, and with nothing else clicked: leaving the slider clears the drag by itself
+    const draggedFrom = await hourSlider.evaluate(input => {
+      const slider = /** @type {HTMLInputElement} */ (input),
+        from = slider.value;
+      slider.value = String(Number(from) + 2);
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+      slider.value = from;
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+      slider.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+      return from;
+    });
+    const stuck = `${String(Math.floor(Number(draggedFrom))).padStart(2, '0')}:${String((Number(draggedFrom) % 1) * 60).padStart(2, '0')}`;
+    await expect(shown).not.toHaveText(stuck, { timeout: 30_000 }); // with the clock, not held where it was let go
+    // Swedish time on leaves the hour to it; off again, and an hour picked
+    await swedishTime.check();
+    await expect(hourSlider).toBeDisabled();
+    await swedishTime.uncheck();
+    await hourSlider.fill('19');
+    await expect(shown).toHaveText(/^19:0\d$/); // at 20×, ten minutes take half a minute
+    expect((await state(page)).hour).toBeCloseTo(19, 0); // the clock jumped there, behind the menu
     expect(errors).toEqual([]);
   });
 
@@ -1092,6 +1262,12 @@ test.describe('game (index.html)', () => {
     expect((await state(page)).waypoint).not.toBeNull();
     await page.getByRole('button', { name: 'Clear waypoint' }).click();
     expect((await state(page)).waypoint).toBeNull();
+    await map.hover();
+    await page.mouse.wheel(0, 5000); // all the way out, where the wide screen has a margin beside the world (#1241)
+    await map.click({ position: { x: 5, y: 180 } });
+    expect((await state(page)).waypoint).toBeNull();
+    await map.click();
+    expect((await state(page)).waypoint).not.toBeNull();
     expect(errors).toEqual([]);
   });
 
@@ -1245,6 +1421,18 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#prompt')).toHaveText(/^EPut the wand away/);
     await page.keyboard.press('KeyE');
     await expect.poll(async () => (await state(page)).catWand).toBeNull();
+    // the mode's `time noon; time hold` is the link's hour: putting the tab away, when the game writes the hour it left
+    // off at, saves none of it, so the next plain visit still keeps Swedish time (#1871)
+    const savedTime = await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+      const { values = {} } = JSON.parse(localStorage.getItem('vrigstad-joyride.settings') ?? '{}');
+      return { swedish: values['swedish-time'], runs: values['clock-runs'] };
+    });
+    // not saved, or saved as the defaults by some other setting: never the mode's held clock
+    expect(savedTime.swedish).not.toBe(false);
+    expect(savedTime.runs).not.toBe(false);
     expect(errors).toEqual([]);
   });
 
@@ -1384,11 +1572,19 @@ test.describe('game (index.html)', () => {
     await page.keyboard.up('KeyW');
     expect(await state(page)).toMatchObject({ x: lookX, z: lookZ });
     await page.keyboard.press('ArrowUp'); // round the list to the last part, the hat
-    await page.keyboard.press('Digit2'); // the cap
+    await page.keyboard.press('Digit2'); // the cap, tried on
     await expect(page.locator('#look .g-row[aria-pressed="true"] .g-sub')).toHaveText('Cap');
-    await page.keyboard.press('Escape');
+    const savedHat = () => page.evaluate(() => JSON.parse(localStorage.getItem('vrigstad-joyride.look') ?? '{}').hat);
+    await page.keyboard.press('Escape'); // leaves without it, as leaving the garage does (#1875)
     await expect(page.locator('#look')).toBeHidden();
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('vrigstad-joyride.look')).hat)).toBe('cap'); // kept for the next visit
+    expect(await savedHat()).not.toBe('cap');
+    if (!(await state(page)).devcon) await page.keyboard.press('Backquote'); // the console again, if Esc closed it too
+    await run('look'); // still on the hat
+    await expect(page.locator('#look')).toBeVisible();
+    await page.keyboard.press('Digit2');
+    await page.keyboard.press('Enter'); // confirms, and closes
+    await expect(page.locator('#look')).toBeHidden();
+    expect(await savedHat()).toBe('cap'); // kept for the next visit
   });
 
   test('with ?dev, Tab completes in the console, fps shows frame times and errors, errors clear empties them (and L makes it rain)', async ({
@@ -1489,7 +1685,7 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('Escape');
     expect(await state(page)).toMatchObject({ emote: 'twerk' });
     await page.keyboard.press('KeyE'); // E stops it at once, whatever else it does
-    expect(await state(page)).toMatchObject({ emote: null });
+    expect(await state(page)).toMatchObject({ emote: null, inCar: false }); // not by getting into a car (#729)
     expect(errors).toEqual([]);
   });
 
@@ -1511,8 +1707,9 @@ test.describe('game (index.html)', () => {
     const here = await state(page);
     await run('lab on hello');
     await page.waitForURL(/\?dev&lab=hello&at=[-\d.,]+$/); // ?dev kept, the flag and the place added
-    await expect.poll(async () => (await state(page)).lab).toEqual(['hello']);
+    await page.waitForFunction(() => window.__joyride !== undefined, undefined, { timeout: 0, polling: 100 });
     const there = await state(page);
+    expect(there.lab).toEqual(['hello']);
     expect(Math.hypot(there.x - here.x, there.z - here.z)).toBeLessThan(0.5);
     expect(errors).toEqual([]);
   });
@@ -1577,6 +1774,8 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('KeyE');
     expect(await state(page)).toMatchObject({ inCar: true, kr: 200 });
     await expect(page.locator('#prompt')).toHaveText('ESell the Volvo 240 at Skroten');
+    // a car standing on the ring calls Plåt-Pelle to his post from his work about the yard (#449)
+    await expect.poll(async () => (await state(page)).skroten.owner.mode, { timeout: 60_000 }).toBe('serve');
     await page.keyboard.press('KeyE');
     await expect(page.locator('#kmenu')).toContainText('800 riksdaler');
     await page.screenshot({ path: testInfo.outputPath('game-skroten-menu.png') });
@@ -1690,7 +1889,9 @@ test.describe('game (index.html)', () => {
     // by the road, 2.4 m from the gate (YARD_GATE), with your back to it and looking down: little is in view, which is cheaper
     await page.goto('/play/?dev&at=-443.48,1028.20,2.4785,1.2&time=18&cycle=off&clouds=off&sunrays=off&veg=low');
     await page.locator('#go').click();
-    await expect.poll(async () => (await state(page)).skroten).toEqual({ open: false, gateClosedShare: 1 });
+    await expect
+      .poll(async () => (await state(page)).skroten)
+      .toMatchObject({ open: false, gateClosedShare: 1, owner: { mode: 'serve' } }); // and Plåt-Pelle stays at his post
     // how far into the yard you stand, from the gate's line (m): along INTO in src/game/skroten-yard.ts
     const inYard = async () => {
       const { x, z } = await state(page);

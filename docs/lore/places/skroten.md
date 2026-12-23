@@ -4,6 +4,7 @@ kind: place
 summary: Plåt-Pelle's scrapyard and workshop by the treatment plant. Sell a car, buy one, mend it and make it yours.
 position: [-451, 1018] # the ring inside the gate, SKROTEN in src/game/places.ts
 tags: [skroten, money, cars, garage]
+facts: [skroten-hours] # wiki/src/lib/game-tables.ts, read from the game's opening hours
 tables: [skroten-cars, skroten-work, car-parts, motocross-parts] # wiki/src/lib/game-tables.ts, read from the game's prices and parts
 ---
 
