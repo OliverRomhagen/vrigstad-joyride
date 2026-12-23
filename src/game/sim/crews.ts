@@ -125,6 +125,7 @@ function enter(s: CrewState, mode: CrewMode, waitS = 0) {
   s.mode = mode;
   s.modeS = 0;
   s.waitS = waitS;
+  s.stoodS = 0;
 }
 
 /** A crew hanging at its spot, its first hang rolled from `rnd`, the crew's own stream. */
@@ -264,7 +265,6 @@ export function stepCrew(
         stoppedShort = standing && s.stoodS >= HOME_STAND_S;
       if (passed || stoppedShort) {
         s.lapsLeft = 0;
-        s.stoodS = 0;
         if (passed) d.t = 0; // at the spot; stopped short, it keeps its place on the line, to set off from there
         d.v = 0;
         d.blockedS = 0; // so a wait or a drive-through under way doesn't carry into the next outing
