@@ -178,12 +178,9 @@ export class RcPlaneMesh implements ToyPlaneMesh {
     const { splats, soot } = this.marks,
       splatsShown = paintAmmo === null ? 0 : Math.ceil(paint * splats.length - 1e-6),
       sootShown = wear > SOOT_FROM ? Math.ceil(((wear - SOOT_FROM) / (1 - SOOT_FROM)) * soot.length - 1e-6) : 0;
-    this.paint.forEach((m, i) => {
-      m.visible = i < splatsShown;
-    });
-    this.soot.forEach((m, i) => {
-      m.visible = i < sootShown;
-    });
+    // plain loops: this runs every frame, and a forEach's arrow would be made each time
+    for (let i = 0; i < this.paint.length; i++) this.paint[i].visible = i < splatsShown;
+    for (let i = 0; i < this.soot.length; i++) this.soot[i].visible = i < sootShown;
     this.flap.visible = sootShown > 0;
     if (!this.flap.visible) this.flap.rotation.x = 0;
   }
