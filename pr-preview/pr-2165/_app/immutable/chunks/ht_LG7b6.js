@@ -1,4 +1,4 @@
-import"./C78Cdz30.js";import"./Dj31AgpS.js";import{Dt as e,ht as t}from"./J9XhNEz_.js";var n=`toonInk`,r=1053980,i=`inkEdge`,a={SWING_RAD:1.2,REST:.3,SHEEN:.18},o=e=>Number.isInteger(e)?e.toFixed(1):String(e);`${o(a.REST)}${o(a.SWING_RAD)}${o(a.SHEEN)}`;var s={metalness:.35,roughness:.32},c={CELLS_PER_M:90,TILT:.6,GLINT_SHARPNESS:600,GLINT_STRENGTH:.2,GLINT_TINT:.9,SUNLIT_FADE:.15},l=e=>Number.isInteger(e)?e.toFixed(1):String(e),u=`
+import"./5aexLvS7.js";import"./Dj31AgpS.js";import{Dt as e,ht as t}from"./J9XhNEz_.js";var n=`toonInk`,r=1053980,i=`inkEdge`,a={SWING_RAD:1.2,REST:.3,SHEEN:.18},o=e=>Number.isInteger(e)?e.toFixed(1):String(e);`${o(a.REST)}${o(a.SWING_RAD)}${o(a.SHEEN)}`;var s={metalness:.35,roughness:.32},c={CELLS_PER_M:90,TILT:.6,GLINT_SHARPNESS:600,GLINT_STRENGTH:.2,GLINT_TINT:.9,SUNLIT_FADE:.15},l=e=>Number.isInteger(e)?e.toFixed(1):String(e),u=`
 varying vec3 vFlakeAt;`,d=`
 varying vec3 vFlakeAt;
 vec3 flakeHash(vec3 p) {
