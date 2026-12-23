@@ -36,7 +36,7 @@ export const RAPIER_DRIVE = {
   // Rapier's brake input is not a force in newtons, and what it stops is the car's mass: 150 gave about 18 m/s² at 1200 kg
   // (the existing model's BRAKE_MS2 is 21). Per 1200 kg, so the car brakes the same at any mass: step() scales it
   BRAKE_PER_1200_KG: 150,
-  // m/s² taken off a car over its own top speed (after a turbo or a hill), where drive() fades it on a road (DRIVING.OVERSPEED_DRAG)
+  // m/s² taken off a car over its own top speed (down a hill, on a tow line or from a blast), where drive() fades it on a road (DRIVING.OVERSPEED_DRAG)
   OVERSPEED_BRAKE_MS2: 14,
   // how fast a roll or pitch dies down in the air and on the ground (1/s)
   ANGULAR_DAMPING: 0,
@@ -113,7 +113,7 @@ export function registerRapierDriveTunables(t: Tunables): void {
     unit: 'm/s²',
     min: 0,
     max: 40,
-    help: "braking back down to the car's own top speed, as after a turbo or a hill",
+    help: "braking back down to the car's own top speed, as after a hill, a tow or a blast",
   });
   add('angular-damping', 'ANGULAR_DAMPING', {
     unit: '1/s',
