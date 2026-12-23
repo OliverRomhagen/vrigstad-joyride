@@ -39,7 +39,8 @@ function crowd(sideM = 0) {
     shoves: { dx: number; dz: number }[] = [],
     rolls = { n: 0 }, // how often the game's stream is rolled
     // a house wall the crowd collides with: none unless a test sets one (pushes o out and says so, as BuildingIndex.collide)
-    walls = { collide: (_o: { x: number; z: number }, _r: number) => false };
+    walls = { collide: (_o: { x: number; z: number }, _r: number) => false },
+    lake = { isWet: (_x: number, _z: number) => false }; // no water unless a test puts some in
   const player = { x: 0, z: 0 },
     // knocks: whether the ragdolls take a car's hit (your car, fast enough, room for one more): they decide, not the crowd
     drive = { inCar: false, outOfReach: false, airborne: false, knocks: false, raggar: 0 },
@@ -69,6 +70,7 @@ function crowd(sideM = 0) {
       return sky.dark;
     },
     lightAt: () => sky.light,
+    inWater: (x, z) => lake.isWet(x, z),
     rnd: () => {
       rolls.n++;
       return 0.5;
@@ -132,7 +134,7 @@ function crowd(sideM = 0) {
   const run = (secs: number) => {
     for (let t = 0; t < secs; t += 0.05) c.update(player, 0.05);
   };
-  return { c, n, player, drive, sky, cars, toasts, later, hurts, shoves, rolls, walls, run };
+  return { c, n, player, drive, sky, cars, toasts, later, hurts, shoves, rolls, walls, lake, run };
 }
 
 describe('pedestrians glancing at your car', () => {
@@ -564,6 +566,22 @@ describe('pedestrians and a car coming at them', () => {
     drive(w, c, 2);
     expect(w.n.down).toBeFalsy();
     expect(w.n.z).toBeLessThan(-1.3); // dashed south, away from the wall, out of the car's reach
+  });
+
+  it('jump away from the lake, to the other side of the car', () => {
+    const w = crowd();
+    w.lake.isWet = (_x, z) => z > 1; // the shore 1 m south of the path, on the side they'd jump to
+    const c = aimed(w, 8);
+    drive(w, c, 2);
+    expect(w.n.down).toBeFalsy();
+    expect(w.n.z).toBeLessThan(-1.3); // dashed north, onto dry land, out of the car's reach
+  });
+
+  it("don't jump with water on both sides", () => {
+    const w = crowd();
+    w.lake.isWet = (_x, z) => Math.abs(z) > 1; // on a jetty
+    drive(w, aimed(w, 8), 0.8);
+    expect(w.n.dodge).toBeUndefined();
   });
 
   it('give up a jump they were hit in, and never finish it later', () => {

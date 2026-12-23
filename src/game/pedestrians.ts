@@ -47,7 +47,7 @@ const DODGE_MIN_MS = 3, // slower than this (m/s), a car is no threat: they step
   DODGE_MAX_S = 0.6; // the longest dash (s)
 const _dodgeRule: DodgeRule = { minMs: DODGE_MIN_MS, warnS: DODGE_WARN_S, pathHalfM: 0, seeM: DODGE_SEE_M },
   _incoming: Incoming = { fx: 0, fz: 0, ahead: 0, side: 0 }, // carComing writes here: no allocation per walker per car
-  _landing = { x: 0, z: 0 }; // where a jump would land, checked against the houses
+  _landing = { x: 0, z: 0 }; // where a jump would land, checked against the houses and the water
 // After dark people hurry home: they walk faster, stop less often and for less long, and never stand about where it's dark.
 // Each scales with the dark (lightLevel's, 0 by day to 1 in full dark), which eases in over dusk and out over dawn, so
 // nothing changes at one minute. By day every one is 1, and the crowd walks exactly as it did.
@@ -137,6 +137,8 @@ export interface CrowdDeps {
   readonly dark: number;
   /** how lit the ground at (x, z) is, 0 … 1 (light-at.ts): nobody stops to stand where it's dark */
   lightAt(x: number, z: number): number;
+  /** whether (x, z) is in water: nobody jumps into it */
+  inWater(x: number, z: number): boolean;
   rnd(): number; // the game's seeded stream, so the rolls stay in the order they were
   pick<T>(a: readonly T[]): T;
   /** moves a walker on to the next segment at a junction of `graph` */
@@ -585,13 +587,15 @@ export class Crowd {
       const pathHalfM = bodyRadius(c) + PERSON_RADIUS_M + DODGE_MARGIN_M;
       _dodgeRule.pathHalfM = pathHalfM;
       if (!carComing(n, c.x, c.z, c.vh, c.v, _dodgeRule, _incoming)) continue;
-      // to the side of its path they're on, or the other side when that would land them in a house (checked once, as Bulten
-      // checks his fence): the dash still stops at a wall it meets, as walking does
+      // to the side of its path they're on, or the other side when that would land them in a house or in water (checked
+      // once, as Bulten checks his fence): the dash still stops at a wall it meets, as walking does. With water on the
+      // other side too they don't jump
       const away = awaySide(_incoming);
       let by = dodgeBy(_incoming, away, pathHalfM, DODGE_CLEAR_M); // across its path, right of it positive
-      _landing.x = n.x - _incoming.fz * by;
-      _landing.z = n.z + _incoming.fx * by;
-      if (this.collide(_landing, PERSON_RADIUS_M)) by = dodgeBy(_incoming, -away, pathHalfM, DODGE_CLEAR_M);
+      if (this.landsWet(n, by) || this.collide(_landing, PERSON_RADIUS_M)) {
+        by = dodgeBy(_incoming, -away, pathHalfM, DODGE_CLEAR_M);
+        if (this.landsWet(n, by)) continue;
+      }
       const dashS = Math.min(DODGE_MAX_S, Math.abs(by) / DODGE_MS),
         s = Math.sign(by) * DODGE_MS;
       n.dodge ??= { s: 0, dashS: 0, vx: 0, vz: 0 }; // made on the first jump, reused after
@@ -602,6 +606,14 @@ export class Crowd {
       d.vz = _incoming.fx * s;
       return;
     }
+  }
+
+  /** Whether a jump `by` metres across _incoming's path ends in water; leaves where it ends in _landing. */
+  private landsWet(n: Npc, by: number) {
+    const m = Math.sign(by) * Math.min(Math.abs(by), DODGE_MS * DODGE_MAX_S); // the longest dash can fall short of `by`
+    _landing.x = n.x - _incoming.fz * m;
+    _landing.z = n.z + _incoming.fx * m;
+    return this.g.inWater(_landing.x, _landing.z);
   }
 
   /** Everyone within r metres of o stops and stares at the player for s seconds; anyone knocked over is busy getting up, and anyone angry is already after you. True when anyone saw. */
