@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { BassBoxBeat, BEAT_SEEN_M, pump } from '#game/render/bass-box-beat';
+import { BassBoxBeat, BEAT_SEEN_M, pump, settledness } from '#game/render/bass-box-beat';
 import { BASS_BOX_DRAWER, bassBoxCones, bassBoxTurret } from '#game/render/car-parts/bass-box';
 import type { PartTarget } from '#game/render/car-parts/index';
 import { BODY_NODE } from '#game/render/vehicle-registry';
@@ -98,6 +98,51 @@ describe('BassBoxBeat', () => {
     cannon.frame(0.9, 0.016, 0, true);
     cannon.frame(1.05, 0.016, 0, true);
     expect(cannon.rings()[0].scale.x).toBeCloseTo(music.rings()[0].scale.x * 1.5);
+  });
+
+  it('settles as you listen: past the first minute, fewer rings, fainter and smaller, a bar’s first still shown', () => {
+    const fresh = setup();
+    fresh.frame(3.9);
+    fresh.frame(4.05);
+    const [first] = fresh.rings();
+    const listened = (armed: boolean) => {
+      const s = setup();
+      let beat = 0;
+      // 50 s near it at 0.4 s a beat, then up to just before the next loop's third kick, a mid-bar one
+      while (beat < 129.9) {
+        beat += 0.25;
+        s.frame(beat, 0.1, 0, armed);
+      }
+      return s;
+    };
+    const settled = listened(false);
+    settled.frame(130.05, 0.06);
+    expect(settled.rings()).toHaveLength(0);
+    settled.frame(130.5, 0.18);
+    settled.frame(131, 0.2);
+    settled.frame(131.5, 0.2);
+    settled.frame(131.9, 0.16);
+    settled.frame(132.05); // the second bar's first kick, as old as the fresh one
+    const [late] = settled.rings();
+    expect(late.material.opacity).toBeCloseTo(first.material.opacity * 0.5);
+    expect(late.scale.x).toBeCloseTo(first.scale.x * 0.75);
+    // a cannon firing at you never settles: its rings warn of the blast
+    const cannon = listened(true);
+    cannon.frame(130.05, 0.06, 0, true);
+    expect(cannon.rings()).toHaveLength(1);
+    // away from it for a while, it is fresh again
+    settled.beat.update([{ mesh: settled.box, beat: null, yaw: 0, armed: false }], 20);
+    settled.frame(137.9);
+    settled.frame(138.05); // the next loop's third kick, which a settled box leaves out
+    expect(settled.rings()).toHaveLength(1);
+  });
+
+  it('starts settling ten seconds in and is settled at forty-five', () => {
+    expect(settledness(0)).toBe(0);
+    expect(settledness(10)).toBe(0);
+    expect(settledness(27.5)).toBeCloseTo(0.5);
+    expect(settledness(45)).toBe(1);
+    expect(settledness(300)).toBe(1);
   });
 
   it('shows no kicks it missed: a box coming near, or a stall of more than a beat', () => {

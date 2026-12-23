@@ -6,6 +6,9 @@
 // ring shows once a bar only, at one size, and fades; the cones stand still and no rays fly. Rings are a pool of three,
 // see-through, so the ink pass leaves them alone; only a box near enough is drawn. Manned as the bass cannon (#2136),
 // its rings and rays are its muzzle, bigger (ARMED_SIZE), and its turret turns to the car's `turretYaw`, the rays with it. Drawn as a comic draws them: flat green, solid, in a thick ink line.
+// It settles as you listen: past SETTLE_FROM_S near a box playing, its rings thin to every other beat, then to a bar's
+// first, fainter and smaller, the rays and the pump with them, so a box you hang around doesn't keep shouting. The
+// drop always shows, and a cannon firing at you never settles: there the rings warn of the blast.
 import * as THREE from 'three';
 import { EPA_GREEN } from '#game/cast/epa-gang';
 import { eachKick, type KickTrack, kickTrack } from '#game/sim/bass-cannon';
@@ -22,7 +25,7 @@ const RING_FROM_M = 0.3; // its width as it comes and as it goes
 const RING_TO_M = 1.8;
 const RING_LOOP_START = 1.4; // the loop's first kick, after the breath, × the ring's size
 const ARMED_SIZE = 1.5; // a manned cannon's rings and rays, × their size: its blast reaches far past the music's
-const RING_OPACITY = 0.9; // flat and solid, as a comic draws it: it holds, then fades (holdThenFade)
+const RING_OPACITY = 0.7; // flat and solid, as a comic draws it: it holds, then fades (holdThenFade)
 const RING_INNER = 0.82; // the hole, as a share of the ring's radius
 // the comic look: every ring and ray is drawn in the ink's colour behind, a little bigger, so it has an outline
 const RING_INK = 0.09; // the outline's width either side of a ring, as a share of its radius
@@ -44,7 +47,18 @@ const RAY_REACH_M = 2.6; // …and how much farther its head gets
 const RAY_LENGTH_M = 1.1; // its streak at the longest, mid-flight
 const RAY_WIDTH_M = 0.13; // near; farther off it widens by RAY_WIDTH_PER_M, so it stays a couple of pixels wide
 const RAY_WIDTH_PER_M = 0.005; // about 3 px of a 720 px tall view at 60°
-const RAY_OPACITY = 0.95; // holding and fading as the ring does
+const RAY_OPACITY = 0.7; // holding and fading as the ring does
+// settling: heard this long near a box (s) it starts, and by SETTLE_TO_S it is settled; away from it, or with its music
+// stopped, it winds back SETTLE_BACK times as fast, so a box you come back to is fresh again
+const SETTLE_FROM_S = 10;
+const SETTLE_TO_S = 45;
+const SETTLE_BACK = 3;
+const SETTLED_OPACITY = 0.5; // settled, its rings and rays are this share as solid…
+const SETTLED_SIZE = 0.75; // …this share of the size…
+const SETTLED_PUMP = 0.5; // …and its cones pump this share as far
+/** how settled (0 to 1) it thins to rings every other beat, and to a bar's first only, rays and all */
+const THIN_EVERY_OTHER = 1 / 3;
+const THIN_BAR_ONLY = 2 / 3;
 const UP = new THREE.Vector3(0, 1, 0);
 
 /**
@@ -79,6 +93,10 @@ interface Ring {
   /** how long it has shown (s); past its life it is hidden */
   ageS: number;
   size: number;
+  /** its opacity, as a share of RING_OPACITY and RAY_OPACITY (settling) */
+  fade: number;
+  /** whether its fan of rays flies */
+  withRays: boolean;
   box: THREE.Object3D;
 }
 
@@ -87,6 +105,8 @@ interface Seen {
   lastBeat: number | null;
   sinceKickS: number;
   sinceRingS: number;
+  /** how long it has been heard near (s), wound back away from it: how settled it is (settledness) */
+  heardS: number;
 }
 
 const _at = new THREE.Vector3();
@@ -102,6 +122,11 @@ const INK = col(INK_COLOR);
 const ease = (u: number) => 1 - (1 - u) ** 3;
 // solid for the first half of its life, then fading out
 const holdThenFade = (u: number) => (u < 0.5 ? 1 : 2 * (1 - u));
+
+/** How settled a box heard near for `heardS` s is: 0 fresh, 1 settled. */
+export function settledness(heardS: number): number {
+  return Math.min(1, Math.max(0, (heardS - SETTLE_FROM_S) / (SETTLE_TO_S - SETTLE_FROM_S)));
+}
 
 export class BassBoxBeat {
   private readonly rings: Ring[] = [];
@@ -120,6 +145,7 @@ export class BassBoxBeat {
   private kickSeen: Seen | null = null;
   private kickArmed = false;
   private kickNow = 0;
+  private kickSettled = 0;
 
   constructor(private readonly deps: BassBoxBeatDeps) {
     const { piece } = deps;
@@ -192,7 +218,7 @@ export class BassBoxBeat {
       fanInk.renderOrder = 1;
       fan.add(fanInk);
       this.rayGroup.add(fan);
-      this.rings.push({ mesh, ink, rays: fan, ageS: Infinity, size: 0, box: mesh });
+      this.rings.push({ mesh, ink, rays: fan, ageS: Infinity, size: 0, fade: 1, withRays: true, box: mesh });
     }
   }
 
@@ -206,6 +232,8 @@ export class BassBoxBeat {
       const beat = box.beat;
       seen.sinceKickS += dt;
       seen.sinceRingS += dt;
+      seen.heardS = near && beat !== null ? seen.heardS + dt : Math.max(0, seen.heardS - dt * SETTLE_BACK);
+      const settled = box.armed ? 0 : settledness(seen.heardS);
       // a box coming into view, or back after a stall, shows the kicks from now: none it missed
       if (!near || beat === null || seen.lastBeat === null || beat < seen.lastBeat || beat - seen.lastBeat > 1) {
         seen.lastBeat = near ? beat : null;
@@ -214,13 +242,16 @@ export class BassBoxBeat {
         this.kickSeen = seen;
         this.kickArmed = box.armed;
         this.kickNow = beat;
+        this.kickSettled = settled;
         eachKick(this.kicks, seen.lastBeat, beat, this.onKick);
         seen.lastBeat = beat;
       }
       const turret = bassBoxTurret(box.mesh);
       if (turret) turret.rotation.y = box.yaw;
       const cones = bassBoxCones(box.mesh);
-      if (cones) cones.scale.z = calmMotion.matches || !near ? 1 : 1 + PUMP * pump(seen.sinceKickS);
+      if (cones)
+        cones.scale.z =
+          calmMotion.matches || !near ? 1 : 1 + PUMP * (1 - (1 - SETTLED_PUMP) * settled) * pump(seen.sinceKickS);
     }
     for (const ring of this.rings) this.moveRing(ring, dt);
     this.warmed = true;
@@ -232,16 +263,29 @@ export class BassBoxBeat {
     if (!seen || !this.kickBox) return;
     seen.sinceKickS = (this.kickNow - kickBeat) * this.secondsPerBeat;
     if (this.deps.calmMotion.matches ? !barStart : seen.sinceRingS - seen.sinceKickS < RING_GAP_S) return;
+    // settling thins the rings out, never the drop
+    const settled = this.kickSettled,
+      marked = loopStart || barStart;
+    if (!marked && (settled >= THIN_BAR_ONLY || (settled >= THIN_EVERY_OTHER && Math.floor(kickBeat) % 2))) return;
     seen.sinceRingS = seen.sinceKickS;
-    this.fire(this.kickBox, seen.sinceKickS, (loopStart ? RING_LOOP_START : 1) * (this.kickArmed ? ARMED_SIZE : 1));
+    const size = (loopStart ? RING_LOOP_START : 1) * (this.kickArmed ? ARMED_SIZE : 1);
+    this.fire(
+      this.kickBox,
+      seen.sinceKickS,
+      size * (1 - (1 - SETTLED_SIZE) * settled),
+      1 - (1 - SETTLED_OPACITY) * settled,
+      marked || settled < THIN_EVERY_OTHER,
+    );
   };
 
-  private fire(box: THREE.Object3D, ageS: number, size: number) {
+  private fire(box: THREE.Object3D, ageS: number, size: number, fade: number, withRays: boolean) {
     const ring = this.rings[this.next];
     this.next = (this.next + 1) % this.rings.length;
     ring.box = box;
     ring.ageS = ageS;
     ring.size = size;
+    ring.fade = fade;
+    ring.withRays = withRays;
   }
 
   private moveRing(ring: Ring, dt: number) {
@@ -253,7 +297,7 @@ export class BassBoxBeat {
     const showing = u >= 0 && u < 1;
     // until it has been drawn once, it stays shown at no opacity
     mesh.visible = showing || !this.warmed;
-    ring.rays.visible = (showing && !calm) || !this.warmed;
+    ring.rays.visible = (showing && !calm && ring.withRays) || !this.warmed;
     if (!showing) return;
     const from = bassBoxCones(ring.box) ?? ring.box;
     if (ring.rays.visible) this.moveRays(ring, from, u);
@@ -263,7 +307,7 @@ export class BassBoxBeat {
     mesh.quaternion.copy(camera.quaternion);
     const widthM = calm ? CALM_RING_M : RING_FROM_M + (RING_TO_M - RING_FROM_M) * ease(u);
     mesh.scale.setScalar((widthM / 2) * ring.size);
-    mesh.material.opacity = RING_OPACITY * holdThenFade(u);
+    mesh.material.opacity = RING_OPACITY * ring.fade * holdThenFade(u);
     ring.ink.opacity = mesh.material.opacity;
   }
 
@@ -289,13 +333,13 @@ export class BassBoxBeat {
       rays.setMatrixAt(i, _rayMatrix);
     }
     rays.instanceMatrix.needsUpdate = true;
-    rays.material.opacity = RAY_OPACITY * holdThenFade(u); // as its ink, the ring's: never a dark streak left on its own
+    rays.material.opacity = RAY_OPACITY * ring.fade * holdThenFade(u); // as its ink, the ring's: never a dark streak left on its own
   }
 
   private seenOf(mesh: THREE.Object3D): Seen {
     let seen = this.seen.get(mesh);
     if (!seen) {
-      seen = { lastBeat: null, sinceKickS: Infinity, sinceRingS: Infinity };
+      seen = { lastBeat: null, sinceKickS: Infinity, sinceRingS: Infinity, heardS: 0 };
       this.seen.set(mesh, seen);
     }
     return seen;
