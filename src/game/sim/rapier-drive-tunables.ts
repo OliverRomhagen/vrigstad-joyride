@@ -48,6 +48,11 @@ export const RAPIER_DRIVE = {
   // the rear's sideways grip while a slide runs (1 is normal), as drive()'s DRIFT_GRIP is its: 0.25 slid without spinning
   // out at full steer on the old tyres
   DRIFT_REAR_GRIP: 0.25,
+  // the most pull a held slide may add past the tyres (m/s²), to turn its line as drive()'s slide turns: the sliding tyres
+  // give about 5, a donut at 10 m/s needs about 23; above about 11 m/s a slide asks for more and runs wider than drive()'s
+  DRIFT_ASSIST_MS2: 25,
+  // how fast a held slide's turn eases to drive()'s drift yaw (1/s): 0.1 s gives the swing-out its weight
+  DRIFT_YAW_RESPONSE: 10,
   // how fast a roll or pitch dies down in the air and on the ground (1/s)
   ANGULAR_DAMPING: 0,
   // bumped when a number needs the car made again
@@ -124,6 +129,18 @@ export function registerRapierDriveTunables(t: Tunables): void {
     min: 0,
     max: 1,
     help: 'of the rear grip left while sliding',
+  });
+  add('drift-assist', 'DRIFT_ASSIST_MS2', {
+    unit: 'm/s²',
+    min: 0,
+    max: 60,
+    help: 'the most pull a held slide adds past the tyres to turn its line as drive() does: a donut at 10 m/s needs about 23',
+  });
+  add('drift-yaw-response', 'DRIFT_YAW_RESPONSE', {
+    unit: '1/s',
+    min: 1,
+    max: 40,
+    help: 'how fast a held slide’s turn eases to drive()’s drift yaw',
   });
   add('overspeed-brake', 'OVERSPEED_BRAKE_MS2', {
     unit: 'm/s²',

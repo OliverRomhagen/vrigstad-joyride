@@ -512,6 +512,96 @@ describe('rapier drive', () => {
     expect(Math.abs(c.slip)).toBeLessThan(0.7);
   });
 
+  // Drives into a slide at `speed` (m/s), then holds Space, `lock` and full throttle for `seconds`, logging each step's
+  // turn (rad/s, as the heading grows), slip (rad, between the nose and the way it went over the step, not c.slip,
+  // which is capped), speed along the way (m/s) and place.
+  function slide(speed: number, seconds: number, lock: (i: number) => number) {
+    const rig = makeRig(wide),
+      c = car();
+    for (let i = 0; i < 3000 && c.v < speed; i++) tick(rig, c, 1, 0, false);
+    const steps: { yaw: number; slip: number; speed: number; x: number; z: number; up: number }[] = [];
+    for (let i = 0; i < seconds * 60; i++) {
+      const { x, z, h } = c;
+      tick(rig, c, 1, lock(i), true);
+      rig.drive.readBack();
+      const dx = c.x - x,
+        dz = c.z - z;
+      steps.push({
+        yaw: Math.atan2(Math.sin(c.h - h), Math.cos(c.h - h)) / STEP_S,
+        slip: Math.atan2(Math.sin(c.h - Math.atan2(dx, -dz)), Math.cos(c.h - Math.atan2(dx, -dz))),
+        speed: Math.hypot(dx, dz) / STEP_S,
+        x: c.x,
+        z: c.z,
+        up: upright(rig, c),
+      });
+    }
+    return { rig, c, steps };
+  }
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+
+  it('holds a donut as drive() does: about 130°/s round a circle of about 10 m, the nose a radian in', () => {
+    const { steps } = slide(10, 6, () => 1),
+      last = steps.slice(-180);
+    const yaw = mean(last.map(s => s.yaw));
+    expect(yaw).toBeGreaterThan((110 * Math.PI) / 180); // drive(): about 130°/s at 10 m/s
+    expect(yaw).toBeLessThan((150 * Math.PI) / 180);
+    expect(last.every(s => s.yaw > 0)).toBe(true); // one way round, never back
+    expect(steps.every(s => Math.abs(s.slip) < DRIVING.DRIFT_MAX_SLIP + 0.1)).toBe(true); // never past the cap: no spin-out
+    expect(mean(last.map(s => Math.abs(s.slip)))).toBeGreaterThan(0.85);
+    expect(mean(last.map(s => s.speed))).toBeGreaterThan(9); // the throttle holds its speed, as drive()'s slide does
+    expect(mean(last.map(s => s.speed))).toBeLessThan(10.5);
+    const xs = last.map(s => s.x),
+      zs = last.map(s => s.z);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(13);
+    expect(Math.max(...zs) - Math.min(...zs)).toBeLessThan(13);
+    expect(Math.min(...steps.map(s => s.up))).toBeGreaterThan(0.9); // on its wheels
+  });
+
+  it('steering in a donut tightens or widens it, as in drive()', () => {
+    const yawOf = (lock: number) =>
+      mean(
+        slide(10, 5, i => (i < 60 ? 1 : lock))
+          .steps.slice(-120)
+          .map(s => s.yaw),
+      );
+    const full = yawOf(1),
+      centred = yawOf(0),
+      counter = yawOf(-1);
+    expect(centred / full).toBeGreaterThan(0.5); // drive(): 0.6 of full lock
+    expect(centred / full).toBeLessThan(0.75);
+    expect(counter).toBeLessThan(centred);
+    expect(counter).toBeGreaterThan(0); // still the slide's way round, as drive()'s 0.2
+  });
+
+  it('a donut let go straightens out over a second and a half, not at once, still going forward', () => {
+    const { rig, c } = slide(10, 4, () => 1);
+    let slip = 1,
+      turned = 0,
+      early = 0;
+    for (let i = 0; i < 90; i++) {
+      if (i === 15) early = slip; // a quarter of a second in: the rear's grip comes back over RECOVER_S, as drive()'s
+      const { x, z, h } = c;
+      tick(rig, c, 0, 0, false);
+      rig.drive.readBack();
+      turned += Math.abs(Math.atan2(Math.sin(c.h - h), Math.cos(c.h - h)));
+      slip = Math.abs(
+        Math.atan2(Math.sin(c.h - Math.atan2(c.x - x, -(c.z - z))), Math.cos(c.h - Math.atan2(c.x - x, -(c.z - z)))),
+      );
+    }
+    expect(early).toBeGreaterThan(0.3);
+    expect(slip).toBeLessThan(0.15);
+    expect(turned).toBeLessThan((120 * Math.PI) / 180);
+    expect(c.v).toBeGreaterThan(0);
+  });
+
+  it('a slide at 20 m/s runs wider but never past its slip cap', () => {
+    const { steps } = slide(20, 3, () => 1);
+    expect(steps.every(s => Math.abs(s.slip) < DRIVING.DRIFT_MAX_SLIP + 0.1)).toBe(true);
+    expect(steps.slice(30).every(s => s.yaw > 0)).toBe(true);
+    // wider: its turn held to what the assist can pull, 25 / v, about 1.25 rad/s at 20 m/s against 2.3 in a donut
+    expect(mean(steps.slice(-60).map(s => s.yaw))).toBeLessThan(1.6);
+  });
+
   it('a flick at speed breaks the rear loose, as in drive()', () => {
     const rig = makeRig(wide),
       c = car();
