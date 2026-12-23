@@ -1,6 +1,7 @@
 ---
 title: Moose
 kind: animal
+model: moose # the 3D model the wiki shows (wiki/src/lib/npc-models.ts)
 summary: The forest's moose graze by the lake and along the country roads, just off the road.
 tags: [animals]
 facts: [moose-hit] # wiki/src/lib/game-tables.ts, read from the game's moose

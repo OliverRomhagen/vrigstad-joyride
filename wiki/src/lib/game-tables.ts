@@ -31,6 +31,7 @@ import {
 } from '#game/economy';
 import { SHELF_LABELS } from '#game/garage';
 import { DMG_MAX, KORV_HP, RULLE_HP } from '#game/health';
+import { POTATO } from '#game/hot-potato';
 import { MOOSE_HIT_KEEP } from '#game/moose';
 import { KIOSK_HOURS, type OpeningHours, SKROTEN_HOURS } from '#game/opening-hours';
 import { SAFE_S } from '#game/places';
@@ -76,6 +77,10 @@ export const GAME_FACTS: Record<string, () => GameFact> = {
   fine: () => ({
     label: 'Gripen! costs',
     value: `${fmtKr(FINE_PER_STAR_KR)} a star, or ${Math.round(FINE_SHARE * 100)} % of your money if that's more`,
+  }),
+  potato: () => ({
+    label: 'Het potatis',
+    value: `${fmtKr(POTATO.FEE_KR)} in, ${fmtKr(POTATO.PRIZE_KR)} to the winner`,
   }),
   'moose-hit': () => ({ label: 'Hit one and keep', value: `${Math.round(MOOSE_HIT_KEEP * 100)} % of your speed` }),
 };
