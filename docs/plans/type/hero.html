@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Saira headings, tightened</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&amp;family=Saira:wdth,wght@75..125,400..900&amp;display=swap"
+    >
+    <style>
+    body {
+      margin: 0;
+    }
+    .board {
+      width: 1440px;
+      height: 900px;
+      box-sizing: border-box;
+      padding: 40px 64px;
+      background: #1d1f24;
+      color: #f4ecd8;
+      font-family: Barlow, system-ui, sans-serif;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+    .sa {
+      font-family: Saira, system-ui, sans-serif;
+    }
+    .label {
+      font:
+        600 15px / 1.4 Barlow,
+        sans-serif;
+      color: #f2c230;
+      margin-bottom: 10px;
+    }
+    .note {
+      font-size: 14px;
+      line-height: 1.45;
+      color: #a39b88;
+    }
+    /* the landing's hero (wiki/src/routes/+page.svelte), scaled to fit two side by side */
+    .hero {
+      border-radius: 14px;
+      padding: 36px 12px 32px; /* narrow sides, so each half-width mock holds the facts line on one line, as the full-width page does */
+      text-align: center;
+      background: linear-gradient(180deg, #34495a 0%, #8fb0c4 46%, #4a5560 72%, #1d1f24 100%);
+    }
+    .hero .kicker {
+      font:
+        600 13px Saira,
+        sans-serif;
+      text-transform: uppercase;
+      color: #f2c230;
+      margin: 0 0 14px;
+    }
+    .hero h1 {
+      margin: 0;
+      font-family: Saira, sans-serif;
+      font-weight: 800;
+      font-size: 104px;
+      line-height: 0.86;
+      text-transform: uppercase;
+    }
+    .hero h1 span {
+      display: block;
+      color: #f2c230;
+    }
+    .hero .tagline {
+      font:
+        600 24px / 1.1 Saira,
+        sans-serif;
+      text-transform: uppercase;
+      margin: 18px 0 0;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.4);
+    }
+    .hero hr {
+      width: 96px;
+      border: 0;
+      border-top: 5px solid #f2c230;
+      margin: 18px auto;
+    }
+    .hero .facts {
+      font:
+        700 15px Saira,
+        sans-serif;
+      text-transform: uppercase;
+      margin: 0;
+    }
+    .hero .facts i {
+      color: #f2c230;
+      font-style: normal;
+      padding: 0 0.5em;
+    }
+    /* as the landing spaces its headings today (landing.css and +page.svelte), set for Barlow Condensed */
+    .today .kicker {
+      letter-spacing: 0.32em;
+    }
+    .today h1 {
+      letter-spacing: 0.01em;
+    }
+    .today .tagline {
+      letter-spacing: 0.12em;
+    }
+    .today .facts {
+      letter-spacing: 0.1em;
+    }
+    /* tightened: the bigger the letters, the closer they sit; small capitals keep a little air, less than before */
+    .tight .kicker {
+      letter-spacing: 0.18em;
+    }
+    .tight h1 {
+      letter-spacing: -0.03em;
+    }
+    .tight .tagline {
+      letter-spacing: 0.06em;
+    }
+    .tight .facts {
+      letter-spacing: 0.06em;
+    }
+    .section {
+      font-family: Saira, sans-serif;
+      font-weight: 700;
+      font-size: 48px;
+      line-height: 1;
+      text-transform: uppercase;
+      margin: 0;
+    }
+    .section em {
+      font-style: normal;
+      color: #f2c230;
+    }
+    .card {
+      background: #262931;
+      border: 1px solid #3a3e48;
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .card strong {
+      font:
+        600 20px / 1.15 Saira,
+        sans-serif;
+      letter-spacing: -0.01em;
+    }
+    .card-text {
+      font-size: 15px;
+      line-height: 1.5;
+      color: #b8b09c;
+    }
+    </style>
+  </head>
+  <body>
+    <div class="board">
+      <div>
+        <h1
+          class="sa"
+          style="margin: 0; font-weight: 800; font-size: 46px; line-height: 1.05; letter-spacing: -0.025em"
+        >
+          Headings in Saira, set tighter: the wiki's landing hero
+        </h1>
+        <p style="margin: 8px 0 0; font-size: 17px; line-height: 1.5; color: #c9c1ad; max-width: 980px">
+          Saira is wide, and the landing's headings were spaced for the narrow Barlow Condensed. Big letters sit closer;
+          small capitals keep a little air. Running text stays in Barlow at its own spacing.
+        </p>
+      </div>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 28px">
+        <div>
+          <div class="label">As the landing spaces them today: title +0.01em, kicker 0.32em</div>
+          <div class="hero today">
+            <p class="kicker">Småland, Sweden · 57.3555° N</p>
+            <h1>Vrigstad <span>Joyride</span></h1>
+            <p class="tagline">Nothing ever happens here</p>
+            <hr>
+            <p class="facts">2 314 buildings<i>·</i>every real street<i>·</i>one borrowed Volvo 240</p>
+          </div>
+        </div>
+        <div>
+          <div class="label">Tightened: title −0.03em, tagline and facts 0.06em, kicker 0.18em</div>
+          <div class="hero tight">
+            <p class="kicker">Småland, Sweden · 57.3555° N</p>
+            <h1>Vrigstad <span>Joyride</span></h1>
+            <p class="tagline">Nothing ever happens here</p>
+            <hr>
+            <p class="facts">2 314 buildings<i>·</i>every real street<i>·</i>one borrowed Volvo 240</p>
+          </div>
+        </div>
+      </div>
+      <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 28px; align-items: start">
+        <div>
+          <div class="label">A section heading today, +0.01em</div>
+          <p class="section" style="letter-spacing: 0.01em">Fifty seconds of <em>Småland</em></p>
+        </div>
+        <div>
+          <div class="label">Tightened, −0.015em</div>
+          <p class="section" style="letter-spacing: -0.015em">Fifty seconds of <em>Småland</em></p>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 10px">
+          <div class="label" style="margin: 0">The wiki's cards: Saira −0.01em over Barlow</div>
+          <div class="card">
+            <strong>Skroten</strong
+            ><span class="card-text"
+              >Plåt-Pelle's scrapyard and workshop by the treatment plant. Sell a car, buy one, mend it and make it
+              yours.</span
+            >
+          </div>
+          <div class="card">
+            <strong>Slättsjön</strong><span class="card-text">The lake by the village. Cars don't float.</span>
+          </div>
+        </div>
+      </div>
+      <p class="note" style="margin: auto 0 0">
+        Browser mocks after the wiki's landing page and cards, not screenshots of the site. Saira at its normal width.
+      </p>
+    </div>
+  </body>
+</html>
