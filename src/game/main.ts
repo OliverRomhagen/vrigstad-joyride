@@ -1485,8 +1485,8 @@ const impactSound = new ImpactSound(sounds, groundAt, () => game.clockS, () => c
     falls.topple(i, dx, dz); const t = trunks.trunks[i]; impactSound.propDown(IMPACT.WOOD, t.x, t.z);
     if (lostMs < CRASH_MIN_MS) return;
     const cracks = crackLevel(c.dmg); crashes.crash(c, null, lostMs); impactSound.crash(c, null, lostMs, t, crackLevel(c.dmg) > cracks); };
-  // traffic keeps to its lane and isn't pushed out of walls, so it never meets a trunk; the police snap only thin trees, small birches, so the spruce forest is a way to lose them
-  loop.addStepUpdate(dt => { for (const c of cars) if (c.mode !== CarMode.AI) snapTreesAhead(c, trunks, dt, snapped, c.mode === CarMode.POLICE ? POLICE_SNAP_MAX_R_M : undefined); });
+  // traffic, and a crew's car on its lap (lab crews), keep to their lane and aren't pushed out of walls, so they never meet a trunk; the police snap only thin trees, small birches, so the spruce forest is a way to lose them
+  loop.addStepUpdate(dt => { for (const c of cars) if (c.mode !== CarMode.AI && c.mode !== CarMode.CREW) snapTreesAhead(c, trunks, dt, snapped, c.mode === CarMode.POLICE ? POLICE_SNAP_MAX_R_M : undefined); });
   let fallsDrawnS = loop.drawnS;
   loop.addFrameUpdate(() => { const now = loop.drawnS, dt = clamp(now - fallsDrawnS, 0, 0.1); fallsDrawnS = now; falls.update(dt); });
 }
