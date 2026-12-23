@@ -191,8 +191,9 @@ function streetNames(pal) {
     if (!best[r.n] || best[r.n].len < len) best[r.n] = { r, len };
   }
   const fs = Math.round(9.5 * K);
-  ctx.font = '600 ' + fs + 'px "Saira Variable","Arial Narrow",Arial,sans-serif';
-  ctx.fontStretch = 'condensed'; // Saira's 75% width: street names as long as they were in Barlow Condensed, to fit short road pieces
+  // condensed: Saira's 75% width, street names as long as they were in Barlow Condensed, to fit short road pieces. In the
+  // font string, not ctx.fontStretch, which Safari and Firefox don't have
+  ctx.font = '600 condensed ' + fs + 'px "Saira Variable","Arial Narrow",Arial,sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   const at = (p, dist) => { let acc = 0;
     for (let i = 2; i < p.length; i += 2) { const l = Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);

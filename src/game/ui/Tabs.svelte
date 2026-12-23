@@ -173,6 +173,7 @@ button:focus-visible {
     min-height: 52px;
     padding: 4px;
     font-size: 12px;
+    font-stretch: 87.5%; /* six tabs on a 360 px phone: "Settings" in Saira at its normal width all but fills its tab */
     text-align: center;
   }
   .main button :global(svg) {

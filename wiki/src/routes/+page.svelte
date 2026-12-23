@@ -117,8 +117,9 @@ const OLD_GAME_LINK_REDIRECT =
         <p class="tagline">Nothing ever happens here</p>
         <hr>
         <p class="facts">
-          <span class="fact">{data.buildings} buildings</span><i aria-hidden="true">·</i>
-          <span class="fact">every real street</span><i aria-hidden="true">·</i>
+          <span class="fact">{data.buildings} buildings<span class="visually-hidden">,</span></span
+          ><i aria-hidden="true">·</i>
+          <span class="fact">every real street<span class="visually-hidden">,</span></span><i aria-hidden="true">·</i>
           <span class="fact">one borrowed Volvo 240</span>
         </p>
         <div class="cta">
@@ -201,7 +202,7 @@ const OLD_GAME_LINK_REDIRECT =
     <section class="finale">
       <div class="wrap">
         <p class="kicker">Vrigstad is waiting</p>
-        <h2>Something is about<br>to <em>happen here</em></h2>
+        <h2>Something is about to <em>happen here</em></h2>
         <div class="cta">
           <a class="btn go" href={GAME_URL} rel="external"><Play size="1em" strokeWidth={2.5} /> Play now</a>
           <a class="btn" href={MAP_URL} rel="external"><MapIcon size="1em" strokeWidth={2.5} /> Explore the 3D map</a>
@@ -308,7 +309,7 @@ nav {
   text-align: center;
 }
 .title h1 {
-  font-size: clamp(4.5rem, min(18vw, 19vh), 12.5rem);
+  font-size: clamp(3.5rem, min(18vw, 19vh), 12.5rem); /* the floor lets "Vrigstad" fit a 320 px screen in Saira */
   line-height: 0.8; /* Saira's capitals have no accents here to clip, so the two lines can sit closer than Barlow's did */
   letter-spacing: -0.03em;
 }
@@ -361,7 +362,7 @@ nav {
   cursor: pointer;
   font-size: 1.875rem;
   line-height: 1;
-  color: color-mix(in srgb, var(--cream) 35%, transparent);
+  color: color-mix(in srgb, var(--cream) 50%, transparent); /* an empty star is part of the control: 3:1 at least */
 }
 .wanted b {
   font-weight: 400;
@@ -457,15 +458,19 @@ nav {
 }
 
 /* ---------- features ---------- */
+/* the numbers in the grid's columns, each under a gold rule like the one under the hero's tagline */
 .stats {
-  display: flex;
-  gap: clamp(24px, 6vw, 72px);
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 24px;
   margin-top: 36px;
 }
 .stats div {
-  font: 700 clamp(2.75rem, 7vw, 4.5rem) / 1 var(--font);
+  font: 700 clamp(2.75rem, 6vw, 4rem) / 1 var(--font);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  padding-top: 14px;
+  border-top: 2px solid var(--gold);
 }
 .stats small {
   display: block;
@@ -504,17 +509,21 @@ nav {
 }
 
 /* ---------- finale and footer ---------- */
+/* the page starts by day and ends at nightfall: the last section's sky darkens into the dusk behind the village below */
 .finale {
+  background: linear-gradient(var(--road) 30%, var(--dusk));
   text-align: center;
   padding-bottom: 0; /* the village at nightfall, under it, is the end of the page */
 }
+/* no forced break: balance splits it into two even lines, at a size where Saira's widest line still fits */
 .finale h2 {
-  font-size: clamp(3rem, 10vw, 6.875rem);
+  font-size: clamp(3rem, 9vw, 5.5rem);
 }
 .finale .cta {
   margin-top: 36px;
 }
 footer {
+  background: var(--dusk);
   color: var(--muted);
   font-size: 0.875rem;
 }
@@ -530,6 +539,14 @@ footer {
 }
 
 @media (max-width: 900px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 32px;
+  }
+  /* two columns of about 130 px on a 320 px phone: "6.1 km²" at the desktop floor would run into the next */
+  .stats div {
+    font-size: clamp(2.25rem, 11vw, 2.75rem);
+  }
   .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -558,12 +575,12 @@ footer {
     display: none;
   }
 }
-/* and the hero's two buttons one width */
+/* and each row of buttons, the hero's and the finale's, stacked at one width */
 @media (max-width: 480px) {
-  .title .cta {
+  .cta {
     flex-direction: column;
   }
-  .title .cta .btn {
+  .cta .btn {
     justify-content: center;
     padding-inline: 16px; /* room for the longest label on one line on a 360 px phone */
   }
