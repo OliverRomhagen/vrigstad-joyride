@@ -4,7 +4,7 @@ A proposal for [#54](https://github.com/OliverRomhagen/vrigstad-joyride/issues/5
 
 ## The decision
 
-**Kept** (November 2026). The decision rests on steps 1 to 3 here and on step 4, the shots through Rapier, with the shooting range ([#546](https://github.com/OliverRomhagen/vrigstad-joyride/pull/546), built on this), measured on desktop. The phone check that "How we decide" asks for is still open. As it says, the shots find what they hit with Rapier's ray casts (from #546 on), and the crashes, the flying furniture and the falling people build on it. ARCHITECTURE.md (Decisions) now says so too. It left the lab in #751: every player loads it, and `?lab=rapier` is ignored. Before that, Skroten's yard joined its world and knocked props came to rest on the curbs. The rest of this page is the trial as it ran, with its known limits kept up to date.
+**Kept** (November 2026). The decision rests on steps 1 to 3 here and on step 4, the shots through Rapier, with the shooting range ([#546](https://github.com/OliverRomhagen/vrigstad-joyride/pull/546), built on this), measured on desktop. The phone check that "How we decide" asks for is still open. As it says, the shots find what they hit with Rapier's ray casts (from #546 on), and the crashes, the flying furniture and the falling people build on it. ARCHITECTURE.md (Decisions) now says so too. It left the lab in #751: every player loads it, and `?lab=rapier` is ignored. The player's car drives in its world, as a dynamic body on Rapier's ray-cast vehicle, since `?lab=rapier-drive` left the lab too (#789). Before that, Skroten's yard joined its world and knocked props came to rest on the curbs. The rest of this page is the trial as it ran, with its known limits kept up to date.
 
 ## Why now
 
