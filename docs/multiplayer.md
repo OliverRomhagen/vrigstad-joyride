@@ -464,7 +464,7 @@ snapshot loses no hits, and a late or repeated one adds none. It takes no more h
 land (14 a second for a pair, refilled as it goes) or than its `shots` counter rose by; that allowance holds at most
 one second's worth, so after a stall of longer than a second (a frozen tab, a link that held snapshots back) the hits
 past it are dropped for good, never taken late. It takes them only from one whose plane
-flies within about 55 m of its own and has it within 55° of its nose, as the owner draws it, with the ammo its build
+flies within about 55 m of its own and is pointed at it, within 55° either side of its nose, as the owner draws it, with the ammo its build
 loads, and none while its own plane is just thrown (1.5 s, when no hit lands): its snapshots say so (`immune`), and
 the shooter's shots pass it then, as a plane on its wheels. A plane shot down says by whom in its snapshots (`downedBy`) while it is down, and the shooter is told when the
 plane as drawn goes down. Its `wear` and `paint` go out in its snapshots for everyone to draw, left out while they
