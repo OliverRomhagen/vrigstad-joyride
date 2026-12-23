@@ -33,7 +33,7 @@ import { CameraRig, LOOK_PITCH_K, LOOK_YAW_K } from './render/camera-rig';
 import { Cockpit } from './render/cockpit';
 import { FirstPerson } from './render/first-person';
 import data from '../../data/vrigstad.json';
-import '../fonts/barlow';
+import '../fonts/families';
 import type { RapierDrive } from './rapier-drive';
 import { tugCar } from './sim/hook';
 import { loadRapier, type RapierLabState, startRapierLab } from './rapier-lab';

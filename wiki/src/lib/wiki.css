@@ -22,10 +22,10 @@
   --ink: #0b0c10;
   --ink-lift: 0 2px 0 #0007;
   --ink-lift-up: 0 3px 0 #0008; /* the same, a notch higher: a card under the pointer */
-  --font: "Barlow Condensed", "Avenir Next Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font: "Saira Variable", "Avenir Next", "Arial Narrow", system-ui, sans-serif;
   /* hand-painted signs, such as Skroten's gate: the display font until the game has a handwritten one */
   --hand: var(--font);
-  --body: "Barlow", system-ui, sans-serif; /* running text, as in the game (src/fonts/barlow.ts, #75) */
+  --body: "Barlow", system-ui, sans-serif; /* running text, as in the game (src/fonts/families.ts, #75) */
   color-scheme: dark;
 }
 * {
@@ -83,6 +83,7 @@ h2,
 h3 {
   font-family: var(--font);
   line-height: 1.1;
+  letter-spacing: -0.02em; /* Saira is wide: big letters sit closer (docs/plans/type/, Letter spacing) */
   text-wrap: balance; /* a heading on two lines breaks into two alike */
 }
 h1 {
@@ -315,6 +316,10 @@ h2 {
 }
 :is(.data-table, .prose table) tbody th {
   font: 600 1.0625rem var(--font);
+  /* Saira at its extra-condensed width, about as narrow as Barlow Condensed was, so a long table's name column leaves its
+     description room; narrowed capitals need a little air */
+  font-stretch: 62.5%;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 /* a long table's rows faintly banded, so the eye keeps its row across; a browser without :has() shows them plain */

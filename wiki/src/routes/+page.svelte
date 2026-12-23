@@ -306,6 +306,7 @@ nav {
 .title h1 {
   font-size: clamp(4.5rem, min(18vw, 19vh), 12.5rem);
   line-height: 0.86;
+  letter-spacing: -0.03em;
 }
 .title h1 span {
   display: block;
@@ -313,7 +314,7 @@ nav {
 }
 .tagline {
   font: 600 clamp(1.25rem, 3vw, 2rem) / 1.1 var(--font);
-  letter-spacing: 0.12em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   margin: clamp(14px, 2.5vh, 22px) 0 0;
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.4);
@@ -326,7 +327,7 @@ nav {
 }
 .facts {
   font: 700 clamp(0.9375rem, 2.2vw, 1.375rem) var(--font);
-  letter-spacing: 0.1em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   margin: 0;
 }
@@ -462,7 +463,7 @@ nav {
 .stats small {
   display: block;
   font: 600 0.875rem var(--font);
-  letter-spacing: 0.2em;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--muted);
   margin-top: 6px;

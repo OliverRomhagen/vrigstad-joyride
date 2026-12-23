@@ -22,7 +22,7 @@
   line-height: 1;
   margin: 0;
   text-transform: uppercase;
-  letter-spacing: 0.01em;
+  letter-spacing: -0.02em;
 }
 .landing h2 {
   font-size: clamp(2.5rem, 7vw, 4.5rem);
@@ -33,7 +33,7 @@
 }
 .landing .kicker {
   font: 600 0.875rem var(--font);
-  letter-spacing: 0.32em;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--gold);
   margin: 0 0 14px;
@@ -63,6 +63,12 @@
   color: var(--cream);
   background: transparent;
   cursor: pointer;
+}
+/* Saira is wide: on a phone the buttons narrow on its width axis, so the longest one stays on one line */
+@media (max-width: 480px) {
+  .landing .btn {
+    font-stretch: 80%;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .landing .btn {

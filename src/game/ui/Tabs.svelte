@@ -79,7 +79,6 @@ button {
   background: transparent;
   color: var(--dim);
   font: 600 15px var(--display);
-  letter-spacing: 0.03em;
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
@@ -174,7 +173,6 @@ button:focus-visible {
     min-height: 52px;
     padding: 4px;
     font-size: 12px;
-    letter-spacing: 0.04em;
     text-align: center;
   }
   .main button :global(svg) {

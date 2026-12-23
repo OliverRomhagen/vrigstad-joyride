@@ -11,7 +11,7 @@ const { open, modelsReady, ROOT } = require('./rig');
     const css = document.createElement('style');
     css.textContent = `
     #gl { filter: saturate(1.18) contrast(1.06); }
-    #po { position: absolute; inset: 0; z-index: 60; color: #f4f1e6; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; text-align: center; text-transform: uppercase; }
+    #po { position: absolute; inset: 0; z-index: 60; color: #f4f1e6; font-family: "Saira Variable", "Arial Narrow", sans-serif; text-align: center; text-transform: uppercase; }
     #po .sky { position: absolute; inset: 0 0 auto 0; height: 34%; background: linear-gradient(to bottom, rgba(14,32,48,.82), rgba(14,32,48,0)); }
     #po .ground { position: absolute; inset: auto 0 0 0; height: 50%; background: linear-gradient(to top, #0b0f0e 0%, rgba(11,15,14,.97) 42%, rgba(11,15,14,.55) 72%, rgba(11,15,14,0) 100%); }
     #po .top { position: absolute; top: 5.2%; left: 0; right: 0; }

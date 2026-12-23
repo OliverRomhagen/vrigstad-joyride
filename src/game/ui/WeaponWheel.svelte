@@ -173,7 +173,7 @@ path.pointed {
 }
 b {
   font: 600 16px / 1 var(--display);
-  letter-spacing: 0.01em;
+  font-stretch: 75%; /* Saira narrowed, so the longest name (Guldärtpuffran) fits its slot */
 }
 .ammo {
   display: inline-flex;
