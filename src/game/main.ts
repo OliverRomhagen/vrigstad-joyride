@@ -564,7 +564,7 @@ const _q = new THREE.Quaternion();
 const _viewSize = new THREE.Vector2();   // the view's CSS size, as the loop last set it on resize: read from the renderer, not the canvas, so a frame forces no layout
 function placeCarMesh(c: Car, turn = 0, at?: Readonly<Pose>, wheels = false) {
   carMeshes.placeCar(c as RenderedCar, turn, at, wheels); // the turntable, the respray and the wheels, as for any car
-  const pose = turn ? null : liveRapierDrive()?.poseOf(c); // a Rapier-driven car is drawn at its body's own pose, not between steps
+  const pose = turn ? null : liveRapierDrive()?.drawnPose(c, loop.alpha); // a Rapier-driven car is drawn between its body's last two steps, as the camera follows it
   if (!pose) return;
   const { position: p, rotation: r } = pose;
   _q.set(r.x, r.y, r.z, r.w);
@@ -1333,6 +1333,8 @@ const startRapier = () => fencesBuilt.catch(() => NO_FENCES).then(fences => star
     .then(({ R }) => {
       const host = rapierLab?.world;
       if (host) rapierDrive = makeRapierDrive(R, host, { heightAt: hAt, bounds: BOUNDS, surfaceAt: (x, z) => roads.surfaceAt(x, z) });
+      // after the shared world's own step update, which joined the loop before this: the car takes the body's new pose in the same step
+      loop.addStepUpdate(() => { const d = liveRapierDrive(); d?.readBack(); d?.remember(); });
     })
     .catch(err => console.warn('Rapier driving failed', err));
 }).catch(err => console.warn('Rapier failed', err));

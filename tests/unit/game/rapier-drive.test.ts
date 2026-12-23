@@ -396,6 +396,39 @@ describe('rapier drive', () => {
     w.dispose();
   });
 
+  it('read back after the world steps, the car is where the body is, not a step behind', () => {
+    const rig = makeRig(),
+      c = car();
+    for (let i = 0; i < 60; i++) {
+      rig.drive.step(c, 1, 0, false, STEP_S);
+      rig.host.world.step();
+      rig.drive.readBack();
+    }
+    const body = rig.drive.poseOf(c)?.position;
+    expect(c.z).toBeCloseTo(body?.z ?? Number.NaN, 1); // the model's origin sits under the body's centre
+    expect(c.v).toBeGreaterThan(1);
+  });
+
+  it('is drawn between its last two steps: from the earlier at 0 to the latest at 1', () => {
+    const rig = makeRig(),
+      c = car();
+    let before = Number.NaN;
+    for (let i = 0; i < 60; i++) {
+      before = rig.drive.poseOf(c)?.position.z ?? Number.NaN;
+      rig.drive.step(c, 1, 0, false, STEP_S);
+      rig.host.world.step();
+      rig.drive.readBack();
+      rig.drive.remember();
+    }
+    const now = rig.drive.poseOf(c)?.position.z ?? Number.NaN;
+    expect(now).toBeLessThan(before); // moving toward −z
+    expect(rig.drive.drawnPose(c, 0)?.position.z).toBeCloseTo(before, 4);
+    expect(rig.drive.drawnPose(c, 1)?.position.z).toBeCloseTo(now, 4);
+    const half = rig.drive.drawnPose(c, 0.5)?.position.z ?? Number.NaN;
+    expect(half).toBeLessThan(before);
+    expect(half).toBeGreaterThan(now);
+  });
+
   it('removing the driven car drops its body', () => {
     const rig = makeRig(),
       c = car();

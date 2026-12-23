@@ -35,6 +35,38 @@ const BRAKE_N_PER_UNIT = 144;
 const PARKED_MS = 0.05;
 const PARKED_RAD_S = 0.05;
 const _edge = { x: 0, z: 0 };
+// below this forward speed, or backing up, the car isn't sliding, as far as the camera is concerned (m/s)
+const SLIP_FROM_MS = 1;
+
+type Vec3 = { x: number; y: number; z: number };
+type Quat = { x: number; y: number; z: number; w: number };
+/** Where a car's model goes: its origin on the ground, and its turn. */
+interface DrawnPose {
+  position: Vec3;
+  rotation: Quat;
+}
+/** A body's place and turn, flat, so it is copied without making objects. */
+type FlatPose = { x: number; y: number; z: number; qx: number; qy: number; qz: number; qw: number };
+const newPose = (): FlatPose => ({ x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 });
+function copyPose(out: FlatPose, t: Vec3 | FlatPose, q?: Quat) {
+  out.x = t.x;
+  out.y = t.y;
+  out.z = t.z;
+  if (q) {
+    out.qx = q.x;
+    out.qy = q.y;
+    out.qz = q.z;
+    out.qw = q.w;
+  } else {
+    const f = t as FlatPose;
+    out.qx = f.qx;
+    out.qy = f.qy;
+    out.qz = f.qz;
+    out.qw = f.qw;
+  }
+}
+const _between = { t: { x: 0, y: 0, z: 0 }, q: { x: 0, y: 0, z: 0, w: 1 } };
+const _drawn: DrawnPose = { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 } };
 const _fwd = { x: 0, y: 0, z: 0 };
 const _side = { x: 0, y: 0, z: 0 };
 const _contact = { x: 0, y: 0, z: 0 };
@@ -123,6 +155,9 @@ export class RapierDrive {
   private lastX = 0; // where the body left the car last step: a car moved by anything else gets its body put back
   private lastZ = 0;
   private builtGen = -1; // the registry's generation the body was made with: a mass or chassis change makes it again
+  private readonly lastPose = newPose(); // the body after the step before last, and after the last: drawnPose blends them
+  private readonly nowPose = newPose();
+  private fresh = true; // placed since remember() last ran: the next remember() starts both poses there
   private drove = false; // step() drove the car in this step, so hold() leaves it be
   private readonly pull = { ax: 0, az: 0 }; // a line pulling the player's car (m/s², along the ground): Entrahaken's tow
   private readonly shove = { x: 0, z: 0 }; // a shove to the player's car's speed in its next step (m/s): a bass blast's
@@ -133,11 +168,15 @@ export class RapierDrive {
     this.deps = deps;
   }
 
-  /** The player's car this step: drives it with the intents, and writes back where Rapier put it last step. */
-  step(c: Car, thr: number, steer: number, brake: boolean, _dt: number) {
-    // step() runs before the shared world steps, so the body holds the previous step's result: read it back now. A car
-    // the game moved since (or another car) keeps where the game put it, and place() puts the body there.
-    if (this.body && c === this.bound && Math.hypot(c.x - this.lastX, c.z - this.lastZ) <= 0.5) {
+  /**
+   * Writes where the body is into the car it was made for: called after the shared world steps (main.ts), so the car
+   * the game reads and draws between steps is the body's latest pose, not one step behind it; step() calls it again
+   * first, which changes nothing then. A car the game moved since (or another car) keeps where the game put it, and
+   * place() puts the body there.
+   */
+  readBack() {
+    const c = this.bound;
+    if (this.body && c && Math.hypot(c.x - this.lastX, c.z - this.lastZ) <= 0.5) {
       const body = this.body;
       let t = body.translation();
       const h = headingOf(body.rotation());
@@ -154,15 +193,34 @@ export class RapierDrive {
       c.h = h;
       c.vh = Math.atan2(body.linvel().x, -body.linvel().z);
       c.v = this.forwardSpeed(c);
-      c.slip = wrapAngle(c.h - c.vh);
+      // the camera turns with the slip (camera-rig.ts): slow, the velocity's direction is noise, and backing up it is half a
+      // turn, so neither counts as a slide; and capped as drive() caps it
+      c.slip =
+        c.v < SLIP_FROM_MS
+          ? 0
+          : Math.max(-DRIVING.DRIFT_MAX_SLIP, Math.min(DRIVING.DRIFT_MAX_SLIP, wrapAngle(c.h - c.vh)));
+      if (c.slip === 0) c.vh = c.h;
       // display-only: the drift effects (sparks, smoke) follow the slip angle; there is no drift state machine
       c.drift = Math.abs(c.slip) > 0.3 ? Math.sign(c.slip) : 0;
       c.charge = 0;
       c.boost = 0;
       c.loose = 0;
-      c.thr = thr;
-      c.st = steer;
     }
+  }
+
+  /** Keeps the body's pose after this step, and the one before it, for drawnPose: called after the shared world steps. */
+  remember() {
+    const body = this.body;
+    if (!body) return;
+    copyPose(this.lastPose, this.nowPose);
+    copyPose(this.nowPose, body.translation(), body.rotation());
+    if (this.fresh) copyPose(this.lastPose, this.nowPose); // just placed: nothing to come from
+    this.fresh = false;
+  }
+
+  /** The player's car this step: drives it with the intents, and writes back where Rapier put it last step. */
+  step(c: Car, thr: number, steer: number, brake: boolean, _dt: number) {
+    this.readBack();
     let carried: Carried | null = null;
     if (this.body && this.builtGen !== RAPIER_DRIVE.generation) {
       // a mass or chassis change: the driven body goes, and place() makes one with the new numbers. When it is this car's
@@ -182,6 +240,8 @@ export class RapierDrive {
     const ctl = this.controller;
     const body = this.body;
     if (!ctl || !body) return;
+    c.thr = thr;
+    c.st = steer;
     body.wakeUp(); // a parked car hold() put to sleep
     const acc = accelOf(c),
       top = topSpeedOf(c); // with Plåt-Pelle's engine tune and the EPA's limiter switch, as drive() has them
@@ -368,19 +428,52 @@ export class RapierDrive {
     return this.originOf(this.body);
   }
 
+  /**
+   * As poseOf, but between the body's last two steps, `alpha` (0 to 1) of the way from the earlier: where its model is
+   * drawn, so it moves as smoothly as the camera that follows the car between steps. Written into one object, reused.
+   */
+  drawnPose(c: Car, alpha: number) {
+    if (!this.body || c !== this.bound || Math.hypot(c.x - this.lastX, c.z - this.lastZ) > 0.5) return null;
+    const a = this.lastPose,
+      b = this.nowPose,
+      t = _between.t,
+      q = _between.q,
+      // the shorter way round: q and −q are the same turn
+      side = a.qx * b.qx + a.qy * b.qy + a.qz * b.qz + a.qw * b.qw < 0 ? -1 : 1;
+    t.x = a.x + (b.x - a.x) * alpha;
+    t.y = a.y + (b.y - a.y) * alpha;
+    t.z = a.z + (b.z - a.z) * alpha;
+    // a step turns the car by little, so the straight blend of the two, made unit again, is as good as a slerp
+    q.x = a.qx + (side * b.qx - a.qx) * alpha;
+    q.y = a.qy + (side * b.qy - a.qy) * alpha;
+    q.z = a.qz + (side * b.qz - a.qz) * alpha;
+    q.w = a.qw + (side * b.qw - a.qw) * alpha;
+    const n = Math.hypot(q.x, q.y, q.z, q.w);
+    q.x /= n;
+    q.y /= n;
+    q.z /= n;
+    q.w /= n;
+    return this.originAt(t, q, _drawn);
+  }
+
   // the model's origin is GROUND_TO_CENTRE_M below the body's centre along the body's own up axis
   private originOf(body: RAPIER.RigidBody) {
-    const t = body.translation(),
-      q = body.rotation(),
-      g = GROUND_TO_CENTRE_M;
-    return {
-      position: {
-        x: t.x - g * 2 * (q.x * q.y - q.w * q.z),
-        y: t.y - g * (1 - 2 * (q.x * q.x + q.z * q.z)),
-        z: t.z - g * 2 * (q.y * q.z + q.w * q.x),
-      },
-      rotation: q,
-    };
+    return this.originAt(body.translation(), body.rotation(), {
+      position: { x: 0, y: 0, z: 0 },
+      rotation: { x: 0, y: 0, z: 0, w: 1 },
+    });
+  }
+
+  private originAt(t: Vec3, q: Quat, out: DrawnPose) {
+    const g = GROUND_TO_CENTRE_M;
+    out.position.x = t.x - g * 2 * (q.x * q.y - q.w * q.z);
+    out.position.y = t.y - g * (1 - 2 * (q.x * q.x + q.z * q.z));
+    out.position.z = t.z - g * 2 * (q.y * q.z + q.w * q.x);
+    out.rotation.x = q.x;
+    out.rotation.y = q.y;
+    out.rotation.z = q.z;
+    out.rotation.w = q.w;
+    return out;
   }
 
   // Speed along the car's heading: forward is (sin h, −cos h) in the game's xz.
@@ -426,6 +519,7 @@ export class RapierDrive {
     body.setLinvel({ x: Math.sin(c.h) * c.v, y: 0, z: -Math.cos(c.h) * c.v }, true);
     body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.lastX = c.x;
+    this.fresh = true;
     this.lastZ = c.z;
   }
 
@@ -437,6 +531,7 @@ export class RapierDrive {
     body.setAngvel(from.av, true);
     this.lastX = from.t.x;
     this.lastZ = from.t.z;
+    this.fresh = false; // the blend goes on from the old body's poses, so a tune change doesn't hold the car still a step
   }
 
   // Four wheels: the front pair steers, the rear pair is pushed. Local forward is +z, so left is +x (as WHEEL in cars.ts).
