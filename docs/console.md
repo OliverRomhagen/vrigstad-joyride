@@ -269,7 +269,7 @@ about it:
 |---|---|---|
 | Log | writes each line and its result to the Log tab | #218 |
 | Record | keeps the lines that changed the sim, with the step they ran in, for replays | #49 |
-| Network | sends a guest's one-off commands (`enter`, `exit`) to the room's host, whose answer decides, and refuses a guest's dev command; not built yet: the prototype settles who drives which car in its own messages (`src/game/net/shared-cars.ts`) | #1, #732 |
+| Network | sends a guest's one-off commands (`enter`, `exit`) to the room's host, whose answer decides, and refuses a guest's dev command; not built yet as a hook: the prototype already sends `enter` and `exit` to the host in its own car messages, which the host's table answers (`src/game/net/shared-cars.ts`) | #1, #732 |
 
 The `source` on the call says where the line came from: `console`, `input` (a key, a touch or a gamepad button),
 `url`, `script` (binds, `exec`), `panel` or `test`. An unknown command, or
