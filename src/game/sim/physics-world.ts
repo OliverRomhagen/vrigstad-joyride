@@ -547,9 +547,15 @@ export class PhysicsWorld {
   /**
    * Marks `car` as simulated outside this world by `body` (the player's dynamic chassis, made in this world), so `follow`
    * leaves it to that body, or null to let it be a kinematic capsule again. A kinematic body already made for it is
-   * removed. The anchored props the body is about to hit, or touches, come loose, as a kinematic car knocks them.
+   * removed. The anchored props the body is about to hit, or touches, come loose, as a kinematic car knocks them. The
+   * body's collider is the car's, as a capsule's is: a shot or a look that meets it meets that car, and one from inside
+   * the car looks past it.
    */
   setDynamicDriven(car: CarBody | null, body: Body | null = null) {
+    if (this.dynamicCollider >= 0) {
+      this.carByCollider.delete(this.dynamicCollider);
+      if (this.dynamicDriven) this.carColliders.delete(this.dynamicDriven);
+    }
     this.dynamicBody = car ? body : null;
     this.dynamicCollider =
       this.dynamicBody && this.dynamicBody.numColliders() > 0 ? this.dynamicBody.collider(0).handle : -1;
@@ -559,15 +565,20 @@ export class PhysicsWorld {
       shape.spine = Math.max(0.01, spineHalf(car));
       shape.ahead = spineAhead(car);
     }
-    if (car === this.dynamicDriven) return;
-    this.dynamicDriven = car;
-    const kinematic = car ? this.carBodies.get(car) : undefined;
-    if (car && kinematic) {
-      this.carByCollider.delete(kinematic.collider(0).handle);
-      this.rapierWorld.removeRigidBody(kinematic);
-      this.carBodies.delete(car);
-      this.carColliders.delete(car);
-      this.targets.delete(kinematic);
+    if (car !== this.dynamicDriven) {
+      this.dynamicDriven = car;
+      const kinematic = car ? this.carBodies.get(car) : undefined;
+      if (car && kinematic) {
+        this.carByCollider.delete(kinematic.collider(0).handle);
+        this.rapierWorld.removeRigidBody(kinematic);
+        this.carBodies.delete(car);
+        this.carColliders.delete(car);
+        this.targets.delete(kinematic);
+      }
+    }
+    if (car && this.dynamicCollider >= 0) {
+      this.carByCollider.set(this.dynamicCollider, car);
+      this.carColliders.set(car, this.dynamicCollider);
     }
   }
 

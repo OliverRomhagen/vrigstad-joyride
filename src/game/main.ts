@@ -1335,7 +1335,7 @@ const startRapier = () => fencesBuilt.catch(() => NO_FENCES).then(fences => star
   loadRapier()   // the Rapier the shared world loaded, not a second copy
     .then(({ R }) => {
       const host = rapierLab?.world;
-      if (host) rapierDrive = makeRapierDrive(R, host, { heightAt: hAt, bounds: BOUNDS, surfaceAt: (x, z) => roads.surfaceAt(x, z), inWater, crash: (c, hit, impact, at) => crashCar(c, cars.find(o => o === hit) ?? null, impact, at) });
+      if (host) rapierDrive = makeRapierDrive(R, host, { heightAt: hAt, bounds: BOUNDS, surfaceAt: (x, z) => surfaceUnder(x, z), inWater, crash: (c, hit, impact, at) => crashCar(c, cars.find(o => o === hit) ?? null, impact, at) });   // the tyres grip on what is laid under them, paving or a car park, as the tyre sound hears it, not grass off every carriageway
       // after the shared world's own step update, which joined the loop before this: the car takes the body's new pose in the same step
       loop.addStepUpdate(() => { const d = liveRapierDrive(); d?.readBack(); d?.remember(); });
     })

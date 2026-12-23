@@ -28,9 +28,12 @@ const GROUND_TO_CENTRE_M = SUSPENSION_M + WHEEL_RADIUS_M - CONNECT_Y_M;
 const CHASSIS_HALF_H_M = 0.485;
 const EDGE_M = 4; // how far inside the world's edge the car is kept (m), as drive() does
 const G = 9.81;
-// Rapier's brake input is not newtons: 150 stopped the 1200 kg car at about 18 m/s². As a force demand through the
-// tyres, 144 N per unit gives the same deceleration (150 × 144 / 1200 = 18).
+// the foot brake's force demand through the tyres (N per unit of brakeInput()): more than they can hold, so the tyres set
+// the stop, at their grip's peak, about 14 m/s² (a test pins it), where drive() brakes at DRIVING.BRAKE_MS2 (21)
 const BRAKE_N_PER_UNIT = 144;
+// the car the body was made for, moved further than this (m) from where the body left it, was put there by the game (a
+// respawn, a teleport, another car), so the body is placed there and nothing is read back from it
+const MOVED_BY_GAME_M = 0.5;
 // a parked car this slow, moving and turning, is put to sleep (m/s, rad/s): above what the creep on a slope reaches
 const PARKED_MS = 0.05;
 const PARKED_RAD_S = 0.05;
@@ -208,7 +211,7 @@ export class RapierDrive {
    */
   readBack() {
     const c = this.bound;
-    if (this.body && c && Math.hypot(c.x - this.lastX, c.z - this.lastZ) <= 0.5) {
+    if (this.body && c && Math.hypot(c.x - this.lastX, c.z - this.lastZ) <= MOVED_BY_GAME_M) {
       const body = this.body;
       let t = body.translation();
       const h = headingOf(body.rotation());
@@ -289,7 +292,7 @@ export class RapierDrive {
       // and still where the car is, the new one takes its pose and speed, so a slider dragged mid-slide doesn't set the
       // car level and still every frame
       const old = this.body;
-      if (c === this.bound && Math.hypot(c.x - this.lastX, c.z - this.lastZ) <= 0.5)
+      if (c === this.bound && Math.hypot(c.x - this.lastX, c.z - this.lastZ) <= MOVED_BY_GAME_M)
         carried = { t: old.translation(), q: old.rotation(), lv: old.linvel(), av: old.angvel() };
       if (this.controller) this.host.world.removeVehicleController(this.controller);
       this.controller = null;
@@ -297,7 +300,7 @@ export class RapierDrive {
       this.body = null;
       this.bound = null;
     }
-    if (c !== this.bound || Math.hypot(c.x - this.lastX, c.z - this.lastZ) > 0.5) this.place(c);
+    if (c !== this.bound || Math.hypot(c.x - this.lastX, c.z - this.lastZ) > MOVED_BY_GAME_M) this.place(c);
     if (carried && this.body) this.takeOver(this.body, carried);
     const ctl = this.controller;
     const body = this.body;
@@ -575,7 +578,7 @@ export class RapierDrive {
    * it). Null when the body isn't this car's.
    */
   poseOf(c: Car) {
-    if (!this.body || c !== this.bound || Math.hypot(c.x - this.lastX, c.z - this.lastZ) > 0.5) return null;
+    if (!this.body || c !== this.bound || Math.hypot(c.x - this.lastX, c.z - this.lastZ) > MOVED_BY_GAME_M) return null;
     return this.originOf(this.body);
   }
 
@@ -584,7 +587,7 @@ export class RapierDrive {
    * drawn, so it moves as smoothly as the camera that follows the car between steps. Written into one object, reused.
    */
   drawnPose(c: Car, alpha: number) {
-    if (!this.body || c !== this.bound || Math.hypot(c.x - this.lastX, c.z - this.lastZ) > 0.5) return null;
+    if (!this.body || c !== this.bound || Math.hypot(c.x - this.lastX, c.z - this.lastZ) > MOVED_BY_GAME_M) return null;
     const a = this.lastPose,
       b = this.nowPose,
       t = _between.t,

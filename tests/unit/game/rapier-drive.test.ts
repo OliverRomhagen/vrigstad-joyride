@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { Car } from '#game/cars';
+import { type Car, DRIVING } from '#game/cars';
 import { type DriveHost, makeRapierDrive, type RapierDeps } from '#game/rapier-drive';
 import { STEP_S } from '#game/sim/fixed-step';
-import { PhysicsWorld, type PhysicsWorldOptions, type Rapier } from '#game/sim/physics-world';
+import { newSegmentHit, PhysicsWorld, type PhysicsWorldOptions, type Rapier } from '#game/sim/physics-world';
 import { RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
 import { noMods } from '#game/sim/upgrades';
 import { Surface } from '#world/data';
@@ -274,6 +274,20 @@ describe('rapier drive', () => {
     expect(remade.slip).toBeCloseTo(kept.slip, 3);
   });
 
+  it("brakes as hard as its tyres grip, short of drive()'s brake", () => {
+    const rig = makeRig(wide),
+      c = car();
+    for (let i = 0; i < 3000 && c.v < 15; i++) tick(rig, c, 1, 0, false);
+    const from = c.v;
+    expect(from).toBeGreaterThanOrEqual(15);
+    let steps = 0;
+    for (; steps < 600 && c.v > 1; steps++) tick(rig, c, 0, 0, true);
+    const decel = (from - c.v) / (steps * STEP_S);
+    // the tyres hold it at their peak, about mu × g (1.45 × 9.81 ≈ 14 m/s²): firmer than a locked wheel, softer than 21
+    expect(decel).toBeGreaterThan(12);
+    expect(decel).toBeLessThan(DRIVING.BRAKE_MS2);
+  });
+
   it('brakes as hard at any mass', () => {
     const stopsIn = () => {
       const rig = makeRig(wide),
@@ -417,6 +431,34 @@ describe('rapier drive', () => {
       drive.readBack();
     }
     expect(hits[0]).toBe(other);
+    w.dispose();
+  });
+
+  it('a shot meets the car as that car, and one fired from inside it looks past it', () => {
+    const heightfield: PhysicsWorldOptions['heightfield'] = {
+      nx: 41,
+      nz: 41,
+      sampleCoordX: i => -100 + i * 5,
+      sampleCoordZ: j => -100 + j * 5,
+      sampleHeight: () => 0,
+      heightAt: () => 0,
+    };
+    const w = new PhysicsWorld(R, { data: makeWorld({}), heightfield, props: [] }),
+      drive = makeRapierDrive(R, w, flat),
+      c = car(),
+      hit = newSegmentHit();
+    drive.step(c, 0, 0, false, STEP_S);
+    w.follow([c], null, c, c);
+    w.step();
+    drive.readBack();
+    // across the car at a door's height, from outside it: the car itself, not a wall
+    expect(w.castSegment(-10, 1, c.z, 10, 1, c.z, null, hit)).toBe(true);
+    expect(hit.car).toBe(c);
+    // from inside the car, out of its side, at a height the box surely holds: the same cast meets the car unless it is
+    // the one fired from, and then nothing is in the way
+    expect(w.castSegment(c.x, 1, c.z, c.x + 20, 1, c.z, null, hit)).toBe(true);
+    expect(hit.car).toBe(c);
+    expect(w.castSegment(c.x, 1, c.z, c.x + 20, 1, c.z, c, hit)).toBe(false);
     w.dispose();
   });
 
