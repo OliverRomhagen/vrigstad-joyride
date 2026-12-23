@@ -1,9 +1,9 @@
 // The beat of a bass box you can see (#704): a player with the sound off still sees where the music is. On every kick of
-// its piece a green ring grows out of the box's speakers, always facing the camera, gone before the next; the loop's
-// first kick a bigger one, so the beat coming back after the breath lands. With each ring a fan of rays shoots out the
+// its piece a wave train of green rings flies out of the box's speakers the way they face, as sound is drawn, gone
+// before the next; the loop's first kick a bigger one, so the beat coming back after the breath lands. With each ring a fan of rays shoots out the
 // way the speakers face, back off the load bed, so the music has a direction as well as a place. Never more than three a
-// second, whatever the piece's tempo (the flash limit). The cones pump out and ease back. With less motion asked for, a
-// ring shows once a bar only, at one size, and fades; the cones stand still and no rays fly. Rings are a pool of three,
+// second, whatever the piece's tempo (the flash limit). The cones pump out and ease back. With less motion asked for, one
+// still ring shows once a bar only, facing the camera, at one size, and fades; the cones stand still and no rays fly. Rings are a pool of three,
 // see-through, so the ink pass leaves them alone; only a box near enough is drawn. Manned as the bass cannon (#2136),
 // its rings and rays are its muzzle, bigger (ARMED_SIZE), and its turret turns to the car's `turretYaw`, the rays with it. Drawn as a comic draws them: flat green, solid, in a thick ink line.
 // It settles as you listen: past SETTLE_FROM_S near a box playing, its rings thin to every other beat, then to a bar's
@@ -38,7 +38,14 @@ const CALM_RING_S = 0.5;
 const PUMP = 0.25; // the cones push out by this share of their depth on a kick…
 const PUMP_OUT_S = 0.03; // …this fast, and ease back over PUMP_BACK_S
 const PUMP_BACK_S = 0.2;
-const TOWARDS_CAMERA_M = 0.3; // a ring stands this far in front of the speakers, so the cabinet doesn't hide half of it
+const TOWARDS_CAMERA_M = 0.3; // with less motion, its one ring stands this far in front of the speakers, so the cabinet doesn't hide half of it
+// a kick is a wave train, as sound is drawn: WAVE_RINGS rings out of the speakers, each WAVE_TRAIL_S after the one
+// ahead, flying out the way they face as they grow, the later ones fainter
+const WAVE_RINGS = 3;
+const WAVE_TRAIL_S = 0.06;
+const WAVE_FROM_M = 0.25; // a ring leaves this far out from the speakers, clear of the cabinet…
+const WAVE_OUT_M = 1.6; // …and gets this much farther (× its size)
+const WAVE_LAST = 0.45; // the train's last ring is this share as solid as its first
 const RAYS = 7; // in each ring's fan (a phone: RAYS_COARSE)
 const RAYS_COARSE = 5;
 const RAY_FAN_RAD = 0.8; // the fan's width, either side of straight back (rad)
@@ -84,8 +91,16 @@ export interface BassBoxBeatDeps {
   coarse: boolean;
 }
 
-interface Ring {
+interface WaveRing {
   mesh: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  ink: THREE.MeshBasicMaterial;
+}
+
+interface Ring {
+  /** the train's first ring */
+  mesh: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  /** the rings after it (WAVE_RINGS), in a group of their own */
+  trail: WaveRing[];
   /** the ink behind it, the ring's and the rays' outlines */
   ink: THREE.MeshBasicMaterial;
   /** its fan of rays, one instance each, flying while the ring grows */
@@ -138,6 +153,7 @@ export class BassBoxBeat {
   /** each ray's direction in the car's frame: a fan across the back, every other one tipped up more */
   private readonly rayDirs: THREE.Vector3[] = [];
   private readonly rayGroup = new THREE.Group();
+  private readonly trailGroup = new THREE.Group();
   // rings and rays are drawn once, at no opacity, before the first kick, so their shaders are built at the start, not then
   private warmed = false;
   // the box and beat the kicks of this frame are for (onKick): fields, so the callback is made once
@@ -167,6 +183,8 @@ export class BassBoxBeat {
     const ringInkGeo = new THREE.RingGeometry(RING_INNER - RING_INK, 1 + RING_INK, deps.coarse ? 24 : 32);
     this.rayGroup.name = 'bassbox_rays';
     deps.scene.add(this.rayGroup);
+    this.trailGroup.name = 'bassbox_waves';
+    deps.scene.add(this.trailGroup);
     for (let i = 0; i < RINGS; i++) {
       const mesh = new THREE.Mesh(
         geo,
@@ -218,7 +236,20 @@ export class BassBoxBeat {
       fanInk.renderOrder = 1;
       fan.add(fanInk);
       this.rayGroup.add(fan);
-      this.rings.push({ mesh, ink, rays: fan, ageS: Infinity, size: 0, fade: 1, withRays: true, box: mesh });
+      const trail: WaveRing[] = [];
+      for (let j = 1; j < WAVE_RINGS; j++) {
+        const green = mesh.material.clone(),
+          trailInk = ink.clone(),
+          ringJ = new THREE.Mesh(geo, green),
+          inkJ = new THREE.Mesh(ringInkGeo, trailInk);
+        ringJ.frustumCulled = inkJ.frustumCulled = false;
+        ringJ.renderOrder = 2;
+        inkJ.renderOrder = 1;
+        ringJ.add(inkJ);
+        this.trailGroup.add(ringJ);
+        trail.push({ mesh: ringJ, ink: trailInk });
+      }
+      this.rings.push({ mesh, trail, ink, rays: fan, ageS: Infinity, size: 0, fade: 1, withRays: true, box: mesh });
     }
   }
 
@@ -298,17 +329,39 @@ export class BassBoxBeat {
     // until it has been drawn once, it stays shown at no opacity
     mesh.visible = showing || !this.warmed;
     ring.rays.visible = (showing && !calm && ring.withRays) || !this.warmed;
-    if (!showing) return;
     const from = bassBoxCones(ring.box) ?? ring.box;
+    for (let j = 0; j < ring.trail.length; j++) {
+      const w = ring.trail[j],
+        uj = (ring.ageS - (j + 1) * WAVE_TRAIL_S) / lifeS;
+      w.mesh.visible = (!calm && uj >= 0 && uj < 1) || !this.warmed;
+      if (w.mesh.visible && this.warmed) this.moveWave(w, ring, from, uj, j + 1);
+    }
+    if (!showing) return;
     if (ring.rays.visible) this.moveRays(ring, from, u);
-    const { camera } = this.deps;
+    if (calm) {
+      // one ring, still, facing the camera
+      const { camera } = this.deps;
+      from.getWorldPosition(mesh.position);
+      mesh.position.addScaledVector(_toCamera.subVectors(camera.position, mesh.position).normalize(), TOWARDS_CAMERA_M);
+      mesh.quaternion.copy(camera.quaternion);
+      mesh.scale.setScalar((CALM_RING_M / 2) * ring.size);
+      mesh.material.opacity = RING_OPACITY * ring.fade * holdThenFade(u);
+      ring.ink.opacity = mesh.material.opacity;
+    } else this.moveWave(ring, ring, from, u, 0);
+  }
+
+  // the `j`th ring of a kick's wave train, `u` of the way through its life: out from the speakers the way they face,
+  // facing that way too, growing as it goes
+  private moveWave(w: WaveRing, ring: Ring, from: THREE.Object3D, u: number, j: number) {
+    const { mesh } = w;
     from.getWorldPosition(mesh.position);
-    mesh.position.addScaledVector(_toCamera.subVectors(camera.position, mesh.position).normalize(), TOWARDS_CAMERA_M);
-    mesh.quaternion.copy(camera.quaternion);
-    const widthM = calm ? CALM_RING_M : RING_FROM_M + (RING_TO_M - RING_FROM_M) * ease(u);
+    from.getWorldQuaternion(mesh.quaternion);
+    _dir.set(0, 0, 1).applyQuaternion(mesh.quaternion);
+    mesh.position.addScaledVector(_dir, WAVE_FROM_M + WAVE_OUT_M * ring.size * ease(u));
+    const widthM = RING_FROM_M + (RING_TO_M - RING_FROM_M) * ease(u);
     mesh.scale.setScalar((widthM / 2) * ring.size);
-    mesh.material.opacity = RING_OPACITY * ring.fade * holdThenFade(u);
-    ring.ink.opacity = mesh.material.opacity;
+    w.ink.opacity = mesh.material.opacity =
+      RING_OPACITY * ring.fade * holdThenFade(u) * (1 - ((1 - WAVE_LAST) * j) / (WAVE_RINGS - 1));
   }
 
   // the fan flies out the way the speakers face (the cones, which the cannon's turret will turn), each streak's head out
