@@ -1,0 +1,1 @@
+import"./DzyUlam1.js";
