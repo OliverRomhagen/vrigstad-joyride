@@ -124,25 +124,20 @@ const soleStripes = (legs: BoxPart[], colour: string | undefined): BoxPart[] =>
         .map((p): BoxPart => [p[0] + 0.01, 0.025, p[2] + 0.01, p[3], 0.0125, p[5], colour])
     : [];
 
-/** The two legs of a body, right (−x) then left (+x), each at its side of the hip: its boxes in the body's own space. */
-const legsOf = (b: CastBody): [right: BoxPart[], left: BoxPart[]] =>
-  (
-    [
-      [-b.legX, b.rightLeg],
-      [b.legX, b.leftLeg],
-    ] as const
-  ).map(([x, own = []]) =>
-    [...b.leg, ...own].map((p): BoxPart => [p[0], p[1], p[2], p[3] + x, p[4] + b.hipY, p[5], p[6]]),
-  ) as [BoxPart[], BoxPart[]];
+/** A pair of limbs, right (−x) then left (+x): `right`'s boxes at (−`x`, `y`) and `left`'s at (`x`, `y`), from their own
+ * space, measured from the hip or the shoulder, into the body's. */
+const pairAt = (x: number, y: number, right: BoxPart[], left: BoxPart[]): [right: BoxPart[], left: BoxPart[]] => [
+  right.map((p): BoxPart => [p[0], p[1], p[2], p[3] - x, p[4] + y, p[5], p[6]]),
+  left.map((p): BoxPart => [p[0], p[1], p[2], p[3] + x, p[4] + y, p[5], p[6]]),
+];
 
-/** The two arms of a body, right (−x) then left (+x), each at its shoulder: its boxes in the body's own space. Both
- * empty where it has no free arms. */
-const armsOf = ({ arms }: CastBody): [right: BoxPart[], left: BoxPart[]] =>
-  arms
-    ? ([-arms.x, arms.x].map(x =>
-        arms.arm.map((p): BoxPart => [p[0], p[1], p[2], p[3] + x, p[4] + arms.shoulderY, p[5], p[6]]),
-      ) as [BoxPart[], BoxPart[]])
-    : [[], []];
+/** The two legs of a body, each at its side of the hip: its boxes in the body's own space. */
+const legsOf = (b: CastBody) =>
+  pairAt(b.legX, b.hipY, [...b.leg, ...(b.rightLeg ?? [])], [...b.leg, ...(b.leftLeg ?? [])]);
+
+/** The two arms of a body, each at its shoulder: its boxes in the body's own space. Both empty where it has no free arms. */
+const armsOf = ({ arms }: CastBody) =>
+  arms ? pairAt(arms.x, arms.shoulderY, arms.arm, arms.arm) : pairAt(0, 0, [], []);
 
 // ---------- faces ----------
 // One kit for every head, sized from its box, so a new body gets a face with nothing placed by hand: two eyes, two
