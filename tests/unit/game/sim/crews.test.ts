@@ -78,6 +78,25 @@ describe('a crew (#704)', () => {
     expect(s.fromCar).toBe(true);
   });
 
+  it('keeps its line of travel along where it drives, for run-overs, crashes and dodging, which read vh', () => {
+    const { s, car, rnd } = setUp();
+    let checked = 0;
+    for (let t = 0; t < 60; t += DT) {
+      const x = car.x,
+        z = car.z;
+      stepCrew(s, SQUARE, car, false, false, DT, rnd);
+      expect(car.vh).toBe(car.h);
+      const moved = Math.hypot(car.x - x, car.z - z);
+      const nearCorner = SQUARE.lap.some(([cx, cz]) => Math.hypot(car.x - cx, car.z - cz) < 8);
+      if (s.mode !== CrewMode.CRUISE || moved < 0.05 || nearCorner) continue;
+      // along a leg, the way it moved this step is the way vh points (a corner pulls it onto the next leg's line, #2150)
+      const d = Math.atan2(car.x - x, -(car.z - z)) - car.vh;
+      expect(Math.abs(Math.atan2(Math.sin(d), Math.cos(d)))).toBeLessThan(0.05);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(100);
+  });
+
   it('waits for someone on foot in its way as long as they stand there', () => {
     const { s, car, rnd } = setUp();
     for (let t = 0; t < 20; t += DT) stepCrew(s, SQUARE, car, false, false, DT, rnd);
