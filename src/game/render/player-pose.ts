@@ -139,11 +139,14 @@ export class PlayerPose {
     return this.body(0, 0.04, 0);
   }
 
-  /** Playing with your cat (#1892): the wand held out and down in the right hand, the wrist bobbing it a little. */
-  wand(t: number) {
+  /**
+   * Playing with your cat (#1892): the right arm held out `belowRad` below level, in line with the wand in its hand
+   * (cat-wand.ts), bobbing a little.
+   */
+  wand(t: number, belowRad: number) {
     this.finger.visible = false;
     this.transmitter.visible = false;
-    this.limbs(0, 0, 0, 0, 1 + 0.06 * Math.sin(5 * t), 0.08 * Math.sin(3 * t));
+    this.limbs(0, 0, 0, 0, Math.PI / 2 - belowRad + 0.03 * Math.sin(5 * t), 0.02 * Math.sin(3 * t));
     return this.body(0, 0.05, 0);
   }
 
