@@ -30,10 +30,13 @@ const HIT_LAG_S = 0.45;
  */
 export const HIT_RANGE_M = GUN_REACH_M + 2 * PLANE_TOP_MS * HIT_LAG_S;
 /**
- * rad off the nose of the shooter as drawn here that the owner's plane may be for its hits to be taken: the guns fire
- * straight ahead, so 35° is all slack, for the shooter turning while it is drawn behind
+ * rad off the nose of the shooter as drawn here that the owner's plane may be for its hits to be taken. The guns fire
+ * straight ahead, so it is all slack for the shooter turning while it is drawn behind: the owner compares its own plane
+ * now with the shooter as it was INTERP_DELAY_MS and a link's delay ago, which aimed at this plane as it was as long
+ * again before. In the tightest turn a trainer flies, full bank just above its stall (about 1.8 rad/s), a fair hit
+ * from a few metres behind is up to 45° off at 0.2 s through the relay and 52° at 0.25 s; 55° takes both
  */
-export const HIT_CONE_RAD = (35 * Math.PI) / 180;
+export const HIT_CONE_RAD = (55 * Math.PI) / 180;
 /**
  * ms after this player's last hit on a plane that its going down is still theirs to hear of: a peer's word that this
  * player shot it down (`downedBy`) is taken only then, so a forged one shows nothing
@@ -190,6 +193,7 @@ export class ToyFights {
   private fair(they: Readonly<ToyPlaneState> | null, numbers: ToyNumbers, ammo: AmmoId) {
     const mine = this.g.plane();
     if (!mine || !they || !numbers.guns.length || ammo !== numbers.ammo) return false;
+    if (mine.immune) return false; // just thrown: none would land, so none use up the shooter's allowance either
     if (they.broken || they.wear >= 1 || they.y < FLYING_M) return false;
     // the heights are above the ground under each, which is near enough the same ground this close
     const dx = mine.x - they.x,

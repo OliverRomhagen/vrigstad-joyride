@@ -27,7 +27,8 @@ export interface ToyCarState {
  * parts, sent as the car's are. The others fire as many from where they draw it (remote-toys.ts), so their shots and
  * splats are theirs to work out, not sent. What the others' guns did to it, its `wear` (1 shot down) and its
  * `paint`, of the ammo `paintAmmo`, its owner works out and sends (sim/toy-hits.ts); while it is shot down, `downedBy`
- * says by whom. `hitsOn` is what its own guns did: the running total of hits on each player's plane it hit lately
+ * says by whom, and `immune` is true while it is in the air but no hit lands on it yet, just thrown (sim/toy-hits.ts,
+ * isImmune), so a shooter's shots pass it as its owner would refuse them. `hitsOn` is what its own guns did: the running total of hits on each player's plane it hit lately
  * (net/toy-fights.ts).
  */
 export interface ToyPlaneState {
@@ -45,6 +46,7 @@ export interface ToyPlaneState {
   paint: number;
   paintAmmo: AmmoId | null;
   downedBy?: string;
+  immune?: boolean;
   hitsOn?: HitsOn;
   build?: ToyBuild;
 }
@@ -120,6 +122,7 @@ export function copyToys(from: Toys, to: Toys): Toys {
     paint: p.paint,
     paintAmmo: p.paintAmmo,
     downedBy: p.downedBy,
+    immune: p.immune,
     build: p.build,
   });
   return to;

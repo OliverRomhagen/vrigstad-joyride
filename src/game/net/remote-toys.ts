@@ -98,7 +98,7 @@ type Shown = {
   guns: readonly MountedGun[]; // the plane's, as its build has them
   ammo: AmmoId; // what they fire
   drawn: PlaneAt; // where the plane was drawn last, which your shots are checked against
-  flying: boolean; // and whether it was in the air then, whole and not shot down: none land on it otherwise
+  flying: boolean; // and whether it was in the air then, whole, not shot down nor just thrown: none land on it otherwise
   timers: GunTimers;
   shots: number | null; // the plane's shots as last sent, null before the first
   owed: number; // shots it fired there that are still to fire here
@@ -219,7 +219,7 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
       s.plane.update(at, plane.motor ? 1 : plane.y > GLIDING_M && !down ? GLIDE_SPIN : 0, plane.broken, dt);
       s.plane.mark(plane.wear, plane.paint, plane.paintAmmo);
       Object.assign(s.drawn, at);
-      s.flying = !plane.broken && !down && plane.y > GLIDING_M;
+      s.flying = !plane.broken && !down && !plane.immune && plane.y > GLIDING_M;
     }
     const you = g.youAt(),
       far = Math.hypot(plane.x - you.x, plane.z - you.z) > SHOTS_SEEN_M;
@@ -245,7 +245,7 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
 
   /**
    * The player whose plane, as drawn last, a shot of yours passed this frame, moving from `a` to `b`; null for none. Only
-   * a plane in the air, whole and not shot down: its owner refuses hits on any other.
+   * a plane in the air, whole, not shot down and not just thrown (`immune`): its owner refuses hits on any other.
    */
   planeHit(a: Readonly<{ x: number; y: number; z: number }>, b: Readonly<{ x: number; y: number; z: number }>) {
     for (const [id, s] of this.shown) if (s.flying && shotPassesPlane(a, b, s.drawn)) return id;

@@ -35,7 +35,7 @@ import {
   throwPlane,
 } from './sim/rc-plane';
 import { aimPoint, type GunShot, type GunTimers, gunShot, newGunTimers, stepGuns, toyShotSeed } from './sim/toy-guns';
-import { downedStick, hitToy, stepHits, wornSpec } from './sim/toy-hits';
+import { downedStick, hitToy, isImmune, stepHits, wornSpec } from './sim/toy-hits';
 import {
   aimClimbMaxRad,
   buildToy,
@@ -420,6 +420,7 @@ export class RcLab {
     p.wear = plane.wear;
     p.paint = plane.paint;
     p.paintAmmo = plane.paintAmmo;
+    p.immune = !plane.onGround && isImmune(plane); // on its wheels it is low enough for the others to pass it anyway
     return sent;
   }
 

@@ -55,13 +55,17 @@ const MAX_POS_M = 1500,
   // how long after a host gives way to this one it may say where it left cars (they come in pieces of MAX_CARS)
   HANDOVER_MS = 5000,
   // how many snapshots in a row carry the room's rules after the host changes them: one may be lost, as a build's may
-  RULES_REPEATS = 3;
+  RULES_REPEATS = 3,
+  // ms between two snapshots that carry the host's rules even when they didn't change: a guest who lost all of the
+  // RULES_REPEATS still settles on them, and doesn't pass an old rule on if it takes over. About 28 bytes a second
+  RULES_REFRESH_MS = 1000;
 
 /**
  * What a player sends. `host` is whose word this player follows: their own when they host. A player starts as the
  * host of a room of one, and when two hosts meet, one gives way (Session.beats). Snapshots go 15 times a second, so
- * one may be lost; everything about cars goes reliably. The room's rules (the host's) ride the reliable welcome, and
- * the next RULES_REPEATS snapshots after they change; the toys' fights ride the snapshots (net/toy-fights.ts).
+ * one may be lost; everything about cars goes reliably. In a room with the toys, the room's rules (the host's) ride the
+ * reliable welcome, the next RULES_REPEATS snapshots after they change and a snapshot every RULES_REFRESH_MS; the
+ * toys' fights ride the snapshots (net/toy-fights.ts).
  */
 type Message = CarMessage & { host: string; snap?: Snapshot; rules?: RoomRules };
 
@@ -160,6 +164,7 @@ const isToyPlane = (p: ToyPlaneState) =>
   (p.paint === undefined || isShare(p.paint)) &&
   (p.paintAmmo === undefined || p.paintAmmo === null || AMMO_IDS.includes(p.paintAmmo)) &&
   (p.downedBy === undefined || isStr(p.downedBy)) &&
+  (p.immune === undefined || typeof p.immune === 'boolean') &&
   (p.hitsOn === undefined || isHitsOn(p.hitsOn, MAX_SEATS)) &&
   (p.build === undefined || isBuild(p.build));
 const isToys = (t: Toys) =>
@@ -247,6 +252,7 @@ export class Session {
   private ownRules: RoomRules; // the rules this player sets while they host
   private hostRules: RoomRules = { ...DEFAULT_ROOM_RULES }; // the host's, as last heard, while they don't
   private rulesLeft = 0; // as the host: snapshots that still carry the rules since they changed
+  private rulesSentAt = Number.NEGATIVE_INFINITY; // as the host: this clock when a snapshot last carried them
   private rulesAt = Number.NEGATIVE_INFINITY; // the host's time (ms) of the snapshot whose rules were last taken
   private readonly fights: ToyFights | null; // the planes' fights, with the toys
 
@@ -373,9 +379,9 @@ export class Session {
     if (this.hosting && m.host === me) {
       if (!this.welcomed.has(from)) {
         this.welcomed.add(from);
-        // the room's rules ride the first of the welcome's messages
+        // the room's rules ride the first of the welcome's messages, in a room with the toys: they are the toys' rules
         const [first = {}, ...rest] = this.cars.welcome();
-        this.send({ ...first, rules: this.ownRules }, true);
+        this.send(this.g.toys ? { ...first, rules: this.ownRules } : first, true);
         for (const w of rest) this.send(w, true);
       }
       const handingOver = clock <= (this.handoverUntil.get(from) ?? -Infinity);
@@ -502,8 +508,9 @@ export class Session {
         snap.toys.plane.hitsOn = this.fights?.hitsOn(clock);
         snap.toys.plane.downedBy = this.fights?.downedBy();
       }
-      if (this.rulesLeft > 0 && this.hosting) {
-        this.rulesLeft--;
+      if (this.hosting && g.toys && (this.rulesLeft > 0 || clock - this.rulesSentAt >= RULES_REFRESH_MS)) {
+        this.rulesLeft = Math.max(0, this.rulesLeft - 1);
+        this.rulesSentAt = clock;
         this.send({ snap, rules: this.ownRules }, false);
       } else this.send({ snap }, false);
     }

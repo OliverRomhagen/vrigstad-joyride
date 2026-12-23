@@ -470,6 +470,21 @@ describe("rc toys in a room: another player's plane fires its shots here", () =>
     expect(shotsSeen.length - before).toBeGreaterThanOrEqual(2);
   });
 
+  it('lets your shots pass a plane just thrown, which its owner would take no hit on, as one on its wheels', () => {
+    const clock = { now: 0 },
+      { remote } = remoteToys(() => clock.now),
+      g = goodToys(),
+      show = (immune: boolean) => {
+        clock.now += FRAME_MS;
+        remote.show('p', { ...g, plane: { ...g.plane, y: 20, v: 15, motor: true, immune } }, g.car);
+      },
+      through = () => remote.planeHit({ x: g.plane.x, y: 20.08, z: -5 }, { x: g.plane.x, y: 20.08, z: 5 });
+    show(true);
+    expect(through()).toBeNull();
+    show(false);
+    expect(through()).toBe('p');
+  });
+
   it('counts off, unfired, the shots of a plane further than SHOTS_SEEN_M from you', () => {
     const clock = { now: 0 },
       { remote, shotsSeen, you } = remoteToys(() => clock.now);
@@ -527,7 +542,10 @@ describe('rc toys in a room: what goes on the wire', () => {
     const toys = goodToys(),
       wire = (t: Toys) => JSON.parse(JSON.stringify(sentSnapshot({ ...blankSnapshot(), t: 0, toys: t }))).toys.plane;
     const clean = wire(toys);
-    for (const key of ['wear', 'paint', 'paintAmmo', 'hitsOn', 'downedBy']) expect(clean).not.toHaveProperty(key);
+    for (const key of ['wear', 'paint', 'paintAmmo', 'hitsOn', 'downedBy', 'immune'])
+      expect(clean).not.toHaveProperty(key);
+    expect(wire({ ...toys, plane: { ...toys.plane, immune: false } })).not.toHaveProperty('immune');
+    expect(wire({ ...toys, plane: { ...toys.plane, immune: true } })).toMatchObject({ immune: true });
     const hit = wire({
       ...toys,
       plane: {
@@ -997,6 +1015,47 @@ describe('rc toys in a room: the room’s rules', () => {
     join('c');
     run(1500);
     expect(players.get('c')!.session.rules.toyHits).toBe(ToyHits.PAINT);
+  });
+
+  it('reaches a guest who lost every snapshot that repeated a change, with a later one', () => {
+    const { players, run } = room('a', 'b'),
+      a = players.get('a')!,
+      b = players.get('b')!;
+    run(1000);
+    let lose = true;
+    const send = a.transport.send.bind(a.transport);
+    a.transport.send = (data, reliable) => {
+      if (lose && !reliable && (data as { rules?: unknown }).rules) return; // the fast channel lost it
+      send(data, reliable);
+    };
+    a.session.setRules({ toyHits: ToyHits.PAINT });
+    run(500);
+    expect(b.session.rules.toyHits).toBe(ToyHits.DAMAGE); // every repeat lost
+    lose = false;
+    run(1500);
+    expect(b.session.rules.toyHits).toBe(ToyHits.PAINT);
+  });
+
+  it('sends no rules in a room without the toys, in the welcome or the snapshots', () => {
+    const hub = new LoopbackHub();
+    let now = 0;
+    const a = quietDeps(hub, 'a', () => now),
+      b = quietDeps(hub, 'b', () => now);
+    let rulesSent = 0;
+    const send = a.transport.send.bind(a.transport);
+    a.transport.send = (data, reliable) => {
+      if ((data as { rules?: unknown }).rules) rulesSent++;
+      send(data, reliable);
+    };
+    const host = new Session(a),
+      guest = new Session(b);
+    for (; now < 3000; now += FRAME_MS) {
+      hub.advance(now);
+      host.update();
+      guest.update();
+    }
+    expect(host.hosting).toBe(true);
+    expect(rulesSent).toBe(0);
   });
 
   it('keeps the host’s rules with the guest who takes over when the host leaves', () => {

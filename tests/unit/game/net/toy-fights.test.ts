@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Commands } from '#game/commands';
 import { DEFAULT_ROOM_RULES, type RoomRules, registerRoomCommands, rulesFromUrl, ToyHits } from '#game/net/room-rules';
+import { INTERP_DELAY_MS } from '#game/net/snapshots';
 import {
   DOWN_CREDIT_MS,
   downedLine,
@@ -14,6 +15,7 @@ import {
 } from '#game/net/toy-fights';
 import type { HitsOn, ToyPlaneState } from '#game/net/toys';
 import { AmmoId } from '#game/sim/ammo';
+import { RC_PLANE } from '#game/sim/rc-plane';
 import { buildToy, DEFAULT_BUILDS, type ToyBuild } from '#game/sim/toy-parts';
 
 /** A plane in the air at (x, y above the ground, z), nose north (−z). */
@@ -34,6 +36,8 @@ const planeAt = (x: number, y: number, z: number): ToyPlaneState => ({
 });
 
 const PANG_PLANE: ToyBuild = { ...DEFAULT_BUILDS.RC_PLANE, ammo: AmmoId.PANG };
+/** m/s a toy gun's shot leaves the plane at, on top of the plane's own speed */
+const GUN_MS = buildToy(PANG_PLANE).numbers!.guns[0].gun.speedMs;
 const RATE = maxHitsPerS(buildToy(PANG_PLANE).numbers!);
 
 /**
@@ -172,6 +176,51 @@ describe("rc plane fights: the owner takes a shooter's hits from its totals", ()
     expect(off.f.hitBy('b', shooter(3), turned(HIT_CONE_RAD + 0.05), PANG_PLANE, 0)).toBe(0);
     expect(within.f.hitBy('b', shooter(3), turned(HIT_CONE_RAD - 0.05), PANG_PLANE, 0)).toBe(3);
     expect(behind.f.hitBy('b', shooter(3), turned(Math.PI), PANG_PLANE, 0)).toBe(0);
+  });
+
+  it('takes none while this plane is just thrown, and they use up none of what the shooter may land after', () => {
+    let immune = true;
+    const mine = planeAt(0, 20, 0),
+      f = new ToyFights({
+        me: 'me',
+        plane: () => ({ ...mine, immune }),
+        struck: () => false,
+        damages: () => true,
+        seatOf: () => null,
+        toast: () => {},
+      });
+    f.hitBy('b', shooter(0), null, PANG_PLANE, 0);
+    expect(f.hitBy('b', shooter(RATE, RATE), shooter(RATE, RATE), PANG_PLANE, 1000)).toBe(0);
+    immune = false; // the throw's grace is over: a second's worth lands at once
+    expect(f.hitBy('b', shooter(2 * RATE, 2 * RATE), shooter(2 * RATE, 2 * RATE), PANG_PLANE, 1000)).toBe(RATE);
+  });
+
+  it('takes a fair hit from a shooter chasing it round the tightest turn, drawn behind through the relay', () => {
+    // Both planes circle at the same rate at full bank, the shooter inside, its nose (and its shots, straight ahead) on
+    // where it drew this plane: this plane as it was LAG_S ago, so it is that far round the circle again by then. The
+    // owner checks it a link's delay later against the shooter drawn LAG_S behind, with its own plane where it is now.
+    const LINK_S = 0.2,
+      LAG_S = INTERP_DELAY_MS / 1000 + LINK_S,
+      { GRAVITY_MS2, BANK_MAX_RAD, STALL_MS } = RC_PLANE;
+    for (const v of [STALL_MS, 10, 15])
+      for (const behind of [2, 3, 5, 10, 20]) {
+        const turn = (GRAVITY_MS2 * Math.tan(BANK_MAX_RAD)) / v,
+          radius = v / turn;
+        if (behind >= radius) continue; // the shooter's circle inside this one's would have no room
+        const inner = Math.sqrt(radius * radius - behind * behind),
+          ahead = Math.acos(inner / radius), // round the circle from the shooter to where its nose meets this one's
+          flight = behind / (GUN_MS + turn * inner),
+          now = 10,
+          mine = (now * turn) % (2 * Math.PI),
+          // the shooter's angle round the circle when it was drawn here: aimed where this plane was drawn, LAG_S behind
+          theirs = (now - LAG_S) * turn - ahead - turn * (LAG_S - flight),
+          on = (r: number, a: number, h: number) => ({ ...planeAt(r * Math.cos(a), 20, r * Math.sin(a)), h }),
+          { f } = fights(on(radius, mine, mine + Math.PI));
+        expect(
+          f.hitBy('b', shooter(3), on(inner, theirs, theirs + Math.PI), PANG_PLANE, 1000),
+          `${v} m/s, ${behind} m behind`,
+        ).toBe(3);
+      }
   });
 
   it('takes none from a shooter on its wheels, broken, shot down, or not drawn here yet', () => {

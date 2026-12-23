@@ -102,7 +102,7 @@ export const sentRef = (c: CarRef): CarRef => ({ ...c, dmg: sentDmg(c.dmg) });
 
 /**
  * The copy of a player's toys that is sent: rounded as the rest of a snapshot is. The builds go as they are, and a
- * plane's wear, paint and paint's ammo only when it has any: the receiver reads one left out as none (session.ts).
+ * plane's wear, paint and paint's ammo only when it has any, and its immunity only while it lasts: the receiver reads one left out as none (session.ts).
  */
 function sentToys(t: Toys): Toys {
   const { car, plane } = t;
@@ -118,6 +118,7 @@ function sentToys(t: Toys): Toys {
   if (!sent.wear) delete sent.wear;
   if (!sent.paint) delete sent.paint;
   if (sent.paintAmmo === null) delete sent.paintAmmo;
+  if (!sent.immune) delete sent.immune;
   return {
     seat: t.seat,
     remote: t.remote,
