@@ -4,13 +4,14 @@
 // way the speakers face, back off the load bed, so the music has a direction as well as a place. Never more than three a
 // second, whatever the piece's tempo (the flash limit). The cones pump out and ease back. With less motion asked for, a
 // ring shows once a bar only, at one size, and fades; the cones stand still and no rays fly. Rings are a pool of three,
-// see-through, so the ink pass leaves them alone; only a box near enough is drawn. The muzzle of the bass cannon (#2136)
-// will be a stronger kick of the same rings and rays. Drawn as a comic draws them: flat green, solid, in a thick ink line.
+// see-through, so the ink pass leaves them alone; only a box near enough is drawn. Manned as the bass cannon (#2136),
+// its rings and rays are its muzzle, bigger (ARMED_SIZE), and its turret turns to the car's `turretYaw`, the rays with it. Drawn as a comic draws them: flat green, solid, in a thick ink line.
 import * as THREE from 'three';
 import { EPA_GREEN } from '#game/cast/epa-gang';
-import { notesBetween, type Piece } from '#game/sim/sounds/music';
+import { eachKick, type KickTrack, kickTrack } from '#game/sim/bass-cannon';
+import type { Piece } from '#game/sim/sounds/music';
 import { col } from '#world/three-legacy';
-import { bassBoxCones } from './car-parts/bass-box';
+import { bassBoxCones, bassBoxTurret } from './car-parts/bass-box';
 import { INK_COLOR } from './ink-flag';
 
 /** a box farther than this from the camera (m) shows no rings, and its cones don't pump */
@@ -20,6 +21,7 @@ const RING_S = 0.35;
 const RING_FROM_M = 0.3; // its width as it comes and as it goes
 const RING_TO_M = 1.8;
 const RING_LOOP_START = 1.4; // the loop's first kick, after the breath, × the ring's size
+const ARMED_SIZE = 1.5; // a manned cannon's rings and rays, × their size: its blast reaches far past the music's
 const RING_OPACITY = 0.9; // flat and solid, as a comic draws it: it holds, then fades (holdThenFade)
 const RING_INNER = 0.82; // the hole, as a share of the ring's radius
 // the comic look: every ring and ray is drawn in the ink's colour behind, a little bigger, so it has an outline
@@ -45,10 +47,15 @@ const RAY_WIDTH_PER_M = 0.005; // about 3 px of a 720 px tall view at 60°
 const RAY_OPACITY = 0.95; // holding and fading as the ring does
 const UP = new THREE.Vector3(0, 1, 0);
 
-/** One box to show the beat of: the car's model, and the beat its music has got to (null while it has none). */
+/**
+ * One box to show the beat of: the car's model, the beat its music has got to (null while it has none), how far its
+ * turret is turned (the car's `turretYaw`) and whether it is manned as the cannon.
+ */
 export interface BeatBox {
   readonly mesh: THREE.Object3D;
   readonly beat: number | null;
+  readonly yaw: number;
+  readonly armed: boolean;
 }
 
 export interface BassBoxBeatDeps {
@@ -99,9 +106,8 @@ const holdThenFade = (u: number) => (u < 0.5 ? 1 : 2 * (1 - u));
 export class BassBoxBeat {
   private readonly rings: Ring[] = [];
   private readonly seen = new WeakMap<THREE.Object3D, Seen>();
-  /** the kicks' beats within one loop of the piece, in order */
-  private readonly kicks: number[];
-  private readonly loopBeats: number;
+  /** the piece's kicks */
+  private readonly kicks: KickTrack;
   private readonly secondsPerBeat: number;
   private next = 0;
   /** each ray's direction in the car's frame: a fan across the back, every other one tipped up more */
@@ -112,15 +118,13 @@ export class BassBoxBeat {
   // the box and beat the kicks of this frame are for (onKick): fields, so the callback is made once
   private kickBox: THREE.Object3D | null = null;
   private kickSeen: Seen | null = null;
+  private kickArmed = false;
   private kickNow = 0;
 
   constructor(private readonly deps: BassBoxBeatDeps) {
     const { piece } = deps;
-    this.loopBeats = piece.loopBars * piece.beatsPerBar;
     this.secondsPerBeat = 60 / piece.bpm;
-    this.kicks = notesBetween(piece, 0, this.loopBeats)
-      .filter(n => n.voice === deps.kickVoice)
-      .map(n => n.startBeat);
+    this.kicks = kickTrack(piece, deps.kickVoice);
     const geo = new THREE.RingGeometry(RING_INNER, 1, deps.coarse ? 24 : 32);
     const rayCount = deps.coarse ? RAYS_COARSE : RAYS;
     for (let i = 0; i < rayCount; i++) {
@@ -208,10 +212,13 @@ export class BassBoxBeat {
       } else {
         this.kickBox = box.mesh;
         this.kickSeen = seen;
+        this.kickArmed = box.armed;
         this.kickNow = beat;
-        this.kicksBetween(seen.lastBeat, beat);
+        eachKick(this.kicks, seen.lastBeat, beat, this.onKick);
         seen.lastBeat = beat;
       }
+      const turret = bassBoxTurret(box.mesh);
+      if (turret) turret.rotation.y = box.yaw;
       const cones = bassBoxCones(box.mesh);
       if (cones) cones.scale.z = calmMotion.matches || !near ? 1 : 1 + PUMP * pump(seen.sinceKickS);
     }
@@ -219,27 +226,15 @@ export class BassBoxBeat {
     this.warmed = true;
   }
 
-  // calls `kick` for each kick in (from, to], beats counted from the piece's start, with whether it is a bar's first and
-  // the loop's first (on its first beat, a kick played a little behind the grid included)
-  private kicksBetween(from: number, to: number) {
-    const { kicks, loopBeats } = this;
-    const { beatsPerBar } = this.deps.piece;
-    for (let repeat = Math.floor(from / loopBeats); repeat * loopBeats <= to; repeat++)
-      for (const k of kicks) {
-        const beat = repeat * loopBeats + k;
-        if (beat > from && beat <= to) this.onKick(beat, k % beatsPerBar < 1, k < 1);
-      }
-  }
-
   // one kick of the box this frame is for: the cones pump from it, and a ring fires unless one did too lately
-  private onKick(kickBeat: number, barStart: boolean, loopStart: boolean) {
+  private readonly onKick = (kickBeat: number, loopStart: boolean, barStart: boolean) => {
     const seen = this.kickSeen;
     if (!seen || !this.kickBox) return;
     seen.sinceKickS = (this.kickNow - kickBeat) * this.secondsPerBeat;
     if (this.deps.calmMotion.matches ? !barStart : seen.sinceRingS - seen.sinceKickS < RING_GAP_S) return;
     seen.sinceRingS = seen.sinceKickS;
-    this.fire(this.kickBox, seen.sinceKickS, loopStart ? RING_LOOP_START : 1);
-  }
+    this.fire(this.kickBox, seen.sinceKickS, (loopStart ? RING_LOOP_START : 1) * (this.kickArmed ? ARMED_SIZE : 1));
+  };
 
   private fire(box: THREE.Object3D, ageS: number, size: number) {
     const ring = this.rings[this.next];

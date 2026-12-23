@@ -192,7 +192,7 @@ import { GO_REFUSAL, KIOSK, type Place, Places, SAFEHOUSES } from './places';
 import { flipLimiter, flipNeon } from './sim/upgrades';
 import { flipBassBox, turnBassBox } from './sim/parts/bass-box';
 import { RendererKind } from './sim/renderer-kind';
-import { CAT_SCRATCH_HP, canHurt, CRASH_MIN_MS, crackLevel, LOW_HP, hurt, newHealth, registerCarDamageCommand, registerHealthCommands } from './health';
+import { CAT_SCRATCH_HP, canHurt, CRASH_MIN_MS, crackLevel, damageCar, LOW_HP, hurt, newHealth, registerCarDamageCommand, registerHealthCommands } from './health';
 import { type FootMoves, HOME, HOP, standAt } from './player';
 import { EMOTE_REFUSAL, type EmoteRefusal, type Emoting, registerEmoteCommand } from './emotes';
 import { PlayerPose } from './render/player-pose';
@@ -1326,6 +1326,7 @@ const gunLook = ownRifle ? (weapon: WeaponId | null) => { const held = weapon ==
 const pickadoll = new Pickadoll({ get steeringToy() { return !!rc?.steering; }, get toyGunsInHand() { return !!rc?.gunsInHand; }, tow: (ax, az) => { towPull.ax = ax; towPull.az = az; rapierDrive?.pullBy(ax, az); }, ownWeapons: ownRifle ? [ownRifle, { weapon: WeaponId.ENTRAHAKEN, replaces: WeaponId.MINIGUN }] : undefined, gunLook, input, commands, items, inventory: game.inventory, canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, holdPicture: s => loop.holdPicture(s), firstPerson, get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
   fx: new ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null, sounds: new WeaponSound(sounds),
   landed: (x, y, z, kind) => heist?.shotLanded(x, y, z, kind),   // with ?lab=heist too, a shot at a street lamp's head breaks it
+  shotCar: c => crews?.provoke(c),   // with ?lab=crews, a shot at EPA-gänget's car turns them on you
   hitTarget: (i, x, y, z) => gallery.hit(i, x, y, z) });
 inventoryScreen.refresh();   // a character's own weapons are in the inventory now: the Bag plate shows them from the start
 const gallery = new ShootingGallery({ $, game, player, get stars() { return wanted.stars; }, toast, range: () => rapierLab, weapons: { lend: () => pickadoll.lend(), giveBack: () => pickadoll.giveBack() }, records, rnd: makeRnd(5451), camera, chime: () => sounds.play(SOUND.RANGE_HIT),   // rnd: the end lines' own stream
@@ -1348,12 +1349,18 @@ if (lab.on('heist')) Promise.all([import('./heist-lab'), import('./heist-hud'), 
 }).catch(err => console.warn('Lab: heist failed', err));
 
 // ?lab=crews: EPA-gänget hang behind their gang EPA in the car park behind Hemköp, and now and then all get in and cruise
-// a lap or two of the village (#704: src/game/crews-lab.ts, the rules in sim/crews.ts, the members in render/crew-members.ts)
+// a lap or two of the village (#704: src/game/crews-lab.ts, the rules in sim/crews.ts, the members in render/crew-members.ts).
+// Shoot or ram their car and their DJ fires the bass box at you as the bass cannon (#2136, bass-cannon-blasts.ts)
 let crews: CrewsLab | null = null;
-if (lab.on('crews')) Promise.all([import('./crews-lab'), import('./render/crew-members')]).then(([m, r]) => {
+if (lab.on('crews')) Promise.all([import('./crews-lab'), import('./render/crew-members'), import('./bass-cannon-blasts'), import('./sim/bass-cannon')]).then(([m, r, b, k]) => {
+  const blasts = new b.BassCannonBlasts({ crowd, ragdolls, player, get pcar() { return game.inCar ? game.pcar : null; }, shovePlayer, shake,
+    shoveCar: (c, dvx, dvz) => { if (rapierDrive) rapierDrive.shoveBy(dvx, dvz); else tugCar(c, dvx, dvz, 1); },   // over a step of 1 s, tugCar adds the whole shove at once
+    damageCar: (c, n) => { if (!health.god) damageCar(c, n); } });
+  const cannon = { kicks: k.kickTrack(PIECES[PIECE.EPA_DUNK], EPA_DUNK_VOICE.KICK), get driving() { return game.inCar ? game.pcar : null; }, beatOf: (c: Car) => bassBoxes.beatOf(meshed(c)), blast: blasts.blast.bind(blasts), toast };
   const run: CrewsLab = new m.CrewsLab({ addCar: (type, x, z, h, mode, colour) => addCar(type, x, z, h, mode, carMeshes.pickModel(type), colour), removeCar, placeCar: c => loop.placeAfterSteps(c), cars,
-    get started() { return game.started; }, get you() { return game.inCar && game.pcar ? game.pcar : player; } });
-  const members: CrewMembers = new r.CrewMembers({ scene, crews: run.crews, groundAt, now: () => loop.drawnS });
+    get started() { return game.started; }, get you() { return game.inCar && game.pcar ? game.pcar : player; }, cannon });
+  run.registerCommands(commands);   // crews angry
+  const members: CrewMembers = new r.CrewMembers({ scene, crews: run.crews, groundAt, now: () => loop.drawnS, mans: c => run.mans(c), meshOf: c => meshed(c).mesh });
   crews = run;
   loop.addStepUpdate(dt => { members.remember(); run.step(dt); members.place(); }, PerfSection.TRAFFIC);   // remembered first, so they are drawn between where the step starts and leaves them
   loop.addFrameUpdate(members.draw, PerfSection.CROWD_MESHES);
@@ -1523,7 +1530,7 @@ loop.addFrameUpdate(() => { if (game.started) ambienceSound.update(camera.positi
 const placedMusic = new PlacedMusic({ pieces: PIECES, sound: sounds, maxVoices: coarse ? MUSIC_VOICES.PHONE : MUSIC_VOICES.DESKTOP, scoreOn: () => music.isPlaying, yieldsToScore: coarse, now: () => performance.now() / 1000 });
 loop.addFrameUpdate(() => { if (game.started) placedMusic.update(game.paused); }, PerfSection.AUDIO);
 // the bass boxes (src/game/bass-boxes.ts, #704): a car wearing one plays EPA-dunk from it and shows its beat; EPA-gänget's gang EPA (lab crews) wears one
-const bassBoxes = new BassBoxes({ cars: cars as RenderedCar[], music: placedMusic, piece: PIECE.EPA_DUNK, beat: new BassBoxBeat({ scene, camera, calmMotion, coarse, piece: PIECES[PIECE.EPA_DUNK], kickVoice: EPA_DUNK_VOICE.KICK }) });
+const bassBoxes = new BassBoxes({ cars: cars as RenderedCar[], music: placedMusic, piece: PIECE.EPA_DUNK, armed: c => !!crews?.armed(c), beat: new BassBoxBeat({ scene, camera, calmMotion, coarse, piece: PIECES[PIECE.EPA_DUNK], kickVoice: EPA_DUNK_VOICE.KICK }) });
 let boxesDrawnS = 0;
 loop.addFrameUpdate(() => { const now = loop.drawnS, dt = clamp(now - boxesDrawnS, 0, 0.1); boxesDrawnS = now; if (game.started) bassBoxes.update(dt); }, PerfSection.CAR_MESHES);
 const stepSound = new StepSound(sounds, groundAt, surfaceUnder, inWater);

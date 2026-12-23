@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { BassBoxBeat, BEAT_SEEN_M, pump } from '#game/render/bass-box-beat';
-import { BASS_BOX_DRAWER, bassBoxCones } from '#game/render/car-parts/bass-box';
+import { BASS_BOX_DRAWER, bassBoxCones, bassBoxTurret } from '#game/render/car-parts/bass-box';
 import type { PartTarget } from '#game/render/car-parts/index';
 import { BODY_NODE } from '#game/render/vehicle-registry';
 import { BASS_BOX_OPTIONS } from '#game/sim/parts/bass-box';
@@ -53,7 +53,8 @@ function setup({ calm = false, atM = 10 } = {}) {
         c instanceof THREE.Mesh && c.visible && (c.material as THREE.MeshBasicMaterial).opacity > 0,
     );
   // the beat moves from `from` to `to` in one frame of `dt`
-  const frame = (beatNow: number, dt = 0.016) => beat.update([{ mesh: box, beat: beatNow }], dt);
+  const frame = (beatNow: number, dt = 0.016, yaw = 0, armed = false) =>
+    beat.update([{ mesh: box, beat: beatNow, yaw, armed }], dt);
   return { beat, box, cones, rings, frame };
 }
 
@@ -81,6 +82,22 @@ describe('BassBoxBeat', () => {
     frame(8.98, 0.38);
     frame(9.02, 0.016);
     expect(rings()[0].scale.x).toBeLessThan(big);
+  });
+
+  it("turns the box's turret as the car's turretYaw says, the rays out of its speakers with it", () => {
+    const { frame, box } = setup();
+    frame(0.9, 0.016, 1.2);
+    expect(bassBoxTurret(box)?.rotation.y).toBeCloseTo(1.2);
+  });
+
+  it('fires bigger rings from a box manned as the cannon', () => {
+    const music = setup();
+    music.frame(0.9);
+    music.frame(1.05);
+    const cannon = setup();
+    cannon.frame(0.9, 0.016, 0, true);
+    cannon.frame(1.05, 0.016, 0, true);
+    expect(cannon.rings()[0].scale.x).toBeCloseTo(music.rings()[0].scale.x * 1.5);
   });
 
   it('shows no kicks it missed: a box coming near, or a stall of more than a beat', () => {
@@ -133,10 +150,10 @@ describe('BassBoxBeat', () => {
     const rings = scene.children.filter((c): c is THREE.Mesh => c instanceof THREE.Mesh);
     let fired = 0;
     const before = rings.map(() => Infinity);
-    beat.update([{ mesh: box, beat: 0.5 }], 0.016);
+    beat.update([{ mesh: box, beat: 0.5, yaw: 0, armed: false }], 0.016);
     // a second of frames: 10 kicks. A ring is new when it shows where it was hidden, or smaller than the frame before
     for (let t = 0.016; t <= 1; t += 0.016) {
-      beat.update([{ mesh: box, beat: 0.5 + t * 10 }], 0.016);
+      beat.update([{ mesh: box, beat: 0.5 + t * 10, yaw: 0, armed: false }], 0.016);
       rings.forEach((r, i) => {
         const size = r.visible ? r.scale.x : Infinity;
         if (r.visible && size < before[i]) fired++;

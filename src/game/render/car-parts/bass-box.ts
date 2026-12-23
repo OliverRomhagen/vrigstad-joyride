@@ -2,27 +2,32 @@
 // the Duett's bed measured from its `trim_darker` sides: 0.90 to 2.13 m back). A borrowed milk crate, a steel turntable,
 // and on it a black cabinet facing backwards with two cones, gang-green caps and a green strip of light, the slow-vehicle
 // triangle on each side and a BMX handlebar on its front, where whoever fires it as a cannon will hold it (#2136). All
-// above the crate turns about the turntable's middle (TURRET_NODE). The cones pump with the music's kick, from outside
+// above the crate turns about the turntable's middle (TURRET_NODE), with the spot behind the handlebar where the gunner
+// stands (GUNNER_NODE), as the car's `turretYaw` says (sim/car-mount.ts, set by bass-box-beat.ts). The cones pump with the music's kick, from outside
 // (render/bass-box-beat.ts, through bassBoxCones). Its own materials and geometry are the drawer's: freed when the
 // option changes or the car goes (the car frees `materials`).
 import * as THREE from 'three';
 import { EPA_GREEN } from '#game/cast/epa-gang';
 import { BODY_NODE } from '#game/render/vehicle-registry';
-import { BASS_BOX_OPTIONS, BASS_BOX_SPEAKER } from '#game/sim/parts/bass-box';
+import { BASS_BOX_DEPTH_M, BASS_BOX_MOUNT, BASS_BOX_OPTIONS, BASS_BOX_SPEAKER } from '#game/sim/parts/bass-box';
 import { col } from '#world/three-legacy';
 import type { PartDrawer, PartTarget } from './index';
 
 const BOX_NODE = 'parts_bassbox'; // not 'body_' (the paint's) and not 'glass_' (the damage's cracks)
-/** the group that turns on the turntable: a cannon later sets only its `rotation.y` */
+/** the group that turns on the turntable: the cannon sets only its `rotation.y` */
 const TURRET_NODE = 'parts_bassbox_turret';
+/** where the gunner stands, on the bed behind the handlebar, facing the box: it turns with the turret */
+const GUNNER_NODE = 'parts_bassbox_gunner';
+/** how far behind the handlebar the gunner's feet are (m) */
+const GUNNER_BACK_M = 0.25;
 /** the cones and their caps, one group at the cabinet's rear face: scaled along z, they pump */
 const CONES_NODE = 'parts_bassbox_cones';
 
 const CRATE = { w: 0.44, h: 0.26, d: 0.36 }; // m
 const DISC = { r: 0.22, h: 0.04 };
-const CABINET = { w: 1, h: 0.55, d: 0.45 };
-// the cabinet's rear face meets BASS_BOX_SPEAKER: the box stands on the bed under it, its middle half a cabinet ahead
-const BOX_Z = BASS_BOX_SPEAKER.z - CABINET.d / 2;
+const CABINET = { w: 1, h: 0.55, d: BASS_BOX_DEPTH_M };
+// the box stands on the bed under the mount's turntable, half a cabinet ahead of BASS_BOX_SPEAKER, its rear face
+const BOX_Z = BASS_BOX_MOUNT.pivot.z;
 const FLOOR_Y = BASS_BOX_SPEAKER.y - CABINET.h / 2 - DISC.h - CRATE.h;
 const CONE = { outerR: 0.19, innerR: 0.11, depth: 0.05, apartM: 0.25, proudM: 0.01 };
 const CAP = { r: 0.07, h: 0.03 };
@@ -54,7 +59,9 @@ for (const g of [crateGeo, cabinetGeo, stripGeo, discGeo, coneGeo, capGeo, trian
 /** What stands on a model: the group and its materials. Per model root, so the loop looks nothing up by name. */
 interface Built {
   group: THREE.Group;
+  turret: THREE.Group;
   cones: THREE.Group;
+  gunner: THREE.Object3D;
   materials: THREE.Material[];
 }
 const builtOn = new WeakMap<THREE.Object3D, Built>();
@@ -125,22 +132,37 @@ function build(): Built {
       mesh(postGeo, steel, side * (BAR.length / 2 - GRIP.length), midY, frontZ - BAR.offM / 2),
       mesh(gripGeo, green, side * (BAR.length / 2 + GRIP.length / 2), midY, barZ),
     );
-  return { group, cones, materials: [crate, steel, cabinet, cone, sign, green] };
+  // on the bed's floor, under the turret's crate; facing +z, as the cast does, which is the box
+  const gunner = new THREE.Object3D();
+  gunner.name = GUNNER_NODE;
+  gunner.position.set(0, -CRATE.h, barZ - GUNNER_BACK_M);
+  turret.add(gunner);
+  return { group, turret, cones, gunner, materials: [crate, steel, cabinet, cone, sign, green] };
+}
+
+// what stands on a car's model, given the model's root or the car's group that holds it
+function builtOnCar(car: THREE.Object3D): Built | null {
+  const own = builtOn.get(car);
+  if (own) return own;
+  for (const child of car.children) {
+    const built = builtOn.get(child);
+    if (built) return built;
+  }
+  return null;
 }
 
 /**
  * The cones of the box on a car's model, given the model's root or the car's group that holds it, null while it wears
- * none. Asked again each frame: the box is built anew when the car's parts change, and the old one is gone.
+ * none. Asked again each frame: the box is built anew when the car's parts change, and the old one is gone. So are the
+ * turret and the gunner's spot below.
  */
-export function bassBoxCones(car: THREE.Object3D): THREE.Object3D | null {
-  const own = builtOn.get(car);
-  if (own) return own.cones;
-  for (const child of car.children) {
-    const built = builtOn.get(child);
-    if (built) return built.cones;
-  }
-  return null;
-}
+export const bassBoxCones = (car: THREE.Object3D): THREE.Object3D | null => builtOnCar(car)?.cones ?? null;
+
+/** The box's turret, which turns as the car's `turretYaw` says. */
+export const bassBoxTurret = (car: THREE.Object3D): THREE.Object3D | null => builtOnCar(car)?.turret ?? null;
+
+/** Where the gunner stands on the bed, facing the box along its +z. */
+export const bassBoxGunnerSpot = (car: THREE.Object3D): THREE.Object3D | null => builtOnCar(car)?.gunner ?? null;
 
 export const BASS_BOX_DRAWER: PartDrawer = {
   apply({ root, materials }: PartTarget, id) {

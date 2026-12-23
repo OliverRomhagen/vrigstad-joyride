@@ -914,6 +914,42 @@ export function blastPush(
   return true;
 }
 
+/** what a cone's push is down to at its far end, as a share of its tip's */
+const CONE_EDGE = 0.4;
+
+/**
+ * How hard a cone from (cx, cz), `reachM` metres long, opening `halfRad` either side of `heading` (rad, 0 north, as a
+ * car's), reaches (x, z): 0 outside it, 1 at its tip, falling to CONE_EDGE at its end. Writes the way it pushes what
+ * stands there to `out`, a unit vector away from the tip, along the cone's line at the very tip. A bass blast's
+ * (bass-cannon.ts), as blastPush is a round blast's.
+ */
+export function conePush(
+  cx: number,
+  cz: number,
+  heading: number,
+  reachM: number,
+  halfRad: number,
+  x: number,
+  z: number,
+  out: { dx: number; dz: number },
+): number {
+  const ex = x - cx,
+    ez = z - cz,
+    d = Math.hypot(ex, ez);
+  if (d > reachM) return 0;
+  const fx = Math.sin(heading),
+    fz = -Math.cos(heading);
+  if (d > 0.01) {
+    // within the opening: the angle between the cone's line and the way to (x, z)
+    if ((ex * fx + ez * fz) / d < Math.cos(halfRad)) return 0;
+    out.dx = ex / d;
+    out.dz = ez / d;
+  } else {
+    out.dx = fx;
+    out.dz = fz;
+  }
+  return 1 - (1 - CONE_EDGE) * (d / reachM);
+}
 const _nearPeople: number[] = [],
   _nearCars: number[] = [];
 const SIGHT_CAR_REACH = 1.5; // a car can be met within this many of its lengths from its middle: hitAt's box, corner to corner

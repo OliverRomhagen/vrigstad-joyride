@@ -42,6 +42,7 @@ export const EPA_CREW: CrewDef = {
   name: 'EPA-gänget',
   colour: EPA_GREEN,
   members: [EPA_GANG[EpaGangId.EPA], EPA_GANG[EpaGangId.EPA_GIRL], EPA_GANG[EpaGangId.EPA_SHORT]],
+  gunner: 2, // the DJ, at the bass box's handlebar
   ride: GANG_EPA,
   // from Torget north on Växjövägen, east through the car park, south down Korpral Gräns Väg and back west along
   // Ägostigen: about 440 m, a minute at 30 km/h (points from data/vrigstad.json's roads)

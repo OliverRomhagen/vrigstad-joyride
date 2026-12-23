@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import { BassCannonBlasts } from '#game/bass-cannon-blasts';
+import type { Car } from '#game/cars';
+import type { Npc } from '#game/pedestrians';
+import { BASS_CANNON } from '#game/sim/bass-cannon';
+
+const SOUTH = Math.PI; // the blasts below go south (+z) from the origin
+
+function setUp(pcar: Car | null = null) {
+  const npcs = [
+    { x: 0, z: 2 }, // near the tip
+    { x: 0, z: 9 }, // far down the cone
+    { x: 8, z: 1 }, // off to its side
+  ] as Npc[];
+  const knocked: Npc[] = [],
+    shoves: number[][] = [],
+    carShoves: number[][] = [],
+    dents: number[] = [];
+  const player = { x: 0, z: 4 };
+  const blasts = new BassCannonBlasts({
+    crowd: { npcs },
+    ragdolls: {
+      push: n => {
+        knocked.push(n);
+        return true;
+      },
+    },
+    player,
+    pcar,
+    shovePlayer: (dx, dz, hp) => {
+      shoves.push([dx, dz, hp]);
+      return true;
+    },
+    shoveCar: (_c, dvx, dvz) => carShoves.push([dvx, dvz]),
+    damageCar: (_c, n) => dents.push(n),
+    shake: () => {},
+  });
+  return { blasts, npcs, knocked, shoves, carShoves, dents, player };
+}
+
+describe('a bass cannon blast (#2136)', () => {
+  it('knocks over the people near its tip on a kick, and everyone in the cone on the drop', () => {
+    const kick = setUp();
+    kick.blasts.blast(0, 0, SOUTH, BASS_CANNON.KICK);
+    expect(kick.knocked).toEqual([kick.npcs[0]]);
+    const drop = setUp();
+    drop.blasts.blast(0, 0, SOUTH, BASS_CANNON.DROP);
+    expect(drop.knocked).toEqual([drop.npcs[0], drop.npcs[1]]);
+  });
+
+  it('shoves you away from it and hurts you on foot', () => {
+    const { blasts, shoves } = setUp();
+    expect(blasts.blast(0, 0, SOUTH, BASS_CANNON.DROP)).toBe(true);
+    const [dx, dz, hp] = shoves[0];
+    expect(dx).toBeCloseTo(0);
+    expect(dz).toBeGreaterThan(1);
+    expect(hp).toBe(BASS_CANNON.DROP.hp);
+  });
+
+  it('throws the car you drive aside and dents it, and leaves you be', () => {
+    const car = { x: 0, z: 5 } as Car;
+    const { blasts, shoves, carShoves, dents } = setUp(car);
+    expect(blasts.blast(0, 0, SOUTH, BASS_CANNON.DROP)).toBe(true);
+    expect(shoves).toHaveLength(0);
+    expect(carShoves[0][1]).toBeGreaterThan(3);
+    expect(dents).toEqual([BASS_CANNON.DROP.carDmg]);
+  });
+
+  it('misses you outside its cone', () => {
+    const { blasts, shoves, player } = setUp();
+    player.x = 6;
+    player.z = -2;
+    expect(blasts.blast(0, 0, SOUTH, BASS_CANNON.DROP)).toBe(false);
+    expect(shoves).toHaveLength(0);
+  });
+});

@@ -33,6 +33,8 @@ export interface CrewDef {
   readonly colour: string;
   /** its members, from the cast (src/game/cast/) */
   readonly members: readonly CastPerson[];
+  /** which of them mans its car's mount when the crew turns on you (crews-lab.ts), by index in `members`; none when left out */
+  readonly gunner?: number;
   readonly ride: CrewRide;
   /** the closed loop of road points (m) it cruises, as a patrol drives its round */
   readonly lap: PatrolRoute;

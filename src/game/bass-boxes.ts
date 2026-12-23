@@ -16,6 +16,8 @@ export interface BassBoxesDeps {
   beat: Pick<BassBoxBeat, 'update'>;
   /** the piece a box plays (src/game/sim/sounds/music.ts) */
   piece: string;
+  /** whether a car's box is manned as the bass cannon (crews-lab.ts, lab crews) */
+  armed(car: RenderedCar): boolean;
 }
 
 /** One box as it plays: its car, its music source and what removes it, and what the beat reads of it. */
@@ -23,7 +25,7 @@ interface Box {
   readonly car: RenderedCar;
   readonly source: MusicSource;
   readonly remove: () => void;
-  readonly shown: { mesh: RenderedCar['mesh']; beat: number | null };
+  readonly shown: { mesh: RenderedCar['mesh']; beat: number | null; yaw: number; armed: boolean };
   /** the frame it was last seen on a car wearing it */
   frame: number;
 }
@@ -34,6 +36,12 @@ export class BassBoxes {
   private frame = 0;
 
   constructor(private readonly deps: BassBoxesDeps) {}
+
+  /** The beat `car`'s box has got to as the music plays it, as of the last frame: null while it plays none (switched
+   * off, or no sound). */
+  beatOf(car: RenderedCar): number | null {
+    return this.boxes.get(car)?.shown.beat ?? null;
+  }
 
   /** How many boxes play, for the test hook. */
   get count(): number {
@@ -59,6 +67,8 @@ export class BassBoxes {
       }
       box.shown.mesh = box.car.mesh;
       box.shown.beat = box.car.bassBoxOff ? null : deps.music.beatOf(box.source); // switched off, no rings either
+      box.shown.yaw = box.car.turretYaw;
+      box.shown.armed = deps.armed(box.car);
       this.shown.push(box.shown);
     }
     deps.beat.update(this.shown, dt);
@@ -74,7 +84,7 @@ export class BassBoxes {
       car,
       source,
       remove: this.deps.music.add(source),
-      shown: { mesh: car.mesh, beat: null },
+      shown: { mesh: car.mesh, beat: null, yaw: 0, armed: false },
       frame: this.frame,
     };
     this.boxes.set(car, box);

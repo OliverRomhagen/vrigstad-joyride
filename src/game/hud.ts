@@ -17,6 +17,7 @@ const _from: RoutePoint = [0, 0]; // scratch: where the player is, for the route
 const _wpOffset = { dx: 0, dz: 0, onRim: false }; // scratch: where the waypoint sits on the minimap
 const MR = 210; // the minimap shows this far around the player (m)
 const BAD_DAMAGE = 50; // the damage bar turns red from this much car damage (0–100)
+const HURT_FLASH_GAP_MS = 340; // red flashes come at least this far apart: under three a second (WCAG 2.3.1)
 
 type Point = { x: number; z: number };
 
@@ -53,6 +54,7 @@ export class Hud {
   private clockS = 0; // the game clock (s) the route plans against, so it can replan every few seconds
   private shownKr = Number.NaN; // what the money plate shows; NaN until the first draw
   private shownMinute = -1; // what the clock plate shows; -1 until the first draw
+  private hurtFlashedAt = -Infinity; // when the red hurt flash last started (ms, performance.now)
   /** the street or place the sign shows, for the menu's Play tab (#1471) */
   street = 'Vrigstad';
 
@@ -209,8 +211,12 @@ export class Hud {
     card.classList.remove('reading');
   }
 
-  /** A red flash that fades, stronger for a harder hurt of `n` health. */
+  /** A red flash that fades, stronger for a harder hurt of `n` health; no sooner than HURT_FLASH_GAP_MS after the last,
+   * so hits on every beat (the bass cannon's) or from several at once never flash more than three times a second. */
   flashHurt(n: number) {
+    const now = performance.now();
+    if (now - this.hurtFlashedAt < HURT_FLASH_GAP_MS) return;
+    this.hurtFlashedAt = now;
     const el = this.g.$('hurt');
     el.style.transition = 'none';
     el.style.opacity = String(Math.min(1, 0.45 + n / 40));

@@ -1,7 +1,9 @@
 // The bass box (#704): a two-cone cabinet on the EPA-traktor's load bed, facing backwards, on a milk crate and a turntable,
 // that plays EPA-dunk from where it stands (src/game/bass-boxes.ts, audio/placed-music.ts). EPA-gänget's gang EPA wears it.
-// The turntable is where it will turn as the mounted bass cannon (#2136). Not on his shelves yet: it fits no car in the
+// On its turntable it turns as the bass cannon (#2136, sim/bass-cannon.ts) when one of the gang mans it (BASS_BOX_MOUNT). Not on his shelves yet: it fits no car in the
 // garage until he sells it, with a cheap one and dad's old hi-fi speaker beside it (#465). Plain data.
+
+import { type CarMount, MountWeapon } from '#game/sim/car-mount';
 import { type CarParts, PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
 import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 
@@ -12,6 +14,18 @@ export const BASS_BOX_OPTIONS = { GANG: 'ganget' } as const;
  * from here, and the beat's rings grow out of it (render/car-parts/bass-box.ts builds the box round it).
  */
 export const BASS_BOX_SPEAKER = { x: 0, y: 1.5, z: 1.78 } as const;
+
+/** how deep the cabinet is, front to its speakers' face (m): render/car-parts/bass-box.ts builds it so */
+export const BASS_BOX_DEPTH_M = 0.45;
+
+/** The box as a mount: its turntable, half the cabinet's depth ahead of the speakers, turning briskly for a gunner
+ * leaning on a BMX handlebar, round to either side of the bed but not over the cab. */
+export const BASS_BOX_MOUNT: CarMount = {
+  weapon: MountWeapon.BASS,
+  pivot: { x: 0, z: BASS_BOX_SPEAKER.z - BASS_BOX_DEPTH_M / 2 },
+  turnRadS: 2.2,
+  yawMaxRad: 1.9,
+};
 
 /** The box's volume knob: this many steps, and the one it starts on, which plays as the piece is mixed. */
 export const BASS_BOX_STEPS = 5;

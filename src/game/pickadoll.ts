@@ -332,6 +332,8 @@ export interface PickadollDeps {
   sounds: Pick<WeaponSound, 'fired' | 'landed' | 'marked' | 'gun'>; // what firing, landing and hitting sound like (#512)
   /** a shot landed at (x, y, z) (m) on a `kind` of surface: the night heist breaks a street lamp it hit (lab heist, #1722) */
   landed?(x: number, y: number, z: number, kind: HitKind): void;
+  /** a shot of yours hit `car`: its crew turns on you (lab crews, #2136) */
+  shotCar?(car: RenderedCar): void;
 }
 
 // a car as something moving on the ground, written into `o`: where it is, its nose (rad) and its velocity (m/s), from its
@@ -1780,6 +1782,7 @@ export class Pickadoll {
         : null;
       if (wheel !== null && this.burst(car, wheel)) this.punctures++;
       this.hitCar(car, ammo, hit.dx, hit.dz, knockbackNs, sized.damage * share);
+      if (s.isMine) this.g.shotCar?.(car);
       if (splat) fx.splatOn(car.mesh, hit, splatM, colour, s.seed);
     } else if (hit.kind === HitKind.PROP) {
       // a range target keeps the mark, on its model, and only the hardest pushes knock it over, though any shot moves

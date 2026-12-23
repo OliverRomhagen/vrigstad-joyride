@@ -16,9 +16,10 @@ const car = (x: number, z: number, h: number, withBox = true) =>
     mesh: new THREE.Group(),
     bassBoxOff: false,
     bassBoxStep: BASS_BOX_START_STEP,
+    turretYaw: 0,
   }) as unknown as RenderedCar;
 
-function setup(cars: RenderedCar[]) {
+function setup(cars: RenderedCar[], armed = (_c: RenderedCar) => false) {
   const sources: MusicSource[] = [];
   const removed: MusicSource[] = [];
   const shown: BeatBox[][] = [];
@@ -30,7 +31,7 @@ function setup(cars: RenderedCar[]) {
     beatOf: (s: MusicSource) => (sources.includes(s) ? 3.5 : null),
   };
   const beat = { update: vi.fn((boxes: readonly BeatBox[]) => shown.push(boxes.map(b => ({ ...b })))) };
-  const boxes = new BassBoxes({ cars, music, beat, piece: 'epa-dunk' });
+  const boxes = new BassBoxes({ cars, music, beat, piece: 'epa-dunk', armed });
   return { boxes, sources, removed, shown };
 }
 
@@ -41,7 +42,7 @@ describe('BassBoxes', () => {
     boxes.update(0.016);
     expect(boxes.count).toBe(1);
     expect(sources.map(s => s.piece)).toEqual(['epa-dunk']);
-    expect(shown[0]).toEqual([{ mesh: cars[0].mesh, beat: 3.5 }]);
+    expect(shown[0]).toEqual([{ mesh: cars[0].mesh, beat: 3.5, yaw: 0, armed: false }]);
   });
 
   it('stops a box whose car is gone or took it off, and starts one on a car that put it on', () => {
@@ -69,7 +70,7 @@ describe('BassBoxes', () => {
     cars[0].bassBoxOff = true;
     boxes.update(0.016);
     expect(sources[0].at({ x: 0, y: 0, z: 0 })).toBe(false);
-    expect(shown[1]).toEqual([{ mesh: cars[0].mesh, beat: null }]);
+    expect(shown[1]).toEqual([{ mesh: cars[0].mesh, beat: null, yaw: 0, armed: false }]);
     expect(boxes.count).toBe(1); // it keeps its beat, to come back on it
   });
 
@@ -96,5 +97,14 @@ describe('speakerOf', () => {
     speakerOf(car(0, 0, Math.PI / 2), out);
     expect(out.x).toBeCloseTo(-BASS_BOX_SPEAKER.z);
     expect(out.z).toBeCloseTo(0);
+  });
+  it("hands the beat its turret's turn and whether it's manned as the cannon, and tells its beat (#2136)", () => {
+    const cars = [car(0, 0, 0)];
+    cars[0].turretYaw = 0.7;
+    const { boxes, shown } = setup(cars, () => true);
+    expect(boxes.beatOf(cars[0])).toBeNull(); // before its first frame
+    boxes.update(0.016);
+    expect(shown[0]).toEqual([{ mesh: cars[0].mesh, beat: 3.5, yaw: 0.7, armed: true }]);
+    expect(boxes.beatOf(cars[0])).toBe(3.5);
   });
 });
