@@ -3,7 +3,7 @@
 // and on it a black cabinet facing backwards with two cones, gang-green caps and a green strip of light, the slow-vehicle
 // triangle on each side and a BMX handlebar on its front, where whoever fires it as a cannon will hold it (#2136). All
 // above the crate turns about the turntable's middle (TURRET_NODE). The cones pump with the music's kick, from outside
-// (render/bass-box-beat.ts, which finds CONES_NODE). Its own materials and geometry are the drawer's: freed when the
+// (render/bass-box-beat.ts, through bassBoxCones). Its own materials and geometry are the drawer's: freed when the
 // option changes or the car goes (the car frees `materials`).
 import * as THREE from 'three';
 import { EPA_GREEN } from '#game/cast/epa-gang';
@@ -16,7 +16,7 @@ const BOX_NODE = 'parts_bassbox'; // not 'body_' (the paint's) and not 'glass_' 
 /** the group that turns on the turntable: a cannon later sets only its `rotation.y` */
 const TURRET_NODE = 'parts_bassbox_turret';
 /** the cones and their caps, one group at the cabinet's rear face: scaled along z, they pump */
-export const CONES_NODE = 'parts_bassbox_cones';
+const CONES_NODE = 'parts_bassbox_cones';
 
 const CRATE = { w: 0.44, h: 0.26, d: 0.36 }; // m
 const DISC = { r: 0.22, h: 0.04 };
@@ -54,6 +54,7 @@ for (const g of [crateGeo, cabinetGeo, stripGeo, discGeo, coneGeo, capGeo, trian
 /** What stands on a model: the group and its materials. Per model root, so the loop looks nothing up by name. */
 interface Built {
   group: THREE.Group;
+  cones: THREE.Group;
   materials: THREE.Material[];
 }
 const builtOn = new WeakMap<THREE.Object3D, Built>();
@@ -124,7 +125,21 @@ function build(): Built {
       mesh(postGeo, steel, side * (BAR.length / 2 - GRIP.length), midY, frontZ - BAR.offM / 2),
       mesh(gripGeo, green, side * (BAR.length / 2 + GRIP.length / 2), midY, barZ),
     );
-  return { group, materials: [crate, steel, cabinet, cone, sign, green] };
+  return { group, cones, materials: [crate, steel, cabinet, cone, sign, green] };
+}
+
+/**
+ * The cones of the box on a car's model, given the model's root or the car's group that holds it, null while it wears
+ * none. Asked again each frame: the box is built anew when the car's parts change, and the old one is gone.
+ */
+export function bassBoxCones(car: THREE.Object3D): THREE.Object3D | null {
+  const own = builtOn.get(car);
+  if (own) return own.cones;
+  for (const child of car.children) {
+    const built = builtOn.get(child);
+    if (built) return built.cones;
+  }
+  return null;
 }
 
 export const BASS_BOX_DRAWER: PartDrawer = {

@@ -60,6 +60,11 @@ export interface PlacedMusicDeps {
   /** whether the game's own music plays: the world's stands back under it */
   scoreOn: () => boolean;
   /**
+   * a phone: there the world's music stops while the game's own plays, rather than standing back under it, as the two
+   * together would hold twice the music's voices (MUSIC_VOICES)
+   */
+  yieldsToScore: boolean;
+  /**
    * the game's clock (s), which runs with sound off too: a source's beat is counted on it, so what shows the beat (a
    * box's rings) keeps time with sound off, and the music joins it when heard
    */
@@ -147,12 +152,14 @@ export class PlacedMusic {
     // fallen behind its beat, and joins it again
     const gameS = this.deps.now();
     if (this.heard && this.lastS !== null && Math.abs(now - this.lastS - (gameS - this.lastGameS)) > RESYNC_S) {
-      this.drop(this.heard);
+      const { source } = this.heard;
+      this.letGo();
+      this.hear(source); // under the pause menu too, where nothing else is picked
     }
     this.lastS = now;
     this.lastGameS = gameS;
     if (paused) return;
-    const pick = this.pick();
+    const pick = this.deps.yieldsToScore && this.deps.scoreOn() ? null : this.pick();
     if (pick !== this.heard?.source) {
       if (this.heard) this.letGo();
       if (pick) this.hear(pick);
@@ -202,7 +209,7 @@ export class PlacedMusic {
       maxVoices: this.deps.maxVoices,
       into: tone,
     });
-    performance.joinAt(ctx.currentTime - (this.deps.now() - entry.startS));
+    performance.joinAt(ctx.currentTime - (this.deps.now() - entry.startS) - outputLatencyS(ctx));
     this.heard = { source: entry, performance, tone, fade, placement };
     if (this.timer === null) this.tick();
   }
@@ -234,11 +241,11 @@ export class PlacedMusic {
     setTimeout(() => this.disconnect(hearing), RELEASE_AFTER_MS);
   }
 
-  // sound went off: its voices are cut already
+  // sound went off: its voices are cut already, and its nodes leave once their cut has faded
   private drop(hearing: Hearing) {
     this.heard = null;
     hearing.performance.stop();
-    this.disconnect(hearing);
+    setTimeout(() => this.disconnect(hearing), RELEASE_AFTER_MS);
   }
 
   private disconnect(hearing: Hearing) {
@@ -256,6 +263,15 @@ export class PlacedMusic {
     const now = this.deps.sound.clockS;
     if (now !== null) hearing.performance.fill(now);
   };
+}
+
+/**
+ * How long after the audio clock a sound reaches the speakers (s), where the browser says: the music is set that much
+ * earlier, so it is heard on the beat the rings show, a Bluetooth speaker's fifth of a second included.
+ */
+function outputLatencyS(ctx: BaseAudioContext): number {
+  const { outputLatency } = ctx as Partial<AudioContext>;
+  return typeof outputLatency === 'number' && Number.isFinite(outputLatency) ? outputLatency : 0;
 }
 
 /** The low-pass's corner for a source `m` metres off (Hz): open near, closed far, even in pitch between. */

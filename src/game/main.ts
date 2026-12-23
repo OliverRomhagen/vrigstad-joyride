@@ -1516,7 +1516,7 @@ const ambienceSound = new AmbienceSound(sounds, surroundings, () => gameMomentOf
 loop.addFrameUpdate(() => { if (game.started) ambienceSound.update(camera.position.x, camera.position.z, !!places.inside, performance.now() / 1000); }, PerfSection.AUDIO);
 // your footsteps on foot, of what you step on, in time with your feet, and a thump as you land (src/game/audio/step-sound.ts, #1411)
 // music from places in the village (src/game/audio/placed-music.ts, #704): a feature adds a source; only the nearest is heard, standing back under the game's own music
-const placedMusic = new PlacedMusic({ pieces: PIECES, sound: sounds, maxVoices: coarse ? MUSIC_VOICES.PHONE : MUSIC_VOICES.DESKTOP, scoreOn: () => music.isPlaying, now: () => performance.now() / 1000 });
+const placedMusic = new PlacedMusic({ pieces: PIECES, sound: sounds, maxVoices: coarse ? MUSIC_VOICES.PHONE : MUSIC_VOICES.DESKTOP, scoreOn: () => music.isPlaying, yieldsToScore: coarse, now: () => performance.now() / 1000 });
 loop.addFrameUpdate(() => { if (game.started) placedMusic.update(game.paused); }, PerfSection.AUDIO);
 // the bass boxes (src/game/bass-boxes.ts, #704): a car wearing one plays EPA-dunk from it and shows its beat; EPA-gänget's gang EPA (lab crews) wears one
 const bassBoxes = new BassBoxes({ cars: cars as RenderedCar[], music: placedMusic, piece: PIECE.EPA_DUNK, beat: new BassBoxBeat({ scene, camera, calmMotion, coarse, piece: PIECES[PIECE.EPA_DUNK], kickVoice: EPA_DUNK_VOICE.KICK }) });

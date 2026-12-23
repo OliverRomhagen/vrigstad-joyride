@@ -11,7 +11,7 @@ This page says what works today, what doesn't, and how to report a barrier. It i
 - **Keyboard and mouse** play the whole game (the keys are in the [README](README.md#play)). The menus and the pause menu can be used with the keyboard.
 - **Touch** has a stick and buttons on any touch screen.
 - **Messages are read out.** Each message that shows over the game (a toast) is also announced, politely, to a screen reader.
-- **Reduced motion.** With `prefers-reduced-motion: reduce` set in your system, the stars' blink, the health beat and the win toast stop, a win throws no confetti, and the camera shake on a crash, the car camera's widening with speed and the adopt heart stay still. The film grain's motion does too, in the lab (`?lab=grain`).
+- **Reduced motion.** With `prefers-reduced-motion: reduce` set in your system, the stars' blink, the health beat and the win toast stop, a win throws no confetti, and the camera shake on a crash, the car camera's widening with speed and the adopt heart stay still. The film grain's motion does too, in the lab (`?lab=grain`), and so do a bass box's cones and its beat rings (`?lab=crews`): a ring then shows once a bar, at one size, instead of growing on every kick.
 - **Look controls** in the pause menu: look speed, inverting the look, and inverting the RC plane's climb (with `?lab=rc`).
 - **Screen readers** get labels on the game view, the minimap, the health and car damage meters, the dialogs (pause, garage, map, console, and the RC toys' build mode in the lab) and the kiosk menu, and a change in the kiosk menu while it is open is announced. The weapon wheel's name is announced too.
 - **Hover styles** apply only to pointers that hover, so a button doesn't stay lit after a tap.

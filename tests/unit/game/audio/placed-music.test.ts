@@ -50,7 +50,11 @@ function sourceAt(x: number, z: number, piece = 'tune') {
   return { point, source };
 }
 
-function setup({ placing = null as PlaceSetting | null, now = null as (() => number) | null } = {}) {
+function setup({
+  placing = null as PlaceSetting | null,
+  now = null as (() => number) | null,
+  yieldsToScore = false,
+} = {}) {
   const ctx = fakeContext();
   const mixer = new Mixer();
   const sound = new SoundPlayer({
@@ -71,6 +75,7 @@ function setup({ placing = null as PlaceSetting | null, now = null as (() => num
     sound,
     maxVoices: 4,
     scoreOn: () => music.isPlaying,
+    yieldsToScore,
     now: now ?? (() => ctx.currentTime),
   });
   // the clock runs to `toS`, a frame and the timer each tick
@@ -192,6 +197,9 @@ describe('PlacedMusic', () => {
     sound.enabled = false;
     placed.update(false);
     expect(placed.state.heard).toBeNull();
+    // its nodes leave once the voices' cut has faded, not under it
+    expect(fade.isDisconnected).toBe(false);
+    vi.advanceTimersByTime(1500);
     expect(fade.isDisconnected).toBe(true);
     sound.enabled = true;
     runTo(10.2);
@@ -231,11 +239,27 @@ describe('PlacedMusic', () => {
     // a hidden tab: the game's clock runs on two seconds, the audio clock a frame
     gameS += 2;
     ctx.currentTime += 0.02;
-    placed.update(false);
-    expect(first.isDisconnected).toBe(true);
+    placed.update(true); // under the pause menu too
+    // the old one fades out, and the piece is heard again at once from a new one
+    expect(first.gain.scheduled.at(-1)).toEqual(['setTargetAtTime', 0, expect.any(Number), 0.15]);
     expect(placed.state.heard).toBe('tune');
+    vi.advanceTimersByTime(1500);
+    expect(first.isDisconnected).toBe(true);
     expect(fades()).toHaveLength(1);
     expect(fades()[0]).not.toBe(first);
+  });
+
+  it('on a phone, stops while the game’s own music plays, and comes back after it', () => {
+    const { music, placed, runTo } = setup({ yieldsToScore: true });
+    placed.add(sourceAt(20, 0).source);
+    runTo(10.1);
+    expect(placed.state.heard).toBe('tune');
+    music.play('other', 'gallery');
+    runTo(10.2);
+    expect(placed.state.heard).toBeNull();
+    music.stop('gallery');
+    runTo(10.3);
+    expect(placed.state.heard).toBe('tune');
   });
 
   it('warns of a source whose piece doesn’t exist, and never hears it', () => {

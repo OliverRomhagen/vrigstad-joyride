@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { BassBoxBeat, BEAT_SEEN_M, pump } from '#game/render/bass-box-beat';
-import { CONES_NODE } from '#game/render/car-parts/bass-box';
+import { BASS_BOX_DRAWER, bassBoxCones } from '#game/render/car-parts/bass-box';
+import type { PartTarget } from '#game/render/car-parts/index';
+import { BODY_NODE } from '#game/render/vehicle-registry';
+import { BASS_BOX_OPTIONS } from '#game/sim/parts/bass-box';
 import { SOUND } from '#game/sim/sounds/library';
 import { definePiece } from '#game/sim/sounds/music';
 
@@ -21,13 +24,24 @@ const piece = definePiece({
   stings: {},
 });
 
+// a model with a body, and the box built on it by its drawer
+// the car's group, which holds the model, as the game's does (vehicle-visuals.ts)
+function withBox() {
+  const car = new THREE.Group();
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  body.name = BODY_NODE;
+  root.add(body);
+  car.add(root);
+  BASS_BOX_DRAWER.apply({ root, materials: new Set() } as unknown as PartTarget, BASS_BOX_OPTIONS.GANG);
+  return car;
+}
+
 function setup({ calm = false, atM = 10 } = {}) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera();
-  const box = new THREE.Group();
-  const cones = new THREE.Group();
-  cones.name = CONES_NODE;
-  box.add(cones);
+  const box = withBox();
+  const cones = bassBoxCones(box) as THREE.Object3D;
   box.position.set(0, 0, -atM);
   scene.add(box);
   scene.updateMatrixWorld();
@@ -88,7 +102,44 @@ describe('BassBoxBeat', () => {
     calm.frame(0.95);
     calm.frame(1.04);
     expect(calm.cones.scale.z).toBe(1);
-    expect(calm.rings()).toHaveLength(1); // the ring still shows, at one size
+    expect(calm.rings()).toHaveLength(0); // a ring once a bar only, not on every kick
+    calm.frame(3.95, 0.4);
+    calm.frame(4.04);
+    expect(calm.rings()).toHaveLength(1); // the second bar's first kick
+  });
+
+  it('never fires more than three rings a second, whatever the tempo', () => {
+    // at 600 bpm, a kick every 0.1 s
+    const fast = { ...piece, bpm: 600 };
+    const scene = new THREE.Scene();
+    const box = withBox();
+    box.position.set(0, 0, -10);
+    scene.add(box);
+    scene.updateMatrixWorld();
+    const camera = new THREE.PerspectiveCamera();
+    const beat = new BassBoxBeat({
+      scene,
+      camera,
+      calmMotion: { matches: false },
+      coarse: false,
+      piece: fast,
+      kickVoice: KICK,
+    });
+    const rings = scene.children.filter((c): c is THREE.Mesh => c instanceof THREE.Mesh);
+    let fired = 0;
+    const before = rings.map(() => Infinity);
+    beat.update([{ mesh: box, beat: 0.5 }], 0.016);
+    // a second of frames: 10 kicks. A ring is new when it shows where it was hidden, or smaller than the frame before
+    for (let t = 0.016; t <= 1; t += 0.016) {
+      beat.update([{ mesh: box, beat: 0.5 + t * 10 }], 0.016);
+      rings.forEach((r, i) => {
+        const size = r.visible ? r.scale.x : Infinity;
+        if (r.visible && size < before[i]) fired++;
+        before[i] = size;
+      });
+    }
+    expect(fired).toBeLessThanOrEqual(3);
+    expect(fired).toBeGreaterThan(0);
   });
 });
 
@@ -99,5 +150,19 @@ describe('pump', () => {
     expect(pump(0.1)).toBeGreaterThan(0);
     expect(pump(0.1)).toBeLessThan(1);
     expect(pump(0.25)).toBe(0);
+  });
+});
+
+describe('bassBoxCones', () => {
+  it('finds the box built now, not one built before the car’s parts changed', () => {
+    const car = withBox();
+    const root = car.children[0];
+    const first = bassBoxCones(car);
+    expect(first).not.toBeNull();
+    BASS_BOX_DRAWER.apply({ root, materials: new Set() } as unknown as PartTarget, BASS_BOX_OPTIONS.GANG);
+    expect(bassBoxCones(car)).not.toBe(first);
+    expect(bassBoxCones(car)?.parent).not.toBeNull();
+    BASS_BOX_DRAWER.apply({ root, materials: new Set() } as unknown as PartTarget, null);
+    expect(bassBoxCones(car)).toBeNull();
   });
 });
