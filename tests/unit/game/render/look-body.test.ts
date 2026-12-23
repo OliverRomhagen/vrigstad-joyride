@@ -48,10 +48,11 @@ describe('lookBody', () => {
       for (const skin of Object.values(Skin)) {
         const look = { ...DEFAULT_APPEARANCE, face, skin },
           mouth = skin === Skin.DARK ? '#3a2420' : '#5a3a30', // darker on dark skin, so it reads there
+          brow = skin === Skin.DARK ? '#2e2218' : '#5a4632', // the hair's, but darker on dark skin
           [, head, ...rest] = boxes(look, BodyPartName.BODY),
           front = head[5] - head[2] / 2, // the box person faces −z
           faceBoxes = rest.filter(b => b[6].startsWith('#'));
-        expect(faceBoxes.map(b => b[6])).toEqual([INK, INK, '#5a4632', '#5a4632', expect.any(String), mouth]);
+        expect(faceBoxes.map(b => b[6])).toEqual([INK, INK, brow, brow, expect.any(String), mouth]);
         for (const [sx, sy, sz, x, y, z] of faceBoxes) {
           // each plate lies on the front, within the head's front face, and stands out of it towards −z
           expect(z + sz / 2).toBeCloseTo(front, 5);
@@ -64,6 +65,7 @@ describe('lookBody', () => {
         // the eyes and the mouth stay well darker than any skin, so they read on each
         expect(luma(lookBody(look, true).paint.skin) - luma(INK)).toBeGreaterThan(60);
         expect(luma(lookBody(look, true).paint.skin) - luma(mouth)).toBeGreaterThan(55);
+        expect(luma(lookBody(look, true).paint.skin) - luma(brow)).toBeGreaterThan(55);
       }
   });
 
@@ -93,6 +95,21 @@ describe('lookBody', () => {
         LookSlot.PANTS,
         LookSlot.SKIN,
       ]);
+  });
+
+  it('rests the cap on what is under it: the hair, or a bald head', () => {
+    for (const face of Object.values(Face))
+      for (const hair of Object.values(Hair)) {
+        const look = { ...DEFAULT_APPEARANCE, face, hair, hat: Hat.CAP },
+          body = boxes(look, BodyPartName.BODY),
+          [crown] = body.slice(-2),
+          under = hair === Hair.BALD ? body[1] : body.find(b => b[6] === LookSlot.HAIR && b[5] === 0),
+          top = under ? under[4] + under[1] / 2 : Number.NaN,
+          capBottom = crown[4] - crown[1] / 2;
+        // no gap over the head, and no deeper into the hair than its top few centimetres
+        expect(capBottom).toBeLessThanOrEqual(top + 1e-9);
+        expect(top - capBottom).toBeLessThan(0.03);
+      }
   });
 
   it('paints the skin and draws the build wider or narrower', () => {

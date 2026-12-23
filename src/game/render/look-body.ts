@@ -32,6 +32,8 @@ const SKIN_SHADES: Record<Appearance['skin'], string> = {
 };
 /** The mouth where the cast's brown smile line sinks into the skin: darker on dark skin only. */
 const MOUTHS: Partial<Record<Appearance['skin'], string>> = { [Skin.DARK]: '#3a2420' };
+/** The brows, in the hair's colour except on dark skin, where that brown sits too near the skin to read. */
+const BROWS: Partial<Record<Appearance['skin'], string>> = { [Skin.DARK]: '#2e2218' };
 /** How wide each build is drawn, as a share of the box person's width. */
 const WIDTHS: Record<Appearance['build'], number> = { [Build.SLIM]: 0.88, [Build.AVERAGE]: 1, [Build.BROAD]: 1.14 };
 
@@ -45,6 +47,11 @@ const CAP: readonly BodyBox[] = [
   [0.31, 0.09, 0.31, 0, 1.85, 0, LookSlot.SHIRT],
   [0.31, 0.03, 0.14, 0, 1.81, -0.2, LookSlot.SHIRT],
 ];
+/** The cap on `head` with no hair under it: both boxes lowered until the crown's bottom rests on the head's top. */
+function capOnBald(head: BodyBox): BodyBox[] {
+  const drop = CAP[0][4] - CAP[0][1] / 2 - (head[4] + head[1] / 2);
+  return CAP.map(([w, h, d, x, y, z, paint]): BodyBox => [w, h, d, x, y - drop, z, paint]);
+}
 // shorts: the leg in its pants to above the knee, bare below; from the hip, as the leg's own box is
 const SHORTS_LEG: readonly BodyBox[] = [
   [0.19, 0.35, 0.21, 0, -0.175, 0, LookSlot.PANTS],
@@ -59,11 +66,11 @@ function shownHead([w, h, d, x, y, z, paint]: BodyBox, hasHair: boolean): BodyBo
 }
 
 /** The face on the front of what shows of `head` (shownHead): the cast's face kit (faceParts in cast/body.ts) with brows
- * in the hair's colour, turned from the kit's facing (+z) to the box person's (−z). Its boxes are merged into the body's
- * mesh, so it costs no draw call, and first person hides it with the body. */
+ * in the hair's colour, or darker on dark skin (BROWS), turned from the kit's facing (+z) to the box person's (−z). Its
+ * boxes are merged into the body's mesh, so it costs no draw call, and first person hides it with the body. */
 const faceOn = (head: BodyBox, look: Appearance): BodyBox[] =>
   faceParts(shownHead(head, look.hair !== Hair.BALD), {
-    brow: HAIR_COLOUR,
+    brow: BROWS[look.skin] ?? HAIR_COLOUR,
     shade: SKIN_SHADES[look.skin],
     mouthColour: MOUTHS[look.skin],
   }).map(
@@ -75,7 +82,8 @@ const faceOn = (head: BodyBox, look: Appearance): BodyBox[] =>
 export function lookBody(look: Appearance, face: boolean): { plan: BodyPlan; paint: Paint; widthK: number } {
   const hair = look.hair === Hair.BALD ? [] : look.hair === Hair.LONG ? [HAIR_TOP, HAIR_BACK] : [HAIR_TOP],
     head = look.face === Face.LONG ? LONG_HEAD : HEAD,
-    body = [TORSO, head, ...(face ? faceOn(head, look) : []), ...hair, ...(look.hat === Hat.CAP ? CAP : [])],
+    cap = look.hat !== Hat.CAP ? [] : look.hair === Hair.BALD ? capOnBald(head) : CAP,
+    body = [TORSO, head, ...(face ? faceOn(head, look) : []), ...hair, ...cap],
     leg = look.bottom === Bottom.SHORTS ? SHORTS_LEG : [LEG];
   const plan = BOX_PERSON.map(part => {
     if (part.name === BodyPartName.BODY) return { ...part, boxes: body };
