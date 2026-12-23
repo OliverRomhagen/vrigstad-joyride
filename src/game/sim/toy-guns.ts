@@ -141,6 +141,17 @@ const _d = { x: 0, y: 0, z: 0 },
   _u = { x: 0, y: 0, z: 0 },
   _nose = { x: 0, y: 0, z: 0 };
 
+/**
+ * A look of its own for a shot fired from somewhere else than a gun in the hands (a bass box's, lab crews): drawn as a
+ * streak this long (m) instead of its gun's, leaving a puff this big (m) in its colour where it starts, and where it
+ * lands shattering into this many shards of paint, thrown out all round (0 for none).
+ */
+export interface ShotFlare {
+  streakM: number;
+  puffM: number;
+  shatterInto: number;
+}
+
 /** Where a shot leaves (x, y, z, m) and its speed (vx, vy, vz, m/s). */
 export interface GunShot {
   x: number;

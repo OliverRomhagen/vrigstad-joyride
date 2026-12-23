@@ -95,7 +95,7 @@ import {
 } from './sim/shots';
 import { dropSpike, newSpikeStep, type Spike, type SpikeWorld, stepSpikes, tyreHit } from './sim/spikes';
 import { SHOT_MIN_M } from './sim/splat';
-import { type GunShot, hasRoomFor, type SizedShot, sizedShot, TOY_GUN_FIRES } from './sim/toy-guns';
+import { type GunShot, hasRoomFor, type ShotFlare, type SizedShot, sizedShot, TOY_GUN_FIRES } from './sim/toy-guns';
 import type { GameState, ViewState } from './state';
 import { type AmmoLabel, WeaponHud } from './ui/weapon-hud.svelte';
 import { WeaponWheel, type WheelSlot } from './ui/weapon-wheel.svelte';
@@ -156,6 +156,17 @@ const ASSIST_CONE_RAD = 0.3,
   ASSIST_CONE_CAR_RAD = 0.6, // wider from a car: both thumbs are busy driving
   ASSIST_RANGE_M = 45;
 const SCATTERED_SIZE_K = 0.6; // the smaller shots a scatter makes are drawn this much the size of a whole one
+// a flare's shot shattering where it lands (a bass box's on the beat, lab crews): its pop of paint this big (m, at sizeK
+// 1), its shards this much its size, starting this far off what it hit (m), thrown out at this speed (m/s, from and to)
+// and up at this one (m/s) times SHARD_UP_K (from and to); each leaves its share of the way round, up to SHARD_JITTER of
+// a share late
+const SHATTER_POP_M = 0.45,
+  SHARD_SIZE_K = 0.3,
+  SHARD_LIFT_M = 0.15,
+  SHARD_MS = [3, 6] as const,
+  SHARD_UP_MS = 3,
+  SHARD_UP_K = [0.6, 1.4] as const,
+  SHARD_JITTER = 0.5;
 const PULL_KEEP_S = 0.12; // a click this long before the weapon is ready still fires when it is
 // the first slot, with nothing in your hand: by the id the `weapon` command and the test hook use, and the name it shows
 const HANDS = 'hands',
@@ -266,7 +277,16 @@ type Point = { x: number; z: number };
 // until it first bounces, its size as a share of its weapon's (1 but for an RC toy's gun), and whether it is yours:
 // another player's toy's only splats and pushes here, and never marks your crosshair, scores a round or reaches the
 // heist's ears (its impact still sounds)
-type FlyingShot = Shot & { seed: number; ammo: number; from: RenderedCar | null; sizeK: number; isMine: boolean };
+type FlyingShot = Shot & {
+  seed: number;
+  ammo: number;
+  from: RenderedCar | null;
+  sizeK: number;
+  isMine: boolean;
+  streakM?: number; // drawn as a streak this long (m) instead of its weapon's: a shot with a flare of its own
+  shatterInto?: number; // where it lands it shatters into this many shards of paint, a flare's
+  isShard?: boolean; // one of those shards: its landing is part of its shot's, so it doesn't count as a hit of its own
+};
 
 export interface PickadollDeps {
   input: Pick<Input, 'addControl' | 'keys'>;
@@ -1266,8 +1286,10 @@ export class Pickadoll {
         const hit = this.hit;
         this.land(s, hit);
         if (hit.fliesOn) continue; // it flies on
-        const { streakM, shotM } = WEAPONS[s.weapon];
+        const streakM = this.streakOf(s),
+          { shotM } = WEAPONS[s.weapon];
         if (streakM) fx.endStreak(x, y, z, hit.x, hit.y, hit.z, streakM, shotM, this.flightColourOf(s));
+        if (s.shatterInto && !hit.wentOff) this.shatter(s, hit);
         // seen on what it hit for a moment, not gone a little short of it: on the ground or a wall, which stay put. Not on
         // a car, a person or a prop, which move on and would leave it in the air; nor one that went off, nor a fotangel
         if (
@@ -1280,6 +1302,8 @@ export class Pickadoll {
         if (!hit.wentOff && !effectOf(AMMOS[s.ammo], EffectKind.SPIKES)) fx.spray(hit, this.colourOf(s), s.sizeK);
       }
       if (!s.isMine) this.othersInAir--;
+      s.streakM = s.shatterInto = undefined; // the next to fire it has its weapon's look, unless it brings its own
+      s.isShard = false;
       this.spareShots.push(s);
       this.shots[i] = this.shots[this.shots.length - 1];
       this.shots.pop();
@@ -1296,7 +1320,7 @@ export class Pickadoll {
   // a toy's smaller shot is drawn no smaller than SHOT_MIN_M, so its stream can be followed; it hits at its own size
   private readonly radiusOf = (s: FlyingShot) =>
     Math.max(SHOT_MIN_M, WEAPONS[s.weapon].shotM * s.sizeK) * (s.scattered ? SCATTERED_SIZE_K : 1);
-  private readonly streakOf = (s: Shot) => WEAPONS[s.weapon].streakM;
+  private readonly streakOf = (s: FlyingShot) => s.streakM ?? WEAPONS[s.weapon].streakM;
 
   /** The trigger is held (the left mouse button, X or the Fire button), whatever is in your hands: an RC plane's guns read
    * it, and a bass box you man (lab crews). */
@@ -1310,9 +1334,16 @@ export class Pickadoll {
    * hits and splats as yours do. One that isn't yours (`isMine` false: another player's toy) only splats and pushes:
    * it doesn't mark your crosshair, score in your round or raise the heist's noise, and such shots have a share of
    * the shots in the air of their own (OTHERS_SHOTS_MAX), so yours always have room. `from` is the car it leaves, which it
-   * passes through: a bass box's (lab crews).
+   * passes through: a bass box's (lab crews). With a `flare` it has a look of its own: its streak, and a puff where it starts.
    */
-  fireFrom(shot: Readonly<GunShot>, sizeK: number, seed: number, isMine: boolean, from: RenderedCar | null = null) {
+  fireFrom(
+    shot: Readonly<GunShot>,
+    sizeK: number,
+    seed: number,
+    isMine: boolean,
+    from: RenderedCar | null = null,
+    flare: Readonly<ShotFlare> | null = null,
+  ) {
     if (!hasRoomFor(this.shots.length, this.othersInAir, isMine, SHOTS_MAX)) return;
     const s = this.spareShots.pop() ?? { ...this.flown, seed: 0, ammo: GEGGA, from: null, sizeK, isMine };
     s.x = shot.x;
@@ -1330,8 +1361,42 @@ export class Pickadoll {
     s.ammo = GEGGA;
     s.sizeK = sizeK;
     s.isMine = isMine;
+    s.streakM = flare?.streakM;
+    s.shatterInto = flare?.shatterInto;
     if (!isMine) this.othersInAir++;
     this.shots.push(s);
+    if (!flare?.puffM) return;
+    const speed = Math.hypot(shot.vx, shot.vy, shot.vz) || 1;
+    this.g.fx.puff(
+      shot.x,
+      shot.y,
+      shot.z,
+      shot.vx / speed,
+      shot.vy / speed,
+      shot.vz / speed,
+      flare.puffM,
+      this.colourOf(s),
+    );
+  }
+
+  /**
+   * Where the line of sight through the middle of the view meets the ground, within SIGHT_M, written to `out`: false
+   * when it looks over the horizon or past SIGHT_M. A bass box's paint shots go down to it (lab crews).
+   */
+  groundInSight(out: { x: number; y: number; z: number }): boolean {
+    const l = this.g.fx.sightLine(0, this.line);
+    if (l.dy >= 0) return false;
+    for (let m = 1; m <= SIGHT_M; m++) {
+      const x = l.x + l.dx * m,
+        y = l.y + l.dy * m,
+        z = l.z + l.dz * m;
+      if (y > this.g.world.groundAt(x, z)) continue;
+      out.x = x;
+      out.y = y;
+      out.z = z;
+      return true;
+    }
+    return false;
   }
 
   // on foot only: from a car you aim with the car's own camera
@@ -1703,6 +1768,46 @@ export class Pickadoll {
     }
   }
 
+  // a flare's shot goes off where it lands: a pop of its paint, and shards of it thrown out all round, up off what it hit,
+  // that splat about the spot. Small shots of their own, not a scatter's shares: each pushes as a small one does
+  private shatter(s: FlyingShot, hit: ShotHit) {
+    const { rnd, fx } = this.g,
+      n = s.shatterInto ?? 0,
+      colour = this.colourOf(s);
+    fx.puff(hit.x, hit.y, hit.z, hit.nx, hit.ny, hit.nz, SHATTER_POP_M * s.sizeK, colour);
+    for (let k = 0; k < n && this.shots.length < SHOTS_MAX; k++) {
+      const c = this.spareShots.pop() ?? { ...this.flown, seed: 0, ammo: s.ammo, from: null, sizeK: 1, isMine: true },
+        a = ((k + rnd() * SHARD_JITTER) / n) * Math.PI * 2,
+        out = SHARD_MS[0] + rnd() * (SHARD_MS[1] - SHARD_MS[0]);
+      // thrown off the way the surface faces: one headed into a wall, a car's side or a person turns back out of it
+      let ox = Math.cos(a),
+        oz = Math.sin(a);
+      const into = ox * hit.nx + oz * hit.nz;
+      if (into < 0) {
+        ox -= 2 * into * hit.nx;
+        oz -= 2 * into * hit.nz;
+      }
+      c.x = hit.x + hit.nx * SHARD_LIFT_M;
+      c.y = hit.y + hit.ny * SHARD_LIFT_M;
+      c.z = hit.z + hit.nz * SHARD_LIFT_M;
+      c.vx = ox * out;
+      c.vy = SHARD_UP_MS * (SHARD_UP_K[0] + rnd() * (SHARD_UP_K[1] - SHARD_UP_K[0]));
+      c.vz = oz * out;
+      c.ageS = c.bounced = c.lifeS = 0;
+      c.lying = false;
+      c.scattered = false;
+      c.weapon = s.weapon;
+      c.seed = s.seed;
+      c.ammo = s.ammo;
+      c.from = s.from; // through the car the box stands on, as its shot went: none splat it, nor anger its crew
+      c.isShard = true;
+      c.sizeK = s.sizeK * SHARD_SIZE_K;
+      c.isMine = s.isMine;
+      if (!c.isMine) this.othersInAir++;
+      this.shots.push(c);
+    }
+  }
+
   // a shot splits where it is into its weapon's scatterInto smaller ones, which keep its ammo and rain on
   private scatter(s: FlyingShot) {
     const { rnd } = this.g;
@@ -1747,7 +1852,7 @@ export class Pickadoll {
       hit.wentOff,
     );
     if (hit.fliesOn && weapon.fuseS) return; // a grenade only bounces and lies until its fuse runs out
-    if (s.isMine) {
+    if (s.isMine && !s.isShard) {
       this.hits++;
       this.g.landed?.(hit.x, hit.y, hit.z, hit.kind); // the heist hears yours, not another player's
     }

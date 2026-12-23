@@ -7,7 +7,7 @@ import { mountAt, mountHeading } from '#game/sim/car-mount';
 import { PART_SLOTS } from '#game/sim/car-part-types';
 import { BOARD_S, CrewMode } from '#game/sim/crews';
 import { BASS_BOX_CONE_APART_M, BASS_BOX_MOUNT, BASS_BOX_OPTIONS, BassBoxMode } from '#game/sim/parts/bass-box';
-import type { GunShot } from '#game/sim/toy-guns';
+import type { GunShot, ShotFlare } from '#game/sim/toy-guns';
 import { specFor } from '#game/sim/vehicle-spec';
 
 const DT = 1 / 60;
@@ -30,15 +30,16 @@ function setUp() {
     toast: msg => toasts.push(msg),
   };
   // you on foot, for manning a box yourself (#2140)
-  const painted: { shot: GunShot; sizeK: number; seed: number; from: Car }[] = [];
+  const painted: { shot: GunShot; sizeK: number; seed: number; from: Car; flare: ShotFlare }[] = [];
   const seat = {
     player: { x: 0, z: 0, h: 0, y: 0, vy: 0, floor: 0 },
     onFoot: true,
     aimYaw: 0,
     firing: false,
     heightOf: () => 0,
-    shoot: (shot: GunShot, sizeK: number, seed: number, from: Car) => {
-      painted.push({ shot: { ...shot }, sizeK, seed, from });
+    lookingAt: (_out: { x: number; y: number; z: number }) => false,
+    shoot: (shot: GunShot, sizeK: number, seed: number, from: Car, flare: ShotFlare) => {
+      painted.push({ shot: { ...shot }, sizeK, seed, from, flare });
     },
   };
   const lab = new CrewsLab({
@@ -331,22 +332,53 @@ describe('manning a bass box yourself (#2140)', () => {
     expect(t.lab.yourMode).toBe(BassBoxMode.FIRE);
     t.seat.aimYaw = mountHeading(t.car.h, 0);
     t.seat.firing = true;
-    t.run(1);
+    t.run(2.1); // two kicks of the test's track
     expect(t.lab.yourFired).toBe(0); // no blasts in this mode
-    expect(t.painted.length).toBeGreaterThan(6);
+    expect(t.painted.length).toBeGreaterThan(30);
     expect(t.lab.yourShots).toBe(t.painted.length);
     expect(new Set(t.painted.map(p => p.seed)).size).toBe(2);
     const [a, b] = t.painted;
     expect(a.from).toBe(t.car);
     expect(Math.hypot(a.shot.x - b.shot.x, a.shot.z - b.shot.z)).toBeCloseTo(2 * BASS_BOX_CONE_APART_M, 5);
     const h = mountHeading(t.car.h, t.car.turretYaw);
-    expect(a.shot.vx * Math.sin(h) - a.shot.vz * Math.cos(h)).toBeGreaterThan(20); // out the way it faces
+    expect(a.shot.vx * Math.sin(h) - a.shot.vz * Math.cos(h)).toBeGreaterThan(150); // out the way it faces, fast
     expect(a.shot.vy).toBeGreaterThan(0);
+    // streaks of their own, and on the music's kicks bigger ones in longer streaks: the stream throbs with the bass
+    expect(t.painted.every(p => p.flare.streakM > 0)).toBe(true);
+    const big = t.painted.filter(p => p.flare.shatterInto > 0); // one on each kick, which shatters where it lands
+    expect(big).toHaveLength(2);
+    const small = t.painted.find(p => !p.flare.shatterInto);
+    expect(big[0].sizeK).toBeGreaterThan(small?.sizeK ?? Infinity);
+    expect(big[0].flare.streakM).toBeGreaterThan(small?.flare.streakM ?? Infinity);
     const n = t.painted.length;
     t.seat.firing = false;
     t.run(0.5);
     expect(t.painted.length).toBe(n);
     t.lab.switchMode();
     expect(t.lab.yourMode).toBe(BassBoxMode.MUSIC);
+  });
+
+  it('dips its paint shots down to where you look at the ground, and lofts them looking over the horizon', () => {
+    const t = parkedBox();
+    t.lab.climbOn();
+    t.lab.switchMode();
+    t.seat.aimYaw = mountHeading(t.car.h, 0);
+    t.seat.lookingAt = out => {
+      const at = mountAt(t.car, BASS_BOX_MOUNT, { x: 0, z: 0 });
+      out.x = at.x + Math.sin(t.seat.aimYaw) * 15;
+      out.y = 0;
+      out.z = at.z - Math.cos(t.seat.aimYaw) * 15;
+      return true;
+    };
+    t.seat.firing = true;
+    t.run(0.2);
+    const down = t.painted.at(-1);
+    expect(down?.shot.vy).toBeLessThan(0);
+    // it reaches the ground about where you look: 15 m out, from the cones' height
+    const flat = Math.hypot(down?.shot.vx ?? 0, down?.shot.vz ?? 0);
+    expect(((down?.shot.y ?? 0) / -(down?.shot.vy ?? 1)) * flat).toBeGreaterThan(12);
+    t.seat.lookingAt = () => false;
+    t.run(0.2);
+    expect(t.painted.at(-1)?.shot.vy).toBeGreaterThan(0);
   });
 });
