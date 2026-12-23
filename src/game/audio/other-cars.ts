@@ -26,10 +26,13 @@ const KEEP_SHARE = 0.75;
 /** What it reads of another car. */
 export type OtherCar = EngineCar & TyreCar & Pick<Car, 'mode'>;
 
-/** Whether a car is driven by someone else and running: traffic, the police or another player, not a wreck, not the car you drive. */
+/** Whether a car is driven by someone else and running: traffic, the police, a crew or another player, not a wreck, not the car you drive. */
 export const isDrivenByOthers = (car: OtherCar, driven: OtherCar | null) =>
   car !== driven &&
-  (car.mode === CarMode.AI || car.mode === CarMode.POLICE || car.mode === CarMode.REMOTE) &&
+  (car.mode === CarMode.AI ||
+    car.mode === CarMode.POLICE ||
+    car.mode === CarMode.CREW ||
+    car.mode === CarMode.REMOTE) &&
   car.dmg < DMG_MAX;
 
 /**

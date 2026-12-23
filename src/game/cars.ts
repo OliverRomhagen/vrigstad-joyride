@@ -176,6 +176,8 @@ export const CarMode = {
   POLICE: 'police',
   PLAYER: 'player',
   REMOTE: 'remote',
+  /** a crew's car (?lab=crews): driven by the game along a way of its own, not traffic's road, nor the police's chase */
+  CREW: 'crew',
 } as const;
 export type CarMode = (typeof CarMode)[keyof typeof CarMode];
 /** A car. `h` is where its nose points and `vh` its line of travel (rad, 0 is north; they differ in a slide), `v` its speed along `vh` (m/s). */

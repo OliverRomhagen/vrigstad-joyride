@@ -71,6 +71,9 @@ export function carInReach<C extends CarNearby>(p: Point, cars: readonly C[], on
 }
 
 export const tooFastToGetOut = (c: Pick<CarNearby, 'v'>) => Math.abs(c.v) > GET_OUT_MAX_MS;
+/** A car someone else drives, traffic or a crew, moving faster than you could get out of one: too fast to pull its door open. */
+export const tooFastToTake = (c: Pick<CarNearby, 'mode' | 'v'>) =>
+  (c.mode === CarMode.AI || c.mode === CarMode.CREW) && tooFastToGetOut(c);
 
 /**
  * Puts you on the ground beside the car, facing the way it faces: on its left, or on its right when something stands in the way on the
