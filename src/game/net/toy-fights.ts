@@ -147,9 +147,10 @@ export class ToyFights {
   /**
    * A newer snapshot of the player `from`'s plane, `sent`, came: the hits on this player's plane that its total has
    * risen by since the last are taken, after the checks, against `drawn`, their plane as drawn here, and `build`, its
-   * build. Only from a shooter whose plane flies, within HIT_RANGE_M and with this plane inside HIT_CONE_RAD of its
-   * nose; only of the ammo its build loads, with its build's gun; and no more than its shots counter rose by (and
-   * SHOTS_SLACK), nor than maxHitsPerS refills. Hits refused are never taken later. Returns the hits taken.
+   * build. Only while this plane takes hits (not `immune`, as just after it is thrown); only from a shooter whose
+   * plane flies, within HIT_RANGE_M and with this plane inside HIT_CONE_RAD of its nose; only of the ammo its build
+   * loads, with its build's gun; and no more than its shots counter rose by (and SHOTS_SLACK), nor than maxHitsPerS
+   * refills. Hits refused are never taken later. Returns the hits taken.
    */
   hitBy(
     from: string,
