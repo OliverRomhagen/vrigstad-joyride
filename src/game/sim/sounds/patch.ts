@@ -15,6 +15,8 @@ export const BUS = {
   AMBIENCE: 'ambience',
   UI: 'ui',
   MUSIC: 'music',
+  /** music from a place in the village (a box on a car, placed-music.ts): heard in the world, at the Music setting */
+  WORLD_MUSIC: 'world-music',
 } as const;
 export type Bus = (typeof BUS)[keyof typeof BUS];
 
