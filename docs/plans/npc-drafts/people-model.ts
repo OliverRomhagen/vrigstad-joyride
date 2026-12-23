@@ -116,6 +116,7 @@ export const VARIANT_NAMES: Record<Variant, string> = {
 };
 
 const ORANGE = '#e8681a';
+
 export { EPA_GREEN };
 
 /** The kinds `variant` draws, in the order of its lineup. */

@@ -118,7 +118,25 @@ const GRIME: Record<EpaGangId, Grime> = {
 
 /** The gang's three as the cast's builder takes them (render/cast-mesh.ts). */
 export const EPA_GANG: Record<EpaGangId, CastPerson> = {
-  [EpaGangId.EPA]: { id: EpaGangId.EPA, body: BODIES[EpaGangId.EPA], head: HEADS[EpaGangId.EPA], face: FACES[EpaGangId.EPA], grime: GRIME[EpaGangId.EPA] },
-  [EpaGangId.EPA_GIRL]: { id: EpaGangId.EPA_GIRL, body: BODIES[EpaGangId.EPA_GIRL], head: HEADS[EpaGangId.EPA_GIRL], face: FACES[EpaGangId.EPA_GIRL], grime: GRIME[EpaGangId.EPA_GIRL] },
-  [EpaGangId.EPA_SHORT]: { id: EpaGangId.EPA_SHORT, body: BODIES[EpaGangId.EPA_SHORT], head: HEADS[EpaGangId.EPA_SHORT], face: FACES[EpaGangId.EPA_SHORT], grime: GRIME[EpaGangId.EPA_SHORT] },
+  [EpaGangId.EPA]: {
+    id: EpaGangId.EPA,
+    body: BODIES[EpaGangId.EPA],
+    head: HEADS[EpaGangId.EPA],
+    face: FACES[EpaGangId.EPA],
+    grime: GRIME[EpaGangId.EPA],
+  },
+  [EpaGangId.EPA_GIRL]: {
+    id: EpaGangId.EPA_GIRL,
+    body: BODIES[EpaGangId.EPA_GIRL],
+    head: HEADS[EpaGangId.EPA_GIRL],
+    face: FACES[EpaGangId.EPA_GIRL],
+    grime: GRIME[EpaGangId.EPA_GIRL],
+  },
+  [EpaGangId.EPA_SHORT]: {
+    id: EpaGangId.EPA_SHORT,
+    body: BODIES[EpaGangId.EPA_SHORT],
+    head: HEADS[EpaGangId.EPA_SHORT],
+    face: FACES[EpaGangId.EPA_SHORT],
+    grime: GRIME[EpaGangId.EPA_SHORT],
+  },
 };
