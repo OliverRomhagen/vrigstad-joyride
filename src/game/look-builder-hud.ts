@@ -7,6 +7,7 @@
 // Page code; main.ts saves the look through AppearanceStore (appearance-store.ts).
 import type { Commands } from './commands';
 import { BuilderTab, LOOK_PARTS, type LookBuilder } from './look-builder';
+import { esc } from './menu';
 import { PanelId, PanelKind, type Panels } from './panels.svelte';
 import { type Appearance, AppearancePart, Hat, Top } from './sim/appearance';
 import { PLAYABLE_ORDER, PLAYABLES, Playable } from './sim/playable';
@@ -25,6 +26,8 @@ export interface LookBuilderHudDeps {
   playAs(who: Playable): void; // loads the page again as them, with ?lab=characters
 }
 
+/** How long the live region stays empty before a line is written again, ms: long enough for screen readers to read it as new. */
+const REREAD_MS = 100;
 const PART_LABELS: Readonly<Record<AppearancePart, string>> = {
   [AppearancePart.BUILD]: 'Build',
   [AppearancePart.SKIN]: 'Skin',
@@ -61,6 +64,9 @@ const TAB_KEYS = '<span><kbd>← →</kbd>Tab</span>';
 const PART_KEYS = '<span><kbd>↑ ↓</kbd>Part</span>';
 const KEYS =
   '<span><kbd>1–9</kbd>Pick</span><span><kbd>Enter</kbd>Confirm</span><span><kbd>Esc</kbd>Leave</span><span>Drag to look around, scroll to zoom</span>';
+// the ids of the lines that describe the confirm button: what playing someone else costs, and where your look shows
+const RELOAD_ID = 'look-reload',
+  NOTE_ID = 'look-note';
 // what confirming costs when it plays someone else: beside the button, and read out as you pick them
 const RELOAD_LINE =
   'Playing someone else loads the page again: you start where you stand, on foot, and your car, money and stars start over.';
@@ -73,6 +79,7 @@ export class LookBuilderHud {
   private readonly view: HTMLElement; // what each draw rebuilds
   private readonly live: HTMLElement; // read out by screen readers, kept between draws: the character or tab you went to
   private said = ''; // the last line put in it
+  private sayLater = 0; // the timer that writes a line read out again (confirm), cleared when any other line takes its place
   private drawnShelf = ''; // the tab and part drawn: the plate keeps its scroll while they stay the same
   private returnFocus: HTMLElement | null = null; // where the focus was before the builder took it, given back on close
 
@@ -145,6 +152,7 @@ export class LookBuilderHud {
     root.hidden = true;
     body.classList.remove('in-look');
     this.said = ''; // so the first line is read again next time it opens
+    clearTimeout(this.sayLater);
     this.live.textContent = '';
     this.drawnShelf = ''; // opened again, it starts at the plate's top
     this.sync(); // and puts your own body and look back
@@ -177,7 +185,7 @@ export class LookBuilderHud {
       if (!e.repeat) characters ? this.choose(Number(n[1]) - 1) : builder.pick(Number(n[1]) - 1);
     } else if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !this.onButton()) {
       if (!e.repeat) this.confirm(); // a held Enter confirms once, and loads the page once
-    } else if (e.code === 'Backspace') builder.undo();
+    } else if (e.code === 'Backspace') builder.undoTab();
     else return false;
     e.preventDefault();
     const onShelf = this.onShelf();
@@ -224,7 +232,7 @@ export class LookBuilderHud {
     else if (act === ACTS.PICK) builder.pick(Number(arg));
     else if (act === ACTS.TAB) builder.setTab(arg as BuilderTab);
     else if (act === ACTS.CHOOSE) builder.choose(arg as Playable);
-    else if (act === ACTS.UNDO) builder.undo();
+    else if (act === ACTS.UNDO) builder.undoTab();
     else if (act === ACTS.CONFIRM) return this.confirm();
     else if (act === ACTS.CLOSE) return this.close();
     this.sync();
@@ -253,11 +261,27 @@ export class LookBuilderHud {
     if (who) this.g.builder.choose(who);
   }
 
-  /** Keeps the look you tried on and leaves; playing someone else loads the page again as them. Nothing when nothing changed. */
+  /** Keeps the look you tried on and leaves; on Characters, playing someone else loads the page again as them. Saving
+   * your look while a character is picked keeps the pick and the builder open. Nothing when there is nothing to confirm. */
   private confirm() {
     const { builder } = this.g;
-    if (!builder.changed) return;
-    const who = builder.confirm();
+    if (!builder.canConfirm) return;
+    const keptPick = builder.saveKeepsPick ? builder.keptPickLine : null,
+      who = builder.confirm();
+    if (keptPick) {
+      // the pick stays for Characters' button: the builder stays open, and says where to play them from. Not kept in
+      // `said`, so the next say() leaves it be until the tab or character changes
+      this.sync();
+      // emptied first, then written a moment later: a live region doesn't read out a line it already holds, which a
+      // second save in a row would write
+      this.live.textContent = '';
+      clearTimeout(this.sayLater);
+      this.sayLater = window.setTimeout(() => {
+        this.live.textContent = keptPick;
+      }, REREAD_MS);
+      if (!this.focusedAct()) this.focusLitRow();
+      return;
+    }
     this.close();
     if (who) this.g.playAs(who);
   }
@@ -285,9 +309,10 @@ export class LookBuilderHud {
       line =
         builder.tab === BuilderTab.CHARACTERS
           ? `${TAB_LABELS[builder.tab]}: ${who.name}. ${who.about}${builder.toPlay ? ` The Play as ${who.name} button below plays them, and loads the page again.` : ''}`
-          : TAB_LABELS[builder.tab];
+          : `${TAB_LABELS[builder.tab]}${builder.lookNote ? `. ${builder.lookNote}` : ''}`;
     if (line === this.said) return;
     this.said = line;
+    clearTimeout(this.sayLater); // a newer line: the one waiting to be read again is out of date
     this.live.textContent = line;
   }
 
@@ -339,15 +364,9 @@ ${characters ? this.charactersView() : this.lookView()}
           `<button type="button" class="g-part" data-act="${ACTS.PICK}:${i}" aria-pressed="${o === builder.look[builder.part]}"><kbd>${i + 1}</kbd><span class="g-ttl">${optionLabel(o)}</span></button>`,
       )
       .join('');
-    // playing someone else, the look waits for you: their bodies keep their own colours
-    const other = builder.playingAs && builder.playingAs !== Playable.YOU ? PLAYABLES[builder.playingAs].name : null;
-    const note = other
-      ? `<p class="g-note">You play as ${other} now. This is the look you have when you play as You.</p>`
-      : '';
     return `
 <nav class="g-nav plate" aria-label="Parts">${parts}</nav>
 <section class="g-parts plate" aria-label="${PART_LABELS[builder.part]}">
-  ${note}
   <div class="g-list">${options}</div>
   ${this.buttons()}
 </section>`;
@@ -372,14 +391,17 @@ ${characters ? this.charactersView() : this.lookView()}
   /** Under the choices on either tab, as under the garage's: Ångra and the confirm button, then leaving. */
   private buttons(): string {
     const { builder } = this.g,
-      who = builder.toPlay,
-      look = builder.lookChanged();
-    const label = who ? `${look ? 'Save &amp; play' : 'Play'} as ${PLAYABLES[who].name}` : 'Save look';
+      who = builder.confirmPlays,
+      // playing someone else, the look waits for you: their bodies keep their own colours
+      lookNote = builder.lookNote;
     // playing someone else costs the run: say so beside the button that does it
-    const reload = who ? `<p class="g-reload" id="look-reload">${RELOAD_LINE}</p>` : '';
+    const reload = who ? `<p class="g-reload" id="${RELOAD_ID}">${RELOAD_LINE}</p>` : '',
+      note = lookNote ? `<p class="g-note" id="${NOTE_ID}">${esc(lookNote)}</p>` : '',
+      describedBy = who ? RELOAD_ID : lookNote ? NOTE_ID : null;
     return `<div class="g-fill"></div>
   ${reload}
-  <div class="g-actions"><button type="button" lang="sv" data-act="${ACTS.UNDO}"${builder.changed ? '' : ' disabled'}>Ångra</button><button type="button" class="g-pay" data-act="${ACTS.CONFIRM}"${who ? ' aria-describedby="look-reload"' : ''}${builder.changed ? '' : ' disabled'}>${label}</button></div>
+  <div class="g-actions"><button type="button" lang="sv" data-act="${ACTS.UNDO}"${builder.canUndo ? '' : ' disabled'}>Ångra</button><button type="button" class="g-pay" data-act="${ACTS.CONFIRM}"${describedBy ? ` aria-describedby="${describedBy}"` : ''}${builder.canConfirm ? '' : ' disabled'}>${esc(builder.confirmLabel)}</button></div>
+  ${note}
   <div class="g-leave"><button type="button" class="g-close" data-act="${ACTS.CLOSE}">Leave</button></div>`;
   }
 }
