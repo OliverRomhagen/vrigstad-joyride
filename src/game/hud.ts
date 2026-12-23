@@ -6,6 +6,7 @@ import { CarMode } from './cars';
 import { clockText, type DayClock, hudMinute } from './day-cycle';
 import { fmtKr } from './economy';
 import { LOW_HP } from './health';
+import { type HurtFlash, NO_HURT_FLASH, nextHurtFlash } from './hurt-flash';
 import { MAX_STARS } from './police';
 import type { RouteGuide } from './route-guide';
 import { toastSecs } from './sim/toast-secs';
@@ -53,6 +54,7 @@ export class Hud {
   private clockS = 0; // the game clock (s) the route plans against, so it can replan every few seconds
   private shownKr = Number.NaN; // what the money plate shows; NaN until the first draw
   private shownMinute = -1; // what the clock plate shows; -1 until the first draw
+  private hurtFlash: HurtFlash = NO_HURT_FLASH; // the red hurt flash last started (ms, performance.now)
   /** the street or place the sign shows, for the menu's Play tab (#1471) */
   street = 'Vrigstad';
 
@@ -209,11 +211,15 @@ export class Hud {
     card.classList.remove('reading');
   }
 
-  /** A red flash that fades, stronger for a harder hurt of `n` health. */
+  /** A red flash that fades, stronger for a harder hurt of `n` health; spaced out as hurt-flash.ts says, so it never
+   * flashes more than three times a second, but a harder hurt right after a light one still shows. */
   flashHurt(n: number) {
+    const flash = nextHurtFlash(n, performance.now(), this.hurtFlash);
+    if (!flash) return;
+    this.hurtFlash = flash;
     const el = this.g.$('hurt');
     el.style.transition = 'none';
-    el.style.opacity = String(Math.min(1, 0.45 + n / 40));
+    el.style.opacity = String(flash.opacity);
     void el.offsetWidth; // restarts the fade
     el.style.transition = '';
     el.style.opacity = '0';

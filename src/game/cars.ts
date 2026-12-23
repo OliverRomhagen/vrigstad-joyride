@@ -26,6 +26,7 @@ import {
 import { type CarParts, noParts } from './sim/car-part-types';
 import { approach, limitYawRate, rearPivotShift, yawRate } from './sim/handling';
 import type { Decal } from './sim/paint-jobs';
+import { BASS_BOX_START_STEP } from './sim/parts/bass-box';
 import {
   accelOf,
   brakeShare,
@@ -225,6 +226,9 @@ export interface Car extends Point {
   parts: CarParts; // his parts: rims and the like (sim/car-parts.ts); replaced by a new object when one changes
   limiterOff: boolean; // a tuned EPA-traktor's switch under the wheel is on: it drives as fast as a car
   neonOff: boolean; // its neon is switched off with N (flipNeon in sim/upgrades.ts); fitting new neon switches it on
+  bassBoxOff: boolean; // its bass box is switched off by its driver (flipBassBox in sim/parts/bass-box.ts)
+  bassBoxStep: number; // its bass box's volume knob, 1 to BASS_BOX_STEPS
+  turretYaw: number; // how far its mount's turret is turned from facing straight back (rad; sim/car-mount.ts)
   brk: boolean; // the brake lights (#304): the pedal, or traffic slowing harder than BRAKE_LIGHT_DECEL_MS2; written here, read only by car-lamps.ts
   engineOff: boolean; // a crew's car standing switched off, lamps and engine, while they hang beside it (crews-lab.ts); read only in CarMode.CREW, so a car you just took runs at once
 }
@@ -283,6 +287,9 @@ export function newCar(
     parts: noParts(),
     limiterOff: false,
     neonOff: false,
+    bassBoxOff: false,
+    bassBoxStep: BASS_BOX_START_STEP,
+    turretYaw: 0,
     brk: false,
     engineOff: false,
   };

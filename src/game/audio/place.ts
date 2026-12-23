@@ -94,7 +94,7 @@ export class Placement {
   constructor(
     ctx: BaseAudioContext,
     destination: AudioNode,
-    mix: Readonly<Mix>,
+    mix: Readonly<Pick<Mix, 'referenceM'>>,
     at: Readonly<WorldPoint>,
     setting: PlaceSetting | null,
   ) {

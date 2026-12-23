@@ -480,6 +480,7 @@ kbd {
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { bassBoxGunnerSpot, bassBoxTurret } from '/src/game/render/car-parts/bass-box.ts';
 import { INK_FLAG } from '/src/game/render/ink-flag.ts';
 import { boxGeo, carGeo, carMatFor, paintMat } from '/src/game/render/models.ts';
 import { platPelle } from '/src/game/render/skroten.ts';
@@ -534,13 +535,15 @@ import {
 const KAPAREN_SCENE = 'kaparen'; // Kaparen beside his bike, in the scenes
 const KNALLEN_SCENE = 'knallen-shop'; // Knallen at a stop, his shop set out, in the scenes
 const CARDS_SCENE = 'knallen-cards'; // Knallen and Dragen at poker over the pack, in the scenes
-// EPA-gänget as the game's crew (?lab=crews) by their gang EPA, in the scenes: `crew:hang`, `crew:board`, `crew:tailgate`
+// EPA-gänget as the game's crew (?lab=crews) by their gang EPA, in the scenes: `crew:hang`, `crew:board`, `crew:cannon`,
+// `crew:tailgate`
 const CREW_PREFIX = 'crew';
 const CREW_SCENES = {
   [CrewScene.HANG]: {
     name: 'EPA-gänget at their spot',
-    note: 'The three in the arc behind their EPA’s boot, where the game’s crew rules put them (?lab=crews)',
-    caption: 'EPA-gänget hanging at their spot behind Hemköp, placed by the game’s own crew rules, by their gang EPA',
+    note: 'The three in the arc behind their EPA’s boot, where the game’s crew rules put them, the bass box on its bed (?lab=crews)',
+    caption:
+      'EPA-gänget hanging at their spot behind Hemköp, placed by the game’s own crew rules, by their gang EPA and its bass box',
   },
   [CrewScene.BOARD]: {
     name: 'EPA-gänget getting in',
@@ -548,11 +551,17 @@ const CREW_SCENES = {
     caption:
       'EPA-gänget halfway to their doors, setting off on a lap, each round the back to the door on their own side',
   },
+  [CrewScene.CANNON]: {
+    name: 'EPA-gänget turned on you',
+    note: 'The DJ up on the bed at the bass box’s handlebar, the box turned on you, as the game has them once you shoot or ram their EPA',
+    caption:
+      'EPA-gänget turned on you: the DJ mans the bass box as a cannon from the bed, the other two stay at their spot',
+  },
   [CrewScene.TAILGATE]: {
     name: 'EPA-gänget on the tailgate',
-    note: 'A pose the game doesn’t do yet: sat on the tailgate, leant on the car, the speaker on the roof',
+    note: 'A pose the game doesn’t do yet: sat on the tailgate beside the bass box, leant on the car, the DJ listening',
     caption:
-      'Not in the game yet: the girl on the tailgate, the tall one leant on the corner, the DJ’s speaker up on the roof',
+      'Not in the game yet: the girl on the tailgate beside the bass box, the tall one leant on the corner, the DJ stood back to listen',
   },
 };
 
@@ -1316,7 +1325,7 @@ async function crewCar(ride, at) {
 }
 async function crewScene(scene) {
   const g = new THREE.Group(),
-    { people, car: at } = epaCrew(scene, state.edges),
+    { people, car: at, gunner } = epaCrew(scene, state.edges),
     car = await crewCar(EPA_CREW.ride, at),
     grass = new THREE.Mesh(
       new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2),
@@ -1324,6 +1333,16 @@ async function crewScene(scene) {
     );
   grass.position.y = -0.005;
   grass.receiveShadow = true;
+  // the gunner on the box's spot, as render/crew-members.ts stands them: the turret turned, the spot turning with it, its
+  // scale left out as the game does. A car that failed to load has no box: the gunner is added hidden, freed with the rest
+  const turret = gunner && bassBoxTurret(car),
+    spot = gunner && bassBoxGunnerSpot(car);
+  if (turret && spot) {
+    turret.rotation.y = gunner.turretYaw;
+    car.updateMatrixWorld(true);
+    spot.matrixWorld.decompose(gunner.person.position, gunner.person.quaternion, new THREE.Vector3());
+  } else if (gunner) gunner.person.visible = false;
+  if (gunner) people.add(gunner.person);
   people.traverse(n => {
     if (n.isMesh) n.castShadow = n.receiveShadow = true;
   });

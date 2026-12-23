@@ -2,9 +2,13 @@
 // behind their car's boot at their spot, walking to its doors as they set off and from them once they're back, and not
 // drawn while the car cruises, behind its dark glass. Each is a cast walker (render/cast-mesh.ts) whose legs step as
 // they move (cast-stride.ts). Drawn between the game's steps, as Knallen is (smoothing.ts), so their walks don't jump.
-import type * as THREE from 'three';
+// A crew's gunner on its bass cannon (#2136) stands on the load bed behind the box's handlebar instead, legs still,
+// turning with the turret as it is drawn, and drawn while the car cruises too.
+import * as THREE from 'three';
+import type { Car } from '#game/cars';
 import type { CrewOut } from '#game/crews-lab';
 import { memberAt, membersOut } from '#game/sim/crews';
+import { bassBoxGunnerSpot } from './car-parts/bass-box';
 import { type CastWalker, castWalker } from './cast-mesh';
 import { CastStride, type StrideStyle } from './cast-stride';
 import { type Pose, Smoothing } from './smoothing';
@@ -25,6 +29,12 @@ export interface CrewMembersDeps {
   groundAt(x: number, z: number): number;
   /** the game's drawn clock (s), for how far their legs step between frames */
   now(): number;
+  /** whether a crew's gunner stands on its car's load bed (CrewsLab.rides) */
+  rides(crew: CrewOut): boolean;
+  /** how far a car's turret is drawn turned this frame (rad, as its `turretYaw`: BassBoxes.yawOf) */
+  yawOf(car: Car): number;
+  /** a car's model, once it has one */
+  meshOf(car: Car): THREE.Object3D | undefined;
 }
 
 interface Drawn {
@@ -37,6 +47,9 @@ interface Drawn {
 }
 
 const _at: Pose = { x: 0, z: 0, h: 0 };
+/** where a gunner on the bed is told they stand, every frame the same: their legs ease to standing, however the car moves */
+const STILL = { x: Number.NaN, z: Number.NaN } as const; // no place: never a step from, or to, where they stood
+const _scale = new THREE.Vector3();
 
 export class CrewMembers {
   private readonly drawn: Drawn[] = [];
@@ -76,14 +89,33 @@ export class CrewMembers {
       all = !this.drawnOnce;
     this.lastS = t;
     this.drawnOnce = true;
-    for (const { crew, walker, stride, pose } of this.drawn) {
+    for (const { crew, i, walker, stride, pose } of this.drawn) {
       const root = walker.root;
+      if (i === crew.def.gunner && this.standOnBed(crew, root)) {
+        stride.step(STILL, dt);
+        continue;
+      }
       root.visible = all || (crew.car !== null && membersOut(crew.state));
       if (!root.visible) continue;
       this.smoothing.between(pose, alpha, _at);
       const lower = stride.step(_at, dt);
       root.position.set(_at.x, this.g.groundAt(_at.x, _at.z) - lower, _at.z);
-      root.rotation.y = FACE_TURN - _at.h;
+      root.rotation.set(0, FACE_TURN - _at.h, 0);
     }
   };
+
+  // the gunner, on the bed: on the spot behind the handlebar, as the car's model now stands, the frame's cars placed
+  // already; whether they were put there
+  private standOnBed(crew: CrewOut, root: THREE.Object3D): boolean {
+    const mesh = crew.car && this.g.rides(crew) ? this.g.meshOf(crew.car) : undefined,
+      spot = mesh ? bassBoxGunnerSpot(mesh) : null;
+    if (!spot || !crew.car) return false;
+    // the spot's parent is the turret: turned as drawn this frame here too, whichever frame update (bass-box-beat.ts's)
+    // runs first
+    if (spot.parent) spot.parent.rotation.y = this.g.yawOf(crew.car);
+    spot.updateWorldMatrix(true, false);
+    spot.matrixWorld.decompose(root.position, root.quaternion, _scale);
+    root.visible = true;
+    return true;
+  }
 }

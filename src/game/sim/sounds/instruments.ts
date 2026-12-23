@@ -2,7 +2,7 @@
 // that the music player moves by two inputs set ahead on the audio clock: the note's pitch and the gate that lets it
 // sound. One held voice a track, so a note costs no nodes: the gate closes, the pitch steps while nothing sounds, and the
 // gate opens again. Plain data.
-import { CURVE, FILTER, GAME_INPUT, KIND, KNOB, WAVE } from './kinds';
+import { CURVE, FILTER, GAME_INPUT, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { BUS, definePatch, type InputModule, OUT, PRIORITY } from './patch';
 
 /** The lowest and highest note an instrument can play, as MIDI numbers: a piano's A0 and C8. */
@@ -137,6 +137,71 @@ export const comp = definePatch({
     { from: 'note', to: 'reed', knob: KNOB.FREQUENCY_HZ },
     { from: 'reed', to: 'tone' },
     { from: 'tone', to: 'level' },
+    { from: 'gate', to: 'level', knob: KNOB.GAIN },
+    { from: 'level', to: OUT },
+  ],
+  isLoop: true,
+  mix: MUSIC_MIX,
+});
+
+/**
+ * EPA-dunk's kick (music.ts), from the bass box on the EPA gang's tractor: a sine that falls from 160 to 55 Hz as the
+ * gate opens, driven so its overtones (165, 275 Hz) reach a phone's speaker, with a faint pink tick above 1.5 kHz. The
+ * gate is its only envelope, so a piece keeps its notes short (a tenth of a second) and the note's pitch is ignored:
+ * the gate sets it. A held voice has no envelope that a note restarts, and a game input can't be filtered, so the
+ * fall lasts the gate's 5 ms opening ramp (performance.ts), not the 40 ms a drum machine's would. Its velocity bends
+ * the pitch too, so a piece hits it at 1.
+ */
+export const kick = definePatch({
+  modules: {
+    // the pitch as the gate opens: 160 Hz at its shut end, 55 at its top
+    sweep: { kind: KIND.INPUT, input: GAME_INPUT.GATE, toMin: 160, toMax: 55, curve: CURVE.LINEAR },
+    body: { kind: KIND.OSCILLATOR, wave: WAVE.SINE },
+    drive: { kind: KIND.SHAPER, drive: 0.05 },
+    tick: { kind: KIND.NOISE, colour: NOISE.PINK },
+    'tick-band': { kind: KIND.FILTER, type: FILTER.HIGHPASS, cutoffHz: 1500, q: 0.7 },
+    'tick-level': { kind: KIND.GAIN, gain: 0.05 },
+    // the box's own band: nothing under 45 Hz, which a box can't play and a pair of headphones booms with
+    floor: { kind: KIND.FILTER, type: FILTER.HIGHPASS, cutoffHz: 45, q: 0.7 },
+    gate: { kind: KIND.INPUT, input: GAME_INPUT.GATE, toMin: 0, toMax: 0.5, curve: CURVE.LINEAR },
+    level: { kind: KIND.GAIN, gain: 0 },
+  },
+  wires: [
+    { from: 'sweep', to: 'body', knob: KNOB.FREQUENCY_HZ },
+    { from: 'body', to: 'drive' },
+    { from: 'drive', to: 'floor' },
+    { from: 'tick', to: 'tick-band' },
+    { from: 'tick-band', to: 'tick-level' },
+    { from: 'tick-level', to: 'floor' },
+    { from: 'floor', to: 'level' },
+    { from: 'gate', to: 'level', knob: KNOB.GAIN },
+    { from: 'level', to: OUT },
+  ],
+  isLoop: true,
+  mix: MUSIC_MIX,
+});
+
+/**
+ * EPA-dunk's offbeat bass, the "dunka" between the kicks: a sawtooth through a low-pass at 400 Hz with a little
+ * resonance, driven for the overtones a phone plays, over the box's 45 Hz floor. A piece keeps its notes short; the
+ * gate is the whole envelope.
+ */
+export const dunkBass = definePatch({
+  modules: {
+    note: NOTE_INPUT,
+    saw: { kind: KIND.OSCILLATOR, wave: WAVE.SAW },
+    tone: { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 400, q: 1.5 },
+    drive: { kind: KIND.SHAPER, drive: 0.04 },
+    floor: { kind: KIND.FILTER, type: FILTER.HIGHPASS, cutoffHz: 45, q: 0.7 },
+    gate: { kind: KIND.INPUT, input: GAME_INPUT.GATE, toMin: 0, toMax: 0.35, curve: CURVE.LINEAR },
+    level: { kind: KIND.GAIN, gain: 0 },
+  },
+  wires: [
+    { from: 'note', to: 'saw', knob: KNOB.FREQUENCY_HZ },
+    { from: 'saw', to: 'tone' },
+    { from: 'tone', to: 'drive' },
+    { from: 'drive', to: 'floor' },
+    { from: 'floor', to: 'level' },
     { from: 'gate', to: 'level', knob: KNOB.GAIN },
     { from: 'level', to: OUT },
   ],

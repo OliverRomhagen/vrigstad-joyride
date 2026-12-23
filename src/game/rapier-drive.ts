@@ -92,6 +92,7 @@ export class RapierDrive {
   private builtGen = -1; // the registry's generation the body was made with: a mass or chassis change makes it again
   private brakeSpent = false; // the brake was used up by a slide that ended at low speed, with Space still held
   private readonly pull = { ax: 0, az: 0 }; // a line pulling the player's car (m/s², along the ground): Entrahaken's tow
+  private readonly shove = { x: 0, z: 0 }; // a shove to the player's car's speed in its next step (m/s): a bass blast's
   // the parked cars that are bodies in this world: a body while one is near the player's car, or while it has rolled
   private readonly parked = new Map<Car, { body: RAPIER.RigidBody; x: number; z: number }>();
 
@@ -200,6 +201,10 @@ export class RapierDrive {
     for (const i of REAR) ctl.setWheelEngineForce(i, (RAPIER_DRIVE.MASS_KG * a) / 2); // the two driven wheels share the push
     this.syncParked(c, others);
     this.acc += dt;
+    if (this.shove.x !== 0 || this.shove.z !== 0) {
+      body.applyImpulse({ x: RAPIER_DRIVE.MASS_KG * this.shove.x, y: 0, z: RAPIER_DRIVE.MASS_KG * this.shove.z }, true);
+      this.shove.x = this.shove.z = 0;
+    }
     while (this.acc >= STEP_S) {
       if (isPulled)
         body.applyImpulse(
@@ -244,6 +249,12 @@ export class RapierDrive {
   pullBy(ax: number, az: number) {
     this.pull.ax = ax;
     this.pull.az = az;
+  }
+
+  /** Adds (dvx, dvz) (m/s, along the ground) to the player's car's speed once, in its next step: a blast's shove. */
+  shoveBy(dvx: number, dvz: number) {
+    this.shove.x += dvx;
+    this.shove.z += dvz;
   }
 
   /** The game removed this car: its body leaves the world, so it isn't an invisible obstacle. */

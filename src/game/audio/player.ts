@@ -3,7 +3,7 @@
 // gesture; it is suspended while the tab is hidden and woken when it shows. With sound switched off, nothing is made.
 // docs/plans/audio.md has the design.
 import { KIND, type Knob, NOISE, type NoiseColour } from '#game/sim/sounds/kinds';
-import type { Patch } from '#game/sim/sounds/patch';
+import type { Bus, Patch } from '#game/sim/sounds/patch';
 import { rollTake, settleInputs } from '#game/sim/sounds/play';
 import { admit, type VoiceSlot } from '#game/sim/sounds/voices';
 import type { Mixer } from './mixer.svelte';
@@ -245,9 +245,10 @@ export class SoundPlayer {
   /**
    * Holds a voice of instrument `id` for the music, `gainDb` above its own level, silent until its inputs are set
    * (setInputAt). Outside the voice budget: the music keeps a pool of its own, so it never takes a sound's voice. Null
-   * when no sound can play now (clockS) or there is no such sound. Cut with the rest when sound is switched off.
+   * when no sound can play now (clockS) or there is no such sound. Cut with the rest when sound is switched off. It
+   * plays into its patch's bus, or into `into` when given (a placed piece's place in the world, placed-music.ts).
    */
-  instrument(id: string, gainDb = 0): HeldInstrument | null {
+  instrument(id: string, gainDb = 0, into?: AudioNode): HeldInstrument | null {
     const { ctx, noise } = this;
     if (!ctx || !noise || this.clockS === null) return null;
     const patch = Object.hasOwn(this.deps.sounds, id) ? this.deps.sounds[id] : undefined;
@@ -259,13 +260,26 @@ export class SoundPlayer {
     const voice = new Voice(
       { ...patch, mix: { ...patch.mix, gainDb: patch.mix.gainDb + gainDb } },
       rollTake(patch, this.deps.rnd),
-      this.deps.mixer.input(patch.mix.bus),
+      into ?? this.deps.mixer.input(patch.mix.bus),
       { ctx, noise, rnd: this.deps.rnd },
     );
     voice.ended = () => this.held.delete(voice);
     this.held.add(voice);
     voice.start(ctx.currentTime + LEAD_S);
     return voice;
+  }
+
+  /**
+   * The audio context, while sounds can play (clockS), for who builds nodes of their own around the voices (placed
+   * music's fade and place); null otherwise.
+   */
+  get context(): BaseAudioContext | null {
+    return this.clockS === null ? null : this.ctx;
+  }
+
+  /** Where a voice on `bus` plays into: only while sounds can play (context). */
+  busInput(bus: Bus): AudioNode {
+    return this.deps.mixer.input(bus);
   }
 
   /**

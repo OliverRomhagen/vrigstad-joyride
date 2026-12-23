@@ -75,12 +75,15 @@ export interface ActionsDeps {
   drawHealth(): void;
   titleCard(title: string, msg: string, secs?: number): void; // secs: how long it stays on screen, else TITLE_CARD_S; it holds you still for TITLE_CARD_S at most
   radio(e: RadioEvent): string; // the police radio's line for this moment (sim/police-radio.ts)
+  readonly bassBoxSeat?: { readonly on: boolean; near(): boolean; climb(): void; leave(): void } | null; // a bass box to climb onto and man (lab crews, #2140)
+  respawned?(): void; // you are put back somewhere safe, however it came (Gripen!, R, knocked out): whoever was after you loses you
   caught(): void; // Gripen!, however it came: a night heist that runs (lab heist) ends, and its loot goes back
   abandonHeist(): void; // back to Torget or a safehouse without Gripen! (R, a knock-out): a running night heist ends the same way
   sayLater(line: string): void;
   pickLine(lines: readonly string[]): string;
   readonly remote?: Pick<RcLab, 'steering' | 'press' | 'pressFromRange'> | null; // the toys you steer by remote (lab rc); null without the lab
   settleMoves(): void; // you are put down (a respawn, into a car): a lab character's move under way in the air ends there, not landed
+  readonly knockedDown?: boolean; // knocked flat on foot (sim/knockdown.ts): you get up before you do anything
 }
 
 /**
@@ -107,6 +110,8 @@ export const ACTION_REFUSAL = {
   TOO_FAST: 'too-fast',
   /** the car in reach has someone driving it and is too fast to take (#1763) */
   CAR_MOVING: 'car-moving',
+  /** you are knocked flat (sim/knockdown.ts) */
+  KNOCKED_DOWN: 'knocked-down',
 } as const;
 
 // the refusal when nobody can act at all, if that is so: Start not pressed, or a title card still up. E ignores the
@@ -210,7 +215,7 @@ export class Actions {
       nearRange,
       offerCar,
     } = this.g;
-    if (!game.started || game.titleCardT > 0) return;
+    if (!game.started || game.titleCardT > 0 || this.g.knockedDown) return;
     if (places.inside) {
       leaveHouse();
       return;
@@ -219,7 +224,11 @@ export class Actions {
       closeMenu();
       return;
     }
-    const { remote } = this.g;
+    const { remote, bassBoxSeat: seat } = this.g;
+    if (seat?.on) {
+      seat.leave(); // up on a box you man, E gets you down, whatever else is in reach
+      return;
+    }
     if (remote?.steering) {
       remote.press(); // puts the remote down, whatever else is in reach
       return;
@@ -261,6 +270,10 @@ export class Actions {
       if (tooFastToGetOut(game.pcar!) || !openSkroten()) this.press('exit');
       return;
     }
+    if (!game.inCar && seat?.near()) {
+      seat.climb(); // at its car's tail, before the car itself: its doors are further forward
+      return;
+    }
     const c = this.nearestCar();
     if (!c) {
       remote?.pressFromRange(); // no car near: the helicopter in the air or on a roof, taken back from where you stand
@@ -300,6 +313,7 @@ export class Actions {
     if (refusal) return refusal;
     if (places.inside) return refuse(ACTION_REFUSAL.INDOORS, 'You are inside a house.');
     if (menuOpen()) return refuse(ACTION_REFUSAL.MENU_OPEN, 'Close the menu first.');
+    if (this.g.knockedDown) return refuse(ACTION_REFUSAL.KNOCKED_DOWN, 'Get up first.');
     if (game.onRoof && !game.inCar) return refuse(ACTION_REFUSAL.ON_ROOF, 'Get down from the roof first.');
     if (game.inCar)
       return refuse(ACTION_REFUSAL.ALREADY_DRIVING, 'You are already in the ' + carName(game.pcar!) + '.');
@@ -383,6 +397,7 @@ export class Actions {
     standAt(player, HOME.x, HOME.z);
     player.emote = null;
     this.g.settleMoves();
+    this.g.respawned?.();
     game.jumpQ = false;
     collide(player, 0.6);
   };

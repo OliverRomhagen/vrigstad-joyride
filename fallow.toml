@@ -98,6 +98,7 @@ patterns = [
   "src/game/pause-menu.ts",
   "src/game/loop.ts",
   "src/game/prompt.ts",
+  "src/game/bass-boxes.ts",
   "src/game/test-hook.ts",
   "src/game/capture-hook.ts",
   "src/game/devconsole.ts",

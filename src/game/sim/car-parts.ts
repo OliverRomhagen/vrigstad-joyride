@@ -5,6 +5,7 @@
 // slot in PART_SLOTS, plus one drawer in render/car-parts/ (PART_DRAWERS is a Record over the slots, so the typecheck asks for it).
 // The garage, the lift's jobs and the test hook read the catalogue and need no change.
 import type { CarParts, PartEffect, PartOption, PartSets, PartShelf, PartSlot } from './car-part-types';
+import { BASS_BOX } from './parts/bass-box';
 import { BIKE_GRAPHICS } from './parts/bike-graphics';
 import { BIKE_NUMBER } from './parts/bike-number';
 import { BIKE_PLASTICS } from './parts/bike-plastics';
@@ -69,6 +70,7 @@ export const PART_SHELVES: readonly PartShelf[] = [
   UNDERHOOD,
   SUSPENSION,
   NEON,
+  BASS_BOX,
   BIKE_PLASTICS,
   BIKE_GRAPHICS,
   BIKE_NUMBER,

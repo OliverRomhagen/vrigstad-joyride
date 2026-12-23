@@ -638,7 +638,7 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('?lab=crews has EPA-gänget hanging at their spot behind Hemköp, with their gang EPA (#704)', async ({
+  test('?lab=crews has EPA-gänget hanging at their spot behind Hemköp, with their gang EPA and its bass box (#704)', async ({
     page,
   }) => {
     const errors = watchErrors(page);
@@ -648,9 +648,22 @@ test.describe('game (index.html)', () => {
     // the lab loads behind its flag, and a failure to load only warns: without this, the plain game would pass
     await expect
       .poll(async () => (await state(page)).crews, { timeout: 60000 })
-      .toEqual([{ id: 'epa-ganget', mode: 'HANG', lapsLeft: 0, car: expect.objectContaining({ v: 0 }) }]);
+      .toEqual([
+        { id: 'epa-ganget', mode: 'HANG', lapsLeft: 0, car: expect.objectContaining({ v: 0 }), angry: false, fired: 0 },
+      ]); // left alone, their bass cannon (#2136) is quiet
     const { car } = (await state(page)).crews[0];
     expect(Math.hypot(car.x - 80, car.z - 45)).toBeLessThan(3); // at their spot in the car park
+    // the bass box on its bed plays EPA-dunk, heard from where `go crews` stands you
+    await expect
+      .poll(async () => (await state(page)).sound.placedMusic, { timeout: 30_000 })
+      .toEqual({ heard: 'epa-dunk', sources: 1 });
+    expect((await state(page)).sound.bassBoxes).toBe(1);
+    // turned on you, the gunner mans the box and fires on its kicks, counted on the game's clock: slow software frames
+    // only slow it down
+    await page.keyboard.press('Backquote');
+    await page.locator('#devcon input').fill('crews angry');
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await state(page)).crews[0].fired, { timeout: 60_000 }).toBeGreaterThan(0);
     expect(errors).toEqual([]);
   });
 

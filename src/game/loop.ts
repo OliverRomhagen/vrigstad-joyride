@@ -42,6 +42,7 @@ import type { StandSpot } from './render/stand-in';
 import type { ToonStyle } from './render/toon-style';
 import { bodyRadius, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 import { FixedStep, MAX_STEPS_PER_FRAME, STEP_S } from './sim/fixed-step';
+import { downShare, isDown, type Knockdown, standUp, stepKnockdown } from './sim/knockdown';
 import { type Perf, PerfSection } from './sim/perf';
 import type { GameState, ViewState } from './state';
 
@@ -64,7 +65,9 @@ export interface GameLoopDeps {
   game: GameState;
   view: ViewState;
   player: PlayerState & Emoting & { mesh: Person };
-  pose: Pick<PlayerPose, 'walk' | 'emote' | 'wand' | 'remote'>; // the player's arms and legs
+  pose: Pick<PlayerPose, 'walk' | 'emote' | 'wand' | 'remote' | 'down'>; // the player's arms and legs
+  /** you knocked over on foot (sim/knockdown.ts): down, you neither walk nor jump */
+  knockdown: Knockdown;
   /** whether you hold the cat wand out, playing with your cat (cat-wand.ts) */
   readonly wandOut: boolean;
   health: Health;
@@ -142,6 +145,7 @@ export interface GameLoopDeps {
 
 /** Runs the game: `start` begins the frames, `startGame` is the Start button. */
 const CAP_SLACK_MS = 2; // how early a capped frame may run (ms), so a 60 Hz screen's 33.3 ms isn't missed by a hair
+const LYING_SHADOW_M = 0.75; // knocked flat, your shadow lies this far from your feet, under your middle
 const AIR_PUSH_MS = 4; // how fast a car pushes you off its side while you're in the air (m/s), rather than all at once
 
 export class GameLoop {
@@ -445,13 +449,16 @@ export class GameLoop {
       g.drive(game.pcar, my, mx, g.spaceBrakes(game.pcar, !!keys.brake, mx), dt, true); // on the motocross Space slides or hops (cars.ts)
       ride(player, game.pcar);
       player.emote = null;
+      standUp(g.knockdown);
       this.hold.car = this.stood = this.left = null;
       this.wetNow = false;
     } else {
       carry(player, this.hold); // the car you're on moved since last step, and turned (#451)
+      if (game.titleCardT > 0 || places.inside) standUp(g.knockdown); // Gripen!, Däckad! or a safehouse: on your feet
       const moves = g.footMoves,
         input = this.footInput,
-        live = !places.inside && game.titleCardT <= 0 && !g.posing,
+        down = isDown(g.knockdown),
+        live = !places.inside && game.titleCardT <= 0 && !g.posing && !down,
         wet = player.floor === 0 && g.inWater(player.x, player.z); // on a car's roof in the lake, you're dry
       input.jump = jump && live;
       input.jumpHeld = !!keys.brake && live;
@@ -459,7 +466,8 @@ export class GameLoop {
       input.push = Math.min(1, Math.hypot(mx, my));
       input.standing = player.y === player.floor && player.vy <= 0; // on your floor as the step starts: a roof's pitch carries you up and down
       input.wading = input.standing && wet;
-      const still = game.titleCardT > 0 || !!places.inside || g.posing;
+      const still = game.titleCardT > 0 || !!places.inside || g.posing || down;
+      if (down) stepKnockdown(g.knockdown, player, dt); // the fall's slide: the wall check below keeps it out of walls
       input.way = still ? null : wayOf(mx, my, view.camYaw);
       walk(
         player,
@@ -533,7 +541,7 @@ export class GameLoop {
       // in the air over the ground or over the car you stand on (#451); moving, jumping, Gripen! or Däckad! and a
       // safehouse end an emote at once (#296)
       const air = player.y > player.floor;
-      stepEmote(player, dt, player.speed > 0 || air || wetNow || game.titleCardT > 0 || !!places.inside);
+      stepEmote(player, dt, player.speed > 0 || air || wetNow || down || game.titleCardT > 0 || !!places.inside);
     }
     this.lap(PerfSection.PLAYER);
     const T = game.inCar && game.pcar ? game.pcar : player;
@@ -582,19 +590,33 @@ export class GameLoop {
       const y = this.playerYBefore + (player.y - this.playerYBefore) * alpha,
         e = player.emote,
         air = player.y > player.floor,
-        pose = e
-          ? g.pose.emote(e.id, e.t)
-          : g.wandOut
-            ? g.pose.wand(now / 1000)
-            : g.remote?.steering
-              ? g.pose.remote(now / 1000)
-              : g.pose.walk(player.phase, air),
+        fallen = downShare(g.knockdown),
+        pose = fallen
+          ? g.pose.down(fallen)
+          : e
+            ? g.pose.emote(e.id, e.t)
+            : g.wandOut
+              ? g.pose.wand(now / 1000)
+              : g.remote?.steering
+                ? g.pose.remote(now / 1000)
+                : g.pose.walk(player.phase, air),
         m = player.mesh,
         size = m.scale.y, // a character drawn smaller than the box person (?character=lillebror) sits and bobs to scale
         poseLift = pose.lift * size,
         lift = y + poseLift;
       m.blob.position.y = (0.06 - lift) / size; // the blob shadow stays flat on the ground: in the model's own units
+      m.blob.position.z = 0;
       m.blob.rotation.x = -pose.lean;
+      if (fallen) {
+        // lying back, the body is turned about the feet: the shadow goes under its middle, down on the ground, in the
+        // turned model's own frame
+        const down = (0.06 - lift) / size,
+          along = LYING_SHADOW_M * Math.sin(pose.lean), // in world metres, as `down`: the model's scale is drawn before its lean
+          c = Math.cos(pose.lean),
+          s = Math.sin(pose.lean);
+        m.blob.position.y = down * c + along * s;
+        m.blob.position.z = -down * s + along * c;
+      }
       const standY = g.groundAt(at.x, at.z) - (this.wetNow ? 0.95 : 0) + y; // where your feet are drawn, before the pose
       this.groundY = standY - y + (e ? Math.min(0, poseLift) : 0); // a sit takes the eye down with you; a bob or a dance doesn't
       m.position.set(at.x, standY + poseLift, at.z);

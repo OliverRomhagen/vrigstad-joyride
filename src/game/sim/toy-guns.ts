@@ -6,6 +6,7 @@ import type { Rnd } from '#world/random';
 import { AMMOS, type Ammo, EffectKind } from './ammo';
 import { RC_PLANE } from './rc-plane';
 import { GRAVITY_MS2, knockbackOf, type Weapon, WeaponId } from './shots';
+import type { WeaponSoundId } from './sounds/weapons';
 import { scaledPushOf } from './splat';
 import { type MountedGun, ToySlot } from './toy-parts';
 
@@ -167,6 +168,19 @@ const _d = { x: 0, y: 0, z: 0 },
   _r = { x: 0, y: 0, z: 0 },
   _u = { x: 0, y: 0, z: 0 },
   _nose = { x: 0, y: 0, z: 0 };
+
+/**
+ * A look of its own for a shot fired from somewhere else than a gun in the hands (a bass box's, lab crews): drawn as a
+ * streak this long (m) instead of its gun's, leaving a puff this big (m) in its colour where it starts, sounding as
+ * `sound` does as it leaves (null for silent), and where it lands shattering into this many shards of paint, thrown
+ * out all round (0 for none).
+ */
+export interface ShotFlare {
+  streakM: number;
+  puffM: number;
+  sound: WeaponSoundId | null;
+  shatterInto: number;
+}
 
 /** Where a shot leaves (x, y, z, m) and its speed (vx, vy, vz, m/s). */
 export interface GunShot {
