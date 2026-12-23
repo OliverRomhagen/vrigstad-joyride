@@ -13,10 +13,19 @@ import { approach, STEERING, yawRate } from '#game/sim/handling';
 import { CHASSIS_GROUPS, type Rapier } from '#game/sim/physics-world';
 import { CAR_TYRE, MEASURED_AT_KG, RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
 import { SURFACE_MU, tyreForce } from '#game/sim/tyre';
-import { accelOf, steerResponseOf, topSpeedOf } from '#game/sim/upgrades';
+import {
+  accelOf,
+  brakeShare,
+  dirtGripShare,
+  gripShare,
+  offroadGripShare,
+  steerResponseOf,
+  topSpeedOf,
+} from '#game/sim/upgrades';
 import { clampInside } from '#world/bounds';
-import type { Surface, WorldBounds } from '#world/data';
-import { type Car, DRIVING, TURBO_AT, TURBO_S } from './cars';
+import { Surface, type WorldBounds } from '#world/data';
+import { type Car, DRIVING, flatPull, NO_FLAT, TURBO_AT, TURBO_S } from './cars';
+import { topSpeedShare, wrecked } from './health';
 
 const WHEEL_RADIUS_M = 0.33;
 const SUSPENSION_M = 0.3; // rest length of each wheel's spring
@@ -115,6 +124,8 @@ export interface RapierDeps {
   surfaceAt(x: number, z: number): Surface;
   /** the world's [x0, z0, x1, z1] (m): the world is not square since it grew east */
   bounds: WorldBounds;
+  /** whether (x, z) is on Hagabanan's dirt, where the dirt-grip parts count, as in drive() */
+  onTrack?(x: number, z: number): boolean;
   /** whether (x, z) is in water, which puts a turbo out and stops a slide, as in drive() */
   inWater?(x: number, z: number): boolean;
   /**
@@ -195,6 +206,11 @@ export class RapierDrive {
   private hasSpeedAfter = false; // set by step(), used up by the next read-back: a hit is only read across one world step
   private drove = false; // step() drove the car in this step, so hold() leaves it be
   private readonly pull = { ax: 0, az: 0 }; // a line pulling the player's car (m/s², along the ground): Entrahaken's tow
+  // what the car's parts make of its tyres' grip this step, as drive()'s: `all` everywhere, and `off` on top of it off
+  // paving. Plain numbers, so tyres() reads them without an object made each step
+  private gripAll = 1;
+  private gripOff = 1;
+  private gripAlong = 1; // and how much further they grip along than across: the brakes' share, while braking
   private yawCmd = 0; // the held slide's turn (rad/s, as the game's heading grows), eased to drive()'s drift yaw
   private readonly shove = { x: 0, z: 0 }; // a shove to the player's car's speed in its next step (m/s): a bass blast's
 
@@ -313,10 +329,18 @@ export class RapierDrive {
     // rear out
     const steerIn = steer; // the key as pressed: a slide and a flick read it, as in drive()
     thr = c.thr = Math.abs(thr - c.thr) < 0.02 ? thr : approach(c.thr, thr, c.T.handling.throttleResponseS, STEP_S);
-    steer = c.st = approach(c.st, steer, steerResponseOf(c), STEP_S);
+    // a flat tyre drags the car toward its side, as in drive()
+    steer = c.st = approach(c.st, Math.max(-1, Math.min(1, steer + flatPull(c))), steerResponseOf(c), STEP_S);
+    if (wrecked(c)) {
+      thr = c.thr = 0;
+      this.boost = 0;
+    } // the engine is dead: it only rolls to a stop, as in drive()
     body.wakeUp(); // a parked car hold() put to sleep
     const acc = accelOf(c),
-      top = topSpeedOf(c); // with Plåt-Pelle's engine tune and the EPA's limiter switch, as drive() has them
+      // with Plåt-Pelle's engine tune and the EPA's limiter switch, as drive() has them: the engine pulls by it
+      top = topSpeedOf(c),
+      // and the speed it is held to: lower with damage and a flat tyre, as drive()'s limit is; 0 wrecked, braked to a stop
+      limit = top * topSpeedShare(c.dmg) * (c.flat === NO_FLAT ? 1 : DRIVING.FLAT_TOP);
     const v = this.forwardSpeed(c);
     c.brk = brake || (thr < 0 && v > 0.5); // the brake lights, and the tyre and engine sounds' braking, as drive() has them
     // drive()'s slide: Space and a steer at speed start one; letting go of Space ends it, and a slide long enough charges
@@ -419,10 +443,18 @@ export class RapierDrive {
     else if (thr > 0) a = acc * (1 - (0.6 * Math.max(0, v)) / top) * thr;
     else if (thr < 0) a = (v > 0.5 ? DRIVING.COUNTER_MS2 : acc * 0.6) * thr;
     else if (Math.abs(v) > 0.05) a = -Math.sign(v) * 2;
-    if (this.boost > 0 && v < top * DRIVING.TURBO_TOP) a += DRIVING.TURBO_ACC;
-    if (v > top * (this.boost > 0 ? DRIVING.TURBO_TOP : 1)) a -= RAPIER_DRIVE.OVERSPEED_BRAKE_MS2; // pulled by a line too, as drive() keeps it: a car faster than this stretches the line until it snaps
+    if (this.boost > 0 && v < limit * DRIVING.TURBO_TOP) a += DRIVING.TURBO_ACC;
+    // never more than this step's speed, so a car braked to a stop isn't pushed back past it
+    if (v > limit * (this.boost > 0 ? DRIVING.TURBO_TOP : 1))
+      a -= Math.min(RAPIER_DRIVE.OVERSPEED_BRAKE_MS2, v / STEP_S); // pulled by a line too, as drive() keeps it: a car faster than this stretches the line until it snaps
     const engineN = RAPIER_DRIVE.MASS_KG * a, // all four wheels share the push: on the rear alone it tops out near half the grip, below every car's acc
-      brakeN = braking ? brakeInput() * BRAKE_N_PER_UNIT : 0; // the foot brake on all four wheels
+      // the foot brake on all four wheels, harder on Plåt-Pelle's brakes
+      bite = brakeShare(c.parts),
+      brakeN = braking ? brakeInput() * BRAKE_N_PER_UNIT * bite : 0;
+    // the tyres' grip with the car's parts, as drive()'s. Braking, the brakes' share grips harder along the wheel only:
+    // the tyres, not the brake, set how hard the car stops, so the brakes Plåt-Pelle sells stop it shorter, and don't
+    // turn it harder
+    this.gripsOf(c, braking ? bite : 1);
     const before = body.linvel(),
       speedBefore = Math.hypot(before.x, before.z);
     this.tyres(ctl, body, s, engineN, brakeN, rearGrip);
@@ -501,6 +533,7 @@ export class RapierDrive {
     if (!ctl || !body || body.isSleeping()) return;
     for (const i of FRONT) ctl.setWheelSteering(i, 0);
     ctl.updateVehicle(STEP_S, undefined, CHASSIS_GROUPS);
+    if (this.bound) this.gripsOf(this.bound, 1); // its parts as they are now, a part changed on the lift included
     this.tyres(ctl, body, 0, 0, brakeInput() * BRAKE_N_PER_UNIT, 1);
     // the brake only takes away the speed the last step left, and each step's gravity adds some back, so on a slope a
     // parked car would creep (about 1 m a minute on 10%): once it is all but still, it sleeps, which Rapier ends when
@@ -509,6 +542,14 @@ export class RapierDrive {
     const lv = body.linvel(_lv),
       av = body.angvel(_av);
     if (Math.hypot(lv.x, lv.z) < PARKED_MS && Math.hypot(av.x, av.y, av.z) < PARKED_RAD_S) body.sleep();
+  }
+
+  // The tyres' grip with c's parts, as drive()'s: sport and studded tyres and soft springs everywhere, the off-road and
+  // dirt parts off the paving and on Hagabanan's dirt; `along` is how much further they grip along the wheel
+  private gripsOf(c: Car, along: number) {
+    this.gripAll = gripShare(c.mods, c.parts);
+    this.gripOff = offroadGripShare(c.parts) * (this.deps.onTrack?.(c.x, c.z) ? dirtGripShare(c.parts) : 1);
+    this.gripAlong = along;
   }
 
   // Each wheel in contact pushes the body with the tyre model's force (sim/tyre.ts), from this step's suspension load:
@@ -570,11 +611,15 @@ export class RapierDrive {
         cvz = lv.z + av.x * ry - av.y * rx,
         forwardV = cvx * _fwd.x + cvy * _fwd.y + cvz * _fwd.z,
         lateralV = cvx * _side.x + cvy * _side.y + cvz * _side.z,
-        g = SURFACE_MU[this.deps.surfaceAt(point.x, point.z)];
+        surface = this.deps.surfaceAt(point.x, point.z),
+        g = SURFACE_MU[surface],
+        paved = surface === Surface.ASPHALT || surface === Surface.PAVING || surface === Surface.CONCRETE,
+        muScale = g.mu * this.gripAll * (paved ? 1 : this.gripOff),
+        alongScale = this.gripAlong;
       // longitudinal demand: the engine and the brake on all four, the brake opposing the wheel's rolling direction
       let demand = engineN / 4;
       if (brakeN > 0) demand -= Math.sign(forwardV) * (brakeN / 4);
-      tyreForce({ load, n0, muScale: g.mu, rr: g.rr, demand, forwardV, lateralV }, CAR_TYRE, _force);
+      tyreForce({ load, n0, muScale, rr: g.rr, demand, forwardV, lateralV, alongScale }, CAR_TYRE, _force);
       if (i >= 2) _force.lateral *= rearGrip; // a slide's rear
       // velocity clamp: cap a decelerating tyre impulse at the quarter-mass stability bound (mEff) along each axis, so
       // the stiff tyre can't fling the body at the 1/60 step

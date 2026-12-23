@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { type Car, DRIVING } from '#game/cars';
+import { type Car, DRIVING, NO_FLAT, WHEEL } from '#game/cars';
+import { DMG_MAX } from '#game/health';
 import { type DriveHost, makeRapierDrive, type RapierDeps } from '#game/rapier-drive';
 import { STEP_S } from '#game/sim/fixed-step';
 import { newSegmentHit, PhysicsWorld, type PhysicsWorldOptions, type Rapier } from '#game/sim/physics-world';
@@ -34,6 +35,9 @@ const car = () =>
     thr: 0,
     slip: 0,
     mods: noMods(),
+    parts: {},
+    dmg: 0,
+    flat: NO_FLAT,
     limiterOff: false,
     T: {
       lengthM: 4.6,
@@ -600,6 +604,106 @@ describe('rapier drive', () => {
     expect(steps.slice(30).every(s => s.yaw > 0)).toBe(true);
     // wider: its turn held to what the assist can pull, 25 / v, about 1.25 rad/s at 20 m/s against 2.3 in a donut
     expect(mean(steps.slice(-60).map(s => s.yaw))).toBeLessThan(1.6);
+  });
+
+  describe("with Plåt-Pelle's parts and the car's damage, as in drive()", () => {
+    // the sideways pull it holds at full lock from 15 m/s, its tyres at their limit (m/s²)
+    const cornering = (parts: Car['parts'], deps: RapierDeps = wide) => {
+      const rig = makeRig(deps),
+        c = { ...car(), parts } as Car;
+      for (let i = 0; i < 3000 && c.v < 15; i++) tick(rig, c, 1, 0, false);
+      let h = c.h,
+        pull = 0;
+      for (let i = 0; i < 60; i++) {
+        tick(rig, c, 0.4, 1, false);
+        pull += c.v * (Math.atan2(Math.sin(c.h - h), Math.cos(c.h - h)) / STEP_S);
+        h = c.h;
+      }
+      return pull / 60;
+    };
+    // how far it stops from 15 m/s on the brake (m)
+    const stopping = (parts: Car['parts']) => {
+      const rig = makeRig(wide),
+        c = { ...car(), parts } as Car;
+      for (let i = 0; i < 3000 && c.v < 15; i++) tick(rig, c, 1, 0, false);
+      const z0 = c.z;
+      for (let i = 0; i < 600 && c.v > 0.2; i++) tick(rig, c, 0, 0, true);
+      return z0 - c.z;
+    };
+    // the fastest it goes in `seconds` of full throttle from rest (m/s), from the test ground's south end northward
+    const speedAfter = (c: Car, seconds: number) => {
+      const rig = makeRig(wide);
+      c.z = 180;
+      let most = 0;
+      for (let i = 0; i < seconds * 60; i++) {
+        tick(rig, c, 1, 0, false);
+        most = Math.max(most, c.v);
+      }
+      return most;
+    };
+
+    it('stops shorter on sport brakes, and shorter still on racing ones', () => {
+      const stock = stopping({}),
+        sport = stopping({ brakes: 'sport' }),
+        racing = stopping({ brakes: 'racing' });
+      expect(sport).toBeLessThan(stock * 0.9); // drive(): a quarter harder
+      expect(racing).toBeLessThan(sport * 0.92);
+    });
+
+    it('corners harder on sport tyres', () => {
+      expect(cornering({ tyres: 'sport' })).toBeGreaterThan(cornering({}) * 1.1);
+    });
+
+    it("keeps more grip on Hagabanan's dirt on studded tyres", () => {
+      const dirt: RapierDeps = { ...wide, surfaceAt: () => Surface.UNPAVED, onTrack: () => true };
+      const stock = cornering({}, dirt),
+        studded = cornering({ tyres: 'studded' }, dirt);
+      // studded: 1.1 everywhere and 1.25 more on the dirt, against stock's 1
+      expect(studded).toBeGreaterThan(stock * 1.2);
+      // on the track's paving the dirt's share doesn't count: only the 1.1
+      const paved: RapierDeps = { ...wide, onTrack: () => true };
+      expect(cornering({ tyres: 'studded' }, paved)).toBeLessThan(cornering({}, paved) * 1.18);
+    });
+
+    it('is held to a lower top speed when damaged, or on a flat tyre', () => {
+      const whole = speedAfter(car(), 8),
+        limping = speedAfter({ ...car(), dmg: DMG_MAX - 1 } as Car, 8),
+        flat = speedAfter({ ...car(), flat: WHEEL.REAR_LEFT } as Car, 8),
+        top = car().T.max;
+      expect(whole).toBeGreaterThan(0.6 * top + 2); // whole, it is past both limits by then
+      expect(limping).toBeLessThan(0.47 * top + 0.5); // drive(): just under half, just before it's wrecked
+      expect(flat).toBeLessThan(DRIVING.FLAT_TOP * top + 0.5);
+    });
+
+    it('wrecked, it goes nowhere on the throttle, and one wrecked at speed rolls to a stop without a kick back', () => {
+      const rig = makeRig(wide),
+        still = { ...car(), dmg: DMG_MAX } as Car;
+      run(rig, still, 1, 0, 2);
+      expect(Math.hypot(still.x, still.z)).toBeLessThan(0.2);
+      const moving = makeRig(wide),
+        c = car();
+      c.z = 150;
+      for (let i = 0; i < 3000 && c.v < 10; i++) tick(moving, c, 1, 0, false);
+      c.dmg = DMG_MAX;
+      let lowest = Infinity;
+      for (let i = 0; i < 4 * 60; i++) {
+        tick(moving, c, 1, 0, false);
+        lowest = Math.min(lowest, c.v);
+      }
+      expect(Math.abs(c.v)).toBeLessThan(0.2); // stopped
+      expect(lowest).toBeGreaterThan(-0.2); // and never pushed back past it
+    });
+
+    it('a flat tyre pulls it toward its side', () => {
+      const pulled = (flat: number) => {
+        const rig = makeRig(wide),
+          c = { ...car(), flat } as Car;
+        run(rig, c, 0.6, 0, 3);
+        return c.h;
+      };
+      expect(pulled(WHEEL.FRONT_RIGHT)).toBeGreaterThan(0.05); // right: the heading grows toward east
+      expect(pulled(WHEEL.FRONT_LEFT)).toBeLessThan(-0.05);
+    });
   });
 
   it('a flick at speed breaks the rear loose, as in drive()', () => {

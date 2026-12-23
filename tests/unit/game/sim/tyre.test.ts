@@ -60,6 +60,16 @@ describe('the friction circle', () => {
     expect(out.along).toBe(0);
   });
 
+  it('grips further along than across by alongScale, with the same sideways grip: better brakes stop, not turn', () => {
+    tyreForce(contact({ demand: 1500, lateralV: 3 }), base, out);
+    const circle = { ...out };
+    tyreForce(contact({ demand: 2250, lateralV: 3, alongScale: 1.5 }), base, out);
+    expect(out.lateral).toBeCloseTo(circle.lateral); // the same share of the ellipse asked: the same sideways grip
+    expect(out.along).toBeCloseTo(1.5 * circle.along);
+    tyreForce(contact({ demand: 4500, alongScale: 1.5 }), base, out);
+    expect(out.along).toBeCloseTo(4500); // its peak along: 1.5 times the grip of 3000
+  });
+
   it('opposes a sideways slide', () => {
     tyreForce(contact({ lateralV: 2 }), base, out);
     expect(out.lateral).toBeLessThan(0);

@@ -100,6 +100,9 @@ export const WHEEL = { FRONT_LEFT: 0, FRONT_RIGHT: 1, REAR_LEFT: 2, REAR_RIGHT: 
 export type Wheel = (typeof WHEEL)[keyof typeof WHEEL];
 export const NO_FLAT = -1; // Car.flat when every tyre is whole
 const RIGHT_WHEELS: readonly number[] = [WHEEL.FRONT_RIGHT, WHEEL.REAR_RIGHT];
+/** How hard a flat tyre drags the car's steering toward its side (a share of full lock, + right), 0 with none. */
+export const flatPull = (c: Pick<Car, 'flat'>) =>
+  c.flat === NO_FLAT ? 0 : (RIGHT_WHEELS.includes(c.flat) ? 1 : -1) * DRIVING.FLAT_PULL;
 // the dev console's names for them (`flat front-left`), and `off` for none
 const FLAT_NAMES = {
   'front-left': WHEEL.FRONT_LEFT,
@@ -740,7 +743,7 @@ export class Fleet {
       cars = this.cars,
       v0 = c.v;
     c.thr = thr = Math.abs(thr - c.thr) < 0.02 ? thr : approach(c.thr, thr, c.T.handling.throttleResponseS, dt);
-    const pull = c.flat === NO_FLAT ? 0 : (RIGHT_WHEELS.includes(c.flat) ? 1 : -1) * DRIVING.FLAT_PULL; // a flat tyre drags the car towards its side
+    const pull = flatPull(c); // a flat tyre drags the car towards its side
     c.st = approach(c.st, clamp(steer + pull, -1, 1), steerResponseOf(c), dt); // weight: speed and heading answer a little late
     if (wrecked(c)) {
       thr = c.thr = 0;
