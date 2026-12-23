@@ -88,7 +88,12 @@ export interface ActionPromptDeps {
   places: { readonly inside: Place | null };
   wanted: { readonly stars: number; readonly hideLeft: number };
   readonly menuOpen: boolean; // a menu covers the prompt
-  readonly bassBoxSeat?: { readonly on: boolean; readonly mode: BassBoxMode; near(): boolean } | null; // a bass box you could climb onto or man, and what it fires (lab crews, #2140)
+  readonly bassBoxSeat?: {
+    readonly on: boolean;
+    readonly mode: BassBoxMode;
+    near(): boolean;
+    switchMode(): void;
+  } | null; // a bass box you could climb onto or man, and what it fires (lab crews, #2140)
   readonly knockedDown?: boolean; // knocked flat on foot (sim/knockdown.ts): E does nothing until you are up
   coarse: boolean; // a touch screen: no "Get out" prompt, the E button says it
   readonly inDriverSeat: boolean; // the camera is in the driver's seat (cockpit.ts)
@@ -132,13 +137,17 @@ export class ActionPrompt {
     g.$('prompt').addEventListener('click', e => {
       const at = e.target instanceof Element ? e.target : null,
         chip = at?.closest<HTMLElement>('[data-who]'),
-        build = at?.closest<HTMLElement>('[data-build]');
+        build = at?.closest<HTMLElement>('[data-build]'),
+        boxMode = at?.closest<HTMLElement>('[data-box-mode]');
       if (chip && this.whoNear) {
         g.showWho(this.whoNear);
         chip.blur(); // or Enter, the game's action key, would also press the chip again
       } else if (build && this.buildOffered) {
         this.g.remote?.openWorkshop();
         build.blur();
+      } else if (boxMode && this.g.bassBoxSeat?.on) {
+        this.g.bassBoxSeat.switchMode();
+        boxMode.blur();
       }
     });
   }
@@ -202,12 +211,13 @@ export class ActionPrompt {
       pr.hidden = this.g.menuOpen;
       const isMusic = this.g.bassBoxSeat.mode === BassBoxMode.MUSIC,
         fires = isMusic ? 'fire on the beat' : 'spray paint',
-        other = isMusic ? 'Paint shots' : 'Bass blasts';
+        other = isMusic ? 'Switch to paint shots' : 'Switch to bass blasts';
       this.show(
         pr,
         '<kbd>E</kbd>Get down' +
+          // on touch the pad's Fire says how to fire, and the pad has no room for a switch: a chip to tap instead
           (coarse
-            ? `<span class="also">Hold Fire to ${fires}</span><span class="also">Weapon button: ${other}</span>`
+            ? `<button type="button" class="build" data-box-mode>${other}</button>`
             : `<span class="also"><kbd>${LAB_KEYS.FIRE.label}</kbd>or the mouse button: hold to ${fires}</span>` +
               `<span class="also"><kbd>${LAB_KEYS.WEAPON.label}</kbd>${other}</span>`),
       );

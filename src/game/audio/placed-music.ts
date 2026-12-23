@@ -11,8 +11,11 @@ import { Performance, TICK_MS } from './performance';
 import { Placement, PlaceSetting, type WorldPoint } from './place';
 import type { SoundPlayer } from './player';
 
-/** a source starts to be heard within this distance of the ears (m): with its reference at 8 m, about 23 dB down */
+/** a source starts to be heard within this distance of the ears (m), silent there: see EDGE_FADE_M */
 export const MUSIC_HEARD_FROM_M = 120;
+/** over this many metres inside MUSIC_HEARD_FROM_M a source rises from silence to its own level: a loud one (a bass
+ * box turned up) neither pops in at the edge nor cuts out past MUSIC_LET_GO_M */
+const EDGE_FADE_M = 30;
 /** and is let go past this one, so a source at the edge isn't started and stopped as it wavers */
 export const MUSIC_LET_GO_M = 150;
 /** full volume inside this distance (m), quieter beyond, halving with each doubling, unless the source says */
@@ -228,7 +231,8 @@ export class PlacedMusic {
     const referenceM = hearing.source.source.referenceM ?? REFERENCE_M;
     const distance = hearing.placement ? 1 : Math.min(1, referenceM / Math.max(m, 1e-3));
     const own = hearing.source.source.gain?.() ?? 1;
-    const level = distance * own * (this.deps.scoreOn() ? UNDER_SCORE : 1);
+    const edge = Math.min(1, Math.max(0, (MUSIC_HEARD_FROM_M - m) / EDGE_FADE_M));
+    const level = distance * own * edge * (this.deps.scoreOn() ? UNDER_SCORE : 1);
     hearing.fade.gain.setTargetAtTime(level, now, FADE_S);
   }
 

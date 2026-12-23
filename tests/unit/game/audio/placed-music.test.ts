@@ -171,6 +171,17 @@ describe('PlacedMusic', () => {
     expect(old.isDisconnected).toBe(true);
   });
 
+  it('rises from silence near the edge of its range, so a loud one neither pops in nor cuts out', () => {
+    const { placed, runTo, fades } = setup();
+    const { point, source } = sourceAt(MUSIC_HEARD_FROM_M - 6, 0);
+    placed.add(source);
+    runTo(10.1);
+    expect(fades()[0].gain.target).toBeCloseTo(0.2); // 6 m in of the 30 it rises over
+    point.x = MUSIC_HEARD_FROM_M - 40;
+    runTo(10.2);
+    expect(fades()[0].gain.target).toBe(1);
+  });
+
   it('stands back under the game’s own music', () => {
     const { music, placed, runTo, fades } = setup();
     placed.add(sourceAt(20, 0).source);

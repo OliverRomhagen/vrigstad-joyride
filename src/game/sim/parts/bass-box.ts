@@ -46,8 +46,9 @@ const STEP_DB = 4;
 /** dB the box plays over the piece as mixed, at the step it starts on: a car's stereo turned up past sense, nearly
  * drowning its own engine. The master's limiter catches what goes over */
 const LIFT_DB = 8;
-/** m within which the box plays at full volume: the reach of a stereo that loud, quieter only beyond */
-export const BASS_BOX_FULL_M = 20;
+/** m within which the box plays at full volume: as far as the camera sits behind the car you drive, the same as your
+ * own engine's (engine-sound.ts), so zooming out the two fall off together */
+export const BASS_BOX_FULL_M = 12;
 
 /** What a car's driver switches on the box: off and on, and its volume knob. */
 export interface BassBoxSwitch {

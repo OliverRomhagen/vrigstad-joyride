@@ -36,7 +36,7 @@ function setUp() {
     onFoot: true,
     aimYaw: 0,
     firing: false,
-    groundAt: () => 0,
+    heightOf: () => 0,
     shoot: (shot: GunShot, sizeK: number, seed: number, from: Car) => {
       painted.push({ shot: { ...shot }, sizeK, seed, from });
     },

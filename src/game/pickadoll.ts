@@ -579,7 +579,7 @@ export class Pickadoll {
           this.letGoWheel(byPlayer); // first: the control's release then finds nothing held
           buttonHold.dispatchEvent(new Event('pointerup'));
         },
-        nextWeapon: () => this.runFromInput(LAB_COMMANDS.WEAPON),
+        nextWeapon: () => (this.g.onHandlebar ? this.g.switchOnHandlebar?.() : this.runFromInput(LAB_COMMANDS.WEAPON)), // up on a bass box, its modes
         nextAmmo: () => this.runFromInput(LAB_COMMANDS.AMMO),
         refocus: () => g.canvas.focus(),
       },

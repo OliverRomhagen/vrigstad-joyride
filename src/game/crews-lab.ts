@@ -127,8 +127,8 @@ export interface BassBoxSeatDeps {
   readonly aimYaw: number;
   /** the fire input is held */
   readonly firing: boolean;
-  /** the ground's height at (x, z) (m) */
-  groundAt(x: number, z: number): number;
+  /** the height (m) `car` is drawn at, its wheels' bottom: the cones stand BASS_BOX_SPEAKER.y over it */
+  heightOf(car: Car): number;
   /** fires one of the box's paint shots, as the weapons fly theirs: `sizeK` of the pickadoll's, its colour from `seed`;
    * it passes through `from`, the car the box stands on */
   shoot(shot: Readonly<GunShot>, sizeK: number, seed: number, from: Car): void;
@@ -525,7 +525,7 @@ export class CrewsLab {
         s = this.paintShot;
       s.x = at.x + fx * out + Math.cos(heading) * side * BASS_BOX_CONE_APART_M;
       s.z = at.z + fz * out + Math.sin(heading) * side * BASS_BOX_CONE_APART_M;
-      s.y = seat.groundAt(s.x, s.z) + BASS_BOX_SPEAKER.y;
+      s.y = seat.heightOf(c) + BASS_BOX_SPEAKER.y; // as its music's speaker is (bass-boxes.ts), on a slope too
       const flat = Math.cos(PAINT_LOFT_RAD) * PAINT_MS;
       s.vx = fx * flat;
       s.vz = fz * flat;
