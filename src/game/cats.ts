@@ -513,6 +513,7 @@ export class CatColony {
     )
       return this.endWand(WandEnd.CALLED_OFF);
     moveToy(w, g.player, g.view.camYaw, g.view.camPitch, dt);
+    if (k.state === CatState.PLAY && !k.pounce) w.landing = null; // it gave the pounce up while it crouched
     if (k.state === CatState.SIT) {
       // the pounce has landed (the hop sat it down)
       k.state = CatState.PLAY;
@@ -1219,7 +1220,7 @@ export class CatColony {
         else if (move === WandMove.POUNCE && this.clearPounce(k, w.toy)) {
           // at where the feather is now: flicked away before it jumps, it misses
           k.pounce = { x: w.toy.x, z: w.toy.z, s: WAND_CROUCH_MIN_S + rnd() * WAND_CROUCH_SPREAD_S };
-          w.landing = { x: w.toy.x, z: w.toy.z };
+          w.landing = k.pounce;
         }
       }
     }
