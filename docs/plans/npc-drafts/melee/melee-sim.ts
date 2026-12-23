@@ -71,6 +71,7 @@ export interface Fx {
 const STEP_S = 1 / 60;
 const GRAVITY = 22; // m/s², more than Earth's 9.8: a game's jump falls quicker than a real one, and a juggle wants it
 const WALK_MS = 5.5;
+const RUN_K = 1.45; // running (the game's Shift) is this much faster: the game's 8 m/s run over its 5.5 m/s walk
 const WALK_ACCEL = 40; // m/s², how quickly you reach walking speed or stop
 const JUMP_MS = 7.5;
 const PERSON_R = 0.3;
@@ -84,6 +85,7 @@ const SWING_ARC = (110 * Math.PI) / 180;
 const LUNGE_M = 1.5; // the furthest a swing carries you toward its target
 const SEEK_M = 3.6; // how far away a target can be for the swing to find it
 const SEEK_CONE = (75 * Math.PI) / 180; // either side of where you face
+const AIM_CONE = (30 * Math.PI) / 180; // either side of where you look, in first person: only what you can see in the middle of the view
 const STAGGER_MS = 2.6; // the push of a chain's first two hits: a flinch and a short slide
 const FINISHER_MS = 9; // the finisher throws them
 const FINISHER_UP_MS = 4;
@@ -225,6 +227,10 @@ export interface Player {
   lean: number;
   leanV: number;
   safe: number;
+  /** turned by where you look (first person), not by where you walk: the swing then seeks only in a narrow cone */
+  aimed: boolean;
+  /** where you look (rad, a heading), when aimed */
+  look: number;
 }
 
 export const SwingKind = {
@@ -252,6 +258,10 @@ export interface Intent {
   specialHeld: boolean;
   specialPressed: boolean;
   specialReleased: boolean;
+  /** where you look (rad, a heading), in first person: you face it whenever you're free to turn, and walk sideways */
+  face?: number;
+  /** running: the game's Shift */
+  run?: boolean;
 }
 
 export interface Options {
@@ -376,6 +386,8 @@ export function newWorld(style: Style, options: Options): World {
     lean: 0,
     leanV: 0,
     safe: 0,
+    aimed: false,
+    look: 0,
   };
   return { style, options, bodies, walls, player, fx: [], hitstop: 0, combo: 0, comboT: 0, knockedOver: 0, rnd };
 }
@@ -518,10 +530,13 @@ function startSwing(w: World, kind: SwingKind, len: number, step = 0) {
   p.queued = false;
   p.lungeX = 0;
   p.lungeZ = 0;
+  // from your eyes every swing starts where you look, a chain's next hit too, not where the last one lunged
+  if (p.aimed) p.heading = p.look;
   // The lunge: turn to the nearest target and close up to LUNGE_M of the gap over the swing's first 40%.
   const lunges = kind === SwingKind.CHAIN || kind === SwingKind.AIR || kind === SwingKind.LAUNCH;
   if (lunges && w.options.lunge) {
-    const target = nearestAhead(w, SEEK_M, SEEK_CONE, true) ?? nearestAhead(w, SEEK_M, SEEK_CONE, false);
+    const cone = p.aimed ? AIM_CONE : SEEK_CONE;
+    const target = nearestAhead(w, SEEK_M, cone, true) ?? nearestAhead(w, SEEK_M, cone, false);
     if (target) {
       const dx = target.x - p.x;
       const dz = target.z - p.z;
@@ -656,8 +671,10 @@ function readButtons(w: World, i: Intent) {
 
   if (i.dodge && p.onGround && (p.action === Action.IDLE || p.action === Action.SWING)) {
     // a dodge cancels a swing: the chain can always be broken off
-    const mx = i.mx || Math.sin(p.heading);
-    const mz = i.mz || -Math.cos(p.heading);
+    const toward = p.aimed ? p.look : p.heading; // with no move held, a roll goes where you look in first person
+    const still = !i.mx && !i.mz; // a move along one axis alone keeps its other at 0
+    const mx = still ? Math.sin(toward) : i.mx;
+    const mz = still ? -Math.cos(toward) : i.mz;
     const m = Math.hypot(mx, mz) || 1;
     p.action = Action.ROLL;
     p.t = 0;
@@ -751,6 +768,11 @@ function stepPlayer(w: World, i: Intent) {
   const p = w.player;
   p.safe = Math.max(0, p.safe - STEP_S);
   p.window = Math.max(0, p.window - STEP_S);
+  p.aimed = i.face !== undefined;
+  if (i.face !== undefined) {
+    p.look = i.face;
+    if (p.action === Action.IDLE) p.heading = i.face;
+  }
   readButtons(w, i);
 
   // moving: you walk when free; a swing roots you except for its lunge, a floppy one lurches
@@ -758,10 +780,10 @@ function stepPlayer(w: World, i: Intent) {
   let tx = 0;
   let tz = 0;
   if (free && p.onGround) {
-    const slow = p.held >= 0 ? (w.style === Style.FLOPPY ? 0.6 : 0.8) : 1;
+    const slow = (p.held >= 0 ? (w.style === Style.FLOPPY ? 0.6 : 0.8) : 1) * (i.run ? RUN_K : 1);
     tx = i.mx * WALK_MS * slow;
     tz = i.mz * WALK_MS * slow;
-    if ((i.mx || i.mz) && p.action !== Action.SPIN) p.heading = angleTo(i.mx, i.mz);
+    if ((i.mx || i.mz) && p.action !== Action.SPIN && i.face === undefined) p.heading = angleTo(i.mx, i.mz);
   }
   if (p.action === Action.SWING || p.action === Action.ROLL) {
     const lunging = p.action === Action.ROLL || p.t < 0.4 * p.len;

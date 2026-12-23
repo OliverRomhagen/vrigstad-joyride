@@ -8,19 +8,24 @@ The inspiration for melee, gathered before anything is built, for [#2185 "Fight 
 
 ## Try it
 
-A sandbox to feel the three styles side by side, before any of it goes into the game: a small square with people, bins, garden gnomes, crates, gas bottles and a ball, and brick walls to throw them at. Its rules are in `melee/melee-sim.ts` (plain data, no three.js, its own small physics rather than Rapier), its drawing in `melee/preview.html`.
+A sandbox to feel the three styles side by side, before any of it goes into the game: a small square with people, bins, garden gnomes, crates, gas bottles and a ball, and brick walls to throw them at. It lives in the drafts' workbench (`npc-drafts/melee/`), whose Scenes list it under Fights, and comes with every PR's preview there. Two pages play the same rules:
+
+- **From above** (`above.html`): the sandbox's own toon look, the camera high behind you, to see the whole fight at once.
+- **The game's view** (`game-view.html`): the game's own renderer set-up, sky and toon pass, on its WebGL 2 path (the fallback where WebGPU can't start, so the ink is drawn on each mesh rather than in one pass over the screen), its box people for you and the villagers, and its camera behind you, which the mouse turns. Zoom in past the closest camera (the wheel, or V) and you are in the game's first person, with your fists at the bottom of the view; there you face where you look, and a swing seeks only what is near the middle of the view.
+
+Their rules are in `melee-sim.ts` (plain data, no three.js, its own small physics rather than Rapier), what both draw in `melee-kit.ts`.
 
 ```sh
-pnpm exec vite --config docs/plans/melee/vite.config.mjs
+pnpm exec vite --config docs/plans/npc-drafts/vite.config.mjs
 ```
 
-Then open <http://localhost:5198/docs/plans/melee/preview.html>. Keys 1, 2 and 3 switch between:
+Then open <http://localhost:5198/docs/plans/npc-drafts/melee/above.html> or <http://localhost:5198/docs/plans/npc-drafts/melee/game-view.html>. Keys 1, 2 and 3 switch between:
 
 1. **Snappy**, after Kingdom Hearts: every hit lunges at the nearest person, three taps make a chain with a finisher, the launcher pops someone up and you jump after them for hits in the air, the third of which slams them down.
 2. **World is your weapon**, after Dad 'n Me: tap to jab, hold to pick up whatever is in front of you, a person too; then throw it, or swing it as a club. Crates break after three swings, gas bottles go up, and a thrown body bowls over whoever it meets.
 3. **Floppy**, after Gang Beasts: a haymaker carried by your own speed, grab and drag, spin with someone and let go, and a dropkick that floors you too.
 
-H turns the hit pause off and on, L the lunge, so each can be felt with and without. The panel lists the keys; on a phone, a stick and four buttons stand in for them.
+H turns the hit pause off and on, L the lunge, so each can be felt with and without. The panel lists the keys; on a phone, a stick and four buttons stand in for them, and in the game's view a drag elsewhere looks around. The game's view keeps the game's keys where it can: Shift runs and the dodge moves to C, which is the game's aim toggle: a stand-in (Ctrl would bring the system's own shortcuts, such as Ctrl+W), and the first of the clashes below that a real lab has to settle.
 
 ## The references
 
@@ -98,3 +103,4 @@ Grab someone, drag them, throw them off the edge, all with wobbly bodies. We tak
 - **Props in a room:** who owns a prop before anyone picks it up (the host, as with parked cars?), and how it passes to the one who grabs it.
 - **Hitting back:** whether the police and the raggare fight you up close, and with the same swings.
 - **In a car:** nothing, probably, as a swing reaches no one from a seat.
+- **First person:** the game draws no body there today (`render/first-person.ts` hides yours), so a fight from your eyes needs arms of its own: the game's view draws two fists and a leg at the bottom of the view, and lifts what you carry into sight, since over your head it is out of it. In first person you face where you look and the lunge seeks its target only near the middle of the view (30° either side, against 75° with the camera behind you; the hit itself still reaches its whole arc), which makes aiming matter more there; whether that is right, or the lunge should turn the view too, is for a playtest.

@@ -843,6 +843,25 @@ const LIBRARY = [
     status: Status.DRAFT,
     note: 'The pack laid down for a table, poker by the lamp; Dragen has an ace up his sleeve',
   },
+  // the melee sandbox (docs/plans/melee.md): pages of their own, as they are played, not looked at; picked, they open
+  {
+    id: 'melee-above',
+    name: 'Melee sandbox · from above',
+    category: Category.SCENES,
+    family: 'Fights',
+    status: Status.SKETCH,
+    page: 'melee/above.html',
+    note: 'Three fighting styles to play on a square: snappy combos, the world as your weapon, floppy brawls',
+  },
+  {
+    id: 'melee-game-view',
+    name: 'Melee sandbox · the game’s view',
+    category: Category.SCENES,
+    family: 'Fights',
+    status: Status.SKETCH,
+    page: 'melee/game-view.html',
+    note: 'The same fights through the game’s camera, its box people and its first person',
+  },
   ...Object.entries(CREW_SCENES).map(([scene, { name, note }]) => ({
     id: `${CREW_PREFIX}:${scene}`,
     name,
@@ -937,7 +956,7 @@ scene.add(ground);
 // and dark parts
 const Test = { COLOUR: 'colour', SILHOUETTE: 'silhouette', GRAY: 'gray' };
 const state = {
-  id: q.get('model') ?? EVERYONE,
+  id: ENTRIES.get(q.get('model'))?.page ? EVERYONE : (q.get('model') ?? EVERYONE), // a page of its own isn't shown here
   // the weapon in the people's hands: ?armed their own, ?weapon=<draft id> one for everyone, else none
   weapon: q.has('armed') ? Held.OWN : WEAPON_IDS.includes(q.get('weapon')) ? q.get('weapon') : Held.NONE,
   page: Math.max(0, (Number(q.get('page')) || 1) - 1), // a lineup's page, from 0
@@ -1781,10 +1800,11 @@ function renderLibrary() {
       details.append(summary);
       for (const e of members) {
         const a = el('a', 'row', e.name);
-        a.href = `?model=${encodeURIComponent(e.id)}`;
+        a.href = e.page ?? `?model=${encodeURIComponent(e.id)}`;
         const meta = [e.maker, e.legendary && 'Legendary', STATUS_NAMES[e.status], e.note].filter(Boolean).join(' · ');
         a.append(el('span', 'meta', meta));
         a.addEventListener('click', ev => {
+          if (e.page) return; // a page of its own opens as a link does
           ev.preventDefault();
           pick(e.id);
         });
@@ -1819,6 +1839,11 @@ search.addEventListener('keydown', e => {
   if (e.key === 'Enter' && visible.length) pick(visible[0].id);
 });
 function pick(id) {
+  const page = ENTRIES.get(id)?.page;
+  if (page) {
+    location.href = page; // Enter in the search on a page of its own: open it
+    return;
+  }
   state.id = id;
   state.page = 0;
   save();
@@ -1827,11 +1852,12 @@ function pick(id) {
 }
 // [ and ]: the previous and next model the list shows
 function step(by) {
-  if (!visible.length) return;
-  const i = visible.findIndex(e => e.id === state.id),
-    next = i < 0 ? (by > 0 ? 0 : visible.length - 1) : (i + by + visible.length) % visible.length;
-  pick(visible[next].id);
-  rows.get(visible[next].id)?.scrollIntoView({ block: 'nearest' });
+  const models = visible.filter(e => !e.page); // a page of its own isn't stepped onto: it would leave the workbench
+  if (!models.length) return;
+  const i = models.findIndex(e => e.id === state.id),
+    next = i < 0 ? (by > 0 ? 0 : models.length - 1) : (i + by + models.length) % models.length;
+  pick(models[next].id);
+  rows.get(models[next].id)?.scrollIntoView({ block: 'nearest' });
 }
 
 // ---------- on a phone: the panels as sheets, from a bar along the bottom ----------
