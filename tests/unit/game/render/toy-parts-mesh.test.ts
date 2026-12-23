@@ -68,7 +68,7 @@ describe('ToyParts', () => {
     // the glider's propeller stands on its pylon, raised over its fit
     const fit = fitOf('glider', ToySlot.MOTOR)!;
     expect(parts.drawn[ToySlot.MOTOR].at.y).toBeCloseTo(fit.at[1] + fit.stand!.heightM);
-    expect(parts.drawn[ToySlot.MOTOR].meshes).toHaveLength(3); // the can, the stand and the blades
+    expect(parts.drawn[ToySlot.MOTOR].meshes).toHaveLength(2); // the can on its stand, one mesh, and the blades
   });
 
   it('turns a buggy’s propeller round to push, on a guarded stand, and leaves its body to the car', () => {
@@ -76,7 +76,7 @@ describe('ToyParts', () => {
     parts.build(VARIANT_BUILDS.FAN_BUGGY.build);
     expect(parts.drawn[ToySlot.CHASSIS].meshes).toHaveLength(0);
     const motor = parts.drawn[ToySlot.MOTOR];
-    expect(motor.meshes).toHaveLength(3);
+    expect(motor.meshes).toHaveLength(2); // the can on its guarded stand, and the blades
     expect(motor.meshes[0].parent!.rotation.y).toBeCloseTo(Math.PI);
     parts.build(DEFAULT_BUILDS.RC_CAR); // the can motor: on the deck, no stand
     expect(parts.drawn[ToySlot.MOTOR].meshes).toHaveLength(1);

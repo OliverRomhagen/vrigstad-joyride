@@ -320,22 +320,16 @@ export class ToyParts {
     s.spins = NO_SPINS;
     if (!id || !look || (slot !== ToySlot.CHASSIS && !fit)) return;
     if (fit) placeAt(s.group, fit, look);
+    // a stand never moves on its can, so it is in the part's own geometry: one draw call for the two
+    const stand = fit?.stand ? standPieces(look, fit.stand) : [];
     const body = new THREE.Mesh(
-      inkedGeo(`toy-part:${id}`, () => look.pieces),
+      stand.length
+        ? inkedGeo(`toy-part:${id}:stood-on:${chassis}`, () => [...look.pieces, ...stand])
+        : inkedGeo(`toy-part:${id}`, () => look.pieces),
       paintMat,
     );
     body.castShadow = slot === ToySlot.CHASSIS && this.chassisShadow;
     s.group.add(body);
-    if (fit?.stand) {
-      const stand = standPieces(look, fit.stand);
-      if (stand.length)
-        s.group.add(
-          new THREE.Mesh(
-            inkedGeo(`toy-stand:${chassis}:${id}`, () => stand),
-            paintMat,
-          ),
-        );
-    }
     s.spins = (look.spins ?? []).map((spin, i) => {
       const mesh = new THREE.Mesh(
         inkedGeo(`toy-part:${id}:spin${i}`, () => spin.pieces),
