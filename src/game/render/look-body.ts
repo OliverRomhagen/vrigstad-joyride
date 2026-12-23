@@ -1,7 +1,7 @@
 // A look from the character builder (#18) as a box person: the box person's plan with its head, hair, cap and legs
 // changed, the colours to paint it in, and how wide to draw it. The colours and shapes are placeholders, as the option
 // lists are, until the wardrobe (#137) and the village's posable people (#1025) bring the real ones. The default look is
-// the box person, in the player's old yellow shirt and blue jeans, with a face (#2086).
+// the box person, in the player's old yellow shirt and blue jeans. With ?lab=characters it has a face (#2086).
 import { SKIN, SKIN_DARK } from '#game/appearance-colours';
 import { faceParts, SKIN_DARK_SHADE, SKIN_SHADE } from '#game/cast/body';
 import { type Appearance, Bottom, Build, Face, Hair, Hat, Skin, Top } from '#game/sim/appearance';
@@ -71,11 +71,11 @@ const faceOn = (head: BodyBox, look: Appearance): BodyBox[] =>
     ([sx, sy, sz, x, y, z, colour]): BodyBox => [sx, sy, sz, -x, y, -z, colour as OwnColour],
   );
 
-/** The plan, paint and width that draw `look`. */
-export function lookBody(look: Appearance): { plan: BodyPlan; paint: Paint; widthK: number } {
+/** The plan, paint and width that draw `look`; `face` puts the face on (?lab=characters, given by the page). */
+export function lookBody(look: Appearance, face: boolean): { plan: BodyPlan; paint: Paint; widthK: number } {
   const hair = look.hair === Hair.BALD ? [] : look.hair === Hair.LONG ? [HAIR_TOP, HAIR_BACK] : [HAIR_TOP],
     head = look.face === Face.LONG ? LONG_HEAD : HEAD,
-    body = [TORSO, head, ...faceOn(head, look), ...hair, ...(look.hat === Hat.CAP ? CAP : [])],
+    body = [TORSO, head, ...(face ? faceOn(head, look) : []), ...hair, ...(look.hat === Hat.CAP ? CAP : [])],
     leg = look.bottom === Bottom.SHORTS ? SHORTS_LEG : [LEG];
   const plan = BOX_PERSON.map(part => {
     if (part.name === BodyPartName.BODY) return { ...part, boxes: body };
