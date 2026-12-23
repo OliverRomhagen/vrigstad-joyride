@@ -69,8 +69,8 @@ export interface RemoteToysDeps {
   addCar(x: number, z: number, h: number): Car;
   removeCar(c: Car): void;
   placeCar(c: Car): void;
-  /** draws a car as `build` is built, what turns on it turned on by `dt` s at `spin`, a share of its full turns */
-  fitCar(c: Car, build: ToyBuild, spin: number, dt: number): void;
+  /** draws a car as `build` is built, what turns on it turned on by `dt` s with its speed */
+  fitCar(c: Car, build: ToyBuild, dt: number): void;
   makePlane(): ToyPlaneMesh;
   groundAt(x: number, z: number): number;
   /** this computer's clock (ms), for the propeller */
@@ -200,7 +200,7 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
       c.v = steered ? clamp(car.v, -top, top) : 0;
       c.dmg = car.dmg;
       g.placeCar(c);
-      if (s.carBuild) g.fitCar(c, s.carBuild, Math.min(1, Math.abs(c.v) / c.T.max), dt);
+      if (s.carBuild) g.fitCar(c, s.carBuild, dt);
     }
 
     s.flying = false;
