@@ -1333,7 +1333,7 @@ const startRapier = () => fencesBuilt.catch(() => NO_FENCES).then(fences => star
     Promise.all([import('./rapier-drive'), loadRapier()])   // the Rapier the shared world loaded, not a second copy
       .then(([m, { R }]) => {
         const host = rapierLab?.world;
-        if (host) rapierDrive = m.makeRapierDrive(R, host, { heightAt: hAt, bounds: BOUNDS });
+        if (host) rapierDrive = m.makeRapierDrive(R, host, { heightAt: hAt, bounds: BOUNDS, surfaceAt: (x, z) => roads.surfaceAt(x, z) });
       })
       .catch(err => console.warn('Lab: rapier-drive failed', err));
 }).catch(err => console.warn('Rapier failed', err));

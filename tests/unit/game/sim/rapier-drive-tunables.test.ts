@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RAPIER_DRIVE, registerRapierDriveTunables } from '#game/sim/rapier-drive-tunables';
+import { CAR_TYRE, RAPIER_DRIVE, registerRapierDriveTunables } from '#game/sim/rapier-drive-tunables';
 import { Tunables } from '#game/sim/tunables';
 
 describe('rapier drive tunables', () => {
@@ -9,8 +9,17 @@ describe('rapier drive tunables', () => {
     const keys = t.keys();
     expect(keys).toContain('physics.drive.mass');
     expect(keys).toContain('physics.drive.brake');
-    expect(keys.length).toBe(10);
+    expect(keys).toContain('physics.drive.tyre.mu');
+    expect(keys).toContain('physics.drive.tyre.slide-grip');
+    expect(keys).toContain('physics.drive.tyre.slide-falloff');
+    expect(keys).toContain('physics.drive.tyre.peak-slip-angle');
+    expect(keys).toContain('physics.drive.tyre.load-exp');
+    expect(keys).toContain('physics.drive.overspeed-brake');
+    expect(keys.length).toBe(13);
+    expect(keys).not.toContain('physics.drive.wheel-friction');
+    expect(keys).not.toContain('physics.drive.drift-rear-grip');
     expect(t.get('physics.drive.mass')).toBe(RAPIER_DRIVE.MASS_KG);
+    expect(t.get('physics.drive.tyre.mu')).toBe(CAR_TYRE.mu);
   });
 
   it('a set value reaches the car at once; mass and chassis also ask for the car to be made again', () => {
@@ -23,8 +32,12 @@ describe('rapier drive tunables', () => {
     t.set('physics.drive.mass', 900);
     expect(RAPIER_DRIVE.MASS_KG).toBe(900);
     expect(RAPIER_DRIVE.generation).toBe(before + 1);
+    t.set('physics.drive.tyre.mu', 0.9);
+    expect(CAR_TYRE.mu).toBe(0.9);
+    expect(RAPIER_DRIVE.generation).toBe(before + 1);
     t.reset();
     expect(RAPIER_DRIVE.BRAKE_PER_1200_KG).toBe(150);
     expect(RAPIER_DRIVE.MASS_KG).toBe(1500);
+    expect(CAR_TYRE.mu).toBe(1.05);
   });
 });

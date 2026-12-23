@@ -4,8 +4,18 @@
 // and the car is made again.
 import { PHYSICS } from './physics-tunables';
 import type { TunableSpec, Tunables } from './tunables';
+import type { TyreParams } from './tyre';
 // The mass the brake and the springs' force cap were measured at; both scale from it.
 export const MEASURED_AT_KG = 1200;
+
+// The car's tyre numbers (drive-v5's DRIVE_V5, #1997): the bike (#1996) adds its own instance of TyreParams later.
+export const CAR_TYRE: TyreParams = {
+  mu: 1.05, // dry asphalt on road tyres
+  slideGrip: 0.72, // what a sliding tyre keeps of its peak: the grip a drift is held on
+  slideFalloff: 1.2, // past the peak, how soon the grip falls to slideGrip (in peak slips)
+  peakSlipAngle: 0.15, // about 8.5°
+  loadExp: 0.85, // below 1: twice the load gives less than twice the grip, so weight transfer costs grip overall
+};
 
 export const RAPIER_DRIVE = {
   // shortcut: one mass for every car type, starting at the shared physics world's, so a car weighs the same to a prop as
@@ -14,14 +24,11 @@ export const RAPIER_DRIVE = {
   MASS_KG: PHYSICS.CAR_MASS_KG,
   // the chassis box's centre above the body's centre: its top is the roof a rolled car rests on
   CHASSIS_OFFSET_Y_M: 0.185,
-  // the centre of mass above the body's centre (m): lower, and a slide's sideways pull has less leverage to roll the car.
-  // With WHEEL_FRICTION, a third of the rolls the box's centre (0.185) and unlimited grip gave, in 720 seeded hard slides
-  // and swerves on flat, sloping and bumpy ground: 14 % of them rolled, 5 % now
-  CENTRE_OF_MASS_Y_M: 0.05,
-  // Rapier's friction slip of each wheel, about a tyre's friction coefficient: 1000 held without limit, so a hard slide
-  // tripped the car over its tyres instead of sliding. At 2 the brake still reaches its 18 m/s², and twice as many hard
-  // slides slide (1.5 would cap braking near 15 m/s²)
-  WHEEL_FRICTION: 2,
+  // the centre of mass above the body's centre (m): lower, and a sideways pull at the tyres has less leverage to roll the
+  // car. The body's centre sits 0.73 m above the ground, so -0.2 puts the centre of mass 0.53 m up, as a real car's,
+  // with a rollover threshold near 1.3 g against the tyres' 1.05: forces applied at the contact patches roll the body far
+  // more than the old connection-point seam did, which sat at 0.05
+  CENTRE_OF_MASS_Y_M: -0.2,
   // Rapier's vehicle examples' value, not separately measured here
   SUSPENSION_STIFFNESS: 24,
   // damped: with the default, a stop rebounded the car about 1 m/s backwards
@@ -29,9 +36,7 @@ export const RAPIER_DRIVE = {
   // Rapier's brake input is not a force in newtons, and what it stops is the car's mass: 150 gave about 18 m/s² at 1200 kg
   // (the existing model's BRAKE_MS2 is 21). Per 1200 kg, so the car brakes the same at any mass: step() scales it
   BRAKE_PER_1200_KG: 150,
-  // the rear's sideways grip while a slide runs (1 is normal): 0.25 slides without spinning out at full steer
-  DRIFT_REAR_GRIP: 0.25,
-  // m/s² taken off a car over its own top speed (after a turbo or a hill), where drive() fades it on a road (DRIVING.OVERSPEED_DRAG)
+  // m/s² taken off a car over its own top speed (down a hill, on a tow line or from a blast), where drive() fades it on a road (DRIVING.OVERSPEED_DRAG)
   OVERSPEED_BRAKE_MS2: 14,
   // how fast a roll or pitch dies down in the air and on the ground (1/s)
   ANGULAR_DAMPING: 0,
@@ -86,12 +91,6 @@ export function registerRapierDriveTunables(t: Tunables): void {
     },
     true,
   );
-  add('wheel-friction', 'WHEEL_FRICTION', {
-    unit: 'slip',
-    min: 0.5,
-    max: 1000,
-    help: 'how hard the tyres hold the road, about a friction coefficient',
-  });
   add('suspension-stiffness', 'SUSPENSION_STIFFNESS', {
     unit: 'stiffness',
     min: 5,
@@ -110,22 +109,56 @@ export function registerRapierDriveTunables(t: Tunables): void {
     max: 400,
     help: 'the braking force for each 1200 kg of the car’s mass, so the brakes stop it the same at any mass (150 is about 18 m/s²)',
   });
-  add('drift-rear-grip', 'DRIFT_REAR_GRIP', {
-    unit: 'share',
-    min: 0,
-    max: 1,
-    help: 'of the rear grip left while sliding',
-  });
   add('overspeed-brake', 'OVERSPEED_BRAKE_MS2', {
     unit: 'm/s²',
     min: 0,
     max: 40,
-    help: "braking back down to the car's own top speed, as after a turbo or a hill",
+    help: "braking back down to the car's own top speed, as after a hill, a tow or a blast",
   });
   add('angular-damping', 'ANGULAR_DAMPING', {
     unit: '1/s',
     min: 0,
     max: 10,
     help: 'how fast a roll or pitch dies down',
+  });
+  // the tyre numbers are read every step, so a change applies at once
+  const tyre = (name: string, field: keyof TyreParams, spec: TunableSpec) =>
+    t.add(
+      `physics.drive.tyre.${name}`,
+      spec,
+      () => CAR_TYRE[field],
+      v => {
+        CAR_TYRE[field] = v;
+      },
+    );
+  tyre('mu', 'mu', {
+    unit: 'share',
+    min: 0.2,
+    max: 2,
+    help: 'the tyre’s grip on dry asphalt at the reference load, about a friction coefficient',
+  });
+  tyre('slide-grip', 'slideGrip', {
+    unit: 'share',
+    min: 0,
+    max: 1,
+    help: 'what a sliding tyre keeps of its peak grip',
+  });
+  tyre('slide-falloff', 'slideFalloff', {
+    unit: 'peak slips',
+    min: 0.2,
+    max: 5,
+    help: 'past the peak, how soon the grip falls to the sliding grip',
+  });
+  tyre('peak-slip-angle', 'peakSlipAngle', {
+    unit: 'rad',
+    min: 0.03,
+    max: 0.6,
+    help: 'the slip angle at which the tyre grips most; 0.15 is about 8.5°',
+  });
+  tyre('load-exp', 'loadExp', {
+    unit: 'exponent',
+    min: 0.5,
+    max: 1,
+    help: 'how grip scales with load; below 1, twice the load gives less than twice the grip',
   });
 }
