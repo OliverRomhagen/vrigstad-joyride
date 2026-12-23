@@ -32,6 +32,7 @@ const SQUARE: CrewDef = {
   cruiseMs: 8,
   hangS: [10, 10],
   laps: 2,
+  parkAlongMaxM: undefined, // the default ALONG_MAX_M, not the gang's own
 };
 const DT = 1 / 60;
 const newCar = () => ({ x: 0, z: 0, h: 0, vh: 0, v: 0 });
@@ -170,5 +171,6 @@ describe('a crew (#704)', () => {
     expect(parkPoseAt(SQUARE, along, { x: 0, z: 0, h: 0 })).toEqual(s.spot);
     expect(clearParkAlongM(SQUARE, 7, () => false)).toBe(-1); // nowhere within ALONG_MAX_M
     expect(clearParkAlongM(SQUARE, 7, (x, z) => z > 99 && x < 100 - ALONG_MAX_M)).toBe(-1);
+    expect(clearParkAlongM({ ...SQUARE, parkAlongMaxM: 40 }, 7, x => x < 95)).toBe(-1); // its own limit, short of the next leg
   });
 });

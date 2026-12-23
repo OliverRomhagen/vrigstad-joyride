@@ -182,8 +182,10 @@ export class CrewsLab {
     return true;
   }
 
-  /** isClear but for `ignore`, the crew's wreck about to be taken away: made once, so a search makes nothing */
-  private readonly clearOfOthers = (x: number, z: number) => this.isClear(x, z, this.ignore);
+  /** isClear but for `ignore`, the crew's wreck about to be taken away, and out of your sight, NEW_CAR_FAR_M from you, as
+   * a place along the lap can be nearer you than the spot is: made once, so a search makes nothing */
+  private readonly clearOfOthers = (x: number, z: number) =>
+    Math.hypot(this.g.you.x - x, this.g.you.z - z) >= NEW_CAR_FAR_M && this.isClear(x, z, this.ignore);
 
   private spawnCar(def: CrewDef): Car {
     const { ride } = def,

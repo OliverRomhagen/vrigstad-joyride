@@ -45,6 +45,9 @@ export interface CrewDef {
   readonly hangS: readonly [min: number, max: number];
   /** how many laps an outing takes */
   readonly laps: number;
+  /** how far along its lap from the spot it may park when the spot is taken (m), to keep it off a busier road; at most
+   * ALONG_MAX_M when left out */
+  readonly parkAlongMaxM?: number;
 }
 
 /** Where a car or a person stands: (x, z) in m, facing `h` (rad, 0 north, as a car's heading). */
@@ -150,21 +153,22 @@ export function parkPoseAt(def: CrewDef, alongM: number, out: Pose): Pose {
 }
 
 /**
- * The first place along the lap from the spot, at least `fromM` (m) on and at most ALONG_MAX_M, where `isClear` says a
+ * The first place along the lap from the spot, at least `fromM` (m) on and at most its parkAlongMaxM, where `isClear` says a
  * car can park, kept off the lap's corners: how far along (m), for parkCrewCar, or -1 when there is none.
  */
 export function clearParkAlongM(def: CrewDef, fromM: number, isClear: (x: number, z: number) => boolean): number {
   const r = def.lap,
     n = r.length;
+  const maxM = def.parkAlongMaxM ?? ALONG_MAX_M;
   let base = 0,
     leg = def.spotLeg;
-  for (let g = 0; g < n && base < ALONG_MAX_M; g++) {
+  for (let g = 0; g < n && base < maxM; g++) {
     const a = r[leg],
       b = r[(leg + 1) % n],
       len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     for (
       let t = Math.max(CORNER_KEEP_M, fromM - base);
-      t < len - CORNER_KEEP_M && base + t <= ALONG_MAX_M;
+      t < len - CORNER_KEEP_M && base + t <= maxM;
       t += ALONG_STEP_M
     ) {
       parkPoseAt(def, base + t, _pose);

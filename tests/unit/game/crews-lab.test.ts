@@ -121,6 +121,40 @@ describe('the crews lab (#704)', () => {
     expect(Math.hypot(fresh.x - parked.x, fresh.z - parked.z)).toBeGreaterThanOrEqual(SPAWN_CLEAR_M);
   });
 
+  it('brings no new car along the lap where you would see it, though you are far from their spot', () => {
+    const { lab, cars, you } = setUp();
+    lab.step(DT);
+    const taken = cars[0],
+      [sx, sz] = EPA_CREW.lap[EPA_CREW.spotLeg],
+      [nx, nz] = EPA_CREW.lap[EPA_CREW.spotLeg + 1],
+      len = Math.hypot(nx - sx, nz - sz);
+    taken.x = 1000;
+    taken.mode = CarMode.PLAYER;
+    cars.push(newCar('volvo', sx, sz, 0, CarMode.PARKED, specFor('volvo'), '#ffffff'));
+    you.x = sx + ((nx - sx) / len) * 135; // on down the lap's line: 135 m from the spot, nearer every place past it
+    you.z = sz + ((nz - sz) / len) * 135;
+    for (let t = 0; t < 90; t += 0.5) lab.step(0.5);
+    expect(lab.report[0].mode).toBe('STRANDED');
+    you.x = -1000;
+    lab.step(0.5);
+    expect(lab.report[0].mode).toBe('HANG');
+  });
+
+  it('takes its own car back only when no other car stands where it parks', () => {
+    const { lab, cars, you } = setUp();
+    lab.step(DT);
+    const taken = cars[0];
+    taken.mode = CarMode.PLAYER;
+    lab.step(DT);
+    taken.mode = CarMode.IDLE; // left back on the spot
+    const beside = newCar('volvo', taken.x + 3, taken.z, 0, CarMode.PARKED, specFor('volvo'), '#ffffff');
+    cars.push(beside);
+    you.x = 1000;
+    lab.step(DT);
+    expect(lab.report[0].mode).toBe('STRANDED');
+    expect(taken.mode).toBe(CarMode.IDLE);
+  });
+
   it('takes its own wreck away from their spot and brings a new car at once', () => {
     const { lab, cars, you } = setUp();
     lab.step(DT);

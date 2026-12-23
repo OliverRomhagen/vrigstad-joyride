@@ -66,4 +66,5 @@ export const EPA_CREW: CrewDef = {
   cruiseMs: specFor(GANG_EPA.type).max, // the EPA-traktor's 30 km/h, its top speed
   hangS: [40, 90],
   laps: 2,
+  parkAlongMaxM: 25, // the spot's leg and the next, behind Hemköp: further on it would stand in a lane of the road
 };
