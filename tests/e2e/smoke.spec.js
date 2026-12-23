@@ -648,7 +648,7 @@ test.describe('game (index.html)', () => {
     // the lab loads behind its flag, and a failure to load only warns: without this, the plain game would pass
     await expect
       .poll(async () => (await state(page)).crews, { timeout: 60000 })
-      .toEqual([{ id: 'epa-ganget', mode: 'HANG', car: expect.objectContaining({ v: 0 }) }]);
+      .toEqual([{ id: 'epa-ganget', mode: 'HANG', lapsLeft: 0, car: expect.objectContaining({ v: 0 }) }]);
     const { car } = (await state(page)).crews[0];
     expect(Math.hypot(car.x - 80, car.z - 45)).toBeLessThan(3); // at their spot in the car park
     expect(errors).toEqual([]);
