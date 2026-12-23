@@ -28,6 +28,17 @@ const TELEPORT_M = 8;
  * crowd ends, so everyone a scope can see (420 m) and a shot can reach is in it; at most 42 people (m)
  */
 const PERSON_JOIN_M = 260;
+// Rapier's collision groups: the high 16 bits are the groups a collider is in, the low 16 the groups it touches. Every
+// other collider keeps Rapier's default, in every group and touching all, so only these two pass through each other
+const PERSON_GROUP = 0x0002,
+  CHASSIS_GROUP = 0x0004;
+/** a person's capsule: touches everything but the externally driven car's chassis */
+const PERSON_GROUPS = (PERSON_GROUP << 16) | (0xffff & ~CHASSIS_GROUP);
+/**
+ * the externally driven car's chassis, and its wheels' rays (src/game/rapier-drive.ts): they pass through people, as a
+ * kinematic capsule would be a wall to the chassis, and the game's own run-over check knocks them down
+ */
+export const CHASSIS_GROUPS = (CHASSIS_GROUP << 16) | (0xffff & ~PERSON_GROUP);
 /**
  * the props this near the player join the world, anchored, so a shot meets them: a shot further off passes through one
  * no car has been near. Short of the line of sight, as each one joined stays (m)
@@ -216,7 +227,6 @@ export interface PhysicsWorldOptions {
   passable?: readonly number[];
 }
 
-/** Where a car or the player is to be at the end of the next step, and where it was at the end of the last. */
 /** a body's turn about the vertical, read from its own +z axis, as `follow` turns a car's capsule (π − the car's heading) */
 const bodyYaw = (q: { x: number; y: number; z: number; w: number }) =>
   Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));
@@ -224,6 +234,7 @@ const bodyYaw = (q: { x: number; y: number; z: number; w: number }) =>
 /** A car's capsule, for finding the props it is about to hit, and whether the player drives it: part of a Target */
 type CarShape = Pick<Target, 'radius' | 'spine' | 'ahead' | 'isDriven'>;
 
+/** Where a car or the player is to be at the end of the next step, and where it was at the end of the last. */
 interface Target {
   x: number;
   y: number;
@@ -659,7 +670,9 @@ export class PhysicsWorld {
       if (!body) {
         body = this.rapierWorld.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(p.x, y, p.z));
         const collider = this.rapierWorld.createCollider(
-          R.ColliderDesc.capsule(PLAYER_HALF_HEIGHT_M * p.scale, PERSON_RADIUS_M * p.scale),
+          R.ColliderDesc.capsule(PLAYER_HALF_HEIGHT_M * p.scale, PERSON_RADIUS_M * p.scale).setCollisionGroups(
+            PERSON_GROUPS,
+          ),
           body,
         );
         this.personBodies.set(p, body);
@@ -1112,7 +1125,7 @@ export class PhysicsWorld {
       speed = Math.hypot(v.x, v.z);
     if (speed < DYNAMIC_MOVING_MS) return;
     const at = body.translation(_at),
-      q = body.rotation(),
+      q = body.rotation(_turn),
       shape = this.dynamicShape;
     // the body's own +z, its forward, as loosenAhead's turn about the vertical: z turned by angle is (sin angle, cos angle)
     const angle = bodyYaw(q);
@@ -1246,7 +1259,7 @@ export class PhysicsWorld {
     const body = this.dynamicBody;
     if (body) {
       const at = body.translation(_at),
-        angle = bodyYaw(body.rotation()),
+        angle = bodyYaw(body.rotation(_turn)),
         ux = Math.sin(angle),
         uz = Math.cos(angle),
         shape = this.dynamicShape;

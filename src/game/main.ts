@@ -564,7 +564,7 @@ const _q = new THREE.Quaternion();
 const _viewSize = new THREE.Vector2();   // the view's CSS size, as the loop last set it on resize: read from the renderer, not the canvas, so a frame forces no layout
 function placeCarMesh(c: Car, turn = 0, at?: Readonly<Pose>, wheels = false) {
   carMeshes.placeCar(c as RenderedCar, turn, at, wheels); // the turntable, the respray and the wheels, as for any car
-  const pose = turn ? null : rapierDrive?.poseOf(c); // a Rapier-driven car is drawn at its body's own pose, not between steps
+  const pose = turn ? null : liveRapierDrive()?.poseOf(c); // a Rapier-driven car is drawn at its body's own pose, not between steps
   if (!pose) return;
   const { position: p, rotation: r } = pose;
   _q.set(r.x, r.y, r.z, r.w);
@@ -581,7 +581,7 @@ function addCar(type: CarType, x: number, z: number, h: number, mode: CarMode, a
   const T = specFor(type, vehicleDefinition(assetId ?? null));
   return fleet.add(carMeshes.attach(newCar(type, x, z, h, mode, T, colour ?? pick(newCarPaints(T)), assetId ?? null), assetId ?? undefined));
 }
-function removeCar(c: Car) { rapierDrive?.remove(c); carMeshes.detach(meshed(c)); fleet.remove(c); }
+function removeCar(c: Car) { liveRapierDrive()?.remove(c); carMeshes.detach(meshed(c)); fleet.remove(c); }
 let boundaryIndex: BoundaryIndex | null = null;   // the hedges, fences and walls cars drive into, once the plots are laid out further down (#401)
 const fleet = new Fleet({ roads, buildings, water, bounds: BOUNDS, onTrack: (x, z) => raceTrack.onTrack(x, z), groundAt, canLaunch: (x, z) => raceTrack.launchAt(x, z), rnd, paceRnd: makeRnd(4117), pick, addCar: (t, x, z, h, m, model, colour) => addCar(t, x, z, h, m, model as VehicleId | null | undefined, colour), placeCar: c => loop.placeAfterSteps(c), crash: (c, o, impact, at) => { const cracks = crackLevel(c.dmg) + (o ? crackLevel(o.dmg) : 0); crashes.crash(c, o, impact); impactSound.crash(c, o, impact, at, crackLevel(c.dmg) + (o ? crackLevel(o.dmg) : 0) > cracks); },   // the glass is heard breaking when the hit cracks it
   canPark: (x, z) => streetIndex!.surfaceAt(x, z) === null,   // streetIndex is built before parkCars runs
@@ -1279,6 +1279,7 @@ const LIMITED_FPS = 30;   // what Limit to 30 fps holds the game to
 loop.capFps = settings.get(SETTINGS.LIMIT_FPS) ? LIMITED_FPS : 0;
 settings.watch(SETTINGS.LIMIT_FPS, on => { loop.capFps = on ? LIMITED_FPS : 0; });
 loop.addStepUpdate(() => { const c = game.inCar && game.pcar ? game.pcar : player; if (game.started && waypoint.arrive(c.x, c.z)) toast('You have arrived.', 2.5); });   // reaching the waypoint clears it (#1236)
+loop.addStepUpdate(() => liveRapierDrive()?.hold());   // the lab car left standing keeps its wheels under it (?lab=rapier-drive): before the Rapier world's own step, which joins the loop once Rapier has loaded
 loop.addStepUpdate(onlookers.update);   // after the crowd's own step, so a stare holds from this step on
 loop.addStepUpdate(dt => skrotenGate.update(dt));   // the gate is a barrier the steps collide with, so it slides with them, not with the frames
 loop.addStepUpdate(dt => { skrotenMeshes.rememberOwner(); if (game.started) yardOwner.update(dt); });   // remembered first, as Bulten is below

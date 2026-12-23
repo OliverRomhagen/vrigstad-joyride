@@ -9,7 +9,7 @@
 import type * as RAPIER from '@dimforge/rapier3d-compat';
 import { STEP_S } from '#game/sim/fixed-step';
 import { STEERING } from '#game/sim/handling';
-import type { Rapier } from '#game/sim/physics-world';
+import { CHASSIS_GROUPS, type Rapier } from '#game/sim/physics-world';
 import { MEASURED_AT_KG, RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
 import { accelOf, topSpeedOf } from '#game/sim/upgrades';
 import { clampInside } from '#world/bounds';
@@ -60,6 +60,8 @@ const boxInertia = (m: number, w: number, h: number, l: number) => ({
 });
 // an angle wrapped into (−π, π]
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+// the brake on each wheel: what a brake stops is the mass
+const brakeInput = () => (RAPIER_DRIVE.BRAKE_PER_1200_KG * RAPIER_DRIVE.MASS_KG) / MEASURED_AT_KG;
 
 /** What a rebuilt car keeps from its old body: where it is, how it moves, and its slide. */
 interface Carried {
@@ -88,6 +90,7 @@ export class RapierDrive {
   private boost = 0;
   private loose = 0;
   private builtGen = -1; // the registry's generation the body was made with: a mass or chassis change makes it again
+  private drove = false; // step() drove the car in this step, so hold() leaves it be
   private brakeSpent = false; // the brake was used up by a slide that ended at low speed, with Space still held
   private readonly pull = { ax: 0, az: 0 }; // a line pulling the player's car (m/s², along the ground): Entrahaken's tow
   private readonly shove = { x: 0, z: 0 }; // a shove to the player's car's speed in its next step (m/s): a bass blast's
@@ -186,8 +189,7 @@ export class RapierDrive {
     // the brake isn't used while sliding, as in drive()
     if (!brake) this.brakeSpent = false;
     const braking = brake && !this.drift && !this.brakeSpent;
-    const brakeInput = (RAPIER_DRIVE.BRAKE_PER_1200_KG * RAPIER_DRIVE.MASS_KG) / MEASURED_AT_KG; // what a brake stops is the mass
-    for (let i = 0; i < 4; i++) ctl.setWheelBrake(i, braking ? brakeInput : 0);
+    for (let i = 0; i < 4; i++) ctl.setWheelBrake(i, braking ? brakeInput() : 0);
     // the numbers the registry tunes (sim/rapier-drive-tunables.ts) are set every step, so a change applies at once
     for (let i = 0; i < 4; i++) {
       ctl.setWheelFrictionSlip(i, RAPIER_DRIVE.WHEEL_FRICTION);
@@ -219,7 +221,27 @@ export class RapierDrive {
         { x: RAPIER_DRIVE.MASS_KG * pull.ax * STEP_S, y: 0, z: RAPIER_DRIVE.MASS_KG * pull.az * STEP_S },
         true,
       );
-    ctl.updateVehicle(STEP_S); // the shared world steps next (rapier-run.ts), so this is the one vehicle update per step
+    ctl.updateVehicle(STEP_S, undefined, CHASSIS_GROUPS); // the shared world steps next (rapier-run.ts), so this is the one vehicle update per step
+    this.drove = true;
+  }
+
+  /**
+   * Once every step, before the shared world steps: the car the body was made for, left standing (on foot, in the garage,
+   * in another car), keeps its springs and brakes, so it rests on its wheels instead of sinking onto its box and sliding
+   * down a slope on it. Does nothing in a step where step() drove it.
+   */
+  hold() {
+    if (this.drove) {
+      this.drove = false;
+      return;
+    }
+    const ctl = this.controller;
+    if (!ctl || !this.body) return;
+    for (let i = 0; i < 4; i++) {
+      ctl.setWheelEngineForce(i, 0);
+      ctl.setWheelBrake(i, brakeInput());
+    }
+    ctl.updateVehicle(STEP_S, undefined, CHASSIS_GROUPS);
   }
 
   /** Pulls the player's car this hard (m/s², along the ground) in every step from now on, until told 0, 0. */
@@ -298,7 +320,8 @@ export class RapierDrive {
             { x: 0, y: RAPIER_DRIVE.CENTRE_OF_MASS_Y_M - RAPIER_DRIVE.CHASSIS_OFFSET_Y_M, z: 0 },
             boxInertia(RAPIER_DRIVE.MASS_KG, c.T.widthM, 2 * CHASSIS_HALF_H_M, c.T.lengthM),
             { x: 0, y: 0, z: 0, w: 1 },
-          ),
+          )
+          .setCollisionGroups(CHASSIS_GROUPS),
         this.body,
       );
       this.controller = world.createVehicleController(this.body);

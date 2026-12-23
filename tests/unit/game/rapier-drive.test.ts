@@ -255,6 +255,43 @@ describe('rapier drive', () => {
     w.dispose();
   });
 
+  it('a car left standing stays on its wheels while it is held, rather than sinking onto its box', () => {
+    const rig = makeRig(),
+      c = car();
+    run(rig, c, 0, 0, 1); // settled on its springs
+    const parkedY = rig.drive.poseOf(c)?.position.y ?? Number.NaN;
+    // on foot: the drive isn't stepped, only held, and the shared world steps on
+    for (let i = 0; i < 3 * 60; i++) {
+      rig.drive.hold();
+      rig.host.world.step();
+    }
+    expect(rig.drive.poseOf(c)?.position.y).toBeCloseTo(parkedY, 1); // without the hold, it drops about 0.43 m
+  });
+
+  it('drives through a pedestrian in the shared world, rather than meeting them as a wall', () => {
+    const heightfield: PhysicsWorldOptions['heightfield'] = {
+      nx: 41,
+      nz: 41,
+      sampleCoordX: i => -100 + i * 5,
+      sampleCoordZ: j => -100 + j * 5,
+      sampleHeight: () => 0,
+      heightAt: () => 0,
+    };
+    const w = new PhysicsWorld(R, { data: makeWorld({}), heightfield, props: [] }),
+      drive = makeRapierDrive(R, w, flat),
+      c = car(),
+      person = { x: 0, z: -15, scale: 1 }; // standing in the car's way; the game's run-over check, not Rapier, knocks them down
+    for (let i = 0; i < 4 * 60 && c.z > -25; i++) {
+      drive.step(c, 1, 0, false, STEP_S);
+      w.follow([c], null, c, c);
+      w.followPeople([person], c);
+      w.step();
+    }
+    expect(c.z).toBeLessThan(-20);
+    expect(c.v).toBeGreaterThan(5);
+    w.dispose();
+  });
+
   it('removing the driven car drops its body', () => {
     const rig = makeRig(),
       c = car();
