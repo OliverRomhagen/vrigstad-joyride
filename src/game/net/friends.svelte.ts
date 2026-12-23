@@ -3,6 +3,7 @@
 // connecting; ./start.ts and ./invite-panel.ts fill it in. The tab is src/game/ui/InvitePanel.svelte.
 import type { InviteSwap } from './invite-swap.svelte';
 import type { RoomLinkShare } from './room-link.svelte';
+import type { ToyHits } from './room-rules';
 
 /** Where multiplayer is: the Friends tab and the test hook say it. */
 export const NetPhase = { CONNECTING: 'connecting', READY: 'ready', STOPPED: 'stopped' } as const;
@@ -21,6 +22,12 @@ export class Friends {
   swap = $state.raw<InviteSwap | null>(null);
   /** the room's link, for a connector whose players join by one (the relay) */
   link = $state.raw<RoomLinkShare | null>(null);
+  /** whether this player hosts the room, and so sets its rules */
+  hosting = $state(false);
+  /** the room's toy-hits rule (lab rc, ./room-rules.ts), as the host set it; null without the rc lab, which has no toys */
+  toyHits = $state<ToyHits | null>(null);
+  /** sets the room's toy-hits rule, as its host: false, and nothing set, for a guest. Filled in with the room */
+  setToyHits: (rule: ToyHits) => boolean = () => false;
 
   /** multiplayer has stopped: the tab says so, and hands out no codes or link for a connection that is closed */
   stop(problem = '') {

@@ -7,6 +7,7 @@ import { MenuTab } from '#game/menu-tab';
 import { type Friends, NetPhase } from './friends.svelte';
 import { InviteSwap } from './invite-swap.svelte';
 import { RoomLinkShare } from './room-link.svelte';
+import { type RuleBook, setToyHits } from './room-rules';
 import type { Invites, RoomLink } from './transport';
 
 const POLL_MS = 300;
@@ -61,6 +62,8 @@ export interface InvitePanelDeps {
   hosting(): boolean;
   /** says a change on the HUD: friendsToasts' toast, which the menu holds back */
   tell: Tell;
+  /** the room's rules, which the tab shows and its host sets there; absent without the rc lab, whose rules they are */
+  rules?: RuleBook;
 }
 
 /** The ways players join a room: by codes, by a link, or by neither (the tabs of one browser find each other). */
@@ -85,6 +88,19 @@ export function showInvitePanel(g: InvitePanelDeps, { invites, roomLink }: JoinB
         tell(why, PROBLEM_TOAST_S);
       })
     : null;
+  const { rules } = g,
+    showRules = () => {
+      if (!rules) return;
+      friends.hosting = rules.hosting;
+      friends.toyHits = rules.rules.toyHits;
+    };
+  if (rules)
+    friends.setToyHits = rule => {
+      const set = setToyHits(rules, rule);
+      showRules();
+      return set;
+    };
+  showRules();
   // a friend connecting is a new link; one shown again after a while in the background is no new connection
   let joined = 0,
     failed = 0;
@@ -106,6 +122,7 @@ export function showInvitePanel(g: InvitePanelDeps, { invites, roomLink }: JoinB
       joined = now;
       failed = failures;
     }
+    showRules(); // the host may change hands, and a guest hears the host's rules with their snapshots
     const peers = g.peers();
     if (peers > friends.peers) tell(peers - friends.peers === 1 ? 'A friend joined.' : 'Friends joined.', TOAST_S);
     else if (peers < friends.peers) tell(friends.peers - peers === 1 ? 'A friend left.' : 'Friends left.', TOAST_S);

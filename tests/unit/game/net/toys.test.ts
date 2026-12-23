@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { type Car, CarMode, newCar } from '#game/cars';
 import { LoopbackHub } from '#game/net/loopback';
 import { REBUILD_MS, RemoteToys, SHOTS_SEEN_M, type ToyPlaneMesh } from '#game/net/remote-toys';
+import { ToyHits } from '#game/net/room-rules';
 import { Session, type SessionDeps, SILENT_MS, type ToyRoom } from '#game/net/session';
 import { blankSnapshot, SnapshotBuffer, sentSnapshot } from '#game/net/snapshots';
 import { BUILD_REFRESH_MS, BUILD_REPEATS, BuildSender, MAX_SEATS, pickSeat, type Toys } from '#game/net/toys';
 import { RANGE_M, RcLab, standFor, ToyKind } from '#game/rc-lab';
+import { AmmoId } from '#game/sim/ammo';
 import type { GunShot } from '#game/sim/toy-guns';
 import { buildToy, carSpecOf, DEFAULT_BUILDS, type ToyBuild, ToySlot, VARIANT_BUILDS } from '#game/sim/toy-parts';
 import { specFor } from '#game/sim/vehicle-spec';
@@ -19,7 +21,8 @@ const STAND = { x: 0, z: 0 },
 function rcLab(cars: Car[] = []) {
   const player = { x: -1, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: EAST, speed: 0, phase: 0 },
     trigger = { held: false },
-    seeds: number[] = []; // the colour rolls of the shots its plane fired
+    seeds: number[] = [], // the colour rolls of the shots its plane fired
+    fired: (GunShot & { ammo: AmmoId })[] = []; // and the shots, with their ammo
   const lab = new RcLab(
     {
       coarse: false,
@@ -48,12 +51,15 @@ function rcLab(cars: Car[] = []) {
         return trigger.held;
       },
       rnd: () => 0.5,
-      fireShot: (_shot, _sizeK, seed) => void seeds.push(seed),
+      fireShot: (shot, _sizeK, seed, ammo) => {
+        seeds.push(seed);
+        fired.push({ ...shot, ammo });
+      },
     },
     STAND,
     EAST,
   );
-  return { lab, player, trigger, seeds };
+  return { lab, player, trigger, seeds, fired };
 }
 
 /** What a remote plane mesh was last told: where, spinning or not, broken or not. */
@@ -64,7 +70,8 @@ type DrawnPlane = { x: number; y: number; z: number; pitch: number; roll: number
  * `planes` (the last place each plane mesh was drawn at).
  */
 function player(hub: LoopbackHub, me: string, now: () => number) {
-  const { lab, player: you, trigger, seeds } = rcLab(),
+  const toasts: string[] = [];
+  const { lab, player: you, trigger, seeds, fired } = rcLab(),
     { remote, cars: others, planes, shotsSeen } = remoteToys(now);
   const toys: ToyRoom = {
     local: () => lab.toys,
@@ -73,10 +80,25 @@ function player(hub: LoopbackHub, me: string, now: () => number) {
     },
     show: (id, t, at) => remote.show(id, t, at),
     remove: id => remote.remove(id),
+    struck: (ammo, gun, hits, seed, damages) => lab.struck(ammo, gun, hits, seed, damages),
+    toast: line => void toasts.push(line),
   };
   const deps = quietDeps(hub, me, now),
     session = new Session({ ...deps, toys });
-  return { lab, you, session, others, planes, remote, transport: deps.transport, trigger, seeds, shotsSeen };
+  return {
+    lab,
+    you,
+    session,
+    others,
+    planes,
+    remote,
+    transport: deps.transport,
+    trigger,
+    seeds,
+    shotsSeen,
+    toasts,
+    fired,
+  };
 }
 
 /**
@@ -106,6 +128,7 @@ function remoteToys(now: () => number) {
       return {
         update: (at, spin, broken) => void Object.assign(drawn, at, { spin, broken }),
         arm: () => {},
+        mark: () => {},
         remove: () => void planes.splice(planes.indexOf(drawn), 1),
       };
     },
@@ -149,6 +172,9 @@ function quietDeps(hub: LoopbackHub, me: string, now: () => number): SessionDeps
   };
 }
 
+/** A room's toys that never fight: no plane is hit, and nothing is said. */
+const NO_FIGHTS = { struck: () => false, toast: () => {} };
+
 /** A whole, plausible set of toys, as a player sends them. */
 const goodToys = (): Toys => ({
   seat: 0,
@@ -165,6 +191,9 @@ const goodToys = (): Toys => ({
     motor: false,
     broken: false,
     shots: 0,
+    wear: 0,
+    paint: 0,
+    paintAmmo: null,
     build: DEFAULT_BUILDS.RC_PLANE,
   },
 });
@@ -267,7 +296,13 @@ describe('rc toys in a room: what a snapshot may say of them', () => {
     const hub = new LoopbackHub(),
       peer = hub.join('peer'),
       shown: string[] = [];
-    const room: ToyRoom = { local: () => null, seat: () => {}, show: id => void shown.push(id), remove: () => {} };
+    const room: ToyRoom = {
+      local: () => null,
+      seat: () => {},
+      show: id => void shown.push(id),
+      remove: () => {},
+      ...NO_FIGHTS,
+    };
     const session = new Session({ ...quietDeps(hub, 'me', () => 1000), toys: room });
     peer.send({ host: 'peer', snap: { ...blankSnapshot(), t: 1, toys } }, false);
     hub.advance(1);
@@ -435,6 +470,21 @@ describe("rc toys in a room: another player's plane fires its shots here", () =>
     expect(shotsSeen.length - before).toBeGreaterThanOrEqual(2);
   });
 
+  it('lets your shots pass a plane just thrown, which its owner would take no hit on, as one on its wheels', () => {
+    const clock = { now: 0 },
+      { remote } = remoteToys(() => clock.now),
+      g = goodToys(),
+      show = (immune: boolean) => {
+        clock.now += FRAME_MS;
+        remote.show('p', { ...g, plane: { ...g.plane, y: 20, v: 15, motor: true, immune } }, g.car);
+      },
+      through = () => remote.planeHit({ x: g.plane.x, y: 20.08, z: -5 }, { x: g.plane.x, y: 20.08, z: 5 });
+    show(true);
+    expect(through()).toBeNull();
+    show(false);
+    expect(through()).toBe('p');
+  });
+
   it('counts off, unfired, the shots of a plane further than SHOTS_SEEN_M from you', () => {
     const clock = { now: 0 },
       { remote, shotsSeen, you } = remoteToys(() => clock.now);
@@ -487,6 +537,32 @@ describe('rc toys in a room: what goes on the wire', () => {
     expect(out.car.build).toBeUndefined();
     expect(JSON.parse(JSON.stringify(out)).car).not.toHaveProperty('build');
   });
+
+  it('leaves a plane’s wear, paint and paint’s ammo out while it has none, and the hits out while it landed none', () => {
+    const toys = goodToys(),
+      wire = (t: Toys) => JSON.parse(JSON.stringify(sentSnapshot({ ...blankSnapshot(), t: 0, toys: t }))).toys.plane;
+    const clean = wire(toys);
+    for (const key of ['wear', 'paint', 'paintAmmo', 'hitsOn', 'downedBy', 'immune'])
+      expect(clean).not.toHaveProperty(key);
+    expect(wire({ ...toys, plane: { ...toys.plane, immune: false } })).not.toHaveProperty('immune');
+    expect(wire({ ...toys, plane: { ...toys.plane, immune: true } })).toMatchObject({ immune: true });
+    const hit = wire({
+      ...toys,
+      plane: {
+        ...toys.plane,
+        wear: 0.4,
+        paint: 0.5,
+        paintAmmo: AmmoId.PANG,
+        hitsOn: { b: { n: 3, ammo: AmmoId.PANG } },
+      },
+    });
+    expect(hit).toMatchObject({
+      wear: 0.4,
+      paint: 0.5,
+      paintAmmo: AmmoId.PANG,
+      hitsOn: { b: { n: 3, ammo: AmmoId.PANG } },
+    });
+  });
 });
 
 describe('rc toys in a room: the stands hold', () => {
@@ -504,6 +580,7 @@ describe('rc toys in a room: the stands hold', () => {
       },
       show: () => {},
       remove: () => {},
+      ...NO_FIGHTS,
     };
     const session = new Session({ ...quietDeps(hub, 'm', () => now), toys: room });
     for (; now < 10_000; now += FRAME_MS) {
@@ -533,6 +610,7 @@ describe('rc toys in a room: the stands hold for each peer', () => {
       },
       show: () => {},
       remove: () => {},
+      ...NO_FIGHTS,
     };
     const session = new Session({ ...quietDeps(hub, 'm', () => now), toys: room });
     let aSeat = 0,
@@ -741,5 +819,281 @@ describe('rc toys in a room: drawn between two snapshots', () => {
 
   it('sends no toys field at all without toys', () => {
     expect('toys' in sentSnapshot(blankSnapshot())).toBe(false);
+  });
+});
+
+describe('rc toys in a room: a dogfight over the loopback connector', () => {
+  const GRAVITY_MS2 = 9.8,
+    BEHIND_M = 10;
+
+  /**
+   * Two players, a and b, each throwing their plane, a's loaded with `ammo`, in a room that `rules` sets (by a, its
+   * host). Then a flies BEHIND_M behind b and fires: each of a's shots flies as the weapons' do, and a tells b of the
+   * ones that pass b's plane as a draws it, as the game does (pickadoll.ts, main.ts).
+   */
+  function dogfight(ammo: AmmoId, hitsDamage = true) {
+    const hub = new LoopbackHub({ lagMs: 40, jitterMs: 20, loss: 0.05 });
+    let now = 0;
+    const a = player(hub, 'a', () => now),
+      b = player(hub, 'b', () => now);
+    const inAir: (GunShot & { ammo: AmmoId })[] = [];
+    let downedAt: number | null = null;
+    const frame = () => {
+      now += FRAME_MS;
+      hub.advance(now);
+      a.session.update();
+      b.session.update();
+    };
+    const run = (ms: number, move: () => void) => {
+      for (const end = now + ms; now < end; ) {
+        move();
+        frame();
+      }
+    };
+    for (let t = 0; t < 1000; t += FRAME_MS) frame(); // they meet: a, the lower id, hosts
+    expect(a.session.hosting).toBe(true);
+    // what each sends from here on besides its snapshots: the fight rides those, so nothing
+    const extra = { a: 0, b: 0 };
+    for (const [who, p] of [
+      ['a', a],
+      ['b', b],
+    ] as const) {
+      const send = p.transport.send.bind(p.transport);
+      p.transport.send = (data, reliable) => {
+        if (reliable || !(data as { snap?: unknown }).snap) extra[who]++;
+        send(data, reliable);
+      };
+    }
+    if (!hitsDamage) a.session.setRules({ toyHits: ToyHits.PAINT });
+    expect(a.lab.applyBuild(ToyKind.PLANE, { ...DEFAULT_BUILDS.RC_PLANE, ammo })).toBe(true);
+    a.lab.take(ToyKind.PLANE);
+    b.lab.take(ToyKind.PLANE);
+    // each climbs out of the throw, b well up, and then flies on with the keys let go, levelling itself
+    const fly = (who: typeof a, climb = 0.15) => {
+      who.lab.remember();
+      who.lab.step(FRAME_MS / 1000, climb, 0, false);
+    };
+    run(3000, () => {
+      fly(a);
+      fly(b, 0.5);
+    });
+    expect(b.lab.plane.y).toBeGreaterThan(10);
+    // a's shots in the air, stepped as the weapons' own; one through b's plane as a draws it is a hit
+    const shoot = () => {
+      a.fired.length = 0;
+      const p = b.lab.plane,
+        flat = Math.cos(p.pitch) * BEHIND_M; // behind along its nose, climbing or diving
+      Object.assign(a.lab.plane, {
+        x: p.x - Math.sin(p.h) * flat,
+        y: p.y - Math.sin(p.pitch) * BEHIND_M,
+        z: p.z + Math.cos(p.h) * flat,
+        h: p.h,
+        pitch: p.pitch,
+        roll: 0,
+        v: p.v,
+      });
+      fly(b, 0);
+      fly(a);
+      inAir.push(...a.fired);
+      const dt = FRAME_MS / 1000;
+      for (let i = inAir.length - 1; i >= 0; i--) {
+        const s = inAir[i],
+          from = { x: s.x, y: s.y, z: s.z };
+        s.vy -= GRAVITY_MS2 * dt;
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.z += s.vz * dt;
+        const id = a.remote.planeHit(from, s);
+        if (id) a.session.toyHit(id, s.ammo);
+        if (id || s.y < 0) inAir.splice(i, 1);
+      }
+      if (downedAt === null && b.lab.plane.downed) downedAt = now;
+    };
+    return { a, b, run, shoot, extra, now: () => now, downedAt: () => downedAt };
+  }
+
+  it("shoots b's plane down with a's pang in a few seconds of steady hits, and both are told", () => {
+    const { a, b, run, shoot, extra, now, downedAt } = dogfight(AmmoId.PANG);
+    const from = now();
+    a.trigger.held = true;
+    run(6000, shoot);
+    const tookS = (downedAt()! - from) / 1000; // 3.6 s here: 46 hits at a pair's 13 a second
+    expect(downedAt()).not.toBeNull();
+    expect(tookS).toBeGreaterThanOrEqual(3);
+    expect(tookS).toBeLessThanOrEqual(5);
+    expect(b.toasts.filter(t => /^Pang! Your plane was shot down by player \d\.$/.test(t))).toHaveLength(1);
+    run(1000, () => {}); // the down reaches a with b's next snapshots, and a draws it a moment later
+    expect(a.toasts.filter(t => /^Pang! You shot down player \d's plane\.$/.test(t))).toHaveLength(1); // once a down
+    expect(extra).toEqual({ a: 0, b: 0 }); // one message a tick each: the snapshot
+    // and a draws b's plane shot down: worn through, painted in soot, its propeller standing still
+    expect(b.lab.toys.plane.wear).toBe(1);
+    expect(b.lab.toys.plane.paintAmmo).toBe(AmmoId.PANG);
+    expect(a.planes[0].spin).toBe(0);
+  });
+
+  it('spirals the plane shot down to the ground, where it breaks, and has it back at its stand mended', () => {
+    const { a, b, run, shoot, downedAt } = dogfight(AmmoId.PANG);
+    a.trigger.held = true;
+    run(6000, () => {
+      if (downedAt() === null) shoot();
+      else
+        run(FRAME_MS, () => {
+          b.lab.remember();
+          b.lab.step(FRAME_MS / 1000, 0, 0, false);
+        });
+    });
+    expect(downedAt()).not.toBeNull();
+    a.trigger.held = false;
+    let broke = false;
+    run(9000, () => {
+      b.lab.remember();
+      b.lab.step(FRAME_MS / 1000, 1, -1, false); // its owner pulls up and out with all they have: it spirals on
+      if (b.lab.planeBroken) broke = true;
+      if (!broke) expect(Math.abs(b.lab.plane.roll)).toBeLessThan(1);
+    });
+    expect(broke).toBe(true);
+    expect(b.lab.report.breaks).toBe(1);
+    expect(b.lab.planeBroken).toBe(false); // back at the stand
+    expect(b.lab.plane.onGround).toBe(true);
+    expect([b.lab.plane.wear, b.lab.plane.downed]).toEqual([0, false]);
+  });
+
+  it('only paints b’s plane with gegga, however long a fires', () => {
+    const { a, b, run, shoot, downedAt } = dogfight(AmmoId.GEGGA);
+    a.trigger.held = true;
+    run(5000, shoot);
+    expect(downedAt()).toBeNull();
+    expect(b.lab.plane.wear).toBe(0);
+    expect(b.lab.plane.paint).toBeGreaterThan(0.5);
+    expect(b.lab.plane.paintAmmo).toBe(AmmoId.GEGGA);
+  });
+
+  it('only paints with pang too, in a room whose host has hits only paint', () => {
+    const { a, b, run, shoot, downedAt } = dogfight(AmmoId.PANG, false);
+    expect(b.session.rules.toyHits).toBe(ToyHits.PAINT); // the host's word reached the guest
+    a.trigger.held = true;
+    run(5000, shoot);
+    expect(downedAt()).toBeNull();
+    expect(b.lab.plane.wear).toBe(0);
+    expect(b.lab.plane.paint).toBeGreaterThan(0.5);
+  });
+});
+
+describe('rc toys in a room: the room’s rules', () => {
+  function room(...ids: string[]) {
+    const hub = new LoopbackHub({ lagMs: 40, jitterMs: 20, loss: 0.05 });
+    let now = 0;
+    const players = new Map(ids.map(id => [id, player(hub, id, () => now)]));
+    const run = (ms: number) => {
+      for (const end = now + ms; now < end; ) {
+        now += FRAME_MS;
+        hub.advance(now);
+        for (const p of players.values()) p.session.update();
+      }
+    };
+    return {
+      hub,
+      players,
+      run,
+      now: () => now,
+      join: (id: string) =>
+        players.set(
+          id,
+          player(hub, id, () => now),
+        ),
+    };
+  }
+
+  it('reaches a guest with the next snapshots when the host changes them, and one who comes later with the welcome', () => {
+    const { players, run, join } = room('a', 'b'),
+      a = players.get('a')!;
+    run(1000);
+    expect(a.session.setRules({ toyHits: ToyHits.PAINT })).toBe(true);
+    expect(players.get('b')!.session.setRules({ toyHits: ToyHits.DAMAGE })).toBe(false); // a guest's are refused
+    run(500);
+    expect(players.get('b')!.session.rules.toyHits).toBe(ToyHits.PAINT);
+    join('c');
+    run(1500);
+    expect(players.get('c')!.session.rules.toyHits).toBe(ToyHits.PAINT);
+  });
+
+  it('reaches a guest who lost every snapshot that repeated a change, with a later one', () => {
+    const { players, run } = room('a', 'b'),
+      a = players.get('a')!,
+      b = players.get('b')!;
+    run(1000);
+    let lose = true;
+    const send = a.transport.send.bind(a.transport);
+    a.transport.send = (data, reliable) => {
+      if (lose && !reliable && (data as { rules?: unknown }).rules) return; // the fast channel lost it
+      send(data, reliable);
+    };
+    a.session.setRules({ toyHits: ToyHits.PAINT });
+    run(500);
+    expect(b.session.rules.toyHits).toBe(ToyHits.DAMAGE); // every repeat lost
+    lose = false;
+    run(1500);
+    expect(b.session.rules.toyHits).toBe(ToyHits.PAINT);
+  });
+
+  it('sends no rules in a room without the toys, in the welcome or the snapshots', () => {
+    const hub = new LoopbackHub();
+    let now = 0;
+    const a = quietDeps(hub, 'a', () => now),
+      b = quietDeps(hub, 'b', () => now);
+    let rulesSent = 0;
+    const send = a.transport.send.bind(a.transport);
+    a.transport.send = (data, reliable) => {
+      if ((data as { rules?: unknown }).rules) rulesSent++;
+      send(data, reliable);
+    };
+    const host = new Session(a),
+      guest = new Session(b);
+    for (; now < 3000; now += FRAME_MS) {
+      hub.advance(now);
+      host.update();
+      guest.update();
+    }
+    expect(host.hosting).toBe(true);
+    expect(rulesSent).toBe(0);
+  });
+
+  it('keeps the host’s rules with the guest who takes over when the host leaves', () => {
+    const { players, run } = room('a', 'b'),
+      a = players.get('a')!,
+      b = players.get('b')!;
+    run(1000);
+    a.session.setRules({ toyHits: ToyHits.PAINT });
+    run(500);
+    a.session.leave();
+    players.delete('a');
+    run(5000);
+    expect(b.session.hosting).toBe(true);
+    expect(b.session.rules.toyHits).toBe(ToyHits.PAINT);
+  });
+});
+
+describe('rc toys in a room: the host’s rules arrive out of order', () => {
+  it('keeps the rules of the newest snapshot, whatever comes late, and a welcome only before any', () => {
+    const hub = new LoopbackHub();
+    let now = 0;
+    const host = hub.join('a'), // a lower id than 'm': the host
+      m = player(hub, 'm', () => now);
+    const send = (msg: object) => {
+      host.send({ host: 'a', ...msg }, false);
+      now += FRAME_MS;
+      hub.advance(now);
+      m.session.update();
+    };
+    const snap = (t: number) => ({ ...blankSnapshot(), t });
+    send({ snap: snap(0) });
+    expect(m.session.hosting).toBe(false);
+    send({ snap: snap(200), rules: { toyHits: ToyHits.PAINT } });
+    send({ snap: snap(100), rules: { toyHits: ToyHits.DAMAGE } }); // sent earlier, came late
+    expect(m.session.rules.toyHits).toBe(ToyHits.PAINT);
+    send({ rules: { toyHits: ToyHits.DAMAGE } }); // a welcome after a snapshot's rules: older
+    expect(m.session.rules.toyHits).toBe(ToyHits.PAINT);
+    send({ snap: snap(300), rules: { toyHits: ToyHits.DAMAGE } });
+    expect(m.session.rules.toyHits).toBe(ToyHits.DAMAGE);
   });
 });

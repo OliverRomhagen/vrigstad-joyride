@@ -11,6 +11,7 @@ import { type Car, CarMode, type Fleet, NO_FLAT } from './cars';
 import { wrecked } from './health';
 import type { Toys } from './net/toys';
 import type { PlayerState } from './player';
+import type { Ammo, AmmoId } from './sim/ammo';
 import {
   HeliEvent,
   type HeliSpec,
@@ -22,6 +23,7 @@ import {
   stepHeli,
 } from './sim/rc-heli';
 import {
+  breakUp,
   newPlane,
   PlaneEvent,
   type PlaneSpec,
@@ -33,11 +35,13 @@ import {
   throwPlane,
 } from './sim/rc-plane';
 import { aimPoint, type GunShot, type GunTimers, gunShot, newGunTimers, stepGuns, toyShotSeed } from './sim/toy-guns';
+import { downedStick, hitToy, isImmune, stepHits, wornSpec } from './sim/toy-hits';
 import {
   aimClimbMaxRad,
   buildToy,
   carSpecOf,
   DEFAULT_BUILDS,
+  type GunPart,
   heliSpecOf,
   type MountedGun,
   planeSpecOf,
@@ -158,8 +162,8 @@ export interface RcLabDeps {
   toast(msg: string, secs?: number): void;
   readonly fireHeld: boolean; // the fire control (the left mouse button or X) is held: the plane's guns fire
   rnd: Rnd; // the guns' spread: a stream of the toys' own
-  /** fires a gegga shot `sizeK` the size of the pickadoll's from where `shot` says, at its speed, its colour from `seed` */
-  fireShot(shot: Readonly<GunShot>, sizeK: number, seed: number): void;
+  /** fires a shot of `ammo` `sizeK` the size of the pickadoll's from where `shot` says, at its speed, its colour from `seed` */
+  fireShot(shot: Readonly<GunShot>, sizeK: number, seed: number, ammo: AmmoId): void;
 }
 
 /** Where a steered toy is drawn this frame, for the camera: `y` is its height above the ground (m). */
@@ -313,6 +317,9 @@ export class RcLab {
   private heliEvent: HeliEvent = HeliEvent.NONE;
   private readonly heliStick: HeliStick = { lift: 0, forward: 0, side: 0, yaw: 0 };
   private rotor = 0; // the rotor's share of its full turns, easing after the collective
+  private ammo: AmmoId = built(DEFAULT_BUILDS.RC_PLANE).ammo; // what the plane's guns fire
+  private readonly worn: PlaneSpec = { ...this.planeSpec }; // what a worn plane flies on, reused
+  private readonly downedAt: PlaneStick = { bank: 0, climb: 0, throttle: 0 }; // the stick a plane shot down flies on
 
   /** Puts the toys at their stand, `at`, facing h: the car first, the plane beside it to its right, the helicopter beyond. */
   constructor(g: RcLabDeps, at: Point, h: number) {
@@ -344,6 +351,9 @@ export class RcLab {
         motor: false,
         broken: false,
         shots: 0,
+        wear: 0,
+        paint: 0,
+        paintAmmo: null,
         build: this.builds[ToyKind.PLANE],
       },
     }; // the builds are read again each time: the build mode puts new ones on
@@ -407,7 +417,20 @@ export class RcLab {
     p.motor = plane.thr > MOTOR_RUNS;
     p.broken = this.planeBroken;
     p.shots = this.shotsFired;
+    p.wear = plane.wear;
+    p.paint = plane.paint;
+    p.paintAmmo = plane.paintAmmo;
+    p.immune = !plane.onGround && isImmune(plane); // on its wheels it is low enough for the others to pass it anyway
     return sent;
+  }
+
+  /**
+   * `hits` hits on the plane from another player's gun `gun` firing `ammo` (sim/toy-hits.ts), as its owner takes them
+   * after their checks; its damage only when `damages` (the room's rule). Returns whether they shot it down.
+   */
+  struck(ammo: Ammo, gun: Pick<GunPart, 'sizeK' | 'damage'>, hits: number, seed: number, damages: boolean): boolean {
+    if (this.planeBroken) return false;
+    return hitToy(this.plane, ammo, gun, hits, seed, damages);
   }
 
   /** The plane's guns, left first, as its build has them: the mesh draws them. */
@@ -598,6 +621,7 @@ export class RcLab {
       this.aimClimbMax = aimClimbMaxRad(this.planeSpec);
       this.guns = n.guns;
       this.gunTimers = newGunTimers(n.guns);
+      this.ammo = n.ammo;
     }
     this.builds[kind] = build;
     return true;
@@ -771,7 +795,16 @@ export class RcLab {
         stick.climb = 0;
         stick.throttle = 0;
       }
-      const event = stepPlane(this.plane, stick, world, dt, this.planeSpec);
+      // shot down, it spirals with its motor dead, whoever holds the stick, and breaks if it is still up after a while
+      const event = stepHits(this.plane, dt)
+        ? breakUp(this.plane, PlaneEvent.CRASHED, world)
+        : stepPlane(
+            this.plane,
+            this.plane.downed ? downedStick(this.plane, stick, this.planeSpec.BANK_MAX_RAD, this.downedAt) : stick,
+            world,
+            dt,
+            wornSpec(this.planeSpec, this.plane, this.worn),
+          );
       if (event !== PlaneEvent.NONE) this.planeEvent = event;
       if (event === PlaneEvent.CRASHED || event === PlaneEvent.SPLASHED) {
         this.planeBrokenT = BROKEN_S;
@@ -781,18 +814,23 @@ export class RcLab {
           3,
         );
       }
-    }
+    } else stepHits(this.plane, dt); // resting where it landed: its paint wears off all the same
     this.fireGuns(dt);
   }
 
   // the plane's guns, while you fly it and hold the trigger: each shot from its gun's muzzle, as the plane is after the step
   private fireGuns(dt: number) {
-    const held = this.now === ToyKind.PLANE && !this.plane.broken && this.g.fireHeld,
+    const held = this.now === ToyKind.PLANE && !this.plane.broken && !this.plane.downed && this.g.fireHeld,
       n = stepGuns(this.gunTimers, this.guns, held, dt, this.firing);
     for (let k = 0; k < n; k++) {
       const mounted = this.guns[this.firing[k]],
         seed = toyShotSeed(this.standNow, this.shotsFired); // as the others in a room work it out: the same colour there
-      this.g.fireShot(gunShot(this.plane, this.plane.v, mounted, this.g.rnd, this.shot), mounted.gun.sizeK, seed);
+      this.g.fireShot(
+        gunShot(this.plane, this.plane.v, mounted, this.g.rnd, this.shot),
+        mounted.gun.sizeK,
+        seed,
+        this.ammo,
+      );
       this.shotsFired++;
     }
   }
@@ -950,6 +988,9 @@ export class RcLab {
         onGround: plane.onGround,
         broken: plane.broken,
         stallMs: this.planeSpec.STALL_MS,
+        wear: plane.wear,
+        paint: plane.paint,
+        downed: plane.downed,
       },
       heliEvent: this.heliEvent,
       heli: this.heliReport,

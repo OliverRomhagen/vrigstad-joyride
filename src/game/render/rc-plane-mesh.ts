@@ -1,9 +1,12 @@
 // The RC plane's mesh (#703, lab rc): a high-wing trainer 1.2 m across, white with a yellow wing, its propeller spinning
-// with the motor, and a gegga gun under the wing on each mount its build has one on; and the cross ahead of it where its
-// guns aim. Reads the plane's pose, never writes it; the flight is in sim/rc-plane.ts, the guns in sim/toy-guns.ts.
+// with the motor, and a gegga gun under the wing on each mount its build has one on; what other players' guns did to it,
+// splats of paint and, worn, soot and a loose flap; and the cross ahead of it where its guns aim, which flashes in the
+// ammo's colour on a hit. Reads the plane's pose, never writes it; the flight is in sim/rc-plane.ts, the guns in
+// sim/toy-guns.ts, the hits in sim/toy-hits.ts.
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
 import type { ToyPlaneMesh } from '#game/net/remote-toys';
+import { AMMOS, AmmoId } from '#game/sim/ammo';
 import { RC_PLANE } from '#game/sim/rc-plane';
 import { MUZZLE_AT } from '#game/sim/toy-guns';
 import { type MountedGun, ToySlot } from '#game/sim/toy-parts';
@@ -51,6 +54,41 @@ const gunAt = ([x, y, z]: readonly [number, number, number]): BoxPart[] => [
   [0.022, 0.022, BARREL_M, x, y, z + BARREL_M / 2, DARK],
   [0.034, 0.03, 0.05, x, y - 0.024, z + BARREL_M * 0.65, '#ff3b6b'], // gegga's pink
 ];
+/**
+ * Where the paint's splats go, in the order they show as the paint builds up: one more at every share of 1 / their
+ * count. Flat squares just over the wing, the fuselage's sides and the tail, a little bigger than a gun's 54 cm splat
+ * would leave on a toy this size, so they read at a distance.
+ */
+const SPLATS_AT: readonly (readonly [w: number, h: number, d: number, x: number, y: number, z: number])[] = [
+  [0.14, 0.006, 0.1, 0.3, 0.303, -0.1],
+  [0.012, 0.07, 0.12, -0.05, 0.2, 0.02],
+  [0.12, 0.006, 0.09, -0.36, 0.303, -0.15],
+  [0.012, 0.07, 0.1, 0.05, 0.2, -0.12],
+  [0.1, 0.006, 0.06, 0.12, 0.23, 0.46],
+  [0.11, 0.006, 0.1, -0.12, 0.303, -0.06],
+];
+/** The splat at `i` in `ammo`'s colours, which go round the splats one after another. */
+const splatOf = (ammo: AmmoId, i: number): BoxPart => {
+  const { colours } = AMMOS.find(a => a.id === ammo) ?? AMMOS[0],
+    [w, h, d, x, y, z] = SPLATS_AT[i];
+  return [w, h, d, x, y, z, colours[i % colours.length]];
+};
+/**
+ * the wear past which it shows soot, and a loose flap; and the soot's marks, by the cowling, down the fuselage and on
+ * the tail boom, each a little wider than what it sits on, so it shows
+ */
+const SOOT_FROM = 0.5;
+const SOOT: BoxPart[] = [
+  [0.104, 0.06, 0.05, 0, 0.2, -0.33, '#1a1714'],
+  [0.095, 0.04, 0.12, 0, 0.18, -0.2, '#24201c'],
+  [0.075, 0.05, 0.1, 0, 0.21, 0.33, '#2e2924'],
+];
+/** the right aileron, hinged at the wing's trailing edge: shot loose, it flaps */
+const FLAP_AT: readonly [x: number, y: number, z: number] = [0.38, 0.29, -0.02];
+const FLAP: BoxPart[] = [[0.22, 0.012, 0.05, 0, 0, 0.025, WING]];
+/** how fast the loose flap shakes (rad/s of its swing) and how far at full wear (rad) */
+const FLAP_RAD_S = 24,
+  FLAP_SWING_RAD = 0.5;
 const PROP: BoxPart[] = [
   [0.26, 0.025, 0.012, 0, 0, 0, DARK],
   [0.03, 0.03, 0.03, 0, 0, -0.01, WHITE], // spinner
@@ -72,7 +110,15 @@ export class RcPlaneMesh implements ToyPlaneMesh {
   private readonly body: THREE.Mesh;
   private readonly prop: THREE.Mesh;
   private readonly guns: Record<MountedGun['slot'], THREE.Mesh>;
+  // the splats and the soot, a mesh each, as many shown as the paint and the wear call for: a mesh hidden costs nothing
+  // to draw, and the outline pass leaves it out, as it can't a part of one mesh's geometry left out of its draw range
+  private readonly paint: THREE.Mesh[];
+  private readonly soot: THREE.Mesh[];
+  private readonly flap: THREE.Mesh;
+  private paintAmmo: AmmoId | null = null; // the ammo the splats are coloured for
+  private wear = 0;
   private spin = 0; // the propeller's angle (rad), kept within a turn
+  private flapT = 0;
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -87,7 +133,18 @@ export class RcPlaneMesh implements ToyPlaneMesh {
       return m;
     };
     this.guns = { [ToySlot.LEFT_MOUNT]: gun(ToySlot.LEFT_MOUNT), [ToySlot.RIGHT_MOUNT]: gun(ToySlot.RIGHT_MOUNT) };
+    const hidden = (geometry: THREE.BufferGeometry) => {
+      const m = new THREE.Mesh(geometry, paintMat);
+      m.visible = false;
+      return m;
+    };
+    this.paint = SPLATS_AT.map(() => hidden(new THREE.BufferGeometry()));
+    this.soot = SOOT.map(box => hidden(boxGeo([box])));
+    this.flap = new THREE.Mesh(boxGeo(FLAP), paintMat);
+    this.flap.position.set(...FLAP_AT);
+    this.flap.visible = false;
     this.root.add(body, this.prop, this.guns[ToySlot.LEFT_MOUNT], this.guns[ToySlot.RIGHT_MOUNT]);
+    this.root.add(...this.paint, ...this.soot, this.flap);
     this.root.userData[INK_FLAG] = true; // outlined in the toon style, as the cars are
     scene.add(this.root);
   }
@@ -105,6 +162,36 @@ export class RcPlaneMesh implements ToyPlaneMesh {
     else r.rotation.set(at.pitch, -at.h, -at.roll, 'YXZ');
     if (!broken) this.spin = spinStep(this.spin, PROP_TURNS_FULL * spin, dt);
     this.prop.rotation.z = this.spin;
+    if (this.flap.visible) {
+      this.flapT += dt;
+      const k = Math.min(1, (this.wear - SOOT_FROM) / (1 - SOOT_FROM));
+      this.flap.rotation.x = broken ? FLAP_SWING_RAD : Math.sin(this.flapT * FLAP_RAD_S) * FLAP_SWING_RAD * k;
+    }
+  }
+
+  /**
+   * Shows what shots did to it: a splat more of paint at every step of its share, in `paintAmmo`'s colours, and worn
+   * past SOOT_FROM, soot by its nose and down its side and a loose flap, more soot the more it is worn.
+   */
+  mark(wear: number, paint: number, paintAmmo: AmmoId | null) {
+    this.wear = wear;
+    if (paintAmmo !== null && paintAmmo !== this.paintAmmo) {
+      this.paint.forEach((m, i) => {
+        m.geometry.dispose();
+        m.geometry = boxGeo([splatOf(paintAmmo, i)]);
+      });
+      this.paintAmmo = paintAmmo;
+    }
+    const splatsShown = paintAmmo === null ? 0 : Math.ceil(paint * SPLATS_AT.length - 1e-6),
+      sootShown = wear > SOOT_FROM ? Math.ceil(((wear - SOOT_FROM) / (1 - SOOT_FROM)) * SOOT.length - 1e-6) : 0;
+    this.paint.forEach((m, i) => {
+      m.visible = i < splatsShown;
+    });
+    this.soot.forEach((m, i) => {
+      m.visible = i < sootShown;
+    });
+    this.flap.visible = sootShown > 0;
+    if (!this.flap.visible) this.flap.rotation.x = 0;
   }
 
   /** Shows a gun on each mount `guns` has one on, and none on the others. */
@@ -117,6 +204,7 @@ export class RcPlaneMesh implements ToyPlaneMesh {
     this.scene.remove(this.root);
     this.body.geometry.dispose();
     this.prop.geometry.dispose();
+    for (const m of [...this.paint, ...this.soot, this.flap]) m.geometry.dispose();
     for (const mesh of Object.values(this.guns)) mesh.geometry.dispose();
   }
 }
@@ -140,8 +228,20 @@ const CROSS: BoxPart[] = [
  * The cross ahead of the plane you fly where its guns' shots meet (RcLab.aimMark): flat across the plane's line, as
  * its pose turns it, and drawn over what is in front of it, as a sight is.
  */
+/** s the cross flashes in the ammo's colour on a hit, and how much bigger it is then */
+const TICK_S = 0.15,
+  TICK_GROW = 1.4;
+/**
+ * the flash's colour for an ammo whose own first colour wouldn't flash: pang marks in soot, which on the cross would read
+ * as it going dark, so its hit flashes hot orange, as a muzzle's fire. The others flash in their first colour
+ */
+const TICK_COLOUR: Readonly<Partial<Record<AmmoId, string>>> = { [AmmoId.PANG]: '#ff9a3c' };
+const _white = new THREE.Color(); // white: the cross as its geometry colours it
+
 export class RcAimCross {
   private readonly mesh: THREE.Mesh;
+  private readonly material: THREE.MeshBasicMaterial;
+  private tickS = 0; // s the hit's flash still shows
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly heightPx: () => number;
@@ -162,6 +262,7 @@ export class RcAimCross {
       fog: false,
       toneMapped: false,
     });
+    this.material = material;
     this.mesh = new THREE.Mesh(boxGeo(CROSS), material);
     this.mesh.renderOrder = 10;
     this.mesh.visible = false;
@@ -172,8 +273,12 @@ export class RcAimCross {
    * Puts the cross at `at`, turned as the plane is (`turn`, its pose), the same few pixels across however far it is, or
    * hides it when `at` is null.
    */
-  update(at: Readonly<{ x: number; y: number; z: number }> | null, turn: Readonly<PlaneDrawn>) {
+  update(at: Readonly<{ x: number; y: number; z: number }> | null, turn: Readonly<PlaneDrawn>, dt = 0) {
     const m = this.mesh;
+    if (this.tickS > 0) {
+      this.tickS -= dt;
+      if (this.tickS <= 0) this.material.color.copy(_white);
+    }
     m.visible = !!at;
     if (!at) return;
     m.position.set(at.x, at.y, at.z);
@@ -183,7 +288,15 @@ export class RcAimCross {
     const { camera } = this,
       tall = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / camera.zoom,
       depth = -_inView.copy(m.position).applyMatrix4(camera.matrixWorldInverse).z;
-    m.scale.setScalar((depth * tall) / Math.max(1, this.heightPx()));
+    const grow = this.tickS > 0 ? TICK_GROW : 1;
+    m.scale.setScalar((depth * tall * grow) / Math.max(1, this.heightPx()));
+  }
+
+  /** A shot of yours hit another player's plane: the cross flashes in the colour of `ammo` (TICK_COLOUR) for TICK_S. */
+  tick(ammo: AmmoId) {
+    const { colours } = AMMOS.find(a => a.id === ammo) ?? AMMOS[0];
+    this.material.color.set(TICK_COLOUR[ammo] ?? colours[0]).convertSRGBToLinear(); // as the cross's own colours are, in its geometry
+    this.tickS = TICK_S;
   }
 
   /**
