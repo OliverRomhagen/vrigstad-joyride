@@ -45,7 +45,7 @@ describe('LookBuilder', () => {
     expect(parseAppearance(JSON.parse(JSON.stringify(b.look)))).toEqual(b.look); // what it saves loads back the same
   });
 
-  it('takes the picks back off on Ångra, and on closing without confirming', () => {
+  it('takes every pick back off on undo, as closing without confirming does', () => {
     const { b, saved } = builder();
     b.open();
     b.setPart(AppearancePart.HAT);
@@ -56,6 +56,23 @@ describe('LookBuilder', () => {
     b.close();
     expect(b.look).toBe(DEFAULT_APPEARANCE);
     expect(saved).toEqual([]);
+  });
+
+  it('takes back only the look on Your look’s Ångra, keeping a picked character; all of it on Characters’', () => {
+    const b = new LookBuilder({ look: DEFAULT_APPEARANCE, save: () => {}, playingAs: Playable.YOU });
+    b.choose(Playable.CONNY);
+    b.setTab(BuilderTab.LOOK);
+    expect(b.canUndo).toBe(false); // the pick alone isn't Your look's to take back
+    b.setPart(AppearancePart.HAT);
+    b.pick(b.options().indexOf(Hat.CAP));
+    expect(b.canUndo).toBe(true);
+    b.undoTab();
+    expect(b.look).toBe(DEFAULT_APPEARANCE);
+    expect(b.toPlay).toBe(Playable.CONNY);
+    b.setTab(BuilderTab.CHARACTERS);
+    expect(b.canUndo).toBe(true);
+    b.undoTab();
+    expect(b.toPlay).toBeNull();
   });
 
   it('ignores an index the part has no option for, and picking what you already wear changes nothing', () => {

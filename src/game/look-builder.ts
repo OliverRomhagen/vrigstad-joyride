@@ -124,6 +124,20 @@ export class LookBuilder {
     return this.lookChanged() || this.toPlay !== null;
   }
 
+  /** Whether Ångra has anything to take back on this tab: on Your look only the look, as its confirm button saves only the
+   * look; on Characters the look and the pick. */
+  get canUndo(): boolean {
+    return this.tab === BuilderTab.LOOK ? this.lookChanged() : this.changed;
+  }
+
+  /** Ångra: takes back what canUndo names, so on Your look a character you picked stays picked. */
+  undoTab() {
+    if (!this.canUndo) return;
+    if (this.tab !== BuilderTab.LOOK) return this.undo();
+    this.look = this.saved;
+    this.version++;
+  }
+
   /** Takes every pick back off: the look you keep, and whom you play. */
   undo() {
     if (!this.changed) return;

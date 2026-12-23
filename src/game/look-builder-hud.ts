@@ -26,6 +26,8 @@ export interface LookBuilderHudDeps {
   playAs(who: Playable): void; // loads the page again as them, with ?lab=characters
 }
 
+/** How long the live region stays empty before a line is written again, ms: long enough for screen readers to read it as new. */
+const REREAD_MS = 100;
 const PART_LABELS: Readonly<Record<AppearancePart, string>> = {
   [AppearancePart.BUILD]: 'Build',
   [AppearancePart.SKIN]: 'Skin',
@@ -77,6 +79,7 @@ export class LookBuilderHud {
   private readonly view: HTMLElement; // what each draw rebuilds
   private readonly live: HTMLElement; // read out by screen readers, kept between draws: the character or tab you went to
   private said = ''; // the last line put in it
+  private sayLater = 0; // the timer that writes a line read out again (confirm), cleared when any other line takes its place
   private drawnShelf = ''; // the tab and part drawn: the plate keeps its scroll while they stay the same
   private returnFocus: HTMLElement | null = null; // where the focus was before the builder took it, given back on close
 
@@ -149,6 +152,7 @@ export class LookBuilderHud {
     root.hidden = true;
     body.classList.remove('in-look');
     this.said = ''; // so the first line is read again next time it opens
+    clearTimeout(this.sayLater);
     this.live.textContent = '';
     this.drawnShelf = ''; // opened again, it starts at the plate's top
     this.sync(); // and puts your own body and look back
@@ -181,7 +185,7 @@ export class LookBuilderHud {
       if (!e.repeat) characters ? this.choose(Number(n[1]) - 1) : builder.pick(Number(n[1]) - 1);
     } else if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !this.onButton()) {
       if (!e.repeat) this.confirm(); // a held Enter confirms once, and loads the page once
-    } else if (e.code === 'Backspace') builder.undo();
+    } else if (e.code === 'Backspace') builder.undoTab();
     else return false;
     e.preventDefault();
     const onShelf = this.onShelf();
@@ -228,7 +232,7 @@ export class LookBuilderHud {
     else if (act === ACTS.PICK) builder.pick(Number(arg));
     else if (act === ACTS.TAB) builder.setTab(arg as BuilderTab);
     else if (act === ACTS.CHOOSE) builder.choose(arg as Playable);
-    else if (act === ACTS.UNDO) builder.undo();
+    else if (act === ACTS.UNDO) builder.undoTab();
     else if (act === ACTS.CONFIRM) return this.confirm();
     else if (act === ACTS.CLOSE) return this.close();
     this.sync();
@@ -268,7 +272,13 @@ export class LookBuilderHud {
       // the pick stays for Characters' button: the builder stays open, and says where to play them from. Not kept in
       // `said`, so the next say() leaves it be until the tab or character changes
       this.sync();
-      this.live.textContent = keptPick;
+      // emptied first, then written a moment later: a live region doesn't read out a line it already holds, which a
+      // second save in a row would write
+      this.live.textContent = '';
+      clearTimeout(this.sayLater);
+      this.sayLater = window.setTimeout(() => {
+        this.live.textContent = keptPick;
+      }, REREAD_MS);
       if (!this.focusedAct()) this.focusLitRow();
       return;
     }
@@ -302,6 +312,7 @@ export class LookBuilderHud {
           : `${TAB_LABELS[builder.tab]}${builder.lookNote ? `. ${builder.lookNote}` : ''}`;
     if (line === this.said) return;
     this.said = line;
+    clearTimeout(this.sayLater); // a newer line: the one waiting to be read again is out of date
     this.live.textContent = line;
   }
 
@@ -389,7 +400,7 @@ ${characters ? this.charactersView() : this.lookView()}
       describedBy = who ? RELOAD_ID : lookNote ? NOTE_ID : null;
     return `<div class="g-fill"></div>
   ${reload}
-  <div class="g-actions"><button type="button" lang="sv" data-act="${ACTS.UNDO}"${builder.changed ? '' : ' disabled'}>Ångra</button><button type="button" class="g-pay" data-act="${ACTS.CONFIRM}"${describedBy ? ` aria-describedby="${describedBy}"` : ''}${builder.canConfirm ? '' : ' disabled'}>${esc(builder.confirmLabel)}</button></div>
+  <div class="g-actions"><button type="button" lang="sv" data-act="${ACTS.UNDO}"${builder.canUndo ? '' : ' disabled'}>Ångra</button><button type="button" class="g-pay" data-act="${ACTS.CONFIRM}"${describedBy ? ` aria-describedby="${describedBy}"` : ''}${builder.canConfirm ? '' : ' disabled'}>${esc(builder.confirmLabel)}</button></div>
   ${note}
   <div class="g-leave"><button type="button" class="g-close" data-act="${ACTS.CLOSE}">Leave</button></div>`;
   }
