@@ -371,6 +371,13 @@ describe('Actions.action', () => {
     ]);
   });
 
+  it("takes a crew's car with a star and a line of the gang's own, nobody thrown out and nothing in its place", () => {
+    const t = actions({ cars: [parked({ mode: CarMode.CREW, v: 2 })], roll: 0.9 });
+    t.a.action();
+    expect(t.game.inCar).toBe(true);
+    expect(t.calls).toEqual(['star ”Hörru! Dä ä våran EPA!” Someone nearby calls the police.', 'stolen 1']);
+  });
+
   it('throws the driver out of a car you take: one downed in the crowd, one ragdoll and one star (#1763)', () => {
     const w = throwWorld(),
       t = actions({ cars: [parked({ mode: CarMode.AI })] });
