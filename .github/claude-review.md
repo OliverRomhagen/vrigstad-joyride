@@ -39,7 +39,8 @@ In order of importance:
      - code of the experiment that runs, or changes the rules, outside a `lab.on` check;
    - text or an NPC line that is mean or embarrassing about a real, identifiable person, whoever agreed to it;
    - a `feat` PR that adds a place, a vehicle or a mechanic a player would want to try, with no mode for it (a built-in macro marked `showcase` in `src/game/built-in-macros.ts`) and no line in its description saying why there is none. Put it in the summary when no diff line fits;
-   - a mode (`showcase`) renamed or removed: release notes link to it by name.
+   - a mode (`showcase`) renamed or removed: release notes link to it by name;
+   - in multiplayer code, a field from another player used without a type and range check where the message arrives, a sender taken from a field of the game's message instead of the transport's `from` (the data channel's peer, the relay's stamp; the tabs connector's broadcast envelope is fine, as every tab is the same browser), a peer's messages taken with no size cap or rate limit (a host doesn't cap each guest's message size and rate yet, #2161: until that's fixed, don't report a host's missing cap; the relay's caps still count), or anything from a peer that reaches the DOM as HTML or the console as a typed line (see Multiplayer code in AGENTS.md).
    
    Text or an NPC line that names what looks like a real, identifiable person needs the maintainers' go-ahead, and only they know who is real. Ask about it in the summary instead of reporting a finding.
 4. **Missing tests:** a new gameplay rule with no unit test, or a major feature with no smoke step.
