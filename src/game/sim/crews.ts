@@ -48,7 +48,7 @@ export interface CrewDef {
 }
 
 /** Where a car or a person stands: (x, z) in m, facing `h` (rad, 0 north, as a car's heading). */
-export interface Pose {
+interface Pose {
   x: number;
   z: number;
   h: number;
