@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AmmoId } from '#game/sim/ammo';
 import { HeliEvent, newHeli, RC_HELI, stepHeli } from '#game/sim/rc-heli';
 import { RC_PLANE } from '#game/sim/rc-plane';
 import {
@@ -121,6 +122,21 @@ describe('toy parts: the gegga gun', () => {
     expect(
       buildToy({ ...AIRFRAME, [ToySlot.CHASSIS]: 'one-gun', [ToySlot.LEFT_MOUNT]: 'gegga-gun' }, parts).refusal,
     ).toBeNull();
+  });
+});
+
+describe('toy parts: the guns’ ammo', () => {
+  it('loads gegga unless the build names another, and does 0.022 of wear a hit', () => {
+    expect(numbersOf(PLANE).ammo).toBe(AmmoId.GEGGA);
+    expect(numbersOf({ ...PLANE, ammo: AmmoId.PANG }).ammo).toBe(AmmoId.PANG);
+    expect(numbersOf({ ...PLANE, ammo: AmmoId.DANS }).ammo).toBe(AmmoId.DANS);
+    expect(GUN.damage).toBe(0.022);
+  });
+
+  it('refuses an ammo the guns don’t fire, or one there is none of', () => {
+    expect(buildToy({ ...PLANE, ammo: AmmoId.FOTANGLAR }).refusal).toBe('wrong-ammo');
+    expect(buildToy({ ...PLANE, ammo: 'laser' as AmmoId }).refusal).toBe('wrong-ammo');
+    expect(buildToy({ ...AIRFRAME, ammo: 'laser' as AmmoId }).refusal).toBe('wrong-ammo');
   });
 });
 

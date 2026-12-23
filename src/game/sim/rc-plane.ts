@@ -3,6 +3,7 @@
 // its airspeed, banking turns it, climbing trades speed for height and diving gives it back, and too slow it stalls and
 // drops its nose. Plain data and functions: no three.js, no DOM.
 import { clamp, wrap } from '#world/math';
+import type { AmmoId } from './ammo';
 
 /**
  * The plane's numbers, in one object as DRIVING is, so a tunable can reach them later. The trainer's own: a build of
@@ -83,6 +84,21 @@ export interface RcPlane {
   onGround: boolean;
   /** smashed: it lies where it hit until it is picked up */
   broken: boolean;
+  /**
+   * What other players' toy guns did to it (./toy-hits.ts): `wear` 0 to 1, 1 shot down; `paint` 0 to 1, of the ammo
+   * `paintAmmo` (null with none on it); `downed`, shot down and spiralling until it breaks. The timers are s: since it
+   * was thrown, since paint last landed on it, since it was downed, since a hit last wobbled it, and where it is in the
+   * worn motor's sputter.
+   */
+  wear: number;
+  paint: number;
+  paintAmmo: AmmoId | null;
+  downed: boolean;
+  thrownS: number;
+  paintedS: number;
+  downedS: number;
+  wobbledS: number;
+  sputterS: number;
 }
 
 /** What the plane reads from the world. */
@@ -102,10 +118,33 @@ export interface PlaneStick {
 
 /** A plane resting on its wheels at (x, z), nose towards h. */
 export function newPlane(x: number, y: number, z: number, h: number): RcPlane {
-  return { x, y, z, h, pitch: 0, roll: 0, v: 0, thr: 0, onGround: true, broken: false };
+  return {
+    x,
+    y,
+    z,
+    h,
+    pitch: 0,
+    roll: 0,
+    v: 0,
+    thr: 0,
+    onGround: true,
+    broken: false,
+    wear: 0,
+    paint: 0,
+    paintAmmo: null,
+    downed: false,
+    thrownS: 0,
+    paintedS: 0,
+    downedS: 0,
+    wobbledS: 0,
+    sputterS: 0,
+  };
 }
 
-/** Throws the plane from the hand of someone standing at (x, groundY, z), towards h: off at a gentle climb, motor running. */
+/**
+ * Throws the plane from the hand of someone standing at (x, groundY, z), towards h: off at a gentle climb, motor running.
+ * Picked up, it is mended of what shots did to it, but for the paint, which wears off by itself.
+ */
 export function throwPlane(p: RcPlane, x: number, groundY: number, z: number, h: number) {
   p.x = x;
   p.z = z;
@@ -117,6 +156,9 @@ export function throwPlane(p: RcPlane, x: number, groundY: number, z: number, h:
   p.thr = 1;
   p.onGround = false;
   p.broken = false;
+  p.wear = 0;
+  p.downed = false;
+  p.thrownS = p.downedS = p.sputterS = 0;
 }
 
 /** How much of its lift the wing gives at airspeed v: 1 above the stall, none well below it. */
@@ -179,15 +221,16 @@ export function stepPlane(
   // down on the ground
   p.y = under + P.GEAR_M;
   if (w.inWater(p.x, p.z)) return breakUp(p, PlaneEvent.SPLASHED, w);
-  if (-sink > P.CRASH_SINK_MS || Math.abs(p.roll) > P.CRASH_BANK_RAD || p.pitch < -P.CRASH_NOSE_RAD)
+  // shot down, it breaks at the first touch, however gently it comes down
+  if (p.downed || -sink > P.CRASH_SINK_MS || Math.abs(p.roll) > P.CRASH_BANK_RAD || p.pitch < -P.CRASH_NOSE_RAD)
     return breakUp(p, PlaneEvent.CRASHED, w);
   p.onGround = true;
   p.pitch = Math.max(0, p.pitch);
   return PlaneEvent.LANDED;
 }
 
-// broken, it falls where it is: off a wall it ends at the wall's foot, on its side, not where it hit in the air
-function breakUp(p: RcPlane, how: PlaneEvent, w: PlaneWorld) {
+/** Breaks the plane where it is: it falls, off a wall to the wall's foot, on its side, not where it hit in the air. */
+export function breakUp(p: RcPlane, how: PlaneEvent, w: Pick<PlaneWorld, 'groundAt'>) {
   p.broken = true;
   p.v = p.thr = 0;
   p.y = w.groundAt(p.x, p.z) + RC_PLANE.GEAR_M;

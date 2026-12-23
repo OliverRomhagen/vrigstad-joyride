@@ -3,7 +3,7 @@
 
 import type { CarType } from '#game/sim/vehicle-spec';
 import { wrap } from '#world/math';
-import { blankToys, blendToys, copyToys, type Toys } from './toys';
+import { blankToys, blendToys, copyToys, type ToyPlaneState, type Toys } from './toys';
 
 /** How the car a player drives looks: enough for another client to build the same one. */
 export interface CarLook {
@@ -60,6 +60,7 @@ const GAP_MS = 500;
 const CM_PER_M = 100; // places and heights to the centimetre, speeds to the cm/s
 const MRAD_PER_RAD = 1000; // headings and the walk cycle to the milliradian
 const DMG_STEPS = 100; // damage to the hundredth of a point, rounded down: never wrecked on another screen first
+const SHARE_STEPS = 100; // a toy plane's wear and paint to the hundredth
 
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 const sameCar = (a: CarRef | null, b: CarRef | null) => a?.id === b?.id;
@@ -99,14 +100,30 @@ export const sentDmg = (dmg: number) => Math.floor(dmg * DMG_STEPS + 1e-6) / DMG
 /** A car as sent. */
 export const sentRef = (c: CarRef): CarRef => ({ ...c, dmg: sentDmg(c.dmg) });
 
-/** The copy of a player's toys that is sent: rounded as the rest of a snapshot is. The builds go as they are. */
+/**
+ * The copy of a player's toys that is sent: rounded as the rest of a snapshot is. The builds go as they are, and a
+ * plane's wear, paint and paint's ammo only when it has any, and its immunity only while it lasts: the receiver reads one left out as none (session.ts).
+ */
 function sentToys(t: Toys): Toys {
   const { car, plane } = t;
+  const sent: Partial<ToyPlaneState> = {
+    ...sentPose(plane),
+    y: cm(plane.y),
+    pitch: mrad(plane.pitch),
+    roll: mrad(plane.roll),
+    v: cm(plane.v),
+    wear: Math.floor(plane.wear * SHARE_STEPS + 1e-6) / SHARE_STEPS, // down, as damage: never shot down here first
+    paint: round(plane.paint, SHARE_STEPS),
+  };
+  if (!sent.wear) delete sent.wear;
+  if (!sent.paint) delete sent.paint;
+  if (sent.paintAmmo === null) delete sent.paintAmmo;
+  if (!sent.immune) delete sent.immune;
   return {
     seat: t.seat,
     remote: t.remote,
     car: { ...sentPose(car), v: cm(car.v), dmg: sentDmg(car.dmg) },
-    plane: { ...sentPose(plane), y: cm(plane.y), pitch: mrad(plane.pitch), roll: mrad(plane.roll), v: cm(plane.v) },
+    plane: sent as ToyPlaneState, // the fields left out are filled back in where it is received
   };
 }
 

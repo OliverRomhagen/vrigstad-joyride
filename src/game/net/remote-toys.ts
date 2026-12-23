@@ -4,10 +4,13 @@
 // A toy whose build this game refuses, or that isn't the kind of toy it is sent as, isn't drawn. No three.js or DOM.
 // A car drawn at a speed hits what it meets as a moving one would, so the speed a peer sends is checked here: their car
 // moves only while they steer it from within its range, and never faster than its parts allow. A plane's guns fire here
-// as many shots as its player's did, from where it is drawn.
+// as many shots as its player's did, from where it is drawn, of the ammo its build loads; and your own plane's shots are
+// checked against it as drawn, for the fights (toy-fights.ts).
 import { type Car, CarMode } from '#game/cars';
 import { RANGE_M, ToyKind } from '#game/rc-lab';
+import { AmmoId } from '#game/sim/ammo';
 import { type GunShot, type GunTimers, gunShot, newGunTimers, stepGuns, toyShotSeed } from '#game/sim/toy-guns';
+import { shotPassesPlane } from '#game/sim/toy-hits';
 import {
   buildToy,
   carSpecOf,
@@ -55,6 +58,8 @@ export interface ToyPlaneMesh {
   update(at: Readonly<PlaneAt>, spin: number, broken: boolean, dt: number): void;
   /** shows a gun on each mount `guns` has one on, and none on the others */
   arm(guns: readonly MountedGun[]): void;
+  /** shows what shots did to it: its wear (1 shot down) and its paint, of the ammo `paintAmmo` */
+  mark(wear: number, paint: number, paintAmmo: AmmoId | null): void;
   remove(): void;
 }
 
@@ -68,8 +73,8 @@ export interface RemoteToysDeps {
   groundAt(x: number, z: number): number;
   /** this computer's clock (ms), for the propeller */
   clock(): number;
-  /** fires a gegga shot `sizeK` the size of the pickadoll's from where `shot` says, at its speed: another player's */
-  fireShot(shot: Readonly<GunShot>, sizeK: number, seed: number): void;
+  /** fires a shot of `ammo` `sizeK` the size of the pickadoll's from where `shot` says, at its speed: another player's */
+  fireShot(shot: Readonly<GunShot>, sizeK: number, seed: number, ammo: AmmoId): void;
   rnd: Rnd; // the guns' spread: a stream of its own
   /**
    * where you watch from (the camera, which follows a toy you steer, not where you stand): a plane further than
@@ -91,6 +96,9 @@ type Shown = {
   planeAt: number;
   seat: number; // the stand their toys belong to, as last shown
   guns: readonly MountedGun[]; // the plane's, as its build has them
+  ammo: AmmoId; // what they fire
+  drawn: PlaneAt; // where the plane was drawn last, which your shots are checked against
+  flying: boolean; // and whether it was in the air then, whole, not shot down nor just thrown: none land on it otherwise
   timers: GunTimers;
   shots: number | null; // the plane's shots as last sent, null before the first
   owed: number; // shots it fired there that are still to fire here
@@ -138,6 +146,9 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
         planeAt: Number.NEGATIVE_INFINITY,
         seat: toys.seat,
         guns: NO_GUNS,
+        ammo: AmmoId.GEGGA,
+        drawn: { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 },
+        flying: false,
         timers: [],
         shots: null,
         owed: 0,
@@ -163,6 +174,7 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
       const n = builds(plane.build, ToyMotion.FLIES);
       s.planeOk = n !== null;
       s.guns = n?.guns ?? NO_GUNS;
+      s.ammo = n?.ammo ?? AmmoId.GEGGA;
       s.timers = newGunTimers(s.guns);
       s.plane?.arm(s.guns);
     }
@@ -188,6 +200,7 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
       g.placeCar(c);
     }
 
+    s.flying = false;
     if (!s.planeOk) this.dropPlane(s);
     else {
       if (!s.plane) {
@@ -202,7 +215,11 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
       at.h = plane.h;
       at.pitch = plane.pitch;
       at.roll = plane.roll;
-      s.plane.update(at, plane.motor ? 1 : plane.y > GLIDING_M ? GLIDE_SPIN : 0, plane.broken, dt);
+      const down = plane.wear >= 1; // shot down: its motor is dead, and its propeller stands still
+      s.plane.update(at, plane.motor ? 1 : plane.y > GLIDING_M && !down ? GLIDE_SPIN : 0, plane.broken, dt);
+      s.plane.mark(plane.wear, plane.paint, plane.paintAmmo);
+      Object.assign(s.drawn, at);
+      s.flying = !plane.broken && !down && !plane.immune && plane.y > GLIDING_M;
     }
     const you = g.youAt(),
       far = Math.hypot(plane.x - you.x, plane.z - you.z) > SHOTS_SEEN_M;
@@ -222,8 +239,17 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
       if (far) continue;
       const mounted = s.guns[this.firing[k]],
         seed = toyShotSeed(s.seat, shots - s.owed); // the shot's number, as its player had it: its colour as there
-      this.g.fireShot(gunShot(this.at, v, mounted, this.g.rnd, this.shot), mounted.gun.sizeK, seed);
+      this.g.fireShot(gunShot(this.at, v, mounted, this.g.rnd, this.shot), mounted.gun.sizeK, seed, s.ammo);
     }
+  }
+
+  /**
+   * The player whose plane, as drawn last, a shot of yours passed this frame, moving from `a` to `b`; null for none. Only
+   * a plane in the air, whole, not shot down and not just thrown (`immune`): its owner refuses hits on any other.
+   */
+  planeHit(a: Readonly<{ x: number; y: number; z: number }>, b: Readonly<{ x: number; y: number; z: number }>) {
+    for (const [id, s] of this.shown) if (s.flying && shotPassesPlane(a, b, s.drawn)) return id;
+    return null;
   }
 
   /** For the test hook: each other player's stand, the builds their toys are drawn with, and their car's top speed (m/s). */
