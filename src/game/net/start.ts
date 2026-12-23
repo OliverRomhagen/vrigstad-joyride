@@ -177,7 +177,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     transport,
     remotes,
     toys: g.toys,
-    rules: rulesFromUrl(query), // the rules of a room this player hosts: `?toy-hits=paint`
+    rules: g.toys ? rulesFromUrl(query) : undefined, // the rules of a room this player hosts: `?toy-hits=paint`, with lab rc
     // the car this player drives is drawn between its last two steps; the others' cars where the session puts them
     drawnAt: (c, out) => {
       if (c === driven()) g.drawnAt(c, out);
@@ -233,7 +233,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
       },
     },
   });
-  registerRoomCommands(g.commands, session);
+  if (g.toys) registerRoomCommands(g.commands, session); // the room's only rule so far is the rc toys' (lab rc)
   const closePanel = showInvitePanel(
     {
       friends: g.friends,
