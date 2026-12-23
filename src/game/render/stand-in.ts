@@ -41,7 +41,7 @@ export class StandIn {
   /** Stands `who` in your place, in `look` if it's you; null puts your own body back. */
   show(who: Playable | null, look: Appearance) {
     const body = who ? this.bodyOf(who) : null;
-    if (who === Playable.YOU) dressPerson(body as Person, look); // made by personParts, below
+    if (who === Playable.YOU) dressPerson(body as Person, look, true); // made by personParts, below; the stand-in is ?lab=characters, the face's lab
     this.standingIn = who;
     if (body === this.shownBody) return;
     const { scene } = this.g;
