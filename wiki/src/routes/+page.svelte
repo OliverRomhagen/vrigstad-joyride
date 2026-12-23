@@ -10,12 +10,12 @@ import MapPin from '@lucide/svelte/icons/map-pin';
 import Play from '@lucide/svelte/icons/play';
 import Siren from '@lucide/svelte/icons/siren';
 import Smartphone from '@lucide/svelte/icons/smartphone';
-import Tractor from '@lucide/svelte/icons/tractor';
 import { SAFE_S, SAFE_SEEN_M, SAFEHOUSES } from '#game/places';
 import { EVADE_DIST_M, EVADE_S } from '#game/police';
 import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import BrandIcon from '#lib/landing/BrandIcon.svelte';
 import Getaway from '#lib/landing/Getaway.svelte';
+import RoadSign, { SignKind } from '#lib/landing/RoadSign.svelte';
 import Nightfall from '#lib/Nightfall.svelte';
 import { DISCORD_URL, GAME_URL, LIVE_SITE_URL, MAP_URL, MEDIA_URL, SOURCE_URL, tabTitle } from '#lib/site';
 import { resolve } from '$app/paths';
@@ -30,31 +30,36 @@ const LIVE_MEDIA_URL = `${LIVE_SITE_URL}media/`;
 
 const FEATURES = [
   {
+    sign: SignKind.INFO,
     icon: MapPin,
     title: 'The real Vrigstad',
     text: 'Every building, road, field and lake comes from OpenStreetMap and real elevation data. Drive past the church, round Slättsjön, up Gästgivaregatan.',
   },
   {
+    sign: SignKind.WARNING,
     icon: Siren,
     title: 'Police with patience',
     text: `Up to three stars, one police car each. Lose them for ${EVADE_S} seconds and they go back to their coffee.`,
   },
   {
+    sign: SignKind.INFO,
     icon: House,
     title: 'Safehouses',
     text: `${SAFEHOUSES.length} houses around the village. Get inside with no police within ${SAFE_SEEN_M} m, lie low for ${SAFE_S} seconds, and the stars are gone.`,
   },
   {
-    icon: Tractor,
+    sign: SignKind.SLOW_VEHICLE,
     title: 'The EPA-traktor',
     text: `A car legally limited to ${Math.round(VEHICLE_SPECS.epa.max * 3.6)} km/h, a Swedish rural classic. Perfect for getaways, if nobody is chasing you.`,
   },
   {
+    sign: SignKind.WARNING,
     icon: Cat,
     title: 'Cats',
     text: "They live around the village. Some let you pet them. Some don't. A treat helps.",
   },
   {
+    sign: SignKind.INFO,
     icon: Smartphone,
     title: 'Plays on your phone',
     text: 'No install, no account. Open the link, press Start. A stick and buttons appear on touch screens.',
@@ -190,7 +195,7 @@ const OLD_GAME_LINK_REDIRECT =
         <ul class="grid">
           {#each FEATURES as f (f.title)}
             <li>
-              <f.icon size="1.75rem" strokeWidth={2} aria-hidden="true" />
+              <RoadSign kind={f.sign} icon={f.icon} />
               <h3>{f.title}</h3>
               <p>{f.text}</p>
             </li>
@@ -487,7 +492,7 @@ nav {
   background: var(--line);
   border: 1px solid var(--line);
   border-radius: 6px;
-  overflow: hidden;
+  overflow: clip; /* not hidden, which would make the grid the scroller the cards' step-in follows */
   margin: 40px 0 0;
   padding: 0;
   list-style: none;
@@ -495,17 +500,48 @@ nav {
 .grid li {
   background: var(--road);
   padding: 26px 24px 28px;
-  color: var(--gold);
 }
 .grid h3 {
   font-size: 1.625rem;
-  margin: 12px 0 8px;
+  margin: 14px 0 8px;
   color: var(--cream);
 }
 .grid p {
   margin: 0;
   color: var(--muted);
   font-size: 1rem;
+}
+/* the cards step in as they come into view, each column a beat behind the one to its left; a browser without scroll-driven
+   animations shows them as they are. The ranges are in pixels, not the card's height, so a card taller than the window (zoomed,
+   or a phone on its side) is done fading before its text is read */
+@media screen and (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .grid li {
+      animation: step-in linear both;
+      animation-timeline: view();
+      animation-range: entry 0px entry 120px;
+    }
+    /* a beat for each column to the left: three columns on a desktop, two on a tablet, none on a phone */
+    @media (min-width: 901px) {
+      .grid li:nth-child(3n + 2) {
+        animation-range: entry 40px entry 160px;
+      }
+      .grid li:nth-child(3n + 3) {
+        animation-range: entry 80px entry 200px;
+      }
+    }
+    @media (min-width: 641px) and (max-width: 900px) {
+      .grid li:nth-child(2n + 2) {
+        animation-range: entry 40px entry 160px;
+      }
+    }
+  }
+}
+@keyframes step-in {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+  }
 }
 
 /* ---------- finale and footer ---------- */
@@ -554,6 +590,19 @@ footer {
 @media (max-width: 640px) {
   .grid {
     grid-template-columns: 1fr;
+  }
+  /* one column: the sign beside the title and text, as on a roadside post */
+  .grid li {
+    display: grid;
+    grid-template-columns: 56px 1fr;
+    column-gap: 18px;
+    align-items: start;
+  }
+  .grid li :global(.road-sign) {
+    grid-row: span 2;
+  }
+  .grid h3 {
+    margin-top: 4px;
   }
   .links {
     gap: 16px;
