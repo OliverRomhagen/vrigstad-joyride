@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { type Car, CarMode, newCar } from '#game/cars';
 import { EPA_GREEN } from '#game/cast/epa-gang';
 import { CrewsLab } from '#game/crews-lab';
+import { DMG_MAX } from '#game/health';
 import { PART_SLOTS } from '#game/sim/car-part-types';
 import { EPA_CREW } from '#game/sim/crew-epa-gang';
 import { NEON_IDS } from '#game/sim/parts/neon';
@@ -23,6 +24,7 @@ function setUp() {
     cars,
     started: true,
     you,
+    roadEdgeM: () => 1e9, // no road near: the stranded stand where the car was lost
   });
   return { lab, cars, you };
 }
@@ -48,10 +50,57 @@ describe('the crews lab (#704)', () => {
     taken.mode = CarMode.PLAYER; // you got in
     lab.step(DT);
     expect(lab.report[0].mode).toBe('STRANDED');
-    you.x = 1000; // and drove off with it
+    you.x = taken.x = 1000; // and drove off with it
     lab.step(DT);
     expect(lab.report[0].mode).toBe('HANG');
     expect(cars).toHaveLength(2); // yours stays yours
     expect(cars.includes(taken)).toBe(true);
+  });
+
+  it("parks switched off while they hang beside it, and runs once it's yours", () => {
+    const { lab, cars } = setUp();
+    lab.step(DT);
+    const car = cars[0];
+    expect(car.engineOff).toBe(true);
+    car.mode = CarMode.PLAYER;
+    lab.step(DT);
+    expect(car.engineOff).toBe(false);
+  });
+
+  it('brings no new car while you are near their spot, though far from where they lost it', () => {
+    const { lab, cars, you } = setUp();
+    lab.step(DT);
+    const taken = cars[0],
+      [sx, sz] = EPA_CREW.lap[EPA_CREW.spotLeg];
+    taken.x = 1000; // lost far out
+    taken.mode = CarMode.PLAYER;
+    you.x = sx; // and you came back to their spot
+    you.z = sz;
+    for (let k = 0; k < 10; k++) lab.step(DT);
+    expect(lab.report[0].mode).toBe('STRANDED');
+    you.x = -1000;
+    lab.step(DT);
+    expect(lab.report[0].mode).toBe('HANG');
+  });
+
+  it('brings no new car while one stands on their spot, but takes its own wreck away from it', () => {
+    const { lab, cars, you } = setUp();
+    lab.step(DT);
+    const taken = cars[0];
+    taken.mode = CarMode.PLAYER; // you got out and left it parked back on their spot
+    you.x = 1000;
+    for (let k = 0; k < 10; k++) lab.step(DT);
+    expect(lab.report[0].mode).toBe('STRANDED');
+    expect(cars).toHaveLength(1);
+    taken.x += 20; // moved off it
+    lab.step(DT);
+    expect(lab.report[0].mode).toBe('HANG');
+    expect(cars).toHaveLength(2);
+    const fresh = cars[1];
+    fresh.dmg = DMG_MAX; // wrecked where it stands: taken away and replaced at once, with you far off
+    lab.step(DT);
+    expect(lab.report[0].mode).toBe('HANG');
+    expect(cars.includes(fresh)).toBe(false);
+    expect(cars).toHaveLength(2);
   });
 });

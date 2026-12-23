@@ -9,6 +9,7 @@ import {
   membersOut,
   newCrew,
   parkCrewCar,
+  STRAND_PAST_EDGE_M,
   stepCrew,
   strandCrew,
   toSpotM,
@@ -132,7 +133,7 @@ describe('a crew (#704)', () => {
     car.x = 20; // lost out on the lap
     car.z = 100;
     car.h = -Math.PI / 2;
-    strandCrew(s, car);
+    strandCrew(s, car, 5);
     expect(membersOut(s)).toBe(true);
     expect(s.spot).toEqual({ x: 20, z: 100, h: -Math.PI / 2 }); // they stand where it was lost, not back at their spot
     for (let t = 0; t < 30; t += DT) stepCrew(s, SQUARE, car, false, false, DT, rnd);
@@ -142,5 +143,28 @@ describe('a crew (#704)', () => {
     expect(s.mode).toBe(CrewMode.HANG);
     expect(fresh.x).toBeCloseTo(98.6);
     expect(s.fromCar).toBe(false);
+  });
+
+  it('stands off the road when stranded, past its edge on the side the car kept to', () => {
+    const { s, car } = setUp();
+    car.x = 20; // driving west along the square's south side, kept right: north of the line
+    car.z = 98.6;
+    car.h = -Math.PI / 2;
+    strandCrew(s, car, -2); // 2 m in from the road's edge
+    expect(s.spot.x).toBeCloseTo(20);
+    expect(s.spot.z).toBeCloseTo(98.6 - 2 - STRAND_PAST_EDGE_M); // north, the car's right
+    expect(s.spot.h).toBe(car.h);
+  });
+
+  it('parks with no wait or drive-through left over for the next outing', () => {
+    const { s, car, rnd } = setUp();
+    for (let t = 0; t < 300 && s.mode !== CrewMode.CRUISE; t += DT) stepCrew(s, SQUARE, car, false, false, DT, rnd);
+    for (let t = 0; t < 300 && s.mode === CrewMode.CRUISE; t += DT) {
+      s.drive.ghostS = 9; // driving through something the whole way, right up to the spot
+      stepCrew(s, SQUARE, car, true, false, DT, rnd);
+    }
+    expect(s.mode).toBe(CrewMode.HANG);
+    expect(s.drive.ghostS).toBe(0);
+    expect(s.drive.blockedS).toBe(0);
   });
 });

@@ -66,8 +66,8 @@ export interface CrewState {
   drive: PatrolDrive;
   /** this hang began with the car rolling in: the members get out and walk to the arc */
   fromCar: boolean;
-  /** where its car stands at the spot, as it was last parked there, or where it was lost; the members hang behind its
-   * boot */
+  /** where its car stands at the spot, as it was last parked there, or, stranded, beside the road where it was lost; the
+   * members hang behind its boot */
   spot: Pose;
 }
 
@@ -92,6 +92,9 @@ const CENTRE_M = 0.3;
 /** where along the car the doors are from its middle (m): the front seats, and squeezing in behind the driver */
 const FRONT_SEAT_M = 0.3,
   BACK_SEAT_M = -0.2;
+/** stranded, the middle of the arc stands this far past the road's edge (m): the arc spreads about a metre (HANG_BACK_M
+ * × sin HANG_SPREAD_RAD) either side of it, so the nearest member still stands off the road */
+export const STRAND_PAST_EDGE_M = 1.4;
 
 const rollHang = (def: CrewDef, rnd: Rnd) => def.hangS[0] + rnd() * (def.hangS[1] - def.hangS[0]);
 
@@ -176,6 +179,8 @@ export function stepCrew(
       if (toSpotM(def, d) > before && --s.lapsLeft <= 0) {
         d.t = 0;
         d.v = 0;
+        d.blockedS = 0; // so a wait or a drive-through under way doesn't carry into the next outing
+        d.ghostS = 0;
         car.v = 0;
         s.spot.x = car.x;
         s.spot.z = car.z;
@@ -188,11 +193,14 @@ export function stepCrew(
   }
 }
 
-/** Its car is gone (taken or wrecked) where it stood at `lostAt`: the crew stands behind it there, out of it, until it
- * is given a new one. */
-export function strandCrew(s: CrewState, lostAt: Readonly<Pose>): void {
-  s.spot.x = lostAt.x;
-  s.spot.z = lostAt.z;
+/** Its car is gone (taken or wrecked) where it stood at `lostAt`: the crew stands there, out of it, until it is given a
+ * new one; not on the road, but past its edge on the side the car kept to. `edgeM` is how far `lostAt` is from the
+ * road's edge (m), negative on the road, as RoadNetwork.nearestRoad gives it. */
+export function strandCrew(s: CrewState, lostAt: Readonly<Pose>, edgeM: number): void {
+  // the car kept right of the line, so the near edge is to its right: (cos h, sin h) of a car facing h
+  const outM = Math.max(0, STRAND_PAST_EDGE_M - edgeM);
+  s.spot.x = lostAt.x + Math.cos(lostAt.h) * outM;
+  s.spot.z = lostAt.z + Math.sin(lostAt.h) * outM;
   s.spot.h = lostAt.h;
   enter(s, CrewMode.STRANDED);
 }

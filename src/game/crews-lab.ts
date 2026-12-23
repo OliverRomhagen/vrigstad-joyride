@@ -1,11 +1,11 @@
 // The crews (?lab=crews, #704): the gangs the game runs, going about as one. The first is EPA-gänget, who hang behind
 // their gang EPA in the car park behind Hemköp and now and then all get in and cruise a lap or two of the village at
 // 30 km/h (sim/crew-epa-gang.ts). Their car can be taken only while it stands or crawls; taken or wrecked, they stand
-// at their spot without it, and get a new one once you are well away. The rules are in sim/crews.ts; the members are
-// drawn by render/crew-members.ts. No three.js or DOM here.
+// at the roadside without it, and get a new one once you are well away from them and their spot, and the spot is clear.
+// The rules are in sim/crews.ts; the members are drawn by render/crew-members.ts. No three.js or DOM here.
 
 import { makeRnd, type Rnd } from '#world/random';
-import { type Car, CarMode } from './cars';
+import { type Car, CarMode, SPAWN_CLEAR_M } from './cars';
 import { wrecked } from './health';
 import { EPA_CREW } from './sim/crew-epa-gang';
 import {
@@ -23,8 +23,8 @@ import type { CarType } from './sim/vehicle-spec';
 
 /** the crews' own random stream, so their rolls don't shift the rest of the game's (AGENTS.md, rule 5) */
 const CREWS_SEED = 7040;
-/** a stranded crew gets its car back once you are this far from where they stand (m): out of sight, and further than
- * their spot is from Torget (92 m), where Gripen! drops you */
+/** a stranded crew gets its car back once you are this far from where they stand and from their spot, where the new car
+ * appears (m): out of sight, and further than their spot is from Torget (92 m), where Gripen! drops you */
 const NEW_CAR_FAR_M = 130;
 /** past this from you (m), its car looks for nothing in its way: nobody is there to see it drive through */
 const LOOK_FAR_M = 300;
@@ -40,6 +40,8 @@ export interface CrewsLabDeps {
   readonly started: boolean;
   /** where you are: you on foot, or the car you drive */
   readonly you: { readonly x: number; readonly z: number };
+  /** how far (x, z) is from the nearest road's edge (m), negative on the road (RoadNetwork.nearestRoad) */
+  roadEdgeM(x: number, z: number): number;
 }
 
 /** What the test hook reads of each crew: its id, its mode by name, and where its car is and how fast it goes. */
@@ -90,13 +92,16 @@ export class CrewsLab {
       g.placeCar(c.car);
     }
     const car = c.car;
-    // taken (it isn't the crew's to drive any more) or wrecked: they stand at their spot without it
-    if (s.mode !== CrewMode.STRANDED && (car.mode !== CarMode.CREW || wrecked(car) || !g.cars.includes(car)))
-      strandCrew(s, car);
+    // taken (it isn't the crew's to drive any more) or wrecked: they stand beside the road without it
+    if (s.mode !== CrewMode.STRANDED && (car.mode !== CarMode.CREW || wrecked(car) || !g.cars.includes(car))) {
+      strandCrew(s, car, g.roadEdgeM(car.x, car.z));
+      car.engineOff = false; // yours now, or a wreck: whoever drives it next runs it
+    }
     if (s.mode === CrewMode.STRANDED) {
-      if (Math.hypot(g.you.x - s.spot.x, g.you.z - s.spot.z) < NEW_CAR_FAR_M) return;
       // a wreck still theirs is taken away; one you took is yours now, and stays
-      if (car.mode === CarMode.CREW && g.cars.includes(car)) g.removeCar(car);
+      const old = car.mode === CarMode.CREW && g.cars.includes(car) ? car : null;
+      if (!this.canBringCar(c.def, s, old)) return;
+      if (old) g.removeCar(old);
       c.car = this.spawnCar(c.def);
       homeCrew(s, c.def, c.car, this.rnd);
       g.placeCar(c.car);
@@ -114,7 +119,20 @@ export class CrewsLab {
       }
     }
     stepCrew(s, c.def, car, blocked, hold, dt, this.rnd);
+    // parked at its spot, with them beside it, it stands with its lamps and engine off
+    car.engineOff = s.mode !== CrewMode.CRUISE;
     if (cruising) g.placeCar(car);
+  }
+
+  /** Whether a stranded crew can be given its new car: you are well away both from them and from their spot, and no car
+   * stands on the spot (the one they lost, perhaps, parked back there), but `old`, which is about to be taken away. */
+  private canBringCar(def: CrewDef, s: CrewState, old: Car | null): boolean {
+    const { g } = this,
+      [hx, hz] = def.lap[def.spotLeg];
+    if (Math.hypot(g.you.x - s.spot.x, g.you.z - s.spot.z) < NEW_CAR_FAR_M) return false;
+    if (Math.hypot(g.you.x - hx, g.you.z - hz) < NEW_CAR_FAR_M) return false;
+    for (const o of g.cars) if (o !== old && Math.hypot(o.x - hx, o.z - hz) < SPAWN_CLEAR_M) return false;
+    return true;
   }
 
   private spawnCar(def: CrewDef): Car {

@@ -62,7 +62,7 @@ export const lampsOff = (): LampState => ({ head: 0, rear: 0, brake: 0, reverse:
  * day … 1 fully dark. Writes into `out`.
  */
 export function lampState(
-  c: Pick<Car, 'mode' | 'v' | 'brk' | 'dmg' | 'hitAt'>,
+  c: Pick<Car, 'mode' | 'v' | 'brk' | 'dmg' | 'hitAt' | 'engineOff'>,
   dark: number,
   timeS: number,
   out: LampState,
@@ -73,7 +73,8 @@ export function lampState(
     out.hazard = ((timeS - c.hitAt) * HAZARD_HZ) % 1 < 0.5 ? 1 : 0;
     return out;
   }
-  if (c.mode === CarMode.PARKED || c.mode === CarMode.IDLE) return out; // nobody at the wheel, you included once you've got out
+  // nobody at the wheel, you included once you've got out, or a crew's car switched off while they hang beside it
+  if (c.mode === CarMode.PARKED || c.mode === CarMode.IDLE || c.engineOff) return out;
   out.head = DRL_SHARE + (1 - DRL_SHARE) * dark;
   out.rear = REAR_RUN + REAR_DARK * dark;
   out.brake = c.brk ? 1 : 0;

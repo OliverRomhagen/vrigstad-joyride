@@ -18,6 +18,7 @@ const car = (o: Partial<Parameters<typeof lampState>[0]> = {}) => ({
   brk: false,
   dmg: 0,
   hitAt: -9,
+  engineOff: false,
   ...o,
 });
 
@@ -48,6 +49,11 @@ describe('lampState', () => {
   it('leaves a parked or left car dark, brake signal or not', () => {
     for (const mode of [CarMode.PARKED, CarMode.IDLE])
       expect(lampState(car({ mode, brk: true, v: -2 }), 1, 0, lampsOff())).toEqual(lampsOff());
+  });
+
+  it("leaves a crew's car dark at night while it stands switched off, the crew beside it", () => {
+    expect(lampState(car({ mode: CarMode.CREW, v: 0, engineOff: true }), 1, 0, lampsOff())).toEqual(lampsOff());
+    expect(lampState(car({ mode: CarMode.CREW }), 1, 0, lampsOff()).head).toBeCloseTo(1); // out on its lap
   });
 
   it('blinks only the hazards on a wreck, at HAZARD_HZ, from its own last hit', () => {
