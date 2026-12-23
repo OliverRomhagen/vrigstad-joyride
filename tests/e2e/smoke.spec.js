@@ -638,7 +638,9 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('?lab=crews has EPA-gänget hanging at their spot behind Hemköp, with their gang EPA (#704)', async ({ page }) => {
+  test('?lab=crews has EPA-gänget hanging at their spot behind Hemköp, with their gang EPA (#704)', async ({
+    page,
+  }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
     await page.goto(`/play/?lab=crews&dev&cmd=${encodeURIComponent('time hold;time 12:00;go crews')}`);

@@ -1345,12 +1345,11 @@ if (lab.on('heist')) Promise.all([import('./heist-lab'), import('./heist-hud'), 
 let crews: CrewsLab | null = null;
 if (lab.on('crews')) Promise.all([import('./crews-lab'), import('./render/crew-members')]).then(([m, r]) => {
   const run: CrewsLab = new m.CrewsLab({ addCar: (type, x, z, h, mode, colour) => addCar(type, x, z, h, mode, carMeshes.pickModel(type), colour), removeCar, placeCar: c => loop.placeAfterSteps(c), cars,
-    get started() { return game.started; }, get you() { return game.inCar && game.pcar ? game.pcar : player; }, get onFoot() { return !game.inCar; } });
-  const members: CrewMembers = new r.CrewMembers({ scene, crews: run.crews, groundAt });
+    get started() { return game.started; }, get you() { return game.inCar && game.pcar ? game.pcar : player; } });
+  const members: CrewMembers = new r.CrewMembers({ scene, crews: run.crews, groundAt, now: () => loop.drawnS });
   crews = run;
-  let drawnS = loop.drawnS;
-  loop.addStepUpdate(dt => run.step(dt), PerfSection.TRAFFIC);
-  loop.addFrameUpdate(() => { const now = loop.drawnS; members.draw(clamp(now - drawnS, 0, 0.1)); drawnS = now; }, PerfSection.CROWD_MESHES);
+  loop.addStepUpdate(dt => { members.remember(); run.step(dt); members.place(); }, PerfSection.TRAFFIC);   // remembered first, so they are drawn between where the step starts and leaves them
+  loop.addFrameUpdate(members.draw, PerfSection.CROWD_MESHES);
 }).catch(err => console.warn('Lab: crews failed', err));
 
 // ?lab=rc: an RC car, an RC plane and an RC helicopter by Torget (#703): E beside one takes its remote, and you steer it

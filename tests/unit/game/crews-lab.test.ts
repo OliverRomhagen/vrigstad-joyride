@@ -23,7 +23,6 @@ function setUp() {
     cars,
     started: true,
     you,
-    onFoot: true,
   });
   return { lab, cars, you };
 }

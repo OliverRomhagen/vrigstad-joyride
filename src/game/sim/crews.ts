@@ -66,7 +66,8 @@ export interface CrewState {
   drive: PatrolDrive;
   /** this hang began with the car rolling in: the members get out and walk to the arc */
   fromCar: boolean;
-  /** where its car stands at the spot, as it was last parked there; the members hang behind its boot */
+  /** where its car stands at the spot, as it was last parked there, or where it was lost; the members hang behind its
+   * boot */
   spot: Pose;
 }
 
@@ -86,6 +87,11 @@ const HANG_BACK_M = 1.6;
 const HANG_SPREAD_RAD = 0.7;
 /** a member gets in this far out from the car's side (m), at their door */
 const DOOR_OUT_M = 0.45;
+/** a member standing within this of the car's middle line (m) is the one in the middle of the arc */
+const CENTRE_M = 0.3;
+/** where along the car the doors are from its middle (m): the front seats, and squeezing in behind the driver */
+const FRONT_SEAT_M = 0.3,
+  BACK_SEAT_M = -0.2;
 
 const rollHang = (def: CrewDef, rnd: Rnd) => def.hangS[0] + rnd() * (def.hangS[1] - def.hangS[0]);
 
@@ -161,12 +167,13 @@ export function stepCrew(
       break;
     case CrewMode.CRUISE: {
       const d = s.drive,
-        from = d.leg;
+        before = toSpotM(def, d);
       let ms = hold ? 0 : def.cruiseMs;
       // on the last lap, slow so as to roll into the spot
-      if (s.lapsLeft <= 1) ms = Math.min(ms, Math.max(ROLL_IN_MS, Math.sqrt(2 * ARRIVE_MS2 * toSpotM(def, d))));
+      if (s.lapsLeft <= 1) ms = Math.min(ms, Math.max(ROLL_IN_MS, Math.sqrt(2 * ARRIVE_MS2 * before)));
       stepPatrol(car, d, def.lap, blocked, dt, false, ms);
-      if (d.leg === def.spotLeg && from !== def.spotLeg && --s.lapsLeft <= 0) {
+      // past the spot, however many legs the step went: the way left to it is back up to nearly a whole lap
+      if (toSpotM(def, d) > before && --s.lapsLeft <= 0) {
         d.t = 0;
         d.v = 0;
         car.v = 0;
@@ -181,8 +188,14 @@ export function stepCrew(
   }
 }
 
-/** Its car is gone (taken or wrecked): the crew stands at its spot without it, until it is given a new one. */
-export const strandCrew = (s: CrewState) => enter(s, CrewMode.STRANDED);
+/** Its car is gone (taken or wrecked) where it stood at `lostAt`: the crew stands behind it there, out of it, until it
+ * is given a new one. */
+export function strandCrew(s: CrewState, lostAt: Readonly<Pose>): void {
+  s.spot.x = lostAt.x;
+  s.spot.z = lostAt.z;
+  s.spot.h = lostAt.h;
+  enter(s, CrewMode.STRANDED);
+}
 
 /** Gives a stranded crew its car back, at its spot, and it hangs there again. */
 export function homeCrew(s: CrewState, def: CrewDef, car: CrewCar, rnd: Rnd): void {
@@ -219,19 +232,38 @@ export function memberAt(s: CrewState, def: CrewDef, car: Pose, i: number, out: 
         ? 1 - s.modeS / BOARD_S
         : 0;
   if (toDoor <= 0) return out;
-  // the doors: the driver's on the left, then the right, front seats before the back
-  const side = i % 2 === 0 ? -1 : 1,
-    along = i < 2 ? 0.3 : -0.6,
-    cfx = Math.sin(car.h),
+  // each gets in on the side of the arc they stand on, the one in the middle behind the driver (on the left), and walks
+  // round the back corner to it, never across the load bed
+  const cfx = Math.sin(car.h),
     cfz = -Math.cos(car.h),
     // right of a car facing (fx, fz) is (-fz, fx)
+    lateral = (hx - car.x) * -cfz + (hz - car.z) * cfx,
+    side = lateral > CENTRE_M ? 1 : -1,
+    along = Math.abs(lateral) > CENTRE_M ? FRONT_SEAT_M : BACK_SEAT_M,
     off = side * (spec.widthM / 2 + DOOR_OUT_M),
-    dx = car.x + cfx * along - cfz * off,
+    back = -(bumper + DOOR_OUT_M),
+    cx = car.x + cfx * back - cfz * off, // the corner
+    cz = car.z + cfz * back + cfx * off,
+    dx = car.x + cfx * along - cfz * off, // the door
     dz = car.z + cfz * along + cfx * off,
-    k = Math.min(1, toDoor);
-  out.x = hx + (dx - hx) * k;
-  out.z = hz + (dz - hz) * k;
+    first = Math.hypot(cx - hx, cz - hz),
+    second = Math.hypot(dx - cx, dz - cz),
+    walked = Math.min(1, toDoor) * (first + second);
+  let ax = hx,
+    az = hz,
+    bx = cx,
+    bz = cz,
+    k = first > 0 ? walked / first : 1;
+  if (walked > first) {
+    ax = cx;
+    az = cz;
+    bx = dx;
+    bz = dz;
+    k = second > 0 ? (walked - first) / second : 1;
+  }
+  out.x = ax + (bx - ax) * k;
+  out.z = az + (bz - az) * k;
   // facing the way they walk: to the door, or from it to the arc
-  if (Math.hypot(dx - hx, dz - hz) > 0.1) out.h = Math.atan2(dx - hx, -(dz - hz)) + (boarding ? 0 : Math.PI);
+  if (Math.hypot(bx - ax, bz - az) > 0.1) out.h = Math.atan2(bx - ax, -(bz - az)) + (boarding ? 0 : Math.PI);
   return out;
 }

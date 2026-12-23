@@ -23,8 +23,11 @@ import type { CarType } from './sim/vehicle-spec';
 
 /** the crews' own random stream, so their rolls don't shift the rest of the game's (AGENTS.md, rule 5) */
 const CREWS_SEED = 7040;
-/** a stranded crew gets its car back once you are this far from its spot (m): out of sight, as the crowd despawns */
-const NEW_CAR_FAR_M = 250;
+/** a stranded crew gets its car back once you are this far from where they stand (m): out of sight, and further than
+ * their spot is from Torget (92 m), where Gripen! drops you */
+const NEW_CAR_FAR_M = 130;
+/** past this from you (m), its car looks for nothing in its way: nobody is there to see it drive through */
+const LOOK_FAR_M = 300;
 
 export interface CrewsLabDeps {
   /** adds a car to the world, standing at (x, z) facing `h`, in `mode`, painted `colour` */
@@ -37,8 +40,6 @@ export interface CrewsLabDeps {
   readonly started: boolean;
   /** where you are: you on foot, or the car you drive */
   readonly you: { readonly x: number; readonly z: number };
-  /** on foot, not in a car: a crew's car waits for you rather than driving through you */
-  readonly onFoot: boolean;
 }
 
 /** What the test hook reads of each crew: its id, its mode by name, and where its car is and how fast it goes. */
@@ -91,7 +92,7 @@ export class CrewsLab {
     const car = c.car;
     // taken (it isn't the crew's to drive any more) or wrecked: they stand at their spot without it
     if (s.mode !== CrewMode.STRANDED && (car.mode !== CarMode.CREW || wrecked(car) || !g.cars.includes(car)))
-      strandCrew(s);
+      strandCrew(s, car);
     if (s.mode === CrewMode.STRANDED) {
       if (Math.hypot(g.you.x - s.spot.x, g.you.z - s.spot.z) < NEW_CAR_FAR_M) return;
       // a wreck still theirs is taken away; one you took is yours now, and stays
@@ -104,11 +105,9 @@ export class CrewsLab {
     const cruising = s.mode === CrewMode.CRUISE;
     let blocked = false,
       hold = false;
-    if (cruising) {
-      if (inPatrolWay(car, g.you.x, g.you.z)) {
-        if (g.onFoot) hold = true;
-        else blocked = true;
-      }
+    if (cruising && Math.hypot(car.x - g.you.x, car.z - g.you.z) < LOOK_FAR_M) {
+      // it waits for you, on foot or driving, as long as you stay in its way; other cars it drives through after a while
+      hold = inPatrolWay(car, g.you.x, g.you.z);
       for (let k = 0; k < g.cars.length && !blocked; k++) {
         const o = g.cars[k];
         if (o !== car) blocked = inPatrolWay(car, o.x, o.z);

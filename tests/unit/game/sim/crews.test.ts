@@ -99,17 +99,42 @@ describe('a crew (#704)', () => {
       expect(at.z).toBeLessThan(car.z - 2.4); // behind the back bumper
       expect(Math.cos(at.h)).toBeLessThan(0); // facing south, towards it
     }
+    // at the end of boarding, each is beside the car on the side of the arc they stood on; the middle one on the driver's
+    // side, the left of a car facing south, east
+    const hangX = [0, 1, 2].map(i => memberAt(s, SQUARE, car, i, at).x);
     s.mode = CrewMode.BOARD;
-    s.waitS = 0; // at the end of boarding: at their doors
-    memberAt(s, SQUARE, car, 0, at);
-    expect(Math.abs(at.z - car.z)).toBeLessThan(1); // beside the car
-    expect(at.x).toBeGreaterThan(car.x); // the driver's side, the left of a car facing south, is east
+    s.waitS = 0;
+    for (let i = 0; i < 3; i++) {
+      memberAt(s, SQUARE, car, i, at);
+      expect(Math.abs(at.z - car.z)).toBeLessThan(1);
+      const side = Math.abs(hangX[i] - car.x) > 0.3 ? Math.sign(hangX[i] - car.x) : 1;
+      expect(Math.sign(at.x - car.x)).toBe(side);
+    }
+  });
+
+  it('walks each member round the back corner to a door on their own side, never through the car', () => {
+    const { s, car } = setUp(),
+      at = { x: 0, z: 0, h: 0 },
+      spec = { halfL: 2.4, halfW: 0.87 }; // the EPA-traktor's (vehicle-spec.ts)
+    s.mode = CrewMode.BOARD;
+    for (let i = 0; i < SQUARE.members.length; i++)
+      for (let w = BOARD_S; w >= 0; w -= BOARD_S / 50) {
+        s.waitS = w;
+        memberAt(s, SQUARE, car, i, at);
+        // facing south from (98.6, 50): along the car is z, across it x
+        const inside = Math.abs(at.z - car.z) < spec.halfL && Math.abs(at.x - car.x) < spec.halfW;
+        expect(inside, `member ${i} at ${w.toFixed(2)} s`).toBe(false);
+      }
   });
 
   it('stands at its spot without a car once stranded, and hangs again with a new one', () => {
     const { s, car, rnd } = setUp();
-    strandCrew(s);
+    car.x = 20; // lost out on the lap
+    car.z = 100;
+    car.h = -Math.PI / 2;
+    strandCrew(s, car);
     expect(membersOut(s)).toBe(true);
+    expect(s.spot).toEqual({ x: 20, z: 100, h: -Math.PI / 2 }); // they stand where it was lost, not back at their spot
     for (let t = 0; t < 30; t += DT) stepCrew(s, SQUARE, car, false, false, DT, rnd);
     expect(s.mode).toBe(CrewMode.STRANDED);
     const fresh = newCar();

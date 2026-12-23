@@ -583,7 +583,7 @@ export class Crowd {
   // are no threat (DODGE_MIN_MS), and the push in updateNpc moves people round them as before.
   private spotCar(n: Npc) {
     for (const c of this.g.cars) {
-      if (c.mode === CarMode.AI) continue;
+      if (c.mode === CarMode.AI || c.mode === CarMode.CREW) continue; // a crew's car keeps to its lap as traffic does
       const pathHalfM = bodyRadius(c) + PERSON_RADIUS_M + DODGE_MARGIN_M;
       _dodgeRule.pathHalfM = pathHalfM;
       if (!carComing(n, c.x, c.z, c.vh, c.v, _dodgeRule, _incoming)) continue;
