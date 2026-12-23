@@ -3,7 +3,7 @@
 // from near enough that it comes in quietly, a car being heard keeps its place over a slightly nearer one so the few
 // don't swap every frame, and one that drives off is let go a little farther out than it came in. Parked cars and the
 // car you left are silent, as nobody drives them. It reads the cars and never writes them.
-import { type Car, CarMode } from '#game/cars';
+import { type Car, CarMode, drivenByGame } from '#game/cars';
 import { DMG_MAX } from '#game/health';
 import { OTHER_CARS_HEARD, otherEngineSoundFor, SOUND } from '#game/sim/sounds/library';
 import type { Surface } from '#world/data';
@@ -30,10 +30,7 @@ export type OtherCar = EngineCar & TyreCar & Pick<Car, 'mode' | 'engineOff'>;
  * not a wreck, not the car you drive. */
 export const isDrivenByOthers = (car: OtherCar, driven: OtherCar | null) =>
   car !== driven &&
-  (car.mode === CarMode.AI ||
-    car.mode === CarMode.POLICE ||
-    car.mode === CarMode.CREW ||
-    car.mode === CarMode.REMOTE) &&
+  (drivenByGame(car.mode) || car.mode === CarMode.REMOTE) &&
   !(car.mode === CarMode.CREW && car.engineOff) &&
   car.dmg < DMG_MAX;
 

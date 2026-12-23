@@ -333,6 +333,17 @@ export class Actions {
         ]) + ' The driver calls the police.',
       );
       replaceTaken(c, player);
+    } else if (c.mode === CarMode.CREW) {
+      // the crew's members are drawn by the crew itself and stand where they lost it, so nobody is thrown out of the door,
+      // and no car takes its place in traffic
+      wanted.addStar(
+        pick([
+          '”Hörru! Dä ä våran EPA!”',
+          "”Va fan, han snor EPA:n! Kom tebaks mä'n!”",
+          "”Men sluta! Vi har ju precis vaxat'n!”",
+          "”Ge hit'n! Ja har inte ens fått köra än!”",
+        ]) + ' Someone nearby calls the police.',
+      );
     } else if (!c.owned) {
       if (wanted.police.length || rnd() < 0.35)
         wanted.addStar(

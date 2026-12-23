@@ -5,6 +5,7 @@ import {
   type CarForSale,
   CarMode,
   DRIVING,
+  drivenByGame,
   Fleet,
   type FleetDeps,
   NO_FLAT,
@@ -110,6 +111,13 @@ function trafficCar(type: CarType, x: number, z: number, t: number, pace = 1): T
 function driveFor(f: Fleet, c: Car, s: number, thr: number, steer: number, brake: boolean, canDrift = false) {
   for (let t = 0; t < s; t += DT) f.drive(c, thr, steer, brake, DT, canDrift);
 }
+
+describe('drivenByGame', () => {
+  it('holds traffic, the police and a crew, and no car a person drives or nobody does', () => {
+    const driven = Object.values(CarMode).filter(drivenByGame);
+    expect(driven.sort()).toEqual([CarMode.AI, CarMode.CREW, CarMode.POLICE].sort());
+  });
+});
 
 describe('newCar', () => {
   it('stands still where it is put, nose and line of travel the same way, undamaged and owned by nobody', () => {

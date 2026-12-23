@@ -4,7 +4,7 @@ import { clampInside } from '#world/bounds';
 import type { WorldBounds } from '#world/data';
 import { wrap } from '#world/math';
 import { ROOF_STEP_M, type RoofEdge } from '#world/roofs';
-import { CarMode } from './cars';
+import { CarMode, drivenByGame } from './cars';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 import type { CarParts } from './sim/car-part-types';
 import { roofRiseOf } from './sim/car-parts';
@@ -71,9 +71,8 @@ export function carInReach<C extends CarNearby>(p: Point, cars: readonly C[], on
 }
 
 export const tooFastToGetOut = (c: Pick<CarNearby, 'v'>) => Math.abs(c.v) > GET_OUT_MAX_MS;
-/** A car someone else drives, traffic or a crew, moving faster than you could get out of one: too fast to pull its door open. */
-export const tooFastToTake = (c: Pick<CarNearby, 'mode' | 'v'>) =>
-  (c.mode === CarMode.AI || c.mode === CarMode.CREW) && tooFastToGetOut(c);
+/** A car the game drives, such as traffic or a crew's, moving faster than you could get out of one: too fast to pull its door open. */
+export const tooFastToTake = (c: Pick<CarNearby, 'mode' | 'v'>) => drivenByGame(c.mode) && tooFastToGetOut(c);
 
 /**
  * Puts you on the ground beside the car, facing the way it faces: on its left, or on its right when something stands in the way on the
