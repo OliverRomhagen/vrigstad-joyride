@@ -27,6 +27,10 @@ export const BASS_BOX_MOUNT: CarMount = {
   yawMaxRad: 1.9,
 };
 
+/** where its gunner stands (m): on the bed this far from the turntable towards the cab, behind the handlebar, facing over
+ * the box; render/car-parts/bass-box.ts stands its gunner's spot there */
+export const BASS_BOX_GUNNER_M = 0.6;
+
 /** The box's volume knob: this many steps, and the one it starts on, which plays as the piece is mixed. */
 export const BASS_BOX_STEPS = 5;
 export const BASS_BOX_START_STEP = 4;

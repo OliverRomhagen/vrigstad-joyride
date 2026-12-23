@@ -99,6 +99,7 @@ import { type GunShot, hasRoomFor, type SizedShot, sizedShot, TOY_GUN_FIRES } fr
 import type { GameState, ViewState } from './state';
 import { type AmmoLabel, WeaponHud } from './ui/weapon-hud.svelte';
 import { WeaponWheel, type WheelSlot } from './ui/weapon-wheel.svelte';
+import { LAB_KEYS } from './weapon-keys';
 
 // aiming: a crosshair fixed on screen, a little above your head, and shots go to what is under it, as in any shooter.
 // The shot still leaves from you, not from the camera, so something close beside you can be in its way
@@ -129,14 +130,6 @@ const AIM_BACK_M = 3, // the camera sits this far behind your shoulder
   AIM_ZOOM = 0.9, // the field of view while aiming, times the usual
   AIM_ROOM_M = 0.25, // the camera keeps this far from walls
   AIM_MUZZLE_SIDE_M = 0.3; // while aiming, shots leave from your right side, nearer the camera's line
-// the weapons' keys: the code Input listens for, and the letter its button shows and announces
-const LAB_KEYS = {
-  FIRE: { code: 'KeyX', label: 'X' },
-  AIM: { code: 'KeyC', label: 'C' },
-  WEAPON: { code: 'KeyQ', label: 'Q' },
-  AMMO: { code: 'KeyG', label: 'G' },
-  HOLSTER: { code: 'KeyH', label: 'H' },
-} as const;
 // the number keys, 1 to 9: each takes the slice in that place on the wheel, counted from the top clockwise, as the
 // `slot` command counts
 const SLOT_KEYS = Array.from({ length: 9 }, (_k, i) => ({
@@ -287,6 +280,7 @@ export interface PickadollDeps {
   coarse: boolean;
   game: Pick<GameState, 'started' | 'paused' | 'inCar' | 'pcar' | 'titleCardT'>;
   readonly steeringToy?: boolean; // you steer a toy by remote (lab rc): both hands are on the remote, so no aim and no shot
+  readonly onHandlebar?: boolean; // up on a bass box you man (lab crews, #2140): both hands on its handlebar, the trigger its own
   readonly toyGunsInHand?: boolean; // the toy you steer has guns (lab rc), which the trigger fires: Fire shows for them on touch
   view: Pick<ViewState, 'camYaw' | 'camPitch'>;
   calmMotion: { readonly matches: boolean }; // prefers-reduced-motion: the camera changes place at once
@@ -754,9 +748,10 @@ export class Pickadoll {
     changeTo(this.history, this.loadout); // every change of weapon or ammo passes here
   }
 
-  // Fire on the touch pad for an RC toy's guns; a finger still on it as it goes never lets go there, so it is let go here
+  // Fire on the touch pad for an RC toy's guns, or a bass box you man (lab crews); a finger still on it as it goes never
+  // lets go there, so it is let go here
   private showToyFire() {
-    const toyGuns = !!this.g.toyGunsInHand;
+    const toyGuns = !!this.g.toyGunsInHand || !!this.g.onHandlebar;
     if (toyGuns === this.hud.isFireShown) return;
     if (!toyGuns && !this.hud.isShown) this.trigger.dropAll();
     this.hud.showFireFor(toyGuns);
@@ -1030,7 +1025,12 @@ export class Pickadoll {
     // still the intro's, circling far off, so the weapons wait one frame
     this.startedFrames = game.started ? Math.min(2, this.startedFrames + 1) : 0;
     const ready =
-      this.startedFrames > 1 && !this.g.menuOpen && !this.g.inside && game.titleCardT <= 0 && !this.g.steeringToy;
+      this.startedFrames > 1 &&
+      !this.g.menuOpen &&
+      !this.g.inside &&
+      game.titleCardT <= 0 &&
+      !this.g.steeringToy &&
+      !this.g.onHandlebar;
     this.ready = ready;
     if (
       this.wheelDownMs >= 0 &&
@@ -1048,8 +1048,9 @@ export class Pickadoll {
     }
     const armed = ready && !this.holstered && !this.wheel.open, // the weapon is out and can be used
       aiming = this.aiming;
-    // a pull made while the wheel is open, still held as it closes, doesn't fire: only a fresh one does
-    if (this.wheel.open) this.isTriggerSpent = true;
+    // a pull made while the wheel is open, still held as it closes, doesn't fire: only a fresh one does; nor does one
+    // held from a bass box's handlebar (lab crews) as you climb down
+    if (this.wheel.open || this.g.onHandlebar) this.isTriggerSpent = true;
     else if (!this.trigger.held) this.isTriggerSpent = false;
     const pulling = this.trigger.held && !this.isTriggerSpent;
     // going over to the shoulder: the crosshair moves to the middle of the screen with the camera
@@ -1292,7 +1293,8 @@ export class Pickadoll {
     Math.max(SHOT_MIN_M, WEAPONS[s.weapon].shotM * s.sizeK) * (s.scattered ? SCATTERED_SIZE_K : 1);
   private readonly streakOf = (s: Shot) => WEAPONS[s.weapon].streakM;
 
-  /** The trigger is held (the left mouse button, X or the Fire button), whatever is in your hands: an RC plane's guns read it. */
+  /** The trigger is held (the left mouse button, X or the Fire button), whatever is in your hands: an RC plane's guns read
+   * it, and a bass box you man (lab crews). */
   get triggerHeld() {
     return this.trigger.held;
   }

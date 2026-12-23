@@ -64,6 +64,8 @@ export interface BassWave {
   y1: number;
   z1: number;
   t: number;
+  /** sent from the box you man (#2140): its burst spares you */
+  yours: boolean;
 }
 
 /** Where `b` is `t` s into its flight: along the line, and up its arc. */

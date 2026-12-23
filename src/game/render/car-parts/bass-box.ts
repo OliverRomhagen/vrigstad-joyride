@@ -9,7 +9,13 @@
 import * as THREE from 'three';
 import { EPA_GREEN } from '#game/cast/epa-gang';
 import { BODY_NODE } from '#game/render/vehicle-registry';
-import { BASS_BOX_DEPTH_M, BASS_BOX_MOUNT, BASS_BOX_OPTIONS, BASS_BOX_SPEAKER } from '#game/sim/parts/bass-box';
+import {
+  BASS_BOX_DEPTH_M,
+  BASS_BOX_GUNNER_M,
+  BASS_BOX_MOUNT,
+  BASS_BOX_OPTIONS,
+  BASS_BOX_SPEAKER,
+} from '#game/sim/parts/bass-box';
 import { col } from '#world/three-legacy';
 import type { PartDrawer, PartTarget } from './index';
 
@@ -18,8 +24,6 @@ const BOX_NODE = 'parts_bassbox'; // not 'body_' (the paint's) and not 'glass_' 
 const TURRET_NODE = 'parts_bassbox_turret';
 /** where the gunner stands, on the bed behind the handlebar, facing the box: it turns with the turret */
 const GUNNER_NODE = 'parts_bassbox_gunner';
-/** how far behind the handlebar the gunner's feet are (m) */
-const GUNNER_BACK_M = 0.25;
 /** the cones and their caps, one group at the cabinet's rear face: scaled along z, they pump */
 const CONES_NODE = 'parts_bassbox_cones';
 
@@ -135,7 +139,7 @@ function build(): Built {
   // on the bed's floor, under the turret's crate; facing +z, as the cast does, which is the box
   const gunner = new THREE.Object3D();
   gunner.name = GUNNER_NODE;
-  gunner.position.set(0, -CRATE.h, barZ - GUNNER_BACK_M);
+  gunner.position.set(0, -CRATE.h, -BASS_BOX_GUNNER_M); // behind the handlebar, its grips at barZ
   turret.add(gunner);
   return { group, turret, cones, gunner, materials: [crate, steel, cabinet, cone, sign, green] };
 }

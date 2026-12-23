@@ -52,6 +52,7 @@ function actions(
     back?: { canKnock: boolean; canTalk: boolean; answering?: boolean }; // standing at the kiosk's back hatch
     kr?: number;
     remote?: (calls: string[]) => ActionsDeps['remote']; // the RC toys' remotes (lab rc), recording into calls
+    box?: { on: boolean; near: boolean }; // a bass box you man, or stand at the tail of (lab crews)
   } = {},
 ) {
   const calls: string[] = [],
@@ -160,6 +161,16 @@ function actions(
     abandonHeist: () => void calls.push('abandon'),
     settleMoves: () => void settled.n++,
     remote: o.remote?.(calls) ?? null,
+    bassBoxSeat: o.box
+      ? {
+          get on() {
+            return !!o.box?.on;
+          },
+          near: () => !!o.box?.near,
+          climb: () => void calls.push('climb'),
+          leave: () => void calls.push('get down'),
+        }
+      : null,
     get knockedDown() {
       return down.on;
     },
@@ -206,6 +217,17 @@ describe('Actions.action', () => {
     t.down.on = false;
     t.a.action();
     expect(t.game.inCar).toBe(true);
+  });
+
+  it("climbs onto a parked car's bass box at its tail before taking the car, and gets you down from it (#2140)", () => {
+    const at = actions({ cars: [parked()], box: { on: false, near: true } });
+    at.a.action();
+    expect(at.calls).toEqual(['climb']);
+    expect(at.game.inCar).toBe(false);
+    const up = actions({ cars: [parked()], box: { on: true, near: false } });
+    up.a.action();
+    expect(up.calls).toEqual(['get down']);
+    expect(up.game.inCar).toBe(false);
   });
 
   it('reaches nothing below from up on a roof: not the car parked under it', () => {

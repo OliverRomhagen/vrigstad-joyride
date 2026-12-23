@@ -16,6 +16,7 @@ import { PART_SLOTS } from './sim/car-part-types';
 import { hasHydraulics } from './sim/parts/suspension';
 import { hasLimiterSwitch } from './sim/upgrades';
 import type { GameState } from './state';
+import { LAB_KEYS } from './weapon-keys';
 import { DOG_NAME } from './yard-dog';
 
 // a tuned EPA's limiter on the speed plate, with the key that flips it; a touch screen shows the Limiter button instead
@@ -86,6 +87,7 @@ export interface ActionPromptDeps {
   places: { readonly inside: Place | null };
   wanted: { readonly stars: number; readonly hideLeft: number };
   readonly menuOpen: boolean; // a menu covers the prompt
+  readonly bassBoxSeat?: { readonly on: boolean; near(): boolean } | null; // a bass box you could climb onto or man (lab crews, #2140)
   readonly knockedDown?: boolean; // knocked flat on foot (sim/knockdown.ts): E does nothing until you are up
   coarse: boolean; // a touch screen: no "Get out" prompt, the E button says it
   readonly inDriverSeat: boolean; // the camera is in the driver's seat (cockpit.ts)
@@ -195,6 +197,15 @@ export class ActionPrompt {
         : 'Safehouse · ' + places.inside.name;
       pr.hidden = false;
       this.show(pr, '<kbd>E</kbd>Go outside');
+    } else if (this.g.bassBoxSeat?.on) {
+      pr.hidden = this.g.menuOpen;
+      this.show(
+        pr,
+        '<kbd>E</kbd>Get down' +
+          (coarse
+            ? '<span class="also">Hold Fire to fire on the beat</span>'
+            : `<span class="also"><kbd>${LAB_KEYS.FIRE.label}</kbd>or the mouse button: hold to fire on the beat</span>`),
+      );
     } else if (this.g.remote?.steering) {
       pr.hidden = this.g.menuOpen;
       // on a keyboard, what Space (and Shift, for the helicopter) does with the toy, after the controls' toast has gone; touch labels its buttons
@@ -275,6 +286,9 @@ export class ActionPrompt {
       const build = this.g.remote.buildPrompt;
       this.buildOffered = !!build;
       this.show(pr, '<kbd>E</kbd>' + this.g.remote.prompt + (build ? buildNote(build, coarse) : ''));
+    } else if (canReach && !game.inCar && this.g.bassBoxSeat?.near()) {
+      pr.hidden = this.g.menuOpen;
+      this.show(pr, '<kbd>E</kbd>Climb onto the bass box');
     } else if (c?.saleKr) {
       pr.hidden = this.g.menuOpen || !skrotenDeals(); // like the sell prompt, none when Plåt-Pelle would refuse: with stars, or closed
       this.show(pr, '<kbd>E</kbd>Buy the ' + carName(c) + ' · ' + fmtKr(c.saleKr));

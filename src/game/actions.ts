@@ -75,6 +75,7 @@ export interface ActionsDeps {
   drawHealth(): void;
   titleCard(title: string, msg: string, secs?: number): void; // secs: how long it stays on screen, else TITLE_CARD_S; it holds you still for TITLE_CARD_S at most
   radio(e: RadioEvent): string; // the police radio's line for this moment (sim/police-radio.ts)
+  readonly bassBoxSeat?: { readonly on: boolean; near(): boolean; climb(): void; leave(): void } | null; // a bass box to climb onto and man (lab crews, #2140)
   respawned?(): void; // you are put back somewhere safe, however it came (Gripen!, R, knocked out): whoever was after you loses you
   caught(): void; // Gripen!, however it came: a night heist that runs (lab heist) ends, and its loot goes back
   abandonHeist(): void; // back to Torget or a safehouse without Gripen! (R, a knock-out): a running night heist ends the same way
@@ -223,7 +224,11 @@ export class Actions {
       closeMenu();
       return;
     }
-    const { remote } = this.g;
+    const { remote, bassBoxSeat: seat } = this.g;
+    if (seat?.on) {
+      seat.leave(); // up on a box you man, E gets you down, whatever else is in reach
+      return;
+    }
     if (remote?.steering) {
       remote.press(); // puts the remote down, whatever else is in reach
       return;
@@ -263,6 +268,10 @@ export class Actions {
     if (game.inCar) {
       // too fast, exit refuses; otherwise Skroten's offer for the car on its ring comes before getting out
       if (tooFastToGetOut(game.pcar!) || !openSkroten()) this.press('exit');
+      return;
+    }
+    if (!game.inCar && seat?.near()) {
+      seat.climb(); // at its car's tail, before the car itself: its doors are further forward
       return;
     }
     const c = this.nearestCar();

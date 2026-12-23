@@ -1,7 +1,8 @@
 // What a blast of the bass cannon does to the world (#2136, sim/bass-cannon.ts has its numbers): a cone of bass out of
 // the box's speakers that shoves you over the ground and takes HP off you on foot, throws your car aside and dents it
 // while you drive, and knocks over the people near its tip, the drop everyone in it. It goes through walls: bass does.
-// On the drop it sends a bass wave too (BASS_WAVE), which bursts where you stood and knocks you flat on foot.
+// On the drop it sends a bass wave too (BASS_WAVE), which bursts where you stood and knocks you flat on foot. Fired
+// from the box you man yourself (#2140), both hit the people in their way and spare you.
 // Other cars, the police's included, and animals don't feel it yet (#2136's follow-ups). No three.js or DOM here.
 import type { Car } from './cars';
 import type { Npc } from './pedestrians';
@@ -46,8 +47,8 @@ export class BassCannonBlasts {
 
   constructor(private readonly g: BassCannonBlastsDeps) {}
 
-  /** Sends a wave from the turret at (x, z) to the ground at (tx, tz) (m). */
-  sendWave(x: number, z: number, tx: number, tz: number) {
+  /** Sends a wave from the turret at (x, z) to the ground at (tx, tz) (m); `yours`, from the box you man, it spares you. */
+  sendWave(x: number, z: number, tx: number, tz: number, yours = false) {
     const { groundAt } = this.g;
     this.waves.push({
       x0: x,
@@ -57,6 +58,7 @@ export class BassCannonBlasts {
       y1: groundAt(tx, tz) + BASS_WAVE.TO_Y_M,
       z1: tz,
       t: 0,
+      yours,
     });
   }
 
@@ -91,6 +93,7 @@ export class BassCannonBlasts {
       outFrom(n.x, n.z, d);
       g.ragdolls.push(n, _push.dx, _push.dz, BASS_CANNON.KNOCK_MS * k);
     }
+    if (b.yours) return;
     const car = g.pcar;
     if (car) {
       const d = Math.hypot(car.x - x, car.z - z),
@@ -110,8 +113,9 @@ export class BassCannonBlasts {
     g.knockDown(_push.dx * b0.shoveM * k, _push.dz * b0.shoveM * k, b0.hp);
   }
 
-  /** One blast from (x, z) (m) along `heading` (rad, 0 north, as a car's); whether it reached you. */
-  blast(x: number, z: number, heading: number, b: Blast): boolean {
+  /** One blast from (x, z) (m) along `heading` (rad, 0 north, as a car's); whether it reached you. Fired from the box you
+   * man (`sparesYou`, #2140), it knocks over the people in it and leaves you be. */
+  blast(x: number, z: number, heading: number, b: Blast, sparesYou = false): boolean {
     const { g } = this,
       { REACH_M, HALF_RAD, KNOCK_MS } = BASS_CANNON;
     for (const n of g.crowd.npcs) {
@@ -119,6 +123,7 @@ export class BassCannonBlasts {
       if (k > 0 && Math.hypot(n.x - x, n.z - z) <= REACH_M * b.knockShare)
         g.ragdolls.push(n, _push.dx, _push.dz, KNOCK_MS * k);
     }
+    if (sparesYou) return false;
     const car = g.pcar,
       you = car ?? g.player,
       k = conePush(x, z, heading, REACH_M, HALF_RAD, you.x, you.z, _push);

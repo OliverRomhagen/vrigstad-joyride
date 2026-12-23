@@ -4,8 +4,9 @@ import { type CrewCannonDeps, CrewsLab } from '#game/crews-lab';
 import { DMG_MAX } from '#game/health';
 import { BASS_CANNON, type Blast, type KickTrack } from '#game/sim/bass-cannon';
 import { mountAt, mountHeading } from '#game/sim/car-mount';
+import { PART_SLOTS } from '#game/sim/car-part-types';
 import { BOARD_S, CrewMode } from '#game/sim/crews';
-import { BASS_BOX_MOUNT } from '#game/sim/parts/bass-box';
+import { BASS_BOX_MOUNT, BASS_BOX_OPTIONS } from '#game/sim/parts/bass-box';
 import { specFor } from '#game/sim/vehicle-spec';
 
 const DT = 1 / 60;
@@ -15,18 +16,20 @@ const KICKS: KickTrack = { beats: [0, 1, 2, 3], loopBeats: 4, bpm: 60, beatsPerB
 function setUp() {
   const cars: Car[] = [],
     you = { x: 0, z: 0 },
-    blasts: { x: number; z: number; heading: number; b: Blast }[] = [],
-    sent: { x: number; z: number; tx: number; tz: number }[] = [],
+    blasts: { x: number; z: number; heading: number; b: Blast; spares: boolean }[] = [],
+    sent: { x: number; z: number; tx: number; tz: number; yours: boolean }[] = [],
     toasts: string[] = [];
   const cannon: CrewCannonDeps & { driving: Car | null; hidden: boolean } = {
     hidden: false,
     kicks: KICKS,
     driving: null,
     beatOf: () => null,
-    blast: (x, z, heading, b) => blasts.push({ x, z, heading, b }),
-    sendWave: (x, z, tx, tz) => sent.push({ x, z, tx, tz }),
+    blast: (x, z, heading, b, spares = false) => blasts.push({ x, z, heading, b, spares }),
+    sendWave: (x, z, tx, tz, yours = false) => sent.push({ x, z, tx, tz, yours }),
     toast: msg => toasts.push(msg),
   };
+  // you on foot, for manning a box yourself (#2140)
+  const seat = { player: { x: 0, z: 0, h: 0, y: 0, vy: 0, floor: 0 }, onFoot: true, aimYaw: 0, firing: false };
   const lab = new CrewsLab({
     addCar: (type, x, z, h, mode, colour) => {
       const c = newCar(type, x, z, h, mode, specFor(type), colour);
@@ -39,6 +42,7 @@ function setUp() {
     started: true,
     you,
     cannon,
+    seat,
   });
   lab.step(DT); // their car comes
   const car = cars[0];
@@ -52,7 +56,7 @@ function setUp() {
   const run = (s: number) => {
     for (let t = 0; t < s; t += DT) lab.step(DT);
   };
-  return { lab, cars, car, you, cannon, blasts, sent, toasts, behind, run };
+  return { lab, cars, car, you, cannon, seat, blasts, sent, toasts, behind, run };
 }
 
 describe("EPA-gänget's bass cannon (#2136)", () => {
@@ -203,5 +207,108 @@ describe("EPA-gänget's bass cannon (#2136)", () => {
     expect(lab.rides(crew)).toBe(true);
     run(BOARD_S);
     expect(lab.rides(crew)).toBe(false);
+  });
+});
+
+describe('manning a bass box yourself (#2140)', () => {
+  // the gang's EPA, taken and parked: it's no longer theirs; you at its tail
+  function parkedBox() {
+    const t = setUp();
+    t.car.mode = CarMode.PARKED;
+    const tail = t.car.T.lengthM / 2;
+    t.seat.player.x = t.car.x - Math.sin(t.car.h) * tail;
+    t.seat.player.z = t.car.z + Math.cos(t.car.h) * tail;
+    t.you.x = t.seat.player.x;
+    t.you.z = t.seat.player.z;
+    return t;
+  }
+
+  it("lets you climb onto a parked car's box at its tail, not onto the crew's own", () => {
+    const own = setUp();
+    own.seat.player.x = own.car.x;
+    own.seat.player.z = own.car.z;
+    expect(own.lab.boxNear()).toBeNull(); // still theirs
+    const t = parkedBox();
+    expect(t.lab.boxNear()).toBe(t.car);
+    expect(t.lab.climbOn()).toBe(true);
+    expect(t.lab.onBox).toBe(true);
+    expect(t.lab.armed(t.car)).toBe(false); // your own box is armed only while you fire it
+    t.seat.firing = true;
+    expect(t.lab.armed(t.car)).toBe(true);
+    t.seat.firing = false;
+    t.seat.player.x += 5; // put somewhere else: the step puts you back behind the box
+    t.run(0.05);
+    const at = mountAt(t.car, BASS_BOX_MOUNT, { x: 0, z: 0 });
+    expect(Math.hypot(t.seat.player.x - at.x, t.seat.player.z - at.z)).toBeCloseTo(0.6, 1);
+    expect(t.seat.player.floor).toBeCloseTo(t.car.T.deckM); // on its load bed
+    expect(t.seat.player.y).toBe(t.seat.player.floor);
+  });
+
+  it('turns the turret to where you look, within its stops, and fires on the kicks only while you hold fire', () => {
+    const t = parkedBox();
+    t.lab.climbOn();
+    t.seat.aimYaw = t.car.h + Math.PI + 0.5; // a little off straight behind
+    t.run(1.1);
+    expect(t.car.turretYaw).toBeCloseTo(-0.5, 1);
+    expect(t.blasts).toHaveLength(0);
+    t.seat.firing = true;
+    t.run(4.1);
+    const yours = t.blasts.filter(b => b.spares);
+    expect(yours.length).toBeGreaterThanOrEqual(3);
+    expect(t.lab.yourFired).toBe(yours.length);
+    expect(t.sent.filter(w => w.yours)).toHaveLength(1); // one drop in four kicks
+    t.seat.aimYaw = t.car.h; // straight ahead, over the cab: as far as it turns
+    t.run(3);
+    expect(Math.abs(t.car.turretYaw)).toBeCloseTo(BASS_BOX_MOUNT.yawMaxRad);
+  });
+
+  it('gets you down on E, when the car moves, or on a respawn', () => {
+    const t = parkedBox();
+    t.lab.climbOn();
+    t.lab.climbDown();
+    expect(t.lab.onBox).toBe(false);
+    expect(Math.hypot(t.seat.player.x - t.car.x, t.seat.player.z - t.car.z)).toBeGreaterThan(t.car.T.lengthM / 2);
+    t.lab.climbOn();
+    t.car.v = 3;
+    t.run(0.05);
+    expect(t.lab.onBox).toBe(false);
+    t.car.v = 0;
+    t.lab.climbOn();
+    t.lab.calm();
+    expect(t.lab.onBox).toBe(false);
+  });
+
+  it("won't let you climb a car for sale on Skroten's lot", () => {
+    const t = parkedBox();
+    t.car.saleKr = 5000;
+    expect(t.lab.boxNear()).toBeNull();
+  });
+
+  it('turns the turret back to straight behind once you are down', () => {
+    const t = parkedBox();
+    t.lab.climbOn();
+    t.seat.aimYaw = t.car.h + Math.PI + 1;
+    t.run(1);
+    expect(Math.abs(t.car.turretYaw)).toBeGreaterThan(0.5);
+    t.lab.climbDown();
+    t.run(1);
+    expect(t.car.turretYaw).toBe(0);
+  });
+
+  it('turns a crew on you when you blast their car', () => {
+    const t = parkedBox();
+    const gang = newCar('volvo', 0, 0, 0, CarMode.CREW, specFor('volvo'), '#000');
+    gang.parts = { [PART_SLOTS.BASS_BOX]: BASS_BOX_OPTIONS.GANG };
+    t.cars.push(gang);
+    t.lab.crews[0].car = gang; // the crew, with a box car of its own again, behind yours
+    t.lab.climbOn();
+    const at = mountAt(t.car, BASS_BOX_MOUNT, { x: 0, z: 0 }),
+      h = mountHeading(t.car.h, 0);
+    gang.x = at.x + Math.sin(h) * 4;
+    gang.z = at.z - Math.cos(h) * 4;
+    t.seat.aimYaw = h;
+    t.seat.firing = true;
+    t.run(2.1);
+    expect(t.lab.crews[0].angryS).toBeGreaterThan(0);
   });
 });

@@ -50,6 +50,17 @@ function setUp(pcar: Car | null = null) {
 }
 
 describe('a bass cannon blast (#2136)', () => {
+  it('fired from the box you man, knocks over the people in it and spares you (#2140)', () => {
+    const t = setUp();
+    expect(t.blasts.blast(0, 0, SOUTH, BASS_CANNON.DROP, true)).toBe(false);
+    expect(t.knocked).toEqual([t.npcs[0], t.npcs[1]]);
+    expect(t.shoves).toHaveLength(0);
+    t.blasts.sendWave(0, 0, t.player.x, t.player.z, true); // your own wave, landing on you
+    t.fly(BASS_WAVE.FLIGHT_S + 0.1);
+    expect(t.falls).toHaveLength(0);
+    expect(t.bursts).toHaveLength(1);
+  });
+
   it('knocks over the people near its tip on a kick, and everyone in the cone on the drop', () => {
     const kick = setUp();
     kick.blasts.blast(0, 0, SOUTH, BASS_CANNON.KICK);

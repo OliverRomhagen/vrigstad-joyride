@@ -6,13 +6,16 @@
 // little further along their lap. Shoot their car or crash into it and they turn on you for ANGRY_S: their gunner climbs
 // onto the load bed, turns the bass box on you and fires it as the bass cannon on the music's kicks (#2136,
 // sim/bass-cannon.ts), while the crew stays at its spot or drives its lap as before, the gunner riding the bed to the
-// end of it. A respawn or a safehouse loses them. The rules are in sim/crews.ts; the
+// end of it. A respawn or a safehouse loses them. A car with a box that isn't theirs (their EPA, taken and parked) you can
+// man yourself (#2140): E at its tail climbs you onto its bed, the turret turns to where you look, and with the fire
+// input held it fires on the kicks at the people in its way, sparing you; E, a respawn or the car moving gets you down. The rules are in sim/crews.ts; the
 // members are drawn by render/crew-members.ts. No three.js or DOM here.
 
 import { makeRnd, type Rnd } from '#world/random';
 import { type Car, CarMode, SPAWN_CLEAR_M } from './cars';
 import { type Commands, UsageError } from './commands';
 import { wrecked } from './health';
+import { carTopAt } from './player';
 import { BASS_CANNON, type Blast, eachKick, type KickTrack } from './sim/bass-cannon';
 import { bodyRadius, nearestBetweenSpines } from './sim/car-body';
 import { aimMount, aimOff, mountAt, mountHeading } from './sim/car-mount';
@@ -31,8 +34,9 @@ import {
   stepCrew,
   strandCrew,
 } from './sim/crews';
-import { BASS_BOX_MOUNT } from './sim/parts/bass-box';
+import { BASS_BOX_GUNNER_M, BASS_BOX_MOUNT } from './sim/parts/bass-box';
 import { inPatrolWay } from './sim/patrol';
+import { conePush } from './sim/shots';
 import type { CarType } from './sim/vehicle-spec';
 
 /** the crews' own random stream, so their rolls don't shift the rest of the game's (AGENTS.md, rule 5) */
@@ -64,6 +68,16 @@ const RAM_MS = 2;
 /** in a safehouse, they lose you only with their car further than this (m), as the police must be (places.ts's
  * SAFE_SEEN_M): ducking into a door under their fire doesn't shake them */
 const LOSE_INSIDE_M = 60;
+/** a box you can climb onto (#2140): its car standing this still (m/s), and you within this of its tail (m) */
+const CLIMB_STILL_MS = 0.5;
+const CLIMB_M = 1.5;
+/** you are thrown off a box whose car moves faster than this (m/s): the first version is parked */
+const OFF_BOX_MS = 1;
+/** you climb down this far behind the car's tail (m) */
+const DOWN_BEHIND_M = 0.6;
+/** the turret turns towards a point this far along your look (m); your drop's wave lands this far along its aim */
+const AIM_AHEAD_M = 10;
+const WAVE_AHEAD_M = 12;
 
 /** What the bass cannon (#2136) needs of the game: the kicks it fires on, the beat each box's music has got to, and
  * what a blast does. */
@@ -74,12 +88,24 @@ export interface CrewCannonDeps {
   /** the beat `car`'s box's music has got to, null while none plays (no sound): its crew then keeps its own beat */
   beatOf(car: Car): number | null;
   /** one blast from (x, z) along `heading` (rad, as a car's) */
-  blast(x: number, z: number, heading: number, b: Blast): void;
+  blast(x: number, z: number, heading: number, b: Blast, sparesYou?: boolean): void;
   /** a bass wave sent from (x, z) to the ground at (tx, tz), on the drop (sim/bass-cannon.ts, BASS_WAVE) */
-  sendWave(x: number, z: number, tx: number, tz: number): void;
+  sendWave(x: number, z: number, tx: number, tz: number, yours?: boolean): void;
   /** you are where they can't follow you: in a safehouse, where they lose you as the police do */
   readonly hidden: boolean;
   toast(msg: string, secs?: number): void;
+}
+
+/** What manning a box yourself (#2140) needs: you on foot, whom it puts on the box's spot, where you look and whether
+ * you fire. */
+export interface BassBoxSeatDeps {
+  readonly player: { x: number; z: number; h: number; y: number; vy: number; floor: number };
+  /** you are on foot, out of a house */
+  readonly onFoot: boolean;
+  /** the way the camera looks (rad, 0 north, as a car's heading) */
+  readonly aimYaw: number;
+  /** the fire input is held */
+  readonly firing: boolean;
 }
 
 export interface CrewsLabDeps {
@@ -95,13 +121,15 @@ export interface CrewsLabDeps {
   readonly you: { readonly x: number; readonly z: number };
   /** the bass cannon; without it a crew never turns on you */
   readonly cannon?: CrewCannonDeps;
+  /** manning a box yourself, with the cannon (#2140) */
+  readonly seat?: BassBoxSeatDeps;
 }
 
 /** What the test hook reads of each crew: its id, its mode by name, and where its car is and how fast it goes. */
 export type CrewsReport = readonly {
   id: string;
   mode: string | null;
-  car: { x: number; z: number; v: number } | null;
+  car: { x: number; z: number; h: number; v: number } | null;
   /** turned on you, its gunner on the bass cannon */
   angry: boolean;
   /** blasts its cannon has fired at you */
@@ -155,6 +183,15 @@ export class CrewsLab {
   private readonly at = { x: 0, z: 0 };
   private readonly onYours = { x: 0, z: 0 };
   private readonly onTheirs = { x: 0, z: 0 };
+  private readonly push = { dx: 0, dz: 0 };
+  /** the car whose bass box you man (#2140), null while you don't */
+  private boxCar: Car | null = null;
+  /** the last box you got down from, its turret turning back to straight behind: no crew of its own does that */
+  private boxLeft: Car | null = null;
+  /** the beat your box's music had got to at the last step, null before the first */
+  private yourBeat: number | null = null;
+  /** blasts you have fired from it */
+  yourFired = 0;
 
   constructor(g: CrewsLabDeps) {
     this.g = g;
@@ -164,6 +201,56 @@ export class CrewsLab {
   step(dt: number) {
     if (!this.g.started) return;
     for (const c of this.crews) this.stepOne(c, dt);
+    this.stepSeat(dt);
+  }
+
+  /** Whether you man a bass box yourself (#2140): up on its bed, aiming it. */
+  get onBox(): boolean {
+    return this.boxCar !== null;
+  }
+
+  /** The car whose box you could climb onto (#2140): one wearing a box, standing still, not a crew's, its tail within
+   * CLIMB_M of you on foot; null if none. */
+  boxNear(): Car | null {
+    const { seat, cannon, cars } = this.g;
+    if (!seat || !cannon || this.boxCar || !seat.onFoot) return null;
+    for (const c of cars) {
+      if (
+        !c.parts[PART_SLOTS.BASS_BOX] ||
+        c.mode === CarMode.CREW ||
+        c.saleKr || // on Skroten's lot it is for sale, not to play
+        wrecked(c) ||
+        Math.abs(c.v) > CLIMB_STILL_MS
+      )
+        continue;
+      const tail = c.T.lengthM / 2,
+        tx = c.x - Math.sin(c.h) * tail,
+        tz = c.z + Math.cos(c.h) * tail;
+      if (Math.hypot(seat.player.x - tx, seat.player.z - tz) < CLIMB_M) return c;
+    }
+    return null;
+  }
+
+  /** E at a box's car: you climb onto its bed and man it; whether there was one to climb. */
+  climbOn(): boolean {
+    const c = this.boxNear();
+    if (!c) return false;
+    this.boxCar = c;
+    this.yourBeat = null;
+    this.standAtBox(c);
+    return true;
+  }
+
+  /** E again, or the box no longer yours to man: you climb down behind its car. */
+  climbDown() {
+    const c = this.boxCar,
+      p = this.g.seat?.player;
+    this.boxCar = null;
+    this.boxLeft = c;
+    if (!c || !p) return;
+    const back = c.T.lengthM / 2 + DOWN_BEHIND_M;
+    p.x = c.x - Math.sin(c.h) * back;
+    p.z = c.z + Math.cos(c.h) * back;
   }
 
   /** For the test hook: each crew's mode, by name, where its car is, and its cannon. */
@@ -171,7 +258,7 @@ export class CrewsLab {
     return this.crews.map(c => ({
       id: c.def.id,
       mode: Object.keys(CrewMode).find(k => CrewMode[k as keyof typeof CrewMode] === c.state.mode) ?? null,
-      car: c.car ? { x: c.car.x, z: c.car.z, v: c.car.v } : null,
+      car: c.car ? { x: c.car.x, z: c.car.z, h: c.car.h, v: c.car.v } : null,
       angry: this.mans(c),
       fired: c.fired,
     }));
@@ -199,16 +286,20 @@ export class CrewsLab {
     return c.onBed && !!c.car && c.state.mode !== CrewMode.STRANDED;
   }
 
-  /** You are put back somewhere safe (a respawn: Gripen!, R or knocked out): every crew loses you and cools off. */
+  /** You are put back somewhere safe (a respawn: Gripen!, R or knocked out): every crew loses you and cools off, and you
+   * are off any box you manned, where you were put. */
   calm() {
+    this.boxLeft = this.boxCar ?? this.boxLeft;
+    this.boxCar = null;
     for (const c of this.crews) {
       c.angryS = 0;
       c.shoutDue = false;
     }
   }
 
-  /** Whether `car`'s bass box is manned as the cannon. */
+  /** Whether `car`'s bass box is manned as the cannon, by its crew's gunner or by you. */
   armed(car: Car): boolean {
+    if (car === this.boxCar) return !!this.g.seat?.firing; // your own box warns of nothing: armed only while you fire
     for (const c of this.crews) if (c.car === car && this.mans(c)) return true; // once a frame a box: no closure
     return false;
   }
@@ -327,6 +418,87 @@ export class CrewsLab {
     eachKick(cannon.kicks, last, beat, this.fireOn);
     this.firing = null;
   }
+
+  // the box you man: off it when its car moves, goes or turns its crew's; otherwise its turret turns to where you look,
+  // you stand behind it, and with the fire input held, a blast on each of the music's kicks, the drop's a wave too
+  private stepSeat(dt: number) {
+    const c = this.boxCar,
+      { seat, cannon, cars } = this.g,
+      left = this.boxLeft;
+    if (left && left !== c) {
+      const most = BASS_BOX_MOUNT.turnRadS * dt;
+      left.turretYaw -= Math.max(-most, Math.min(most, left.turretYaw));
+      if (left.turretYaw === 0 || left.mode === CarMode.CREW) this.boxLeft = null; // a crew's own turns it from here
+    }
+    if (!c) return;
+    if (
+      !seat ||
+      !cannon ||
+      !seat.onFoot ||
+      !cars.includes(c) ||
+      wrecked(c) ||
+      Math.abs(c.v) > OFF_BOX_MS ||
+      c.mode === CarMode.CREW ||
+      !c.parts[PART_SLOTS.BASS_BOX]
+    ) {
+      this.climbDown();
+      return;
+    }
+    const at = mountAt(c, BASS_BOX_MOUNT, this.at);
+    c.turretYaw = aimMount(
+      c.turretYaw,
+      c,
+      BASS_BOX_MOUNT,
+      at.x + Math.sin(seat.aimYaw) * AIM_AHEAD_M,
+      at.z - Math.cos(seat.aimYaw) * AIM_AHEAD_M,
+      dt,
+    );
+    this.standAtBox(c);
+    const last = this.yourBeat,
+      beat = cannon.beatOf(c) ?? (last ?? 0) + (dt * cannon.kicks.bpm) / 60;
+    this.yourBeat = beat;
+    if (!seat.firing || c.bassBoxOff || last === null || beat <= last || beat - last > 1) return;
+    eachKick(cannon.kicks, last, beat, this.fireYours);
+  }
+
+  // you, on the gunner's spot behind the turret as it is turned, facing the way it fires
+  private standAtBox(c: Car) {
+    const p = this.g.seat?.player;
+    if (!p) return;
+    const at = mountAt(c, BASS_BOX_MOUNT, this.at),
+      heading = mountHeading(c.h, c.turretYaw);
+    p.x = at.x - Math.sin(heading) * BASS_BOX_GUNNER_M;
+    p.z = at.z + Math.cos(heading) * BASS_BOX_GUNNER_M;
+    p.h = heading;
+    p.y = p.floor = carTopAt(c, p.x, p.z); // up on the bed, not in it
+    p.vy = 0;
+  }
+
+  private readonly fireYours = (_beat: number, isDrop: boolean) => {
+    const c = this.boxCar,
+      { cannon } = this.g;
+    if (!c || !cannon) return;
+    const at = mountAt(c, BASS_BOX_MOUNT, this.at),
+      heading = mountHeading(c.h, c.turretYaw);
+    cannon.blast(at.x, at.z, heading, BASS_CANNON.KICK, true);
+    // a crew whose car stands in the blast turns on you, as a shot at it does
+    for (const crew of this.crews)
+      if (
+        crew.car &&
+        crew.car !== c &&
+        conePush(at.x, at.z, heading, BASS_CANNON.REACH_M, BASS_CANNON.HALF_RAD, crew.car.x, crew.car.z, this.push) > 0
+      )
+        this.anger(crew);
+    if (isDrop)
+      cannon.sendWave(
+        at.x,
+        at.z,
+        at.x + Math.sin(heading) * WAVE_AHEAD_M,
+        at.z - Math.cos(heading) * WAVE_AHEAD_M,
+        true,
+      );
+    this.yourFired++;
+  };
 
   // whether `yours`, the car you drive, runs into `theirs`: a crash, whichever driving model moves your car
   private rams(yours: Car | null, theirs: Car): boolean {
