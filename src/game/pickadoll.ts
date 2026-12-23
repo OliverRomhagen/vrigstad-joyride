@@ -256,6 +256,7 @@ const GUN_M: Record<WeaponId, readonly [number, number]> = {
   [WeaponId.FOTANGLAR]: [0.12, 0.16],
 };
 const PUFF_FROM_CAR_M = 2; // a shot from a car puffs this far out from the car's middle, clear of its body
+const FLARE_MARK_S = 0.4; // a bass box's stream ticks a hit at most this often: once a beat of its music's 150 bpm
 const HIT_MARK_S = 0.1; // the crosshair's ticks stay this long after a hit on a person or a car, then fade (index.html)
 // a headshot (onHead): the crosshair stays red this long, and the hit does more: a harder throw, a longer stare or dance
 const HEAD_MARK_S = 0.35,
@@ -283,8 +284,7 @@ type FlyingShot = Shot & {
   from: RenderedCar | null;
   sizeK: number;
   isMine: boolean;
-  streakM?: number; // drawn as a streak this long (m) instead of its weapon's: a shot with a flare of its own
-  shatterInto?: number; // where it lands it shatters into this many shards of paint, a flare's
+  flare?: Readonly<ShotFlare>; // a look and sound of its own, instead of its weapon's
   isShard?: boolean; // one of those shards: its landing is part of its shot's, so it doesn't count as a hit of its own
 };
 
@@ -344,7 +344,7 @@ export interface PickadollDeps {
   /** The model of the gun in your hand for a weapon, or null for the placeholder box; also told when the gun goes away. */
   gunLook?(weapon: WeaponId | null): Object3D | null;
   now(): number; // the game's time (s) as the frame draws it, for the limping and dancing hops: it stops while paused
-  sounds: Pick<WeaponSound, 'fired' | 'landed' | 'marked' | 'gun'>; // what firing, landing and hitting sound like (#512)
+  sounds: Pick<WeaponSound, 'fired' | 'firedOwn' | 'landed' | 'marked' | 'gun' | 'shattered'>; // what firing, landing and hitting sound like (#512)
   /** a shot landed at (x, y, z) (m) on a `kind` of surface: the night heist breaks a street lamp it hit (lab heist, #1722) */
   landed?(x: number, y: number, z: number, kind: HitKind): void;
   /** a shot of yours hit `car`: its crew turns on you (lab crews, #2136) */
@@ -386,6 +386,7 @@ export class Pickadoll {
   private raisedS = 0; // s the arm stays up
   private armPitch = 0; // rad: the arm's pitch, easing after the aim's
   private markS = 0; // s the crosshair's hit ticks stay on
+  private flareMarkS = 0; // s until a flare's stream may tick a hit again
   private markedHits = 0; // hits on a person or a car, for the test hook
   private headMarkS = 0; // s the crosshair stays red after a headshot
   // the feel of firing (./sim/gun-feel.ts): the gun's kick (rad), which the arm, the gun and the crosshair show, the
@@ -1258,6 +1259,7 @@ export class Pickadoll {
       player.mesh.rotation.y = -yaw;
     }
 
+    this.flareMarkS -= dt;
     for (let i = this.shots.length - 1; i >= 0; i--) {
       const s = this.shots[i],
         { x, y, z } = s; // where it was when the frame began
@@ -1289,7 +1291,7 @@ export class Pickadoll {
         const streakM = this.streakOf(s),
           { shotM } = WEAPONS[s.weapon];
         if (streakM) fx.endStreak(x, y, z, hit.x, hit.y, hit.z, streakM, shotM, this.flightColourOf(s));
-        if (s.shatterInto && !hit.wentOff) this.shatter(s, hit);
+        if (s.flare?.shatterInto && !hit.wentOff) this.shatter(s, s.flare.shatterInto, hit);
         // seen on what it hit for a moment, not gone a little short of it: on the ground or a wall, which stay put. Not on
         // a car, a person or a prop, which move on and would leave it in the air; nor one that went off, nor a fotangel
         if (
@@ -1302,7 +1304,7 @@ export class Pickadoll {
         if (!hit.wentOff && !effectOf(AMMOS[s.ammo], EffectKind.SPIKES)) fx.spray(hit, this.colourOf(s), s.sizeK);
       }
       if (!s.isMine) this.othersInAir--;
-      s.streakM = s.shatterInto = undefined; // the next to fire it has its weapon's look, unless it brings its own
+      s.flare = undefined; // the next to fire it has its weapon's look, unless it brings its own
       s.isShard = false;
       this.spareShots.push(s);
       this.shots[i] = this.shots[this.shots.length - 1];
@@ -1320,7 +1322,7 @@ export class Pickadoll {
   // a toy's smaller shot is drawn no smaller than SHOT_MIN_M, so its stream can be followed; it hits at its own size
   private readonly radiusOf = (s: FlyingShot) =>
     Math.max(SHOT_MIN_M, WEAPONS[s.weapon].shotM * s.sizeK) * (s.scattered ? SCATTERED_SIZE_K : 1);
-  private readonly streakOf = (s: FlyingShot) => s.streakM ?? WEAPONS[s.weapon].streakM;
+  private readonly streakOf = (s: FlyingShot) => s.flare?.streakM ?? WEAPONS[s.weapon].streakM;
 
   /** The trigger is held (the left mouse button, X or the Fire button), whatever is in your hands: an RC plane's guns read
    * it, and a bass box you man (lab crews). */
@@ -1361,10 +1363,10 @@ export class Pickadoll {
     s.ammo = GEGGA;
     s.sizeK = sizeK;
     s.isMine = isMine;
-    s.streakM = flare?.streakM;
-    s.shatterInto = flare?.shatterInto;
+    s.flare = flare ?? undefined;
     if (!isMine) this.othersInAir++;
     this.shots.push(s);
+    if (flare?.sound) this.g.sounds.firedOwn(flare.sound, shot.x, shot.y, shot.z);
     if (!flare?.puffM) return;
     const speed = Math.hypot(shot.vx, shot.vy, shot.vz) || 1;
     this.g.fx.puff(
@@ -1770,10 +1772,10 @@ export class Pickadoll {
 
   // a flare's shot goes off where it lands: a pop of its paint, and shards of it thrown out all round, up off what it hit,
   // that splat about the spot. Small shots of their own, not a scatter's shares: each pushes as a small one does
-  private shatter(s: FlyingShot, hit: ShotHit) {
+  private shatter(s: FlyingShot, n: number, hit: ShotHit) {
     const { rnd, fx } = this.g,
-      n = s.shatterInto ?? 0,
       colour = this.colourOf(s);
+    this.g.sounds.shattered(hit.x, hit.y, hit.z);
     fx.puff(hit.x, hit.y, hit.z, hit.nx, hit.ny, hit.nz, SHATTER_POP_M * s.sizeK, colour);
     for (let k = 0; k < n && this.shots.length < SHOTS_MAX; k++) {
       const c = this.spareShots.pop() ?? { ...this.flown, seed: 0, ammo: s.ammo, from: null, sizeK: 1, isMine: true },
@@ -1840,17 +1842,20 @@ export class Pickadoll {
       splat = effectOf(ammo, EffectKind.SPLAT),
       sized = sizedShot(weapon, s.sizeK, this.sized), // the weapon's own at sizeK 1
       splatM = sized.splatM * (splat?.sizeK ?? 0);
-    this.g.sounds.landed(
-      weapon.id,
-      ammo.id,
-      hit.kind,
-      hit.x,
-      hit.y,
-      hit.z,
-      sized.pushNs * shareOf(s),
-      hit.fliesOn,
-      hit.wentOff,
-    );
+    // a shard's landing is part of its shot's shatter, which sounds as one spatter, and so is its shot's own
+    if (!s.isShard && !s.flare?.shatterInto)
+      this.g.sounds.landed(
+        weapon.id,
+        ammo.id,
+        hit.kind,
+        hit.x,
+        hit.y,
+        hit.z,
+        sized.pushNs * shareOf(s),
+        hit.fliesOn,
+        hit.wentOff,
+        !!s.flare,
+      );
     if (hit.fliesOn && weapon.fuseS) return; // a grenade only bounces and lies until its fuse runs out
     if (s.isMine && !s.isShard) {
       this.hits++;
@@ -1919,7 +1924,12 @@ export class Pickadoll {
           hit.dz * pushNs,
         );
     } else if (splat) fx.splat(hit, splatM, colour, s.seed);
-    if ((person || car) && s.isMine) this.mark(isHead);
+    // a stream with a flare of its own (a bass box's) ticks at most once a FLARE_MARK_S, and its shards not at all: held
+    // on someone, twenty a second would be a chime's run
+    if ((person || car) && s.isMine && !s.isShard && (!s.flare || this.flareMarkS <= 0)) {
+      if (s.flare) this.flareMarkS = FLARE_MARK_S;
+      this.mark(isHead);
+    }
     // a heavy shot holds the picture on whatever it moves: a person, a car or a prop it knocks (a prop has no head),
     // not a range target that stays standing
     if (person || car || movedProp) {

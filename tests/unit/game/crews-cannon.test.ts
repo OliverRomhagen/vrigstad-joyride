@@ -334,7 +334,7 @@ describe('manning a bass box yourself (#2140)', () => {
     t.seat.firing = true;
     t.run(2.1); // two kicks of the test's track
     expect(t.lab.yourFired).toBe(0); // no blasts in this mode
-    expect(t.painted.length).toBeGreaterThan(30);
+    expect(t.painted.length).toBeGreaterThan(12); // a 32nd of the test's 60 bpm apart
     expect(t.lab.yourShots).toBe(t.painted.length);
     expect(new Set(t.painted.map(p => p.seed)).size).toBe(2);
     const [a, b] = t.painted;
@@ -350,6 +350,10 @@ describe('manning a bass box yourself (#2140)', () => {
     const small = t.painted.find(p => !p.flare.shatterInto);
     expect(big[0].sizeK).toBeGreaterThan(small?.sizeK ?? Infinity);
     expect(big[0].flare.streakM).toBeGreaterThan(small?.flare.streakM ?? Infinity);
+    // on the music's grid: the kick's shot pomps, then every other one ticks, the offbeat's open, the rest silent
+    const k = t.painted.indexOf(big[0]),
+      sounds = t.painted.slice(k, k + 8).map(p => p.flare.sound);
+    expect(sounds).toEqual(['paint-pomp', null, 'paint-tick', null, 'paint-tick-open', null, 'paint-tick', null]);
     const n = t.painted.length;
     t.seat.firing = false;
     t.run(0.5);

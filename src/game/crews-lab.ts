@@ -45,6 +45,7 @@ import {
 } from './sim/parts/bass-box';
 import { inPatrolWay } from './sim/patrol';
 import { conePush } from './sim/shots';
+import { WEAPON_SOUND } from './sim/sounds/weapons';
 import type { GunShot, ShotFlare } from './sim/toy-guns';
 import type { CarType } from './sim/vehicle-spec';
 
@@ -87,21 +88,33 @@ const DOWN_BEHIND_M = 0.6;
 /** the turret turns towards a point this far along your look (m); your drop's wave lands this far along its aim */
 const AIM_AHEAD_M = 10;
 const WAVE_AHEAD_M = 12;
-/** the box's paint shots, in its fire mode: one this often (s), from each cone in turn, pink from the left and lime
- * from the right, this fast (m/s: a stream of streaks, as the minigun's, slow enough to see the colours), lofted this
- * much (rad) so they carry, at this share of the pickadoll's size; drawn as streaks this long (m), with a puff this big
- * (m) at the cone */
-const PAINT_EVERY_S = 0.05;
+/** the box's paint shots, in its fire mode: PAINT_SHOTS_PER_BEAT of the music's beat (s, a 32nd: 0.05 s at its 150
+ * bpm), from each cone in turn, pink from the left and lime from the right, this fast (m/s: a stream of streaks, as the
+ * minigun's, slow enough to see the colours), lofted this much (rad) so they carry, at this share of the pickadoll's
+ * size; drawn as streaks this long (m) */
 const PAINT_MS = 220;
 const PAINT_LOFT_RAD = 0.012;
 /** they dip down to where you look at the ground, at most this steeply (rad); looking over the horizon they loft */
 const PAINT_DIP_MAX_RAD = 0.45; // the nearest land about 3 m out, clear of your own car
 const PAINT_SIZE_K = 0.7; // each a throw, as a minigun shot is, a little over its push
-const PAINT_FLARE: Readonly<ShotFlare> = { streakM: 2.2, puffM: 0, shatterInto: 0 };
+const PAINT_STREAK_M = 2.2;
+/** the stream plays on the music's grid, a shot on each 32nd of its beat: a kick's own shot pomps, and of the rest every
+ * other one ticks, a closed hi-hat on the 16ths and an open one on the offbeat 8th (its place in the beat's 8), the
+ * others silent. With the music switched off the box keeps its own time, silent */
+const PAINT_SHOTS_PER_BEAT = 8;
+const PAINT_OPEN_AT = 4;
+const PAINT_FLARE: Readonly<ShotFlare> = { streakM: PAINT_STREAK_M, puffM: 0, sound: null, shatterInto: 0 };
+const PAINT_TICK_FLARE: Readonly<ShotFlare> = { ...PAINT_FLARE, sound: WEAPON_SOUND.PAINT_TICK };
+const PAINT_OPEN_FLARE: Readonly<ShotFlare> = { ...PAINT_FLARE, sound: WEAPON_SOUND.PAINT_TICK_OPEN };
 /** its own feel: the first shot after each of the music's kicks throbs with it, this much bigger, in a longer streak
  * and a bigger puff, and shatters where it lands */
 const PAINT_KICK_SIZE_K = 1.3; // a stumble, as the pickadoll's: knocking down stays a heavy gun's (shots.ts)
-const PAINT_KICK_FLARE: Readonly<ShotFlare> = { streakM: 3.6, puffM: 0.45, shatterInto: 8 };
+const PAINT_KICK_FLARE: Readonly<ShotFlare> = {
+  streakM: 3.6,
+  puffM: 0.45,
+  sound: WEAPON_SOUND.PAINT_POMP,
+  shatterInto: 8,
+};
 const PAINT_SEEDS = [geggaSeedOf(GEGGA_PINK), geggaSeedOf(GEGGA_LIME)] as const;
 /** what you say as you switch the box you man to each mode */
 const MODE_SAID: Readonly<Record<BassBoxMode, string>> = {
@@ -233,10 +246,9 @@ export class CrewsLab {
   yourMode: BassBoxMode = BassBoxMode.MUSIC;
   /** paint shots the box you man has fired */
   yourShots = 0;
-  /** s to the next paint shot while you hold fire, and the cone it leaves (0 left, 1 right) */
-  private paintS = 0;
+  /** the cone the next paint shot leaves (0 left, 1 right) */
   private paintCone = 0;
-  private kickDue = false; // a kick of the music came since the last paint shot: the next is the big one
+  private kickNow = false; // a kick of the music falls on the paint shot being fired: it is the big one
   private readonly paintShot: GunShot = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
   private readonly lookAt = { x: 0, y: 0, z: 0 };
 
@@ -505,10 +517,7 @@ export class CrewsLab {
       beat = cannon.beatOf(c) ?? (last ?? 0) + (dt * cannon.kicks.bpm) / 60;
     this.yourBeat = beat;
     if (this.yourMode === BassBoxMode.FIRE) {
-      // switched off, the box has no kick to throb with
-      if (last !== null && beat > last && beat - last <= 1 && !c.bassBoxOff)
-        eachKick(cannon.kicks, last, beat, this.markKick);
-      this.spray(c, dt);
+      this.spray(c, last, beat);
       return;
     }
     if (!seat.firing || c.bassBoxOff || last === null || beat <= last || beat - last > 1) return;
@@ -519,25 +528,23 @@ export class CrewsLab {
   switchMode(): string | null {
     if (!this.boxCar) return null;
     this.yourMode = this.yourMode === BassBoxMode.MUSIC ? BassBoxMode.FIRE : BassBoxMode.MUSIC;
-    this.paintS = 0;
-    this.kickDue = false; // a kick from before the switch makes no shot big
     return MODE_SAID[this.yourMode];
   }
 
   // the fire mode: while you hold fire, paint shots stream from the cones in turn, the music or no music
   private readonly markKick = () => {
-    this.kickDue = true;
+    this.kickNow = true;
   };
 
-  private spray(c: Car, dt: number) {
-    const seat = this.g.seat;
-    if (!seat?.firing) {
-      this.paintS = 0; // the first shot of a fresh pull leaves at once
-      this.kickDue = false; // and is big only on a kick of its own
-      return;
-    }
-    this.paintS -= dt;
-    for (; this.paintS <= 0; this.paintS += PAINT_EVERY_S) {
+  private spray(c: Car, last: number | null, beat: number) {
+    const { seat, cannon } = this.g,
+      n = PAINT_SHOTS_PER_BEAT;
+    // a stall or a jump in the music fires nothing it missed
+    if (!seat?.firing || !cannon || last === null || beat <= last || beat - last > 1) return;
+    for (let slot = Math.floor(last * n) + 1; slot <= Math.floor(beat * n); slot++) {
+      // switched off, the box has no kick to throb with
+      this.kickNow = false;
+      if (!c.bassBoxOff) eachKick(cannon.kicks, (slot - 1) / n, slot / n, this.markKick);
       const at = mountAt(c, BASS_BOX_MOUNT, this.at),
         heading = mountHeading(c.h, c.turretYaw),
         fx = Math.sin(heading),
@@ -559,15 +566,18 @@ export class CrewsLab {
       s.vx = fx * flat;
       s.vz = fz * flat;
       s.vy = Math.sin(pitch) * PAINT_MS;
-      const onKick = this.kickDue;
-      this.kickDue = false;
-      seat.shoot(
-        s,
-        onKick ? PAINT_KICK_SIZE_K : PAINT_SIZE_K,
-        PAINT_SEEDS[this.paintCone],
-        c,
-        onKick ? PAINT_KICK_FLARE : PAINT_FLARE,
-      );
+      const onKick = this.kickNow,
+        inBeat = ((slot % n) + n) % n,
+        flare = c.bassBoxOff
+          ? PAINT_FLARE
+          : onKick
+            ? PAINT_KICK_FLARE
+            : inBeat === PAINT_OPEN_AT
+              ? PAINT_OPEN_FLARE
+              : inBeat % 2 === 0
+                ? PAINT_TICK_FLARE
+                : PAINT_FLARE;
+      seat.shoot(s, onKick ? PAINT_KICK_SIZE_K : PAINT_SIZE_K, PAINT_SEEDS[this.paintCone], c, flare);
       this.paintCone = 1 - this.paintCone;
       this.yourShots++;
     }
