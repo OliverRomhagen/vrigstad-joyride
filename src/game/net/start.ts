@@ -3,13 +3,16 @@
 // (torget for tabs; the relay makes a new one).
 // Page code: it reads the address, and fills in the menu's Friends tab (./invite-panel.ts).
 import type { Car } from '#game/cars';
+import type { Commands } from '#game/commands';
 import type { MenuTab } from '#game/menu-tab';
 import { RemotePlayers, type RemotePlayersDeps } from '#game/render/remote-players';
+import type { AmmoId } from '#game/sim/ammo';
 import type { GameState } from '#game/state';
 import { Connector, JOIN_NOTICE_ID, joinLine, NetParam } from './connector-names';
 import { type BeforeJoin, connect } from './connectors';
 import { type Friends, NetPhase } from './friends.svelte';
 import { friendsToasts, showInvitePanel } from './invite-panel';
+import { registerRoomCommands, rulesFromUrl } from './room-rules';
 import { Session, type ToyRoom } from './session';
 import type { Pose } from './shared-cars';
 import type { CarLook } from './snapshots';
@@ -99,6 +102,8 @@ export interface MultiplayerDeps {
   remotes: RemotePlayersDeps;
   /** the RC toys, this player's and the others' (lab rc, with this lab); absent without it */
   toys?: ToyRoom;
+  /** the console's commands: the room's rules add `room` */
+  commands: Pick<Commands, 'register'>;
   /** the vehicle id of a car's model, if it wears one */
   modelOf: (c: Car) => string | null;
   /** whether this window already keeps a geometry for a car of this type in this paint */
@@ -130,6 +135,11 @@ export interface Multiplayer {
   readonly onFoot: number;
   /** whether `c` is one of the village's own cars, which the room shares */
   isVillageCar(c: Car): boolean;
+  /**
+   * a shot of this player's plane hit the plane of the player `to`, as drawn here (lab rc); false when it doesn't count,
+   * with this player's own plane shot down
+   */
+  toyHit(to: string, ammo: AmmoId): boolean;
 }
 
 /** Joins the room, and shows it in the menu's Friends tab. */
@@ -167,6 +177,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     transport,
     remotes,
     toys: g.toys,
+    rules: g.toys ? rulesFromUrl(query) : undefined, // the rules of a room this player hosts: `?toy-hits=paint`, with lab rc
     // the car this player drives is drawn between its last two steps; the others' cars where the session puts them
     drawnAt: (c, out) => {
       if (c === driven()) g.drawnAt(c, out);
@@ -222,8 +233,15 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
       },
     },
   });
+  if (g.toys) registerRoomCommands(g.commands, session); // the room's only rule so far is the rc toys' (lab rc)
   const closePanel = showInvitePanel(
-    { friends: g.friends, peers: () => session.peers, hosting: () => session.hosting, tell },
+    {
+      friends: g.friends,
+      peers: () => session.peers,
+      hosting: () => session.hosting,
+      tell,
+      rules: g.toys ? session : undefined,
+    },
     transport,
   );
   g.friends.phase = NetPhase.READY;
@@ -279,5 +297,6 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
       return running ? remotes.onFoot : 0;
     },
     isVillageCar: c => running && session.isVillageCar(c),
+    toyHit: (to, ammo) => running && session.toyHit(to, ammo),
   };
 }

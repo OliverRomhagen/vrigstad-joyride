@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AmmoId } from '#game/sim/ammo';
 import {
   DEFAULT_BUILDS,
   TOY_PARTS,
@@ -131,5 +132,44 @@ describe('toy workshop: Prova and refusals', () => {
     expect(shop.tryOn()).toBeNull();
     expect(applied).toEqual([]);
     expect(DEFAULT_BUILDS.RC_PLANE[ToySlot.CHASSIS]).toBe('trainer');
+  });
+});
+
+describe('toy workshop: the guns’ ammo', () => {
+  it('shows an Ammo shelf under the parts while the build has guns, with what the guns fire', () => {
+    const { shop } = open();
+    shop.setTab(ToyTab.PARTS);
+    expect(shop.shelves()).toEqual([ToyShelf.CHASSIS, ToyShelf.MOTOR, ToyShelf.AMMO]);
+    shop.setShelf(ToyShelf.AMMO);
+    expect(shop.choices().map(c => c.name)).toEqual(['Gegga', 'Pang']); // no fotanglar, nor dans, which does nothing to a plane yet
+    expect(shop.choices()[0]).toMatchObject({ picked: true, price: 'Fitted' });
+    expect(shop.choices().every(c => c.swatch)).toBe(true);
+  });
+
+  it('carries the ammo picked in the build, through a ready-made build picked after, onto the toy', () => {
+    const { shop, applied } = open();
+    shop.setTab(ToyTab.PARTS);
+    shop.setShelf(ToyShelf.AMMO);
+    shop.pick(1); // Pang
+    expect(shop.changed(ToyShelf.AMMO)).toBe(true);
+    shop.setTab(ToyTab.BUILDS);
+    shop.pick(2); // Racer, guns and all
+    expect(shop.pickedName(ToyShelf.BUILDS)).toBe('Racer');
+    shop.close();
+    expect(shop.tryOn()).toContain('pang');
+    expect(applied).toEqual([{ ...VARIANT_BUILDS.RACER.build, ammo: AmmoId.PANG }]);
+  });
+
+  it('has no Ammo shelf for a build without guns, and drops the ammo with the guns', () => {
+    const { shop } = open();
+    shop.setTab(ToyTab.PARTS);
+    shop.setShelf(ToyShelf.AMMO);
+    shop.pick(1); // Pang
+    shop.setShelf(ToyShelf.CHASSIS);
+    shop.pick(shop.choices().findIndex(c => c.name === 'Glider')); // no mounts
+    expect(shop.shelves()).toEqual([ToyShelf.CHASSIS, ToyShelf.MOTOR]);
+    expect(shop.refusal).toBeNull();
+    shop.close();
+    expect(shop.tryOn()).not.toContain('pang');
   });
 });

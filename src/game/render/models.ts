@@ -430,11 +430,11 @@ export function personParts(shirt: string, pants: string, hair?: string | null, 
 
 /**
  * Dresses a box person in a look from the character builder (#18, render/look-body.ts): new boxes on the same meshes, so
- * its pose, its shadow and anything held in its hand stay as they are.
+ * its pose, its shadow and anything held in its hand stay as they are. `face` puts a face on it (?lab=characters).
  */
-export function dressPerson(p: Person, look: Appearance) {
-  const { plan, paint, widthK } = lookBody(look),
-    key = 'look:' + Object.values(look).join(','); // the look's options name its boxes and colours
+export function dressPerson(p: Person, look: Appearance, face: boolean) {
+  const { plan, paint, widthK } = lookBody(look, face),
+    key = 'look:' + Object.values(look).join(',') + (face ? ':face' : ''); // the look's options name its boxes and colours
   p.body.geometry = cached(key + (p.arms ? ':body' : ':body-arms'), () =>
     boxGeo(paintedBoxes([partOf(plan, BodyPartName.BODY), ...(p.arms ? [] : armsOf(plan))], paint, false)),
   );

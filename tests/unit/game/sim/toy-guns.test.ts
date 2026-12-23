@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { AMMOS, AmmoId, EffectKind, effectOf } from '#game/sim/ammo';
 import { RC_PLANE } from '#game/sim/rc-plane';
-import { knockbackOf, SHOTS_MAX, stumbles, WEAPONS } from '#game/sim/shots';
+import { HitKind, knockbackOf, SHOTS_MAX, stumbles, WEAPONS } from '#game/sim/shots';
 import { blotPushOf } from '#game/sim/splat';
 import {
   aimPoint,
@@ -12,6 +13,7 @@ import {
   OTHERS_SHOTS_MAX,
   sizedShot,
   stepGuns,
+  TOY_AMMOS,
   TOY_GUN_FIRES,
   toyShotSeed,
 } from '#game/sim/toy-guns';
@@ -163,5 +165,45 @@ describe('toy guns: other players’ shots', () => {
       expect(v).toBeGreaterThanOrEqual(0);
       expect(v).toBeLessThan(1);
     }
+  });
+});
+
+describe('rc toy guns: toys hurt nobody', () => {
+  const toy = (id: AmmoId) => TOY_AMMOS.find(a => a.id === id)!;
+
+  it('keeps each ammo in its place, so a shot’s ammo index reads the same in both', () => {
+    expect(TOY_AMMOS.map(a => a.id)).toEqual(AMMOS.map(a => a.id));
+  });
+
+  it('throws or knocks nobody down with a toy’s pang or gegga, but still splats them', () => {
+    for (const id of [AmmoId.PANG, AmmoId.GEGGA]) {
+      expect(effectOf(toy(id), EffectKind.THROW)).toBeUndefined();
+      expect(effectOf(toy(id), EffectKind.KNOCK)).toBeUndefined();
+      expect(effectOf(toy(id), EffectKind.SPLAT)).toBeDefined();
+    }
+    expect(effectOf(toy(AmmoId.GEGGA), EffectKind.STARE)).toBeDefined(); // they still look round
+  });
+
+  it('sets nobody dancing with dans, should a toy’s gun be given it', () => {
+    expect(effectOf(toy(AmmoId.DANS), EffectKind.DANCE)).toBeUndefined();
+    expect(effectOf(toy(AmmoId.DANS), EffectKind.SPLAT)).toBeDefined();
+    expect(effectOf(AMMOS.find(a => a.id === AmmoId.DANS)!, EffectKind.DANCE)).toBeDefined(); // the player's own still does
+  });
+
+  it('never reaches you on foot: a shot hits no player, and a toy drops no spikes', () => {
+    expect(Object.values(HitKind)).toEqual(['ground', 'wall', 'car', 'person', 'prop']); // `person` is the crowd's
+    for (const a of TOY_AMMOS) expect(effectOf(a, EffectKind.SPIKES)).toBeUndefined();
+  });
+
+  it('dents, punctures and shoves no car with a toy’s pang', () => {
+    const pang = toy(AmmoId.PANG);
+    expect(effectOf(pang, EffectKind.DAMAGE)).toBeUndefined();
+    expect(effectOf(pang, EffectKind.PUNCTURE)).toBeUndefined();
+    expect(effectOf(pang, EffectKind.SHOVE)).toBeUndefined();
+    // the player's own pang keeps them all
+    const own = AMMOS.find(a => a.id === AmmoId.PANG)!;
+    expect(
+      [EffectKind.DAMAGE, EffectKind.PUNCTURE, EffectKind.SHOVE, EffectKind.THROW].every(k => effectOf(own, k)),
+    ).toBe(true);
   });
 });

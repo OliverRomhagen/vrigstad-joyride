@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MenuTab } from '#game/menu-tab';
 import { Friends, NetPhase } from '#game/net/friends.svelte';
 import { friendsToasts, showInvitePanel } from '#game/net/invite-panel';
+import { DEFAULT_ROOM_RULES, type RoomRules, ToyHits } from '#game/net/room-rules';
 import type { RoomLink } from '#game/net/transport';
 
 const POLL_MS = 300; // invite-panel.ts polls this often
@@ -178,5 +179,59 @@ describe('friendsToasts', () => {
     t.showTab(null);
     vi.advanceTimersByTime(POLL_MS);
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('showInvitePanel: the room’s rules (lab rc)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  // a room's rules as the session keeps them, hosted or not
+  function rulesPanel(hosting: boolean) {
+    const book = {
+      hosting,
+      rules: { ...DEFAULT_ROOM_RULES } as RoomRules,
+      setRules(r: RoomRules) {
+        this.rules = r;
+      },
+    };
+    const friends = new Friends();
+    friends.phase = NetPhase.READY;
+    const stop = showInvitePanel(
+      { friends, peers: () => 1, hosting: () => book.hosting, tell: toasts().tell, rules: book },
+      { roomLink: relayRoom().roomLink },
+    );
+    return { friends, book, stop };
+  }
+
+  it('shows no rules without the rc lab', () => {
+    const friends = new Friends();
+    const stop = showInvitePanel({ friends, peers: () => 0, hosting: () => false, tell: toasts().tell }, {});
+    expect(friends.toyHits).toBeNull();
+    expect(friends.setToyHits(ToyHits.PAINT)).toBe(false);
+    stop();
+  });
+
+  it('lets the host set toy hits to only paint, as the console does', () => {
+    const { friends, book, stop } = rulesPanel(true);
+    expect([friends.hosting, friends.toyHits]).toEqual([true, ToyHits.DAMAGE]);
+    expect(friends.setToyHits(ToyHits.PAINT)).toBe(true);
+    expect(book.rules.toyHits).toBe(ToyHits.PAINT);
+    expect(friends.toyHits).toBe(ToyHits.PAINT);
+    stop();
+  });
+
+  it('shows a guest the host’s rule, refuses their flip, and follows the host’s change', () => {
+    const { friends, book, stop } = rulesPanel(false);
+    expect(friends.hosting).toBe(false);
+    expect(friends.setToyHits(ToyHits.PAINT)).toBe(false);
+    expect(book.rules.toyHits).toBe(ToyHits.DAMAGE);
+    book.rules = { toyHits: ToyHits.PAINT }; // the host's word came with their snapshots
+    vi.advanceTimersByTime(POLL_MS);
+    expect(friends.toyHits).toBe(ToyHits.PAINT);
+    book.hosting = true; // the host left, and this player took over
+    vi.advanceTimersByTime(POLL_MS);
+    expect(friends.hosting).toBe(true);
+    stop();
   });
 });

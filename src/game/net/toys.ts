@@ -2,6 +2,7 @@
 // how the others draw them between two snapshots. Each player owns and flies only their own set; the others only draw
 // it, and no toy is ever handed over. Plain data, so it can cross a channel as it is. No three.js or DOM here.
 import type { ToyKind } from '#game/rc-lab';
+import type { AmmoId } from '#game/sim/ammo';
 import { sameBuild, type ToyBuild } from '#game/sim/toy-parts';
 import { wrap } from '#world/math';
 import { MAX_ROOM } from './relay-protocol';
@@ -24,7 +25,11 @@ export interface ToyCarState {
  * less the ground, so GEAR_M (not 0) at rest on its wheels; `pitch` and `roll` as the flight has them (rad) and `v` its
  * airspeed (m/s); whether its motor runs, whether it lies broken, how many shots its guns have fired so far, and its
  * parts, sent as the car's are. The others fire as many from where they draw it (remote-toys.ts), so their shots and
- * splats are theirs to work out, not sent.
+ * splats are theirs to work out, not sent. What the others' guns did to it, its `wear` (1 shot down) and its
+ * `paint`, of the ammo `paintAmmo`, its owner works out and sends (sim/toy-hits.ts); while it is shot down, `downedBy`
+ * says by whom, and `immune` is true while it is in the air but no hit lands on it: just thrown, downed or broken
+ * (sim/toy-hits.ts, isImmune), so a shooter's shots pass it as its owner would refuse them. `hitsOn` is what its own
+ * guns did: the running total of hits on each player's plane it hit lately (net/toy-fights.ts).
  */
 export interface ToyPlaneState {
   x: number;
@@ -37,8 +42,17 @@ export interface ToyPlaneState {
   motor: boolean;
   broken: boolean;
   shots: number;
+  wear: number;
+  paint: number;
+  paintAmmo: AmmoId | null;
+  downedBy?: string;
+  immune?: boolean;
+  hitsOn?: HitsOn;
   build?: ToyBuild;
 }
+
+/** A shooter's running totals of hits, by the id of the player whose plane they landed on, with the ammo of the last. */
+export type HitsOn = Record<string, { n: number; ammo: AmmoId }>;
 
 /**
  * One player's toys at one moment: the stand they belong to (`seat`), which toy's remote the player holds, if any, and
@@ -68,7 +82,22 @@ export const blankToys = (): Toys => ({
   seat: 0,
   remote: null,
   car: { x: 0, z: 0, h: 0, v: 0, dmg: 0, build: {} },
-  plane: { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0, v: 0, motor: false, broken: false, shots: 0, build: {} },
+  plane: {
+    x: 0,
+    y: 0,
+    z: 0,
+    h: 0,
+    pitch: 0,
+    roll: 0,
+    v: 0,
+    motor: false,
+    broken: false,
+    shots: 0,
+    wear: 0,
+    paint: 0,
+    paintAmmo: null,
+    build: {},
+  },
 });
 
 /** Copies `from` into `to`, field by field: whatever else a peer put in them stays out. The builds are shared, never changed. */
@@ -89,6 +118,11 @@ export function copyToys(from: Toys, to: Toys): Toys {
     motor: p.motor,
     broken: p.broken,
     shots: p.shots,
+    wear: p.wear,
+    paint: p.paint,
+    paintAmmo: p.paintAmmo,
+    downedBy: p.downedBy,
+    immune: p.immune,
     build: p.build,
   });
   return to;

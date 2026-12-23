@@ -50,8 +50,8 @@ export const LAB_EXPERIMENTS = [
   },
   {
     id: 'rc',
-    name: 'Radio-controlled toys: an RC car and an RC plane to steer from where you stand',
-    cost: 'Nothing to download; one small car and one small plane more, about 500 triangles, drawn once each',
+    name: 'RC toys by Torget: a car, a plane with guns and a helicopter, a build mode (B), a ring course and dogfights',
+    cost: "Nothing to download. Always drawn: the ring course's ten rings, one draw call of about 5,800 triangles, and the three toys, about 800 triangles in about 10 draw calls; the aiming cross while you fly. In a room (with multiplayer), the same again for each other player's toys",
   },
   {
     id: 'powers',

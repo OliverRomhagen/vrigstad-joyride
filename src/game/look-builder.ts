@@ -1,9 +1,10 @@
 // The character builder (#18): the part of your look you're changing and the look so far, as plain state. Its screen is
 // look-builder-hud.ts; the camera frames you while it's open (render/camera-rig.ts), and render/look-body.ts dresses you.
 // With ?lab=characters it also picks who you play as (#1872), in a Characters tab before Your look. As in the garage, a
-// pick only shows on you: confirming keeps the look and plays the character, and closing any other way puts back both.
+// pick only shows on you: confirming on Characters keeps the look and plays the character, confirming on Your look only
+// keeps the look (#2087), and closing any other way puts back both.
 import { type Appearance, AppearancePart, PART_OPTIONS } from './sim/appearance';
-import { Playable } from './sim/playable';
+import { PLAYABLES, Playable } from './sim/playable';
 
 /** The builder's tabs: the premade characters, with ?lab=characters, and your own look. */
 export const BuilderTab = { CHARACTERS: 'characters', LOOK: 'look' } as const;
@@ -75,6 +76,44 @@ export class LookBuilder {
     return this.playingAs && this.chosen !== this.playingAs ? this.chosen : null;
   }
 
+  /** The character the confirm button plays: whom you chose on Characters; never on Your look, which keeps your look only
+   * (#2087). Null when it plays no one. */
+  get confirmPlays(): Playable | null {
+    return this.tab === BuilderTab.CHARACTERS ? this.toPlay : null;
+  }
+
+  /** The confirm button's words on the tab you're on. */
+  get confirmLabel(): string {
+    const who = this.confirmPlays;
+    return who ? `${this.lookChanged() ? 'Save & play' : 'Play'} as ${PLAYABLES[who].name}` : 'Save look';
+  }
+
+  /** Whether confirming keeps a character picked on Characters: saving your look on Your look while one is picked keeps
+   * the pick, for Characters' button to play (#2087); the page then leaves the builder open. */
+  get saveKeepsPick(): boolean {
+    return this.tab === BuilderTab.LOOK && this.toPlay !== null;
+  }
+
+  /** What the screen says after a save that kept the pick; null with no pick. */
+  get keptPickLine(): string | null {
+    return this.toPlay ? `Look saved. Play as ${PLAYABLES[this.toPlay].name} from Characters.` : null;
+  }
+
+  /** Whether the confirm button has anything to do: on Your look, a changed look; on Characters, a look or a character. */
+  get canConfirm(): boolean {
+    return this.tab === BuilderTab.LOOK ? this.lookChanged() : this.changed;
+  }
+
+  /** On Your look, while someone else is whom you play or chose: that the look shows only when you play as You. */
+  get lookNote(): string | null {
+    if (this.tab !== BuilderTab.LOOK) return null;
+    const line = 'This is the look you have when you play as You.';
+    if (this.playingAs && this.playingAs !== Playable.YOU)
+      return `You play as ${PLAYABLES[this.playingAs].name} now. ${line}`;
+    if (this.chosen !== Playable.YOU) return `You picked ${PLAYABLES[this.chosen].name}. ${line}`;
+    return null;
+  }
+
   /** Whether the look you try on differs from the one you keep: in one part when given, else in any. */
   lookChanged(part?: AppearancePart): boolean {
     return part ? this.look[part] !== this.saved[part] : LOOK_PARTS.some(p => this.look[p] !== this.saved[p]);
@@ -85,6 +124,20 @@ export class LookBuilder {
     return this.lookChanged() || this.toPlay !== null;
   }
 
+  /** Whether Ångra has anything to take back on this tab: on Your look only the look, as its confirm button saves only the
+   * look; on Characters the look and the pick. */
+  get canUndo(): boolean {
+    return this.tab === BuilderTab.LOOK ? this.lookChanged() : this.changed;
+  }
+
+  /** Ångra: takes back what canUndo names, so on Your look a character you picked stays picked. */
+  undoTab() {
+    if (!this.canUndo) return;
+    if (this.tab !== BuilderTab.LOOK) return this.undo();
+    this.look = this.saved;
+    this.version++;
+  }
+
   /** Takes every pick back off: the look you keep, and whom you play. */
   undo() {
     if (!this.changed) return;
@@ -93,14 +146,16 @@ export class LookBuilder {
     this.version++;
   }
 
-  /** Keeps the look you try on, and gives the character to play, or null; the page closes the builder and plays them. */
+  /** Keeps the look you try on, and gives the character to play (confirmPlays), or null; the page closes the builder and
+   * plays them. */
   confirm(): Playable | null {
+    const who = this.confirmPlays;
     if (this.lookChanged()) {
       this.saved = this.look;
       this.g.save(this.look);
       this.version++;
     }
-    return this.toPlay;
+    return who;
   }
 
   open() {

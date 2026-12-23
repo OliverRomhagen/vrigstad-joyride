@@ -44,7 +44,7 @@ export interface FaceKit {
   eyeH?: number; // a share of the eye's height: 0.5 is a squint
   glasses?: string; // a rim across the tops of both eyes, in this colour
   mouth?: [w: number, h: number, dx: number]; // shares of the head's width and height, and a shift sideways
-  mouthColour?: string;
+  mouthColour?: string; // the mouth's, or the smile line's
   teeth?: boolean; // a cream plate in the mouth: a grin
   shade?: string; // the nose, a shade darker than the skin
   smile?: boolean; // false where a beard, a moustache or a bored face is the character; the smile line is the default
@@ -151,8 +151,8 @@ const armsOf = ({ arms }: CastBody): [right: BoxPart[], left: BoxPart[]] =>
 // art-director agent's design.
 const MOUTH = '#5a3a30'; // brown, never red: no red at a face or a neck beside the gegga
 
-/** The boxes of face `f` on head `head`. */
-function faceParts([w, h, d, x, y, z]: BoxPart, f: FaceKit): BoxPart[] {
+/** The boxes of face `f` on head `head`, facing +z. */
+export function faceParts([w, h, d, x, y, z]: Readonly<BoxPart>, f: FaceKit): BoxPart[] {
   // a 1 cm plate centred half its depth out, so its back face lies on the head and nothing is buried: a buried edge
   // would draw its ink through the skin, as the ink is pulled a little towards the camera
   const front = z + d / 2 + 0.005,
@@ -171,7 +171,7 @@ function faceParts([w, h, d, x, y, z]: BoxPart, f: FaceKit): BoxPart[] {
   }
   if (f.nose !== false) parts.push([0.18 * w, 0.2 * h, 0.05, x, y - 0.06 * h, front + 0.02, f.shade ?? SKIN_SHADE]); // the nose: the profile
   // warm by default: a smile line where no mouth is drawn, a frown or a squint only where a character needs it
-  if (!f.mouth && f.smile !== false) parts.push([0.08, 0.015, 0.01, x, y - 0.27 * h, front, MOUTH]);
+  if (!f.mouth && f.smile !== false) parts.push([0.08, 0.015, 0.01, x, y - 0.27 * h, front, f.mouthColour ?? MOUTH]);
   if (f.mouth) {
     const [mw, mh, dx] = f.mouth,
       my = y - 0.27 * h;

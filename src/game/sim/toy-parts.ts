@@ -4,6 +4,7 @@
 // heavier build stalls sooner, more drag lowers its top speed. The chassis says how the toy moves; a helicopter, a tank
 // or a boat later is a chassis with a new way of moving, not a new slot. Plain data and functions: no three.js, no DOM.
 import { clamp } from '#world/math';
+import { AmmoId, type AmmoRule, accepts } from './ammo';
 import { type HeliSpec, RC_HELI } from './rc-heli';
 import { type PlaneSpec, RC_PLANE } from './rc-plane';
 import type { VehicleSpec } from './vehicle-spec';
@@ -64,11 +65,14 @@ interface MotorPart extends PartBase {
 }
 
 /**
- * A gun, on a mount: it costs a flying toy climb with its mass and drag, and fires gegga as the pickadoll does, smaller
- * (./toy-guns.ts). A mirrored pair on both mounts fires as one gun, its barrels in turn.
+ * A gun, on a mount: it costs a flying toy climb with its mass and drag, and fires the build's ammo as the pickadoll
+ * does, smaller (./toy-guns.ts): the ammo its rule (`ammo`, AmmoRule) lets it. A mirrored pair on both mounts fires as
+ * one gun, its barrels in turn.
  */
-export interface GunPart extends PartBase {
+export interface GunPart extends PartBase, AmmoRule {
   readonly kind: typeof ToyPartKind.GUN;
+  /** the wear a hit of damaging ammo does a toy plane, of the 1 that shoots it down (./toy-hits.ts) */
+  readonly damage: number;
   /** s between two shots of the gun */
   readonly coolS: number;
   /** m/s a shot leaves at, on top of the toy's own speed */
@@ -151,6 +155,8 @@ export const TOY_PARTS: readonly ToyPart[] = [
     speedMs: 45, // slow enough to follow the stream by eye: with a plane's 16 m/s, a shot is 30 m ahead in 0.55 s
     spreadRad: 0.012,
     sizeK: 0.45, // a shot that hits 4.3 cm across and splats 54 cm across, where the pickadoll's are 9.6 cm and 1.2 m; drawn 7 cm across (SHOT_MIN_M), to be followed by eye
+    ammo: null, // whatever any weapon fires: gegga, pang and dans, not fotanglar
+    damage: 0.022, // 46 hits of pang shoot a trainer down: 3.55 s of a pair's every shot landing (13 a second)
   },
   // two blades turning each way, so the toy doesn't spin under them; 8 N lifts the helicopter's 3.9 N twice over, and
   // still 1.57 times over with a pair of guns on its mounts (0.06 kg and 0.0015 kg/m of drag each, 0.12 kg the pair)
@@ -165,14 +171,23 @@ export const TOY_PARTS: readonly ToyPart[] = [
   },
 ];
 
-/** What a toy is built of: slot to part id. The chassis and the motor are needed; an empty mount mounts nothing. */
-export type ToyBuild = Readonly<Partial<Record<ToySlot, string>>>;
+/**
+ * What a toy is built of: slot to part id, and the ammo its guns are loaded with (gegga when it names none). The chassis
+ * and the motor are needed; an empty mount mounts nothing.
+ */
+export type ToyBuild = Readonly<Partial<Record<ToySlot, string>> & { ammo?: AmmoId }>;
 
-/** Whether two builds have the same part in every slot; a toy with no build yet has none in any. */
+/** The ammo a build's guns fire: its own, or gegga. */
+export const buildAmmo = (build: ToyBuild): AmmoId => build.ammo ?? AmmoId.GEGGA;
+
+/** Whether two builds have the same part in every slot, the ammo aside, which the builds shelf leaves as you picked it. */
+export const sameParts = (a: ToyBuild, b: ToyBuild) => Object.values(ToySlot).every(s => a[s] === b[s]);
+
+/** Whether two builds have the same parts and fire the same ammo; a toy with no build yet has none in any. */
 export function sameBuild(a: ToyBuild | undefined, b: ToyBuild | undefined) {
   if (a === b) return true;
   if (!a || !b) return false;
-  return Object.values(ToySlot).every(s => a[s] === b[s]);
+  return sameParts(a, b) && buildAmmo(a) === buildAmmo(b);
 }
 
 /** The builds the toys by Torget stand as: the plane with a pair of gegga guns. */
@@ -230,6 +245,7 @@ export const ToyRefusal = {
   NO_WINGS: 'no-wings', // a flying chassis with no wing area
   TOO_HEAVY: 'too-heavy', // a flying build its motor can't climb or that stalls too close to a throw's speed, or a hovering one its rotor barely lifts
   NO_GLIDE: 'no-glide', // a flying build with so much drag that its glide with the motor off stalls
+  WRONG_AMMO: 'wrong-ammo', // guns loaded with an ammo they don't fire, or one there is none of
 } as const;
 export type ToyRefusal = (typeof ToyRefusal)[keyof typeof ToyRefusal];
 
@@ -242,6 +258,8 @@ export interface ToyNumbers {
   readonly wingM2: number;
   /** the guns, each with the mount it is on, the left first */
   readonly guns: readonly MountedGun[];
+  /** the ammo they fire */
+  readonly ammo: AmmoId;
 }
 
 /** A gun on a toy, and the mount it is on. */
@@ -304,7 +322,18 @@ export function buildToy(build: ToyBuild, parts: readonly ToyPart[] = TOY_PARTS)
   if (guns.some(g => MOUNTS.indexOf(g.slot) >= mounts)) return refused(ToyRefusal.NO_MOUNT);
   if (thrustN <= 0) return refused(ToyRefusal.NO_PULL);
   if (massKg <= 0 || dragKgPerM <= 0) return refused(ToyRefusal.UNPHYSICAL);
-  const numbers: ToyNumbers = { motion: chassis.motion, massKg, thrustN, dragKgPerM, wingM2: chassis.wingM2, guns };
+  const ammo = buildAmmo(build);
+  if (!guns.every(g => accepts(g.gun, ammo)) || (!guns.length && !accepts({ ammo: null }, ammo)))
+    return refused(ToyRefusal.WRONG_AMMO);
+  const numbers: ToyNumbers = {
+    motion: chassis.motion,
+    massKg,
+    thrustN,
+    dragKgPerM,
+    wingM2: chassis.wingM2,
+    guns,
+    ammo,
+  };
   if (numbers.motion === ToyMotion.FLIES) {
     if (numbers.wingM2 <= 0) return refused(ToyRefusal.NO_WINGS);
     if (
