@@ -340,6 +340,38 @@ describe('rapier drive', () => {
     expect(rig.drive.poseOf(c)?.position.y).toBeCloseTo(parkedY, 1); // without the hold, it drops about 0.43 m
   });
 
+  it('a car left parked on a slope stays where it stopped, rather than creeping down it', () => {
+    // a 10% slope rising toward +z: the ground's body is turned about x, so its top face is y = 0.1 z
+    const angle = Math.atan(0.1),
+      world = new R.World({ x: 0, y: -9.81, z: 0 });
+    world.timestep = STEP_S;
+    const ground = world.createRigidBody(
+      R.RigidBodyDesc.fixed().setRotation({ x: Math.sin(angle / 2), y: 0, z: 0, w: Math.cos(angle / 2) }),
+    );
+    world.createCollider(R.ColliderDesc.cuboid(200, 1, 200).setTranslation(0, -1, 0), ground);
+    const drive = makeRapierDrive(R, { world, setDynamicDriven: () => {} }, { ...flat, heightAt: (_x, z) => 0.1 * z }),
+      c = car();
+    drive.step(c, 0, 0, true, STEP_S); // made where the car stands, braked
+    world.step();
+    for (let i = 0; i < 2 * 60; i++) {
+      drive.hold();
+      world.step();
+    }
+    const at = drive.poseOf(c)?.position.z ?? Number.NaN;
+    for (let i = 0; i < 10 * 60; i++) {
+      drive.hold();
+      world.step();
+    }
+    expect(Math.abs((drive.poseOf(c)?.position.z ?? Number.NaN) - at)).toBeLessThan(0.02);
+    // got back into, it wakes and drives off
+    const fromZ = c.z;
+    for (let i = 0; i < 60; i++) {
+      drive.step(c, 1, 0, false, STEP_S);
+      world.step();
+    }
+    expect(fromZ - c.z).toBeGreaterThan(1);
+  });
+
   it('drives through a pedestrian in the shared world, rather than meeting them as a wall', () => {
     const heightfield: PhysicsWorldOptions['heightfield'] = {
       nx: 41,

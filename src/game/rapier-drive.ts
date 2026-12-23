@@ -31,6 +31,9 @@ const G = 9.81;
 // Rapier's brake input is not newtons: 150 stopped the 1200 kg car at about 18 m/s². As a force demand through the
 // tyres, 144 N per unit gives the same deceleration (150 × 144 / 1200 = 18).
 const BRAKE_N_PER_UNIT = 144;
+// a parked car this slow, moving and turning, is put to sleep (m/s, rad/s): above what the creep on a slope reaches
+const PARKED_MS = 0.05;
+const PARKED_RAD_S = 0.05;
 const _edge = { x: 0, z: 0 };
 const _fwd = { x: 0, y: 0, z: 0 };
 const _side = { x: 0, y: 0, z: 0 };
@@ -179,6 +182,7 @@ export class RapierDrive {
     const ctl = this.controller;
     const body = this.body;
     if (!ctl || !body) return;
+    body.wakeUp(); // a parked car hold() put to sleep
     const acc = accelOf(c),
       top = topSpeedOf(c); // with Plåt-Pelle's engine tune and the EPA's limiter switch, as drive() has them
     const v = this.forwardSpeed(c);
@@ -230,10 +234,17 @@ export class RapierDrive {
     }
     const ctl = this.controller,
       body = this.body;
-    if (!ctl || !body) return;
+    if (!ctl || !body || body.isSleeping()) return;
     for (const i of FRONT) ctl.setWheelSteering(i, 0);
     ctl.updateVehicle(STEP_S, undefined, CHASSIS_GROUPS);
     this.tyres(ctl, body, 0, 0, brakeInput() * BRAKE_N_PER_UNIT);
+    // the brake only takes away the speed the last step left, and each step's gravity adds some back, so on a slope a
+    // parked car would creep (about 1 m a minute on 10%): once it is all but still, it sleeps, which Rapier ends when
+    // something hits it, and step() when it is driven
+    // along the ground only: upward, it carries the springs' push that meets the next step's gravity
+    const lv = body.linvel(_lv),
+      av = body.angvel(_av);
+    if (Math.hypot(lv.x, lv.z) < PARKED_MS && Math.hypot(av.x, av.y, av.z) < PARKED_RAD_S) body.sleep();
   }
 
   // Each wheel in contact pushes the body with the tyre model's force (sim/tyre.ts), from this step's suspension load:
