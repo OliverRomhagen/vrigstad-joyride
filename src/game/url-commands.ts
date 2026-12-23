@@ -18,6 +18,7 @@ import { DebugView } from './debug-view';
 import { SUBCOMMAND } from './macros';
 import { MenuTab } from './menu-tab';
 import { Connector, NetParam } from './net/connector-names';
+import { TOY_HITS_PARAM, ToyHits } from './net/room-rules';
 import { GPU_PARAM, GpuBackend } from './render/gpu-backend';
 import { SETTINGS, SettingKind, wordOf } from './settings.svelte';
 import { CHARACTER_PARAM, PLAYABLE_ORDER } from './sim/playable';
@@ -123,6 +124,11 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
       help: 'multiplayer lab: a relay on this computer or the home network, as ws://localhost:8788',
     },
     { key: 'stun', help: 'multiplayer lab: the STUN server as host:port, or off' },
+    {
+      key: TOY_HITS_PARAM,
+      values: Object.values(ToyHits),
+      help: 'multiplayer lab, with rc: in a room you host, whether toy hits do damage or only paint',
+    },
     { key: 'cmd', help: 'with dev, console lines to run once at Start, split on ;' },
     { key: 'mode', values: MODES, help: 'start in a mode, for any player: a showcase macro run at Start' },
     // the pause menu's settings, under their ids: for this visit, not saved (src/game/settings.svelte.ts)

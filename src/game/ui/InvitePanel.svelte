@@ -2,13 +2,16 @@
 // The menu's Friends tab (lab: multiplayer; docs/plans/panels.md, "The menu: one screen with tabs"): who you play with,
 // and inviting friends, by swapping codes (&net=webrtc) or by sharing the room's link (&net=relay). It shows the state
 // and calls the steps, which are in ../net/friends.svelte.ts, ../net/invite-swap.svelte.ts and ../net/room-link.svelte.ts.
-// The menu takes every key while it is open, so typing a code never drives the car.
+// The menu takes every key while it is open, so typing a code never drives the car. With the rc lab on, the room's rules
+// show here too, which its host sets (../net/room-rules.ts).
 import Copy from '@lucide/svelte/icons/copy';
 import Share2 from '@lucide/svelte/icons/share-2';
 import { tick, untrack } from 'svelte';
 import { type Friends, NetPhase } from '#game/net/friends.svelte';
 import type { InviteSwap } from '#game/net/invite-swap.svelte';
 import type { RoomLinkShare } from '#game/net/room-link.svelte';
+import { ToyHits } from '#game/net/room-rules';
+import Switch from './Switch.svelte';
 
 const { friends }: { friends: Friends } = $props();
 
@@ -16,12 +19,15 @@ let codeBox: HTMLTextAreaElement | undefined = $state();
 let linkBox: HTMLInputElement | undefined = $state();
 let roomHeading: HTMLElement | undefined = $state();
 let inviting: HTMLElement | undefined = $state();
+let rulesBox: HTMLElement | undefined = $state();
 
 // typed here, so the static analysis sees what the markup reads of them
 const swap: InviteSwap | null = $derived(friends.swap);
 const link: RoomLinkShare | null = $derived(friends.link);
 const ready = $derived(friends.phase === NetPhase.READY);
 const peers = $derived(friends.peers);
+const toyHits = $derived(friends.toyHits);
+const hosting = $derived(friends.hosting);
 const playing = $derived(peers ? `Playing with ${peers} ${peers === 1 ? 'friend' : 'friends'}` : 'Playing alone');
 const phaseText = $derived(
   friends.phase === NetPhase.CONNECTING
@@ -31,13 +37,14 @@ const phaseText = $derived(
       : playing,
 );
 
-// Once multiplayer stops, the invite steps go: focus on one of their buttons or boxes would fall to the page, so it
+// Once multiplayer stops, the invite steps and the rules go: focus on one of their buttons or boxes would fall to the page, so it
 // moves to the Room heading, above the line that says it stopped (that line is a status, read out once already).
 // Before the update, while the focus is still inside them
 $effect.pre(() => {
   if (friends.phase !== NetPhase.STOPPED) return;
   untrack(() => {
-    if (inviting?.contains(document.activeElement)) tick().then(() => roomHeading?.focus());
+    const at = document.activeElement;
+    if (inviting?.contains(at) || rulesBox?.contains(at)) tick().then(() => roomHeading?.focus());
   });
 });
 
@@ -152,9 +159,47 @@ function copyLink() {
   {/if}
 </div>
 
+<div bind:this={rulesBox}>
+  {#if ready && toyHits !== null}
+    <section aria-labelledby="friends-rules">
+      <h3 id="friends-rules">Rules</h3>
+      <label class="rule" for="room-toy-hits">
+        <span class="name">Toy hits only paint</span>
+        <Switch
+          id="room-toy-hits"
+          checked={toyHits === ToyHits.PAINT}
+          change={on => friends.setToyHits(on ? ToyHits.PAINT : ToyHits.DAMAGE)}
+          describedBy="room-toy-hits-help"
+          disabled={!hosting}
+        />
+      </label>
+      <p id="room-toy-hits-help" class="notice">
+        When on, toy guns only paint planes, and none is shot down.{hosting ? '' : ' Only the host can change this.'}
+      </p>
+    </section>
+  {/if}
+</div>
+
 <style>
-section + div > section {
+section + div > section,
+div + div > section {
   margin-top: 24px; /* twice the room between groups as within them, as on Play */
+}
+/* a switch's row, as the settings' and the lab's are */
+.rule {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 0;
+  cursor: pointer;
+}
+.rule:has(:global(:disabled)) {
+  cursor: default;
+  opacity: 0.45; /* as Settings dims a setting that can't change */
+}
+.name {
+  font-weight: 600;
 }
 h3 {
   margin: 0 0 10px;

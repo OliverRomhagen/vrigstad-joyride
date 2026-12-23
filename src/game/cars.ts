@@ -167,8 +167,8 @@ const PARK_AWAY_TRIES = 300; // tries at a far kerbside spot before giving up
 
 type Point = { x: number; z: number };
 /**
- * Who drives a car: nobody yet (`parked`), nobody since you got out (`idle`), traffic (`ai`), the police, you, or
- * another player (`remote`: their client moves it, net/shared-cars.ts).
+ * Who drives a car: nobody yet (`parked`), nobody since you got out (`idle`), traffic (`ai`), the police, you,
+ * another player (`remote`: their client moves it, net/shared-cars.ts), or a crew (`crew`).
  */
 export const CarMode = {
   PARKED: 'parked',
