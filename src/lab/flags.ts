@@ -63,6 +63,11 @@ export const LAB_EXPERIMENTS = [
     name: 'Knallen and Dragen on a round of the village by day, and Draugr in the woods by night',
     cost: 'No download; three more people drawn, about 1,500 triangles each in three draw calls and three shadow draws, and their walks planned once a day',
   },
+  {
+    id: 'crews',
+    name: 'Crews: EPA-gänget hang behind Hemköp and cruise the village in their gang EPA',
+    cost: 'No download; one more car, and three people drawn in three draw calls each with their shadows',
+  },
 ] as const satisfies readonly LabExperiment[];
 
 export type LabId = (typeof LAB_EXPERIMENTS)[number]['id'];

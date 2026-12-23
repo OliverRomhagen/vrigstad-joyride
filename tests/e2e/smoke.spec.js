@@ -638,6 +638,22 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('?lab=crews has EPA-gänget hanging at their spot behind Hemköp, with their gang EPA (#704)', async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
+    await page.goto(`/play/?lab=crews&dev&cmd=${encodeURIComponent('time hold;time 12:00;go crews')}`);
+    await page.locator('#go').click();
+    // the lab loads behind its flag, and a failure to load only warns: without this, the plain game would pass
+    await expect
+      .poll(async () => (await state(page)).crews, { timeout: 60000 })
+      .toEqual([{ id: 'epa-ganget', mode: 'HANG', lapsLeft: 0, car: expect.objectContaining({ v: 0 }) }]);
+    const { car } = (await state(page)).crews[0];
+    expect(Math.hypot(car.x - 80, car.z - 45)).toBeLessThan(3); // at their spot in the car park
+    expect(errors).toEqual([]);
+  });
+
   test('?lab=conny boosts Conny on a jump in the air, spending gas', async ({ page }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
