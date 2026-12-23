@@ -1,19 +1,20 @@
 // Lab experiment rapier-drive (?lab=rapier-drive): the player's car driven by Rapier's ray-cast vehicle (wheels, suspension,
-// tyre friction) instead of drive() in cars.ts. A draft to get the feel, not a finished model. It has its own Rapier world,
-// not the shared one (PhysicsWorld, built by rapier-lab.ts), whose cars only watch; moving the car into that world comes
-// before this could drive every player's car (#789). The ground is the terrain's triangles and each building a convex
-// hull of its footprint (wrong for a concave one). Only the car's position, heading and speed go back to the game, so the
-// mesh keeps sitting on the ground as before. Traffic, police and crashes stay on the old model.
+// tyre friction) instead of drive() in cars.ts. A draft to get the feel, not a finished model. Its chassis is a dynamic
+// body in the shared Rapier world (PhysicsWorld, built by rapier-lab.ts), on that world's ground, concave house walls and
+// props (mailboxes, bins, fence panels), so it can knock them over; the shared world is the one stepper (rapier-run.ts).
+// step() only drives the vehicle controller before that step, and reads back the previous step's pose with a one-step lag
+// (the mesh is drawn from the live body via poseOf). The world comes in as a DriveHost: production hands it the shared
+// PhysicsWorld, tests a bare world. Traffic, police and crashes stay on the old model.
 // Pure: no three.js, no DOM. Rapier comes in as an argument: the module the shared world loaded (loadRapier in rapier-lab.ts).
 import type * as RAPIER from '@dimforge/rapier3d-compat';
 import { STEP_S } from '#game/sim/fixed-step';
 import { STEERING } from '#game/sim/handling';
-import type { Rapier } from '#game/sim/physics-world';
+import { CHASSIS_GROUPS, type Rapier } from '#game/sim/physics-world';
 import { MEASURED_AT_KG, RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
 import { accelOf, topSpeedOf } from '#game/sim/upgrades';
 import { clampInside } from '#world/bounds';
 import type { WorldBounds } from '#world/data';
-import { type Car, CarMode, DRIVING, TURBO_AT, TURBO_S } from './cars';
+import { type Car, DRIVING, TURBO_AT, TURBO_S } from './cars';
 
 const WHEEL_RADIUS_M = 0.33;
 const SUSPENSION_M = 0.3; // rest length of each wheel's spring
@@ -30,13 +31,19 @@ const REAR = [2, 3] as const;
 
 export interface RapierDeps {
   heightAt(x: number, z: number): number;
-  /** the world's [x0, z0, x1, z1] (m): the terrain grid runs over it, and the world is not square since it grew east */
+  /** the world's [x0, z0, x1, z1] (m): the world is not square since it grew east */
   bounds: WorldBounds;
-  /** height samples along x and along z of the terrain grid */
-  nx: number;
-  nz: number;
-  /** the buildings in data order: outline `p` as [x, z, x, z…] and wall height `h` above the highest ground under it */
-  buildings: { p: number[]; h: number }[];
+}
+
+/** What RapierDrive needs of the shared world: its Rapier world, and leaving the driven car to its own body. */
+export interface DriveHost {
+  /** the shared Rapier world the chassis body and vehicle controller live in */
+  readonly world: RAPIER.World;
+  /**
+   * mark this car as simulated by `body`, its chassis in this world, so the shared world won't make it a kinematic body
+   * and lets the chassis knock props loose; null releases it
+   */
+  setDynamicDriven(car: Car | null, body?: RAPIER.RigidBody | null): void;
 }
 
 // The chassis's local forward is +z (Rapier's vehicle drives that way), so a car at heading h has the rotation about y by
@@ -45,14 +52,6 @@ export interface RapierDeps {
 const headingOf = (q: { x: number; y: number; z: number; w: number }) =>
   Math.atan2(2 * (q.w * q.y + q.z * q.x), 2 * (q.x * q.x + q.y * q.y) - 1);
 
-// a parked car is a body while the player's car is within PARKED_IN_M, and stops being one beyond PARKED_OUT_M when it's level
-const PARKED_IN_M = 40;
-const PARKED_OUT_M = 60;
-// whether a body stands level (its up axis is within about 11° of vertical)
-const levelOf = (body: RAPIER.RigidBody) => {
-  const q = body.rotation();
-  return 1 - 2 * (q.x * q.x + q.z * q.z) > 0.98;
-};
 // a solid box's principal moments of inertia about its centre (kg·m²), for its full width, height and length (m)
 const boxInertia = (m: number, w: number, h: number, l: number) => ({
   x: (m * (h * h + l * l)) / 12,
@@ -61,6 +60,8 @@ const boxInertia = (m: number, w: number, h: number, l: number) => ({
 });
 // an angle wrapped into (−π, π]
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+// the brake on each wheel: what a brake stops is the mass
+const brakeInput = () => (RAPIER_DRIVE.BRAKE_PER_1200_KG * RAPIER_DRIVE.MASS_KG) / MEASURED_AT_KG;
 
 /** What a rebuilt car keeps from its old body: where it is, how it moves, and its slide. */
 interface Carried {
@@ -76,41 +77,59 @@ interface Carried {
 
 export class RapierDrive {
   private readonly R: Rapier;
+  private readonly host: DriveHost;
   private readonly deps: RapierDeps;
-  private readonly world: RAPIER.World;
   private body: RAPIER.RigidBody | null = null;
   private controller: RAPIER.DynamicRayCastVehicleController | null = null;
   private bound: Car | null = null; // the car the body was made for
   private lastX = 0; // where the body left the car last step: a car moved by anything else gets its body put back
   private lastZ = 0;
-  private acc = 0; // time not yet spent on whole Rapier steps
   // the drift state, as drive() keeps it on the Car: the side of a slide (0 when not sliding), its charge, the turbo's time left, the rear's recovery
   private drift = 0;
   private charge = 0;
   private boost = 0;
   private loose = 0;
   private builtGen = -1; // the registry's generation the body was made with: a mass or chassis change makes it again
+  private drove = false; // step() drove the car in this step, so hold() leaves it be
   private brakeSpent = false; // the brake was used up by a slide that ended at low speed, with Space still held
   private readonly pull = { ax: 0, az: 0 }; // a line pulling the player's car (m/s², along the ground): Entrahaken's tow
   private readonly shove = { x: 0, z: 0 }; // a shove to the player's car's speed in its next step (m/s): a bass blast's
-  // the parked cars that are bodies in this world: a body while one is near the player's car, or while it has rolled
-  private readonly parked = new Map<Car, { body: RAPIER.RigidBody; x: number; z: number }>();
 
-  constructor(R: Rapier, deps: RapierDeps) {
+  constructor(R: Rapier, host: DriveHost, deps: RapierDeps) {
     this.R = R;
+    this.host = host;
     this.deps = deps;
-    this.world = new R.World({ x: 0, y: -9.81, z: 0 });
-    this.world.timestep = STEP_S;
-    this.world.createCollider(this.terrainDesc());
-    for (const b of deps.buildings) {
-      const hull = this.hullOf(b);
-      if (hull) this.world.createCollider(hull);
-    }
-    this.world.step(); // nothing moves yet; the step makes the new colliders visible to ray casts (groundY)
   }
 
-  /** The player's car this step: drives it with the intents, then writes back where Rapier put it. */
-  step(c: Car, thr: number, steer: number, brake: boolean, dt: number, others: readonly Car[] = []) {
+  /** The player's car this step: drives it with the intents, and writes back where Rapier put it last step. */
+  step(c: Car, thr: number, steer: number, brake: boolean, dt: number) {
+    // step() runs before the shared world steps, so the body holds the previous step's result: read it back now. A car
+    // the game moved since (or another car) keeps where the game put it, and place() puts the body there.
+    if (this.body && c === this.bound && Math.hypot(c.x - this.lastX, c.z - this.lastZ) <= 0.5) {
+      const body = this.body;
+      let t = body.translation();
+      const h = headingOf(body.rotation());
+      // as drive() keeps the car inside the world: past the terrain's edge there is no ground, and the body would fall
+      _edge.x = t.x;
+      _edge.z = t.z;
+      clampInside(this.deps.bounds, _edge, EDGE_M);
+      if (_edge.x !== t.x || _edge.z !== t.z) {
+        body.setTranslation({ x: _edge.x, y: t.y, z: _edge.z }, true);
+        t = body.translation();
+      }
+      c.x = this.lastX = t.x;
+      c.z = this.lastZ = t.z;
+      c.h = h;
+      c.vh = Math.atan2(body.linvel().x, -body.linvel().z);
+      c.v = this.forwardSpeed(c);
+      c.slip = wrapAngle(c.h - c.vh);
+      c.drift = this.drift;
+      c.charge = this.charge;
+      c.boost = this.boost;
+      c.loose = this.loose;
+      c.thr = thr;
+      c.st = steer;
+    }
     let carried: Carried | null = null;
     if (this.body && this.builtGen !== RAPIER_DRIVE.generation) {
       // a mass or chassis change: the driven body goes, and place() makes one with the new numbers. When it is this car's
@@ -128,14 +147,9 @@ export class RapierDrive {
           boost: this.boost,
           loose: this.loose,
         };
-      if (this.controller) this.world.removeVehicleController(this.controller);
+      if (this.controller) this.host.world.removeVehicleController(this.controller);
       this.controller = null;
-      // a car left before the change (tuned on foot) keeps its body as a parked car, roll and all, as place() does
-      // when you switch cars; it keeps the mass it was made with, as the parked cars already there do
-      if (c !== this.bound && this.bound) {
-        this.fullHeight(old, this.bound, old.mass()); // read before fullHeight takes its colliders, which hold the mass
-        this.parked.set(this.bound, { body: old, x: this.bound.x, z: this.bound.z });
-      } else this.world.removeRigidBody(old);
+      this.host.world.removeRigidBody(old);
       this.body = null;
       this.bound = null;
     }
@@ -175,8 +189,7 @@ export class RapierDrive {
     // the brake isn't used while sliding, as in drive()
     if (!brake) this.brakeSpent = false;
     const braking = brake && !this.drift && !this.brakeSpent;
-    const brakeInput = (RAPIER_DRIVE.BRAKE_PER_1200_KG * RAPIER_DRIVE.MASS_KG) / MEASURED_AT_KG; // what a brake stops is the mass
-    for (let i = 0; i < 4; i++) ctl.setWheelBrake(i, braking ? brakeInput : 0);
+    for (let i = 0; i < 4; i++) ctl.setWheelBrake(i, braking ? brakeInput() : 0);
     // the numbers the registry tunes (sim/rapier-drive-tunables.ts) are set every step, so a change applies at once
     for (let i = 0; i < 4; i++) {
       ctl.setWheelFrictionSlip(i, RAPIER_DRIVE.WHEEL_FRICTION);
@@ -199,50 +212,36 @@ export class RapierDrive {
     const { pull } = this,
       isPulled = pull.ax !== 0 || pull.az !== 0;
     for (const i of REAR) ctl.setWheelEngineForce(i, (RAPIER_DRIVE.MASS_KG * a) / 2); // the two driven wheels share the push
-    this.syncParked(c, others);
-    this.acc += dt;
     if (this.shove.x !== 0 || this.shove.z !== 0) {
       body.applyImpulse({ x: RAPIER_DRIVE.MASS_KG * this.shove.x, y: 0, z: RAPIER_DRIVE.MASS_KG * this.shove.z }, true);
       this.shove.x = this.shove.z = 0;
     }
-    while (this.acc >= STEP_S) {
-      if (isPulled)
-        body.applyImpulse(
-          { x: RAPIER_DRIVE.MASS_KG * pull.ax * STEP_S, y: 0, z: RAPIER_DRIVE.MASS_KG * pull.az * STEP_S },
-          true,
-        );
-      ctl.updateVehicle(STEP_S);
-      this.world.step();
-      this.acc -= STEP_S;
-    }
-    let t = body.translation();
-    const h = headingOf(body.rotation());
-    // as drive() keeps the car inside the world: past the terrain's edge there is no ground, and the body would fall
-    _edge.x = t.x;
-    _edge.z = t.z;
-    clampInside(this.deps.bounds, _edge, EDGE_M);
-    if (_edge.x !== t.x || _edge.z !== t.z) {
-      body.setTranslation({ x: _edge.x, y: t.y, z: _edge.z }, true);
-      t = body.translation();
-    }
-    this.writeParked();
-    c.x = this.lastX = t.x;
-    c.z = this.lastZ = t.z;
-    c.h = h;
-    c.vh = Math.atan2(body.linvel().x, -body.linvel().z);
-    c.v = this.forwardSpeed(c);
-    c.slip = wrapAngle(c.h - c.vh);
-    c.drift = this.drift;
-    c.charge = this.charge;
-    c.boost = this.boost;
-    c.loose = this.loose;
-    c.thr = thr;
-    c.st = steer;
+    if (isPulled)
+      body.applyImpulse(
+        { x: RAPIER_DRIVE.MASS_KG * pull.ax * STEP_S, y: 0, z: RAPIER_DRIVE.MASS_KG * pull.az * STEP_S },
+        true,
+      );
+    ctl.updateVehicle(STEP_S, undefined, CHASSIS_GROUPS); // the shared world steps next (rapier-run.ts), so this is the one vehicle update per step
+    this.drove = true;
   }
 
-  /** Calls `placeCar` for each parked car that is a body now, for the model to be placed by. */
-  forEachMoved(placeCar: (c: Car) => void) {
-    for (const o of this.parked.keys()) placeCar(o);
+  /**
+   * Once every step, before the shared world steps: the car the body was made for, left standing (on foot, in the garage,
+   * in another car), keeps its springs and brakes, so it rests on its wheels instead of sinking onto its box and sliding
+   * down a slope on it. Does nothing in a step where step() drove it.
+   */
+  hold() {
+    if (this.drove) {
+      this.drove = false;
+      return;
+    }
+    const ctl = this.controller;
+    if (!ctl || !this.body) return;
+    for (let i = 0; i < 4; i++) {
+      ctl.setWheelEngineForce(i, 0);
+      ctl.setWheelBrake(i, brakeInput());
+    }
+    ctl.updateVehicle(STEP_S, undefined, CHASSIS_GROUPS);
   }
 
   /** Pulls the player's car this hard (m/s², along the ground) in every step from now on, until told 0, 0. */
@@ -259,28 +258,21 @@ export class RapierDrive {
 
   /** The game removed this car: its body leaves the world, so it isn't an invisible obstacle. */
   remove(c: Car) {
-    const e = this.parked.get(c);
-    if (e) {
-      this.world.removeRigidBody(e.body);
-      this.parked.delete(c);
-    }
-    if (c === this.bound && this.body) {
-      if (this.controller) this.world.removeVehicleController(this.controller);
-      this.world.removeRigidBody(this.body);
-      this.controller = null;
-      this.body = null;
-      this.bound = null;
-    }
+    if (c !== this.bound || !this.body) return;
+    if (this.controller) this.host.world.removeVehicleController(this.controller);
+    this.host.world.removeRigidBody(this.body);
+    this.controller = null;
+    this.body = null;
+    this.bound = null;
+    this.host.setDynamicDriven(null);
   }
 
   /**
-   * The body's position and orientation, for the car it was made for, while that car is where the body left it: a car that
-   * rolled keeps its roll when it's left, and its model shows the body's pose: `position` is where the model's origin
-   * goes (on the ground under the body's centre, tilted with it). Null when the body isn't this car's.
+   * The body's position and orientation, for the car it was made for, while that car is where the body left it: its model
+   * shows the body's pose: `position` is where the model's origin goes (on the ground under the body's centre, tilted with
+   * it). Null when the body isn't this car's.
    */
   poseOf(c: Car) {
-    const e = this.parked.get(c);
-    if (e) return this.originOf(e.body);
     if (!this.body || c !== this.bound || Math.hypot(c.x - this.lastX, c.z - this.lastZ) > 0.5) return null;
     return this.originOf(this.body);
   }
@@ -300,67 +292,6 @@ export class RapierDrive {
     };
   }
 
-  // a parked or left car near the player's car becomes a body (its model is placed by the body while it's one); a level one far
-  // off stops being one, and a rolled one stays one, so its roll isn't lost. A parked car the game moved is put back
-  // where the game has it.
-  private syncParked(c: Car, others: readonly Car[]) {
-    for (const o of others) {
-      if (o === c || (o.mode !== CarMode.PARKED && o.mode !== CarMode.IDLE)) continue;
-      const d = Math.hypot(o.x - c.x, o.z - c.z);
-      const e = this.parked.get(o);
-      if (!e && d < PARKED_IN_M) this.addParked(o);
-      else if (e && d > PARKED_OUT_M && levelOf(e.body)) {
-        this.world.removeRigidBody(e.body);
-        this.parked.delete(o);
-      }
-      const f = this.parked.get(o);
-      if (f && Math.hypot(o.x - f.x, o.z - f.z) > 0.5) {
-        f.body.setTranslation({ x: o.x, y: this.deps.heightAt(o.x, o.z) + GROUND_TO_CENTRE_M + 0.02, z: o.z }, true);
-        f.body.setRotation({ x: 0, y: Math.cos(o.h / 2), z: 0, w: Math.sin(o.h / 2) }, true);
-        f.x = o.x;
-        f.z = o.z;
-      }
-    }
-  }
-
-  private addParked(o: Car) {
-    const body = this.world.createRigidBody(this.R.RigidBodyDesc.dynamic());
-    this.fullHeight(body, o);
-    body.setTranslation({ x: o.x, y: this.deps.heightAt(o.x, o.z) + GROUND_TO_CENTRE_M + 0.02, z: o.z }, true);
-    body.setRotation({ x: 0, y: Math.cos(o.h / 2), z: 0, w: Math.sin(o.h / 2) }, true);
-    this.parked.set(o, { body, x: o.x, z: o.z });
-  }
-
-  // a car's whole height as its one collider (replacing the driven chassis box): from its wheels' bottom to its roof, so
-  // it rests on the ground and rolls onto its roof instead of sinking
-  private fullHeight(body: RAPIER.RigidBody, o: Car, massKg = RAPIER_DRIVE.MASS_KG) {
-    for (let i = body.numColliders() - 1; i >= 0; i--) this.world.removeCollider(body.collider(i), false);
-    this.world.createCollider(
-      this.R.ColliderDesc.cuboid(o.T.widthM / 2, 0.7, o.T.lengthM / 2)
-        .setTranslation(0, -0.03, 0)
-        .setMass(massKg),
-      body,
-    );
-  }
-
-  // where the parked bodies went this step, for the cars (and so their models) to follow
-  private writeParked() {
-    for (const [o, e] of this.parked) {
-      const t = e.body.translation();
-      o.x = e.x = t.x;
-      o.z = e.z = t.z;
-      o.h = o.vh = headingOf(e.body.rotation());
-      o.v = 0;
-    }
-  }
-
-  // only the unit test reads it, to check the terrain's orientation: a ray dropped from far above
-  // fallow-ignore-next-line unused-class-member
-  groundY(x: number, z: number) {
-    const hit = this.world.castRay(new this.R.Ray({ x, y: 1000, z }, { x: 0, y: -1, z: 0 }), 2000, true);
-    return hit ? 1000 - hit.timeOfImpact : NaN;
-  }
-
   // Speed along the car's heading: forward is (sin h, −cos h) in the game's xz.
   private forwardSpeed(c: Car) {
     const lv = (this.body as RAPIER.RigidBody).linvel();
@@ -370,24 +301,16 @@ export class RapierDrive {
   // Makes the body for c, or puts the one there is back where c is, with c's speed and heading.
   private place(c: Car) {
     const { heightAt } = this.deps;
+    const world = this.host.world;
     if (c !== this.bound) {
       this.drift = this.charge = this.boost = this.loose = 0; // a new car starts with no slide
-      if (this.controller) this.world.removeVehicleController(this.controller);
+      if (this.controller) world.removeVehicleController(this.controller);
       this.controller = null;
-      // the car left keeps its body, roll and all, as a parked car with the whole car's height
-      if (this.body && this.bound) {
-        this.fullHeight(this.body, this.bound);
-        this.parked.set(this.bound, { body: this.body, x: this.bound.x, z: this.bound.z });
-      }
-      // a parked car that's driven now stops being a parked body: its driven body is made fresh
-      const old = this.parked.get(c);
-      if (old) {
-        this.world.removeRigidBody(old.body);
-        this.parked.delete(c);
-      }
-      this.body = this.world.createRigidBody(this.R.RigidBodyDesc.dynamic().setCanSleep(false));
+      // the car left is the shared world's to follow as a kinematic body again (setDynamicDriven), not ours
+      if (this.body) world.removeRigidBody(this.body);
+      this.body = world.createRigidBody(this.R.RigidBodyDesc.dynamic().setCanSleep(false));
       this.builtGen = RAPIER_DRIVE.generation;
-      this.world.createCollider(
+      world.createCollider(
         this.R.ColliderDesc.cuboid(c.T.widthM / 2, CHASSIS_HALF_H_M, c.T.lengthM / 2)
           .setTranslation(0, RAPIER_DRIVE.CHASSIS_OFFSET_Y_M, 0)
           .setMassProperties(
@@ -397,12 +320,14 @@ export class RapierDrive {
             { x: 0, y: RAPIER_DRIVE.CENTRE_OF_MASS_Y_M - RAPIER_DRIVE.CHASSIS_OFFSET_Y_M, z: 0 },
             boxInertia(RAPIER_DRIVE.MASS_KG, c.T.widthM, 2 * CHASSIS_HALF_H_M, c.T.lengthM),
             { x: 0, y: 0, z: 0, w: 1 },
-          ),
+          )
+          .setCollisionGroups(CHASSIS_GROUPS),
         this.body,
       );
-      this.controller = this.world.createVehicleController(this.body);
+      this.controller = world.createVehicleController(this.body);
       this.wheels(c);
       this.bound = c;
+      this.host.setDynamicDriven(c, this.body);
     }
     const body = this.body as RAPIER.RigidBody,
       y = heightAt(c.x, c.z) + SUSPENSION_M + WHEEL_RADIUS_M - CONNECT_Y_M;
@@ -452,51 +377,9 @@ export class RapierDrive {
       ctl.setWheelSideFrictionStiffness(i, 1);
     }
   }
-
-  // The terrain as two triangles per grid cell. shortcut: a heightfield collider would be cheaper, but this Rapier build
-  // panics in its constructor (any input), so a trimesh of the same samples stands in for it.
-  private terrainDesc() {
-    const {
-        heightAt,
-        bounds: [x0, z0, x1, z1],
-        nx,
-        nz,
-      } = this.deps,
-      vertices = new Float32Array(nx * nz * 3),
-      indices = new Uint32Array((nx - 1) * (nz - 1) * 6);
-    for (let i = 0; i < nz; i++)
-      for (let j = 0; j < nx; j++) {
-        const x = x0 + (j * (x1 - x0)) / (nx - 1),
-          z = z0 + (i * (z1 - z0)) / (nz - 1);
-        vertices.set([x, heightAt(x, z), z], (i * nx + j) * 3);
-      }
-    let t = 0;
-    for (let i = 0; i < nz - 1; i++)
-      for (let j = 0; j < nx - 1; j++) {
-        const a = i * nx + j,
-          b = a + 1,
-          c = a + nx,
-          d = c + 1;
-        indices.set([a, c, b, b, c, d], t);
-        t += 6;
-      }
-    return this.R.ColliderDesc.trimesh(vertices, indices);
-  }
-
-  // The footprint's corners, from the ground under each up to the top of the walls, as one convex hull.
-  private hullOf(b: { p: number[]; h: number }) {
-    const pts: number[] = [];
-    for (let i = 0; i < b.p.length; i += 2) {
-      const x = b.p[i],
-        z = b.p[i + 1],
-        g = this.deps.heightAt(x, z);
-      pts.push(x, g, z, x, g + b.h, z); // shortcut: each corner's own ground sets its base, not the lowest one under the house
-    }
-    return this.R.ColliderDesc.convexHull(new Float32Array(pts));
-  }
 }
 
-/** The drive for the player's car, in a world of its own. R must already be initialised (main.ts loads it). */
-export function makeRapierDrive(R: Rapier, deps: RapierDeps): RapierDrive {
-  return new RapierDrive(R, deps);
+/** The drive for the player's car, in the shared world. R must already be initialised (main.ts loads it). */
+export function makeRapierDrive(R: Rapier, host: DriveHost, deps: RapierDeps): RapierDrive {
+  return new RapierDrive(R, host, deps);
 }

@@ -21,7 +21,7 @@ export const LAB_EXPERIMENTS = [
   {
     id: 'rapier-drive',
     name: 'Rapier driving',
-    cost: 'No download (every player loads the physics engine already); a second physics world of the terrain and the houses, built once at the start and stepped while you drive',
+    cost: "No download (every player loads the physics engine already); the player's car is a dynamic body in the shared physics world, driven with Rapier's ray-cast vehicle",
   },
   {
     id: 'multiplayer',
