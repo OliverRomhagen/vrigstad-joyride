@@ -19,6 +19,11 @@ export interface LabExperiment {
 export const LAB_EXPERIMENTS = [
   { id: 'hello', name: 'Hello lab', cost: 'Nothing: logs one line, as the smallest example of a gate' },
   {
+    id: 'rapier-drive',
+    name: 'Rapier driving',
+    cost: "No download (every player loads the physics engine already); the player's car is a dynamic body in the shared physics world, driven with Rapier's ray-cast vehicle",
+  },
+  {
     id: 'multiplayer',
     name: 'Multiplayer',
     cost: 'Nothing to download: shows the players of other tabs of this browser (?room= names the room), with &net=webrtc a friend you swap invite codes with, or with &net=relay everyone with the link, through our relay server',

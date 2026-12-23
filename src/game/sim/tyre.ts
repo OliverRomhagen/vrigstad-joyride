@@ -1,7 +1,7 @@
 // The tyre model ported from drive-v5 (#1997): one wheel's load, surface and slip go through a combined-slip friction
 // circle and a slip→grip curve that peaks then falls to a sliding grip, and its grip falls off sub-linearly with load.
 // Pure: no three.js, no DOM, no Rapier; plain numbers. The chassis, suspension and weight transfer are Rapier's; this
-// module only turns one wheel's state into a force. drive-v5's wet and flat-tyre branches were dropped: the game has neither.
+// module only turns one wheel's state into a force. drive-v5's wet and flat-tyre branches were dropped: the lab has neither.
 import { Surface } from '#world/data';
 
 /** A car's tyre numbers, shared by all four wheels: the car's own instance is CAR_TYRE (rapier-drive-tunables.ts). */

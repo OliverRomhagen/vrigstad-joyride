@@ -377,7 +377,7 @@ export class PhysicsWorld {
   /** the car the player drives, as `follow` was last told; null on foot */
   private yours: CarBody | null = null;
   /**
-   * the car whose body is simulated outside this world (the player's dynamic chassis, rapier-drive.ts): `follow` leaves it
+   * the car whose body is simulated outside this world (the lab's dynamic chassis, rapier-drive.ts): `follow` leaves it
    * to its own body instead of making it a kinematic capsule. Null when no car is driven that way.
    */
   private dynamicDriven: CarBody | null = null;
@@ -532,7 +532,7 @@ export class PhysicsWorld {
     return this.stepCount;
   }
 
-  /** the Rapier world itself, for code that builds its own bodies in it (rapier-drive.ts) */
+  /** the Rapier world itself, for a lab that builds its own bodies in it (rapier-drive.ts) */
   get world(): InstanceType<Rapier['World']> {
     return this.rapierWorld;
   }
@@ -545,7 +545,7 @@ export class PhysicsWorld {
   }
 
   /**
-   * Marks `car` as simulated outside this world by `body` (the player's dynamic chassis, made in this world), so `follow`
+   * Marks `car` as simulated outside this world by `body` (the lab's dynamic chassis, made in this world), so `follow`
    * leaves it to that body, or null to let it be a kinematic capsule again. A kinematic body already made for it is
    * removed. The anchored props the body is about to hit, or touches, come loose, as a kinematic car knocks them. The
    * body's collider is the car's, as a capsule's is: a shot or a look that meets it meets that car, and one from inside
