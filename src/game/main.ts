@@ -84,7 +84,7 @@ import { treeSpots } from '#world/trees';
 import { layoutShore } from '#world/shore';
 import { Water } from '#world/water';
 import { WaterBodies } from '#world/water-shapes';
-import { type Car, CarMode, Fleet, newCar, registerFlatTyreCommand, TURBO_AT } from './cars';
+import { type Car, CarMode, Fleet, newCar, ON_ROAD_M, RAM_MS, registerFlatTyreCommand, TURBO_AT } from './cars';
 import { LightsMode, lampState, lampsOff, lightLevel, lightsModeOf } from './car-lamps';
 import { CarBeams } from './render/car-beams';
 import { CarGlow } from './render/car-glow';
@@ -581,6 +581,7 @@ function addCar(type: CarType, x: number, z: number, h: number, mode: CarMode, a
   const T = specFor(type, vehicleDefinition(assetId ?? null));
   return fleet.add(carMeshes.attach(newCar(type, x, z, h, mode, T, colour ?? pick(newCarPaints(T)), assetId ?? null), assetId ?? undefined));
 }
+function rammedPolice(c: Car) { if (c === game.pcar && game.ramCool <= 0) { game.ramCool = 6; wanted.addStar(pickLine(WANTED_LINES) + ' Ramming a police car. That will not help.', RadioEvent.RAMMED); } }   // c hit a police car fast: a star, if c is yours, once in 6 s
 function removeCar(c: Car) { liveRapierDrive()?.remove(c); carMeshes.detach(meshed(c)); fleet.remove(c); }
 let boundaryIndex: BoundaryIndex | null = null;   // the hedges, fences and walls cars drive into, once the plots are laid out further down (#401)
 // c hit o, or a wall, at `impact` m/s, touching at `at`: the damage, and what you hear and feel; the glass is heard breaking when the hit cracks it
@@ -588,7 +589,7 @@ function crashCar(c: Car, o: Car | null, impact: number, at: { x: number; z: num
 const fleet = new Fleet({ roads, buildings, water, bounds: BOUNDS, onTrack: (x, z) => raceTrack.onTrack(x, z), groundAt, canLaunch: (x, z) => raceTrack.launchAt(x, z), rnd, paceRnd: makeRnd(4117), pick, addCar: (t, x, z, h, m, model, colour) => addCar(t, x, z, h, m, model as VehicleId | null | undefined, colour), placeCar: c => loop.placeAfterSteps(c), crash: crashCar,
   canPark: (x, z) => streetIndex!.surfaceAt(x, z) === null,   // streetIndex is built before parkCars runs
   boundariesTouching: (x, z, r) => boundaryIndex?.touching(x, z, r) ?? 0,
-  rammed: c => { if (c === game.pcar && game.ramCool <= 0) { game.ramCool = 6; wanted.addStar(pickLine(WANTED_LINES) + ' Ramming a police car. That will not help.', RadioEvent.RAMMED); } },
+  rammed: c => rammedPolice(c),
   get player() { return player; }, get inCar() { return game.inCar; } });
 const cars = fleet.cars as RenderedCar[], drive = fleet.drive.bind(fleet), advance = fleet.advance.bind(fleet), spawnTraffic = fleet.spawnTraffic.bind(fleet), updateTraffic = fleet.updateTraffic.bind(fleet);
 const selectedVehicle = vehicleDefinition(new URLSearchParams(location.search).get('vehicle'));
@@ -1335,7 +1336,7 @@ const startRapier = () => fencesBuilt.catch(() => NO_FENCES).then(fences => star
   loadRapier()   // the Rapier the shared world loaded, not a second copy
     .then(({ R }) => {
       const host = rapierLab?.world;
-      if (host) rapierDrive = makeRapierDrive(R, host, { heightAt: hAt, bounds: BOUNDS, surfaceAt: (x, z) => surfaceUnder(x, z), onTrack: (x, z) => raceTrack.onTrack(x, z), inWater, crash: (c, hit, impact, at) => crashCar(c, cars.find(o => o === hit) ?? null, impact, at) });   // the tyres grip on what is laid under them, paving or a car park, as the tyre sound hears it, not grass off every carriageway
+      if (host) rapierDrive = makeRapierDrive(R, host, { heightAt: hAt, bounds: BOUNDS, surfaceAt: (x, z) => surfaceUnder(x, z), onTrack: (x, z) => raceTrack.onTrack(x, z), onRoad: (x, z) => roads.nearestRoad(x, z).d < ON_ROAD_M, inWater, crash: (c, hit, impact, at, speed) => { const o = cars.find(o => o === hit) ?? null; crashCar(c, o, impact, at); if (o?.mode === CarMode.POLICE && speed > RAM_MS) rammedPolice(c); } });   // the tyres grip on what is laid under them, paving or a car park, as the tyre sound hears it, not grass off every carriageway
       // after the shared world's own step update, which joined the loop before this: the car takes the body's new pose in the same step
       loop.addStepUpdate(() => { const d = liveRapierDrive(); d?.readBack(); d?.remember(); });
     })

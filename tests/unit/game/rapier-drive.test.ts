@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Car, DRIVING, NO_FLAT, WHEEL } from '#game/cars';
+import { type Car, DRIVING, NO_FLAT, RAM_MS, REVERSE_TOP_MS, WATER_TOP_MS, WHEEL } from '#game/cars';
 import { DMG_MAX } from '#game/health';
 import { type DriveHost, makeRapierDrive, type RapierDeps } from '#game/rapier-drive';
 import { STEP_S } from '#game/sim/fixed-step';
@@ -15,11 +15,11 @@ await R.init();
 
 // A bare Rapier world in place of the shared PhysicsWorld: gravity and a large flat ground at y = 0, and the shared
 // world's externally-driven-car flag as a no-op (there are no kinematic cars here).
-function makeHost(): DriveHost {
+function makeHost(halfM = 200): DriveHost {
   const world = new R.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = STEP_S;
   const ground = world.createRigidBody(R.RigidBodyDesc.fixed());
-  world.createCollider(R.ColliderDesc.cuboid(200, 1, 200).setTranslation(0, -1, 0), ground);
+  world.createCollider(R.ColliderDesc.cuboid(halfM, 1, halfM).setTranslation(0, -1, 0), ground);
   return { world, setDynamicDriven: () => {} };
 }
 
@@ -44,6 +44,7 @@ const car = () =>
       widthM: 1.7,
       acc: 7,
       max: 38,
+      off: 0.5,
       handling: { wheelbaseM: 2.8, rearAxleM: 1.35 },
     },
   }) as unknown as Car; // test-only: the fields the Rapier model doesn't read are left out
@@ -424,8 +425,15 @@ describe('rapier drive', () => {
       heightAt: () => 0,
     };
     const hits: (object | null)[] = [],
+      speeds: number[] = [],
       w = new PhysicsWorld(R, { data: makeWorld({}), heightfield, props: [] }),
-      drive = makeRapierDrive(R, w, { ...flat, crash: (_c, hit) => hits.push(hit) }),
+      drive = makeRapierDrive(R, w, {
+        ...flat,
+        crash: (_c, hit, _impact, _at, speed) => {
+          hits.push(hit);
+          speeds.push(speed);
+        },
+      }),
       c = car(),
       other = { ...car(), z: -20 } as Car; // parked in the way
     for (let i = 0; i < 4 * 60 && hits.length === 0; i++) {
@@ -435,6 +443,8 @@ describe('rapier drive', () => {
       drive.readBack();
     }
     expect(hits[0]).toBe(other);
+    // the speed it hit at, not what the hit left it: fast enough to ram, as drive()'s rule for a police car reads it
+    expect(speeds[0]).toBeGreaterThan(RAM_MS);
     w.dispose();
   });
 
@@ -797,6 +807,82 @@ describe('rapier drive', () => {
       host.world.step();
     }
     expect(hits).toEqual([]);
+  });
+
+  it("backs up no faster than drive()'s top speed in reverse", () => {
+    const rig = makeRig(wide),
+      c = car();
+    run(rig, c, -1, 0, 8);
+    expect(c.v).toBeLessThan(-REVERSE_TOP_MS + 1); // it got there
+    expect(c.v).toBeGreaterThan(-REVERSE_TOP_MS - 0.3); // and no further: without the cap it passes 20 m/s
+  });
+
+  it("is held to its off-road share off the road, a better one on Hagabanan's dirt, and to a wade in water", () => {
+    // 12 s at full throttle reaches each limit, and about 400 m: a ground and a world wide enough for it
+    const topOn = (deps: RapierDeps) => {
+      const host = makeHost(700),
+        rig = { host, drive: makeRapierDrive(R, host, { ...deps, bounds: [-600, -600, 600, 600] }) },
+        c = car();
+      run(rig, c, 1, 0, 12);
+      return c.v;
+    };
+    const road = topOn(wide),
+      grass = topOn({ ...wide, onRoad: () => false }),
+      dirt = topOn({ ...wide, onRoad: () => false, onTrack: () => true }),
+      wet = topOn({ ...wide, inWater: () => true });
+    expect(grass).toBeLessThan(38 * 0.5 + 0.5); // T.off: half its top speed
+    expect(grass).toBeGreaterThan(38 * 0.5 - 2);
+    expect(dirt).toBeGreaterThan(grass + 2); // the dirt share: three quarters
+    expect(dirt).toBeLessThan(38 * 0.75 + 0.5);
+    expect(road).toBeGreaterThan(dirt + 2);
+    expect(wet).toBeLessThan(WATER_TOP_MS + 0.3);
+  });
+
+  it('a car left standing that something else moves is let go, and is met where it is, not where it stood', () => {
+    const heightfield: PhysicsWorldOptions['heightfield'] = {
+      nx: 41,
+      nz: 41,
+      sampleCoordX: i => -100 + i * 5,
+      sampleCoordZ: j => -100 + j * 5,
+      sampleHeight: () => 0,
+      heightAt: () => 0,
+    };
+    const w = new PhysicsWorld(R, { data: makeWorld({}), heightfield, props: [] }),
+      drive = makeRapierDrive(R, w, flat),
+      c = car(),
+      hit = newSegmentHit();
+    for (let i = 0; i < 30; i++) {
+      drive.step(c, 0, 0, false, STEP_S);
+      w.follow([c], null, c, c);
+      w.step();
+      drive.readBack();
+    }
+    // on foot beside it: held, not driven
+    for (let i = 0; i < 30; i++) {
+      drive.hold();
+      w.follow([c], null, c, null);
+      w.step();
+      drive.readBack();
+    }
+    expect(drive.poseOf(c)).not.toBeNull(); // still its body while nothing else moves it
+    const stoodZ = c.z;
+    // a friend drives off in it, a little each step: the body neither pulls it back nor stays behind as the car
+    for (let i = 0; i < 30; i++) {
+      c.z -= 0.2;
+      drive.hold();
+      w.follow([c], null, c, null);
+      w.step();
+      drive.readBack();
+    }
+    expect(c.z).toBeCloseTo(stoodZ - 6, 5);
+    expect(drive.poseOf(c)).toBeNull();
+    expect(w.castSegment(-10, 1, stoodZ, 10, 1, stoodZ, null, hit)).toBe(false); // nothing left where it stood
+    expect(w.castSegment(-10, 1, c.z, 10, 1, c.z, null, hit)).toBe(true); // and it is met where it is
+    expect(hit.car).toBe(c);
+    // driven again, it gets a body of its own once more
+    drive.step(c, 0, 0, false, STEP_S);
+    expect(drive.poseOf(c)).not.toBeNull();
+    w.dispose();
   });
 
   it('removing the driven car drops its body', () => {

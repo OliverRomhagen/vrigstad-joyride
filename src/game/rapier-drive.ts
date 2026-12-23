@@ -24,7 +24,7 @@ import {
 } from '#game/sim/upgrades';
 import { clampInside } from '#world/bounds';
 import { Surface, type WorldBounds } from '#world/data';
-import { type Car, DRIVING, flatPull, NO_FLAT, TURBO_AT, TURBO_S } from './cars';
+import { type Car, DRIVING, flatPull, NO_FLAT, REVERSE_TOP_MS, TURBO_AT, TURBO_S, WATER_TOP_MS } from './cars';
 import { topSpeedShare, wrecked } from './health';
 
 const WHEEL_RADIUS_M = 0.33;
@@ -126,13 +126,16 @@ export interface RapierDeps {
   bounds: WorldBounds;
   /** whether (x, z) is on Hagabanan's dirt, where the dirt-grip parts count, as in drive() */
   onTrack?(x: number, z: number): boolean;
+  /** whether (x, z) is on a road, as drive() reads it: off it, on grass or dirt, a car is held to its off-road share. Absent, everywhere is road */
+  onRoad?(x: number, z: number): boolean;
   /** whether (x, z) is in water, which puts a turbo out and stops a slide, as in drive() */
   inWater?(x: number, z: number): boolean;
   /**
    * the car hit something at `impactMs` (the sudden change of speed at its corners, m/s), its body at `at`: the damage and
-   * what you hear and feel. `hit` is the other car's body if it was one (DriveHost.carOfCollider), else null
+   * what you hear and feel. `hit` is the other car's body if it was one (DriveHost.carOfCollider), else null, and
+   * `speedMs` the car's speed just before the hit (m/s), as drive()'s rule for ramming a police car reads it
    */
-  crash?(c: Car, hit: object | null, impactMs: number, at: { x: number; z: number }): void;
+  crash?(c: Car, hit: object | null, impactMs: number, at: { x: number; z: number }, speedMs: number): void;
 }
 
 /** What RapierDrive needs of the shared world: its Rapier world, and leaving the driven car to its own body. */
@@ -205,6 +208,7 @@ export class RapierDrive {
   private readonly speedAfter = { x: 0, z: 0, yaw: 0 }; // the body's speed along the ground and its turn (rad/s) as step() left it, before the world stepped
   private hasSpeedAfter = false; // set by step(), used up by the next read-back: a hit is only read across one world step
   private drove = false; // step() drove the car in this step, so hold() leaves it be
+  private stepped = false; // step() ran since the last read-back: a car not driven that something else moved is let go
   private readonly pull = { ax: 0, az: 0 }; // a line pulling the player's car (m/s², along the ground): Entrahaken's tow
   // what the car's parts make of its tyres' grip this step, as drive()'s: `all` everywhere, and `off` on top of it off
   // paving. Plain numbers, so tyres() reads them without an object made each step
@@ -227,7 +231,15 @@ export class RapierDrive {
    * place() puts the body there.
    */
   readBack() {
-    const c = this.bound;
+    const c = this.bound,
+      driven = this.stepped;
+    this.stepped = false;
+    // a car left standing that something else moved (a friend who drove off in it, traffic nudging it) is theirs to move:
+    // its body is let go, or it would put the car back and stand where the car no longer is, meeting shots for it there
+    if (this.body && c && !driven && (c.x !== this.lastX || c.z !== this.lastZ)) {
+      this.release();
+      return;
+    }
     if (this.body && c && Math.hypot(c.x - this.lastX, c.z - this.lastZ) <= MOVED_BY_GAME_M) {
       const body = this.body;
       let t = body.translation();
@@ -266,7 +278,7 @@ export class RapierDrive {
             (Math.abs(body.angvel().y - this.speedAfter.yaw) * c.T.lengthM) / 2;
         if (hit > CRASH_DV_MS) {
           this.drift = this.loose = this.boost = 0; // a hit ends the slide, and the turbo with it, as a wall does in drive()
-          this.deps.crash?.(c, this.carTouching(body), hit, t);
+          this.deps.crash?.(c, this.carTouching(body), hit, t, Math.hypot(this.speedAfter.x, this.speedAfter.z));
         }
       }
       this.hasSpeedAfter = false;
@@ -305,7 +317,9 @@ export class RapierDrive {
 
   /** The player's car this step: drives it with the intents, and writes back where Rapier put it last step. */
   step(c: Car, thr: number, steer: number, brake: boolean, _dt: number) {
+    this.stepped = true; // driven: where the game put the car, it is placed below, not let go
     this.readBack();
+    this.stepped = true; // and the read-back after this step's world step reads it as driven too
     let carried: Carried | null = null;
     if (this.body && this.builtGen !== RAPIER_DRIVE.generation) {
       // a mass or chassis change: the driven body goes, and place() makes one with the new numbers. When it is this car's
@@ -339,8 +353,14 @@ export class RapierDrive {
     const acc = accelOf(c),
       // with Plåt-Pelle's engine tune and the EPA's limiter switch, as drive() has them: the engine pulls by it
       top = topSpeedOf(c),
-      // and the speed it is held to: lower with damage and a flat tyre, as drive()'s limit is; 0 wrecked, braked to a stop
-      limit = top * topSpeedShare(c.dmg) * (c.flat === NO_FLAT ? 1 : DRIVING.FLAT_TOP);
+      road = this.deps.onRoad?.(c.x, c.z) ?? true,
+      dirt = !road && (this.deps.onTrack?.(c.x, c.z) ?? false),
+      // and the speed it is held to, as drive()'s limit is: its off-road share on grass, a better one on Hagabanan's
+      // dirt, a wade in water, and lower with damage and a flat tyre; 0 wrecked, braked to a stop
+      limit =
+        (c.wet ? WATER_TOP_MS : top * (road ? 1 : dirt ? c.T.off + (1 - c.T.off) * DRIVING.DIRT_SHARE : c.T.off)) *
+        topSpeedShare(c.dmg) *
+        (c.flat === NO_FLAT ? 1 : DRIVING.FLAT_TOP);
     const v = this.forwardSpeed(c);
     c.brk = brake || (thr < 0 && v > 0.5); // the brake lights, and the tyre and engine sounds' braking, as drive() has them
     // drive()'s slide: Space and a steer at speed start one; letting go of Space ends it, and a slide long enough charges
@@ -441,12 +461,15 @@ export class RapierDrive {
     if (this.drift) a = 0;
     else if (braking) a = 0;
     else if (thr > 0) a = acc * (1 - (0.6 * Math.max(0, v)) / top) * thr;
-    else if (thr < 0) a = (v > 0.5 ? DRIVING.COUNTER_MS2 : acc * 0.6) * thr;
+    else if (thr < 0)
+      a = v > 0.5 ? DRIVING.COUNTER_MS2 * thr : v > -REVERSE_TOP_MS ? acc * 0.6 * thr : 0; // reverse pushes up to drive()'s top speed backing up
     else if (Math.abs(v) > 0.05) a = -Math.sign(v) * 2;
     if (this.boost > 0 && v < limit * DRIVING.TURBO_TOP) a += DRIVING.TURBO_ACC;
     // never more than this step's speed, so a car braked to a stop isn't pushed back past it
     if (v > limit * (this.boost > 0 ? DRIVING.TURBO_TOP : 1))
       a -= Math.min(RAPIER_DRIVE.OVERSPEED_BRAKE_MS2, v / STEP_S); // pulled by a line too, as drive() keeps it: a car faster than this stretches the line until it snaps
+    // backing up faster than drive() lets a car, down a hill, it is braked back to it
+    if (v < -REVERSE_TOP_MS) a += Math.min(RAPIER_DRIVE.OVERSPEED_BRAKE_MS2, (-REVERSE_TOP_MS - v) / STEP_S);
     const engineN = RAPIER_DRIVE.MASS_KG * a, // all four wheels share the push: on the rear alone it tops out near half the grip, below every car's acc
       // the foot brake on all four wheels, harder on Plåt-Pelle's brakes
       bite = brakeShare(c.parts),
@@ -674,7 +697,12 @@ export class RapierDrive {
 
   /** The game removed this car: its body leaves the world, so it isn't an invisible obstacle. */
   remove(c: Car) {
-    if (c !== this.bound || !this.body) return;
+    if (c === this.bound) this.release();
+  }
+
+  // The body leaves the world and the car is the shared world's to follow again, as a kinematic body like any other car.
+  private release() {
+    if (!this.body) return;
     if (this.controller) this.host.world.removeVehicleController(this.controller);
     this.host.world.removeRigidBody(this.body);
     this.controller = null;
