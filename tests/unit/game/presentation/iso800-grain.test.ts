@@ -115,6 +115,17 @@ describe('ISO 800 presentation texture', () => {
     expect(toDataURL).toHaveBeenCalledOnce(); // the texture is drawn once, however often it's switched
   });
 
+  it('tries to draw the texture only once when the page has no 2D canvas', () => {
+    const getContext = vi.fn(() => null);
+    vi.stubGlobal('document', { createElement: () => ({ getContext }) });
+    const grain = new FilmGrain({ append: vi.fn() } as unknown as HTMLElement, 0.5);
+    grain.amount = 0;
+    grain.amount = 1;
+    expect(grain.enabled).toBe(false);
+    expect(grain.amount).toBe(1);
+    expect(getContext).toHaveBeenCalledOnce();
+  });
+
   it('counts the camera as still below a millimetre and a tenth of a milliradian per frame', () => {
     const at = { x: 10, y: 2, z: -5 },
       level = { x: 0, y: 0, z: 0, w: 1 };

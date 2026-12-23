@@ -95,7 +95,9 @@ function grainTexture(): string | undefined {
 /** Renderer-independent final presentation, including HTML HUD and menus. */
 export class FilmGrain {
   private layer?: HTMLDivElement;
-  private texture?: string;
+  // the tile as a CSS image once drawn; null when the page couldn't draw it, so it isn't tried again on every switch-on
+  private texture?: string | null;
+  private shown = 0;
   private motion?: MediaQueryList;
   private animation?: Animation;
   private moving = false;
@@ -125,16 +127,22 @@ export class FilmGrain {
    * switched off costs nothing; any more makes it again, from the texture drawn the first time.
    */
   set amount(amount: number) {
-    if (!(amount > 0)) {
+    this.shown = amount > 0 ? Math.min(1, amount) : 0;
+    if (!this.shown) {
       this.removeLayer();
       return;
     }
     const layer = this.layer ?? this.makeLayer();
-    if (layer) layer.style.opacity = String(Math.min(1, amount) * GRAIN_FULL_OPACITY);
+    if (layer) layer.style.opacity = String(this.shown * GRAIN_FULL_OPACITY);
+  }
+
+  /** The amount last set, 0 to 1; what shows is 0 when the page can't draw the grain at all. */
+  get amount() {
+    return this.shown;
   }
 
   private makeLayer(): HTMLDivElement | undefined {
-    this.texture ??= grainTexture();
+    if (this.texture === undefined) this.texture = grainTexture() ?? null;
     if (!this.texture) return undefined; // Keep the game usable when canvas allocation is unavailable.
     const layer = document.createElement('div');
     layer.id = 'iso800-grain';
