@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { INK_EDGE_ATTRIBUTE } from '#game/render/ink-flag';
 import { fitOf } from '#game/sim/toy-fits';
-import { DEFAULT_BUILDS, TOY_PARTS, ToySlot, VARIANT_BUILDS } from '#game/sim/toy-parts';
+import { DEFAULT_BUILDS, TOY_PARTS, ToyPartKind, ToySlot, VARIANT_BUILDS } from '#game/sim/toy-parts';
 import '#world/three-legacy';
 
 // models.ts draws its blob shadow on a canvas as it loads: one whose 2D context draws nothing, as the look is checked in the game
@@ -112,6 +112,23 @@ describe('ToyParts', () => {
     expect(Math.sign(lower.rotation.z - before[0])).toBe(-Math.sign(upper.rotation.z - before[1]));
     parts.rest(Math.PI / 2);
     expect(lower.rotation.z).toBeCloseTo(Math.PI / 2);
+  });
+
+  it('stands every propeller high enough over its fit that its blades, and its guard, clear the body under them', () => {
+    for (const chassis of TOY_PARTS.filter(p => p.kind === ToyPartKind.CHASSIS)) {
+      const fit = fitOf(chassis.id, ToySlot.MOTOR);
+      if (!fit?.stand) continue;
+      for (const motor of TOY_PARTS.filter(p => p.kind === ToyPartKind.MOTOR)) {
+        const spin = render.PART_LOOKS[motor.id]?.spins?.find(s => s.axis === render.SpinAxis.Z);
+        if (!spin) continue;
+        const { parts } = toy();
+        parts.build({ [ToySlot.CHASSIS]: chassis.id, [ToySlot.MOTOR]: motor.id });
+        const axisY = parts.drawn[ToySlot.MOTOR].at.y,
+          lowestY = axisY - spin.reachM - (fit.stand.guarded ? render.GUARD_GAP_M + render.BAR_M / 2 : 0); // the guard's bottom bar's underside
+        expect(lowestY, `${motor.id} on ${chassis.id}`).toBeGreaterThanOrEqual(fit.at[1] - fit.stand.footM - 1e-9);
+        expect(axisY, `${motor.id} on ${chassis.id}`).toBeGreaterThanOrEqual(fit.at[1] + fit.stand.heightM - 1e-9);
+      }
+    }
   });
 
   it('draws nothing again for the same build', () => {

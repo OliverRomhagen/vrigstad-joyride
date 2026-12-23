@@ -12,7 +12,7 @@ import { FULL_TURNS_PER_S, spinStep } from './spin-step';
 import { INK_CREASE_DEG } from './toon-style';
 
 /** The axis a piece turns about, in its part's own frame. */
-const SpinAxis = { X: 'x', Y: 'y', Z: 'z' } as const;
+export const SpinAxis = { X: 'x', Y: 'y', Z: 'z' } as const;
 type SpinAxis = (typeof SpinAxis)[keyof typeof SpinAxis];
 
 /** A piece of a part that turns with the motor: its boxes about its own axis, at `at` in the part's frame. */
@@ -209,10 +209,19 @@ export const PART_LOOKS: Readonly<Record<string, PartLook>> = {
 };
 
 /** m apart a stand's two posts are, either side of the middle, and how thick they and a guard's bars are */
-const POST_X_M = 0.03,
-  BAR_M = 0.012;
+const POST_X_M = 0.03;
+export const BAR_M = 0.012;
 /** m a guard reaches past a propeller's tips */
-const GUARD_GAP_M = 0.02;
+export const GUARD_GAP_M = 0.02;
+
+/**
+ * m a stand holds its part's axis over the fit: the fit's own height, or higher where the blades, and a guard's gap round
+ * them and its bar's thickness, would reach down past the body's surface under it (the racing propeller on the buggy's wing).
+ */
+function standHeightM(spin: SpinLook, stand: FitStand) {
+  const belowAxisM = spin.reachM + (stand.guarded ? GUARD_GAP_M + BAR_M / 2 : 0); // a guard's bottom bar's underside
+  return Math.max(stand.heightM, belowAxisM - stand.footM);
+}
 
 /**
  * A stand for `look` at a fit: two posts from the body up to its axis, clamped where they meet the body, under the middle
@@ -223,7 +232,7 @@ function standPieces(look: PartLook, stand: FitStand): BoxPart[] {
   if (!spin) return [];
   const zs = look.pieces.map(p => p[5]),
     postZ = (Math.min(...zs) + Math.max(...zs)) / 2,
-    tall = stand.heightM + stand.footM,
+    tall = standHeightM(spin, stand) + stand.footM,
     pieces: BoxPart[] = [
       [BAR_M, tall, BAR_M, -POST_X_M, -tall / 2, postZ, DARK],
       [BAR_M, tall, BAR_M, POST_X_M, -tall / 2, postZ, DARK],
@@ -265,7 +274,8 @@ const NO_SPINS: Spinning[] = [];
 
 /** Turns and places a slot's group as its fit says: at its point, a pusher turned round, a lifter turned up. */
 function placeAt(group: THREE.Group, fit: Fit, look: PartLook) {
-  const raised = fit.stand && look.spins?.some(s => s.axis === SpinAxis.Z) ? fit.stand.heightM : 0;
+  const pusher = look.spins?.find(s => s.axis === SpinAxis.Z),
+    raised = fit.stand && pusher ? standHeightM(pusher, fit.stand) : 0;
   group.position.set(fit.at[0], fit.at[1] + raised, fit.at[2]);
   group.rotation.set(fit.drive === FitDrive.LIFT ? Math.PI / 2 : 0, fit.drive === FitDrive.PUSH ? Math.PI : 0, 0);
 }
