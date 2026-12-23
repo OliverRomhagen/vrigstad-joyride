@@ -4,7 +4,11 @@
 // game's messages and nothing of how they travel, so any connector can carry it. No three.js or DOM here.
 import type { Car } from '#game/cars';
 import { DMG_MAX } from '#game/health';
-import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
+import { ToyKind } from '#game/rc-lab';
+import { AMMOS, type Ammo, type AmmoId } from '#game/sim/ammo';
+import { type GunPart, type ToyBuild, ToySlot } from '#game/sim/toy-parts';
+import { type CarType, NON_TOY_TYPES } from '#game/sim/vehicle-spec';
+import { DEFAULT_ROOM_RULES, isRoomRules, type RoomRules, ToyHits } from './room-rules';
 import {
   type CarMessage,
   type Drivers,
@@ -28,6 +32,8 @@ import {
   sentSnapshot,
   toCarFrame,
 } from './snapshots';
+import { isHitsOn, ToyFights } from './toy-fights';
+import { BuildSender, MAX_SEATS, pickSeat, seatHolder, type ToyCarState, type ToyPlaneState, type Toys } from './toys';
 import type { Transport } from './transport';
 
 export const SILENT_MS = 3000; // a player not heard from this long has gone (closed, or a page the browser suspended)
@@ -36,8 +42,10 @@ const MAX_POS_M = 1500,
   MAX_SPEED_MS = 150,
   MAX_HEIGHT_M = 500,
   MAX_ON_CAR_M = 20, // a place on a car, from its middle: past half the longest
+  MAX_TILT_RAD = 2 * Math.PI, // a toy plane's pitch and roll: once round either way
   MAX_ANGLE_RAD = 1e4, // headings aren't wrapped: a player who spins on the spot counts up
   MAX_SEQ = 2 ** 40, // a player's requests are counted; far past any session's
+  SEAT_HOLD_MS = 4000, // the least time between two moves of this player's toys that one peer causes: none hops them about
   RESTART_MS = 1000, // a snapshot this much older than a sender's newest is from a new page
   // Each receiver times a sender's snapshots by its own clock: the sender's time plus the shortest delay seen lately,
   // which is the delivery with least queueing. Lately, not ever: two computers' clocks run at slightly different
@@ -45,14 +53,21 @@ const MAX_POS_M = 1500,
   DELAY_WINDOW_MS = 3000,
   DELAYS_KEPT = 64, // and at most this many of them: a peer that floods snapshots can't make each one cost more
   // how long after a host gives way to this one it may say where it left cars (they come in pieces of MAX_CARS)
-  HANDOVER_MS = 5000;
+  HANDOVER_MS = 5000,
+  // how many snapshots in a row carry the room's rules after the host changes them: one may be lost, as a build's may
+  RULES_REPEATS = 3,
+  // ms between two snapshots that carry the host's rules even when they didn't change: a guest who lost all of the
+  // RULES_REPEATS still settles on them, and doesn't pass an old rule on if it takes over. About 28 bytes a second
+  RULES_REFRESH_MS = 1000;
 
 /**
  * What a player sends. `host` is whose word this player follows: their own when they host. A player starts as the
  * host of a room of one, and when two hosts meet, one gives way (Session.beats). Snapshots go 15 times a second, so
- * one may be lost; everything about cars goes reliably.
+ * one may be lost; everything about cars goes reliably. In a room with the toys, the room's rules (the host's) ride the
+ * reliable welcome, the next RULES_REPEATS snapshots after they change and a snapshot every RULES_REFRESH_MS; the
+ * toys' fights ride the snapshots (net/toy-fights.ts).
  */
-type Message = CarMessage & { host: string; snap?: Snapshot };
+type Message = CarMessage & { host: string; snap?: Snapshot; rules?: RoomRules };
 
 /** Draws the other players: render/remote-players.ts in the game. */
 export interface RemoteView {
@@ -60,6 +75,25 @@ export interface RemoteView {
   show(id: string, s: Snapshot): void;
   /** takes away a player who left */
   remove(id: string): void;
+}
+
+/** The RC toys (lab rc) in a room: this player's own, which only they fly, and the others', drawn: net/remote-toys.ts. */
+export interface ToyRoom {
+  /** this player's toys now, or null while they have none */
+  local(): Toys | null;
+  /** moves this player's toys to the stand `seat` (net/toys.ts pickSeat) */
+  seat(seat: number): void;
+  /** draws the toys of the player `id` as they are now, with the player where `at` has them */
+  show(id: string, toys: Toys, at: { x: number; z: number }): void;
+  /** takes away the toys of a player who left, or who has put theirs away */
+  remove(id: string): void;
+  /**
+   * takes `hits` hits on this player's plane from another player's gun `gun` firing `ammo` (sim/toy-hits.ts), its damage
+   * only when `damages`; returns whether they shot it down
+   */
+  struck(ammo: Ammo, gun: Pick<GunPart, 'sizeK' | 'damage'>, hits: number, seed: number, damages: boolean): boolean;
+  /** tells this player what happened in a fight */
+  toast(line: string): void;
 }
 
 /** What the session reads from the game. */
@@ -75,6 +109,10 @@ export interface SessionDeps {
   carrier: () => { car: Car; above: number } | null;
   remotes: RemoteView;
   cars: Omit<SharedCarsDeps, 'me' | 'hosting' | 'send'>;
+  /** the RC toys, with lab rc on too */
+  toys?: ToyRoom;
+  /** the rules this player sets for a room they host; the defaults when left out */
+  rules?: RoomRules;
 }
 
 const isNum = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
@@ -85,7 +123,7 @@ const isColor = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(
 const isLook = (l: CarLook) =>
   !!l &&
   typeof l.type === 'string' &&
-  Object.hasOwn(VEHICLE_SPECS, l.type) &&
+  NON_TOY_TYPES.includes(l.type as CarType) &&
   (l.model === null || isStr(l.model)) &&
   isColor(l.color);
 const isDmg = (v: unknown) => isNum(v) && (v as number) >= 0 && (v as number) <= DMG_MAX;
@@ -99,6 +137,44 @@ const isOn = (o: OnCar) =>
   within(o.z, MAX_ON_CAR_M) &&
   within(o.y, MAX_HEIGHT_M) &&
   within(o.h, MAX_ANGLE_RAD);
+const TOY_SLOTS: readonly string[] = Object.values(ToySlot),
+  TOY_KINDS: readonly unknown[] = Object.values(ToyKind);
+// a build as part ids, one to a slot, and the ammo its guns are loaded with: whether the parts make a toy, and the guns
+// fire the ammo, is the receiver's to work out (remote-toys.ts)
+const AMMO_KEY = 'ammo' satisfies keyof ToyBuild;
+const isBuild = (b: unknown) =>
+  !!b &&
+  typeof b === 'object' &&
+  !Array.isArray(b) &&
+  Object.entries(b).every(([slot, id]) => (TOY_SLOTS.includes(slot) || slot === AMMO_KEY) && isStr(id));
+const isToyCar = (c: ToyCarState) =>
+  isPose(c) && within(c.v, MAX_SPEED_MS) && isDmg(c.dmg) && (c.build === undefined || isBuild(c.build)); // sent now and then
+const AMMO_IDS: readonly unknown[] = AMMOS.map(a => a.id);
+const isShare = (v: unknown) => isNum(v) && (v as number) >= 0 && (v as number) <= 1;
+const isToyPlane = (p: ToyPlaneState) =>
+  isPose(p) &&
+  within(p.y, MAX_HEIGHT_M) &&
+  within(p.pitch, MAX_TILT_RAD) &&
+  within(p.roll, MAX_TILT_RAD) &&
+  (p.v === undefined || within(p.v, MAX_SPEED_MS)) && // a tab from before the plane's guns sends neither, read as 0
+  typeof p.motor === 'boolean' &&
+  typeof p.broken === 'boolean' &&
+  (p.shots === undefined || isSeq(p.shots)) &&
+  (p.wear === undefined || isShare(p.wear)) && // nor what shots did to it
+  (p.paint === undefined || isShare(p.paint)) &&
+  (p.paintAmmo === undefined || p.paintAmmo === null || AMMO_IDS.includes(p.paintAmmo)) &&
+  (p.downedBy === undefined || isStr(p.downedBy)) &&
+  (p.immune === undefined || typeof p.immune === 'boolean') &&
+  (p.hitsOn === undefined || isHitsOn(p.hitsOn, MAX_SEATS)) &&
+  (p.build === undefined || isBuild(p.build));
+const isToys = (t: Toys) =>
+  !!t &&
+  Number.isInteger(t.seat) &&
+  t.seat >= 0 &&
+  t.seat < MAX_SEATS &&
+  (t.remote === null || TOY_KINDS.includes(t.remote)) &&
+  isToyCar(t.car) &&
+  isToyPlane(t.plane);
 const isSnap = (s: Snapshot) =>
   isPose(s) &&
   isNum(s.t) &&
@@ -108,7 +184,8 @@ const isSnap = (s: Snapshot) =>
   within(s.phase, 1e9) &&
   typeof s.hidden === 'boolean' &&
   (s.car === null || isRef(s.car)) &&
-  (s.on === undefined || s.on === null || isOn(s.on)); // an older build sends none
+  (s.on === undefined || s.on === null || isOn(s.on)) && // an older build sends none
+  (s.toys === undefined || s.toys === null || isToys(s.toys)); // nor does one without lab rc
 const isResting = (r: RestingCar) =>
   isPose(r) &&
   isStr(r.id) &&
@@ -135,7 +212,8 @@ const valid = (m: Message) =>
   (m.cars === undefined || (Array.isArray(m.cars) && m.cars.length <= MAX_CARS && m.cars.every(isResting))) &&
   (m.enter === undefined || isEnter(m.enter)) &&
   (m.exit === undefined || isExit(m.exit)) &&
-  (m.drivers === undefined || isDrivers(m.drivers));
+  (m.drivers === undefined || isDrivers(m.drivers)) &&
+  (m.rules === undefined || isRoomRules(m.rules));
 
 /**
  * A player shown: their snapshots, when one last came (ms, this clock), the delays of the last few, and where this
@@ -149,6 +227,9 @@ type Shown = {
   delays: { at: number; ms: number }[];
   delay: number;
   at: { x: number; z: number }; // where the newest snapshot put them, which a request for a car is checked against
+  seat: number | null; // the stand their toys belong to, as their newest snapshot says; null without toys
+  carBuild: ToyBuild | undefined; // the builds of their toys last heard: they come now and then, not in every snapshot
+  planeBuild: ToyBuild | undefined;
 };
 
 /** This player in a room. `update` runs every frame. */
@@ -165,7 +246,15 @@ export class Session {
   private readonly handoverUntil = new Map<string, number>();
   private host: string; // whose word this player follows: their own while they host
   private sendIn = 0;
+  private readonly builds = new BuildSender(); // which of this player's toys' builds go out with a snapshot
+  private readonly seatMovedBy = new Map<string, number>(); // peer id to this clock when their claim last moved this player's toys
   private lastFrame: number; // this clock at the last update
+  private ownRules: RoomRules; // the rules this player sets while they host
+  private hostRules: RoomRules = { ...DEFAULT_ROOM_RULES }; // the host's, as last heard, while they don't
+  private rulesLeft = 0; // as the host: snapshots that still carry the rules since they changed
+  private rulesSentAt = Number.NEGATIVE_INFINITY; // as the host: this clock when a snapshot last carried them
+  private rulesAt = Number.NEGATIVE_INFINITY; // the host's time (ms) of the snapshot whose rules were last taken
+  private readonly fights: ToyFights | null; // the planes' fights, with the toys
 
   constructor(g: SessionDeps) {
     this.g = g;
@@ -178,6 +267,18 @@ export class Session {
       hosting: () => this.hosting,
       send: m => this.send(m, true),
     });
+    this.ownRules = { ...DEFAULT_ROOM_RULES, ...g.rules };
+    const { toys } = g;
+    this.fights = toys
+      ? new ToyFights({
+          me: transport.me,
+          plane: () => toys.local()?.plane ?? null,
+          struck: (ammo, gun, hits, seed, damages) => toys.struck(ammo, gun, hits, seed, damages),
+          damages: () => this.rules.toyHits === ToyHits.DAMAGE,
+          seatOf: id => this.shown.get(id)?.seat ?? null,
+          toast: line => toys.toast(line),
+        })
+      : null;
     transport.receive = this.receive;
     transport.left = this.drop;
   }
@@ -197,8 +298,32 @@ export class Session {
     return this.host === this.g.transport.me;
   }
 
+  /** The rules the room plays by: this player's own while they host, else the host's as last heard. */
+  get rules(): Readonly<RoomRules> {
+    return this.hosting ? this.ownRules : this.hostRules;
+  }
+
+  /**
+   * Sets the room's rules, as its host, and tells every guest with the next snapshots. A guest's are refused: the
+   * host's word is the room's.
+   */
+  setRules(r: RoomRules): boolean {
+    if (!this.hosting) return false;
+    this.ownRules = { ...r };
+    this.rulesLeft = RULES_REPEATS;
+    return true;
+  }
+
+  /**
+   * A shot of this player's plane hit the plane of the player `to`, as drawn here: counted, and told to them with the
+   * next snapshots. Refused (false) while this player's own plane is shot down.
+   */
+  toyHit(to: string, ammo: AmmoId): boolean {
+    return this.fights?.shot(to, ammo, this.g.clock()) ?? false;
+  }
+
   // rounded on the way out, in the copy sent: this player goes on with its own numbers as they are
-  private send({ snap, ...cars }: CarMessage & { snap?: Snapshot }, reliable: boolean) {
+  private send({ snap, ...cars }: Omit<Message, 'host'>, reliable: boolean) {
     const m: Message = { ...sentCarMessage(cars), host: this.host };
     if (snap) m.snap = sentSnapshot(snap);
     this.g.transport.send(m, reliable);
@@ -221,10 +346,15 @@ export class Session {
 
   private follow(id: string) {
     if (id === this.host) return;
+    const wasHosting = this.hosting;
     this.host = id;
+    this.rulesAt = Number.NEGATIVE_INFINITY; // another host's snapshots run on another clock
     this.welcomed.clear();
-    if (this.hosting) this.cars.becomeHost(new Set(this.heard.keys()));
-    else this.cars.becomeGuest();
+    if (this.hosting) {
+      // a guest who takes over (the host left) keeps the room's rules as they were: theirs aren't the room's
+      if (!wasHosting) this.ownRules = { ...this.hostRules };
+      this.cars.becomeHost(new Set(this.heard.keys()));
+    } else this.cars.becomeGuest();
   }
 
   private receive = (from: string, data: unknown) => {
@@ -249,13 +379,26 @@ export class Session {
     if (this.hosting && m.host === me) {
       if (!this.welcomed.has(from)) {
         this.welcomed.add(from);
-        for (const w of this.cars.welcome()) this.send(w, true);
+        // the room's rules ride the first of the welcome's messages, in a room with the toys: they are the toys' rules
+        const [first = {}, ...rest] = this.cars.welcome();
+        this.send(this.g.toys ? { ...first, rules: this.ownRules } : first, true);
+        for (const w of rest) this.send(w, true);
       }
       const handingOver = clock <= (this.handoverUntil.get(from) ?? -Infinity);
       this.cars.fromGuest(from, m, this.shown.get(from)?.at ?? null, handingOver);
     } else if (from === this.host) this.cars.fromHost(m);
+    if (m.rules && from === this.host && !this.hosting) this.hostRulesFrom(m.rules, m.snap ? m.snap.t : null);
     if (m.snap) this.snapshot(from, m.snap, clock);
   };
+
+  // The host's rules, from a snapshot sent at `t` on their clock, or from the welcome (`t` null). Snapshots go on a
+  // channel that may reorder them: a late one's rules are older than those already taken, and are left. The welcome's
+  // are taken only before any snapshot's
+  private hostRulesFrom(rules: RoomRules, t: number | null) {
+    if (t === null ? this.rulesAt !== Number.NEGATIVE_INFINITY : t <= this.rulesAt) return;
+    if (t !== null) this.rulesAt = t;
+    this.hostRules = { toyHits: rules.toyHits }; // the known fields only
+  }
 
   private snapshot(from: string, snap: Snapshot, clock: number) {
     let peer = this.shown.get(from);
@@ -268,7 +411,13 @@ export class Session {
         delays: [],
         delay: 0,
         at: { x: snap.x, z: snap.z },
+        seat: null,
+        carBuild: undefined,
+        planeBuild: undefined,
       };
+      // someone new gets the builds with the next snapshot, not up to BUILD_REFRESH_MS later; one who reloaded, with the
+      // next refresh, so a peer that keeps restarting can't have them sent with every snapshot
+      if (!this.shown.has(from)) this.builds.refresh();
       this.shown.set(from, peer);
     }
     peer.snapAt = clock;
@@ -279,7 +428,25 @@ export class Session {
     for (const d of delays) delay = Math.min(delay, d.ms);
     peer.delay = delay;
     const newer = snap.t > peer.buffer.newest;
-    if (newer) peer.at = { x: snap.x, z: snap.z };
+    if (newer) {
+      peer.at = { x: snap.x, z: snap.z };
+      peer.seat = snap.toys ? snap.toys.seat : null;
+    }
+    const { toys } = snap;
+    if (toys) {
+      toys.plane.v ??= 0; // from a tab before the plane's guns: no airspeed, and no shots
+      toys.plane.shots ??= 0;
+      toys.plane.wear ??= 0; // and from one before the fights, no wear or paint
+      toys.plane.paint ??= 0;
+      toys.plane.paintAmmo ??= null;
+      // a build that came is kept, unless an older one came late; one that didn't come is the last kept
+      if (toys.car.build && newer) peer.carBuild = toys.car.build;
+      else toys.car.build = peer.carBuild;
+      if (toys.plane.build && newer) peer.planeBuild = toys.plane.build;
+      else toys.plane.build = peer.planeBuild;
+      // the hits their plane's guns landed: only from a newer snapshot, checked against their plane as drawn here
+      if (newer) this.fights?.hitBy(from, toys.plane, peer.out.toys?.plane ?? null, toys.plane.build, clock);
+    }
     peer.buffer.push(snap);
     // a guest's requests for cars that waited for where they are
     if (newer && this.hosting && this.hostByPeer.get(from) === this.g.transport.me)
@@ -292,6 +459,8 @@ export class Session {
     this.hostByPeer.delete(peer);
     this.welcomed.delete(peer);
     this.handoverUntil.delete(peer);
+    this.seatMovedBy.delete(peer);
+    this.fights?.drop(peer);
     this.hide(peer);
     this.cars.remove(peer);
     // the host left: this player hosts, and meets any other who does
@@ -300,7 +469,9 @@ export class Session {
 
   // the player is not seen any more; the car they drove stays where it stands
   private hide(peer: string) {
-    if (this.shown.delete(peer)) this.g.remotes.remove(peer);
+    if (!this.shown.delete(peer)) return;
+    this.g.remotes.remove(peer);
+    this.g.toys?.remove(peer);
   }
 
   /** Leaves the room: hears nothing more, and takes the others away, letting go of the cars they drove. */
@@ -310,6 +481,7 @@ export class Session {
     transport.left = () => {};
     transport.close();
     for (const id of [...this.heard.keys()]) this.drop(id);
+    this.g.toys?.seat(0); // alone again: the toys belong to the first stand
   }
 
   /**
@@ -326,9 +498,21 @@ export class Session {
     this.sendIn -= dt;
     if (this.sendIn <= 0) {
       this.sendIn = 1 / SEND_HZ;
+      if (g.toys) this.keepSeat(g.toys, clock); // before the toys are read, so they go out at their new stand
       const me = g.local(),
-        car = cars.local();
-      this.send({ snap: { ...me, car, on: car ? null : this.onCar(me), t: clock } }, false);
+        car = cars.local(),
+        snap: Snapshot = { ...me, car, on: car ? null : this.onCar(me), t: clock },
+        toys = g.toys?.local();
+      if (toys) {
+        snap.toys = this.builds.toSend(toys, clock);
+        snap.toys.plane.hitsOn = this.fights?.hitsOn(clock);
+        snap.toys.plane.downedBy = this.fights?.downedBy();
+      }
+      if (this.hosting && g.toys && (this.rulesLeft > 0 || clock - this.rulesSentAt >= RULES_REFRESH_MS)) {
+        this.rulesLeft = Math.max(0, this.rulesLeft - 1);
+        this.rulesSentAt = clock;
+        this.send({ snap, rules: this.ownRules }, false);
+      } else this.send({ snap }, false);
     }
     for (const [id, at] of this.heard) if (clock - at > SILENT_MS) this.drop(id);
     for (const [id, peer] of this.shown) {
@@ -349,7 +533,27 @@ export class Session {
         fromCarFrame(out.on, this.drawn, out);
       }
       g.remotes.show(id, out);
+      if (out.toys) {
+        g.toys?.show(id, out.toys, out);
+        this.fights?.drawn(id, out.toys.plane, out.toys.seat, clock);
+      } else g.toys?.remove(id);
     }
+  }
+
+  // moves this player's toys to another stand when another player holds theirs and comes first (toys.ts pickSeat), at
+  // most once every SEAT_HOLD_MS for the same player: a claim by another one moves them at once, so no two stay on one
+  private keepSeat(toys: ToyRoom, clock: number) {
+    const mine = toys.local()?.seat;
+    if (mine === undefined) return;
+    const held: [string, number][] = [];
+    for (const [id, { seat }] of this.shown) if (seat !== null) held.push([id, seat]);
+    const me = this.g.transport.me,
+      holder = seatHolder(me, mine, held, this.host);
+    if (!holder || clock - (this.seatMovedBy.get(holder) ?? Number.NEGATIVE_INFINITY) < SEAT_HOLD_MS) return;
+    const seat = pickSeat(me, mine, held, this.host);
+    if (seat === mine) return;
+    this.seatMovedBy.set(holder, clock);
+    toys.seat(seat);
   }
 
   // where this player is on the car that carries them, when the room shares that car: traffic isn't shared, so on it

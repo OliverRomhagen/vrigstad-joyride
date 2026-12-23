@@ -66,6 +66,8 @@ const JOINS_PER_STEP = 8;
  * reach it before it is in the world, and pass through it. A car at 200 km/h goes under a metre a step (m)
  */
 const JOIN_AT_ONCE_M = 5;
+/** the externally driven car's body moves, joining and knocking loose what is ahead of it, above this speed (m/s) */
+const DYNAMIC_MOVING_MS = 0.05;
 /**
  * a standing mover comes loose when its outline comes this near a car, the player or a person, where they'll be at
  * the end of the step: a moose at 4 m/s goes 7 cm a step, and the world's kinematic bodies don't touch each other (m)
@@ -215,6 +217,13 @@ export interface PhysicsWorldOptions {
 }
 
 /** Where a car or the player is to be at the end of the next step, and where it was at the end of the last. */
+/** a body's turn about the vertical, read from its own +z axis, as `follow` turns a car's capsule (π − the car's heading) */
+const bodyYaw = (q: { x: number; y: number; z: number; w: number }) =>
+  Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));
+
+/** A car's capsule, for finding the props it is about to hit, and whether the player drives it: part of a Target */
+type CarShape = Pick<Target, 'radius' | 'spine' | 'ahead' | 'isDriven'>;
+
 interface Target {
   x: number;
   y: number;
@@ -361,6 +370,11 @@ export class PhysicsWorld {
    * to its own body instead of making it a kinematic capsule. Null when no car is driven that way.
    */
   private dynamicDriven: CarBody | null = null;
+  /** that car's own body (the chassis), and its collider's handle (-1 without one): what it touches comes loose */
+  private dynamicBody: Body | null = null;
+  private dynamicCollider = -1;
+  /** that car's capsule, as a kinematic car's target has it, for finding the props its body is about to hit */
+  private readonly dynamicShape = { radius: 0, spine: 0, ahead: 0, isDriven: false };
   private readonly personBodies = new Map<PersonBody, Body>();
   private readonly personByCollider = new Map<number, PersonBody>();
   private readonly playerBody: Body;
@@ -513,19 +527,29 @@ export class PhysicsWorld {
   }
 
   /**
-   * Marks `car` as simulated outside this world (the lab's dynamic chassis), so `follow` leaves it to its own body, or
-   * null to let it be a kinematic capsule again. A kinematic body already made for it is removed.
+   * Marks `car` as simulated outside this world by `body` (the lab's dynamic chassis, made in this world), so `follow`
+   * leaves it to that body, or null to let it be a kinematic capsule again. A kinematic body already made for it is
+   * removed. The anchored props the body is about to hit, or touches, come loose, as a kinematic car knocks them.
    */
-  setDynamicDriven(car: CarBody | null) {
+  setDynamicDriven(car: CarBody | null, body: Body | null = null) {
+    this.dynamicBody = car ? body : null;
+    this.dynamicCollider =
+      this.dynamicBody && this.dynamicBody.numColliders() > 0 ? this.dynamicBody.collider(0).handle : -1;
+    if (car) {
+      const shape = this.dynamicShape;
+      shape.radius = bodyRadius(car);
+      shape.spine = Math.max(0.01, spineHalf(car));
+      shape.ahead = spineAhead(car);
+    }
     if (car === this.dynamicDriven) return;
     this.dynamicDriven = car;
-    const body = car ? this.carBodies.get(car) : undefined;
-    if (car && body) {
-      this.carByCollider.delete(body.collider(0).handle);
-      this.rapierWorld.removeRigidBody(body);
+    const kinematic = car ? this.carBodies.get(car) : undefined;
+    if (car && kinematic) {
+      this.carByCollider.delete(kinematic.collider(0).handle);
+      this.rapierWorld.removeRigidBody(kinematic);
       this.carBodies.delete(car);
       this.carColliders.delete(car);
-      this.targets.delete(body);
+      this.targets.delete(kinematic);
     }
   }
 
@@ -548,7 +572,10 @@ export class PhysicsWorld {
     this.joinsThisStep = 0;
     this.yours = driven;
     for (const car of cars) {
-      if (car === this.dynamicDriven) continue; // its own dynamic body is the car, not a kinematic capsule
+      if (car === this.dynamicDriven) {
+        this.joinNearDynamic(car); // its own dynamic body is the car, not a kinematic capsule
+        continue;
+      }
       seen.add(car);
       let body = this.carBodies.get(car);
       // the capsule the game's own collisions give the car (car-body.ts), so the two agree on where its body is
@@ -717,6 +744,7 @@ export class PhysicsWorld {
       // anchored box it is already inside of, which Rapier pushes out sideways: at speed, or a glancing hit, it passed through
       this.loosenAhead(t.x, t.z, t.angle, t, Math.hypot(t.x - t.fromX, t.z - t.fromZ));
     }
+    this.loosenAheadOfDynamic();
     for (const i of this.movers) this.moveMover(i);
     for (const i of this.loosened) {
       this.keepPrev(i);
@@ -1062,11 +1090,41 @@ export class PhysicsWorld {
       }
   }
 
+  /** The externally driven car's body, while it moves, brings the props near it into the world, as `follow` does a car's. */
+  private joinNearDynamic(car: CarBody) {
+    const body = this.dynamicBody;
+    if (!body) return;
+    const v = body.linvel(_vel);
+    if (Math.hypot(v.x, v.z) < DYNAMIC_MOVING_MS) return;
+    const at = body.translation(_at),
+      reach = bodyReach(car);
+    this.joinNear(at.x, at.z, PHYSICS.PROP_JOIN_M + reach, reach + JOIN_AT_ONCE_M);
+  }
+
+  /**
+   * Knocks loose the anchored props the externally driven car's body is about to hit in this step, as `loosenAhead` does
+   * for a kinematic car: otherwise its chassis meets them as fixed walls and bounces off. Its move is its speed over a step.
+   */
+  private loosenAheadOfDynamic() {
+    const body = this.dynamicBody;
+    if (!body) return;
+    const v = body.linvel(_vel),
+      speed = Math.hypot(v.x, v.z);
+    if (speed < DYNAMIC_MOVING_MS) return;
+    const at = body.translation(_at),
+      q = body.rotation(),
+      shape = this.dynamicShape;
+    // the body's own +z, its forward, as loosenAhead's turn about the vertical: z turned by angle is (sin angle, cos angle)
+    const angle = bodyYaw(q);
+    shape.isDriven = this.dynamicDriven !== null && this.dynamicDriven === this.yours;
+    this.loosenAhead(at.x, at.z, angle, shape, speed * STEP_S);
+  }
+
   /**
    * Knocks loose every anchored prop the car's capsule, at (x, z) turned `angle`, comes within `margin` of: the car's
    * move in one step, so the prop is loose the step before the car reaches it.
    */
-  private loosenAhead(x: number, z: number, angle: number, car: Target, margin: number) {
+  private loosenAhead(x: number, z: number, angle: number, car: CarShape, margin: number) {
     // the capsule's z axis, turned by `angle` about the vertical, is (sin angle, cos angle); its middle is `ahead` along it
     const ux = Math.sin(angle),
       uz = Math.cos(angle),
@@ -1087,7 +1145,7 @@ export class PhysicsWorld {
   }
 
   /** Knocks prop i loose if it's anchored and within `margin` of the car's capsule at (x, z), along (ux, uz). */
-  private loosenIfNear(i: number, x: number, z: number, ux: number, uz: number, car: Target, margin: number) {
+  private loosenIfNear(i: number, x: number, z: number, ux: number, uz: number, car: CarShape, margin: number) {
     if (!this.propBodies[i] || this.looseByProp[i]) return;
     if (this.gapToCar(i, x, z, ux, uz, car) < margin) this.setLoose(i, car.isDriven);
   }
@@ -1164,7 +1222,7 @@ export class PhysicsWorld {
    * How far prop i's stand is from a car's capsule across the ground (m), below zero when they overlap: the capsule's
    * middle at (x, z), its length along (ux, uz).
    */
-  private gapToCar(i: number, x: number, z: number, ux: number, uz: number, car: Target) {
+  private gapToCar(i: number, x: number, z: number, ux: number, uz: number, car: Pick<CarShape, 'radius' | 'spine'>) {
     const px = this.stand[i * 4],
       pz = this.stand[i * 4 + 2],
       along = Math.max(-car.spine, Math.min(car.spine, (px - x) * ux + (pz - z) * uz));
@@ -1183,6 +1241,17 @@ export class PhysicsWorld {
       const ux = Math.sin(t.angle),
         uz = Math.cos(t.angle);
       if (this.gapToCar(i, t.x + ux * t.ahead, t.z + uz * t.ahead, ux, uz, t) < STAND_CLEAR_M) return false;
+    }
+    // the externally driven car's own body, which isn't a target: a prop put back inside a parked one comes loose again
+    const body = this.dynamicBody;
+    if (body) {
+      const at = body.translation(_at),
+        angle = bodyYaw(body.rotation()),
+        ux = Math.sin(angle),
+        uz = Math.cos(angle),
+        shape = this.dynamicShape;
+      if (this.gapToCar(i, at.x + ux * shape.ahead, at.z + uz * shape.ahead, ux, uz, shape) < STAND_CLEAR_M)
+        return false;
     }
     return true;
   }
@@ -1261,9 +1330,25 @@ export class PhysicsWorld {
       else if (this.looseByProp[j]) this.setLoose(i, this.keptByProp[j] === 1);
       return;
     }
-    if (i !== undefined) this.keepIfDrivenCarMoving(i, b);
-    else if (j !== undefined) this.keepIfDrivenCarMoving(j, a);
+    if (i !== undefined) this.carTouched(i, b);
+    else if (j !== undefined) this.carTouched(j, a);
   };
+
+  /**
+   * Prop i began to touch `collider`. The externally driven car's body knocks an anchored prop loose, as a kinematic car
+   * does ahead of it (`loosenAhead`), and the player's keeps it while moving; any other car is `keepIfDrivenCarMoving`'s.
+   */
+  private carTouched(i: number, collider: number) {
+    if (collider !== this.dynamicCollider || !this.dynamicBody) {
+      this.keepIfDrivenCarMoving(i, collider);
+      return;
+    }
+    const v = this.dynamicBody.linvel(_vel),
+      byPlayer =
+        this.dynamicDriven !== null && this.dynamicDriven === this.yours && Math.hypot(v.x, v.z) >= DYNAMIC_MOVING_MS;
+    if (!this.looseByProp[i]) this.setLoose(i, byPlayer);
+    else if (byPlayer) this.keep(i);
+  }
 
   /**
    * A car and a prop pushed on each other this step: what the prop pushed back on the car, against the car's move, is

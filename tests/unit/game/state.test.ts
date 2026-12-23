@@ -14,7 +14,8 @@ describe('newGameState', () => {
       stolen: 0,
       inventory: { counts: {}, held: null }, // nothing owned, empty hands
       clockS: 0,
-      titleCardT: 0, // no title card up
+      titleCardT: 0, // no title card holds you
+      titleCardShowT: 0, // and none is on screen
       ramCool: 0, // the first ram can give a star at once
     });
   });

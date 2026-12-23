@@ -21,7 +21,7 @@ export const HEAD = new THREE.Color(0xffd29a).convertSRGBToLinear();
 export const BRAKE = new THREE.Color(0xff2418).convertSRGBToLinear();
 export const TAIL = BRAKE.clone().multiplyScalar(0.45);
 export const REVERSE = new THREE.Color(0xfff8f0).convertSRGBToLinear();
-const HAZARD = new THREE.Color(0xff9a1f).convertSRGBToLinear();
+export const HAZARD = new THREE.Color(0xff9a1f).convertSRGBToLinear();
 
 export interface CarGlowDeps {
   scene: THREE.Scene;

@@ -1,4 +1,4 @@
-// Kaparen's crosser (?lab=kaparen, #1484): the motocross bike as he rebuilt it off Plåt-Pelle's scrap heap
+// Kaparen's crosser (?character=kaparen, #1484): the motocross bike as he rebuilt it off Plåt-Pelle's scrap heap
 // (docs/plans/npc-drafts/kaparen.md). The Husqvarna's livery is modelled part by part (bakedPaint in vehicle-registry.ts),
 // so no respray reaches it: this repaints its materials once, as its model loads. Its white plastics in blocky camo, the
 // frame, rims and seat blacked out, and on top a bash plate, hand guards, two lamps on the number plate, saddlebags, a

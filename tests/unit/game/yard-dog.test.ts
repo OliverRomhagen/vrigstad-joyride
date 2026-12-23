@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CAT_DOG_PALS, CatState, dogFriends } from '#game/cats';
 import { ClosingTime, LEAVE_LINES } from '#game/closing-time';
-import { OWNER_AT } from '#game/skroten';
-import { worldToYard, YARD, yardToWorld } from '#game/skroten-yard';
+import { OWNER_UV, worldToYard, YARD, yardToWorld } from '#game/skroten-yard';
 import { type DogCar, DogMode, NIP_HP, NIP_M, PET_M, SENT_LINE, YardDog } from '#game/yard-dog';
 import { wrap } from '#world/math';
 import { makeRnd } from '#world/random';
@@ -32,7 +31,7 @@ function yardDog(
     said,
     shoves,
     cars: [] as DogCar[],
-    owner: OWNER_AT as { x: number; z: number }, // Plåt-Pelle, by the hut, where the game has him
+    owner: yardToWorld(OWNER_UV.u, OWNER_UV.v), // Plåt-Pelle at his post, by the hut
     cat: null as { x: number; z: number; name: string; dogPals: number; state: CatState } | null,
     scares,
     plays,

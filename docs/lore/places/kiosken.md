@@ -4,6 +4,7 @@ kind: place
 summary: The kiosk on Torget. Korv me brö, cat treats and trisslotter.
 position: [-13, 28] # its counter, from KIOSK in src/game/places.ts
 tags: [kiosk, money, trisslott]
+facts: [kiosk-hours] # wiki/src/lib/game-tables.ts, read from the game's opening hours
 tables: [kiosk, trisslott] # wiki/src/lib/game-tables.ts, read from the game's prices and prizes
 ---
 

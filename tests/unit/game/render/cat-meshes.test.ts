@@ -4,6 +4,7 @@ import type { BoxPart } from '#game/box-part';
 import { CAT_COATS, CatBone, catParts } from '#game/cat-coats';
 import { type CatCar, CatState } from '#game/cats';
 import { CatMeshes, catMesh } from '#game/render/cat-meshes';
+import { INK_EDGE_ATTRIBUTE } from '#game/render/ink-flag';
 import { Smoothing } from '#game/render/smoothing';
 import { colony, run } from '../cat-colony';
 
@@ -266,5 +267,43 @@ describe('catMesh', () => {
     expect(b.geometry).toBe(a.geometry);
     catMesh(CAT_COATS[1], deps);
     expect(builds).toBe(2);
+  });
+
+  it('bakes each coat’s ink edges as its geometry is built, keeping the skin in step (#1959)', () => {
+    // a box of 36 corners for each part, as boxGeo builds them: not indexed, each box one bone's
+    const boxes = (parts: BoxPart[]) => {
+      const box = new THREE.BoxGeometry().toNonIndexed(),
+        corners = box.getAttribute('position').array,
+        position = new Float32Array(corners.length * parts.length);
+      parts.forEach((_, i) => {
+        for (let k = 0; k < corners.length; k += 3) {
+          position[i * corners.length + k] = corners[k] + i * 2; // apart, so no two boxes share an edge
+          position[i * corners.length + k + 1] = corners[k + 1];
+          position[i * corners.length + k + 2] = corners[k + 2];
+        }
+      });
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
+      return geo;
+    };
+    let builds = 0;
+    const deps = {
+      geoCache: {},
+      boxGeo: (parts: BoxPart[]) => {
+        builds++;
+        return boxes(parts);
+      },
+      paintMat: new THREE.MeshBasicMaterial(),
+      blob: () => new THREE.Object3D(),
+    };
+    const a = catMesh(CAT_COATS[0], deps),
+      b = catMesh(CAT_COATS[0], deps);
+    const geo = a.geometry;
+    expect(geo.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(true);
+    expect(geo.getIndex()).toBeNull();
+    expect(geo.getAttribute('skinIndex').count).toBe(geo.getAttribute('position').count);
+    expect(geo.getAttribute(INK_EDGE_ATTRIBUTE).count).toBe(geo.getAttribute('position').count);
+    expect(b.geometry).toBe(geo); // baked once, shared by the coat
+    expect(builds).toBe(1);
   });
 });

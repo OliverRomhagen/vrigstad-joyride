@@ -77,14 +77,33 @@ h2 {
   height: 100%;
   padding: 16px;
   background: var(--panel);
-  border: 1px solid var(--line);
+  border: 1.5px solid var(--ink);
   border-radius: 12px;
+  box-shadow: var(--ink-lift);
   color: var(--cream);
   text-decoration: none;
 }
 @media (hover: hover) {
   .cards a:hover {
     border-color: var(--gold);
+  }
+}
+/* under a pointer a card lifts a pixel off the page, its hard shadow a pixel deeper; pressed, it gives a little */
+@media (prefers-reduced-motion: no-preference) {
+  .cards a {
+    transition:
+      translate 150ms ease-out,
+      box-shadow 150ms ease-out,
+      scale 200ms ease-out;
+  }
+  .cards a:active {
+    scale: 0.98;
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .cards a:hover {
+    translate: 0 -1px;
+    box-shadow: var(--ink-lift-up);
   }
 }
 .cards strong {
@@ -94,5 +113,6 @@ h2 {
 .cards span {
   color: var(--muted);
   font-size: 1rem;
+  text-wrap: pretty; /* no last line of one word */
 }
 </style>

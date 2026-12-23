@@ -15,6 +15,7 @@ import {
   SHOVE_HP,
   STAND_MIN_LIGHT,
 } from '#game/pedestrians';
+import { GLANCE_BASE_M, GLANCE_RAGGAR_M, RAGGAR_MAX } from '#game/sim/raggar';
 import type { BuildingIndex } from '#world/buildings';
 import type { RoadLine } from '#world/roads';
 
@@ -30,17 +31,19 @@ const car = (x: number, z: number, v = 0, vh = 0, mode: CarMode = CarMode.PARKED
 });
 
 // One footpath along x from -200 to 200 and no roads in the grid (so nothing spawns); the player on foot at the origin.
-function crowd() {
+// With sideM, it's a street instead, whose walkers keep that far to their side of the middle.
+function crowd(sideM = 0) {
   const toasts: string[] = [],
     later: string[] = [],
     hurts: number[] = [],
     shoves: { dx: number; dz: number }[] = [],
     rolls = { n: 0 }, // how often the game's stream is rolled
     // a house wall the crowd collides with: none unless a test sets one (pushes o out and says so, as BuildingIndex.collide)
-    walls = { collide: (_o: { x: number; z: number }, _r: number) => false };
+    walls = { collide: (_o: { x: number; z: number }, _r: number) => false },
+    lake = { isWet: (_x: number, _z: number) => false }; // no water unless a test puts some in
   const player = { x: 0, z: 0 },
     // knocks: whether the ragdolls take a car's hit (your car, fast enough, room for one more): they decide, not the crowd
-    drive = { inCar: false, outOfReach: false, airborne: false, knocks: false },
+    drive = { inCar: false, outOfReach: false, airborne: false, knocks: false, raggar: 0 },
     // how dark it is, and how lit the ground is wherever anyone stands (one value for the whole path)
     sky = { dark: 0, light: 1 },
     cars: CrowdCar[] = [];
@@ -49,7 +52,7 @@ function crowd() {
       [-200, 0],
       [200, 0],
     ],
-    c: 9,
+    c: sideM ? 3 : 9,
     n: '',
   } as unknown as RoadLine;
   const deps: CrowdDeps = {
@@ -60,13 +63,14 @@ function crowd() {
       footprints: [],
     } as unknown as BuildingIndex,
     labels: [],
-    walkOffset: () => 0,
+    walkOffset: () => sideM,
     coarse: false,
     hour: 10,
     get dark() {
       return sky.dark;
     },
     lightAt: () => sky.light,
+    inWater: (x, z) => lake.isWet(x, z),
     rnd: () => {
       rolls.n++;
       return 0.5;
@@ -84,6 +88,9 @@ function crowd() {
     },
     get outOfReach() {
       return drive.outOfReach;
+    },
+    get raggar() {
+      return drive.raggar;
     },
     toast: msg => {
       toasts.push(msg);
@@ -103,6 +110,7 @@ function crowd() {
   const c = new Crowd(deps);
   // standing still on the path 30 m east of the player
   const n: Npc = {
+    id: 1,
     ri: 0,
     a: 0,
     dir: 1,
@@ -126,8 +134,26 @@ function crowd() {
   const run = (secs: number) => {
     for (let t = 0; t < secs; t += 0.05) c.update(player, 0.05);
   };
-  return { c, n, player, drive, sky, cars, toasts, later, hurts, shoves, rolls, walls, run };
+  return { c, n, player, drive, sky, cars, toasts, later, hurts, shoves, rolls, walls, lake, run };
 }
+
+describe('pedestrians glancing at your car', () => {
+  // standing between the range everyone glances from and the range of the loudest car, north-facing, east of the player
+  const standingBetween = (raggar: number) => {
+    const w = crowd();
+    w.drive.inCar = true;
+    w.drive.raggar = raggar;
+    w.n.x = GLANCE_BASE_M + GLANCE_RAGGAR_M / 2;
+    w.n.t = w.n.x + 200; // its place along the path, which starts at x = -200
+    w.run(1);
+    return w.n.h;
+  };
+
+  it('turn to look at a loud car from further off than at a plain one', () => {
+    expect(standingBetween(RAGGAR_MAX)).toBeCloseTo(-Math.PI / 2, 1); // facing west, at the player
+    expect(standingBetween(0)).toBe(0); // still facing north
+  });
+});
 
 describe('a crowd larger than the area and the hour want', () => {
   // the fixture's grid has no roads, so it wants nobody: everyone is one too many
@@ -268,6 +294,169 @@ describe('pedestrians you drive into', () => {
   });
 });
 
+describe('people standing together', () => {
+  // w.n stands 30 m east of the player (out of the 8 m glance); m walks up behind them on the same path and stops
+  const standBeside = (gapM: number) => {
+    const w = crowd();
+    const m: Npc = { ...w.n, id: 2, t: w.n.t + gapM, x: w.n.x + gapM, idle: 0, walk: 0.01 };
+    w.c.npcs.push(m);
+    return { ...w, m };
+  };
+  const toward = (from: Npc, to: Npc) => Math.atan2(to.x - from.x, -(to.z - from.z));
+
+  it('turn to face each other when one stops close to another', () => {
+    const w = standBeside(1.5);
+    w.run(3);
+    expect(w.n.chatId).toBe(w.m.id);
+    expect(w.m.chatId).toBe(w.n.id);
+    expect(w.n.h).toBeCloseTo(toward(w.n, w.m), 2); // east, at the other
+    expect(w.m.h).toBeCloseTo(toward(w.m, w.n), 2); // west, back at them
+  });
+
+  it('face where the other ends up standing, not where they trail behind it as they stop', () => {
+    // a street with a walker 1 m each side of the middle: n stands on the south side, settled; m walks east on the north
+    // side, 0.4 m short of the spot across from n where they stop, and still eases there afterwards
+    const w = crowd(1);
+    w.n.z = 1;
+    const m: Npc = { ...w.n, id: 2, side: -1, t: w.n.t - 0.06, x: w.n.x - 0.4, z: -1, idle: 0, walk: 0.01 }; // one 0.05 s step to its stop
+    w.c.npcs.push(m);
+    w.run(3);
+    expect(w.n.chatId).toBe(m.id);
+    expect(m.x).toBeCloseTo(w.n.x, 2); // settled straight across
+    expect(w.n.h).toBeCloseTo(toward(w.n, m), 2); // north, not north-west at where m was
+    expect(Math.cos(m.h - toward(m, w.n))).toBeCloseTo(1, 4); // south, back at n: π or -π
+  });
+
+  it('face where a partner who stopped a moment ago ends up standing, not where they still trail it', () => {
+    // m stops first on the north side, 0.4 m short of their spot across from where n stops; n walks on for a few
+    // more steps and stops on the south side while m is still easing into place
+    const w = crowd(1);
+    Object.assign(w.n, { t: w.n.t - 0.3, x: w.n.x - 0.3, z: 1, idle: 0, walk: 0.201 }); // five 0.05 s steps to its stop
+    const m: Npc = { ...w.n, id: 2, side: -1, t: w.n.t + 0.24, x: w.n.x - 0.1, z: -1, idle: 0, walk: 0.01 }; // one step
+    w.c.npcs.push(m);
+    w.run(0.25);
+    expect(w.n.chatId).toBe(m.id);
+    expect(30 - m.x).toBeGreaterThan(0.1); // m still trails their spot at x = 30 when n pairs with them
+    w.run(3);
+    expect(m.x).toBeCloseTo(30, 2); // both settle at x = 30, straight across
+    expect(w.n.h).toBeCloseTo(0, 2); // north, at m's spot, not north-west at where m was
+  });
+
+  it("don't pair with someone standing farther off", () => {
+    const w = standBeside(4);
+    w.run(3);
+    expect(w.n.chatId).toBeUndefined();
+    expect(w.m.chatId).toBeUndefined();
+    expect(w.n.h).toBe(0); // as they stood
+  });
+
+  it('stare at the player instead while told to, then back at each other', () => {
+    const w = standBeside(1.5);
+    w.run(1);
+    w.c.stare(w.n, 5, 2);
+    w.run(1.5);
+    expect(w.n.h).toBeCloseTo(toward(w.n, { ...w.n, x: w.player.x, z: w.player.z }), 2);
+    w.run(3);
+    expect(w.n.chatId).toBe(w.m.id);
+    expect(w.n.h).toBeCloseTo(toward(w.n, w.m), 2);
+  });
+
+  it('part when one walks on, and the other keeps facing where they were', () => {
+    const w = standBeside(1.5);
+    w.run(3);
+    w.n.idle = 0.01; // n's stop runs out: they walk on
+    w.run(0.2);
+    expect(w.n.chatId).toBeUndefined();
+    expect(w.m.chatId).toBeUndefined();
+    const h = w.m.h;
+    w.run(1);
+    expect(w.m.h).toBeCloseTo(h, 5); // no one to face: they hold their heading
+  });
+
+  it("roll the game's stream exactly as when nobody stands near", () => {
+    // the deps are private to the crowd; the test counts the rolls through them
+    const rolls = (gapM: number) => {
+      const w = standBeside(gapM),
+        g = (w.c as unknown as { g: CrowdDeps }).g,
+        roll = g.rnd;
+      let count = 0;
+      g.rnd = () => {
+        count++;
+        return roll();
+      };
+      w.run(3);
+      return { count, paired: w.m.chatId !== undefined };
+    };
+    const near = rolls(1.5),
+      far = rolls(4);
+    expect(near.paired).toBe(true);
+    expect(far.paired).toBe(false);
+    expect(near.count).toBe(far.count);
+  });
+
+  it("don't pair with someone about to walk on", () => {
+    const w = standBeside(1.5);
+    w.n.idle = 0.5; // under a second left
+    w.run(0.2);
+    expect(w.m.chatId).toBeUndefined();
+  });
+
+  it("don't pair when their stop falls in the dark: they walk on past", () => {
+    const w = standBeside(1.5);
+    w.sky.dark = 1;
+    w.sky.light = STAND_MIN_LIGHT / 2;
+    w.run(0.2);
+    expect(w.m.idle).toBe(0);
+    expect(w.m.walk).toBeGreaterThan(DARK_WALK_ON_S - 0.3);
+    expect(w.m.chatId).toBeUndefined();
+    expect(w.n.chatId).toBeUndefined();
+  });
+
+  it("don't pair while running back to their path", () => {
+    const w = standBeside(1.5);
+    w.m.lost = 5;
+    w.m.x += 0.5; // off their place on the path
+    w.run(0.2);
+    expect(w.m.chatId).toBeUndefined();
+  });
+
+  it('part when one is thinned out of the crowd, the other keeping their heading', () => {
+    // the fixture's grid has no roads, so the crowd thins one calm person farther than 150 m from the player every 0.4 s
+    const w = standBeside(1.5);
+    w.run(3); // paired near the player, who is too near for anyone to be thinned
+    expect(w.n.chatId).toBe(w.m.id);
+    w.player.x = -200; // now both are far: the next check thins one of them
+    for (let i = 0; i < 20 && w.c.npcs.length === 2; i++) w.c.update(w.player, 0.05);
+    const left = w.c.npcs.filter(p => p === w.n || p === w.m);
+    expect(left).toHaveLength(1);
+    expect(left[0].chatId).toBeUndefined();
+  });
+
+  it('part when one is knocked over, the other keeping their heading', () => {
+    const w = standBeside(1.5);
+    w.run(3);
+    const h = w.m.h;
+    w.cars.push(car(w.n.x, 1));
+    w.drive.inCar = true;
+    w.drive.knocks = true;
+    w.run(0.1);
+    expect(w.n.down).toBe(true);
+    expect(w.n.chatId).toBeUndefined();
+    expect(w.m.chatId).toBeUndefined();
+    w.cars.length = 0;
+    w.run(1);
+    expect(w.m.h).toBeCloseTo(h, 5);
+  });
+
+  it('copy as plain data while paired', () => {
+    const w = standBeside(1.5);
+    w.run(3);
+    expect(w.n.chatId).toBe(w.m.id);
+    const copy = JSON.parse(JSON.stringify(w.c.npcs)) as Npc[];
+    expect(copy.find(p => p.id === w.n.id)?.chatId).toBe(w.m.id);
+  });
+});
+
 describe('pedestrians and a car coming at them', () => {
   const EAST = Math.PI / 2; // a line of travel heading east, along the path
   // drives the car on east at its speed while the crowd steps, as the game's step would
@@ -379,6 +568,22 @@ describe('pedestrians and a car coming at them', () => {
     expect(w.n.z).toBeLessThan(-1.3); // dashed south, away from the wall, out of the car's reach
   });
 
+  it('jump away from the lake, to the other side of the car', () => {
+    const w = crowd();
+    w.lake.isWet = (_x, z) => z > 1; // the shore 1 m south of the path, on the side they'd jump to
+    const c = aimed(w, 8);
+    drive(w, c, 2);
+    expect(w.n.down).toBeFalsy();
+    expect(w.n.z).toBeLessThan(-1.3); // dashed north, onto dry land, out of the car's reach
+  });
+
+  it("don't jump with water on both sides", () => {
+    const w = crowd();
+    w.lake.isWet = (_x, z) => Math.abs(z) > 1; // on a jetty
+    drive(w, aimed(w, 8), 0.8);
+    expect(w.n.dodge).toBeUndefined();
+  });
+
   it('give up a jump they were hit in, and never finish it later', () => {
     const w = crowd(),
       c = aimed(w, 20);
@@ -437,6 +642,20 @@ describe('pedestrians and a car coming at them', () => {
     expect(w.n.lost).toBeGreaterThan(0);
     drive(w, c, 4);
     expect(Math.abs(w.n.z)).toBeLessThan(0.05);
+  });
+
+  it('stop facing the one they stood with when they jump, and so does the other', () => {
+    const w = crowd(),
+      m: Npc = { ...w.n, id: 2, t: w.n.t + 1.5, x: w.n.x + 1.5, idle: 0, walk: 0.01 };
+    w.c.npcs.push(m);
+    w.run(1);
+    expect(w.n.chatId).toBe(m.id);
+    const c = aimed(w, 8);
+    drive(w, c, 1.3); // seen and frozen: the pair is over for both
+    expect(w.n.dodge?.s).toBeGreaterThan(0);
+    expect(w.n.chatId).toBeUndefined();
+    expect(m.dodge?.s ?? 0).toBe(0); // the other hasn't jumped yet, so the pair was ended for them
+    expect(m.chatId).toBeUndefined();
   });
 });
 

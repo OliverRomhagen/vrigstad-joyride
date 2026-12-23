@@ -8,5 +8,11 @@ packages:
 minimumReleaseAge: 4320
 
 # pnpm runs no dependency's install script unless it is allowed here, by name and with the reason (`allowBuilds:`, with
-# `<name>: true`). None needs one today: Biome, Fallow, Rolldown and TypeScript ship their binaries as optional platform
+# `<name>: true`). None is allowed today: Biome, Fallow, Rolldown and TypeScript ship their binaries as optional platform
 # packages, fsevents ships its binary built, and Playwright's browsers are installed by `pnpm exec playwright install`.
+# A `<name>: false` entry is a denial on purpose, with its reason, so pnpm stops asking about that package.
+allowBuilds:
+  # wrangler's (the relay, #1297): both ship their binaries as optional platform packages, so their scripts only check them, or
+  # download them when that package is missing.
+  esbuild: false
+  workerd: false

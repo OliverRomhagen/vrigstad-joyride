@@ -116,6 +116,15 @@ describe('checkPatch', () => {
     ]);
   });
 
+  it('refuses a wire listed twice, into a knob, a module or out, and names both (#1200)', () => {
+    const [swing, tone, out] = siren.wires;
+    expect(checkPatch({ ...siren, wires: [swing!, tone!, out!, out!, swing!, tone!] })).toEqual([
+      'wire 4 (band → out): the same as wire 3, so list it once',
+      'wire 5 (swing → tone.frequency-hz): the same as wire 1, so list it once',
+      'wire 6 (tone → band): the same as wire 2, so list it once',
+    ]);
+  });
+
   it('refuses a silent patch and a cycle with no delay in it, also one module into its own knob', () => {
     const problems = checkPatch(
       loose({

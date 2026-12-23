@@ -68,8 +68,11 @@ export interface RapierDeps {
 export interface DriveHost {
   /** the shared Rapier world the chassis body and vehicle controller live in */
   readonly world: RAPIER.World;
-  /** mark this car as externally simulated so the shared world won't make it a kinematic body; null releases it */
-  setDynamicDriven(car: Car | null): void;
+  /**
+   * mark this car as simulated by `body`, its chassis in this world, so the shared world won't make it a kinematic body
+   * and lets the chassis knock props loose; null releases it
+   */
+  setDynamicDriven(car: Car | null, body?: RAPIER.RigidBody | null): void;
 }
 
 // The chassis's local forward is +z (Rapier's vehicle drives that way), so a car at heading h has the rotation about y by
@@ -116,6 +119,7 @@ export class RapierDrive {
   private lastZ = 0;
   private builtGen = -1; // the registry's generation the body was made with: a mass or chassis change makes it again
   private readonly pull = { ax: 0, az: 0 }; // a line pulling the player's car (m/s², along the ground): Entrahaken's tow
+  private readonly shove = { x: 0, z: 0 }; // a shove to the player's car's speed in its next step (m/s): a bass blast's
 
   constructor(R: Rapier, host: DriveHost, deps: RapierDeps) {
     this.R = R;
@@ -187,6 +191,10 @@ export class RapierDrive {
     // the controller is for suspension and wheel ray-casts only (its own friction is off, wheels()); running it first
     // populates wheelSuspensionForce, contact points and normals for this step
     ctl.updateVehicle(STEP_S);
+    if (this.shove.x !== 0 || this.shove.z !== 0) {
+      body.applyImpulse({ x: RAPIER_DRIVE.MASS_KG * this.shove.x, y: 0, z: RAPIER_DRIVE.MASS_KG * this.shove.z }, true);
+      this.shove.x = this.shove.z = 0;
+    }
     const { pull } = this,
       isPulled = pull.ax !== 0 || pull.az !== 0;
     if (isPulled)
@@ -200,7 +208,7 @@ export class RapierDrive {
     else if (thr > 0) a = acc * (1 - (0.6 * Math.max(0, v)) / top) * thr;
     else if (thr < 0) a = (v > 0.5 ? DRIVING.COUNTER_MS2 : acc * 0.6) * thr;
     else if (Math.abs(v) > 0.05) a = -Math.sign(v) * 2;
-    if (v > top) a -= 14; // pulled by a line too, as drive() keeps it: a car faster than this stretches the line until it snaps
+    if (v > top) a -= RAPIER_DRIVE.OVERSPEED_BRAKE_MS2; // pulled by a line too, as drive() keeps it: a car faster than this stretches the line until it snaps
     const engineN = RAPIER_DRIVE.MASS_KG * a, // the two driven (rear) wheels share the push
       brakeInput = (RAPIER_DRIVE.BRAKE_PER_1200_KG * RAPIER_DRIVE.MASS_KG) / MEASURED_AT_KG,
       brakeN = brake ? brakeInput * BRAKE_N_PER_UNIT : 0; // the foot brake on all four wheels
@@ -288,6 +296,12 @@ export class RapierDrive {
     this.pull.az = az;
   }
 
+  /** Adds (dvx, dvz) (m/s, along the ground) to the player's car's speed once, in its next step: a blast's shove. */
+  shoveBy(dvx: number, dvz: number) {
+    this.shove.x += dvx;
+    this.shove.z += dvz;
+  }
+
   /** The game removed this car: its body leaves the world, so it isn't an invisible obstacle. */
   remove(c: Car) {
     if (c !== this.bound || !this.body) return;
@@ -357,7 +371,7 @@ export class RapierDrive {
       this.controller = world.createVehicleController(this.body);
       this.wheels(c);
       this.bound = c;
-      this.host.setDynamicDriven(c);
+      this.host.setDynamicDriven(c, this.body);
     }
     const body = this.body as RAPIER.RigidBody,
       y = heightAt(c.x, c.z) + SUSPENSION_M + WHEEL_RADIUS_M - CONNECT_Y_M;

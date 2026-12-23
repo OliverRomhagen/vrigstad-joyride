@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { LOOK_PARTS, LookBuilder } from '#game/look-builder';
+import { BuilderTab, LOOK_PARTS, LookBuilder } from '#game/look-builder';
 import { type Appearance, AppearancePart, DEFAULT_APPEARANCE, Hair, Hat, parseAppearance } from '#game/sim/appearance';
+import { Playable } from '#game/sim/playable';
 
 function builder() {
   const saved: Appearance[] = [];
@@ -28,31 +29,160 @@ describe('LookBuilder', () => {
     expect(b.part).toBe(LOOK_PARTS[1]);
   });
 
-  it('picks an option of the part being changed, saves the new look and leaves the old one as it was', () => {
+  it('tries an option on without saving it, and keeps it only on confirm', () => {
     const { b, saved } = builder();
     b.setPart(AppearancePart.HAIR);
     b.pick(b.options().indexOf(Hair.BALD));
     expect(b.look.hair).toBe(Hair.BALD);
     expect(DEFAULT_APPEARANCE.hair).toBe(Hair.SHORT);
+    expect(saved).toEqual([]);
+    expect(b.changed).toBe(true);
+    expect(b.lookChanged(AppearancePart.HAIR)).toBe(true);
+    expect(b.lookChanged(AppearancePart.HAT)).toBe(false);
+    expect(b.confirm()).toBeNull(); // nobody to play: you play yourself
     expect(saved).toEqual([b.look]);
+    expect(b.changed).toBe(false);
     expect(parseAppearance(JSON.parse(JSON.stringify(b.look)))).toEqual(b.look); // what it saves loads back the same
   });
 
-  it('ignores an index the part has no option for, and picking what you already wear saves nothing', () => {
+  it('takes every pick back off on undo, as closing without confirming does', () => {
     const { b, saved } = builder();
+    b.open();
     b.setPart(AppearancePart.HAT);
-    b.pick(8);
-    b.pick(b.options().indexOf(Hat.NONE));
+    b.pick(b.options().indexOf(Hat.CAP));
+    b.undo();
+    expect(b.look).toBe(DEFAULT_APPEARANCE);
+    b.pick(b.options().indexOf(Hat.CAP));
+    b.close();
     expect(b.look).toBe(DEFAULT_APPEARANCE);
     expect(saved).toEqual([]);
   });
 
-  it('steps through the options round the list', () => {
+  it('takes back only the look on Your look’s Ångra, keeping a picked character; all of it on Characters’', () => {
+    const b = new LookBuilder({ look: DEFAULT_APPEARANCE, save: () => {}, playingAs: Playable.YOU });
+    b.choose(Playable.CONNY);
+    b.setTab(BuilderTab.LOOK);
+    expect(b.canUndo).toBe(false); // the pick alone isn't Your look's to take back
+    b.setPart(AppearancePart.HAT);
+    b.pick(b.options().indexOf(Hat.CAP));
+    expect(b.canUndo).toBe(true);
+    b.undoTab();
+    expect(b.look).toBe(DEFAULT_APPEARANCE);
+    expect(b.toPlay).toBe(Playable.CONNY);
+    b.setTab(BuilderTab.CHARACTERS);
+    expect(b.canUndo).toBe(true);
+    b.undoTab();
+    expect(b.toPlay).toBeNull();
+  });
+
+  it('ignores an index the part has no option for, and picking what you already wear changes nothing', () => {
     const { b } = builder();
     b.setPart(AppearancePart.HAT);
-    b.stepOption(1);
-    expect(b.look.hat).toBe(Hat.CAP);
-    b.stepOption(1);
-    expect(b.look.hat).toBe(Hat.NONE);
+    b.pick(8);
+    b.pick(b.options().indexOf(Hat.NONE));
+    expect(b.look).toBe(DEFAULT_APPEARANCE);
+    expect(b.changed).toBe(false);
+  });
+
+  it('has only the look without a character to play, and no character to choose', () => {
+    const { b } = builder();
+    expect(b.tabs).toEqual([BuilderTab.LOOK]);
+    expect(b.playingAs).toBeNull();
+    b.setTab(BuilderTab.CHARACTERS);
+    b.stepTab(1);
+    expect(b.tab).toBe(BuilderTab.LOOK);
+    b.choose(Playable.CONNY);
+    expect(b.chosen).toBe(Playable.YOU);
+    expect(b.toPlay).toBeNull();
+  });
+
+  it('opens on the characters, showing whom you play, and steps through the tabs round the list', () => {
+    const b = new LookBuilder({ look: DEFAULT_APPEARANCE, save: () => {}, playingAs: Playable.KAPAREN });
+    expect(b.tabs).toEqual([BuilderTab.CHARACTERS, BuilderTab.LOOK]);
+    expect(b.tab).toBe(BuilderTab.CHARACTERS);
+    expect(b.chosen).toBe(Playable.KAPAREN);
+    expect(b.inMirror).toBe(Playable.KAPAREN);
+    const v = b.version;
+    b.choose(Playable.KAPAREN);
+    expect(b.version).toBe(v); // the same one changes nothing
+    b.stepTab(-1);
+    expect(b.tab).toBe(BuilderTab.LOOK);
+    expect(b.inMirror).toBe(Playable.YOU); // Your look shows you, in the look you build
+    b.stepTab(1);
+    expect(b.tab).toBe(BuilderTab.CHARACTERS);
+  });
+
+  it('plays the character you chose only on confirm, saving a changed look with it; closing keeps whom you play', () => {
+    const saved: Appearance[] = [];
+    const b = new LookBuilder({ look: DEFAULT_APPEARANCE, save: look => saved.push(look), playingAs: Playable.YOU });
+    b.open();
+    b.choose(Playable.CONNY);
+    expect(b.inMirror).toBe(Playable.CONNY);
+    expect(b.toPlay).toBe(Playable.CONNY);
+    b.close();
+    expect(b.chosen).toBe(Playable.YOU);
+    expect(b.toPlay).toBeNull();
+    b.open();
+    b.choose(Playable.LILLEBROR);
+    b.setPart(AppearancePart.HAT);
+    b.pick(b.options().indexOf(Hat.CAP));
+    expect(b.confirm()).toBe(Playable.LILLEBROR);
+    expect(saved).toEqual([{ ...DEFAULT_APPEARANCE, hat: Hat.CAP }]);
+  });
+
+  it('only saves the look on Your look, whoever is picked, and says the look waits for You (#2087)', () => {
+    const saved: Appearance[] = [];
+    const b = new LookBuilder({ look: DEFAULT_APPEARANCE, save: look => saved.push(look), playingAs: Playable.YOU });
+    b.open();
+    b.choose(Playable.KAPAREN);
+    expect(b.confirmLabel).toBe('Play as Kaparen'); // the Characters tab keeps its button
+    b.setTab(BuilderTab.LOOK);
+    expect(b.confirmLabel).toBe('Save look');
+    expect(b.canConfirm).toBe(false); // nothing to save yet, though a character is picked
+    expect(b.lookNote).toBe('You picked Kaparen. This is the look you have when you play as You.');
+    b.setPart(AppearancePart.HAT);
+    b.pick(b.options().indexOf(Hat.CAP));
+    expect(b.confirmLabel).toBe('Save look');
+    expect(b.canConfirm).toBe(true);
+    expect(b.saveKeepsPick).toBe(true);
+    expect(b.keptPickLine).toBe('Look saved. Play as Kaparen from Characters.');
+    expect(b.confirm()).toBeNull(); // saves, and plays no one
+    expect(saved).toEqual([{ ...DEFAULT_APPEARANCE, hat: Hat.CAP }]);
+    expect(b.chosen).toBe(Playable.KAPAREN); // the pick stays for Characters' button
+    expect(b.toPlay).toBe(Playable.KAPAREN);
+    expect(b.look).toEqual({ ...DEFAULT_APPEARANCE, hat: Hat.CAP });
+    expect(b.canConfirm).toBe(false); // nothing more to save
+    b.setTab(BuilderTab.CHARACTERS);
+    expect(b.saveKeepsPick).toBe(false); // Characters plays them
+    expect(b.confirmLabel).toBe('Play as Kaparen');
+    expect(b.lookNote).toBeNull(); // only on Your look
+  });
+
+  it('saves the look on Your look with You picked, with no note; saves and plays on Characters', () => {
+    const saved: Appearance[] = [];
+    const b = new LookBuilder({ look: DEFAULT_APPEARANCE, save: look => saved.push(look), playingAs: Playable.YOU });
+    b.open();
+    b.setTab(BuilderTab.LOOK);
+    expect(b.lookNote).toBeNull();
+    b.setPart(AppearancePart.HAT);
+    b.pick(b.options().indexOf(Hat.CAP));
+    expect(b.confirmLabel).toBe('Save look');
+    expect(b.saveKeepsPick).toBe(false); // no pick: saving closes the builder, as before
+    expect(b.keptPickLine).toBeNull();
+    b.setTab(BuilderTab.CHARACTERS);
+    b.choose(Playable.CONNY);
+    expect(b.confirmLabel).toBe('Save & play as Conny');
+    expect(b.confirm()).toBe(Playable.CONNY);
+    expect(saved).toEqual([{ ...DEFAULT_APPEARANCE, hat: Hat.CAP }]);
+  });
+
+  it('says on Your look whom you play when it is not You', () => {
+    const b = new LookBuilder({ look: DEFAULT_APPEARANCE, save: () => {}, playingAs: Playable.KAPAREN });
+    b.setTab(BuilderTab.LOOK);
+    expect(b.lookNote).toBe('You play as Kaparen now. This is the look you have when you play as You.');
+    b.setPart(AppearancePart.HAT);
+    b.pick(b.options().indexOf(Hat.CAP));
+    expect(b.confirmLabel).toBe('Save look');
+    expect(b.confirm()).toBeNull();
   });
 });

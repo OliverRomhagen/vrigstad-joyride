@@ -41,10 +41,10 @@ function swingOf(over: Partial<Cat>, b: CatBone, s = 2) {
 }
 
 describe('catMood', () => {
-  it('reads a running, cowering or hiding cat as scared, whoever owns it', () => {
+  it('reads a frozen, running, cowering or hiding cat as scared, whoever owns it', () => {
     const { cat } = colony();
     cat.owned = true;
-    for (const state of [CatState.FLEE, CatState.COWER, CatState.UNDER])
+    for (const state of [CatState.FREEZE, CatState.FLEE, CatState.COWER, CatState.UNDER])
       expect(catMood({ ...cat, state })).toBe(CatMood.SCARED);
   });
 

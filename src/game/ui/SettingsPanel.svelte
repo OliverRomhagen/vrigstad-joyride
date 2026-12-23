@@ -5,15 +5,16 @@
 import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
 import Monitor from '@lucide/svelte/icons/monitor';
 import RotateCw from '@lucide/svelte/icons/rotate-cw';
+import SunMoon from '@lucide/svelte/icons/sun-moon';
 import Volume2 from '@lucide/svelte/icons/volume-2';
 import type { Component } from 'svelte';
 import { TabSize } from '#game/menu-tab';
-import { SETTING_GROUPS, SETTINGS, type SettingGroupId, type Settings } from '#game/settings.svelte';
-import { setSettings } from './context';
+import { SETTING_GROUPS, type Setting, type SettingGroupId, type Settings } from '#game/settings.svelte';
+import { heldNoteId, setSettings } from './context';
 import SettingControl from './SettingControl.svelte';
 import Tabs from './Tabs.svelte';
 
-const { settings, reload }: { settings: Settings; reload: () => void } = $props();
+const { settings, all, reload }: { settings: Settings; all: readonly Setting[]; reload: () => void } = $props();
 setSettings(() => settings); // a function, not the store, so the controls follow the prop if it ever changes
 
 // each group's icon on its sub-tab: a new group in SETTING_GROUPS fails the typecheck here until it has one
@@ -21,11 +22,12 @@ const GROUP_ICONS = {
   [SETTING_GROUPS.CONTROLS.id]: Gamepad2,
   [SETTING_GROUPS.GRAPHICS.id]: Monitor,
   [SETTING_GROUPS.SOUND.id]: Volume2,
+  [SETTING_GROUPS.TIME.id]: SunMoon,
 } satisfies Record<SettingGroupId, Component>;
 
 // the settings never change while the page runs, so this is plain data, not state; a group with none yet isn't shown
 const groups = Object.values(SETTING_GROUPS)
-  .map(group => ({ group, settings: Object.values(SETTINGS).filter(s => s.group.id === group.id) }))
+  .map(group => ({ group, settings: all.filter(s => s.group.id === group.id) }))
   .filter(g => g.settings.length > 0);
 const list = groups.map(({ group }) => ({ id: group.id, title: group.label, icon: GROUP_ICONS[group.id] }));
 // the group that shows, kept while the page runs: the menu opens again on the one you left
@@ -50,8 +52,12 @@ const waiting = $derived(names.format(settings.waitingForReload.map(s => s.label
     id={panelId(group.id)}
     role="tabpanel"
     aria-labelledby={tabId(group.id)}
+    aria-describedby={settings.heldWhy(group) ? heldNoteId(group.id) : undefined}
     hidden={group.id !== shownGroup}
   >
+    {#if settings.heldWhy(group)}
+      <p class="note" id={heldNoteId(group.id)}>{settings.heldWhy(group)}</p>
+    {/if}
     <ul>
       {#each shown as setting (setting.id)}
         <SettingControl {setting} />

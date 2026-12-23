@@ -38,6 +38,7 @@ export interface CrashDeps {
   hurtPlayer(n: number): void;
   readonly god: boolean; // god mode: the car you drive takes no damage
   shake(dmg: number): void; // the camera's jolt
+  crashed(at: Point, impactMs: number): void; // your car crashed there: people near turn to look (onlookers.ts)
 }
 
 /** What crashes make you say and feel; `pickLine` picks a line from its own stream. */
@@ -64,7 +65,7 @@ export class Crashes {
 
   // one hit: both cars take the damage, and the player too if they're in one; the glass cracks in updateSmoke
   crash = (c: Car, o: Car | null, impact: number) => {
-    const { game, toast, hurtPlayer, shake, viewer } = this.g,
+    const { game, toast, hurtPlayer, shake, viewer, crashed } = this.g,
       { catAboard, pickLine } = this;
     const hits = crashCars(game.clockS, impact, c, o, this.spared);
     if (!hits.length) return;
@@ -86,10 +87,12 @@ export class Crashes {
         said = true;
       }
     }
-    if (hits.some(h => h.car === game.pcar)) {
+    const yours = hits.find(h => h.car === game.pcar)?.car;
+    if (yours) {
       const n = driverHurt(impact);
       hurtPlayer(n);
       shake(crashDamage(impact));
+      crashed(yours, impact);
       const cat = catAboard(); // with your cat along, any real crash is about the cat; without, only one that hurts you
       if ((n > 0 || cat) && !said && game.clockS - this.crashLineAt > CRASH_LINE_S) {
         this.crashLineAt = game.clockS;

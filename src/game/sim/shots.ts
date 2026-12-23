@@ -258,7 +258,7 @@ export const WEAPONS = [
     scatterNearM: 0,
     ammo: null,
   },
-  // Kaparen's own (?lab=kaparen, #1484): the club's Älgstudsare he took to the woods, blacked over, with a suppressor and
+  // Kaparen's own (?character=kaparen, #1484): the club's Älgstudsare he took to the woods, blacked over, with a suppressor and
   // a stronger scope. The same shot; slower to work its bolt, and nobody sees where the shot came from
   {
     id: WeaponId.TYSTA_TORA,
@@ -276,7 +276,7 @@ export const WEAPONS = [
     ammo: null,
     suppressed: true,
   },
-  // Kaparen's boarding hook (?lab=kaparen, #1494): a grappling hook on a line of baler twine, welded from a speargun
+  // Kaparen's boarding hook (?character=kaparen, #1494): a grappling hook on a line of baler twine, welded from a speargun
   // and a tractor's winch. It doesn't splat or hurt: where it catches, it reels him there (sim/hook.ts)
   {
     id: WeaponId.ENTRAHAKEN,
@@ -491,6 +491,16 @@ export const shareOf = (s: Pick<Shot, 'weapon' | 'scattered'>) => (s.scattered ?
 const STAGGER_BELOW_NS = 12;
 /** Whether a throw that pushes `pushNs` (N·s, a headshot's extra included) only staggers who it hits. */
 export const staggers = (pushNs: number) => pushNs < STAGGER_BELOW_NS;
+
+// a gegga hit lighter than this splats and stares but leaves who it hits on their feet, no stumble: an RC toy's pellet
+// (3.6 N·s, ./toy-guns.ts) on the body, so a stream of them doesn't stagger someone as a full Pickadoll hit does. Below
+// the Artpuffra's whole rain (5.3 N·s), which is weighed whole, not drop by drop, and so stumbles them as before
+const STUMBLE_FROM_NS = 4.5;
+/**
+ * Whether a knock (gegga) makes who it hits stumble, for a shot that pushes `pushNs` whole (N·s, before a rain's share,
+ * a headshot's extra included).
+ */
+export const stumbles = (pushNs: number) => pushNs >= STUMBLE_FROM_NS;
 
 // a gegga hit this hard sits who it hits down on the ground, instead of a stumble: the Knallen's and the Älgstudsare's,
 // not the Pickadoll's 40 N·s even on the head, so falling over stays a heavy gun's
@@ -904,6 +914,42 @@ export function blastPush(
   return true;
 }
 
+/** what a cone's push is down to at its far end, as a share of its tip's */
+const CONE_EDGE = 0.4;
+
+/**
+ * How hard a cone from (cx, cz), `reachM` metres long, opening `halfRad` either side of `heading` (rad, 0 north, as a
+ * car's), reaches (x, z): 0 outside it, 1 at its tip, falling to CONE_EDGE at its end. Writes the way it pushes what
+ * stands there to `out`, a unit vector away from the tip, along the cone's line at the very tip. A bass blast's
+ * (bass-cannon.ts), as blastPush is a round blast's.
+ */
+export function conePush(
+  cx: number,
+  cz: number,
+  heading: number,
+  reachM: number,
+  halfRad: number,
+  x: number,
+  z: number,
+  out: { dx: number; dz: number },
+): number {
+  const ex = x - cx,
+    ez = z - cz,
+    d = Math.hypot(ex, ez);
+  if (d > reachM) return 0;
+  const fx = Math.sin(heading),
+    fz = -Math.cos(heading);
+  if (d > 0.01) {
+    // within the opening: the angle between the cone's line and the way to (x, z)
+    if ((ex * fx + ez * fz) / d < Math.cos(halfRad)) return 0;
+    out.dx = ex / d;
+    out.dz = ez / d;
+  } else {
+    out.dx = fx;
+    out.dz = fz;
+  }
+  return 1 - (1 - CONE_EDGE) * (d / reachM);
+}
 const _nearPeople: number[] = [],
   _nearCars: number[] = [];
 const SIGHT_CAR_REACH = 1.5; // a car can be met within this many of its lengths from its middle: hitAt's box, corner to corner

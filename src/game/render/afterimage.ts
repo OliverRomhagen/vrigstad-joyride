@@ -1,4 +1,4 @@
-// EPA-lillebror's afterimage (#1542, ?lab=lillebror): where a burst of his sneakers starts, a see-through neon copy of
+// EPA-lillebror's afterimage (#1542, ?character=lillebror): where a burst of his sneakers starts, a see-through neon copy of
 // him stays behind, caught mid-stride, and fades. The police chase it for as long as it lasts (Wanted.fool). One copy of
 // the player's model, made the first time and posed again for each burst. With less motion asked for, it only fades:
 // it never moves, and doesn't flicker.

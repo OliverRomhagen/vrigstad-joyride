@@ -188,6 +188,8 @@ export class ToonStyle {
   private readonly inkKinds = new WeakMap<THREE.Mesh, InkKind>();
   // geometries bakeInkEdges turned down (morph targets, per-instance attributes), so each is judged once, not every frame
   private readonly unbakeableInk = new WeakSet<THREE.BufferGeometry>();
+  // meshes the pass drew while their geometry had no ink edges: their shaders were built without them
+  private readonly drawnWithoutEdges = new WeakSet<THREE.Mesh>();
   /**
    * Writes what the ink pass reads off a drawn object: whether it covers what's behind it and its kind of ink; and bakes
    * an inked mesh's ink edges into its geometry (bakeInkEdges), before the geometry is first drawn with ink. Checked
@@ -212,22 +214,30 @@ export class ToonStyle {
         this.inkKinds.set(object, kind);
       }
     }
-    // a mesh the pass drew with no ink until now, whose geometry another mesh already baked: its shader may have been
-    // built without the edges, before they were there (undefined, never drawn by the pass, has no shader for it yet)
+    // a mesh the pass drew with no ink until now, whose geometry another mesh baked since: its shader was built without
+    // the edges, before they were there. One whose geometry had them from the start, as a cat's coat has (#1959), has
+    // them in its shader already, and its material is left alone (undefined, never drawn by the pass, has no shader yet)
+    const hasEdges = object instanceof THREE.Mesh && object.geometry.hasAttribute(INK_EDGE_ATTRIBUTE);
     const inkedOntoBaked =
       object.userData[INK_KIND_KEY] === InkKind.NONE &&
       kind !== InkKind.NONE &&
-      (object as THREE.Mesh).geometry.hasAttribute(INK_EDGE_ATTRIBUTE);
+      hasEdges &&
+      this.drawnWithoutEdges.has(object);
+    // only one drawn with no ink: an inked one without edges is baked a few lines below
+    if (kind === InkKind.NONE && object instanceof THREE.Mesh && !hasEdges) this.drawnWithoutEdges.add(object);
     object.userData[INK_KIND_KEY] = kind;
-    if (inkedOntoBaked) this.rebuildShaders((object as THREE.Mesh).material);
-    else if (kind !== InkKind.NONE) {
+    if (inkedOntoBaked) {
+      this.rebuildShaders((object as THREE.Mesh).material);
+      this.drawnWithoutEdges.delete(object);
+    } else if (kind !== InkKind.NONE) {
       const { geometry, material } = object as THREE.Mesh;
-      if (geometry.hasAttribute(INK_EDGE_ATTRIBUTE) || this.unbakeableInk.has(geometry)) return;
+      if (hasEdges || this.unbakeableInk.has(geometry)) return;
       if (!bakeInkEdges(geometry, INK_CREASE_DEG, { noFeet: !!object.userData[INK_NO_FEET_FLAG] })) {
         this.unbakeableInk.add(geometry);
         return;
       }
       this.rebuildShaders(material);
+      this.drawnWithoutEdges.delete(object as THREE.Mesh);
     }
   }
   /**

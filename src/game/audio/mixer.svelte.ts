@@ -76,6 +76,7 @@ export class Mixer {
     [BUS.AMBIENCE]: new Strip(),
     [BUS.UI]: new Strip(),
     [BUS.MUSIC]: new Strip(),
+    [BUS.WORLD_MUSIC]: new Strip(),
   };
   /** where the world's buses are heard: everything but the menus and the place's beds comes back off the houses near you */
   readonly space = new Space();
@@ -90,8 +91,9 @@ export class Mixer {
 
   /**
    * Makes the nodes in `ctx`: the world's buses through the cabin and the space into the master, the ambience bus through
-   * a cabin of its own straight into it, the menus' straight into it, the music's through a loudspeaker's band, and
-   * the master through the limiter to the speakers, or to `destination` when one is given (the studio meters the mix).
+   * a cabin of its own straight into it, the menus' straight into it, the music's through a loudspeaker's band (the
+   * world's music, a box in the village, is a world bus: through the cabin and off the houses, its bass kept), and the
+   * master through the limiter to the speakers, or to `destination` when one is given (the studio meters the mix).
    */
   connect(ctx: BaseAudioContext, destination: AudioNode = ctx.destination) {
     // A soft clip, not Web Audio's compressor: in Chrome that one cut a 50 ms click to a third even below its

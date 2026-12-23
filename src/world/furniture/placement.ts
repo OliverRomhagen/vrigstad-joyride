@@ -2,7 +2,8 @@
 // they are mapped; overrides add local knowledge; documented rules fill in the rest, deterministically, and every
 // generated object is labelled `procedural`. Placement knows each kind's footprint, never how it is modelled.
 // The steps: mapped objects, override additions, lamps (lamps.ts), benches (seats.ts), bins (bins.ts), what the houses
-// have at their street (homes.ts, #305), posts along the country roads (posts.ts, #305), bales in the fields (bales.ts, #305), override edits.
+// have at their street (homes.ts, #305), posts along the country roads (posts.ts, #305), bales in the fields (bales.ts, #305),
+// utility poles along the country roads (poles.ts, #305), override edits.
 import { FurnitureCode, RoadClass } from '#world/data';
 import { placeBales } from './bales';
 import { placeBins, TORGET_BINS } from './bins';
@@ -21,6 +22,7 @@ import {
   Placer,
   type Rejection,
 } from './placer';
+import { placePoles } from './poles';
 import { postCandidates } from './posts';
 import { placeBenches, TORGET_BENCHES } from './seats';
 
@@ -62,6 +64,7 @@ export function placeFurniture(input: FurnitureInput): FurnitureLayout {
   placeHomeItems(placer);
   for (const c of postCandidates(placer).sort(byOrder)) placer.tryPlace(c);
   placeBales(placer);
+  placePoles(placer);
   return {
     placements: applyOverrideEdits(placer.placements, input.overrides ?? []),
     torget: placer.torget,

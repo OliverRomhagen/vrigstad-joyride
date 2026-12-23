@@ -1,7 +1,8 @@
 // Tyres (#462): sport tyres grip the road, studded ones the loose ground (the raceway's dirt: the driving model's one other surface).
-// Every vehicle but the police car, the motocross included.
+// Every vehicle but the police car and the motocross, which has its own tyres (bike-tyres.ts).
 import { PART_EFFECTS, PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
 import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
+import { specFor } from '#game/sim/vehicle-spec';
 import { PERFORMANCE } from './performance';
 
 export const TYRES: PartShelf = {
@@ -40,6 +41,7 @@ export const TYRES: PartShelf = {
       },
     },
   ],
-  fits: type => type !== 'polis',
+  // The motocross has its own tyres (bike-tyres.ts); a toy (lab rc) never comes to his workshop.
+  fits: type => type !== 'polis' && type !== 'crosser' && !specFor(type).toy,
   done: '”Nya gummin! Kör dom varma först.”',
 };

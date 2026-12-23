@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CarMode } from '#game/cars';
+import { CarMode, newCar } from '#game/cars';
 import { GameLoop, type GameLoopDeps } from '#game/loop';
 import { OUT_OF_REACH_M } from '#game/player';
+import { bodyRadius, nearestOnSpine, PERSON_RADIUS_M } from '#game/sim/car-body';
 import { MAX_STEPS_PER_FRAME, STEP_S } from '#game/sim/fixed-step';
 import { Perf } from '#game/sim/perf';
+import { type CarType, specFor } from '#game/sim/vehicle-spec';
 
 // GameLoop is page code, but what it promises Rapier (#49) is plain counting: one step update per fixed step, with the
 // step's length, and one frame update per frame. That is what keeps a knocked mailbox flying as far at 20 fps as at 60.
@@ -18,7 +20,17 @@ const noop = () => {};
 function makeLoop(extra: Partial<GameLoopDeps> = {}) {
   const car = { x: 0, z: 0, h: 0, vh: 0, v: 0, mode: CarMode.PLAYER };
   const known: Partial<GameLoopDeps> = {
-    game: { paused: false, started: false, inCar: true, pcar: car, clockS: 0, titleCardT: 0, ramCool: 0, jumpQ: false },
+    game: {
+      paused: false,
+      started: false,
+      inCar: true,
+      pcar: car,
+      clockS: 0,
+      titleCardT: 0,
+      titleCardShowT: 0,
+      ramCool: 0,
+      jumpQ: false,
+    },
     player: { x: 0, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0, emote: null },
     health: { hp: 3 },
     places: { inside: null },
@@ -27,12 +39,14 @@ function makeLoop(extra: Partial<GameLoopDeps> = {}) {
     cars: [car],
     roofs: { aboveGround: () => -Infinity, edgeNear: () => null },
     footMoves: null,
+    remote: null,
     cats: [],
     npcs: [],
     toasting: false,
     cameraRig: { update: noop },
     renderer: { render: noop },
     perf: new Perf(() => 0, false),
+    drawWithoutOwn: (draw: () => void) => draw(),
     ...extra,
   } as unknown as Partial<GameLoopDeps>;
   const deps = new Proxy(known, {
@@ -85,6 +99,31 @@ describe('GameLoop', () => {
     expect(alphas[0]).toBeCloseTo(0.5);
   });
 
+  it("frees you after a title card's hold, and keeps a long card's text up until it has been read", () => {
+    const releaseTitleCard = vi.fn(),
+      hideTitleCard = vi.fn(),
+      { frame, game } = makeLoop({ releaseTitleCard, hideTitleCard }),
+      second = (s: number) => {
+        for (let i = 1; i <= 60; i++) frame((s - 1) * 1000 + (i * 1000) / 60);
+      };
+    game.titleCardT = 2.9; // under the 3 s checked below: steps of 1/60 s leave a crumb of float
+    game.titleCardShowT = 5.9; // a radio line to read
+    for (let s = 1; s <= 3; s++) second(s);
+    expect(game.titleCardT).toBeLessThanOrEqual(0); // you move again
+    expect(releaseTitleCard).toHaveBeenCalledTimes(1);
+    expect(hideTitleCard).not.toHaveBeenCalled(); // and the text stays
+    for (let s = 4; s <= 6; s++) second(s);
+    expect(hideTitleCard).toHaveBeenCalledTimes(1);
+
+    const plainRelease = vi.fn(),
+      plainHide = vi.fn(),
+      plain = makeLoop({ releaseTitleCard: plainRelease, hideTitleCard: plainHide });
+    plain.game.titleCardT = plain.game.titleCardShowT = 2.9; // a card with nothing more to read
+    for (let i = 1; i <= 240; i++) plain.frame((i * 1000) / 60);
+    expect(plainHide).toHaveBeenCalledTimes(1); // it goes as you move again
+    expect(plainRelease).not.toHaveBeenCalled();
+  });
+
   it('moves the time of day once a step, by the step, and not while paused', () => {
     const stepDay = vi.fn(),
       { frame, game } = makeLoop({ stepDay });
@@ -94,6 +133,28 @@ describe('GameLoop', () => {
     game.paused = true;
     for (let i = 145; i <= 288; i++) frame((i * 1000) / 144);
     expect(stepDay).toHaveBeenCalledTimes(60);
+  });
+
+  it('while paused, moves the time of day by each frame’s real time, and draws again only when it says the sky changed', () => {
+    const passPausedTime = vi.fn((_frameS: number) => false),
+      stepDay = vi.fn(),
+      showPaused = vi.fn(), // after each frame drawn while paused
+      { frame, game } = makeLoop({ passPausedTime, stepDay, showPaused });
+    game.paused = true;
+    frame(1000 / 60); // the menu opens: drawn once
+    expect(showPaused).toHaveBeenCalledTimes(1);
+    frame(1000 / 60 + 2000); // a frame after two seconds,
+    expect(2).toBeGreaterThan(STEP_S * MAX_STEPS_PER_FRAME); // past the clamp on what is drawn
+    expect(passPausedTime.mock.calls[0][0]).toBeCloseTo(1 / 60);
+    expect(passPausedTime.mock.calls[1][0]).toBeCloseTo(2); // the real time, unclamped
+    expect(showPaused).toHaveBeenCalledTimes(1); // nothing changed: not drawn again
+    passPausedTime.mockReturnValueOnce(true);
+    frame(1000 / 60 + 2100);
+    expect(passPausedTime.mock.calls[2][0]).toBeCloseTo(0.1);
+    expect(showPaused).toHaveBeenCalledTimes(2); // the sky changed: drawn again
+    frame(1000 / 60 + 2200);
+    expect(showPaused).toHaveBeenCalledTimes(2);
+    expect(stepDay).not.toHaveBeenCalled(); // no step runs while paused
   });
 
   it('chases you by the on-foot rules on foot, and by the car rules inside a safehouse', () => {
@@ -243,5 +304,39 @@ describe('GameLoop', () => {
     frame(2000 / 60);
     expect(render).toHaveBeenCalledTimes(2);
     expect(showPaused).toHaveBeenCalledOnce();
+  });
+
+  it('pushes you aside when an RC toy drives into you, and hurts you only when a real car does', () => {
+    /**
+     * What driving `type` south at 20 m/s, its nose just into a player standing in its way, does to them. A toy has no
+     * height to bump into today (its top is the ground, so you step over it): this one is given one, as a bigger toy may
+     */
+    function hitBy(type: CarType) {
+      const player = { x: 0, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0, emote: null },
+        spec = specFor(type),
+        T = spec.toy ? { ...spec, deckM: 1 } : spec,
+        car = newCar(type, 0, -100, Math.PI, CarMode.REMOTE, T, '#ffffff'),
+        nose = { x: 0, z: 0 },
+        hurtPlayer = vi.fn();
+      nearestOnSpine(car, 0, 0, nose);
+      car.z -= nose.z + 0.5 * (bodyRadius(car) + PERSON_RADIUS_M); // the nose's end of its spine that far from you
+      const { loop, game } = makeLoop({
+          places: { inside: null },
+          cars: [car],
+          player,
+          hurtPlayer,
+        } as unknown as Partial<GameLoopDeps>),
+        step = (loop as unknown as { step(dt: number, mx: number, my: number): void }).step.bind(loop);
+      car.v = 20;
+      game.inCar = false;
+      game.pcar = null;
+      game.clockS = 100; // long past the last knock
+      step(STEP_S, 0, 0);
+      return { pushed: player.z, hurt: hurtPlayer.mock.calls.length };
+    }
+    const toy = hitBy('rc');
+    expect(toy.pushed).toBeGreaterThan(0.01); // south, out of its way
+    expect(toy.hurt).toBe(0);
+    expect(hitBy('volvo').hurt).toBe(1);
   });
 });

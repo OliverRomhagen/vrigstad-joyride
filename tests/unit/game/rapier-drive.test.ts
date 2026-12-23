@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { Car } from '#game/cars';
 import { type DriveHost, makeRapierDrive, type RapierDeps } from '#game/rapier-drive';
 import { STEP_S } from '#game/sim/fixed-step';
-import type { Rapier } from '#game/sim/physics-world';
+import { PhysicsWorld, type PhysicsWorldOptions, type Rapier } from '#game/sim/physics-world';
 import { RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
 import { noMods } from '#game/sim/upgrades';
 import { Surface } from '#world/data';
+import { makeWorld } from '../world/fixture';
 
 // the engine as main.ts gets it: loaded once, initialised, then handed to the drive
 const R = (await import('@dimforge/rapier3d-compat')).default as unknown as Rapier;
@@ -297,6 +298,33 @@ describe('rapier drive', () => {
       RAPIER_DRIVE.MASS_KG = mass;
       RAPIER_DRIVE.generation++;
     }
+  });
+
+  it('knocks over a mailbox in the shared world, rather than bouncing off it', () => {
+    // flat ground sampled every 5 m over a 200 m square, as the shared world's tests build it
+    const heightfield: PhysicsWorldOptions['heightfield'] = {
+      nx: 41,
+      nz: 41,
+      sampleCoordX: i => -100 + i * 5,
+      sampleCoordZ: j => -100 + j * 5,
+      sampleHeight: () => 0,
+      heightAt: () => 0,
+    };
+    // a mailbox 15 m ahead of a car facing −z, anchored until something knocks it
+    const mailbox = { x: 0, z: -15, baseY: 0, rotationY: 0, widthM: 0.34, depthM: 0.2, heightM: 1.3, massKg: 12 };
+    const w = new PhysicsWorld(R, { data: makeWorld({}), heightfield, props: [mailbox] }),
+      drive = makeRapierDrive(R, w, flat),
+      c = car();
+    // one fixed step as rapier-run.ts runs it, with the drive before it: the cars followed, then the world stepped
+    for (let i = 0; i < 4 * 60 && c.z > -25; i++) {
+      drive.step(c, 1, 0, false, STEP_S);
+      w.follow([c], null, c, c);
+      w.step();
+    }
+    expect(w.isLoose(0)).toBe(true);
+    expect(c.z).toBeLessThan(-20); // through where it stood, not stopped against it
+    expect(c.v).toBeGreaterThan(5);
+    w.dispose();
   });
 
   it('removing the driven car drops its body', () => {

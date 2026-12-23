@@ -3,8 +3,9 @@
 // whole village, nothing drawn by day). Which windows are lit is render/lit-windows.ts's windowLook, so a cone is always
 // under a pane that glows. Upper floors throw none: their light would land far away, and thinly.
 import * as THREE from 'three';
+import { LIT_SHARE } from '#game/window-lights';
 import { coneTexture } from './cone-texture';
-import { litAmount, windowLook } from './lit-windows';
+import { byBedtime, litAmount, onCount, windowLook } from './lit-windows';
 import { fogToBlack } from './street-lights';
 
 /** a cone's length from the wall (m), how much wider than its window it is at the wall (×), and how fast it spreads (m wider per m out) */
@@ -28,6 +29,7 @@ export class WindowSpill {
   private readonly position: number[] = [];
   private readonly colour: number[] = [];
   private readonly uv: number[] = [];
+  private bedtimes: number[] = []; // each cone's as added, then sorted once the mesh is made
   private mesh: THREE.Mesh | null = null;
   private readonly texture: THREE.CanvasTexture;
   private material: THREE.Material & { color: THREE.Color };
@@ -54,7 +56,7 @@ export class WindowSpill {
 
   /**
    * A cone out from the wall at (x, z), for the window `window` of `house`, if that window is lit: the wall's outward
-   * normal is (nx, nz), it runs along (ux, uz), and the window's glass is `glassW` m wide. Each corner's height is set in `finish`, once the streetscape is built.
+   * normal is (nx, nz), it runs along (ux, uz), and the window's glass is `glassW` m wide; `share` of such windows are lit, and one that `isOnAllNight` has no bedtime. Each corner's height is set in `finish`, once the streetscape is built.
    */
   add(
     x: number,
@@ -66,8 +68,10 @@ export class WindowSpill {
     glassW: number,
     house: { x: number; z: number },
     window: number,
+    share = LIT_SHARE,
+    isOnAllNight = false,
   ) {
-    const { lit, colour, k } = windowLook(house.x, house.z, window);
+    const { lit, colour, k, bedtime } = windowLook(house.x, house.z, window, share);
     if (!lit) return;
     const x0 = x + nx * SPILL_OUT_M,
       z0 = z + nz * SPILL_OUT_M,
@@ -84,6 +88,7 @@ export class WindowSpill {
         this.uv.push(c / COLS, t);
       }
     }
+    this.bedtimes.push(isOnAllNight ? 0 : bedtime);
     this.count++;
   }
 
@@ -96,8 +101,10 @@ export class WindowSpill {
     for (let i = 0; i < this.position.length; i += 3)
       this.position[i + 1] = groundAt(this.position[i], this.position[i + 2]) + SPILL_LIFT_M;
     const corners = (ROWS + 1) * (COLS + 1),
+      { order, sorted } = byBedtime(this.bedtimes),
       index: number[] = [];
-    for (let i = 0; i < this.count; i++)
+    this.bedtimes = sorted;
+    for (const i of order)
       for (let r = 0; r < ROWS; r++)
         for (let c = 0; c < COLS; c++) {
           const a = i * corners + r * (COLS + 1) + c,
@@ -117,11 +124,13 @@ export class WindowSpill {
     this.position.length = this.colour.length = this.uv.length = 0;
   }
 
-  /** Once a frame, with lightLevel's dark: the cones fade in as the panes do, and nothing is drawn by day. */
-  update(dark: number) {
+  /** Once a frame, with lightLevel's dark and the clock's hour: the cones fade in and go out with their panes, and nothing is drawn by day. */
+  update(dark: number, hour: number) {
     const k = litAmount(dark);
     this.material.color.setScalar(k);
-    if (this.mesh) this.mesh.visible = k > 0;
+    if (!this.mesh) return;
+    this.mesh.visible = k > 0;
+    this.mesh.geometry.setDrawRange(0, 6 * ROWS * COLS * onCount(this.bedtimes, hour));
   }
 
   /** As LitWindows.portMaterial: the WebGPU renderer's material, which fades to black in the fog, in place of the cones'. */

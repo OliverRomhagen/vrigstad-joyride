@@ -13,9 +13,11 @@ import {
   makeRealClock,
   makeSky,
   NIGHT_S,
+  pausedSkyMs,
   registerDayCommands,
   type Sky,
   START_H,
+  setHour,
   setToUtc,
   skyAt,
   stepClock,
@@ -156,6 +158,19 @@ describe('skyAt', () => {
   }, 30_000);
 });
 
+describe('setHour', () => {
+  it('sets an hour today, out of any night, and keeps 24 inside today', () => {
+    const c = makeRealClock(Date.UTC(2026, 6, 15, 10));
+    c.night = 0.5;
+    setHour(c, 19.25);
+    expect(c).toMatchObject({ hour: 19.25, night: 0 });
+    setHour(c, 24);
+    expect(c.hour).toBeCloseTo(24 - 1 / 60, 9);
+    setHour(c, -1);
+    expect(c.hour).toBe(0);
+  });
+});
+
 describe('the pace of the clock', () => {
   it('holds the time while it is not running, and says the time did not move', () => {
     const c = makeClock(12),
@@ -182,6 +197,15 @@ describe('the pace of the clock', () => {
     expect(stepped.hour).toBeCloseTo(ticked.hour, 6);
     expect(stepped.night).toBeCloseTo(ticked.night, 6);
   });
+
+  it('draws the sky behind the pause menu every 30 s at the normal pace, sooner on a faster clock, never more than once a second', () => {
+    const pace = makePace();
+    expect(pausedSkyMs(pace)).toBe(30_000);
+    pace.speed = 10;
+    expect(pausedSkyMs(pace)).toBe(3000);
+    pace.speed = 200; // `time speed 200`: the sun visibly sets behind the menu
+    expect(pausedSkyMs(pace)).toBe(1000);
+  });
 });
 
 describe('the console time command', () => {
@@ -189,10 +213,22 @@ describe('the console time command', () => {
     const commands = new Commands(),
       c = makeClock(hour),
       pace = makePace(),
-      applyLight = vi.fn();
-    registerDayCommands(commands, c, pace, applyLight);
-    return { commands, c, pace, applyLight };
+      applyLight = vi.fn(),
+      changed = vi.fn();
+    registerDayCommands(commands, c, pace, applyLight, changed);
+    return { commands, c, pace, applyLight, changed };
   };
+
+  it('tells whoever shows the clock after each change, and not when it only says the time', () => {
+    const { commands, changed } = setup();
+    commands.run('time');
+    expect(changed).not.toHaveBeenCalled();
+    for (const line of ['time 16:30', 'time hold', 'time run', 'time speed 20']) {
+      changed.mockClear();
+      commands.run(line);
+      expect(changed, line).toHaveBeenCalledOnce();
+    }
+  });
 
   it('lists the times of day and the subcommands in the hint under the input', () => {
     const { commands } = setup();

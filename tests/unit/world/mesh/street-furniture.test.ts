@@ -22,6 +22,7 @@ const BUDGET: Record<FurnitureModelId, number> = {
   'roadside-post': 50, // four boxes
   'silage-bale-white': 170, // a 12-sided lathe, its edges rounded
   'silage-bale-green': 170,
+  'utility-pole': 80, // a 7-sided pole, a crossarm and three insulators
 };
 const tris = (g?: THREE.BufferGeometry) => (g ? g.getAttribute('position').count / 3 : 0);
 const place = (
@@ -262,5 +263,22 @@ describe('StreetFurniture', () => {
       mat.addEventListener('dispose', () => disposed.add(mat));
     f.dispose();
     expect(disposed.size).toBe(f.meshes.length + 2);
+  });
+
+  it('hangs three sagging wires between two poles, over the ground at each, and frees them', () => {
+    const pole = (n: number, x: number) => place(`gen:utility-pole:7.0:${n}`, 'utility-pole', x, 0);
+    const f = new StreetFurniture([pole(0, 0), pole(1, 50)], { groundAt: x => 0.1 * x });
+    const pos = f.wires!.geometry.getAttribute('position');
+    expect(pos.count).toBe(3 * 8 * 2);
+    // the first wire: from the crossarm's end at the first pole to the same end at the second, 5 m up the slope
+    expect([pos.getX(0), pos.getY(0), pos.getZ(0)].map(v => +v.toFixed(3))).toEqual([0, 8.35, -0.75]);
+    expect([pos.getX(15), pos.getY(15), pos.getZ(15)].map(v => +v.toFixed(3))).toEqual([50, 13.35, -0.75]);
+    expect(pos.getX(8)).toBeCloseTo(25, 4);
+    expect(pos.getY(8)).toBeCloseTo((8.35 + 13.35) / 2 - 0.8, 4);
+    let freed = 0;
+    for (const o of [f.wires!.geometry, f.wires!.material]) o.addEventListener('dispose', () => freed++);
+    f.dispose();
+    expect(freed).toBe(2);
+    expect(new StreetFurniture([pole(0, 0)], { groundAt: () => 0 }).wires).toBeNull();
   });
 });

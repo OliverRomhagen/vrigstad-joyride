@@ -16,4 +16,17 @@ export const PERFORMANCE = {
   SPORT_TYRES_GRIP: 1.25, // a little under the sport springs' 1.4; the two together make 1.75
   STUDDED_GRIP: 1.1, // studs bite loose ground rather than tarmac: a little more grip on the road...
   STUDDED_DIRT_GRIP: 1.25, // ...and on the raceway's dirt a car keeps all of its grip (0.8 × 1.25 = 1), instead of a fifth less
+  // The motocross (#1785): 25 m/s and 8.5 m/s² stock, against the police car's 35 and 9. Even with every part it stays well under the
+  // police's top speed, so they catch it on the road; what the parts buy is pull out of the bends and a bike that stays on its wheels.
+  LONG_TRAVEL_LANDING: 0.7, // of a landing's downward speed that is felt: a jump that crashes above 8 m/s (HARD_LAND_MS) holds up to 11.4
+  BIG_SPROCKET_ACC: 1.25, // a bigger rear sprocket pulls harder out of the bends...
+  BIG_SPROCKET_TOP: 0.9, // ...and runs out of gears sooner
+  SMALL_SPROCKET_ACC: 0.85,
+  SMALL_SPROCKET_TOP: 1.1, // 27.5 m/s: still short of the police's 35
+  KNOBBLY_GRIP: 0.8, // knobbly tyres wash out on tarmac...
+  KNOBBLY_OFFROAD_GRIP: 1.5, // ...and bite grass, gravel and dirt: 1.2 off the road, 0.96 on the raceway (with DRIVING.DIRT_GRIP's 0.8)
+  SUPERMOTO_GRIP: 1.25, // slicks stick to tarmac...
+  SUPERMOTO_OFFROAD_GRIP: 0.7, // ...and skate on loose ground: 0.875 off the road
+  PIPE_ACC: 1.1, // an expansion chamber: a bit more pull and a little top end
+  PIPE_TOP: 1.04,
 };

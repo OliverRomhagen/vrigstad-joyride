@@ -143,6 +143,89 @@ describe('Session over the loopback connector', () => {
     expect(worst).toBeLessThan(4 * 0.6);
   });
 
+  // BAD loses and reorders some, which the relay's WebSocket never does; the lossless one is what the relay gives
+  it.each([
+    ['a late, uneven and lossy network', BAD],
+    ['a late network that loses nothing', { lagMs: 80 }],
+  ])(
+    'catches up at once, never backwards, when a stalled downlink brings seconds of snapshots in one go, on %s',
+    (_name, link) => {
+      const { join, run } = room(link),
+        a = join('a'),
+        b = join('b');
+      // b's downlink stalls, as a phone's can, then hands over everything it held, in order, in one go: the relay
+      // passes every snapshot on, without skipping any for a slow player
+      const STALL_MS = 2400, // under SILENT_MS, so b still counts a as in the room
+        held: [string, unknown][] = [],
+        deliver = b.transport.receive;
+      let stalled = false;
+      b.transport.receive = (from, data) => (stalled ? void held.push([from, data]) : deliver(from, data));
+      const walk = (dt: number) => {
+        a.p.x += 4 * dt; // 4 m/s
+      };
+      run(2000, walk);
+      stalled = true;
+      run(STALL_MS, walk);
+      expect(held.length).toBeGreaterThan(20); // seconds of snapshots, not a few
+      // each frame reads what the frame before drew, then delivers: everything held comes in the first frame
+      let last = b.seen.get('a')!.x, // where the stall left a drawn
+        released = false,
+        back = 0, // the furthest a was drawn going backwards from one frame to the next
+        worst = 0; // the furthest behind a was drawn after the burst
+      run(1500, dt => {
+        if (released) {
+          const shown = b.seen.get('a')!.x;
+          back = Math.max(back, last - shown);
+          worst = Math.max(worst, a.p.x - shown);
+          last = shown;
+        }
+        walk(dt);
+        if (!released) {
+          stalled = false;
+          for (const [from, data] of held.splice(0)) deliver(from, data);
+          released = true;
+        }
+      });
+      expect(back).toBe(0);
+      expect(worst).toBeLessThan(4 * 0.6);
+    },
+  );
+
+  // Fails today: the delay a player is drawn at is the least seen in the last DELAY_WINDOW_MS, so when the old, shorter
+  // delays leave the window it grows by the whole queue in one frame, and the time drawn steps back as far. Here by
+  // 0.16 m, as these players send no speed and so aren't drawn coasting ahead; a car at 30 m/s jumped 8.7 m. Skipped
+  // until the time drawn can't go backwards (#1901)
+  it.skip('never draws a player backwards when the downlink stays late after a stall', () => {
+    const { join, run } = room({ lagMs: 80 }),
+      a = join('a'),
+      b = join('b');
+    const QUEUE_MS = 600, // from the stall on, everything reaches b this much later: a queue that doesn't drain
+      held: [number, string, unknown][] = [],
+      deliver = b.transport.receive;
+    let t = 0,
+      queued = false;
+    b.transport.receive = (from, data) => (queued ? void held.push([t + QUEUE_MS, from, data]) : deliver(from, data));
+    const walk = (dt: number) => {
+      a.p.x += 4 * dt; // 4 m/s
+      t += dt * 1000;
+      while (held.length && held[0][0] <= t) {
+        const [, from, data] = held.shift()!;
+        deliver(from, data);
+      }
+    };
+    run(2000, walk);
+    queued = true;
+    let last = b.seen.get('a')!.x,
+      back = 0;
+    run(6000, dt => {
+      walk(dt);
+      const shown = b.seen.get('a')!.x;
+      back = Math.max(back, last - shown);
+      last = shown;
+    });
+    expect(back).toBeLessThan(0.1);
+  });
+
   it('keeps a player who draws only four frames a second in the room', () => {
     const { join, run } = room(),
       a = join('a'),
@@ -499,6 +582,8 @@ describe('Session over the loopback connector', () => {
       { host, snap: { ...snap, car: { ...car, look: { ...look, type: 'constructor' } } } },
       { host, cars: 'all of them' },
       { host, cars: [{ ...rest, look: { ...look, type: 'tank' } }] },
+      // a toy (lab rc), which a player without the lab has no model for
+      { host, snap: { ...snap, car: { ...car, look: { ...look, type: 'rc' } } } },
       // numbers that would overflow the blending or speed a car up
       { host, snap: { ...snap, x: 1e308 } },
       { host, snap: { ...snap, v: 9000 } },

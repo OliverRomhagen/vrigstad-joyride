@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { RaceTrackIndex, startSpot, TABLE_H_M, TRACK_APRON_M, TRACK_HALF_W_M, TRACK_LIFT_M } from '#world/race-track';
+import {
+  lineArc,
+  RaceTrackIndex,
+  startSpot,
+  TABLE_H_M,
+  TRACK_APRON_M,
+  TRACK_HALF_W_M,
+  TRACK_LIFT_M,
+} from '#world/race-track';
 
 // A rectangle sampled every 2 m, as process.py writes a loop (its last point is not repeated). Its corners are sharp, so
 // each gets a berm; its long sides get a table or rollers.
@@ -287,5 +295,20 @@ describe('startSpot', () => {
 
   it('is null without a start straight', () => {
     expect(startSpot({ i: 1, loop: rect(60, 30) })).toBeNull();
+  });
+});
+
+describe('lineArc', () => {
+  const square = [0, 0, 10, 0, 10, 10, 0, 10]; // a 10 m square, as x, z pairs
+
+  it('measures a loop back to its first point, and an open line only to its last', () => {
+    expect(lineArc(square, true)).toBe(40);
+    expect(lineArc(square, false)).toBe(30);
+  });
+
+  it('gives each point its distance along the line from the first', () => {
+    const arc: number[] = [];
+    lineArc(square, true, arc);
+    expect(arc).toEqual([0, 10, 20, 30]);
   });
 });

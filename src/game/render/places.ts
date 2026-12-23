@@ -39,7 +39,7 @@ const WHITE = '#e8e2d2',
 /** What the places' meshes read from the rest of the game. */
 export interface PlaceMeshDeps {
   scene: THREE.Scene;
-  places: Pick<Places, 'list' | 'doors' | 'outlines'>;
+  places: Pick<Places, 'list'>;
   heightAt(x: number, z: number): number;
   boxGeo(parts: BoxPart[]): THREE.BufferGeometry;
   paintMat: THREE.Material; // vertex colours
@@ -54,13 +54,10 @@ export class PlaceMeshes {
     const ringGeo = new THREE.RingGeometry(0.95, 1.25, 28);
     ringGeo.rotateX(-Math.PI / 2);
     const gemGeo = new THREE.OctahedronGeometry(0.42);
-    let doorI = 0;
     for (const p of g.places.list) {
       // each building goes in just before its ring and gem
-      if (p.kind === 'safe') {
-        scene.add(door(g.places.doors[doorI], g.places.outlines[doorI], heightAt, boxGeo, paintMat));
-        doorI++;
-      } else if (p.kind === 'kiosk') scene.add(kiosk(heightAt, boxGeo, paintMat));
+      if (p.door && p.outline) scene.add(door(p.door, p.outline, heightAt, boxGeo, paintMat));
+      else if (p.kind === 'kiosk') scene.add(kiosk(heightAt, boxGeo, paintMat));
       const mat = ringMaterial(p.kind === 'safe' ? SAFE_COLOUR : p.kind === 'kiosk' ? KIOSK_COLOUR : SKROT_COLOUR);
       const y = heightAt(p.x, p.z),
         ring = new THREE.Mesh(ringGeo, mat),

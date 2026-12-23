@@ -230,6 +230,7 @@ function setWaypointAt(clientX: number, clientY: number) {
   const r = canvas.getBoundingClientRect();
   const x = cx + (clientX - r.left - width / 2) / fitScale,
     z = cz + (clientY - r.top - height / 2) / fitScale;
+  if (x < BX0 || x > BX1 || z < BZ0 || z > BZ1) return; // the margin around the world, zoomed out: nowhere to go
   waypoint.set(x, z);
   spot = { ...waypoint.current! };
 }

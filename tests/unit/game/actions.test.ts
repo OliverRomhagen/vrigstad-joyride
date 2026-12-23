@@ -4,9 +4,11 @@ import { type Car, CarMode } from '#game/cars';
 import type { Cat } from '#game/cats';
 import { Commands, refuse } from '#game/commands';
 import { FINE_PER_STAR_KR } from '#game/economy';
+import { EmoteId, type Emoting, startEmote } from '#game/emotes';
 import { HP_MAX } from '#game/health';
 import type { Door, Place } from '#game/places';
 import { HOME } from '#game/player';
+import { toastSecs } from '#game/sim/toast-secs';
 import { newGameState, newViewState } from '#game/state';
 import { throwDriver } from '#game/thrown-driver';
 import { throwWorld } from './throw-world';
@@ -40,7 +42,6 @@ function actions(
     stars?: number;
     place?: Place | null;
     places?: Place[];
-    doors?: Door[];
     inside?: Place | null;
     cat?: Cat | null;
     menuOpen?: boolean;
@@ -50,14 +51,29 @@ function actions(
     range?: boolean;
     back?: { canKnock: boolean; canTalk: boolean; answering?: boolean }; // standing at the kiosk's back hatch
     kr?: number;
+    remote?: (calls: string[]) => ActionsDeps['remote']; // the RC toys' remotes (lab rc), recording into calls
+    box?: { on: boolean; near: boolean }; // a bass box you man, or stand at the tail of (lab crews)
   } = {},
 ) {
   const calls: string[] = [],
     screens: string[] = [],
-    settled = { n: 0 };
+    cardSecs: (number | undefined)[] = [],
+    settled = { n: 0 },
+    down = { on: false }; // knocked flat (sim/knockdown.ts)
   const game = { ...newGameState(), started: true },
     view = newViewState(0, 0);
-  const player = { x: 0, z: 0, y: 1, vy: 2, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0 },
+  const player = {
+      x: 0,
+      z: 0,
+      y: 1,
+      vy: 2,
+      floor: 0,
+      landedMs: 0,
+      h: 0,
+      speed: 0,
+      phase: 0,
+      emote: null as Emoting['emote'],
+    },
     mesh = { visible: true };
   const wanted = {
     stars: o.stars ?? 0,
@@ -82,7 +98,7 @@ function actions(
     view,
     player,
     cars: o.cars ?? [],
-    places: { inside: o.inside ?? null, list: o.places ?? [], doors: o.doors ?? [] },
+    places: { inside: o.inside ?? null, list: o.places ?? [] },
     wanted,
     health,
     wallet,
@@ -133,15 +149,31 @@ function actions(
     replaceTaken: () => void calls.push('traffic'),
     drawStolen: () => void calls.push('stolen ' + game.stolen),
     drawHealth: () => {},
-    titleCard: (t, msg) => {
+    titleCard: (t, msg, secs) => {
       calls.push('title card ' + t);
       screens.push(msg);
+      cardSecs.push(secs);
     },
     sayLater: l => void calls.push('later ' + l),
+    radio: () => '', // silent: the radio's own tests are in sim/police-radio.test.ts
     pickLine: a => a[0],
     caught: () => void calls.push('caught'),
     abandonHeist: () => void calls.push('abandon'),
     settleMoves: () => void settled.n++,
+    remote: o.remote?.(calls) ?? null,
+    bassBoxSeat: o.box
+      ? {
+          get on() {
+            return !!o.box?.on;
+          },
+          near: () => !!o.box?.near,
+          climb: () => void calls.push('climb'),
+          leave: () => void calls.push('get down'),
+        }
+      : null,
+    get knockedDown() {
+      return down.on;
+    },
   };
   const a = new Actions(g);
   a.registerCommands(commands);
@@ -152,7 +184,9 @@ function actions(
     ran,
     calls,
     screens,
+    cardSecs,
     settled,
+    down,
     game,
     view,
     player,
@@ -172,6 +206,28 @@ describe('Actions.action', () => {
     t.game.titleCardT = 1;
     t.a.action();
     expect(t.game.inCar).toBe(false);
+  });
+
+  it('does nothing while you are knocked flat: you get up first', () => {
+    const t = actions({ cars: [parked()] });
+    t.down.on = true;
+    t.a.action();
+    expect(t.game.inCar).toBe(false);
+    expect(t.commands.execute('enter')).toMatchObject({ ok: false, code: ACTION_REFUSAL.KNOCKED_DOWN });
+    t.down.on = false;
+    t.a.action();
+    expect(t.game.inCar).toBe(true);
+  });
+
+  it("climbs onto a parked car's bass box at its tail before taking the car, and gets you down from it (#2140)", () => {
+    const at = actions({ cars: [parked()], box: { on: false, near: true } });
+    at.a.action();
+    expect(at.calls).toEqual(['climb']);
+    expect(at.game.inCar).toBe(false);
+    const up = actions({ cars: [parked()], box: { on: true, near: false } });
+    up.a.action();
+    expect(up.calls).toEqual(['get down']);
+    expect(up.game.inCar).toBe(false);
   });
 
   it('reaches nothing below from up on a roof: not the car parked under it', () => {
@@ -269,6 +325,25 @@ describe('Actions.action', () => {
     expect(t.calls).toEqual(['toast Not with the police after you.']);
   });
 
+  it('takes the RC helicopter back from range only when no car is in reach (lab rc)', () => {
+    // nothing in your hands' reach; the helicopter on a roof or in the air within its range
+    const remote = (calls: string[]) => ({
+      steering: null,
+      press: () => false,
+      pressFromRange: () => {
+        calls.push('heli from range');
+        return true;
+      },
+    });
+    const beside = actions({ cars: [parked()], remote });
+    beside.a.action();
+    expect(beside.game.inCar).toBe(true); // the car, not the helicopter
+    expect(beside.calls).not.toContain('heli from range');
+    const alone = actions({ remote });
+    alone.a.action();
+    expect(alone.calls).toEqual(['heli from range']);
+  });
+
   it("asks Plåt-Pelle his price for a car on Skroten's lot instead of stealing it", () => {
     const c = parked({ saleKr: 2000 }),
       t = actions({ cars: [c] });
@@ -328,11 +403,23 @@ describe('Actions.action', () => {
     t.a.action();
     expect(t.calls).toEqual([
       'driverOut',
-      'toast ”Hörru! Det där är min bil!” The driver calls the police.',
-      'star ',
+      'star ”Hörru! Det där är min bil!” The driver calls the police.',
       'traffic',
       'stolen 1',
     ]);
+  });
+
+  it("takes a crew's car with a star and a line of the gang's own, nobody thrown out and nothing in its place", () => {
+    const t = actions({ cars: [parked({ mode: CarMode.CREW, v: 2, type: 'epa' })], roll: 0.9 });
+    t.a.action();
+    expect(t.game.inCar).toBe(true);
+    expect(t.calls).toEqual(['star ”Hörru! Dä ä våran EPA!” Someone nearby calls the police.', 'stolen 1']);
+  });
+
+  it('has a crew that drives something other than an EPA shout about its car, not an EPA', () => {
+    const t = actions({ cars: [parked({ mode: CarMode.CREW, v: 2 })], roll: 0.9 });
+    t.a.action();
+    expect(t.calls).toEqual(['star ”Hörru! Dä ä våran bil!” Someone nearby calls the police.', 'stolen 1']);
   });
 
   it('throws the driver out of a car you take: one downed in the crowd, one ragdoll and one star (#1763)', () => {
@@ -344,7 +431,9 @@ describe('Actions.action', () => {
     expect(w.crowd.npcs.length).toBe(1);
     expect(w.crowd.npcs[0].down).toBe(true);
     expect(w.ragdolls.count).toBe(1);
-    expect(t.calls.filter(c => c.startsWith('star'))).toEqual(['star ']);
+    expect(t.calls.filter(c => c.startsWith('star'))).toEqual([
+      'star ”Hörru! Det där är min bil!” The driver calls the police.',
+    ]);
   });
 
   it('refuses a car someone drives faster than you could get out of one, with no star and no driver out', () => {
@@ -410,6 +499,21 @@ describe('which car lastCar keeps', () => {
     expect(t.settled.n).toBe(1);
     t.a.respawn();
     expect(t.settled.n).toBe(2);
+  });
+});
+
+describe('an emote playing', () => {
+  it.each<[string, (a: Actions) => unknown]>([
+    ['E, with nothing in reach', a => a.action()],
+    ['the enter command, with no car in reach', a => a.enterCar()],
+    ['R', a => a.backToTorget()],
+    ['Gripen!', a => a.busted()],
+    ['Däckad!', a => a.knockedOut()],
+  ])('stops on %s (#726, #729)', (_name, run) => {
+    const t = actions();
+    startEmote(t.player, EmoteId.DANCE);
+    run(t.a);
+    expect(t.player.emote).toBeNull();
   });
 });
 
@@ -507,7 +611,7 @@ describe('enter and exit as commands', () => {
     expect(waiting.commands.run('enter')).toBe('Press Start first.');
     waiting.game.started = true;
     waiting.game.titleCardT = 1;
-    expect(waiting.commands.run('exit')).toBe('Wait for the title card to go.');
+    expect(waiting.commands.run('exit')).toBe('Wait a moment.');
     const roof = actions({ cars: [parked()] });
     roof.game.onRoof = true;
     expect(roof.commands.run('enter')).toBe('Get down from the roof first.');
@@ -598,6 +702,30 @@ describe('Actions after a chase or a crash', () => {
     expect(t.calls.at(-1)).toBe('title card Gripen!');
   });
 
+  it('busted asks the radio on the spot you were caught, and shows its line on the Gripen! card', () => {
+    const t = actions();
+    t.player.x = 120;
+    t.player.z = -40;
+    let at: [number, number] | null = null;
+    t.deps.radio = () => {
+      at = [t.player.x, t.player.z];
+      return '”Ja känner din mor, ska du veta.”';
+    };
+    t.a.busted();
+    expect(at).toEqual([120, -40]); // not Torget, where Gripen! puts you
+    expect(t.screens.at(-1)).toBe(
+      'Busted. The police drop you off at Torget.\nPolice radio: ”Ja känner din mor, ska du veta.”',
+    );
+    expect(t.cardSecs.at(-1)).toBe(toastSecs(t.screens.at(-1) ?? '')); // long enough to read the line, as a toast with one
+    expect(t.cardSecs.at(-1)).toBeGreaterThan(3); // outlasts a plain card's 3 s
+  });
+
+  it('a Gripen! card with no radio line stays up its usual time', () => {
+    const t = actions();
+    t.a.busted();
+    expect(t.cardSecs.at(-1)).toBeUndefined();
+  });
+
   it('busted fines you by the stars you had, never more than you have', () => {
     const t = actions({ kr: 1000 });
     t.a.busted(3);
@@ -646,9 +774,10 @@ describe('Actions after a chase or a crash', () => {
   });
 
   it('a knock-out at a safehouse turns the camera to its door', () => {
-    const safe: Place = { kind: 'safe', name: 'Storgatan', x: 1, z: 0 };
     const door: Door = { mx: 0, mz: 0, nx: 1, nz: 0 }; // wall faces east, so the door is to the west of where you stand
-    const t = actions({ places: [safe], doors: [door] });
+    const safe: Place = { kind: 'safe', name: 'Storgatan', x: 1, z: 0, door };
+    const far: Place = { ...safe, name: 'Backgränd', x: 90, door: { mx: 90, mz: 0, nx: 0, nz: 1 } };
+    const t = actions({ places: [{ kind: 'kiosk', name: 'Kiosken', x: 50, z: 50 }, far, safe] }); // the order doesn't matter
     t.view.camYaw = 2;
     t.a.knockedOut();
     // the camera looks along (sin yaw, -cos yaw): west is (-1, 0)

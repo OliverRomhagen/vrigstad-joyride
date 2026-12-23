@@ -43,6 +43,7 @@ export class WeaponHud {
   ammo: AmmoLabel;
   isAimKept = $state(false);
   isShown = $state(false); // with no weapon to take out, none of the buttons show
+  isFireShown = $state(false); // Fire alone, for the guns of an RC toy you steer (lab rc), with or without a weapon
   private readonly pad: HTMLElement;
 
   constructor(deps: WeaponHudDeps, weapon: string, ammo: AmmoLabel) {
@@ -52,6 +53,14 @@ export class WeaponHud {
     mount(FireAimButtons, { target: deps.pad, anchor: deps.pad.firstChild ?? undefined, props: { hud: this, deps } });
     mount(WeaponButton, { target: deps.plates, props: { hud: this, deps } });
     mount(AmmoButton, { target: deps.plates, props: { hud: this, deps } }); // after the weapon's, as mount appends
+  }
+
+  /**
+   * Shows Fire alone while the toy you steer has guns, even with no weapon of your own: three buttons with the toy's
+   * two, which fit beside the joystick on a phone; with a weapon's Aim too, `lab` stacks the four as it does on foot.
+   */
+  showFireFor(toyGuns: boolean) {
+    this.isFireShown = toyGuns;
   }
 
   /** Shows the buttons while you have a weapon to take out, owned or lent, and hides them while you have none. */

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AmmoId } from '#game/sim/ammo';
 import { HitKind, knockbackOf, WEAPONS, WeaponId } from '#game/sim/shots';
 import { checkPatch } from '#game/sim/sounds/check';
+import { KNOB } from '#game/sim/sounds/kinds';
 import { SOUNDS } from '#game/sim/sounds/library';
 import {
   landSound,
@@ -80,6 +81,18 @@ describe('many landings at once', () => {
     expect(landSound(WeaponId.HAGELBOSSA, AmmoId.GEGGA, HitKind.GROUND, false, false)).toBe('slap-spatter');
     expect(landSound(WeaponId.MINIGUN, AmmoId.GEGGA, HitKind.GROUND, false, false)).toBe('slap-stream');
     expect(landSound(WeaponId.PICKADOLL, AmmoId.GEGGA, HitKind.GROUND, false, false)).toBe('slap-gegga');
+    // a bass box's stream of the pickadoll's shots lands as the minigun's does (lab crews)
+    expect(landSound(WeaponId.PICKADOLL, AmmoId.GEGGA, HitKind.GROUND, false, false, true)).toBe('slap-stream');
+  });
+
+  it('keeps a bass box’s pomp on the kick in key and over its ticks, and the ticks the lowest tier', () => {
+    const sounds = weaponSounds(),
+      pomp = sounds[WEAPON_SOUND.PAINT_POMP],
+      tick = sounds[WEAPON_SOUND.PAINT_TICK];
+    expect((pomp.variation ?? []).some(v => v.module === 'pomp' && v.knob === KNOB.FREQUENCY_HZ)).toBe(false);
+    expect(pomp.mix.gainDb).toBeGreaterThan(tick.mix.gainDb + 6);
+    expect(tick.mix.priority).toBe('ambient');
+    expect(sounds[WEAPON_SOUND.PAINT_TICK_OPEN]).toBeDefined();
   });
 
   it('carries a heavy gun’s shot further than a pea’s', () => {

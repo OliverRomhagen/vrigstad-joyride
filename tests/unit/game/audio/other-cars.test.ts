@@ -49,7 +49,16 @@ function stubPlayer() {
 
 const car = (
   x: number,
-  more: Partial<{ type: CarType; mode: CarMode; v: number; thr: number; slip: number; dmg: number; z: number }> = {},
+  more: Partial<{
+    type: CarType;
+    mode: CarMode;
+    v: number;
+    thr: number;
+    slip: number;
+    dmg: number;
+    z: number;
+    engineOff: boolean;
+  }> = {},
 ): OtherCar => {
   const type = more.type ?? 'volvo';
   return {
@@ -65,6 +74,7 @@ const car = (
     T: specFor(type),
     mods: noMods(),
     limiterOff: false,
+    engineOff: false,
     v: 10,
     thr: 0.5,
     slip: 0,
@@ -107,11 +117,15 @@ describe('other cars’ sounds', () => {
 });
 
 describe('isDrivenByOthers', () => {
-  it('is traffic, the police and another player, not parked cars, the car you left, a wreck or the car you drive', () => {
+  it('is traffic, the police, a crew and another player, not parked cars, the car you left, a wreck or the car you drive', () => {
     const traffic = car(0);
     expect(isDrivenByOthers(traffic, null)).toBe(true);
     expect(isDrivenByOthers(car(0, { mode: MODE.POLICE }), null)).toBe(true);
     expect(isDrivenByOthers(car(0, { mode: MODE.REMOTE }), null)).toBe(true); // a friend's car, in multiplayer
+    expect(isDrivenByOthers(car(0, { mode: MODE.CREW }), null)).toBe(true); // a crew's (?lab=crews)
+    expect(isDrivenByOthers(car(0, { mode: MODE.CREW, engineOff: true }), null)).toBe(false); // parked, the crew beside it
+    // the switch counts only on a crew's car: one a friend just took runs at once
+    expect(isDrivenByOthers(car(0, { mode: MODE.REMOTE, engineOff: true }), null)).toBe(true);
     expect(isDrivenByOthers(car(0, { mode: MODE.PARKED }), null)).toBe(false);
     expect(isDrivenByOthers(car(0, { mode: MODE.IDLE }), null)).toBe(false);
     expect(isDrivenByOthers(car(0, { dmg: DMG_MAX }), null)).toBe(false);

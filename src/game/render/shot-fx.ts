@@ -104,6 +104,7 @@ interface Drop {
   at: THREE.Vector3;
   v: THREE.Vector3; // m/s
   colour: THREE.Color;
+  sizeK: number; // its size as a share of DROP_R_M: its shot's, an RC toy's smaller
   lifeS: number;
   leftS: number;
 }
@@ -403,9 +404,9 @@ export class ShotFx {
 
   /**
    * A few droplets fly off where a shot stopped: out from the surface `hit` faces and a little along it, falling, in
-   * `colour`. None for someone who asked for less motion.
+   * `colour`, `sizeK` the size of a full shot's (an RC toy's are smaller). None for someone who asked for less motion.
    */
-  spray(hit: Pick<ShotHit, 'x' | 'y' | 'z' | 'nx' | 'ny' | 'nz'>, colour: string) {
+  spray(hit: Pick<ShotHit, 'x' | 'y' | 'z' | 'nx' | 'ny' | 'nz'>, colour: string, sizeK = 1) {
     if (this.g.calmMotion.matches) return;
     const { rnd } = this.g;
     _n.set(hit.nx, hit.ny, hit.nz);
@@ -417,12 +418,14 @@ export class ShotFx {
           at: new THREE.Vector3(),
           v: new THREE.Vector3(),
           colour: new THREE.Color(),
+          sizeK: 1,
           lifeS: 0,
           leftS: 0,
         });
       const d = this.drops[this.nextDrop];
       this.nextDrop = (this.nextDrop + 1) % DROPS_MAX;
-      d.at.set(hit.x, hit.y, hit.z).addScaledVector(_n, DROP_R_M * 2);
+      d.sizeK = sizeK;
+      d.at.set(hit.x, hit.y, hit.z).addScaledVector(_n, DROP_R_M * 2 * sizeK);
       d.v.set(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1).multiplyScalar(DROP_SIDE_MS);
       d.v.addScaledVector(_n, DROP_OUT_MS[0] + rnd() * (DROP_OUT_MS[1] - DROP_OUT_MS[0]) - d.v.dot(_n));
       d.v.y = Math.max(0, d.v.y); // off a wall, a car or a person none starts downwards, into the ground below
@@ -497,7 +500,7 @@ export class ShotFx {
       d.leftS -= dt;
       d.v.y -= DROP_GRAVITY_MS2 * dt;
       d.at.addScaledVector(d.v, dt);
-      const k = Math.max(0, d.leftS / d.lifeS); // shrinks away as it goes
+      const k = Math.max(0, d.leftS / d.lifeS) * d.sizeK; // shrinks away as it goes
       this.dropMesh.setMatrixAt(n, _m.makeScale(k, k, k).setPosition(d.at));
       this.dropMesh.setColorAt(n++, d.colour);
     }

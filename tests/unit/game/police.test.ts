@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { DRIVING } from '#game/cars';
 import { Commands } from '#game/commands';
 import { DMG_MAX, RUN_OVER_MIN_MS } from '#game/health';
-import { FOOT_REACH_M, MAX_STARS, type PoliceCar, Wanted, type WantedDeps, type WantedSight } from '#game/police';
+import {
+  FOOT_REACH_M,
+  MAX_STARS,
+  type PoliceCar,
+  starEvent,
+  Wanted,
+  type WantedDeps,
+  type WantedSight,
+} from '#game/police';
+import { RadioEvent } from '#game/sim/police-radio';
 import { makeRnd } from '#world/random';
 import type { RoadNetwork } from '#world/roads';
 
@@ -59,7 +68,7 @@ function wanted(moving = false, top = 14, sight?: WantedSight) {
     },
     sight,
   };
-  return { w: new Wanted(deps), toasts, driven, world };
+  return { w: new Wanted(deps), deps, toasts, driven, world };
 }
 const target = { x: 0, z: 0 };
 // runs `secs` of frames at 10 ms, or until `stop`
@@ -535,5 +544,67 @@ describe('police that see you (lab heist)', () => {
     run(w, 0.3, 0, () => w.stars === 0);
     expect(w.stars).toBe(0);
     expect(toasts).toContain('You lost them.');
+  });
+});
+
+describe('the police radio on the chase', () => {
+  // a radio that says which moment it was asked for, so the toasts show it
+  function radioed() {
+    const t = wanted();
+    t.deps.radio = e => `”${e}”`;
+    return t;
+  }
+
+  it('answers each star with the line for the stars reached, the third for every star past it', () => {
+    expect([1, 2, 3, 4].map(starEvent)).toEqual([
+      RadioEvent.STAR_1,
+      RadioEvent.STAR_2,
+      RadioEvent.STAR_3,
+      RadioEvent.STAR_3,
+    ]);
+    const { w, toasts } = radioed();
+    for (let i = 0; i < 4; i++) w.addStar('A neighbour called the police.');
+    expect(toasts).toEqual([
+      'A neighbour called the police.\nPolice radio: ”star-1”',
+      'A neighbour called the police.\nPolice radio: ”star-2”',
+      'A neighbour called the police.\nPolice radio: ”star-3”',
+      'A neighbour called the police.\nPolice radio: ”star-3”',
+    ]);
+  });
+
+  it('says the moment it is given in place of the star line, as for ramming a police car', () => {
+    const { w, toasts } = radioed();
+    w.addStar('Ramming a police car. That will not help.', RadioEvent.RAMMED);
+    expect(toasts).toEqual(['Ramming a police car. That will not help.\nPolice radio: ”rammed”']);
+  });
+
+  it('says nothing on a star with no message', () => {
+    const { w, toasts } = radioed();
+    w.addStar();
+    expect(toasts).toEqual([]);
+  });
+
+  it('rides on the message when you lose them', () => {
+    const { w, toasts } = radioed();
+    w.addStar();
+    run(w, 18.5, 0, () => w.stars === 0);
+    expect(toasts).toEqual(['You lost them.\nPolice radio: ”lost”']);
+  });
+
+  it('rides on the message when they give up outside a safehouse', () => {
+    const { w, toasts, world } = radioed();
+    w.addStar();
+    w.update(0.01, target, 0);
+    w.police[0].x = 5;
+    world.lyingLow = true;
+    w.lieLow(2);
+    run(w, 2.1, 0, () => w.stars === 0);
+    expect(toasts).toEqual(['The police gave up. The coast is clear.\nPolice radio: ”safehouse-gave-up”']);
+  });
+
+  it('leaves the messages as they were without a radio', () => {
+    const { w, toasts } = wanted();
+    w.addStar('A neighbour called the police.');
+    expect(toasts).toEqual(['A neighbour called the police.']);
   });
 });

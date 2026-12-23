@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { LEGACY_SETTINGS_KEY, SETTINGS, SETTINGS_KEY, Settings, type SettingsStorage } from '#game/settings.svelte';
+import {
+  LEGACY_SETTINGS_KEY,
+  SETTINGS,
+  SETTINGS_KEY,
+  Settings,
+  type SettingsStorage,
+  shownSettings,
+} from '#game/settings.svelte';
 
 /** A storage that holds saved entries, as localStorage would: this store's, and the first pause menu's if given. */
 function storage(saved?: unknown, legacy?: unknown): SettingsStorage & { saved: Map<string, string> } {
@@ -16,6 +23,13 @@ function storage(saved?: unknown, legacy?: unknown): SettingsStorage & { saved: 
 }
 
 describe('Settings', () => {
+  it('shows a lab experiment’s setting only while it is on', () => {
+    expect(shownSettings(() => false)).not.toContain(SETTINGS.INVERT_CLIMB);
+    expect(shownSettings(() => false)).not.toContain(SETTINGS.FLY_WITH_MOUSE);
+    expect(shownSettings(() => false)).toContain(SETTINGS.INVERT_LOOK);
+    expect(shownSettings(id => id === 'rc')).toEqual(Object.values(SETTINGS));
+  });
+
   it('starts from the defaults with no storage, or nothing saved', () => {
     for (const s of [new Settings(null), new Settings(storage())]) {
       expect(s.get(SETTINGS.LOOK_SPEED)).toBe(1);
@@ -91,6 +105,8 @@ describe('Settings', () => {
       values: {
         'look-speed': 1.75,
         'invert-look': false,
+        'fly-with-mouse': true,
+        'invert-climb': false,
         'cel-shaded': true,
         outlines: false,
         'force-webgl2': false,
@@ -98,6 +114,9 @@ describe('Settings', () => {
         sound: true,
         volume: 0.7,
         music: 0.6,
+        'swedish-time': true,
+        hour: 12,
+        'clock-runs': true,
       },
     });
     const next = new Settings(saved);
@@ -186,6 +205,95 @@ function address(search: string) {
     replace: (next: string) => void written.push(next),
   };
 }
+
+describe('the Time settings', () => {
+  it('leave the hour and the clock alone while Swedish time is followed', () => {
+    const settings = new Settings(storage());
+    expect(settings.get(SETTINGS.SWEDISH_TIME)).toBe(true);
+    expect(settings.isAvailable(SETTINGS.HOUR)).toBe(false);
+    expect(settings.isAvailable(SETTINGS.CLOCK_RUNS)).toBe(false);
+    settings.set(SETTINGS.SWEDISH_TIME, false);
+    expect(settings.isAvailable(SETTINGS.HOUR)).toBe(true);
+    expect(settings.isAvailable(SETTINGS.CLOCK_RUNS)).toBe(true);
+  });
+
+  it('show the hour as a time of day', () => {
+    expect(SETTINGS.HOUR.format(16.5)).toBe('16:30');
+  });
+
+  it('show and save the hour as the clock moves it, without telling the game, which moved it', () => {
+    const saved = storage(),
+      settings = new Settings(saved),
+      heard = vi.fn();
+    settings.watch(SETTINGS.HOUR, heard);
+    settings.track(SETTINGS.HOUR, 19.25);
+    expect(settings.get(SETTINGS.HOUR)).toBe(19.25);
+    expect(heard).not.toHaveBeenCalled();
+    expect(new Settings(saved).get(SETTINGS.HOUR)).toBe(19.25); // the next visit starts there
+  });
+
+  it('save nothing the clock moves while a link holds the time, or the address gives the hour', () => {
+    const saved = storage(),
+      settings = new Settings(saved);
+    settings.track(SETTINGS.HOUR, 19, { save: false });
+    expect(settings.get(SETTINGS.HOUR)).toBe(19);
+    expect(new Settings(saved).get(SETTINGS.HOUR)).toBe(SETTINGS.HOUR.default);
+    const given = new Settings(saved, { search: () => '?hour=8', replace: () => {} });
+    given.track(SETTINGS.HOUR, 9);
+    expect(given.get(SETTINGS.HOUR)).toBe(9);
+    expect(new Settings(saved).get(SETTINGS.HOUR)).toBe(SETTINGS.HOUR.default);
+  });
+});
+
+describe('a group the game holds', () => {
+  it('is unavailable while the game gives a reason, and says it; the other groups are not', () => {
+    const settings = new Settings(storage());
+    let guest = true;
+    settings.set(SETTINGS.SWEDISH_TIME, false);
+    settings.hold(SETTINGS.HOUR.group, () => (guest ? 'In a room, the host sets the time of day.' : null));
+    expect(settings.heldWhy(SETTINGS.HOUR.group)).toBe('In a room, the host sets the time of day.');
+    expect(settings.isAvailable(SETTINGS.SWEDISH_TIME)).toBe(false);
+    expect(settings.isAvailable(SETTINGS.HOUR)).toBe(false);
+    expect(settings.isAvailable(SETTINGS.OUTLINES)).toBe(true);
+    expect(settings.heldWhy(SETTINGS.OUTLINES.group)).toBeNull();
+    guest = false;
+    expect(settings.heldWhy(SETTINGS.HOUR.group)).toBeNull();
+    expect(settings.isAvailable(SETTINGS.HOUR)).toBe(true);
+  });
+
+  it('is left as it is by reset, which returns it; the other groups go back to their defaults', () => {
+    const settings = new Settings(storage());
+    let guest = true;
+    settings.set(SETTINGS.SWEDISH_TIME, false);
+    settings.set(SETTINGS.HOUR, 19);
+    settings.set(SETTINGS.OUTLINES, false);
+    settings.hold(SETTINGS.HOUR.group, () => (guest ? 'In a room, the host sets the time of day.' : null));
+    expect(settings.reset()).toEqual([
+      { group: SETTINGS.HOUR.group, why: 'In a room, the host sets the time of day.' },
+    ]);
+    expect(settings.get(SETTINGS.SWEDISH_TIME)).toBe(false);
+    expect(settings.get(SETTINGS.HOUR)).toBe(19);
+    expect(settings.get(SETTINGS.OUTLINES)).toBe(true);
+    guest = false;
+    expect(settings.reset()).toEqual([]);
+    expect(settings.get(SETTINGS.SWEDISH_TIME)).toBe(true);
+  });
+
+  it('shows what the clock moves in it, but saves none of it: a guest’s next visit starts at their own hour', () => {
+    const saved = storage(),
+      settings = new Settings(saved);
+    let guest = true;
+    settings.hold(SETTINGS.HOUR.group, () => (guest ? 'In a room, the host sets the time of day.' : null));
+    settings.track(SETTINGS.HOUR, 19);
+    settings.track(SETTINGS.SWEDISH_TIME, false);
+    expect(settings.get(SETTINGS.HOUR)).toBe(19);
+    expect(new Settings(saved).get(SETTINGS.HOUR)).toBe(SETTINGS.HOUR.default);
+    expect(new Settings(saved).get(SETTINGS.SWEDISH_TIME)).toBe(true);
+    guest = false;
+    settings.track(SETTINGS.HOUR, 20);
+    expect(new Settings(saved).get(SETTINGS.HOUR)).toBe(20);
+  });
+});
 
 describe('Settings from the address', () => {
   it('takes a value the address gives for the visit, over what was saved, without saving it', () => {

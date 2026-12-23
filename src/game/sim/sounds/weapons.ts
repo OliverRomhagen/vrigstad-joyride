@@ -68,6 +68,11 @@ export const WEAPON_SOUND = {
   PEA_TING: 'pea-ting',
   /** fotanglar landing, all of a throw's as one rattle */
   SPIKES: 'spikes',
+  /** a bass box's paint shots (lab crews), played on its music's grid: a closed and an open hi-hat tick on the 16ths,
+   * and the pomp of the big shot on each kick */
+  PAINT_TICK: 'paint-tick',
+  PAINT_TICK_OPEN: 'paint-tick-open',
+  PAINT_POMP: 'paint-pomp',
   HIT_MARK: 'hit-mark',
   HIT_MARK_HEAD: 'hit-mark-head',
 } as const;
@@ -701,6 +706,104 @@ function hitMark(isHead: boolean): Patch {
   });
 }
 
+// ---------- the bass box's shots ----------
+
+// A family of its own, whose source is the speaker cone, not a gun: no shaper, no comb, a sine pomp and a noise hat,
+// played on the box's music's grid (lab crews). The tick is noise above 7 kHz, where the music has almost nothing
+// (placed-music.ts's low-pass near the box), so it sits low and still reads; quiet, short and the lowest tier, so a
+// voice is never taken for it. The pomp is a tom, not a second kick drum: its boom at A3 (in the loop's Am, F and G),
+// above the box kick's sine, so arriving a few ms behind the music it reads as the kick's crack, not a flam
+const PAINT_TICK: Record<string, NoiseLayer> = {
+  hat: { colour: NOISE.WHITE, filter: FILTER.HIGHPASS, hz: 7000, env: { attackS: 0.001, releaseS: 0.02 }, depth: 0.5 },
+  spit: {
+    colour: NOISE.PINK,
+    filter: FILTER.BANDPASS,
+    hz: 2400,
+    q: 1.4,
+    env: { attackS: 0.001, releaseS: 0.012 },
+    depth: 0.3,
+  },
+};
+const PAINT_TICK_MIX: Mix = {
+  bus: BUS.EFFECTS,
+  gainDb: -26,
+  positional: true,
+  referenceM: 3,
+  maxM: 40,
+  maxVoices: 2,
+  cooldownS: 0.04,
+  priority: PRIORITY.AMBIENT,
+};
+
+function paintPomp(): Patch {
+  const b = new Builder();
+  const sum = b.add('sum', { kind: KIND.GAIN, gain: 1 });
+  b.noiseLayer(
+    'snap',
+    { colour: NOISE.PINK, filter: FILTER.HIGHPASS, hz: 3500, env: { attackS: 0.001, releaseS: 0.01 }, depth: 0.3 },
+    sum,
+  );
+  b.noiseLayer(
+    'thwack',
+    {
+      colour: NOISE.PINK,
+      filter: FILTER.BANDPASS,
+      hz: 1000,
+      q: 0.9,
+      sweep: { hz: 1500, attackS: 0.002, releaseS: 0.015 },
+      env: { attackS: 0.002, holdS: 0.004, releaseS: 0.045 },
+      depth: 0.7,
+    },
+    sum,
+  );
+  // the drum's weight is noise, a skin, not a note: a tone held over the loop's bars reads as a boop
+  b.noiseLayer(
+    'skin',
+    {
+      colour: NOISE.PINK,
+      filter: FILTER.BANDPASS,
+      hz: 210,
+      q: 1.1,
+      env: { attackS: 0.002, holdS: 0.008, releaseS: 0.09 },
+      depth: 1,
+    },
+    sum,
+  );
+  b.tone('pomp', WAVE.SINE, 220, 27, 0.03); // two semitones up, falling to A3: a hint of pitch under the skin
+  b.layer('pomp', 'pomp', { attackS: 0.002, releaseS: 0.05 }, 0.4, sum);
+  // its tone never varies, so it stays in key: only the noise's colour and every level
+  for (const n of ['snap', 'thwack', 'skin']) {
+    b.vary(`${n}-band`, KNOB.CUTOFF_HZ, 0.07, SHOT_PITCH);
+    b.vary(`${n}-amp`, KNOB.DEPTH, 0.1);
+  }
+  b.vary('pomp-amp', KNOB.DEPTH, 0.1);
+  b.wire(sum, OUT);
+  // measured (pnpm run sound:measure), at the box, where its music plays whole: the pomp's 150–500 Hz about 2 dB under
+  // the box kick's there (−32 dB), its snap and thwack well over the music at 2–6 kHz, where the piece is quiet; 12 dB
+  // under the music overall. The tick is 14 dB under the pomp, but 12 dB over the music above 6 kHz
+  return b.patch(false, {
+    bus: BUS.EFFECTS,
+    gainDb: -11,
+    positional: true,
+    referenceM: 6,
+    maxM: 120,
+    maxVoices: 1,
+    cooldownS: 0.25,
+    priority: PRIORITY.OWN_ACTION,
+  });
+}
+
+function paintShots(): Record<string, Patch> {
+  return {
+    [WEAPON_SOUND.PAINT_TICK]: shotPatch({ layers: PAINT_TICK }, PAINT_TICK_MIX),
+    [WEAPON_SOUND.PAINT_TICK_OPEN]: shotPatch(
+      touched({ layers: PAINT_TICK }, { hat: { env: { attackS: 0.001, releaseS: 0.07 }, depth: 0.6 } }),
+      PAINT_TICK_MIX,
+    ),
+    [WEAPON_SOUND.PAINT_POMP]: paintPomp(),
+  };
+}
+
 // ---------- the sounds ----------
 
 /**
@@ -727,6 +830,7 @@ export function weaponSounds() {
     [WEAPON_SOUND.MINIGUN_SLANG]: minigunLoop(),
     [WEAPON_SOUND.MINIGUN_OVERHEAT]: minigunOverheat(),
     ...slaps(),
+    ...paintShots(),
     ...Object.fromEntries(Object.entries(HARD).map(([id, member]) => [id, impact(member)])),
     [WEAPON_SOUND.HIT_MARK]: hitMark(false),
     [WEAPON_SOUND.HIT_MARK_HEAD]: hitMark(true),
@@ -739,7 +843,7 @@ const THROWS = {
   [WeaponId.FOTANGLAR]: WEAPON_SOUND.THROW_FOTANGLAR,
 } as const;
 
-// Kaparen's own (?lab=kaparen): Tysta Tora (#1484) and Entrahaken (#1494) came after these families, and have no sounds yet (#1769)
+// Kaparen's own (?character=kaparen): Tysta Tora (#1484) and Entrahaken (#1494) came after these families, and have no sounds yet (#1769)
 const KAPARENS = {
   [WeaponId.TYSTA_TORA]: null,
   [WeaponId.ENTRAHAKEN]: null,
@@ -780,10 +884,13 @@ const BURST_SOUND: Readonly<Partial<Record<AmmoId, WeaponSoundId>>> = {
   [AmmoId.PANG]: WEAPON_SOUND.BURST_PANG,
 };
 
+/** A flare's shot shattering where it lands (lab crews): its shards as one wet spatter. */
+export const SHATTER_SOUND: WeaponSoundId = WEAPON_SOUND.SLAP_SPATTER;
+
 /**
  * What a shot of `weapon`'s loaded with `ammo` sounds like as it meets `kind`: a bounce when it flies on, a burst when
- * it goes off, else its ammo landing. Null for none, and for pang on a person: that is the impacts' knock-down, which
- * the caller plays, as a car's does.
+ * it goes off, else its ammo landing; `isStream` for one of a stream's many, which lands as the minigun's do. Null for
+ * none, and for pang on a person: that is the impacts' knock-down, which the caller plays, as a car's does.
  */
 export function landSound(
   weapon: WeaponId,
@@ -791,6 +898,7 @@ export function landSound(
   kind: HitKind,
   bounced: boolean,
   wentOff: boolean,
+  isStream = false,
 ): WeaponSoundId | null {
   if (wentOff) return BURST_SOUND[ammo] ?? null;
   if (bounced) return BOUNCE_SOUND[weapon] ?? null;
@@ -798,7 +906,7 @@ export function landSound(
     case AmmoId.GEGGA:
     case AmmoId.DANS:
       // many landings at once get their own: one spatter for a shotgun's pellets, a quiet stream for the minigun
-      if (weapon === WeaponId.MINIGUN) return WEAPON_SOUND.SLAP_STREAM;
+      if (weapon === WeaponId.MINIGUN || isStream) return WEAPON_SOUND.SLAP_STREAM;
       if (weaponOf(weapon).pellets > 1) return WEAPON_SOUND.SLAP_SPATTER;
       return SLAP_SOUND[ammo] ?? null;
     case AmmoId.FOTANGLAR:

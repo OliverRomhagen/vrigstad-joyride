@@ -14,6 +14,7 @@ interface BodyPlacement {
 }
 const _at: BodyPlacement = { lift: 0, lean: 0, twist: 0 }; // returned every frame: no allocation
 const TAU = Math.PI * 2;
+const LYING_LIFT_M = 0.15; // knocked flat on your back, the body lifts by about half its depth, so it lies on the ground
 /** 0 before `a` s, 1 after `b` s, eased in and out between them (smoothstep). */
 const ramp = (t: number, a: number, b: number) => {
   const u = Math.min(1, Math.max(0, (t - a) / (b - a)));
@@ -23,6 +24,7 @@ const ramp = (t: number, a: number, b: number) => {
 export class PlayerPose {
   private readonly m: Person;
   private readonly finger: THREE.Mesh; // a fist with the middle finger up, on the right hand: only for the finger
+  private readonly transmitter: THREE.Mesh; // a toy's remote, in the right hand: only while you steer one (lab rc)
 
   constructor(m: Person) {
     this.m = m;
@@ -35,10 +37,24 @@ export class PlayerPose {
     );
     this.finger.visible = false;
     m.arms![1].add(this.finger);
+    // a two-stick transmitter, held level in front of you: its case, two sticks and the aerial. In the right arm's own
+    // frame, which points down to the hand; the pose swings the arm forward, so the case is tilted back to lie level
+    this.transmitter = new THREE.Mesh(
+      boxGeo([
+        [0.24, 0.05, 0.15, 0.09, -0.7, 0, '#2b2d33'],
+        [0.02, 0.05, 0.02, 0.03, -0.66, 0.02, '#d8d8d8'],
+        [0.02, 0.05, 0.02, 0.15, -0.66, 0.02, '#d8d8d8'],
+        [0.012, 0.012, 0.28, 0.17, -0.7, -0.2, '#18181a'],
+      ]),
+      paintMat,
+    );
+    this.transmitter.visible = false;
+    m.arms![1].add(this.transmitter);
   }
 
   /** Walking: arms swing against the legs and the body bobs. In the air: legs apart and both arms up. */
   walk(phase: number, air: boolean) {
+    this.transmitter.visible = false;
     const sw = air ? 0.5 : Math.sin(phase) * 0.75;
     this.limbs(sw, -sw, air ? 2.4 : -sw * 0.8, 0, air ? 2.4 : sw * 0.8, 0);
     this.finger.visible = false;
@@ -48,6 +64,7 @@ export class PlayerPose {
   /** `t` s into the emote. Loops repeat on their own beat; the others ease in and out over their length in EMOTES. */
   emote(id: EmoteId, t: number) {
     this.finger.visible = id === EmoteId.FINGER;
+    this.transmitter.visible = false;
     const ease = Math.min(1, t / 0.25);
     switch (id) {
       case EmoteId.DANCE: {
@@ -110,11 +127,37 @@ export class PlayerPose {
     }
   }
 
+  /**
+   * Steering a toy by remote (#703, lab rc): both hands forward on the transmitter, the thumbs working the sticks, so the
+   * arms twitch a little. `t` is the time (s).
+   */
+  remote(t: number) {
+    this.finger.visible = false;
+    this.transmitter.visible = true;
+    const twitch = 0.03 * Math.sin(7 * t);
+    this.limbs(0, 0, 1.05 + twitch, 0.3, 1.05 - twitch, -0.3);
+    return this.body(0, 0.04, 0);
+  }
+
   /** Playing with your cat (#1892): the wand held out and down in the right hand, the wrist bobbing it a little. */
   wand(t: number) {
     this.finger.visible = false;
+    this.transmitter.visible = false;
     this.limbs(0, 0, 0, 0, 1 + 0.06 * Math.sin(5 * t), 0.08 * Math.sin(3 * t));
     return this.body(0, 0.05, 0);
+  }
+
+  /**
+   * Knocked over (sim/knockdown.ts), `share` of the way down: flat on your back about the feet, the arms flung out over
+   * the head and the legs a little apart. Lying back, the body's back would sink into the ground, so it lifts by its depth.
+   */
+  down(share: number) {
+    this.finger.visible = false;
+    this.transmitter.visible = false;
+    this.limbs(-0.25 * share, 0.15 * share, 2.6 * share, -0.7 * share, 2.6 * share, 0.7 * share);
+    this.m.legs[0].rotation.z = -0.2 * share;
+    this.m.legs[1].rotation.z = 0.2 * share;
+    return this.body(LYING_LIFT_M * share, (Math.PI / 2) * share, 0);
   }
 
   private limbs(legL: number, legR: number, armLX: number, armLZ: number, armRX: number, armRZ: number, reachR = 1) {

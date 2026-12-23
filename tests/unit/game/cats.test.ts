@@ -149,6 +149,17 @@ describe('owning a cat', () => {
     expect(t.hearts).toEqual([]);
   });
 
+  it('doesn’t pounce at the feather until you flick it, and plays on after a pounce it gave up', () => {
+    const t = playing();
+    t.hold(() => !!t.cat.pounce, 60); // 2 s, with the feather where it was
+    expect(t.cat.pounce).toBeNull();
+    t.wave(() => !!t.cat.pounce);
+    expect(t.cat.pounce).not.toBeNull();
+    t.cat.pounce = null; // given up while it crouched
+    t.wave(() => !!t.cat.pounce);
+    expect(t.cat.pounce).not.toBeNull();
+  });
+
   it('puts the wand away when you walk off, or the feather lies still until your cat is bored', () => {
     const t = playing();
     t.player.speed = 1;
@@ -1017,5 +1028,115 @@ describe('the dev console’s dog-friends', () => {
     expect(c.run('dog-friends on')).toBe('Kisse and Bulten are friends.'); // on stays on
     expect(c.run('dog-friends')).toBe('Kisse and Bulten are strangers again.');
     expect(t.cat.dogPals).toBe(0);
+  });
+});
+
+describe('a startled cat', () => {
+  // a stray 1 m east of the player, and a car driving `m` metres east of the cat
+  function carScene(m: number) {
+    const t = colony(),
+      car: CatCar = { type: 'volvo', x: 1 + m, z: 0, h: 0, v: 8 };
+    t.drive.cars.push(car);
+    return { ...t, car };
+  }
+
+  it('freezes a moment, staring at the car, then bolts away from it', () => {
+    const { c, cat, player } = carScene(10);
+    c.update(player, 1 / 30);
+    expect(cat.state).toBe(CatState.FREEZE);
+    expect(cat.speed).toBe(0);
+    expect(Math.sin(cat.want)).toBeCloseTo(1); // facing east, towards the car
+    let frozen = 1 / 30;
+    for (let i = 0; i < 60 && cat.state === CatState.FREEZE; i++) {
+      c.update(player, 1 / 30);
+      frozen += 1 / 30;
+    }
+    expect(cat.state).toBe(CatState.FLEE);
+    expect(frozen).toBeGreaterThanOrEqual(0.3);
+    expect(frozen).toBeLessThanOrEqual(0.6 + 2 / 30);
+    expect(Math.sin(cat.want)).toBeLessThan(0); // off to the west, away from it
+  });
+
+  it('freezes for between 0.3 and 0.6 s, and not always as long', () => {
+    const times = new Set<number>();
+    for (let n = 0; n < 12; n++) {
+      const { c, cat, car, player } = carScene(10);
+      car.v = 0; // standing still: no scare while the stream moves on by n rolls
+      for (let i = 0; i < n; i++) c.pet(cat);
+      cat.state = CatState.SIT;
+      cat.t = 5;
+      cat.x = 1;
+      cat.z = 0;
+      car.v = 8;
+      c.update(player, 1 / 30);
+      expect(cat.state).toBe(CatState.FREEZE);
+      expect(cat.t).toBeGreaterThanOrEqual(0.3 - 1 / 30);
+      expect(cat.t).toBeLessThanOrEqual(0.6);
+      times.add(Math.round(cat.t * 1000));
+    }
+    expect(times.size).toBeGreaterThan(3);
+  });
+
+  it('bolts at once from a car already close', () => {
+    const { c, cat, player } = carScene(4);
+    c.update(player, 1 / 30);
+    expect(cat.state).toBe(CatState.FLEE);
+  });
+
+  it('bolts at once when the car comes close while it is frozen', () => {
+    const { c, cat, car, player } = carScene(10);
+    c.update(player, 1 / 30);
+    expect(cat.state).toBe(CatState.FREEZE);
+    car.x = cat.x + 3;
+    c.update(player, 1 / 30);
+    expect(cat.state).toBe(CatState.FLEE);
+  });
+
+  it('bolts at once from a player sprinting right by it, and freezes first when they are a few steps off', () => {
+    const near = colony();
+    near.keys.run = true;
+    near.player.speed = 7;
+    near.c.update(near.player, 1 / 30); // 1 m away
+    expect(near.cat.state).toBe(CatState.FLEE);
+    const off = colony();
+    off.keys.run = true;
+    off.player.speed = 7;
+    off.cat.x = 4; // inside the 5 m that scares it, outside the 2.5 m that skips the freeze
+    off.c.update(off.player, 1 / 30);
+    expect(off.cat.state).toBe(CatState.FREEZE);
+  });
+
+  it("can't be petted, nor its menu kept open, while frozen", () => {
+    const { c, cat, car, player } = carScene(10);
+    car.v = 0;
+    expect(c.nearest()).toBe(cat); // in reach while the car stands
+    car.v = 8;
+    c.update(player, 1 / 30);
+    expect(cat.state).toBe(CatState.FREEZE);
+    expect(c.nearest()).toBeNull();
+    expect(canTend(cat, player, false)).toBe(false);
+  });
+
+  it("a frozen owned cat doesn't board your car, even within reach", () => {
+    const t = colony(),
+      yourCar: CatCar = { type: 'volvo', x: 1.5, z: 0, h: 0, v: 0 },
+      other: CatCar = { type: 'volvo', x: 11, z: 0, h: 0, v: 8 };
+    t.drive.cars.push(yourCar, other);
+    t.c.adopt(t.cat);
+    t.drive.inCar = true;
+    t.drive.pcar = yourCar;
+    t.c.update(t.player, 1 / 30);
+    expect(t.cat.state).toBe(CatState.FREEZE);
+    expect(t.cat.hop).toBeNull();
+    expect(yourCar.cat ?? null).toBeNull();
+  });
+
+  it("a bark from Bulten doesn't break a freeze", () => {
+    const { c, cat, player } = carScene(10);
+    c.adopt(cat);
+    c.update(player, 1 / 30);
+    expect(cat.state).toBe(CatState.FREEZE);
+    c.scare({ x: -6, z: 0 });
+    expect(cat.state).toBe(CatState.FREEZE);
   });
 });

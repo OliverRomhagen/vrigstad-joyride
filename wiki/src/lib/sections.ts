@@ -1,5 +1,11 @@
 // What each folder of docs/lore/ is called on the wiki, in the sidebar's order; another folder is shown under its own name.
-const SECTIONS: Record<string, string> = { places: 'Places', characters: 'People', wildlife: 'Wildlife' };
+// `guide` is for what players come to do (controls, driving, the police), so it comes first
+const SECTIONS: Record<string, string> = {
+  guide: 'How to play',
+  places: 'Places',
+  characters: 'People',
+  wildlife: 'Wildlife',
+};
 
 const ORDER = Object.keys(SECTIONS);
 

@@ -1,4 +1,4 @@
-// Kaparen, the player as a pirate sniper (?lab=kaparen, #1484): a stealth sniper who left Jaktlaget for the woods, in a
+// Kaparen, the player as a pirate sniper (?character=kaparen, #1484): a stealth sniper who left Jaktlaget for the woods, in a
 // hooded camo cape over a leather vest, a black bandana, the club's Älgstudsare blacked over on his back and the crew's
 // skull and crossbones in bone white. Drafted in the people workbench (docs/plans/npc-drafts/kaparen.md); here he is a
 // body plan on the box person's joints (person-body.ts), so he walks, emotes and rides the motocross bike as it does:

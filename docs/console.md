@@ -308,6 +308,8 @@ A line is split on spaces; there is no quoting. A `rest` argument gets the words
 order and shows each line's answer; `macro list` (or `macro` alone) shows them, and `macro remove <name>` deletes one
 (#584). The rules are `Macros` in `src/game/macros.ts`, sim code: the page passes in where the saved ones are kept
 (`localStorage`, under `joyride.macros`), and with storage blocked they last for the visit.
+A saved entry this build can't read, such as a newer build's, isn't listed and `macro remove` can't delete it, but it is
+kept when macros are saved, until `macro add` saves a macro under its name (an entry whose name isn't a valid macro name stays).
 
 - **The lines run through the registry** with `commands.executeLines(text, 'script')`, which splits on `;` and stops
   after the first line that isn't `ok`. `?cmd=` (step 7) uses the same function, with source `url`.
@@ -318,7 +320,7 @@ order and shows each line's answer; `macro list` (or `macro` alone) shows them, 
   `script`. A Record hook keeps one of the two; which, and how it tells a line inside a macro from a bind's, comes with
   it (see Hooks).
 - **Built-in macros** are one list in `src/game/built-in-macros.ts`: a name, the lines as typed after `macro add`, and
-  a line of help each. Adding one is a line there. A saved macro can't take a built-in's name, and a built-in can't be
+  a line of help each. Adding one is a line there. A saved macro can't take a built-in's name (one whose name a later built-in takes is kept as `<name>-2`: the console says so once, and `macro list` marks it), and a built-in can't be
   removed.
 - **A line that loads the page again ends what runs.** `url`, `lab on` and `lab off` return `reloading(…)` (`src/game/commands.ts`)
   when they reload, and `executeLines` refuses the line after one (`after-reload`) rather than run it on a page that
@@ -427,6 +429,12 @@ Each step is a PR of its own, in this order; the first two are what #218 asks fo
    menu does, and `settings reset`. It is a `player` command. The address gives a setting under its id
    (`?outlines=off`) for that visit, unsaved; while it does, a change from the menu or the console is written back into
    the address, so a reload keeps it. A setting the game reads only at load says so after the change.
+   The Time settings (#1871: `swedish-time`, `hour`, `clock-runs`) are the clock's own: `time` changes them too, and
+   the game writes the clock's hour into them (`Settings.track`) while paused, while the tab is hidden and before a
+   `settings` command runs, so the menu, the console and the next visit agree. A group the game holds
+   (`Settings.hold`, the time of day for a guest in a room) refuses a change and says why, `settings reset` leaves it
+   as it is, and what the clock writes into it isn't saved, so a guest's next visit on their own starts at their own
+   hour.
 
 4. **Tabs, panels and the Log tab.** The console box gets the panel contract (see [Panels and
    plugins](#panels-and-plugins)), and the Dev tab and a Log tab are its first two panels. The Log is a small `Log` in

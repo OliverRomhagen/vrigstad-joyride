@@ -120,13 +120,7 @@ export class RaceTrackIndex {
       this.nxs.push(-dz);
       this.nzs.push(dx);
     }
-    // distance along the line, from its first sample (for a loop, the total length closes it)
-    let s = 0;
-    for (let i = 0; i < n; i++) {
-      arc.push(s);
-      const j = (i + 1) % n;
-      if (closed || i < n - 1) s += Math.hypot(flat[2 * j] - flat[2 * i], flat[2 * j + 1] - flat[2 * i + 1]);
-    }
+    const s = lineArc(flat, closed, arc);
     if (closed) this.addFeatures(base, n, tgx, tgz, arc, s);
     for (let i = 0; i < n; i++) {
       const x = flat[2 * i],
@@ -342,6 +336,21 @@ export class RaceTrackIndex {
     if (x < this.minX || x > this.maxX || z < this.minZ || z > this.maxZ) return null;
     return this.nearest(x, z, APRON_REACH_M) === null ? null : this.heightAt(x, z);
   }
+}
+
+/**
+ * A racing line's length (m), from its points as x, z pairs: a loop's closes back to its first point. With `arc`, also
+ * pushes each point's distance along the line from the first. The wiki's lap length reads it too, so the two can't drift.
+ */
+export function lineArc(flat: readonly number[], closed: boolean, arc?: number[]): number {
+  const n = flat.length / 2;
+  let s = 0;
+  for (let i = 0; i < n; i++) {
+    arc?.push(s);
+    const j = (i + 1) % n;
+    if (closed || i < n - 1) s += Math.hypot(flat[2 * j] - flat[2 * i], flat[2 * j + 1] - flat[2 * i + 1]);
+  }
+  return s;
 }
 
 /** How far past the gate a start spot stands (m), so a bike put there is on the dirt, clear of the gate's edge */

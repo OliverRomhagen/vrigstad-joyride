@@ -7,6 +7,9 @@ const PORT = Number(process.env.E2E_PORT) || 8043;
 export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: true, // every test loads its own page, so spread them over the workers, not one file per worker
+  // One worker locally: WebGL in software, or on a Mac's GPU, stalls a laptop on more and fails tests from load alone. CI keeps
+  // Playwright's default and splits the suite over runners instead (.github/workflows/e2e.yml).
+  workers: process.env.CI ? undefined : 1,
   timeout: 120_000, // headless WebGL (SwiftShader in CI) renders only a few frames a second
   expect: {
     timeout: 30_000,

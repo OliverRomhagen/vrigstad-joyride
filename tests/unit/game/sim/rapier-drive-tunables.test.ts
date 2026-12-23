@@ -14,7 +14,8 @@ describe('rapier drive tunables', () => {
     expect(keys).toContain('physics.drive.tyre.slide-falloff');
     expect(keys).toContain('physics.drive.tyre.peak-slip-angle');
     expect(keys).toContain('physics.drive.tyre.load-exp');
-    expect(keys.length).toBe(12);
+    expect(keys).toContain('physics.drive.overspeed-brake');
+    expect(keys.length).toBe(13);
     expect(keys).not.toContain('physics.drive.wheel-friction');
     expect(keys).not.toContain('physics.drive.drift-rear-grip');
     expect(t.get('physics.drive.mass')).toBe(RAPIER_DRIVE.MASS_KG);
