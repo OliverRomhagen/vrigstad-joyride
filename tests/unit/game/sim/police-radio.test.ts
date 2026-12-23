@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  fillStreet,
-  PoliceRadio,
-  RadioEvent,
-  radioLines,
-  radioToastSecs,
-  STREET,
-  withRadio,
-} from '#game/sim/police-radio';
+import { fillStreet, PoliceRadio, RadioEvent, radioLines, STREET, withRadio } from '#game/sim/police-radio';
 import { makeRnd } from '#world/random';
 
 const EVENTS = Object.values(RadioEvent);
@@ -59,11 +51,5 @@ describe('the police radio', () => {
       const { street, noStreet } = radioLines(e);
       for (const l of [...street, ...noStreet]) expect(l).not.toMatch(/['’]n\b|\b(han|hon)\b/i);
     }
-  });
-
-  it('keeps a toast with a radio line up long enough to read, between 3.5 and 8 s', () => {
-    expect(radioToastSecs('Kort.')).toBe(3.5);
-    expect(radioToastSecs('x'.repeat(60))).toBe(5); // 1 s and 60 characters at 15 a second
-    expect(radioToastSecs('x'.repeat(400))).toBe(8);
   });
 });

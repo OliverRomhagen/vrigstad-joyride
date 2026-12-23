@@ -5,8 +5,7 @@
 // The rule for background lines, which later voices copy: a radio line never gets a toast of its own. It rides on the
 // message the game already shows for that moment, on a line of its own after it, as `Police radio: ”…”` (as the kiosk
 // and the cats put a second voice on its own line), so it can't push a rule message off the screen, and where the game
-// shows nothing, nothing is said. A toast that carries one stays up long enough to read (radioToastSecs).
-import { clamp } from '#world/math';
+// shows nothing, nothing is said. A toast stays up long enough to read both (toastSecs).
 import { makeRnd, type Rnd } from '#world/random';
 
 /** The moments the radio speaks at. */
@@ -161,13 +160,3 @@ export class PoliceRadio {
 
 /** The game's message with the radio's line on its own line after it, as every radio line is shown; no line, just the message. */
 export const withRadio = (msg: string, line: string | undefined) => (line ? `${msg}\nPolice radio: ${line}` : msg);
-
-// a toast carrying a radio line stays up this long: a second plus a reading speed of 15 characters a second, held
-// between the toast's usual 3.5 s and 8 s, so two voices on one toast can be read
-const RADIO_TOAST_BASE_S = 1,
-  READ_CHARS_PER_S = 15,
-  RADIO_TOAST_MIN_S = 3.5,
-  RADIO_TOAST_MAX_S = 8;
-/** How long (s) a toast that carries a radio line stays up, by its length. */
-export const radioToastSecs = (msg: string) =>
-  clamp(RADIO_TOAST_BASE_S + msg.length / READ_CHARS_PER_S, RADIO_TOAST_MIN_S, RADIO_TOAST_MAX_S);

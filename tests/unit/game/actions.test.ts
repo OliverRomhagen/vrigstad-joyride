@@ -8,7 +8,7 @@ import { EmoteId, type Emoting, startEmote } from '#game/emotes';
 import { HP_MAX } from '#game/health';
 import type { Door, Place } from '#game/places';
 import { HOME } from '#game/player';
-import { radioToastSecs } from '#game/sim/police-radio';
+import { toastSecs } from '#game/sim/toast-secs';
 import { newGameState, newViewState } from '#game/state';
 import { throwDriver } from '#game/thrown-driver';
 import { throwWorld } from './throw-world';
@@ -665,7 +665,7 @@ describe('Actions after a chase or a crash', () => {
     expect(t.screens.at(-1)).toBe(
       'Busted. The police drop you off at Torget.\nPolice radio: ”Ja känner din mor, ska du veta.”',
     );
-    expect(t.cardSecs.at(-1)).toBe(radioToastSecs(t.screens.at(-1) ?? '')); // long enough to read the line, as a toast with one
+    expect(t.cardSecs.at(-1)).toBe(toastSecs(t.screens.at(-1) ?? '')); // long enough to read the line, as a toast with one
     expect(t.cardSecs.at(-1)).toBeGreaterThan(3); // outlasts a plain card's 3 s
   });
 
