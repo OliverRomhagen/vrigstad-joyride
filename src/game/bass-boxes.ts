@@ -1,0 +1,89 @@
+// The bass boxes in the village (#704): every car that wears one (sim/parts/bass-box.ts) plays its piece from the box's
+// speakers (audio/placed-music.ts), and shows the beat (render/bass-box-beat.ts). EPA-gänget's gang EPA wears one; take
+// their car and the box plays on in yours. Each box keeps its own beat from the moment its car came into the game.
+
+import type { WorldPoint } from './audio/place';
+import type { MusicSource, PlacedMusic } from './audio/placed-music';
+import type { BassBoxBeat, BeatBox } from './render/bass-box-beat';
+import type { RenderedCar } from './render/car-meshes';
+import { PART_SLOTS } from './sim/car-part-types';
+import { BASS_BOX_SPEAKER } from './sim/parts/bass-box';
+
+export interface BassBoxesDeps {
+  /** every car in the game */
+  cars: readonly RenderedCar[];
+  music: Pick<PlacedMusic, 'add' | 'beatOf'>;
+  beat: Pick<BassBoxBeat, 'update'>;
+  /** the piece a box plays (src/game/sim/sounds/music.ts) */
+  piece: string;
+}
+
+/** One box as it plays: its car, its music source and what removes it, and what the beat reads of it. */
+interface Box {
+  readonly car: RenderedCar;
+  readonly source: MusicSource;
+  readonly remove: () => void;
+  readonly shown: { mesh: RenderedCar['mesh']; beat: number | null };
+  /** the frame it was last seen on a car wearing it */
+  frame: number;
+}
+
+export class BassBoxes {
+  private readonly boxes = new Map<RenderedCar, Box>();
+  private readonly shown: BeatBox[] = [];
+  private frame = 0;
+
+  constructor(private readonly deps: BassBoxesDeps) {}
+
+  /** How many boxes play, for the test hook. */
+  get count(): number {
+    return this.boxes.size;
+  }
+
+  /** Once a frame, `dt` its time (s): a box for each car that now wears one, none for a car gone or one that took it off. */
+  update(dt: number) {
+    const { deps, boxes } = this;
+    const frame = ++this.frame;
+    for (const car of deps.cars) {
+      // a car's model comes a moment after the car: its box plays from then
+      if (!car.parts[PART_SLOTS.BASS_BOX] || !(car.mesh as RenderedCar['mesh'] | undefined)) continue;
+      const box = boxes.get(car) ?? this.add(car);
+      box.frame = frame;
+    }
+    this.shown.length = 0;
+    for (const box of boxes.values()) {
+      if (box.frame !== frame) {
+        box.remove();
+        boxes.delete(box.car);
+        continue;
+      }
+      box.shown.mesh = box.car.mesh;
+      box.shown.beat = deps.music.beatOf(box.source);
+      this.shown.push(box.shown);
+    }
+    deps.beat.update(this.shown, dt);
+  }
+
+  private add(car: RenderedCar): Box {
+    const source: MusicSource = { piece: this.deps.piece, at: out => speakerOf(car, out) };
+    const box: Box = {
+      car,
+      source,
+      remove: this.deps.music.add(source),
+      shown: { mesh: car.mesh, beat: null },
+      frame: this.frame,
+    };
+    this.boxes.set(car, box);
+    return box;
+  }
+}
+
+/** Where a car's box speakers are in the world (m), from where the car stands and its nose points. Always playing. */
+export function speakerOf(car: Pick<RenderedCar, 'x' | 'z' | 'h' | 'mesh'>, out: WorldPoint): boolean {
+  // the box faces back from the bed: BASS_BOX_SPEAKER.z behind the car's middle, along its nose (h, 0 north, -z)
+  const back = BASS_BOX_SPEAKER.z;
+  out.x = car.x - Math.sin(car.h) * back;
+  out.z = car.z + Math.cos(car.h) * back;
+  out.y = car.mesh.position.y + BASS_BOX_SPEAKER.y;
+  return true;
+}

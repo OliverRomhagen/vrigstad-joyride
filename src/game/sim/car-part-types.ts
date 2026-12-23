@@ -41,6 +41,7 @@ export const PART_SLOTS = {
   UNDERHOOD: 'underhood',
   SUSPENSION: 'suspension',
   NEON: 'neon',
+  BASS_BOX: 'bass-box',
   BIKE_PLASTICS: 'plastics',
   BIKE_GRAPHICS: 'graphics',
   BIKE_NUMBER: 'number',

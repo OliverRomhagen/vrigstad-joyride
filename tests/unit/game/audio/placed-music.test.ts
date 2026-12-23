@@ -50,7 +50,7 @@ function sourceAt(x: number, z: number, piece = 'tune') {
   return { point, source };
 }
 
-function setup({ placing = null as PlaceSetting | null } = {}) {
+function setup({ placing = null as PlaceSetting | null, now = null as (() => number) | null } = {}) {
   const ctx = fakeContext();
   const mixer = new Mixer();
   const sound = new SoundPlayer({
@@ -66,7 +66,13 @@ function setup({ placing = null as PlaceSetting | null } = {}) {
   ctx.currentTime = 10;
   sound.ears.set(0, 0, 0, 0, 0, -1);
   const music = new MusicPlayer({ pieces: { tune, other }, sound, mixer, maxVoices: 4 });
-  const placed = new PlacedMusic({ pieces: { tune, other }, sound, maxVoices: 4, scoreOn: () => music.isPlaying });
+  const placed = new PlacedMusic({
+    pieces: { tune, other },
+    sound,
+    maxVoices: 4,
+    scoreOn: () => music.isPlaying,
+    now: now ?? (() => ctx.currentTime),
+  });
   // the clock runs to `toS`, a frame and the timer each tick
   const runTo = (toS: number) => {
     while (ctx.currentTime < toS - 1e-9) {
@@ -204,6 +210,32 @@ describe('PlacedMusic', () => {
     quiet.point.on = false;
     runTo(10.3);
     expect(placed.state.heard).toBeNull();
+  });
+
+  it('counts a source’s beat on the game’s clock, heard or not, sound on or off', () => {
+    const { ctx, sound, placed } = setup();
+    const { source } = sourceAt(500, 0);
+    placed.add(source);
+    sound.enabled = false;
+    ctx.currentTime = 11.2;
+    expect(placed.beatOf(source)).toBeCloseTo(2.4);
+    expect(placed.beatOf(sourceAt(0, 0).source)).toBeNull();
+  });
+
+  it('puts the music back on its beat once the audio clock has stood still while the game’s ran on', () => {
+    let gameS = 10;
+    const { ctx, placed, fades } = setup({ now: () => gameS });
+    placed.add(sourceAt(20, 0).source);
+    placed.update(false);
+    const [first] = fades();
+    // a hidden tab: the game's clock runs on two seconds, the audio clock a frame
+    gameS += 2;
+    ctx.currentTime += 0.02;
+    placed.update(false);
+    expect(first.isDisconnected).toBe(true);
+    expect(placed.state.heard).toBe('tune');
+    expect(fades()).toHaveLength(1);
+    expect(fades()[0]).not.toBe(first);
   });
 
   it('warns of a source whose piece doesn’t exist, and never hears it', () => {

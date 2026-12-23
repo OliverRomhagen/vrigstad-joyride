@@ -3,6 +3,8 @@ import { checkPatch } from '#game/sim/sounds/check';
 import {
   accordion,
   comp,
+  dunkBass,
+  kick,
   MUSIC_VOICES,
   midiHz,
   NOTE_RANGE,
@@ -10,10 +12,11 @@ import {
   oompah,
   reed,
 } from '#game/sim/sounds/instruments';
-import { GAME_INPUT, KIND } from '#game/sim/sounds/kinds';
+import { FILTER, GAME_INPUT, KIND } from '#game/sim/sounds/kinds';
 import { SOUND, SOUNDS } from '#game/sim/sounds/library';
 import {
   definePiece,
+  EPA_DUNK_VOICE,
   notesBetween,
   PIECE,
   PIECES,
@@ -127,7 +130,7 @@ describe('a note’s pitch', () => {
 describe('pieceProblems', () => {
   it('passes the game’s pieces and their instruments', () => {
     for (const piece of Object.values(PIECES)) expect(pieceProblems(piece, SOUNDS)).toEqual([]);
-    for (const patch of [reed, accordion, oompah, comp]) expect(checkPatch(patch)).toEqual([]);
+    for (const patch of [reed, accordion, oompah, comp, kick, dunkBass]) expect(checkPatch(patch)).toEqual([]);
     expect(PIECES[PIECE.SCALE].stings[SCALE_STING]).toBeDefined();
   });
 
@@ -176,5 +179,58 @@ describe('the range schottis', () => {
     }
     const top = (sting: string) => Math.max(...notesBetween(piece, 0, 100, sting).map(n => n.midi));
     expect(top(RANGE_STING.RECORD)).toBeGreaterThan(top(RANGE_STING.END));
+  });
+});
+
+describe('EPA-dunk', () => {
+  const piece = PIECES[PIECE.EPA_DUNK];
+  const voices = Object.values(EPA_DUNK_VOICE);
+  const kicks = (from: number, to: number) =>
+    notesBetween(piece, from, to).filter(n => n.voice === EPA_DUNK_VOICE.KICK);
+
+  it('loops 4 bars of 4/4 at 150, straight, in three tracks that only name its voices', () => {
+    expect(piece.bpm).toBe(150);
+    expect(piece.swing).toBe(0);
+    expect(piece.loopBars * piece.beatsPerBar).toBe(16);
+    expect(piece.tracks.length).toBeLessThanOrEqual(3);
+    expect(Object.keys(piece.voices).sort()).toEqual([...voices].sort());
+    expect(piece.tracks.map(t => t.voice).sort()).toEqual([...voices].sort());
+    expect(pieceProblems(piece, SOUNDS)).toEqual([]);
+  });
+
+  it('kicks a hair behind every beat but bar 4’s beats 3 and 4, the stop, in every repeat', () => {
+    for (const loop of [0, 16]) {
+      const beats = kicks(loop, loop + 16).map(n => Math.floor(n.startBeat - loop));
+      expect(beats).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+      expect(kicks(loop + 14, loop + 16)).toEqual([]);
+    }
+    for (const n of kicks(0, 16)) {
+      expect(n.startBeat % 1).toBeGreaterThan(0);
+      expect(n.startBeat % 1).toBeLessThan(0.05);
+      expect(n.velocity).toBe(1); // the kick's velocity bends its pitch
+    }
+  });
+
+  it('dunks the bass on every offbeat, a root a bar, A F G A', () => {
+    const bass = notesBetween(piece, 0, 16).filter(n => n.voice === EPA_DUNK_VOICE.BASS);
+    expect(bass.map(n => n.startBeat % 1)).toEqual(Array(16).fill(0.5));
+    expect([0, 4, 8, 12].map(bar => bass.find(n => n.startBeat > bar)?.midi)).toEqual([45, 41, 43, 45]);
+  });
+
+  it('plays its kick and bass on new instruments, kept above the box’s 45 Hz floor', () => {
+    expect(piece.voices[EPA_DUNK_VOICE.KICK].patch).toBe(SOUND.INSTRUMENT_KICK);
+    expect(piece.voices[EPA_DUNK_VOICE.BASS].patch).toBe(SOUND.INSTRUMENT_DUNK_BASS);
+    expect(SOUNDS[SOUND.INSTRUMENT_KICK]).toBe(kick);
+    expect(SOUNDS[SOUND.INSTRUMENT_DUNK_BASS]).toBe(dunkBass);
+    for (const patch of [kick, dunkBass]) {
+      expect(patch.isLoop).toBe(true);
+      expect(patch.modules.floor).toMatchObject({ type: FILTER.HIGHPASS, cutoffHz: 45 });
+    }
+    // the kick falls as its gate opens, to 55 Hz
+    const sweep = kick.modules.sweep;
+    if (sweep.kind !== KIND.INPUT) throw new Error('the kick’s pitch follows its gate');
+    expect(sweep.input).toBe(GAME_INPUT.GATE);
+    expect(mapInput(sweep, 0)).toBe(160);
+    expect(mapInput(sweep, 1)).toBe(55);
   });
 });

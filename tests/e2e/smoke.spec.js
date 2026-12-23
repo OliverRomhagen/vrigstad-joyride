@@ -638,7 +638,7 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('?lab=crews has EPA-gänget hanging at their spot behind Hemköp, with their gang EPA (#704)', async ({
+  test('?lab=crews has EPA-gänget hanging at their spot behind Hemköp, with their gang EPA and its bass box (#704)', async ({
     page,
   }) => {
     const errors = watchErrors(page);
@@ -651,6 +651,11 @@ test.describe('game (index.html)', () => {
       .toEqual([{ id: 'epa-ganget', mode: 'HANG', car: expect.objectContaining({ v: 0 }) }]);
     const { car } = (await state(page)).crews[0];
     expect(Math.hypot(car.x - 80, car.z - 45)).toBeLessThan(3); // at their spot in the car park
+    // the bass box on its bed plays EPA-dunk, heard from where `go crews` stands you
+    await expect
+      .poll(async () => (await state(page)).sound.placedMusic, { timeout: 30_000 })
+      .toEqual({ heard: 'epa-dunk', sources: 1 });
+    expect((await state(page)).sound.bassBoxes).toBe(1);
     expect(errors).toEqual([]);
   });
 

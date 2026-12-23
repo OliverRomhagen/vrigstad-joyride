@@ -1,7 +1,7 @@
 // Music from a place in the village (#704): a box on a car, a radio in a window. Each source is a piece and a point
 // that may move; only the nearest is heard, as each track is a whole instrument voice outside the sounds' budget. It
-// keeps its own beat from the moment it was added, so walking up to it joins the song where it has got to, as a real
-// box would, rather than starting it over for you. Heard in the world: on its own bus through the car's cabin and off
+// keeps its own beat on the game's clock from the moment it was added, so walking up to it joins the song where it has
+// got to, as a real box would, rather than starting it over for you, and what draws the beat keeps time with sound off. Heard in the world: on its own bus through the car's cabin and off
 // the houses, its bass kept, darker the farther off it is, and standing back under the game's own music. Past its
 // range its voices stop; a silent voice still costs.
 import { FILTER } from '#game/sim/sounds/kinds';
@@ -37,6 +37,8 @@ const FADE_OUT_S = 0.8;
 const RELEASE_AFTER_MS = 1500;
 /** the tone and level follow the distance with this time constant (s): written once a frame */
 const FOLLOW_S = 0.05;
+/** the audio clock and the game's drifting apart by more than this between two frames (s) puts the music back on its beat */
+const RESYNC_S = 0.25;
 
 /** Music from a place: the piece, and where it plays from now. */
 export interface MusicSource {
@@ -57,6 +59,11 @@ export interface PlacedMusicDeps {
   maxVoices: number;
   /** whether the game's own music plays: the world's stands back under it */
   scoreOn: () => boolean;
+  /**
+   * the game's clock (s), which runs with sound off too: a source's beat is counted on it, so what shows the beat (a
+   * box's rings) keeps time with sound off, and the music joins it when heard
+   */
+  now: () => number;
 }
 
 /** What is heard, for the test hook: the piece of the source heard (null for none), and how many sources there are. */
@@ -78,8 +85,8 @@ interface Hearing {
 interface Entry {
   readonly source: MusicSource;
   readonly piece: Piece;
-  /** where its beat 0 falls on the audio clock; null until the clock first runs after it was added */
-  startS: number | null;
+  /** where its beat 0 falls on the game's clock */
+  readonly startS: number;
 }
 
 export class PlacedMusic {
@@ -88,6 +95,9 @@ export class PlacedMusic {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private readonly at: WorldPoint = { x: 0, y: 0, z: 0 };
   private readonly heardAt: WorldPoint = { x: 0, y: 0, z: 0 };
+  // the audio clock and the game's at the last update, to see the one stand still while the other runs
+  private lastS: number | null = null;
+  private lastGameS = 0;
 
   constructor(private readonly deps: PlacedMusicDeps) {}
 
@@ -98,13 +108,22 @@ export class PlacedMusic {
       console.warn(`Music: no piece "${source.piece}"`);
       return () => {};
     }
-    const entry: Entry = { source, piece, startS: this.deps.sound.clockS };
+    const entry: Entry = { source, piece, startS: this.deps.now() };
     this.entries.push(entry);
     return () => {
       const i = this.entries.indexOf(entry);
       if (i >= 0) this.entries.splice(i, 1);
       if (this.heard?.source === entry) this.letGo();
     };
+  }
+
+  /**
+   * The beat a source has got to (beats since it was added), heard or not, sound on or off: what draws the beat reads
+   * it. Null for a source not added, or whose piece doesn't exist.
+   */
+  beatOf(source: MusicSource): number | null {
+    const entry = this.entries.find(e => e.source === source);
+    return entry ? ((this.deps.now() - entry.startS) * entry.piece.bpm) / 60 : null;
   }
 
   /** For the test hook. */
@@ -124,7 +143,14 @@ export class PlacedMusic {
       if (!sound.enabled && this.heard) this.drop(this.heard);
       return;
     }
-    for (const entry of this.entries) entry.startS ??= now;
+    // the audio clock stood still while the game's ran on (a hidden tab, iOS's interruption): the piece heard has
+    // fallen behind its beat, and joins it again
+    const gameS = this.deps.now();
+    if (this.heard && this.lastS !== null && Math.abs(now - this.lastS - (gameS - this.lastGameS)) > RESYNC_S) {
+      this.drop(this.heard);
+    }
+    this.lastS = now;
+    this.lastGameS = gameS;
     if (paused) return;
     const pick = this.pick();
     if (pick !== this.heard?.source) {
@@ -176,7 +202,7 @@ export class PlacedMusic {
       maxVoices: this.deps.maxVoices,
       into: tone,
     });
-    if (entry.startS !== null) performance.joinAt(entry.startS);
+    performance.joinAt(ctx.currentTime - (this.deps.now() - entry.startS));
     this.heard = { source: entry, performance, tone, fade, placement };
     if (this.timer === null) this.tick();
   }

@@ -6,7 +6,7 @@ import { forest, lake, wind } from './ambience';
 import { carDoorOpen, carDoorShut, engineOff, engineStart } from './car-doors';
 import { type EngineVoice, engine } from './engine';
 import { IMPACT, IMPACTS, type ImpactMember } from './impacts';
-import { accordion, comp, oompah, reed } from './instruments';
+import { accordion, comp, dunkBass, kick, oompah, reed } from './instruments';
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { kioskHatchUp, kioskKnock } from './kiosk-back';
 import { kioskShutterDown, kioskShutterUp } from './kiosk-shutter';
@@ -387,6 +387,10 @@ export const SOUND = {
   INSTRUMENT_OOMPAH: 'instrument-oompah',
   /** the range's afterbeat chords, a tone a track (instruments.ts) */
   INSTRUMENT_COMP: 'instrument-comp',
+  /** the EPA gang's bass box's kick, EPA-dunk's (instruments.ts) */
+  INSTRUMENT_KICK: 'instrument-kick',
+  /** and its offbeat bass, the "dunka" (instruments.ts) */
+  INSTRUMENT_DUNK_BASS: 'instrument-dunk-bass',
   /** a board hit in a round at the shooting range: two bell notes, rising */
   RANGE_HIT: 'range-hit',
   /** the weapons': guns, throws, landings and hit marks (weapons.ts) */
@@ -479,6 +483,8 @@ export const SOUNDS = {
   [SOUND.INSTRUMENT_ACCORDION]: accordion,
   [SOUND.INSTRUMENT_OOMPAH]: oompah,
   [SOUND.INSTRUMENT_COMP]: comp,
+  [SOUND.INSTRUMENT_KICK]: kick,
+  [SOUND.INSTRUMENT_DUNK_BASS]: dunkBass,
   // the weapons', a family each for pops, throws, the minigun, splats and hit marks (weapons.ts)
   ...weaponSounds(),
   // the kiosk's roller shutter, at its hatch (kiosk-shutter.ts)

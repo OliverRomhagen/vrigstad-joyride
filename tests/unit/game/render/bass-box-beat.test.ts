@@ -1,0 +1,103 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { BassBoxBeat, BEAT_SEEN_M, pump } from '#game/render/bass-box-beat';
+import { CONES_NODE } from '#game/render/car-parts/bass-box';
+import { SOUND } from '#game/sim/sounds/library';
+import { definePiece } from '#game/sim/sounds/music';
+
+const KICK = 'kick';
+// two bars of 4/4 at 150 bpm, 0.4 s a beat: a kick on every beat but the second bar's last two, the breath
+const piece = definePiece({
+  id: 'dunk',
+  bpm: 150,
+  swing: 0,
+  beatsPerBar: 4,
+  loopBars: 2,
+  voices: { kick: { patch: SOUND.INSTRUMENT_REED, gainDb: 0 }, lead: { patch: SOUND.INSTRUMENT_REED, gainDb: 0 } },
+  tracks: [
+    { voice: KICK, notes: [0, 1, 2, 3, 4, 5].map(b => [b, 33, 0.25] as const) },
+    { voice: 'lead', notes: [[0.5, 69, 0.25]] },
+  ],
+  stings: {},
+});
+
+function setup({ calm = false, atM = 10 } = {}) {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  const box = new THREE.Group();
+  const cones = new THREE.Group();
+  cones.name = CONES_NODE;
+  box.add(cones);
+  box.position.set(0, 0, -atM);
+  scene.add(box);
+  scene.updateMatrixWorld();
+  const beat = new BassBoxBeat({ scene, camera, calmMotion: { matches: calm }, coarse: false, piece, kickVoice: KICK });
+  const rings = () => scene.children.filter((c): c is THREE.Mesh => c instanceof THREE.Mesh && c.visible);
+  // the beat moves from `from` to `to` in one frame of `dt`
+  const frame = (beatNow: number, dt = 0.016) => beat.update([{ mesh: box, beat: beatNow }], dt);
+  return { beat, box, cones, rings, frame };
+}
+
+describe('BassBoxBeat', () => {
+  it('fires a ring from the speakers on each kick, on the kick’s time, and none between', () => {
+    const { rings, frame } = setup();
+    frame(0.9);
+    expect(rings()).toHaveLength(0);
+    frame(1.1); // the kick at beat 1 is 0.1 beat (0.04 s) old
+    expect(rings()).toHaveLength(1);
+    frame(1.5, 0.16);
+    frame(1.95, 0.18);
+    expect(rings()).toHaveLength(0);
+  });
+
+  it('leaves the breath empty, and marks the loop coming back with a bigger ring', () => {
+    const { rings, frame } = setup();
+    frame(5.5);
+    for (let b = 5.7; b < 7.95; b += 0.2) {
+      frame(b, 0.08);
+      expect(rings()).toHaveLength(0);
+    }
+    frame(8.02, 0.008); // the loop's first kick again
+    const big = rings()[0].scale.x;
+    frame(8.98, 0.38);
+    frame(9.02, 0.016);
+    expect(rings()[0].scale.x).toBeLessThan(big);
+  });
+
+  it('shows no kicks it missed: a box coming near, or a stall of more than a beat', () => {
+    const { rings, frame } = setup();
+    frame(0.5);
+    frame(3.5);
+    expect(rings()).toHaveLength(0);
+  });
+
+  it('shows nothing for a box out of sight range', () => {
+    const { rings, frame, cones } = setup({ atM: BEAT_SEEN_M + 10 });
+    frame(0.9);
+    frame(1.05);
+    expect(rings()).toHaveLength(0);
+    expect(cones.scale.z).toBe(1);
+  });
+
+  it('pumps the cones on a kick, and keeps them still with less motion asked for', () => {
+    const moving = setup();
+    moving.frame(0.95);
+    moving.frame(1.04);
+    expect(moving.cones.scale.z).toBeGreaterThan(1.1);
+    const calm = setup({ calm: true });
+    calm.frame(0.95);
+    calm.frame(1.04);
+    expect(calm.cones.scale.z).toBe(1);
+    expect(calm.rings()).toHaveLength(1); // the ring still shows, at one size
+  });
+});
+
+describe('pump', () => {
+  it('pushes out fast and eases back, done within a quarter second', () => {
+    expect(pump(0)).toBe(0);
+    expect(pump(0.03)).toBeCloseTo(1);
+    expect(pump(0.1)).toBeGreaterThan(0);
+    expect(pump(0.1)).toBeLessThan(1);
+    expect(pump(0.25)).toBe(0);
+  });
+});
