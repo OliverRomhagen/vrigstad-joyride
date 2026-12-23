@@ -8,21 +8,18 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Abril+Fatface&amp;family=Barlow+Condensed:wght@700&amp;family=Caveat+Brush&amp;family=Caveat:wght@400..700&amp;family=Old+Standard+TT:ital,wght@0,400;0,700;1,400&amp;family=Oswald:wght@500;700&amp;family=Rye&amp;family=Ultra&amp;display=swap"
+      href="https://fonts.googleapis.com/css2?family=Abril+Fatface&amp;family=Barlow:wght@400;500;600;700&amp;family=Barlow+Condensed:wght@700&amp;family=Caveat+Brush&amp;family=Caveat:wght@400..700&amp;family=Old+Standard+TT:ital,wght@0,400;0,700;1,400&amp;family=Oswald:wght@500;700&amp;family=Rye&amp;family=Saira:wdth,wght@75..125,400..900&amp;family=Ultra&amp;display=swap"
     >
     <style>
-    @font-face {
-      font-family: Allo;
-      src: url(allo/allo-latin.woff2) format("woff2");
-      font-weight: 100 900;
-      font-display: swap;
-    }
     body {
       margin: 0;
     }
-    .al {
-      font-family: Allo, system-ui, sans-serif;
-      font-optical-sizing: auto;
+    /* the interface: Barlow for text and labels, Saira for headings, the big moments and numbers */
+    .ba {
+      font-family: Barlow, system-ui, sans-serif;
+    }
+    .sa {
+      font-family: Saira, system-ui, sans-serif;
     }
     .num {
       font-variant-numeric: tabular-nums;
@@ -31,33 +28,38 @@
   </head>
   <body>
     <div
-      class="al"
-      style="width: 1440px; height: 900px; box-sizing: border-box; padding: 56px 64px; background: #1d1f24; color: #f4ecd8; display: flex; flex-direction: column; gap: 32px; font-variation-settings: 'ROND' 60"
+      class="ba"
+      style="width: 1440px; height: 900px; box-sizing: border-box; padding: 56px 64px; background: #1d1f24; color: #f4ecd8; display: flex; flex-direction: column; gap: 32px"
     >
       <div style="display: flex; flex-direction: column; gap: 8px">
-        <h1 style="margin: 0; font-weight: 800; font-size: 52px; line-height: 1.05; letter-spacing: -0.02em">
-          Two sets: Allo for the interface, Vrigstad's own lettering for the world
+        <h1
+          class="sa"
+          style="margin: 0; font-weight: 800; font-size: 52px; line-height: 1.05; letter-spacing: -0.025em"
+        >
+          Two sets: Saira and Barlow for the interface, Vrigstad's own lettering for the world
         </h1>
         <p style="margin: 0; font-size: 17px; line-height: 1.5; color: #c9c1ad; max-width: 900px">
-          The interface is one friendly variable font. Everything that exists in the village (signs, posters, notes) is
-          lettered the way it would be in Småland.
+          The interface is Saira for headings and numbers and Barlow for text, with the headings set tight. Everything
+          that exists in the village (signs, posters, notes) is lettered the way it would be in Småland.
         </p>
       </div>
       <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px">
         <section
           style="grid-column: span 1; background: #262931; border-radius: 14px; padding: 28px; display: flex; flex-direction: column; gap: 16px"
         >
-          <div style="font-size: 15px; font-weight: 600; color: #f2c230">Interface · Allo, roundness 60</div>
-          <div style="font-weight: 800; font-size: 60px; line-height: 1; letter-spacing: -0.03em">Gripen!</div>
+          <div style="font-size: 15px; font-weight: 600; color: #f2c230">Interface · Saira and Barlow</div>
+          <div class="sa" style="font-weight: 800; font-size: 60px; line-height: 1; letter-spacing: -0.03em">
+            Gripen!
+          </div>
           <p style="margin: 0; font-size: 17px; line-height: 1.5">The Volvo runs. The brakes are more of an idea.</p>
-          <div class="num" style="display: flex; gap: 24px; font-weight: 600; font-size: 28px">
+          <div class="num sa" style="display: flex; gap: 24px; font-weight: 600; font-size: 28px">
             <span>87<small style="font-size: 0.45em; font-weight: 500; margin-left: 4px">km/h</small></span
             ><span>1 250 riksdaler</span>
           </div>
           <button
             type="button"
-            class="al"
-            style="align-self: flex-start; min-height: 48px; border: 0; border-radius: 8px; padding: 10px 22px; background: #f2c230; color: #1d1f24; font-weight: 700; font-size: 20px; font-variation-settings: 'ROND' 60"
+            class="sa"
+            style="align-self: flex-start; min-height: 48px; border: 0; border-radius: 8px; padding: 10px 22px; background: #f2c230; color: #1d1f24; font-weight: 700; font-size: 20px"
           >
             Trisslott · 30 riksdaler
           </button>
@@ -93,10 +95,10 @@
         </section>
 
         <section
-          style="background: #f0d9bb; color: #2b241f; border-radius: 14px; padding: 28px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; font-family: 'Old Standard TT', serif; font-variation-settings: normal"
+          style="background: #f0d9bb; color: #2b241f; border-radius: 14px; padding: 28px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; font-family: 'Old Standard TT', serif"
         >
           <div
-            style="align-self: flex-start; font-family: Allo, sans-serif; font-size: 15px; font-weight: 600; color: #6b4a2b"
+            style="align-self: flex-start; font-family: Barlow, sans-serif; font-size: 15px; font-weight: 600; color: #6b4a2b"
           >
             Print · the 1893 Småland set
           </div>
@@ -119,7 +121,7 @@
       >
         <div>
           <div style="font-weight: 700; color: #f2c230">Interface</div>
-          Allo, one variable file; latin subset 272 KB.
+          Saira for headings and numbers, Barlow for text; Barlow is already in the game.
         </div>
         <div>
           <div style="font-weight: 700; color: #f2c230">Street and road signs</div>
