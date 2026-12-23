@@ -14,7 +14,9 @@ export interface BassBoxesDeps {
   /** every car in the game */
   cars: readonly RenderedCar[];
   music: Pick<PlacedMusic, 'add' | 'beatOf'>;
-  beat: Pick<BassBoxBeat, 'update'>;
+  /** makes what shows the beat: called once the first box plays, so a game with none (the crews lab off) builds and
+   * draws none of its rings */
+  makeBeat(): Pick<BassBoxBeat, 'update'>;
   /** the piece a box plays (src/game/sim/sounds/music.ts) */
   piece: string;
   /** whether a car's box is manned as the bass cannon (crews-lab.ts, lab crews) */
@@ -37,6 +39,7 @@ export class BassBoxes {
   private readonly boxes = new Map<RenderedCar, Box>();
   private readonly shown: BeatBox[] = [];
   private frame = 0;
+  private beat: Pick<BassBoxBeat, 'update'> | null = null;
 
   constructor(private readonly deps: BassBoxesDeps) {}
 
@@ -86,7 +89,8 @@ export class BassBoxes {
       box.shown.armed = deps.armed(box.car);
       this.shown.push(box.shown);
     }
-    deps.beat.update(this.shown, dt);
+    if (boxes.size) this.beat ??= deps.makeBeat();
+    this.beat?.update(this.shown, dt);
   }
 
   private add(car: RenderedCar): Box {

@@ -1548,7 +1548,7 @@ loop.addFrameUpdate(() => { if (game.started) ambienceSound.update(camera.positi
 const placedMusic = new PlacedMusic({ pieces: PIECES, sound: sounds, maxVoices: coarse ? MUSIC_VOICES.PHONE : MUSIC_VOICES.DESKTOP, scoreOn: () => music.isPlaying, yieldsToScore: coarse, now: () => performance.now() / 1000 });
 loop.addFrameUpdate(() => { if (game.started) placedMusic.update(game.paused); }, PerfSection.AUDIO);
 // the bass boxes (src/game/bass-boxes.ts, #704): a car wearing one plays EPA-dunk from it and shows its beat; EPA-gänget's gang EPA (lab crews) wears one
-const bassBoxes = new BassBoxes({ cars: cars as RenderedCar[], music: placedMusic, piece: PIECE.EPA_DUNK, armed: c => !!crews?.armed(c), beat: new BassBoxBeat({ scene, camera, calmMotion, coarse, piece: PIECES[PIECE.EPA_DUNK], kickVoice: EPA_DUNK_VOICE.KICK }) });
+const bassBoxes = new BassBoxes({ cars: cars as RenderedCar[], music: placedMusic, piece: PIECE.EPA_DUNK, armed: c => !!crews?.armed(c), makeBeat: () => new BassBoxBeat({ scene, camera, calmMotion, coarse, piece: PIECES[PIECE.EPA_DUNK], kickVoice: EPA_DUNK_VOICE.KICK }) });
 let boxesDrawnS = 0;
 loop.addStepUpdate(bassBoxes.remember);   // before the crews' steps turn a turret (lab crews), registered after this
 loop.addFrameUpdate(alpha => { const now = loop.drawnS, dt = clamp(now - boxesDrawnS, 0, 0.1); boxesDrawnS = now; if (game.started) bassBoxes.update(dt, alpha); }, PerfSection.CAR_MESHES);

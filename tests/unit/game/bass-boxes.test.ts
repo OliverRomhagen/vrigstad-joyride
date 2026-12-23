@@ -37,8 +37,9 @@ function setup(cars: RenderedCar[], armed = (_c: RenderedCar) => false) {
     beatOf: (s: MusicSource) => (sources.includes(s) ? 3.5 : null),
   };
   const beat = { update: vi.fn((boxes: readonly BeatBox[]) => shown.push(boxes.map(b => ({ ...b })))) };
-  const boxes = new BassBoxes({ cars, music, beat, piece: 'epa-dunk', armed });
-  return { boxes, sources, removed, shown };
+  const makeBeat = vi.fn(() => beat);
+  const boxes = new BassBoxes({ cars, music, makeBeat, piece: 'epa-dunk', armed });
+  return { boxes, sources, removed, shown, makeBeat };
 }
 
 describe('BassBoxes', () => {
@@ -49,6 +50,19 @@ describe('BassBoxes', () => {
     expect(boxes.count).toBe(1);
     expect(sources.map(s => s.piece)).toEqual(['epa-dunk']);
     expect(shown[0]).toEqual([{ mesh: cars[0].mesh, beat: 3.5, yaw: 0, armed: false }]);
+  });
+
+  it('builds what shows the beat only once a box plays, and keeps it after', () => {
+    const cars = [car(0, 0, 0, false)];
+    const { boxes, makeBeat, shown } = setup(cars);
+    boxes.update(0.016, 1);
+    expect(makeBeat).not.toHaveBeenCalled(); // no box, as with the crews lab off: no rings built or drawn
+    cars[0].parts = { [PART_SLOTS.BASS_BOX]: BASS_BOX_OPTIONS.GANG };
+    boxes.update(0.016, 1);
+    cars[0].parts = {};
+    boxes.update(0.016, 1);
+    expect(makeBeat).toHaveBeenCalledTimes(1);
+    expect(shown.at(-1)).toEqual([]); // told the box is gone, so its rings go too
   });
 
   it('stops a box whose car is gone or took it off, and starts one on a car that put it on', () => {
