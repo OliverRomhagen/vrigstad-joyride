@@ -71,7 +71,9 @@ export interface PlacedMusicDeps {
   yieldsToScore: boolean;
   /**
    * the game's clock (s), which runs with sound off too: a source's beat is counted on it, so what shows the beat (a
-   * box's rings) keeps time with sound off, and the music joins it when heard
+   * box's rings) and what fires on it (the crews' cannon) keep the game's time, sound or none, and the music joins it
+   * when heard. After a pause or a stall, when the game's stood still, the music heard joins the beat again (RESYNC_S);
+   * below 15 fps, where the game's runs a little slower than the audio clock each frame, it runs ahead of the beat
    */
   now: () => number;
 }
