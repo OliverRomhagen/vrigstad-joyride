@@ -66,6 +66,8 @@ export interface CrewState {
   waitS: number;
   /** laps left on this outing, the one under way included */
   lapsLeft: number;
+  /** how long its car has stood behind a car in its way while coming home (s): see HOME_STAND_S */
+  stoodS: number;
   drive: PatrolDrive;
   /** this hang began with the car rolling in: the members get out and walk to the arc */
   fromCar: boolean;
@@ -88,6 +90,11 @@ const ROLL_IN_MS = 1;
  * where it stopped behind it: a patrol sees PATROL_LOOK_M ahead, so it stops about that far short of a car on the spot
  */
 const HOME_BLOCKED_M = 20;
+/**
+ * s it stands behind that car before it parks there: one that only crosses its way, or pauses, has gone by then, and
+ * it drives on to its spot. Under PATROL_BLOCKED_S less its braking, so it parks before it would drive through
+ */
+const HOME_STAND_S = 1;
 /** m/s under which it counts as stopped */
 const STOPPED_MS = 0.1;
 // the members hang in an arc behind the boot, facing it: where the music will play from (#704)
@@ -124,6 +131,7 @@ export const newCrew = (def: CrewDef, rnd: Rnd): CrewState => ({
   modeS: 0,
   waitS: rollHang(def, rnd),
   lapsLeft: 0,
+  stoodS: 0,
   drive: newPatrolDrive(def.spotLeg),
   fromCar: false,
   spot: { x: def.lap[def.spotLeg][0], z: def.lap[def.spotLeg][1], h: 0 },
@@ -245,13 +253,16 @@ export function stepCrew(
       // on the last lap, slow so as to roll into the spot
       if (s.lapsLeft <= 1) ms = Math.min(ms, Math.max(ROLL_IN_MS, Math.sqrt(2 * ARRIVE_MS2 * before)));
       stepPatrol(car, d, def.lap, blocked, dt, false, ms);
+      const standing = blocked && homingIn(s, def) && d.v < STOPPED_MS && d.ghostS <= 0;
+      s.stoodS = standing ? s.stoodS + dt : 0;
       const after = toSpotM(def, d),
         // past the spot, however many legs the step went: the way left to it is back up to nearly a whole lap
         passed = after > before && --s.lapsLeft <= 0,
-        // or, on the last lap, stopped near it for a car in its way: it parks there, behind it, never through it
-        stoppedShort = blocked && homingIn(s, def) && d.v < STOPPED_MS && d.ghostS <= 0;
+        // or, on the last lap, stood near it behind a car that stays in its way: it parks there, never through it
+        stoppedShort = standing && s.stoodS >= HOME_STAND_S;
       if (passed || stoppedShort) {
         s.lapsLeft = 0;
+        s.stoodS = 0;
         if (passed) d.t = 0; // at the spot; stopped short, it keeps its place on the line, to set off from there
         d.v = 0;
         d.blockedS = 0; // so a wait or a drive-through under way doesn't carry into the next outing
