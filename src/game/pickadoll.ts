@@ -129,7 +129,14 @@ const AIM_BACK_M = 3, // the camera sits this far behind your shoulder
   AIM_IN_PER_S = 14, // how fast the camera goes over to the shoulder and back (1/s)
   AIM_ZOOM = 0.9, // the field of view while aiming, times the usual
   AIM_ROOM_M = 0.25, // the camera keeps this far from walls
-  AIM_MUZZLE_SIDE_M = 0.3; // while aiming, shots leave from your right side, nearer the camera's line
+  AIM_MUZZLE_SIDE_M = 0.3, // while aiming, shots leave from your right side, nearer the camera's line
+  // up on a bass box you man (lab crews) the camera sits further out and higher, so the box and its shots show beside
+  // you over its speakers, not behind your back
+  BOX_AIM_SIDE_M = 1.1, // in a 16:9 window; narrower ones take less of it, down to BOX_AIM_NARROW_K
+  BOX_AIM_WIDE = 16 / 9,
+  BOX_AIM_NARROW_K = 0.45, // a phone held upright: you stay in the picture, at its left edge
+  BOX_AIM_UP_M = 2.1,
+  BOX_AIM_BACK_M = 3.6;
 // the number keys, 1 to 9: each takes the slice in that place on the wheel, counted from the top clockwise, as the
 // `slot` command counts
 const SLOT_KEYS = Array.from({ length: 9 }, (_k, i) => ({
@@ -295,7 +302,7 @@ export interface PickadollDeps {
   items: Items;
   /** what you own (game.inventory): the weapons you can take out are the ones in it */
   inventory: Inventory;
-  canvas: Pick<HTMLCanvasElement, 'focus' | 'after'>;
+  canvas: Pick<HTMLCanvasElement, 'focus' | 'after' | 'clientWidth' | 'clientHeight'>;
   $(id: string): HTMLElement;
   coarse: boolean;
   game: Pick<GameState, 'started' | 'paused' | 'inCar' | 'pcar' | 'titleCardT'>;
@@ -1097,8 +1104,9 @@ export class Pickadoll {
       this.crosshair.style.top = 50 - crossY * 50 + '%';
     }
     if (aiming && fp?.on) fp.pitch = this.aimPitch; // first person goes on from where the aim looked
-    if (aiming) {
-      player.h = view.camYaw; // you face where you aim, and walk sideways
+    if (aiming && !this.g.onHandlebar) {
+      // you face where you aim, and walk sideways; on a bass box you face the way it is turned (crews-lab.ts)
+      player.h = view.camYaw;
       player.mesh.rotation.y = -player.h;
     }
     // what is under the crosshair: the line of sight from the camera, looked along from where it passes you
@@ -1132,7 +1140,8 @@ export class Pickadoll {
       tz = this.aimHit.z,
       onTarget = seen && (this.aimHit.kind === HitKind.PERSON || this.aimHit.kind === HitKind.CAR);
     // not through a scope: its view is far narrower than the cone, and the shot would go to someone you can't see
-    if (coarse && !onTarget && !this.isScoped) {
+    // not on a bass box either (lab crews): its paint goes along its turret, never to the assist's target
+    if (coarse && !onTarget && !this.isScoped && !this.g.onHandlebar) {
       const t = assistTarget(
         from.x,
         from.z,
@@ -1169,7 +1178,7 @@ export class Pickadoll {
       this.aim.pitch = Math.asin(clamp(wy / Math.hypot(wx, wy, wz), -1, 1));
     }
     const { yaw, pitch } = this.aim;
-    this.crosshair.hidden = !armed;
+    this.crosshair.hidden = !armed && !(this.g.onHandlebar && aiming); // on a bass box, where its paint goes
     this.crosshair.classList.toggle('on', onTarget);
     this.markS -= dt;
     this.crosshair.classList.toggle('hit', this.markS > 0);
@@ -1401,9 +1410,16 @@ export class Pickadoll {
     return false;
   }
 
-  // on foot only: from a car you aim with the car's own camera
+  // on foot only: from a car you aim with the car's own camera. Up on a bass box you man (lab crews) the camera stays
+  // over your shoulder, so the box's shots fly down the middle of the view, clear of you
   private get aiming() {
+    if (this.g.onHandlebar) return this.startedFrames > 1 && !this.g.menuOpen && !this.g.game.inCar;
     return this.ready && !this.holstered && !this.g.game.inCar && (this.aimHold.held || this.aimKept);
+  }
+
+  // the held weapon's scope, or 0 for none: none up on a bass box, whose handlebar takes both hands
+  private get scopeNow() {
+    return this.g.onHandlebar ? 0 : WEAPONS[this.weapon].scope;
   }
 
   /**
@@ -1421,7 +1437,7 @@ export class Pickadoll {
   aimLook(dx: number, dy: number): boolean {
     if (!this.aiming) return false;
     const { view, fx } = this.g,
-      scope = WEAPONS[this.weapon].scope,
+      scope = this.scopeNow,
       // through a scope the look slows with the view, so the picture moves as far for the same move of the hand
       k = AIM_LOOK_K * (scope ? fx.magnified(this.scopeTimes) : 1);
     view.camYaw = wrap(view.camYaw + dx * LOOK_YAW_K * k);
@@ -1444,7 +1460,7 @@ export class Pickadoll {
 
   private placeAim() {
     const { player, view, world, fx, game } = this.g,
-      scope = WEAPONS[this.weapon].scope,
+      scope = this.scopeNow,
       isScoped = scope > 0 && this.aimK > SCOPE_ON_K;
     if (isScoped !== this.isScoped) {
       this.isScoped = isScoped;
@@ -1498,14 +1514,19 @@ export class Pickadoll {
       return;
     }
     // the shoulder, pulled in when a wall is beside you
-    let side = AIM_SIDE_M;
+    const onBox = !!this.g.onHandlebar;
+    const { canvas } = this.g;
+    let side = onBox
+      ? BOX_AIM_SIDE_M *
+        clamp(canvas.clientWidth / Math.max(1, canvas.clientHeight) / BOX_AIM_WIDE, BOX_AIM_NARROW_K, 1)
+      : AIM_SIDE_M;
     for (; side > 0; side -= 0.2) if (this.clear(px + Math.cos(yaw) * side, pz + Math.sin(yaw) * side)) break;
     side = Math.max(0, side);
     const sx = px + Math.cos(yaw) * side,
       sz = pz + Math.sin(yaw) * side,
-      sy = Math.max(this.g.bodyY + AIM_UP_M, this.waterFloor(sx, sz)); // with the body as drawn, as the eye is
+      sy = Math.max(this.g.bodyY + (onBox ? BOX_AIM_UP_M : AIM_UP_M), this.waterFloor(sx, sz)); // with the body as drawn, as the eye is
     // back from the shoulder as far as there is room: not into a wall, not under the ground or the water
-    let back = AIM_BACK_M;
+    let back = onBox ? BOX_AIM_BACK_M : AIM_BACK_M;
     for (; back > 0.3; back -= 0.25) {
       const x = sx - lookX * back,
         z = sz - lookZ * back,

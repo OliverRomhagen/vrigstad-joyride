@@ -2,6 +2,7 @@
 // speakers (audio/placed-music.ts), and shows the beat (render/bass-box-beat.ts). EPA-gänget's gang EPA wears one; take
 // their car and the box plays on in yours. Each box keeps its own beat from the moment its car came into the game.
 
+import { wrap } from '#world/math';
 import type { WorldPoint } from './audio/place';
 import type { MusicSource, PlacedMusic } from './audio/placed-music';
 import type { BassBoxBeat, BeatBox } from './render/bass-box-beat';
@@ -81,7 +82,7 @@ export class BassBoxes {
       }
       box.shown.mesh = box.car.mesh;
       box.shown.beat = box.car.bassBoxOff ? null : deps.music.beatOf(box.source); // switched off, no rings either
-      box.shown.yaw = box.yawWas + (box.car.turretYaw - box.yawWas) * alpha; // clamped to its stops, never wraps
+      box.shown.yaw = box.yawWas + wrap(box.car.turretYaw - box.yawWas) * alpha; // the short way: one you man turns past ±π
       box.shown.armed = deps.armed(box.car);
       this.shown.push(box.shown);
     }

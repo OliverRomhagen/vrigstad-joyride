@@ -35,4 +35,17 @@ describe('a car mount (#2136)', () => {
     for (let i = 0; i < 10; i++) yaw = aimMount(yaw, NORTH, MOUNT, -1, -20, 0.1);
     expect(yaw).toBeCloseTo(MOUNT.yawMaxRad);
   });
+
+  it('turns all the way round when its limit is a half turn, the short way, over the cab too', () => {
+    const round: CarMount = { ...MOUNT, yawMaxRad: Math.PI };
+    let yaw = 0;
+    for (let i = 0; i < 100; i++) yaw = aimMount(yaw, NORTH, round, 0, -20, 0.1);
+    expect(Math.abs(yaw)).toBeCloseTo(Math.PI); // straight ahead
+    // from just right of ahead to just left of it: across the front, not round the back
+    yaw = Math.PI - 0.1;
+    yaw = aimMount(yaw, NORTH, round, -1, -20, 0.1);
+    expect(Math.abs(yaw)).toBeGreaterThan(Math.PI - 0.1);
+    expect(yaw).toBeGreaterThanOrEqual(-Math.PI);
+    expect(yaw).toBeLessThanOrEqual(Math.PI);
+  });
 });

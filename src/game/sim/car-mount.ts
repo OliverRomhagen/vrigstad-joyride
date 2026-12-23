@@ -15,7 +15,8 @@ export interface CarMount {
   readonly pivot: { readonly x: number; readonly z: number };
   /** how fast it turns at most (rad/s) */
   readonly turnRadS: number;
-  /** how far it turns either way from facing straight back (rad): the cab stops it short of facing forward */
+  /** how far it turns either way from facing straight back (rad): the cab stops it short of facing forward. π or more
+   * turns it all the way round, the short way to its target, its yaw kept within ±π */
   readonly yawMaxRad: number;
 }
 
@@ -46,7 +47,8 @@ const _at = { x: 0, z: 0 };
 
 /**
  * The turret's yaw after one step of `dt` (s) turning from `yaw` towards (tx, tz) (m), no faster than its turnRadS, and
- * no further than its yawMaxRad either way: a target ahead of the car it follows to the stop on its side, and waits.
+ * no further than its yawMaxRad either way: a target ahead of the car it follows to the stop on its side, and waits. One
+ * that turns all the way round takes the short way, over the cab too.
  */
 export function aimMount(
   yaw: number,
@@ -63,8 +65,9 @@ export function aimMount(
     // dead ahead doesn't swing it round the back to the other stop and again
     want =
       Math.abs(toward) <= mount.yawMaxRad ? toward : (yaw === 0 ? Math.sign(toward) : Math.sign(yaw)) * mount.yawMaxRad,
-    most = mount.turnRadS * dt;
-  return yaw + Math.max(-most, Math.min(most, want - yaw));
+    most = mount.turnRadS * dt,
+    turn = mount.yawMaxRad >= Math.PI ? wrapAngle(want - yaw) : want - yaw;
+  return wrapAngle(yaw + Math.max(-most, Math.min(most, turn)));
 }
 
 /** How far off (rad, 0 to π) a turret firing along `heading` is from the line from its middle to (tx, tz). */

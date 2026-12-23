@@ -256,7 +256,7 @@ describe('manning a bass box yourself (#2140)', () => {
     expect(t.seat.player.y).toBe(t.seat.player.floor);
   });
 
-  it('turns the turret to where you look, within its stops, and fires on the kicks only while you hold fire', () => {
+  it('turns the turret to where you look, all the way round, and fires on the kicks only while you hold fire', () => {
     const t = parkedBox();
     t.lab.climbOn();
     t.seat.aimYaw = t.car.h + Math.PI + 0.5; // a little off straight behind
@@ -269,9 +269,10 @@ describe('manning a bass box yourself (#2140)', () => {
     expect(yours.length).toBeGreaterThanOrEqual(3);
     expect(t.lab.yourFired).toBe(yours.length);
     expect(t.sent.filter(w => w.yours)).toHaveLength(1); // one drop in four kicks
-    t.seat.aimYaw = t.car.h; // straight ahead, over the cab: as far as it turns
+    t.seat.aimYaw = t.car.h; // straight ahead, over the cab: a crew's stops it short, yours turns all the way
     t.run(3);
-    expect(Math.abs(t.car.turretYaw)).toBeCloseTo(BASS_BOX_MOUNT.yawMaxRad);
+    expect(Math.abs(t.car.turretYaw)).toBeCloseTo(Math.PI, 1);
+    expect(t.seat.player.floor).toBeCloseTo(t.car.T.deckM); // behind it, still on the bed
   });
 
   it('gets you down on E, when the car moves, or on a respawn', () => {

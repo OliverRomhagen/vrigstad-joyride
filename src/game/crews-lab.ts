@@ -40,6 +40,7 @@ import {
   BASS_BOX_DEPTH_M,
   BASS_BOX_GUNNER_M,
   BASS_BOX_MOUNT,
+  BASS_BOX_SEAT_MOUNT,
   BASS_BOX_SPEAKER,
   BassBoxMode,
 } from './sim/parts/bass-box';
@@ -507,7 +508,7 @@ export class CrewsLab {
     c.turretYaw = aimMount(
       c.turretYaw,
       c,
-      BASS_BOX_MOUNT,
+      BASS_BOX_SEAT_MOUNT,
       at.x + Math.sin(seat.aimYaw) * AIM_AHEAD_M,
       at.z - Math.cos(seat.aimYaw) * AIM_AHEAD_M,
       dt,

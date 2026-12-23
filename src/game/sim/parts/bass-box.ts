@@ -27,6 +27,11 @@ export const BASS_BOX_MOUNT: CarMount = {
   yawMaxRad: 1.9,
 };
 
+/** The box as you man it yourself (#2140): it turns all the way round, its shots flying over the cab, which passes
+ * them (they pass through the car they're fired from), and nearly as fast as you look, a half turn in about half a
+ * second, so its paint goes where your crosshair is */
+export const BASS_BOX_SEAT_MOUNT: CarMount = { ...BASS_BOX_MOUNT, turnRadS: 6, yawMaxRad: Math.PI };
+
 /** where its gunner stands (m): on the bed this far from the turntable towards the cab, behind the handlebar, facing over
  * the box; render/car-parts/bass-box.ts stands its gunner's spot there */
 export const BASS_BOX_GUNNER_M = 0.6;
