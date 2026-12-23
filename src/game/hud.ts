@@ -6,7 +6,7 @@ import { CarMode } from './cars';
 import { clockText, type DayClock, hudMinute } from './day-cycle';
 import { fmtKr } from './economy';
 import { LOW_HP } from './health';
-import { type HurtFlash, nextHurtFlash } from './hurt-flash';
+import { type HurtFlash, NO_HURT_FLASH, nextHurtFlash } from './hurt-flash';
 import { MAX_STARS } from './police';
 import type { RouteGuide } from './route-guide';
 import { toastSecs } from './sim/toast-secs';
@@ -54,7 +54,7 @@ export class Hud {
   private clockS = 0; // the game clock (s) the route plans against, so it can replan every few seconds
   private shownKr = Number.NaN; // what the money plate shows; NaN until the first draw
   private shownMinute = -1; // what the clock plate shows; -1 until the first draw
-  private hurtFlash: HurtFlash = { atMs: -Infinity, opacity: 0 }; // the red hurt flash last started (ms, performance.now)
+  private hurtFlash: HurtFlash = NO_HURT_FLASH; // the red hurt flash last started (ms, performance.now)
   /** the street or place the sign shows, for the menu's Play tab (#1471) */
   street = 'Vrigstad';
 
