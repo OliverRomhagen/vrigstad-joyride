@@ -31,11 +31,23 @@ export const BASS_BOX_MOUNT: CarMount = {
  * the box; render/car-parts/bass-box.ts stands its gunner's spot there */
 export const BASS_BOX_GUNNER_M = 0.6;
 
-/** The box's volume knob: this many steps, and the one it starts on, which plays as the piece is mixed. */
+/** m from the middle of the cabinet's rear face to each of its two cones, either side; the drawing's too */
+export const BASS_BOX_CONE_APART_M = 0.25;
+
+/** What you fire from a box you man (#2140): bass blasts on the music's kicks, or a stream of paint shots. */
+export const BassBoxMode = { MUSIC: 'music', FIRE: 'fire' } as const;
+export type BassBoxMode = (typeof BassBoxMode)[keyof typeof BassBoxMode];
+
+/** The box's volume knob: this many steps, and the one it starts on. */
 export const BASS_BOX_STEPS = 5;
 export const BASS_BOX_START_STEP = 4;
-/** one step on the knob (dB): five steps from 12 dB down to 4 dB up */
+/** one step on the knob (dB): five steps from 12 dB down to 4 dB up from where it starts */
 const STEP_DB = 4;
+/** dB the box plays over the piece as mixed, at the step it starts on: a car's stereo turned up past sense, nearly
+ * drowning its own engine. The master's limiter catches what goes over */
+const LIFT_DB = 8;
+/** m within which the box plays at full volume: the reach of a stereo that loud, quieter only beyond */
+export const BASS_BOX_FULL_M = 20;
 
 /** What a car's driver switches on the box: off and on, and its volume knob. */
 export interface BassBoxSwitch {
@@ -46,7 +58,7 @@ export interface BassBoxSwitch {
 }
 
 /** How loud the box plays at `step` on the knob, as a share of the piece as mixed. */
-export const bassBoxGain = (step: number) => 10 ** (((step - BASS_BOX_START_STEP) * STEP_DB) / 20);
+export const bassBoxGain = (step: number) => 10 ** (((step - BASS_BOX_START_STEP) * STEP_DB + LIFT_DB) / 20);
 
 /** Switches the box of the car you drive off or on; what the player says, or null when the car wears none. */
 export function flipBassBox(c: BassBoxSwitch | null): string | null {

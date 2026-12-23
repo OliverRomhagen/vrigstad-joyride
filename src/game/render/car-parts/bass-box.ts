@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { EPA_GREEN } from '#game/cast/epa-gang';
 import { BODY_NODE } from '#game/render/vehicle-registry';
 import {
+  BASS_BOX_CONE_APART_M,
   BASS_BOX_DEPTH_M,
   BASS_BOX_GUNNER_M,
   BASS_BOX_MOUNT,
@@ -33,7 +34,7 @@ const CABINET = { w: 1, h: 0.55, d: BASS_BOX_DEPTH_M };
 // the box stands on the bed under the mount's turntable, half a cabinet ahead of BASS_BOX_SPEAKER, its rear face
 const BOX_Z = BASS_BOX_MOUNT.pivot.z;
 const FLOOR_Y = BASS_BOX_SPEAKER.y - CABINET.h / 2 - DISC.h - CRATE.h;
-const CONE = { outerR: 0.19, innerR: 0.11, depth: 0.05, apartM: 0.25, proudM: 0.01 };
+const CONE = { outerR: 0.19, innerR: 0.11, depth: 0.05, apartM: BASS_BOX_CONE_APART_M, proudM: 0.01 };
 const CAP = { r: 0.07, h: 0.03 };
 const STRIP = { w: 0.96, h: 0.025, d: 0.01 };
 const TRIANGLE = { r: 0.09, d: 0.005 };

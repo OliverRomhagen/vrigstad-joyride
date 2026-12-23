@@ -281,6 +281,7 @@ export interface PickadollDeps {
   game: Pick<GameState, 'started' | 'paused' | 'inCar' | 'pcar' | 'titleCardT'>;
   readonly steeringToy?: boolean; // you steer a toy by remote (lab rc): both hands are on the remote, so no aim and no shot
   readonly onHandlebar?: boolean; // up on a bass box you man (lab crews, #2140): both hands on its handlebar, the trigger its own
+  switchOnHandlebar?(): void; // Q, or the weapon button, up there: the box's music and firing modes in place of the wheel
   readonly toyGunsInHand?: boolean; // the toy you steer has guns (lab rc), which the trigger fires: Fire shows for them on touch
   view: Pick<ViewState, 'camYaw' | 'camPitch'>;
   calmMotion: { readonly matches: boolean }; // prefers-reduced-motion: the camera changes place at once
@@ -591,6 +592,10 @@ export class Pickadoll {
 
   // Q or the weapon button went down: the wheel opens if it stays down (update)
   private holdWheel(isStepBack = false) {
+    if (this.g.onHandlebar) {
+      this.g.switchOnHandlebar?.();
+      return;
+    }
     if (this.wheelDownMs < 0) this.isStepBack = isStepBack;
     if (this.wheelDownMs < 0) this.wheelDownMs = performance.now();
   }
@@ -1304,9 +1309,10 @@ export class Pickadoll {
    * its speed, `sizeK` the size of the pickadoll's, and its splat with it, its colour from `seed` (0 to 1). It flies,
    * hits and splats as yours do. One that isn't yours (`isMine` false: another player's toy) only splats and pushes:
    * it doesn't mark your crosshair, score in your round or raise the heist's noise, and such shots have a share of
-   * the shots in the air of their own (OTHERS_SHOTS_MAX), so yours always have room.
+   * the shots in the air of their own (OTHERS_SHOTS_MAX), so yours always have room. `from` is the car it leaves, which it
+   * passes through: a bass box's (lab crews).
    */
-  fireFrom(shot: Readonly<GunShot>, sizeK: number, seed: number, isMine: boolean) {
+  fireFrom(shot: Readonly<GunShot>, sizeK: number, seed: number, isMine: boolean, from: RenderedCar | null = null) {
     if (!hasRoomFor(this.shots.length, this.othersInAir, isMine, SHOTS_MAX)) return;
     const s = this.spareShots.pop() ?? { ...this.flown, seed: 0, ammo: GEGGA, from: null, sizeK, isMine };
     s.x = shot.x;
@@ -1319,7 +1325,7 @@ export class Pickadoll {
     s.lying = false;
     s.scattered = false;
     s.weapon = TOY_GUN_WEAPON;
-    s.from = null;
+    s.from = from; // a bass box's shots pass through the car it stands on
     s.seed = seed;
     s.ammo = GEGGA;
     s.sizeK = sizeK;

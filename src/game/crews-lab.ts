@@ -16,6 +16,7 @@ import { type Car, CarMode, SPAWN_CLEAR_M } from './cars';
 import { type Commands, UsageError } from './commands';
 import { wrecked } from './health';
 import { carTopAt } from './player';
+import { GEGGA_LIME, GEGGA_PINK, geggaSeedOf } from './sim/ammo';
 import { BASS_CANNON, type Blast, eachKick, type KickTrack } from './sim/bass-cannon';
 import { bodyRadius, nearestBetweenSpines } from './sim/car-body';
 import { aimMount, aimOff, mountAt, mountHeading } from './sim/car-mount';
@@ -34,9 +35,17 @@ import {
   stepCrew,
   strandCrew,
 } from './sim/crews';
-import { BASS_BOX_GUNNER_M, BASS_BOX_MOUNT } from './sim/parts/bass-box';
+import {
+  BASS_BOX_CONE_APART_M,
+  BASS_BOX_DEPTH_M,
+  BASS_BOX_GUNNER_M,
+  BASS_BOX_MOUNT,
+  BASS_BOX_SPEAKER,
+  BassBoxMode,
+} from './sim/parts/bass-box';
 import { inPatrolWay } from './sim/patrol';
 import { conePush } from './sim/shots';
+import type { GunShot } from './sim/toy-guns';
 import type { CarType } from './sim/vehicle-spec';
 
 /** the crews' own random stream, so their rolls don't shift the rest of the game's (AGENTS.md, rule 5) */
@@ -78,6 +87,18 @@ const DOWN_BEHIND_M = 0.6;
 /** the turret turns towards a point this far along your look (m); your drop's wave lands this far along its aim */
 const AIM_AHEAD_M = 10;
 const WAVE_AHEAD_M = 12;
+/** the box's paint shots, in its fire mode: one this often (s), from each cone in turn, pink from the left and lime
+ * from the right, this fast (m/s), lofted this much (rad) so they carry, at this share of the pickadoll's size */
+const PAINT_EVERY_S = 0.11;
+const PAINT_MS = 28;
+const PAINT_LOFT_RAD = 0.08;
+const PAINT_SIZE_K = 0.85;
+const PAINT_SEEDS = [geggaSeedOf(GEGGA_PINK), geggaSeedOf(GEGGA_LIME)] as const;
+/** what you say as you switch the box you man to each mode */
+const MODE_SAID: Readonly<Record<BassBoxMode, string>> = {
+  [BassBoxMode.MUSIC]: '”Baskanonen. Känn på dunket!”',
+  [BassBoxMode.FIRE]: '”Färgkanonen. Rosa och grönt!”',
+};
 
 /** What the bass cannon (#2136) needs of the game: the kicks it fires on, the beat each box's music has got to, and
  * what a blast does. */
@@ -106,6 +127,11 @@ export interface BassBoxSeatDeps {
   readonly aimYaw: number;
   /** the fire input is held */
   readonly firing: boolean;
+  /** the ground's height at (x, z) (m) */
+  groundAt(x: number, z: number): number;
+  /** fires one of the box's paint shots, as the weapons fly theirs: `sizeK` of the pickadoll's, its colour from `seed`;
+   * it passes through `from`, the car the box stands on */
+  shoot(shot: Readonly<GunShot>, sizeK: number, seed: number, from: Car): void;
 }
 
 export interface CrewsLabDeps {
@@ -192,6 +218,14 @@ export class CrewsLab {
   private yourBeat: number | null = null;
   /** blasts you have fired from it */
   yourFired = 0;
+  /** what the box you man fires: bass blasts on the kicks, or paint shots; kept from one box to the next */
+  yourMode: BassBoxMode = BassBoxMode.MUSIC;
+  /** paint shots the box you man has fired */
+  yourShots = 0;
+  /** s to the next paint shot while you hold fire, and the cone it leaves (0 left, 1 right) */
+  private paintS = 0;
+  private paintCone = 0;
+  private readonly paintShot: GunShot = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
 
   constructor(g: CrewsLabDeps) {
     this.g = g;
@@ -299,7 +333,7 @@ export class CrewsLab {
 
   /** Whether `car`'s bass box is manned as the cannon, by its crew's gunner or by you. */
   armed(car: Car): boolean {
-    if (car === this.boxCar) return !!this.g.seat?.firing; // your own box warns of nothing: armed only while you fire
+    if (car === this.boxCar) return !!this.g.seat?.firing && this.yourMode === BassBoxMode.MUSIC; // your own box warns of nothing: armed only while it fires blasts
     for (const c of this.crews) if (c.car === car && this.mans(c)) return true; // once a frame a box: no closure
     return false;
   }
@@ -457,8 +491,49 @@ export class CrewsLab {
     const last = this.yourBeat,
       beat = cannon.beatOf(c) ?? (last ?? 0) + (dt * cannon.kicks.bpm) / 60;
     this.yourBeat = beat;
+    if (this.yourMode === BassBoxMode.FIRE) {
+      this.spray(c, dt);
+      return;
+    }
     if (!seat.firing || c.bassBoxOff || last === null || beat <= last || beat - last > 1) return;
     eachKick(cannon.kicks, last, beat, this.fireYours);
+  }
+
+  /** Switches what the box you man fires; what you say, or null when you man none. */
+  switchMode(): string | null {
+    if (!this.boxCar) return null;
+    this.yourMode = this.yourMode === BassBoxMode.MUSIC ? BassBoxMode.FIRE : BassBoxMode.MUSIC;
+    this.paintS = 0;
+    return MODE_SAID[this.yourMode];
+  }
+
+  // the fire mode: while you hold fire, paint shots stream from the cones in turn, the music or no music
+  private spray(c: Car, dt: number) {
+    const seat = this.g.seat;
+    if (!seat?.firing) {
+      this.paintS = 0; // the first shot of a fresh pull leaves at once
+      return;
+    }
+    this.paintS -= dt;
+    for (; this.paintS <= 0; this.paintS += PAINT_EVERY_S) {
+      const at = mountAt(c, BASS_BOX_MOUNT, this.at),
+        heading = mountHeading(c.h, c.turretYaw),
+        fx = Math.sin(heading),
+        fz = -Math.cos(heading),
+        side = this.paintCone === 0 ? -1 : 1, // left of the way it fires: the right's (cos h, sin h) turned round
+        out = BASS_BOX_DEPTH_M / 2,
+        s = this.paintShot;
+      s.x = at.x + fx * out + Math.cos(heading) * side * BASS_BOX_CONE_APART_M;
+      s.z = at.z + fz * out + Math.sin(heading) * side * BASS_BOX_CONE_APART_M;
+      s.y = seat.groundAt(s.x, s.z) + BASS_BOX_SPEAKER.y;
+      const flat = Math.cos(PAINT_LOFT_RAD) * PAINT_MS;
+      s.vx = fx * flat;
+      s.vz = fz * flat;
+      s.vy = Math.sin(PAINT_LOFT_RAD) * PAINT_MS;
+      seat.shoot(s, PAINT_SIZE_K, PAINT_SEEDS[this.paintCone], c);
+      this.paintCone = 1 - this.paintCone;
+      this.yourShots++;
+    }
   }
 
   // you, on the gunner's spot behind the turret as it is turned, facing the way it fires

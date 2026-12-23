@@ -6,7 +6,8 @@ import { BASS_CANNON, type Blast, type KickTrack } from '#game/sim/bass-cannon';
 import { mountAt, mountHeading } from '#game/sim/car-mount';
 import { PART_SLOTS } from '#game/sim/car-part-types';
 import { BOARD_S, CrewMode } from '#game/sim/crews';
-import { BASS_BOX_MOUNT, BASS_BOX_OPTIONS } from '#game/sim/parts/bass-box';
+import { BASS_BOX_CONE_APART_M, BASS_BOX_MOUNT, BASS_BOX_OPTIONS, BassBoxMode } from '#game/sim/parts/bass-box';
+import type { GunShot } from '#game/sim/toy-guns';
 import { specFor } from '#game/sim/vehicle-spec';
 
 const DT = 1 / 60;
@@ -29,7 +30,17 @@ function setUp() {
     toast: msg => toasts.push(msg),
   };
   // you on foot, for manning a box yourself (#2140)
-  const seat = { player: { x: 0, z: 0, h: 0, y: 0, vy: 0, floor: 0 }, onFoot: true, aimYaw: 0, firing: false };
+  const painted: { shot: GunShot; sizeK: number; seed: number; from: Car }[] = [];
+  const seat = {
+    player: { x: 0, z: 0, h: 0, y: 0, vy: 0, floor: 0 },
+    onFoot: true,
+    aimYaw: 0,
+    firing: false,
+    groundAt: () => 0,
+    shoot: (shot: GunShot, sizeK: number, seed: number, from: Car) => {
+      painted.push({ shot: { ...shot }, sizeK, seed, from });
+    },
+  };
   const lab = new CrewsLab({
     addCar: (type, x, z, h, mode, colour) => {
       const c = newCar(type, x, z, h, mode, specFor(type), colour);
@@ -56,7 +67,7 @@ function setUp() {
   const run = (s: number) => {
     for (let t = 0; t < s; t += DT) lab.step(DT);
   };
-  return { lab, cars, car, you, cannon, seat, blasts, sent, toasts, behind, run };
+  return { lab, cars, car, you, cannon, seat, blasts, sent, toasts, behind, run, painted };
 }
 
 describe("EPA-gänget's bass cannon (#2136)", () => {
@@ -310,5 +321,32 @@ describe('manning a bass box yourself (#2140)', () => {
     t.seat.firing = true;
     t.run(2.1);
     expect(t.lab.crews[0].angryS).toBeGreaterThan(0);
+  });
+
+  it('switches to paint shots: held fire streams them from the cones in turn, pink and lime, past its own car', () => {
+    const t = parkedBox();
+    expect(t.lab.switchMode()).toBeNull(); // on no box, nothing to switch
+    t.lab.climbOn();
+    expect(t.lab.switchMode()).not.toBeNull();
+    expect(t.lab.yourMode).toBe(BassBoxMode.FIRE);
+    t.seat.aimYaw = mountHeading(t.car.h, 0);
+    t.seat.firing = true;
+    t.run(1);
+    expect(t.lab.yourFired).toBe(0); // no blasts in this mode
+    expect(t.painted.length).toBeGreaterThan(6);
+    expect(t.lab.yourShots).toBe(t.painted.length);
+    expect(new Set(t.painted.map(p => p.seed)).size).toBe(2);
+    const [a, b] = t.painted;
+    expect(a.from).toBe(t.car);
+    expect(Math.hypot(a.shot.x - b.shot.x, a.shot.z - b.shot.z)).toBeCloseTo(2 * BASS_BOX_CONE_APART_M, 5);
+    const h = mountHeading(t.car.h, t.car.turretYaw);
+    expect(a.shot.vx * Math.sin(h) - a.shot.vz * Math.cos(h)).toBeGreaterThan(20); // out the way it faces
+    expect(a.shot.vy).toBeGreaterThan(0);
+    const n = t.painted.length;
+    t.seat.firing = false;
+    t.run(0.5);
+    expect(t.painted.length).toBe(n);
+    t.lab.switchMode();
+    expect(t.lab.yourMode).toBe(BassBoxMode.MUSIC);
   });
 });

@@ -41,9 +41,9 @@ describe('the bass box’s switch and knob', () => {
     expect(c.bassBoxStep).toBe(1);
   });
 
-  it('plays as mixed on its first step, 12 dB down at the bottom and 4 dB up at the top', () => {
-    expect(bassBoxGain(BASS_BOX_START_STEP)).toBe(1);
-    expect(20 * Math.log10(bassBoxGain(1))).toBeCloseTo(-12);
-    expect(20 * Math.log10(bassBoxGain(BASS_BOX_STEPS))).toBeCloseTo(4);
+  it('plays 8 dB over the piece as mixed on its first step, 4 dB down at the bottom and 12 dB up at the top', () => {
+    expect(20 * Math.log10(bassBoxGain(BASS_BOX_START_STEP))).toBeCloseTo(8); // turned up past the piece as mixed
+    expect(20 * Math.log10(bassBoxGain(1))).toBeCloseTo(-4);
+    expect(20 * Math.log10(bassBoxGain(BASS_BOX_STEPS))).toBeCloseTo(12);
   });
 });

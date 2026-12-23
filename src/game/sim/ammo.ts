@@ -57,7 +57,13 @@ export interface Ammo {
 // gegga's colours: bright, so nobody reads it as blood. Neon green, not orange: orange is kept for the hunting club's
 // vests in the villager drafts, where a splat on a jägare would vanish into it. A paler lime sank into the grass and
 // read as a second yellow; a cyan passed for the mint or the blue
-const GEGGA_COLOURS = ['#ff3b6b', '#ffd400', '#22d3a0', '#2e9bff', '#b45cff', '#39ff14'] as const;
+/** gegga's pink and lime, the bass box's paint shots' (crews-lab.ts) */
+export const GEGGA_PINK = '#ff3b6b',
+  GEGGA_LIME = '#39ff14';
+const GEGGA_COLOURS = [GEGGA_PINK, '#ffd400', '#22d3a0', '#2e9bff', '#b45cff', GEGGA_LIME] as const;
+/** the seed (0 to 1) a gegga shot needs to splat in `colour` */
+export const geggaSeedOf = (colour: (typeof GEGGA_COLOURS)[number]) =>
+  (GEGGA_COLOURS.indexOf(colour) + 0.5) / GEGGA_COLOURS.length;
 
 /**
  * The ammo in the order the lab steps through it. Every weapon fires the first three for now. Ideas for later (#611):

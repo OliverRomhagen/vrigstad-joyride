@@ -7,7 +7,7 @@ import type { MusicSource, PlacedMusic } from './audio/placed-music';
 import type { BassBoxBeat, BeatBox } from './render/bass-box-beat';
 import type { RenderedCar } from './render/car-meshes';
 import { PART_SLOTS } from './sim/car-part-types';
-import { BASS_BOX_SPEAKER, bassBoxGain } from './sim/parts/bass-box';
+import { BASS_BOX_FULL_M, BASS_BOX_SPEAKER, bassBoxGain } from './sim/parts/bass-box';
 
 export interface BassBoxesDeps {
   /** every car in the game */
@@ -93,6 +93,7 @@ export class BassBoxes {
       piece: this.deps.piece,
       at: out => speakerOf(car, out),
       gain: () => bassBoxGain(car.bassBoxStep),
+      referenceM: BASS_BOX_FULL_M,
     };
     const box: Box = {
       car,

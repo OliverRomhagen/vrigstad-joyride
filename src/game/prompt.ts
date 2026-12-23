@@ -13,6 +13,7 @@ import type { Place } from './places';
 import { tooFastToGetOut, tooFastToTake } from './player';
 import type { RcLab } from './rc-lab';
 import { PART_SLOTS } from './sim/car-part-types';
+import { BassBoxMode } from './sim/parts/bass-box';
 import { hasHydraulics } from './sim/parts/suspension';
 import { hasLimiterSwitch } from './sim/upgrades';
 import type { GameState } from './state';
@@ -87,7 +88,7 @@ export interface ActionPromptDeps {
   places: { readonly inside: Place | null };
   wanted: { readonly stars: number; readonly hideLeft: number };
   readonly menuOpen: boolean; // a menu covers the prompt
-  readonly bassBoxSeat?: { readonly on: boolean; near(): boolean } | null; // a bass box you could climb onto or man (lab crews, #2140)
+  readonly bassBoxSeat?: { readonly on: boolean; readonly mode: BassBoxMode; near(): boolean } | null; // a bass box you could climb onto or man, and what it fires (lab crews, #2140)
   readonly knockedDown?: boolean; // knocked flat on foot (sim/knockdown.ts): E does nothing until you are up
   coarse: boolean; // a touch screen: no "Get out" prompt, the E button says it
   readonly inDriverSeat: boolean; // the camera is in the driver's seat (cockpit.ts)
@@ -199,12 +200,16 @@ export class ActionPrompt {
       this.show(pr, '<kbd>E</kbd>Go outside');
     } else if (this.g.bassBoxSeat?.on) {
       pr.hidden = this.g.menuOpen;
+      const isMusic = this.g.bassBoxSeat.mode === BassBoxMode.MUSIC,
+        fires = isMusic ? 'fire on the beat' : 'spray paint',
+        other = isMusic ? 'Paint shots' : 'Bass blasts';
       this.show(
         pr,
         '<kbd>E</kbd>Get down' +
           (coarse
-            ? '<span class="also">Hold Fire to fire on the beat</span>'
-            : `<span class="also"><kbd>${LAB_KEYS.FIRE.label}</kbd>or the mouse button: hold to fire on the beat</span>`),
+            ? `<span class="also">Hold Fire to ${fires}</span><span class="also">Weapon button: ${other}</span>`
+            : `<span class="also"><kbd>${LAB_KEYS.FIRE.label}</kbd>or the mouse button: hold to ${fires}</span>` +
+              `<span class="also"><kbd>${LAB_KEYS.WEAPON.label}</kbd>${other}</span>`),
       );
     } else if (this.g.remote?.steering) {
       pr.hidden = this.g.menuOpen;

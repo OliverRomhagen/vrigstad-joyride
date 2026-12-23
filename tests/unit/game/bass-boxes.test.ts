@@ -5,7 +5,13 @@ import { BassBoxes, speakerOf } from '#game/bass-boxes';
 import type { BeatBox } from '#game/render/bass-box-beat';
 import type { RenderedCar } from '#game/render/car-meshes';
 import { PART_SLOTS } from '#game/sim/car-part-types';
-import { BASS_BOX_OPTIONS, BASS_BOX_SPEAKER, BASS_BOX_START_STEP } from '#game/sim/parts/bass-box';
+import {
+  BASS_BOX_FULL_M,
+  BASS_BOX_OPTIONS,
+  BASS_BOX_SPEAKER,
+  BASS_BOX_START_STEP,
+  bassBoxGain,
+} from '#game/sim/parts/bass-box';
 
 const car = (x: number, z: number, h: number, withBox = true) =>
   ({
@@ -64,7 +70,8 @@ describe('BassBoxes', () => {
     const cars = [car(0, 0, 0)];
     const { boxes, sources, shown } = setup(cars);
     boxes.update(0.016, 1);
-    expect(sources[0].gain?.()).toBe(1); // the knob where it starts: the piece as mixed
+    expect(sources[0].gain?.()).toBe(bassBoxGain(BASS_BOX_START_STEP)); // the knob where it starts
+    expect(sources[0].referenceM).toBe(BASS_BOX_FULL_M); // full volume well past the car
     cars[0].bassBoxStep = BASS_BOX_START_STEP + 1;
     expect(sources[0].gain?.()).toBeGreaterThan(1);
     cars[0].bassBoxOff = true;
