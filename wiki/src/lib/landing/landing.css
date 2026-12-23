@@ -7,6 +7,7 @@
   --sky-top: #34495a;
   --sky: #8fb0c4;
   --alarm: #e5412d;
+  --dusk: #29242f; /* the sky at nightfall, where the page meets the village at its foot */
   background: var(--road);
   color: var(--cream);
   font: 1.0625rem / 1.55 var(--body);
