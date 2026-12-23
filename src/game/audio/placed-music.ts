@@ -40,8 +40,11 @@ const FADE_OUT_S = 0.8;
 const RELEASE_AFTER_MS = 1500;
 /** the tone and level follow the distance with this time constant (s): written once a frame */
 const FOLLOW_S = 0.05;
-/** the audio clock and the game's drifting apart by more than this between two frames (s) puts the music back on its beat */
+/** the music heard drifting this far off its beat on the game's clock (s) puts it back on it: a stall, a hidden tab, a
+ * pause, or frames below 15 fps, where the game's clock runs slower than the audio clock */
 const RESYNC_S = 0.25;
+/** and no sooner than this after the last time (s, audio clock), so a phone that stays slow isn't rebuilt every frame */
+const RESYNC_EVERY_S = 3;
 
 /** Music from a place: the piece, and where it plays from now. */
 export interface MusicSource {
@@ -72,8 +75,9 @@ export interface PlacedMusicDeps {
   /**
    * the game's clock (s), which runs with sound off too: a source's beat is counted on it, so what shows the beat (a
    * box's rings) and what fires on it (the crews' cannon) keep the game's time, sound or none, and the music joins it
-   * when heard. After a pause or a stall, when the game's stood still, the music heard joins the beat again (RESYNC_S);
-   * below 15 fps, where the game's runs a little slower than the audio clock each frame, it runs ahead of the beat
+   * when heard. When the two clocks drift apart (a pause, a stall, a hidden tab, below 15 fps), the music heard joins
+   * the beat again once it is RESYNC_S off, at most every RESYNC_EVERY_S: on a phone that stays slow it runs a little
+   * ahead of the beat in between
    */
   now: () => number;
 }
@@ -92,6 +96,8 @@ interface Hearing {
   readonly fade: GainNode;
   /** null with `?place=off`: played flat, quieter with distance all the same */
   readonly placement: Placement | null;
+  /** the audio clock less the game's when it was joined (s): how far it has drifted is how far this has moved */
+  readonly offsetS: number;
 }
 
 interface Entry {
@@ -107,9 +113,8 @@ export class PlacedMusic {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private readonly at: WorldPoint = { x: 0, y: 0, z: 0 };
   private readonly heardAt: WorldPoint = { x: 0, y: 0, z: 0 };
-  // the audio clock and the game's at the last update, to see the one stand still while the other runs
-  private lastS: number | null = null;
-  private lastGameS = 0;
+  // when the music heard was last put back on its beat (s, audio clock)
+  private resyncedS = -Infinity;
 
   constructor(private readonly deps: PlacedMusicDeps) {}
 
@@ -155,17 +160,19 @@ export class PlacedMusic {
       if (!sound.enabled && this.heard) this.drop(this.heard);
       return;
     }
-    // the audio clock stood still while the game's ran on (a hidden tab, iOS's interruption): the piece heard has
-    // fallen behind its beat, and joins it again
-    const gameS = this.deps.now();
-    if (this.heard && this.lastS !== null && Math.abs(now - this.lastS - (gameS - this.lastGameS)) > RESYNC_S) {
-      const { source } = this.heard;
-      this.letGo();
-      this.hear(source); // under the pause menu too, where nothing else is picked
-    }
-    this.lastS = now;
-    this.lastGameS = gameS;
+    // under the pause menu the game's clock stands while the audio clock runs: it joins the beat again once unpaused
     if (paused) return;
+    // the piece heard has drifted off its beat (iOS's interruption, a stall, slow frames): it joins it again
+    if (
+      this.heard &&
+      Math.abs(now - this.deps.now() - this.heard.offsetS) > RESYNC_S &&
+      now - this.resyncedS >= RESYNC_EVERY_S
+    ) {
+      const { source } = this.heard;
+      this.resyncedS = now;
+      this.letGo();
+      this.hear(source);
+    }
     const pick = this.deps.yieldsToScore && this.deps.scoreOn() ? null : this.pick();
     if (pick !== this.heard?.source) {
       if (this.heard) this.letGo();
@@ -216,8 +223,9 @@ export class PlacedMusic {
       maxVoices: this.deps.maxVoices,
       into: tone,
     });
-    performance.joinAt(ctx.currentTime - (this.deps.now() - entry.startS) - outputLatencyS(ctx));
-    this.heard = { source: entry, performance, tone, fade, placement };
+    const offsetS = ctx.currentTime - this.deps.now();
+    performance.joinAt(offsetS + entry.startS - outputLatencyS(ctx));
+    this.heard = { source: entry, performance, tone, fade, placement, offsetS };
     if (this.timer === null) this.tick();
   }
 

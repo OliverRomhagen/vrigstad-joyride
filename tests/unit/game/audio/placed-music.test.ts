@@ -258,10 +258,10 @@ describe('PlacedMusic', () => {
     placed.add(sourceAt(20, 0).source);
     placed.update(false);
     const [first] = fades();
-    // a hidden tab: the game's clock runs on two seconds, the audio clock a frame
+    // iOS's interruption: the game's clock runs on two seconds, the audio clock a frame
     gameS += 2;
     ctx.currentTime += 0.02;
-    placed.update(true); // under the pause menu too
+    placed.update(false);
     // the old one fades out, and the piece is heard again at once from a new one
     expect(first.gain.scheduled.at(-1)).toEqual(['setTargetAtTime', 0, expect.any(Number), 0.15]);
     expect(placed.state.heard).toBe('tune');
@@ -269,6 +269,47 @@ describe('PlacedMusic', () => {
     expect(first.isDisconnected).toBe(true);
     expect(fades()).toHaveLength(1);
     expect(fades()[0]).not.toBe(first);
+  });
+
+  it('keeps playing under the pause menu, where only the audio clock runs, and joins the beat once unpaused', () => {
+    let gameS = 10;
+    const { ctx, placed, fades } = setup({ now: () => gameS });
+    placed.add(sourceAt(20, 0).source);
+    placed.update(false);
+    const [first] = fades();
+    for (let k = 0; k < 5; k++) {
+      ctx.currentTime += 2; // the paused sky redraws now and then
+      placed.update(true);
+    }
+    expect(fades()).toEqual([first]); // still the one heard, never rebuilt silent
+    placed.update(false);
+    expect(fades().at(-1)).not.toBe(first); // unpaused: back on the beat, once
+    const rejoined = fades().at(-1);
+    gameS += 1 / 60;
+    ctx.currentTime += 1 / 60;
+    placed.update(false);
+    expect(fades().at(-1)).toBe(rejoined);
+  });
+
+  it('catches slow drift below 15 fps, but rebuilds no more than every few seconds', () => {
+    let gameS = 10;
+    const { ctx, placed, fades } = setup({ now: () => gameS });
+    placed.add(sourceAt(20, 0).source);
+    placed.update(false);
+    let rebuilt = 0,
+      last = fades().at(-1);
+    // 5 fps: each frame is 0.2 s on the audio clock and 4/60 s of game time
+    for (let f = 0; f < 5 * 20; f++) {
+      ctx.currentTime += 0.2;
+      gameS += 4 / 60;
+      placed.update(false);
+      if (fades().at(-1) !== last) {
+        rebuilt++;
+        last = fades().at(-1);
+      }
+    }
+    expect(rebuilt).toBeGreaterThan(0); // the drift is caught
+    expect(rebuilt).toBeLessThanOrEqual(20 / 3 + 1); // at most once every RESYNC_EVERY_S
   });
 
   it('on a phone, stops while the game’s own music plays, and comes back after it', () => {
