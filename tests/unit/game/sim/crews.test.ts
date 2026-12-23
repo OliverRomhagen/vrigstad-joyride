@@ -16,6 +16,7 @@ import {
   strandCrew,
   toSpotM,
 } from '#game/sim/crews';
+import { inPatrolWay } from '#game/sim/patrol';
 import { makeRnd } from '#world/random';
 
 // a 100 m square, driven clockwise as seen from above, parked halfway down its east side
@@ -165,6 +166,63 @@ describe('a crew (#704)', () => {
     expect(s.mode).toBe(CrewMode.HANG);
     expect(fresh.x).toBeCloseTo(98.6);
     expect(s.fromCar).toBe(false);
+  });
+
+  it('parks behind a car left on its spot, never in it, and still drives its laps next time', () => {
+    const { s, car, rnd } = setUp();
+    const spot = { ...s.spot },
+      onSpot = { x: 1e6, z: 1e6 }; // yours, left on the spot once they are out
+    let t = 0,
+      laps = 0;
+    const step = () => {
+      const before = s.lapsLeft;
+      stepCrew(s, SQUARE, car, s.mode === CrewMode.CRUISE && inPatrolWay(car, onSpot.x, onSpot.z), false, DT, rnd);
+      if (s.lapsLeft < before && s.lapsLeft > 0) laps++;
+      t += DT;
+    };
+    while (s.mode !== CrewMode.CRUISE && t < 300) step();
+    while (s.mode === CrewMode.CRUISE && t < 400) {
+      step();
+      // on its last lap: before, it passes the spot with laps to go, and drives through it after a wait, as a patrol does
+      if (onSpot.x > 1e5 && s.lapsLeft === 1 && Math.hypot(car.x - spot.x, car.z - spot.z) > 30)
+        Object.assign(onSpot, spot);
+      if (onSpot.x > 1e5) continue;
+      expect(Math.hypot(car.x - onSpot.x, car.z - onSpot.z)).toBeGreaterThan(4); // never into it
+    }
+    expect(s.mode).toBe(CrewMode.HANG);
+    const short = Math.hypot(car.x - onSpot.x, car.z - onSpot.z);
+    expect(short).toBeGreaterThan(4);
+    expect(short).toBeLessThan(12); // stopped behind it, as it came in
+    expect(s.spot).toEqual({ x: car.x, z: car.z, h: car.h });
+    expect(s.drive.blockedS).toBe(0);
+    // the car is taken away; the next outing, from short of the spot, drives its two laps all the same
+    laps = 0;
+    onSpot.x = onSpot.z = 1e6;
+    while (s.mode !== CrewMode.CRUISE && t < 600) step();
+    expect(s.lapsLeft).toBe(3);
+    while (s.mode === CrewMode.CRUISE && t < 900) step();
+    expect(laps).toBe(2); // counted as the spot is passed with laps still to go: the short stretch, then one whole lap
+    expect(Math.hypot(car.x - 98.6, car.z - 50)).toBeLessThan(0.5); // and home on its spot again
+  });
+
+  it('drives through a car standing short of its spot, and parks on the spot, not in it', () => {
+    const { s, car, rnd } = setUp();
+    // a car 18 m short of the spot: the crew stops just outside HOME_BLOCKED_M, waits, and drives through and past it
+    const blocker = { x: 98.6, z: 50 - 18 },
+      inWay = { x: 1e6, z: 1e6 };
+    let t = 0;
+    const step = () => {
+      stepCrew(s, SQUARE, car, s.mode === CrewMode.CRUISE && inPatrolWay(car, inWay.x, inWay.z), false, DT, rnd);
+      t += DT;
+    };
+    while (s.mode !== CrewMode.CRUISE && t < 300) step();
+    while (s.mode === CrewMode.CRUISE && t < 600) {
+      if (inWay.x > 1e5 && s.lapsLeft === 1 && car.z > 90) Object.assign(inWay, blocker);
+      step();
+    }
+    expect(s.mode).toBe(CrewMode.HANG);
+    expect(Math.hypot(car.x - blocker.x, car.z - blocker.z)).toBeGreaterThan(4);
+    expect(Math.hypot(car.x - 98.6, car.z - 50)).toBeLessThan(0.5); // home on its spot
   });
 
   it('parks with no wait or drive-through left over for the next outing', () => {

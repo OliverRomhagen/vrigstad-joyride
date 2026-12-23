@@ -42,6 +42,39 @@ describe('the crews lab (#704)', () => {
     expect(lab.report[0].mode).toBe('HANG');
   });
 
+  it('puts their car at the first clear place along the lap when a car stands on their spot as it starts', () => {
+    const { lab, cars } = setUp(),
+      [sx, sz] = EPA_CREW.lap[EPA_CREW.spotLeg],
+      parked = newCar('volvo', sx, sz, 0, CarMode.PARKED, specFor('volvo'), '#888888');
+    cars.push(parked);
+    lab.step(DT);
+    const theirs = cars.find(c => c.mode === CarMode.CREW);
+    expect(theirs).toBeDefined();
+    expect(Math.hypot(theirs!.x - parked.x, theirs!.z - parked.z)).toBeGreaterThanOrEqual(SPAWN_CLEAR_M);
+  });
+
+  it('parks behind a car left on their spot as they come home, never in it, though you are far away', () => {
+    const { lab, cars, you } = setUp();
+    you.x = 5000; // nobody near to see
+    lab.step(DT);
+    const theirs = cars[0],
+      spot = { x: theirs.x, z: theirs.z };
+    let yours: Car | null = null;
+    for (let t = 0; t < 900 && !(yours && lab.report[0].mode === 'HANG'); t += DT) {
+      lab.step(DT);
+      // left on the spot once they are out on their last lap (before, they pass it with laps to go, and drive through)
+      const far = Math.hypot(theirs.x - spot.x, theirs.z - spot.z) > 40;
+      if (!yours && far && lab.report[0].mode === 'CRUISE' && lab.report[0].lapsLeft === 1) {
+        yours = newCar('volvo', spot.x, spot.z, theirs.h, CarMode.IDLE, specFor('volvo'), '#888888');
+        cars.push(yours);
+      }
+      if (yours) expect(Math.hypot(theirs.x - yours.x, theirs.z - yours.z)).toBeGreaterThan(4);
+    }
+    expect(yours).not.toBeNull();
+    expect(lab.report[0].mode).toBe('HANG');
+    expect(Math.hypot(theirs.x - spot.x, theirs.z - spot.z)).toBeLessThan(12); // just behind yours
+  });
+
   it('is stranded when its car is taken, and gets a new one once you are far away', () => {
     const { lab, cars, you } = setUp();
     lab.step(DT);

@@ -29,6 +29,7 @@ import {
   type CrewState,
   clearParkAlongM,
   homeCrew,
+  homingIn,
   newCrew,
   parkCrewCar,
   parkPoseAt,
@@ -55,7 +56,8 @@ const CREWS_SEED = 7040;
 /** a stranded crew gets its car back once you are this far from where they stand and from their spot, where the new car
  * appears (m): out of sight, and further than their spot is from Torget (92 m), where Gripen! drops you */
 const NEW_CAR_FAR_M = 130;
-/** past this from you (m), its car looks for nothing in its way: nobody is there to see it drive through */
+/** past this from you (m), its car looks for nothing in its way, nobody being there to see it drive through: but for
+ * coming home, as what it would park in stays there (homingIn) */
 const LOOK_FAR_M = 300;
 /** a stranded crew whose spot a car stands on, one it can't take back, waits this long (s), while you are far away, then
  * gets its new car a little further along its lap instead */
@@ -180,6 +182,7 @@ export interface CrewsLabDeps {
 export type CrewsReport = readonly {
   id: string;
   mode: string | null;
+  lapsLeft: number; // of its outing, while it cruises
   car: { x: number; z: number; h: number; v: number } | null;
   /** turned on you, its gunner on the bass cannon */
   angry: boolean;
@@ -318,6 +321,7 @@ export class CrewsLab {
     return this.crews.map(c => ({
       id: c.def.id,
       mode: Object.keys(CrewMode).find(k => CrewMode[k as keyof typeof CrewMode] === c.state.mode) ?? null,
+      lapsLeft: c.state.lapsLeft,
       car: c.car ? { x: c.car.x, z: c.car.z, h: c.car.h, v: c.car.v } : null,
       angry: this.mans(c),
       fired: c.fired,
@@ -407,8 +411,11 @@ export class CrewsLab {
     const { g } = this,
       s = c.state;
     if (!c.car) {
+      // a car parked on the spot when the lab starts: theirs stands at the first clear place along the lap instead
+      const park = parkPoseAt(c.def, 0, this.park),
+        alongM = this.isClear(park.x, park.z, null) ? 0 : clearParkAlongM(c.def, SPAWN_CLEAR_M, this.clearOfAll);
       c.car = this.spawnCar(c.def);
-      parkCrewCar(s, c.def, c.car);
+      parkCrewCar(s, c.def, c.car, Math.max(0, alongM));
       g.placeCar(c.car);
     }
     const car = c.car;
@@ -426,7 +433,7 @@ export class CrewsLab {
     const cruising = s.mode === CrewMode.CRUISE;
     let blocked = false,
       hold = false;
-    if (cruising && Math.hypot(car.x - g.you.x, car.z - g.you.z) < LOOK_FAR_M) {
+    if (cruising && (Math.hypot(car.x - g.you.x, car.z - g.you.z) < LOOK_FAR_M || homingIn(s, c.def))) {
       // it waits for you, on foot or driving, as long as you stay in its way; other cars it drives through after a while
       hold = inPatrolWay(car, g.you.x, g.you.z);
       for (let k = 0; k < g.cars.length && !blocked; k++) {
@@ -704,6 +711,9 @@ export class CrewsLab {
     for (const o of this.g.cars) if (o !== old && Math.hypot(o.x - x, o.z - z) < SPAWN_CLEAR_M) return false;
     return true;
   }
+
+  /** isClear of every car, made once, so a search makes nothing */
+  private readonly clearOfAll = (x: number, z: number) => this.isClear(x, z, null);
 
   /** isClear but for `ignore`, the crew's wreck about to be taken away, and out of your sight, NEW_CAR_FAR_M from you, as
    * a place along the lap can be nearer you than the spot is: made once, so a search makes nothing */

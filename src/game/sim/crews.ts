@@ -85,6 +85,13 @@ export const BOARD_S = 1.5;
 const ARRIVE_MS2 = 2.5;
 /** and rolls the last of the way in at this (m/s), so it reaches the spot rather than creeping up on it */
 const ROLL_IN_MS = 1;
+/**
+ * m from its spot, on its last lap, within which a car standing in its way (yours, left on the spot) ends the outing
+ * where it stopped behind it: a patrol sees PATROL_LOOK_M ahead, so it stops about that far short of a car on the spot
+ */
+const HOME_BLOCKED_M = 20;
+/** m/s under which it counts as stopped */
+const STOPPED_MS = 0.1;
 // the members hang in an arc behind the boot, facing it: where the music will play from (#704)
 /** how far behind the back bumper the arc's middle is (m) */
 const HANG_BACK_M = 1.6;
@@ -182,6 +189,13 @@ export function clearParkAlongM(def: CrewDef, fromM: number, isClear: (x: number
   return -1;
 }
 
+/**
+ * Whether a crew is coming home: on its last lap, within HOME_BLOCKED_M of its spot, where a car in its way ends the
+ * outing behind it. Its car looks for one then even with nobody near to see it, as what it parks in stays there.
+ */
+export const homingIn = (s: CrewState, def: CrewDef) =>
+  s.mode === CrewMode.CRUISE && s.lapsLeft <= 1 && toSpotM(def, s.drive) < HOME_BLOCKED_M;
+
 /** How far along its lap the car still has to drive to its spot (m). */
 export function toSpotM(def: CrewDef, d: PatrolDrive): number {
   const r = def.lap,
@@ -222,7 +236,8 @@ export function stepCrew(
       s.waitS -= dt;
       if (s.waitS <= 0) {
         enter(s, CrewMode.CRUISE);
-        s.lapsLeft = def.laps;
+        // parked short of its spot last time, it passes the spot at once: that stretch isn't one of its laps
+        s.lapsLeft = def.laps + (toSpotM(def, s.drive) < HOME_BLOCKED_M ? 1 : 0);
       }
       break;
     case CrewMode.CRUISE: {
@@ -232,9 +247,14 @@ export function stepCrew(
       // on the last lap, slow so as to roll into the spot
       if (s.lapsLeft <= 1) ms = Math.min(ms, Math.max(ROLL_IN_MS, Math.sqrt(2 * ARRIVE_MS2 * before)));
       stepPatrol(car, d, def.lap, blocked, dt, false, ms);
-      // past the spot, however many legs the step went: the way left to it is back up to nearly a whole lap
-      if (toSpotM(def, d) > before && --s.lapsLeft <= 0) {
-        d.t = 0;
+      const after = toSpotM(def, d),
+        // past the spot, however many legs the step went: the way left to it is back up to nearly a whole lap
+        passed = after > before && --s.lapsLeft <= 0,
+        // or, on the last lap, stopped near it for a car in its way: it parks there, behind it, never through it
+        stoppedShort = blocked && homingIn(s, def) && d.v < STOPPED_MS && d.ghostS <= 0;
+      if (passed || stoppedShort) {
+        s.lapsLeft = 0;
+        if (passed) d.t = 0; // at the spot; stopped short, it keeps its place on the line, to set off from there
         d.v = 0;
         d.blockedS = 0; // so a wait or a drive-through under way doesn't carry into the next outing
         d.ghostS = 0;
