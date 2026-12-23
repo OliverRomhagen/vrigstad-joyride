@@ -116,7 +116,11 @@ const OLD_GAME_LINK_REDIRECT =
         <h1>Vrigstad <span>Joyride</span></h1>
         <p class="tagline">Nothing ever happens here</p>
         <hr>
-        <p class="facts">{data.buildings} buildings<i>·</i>every real street<i>·</i>one borrowed Volvo 240</p>
+        <p class="facts">
+          <span class="fact">{data.buildings} buildings</span><i aria-hidden="true">·</i>
+          <span class="fact">every real street</span><i aria-hidden="true">·</i>
+          <span class="fact">one borrowed Volvo 240</span>
+        </p>
         <div class="cta">
           <a class="btn go" href={GAME_URL} rel="external"
             ><Play size="1em" strokeWidth={2.5} /> Play free in your browser</a
@@ -305,7 +309,7 @@ nav {
 }
 .title h1 {
   font-size: clamp(4.5rem, min(18vw, 19vh), 12.5rem);
-  line-height: 0.86;
+  line-height: 0.8; /* Saira's capitals have no accents here to clip, so the two lines can sit closer than Barlow's did */
   letter-spacing: -0.03em;
 }
 .title h1 span {
@@ -331,10 +335,13 @@ nav {
   text-transform: uppercase;
   margin: 0;
 }
+.fact {
+  white-space: nowrap; /* a narrow screen breaks the line at a dot, not inside a fact */
+}
 .facts i {
   color: var(--gold);
   font-style: normal;
-  padding: 0 0.5em;
+  padding: 0 0.25em 0 0.5em; /* and the space after it: as much room on both sides */
 }
 .cta {
   display: flex;
@@ -537,6 +544,28 @@ footer {
   }
   .links .wide {
     display: none;
+  }
+}
+/* a phone: the facts as three short lines, where one line would break and leave a dot at its end */
+@media (max-width: 600px) {
+  .facts {
+    line-height: 1.5;
+  }
+  .fact {
+    display: block;
+  }
+  .facts i {
+    display: none;
+  }
+}
+/* and the hero's two buttons one width */
+@media (max-width: 480px) {
+  .title .cta {
+    flex-direction: column;
+  }
+  .title .cta .btn {
+    justify-content: center;
+    padding-inline: 16px; /* room for the longest label on one line on a 360 px phone */
   }
 }
 </style>
