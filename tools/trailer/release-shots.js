@@ -221,13 +221,9 @@ const NEW = [
     const click = act => { const b = root.querySelector(`[data-act="${act}"]`); if (b && !b.disabled) b.click(); };
     // a hat and a top have two options each (none or a cap, a t-shirt or a jacket), so Your look puts on one of each, then shorts (hair hides under the cap)
     // You again before Your look, so its button saves the look to play as yourself, not as Kaparen
-    let yaw0 = 0;
     const steps = { 16: 'choose:conny', 38: 'choose:lillebror', 60: 'choose:kaparen', 82: 'choose:you', 88: 'tab:look', 94: 'part:hat', 100: 'pick:1', 108: 'part:top', 114: 'pick:1', 122: 'part:bottom', 128: 'pick:1' };
+    // straight on its front: the box person has eyes and a mouth (#2092), so it reads as facing you
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); if (steps[i]) click(steps[i]); if (i === 16) X.mark('characters', i);
-      // the box person has no eyes or mouth yet, so straight on its front reads as its back: on Your look the camera eases a
-      // little round to the side, where the cap's brim and the shorts show which way you face
-      if (i === 0) yaw0 = G.view.camYaw;
-      G.view.camYaw = yaw0 - 0.65 * X.ss((i - 84) / 14);
       X.caps(i, [[6, 82, '<small>In the lab: a character builder</small>Play as Conny,<br>EPA-lillebror or Kaparen'], [90, 146, '<small>In the lab</small>Or build your own look']]); }; } },
 
   // carjacking (#1776, #1777): a car in traffic, stopped beside you; E opens its door, throws its driver out and climbs in. The car is
@@ -371,13 +367,61 @@ const NEW = [
       X.lens(cam, 40); cam.position.set(px, G.hAt(px, pz) + 1.2, pz); cam.lookAt(tx, G.hAt(tx, tz) + 1.1, tz); });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.caps(i, [[14, 112, '<small>New</small>Moose. Mind the verge']]); }; } },
 
+  // the big reveal, last of the new things before the cards: the RC toys (#703, in the lab as `rc`) are the first time a player
+  // sees Vrigstad from the air. `go ringbanan` stands you beside the plane at its stand on Torget, facing the ring course's first
+  // ring; E throws it, and the shot flies it by the stick as a player does on keys (forward climbs, sideways banks). The game's own
+  // camera follows the throw; on the beat at REVEAL it cuts to a camera behind the plane that pulls back and up until the
+  // village lies under it, the plane a speck in the middle
+  { name: 'r25_rc', n: 240, query: '&lab=rc', setup: async () => { const G = __G, X = __X, rc = () => window.__joyride?.state().rc, rings = () => window.__joyride?.state().rings; X.start();
+    for (let t = 0; t < 100 && !(rc() && rings()); t++) { __step(1); await new Promise(r => setTimeout(r, 100)); }
+    if (!rc() || !rings()) throw new Error('r25_rc: ?lab=rc did not load');   // `go ringbanan` needs the ring course too, which loads on its own
+    for (const line of ['time noon', 'time hold', 'go ringbanan']) G.commands.run(line, 'script');
+    X.pre.push(() => { for (const q of G.crowd.npcs) if (Math.hypot(q.x - G.player.x, q.z - G.player.z) < 12) { q.x = 600; q.z = 600; } });   // nobody walks into the throw
+    __step(10); X.hideToast();
+    const REVEAL = 75;   // frames: on the beat (a multiple of 15)
+    // the plane's heading, from where it flew, eased, so the camera behind it doesn't jerk as it banks
+    let px = null, pz = null, h = G.player.h, cp = null;
+    const follow = cam => { const q = rc().plane;
+      if (px !== null && Math.hypot(q.x - px, q.z - pz) > 0.05) { const t = Math.atan2(q.x - px, -(q.z - pz)); h += Math.atan2(Math.sin(t - h), Math.cos(t - h)) * 0.06; }
+      px = q.x; pz = q.z;
+      const k = X.ss(Math.min(1, X.k2)), back = X.lerp(5, 140, k), up = X.lerp(1.5, 95, k), x = q.x - Math.sin(h) * back, z = q.z + Math.cos(h) * back;
+      const tp = { x, y: Math.max(q.y + up, G.hAt(x, z) + 3), z };
+      if (!cp) cp = tp; else for (const a of ['x', 'y', 'z']) cp[a] += (tp[a] - cp[a]) * 0.25;
+      X.lens(cam, 55); cam.position.set(cp.x, cp.y, cp.z); cam.lookAt(q.x + Math.sin(h) * X.lerp(4, 60, k), q.y - X.lerp(0, 25, k), q.z - Math.cos(h) * X.lerp(4, 60, k)); };
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.k2 = Math.max(0, (i - REVEAL) / (n - 30 - REVEAL)); X.hideToast();
+      if (i === 10) { G.action(); X.mark('throw', i); }
+      if (i === 11 && rc().steering == null) throw new Error('r25_rc: E did not throw the plane');
+      if (i === REVEAL) { X.mode('cine'); X.setCam(follow); X.mark('reveal', i); }
+      G.joy.y = i < 16 ? 0 : i < 120 ? 0.55 : 0.1;   // climb hard off the throw, then hold the height
+      G.joy.x = i < 130 ? 0 : 0.25;                  // then a slow bank round the village
+      X.caps(i, [[14, 66, '<small>Vrigstad, 1,400 people</small>Seen from the road. Until now'], [112, 176, '<small>From an RC plane</small>Vrigstad has never looked so small'], [186, 236, '<small>In the lab: RC toys</small>A plane with guns, a helicopter<br>and ten rings over Torget']]); }; } },
+
+  // EPA-gänget (#704, in the lab as `crews`): `go crews` stands you in the car park behind Hemköp, looking at their gang EPA and them
+  // hanging behind its boot. Then `crews angry` turns them on you, as shooting their car would: their gunner climbs onto the bed and
+  // the bass box fires on the beat (#2137). God mode keeps you standing for the take. The camera stands to the side, so the EPA, the
+  // gang and you are all in the frame
+  { name: 'r24_crews', n: 150, query: '&lab=crews', setup: async () => { const G = __G, X = __X, p = G.player, crew = () => window.__joyride?.state().crews?.[0]; X.start(); X.mode('cine');
+    for (let t = 0; t < 100 && !crew()?.car; t++) { __step(1); await new Promise(r => setTimeout(r, 100)); }
+    if (!crew()?.car) throw new Error('r24_crews: ?lab=crews did not load');
+    for (const line of ['time noon', 'time hold', 'god on', 'go crews']) G.commands.run(line, 'script');
+    X.pre.push(() => { for (const q of G.crowd.npcs) if (Math.hypot(q.x - p.x, q.z - p.z) < 30) { q.x = 600; q.z = 600; } });
+    __step(10); X.hideToast();
+    if (crew().mode !== 'HANG') throw new Error('r24_crews: EPA-gänget are not hanging at their spot (' + crew().mode + ')');
+    const c = crew().car, mx = (c.x + p.x) / 2, mz = (c.z + p.z) / 2, dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz) || 1;
+    const sx = mx + dz / d * (d * 0.55 + 4), sz = mz - dx / d * (d * 0.55 + 4);   // off to the car park's open side of the line from their car to you (the other side is Hemköp's wall)
+    X.setCam(cam => { const k = X.k, x = X.lerp(sx, mx + (sx - mx) * 0.85, k), z = X.lerp(sz, mz + (sz - mz) * 0.85, k); X.lens(cam, 40); cam.position.set(x, G.hAt(x, z) + 1.6, z); cam.lookAt(mx, G.hAt(mx, mz) + 1.1, mz); });
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
+      if (i === 62) G.commands.run('crews angry', 'script');
+      if (crew().fired > 0) X.mark('blast', i);
+      X.caps(i, [[8, 58, '<small>In the lab: EPA-gänget</small>They hang out behind Hemköp'], [76, 144, '<small>Their bass box</small>Doubles as a cannon']]); }; } },
+
   // Knallen and Dragen (#1119, in the lab as `knallen`): the pedlar under his pack on his round of the village by day, his old
   // bandmate a step behind. The lab's code loads behind its flag, so the setup waits for it, then looks through the day ten minutes
   // at a time for a walk that lasts, runs the clock again, and films the two walking up to a camera on the verge ahead of them. Draugr, his
   // night, stays for players to find
   { name: 'r21_knallen', n: 120, query: '&lab=knallen', setup: async () => { const G = __G, X = __X, kn = () => window.__joyride?.state().knallen; X.start(); X.mode('cine'); X.fov(40);
     for (let t = 0; t < 100 && !kn(); t++) { __step(1); await new Promise(r => setTimeout(r, 100)); }
-    if (!kn()) throw new Error('r21_knallen: ?lab=knallen did not load (it is PR 1856)');
+    if (!kn()) throw new Error('r21_knallen: ?lab=knallen did not load');
     // his day is planned on the clock, so the search holds it, and the take runs it again: held, the two stand frozen mid-step.
     // A walk counts once he is still on it ten minutes on, so it doesn't end at a stop during the take
     const at = m => { G.commands.run(`time ${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`, 'script'); __step(3); return kn().activity === 'walk'; };
@@ -449,11 +493,8 @@ const NEW = [
       X.card('<p>Vrigstad Joyride will return</p><h2>Bring a friend</h2><p>v0.2.0</p>', X.io(i, 166, n - 4, 8)); }; } },
 ];
 
-// A shot of something still in a lab of an open PR plays only when this checkout has that lab: Knallen's round is PR 1856, and
-// without it the shot's setup would throw and end the whole render
-const hasLab = id => require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'src', 'lab', 'flags.ts'), 'utf8').includes(`id: '${id}'`);
-// The cut, in the order the shots play (112 s with Knallen's round, 108 s without)
-const CUT = ['01_open', '02_aerial', 'r01_version', 'r02_bike_gate', 'r03_bike_jump', 'r04_trees', 'r05_drift', 'r14_carjack', 'r14b_dodge', 'r22_skroten', 'r19_garage', 'r20_hop', 'r06_roof', 'r16_moose', 'r07_cats', 'r07b_loaf', 'r07c_coats', 'r08_potato', 'r10_map', 'r12_menu', 'r23_look', ...(hasLab('knallen') ? ['r21_knallen'] : []), 'r11_also', '15_gripen', 'r09_title', 'r13_discord', 'r18_stinger'];
+// The cut, in the order the shots play (125 s)
+const CUT = ['01_open', '02_aerial', 'r01_version', 'r02_bike_gate', 'r03_bike_jump', 'r04_trees', 'r05_drift', 'r14_carjack', 'r14b_dodge', 'r22_skroten', 'r19_garage', 'r20_hop', 'r06_roof', 'r16_moose', 'r07_cats', 'r07b_loaf', 'r07c_coats', 'r08_potato', 'r10_map', 'r12_menu', 'r23_look', 'r24_crews', 'r21_knallen', 'r25_rc', 'r11_also', '15_gripen', 'r09_title', 'r13_discord', 'r18_stinger'];
 const ALL = [...teaser.all, ...NEW];
 module.exports = CUT.map(name => { const s = ALL.find(o => o.name === name); if (!s) throw new Error('no shot ' + name); return { ...s, head: 0, len: s.n }; });
 module.exports.spare = [];
@@ -461,4 +502,4 @@ module.exports.version = VERSION;
 module.exports.out = 'release-' + VERSION;
 module.exports.still = false;
 module.exports.gif = [['r02_bike_gate', 0.6, 2.6], ['r03_bike_jump', 1.4, 3.4], ['r04_trees', 1.2, 3.2], ['r05_drift', 0.8, 2.6], ['r14_carjack', 0.4, 2.2], ['r20_hop', 1.1, 3.3], ['r06_roof', 1.2, 3.4], ['r16_moose', 0.6, 2.4],
-  ['r07_cats', 0.5, 2.3], ['r07c_coats', 0.4, 2.4], ['r08_potato', 1, 3], ['r10_map', 0.4, 2], ['r12_menu', 0.4, 2], ['r23_look', 0.4, 2.6], ['15_gripen', 1.1, 2.9]];
+  ['r07_cats', 0.5, 2.3], ['r07c_coats', 0.4, 2.4], ['r08_potato', 1, 3], ['r10_map', 0.4, 2], ['r12_menu', 0.4, 2], ['r23_look', 0.4, 2.6], ['r24_crews', 2.6, 4.6], ['r25_rc', 4, 6.5], ['15_gripen', 1.1, 2.9]];
