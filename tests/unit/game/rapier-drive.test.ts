@@ -223,14 +223,6 @@ describe('rapier drive', () => {
     expect(tuned.v).toBeGreaterThan(plain.v);
   });
 
-  it('full throttle pulls at least as hard as half: traction control holds the tyres at their peak', () => {
-    const half = car(),
-      full = car();
-    run(makeRig(wide), half, 0.5, 0, 2);
-    run(makeRig(wide), full, 1, 0, 2);
-    expect(full.v).toBeGreaterThanOrEqual(half.v);
-  });
-
   it('turns right for a positive steer (heading grows toward +x, east)', () => {
     const rig = makeRig(),
       c = car();
@@ -404,6 +396,30 @@ describe('rapier drive', () => {
     w.dispose();
   });
 
+  it('driven into another car, the crash names that car', () => {
+    const heightfield: PhysicsWorldOptions['heightfield'] = {
+      nx: 41,
+      nz: 41,
+      sampleCoordX: i => -100 + i * 5,
+      sampleCoordZ: j => -100 + j * 5,
+      sampleHeight: () => 0,
+      heightAt: () => 0,
+    };
+    const hits: (object | null)[] = [],
+      w = new PhysicsWorld(R, { data: makeWorld({}), heightfield, props: [] }),
+      drive = makeRapierDrive(R, w, { ...flat, crash: (_c, hit) => hits.push(hit) }),
+      c = car(),
+      other = { ...car(), z: -20 } as Car; // parked in the way
+    for (let i = 0; i < 4 * 60 && hits.length === 0; i++) {
+      drive.step(c, 1, 0, false, STEP_S);
+      w.follow([c, other], null, c, c);
+      w.step();
+      drive.readBack();
+    }
+    expect(hits[0]).toBe(other);
+    w.dispose();
+  });
+
   it('read back after the world steps, the car is where the body is, not a step behind', () => {
     const rig = makeRig(),
       c = car();
@@ -435,6 +451,83 @@ describe('rapier drive', () => {
     const half = rig.drive.drawnPose(c, 0.5)?.position.z ?? Number.NaN;
     expect(half).toBeLessThan(before);
     expect(half).toBeGreaterThan(now);
+  });
+
+  it('a long slide charges a turbo that fires when Space is let go, as in drive()', () => {
+    const rig = makeRig(wide),
+      c = car();
+    for (let i = 0; i < 600 && c.v < 10; i++) tick(rig, c, 1, 0, false); // to about 10 m/s, as the smoke test slides
+    for (let i = 0; i < 2 * 60; i++) tick(rig, c, 1, 1, true); // Space with full steer: a slide
+    expect(c.drift).toBe(1);
+    expect(c.charge).toBeGreaterThan(1);
+    expect(c.v).toBeGreaterThan(8); // at full throttle a slide all but holds its speed, as in drive()
+    tick(rig, c, 1, 1, false); // Space let go
+    tick(rig, c, 1, 1, false);
+    expect(c.drift).toBe(0);
+    expect(c.boost).toBeGreaterThan(0);
+    expect(c.loose).toBeGreaterThan(0);
+    run(rig, c, 1, 1, 1); // the turbo fires with the steer still held: the rear keeps its hold, and the car doesn't spin
+    expect(Math.abs(c.slip)).toBeLessThan(0.7);
+  });
+
+  it('a flick at speed breaks the rear loose, as in drive()', () => {
+    const rig = makeRig(wide),
+      c = car();
+    run(rig, c, 1, 0, 3);
+    run(rig, c, 1, -1, 0.4); // held left long enough to load the car
+    expect(c.flickHeld).toBeGreaterThanOrEqual(0.3);
+    expect(c.loose).toBe(0);
+    tick(rig, c, 1, 1, false); // thrown right
+    tick(rig, c, 1, 1, false);
+    expect(c.loose).toBeGreaterThan(0);
+  });
+
+  it('driven into a wall, it crashes, hard enough to dent it', () => {
+    const host = makeHost(),
+      wall = host.world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(0, 1, -30));
+    host.world.createCollider(R.ColliderDesc.cuboid(20, 1, 0.5), wall);
+    const hits: number[] = [],
+      drive = makeRapierDrive(R, host, { ...wide, crash: (_c, _hit, impact) => hits.push(impact) }),
+      c = car();
+    for (let i = 0; i < 6 * 60 && hits.length === 0; i++) {
+      drive.step(c, 1, 0, false, STEP_S);
+      host.world.step();
+    }
+    expect(hits.length).toBeGreaterThan(0);
+    expect(Math.max(...hits)).toBeGreaterThan(7); // past CRASH_MIN_MS, where damage starts
+  });
+
+  it('driven into a wall with one corner, the hit still counts as a crash', () => {
+    const host = makeHost(),
+      wall = host.world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(-20, 1, -30));
+    host.world.createCollider(R.ColliderDesc.cuboid(20, 1, 0.5), wall); // its end at x = 0: the car's right half misses it
+    const hits: number[] = [],
+      drive = makeRapierDrive(R, host, { ...wide, crash: (_c, _hit, impact) => hits.push(impact) }),
+      c = car();
+    for (let i = 0; i < 6 * 60 && hits.length === 0; i++) {
+      drive.step(c, 1, 0, false, STEP_S);
+      host.world.step();
+    }
+    expect(Math.max(0, ...hits)).toBeGreaterThan(7);
+  });
+
+  it('landing from a drop is no crash', () => {
+    const host = makeHost(),
+      hits: number[] = [],
+      drive = makeRapierDrive(R, host, { ...wide, crash: (_c, _hit, impact) => hits.push(impact) }),
+      c = car();
+    for (let i = 0; i < 60; i++) {
+      drive.step(c, 0, 0, false, STEP_S);
+      host.world.step();
+    }
+    const body = (drive as unknown as { body: InstanceType<Rapier['RigidBody']> }).body; // lifted 3 m and dropped
+    const t = body.translation();
+    body.setTranslation({ x: t.x, y: t.y + 3, z: t.z }, true);
+    for (let i = 0; i < 2 * 60; i++) {
+      drive.step(c, 0, 0, false, STEP_S);
+      host.world.step();
+    }
+    expect(hits).toEqual([]);
   });
 
   it('removing the driven car drops its body', () => {

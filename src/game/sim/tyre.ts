@@ -37,6 +37,8 @@ export const SURFACE_MU: Readonly<Record<Surface, { mu: number; rr: number }>> =
 
 // below this forward speed (m/s) the slips are taken against this speed, so they stay finite standing still
 const LOW_SPEED_MS = 2.5;
+// the least share of the drive and brake slip the assist leaves a tyre past its sideways peak
+const ASSIST_LEAST = 0.4;
 
 /** What the tyre reads of its wheel: load, surface, demand and the contact patch's speed (plain numbers, N and m/s). */
 interface TyreContact {
@@ -79,7 +81,8 @@ export function tyreForce(c: TyreContact, p: TyreParams, out: TyreForce): TyreFo
     sy = c.lateralV / d / Math.tan(p.peakSlipAngle),
     asked = grip > 0 ? c.demand / grip : 0,
     // sideways first: the drive and brake get what the circle has left, held below the peak
-    most = p.assist * Math.sqrt(Math.max(0, 1 - Math.min(1, Math.abs(sy)) ** 2)),
+    // never nothing: a tyre sliding sideways still brakes and drives some, or a slide can't be braked or driven out of
+    most = p.assist * Math.max(ASSIST_LEAST, Math.sqrt(Math.max(0, 1 - Math.min(1, Math.abs(sy)) ** 2))),
     sx = p.assist > 0 ? Math.max(-most, Math.min(most, asked)) : asked,
     comb = Math.hypot(sx, sy),
     force = grip * tyreCurve(comb, p);

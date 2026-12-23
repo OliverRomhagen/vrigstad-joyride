@@ -118,11 +118,16 @@ describe('traction control and ABS (assist)', () => {
     expect(brake).toBeCloseTo(-3000 * tyreCurve(0.95, A), 0);
   });
 
-  it('gives the drive nothing at the sideways peak: a corner keeps its grip under throttle', () => {
+  it('gives the drive only its least share at the sideways peak: a corner keeps most of its grip under throttle', () => {
     const side = Math.tan(P.peakSlipAngle) * 10; // the lateral speed at the peak slip, at 10 m/s
     const cornering = tyreForce(contact({ lateralV: side }), A, out).lateral,
       withThrottle = tyreForce(contact({ lateralV: side, demand: 9000 }), A, out);
-    expect(withThrottle.along).toBeCloseTo(0, 0);
-    expect(withThrottle.lateral).toBeCloseTo(cornering, 0);
+    expect(withThrottle.along).toBeLessThan(0.5 * 3000); // the drive gets only the least share at the peak
+    expect(Math.abs(withThrottle.lateral)).toBeGreaterThan(0.9 * Math.abs(cornering));
+  });
+
+  it('still brakes a tyre sliding sideways past its peak', () => {
+    const side = 2 * Math.tan(P.peakSlipAngle) * 10; // twice the peak slip
+    expect(tyreForce(contact({ lateralV: side, demand: -9000 }), A, out).along).toBeLessThan(0);
   });
 });

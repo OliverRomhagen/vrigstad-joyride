@@ -537,6 +537,13 @@ export class PhysicsWorld {
     return this.rapierWorld;
   }
 
+  /** The car whose body `colliderHandle` is, or null: what the player's dynamic chassis hit, for its crash. */
+  // called through DriveHost (rapier-drive.ts), which fallow doesn't follow
+  // fallow-ignore-next-line unused-class-member
+  carOfCollider(colliderHandle: number): CarBody | null {
+    return this.carByCollider.get(colliderHandle) ?? null;
+  }
+
   /**
    * Marks `car` as simulated outside this world by `body` (the player's dynamic chassis, made in this world), so `follow`
    * leaves it to that body, or null to let it be a kinematic capsule again. A kinematic body already made for it is

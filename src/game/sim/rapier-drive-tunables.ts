@@ -45,6 +45,9 @@ export const RAPIER_DRIVE = {
   BRAKE_PER_1200_KG: 150,
   // m/s² taken off a car over its own top speed (down a hill, on a tow line or from a blast), where drive() fades it on a road (DRIVING.OVERSPEED_DRAG)
   OVERSPEED_BRAKE_MS2: 14,
+  // the rear's sideways grip while a slide runs (1 is normal), as drive()'s DRIFT_GRIP is its: 0.25 slid without spinning
+  // out at full steer on the old tyres
+  DRIFT_REAR_GRIP: 0.25,
   // how fast a roll or pitch dies down in the air and on the ground (1/s)
   ANGULAR_DAMPING: 0,
   // bumped when a number needs the car made again
@@ -115,6 +118,12 @@ export function registerRapierDriveTunables(t: Tunables): void {
     min: 20,
     max: 400,
     help: 'the braking force for each 1200 kg of the car’s mass, so the brakes stop it the same at any mass (150 is about 18 m/s²)',
+  });
+  add('drift-rear-grip', 'DRIFT_REAR_GRIP', {
+    unit: 'share',
+    min: 0,
+    max: 1,
+    help: 'of the rear grip left while sliding',
   });
   add('overspeed-brake', 'OVERSPEED_BRAKE_MS2', {
     unit: 'm/s²',
