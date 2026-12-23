@@ -14,6 +14,7 @@ interface BodyPlacement {
 }
 const _at: BodyPlacement = { lift: 0, lean: 0, twist: 0 }; // returned every frame: no allocation
 const TAU = Math.PI * 2;
+const LYING_LIFT_M = 0.15; // knocked flat on your back, the body lifts by about half its depth, so it lies on the ground
 /** 0 before `a` s, 1 after `b` s, eased in and out between them (smoothstep). */
 const ramp = (t: number, a: number, b: number) => {
   const u = Math.min(1, Math.max(0, (t - a) / (b - a)));
@@ -144,6 +145,19 @@ export class PlayerPose {
     this.transmitter.visible = false;
     this.limbs(0, 0, 0, 0, 1 + 0.06 * Math.sin(5 * t), 0.08 * Math.sin(3 * t));
     return this.body(0, 0.05, 0);
+  }
+
+  /**
+   * Knocked over (sim/knockdown.ts), `share` of the way down: flat on your back about the feet, the arms flung out over
+   * the head and the legs a little apart. Lying back, the body's back would sink into the ground, so it lifts by its depth.
+   */
+  down(share: number) {
+    this.finger.visible = false;
+    this.transmitter.visible = false;
+    this.limbs(-0.25 * share, 0.15 * share, 2.6 * share, -0.7 * share, 2.6 * share, 0.7 * share);
+    this.m.legs[0].rotation.z = -0.2 * share;
+    this.m.legs[1].rotation.z = 0.2 * share;
+    return this.body(LYING_LIFT_M * share, (Math.PI / 2) * share, 0);
   }
 
   private limbs(legL: number, legR: number, armLX: number, armLZ: number, armRX: number, armRZ: number, reachR = 1) {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BassCannonBlasts } from '#game/bass-cannon-blasts';
 import type { Car } from '#game/cars';
 import type { Npc } from '#game/pedestrians';
-import { BASS_CANNON } from '#game/sim/bass-cannon';
+import { BASS_CANNON, BASS_WAVE } from '#game/sim/bass-cannon';
 
 const SOUTH = Math.PI; // the blasts below go south (+z) from the origin
 
@@ -15,7 +15,9 @@ function setUp(pcar: Car | null = null) {
   const knocked: Npc[] = [],
     shoves: number[][] = [],
     carShoves: number[][] = [],
-    dents: number[] = [];
+    dents: number[] = [],
+    falls: number[][] = [],
+    bursts: number[][] = [];
   const player = { x: 0, z: 4 };
   const blasts = new BassCannonBlasts({
     crowd: { npcs },
@@ -34,8 +36,17 @@ function setUp(pcar: Car | null = null) {
     shoveCar: (_c, dvx, dvz) => carShoves.push([dvx, dvz]),
     damageCar: (_c, n) => dents.push(n),
     shake: () => {},
+    knockDown: (dx, dz, hp) => {
+      falls.push([dx, dz, hp]);
+      return true;
+    },
+    groundAt: () => 0,
+    burst: (x, y, z) => bursts.push([x, y, z]),
   });
-  return { blasts, npcs, knocked, shoves, carShoves, dents, player };
+  const fly = (s: number) => {
+    for (let t = 0; t < s; t += 1 / 60) blasts.step(1 / 60);
+  };
+  return { blasts, npcs, knocked, shoves, carShoves, dents, falls, bursts, fly, player };
 }
 
 describe('a bass cannon blast (#2136)', () => {
@@ -72,5 +83,57 @@ describe('a bass cannon blast (#2136)', () => {
     player.z = -2;
     expect(blasts.blast(0, 0, SOUTH, BASS_CANNON.DROP)).toBe(false);
     expect(shoves).toHaveLength(0);
+  });
+
+  describe('its bass wave, on the drop', () => {
+    it('flies for a while, then bursts where it was lobbed', () => {
+      const { blasts, bursts, fly } = setUp();
+      blasts.sendWave(0, 0, 0, 4);
+      fly(BASS_WAVE.FLIGHT_S - 0.1);
+      expect(bursts).toHaveLength(0);
+      expect(blasts.waves).toHaveLength(1);
+      fly(0.15);
+      expect(bursts).toHaveLength(1);
+      expect(bursts[0][2]).toBeCloseTo(4);
+      expect(blasts.waves).toHaveLength(0);
+    });
+
+    it('knocks you over on foot, thrown out from its middle, the drop’s hurt and all', () => {
+      const { blasts, falls, fly, player } = setUp();
+      blasts.sendWave(0, 0, 0, player.z - 1); // a metre short of you
+      fly(1);
+      expect(falls).toHaveLength(1);
+      const [dx, dz, hp] = falls[0];
+      expect(dx).toBeCloseTo(0);
+      expect(dz).toBeGreaterThan(1); // on, away from it
+      expect(hp).toBe(BASS_CANNON.DROP.hp);
+    });
+
+    it('right on you, throws you the way it flew', () => {
+      const { blasts, falls, fly, player } = setUp();
+      blasts.sendWave(0, 0, player.x, player.z);
+      fly(1);
+      expect(falls[0][1]).toBeGreaterThan(0);
+    });
+
+    it('misses you once you are out of its burst', () => {
+      const { blasts, falls, fly, player } = setUp();
+      blasts.sendWave(0, 0, player.x, player.z);
+      player.x += BASS_WAVE.RADIUS_M + 0.5; // ran off to the side
+      fly(1);
+      expect(falls).toHaveLength(0);
+    });
+
+    it('knocks over the people in its burst, and throws your car aside', () => {
+      const car = { x: 0, z: 4.5 } as Car;
+      const { blasts, knocked, npcs, carShoves, dents, falls, fly } = setUp(car);
+      blasts.sendWave(0, 0, 0, 3);
+      fly(1);
+      expect(knocked).toEqual([npcs[0]]);
+      expect(carShoves).toHaveLength(1);
+      expect(carShoves[0][1]).toBeGreaterThan(0);
+      expect(dents).toEqual([BASS_CANNON.DROP.carDmg]);
+      expect(falls).toHaveLength(0);
+    });
   });
 });

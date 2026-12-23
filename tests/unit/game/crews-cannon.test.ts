@@ -15,12 +15,14 @@ function setUp() {
   const cars: Car[] = [],
     you = { x: 0, z: 0 },
     blasts: { x: number; z: number; heading: number; b: Blast }[] = [],
+    sent: { x: number; z: number; tx: number; tz: number }[] = [],
     toasts: string[] = [];
   const cannon: CrewCannonDeps & { driving: Car | null } = {
     kicks: KICKS,
     driving: null,
     beatOf: () => null,
     blast: (x, z, heading, b) => blasts.push({ x, z, heading, b }),
+    sendWave: (x, z, tx, tz) => sent.push({ x, z, tx, tz }),
     toast: msg => toasts.push(msg),
   };
   const lab = new CrewsLab({
@@ -48,7 +50,7 @@ function setUp() {
   const run = (s: number) => {
     for (let t = 0; t < s; t += DT) lab.step(DT);
   };
-  return { lab, cars, car, you, cannon, blasts, toasts, behind, run };
+  return { lab, cars, car, you, cannon, blasts, sent, toasts, behind, run };
 }
 
 describe("EPA-gänget's bass cannon (#2136)", () => {
@@ -60,16 +62,18 @@ describe("EPA-gänget's bass cannon (#2136)", () => {
     expect(blasts).toHaveLength(0);
   });
 
-  it('turns on you when you shoot their car: their DJ shouts, mans the box and fires on the kicks, the drop the hardest', () => {
-    const { lab, car, behind, run, blasts, toasts } = setUp();
+  it('turns on you when you shoot their car: their DJ shouts, mans the box and fires on the kicks, a wave on the drop', () => {
+    const { lab, car, you, behind, run, blasts, sent, toasts } = setUp();
     behind(5);
     lab.provoke(car);
     expect(lab.report[0].angry).toBe(true);
     expect(toasts).toHaveLength(1);
     run(4.1);
     expect(blasts.length).toBeGreaterThanOrEqual(3);
-    expect(blasts.some(b => b.b === BASS_CANNON.DROP)).toBe(true);
-    expect(blasts.filter(b => b.b === BASS_CANNON.KICK).length).toBeGreaterThanOrEqual(2);
+    expect(blasts.every(b => b.b === BASS_CANNON.KICK)).toBe(true);
+    expect(sent).toHaveLength(1); // one drop in four kicks
+    expect(sent[0].tx).toBeCloseTo(you.x);
+    expect(sent[0].tz).toBeCloseTo(you.z);
     expect(lab.report[0].fired).toBe(blasts.length);
     lab.provoke(car); // again, already angry: no second shout
     expect(toasts).toHaveLength(1);

@@ -70,6 +70,8 @@ export interface CrewCannonDeps {
   beatOf(car: Car): number | null;
   /** one blast from (x, z) along `heading` (rad, as a car's) */
   blast(x: number, z: number, heading: number, b: Blast): void;
+  /** a bass wave sent from (x, z) to the ground at (tx, tz), on the drop (sim/bass-cannon.ts, BASS_WAVE) */
+  sendWave(x: number, z: number, tx: number, tz: number): void;
   toast(msg: string, secs?: number): void;
 }
 
@@ -318,7 +320,8 @@ export class CrewsLab {
       heading = mountHeading(car.h, car.turretYaw);
     if (Math.hypot(you.x - at.x, you.z - at.z) > FIRE_FROM_M) return;
     if (aimOff(at, heading, you.x, you.z) > BASS_CANNON.AIM_RAD) return;
-    cannon.blast(at.x, at.z, heading, isDrop ? BASS_CANNON.DROP : BASS_CANNON.KICK);
+    cannon.blast(at.x, at.z, heading, BASS_CANNON.KICK);
+    if (isDrop) cannon.sendWave(at.x, at.z, you.x, you.z); // where you stand now: run, and it misses
     c.fired++;
   };
 
