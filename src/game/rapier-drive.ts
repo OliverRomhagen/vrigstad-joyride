@@ -695,6 +695,14 @@ export class RapierDrive {
     this.shove.z += dvz;
   }
 
+  /**
+   * The game holds c where it is this step (the garage, where drive() stands it on the lift): its body stays its own, as
+   * when driven, rather than being let go as a car something else moved.
+   */
+  holdInPlace(c: Car) {
+    if (c === this.bound) this.stepped = true;
+  }
+
   /** The game removed this car: its body leaves the world, so it isn't an invisible obstacle. */
   remove(c: Car) {
     if (c === this.bound) this.release();

@@ -885,6 +885,20 @@ describe('rapier drive', () => {
     w.dispose();
   });
 
+  it('a car the game holds in place, as on the garage lift, keeps its body though the game moves it', () => {
+    const rig = makeRig(),
+      c = car();
+    run(rig, c, 0, 0, 0.5);
+    for (let i = 0; i < 30; i++) {
+      c.z -= 0.001; // drive() standing it on the lift, from the little speed the body left it
+      rig.drive.holdInPlace(c);
+      rig.drive.hold();
+      rig.host.world.step();
+      rig.drive.readBack();
+    }
+    expect(rig.drive.poseOf(c)).not.toBeNull();
+  });
+
   it('removing the driven car drops its body', () => {
     const rig = makeRig(),
       c = car();
