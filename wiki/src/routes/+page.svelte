@@ -1,4 +1,4 @@
-<!-- The marketing page (#170): what the game is, its teaser, a getaway to poke at on the real map, and the way in. It has
+<!-- The marketing page (#170): what the game is, its trailer, a getaway to poke at on the real map, and the way in. It has
      its own header and footer, not the wiki's (+layout.svelte), and its own look (landing.css). -->
 <script lang="ts">
 import ArrowDown from '@lucide/svelte/icons/arrow-down';
@@ -15,6 +15,7 @@ import { EVADE_DIST_M, EVADE_S } from '#game/police';
 import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import BrandIcon from '#lib/landing/BrandIcon.svelte';
 import Getaway from '#lib/landing/Getaway.svelte';
+import HeroVillage from '#lib/landing/HeroVillage.svelte';
 import RoadSign, { SignKind } from '#lib/landing/RoadSign.svelte';
 import Nightfall from '#lib/Nightfall.svelte';
 import { DISCORD_URL, GAME_URL, LIVE_SITE_URL, MAP_URL, MEDIA_URL, SOURCE_URL, tabTitle } from '#lib/site';
@@ -24,8 +25,12 @@ import '#lib/landing/landing.css';
 let { data } = $props();
 
 // the poster is on the live site: only the deploy copies media/ next to the pages, so a preview and `pnpm run dev` have
-// none of their own. The teaser is in the media bucket (MEDIA_URL), never in the repo, and is fetched only once
-// someone plays it: until then its still at 0.5 s (media/teaser-still.jpg) stands in for it, and a visit asks the bucket's host for nothing
+// none of their own. The trailers are in the media bucket (MEDIA_URL), never in the repo, and are fetched only once
+// someone plays one: until then a still stands in for the newest, and a visit asks the bucket's host for nothing. A new
+// release's trailer (tools/trailer, `pnpm run release-trailer`) changes the version here and its still by hand: the release
+// cut writes no still, so media/release-still.jpg is its frame at 22 s, taken with ffmpeg and stripped of its metadata
+const TRAILER_VERSION = 'v0.1.0';
+const TRAILER = `release-${TRAILER_VERSION}.mp4`;
 const LIVE_MEDIA_URL = `${LIVE_SITE_URL}media/`;
 
 const FEATURES = [
@@ -146,25 +151,27 @@ const OLD_GAME_LINK_REDIRECT =
         <span class="hint" aria-live="polite">{HINTS[heroStars]}</span>
       </div>
     </div>
+    <div class="village"><HeroVillage stars={heroStars} /></div>
   </header>
 
   <main>
     <section id="trailer">
       <div class="wrap">
-        <p class="kicker">The teaser · turn the sound on</p>
-        <h2>Fifty seconds of <em>Småland</em></h2>
+        <p class="kicker">The {TRAILER_VERSION} trailer · turn the sound on</p>
+        <h2>What's new in <em>Småland</em></h2>
         <div class="screen">
           <!-- svelte-ignore a11y_media_has_caption -->
-          <!-- biome-ignore lint/a11y/useMediaCaption: the teaser has no speech, only synthesised music and engines (tools/trailer/synth.js); its label describes what it shows -->
+          <!-- biome-ignore lint/a11y/useMediaCaption: the trailer has no speech, only synthesised music and engines (tools/trailer/audio-release.js); its label describes what it shows -->
           <video
             controls
             playsinline
             preload="none"
-            poster="{LIVE_MEDIA_URL}teaser-still.jpg"
-            src="{MEDIA_URL}teaser.mp4"
-            aria-label="Teaser trailer: the village from the air, a red Volvo 240 chased by three police cars, an EPA-traktor at 30 km/h, and the title card"
+            poster="{LIVE_MEDIA_URL}release-still.jpg"
+            src="{MEDIA_URL}{TRAILER}"
+            aria-label="Trailer of {TRAILER_VERSION}: the village from the air, a motocross bike off Hagabanan's jumps, the red Volvo 240 drifting through the village, cats in eleven coats, a moose by the verge, the garage's paint and neon, Plåt-Pelle's scrapyard, an RC plane over the rooftops, and the title card"
           ></video>
         </div>
+        <p class="note">Or the first one: <a href="{MEDIA_URL}teaser.mp4">the teaser, fifty seconds</a>.</p>
       </div>
     </section>
 
@@ -266,9 +273,15 @@ section {
     var(--road) 100%
   );
 }
+/* the village by day along the hero's foot, over the darkening into the page and under the words */
+.hero .village {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 1;
+}
 .hero .wrap {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   gap: 24px;
@@ -386,8 +399,9 @@ nav {
 .hint {
   display: block;
   font-size: 0.8125rem;
-  color: var(--muted);
   margin-top: 6px;
+  color: var(--cream); /* not muted: on a wide window it sits over the village's haze, which needs the brighter text */
+  text-shadow: 0 1px 4px var(--road);
 }
 /* Three stars on the hero: blue lights at the window's edges. The two sides alternate, 2.5 flashes a second in all, under WCAG
    2.3.1's three, and hold still with reduced motion. */
@@ -431,7 +445,7 @@ nav {
   }
 }
 
-/* ---------- teaser ---------- */
+/* ---------- trailer ---------- */
 #trailer {
   padding-top: 24px;
 }
