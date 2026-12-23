@@ -463,7 +463,12 @@ export class RapierDrive {
       // way the car goes, so a slide at full throttle holds its speed as in drive(), and lasts as long as Space is held
       const lv = body.linvel(),
         now = Math.hypot(lv.x, lv.z),
-        want = speedBefore + ((thr > 0 ? acc * DRIVING.DRIFT_THR * thr : 0) - DRIVING.DRIFT_DRAG) * STEP_S;
+        // never past the speed it is held to, as drive() caps its slide at its limit: a limping or flat-tyred car's
+        // slide doesn't speed it up past it
+        want = Math.min(
+          speedBefore + ((thr > 0 ? acc * DRIVING.DRIFT_THR * thr : 0) - DRIVING.DRIFT_DRAG) * STEP_S,
+          limit * (this.boost > 0 ? DRIVING.TURBO_TOP : 1),
+        );
       if (now > 0.1 && want > now) {
         const k = (RAPIER_DRIVE.MASS_KG * (want - now)) / now;
         body.applyImpulse({ x: lv.x * k, y: 0, z: lv.z * k }, true);

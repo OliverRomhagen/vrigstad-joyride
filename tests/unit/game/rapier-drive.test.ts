@@ -675,6 +675,20 @@ describe('rapier drive', () => {
       expect(flat).toBeLessThan(DRIVING.FLAT_TOP * top + 0.5);
     });
 
+    it('a slide at full throttle never takes a limping car past the speed it is held to', () => {
+      const rig = makeRig(wide),
+        c = { ...car(), dmg: DMG_MAX - 1 } as Car;
+      c.T = { ...c.T, acc: 12 }; // quick enough that a slide at full throttle gains speed (12 × 0.35 > 2.5)
+      for (let i = 0; i < 3000 && c.v < 14; i++) tick(rig, c, 1, 0, false);
+      let most = 0;
+      for (let i = 0; i < 6 * 60; i++) {
+        tick(rig, c, 1, 1, true);
+        most = Math.max(most, c.v);
+      }
+      expect(most).toBeLessThan(0.47 * c.T.max + 0.5); // drive(): just under half its top, just before it's wrecked
+      expect(most).toBeGreaterThan(0.44 * c.T.max); // and it got there, still sliding: the cap held it, not an early end
+    });
+
     it('wrecked, it goes nowhere on the throttle, and one wrecked at speed rolls to a stop without a kick back', () => {
       const rig = makeRig(wide),
         still = { ...car(), dmg: DMG_MAX } as Car;
