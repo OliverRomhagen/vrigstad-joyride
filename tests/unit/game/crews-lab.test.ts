@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { type Car, CarMode, newCar } from '#game/cars';
+import { EPA_GREEN } from '#game/cast/epa-gang';
+import { CrewsLab } from '#game/crews-lab';
+import { PART_SLOTS } from '#game/sim/car-part-types';
+import { EPA_CREW } from '#game/sim/crew-epa-gang';
+import { NEON_IDS } from '#game/sim/parts/neon';
+import { specFor } from '#game/sim/vehicle-spec';
+
+const DT = 1 / 60;
+
+function setUp() {
+  const cars: Car[] = [],
+    you = { x: 0, z: 0 };
+  const lab = new CrewsLab({
+    addCar: (type, x, z, h, mode, colour) => {
+      const c = newCar(type, x, z, h, mode, specFor(type), colour);
+      cars.push(c);
+      return c;
+    },
+    removeCar: c => cars.splice(cars.indexOf(c), 1),
+    placeCar: () => {},
+    cars,
+    started: true,
+    you,
+    onFoot: true,
+  });
+  return { lab, cars, you };
+}
+
+describe('the crews lab (#704)', () => {
+  it("puts EPA-gänget's gang EPA at their spot, in the gang's green and parts", () => {
+    const { lab, cars } = setUp();
+    lab.step(DT);
+    expect(cars).toHaveLength(1);
+    const car = cars[0];
+    expect(car.mode).toBe(CarMode.CREW);
+    expect(car.color).toBe(EPA_GREEN);
+    expect(car.parts[PART_SLOTS.NEON]).toBe(NEON_IDS.GREEN);
+    const [sx, sz] = EPA_CREW.lap[EPA_CREW.spotLeg];
+    expect(Math.hypot(car.x - sx, car.z - sz)).toBeLessThan(2);
+    expect(lab.report[0].mode).toBe('HANG');
+  });
+
+  it('is stranded when its car is taken, and gets a new one once you are far away', () => {
+    const { lab, cars, you } = setUp();
+    lab.step(DT);
+    const taken = cars[0];
+    taken.mode = CarMode.PLAYER; // you got in
+    lab.step(DT);
+    expect(lab.report[0].mode).toBe('STRANDED');
+    you.x = 1000; // and drove off with it
+    lab.step(DT);
+    expect(lab.report[0].mode).toBe('HANG');
+    expect(cars).toHaveLength(2); // yours stays yours
+    expect(cars.includes(taken)).toBe(true);
+  });
+});

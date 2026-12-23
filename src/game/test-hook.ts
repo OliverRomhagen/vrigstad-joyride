@@ -14,6 +14,7 @@ import type { WaterBodies } from '#world/water-shapes';
 import { type Car, CarMode } from './cars';
 import type { KioskKeeperId } from './cast/kiosk-keeper';
 import { treatsOf } from './cats';
+import type { CrewsReport } from './crews-lab';
 import type { Emoting } from './emotes';
 import type { Health } from './health';
 import type { KnallenReport } from './knallen-lab';
@@ -61,6 +62,7 @@ export interface TestHookDeps {
   readonly rc: object | null; // ?lab=rc once its code runs: the toy you steer, the remote's signal, how often a toy broke, where the RC car, plane and helicopter are, and how the plane and the helicopter last came down; with ?lab=multiplayer, its stand and the others' toys as drawn here
   readonly rings: object | null; // ?lab=rc once the ring course's code runs (#2068): whether you fly it, the next ring (0-based), the run's clock and penalties (s), the best total kept, and the last finished run
   readonly heist: object | null; // ?lab=heist once its code runs: the heist's phase, whether you carry the loot, how lit you stand, and each patrol's mode
+  readonly crews: CrewsReport | null; // ?lab=crews once its code runs: each crew's mode (HANG, BOARD, CRUISE, STRANDED) and its car
   readonly knallen: KnallenReport | null; // ?lab=knallen once its code runs: what Knallen is doing and where, the day's stops, and what Draugr is doing
   readonly character: string | null; // who you play as with ?lab=characters (#1872): you, conny, lillebror or kaparen; null without the lab
   readonly conny: object | null; // ?character=conny once its code runs: the gas meter, hovering, slamming, and the boosts and slams so far
@@ -349,6 +351,7 @@ export function installTestHook(g: TestHookDeps) {
         rings: g.rings,
         heist: g.heist,
         knallen: g.knallen,
+        crews: g.crews,
         character: g.character,
         conny: g.conny,
         lillebror: g.lillebror,

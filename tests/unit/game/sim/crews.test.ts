@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest';
+import { EPA_CREW } from '#game/sim/crew-epa-gang';
+import {
+  BOARD_S,
+  type CrewDef,
+  CrewMode,
+  homeCrew,
+  memberAt,
+  membersOut,
+  newCrew,
+  parkCrewCar,
+  stepCrew,
+  strandCrew,
+  toSpotM,
+} from '#game/sim/crews';
+import { makeRnd } from '#world/random';
+
+// a 100 m square, driven clockwise as seen from above, parked halfway down its east side
+const SQUARE: CrewDef = {
+  ...EPA_CREW,
+  lap: [
+    [0, 0],
+    [100, 0],
+    [100, 50],
+    [100, 100],
+    [0, 100],
+  ],
+  spotLeg: 2,
+  cruiseMs: 8,
+  hangS: [10, 10],
+  laps: 2,
+};
+const DT = 1 / 60;
+const newCar = () => ({ x: 0, z: 0, h: 0, vh: 0, v: 0 });
+
+function setUp() {
+  const rnd = makeRnd(1),
+    s = newCrew(SQUARE, rnd),
+    car = newCar();
+  parkCrewCar(s, SQUARE, car);
+  return { s, car, rnd };
+}
+
+describe('a crew (#704)', () => {
+  it('parks at its spot, kept right of the line and facing along it', () => {
+    const { s, car } = setUp();
+    expect(car.x).toBeCloseTo(98.6); // driving south from (100, 0), the right is west
+    expect(car.z).toBeCloseTo(50);
+    expect(car.h).toBeCloseTo(Math.PI);
+    expect(s.spot).toEqual({ x: car.x, z: car.z, h: car.h });
+  });
+
+  it('hangs, boards, cruises its laps, and rolls to a stop at its spot', () => {
+    const { s, car, rnd } = setUp();
+    let t = 0;
+    const until = (mode: CrewMode) => {
+      while (s.mode !== mode && t < 300) {
+        stepCrew(s, SQUARE, car, false, false, DT, rnd);
+        t += DT;
+      }
+      return t;
+    };
+    expect(until(CrewMode.BOARD)).toBeCloseTo(10, 1);
+    expect(until(CrewMode.CRUISE)).toBeCloseTo(10 + BOARD_S, 1);
+    expect(s.lapsLeft).toBe(2);
+    const cruiseFrom = t;
+    expect(membersOut(s)).toBe(false);
+    until(CrewMode.HANG);
+    // two laps of 400 m at up to 8 m/s, with the getting up to speed and the rolling in
+    expect(t - cruiseFrom).toBeGreaterThan(100);
+    expect(t - cruiseFrom).toBeLessThan(130);
+    expect(car.v).toBe(0);
+    expect(Math.hypot(car.x - 98.6, car.z - 50)).toBeLessThan(0.5);
+    expect(s.fromCar).toBe(true);
+  });
+
+  it('waits for someone on foot in its way as long as they stand there', () => {
+    const { s, car, rnd } = setUp();
+    for (let t = 0; t < 20; t += DT) stepCrew(s, SQUARE, car, false, false, DT, rnd);
+    expect(s.mode).toBe(CrewMode.CRUISE);
+    for (let t = 0; t < 20; t += DT) stepCrew(s, SQUARE, car, false, true, DT, rnd);
+    expect(car.v).toBe(0); // a car in its way it drives through after a while; a person, never
+  });
+
+  it('counts the way left to its spot along the lap', () => {
+    const { s } = setUp();
+    expect(toSpotM(SQUARE, s.drive)).toBeCloseTo(400); // parked there: a whole lap to come back round
+    s.drive.leg = 0;
+    s.drive.t = 30;
+    expect(toSpotM(SQUARE, s.drive)).toBeCloseTo(120);
+  });
+
+  it('stands behind the boot facing it while hanging, and walks to the doors while boarding', () => {
+    const { s, car } = setUp(),
+      at = { x: 0, z: 0, h: 0 };
+    // facing south, the boot is to the north (−z)
+    for (let i = 0; i < SQUARE.members.length; i++) {
+      memberAt(s, SQUARE, car, i, at);
+      expect(at.z).toBeLessThan(car.z - 2.4); // behind the back bumper
+      expect(Math.cos(at.h)).toBeLessThan(0); // facing south, towards it
+    }
+    s.mode = CrewMode.BOARD;
+    s.waitS = 0; // at the end of boarding: at their doors
+    memberAt(s, SQUARE, car, 0, at);
+    expect(Math.abs(at.z - car.z)).toBeLessThan(1); // beside the car
+    expect(at.x).toBeGreaterThan(car.x); // the driver's side, the left of a car facing south, is east
+  });
+
+  it('stands at its spot without a car once stranded, and hangs again with a new one', () => {
+    const { s, car, rnd } = setUp();
+    strandCrew(s);
+    expect(membersOut(s)).toBe(true);
+    for (let t = 0; t < 30; t += DT) stepCrew(s, SQUARE, car, false, false, DT, rnd);
+    expect(s.mode).toBe(CrewMode.STRANDED);
+    const fresh = newCar();
+    homeCrew(s, SQUARE, fresh, rnd);
+    expect(s.mode).toBe(CrewMode.HANG);
+    expect(fresh.x).toBeCloseTo(98.6);
+    expect(s.fromCar).toBe(false);
+  });
+});
