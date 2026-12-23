@@ -66,8 +66,8 @@ export interface CrewState {
   drive: PatrolDrive;
   /** this hang began with the car rolling in: the members get out and walk to the arc */
   fromCar: boolean;
-  /** where its car stands at the spot, as it was last parked there, or, stranded, beside the road where it was lost; the
-   * members hang behind its boot */
+  /** where its car stands at the spot, as it was last parked there, or where it was lost; the members hang behind its
+   * boot */
   spot: Pose;
 }
 
@@ -92,9 +92,6 @@ const CENTRE_M = 0.3;
 /** where along the car the doors are from its middle (m): the front seats, and squeezing in behind the driver */
 const FRONT_SEAT_M = 0.3,
   BACK_SEAT_M = -0.2;
-/** stranded, the middle of the arc stands this far past the road's edge (m): the arc spreads about a metre (HANG_BACK_M
- * × sin HANG_SPREAD_RAD) either side of it, so the nearest member still stands off the road */
-export const STRAND_PAST_EDGE_M = 1.4;
 
 const rollHang = (def: CrewDef, rnd: Rnd) => def.hangS[0] + rnd() * (def.hangS[1] - def.hangS[0]);
 
@@ -115,9 +112,11 @@ export const newCrew = (def: CrewDef, rnd: Rnd): CrewState => ({
   spot: { x: def.lap[def.spotLeg][0], z: def.lap[def.spotLeg][1], h: 0 },
 });
 
-/** Puts `car` at the crew's spot, standing, and keeps where that is: a new car, or the crew coming home. */
-export function parkCrewCar(s: CrewState, def: CrewDef, car: CrewCar): void {
+/** Puts `car` at the crew's spot, or `alongM` (m) further along the lap's leg from it, standing, and keeps where that
+ * is: a new car, or the crew coming home. */
+export function parkCrewCar(s: CrewState, def: CrewDef, car: CrewCar, alongM = 0): void {
   s.drive = newPatrolDrive(def.spotLeg);
+  s.drive.t = alongM;
   stepPatrol(car, s.drive, def.lap, false, 0, false, 0); // the first step places it on the line at once
   car.v = 0;
   s.spot.x = car.x;
@@ -193,21 +192,18 @@ export function stepCrew(
   }
 }
 
-/** Its car is gone (taken or wrecked) where it stood at `lostAt`: the crew stands there, out of it, until it is given a
- * new one; not on the road, but past its edge on the side the car kept to. `edgeM` is how far `lostAt` is from the
- * road's edge (m), negative on the road, as RoadNetwork.nearestRoad gives it. */
-export function strandCrew(s: CrewState, lostAt: Readonly<Pose>, edgeM: number): void {
-  // the car kept right of the line, so the near edge is to its right: (cos h, sin h) of a car facing h
-  const outM = Math.max(0, STRAND_PAST_EDGE_M - edgeM);
-  s.spot.x = lostAt.x + Math.cos(lostAt.h) * outM;
-  s.spot.z = lostAt.z + Math.sin(lostAt.h) * outM;
+/** Its car is gone (taken or wrecked) where it stood at `lostAt`: the crew stands behind it there, out of it, until it
+ * is given a new one. */
+export function strandCrew(s: CrewState, lostAt: Readonly<Pose>): void {
+  s.spot.x = lostAt.x;
+  s.spot.z = lostAt.z;
   s.spot.h = lostAt.h;
   enter(s, CrewMode.STRANDED);
 }
 
-/** Gives a stranded crew its car back, at its spot, and it hangs there again. */
-export function homeCrew(s: CrewState, def: CrewDef, car: CrewCar, rnd: Rnd): void {
-  parkCrewCar(s, def, car);
+/** Gives a stranded crew its car back, at its spot or `alongM` (m) along the lap from it, and it hangs there again. */
+export function homeCrew(s: CrewState, def: CrewDef, car: CrewCar, rnd: Rnd, alongM = 0): void {
+  parkCrewCar(s, def, car, alongM);
   enter(s, CrewMode.HANG, rollHang(def, rnd));
   s.fromCar = false;
 }

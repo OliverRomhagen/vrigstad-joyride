@@ -28,6 +28,11 @@ const CREWS_SEED = 7040;
 const NEW_CAR_FAR_M = 130;
 /** past this from you (m), its car looks for nothing in its way: nobody is there to see it drive through */
 const LOOK_FAR_M = 300;
+/** a stranded crew whose spot a car stands on, one it can't take back, waits this long (s), while you are far away, then
+ * gets its new car a little further along its lap instead */
+const STRANDED_GIVE_UP_S = 60;
+/** how far apart the places along the lap from the spot are that it tries, once it gives up waiting (m) */
+const ALONG_STEP_M = 2;
 
 export interface CrewsLabDeps {
   /** adds a car to the world, standing at (x, z) facing `h`, in `mode`, painted `colour` */
@@ -40,8 +45,6 @@ export interface CrewsLabDeps {
   readonly started: boolean;
   /** where you are: you on foot, or the car you drive */
   readonly you: { readonly x: number; readonly z: number };
-  /** how far (x, z) is from the nearest road's edge (m), negative on the road (RoadNetwork.nearestRoad) */
-  roadEdgeM(x: number, z: number): number;
 }
 
 /** What the test hook reads of each crew: its id, its mode by name, and where its car is and how fast it goes. */
@@ -57,10 +60,14 @@ export interface CrewOut {
   readonly state: CrewState;
   /** its car; once stranded, the one it lost, until it gets a new one */
   car: Car | null;
+  /** how long it has stood stranded, you far away, with a car on its spot (s) */
+  blockedS: number;
 }
 
 export class CrewsLab {
-  readonly crews: CrewOut[] = [{ def: EPA_CREW, state: newCrew(EPA_CREW, makeRnd(CREWS_SEED)), car: null }];
+  readonly crews: CrewOut[] = [
+    { def: EPA_CREW, state: newCrew(EPA_CREW, makeRnd(CREWS_SEED)), car: null, blockedS: 0 },
+  ];
   private readonly rnd: Rnd = makeRnd(CREWS_SEED + 1);
   private readonly g: CrewsLabDeps;
 
@@ -92,19 +99,13 @@ export class CrewsLab {
       g.placeCar(c.car);
     }
     const car = c.car;
-    // taken (it isn't the crew's to drive any more) or wrecked: they stand beside the road without it
+    // taken (it isn't the crew's to drive any more) or wrecked: they stand where it was lost, without it
     if (s.mode !== CrewMode.STRANDED && (car.mode !== CarMode.CREW || wrecked(car) || !g.cars.includes(car))) {
-      strandCrew(s, car, g.roadEdgeM(car.x, car.z));
+      strandCrew(s, car);
       car.engineOff = false; // yours now, or a wreck: whoever drives it next runs it
     }
     if (s.mode === CrewMode.STRANDED) {
-      // a wreck still theirs is taken away; one you took is yours now, and stays
-      const old = car.mode === CarMode.CREW && g.cars.includes(car) ? car : null;
-      if (!this.canBringCar(c.def, s, old)) return;
-      if (old) g.removeCar(old);
-      c.car = this.spawnCar(c.def);
-      homeCrew(s, c.def, c.car, this.rnd);
-      g.placeCar(c.car);
+      this.stepStranded(c, car, dt);
       return;
     }
     const cruising = s.mode === CrewMode.CRUISE;
@@ -124,15 +125,63 @@ export class CrewsLab {
     if (cruising) g.placeCar(car);
   }
 
-  /** Whether a stranded crew can be given its new car: you are well away both from them and from their spot, and no car
-   * stands on the spot (the one they lost, perhaps, parked back there), but `old`, which is about to be taken away. */
-  private canBringCar(def: CrewDef, s: CrewState, old: Car | null): boolean {
+  /** A stranded crew, once you are well away from them and from their spot, takes back its own car if it was left on
+   * the spot with nobody in it, or gets a new one there, or, a car having stood on the spot STRANDED_GIVE_UP_S, a little
+   * further along its lap. */
+  private stepStranded(c: CrewOut, lost: Car, dt: number) {
     const { g } = this,
+      { def, state: s } = c,
       [hx, hz] = def.lap[def.spotLeg];
-    if (Math.hypot(g.you.x - s.spot.x, g.you.z - s.spot.z) < NEW_CAR_FAR_M) return false;
-    if (Math.hypot(g.you.x - hx, g.you.z - hz) < NEW_CAR_FAR_M) return false;
-    for (const o of g.cars) if (o !== old && Math.hypot(o.x - hx, o.z - hz) < SPAWN_CLEAR_M) return false;
+    if (Math.hypot(g.you.x - s.spot.x, g.you.z - s.spot.z) < NEW_CAR_FAR_M) return;
+    if (Math.hypot(g.you.x - hx, g.you.z - hz) < NEW_CAR_FAR_M) return;
+    const there = g.cars.includes(lost);
+    if (
+      there &&
+      !wrecked(lost) &&
+      (lost.mode === CarMode.PARKED || lost.mode === CarMode.IDLE) &&
+      Math.hypot(lost.x - hx, lost.z - hz) < SPAWN_CLEAR_M
+    ) {
+      // their own, driven back to the spot and left there: it's theirs again
+      lost.mode = CarMode.CREW;
+      lost.owned = false;
+      this.home(c, lost, 0);
+      return;
+    }
+    // a wreck still theirs is taken away; one you took is yours now, and stays
+    const old = there && lost.mode === CarMode.CREW ? lost : null;
+    let alongM = 0;
+    if (!this.isClear(hx, hz, old)) {
+      c.blockedS += dt;
+      if (c.blockedS < STRANDED_GIVE_UP_S) return;
+      alongM = this.clearAlongM(def, old);
+      if (alongM < 0) return;
+    }
+    if (old) g.removeCar(old);
+    this.home(c, this.spawnCar(def), alongM);
+  }
+
+  private home(c: CrewOut, car: Car, alongM: number) {
+    c.car = car;
+    c.blockedS = 0;
+    homeCrew(c.state, c.def, car, this.rnd, alongM);
+    this.g.placeCar(car);
+  }
+
+  /** no car but `old`, about to be taken away, stands within SPAWN_CLEAR_M of (x, z) */
+  private isClear(x: number, z: number, old: Car | null): boolean {
+    for (const o of this.g.cars) if (o !== old && Math.hypot(o.x - x, o.z - z) < SPAWN_CLEAR_M) return false;
     return true;
+  }
+
+  /** The first clear place along the lap's leg from the spot, as how far along it (m), or -1 when there is none. */
+  private clearAlongM(def: CrewDef, old: Car | null): number {
+    const n = def.lap.length,
+      [ax, az] = def.lap[def.spotLeg],
+      [bx, bz] = def.lap[(def.spotLeg + 1) % n],
+      len = Math.hypot(bx - ax, bz - az);
+    for (let m = SPAWN_CLEAR_M; m <= len; m += ALONG_STEP_M)
+      if (this.isClear(ax + ((bx - ax) * m) / len, az + ((bz - az) * m) / len, old)) return m;
+    return -1;
   }
 
   private spawnCar(def: CrewDef): Car {

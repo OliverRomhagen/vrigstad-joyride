@@ -1344,7 +1344,7 @@ if (lab.on('heist')) Promise.all([import('./heist-lab'), import('./heist-hud'), 
 // a lap or two of the village (#704: src/game/crews-lab.ts, the rules in sim/crews.ts, the members in render/crew-members.ts)
 let crews: CrewsLab | null = null;
 if (lab.on('crews')) Promise.all([import('./crews-lab'), import('./render/crew-members')]).then(([m, r]) => {
-  const run: CrewsLab = new m.CrewsLab({ addCar: (type, x, z, h, mode, colour) => addCar(type, x, z, h, mode, carMeshes.pickModel(type), colour), removeCar, placeCar: c => loop.placeAfterSteps(c), cars, roadEdgeM: (x, z) => roads.nearestRoad(x, z).d,
+  const run: CrewsLab = new m.CrewsLab({ addCar: (type, x, z, h, mode, colour) => addCar(type, x, z, h, mode, carMeshes.pickModel(type), colour), removeCar, placeCar: c => loop.placeAfterSteps(c), cars,
     get started() { return game.started; }, get you() { return game.inCar && game.pcar ? game.pcar : player; } });
   const members: CrewMembers = new r.CrewMembers({ scene, crews: run.crews, groundAt, now: () => loop.drawnS });
   crews = run;
