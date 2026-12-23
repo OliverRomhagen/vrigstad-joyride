@@ -46,7 +46,12 @@ function setup({ calm = false, atM = 10 } = {}) {
   scene.add(box);
   scene.updateMatrixWorld();
   const beat = new BassBoxBeat({ scene, camera, calmMotion: { matches: calm }, coarse: false, piece, kickVoice: KICK });
-  const rings = () => scene.children.filter((c): c is THREE.Mesh => c instanceof THREE.Mesh && c.visible);
+  // what can be seen: on its first frame each ring is shown at no opacity, so its shader is built before a kick
+  const rings = () =>
+    scene.children.filter(
+      (c): c is THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> =>
+        c instanceof THREE.Mesh && c.visible && (c.material as THREE.MeshBasicMaterial).opacity > 0,
+    );
   // the beat moves from `from` to `to` in one frame of `dt`
   const frame = (beatNow: number, dt = 0.016) => beat.update([{ mesh: box, beat: beatNow }], dt);
   return { beat, box, cones, rings, frame };
@@ -164,5 +169,45 @@ describe('bassBoxCones', () => {
     expect(bassBoxCones(car)?.parent).not.toBeNull();
     BASS_BOX_DRAWER.apply({ root, materials: new Set() } as unknown as PartTarget, null);
     expect(bassBoxCones(car)).toBeNull();
+  });
+});
+
+describe('the rays', () => {
+  const seen = (all: THREE.InstancedMesh[]) =>
+    all.filter(f => f.visible && (f.material as THREE.MeshBasicMaterial).opacity > 0);
+  const fans = (scene: THREE.Object3D) =>
+    (scene.getObjectByName('bassbox_rays') as THREE.Group).children as THREE.InstancedMesh[];
+
+  it('fly with the ring, out the way the box faces, and are gone with it', () => {
+    const { beat, box, frame } = setup();
+    const scene = box.parent as THREE.Scene;
+    box.rotation.y = Math.PI / 2; // the car faces west (-x), so its back faces east (+x)
+    scene.updateMatrixWorld();
+    frame(0.9);
+    expect(seen(fans(scene))).toHaveLength(0);
+    frame(1.1);
+    const fan = seen(fans(scene))[0];
+    expect(fan).toBeDefined();
+    const at = new THREE.Vector3();
+    const cones = new THREE.Vector3();
+    (bassBoxCones(box) as THREE.Object3D).getWorldPosition(cones);
+    const m = new THREE.Matrix4();
+    for (let i = 0; i < fan.count; i++) {
+      fan.getMatrixAt(i, m);
+      at.setFromMatrixPosition(m);
+      expect(at.x - cones.x).toBeGreaterThan(0.2); // out behind the car, every one
+    }
+    frame(1.5, 0.16);
+    frame(1.95, 0.18);
+    expect(seen(fans(scene))).toHaveLength(0);
+    expect(beat).toBeDefined();
+  });
+
+  it('don’t fly with less motion asked for', () => {
+    const { box, frame } = setup({ calm: true });
+    const scene = box.parent as THREE.Scene;
+    frame(3.95);
+    frame(4.04);
+    expect(seen(fans(scene))).toHaveLength(0);
   });
 });
