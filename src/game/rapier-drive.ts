@@ -10,7 +10,7 @@
 import type * as RAPIER from '@dimforge/rapier3d-compat';
 import { STEP_S } from '#game/sim/fixed-step';
 import { STEERING } from '#game/sim/handling';
-import type { Rapier } from '#game/sim/physics-world';
+import { CHASSIS_GROUPS, type Rapier } from '#game/sim/physics-world';
 import { CAR_TYRE, MEASURED_AT_KG, RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
 import { SURFACE_MU, tyreForce } from '#game/sim/tyre';
 import { accelOf, topSpeedOf } from '#game/sim/upgrades';
@@ -99,6 +99,8 @@ function rotate(q: RAPIER.Rotation, x: number, y: number, z: number, out: { x: n
   out.z = z + q.w * tz + (q.x * ty - q.y * tx);
   return out;
 }
+// the brake input on each wheel: what a brake stops is the mass
+const brakeInput = () => (RAPIER_DRIVE.BRAKE_PER_1200_KG * RAPIER_DRIVE.MASS_KG) / MEASURED_AT_KG;
 
 /** What a rebuilt car keeps from its old body: where it is and how it moves. */
 interface Carried {
@@ -118,6 +120,7 @@ export class RapierDrive {
   private lastX = 0; // where the body left the car last step: a car moved by anything else gets its body put back
   private lastZ = 0;
   private builtGen = -1; // the registry's generation the body was made with: a mass or chassis change makes it again
+  private drove = false; // step() drove the car in this step, so hold() leaves it be
   private readonly pull = { ax: 0, az: 0 }; // a line pulling the player's car (m/s², along the ground): Entrahaken's tow
   private readonly shove = { x: 0, z: 0 }; // a shove to the player's car's speed in its next step (m/s): a bass blast's
 
@@ -190,7 +193,7 @@ export class RapierDrive {
     for (const i of FRONT) ctl.setWheelSteering(i, s);
     // the controller is for suspension and wheel ray-casts only (its own friction is off, wheels()); running it first
     // populates wheelSuspensionForce, contact points and normals for this step
-    ctl.updateVehicle(STEP_S);
+    ctl.updateVehicle(STEP_S, undefined, CHASSIS_GROUPS);
     if (this.shove.x !== 0 || this.shove.z !== 0) {
       body.applyImpulse({ x: RAPIER_DRIVE.MASS_KG * this.shove.x, y: 0, z: RAPIER_DRIVE.MASS_KG * this.shove.z }, true);
       this.shove.x = this.shove.z = 0;
@@ -210,8 +213,38 @@ export class RapierDrive {
     else if (Math.abs(v) > 0.05) a = -Math.sign(v) * 2;
     if (v > top) a -= RAPIER_DRIVE.OVERSPEED_BRAKE_MS2; // pulled by a line too, as drive() keeps it: a car faster than this stretches the line until it snaps
     const engineN = RAPIER_DRIVE.MASS_KG * a, // the two driven (rear) wheels share the push
-      brakeInput = (RAPIER_DRIVE.BRAKE_PER_1200_KG * RAPIER_DRIVE.MASS_KG) / MEASURED_AT_KG,
-      brakeN = brake ? brakeInput * BRAKE_N_PER_UNIT : 0; // the foot brake on all four wheels
+      brakeN = brake ? brakeInput() * BRAKE_N_PER_UNIT : 0; // the foot brake on all four wheels
+    this.tyres(ctl, body, s, engineN, brakeN);
+    this.drove = true;
+  }
+
+  /**
+   * Once every step, before the shared world steps: the car the body was made for, left standing (on foot, in the garage,
+   * in another car), keeps its springs, and its tyres hold it braked, so it rests on its wheels instead of sinking onto
+   * its box and sliding down a slope on it. Does nothing in a step where step() drove it.
+   */
+  hold() {
+    if (this.drove) {
+      this.drove = false;
+      return;
+    }
+    const ctl = this.controller,
+      body = this.body;
+    if (!ctl || !body) return;
+    for (const i of FRONT) ctl.setWheelSteering(i, 0);
+    ctl.updateVehicle(STEP_S, undefined, CHASSIS_GROUPS);
+    this.tyres(ctl, body, 0, 0, brakeInput() * BRAKE_N_PER_UNIT);
+  }
+
+  // Each wheel in contact pushes the body with the tyre model's force (sim/tyre.ts), from this step's suspension load:
+  // `s` is the front wheels' steer (rad), `engineN` the push the rear pair shares and `brakeN` the brake all four share (N)
+  private tyres(
+    ctl: RAPIER.DynamicRayCastVehicleController,
+    body: RAPIER.RigidBody,
+    s: number,
+    engineN: number,
+    brakeN: number,
+  ) {
     const n0 = (RAPIER_DRIVE.MASS_KG * G) / 4, // static load per wheel: the tyre's load-sensitivity reference
       // a quarter of the body mass per wheel (the four share it): a stability bound for the clamp below, not an exact
       // effective-mass solve. Chosen to hold the stiff tyre stable at the 1/60 step; tuned against the swerve and
@@ -365,7 +398,8 @@ export class RapierDrive {
             { x: 0, y: RAPIER_DRIVE.CENTRE_OF_MASS_Y_M - RAPIER_DRIVE.CHASSIS_OFFSET_Y_M, z: 0 },
             boxInertia(RAPIER_DRIVE.MASS_KG, c.T.widthM, 2 * CHASSIS_HALF_H_M, c.T.lengthM),
             { x: 0, y: 0, z: 0, w: 1 },
-          ),
+          )
+          .setCollisionGroups(CHASSIS_GROUPS),
         this.body,
       );
       this.controller = world.createVehicleController(this.body);
