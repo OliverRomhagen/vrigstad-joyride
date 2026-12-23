@@ -1,6 +1,6 @@
 // A patrol's round (the night heist, #1722): a police car nobody has sent after you drives a closed loop of road points
-// at a crawl, the way traffic follows its road in cars.ts: moved along the line, kept to the right, and eased round the
-// corners, so it never sticks on a kerb. Plain data and functions, no three.js, no DOM.
+// at a crawl, or another car at a speed of its own, the way traffic follows its road in cars.ts: moved along the line,
+// kept to the right, and eased round the corners, so it never sticks on a kerb. Plain data and functions, no three.js, no DOM.
 import { clamp, wrap } from '#world/math';
 
 /** A closed loop of road points (m), driven in order and from the last back to the first. */
@@ -54,7 +54,7 @@ export function inPatrolWay(car: { x: number; z: number; h: number }, x: number,
 }
 
 /**
- * One step (`dt`, s) of car `car` on its round `route`: its speed eases to PATROL_MS (WARY_SHARE of it while `wary`), or
+ * One step (`dt`, s) of car `car` on its round `route`: its speed eases to `ms` (WARY_SHARE of it while `wary`), or
  * to a stop while `blocked` (something in its way, inPatrolWay), and it moves along the loop, kept right of the line.
  * Writes the car's place, heading and speed.
  */
@@ -65,6 +65,8 @@ export function stepPatrol(
   blocked: boolean,
   dt: number,
   wary = false,
+  /** the speed it drives its round at (m/s): the police's crawl unless whoever drives it says otherwise */
+  ms = PATROL_MS,
 ): void {
   if (p.ghostS > 0) p.ghostS -= dt;
   const stopping = blocked && p.ghostS <= 0;
@@ -73,11 +75,7 @@ export function stepPatrol(
     p.blockedS = 0;
     p.ghostS = PATROL_GHOST_S;
   }
-  p.v += clamp(
-    (stopping ? 0 : wary ? PATROL_MS * WARY_SHARE : PATROL_MS) - p.v,
-    -PATROL_BRAKE_MS2 * dt,
-    PATROL_ACC_MS2 * dt,
-  );
+  p.v += clamp((stopping ? 0 : wary ? ms * WARY_SHARE : ms) - p.v, -PATROL_BRAKE_MS2 * dt, PATROL_ACC_MS2 * dt);
   p.t += p.v * dt;
   const n = route.length;
   let a = route[p.leg % n],
