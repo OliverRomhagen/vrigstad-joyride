@@ -38,7 +38,7 @@ interface BodyMarks {
 }
 
 /** Each flying chassis's marks, by its part id (./toy-parts-mesh.ts's PART_LOOKS draws the bodies they go on). */
-const MARKS: Readonly<Record<string, BodyMarks>> = {
+export const MARKS: Readonly<Record<string, BodyMarks>> = {
   trainer: {
     splats: [
       [0.14, 0.006, 0.1, 0.3, 0.303, -0.1],
@@ -210,9 +210,13 @@ export class RcPlaneMesh implements ToyPlaneMesh {
     this.colourSplats();
   }
 
-  /** Takes the plane out of the scene: another player's, who left (net/remote-toys.ts). Its geometry is shared, and kept. */
+  /**
+   * Takes the plane out of the scene: another player's, who left (net/remote-toys.ts). Its geometry is shared, and kept,
+   * so each object's own dispose event is what frees the renderer's objects for it.
+   */
   remove() {
     this.scene.remove(this.root);
+    this.root.traverse(o => o.dispose());
   }
 }
 

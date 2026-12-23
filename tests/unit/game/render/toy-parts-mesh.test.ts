@@ -58,6 +58,24 @@ describe('ToyParts', () => {
     expect(other.drawn[ToySlot.MOTOR].meshes[0].geometry).toBe(racing[0].geometry);
   });
 
+  it('frees what the renderer holds for a part that comes off, and keeps its shared geometry', () => {
+    const { parts } = toy();
+    parts.build(DEFAULT_BUILDS.RC_PLANE);
+    const old = [...parts.drawn[ToySlot.MOTOR].meshes],
+      freed = vi.fn(),
+      geoFreed = vi.fn(),
+      body = vi.fn();
+    for (const m of old) {
+      m.addEventListener('dispose', freed);
+      m.geometry.addEventListener('dispose', geoFreed);
+    }
+    parts.drawn[ToySlot.CHASSIS].meshes[0].addEventListener('dispose', body);
+    parts.build(VARIANT_BUILDS.RACER.build);
+    expect(freed).toHaveBeenCalledTimes(old.length);
+    expect(geoFreed).not.toHaveBeenCalled();
+    expect(body).not.toHaveBeenCalled(); // the body's slot didn't change
+  });
+
   it('empties a mount whose gun comes off, and the mounts a chassis hasn’t got', () => {
     const { parts } = toy();
     parts.build(DEFAULT_BUILDS.RC_PLANE);

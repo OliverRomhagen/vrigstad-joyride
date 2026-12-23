@@ -273,7 +273,8 @@ function placeAt(group: THREE.Group, fit: Fit, look: PartLook) {
 /**
  * A toy's parts as drawn: a group for each slot under `holder` (the plane's or the helicopter's root, or the RC car's
  * sprung body), which `build` fills with the parts' pieces at their fits, and the pieces that turn. A part changed
- * clears its slot and puts the new one's meshes in: the geometry is shared and kept, so nothing is freed.
+ * clears its slot and puts the new one's meshes in: the geometry and paint are shared and kept, and each old mesh's
+ * own dispose event frees what the renderer holds for it.
  */
 export class ToyParts {
   private readonly slots: Record<ToySlot, Slot>;
@@ -316,6 +317,8 @@ export class ToyParts {
     const s = this.slots[slot],
       look = id === undefined ? undefined : PART_LOOKS[id],
       fit = slot === ToySlot.CHASSIS ? null : fitOf(chassis, slot as FitSlot);
+    // the renderer's objects for a mesh listen on its shared geometry and paint, so only its own dispose event frees them
+    for (const o of s.group.children) o.dispose();
     s.group.clear();
     s.spins = NO_SPINS;
     if (!id || !look || (slot !== ToySlot.CHASSIS && !fit)) return;
