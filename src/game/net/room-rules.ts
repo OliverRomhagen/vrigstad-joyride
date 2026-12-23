@@ -60,6 +60,11 @@ export function setToyHits(book: RuleBook, rule: ToyHits): boolean {
   return true;
 }
 
+/** Why `room` didn't change a rule, by name (`outcome.code`). */
+const ROOM_REFUSAL = {
+  NOT_HOST: 'not-host',
+} as const;
+
 /** What each value of the toy-hits rule means, for the console. */
 const TOY_HITS_LINE: Readonly<Record<ToyHits, string>> = {
   [ToyHits.DAMAGE]: 'Toy hits do damage: pang can shoot a plane down.',
@@ -81,7 +86,7 @@ export function registerRoomCommands(commands: Pick<Commands, 'register'>, book:
           args: [optional(choice('rule', Object.values(ToyHits)))],
           run: ({ rule }) => {
             if (rule === undefined) return TOY_HITS_LINE[book.rules.toyHits];
-            if (!setToyHits(book, rule)) return refuse('not-host', "Only the room's host sets its rules.");
+            if (!setToyHits(book, rule)) return refuse(ROOM_REFUSAL.NOT_HOST, "Only the room's host sets its rules.");
             return TOY_HITS_LINE[rule];
           },
         }),
