@@ -3,7 +3,8 @@
 // go; a faint ring on the ground where it will land that firms up as it comes, so you see where not to stand; and on
 // landing a flat green shockwave as wide as its burst. With less motion asked for, the shockwave shows at its full size
 // and fades. Pools of three waves and two bursts: the cannon sends one a loop (6.4 s), so even two crews fit. Rendering
-// only: it reads the waves, never moves them.
+// only: it reads the waves, never moves them. Its rings share their shaders with the bass box's beat
+// (render/bass-box-beat.ts), which builds them at the start: were that to change, warm these the way it does.
 import * as THREE from 'three';
 import { EPA_GREEN } from '#game/cast/epa-gang';
 import { BASS_WAVE, type BassWave, waveAt } from '#game/sim/bass-cannon';
@@ -27,7 +28,9 @@ const BURST_TO = 1.15; // …to this, just past it
 const BURST_OPACITY = 0.8;
 const CALM_BURST_S = 0.6;
 const RING_INK = 0.06; // the outline either side of a ring, as a share of its radius
-const OFF_GROUND_M = 0.06; // rings lie this far above the ground, so it doesn't cut them
+const OFF_GROUND_M = 0.15; // rings lie this far above the ground at their middle, so a slope doesn't cut their edge
+const MARK_INK_OPACITY = 0.8; // the landing ring's outline, more solid than its green: it reads by light and dark, not by hue alone
+const HOOP_IN_S = 0.05; // a hoop fades in over this long, so none pops on as a flash
 
 const GREEN = col(EPA_GREEN);
 const INK = col(INK_COLOR);
@@ -61,6 +64,7 @@ function greenRing(scene: THREE.Scene, segments: number, opacity: number, inner 
       opacity,
       depthWrite: false,
       side: THREE.DoubleSide,
+      forceSinglePass: true, // a flat ring hides nothing of itself: one pass, not a back and a front
       toneMapped: false,
       fog: false,
     });
@@ -116,9 +120,11 @@ export class BassWaves {
       ring.visible = !!b;
       for (let j = 0; j < HOOPS; j++) this.moveHoop(this.hoops[i][j], b, j);
       if (!b) continue;
-      ring.position.set(b.x1, b.y1 + OFF_GROUND_M, b.z1);
+      ring.position.set(b.x1, b.y1 - BASS_WAVE.TO_Y_M + OFF_GROUND_M, b.z1);
       ring.scale.setScalar(BASS_WAVE.RADIUS_M);
-      ring.material.opacity = ink.opacity = MARK_OPACITY * Math.min(1, b.t / BASS_WAVE.FLIGHT_S);
+      const coming = Math.min(1, b.t / BASS_WAVE.FLIGHT_S);
+      ring.material.opacity = MARK_OPACITY * coming;
+      ink.opacity = MARK_INK_OPACITY * coming;
     }
     for (const b of this.bursts) {
       b.ageS += dt;
@@ -144,6 +150,7 @@ export class BassWaves {
     _dir.set(_ahead.x - _at.x, _ahead.y - _at.y, _ahead.z - _at.z);
     if (_dir.lengthSq() > 1e-10) ring.quaternion.setFromUnitVectors(FACING, _dir.normalize());
     ring.scale.setScalar(HOOP_FROM_M + (HOOP_TO_M - HOOP_FROM_M) * u);
-    ring.material.opacity = ink.opacity = HOOP_OPACITY * (1 - ((1 - HOOP_LAST) * j) / (HOOPS - 1));
+    ring.material.opacity = ink.opacity =
+      HOOP_OPACITY * Math.min(1, t / HOOP_IN_S) * (1 - ((1 - HOOP_LAST) * j) / (HOOPS - 1));
   }
 }

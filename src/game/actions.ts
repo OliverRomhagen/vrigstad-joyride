@@ -81,6 +81,7 @@ export interface ActionsDeps {
   pickLine(lines: readonly string[]): string;
   readonly remote?: Pick<RcLab, 'steering' | 'press' | 'pressFromRange'> | null; // the toys you steer by remote (lab rc); null without the lab
   settleMoves(): void; // you are put down (a respawn, into a car): a lab character's move under way in the air ends there, not landed
+  readonly knockedDown?: boolean; // knocked flat on foot (sim/knockdown.ts): you get up before you do anything
 }
 
 /**
@@ -107,6 +108,8 @@ export const ACTION_REFUSAL = {
   TOO_FAST: 'too-fast',
   /** the car in reach has someone driving it and is too fast to take (#1763) */
   CAR_MOVING: 'car-moving',
+  /** you are knocked flat (sim/knockdown.ts) */
+  KNOCKED_DOWN: 'knocked-down',
 } as const;
 
 // the refusal when nobody can act at all, if that is so: Start not pressed, or a title card still up. E ignores the
@@ -210,7 +213,7 @@ export class Actions {
       nearRange,
       offerCar,
     } = this.g;
-    if (!game.started || game.titleCardT > 0) return;
+    if (!game.started || game.titleCardT > 0 || this.g.knockedDown) return;
     if (places.inside) {
       leaveHouse();
       return;
@@ -300,6 +303,7 @@ export class Actions {
     if (refusal) return refusal;
     if (places.inside) return refuse(ACTION_REFUSAL.INDOORS, 'You are inside a house.');
     if (menuOpen()) return refuse(ACTION_REFUSAL.MENU_OPEN, 'Close the menu first.');
+    if (this.g.knockedDown) return refuse(ACTION_REFUSAL.KNOCKED_DOWN, 'Get up first.');
     if (game.onRoof && !game.inCar) return refuse(ACTION_REFUSAL.ON_ROOF, 'Get down from the roof first.');
     if (game.inCar)
       return refuse(ACTION_REFUSAL.ALREADY_DRIVING, 'You are already in the ' + carName(game.pcar!) + '.');

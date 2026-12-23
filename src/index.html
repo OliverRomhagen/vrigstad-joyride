@@ -164,11 +164,11 @@ body { isolation: isolate; }
 
 #prompt { position: absolute; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 7px 14px;
   font: 600 18px var(--display); letter-spacing: .03em; white-space: nowrap; }
-#prompt .also { margin-left: 16px; opacity: .6; font-size: 15px; }   /* a second key beside the first (V in a car): there, quieter */
+#prompt .also { margin-left: 16px; opacity: .8; font-size: 15px; }   /* a second key beside the first (V in a car): there, quieter */
 #prompt .also kbd { font-size: 13px; min-width: 18px; }
 #prompt .also:first-child { margin-left: 0; }   /* the quieter keys on their own (the bass box's, driving too fast to get out) */
 #prompt .icon { vertical-align: -0.12em; }   /* a Lucide icon, level with the words beside it */
-@media (max-width: 640px) { #prompt { white-space: normal; width: max-content; max-width: calc(100vw - 24px); text-align: center; } #prompt .also { display: inline-block; white-space: nowrap; } }   /* a narrow window: its quieter keys wrap, each with its words, rather than run off the sides */
+@media (max-width: 640px) and (pointer: fine) { #prompt { white-space: normal; width: max-content; max-width: calc(100vw - 24px); text-align: center; } #prompt .also { display: inline-block; white-space: nowrap; } }   /* a narrow window with a mouse (a touch screen sees no long prompt, and its chips' margins need one line): its quieter keys wrap, each with its words, rather than run off the sides */
 /* a named character's who chip on touch (#1476): the one part of the prompt that takes a tap, at least 44 px for a finger,
    at the left end */
 #prompt .who { touch-action: manipulation; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px;

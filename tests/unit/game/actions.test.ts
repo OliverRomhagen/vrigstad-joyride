@@ -57,7 +57,8 @@ function actions(
   const calls: string[] = [],
     screens: string[] = [],
     cardSecs: (number | undefined)[] = [],
-    settled = { n: 0 };
+    settled = { n: 0 },
+    down = { on: false }; // knocked flat (sim/knockdown.ts)
   const game = { ...newGameState(), started: true },
     view = newViewState(0, 0);
   const player = {
@@ -159,6 +160,9 @@ function actions(
     abandonHeist: () => void calls.push('abandon'),
     settleMoves: () => void settled.n++,
     remote: o.remote?.(calls) ?? null,
+    get knockedDown() {
+      return down.on;
+    },
   };
   const a = new Actions(g);
   a.registerCommands(commands);
@@ -171,6 +175,7 @@ function actions(
     screens,
     cardSecs,
     settled,
+    down,
     game,
     view,
     player,
@@ -190,6 +195,17 @@ describe('Actions.action', () => {
     t.game.titleCardT = 1;
     t.a.action();
     expect(t.game.inCar).toBe(false);
+  });
+
+  it('does nothing while you are knocked flat: you get up first', () => {
+    const t = actions({ cars: [parked()] });
+    t.down.on = true;
+    t.a.action();
+    expect(t.game.inCar).toBe(false);
+    expect(t.commands.execute('enter')).toMatchObject({ ok: false, code: ACTION_REFUSAL.KNOCKED_DOWN });
+    t.down.on = false;
+    t.a.action();
+    expect(t.game.inCar).toBe(true);
   });
 
   it('reaches nothing below from up on a roof: not the car parked under it', () => {

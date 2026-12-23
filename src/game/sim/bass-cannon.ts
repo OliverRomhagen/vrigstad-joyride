@@ -32,7 +32,7 @@ export const BASS_CANNON = {
   /** someone knocked over flies off this fast (m/s), past the ragdolls' least */
   KNOCK_MS: 7,
   KICK: { hp: 3, shoveM: 0.5, carMs: 1.5, carDmg: 0.5, knockShare: 0.35, shake: 2 } satisfies Blast,
-  /** the bass wave's burst, at its middle (BASS_WAVE): everyone in it is knocked over, so knockShare is all of it */
+  /** the bass wave's burst, at its middle (BASS_WAVE), which knocks over everyone within its radius (it reads no knockShare) */
   DROP: { hp: 12, shoveM: 2.2, carMs: 6, carDmg: 3, knockShare: 1, shake: 8 } satisfies Blast,
 } as const;
 
@@ -47,6 +47,8 @@ export const BASS_WAVE = {
   ARC_M: 0.8,
   /** the turret's speakers, above the ground under them (m), where it leaves from */
   FROM_Y_M: 1.6,
+  /** and where it hits, above the ground at your feet (m): chest high, so its hoops arrive whole */
+  TO_Y_M: 1,
   /** the burst's reach (m): 4 m across */
   RADIUS_M: 2,
   /** at its edge the burst does this share of what it does at its middle */

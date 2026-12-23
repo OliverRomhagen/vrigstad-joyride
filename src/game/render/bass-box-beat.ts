@@ -1,8 +1,8 @@
 // The beat of a bass box you can see (#704): a player with the sound off still sees where the music is. On every kick of
 // its piece a wave train of green rings flies out of the box's speakers the way they face, as sound is drawn, gone
 // before the next; the loop's first kick a bigger one, so the beat coming back after the breath lands. With each ring a fan of rays shoots out the
-// way the speakers face, back off the load bed, so the music has a direction as well as a place. Never more than three a
-// second, whatever the piece's tempo (the flash limit). The cones pump out and ease back. With less motion asked for, one
+// way the speakers face, back off the load bed, so the music has a direction as well as a place. Never more than three kicks
+// shown a second, whatever the piece's tempo (the flash limit), each ring fading in rather than popping on. The cones pump out and ease back. With less motion asked for, one
 // still ring shows once a bar only, facing the camera, at one size, and fades; the cones stand still and no rays fly. Rings are a pool of three,
 // see-through, so the ink pass leaves them alone; only a box near enough is drawn. Manned as the bass cannon (#2136),
 // its rings and rays are its muzzle, bigger (ARMED_SIZE), and its turret turns to the car's `turretYaw`, the rays with it. Drawn as a comic draws them: flat green, solid, in a thick ink line.
@@ -46,6 +46,7 @@ const WAVE_TRAIL_S = 0.06;
 const WAVE_FROM_M = 0.25; // a ring leaves this far out from the speakers, clear of the cabinet…
 const WAVE_OUT_M = 1.6; // …and gets this much farther (× its size)
 const WAVE_LAST = 0.45; // the train's last ring is this share as solid as its first
+const WAVE_IN_S = 0.05; // each ring fades in over this long, so none pops on as a flash
 const RAYS = 7; // in each ring's fan (a phone: RAYS_COARSE)
 const RAYS_COARSE = 5;
 const RAY_FAN_RAD = 0.8; // the fan's width, either side of straight back (rad)
@@ -193,6 +194,7 @@ export class BassBoxBeat {
           transparent: true,
           depthWrite: false,
           side: THREE.DoubleSide,
+          forceSinglePass: true, // flat: one pass, not a back and a front
           toneMapped: false, // as the game's other effects: its green as written
           fog: false,
         }),
@@ -208,6 +210,7 @@ export class BassBoxBeat {
         opacity: 0,
         depthWrite: false,
         side: THREE.DoubleSide,
+        forceSinglePass: true, // flat: one pass, not a back and a front
         toneMapped: false,
         fog: false,
       });
@@ -223,6 +226,7 @@ export class BassBoxBeat {
           depthWrite: false,
           opacity: 0, // shown, unseen, until the first update has been drawn (warmed)
           side: THREE.DoubleSide, // its basis turns it to face the camera or away: either way it shows
+          forceSinglePass: true, // flat: one pass, not a back and a front
           toneMapped: false,
           fog: false,
         }),
@@ -361,7 +365,11 @@ export class BassBoxBeat {
     const widthM = RING_FROM_M + (RING_TO_M - RING_FROM_M) * ease(u);
     mesh.scale.setScalar((widthM / 2) * ring.size);
     w.ink.opacity = mesh.material.opacity =
-      RING_OPACITY * ring.fade * holdThenFade(u) * (1 - ((1 - WAVE_LAST) * j) / (WAVE_RINGS - 1));
+      RING_OPACITY *
+      ring.fade *
+      holdThenFade(u) *
+      Math.min(1, (u * RING_S) / WAVE_IN_S) *
+      (1 - ((1 - WAVE_LAST) * j) / (WAVE_RINGS - 1));
   }
 
   // the fan flies out the way the speakers face (the cones, which the cannon's turret will turn), each streak's head out

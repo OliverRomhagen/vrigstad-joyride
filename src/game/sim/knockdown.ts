@@ -1,4 +1,4 @@
-// Knocked over (#2136): you on foot thrown flat on your back by a blow, the bass bomb's first, sliding back along it,
+// Knocked over (#2136): you on foot thrown flat on your back by a blow, the bass wave's first, sliding back along it,
 // lying a moment and getting up again. While you are down you can't walk or jump. It turns you to face where the blow
 // came from, so you fall away from it, which the pose (render/player-pose.ts) draws as a lean back. Anything that
 // floors the player calls knockDown, a police tackle later as much as a bomb. Plain data and functions.

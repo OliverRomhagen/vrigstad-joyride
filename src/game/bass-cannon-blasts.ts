@@ -34,6 +34,8 @@ export interface BassCannonBlastsDeps {
 
 /** a car whose middle is this far from a burst's edge (m) is still in it: about half a car's width */
 const CAR_IN_BURST_M = 1;
+/** this close to a burst's middle (m) you are right on it: it throws you the way it flew */
+const ON_IT_M = 0.05;
 
 const _push = { dx: 0, dz: 0 };
 const _at = { x: 0, y: 0, z: 0 };
@@ -52,7 +54,7 @@ export class BassCannonBlasts {
       y0: groundAt(x, z) + BASS_WAVE.FROM_Y_M,
       z0: z,
       x1: tx,
-      y1: groundAt(tx, tz),
+      y1: groundAt(tx, tz) + BASS_WAVE.TO_Y_M,
       z1: tz,
       t: 0,
     });
@@ -76,11 +78,11 @@ export class BassCannonBlasts {
       b0 = BASS_CANNON.DROP,
       { x1: x, z1: z } = b;
     waveAt(b, BASS_WAVE.FLIGHT_S, _at);
-    g.burst(_at.x, _at.y, _at.z);
+    g.burst(_at.x, b.y1 - BASS_WAVE.TO_Y_M, _at.z); // on the ground under where it hits
     const flew = Math.hypot(x - b.x0, z - b.z0) || 1,
       outFrom = (px: number, pz: number, d: number) => {
-        _push.dx = d > 0.05 ? (px - x) / d : (x - b.x0) / flew;
-        _push.dz = d > 0.05 ? (pz - z) / d : (z - b.z0) / flew;
+        _push.dx = d > ON_IT_M ? (px - x) / d : (x - b.x0) / flew;
+        _push.dz = d > ON_IT_M ? (pz - z) / d : (z - b.z0) / flew;
       };
     for (const n of g.crowd.npcs) {
       const d = Math.hypot(n.x - x, n.z - z),

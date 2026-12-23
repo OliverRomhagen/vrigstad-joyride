@@ -611,7 +611,7 @@ export class GameLoop {
         // lying back, the body is turned about the feet: the shadow goes under its middle, down on the ground, in the
         // turned model's own frame
         const down = (0.06 - lift) / size,
-          along = (LYING_SHADOW_M * Math.sin(pose.lean)) / size,
+          along = LYING_SHADOW_M * Math.sin(pose.lean), // in world metres, as `down`: the model's scale is drawn before its lean
           c = Math.cos(pose.lean),
           s = Math.sin(pose.lean);
         m.blob.position.y = down * c + along * s;

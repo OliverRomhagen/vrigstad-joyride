@@ -86,6 +86,7 @@ export interface ActionPromptDeps {
   places: { readonly inside: Place | null };
   wanted: { readonly stars: number; readonly hideLeft: number };
   readonly menuOpen: boolean; // a menu covers the prompt
+  readonly knockedDown?: boolean; // knocked flat on foot (sim/knockdown.ts): E does nothing until you are up
   coarse: boolean; // a touch screen: no "Get out" prompt, the E button says it
   readonly inDriverSeat: boolean; // the camera is in the driver's seat (cockpit.ts)
   readonly hasDriverSeat: boolean; // what you drive has a seat to look from: not the motocross bike (cockpit.ts)
@@ -176,7 +177,7 @@ export class ActionPrompt {
       esc,
     } = this.g;
     const pr = $('prompt'),
-      canReach = game.started && !(game.onRoof && !game.inCar), // up on a roof, nothing below is in reach (#1526)
+      canReach = game.started && !(game.onRoof && !game.inCar) && !this.g.knockedDown, // up on a roof, nothing below is in reach (#1526); knocked flat, nothing is
       pl = canReach && !places.inside ? nearPlace() : null,
       kt = canReach ? nearCat() : null,
       c = canReach && !game.inCar && !places.inside ? nearestCar() : null,
@@ -264,7 +265,7 @@ export class ActionPrompt {
       // too fast to get out, only the bass box's keys stay: you play it while you drive
       const fast = tooFastToGetOut(game.pcar),
         music = bassBoxNote(game.pcar);
-      pr.hidden = fast && !music;
+      pr.hidden = this.g.menuOpen || (fast && !music);
       this.show(
         pr,
         fast ? music : '<kbd>E</kbd>Get out' + (this.g.hasDriverSeat ? viewNote(this.g.inDriverSeat) : '') + music,
