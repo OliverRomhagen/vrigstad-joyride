@@ -4,6 +4,7 @@
 import { mount } from 'svelte';
 import { type Loader, LoadNeed, LoadStatus } from '#game/sim/loader';
 import { JOKE_S, shuffledJokes } from '#game/sim/loading-lines';
+import type { SimulatedLoad } from '#game/sim/loading-scenarios';
 import LoadingBar from './LoadingBar.svelte';
 import LoadingSign from './LoadingSign.svelte';
 
@@ -27,6 +28,14 @@ export function untilPainted(): Promise<void> {
     requestAnimationFrame(() => setTimeout(resolve));
     setTimeout(resolve, PAINT_WAIT_MS);
   });
+}
+
+/** Waits as a simulated part does (`?dev&loading=`, sim/loading-scenarios.ts), then rejects if it is made to fail. */
+export function simulated(load: SimulatedLoad): Promise<void> {
+  if (!load.delayMs && !load.fails) return Promise.resolve();
+  return new Promise((resolve, reject) =>
+    setTimeout(() => (load.fails ? reject(new Error('simulated by ?loading=')) : resolve()), load.delayMs),
+  );
 }
 
 /** Where the loading shows. */

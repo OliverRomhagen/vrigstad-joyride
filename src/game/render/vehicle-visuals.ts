@@ -159,15 +159,21 @@ export class VehicleVisuals {
   ) {}
   private readonly partFrame: PartFrame = { timeS: 0, dt: 0, calm: false, longAcc: 0, latAcc: 0 };
   private models: LoadCounter | null = null;
-  /** Counts each model as it's fetched, for the loader's sign (#542): one ask per model, settled when it's in or failed. */
-  countModels(counter: LoadCounter) {
+  private beforeFetch: (() => Promise<void>) | null = null;
+  /**
+   * Counts each model as it's fetched, for the loader's sign (#542): one ask per model, settled when it's in or failed.
+   * `beforeFetch` runs before each fetch, and its rejection fails the model: `?dev&loading=` slows or fails them with it.
+   */
+  countModels(counter: LoadCounter, beforeFetch?: () => Promise<void>) {
     this.models = counter;
+    this.beforeFetch = beforeFetch ?? null;
   }
   /** A model's loaded scene, fetched and parsed once and shared: clone it, or read it without changing it. */
   template(definition: { id: string; url: string }) {
     let task = this.templates.get(definition.id);
     if (!task) {
-      task = this.loader.loadAsync(definition.url).then(g => g.scene);
+      const before = this.beforeFetch?.() ?? Promise.resolve();
+      task = before.then(() => this.loader.loadAsync(definition.url)).then(g => g.scene);
       this.templates.set(definition.id, task);
       const models = this.models;
       if (models) {

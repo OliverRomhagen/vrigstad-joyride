@@ -268,7 +268,8 @@ import { Items, registerInventoryCommands, take } from './sim/inventory';
 import { newGameState, newViewState, TITLE_CARD_S } from './state';
 import { Loader } from './sim/loader';
 import { CAR_MODELS_FAILED, CAR_MODELS_PART, COLLISION_FAILED, COLLISION_PART, LoadPartId, SETUP_STEPS } from './sim/loading-lines';
-import { LoadingView, untilPainted } from './ui/loading.svelte';
+import { LOADING_PARAM, parseLoadingScenarios } from './sim/loading-scenarios';
+import { LoadingView, simulated, untilPainted } from './ui/loading.svelte';
 import { Trisslott, trisslottSeed } from './trisslott';
 import { HotPotato, POTATO_NAMES, registerPotatoTunables } from './hot-potato';
 import { PotatoPlayers } from './render/potato-players';
@@ -306,7 +307,14 @@ const view = newViewState(START_CAM[0], START_CAM[1]);
 const loader = new Loader(() => performance.now());
 const setup = loader.steps(SETUP_STEPS);
 const loadingView = new LoadingView(loader, { go: $('go') as HTMLButtonElement, plates: $('tr'), isStarted: () => game.started, rnd: makeRnd(Date.now() % 1e9) });   // the jokes' own stream, different on each visit
-const step = (id: LoadPartId) => { setup.begin(id); return untilPainted(); };
+// ?dev&loading=slow,no-physics plays the load as on a slow connection or a weak device (src/game/sim/loading-scenarios.ts)
+const loadingQs = new URLSearchParams(location.search), loadingDev = import.meta.env.DEV || loadingQs.has('dev');
+const { simulation: simLoading, unknown: unknownLoading } = parseLoadingScenarios(loadingDev ? loadingQs.get(LOADING_PARAM) : null);
+if (loadingQs.has(LOADING_PARAM) && !loadingDev) console.warn('?loading= works in dev mode only: add ?dev');
+if (unknownLoading.length) console.warn(`?loading= doesn't know ${unknownLoading.join(', ')}`);
+if (simLoading.scenarios.length) console.warn(`Loading: simulating ${simLoading.scenarios.join(', ')}`);
+const wait = (ms: number) => simulated({ delayMs: ms, fails: false });
+const step = async (id: LoadPartId) => { setup.begin(id); await untilPainted(); await wait(simLoading.stepDelayMs(id)); };
 setup.begin(LoadPartId.GROUND);
 
 // ---------- terrain height (matches the mesh triangles exactly), with the rivers' channels and the lakes' shores cut in ----------
@@ -571,7 +579,7 @@ const vehicleVisuals = new VehicleVisuals(coarse, (c, body) => {
   if (kaparenBike && (c as RenderedCar).T.twoWheel && body.parent) return kaparenBike.dressKaparenBike(body.parent, body, !coarse);
   return undefined;
 }, c => lampsOf(c as RenderedCar), () => calmMotion.matches);
-vehicleVisuals.countModels(loader.counter(LoadPartId.CAR_MODELS, CAR_MODELS_PART, CAR_MODELS_FAILED));   // each model the first time its kind of car comes near
+vehicleVisuals.countModels(loader.counter(LoadPartId.CAR_MODELS, CAR_MODELS_PART, CAR_MODELS_FAILED), () => simulated(simLoading.models));   // each model the first time its kind of car comes near
 // the motocross bike's rider, flight and lean (#299, src/game/render/bike-rider.ts); its getters name things declared further down
 const bikeRider = new BikeRider({ person: () => player.mesh, ridden: () => (game.inCar && game.pcar?.T.twoWheel ? meshed(game.pcar) : null), groundY: (c, at) => carMeshes.groundY(meshed(c), at), place: (c, at) => placeCar(meshed(c), 0, at), springs: c => bodyMotion.state(meshed(c)), bars: c => vehicleVisuals.steeringOf(meshed(c)), hidden: () => cockpit.inside, spaceHeld: () => !!input.keys.brake, wheelieHeld: () => !!input.keys.run });
 const carMeshes = new CarMeshes({ scene, groundAt, normalAt, carGeo, sharesCarGeo, lampGeo, carMat: carMatFor, blob, barGeo, barMat, vehicleVisuals, bodyMotion, repainted: c => cockpit.reclip(c), bike: bikeRider });
@@ -1350,7 +1358,7 @@ let rapierLab: RapierLabState | null = null;
 // a fence that failed to build leaves Rapier with no panels, not off for everyone
 const NO_FENCES: Pick<PlotBoundaries, 'panels' | 'detach' | 'reattach'> = { panels: [], detach: () => null, reattach: () => false };
 // build mode rebuilds the furniture draw on each edit, so Rapier asks for the current one each time
-const startRapier = () => loader.track(LoadPartId.COLLISION, COLLISION_PART, fencesBuilt.catch(() => NO_FENCES).then(fences => startRapierLab({ scene, data: D, heightfield, groundAt, placements: furniture.layout.placements, furniture: { detach: (...a) => furniture.draw.detach(...a), reattach: (...a) => furniture.draw.reattach(...a) }, fences, yard,
+const startRapier = () => loader.track(LoadPartId.COLLISION, COLLISION_PART, simulated(simLoading.physics).then(() => fencesBuilt.catch(() => NO_FENCES)).then(fences => startRapierLab({ scene, data: D, heightfield, groundAt, placements: furniture.layout.placements, furniture: { detach: (...a) => furniture.draw.detach(...a), reattach: (...a) => furniture.draw.reattach(...a) }, fences, yard,
   cars, people: crowd.npcs, player, inCar: () => game.inCar, playerCar: () => game.pcar, addStepUpdate: (update, section) => loop.addStepUpdate(update, section), addFrameUpdate: (update, section) => loop.addFrameUpdate(update, section), knockDown: (id, down) => streetLamps.knockDown(id, down), knockedOver: (what, x, z) => impactSound.propDown(what, x, z),
   fenceDown: (k, down) => { if (down) boundaryIndex?.knockOff(k, fences.panels[k]); else boundaryIndex?.putBack(k); } })), COLLISION_FAILED).then(s => {
   rapierLab = s;

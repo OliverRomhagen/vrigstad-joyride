@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Loader, LoadNeed, LoadStatus } from '#game/sim/loader';
-import { LOADING_JOKES, SETUP_STEPS, shuffledJokes } from '#game/sim/loading-lines';
+import { LOADING_JOKES, LoadPartId, SETUP_STEPS, shuffledJokes } from '#game/sim/loading-lines';
+import { LoadingScenario, parseLoadingScenarios } from '#game/sim/loading-scenarios';
 import { makeRnd } from '#world/random';
 
 const START = { line: 'Laying the roads…', need: LoadNeed.START };
@@ -147,5 +148,33 @@ describe('loading lines', () => {
     const order = shuffledJokes(makeRnd(7));
     expect([...order].sort()).toEqual([...LOADING_JOKES].sort());
     expect(order).not.toEqual(LOADING_JOKES);
+  });
+});
+
+describe('loading scenarios', () => {
+  it('simulates nothing without ?loading=', () => {
+    const { simulation, unknown } = parseLoadingScenarios(null);
+    expect(simulation.scenarios).toEqual([]);
+    expect(simulation.stepDelayMs(LoadPartId.ROADS)).toBe(0);
+    expect(simulation.physics).toEqual({ delayMs: 0, fails: false });
+    expect(simulation.models).toEqual({ delayMs: 0, fails: false });
+    expect(unknown).toEqual([]);
+  });
+
+  it('combines scenarios with commas, and names the words it does not know', () => {
+    const { simulation, unknown } = parseLoadingScenarios(
+      `${LoadingScenario.SLOW}, ${LoadingScenario.SLOW_GRAPHICS},${LoadingScenario.NO_PHYSICS},fast`,
+    );
+    expect(simulation.stepDelayMs(LoadPartId.ROADS)).toBeGreaterThan(0);
+    expect(simulation.stepDelayMs(LoadPartId.RENDERER)).toBeGreaterThan(simulation.stepDelayMs(LoadPartId.ROADS));
+    expect(simulation.physics.fails).toBe(true);
+    expect(simulation.models.fails).toBe(false);
+    expect(unknown).toEqual(['fast']);
+  });
+
+  it('slows the car models, or fails them', () => {
+    expect(parseLoadingScenarios(LoadingScenario.SLOW_MODELS).simulation.models).toMatchObject({ fails: false });
+    expect(parseLoadingScenarios(LoadingScenario.SLOW_MODELS).simulation.models.delayMs).toBeGreaterThan(0);
+    expect(parseLoadingScenarios(LoadingScenario.NO_MODELS).simulation.models.fails).toBe(true);
   });
 });
