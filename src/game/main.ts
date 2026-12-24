@@ -401,6 +401,8 @@ let startTap: MouseEvent | null = null;
 const keepStartTap = (e: MouseEvent) => { startTap = e; loadingView.keepStart(); };
 // A start that fails hands back a fresh canvas for the WebGLRenderer made in its place (startOnCanvas says why)
 $('go').addEventListener('click', keepStartTap);
+// a tap before this code had arrived: the page marked Start with how it was pressed (its markEarlyTap)
+const earlyTap = ($('go') as HTMLButtonElement).dataset.tapped; if (earlyTap !== undefined) keepStartTap(new PointerEvent('click', { pointerType: earlyTap }));
 // ?lab=multiplayer&net=relay: what joining tells the relay shows above Start before Start can be tapped, so a tap kept above was made with it in view (net/start.ts takes the line over, and joins only after Start)
 if (lab.on('multiplayer') && new URLSearchParams(location.search).get(NetParam.NET) === Connector.RELAY) { const line = document.createElement('p'); line.id = JOIN_NOTICE_ID; line.className = 'fine'; line.textContent = joinLine(relayNotice()); $('go').before(line); }
 // ---------- settings: the player's, saved in the browser (src/game/settings.svelte.ts, #78) ----------
@@ -996,7 +998,7 @@ registerTunableCommands(commands, tunables, DEV ? () => {
   return 'Tuning panel open: changes apply at once, and tune panel opens it again.';
 } : undefined);
 // the builder (#779): keys come from the unedited data, so the printed edits match the list in world/edits.ts
-// the dev server (vite.config.ts) writes both lists in one request; the page is not reloaded. A build without it, such as a preview, answers 404
+// the dev server (tools/game-vite.ts) writes both lists in one request; the page is not reloaded. A build without it, such as a preview, answers 404
 // resolves once the file is written; rejects with the reason when the dev server refuses or can't be reached
 const saveBuildingEdits = async (edits: BuildingEdit[], furnitureEdits: FurnitureOverride[] = []) => {
   const r = await fetch('/__builder/edit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ buildings: edits, furniture: furnitureEdits }) });
@@ -1386,7 +1388,7 @@ $('go').removeEventListener('click', keepStartTap);   // the rest of the setup r
 $('go').addEventListener('click', startGame);
 $('go').addEventListener('click', runLinkLines);   // after Start, so a line such as enter meets a started game
 commands.use((_call, next) => { try { return next(); } finally { loop.redraw(); } });   // a command run while paused shows what it changed (time, go, car, tp, …)
-if (startTap) { startGame(startTap); sounds.unlock(); runLinkLines(); }   // the kept tap was a click, so the browser lets the sound start now (a click after Start does it otherwise)
+if (startTap) { startGame(startTap); sounds.unlock(); runLinkLines(); }   // sound may start from the kept tap if it was recent enough for the browser; the next click starts it otherwise
 // ---------- capture hook: with ?capture, the game's internals for the teaser and poster rig (src/game/capture-hook.ts, tools/trailer) ----------
 // before the first frame, so the rig's camera is in place for it
 installCaptureHook({ THREE, renderer, camera, game, view, player, cameraTarget: () => loop.cameraTarget, cars, keys: input.keys, joy: input.joy, D, R, nodes: roads.junctions, nodeKey, driveable: roads.driveable, hAt,

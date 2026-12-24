@@ -10,14 +10,14 @@ const WORK = path.join(__dirname, '.work');
 const START_MS = Date.UTC(2026, 6, 15, 8);
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
-// Builds the site from this checkout (the game is its route at play/, #1268) and serves dist/ on this computer, as a
+// Builds the site from this checkout (the game is its route at play/, #1268) and serves it on this computer, as a
 // SvelteKit page needs a server, not file://. Returns the game's address. Opened with ?capture, it puts its internals on
 // window.__G and calls window.__cam before each frame (src/game/capture-hook.ts).
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
   '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.woff': 'font/woff', '.txt': 'text/plain', '.png': 'image/png', '.jpg': 'image/jpeg' };
 async function buildCaptureCopy() {
-  require('child_process').execFileSync('pnpm', ['--filter', './site', 'build'], { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] });
-  const dist = path.join(ROOT, 'dist');
+  const dist = path.join(WORK, 'site'); // its own copy, so a capture never overwrites the dist/ someone is testing
+  require('child_process').execFileSync('pnpm', ['--filter', './site', 'build'], { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, SITE_OUT: dist } });
   const server = require('http').createServer((req, res) => {
     let file;
     try { file = path.join(dist, decodeURIComponent(new URL(req.url, 'http://x').pathname)); } catch { res.writeHead(400).end(); return; }

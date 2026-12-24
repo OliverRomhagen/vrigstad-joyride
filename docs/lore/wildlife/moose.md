@@ -1,10 +1,10 @@
 ---
 title: Moose
 kind: animal
-model: moose # the 3D model the wiki shows (wiki/src/lib/npc-models.ts)
+model: moose # the 3D model the wiki shows (site/src/lib/npc-models.ts)
 summary: The forest's moose graze by the lake and along the country roads, just off the road.
 tags: [animals]
-facts: [moose-hit] # wiki/src/lib/game-tables.ts, read from the game's moose
+facts: [moose-hit] # site/src/lib/game-tables.ts, read from the game's moose
 ---
 
 Småland has more moose than people would like on its roads, and Vrigstad is no different. Outside the village, by [Slättsjön](../places/slattsjon.md) and along the country roads, you'll come across them grazing at the roadside, just off the road.

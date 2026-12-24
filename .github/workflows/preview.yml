@@ -23,7 +23,7 @@ jobs:
       contents: write
       pull-requests: write
     env:
-      # before every page's title, the game's, the map's and the site's, so the tab says it's this PR's preview (vite.config.ts)
+      # before every page's title, the game's, the map's and the site's, so the tab says it's this PR's preview (site/src/lib/site.ts)
       SITE_LABEL: PR ${{ github.event.number }}
     steps:
       # Compares what the PR should have now with what gh-pages has, rather than trusting the event: labeled, edited and

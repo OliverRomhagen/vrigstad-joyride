@@ -2,7 +2,7 @@
 title: Time of day
 summary: Vrigstad keeps Swedish time, so the dark comes when it does there. When things open, and how to pick your own hour.
 tags: [time, night]
-facts: [kiosk-hours, skroten-hours] # wiki/src/lib/game-tables.ts, read from the game's opening hours
+facts: [kiosk-hours, skroten-hours] # site/src/lib/game-tables.ts, read from the game's opening hours
 ---
 
 The game keeps Swedish time. The sun, the dark and the moon are where they are in Vrigstad right now, so in summer the evenings are long and light, and in winter it's dark by the afternoon.

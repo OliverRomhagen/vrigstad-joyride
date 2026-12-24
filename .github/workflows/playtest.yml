@@ -30,11 +30,11 @@ jobs:
     outputs:
       merged: ${{ steps.merge.outputs.merged }}
     env:
-      # The build's stamp (vite.config.ts keeps 7 characters). HEAD is a merge commit that exists only on this runner,
+      # The build's stamp (tools/game-vite.ts keeps 7 characters). HEAD is a merge commit that exists only on this runner,
       # and main's commit would make the playtest look like the live site, so it names the run; the summary lists the
       # commit of main and of each PR it was built from.
       BUILD_SHA: pt-${{ github.run_number }}
-      # before every page's title, the game's, the map's and the site's, so the tab says it's the playtest (vite.config.ts)
+      # before every page's title, the game's, the map's and the site's, so the tab says it's the playtest (site/src/lib/site.ts)
       SITE_LABEL: Playtest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

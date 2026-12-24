@@ -26,10 +26,10 @@ beforeNavigate(({ from, to, cancel, willUnload }) => {
 
 // The page's own address on the live site, whatever build this is: a preview's copy of a page names the live one, so a search
 // engine that finds the copy credits the original, and a link shared from a preview shows the live page's address
-// resolve('/') is relative while the pages prerender (../../ on a page two folders down), so against the page's own address it
+// resolve('/(site)') is relative while the pages prerender (../../ on a page two folders down), so against the page's own address it
 // gives the base path: / live, /pr-preview/pr-<n>/ in a preview
 const canonical = $derived(
-  `${LIVE_SITE_URL}${page.url.pathname.slice(new URL(resolve('/'), page.url.href).pathname.length)}`,
+  `${LIVE_SITE_URL}${page.url.pathname.slice(new URL(resolve('/(site)'), page.url.href).pathname.length)}`,
 );
 // the picture a shared link shows (Open Graph, and X's large card): the poster's chase, framed wide, from tools/trailer/share-card.js.
 // On the live site, as only the deploy copies media/ next to the pages. A page can give its own after this one.
@@ -37,6 +37,10 @@ const SHARE_CARD = `${LIVE_SITE_URL}media/share-card.jpg`;
 </script>
 
 <svelte:head>
+  <!-- the game and the map give their own, which reaches into a notched phone's corners; one tag a page, in its HTML -->
+  {#if !isPlay(page.route.id)}
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+  {/if}
   {#if !SEARCHABLE || page.error}
     <meta name="robots" content="noindex">
   {:else}

@@ -1,6 +1,6 @@
 <script lang="ts">
-// The game, at /play/ (#1268): drawn only in the browser (../+layout.ts), started by src/game/main.ts.
-// Its markup is the page's elements, which its code finds by id once they are on the page, and its styles are global.
+// The game, at /play/ (#1268): its markup is prerendered, so the intro and a shared link's card are there before any script,
+// and src/game/main.ts starts in the browser, finding the page's elements by id. Its styles are global.
 import { onMount } from 'svelte';
 import { tabTitle } from '#lib/site';
 import './game.css';
@@ -11,8 +11,16 @@ const TITLE = 'Play Vrigstad Joyride';
 const DESCRIPTION = 'Drive a borrowed Volvo 240 through the real village of Vrigstad, Sweden, and outrun the police. Free in your browser.';
 
 onMount(() => {
+  if (import.meta.env.SSR) return; // keeps the game out of the prerender's own build
   import('#game/main').catch(err => console.error(err));
 });
+
+// A tap on Start before the game's code has arrived marks the button with how it was pressed, and the game starts from it
+// once it can (keepStartTap in main.ts), as a tap while the world builds is kept
+const markEarlyTap = (e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
+  const go = e.currentTarget;
+  if (go.dataset.tapped === undefined) go.dataset.tapped = e instanceof PointerEvent ? e.pointerType : '';
+};
 </script>
 
 <svelte:head>
@@ -87,7 +95,7 @@ onMount(() => {
         <dt>Lie low</dt><dd>Go inside a safehouse (green house on the minimap) for a minute</dd>
         <dt>Back to Torget</dt><dd>R</dd>
       </dl>
-      <button type="button" id="go" data-loading>Loading…</button><!-- its text is START_TEXT's, src/game/ui/loading.svelte.ts -->
+      <button type="button" id="go" data-loading onclick={markEarlyTap}>Loading…</button><!-- its text is START_TEXT's, src/game/ui/loading.svelte.ts -->
       <p id="credits" class="fine">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Elevation: Mapzen terrain tiles. Vehicle models by Axel Tidehorn, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; tractor model by Axel Tidehorn, created with Meshy, CC BY 4.0 (<a href="media/vehicles/NOTICE.txt" target="_blank" rel="noopener">sources and licence</a>).</p>
     </div>
   </div>

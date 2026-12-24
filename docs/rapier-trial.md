@@ -117,7 +117,7 @@ A place to try the weapons on targets that fall (#545): a round lends you the pi
 ## How we decide
 
 - **Keep Rapier** if the shots fit #510's budget, the mailbox feels right, and the download is acceptable on a phone. Then #510 uses Rapier's casts instead of its own grid, and the crashes, the flying furniture and the falling people build on it.
-- **Drop it** if the download or the frame time costs a phone too much, or if keeping its bodies in step with our arcade cars is a fight. Then #510 goes ahead as written, and collisions stay hand-written for now. Dropping it also takes `vendor/rapier.mjs` out of `vite.config.ts`, with the dependency.
+- **Drop it** if the download or the frame time costs a phone too much, or if keeping its bodies in step with our arcade cars is a fight. Then #510 goes ahead as written, and collisions stay hand-written for now. Dropping it also takes `vendor/rapier.mjs` out of `tools/game-vite.ts`, with the dependency.
 
 Either way, the numbers go in #54, and the decision replaces "No physics engine yet" in ARCHITECTURE.md (Decisions).
 

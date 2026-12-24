@@ -14,10 +14,13 @@ process.env.VITE_SITE_URL = (
   process.env.VITE_SITE_URL ?? `https://${readFileSync(new URL('../CNAME', import.meta.url), 'utf8').trim()}`
 ).replace(/\/?$/, '/');
 // which build this is, put before every page's title in the tab (lib/site.ts): `PR 681` or `Playtest`, from SITE_LABEL,
-// which the preview and playtest workflows set for the game's build too (../vite.config.ts); empty on the live site
+// which the preview and playtest workflows set; empty on the live site
 process.env.VITE_SITE_LABEL ??= process.env.SITE_LABEL ?? '';
 // the live wiki's address: docs/ links the wiki's own pages (not its Markdown ones) by it
 const LIVE_WIKI = `${process.env.VITE_SITE_URL}wiki/`;
+// where the built site goes: the repo's dist/, which CI deploys and the smoke tests serve; the trailer rig builds its own
+// copy elsewhere (SITE_OUT), so a capture never overwrites a dist/ someone is testing
+const OUT = process.env.SITE_OUT ?? '../dist';
 
 export default defineConfig({
   // the commit the pages are built from, which the game's console and test hook show (tools/game-vite.ts)
@@ -58,11 +61,11 @@ export default defineConfig({
       },
     }),
     sveltekit({
-      // the whole site, into the repo's dist/, which CI deploys: the marketing page at the root, the game at play/, the map
+      // the whole site, into OUT: the marketing page at the root, the game at play/, the map
       // at play/map.html and the wiki at wiki/ (#1268)
       adapter: adapter({
-        pages: '../dist',
-        assets: '../dist',
+        pages: OUT,
+        assets: OUT,
       }),
       extensions: [
         '.svelte',
@@ -86,8 +89,18 @@ export default defineConfig({
         '..',
       ],
     },
+    // a second worktree's dev server takes the next free port
     port: 5173,
-    strictPort: true,
+  },
+  build: {
+    rolldownOptions: {
+      output: {
+        // keep @license comments, so the bundled three.js keeps the MIT notice its licence asks for
+        comments: {
+          legal: true,
+        },
+      },
+    },
   },
   resolve: {
     // the game's own code, which the infoboxes, tables and garage show, its world code, data and fonts: one path to each,

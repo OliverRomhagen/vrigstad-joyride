@@ -1,6 +1,6 @@
 <script lang="ts">
-// The 3D map, at /play/map.html (#1268): drawn only in the browser (../../+layout.ts), started by src/map/main.ts.
-// Its markup is the page's elements, which its code finds by id once they are on the page, and its styles are global.
+// The 3D map, at /play/map.html (#1268): its markup is prerendered, and src/map/main.ts starts in the browser, finding
+// the page's elements by id. Its styles are global.
 import { onMount } from 'svelte';
 import { tabTitle } from '#lib/site';
 import './map.css';
@@ -9,6 +9,7 @@ const TITLE = 'Vrigstad in 3D';
 const DESCRIPTION = 'The village of Vrigstad, Sweden, in 3D: every building and street, from OpenStreetMap and elevation data.';
 
 onMount(() => {
+  if (import.meta.env.SSR) return; // keeps the map out of the prerender's own build
   import('../../../../../../src/map/main').catch(err => console.error(err));
 });
 </script>

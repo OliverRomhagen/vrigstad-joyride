@@ -16,7 +16,7 @@ const stackedRole = (t: { endsWithSentence?: boolean }, role: string) => (t.ends
 <Head title={entry.title} description={entry.summary} />
 
 <nav class="crumbs" aria-label="Breadcrumb">
-  <a href="{resolve('/wiki')}/">Wiki</a>
+  <a href="{resolve('/(site)/wiki')}/">Wiki</a>
   {#if data.section}
     <span aria-hidden="true">/</span><span>{data.section}</span>
   {/if}
@@ -80,7 +80,7 @@ const stackedRole = (t: { endsWithSentence?: boolean }, role: string) => (t.ends
         <h2 id={LINKED_FROM_ID}>Linked from</h2>
         <ul>
           {#each data.backlinks as b (b.slug)}
-            <li><a href={resolve('/wiki/[...slug]', { slug: b.slug })}>{b.title}</a></li>
+            <li><a href={resolve('/(site)/wiki/[...slug]', { slug: b.slug })}>{b.title}</a></li>
           {/each}
         </ul>
       </aside>

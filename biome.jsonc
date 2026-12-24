@@ -28,7 +28,7 @@
     "useEditorconfig": true,
     "lineWidth": 120
   },
-  // __BUILD__ is the commit sha that vite.config.ts writes into the pages (src/build.d.ts).
+  // __BUILD__ is the commit sha that tools/game-vite.ts writes into the pages (src/build.d.ts).
   "javascript": {
     "formatter": {
       "quoteStyle": "single",

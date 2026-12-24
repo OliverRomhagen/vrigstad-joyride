@@ -90,7 +90,7 @@ const focus = (el: HTMLElement) => el.focus({ preventScroll: true });
         {/if}
         <div class="row">
           <button class="btn go" type="button" onclick={() => getaway?.start()} {@attach focus}>Again</button>
-          <a class="btn" href={GAME_URL}>Play the real thing</a>
+          <a class="btn" href={GAME_URL} rel="external">Play the real thing</a>
         </div>
       </div>
     </div>

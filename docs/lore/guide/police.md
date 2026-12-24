@@ -2,7 +2,7 @@
 title: The police
 summary: Stars, losing the police, lying low in a safehouse, and what Gripen! costs.
 tags: [police, stars]
-facts: [most-stars, evade, lie-low, fine] # wiki/src/lib/game-tables.ts, read from the game's police and safehouse rules
+facts: [most-stars, evade, lie-low, fine] # site/src/lib/game-tables.ts, read from the game's police and safehouse rules
 ---
 
 Vrigstad's police are patient. They come when someone calls them, they follow you as long as they have to, and then they go back to their coffee.

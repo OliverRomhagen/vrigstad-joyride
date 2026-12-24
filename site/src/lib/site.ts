@@ -4,7 +4,7 @@ import { resolve } from '$app/paths';
 // The game and the map are routes of this app (#1268), under the site's own base path (/ on vrigstad-joyride.se, a PR
 // preview's /pr-preview/pr-<n>/), in dev as in a build: the game at play/, the map beside it at play/map.html. With its last
 // slash added, as every link here goes on straight after it (`${SITE_URL}play/`).
-const SITE_URL = resolve('/').replace(/\/?$/, '/');
+const SITE_URL = resolve('/(site)').replace(/\/?$/, '/');
 export const GAME_URL = `${SITE_URL}play/`;
 export const MAP_URL = `${GAME_URL}map.html`;
 // the live site, which serves what only the deploy puts there, such as media/

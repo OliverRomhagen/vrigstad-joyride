@@ -1,5 +1,5 @@
 // Rapier (#54, #751, docs/rapier-trial.md): loads Rapier and runs its world beside the game's own collisions. Rapier
-// comes as a file of its own, vendor/rapier.mjs beside the page (vite.config.ts), fetched once the page has loaded: an
+// comes as a file of its own, play/vendor/rapier.mjs beside the page (tools/game-vite.ts), fetched once the page has loaded: an
 // ordinary import would put its 1.65 MB inside the page, and the game would wait for it before it could start.
 import * as THREE from 'three';
 import type { WorldData } from '#world/data';

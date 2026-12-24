@@ -9,6 +9,9 @@
       "#lib/*": [
         "./src/lib/*"
       ],
+      "#game/main": [
+        "./src/game-entry.d.ts"
+      ],
       "#game/*": [
         "../src/game/*"
       ],
@@ -24,6 +27,7 @@
     }
   },
   "include": [
+    "../src/build.d.ts",
     "src",
     "*"
   ]

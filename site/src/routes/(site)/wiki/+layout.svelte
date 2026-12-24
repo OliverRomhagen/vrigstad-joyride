@@ -14,6 +14,7 @@ import { GAME_URL } from '#lib/site';
 import { goto, onNavigate } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { page } from '$app/state';
+import type { RouteId } from '$app/types';
 
 let { data, children } = $props();
 
@@ -24,7 +25,7 @@ const scrolled = $derived(scrollY > 16);
 
 // by route, not by path: while prerendering, SvelteKit's paths are relative ('./garage'), so a page's pathname never equals
 // resolve()'s, and the HTML would get the wrong frame and no aria-current until the page hydrates
-const here = (route: string, slug?: string) =>
+const here = (route: RouteId, slug?: string) =>
   page.route.id === route && (slug === undefined || page.params.slug === slug);
 
 // The sidebar's filter: a few words narrow its list to the pages that have them (lib/filter.ts). The sidebar and the phone's
@@ -37,10 +38,10 @@ const sections = $derived(
     .filter(g => g.entries.length),
 );
 // the wiki's pages that aren't lore pages, which the filter finds by their title
-const GAME_PAGES = [
-  { title: 'The map', href: resolve('/wiki/map'), route: '/wiki/map' },
-  { title: 'The garage', href: resolve('/wiki/garage') },
-  { title: 'About the game', href: resolve('/') },
+const GAME_PAGES: { title: string; href: string; route?: RouteId }[] = [
+  { title: 'The map', href: resolve('/(site)/wiki/map'), route: '/(site)/wiki/map' },
+  { title: 'The garage', href: resolve('/(site)/wiki/garage') },
+  { title: 'About the game', href: resolve('/(site)') },
 ];
 const gamePages = $derived(GAME_PAGES.filter(p => matchesFilter(query, p)));
 const found = $derived(sections.reduce((n, g) => n + g.entries.length, 0) + gamePages.length);
@@ -112,7 +113,7 @@ const wide = new MediaQuery('width > 47.5em');
 // transitions, or a visitor who asks for less motion, gets the plain change of page; so does every other navigation, which
 // stays instant, and the drawer, which isn't a change of page.
 onNavigate(navigation => {
-  const garage = navigation.to?.route.id === '/wiki/garage' || navigation.from?.route.id === '/wiki/garage';
+  const garage = navigation.to?.route.id === '/(site)/wiki/garage' || navigation.from?.route.id === '/(site)/wiki/garage';
   if (!garage || navigation.shallow || !document.startViewTransition) return;
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const root = document.documentElement;
@@ -209,8 +210,8 @@ function drawer(dialog: HTMLDialogElement) {
       {#each g.entries as p (p.slug)}
         <li>
           <a
-            href={resolve('/wiki/[...slug]', { slug: p.slug })}
-            aria-current={here('/wiki/[...slug]', p.slug) ? 'page' : undefined}
+            href={resolve('/(site)/wiki/[...slug]', { slug: p.slug })}
+            aria-current={here('/(site)/wiki/[...slug]', p.slug) ? 'page' : undefined}
             onkeydown={stepThroughList}
             >{p.title}</a
           >
@@ -232,7 +233,7 @@ function drawer(dialog: HTMLDialogElement) {
   {/if}
 {/snippet}
 
-{#if here('/wiki/garage')}
+{#if here('/(site)/wiki/garage')}
   <!-- the garage is a scene that fills the window: no wiki frame around it -->
   {@render children()}
 {:else}
@@ -242,9 +243,9 @@ function drawer(dialog: HTMLDialogElement) {
   <div class="page">
     <div class="shell">
       <header class={['top', { scrolled }]}>
-        <a class="brand" href="{resolve('/wiki')}/"><span lang="sv">Vrigstad</span> <b>wiki</b></a>
+        <a class="brand" href="{resolve('/(site)/wiki')}/"><span lang="sv">Vrigstad</span> <b>wiki</b></a>
         <!-- the way back to the front page, beside the way to the game; a phone has it in the drawer -->
-        <a class="home" href={resolve('/')}><House size="1em" strokeWidth={2.5} /> Front page</a>
+        <a class="home" href={resolve('/(site)')}><House size="1em" strokeWidth={2.5} /> Front page</a>
         <a class="play" rel="external" href={GAME_URL}
           >Play<span class="play-long"> the game</span> <ArrowRight size="1em" strokeWidth={2.5} /></a
         >
@@ -302,7 +303,7 @@ function drawer(dialog: HTMLDialogElement) {
           <X size="1em" strokeWidth={2.5} /> Close
         </button>
       </div>
-      <a class="home" href={resolve('/')}><House size="1em" strokeWidth={2.5} /> Front page</a>
+      <a class="home" href={resolve('/(site)')}><House size="1em" strokeWidth={2.5} /> Front page</a>
       {@render links()}
     </nav>
   </dialog>

@@ -11,10 +11,7 @@ import { test, watchErrors } from './render-helpers.js';
 const HOME = 'dist/wiki/index.html';
 const builtForRoot =
   existsSync('dist/about.html') && existsSync(HOME) && !readFileSync(HOME, 'utf8').includes('assets: "/');
-test.skip(
-  !process.env.CI && !builtForRoot,
-  'the site is not built for the root: pnpm run build, with no BASE_PATH',
-);
+test.skip(!process.env.CI && !builtForRoot, 'the site is not built for the root: pnpm run build, with no BASE_PATH');
 
 test('wiki: the menu leads to a place with its map, a character in 3D and the garage, with no console errors', async ({
   page,
