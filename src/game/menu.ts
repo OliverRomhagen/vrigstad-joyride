@@ -57,13 +57,14 @@ export class MenuPlate {
     return this.kind;
   }
 
-  // items are [key, label]; the 'no' item is last and gets Esc
+  // items are [key, label]; the 'no' item is last and gets Esc. note: a plain line under the title, as HTML (a lab gateway's notice)
   openMenu = (
     kind: string,
     title: string,
     items: MenuItem[],
     pick: (k: string) => void,
     stay: (() => boolean) | null = null,
+    note: string | null = null,
   ) => {
     const { kmenu, panels } = this.g;
     this.nameIn = null;
@@ -71,6 +72,7 @@ export class MenuPlate {
       '<p id="kmenu-t">' +
       title +
       '</p>' +
+      (note ? '<p class="kmenu-note">' + note + '</p>' : '') +
       items
         .map(
           ([k, label], i) =>
