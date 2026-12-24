@@ -660,7 +660,7 @@ function pickUp(w: World, b: Body) {
   const p = w.player;
   p.held = b.id;
   b.state = PersonState.HELD;
-  b.thrown = false;
+  b.thrown = b.armed = false;
   b.vx = b.vy = b.vz = 0;
   b.tilt = 0;
   emit(w, FxKind.GRAB, b.x, b.y + b.h, b.z);
