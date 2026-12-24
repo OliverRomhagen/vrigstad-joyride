@@ -231,9 +231,8 @@ function shareTags(): Plugin {
 }
 
 // The pages live in src/ (index.html is the game, map.html the map) and build together into dist/play/, which CI deploys
-// to GitHub Pages under /play/ (.github/workflows/pages.yml). One build for both, so three.js and the code they share
-// is one hashed file a browser keeps until it changes, and each lab experiment's import() is a chunk of its own,
-// fetched only with its flag on (#1267). base './' makes every address relative to the page, so the same build works
+// to GitHub Pages under /play/ (.github/workflows/pages.yml). One build for both, so they share one copy of three.js and
+// their common code, and each lab experiment's import() is a chunk of its own, fetched only with its flag on (#1267). base './' makes every address relative to the page, so the same build works
 // at /play/ on the live site and under a preview's folder.
 export default defineConfig({
   root: 'src',
@@ -254,8 +253,9 @@ export default defineConfig({
         comments: {
           legal: true,
         },
-        // The shared files are cut by how often they change, so a deploy that changes only the game's code leaves the
-        // rest cached: three.js until it is upgraded, the other packages until one is, the village's data until the map is rebuilt.
+        // The shared files are cut by how often they change, so their names stay the same until three.js is upgraded, another
+        // package changes or the map is rebuilt. GitHub Pages still sends them again after every deploy, as it stamps each file
+        // with the deploy's time; a host that lets a browser keep them is #2255.
         codeSplitting: {
           groups: [
             {
