@@ -12,7 +12,8 @@ const full = $derived(tabTitle(title ? `${title} · ${SITE}` : SITE));
 <svelte:head>
   <title>{full}</title>
   <meta property="og:title" content={title ?? SITE}>
-  <meta property="og:site_name" content={SITE}>
+  <!-- the whole site's name, as the front page, the game and the map give it -->
+  <meta property="og:site_name" content="Vrigstad Joyride">
   <meta property="og:type" content="article">
   {#if description}
     <meta name="description" content={description}>

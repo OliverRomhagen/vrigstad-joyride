@@ -88,6 +88,38 @@ const OLD_GAME_LINK_REDIRECT =
   '<script>(function(){for(var k of new URLSearchParams(location.search).keys())' +
   "if(!/^utm_|^(fbclid|gclid|ref)$/.test(k)){location.replace(location.pathname.replace(/[^/]*$/,'')+'play/'+location.search+location.hash);return}})()<" +
   '/script>';
+
+// What the page is about, for search engines (schema.org, as JSON-LD): the game itself, free in a browser, with its Discord and
+// source as its other homes, and the site. Every value is ours and fixed, and '<' is escaped so nothing in it can end the script.
+const DESCRIPTION =
+  'An open-world driving game set in the real village of Vrigstad, Sweden. Borrow a Volvo 240 and outrun the police. Free in your browser.';
+const STRUCTURED_DATA =
+  `<script type="application/ld+json">${JSON.stringify({
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'VideoGame',
+        name: 'Vrigstad Joyride',
+        url: LIVE_SITE_URL,
+        description: DESCRIPTION,
+        image: `${LIVE_MEDIA_URL}share-card.jpg`,
+        genre: ['Driving', 'Open world'],
+        gamePlatform: 'Web browser',
+        applicationCategory: 'GameApplication',
+        operatingSystem: 'Any',
+        inLanguage: 'en',
+        isAccessibleForFree: true,
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'SEK' },
+        contentLocation: {
+          '@type': 'Place',
+          name: 'Vrigstad, Sweden',
+          geo: { '@type': 'GeoCoordinates', latitude: 57.3555, longitude: 14.4756 },
+        },
+        sameAs: [DISCORD_URL, SOURCE_URL],
+      },
+      { '@type': 'WebSite', name: 'Vrigstad Joyride', url: LIVE_SITE_URL },
+    ],
+  }).replaceAll('<', '\\u003c')}<` + '/script>';
 </script>
 
 <svelte:head>
@@ -96,16 +128,16 @@ const OLD_GAME_LINK_REDIRECT =
   <title>{tabTitle('Vrigstad Joyride')}</title>
   <!-- a phone's browser bar in the top of the hero's sky (--sky-top in landing.css) -->
   <meta name="theme-color" content="#34495a">
-  <meta
-    name="description"
-    content="An open-world driving game set in the real village of Vrigstad, Sweden. Borrow a Volvo 240 and outrun the police. Free in your browser."
-  >
+  <meta name="description" content={DESCRIPTION}>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Vrigstad Joyride">
   <meta property="og:title" content="Vrigstad Joyride: nothing ever happens here">
   <meta
     property="og:description"
     content="Every building and real street in Vrigstad, one borrowed Volvo 240. Free in your browser."
   >
-  <meta property="og:image" content="{LIVE_MEDIA_URL}poster.png">
+  <!-- {@html}: built above from fixed values of ours, with '<' escaped -->
+  {@html STRUCTURED_DATA}
 </svelte:head>
 
 <div class={['landing', { sirens: heroStars === 3 }]}>
