@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Person } from '#game/render/models';
+import { MeleeMove } from '#game/sim/melee';
 import { SHOVEL, SHOVEL_HOLD_M, SHOVEL_LENGTH_M } from '#game/sim/shovel';
 
 // models.ts draws its blob shadow on a canvas as it loads: one whose 2D context draws nothing, as worn-items.test.ts does
@@ -46,6 +47,23 @@ describe('carrying the shovel at your side', () => {
         expect(blade.y).toBeGreaterThan(0.02); // feet at y 0
         expect(blade.z).toBeLessThan(0); // in front
       }
+    });
+
+  for (const [name, body] of [
+    ['the box person', () => playerPerson()],
+    ['Kaparen', () => kaparenParts(false)],
+  ] as const)
+    it(`swinging it keeps the blade above the ground all the way through, and ends facing ahead, for ${name}`, () => {
+      const m = body(),
+        pose = new PlayerPose(m);
+      for (let k = 0; k <= 1.0001; k += 0.05) {
+        const at = pose.swing(MeleeMove.SHOVEL, k, SHOVEL.id),
+          blade = onShaft(m.arms![1], SHOVEL_LENGTH_M),
+          // the loop leans the body about the feet (rotation x by at.lean): forward lowers what is in front
+          y = blade.y * Math.cos(at.lean) - blade.z * Math.sin(at.lean);
+        expect(y, `at ${k.toFixed(2)}`).toBeGreaterThan(0.02);
+      }
+      expect(pose.swing(MeleeMove.SHOVEL, 1, SHOVEL.id).twist).toBeCloseTo(0);
     });
 
   it('shows nothing for an item with no model of its own', () => {

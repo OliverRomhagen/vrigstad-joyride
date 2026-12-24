@@ -24,6 +24,7 @@ import { type Commands, refuse, UsageError } from './commands';
 import type { Emoting } from './emotes';
 import { damageCar } from './health';
 import { type Control, type Input, MouseButton } from './input';
+import { type Melee, MeleeButton } from './melee';
 import type { Npc } from './pedestrians';
 import type { PlayerState } from './player';
 import type { Ragdolls } from './ragdolls';
@@ -375,6 +376,11 @@ export interface PickadollDeps {
   landed?(x: number, y: number, z: number, kind: HitKind): void;
   /** a shot of yours hit `car`: its crew turns on you (lab crews, #2136) */
   shotCar?(car: RenderedCar): void;
+  /**
+   * fighting up close (lab melee, #2185), handed the trigger and the aim while no weapon is out: on Hands they shove and
+   * kick, with the shovel in your hands the trigger swings it. Null with the lab off, when they do nothing there
+   */
+  readonly melee?: Pick<Melee, 'press'> | null;
 }
 
 // a car as something moving on the ground, written into `o`: where it is, its nose (rad) and its velocity (m/s), from its
@@ -551,16 +557,18 @@ export class Pickadoll {
     };
     // The controls, through the game's input: the left mouse button or X fires, the right one aims while held, C keeps
     // aiming on, Q changes the weapon (Hands among them), G its ammo, and H on foot goes to Hands and back. A press of the
-    // trigger is kept a moment (pulledS); on Hands it does nothing
+    // trigger is kept a moment (pulledS); on Hands it does nothing, but with lab melee it shoves and the aim kicks, and
+    // with the shovel in your hands the trigger swings it
     this.trigger = g.input.addControl({
       codes: [LAB_KEYS.FIRE.code],
       mouseButton: MouseButton.LEFT,
       press: () => {
         if (!this.holstered) this.pulledS = 0;
+        else this.swing(MeleeButton.HIT);
       },
     });
-    this.aimHold = g.input.addControl({ mouseButton: MouseButton.RIGHT });
-    g.input.addControl({ codes: [LAB_KEYS.AIM.code], press: () => this.runFromInput(LAB_COMMANDS.AIM) });
+    this.aimHold = g.input.addControl({ mouseButton: MouseButton.RIGHT, press: () => this.swing(MeleeButton.KICK) });
+    g.input.addControl({ codes: [LAB_KEYS.AIM.code], press: () => this.aimOrKick() });
     g.input.addControl({
       codes: [LAB_KEYS.WEAPON.code],
       press: () => this.holdWheel(!!this.g.input.keys.run),
@@ -620,7 +628,7 @@ export class Pickadoll {
           ammo: LAB_KEYS.AMMO.label,
         },
         holdTrigger: button => this.trigger.hold(button),
-        toggleAim: () => this.runFromInput(LAB_COMMANDS.AIM),
+        toggleAim: () => this.aimOrKick(),
         holdWheel: () => {
           this.holdWheel();
           buttonHold.dispatchEvent(new Event('pointerdown'));
@@ -823,8 +831,28 @@ export class Pickadoll {
     this.pickWeapon(weapon);
   }
 
+  // a press of the trigger or the aim while no weapon is out, handed to melee (lab melee) when you can move
+  private swing(button: MeleeButton) {
+    if (!this.canSwing || !this.g.melee?.press(button)) return false;
+    this.g.player.emote = null; // as a shot ends one
+    return true;
+  }
+
+  // on Hands, on foot, with nothing else taking the press: the wheel open picks from it instead, as it keeps a pull from firing
+  private get canSwing() {
+    return !!this.g.melee && this.holstered && this.ready && !this.g.game.inCar && !this.wheel.open;
+  }
+
+  // C and the Aim button: aiming with a weapon out, a kick on Hands with lab melee; in a car the aim command still says
+  // why there's nothing to aim with
+  private aimOrKick() {
+    if (this.canSwing) this.swing(MeleeButton.KICK);
+    else this.runFromInput(LAB_COMMANDS.AIM);
+  }
+
   private drawHud() {
-    const isShown = this.ownsWeapon || this.lent !== null; // nothing to take out, nothing to show
+    // nothing to take out, nothing to show; with lab melee, Fire and Aim on Hands shove and kick, so they show
+    const isShown = this.ownsWeapon || this.lent !== null || !!this.g.melee;
     // the Fire and weapon buttons go with the rest: a finger still on one never lets go there, so it is let go here
     if (!isShown && this.hud.isShown) {
       this.trigger.dropAll();
@@ -2285,7 +2313,8 @@ export class Pickadoll {
   }
 
   // a light hit: they stumble back along (dx, dz) and stop to look; another hit while they stumble starts it again
-  private stagger(n: Npc, dx: number, dz: number) {
+  /** `n` flinches and steps back along (dx, dz), as a light hit makes them (melee's shove too) */
+  stagger(n: Npc, dx: number, dz: number) {
     let s = this.staggering.find(e => e.npc === n);
     if (!s) {
       s = { npc: n, leftS: 0, hopS: 0, dx: 0, dz: 0 };
