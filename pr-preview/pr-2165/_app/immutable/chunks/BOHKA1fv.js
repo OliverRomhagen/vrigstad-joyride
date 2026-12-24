@@ -1,0 +1,1 @@
+import{u as e}from"./BNgsF78X.js";import{c as t,y as n}from"./Togl_b7a.js";e.TRACK;var r=[[`Gästgivaregatan`,39.9,-43.6],[`Göransgatan`,-379.5,-157.8],[`Sigfridsvägen`,340.2,271.5],[`Backgränd`,91.7,631.3]];n(t.u,t.v);export{r as t};
