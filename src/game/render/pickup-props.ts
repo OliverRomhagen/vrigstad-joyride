@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
 import type { Pickup } from '#game/sim/pickups';
-import { SHOVEL, SHOVEL_HOLD_M, SHOVEL_LENGTH_M, SHOVEL_PARTS } from '#game/sim/shovel';
+import { SHOVEL, SHOVEL_HOLD_M, SHOVEL_LEAN_RAD, SHOVEL_LENGTH_M, SHOVEL_PARTS } from '#game/sim/shovel';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
 import { boxGeo, cached, paintMat } from './models';
@@ -22,7 +22,7 @@ interface ModelSpec {
 
 /** The items with a model of their own, by id. */
 const HELD_MODELS: Readonly<Record<string, ModelSpec>> = {
-  [SHOVEL.id]: { parts: SHOVEL_PARTS, holdM: SHOVEL_HOLD_M, lengthM: SHOVEL_LENGTH_M, leanRad: 0.24 },
+  [SHOVEL.id]: { parts: SHOVEL_PARTS, holdM: SHOVEL_HOLD_M, lengthM: SHOVEL_LENGTH_M, leanRad: SHOVEL_LEAN_RAD },
 };
 
 interface HeldModel {

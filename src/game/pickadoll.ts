@@ -498,8 +498,10 @@ export class Pickadoll {
   private aimKept = false; // aiming was switched on with C or the Aim button
   // you start on Hands, the first slot: nothing in your hand, no crosshair, and the trigger and the aim do nothing yet
   // (a shove: #616). Q or the weapon button steps on from Hands through the weapons and back to it, and Shift+Q back the
-  // other way (Shift is also run: Q while running steps back); H on foot or the `holster`
-  // command jumps between Hands and the weapon held last (this.weapon). Whether one is out is the inventory's (holstered)
+  // other way (Shift is also run: Q while running steps back). The `holster` command jumps between Hands and the weapon
+  // held last (this.weapon); H on foot instead puts away what you hold or takes out what you put away last, the shovel
+  // as well as a weapon (main.ts, sim/inventory.ts handsLine), and runs `holster` only before anything was put away.
+  // Whether a weapon is out is the inventory's (holstered)
   private heldSeen: string | null = null; // what was in your hands when syncHands last looked
   private inCarSeen = false; // whether you were in a car when the HUD was last drawn: melee's buttons show on foot only
   private lent: Loadout | null = null; // what you held before a round at the range lent you the pickadoll, to give back

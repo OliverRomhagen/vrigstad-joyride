@@ -20,6 +20,9 @@ export const SHOVEL_HOLD_M = 0.45;
 /** How long it is, grip to the blade's edge (m): the blade's far end */
 export const SHOVEL_LENGTH_M = -(BLADE_Z - 0.26);
 
+/** How far its top tips back onto the fence or wall it leans on as it waits (rad): enough to rest on it, not so much it slides */
+export const SHOVEL_LEAN_RAD = 0.24;
+
 /**
  * The shovel's boxes, in metres: lying along −z from its D-grip at the origin, the blade flat (thin in y). Square
  * sections, so the ink draws four clean edges on the shaft rather than a stripe per facet; the blade is thicker than a
