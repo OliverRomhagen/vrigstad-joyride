@@ -5,7 +5,17 @@ import { test, watchErrors } from './render-helpers.js';
 
 // True when the page itself gave #gl a WebGL context. A canvas keeps one context type for life, so asking for '2d'
 // returns null only if a WebGL context already exists. (Asking for 'webgl' here would create one and always pass.)
+// The game paints between its setup steps (#542), so goto returns before the renderer exists: wait for the hook, which
+// comes after it, or the fail screen. Asking for '2d' sooner would take the canvas from the renderer. The map has no hook.
 async function expectWebGL(page) {
+  if (!new URL(page.url()).pathname.endsWith('map.html'))
+    await page.waitForFunction(
+      () => window.__joyride || document.getElementById('fail')?.checkVisibility(),
+      undefined,
+      {
+        polling: 100, // not on frames, which a test may hold
+      },
+    );
   await expect(page.locator('#fail')).toBeHidden();
   expect(await page.evaluate(() => document.getElementById('gl').getContext('2d'))).toBeNull();
 }
@@ -14,7 +24,11 @@ async function expectWebGL(page) {
 // kiosk tests don't walk there, a walk that depends on how many frames a slow runner draws (#481).
 const KIOSK_LUCKA_URL = '/play/?at=-13,28.5';
 
-const state = page => page.evaluate(() => window.__joyride.state());
+// The hook comes at the end of the setup, which paints between its steps (#542), so it isn't there yet when goto returns.
+const state = async page => {
+  await page.waitForFunction(() => window.__joyride, undefined, { polling: 100 }); // not on frames, which a test may hold
+  return page.evaluate(() => window.__joyride.state());
+};
 // Resolves after n rendered frames, so a test can let the game loop run a known number of times.
 const frames = (page, n) =>
   page.evaluate(
@@ -318,6 +332,8 @@ test.describe('game (index.html)', () => {
       };
     });
     await page.goto('/play/?dev'); // ?dev measures the steps read below
+    // a press while loading is kept and starts the game once it's ready, so wait for that: this test clicks while ready
+    await page.waitForFunction(() => window.__joyride?.state().loading.ready, undefined, { polling: 100 }); // frames are held
     const ready = await page.evaluate(() => {
       const plotsReady = () => window.__joyride.state().plots.ready,
         before = plotsReady();
@@ -501,6 +517,14 @@ test.describe('game (index.html)', () => {
     // no audio context before Start: a browser lets sound begin only from a click (#580)
     expect(await state(page)).toMatchObject({ started: false, inCar: false, sound: { context: 'none', started: 0 } });
     await expect(page.getByRole('link', { name: 'CC BY 4.0' })).toBeVisible(); // in the intro, so before Start
+    // the hook comes at the end of the setup, so every step Start waits for is in, and Start says so (#542)
+    const { loading } = await state(page);
+    expect(loading).toMatchObject({ ready: true, progress: 1 });
+    for (const id of ['heights', 'renderer', 'buildings', 'finishing'])
+      expect(loading.parts.find(p => p.id === id)?.status).toBe('done');
+    expect(loading.parts.map(p => p.id)).toEqual(expect.arrayContaining(['car-models', 'collision'])); // optional, registered by now
+    await expect(page.locator('#go')).not.toHaveAttribute('data-loading');
+    await expect(page.locator('#go')).toHaveText('Start');
     await page.screenshot({ path: testInfo.outputPath('game-intro.png') });
 
     // Start and the HUD come before the fleet details, so a fleet failure can't hide a broken Start.

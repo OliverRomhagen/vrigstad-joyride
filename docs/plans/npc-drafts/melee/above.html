@@ -1,0 +1,492 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Melee sandbox</title>
+<link rel="stylesheet" href="./melee.css">
+
+<div class="panel" id="panel">
+  <button type="button" class="fold" id="fold" aria-label="Fold the panel">–</button>
+  <h1>Melee sandbox</h1>
+  <div class="fold-away">
+    <div class="styles" id="styles"></div>
+    <p class="about" id="about"></p>
+    <ul class="keys" id="keys"></ul>
+    <div class="toggles">
+      <button type="button" id="t-pause"><kbd>H</kbd>Hit pause</button>
+      <button type="button" id="t-lunge"><kbd>L</kbd>Lunge</button>
+      <button type="button" id="t-sound"><kbd>M</kbd>Sound</button>
+      <button type="button" id="t-reset"><kbd>R</kbd>Reset</button>
+    </div>
+  </div>
+</div>
+<div class="score">
+  <div class="combo" id="combo"></div>
+  <div class="knocked" id="knocked">Knocked over: 0</div>
+</div>
+<div class="pad">
+  <div class="stick" id="stick">
+    <div class="stick-base" id="stick-base"><div class="stick-knob" id="stick-knob"></div></div>
+  </div>
+  <div class="buttons">
+    <button type="button" id="b-dodge">Dodge</button>
+    <button type="button" id="b-jump">Jump</button>
+    <button type="button" id="b-special">Special</button>
+    <button type="button" class="hit" id="b-hit">Hit</button>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { toonGradient } from '/src/game/render/toon-style.ts';
+import { col, LEGACY_LIGHT, srgb } from '/src/world/three-legacy.ts';
+import {
+  Button,
+  drop,
+  Effects,
+  makeProp,
+  makeWalls,
+  orient,
+  Pad,
+  Sound,
+  STAR,
+  STYLES,
+  starMaterial,
+} from './melee-kit.ts';
+import { Action, ARENA_M, FIXED_STEP_S, Kind, newWorld, PersonState, Style, SwingKind, step } from './melee-sim.ts';
+
+const COMMON_KEYS = [
+  ['WASD / arrows', 'move'],
+  ['Space', 'jump'],
+  ['Shift', 'dodge roll (cancels a swing)'],
+  ['Q / E', 'turn the camera'],
+];
+
+// ---------- the scene ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; // as the game's stage
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = srgb('#b9d3dc');
+scene.fog = new THREE.Fog(srgb('#b9d3dc'), 30, 60);
+const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 120);
+const sun = new THREE.DirectionalLight(0xffffff, 0.8 * LEGACY_LIGHT);
+sun.position.set(-8, 16, 6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 50 });
+sun.shadow.camera.updateProjectionMatrix(); // the shadow keeps three's ±5 m box without it
+scene.add(sun, new THREE.HemisphereLight(0xffffff, col('#7a8068'), 0.32 * LEGACY_LIGHT));
+
+const gradientMap = toonGradient();
+const materials = new Map();
+const toon = c => {
+  if (!materials.has(c)) materials.set(c, new THREE.MeshToonMaterial({ color: col(c), gradientMap }));
+  return materials.get(c);
+};
+const box = (w, h, d, c) => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), toon(c));
+  m.castShadow = true;
+  m.receiveShadow = true;
+  return m;
+};
+const cyl = (r0, r1, h, c, seg = 14) => {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg), toon(c));
+  m.castShadow = true;
+  return m;
+};
+
+// the ground: grass, with a paved square in the middle
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(ARENA_M * 2 + 2, ARENA_M * 2 + 2), toon('#6f8a48'));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+const square = new THREE.Mesh(new THREE.CircleGeometry(8.5, 48), toon('#a39a86'));
+square.rotation.x = -Math.PI / 2;
+square.position.y = 0.01;
+square.receiveShadow = true;
+scene.add(ground, square);
+
+// ---------- the people and the props ----------
+const SHIRTS = ['#7a3b3b', '#3f6b5a', '#5b5f8a', '#8a6d3b', '#6b4a6b', '#2f5f74', '#8c3f2a', '#4b6b2f', '#6d6d5e'];
+const PANTS = ['#2f3440', '#3b4a63', '#4a3f35', '#383838'];
+const SKINS = ['#e0b48f', '#c99a74', '#8d5f42', '#f0c9a5'];
+
+function makePerson(shirt, pants, skin, hair) {
+  const group = new THREE.Group();
+  const legL = new THREE.Group();
+  const legR = new THREE.Group();
+  for (const [leg, x] of [
+    [legL, -0.11],
+    [legR, 0.11],
+  ]) {
+    leg.position.set(x, -0.1, 0);
+    const m = box(0.17, 0.8, 0.19, pants);
+    m.position.y = -0.4;
+    leg.add(m);
+    group.add(leg);
+  }
+  const torso = box(0.52, 0.62, 0.3, shirt);
+  torso.position.y = 0.21;
+  const head = box(0.34, 0.34, 0.34, skin);
+  head.position.y = 0.7;
+  const top = box(0.36, 0.1, 0.36, hair);
+  top.position.y = 0.9;
+  const armL = new THREE.Group();
+  const armR = new THREE.Group();
+  for (const [arm, x] of [
+    [armL, -0.34],
+    [armR, 0.34],
+  ]) {
+    arm.position.set(x, 0.48, 0);
+    const m = box(0.15, 0.62, 0.17, shirt);
+    m.position.y = -0.28;
+    const hand = box(0.13, 0.12, 0.14, skin);
+    hand.position.y = -0.62;
+    arm.add(m, hand);
+    group.add(arm);
+  }
+  group.add(torso, head, top);
+  return { group, legL, legR, armL, armR, phase: 0 };
+}
+
+// the player: a mustard jacket, and in Snappy a tyre iron in the hand
+const me = makePerson('#b8892f', '#3b4a63', '#e0b48f', '#3a2a20');
+const iron = cyl(0.025, 0.025, 0.75, '#2e3136', 8);
+iron.rotation.x = Math.PI / 2;
+iron.position.set(0, -0.62, -0.3);
+me.armR.add(iron);
+scene.add(me.group);
+
+// ---------- effects and sound (melee-kit.ts) ----------
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const sounds = new Sound();
+const effects = new Effects(scene, camera, sounds);
+
+// ---------- the world, and drawing it ----------
+let style = Style.SNAPPY;
+const options = { hitPause: true, lunge: true };
+let world;
+let views = [];
+let wallGroup = null;
+
+const KEEP = new Set([STAR]); // shared by every dizzy star: never freed
+
+function buildWalls() {
+  if (wallGroup) drop(scene, wallGroup, KEEP);
+  wallGroup = makeWalls(world.walls, toon);
+  scene.add(wallGroup);
+}
+
+function reset() {
+  for (const v of views) {
+    drop(scene, v.group, KEEP);
+    for (const s of v.stars ?? []) scene.remove(s);
+  }
+  world = newWorld(style, options);
+  views = world.bodies.map((b, i) => {
+    if (b.kind === Kind.PERSON) {
+      const v = makePerson(
+        SHIRTS[i % SHIRTS.length],
+        PANTS[i % PANTS.length],
+        SKINS[i % SKINS.length],
+        i % 3 ? '#3a2a20' : '#b49a5c',
+      );
+      v.stars = [0, 1, 2].map(() => {
+        const s = new THREE.Mesh(STAR, starMaterial);
+        s.scale.setScalar(0.09);
+        s.visible = false;
+        scene.add(s);
+        return s;
+      });
+      scene.add(v.group);
+      return v;
+    }
+    const group = makeProp(b.kind, toon);
+    scene.add(group);
+    return { group };
+  });
+  buildWalls();
+  shownCombo = -1;
+}
+
+const _head = new THREE.Vector3();
+
+function walk(v, speed, dt) {
+  v.phase += speed * dt * 3.2;
+  const s = Math.min(1, speed / 3) * 0.7;
+  v.legL.rotation.x = Math.sin(v.phase) * s;
+  v.legR.rotation.x = -Math.sin(v.phase) * s;
+  v.armL.rotation.x = -Math.sin(v.phase) * s * 0.8;
+  v.armR.rotation.x = Math.sin(v.phase) * s * 0.8;
+  v.armL.rotation.z = 0;
+  v.armR.rotation.z = 0;
+}
+
+const ease = k => 1 - (1 - k) ** 3;
+let clock = 0;
+
+function drawPlayer(dt) {
+  const p = world.player;
+  const v = me;
+  iron.visible = style === Style.SNAPPY;
+  walk(v, p.onGround ? Math.hypot(p.vx, p.vz) : 0, dt);
+  let tilt = p.lean;
+  const tiltTo = p.heading;
+  let centre = 0.9;
+  const k = p.len ? Math.min(1, p.t / p.len) : 0;
+  if (p.action === Action.SWING) {
+    const swing = ease(Math.min(1, k * 1.8));
+    const arm = p.step === 1 && p.swingKind !== SwingKind.CLUB ? v.armL : v.armR;
+    if (p.swingKind === SwingKind.KICK) {
+      v.legR.rotation.x = -1.6 * Math.sin(Math.PI * k);
+    } else if (
+      (p.swingKind === SwingKind.CHAIN && p.step === 2) ||
+      p.swingKind === SwingKind.CLUB ||
+      p.swingKind === SwingKind.LAUNCH
+    ) {
+      // the finisher, the club and the launcher: both arms, overhead to down, or low to up for the launcher
+      const up = p.swingKind === SwingKind.LAUNCH;
+      const a = up ? 0.8 - swing * 3.6 : -3 + swing * 2.6;
+      v.armL.rotation.x = v.armR.rotation.x = a;
+    } else {
+      arm.rotation.x = 1.2 - swing * 2.9;
+      arm.rotation.z = (arm === v.armR ? -1 : 1) * swing * 0.5;
+    }
+    if (p.swingKind === SwingKind.HAYMAKER) tilt += Math.sin(Math.PI * k) * 0.45;
+  }
+  if (p.held >= 0) {
+    if (style === Style.FLOPPY) v.armL.rotation.x = v.armR.rotation.x = -1.5;
+    else if (p.action !== Action.SWING) v.armL.rotation.x = v.armR.rotation.x = -3.0;
+  }
+  if (p.action === Action.ROLL) {
+    tilt = Math.PI * 2 * k;
+    centre = 0.55;
+  } else if (p.action === Action.DROPKICK) {
+    tilt = -1.3;
+    v.legL.rotation.x = v.legR.rotation.x = -1.4;
+    centre = 0.6;
+  } else if (p.action === Action.DOWN) {
+    tilt = -Math.PI / 2;
+    centre = 0.2;
+  }
+  if (style === Style.FLOPPY && p.action !== Action.ROLL && p.action !== Action.DOWN) {
+    // a wobble: Gang Beasts' bodies never quite stand still
+    tilt += Math.sin(clock * 5.3) * 0.05;
+  }
+  v.group.position.set(p.x, p.y + centre, p.z);
+  orient(v.group, p.heading, tilt, tiltTo);
+}
+
+function drawBodies(dt) {
+  world.bodies.forEach((b, i) => {
+    const v = views[i];
+    v.group.visible = !b.gone;
+    if (b.gone) {
+      if (v.stars) for (const s of v.stars) s.visible = false;
+      return;
+    }
+    const lying = Math.abs(Math.sin(b.tilt));
+    if (b.kind === Kind.PERSON) {
+      const moving = b.state === PersonState.STAND ? Math.hypot(b.vx, b.vz) : 0;
+      walk(v, moving, dt);
+      if (b.state === PersonState.FLYING || b.state === PersonState.HELD) {
+        // arms and legs out: flailing
+        v.armL.rotation.z = 1.2 + Math.sin(clock * 20 + i) * 0.4;
+        v.armR.rotation.z = -1.2 - Math.sin(clock * 20 + i) * 0.4;
+        v.legL.rotation.x = Math.sin(clock * 18 + i) * 0.6;
+        v.legR.rotation.x = -Math.sin(clock * 18 + i) * 0.6;
+      }
+      v.group.position.set(b.x, b.y + 0.9 - lying * 0.72, b.z);
+      const down = b.state === PersonState.DOWN;
+      v.group.updateMatrixWorld();
+      _head.set(0, 0.85, 0);
+      v.group.localToWorld(_head);
+      v.stars.forEach((s, j) => {
+        s.visible = down;
+        if (!down) return;
+        const a = clock * 4 + (j * Math.PI * 2) / 3;
+        s.position.set(
+          _head.x + Math.cos(a) * 0.32,
+          _head.y + 0.25 + Math.sin(a * 2) * 0.04,
+          _head.z + Math.sin(a) * 0.32,
+        );
+        s.quaternion.copy(camera.quaternion);
+      });
+    } else {
+      v.group.position.set(b.x, b.y + b.h / 2 - lying * (b.h / 2 - b.r), b.z);
+    }
+    orient(v.group, b.heading, b.tilt, b.tiltTo);
+    // a squash on a hit: the flash of a cartoon
+    const sq = b.flash > 0 ? 1 + b.flash * 1.6 : 1;
+    v.group.scale.set(sq, 1 / sq, sq);
+  });
+}
+
+// ---------- the camera ----------
+let camYaw = 0; // rad, the heading the camera looks along
+const camAt = new THREE.Vector3();
+function drawCamera(dt) {
+  const p = world.player;
+  camAt.lerp(_head.set(p.x, p.y * 0.5 + 1, p.z), 1 - Math.exp(-8 * dt));
+  const fx = Math.sin(camYaw);
+  const fz = -Math.cos(camYaw);
+  camera.position.set(camAt.x - fx * 9, camAt.y + 7.5, camAt.z - fz * 9);
+  camera.lookAt(camAt);
+  const shake = effects.shake;
+  if (shake > 0.001 && !reduceMotion) {
+    camera.position.x += (Math.sin(clock * 91) + Math.sin(clock * 53)) * shake * 0.5;
+    camera.position.y += Math.sin(clock * 77) * shake * 0.5;
+  }
+}
+
+// ---------- input: keys, mouse and the touch pad become one intent (melee-kit.ts) ----------
+const KEY_BUTTONS = {
+  KeyJ: Button.HIT,
+  KeyK: Button.SPECIAL,
+  Space: Button.JUMP,
+  ShiftLeft: Button.DODGE,
+  ShiftRight: Button.DODGE,
+};
+const pad = new Pad(
+  KEY_BUTTONS,
+  renderer.domElement,
+  {
+    stick: 'stick',
+    base: 'stick-base',
+    knob: 'stick-knob',
+    buttons: {
+      [Button.HIT]: 'b-hit',
+      [Button.SPECIAL]: 'b-special',
+      [Button.JUMP]: 'b-jump',
+      [Button.DODGE]: 'b-dodge',
+    },
+  },
+  sounds,
+);
+const held = pad.held;
+addEventListener('keydown', e => {
+  if (e.repeat) return;
+  if (e.code === 'Digit1') pickStyle(Style.SNAPPY);
+  if (e.code === 'Digit2') pickStyle(Style.WORLD);
+  if (e.code === 'Digit3') pickStyle(Style.FLOPPY);
+  if (e.code === 'KeyH') toggle('hitPause');
+  if (e.code === 'KeyL') toggle('lunge');
+  if (e.code === 'KeyM') toggleSound();
+  if (e.code === 'KeyR') reset();
+});
+
+// ---------- the panel ----------
+const stylesEl = document.getElementById('styles');
+const styleButtons = Object.entries(STYLES).map(([id, s], i) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.innerHTML = `<kbd>${i + 1}</kbd>`;
+  b.append(s.name);
+  b.addEventListener('click', () => pickStyle(id));
+  stylesEl.append(b);
+  return [id, b];
+});
+function pickStyle(id) {
+  style = id;
+  options.hitPause = STYLES[id].hitPause;
+  options.lunge = STYLES[id].lunge;
+  reset();
+  drawPanel();
+}
+function toggle(name) {
+  options[name] = !options[name];
+  drawPanel();
+}
+function toggleSound() {
+  sounds.on = !sounds.on;
+  drawPanel();
+}
+document.getElementById('t-pause').addEventListener('click', () => toggle('hitPause'));
+document.getElementById('t-lunge').addEventListener('click', () => toggle('lunge'));
+document.getElementById('t-sound').addEventListener('click', toggleSound);
+document.getElementById('t-reset').addEventListener('click', () => reset());
+document.getElementById('fold').addEventListener('click', () => {
+  const folded = document.getElementById('panel').classList.toggle('folded');
+  document.getElementById('fold').textContent = folded ? '+' : '–';
+});
+function drawPanel() {
+  for (const [id, b] of styleButtons) b.setAttribute('aria-pressed', String(id === style));
+  document.getElementById('about').textContent = STYLES[style].about;
+  const keys = document.getElementById('keys');
+  keys.replaceChildren(
+    ...[...STYLES[style].keys, ...COMMON_KEYS].map(([k, what]) => {
+      const li = document.createElement('li');
+      const kbd = document.createElement('kbd');
+      kbd.textContent = k;
+      li.append(kbd, what);
+      return li;
+    }),
+  );
+  document.getElementById('t-pause').setAttribute('aria-pressed', String(options.hitPause));
+  document.getElementById('t-lunge').setAttribute('aria-pressed', String(options.lunge));
+  document.getElementById('t-sound').setAttribute('aria-pressed', String(sounds.on));
+}
+
+const comboEl = document.getElementById('combo');
+const knockedEl = document.getElementById('knocked');
+let shownCombo = -1;
+let shownKnocked = -1;
+function drawScore() {
+  if (world.combo !== shownCombo) {
+    shownCombo = world.combo;
+    if (world.combo >= 2) comboEl.textContent = `${world.combo} hits`;
+    comboEl.style.opacity = world.combo >= 2 ? '1' : '0';
+  }
+  if (world.knockedOver !== shownKnocked) {
+    shownKnocked = world.knockedOver;
+    knockedEl.textContent = `Knocked over: ${world.knockedOver}`;
+  }
+}
+
+// ---------- the loop: fixed steps of 1/60 s, at most four a frame, as the game's ----------
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  // a phone held upright sees as much of the square across as a wide window does
+  camera.fov = camera.aspect < 1 ? 72 : 50;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+reset();
+drawPanel();
+// a narrow screen starts with the panel folded, so it covers no fight
+if (innerWidth < 600) document.getElementById('fold').click();
+
+let last = performance.now();
+let acc = 0;
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  clock += dt;
+  if (held.has('KeyQ')) camYaw -= 1.8 * dt;
+  if (held.has('KeyE')) camYaw += 1.8 * dt;
+  acc += dt;
+  let steps = 0;
+  while (acc >= FIXED_STEP_S && steps < 4) {
+    // a press during a hit pause is kept for the step after it, so a chain can be pressed in rhythm
+    const live = world.hitstop === 0;
+    step(world, pad.intent(camYaw));
+    if (live) pad.clearEdges();
+    for (const f of world.fx) effects.show(f);
+    world.fx.length = 0;
+    acc -= FIXED_STEP_S;
+    steps++;
+  }
+  if (steps === 4) acc = 0;
+  effects.update(dt);
+  drawPlayer(dt);
+  drawBodies(dt);
+  drawCamera(dt);
+  drawScore();
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>

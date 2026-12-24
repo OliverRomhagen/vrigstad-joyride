@@ -1,0 +1,195 @@
+/* The two melee pages' panel, score and touch pad (above.html, game-view.html). */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #b9d3dc;
+  font:
+    14px / 1.35 system-ui,
+    sans-serif;
+  color: #262b2f;
+  -webkit-user-select: none;
+  user-select: none;
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.panel {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  width: 272px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.72);
+  box-sizing: border-box;
+}
+.panel h1 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+.styles {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.styles button,
+.toggles button {
+  font: inherit;
+  text-align: left;
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 8px;
+  background: rgb(0 0 0 / 0.06);
+  color: inherit;
+  cursor: pointer;
+}
+.styles button[aria-pressed="true"] {
+  background: #2f363c;
+  color: #f3efe4;
+}
+.styles kbd,
+.keys kbd,
+.toggles kbd {
+  display: inline-block;
+  min-width: 1.2em;
+  padding: 0 4px;
+  margin-right: 4px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.1);
+  font:
+    12px / 1.5 ui-monospace,
+    monospace;
+  text-align: center;
+}
+.styles button[aria-pressed="true"] kbd {
+  background: rgb(255 255 255 / 0.2);
+}
+.about {
+  margin: 8px 0;
+  font-size: 13px;
+}
+.keys {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.keys li {
+  margin: 2px 0;
+}
+.toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+.toggles button[aria-pressed="false"] {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+.panel.folded .fold-away {
+  display: none;
+}
+.panel.folded {
+  width: auto;
+  padding-right: 40px;
+}
+.fold {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  color: inherit;
+}
+.score {
+  position: fixed;
+  top: 12px;
+  right: 16px;
+  text-align: right;
+  pointer-events: none;
+}
+.combo {
+  font:
+    800 40px / 1 system-ui,
+    sans-serif;
+  color: #f3efe4;
+  -webkit-text-stroke: 2px #2f363c;
+  opacity: 0;
+}
+.knocked {
+  margin-top: 4px;
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .combo {
+    transition: opacity 0.25s;
+  }
+}
+/* the touch pad: a stick on the left, the buttons on the right; only for a pointer that can't hover */
+.pad {
+  display: none;
+}
+@media (pointer: coarse) {
+  .pad {
+    display: block;
+  }
+  .panel .keys {
+    display: none;
+  }
+}
+.stick {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: 50%;
+  height: 55%;
+}
+.stick-base {
+  position: absolute;
+  width: 110px;
+  height: 110px;
+  margin: -55px 0 0 -55px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.25);
+  display: none;
+}
+.stick-knob {
+  position: absolute;
+  left: 35px;
+  top: 35px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.7);
+}
+.buttons {
+  position: fixed;
+  right: 14px;
+  bottom: 18px;
+  display: grid;
+  grid-template-columns: 72px 72px;
+  gap: 10px;
+}
+.buttons button {
+  width: 72px;
+  height: 72px;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.55);
+  font:
+    600 14px system-ui,
+    sans-serif;
+  color: #262b2f;
+  touch-action: none;
+}
+.buttons .hit {
+  background: rgb(243 239 228 / 0.9);
+}

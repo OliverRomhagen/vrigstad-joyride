@@ -1,10 +1,12 @@
 // Draws Bulten, Skroten's yard dog (src/game/yard-dog.ts): his body, a tail on a pivot that wags, and a blob shadow, drawn
 // between his last two steps as the cats are. Reads the dog; never writes him.
 import * as THREE from 'three';
+import type { BoxPart } from '#game/box-part';
 import { type Grime, refined } from '#game/cast/body';
 import { DOG_TAIL_AT, type Dog, DogMode, dogParts, dogTailParts } from '#game/yard-dog';
 import { paintGrimeTogether } from './cast-mesh';
 import type { CatMeshMaker } from './cat-meshes';
+import { boxGeo, paintMat } from './models';
 import { type Pose, Smoothing } from './smoothing';
 
 const BOB_M = 0.03; // how far he bobs up with each step (m)
@@ -48,6 +50,14 @@ function grimedDog(body: THREE.BufferGeometry, tail: THREE.BufferGeometry) {
   );
 }
 
+// his body and tail, each its own geometry so the tail can wag, grimed together
+function dogGeometry(makeBoxes: (parts: BoxPart[]) => THREE.BufferGeometry) {
+  const body = makeBoxes(dogParts().map(refined)),
+    tail = makeBoxes(dogTailParts().map(refined));
+  grimedDog(body, tail);
+  return { body, tail };
+}
+
 const _at: Pose = { x: 0, z: 0, h: 0 };
 
 /** Bulten's mesh, placed each frame where he is between his last two steps. */
@@ -65,9 +75,7 @@ export class YardDogMesh {
   constructor(g: YardDogMeshDeps) {
     this.g = g;
     if (!g.geoCache.yardDog || !g.geoCache.yardDogTail) {
-      const body = g.boxGeo(dogParts().map(refined)),
-        tail = g.boxGeo(dogTailParts().map(refined));
-      grimedDog(body, tail);
+      const { body, tail } = dogGeometry(g.boxGeo);
       g.geoCache.yardDog = body;
       g.geoCache.yardDogTail = tail;
     }
@@ -124,4 +132,16 @@ export class YardDogMesh {
       0,
     );
   };
+}
+
+/** Bulten as the game draws him calm, standing at the origin with his tail held up: for the wiki's page (wiki/src/lib/npc-models.ts). */
+export function bultenModel(): THREE.Mesh {
+  const { body, tail } = dogGeometry(boxGeo);
+  const mesh = new THREE.Mesh(body, paintMat),
+    tailPivot = new THREE.Object3D();
+  tailPivot.position.set(0, DOG_TAIL_AT.y, DOG_TAIL_AT.z);
+  tailPivot.rotation.x = -TAIL_UP_RAD;
+  tailPivot.add(new THREE.Mesh(tail, paintMat));
+  mesh.add(tailPivot);
+  return mesh;
 }

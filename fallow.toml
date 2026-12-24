@@ -19,6 +19,8 @@
 # - docs/plans/npc-drafts/people-model.ts, animals-model.ts, effects-model.ts and pelle-detailed.ts: drafts, drawn by preview.html beside them, until they move into the game.
 # - docs/plans/npc-drafts/gritty-look.ts and gritty-people.ts: two people in another style, drawn by gritty-people.html.
 # - docs/plans/audio-studio/main.js: the sound studio prototype's entry, loaded by index.html beside it.
+# - docs/plans/npc-drafts/melee/melee-sim.ts, melee-kit.ts and melee.css: the melee sandbox's rules, what its two pages
+#   draw and their styles, loaded by above.html and game-view.html beside them.
 # - server/media/src/index.ts: the media Worker, which wrangler deploys from server/media/wrangler.jsonc; wrangler isn't
 #   one of the repo's packages, so Fallow's wrangler plugin doesn't find it.
 entry = [
@@ -42,6 +44,9 @@ entry = [
   "docs/plans/npc-drafts/gritty-look.ts",
   "docs/plans/npc-drafts/gritty-people.ts",
   "docs/plans/audio-studio/main.js",
+  "docs/plans/npc-drafts/melee/melee-sim.ts",
+  "docs/plans/npc-drafts/melee/melee-kit.ts",
+  "docs/plans/npc-drafts/melee/melee.css",
   "server/media/src/index.ts",
 ]
 

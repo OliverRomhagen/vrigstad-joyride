@@ -28,6 +28,7 @@ import type { CarEntry } from './render/car-entry';
 import type { GpuBackend } from './render/gpu-backend';
 import type { Sky } from './render/sky';
 import type { SunStreaks } from './render/sun-streaks';
+import type { Loader } from './sim/loader';
 import type { Perf } from './sim/perf';
 import type { GameState, ViewState } from './state';
 import type { StreetLamps } from './street-lamps';
@@ -56,6 +57,7 @@ export interface TestHookDeps {
   readonly ragdolls: number; // people knocked over right now
   readonly pedestrians: number; // people in the crowd around the player, as many as the area and the hour want (#1779)
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
+  readonly loader: Pick<Loader, 'parts' | 'isStartReady' | 'startProgress'>; // what the game is loading (#542)
   readonly webgpu: GpuBackend | null; // the WebGPU renderer's backend once it has started: 'webgpu' or 'webgl2'; null on a WebGLRenderer, where it can't start
   readonly pickadoll: object | null; // the weapons: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
   readonly gallery: object | null; // a round at the range, whether it runs, its score, the time left and the lit boards (#545)
@@ -335,6 +337,16 @@ export function installTestHook(g: TestHookDeps) {
         sound: g.sound,
         ragdolls: g.ragdolls,
         pedestrians: g.pedestrians,
+        loading: {
+          ready: g.loader.isStartReady,
+          progress: g.loader.startProgress,
+          parts: g.loader.parts.map(p => ({
+            id: p.id,
+            status: p.status,
+            count: p.count && { ...p.count },
+            ms: p.ms === null ? null : Math.round(p.ms),
+          })),
+        },
         rapier: g.rapier && {
           loadMs: Math.round(g.rapier.loadMs),
           buildMs: Math.round(g.rapier.buildMs),
