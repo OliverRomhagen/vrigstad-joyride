@@ -255,11 +255,12 @@ export class RapierDrive {
       c.x = this.lastX = t.x;
       c.z = this.lastZ = t.z;
       c.h = h;
-      c.vh = Math.atan2(body.linvel().x, -body.linvel().z);
+      const lvNow = body.linvel(_lv);
+      c.vh = Math.atan2(lvNow.x, -lvNow.z);
       // the speed along the way it goes, as drive()'s c.v, which the speedometer and the sounds read: in a donut the nose
       // points a radian off it, where the speed along the nose is about half. Negative backing up; only the sign turns
       // over as a spinning car goes past sideways, so the speedometer doesn't drop to nothing there
-      c.v = Math.sign(this.forwardSpeed(c)) * Math.hypot(body.linvel().x, body.linvel().z);
+      c.v = Math.sign(this.forwardSpeed(c, lvNow)) * Math.hypot(lvNow.x, lvNow.z);
       // the camera turns with the slip (camera-rig.ts): slow, the velocity's direction is noise, and backing up it is half a
       // turn, so neither counts as a slide; and capped as drive() caps it
       c.slip =
@@ -272,10 +273,10 @@ export class RapierDrive {
       if (this.hasSpeedAfter) {
         // the change at the car's ends, not only its middle: a corner hit sends most of it into a turn, as drive()'s
         // closing speed at the contact counts it
-        const lv = body.linvel(),
+        const lv = body.linvel(_lv),
           hit =
             Math.hypot(lv.x - this.speedAfter.x, lv.z - this.speedAfter.z) +
-            (Math.abs(body.angvel().y - this.speedAfter.yaw) * c.T.lengthM) / 2;
+            (Math.abs(body.angvel(_av).y - this.speedAfter.yaw) * c.T.lengthM) / 2;
         if (hit > CRASH_DV_MS) {
           this.drift = this.loose = this.boost = 0; // a hit ends the slide, and the turbo with it, as a wall does in drive()
           this.deps.crash?.(c, this.carTouching(body), hit, t, Math.hypot(this.speedAfter.x, this.speedAfter.z));
@@ -368,7 +369,7 @@ export class RapierDrive {
     if (this.drift) {
       // its speed along the way it goes, as drive()'s: a donut's nose points a radian off it, where the speed along the
       // nose is half
-      const lv = body.linvel();
+      const lv = body.linvel(_lv);
       if (!brake || Math.hypot(lv.x, lv.z) < DRIVING.DRIFT_KEEP_V || c.wet) {
         const boostS = this.charge > TURBO_AT[1] ? TURBO_S[1] : this.charge > TURBO_AT[0] ? TURBO_S[0] : 0;
         if (!brake && boostS > 0) this.boost = boostS;
@@ -382,7 +383,7 @@ export class RapierDrive {
       // from the turn it has (the body's turn about y is π − h), within what the slide may hold, so a flick's spin
       // carried in doesn't open it past its cap
       const most = RAPIER_DRIVE.DRIFT_ASSIST_MS2 / Math.max(1, v);
-      this.yawCmd = Math.max(-most, Math.min(most, -body.angvel().y));
+      this.yawCmd = Math.max(-most, Math.min(most, -body.angvel(_av).y));
     }
     // drive()'s flick: the steering held one way long enough to load the car, then thrown the other, breaks the rear loose
     // a little more each time, and swings the nose with a turn of its own
@@ -398,7 +399,7 @@ export class RapierDrive {
         !c.wet
       ) {
         this.loose = Math.min(DRIVING.RECOVER_S, this.loose + DRIVING.FLICK_LOOSE);
-        const av = body.angvel(),
+        const av = body.angvel(_av),
           spin = FLICK_YAW_SHARE * DRIVING.FLICK_SPIN * (this.loose / DRIVING.RECOVER_S);
         body.setAngvel({ x: av.x, y: av.y - d * spin, z: av.z }, true); // the body's turn about y is π − h, so h grows as it falls
       }
@@ -415,7 +416,7 @@ export class RapierDrive {
     // over RECOVER_S after, and as the slide left opens past DRIFT_HOLD_SLIP_RAD, all of it at DRIFT_FULL_SLIP_RAD
     const low = RAPIER_DRIVE.DRIFT_REAR_GRIP,
       // the slide's own angle, not c.slip, which the camera's cap holds at DRIFT_MAX_SLIP
-      lvNow = body.linvel(),
+      lvNow = body.linvel(_lv),
       rawSlip = Math.hypot(lvNow.x, lvNow.z) < SLIP_FROM_MS ? 0 : wrapAngle(c.h - Math.atan2(lvNow.x, -lvNow.z)),
       opened = Math.max(
         0,
@@ -478,13 +479,13 @@ export class RapierDrive {
     // the tyres, not the brake, set how hard the car stops, so the brakes Plåt-Pelle sells stop it shorter, and don't
     // turn it harder
     this.gripsOf(c, braking ? bite : 1);
-    const before = body.linvel(),
+    const before = body.linvel(_lv),
       speedBefore = Math.hypot(before.x, before.z);
     this.tyres(ctl, body, s, engineN, brakeN, rearGrip);
     if (this.drift) {
       // what the sliding tyres scrubbed past drive()'s slide (acc·DRIFT_THR·thr − DRIFT_DRAG) is given back along the
       // way the car goes, so a slide at full throttle holds its speed as in drive(), and lasts as long as Space is held
-      const lv = body.linvel(),
+      const lv = body.linvel(_lv),
         now = Math.hypot(lv.x, lv.z),
         // never past the speed it is held to, as drive() caps its slide at its limit: a limping or flat-tyred car's
         // slide doesn't speed it up past it
@@ -497,12 +498,13 @@ export class RapierDrive {
         body.applyImpulse({ x: lv.x * k, y: 0, z: lv.z * k }, true);
       }
       // on the ground only: in the air there is nothing to turn the line on, and a body bent in flight reads as wrong
-      if ([0, 1, 2, 3].some(i => ctl.wheelIsInContact(i))) this.holdSlide(c, body, steer);
+      if (ctl.wheelIsInContact(0) || ctl.wheelIsInContact(1) || ctl.wheelIsInContact(2) || ctl.wheelIsInContact(3))
+        this.holdSlide(c, body, steer);
     }
-    const after = body.linvel();
+    const after = body.linvel(_lv);
     this.speedAfter.x = after.x;
     this.speedAfter.z = after.z;
-    this.speedAfter.yaw = body.angvel().y;
+    this.speedAfter.yaw = body.angvel(_av).y;
     this.hasSpeedAfter = true;
     this.drove = true;
   }
@@ -514,7 +516,7 @@ export class RapierDrive {
    * DRIFT_ASSIST_MS2 / v, so the pull that holds the slip at its cap is always there and the slide can't spin out.
    */
   private holdSlide(c: Car, body: RAPIER.RigidBody, steer: number) {
-    const lv = body.linvel(),
+    const lv = body.linvel(_lv),
       v = Math.hypot(lv.x, lv.z);
     if (v < 0.1) return;
     const d = this.drift,
@@ -524,7 +526,7 @@ export class RapierDrive {
       want = yawRate(v, sd, c.T.handling.wheelbaseM) * (c.T.drift?.yaw ?? RAPIER_DRIVE.DRIFT_YAW),
       target = Math.sign(want) * Math.min(Math.abs(want), most / v);
     this.yawCmd += (target - this.yawCmd) * Math.min(1, RAPIER_DRIVE.DRIFT_YAW_RESPONSE * STEP_S);
-    const av = body.angvel();
+    const av = body.angvel(_av);
     body.setAngvel({ x: av.x, y: -this.yawCmd, z: av.z }, true); // set, not pushed: a push would lag by what the tyres turn back
     // the line, turned toward where the nose is at the step's end as drive()'s grip turns it, never past its cap, and only
     // ever closer to the nose, so this helps the tyres and never fights them
@@ -778,8 +780,7 @@ export class RapierDrive {
   }
 
   // Speed along the car's heading: forward is (sin h, −cos h) in the game's xz.
-  private forwardSpeed(c: Car) {
-    const lv = (this.body as RAPIER.RigidBody).linvel();
+  private forwardSpeed(c: Car, lv: RAPIER.Vector = (this.body as RAPIER.RigidBody).linvel(_lv)) {
     return lv.x * Math.sin(c.h) - lv.z * Math.cos(c.h);
   }
 
