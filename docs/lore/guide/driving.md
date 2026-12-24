@@ -17,10 +17,11 @@ You start on [Torget](../places/torget.md) with a Volvo 240 parked beside you an
 - **Space** is the handbrake.
 - **E** gets you in and out, and so do **F** and **Enter**.
 - **V** switches between the driver's seat and the view from behind the car.
+- **H** sounds the horn for as long as you hold it. Each car has its own; the motocross has none.
 - **R** takes you back to Torget. With the police after you, it counts as giving up, and that costs you a fine.
 - Click the game to look around with the mouse, and **Esc** to let the mouse go. The wheel zooms.
 
-On a phone, the joystick on the left drives and steers: pull it back to slow down and reverse. **Brake** is the handbrake, the same as Space, **Use** gets you in and out, and **View** changes the view.
+On a phone, the joystick on the left drives and steers: pull it back to slow down and reverse. **Brake** is the handbrake, the same as Space, **Use** gets you in and out, and **View** changes the view. The horn has no button on a phone yet.
 
 The motocross has no driver's seat to look from, so V does nothing on it. Space slides it when you steer and hops it when you don't, and **Shift** pulls a wheelie. It's at home on [Hagabanan](../places/hagabanan.md), the dirt track east of the village.
 

@@ -6,5 +6,6 @@ export const LAB_KEYS = {
   AIM: { code: 'KeyC', label: 'C' },
   WEAPON: { code: 'KeyQ', label: 'Q' },
   AMMO: { code: 'KeyG', label: 'G' },
+  /** on foot only: in a car H is the horn; main.ts's one control on the key does both */
   HOLSTER: { code: 'KeyH', label: 'H' },
 } as const;
