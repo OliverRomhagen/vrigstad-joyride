@@ -24,7 +24,7 @@ import {
 } from './interactions';
 import { KEEPER_NIGHT_LINE, type KioskBackHatch } from './kiosk-back-hatch';
 import { KIOSK_HOURS } from './opening-hours';
-import type { Place } from './places';
+import { type Place, PlaceKind } from './places';
 import { tooFastToGetOut, tooFastToTake } from './player';
 import type { RcLab } from './rc-lab';
 import { PART_SLOTS } from './sim/car-part-types';
@@ -81,10 +81,20 @@ export interface ActionOffersDeps {
   readonly gateway?: { readonly offer: Offer | null; press(): boolean } | null;
 }
 
+/** Where a command can run from, besides what it acts on being there. */
+export interface ActReach {
+  /** it acts on something below you, which you can't reach from up on a roof (#1526), as E can't */
+  reaches?: boolean;
+  /** it runs with a screen open: it is what E does then (closing it), or comes before it (inside, up on a box) */
+  inMenu?: boolean;
+  /** it runs whatever else is going on, knocked flat or under a title card too: putting the wand away */
+  always?: boolean;
+}
+
 /** What the offers take from Actions itself. */
 export interface ActionOffersOwn {
-  /** the refusal when nobody can act at all (Start not pressed, a title card up, knocked flat), else undefined */
-  notPlaying(): Outcome | undefined;
+  /** why a command can't run now, as `enter` says it (before Start, knocked flat, on a roof, a menu open), else undefined */
+  refusal(where: ActReach): Outcome | undefined;
   nearestCar(): Car | null;
 }
 
@@ -107,7 +117,13 @@ export function actionOffers(
 ): { interactions: Interaction[]; commands: [string, Command][] } {
   const { game, places } = g;
   // a player command that acts on something in reach: refused before Start and the like, as `enter` is
-  const act = (name: string, help: string, details: string, run: () => string | Outcome): [string, Command] => [
+  const act = (
+    name: string,
+    help: string,
+    details: string,
+    run: () => string | Outcome,
+    where: ActReach = {},
+  ): [string, Command] => [
     name,
     command({
       help,
@@ -115,13 +131,13 @@ export function actionOffers(
       examples: [name],
       access: 'player',
       args: [],
-      run: () => own.notPlaying() ?? run(),
+      run: () => own.refusal(where) ?? run(),
     }),
   ];
   // a place's offer: the safehouse's door, or the kiosk's hatch by its side (no E while the shutter is down, though E
   // still gets her word that it's shut)
   const placeOffer = (pl: Place): Offer =>
-    pl.kind === 'safe'
+    pl.kind === PlaceKind.SAFE
       ? { label: 'Go inside the safehouse', run: 'hide' }
       : g.kioskSide === KioskSide.DAY
         ? { label: 'Shop at the kiosk', run: 'shop' }
@@ -230,7 +246,7 @@ export function actionOffers(
         return {
           label: r.prompt,
           run: 'remote',
-          notes: build ? [{ kind: PromptNoteKind.BUILD, label: build, lang: 'sv' }] : undefined,
+          notes: build ? [{ kind: PromptNoteKind.BUILD, label: build }] : undefined,
         };
       },
     },
@@ -294,31 +310,61 @@ export function actionOffers(
   const cat = () => g.nearCat();
   const place = () => (places.inside || game.inCar ? null : g.nearPlace());
   const commands: [string, Command][] = [
-    act('put-away-wand', 'put the wand away when you play with your cat', 'What E does while you play.', () => {
-      if (!g.wandOut) return away('You are not playing with a cat.');
-      g.endWand();
-      return 'You put the wand away.';
-    }),
-    act('go-outside', 'go out of the safehouse you are in', 'What E does inside a safehouse.', () => {
-      if (!places.inside) return away('You are not inside a house.');
-      g.leaveHouse();
-      return 'You are outside.';
-    }),
-    act('close-menu', 'close the menu plate, the garage or the pause menu', 'What E does while one is open.', () => {
-      if (!g.menuOpen()) return away('No menu is open.');
-      g.closeMenu();
-      return 'The menu is closed.';
-    }),
-    act('get-down', 'get down from the bass box you man', 'What E does up on a bass box (lab crews).', () => {
-      if (!g.bassBoxSeat?.on) return away('You are not on a bass box.');
-      g.bassBoxSeat.leave();
-      return 'You are down from the bass box.';
-    }),
-    act('climb', 'climb onto the bass box of the car beside you', 'What E does at its tail (lab crews).', () => {
-      if (!onFoot() || !g.bassBoxSeat?.near()) return away('No bass box in reach.');
-      g.bassBoxSeat.climb();
-      return 'You are up on the bass box.';
-    }),
+    act(
+      'put-away-wand',
+      'put the wand away when you play with your cat',
+      'What E does while you play.',
+      () => {
+        if (!g.wandOut) return away('You are not playing with a cat.');
+        g.endWand();
+        return 'You put the wand away.';
+      },
+      { always: true, inMenu: true },
+    ),
+    act(
+      'go-outside',
+      'go out of the safehouse you are in',
+      'What E does inside a safehouse.',
+      () => {
+        if (!places.inside) return away('You are not inside a house.');
+        g.leaveHouse();
+        return 'You are outside.';
+      },
+      { inMenu: true },
+    ),
+    act(
+      'close-menu',
+      'close the menu plate, the garage or the pause menu',
+      'What E does while one is open.',
+      () => {
+        if (!g.menuOpen()) return away('No menu is open.');
+        g.closeMenu();
+        return 'The menu is closed.';
+      },
+      { inMenu: true },
+    ),
+    act(
+      'get-down',
+      'get down from the bass box you man',
+      'What E does up on a bass box (lab crews).',
+      () => {
+        if (!g.bassBoxSeat?.on) return away('You are not on a bass box.');
+        g.bassBoxSeat.leave();
+        return 'You are down from the bass box.';
+      },
+      { inMenu: true },
+    ),
+    act(
+      'climb',
+      'climb onto the bass box of the car beside you',
+      'What E does at its tail (lab crews).',
+      () => {
+        if (!onFoot() || !g.bassBoxSeat?.near()) return away('No bass box in reach.');
+        g.bassBoxSeat.climb();
+        return 'You are up on the bass box.';
+      },
+      { reaches: true },
+    ),
     act(
       'remote',
       "take an RC toy's remote, or put it down",
@@ -330,62 +376,118 @@ export function actionOffers(
         return r.steering ? 'You have the remote.' : 'You put the remote down.';
       },
     ),
-    act('gateway', 'step into the gateway in reach, or back out', 'What E does at a gateway (#2211).', () =>
-      g.gateway?.press() ? 'Done at the gateway.' : away('No gateway in reach.'),
+    act(
+      'gateway',
+      'step into the gateway in reach, or back out',
+      'What E does at a gateway (#2211).',
+      () => (g.gateway?.press() ? 'Done at the gateway.' : away('No gateway in reach.')),
+      { reaches: true },
     ),
-    act('pet-cat', 'pet the cat in reach', 'What E does by a cat that isn’t yours.', () => {
-      const k = cat();
-      if (!k || k.owned) return away('No stray cat in reach.');
-      g.petCat(k);
-      return 'You pet the cat.';
-    }),
-    act('hang-out', 'hang out with your cat in reach', 'What E does by your own cat.', () => {
-      const k = cat();
-      if (!k?.owned) return away('Your cat isn’t in reach.');
-      g.openOwnCat(k);
-      return 'You hang out with ' + k.name + '.';
-    }),
-    act('hide', 'go into the safehouse in reach', 'What E does at its door; not if a police car sees you.', () => {
-      const pl = place();
-      if (pl?.kind !== 'safe') return away('No safehouse door in reach.');
-      g.enterHouse(pl);
-      return places.inside ? 'You are inside.' : 'You stay outside.';
-    }),
-    act('shop', 'shop at the kiosk on Torget', 'What E does at its hatch.', () => {
-      if (place()?.kind !== 'kiosk') return away('Go to the kiosk’s hatch first.');
-      g.openKiosk();
-      return 'At the kiosk.';
-    }),
-    act('knock', "knock on the kiosk's back wall", 'What E does there on her night side.', () =>
-      g.kioskBack?.knock() ? 'You knock.' : away('Nothing to knock on here.'),
+    act(
+      'pet-cat',
+      'pet the cat in reach',
+      'What E does by a cat that isn’t yours.',
+      () => {
+        const k = cat();
+        if (!k || k.owned) return away('No stray cat in reach.');
+        g.petCat(k);
+        return 'You pet the cat.';
+      },
+      { reaches: true },
     ),
-    act('talk-keeper', 'talk to the kiosk keeper through her back hatch', 'What E does once it is open.', () => {
-      if (!g.kioskBack?.canTalk) return away('Her back hatch isn’t open.');
-      g.toast(KEEPER_NIGHT_LINE, 3.5);
-      return KEEPER_NIGHT_LINE;
-    }),
-    act('pet-dog', 'pet ' + DOG_NAME + ', Skroten’s yard dog', 'What E does beside him.', () => {
-      if (!g.nearDog()) return away(DOG_NAME + ' isn’t in reach.');
-      g.petDog();
-      return 'You pet ' + DOG_NAME + '.';
-    }),
-    act('talk-pelle', 'talk to Plåt-Pelle at Skroten', 'What E does beside him.', () => {
-      if (!g.nearOwner()) return away('Plåt-Pelle isn’t in reach.');
-      g.talkToOwner();
-      return 'You talk to Plåt-Pelle.';
-    }),
+    act(
+      'hang-out',
+      'hang out with your cat in reach',
+      'What E does by your own cat.',
+      () => {
+        const k = cat();
+        if (!k?.owned) return away('Your cat isn’t in reach.');
+        g.openOwnCat(k);
+        return 'You hang out with ' + k.name + '.';
+      },
+      { reaches: true },
+    ),
+    act(
+      'hide',
+      'go into the safehouse in reach',
+      'What E does at its door; not if a police car sees you.',
+      () => {
+        const pl = place();
+        if (pl?.kind !== PlaceKind.SAFE) return away('No safehouse door in reach.');
+        g.enterHouse(pl);
+        return places.inside ? 'You are inside.' : 'You stay outside.';
+      },
+      { reaches: true },
+    ),
+    act(
+      'shop',
+      'shop at the kiosk on Torget',
+      'What E does at its hatch.',
+      () => {
+        if (place()?.kind !== PlaceKind.KIOSK) return away('Go to the kiosk’s hatch first.');
+        g.openKiosk();
+        return 'At the kiosk.';
+      },
+      { reaches: true },
+    ),
+    act(
+      'knock',
+      "knock on the kiosk's back wall",
+      'What E does there on her night side.',
+      () => (g.kioskBack?.knock() ? 'You knock.' : away('Nothing to knock on here.')),
+      { reaches: true },
+    ),
+    act(
+      'talk-keeper',
+      'talk to the kiosk keeper through her back hatch',
+      'What E does once it is open.',
+      () => {
+        if (!g.kioskBack?.canTalk) return away('Her back hatch isn’t open.');
+        g.toast(KEEPER_NIGHT_LINE, 3.5);
+        return KEEPER_NIGHT_LINE;
+      },
+      { reaches: true },
+    ),
+    act(
+      'pet-dog',
+      'pet ' + DOG_NAME + ', Skroten’s yard dog',
+      'What E does beside him.',
+      () => {
+        if (!g.nearDog()) return away(DOG_NAME + ' isn’t in reach.');
+        g.petDog();
+        return 'You pet ' + DOG_NAME + '.';
+      },
+      { reaches: true },
+    ),
+    act(
+      'talk-pelle',
+      'talk to Plåt-Pelle at Skroten',
+      'What E does beside him.',
+      () => {
+        if (!g.nearOwner()) return away('Plåt-Pelle isn’t in reach.');
+        g.talkToOwner();
+        return 'You talk to Plåt-Pelle.';
+      },
+      { reaches: true },
+    ),
     act(
       'skroten',
       "Skroten's offer for the car you drive",
       "What E does in a car on Skroten's ring (his price) or the workshop's lift (his garage). He says why when he won't.",
       () => (g.openSkroten() ? 'Plåt-Pelle makes an offer.' : away('Plåt-Pelle makes no offer here.')),
     ),
-    act('price', "ask Plåt-Pelle's price for the car in reach on his lot", 'What E does by one.', () => {
-      const c = onFoot() ? own.nearestCar() : null;
-      if (!c?.saleKr) return away('No car for sale in reach.');
-      g.offerCar(c);
-      return 'Plåt-Pelle names his price.';
-    }),
+    act(
+      'price',
+      "ask Plåt-Pelle's price for the car in reach on his lot",
+      'What E does by one.',
+      () => {
+        const c = onFoot() ? own.nearestCar() : null;
+        if (!c?.saleKr) return away('No car for sale in reach.');
+        g.offerCar(c);
+        return 'Plåt-Pelle names his price.';
+      },
+      { reaches: true },
+    ),
   ];
   return { interactions, commands };
 }

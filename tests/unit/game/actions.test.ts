@@ -755,6 +755,26 @@ describe('what E does, as commands typed or run by a script', () => {
     expect([...at.calls, ...shop.calls, ...menu.calls]).toEqual(['enter Göransgatan', 'kiosk', 'closeMenu']);
   });
 
+  it('refuses on a roof what is below, and behind an open menu all but closing it, as enter does', () => {
+    const kiosk = { kind: 'kiosk', name: 'Kiosken', x: 0, z: 0 } as Place,
+      t = actions({ place: kiosk, cat: { owned: true, name: 'Misse' } as Cat });
+    t.game.onRoof = true;
+    expect(t.commands.execute('shop', 'test')).toMatchObject({ ok: false, code: ACTION_REFUSAL.ON_ROOF });
+    t.game.onRoof = false;
+    const menu = actions({ cat: { owned: true, name: 'Misse' } as Cat, menuOpen: true });
+    expect(menu.commands.execute('hang-out', 'test')).toMatchObject({ ok: false, code: ACTION_REFUSAL.MENU_OPEN });
+    expect(menu.commands.execute('close-menu', 'test').ok).toBe(true);
+    expect([...t.calls, ...menu.calls]).toEqual(['closeMenu']);
+  });
+
+  it('puts the wand away on E whatever holds you, knocked flat too', () => {
+    const t = actions();
+    (t.deps as { wandOut: boolean }).wandOut = true;
+    t.down.on = true;
+    t.a.action();
+    expect(t.calls).toEqual(['wand away']);
+  });
+
   it('refuses before Start and while knocked flat, as enter does', () => {
     const t = actions({ dog: true });
     t.game.started = false;

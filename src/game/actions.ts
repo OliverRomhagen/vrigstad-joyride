@@ -124,8 +124,18 @@ export class Actions {
       canReach: () => game.started && !(game.onRoof && !game.inCar) && !g.knockedDown,
     });
     const offers = actionOffers(g, {
-      notPlaying: () =>
-        notPlaying(game) ?? (g.knockedDown ? refuse(ACTION_REFUSAL.KNOCKED_DOWN, 'Get up first.') : undefined),
+      // the same checks, with the same names, as enter's
+      refusal: where =>
+        where.always
+          ? undefined
+          : (notPlaying(game) ??
+            (g.knockedDown
+              ? refuse(ACTION_REFUSAL.KNOCKED_DOWN, 'Get up first.')
+              : where.reaches && game.onRoof && !game.inCar
+                ? refuse(ACTION_REFUSAL.ON_ROOF, 'Get down from the roof first.')
+                : !where.inMenu && g.menuOpen()
+                  ? refuse(ACTION_REFUSAL.MENU_OPEN, 'Close the menu first.')
+                  : undefined)),
       nearestCar: () => this.nearestCar(),
     });
     this.interactions.add(...offers.interactions);
@@ -192,7 +202,8 @@ export class Actions {
   action = () => {
     const { game, player, commands, toast } = this.g;
     player.emote = null; // whatever else E does
-    if (!game.started || game.titleCardT > 0 || this.g.knockedDown) return;
+    // the wand goes away whatever else holds you, as it always did; otherwise nothing before Start, under a title card or knocked flat
+    if (!this.g.wandOut && (!game.started || game.titleCardT > 0 || this.g.knockedDown)) return;
     // when a rule says no, its reason is what you see
     this.interactions.press(
       line => commands.execute(line, 'input'),

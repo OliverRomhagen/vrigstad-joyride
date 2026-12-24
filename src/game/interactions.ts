@@ -67,7 +67,7 @@ export type PromptNote =
   | { readonly kind: typeof PromptNoteKind.KEYS; readonly keys: readonly string[]; readonly text: string }
   | { readonly kind: typeof PromptNoteKind.TAG; readonly text: string }
   | { readonly kind: typeof PromptNoteKind.WHO; readonly who: NamedCharacter }
-  | { readonly kind: typeof PromptNoteKind.BUILD; readonly label: string; readonly lang?: string }
+  | { readonly kind: typeof PromptNoteKind.BUILD; readonly label: string }
   | { readonly kind: typeof PromptNoteKind.BOX_MODE; readonly text: string };
 
 /** What one interaction offers where you stand now. */
@@ -80,8 +80,6 @@ export interface Offer {
   readonly noKey?: boolean;
   /** no prompt at all, though E still runs `run`: a menu covers it, or the touch pad's E button says it */
   readonly quiet?: boolean;
-  /** the label's language, when it isn't English (an RC toy's Swedish name) */
-  readonly lang?: string;
   readonly notes?: readonly PromptNote[];
   /**
    * E tries `run` first and, when it is refused, goes on to the next offer; the prompt shows the next one. Its rule says

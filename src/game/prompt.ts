@@ -133,8 +133,7 @@ export class ActionPrompt {
         after += buildNote(esc(n.label), coarse);
       } else if (coarse) after += `<button type="button" class="build" data-box-mode>${esc(n.text)}</button>`;
     }
-    const label = o.lang ? `<span lang="${o.lang}">${esc(o.label)}</span>` : esc(o.label);
-    return before + (o.noKey ? '' : '<kbd>E</kbd>') + label + after;
+    return before + (o.noKey ? '' : '<kbd>E</kbd>') + esc(o.label) + after;
   }
 
   update() {
