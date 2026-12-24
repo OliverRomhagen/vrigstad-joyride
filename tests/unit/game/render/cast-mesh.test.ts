@@ -13,12 +13,13 @@ let castMesh: typeof import('#game/render/cast-mesh').castMesh,
   castWalker: typeof import('#game/render/cast-mesh').castWalker,
   castPose: typeof import('#game/render/cast-mesh').castPose,
   paintGrime: typeof import('#game/render/cast-mesh').paintGrime,
-  boxGeo: typeof import('#game/render/models').boxGeo;
+  boxGeo: typeof import('#game/render/models').boxGeo,
+  geoCache: typeof import('#game/render/models').geoCache;
 beforeAll(async () => {
   const ctx = new Proxy({}, { get: () => () => ({ addColorStop: () => {} }) });
   vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
   ({ castMesh, castWalker, castPose, paintGrime } = await import('#game/render/cast-mesh'));
-  ({ boxGeo } = await import('#game/render/models'));
+  ({ boxGeo, geoCache } = await import('#game/render/models'));
 });
 
 const VERTICES_PER_BOX = 36; // six faces of two triangles, not indexed
@@ -133,6 +134,10 @@ describe('a drafted person whose legs swing', () => {
       [right, left] = castWalker({ ...PLAT_PELLE, id: 'one-legged', body: bare }).legs;
     expect(left.geometry.attributes.position.count).toBe(0);
     expect(right.geometry.attributes.position.count).toBe(VERTICES_PER_BOX);
+    // drawn by no camera, so it costs no draw call, but still visible, which a rig sets
+    expect(left.layers.mask).toBe(0);
+    expect(left.visible).toBe(true);
+    expect(right.layers.test(new THREE.Layers())).toBe(true);
   });
 
   it('keeps each box on its own leg, where its legs meet at x = 0 or one reaches past the middle', () => {
@@ -200,5 +205,17 @@ describe('a drafted person whose legs swing', () => {
     expect(pose.arms!.map(a => a.position.toArray())).toEqual(w.arms!.map(a => a.position.toArray()));
     expect(pose.body.parent).toBeNull();
     expect(castPose(PLAT_PELLE).arms).toBeNull();
+  });
+
+  it('caches no legs for a pose, and shares its body with a walker of the same person built after it', () => {
+    const person = { ...PLAT_PELLE_WALKING, id: 'a pose built before its walker, grime and all' },
+      before = Object.keys(geoCache).length,
+      pose = castPose(person);
+    expect(Object.keys(geoCache).length - before).toBe(3); // the body and two arms
+    const w = castWalker(person);
+    expect(Object.keys(geoCache).length - before).toBe(5); // and now the legs
+    expect(w.body.geometry).toBe(pose.body.geometry);
+    expect(w.arms!.map(a => a.geometry)).toEqual(pose.arms!.map(a => a.geometry));
+    expect(vertices(w.body, ...w.legs, ...w.arms!)).toEqual(vertices(castMesh(person)));
   });
 });
