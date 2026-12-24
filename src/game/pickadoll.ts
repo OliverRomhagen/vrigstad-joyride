@@ -501,6 +501,7 @@ export class Pickadoll {
   // other way (Shift is also run: Q while running steps back); H on foot or the `holster`
   // command jumps between Hands and the weapon held last (this.weapon). Whether one is out is the inventory's (holstered)
   private heldSeen: string | null = null; // what was in your hands when syncHands last looked
+  private inCarSeen = false; // whether you were in a car when the HUD was last drawn: melee's buttons show on foot only
   private lent: Loadout | null = null; // what you held before a round at the range lent you the pickadoll, to give back
   private isLoaned = false; // the round gave you the pickadoll, which you didn't own: it goes back with the round
   private lentHeld: string | null = null; // what else was in your hands as the round began (the shovel), back in them after
@@ -842,9 +843,11 @@ export class Pickadoll {
   }
 
   private drawHud() {
-    // nothing to take out, nothing to show; with lab melee, Fire and Aim on Hands shove and kick, so those two show
+    // nothing to take out, nothing to show; with lab melee, Fire and Aim on Hands shove and kick, so those two show,
+    // on foot only: a swing never runs from a car
+    this.inCarSeen = this.g.game.inCar;
     const isShown = this.ownsWeapon,
-      hasMelee = !!this.g.melee;
+      hasMelee = !!this.g.melee && !this.inCarSeen;
     // a finger still on Fire or the weapon button as it goes never lets go there, so it is let go here
     if (!isShown && !hasMelee && (this.hud.isShown || this.hud.isMeleeShown)) this.trigger.dropAll();
     if (!isShown && this.hud.isShown) this.wheelHold.dropAll();
@@ -1113,6 +1116,7 @@ export class Pickadoll {
   /** Every frame, after the crowd has moved: fires, moves the shots, lands the hits and draws them. */
   update(dt: number) {
     this.syncHands(); // what is in your hands may have changed from outside since the last step
+    if (this.g.game.inCar !== this.inCarSeen) this.drawHud(); // getting in or out may change nothing you hold
     const { game, view, player, fx, coarse } = this.g,
       weapon = WEAPONS[this.weapon],
       car = game.inCar ? (game.pcar as RenderedCar | null) : null,
