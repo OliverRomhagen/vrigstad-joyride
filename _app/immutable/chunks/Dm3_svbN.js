@@ -1,4 +1,4 @@
-import"./C78Cdz30.js";import"./Dj31AgpS.js";import{Dt as e,ht as t}from"./J9XhNEz_.js";var n=`toonInk`,r=1053980,i=`inkEdge`,a={SWING_RAD:1.2,REST:.3,SHEEN:.18},o=e=>Number.isInteger(e)?e.toFixed(1):String(e);`${o(a.REST)}${o(a.SWING_RAD)}${o(a.SHEEN)}`;var s={metalness:.35,roughness:.32},c={CELLS_PER_M:90,TILT:.6,GLINT_SHARPNESS:600,GLINT_STRENGTH:.2,GLINT_TINT:.9,SUNLIT_FADE:.15},l=e=>Number.isInteger(e)?e.toFixed(1):String(e),u=`
+import"./BNgsF78X.js";import"./Dj31AgpS.js";import{Material as e,MeshToonMaterial as t}from"./CeVBJVoU.js";var n=`toonInk`,r=1053980,i=`inkEdge`,a={SWING_RAD:1.2,REST:.3,SHEEN:.18},o=e=>Number.isInteger(e)?e.toFixed(1):String(e);`${o(a.REST)}${o(a.SWING_RAD)}${o(a.SHEEN)}`;var s={metalness:.35,roughness:.32},c={CELLS_PER_M:90,TILT:.6,GLINT_SHARPNESS:600,GLINT_STRENGTH:.2,GLINT_TINT:.9,SUNLIT_FADE:.15},l=e=>Number.isInteger(e)?e.toFixed(1):String(e),u=`
 varying vec3 vFlakeAt;`,d=`
 varying vec3 vFlakeAt;
 vec3 flakeHash(vec3 p) {
@@ -16,4 +16,4 @@ vec3 flakeHash(vec3 p) {
   ${e} += glint * directLight.color * facing * ${l(c.GLINT_STRENGTH)} * pow(max(dot(flake, halfway), 0.0), ${l(c.GLINT_SHARPNESS)});
 }
 #endif`,p=e=>t=>{t.vertexShader=t.vertexShader.replace(`#include <common>`,`#include <common>${u}`).replace(`#include <begin_vertex>`,`#include <begin_vertex>
-vFlakeAt = position;`),t.fragmentShader=t.fragmentShader.replace(`#include <common>`,`#include <common>${d}`).replace(`#include <lights_fragment_begin>`,e)},m=p(f(`reflectedLight.directSpecular`)),h=p(f(`totalEmissiveRadiance`)),g=()=>`paint-flakes`,_=e=>e.onBeforeCompile===m||e.onBeforeCompile===h;function v(n,r){if(_(n)===r)return;let i=n instanceof e?h:m;n.onBeforeCompile=r?i:t.prototype.onBeforeCompile,n.customProgramCacheKey=r?g:t.prototype.customProgramCacheKey,n.needsUpdate=!0}export{n as a,i,v as n,r,s as t};
+vFlakeAt = position;`),t.fragmentShader=t.fragmentShader.replace(`#include <common>`,`#include <common>${d}`).replace(`#include <lights_fragment_begin>`,e)},m=p(f(`reflectedLight.directSpecular`)),h=p(f(`totalEmissiveRadiance`)),g=()=>`paint-flakes`,_=e=>e.onBeforeCompile===m||e.onBeforeCompile===h;function v(n,r){if(_(n)===r)return;let i=n instanceof t?h:m;n.onBeforeCompile=r?i:e.prototype.onBeforeCompile,n.customProgramCacheKey=r?g:e.prototype.customProgramCacheKey,n.needsUpdate=!0}export{n as a,i,v as n,r,s as t};
