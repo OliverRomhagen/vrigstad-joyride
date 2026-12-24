@@ -493,14 +493,10 @@ test.describe('game (index.html)', () => {
     // Rapier loads as a file of its own. A failed load only warns, so wait for its world: without this, a game without Rapier would pass
     await expect.poll(async () => (await state(page)).rapier?.props ?? 0, { timeout: 60_000 }).toBeGreaterThan(0);
     expect(fetched).toContain('/play/vendor/rapier.mjs');
-    // each experiment's code is a file of its own, fetched only with its flag on (#1267): with none on, the game fetches no
-    // script but those its page names up front (its entry and the files it preloads), so nothing loaded on demand
-    const upFront = await page.evaluate(() =>
-      [...document.querySelectorAll('script[type="module"][src], link[rel="modulepreload"]')].map(
-        e => new URL(e.src || e.href).pathname,
-      ),
-    );
-    expect(fetched.filter(p => p.startsWith('/play/assets/') && p.endsWith('.js') && !upFront.includes(p))).toEqual([]);
+    // each experiment's code is a file of its own, fetched only with its flag on (#1267): every lab import() goes through
+    // labLoad(), which the loader counts, so with none on it has asked for none. Not the scripts fetched: a page names a
+    // file it loads on demand in a modulepreload once it loads it, so it can't tell an experiment's file from the page's own
+    expect((await state(page)).loading.parts.find(p => p.id === 'lab')?.count).toEqual({ settled: 0, asked: 0 });
     const before = (await state(page)).rapier.steps;
     await frames(page, 10);
     expect((await state(page)).rapier.steps).toBeGreaterThan(before); // the world steps with the game's fixed steps
