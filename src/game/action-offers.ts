@@ -351,9 +351,9 @@ export function actionOffers(
       'What E does while it is open. The garage and the pause menu close from their own keys.',
       () => {
         if (!g.plateOpen())
-          return away(
-            g.menuOpen() ? 'The menu plate isn’t open: close this screen with its own key.' : 'No menu is open.',
-          );
+          return g.menuOpen()
+            ? refuse(INTERACTION_REFUSAL.MENU_OPEN, 'The menu plate isn’t open: close this screen with its own key.')
+            : away('No menu is open.');
         g.closeMenu();
         return 'The menu is closed.';
       },

@@ -786,7 +786,7 @@ describe('what E does, as commands typed or run by a script', () => {
   it('closes only the menu plate: behind the garage or the pause menu, E does nothing and close-menu refuses', () => {
     const garage = actions({ cat: { owned: true } as Cat, menuOpen: true, plateOpen: false });
     garage.a.action();
-    expect(garage.commands.execute('close-menu', 'test')).toMatchObject({ ok: false, code: 'not-in-reach' });
+    expect(garage.commands.execute('close-menu', 'test')).toMatchObject({ ok: false, code: 'menu-open' });
     expect(garage.calls).toEqual([]);
   });
 

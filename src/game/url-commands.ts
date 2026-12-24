@@ -214,7 +214,7 @@ export function registerUrlCommand(commands: Pick<Commands, 'register'>, deps: U
     })),
     details:
       'Alone, it lists them with what is set now. Parameters you leave out stay as they are, and at= is set to where you ' +
-      'stand unless you give it. A value replaces the old one: lab=hello,grain sets the whole list. ' +
+      'stand unless you give it. A value replaces the old one: lab=hello,rc sets the whole list. ' +
       'You start again where you stand, on foot: the car, your money and the stars are as at a new start.',
     examples: ['url', 'url clouds=clear time=18', 'url clouds= cycle=off'],
     // key=value for a parameter with set values, key= for a free one: Tab leaves no space after the =. A parameter
