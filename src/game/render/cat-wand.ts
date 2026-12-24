@@ -1,35 +1,54 @@
-// The cat wand (#1892), while you play with your cat (cat-wand.ts): a stick in your right hand, a string from its tip,
-// and a feather on the ground where the game says it lies. Rendering only: reads the feather, writes no rules.
+// The cat wand (#1892), while you play with your cat (cat-wand.ts): a stick from your right hand to where the game holds
+// its tip, the string hanging from that (#1904), and the feather on its end. Rendering only: reads the wand, writes no
+// rules.
 import * as THREE from 'three';
+import type { Rope } from '#game/sim/rope';
+import { INK_FLAG } from './ink-flag';
 import { boxGeo, paintMat } from './models';
 
 const HAND_Y = -0.66, // the hand, from the shoulder along the arm (the arm's own units, as player-pose.ts's finger)
-  STICK_M = 0.6, // the stick, on along the arm from the hand
   STRING_M = 0.02, // how thick the string is drawn: thicker than a real one, to be seen from the camera
-  FEATHER_Y_M = 0.05; // the feather's middle above the ground
+  FEATHER_Y_M = 0.04, // the feather's middle above the string's end, so it lies on the ground rather than in it
+  FEATHER_TURN_M = 0.02; // the string's last stretch has to go this far sideways to turn the feather round: hanging straight down, its way is noise
 
-type Point = { x: number; z: number };
+const _hand = new THREE.Vector3(),
+  _a = new THREE.Vector3(),
+  _b = new THREE.Vector3(),
+  _q = new THREE.Quaternion(),
+  _s = new THREE.Vector3(),
+  _m = new THREE.Matrix4(),
+  ALONG = new THREE.Vector3(0, 0, 1);
 
-const _tip = new THREE.Vector3(),
-  _toy = new THREE.Vector3();
-
-/** The wand's meshes: the stick, held in the hand, and the string and feather, in the scene. */
+/** The wand's meshes, in the scene: the stick, the string and the feather. */
 export class CatWandMeshes {
   private readonly stick: THREE.Mesh;
-  private readonly string: THREE.Mesh;
+  private readonly string: THREE.InstancedMesh;
   private readonly feather: THREE.Mesh;
+  private points = new Float32Array(0); // the string's points as drawn, between two steps (m, world)
+  private featherYaw = 0;
 
-  /** `hand` is the right arm: the stick goes on in its hand. */
-  constructor(scene: THREE.Scene, hand: THREE.Object3D) {
+  /** `hand` is the right arm: the stick starts in its hand. */
+  constructor(
+    scene: THREE.Scene,
+    private readonly hand: THREE.Object3D,
+    stringPoints: number,
+  ) {
+    // a metre along +z, stretched from the hand to the tip each frame
     this.stick = new THREE.Mesh(
       boxGeo([
-        [0.045, STICK_M, 0.045, 0, HAND_Y - STICK_M / 2, 0, '#8a5a2b'],
-        [0.07, 0.06, 0.07, 0, HAND_Y - 0.02, 0, '#d8442e'], // the grip
+        [0.045, 0.045, 1, 0, 0, 0.5, '#8a5a2b'],
+        [0.07, 0.07, 0.1, 0, 0, 0.03, '#d8442e'], // the grip
       ]),
       paintMat,
     );
-    // the string is a box a metre long, laid and stretched from the tip to the feather each frame
-    this.string = new THREE.Mesh(boxGeo([[STRING_M, STRING_M, 1, 0, 0, 0.5, '#2b2620']]), paintMat);
+    // a box a metre long for each of the string's segments, laid from point to point each frame: one draw call for all
+    this.string = new THREE.InstancedMesh(
+      boxGeo([[STRING_M, STRING_M, 1, 0, 0, 0.5, '#2b2620']]),
+      paintMat,
+      stringPoints - 1,
+    );
+    this.string.frustumCulled = false; // its bounds move with it every frame: it is small and on screen when out
+    this.string.instanceMatrix.setUsage(THREE.DynamicDrawUsage); // laid again every frame
     this.feather = new THREE.Mesh(
       boxGeo([
         // a toy's size, not a real feather's: it has to read at the camera's distance
@@ -39,35 +58,60 @@ export class CatWandMeshes {
       ]),
       paintMat,
     );
+    // inked in the toon style, as the hand holding it is: in the scene, not under the arm, it doesn't inherit the flag
+    this.stick.userData[INK_FLAG] = this.feather.userData[INK_FLAG] = true;
     this.stick.visible = this.string.visible = this.feather.visible = false;
-    hand.add(this.stick);
-    scene.add(this.string, this.feather);
+    scene.add(this.stick, this.string, this.feather);
   }
 
   /**
-   * Each frame: the feather on the ground (`groundAt`), `alpha` of the way from where it `was` a step ago to where it is
-   * now (its `toy`), as the player and the cats are drawn between steps; or the wand put away when `w` is null. In first
-   * person your arm isn't drawn, so neither is the string from its hand: only the feather.
+   * Each frame: the string `alpha` of the way from where its points were a step ago to where they are now, as the
+   * player and the cats are drawn between steps, its heights over the ground (`groundAt`); the stick from your hand to
+   * its first point, and the feather on its last; or the wand put away when `w` is null.
    */
-  draw(
-    w: { readonly toy: Point; readonly was: Point } | null,
-    alpha: number,
-    groundAt: (x: number, z: number) => number,
-    firstPerson: boolean,
-  ) {
+  draw(w: { readonly rope: Rope } | null, alpha: number, groundAt: (x: number, z: number) => number) {
     const { stick, string, feather } = this;
-    stick.visible = feather.visible = w !== null;
-    string.visible = w !== null && !firstPerson;
+    stick.visible = string.visible = feather.visible = w !== null;
     if (!w) return;
-    const x = w.was.x + (w.toy.x - w.was.x) * alpha,
-      z = w.was.z + (w.toy.z - w.was.z) * alpha;
-    stick.updateWorldMatrix(true, false);
-    stick.localToWorld(_tip.set(0, HAND_Y - STICK_M, 0));
-    _toy.set(x, groundAt(x, z) + FEATHER_Y_M, z);
-    feather.position.copy(_toy);
-    feather.rotation.y = Math.atan2(_toy.x - _tip.x, _toy.z - _tip.z); // trailing away from you
-    string.position.copy(_tip);
-    string.lookAt(_toy); // its +z, along which it is a metre long, toward the feather
-    string.scale.set(1, 1, _tip.distanceTo(_toy));
+    const { n, at, was } = w.rope;
+    if (this.points.length !== n * 3) this.points = new Float32Array(n * 3);
+    const p = this.points;
+    for (let i = 0; i < n * 3; i += 3) {
+      const x = was[i] + (at[i] - was[i]) * alpha,
+        z = was[i + 2] + (at[i + 2] - was[i + 2]) * alpha;
+      p[i] = x;
+      p[i + 1] = groundAt(x, z) + was[i + 1] + (at[i + 1] - was[i + 1]) * alpha;
+      p[i + 2] = z;
+    }
+    const e = (n - 1) * 3;
+    feather.position.set(p[e], p[e + 1] + FEATHER_Y_M, p[e + 2]);
+    // on along the string's last stretch: trailing behind as it is dragged, hanging down as it dangles
+    const sx = p[e] - p[e - 3],
+      sy = p[e + 1] - p[e - 2],
+      sz = p[e + 2] - p[e - 1],
+      across = Math.hypot(sx, sz);
+    if (across > FEATHER_TURN_M) this.featherYaw = Math.atan2(sx, sz);
+    feather.rotation.set(Math.atan2(-sy, across), this.featherYaw, 0, 'YXZ');
+    this.hand.updateWorldMatrix(true, false);
+    this.hand.localToWorld(_hand.set(0, HAND_Y, 0));
+    lay(stick, _hand, _a.fromArray(p, 0));
+    for (let i = 0; i < n - 1; i++) {
+      _a.fromArray(p, i * 3);
+      _b.fromArray(p, i * 3 + 3);
+      string.setMatrixAt(i, along(_a, _b));
+    }
+    string.instanceMatrix.needsUpdate = true;
   }
+}
+
+// a metre-long box along +z, from `a` to `b`, as a matrix
+function along(a: THREE.Vector3, b: THREE.Vector3) {
+  const d = _s.subVectors(b, a),
+    len = d.length();
+  _q.setFromUnitVectors(ALONG, len > 1e-6 ? d.divideScalar(len) : ALONG);
+  return _m.compose(a, _q, _s.set(1, 1, Math.max(len, 1e-3))); // never flat: a flat box has no normals to light
+}
+
+function lay(mesh: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3) {
+  along(a, b).decompose(mesh.position, mesh.quaternion, mesh.scale);
 }
