@@ -76,13 +76,13 @@ describe("the driven car's patch of the ground as drawn (#2166)", () => {
     w.dispose();
   });
 
-  it('eases the bed in from the shore, so driving out of the water meets no step', () => {
+  it('eases the bed in from the shore, so driving out of the water meets no step, and keeps the land as drawn', () => {
     const w = make();
     w.followDrivenGround(0, 0);
-    // how far under the ground as drawn the wheels stand, from two samples short of the water out to the bed: a fifth of
-    // the sink more at each metre's sample, not all of it at once
+    // how far under the ground as drawn the wheels stand, from two samples short of the water out to the bed: none on
+    // the land, then a fifth of the sink more at each metre's sample in the water, not all of it at once
     const sink = [9, 10, 11, 12, 13].map(x => drawn(x) - w.drivenGroundAt(x, 0));
-    expect(sink.map(m => m / 0.55)).toEqual([1, 2, 3, 4, 5].map(fifths => expect.closeTo(fifths / 5, 3)));
+    expect(sink.map(m => m / 0.55)).toEqual([0, 0, 3, 4, 5].map(fifths => expect.closeTo(fifths / 5, 3)));
     w.dispose();
   });
 

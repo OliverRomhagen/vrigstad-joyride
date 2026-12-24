@@ -10,7 +10,7 @@
 import type * as RAPIER from '@dimforge/rapier3d-compat';
 import { STEP_S } from '#game/sim/fixed-step';
 import { approach, STEERING, yawRate } from '#game/sim/handling';
-import { CHASSIS_GROUPS, type Rapier } from '#game/sim/physics-world';
+import { CHASSIS_GROUPS, type Rapier, type SurfaceKind } from '#game/sim/physics-world';
 import { CAR_TYRE, MEASURED_AT_KG, RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
 import { SURFACE_MU, tyreForce } from '#game/sim/tyre';
 import {
@@ -161,7 +161,7 @@ export interface DriveHost {
   /** the height of that ground at (x, z), NaN off it: where a car put there is set down */
   drivenGroundAt?(x: number, z: number): number;
   /** what the collider is (a car, a person, a prop, the ground, a wall), for the dev log of what a crash hit */
-  surfaceOfCollider?(colliderHandle: number): string;
+  surfaceOfCollider?(colliderHandle: number): SurfaceKind;
 }
 
 // The chassis's local forward is +z (Rapier's vehicle drives that way), so a car at heading h has the rotation about y by
@@ -208,7 +208,7 @@ export class RapierDrive {
   private bound: Car | null = null; // the car the body was made for
   private lastX = 0; // where the body left the car last step: a car moved by anything else gets its body put back
   private lastZ = 0;
-  private readonly touchedKinds: string[] = []; // what the chassis touched at its last crash: `touched`
+  private readonly touchedKinds: SurfaceKind[] = []; // what the chassis touched at its last crash: `touched`
   private builtGen = -1; // the registry's generation the body was made with: a mass or chassis change makes it again
   private readonly lastPose = newPose(); // the body after the step before last, and after the last: drawnPose blends them
   private readonly nowPose = newPose();
@@ -317,14 +317,15 @@ export class RapierDrive {
         if (manifold.numContacts() > 0) touching = true;
       });
       if (!touching) return;
-      this.touchedKinds.push(this.host.surfaceOfCollider?.(other.handle) ?? String(other.handle));
+      const kind = this.host.surfaceOfCollider?.(other.handle);
+      if (kind) this.touchedKinds.push(kind); // a host that can't tell (a test's bare world) logs nothing
       hit ??= this.host.carOfCollider?.(other.handle) ?? null;
     });
     return hit;
   }
 
   /** What the chassis touched at its last crash (a car, a prop, the ground, a wall), for the dev log of what it hit. */
-  get touched(): readonly string[] {
+  get touched(): readonly SurfaceKind[] {
     return this.touchedKinds;
   }
 

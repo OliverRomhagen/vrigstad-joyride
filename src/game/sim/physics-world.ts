@@ -134,7 +134,7 @@ const RAISED_STEP_M = 0.5,
 const DRIVEN_GROUND_HALF_M = 24,
   DRIVEN_GROUND_STEP_M = 1,
   DRIVEN_GROUND_MOVE_M = 12,
-  /** in water the wheels' bed is eased in over this many samples each way from the shore (samples) */
+  /** in water the wheels' bed is eased in over the water's samples within this many of the shore (samples) */
   DRIVEN_GROUND_SHORE_SAMPLES = 2,
   /**
    * past this from the middle the next patch is sampled ahead, DRIVEN_GROUND_SAMPLES_PER_STEP a step, round a point
@@ -302,7 +302,7 @@ export interface PhysicsWorldOptions {
   /** the bridge decks, which the driven car's patch carries out to its railings (`followDrivenGround`) */
   decks?: { deckAt(x: number, z: number): number | null };
   /** the bridges' railings, as `solids` are given, which stop cars and props but not shots: they are open bars */
-  railings?: readonly { p: readonly number[]; topY: readonly number[]; bottomY?: number }[];
+  railings?: PhysicsWorldOptions['solids'];
   props: readonly PropSpec[];
   /** more fixed boxes, such as the shooting range's bank: each its middle and half its size (m) */
   blocks?: readonly { x: number; y: number; z: number; hx: number; hy: number; hz: number }[];
@@ -757,13 +757,14 @@ export class PhysicsWorld {
       side = n + 1,
       heights = new Float32Array(side * side),
       bed = this.waterBed;
-    // in water the wheels stand on the bed, eased in over the samples round the shore: a sudden 0.55 m step there would
-    // catch the chassis's nose as it drives out
+    // in water the wheels stand on the bed, eased in over the water's samples nearest the shore: a sudden 0.55 m step
+    // there would catch the chassis's nose as it drives out. Dry ground keeps its height, so a road along a lake doesn't
+    // lean the car toward the water
     for (let c = 0, k = 0; c <= n; c++)
       for (let r = 0; r <= n; r++, k++) {
         let wetNear = 0,
           near = 0;
-        if (bed && wet[k] !== Wet.DECK)
+        if (bed && wet[k] === Wet.WATER)
           for (
             let i = Math.max(0, c - DRIVEN_GROUND_SHORE_SAMPLES);
             i <= Math.min(n, c + DRIVEN_GROUND_SHORE_SAMPLES);

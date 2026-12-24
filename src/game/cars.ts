@@ -89,6 +89,7 @@ export const DRIVING = {
 };
 /** the fastest a car goes in water (m/s): it wades */
 export const WATER_TOP_MS = 2.5;
+export const WET_SINK_M = 0.55; // how deep a car in water sits: its wheels on the bed, where the drawn car and the Rapier car stand
 /** the fastest a car backs up (m/s) */
 export const REVERSE_TOP_MS = 7;
 /** how near a road's edge a car counts as on it (m), for its top speed and its rolling drag */

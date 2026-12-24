@@ -164,6 +164,16 @@ describe('railings', () => {
       expect(w.bottomY).toBeGreaterThan(deck - 1);
     }
   });
+
+  it('stand no wall where no deck is under a piece, rather than one at sea level', () => {
+    const half = new BridgeIndex(roadWorld, sloped),
+      deckAt = half.deckAt.bind(half);
+    half.deckAt = (x, z) => (x > 0 ? null : deckAt(x, z)); // the deck's east half missing
+    const walls = half.railingWalls();
+    // of each side's five pieces, the two wholly west of x 0: the one across it lacks a deck at its east end
+    expect(walls).toHaveLength(4);
+    for (const w of walls) for (const k of [0, 2, 4, 6]) expect(w.p[k]).toBeLessThanOrEqual(0);
+  });
 });
 
 describe('grouping and archetypes', () => {
