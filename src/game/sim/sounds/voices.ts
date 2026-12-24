@@ -52,7 +52,8 @@ const rankOf = (priority: string) => (Object.hasOwn(PRIORITY_RANK, priority) ? P
  * Decides whether a sound may start among `playing`, with room for `budget` voices in all:
  * - inside its own cooldown it doesn't start, nor a sound placed farther away than its mix's `maxM`, which nobody
  *   would hear but which would take a voice from one they would;
- * - with as many of its own playing as its mix allows, the oldest of them stops for it;
+ * - with as many of its own playing as its mix allows, the oldest of them stops for it, one fading out before one
+ *   that still plays;
  * - with the budget full, the voice with the lowest priority stops. Among equals a one-shot goes before a loop, then
  *   the most distant, then the oldest; a loop that plays never gives way to a new sound of its own tier, since a loop
  *   cut off is a gap everyone hears and asks again, where a one-shot refused is simply not heard. The new sound
@@ -67,7 +68,11 @@ export function admit(playing: readonly VoiceSlot[], request: VoiceRequest, budg
 
   const stop: number[] = [];
   const oldestFirst = (a: VoiceSlot, b: VoiceSlot) => a.startedS - b.startedS || a.id - b.id;
-  const own = playing.filter(v => v.sound === sound).sort(oldestFirst);
+  // a fading one first (the player counts a loop told to stop as a one-shot), so a siren winding down gives way before
+  // one still sounding, which would only ask again and wind up anew
+  const own = playing
+    .filter(v => v.sound === sound)
+    .sort((a, b) => Number(a.isLoop) - Number(b.isLoop) || oldestFirst(a, b));
   for (let i = 0; own.length - i >= mix.maxVoices; i++) stop.push(own[i].id);
 
   const rest = playing.filter(v => !stop.includes(v.id));

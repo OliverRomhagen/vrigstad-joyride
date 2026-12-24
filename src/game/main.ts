@@ -1551,7 +1551,7 @@ const otherCarsSound = new OtherCarsSound(sounds, mixer, groundAt, surfaceUnder,
 loop.addFrameUpdate(() => { if (game.started) otherCarsSound.update(cars, game.inCar ? game.pcar : null, camera.position.x, camera.position.z, game.paused); }, PerfSection.AUDIO);
 // each police car in the chase wails from its roof, winding up as it joins and down as it drops out (src/game/audio/siren-sound.ts, #1426)
 const sirenSound = new SirenSound(sounds, groundAt, () => performance.now() / 1000, makeRnd(5804));   // own stream: it rolls during play
-loop.addFrameUpdate(() => { if (game.started) sirenSound.update(wanted.police, wanted.stars, camera.position, game.inCar && game.pcar ? game.pcar : player, game.inCar ? game.pcar : null, game.paused); }, PerfSection.AUDIO);
+loop.addFrameUpdate(() => { if (game.started) sirenSound.update(wanted.police, wanted.stars, camera.position, game.inCar ? game.pcar : null, game.paused); }, PerfSection.AUDIO);
 // a burst tyre thumps once a turn, and the car wades and splashes in water (src/game/audio/wheel-sound.ts)
 const wheelSound = new WheelSound(sounds, groundAt, () => game.clockS);
 loop.addFrameUpdate(() => wheelSound.update(game.inCar ? game.pcar : null, game.paused), PerfSection.AUDIO);

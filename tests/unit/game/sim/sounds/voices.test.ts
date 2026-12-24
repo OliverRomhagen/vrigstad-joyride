@@ -69,6 +69,17 @@ describe('admit', () => {
     expect(admit(playing, pop(4), 16)).toEqual({ admitted: true, stop: [] });
   });
 
+  it('makes room among its own with one fading out before an older one that still plays', () => {
+    // two sirens sounding, the oldest first, and one winding down (a loop told to stop counts as a one-shot)
+    const playing = [
+      slot(1, 'siren', PRIORITY.WARNING, { isLoop: true }),
+      slot(2, 'siren', PRIORITY.WARNING, { isLoop: true }),
+      slot(3, 'siren', PRIORITY.WARNING),
+    ];
+    const siren = ask('siren', PRIORITY.WARNING, { isLoop: true, mix: { maxVoices: 3, priority: PRIORITY.WARNING } });
+    expect(admit(playing, siren, 16)).toEqual({ admitted: true, stop: [3] });
+  });
+
   it('with the budget full, stops the voice with the lowest priority', () => {
     const playing = [
       slot(1, 'siren', PRIORITY.WARNING),

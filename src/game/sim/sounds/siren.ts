@@ -58,8 +58,9 @@ export const siren = definePatch({
   modules: {
     // the sweep's middle once wound up: the base here plus the wind's depth
     [SIREN.TONE]: { kind: KIND.OSCILLATOR, wave: WAVE.SQUARE, frequencyHz: 500 },
-    // the wail: once round in about 4.3 s, its depth handed to the yelp as a car closes in
-    [SIREN.WAIL]: { kind: KIND.LFO, wave: WAVE.TRIANGLE, rateHz: 0.23, depth: SWING_HZ },
+    // the wail: once round in about 4.3 s. Its depth and the yelp's are the inputs' (an input replaces a knob), SWING_HZ
+    // handed from one to the other as a car closes in
+    [SIREN.WAIL]: { kind: KIND.LFO, wave: WAVE.TRIANGLE, rateHz: 0.23, depth: 0 },
     [SIREN.WAIL_DEPTH]: {
       kind: KIND.INPUT,
       input: GAME_INPUT.YELP,
@@ -77,8 +78,9 @@ export const siren = definePatch({
       curve: CURVE.LINEAR,
       smoothS: 0.12,
     },
-    // winding up and down: from the base to the sweep's middle, 1020 Hz
-    [SIREN.WIND]: { kind: KIND.ENVELOPE, attackS: 0.5, releaseS: 1.4, depth: 520 },
+    // winding up and down: from the base to the sweep's middle, 1020 Hz. A release falls fast at first (the player
+    // gives it a fifth of its time to fall about two thirds), so 3 s is a fall of about a second, as heard
+    [SIREN.WIND]: { kind: KIND.ENVELOPE, attackS: 0.5, releaseS: 3, depth: 520 },
     // Doppler (approachShare) on the detune, which scales the whole sweep: a car passing 3 m off at 30 m/s turns from
     // sharp to flat in about 0.2 s, and the glide must keep up
     [SIREN.APPROACH]: {
@@ -94,8 +96,9 @@ export const siren = definePatch({
     [SIREN.HORN]: { kind: KIND.FILTER, type: FILTER.HIGHPASS, cutoffHz: 550, q: 0.71 },
     [SIREN.HORN_TOP]: { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 4000, q: 0.71 },
     [SIREN.LEVEL]: { kind: KIND.GAIN, gain: 0 },
-    // it fades over the wind-down, gone before the sweep's bottom falls under the horn's band, where it would buzz
-    [SIREN.HOLD]: { kind: KIND.ENVELOPE, attackS: 0.15, releaseS: 1.1, depth: 0.5 },
+    // it fades over the wind-down, a little ahead of the pitch: 20 dB down about 0.7 s after a car drops out, the middle
+    // of the sweep fallen to about 660 Hz, and gone before its bottom falls under the horn's band, where it would buzz
+    [SIREN.HOLD]: { kind: KIND.ENVELOPE, attackS: 0.15, releaseS: 2.5, depth: 0.5 },
   },
   wires: [
     { from: SIREN.WAIL_DEPTH, to: SIREN.WAIL, knob: KNOB.DEPTH },
@@ -141,7 +144,7 @@ export const siren = definePatch({
     {
       label: 'wind-down',
       help: 'how long the pitch takes to fall as a car drops out',
-      targets: [{ module: SIREN.WIND, knob: KNOB.RELEASE_S, from: 0.3, to: 3 }],
+      targets: [{ module: SIREN.WIND, knob: KNOB.RELEASE_S, from: 0.6, to: 6 }],
     },
   ],
   mix: {
@@ -222,5 +225,7 @@ export const radioSquelch = definePatch({
     },
   ],
   // flat, as a voice over the radio is: measured 8 dB under a siren 30 m off in the band they share (500 to 2000 Hz)
-  mix: { bus: BUS.VOICE, gainDb: -9, positional: false, maxVoices: 1, cooldownS: 1.5, priority: PRIORITY.WORLD },
+  // on your own action's tier, as the radio answers what you did: on the world tier, a phone's eight voices full in a
+  // three-star chase (your engine and tyres, three sirens, three engines) would refuse it every time
+  mix: { bus: BUS.VOICE, gainDb: -9, positional: false, maxVoices: 1, cooldownS: 1.5, priority: PRIORITY.OWN_ACTION },
 });
