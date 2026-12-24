@@ -9,6 +9,7 @@ import { EmoteId, type Emoting, startEmote } from '#game/emotes';
 import { HP_MAX } from '#game/health';
 import type { Door, Place } from '#game/places';
 import { HOME } from '#game/player';
+import { ToyKind } from '#game/rc-lab';
 import { BassBoxMode } from '#game/sim/parts/bass-box';
 import { toastSecs } from '#game/sim/toast-secs';
 import { newGameState, newViewState } from '#game/state';
@@ -769,7 +770,7 @@ describe('what E does, as commands typed or run by a script', () => {
   });
 
   it('remote takes no toy from up on a roof, but puts the remote down there (lab rc)', () => {
-    let steering: object | null = null;
+    let steering: ToyKind | null = null;
     const remote = (calls: string[]) => ({
       get steering() {
         return steering;
@@ -780,7 +781,7 @@ describe('what E does, as commands typed or run by a script', () => {
       rangePrompt: null,
       press: () => {
         calls.push(steering ? 'put down' : 'take');
-        steering = steering ? null : {};
+        steering = steering ? null : ToyKind.CAR;
         return true;
       },
       pressFromRange: () => false,
@@ -789,7 +790,7 @@ describe('what E does, as commands typed or run by a script', () => {
     t.game.onRoof = true;
     expect(t.commands.execute('remote', 'test')).toMatchObject({ ok: false, code: ACTION_REFUSAL.ON_ROOF });
     expect(t.calls).toEqual([]);
-    steering = {};
+    steering = ToyKind.CAR;
     expect(t.commands.execute('remote', 'test').ok).toBe(true);
     expect(t.calls).toEqual(['put down']);
   });
