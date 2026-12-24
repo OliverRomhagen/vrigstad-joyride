@@ -129,6 +129,7 @@ const DRAG_M = 1.4; // a grabbed thing trails this far from you, on a spring
 const DRAG_SPRING = 60;
 const SPIN_ACCEL = 18; // rad/s², spinning up with someone in your hands
 const SPIN_MAX = 13; // rad/s
+const SPIN_ARMED = 6; // rad/s: spun faster, what you hold knocks people over, and let go it's a throw
 const DROPKICK_MS = 9;
 const DROPKICK_UP_MS = 5;
 const SELF_DOWN_S = 0.9; // a dropkick lands you on your back
@@ -174,6 +175,8 @@ export interface Body {
   t: number;
   /** set by a hit or a throw while it moves fast enough to knock others over */
   thrown: boolean;
+  /** a gas bottle thrown from your hands: it goes up when it lands this fast counting its sideways speed, not only its fall */
+  armed: boolean;
   /** seconds of white flash left, from a hit */
   flash: number;
   /** where a person wanders around */
@@ -322,6 +325,7 @@ function newBody(id: number, kind: Kind, x: number, z: number): Body {
     state: PersonState.STAND,
     t: 0,
     thrown: false,
+    armed: false,
     flash: 0,
     homeX: x,
     homeZ: z,
@@ -409,7 +413,8 @@ function counted(w: World) {
 
 /**
  * Throws a body: a person goes over into a tumble, a prop flies, a gas bottle hit hard enough goes up. One `released`
- * from your hands goes up only when it lands or meets a wall (stepBody), not as it leaves them.
+ * from your hands goes up only when it lands or meets a wall (stepBody), not as it leaves them: a throw (letGo's `armed`)
+ * as it lands fast, a drop only when it falls hard.
  */
 function launch(w: World, b: Body, vx: number, vy: number, vz: number, released = false) {
   if (b.kind === Kind.GAS && !released && Math.hypot(vx, vy, vz) >= GAS_BOOM_MS) {
@@ -420,6 +425,7 @@ function launch(w: World, b: Body, vx: number, vy: number, vz: number, released 
   b.vy = vy;
   b.vz = vz;
   b.thrown = true;
+  b.armed = false;
   b.flash = 0.12;
   b.tiltTo = angleTo(vx, vz);
   b.tumble = 6 + Math.hypot(vx, vz) * 1.2;
@@ -660,13 +666,14 @@ function pickUp(w: World, b: Body) {
   emit(w, FxKind.GRAB, b.x, b.y + b.h, b.z);
 }
 
-/** Lets go of what you hold, at a speed. */
-function letGo(w: World, vx: number, vy: number, vz: number) {
+/** Lets go of what you hold, at a speed: `armed` for a real throw, which goes up as it lands, rather than a drop. */
+function letGo(w: World, vx: number, vy: number, vz: number, armed = false) {
   const p = w.player;
   const b = w.bodies[p.held];
   p.held = -1;
   b.state = PersonState.STAND;
   launch(w, b, vx, vy, vz, true);
+  b.armed = armed;
   if (!b.gone) emit(w, FxKind.THROW, b.x, b.y + 0.5, b.z);
 }
 
@@ -674,7 +681,7 @@ function throwHeld(w: World) {
   const p = w.player;
   const b = w.bodies[p.held];
   const s = THROW_MS * KINDS[b.kind].heft;
-  letGo(w, Math.sin(p.heading) * s + p.vx * 0.5, THROW_UP_MS, -Math.cos(p.heading) * s + p.vz * 0.5);
+  letGo(w, Math.sin(p.heading) * s + p.vx * 0.5, THROW_UP_MS, -Math.cos(p.heading) * s + p.vz * 0.5, true);
 }
 
 /** The buttons, read by style: what a press, a hold and a release do. */
@@ -745,7 +752,7 @@ function readButtons(w: World, i: Intent) {
           const d = Math.hypot(dx, dz) || 1;
           const tan = p.spin * DRAG_M * 1.25;
           p.action = Action.IDLE;
-          letGo(w, (-dz / d) * tan, 3 + p.spin * 0.25, (dx / d) * tan);
+          letGo(w, (-dz / d) * tan, 3 + p.spin * 0.25, (dx / d) * tan, p.spin > SPIN_ARMED);
           p.spin = 0;
         } else if (i.hitReleased && p.action !== Action.SPIN) {
           const b = w.bodies[p.held];
@@ -910,7 +917,7 @@ function stepPlayer(w: World, i: Intent) {
         b.vx = Math.cos(p.heading) * p.spin * DRAG_M;
         b.vz = Math.sin(p.heading) * p.spin * DRAG_M;
         b.y = 0.6;
-        b.thrown = p.spin > 6;
+        b.thrown = p.spin > SPIN_ARMED;
       } else {
         b.vx += ((ax - b.x) * DRAG_SPRING - b.vx * 9) * STEP_S;
         b.vz += ((az - b.z) * DRAG_SPRING - b.vz * 9) * STEP_S;
@@ -1046,7 +1053,10 @@ function stepBody(w: World, b: Body) {
   if (b.y < 0) {
     const fall = -b.vy;
     b.y = 0;
-    if (b.kind === Kind.GAS && b.thrown && fall > GAS_BOOM_MS) {
+    // a throw counts its whole speed: a spin release lands falling slowly but flying sideways fast. A drop counts
+    // only its fall, so letting go of a dragged bottle on the run doesn't set it off at your feet
+    const hard = b.armed ? Math.hypot(b.vx, fall, b.vz) : fall;
+    if (b.kind === Kind.GAS && b.thrown && hard > GAS_BOOM_MS) {
       boom(w, b);
       return;
     }
@@ -1065,7 +1075,7 @@ function stepBody(w: World, b: Body) {
     if (b.kind === Kind.GAS && b.thrown) boom(w, b);
     else if (b.kind === Kind.PERSON && b.state !== PersonState.FLYING) launch(w, b, b.vx, 2, b.vz);
   }
-  if (Math.hypot(b.vx, b.vy, b.vz) < 2) b.thrown = false;
+  if (Math.hypot(b.vx, b.vy, b.vz) < 2) b.thrown = b.armed = false;
 }
 
 /** Bodies meeting: they push apart, and a fast one knocks over a standing person or sends a prop flying. */
