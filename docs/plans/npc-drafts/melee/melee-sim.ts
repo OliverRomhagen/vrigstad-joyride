@@ -1063,7 +1063,8 @@ function stepBody(w: World, b: Body) {
     b.vy = fall > 3 ? fall * k.bounce : 0;
     if (fall > 8) emit(w, FxKind.THUD, b.x, 0, b.z);
   }
-  if (b.y <= 0.001 && b.state !== PersonState.STAND) {
+  // a standing person sets their own speed; a prop on the ground always slides to a stop (props are always STAND)
+  if (b.y <= 0.001 && (b.kind !== Kind.PERSON || b.state !== PersonState.STAND)) {
     const f = b.kind === Kind.BALL ? 0.6 : 5;
     const keep = Math.exp(-f * STEP_S);
     b.vx *= keep;
