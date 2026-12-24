@@ -1,0 +1,223 @@
+import { describe, expect, it, vi } from 'vitest';
+import { Commands, refuse } from '#game/commands';
+import { Gateways, type GatewaysDeps, SEEN_KEY } from '#game/gateways';
+import { MenuKey } from '#game/menu';
+import { ModeNow } from '#game/menu-tabs.svelte';
+import { hagabananSite, rcStandSite, spotBeside } from '#game/sim/gateways';
+
+const rc = rcStandSite({ x: 0, z: 0 }),
+  haga = hagabananSite({ x: 100, z: 0, h: 0 });
+
+/** A game with both gateways, the lines they run recorded, and the menu plate's last menu kept to press. */
+function setUp(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
+  const ran: string[] = [],
+    commands = new Commands(),
+    store = new Map<string, string>(),
+    menus: { title: string; items: [string, string][]; pick: (k: string) => void; note: string | null }[] = [];
+  commands.register('go', {
+    help: 'a stand-in',
+    run: a => {
+      ran.push('go ' + a.join(' '));
+      return 'ok';
+    },
+  });
+  commands.register('macro', {
+    help: 'a stand-in',
+    run: a => {
+      ran.push('macro ' + a.join(' '));
+      return 'ok';
+    },
+  });
+  const player = { x: rc.x, z: rc.z },
+    game = { started: true, inCar: false },
+    deps: GatewaysDeps = {
+      sites: [rc, haga],
+      player,
+      game,
+      labOn: id => labs.includes(id),
+      labLoaded: () => true,
+      inRoom: false,
+      wanted: () => false,
+      commands,
+      openMenu: (_kind, title, items, pick, _stay, note) => {
+        menus.push({ title, items, pick, note: note ?? null });
+      },
+      toast: vi.fn(),
+      standAt: vi.fn((x: number, z: number) => {
+        player.x = x;
+        player.z = z;
+      }),
+      reloadWith: vi.fn(),
+      pending: null,
+      forgetPending: vi.fn(),
+      storage: () => ({ getItem: k => store.get(k) ?? null, setItem: (k, v) => void store.set(k, v) }),
+      plate: { hidden: true, textContent: '' } as HTMLElement,
+      modeNow: new ModeNow(),
+      ...over,
+    };
+  return { gateways: new Gateways(deps), deps, ran, menus, store, player, game, commands };
+}
+
+describe('a gateway without a lab', () => {
+  it('runs its lines on E and puts you in its mode', () => {
+    const { gateways, deps, ran, player } = setUp();
+    player.x = haga.x;
+    player.z = haga.z;
+    expect(gateways.prompt).toBe('<kbd>E</kbd>Ride the motocross');
+    expect(gateways.press()).toBe(true);
+    expect(ran).toEqual(['macro hagabanan']);
+    expect(gateways.on).toBe('hagabanan');
+    expect(deps.modeNow.name).toBe("Hagabanan's motocross");
+    expect(deps.plate.hidden).toBe(false);
+  });
+
+  it('offers to leave at the gateway, and E there puts you back beside it', () => {
+    const { gateways, deps, player } = setUp();
+    player.x = haga.x;
+    player.z = haga.z;
+    gateways.press();
+    expect(gateways.prompt).toBe('<kbd>E</kbd>Leave the motocross');
+    gateways.press();
+    const at = spotBeside(haga);
+    expect(deps.standAt).toHaveBeenCalledWith(at.x, at.z, at.h);
+    expect(gateways.on).toBeNull();
+    expect(deps.modeNow.name).toBeNull();
+    expect(deps.plate.hidden).toBe(true);
+  });
+
+  it('stays out of the mode when a line is refused, and says why', () => {
+    const refusing = new Commands();
+    refusing.register('macro', { help: 'a stand-in', run: () => refuse('no-bike', 'No bike here.') });
+    const { gateways, deps, player } = setUp({ commands: refusing });
+    player.x = haga.x;
+    player.z = haga.z;
+    gateways.press();
+    expect(gateways.on).toBeNull();
+    expect(deps.toast).toHaveBeenCalledWith('No bike here.', 2.5);
+  });
+
+  it('is out of reach in a car and away from it, so E does what else is there', () => {
+    const { gateways, player, game } = setUp();
+    player.x = 50;
+    expect(gateways.press()).toBe(false);
+    player.x = haga.x;
+    player.z = haga.z;
+    game.inCar = true;
+    expect(gateways.prompt).toBeNull();
+    expect(gateways.press()).toBe(false);
+  });
+
+  it('ends its mode where you are on a respawn, without moving you, and laughs only on Gripen!', () => {
+    const { gateways, deps, player } = setUp();
+    player.x = haga.x;
+    player.z = haga.z;
+    gateways.press();
+    vi.mocked(deps.toast).mockClear();
+    gateways.end();
+    expect(gateways.on).toBeNull();
+    expect(deps.standAt).not.toHaveBeenCalled();
+    expect(deps.toast).not.toHaveBeenCalled(); // R or Back to Torget: you chose to go
+    gateways.press();
+    gateways.end(true);
+    expect(deps.toast).toHaveBeenLastCalledWith(haga.gateway.saysEnded, 3);
+  });
+
+  it('refuses the Play tab’s Leave while the police are after you, away from the gateway', () => {
+    let stars = true;
+    const { gateways, deps, player } = setUp({ wanted: () => stars });
+    player.x = haga.x;
+    player.z = haga.z;
+    gateways.press();
+    player.x += 300;
+    gateways.leave();
+    expect(gateways.on).toBe(haga.gateway.id);
+    expect(deps.toast).toHaveBeenLastCalledWith('Lose the police first.', 2.5);
+    stars = false;
+    gateways.leave();
+    expect(gateways.on).toBeNull();
+  });
+});
+
+describe('a lab gateway', () => {
+  it('tags its prompt as a lab', () => {
+    expect(setUp().gateways.prompt).toBe('<kbd>E</kbd>Borrow Lillebror\'s RC toys<span class="also">Lab</span>');
+  });
+
+  it('with its lab off, says the page loads again, and loads it with the lab and the gateway', () => {
+    const { gateways, deps, menus, ran } = setUp();
+    gateways.press();
+    expect(menus[0]!.title).toBe('RC toys is an experiment');
+    expect(menus[0]!.note).toMatch(/page loads again/);
+    menus[0]!.pick(MenuKey.OK);
+    expect(deps.reloadWith).toHaveBeenCalledWith('rc', 'rc-stand');
+    expect(menus[1]!.items).toEqual([]); // nothing to press while it loads
+    gateways.press(); // E again, after Esc closed it: the plate again, not a second reload
+    expect(menus[2]!.title).toBe('Loading the page again…');
+    expect(deps.reloadWith).toHaveBeenCalledTimes(1);
+    expect(ran).toEqual([]);
+  });
+
+  it('does nothing on Not now', () => {
+    const { gateways, deps, menus, ran } = setUp();
+    gateways.press();
+    menus[0]!.pick(MenuKey.NO);
+    expect(deps.reloadWith).not.toHaveBeenCalled();
+    expect(ran).toEqual([]);
+  });
+
+  it('with its lab on, says it once in this browser, then goes straight in', () => {
+    const { gateways, menus, ran, store } = setUp({}, ['rc']);
+    gateways.press();
+    expect(menus[0]!.note).not.toMatch(/page loads again/);
+    menus[0]!.pick(MenuKey.OK);
+    expect(ran).toEqual(['go rc']);
+    expect(store.get(SEEN_KEY)).toBe('["rc"]');
+    gateways.press(); // leave: its own lines, then back beside Lillebror
+    gateways.press(); // and in again, with no notice
+    expect(menus).toHaveLength(1);
+    expect(ran).toEqual(['go rc', 'go rc', 'go rc']);
+  });
+
+  it("tidies its mode's things away when another gateway's mode starts", () => {
+    const { gateways, menus, ran, player } = setUp({}, ['rc']);
+    gateways.press();
+    menus[0]!.pick(MenuKey.OK);
+    expect(gateways.on).toBe('rc-stand');
+    player.x = haga.x;
+    player.z = haga.z;
+    gateways.press();
+    expect(ran).toEqual(['go rc', 'go rc', 'macro hagabanan']); // the toys handed back, then the motocross
+    expect(gateways.on).toBe('hagabanan');
+  });
+
+  it('runs its way in after the reload, once the lab’s code is in', () => {
+    let loaded = false;
+    const { gateways, deps, ran, store, player } = setUp({ pending: 'rc-stand', labLoaded: () => loaded }, ['rc']);
+    player.x = 30; // the way in runs wherever you start
+    gateways.update();
+    expect(ran).toEqual([]);
+    loaded = true;
+    gateways.update();
+    gateways.update();
+    expect(ran).toEqual(['go rc']);
+    expect(gateways.on).toBe('rc-stand');
+    expect(deps.forgetPending).toHaveBeenCalledOnce();
+    expect(store.get(SEEN_KEY)).toBe('["rc"]'); // its notice was said before the reload
+  });
+
+  it('in a room, shows only to a player who has its lab on', () => {
+    expect(setUp({ inRoom: true }).gateways.near()).toBeNull();
+    expect(setUp({ inRoom: true }, ['rc']).gateways.near()).toBe(rc);
+    // and its mark with it: shows is what the marks are drawn by
+    expect(setUp({ inRoom: true }).gateways.shows(rc)).toBe(false);
+    expect(setUp({ inRoom: true }, ['rc']).gateways.shows(rc)).toBe(true);
+    expect(setUp({}).gateways.shows(rc)).toBe(true);
+  });
+
+  it('reads a broken saved list as none', () => {
+    const { gateways, menus, store } = setUp({}, ['rc']);
+    store.set(SEEN_KEY, '{oops');
+    gateways.press();
+    expect(menus).toHaveLength(1);
+  });
+});

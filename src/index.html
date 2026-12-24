@@ -67,7 +67,7 @@ body { isolation: isolate; }
 #dmg b { width: 0; background: var(--gold); }
 #dmg.bad b { background: var(--alarm); }
 #hurt { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .7s ease-out; box-shadow: inset 0 0 150px 36px rgba(205, 28, 18, .8); }
-#clock, #kr, #pets, #menu, .lab-weapon, .bag { padding: 4px 10px; font: 500 13px var(--body); font-variant-numeric: tabular-nums; }
+#clock, #mode-on, #kr, #pets, #menu, .lab-weapon, .bag { padding: 4px 10px; font: 500 13px var(--body); font-variant-numeric: tabular-nums; }
 
 /* the night heist (lab heist, src/game/heist-hud.ts): under the hearts, whether you stand in light (an open eye) or in the
    dark (a shut one), and the heist's objective; over each patrol car a mark that fills from below as it grows suspicious,
@@ -192,6 +192,7 @@ body { isolation: isolate; }
 #kmenu button:focus-visible { background: var(--gold); color: #1a1a14; outline: none; }
 @media (hover: hover) { #kmenu button:hover { background: var(--gold); color: #1a1a14; } }
 #kmenu small { margin-left: 4px; font-size: .8em; opacity: .7; }
+#kmenu p.kmenu-note { margin: 0 0 6px; font: 400 14px/1.35 var(--body); color: var(--ink); opacity: .85; }   /* a lab gateway's notice under its title (src/game/gateways.ts) */
 #devcon { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; width: min(560px, calc(100vw - max(16px, env(safe-area-inset-left, 0px)) - max(16px, env(safe-area-inset-right, 0px)))); padding: 8px 10px 10px; pointer-events: auto;
   background: rgba(16, 22, 20, .92); font: 500 13px/1.35 ui-monospace, Menlo, Consolas, monospace; -webkit-user-select: text; user-select: text; }
 #devcon ol { list-style: none; margin: 0; padding: 0; max-height: 40vh; overflow-y: auto; white-space: pre-wrap; }
@@ -473,7 +474,7 @@ body:is(.in-garage, .in-toy-workshop) #gl:active { cursor: grabbing; }
   <canvas id="gl" tabindex="0" aria-label="Game view: Vrigstad at street level"></canvas>
   <div id="fail" hidden>This game needs WebGL, which this browser or view does not provide.</div>
   <div id="ui">
-    <div id="tl"><canvas id="mini" width="296" height="296" aria-label="Minimap"></canvas><div id="sign"><span id="street">Torget</span><small id="near"></small></div><div id="clock" class="plate" role="group" aria-label="Time of day"></div><button type="button" id="coords" class="plate" title="Copy a link to this spot" hidden><span></span><small></small></button></div>
+    <div id="tl"><canvas id="mini" width="296" height="296" aria-label="Minimap"></canvas><div id="sign"><span id="street">Torget</span><small id="near"></small></div><div id="mode-on" class="plate" role="group" aria-label="Mode" hidden></div><div id="clock" class="plate" role="group" aria-label="Time of day"></div><button type="button" id="coords" class="plate" title="Copy a link to this spot" hidden><span></span><small></small></button></div>
     <div id="tr"><div id="hp" class="plate" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i><b></b></i></div><div id="stars" class="plate" aria-label="Wanted level"></div><div id="gallery" class="plate" role="group" aria-label="Round at the range" hidden></div><div id="kr" class="plate"></div><div id="potato" class="plate" role="group" aria-label="Het potatis" hidden></div><button type="button" id="pets" class="plate" aria-keyshortcuts="P" hidden><kbd aria-hidden="true">P</kbd>Pets</button><button type="button" id="menu" class="plate" aria-keyshortcuts="Escape"><kbd aria-hidden="true">Esc</kbd>Menu<small class="build" id="build" aria-hidden="true"></small></button></div>
     <div id="bl"><div id="joy" hidden><div id="knob"></div></div></div>
     <div id="br">
