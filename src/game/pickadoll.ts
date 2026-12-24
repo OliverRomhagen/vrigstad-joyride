@@ -489,7 +489,7 @@ export class Pickadoll {
   private aimKept = false; // aiming was switched on with C or the Aim button
   // you start on Hands, the first slot: nothing in your hand, no crosshair, and the trigger and the aim do nothing yet
   // (a shove: #616). Q or the weapon button steps on from Hands through the weapons and back to it, and Shift+Q back the
-  // other way (Shift is also run: Q while running steps back); H or the `holster`
+  // other way (Shift is also run: Q while running steps back); H on foot or the `holster`
   // command jumps between Hands and the weapon held last (this.weapon)
   private holstered = true;
   private lent: Loadout | null = null; // what you held before a round at the range lent you the pickadoll, to give back
@@ -545,8 +545,8 @@ export class Pickadoll {
       canPuncture: k => g.cars[k].flat === NO_FLAT && !this.spared(g.cars[k]),
     };
     // The controls, through the game's input: the left mouse button or X fires, the right one aims while held, C keeps
-    // aiming on, Q changes the weapon (Hands among them), G its ammo, and H goes to Hands and back. A press of the trigger
-    // is kept a moment (pulledS); on Hands it does nothing
+    // aiming on, Q changes the weapon (Hands among them), G its ammo, and H on foot goes to Hands and back. A press of the
+    // trigger is kept a moment (pulledS); on Hands it does nothing
     this.trigger = g.input.addControl({
       codes: [LAB_KEYS.FIRE.code],
       mouseButton: MouseButton.LEFT,
@@ -564,7 +564,7 @@ export class Pickadoll {
     g.input.addControl({ codes: [LAB_KEYS.AMMO.code], press: () => this.runFromInput(LAB_COMMANDS.AMMO) });
     // H is main.ts's: on foot it calls holsterFromKey, in a car it is the horn (Q still puts a weapon away there)
     // a number key takes the slice in its place on the wheel, whatever it holds; the one you already hold stays as it
-    // is (H and Q put a weapon away), and a key past the last slice does nothing
+    // is (Q, and H on foot, put a weapon away), and a key past the last slice does nothing
     for (const [i, key] of SLOT_KEYS.entries())
       g.input.addControl({
         codes: key.codes,
@@ -937,7 +937,8 @@ export class Pickadoll {
         access: 'player',
         args: [optional(toggle('kept'))],
         run: ({ kept }) => {
-          if (this.holstered && kept !== false) return 'Nothing to aim with: Q or H takes a weapon out.';
+          if (this.holstered && kept !== false)
+            return `Nothing to aim with: ${this.g.game.inCar ? 'Q' : 'Q or H'} takes a weapon out.`; // in a car H is the horn
           this.keepAim(kept ?? !this.aimKept);
           return this.aimKept ? 'Aiming.' : 'Not aiming.';
         },
@@ -1058,7 +1059,7 @@ export class Pickadoll {
       this.g.toast(
         coarse
           ? 'Weapons: tap Hands at the top to take one out, or hold it for the wheel; Fire fires, Aim aims, tap the ammo to change it.'
-          : 'Weapons: Q or H takes one out, Shift+Q steps back, hold Q for the wheel; click or X fires, right button or C aims, G changes the ammo.',
+          : `Weapons: ${game.inCar ? 'Q' : 'Q or H'} takes one out, Shift+Q steps back, hold Q for the wheel; click or X fires, right button or C aims, G changes the ammo.`,
         6,
       );
     }
