@@ -28,10 +28,20 @@ let { data } = $props();
 // none of their own. The trailers are in the media bucket (MEDIA_URL), never in the repo, and are fetched only once
 // someone plays one: until then a still stands in for the newest, and a visit asks the bucket's host for nothing. A new
 // release's trailer (tools/trailer, `pnpm run release-trailer`) changes the version here and its still by hand: the release
-// cut writes no still, so media/release-still.jpg is its frame at 22 s, taken with ffmpeg and stripped of its metadata
+// cut writes no still, so media/release-still.jpg is its frame at 22 s, taken with ffmpeg and stripped of its metadata.
+// Its length and when it went into the bucket change with it, for search engines (STRUCTURED_DATA): `ffprobe` on the
+// file gives the one, the bucket's Last-Modified the other
 const TRAILER_VERSION = 'v0.1.0';
 const TRAILER = `release-${TRAILER_VERSION}.mp4`;
+/** the trailer's length, as schema.org wants it (ISO 8601): 125 s */
+const TRAILER_DURATION = 'PT2M5S';
+/** when the trailer was uploaded to the bucket */
+const TRAILER_UPLOADED = '2026-12-23T16:59:42Z';
+/** what the trailer shows, for its player's label and for search engines */
+const TRAILER_SHOWS =
+  "the village from the air, a motocross bike off Hagabanan's jumps, the red Volvo 240 drifting through the village, cats in eleven coats, a moose by the verge, the garage's paint and neon, Plåt-Pelle's scrapyard, an RC plane over the rooftops, and the title card";
 const LIVE_MEDIA_URL = `${LIVE_SITE_URL}media/`;
+const TRAILER_STILL = `${LIVE_MEDIA_URL}release-still.jpg`;
 
 const FEATURES = [
   {
@@ -90,7 +100,8 @@ const OLD_GAME_LINK_REDIRECT =
   '/script>';
 
 // What the page is about, for search engines (schema.org, as JSON-LD): the game itself, free in a browser, with its Discord and
-// source as its other homes, and the site. Every value is ours and fixed, and '<' is escaped so nothing in it can end the script.
+// source as its other homes and the trailer the page plays, which a search can show as a video with its still, and the site.
+// Every value is ours and fixed, and '<' is escaped so nothing in it can end the script.
 const DESCRIPTION =
   'An open-world driving game set in the real village of Vrigstad, Sweden. Borrow a Volvo 240 and outrun the police. Free in your browser.';
 const STRUCTURED_DATA =
@@ -116,6 +127,15 @@ const STRUCTURED_DATA =
           geo: { '@type': 'GeoCoordinates', latitude: 57.3555, longitude: 14.4756 },
         },
         sameAs: [DISCORD_URL, SOURCE_URL],
+        trailer: {
+          '@type': 'VideoObject',
+          name: `Vrigstad Joyride: the ${TRAILER_VERSION} trailer`,
+          description: `The trailer of Vrigstad Joyride ${TRAILER_VERSION}: ${TRAILER_SHOWS}.`,
+          thumbnailUrl: TRAILER_STILL,
+          uploadDate: TRAILER_UPLOADED,
+          duration: TRAILER_DURATION,
+          contentUrl: `${MEDIA_URL}${TRAILER}`,
+        },
       },
       { '@type': 'WebSite', name: 'Vrigstad Joyride', url: LIVE_SITE_URL },
     ],
@@ -198,9 +218,9 @@ const STRUCTURED_DATA =
             controls
             playsinline
             preload="none"
-            poster="{LIVE_MEDIA_URL}release-still.jpg"
+            poster={TRAILER_STILL}
             src="{MEDIA_URL}{TRAILER}"
-            aria-label="Trailer of {TRAILER_VERSION}: the village from the air, a motocross bike off Hagabanan's jumps, the red Volvo 240 drifting through the village, cats in eleven coats, a moose by the verge, the garage's paint and neon, Plåt-Pelle's scrapyard, an RC plane over the rooftops, and the title card"
+            aria-label="Trailer of {TRAILER_VERSION}: {TRAILER_SHOWS}"
           ></video>
         </div>
         <p class="note">Or the first one: <a href="{MEDIA_URL}teaser.mp4">the teaser, fifty seconds</a>.</p>
