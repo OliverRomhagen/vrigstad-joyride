@@ -4,6 +4,7 @@
 // a knock-out or going back to Torget ends the mode where you are. The gateways themselves are plain data in
 // sim/gateways.ts; this is the page side: the prompt, the notice, the reload and the mode's plate.
 import type { CallSource, Commands } from './commands';
+import { type Offer, PromptNoteKind } from './interactions';
 import { MenuKey, type MenuPlate } from './menu';
 import type { ModeNow } from './menu-tabs.svelte';
 import { type GatewaySite, siteInReach, spotBeside } from './sim/gateways';
@@ -76,16 +77,17 @@ export class Gateways {
     return siteInReach(this.g.sites, player.x, player.z, this.shows);
   }
 
-  /** What the prompt shows at a gateway, as HTML, or null away from one. */
-  get prompt(): string | null {
+  /** What E offers at a gateway (interactions.ts), or null away from one: in, or out of the mode it switched you into. */
+  get offer(): Offer | null {
     const s = this.near();
     if (!s) return null;
-    const { gateway } = s;
-    return (
-      '<kbd>E</kbd>' +
-      (s === this.active ? gateway.leave : gateway.enter) +
-      (gateway.lab && s !== this.active ? '<span class="also">Lab</span>' : '')
-    );
+    const { gateway } = s,
+      isIn = s === this.active;
+    return {
+      label: isIn ? gateway.leave : gateway.enter,
+      run: 'gateway',
+      notes: gateway.lab && !isIn ? [{ kind: PromptNoteKind.TAG, text: 'Lab' }] : undefined,
+    };
   }
 
   /** E: in or out at the gateway in reach. False when none is, so E does what else is there. */

@@ -145,9 +145,10 @@ line.
 1. `Actions.registerCommands` (`src/game/actions.ts`) registers `enter` and `exit` with access `player`. Each one's `run` calls the
    rule beside it, `enterCar` or `exitCar`, which checks that it can happen (a car in reach, slow enough to get out)
    and returns the line to show, or a refusal.
-2. **E only picks.** `Actions.action` looks at where you stand: inside a house, at a cat, at the kiosk, in a car, beside
-   one. For getting in or out it runs `commands.execute('enter', 'input')`, so a key press, a typed `enter` and a test's
-   `commands.run('enter', 'test')` reach the same rule through the same hooks.
+2. **E only picks.** `Actions.action` asks the list of interactions (`src/game/interactions.ts`, #534) for the first
+   offer where you stand, and runs the command it names: `commands.execute('enter', 'input')` beside a car. So a key
+   press, a typed `enter` and a test's `commands.run('enter', 'test')` reach the same rule through the same hooks, and
+   the prompt draws the same offer, so what it says and what E does can't disagree.
 3. **A refusal carries its reason.** A rule that says no returns `refuse(ACTION_REFUSAL.TOO_FAST, 'Slow down before you get out.')`:
    the refusal's name, from the `as const` map beside the rules, and the sentence to show. E shows
    the reason of a refused `input` call as a toast, in one place, so no rule toasts for itself and a hook that refuses
@@ -155,8 +156,25 @@ line.
 4. **The hooks see it** as `{ name: 'enter', args: [], source: 'input' }`. That call is all a replay or another player
    needs (#361, #1), and what a tutorial waits for.
 
-Getting in and out of a car came first (#366). The other things E does (the kiosk, the cats, a safehouse, Skroten)
-still run straight from `Actions.action`, and move over the same way.
+Getting in and out of a car came first (#366). Everything else E does is a player command now too (`hide`, `shop`,
+`pet-cat`, `talk-pelle`, `skroten` and the rest, in `src/game/action-offers.ts`), each checking for itself that what it
+acts on is in reach, as a typed line gets there without E.
+
+### Adding something E does
+
+An interaction is a rank and an `offer()`: what it offers where you stand now, or `null`.
+
+1. **Its command.** Register a player command for the action, which refuses with
+   `refuse(INTERACTION_REFUSAL.NOT_IN_REACH, …)` when what it acts on isn't there.
+2. **Its offer.** `{ label, run }`, the prompt's words (plain text: the prompt escapes it) and the command line E runs.
+   `noKey` shows no E (the kiosk shut), `quiet` shows no prompt though E still runs it (a menu over it), and `notes`
+   are data the prompt draws: a quieter key (`KEYS`, on a keyboard only), a tag, who a character is, a build chip.
+   `fallThrough` is tried first and hands on to the next offer when refused, as Skroten's offer does before getting out.
+3. **Its rank.** Add it to `INTERACTION_RANK` where it belongs among the rest, and `actions.interactions.add(…)` it from
+   where its code is wired. `reaches: true` skips it up on a roof or knocked flat.
+
+Neither E nor the prompt changes. Where two reaches overlap, the higher rank wins.
+
 
 ## The contract
 
