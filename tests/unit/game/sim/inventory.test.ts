@@ -4,6 +4,7 @@ import {
   countOf,
   give,
   HOLD_REFUSAL,
+  handsLine,
   hold,
   INVENTORY_REFUSAL,
   ItemKind,
@@ -12,6 +13,7 @@ import {
   registerInventoryCommands,
   roomFor,
   stow,
+  stowForCar,
   take,
 } from '#game/sim/inventory';
 
@@ -50,7 +52,7 @@ describe('registering items', () => {
 describe('getting items', () => {
   it('starts with nothing owned and empty hands', () => {
     const { inv } = world();
-    expect(inv).toEqual({ counts: {}, held: null });
+    expect(inv).toEqual({ counts: {}, held: null, lastHeld: null });
     expect(countOf(inv, 'shovel')).toBe(0);
   });
 
@@ -150,6 +152,49 @@ describe('holding and stowing', () => {
     expect(stow(inv)).toBeNull();
   });
 
+  it('getting into a car stows what you hold, but for what stays in your hands there', () => {
+    const { items, inv } = world();
+    items.register({ id: 'pistol', name: 'Pistol', kind: ItemKind.TOOL, holdable: true, keptInCar: true });
+    give(items, inv, 'shovel');
+    give(items, inv, 'pistol');
+    hold(items, inv, 'pistol');
+    expect(stowForCar(items, inv)).toBeNull();
+    expect(inv.held).toBe('pistol');
+    hold(items, inv, 'shovel');
+    expect(stowForCar(items, inv)).toBe('shovel');
+    expect(inv).toEqual({ counts: { shovel: 1, pistol: 1 }, held: null, lastHeld: 'shovel' });
+    expect(stowForCar(items, inv)).toBeNull();
+  });
+
+  it('H stows what you hold, then takes it out again; with nothing put away yet it leaves the choice to the caller', () => {
+    const { items, inv } = world();
+    give(items, inv, 'shovel');
+    give(items, inv, 'korv', 2);
+    expect(handsLine(inv)).toBeNull();
+    hold(items, inv, 'shovel');
+    expect(handsLine(inv)).toBe('stow');
+    stow(inv);
+    expect(handsLine(inv)).toBe('hold shovel');
+    hold(items, inv, 'shovel');
+    hold(items, inv, 'korv'); // holding another puts the shovel in your pocket, as the one H takes out next
+    expect(inv.lastHeld).toBe('shovel');
+    expect(handsLine(inv)).toBe('stow');
+    stow(inv);
+    expect(handsLine(inv)).toBe('hold korv');
+  });
+
+  it('forgets what you last put away once you no longer own it', () => {
+    const { items, inv } = world();
+    give(items, inv, 'korv', 2);
+    hold(items, inv, 'korv');
+    stow(inv);
+    take(inv, 'korv');
+    expect(inv.lastHeld).toBe('korv');
+    take(inv, 'korv');
+    expect(inv.lastHeld).toBeNull();
+    expect(handsLine(inv)).toBeNull();
+  });
+
   it('is plain data: a copy through JSON is the same inventory', () => {
     const { items, inv } = world();
     give(items, inv, 'shovel');
@@ -167,7 +212,7 @@ describe('the hold, stow and give commands', () => {
       commands = new Commands();
     const drawn: string[] = [];
     registerInventoryCommands(commands, items, who, id => void drawn.push(id));
-    return { who, inv, run: (line: string) => commands.execute(line, 'test'), drawn: () => drawn };
+    return { who, inv, items, run: (line: string) => commands.execute(line, 'test'), drawn: () => drawn };
   }
 
   it('give adds an item, one unless a count is given, and says how many you now have', () => {
@@ -201,11 +246,11 @@ describe('the hold, stow and give commands', () => {
     expect(c.run('hold shovel')).toMatchObject({ ok: true, text: 'You hold: Shovel.' });
     expect(c.inv.held).toBe('shovel');
     expect(c.run('stow')).toMatchObject({ ok: true, text: 'Stowed: Shovel.' });
-    expect(c.inv).toEqual({ counts: { shovel: 1 }, held: null });
+    expect(c.inv).toEqual({ counts: { shovel: 1 }, held: null, lastHeld: 'shovel' });
     expect(c.drawn()).toEqual(['shovel', 'shovel', 'shovel']);
   });
 
-  it('hold refuses an item you do not own, one that stays in the pocket, and any item while you drive', () => {
+  it('hold refuses an item you do not own, one that stays in the pocket, and one that does not stay in your hands in a car while you drive', () => {
     const c = rig();
     expect(c.run('hold shovel')).toMatchObject({ ok: false, code: 'not-owned' });
     c.run('give key');
@@ -215,6 +260,15 @@ describe('the hold, stow and give commands', () => {
     expect(c.run('hold shovel')).toMatchObject({ ok: false, code: 'in-car' });
     expect(c.run('hold shovel')).toMatchObject({ code: INVENTORY_REFUSAL.IN_CAR });
     expect(c.inv.held).toBeNull();
+  });
+
+  it('hold takes out what stays in your hands in a car while you drive', () => {
+    const c = rig();
+    c.items.register({ id: 'pistol', name: 'Pistol', kind: ItemKind.TOOL, holdable: true, keptInCar: true });
+    c.run('give pistol');
+    c.who.inCar = true;
+    expect(c.run('hold pistol')).toMatchObject({ ok: true });
+    expect(c.inv.held).toBe('pistol');
   });
 
   it('stow refuses with empty hands', () => {

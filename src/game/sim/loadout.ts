@@ -41,11 +41,12 @@ export function ownedSlots(slots: readonly Loadout[], owns: (weapon: WeaponId) =
 }
 
 /**
- * A weapon as an item in the inventory (#713), which says what you own: owned once, under the weapon's id, and never in
- * the hands slot, as the weapon controls hold a weapon instead. The dev console's `give <weapon>` gives one.
+ * A weapon as an item in the inventory (#713): owned once, under the weapon's id. The weapon out is the one in your
+ * hands (Inventory.held), where it stays as you get into a car, to fire from the window. The dev console's
+ * `give <weapon>` gives one.
  */
 export function weaponItem(weapon: { id: WeaponId; name: string }): ItemDef {
-  return { id: weapon.id, name: weapon.name, kind: ItemKind.TOOL, holdable: false };
+  return { id: weapon.id, name: weapon.name, kind: ItemKind.TOOL, holdable: true, keptInCar: true };
 }
 
 /**

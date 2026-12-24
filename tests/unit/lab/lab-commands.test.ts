@@ -22,36 +22,36 @@ describe('lab commands', () => {
     const lines = c.run('lab').split('\n');
     expect(lines).toHaveLength(LAB_EXPERIMENTS.length);
     expect(lines[0]).toBe('hello [on]: Hello lab. Cost: Nothing: logs one line, as the smallest example of a gate');
-    expect(lines.find(l => l.startsWith('grain '))).toMatch(/^grain \[off\]: ISO 800 film grain\. Cost: /);
+    expect(lines.find(l => l.startsWith('rc '))).toMatch(/^rc \[off\]: RC toys by Torget: .*\. Cost: /);
     expect(reloads).toEqual([]);
   });
 
   it('switches one on or off by loading the page again where you stand, with the other parameters kept', () => {
     const { c, reloads } = console_('?dev&lab=hello&at=1,2');
-    expect(c.run('lab on grain')).toBe('grain is on. Loading the page again…');
+    expect(c.run('lab on rc')).toBe('rc is on. Loading the page again…');
     expect(c.run('lab OFF Hello')).toBe('hello is off. Loading the page again…');
-    expect(reloads).toEqual(['?dev&lab=hello,grain&at=12.5,-3.0,0.60,0.34', '?dev&at=12.5,-3.0,0.60,0.34']);
+    expect(reloads).toEqual(['?dev&lab=hello,rc&at=12.5,-3.0,0.60,0.34', '?dev&at=12.5,-3.0,0.60,0.34']);
   });
 
   it('adds where you stand to an address without it', () => {
     const { c, reloads } = console_('?dev');
-    c.run('lab on grain');
-    expect(reloads).toEqual(['?dev&lab=grain&at=12.5,-3.0,0.60,0.34']);
+    c.run('lab on rc');
+    expect(reloads).toEqual(['?dev&lab=rc&at=12.5,-3.0,0.60,0.34']);
   });
 
   it('tells the console the page is going away when it switches one, and not when it was already there', () => {
     const { c } = console_('?lab=hello');
-    expect(c.execute('lab on grain')).toMatchObject({ ok: true, reloads: true });
+    expect(c.execute('lab on rc')).toMatchObject({ ok: true, reloads: true });
     expect(c.execute('lab off hello')).toMatchObject({ ok: true, reloads: true });
-    // the flags are the page's own, read at load, so the switches above leave hello on and grain off
+    // the flags are the page's own, read at load, so the switches above leave hello on and rc off
     expect(c.execute('lab on hello')).not.toHaveProperty('reloads');
-    expect(c.execute('lab off grain')).not.toHaveProperty('reloads');
+    expect(c.execute('lab off rc')).not.toHaveProperty('reloads');
   });
 
   it('leaves the page alone when the experiment is already there', () => {
     const { c, reloads } = console_('?lab=hello');
     expect(c.run('lab on hello')).toBe('hello is already on.');
-    expect(c.run('lab off grain')).toBe('grain is already off.');
+    expect(c.run('lab off rc')).toBe('rc is already off.');
     expect(reloads).toEqual([]);
   });
 
@@ -62,14 +62,14 @@ describe('lab commands', () => {
       /^No experiment called warp\. (Pick one of: [^.]+\. )?Usage: lab on <experiment>$/,
     );
     expect(c.run('lab on')).toBe('experiment is missing. Usage: lab on <experiment>');
-    expect(c.run('lab grain')).toBe('No subcommand called grain. Usage: lab [on|off <experiment>]');
+    expect(c.run('lab rc')).toBe('No subcommand called rc. Usage: lab [on|off <experiment>]');
     expect(reloads).toEqual([]);
   });
 
   it('completes on, off and the ids with Tab', () => {
     const { c } = console_();
     expect(c.complete('lab ')).toEqual(['off', 'on']);
-    expect(c.complete('lab on g')).toEqual(['grain']);
+    expect(c.complete('lab on rc')).toEqual(['rc']);
     expect(c.complete('lab off ')).toEqual(LAB_EXPERIMENTS.map(e => e.id).sort());
   });
 

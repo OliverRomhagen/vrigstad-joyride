@@ -26,7 +26,7 @@ export const PerfSection = {
   CROWD_MESHES: 'crowd-meshes',
   /** the street lamps, the lit windows and their light on the ground, for the time of day */
   LIGHTS: 'lights',
-  /** the places' gems, smoke, banknotes and confetti, and the drift's sparks, skid marks and tyre smoke */
+  /** the marks where E does something, smoke, banknotes and confetti, and the drift's sparks, skid marks and tyre smoke */
   EFFECTS: 'effects',
   /** the ragdolls and the weapons */
   RAGDOLLS: 'ragdolls',

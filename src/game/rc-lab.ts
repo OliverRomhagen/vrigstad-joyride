@@ -531,6 +531,15 @@ export class RcLab {
     return d > REACH_M && d < RANGE_M[ToyKind.HELI] * SIGNAL_FADE_FROM;
   }
 
+  /** How far (m) the toy in reach is, for E where its reach overlaps another's (#2219); null with none in reach. */
+  get nearM(): number | null {
+    const kind = this.near();
+    if (!kind) return null;
+    const toy = kind === ToyKind.CAR ? this.car : kind === ToyKind.PLANE ? this.plane : this.heli,
+      { player } = this.g;
+    return Math.hypot(toy.x - player.x, toy.z - player.z);
+  }
+
   /** What E does here, for the prompt: null when it does nothing of the toys'. Asked before the cars. */
   get prompt(): string | null {
     if (this.now) return 'Put the remote down';

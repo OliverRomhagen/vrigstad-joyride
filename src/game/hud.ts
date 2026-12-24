@@ -7,6 +7,8 @@ import { clockText, type DayClock, hudMinute } from './day-cycle';
 import { fmtKr } from './economy';
 import { LOW_HP } from './health';
 import { type HurtFlash, NO_HURT_FLASH, nextHurtFlash } from './hurt-flash';
+import { MARK_COLOUR, MarkPurpose } from './interactions';
+import { PlaceKind } from './places';
 import { MAX_STARS } from './police';
 import type { RouteGuide } from './route-guide';
 import { toastSecs } from './sim/toast-secs';
@@ -51,6 +53,7 @@ export class Hud {
   private readonly MW: number; // minimap side (px)
   private toastT = 0; // s until the toast hides
   private saidN = 0; // counts toasts, so a frame's late write for screen readers says only the newest
+  private spokenN = 0; // the same for `say`, which has a region of its own, so a toast and a line in one frame are both read
   private clockS = 0; // the game clock (s) the route plans against, so it can replan every few seconds
   private shownKr = Number.NaN; // what the money plate shows; NaN until the first draw
   private shownMinute = -1; // what the clock plate shows; -1 until the first draw
@@ -92,6 +95,19 @@ export class Hud {
     t.hidden = false;
     t.style.opacity = '1';
     this.toastT = secs || toastSecs(msg);
+  }
+
+  /**
+   * For screen readers only: `msg` is read out and nothing shows, as when what you hold changes (hands-plate.ts). Its
+   * own region, so it never cancels a toast written in the same frame, as when a range round ends and gives the shovel back.
+   */
+  say(msg: string) {
+    const said = this.g.$('hud-said');
+    said.textContent = '';
+    const n = ++this.spokenN;
+    requestAnimationFrame(() => {
+      if (n === this.spokenN) said.textContent = msg;
+    });
   }
 
   hideToast() {
@@ -264,14 +280,14 @@ export class Hud {
       const L = Math.hypot(dx, dz),
         edge = MR * 0.88;
       if (L > edge) {
-        if (p.kind === 'kiosk') continue;
+        if (p.kind === PlaceKind.KIOSK) continue;
         dx *= edge / L;
         dz *= edge / L;
       } // safehouses and Skroten stay pinned to the rim so they can be found
       const x = q(dx),
         y = q(dz);
       mctx.beginPath();
-      if (p.kind === 'safe') {
+      if (p.kind === PlaceKind.SAFE) {
         mctx.moveTo(x, y - 12);
         mctx.lineTo(x + 11, y - 2);
         mctx.lineTo(x + 8, y - 2);
@@ -280,13 +296,13 @@ export class Hud {
         mctx.lineTo(x - 8, y - 2);
         mctx.lineTo(x - 11, y - 2);
         mctx.closePath();
-        mctx.fillStyle = '#4fd27a';
-      } else if (p.kind === 'skrot') {
+        mctx.fillStyle = MARK_COLOUR[MarkPurpose.HIDE];
+      } else if (p.kind === PlaceKind.SKROT) {
         mctx.rect(x - 8, y - 8, 16, 16);
-        mctx.fillStyle = '#d2692f';
+        mctx.fillStyle = MARK_COLOUR[MarkPurpose.CARS];
       } else {
         mctx.arc(x, y, 8, 0, Math.PI * 2);
-        mctx.fillStyle = '#f2c230';
+        mctx.fillStyle = MARK_COLOUR[MarkPurpose.SHOP];
       }
       mctx.stroke();
       mctx.fill();

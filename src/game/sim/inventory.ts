@@ -24,6 +24,8 @@ export interface ItemDef {
   max?: number;
   /** whether it can be in your hands */
   holdable?: boolean;
+  /** a holdable item that stays in your hands as you get into a car, as a gun does, fired from the window; anything else goes in your pocket */
+  keptInCar?: boolean;
 }
 
 /** Every item there is, by id. Built once, as each module registers its own, then only read. */
@@ -54,9 +56,11 @@ export interface Inventory {
   counts: Record<string, number>;
   /** the id of the item in your hands, or null with empty hands */
   held: string | null;
+  /** the item you last put away, which H takes out again (handsLine); null before you have put any away */
+  lastHeld: string | null;
 }
 
-export const newInventory = (): Inventory => ({ counts: {}, held: null });
+export const newInventory = (): Inventory => ({ counts: {}, held: null, lastHeld: null });
 
 /** How many of an item you own: 0 or 1 for a tool. */
 export const countOf = (inv: Inventory, id: string): number => inv.counts[id] ?? 0;
@@ -97,6 +101,7 @@ export function take(inv: Inventory, id: string, n = 1): boolean {
   else {
     delete inv.counts[id];
     if (inv.held === id) inv.held = null;
+    if (inv.lastHeld === id) inv.lastHeld = null;
   }
   return true;
 }
@@ -110,28 +115,51 @@ export const HOLD_REFUSAL = {
 export type HoldRefusal = (typeof HOLD_REFUSAL)[keyof typeof HOLD_REFUSAL];
 
 /**
- * Puts an item you own in your hands, in place of whatever was there, which you keep: you hold one thing at a time.
- * Returns why not, or null when it is now held.
+ * Puts an item you own in your hands, in place of whatever was there, which you keep and H takes out again: you hold
+ * one thing at a time. Returns why not, or null when it is now held.
  */
 export function hold(items: Items, inv: Inventory, id: string): HoldRefusal | null {
   const def = items.get(id);
   if (!def) return HOLD_REFUSAL.UNKNOWN_ITEM;
   if (!def.holdable) return HOLD_REFUSAL.NOT_HOLDABLE;
   if (countOf(inv, id) < 1) return HOLD_REFUSAL.NOT_OWNED;
+  if (inv.held !== null && inv.held !== id) inv.lastHeld = inv.held;
   inv.held = id;
   return null;
 }
 
-/** Empties your hands, as getting into a car does, and returns what was in them. You still own it. */
+/** Empties your hands, as getting into a car does, and returns what was in them. You still own it, and H takes it out again. */
 export function stow(inv: Inventory): string | null {
   const was = inv.held;
   inv.held = null;
+  if (was !== null) inv.lastHeld = was;
   return was;
+}
+
+/** The names the item store's commands are registered under, for the code that runs them: H, the plate, the panel. */
+export const INVENTORY_COMMANDS = { HOLD: 'hold', STOW: 'stow', GIVE: 'give' } as const;
+
+/**
+ * The command H runs on foot: `stow` what you hold, or `hold` what you last put away. Null with empty hands and
+ * nothing put away yet, for the caller to choose what comes out first (the weapons take out their first).
+ */
+export function handsLine(inv: Inventory): string | null {
+  if (inv.held !== null) return INVENTORY_COMMANDS.STOW;
+  return inv.lastHeld === null ? null : `${INVENTORY_COMMANDS.HOLD} ${inv.lastHeld}`;
+}
+
+/**
+ * Getting into a car: what you hold goes in your pocket unless it stays in your hands in a car (ItemDef.keptInCar).
+ * Returns what was stowed, or null when nothing was.
+ */
+export function stowForCar(items: Items, inv: Inventory): string | null {
+  if (inv.held === null || items.get(inv.held)?.keptInCar) return null;
+  return stow(inv);
 }
 
 /** Why `hold`, `stow` or `give` didn't happen, beside the HOLD_REFUSAL ones: what a tutorial or a test matches on. */
 export const INVENTORY_REFUSAL = {
-  /** you drive: your hands are on the wheel */
+  /** you drive, and the item doesn't stay in your hands in a car: they are on the wheel */
   IN_CAR: 'in-car',
   /** `stow` with empty hands */
   NOTHING_HELD: 'nothing-held',
@@ -165,15 +193,16 @@ export function registerInventoryCommands(
   const item = () => choice('item', () => items.list.map(d => d.id));
   const nameOf = (id: string) => items.get(id)?.name ?? id;
   commands.register(
-    'hold',
+    INVENTORY_COMMANDS.HOLD,
     command({
       help: 'take an item you own in your hands',
-      details: 'You hold one thing at a time: what you held goes back in your pocket. Not while you drive.',
+      details:
+        'You hold one thing at a time: what you held goes back in your pocket. While you drive, only what stays in your hands in a car, such as a gun.',
       examples: ['hold shovel'],
       access: 'player',
       args: [item()],
       run: ({ item: id }) => {
-        if (who.inCar) return refuse(INVENTORY_REFUSAL.IN_CAR, 'Not while you drive.');
+        if (who.inCar && !items.get(id)?.keptInCar) return refuse(INVENTORY_REFUSAL.IN_CAR, 'Not while you drive.');
         const why = hold(items, who.inventory, id);
         if (why) return refuse(why, HOLD_REASON[why](nameOf(id)));
         changed(id);
@@ -182,10 +211,10 @@ export function registerInventoryCommands(
     }),
   );
   commands.register(
-    'stow',
+    INVENTORY_COMMANDS.STOW,
     command({
       help: 'put what you hold back in your pocket',
-      details: 'Getting into a car does it for you.',
+      details: 'Getting into a car does it for you, but for what stays in your hands there, such as a gun.',
       examples: ['stow'],
       access: 'player',
       args: [],
@@ -198,7 +227,7 @@ export function registerInventoryCommands(
     }),
   );
   commands.register(
-    'give',
+    INVENTORY_COMMANDS.GIVE,
     command({
       help: 'give yourself an item, or a number of them',
       details: 'A tool is owned once, and a counted item only up to what fits in your pockets.',

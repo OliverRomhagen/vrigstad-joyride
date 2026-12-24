@@ -1,6 +1,7 @@
 // The weapons (#17), first tried as the pickadoll lab: weapons and ammo side by side. You own none at the start (a
 // character's own weapon excepted). Each weapon is an item in the inventory (./sim/inventory.ts), which says what you
-// own: the dev console's `give <weapon>` gives you one, and a round at the range lends you the pickadoll. Q changes the weapon, G its ammo, and the mouse button, X or the Fire button fires, on foot and from a car.
+// own, and the weapon out is the one in your hands (Inventory.held): the dev console's `give <weapon>` gives you one,
+// and a round at the range lends you the pickadoll. Q changes the weapon, G its ammo, and the mouse button, X or the Fire button fires, on foot and from a car.
 // The keys and buttons are controls it adds to the game's input (./input.ts). Changing the weapon, the ammo and keeping
 // the aim are commands (`weapon`, `ammo`, `aim`: docs/console.md), which Q, G, C and the buttons run;
 // firing and holding the aim are held input. The rules are in ./sim/shots.ts and ./sim/ammo.ts and the drawing in
@@ -23,6 +24,7 @@ import { type Commands, refuse, UsageError } from './commands';
 import type { Emoting } from './emotes';
 import { damageCar } from './health';
 import { type Control, type Input, MouseButton } from './input';
+import { type Melee, MeleeButton } from './melee';
 import type { Npc } from './pedestrians';
 import type { PlayerState } from './player';
 import type { Ragdolls } from './ragdolls';
@@ -45,7 +47,7 @@ import {
 } from './sim/gun-feel';
 import { GUN_HEAT, type GunHeat, type GunHeatRule, heatShot, newGunHeat, spunWaitS, stepGunHeat } from './sim/gun-heat';
 import { HOOK_REACH_M, type Reel, startReel, startTow, stepReel, stepTow, type Tow } from './sim/hook';
-import { countOf, give, type Inventory, type Items } from './sim/inventory';
+import { countOf, give, hold, type Inventory, type Items, stow, take } from './sim/inventory';
 import {
   changeTo,
   DEFAULT_SLOTS,
@@ -311,8 +313,10 @@ export interface PickadollDeps {
   commands: Pick<Commands, 'register' | 'run'>; // the weapons add weapon, ammo, aim, slot and holster, and their keys and buttons run them
   /** every item there is: the weapons register theirs, so `give <weapon>` can give one */
   items: Items;
-  /** what you own (game.inventory): the weapons you can take out are the ones in it */
+  /** what you own and hold (game.inventory): the weapons you can take out are the ones in it, and the one out is in your hands */
   inventory: Inventory;
+  /** what you own or hold changed here (the range's loan): the bag and the HUD follow, and so does ownedChanged */
+  itemsChanged(id: string): void;
   canvas: Pick<HTMLCanvasElement, 'focus' | 'after' | 'clientWidth' | 'clientHeight'>;
   $(id: string): HTMLElement;
   coarse: boolean;
@@ -372,6 +376,11 @@ export interface PickadollDeps {
   landed?(x: number, y: number, z: number, kind: HitKind): void;
   /** a shot of yours hit `car`: its crew turns on you (lab crews, #2136) */
   shotCar?(car: RenderedCar): void;
+  /**
+   * fighting up close (lab melee, #2185), handed the trigger and the aim while no weapon is out: on Hands they shove and
+   * kick, with the shovel in your hands the trigger swings it. Null with the lab off, when they do nothing there
+   */
+  readonly melee?: Pick<Melee, 'press'> | null;
 }
 
 // a car as something moving on the ground, written into `o`: where it is, its nose (rad) and its velocity (m/s), from its
@@ -489,10 +498,16 @@ export class Pickadoll {
   private aimKept = false; // aiming was switched on with C or the Aim button
   // you start on Hands, the first slot: nothing in your hand, no crosshair, and the trigger and the aim do nothing yet
   // (a shove: #616). Q or the weapon button steps on from Hands through the weapons and back to it, and Shift+Q back the
-  // other way (Shift is also run: Q while running steps back); H on foot or the `holster`
-  // command jumps between Hands and the weapon held last (this.weapon)
-  private holstered = true;
+  // other way (Shift is also run: Q while running steps back). The `holster` command jumps between Hands and the weapon
+  // held last (this.weapon); H on foot instead puts away what you hold or takes out what you put away last, the shovel
+  // as well as a weapon (main.ts, sim/inventory.ts handsLine), and runs `holster` only before anything was put away.
+  // Whether a weapon is out is the inventory's (holstered)
+  private heldSeen: string | null = null; // what was in your hands when syncHands last looked
+  private inCarSeen = false; // whether you were in a car when the HUD was last drawn: melee's buttons show on foot only
   private lent: Loadout | null = null; // what you held before a round at the range lent you the pickadoll, to give back
+  private isLoaned = false; // the round gave you the pickadoll, which you didn't own: it goes back with the round
+  private lentHeld: string | null = null; // what else was in your hands as the round began (the shovel), back in them after
+  private lentLastHeld: string | null = null; // what H would have taken out as the round began, for H to take out after
   private aimK = 0; // 0 the game's camera, 1 over the shoulder
   private aimPitch = 0; // rad above level, while aiming
   private wasAiming = false; // aiming last frame: a new aim starts where you look
@@ -545,24 +560,27 @@ export class Pickadoll {
       canPuncture: k => g.cars[k].flat === NO_FLAT && !this.spared(g.cars[k]),
     };
     // The controls, through the game's input: the left mouse button or X fires, the right one aims while held, C keeps
-    // aiming on, Q changes the weapon (Hands among them), G its ammo, and H on foot goes to Hands and back. A press of the
-    // trigger is kept a moment (pulledS); on Hands it does nothing
+    // aiming on, Q changes the weapon (Hands among them), G its ammo, and H on foot puts away what you hold or takes out
+    // what you put away last, a weapon or not (main.ts). A press of the trigger is kept a moment (pulledS); on Hands it
+    // does nothing, but with lab melee it shoves and the aim kicks, and with the shovel in your hands the trigger swings it
     this.trigger = g.input.addControl({
       codes: [LAB_KEYS.FIRE.code],
       mouseButton: MouseButton.LEFT,
       press: () => {
         if (!this.holstered) this.pulledS = 0;
+        else this.swing(MeleeButton.HIT);
       },
     });
-    this.aimHold = g.input.addControl({ mouseButton: MouseButton.RIGHT });
-    g.input.addControl({ codes: [LAB_KEYS.AIM.code], press: () => this.runFromInput(LAB_COMMANDS.AIM) });
+    this.aimHold = g.input.addControl({ mouseButton: MouseButton.RIGHT, press: () => this.swing(MeleeButton.KICK) });
+    g.input.addControl({ codes: [LAB_KEYS.AIM.code], press: () => this.aimOrKick() });
     g.input.addControl({
       codes: [LAB_KEYS.WEAPON.code],
       press: () => this.holdWheel(!!this.g.input.keys.run),
       release: () => this.letGoWheel(),
     });
     g.input.addControl({ codes: [LAB_KEYS.AMMO.code], press: () => this.runFromInput(LAB_COMMANDS.AMMO) });
-    // H is main.ts's: on foot it calls holsterFromKey, in a car it is the horn (Q still puts a weapon away there)
+    // H is main.ts's: on foot it puts away what you hold or takes out what you last put away (sim/inventory.ts handsLine),
+    // calling holsterFromKey only before anything was; in a car it is the horn (Q still puts a weapon away there)
     // a number key takes the slice in its place on the wheel, whatever it holds; the one you already hold stays as it
     // is (Q, and H on foot, put a weapon away), and a key past the last slice does nothing
     for (const [i, key] of SLOT_KEYS.entries())
@@ -614,7 +632,7 @@ export class Pickadoll {
           ammo: LAB_KEYS.AMMO.label,
         },
         holdTrigger: button => this.trigger.hold(button),
-        toggleAim: () => this.runFromInput(LAB_COMMANDS.AIM),
+        toggleAim: () => this.aimOrKick(),
         holdWheel: () => {
           this.holdWheel();
           buttonHold.dispatchEvent(new Event('pointerdown'));
@@ -730,26 +748,37 @@ export class Pickadoll {
     return countOf(this.g.inventory, weapon) > 0;
   }
 
-  // the weapons you own, as indices in WEAPONS
+  // the weapons you own, as indices in WEAPONS, in the order Q goes through them: a round at the range lends you the
+  // pickadoll as an item, so it is among them for the round
   private get ownedWeapons(): number[] {
     return this.arsenal.filter(i => this.owns(WEAPONS[i].id));
   }
 
-  // the weapons you may take out, in the order Q goes through them: yours, and the pickadoll a round at the range lent you
-  private get heldWeapons(): number[] {
-    return this.arsenal.filter(i => this.mayHold(WEAPONS[i].id));
-  }
-
-  // whether you may take `weapon` out: you own it, or a round at the range lent it to you
-  private mayHold(weapon: WeaponId): boolean {
-    return this.owns(weapon) || (this.lent !== null && weapon === WeaponId.PICKADOLL);
-  }
-
-  /** What you own changed (`give`, the inventory's commands): the wheel's slots and the HUD follow. */
+  /** What you own or hold changed (`give`, the inventory's commands, the bag, a car): the wheel's slots, the weapon out and the HUD follow. */
   ownedChanged() {
     this.slots = ownedSlots(this.allSlots, w => this.owns(w));
     this.ownsWeapon = this.ownedWeapons.length > 0;
+    this.syncHands();
     this.drawHud();
+  }
+
+  // whether no weapon is out: the weapon out is the one in your hands, so anything else there (the shovel, nothing) is Hands
+  private get holstered(): boolean {
+    return this.g.inventory.held !== WEAPONS[this.weapon].id;
+  }
+
+  // follows what is in your hands, however it changed: these controls, or from outside (the `hold` and `stow`
+  // commands, the bag, a car, a weapon taken from you). Another weapon there becomes the one held last; none puts the
+  // gun away, as holster(true) does
+  private syncHands() {
+    const held = this.g.inventory.held;
+    if (held === this.heldSeen) return;
+    this.heldSeen = held;
+    const index = this.arsenal.find(i => WEAPONS[i].id === held);
+    if (index !== undefined && index !== this.weapon) this.becomeWeapon(index);
+    this.g.fx.holsterGun(this.holstered);
+    this.drawHud();
+    if (this.holstered) this.letGoOfWeapon();
   }
 
   // what is in your hand, as a slot would hold it
@@ -761,7 +790,13 @@ export class Pickadoll {
 
   /** A round at the range lends you the pickadoll, loaded with gegga, keeping what you held to give back after. */
   lend() {
-    this.lent ??= this.loadout;
+    if (!this.lent) {
+      this.lent = this.loadout;
+      this.lentHeld = this.holstered ? this.g.inventory.held : null;
+      this.lentLastHeld = this.g.inventory.lastHeld;
+      this.isLoaned = give(this.g.items, this.g.inventory, WeaponId.PICKADOLL) > 0;
+      if (this.isLoaned) this.g.itemsChanged(WeaponId.PICKADOLL);
+    }
     this.pickLoadout({ weapon: WeaponId.PICKADOLL, ammo: AmmoId.GEGGA });
   }
 
@@ -771,6 +806,20 @@ export class Pickadoll {
     if (!l) return;
     this.lent = null;
     this.pickLoadout(l);
+    if (this.isLoaned) take(this.g.inventory, WeaponId.PICKADOLL);
+    this.isLoaned = false;
+    const { items, inventory } = this.g,
+      was = this.lentHeld,
+      last = this.lentLastHeld;
+    this.lentHeld = null;
+    this.lentLastHeld = null;
+    // on foot it's back in your hands (refused, and left in your pocket, if it went in the meantime); a round that
+    // ended as you got into a car leaves it put away, as getting in does, for H to take out once you're out
+    if (was !== null && !this.g.game.inCar) hold(items, inventory, was);
+    else if (was !== null && countOf(inventory, was) > 0) inventory.lastHeld = was;
+    // empty hands as it began: putting the lent pickadoll away and taking it back wiped what H takes out, so it's back
+    else if (inventory.held === null && last !== null && countOf(inventory, last) > 0) inventory.lastHeld = last;
+    this.g.itemsChanged(was ?? WeaponId.PICKADOLL);
   }
 
   // a slot's weapon and ammo at once: the ammo first, so the HUD and the history see only the loadout you end up with
@@ -782,14 +831,35 @@ export class Pickadoll {
     this.pickWeapon(weapon);
   }
 
+  // a press of the trigger or the aim while no weapon is out, handed to melee (lab melee) when you can move
+  private swing(button: MeleeButton) {
+    if (!this.canSwing || !this.g.melee?.press(button)) return false;
+    this.g.player.emote = null; // as a shot ends one
+    return true;
+  }
+
+  // on Hands, on foot, with nothing else taking the press: the wheel open picks from it instead, as it keeps a pull from firing
+  private get canSwing() {
+    return !!this.g.melee && this.holstered && this.ready && !this.g.game.inCar && !this.wheel.open;
+  }
+
+  // C and the Aim button: aiming with a weapon out, a kick on Hands with lab melee; in a car the aim command still says
+  // why there's nothing to aim with
+  private aimOrKick() {
+    if (this.canSwing) this.swing(MeleeButton.KICK);
+    else this.runFromInput(LAB_COMMANDS.AIM);
+  }
+
   private drawHud() {
-    const isShown = this.ownsWeapon || this.lent !== null; // nothing to take out, nothing to show
-    // the Fire and weapon buttons go with the rest: a finger still on one never lets go there, so it is let go here
-    if (!isShown && this.hud.isShown) {
-      this.trigger.dropAll();
-      this.wheelHold.dropAll();
-    }
-    this.hud.showFor(isShown);
+    // nothing to take out, nothing to show; with lab melee, Fire and Aim on Hands shove and kick, so those two show,
+    // on foot only: a swing never runs from a car
+    this.inCarSeen = this.g.game.inCar;
+    const isShown = this.ownsWeapon,
+      hasMelee = !!this.g.melee && !this.inCarSeen;
+    // a finger still on Fire or the weapon button as it goes never lets go there, so it is let go here
+    if (!isShown && !hasMelee && (this.hud.isShown || this.hud.isMeleeShown)) this.trigger.dropAll();
+    if (!isShown && this.hud.isShown) this.wheelHold.dropAll();
+    this.hud.showFor(isShown, hasMelee);
     this.hud.weapon = this.weaponName;
     this.hud.ammo = this.ammoLabel;
     const { id } = WEAPONS[this.weapon],
@@ -804,7 +874,7 @@ export class Pickadoll {
   private showToyFire() {
     const toyGuns = !!this.g.toyGunsInHand || !!this.g.onHandlebar;
     if (toyGuns === this.hud.isFireShown) return;
-    if (!toyGuns && !this.hud.isShown) this.trigger.dropAll();
+    if (!toyGuns && !this.hud.isShown && !this.hud.isMeleeShown) this.trigger.dropAll();
     this.hud.showFireFor(toyGuns);
   }
 
@@ -815,12 +885,17 @@ export class Pickadoll {
   }
 
   private pickWeapon(index: number) {
+    this.becomeWeapon(index);
+    this.holster(false); // changing the weapon takes it out
+    this.drawHud();
+  }
+
+  // the weapon held last is now `index`, out or not
+  private becomeWeapon(index: number) {
     this.weapon = index;
     this.scopeTimes = WEAPONS[index].scope;
     this.burstLeft = 0; // a burst stops with its weapon
-    this.holster(false); // changing the weapon takes it out
-    this.coolS = Math.min(this.coolS, WEAPONS[this.weapon].coolS); // the wait left, at most the new weapon's own
-    this.drawHud();
+    this.coolS = Math.min(this.coolS, WEAPONS[index].coolS); // the wait left, at most the new weapon's own
   }
 
   // what the weapon button and the console call what is in your hand
@@ -837,12 +912,19 @@ export class Pickadoll {
     return this.holstered ? HANDS_NAME : WEAPONS[this.weapon].name;
   }
 
-  // to Hands, which also stops aiming and a throw held back, or back to the weapon held last
+  // to Hands, which also stops aiming and a throw held back, or back to the weapon held last, in your hands in place of
+  // whatever was there
   private holster(away: boolean) {
-    this.holstered = away;
-    this.g.fx.holsterGun(away);
+    const { items, inventory } = this.g;
+    if (!away) hold(items, inventory, WEAPONS[this.weapon].id);
+    else if (inventory.held !== null) stow(inventory); // Hands is empty hands, the shovel's as well as a weapon's
+    this.syncHands();
     this.drawHud();
-    if (!away) return;
+    if (away) this.letGoOfWeapon();
+  }
+
+  // the weapon is away: aiming stops, and so does a throw held back
+  private letGoOfWeapon() {
     this.keepAim(false);
     this.isWindingUp = false;
     this.pulledS = -1;
@@ -884,11 +966,11 @@ export class Pickadoll {
           if (weapon === HANDS) this.holster(true);
           else if (weapon !== undefined && weapon !== WEAPON_BACK) {
             const index = WEAPONS.findIndex(w => w.id === weapon);
-            if (!this.mayHold(weapon)) return refuse(REFUSED.NOT_OWNED, "You don't have " + WEAPONS[index].name + '.');
+            if (!this.owns(weapon)) return refuse(REFUSED.NOT_OWNED, "You don't have " + WEAPONS[index].name + '.');
             this.pickWeapon(index);
           } else {
             // the next or the one before in the cycle, Hands among them; with nothing to hold, there is nothing to step to
-            const held = this.heldWeapons,
+            const held = this.ownedWeapons,
               next = stepWeapon(held, this.weapon, this.holstered, weapon === WEAPON_BACK);
             if (next === null && !held.length && this.holstered)
               return refuse(REFUSED.NO_WEAPONS, 'No weapons to take out.');
@@ -937,8 +1019,7 @@ export class Pickadoll {
         access: 'player',
         args: [optional(toggle('kept'))],
         run: ({ kept }) => {
-          if (this.holstered && kept !== false)
-            return `Nothing to aim with: ${this.g.game.inCar ? 'Q' : 'Q or H'} takes a weapon out.`; // in a car H is the horn
+          if (this.holstered && kept !== false) return 'Nothing to aim with: Q takes a weapon out.';
           this.keepAim(kept ?? !this.aimKept);
           return this.aimKept ? 'Aiming.' : 'Not aiming.';
         },
@@ -976,7 +1057,7 @@ export class Pickadoll {
           const l = slot === SLOT_LAST ? this.history.last : this.slots[Number(slot) - 1];
           if (!l) throw new UsageError('Nothing held before this yet.');
           // what a round lent you is back with the range once it is over
-          if (l.weapon !== null && !this.mayHold(l.weapon))
+          if (l.weapon !== null && !this.owns(l.weapon))
             return refuse(REFUSED.NOT_OWNED, "You don't have " + this.nameOf(l.weapon) + ' any more.');
           this.pickLoadout(l);
           return 'Weapon: ' + this.weaponName + (this.holstered ? '' : ', ammo: ' + AMMOS[this.ammo].name) + '.';
@@ -995,7 +1076,7 @@ export class Pickadoll {
           // the weapon held last may be one a round lent you and took back, or none yet (the pickadoll you start
           // pointed at): then the first weapon you may hold comes out instead
           if (!putAway && this.holstered) {
-            const out = weaponToTakeOut(this.heldWeapons, this.weapon);
+            const out = weaponToTakeOut(this.ownedWeapons, this.weapon);
             if (out === undefined) return refuse(REFUSED.NO_WEAPONS, 'No weapons to take out.');
             this.pickWeapon(out);
           } else this.holster(putAway);
@@ -1007,18 +1088,13 @@ export class Pickadoll {
 
   // a key or a button runs its command through the registry, as a typed line does, so the hooks see it too. The line
   // that comes back is for the console: here the HUD shows what changed
-  /** H on foot (main.ts): to Hands, or back to the weapon held last, as the `holster` command. */
+  /** H on foot (main.ts) before anything was put away: the first weapon you may hold comes out, as the `holster` command. */
   holsterFromKey() {
     this.runFromInput(LAB_COMMANDS.HOLSTER);
   }
 
   private runFromInput(command: LabCommand, word?: string) {
     this.g.commands.run(word ? command + ' ' + word : command, 'input');
-  }
-
-  /** whether your hands are free of a weapon: read each step, unlike `state`, which is built anew each call */
-  get isHolstered() {
-    return this.holstered;
   }
 
   /** What the test hook shows. */
@@ -1047,6 +1123,8 @@ export class Pickadoll {
 
   /** Every frame, after the crowd has moved: fires, moves the shots, lands the hits and draws them. */
   update(dt: number) {
+    this.syncHands(); // what is in your hands may have changed from outside since the last step
+    if (this.g.game.inCar !== this.inCarSeen) this.drawHud(); // getting in or out may change nothing you hold
     const { game, view, player, fx, coarse } = this.g,
       weapon = WEAPONS[this.weapon],
       car = game.inCar ? (game.pcar as RenderedCar | null) : null,
@@ -1054,12 +1132,12 @@ export class Pickadoll {
     // after the start line has had its time, and once you own a weapon or the range lends you one: with none, there is
     // nothing to say yet
     if (game.started && this.introS > 0) this.introS -= dt;
-    if (this.introS <= 0 && !this.isIntroShown && (this.ownsWeapon || this.lent !== null)) {
+    if (this.introS <= 0 && !this.isIntroShown && this.ownsWeapon) {
       this.isIntroShown = true;
       this.g.toast(
         coarse
           ? 'Weapons: tap Hands at the top to take one out, or hold it for the wheel; Fire fires, Aim aims, tap the ammo to change it.'
-          : `Weapons: ${game.inCar ? 'Q' : 'Q or H'} takes one out, Shift+Q steps back, hold Q for the wheel; click or X fires, right button or C aims, G changes the ammo.`,
+          : `Weapons: Q takes one out, Shift+Q steps back, hold Q for the wheel${game.inCar ? '' : ', H puts away what you hold and takes it out again'}; click or X fires, right button or C aims, G changes the ammo.`,
         6,
       );
     }
@@ -2236,7 +2314,8 @@ export class Pickadoll {
   }
 
   // a light hit: they stumble back along (dx, dz) and stop to look; another hit while they stumble starts it again
-  private stagger(n: Npc, dx: number, dz: number) {
+  /** `n` flinches and steps back along (dx, dz), as a light hit makes them (melee's shove too) */
+  stagger(n: Npc, dx: number, dz: number) {
     let s = this.staggering.find(e => e.npc === n);
     if (!s) {
       s = { npc: n, leftS: 0, hopS: 0, dx: 0, dz: 0 };

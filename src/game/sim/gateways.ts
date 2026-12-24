@@ -116,6 +116,9 @@ export function hagabananSite(start: { x: number; z: number; h: number }): Gatew
   };
 }
 
+/** A gateway's mark (its ring on the ground), by its id. */
+export const gatewayMark = (s: Pick<GatewaySite, 'gateway'>) => 'gateway:' + s.gateway.id;
+
 /** The nearest site within reach of (x, z) that `shown` lets through, or null. */
 export function siteInReach(
   sites: readonly GatewaySite[],

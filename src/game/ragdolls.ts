@@ -74,12 +74,19 @@ export class Ragdolls {
     if (!bump) return false;
     const r = knockOver(n, bump, this.g.world, this.rnd, n.scale);
     this.bodies.push({ npc: n, r, was: r.pos.slice(), shown: r.pos.slice() });
-    if (this.starCool <= 0) {
-      this.starCool = STAR_COOL_S;
-      this.g.knockedDown();
-    }
+    this.costStar();
     return true;
   };
+
+  /**
+   * You knocked someone over: a star, but at most one every STAR_COOL_S, whether it was your car or a hit on foot (lab
+   * melee), so a run of knocks is one crime.
+   */
+  costStar() {
+    if (this.starCool > 0) return;
+    this.starCool = STAR_COOL_S;
+    this.g.knockedDown();
+  }
 
   /**
    * Knocks n over with a push that is no car: a shot (pickadoll.ts). The push goes (dx, dz), a unit vector along the

@@ -44,6 +44,23 @@ describe('InventoryScreen', () => {
     ]);
   });
 
+  it('in a car, offers to hold only what stays in your hands there, as a gun does', () => {
+    const { screen, game, items } = setup();
+    items.register({ id: 'pickadoll', name: 'Pickadoll', kind: ItemKind.TOOL, holdable: true, keptInCar: true });
+    give(items, game.inventory, 'shovel');
+    give(items, game.inventory, 'pickadoll');
+    game.inCar = true;
+    screen.open();
+    expect(screen.rows.map(r => [r.id, r.canHold])).toEqual([
+      ['shovel', false],
+      ['pickadoll', true],
+    ]);
+    screen.hold('shovel');
+    expect([game.inventory.held, screen.note]).toEqual([null, 'Not while you drive.']);
+    screen.hold('pickadoll');
+    expect([game.inventory.held, screen.note]).toEqual(['pickadoll', '']);
+  });
+
   it('opens on I, pauses the game and makes the HUD inert; I or Esc closes it', () => {
     const { screen, game, panels, root, hud } = setup();
     panels.takeKey(key(INVENTORY_KEY.CODE));

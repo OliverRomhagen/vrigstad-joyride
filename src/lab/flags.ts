@@ -29,11 +29,6 @@ export const LAB_EXPERIMENTS = [
     cost: 'Nothing to download: shows the players of other tabs of this browser (?room= names the room), with &net=webrtc a friend you swap invite codes with, or with &net=relay everyone with the link, through our relay server',
   },
   {
-    id: 'grain',
-    name: 'ISO 800 film grain',
-    cost: 'A full-screen layer blended over the game and the HUD, its texture shifting 4 to 12 times a second',
-  },
-  {
     id: 'textures',
     name: 'Generated normal maps: relief on the ground',
     cost: 'No download; a texture made at start, about 1.3 MB of GPU memory with its mipmaps (a quarter of that on a touch screen), and one more texture read on every pixel of the ground. The ground gets a toon ramp of its own, smooth rather than banded, so the relief shows at any hour',
@@ -67,6 +62,11 @@ export const LAB_EXPERIMENTS = [
     id: 'crews',
     name: 'Crews: EPA-gänget hang behind Hemköp and cruise the village in their gang EPA',
     cost: 'No download; one more car, and three people drawn in three draw calls each with their shadows',
+  },
+  {
+    id: 'melee',
+    name: 'Melee: with nothing in your hands Fire shoves and Aim kicks; with the shovel, Fire swings it',
+    cost: 'Nothing: a check of who stands in front of you on each swing',
   },
 ] as const satisfies readonly LabExperiment[];
 
@@ -121,23 +121,6 @@ export function withLabFlag(search: string, id: LabId, on: boolean): string {
   return withParam(search, 'lab', lab.length ? lab.join(',') : null);
 }
 
-/** What the older `?grain=` took to show the ISO 800 grain, in any case; grainAsLab turns either into `?lab=grain`. */
-const GrainSetting = { ON: 'on', ISO800: 'iso800' } as const;
-
-/**
- * The older `?grain=on` (or `iso800`) rewritten as `?lab=grain`, so lab.on('grain') is the grain's one gate: the
- * console's `lab` lists it as on, and `lab off grain` reloads without it. Ids in `lab` this build doesn't know stay, so
- * a link with a newer preview's experiment keeps it, and `grain` isn't added twice. Any other query string comes back
- * as it was.
- */
-export function grainAsLab(search: string): string {
-  const grain = new URLSearchParams(search).get('grain')?.trim().toLowerCase();
-  if (grain !== GrainSetting.ON && grain !== GrainSetting.ISO800) return search;
-  const ids = new URLSearchParams(search).getAll('lab').join(',').split(',').filter(Boolean);
-  if (!ids.some(id => id.trim().toLowerCase() === 'grain')) ids.push('grain');
-  return withParam(withParam(search, 'lab', ids.map(encodeURIComponent).join(',')), 'grain', null);
-}
-
 /**
  * The character labs that came before the picker (#1872), in the order the game chose between them when more than one
  * was on: each is now `?lab=characters&character=<id>`, so an old link still starts you as them.
@@ -147,8 +130,8 @@ const OLD_CHARACTER_LABS: readonly Playable[] = [Playable.CONNY, Playable.LILLEB
 /**
  * The older `?lab=conny`, `?lab=lillebror` and `?lab=kaparen` rewritten as `?lab=characters&character=<id>`, the first of
  * them in OLD_CHARACTER_LABS when there are several (with ?lab=powers too, the game used to show Kaparen's body over
- * the others'; Conny now plays, as the box person powers give). A character already given stays. The other ids in `lab` stay, as
- * grainAsLab keeps them; any other query string comes back as it was.
+ * the others'; Conny now plays, as the box person powers give). A character already given stays. The other ids in `lab`
+ * stay; any other query string comes back as it was.
  */
 export function characterLabsAsPicker(search: string): string {
   const ids = new URLSearchParams(search).getAll('lab').join(',').split(',').filter(Boolean);
