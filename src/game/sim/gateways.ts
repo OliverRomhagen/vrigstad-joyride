@@ -1,0 +1,145 @@
+// Gateways (#2211): places and people in the village where E switches you into a mode, as open-world games have, such
+// as Lillebror lending you his RC toys by their stand on Torget. Each gateway is plain data: what the prompt says, the
+// console lines it runs on the way in, the lab experiment it needs, if any, and who stands at it. Where it stands is
+// worked out from the world (a stand, a raceway's start) by the site functions below. The page module that runs them is
+// src/game/gateways.ts. A feat PR that adds a mode places its gateway here too, where a place for one makes sense.
+
+/** The gateways, by id: kebab-case, as people read them in a link (`?gateway=`) and the test hook. */
+export const GatewayId = { RC_STAND: 'rc-stand', HAGABANAN: 'hagabanan' } as const;
+export type GatewayId = (typeof GatewayId)[keyof typeof GatewayId];
+
+/** Who stands at a gateway, drawn there; a gateway without one is its ring alone. */
+export const GatewayHost = { LILLEBROR: 'lillebror' } as const;
+export type GatewayHost = (typeof GatewayHost)[keyof typeof GatewayHost];
+
+/** One gateway: what it offers and what it runs. Where it stands is its site's. */
+export interface Gateway {
+  readonly id: GatewayId;
+  /** the mode's name, as the HUD, the menu and the lab notice show it */
+  readonly name: string;
+  /** what the E prompt offers on the way in, after the key */
+  readonly enter: string;
+  /** what the E prompt offers while you are in its mode, after the key */
+  readonly leave: string;
+  /** console lines run on the way in, as a key press: a showcase macro for a mode (`macro hagabanan`), or its own lines */
+  readonly lines: string;
+  /** console lines that tidy up the mode's own things on the way out (the RC remote put down), before you're put back beside it */
+  readonly leaveLines?: string;
+  /** the lab experiment its mode needs (an id in LAB_EXPERIMENTS): a notice first, and a reload when it's off */
+  readonly lab?: string;
+  readonly host?: GatewayHost;
+  /** what the host says, or the toast says, on the way in and on the way out, in turn, a line each time */
+  readonly saysIn: readonly string[];
+  readonly saysOut: readonly string[];
+  /** said when getting caught, knocked out or going back to Torget ends its mode */
+  readonly saysEnded: string;
+}
+
+/** A gateway where it stands: the spot E is pressed at, and the way it faces (radians: 0 north, π/2 east). */
+export interface GatewaySite {
+  readonly gateway: Gateway;
+  readonly x: number;
+  readonly z: number;
+  readonly h: number;
+}
+
+/** how near a gateway you press E (m): a step inside its ring, which is drawn this wide */
+export const GATEWAY_REACH_M = 1.6;
+/** where leaving puts you: this far in front of the gateway, facing it (m) */
+export const GATEWAY_BACK_M = 1.2;
+/** the URL parameter a lab gateway's reload carries, so its way in runs once the page is back and the lab's code is in */
+export const GATEWAY_PARAM = 'gateway';
+
+export const GATEWAYS: readonly Gateway[] = [
+  {
+    id: GatewayId.RC_STAND,
+    name: 'RC toys',
+    enter: "Borrow Lillebror's RC toys",
+    leave: 'Give the RC toys back',
+    lines: 'go rc', // behind the plane at the stand, the remote put down; E there throws it
+    leaveLines: 'go rc', // the remote put down and the plane brought home, whatever you were flying
+    lab: 'rc',
+    host: GatewayHost.LILLEBROR,
+    saysIn: [
+      'Lillebror: ”Du får låna dom. Men krascha inte planet, va!”',
+      'Lillebror: ”Okej, men inte i sjön mä bilen. Dä har hänt förr.”',
+      'Lillebror: ”Var rädd om dom, annars säjer ja te brorsan!”',
+    ],
+    saysOut: [
+      'Lillebror: ”Tebaks? Bra. Dom ä mina, ändå.”',
+      'Lillebror: ”Äntligen! Nu ä dä min tur.”',
+      'Lillebror: ”Tack för lånet. Du får låna igen. Kanske.”',
+    ],
+    saysEnded: 'Lillebror: ”Haha, där åkte du dit! Ge hit, nu ä dä min tur.”',
+  },
+  {
+    id: GatewayId.HAGABANAN,
+    name: "Hagabanan's motocross",
+    enter: 'Ride the motocross',
+    leave: 'Leave the motocross',
+    lines: 'macro hagabanan', // the `hagabanan` mode: on the bike at the start gate
+    saysIn: ["Hagabanan's motocross: you're on the bike at the start gate."],
+    saysOut: ["You've left Hagabanan's motocross."],
+    saysEnded: "You're out of Hagabanan's motocross.",
+  },
+];
+
+/** The gateway with this id. */
+export function gatewayById(id: string): Gateway | null {
+  return GATEWAYS.find(g => g.id === id) ?? null;
+}
+
+/** how far east of the RC toys' first spot Lillebror stands (m): out of the toys' reach of 2.2 m, so E there is his */
+const RC_HOST_EAST_M = 2.9;
+
+/**
+ * The RC stand's gateway: Lillebror east of the toys' first spot (the car's, `rcSpot`, which the lab places), facing west
+ * over them toward Torget. Fixed, not read from the lab, so it stands there while the lab is off too, to switch it on.
+ */
+export function rcStandSite(rcSpot: { x: number; z: number }): GatewaySite {
+  return { gateway: gatewayById(GatewayId.RC_STAND)!, x: rcSpot.x + RC_HOST_EAST_M, z: rcSpot.z, h: -Math.PI / 2 };
+}
+
+/** how far beside and behind a raceway's start its gateway stands (m): off the straight, so a bike waiting there isn't in it */
+const RACE_SIDE_M = 4,
+  RACE_BACK_M = 2;
+
+/** Hagabanan's gateway: beside its start, to the right of the way the straight runs and a little behind, facing across it. */
+export function hagabananSite(start: { x: number; z: number; h: number }): GatewaySite {
+  const fx = Math.sin(start.h),
+    fz = -Math.cos(start.h); // down the straight
+  return {
+    gateway: gatewayById(GatewayId.HAGABANAN)!,
+    x: start.x - fz * RACE_SIDE_M - fx * RACE_BACK_M, // right of the way it runs is (−fz, fx)
+    z: start.z + fx * RACE_SIDE_M - fz * RACE_BACK_M,
+    h: start.h - Math.PI / 2, // facing left, across the straight
+  };
+}
+
+/** The nearest site within reach of (x, z) that `shown` lets through, or null. */
+export function siteInReach(
+  sites: readonly GatewaySite[],
+  x: number,
+  z: number,
+  shown: (s: GatewaySite) => boolean = () => true,
+): GatewaySite | null {
+  let best: GatewaySite | null = null,
+    bestD = GATEWAY_REACH_M;
+  for (const s of sites) {
+    const d = Math.hypot(s.x - x, s.z - z);
+    if (d < bestD && shown(s)) {
+      best = s;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+/** Where leaving puts you: in front of the gateway, facing it, as `go` takes a heading. */
+export function spotBeside(s: GatewaySite): { x: number; z: number; h: number } {
+  return {
+    x: s.x + Math.sin(s.h) * GATEWAY_BACK_M,
+    z: s.z - Math.cos(s.h) * GATEWAY_BACK_M,
+    h: s.h + Math.PI,
+  };
+}

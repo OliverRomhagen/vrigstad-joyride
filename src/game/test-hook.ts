@@ -62,6 +62,7 @@ export interface TestHookDeps {
   readonly pickadoll: object | null; // the weapons: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
   readonly gallery: object | null; // a round at the range, whether it runs, its score, the time left and the lit boards (#545)
   readonly rc: object | null; // ?lab=rc once its code runs: the toy you steer, the remote's signal, how often a toy broke, where the RC car, plane and helicopter are, and how the plane and the helicopter last came down; with ?lab=multiplayer, its stand and the others' toys as drawn here
+  readonly gateway: { near: string | null; on: string | null }; // the gateway in reach and the one whose mode you're in, by id (#2211)
   readonly rings: object | null; // ?lab=rc once the ring course's code runs (#2068): whether you fly it, the next ring (0-based), the run's clock and penalties (s), the best total kept, and the last finished run
   readonly heist: object | null; // ?lab=heist once its code runs: the heist's phase, whether you carry the loot, how lit you stand, and each patrol's mode
   readonly bassBoxSeat: { near: boolean; on: boolean; fired: number; mode: string; shots: number } | null; // ?lab=crews once its code runs: a box you could climb onto, whether you man one, what it fires (music or fire) and its blasts and paint shots (#2140)
@@ -367,6 +368,7 @@ export function installTestHook(g: TestHookDeps) {
         pickadoll: g.pickadoll,
         gallery: g.gallery,
         rc: g.rc,
+        gateway: g.gateway,
         rings: g.rings,
         heist: g.heist,
         knallen: g.knallen,

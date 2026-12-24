@@ -118,6 +118,7 @@ patterns = [
   "src/game/conny-lab.ts",
   "src/game/move-meter.ts",
   "src/game/lillebror-lab.ts",
+  "src/game/gateways.ts",
   "src/game/cloak-lab.ts",
   "src/game/garage-hud.ts",
   "src/game/workshop-screen.ts",

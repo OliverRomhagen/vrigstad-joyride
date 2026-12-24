@@ -108,6 +108,7 @@ export interface ActionPromptDeps {
   nearDog(): boolean; // you stand on foot next to Bulten, and can pet him
   nearRange(): boolean; // you stand on foot at the shooting range's firing line, where E starts a round (#545)
   readonly wandOut: boolean; // you play with your cat with the wand, and E puts it away (cats.ts)
+  readonly gatewayPrompt?: string | null; // what E does at a gateway in reach, as HTML, or null away from one (#2211)
   readonly remote?: Pick<
     RcLab,
     'steering' | 'prompt' | 'rangePrompt' | 'plate' | 'buildPrompt' | 'openWorkshop'
@@ -236,6 +237,9 @@ export class ActionPrompt {
     } else if (this.g.wandOut) {
       pr.hidden = this.g.menuOpen;
       this.show(pr, '<kbd>E</kbd>Put the wand away');
+    } else if (canReach && this.g.gatewayPrompt) {
+      pr.hidden = this.g.menuOpen;
+      this.show(pr, this.g.gatewayPrompt);
     } else if (kt && catFirst(kt, pl)) {
       pr.hidden = this.g.menuOpen;
       this.show(

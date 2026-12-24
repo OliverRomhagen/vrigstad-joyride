@@ -623,6 +623,36 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  // a lab gateway (#2211): Lillebror by the RC stand says the toys are an experiment, the page loads again with the lab on
+  // and the gateway in the address, and once the toys are out its way in runs; the Play tab's Leave puts you back by him
+  test("Lillebror's gateway loads the page again with the RC toys on, lends them, and the menu's Leave hands them back", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 }); // checks the prompt, the plate, the menu and the hook
+    const errors = watchErrors(page);
+    await page.goto('/play/?at=-4.2,27.1,1.57,0.3'); // in Lillebror's ring, east of the stand, facing him; no ?dev: gateways are for every player
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).gateway.near, { timeout: 60_000 }).toBe('rc-stand');
+    await expect(page.locator('#prompt')).toHaveText("EBorrow Lillebror's RC toysLab");
+    await page.keyboard.press('KeyE');
+    await expect(page.locator('#kmenu')).toContainText('RC toys is an experiment');
+    await expect(page.locator('#kmenu')).toContainText('The page loads again');
+    await page.locator('#kmenu button[data-k="ok"]').click();
+    await page.waitForURL(
+      url => url.searchParams.get('lab') === 'rc' && url.searchParams.get('gateway') === 'rc-stand',
+    );
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).gateway.on, { timeout: 60_000 }).toBe('rc-stand');
+    expect((await state(page)).rc).not.toBeNull();
+    expect(new URL(page.url()).searchParams.get('gateway')).toBeNull(); // a reload doesn't run it again
+    await expect(page.locator('#mode-on')).toHaveText('RC toys');
+    await page.locator('#menu').click();
+    await page.getByRole('button', { name: 'Leave RC toys' }).click();
+    await expect.poll(async () => (await state(page)).gateway).toEqual({ near: 'rc-stand', on: null });
+    await expect(page.locator('#mode-on')).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
   // the night heist (#1722): the console lines its mode will run once the lab graduates hold the night and put you by
   // the kiosk, and the heist starts with its two patrols
   test('?lab=heist with the night held at its start starts the night heist, with its patrols out and its objective shown', async ({
