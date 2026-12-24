@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { fixClock, test, watchErrors } from './render-helpers.js';
+import { fixClock, hookReady, test, watchErrors } from './render-helpers.js';
 
 const layer = page => page.locator('#iso800-grain');
 async function expectCoverage(page) {
@@ -51,8 +51,10 @@ test('grain covers canvas and UI, boils through resize, preserves mouse/keyboard
   // amount is the one it had in the lab
   await page.goto('/play/?lab=grain&grain-amount=1');
   await expect(layer(page)).toBeVisible();
-  // grain is no experiment now: the old flag switches none on (the hook comes at the end of the setup)
-  await expect.poll(() => page.evaluate(() => window.__joyride?.state().lab)).toEqual([]);
+  // grain is no experiment now: the old flag switches none on. The hook comes at the end of the setup, which can take
+  // longer than an expect's 30 s when this is the first test on a cold CI runner
+  await hookReady(page);
+  expect(await page.evaluate(() => window.__joyride.state().lab)).toEqual([]);
   expect(await opacity(page)).toBeCloseTo(0.4);
   await expectCoverage(page);
   const texture = await layer(page).evaluate(element => element.style.backgroundImage);
