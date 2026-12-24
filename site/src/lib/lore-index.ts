@@ -11,9 +11,9 @@ type Base = {
   title: string;
   summary?: string;
   tags: string[];
-  /** the game's tables the page shows after its prose, by their ids in wiki/src/lib/game-tables.ts */
+  /** the game's tables the page shows after its prose, by their ids in site/src/lib/game-tables.ts */
   tables: string[];
-  /** the game's facts the infobox lists first (a place's hours), by their ids in wiki/src/lib/game-tables.ts */
+  /** the game's facts the infobox lists first (a place's hours), by their ids in site/src/lib/game-tables.ts */
   facts: string[];
   /** the slugs this entry links to */
   links: string[];
@@ -88,11 +88,11 @@ function strings(file: LoreFile, key: string): string[] {
   return v;
 }
 
-/** A 3D `model` by its name in wiki/src/lib/npc-models.ts. What a character says stays in the game's code. */
+/** A 3D `model` by its name in site/src/lib/npc-models.ts. What a character says stays in the game's code. */
 function optionalModel(file: LoreFile, rules: LoreRules): { model?: string } {
   const model = optionalString(file, 'model');
   if (model !== undefined && !rules.models.has(model))
-    throw loreError(file.slug, `no 3D model "${model}" in wiki/src/lib/npc-models.ts`);
+    throw loreError(file.slug, `no 3D model "${model}" in site/src/lib/npc-models.ts`);
   return { model };
 }
 
@@ -176,7 +176,7 @@ export function parseEntry(file: LoreFile, rules: LoreRules): Entry {
   if (!isKind(kind))
     throw loreError(
       slug,
-      `unknown kind "${String(kind)}"; the wiki knows ${Object.keys(KINDS).join(', ')} (wiki/src/lib/lore-index.ts)`,
+      `unknown kind "${String(kind)}"; the wiki knows ${Object.keys(KINDS).join(', ')} (site/src/lib/lore-index.ts)`,
     );
   const known = [...BASE_KEYS, ...KINDS[kind].keys];
   for (const key of Object.keys(meta))
@@ -202,7 +202,7 @@ export function parseEntry(file: LoreFile, rules: LoreRules): Entry {
     [base.facts, rules.facts, 'fact'],
   ] as const)
     for (const [i, id] of ids.entries()) {
-      if (!known.has(id)) throw loreError(slug, `no game ${what} "${id}" in wiki/src/lib/game-tables.ts`);
+      if (!known.has(id)) throw loreError(slug, `no game ${what} "${id}" in site/src/lib/game-tables.ts`);
       if (ids.indexOf(id) !== i) throw loreError(slug, `the game ${what} "${id}" is listed twice`);
     }
   // every heading's id and every table's (which its heading takes) once on the page: the Markdown would number a repeat

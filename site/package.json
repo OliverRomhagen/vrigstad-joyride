@@ -1,7 +1,7 @@
 {
-  "name": "vrigstad-joyride-wiki",
+  "name": "vrigstad-joyride-site",
   "private": true,
-  "description": "The players' wiki: docs/lore/ as a prerendered site, with SvelteKit and mdsvex",
+  "description": "The site: the front page and the players' wiki (docs/lore/), prerendered with SvelteKit and mdsvex",
   "type": "module",
   "imports": {
     "#lib/*": "./src/lib/*"

@@ -5,7 +5,7 @@
       "vite/client",
       "node"
     ],
-    // the wiki's aliases for the game's code, its world code and its world data (wiki/vite.config.ts), for tests of wiki code that reads
+    // the wiki's aliases for the game's code, its world code and its world data (site/vite.config.ts), for tests of wiki code that reads
     // them; #game/ is also mapped for the tests themselves, ahead of package.json's imports
     "paths": {
       "#game/*": [

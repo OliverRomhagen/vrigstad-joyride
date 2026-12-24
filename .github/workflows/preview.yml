@@ -69,12 +69,12 @@ jobs:
         env:
           BUILD_SHA: ${{ github.event.pull_request.head.sha }}
         run: pnpm build
-      # the site (the wiki at wiki/, the marketing page at about/) is part of the preview, under it, next to the game and its map.
+      # the site (the wiki at site/, the marketing page at about/) is part of the preview, under it, next to the game and its map.
       # One that fails to build is left out, so the game's preview still deploys; wiki.yml fails the PR for it.
       - if: steps.decide.outputs.action == 'deploy'
         id: wiki
         continue-on-error: true
-        run: pnpm --filter ./wiki build
+        run: pnpm --filter ./site build
         env:
           # under the custom domain's root (vrigstad-joyride.se/pr-preview/pr-<n>/), not the repository's github.io path
           BASE_PATH: /pr-preview/pr-${{ github.event.number }}
@@ -112,7 +112,7 @@ jobs:
           URL="https://$(cat CNAME)/pr-preview/pr-$PR/"
           marker='<!-- Sticky Pull Request Commentpr-preview -->'
           if [[ $SITE == success ]]; then
-            site="- **Front page:** ${URL}"$'\n'"- **Wiki:** ${URL}wiki/"
+            site="- **Front page:** ${URL}"$'\n'"- **Wiki:** ${URL}site/"
           else
             site="- The front page and the wiki didn't build, so this preview has only the game; the Wiki build check says why."
           fi

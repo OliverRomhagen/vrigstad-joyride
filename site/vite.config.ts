@@ -7,8 +7,8 @@ import { defineConfig } from 'vite';
 import { headingId } from './src/lib/anchors.ts';
 
 // the live site's address, from the repo's CNAME, the one place the domain is written. Set before Vite reads the
-// environment, so the pages get it as import.meta.env.VITE_SITE_URL like the addresses in wiki/.env; the shell can override it.
-// With its last slash added, as every address made from it goes on straight after it (`${VITE_SITE_URL}wiki/`).
+// environment, so the pages get it as import.meta.env.VITE_SITE_URL like the addresses in site/.env; the shell can override it.
+// With its last slash added, as every address made from it goes on straight after it (`${VITE_SITE_URL}site/`).
 process.env.VITE_SITE_URL = (
   process.env.VITE_SITE_URL ?? `https://${readFileSync(new URL('../CNAME', import.meta.url), 'utf8').trim()}`
 ).replace(/\/?$/, '/');
@@ -16,7 +16,7 @@ process.env.VITE_SITE_URL = (
 // which the preview and playtest workflows set for the game's build too (../vite.config.ts); empty on the live site
 process.env.VITE_SITE_LABEL ??= process.env.SITE_LABEL ?? '';
 // the live wiki's address: docs/ links the wiki's own pages (not its Markdown ones) by it
-const LIVE_WIKI = `${process.env.VITE_SITE_URL}wiki/`;
+const LIVE_WIKI = `${process.env.VITE_SITE_URL}site/`;
 
 export default defineConfig({
   plugins: [
@@ -39,7 +39,7 @@ export default defineConfig({
       // becomes a path under the wiki's own base path, so a preview links to its own garage and the prerender checks it.
       rewrite: (url, { type }) => {
         if (type !== 'link') return undefined;
-        // the wiki's routes are under routes/wiki/, so a page of it is the site's base path plus wiki/
+        // the wiki's routes are under routes/wiki/, so a page of it is the site's base path plus site/
         if (url.startsWith(LIVE_WIKI)) return `${process.env.BASE_PATH ?? ''}/wiki/${url.slice(LIVE_WIKI.length)}`;
         if (/^[a-z]+:|^\/\//i.test(url)) return undefined;
         if (url.startsWith('/'))
@@ -51,7 +51,7 @@ export default defineConfig({
     }),
     sveltekit({
       // its own folder, not dist/: the adapter empties its output, and the game's build fills dist/. CI copies it into dist/ after
-      // the game's build, so one deploy serves both: the marketing page at the root, the game at play/ and the wiki at wiki/.
+      // the game's build, so one deploy serves both: the marketing page at the root, the game at play/ and the wiki at site/.
       adapter: adapter({
         pages: '../dist-site',
         assets: '../dist-site',
@@ -86,7 +86,7 @@ export default defineConfig({
     // so a move in src/ or data/ is an edit here and in tsconfig.json (for tsc and Fallow), for #game/ and #world/ also in
     // the root's package.json (`imports`, which the game's own code uses), and for #game/ and #world/ in the root's
     // vitest.config.ts and tsconfig.tests.json. A Vite alias, as SvelteKit's `alias` is deprecated and a subpath
-    // import can't leave wiki/
+    // import can't leave site/
     alias: [
       {
         find: /^#game\//,

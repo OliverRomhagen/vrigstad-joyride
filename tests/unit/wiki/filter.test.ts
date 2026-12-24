@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterShortcut, isFilterShortcut, matchesFilter } from '../../../wiki/src/lib/filter';
+import { filterShortcut, isFilterShortcut, matchesFilter } from '../../../site/src/lib/filter';
 
 const pelle = { title: 'Plåt-Pelle', summary: 'Runs Skroten, the scrapyard.', tags: ['garage', 'money'] };
 

@@ -134,7 +134,7 @@ function builderSave(): Plugin {
 }
 
 // Which build a browser tab is: a PR's preview and the playtest put their name before each page's title (SITE_LABEL,
-// set by preview.yml and playtest.yml, which wiki/vite.config.ts reads for the site's pages too), and the dev server puts
+// set by preview.yml and playtest.yml, which site/vite.config.ts reads for the site's pages too), and the dev server puts
 // Dev, so a tab of the live site can be told from a preview's at a glance. The live site's build sets none.
 function siteLabelInTitle(): Plugin {
   let label = '';
@@ -150,7 +150,7 @@ function siteLabelInTitle(): Plugin {
 }
 
 // What a shared link to the game or the map shows (Open Graph, X's large card), and the page's address on the live site, as
-// the wiki's pages have them (wiki/src/routes/+layout.svelte): the share card is the live site's, from tools/trailer/share-card.js.
+// the wiki's pages have them (site/src/routes/+layout.svelte): the share card is the live site's, from tools/trailer/share-card.js.
 // A labelled build (a preview, the playtest, the dev server) says noindex instead of naming the live page as its original.
 const SHARE: Record<
   string,

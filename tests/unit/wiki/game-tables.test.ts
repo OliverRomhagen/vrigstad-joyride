@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fmtKr, KORV_KR, TRISS_PLAN } from '#game/economy';
-import { GAME_FACTS, GAME_TABLES } from '../../../wiki/src/lib/game-tables';
+import { GAME_FACTS, GAME_TABLES } from '../../../site/src/lib/game-tables';
 
 describe('GAME_TABLES', () => {
   it("lists the kiosk's menu at the game's prices", () => {

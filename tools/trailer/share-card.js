@@ -1,6 +1,6 @@
 // Renders media/share-card.jpg (1200x630, the size link previews use): the poster's staged chase (poster.js), framed wide,
 // with the title on its left and the map data's credit under it, as on the poster. The front page and the wiki give it as
-// the picture a shared link shows (wiki/src/routes/+layout.svelte).
+// the picture a shared link shows (site/src/routes/+layout.svelte).
 const path = require('path');
 const fs = require('fs');
 const { open, modelsReady, ROOT } = require('./rig');

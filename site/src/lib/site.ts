@@ -1,6 +1,6 @@
 import { resolve } from '$app/paths';
 
-// The addresses come from the environment (wiki/.env, which wiki/.env.local or the shell can override).
+// The addresses come from the environment (site/.env, which site/.env.local or the shell can override).
 // The site is built into dist/, next to the game and its map: the site's own base path (/ on vrigstad-joyride.se, a PR
 // preview's /pr-preview/pr-<n>/). The game is at play/ under it. In `pnpm run dev` the game and the map are their own dev
 // server (the root's `pnpm run dev`), at VITE_GAME_URL, with its last slash added, as every link here goes on straight after

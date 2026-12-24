@@ -4,10 +4,10 @@ import { defineConfig } from 'vitest/config';
 
 // Separate from vite.config.ts, whose root is src/ and whose page build the tests don't need.
 export default defineConfig({
-  // one tsconfig for every file: a test that imports wiki/ code would otherwise be compiled with wiki/tsconfig.json,
+  // one tsconfig for every file: a test that imports site/ code would otherwise be compiled with site/tsconfig.json,
   // whose `$app/tsconfig` exists only once the wiki has run `svelte-kit sync`, which the unit job doesn't do
   tsconfig: 'tsconfig.tests.json',
-  // the wiki's aliases for the game's code, its world code and its world data (wiki/vite.config.ts), for tests of wiki
+  // the wiki's aliases for the game's code, its world code and its world data (site/vite.config.ts), for tests of wiki
   // code that reads them; #game/ is also mapped for the tests themselves, ahead of package.json's imports
   resolve: {
     alias: [

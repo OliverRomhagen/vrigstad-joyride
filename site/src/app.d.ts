@@ -1,5 +1,5 @@
 declare global {
-  /** the site's addresses, from wiki/.env (lib/site.ts) */
+  /** the site's addresses, from site/.env (lib/site.ts) */
   interface ImportMetaEnv {
     /** the live site, from the repo's CNAME (vite.config.ts) */
     readonly VITE_SITE_URL: string;

@@ -89,8 +89,8 @@
         "*.jsonc",
         "*.config.ts",
         "*.config.js",
-        "wiki/*.json",
-        "wiki/*.config.ts",
+        "site/*.json",
+        "site/*.config.ts",
         ".vscode/*.json",
         "tests/unit/tsconfig.json"
       ],

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
-import { colourName } from '../../../wiki/src/lib/colour-name';
+import { colourName } from '../../../site/src/lib/colour-name';
 
 describe('colourName', () => {
   it('names a colour as anyone would', () => {

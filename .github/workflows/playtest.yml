@@ -111,7 +111,7 @@ jobs:
       - if: steps.merge.outputs.merged != '0'
         id: wiki
         continue-on-error: true
-        run: pnpm --filter ./wiki build
+        run: pnpm --filter ./site build
         env:
           BASE_PATH: /pr-preview/playtest
       - if: steps.wiki.outcome == 'success'

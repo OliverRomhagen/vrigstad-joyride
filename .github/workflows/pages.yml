@@ -31,13 +31,13 @@ jobs:
           cache: true
           require-lockfile: true
       - run: pnpm build
-      # the site (the wiki at wiki/, the marketing page at about/) is built after the game, into dist-site/, and copied into dist/
+      # the site (the wiki at site/, the marketing page at about/) is built after the game, into dist-site/, and copied into dist/
       # once it has built: the game's build empties dist/. Built for the root, with no BASE_PATH: gh-pages' CNAME serves the site
       # at vrigstad-joyride.se/, so its links to the game and the map start at /. A site that installed but fails to build doesn't stop the
       # game's deploy: the live site keeps the last one that built, and the run goes red after the deploy.
       - id: wiki
         continue-on-error: true
-        run: pnpm --filter ./wiki build
+        run: pnpm --filter ./site build
       - if: steps.wiki.outcome == 'success'
         run: cp -r dist-site/. dist/
       # media/ holds the poster, the trailers' stills and the share card (the teaser and its gif are in the media bucket, server/media/); .nojekyll serves the files as they are. The repo's CNAME,

@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-// The wiki's contract with the game: every value of the game's that wiki/src/lib/game-tables.ts shows players has a doc
+// The wiki's contract with the game: every value of the game's that site/src/lib/game-tables.ts shows players has a doc
 // comment (/** … */) right above its own declaration, saying what it is and in what unit. The comment is for the people who
 // change the value; the wiki's text for players stays in game-tables.ts, and the two needn't say the same thing.
 // Read as text rather than parsed: each value is declared on its own line, so the comment above it is easy to find.
 
-const TABLES = 'wiki/src/lib/game-tables.ts';
+const TABLES = 'site/src/lib/game-tables.ts';
 
 /** The names game-tables.ts imports from the game, with the file each comes from. */
 function gameImports(): { name: string; file: string }[] {

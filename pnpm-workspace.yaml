@@ -1,7 +1,7 @@
-# The game is the root package; the wiki is the workspace's one other package (#1270). tools/trailer/ is a pnpm project of
+# The game is the root package; the site (front page, wiki) is the workspace's one other package (#1270). tools/trailer/ is a pnpm project of
 # its own, so the game's install skips Puppeteer and ffmpeg.
 packages:
-  - wiki
+  - site
 
 # A version is installed only once it has been on the registry for three days (in minutes): a compromised release is
 # usually pulled within hours.
