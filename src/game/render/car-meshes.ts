@@ -34,7 +34,7 @@ function headLook(s: LampState) {
   return s.head >= 0.5 ? HEAD_LAMP : s.hazard ? HAZARD_LAMP : null;
 }
 
-const WET_SINK_M = 0.55; // how deep a car in water sits: its wheels on the bed
+export const WET_SINK_M = 0.55; // how deep a car in water sits: its wheels on the bed
 
 const _f = new THREE.Vector3(),
   _r = new THREE.Vector3(),

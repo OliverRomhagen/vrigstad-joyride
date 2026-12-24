@@ -119,6 +119,10 @@ const _pts = [
 const FRONT = [0, 1] as const; // wheel indices, as WHEEL in cars.ts; the rear pair is 2 and 3
 
 export interface RapierDeps {
+  /**
+   * the ground the wheels stand on at (x, z), where a car put there is set down when the host has no ground of its own
+   * for it (DriveHost.drivenGroundAt): the ground as drawn, and in water the bed
+   */
   heightAt(x: number, z: number): number;
   /** the ground's surface at (x, z), for the tyre's grip and rolling resistance */
   surfaceAt(x: number, z: number): Surface;
@@ -149,6 +153,15 @@ export interface DriveHost {
   setDynamicDriven(car: Car | null, body?: RAPIER.RigidBody | null): void;
   /** the car whose body this collider is, if any: which car the chassis hit */
   carOfCollider?(colliderHandle: number): object | null;
+  /**
+   * keep the ground as drawn under (x, z), the car's centre, for the chassis and its wheels, which pass through the
+   * world's coarse terrain (CHASSIS_GROUPS); absent, they stand on whatever ground the world has
+   */
+  followDrivenGround?(x: number, z: number): void;
+  /** the height of that ground at (x, z), NaN off it: where a car put there is set down */
+  drivenGroundAt?(x: number, z: number): number;
+  /** what the collider is (a car, a person, a prop, the ground, a wall), for the dev log of what a crash hit */
+  surfaceOfCollider?(colliderHandle: number): string;
 }
 
 // The chassis's local forward is +z (Rapier's vehicle drives that way), so a car at heading h has the rotation about y by
@@ -195,6 +208,7 @@ export class RapierDrive {
   private bound: Car | null = null; // the car the body was made for
   private lastX = 0; // where the body left the car last step: a car moved by anything else gets its body put back
   private lastZ = 0;
+  private readonly touchedKinds: string[] = []; // what the chassis touched at its last crash: `touched`
   private builtGen = -1; // the registry's generation the body was made with: a mass or chassis change makes it again
   private readonly lastPose = newPose(); // the body after the step before last, and after the last: drawnPose blends them
   private readonly nowPose = newPose();
@@ -289,20 +303,28 @@ export class RapierDrive {
     }
   }
 
-  // the other car the chassis is touching, by the shared world's own contacts, or null for a wall, a prop or the ground
+  // the other car the chassis is touching, by the shared world's own contacts, or null for a wall, a prop or the ground;
+  // what it touches goes into `touched` meanwhile
   private carTouching(body: RAPIER.RigidBody): object | null {
     const world = this.host.world,
       own = body.collider(0);
     let hit: object | null = null;
+    this.touchedKinds.length = 0;
     world.contactPairsWith(own, other => {
-      if (hit) return;
-      const car = this.host.carOfCollider?.(other.handle) ?? null;
-      if (!car) return;
+      let touching = false;
       world.contactPair(own, other, manifold => {
-        if (manifold.numContacts() > 0) hit = car;
+        if (manifold.numContacts() > 0) touching = true;
       });
+      if (!touching) return;
+      this.touchedKinds.push(this.host.surfaceOfCollider?.(other.handle) ?? String(other.handle));
+      hit ??= this.host.carOfCollider?.(other.handle) ?? null;
     });
     return hit;
+  }
+
+  /** What the chassis touched at its last crash (a car, a prop, the ground, a wall), for the dev log of what it hit. */
+  get touched(): readonly string[] {
+    return this.touchedKinds;
   }
 
   /** Keeps the body's pose after this step, and the one before it, for drawnPose: called after the shared world steps. */
@@ -438,6 +460,7 @@ export class RapierDrive {
     for (const i of FRONT) ctl.setWheelSteering(i, s);
     // the controller is for suspension and wheel ray-casts only (its own friction is off, wheels()); running it first
     // populates wheelSuspensionForce, contact points and normals for this step
+    this.host.followDrivenGround?.(c.x, c.z);
     ctl.updateVehicle(STEP_S, undefined, CHASSIS_GROUPS);
     if (this.shove.x !== 0 || this.shove.z !== 0) {
       body.applyImpulse({ x: RAPIER_DRIVE.MASS_KG * this.shove.x, y: 0, z: RAPIER_DRIVE.MASS_KG * this.shove.z }, true);
@@ -566,6 +589,7 @@ export class RapierDrive {
       body = this.body;
     if (!ctl || !body || body.isSleeping()) return;
     for (const i of FRONT) ctl.setWheelSteering(i, 0);
+    this.host.followDrivenGround?.(this.lastX, this.lastZ);
     ctl.updateVehicle(STEP_S, undefined, CHASSIS_GROUPS);
     if (this.bound) this.gripsOf(this.bound, 1); // its parts as they are now, a part changed on the lift included
     this.tyres(ctl, body, 0, 0, brakeInput() * BRAKE_N_PER_UNIT, 1);
@@ -815,8 +839,11 @@ export class RapierDrive {
       this.drift = this.charge = this.boost = this.loose = 0; // a new car starts out of any slide, turbo or recovery
       this.brakeSpent = false;
     }
-    const body = this.body as RAPIER.RigidBody,
-      y = heightAt(c.x, c.z) + SUSPENSION_M + WHEEL_RADIUS_M - CONNECT_Y_M;
+    this.host.followDrivenGround?.(c.x, c.z);
+    // set down on the very ground its wheels will stand on, or it starts inside it and is thrown out
+    const under = this.host.drivenGroundAt?.(c.x, c.z) ?? Number.NaN,
+      body = this.body as RAPIER.RigidBody,
+      y = (Number.isNaN(under) ? heightAt(c.x, c.z) : under) + SUSPENSION_M + WHEEL_RADIUS_M - CONNECT_Y_M;
     body.setTranslation({ x: c.x, y, z: c.z }, true);
     body.setRotation({ x: 0, y: Math.cos(c.h / 2), z: 0, w: Math.sin(c.h / 2) }, true); // rotation π − h about y, see headingOf
     body.setLinvel({ x: Math.sin(c.vh) * c.v, y: 0, z: -Math.cos(c.vh) * c.v }, true); // the way it goes, at the speed along it

@@ -144,6 +144,26 @@ describe('railings', () => {
     expect(foot.collide({ x: 4, z: 0 }, 0.35)).toBe(false);
     expect(foot.walkOffsetM(0)).toBeUndefined();
   });
+
+  it('stand as walls for a physics world: along each side, 4 m at most each, from under the deck to above it', () => {
+    const walls = index.railingWalls();
+    // a 20 m bridge: each railing runs from 0.3 m inside one end to 0.3 m inside the other, 19.4 m in five pieces
+    expect(walls).toHaveLength(10);
+    for (const w of walls) {
+      const xs = [0, 2, 4, 6].map(k => w.p[k]),
+        zs = [1, 3, 5, 7].map(k => w.p[k]),
+        z = zs.reduce((a, v) => a + v) / 4,
+        x = xs.reduce((a, v) => a + v) / 4;
+      expect(Math.abs(z)).toBeCloseTo(b.railingM);
+      expect(Math.max(...zs) - Math.min(...zs)).toBeCloseTo(0.2);
+      expect(Math.max(...xs) - Math.min(...xs)).toBeLessThanOrEqual(4);
+      const deck = index.deckAt(x, Math.sign(z) * (b.railingM - 0.5)) ?? Number.NaN;
+      for (const top of w.topY) expect(top).toBeGreaterThan(deck + 0.9); // about the drawn railings' height, straight between its ends over a crowned deck
+      expect(w.bottomY).toBeLessThan(deck);
+      // not down to the channel: what passes under the bridge passes under its railings
+      expect(w.bottomY).toBeGreaterThan(deck - 1);
+    }
+  });
 });
 
 describe('grouping and archetypes', () => {

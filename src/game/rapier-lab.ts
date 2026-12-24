@@ -10,6 +10,7 @@ import type { PlotBoundaries } from '#world/mesh/plot-boundaries';
 import { FURNITURE_MODELS, type StreetFurniture } from '#world/mesh/street-furniture';
 import { BoundaryKind } from '#world/plot-boundaries';
 import { KIOSK } from './places';
+import { WET_SINK_M } from './render/car-meshes';
 import { boxGeo, paintMat } from './render/models';
 import { PhysicsProps } from './render/physics-props';
 import { ShootingRangeMeshes } from './render/shooting-range';
@@ -49,6 +50,12 @@ export interface RapierLabDeps extends RapierRunDeps {
   scene: THREE.Scene;
   data: WorldData;
   heightfield: PhysicsWorldOptions['heightfield'];
+  /** whether (x, z) is in water, where the driven car's wheels stand on the bed, as a car in water is drawn */
+  inWater(x: number, z: number): boolean;
+  /** the bridges' railings, walls to the cars as they are to drive() (#238): BridgeIndex.railingWalls */
+  railings: PhysicsWorldOptions['railings'];
+  /** the bridge decks, which the driven car's ground carries out to the railings */
+  decks: PhysicsWorldOptions['decks'];
   placements: readonly FurniturePlacement[];
   furniture: Pick<StreetFurniture, 'detach' | 'reattach'>;
   /** the picket, board and chain-link fences, whose panels a car knocks off (#401) */
@@ -219,6 +226,9 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     data: g.data,
     heightfield: g.heightfield,
     groundAt: g.groundAt,
+    waterBed: { inWater: g.inWater, sinkM: WET_SINK_M },
+    railings: g.railings,
+    decks: g.decks,
     props: specs,
     blocks: [...rangeBlocks(g.groundAt), kioskBlock(g.heightfield)],
     solids: g.yard.solids,

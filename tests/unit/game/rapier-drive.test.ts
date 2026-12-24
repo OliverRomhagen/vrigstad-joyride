@@ -319,6 +319,32 @@ describe('rapier drive', () => {
     }
   });
 
+  it('drives on the ground as drawn in the shared world, where it stands above the terrain, as a bridge deck (#2166)', () => {
+    // flat terrain sampled every 5 m, and the ground as drawn 2 m over it, as on a deck the terrain doesn't have
+    const heightfield: PhysicsWorldOptions['heightfield'] = {
+      nx: 41,
+      nz: 41,
+      sampleCoordX: i => -100 + i * 5,
+      sampleCoordZ: j => -100 + j * 5,
+      sampleHeight: () => 0,
+      heightAt: () => 0,
+    };
+    const w = new PhysicsWorld(R, { data: makeWorld({}), heightfield, groundAt: () => 2, props: [] }),
+      drive = makeRapierDrive(R, w, { ...flat, heightAt: () => 2 }),
+      c = car();
+    let lowest = Infinity;
+    for (let i = 0; i < 3 * 60; i++) {
+      drive.step(c, 1, 0, false, STEP_S);
+      w.follow([c], null, c, c);
+      w.step();
+      drive.readBack();
+      if (i > 30) lowest = Math.min(lowest, drive.poseOf(c)?.position.y ?? -Infinity);
+    }
+    expect(c.z).toBeLessThan(-20); // driven past the patch it started on, which moves with it
+    expect(lowest).toBeGreaterThan(1.8); // on the deck, its wheels at most a sag below it, not down on the terrain
+    w.dispose();
+  });
+
   it('knocks over a mailbox in the shared world, rather than bouncing off it', () => {
     // flat ground sampled every 5 m over a 200 m square, as the shared world's tests build it
     const heightfield: PhysicsWorldOptions['heightfield'] = {
