@@ -23,7 +23,7 @@ const play = (w: WandPlay, s: number, dx = 0, dy = 0) => {
   for (let t = 0; t < s - 1e-9; t += 1 / 60) {
     steerWand(w, at, dx, dy, 0);
     moveToy(w, at, 1 / 60);
-    top = Math.max(top, w.y);
+    top = Math.max(top, w.toyY);
   }
   return top;
 };
@@ -62,13 +62,13 @@ describe('steerWand', () => {
     expect(w.armRad).toBeLessThan(0); // above level
     expect(w.tip.y).toBeGreaterThan(2);
     expect(w.tip.y).toBeLessThan(2.3);
-    expect(w.y).toBeGreaterThan(1); // dangled high
-    expect(w.y).toBeCloseTo(w.tip.y - WAND_STRING_M, 1);
+    expect(w.toyY).toBeGreaterThan(1); // dangled high
+    expect(w.toyY).toBeCloseTo(w.tip.y - WAND_STRING_M, 1);
     play(w, 1, 0, 200);
     play(w, 3);
     expect(w.tip.y).toBeLessThan(low);
     expect(w.tip.y).toBeGreaterThan(0.2);
-    expect(w.y).toBeCloseTo(0, 3); // on the ground
+    expect(w.toyY).toBeCloseTo(0, 3); // on the ground
     // the tip nearer you the lower you point it: one line from the shoulder
     expect(Math.hypot(w.tip.x, w.tip.z)).toBeLessThan(1);
   });
@@ -90,7 +90,7 @@ describe('moveToy', () => {
   it('hangs the feather on its string from the tip, at rest on the ground beyond it', () => {
     const w = settled(),
       tip = w.tip;
-    expect(w.y).toBeCloseTo(0, 3);
+    expect(w.toyY).toBeCloseTo(0, 3);
     expect(tip.y).toBeGreaterThan(0);
     expect(tip.y).toBeLessThan(WAND_STRING_M); // the string reaches the ground
     expect(Math.hypot(w.toy.x - tip.x, w.toy.z - tip.z, tip.y)).toBeLessThanOrEqual(WAND_STRING_M * 1.02);
@@ -126,7 +126,7 @@ describe('moveToy', () => {
     expect(hop).toBeGreaterThan(0.05);
     expect(throwUp).toBeGreaterThan(hop);
     expect(throwUp).toBeLessThan(1.5); // not over your head
-    expect(big.y).toBeCloseTo(0, 3); // down again
+    expect(big.toyY).toBeCloseTo(0, 3); // down again
   });
 
   it("twitches a flicked feather, and cuts the cat's rest after a pounce short", () => {
@@ -155,13 +155,13 @@ describe('leaping at a dangled feather', () => {
     const { cat } = colony(),
       w = startWand(cat, { x: 0, z: 0 }, 0);
     Object.assign(cat, { x: w.toy.x + 0.3, z: w.toy.z });
-    w.steered = true;
+    w.hasSteered = true;
     w.stillS = 0;
-    w.y = 0.5;
+    w.toyY = 0.5;
     expect(wandMove(w)).toBe(WandMove.LEAP);
-    w.y = 1.2;
+    w.toyY = 1.2;
     expect(wandMove(w)).toBe(WandMove.WATCH); // too high: it waits
-    w.y = 0.5;
+    w.toyY = 0.5;
     Object.assign(cat, { x: w.toy.x + 2, z: w.toy.z });
     expect(wandMove(w)).toBe(WandMove.STALK); // in under it first
     Object.assign(cat, { x: w.toy.x + 0.3, z: w.toy.z });
@@ -173,7 +173,7 @@ describe('leaping at a dangled feather', () => {
     expect(w.catches).toBe(1);
     w.restS = 0;
     crouchAt(w, true, 0);
-    w.y = 1; // lifted away as it leapt
+    w.toyY = 1; // lifted away as it leapt
     leapTop(w);
     expect(landed(w)).toBe(false);
   });
@@ -186,7 +186,7 @@ describe('landed', () => {
     expect(landed(w)).toBe(true);
     expect(w.catches).toBe(1);
     w.landing = { ...w.toy };
-    w.y = 0.25;
+    w.toyY = 0.25;
     expect(landed(w)).toBe(false);
     expect(w.catches).toBe(1);
   });
@@ -214,7 +214,7 @@ describe('wandMove', () => {
   it('pounces at a feather that just moved within reach, creeps after one further off, and only watches one held still', () => {
     const { cat } = colony(),
       w = startWand(cat, { x: 0, z: 0 }, 0);
-    w.steered = true; // you have moved the wand
+    w.hasSteered = true; // you have moved the wand
     const at = (d: number, stillS: number) => {
       Object.assign(cat, { x: w.toy.x + d, z: w.toy.z });
       w.stillS = stillS;

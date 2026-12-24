@@ -74,7 +74,7 @@ export interface WandPlay {
   /** and which way you face for it (rad, 0 north) */
   aimHeading: number;
   /** whether you have moved the wand yet this game: until you do, the cat only watches */
-  steered: boolean;
+  hasSteered: boolean;
   /** where the wand's tip is (y over the ground), behind your aim as a hand moves, and the string hanging from it, the
    * feather on its end (m) */
   tip: Point3;
@@ -87,7 +87,7 @@ export interface WandPlay {
   toy: Point;
   was: Point;
   /** how high the feather is off the ground (m) */
-  y: number;
+  toyY: number;
   /** until its twitch from a flick is over (s) */
   twitchS: number;
   /** how long it has been playing, and since the feather last moved (s) */
@@ -129,14 +129,14 @@ export function startWand(cat: Cat, player: Point, camYaw: number): WandPlay {
     aim,
     aimArmRad: ARM_START_RAD,
     aimHeading: heading,
-    steered: false,
+    hasSteered: false,
     tip,
     heading,
     armRad: ARM_START_RAD,
     rope: makeRope(WAND_STRING_POINTS, WAND_STRING_M, tip, end),
     toy: { x: end.x, z: end.z },
     was: { x: end.x, z: end.z },
-    y: 0,
+    toyY: 0,
     twitchS: 0,
     t: 0,
     stillS: 0,
@@ -155,7 +155,7 @@ export function startWand(cat: Cat, player: Point, camYaw: number): WandPlay {
  * raising your arm and the wand, down lowering them, as far as they go.
  */
 export function steerWand(w: WandPlay, player: Point, dx: number, dy: number, camYaw: number) {
-  if (dx || dy) w.steered = true;
+  if (dx || dy) w.hasSteered = true;
   // across by turning you: the tip goes about as far as the pointer moved, at its reach
   const r = Math.hypot(SHOULDER_RIGHT_M, REACH_M * Math.cos(w.aimArmRad)),
     turned = wrap(w.aimHeading + (dx * WAND_STEER_M_PER_PX) / r - camYaw);
@@ -214,18 +214,18 @@ export function moveToy(w: WandPlay, player: Point, dt: number) {
   stepRope(w.rope, dt, tip, STRING_DRAG);
   const e = (w.rope.n - 1) * 3,
     at = w.rope.at,
-    wasY = w.y;
+    wasY = w.toyY;
   w.was.x = w.toy.x;
   w.was.z = w.toy.z;
   w.toy.x = at[e];
   w.toy.z = at[e + 2];
-  w.y = at[e + 1];
-  const upMs = (w.y - wasY) / dt;
+  w.toyY = at[e + 1];
+  const upMs = (w.toyY - wasY) / dt;
   if (upMs > TOY_FLICK_MS) {
     w.twitchS = WAND_TWITCH_S;
     if (!w.landing) w.restS = Math.min(w.restS, WAND_TWITCH_REST_S); // flicked up, it can't sit still for long
   } else if (w.twitchS > 0) w.twitchS -= dt;
-  const ms = Math.hypot(w.toy.x - w.was.x, w.toy.z - w.was.z, w.y - wasY) / dt;
+  const ms = Math.hypot(w.toy.x - w.was.x, w.toy.z - w.was.z, w.toyY - wasY) / dt;
   w.stillS = ms > TOY_MOVING_MS ? 0 : w.stillS + dt;
 }
 
@@ -238,11 +238,11 @@ export type WandMove = (typeof WandMove)[keyof typeof WandMove];
 
 export function wandMove(w: WandPlay): WandMove {
   // a feather still since a while, or before you first move the wand, it only watches
-  if (w.restS > 0 || w.landing || !w.steered || w.stillS >= WAND_FRESH_S) return WandMove.WATCH;
+  if (w.restS > 0 || w.landing || !w.hasSteered || w.stillS >= WAND_FRESH_S) return WandMove.WATCH;
   const d = Math.hypot(w.toy.x - w.cat.x, w.toy.z - w.cat.z),
     stalkM = w.twitchS > 0 ? WAND_TWITCH_STALK_M : WAND_STALK_M;
-  if (w.y > WAND_CATCH_UP_M) {
-    if (w.y > WAND_LEAP_TOP_M) return WandMove.WATCH; // out of reach: it waits for it to come down
+  if (w.toyY > WAND_CATCH_UP_M) {
+    if (w.toyY > WAND_LEAP_TOP_M) return WandMove.WATCH; // out of reach: it waits for it to come down
     if (d <= WAND_LEAP_M) return WandMove.LEAP;
     return d < stalkM ? WandMove.STALK : WandMove.WATCH; // in under it
   }
@@ -271,9 +271,9 @@ export function wandInReach(w: WandPlay) {
   const dx = w.toy.x - w.cat.x,
     dz = w.toy.z - w.cat.z,
     d = Math.hypot(dx, dz);
-  if (w.leapM > 0) return d <= WAND_LEAP_M && w.y > WAND_CATCH_UP_M && w.y <= WAND_LEAP_TOP_M;
+  if (w.leapM > 0) return d <= WAND_LEAP_M && w.toyY > WAND_CATCH_UP_M && w.toyY <= WAND_LEAP_TOP_M;
   return (
-    w.y <= WAND_CATCH_UP_M &&
+    w.toyY <= WAND_CATCH_UP_M &&
     d >= WAND_POUNCE_NEAR_M &&
     d <= WAND_POUNCE_FAR_M &&
     Math.abs(wrap(Math.atan2(dx, -dz) - w.crouchRad)) <= WAND_REAIM_RAD
@@ -284,8 +284,8 @@ export function wandInReach(w: WandPlay) {
 export function reaim(w: WandPlay, leap = w.leapM > 0) {
   w.landing!.x = w.toy.x;
   w.landing!.z = w.toy.z;
-  w.leapM = leap ? w.y : 0;
-  return leap ? Math.max(CAT_LEAP_LEAST_M, w.y - CAT_PAW_REACH_M) : 0;
+  w.leapM = leap ? w.toyY : 0;
+  return leap ? Math.max(CAT_LEAP_LEAST_M, w.toyY - CAT_PAW_REACH_M) : 0;
 }
 
 /** The cat got up from its crouch without pouncing: no pounce is under way. */
@@ -299,7 +299,7 @@ export function pounceDropped(w: WandPlay) {
 export function leapTop(w: WandPlay) {
   const L = w.landing;
   w.snatched =
-    !!L && Math.abs(w.y - w.leapM) <= WAND_SNATCH_M && Math.hypot(w.toy.x - L.x, w.toy.z - L.z) < WAND_CATCH_M;
+    !!L && Math.abs(w.toyY - w.leapM) <= WAND_SNATCH_M && Math.hypot(w.toy.x - L.x, w.toy.z - L.z) < WAND_CATCH_M;
 }
 
 /**
@@ -311,7 +311,7 @@ export function landed(w: WandPlay) {
   const caught =
     w.leapM > 0
       ? w.snatched === true
-      : !!L && w.y <= WAND_CATCH_UP_M && Math.hypot(w.toy.x - L.x, w.toy.z - L.z) < WAND_CATCH_M;
+      : !!L && w.toyY <= WAND_CATCH_UP_M && Math.hypot(w.toy.x - L.x, w.toy.z - L.z) < WAND_CATCH_M;
   pounceDropped(w);
   w.restS = WAND_REST_S;
   if (caught) w.catches++;
