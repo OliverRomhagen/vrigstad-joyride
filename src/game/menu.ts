@@ -9,6 +9,8 @@ const NUMBER_KEY = /^(?:Digit|Numpad)([1-9])$/,
   OK_KEYS = ['Enter', 'NumpadEnter'],
   CLOSE_KEY = 'Escape',
   PETS_KEY = 'KeyP';
+/** The item keys the plate itself knows: `OK` gets Enter, and `NO`, the last item, gets Esc and closes it. */
+export const MenuKey = { OK: 'ok', NO: 'no' } as const;
 /** Whether the menus use this key, with a menu open or not: Input then refuses it to a module's control. */
 export const menuOwnsKey = (code: string) => OK_KEYS.includes(code) || code === CLOSE_KEY || code === PETS_KEY;
 /** Whether the menus use this key only while one is open: the number keys, which a control that ignores repeats may share. */
@@ -57,8 +59,8 @@ export class MenuPlate {
     return this.kind;
   }
 
-  // items are [key, label]; the 'no' item is last and gets Esc. note: a plain line under the title,
-  // as HTML (a lab gateway's notice): the game's own text only, never a name a player typed, as the title
+  // items are [key, label]; the MenuKey.NO item is last and gets Esc. note: a plain line of text under the title (a lab
+  // gateway's notice). The title goes in as HTML: the game's own text only, never a name a player typed
   openMenu = (
     kind: string,
     title: string,
@@ -73,19 +75,24 @@ export class MenuPlate {
       '<p id="kmenu-t">' +
       title +
       '</p>' +
-      (note ? '<p class="kmenu-note">' + note + '</p>' : '') +
       items
         .map(
           ([k, label], i) =>
             '<button type="button" data-k="' +
             k +
             '"><kbd>' +
-            (k === 'no' ? 'Esc' : k === 'ok' ? 'Enter' : i + 1) +
+            (k === MenuKey.NO ? 'Esc' : k === MenuKey.OK ? 'Enter' : i + 1) +
             '</kbd>' +
             label +
             '</button>',
         )
         .join('');
+    if (note) {
+      const p = document.createElement('p');
+      p.className = 'kmenu-note';
+      p.textContent = note;
+      kmenu.querySelector('#kmenu-t')?.after(p);
+    }
     this.kind = kind;
     this.menuPick = pick;
     this.menuStay = stay;
@@ -154,7 +161,7 @@ export class MenuPlate {
       }
       if (OK_KEYS.includes(e.code) || e.code === CLOSE_KEY) {
         e.preventDefault();
-        this.menuChoose(e.code === CLOSE_KEY ? 'no' : 'ok');
+        this.menuChoose(e.code === CLOSE_KEY ? MenuKey.NO : MenuKey.OK);
         canvas.focus();
       }
       return true;
@@ -167,14 +174,14 @@ export class MenuPlate {
         return true;
       }
       const b = n && kmenu.querySelectorAll('button')[+n[1] - 1];
-      if (e.code === CLOSE_KEY || (b && b.dataset.k !== 'no')) {
+      if (e.code === CLOSE_KEY || (b && b.dataset.k !== MenuKey.NO)) {
         e.preventDefault();
-        this.menuChoose(e.code === CLOSE_KEY ? 'no' : b!.dataset.k!);
+        this.menuChoose(e.code === CLOSE_KEY ? MenuKey.NO : b!.dataset.k!);
         return true;
       }
       if (OK_KEYS.includes(e.code) && !kmenu.contains(e.target as Node) && kmenu.querySelector('[data-k="ok"]')) {
         e.preventDefault();
-        this.menuChoose('ok');
+        this.menuChoose(MenuKey.OK);
         return true;
       }
     } // Enter is labelled on Spara, so it saves wherever focus is

@@ -4,7 +4,7 @@
 // a knock-out or going back to Torget ends the mode where you are. The gateways themselves are plain data in
 // sim/gateways.ts; this is the page side: the prompt, the notice, the reload and the mode's plate.
 import type { CallSource, Commands } from './commands';
-import type { MenuPlate } from './menu';
+import { MenuKey, type MenuPlate } from './menu';
 import type { ModeNow } from './menu-tabs.svelte';
 import { type GatewaySite, siteInReach, spotBeside } from './sim/gateways';
 import type { GameState } from './state';
@@ -66,11 +66,14 @@ export class Gateways {
     return this.active?.gateway.id ?? null;
   }
 
+  /** Whether a gateway shows to you, its mark as well as its prompt: in a room, a lab's only with that lab on (#2212). */
+  shows = (s: GatewaySite) => !(this.g.inRoom && s.gateway.lab && !this.g.labOn(s.gateway.lab));
+
   /** The gateway E would use now: on foot, within reach, and shown to you. */
   near(): GatewaySite | null {
-    const { game, player, inRoom, labOn } = this.g;
+    const { game, player } = this.g;
     if (!game.started || game.inCar) return null;
-    return siteInReach(this.g.sites, player.x, player.z, s => !(inRoom && s.gateway.lab && !labOn(s.gateway.lab)));
+    return siteInReach(this.g.sites, player.x, player.z, this.shows);
   }
 
   /** What the prompt shows at a gateway, as HTML, or null away from one. */
@@ -141,11 +144,11 @@ export class Gateways {
       NOTICE,
       gateway.name + ' is an experiment',
       [
-        ['ok', reloads ? 'Load and try it' : 'Try it'],
-        ['no', 'Not now'],
+        [MenuKey.OK, reloads ? 'Load and try it' : 'Try it'],
+        [MenuKey.NO, 'Not now'],
       ],
       k => {
-        if (k !== 'ok') return;
+        if (k !== MenuKey.OK) return;
         if (!reloads) {
           this.markSeen(lab);
           this.enter(s);

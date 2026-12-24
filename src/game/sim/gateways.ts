@@ -31,7 +31,7 @@ export interface Gateway {
   /** what the host says, or the toast says, on the way in and on the way out, in turn, a line each time */
   readonly saysIn: readonly string[];
   readonly saysOut: readonly string[];
-  /** said when getting caught, knocked out or going back to Torget ends its mode */
+  /** said when getting caught (Gripen!) ends its mode; a knock-out or going back to Torget ends it without a line */
   readonly saysEnded: string;
 }
 

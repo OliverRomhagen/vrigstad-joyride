@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Commands, refuse } from '#game/commands';
 import { Gateways, type GatewaysDeps, SEEN_KEY } from '#game/gateways';
+import { MenuKey } from '#game/menu';
 import { ModeNow } from '#game/menu-tabs.svelte';
 import { hagabananSite, rcStandSite, spotBeside } from '#game/sim/gateways';
 
@@ -147,7 +148,7 @@ describe('a lab gateway', () => {
     gateways.press();
     expect(menus[0]!.title).toBe('RC toys is an experiment');
     expect(menus[0]!.note).toMatch(/page loads again/);
-    menus[0]!.pick('ok');
+    menus[0]!.pick(MenuKey.OK);
     expect(deps.reloadWith).toHaveBeenCalledWith('rc', 'rc-stand');
     expect(menus[1]!.items).toEqual([]); // nothing to press while it loads
     gateways.press(); // E again, after Esc closed it: the plate again, not a second reload
@@ -159,7 +160,7 @@ describe('a lab gateway', () => {
   it('does nothing on Not now', () => {
     const { gateways, deps, menus, ran } = setUp();
     gateways.press();
-    menus[0]!.pick('no');
+    menus[0]!.pick(MenuKey.NO);
     expect(deps.reloadWith).not.toHaveBeenCalled();
     expect(ran).toEqual([]);
   });
@@ -168,7 +169,7 @@ describe('a lab gateway', () => {
     const { gateways, menus, ran, store } = setUp({}, ['rc']);
     gateways.press();
     expect(menus[0]!.note).not.toMatch(/page loads again/);
-    menus[0]!.pick('ok');
+    menus[0]!.pick(MenuKey.OK);
     expect(ran).toEqual(['go rc']);
     expect(store.get(SEEN_KEY)).toBe('["rc"]');
     gateways.press(); // leave: its own lines, then back beside Lillebror
@@ -195,6 +196,10 @@ describe('a lab gateway', () => {
   it('in a room, shows only to a player who has its lab on', () => {
     expect(setUp({ inRoom: true }).gateways.near()).toBeNull();
     expect(setUp({ inRoom: true }, ['rc']).gateways.near()).toBe(rc);
+    // and its mark with it: shows is what the marks are drawn by
+    expect(setUp({ inRoom: true }).gateways.shows(rc)).toBe(false);
+    expect(setUp({ inRoom: true }, ['rc']).gateways.shows(rc)).toBe(true);
+    expect(setUp({}).gateways.shows(rc)).toBe(true);
   });
 
   it('reads a broken saved list as none', () => {
