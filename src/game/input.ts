@@ -5,6 +5,11 @@
 import { clamp } from '#world/math';
 import { GAME_KEY } from './car-keys';
 
+// each of a key's codes, doing the same thing
+function keysTo<T>(codes: readonly string[], does: T): Record<string, T> {
+  return Object.fromEntries(codes.map(code => [code, does]));
+}
+
 const KEYMAP: Record<string, Key> = {
   KeyW: 'up',
   ArrowUp: 'up',
@@ -14,9 +19,8 @@ const KEYMAP: Record<string, Key> = {
   ArrowLeft: 'left',
   KeyD: 'right',
   ArrowRight: 'right',
-  [GAME_KEY.BRAKE.CODE]: 'brake',
-  [GAME_KEY.RUN.CODE]: 'run',
-  [GAME_KEY.RUN.RIGHT_CODE]: 'run',
+  ...keysTo(GAME_KEY.BRAKE.CODES, 'brake'),
+  ...keysTo(GAME_KEY.RUN.CODES, 'run'),
 };
 // mouse look: a click on the game locks the pointer, and the mouse then turns the camera with no button held. Esc frees the cursor.
 // Touch, and a mouse in a browser that refuses the lock, turn the camera by dragging.
@@ -41,7 +45,7 @@ const GAME_KEYS: Record<string, 'action' | 'respawn' | 'rain' | 'toggleView' | '
   Enter: 'action',
   KeyR: 'respawn',
   KeyL: 'rain',
-  [GAME_KEY.VIEW.CODE]: 'toggleView',
+  ...keysTo(GAME_KEY.VIEW.CODES, 'toggleView'),
   Escape: 'pause', // with the mouse free: a locked mouse's Esc only frees it (see lockLost)
 };
 // A module's control can't take the menus' and the dev console's keys either: they name their own (InputDeps.keyTaken).
