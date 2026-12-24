@@ -44,6 +44,7 @@ export class WeaponHud {
   isAimKept = $state(false);
   isShown = $state(false); // with no weapon to take out, none of the buttons show
   isFireShown = $state(false); // Fire alone, for the guns of an RC toy you steer (lab rc), with or without a weapon
+  isMeleeShown = $state(false); // Fire and Aim, which shove and kick on Hands (lab melee), with or without a weapon
   private readonly pad: HTMLElement;
 
   constructor(deps: WeaponHudDeps, weapon: string, ammo: AmmoLabel) {
@@ -63,9 +64,13 @@ export class WeaponHud {
     this.isFireShown = toyGuns;
   }
 
-  /** Shows the buttons while you have a weapon to take out, owned or lent, and hides them while you have none. */
-  showFor(hasWeapon: boolean) {
+  /**
+   * Shows the buttons while you have a weapon to take out and hides them while you have none; with lab melee, Fire and
+   * Aim show without one, since on Hands they shove and kick, but not the weapon and ammo plates.
+   */
+  showFor(hasWeapon: boolean, hasMelee: boolean) {
     this.isShown = hasWeapon;
-    this.pad.classList.toggle('lab', hasWeapon); // four buttons: index.html stacks them on a narrow phone
+    this.isMeleeShown = hasMelee;
+    this.pad.classList.toggle('lab', hasWeapon || hasMelee); // four buttons: index.html stacks them on a narrow phone
   }
 }

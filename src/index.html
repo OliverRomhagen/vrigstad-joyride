@@ -297,12 +297,14 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 /* with the lab's Fire and Aim the pad has four buttons: on a narrow phone they stack two and two, Fire and Aim under the thumb, or Fire lies under the joystick */
 @media (max-width: 480px) { #pad.lab { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
 /* in a car View makes three buttons, which fit beside the joystick from 390 px, and Limiter or Hop (hydraulics, never with a Limiter) a fourth, which needs 458: stacked the same way.
-   With the lab in a car View makes five (546 px) and Limiter six (614 px). The RC helicopter's Down (lab rc) is a third the same way, beside Up and Use.
+   With the lab in a car View makes five (546 px) and Limiter six (614 px). The RC helicopter's Down (lab rc) and the cloak (lab powers) are each a third on foot the same way,
+   beside Brake and Use, and the two together a fourth: with the lab's Fire and Aim, five and six. Fire alone (the RC plane's guns, a bass box's handlebar), without the lab's
+   class, is a third the same way, and the cloak with it a fourth.
    Rules of their own, so a browser without :has() drops only these and keeps the lab's above */
-@media (max-width: 613px) { #pad.lab:has(#p-view:not([hidden])):has(#p-limiter:not([hidden]), #p-hop:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
-@media (max-width: 545px) { #pad.lab:has(#p-view:not([hidden]), #p-down:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
-@media (max-width: 480px) { #pad:has(#p-view:not([hidden])):has(#p-limiter:not([hidden]), #p-hop:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
-@media (max-width: 389px) { #pad:has(#p-view:not([hidden]), #p-down:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
+@media (max-width: 613px) { #pad.lab:has(#p-view:not([hidden])):has(#p-limiter:not([hidden]), #p-hop:not([hidden])), #pad.lab:has(#p-down:not([hidden])):has(#p-cloak:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
+@media (max-width: 545px) { #pad.lab:has(#p-view:not([hidden]), #p-down:not([hidden]), #p-cloak:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
+@media (max-width: 480px) { #pad:has(#p-view:not([hidden])):has(#p-limiter:not([hidden]), #p-hop:not([hidden])), #pad:has(#p-down:not([hidden]), #p-fire):has(#p-cloak:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
+@media (max-width: 389px) { #pad:has(#p-view:not([hidden]), #p-down:not([hidden]), #p-cloak:not([hidden]), #p-fire) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
 #pets, #hands, #menu, .lab-weapon, .bag { border: 0; cursor: pointer; pointer-events: auto; }
 #hands[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--gold); }   /* in your hands: a ring, which a touch screen shows too, and not by colour alone */
 #hands[aria-pressed="true"] kbd { background: var(--gold); }

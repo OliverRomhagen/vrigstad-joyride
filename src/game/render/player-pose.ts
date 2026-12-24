@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { SKIN } from '#game/appearance-colours';
 import { EmoteId, emoteSecs } from '#game/emotes';
+import { MELEE_MOVES, MeleeMove } from '#game/sim/melee';
 import { boxGeo, type Person, paintMat } from './models';
 import { heldModel } from './pickup-props';
 import { WORN_FLAG } from './worn-items';
@@ -28,6 +29,23 @@ const CARRY_ARM_RAD = 0.22, // the right arm a little forward, the hand by your 
   CARRY_ARM_OUT_RAD = 0.1, // and a little out, so the shaft clears your leg
   CARRY_SWAY_RAD = 0.08; // its swing as you walk: small, so the item doesn't rock
 const _along = new THREE.Vector3();
+/** Swinging the shovel (lab melee, #341): the shaft runs on from the arms, both hands on it, raised high in front of your head and brought down before you */
+const SWING_HELD_Q = new THREE.Quaternion().setFromUnitVectors(
+  new THREE.Vector3(0, 0, -1),
+  new THREE.Vector3(0, -1, 0),
+); // along the arm
+const SWING_UP_RAD = 2.6, // the wind-up: the arms raised high, a little in front of straight up (π)
+  SWING_LOW_RAD = 1.2, // brought down in front, where the hit lands
+  SWING_IN_RAD = 0.58, // each arm in toward the other once raised, so both hands meet on the shaft: asin(0.33 / 0.6)
+  SWING_IN_FULL_RAD = 1, // how far raised past hanging (rad) the arms are fully turned in: hanging, they'd go into the belly
+  SWING_WIND_SHARE = 0.6, // of the time to the hit, the wind-up's share; the rest is the strike, quick
+  SWING_TWIST_RAD = 0.35; // the body turns into the wind-up and through the strike
+const SHOVE_REACH_RAD = 1.35, // how far forward both arms thrust, from hanging
+  KICK_LEG_RAD = 1.4; // the kicking leg's swing forward
+const smooth = (x: number) => x * x * (3 - 2 * x);
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+// a move's push out and back: 0 at the start, 1 at the hit, 0 again at the end, eased
+const strikeOf = (k: number, hitAt: number) => (k < hitAt ? smooth(k / hitAt) : 1 - smooth((k - hitAt) / (1 - hitAt)));
 /** where an arm's hand is, along its own −y from the shoulder: the bottom of its box */
 const handY = (arm: THREE.Mesh) => {
   const g = arm.geometry;
@@ -193,6 +211,59 @@ export class PlayerPose {
     _along.set(0, 0, -model.holdM).applyQuaternion(held.quaternion);
     held.position.set(0, handY(right), 0).sub(_along);
     return this.body(air ? 0 : Math.abs(Math.sin(phase)) * 0.04, 0, 0);
+  }
+
+  /**
+   * A melee move `k` (0..1) of the way through (lab melee, #2185): a shove of both hands, a kick, or the shovel swung in
+   * both hands, raised high and brought down in front; `item` is what you hold, which a kick keeps at your side.
+   */
+  swing(move: MeleeMove, k: number, item: string | null): BodyPlacement {
+    const arms = this.m.arms;
+    if (!arms) return this.walk(0, false); // no body without arms is the player's today
+    const { hitAt } = MELEE_MOVES[move],
+      p = strikeOf(k, hitAt);
+    this.finger.visible = false;
+    this.transmitter.visible = false;
+    if (move === MeleeMove.KICK) {
+      // the arms as they are (the item at your side), the right leg up and the left braced, the arms out for balance
+      if (!(item && this.carry(item, 0, false))) this.walk(0, false);
+      this.m.legs[1].rotation.set(KICK_LEG_RAD * p, 0, 0);
+      this.m.legs[0].rotation.set(-0.2 * p, 0, 0);
+      arms[0].rotation.set(-0.3 * p, 0, -0.5 * p);
+      return this.body(0, 0.15 * p, 0);
+    }
+    // with nothing in your hands to swing, a swing is a shove
+    const model = move !== MeleeMove.SHOVE && item ? heldModel(item) : null;
+    if (!item || !model) {
+      this.held.visible = false;
+      const a = 0.2 + SHOVE_REACH_RAD * p;
+      this.limbs(0.3 * p, -0.3 * p, a, 0.15 * p, a, -0.15 * p);
+      return this.body(0, -0.15 * p, 0);
+    }
+    // the shovel: wound up over the shoulder, struck down in front, and followed through back to your side
+    const wind = SWING_WIND_SHARE * hitAt,
+      a =
+        k < wind
+          ? lerp(CARRY_ARM_RAD, SWING_UP_RAD, smooth(k / wind))
+          : k < hitAt
+            ? lerp(SWING_UP_RAD, SWING_LOW_RAD, (k - wind) / (hitAt - wind))
+            : lerp(SWING_LOW_RAD, CARRY_ARM_RAD, smooth((k - hitAt) / (1 - hitAt))),
+      // into the wind-up, through the strike, and eased back to facing ahead by the end, so the carry pose takes over
+      twist =
+        k < wind
+          ? -SWING_TWIST_RAD * smooth(k / wind)
+          : k < hitAt
+            ? lerp(-SWING_TWIST_RAD, SWING_TWIST_RAD * 0.6, (k - wind) / (hitAt - wind))
+            : SWING_TWIST_RAD * 0.6 * (1 - smooth((k - hitAt) / (1 - hitAt))),
+      turnIn = SWING_IN_RAD * smooth(Math.min(1, Math.max(0, (a - CARRY_ARM_RAD) / SWING_IN_FULL_RAD)));
+    this.limbs(0.25 * p, -0.25 * p, a, turnIn, a, -turnIn);
+    const right = arms[1];
+    const held = this.heldMesh(item, model.geo);
+    held.visible = true;
+    held.quaternion.copy(SWING_HELD_Q);
+    _along.set(0, 0, -model.holdM).applyQuaternion(held.quaternion);
+    held.position.set(0, handY(right), 0).sub(_along);
+    return this.body(0, -0.2 * p, twist);
   }
 
   // the mesh in the right hand, with `item`'s geometry: cached for the page's life, so never disposed
