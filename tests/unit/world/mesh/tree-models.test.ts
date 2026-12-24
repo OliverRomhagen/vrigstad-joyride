@@ -1,18 +1,23 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { GardenShrub } from '#world/gardens';
 import { DetailLevel, detailLevelNamed, lobesOf, vegetationModel } from '#world/mesh/tree-models';
 import { TEMPLATES, TreeArchetype } from '#world/vegetation';
 import { VEGETATION_PALETTE } from '#world/vegetation-palette';
 
 const colour = (token: keyof typeof VEGETATION_PALETTE) => new THREE.Color(VEGETATION_PALETTE[token]);
-const kinds = [...Object.values(TreeArchetype), null];
+const kinds = [...Object.values(TreeArchetype), ...Object.values(GardenShrub), null];
 // triangles per level, near / medium / far: #250 §8.1, plus a three-sided trunk from afar (6) so no crown floats
 const BUDGET = {
   [TreeArchetype.BROAD]: [600, 160, 46],
   [TreeArchetype.DENSE]: [450, 130, 38],
   [TreeArchetype.LIGHT]: [380, 110, 34],
   shrubs: [90, 30, 12],
+  // its blossoms are triangles of their own: there are some 80 shrubs of it in the whole village
+  [GardenShrub.FLOWERING]: [240, 30, 12],
 };
+const budgetOf = (kind: TreeArchetype | GardenShrub | null) =>
+  (BUDGET as Partial<Record<string, number[]>>)[kind ?? 'shrubs'] ?? BUDGET.shrubs;
 
 describe('vegetationModel', () => {
   for (const kind of kinds)
@@ -21,7 +26,7 @@ describe('vegetationModel', () => {
         for (const level of Object.values(DetailLevel)) {
           const geo = vegetationModel(kind, template, level, colour);
           const pos = geo.getAttribute('position');
-          expect(pos.count / 3).toBeLessThanOrEqual(BUDGET[kind ?? 'shrubs'][level]);
+          expect(pos.count / 3).toBeLessThanOrEqual(budgetOf(kind)[level]);
           expect(geo.getAttribute('normal').count).toBe(pos.count);
           expect(geo.getAttribute('color').count).toBe(pos.count);
           for (const v of [...(pos.array as Float32Array), ...(geo.getAttribute('color').array as Float32Array)])
@@ -49,6 +54,31 @@ describe('vegetationModel', () => {
         geo.dispose();
       }
     }
+  });
+
+  it("paints a flowering shrub's upper side in its garden's colour, the template's", () => {
+    const near = (template: number) => {
+      const geo = vegetationModel(GardenShrub.FLOWERING, template, DetailLevel.NEAR, colour);
+      const out = [geo.getAttribute('position').array, geo.getAttribute('color').array].map(a => [...a]);
+      geo.dispose();
+      return out;
+    };
+    const [rose, cream] = [near(0), near(1)];
+    expect(rose[0]).toEqual(cream[0]);
+    expect(rose[1]).not.toEqual(cream[1]);
+    // what differs is the blossoms: many small ones on every side, not one big patch
+    const blooms: THREE.Vector3[][] = [];
+    for (let i = 0; i < rose[0].length; i += 9)
+      if (rose[1][i] !== cream[1][i]) blooms.push([0, 3, 6].map(k => new THREE.Vector3().fromArray(rose[0], i + k)));
+    expect(blooms.length).toBeGreaterThan(60);
+    for (const [a, b] of blooms) expect(a.distanceTo(b)).toBeLessThan(0.2);
+    for (const [sx, sz] of [
+      [1, 1],
+      [1, -1],
+      [-1, 1],
+      [-1, -1],
+    ])
+      expect(blooms.filter(([a]) => a.x * sx > 0 && a.z * sz > 0).length).toBeGreaterThan(8);
   });
 
   it('gives each archetype its own size: broad widest, light smallest', () => {

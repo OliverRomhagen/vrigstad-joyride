@@ -5,6 +5,7 @@
 
 import { LAB_EXPERIMENTS, withParam } from '#lab/flags';
 import { CLOUD_COVERS, CloudQuality, CloudsSetting } from '#world/clouds';
+import { GardensSetting } from '#world/gardens';
 import { DetailLevel } from '#world/mesh/tree-models';
 import { VegetationQuality } from '#world/mesh/vegetation-renderer';
 import { PlaceSetting } from './audio/place';
@@ -81,6 +82,7 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
       help: 'open the menu on a tab once Start is pressed (friends: multiplayer lab only)',
     },
     { key: 'veg', values: Object.values(VegetationQuality), help: 'how many town trees and how much greenery' },
+    { key: 'gardens', values: Object.values(GardensSetting), help: 'no shrubs or flower beds round the houses' },
     // main.ts reads ?lod= as DetailLevel's names in lower case
     {
       key: 'lod',

@@ -4,6 +4,8 @@
 import type { BridgeIndex } from '#world/bridges';
 import { FURNITURE } from '#world/furniture/definitions';
 import type { FurnitureLayout } from '#world/furniture/placement';
+import type { GardenLayout } from '#world/gardens';
+import type { GardenMeshes } from '#world/mesh/garden-meshes';
 import type { VegetationRenderer } from '#world/mesh/vegetation-renderer';
 import { BoundaryKind, type BoundaryRun } from '#world/plot-boundaries';
 import { DrivewaySource, type Plot } from '#world/plots';
@@ -134,6 +136,8 @@ export interface TestHookDeps {
     quality: string;
     ms: number;
   };
+  /** null until they are built after the first frame, or by Start before it, and with ?gardens=off */
+  gardens: { layout: GardenLayout | null; draw: Pick<GardenMeshes, 'meshes' | 'triangles'> | null; ms: number };
   water: {
     bodies: Pick<WaterBodies, 'lakes' | 'courses' | 'levelAt'>;
     surface: { meshes: readonly unknown[]; triangles: number };
@@ -250,6 +254,18 @@ export function installTestHook(g: TestHookDeps) {
       chunks: draw.chunkCount,
       visible: draw.visible, // chunks at each level
       triangles: { near, medium, far }, // in every chunk, were all at that level
+      buildMs: Math.round(ms),
+    };
+  }
+  function gardensState() {
+    const { layout, draw, ms } = g.gardens;
+    return {
+      gardens: layout?.gardens ?? null, // how many of each style
+      shrubs: layout?.shrubs.length ?? 0,
+      beds: layout?.beds.length ?? 0,
+      meshes: draw?.meshes.length ?? 0,
+      visible: draw?.meshes.filter(m => m.visible).length ?? 0, // chunks near the camera
+      triangles: draw?.triangles ?? 0,
       buildMs: Math.round(ms),
     };
   }
@@ -471,6 +487,7 @@ export function installTestHook(g: TestHookDeps) {
         furniture: furnitureState(),
         plots: plotsState(),
         vegetation: vegetationState(),
+        gardens: gardensState(),
         water: waterState(),
         bridges: bridgeState(),
       };

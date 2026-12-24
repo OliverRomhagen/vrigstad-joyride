@@ -9,7 +9,7 @@ import { hash01 } from '#world/random';
 import { planShopfronts } from '#world/signage';
 import { FURNITURE, type FurnitureModelId } from './definitions';
 import { type HouseFront, houseFronts } from './houses';
-import { byOrder, type Candidate, heading, jitterRad, type Placer } from './placer';
+import { byOrder, type Candidate, type FurnitureInput, heading, jitterRad, type Placer } from './placer';
 
 /** the property line, where the mailbox stands: this far past a sidewalk's outer edge (m) */
 export const HOUSE_PAST_SIDEWALK_M = 0.3;
@@ -178,7 +178,11 @@ function binsAt(f: HouseFront, wall: Wall, door: FrontDoor | null): Candidate[] 
 }
 
 /** The front door of each house that has one, by its outline: the game draws them where world/building-doors.ts puts them. */
-function frontDoors({ data, input }: Placer, fronts: readonly HouseFront[]) {
+export function frontDoors(
+  input: Pick<FurnitureInput, 'data' | 'roads' | 'heightfield'>,
+  fronts?: readonly HouseFront[],
+) {
+  const { data } = input;
   const streetOf = doorStreets(data, input.roads, fronts);
   const doors = new Map<readonly number[], FrontDoor>();
   forEachBuilding(data, input.heightfield, shape => {
@@ -194,7 +198,7 @@ function frontDoors({ data, input }: Placer, fronts: readonly HouseFront[]) {
  * none: that wall is mostly glass and its entrance, and a shop's bins stand round the back.
  */
 function wheelieBins(placer: Placer, fronts: readonly HouseFront[]) {
-  const doors = frontDoors(placer, fronts);
+  const doors = frontDoors(placer.input, fronts);
   const { data, input } = placer,
     shops = new Set<readonly number[]>(
       planShopfronts(data, input.heightfield, input.roads).map(f => data.b[f.building].p),
