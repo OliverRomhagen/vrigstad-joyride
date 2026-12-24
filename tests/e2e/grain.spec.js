@@ -51,6 +51,8 @@ test('grain covers canvas and UI, boils through resize, preserves mouse/keyboard
   // amount is the one it had in the lab
   await page.goto('/play/?lab=grain&grain-amount=1');
   await expect(layer(page)).toBeVisible();
+  // grain is no experiment now: the old flag switches none on (the hook comes at the end of the setup)
+  await expect.poll(() => page.evaluate(() => window.__joyride?.state().lab)).toEqual([]);
   expect(await opacity(page)).toBeCloseTo(0.4);
   await expectCoverage(page);
   const texture = await layer(page).evaluate(element => element.style.backgroundImage);

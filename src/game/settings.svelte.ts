@@ -162,7 +162,6 @@ export const SETTINGS = {
     default: 0.5, // × full strength: seen only if you look for it, there to hold the picture together; at 0.3 it was a level of
     // brightness out of 255, which nobody sees
     min: 0.2, // below it the grain can't be seen at all
-
     max: 1,
     step: 0.05,
     format: amount => `${Math.round(amount * 100)}%`,
