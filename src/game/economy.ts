@@ -17,7 +17,9 @@ export const KORV_KR = 25;
 export const RULLE_KR = 45;
 export const RAIN_KR = 1000; // låt det regna: banknotes thrown in the air, for show
 const MYNT_KR = 1000; // what the mynt cheat adds
-const FINE_SHARE = 0.25; // Gripen! costs this share of your money, or FINE_PER_STAR_KR per star, whichever is more
+/** The share of your money Gripen! costs, or FINE_PER_STAR_KR per star, whichever is more (0–1). */
+export const FINE_SHARE = 0.25;
+/** What Gripen! costs at least, per star you had (kr). */
 export const FINE_PER_STAR_KR = 100;
 
 // Skroten buys stolen cars: by the model a car wears, else by its type; damage takes the price down to SCRAP_KR. It never buys a police car.

@@ -181,7 +181,8 @@ export function startPreview(host: HTMLElement, model: THREE.Object3D): () => vo
     stage.dispose();
     grassGeo.dispose();
     grassMat.dispose();
-    // the model's materials and geometry are the game's shared ones (render/models.ts caches them, Plåt-Pelle's too), so
-    // they stay; only the meshes and groups are new each call, and they hold nothing to dispose
+    // the model's materials are the game's shared ones, so they stay. Its geometry is shared and cached (the cast's, the
+    // cat's) or made for this preview (npc-models.ts' box models, Bulten's): either way nothing to dispose here, as the
+    // renderer's dispose and its lost context free what it uploaded
   };
 }

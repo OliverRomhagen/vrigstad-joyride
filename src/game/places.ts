@@ -9,8 +9,10 @@ import { wrecked } from './health';
 import { HOME } from './player';
 import { RING_UV, yardToWorld } from './skroten-yard';
 
-export const SAFE_S = 60,
-  SAFE_SEEN_M = 60; // s inside to lose the stars; police closer than this (m) see you go in
+/** How long you lie low inside a safehouse to lose the stars (s). */
+export const SAFE_S = 60;
+/** A police car closer than this to a safehouse's door sees you go in, and you can't (m). */
+export const SAFE_SEEN_M = 60;
 const REACH_M = 2.2; // how close you stand to a place's ring to use it
 const CAR_REACH_M = 4; // how close a car's middle comes to Skroten's ring to sell it
 const DOOR_MIN_WALL_M = 2.5; // a wall shorter than this gets no door
