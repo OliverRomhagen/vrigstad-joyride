@@ -58,12 +58,14 @@ function actions(
     kr?: number;
     remote?: (calls: string[]) => ActionsDeps['remote']; // the RC toys' remotes (lab rc), recording into calls
     box?: { on: boolean; near: boolean }; // a bass box you man, or stand at the tail of (lab crews)
+    pickup?: boolean; // an item lying in reach, which E takes (the shovel)
   } = {},
 ) {
   const calls: string[] = [],
     screens: string[] = [],
     cardSecs: (number | undefined)[] = [],
     settled = { n: 0 },
+    stowed = { n: 0 }, // times getting into a car put away what you held
     down = { on: false }; // knocked flat (sim/knockdown.ts)
   const game = { ...newGameState(), started: true },
     view = newViewState(0, 0);
@@ -154,6 +156,7 @@ function actions(
     driverOut: () => void calls.push('driverOut'),
     replaceTaken: () => void calls.push('traffic'),
     drawStolen: () => void calls.push('stolen ' + game.stolen),
+    stowForCar: () => void stowed.n++,
     drawHealth: () => {},
     titleCard: (t, msg, secs) => {
       calls.push('title card ' + t);
@@ -164,6 +167,18 @@ function actions(
     radio: () => '', // silent: the radio's own tests are in sim/police-radio.test.ts
     pickLine: a => a[0],
     caught: () => void calls.push('caught'),
+    pickup: o.pickup
+      ? {
+          // as the real one, which offers nothing in a car (main.ts nearPickup)
+          get offer() {
+            return game.inCar ? null : { label: 'Take the shovel', run: 'pick-up' };
+          },
+          press: () => {
+            calls.push('pickup');
+            return true;
+          },
+        }
+      : null,
     abandonHeist: () => void calls.push('abandon'),
     settleMoves: () => void settled.n++,
     remote: o.remote?.(calls) ?? null,
@@ -203,6 +218,7 @@ function actions(
     screens,
     cardSecs,
     settled,
+    stowed,
     down,
     game,
     view,
@@ -548,12 +564,32 @@ describe('enter and exit as commands', () => {
     expect(t.ran).toEqual(['enter from input', 'exit from input']);
   });
 
-  it('getting into a car stows what you hold, and you still own it', () => {
+  it('getting into a car puts away what you hold (the rule is sim/inventory.ts stowForCar)', () => {
     const t = actions({ cars: [parked()] });
-    t.game.inventory = { counts: { shovel: 1 }, held: 'shovel' };
     t.a.action();
     expect(t.game.inCar).toBe(true);
-    expect(t.game.inventory).toEqual({ counts: { shovel: 1 }, held: null });
+    expect(t.stowed.n).toBe(1);
+  });
+
+  it('E at an item lying in reach takes it, before a car beside it', () => {
+    const t = actions({ cars: [parked()], pickup: true });
+    t.a.action();
+    expect(t.calls).toContain('pickup');
+    expect(t.game.inCar).toBe(false);
+    expect(t.ran).toEqual(['pick-up from input']);
+  });
+
+  it('pick-up refuses with nothing in reach, from up on a roof, inside a safehouse and in a car (#339)', () => {
+    expect(actions().commands.execute('pick-up', 'test')).toMatchObject({ ok: false, code: 'not-in-reach' });
+    const roof = actions({ pickup: true });
+    roof.game.onRoof = true;
+    expect(roof.commands.execute('pick-up', 'test')).toMatchObject({ ok: false, code: ACTION_REFUSAL.ON_ROOF });
+    const inside = actions({ pickup: true, inside: { kind: 'safe', name: 'Göransgatan', x: 0, z: 0 } as Place });
+    expect(inside.commands.execute('pick-up', 'test').ok).toBe(false);
+    const driving = actions({ cars: [parked()], pickup: true });
+    expect(driving.commands.execute('enter', 'test').ok).toBe(true);
+    expect(driving.commands.execute('pick-up', 'test')).toMatchObject({ ok: false, code: 'already-driving' });
+    expect([...roof.calls, ...inside.calls, ...driving.calls]).not.toContain('pickup');
   });
 
   it('E runs the command its offer names: the price of a car for sale, Skroten on his ring, and none for nothing', () => {
@@ -735,6 +771,7 @@ describe('enter and exit as commands', () => {
       'knock',
       'pet-cat',
       'pet-dog',
+      'pick-up',
       'price',
       'put-away-wand',
       'remote',

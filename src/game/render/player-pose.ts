@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { SKIN } from '#game/appearance-colours';
 import { EmoteId, emoteSecs } from '#game/emotes';
 import { boxGeo, type Person, paintMat } from './models';
+import { heldModel } from './pickup-props';
+import { WORN_FLAG } from './worn-items';
 
 /** How the loop places the body: `lift` (m) on top of the jump, `lean` forward (−) or back (+), `twist` added to the heading. */
 interface BodyPlacement {
@@ -15,6 +17,23 @@ interface BodyPlacement {
 const _at: BodyPlacement = { lift: 0, lean: 0, twist: 0 }; // returned every frame: no allocation
 const TAU = Math.PI * 2;
 const LYING_LIFT_M = 0.15; // knocked flat on your back, the body lifts by about half its depth, so it lies on the ground
+/**
+ * Carrying a held item (#339), as you would a shovel you're about to swing: in the right hand at your side, the hand round
+ * the shaft, which runs at this angle in the body's own frame whatever the arm does, down and forward, the blade low in
+ * front of your right foot and the grip up behind your hand. The left arm walks free.
+ */
+const CARRY_DIR = new THREE.Vector3(0.06, -0.88, -0.47).normalize();
+const CARRY_Q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), CARRY_DIR); // a model lies along −z from its grip
+const CARRY_ARM_RAD = 0.22, // the right arm a little forward, the hand by your hip
+  CARRY_ARM_OUT_RAD = 0.1, // and a little out, so the shaft clears your leg
+  CARRY_SWAY_RAD = 0.08; // its swing as you walk: small, so the item doesn't rock
+const _along = new THREE.Vector3();
+/** where an arm's hand is, along its own −y from the shoulder: the bottom of its box */
+const handY = (arm: THREE.Mesh) => {
+  const g = arm.geometry;
+  if (!g.boundingBox) g.computeBoundingBox();
+  return g.boundingBox!.min.y;
+};
 /** 0 before `a` s, 1 after `b` s, eased in and out between them (smoothstep). */
 const ramp = (t: number, a: number, b: number) => {
   const u = Math.min(1, Math.max(0, (t - a) / (b - a)));
@@ -25,6 +44,10 @@ export class PlayerPose {
   private readonly m: Person;
   private readonly finger: THREE.Mesh; // a fist with the middle finger up, on the right hand: only for the finger
   private readonly transmitter: THREE.Mesh; // a toy's remote, in the right hand: only while you steer one (lab rc)
+  // the item you carry, in the right hand: only in carry. Made here, empty, so copies of the player made before you
+  // first carry anything have it too (player-copy.ts); carry gives it the item's geometry
+  private readonly held: THREE.Mesh;
+  private heldItem: string | null = null; // whose geometry `held` has
 
   constructor(m: Person) {
     this.m = m;
@@ -50,11 +73,17 @@ export class PlayerPose {
     );
     this.transmitter.visible = false;
     m.arms![1].add(this.transmitter);
+    this.held = new THREE.Mesh(new THREE.BufferGeometry(), paintMat);
+    this.held.visible = false;
+    this.held.castShadow = false; // the blob shadow covers it
+    this.held.userData[WORN_FLAG] = true; // copies of the player keep it, and follow its visible (player-copy.ts)
+    m.arms![1].add(this.held);
   }
 
   /** Walking: arms swing against the legs and the body bobs. In the air: legs apart and both arms up. */
   walk(phase: number, air: boolean) {
     this.transmitter.visible = false;
+    this.held.visible = false;
     const sw = air ? 0.5 : Math.sin(phase) * 0.75;
     this.limbs(sw, -sw, air ? 2.4 : -sw * 0.8, 0, air ? 2.4 : sw * 0.8, 0);
     this.finger.visible = false;
@@ -65,6 +94,7 @@ export class PlayerPose {
   emote(id: EmoteId, t: number) {
     this.finger.visible = id === EmoteId.FINGER;
     this.transmitter.visible = false;
+    this.held.visible = false;
     const ease = Math.min(1, t / 0.25);
     switch (id) {
       case EmoteId.DANCE: {
@@ -134,9 +164,44 @@ export class PlayerPose {
   remote(t: number) {
     this.finger.visible = false;
     this.transmitter.visible = true;
+    this.held.visible = false;
     const twitch = 0.03 * Math.sin(7 * t);
     this.limbs(0, 0, 1.05 + twitch, 0.3, 1.05 - twitch, -0.3);
     return this.body(0, 0.04, 0);
+  }
+
+  /**
+   * Carrying `item` (#339): in the right hand at your side, held where the item's model says (holdM down from its grip),
+   * at a fixed angle (CARRY_DIR) as the arm sways a little; the left arm and the legs walk as in `walk`. Returns null,
+   * showing nothing, for an item with no model or a body without arms.
+   */
+  carry(item: string, phase: number, air: boolean): BodyPlacement | null {
+    const model = heldModel(item),
+      held = model && this.heldMesh(item, model.geo),
+      arms = this.m.arms;
+    if (!model || !held || !arms) return null;
+    this.finger.visible = false;
+    this.transmitter.visible = false;
+    held.visible = true;
+    const sw = air ? 0.5 : Math.sin(phase) * 0.75,
+      sway = air ? 0 : Math.sin(phase) * CARRY_SWAY_RAD,
+      right = arms[1];
+    this.limbs(sw, -sw, air ? 2.4 : -sw * 0.8, 0, CARRY_ARM_RAD + sway, CARRY_ARM_OUT_RAD);
+    // the item's turn in the arm's frame that keeps it at CARRY_Q in the body's, moved so the point holdM down its
+    // shaft is in the hand
+    held.quaternion.copy(right.quaternion).invert().multiply(CARRY_Q);
+    _along.set(0, 0, -model.holdM).applyQuaternion(held.quaternion);
+    held.position.set(0, handY(right), 0).sub(_along);
+    return this.body(air ? 0 : Math.abs(Math.sin(phase)) * 0.04, 0, 0);
+  }
+
+  // the mesh in the right hand, with `item`'s geometry: cached for the page's life, so never disposed
+  private heldMesh(item: string, geo: THREE.BufferGeometry): THREE.Mesh {
+    if (this.heldItem !== item) {
+      this.held.geometry = geo;
+      this.heldItem = item;
+    }
+    return this.held;
   }
 
   /**
@@ -146,6 +211,7 @@ export class PlayerPose {
   wand(t: number, belowRad: number) {
     this.finger.visible = false;
     this.transmitter.visible = false;
+    this.held.visible = false;
     this.limbs(0, 0, 0, 0, Math.PI / 2 - belowRad + 0.03 * Math.sin(5 * t), 0.02 * Math.sin(3 * t));
     return this.body(0, 0.05, 0);
   }
@@ -157,6 +223,7 @@ export class PlayerPose {
   down(share: number) {
     this.finger.visible = false;
     this.transmitter.visible = false;
+    this.held.visible = false;
     this.limbs(-0.25 * share, 0.15 * share, 2.6 * share, -0.7 * share, 2.6 * share, 0.7 * share);
     this.m.legs[0].rotation.z = -0.2 * share;
     this.m.legs[1].rotation.z = 0.2 * share;

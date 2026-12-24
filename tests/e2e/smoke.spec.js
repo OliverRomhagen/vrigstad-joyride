@@ -912,20 +912,77 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('a round at the range starts from a link, lends the pickadoll and lights its boards (#545)', async ({
+  test('a round at the range starts from a link, lends the pickadoll, lights its boards, and leaves H the shovel after (#545, #339)', async ({
     page,
   }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    await page.goto('/play/?dev&cmd=go range;gallery');
+    await page.goto('/play/?dev&cmd=give shovel;hold shovel;stow;go range;gallery'); // the shovel put away: what H takes out
     await page.locator('#go').click();
     // the round waits for Rapier to build the range, counts three, and lights the first board a moment after Eld!
     await expect
       .poll(async () => (await state(page)).gallery, { timeout: 90_000 })
       .toMatchObject({ running: true, shooting: true, lit: expect.any(Number) });
     await expect.poll(async () => (await state(page)).gallery.lit, { timeout: 60_000 }).toBeGreaterThan(0);
-    expect((await state(page)).pickadoll).toMatchObject({ weapon: 'pickadoll', ammo: 'gegga', owned: [] }); // lent for the round, though you own none
+    expect((await state(page)).pickadoll).toMatchObject({ weapon: 'pickadoll', ammo: 'gegga', owned: ['pickadoll'] }); // lent for the round: yours until it ends
+    expect((await state(page)).held).toBe('pickadoll'); // the weapon out is the one in your hands
     await expect(page.locator('#gallery')).toBeVisible();
+    // leaving the range voids the round: the lent pickadoll goes back, and H still takes out the shovel
+    await page.keyboard.press('Backquote');
+    await page.locator('#devcon input').fill('go torget');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await state(page)).devcon).toBe(false);
+    await expect.poll(async () => (await state(page)).gallery.running, { timeout: 30_000 }).toBe(false);
+    expect(await state(page)).toMatchObject({ held: null, owned: { shovel: 1 } });
+    await keysNow(page, [
+      ['keydown', 'KeyH'],
+      ['keyup', 'KeyH'],
+    ]);
+    await expect.poll(async () => (await state(page)).held).toBe('shovel');
+    expect(errors).toEqual([]);
+  });
+
+  test('E takes the shovel leaning by Torget into your hand, H puts it away and takes it out, and its plate follows (#339)', async ({
+    page,
+  }, testInfo) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/play/?dev&cmd=give pickadoll&at=-18.03,45.7,3.14,0.3&time=12&cycle=off'); // a metre north of it, looking south at it, with a weapon too
+    await page.locator('#go').click();
+    await expect.poll(async () => page.locator('#prompt').textContent(), { timeout: 60_000 }).toBe('ETake the shovel');
+    expect(await state(page)).toMatchObject({ held: null, owned: { pickadoll: 1 } });
+    await keysNow(page, [
+      ['keydown', 'KeyE'],
+      ['keyup', 'KeyE'],
+    ]);
+    await expect.poll(async () => (await state(page)).held).toBe('shovel');
+    expect((await state(page)).owned).toEqual({ pickadoll: 1, shovel: 1 });
+    await expect(page.locator('#hands')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#hands')).toContainText('Shovel');
+    await frames(page, 3);
+    await page.screenshot({ path: testInfo.outputPath('shovel-held.png') });
+    await keysNow(page, [
+      ['keydown', 'KeyH'],
+      ['keyup', 'KeyH'],
+    ]);
+    await expect.poll(async () => (await state(page)).held).toBeNull();
+    await expect(page.locator('#hands')).toHaveAttribute('aria-pressed', 'false');
+    await page.locator('#hands').click(); // the plate takes it out again, as H does: a touch screen's way
+    await expect.poll(async () => (await state(page)).held).toBe('shovel');
+    // Q takes the weapon out in its place; the plate stays, not pressed, and a tap swaps the shovel back
+    await keysNow(page, [
+      ['keydown', 'KeyQ'],
+      ['keyup', 'KeyQ'],
+    ]);
+    await expect.poll(async () => (await state(page)).held).toBe('pickadoll');
+    await expect(page.locator('#hands')).toHaveAttribute('aria-pressed', 'false');
+    await page.locator('#hands').click();
+    await expect.poll(async () => (await state(page)).held).toBe('shovel');
+    // taken: it no longer leans there, so E offers it no more (a hidden prompt keeps its last words)
+    await expect
+      .poll(() => page.evaluate(() => (p => (p.hidden ? '' : p.textContent))(document.getElementById('prompt'))))
+      .not.toBe('ETake the shovel');
     expect(errors).toEqual([]);
   });
 

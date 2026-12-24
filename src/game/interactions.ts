@@ -22,6 +22,8 @@ export const INTERACTION_RANK = {
   REMOTE_HELD: 500,
   /** on foot at a gateway (#2211): before the cats, places and cars around it */
   GATEWAY: 600,
+  /** on foot at an item lying in the village (#339): E takes it into your hands */
+  PICKUP: 650,
   /** a cat in reach, when it is nearer than a place (catFirst) */
   CAT: 700,
   /** a safehouse's door or the kiosk's hatch */

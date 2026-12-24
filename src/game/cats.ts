@@ -309,7 +309,7 @@ export interface CatDeps {
   readonly view: { readonly camYaw: number };
   /** a heart over cat `k`, as for a treat */
   heart(k: Cat): void;
-  /** no weapon drawn: the wand takes the hand a weapon would, so drawing one calls the game off */
+  /** nothing in your hands (Inventory.held), a weapon least of all: the wand takes that hand, so drawing one calls the game off */
   readonly handsFree: boolean;
 }
 

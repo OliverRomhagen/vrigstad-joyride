@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AmmoId, accepts } from '#game/sim/ammo';
-import { countOf, give, hold, Items, newInventory } from '#game/sim/inventory';
+import { countOf, give, hold, Items, newInventory, stowForCar } from '#game/sim/inventory';
 import {
   changeTo,
   DEFAULT_SLOTS,
@@ -69,13 +69,15 @@ describe('the slots you own', () => {
     expect(give(items, inv, WeaponId.PICKADOLL)).toBe(0); // a weapon is owned once: nothing changes
   });
 
-  it('are items owned once that never go in the hands slot, as the weapon controls hold them', () => {
+  it('are items owned once, held in your hands, where they stay as you get into a car', () => {
     const items = new Items();
     items.register(weaponItem(WEAPONS[0]));
     const inv = newInventory();
-    give(items, inv, WEAPONS[0].id);
-    expect(hold(items, inv, WEAPONS[0].id)).toBe('not-holdable');
-    expect(inv.held).toBeNull();
+    expect(give(items, inv, WEAPONS[0].id, 2)).toBe(1);
+    expect(hold(items, inv, WEAPONS[0].id)).toBeNull();
+    expect(inv.held).toBe(WEAPONS[0].id);
+    expect(stowForCar(items, inv)).toBeNull();
+    expect(inv.held).toBe(WEAPONS[0].id);
   });
 });
 

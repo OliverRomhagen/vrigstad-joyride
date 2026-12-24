@@ -80,6 +80,7 @@ export interface ActionOffersDeps {
     'steering' | 'prompt' | 'plate' | 'rangePrompt' | 'buildPrompt' | 'press' | 'pressFromRange'
   > | null;
   readonly gateway?: { readonly offer: Offer | null; press(): boolean } | null;
+  readonly pickup?: { readonly offer: Offer | null; press(): boolean } | null; // an item lying in reach (the shovel, #339): press is false when none is
 }
 
 /** Where a command can run from, besides what it acts on being there. */
@@ -188,6 +189,7 @@ export function actionOffers(
       },
     },
     { rank: INTERACTION_RANK.GATEWAY, reaches: true, offer: () => g.gateway?.offer ?? null },
+    { rank: INTERACTION_RANK.PICKUP, reaches: true, offer: () => g.pickup?.offer ?? null },
     {
       rank: INTERACTION_RANK.CAT,
       reaches: true,
@@ -394,6 +396,17 @@ export function actionOffers(
       'step into the gateway in reach, or back out',
       'What E does at a gateway (#2211).',
       () => (g.gateway?.press() ? 'Done at the gateway.' : away('No gateway in reach.')),
+      { reaches: true },
+    ),
+    act(
+      'pick-up',
+      'pick up the item lying in reach, into your hands',
+      'What E does at an item lying in the village, such as the shovel by Torget (#339).',
+      () => {
+        if (game.inCar) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, 'Get out of the car first.');
+        // inside a safehouse the shovel outside is out of reach, though you stand by its door
+        return onFoot() && g.pickup?.press() ? 'It is yours.' : away('Nothing to pick up in reach.');
+      },
       { reaches: true },
     ),
     act(

@@ -65,11 +65,12 @@ export interface GameLoopDeps {
   game: GameState;
   view: ViewState;
   player: PlayerState & Emoting & { mesh: Person };
-  pose: Pick<PlayerPose, 'walk' | 'emote' | 'wand' | 'remote' | 'down'>; // the player's arms and legs
+  pose: Pick<PlayerPose, 'walk' | 'emote' | 'wand' | 'remote' | 'down' | 'carry'>; // the player's arms and legs
   /** you knocked over on foot (sim/knockdown.ts): down, you neither walk nor jump */
   knockdown: Knockdown;
   /** how far below level you hold the cat wand out, playing with your cat (rad, cat-wand.ts); null when you don't */
   readonly wandArmRad: number | null;
+  readonly carried?: string | null; // the item you carry in your right hand on foot (#339), or null
   health: Health;
   input: Pick<Input, 'keys' | 'joy' | 'lockMouse'>;
   places: Pick<Places, 'inside'>;
@@ -599,7 +600,7 @@ export class GameLoop {
               ? g.pose.wand(now / 1000, g.wandArmRad)
               : g.remote?.steering
                 ? g.pose.remote(now / 1000)
-                : g.pose.walk(player.phase, air),
+                : (g.carried && g.pose.carry(g.carried, player.phase, air)) || g.pose.walk(player.phase, air),
         m = player.mesh,
         size = m.scale.y, // a character drawn smaller than the box person (?character=lillebror) sits and bobs to scale
         poseLift = pose.lift * size,

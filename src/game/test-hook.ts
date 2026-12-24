@@ -403,6 +403,8 @@ export function installTestHook(g: TestHookDeps) {
         stars: g.stars,
         cats: g.cats,
         treats: treatsOf(game.inventory),
+        held: game.inventory.held, // the item in your hands, by id (sim/inventory.ts), or null
+        owned: { ...game.inventory.counts }, // how many of each item you own, by id
         kr: g.kr,
         banknotes: g.banknotes,
         confetti: g.confetti,
