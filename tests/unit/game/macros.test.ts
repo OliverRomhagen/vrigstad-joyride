@@ -310,7 +310,7 @@ describe('built-in macros', () => {
       roads: { lines: [], driveable: [] },
       rnd: () => 0,
       pick: a => a[0],
-      spawnCar: (x, z, h): PoliceCar => ({ x, z, h, v: 0, rev: 0, stuck: 0, revSteer: 1, dmg: 0 }),
+      spawnCar: (x, z, h): PoliceCar => ({ x, z, h, vh: h, v: 0, rev: 0, stuck: 0, revSteer: 1, dmg: 0 }),
       removeCar: () => {},
       drive: () => {},
       toast: () => {},

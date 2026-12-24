@@ -43,6 +43,7 @@ type Point = { x: number; z: number };
 /** A police car, as the chase sees it. `rev` > 0 while it backs out, steering `revSteer`; `stuck` is how long it has been stuck (s); `dmg` is its damage (health.ts). */
 export interface PoliceCar extends Point {
   h: number;
+  vh: number; // its line of travel (Car.vh), which leaves h in a slide
   flat?: number; // a burst tyre (Car.flat): fotanglar or a shot put the car out of the chase
   v: number;
   rev: number;

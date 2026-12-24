@@ -36,10 +36,10 @@ const YELP_DWELL_S = 2;
 /** no yelp this soon after a siren starts (s): it winds up into a wail */
 const YELP_AFTER_START_S = 3;
 
-/** What it reads of a police car: where it is, which way it heads and how fast, and whether it is still in the chase. */
-type SirenCar = Pick<PoliceCar, 'x' | 'z' | 'h' | 'v' | 'dmg' | 'flat'>;
+/** What it reads of a police car: where it is, which way it travels and how fast, and whether it is still in the chase. */
+type SirenCar = Pick<PoliceCar, 'x' | 'z' | 'vh' | 'v' | 'dmg' | 'flat'>;
 /** What it reads of the car you drive, whose movement is the ears' for Doppler. */
-type Driven = Pick<PoliceCar, 'h' | 'v'>;
+type Driven = Pick<PoliceCar, 'vh' | 'v'>;
 type Point = { x: number; z: number };
 
 interface Siren {
@@ -110,21 +110,27 @@ export class SirenSound {
 
   /**
    * Once a frame: `police` are the cars in the chase, `stars` the wanted level, `ears` where the camera hears from, and
-   * `driven` the car you drive (null on foot): its movement is the ears' for Doppler, read from its own heading and
-   * speed, as the police cars' are, since its place moves only on the rules' steps and a frame can hold none or two. On
-   * foot you are too slow to matter (about 25 cents). It never wails at you, a police car you took included. Under the
-   * pause menu the sirens sound on as they are, as the other cars' engines do: nothing moves.
+   * `driven` the car you drive (null on foot): its movement is the ears' for Doppler, read from its own line of travel
+   * and speed, as the police cars' are, since its place moves only on the rules' steps and a frame can hold none or two.
+   * Each car moves along `vh`, not where its nose points (`h`), so a car sliding sideways past you is heard as neither
+   * coming nor going. On foot you are too slow to matter (about 25 cents). It never wails at you, a police car you took
+   * included. Under the pause menu the sirens sound on as they are, as the other cars' engines do: nothing moves.
    */
   update(police: readonly SirenCar[], stars: number, ears: Readonly<Point>, driven: Driven | null, paused: boolean) {
     if (paused) return;
     const nowS = this.now();
     const stepS = this.lastS === null ? 0 : Math.min(MAX_DT_S, nowS - this.lastS);
     this.lastS = nowS;
-    const earsVx = driven ? Math.sin(driven.h) * driven.v : 0;
-    const earsVz = driven ? -Math.cos(driven.h) * driven.v : 0;
-    const { sirens } = this;
-    // a car no longer in the chase winds down; one newly in it takes a free siren and winds up
-    for (const s of sirens) {
+    this.release(police, stars, ears, driven);
+    this.claim(police, stars, ears, driven);
+    const earsVx = driven ? Math.sin(driven.vh) * driven.v : 0;
+    const earsVz = driven ? -Math.cos(driven.vh) * driven.v : 0;
+    for (const s of this.sirens) if (s.car) this.sound(s, s.car, ears, earsVx, earsVz, stepS);
+  }
+
+  // a car no longer in the chase winds down
+  private release(police: readonly SirenCar[], stars: number, ears: Readonly<Point>, driven: Driven | null) {
+    for (const s of this.sirens) {
       const { car } = s;
       if (!car || (car !== driven && police.includes(car) && isWailing(car, stars, ears.x, ears.z, true))) continue;
       // a yelp winds down as a wail: a warble sliding down an octave would be a sad trombone
@@ -136,6 +142,10 @@ export class SirenSound {
       s.loop.stop();
       s.car = null;
     }
+  }
+
+  // one newly in the chase takes a free siren and winds up
+  private claim(police: readonly SirenCar[], stars: number, ears: Readonly<Point>, driven: Driven | null) {
     for (const car of police) {
       if (car === driven || this.sirenOf(car) || !isWailing(car, stars, ears.x, ears.z)) continue;
       const free = this.sirenOf(null);
@@ -145,28 +155,28 @@ export class SirenSound {
       free.soundedS = free.modeS = 0;
       free.holdS = YELP_HOLD_S + this.rnd() * YELP_DWELL_S;
     }
-    for (const s of sirens) {
-      const { car } = s;
-      if (!car) continue;
-      // along the line from the car to the ears: how fast each comes toward the other
-      const dx = ears.x - car.x;
-      const dz = ears.z - car.z;
-      const m = Math.hypot(dx, dz) || 1;
-      const sourceMs = (Math.sin(car.h) * car.v * dx - Math.cos(car.h) * car.v * dz) / m;
-      const earsMs = -(earsVx * dx + earsVz * dz) / m;
-      s.shares[GAME_INPUT.APPROACH] = approachShare(sourceMs, earsMs);
-      s.soundedS += stepS;
-      s.modeS += stepS;
-      const canSwitch = s.modeS >= s.holdS && s.soundedS >= YELP_AFTER_START_S;
-      const yelps = yelpsNow(s.isYelping, m, sourceMs + earsMs, canSwitch);
-      if (yelps !== s.isYelping) {
-        s.isYelping = yelps;
-        s.modeS = 0;
-        s.holdS = YELP_HOLD_S + this.rnd() * YELP_DWELL_S;
-      }
-      s.shares[GAME_INPUT.YELP] = s.isYelping ? 1 : 0;
-      s.loop.follow(s.shares, this.roofOf(car));
+  }
+
+  // one sounding siren's frame: its Doppler, from how fast the car and the ears (moving at earsVx, earsVz, m/s) come
+  // toward each other along the line between them, and whether it yelps
+  private sound(s: Siren, car: SirenCar, ears: Readonly<Point>, earsVx: number, earsVz: number, stepS: number) {
+    const dx = ears.x - car.x;
+    const dz = ears.z - car.z;
+    const m = Math.hypot(dx, dz) || 1;
+    const sourceMs = (Math.sin(car.vh) * car.v * dx - Math.cos(car.vh) * car.v * dz) / m;
+    const earsMs = -(earsVx * dx + earsVz * dz) / m;
+    s.shares[GAME_INPUT.APPROACH] = approachShare(sourceMs, earsMs);
+    s.soundedS += stepS;
+    s.modeS += stepS;
+    const canSwitch = s.modeS >= s.holdS && s.soundedS >= YELP_AFTER_START_S;
+    const yelps = yelpsNow(s.isYelping, m, sourceMs + earsMs, canSwitch);
+    if (yelps !== s.isYelping) {
+      s.isYelping = yelps;
+      s.modeS = 0;
+      s.holdS = YELP_HOLD_S + this.rnd() * YELP_DWELL_S;
     }
+    s.shares[GAME_INPUT.YELP] = s.isYelping ? 1 : 0;
+    s.loop.follow(s.shares, this.roofOf(car));
   }
 
   // the siren sounding for `car`, or a free one for null; a plain loop, as it runs every frame

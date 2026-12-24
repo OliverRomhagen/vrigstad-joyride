@@ -418,8 +418,8 @@ listening goes to what only an ear can judge. Do these first:
     still a step behind the car you drive (#1417).
 11. **A loop is let go with the inputs it last had.** Stopping a voice runs its release but sends it nothing more, so
     an input that sets a mode holds through the whole fall: a siren yelping when its car dropped out would warble an
-    octave down its wind-down. Set such an input back to its resting value, one frame before letting the voice go
-    (`siren-sound.ts`, #1426).
+    octave down its wind-down. Set such an input back to its resting value just before letting the voice go, in the same
+    frame, since stopping doesn't cancel an input's glide (`siren-sound.ts`, #1426).
 12. **A sound in the world has no echo of its own.** The houses already answer every placed sound (`space.ts`), so a
     delay in the patch doubles them in town and adds an echo in open fields, where nothing comes back. Keep a delay
     for what the thing itself does: an exhaust's pipe, a bell's ring.

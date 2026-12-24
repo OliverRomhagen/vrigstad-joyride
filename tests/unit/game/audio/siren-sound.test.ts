@@ -51,10 +51,10 @@ function sirensOf() {
   };
 }
 
-const police = (x: number, z: number, more: { dmg?: number; flat?: number; h?: number; v?: number } = {}) => ({
+const police = (x: number, z: number, more: { dmg?: number; flat?: number; vh?: number; v?: number } = {}) => ({
   x,
   z,
-  h: 0,
+  vh: 0,
   v: 0,
   dmg: 0,
   flat: NO_FLAT as number,
@@ -143,12 +143,24 @@ describe('SirenSound', () => {
   it('is sharper while a car drives at you and flatter as it drives away, from its own speed', () => {
     const { started, sirens } = sirensOf();
     // east of you, heading west (yaw −π/2) at 30 m/s: toward you
-    const car = police(100, 0, { h: -Math.PI / 2, v: 30 });
+    const car = police(100, 0, { vh: -Math.PI / 2, v: 30 });
     sirens.update([car], 1, ORIGIN, null, false);
     expect(lastShare(started[0])).toBeCloseTo(approachShare(30), 5);
-    car.h = Math.PI / 2;
+    car.vh = Math.PI / 2;
     sirens.update([car], 1, ORIGIN, null, false);
     expect(lastShare(started[0])).toBeCloseTo(approachShare(-30), 5);
+  });
+
+  it('bends with the way a car travels, not where its nose points, as in a slide', () => {
+    const { started, sirens } = sirensOf();
+    // east of you, nose pointing at you (yaw −π/2) but sliding north (vh 0) at 30 m/s: neither coming nor going
+    const car = { ...police(100, 0, { vh: 0, v: 30 }), h: -Math.PI / 2 };
+    sirens.update([car], 1, ORIGIN, null, false);
+    expect(lastShare(started[0])).toBeCloseTo(approachShare(0), 5);
+    // you slide the same way past it, nose toward it (east): no bend from you either
+    const yours = { h: Math.PI / 2, vh: 0, v: 30 };
+    sirens.update([car], 1, ORIGIN, yours, false);
+    expect(lastShare(started[0])).toBeCloseTo(approachShare(0), 5);
   });
 
   it('bends with the car you drive toward it, not with the camera looking around', () => {
@@ -159,7 +171,7 @@ describe('SirenSound', () => {
     sirens.update([car], 1, at(0, -5), null, false);
     expect(lastShare(started[0])).toBe(0.5);
     // you drive east, toward it, at 30 m/s
-    sirens.update([car], 1, ORIGIN, { h: Math.PI / 2, v: 30 }, false);
+    sirens.update([car], 1, ORIGIN, { vh: Math.PI / 2, v: 30 }, false);
     expect(lastShare(started[0])).toBeCloseTo(approachShare(0, 30), 5);
     expect(lastShare(started[0])).toBeGreaterThan(0.5);
   });
