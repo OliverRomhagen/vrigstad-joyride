@@ -8,41 +8,6 @@ import { BUS, FILTER, KIND, KNOB, NOISE, OUT, PRIORITY, WAVE } from './kinds.js'
 
 const UI_MIX = { bus: BUS.UI, gainDb: -6, positional: false, maxVoices: 2, priority: PRIORITY.OWN_ACTION };
 
-// An electronic wail, as Swedish police cars run today: a slow triangle sweep from 600 to 1400 Hz over 4.3 s, through
-// a horn speaker (a band-pass and a high-pass). For the yelp in a close chase: swing sawtooth at 3.3 Hz. From memory,
-// not a recording: compare with a Polisen utryckning before trusting it.
-const siren = {
-  modules: {
-    tone: { kind: KIND.OSCILLATOR, wave: WAVE.SQUARE, frequencyHz: 1000 },
-    swing: { kind: KIND.LFO, wave: WAVE.TRIANGLE, rateHz: 0.23, depth: 400 },
-    band: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 1400, q: 1.2 },
-    'horn-hp': { kind: KIND.FILTER, type: FILTER.HIGHPASS, cutoffHz: 500, q: 0.71 },
-    level: { kind: KIND.GAIN, gain: 0 },
-    // a slapback off the houses along the street, 120 ms away
-    echo: { kind: KIND.DELAY, timeS: 0.12, feedback: 0.25, mix: 0.25 },
-    hold: { kind: KIND.ENVELOPE, attackS: 0.02, releaseS: 0.25, depth: 0.6 },
-  },
-  wires: [
-    { from: 'swing', to: 'tone', knob: KNOB.FREQUENCY_HZ },
-    { from: 'tone', to: 'band' },
-    { from: 'band', to: 'horn-hp' },
-    { from: 'horn-hp', to: 'level' },
-    { from: 'hold', to: 'level', knob: KNOB.GAIN },
-    { from: 'level', to: 'echo' },
-    { from: 'echo', to: OUT },
-  ],
-  isLoop: true,
-  mix: {
-    bus: BUS.EFFECTS,
-    gainDb: -6,
-    positional: true,
-    referenceM: 15,
-    maxM: 400,
-    maxVoices: 3,
-    priority: PRIORITY.WARNING,
-  },
-};
-
 // Every refusal, one sound: two separate buzzes, the second a minor third down, with the rasp of 50 Hz mains in them
 // as a Swedish buzzer has.
 const no = {
@@ -434,78 +399,6 @@ const forest = {
   },
 };
 
-// Slättsjön's shore on a calm day: a lake laps, it doesn't break. A swell of brown noise, in a band a phone can play,
-// rises and falls every eight seconds or so, its pace wandering; laps come at random (a slow rumble, driven into a soft
-// on and off); and now and then a drop rings high and narrow, from the fourth power of a quicker rumble.
-const lake = {
-  modules: {
-    swell: { kind: KIND.NOISE, colour: NOISE.BROWN },
-    'swell-low': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 250, q: 0.7 },
-    'swell-lfo': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.12, depth: 0.35 },
-    'swell-wander': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.031, depth: 0.04 },
-    'swell-level': { kind: KIND.GAIN, gain: 0.5 },
-    lap: { kind: KIND.NOISE, colour: NOISE.PINK },
-    'lap-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 700, q: 0.8 },
-    'lap-clock': { kind: KIND.NOISE, colour: NOISE.BROWN },
-    'lap-clock-low': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 10, q: 0.71 },
-    'lap-drive': { kind: KIND.GAIN, gain: 4 },
-    'lap-boost': { kind: KIND.GAIN, gain: 2 },
-    'lap-clip': { kind: KIND.SHAPER, drive: 0 },
-    'lap-depth': { kind: KIND.GAIN, gain: 0.5 },
-    'lap-gate': { kind: KIND.GAIN, gain: 0.5 },
-    'lap-level': { kind: KIND.GAIN, gain: 0.6 },
-    glint: { kind: KIND.NOISE, colour: NOISE.WHITE },
-    'glint-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 2600, q: 15 },
-    'glint-clock': { kind: KIND.NOISE, colour: NOISE.PINK },
-    'glint-clock-low': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 12, q: 0.71 },
-    'glint-drive': { kind: KIND.GAIN, gain: 2 },
-    'glint-clip': { kind: KIND.SHAPER, drive: 0 },
-    'glint-sq': { kind: KIND.GAIN, gain: 0 },
-    'glint-fourth': { kind: KIND.GAIN, gain: 0 },
-    'glint-gate': { kind: KIND.GAIN, gain: 0 },
-    'glint-level': { kind: KIND.GAIN, gain: 2 },
-  },
-  wires: [
-    { from: 'swell', to: 'swell-low' },
-    { from: 'swell-low', to: 'swell-level' },
-    { from: 'swell-lfo', to: 'swell-level', knob: KNOB.GAIN },
-    { from: 'swell-wander', to: 'swell-lfo', knob: KNOB.RATE_HZ },
-    { from: 'swell-level', to: OUT },
-    { from: 'lap-clock', to: 'lap-clock-low' },
-    { from: 'lap-clock-low', to: 'lap-drive' },
-    { from: 'lap-drive', to: 'lap-boost' },
-    { from: 'lap-boost', to: 'lap-clip' },
-    { from: 'lap-clip', to: 'lap-depth' },
-    { from: 'lap-depth', to: 'lap-gate', knob: KNOB.GAIN },
-    { from: 'lap', to: 'lap-band' },
-    { from: 'lap-band', to: 'lap-gate' },
-    { from: 'lap-gate', to: 'lap-level' },
-    { from: 'lap-level', to: OUT },
-    { from: 'glint-clock', to: 'glint-clock-low' },
-    { from: 'glint-clock-low', to: 'glint-drive' },
-    { from: 'glint-drive', to: 'glint-clip' },
-    { from: 'glint-clip', to: 'glint-sq' },
-    { from: 'glint-clip', to: 'glint-sq', knob: KNOB.GAIN },
-    { from: 'glint-sq', to: 'glint-fourth' },
-    { from: 'glint-sq', to: 'glint-fourth', knob: KNOB.GAIN },
-    { from: 'glint-fourth', to: 'glint-gate', knob: KNOB.GAIN },
-    { from: 'glint', to: 'glint-band' },
-    { from: 'glint-band', to: 'glint-gate' },
-    { from: 'glint-gate', to: 'glint-level' },
-    { from: 'glint-level', to: OUT },
-  ],
-  isLoop: true,
-  mix: {
-    bus: BUS.AMBIENCE,
-    gainDb: -6,
-    positional: true,
-    referenceM: 10,
-    maxM: 120,
-    maxVoices: 2,
-    priority: PRIORITY.AMBIENT,
-  },
-};
-
 const empty = { modules: {}, wires: [], isLoop: false, mix: UI_MIX };
 
 // ---------- each rack board's Simple controls, written into its patch below ----------
@@ -519,17 +412,6 @@ const CHIME = ['ding', 'dong'];
 const CHIME_ENVELOPES = ['-amp', '-beat-amp', '-partial-amp', '-high-amp', '-strike-amp'];
 
 const CONTROLS = {
-  siren: [
-    { label: 'pitch', help: 'the middle of the wail', targets: [to('tone', KNOB.FREQUENCY_HZ, 500, 1600)] },
-    { label: 'width', help: 'how far the wail swings each way', targets: [to('swing', KNOB.DEPTH, 50, 700)] },
-    {
-      label: 'speed',
-      help: 'slow is the wail, fast the yelp of a close chase',
-      targets: [to('swing', KNOB.RATE_HZ, 0.1, 5)],
-    },
-    { label: 'horn', help: 'where the speaker is loudest', targets: [to('band', KNOB.CUTOFF_HZ, 700, 2800)] },
-    { label: 'street echo', help: 'the slapback off the houses', targets: [to('echo', KNOB.MIX, 0, 0.6)] },
-  ],
   no: [
     {
       label: 'pitch',
@@ -603,25 +485,6 @@ const CONTROLS = {
       targets: [to('leaves-level', KNOB.GAIN, 0, 0.07), to('leaves-gust', KNOB.DEPTH, 0, 0.04)],
     },
   ],
-  lake: [
-    {
-      label: 'swell',
-      help: 'how far the water rises and falls',
-      targets: [to('swell-lfo', KNOB.DEPTH, 0, 0.5)],
-    },
-    {
-      label: 'wave pace',
-      help: 'how often the swell comes: slow is a calm lake, quick a windy one',
-      targets: [to('swell-lfo', KNOB.RATE_HZ, 0.06, 0.4)],
-    },
-    { label: 'lapping', help: 'the water lapping at the shore', targets: [to('lap-level', KNOB.GAIN, 0, 1.2)] },
-    {
-      label: 'brightness',
-      help: 'dull is far off or a soft shore, bright is close on stones',
-      targets: [to('lap-band', KNOB.CUTOFF_HZ, 300, 1600)],
-    },
-    { label: 'drops', help: 'small drops and ripples glinting', targets: [to('glint-level', KNOB.GAIN, 0, 4)] },
-  ],
   'kiosk-bell': [
     {
       label: 'pitch',
@@ -661,14 +524,12 @@ const GAME_BOARDS = Object.entries(SOUNDS).map(([id, patch]) => ({
 
 /** the drafts: sounds the game doesn't have yet */
 const DRAFT_BOARDS = [
-  { id: 'siren', name: 'Siren', what: 'A police car chasing you', patch: siren },
   { id: 'no', name: 'No', what: 'Every refusal, one sound', patch: no },
   { id: 'crash-draft', name: 'Crash (draft)', what: 'A crumple, a thump, metal and glass', patch: crash },
   { id: 'gegga-pop', name: 'Gegga pop', what: 'The paintball gun: a puff and a thoop', patch: geggaPop },
   { id: 'gegga-splat', name: 'Gegga splat', what: 'A paintball landing', patch: geggaSplat },
   { id: 'kiosk-bell', name: 'Kiosk bell', what: 'Money, a win, a bought korv', patch: kioskBell },
   { id: 'forest', name: 'Forest', what: 'Birds and leaves: ambience by the trees', patch: forest },
-  { id: 'lake', name: 'Lake', what: 'Water lapping at the shore', patch: lake },
   { id: 'empty', name: 'Empty', what: 'Nothing yet: add modules', patch: empty },
 ].map(board => (CONTROLS[board.id] ? { ...board, patch: { ...board.patch, controls: CONTROLS[board.id] } } : board));
 

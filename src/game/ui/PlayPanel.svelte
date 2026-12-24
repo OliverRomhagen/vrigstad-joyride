@@ -6,22 +6,28 @@ import Car from '@lucide/svelte/icons/car';
 import ChevronRight from '@lucide/svelte/icons/chevron-right';
 import Fish from '@lucide/svelte/icons/fish';
 import House from '@lucide/svelte/icons/house';
+import LogOut from '@lucide/svelte/icons/log-out';
 import Ticket from '@lucide/svelte/icons/ticket';
 import UsersRound from '@lucide/svelte/icons/users-round';
 import { fmtKr } from '#game/economy';
-import type { MenuTabs, PlayCounts } from '#game/menu-tabs.svelte';
+import type { MenuTabs, ModeNow, PlayCounts } from '#game/menu-tabs.svelte';
 
 const {
   tabs,
   counts,
   backToTorget,
   openCharacters,
+  mode,
+  leaveMode,
 }: {
   tabs: Pick<MenuTabs, 'opens'>;
   counts: PlayCounts;
   backToTorget: () => void;
   /** opens the character builder on its Characters tab, with ?lab=characters (#1872); null without the lab */
   openCharacters: (() => void) | null;
+  /** the mode a gateway put you in (#2211), which the first row leaves */
+  mode: ModeNow;
+  leaveMode: () => void;
 } = $props();
 </script>
 
@@ -54,6 +60,12 @@ const {
   <section aria-labelledby="play-go">
     <h3 id="play-go">Go</h3>
     <div class="rows">
+      {#if mode.name}
+        <button type="button" onclick={leaveMode}>
+          <LogOut aria-hidden="true" /><span>Leave {mode.name}</span>
+          <ChevronRight class="go" aria-hidden="true" />
+        </button>
+      {/if}
       <button type="button" onclick={backToTorget}>
         <House aria-hidden="true" /><span>Back to Torget</span>
         <ChevronRight class="go" aria-hidden="true" />
@@ -125,7 +137,6 @@ h3 {
   background: rgba(244, 241, 230, 0.05);
   color: var(--ink);
   font: 600 16px var(--display);
-  letter-spacing: 0.03em;
   text-align: left;
   cursor: pointer;
 }

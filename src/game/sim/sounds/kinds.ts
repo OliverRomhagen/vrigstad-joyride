@@ -145,6 +145,13 @@ export const GAME_INPUT = {
   HEAT: 'heat',
   /** a gun's trigger, 1 while it fires and 0 let go (weapons.ts): the minigun's rattle sounds only while it fires */
   TRIGGER: 'trigger',
+  /**
+   * how fast a sound's source closes on the ears, as a Doppler shift: 0.5 at rest, above it coming and below it going
+   * (siren.ts, approachShare)
+   */
+  APPROACH: 'approach',
+  /** a siren's yelp, 1 while it yelps close in and 0 while it wails (siren.ts) */
+  YELP: 'yelp',
 } as const;
 export type GameInput = (typeof GAME_INPUT)[keyof typeof GAME_INPUT];
 

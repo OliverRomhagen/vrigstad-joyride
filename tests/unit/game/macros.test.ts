@@ -257,7 +257,9 @@ describe('built-in macros', () => {
 
   it('keep every mode a link may name: release notes link to them, so a name never goes away', () => {
     // add a mode here when one is added; never take one out
-    expect(MODES).toEqual(expect.arrayContaining(['build', 'hagabanan', 'hot-potato', 'range']));
+    expect(MODES).toEqual(
+      expect.arrayContaining(['build', 'hagabanan', 'horn', 'hot-potato', 'range', 'police-chase']),
+    );
   });
 
   it('leave a mode on the page it starts, and the browser as it was: no line of one reloads or saves', () => {
@@ -310,7 +312,7 @@ describe('built-in macros', () => {
       roads: { lines: [], driveable: [] },
       rnd: () => 0,
       pick: a => a[0],
-      spawnCar: (x, z, h): PoliceCar => ({ x, z, h, v: 0, rev: 0, stuck: 0, revSteer: 1, dmg: 0 }),
+      spawnCar: (x, z, h): PoliceCar => ({ x, z, h, vh: h, v: 0, rev: 0, stuck: 0, revSteer: 1, dmg: 0 }),
       removeCar: () => {},
       drive: () => {},
       toast: () => {},

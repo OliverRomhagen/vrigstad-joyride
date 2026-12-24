@@ -1,5 +1,5 @@
 // Het potatis, the kiosk's second game: a bomb goes round the village folk until its secret fuse runs out, and whoever holds it then is out. The last one left wins.
-// The others are names in toasts for now, with no bodies yet. main.ts passes in the rolls, the toasts, the wallet and the win effects. No three.js or DOM here.
+// The others walk up and stand round the kiosk (render/potato-players.ts). main.ts passes in the rolls, the toasts, the wallet and the win effects. No three.js or DOM here.
 import { type Commands, refuse } from './commands';
 import { brokeLine, earn, fmtKr, pay, type Wallet } from './economy';
 import type { Tunables } from './sim/tunables';
@@ -7,8 +7,9 @@ import type { Tunables } from './sim/tunables';
 /** The players; index 0 is you. Fictional names, in the village's own voices. */
 export const POTATO_NAMES = ['Du', 'Birgitta', 'Gunnar', 'Lasse', 'Ingrid'] as const;
 
-// The round's numbers, in the tunables registry as `potato.*` (registerPotatoTunables below), so a mode can set its own
-// rules: these are the defaults. Each one's unit, range and meaning are only there; the comments here keep the reasons.
+/** The round's numbers, in the tunables registry as `potato.*` (registerPotatoTunables below), so a mode can set its own
+ * rules: these are the defaults, in kronor and seconds. Each one's unit, range and meaning are only there; the comments
+ * here keep the reasons. */
 export const POTATO = {
   FEE_KR: 20,
   // the pot: everyone's fee, so a round is fair when you win 1 in 5

@@ -22,10 +22,10 @@
   --ink: #0b0c10;
   --ink-lift: 0 2px 0 #0007;
   --ink-lift-up: 0 3px 0 #0008; /* the same, a notch higher: a card under the pointer */
-  --font: "Barlow Condensed", "Avenir Next Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font: "Saira Variable", "Avenir Next", "Arial Narrow", system-ui, sans-serif;
   /* hand-painted signs, such as Skroten's gate: the display font until the game has a handwritten one */
   --hand: var(--font);
-  --body: "Barlow", system-ui, sans-serif; /* running text, as in the game (src/fonts/barlow.ts, #75) */
+  --body: "Barlow", system-ui, sans-serif; /* running text, as in the game (src/fonts/families.ts, #75) */
   color-scheme: dark;
 }
 * {
@@ -83,6 +83,7 @@ h2,
 h3 {
   font-family: var(--font);
   line-height: 1.1;
+  letter-spacing: -0.02em; /* Saira is wide: big letters sit closer (docs/plans/type/, Letter spacing) */
   text-wrap: balance; /* a heading on two lines breaks into two alike */
 }
 h1 {
@@ -163,7 +164,7 @@ h2 {
   display: inline-flex;
   font: 700 1.75rem / 1 var(--font);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em; /* Saira is wide: its capitals need little air */
   color: var(--cream);
   text-decoration: none;
   white-space: nowrap;
@@ -174,15 +175,15 @@ h2 {
 }
 /* The two words stand on one baseline. Both halves are one line of the tag's own size, with the same room over and under:
    less over than under, so the capital V stands in the middle of the tag's height and the g's tail hangs into the room
-   below it. */
+   below it. Saira's letters are big for their size, so the room is generous, or they crowd the white line. */
 .brand :is(span, b) {
   position: relative;
   display: block;
-  padding: 0.15em 0.42em 0.25em;
+  padding: 0.24em 0.5em 0.32em;
 }
 /* the village's name as the sign at its edge, as you drive in: blue, a white border inside its edge, the name in white */
 .brand span {
-  letter-spacing: 0.03em;
+  letter-spacing: 0; /* mixed case: no spacing (docs/plans/type/, Letter spacing) */
   text-transform: none;
   color: #fff;
   background: var(--sign-blue);
@@ -214,13 +215,14 @@ h2 {
   font-weight: inherit;
   color: var(--cream);
   background: var(--road);
-  padding-left: 0.3em;
+  padding-left: 0.38em;
   border-radius: 0 var(--round) var(--round) 0;
 }
 /* a phone: the sign gives way before the page does, on both the wiki and the front page */
 @media (width <= 47.5em) {
   .brand {
-    font-size: 1.375rem;
+    font-size: 1.25rem;
+    font-stretch: 87.5%; /* Saira narrowed on its width axis, so the sign fits beside the nav on a small phone */
     min-width: 0;
     overflow: hidden;
   }
@@ -315,6 +317,10 @@ h2 {
 }
 :is(.data-table, .prose table) tbody th {
   font: 600 1.0625rem var(--font);
+  /* Saira at its extra-condensed width, about as narrow as Barlow Condensed was, so a long table's name column leaves its
+     description room; narrowed capitals need a little air */
+  font-stretch: 62.5%;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 /* a long table's rows faintly banded, so the eye keeps its row across; a browser without :has() shows them plain */

@@ -11,7 +11,7 @@
   // ----- overlay layer: letterbox bars, fades, captions, title cards -----
   const css = document.createElement('style');
   css.textContent = `
-  #tx { position: absolute; inset: 0; pointer-events: none; z-index: 50; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; color: #f4f1e6; }
+  #tx { position: absolute; inset: 0; pointer-events: none; z-index: 50; font-family: "Saira Variable", "Arial Narrow", sans-serif; color: #f4f1e6; }
   #tx .bar { position: absolute; left: 0; right: 0; height: 9.5%; background: #000; }
   #tx .bar.t { top: 0; } #tx .bar.b { bottom: 0; }
   #tx .fade { position: absolute; inset: 0; background: #0b0f0e; opacity: 0; }

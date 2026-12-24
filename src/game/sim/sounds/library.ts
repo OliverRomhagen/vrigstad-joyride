@@ -5,12 +5,14 @@ import type { CarType } from '#game/sim/vehicle-spec';
 import { forest, lake, wind } from './ambience';
 import { carDoorOpen, carDoorShut, engineOff, engineStart } from './car-doors';
 import { type EngineVoice, engine } from './engine';
+import { HORNS, horn } from './horns';
 import { IMPACT, IMPACTS, type ImpactMember } from './impacts';
 import { accordion, comp, dunkBass, kick, oompah, reed } from './instruments';
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { kioskHatchUp, kioskKnock } from './kiosk-back';
 import { kioskShutterDown, kioskShutterUp } from './kiosk-shutter';
 import { BUS, definePatch, OUT, type Patch, PRIORITY } from './patch';
+import { radioSquelch, siren } from './siren';
 import { STEPS, StepGround, stepLand } from './steps';
 import { turboKickBlue, turboKickOrange, turboLevelUpBlue, turboLevelUpOrange } from './turbo';
 import { tyres } from './tyres';
@@ -333,10 +335,22 @@ export const SOUND = {
   /** the driver's door, opened and shut as you get in or out */
   CAR_DOOR_OPEN: 'car-door-open',
   CAR_DOOR_SHUT: 'car-door-shut',
+  /** the horn of the car you drive, held with H (horns.ts): one per model that has one */
+  HORN_VOLVO: 'horn-volvo',
+  HORN_SAAB: 'horn-saab',
+  HORN_XC70: 'horn-xc70',
+  HORN_IMPALA: 'horn-impala',
+  HORN_MICRA: 'horn-micra',
+  HORN_EPA: 'horn-epa',
+  HORN_TRAKTOR: 'horn-traktor',
   /** the starter cranking as you get in, before the engine catches */
   ENGINE_START: 'engine-start',
   /** the engine switched off as you get out */
   ENGINE_OFF: 'engine-off',
+  /** a police car's siren, from each car in the chase (siren.ts) */
+  SIREN: 'siren',
+  /** the police radio keyed as one of its lines shows (siren.ts) */
+  RADIO_SQUELCH: 'radio-squelch',
   /** a car hitting a wall or another car */
   CRASH: 'crash',
   /** the same, when the hit cracks a car's glass */
@@ -447,6 +461,13 @@ export const SOUNDS = {
   },
   // getting into a car and out of it (car-doors.ts): the driver's door, the starter, and the engine switched off
   [SOUND.CAR_DOOR_OPEN]: carDoorOpen,
+  [SOUND.HORN_VOLVO]: horn(HORNS.VOLVO),
+  [SOUND.HORN_SAAB]: horn(HORNS.SAAB),
+  [SOUND.HORN_XC70]: horn(HORNS.XC70),
+  [SOUND.HORN_IMPALA]: horn(HORNS.IMPALA),
+  [SOUND.HORN_MICRA]: horn(HORNS.MICRA),
+  [SOUND.HORN_EPA]: horn(HORNS.EPA),
+  [SOUND.HORN_TRAKTOR]: horn(HORNS.TRAKTOR),
   [SOUND.CAR_DOOR_SHUT]: carDoorShut,
   [SOUND.ENGINE_START]: engineStart,
   [SOUND.ENGINE_OFF]: engineOff,
@@ -460,6 +481,9 @@ export const SOUNDS = {
   [SOUND.PROP_WOOD]: IMPACTS[IMPACT.WOOD],
   [SOUND.PROP_SOFT]: IMPACTS[IMPACT.SOFT],
   [SOUND.SPLASH]: IMPACTS[IMPACT.SPLASH],
+  // the police in the chase, from each car (siren.ts)
+  [SOUND.SIREN]: siren,
+  [SOUND.RADIO_SQUELCH]: radioSquelch,
   // the car's wheels and its turbo, beside the engine and the squeal (turbo.ts, wheels.ts)
   [SOUND.TURBO_KICK_BLUE]: turboKickBlue,
   [SOUND.TURBO_KICK_ORANGE]: turboKickOrange,
@@ -545,6 +569,34 @@ export const ENGINE_BY_MODEL: Readonly<Record<string, SoundId>> = {
 export const engineSoundFor = (car: { type: CarType; model: string | null }): SoundId =>
   (car.model !== null && Object.hasOwn(ENGINE_BY_MODEL, car.model) ? ENGINE_BY_MODEL[car.model] : undefined) ??
   ENGINE_BY_CAR[car.type];
+
+/** Each car type's horn: the motocross and a radio-controlled toy have none. */
+const HORN_BY_CAR: Readonly<Record<CarType, SoundId | null>> = {
+  volvo: SOUND.HORN_VOLVO,
+  saab: SOUND.HORN_SAAB,
+  epa: SOUND.HORN_EPA,
+  traktor: SOUND.HORN_TRAKTOR,
+  polis: SOUND.HORN_XC70,
+  crosser: null,
+  rc: null,
+};
+
+/** Each model's horn, by its id in the vehicle registry: the police XC70 keeps the factory horn. */
+const HORN_BY_MODEL: Readonly<Record<string, SoundId | null>> = {
+  volvo240: SOUND.HORN_VOLVO,
+  saab900: SOUND.HORN_SAAB,
+  xc70: SOUND.HORN_XC70,
+  'xc70-police': SOUND.HORN_XC70,
+  impala1970: SOUND.HORN_IMPALA,
+  'micra-k11': SOUND.HORN_MICRA,
+  'duett-epa': SOUND.HORN_EPA,
+  jd6820: SOUND.HORN_TRAKTOR,
+  'husqvarna-250cr': null,
+};
+
+/** The horn a car sounds: its model's, or its type's when it has no model; null for one with no horn. */
+export const hornSoundFor = (car: { type: CarType; model: string | null }): SoundId | null =>
+  car.model !== null && Object.hasOwn(HORN_BY_MODEL, car.model) ? HORN_BY_MODEL[car.model] : HORN_BY_CAR[car.type];
 
 /** Each engine's copy in a car that passes you (#1181). */
 const OTHER_ENGINE: Readonly<Partial<Record<SoundId, SoundId>>> = {

@@ -315,7 +315,7 @@ header > * {
 .sign h1 {
   margin: 0;
   font: 700 clamp(1.625rem, 5vw, 2.5rem) / 1 var(--hand);
-  letter-spacing: 0.06em;
+  letter-spacing: -0.015em;
 }
 .sign p {
   margin: 0;
@@ -486,6 +486,7 @@ header > * {
 .info h2 {
   text-wrap: balance;
   font-size: clamp(1.5rem, 5vw, 2.25rem);
+  font-stretch: 87.5%; /* Saira a little narrowed, so a car's name keeps to one line in the panel */
   text-transform: uppercase;
   margin: 0;
 }

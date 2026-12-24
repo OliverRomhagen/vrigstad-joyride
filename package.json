@@ -44,8 +44,8 @@
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",
+    "@fontsource-variable/saira": "5.3.1",
     "@fontsource/barlow": "5.3.0",
-    "@fontsource/barlow-condensed": "5.3.0",
     "@lucide/svelte": "1.79.0",
     "svelte": "5.59.1",
     "three": "0.187.0"

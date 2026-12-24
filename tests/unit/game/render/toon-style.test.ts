@@ -217,6 +217,18 @@ test("a geometry's ink lines are disposed with it", () => {
   expect(disposed).toHaveBeenCalledOnce();
 });
 
+test('a mesh with no vertices gets no ink lines, which would be drawn empty each frame', () => {
+  const scene = new THREE.Scene(),
+    empty = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial()),
+    crate = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial());
+  empty.geometry.setAttribute('position', new THREE.Float32BufferAttribute([], 3));
+  for (const m of [empty, crate]) m.userData[INK_FLAG] = true;
+  scene.add(empty, crate);
+  new ToonStyle({ render: () => {} }).render(scene, camera);
+  expect(empty.children).toHaveLength(0);
+  expect(crate.children).toHaveLength(1);
+});
+
 test('meshes under one share key get one set of lines, kept when a geometry they were built from is disposed', () => {
   const scene = new THREE.Scene(),
     painted = (colour: number) => {

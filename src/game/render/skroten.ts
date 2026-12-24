@@ -37,7 +37,7 @@ import { pointInPolygon } from '#world/polygon';
 import { makeRnd } from '#world/random';
 import { col, srgb } from '#world/three-legacy';
 import { oilTexture } from './car-damage';
-import { type CastWalker, castWalker } from './cast-mesh';
+import { type CastWalker, castPose, castWalker } from './cast-mesh';
 import { CastStride, type StrideStyle } from './cast-stride';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
@@ -856,10 +856,9 @@ function pelleRig(): PelleRig {
       cached('skroten-sheet', () => boxGeo(SHEET_PARTS)), // cached as the rest of him: the wiki's garage frees none of him
       paintMat,
     );
-  const walkingWalker = castWalker(PLAT_PELLE_WALKING),
-    walking = walkingWalker.body,
-    arms = walkingWalker.arms!,
-    working = castWalker(PLAT_PELLE_WORKING).body;
+  const { body: walking, arms: walkingArms } = castPose(PLAT_PELLE_WALKING),
+    arms = walkingArms!,
+    working = castPose(PLAT_PELLE_WORKING).body;
   // the toon style bakes a mesh's ink the first frame it shows, and rebuilds the shared paint's shaders to read it: baked
   // now, the bodies he walks and throws in come in with their ink, without a hitch
   for (const m of [walking, working, ...arms]) bakeInkEdges(m.geometry, INK_CREASE_DEG);
