@@ -959,6 +959,11 @@ test.describe('game (index.html)', () => {
     expect(s).toMatchObject({ inCar: true, car: 'volvo', carDmg: 0 });
     // its engine is running (#580): asked of the engine itself, as the cars passing (#1181) play engines too
     await expect.poll(async () => (await state(page)).sound.ownEngine).toBe(true);
+    // H sounds its horn while held, and letting go stops it (#130)
+    await page.keyboard.down('KeyH');
+    await expect.poll(async () => (await state(page)).sound.honking).toBe(true);
+    await page.keyboard.up('KeyH');
+    await expect.poll(async () => (await state(page)).sound.honking).toBe(false);
     // a neighbour sees a parked car taken on rnd() < 0.35, so whether this one does depends on how many rolls the world
     // took before it: any change to world generation can flip it (AGENTS.md rule 5). A carjack would be a star for
     // sure, but getInVolvo already made sure the car was a parked one.

@@ -562,7 +562,7 @@ export class Pickadoll {
       release: () => this.letGoWheel(),
     });
     g.input.addControl({ codes: [LAB_KEYS.AMMO.code], press: () => this.runFromInput(LAB_COMMANDS.AMMO) });
-    g.input.addControl({ codes: [LAB_KEYS.HOLSTER.code], press: () => this.runFromInput(LAB_COMMANDS.HOLSTER) });
+    // H is main.ts's: on foot it calls holsterFromKey, in a car it is the horn (Q still puts a weapon away there)
     // a number key takes the slice in its place on the wheel, whatever it holds; the one you already hold stays as it
     // is (H and Q put a weapon away), and a key past the last slice does nothing
     for (const [i, key] of SLOT_KEYS.entries())
@@ -1006,6 +1006,11 @@ export class Pickadoll {
 
   // a key or a button runs its command through the registry, as a typed line does, so the hooks see it too. The line
   // that comes back is for the console: here the HUD shows what changed
+  /** H on foot (main.ts): to Hands, or back to the weapon held last, as the `holster` command. */
+  holsterFromKey() {
+    this.runFromInput(LAB_COMMANDS.HOLSTER);
+  }
+
   private runFromInput(command: LabCommand, word?: string) {
     this.g.commands.run(word ? command + ' ' + word : command, 'input');
   }

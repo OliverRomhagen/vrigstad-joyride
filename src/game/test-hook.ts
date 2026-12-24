@@ -83,6 +83,8 @@ export interface TestHookDeps {
     };
     readonly steps: number;
     readonly otherCars: { readonly heard: number; readonly started: number };
+    /** whether the horn of the car you drive sounds now (horn-sound.ts) */
+    readonly honking: boolean;
     readonly ownEngine: boolean;
     readonly music: { readonly piece: string; readonly sting: string | null; readonly bar: number } | null;
     readonly placedMusic: { readonly heard: string | null; readonly sources: number };
