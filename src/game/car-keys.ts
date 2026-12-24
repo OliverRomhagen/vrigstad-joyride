@@ -15,7 +15,7 @@ export const BASS_BOX_KEYS = {
  * the brake (a toy's brake or motor off), run (the helicopter's down, either Shift) and the view switch.
  */
 export const GAME_KEY = {
-  BRAKE: { CODE: 'Space', LABEL: 'Space' },
-  RUN: { CODE: 'ShiftLeft', RIGHT_CODE: 'ShiftRight', LABEL: 'Shift' },
-  VIEW: { CODE: 'KeyV', LABEL: 'V' },
+  BRAKE: { CODES: ['Space'], LABEL: 'Space' },
+  RUN: { CODES: ['ShiftLeft', 'ShiftRight'], LABEL: 'Shift' },
+  VIEW: { CODES: ['KeyV'], LABEL: 'V' },
 } as const;
