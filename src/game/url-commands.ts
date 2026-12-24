@@ -21,6 +21,7 @@ import { Connector, NetParam } from './net/connector-names';
 import { TOY_HITS_PARAM, ToyHits } from './net/room-rules';
 import { GPU_PARAM, GpuBackend } from './render/gpu-backend';
 import { SETTINGS, SettingKind, wordOf } from './settings.svelte';
+import { LOADING_PARAM, LoadingScenario } from './sim/loading-scenarios';
 import { CHARACTER_PARAM, PLAYABLE_ORDER } from './sim/playable';
 
 export interface UrlCommandDeps {
@@ -94,6 +95,7 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
       help: 'tint by evidence, source or context, show coords, outline plots or record frame times (with dev); several with commas',
     },
     { key: 'vehicle', values: vehicleIds, help: 'the car parked at Torget' },
+    { key: LOADING_PARAM, values: Object.values(LoadingScenario), help: 'play the load slow or failing, in dev mode' },
     { key: 'space', values: Object.values(SpaceSetting), help: 'no sound coming back off the houses' },
     {
       key: 'place',

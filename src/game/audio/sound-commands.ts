@@ -22,6 +22,7 @@ const MIDDLE: InputShares = {
   [GAME_INPUT.SPARK]: 0,
   [GAME_INPUT.STARTER]: 0, // an engine running, not being started
   [GAME_INPUT.KICK]: 0, // nor kicked by a boost: held, the kick is a thump that never stops
+  [GAME_INPUT.YELP]: 0, // a siren wailing, not half yelping
   [GAME_INPUT.HARD]: 1,
   [GAME_INPUT.GRAVEL]: 0,
   [GAME_INPUT.GRASS]: 0,

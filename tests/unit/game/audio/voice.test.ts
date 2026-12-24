@@ -161,6 +161,35 @@ describe('Voice', () => {
     for (const node of sources(ctx)) expect(node.stopAt).toBeNull();
   });
 
+  it('wires into a detune: an input takes the detune over, keeping the ratio, and an LFO adds to it', () => {
+    const bent = definePatch({
+      modules: {
+        doppler: { kind: KIND.INPUT, input: GAME_INPUT.APPROACH, toMin: -200, toMax: 200, curve: CURVE.LINEAR },
+        drift: { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.05, depth: 100 },
+        tone: { kind: KIND.OSCILLATOR, wave: WAVE.SQUARE, frequencyHz: 1000, detuneCents: 50, ratio: 2 },
+        other: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 300, detuneCents: 30 },
+        level: { kind: KIND.GAIN, gain: 0.5 },
+      },
+      wires: [
+        { from: 'doppler', to: 'tone', knob: KNOB.DETUNE_CENTS },
+        { from: 'drift', to: 'other', knob: KNOB.DETUNE_CENTS },
+        { from: 'tone', to: 'level' },
+        { from: 'other', to: 'level' },
+        { from: 'level', to: OUT },
+      ],
+      isLoop: true,
+      mix: FLAT,
+    });
+    const { ctx, voice } = voiceOf(bent);
+    const [, tone, other] = ctx.of('oscillator');
+    expect(tone.detune.value).toBeCloseTo(1200); // the input replaces the 50 cents, the octave up stays
+    expect(other.detune.value).toBe(30); // an LFO adds to the detune's own value
+    expect(ctx.made.some(n => n.to.includes(other.detune))).toBe(true); // through the drift's depth
+    voice.start(0, { [GAME_INPUT.APPROACH]: 0.75 });
+    const doppler = ctx.of('constant').find(n => n.to.includes(tone.detune));
+    expect(doppler?.offset.target).toBeCloseTo(100);
+  });
+
   it('follows the game’s values while it plays, dropping the glide of the frame before', () => {
     const { ctx, voice } = voiceOf(hum);
     voice.start(0);

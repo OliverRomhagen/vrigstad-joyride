@@ -28,7 +28,7 @@ function buildStamp(): string {
   }
 }
 
-// The fonts (src/fonts/barlow.ts) stay files beside the page instead of being inlined like every other asset: a browser
+// The fonts (src/fonts/families.ts) stay files beside the page instead of being inlined like every other asset: a browser
 // downloads only the weights a page draws with, while inlined it would download every weight, in both formats.
 // Listed after viteSingleFile and enforced post like it, so it runs after the config hook that inlines everything.
 function fontsAsFiles(): Plugin {
@@ -164,6 +164,87 @@ function siteLabelInTitle(): Plugin {
   };
 }
 
+// What a shared link to the game or the map shows (Open Graph, X's large card), and the page's address on the live site, as
+// the wiki's pages have them (wiki/src/routes/+layout.svelte): the share card is the live site's, from tools/trailer/share-card.js.
+// A labelled build (a preview, the playtest, the dev server) says noindex instead of naming the live page as its original.
+const SHARE: Record<
+  string,
+  {
+    path: string;
+    title: string;
+    description: string;
+  }
+> = {
+  'index.html': {
+    path: 'play/',
+    title: 'Play Vrigstad Joyride',
+    description:
+      'Drive a borrowed Volvo 240 through the real village of Vrigstad, Sweden, and outrun the police. Free in your browser.',
+  },
+  'map.html': {
+    path: 'play/map.html',
+    title: 'Vrigstad in 3D',
+    description:
+      'The village of Vrigstad, Sweden, in 3D: every building and street, from OpenStreetMap and elevation data.',
+  },
+};
+function shareTags(): Plugin {
+  let label = '';
+  const site = `https://${readFileSync(new URL('CNAME', import.meta.url), 'utf8').trim()}/`;
+  return {
+    name: 'share-tags',
+    configResolved(config) {
+      label = process.env.SITE_LABEL || (config.command === 'serve' ? 'Dev' : '');
+    },
+    transformIndexHtml: (html, ctx) => {
+      const share = SHARE[ctx.filename.split('/').pop() ?? ''];
+      if (!share) return html;
+      const url = `${site}${share.path}`;
+      const meta = (key: string, value: string) => ({
+        tag: 'meta',
+        attrs: {
+          [key.startsWith('og:') ? 'property' : 'name']: key,
+          content: value,
+        },
+      });
+      return {
+        html,
+        tags: [
+          label
+            ? {
+                tag: 'meta',
+                attrs: {
+                  name: 'robots',
+                  content: 'noindex',
+                },
+              }
+            : {
+                tag: 'link',
+                attrs: {
+                  rel: 'canonical',
+                  href: url,
+                },
+              },
+          meta('description', share.description),
+          meta('og:title', share.title),
+          meta('og:description', share.description),
+          meta('og:type', 'website'),
+          meta('og:site_name', 'Vrigstad Joyride'),
+          meta('og:url', url),
+          meta('og:image', `${site}media/share-card.jpg`),
+          meta('og:image:width', '1200'),
+          meta('og:image:height', '630'),
+          meta(
+            'og:image:alt',
+            'A red Volvo 240 ahead of three police cars on a village street, beside the title Vrigstad Joyride',
+          ),
+          meta('twitter:card', 'summary_large_image'),
+        ],
+      };
+    },
+  };
+}
+
 // The pages live in src/ (index.html is the game, map.html the map). Each page builds to one file in dist/, with
 // everything but the fonts and Rapier inlined, which CI deploys to GitHub Pages (.github/workflows/pages.yml).
 export default defineConfig({
@@ -190,5 +271,6 @@ export default defineConfig({
     rapierAsFile(),
     builderSave(),
     siteLabelInTitle(),
+    shareTags(),
   ],
 });

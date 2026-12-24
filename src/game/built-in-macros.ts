@@ -22,6 +22,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   { name: 'noon', lines: 'time noon; time hold', help: 'midday light, the clock held' },
   { name: 'calm', lines: 'god on; stars 0', help: 'no harm, and the police called off' },
   { name: 'chase', lines: 'god on; stars 3', help: 'three stars to drive from, without getting caught' },
+  // in the Volvo by Torget with all three police cars on their way, unable to be caught: to hear their sirens come and
+  // go, wailing far off and yelping on your tail (#1426)
+  {
+    name: 'police-chase',
+    lines: 'god on; car volvo240; enter; stars 3',
+    help: 'in the Volvo with three police cars on their way, sirens going, and god mode so they never catch you',
+    showcase: true,
+  },
   {
     name: 'build',
     lines: 'build on',

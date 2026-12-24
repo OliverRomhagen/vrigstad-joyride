@@ -84,7 +84,8 @@ const GRAZE_S = 4,
   WALK_SPREAD_S = 4; // walking lasts this long and up to this much more (s)
 export const FLEE_S = 4; // how long a hit moose bolts for (s)
 export const HIT_COOL_S = 1.5; // how long one moose waits before it can be hit again (s)
-export const MOOSE_HIT_KEEP = 0.55; // share of a car's speed kept after it hits a moose: a hard, brake-like slowdown
+/** The share of a car's speed it keeps after it hits a moose (0–1): a hard, brake-like slowdown. */
+export const MOOSE_HIT_KEEP = 0.55;
 export const SHORE_BAND_M = 18; // how near water counts as lakeside (m)
 const SHORE_PROBES = 8,
   SHORE_STEP_M = 3; // directions probed for water, and the step along each (m)

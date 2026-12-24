@@ -10,14 +10,17 @@ import { RadioEvent, withRadio } from './sim/police-radio';
 import { alertPoliceEyes, newPoliceEyes, type PoliceEyes, stepPoliceEyes } from './sim/police-sight';
 import type { ClearLine, Noises } from './sim/senses';
 
-export const MAX_STARS = 3; // one police car per star
+/** The most stars you can have: each star sends one police car. */
+export const MAX_STARS = 3;
 const SPAWN_MIN_M = 200,
   SPAWN_MAX_M = 480,
   SPAWN_TRIES = 60; // a police car starts on a road this far from you (m); after this many misses, on any road
 // stay further than this from every police car for this long (s) to lose them; the stars show it after EVADE_SHOW_S. The
 // marketing page's getaway (wiki/src/lib/landing/chase.ts) loses them by the same rule.
-export const EVADE_DIST_M = 170,
-  EVADE_S = 18;
+/** How far from every police car you must stay to lose them (m). */
+export const EVADE_DIST_M = 170;
+/** How long you must stay that far from them to lose them (s). */
+export const EVADE_S = 18;
 export const EVADE_SHOW_S = 2;
 const BUST_DIST_M = 7.5,
   BUST_SPEED_MS = 2.5,
@@ -43,6 +46,7 @@ type Point = { x: number; z: number };
 /** A police car, as the chase sees it. `rev` > 0 while it backs out, steering `revSteer`; `stuck` is how long it has been stuck (s); `dmg` is its damage (health.ts). */
 export interface PoliceCar extends Point {
   h: number;
+  vh: number; // its line of travel (Car.vh), which leaves h in a slide
   flat?: number; // a burst tyre (Car.flat): fotanglar or a shot put the car out of the chase
   v: number;
   rev: number;
@@ -52,7 +56,8 @@ export interface PoliceCar extends Point {
 }
 
 /** A police car out of the chase: wrecked, or on a burst tyre, which it pulls over for rather than limp after you. */
-export const outOfChase = (c: PoliceCar) => wrecked(c) || (c.flat !== undefined && c.flat !== NO_FLAT);
+export const outOfChase = (c: Pick<PoliceCar, 'dmg' | 'flat'>) =>
+  wrecked(c) || (c.flat !== undefined && c.flat !== NO_FLAT);
 
 /**
  * What the police need to see you rather than know where you are (#1124; the lab `heist`, #1722). Without it they always

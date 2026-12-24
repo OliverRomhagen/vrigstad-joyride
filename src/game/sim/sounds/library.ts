@@ -12,6 +12,7 @@ import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { kioskHatchUp, kioskKnock } from './kiosk-back';
 import { kioskShutterDown, kioskShutterUp } from './kiosk-shutter';
 import { BUS, definePatch, OUT, type Patch, PRIORITY } from './patch';
+import { radioSquelch, siren } from './siren';
 import { STEPS, StepGround, stepLand } from './steps';
 import { turboKickBlue, turboKickOrange, turboLevelUpBlue, turboLevelUpOrange } from './turbo';
 import { tyres } from './tyres';
@@ -346,6 +347,10 @@ export const SOUND = {
   ENGINE_START: 'engine-start',
   /** the engine switched off as you get out */
   ENGINE_OFF: 'engine-off',
+  /** a police car's siren, from each car in the chase (siren.ts) */
+  SIREN: 'siren',
+  /** the police radio keyed as one of its lines shows (siren.ts) */
+  RADIO_SQUELCH: 'radio-squelch',
   /** a car hitting a wall or another car */
   CRASH: 'crash',
   /** the same, when the hit cracks a car's glass */
@@ -476,6 +481,9 @@ export const SOUNDS = {
   [SOUND.PROP_WOOD]: IMPACTS[IMPACT.WOOD],
   [SOUND.PROP_SOFT]: IMPACTS[IMPACT.SOFT],
   [SOUND.SPLASH]: IMPACTS[IMPACT.SPLASH],
+  // the police in the chase, from each car (siren.ts)
+  [SOUND.SIREN]: siren,
+  [SOUND.RADIO_SQUELCH]: radioSquelch,
   // the car's wheels and its turbo, beside the engine and the squeal (turbo.ts, wheels.ts)
   [SOUND.TURBO_KICK_BLUE]: turboKickBlue,
   [SOUND.TURBO_KICK_ORANGE]: turboKickOrange,
