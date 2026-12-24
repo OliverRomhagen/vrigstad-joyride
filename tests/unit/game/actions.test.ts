@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ACTION_REFUSAL, Actions, type ActionsDeps } from '#game/actions';
 import { type Car, CarMode } from '#game/cars';
+import { KioskSide } from '#game/cast/kiosk-keeper';
 import type { Cat } from '#game/cats';
 import { Commands, refuse } from '#game/commands';
 import { FINE_PER_STAR_KR } from '#game/economy';
@@ -8,6 +9,8 @@ import { EmoteId, type Emoting, startEmote } from '#game/emotes';
 import { HP_MAX } from '#game/health';
 import type { Door, Place } from '#game/places';
 import { HOME } from '#game/player';
+import { ToyKind } from '#game/rc-lab';
+import { BassBoxMode } from '#game/sim/parts/bass-box';
 import { toastSecs } from '#game/sim/toast-secs';
 import { newGameState, newViewState } from '#game/state';
 import { throwDriver } from '#game/thrown-driver';
@@ -25,6 +28,7 @@ const parked = (o: Partial<Car> = {}) =>
     owned: false,
     type: 'volvo',
     T: { name: 'Volvo' },
+    parts: {},
     slip: 0,
     drift: 0,
     boost: 0,
@@ -45,6 +49,7 @@ function actions(
     inside?: Place | null;
     cat?: Cat | null;
     menuOpen?: boolean;
+    plateOpen?: boolean; // defaults to menuOpen: the open screen is the menu plate
     skroten?: boolean;
     owner?: boolean;
     dog?: boolean;
@@ -53,12 +58,14 @@ function actions(
     kr?: number;
     remote?: (calls: string[]) => ActionsDeps['remote']; // the RC toys' remotes (lab rc), recording into calls
     box?: { on: boolean; near: boolean }; // a bass box you man, or stand at the tail of (lab crews)
+    pickup?: boolean; // an item lying in reach, which E takes (the shovel)
   } = {},
 ) {
   const calls: string[] = [],
     screens: string[] = [],
     cardSecs: (number | undefined)[] = [],
     settled = { n: 0 },
+    stowed = { n: 0 }, // times getting into a car put away what you held
     down = { on: false }; // knocked flat (sim/knockdown.ts)
   const game = { ...newGameState(), started: true },
     view = newViewState(0, 0);
@@ -104,6 +111,7 @@ function actions(
     wallet,
     commands,
     menuOpen: () => !!o.menuOpen,
+    plateOpen: () => o.plateOpen ?? !!o.menuOpen,
     showPlayer: v => {
       mesh.visible = v;
     },
@@ -148,6 +156,7 @@ function actions(
     driverOut: () => void calls.push('driverOut'),
     replaceTaken: () => void calls.push('traffic'),
     drawStolen: () => void calls.push('stolen ' + game.stolen),
+    stowForCar: () => void stowed.n++,
     drawHealth: () => {},
     titleCard: (t, msg, secs) => {
       calls.push('title card ' + t);
@@ -158,6 +167,18 @@ function actions(
     radio: () => '', // silent: the radio's own tests are in sim/police-radio.test.ts
     pickLine: a => a[0],
     caught: () => void calls.push('caught'),
+    pickup: o.pickup
+      ? {
+          // as the real one, which offers nothing in a car (main.ts nearPickup)
+          get offer() {
+            return game.inCar ? null : { label: 'Take the shovel', run: 'pick-up' };
+          },
+          press: () => {
+            calls.push('pickup');
+            return true;
+          },
+        }
+      : null,
     abandonHeist: () => void calls.push('abandon'),
     settleMoves: () => void settled.n++,
     remote: o.remote?.(calls) ?? null,
@@ -166,6 +187,7 @@ function actions(
           get on() {
             return !!o.box?.on;
           },
+          mode: BassBoxMode.MUSIC,
           near: () => !!o.box?.near,
           climb: () => void calls.push('climb'),
           leave: () => void calls.push('get down'),
@@ -174,6 +196,16 @@ function actions(
     get knockedDown() {
       return down.on;
     },
+    kioskSide: KioskSide.DAY,
+    wandOut: false,
+    endWand: () => void calls.push('wand away'),
+    skrotenHere: () => o.skroten !== undefined, // on his ring: skroten says whether he makes an offer there
+    skrotenBuys: () => false,
+    skrotenLiftRepairKr: () => null,
+    skrotenDeals: () => true,
+    coarse: false,
+    inDriverSeat: false,
+    hasDriverSeat: false,
   };
   const a = new Actions(g);
   a.registerCommands(commands);
@@ -186,6 +218,7 @@ function actions(
     screens,
     cardSecs,
     settled,
+    stowed,
     down,
     game,
     view,
@@ -329,6 +362,11 @@ describe('Actions.action', () => {
     // nothing in your hands' reach; the helicopter on a roof or in the air within its range
     const remote = (calls: string[]) => ({
       steering: null,
+      prompt: null,
+      plate: null,
+      buildPrompt: null,
+      rangePrompt: 'Fly the RC helicopter',
+      nearM: null,
       press: () => false,
       pressFromRange: () => {
         calls.push('heli from range');
@@ -527,23 +565,45 @@ describe('enter and exit as commands', () => {
     expect(t.ran).toEqual(['enter from input', 'exit from input']);
   });
 
-  it('getting into a car stows what you hold, and you still own it', () => {
+  it('getting into a car puts away what you hold (the rule is sim/inventory.ts stowForCar)', () => {
     const t = actions({ cars: [parked()] });
-    t.game.inventory = { counts: { shovel: 1 }, held: 'shovel' };
     t.a.action();
     expect(t.game.inCar).toBe(true);
-    expect(t.game.inventory).toEqual({ counts: { shovel: 1 }, held: null });
+    expect(t.stowed.n).toBe(1);
   });
 
-  it('E runs no command for what is not getting in or out of a car', () => {
+  it('E at an item lying in reach takes it, before a car beside it', () => {
+    const t = actions({ cars: [parked()], pickup: true });
+    t.a.action();
+    expect(t.calls).toContain('pickup');
+    expect(t.game.inCar).toBe(false);
+    expect(t.ran).toEqual(['pick-up from input']);
+  });
+
+  it('pick-up refuses with nothing in reach, from up on a roof, inside a safehouse and in a car (#339)', () => {
+    expect(actions().commands.execute('pick-up', 'test')).toMatchObject({ ok: false, code: 'not-in-reach' });
+    const roof = actions({ pickup: true });
+    roof.game.onRoof = true;
+    expect(roof.commands.execute('pick-up', 'test')).toMatchObject({ ok: false, code: ACTION_REFUSAL.ON_ROOF });
+    const inside = actions({ pickup: true, inside: { kind: 'safe', name: 'Göransgatan', x: 0, z: 0 } as Place });
+    expect(inside.commands.execute('pick-up', 'test').ok).toBe(false);
+    const driving = actions({ cars: [parked()], pickup: true });
+    expect(driving.commands.execute('enter', 'test').ok).toBe(true);
+    expect(driving.commands.execute('pick-up', 'test')).toMatchObject({ ok: false, code: 'already-driving' });
+    expect([...roof.calls, ...inside.calls, ...driving.calls]).not.toContain('pickup');
+  });
+
+  it('E runs the command its offer names: the price of a car for sale, Skroten on his ring, and none for nothing', () => {
     const t = actions({ cars: [parked({ saleKr: 2000 })] });
     t.a.action(); // Plåt-Pelle's price
-    actions().a.action(); // nothing in reach
+    const none = actions();
+    none.a.action(); // nothing in reach
     const onRing = actions({ cars: [parked()], skroten: true });
     onRing.a.action();
     onRing.a.action(); // Skroten's offer
-    expect(t.ran).toEqual([]);
-    expect(onRing.ran).toEqual(['enter from input']);
+    expect(t.ran).toEqual(['price from input']);
+    expect(none.ran).toEqual([]);
+    expect(onRing.ran).toEqual(['enter from input', 'skroten from input']);
   });
 
   it('a hook that refuses the command keeps you on foot, and E shows its reason', () => {
@@ -639,6 +699,18 @@ describe('enter and exit as commands', () => {
     expect(t.calls).not.toContain('skroten');
   });
 
+  it('a typed skroten refuses while you roll, as E offers nothing then', () => {
+    const c = parked(),
+      t = actions({ cars: [c], skroten: true });
+    t.commands.run('enter');
+    c.v = 20;
+    expect(t.commands.execute('skroten')).toMatchObject({ ok: false, code: ACTION_REFUSAL.TOO_FAST });
+    expect(t.calls).not.toContain('skroten');
+    c.v = 0;
+    expect(t.commands.execute('skroten')).toMatchObject({ ok: true });
+    expect(t.calls).toContain('skroten');
+  });
+
   it('names each refusal, so code never has to match the sentence', () => {
     const code = (o: Parameters<typeof actions>[0], line: string, before?: (t: ReturnType<typeof actions>) => void) => {
       const t = actions(o);
@@ -677,7 +749,7 @@ describe('enter and exit as commands', () => {
     expect(t.calls).toEqual([]);
   });
 
-  it('both take no words, run outside dev mode and explain themselves', () => {
+  it('both take no words, run outside dev mode and explain themselves, as every command E runs does', () => {
     const t = actions();
     expect(t.commands.run('enter now')).toBe('Too many words. Usage: enter');
     expect(t.commands.run('help exit')).toBe(
@@ -685,7 +757,123 @@ describe('enter and exit as commands', () => {
     );
     const players = new Commands({ allowed: access => access === 'player' });
     new Actions(t.deps).registerCommands(players);
-    expect(players.names()).toEqual(['enter', 'exit', 'help']);
+    // and the rest of what E does, each a command of its own (action-offers.ts)
+    expect(players.names()).toEqual([
+      'climb',
+      'close-menu',
+      'enter',
+      'exit',
+      'gateway',
+      'get-down',
+      'go-outside',
+      'hang-out',
+      'help',
+      'hide',
+      'knock',
+      'pet-cat',
+      'pet-dog',
+      'pick-up',
+      'price',
+      'put-away-wand',
+      'remote',
+      'shop',
+      'skroten',
+      'talk-keeper',
+      'talk-pelle',
+    ]);
+  });
+});
+
+describe('what E does, as commands typed or run by a script', () => {
+  it('acts only on what is in reach, and names the refusal when nothing is', () => {
+    const away = actions();
+    for (const line of ['pet-dog', 'talk-pelle', 'hide', 'shop', 'pet-cat', 'knock', 'price', 'climb', 'remote'])
+      expect(away.commands.execute(line, 'test')).toMatchObject({ ok: false, code: 'not-in-reach' });
+    expect(away.calls).toEqual([]);
+    const near = actions({ dog: true, owner: true });
+    expect(near.commands.execute('pet-dog', 'test').ok).toBe(true);
+    expect(near.commands.execute('talk-pelle', 'test').ok).toBe(true);
+    expect(near.calls).toEqual(['dog', 'owner']);
+  });
+
+  it('runs the same rule E does: a safehouse door, the kiosk, a menu', () => {
+    const house = { kind: 'safe', name: 'Göransgatan', x: 0, z: 0 } as Place,
+      kiosk = { kind: 'kiosk', name: 'Kiosken', x: 0, z: 0 } as Place;
+    const at = actions({ place: house });
+    at.commands.execute('hide', 'test');
+    const shop = actions({ place: kiosk });
+    shop.commands.execute('shop', 'test');
+    const menu = actions({ menuOpen: true });
+    menu.commands.execute('close-menu', 'test');
+    expect([...at.calls, ...shop.calls, ...menu.calls]).toEqual(['enter Göransgatan', 'kiosk', 'closeMenu']);
+  });
+
+  it('refuses on a roof what is below, and behind an open menu all but closing it, as enter does', () => {
+    const kiosk = { kind: 'kiosk', name: 'Kiosken', x: 0, z: 0 } as Place,
+      t = actions({ place: kiosk, cat: { owned: true, name: 'Misse' } as Cat });
+    t.game.onRoof = true;
+    expect(t.commands.execute('shop', 'test')).toMatchObject({ ok: false, code: ACTION_REFUSAL.ON_ROOF });
+    t.game.onRoof = false;
+    const menu = actions({ cat: { owned: true, name: 'Misse' } as Cat, menuOpen: true });
+    expect(menu.commands.execute('hang-out', 'test')).toMatchObject({ ok: false, code: ACTION_REFUSAL.MENU_OPEN });
+    expect(menu.commands.execute('close-menu', 'test').ok).toBe(true);
+    expect([...t.calls, ...menu.calls]).toEqual(['closeMenu']);
+  });
+
+  it('closes only the menu plate: behind the garage or the pause menu, E does nothing and close-menu refuses', () => {
+    const garage = actions({ cat: { owned: true } as Cat, menuOpen: true, plateOpen: false });
+    garage.a.action();
+    expect(garage.commands.execute('close-menu', 'test')).toMatchObject({ ok: false, code: 'menu-open' });
+    expect(garage.calls).toEqual([]);
+  });
+
+  it('remote takes no toy from up on a roof, but puts the remote down there (lab rc)', () => {
+    let steering: ToyKind | null = null;
+    const remote = (calls: string[]) => ({
+      get steering() {
+        return steering;
+      },
+      prompt: 'Take the remote',
+      nearM: null,
+      plate: null,
+      buildPrompt: null,
+      rangePrompt: null,
+      press: () => {
+        calls.push(steering ? 'put down' : 'take');
+        steering = steering ? null : ToyKind.CAR;
+        return true;
+      },
+      pressFromRange: () => false,
+    });
+    const t = actions({ remote });
+    t.game.onRoof = true;
+    expect(t.commands.execute('remote', 'test')).toMatchObject({ ok: false, code: ACTION_REFUSAL.ON_ROOF });
+    expect(t.calls).toEqual([]);
+    steering = ToyKind.CAR;
+    expect(t.commands.execute('remote', 'test').ok).toBe(true);
+    expect(t.calls).toEqual(['put down']);
+    t.game.onRoof = false;
+    t.game.inCar = true;
+    expect(t.commands.execute('remote', 'test')).toMatchObject({ ok: false, code: ACTION_REFUSAL.ALREADY_DRIVING });
+    expect(t.calls).toEqual(['put down']);
+  });
+
+  it('puts the wand away on E whatever holds you, knocked flat too', () => {
+    const t = actions();
+    (t.deps as { wandOut: boolean }).wandOut = true;
+    t.down.on = true;
+    t.a.action();
+    expect(t.calls).toEqual(['wand away']);
+  });
+
+  it('refuses before Start and while knocked flat, as enter does', () => {
+    const t = actions({ dog: true });
+    t.game.started = false;
+    expect(t.commands.execute('pet-dog', 'test')).toMatchObject({ ok: false, code: ACTION_REFUSAL.NOT_STARTED });
+    t.game.started = true;
+    t.down.on = true;
+    expect(t.commands.execute('pet-dog', 'test')).toMatchObject({ ok: false, code: ACTION_REFUSAL.KNOCKED_DOWN });
+    expect(t.calls).toEqual([]);
   });
 });
 

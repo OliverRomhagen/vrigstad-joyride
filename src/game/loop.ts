@@ -1,6 +1,7 @@
 // The main loop: every frame it reads the controls, moves the player (or their car), steps traffic, pedestrians, cats
 // and the police, places the camera, updates the HUD and renders. Also the Start button and fitting the canvas.
 // DOM over the canvas. Moved from src/game/main.ts (#177); main.ts passes in the modules it steps.
+
 import type * as THREE from 'three';
 import type { WorldBounds } from '#world/data';
 import { clamp } from '#world/math';
@@ -9,6 +10,7 @@ import type { Cat } from './cats';
 import { type Emoting, stepEmote } from './emotes';
 import { CRASH_COOL_S, type Health, impactSpeed, regen, runOverHurt } from './health';
 import type { Input } from './input';
+import type { Swing } from './melee';
 import type { Npc } from './pedestrians';
 import type { Places } from './places';
 import {
@@ -65,11 +67,13 @@ export interface GameLoopDeps {
   game: GameState;
   view: ViewState;
   player: PlayerState & Emoting & { mesh: Person };
-  pose: Pick<PlayerPose, 'walk' | 'emote' | 'wand' | 'remote' | 'down'>; // the player's arms and legs
+  pose: Pick<PlayerPose, 'walk' | 'emote' | 'wand' | 'remote' | 'down' | 'carry' | 'swing'>; // the player's arms and legs
   /** you knocked over on foot (sim/knockdown.ts): down, you neither walk nor jump */
   knockdown: Knockdown;
   /** how far below level you hold the cat wand out, playing with your cat (rad, cat-wand.ts); null when you don't */
   readonly wandArmRad: number | null;
+  readonly carried?: string | null; // the item you carry on foot (#339), or null
+  readonly swing?: Readonly<Swing> | null; // a melee move under way (lab melee, #2185), drawn over an emote and the walk
   health: Health;
   input: Pick<Input, 'keys' | 'joy' | 'lockMouse'>;
   places: Pick<Places, 'inside'>;
@@ -115,7 +119,7 @@ export interface GameLoopDeps {
   npcs: readonly Npc[];
   // drawing: once a frame, in this order
   drawCarAt(c: Car, at: Readonly<Pose>): void; // puts the car's meshes at a pose between two steps
-  updatePlaces(dt: number): void; // spins the places' gems
+  updatePlaces(dt: number): void; // lights and moves the marks where E does something
   updateDriftFx(dt: number, c: Car | null, at: Readonly<Pose>): void; // at: where c is drawn
   updateLights(): void; // draws the street lamps (stepped with the day, in stepDay) and the lit windows, for the time of day: before the cars, whose lamps follow the same dark
   updateVehicles(T: Point, dt: number): void;
@@ -598,13 +602,15 @@ export class GameLoop {
         fallen = downShare(g.knockdown),
         pose = fallen
           ? g.pose.down(fallen)
-          : e
-            ? g.pose.emote(e.id, e.t)
-            : g.wandArmRad !== null
-              ? g.pose.wand(now / 1000, g.wandArmRad)
-              : g.remote?.steering
-                ? g.pose.remote(now / 1000)
-                : g.pose.walk(player.phase, air),
+          : g.swing
+            ? g.pose.swing(g.swing.move, g.swing.k, g.carried ?? null)
+            : e
+              ? g.pose.emote(e.id, e.t)
+              : g.wandArmRad !== null
+                ? g.pose.wand(now / 1000, g.wandArmRad)
+                : g.remote?.steering
+                  ? g.pose.remote(now / 1000)
+                  : (g.carried && g.pose.carry(g.carried, player.phase, air)) || g.pose.walk(player.phase, air),
         m = player.mesh,
         size = m.scale.y, // a character drawn smaller than the box person (?character=lillebror) sits and bobs to scale
         poseLift = pose.lift * size,

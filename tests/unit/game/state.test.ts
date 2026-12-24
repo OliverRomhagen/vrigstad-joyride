@@ -12,7 +12,7 @@ describe('newGameState', () => {
       lastCar: null,
       jumpQ: false,
       stolen: 0,
-      inventory: { counts: {}, held: null }, // nothing owned, empty hands
+      inventory: { counts: {}, held: null, lastHeld: null }, // nothing owned, empty hands, nothing put away
       clockS: 0,
       titleCardT: 0, // no title card holds you
       titleCardShowT: 0, // and none is on screen

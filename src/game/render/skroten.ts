@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BoxPart } from '#game/box-part';
 import { PLAT_PELLE, PLAT_PELLE_WALKING, PLAT_PELLE_WORKING } from '#game/cast/plat-pelle';
+import { MARK_COLOUR, MarkPurpose } from '#game/interactions';
 import { SKROTEN_HOURS } from '#game/opening-hours';
 import {
   CONTAINERS,
@@ -39,10 +40,10 @@ import { col, srgb } from '#world/three-legacy';
 import { oilTexture } from './car-damage';
 import { type CastWalker, castPose, castWalker } from './cast-mesh';
 import { CastStride, type StrideStyle } from './cast-stride';
+import { MARK_RING_WIDTH_M, markRingMaterial } from './ground-ring';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
 import { blob, blobParts, boxGeo, cached, carGeo, mergeGeo, paintMat } from './models';
-import { ringMaterial, SKROT_COLOUR } from './places';
 import { smooth } from './pose-blend';
 import { HAND_FONT } from './price-tags';
 import { type Pose, Smoothing } from './smoothing';
@@ -794,10 +795,10 @@ function leafMesh(groundY: (u: number, v: number) => number) {
   return mesh;
 }
 
-// an orange ring on the workshop's floor round the lift's bay, like the one on the yard, so you can see where to park to have the car
+// an orange mark ring on the workshop's floor round the lift's bay, like the one on the yard (render/ground-ring.ts), so you can see where to park to have the car
 // mended; inside the lift's posts
 function liftRing(ws: Workshop) {
-  const geo = new THREE.RingGeometry(LIFT_RING_M - 0.35, LIFT_RING_M, 40),
+  const geo = new THREE.RingGeometry(LIFT_RING_M - MARK_RING_WIDTH_M, LIFT_RING_M, 40),
     { x, z } = ws.bay,
     { a, bx, cz } = ws.floor;
   geo.rotateX(-Math.PI / 2);
@@ -805,14 +806,7 @@ function liftRing(ws: Workshop) {
   const pos = geo.getAttribute('position');
   for (let i = 0; i < pos.count; i++) pos.setY(i, bx * pos.getX(i) + cz * pos.getZ(i) + LIFT_RING_FLOAT_M);
   geo.computeVertexNormals();
-  const ring = new THREE.Mesh(
-    geo,
-    Object.assign(ringMaterial(SKROT_COLOUR), {
-      polygonOffset: true, // drawn over the floor it lies on, even far off where depth is coarse
-      polygonOffsetFactor: -4,
-      polygonOffsetUnits: -4,
-    }),
-  );
+  const ring = new THREE.Mesh(geo, markRingMaterial(MARK_COLOUR[MarkPurpose.CARS]));
   ring.position.set(x, a + bx * x + cz * z, z);
   ring.castShadow = ring.receiveShadow = false;
   return ring;

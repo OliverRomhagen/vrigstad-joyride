@@ -1,7 +1,7 @@
 {
   "fleet.spec.js › ?vehicle= loads and selects a model other than the default": 27,
   "fleet.spec.js › a failed GLB remains an explicitly failed procedural fallback": 29,
-  "grain.spec.js › grain covers canvas and UI, boils through resize, and preserves mouse/keyboard input": 84,
+  "grain.spec.js › grain covers canvas and UI, boils through resize, preserves mouse/keyboard input, and the Graphics settings switch and scale it": 84,
   "grain.spec.js › grain keeps CSS-pixel scale and touch controls on a high-DPR viewport, and holds still for reduced motion": 90,
   "multiplayer.spec.js › two pages swap WebRTC invite and reply codes through the panel": 78,
   "multiplayer.spec.js › two tabs in one room show each other, on foot and in a car": 78,

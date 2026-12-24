@@ -470,6 +470,9 @@ function drawer(dialog: HTMLDialogElement) {
   align-self: start;
   max-height: calc(100dvh - 5.25rem - 16px);
   overflow-y: auto;
+  /* room for the scrollbar kept whether it shows or not, so the links don't shift sideways when the filter shortens the list
+     until it fits */
+  scrollbar-gutter: stable;
   /* a scrolling box clips what is outside its padding: room for the links, which reach 10px out to the left, so their gold
      edge shows, with the list where it was */
   padding-left: 10px;
@@ -677,6 +680,7 @@ footer p {
   background: var(--panel);
   color: var(--cream);
   overscroll-behavior: contain;
+  scrollbar-gutter: stable; /* as the sidebar's: the list keeps its place while the filter changes its length */
 }
 .drawer::backdrop {
   background: #0009;

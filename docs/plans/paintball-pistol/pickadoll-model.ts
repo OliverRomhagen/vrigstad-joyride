@@ -62,8 +62,8 @@ const GLASS_OPACITY = 0.28;
 // a gas bottle's green, dark enough that it never reads as gegga's
 const GAS_GREEN = '#355e52';
 const KIOSK_RED = '#b3261e',
-  KIOSK_YELLOW = '#f2c230', // the kiosk's own (KIOSK_COLOUR in src/game/render/places.ts)
-  RUST = '#d2692f', // Skroten's (SKROT_COLOUR)
+  KIOSK_YELLOW = '#f2c230', // the kiosk's own (MARK_COLOUR's shop)
+  RUST = '#d2692f', // Skroten's (MARK_COLOUR's cars)
   SHEET = '#56616a',
   WELD = '#3a3a36',
   HUNTER_GREEN = '#2f4a2e',

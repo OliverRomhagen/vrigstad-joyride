@@ -35,7 +35,7 @@ export class HornSound {
     return this.voice !== null && !this.voice.isEnding;
   }
 
-  /** H went down: `car` is the one you drive, or null on foot, where H is the weapons' holster and the horn is silent. */
+  /** H went down: `car` is the one you drive, or null on foot, where H puts away what you hold or takes it out again (main.ts) and the horn is silent. */
   press(car: HornCar | null) {
     this.isHeld = true;
     if (!car || this.isHonking) return;

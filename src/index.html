@@ -19,7 +19,14 @@
   --display: "Saira Variable", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
   --body: "Barlow", "Helvetica Neue", Arial, sans-serif;
   color-scheme: dark;
+  /* every plate that scrolls (the menu, the kiosk's, the console, the garage, the bag) shares one scrollbar: a cream thumb
+     over 6:1 on the pause menu and over 3:1 on the see-through kiosk plate with white behind it, over a track that lets the
+     plate show. A browser without this keeps its own */
+  scrollbar-color: rgba(244, 241, 230, .6) transparent;
 }
+/* more contrast asked for: a solid cream thumb; in forced colours the system draws its own */
+@media (prefers-contrast: more) { :root { scrollbar-color: var(--ink) transparent; } :root #menu-panels { scrollbar-width: auto; } }
+@media (forced-colors: active) { :root { scrollbar-color: auto; } }
 /* no pinch or double-tap zoom anywhere on the page (#208); pan stays, so the intro can still scroll on a small phone */
 html, body { height: 100%; touch-action: pan-x pan-y; }
 body { background: var(--sky); color: var(--ink); font-family: var(--body); font-size: 14px; line-height: 1.4; overflow: hidden;
@@ -67,7 +74,7 @@ body { isolation: isolate; }
 #dmg b { width: 0; background: var(--gold); }
 #dmg.bad b { background: var(--alarm); }
 #hurt { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .7s ease-out; box-shadow: inset 0 0 150px 36px rgba(205, 28, 18, .8); }
-#clock, #mode-on, #kr, #pets, #menu, .lab-weapon, .bag { padding: 4px 10px; font: 500 13px var(--body); font-variant-numeric: tabular-nums; }
+#clock, #mode-on, #kr, #pets, #hands, #menu, .lab-weapon, .bag { padding: 4px 10px; font: 500 13px var(--body); font-variant-numeric: tabular-nums; }
 
 /* the night heist (lab heist, src/game/heist-hud.ts): under the hearts, whether you stand in light (an open eye) or in the
    dark (a shut one), and the heist's objective; over each patrol car a mark that fills from below as it grows suspicious,
@@ -181,7 +188,7 @@ body { isolation: isolate; }
 /* on touch, the prompt sits above the joystick and the pad, clear of them stacked two by two as the weapons have
    them (#947): at the bottom the prompt would lie over the Fire button, and a who chip over the joystick */
 @media (pointer: coarse) { #prompt { bottom: calc(172px + env(safe-area-inset-bottom, 0px)); } }
-#prompt kbd, #kmenu kbd, #pets kbd, #menu kbd, .lab-weapon kbd, .bag kbd { display: inline-block; min-width: 22px; text-align: center; background: var(--ink); color: #161c1a; border-radius: 3px; padding: 0 5px; margin-right: 6px; font: 700 15px var(--display); }
+#prompt kbd, #kmenu kbd, #pets kbd, #hands kbd, #menu kbd, .lab-weapon kbd, .bag kbd { display: inline-block; min-width: 22px; text-align: center; background: var(--ink); color: #161c1a; border-radius: 3px; padding: 0 5px; margin-right: 6px; font: 700 15px var(--display); }
 #kmenu { position: absolute; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); min-width: 230px; padding: 10px 12px 12px; pointer-events: auto;
   box-sizing: border-box; max-height: calc(100vh - 22px - 12px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px));
   max-height: calc(100dvh - 22px - 12px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px)); overflow-y: auto; overscroll-behavior: contain; }   /* a long menu (the lift's) scrolls on a short screen rather than run off its top */
@@ -220,7 +227,7 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 #toast { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); padding: 8px 16px; max-width: min(86vw, 520px); text-align: center;
   font: 500 15px var(--body); white-space: pre-line; transition: opacity .3s; }
 #toast.count { font: 700 34px/1.1 var(--display); padding: 4px 22px 6px; }   /* the count before a round at the range: Tre… Två… Ett… Eld! */
-#toast-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* each toast, said by a screen reader: always in the page, only emptied, since a live region shown and filled at once can be skipped */
+#toast-said, #hud-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* each toast, said by a screen reader: always in the page, only emptied, since a live region shown and filled at once can be skipped */
 #toast.win { font-weight: 600; box-shadow: 0 0 0 2px var(--gold); animation: pop .45s cubic-bezier(.3, 1.6, .5, 1); }
 @keyframes pop { from { transform: translateX(-50%) scale(.6); } to { transform: translateX(-50%) scale(1); } }
 #confetti { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -238,7 +245,8 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 
 #intro { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: auto; overflow: auto;
   background: linear-gradient(to top, rgba(12, 18, 16, .82), rgba(12, 18, 16, .25));
-  padding: 20px max(16px, env(safe-area-inset-right, 0px)) 20px max(16px, env(safe-area-inset-left, 0px)); }
+  padding: 20px max(16px, env(safe-area-inset-right, 0px)) 20px max(16px, env(safe-area-inset-left, 0px));
+  scrollbar-color: auto; }   /* the start screen is nearly clear at its top, over the sky, where a clear track would lose the thumb: the browser's own, with its own track */
 #card { width: min(100%, 460px); padding: 22px 24px 24px; background: var(--hud); border-radius: 6px; border-top: 6px solid var(--gold); }
 #card h1 { margin: 0; font: 700 clamp(44px, 12vw, 68px)/.9 var(--display); text-transform: uppercase; letter-spacing: -.02em; text-wrap: balance; }
 #card h1 span { color: var(--gold); }
@@ -289,17 +297,21 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 /* with the lab's Fire and Aim the pad has four buttons: on a narrow phone they stack two and two, Fire and Aim under the thumb, or Fire lies under the joystick */
 @media (max-width: 480px) { #pad.lab { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
 /* in a car View makes three buttons, which fit beside the joystick from 390 px, and Limiter or Hop (hydraulics, never with a Limiter) a fourth, which needs 458: stacked the same way.
-   With the lab in a car View makes five (546 px) and Limiter six (614 px). The RC helicopter's Down (lab rc) is a third the same way, beside Up and Use.
+   With the lab in a car View makes five (546 px) and Limiter six (614 px). The RC helicopter's Down (lab rc) and the cloak (lab powers) are each a third on foot the same way,
+   beside Brake and Use, and the two together a fourth: with the lab's Fire and Aim, five and six. Fire alone (the RC plane's guns, a bass box's handlebar), without the lab's
+   class, is a third the same way, and the cloak with it a fourth.
    Rules of their own, so a browser without :has() drops only these and keeps the lab's above */
-@media (max-width: 613px) { #pad.lab:has(#p-view:not([hidden])):has(#p-limiter:not([hidden]), #p-hop:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
-@media (max-width: 545px) { #pad.lab:has(#p-view:not([hidden]), #p-down:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
-@media (max-width: 480px) { #pad:has(#p-view:not([hidden])):has(#p-limiter:not([hidden]), #p-hop:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
-@media (max-width: 389px) { #pad:has(#p-view:not([hidden]), #p-down:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
-#pets, #menu, .lab-weapon, .bag { border: 0; cursor: pointer; pointer-events: auto; }
+@media (max-width: 613px) { #pad.lab:has(#p-view:not([hidden])):has(#p-limiter:not([hidden]), #p-hop:not([hidden])), #pad.lab:has(#p-down:not([hidden])):has(#p-cloak:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
+@media (max-width: 545px) { #pad.lab:has(#p-view:not([hidden]), #p-down:not([hidden]), #p-cloak:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
+@media (max-width: 480px) { #pad:has(#p-view:not([hidden])):has(#p-limiter:not([hidden]), #p-hop:not([hidden])), #pad:has(#p-down:not([hidden]), #p-fire):has(#p-cloak:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
+@media (max-width: 389px) { #pad:has(#p-view:not([hidden]), #p-down:not([hidden]), #p-cloak:not([hidden]), #p-fire) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
+#pets, #hands, #menu, .lab-weapon, .bag { border: 0; cursor: pointer; pointer-events: auto; }
+#hands[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--gold); }   /* in your hands: a ring, which a touch screen shows too, and not by colour alone */
+#hands[aria-pressed="true"] kbd { background: var(--gold); }
 .lab-weapon { display: inline-flex; align-items: center; touch-action: none; }   /* the key, the ammo's icon and its name, their middles level; a drag from the weapon button points into the wheel, not pans */
 .lab-weapon svg { width: 1.15em; height: 1.15em; margin-right: 5px; flex: none; opacity: .85; }
-#pets kbd, #menu kbd, .lab-weapon kbd, .bag kbd { font-size: 12px; min-width: 16px; padding: 0 4px; }
-@media (pointer: coarse) { #pets kbd, #menu kbd, .lab-weapon kbd, .bag kbd, .menu-resume kbd { display: none; } #pets, #menu, .lab-weapon, .bag { min-height: 44px; padding: 0 16px; } }   /* a finger-sized target */
+#pets kbd, #hands kbd, #menu kbd, .lab-weapon kbd, .bag kbd { font-size: 12px; min-width: 16px; padding: 0 4px; }
+@media (pointer: coarse) { #pets kbd, #hands kbd, #menu kbd, .lab-weapon kbd, .bag kbd, .menu-resume kbd { display: none; } #pets, #hands, #menu, .lab-weapon, .bag { min-height: 44px; padding: 0 16px; } }   /* a finger-sized target */
 #pause { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; background: rgba(8, 12, 11, .5); }
 /* The menu (#1471): one surface in two panes, the tabs in a darker rail with Resume at its foot (the way back, in the
    same place on every tab), and the open tab under a header that names it. One size for every tab, so switching
@@ -323,7 +335,7 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 .menu-head p:empty { display: none; }
 /* only the open tab's content scrolls, with room between it and the scrollbar */
 #menu-panels { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 12px 24px 24px;
-  scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: rgba(244, 241, 230, .22) transparent; }
+  scrollbar-gutter: stable; scrollbar-width: thin; }
 #menu-panels .fine { margin-top: 20px; font-size: 12px; line-height: 1.5; color: var(--dim); text-wrap: pretty; }
 /* Help's controls and About's details: rows, as the settings are */
 #menu-panels dl { margin: 0; display: grid; grid-template-columns: minmax(120px, auto) 1fr; font-size: 13px; }
@@ -475,7 +487,7 @@ body:is(.in-garage, .in-toy-workshop) #gl:active { cursor: grabbing; }
   <div id="fail" hidden>This game needs WebGL, which this browser or view does not provide.</div>
   <div id="ui">
     <div id="tl"><canvas id="mini" width="296" height="296" aria-label="Minimap"></canvas><div id="sign"><span id="street">Torget</span><small id="near"></small></div><div id="mode-on" class="plate" role="group" aria-label="Mode" hidden></div><div id="clock" class="plate" role="group" aria-label="Time of day"></div><button type="button" id="coords" class="plate" title="Copy a link to this spot" hidden><span></span><small></small></button></div>
-    <div id="tr"><div id="hp" class="plate" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i><b></b></i></div><div id="stars" class="plate" aria-label="Wanted level"></div><div id="gallery" class="plate" role="group" aria-label="Round at the range" hidden></div><div id="kr" class="plate"></div><div id="potato" class="plate" role="group" aria-label="Het potatis" hidden></div><button type="button" id="pets" class="plate" aria-keyshortcuts="P" hidden><kbd aria-hidden="true">P</kbd>Pets</button><button type="button" id="menu" class="plate" aria-keyshortcuts="Escape"><kbd aria-hidden="true">Esc</kbd>Menu<small class="build" id="build" aria-hidden="true"></small></button></div>
+    <div id="tr"><div id="hp" class="plate" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i><b></b></i></div><div id="stars" class="plate" aria-label="Wanted level"></div><div id="gallery" class="plate" role="group" aria-label="Round at the range" hidden></div><div id="kr" class="plate"></div><div id="potato" class="plate" role="group" aria-label="Het potatis" hidden></div><button type="button" id="pets" class="plate" aria-keyshortcuts="P" hidden><kbd aria-hidden="true">P</kbd>Pets</button><button type="button" id="hands" class="plate" hidden></button><button type="button" id="menu" class="plate" aria-keyshortcuts="Escape"><kbd aria-hidden="true">Esc</kbd>Menu<small class="build" id="build" aria-hidden="true"></small></button></div>
     <div id="bl"><div id="joy" hidden><div id="knob"></div></div></div>
     <div id="br">
       <div id="speed" class="plate" hidden><em id="carname"></em><b id="kmh">0</b><span>km/h</span><div id="dmg" class="meter" role="meter" aria-label="Car damage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span>Damage</span><i><b></b></i></div></div>
@@ -489,6 +501,7 @@ body:is(.in-garage, .in-toy-workshop) #gl:active { cursor: grabbing; }
   <div id="look" role="dialog" aria-modal="true" aria-label="Character builder" hidden></div>
   <div id="toast" class="plate" hidden></div>
   <div id="toast-said" role="status"></div>
+  <div id="hud-said" role="status"></div>
   <div id="build-panel" class="plate" role="region" aria-label="Build mode" hidden>
     <p id="bp-title">Build mode</p>
     <label>Wall colour <input type="color" id="bp-colour" value="#c8a060" disabled></label>

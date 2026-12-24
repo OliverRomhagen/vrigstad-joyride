@@ -63,7 +63,7 @@ describe('a gateway without a lab', () => {
     const { gateways, deps, ran, player } = setUp();
     player.x = haga.x;
     player.z = haga.z;
-    expect(gateways.prompt).toBe('<kbd>E</kbd>Ride the motocross');
+    expect(gateways.offer).toMatchObject({ label: 'Ride the motocross', run: 'gateway', mark: 'gateway:hagabanan' });
     expect(gateways.press()).toBe(true);
     expect(ran).toEqual(['macro hagabanan']);
     expect(gateways.on).toBe('hagabanan');
@@ -76,7 +76,7 @@ describe('a gateway without a lab', () => {
     player.x = haga.x;
     player.z = haga.z;
     gateways.press();
-    expect(gateways.prompt).toBe('<kbd>E</kbd>Leave the motocross');
+    expect(gateways.offer?.label).toBe('Leave the motocross');
     gateways.press();
     const at = spotBeside(haga);
     expect(deps.standAt).toHaveBeenCalledWith(at.x, at.z, at.h);
@@ -103,7 +103,7 @@ describe('a gateway without a lab', () => {
     player.x = haga.x;
     player.z = haga.z;
     game.inCar = true;
-    expect(gateways.prompt).toBeNull();
+    expect(gateways.offer).toBeNull();
     expect(gateways.press()).toBe(false);
   });
 
@@ -139,8 +139,12 @@ describe('a gateway without a lab', () => {
 });
 
 describe('a lab gateway', () => {
-  it('tags its prompt as a lab', () => {
-    expect(setUp().gateways.prompt).toBe('<kbd>E</kbd>Borrow Lillebror\'s RC toys<span class="also">Lab</span>');
+  it('tags its offer as a lab', () => {
+    expect(setUp().gateways.offer).toMatchObject({
+      label: "Borrow Lillebror's RC toys",
+      run: 'gateway',
+      notes: [{ kind: 'tag', text: 'Lab' }],
+    });
   });
 
   it('with its lab off, says the page loads again, and loads it with the lab and the gateway', () => {

@@ -6,6 +6,7 @@ import type { RoadLine } from '#world/roads';
 import { choice, command, described } from './command-args';
 import type { Commands, Outcome } from './commands';
 import { wrecked } from './health';
+import { type Mark, MarkPurpose } from './interactions';
 import { HOME } from './player';
 import { RING_UV, yardToWorld } from './skroten-yard';
 
@@ -52,8 +53,25 @@ export const GO_REFUSAL = {
   NO_RC: 'no-rc',
 } as const;
 
+/** What a place is: a safehouse to lie low in, the kiosk on Torget, or Skroten's ring, which you drive onto. */
+export const PlaceKind = { SAFE: 'safe', KIOSK: 'kiosk', SKROT: 'skrot' } as const;
+export type PlaceKind = (typeof PlaceKind)[keyof typeof PlaceKind];
+
+/** A place's ring on the ground (m): round where you stand to use it (REACH_M is a little wider). */
+const PLACE_RING_M = 1.25;
+/** Skroten's ring is this much wider than the others, round a car. */
+const SKROT_RING_SCALE = 3;
+/** What each kind of place's mark is for. */
+const PLACE_PURPOSE: Record<PlaceKind, MarkPurpose> = {
+  [PlaceKind.SAFE]: MarkPurpose.HIDE,
+  [PlaceKind.KIOSK]: MarkPurpose.SHOP,
+  [PlaceKind.SKROT]: MarkPurpose.CARS,
+};
+/** The id of a place's mark (its ring on the ground), which the offers made there name. */
+export const placeMark = (pl: Pick<Place, 'name'>) => 'place:' + pl.name;
+
 export interface Place {
-  kind: 'safe' | 'kiosk' | 'skrot';
+  kind: PlaceKind;
   name: string;
   x: number;
   z: number;
@@ -124,7 +142,7 @@ export class Places {
       const door = b && streetDoor(b.p, g.roads);
       if (!door) continue;
       this.list.push({
-        kind: 'safe',
+        kind: PlaceKind.SAFE,
         name,
         x: door.mx + door.nx * DOOR_OUT_M,
         z: door.mz + door.nz * DOOR_OUT_M,
@@ -132,13 +150,24 @@ export class Places {
         outline: b.p,
       });
     }
-    this.list.push({ kind: 'kiosk', name: 'Kiosken', x: KIOSK.x, z: KIOSK.z + KIOSK.counterZ });
-    this.list.push({ kind: 'skrot', name: 'Skroten', x: SKROTEN.x, z: SKROTEN.z });
+    this.list.push({ kind: PlaceKind.KIOSK, name: 'Kiosken', x: KIOSK.x, z: KIOSK.z + KIOSK.counterZ });
+    this.list.push({ kind: PlaceKind.SKROT, name: 'Skroten', x: SKROTEN.x, z: SKROTEN.z });
+  }
+
+  /** Each place's mark: a ring round where you stand to use it, in its purpose's colour. */
+  get marks(): Mark[] {
+    return this.list.map(p => ({
+      id: placeMark(p),
+      purpose: PLACE_PURPOSE[p.kind],
+      x: p.x,
+      z: p.z,
+      radiusM: p.kind === PlaceKind.SKROT ? PLACE_RING_M * SKROT_RING_SCALE : PLACE_RING_M,
+    }));
   }
 
   /** The place whose ring you stand on, if any; Skroten is only for cars. */
   nearest(x: number, z: number) {
-    for (const p of this.list) if (p.kind !== 'skrot' && Math.hypot(p.x - x, p.z - z) < REACH_M) return p;
+    for (const p of this.list) if (p.kind !== PlaceKind.SKROT && Math.hypot(p.x - x, p.z - z) < REACH_M) return p;
     return null;
   }
 
@@ -152,7 +181,7 @@ export class Places {
     more: Readonly<Record<string, GoTarget>> = {},
   ) {
     const spots = new Map<string, GoTarget>([['torget', { ...HOME, name: 'Torget' }]]);
-    for (const p of this.list) spots.set(p.kind === 'kiosk' ? 'kiosk' : p.name.toLowerCase(), p);
+    for (const p of this.list) spots.set(p.kind === PlaceKind.KIOSK ? 'kiosk' : p.name.toLowerCase(), p);
     for (const [key, spot] of Object.entries(more)) spots.set(key, spot);
     const names = [...spots.keys()];
     commands.register(
@@ -179,7 +208,7 @@ export class Places {
 
   /** Skroten, if a car stands on its ring here. */
   skrotenAt(x: number, z: number) {
-    for (const p of this.list) if (p.kind === 'skrot' && Math.hypot(p.x - x, p.z - z) < CAR_REACH_M) return p;
+    for (const p of this.list) if (p.kind === PlaceKind.SKROT && Math.hypot(p.x - x, p.z - z) < CAR_REACH_M) return p;
     return null;
   }
 

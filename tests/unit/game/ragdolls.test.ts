@@ -48,6 +48,16 @@ describe('Ragdolls', () => {
     expect(stars()).toBe(2);
   });
 
+  it('keeps a car knock and a knock on foot (lab melee) close together to one star', () => {
+    const { ragdolls, hit, stars } = setUp();
+    hit(person(0));
+    ragdolls.costStar(); // a kick a moment later
+    expect(stars()).toBe(1);
+    ragdolls.update(3.1);
+    ragdolls.costStar();
+    expect(stars()).toBe(2);
+  });
+
   it('leaves people to be pushed aside by other cars, by a slow car, and when on foot', () => {
     const { ragdolls, drive, hit, stars } = setUp();
     expect(hit(person(), { x: 0, z: 2, v: 14, vh: 0 })).toBe(false); // not your car

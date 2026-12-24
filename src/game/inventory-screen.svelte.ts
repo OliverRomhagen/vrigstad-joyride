@@ -5,7 +5,7 @@
 import type { Outcome } from './commands';
 import type { Input } from './input';
 import { PanelId, PanelKind, type Panels } from './panels.svelte';
-import { countOf, type Inventory, ItemKind, type Items } from './sim/inventory';
+import { countOf, INVENTORY_COMMANDS, type Inventory, ItemKind, type Items } from './sim/inventory';
 
 /** The screen's key: its code, and the letter its plate and close button show. */
 export const INVENTORY_KEY = { CODE: 'KeyI', LABEL: 'I' } as const;
@@ -19,6 +19,7 @@ export interface InventoryRow {
   /** a counted item's number; null for a tool, which you own once */
   count: number | null;
   isHeld: boolean;
+  /** whether a press can put it in your hands now: not a pocket item, nor in a car one that doesn't stay in your hands there (ItemDef.keptInCar) */
   canHold: boolean;
 }
 
@@ -27,7 +28,7 @@ export interface InventoryScreenDeps {
   root: Pick<HTMLElement, 'hidden'>; // #inventory, which the view is mounted into
   behind: Pick<HTMLElement, 'inert'>[]; // the HUD, the menus and the canvas under it: Tab and clicks can't reach them while it's open
   canvas: Pick<HTMLElement, 'focus'>;
-  game: { readonly started: boolean; paused: boolean; readonly inventory: Inventory };
+  game: { readonly started: boolean; paused: boolean; readonly inCar: boolean; readonly inventory: Inventory };
   items: Pick<Items, 'list'>;
   readonly input: Pick<Input, 'releaseKeys'>;
   panels: Pick<Panels, 'register' | 'open' | 'close' | 'screenOpen'>;
@@ -72,7 +73,7 @@ export class InventoryScreen {
         name: def.name,
         count: def.kind === ItemKind.COUNTED ? countOf(inv, def.id) : null,
         isHeld: inv.held === def.id,
-        canHold: !!def.holdable,
+        canHold: !!def.holdable && (!game.inCar || !!def.keptInCar),
       }));
   }
 
@@ -111,9 +112,9 @@ export class InventoryScreen {
     this.note = '';
   }
 
-  hold = (id: string) => this.runCommand(`hold ${id}`);
+  hold = (id: string) => this.runCommand(`${INVENTORY_COMMANDS.HOLD} ${id}`);
 
-  stow = () => this.runCommand('stow');
+  stow = () => this.runCommand(INVENTORY_COMMANDS.STOW);
 
   private runCommand(line: string) {
     const outcome = this.g.run(line);
