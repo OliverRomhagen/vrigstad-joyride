@@ -5,7 +5,17 @@ import { test, watchErrors } from './render-helpers.js';
 
 // True when the page itself gave #gl a WebGL context. A canvas keeps one context type for life, so asking for '2d'
 // returns null only if a WebGL context already exists. (Asking for 'webgl' here would create one and always pass.)
+// The game paints between its setup steps (#542), so goto returns before the renderer exists: wait for the hook, which
+// comes after it, or the fail screen. Asking for '2d' sooner would take the canvas from the renderer. The map has no hook.
 async function expectWebGL(page) {
+  if (!new URL(page.url()).pathname.endsWith('map.html'))
+    await page.waitForFunction(
+      () => window.__joyride || document.getElementById('fail')?.checkVisibility(),
+      undefined,
+      {
+        polling: 100, // not on frames, which a test may hold
+      },
+    );
   await expect(page.locator('#fail')).toBeHidden();
   expect(await page.evaluate(() => document.getElementById('gl').getContext('2d'))).toBeNull();
 }
