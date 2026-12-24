@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { type Car, DRIVING, NO_FLAT, RAM_MS, REVERSE_TOP_MS, WATER_TOP_MS, WHEEL } from '#game/cars';
 import { DMG_MAX } from '#game/health';
 import { type DriveHost, makeRapierDrive, type RapierDeps } from '#game/rapier-drive';
+import { PART_SLOTS } from '#game/sim/car-part-types';
 import { STEP_S } from '#game/sim/fixed-step';
 import { newSegmentHit, PhysicsWorld, type PhysicsWorldOptions, type Rapier } from '#game/sim/physics-world';
 import { RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
@@ -654,25 +655,25 @@ describe('rapier drive', () => {
 
     it('stops shorter on sport brakes, and shorter still on racing ones', () => {
       const stock = stopping({}),
-        sport = stopping({ brakes: 'sport' }),
-        racing = stopping({ brakes: 'racing' });
+        sport = stopping({ [PART_SLOTS.BRAKES]: 'sport' }),
+        racing = stopping({ [PART_SLOTS.BRAKES]: 'racing' });
       expect(sport).toBeLessThan(stock * 0.9); // drive(): a quarter harder
       expect(racing).toBeLessThan(sport * 0.92);
     });
 
     it('corners harder on sport tyres', () => {
-      expect(cornering({ tyres: 'sport' })).toBeGreaterThan(cornering({}) * 1.1);
+      expect(cornering({ [PART_SLOTS.TYRES]: 'sport' })).toBeGreaterThan(cornering({}) * 1.1);
     });
 
     it("keeps more grip on Hagabanan's dirt on studded tyres", () => {
       const dirt: RapierDeps = { ...wide, surfaceAt: () => Surface.UNPAVED, onTrack: () => true };
       const stock = cornering({}, dirt),
-        studded = cornering({ tyres: 'studded' }, dirt);
+        studded = cornering({ [PART_SLOTS.TYRES]: 'studded' }, dirt);
       // studded: 1.1 everywhere and 1.25 more on the dirt, against stock's 1
       expect(studded).toBeGreaterThan(stock * 1.2);
       // on the track's paving the dirt's share doesn't count: only the 1.1
       const paved: RapierDeps = { ...wide, onTrack: () => true };
-      expect(cornering({ tyres: 'studded' }, paved)).toBeLessThan(cornering({}, paved) * 1.18);
+      expect(cornering({ [PART_SLOTS.TYRES]: 'studded' }, paved)).toBeLessThan(cornering({}, paved) * 1.18);
     });
 
     it('is held to a lower top speed when damaged, or on a flat tyre', () => {
@@ -788,6 +789,28 @@ describe('rapier drive', () => {
       host.world.step();
     }
     expect(Math.max(0, ...hits)).toBeGreaterThan(7);
+  });
+
+  it('counts a hit near the speed it came in at, as drive() does, whole front or one corner', () => {
+    // drive() counts the speed into the wall; the turn a corner hit adds may lift it a little, not by half again
+    for (const x of [0, -20]) {
+      const host = makeHost(),
+        wall = host.world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(x, 1, -30));
+      host.world.createCollider(R.ColliderDesc.cuboid(20, 1, 0.5), wall);
+      const hits: { impact: number; before: number }[] = [],
+        drive = makeRapierDrive(R, host, {
+          ...wide,
+          crash: (_c, _hit, impact, _t, before) => hits.push({ impact, before }),
+        }),
+        c = car();
+      for (let i = 0; i < 6 * 60 && hits.length === 0; i++) {
+        drive.step(c, 1, 0, false, STEP_S);
+        host.world.step();
+      }
+      const [first] = hits;
+      expect(first.impact).toBeGreaterThan(first.before * 0.9);
+      expect(first.impact).toBeLessThan(first.before * 1.2); // measured: 1.06 whole, 1.14 one corner
+    }
   });
 
   it('landing from a drop is no crash', () => {
