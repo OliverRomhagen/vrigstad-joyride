@@ -1547,7 +1547,10 @@ test.describe('game (index.html)', () => {
     await expect(await run('tune reset driving.grip')).toHaveText(`driving.grip = ${was} 1/s`);
     await expect(await run('stars 2')).toHaveText('Wanted: 2 stars.'); // #356
     expect(await state(page)).toMatchObject({ stars: 2 });
+    // a police car sent 200 to 480 m off wails once it is within earshot, and the sirens stop with the chase (#1426)
+    await expect.poll(async () => (await state(page)).sound.sirens.wailing, { timeout: 30_000 }).toBeGreaterThan(0);
     await expect(await run('stars 0')).toHaveText('Not wanted.');
+    await expect.poll(async () => (await state(page)).sound.sirens.wailing).toBe(0);
     await expect(await run('god')).toHaveText('God mode on.');
     await expect(page.locator('#coords')).toBeHidden(); // #637: the coordinates line, off until asked for
     await expect(await run('coords on')).toHaveText(/^Coordinates on/);

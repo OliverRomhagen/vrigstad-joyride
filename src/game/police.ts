@@ -52,7 +52,8 @@ export interface PoliceCar extends Point {
 }
 
 /** A police car out of the chase: wrecked, or on a burst tyre, which it pulls over for rather than limp after you. */
-export const outOfChase = (c: PoliceCar) => wrecked(c) || (c.flat !== undefined && c.flat !== NO_FLAT);
+export const outOfChase = (c: Pick<PoliceCar, 'dmg' | 'flat'>) =>
+  wrecked(c) || (c.flat !== undefined && c.flat !== NO_FLAT);
 
 /**
  * What the police need to see you rather than know where you are (#1124; the lab `heist`, #1722). Without it they always

@@ -94,6 +94,9 @@ describe('sound command', () => {
       spin: 0.5,
       heat: 0.5,
       trigger: 0.5,
+      // and a siren wailing at rest, neither coming nor going
+      approach: 0.5,
+      yelp: 0,
     });
     vi.advanceTimersByTime(2900);
     expect(played[1].stopped).toBe(false);

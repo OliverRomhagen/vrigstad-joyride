@@ -8,41 +8,6 @@ import { BUS, FILTER, KIND, KNOB, NOISE, OUT, PRIORITY, WAVE } from './kinds.js'
 
 const UI_MIX = { bus: BUS.UI, gainDb: -6, positional: false, maxVoices: 2, priority: PRIORITY.OWN_ACTION };
 
-// An electronic wail, as Swedish police cars run today: a slow triangle sweep from 600 to 1400 Hz over 4.3 s, through
-// a horn speaker (a band-pass and a high-pass). For the yelp in a close chase: swing sawtooth at 3.3 Hz. From memory,
-// not a recording: compare with a Polisen utryckning before trusting it.
-const siren = {
-  modules: {
-    tone: { kind: KIND.OSCILLATOR, wave: WAVE.SQUARE, frequencyHz: 1000 },
-    swing: { kind: KIND.LFO, wave: WAVE.TRIANGLE, rateHz: 0.23, depth: 400 },
-    band: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 1400, q: 1.2 },
-    'horn-hp': { kind: KIND.FILTER, type: FILTER.HIGHPASS, cutoffHz: 500, q: 0.71 },
-    level: { kind: KIND.GAIN, gain: 0 },
-    // a slapback off the houses along the street, 120 ms away
-    echo: { kind: KIND.DELAY, timeS: 0.12, feedback: 0.25, mix: 0.25 },
-    hold: { kind: KIND.ENVELOPE, attackS: 0.02, releaseS: 0.25, depth: 0.6 },
-  },
-  wires: [
-    { from: 'swing', to: 'tone', knob: KNOB.FREQUENCY_HZ },
-    { from: 'tone', to: 'band' },
-    { from: 'band', to: 'horn-hp' },
-    { from: 'horn-hp', to: 'level' },
-    { from: 'hold', to: 'level', knob: KNOB.GAIN },
-    { from: 'level', to: 'echo' },
-    { from: 'echo', to: OUT },
-  ],
-  isLoop: true,
-  mix: {
-    bus: BUS.EFFECTS,
-    gainDb: -6,
-    positional: true,
-    referenceM: 15,
-    maxM: 400,
-    maxVoices: 3,
-    priority: PRIORITY.WARNING,
-  },
-};
-
 // Every refusal, one sound: two separate buzzes, the second a minor third down, with the rasp of 50 Hz mains in them
 // as a Swedish buzzer has.
 const no = {
@@ -519,17 +484,6 @@ const CHIME = ['ding', 'dong'];
 const CHIME_ENVELOPES = ['-amp', '-beat-amp', '-partial-amp', '-high-amp', '-strike-amp'];
 
 const CONTROLS = {
-  siren: [
-    { label: 'pitch', help: 'the middle of the wail', targets: [to('tone', KNOB.FREQUENCY_HZ, 500, 1600)] },
-    { label: 'width', help: 'how far the wail swings each way', targets: [to('swing', KNOB.DEPTH, 50, 700)] },
-    {
-      label: 'speed',
-      help: 'slow is the wail, fast the yelp of a close chase',
-      targets: [to('swing', KNOB.RATE_HZ, 0.1, 5)],
-    },
-    { label: 'horn', help: 'where the speaker is loudest', targets: [to('band', KNOB.CUTOFF_HZ, 700, 2800)] },
-    { label: 'street echo', help: 'the slapback off the houses', targets: [to('echo', KNOB.MIX, 0, 0.6)] },
-  ],
   no: [
     {
       label: 'pitch',
@@ -661,7 +615,6 @@ const GAME_BOARDS = Object.entries(SOUNDS).map(([id, patch]) => ({
 
 /** the drafts: sounds the game doesn't have yet */
 const DRAFT_BOARDS = [
-  { id: 'siren', name: 'Siren', what: 'A police car chasing you', patch: siren },
   { id: 'no', name: 'No', what: 'Every refusal, one sound', patch: no },
   { id: 'crash-draft', name: 'Crash (draft)', what: 'A crumple, a thump, metal and glass', patch: crash },
   { id: 'gegga-pop', name: 'Gegga pop', what: 'The paintball gun: a puff and a thoop', patch: geggaPop },

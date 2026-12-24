@@ -83,6 +83,8 @@ export interface TestHookDeps {
     };
     readonly steps: number;
     readonly otherCars: { readonly heard: number; readonly started: number };
+    /** how many police sirens sound now, one a police car in the chase within earshot, and how many yelp (siren-sound.ts) */
+    readonly sirens: { readonly wailing: number; readonly yelping: number };
     readonly ownEngine: boolean;
     readonly music: { readonly piece: string; readonly sting: string | null; readonly bar: number } | null;
     readonly placedMusic: { readonly heard: string | null; readonly sources: number };
