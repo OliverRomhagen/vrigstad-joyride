@@ -298,6 +298,24 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 /* ---------- over the view: the caption and the lineup's pages, and the names over a lineup's heads ---------- */
+/* what is still loading, from the game's loader (#542): the car models, the first time a scene shows one */
+.loading {
+  position: fixed;
+  left: 50%;
+  top: 12px;
+  translate: -50% 0;
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.loading[hidden] {
+  display: none;
+}
 .bar {
   position: fixed;
   left: 50%;
@@ -472,6 +490,7 @@ kbd {
   </span>
 </div>
 <div class="labels" aria-hidden="true"></div>
+<p class="loading" role="status" hidden></p>
 <nav class="phone-bar" aria-label="Panels">
   <button type="button" data-sheet="library" aria-expanded="false">Library</button>
   <button type="button" class="phone-name" data-sheet="side" aria-expanded="false"></button>
@@ -490,6 +509,8 @@ import { isPaintedPanel, pickVariant, VEHICLES, vehicleDefinition } from '/src/g
 import { VehicleVisuals } from '/src/game/render/vehicle-visuals.ts';
 import { addBuildings } from '/src/game/render/world-meshes.ts';
 import { EPA_CREW } from '/src/game/sim/crew-epa-gang.ts';
+import { Loader, LoadStatus } from '/src/game/sim/loader.ts';
+import { CAR_MODELS_FAILED, CAR_MODELS_PART, LoadPartId } from '/src/game/sim/loading-lines.ts';
 import { VEHICLE_SPECS } from '/src/game/sim/vehicle-spec.ts';
 import { FURNITURE_MODELS } from '/src/world/mesh/street-furniture.ts';
 import { col, srgb } from '/src/world/three-legacy.ts';
@@ -1061,6 +1082,18 @@ function rowBySize(models, gapM = 0.6) {
 let windowFrames = null; // the shown house's 3D window frames, placed by the camera each frame as the game does
 // one loader for the page, so the GLB is fetched and parsed once, however often the scene is picked
 const vehicles = new VehicleVisuals(false);
+// what is loading, as the game shows it (#542): both of the page's loaders count into one part, shown above the view
+const loader = new Loader(() => performance.now());
+const models = loader.counter(LoadPartId.CAR_MODELS, CAR_MODELS_PART, CAR_MODELS_FAILED);
+vehicles.countModels(models);
+const loadingLine = document.querySelector('.loading');
+loader.subscribe(() => {
+  const part = loader.parts[0],
+    count = part.count;
+  const loading = part.status === LoadStatus.LOADING;
+  loadingLine.hidden = !loading && !part.failure; // a model that failed stays said, beside its green stand-in
+  loadingLine.textContent = loading ? `${part.line} ${count.settled}/${count.asked}` : part.failure;
+});
 async function vehicle(id) {
   if (id === TRACTOR) {
     // the stand-in geometry is the game's, cached and shared: nothing of it is freed with the scene
@@ -1317,6 +1350,7 @@ function knallenScene() {
 // (sim/crew-epa-gang.ts), with a box of its size in the gang's green standing in while it loads or if it fails. A loader
 // of its own, as each scene attaches a car to it and frees it with the scene.
 const crewCars = new VehicleVisuals(false);
+crewCars.countModels(models);
 const LOAD_WAIT_MS = 50;
 async function crewCar(ride, at) {
   const spec = VEHICLE_SPECS[ride.type],

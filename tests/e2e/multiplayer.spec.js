@@ -2,7 +2,11 @@
 import { expect } from '@playwright/test';
 import { test, watchErrors } from './render-helpers.js';
 
-const state = page => page.evaluate(() => window.__joyride.state());
+// the hook comes at the end of the setup (#542), after goto returns
+const state = async page => {
+  await page.waitForFunction(() => window.__joyride, undefined, { polling: 100 }); // not on frames, which a test may hold
+  return page.evaluate(() => window.__joyride.state());
+};
 
 // Each test runs two pages in software WebGL, a few frames a second each in CI, where the game runs that much slower
 // (a frame runs at most 4 steps of 1/60 s). So the two tests take turns rather than run side by side, the sky has no clouds, and
@@ -23,7 +27,7 @@ const twoPages = async context => {
 const load = async (page, url) => {
   await page.setViewportSize({ width: 640, height: 360 });
   await page.goto(url);
-  await page.waitForFunction(() => window.__joyride);
+  await page.waitForFunction(() => window.__joyride, undefined, { polling: 100 }); // not on frames, which a test may hold
 };
 
 // The two-tab test walks, drives and screenshots after both pages have built the world, which alone takes most of a
