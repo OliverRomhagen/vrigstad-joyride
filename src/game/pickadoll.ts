@@ -842,14 +842,13 @@ export class Pickadoll {
   }
 
   private drawHud() {
-    // nothing to take out, nothing to show; with lab melee, Fire and Aim on Hands shove and kick, so they show
-    const isShown = this.ownsWeapon || !!this.g.melee;
-    // the Fire and weapon buttons go with the rest: a finger still on one never lets go there, so it is let go here
-    if (!isShown && this.hud.isShown) {
-      this.trigger.dropAll();
-      this.wheelHold.dropAll();
-    }
-    this.hud.showFor(isShown);
+    // nothing to take out, nothing to show; with lab melee, Fire and Aim on Hands shove and kick, so those two show
+    const isShown = this.ownsWeapon,
+      hasMelee = !!this.g.melee;
+    // a finger still on Fire or the weapon button as it goes never lets go there, so it is let go here
+    if (!isShown && !hasMelee && (this.hud.isShown || this.hud.isMeleeShown)) this.trigger.dropAll();
+    if (!isShown && this.hud.isShown) this.wheelHold.dropAll();
+    this.hud.showFor(isShown, hasMelee);
     this.hud.weapon = this.weaponName;
     this.hud.ammo = this.ammoLabel;
     const { id } = WEAPONS[this.weapon],
@@ -864,7 +863,7 @@ export class Pickadoll {
   private showToyFire() {
     const toyGuns = !!this.g.toyGunsInHand || !!this.g.onHandlebar;
     if (toyGuns === this.hud.isFireShown) return;
-    if (!toyGuns && !this.hud.isShown) this.trigger.dropAll();
+    if (!toyGuns && !this.hud.isShown && !this.hud.isMeleeShown) this.trigger.dropAll();
     this.hud.showFireFor(toyGuns);
   }
 
