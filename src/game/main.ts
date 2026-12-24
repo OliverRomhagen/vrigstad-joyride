@@ -308,13 +308,16 @@ const loader = new Loader(() => performance.now());
 const setup = loader.steps(SETUP_STEPS);
 const loadingView = new LoadingView(loader, { go: $('go') as HTMLButtonElement, plates: $('tr'), isStarted: () => game.started, rnd: makeRnd(Date.now() % 1e9) });   // the jokes' own stream, different on each visit
 // ?dev&loading=slow,no-physics plays the load as on a slow connection or a weak device (src/game/sim/loading-scenarios.ts)
-const loadingQs = new URLSearchParams(location.search), loadingDev = import.meta.env.DEV || loadingQs.has('dev');
-const { simulation: simLoading, unknown: unknownLoading } = parseLoadingScenarios(loadingDev ? loadingQs.get(LOADING_PARAM) : null);
-if (loadingQs.has(LOADING_PARAM) && !loadingDev) console.warn('?loading= works in dev mode only: add ?dev');
+// dev mode (#218): on with pnpm run dev, or with ?dev on any build (preview links too). § or ` then opens the dev console.
+// Read before the setup starts, for ?loading=, and before the renderer is made, for ?dpr=
+const DEV = import.meta.env.DEV || new URLSearchParams(location.search).has('dev');
+const loadingQs = new URLSearchParams(location.search);
+const { simulation: loadingSimulation, unknown: unknownLoading } = parseLoadingScenarios(DEV ? loadingQs.get(LOADING_PARAM) : null);
+if (loadingQs.has(LOADING_PARAM) && !DEV) console.warn('?loading= works in dev mode only: add ?dev');
 if (unknownLoading.length) console.warn(`?loading= doesn't know ${unknownLoading.join(', ')}`);
-if (simLoading.scenarios.length) console.warn(`Loading: simulating ${simLoading.scenarios.join(', ')}`);
+if (loadingSimulation.scenarios.length) console.warn(`Loading: simulating ${loadingSimulation.scenarios.join(', ')}`);
 const wait = (ms: number) => simulated({ delayMs: ms, fails: false });
-const step = async (id: LoadPartId) => { setup.begin(id); await untilPainted(); await wait(simLoading.stepDelayMs(id)); };
+const step = async (id: LoadPartId) => { setup.begin(id); await untilPainted(); await wait(loadingSimulation.stepDelayMs(id)); };
 setup.begin(LoadPartId.GROUND);
 
 // ---------- terrain height (matches the mesh triangles exactly), with the rivers' channels and the lakes' shores cut in ----------
@@ -363,9 +366,6 @@ const connyBody = playingAs === Playable.CONNY && !lab.on('powers'), lillebrorBo
 // ---------- renderer and stage: fog, lights, sky and camera (src/game/render/stage.ts) ----------
 let canvas = $('gl') as HTMLCanvasElement;
 const coarse = matchMedia('(pointer: coarse)').matches;
-// dev mode (#218): on with pnpm run dev, or with ?dev on any build (preview links too). § or ` then opens the dev console.
-// Read before the renderer is made, for ?dpr=
-const DEV = import.meta.env.DEV || new URLSearchParams(location.search).has('dev');
 // ?dev&dpr=2 forces the pixel ratio, past the limit that keeps a phone's frame cheap: a frame that fits the screen's
 // rate reads the same on every renderer, so a measurement has to raise the load (#57)
 const dprParam = new URLSearchParams(location.search).get('dpr');
@@ -579,7 +579,7 @@ const vehicleVisuals = new VehicleVisuals(coarse, (c, body) => {
   if (kaparenBike && (c as RenderedCar).T.twoWheel && body.parent) return kaparenBike.dressKaparenBike(body.parent, body, !coarse);
   return undefined;
 }, c => lampsOf(c as RenderedCar), () => calmMotion.matches);
-vehicleVisuals.countModels(loader.counter(LoadPartId.CAR_MODELS, CAR_MODELS_PART, CAR_MODELS_FAILED), () => simulated(simLoading.models));   // each model the first time its kind of car comes near
+vehicleVisuals.countModels(loader.counter(LoadPartId.CAR_MODELS, CAR_MODELS_PART, CAR_MODELS_FAILED), loadingSimulation.models.delayMs || loadingSimulation.models.fails ? () => simulated(loadingSimulation.models) : undefined);   // each model the first time its kind of car comes near
 // the motocross bike's rider, flight and lean (#299, src/game/render/bike-rider.ts); its getters name things declared further down
 const bikeRider = new BikeRider({ person: () => player.mesh, ridden: () => (game.inCar && game.pcar?.T.twoWheel ? meshed(game.pcar) : null), groundY: (c, at) => carMeshes.groundY(meshed(c), at), place: (c, at) => placeCar(meshed(c), 0, at), springs: c => bodyMotion.state(meshed(c)), bars: c => vehicleVisuals.steeringOf(meshed(c)), hidden: () => cockpit.inside, spaceHeld: () => !!input.keys.brake, wheelieHeld: () => !!input.keys.run });
 const carMeshes = new CarMeshes({ scene, groundAt, normalAt, carGeo, sharesCarGeo, lampGeo, carMat: carMatFor, blob, barGeo, barMat, vehicleVisuals, bodyMotion, repainted: c => cockpit.reclip(c), bike: bikeRider });
@@ -1358,7 +1358,7 @@ let rapierLab: RapierLabState | null = null;
 // a fence that failed to build leaves Rapier with no panels, not off for everyone
 const NO_FENCES: Pick<PlotBoundaries, 'panels' | 'detach' | 'reattach'> = { panels: [], detach: () => null, reattach: () => false };
 // build mode rebuilds the furniture draw on each edit, so Rapier asks for the current one each time
-const startRapier = () => loader.track(LoadPartId.COLLISION, COLLISION_PART, simulated(simLoading.physics).then(() => fencesBuilt.catch(() => NO_FENCES)).then(fences => startRapierLab({ scene, data: D, heightfield, groundAt, placements: furniture.layout.placements, furniture: { detach: (...a) => furniture.draw.detach(...a), reattach: (...a) => furniture.draw.reattach(...a) }, fences, yard,
+const startRapier = () => loader.track(LoadPartId.COLLISION, COLLISION_PART, simulated(loadingSimulation.physics).then(() => fencesBuilt.catch(() => NO_FENCES)).then(fences => startRapierLab({ scene, data: D, heightfield, groundAt, placements: furniture.layout.placements, furniture: { detach: (...a) => furniture.draw.detach(...a), reattach: (...a) => furniture.draw.reattach(...a) }, fences, yard,
   cars, people: crowd.npcs, player, inCar: () => game.inCar, playerCar: () => game.pcar, addStepUpdate: (update, section) => loop.addStepUpdate(update, section), addFrameUpdate: (update, section) => loop.addFrameUpdate(update, section), knockDown: (id, down) => streetLamps.knockDown(id, down), knockedOver: (what, x, z) => impactSound.propDown(what, x, z),
   fenceDown: (k, down) => { if (down) boundaryIndex?.knockOff(k, fences.panels[k]); else boundaryIndex?.putBack(k); } })), COLLISION_FAILED).then(s => {
   rapierLab = s;

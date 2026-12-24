@@ -52,16 +52,17 @@ export function parseLoadingScenarios(value: string | null): { simulation: Loadi
     .filter(Boolean);
   const scenarios = words.filter(isScenario),
     on = (s: LoadingScenario) => scenarios.includes(s);
-  const fail = (s: LoadingScenario, slow: number): SimulatedLoad =>
-    on(s) ? { delayMs: FAIL_AFTER_MS, fails: true } : { delayMs: slow, fails: false };
+  // made to fail by scenario `s`, else only as slow as slowMs
+  const failOr = (s: LoadingScenario, slowMs: number): SimulatedLoad =>
+    on(s) ? { delayMs: FAIL_AFTER_MS, fails: true } : { delayMs: slowMs, fails: false };
   return {
     simulation: {
       scenarios,
       stepDelayMs: id =>
         (on(LoadingScenario.SLOW) ? SLOW_STEP_MS : 0) +
         (id === LoadPartId.RENDERER && on(LoadingScenario.SLOW_GRAPHICS) ? SLOW_GRAPHICS_MS : 0),
-      physics: fail(LoadingScenario.NO_PHYSICS, 0),
-      models: fail(LoadingScenario.NO_MODELS, on(LoadingScenario.SLOW_MODELS) ? SLOW_MODELS_MS : 0),
+      physics: failOr(LoadingScenario.NO_PHYSICS, 0),
+      models: failOr(LoadingScenario.NO_MODELS, on(LoadingScenario.SLOW_MODELS) ? SLOW_MODELS_MS : 0),
     },
     unknown: words.filter(w => !isScenario(w)),
   };

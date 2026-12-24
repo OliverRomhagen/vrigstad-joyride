@@ -172,8 +172,9 @@ export class VehicleVisuals {
   template(definition: { id: string; url: string }) {
     let task = this.templates.get(definition.id);
     if (!task) {
-      const before = this.beforeFetch?.() ?? Promise.resolve();
-      task = before.then(() => this.loader.loadAsync(definition.url)).then(g => g.scene);
+      const fetch = () => this.loader.loadAsync(definition.url);
+      // fetched at once unless something waits first, so the load starts in this call as it always has
+      task = (this.beforeFetch ? this.beforeFetch().then(fetch) : fetch()).then(g => g.scene);
       this.templates.set(definition.id, task);
       const models = this.models;
       if (models) {
