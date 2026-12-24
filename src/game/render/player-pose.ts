@@ -232,7 +232,9 @@ export class PlayerPose {
       arms[0].rotation.set(-0.3 * p, 0, -0.5 * p);
       return this.body(0, 0.15 * p, 0);
     }
-    if (move === MeleeMove.SHOVE || !item) {
+    // with nothing in your hands to swing, a swing is a shove
+    const model = move !== MeleeMove.SHOVE && item ? heldModel(item) : null;
+    if (!item || !model) {
       this.held.visible = false;
       const a = 0.2 + SHOVE_REACH_RAD * p;
       this.limbs(0.3 * p, -0.3 * p, a, 0.15 * p, a, -0.15 * p);
@@ -255,12 +257,7 @@ export class PlayerPose {
             : SWING_TWIST_RAD * 0.6 * (1 - smooth((k - hitAt) / (1 - hitAt))),
       turnIn = SWING_IN_RAD * smooth(Math.min(1, Math.max(0, (a - CARRY_ARM_RAD) / SWING_IN_FULL_RAD)));
     this.limbs(0.25 * p, -0.25 * p, a, turnIn, a, -turnIn);
-    const model = heldModel(item),
-      right = arms[1];
-    if (!model) {
-      this.held.visible = false;
-      return this.body(0, -0.2 * p, twist);
-    }
+    const right = arms[1];
     const held = this.heldMesh(item, model.geo);
     held.visible = true;
     held.quaternion.copy(SWING_HELD_Q);
