@@ -172,7 +172,13 @@ export class Gateways {
   }
 
   private enter(s: GatewaySite) {
-    if (this.active && this.active !== s) this.setActive(null); // one mode at a time: the new one's lines set you up
+    // one mode at a time: the last one's own things tidied first (the RC toys handed back), then the new one's lines set
+    // you up
+    const was = this.active;
+    if (was && was !== s) {
+      if (was.gateway.leaveLines) this.run(was.gateway.leaveLines);
+      this.setActive(null);
+    }
     const stopped = this.run(s.gateway.lines);
     if (stopped) {
       this.g.toast(stopped.split('\n').at(-1)!, 2.5); // a macro's refusal carries its log: the last line says why

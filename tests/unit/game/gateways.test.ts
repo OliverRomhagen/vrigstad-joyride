@@ -178,6 +178,18 @@ describe('a lab gateway', () => {
     expect(ran).toEqual(['go rc', 'go rc', 'go rc']);
   });
 
+  it("tidies its mode's things away when another gateway's mode starts", () => {
+    const { gateways, menus, ran, player } = setUp({}, ['rc']);
+    gateways.press();
+    menus[0]!.pick(MenuKey.OK);
+    expect(gateways.on).toBe('rc-stand');
+    player.x = haga.x;
+    player.z = haga.z;
+    gateways.press();
+    expect(ran).toEqual(['go rc', 'go rc', 'macro hagabanan']); // the toys handed back, then the motocross
+    expect(gateways.on).toBe('hagabanan');
+  });
+
   it('runs its way in after the reload, once the lab’s code is in', () => {
     let loaded = false;
     const { gateways, deps, ran, store, player } = setUp({ pending: 'rc-stand', labLoaded: () => loaded }, ['rc']);
