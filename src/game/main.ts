@@ -270,7 +270,7 @@ import { registerMinigunTunables } from './sim/gun-heat';
 import { registerTunableCommands } from './sim/tunable-commands';
 import { Perf, PerfSection } from './sim/perf';
 import { registerPerfCommands } from './sim/perf-commands';
-import { Items, registerInventoryCommands, take } from './sim/inventory';
+import { Items, registerInventoryCommands, stowForCar, take } from './sim/inventory';
 import { newGameState, newViewState, TITLE_CARD_S } from './state';
 import { Loader } from './sim/loader';
 import { CAR_MODELS_FAILED, CAR_MODELS_PART, COLLISION_FAILED, COLLISION_PART, LoadPartId, SETUP_STEPS } from './sim/loading-lines';
@@ -719,7 +719,7 @@ const ragdollMeshes = new RagdollMeshes({ scene, groundAt, geoCache, boxGeo, pai
 const colony = new CatColony({ buildings, inWater, bounds: BOUNDS, coarse, cars, toast,
   get player() { return player; }, get keys() { return keys; }, get joy() { return joy; }, get kmenu() { return kmenu; }, get inCar() { return game.inCar; }, get pcar() { return game.pcar; }, get inside() { return places.inside; },
   useTreat() { if (!take(game.inventory, CAT_TREAT.id)) return false; inventoryChanged(CAT_TREAT.id); return true; }, scratched() { hurtPlayer(CAT_SCRATCH_HP); },
-  get dog() { return yardDog.dog; }, get dark() { return streetLamps.dark; }, view, heart: k => showHeart(k), get handsFree() { return pickadoll.isHolstered; } });   // Bulten, the street lamps and the hearts are made further down; the cats only read them once the game runs
+  get dog() { return yardDog.dog; }, get dark() { return streetLamps.dark; }, view, heart: k => showHeart(k), get handsFree() { return game.inventory.held === null; } });   // Bulten, the street lamps and the hearts are made further down; the cats only read them once the game runs
 const { cats } = colony, updateCats = (T: { x: number; z: number }, dt: number) => { colony.update(T, dt); const w = colony.wand; if (w && player.emote) colony.endWand(); else if (w) player.h = w.heading; },   // playing with the wand, you face the way you hold it out; an emote (the console's) needs the hand, and puts it away
   catFirst = colony.catFirst.bind(colony), nearCat = colony.nearest.bind(colony);
 const catMeshes = new CatMeshes({ scene, groundAt, geoCache, boxGeo, paintMat, blob, colony, carMesh: c => meshed(c as Car).mesh, get player() { return player; } });
@@ -1256,7 +1256,7 @@ const driverOut = (c: Car) => { throwDriver(c, { crowd, ragdolls, collide, inWat
 // what E does, and putting you back on your feet after Gripen! or a knock-out (src/game/actions.ts)
 const bassBoxSeat = { get on() { return !!crews?.onBox; }, get mode() { return crews?.yourMode ?? BassBoxMode.MUSIC; }, near: () => !!crews?.boxNear(), climb: () => { crews?.climbOn(); }, leave: () => crews?.climbDown(), switchMode: () => { const said = crews?.switchMode(); if (said) toast(said, 2); } };   // lab crews: a parked car's bass box you climb onto and fire yourself (#2140)
 const actions = new Actions({ bassBoxSeat, game, view, player, cars, places, wanted, health, wallet, kioskBack, commands, menuOpen: () => panels.screenOpen, closeMenu, showPlayer: v => { player.mesh.visible = v; }, nearPlace, openSkroten: skroten.open, nearOwner: () => skroten.nearOwner(nearestCar()), talkToOwner: () => { yardOwner.listen(); skroten.talk(); }, nearDog: () => yardDog.canPet(yardOwner.owner, nearestCar()), petDog: yardDog.pet, nearRange: () => gallery.offers(), offerCar: skroten.offerCar, enterHouse, leaveHouse, nearCat, catFirst, openOwnCat, petCat, openKiosk, collide, inWater, placeCar, rnd, pick, toast, carName,
-  spokenName: c => vehicleVisuals.definition(meshed(c))?.spokenName, driverOut, replaceTaken: (c, p) => fleet.replaceTaken(c, p), drawStolen: () => { playCounts.stolen = game.stolen; }, drawHealth, titleCard, radio: radioSays, sayLater: line => loop.sayLater(line), pickLine,
+  spokenName: c => vehicleVisuals.definition(meshed(c))?.spokenName, driverOut, replaceTaken: (c, p) => fleet.replaceTaken(c, p), drawStolen: () => { playCounts.stolen = game.stolen; }, stowForCar: () => { const was = stowForCar(items, game.inventory); if (was) inventoryChanged(was); }, drawHealth, titleCard, radio: radioSays, sayLater: line => loop.sayLater(line), pickLine,
   get remote() { return rc; }, settleMoves: () => { standUp(knockdown); conny?.settle(); lillebror?.settle(); }, get knockedDown() { return isDown(knockdown); }, gateway: { press: () => gateways.press() }, respawned: () => { crews?.calm(); gateways.end(); }, caught: () => { heist?.caught(); gateways.end(true); }, abandonHeist: () => heist?.abandoned() });   // a respawn or a car puts you down: ?character=conny's slam or ?character=lillebror's burst under way ends there, not at Torget (#1527, #1538); Gripen!, R or a knock-out ends a night heist (lab heist): Ängeln goes back
 const { nearestCar, action, busted, knockedOut } = actions;
 actions.registerCommands(commands);   // enter, exit: what E runs at a car

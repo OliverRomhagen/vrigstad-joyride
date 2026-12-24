@@ -16,7 +16,6 @@ import type { Place, Places } from './places';
 import { carInReach, HOME, type PlayerState, standAt, stepOut, tooFastToGetOut, tooFastToTake } from './player';
 import type { Wanted } from './police';
 import type { RcLab } from './rc-lab';
-import { stow } from './sim/inventory';
 import { RadioEvent, withRadio } from './sim/police-radio';
 import { toastSecs } from './sim/toast-secs';
 import type { GameState, ViewState } from './state';
@@ -72,6 +71,7 @@ export interface ActionsDeps {
   driverOut(c: Car): void; // you throw the driver of a car you take out of it (#1763: throwDriver in thrown-driver.ts)
   replaceTaken(taken: Car, p: Point): void; // a traffic car you take: a new one drives in out of sight of p
   drawStolen(): void;
+  stowForCar(): void; // getting into a car: what doesn't stay in your hands there goes in your pocket, and the bag hears of it (sim/inventory.ts stowForCar)
   drawHealth(): void;
   titleCard(title: string, msg: string, secs?: number): void; // secs: how long it stays on screen, else TITLE_CARD_S; it holds you still for TITLE_CARD_S at most
   radio(e: RadioEvent): string; // the police radio's line for this moment (sim/police-radio.ts)
@@ -369,7 +369,7 @@ export class Actions {
     c.slip = c.drift = c.boost = c.loose = c.thr = c.st = 0;
     game.pcar = c;
     game.inCar = true;
-    stow(game.inventory); // your hands are on the wheel: what you held is in your pocket (#713)
+    this.g.stowForCar(); // your hands are on the wheel: what you held is in your pocket, but for a gun (#713)
     player.y = player.vy = player.floor = 0;
     this.g.settleMoves();
     showPlayer(false);

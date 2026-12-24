@@ -1,6 +1,7 @@
 // The weapons (#17), first tried as the pickadoll lab: weapons and ammo side by side. You own none at the start (a
 // character's own weapon excepted). Each weapon is an item in the inventory (./sim/inventory.ts), which says what you
-// own: the dev console's `give <weapon>` gives you one, and a round at the range lends you the pickadoll. Q changes the weapon, G its ammo, and the mouse button, X or the Fire button fires, on foot and from a car.
+// own, and the weapon out is the one in your hands (Inventory.held): the dev console's `give <weapon>` gives you one,
+// and a round at the range lends you the pickadoll. Q changes the weapon, G its ammo, and the mouse button, X or the Fire button fires, on foot and from a car.
 // The keys and buttons are controls it adds to the game's input (./input.ts). Changing the weapon, the ammo and keeping
 // the aim are commands (`weapon`, `ammo`, `aim`: docs/console.md), which Q, G, C and the buttons run;
 // firing and holding the aim are held input. The rules are in ./sim/shots.ts and ./sim/ammo.ts and the drawing in
@@ -45,7 +46,7 @@ import {
 } from './sim/gun-feel';
 import { GUN_HEAT, type GunHeat, type GunHeatRule, heatShot, newGunHeat, spunWaitS, stepGunHeat } from './sim/gun-heat';
 import { HOOK_REACH_M, type Reel, startReel, startTow, stepReel, stepTow, type Tow } from './sim/hook';
-import { countOf, give, type Inventory, type Items } from './sim/inventory';
+import { countOf, give, hold, type Inventory, type Items, stow, take } from './sim/inventory';
 import {
   changeTo,
   DEFAULT_SLOTS,
@@ -311,7 +312,7 @@ export interface PickadollDeps {
   commands: Pick<Commands, 'register' | 'run'>; // the weapons add weapon, ammo, aim, slot and holster, and their keys and buttons run them
   /** every item there is: the weapons register theirs, so `give <weapon>` can give one */
   items: Items;
-  /** what you own (game.inventory): the weapons you can take out are the ones in it */
+  /** what you own and hold (game.inventory): the weapons you can take out are the ones in it, and the one out is in your hands */
   inventory: Inventory;
   canvas: Pick<HTMLCanvasElement, 'focus' | 'after' | 'clientWidth' | 'clientHeight'>;
   $(id: string): HTMLElement;
@@ -490,9 +491,10 @@ export class Pickadoll {
   // you start on Hands, the first slot: nothing in your hand, no crosshair, and the trigger and the aim do nothing yet
   // (a shove: #616). Q or the weapon button steps on from Hands through the weapons and back to it, and Shift+Q back the
   // other way (Shift is also run: Q while running steps back); H on foot or the `holster`
-  // command jumps between Hands and the weapon held last (this.weapon)
-  private holstered = true;
+  // command jumps between Hands and the weapon held last (this.weapon). Whether one is out is the inventory's (holstered)
+  private heldSeen: string | null = null; // what was in your hands when syncHands last looked
   private lent: Loadout | null = null; // what you held before a round at the range lent you the pickadoll, to give back
+  private isLoaned = false; // the round gave you the pickadoll, which you didn't own: it goes back with the round
   private aimK = 0; // 0 the game's camera, 1 over the shoulder
   private aimPitch = 0; // rad above level, while aiming
   private wasAiming = false; // aiming last frame: a new aim starts where you look
@@ -745,11 +747,31 @@ export class Pickadoll {
     return this.owns(weapon) || (this.lent !== null && weapon === WeaponId.PICKADOLL);
   }
 
-  /** What you own changed (`give`, the inventory's commands): the wheel's slots and the HUD follow. */
+  /** What you own or hold changed (`give`, the inventory's commands, the bag, a car): the wheel's slots, the weapon out and the HUD follow. */
   ownedChanged() {
     this.slots = ownedSlots(this.allSlots, w => this.owns(w));
     this.ownsWeapon = this.ownedWeapons.length > 0;
+    this.syncHands();
     this.drawHud();
+  }
+
+  // whether no weapon is out: the weapon out is the one in your hands, so anything else there (the shovel, nothing) is Hands
+  private get holstered(): boolean {
+    return this.g.inventory.held !== WEAPONS[this.weapon].id;
+  }
+
+  // follows what is in your hands, however it changed: these controls, or from outside (the `hold` and `stow`
+  // commands, the bag, a car, a weapon taken from you). Another weapon there becomes the one held last; none puts the
+  // gun away, as holster(true) does
+  private syncHands() {
+    const held = this.g.inventory.held;
+    if (held === this.heldSeen) return;
+    this.heldSeen = held;
+    const index = this.arsenal.find(i => WEAPONS[i].id === held);
+    if (index !== undefined && index !== this.weapon) this.becomeWeapon(index);
+    this.g.fx.holsterGun(this.holstered);
+    this.drawHud();
+    if (this.holstered) this.letGoOfWeapon();
   }
 
   // what is in your hand, as a slot would hold it
@@ -761,7 +783,11 @@ export class Pickadoll {
 
   /** A round at the range lends you the pickadoll, loaded with gegga, keeping what you held to give back after. */
   lend() {
-    this.lent ??= this.loadout;
+    if (!this.lent) {
+      this.lent = this.loadout;
+      this.isLoaned = give(this.g.items, this.g.inventory, WeaponId.PICKADOLL) > 0;
+      if (this.isLoaned) this.ownedChanged();
+    }
     this.pickLoadout({ weapon: WeaponId.PICKADOLL, ammo: AmmoId.GEGGA });
   }
 
@@ -771,6 +797,10 @@ export class Pickadoll {
     if (!l) return;
     this.lent = null;
     this.pickLoadout(l);
+    if (!this.isLoaned) return;
+    this.isLoaned = false;
+    take(this.g.inventory, WeaponId.PICKADOLL);
+    this.ownedChanged();
   }
 
   // a slot's weapon and ammo at once: the ammo first, so the HUD and the history see only the loadout you end up with
@@ -815,12 +845,17 @@ export class Pickadoll {
   }
 
   private pickWeapon(index: number) {
+    this.becomeWeapon(index);
+    this.holster(false); // changing the weapon takes it out
+    this.drawHud();
+  }
+
+  // the weapon held last is now `index`, out or not
+  private becomeWeapon(index: number) {
     this.weapon = index;
     this.scopeTimes = WEAPONS[index].scope;
     this.burstLeft = 0; // a burst stops with its weapon
-    this.holster(false); // changing the weapon takes it out
-    this.coolS = Math.min(this.coolS, WEAPONS[this.weapon].coolS); // the wait left, at most the new weapon's own
-    this.drawHud();
+    this.coolS = Math.min(this.coolS, WEAPONS[index].coolS); // the wait left, at most the new weapon's own
   }
 
   // what the weapon button and the console call what is in your hand
@@ -837,12 +872,19 @@ export class Pickadoll {
     return this.holstered ? HANDS_NAME : WEAPONS[this.weapon].name;
   }
 
-  // to Hands, which also stops aiming and a throw held back, or back to the weapon held last
+  // to Hands, which also stops aiming and a throw held back, or back to the weapon held last, in your hands in place of
+  // whatever was there
   private holster(away: boolean) {
-    this.holstered = away;
-    this.g.fx.holsterGun(away);
+    const { items, inventory } = this.g;
+    if (!away) hold(items, inventory, WEAPONS[this.weapon].id);
+    else if (!this.holstered) stow(inventory);
+    this.syncHands();
     this.drawHud();
-    if (!away) return;
+    if (away) this.letGoOfWeapon();
+  }
+
+  // the weapon is away: aiming stops, and so does a throw held back
+  private letGoOfWeapon() {
     this.keepAim(false);
     this.isWindingUp = false;
     this.pulledS = -1;
@@ -1016,11 +1058,6 @@ export class Pickadoll {
     this.g.commands.run(word ? command + ' ' + word : command, 'input');
   }
 
-  /** whether your hands are free of a weapon: read each step, unlike `state`, which is built anew each call */
-  get isHolstered() {
-    return this.holstered;
-  }
-
   /** What the test hook shows. */
   get state() {
     return {
@@ -1047,6 +1084,7 @@ export class Pickadoll {
 
   /** Every frame, after the crowd has moved: fires, moves the shots, lands the hits and draws them. */
   update(dt: number) {
+    this.syncHands(); // what is in your hands may have changed from outside since the last step
     const { game, view, player, fx, coarse } = this.g,
       weapon = WEAPONS[this.weapon],
       car = game.inCar ? (game.pcar as RenderedCar | null) : null,

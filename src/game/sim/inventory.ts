@@ -24,6 +24,8 @@ export interface ItemDef {
   max?: number;
   /** whether it can be in your hands */
   holdable?: boolean;
+  /** a holdable item that stays in your hands as you get into a car, as a gun does, fired from the window; anything else goes in your pocket */
+  keptInCar?: boolean;
 }
 
 /** Every item there is, by id. Built once, as each module registers its own, then only read. */
@@ -129,9 +131,18 @@ export function stow(inv: Inventory): string | null {
   return was;
 }
 
+/**
+ * Getting into a car: what you hold goes in your pocket unless it stays in your hands in a car (ItemDef.keptInCar).
+ * Returns what was stowed, or null when nothing was.
+ */
+export function stowForCar(items: Items, inv: Inventory): string | null {
+  if (inv.held === null || items.get(inv.held)?.keptInCar) return null;
+  return stow(inv);
+}
+
 /** Why `hold`, `stow` or `give` didn't happen, beside the HOLD_REFUSAL ones: what a tutorial or a test matches on. */
 export const INVENTORY_REFUSAL = {
-  /** you drive: your hands are on the wheel */
+  /** you drive, and the item doesn't stay in your hands in a car: they are on the wheel */
   IN_CAR: 'in-car',
   /** `stow` with empty hands */
   NOTHING_HELD: 'nothing-held',
@@ -168,12 +179,13 @@ export function registerInventoryCommands(
     'hold',
     command({
       help: 'take an item you own in your hands',
-      details: 'You hold one thing at a time: what you held goes back in your pocket. Not while you drive.',
+      details:
+        'You hold one thing at a time: what you held goes back in your pocket. While you drive, only what stays in your hands in a car, such as a gun.',
       examples: ['hold shovel'],
       access: 'player',
       args: [item()],
       run: ({ item: id }) => {
-        if (who.inCar) return refuse(INVENTORY_REFUSAL.IN_CAR, 'Not while you drive.');
+        if (who.inCar && !items.get(id)?.keptInCar) return refuse(INVENTORY_REFUSAL.IN_CAR, 'Not while you drive.');
         const why = hold(items, who.inventory, id);
         if (why) return refuse(why, HOLD_REASON[why](nameOf(id)));
         changed(id);
@@ -185,7 +197,7 @@ export function registerInventoryCommands(
     'stow',
     command({
       help: 'put what you hold back in your pocket',
-      details: 'Getting into a car does it for you.',
+      details: 'Getting into a car does it for you, but for what stays in your hands there, such as a gun.',
       examples: ['stow'],
       access: 'player',
       args: [],

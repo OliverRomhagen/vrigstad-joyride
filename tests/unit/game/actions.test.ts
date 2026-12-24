@@ -59,6 +59,7 @@ function actions(
     screens: string[] = [],
     cardSecs: (number | undefined)[] = [],
     settled = { n: 0 },
+    stowed = { n: 0 }, // times getting into a car put away what you held
     down = { on: false }; // knocked flat (sim/knockdown.ts)
   const game = { ...newGameState(), started: true },
     view = newViewState(0, 0);
@@ -148,6 +149,7 @@ function actions(
     driverOut: () => void calls.push('driverOut'),
     replaceTaken: () => void calls.push('traffic'),
     drawStolen: () => void calls.push('stolen ' + game.stolen),
+    stowForCar: () => void stowed.n++,
     drawHealth: () => {},
     titleCard: (t, msg, secs) => {
       calls.push('title card ' + t);
@@ -186,6 +188,7 @@ function actions(
     screens,
     cardSecs,
     settled,
+    stowed,
     down,
     game,
     view,
@@ -527,12 +530,11 @@ describe('enter and exit as commands', () => {
     expect(t.ran).toEqual(['enter from input', 'exit from input']);
   });
 
-  it('getting into a car stows what you hold, and you still own it', () => {
+  it('getting into a car puts away what you hold (the rule is sim/inventory.ts stowForCar)', () => {
     const t = actions({ cars: [parked()] });
-    t.game.inventory = { counts: { shovel: 1 }, held: 'shovel' };
     t.a.action();
     expect(t.game.inCar).toBe(true);
-    expect(t.game.inventory).toEqual({ counts: { shovel: 1 }, held: null });
+    expect(t.stowed.n).toBe(1);
   });
 
   it('E runs no command for what is not getting in or out of a car', () => {
