@@ -9,17 +9,27 @@ import { INK_FLAG } from './ink-flag';
 import { boxGeo, cached, paintMat } from './models';
 import { INK_CREASE_DEG } from './toon-style';
 
-/** how far the leaning shovel's top tips back onto the fence or wall behind it (rad) */
-const LEAN_RAD = 0.24;
+/** An item's model: its boxes, lying along −z from the grip, and how it is held and how it stands waiting as a pickup. */
+interface ModelSpec {
+  readonly parts: readonly BoxPart[];
+  /** where your hand holds it (m along −z from the grip) */
+  readonly holdM: number;
+  /** grip to the far end (m): how high its grip stands when it waits on its far end */
+  readonly lengthM: number;
+  /** how far its top tips back onto the fence or wall behind it as it waits (rad) */
+  readonly leanRad: number;
+}
 
-/** The items with a model of their own, by id: its boxes, lying along −z from the grip, and where your hand holds it (m along). */
-const HELD_MODELS: Readonly<Record<string, { parts: readonly BoxPart[]; holdM: number }>> = {
-  [SHOVEL.id]: { parts: SHOVEL_PARTS, holdM: SHOVEL_HOLD_M },
+/** The items with a model of their own, by id. */
+const HELD_MODELS: Readonly<Record<string, ModelSpec>> = {
+  [SHOVEL.id]: { parts: SHOVEL_PARTS, holdM: SHOVEL_HOLD_M, lengthM: SHOVEL_LENGTH_M, leanRad: 0.24 },
 };
 
 interface HeldModel {
   readonly geo: THREE.BufferGeometry;
   readonly holdM: number;
+  readonly lengthM: number;
+  readonly leanRad: number;
 }
 const madeModels = new Map<string, HeldModel>();
 
@@ -38,7 +48,7 @@ export function heldModel(item: string): HeldModel | null {
     bakeInkEdges(g, INK_CREASE_DEG);
     return g;
   });
-  const held = { geo, holdM: model.holdM };
+  const held = { geo, holdM: model.holdM, lengthM: model.lengthM, leanRad: model.leanRad };
   madeModels.set(item, held); // asked for every frame while carried: made once
   return held;
 }
@@ -48,18 +58,18 @@ export class PickupProps {
 
   constructor(scene: THREE.Scene, pickups: readonly Pickup[], groundAt: (x: number, z: number) => number) {
     for (const p of pickups) {
-      const geo = heldModel(p.item)?.geo;
-      if (!geo) continue;
-      // standing on its blade, the grip up, tipped back onto what it leans on: the stand turns it to face p.h, the tilt leans
+      const held = heldModel(p.item);
+      if (!held) continue;
+      // standing on its far end (the shovel on its blade), the grip up, tipped back onto what it leans on: the stand turns it to face p.h, the tilt leans
       // it, and the model, lying along −z from its grip, is stood up inside the tilt with the grip at the top
       const stand = new THREE.Group(),
         tilt = new THREE.Group(),
-        model = new THREE.Mesh(geo, paintMat);
+        model = new THREE.Mesh(held.geo, paintMat);
       stand.position.set(p.x, groundAt(p.x, p.z), p.z);
       stand.rotation.y = -p.h; // local −z turned to face p.h
-      tilt.rotation.x = LEAN_RAD; // the top back, towards +z: what it leans on
+      tilt.rotation.x = held.leanRad; // the top back, towards +z: what it leans on
       model.rotation.x = -Math.PI / 2; // the shaft down from the grip, the blade's face to the front
-      model.position.y = SHOVEL_LENGTH_M;
+      model.position.y = held.lengthM;
       model.castShadow = true;
       model.userData[INK_FLAG] = true; // inked, as the props are
       tilt.add(model);
