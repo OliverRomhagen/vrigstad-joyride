@@ -912,12 +912,12 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('a round at the range starts from a link, lends the pickadoll and lights its boards (#545)', async ({
+  test('a round at the range starts from a link, lends the pickadoll, lights its boards, and leaves H the shovel after (#545, #339)', async ({
     page,
   }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    await page.goto('/play/?dev&cmd=go range;gallery');
+    await page.goto('/play/?dev&cmd=give shovel;hold shovel;stow;go range;gallery'); // the shovel put away: what H takes out
     await page.locator('#go').click();
     // the round waits for Rapier to build the range, counts three, and lights the first board a moment after Eld!
     await expect
@@ -927,6 +927,19 @@ test.describe('game (index.html)', () => {
     expect((await state(page)).pickadoll).toMatchObject({ weapon: 'pickadoll', ammo: 'gegga', owned: ['pickadoll'] }); // lent for the round: yours until it ends
     expect((await state(page)).held).toBe('pickadoll'); // the weapon out is the one in your hands
     await expect(page.locator('#gallery')).toBeVisible();
+    // leaving the range voids the round: the lent pickadoll goes back, and H still takes out the shovel
+    await page.keyboard.press('Backquote');
+    await page.locator('#devcon input').fill('go torget');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await state(page)).devcon).toBe(false);
+    await expect.poll(async () => (await state(page)).gallery.running, { timeout: 30_000 }).toBe(false);
+    expect(await state(page)).toMatchObject({ held: null, owned: { shovel: 1 } });
+    await keysNow(page, [
+      ['keydown', 'KeyH'],
+      ['keyup', 'KeyH'],
+    ]);
+    await expect.poll(async () => (await state(page)).held).toBe('shovel');
     expect(errors).toEqual([]);
   });
 

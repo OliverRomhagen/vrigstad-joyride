@@ -507,6 +507,7 @@ export class Pickadoll {
   private lent: Loadout | null = null; // what you held before a round at the range lent you the pickadoll, to give back
   private isLoaned = false; // the round gave you the pickadoll, which you didn't own: it goes back with the round
   private lentHeld: string | null = null; // what else was in your hands as the round began (the shovel), back in them after
+  private lentLastHeld: string | null = null; // what H would have taken out as the round began, for H to take out after
   private aimK = 0; // 0 the game's camera, 1 over the shoulder
   private aimPitch = 0; // rad above level, while aiming
   private wasAiming = false; // aiming last frame: a new aim starts where you look
@@ -792,6 +793,7 @@ export class Pickadoll {
     if (!this.lent) {
       this.lent = this.loadout;
       this.lentHeld = this.holstered ? this.g.inventory.held : null;
+      this.lentLastHeld = this.g.inventory.lastHeld;
       this.isLoaned = give(this.g.items, this.g.inventory, WeaponId.PICKADOLL) > 0;
       if (this.isLoaned) this.g.itemsChanged(WeaponId.PICKADOLL);
     }
@@ -807,12 +809,16 @@ export class Pickadoll {
     if (this.isLoaned) take(this.g.inventory, WeaponId.PICKADOLL);
     this.isLoaned = false;
     const { items, inventory } = this.g,
-      was = this.lentHeld;
+      was = this.lentHeld,
+      last = this.lentLastHeld;
     this.lentHeld = null;
+    this.lentLastHeld = null;
     // on foot it's back in your hands (refused, and left in your pocket, if it went in the meantime); a round that
     // ended as you got into a car leaves it put away, as getting in does, for H to take out once you're out
     if (was !== null && !this.g.game.inCar) hold(items, inventory, was);
     else if (was !== null && countOf(inventory, was) > 0) inventory.lastHeld = was;
+    // empty hands as it began: putting the lent pickadoll away and taking it back wiped what H takes out, so it's back
+    else if (inventory.held === null && last !== null && countOf(inventory, last) > 0) inventory.lastHeld = last;
     this.g.itemsChanged(was ?? WeaponId.PICKADOLL);
   }
 
