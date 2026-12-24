@@ -36,8 +36,17 @@ export const RAPIER_DRIVE = {
   CENTRE_OF_MASS_Y_M: -0.3,
   // Rapier's vehicle examples' value, not separately measured here
   SUSPENSION_STIFFNESS: 24,
-  // damped: with the default, a stop rebounded the car about 1 m/s backwards
-  SUSPENSION_DAMPING: 10,
+  // damped: with Rapier's default, a stop rebounded the car about 1 m/s backwards. At 10 a turn's lean took 0.8 s to
+  // build and outlasted the turn by a second, a body that seemed to float apart from its tyres; 4 builds it in 0.4 s and
+  // still doesn't bounce off a curb
+  SUSPENSION_DAMPING: 4,
+  // the most one spring pushes, per 1200 kg (N; step() scales it with the mass): Rapier's 6000 is about twice what a wheel
+  // carries standing, so a curb at 50 km/h met the cap, the damper went with it and the body sank 21 cm toward the road
+  SPRING_CAP_PER_1200_KG: 12000,
+  // the anti-roll bar, in the springs' units (per kg, per m): it pushes each axle's more compressed side up and the other
+  // down by this times the difference, so the body leans less and sooner in a turn without stiffening the ride over a bump.
+  // Rapier's ray-cast vehicle has none of its own. 5 keeps about 1.5° of lean in a 1 g turn, gone half a second after it
+  ANTI_ROLL: 5,
   // the foot brake's input, per 1200 kg so the car brakes the same at any mass (step() scales it): through the tyres it
   // asks more than they hold, so they set the stop, with BRAKE_GRIP_ALONG at about drive()'s BRAKE_MS2 (21)
   BRAKE_PER_1200_KG: 220,
@@ -147,6 +156,18 @@ export function registerRapierDriveTunables(t: Tunables): void {
     min: 1,
     max: 40,
     help: 'how quickly the springs settle',
+  });
+  add('spring-cap', 'SPRING_CAP_PER_1200_KG', {
+    unit: 'N per 1200 kg',
+    min: 3000,
+    max: 40000,
+    help: 'the most one spring pushes, for each 1200 kg of the car’s mass; about 3000 holds a wheel up standing still, so near it a bump bottoms the car out',
+  });
+  add('anti-roll', 'ANTI_ROLL', {
+    unit: 'stiffness',
+    min: 0,
+    max: 80,
+    help: 'the anti-roll bar: how hard each axle’s two springs are kept level with each other, in the springs’ units; more leans less in a turn',
   });
   add('brake', 'BRAKE_PER_1200_KG', {
     unit: 'per 1200 kg',

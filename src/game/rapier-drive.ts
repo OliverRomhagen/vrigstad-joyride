@@ -35,6 +35,16 @@ const GROUND_TO_CENTRE_M = SUSPENSION_M + WHEEL_RADIUS_M - CONNECT_Y_M;
 // the chassis box runs from 0.3 m below the centre (as before: a level car's bottom stays clear of the ground) up to 0.67 m
 // above it, the model's roof, so a rolled car rests on its roof instead of through the ground (the 0.3 box let it sink 0.37 m)
 const CHASSIS_HALF_H_M = 0.485;
+// how long the drawn ride height takes to follow the springs' resting length (s): a bump is quicker, so the body is seen
+// to dip toward its wheels and come back, while a change of load, mass or stiffness settles it on its wheels. For this
+// long after the car is placed it follows them at once: it is set down with its springs at full length and settles
+// onto them, which the slow follow drew as a sink into the road and back
+const RIDE_SETTLE_S = 0.6;
+// how far a drawn wheel may move from where the model has it, up into its arch and down out of it (m): a model's arch has
+// a few centimetres over its tyre, so past that the body is seen to bottom out on its wheel rather than swallow it
+const WHEEL_LIFT_MAX_M = 0.08,
+  WHEEL_DROP_MAX_M = 0.15;
+const _lifts = [0, 0, 0, 0]; // wheelLifts' answer, blended between the last two steps
 const EDGE_M = 4; // how far inside the world's edge the car is kept (m), as drive() does
 const G = 9.81;
 // newtons of braking per unit of brakeInput(), which physics.drive.brake tunes: their product, times the brakes' bite
@@ -115,6 +125,10 @@ const _pts = [
   { x: 0, y: 0, z: 0 },
 ];
 const FRONT = [0, 1] as const; // wheel indices, as WHEEL in cars.ts; the rear pair is 2 and 3
+const AXLES = [
+  [0, 1],
+  [2, 3],
+] as const; // each axle's left and right wheel, for the anti-roll bar
 
 export interface RapierDeps {
   /**
@@ -188,6 +202,8 @@ function rotate(q: RAPIER.Rotation, x: number, y: number, z: number, out: { x: n
 }
 // the brake input on each wheel: what a brake stops is the mass
 const brakeInput = () => (RAPIER_DRIVE.BRAKE_PER_1200_KG * RAPIER_DRIVE.MASS_KG) / MEASURED_AT_KG;
+// the most one spring pushes (N): scaled with the mass, so a heavier car keeps the headroom the 1200 kg one has
+const springCap = () => (RAPIER_DRIVE.SPRING_CAP_PER_1200_KG * RAPIER_DRIVE.MASS_KG) / MEASURED_AT_KG;
 
 /** What a rebuilt car keeps from its old body: where it is and how it moves. */
 interface Carried {
@@ -231,6 +247,13 @@ export class RapierDrive {
   private groundGrip = 1; // the wheels on the ground's grip this step, as a share of dry asphalt's on stock tyres: the assist's cap
   private yawCmd = 0; // the held slide's turn (rad/s, as the game's heading grows), eased to RAPIER_DRIVE.DRIFT_YAW
   private readonly shove = { x: 0, z: 0 }; // a shove to the player's car's speed in its next step (m/s): a bass blast's
+  // the springs' length with the car resting on all four wheels, followed over RIDE_SETTLE_S (m): where the model is drawn
+  // from, so it stands on the road at whatever the springs carry. NaN until the car first stands on its wheels
+  private restingLengthM = Number.NaN;
+  private sincePlacedS = 0; // since place() set the body down (s): the ride height follows the springs at once until RIDE_SETTLE_S
+  // how far each wheel is drawn from where the model has it, up (m), by WHEEL's order: its spring against restingLengthM
+  private readonly liftByWheel = [0, 0, 0, 0];
+  private readonly lastLiftByWheel = [0, 0, 0, 0]; // the same, a step before: wheelLifts blends the two, as drawnPose does the body
 
   constructor(R: Rapier, host: DriveHost, deps: RapierDeps) {
     this.R = R;
@@ -462,6 +485,7 @@ export class RapierDrive {
       ctl.setWheelSuspensionStiffness(i, RAPIER_DRIVE.SUSPENSION_STIFFNESS);
       ctl.setWheelSuspensionCompression(i, RAPIER_DRIVE.SUSPENSION_DAMPING);
       ctl.setWheelSuspensionRelaxation(i, RAPIER_DRIVE.SUSPENSION_DAMPING);
+      ctl.setWheelMaxSuspensionForce(i, springCap());
     }
     const s = -(steer * STEERING.MAX_LOCK_RAD) / (1 + (v / STEERING.LOCK_FADE_MS) ** 2); // the same lock fade as yawRate(): at speed the front wheels turn less
     for (const i of FRONT) ctl.setWheelSteering(i, s);
@@ -469,6 +493,8 @@ export class RapierDrive {
     // populates wheelSuspensionForce, contact points and normals for this step
     this.host.followDrivenGround?.(c.x, c.z);
     ctl.updateVehicle(STEP_S, undefined, CHASSIS_GROUPS);
+    this.antiRoll(ctl, body);
+    this.followSprings(ctl);
     if (this.shove.x !== 0 || this.shove.z !== 0) {
       body.applyImpulse(setVec(_v, RAPIER_DRIVE.MASS_KG * this.shove.x, 0, RAPIER_DRIVE.MASS_KG * this.shove.z), true);
       this.shove.x = this.shove.z = 0;
@@ -681,6 +707,7 @@ export class RapierDrive {
     for (const i of FRONT) ctl.setWheelSteering(i, 0);
     this.host.followDrivenGround?.(this.lastX, this.lastZ);
     ctl.updateVehicle(STEP_S, undefined, CHASSIS_GROUPS);
+    this.followSprings(ctl);
     if (this.bound) this.gripsOf(this.bound, 1); // its parts as they are now, a part changed on the lift included
     this.tyres(ctl, body, 0, 0, brakeInput() * BRAKE_N_PER_UNIT, 1);
     // the brake only takes away the speed the last step left, and each step's gravity adds some back, so on a slope a
@@ -690,6 +717,92 @@ export class RapierDrive {
     const lv = body.linvel(_lv),
       av = body.angvel(_av);
     if (Math.hypot(lv.x, lv.z) < PARKED_MS && Math.hypot(av.x, av.y, av.z) < PARKED_RAD_S) body.sleep();
+  }
+
+  /**
+   * The anti-roll bar: on each axle with both wheels on the ground, the more compressed side is pushed up and the other
+   * down, at their springs, by RAPIER_DRIVE.ANTI_ROLL times the difference in compression, scaled by the mass as Rapier
+   * scales the springs. It only turns the body, so the ride over a bump under both wheels is the springs' alone. Shortcut:
+   * the tyres' loads stay the springs', so it changes how far the car leans, not how its grip is shared.
+   */
+  private antiRoll(ctl: RAPIER.DynamicRayCastVehicleController, body: RAPIER.RigidBody) {
+    const k = RAPIER_DRIVE.ANTI_ROLL;
+    if (k <= 0) return;
+    const q = body.rotation(_q),
+      t = body.translation(_t),
+      up = rotate(q, 0, 1, 0, _normal);
+    for (const [l, r] of AXLES) {
+      if (!ctl.wheelIsInContact(l) || !ctl.wheelIsInContact(r)) continue;
+      const ll = ctl.wheelSuspensionLength(l),
+        rl = ctl.wheelSuspensionLength(r);
+      if (ll === null || rl === null) continue;
+      // the left's compression less the right's: the left is the shorter spring when it is the more compressed
+      const push = k * (rl - ll) * RAPIER_DRIVE.MASS_KG * STEP_S;
+      for (let side = 0; side < 2; side++) {
+        const i = side === 0 ? l : r,
+          sign = side === 0 ? 1 : -1,
+          at = ctl.wheelChassisConnectionPointCs(i, _contact);
+        if (!at) continue;
+        const p = rotate(q, at.x, at.y, at.z, _fwd);
+        body.applyImpulseAtPoint(
+          setVec(_v, up.x * push * sign, up.y * push * sign, up.z * push * sign),
+          setVec(_side, t.x + p.x, t.y + p.y, t.z + p.z),
+          true,
+        );
+      }
+    }
+  }
+
+  /**
+   * After the springs have been worked out for this step: follows their resting length while all four wheels stand, and
+   * keeps how far each wheel is from it, for drawing the wheels where the springs put them (wheelLifts).
+   */
+  private followSprings(ctl: RAPIER.DynamicRayCastVehicleController) {
+    for (let i = 0; i < 4; i++) this.lastLiftByWheel[i] = this.liftByWheel[i]!;
+    let sum = 0,
+      standing = 0;
+    for (let i = 0; i < 4; i++) {
+      const len = ctl.wheelSuspensionLength(i);
+      if (ctl.wheelIsInContact(i) && len !== null) {
+        sum += len;
+        standing++;
+      }
+    }
+    this.sincePlacedS += STEP_S;
+    if (standing === 4) {
+      const mean = sum / 4;
+      this.restingLengthM =
+        Number.isNaN(this.restingLengthM) || this.sincePlacedS < RIDE_SETTLE_S
+          ? mean
+          : this.restingLengthM + (mean - this.restingLengthM) * Math.min(1, STEP_S / RIDE_SETTLE_S);
+    }
+    const resting = Number.isNaN(this.restingLengthM) ? SUSPENSION_M : this.restingLengthM;
+    for (let i = 0; i < 4; i++) {
+      // a wheel off the ground hangs at its spring's full length, as Rapier leaves it
+      const len = ctl.wheelSuspensionLength(i) ?? SUSPENSION_M;
+      this.liftByWheel[i] = Math.max(-WHEEL_DROP_MAX_M, Math.min(WHEEL_LIFT_MAX_M, resting - len));
+    }
+  }
+
+  /**
+   * How far each of c's wheels is drawn from where its model has it (m, up), by WHEEL's order: where its spring puts it,
+   * so the tyres stay on the road while the body moves over them: `alpha` (0 to 1) of the way from the step before to
+   * the latest, as drawnPose blends the body. Null when the body isn't c's. Written into one array, reused.
+   */
+  wheelLifts(c: Car, alpha = 1): readonly number[] | null {
+    if (!this.body || c !== this.bound || Math.hypot(c.x - this.lastX, c.z - this.lastZ) > MOVED_BY_GAME_M) return null;
+    for (let i = 0; i < 4; i++) {
+      const before = this.lastLiftByWheel[i]!;
+      _lifts[i] = before + (this.liftByWheel[i]! - before) * alpha;
+    }
+    return _lifts;
+  }
+
+  /** Whether c's model is drawn from this drive's body: its sway and its wheels are the body's, not drawn ones. */
+  // called from main.ts through liveRapierDrive(), which fallow doesn't follow
+  // fallow-ignore-next-line unused-class-member
+  drives(c: Car): boolean {
+    return !!this.body && c === this.bound && Math.hypot(c.x - this.lastX, c.z - this.lastZ) <= MOVED_BY_GAME_M;
   }
 
   // The tyres' grip with c's parts, as drive()'s: sport and studded tyres and soft springs everywhere, the off-road and
@@ -875,7 +988,8 @@ export class RapierDrive {
     return this.originAt(t, q, _drawn);
   }
 
-  // the model's origin is GROUND_TO_CENTRE_M below the body's centre along the body's own up axis
+  // the model's origin is where the wheels meet the ground with the springs at their resting length, below the body's
+  // centre along the body's own up axis; GROUND_TO_CENTRE_M, the springs at full length, until the car has stood
   private originOf(body: RAPIER.RigidBody) {
     return this.originAt(body.translation(), body.rotation(), {
       position: { x: 0, y: 0, z: 0 },
@@ -884,7 +998,9 @@ export class RapierDrive {
   }
 
   private originAt(t: Vec3, q: Quat, out: DrawnPose) {
-    const g = GROUND_TO_CENTRE_M;
+    const g = Number.isNaN(this.restingLengthM)
+      ? GROUND_TO_CENTRE_M
+      : GROUND_TO_CENTRE_M - (SUSPENSION_M - this.restingLengthM);
     out.position.x = t.x - g * 2 * (q.x * q.y - q.w * q.z);
     out.position.y = t.y - g * (1 - 2 * (q.x * q.x + q.z * q.z));
     out.position.z = t.z - g * 2 * (q.y * q.z + q.w * q.x);
@@ -930,6 +1046,9 @@ export class RapierDrive {
       this.bound = c;
       this.host.setDynamicDriven(c, this.body);
       this.drift = this.charge = this.boost = this.loose = 0; // a new car starts out of any slide, turbo or recovery
+      this.restingLengthM = Number.NaN; // its own springs, from when it first stands
+      this.liftByWheel.fill(0);
+      this.lastLiftByWheel.fill(0);
       this.sinceHit = Number.POSITIVE_INFINITY; // nor with an old hit's assist held off
       this.brakeSpent = false;
     }
@@ -943,6 +1062,7 @@ export class RapierDrive {
     body.setLinvel({ x: Math.sin(c.vh) * c.v, y: 0, z: -Math.cos(c.vh) * c.v }, true); // the way it goes, at the speed along it
     body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.lastX = c.x;
+    this.sincePlacedS = 0; // set down with its springs at full length: the ride height follows them while it settles
     this.fresh = true;
     this.hasSpeedAfter = false; // a jump to a new place is no hit
     this.lastZ = c.z;
@@ -977,9 +1097,8 @@ export class RapierDrive {
     // friction is off (sim/tyre.ts applies all grip), so the controller only carries the suspension and wheel ray-casts
     for (let i = 0; i < 4; i++) {
       ctl.setWheelMaxSuspensionTravel(i, 0.3);
-      // Rapier's spring force is stiffness × compression × mass, capped at 6000 N by default: scaled with the mass, so a
-      // heavier car keeps the headroom the 1200 kg one was measured with
-      ctl.setWheelMaxSuspensionForce(i, (6000 * RAPIER_DRIVE.MASS_KG) / MEASURED_AT_KG);
+      // Rapier's spring force is stiffness × compression × mass, capped (RAPIER_DRIVE.SPRING_CAP_PER_1200_KG)
+      ctl.setWheelMaxSuspensionForce(i, springCap());
       ctl.setWheelFrictionSlip(i, 0);
       ctl.setWheelSideFrictionStiffness(i, 0);
     }

@@ -581,7 +581,7 @@ await step(LoadPartId.VILLAGE);
 // ---------- cars ----------
 // the rules (driving, traffic, the parked cars) are in src/game/cars.ts; the meshes in src/game/render/car-meshes.ts
 // the getters are read when they are used, so they can name things declared further down
-const bodyMotion = new BodyMotion(c => carMeshes.rideY(c as RenderedCar), c => calmMotion.matches && cockpit.inside && (c as RenderedCar) === game.pcar); // carMeshes, calmMotion and cockpit are made below, before the first frame asks
+const bodyMotion = new BodyMotion(c => carMeshes.rideY(c as RenderedCar), c => calmMotion.matches && cockpit.inside && (c as RenderedCar) === game.pcar, c => liveRapierDrive()?.drives(c as RenderedCar) ?? false); // carMeshes, calmMotion and cockpit are made below, before the first frame asks; the Rapier car sways with its body
 // car lights (#304, src/game/car-lamps.ts): brake, reversing and dipped lights by day, hazards on a wreck, and full lights and a glow in the dark
 // ?lights=on|off forces the dark or the day for the cars' lamps and the lit windows, never the street lamps, which the rules read; dark is lightLevel's, set once a frame in updateLights; the procedural lamps and the glow are updated in updateBodies, once traffic has moved, so the glow doesn't trail a frame behind
 const lightsMode = lightsModeOf(dayQs.get('lights'));
@@ -606,10 +606,14 @@ const flakeWarmer = new FlakeWarmer({ renderer, scene, camera, standInGeo: carGe
 const _flip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
 const _q = new THREE.Quaternion();
 const _viewSize = new THREE.Vector2();   // the view's CSS size, as the loop last set it on resize: read from the renderer, not the canvas, so a frame forces no layout
+let liftedCar: Car | null = null;   // the car whose wheels its Rapier body's springs move, to put them back once it has none
 function placeCarMesh(c: Car, turn = 0, at?: Readonly<Pose>, wheels = false) {
   carMeshes.placeCar(c as RenderedCar, turn, at, wheels); // the turntable, the respray and the wheels, as for any car
   const pose = turn ? null : liveRapierDrive()?.drawnPose(c, loop.alpha); // a Rapier-driven car is drawn between its body's last two steps, as the camera follows it
-  if (!pose) return;
+  if (!pose) { if (c === liftedCar) { vehicleVisuals.liftWheels(meshed(c), null); liftedCar = null; } return; }
+  if (liftedCar && liftedCar !== c) vehicleVisuals.liftWheels(meshed(liftedCar), null); // the body moved to another car: the last one's wheels go back
+  vehicleVisuals.liftWheels(meshed(c), liveRapierDrive()?.wheelLifts(c, loop.alpha) ?? null); // each tyre on the road where its spring has it, under the body
+  liftedCar = c;
   const { position: p, rotation: r } = pose;
   _q.set(r.x, r.y, r.z, r.w);
   const m = (c as RenderedCar).mesh;
@@ -626,7 +630,7 @@ function addCar(type: CarType, x: number, z: number, h: number, mode: CarMode, a
   return fleet.add(carMeshes.attach(newCar(type, x, z, h, mode, T, colour ?? pick(newCarPaints(T)), assetId ?? null), assetId ?? undefined));
 }
 function rammedPolice(c: Car) { if (c === game.pcar && game.ramCool <= 0) { game.ramCool = 6; wanted.addStar(pickLine(WANTED_LINES) + ' Ramming a police car. That will not help.', RadioEvent.RAMMED); } }   // c hit a police car fast: a star, if c is yours, once in 6 s
-function removeCar(c: Car) { liveRapierDrive()?.remove(c); carMeshes.detach(meshed(c)); fleet.remove(c); }
+function removeCar(c: Car) { if (c === liftedCar) liftedCar = null; liveRapierDrive()?.remove(c); carMeshes.detach(meshed(c)); fleet.remove(c); }
 let boundaryIndex: BoundaryIndex | null = null;   // the hedges, fences and walls cars drive into, once the plots are laid out further down (#401)
 // c hit o, or a wall, at `impact` m/s, touching at `at`: the damage, and what you hear and feel; the glass is heard breaking when the hit cracks it
 function crashCar(c: Car, o: Car | null, impact: number, at: { x: number; z: number }) { const cracks = crackLevel(c.dmg) + (o ? crackLevel(o.dmg) : 0); crashes.crash(c, o, impact); impactSound.crash(c, o, impact, at, crackLevel(c.dmg) + (o ? crackLevel(o.dmg) : 0) > cracks); }

@@ -563,6 +563,91 @@ describe('rapier drive', () => {
     expect(half).toBeGreaterThan(now);
   });
 
+  it('stands on the road, not into it: its model rests on the ground at whatever its springs carry', () => {
+    const stiffness = RAPIER_DRIVE.SUSPENSION_STIFFNESS;
+    try {
+      for (const k of [24, 40]) {
+        RAPIER_DRIVE.SUSPENSION_STIFFNESS = k;
+        const rig = makeRig(),
+          c = car();
+        // while it settles onto its springs, just placed (a slow follow of them drew it 6 cm into the road here) ...
+        for (const s of [0.1, 0.2]) {
+          run(rig, c, 0, 0, s);
+          expect(Math.abs(rig.drive.poseOf(c)?.position.y ?? Number.NaN)).toBeLessThan(0.015);
+        }
+        // ... and once settled: drawn with its springs at full length, it stood 7.7 cm into the road
+        run(rig, c, 0, 0, 3);
+        expect(Math.abs(rig.drive.poseOf(c)?.position.y ?? Number.NaN)).toBeLessThan(0.01);
+        expect(rig.drive.wheelLifts(c)?.every(l => Math.abs(l) < 0.005)).toBe(true);
+      }
+    } finally {
+      RAPIER_DRIVE.SUSPENSION_STIFFNESS = stiffness;
+    }
+  });
+
+  it('its wheels are drawn where its springs put them: the outside ones up and the inside ones down in a turn', () => {
+    const rig = makeRig(wide),
+      c = car();
+    c.v = 15;
+    run(rig, c, 0.4, 0, 2); // settled on its springs first
+    run(rig, c, 0.4, 1, 1.5); // a right turn: the left side is the outside
+    const [fl, fr, rl, rr] = rig.drive.wheelLifts(c) ?? [];
+    expect(Math.min(fl ?? 0, rl ?? 0)).toBeGreaterThan(0.002);
+    expect(Math.max(fr ?? 0, rr ?? 0)).toBeLessThan(-0.002);
+    expect(rig.drive.wheelLifts(car())).toBeNull(); // not this body's car
+  });
+
+  it('its anti-roll bar leans it less in a turn, and its lean is gone soon after, rather than floating behind it', () => {
+    const bar = RAPIER_DRIVE.ANTI_ROLL,
+      leans = (k: number) => {
+        RAPIER_DRIVE.ANTI_ROLL = k;
+        const rig = makeRig(wide),
+          c = car(),
+          roll = () => {
+            const q = rig.drive.poseOf(c)?.rotation ?? { x: 0, y: 0, z: 0, w: 1 };
+            return Math.abs(Math.asin(Math.max(-1, Math.min(1, 2 * (q.x * q.y + q.w * q.z)))));
+          };
+        c.v = 20;
+        run(rig, c, 0.4, 0, 1);
+        run(rig, c, 0.4, 1, 1);
+        const lean = roll();
+        run(rig, c, 0.4, 0, 0.5);
+        return { lean, after: roll() };
+      };
+    try {
+      const without = leans(0),
+        withBar = leans(5);
+      expect(withBar.lean).toBeLessThan(0.85 * without.lean);
+      // a lean to see (about 1.4°), and under a third of it half a second after the turn: at the old damping of 10, half was
+      expect(withBar.lean).toBeGreaterThan(0.015);
+      expect(withBar.after).toBeLessThan(0.3 * withBar.lean);
+    } finally {
+      RAPIER_DRIVE.ANTI_ROLL = bar;
+    }
+  });
+
+  it('off a 40 cm drop at 50 km/h, its body stays off the road rather than sinking to its springs’ cap', () => {
+    const host = makeHost(),
+      slab = host.world.createRigidBody(R.RigidBodyDesc.fixed());
+    host.world.createCollider(R.ColliderDesc.cuboid(50, 0.2, 50).setTranslation(0, 0.2, 30), slab); // z > −20 stands 0.4 m up
+    const ground = (z: number) => (z > -20 ? 0.4 : 0),
+      drive = makeRapierDrive(R, host, { ...wide, heightAt: (_x, z) => ground(z) }),
+      rig = { drive, host },
+      c = car();
+    c.v = 14;
+    let deepest = 0;
+    for (let i = 0; i < 4 * 60; i++) {
+      tick(rig, c, 0.4, 0, false);
+      drive.readBack();
+      const y = drive.poseOf(c)?.position.y ?? Number.NaN;
+      // past the drop's edge, with every wheel down on the low ground
+      if (c.z < -24) deepest = Math.max(deepest, ground(c.z) - y);
+    }
+    expect(c.z).toBeLessThan(-40); // it went off the edge and on
+    // capped at about twice a wheel's standing load, the springs let it sink 16 cm into the road
+    expect(deepest).toBeLessThan(0.08);
+  });
+
   it('a long slide charges a turbo that fires when Space is let go, as in drive()', () => {
     const rig = makeRig(wide),
       c = car();
