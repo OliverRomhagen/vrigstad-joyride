@@ -42,7 +42,11 @@ let { data } = $props();
 <section>
   <h2>From the game</h2>
   <ul class="cards">
-    {@render card(resolve('/(site)/wiki/map'), 'The map', 'Vrigstad in 3D, built from the same data the game drives on.')}
+    {@render card(
+      resolve('/(site)/wiki/map'),
+      'The map',
+      'Vrigstad in 3D, built from the same data the game drives on.',
+    )}
     {@render card(
       resolve('/(site)/wiki/garage'),
       'The garage',

@@ -113,7 +113,8 @@ const wide = new MediaQuery('width > 47.5em');
 // transitions, or a visitor who asks for less motion, gets the plain change of page; so does every other navigation, which
 // stays instant, and the drawer, which isn't a change of page.
 onNavigate(navigation => {
-  const garage = navigation.to?.route.id === '/(site)/wiki/garage' || navigation.from?.route.id === '/(site)/wiki/garage';
+  const garage =
+    navigation.to?.route.id === '/(site)/wiki/garage' || navigation.from?.route.id === '/(site)/wiki/garage';
   if (!garage || navigation.shallow || !document.startViewTransition) return;
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const root = document.documentElement;
