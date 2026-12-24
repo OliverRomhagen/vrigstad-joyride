@@ -219,7 +219,7 @@ export class CatMeshes {
         { from } = d,
         x = from.x + (_to.x - from.x) * p,
         z = from.z + (_to.z - from.z) * p,
-        arc = H.onto || Math.abs(from.y - _to.y) > UP_OR_DOWN_M ? HOP_ARC_M : POUNCE_ARC_M,
+        arc = H.up > 0 ? H.up : H.onto || Math.abs(from.y - _to.y) > UP_OR_DOWN_M ? HOP_ARC_M : POUNCE_ARC_M, // a leap at the wand's feather as high as it goes
         y = from.y + (_to.y - from.y) * p + Math.sin(p * Math.PI) * arc;
       mesh.position.set(x, y, z);
       this.crouch(k, d, 0);

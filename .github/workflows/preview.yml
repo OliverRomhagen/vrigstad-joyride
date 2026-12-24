@@ -117,7 +117,24 @@ jobs:
             site="- The front page and the wiki didn't build, so this preview has only the game; the Wiki build check says why."
           fi
           body=":rocket: **Preview** of ${SHA:0:7}, ready a minute or two after this comment:"$'\n\n'
-          body+="- **Game:** ${URL}play/"$'\n'"${site}"$'\n'"- **3D map:** ${URL}play/map.html"$'\n'
+          # The dev link (#2103): ?dev, then the description's "Preview params:" line (pull_request_template.md), read from
+          # the event file rather than put in the script, since it is free text. A line with other characters is left out,
+          # and the comment says so, as they could end the link early or add markdown to the comment.
+          params=$(jq -r '.pull_request.body // ""' "$GITHUB_EVENT_PATH" | perl -0pe 's/<!--.*?-->//gs' |
+            sed -nE 's/^[[:space:]]*Preview params:[[:space:]]*(.*)$/\1/p' | head -n 1 | tr -d '`\r' |
+            sed -E 's/^[[:space:]?&]+//; s/[[:space:]]+$//')
+          dev="${URL}play/?dev"
+          allowed='^[A-Za-z0-9 .,;:=&_-]*$'
+          if [[ $params =~ $allowed ]]; then
+            # without a dev the PR gave itself, which the link already has
+            params=$(tr '&' '\n' <<<"$params" | grep -vE '^(dev(=.*)?)?$' | paste -sd '&' - || true)
+            [[ -n $params ]] && dev+="&${params// /%20}"
+            dev_note=""
+          else
+            dev_note=" (the description's Preview params are left out: only letters, digits, spaces and . , ; : = & - _ go in a link)"
+          fi
+          body+="- **Game:** ${URL}play/"$'\n'"- **Game with the dev console:** <${dev}>${dev_note}"$'\n'
+          body+="${site}"$'\n'"- **3D map:** ${URL}play/map.html"$'\n'
           # only when the drafts are in this PR; without them the step's outcome is `skipped`, and no line is added
           if [[ $WORKBENCH == success ]]; then
             body+="- **Workbench** (the people and weapon drafts): ${URL}workbench/preview.html"$'\n'
