@@ -108,6 +108,7 @@ h2 {
 }
 .cards strong {
   font: 700 1.625rem var(--font);
+  letter-spacing: -0.015em;
   text-transform: uppercase;
 }
 .cards span {

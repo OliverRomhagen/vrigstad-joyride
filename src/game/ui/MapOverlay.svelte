@@ -379,12 +379,7 @@ canvas:active {
   padding: 6px 10px;
   border-radius: 6px;
   background: rgba(16, 22, 20, 0.74);
-  font:
-    600 18px / 1.15 "Barlow Condensed",
-    "Arial Narrow",
-    Arial,
-    sans-serif;
-  letter-spacing: 0.03em;
+  font: 600 18px / 1.15 var(--display);
   color: #f4f1e6;
 }
 .header b {

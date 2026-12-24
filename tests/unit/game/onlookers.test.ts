@@ -20,6 +20,7 @@ const police = (x: number, z: number, o: Partial<PoliceCar> = {}): PoliceCar => 
   x,
   z,
   h: 0,
+  vh: 0,
   v: 10,
   rev: 0,
   stuck: 0,

@@ -263,6 +263,7 @@ export class ToonStyle {
   }
   private addInk(object: THREE.Mesh) {
     if (!isOpaque(object.material)) return; // no lines across glass
+    if (object.geometry.attributes.position?.count === 0) return; // nothing to outline: no draw of zero lines each frame (an empty cast limb)
     // read on the mesh itself, not inherited as INK_FLAG is: it says how this mesh is built
     const footless = !!object.userData[INK_NO_FEET_FLAG],
       cache = footless ? this.footlessInkGeometries : this.inkGeometries;

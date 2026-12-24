@@ -21,6 +21,8 @@ import { Connector, NetParam } from './net/connector-names';
 import { TOY_HITS_PARAM, ToyHits } from './net/room-rules';
 import { GPU_PARAM, GpuBackend } from './render/gpu-backend';
 import { SETTINGS, SettingKind, wordOf } from './settings.svelte';
+import { GATEWAY_PARAM, GATEWAYS } from './sim/gateways';
+import { LOADING_PARAM, LoadingScenario } from './sim/loading-scenarios';
 import { CHARACTER_PARAM, PLAYABLE_ORDER } from './sim/playable';
 
 export interface UrlCommandDeps {
@@ -94,6 +96,7 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
       help: 'tint by evidence, source or context, show coords, outline plots or record frame times (with dev); several with commas',
     },
     { key: 'vehicle', values: vehicleIds, help: 'the car parked at Torget' },
+    { key: LOADING_PARAM, values: Object.values(LoadingScenario), help: 'play the load slow or failing, in dev mode' },
     { key: 'space', values: Object.values(SpaceSetting), help: 'no sound coming back off the houses' },
     {
       key: 'place',
@@ -131,6 +134,11 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
     },
     { key: 'cmd', help: 'with dev, console lines to run once at Start, split on ;' },
     { key: 'mode', values: MODES, help: 'start in a mode, for any player: a showcase macro run at Start' },
+    {
+      key: GATEWAY_PARAM,
+      values: GATEWAYS.map(g => g.id),
+      help: "a lab gateway's reload: its way in runs once the lab's code is in, then it leaves the address",
+    },
     // the pause menu's settings, under their ids: for this visit, not saved (src/game/settings.svelte.ts)
     ...Object.values(SETTINGS).map(s =>
       s.kind === SettingKind.TOGGLE

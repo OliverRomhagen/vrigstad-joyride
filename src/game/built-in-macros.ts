@@ -22,10 +22,25 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   { name: 'noon', lines: 'time noon; time hold', help: 'midday light, the clock held' },
   { name: 'calm', lines: 'god on; stars 0', help: 'no harm, and the police called off' },
   { name: 'chase', lines: 'god on; stars 3', help: 'three stars to drive from, without getting caught' },
+  // in the Volvo by Torget with all three police cars on their way, unable to be caught: to hear their sirens come and
+  // go, wailing far off and yelping on your tail (#1426)
+  {
+    name: 'police-chase',
+    lines: 'god on; car volvo240; enter; stars 3',
+    help: 'in the Volvo with three police cars on their way, sirens going, and god mode so they never catch you',
+    showcase: true,
+  },
   {
     name: 'build',
     lines: 'build on',
     help: 'build mode: move, turn and paint the houses, and add houses, benches, lamps and bins',
+    showcase: true,
+  },
+  // the Volvo at Torget, with its engine running, so the first thing to try is H; every model has its own horn (#130)
+  {
+    name: 'horn',
+    lines: 'car volvo240; enter',
+    help: 'in a Volvo 240 at Torget: hold H to sound its horn',
     showcase: true,
   },
   // there on foot first, so the bike is the car in reach that enter takes; then go again on it, which carries the vehicle
@@ -88,7 +103,7 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   // no mode for the night heist while it's a lab (#1722): a mode's name is for good, and a lab can be dropped. Until it
   // graduates, its link is ?lab=heist&dev&cmd=time hold;time night;go heist, and the graduation adds the `heist` mode
   // nor for the RC toys (lab rc, #703), for the same reason: ?lab=rc&dev&cmd=macro rc-stand until they graduate, when
-  // this becomes the `rc-stand` mode. Nor for the crews (lab crews, #704): ?lab=crews&dev&cmd=time hold;time noon;go crews
+  // this becomes the `rc-stand` mode, which Lillebror's gateway by the stand (src/game/sim/gateways.ts) can then run. Nor for the crews (lab crews, #704): ?lab=crews&dev&cmd=time hold;time noon;go crews
   // until they graduate
   {
     name: 'rc-stand',

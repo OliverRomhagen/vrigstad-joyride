@@ -416,6 +416,29 @@ listening goes to what only an ear can judge. Do these first:
     passing beside you is about 10 m off, so it loses level on the way. Played 6 dB under yours, a passing engine sat
     10 to 11 dB under it in the 150 to 500 Hz they share, and was lost; 3 dB under puts it about 7 dB under: heard,
     still a step behind the car you drive (#1417).
+11. **A loop is let go with the inputs it last had.** Stopping a voice runs its release but sends it nothing more, so
+    an input that sets a mode holds through the whole fall: a siren yelping when its car dropped out would warble an
+    octave down its wind-down. Set such an input back to its resting value just before letting the voice go, in the same
+    frame, since stopping doesn't cancel an input's glide (`siren-sound.ts`, #1426).
+12. **A sound in the world has no echo of its own.** The houses already answer every placed sound (`space.ts`), so a
+    delay in the patch doubles them in town and adds an echo in open fields, where nothing comes back. Keep a delay
+    for what the thing itself does: an exhaust's pipe, a bell's ring.
+13. **Doppler comes from how things move, not from the camera.** How fast the distance to the camera changes moves
+    when the player looks around, and would bend the pitch with it. Take the source's own velocity and the player's
+    along the line between them (`approachShare` in `siren.ts`).
+14. **A release is heard as much shorter than its number.** When a voice is stopped, each envelope falls with a time
+    constant of a fifth of its release, and the whole voice fades in a quarter of its longest one, so the two fades
+    multiply: the siren's first 1.4 s wind-down was 20 dB down in about 0.4 s. Work out a slide meant to be heard
+    from those time constants (`stop` in `voice.ts`), not from the release itself.
+15. **A bed needs real silence between its events.** Noise gated by a quick rumble that is clipped but never lets the
+    gate shut sounds like snow being packed by your ear: the lake's laps, opened between half and all of their level a
+    few times a second, were heard just so. Water, birds and gusts come and go; make the gaps truly quiet (a wave's
+    swell squared, sets from two slow swells multiplied), and set the level by an event's top, which in a pulsed bed
+    sits well over its average: the rebuilt lake's waves peak about 14 dB over it.
+16. **Measure a sound with gaps over as long as its pattern.** `sound:measure` renders a loop for 1.2 s, which says
+    nothing about a bed whose waves or phrases come every few seconds: the lake's first rebuild measured silent there,
+    from a gate that was shut for that second. Render the whole pattern, 30 to 60 s for a bed, until the tool takes a
+    length of its own (#2201).
 
 ## The studio
 

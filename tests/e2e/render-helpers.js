@@ -45,3 +45,10 @@ export function watchErrors(page) {
   page.on('pageerror', e => errors.push(String(e)));
   return errors;
 }
+
+// The game paints between its setup steps (#542), so goto returns before the test hook exists: it comes at the end of the
+// setup, after the renderer. Waits for the hook, or for the fail screen a page that can't draw shows instead of it.
+export const hookReady = page =>
+  page.waitForFunction(() => window.__joyride || document.getElementById('fail')?.checkVisibility(), undefined, {
+    polling: 100, // not on frames, which a test may hold
+  });

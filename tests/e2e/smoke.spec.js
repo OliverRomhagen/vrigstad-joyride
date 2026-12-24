@@ -1,11 +1,14 @@
 // Smoke tests for the built pages. They assert on the DOM and on the window.__joyride test hook, never on pixels:
 // headless WebGL output varies between machines. The screenshots are attached for humans to look at.
 import { expect } from '@playwright/test';
-import { test, watchErrors } from './render-helpers.js';
+import { hookReady, test, watchErrors } from './render-helpers.js';
 
 // True when the page itself gave #gl a WebGL context. A canvas keeps one context type for life, so asking for '2d'
 // returns null only if a WebGL context already exists. (Asking for 'webgl' here would create one and always pass.)
+// The game's renderer isn't there yet when goto returns (#542): asking for '2d' before it would take the canvas from it.
+// The map has no hook.
 async function expectWebGL(page) {
+  if (!new URL(page.url()).pathname.endsWith('map.html')) await hookReady(page);
   await expect(page.locator('#fail')).toBeHidden();
   expect(await page.evaluate(() => document.getElementById('gl').getContext('2d'))).toBeNull();
 }
@@ -14,7 +17,11 @@ async function expectWebGL(page) {
 // kiosk tests don't walk there, a walk that depends on how many frames a slow runner draws (#481).
 const KIOSK_LUCKA_URL = '/play/?at=-13,28.5';
 
-const state = page => page.evaluate(() => window.__joyride.state());
+const state = async page => {
+  await hookReady(page);
+  await expect(page.locator('#fail'), 'the page showed its fail screen: it could not draw').toBeHidden();
+  return page.evaluate(() => window.__joyride.state());
+};
 // Resolves after n rendered frames, so a test can let the game loop run a known number of times.
 const frames = (page, n) =>
   page.evaluate(
@@ -318,6 +325,8 @@ test.describe('game (index.html)', () => {
       };
     });
     await page.goto('/play/?dev'); // ?dev measures the steps read below
+    // a press while loading is kept and starts the game once it's ready, so wait for that: this test clicks while ready
+    await page.waitForFunction(() => window.__joyride?.state().loading.ready, undefined, { polling: 100 }); // frames are held
     const ready = await page.evaluate(() => {
       const plotsReady = () => window.__joyride.state().plots.ready,
         before = plotsReady();
@@ -501,6 +510,14 @@ test.describe('game (index.html)', () => {
     // no audio context before Start: a browser lets sound begin only from a click (#580)
     expect(await state(page)).toMatchObject({ started: false, inCar: false, sound: { context: 'none', started: 0 } });
     await expect(page.getByRole('link', { name: 'CC BY 4.0' })).toBeVisible(); // in the intro, so before Start
+    // the hook comes at the end of the setup, so every step Start waits for is in, and Start says so (#542)
+    const { loading } = await state(page);
+    expect(loading).toMatchObject({ ready: true, progress: 1 });
+    for (const id of ['heights', 'renderer', 'buildings', 'finishing'])
+      expect(loading.parts.find(p => p.id === id)?.status).toBe('done');
+    expect(loading.parts.map(p => p.id)).toEqual(expect.arrayContaining(['car-models', 'collision'])); // optional, registered by now
+    await expect(page.locator('#go')).not.toHaveAttribute('data-loading');
+    await expect(page.locator('#go')).toHaveText('Start');
     await page.screenshot({ path: testInfo.outputPath('game-intro.png') });
 
     // Start and the HUD come before the fleet details, so a fleet failure can't hide a broken Start.
@@ -596,6 +613,37 @@ test.describe('game (index.html)', () => {
     await expect.poll(async () => (await state(page)).lab).toEqual(['hello']);
     await page.getByRole('tab', { name: 'Lab' }).click();
     await expect(page.getByRole('switch', { name: 'Hello lab' })).toBeChecked();
+    expect(errors).toEqual([]);
+  });
+
+  // a lab gateway (#2211): Lillebror by the RC stand says the toys are an experiment, the page loads again with the lab on
+  // and the gateway in the address, and once the toys are out its way in runs; the Play tab's Leave puts you back by him
+  test("Lillebror's gateway loads the page again with the RC toys on, lends them, and the menu's Leave hands them back", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 }); // checks the prompt, the plate, the menu and the hook
+    const errors = watchErrors(page);
+    await page.goto('/play/?at=-4.2,27.1,1.57,0.3'); // in Lillebror's ring, east of the stand, facing him; no ?dev: gateways are for every player
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).gateway.near, { timeout: 60_000 }).toBe('rc-stand');
+    await expect(page.locator('#prompt')).toHaveText("EBorrow Lillebror's RC toysLab");
+    await page.keyboard.press('KeyE');
+    await expect(page.locator('#kmenu')).toContainText('RC toys is an experiment');
+    await expect(page.locator('#kmenu')).toContainText('The page loads again');
+    await page.locator('#kmenu button[data-k="ok"]').click();
+    await page.waitForURL(
+      url => url.searchParams.get('lab') === 'rc' && url.searchParams.get('gateway') === 'rc-stand',
+    );
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).gateway.on, { timeout: 60_000 }).toBe('rc-stand');
+    expect((await state(page)).rc).not.toBeNull();
+    expect(new URL(page.url()).searchParams.get('gateway')).toBeNull(); // a reload doesn't run it again
+    await expect(page.locator('#mode-on')).toHaveText('RC toys');
+    await page.locator('#menu').click();
+    await page.getByRole('tab', { name: 'Play' }).click(); // a first visit opens on Help
+    await page.getByRole('button', { name: 'Leave RC toys' }).click();
+    await expect.poll(async () => (await state(page)).gateway).toEqual({ near: 'rc-stand', on: null });
+    await expect(page.locator('#mode-on')).toBeHidden();
     expect(errors).toEqual([]);
   });
 
@@ -959,6 +1007,11 @@ test.describe('game (index.html)', () => {
     expect(s).toMatchObject({ inCar: true, car: 'volvo', carDmg: 0 });
     // its engine is running (#580): asked of the engine itself, as the cars passing (#1181) play engines too
     await expect.poll(async () => (await state(page)).sound.ownEngine).toBe(true);
+    // H sounds its horn while held, and letting go stops it (#130)
+    await page.keyboard.down('KeyH');
+    await expect.poll(async () => (await state(page)).sound.honking).toBe(true);
+    await page.keyboard.up('KeyH');
+    await expect.poll(async () => (await state(page)).sound.honking).toBe(false);
     // a neighbour sees a parked car taken on rnd() < 0.35, so whether this one does depends on how many rolls the world
     // took before it: any change to world generation can flip it (AGENTS.md rule 5). A carjack would be a star for
     // sure, but getInVolvo already made sure the car was a parked one.
@@ -1547,7 +1600,10 @@ test.describe('game (index.html)', () => {
     await expect(await run('tune reset driving.grip')).toHaveText(`driving.grip = ${was} 1/s`);
     await expect(await run('stars 2')).toHaveText('Wanted: 2 stars.'); // #356
     expect(await state(page)).toMatchObject({ stars: 2 });
+    // a police car sent 200 to 480 m off wails once it is within earshot, and the sirens stop with the chase (#1426)
+    await expect.poll(async () => (await state(page)).sound.sirens.wailing, { timeout: 30_000 }).toBeGreaterThan(0);
     await expect(await run('stars 0')).toHaveText('Not wanted.');
+    await expect.poll(async () => (await state(page)).sound.sirens.wailing).toBe(0);
     await expect(await run('god')).toHaveText('God mode on.');
     await expect(page.locator('#coords')).toBeHidden(); // #637: the coordinates line, off until asked for
     await expect(await run('coords on')).toHaveText(/^Coordinates on/);
@@ -1707,7 +1763,6 @@ test.describe('game (index.html)', () => {
     const here = await state(page);
     await run('lab on hello');
     await page.waitForURL(/\?dev&lab=hello&at=[-\d.,]+$/); // ?dev kept, the flag and the place added
-    await page.waitForFunction(() => window.__joyride !== undefined, undefined, { timeout: 0, polling: 100 });
     const there = await state(page);
     expect(there.lab).toEqual(['hello']);
     expect(Math.hypot(there.x - here.x, there.z - here.z)).toBeLessThan(0.5);

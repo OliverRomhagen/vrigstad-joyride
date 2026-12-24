@@ -2,14 +2,13 @@
 // (#1188), and the car wading through water, with a splash as it drives in (#1189). It reads the car and never writes it.
 import { type Car, NO_FLAT, WHEEL, type Wheel } from '#game/cars';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
-import { SOUND, type SoundId } from '#game/sim/sounds/library';
+import { SOUND } from '#game/sim/sounds/library';
 import { splashHardness, wadeSpeed, wheelTurns } from '#game/sim/sounds/wheels';
+import { FollowingLoop } from './following-loop';
 import type { WorldPoint } from './place';
-import type { PlayingSound, SoundPlayer } from './player';
+import type { SoundPlayer } from './player';
 import type { InputShares } from './voice';
 
-/** frames to wait before asking again for a loop the player wouldn't start (sound off, the voices full) */
-const RETRY_FRAMES = 30;
 /**
  * the flat thumps from this speed (m/s), and stops under the second: slower, its wheel turns slower than the thump can
  * (wheels.ts). Apart, so a car crawling at the edge doesn't build a new voice every frame
@@ -36,45 +35,9 @@ type WheelCar = Pick<Car, 'x' | 'z' | 'h' | 'v' | 'wet' | 'flat' | 'T'>;
 const FRONT_WHEELS: readonly number[] = [WHEEL.FRONT_LEFT, WHEEL.FRONT_RIGHT];
 const LEFT_WHEELS: readonly number[] = [WHEEL.FRONT_LEFT, WHEEL.REAR_LEFT];
 
-/** One loop that follows the car while its condition holds, asked for again now and then if it wouldn't start. */
-class Loop {
-  private voice: PlayingSound | null = null;
-  private retryIn = 0;
-
-  constructor(
-    private readonly player: Pick<SoundPlayer, 'play'>,
-    private readonly id: SoundId,
-  ) {}
-
-  /** Whether it plays now, or is still being asked for. */
-  get playing(): boolean {
-    return this.voice !== null && !this.voice.isEnding;
-  }
-
-  /** Keeps it playing with these inputs at `at`, or starts it. */
-  follow(shares: InputShares, at: Readonly<WorldPoint>) {
-    if (this.voice?.isEnding) this.voice = null; // taken for a sound that matters more, or cut with the sound off
-    if (this.voice) {
-      this.voice.setInputs(shares);
-      this.voice.moveTo(at);
-      return;
-    }
-    if (--this.retryIn > 0) return;
-    this.voice = this.player.play(this.id, shares, at);
-    if (!this.voice) this.retryIn = RETRY_FRAMES;
-  }
-
-  /** Lets it die away by its own release. */
-  stop() {
-    this.voice?.stop();
-    this.voice = null;
-    this.retryIn = 0;
-  }
-}
-
 export class WheelSound {
-  private readonly flat: Loop;
-  private readonly wade: Loop;
+  private readonly flat: FollowingLoop;
+  private readonly wade: FollowingLoop;
   // the car last frame, and when it was last in the water, on `now`'s clock (s): driving in is a splash, being put
   // there isn't
   private car: WheelCar | null = null;
@@ -91,8 +54,8 @@ export class WheelSound {
     /** the time (s), for how long a car has been out of the water */
     private readonly now: () => number,
   ) {
-    this.flat = new Loop(player, SOUND.FLAT_TYRE);
-    this.wade = new Loop(player, SOUND.WADE);
+    this.flat = new FollowingLoop(player, SOUND.FLAT_TYRE);
+    this.wade = new FollowingLoop(player, SOUND.WADE);
   }
 
   /** Once a frame: `car` is the one being driven, or null on foot. Nothing turns under the pause menu. */
