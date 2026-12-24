@@ -120,7 +120,7 @@ export interface Driving {
 
 /**
  * the inputs the engine doesn't take: the skid and the ground under it are the tyres' own, a hit's hardness the impacts', a wheel's turns the wheels' and
- * the place, the hour and the wind the ambience's, a note and its gate the music's
+ * the place, the hour and the wind the ambience's, a note and its gate the music's, a siren's approach and yelp its own
  */
 type NotEngineInput =
   | typeof GAME_INPUT.SKID
@@ -139,7 +139,9 @@ type NotEngineInput =
   | typeof GAME_INPUT.GATE
   | typeof GAME_INPUT.SPIN
   | typeof GAME_INPUT.HEAT
-  | typeof GAME_INPUT.TRIGGER;
+  | typeof GAME_INPUT.TRIGGER
+  | typeof GAME_INPUT.APPROACH
+  | typeof GAME_INPUT.YELP;
 /** The game's values for a sound's inputs, each a share from 0 to 1 (kinds.ts). */
 export type EngineShares = Record<Exclude<GameInput, NotEngineInput>, number>;
 

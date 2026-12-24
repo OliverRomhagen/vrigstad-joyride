@@ -46,6 +46,7 @@ type Point = { x: number; z: number };
 /** A police car, as the chase sees it. `rev` > 0 while it backs out, steering `revSteer`; `stuck` is how long it has been stuck (s); `dmg` is its damage (health.ts). */
 export interface PoliceCar extends Point {
   h: number;
+  vh: number; // its line of travel (Car.vh), which leaves h in a slide
   flat?: number; // a burst tyre (Car.flat): fotanglar or a shot put the car out of the chase
   v: number;
   rev: number;
@@ -55,7 +56,8 @@ export interface PoliceCar extends Point {
 }
 
 /** A police car out of the chase: wrecked, or on a burst tyre, which it pulls over for rather than limp after you. */
-export const outOfChase = (c: PoliceCar) => wrecked(c) || (c.flat !== undefined && c.flat !== NO_FLAT);
+export const outOfChase = (c: Pick<PoliceCar, 'dmg' | 'flat'>) =>
+  wrecked(c) || (c.flat !== undefined && c.flat !== NO_FLAT);
 
 /**
  * What the police need to see you rather than know where you are (#1124; the lab `heist`, #1722). Without it they always

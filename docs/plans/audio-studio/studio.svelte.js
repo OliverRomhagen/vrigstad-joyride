@@ -53,7 +53,7 @@ export const REPEAT_GAP_MIN_S = 0.005;
 export const REPEAT_GAP_SCALE = { min: REPEAT_GAP_MIN_S, max: REPEAT_GAP_MAX_S, taper: TAPER.LOG, unit: 's' };
 /**
  * where each game input starts when you open a board: an engine ticking over, a little throttle, the tyres gripping
- * on a hard road, and a slide's own character halfway
+ * on a hard road, a slide's own character halfway, and a siren wailing, neither coming nor going
  */
 const START_INPUTS = {
   ...Object.fromEntries(Object.values(GAME_INPUT).map(input => [input, 0])),
@@ -62,6 +62,7 @@ const START_INPUTS = {
   [GAME_INPUT.OVERRUN]: 0.85,
   [GAME_INPUT.TREAD]: 0.5,
   [GAME_INPUT.HARD]: 1,
+  [GAME_INPUT.APPROACH]: 0.5,
 };
 /** the pretend car of Drive: how fast it gains and loses speed (share of top speed per second) */
 export const DRIVE = { ACCEL: 0.16, COAST: 0.05, GEARS: 3, TOP_KMH: 160 };
@@ -143,6 +144,9 @@ const BED_INPUTS = {
   [GAME_INPUT.OVERRUN]: 0.7,
   [GAME_INPUT.SPEED]: 0.5,
   [GAME_INPUT.DAMAGE]: 0,
+  // the siren wailing, neither coming nor going
+  [GAME_INPUT.APPROACH]: 0.5,
+  [GAME_INPUT.YELP]: 0,
 };
 
 /** where a knob's variation starts when its dice is switched on on the board: ± this share of its value */

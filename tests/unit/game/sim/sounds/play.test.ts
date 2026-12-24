@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkPatch } from '#game/sim/sounds/check';
 import { CURVE, GAME_INPUT, KIND, KNOB, WAVE } from '#game/sim/sounds/kinds';
-import { SOUNDS } from '#game/sim/sounds/library';
+import { SOUND, SOUNDS } from '#game/sim/sounds/library';
 import { BUS, definePatch, type InputModule, type Mix, OUT, PRIORITY } from '#game/sim/sounds/patch';
 import { knobValue, mapInput, oneShotLengthS, rollTake, settleInputs, shaperAt } from '#game/sim/sounds/play';
 
@@ -159,8 +159,8 @@ describe('the library', () => {
   });
 
   it('keeps the warning tier for the siren and the "no", above every other sound it has', () => {
-    // the sounds the tier is for, by their ids once they are in the library; none is yet
-    const WARNINGS: string[] = [];
+    // the sounds the tier is for, by their ids once they are in the library: the "no" isn't yet
+    const WARNINGS: string[] = [SOUND.SIREN];
     const warnings = Object.entries(SOUNDS).filter(([, patch]) => patch.mix.priority === PRIORITY.WARNING);
     expect(warnings.map(([id]) => id).filter(id => !WARNINGS.includes(id))).toEqual([]);
   });

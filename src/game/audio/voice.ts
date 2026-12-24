@@ -70,6 +70,11 @@ interface Built {
    * nothing when the knob is an ordinary parameter
    */
   set?(knob: Knob, value: number, at: number): boolean | undefined;
+  /**
+   * what a parameter keeps of its own when an input replaces its knob, 0 unless given: an oscillator's detune keeps
+   * its ratio, which the same parameter holds
+   */
+  rest?(knob: Knob): number | undefined;
   /** follows a choice the module now holds (a wave, a filter's type) at `at`; true when it is heard at once */
   choose?(at: number): boolean;
 }
@@ -133,16 +138,25 @@ export class Voice {
         shape();
         osc.frequency.value = value(KNOB.FREQUENCY_HZ);
         // the ratio scales whatever is wired into the frequency too, as a detune does (kinds.ts)
-        osc.detune.value = value(KNOB.DETUNE_CENTS) + 1200 * Math.log2(value(KNOB.RATIO));
+        const ratioCents = () => 1200 * Math.log2(value(KNOB.RATIO));
+        // an input wired into the detune decides it, the ratio still added (rest)
+        let isDetuneReplaced = false;
+        const detune = () => (isDetuneReplaced ? 0 : value(KNOB.DETUNE_CENTS)) + ratioCents();
+        osc.detune.value = detune();
         this.sources.push({ node: osc });
         return {
           out: osc,
-          // the detune parameter holds the ratio too, so neither is written to it as it is
-          params: { [KNOB.FREQUENCY_HZ]: osc.frequency },
+          // a wire into the detune (an LFO's drift, a siren's Doppler) adds to the parameter, which holds the ratio too
+          params: { [KNOB.FREQUENCY_HZ]: osc.frequency, [KNOB.DETUNE_CENTS]: osc.detune },
           set: (knob, _value, at) => {
             if (knob !== KNOB.DETUNE_CENTS && knob !== KNOB.RATIO) return undefined;
-            osc.detune.setTargetAtTime(value(KNOB.DETUNE_CENTS) + 1200 * Math.log2(value(KNOB.RATIO)), at, GLIDE_S);
+            osc.detune.setTargetAtTime(detune(), at, GLIDE_S);
             return true;
+          },
+          rest: knob => {
+            if (knob !== KNOB.DETUNE_CENTS) return undefined;
+            isDetuneReplaced = true;
+            return ratioCents();
           },
           // a firing pattern is played in place of the wave, so a wave chosen for it isn't heard, now or next play
           choose: () => {
@@ -310,7 +324,7 @@ export class Voice {
       if (!param) continue;
       // an input replaces the knob's own value; an LFO or an envelope is added to it (kinds.ts)
       if (this.modules[w.from].kind === KIND.INPUT) {
-        param.value = 0;
+        param.value = to.rest?.(w.knob) ?? 0;
         this.replaced.add(`${w.to}.${w.knob}`);
       }
       from.out.connect(param);
