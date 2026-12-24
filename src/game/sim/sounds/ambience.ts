@@ -329,18 +329,22 @@ export const forest = definePatch({
   mix: bedMix(-23),
 });
 
-// The lake's shore on a calm day: a lake laps, it doesn't break. The studio's draft: a swell of brown noise, in a band
-// a phone can play, rises and falls every eight seconds or so, its pace wandering; laps come at random (a slow rumble,
+// The lake's shore on a calm day: a lake laps, it doesn't break. The studio's draft: a faint swell of brown noise, in a
+// band a phone can play, rises and falls a little every eight seconds or so, its pace wandering; laps come at random (a slow rumble,
 // driven into a soft on and off); and now and then a drop rings high and narrow, from the fourth power of a quicker
 // rumble. A harder wind (the session's `?wind=`) laps louder.
 export const lake = definePatch({
   modules: {
     ...PLACE_MODULES,
     swell: { kind: KIND.NOISE, colour: NOISE.BROWN },
-    'swell-low': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 250, q: 0.7 },
-    'swell-lfo': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.12, depth: 0.35 },
+    // the swell's bottom is left out, as the wind's roar's is: under 200 Hz, rising and falling every few seconds, it
+    // was heard as wind blowing into a microphone, the rumble that measured 16 dB over the rest of the lake below 150 Hz
+    'swell-floor': { kind: KIND.FILTER, type: FILTER.HIGHPASS, cutoffHz: 200, q: 0.71 },
+    'swell-low': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 350, q: 0.8 },
+    // shallow and under the laps: a calm lake laps, it doesn't roll in (the wind's deep swells were heard as surf)
+    'swell-lfo': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.12, depth: 0.1 },
     'swell-wander': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.031, depth: 0.04 },
-    'swell-level': { kind: KIND.GAIN, gain: 0.5 },
+    'swell-level': { kind: KIND.GAIN, gain: 0.3 },
     lap: { kind: KIND.NOISE, colour: NOISE.PINK },
     'lap-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 700, q: 0.8 },
     'lap-clock': { kind: KIND.NOISE, colour: NOISE.BROWN },
@@ -373,7 +377,8 @@ export const lake = definePatch({
     'glint-level': { kind: KIND.GAIN, gain: 0.4 },
   },
   wires: [
-    { from: 'swell', to: 'swell-low' },
+    { from: 'swell', to: 'swell-floor' },
+    { from: 'swell-floor', to: 'swell-low' },
     { from: 'swell-low', to: 'swell-level' },
     { from: 'swell-lfo', to: 'swell-level', knob: KNOB.GAIN },
     { from: 'swell-wander', to: 'swell-lfo', knob: KNOB.RATE_HZ },
@@ -408,7 +413,8 @@ export const lake = definePatch({
     {
       label: 'swell',
       help: 'how far the water rises and falls',
-      targets: [{ module: 'swell-lfo', knob: KNOB.DEPTH, from: 0, to: 0.5 }],
+      // no deeper than the swell's own level, or it would swing through silence
+      targets: [{ module: 'swell-lfo', knob: KNOB.DEPTH, from: 0, to: 0.3 }],
     },
     {
       label: 'wave pace',
