@@ -52,8 +52,12 @@ export const GO_REFUSAL = {
   NO_RC: 'no-rc',
 } as const;
 
+/** What a place is: a safehouse to lie low in, the kiosk on Torget, or Skroten's ring, which you drive onto. */
+export const PlaceKind = { SAFE: 'safe', KIOSK: 'kiosk', SKROT: 'skrot' } as const;
+export type PlaceKind = (typeof PlaceKind)[keyof typeof PlaceKind];
+
 export interface Place {
-  kind: 'safe' | 'kiosk' | 'skrot';
+  kind: PlaceKind;
   name: string;
   x: number;
   z: number;
@@ -124,7 +128,7 @@ export class Places {
       const door = b && streetDoor(b.p, g.roads);
       if (!door) continue;
       this.list.push({
-        kind: 'safe',
+        kind: PlaceKind.SAFE,
         name,
         x: door.mx + door.nx * DOOR_OUT_M,
         z: door.mz + door.nz * DOOR_OUT_M,
@@ -132,13 +136,13 @@ export class Places {
         outline: b.p,
       });
     }
-    this.list.push({ kind: 'kiosk', name: 'Kiosken', x: KIOSK.x, z: KIOSK.z + KIOSK.counterZ });
-    this.list.push({ kind: 'skrot', name: 'Skroten', x: SKROTEN.x, z: SKROTEN.z });
+    this.list.push({ kind: PlaceKind.KIOSK, name: 'Kiosken', x: KIOSK.x, z: KIOSK.z + KIOSK.counterZ });
+    this.list.push({ kind: PlaceKind.SKROT, name: 'Skroten', x: SKROTEN.x, z: SKROTEN.z });
   }
 
   /** The place whose ring you stand on, if any; Skroten is only for cars. */
   nearest(x: number, z: number) {
-    for (const p of this.list) if (p.kind !== 'skrot' && Math.hypot(p.x - x, p.z - z) < REACH_M) return p;
+    for (const p of this.list) if (p.kind !== PlaceKind.SKROT && Math.hypot(p.x - x, p.z - z) < REACH_M) return p;
     return null;
   }
 
@@ -152,7 +156,7 @@ export class Places {
     more: Readonly<Record<string, GoTarget>> = {},
   ) {
     const spots = new Map<string, GoTarget>([['torget', { ...HOME, name: 'Torget' }]]);
-    for (const p of this.list) spots.set(p.kind === 'kiosk' ? 'kiosk' : p.name.toLowerCase(), p);
+    for (const p of this.list) spots.set(p.kind === PlaceKind.KIOSK ? 'kiosk' : p.name.toLowerCase(), p);
     for (const [key, spot] of Object.entries(more)) spots.set(key, spot);
     const names = [...spots.keys()];
     commands.register(
@@ -179,7 +183,7 @@ export class Places {
 
   /** Skroten, if a car stands on its ring here. */
   skrotenAt(x: number, z: number) {
-    for (const p of this.list) if (p.kind === 'skrot' && Math.hypot(p.x - x, p.z - z) < CAR_REACH_M) return p;
+    for (const p of this.list) if (p.kind === PlaceKind.SKROT && Math.hypot(p.x - x, p.z - z) < CAR_REACH_M) return p;
     return null;
   }
 

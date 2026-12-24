@@ -1,21 +1,21 @@
 // What pressing E does (walk into a place, pet a cat, open the kiosk, get in or out of a car, steal one), and where you end up after Gripen! or a knock-out.
 // Moved from src/game/main.ts (#177); main.ts passes in the places, the cats' menus, the police, what the HUD draws and whether the player's mesh shows. No three.js or DOM here.
-// Getting in and out of a car are commands, `enter` and `exit` (#366): E only picks which and runs it through the registry,
-// so a hook, the console and a test reach the same rule. A rule that says no returns a refusal from ACTION_REFUSAL with its reason, and E shows the
-// reason of a refusal as a toast. The other actions follow.
+// Every action E does is a command (#366), and E runs the one the first offer names in the list of interactions
+// (interactions.ts, #534), which the prompt reads too: getting in and out of a car are `enter` and `exit` here, the rest are
+// in action-offers.ts. A hook, the console and a test reach the same rule. A rule that says no returns a refusal with its
+// reason, and E shows the reason as a toast.
 import { wrap } from '#world/math';
+import { type ActionOffersDeps, actionOffers } from './action-offers';
 import { type Car, CarMode } from './cars';
-import type { Cat } from './cats';
 import { command } from './command-args';
 import { type Commands, type Outcome, refuse } from './commands';
 import { fine, fmtKr, pay, type Wallet } from './economy';
 import type { Emoting } from './emotes';
 import { type Health, HP_MAX, wakeSpot, wrecked } from './health';
-import { KEEPER_NIGHT_LINE, type KioskBackHatch } from './kiosk-back-hatch';
+import { INTERACTION_REFUSAL, Interactions } from './interactions';
 import type { Place, Places } from './places';
 import { carInReach, HOME, type PlayerState, standAt, stepOut, tooFastToGetOut, tooFastToTake } from './player';
 import type { Wanted } from './police';
-import type { RcLab } from './rc-lab';
 import { stow } from './sim/inventory';
 import { RadioEvent, withRadio } from './sim/police-radio';
 import { toastSecs } from './sim/toast-secs';
@@ -31,8 +31,8 @@ export const WANTED_LINES = [
   '”Nu blir dä bråk mä länsman, dä.”',
 ];
 
-/** What E reads from the rest of the game. */
-export interface ActionsDeps {
+/** What E reads from the rest of the game: what its offers read (action-offers.ts), and what getting in and out needs. */
+export interface ActionsDeps extends Omit<ActionOffersDeps, 'game' | 'places'> {
   game: GameState;
   view: ViewState;
   player: PlayerState & Emoting;
@@ -41,33 +41,17 @@ export interface ActionsDeps {
   wanted: Pick<Wanted, 'addStar' | 'police' | 'stars' | 'clear'>;
   health: Health;
   wallet: Wallet;
-  commands: Pick<Commands, 'execute'>; // what E runs enter and exit through
-  menuOpen(): boolean; // a screen is open (the menu plate, the garage, the pause menu): E closes the plate, and enter and exit wait
-  closeMenu(): void;
+  commands: Pick<Commands, 'execute'>; // what E runs its offers' commands through
+  menuOpen(): boolean; // a screen is open (the menu plate, the garage, the pause menu): enter and exit wait, and E closes only the plate
+  toast(msg: string, secs?: number): void;
+  carName(c: Car): string;
+  readonly knockedDown?: boolean; // knocked flat on foot (sim/knockdown.ts): you get up before you do anything
   showPlayer(shown: boolean): void; // the player's mesh: hidden while you drive
-  nearPlace(): Place | null;
-  enterHouse(p: Place): void;
-  leaveHouse(): void;
-  nearCat(): Cat | null;
-  catFirst(kt: Cat | null, pl: Place | null): boolean;
-  openOwnCat(k: Cat): void;
-  petCat(k: Cat): void;
-  openKiosk(): void;
-  openSkroten(): boolean; // Skroten's offer for the car you drive on its ring; false when it makes none, so E gets you out
-  nearOwner(): boolean; // you stand on foot next to Plåt-Pelle
-  talkToOwner(): void;
-  nearDog(): boolean; // you stand on foot next to Bulten, Skroten's yard dog, and can pet him
-  readonly kioskBack: Pick<KioskBackHatch, 'canKnock' | 'canTalk' | 'answering' | 'knock'> | null; // the kiosk's secret back hatch; null where a test leaves it out
-  petDog(): void;
-  nearRange(): boolean; // you stand on foot at the shooting range's firing line, where E starts a round (#545)
-  offerCar(c: Car): void; // Plåt-Pelle's price for a car on Skroten's lot
   collide(o: Point, r: number): unknown;
   inWater(x: number, z: number): boolean;
   placeCar(c: Car): void;
   rnd(): number;
   pick<T>(a: readonly T[]): T;
-  toast(msg: string, secs?: number): void;
-  carName(c: Car): string;
   spokenName(c: Car): string | undefined; // the car's name as its driver says it, if its model has one
   driverOut(c: Car): void; // you throw the driver of a car you take out of it (#1763: throwDriver in thrown-driver.ts)
   replaceTaken(taken: Car, p: Point): void; // a traffic car you take: a new one drives in out of sight of p
@@ -75,16 +59,12 @@ export interface ActionsDeps {
   drawHealth(): void;
   titleCard(title: string, msg: string, secs?: number): void; // secs: how long it stays on screen, else TITLE_CARD_S; it holds you still for TITLE_CARD_S at most
   radio(e: RadioEvent): string; // the police radio's line for this moment (sim/police-radio.ts)
-  readonly bassBoxSeat?: { readonly on: boolean; near(): boolean; climb(): void; leave(): void } | null; // a bass box to climb onto and man (lab crews, #2140)
   respawned?(): void; // you are put back somewhere safe, however it came (Gripen!, R, knocked out): whoever was after you loses you
   caught(): void; // Gripen!, however it came: a night heist that runs (lab heist) ends, and its loot goes back
   abandonHeist(): void; // back to Torget or a safehouse without Gripen! (R, a knock-out): a running night heist ends the same way
   sayLater(line: string): void;
   pickLine(lines: readonly string[]): string;
-  readonly remote?: Pick<RcLab, 'steering' | 'press' | 'pressFromRange'> | null; // the toys you steer by remote (lab rc); null without the lab
-  readonly gateway?: { press(): boolean } | null; // a gateway in reach switches you into its mode, or out (#2211); false when none is
   settleMoves(): void; // you are put down (a respawn, into a car): a lab character's move under way in the air ends there, not landed
-  readonly knockedDown?: boolean; // knocked flat on foot (sim/knockdown.ts): you get up before you do anything
 }
 
 /**
@@ -101,14 +81,14 @@ export const ACTION_REFUSAL = {
   /** you are up on a roof (#1526): nothing below is in reach */
   ON_ROOF: 'on-roof',
   /** a menu is open: the kiosk's, a cat's, Skroten's */
-  MENU_OPEN: 'menu-open',
-  ALREADY_DRIVING: 'already-driving',
+  MENU_OPEN: INTERACTION_REFUSAL.MENU_OPEN,
+  ALREADY_DRIVING: INTERACTION_REFUSAL.ALREADY_DRIVING,
   NO_CAR_IN_REACH: 'no-car-in-reach',
   /** the car in reach is Plåt-Pelle's to sell: E asks its price */
   CAR_FOR_SALE: 'car-for-sale',
   NOT_DRIVING: 'not-driving',
   /** the car you drive is too fast to get out of */
-  TOO_FAST: 'too-fast',
+  TOO_FAST: INTERACTION_REFUSAL.TOO_FAST,
   /** the car in reach has someone driving it and is too fast to take (#1763) */
   CAR_MOVING: 'car-moving',
   /** you are knocked flat (sim/knockdown.ts) */
@@ -132,13 +112,39 @@ const hasSeat = (c: Car) => !c.T.toy;
 /** What E does, and putting you back on your feet. */
 export class Actions {
   private readonly g: ActionsDeps;
+  /** what E can do where you stand, in order: E and the prompt read its first offer; a feature adds its own */
+  readonly interactions: Interactions;
+  private readonly offerCommands: ReturnType<typeof actionOffers>['commands'];
 
   constructor(g: ActionsDeps) {
     this.g = g;
+    const { game } = g;
+    // up on a roof, nothing below is in reach (#1526); knocked flat, nothing is
+    this.interactions = new Interactions({
+      canReach: () => game.started && !(game.onRoof && !game.inCar) && !g.knockedDown,
+    });
+    const offers = actionOffers(g, {
+      // the same checks, with the same names, as enter's
+      refusal: where =>
+        where.always
+          ? undefined
+          : (notPlaying(game) ??
+            (g.knockedDown
+              ? refuse(ACTION_REFUSAL.KNOCKED_DOWN, 'Get up first.')
+              : where.reaches && game.onRoof && !game.inCar
+                ? refuse(ACTION_REFUSAL.ON_ROOF, 'Get down from the roof first.')
+                : !where.inMenu && g.menuOpen()
+                  ? refuse(ACTION_REFUSAL.MENU_OPEN, 'Close the menu first.')
+                  : undefined)),
+      nearestCar: () => this.nearestCar(),
+    });
+    this.interactions.add(...offers.interactions);
+    this.offerCommands = offers.commands;
   }
 
-  /** Adds `enter` and `exit`: what E runs at a car, for the console, a script and a test too. */
+  /** Adds `enter`, `exit` and the commands of the rest of what E does, for the console, a script and a test too. */
   registerCommands(commands: Pick<Commands, 'register'>): void {
+    for (const [name, c] of this.offerCommands) commands.register(name, c);
     commands.register(
       'enter',
       command({
@@ -194,100 +200,15 @@ export class Actions {
     view.lookOff = 0;
   };
   action = () => {
-    this.g.player.emote = null; // whatever else E does
-    const {
-      game,
-      places,
-      menuOpen,
-      closeMenu,
-      nearPlace,
-      enterHouse,
-      leaveHouse,
-      nearCat,
-      catFirst,
-      openOwnCat,
-      petCat,
-      openKiosk,
-      openSkroten,
-      nearOwner,
-      talkToOwner,
-      nearDog,
-      petDog,
-      nearRange,
-      offerCar,
-    } = this.g;
-    if (!game.started || game.titleCardT > 0 || this.g.knockedDown) return;
-    if (places.inside) {
-      leaveHouse();
-      return;
-    }
-    if (menuOpen()) {
-      closeMenu();
-      return;
-    }
-    const { remote, bassBoxSeat: seat } = this.g;
-    if (seat?.on) {
-      seat.leave(); // up on a box you man, E gets you down, whatever else is in reach
-      return;
-    }
-    if (remote?.steering) {
-      remote.press(); // puts the remote down, whatever else is in reach
-      return;
-    }
-    if (game.onRoof && !game.inCar) return; // up on a roof, nothing below is in reach (#1526), and the prompt offers none
-    if (this.g.gateway?.press()) return; // on foot at a gateway, before the cats, places and cars around it (#2211)
-    const pl = nearPlace(),
-      kt = nearCat();
-    if (catFirst(kt, pl)) {
-      if (kt!.owned) openOwnCat(kt!);
-      else petCat(kt!);
-      return;
-    }
-    if (pl) {
-      if (pl.kind === 'safe') enterHouse(pl);
-      else openKiosk();
-      return;
-    }
-    if (nearRange()) {
-      this.press('gallery');
-      return;
-    }
-    const { kioskBack } = this.g;
-    if (kioskBack?.canTalk) {
-      this.g.toast(KEEPER_NIGHT_LINE, 3.5);
-      return;
-    }
-    if (kioskBack?.answering || kioskBack?.knock()) return; // while she comes, E waits: it would steal a car parked behind
-    if (nearDog()) {
-      petDog();
-      return;
-    }
-    if (nearOwner()) {
-      talkToOwner();
-      return;
-    }
-    if (!game.inCar && remote?.press()) return; // a toy in reach: its remote
-    if (game.inCar) {
-      // too fast, exit refuses; otherwise Skroten's offer for the car on its ring comes before getting out
-      if (tooFastToGetOut(game.pcar!) || !openSkroten()) this.press('exit');
-      return;
-    }
-    if (!game.inCar && seat?.near()) {
-      seat.climb(); // at its car's tail, before the car itself: its doors are further forward
-      return;
-    }
-    const c = this.nearestCar();
-    if (!c) {
-      remote?.pressFromRange(); // no car near: the helicopter in the air or on a roof, taken back from where you stand
-      return;
-    }
-    if (c.saleKr) offerCar(c);
-    else this.press('enter');
-  };
-  // runs a command as the player's key press; when it is refused, by its rule or by a hook, the reason is what you see
-  private press = (line: string) => {
-    const outcome = this.g.commands.execute(line, 'input');
-    if (!outcome.ok) this.g.toast(outcome.text, 2);
+    const { game, player, commands, toast } = this.g;
+    player.emote = null; // whatever else E does
+    // the wand goes away whatever else holds you, as it always did; otherwise nothing before Start, under a title card or knocked flat
+    if (!this.g.wandOut && (!game.started || game.titleCardT > 0 || this.g.knockedDown)) return;
+    // when a rule says no, its reason is what you see
+    this.interactions.press(
+      line => commands.execute(line, 'input'),
+      refused => toast(refused.text, 2),
+    );
   };
   /** The `enter` command: into the car in reach, taking it if it isn't yours. Returns the line to show, or a refusal with its reason. */
   enterCar = (): string | Outcome => {
