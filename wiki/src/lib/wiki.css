@@ -36,6 +36,23 @@ html {
   /* whatever the page scrolls to, a heading a link jumps to or a link the Tab key reaches going back up, lands under the
      header that stays at the window's top, not behind it */
   scroll-padding-top: 5.5rem;
+  /* scrollbars in the muted text's colour, inherited by every box that scrolls (the sidebar, the phone's drawer, a wide
+     table): the thumb is over 3:1 against the dusk at the sidebar's top and over 6:1 on the road and the panel, and the track
+     lets what is behind it show. The width stays the browser's, a full-size target to grab, and a browser without these
+     keeps its own dark ones */
+  scrollbar-color: var(--muted) transparent;
+}
+/* a reader who asked for more contrast gets the cream thumb; in forced colours the system draws its own, as it does
+   every other control */
+@media (prefers-contrast: more) {
+  html {
+    scrollbar-color: var(--cream) transparent;
+  }
+}
+@media (forced-colors: active) {
+  html {
+    scrollbar-color: auto;
+  }
 }
 body {
   margin: 0;
