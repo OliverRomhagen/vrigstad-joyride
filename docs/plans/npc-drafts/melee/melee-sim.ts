@@ -93,8 +93,10 @@ const LAUNCH_UP_MS = 10.5; // the launcher pops them up, and you jump after them
 const AIR_HIT_UP_MS = 4.6; // each hit in the air keeps them up
 const AIR_HANG_MS = 2.8; // and you with them
 const SPIKE_DOWN_MS = 11; // the third hit in the air slams them down
-const HITSTOP_FRAMES = 3;
-const HITSTOP_BIG_FRAMES = 6;
+// the guns' hit pause (GUN_FEEL in src/game/sim/gun-feel.ts), as docs/plans/melee.md proposes: one frame can't be felt
+// and four reads as a stall, so a blast holds no longer than a finisher
+const HITSTOP_FRAMES = 2;
+const HITSTOP_BIG_FRAMES = 3;
 
 // The dodge, in every style
 const ROLL_S = 0.4;
@@ -405,9 +407,12 @@ function counted(w: World) {
   w.comboT = COMBO_KEEP_S;
 }
 
-/** Throws a body: a person goes over into a tumble, a prop flies, a gas bottle hit hard enough goes up. */
-function launch(w: World, b: Body, vx: number, vy: number, vz: number) {
-  if (b.kind === Kind.GAS && Math.hypot(vx, vy, vz) >= GAS_BOOM_MS) {
+/**
+ * Throws a body: a person goes over into a tumble, a prop flies, a gas bottle hit hard enough goes up. One `released`
+ * from your hands goes up only when it lands or meets a wall (stepBody), not as it leaves them.
+ */
+function launch(w: World, b: Body, vx: number, vy: number, vz: number, released = false) {
+  if (b.kind === Kind.GAS && !released && Math.hypot(vx, vy, vz) >= GAS_BOOM_MS) {
     boom(w, b);
     return;
   }
@@ -445,7 +450,7 @@ function stagger(b: Body, vx: number, vz: number) {
 function boom(w: World, gas: Body) {
   gas.gone = true;
   emit(w, FxKind.BOOM, gas.x, gas.y + 0.4, gas.z);
-  pause(w, HITSTOP_BIG_FRAMES + 2);
+  pause(w, HITSTOP_BIG_FRAMES);
   if (w.player.held === gas.id) w.player.held = -1;
   for (const b of w.bodies) {
     if (b.gone || b === gas) continue;
@@ -456,7 +461,7 @@ function boom(w: World, gas: Body) {
     const s = BOOM_MS * (1 - d / BOOM_M) + 3;
     const nx = d > 0.01 ? dx / d : 1;
     const nz = d > 0.01 ? dz / d : 0;
-    if (w.player.held === b.id) w.player.held = -1;
+    if (w.player.held === b.id) dropHeld(w);
     launch(w, b, nx * s, s * 0.6, nz * s);
   }
   const p = w.player;
@@ -469,12 +474,22 @@ function boom(w: World, gas: Body) {
     p.vz = (dz / (d || 1)) * s;
     p.vy = s * 0.5;
     p.onGround = false;
-    floorPlayer(p, SELF_DOWN_S + 0.4);
+    floorPlayer(w, SELF_DOWN_S + 0.4);
   }
 }
 
-function floorPlayer(p: Player, s: number) {
-  if (p.held >= 0) p.held = -1;
+/** Lets what you hold drop where it is: a held body stands again, or it would hang in the air (stepBody skips HELD). */
+function dropHeld(w: World) {
+  const p = w.player;
+  if (p.held < 0) return;
+  const b = w.bodies[p.held];
+  if (b.state === PersonState.HELD) b.state = PersonState.STAND;
+  p.held = -1;
+}
+
+function floorPlayer(w: World, s: number) {
+  const p = w.player;
+  dropHeld(w);
   p.action = Action.DOWN;
   p.t = 0;
   p.len = s;
@@ -651,7 +666,7 @@ function letGo(w: World, vx: number, vy: number, vz: number) {
   const b = w.bodies[p.held];
   p.held = -1;
   b.state = PersonState.STAND;
-  launch(w, b, vx, vy, vz);
+  launch(w, b, vx, vy, vz, true);
   if (!b.gone) emit(w, FxKind.THROW, b.x, b.y + 0.5, b.z);
 }
 
@@ -848,7 +863,7 @@ function stepPlayer(w: World, i: Intent) {
       const was = p.action;
       const kind = p.swingKind;
       p.action = Action.IDLE;
-      if (was === Action.DROPKICK) floorPlayer(p, SELF_DOWN_S);
+      if (was === Action.DROPKICK) floorPlayer(w, SELF_DOWN_S);
       if (was === Action.SWING && (kind === SwingKind.CHAIN || kind === SwingKind.AIR)) {
         const next = p.step + 1;
         if (p.queued && next < 3) {

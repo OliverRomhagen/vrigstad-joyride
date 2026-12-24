@@ -850,7 +850,7 @@ const LIBRARY = [
     category: Category.SCENES,
     family: 'Fights',
     status: Status.SKETCH,
-    page: 'melee/above.html',
+    href: 'melee/above.html',
     note: 'Three fighting styles to play on a square: snappy combos, the world as your weapon, floppy brawls',
   },
   {
@@ -859,7 +859,7 @@ const LIBRARY = [
     category: Category.SCENES,
     family: 'Fights',
     status: Status.SKETCH,
-    page: 'melee/game-view.html',
+    href: 'melee/game-view.html',
     note: 'The same fights through the game’s camera, its box people and its first person',
   },
   ...Object.entries(CREW_SCENES).map(([scene, { name, note }]) => ({
@@ -956,7 +956,7 @@ scene.add(ground);
 // and dark parts
 const Test = { COLOUR: 'colour', SILHOUETTE: 'silhouette', GRAY: 'gray' };
 const state = {
-  id: ENTRIES.get(q.get('model'))?.page ? EVERYONE : (q.get('model') ?? EVERYONE), // a page of its own isn't shown here
+  id: ENTRIES.get(q.get('model'))?.href ? EVERYONE : (q.get('model') ?? EVERYONE), // a page of its own isn't shown here
   // the weapon in the people's hands: ?armed their own, ?weapon=<draft id> one for everyone, else none
   weapon: q.has('armed') ? Held.OWN : WEAPON_IDS.includes(q.get('weapon')) ? q.get('weapon') : Held.NONE,
   page: Math.max(0, (Number(q.get('page')) || 1) - 1), // a lineup's page, from 0
@@ -1800,11 +1800,11 @@ function renderLibrary() {
       details.append(summary);
       for (const e of members) {
         const a = el('a', 'row', e.name);
-        a.href = e.page ?? `?model=${encodeURIComponent(e.id)}`;
+        a.href = e.href ?? `?model=${encodeURIComponent(e.id)}`;
         const meta = [e.maker, e.legendary && 'Legendary', STATUS_NAMES[e.status], e.note].filter(Boolean).join(' · ');
         a.append(el('span', 'meta', meta));
         a.addEventListener('click', ev => {
-          if (e.page) return; // a page of its own opens as a link does
+          if (e.href) return; // a page of its own opens as a link does
           ev.preventDefault();
           pick(e.id);
         });
@@ -1839,9 +1839,9 @@ search.addEventListener('keydown', e => {
   if (e.key === 'Enter' && visible.length) pick(visible[0].id);
 });
 function pick(id) {
-  const page = ENTRIES.get(id)?.page;
-  if (page) {
-    location.href = page; // Enter in the search on a page of its own: open it
+  const href = ENTRIES.get(id)?.href;
+  if (href) {
+    location.href = href; // Enter in the search on a page of its own: open it
     return;
   }
   state.id = id;
@@ -1852,7 +1852,7 @@ function pick(id) {
 }
 // [ and ]: the previous and next model the list shows
 function step(by) {
-  const models = visible.filter(e => !e.page); // a page of its own isn't stepped onto: it would leave the workbench
+  const models = visible.filter(e => !e.href); // a page of its own isn't stepped onto: it would leave the workbench
   if (!models.length) return;
   const i = models.findIndex(e => e.id === state.id),
     next = i < 0 ? (by > 0 ? 0 : models.length - 1) : (i + by + models.length) % models.length;
