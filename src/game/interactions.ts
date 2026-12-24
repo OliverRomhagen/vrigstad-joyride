@@ -106,6 +106,8 @@ export const INTERACTION_REFUSAL = {
   TOO_FAST: 'too-fast',
   /** you are in a car: what you'd act on is out on foot */
   ALREADY_DRIVING: 'already-driving',
+  /** another screen is open over the game, one this command can't close */
+  MENU_OPEN: 'menu-open',
 } as const;
 
 /** What the list reads from the rest of the game. */
