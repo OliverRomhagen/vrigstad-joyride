@@ -114,7 +114,7 @@ import { installTestHook } from './test-hook';
 import { esc, MenuPlate, menuOwnsKey, menuSharesKey } from './menu';
 import { PanelId, PanelKind, Panels } from './panels.svelte';
 import { PauseMenu, pauseWhenHidden } from './pause-menu';
-import { isMenuTab, MenuTab } from './menu-tab';
+import { isMenuTab, LAB_TAB_TITLE, MenuTab } from './menu-tab';
 import PlayIcon from '@lucide/svelte/icons/play';
 import SettingsIcon from '@lucide/svelte/icons/settings';
 import CircleQuestionMark from '@lucide/svelte/icons/circle-question-mark';
@@ -1132,7 +1132,7 @@ pause.addTab({ id: MenuTab.PLAY, title: 'Play', icon: PlayIcon,
     openCharacters: lab.on('characters') ? () => { pause.resume(); const why = lookHud.tryOpen(BuilderTab.CHARACTERS); if (why) toast(why, 2); } : null } }); } });   // with ?lab=characters, a way to the picker without the console (#1872)
 pause.addTab({ id: MenuTab.SETTINGS, title: 'Settings', icon: SettingsIcon, mount: el => { mount(SettingsPanel, { target: el, props: { settings, all: shownSettings(id => lab.on(id)), reload: () => location.reload() } }); } });
 // Lab: every experiment with a switch (#1678); a switch loads the page again with ?at=, as the console's `lab on` does
-pause.addTab({ id: MenuTab.LAB, title: 'Lab', icon: FlaskConical, mount: el => { mount(LabPanel, { target: el, props: { lab,
+pause.addTab({ id: MenuTab.LAB, title: LAB_TAB_TITLE, icon: FlaskConical, mount: el => { mount(LabPanel, { target: el, props: { lab,
   switchTo: (id: LabId, on: boolean) => { const o = commands.execute(`lab ${on ? 'on' : 'off'} ${id}`, 'panel'); if (!o.ok || !o.reloads) toast(o.text, 2); return o.ok && o.reloads === true; } } }); } });   // the lab command, as the console's: its refusals and hooks apply
 // Help: the intro card's controls, the one list of them; #1472 reads them from the input in use and links to the wiki
 pause.addTab({ id: MenuTab.HELP, title: 'Help', icon: CircleQuestionMark, mount: el => { el.append($('card').querySelector('dl')!.cloneNode(true)); } });

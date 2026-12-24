@@ -4,7 +4,7 @@
 // own commands, and the range's round (`gallery`) the range's. New things to do add their own interaction where their
 // code lives, at a rank in INTERACTION_RANK.
 
-import { BASS_BOX_KEYS } from './car-keys';
+import { BASS_BOX_KEYS, GAME_KEY } from './car-keys';
 import type { Car } from './cars';
 import { KioskSide } from './cast/kiosk-keeper';
 import { type Cat, treatsOf } from './cats';
@@ -182,8 +182,8 @@ export function actionOffers(
         const r = g.remote;
         if (!r?.steering || !r.prompt) return null;
         // what Space (and Shift, for the helicopter) does with the toy, after the controls' toast has gone
-        const notes = [keys(r.plate?.brake ?? '', 'Space')];
-        if (r.plate?.down) notes.push(keys(r.plate.down, 'Shift'));
+        const notes = [keys(r.plate?.brake ?? '', GAME_KEY.BRAKE.LABEL)];
+        if (r.plate?.down) notes.push(keys(r.plate.down, GAME_KEY.RUN.LABEL));
         return { label: r.prompt, run: 'remote', notes };
       },
     },
@@ -280,7 +280,9 @@ export function actionOffers(
         const music = bassBoxNotes(c);
         if (tooFastToGetOut(c))
           return { label: '', noKey: true, quiet: g.coarse || !music.length, run: 'exit', notes: music };
-        const view = g.hasDriverSeat ? [keys(g.inDriverSeat ? 'Behind the car' : 'Driver’s seat', 'V')] : [];
+        const view = g.hasDriverSeat
+          ? [keys(g.inDriverSeat ? 'Behind the car' : 'Driver’s seat', GAME_KEY.VIEW.LABEL)]
+          : [];
         return { label: 'Get out', quiet: g.coarse, run: 'exit', notes: [...view, ...music] };
       },
     },

@@ -15,6 +15,9 @@ export const MenuTab = {
 } as const;
 export type MenuTab = (typeof MenuTab)[keyof typeof MenuTab];
 
+/** The Lab tab's title, which a lab gateway's tag in the E prompt repeats (gateways.ts), so the two can't drift apart. */
+export const LAB_TAB_TITLE = 'Lab';
+
 const TABS: readonly string[] = Object.values(MenuTab);
 
 /** The ids of a tab's button and of its section: the tab bar and the menu both build them, so they can't drift apart. */

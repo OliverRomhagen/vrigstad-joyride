@@ -6,6 +6,7 @@
 import type { CallSource, Commands } from './commands';
 import { type Offer, PromptNoteKind } from './interactions';
 import { MenuKey, type MenuPlate } from './menu';
+import { LAB_TAB_TITLE } from './menu-tab';
 import type { ModeNow } from './menu-tabs.svelte';
 import { type GatewaySite, siteInReach, spotBeside } from './sim/gateways';
 import type { GameState } from './state';
@@ -86,7 +87,7 @@ export class Gateways {
     return {
       label: isIn ? gateway.leave : gateway.enter,
       run: 'gateway',
-      notes: gateway.lab && !isIn ? [{ kind: PromptNoteKind.TAG, text: 'Lab' }] : undefined,
+      notes: gateway.lab && !isIn ? [{ kind: PromptNoteKind.TAG, text: LAB_TAB_TITLE }] : undefined,
     };
   }
 
