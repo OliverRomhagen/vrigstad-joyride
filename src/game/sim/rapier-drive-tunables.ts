@@ -73,8 +73,15 @@ export const RAPIER_DRIVE = {
   // how fast a roll or pitch dies down in the air and on the ground (1/s)
   ANGULAR_DAMPING: 0,
   // out of a held slide, how fast the nose's turn is pulled to the one drive() steers (1/s): the tyres alone turned in
-  // late (0.42 s to 90% at 30 km/h) and short (13% less at 60 km/h), and a slide let go with the steering held spun on
+  // late (0.82 s to 90% of drive()'s turn at full lock at 30 km/h, 0.43 s with this; a test pins it) and short (8% less),
+  // and a slide let go with the steering held spun on
   STEER_ASSIST: 12,
+  // out of a held slide, the slip past this is turned back toward the nose as drive()'s grip turns it: about the tyres'
+  // peak slip angle, so a gripping car's own slip is the tyres' and only a slide is helped out of
+  LINE_ASSIST_FROM_RAD: 0.12,
+  // after a hit, the assist above is held off and fades back in over this long, or it pulls the spin a hit gives the car
+  // back to the steering's turn within a tenth of a second
+  ASSIST_AFTER_CRASH_S: 1,
   // braking, how much further the tyres grip along the wheel than across (as ABS and a tyre's own shape give): with the
   // brake input below, the car stops from 100 km/h in about drive()'s distance (BRAKE_MS2 21) instead of 27 m
   BRAKE_GRIP_ALONG: 1.5,
@@ -227,6 +234,18 @@ export function registerRapierDriveTunables(t: Tunables): void {
     min: 0,
     max: 30,
     help: 'out of a held slide, how fast the turn is pulled to the one the steering asks; 0 leaves it to the tyres',
+  });
+  add('line-assist-from', 'LINE_ASSIST_FROM_RAD', {
+    unit: 'rad',
+    min: 0,
+    max: 1,
+    help: 'out of a held slide, the slip past which the car’s line is turned back toward its nose',
+  });
+  add('assist-after-crash', 'ASSIST_AFTER_CRASH_S', {
+    unit: 's',
+    min: 0,
+    max: 3,
+    help: 'after a hit, how long the steering and line assist take to fade back in, so the hit’s spin plays out; 0 keeps them on',
   });
   add('brake-grip-along', 'BRAKE_GRIP_ALONG', {
     unit: '×',

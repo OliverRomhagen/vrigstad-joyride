@@ -4,7 +4,7 @@ import { DMG_MAX } from '#game/health';
 import { type DriveHost, makeRapierDrive, type RapierDeps } from '#game/rapier-drive';
 import { PART_SLOTS } from '#game/sim/car-part-types';
 import { STEP_S } from '#game/sim/fixed-step';
-import { yawRate } from '#game/sim/handling';
+import { limitYawRate, yawRate } from '#game/sim/handling';
 import { newSegmentHit, PhysicsWorld, type PhysicsWorldOptions, type Rapier } from '#game/sim/physics-world';
 import { RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
 import { noMods } from '#game/sim/upgrades';
@@ -86,6 +86,32 @@ function turnRadius(rig: Rig, c: Car) {
     v = c.v;
   run(rig, c, 0.15, 0.6, 0.5);
   return v / ((c.h - h0) / 0.5);
+}
+
+// Drives the car at full throttle into a long wall that crosses its path `angleRad` off square, so it glances off with a
+// spin, with physics.drive.assist-after-crash at `holdS`; then coasts for `coastS`, steering straight. The car's turn
+// over the coast (rad), and the rig and car to carry on with.
+function glanceOffWall(angleRad: number, holdS: number, coastS: number) {
+  RAPIER_DRIVE.ASSIST_AFTER_CRASH_S = holdS;
+  const host = makeHost(),
+    wall = host.world.createRigidBody(
+      R.RigidBodyDesc.fixed()
+        .setTranslation(0, 1, -30)
+        .setRotation({ x: 0, y: Math.sin(angleRad / 2), z: 0, w: Math.cos(angleRad / 2) }),
+    );
+  host.world.createCollider(R.ColliderDesc.cuboid(20, 1, 0.5), wall);
+  let hits = 0;
+  const drive = makeRapierDrive(R, host, { ...wide, crash: () => hits++ }),
+    rig = { drive, host },
+    c = car();
+  for (let i = 0; i < 6 * 60 && hits === 0; i++) tick(rig, c, 1, 0, false);
+  drive.readBack();
+  const h0 = c.h;
+  for (let i = 0; i < coastS * 60; i++) {
+    tick(rig, c, 0, 0, false);
+    drive.readBack();
+  }
+  return { turned: c.h - h0, hits, rig, c };
 }
 
 describe('rapier drive', () => {
@@ -652,8 +678,8 @@ describe('rapier drive', () => {
       steady = yaws.slice(90).reduce((a, b) => a + b, 0) / 30,
       t90 = yaws.findIndex(y => y > 0.9 * asked) * STEP_S;
     expect(t90).toBeGreaterThan(0); // it gets there
-    expect(t90).toBeLessThan(0.45); // the tyres alone took 0.72 s
-    expect(steady).toBeGreaterThan(0.95 * asked); // and turned 9% less
+    expect(t90).toBeLessThan(0.45); // measured 0.43 s; the tyres alone (physics.drive.steer-assist 0) take 0.82 s
+    expect(steady).toBeGreaterThan(0.95 * asked); // measured 2% less; the tyres alone turn 8% less
   });
 
   it('a slide begun by a tap of Space mid-corner settles once it is let go, with the steering and throttle held', () => {
@@ -937,6 +963,41 @@ describe('rapier drive', () => {
       const [first] = hits;
       expect(first.impact).toBeGreaterThan(first.before * 0.9);
       expect(first.impact).toBeLessThan(first.before * 1.2); // measured: 1.06 whole, 1.14 one corner
+    }
+  });
+
+  it("glanced off a wall, it keeps the hit's spin: the steering assist holds off, then comes back", () => {
+    const holdS = RAPIER_DRIVE.ASSIST_AFTER_CRASH_S;
+    try {
+      // 0.3 s after the hit: about the turn it makes with the assist held off for good, where the assist at once took a
+      // third of it (measured: 0.39 rad held off, 0.42 never back, 0.25 at once)
+      const held = glanceOffWall(1, holdS, 0.3),
+        never = glanceOffWall(1, 100, 0.3),
+        atOnce = glanceOffWall(1, 0, 0.3);
+      expect(held.hits).toBeGreaterThan(0);
+      expect(held.turned).toBeGreaterThan(0.85 * never.turned);
+      expect(atOnce.turned).toBeLessThan(0.75 * held.turned);
+      // past the hold the assist is back: a full lock turns in as quickly as a car never hit (0.45 s, above), where with
+      // it still held off the tyres alone take twice as long (measured: 0.25 s, against 0.55 s)
+      const turnIn = (holdFor: number) => {
+        const { rig, c } = glanceOffWall(1.2, holdFor, holdS + 0.2),
+          yaws: number[] = [];
+        for (let i = 0; i < 60; i++) {
+          const h = c.h;
+          tick(rig, c, 0.35, 1, false);
+          rig.drive.readBack();
+          yaws.push((c.h - h) / STEP_S);
+        }
+        const asked = limitYawRate(yawRate(c.v, 1, c.T.handling.wheelbaseM), c.v, DRIVING.LAT_MAX_MS2);
+        return yaws.findIndex(y => y > 0.9 * asked) * STEP_S;
+      };
+      const back = turnIn(holdS),
+        stillHeld = turnIn(100);
+      expect(back).toBeGreaterThan(0);
+      expect(back).toBeLessThan(0.45);
+      expect(stillHeld).toBeGreaterThan(back + 0.15);
+    } finally {
+      RAPIER_DRIVE.ASSIST_AFTER_CRASH_S = holdS;
     }
   });
 
