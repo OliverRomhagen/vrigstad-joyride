@@ -1712,6 +1712,7 @@ test.describe('game (index.html)', () => {
     await page.setViewportSize({ width: 640, height: 360 });
     await page.goto('/play/?dev');
     await page.locator('#go').click();
+    await hookReady(page); // the game's code arrives after the page: a key before it reaches nothing
     await page.keyboard.press('Backquote');
     expect(await state(page)).toMatchObject({ devcon: true });
     const run = async line => {
@@ -1814,6 +1815,7 @@ test.describe('game (index.html)', () => {
     await page.setViewportSize({ width: 640, height: 360 });
     await page.goto('/play/?dev');
     await page.locator('#go').click();
+    await hookReady(page); // the game's code arrives after the page: a key before it reaches nothing
     await page.keyboard.press('Backquote');
     const run = async line => {
       await page.keyboard.type(line);
@@ -1839,6 +1841,7 @@ test.describe('game (index.html)', () => {
     await page.setViewportSize({ width: 640, height: 360 });
     await page.goto('/play/?dev');
     await page.locator('#go').click();
+    await hookReady(page); // the game's code arrives after the page: a key before it reaches nothing
     await page.keyboard.press('Backquote');
     const run = async line => {
       await page.keyboard.type(line);
@@ -1860,6 +1863,7 @@ test.describe('game (index.html)', () => {
     await page.setViewportSize({ width: 640, height: 360 });
     await page.goto('/play/?dev&time=12&cycle=off&clouds=off&sunrays=off&veg=low');
     await page.locator('#go').click();
+    await hookReady(page); // the game's code arrives after the page: a key before it reaches nothing
     await page.keyboard.press('Backquote');
     for (const line of ['go skroten', 'stars 1']) {
       await page.keyboard.type(line);
@@ -1881,6 +1885,7 @@ test.describe('game (index.html)', () => {
     const errors = watchErrors(page);
     await page.goto('/play/?dev');
     await page.locator('#go').click();
+    await hookReady(page); // the game's code arrives after the page: a key before it reaches nothing
     await page.keyboard.press('Backquote');
     await page.keyboard.type('go skroten'); // onto Skroten's ring (SKROTEN in src/game/places.ts)
     await page.keyboard.press('Enter');
@@ -1962,6 +1967,7 @@ test.describe('game (index.html)', () => {
     await page.setViewportSize({ width: 640, height: 360 });
     await page.goto('/play/?dev');
     await page.locator('#go').click();
+    await hookReady(page); // the game's code arrives after the page: a key before it reaches nothing
     await page.keyboard.press('Backquote');
     for (const line of ['kr 1000', 'car volvo240']) {
       await page.keyboard.type(line);
@@ -2034,6 +2040,7 @@ test.describe('game (index.html)', () => {
     const c = lot.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a));
     expect(Math.hypot(c.x - x, c.z - z)).toBeLessThan(4.4); // in reach: if the yard moved, start next to its new lot
     await page.locator('#go').click();
+    await hookReady(page); // the game's code arrives after the page: a key before it reaches nothing
     await page.keyboard.press('Backquote');
     await page.keyboard.type('kr 5000');
     await page.keyboard.press('Enter');
