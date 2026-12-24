@@ -136,12 +136,15 @@ interface Limb {
   y: number;
 }
 
-/** Person `p`'s body and each limb, the legs then any free arms, as cached geometries, each limb's pivot at its hip or
- * shoulder: painted together, so drawn apart they look as castMesh's one mesh does. */
-function limbedGeometries(p: CastPerson): {
-  body: THREE.BufferGeometry;
-  limbs: (Limb & { geo: THREE.BufferGeometry })[];
-} {
+type LimbGeometry = Limb & { geo: THREE.BufferGeometry };
+
+/** Person `p`'s body, their legs (with `withLegs`) and any free arms, as cached geometries, each limb's pivot at its hip
+ * or shoulder: painted together, so drawn apart they look as castMesh's one mesh does. The legs are built for a pose
+ * too, as the grime is painted across the whole person, but are then thrown away, not cached: no pose draws them. */
+function limbedGeometries(
+  p: CastPerson,
+  withLegs: boolean,
+): { body: THREE.BufferGeometry; legs: LimbGeometry[]; arms: LimbGeometry[] } {
   const parts = castParts(p),
     { hipY, legX, arms } = p.body,
     limbs: Limb[] = [
@@ -156,8 +159,10 @@ function limbedGeometries(p: CastPerson): {
     ],
     // keyed by limb, not by allParts: limbs that meet at x = 0 and share no boxes can split the same flat list two ways
     key = `cast-walker:${JSON.stringify([parts.body, parts.face, limbs.map(l => l.boxes), p.grime, p.id.length])}`,
-    keys = [`${key}:body`, ...limbs.map((_, i) => `${key}:${i}`)];
-  if (keys.some(k => !geoCache[k])) {
+    keys = [`${key}:body`, ...limbs.map((_, i) => `${key}:${i}`)],
+    drawn = (_: string, i: number) => withLegs || (i !== 1 && i !== 2), // the body and the arms, and the legs if wanted
+    wanted = keys.filter(drawn);
+  if (wanted.some(k => !geoCache[k])) {
     const geos = [limbGeo([...parts.body, ...parts.face]), ...limbs.map(l => limbGeo(l.boxes))];
     paintGrimeTogether(
       geos.map(geo => ({ geo, at: { x: 0, y: 0, z: 0 } })),
@@ -168,11 +173,15 @@ function limbedGeometries(p: CastPerson): {
     limbs.forEach((l, i) => {
       geos[i + 1].translate(-l.x, -l.y, 0);
     });
+    // only what is missing: one already cached may be drawn (a pose of this person built before their walker), and
+    // the copy built now, the same, is freed
     keys.forEach((k, i) => {
-      geoCache[k] = geos[i];
+      if (drawn(k, i) && !geoCache[k]) geoCache[k] = geos[i];
+      else geos[i].dispose();
     });
   }
-  return { body: geoCache[keys[0]], limbs: limbs.map((l, i) => ({ ...l, geo: geoCache[keys[i + 1]] })) };
+  const limbGeos = limbs.map((l, i) => ({ ...l, geo: geoCache[keys[i + 1]] }));
+  return { body: geoCache[keys[0]], legs: withLegs ? limbGeos.slice(0, 2) : [], arms: limbGeos.slice(2) };
 }
 
 /** Boxes as one geometry, which with no boxes is empty but still has colours, so it paints and merges with the rest and
@@ -188,6 +197,10 @@ function inkedMesh(geo: THREE.BufferGeometry, castShadow: boolean, at?: Limb) {
   m.castShadow = castShadow;
   m.userData[INK_FLAG] = true;
   if (at) m.position.set(at.x, at.y, 0);
+  // a limb with no boxes still moves and shows as one with boxes does, but on no layer, so no camera draws it: the
+  // renderer would bind and issue a draw of zero vertices for it each frame. Not `visible`, which a rig sets (Plåt-Pelle's
+  // arms show only while he walks)
+  if (!geo.attributes.position.count) m.layers.disableAll();
   return m;
 }
 
@@ -195,11 +208,11 @@ function inkedMesh(geo: THREE.BufferGeometry, castShadow: boolean, at?: Limb) {
  * draws (castWalker). One draw call, three with free arms. Standing, it looks with the walker's legs exactly as
  * castMesh's mesh does. The geometries are cached and shared as castMesh's are. */
 export function castPose(p: CastPerson, { castShadow = true }: CastMeshOptions = {}): CastPose {
-  return poseOf(limbedGeometries(p), castShadow);
+  return poseOf(limbedGeometries(p, false), castShadow);
 }
 
-function poseOf({ body, limbs }: ReturnType<typeof limbedGeometries>, castShadow: boolean): CastPose {
-  const arms = limbs.slice(2).map(l => inkedMesh(l.geo, castShadow, l));
+function poseOf({ body, arms: armGeos }: ReturnType<typeof limbedGeometries>, castShadow: boolean): CastPose {
+  const arms = armGeos.map(l => inkedMesh(l.geo, castShadow, l));
   return { body: inkedMesh(body, castShadow), arms: arms.length ? [arms[0], arms[1]] : null };
 }
 
@@ -208,9 +221,9 @@ function poseOf({ body, limbs }: ReturnType<typeof limbedGeometries>, castShadow
  * exactly as castMesh's mesh does: the limbs are grimed with the body. The geometries are cached and shared as
  * castMesh's are. */
 export function castWalker(p: CastPerson, { castShadow = true }: CastMeshOptions = {}): CastWalker {
-  const geos = limbedGeometries(p),
+  const geos = limbedGeometries(p, true),
     pose = poseOf(geos, castShadow),
-    [right, left] = geos.limbs.slice(0, 2).map(l => inkedMesh(l.geo, castShadow, l)),
+    [right, left] = geos.legs.map(l => inkedMesh(l.geo, castShadow, l)),
     root = new THREE.Group();
   root.add(pose.body, right, left, ...(pose.arms ?? []));
   return { ...pose, root, legs: [right, left] };
