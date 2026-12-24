@@ -5,7 +5,9 @@ import { WORLD_CHUNK_M } from '#world/chunks';
 import { BuildingKind, type WorldData } from '#world/data';
 import { rotateFootprint } from '#world/edits';
 import { Heightfield } from '#world/heightfield';
+import { type OutbuildingDoor, OutbuildingDoorKind } from '#world/outbuilding-doors';
 import { makeRnd } from '#world/random';
+import { col } from '#world/three-legacy';
 import { makeWorld, square } from '../../world/fixture';
 
 // Node has no canvas: the textures get one that ignores what's drawn on it, and reads back as transparent.
@@ -83,6 +85,39 @@ describe('HouseMeshes', () => {
     expect(meshes.chunkByIndex).toEqual(['0,0', '0,0', '1,0', '-2,0']);
     expect(meshes.paintByIndex).toHaveLength(4);
     for (const objects of meshes.meshesByChunk.values()) for (const o of objects) expect(scene.children).toContain(o);
+  });
+
+  describe("an outbuilding's doors", () => {
+    // a garage door in the middle of the wall that looks south, along z = 10
+    const door: OutbuildingDoor = {
+      ...{ kind: OutbuildingDoorKind.GARAGE, widthM: 2.4, heightM: 2.1 },
+      ...{ x: 5, z: 10, ux: 1, uz: 0, nx: 0, nz: 1 },
+    };
+    const glass = col('#304d61')
+      .toArray()
+      .map(v => v.toFixed(4))
+      .join();
+    const garage = (options: Partial<HouseMeshOptions> = {}) =>
+      drawn([house(0)], { outbuildingDoorsAt: () => [door], ...options }).meshes;
+    // the lowest point of the painted windows on the south wall: they are the mesh without vertex colours
+    const lowestWindow = (meshes: HouseMeshes) => {
+      let low = Infinity;
+      for (const o of meshes.meshesByChunk.get('0,0')!) {
+        const { position, color } = (o as THREE.Mesh).geometry.attributes;
+        if (!color)
+          for (let i = 0; i < position.count; i++) if (position.getZ(i) > 10) low = Math.min(low, position.getY(i));
+      }
+      return low;
+    };
+    it('are drawn in its shell, and take the ground-floor windows behind them away', () => {
+      expect(shellColours(garage()).has(glass)).toBe(true);
+      expect(lowestWindow(garage())).toBeGreaterThan(door.heightM);
+      expect(lowestWindow(garage({ outbuildingDoorsAt: () => null }))).toBeLessThan(1);
+    });
+    it('are left out of a safehouse, and of a building the game draws itself', () => {
+      expect(shellColours(garage({ noDoorAt: [{ x: 5, z: 5 }] })).has(glass)).toBe(false);
+      expect(shellColours(garage({ skip: [{ x: 5, z: 5 }] })).has(glass)).toBe(false);
+    });
   });
 
   describe('moving a house across a chunk boundary', () => {
