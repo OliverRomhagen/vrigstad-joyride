@@ -399,12 +399,13 @@ export function actionOffers(
       { reaches: true },
     ),
     act(
-      'take',
-      'take the item lying in reach into your hands',
+      'pick-up',
+      'pick up the item lying in reach, into your hands',
       'What E does at an item lying in the village, such as the shovel by Torget (#339).',
       () => {
         if (game.inCar) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, 'Get out of the car first.');
-        return g.pickup?.press() ? 'It is yours.' : away('Nothing to take in reach.');
+        // inside a safehouse the shovel outside is out of reach, though you stand by its door
+        return onFoot() && g.pickup?.press() ? 'It is yours.' : away('Nothing to pick up in reach.');
       },
       { reaches: true },
     ),

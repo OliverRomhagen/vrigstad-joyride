@@ -169,7 +169,10 @@ function actions(
     caught: () => void calls.push('caught'),
     pickup: o.pickup
       ? {
-          offer: { label: 'Take the shovel', run: 'take' },
+          // as the real one, which offers nothing in a car (main.ts nearPickup)
+          get offer() {
+            return game.inCar ? null : { label: 'Take the shovel', run: 'pick-up' };
+          },
           press: () => {
             calls.push('pickup');
             return true;
@@ -573,18 +576,20 @@ describe('enter and exit as commands', () => {
     t.a.action();
     expect(t.calls).toContain('pickup');
     expect(t.game.inCar).toBe(false);
-    expect(t.ran).toEqual(['take from input']);
+    expect(t.ran).toEqual(['pick-up from input']);
   });
 
-  it('take refuses with nothing in reach, from up on a roof and in a car (#339)', () => {
-    expect(actions().commands.execute('take', 'test')).toMatchObject({ ok: false, code: 'not-in-reach' });
+  it('pick-up refuses with nothing in reach, from up on a roof, inside a safehouse and in a car (#339)', () => {
+    expect(actions().commands.execute('pick-up', 'test')).toMatchObject({ ok: false, code: 'not-in-reach' });
     const roof = actions({ pickup: true });
     roof.game.onRoof = true;
-    expect(roof.commands.execute('take', 'test')).toMatchObject({ ok: false, code: ACTION_REFUSAL.ON_ROOF });
+    expect(roof.commands.execute('pick-up', 'test')).toMatchObject({ ok: false, code: ACTION_REFUSAL.ON_ROOF });
+    const inside = actions({ pickup: true, inside: { kind: 'safe', name: 'Göransgatan', x: 0, z: 0 } as Place });
+    expect(inside.commands.execute('pick-up', 'test').ok).toBe(false);
     const driving = actions({ cars: [parked()], pickup: true });
     expect(driving.commands.execute('enter', 'test').ok).toBe(true);
-    expect(driving.commands.execute('take', 'test')).toMatchObject({ ok: false, code: 'already-driving' });
-    expect([...roof.calls, ...driving.calls]).not.toContain('pickup');
+    expect(driving.commands.execute('pick-up', 'test')).toMatchObject({ ok: false, code: 'already-driving' });
+    expect([...roof.calls, ...inside.calls, ...driving.calls]).not.toContain('pickup');
   });
 
   it('E runs the command its offer names: the price of a car for sale, Skroten on his ring, and none for nothing', () => {
@@ -766,12 +771,12 @@ describe('enter and exit as commands', () => {
       'knock',
       'pet-cat',
       'pet-dog',
+      'pick-up',
       'price',
       'put-away-wand',
       'remote',
       'shop',
       'skroten',
-      'take',
       'talk-keeper',
       'talk-pelle',
     ]);
