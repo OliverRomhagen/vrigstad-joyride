@@ -1,4 +1,5 @@
-// The people workbench (preview.html), with the weapon drafts it loads from ../paintball-pistol/.
+// The people workbench (preview.html), with the weapon drafts it loads from ../paintball-pistol/, and the melee sandbox's
+// two pages (melee/), which its Scenes open.
 //
 // Served from the repo's root, so preview.html can import the models from src/:
 //   pnpm exec vite --config docs/plans/npc-drafts/vite.config.mjs
@@ -23,7 +24,9 @@ export default ({ command }) =>
           outDir: `${repo}dist/workbench`,
           emptyOutDir: true,
           rolldownOptions: {
-            input: ['preview.html', 'gritty-people.html'].map(f => fileURLToPath(new URL(f, import.meta.url))),
+            input: ['preview.html', 'gritty-people.html', 'melee/above.html', 'melee/game-view.html'].map(f =>
+              fileURLToPath(new URL(f, import.meta.url)),
+            ),
           },
         },
       }

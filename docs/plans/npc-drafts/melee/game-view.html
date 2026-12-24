@@ -1,0 +1,690 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Melee sandbox · the game's view</title>
+<link rel="stylesheet" href="./melee.css">
+<style>
+/* the button that switches to your own eyes, under the score, on every screen */
+.view {
+  position: fixed;
+  top: 76px;
+  right: 14px;
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: rgb(255 255 255 / 0.72);
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.crosshair {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.8);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+  display: none;
+}
+</style>
+
+<div class="panel" id="panel">
+  <button type="button" class="fold" id="fold" aria-label="Fold the panel">–</button>
+  <h1>Melee · the game's view</h1>
+  <div class="fold-away">
+    <div class="styles" id="styles"></div>
+    <p class="about" id="about"></p>
+    <ul class="keys" id="keys"></ul>
+    <div class="toggles">
+      <button type="button" id="t-pause"><kbd>H</kbd>Hit pause</button>
+      <button type="button" id="t-lunge"><kbd>L</kbd>Lunge</button>
+      <button type="button" id="t-sound"><kbd>M</kbd>Sound</button>
+      <button type="button" id="t-reset"><kbd>R</kbd>Reset</button>
+    </div>
+  </div>
+</div>
+<div class="score">
+  <div class="combo" id="combo"></div>
+  <div class="knocked" id="knocked">Knocked over: 0</div>
+</div>
+<button type="button" class="view" id="view">First person</button>
+<div class="crosshair" id="crosshair"></div>
+<div class="pad">
+  <div class="stick" id="stick">
+    <div class="stick-base" id="stick-base"><div class="stick-knob" id="stick-knob"></div></div>
+  </div>
+  <div class="buttons">
+    <button type="button" id="b-dodge">Dodge</button>
+    <button type="button" id="b-jump">Jump</button>
+    <button type="button" id="b-special">Special</button>
+    <button type="button" class="hit" id="b-hit">Hit</button>
+  </div>
+</div>
+
+<script type="module">
+// The melee sandbox's rules (melee-sim.ts) seen as the game sees you: the game's renderer set-up, sky, sun and toon
+// pass with its ink, the game's own box person and walk pose for you, its camera behind you and its first person
+// (zoom in past the closest camera, as in the game, or press V). The villagers are the game's box people too. What
+// isn't the game's: the square, the props and the rules, which are the sandbox's, on flat ground, without Rapier.
+import * as THREE from 'three';
+import { CameraRig, LOOK_PITCH_K, LOOK_YAW_K, ZOOM_MIN } from '/src/game/render/camera-rig.ts';
+import { FirstPerson } from '/src/game/render/first-person.ts';
+import { INK_FLAG } from '/src/game/render/ink-flag.ts';
+import { personParts, playerPerson } from '/src/game/render/models.ts';
+import { PlayerPose } from '/src/game/render/player-pose.ts';
+import { buildStage, pixelRatio, setUpRenderer, wantsMsaa } from '/src/game/render/stage.ts';
+import { ToonStyle } from '/src/game/render/toon-style.ts';
+import { col } from '/src/world/three-legacy.ts';
+import {
+  Button,
+  drop,
+  Effects,
+  makeProp,
+  makeWalls,
+  orient,
+  Pad,
+  Sound,
+  STAR,
+  STYLES,
+  starMaterial,
+} from './melee-kit.ts';
+import { Action, ARENA_M, FIXED_STEP_S, Kind, newWorld, PersonState, Style, SwingKind, step } from './melee-sim.ts';
+
+const COMMON_KEYS = [
+  ['WASD / arrows', 'move, as the camera looks'],
+  ['Shift', 'run (the game\u2019s)'],
+  ['Space', 'jump'],
+  ['C', 'dodge roll (cancels a swing)'],
+  ['Q / E', 'turn the view'],
+  ['Mouse', 'look: click to take the pointer, Esc lets go'],
+  ['Wheel / V', 'zoom in to first person, as in the game'],
+];
+
+// ---------- the game's stage ----------
+const coarse = matchMedia('(pointer: coarse)').matches;
+const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
+// the game's WebGL 2 path, its fallback where WebGPU can't start: ink lines on each mesh, where the game's default
+// draws them in one pass over the screen (render/ink-pass.ts). Close enough for how a fight feels, not for how ink looks
+const ratio = pixelRatio(coarse, devicePixelRatio);
+const renderer = new THREE.WebGLRenderer({ antialias: wantsMsaa(ratio) }); // the game drops it at a phone's ratio, for cost
+setUpRenderer(renderer, ratio);
+document.body.prepend(renderer.domElement);
+const { scene, camera, sun, skyDome } = buildStage(coarse, location.search);
+scene.add(camera); // the arms you see in first person hang off it
+const toonStyle = new ToonStyle(renderer, { coarse });
+const SUN_INTENSITY = sun.intensity; // the game's sun at midday, under a clear sky
+
+// lit materials, one per colour: the toon pass turns each into the game's toon, as it does the game's own
+const materials = new Map();
+const mat = c => {
+  if (!materials.has(c)) materials.set(c, new THREE.MeshLambertMaterial({ color: col(c) }));
+  return materials.get(c);
+};
+
+// the ground: grass out to the fog, with a paved square in the middle, as at Torget
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), mat('#6f8a48'));
+ground.receiveShadow = true;
+const square = new THREE.Mesh(new THREE.CircleGeometry(8.5, 48).rotateX(-Math.PI / 2), mat('#a39a86'));
+square.position.y = 0.01;
+square.receiveShadow = true;
+scene.add(ground, square);
+
+// ---------- you and the villagers: the game's box people ----------
+const SHIRTS = ['#7a3b3b', '#3f6b5a', '#5b5f8a', '#8a6d3b', '#6b4a6b', '#2f5f74', '#8c3f2a', '#4b6b2f', '#6d6d5e'];
+const PANTS = ['#2f3440', '#3b4a63', '#4a3f35', '#383838'];
+const HAIR = ['#3a2a20', '#b49a5c', '#1f1f1f'];
+const BODY_MID_M = 0.9; // a person turns and tips about their middle, not their feet
+
+/** A box person in a holder at their middle, so a tumble turns them about it; their feet are BODY_MID_M under it. */
+function holder(person) {
+  const g = new THREE.Group();
+  person.position.y = -BODY_MID_M;
+  g.add(person);
+  g.blob = person.blob; // first person hides the body but keeps its blob (first-person.ts)
+  return g;
+}
+const me = playerPerson(); // yellow jacket, as the game's player before the character builder
+const pose = new PlayerPose(me);
+const meHolder = holder(me);
+scene.add(meHolder);
+let phase = 0;
+
+// ---------- the game's camera, and its first person ----------
+const view = { camYaw: 0, camPitch: 0.32, lookOff: 0, lookIdle: 9, zoom: 1 };
+const game = { started: true, inCar: false, pcar: null };
+let seed = 7;
+const rnd = () => {
+  seed = (seed * 1664525 + 1013904223) >>> 0;
+  return seed / 4294967296;
+};
+const rig = new CameraRig({
+  camera,
+  sun,
+  skyDome,
+  game,
+  view,
+  dragging: false,
+  inside: false,
+  groundAt: () => 0,
+  heightAt: () => 0,
+  rnd,
+  calmMotion,
+  sunIntensity: SUN_INTENSITY,
+});
+const firstPerson = new FirstPerson({
+  camera,
+  game,
+  view,
+  player: { mesh: meHolder },
+  shadowCamera: sun.shadow.camera,
+  // your eyes go down with you: on your back, or curled in a roll
+  get bodyY() {
+    const p = world.player;
+    return p.y - (p.action === Action.DOWN ? 1.25 : p.action === Action.ROLL ? 0.8 : 0);
+  },
+  get jolt() {
+    return rig.jolt;
+  },
+  inside: false,
+  showroom: false,
+  posing: false,
+  waterLevelAt: () => -Infinity,
+});
+
+// what you see of yourself in first person: two arms from below the view, and a leg for a kick. The game shows no
+// body there (first-person.ts); a fight needs the fists, so this is the sandbox's own
+const fpArms = new THREE.Group();
+fpArms.userData[INK_FLAG] = true;
+function fpLimb(w, h, d, sleeve, end) {
+  const g = new THREE.Group();
+  const s = new THREE.Mesh(new THREE.BoxGeometry(w, w, d), mat(sleeve));
+  s.position.z = -d / 2;
+  const e = new THREE.Mesh(new THREE.BoxGeometry(w * 0.9, h, w * 0.95), mat(end));
+  e.position.z = -d - w * 0.4;
+  g.add(s, e);
+  fpArms.add(g);
+  return g;
+}
+const fpL = fpLimb(0.05, 0.06, 0.26, '#f2c230', '#e0b48f');
+const fpR = fpLimb(0.05, 0.06, 0.26, '#f2c230', '#e0b48f');
+const fpLeg = fpLimb(0.09, 0.1, 0.5, '#2b3a55', '#3b2f28');
+// m from the eye to a shoulder: right, down and ahead; a phone held upright sees less across, so the arms come in
+const ARM_REST = { x: 0.22, y: -0.26, z: -0.3 };
+let armX = ARM_REST.x;
+camera.add(fpArms);
+
+// ---------- effects and sound (melee-kit.ts) ----------
+const sounds = new Sound();
+const effects = new Effects(scene, camera, sounds);
+
+// ---------- the world, and drawing it ----------
+let style = Style.SNAPPY;
+const options = { hitPause: true, lunge: true };
+let world;
+let views = [];
+let wallGroup = null;
+const KEEP = new Set([STAR]); // shared geometry, never freed: the stars, and the game's cached box people
+
+function reset() {
+  for (const v of views) {
+    drop(scene, v.group, KEEP);
+    for (const s of v.stars ?? []) scene.remove(s);
+  }
+  world = newWorld(style, options);
+  views = world.bodies.map((b, i) => {
+    if (b.kind === Kind.PERSON) {
+      const person = personParts(SHIRTS[i % SHIRTS.length], PANTS[i % PANTS.length], HAIR[i % HAIR.length], true);
+      person.traverse(o => {
+        if (o.geometry) KEEP.add(o.geometry);
+      });
+      const group = holder(person);
+      const stars = [0, 1, 2].map(() => {
+        const s = new THREE.Mesh(STAR, starMaterial);
+        s.scale.setScalar(0.09);
+        s.visible = false;
+        scene.add(s);
+        return s;
+      });
+      scene.add(group);
+      return { group, person, stars, phase: 0 };
+    }
+    const group = makeProp(b.kind, mat);
+    group.userData[INK_FLAG] = true;
+    scene.add(group);
+    return { group };
+  });
+  if (wallGroup) drop(scene, wallGroup, KEEP);
+  wallGroup = makeWalls(world.walls, mat);
+  wallGroup.userData[INK_FLAG] = true;
+  scene.add(wallGroup);
+  // the game starts you facing into the square: here, from its south edge looking north
+  world.player.z = ARENA_M * 0.35;
+  shownCombo = -1;
+}
+
+const ease = k => 1 - (1 - k) ** 3;
+let clock = 0;
+const _head = new THREE.Vector3();
+const _ahead = new THREE.Vector3();
+
+/** A villager's limbs: walking, or flailing in the air. The game's arms and legs turn +x forward. */
+function limbs(v, i, b, dt) {
+  const [armL, armR] = v.person.arms;
+  const [legL, legR] = v.person.legs;
+  const moving = b.state === PersonState.STAND ? Math.hypot(b.vx, b.vz) : 0;
+  v.phase += moving * dt * 3.2;
+  const s = Math.min(1, moving / 3) * 0.7;
+  legL.rotation.set(Math.sin(v.phase) * s, 0, 0);
+  legR.rotation.set(-Math.sin(v.phase) * s, 0, 0);
+  armL.rotation.set(-Math.sin(v.phase) * s * 0.8, 0, 0);
+  armR.rotation.set(Math.sin(v.phase) * s * 0.8, 0, 0);
+  if (b.state === PersonState.FLYING || b.state === PersonState.HELD) {
+    armL.rotation.z = -1.2 - Math.sin(clock * 20 + i) * 0.4;
+    armR.rotation.z = 1.2 + Math.sin(clock * 20 + i) * 0.4;
+    legL.rotation.x = Math.sin(clock * 18 + i) * 0.6;
+    legR.rotation.x = -Math.sin(clock * 18 + i) * 0.6;
+  }
+}
+
+function drawPlayer(dt) {
+  const p = world.player;
+  const [armL, armR] = me.arms;
+  const [legL, legR] = me.legs;
+  const speed = p.onGround ? Math.hypot(p.vx, p.vz) : 0;
+  phase += speed * dt * 2.6;
+  pose.walk(phase, !p.onGround); // the game's own walk and jump
+  let tilt = p.lean;
+  let mid = BODY_MID_M;
+  const k = p.len ? Math.min(1, p.t / p.len) : 0;
+  if (p.action === Action.SWING) {
+    const swing = ease(Math.min(1, k * 1.8));
+    const arm = p.step === 1 && p.swingKind !== SwingKind.CLUB ? armL : armR;
+    if (p.swingKind === SwingKind.KICK) legR.rotation.x = 1.6 * Math.sin(Math.PI * k);
+    else if (
+      (p.swingKind === SwingKind.CHAIN && p.step === 2) ||
+      p.swingKind === SwingKind.CLUB ||
+      p.swingKind === SwingKind.LAUNCH
+    ) {
+      // the finisher, the club and the launcher: both arms, overhead to down, or low to up for the launcher
+      const up = p.swingKind === SwingKind.LAUNCH;
+      armL.rotation.x = armR.rotation.x = up ? -0.8 + swing * 3.6 : 3 - swing * 2.6;
+    } else {
+      arm.rotation.x = -1.2 + swing * 2.9;
+      arm.rotation.z = (arm === armR ? 1 : -1) * swing * 0.4;
+    }
+    if (p.swingKind === SwingKind.HAYMAKER) tilt += Math.sin(Math.PI * k) * 0.45;
+  }
+  if (p.held >= 0) {
+    if (style === Style.FLOPPY) armL.rotation.x = armR.rotation.x = 1.5;
+    else if (p.action !== Action.SWING) armL.rotation.x = armR.rotation.x = 3.0;
+  }
+  if (p.action === Action.ROLL) {
+    tilt = Math.PI * 2 * k;
+    mid = 0.55;
+  } else if (p.action === Action.DROPKICK) {
+    tilt = -1.3;
+    legL.rotation.x = legR.rotation.x = 1.4;
+    mid = 0.6;
+  } else if (p.action === Action.DOWN) {
+    tilt = -Math.PI / 2;
+    mid = 0.2;
+  }
+  if (style === Style.FLOPPY && p.action !== Action.ROLL && p.action !== Action.DOWN)
+    tilt += Math.sin(clock * 5.3) * 0.05;
+  meHolder.position.set(p.x, p.y + mid, p.z);
+  orient(meHolder, p.heading, tilt, p.heading);
+  me.blob.visible = Math.abs(tilt) < 0.5; // lying or rolling, the blob would stand on its edge
+}
+
+/** First person: the arms and leg at the bottom of the view, posed by what you do. */
+function drawFirstPerson() {
+  const p = world.player;
+  fpArms.visible = firstPerson.on;
+  effects.wordScale = firstPerson.on ? 0.4 : 1;
+  effects.arcs = !firstPerson.on;
+  if (!firstPerson.on) return;
+  const k = p.len ? Math.min(1, p.t / p.len) : 0;
+  const bob = Math.sin(phase) * 0.015;
+  armX = ARM_REST.x * Math.min(1, camera.aspect * 0.8);
+  const rest = (g, side) => {
+    g.position.set(armX * side, ARM_REST.y + bob * side, ARM_REST.z);
+    g.rotation.set(0.15, -0.12 * side, 0);
+  };
+  rest(fpL, -1);
+  rest(fpR, 1);
+  fpLeg.visible = false;
+  if (p.held >= 0 && style !== Style.FLOPPY) {
+    // holding something up in front of you: both hands under it
+    for (const [g, side] of [
+      [fpL, -1],
+      [fpR, 1],
+    ]) {
+      g.position.set(armX * 0.8 * side, -0.16, -0.3);
+      g.rotation.set(1.25, 0.15 * side, 0);
+    }
+  }
+  if (p.action === Action.SWING) {
+    const s = Math.sin(Math.PI * Math.min(1, k * 1.6)); // out and back
+    if (p.swingKind === SwingKind.KICK) {
+      fpLeg.visible = true;
+      fpLeg.position.set(0.05, -0.95 + s * 0.5, -0.1);
+      fpLeg.rotation.set(0.2 + s * 1.1, 0, 0);
+    } else if (
+      (p.swingKind === SwingKind.CHAIN && p.step === 2) ||
+      p.swingKind === SwingKind.CLUB ||
+      p.swingKind === SwingKind.LAUNCH
+    ) {
+      // both fists together: down from overhead, or up from low for the launcher
+      const up = p.swingKind === SwingKind.LAUNCH;
+      const a = up ? -0.9 + ease(Math.min(1, k * 1.8)) * 2.2 : 1.6 - ease(Math.min(1, k * 1.8)) * 2.4;
+      for (const [g, side] of [
+        [fpL, -1],
+        [fpR, 1],
+      ]) {
+        g.position.set(0.06 * side, -0.2 + Math.sin(a) * 0.2, -0.2);
+        g.rotation.set(a, 0, 0);
+      }
+    } else {
+      // a punch: the chain's first and third from the right, its second from the left
+      const g = p.step === 1 && p.swingKind !== SwingKind.CLUB ? fpL : fpR;
+      const side = g === fpL ? -1 : 1;
+      const reach = p.swingKind === SwingKind.HAYMAKER ? 0.5 : 0.36;
+      g.position.set(armX * side * (1 - s * 0.7), ARM_REST.y + s * 0.12, ARM_REST.z - s * reach);
+      g.rotation.set(0.15 + s * 0.2, -0.12 * side + s * 0.25 * side, 0);
+    }
+  }
+  if (p.action === Action.DROPKICK) {
+    fpLeg.visible = true;
+    fpLeg.position.set(0, -0.6, -0.2);
+    fpLeg.rotation.set(1.2, 0, 0);
+  }
+}
+
+function drawBodies(dt) {
+  const p = world.player;
+  world.bodies.forEach((b, i) => {
+    const v = views[i];
+    v.group.visible = !b.gone;
+    if (b.gone) {
+      if (v.stars) for (const s of v.stars) s.visible = false;
+      return;
+    }
+    const lying = Math.abs(Math.sin(b.tilt));
+    if (b.kind === Kind.PERSON) {
+      limbs(v, i, b, dt);
+      v.group.position.set(b.x, b.y + BODY_MID_M - lying * 0.72, b.z);
+      v.person.blob.visible = lying < 0.4;
+      const down = b.state === PersonState.DOWN;
+      v.group.updateMatrixWorld();
+      _head.set(0, 0.85, 0);
+      v.group.localToWorld(_head);
+      v.stars.forEach((s, j) => {
+        s.visible = down;
+        if (!down) return;
+        const a = clock * 4 + (j * Math.PI * 2) / 3;
+        s.position.set(
+          _head.x + Math.cos(a) * 0.32,
+          _head.y + 0.25 + Math.sin(a * 2) * 0.04,
+          _head.z + Math.sin(a) * 0.32,
+        );
+        s.quaternion.copy(camera.quaternion);
+      });
+    } else {
+      v.group.position.set(b.x, b.y + b.h / 2 - lying * (b.h / 2 - b.r), b.z);
+    }
+    orient(v.group, b.heading, b.tilt, b.tiltTo);
+    if (b.id === p.held && firstPerson.on && style !== Style.FLOPPY) {
+      // held over your head is out of sight from your eyes: in first person it is carried up in front of you, at
+      // the top of the view, a person lying across it
+      camera.getWorldDirection(_ahead);
+      _ahead.y = 0;
+      _ahead.normalize();
+      const person = b.kind === Kind.PERSON;
+      v.group.position.set(
+        camera.position.x + _ahead.x * (0.9 + b.r),
+        camera.position.y + (person ? 0.55 : 0.2 + b.h * 0.5),
+        camera.position.z + _ahead.z * (0.9 + b.r),
+      );
+      if (person) orient(v.group, view.camYaw, Math.PI / 2, view.camYaw + Math.PI / 2);
+    }
+    const sq = b.flash > 0 ? 1 + b.flash * 1.6 : 1; // a squash on a hit: the flash of a cartoon
+    v.group.scale.set(sq, 1 / sq, sq);
+  });
+}
+
+// ---------- input: the pad (melee-kit.ts), the mouse's look and the wheel's zoom ----------
+const KEY_BUTTONS = {
+  KeyJ: Button.HIT,
+  KeyK: Button.SPECIAL,
+  Space: Button.JUMP,
+  KeyC: Button.DODGE, // the game's aim toggle: a stand-in, as Ctrl would bring the system's own shortcuts
+};
+const canvas = renderer.domElement;
+// the first click takes the pointer for the look, and only that: added before the pad's, it keeps the click from it
+canvas.addEventListener(
+  'pointerdown',
+  e => {
+    if (e.pointerType !== 'mouse' || document.pointerLockElement === canvas || !canvas.requestPointerLock) return;
+    canvas.requestPointerLock();
+    e.stopImmediatePropagation();
+  },
+  { capture: true },
+);
+const pad = new Pad(
+  KEY_BUTTONS,
+  canvas,
+  {
+    stick: 'stick',
+    base: 'stick-base',
+    knob: 'stick-knob',
+    buttons: {
+      [Button.HIT]: 'b-hit',
+      [Button.SPECIAL]: 'b-special',
+      [Button.JUMP]: 'b-jump',
+      [Button.DODGE]: 'b-dodge',
+    },
+  },
+  sounds,
+);
+const held = pad.held;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+/** As the game's look (main.ts): first person takes it when on, else it turns and tilts the camera behind you. */
+function look(dx, dy) {
+  if (firstPerson.look(dx, dy)) return;
+  view.camYaw += dx * LOOK_YAW_K;
+  view.camPitch = clamp(view.camPitch + dy * LOOK_PITCH_K, 0.06, 1.25);
+}
+/** As the game's wheel: past the closest camera it enters first person, and out again leaves it. */
+function zoom(factor) {
+  if (!firstPerson.zoom(factor)) rig.zoom(factor);
+}
+function switchView() {
+  if (firstPerson.on) zoom(1.2);
+  else {
+    view.zoom = ZOOM_MIN;
+    zoom(0.8);
+  }
+}
+let touchId = null;
+let touchX = 0;
+let touchY = 0;
+canvas.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse' || touchId !== null) return;
+  touchId = e.pointerId;
+  touchX = e.clientX;
+  touchY = e.clientY;
+});
+addEventListener('pointermove', e => {
+  if (e.pointerType === 'mouse') {
+    if (document.pointerLockElement === canvas) look(e.movementX, e.movementY);
+  } else if (e.pointerId === touchId) {
+    look((e.clientX - touchX) * 1.6, (e.clientY - touchY) * 1.6); // a drag turns about as far as the game's touch look
+    touchX = e.clientX;
+    touchY = e.clientY;
+  }
+});
+const endTouch = e => {
+  if (e.pointerId === touchId) touchId = null;
+};
+addEventListener('pointerup', endTouch);
+addEventListener('pointercancel', endTouch);
+canvas.addEventListener(
+  'wheel',
+  e => {
+    e.preventDefault();
+    zoom(Math.exp(e.deltaY * (e.deltaMode ? 16 : 1) * 0.0015)); // the game's WHEEL_ZOOM_K
+  },
+  { passive: false },
+);
+document.getElementById('view').addEventListener('click', switchView);
+addEventListener('keydown', e => {
+  if (e.repeat) return;
+  if (e.code === 'Digit1') pickStyle(Style.SNAPPY);
+  if (e.code === 'Digit2') pickStyle(Style.WORLD);
+  if (e.code === 'Digit3') pickStyle(Style.FLOPPY);
+  if (e.code === 'KeyH') toggle('hitPause');
+  if (e.code === 'KeyL') toggle('lunge');
+  if (e.code === 'KeyM') toggleSound();
+  if (e.code === 'KeyR') reset();
+  if (e.code === 'KeyV') switchView();
+});
+
+function intent() {
+  const i = pad.intent(view.camYaw);
+  i.run = held.has('ShiftLeft') || held.has('ShiftRight');
+  if (firstPerson.on) i.face = view.camYaw; // from your eyes you face where you look, and walk sideways
+  return i;
+}
+
+// ---------- the panel ----------
+const stylesEl = document.getElementById('styles');
+const styleButtons = Object.entries(STYLES).map(([id, s], i) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.innerHTML = `<kbd>${i + 1}</kbd>`;
+  b.append(s.name);
+  b.addEventListener('click', () => pickStyle(id));
+  stylesEl.append(b);
+  return [id, b];
+});
+function pickStyle(id) {
+  style = id;
+  options.hitPause = STYLES[id].hitPause;
+  options.lunge = STYLES[id].lunge;
+  reset();
+  drawPanel();
+}
+function toggle(name) {
+  options[name] = !options[name];
+  drawPanel();
+}
+function toggleSound() {
+  sounds.on = !sounds.on;
+  drawPanel();
+}
+document.getElementById('t-pause').addEventListener('click', () => toggle('hitPause'));
+document.getElementById('t-lunge').addEventListener('click', () => toggle('lunge'));
+document.getElementById('t-sound').addEventListener('click', toggleSound);
+document.getElementById('t-reset').addEventListener('click', () => reset());
+document.getElementById('fold').addEventListener('click', () => {
+  const folded = document.getElementById('panel').classList.toggle('folded');
+  document.getElementById('fold').textContent = folded ? '+' : '–';
+});
+function drawPanel() {
+  for (const [id, b] of styleButtons) b.setAttribute('aria-pressed', String(id === style));
+  document.getElementById('about').textContent = STYLES[style].about;
+  const keys = document.getElementById('keys');
+  keys.replaceChildren(
+    ...[...STYLES[style].keys, ...COMMON_KEYS].map(([k, what]) => {
+      const li = document.createElement('li');
+      const kbd = document.createElement('kbd');
+      kbd.textContent = k;
+      li.append(kbd, what);
+      return li;
+    }),
+  );
+  document.getElementById('t-pause').setAttribute('aria-pressed', String(options.hitPause));
+  document.getElementById('t-lunge').setAttribute('aria-pressed', String(options.lunge));
+  document.getElementById('t-sound').setAttribute('aria-pressed', String(sounds.on));
+}
+
+const comboEl = document.getElementById('combo');
+const knockedEl = document.getElementById('knocked');
+const viewEl = document.getElementById('view');
+const crosshairEl = document.getElementById('crosshair');
+let shownCombo = -1;
+let shownKnocked = -1;
+let shownFirst = null;
+function drawScore() {
+  if (world.combo !== shownCombo) {
+    shownCombo = world.combo;
+    if (world.combo >= 2) comboEl.textContent = `${world.combo} hits`;
+    comboEl.style.opacity = world.combo >= 2 ? '1' : '0';
+  }
+  if (world.knockedOver !== shownKnocked) {
+    shownKnocked = world.knockedOver;
+    knockedEl.textContent = `Knocked over: ${world.knockedOver}`;
+  }
+  if (firstPerson.on !== shownFirst) {
+    shownFirst = firstPerson.on;
+    viewEl.textContent = shownFirst ? 'Behind you' : 'First person';
+    crosshairEl.style.display = shownFirst ? 'block' : 'none';
+  }
+}
+
+// ---------- the loop: fixed steps of 1/60 s, at most four a frame, as the game's ----------
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+reset();
+drawPanel();
+// a narrow screen starts with the panel folded, so it covers no fight
+if (innerWidth < 600) document.getElementById('fold').click();
+
+let last = performance.now();
+let acc = 0;
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  clock += dt;
+  if (held.has('KeyQ')) look(-300 * dt, 0);
+  if (held.has('KeyE')) look(300 * dt, 0);
+  acc += dt;
+  let steps = 0;
+  while (acc >= FIXED_STEP_S && steps < 4) {
+    // a press during a hit pause is kept for the step after it, so a chain can be pressed in rhythm
+    const live = world.hitstop === 0;
+    step(world, intent());
+    if (live) pad.clearEdges();
+    for (const f of world.fx) {
+      const before = effects.shake;
+      effects.show(f);
+      // the game's camera shake, sized as for a crash: its damage points over 150 give metres (camera-rig.ts)
+      if (effects.shake > before + 0.01) rig.shake(effects.shake * 150);
+    }
+    world.fx.length = 0;
+    acc -= FIXED_STEP_S;
+    steps++;
+  }
+  if (steps === 4) acc = 0;
+  effects.update(dt);
+  drawPlayer(dt);
+  const p = world.player;
+  rig.update({ x: p.x, z: p.z, floor: 0, y: p.y }, now, dt);
+  firstPerson.update();
+  drawBodies(dt);
+  drawFirstPerson();
+  drawScore();
+  toonStyle.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
