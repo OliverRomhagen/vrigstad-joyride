@@ -357,6 +357,13 @@ export class Skroten {
     });
   }
 
+  /** The car you drive stands on the ring or the workshop's lift, where E asks him first, whatever he then says. */
+  here() {
+    const { game, atSkroten } = this.g,
+      c = game.inCar ? game.pcar : null;
+    return this.onLift(c) || (!!c && atSkroten());
+  }
+
   /** The car you drive stands on the ring, and Skroten would make an offer for it. */
   buys() {
     const { game, atSkroten } = this.g;
