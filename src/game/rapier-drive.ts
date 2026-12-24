@@ -37,9 +37,9 @@ const GROUND_TO_CENTRE_M = SUSPENSION_M + WHEEL_RADIUS_M - CONNECT_Y_M;
 const CHASSIS_HALF_H_M = 0.485;
 const EDGE_M = 4; // how far inside the world's edge the car is kept (m), as drive() does
 const G = 9.81;
-// a plain multiplier on brakeInput(), not a force in newtons: physics.drive.brake tunes the braking. Their product asks
-// more than the tyres can hold, so they set the stop, at their grip's peak, about 14 m/s² (a test pins it), where drive()
-// brakes at DRIVING.BRAKE_MS2 (21)
+// newtons of braking per unit of brakeInput(), which physics.drive.brake tunes: their product is brakeN, the force the
+// four wheels share (N). It asks more than the tyres can hold, so they set the stop, at their grip's peak, about 14 m/s²
+// (a test pins it), where drive() brakes at DRIVING.BRAKE_MS2 (21)
 const BRAKE_N_PER_UNIT = 144;
 // the car the body was made for, moved further than this (m) from where the body left it, was put there by the game (a
 // respawn, a teleport, another car), so the body is placed there and nothing is read back from it
