@@ -501,6 +501,14 @@ test.describe('game (index.html)', () => {
     // no audio context before Start: a browser lets sound begin only from a click (#580)
     expect(await state(page)).toMatchObject({ started: false, inCar: false, sound: { context: 'none', started: 0 } });
     await expect(page.getByRole('link', { name: 'CC BY 4.0' })).toBeVisible(); // in the intro, so before Start
+    // the hook comes at the end of the setup, so every step Start waits for is in, and Start says so (#542)
+    const { loading } = await state(page);
+    expect(loading).toMatchObject({ ready: true, progress: 1 });
+    for (const id of ['ground', 'renderer', 'buildings', 'finishing'])
+      expect(loading.parts.find(p => p.id === id)?.status).toBe('done');
+    expect(loading.parts.map(p => p.id)).toEqual(expect.arrayContaining(['car-models', 'collision'])); // optional, registered by now
+    await expect(page.locator('#go')).not.toHaveAttribute('data-loading');
+    await expect(page.locator('#go')).toHaveText('Start');
     await page.screenshot({ path: testInfo.outputPath('game-intro.png') });
 
     // Start and the HUD come before the fleet details, so a fleet failure can't hide a broken Start.

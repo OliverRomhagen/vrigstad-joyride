@@ -5,6 +5,7 @@ import type { LampState } from '#game/car-lamps';
 import { NO_FLAT } from '#game/cars';
 import { type CarParts, noParts, PART_SLOTS, type PartSlot } from '#game/sim/car-part-types';
 import { STEP_S } from '#game/sim/fixed-step';
+import type { LoadCounter } from '#game/sim/loader';
 import { DECALS, type Decal } from '#game/sim/paint-jobs';
 import { paintLook } from '#game/sim/parts/finish';
 import { projectOnBody } from './body-projection';
@@ -157,12 +158,25 @@ export class VehicleVisuals {
     private readonly calmMotion?: () => boolean, // reduced motion: the moving parts (blinking, swinging) hold still
   ) {}
   private readonly partFrame: PartFrame = { timeS: 0, dt: 0, calm: false, longAcc: 0, latAcc: 0 };
+  private models: LoadCounter | null = null;
+  /** Counts each model as it's fetched, for the loader's sign (#542): one ask per model, settled when it's in or failed. */
+  countModels(counter: LoadCounter) {
+    this.models = counter;
+  }
   /** A model's loaded scene, fetched and parsed once and shared: clone it, or read it without changing it. */
   template(definition: { id: string; url: string }) {
     let task = this.templates.get(definition.id);
     if (!task) {
       task = this.loader.loadAsync(definition.url).then(g => g.scene);
       this.templates.set(definition.id, task);
+      const models = this.models;
+      if (models) {
+        models.ask();
+        task.then(
+          () => models.settle(),
+          () => models.settle(true),
+        );
+      }
     }
     return task;
   }

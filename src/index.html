@@ -248,6 +248,7 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
   font: 700 22px var(--display); letter-spacing: .06em; text-transform: uppercase; }
 @media (hover: hover) { #go:hover { filter: brightness(1.08); } }
 #go:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+#go[data-loading] { background: rgba(242, 194, 48, .35); color: var(--ink); cursor: progress; filter: none; }   /* held until the game has loaded (#542); still takes a press, which starts the game once it can */
 #card .fine { font-size: 12px; color: var(--dim); margin-top: 12px; }
 :is(#card, #menu-panels) .fine a { color: inherit; text-underline-position: from-font; }
 #fail { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; font-size: 15px; color: #16201c; }
@@ -527,7 +528,7 @@ body:is(.in-garage, .in-toy-workshop) #gl:active { cursor: grabbing; }
         <dt>Lie low</dt><dd>Go inside a safehouse (green house on the minimap) for a minute</dd>
         <dt>Back to Torget</dt><dd>R</dd>
       </dl>
-      <button type="button" id="go">Start</button>
+      <button type="button" id="go" data-loading>Loading…</button><!-- its text is START_TEXT's, src/game/ui/loading.svelte.ts -->
       <p id="credits" class="fine">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Elevation: Mapzen terrain tiles. Vehicle models by Axel Tidehorn, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; tractor model by Axel Tidehorn, created with Meshy, CC BY 4.0 (<a href="media/vehicles/NOTICE.txt" target="_blank" rel="noopener">sources and licence</a>).</p>
     </div>
   </div>
