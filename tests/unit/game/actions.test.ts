@@ -661,6 +661,18 @@ describe('enter and exit as commands', () => {
     expect(t.calls).not.toContain('skroten');
   });
 
+  it('a typed skroten refuses while you roll, as E offers nothing then', () => {
+    const c = parked(),
+      t = actions({ cars: [c], skroten: true });
+    t.commands.run('enter');
+    c.v = 20;
+    expect(t.commands.execute('skroten')).toMatchObject({ ok: false, code: ACTION_REFUSAL.TOO_FAST });
+    expect(t.calls).not.toContain('skroten');
+    c.v = 0;
+    expect(t.commands.execute('skroten')).toMatchObject({ ok: true });
+    expect(t.calls).toContain('skroten');
+  });
+
   it('names each refusal, so code never has to match the sentence', () => {
     const code = (o: Parameters<typeof actions>[0], line: string, before?: (t: ReturnType<typeof actions>) => void) => {
       const t = actions(o);

@@ -139,6 +139,8 @@ export interface Interaction {
 export const INTERACTION_REFUSAL = {
   /** nothing of the kind in reach */
   NOT_IN_REACH: 'not-in-reach',
+  /** the car you drive is too fast for it: what getting out refuses too */
+  TOO_FAST: 'too-fast',
 } as const;
 
 /** What the list reads from the rest of the game. */

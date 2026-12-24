@@ -485,7 +485,12 @@ export function actionOffers(
       'skroten',
       "Skroten's offer for the car you drive",
       "What E does in a car on Skroten's ring (his price) or the workshop's lift (his garage). He says why when he won't.",
-      () => (g.openSkroten() ? 'Plåt-Pelle makes an offer.' : away('Plåt-Pelle makes no offer here.')),
+      () => {
+        // E offers nothing while you roll (its offer checks the same); openSkroten itself doesn't check, so a typed line must
+        if (game.inCar && game.pcar && tooFastToGetOut(game.pcar))
+          return refuse(INTERACTION_REFUSAL.TOO_FAST, 'Slow down before Plåt-Pelle can look at the car.');
+        return g.openSkroten() ? 'Plåt-Pelle makes an offer.' : away('Plåt-Pelle makes no offer here.');
+      },
     ),
     act(
       'price',

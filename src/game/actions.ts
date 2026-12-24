@@ -12,7 +12,7 @@ import { type Commands, type Outcome, refuse } from './commands';
 import { fine, fmtKr, pay, type Wallet } from './economy';
 import type { Emoting } from './emotes';
 import { type Health, HP_MAX, wakeSpot, wrecked } from './health';
-import { Interactions } from './interactions';
+import { INTERACTION_REFUSAL, Interactions } from './interactions';
 import type { Place, Places } from './places';
 import { carInReach, HOME, type PlayerState, standAt, stepOut, tooFastToGetOut, tooFastToTake } from './player';
 import type { Wanted } from './police';
@@ -88,7 +88,7 @@ export const ACTION_REFUSAL = {
   CAR_FOR_SALE: 'car-for-sale',
   NOT_DRIVING: 'not-driving',
   /** the car you drive is too fast to get out of */
-  TOO_FAST: 'too-fast',
+  TOO_FAST: INTERACTION_REFUSAL.TOO_FAST,
   /** the car in reach has someone driving it and is too fast to take (#1763) */
   CAR_MOVING: 'car-moving',
   /** you are knocked flat (sim/knockdown.ts) */
