@@ -19,7 +19,14 @@
   --display: "Saira Variable", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
   --body: "Barlow", "Helvetica Neue", Arial, sans-serif;
   color-scheme: dark;
+  /* every plate that scrolls (the menu, the kiosk's, the console, the garage, the bag) shares one scrollbar: a cream thumb
+     over 6:1 on the pause menu and over 3:1 on the see-through kiosk plate with white behind it, over a track that lets the
+     plate show. A browser without this keeps its own */
+  scrollbar-color: rgba(244, 241, 230, .6) transparent;
 }
+/* more contrast asked for: a solid cream thumb; in forced colours the system draws its own */
+@media (prefers-contrast: more) { :root { scrollbar-color: var(--ink) transparent; } :root #menu-panels { scrollbar-width: auto; } }
+@media (forced-colors: active) { :root { scrollbar-color: auto; } }
 /* no pinch or double-tap zoom anywhere on the page (#208); pan stays, so the intro can still scroll on a small phone */
 html, body { height: 100%; touch-action: pan-x pan-y; }
 body { background: var(--sky); color: var(--ink); font-family: var(--body); font-size: 14px; line-height: 1.4; overflow: hidden;
@@ -238,7 +245,8 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 
 #intro { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: auto; overflow: auto;
   background: linear-gradient(to top, rgba(12, 18, 16, .82), rgba(12, 18, 16, .25));
-  padding: 20px max(16px, env(safe-area-inset-right, 0px)) 20px max(16px, env(safe-area-inset-left, 0px)); }
+  padding: 20px max(16px, env(safe-area-inset-right, 0px)) 20px max(16px, env(safe-area-inset-left, 0px));
+  scrollbar-color: auto; }   /* the start screen is nearly clear at its top, over the sky, where a clear track would lose the thumb: the browser's own, with its own track */
 #card { width: min(100%, 460px); padding: 22px 24px 24px; background: var(--hud); border-radius: 6px; border-top: 6px solid var(--gold); }
 #card h1 { margin: 0; font: 700 clamp(44px, 12vw, 68px)/.9 var(--display); text-transform: uppercase; letter-spacing: -.02em; text-wrap: balance; }
 #card h1 span { color: var(--gold); }
@@ -323,7 +331,7 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 .menu-head p:empty { display: none; }
 /* only the open tab's content scrolls, with room between it and the scrollbar */
 #menu-panels { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 12px 24px 24px;
-  scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: rgba(244, 241, 230, .22) transparent; }
+  scrollbar-gutter: stable; scrollbar-width: thin; }
 #menu-panels .fine { margin-top: 20px; font-size: 12px; line-height: 1.5; color: var(--dim); text-wrap: pretty; }
 /* Help's controls and About's details: rows, as the settings are */
 #menu-panels dl { margin: 0; display: grid; grid-template-columns: minmax(120px, auto) 1fr; font-size: 13px; }
