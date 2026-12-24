@@ -315,6 +315,24 @@ export interface PhysicsWorldOptions {
   passable?: readonly number[];
 }
 
+/**
+ * The share of a patch's samples within DRIVEN_GROUND_SHORE_SAMPLES of column c, row r that are water: 1 out on the lake,
+ * less near the shore. `wet` is column by column, `side` samples a column.
+ */
+function wetShare(wet: Uint8Array, side: number, c: number, r: number) {
+  const n = side - 1;
+  let wetNear = 0,
+    near = 0;
+  for (let i = Math.max(0, c - DRIVEN_GROUND_SHORE_SAMPLES); i <= Math.min(n, c + DRIVEN_GROUND_SHORE_SAMPLES); i++)
+    for (
+      let j = Math.max(0, r - DRIVEN_GROUND_SHORE_SAMPLES);
+      j <= Math.min(n, r + DRIVEN_GROUND_SHORE_SAMPLES);
+      j++, near++
+    )
+      if (wet[i * side + j] === Wet.WATER) wetNear++;
+  return wetNear / near;
+}
+
 /** a body's turn about the vertical, read from its own +z axis, as `follow` turns a car's capsule (π − the car's heading) */
 const bodyYaw = (q: { x: number; y: number; z: number; w: number }) =>
   Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));
@@ -719,67 +737,85 @@ export class PhysicsWorld {
   // called through DriveHost (rapier-drive.ts), which fallow doesn't follow
   // fallow-ignore-next-line unused-class-member
   followDrivenGround(x: number, z: number) {
-    const g = this.drivenGround,
-      old = this.oldDrivenGround;
+    this.dropReplacedGround();
+    if (this.sampleAhead(x, z)) return;
+    const samples = this.samplesRound(x, z);
+    this.layGround(samples, this.bedHeights(samples));
+  }
+
+  /** The patch a move replaced goes once its overlap with the new one is over. */
+  private dropReplacedGround() {
+    const old = this.oldDrivenGround;
     if (old && this.stepCount > old.untilStep) {
       this.dropGround(old);
       this.oldDrivenGround = null;
     }
-    const step = DRIVEN_GROUND_STEP_M;
-    if (g && Math.abs(x - g.x) < DRIVEN_GROUND_MOVE_M && Math.abs(z - g.z) < DRIVEN_GROUND_MOVE_M) {
-      // past DRIVEN_GROUND_AHEAD_M from the middle, the next patch is sampled a little each step, ahead of the car the way
-      // it is going, so the move has little left to sample: a whole patch at once would stall a step
-      const dx = x - g.x,
-        dz = z - g.z,
-        d = Math.hypot(dx, dz);
-      if (d < DRIVEN_GROUND_AHEAD_M) return;
-      // from the middle, not the car, so the aim holds still while the car drives straight on: the car will be about
-      // DRIVEN_GROUND_MOVE_M out at the move, and the new patch's middle as far again past it
-      const out = DRIVEN_GROUND_MOVE_M + DRIVEN_GROUND_AHEAD_M,
-        ax = Math.round((g.x + (dx / d) * out) / step) * step,
-        az = Math.round((g.z + (dz / d) * out) / step) * step,
-        next = this.nextGround;
-      if (!next) this.nextGround = this.newSamples(ax, az);
-      else if (Math.hypot(next.x - ax, next.z - az) > DRIVEN_GROUND_REAIM_M) aimSamples(next, ax, az); // its arrays kept: a car going round re-aims often
-      this.fillSamples(this.nextGround as GroundSamples, DRIVEN_GROUND_SAMPLES_PER_STEP);
-      return;
-    }
-    // the patch sampled ahead if the car is well inside it, else one round the car now, all at once
-    const ahead = this.nextGround,
+  }
+
+  /**
+   * While the car at (x, z) is well inside the current patch: past DRIVEN_GROUND_AHEAD_M from its middle, samples the
+   * next patch a little, ahead of the car the way it is going, so the move has little left to sample (a whole patch at
+   * once would stall a step), and says true. False when the car needs a patch round it now.
+   */
+  private sampleAhead(x: number, z: number): boolean {
+    const g = this.drivenGround;
+    if (!g || Math.abs(x - g.x) >= DRIVEN_GROUND_MOVE_M || Math.abs(z - g.z) >= DRIVEN_GROUND_MOVE_M) return false;
+    const step = DRIVEN_GROUND_STEP_M,
+      dx = x - g.x,
+      dz = z - g.z,
+      d = Math.hypot(dx, dz);
+    if (d < DRIVEN_GROUND_AHEAD_M) return true;
+    // from the middle, not the car, so the aim holds still while the car drives straight on: the car will be about
+    // DRIVEN_GROUND_MOVE_M out at the move, and the new patch's middle as far again past it
+    const out = DRIVEN_GROUND_MOVE_M + DRIVEN_GROUND_AHEAD_M,
+      ax = Math.round((g.x + (dx / d) * out) / step) * step,
+      az = Math.round((g.z + (dz / d) * out) / step) * step,
+      next = this.nextGround;
+    if (!next) this.nextGround = this.newSamples(ax, az);
+    else if (Math.hypot(next.x - ax, next.z - az) > DRIVEN_GROUND_REAIM_M) aimSamples(next, ax, az); // its arrays kept: a car going round re-aims often
+    this.fillSamples(this.nextGround as GroundSamples, DRIVEN_GROUND_SAMPLES_PER_STEP);
+    return true;
+  }
+
+  /** The patch sampled ahead if the car at (x, z) is well inside it, else one round the car now, sampled whole. */
+  private samplesRound(x: number, z: number): GroundSamples {
+    const step = DRIVEN_GROUND_STEP_M,
+      ahead = this.nextGround,
       samples =
         ahead && Math.abs(x - ahead.x) < DRIVEN_GROUND_MOVE_M && Math.abs(z - ahead.z) < DRIVEN_GROUND_MOVE_M
           ? ahead
           : this.newSamples(Math.round(x / step) * step, Math.round(z / step) * step);
     this.nextGround = null;
     this.fillSamples(samples, Infinity);
+    return samples;
+  }
+
+  /**
+   * The heights the wheels stand on over a sampled patch. In water they stand on the bed, eased in over the water's
+   * samples nearest the shore: a sudden 0.55 m step there would catch the chassis's nose as it drives out. Dry ground
+   * keeps its height, so a road along a lake doesn't lean the car toward the water.
+   */
+  private bedHeights(samples: GroundSamples): Float32Array {
     const { ground, wet } = samples,
-      n = Math.round((2 * DRIVEN_GROUND_HALF_M) / step),
+      n = Math.round((2 * DRIVEN_GROUND_HALF_M) / DRIVEN_GROUND_STEP_M),
       side = n + 1,
       heights = new Float32Array(side * side),
       bed = this.waterBed;
-    // in water the wheels stand on the bed, eased in over the water's samples nearest the shore: a sudden 0.55 m step
-    // there would catch the chassis's nose as it drives out. Dry ground keeps its height, so a road along a lake doesn't
-    // lean the car toward the water
     for (let c = 0, k = 0; c <= n; c++)
-      for (let r = 0; r <= n; r++, k++) {
-        let wetNear = 0,
-          near = 0;
-        if (bed && wet[k] === Wet.WATER)
-          for (
-            let i = Math.max(0, c - DRIVEN_GROUND_SHORE_SAMPLES);
-            i <= Math.min(n, c + DRIVEN_GROUND_SHORE_SAMPLES);
-            i++
-          )
-            for (
-              let j = Math.max(0, r - DRIVEN_GROUND_SHORE_SAMPLES);
-              j <= Math.min(n, r + DRIVEN_GROUND_SHORE_SAMPLES);
-              j++, near++
-            )
-              if (wet[i * side + j] === Wet.WATER) wetNear++;
-        heights[k] = ground[k] - (bed && near ? (bed.sinkM * wetNear) / near : 0);
-      }
-    // Rapier's height field: n cells a side, its heights column by column, columns along x and rows along z, round its body
-    const R = this.R,
+      for (let r = 0; r <= n; r++, k++)
+        heights[k] = ground[k] - (bed && wet[k] === Wet.WATER ? bed.sinkM * wetShare(wet, side, c, r) : 0);
+    return heights;
+  }
+
+  /**
+   * Makes the patch's height field and puts it under the car, in place of the last: that one stays a few steps, until the
+   * new one is in the ray casts, and the one before it, if two moves came that close, goes now.
+   */
+  private layGround(samples: GroundSamples, heights: Float32Array) {
+    const n = Math.round((2 * DRIVEN_GROUND_HALF_M) / DRIVEN_GROUND_STEP_M),
+      g = this.drivenGround,
+      // Rapier's height field: n cells a side, its heights column by column, columns along x and rows along z, round its body
+      R = this.R,
       body = this.rapierWorld.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(samples.x, 0, samples.z)),
       collider = this.rapierWorld.createCollider(
         R.ColliderDesc.heightfield(
@@ -792,7 +828,6 @@ export class PhysicsWorld {
         body,
       ).handle;
     this.groundColliders.add(collider);
-    // the one before last goes now, if two moves came that close; the last stays until the new one is in the ray casts
     this.dropGround(this.oldDrivenGround);
     if (g) g.untilStep = this.stepCount + DRIVEN_GROUND_OVERLAP_STEPS;
     this.oldDrivenGround = g;
