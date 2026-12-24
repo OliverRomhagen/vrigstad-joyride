@@ -399,78 +399,6 @@ const forest = {
   },
 };
 
-// Slättsjön's shore on a calm day: a lake laps, it doesn't break. A swell of brown noise, in a band a phone can play,
-// rises and falls every eight seconds or so, its pace wandering; laps come at random (a slow rumble, driven into a soft
-// on and off); and now and then a drop rings high and narrow, from the fourth power of a quicker rumble.
-const lake = {
-  modules: {
-    swell: { kind: KIND.NOISE, colour: NOISE.BROWN },
-    'swell-low': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 250, q: 0.7 },
-    'swell-lfo': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.12, depth: 0.35 },
-    'swell-wander': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.031, depth: 0.04 },
-    'swell-level': { kind: KIND.GAIN, gain: 0.5 },
-    lap: { kind: KIND.NOISE, colour: NOISE.PINK },
-    'lap-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 700, q: 0.8 },
-    'lap-clock': { kind: KIND.NOISE, colour: NOISE.BROWN },
-    'lap-clock-low': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 10, q: 0.71 },
-    'lap-drive': { kind: KIND.GAIN, gain: 4 },
-    'lap-boost': { kind: KIND.GAIN, gain: 2 },
-    'lap-clip': { kind: KIND.SHAPER, drive: 0 },
-    'lap-depth': { kind: KIND.GAIN, gain: 0.5 },
-    'lap-gate': { kind: KIND.GAIN, gain: 0.5 },
-    'lap-level': { kind: KIND.GAIN, gain: 0.6 },
-    glint: { kind: KIND.NOISE, colour: NOISE.WHITE },
-    'glint-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 2600, q: 15 },
-    'glint-clock': { kind: KIND.NOISE, colour: NOISE.PINK },
-    'glint-clock-low': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 12, q: 0.71 },
-    'glint-drive': { kind: KIND.GAIN, gain: 2 },
-    'glint-clip': { kind: KIND.SHAPER, drive: 0 },
-    'glint-sq': { kind: KIND.GAIN, gain: 0 },
-    'glint-fourth': { kind: KIND.GAIN, gain: 0 },
-    'glint-gate': { kind: KIND.GAIN, gain: 0 },
-    'glint-level': { kind: KIND.GAIN, gain: 2 },
-  },
-  wires: [
-    { from: 'swell', to: 'swell-low' },
-    { from: 'swell-low', to: 'swell-level' },
-    { from: 'swell-lfo', to: 'swell-level', knob: KNOB.GAIN },
-    { from: 'swell-wander', to: 'swell-lfo', knob: KNOB.RATE_HZ },
-    { from: 'swell-level', to: OUT },
-    { from: 'lap-clock', to: 'lap-clock-low' },
-    { from: 'lap-clock-low', to: 'lap-drive' },
-    { from: 'lap-drive', to: 'lap-boost' },
-    { from: 'lap-boost', to: 'lap-clip' },
-    { from: 'lap-clip', to: 'lap-depth' },
-    { from: 'lap-depth', to: 'lap-gate', knob: KNOB.GAIN },
-    { from: 'lap', to: 'lap-band' },
-    { from: 'lap-band', to: 'lap-gate' },
-    { from: 'lap-gate', to: 'lap-level' },
-    { from: 'lap-level', to: OUT },
-    { from: 'glint-clock', to: 'glint-clock-low' },
-    { from: 'glint-clock-low', to: 'glint-drive' },
-    { from: 'glint-drive', to: 'glint-clip' },
-    { from: 'glint-clip', to: 'glint-sq' },
-    { from: 'glint-clip', to: 'glint-sq', knob: KNOB.GAIN },
-    { from: 'glint-sq', to: 'glint-fourth' },
-    { from: 'glint-sq', to: 'glint-fourth', knob: KNOB.GAIN },
-    { from: 'glint-fourth', to: 'glint-gate', knob: KNOB.GAIN },
-    { from: 'glint', to: 'glint-band' },
-    { from: 'glint-band', to: 'glint-gate' },
-    { from: 'glint-gate', to: 'glint-level' },
-    { from: 'glint-level', to: OUT },
-  ],
-  isLoop: true,
-  mix: {
-    bus: BUS.AMBIENCE,
-    gainDb: -6,
-    positional: true,
-    referenceM: 10,
-    maxM: 120,
-    maxVoices: 2,
-    priority: PRIORITY.AMBIENT,
-  },
-};
-
 const empty = { modules: {}, wires: [], isLoop: false, mix: UI_MIX };
 
 // ---------- each rack board's Simple controls, written into its patch below ----------
@@ -557,25 +485,6 @@ const CONTROLS = {
       targets: [to('leaves-level', KNOB.GAIN, 0, 0.07), to('leaves-gust', KNOB.DEPTH, 0, 0.04)],
     },
   ],
-  lake: [
-    {
-      label: 'swell',
-      help: 'how far the water rises and falls',
-      targets: [to('swell-lfo', KNOB.DEPTH, 0, 0.5)],
-    },
-    {
-      label: 'wave pace',
-      help: 'how often the swell comes: slow is a calm lake, quick a windy one',
-      targets: [to('swell-lfo', KNOB.RATE_HZ, 0.06, 0.4)],
-    },
-    { label: 'lapping', help: 'the water lapping at the shore', targets: [to('lap-level', KNOB.GAIN, 0, 1.2)] },
-    {
-      label: 'brightness',
-      help: 'dull is far off or a soft shore, bright is close on stones',
-      targets: [to('lap-band', KNOB.CUTOFF_HZ, 300, 1600)],
-    },
-    { label: 'drops', help: 'small drops and ripples glinting', targets: [to('glint-level', KNOB.GAIN, 0, 4)] },
-  ],
   'kiosk-bell': [
     {
       label: 'pitch',
@@ -621,7 +530,6 @@ const DRAFT_BOARDS = [
   { id: 'gegga-splat', name: 'Gegga splat', what: 'A paintball landing', patch: geggaSplat },
   { id: 'kiosk-bell', name: 'Kiosk bell', what: 'Money, a win, a bought korv', patch: kioskBell },
   { id: 'forest', name: 'Forest', what: 'Birds and leaves: ambience by the trees', patch: forest },
-  { id: 'lake', name: 'Lake', what: 'Water lapping at the shore', patch: lake },
   { id: 'empty', name: 'Empty', what: 'Nothing yet: add modules', patch: empty },
 ].map(board => (CONTROLS[board.id] ? { ...board, patch: { ...board.patch, controls: CONTROLS[board.id] } } : board));
 

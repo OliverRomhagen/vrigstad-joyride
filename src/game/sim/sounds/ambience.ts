@@ -329,31 +329,43 @@ export const forest = definePatch({
   mix: bedMix(-23),
 });
 
-// The lake's shore on a calm day: a lake laps, it doesn't break. The studio's draft: a faint swell of brown noise, in a
-// band a phone can play, rises and falls a little every eight seconds or so, its pace wandering; laps come at random (a slow rumble,
-// driven into a soft on and off); and now and then a drop rings high and narrow, from the fourth power of a quicker
-// rumble. A harder wind (the session's `?wind=`) laps louder.
+// The lake's shore on a calm day: small waves coming in on gravel, and silence between them. Each wave is a soft
+// slosh, its noise band brightening as it rises and darkening as it falls, then a fainter, higher drain half a wave
+// later as the water runs back. They come about every second and a half, their pace wandering, in sets that come and go
+// (two slow swells that never line up, so the lake is still between them). Playtests heard the old lake as wind blowing
+// into a microphone, then as snow being packed by your ear: a steady swell under laps that a quick clipped rumble
+// roughened but never let fall quiet, and drops ringing on top. All three are gone. A harder wind (the session's
+// `?wind=`) laps louder.
 export const lake = definePatch({
   modules: {
     ...PLACE_MODULES,
-    swell: { kind: KIND.NOISE, colour: NOISE.BROWN },
-    // the swell's bottom is left out, as the wind's roar's is: under 200 Hz, rising and falling every few seconds, it
-    // was heard as wind blowing into a microphone, the rumble that measured 16 dB over the rest of the lake below 150 Hz
-    'swell-floor': { kind: KIND.FILTER, type: FILTER.HIGHPASS, cutoffHz: 200, q: 0.71 },
-    'swell-low': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 350, q: 0.8 },
-    // shallow and under the laps: a calm lake laps, it doesn't roll in (the wind's deep swells were heard as surf)
-    'swell-lfo': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.12, depth: 0.1 },
-    'swell-wander': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.031, depth: 0.04 },
-    'swell-level': { kind: KIND.GAIN, gain: 0.3 },
-    lap: { kind: KIND.NOISE, colour: NOISE.PINK },
-    'lap-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 700, q: 0.8 },
-    'lap-clock': { kind: KIND.NOISE, colour: NOISE.BROWN },
-    'lap-clock-low': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 10, q: 0.71 },
-    'lap-drive': { kind: KIND.GAIN, gain: 4 },
-    'lap-boost': { kind: KIND.GAIN, gain: 2 },
-    'lap-clip': { kind: KIND.SHAPER, drive: 0 },
-    'lap-depth': { kind: KIND.GAIN, gain: 0.5 },
-    'lap-gate': { kind: KIND.GAIN, gain: 0.5 },
+    // one wave: two LFOs in step, each opening a gain from 0 to 1, so the swell is squared, rounded at the bottom
+    // with a long silence, not a sine's steady breathing
+    'wave-a': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.7, depth: 0.5 },
+    'wave-b': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.7, depth: 0.5 },
+    // the slap's band opens with the wave, the same pace again so it stays in step
+    'wave-bright': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.7, depth: 300 },
+    // the drain: the same pace, the other way round, so it peaks as the slap has fallen
+    'drain-a': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.7, depth: -0.5 },
+    'drain-b': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.7, depth: -0.5 },
+    // one wander moves every wave LFO's pace alike, so they stay in step as it wanders
+    'wave-wander': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.05, depth: 0.15 },
+    slap: { kind: KIND.NOISE, colour: NOISE.PINK },
+    'slap-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 600, q: 1 },
+    'slap-rise': { kind: KIND.GAIN, gain: 0.5 },
+    'slap-swell': { kind: KIND.GAIN, gain: 0.5 },
+    drain: { kind: KIND.NOISE, colour: NOISE.PINK },
+    'drain-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 1100, q: 2 },
+    'drain-rise': { kind: KIND.GAIN, gain: 0.5 },
+    'drain-swell': { kind: KIND.GAIN, gain: 0.5 },
+    'drain-level': { kind: KIND.GAIN, gain: 0.25 },
+    // the sets: two slow swells at paces that never line up, each opening a gain from 0 to 1, so waves come in while
+    // both are up and the lake is still while either is down, no two sets alike. (The patch checks keep a filter at
+    // 10 Hz and up, too quick for a rumble to make sets of.)
+    'sets-a': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.13, depth: 0.5 },
+    'sets-b': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.083, depth: 0.5 },
+    'sets-gate': { kind: KIND.GAIN, gain: 0.5 },
+    'sets-hold': { kind: KIND.GAIN, gain: 0.5 },
     chop: {
       kind: KIND.INPUT,
       input: GAME_INPUT.WIND,
@@ -363,76 +375,61 @@ export const lake = definePatch({
       smoothS: WIND_SMOOTH_S,
     },
     'lap-level': { kind: KIND.GAIN, gain: 0.6 },
-    glint: { kind: KIND.NOISE, colour: NOISE.WHITE },
-    // wider and softer than the studio's draft (q 15, gain 2), which rang close to the tyres' screech; a playtest still
-    // heard q 8 at full level ringing on top of the waves, so wider again and 8 dB down: a glint in the laps, not over them
-    'glint-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 2600, q: 4 },
-    'glint-clock': { kind: KIND.NOISE, colour: NOISE.PINK },
-    'glint-clock-low': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 12, q: 0.71 },
-    'glint-drive': { kind: KIND.GAIN, gain: 2 },
-    'glint-clip': { kind: KIND.SHAPER, drive: 0 },
-    'glint-sq': { kind: KIND.GAIN, gain: 0 },
-    'glint-fourth': { kind: KIND.GAIN, gain: 0 },
-    'glint-gate': { kind: KIND.GAIN, gain: 0 },
-    'glint-level': { kind: KIND.GAIN, gain: 0.4 },
   },
   wires: [
-    { from: 'swell', to: 'swell-floor' },
-    { from: 'swell-floor', to: 'swell-low' },
-    { from: 'swell-low', to: 'swell-level' },
-    { from: 'swell-lfo', to: 'swell-level', knob: KNOB.GAIN },
-    { from: 'swell-wander', to: 'swell-lfo', knob: KNOB.RATE_HZ },
-    { from: 'swell-level', to: 'held' },
-    { from: 'lap-clock', to: 'lap-clock-low' },
-    { from: 'lap-clock-low', to: 'lap-drive' },
-    { from: 'lap-drive', to: 'lap-boost' },
-    { from: 'lap-boost', to: 'lap-clip' },
-    { from: 'lap-clip', to: 'lap-depth' },
-    { from: 'lap-depth', to: 'lap-gate', knob: KNOB.GAIN },
-    { from: 'lap', to: 'lap-band' },
-    { from: 'lap-band', to: 'lap-gate' },
-    { from: 'lap-gate', to: 'lap-level' },
+    { from: 'wave-wander', to: 'wave-a', knob: KNOB.RATE_HZ },
+    { from: 'wave-wander', to: 'wave-b', knob: KNOB.RATE_HZ },
+    { from: 'wave-wander', to: 'wave-bright', knob: KNOB.RATE_HZ },
+    { from: 'wave-wander', to: 'drain-a', knob: KNOB.RATE_HZ },
+    { from: 'wave-wander', to: 'drain-b', knob: KNOB.RATE_HZ },
+    { from: 'slap', to: 'slap-band' },
+    { from: 'wave-bright', to: 'slap-band', knob: KNOB.CUTOFF_HZ },
+    { from: 'slap-band', to: 'slap-rise' },
+    { from: 'wave-a', to: 'slap-rise', knob: KNOB.GAIN },
+    { from: 'slap-rise', to: 'slap-swell' },
+    { from: 'wave-b', to: 'slap-swell', knob: KNOB.GAIN },
+    { from: 'slap-swell', to: 'sets-gate' },
+    { from: 'drain', to: 'drain-band' },
+    { from: 'drain-band', to: 'drain-rise' },
+    { from: 'drain-a', to: 'drain-rise', knob: KNOB.GAIN },
+    { from: 'drain-rise', to: 'drain-swell' },
+    { from: 'drain-b', to: 'drain-swell', knob: KNOB.GAIN },
+    { from: 'drain-swell', to: 'drain-level' },
+    { from: 'drain-level', to: 'sets-gate' },
+    { from: 'sets-a', to: 'sets-gate', knob: KNOB.GAIN },
+    { from: 'sets-gate', to: 'sets-hold' },
+    { from: 'sets-b', to: 'sets-hold', knob: KNOB.GAIN },
+    { from: 'sets-hold', to: 'lap-level' },
     { from: 'chop', to: 'lap-level', knob: KNOB.GAIN },
     { from: 'lap-level', to: 'held' },
-    { from: 'glint-clock', to: 'glint-clock-low' },
-    { from: 'glint-clock-low', to: 'glint-drive' },
-    { from: 'glint-drive', to: 'glint-clip' },
-    { from: 'glint-clip', to: 'glint-sq' },
-    { from: 'glint-clip', to: 'glint-sq', knob: KNOB.GAIN },
-    { from: 'glint-sq', to: 'glint-fourth' },
-    { from: 'glint-sq', to: 'glint-fourth', knob: KNOB.GAIN },
-    { from: 'glint-fourth', to: 'glint-gate', knob: KNOB.GAIN },
-    { from: 'glint', to: 'glint-band' },
-    { from: 'glint-band', to: 'glint-gate' },
-    { from: 'glint-gate', to: 'glint-level' },
-    { from: 'glint-level', to: 'held' },
     ...PLACE_WIRES,
   ],
   isLoop: true,
   controls: [
     {
-      label: 'swell',
-      help: 'how far the water rises and falls',
-      // no deeper than the swell's own level, or it would swing through silence
-      targets: [{ module: 'swell-lfo', knob: KNOB.DEPTH, from: 0, to: 0.3 }],
-    },
-    {
       label: 'wave pace',
-      help: 'how often the swell comes: slow is a calm lake, quick a windy one',
-      targets: [{ module: 'swell-lfo', knob: KNOB.RATE_HZ, from: 0.06, to: 0.4 }],
+      help: 'how often a wave comes in: slow is a calm lake, quick a windy one',
+      targets: (['wave-a', 'wave-b', 'wave-bright', 'drain-a', 'drain-b'] as const).map(module => ({
+        module,
+        knob: KNOB.RATE_HZ,
+        from: 0.4,
+        to: 1.2,
+      })),
     },
     {
       label: 'brightness',
       help: 'dull is far off or a soft shore, bright is close on stones',
-      targets: [{ module: 'lap-band', knob: KNOB.CUTOFF_HZ, from: 300, to: 1600 }],
+      targets: [{ module: 'slap-band', knob: KNOB.CUTOFF_HZ, from: 350, to: 900 }],
     },
     {
-      label: 'drops',
-      help: 'small drops and ripples glinting',
-      targets: [{ module: 'glint-level', knob: KNOB.GAIN, from: 0, to: 4 }],
+      label: 'drain',
+      help: 'how loud the water runs back between the stones after each wave',
+      targets: [{ module: 'drain-level', knob: KNOB.GAIN, from: 0, to: 0.6 }],
     },
   ],
-  mix: bedMix(-21),
+  // as loud on average as the old lake was liked at (−53 at the shore): the waves' peaks are well over it, and the
+  // silences between them under
+  mix: bedMix(-20),
 });
 
 // Wind over open ground: a soft hiss of air over a little low roar, under a low-pass that opens as the wind gets up,
