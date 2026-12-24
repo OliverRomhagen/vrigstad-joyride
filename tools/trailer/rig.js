@@ -19,8 +19,9 @@ async function buildCaptureCopy() {
   require('child_process').execFileSync('pnpm', ['--filter', './site', 'build'], { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] });
   const dist = path.join(ROOT, 'dist');
   const server = require('http').createServer((req, res) => {
-    let file = path.join(dist, decodeURIComponent(new URL(req.url, 'http://x').pathname));
-    if (!file.startsWith(dist)) { res.writeHead(403).end(); return; }
+    let file;
+    try { file = path.join(dist, decodeURIComponent(new URL(req.url, 'http://x').pathname)); } catch { res.writeHead(400).end(); return; }
+    if (file !== dist && !file.startsWith(dist + path.sep)) { res.writeHead(403).end(); return; } // the separator keeps out a sibling such as dist-old/
     if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
     if (!fs.existsSync(file)) { res.writeHead(404).end(); return; }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
