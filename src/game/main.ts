@@ -104,7 +104,8 @@ import { RouteGuide } from './route-guide';
 import { Waypoint } from './waypoint';
 import { Actions, WANTED_LINES } from './actions';
 import { Crowd, NPC_MAX } from './pedestrians';
-import { ActionPrompt, BASS_BOX_KEYS, NEON_KEY, SECOND_KEY } from './prompt';
+import { BASS_BOX_KEYS, NEON_KEY } from './car-keys';
+import { ActionPrompt, SECOND_KEY } from './prompt';
 import { type NamedCharacter, wikiHref } from './characters';
 import { Crashes } from './crashes';
 import { Onlookers } from './onlookers';
@@ -114,7 +115,7 @@ import { installTestHook } from './test-hook';
 import { esc, MenuPlate, menuOwnsKey, menuSharesKey } from './menu';
 import { PanelId, PanelKind, Panels } from './panels.svelte';
 import { PauseMenu, pauseWhenHidden } from './pause-menu';
-import { isMenuTab, MenuTab } from './menu-tab';
+import { isMenuTab, LAB_TAB_TITLE, MenuTab } from './menu-tab';
 import PlayIcon from '@lucide/svelte/icons/play';
 import SettingsIcon from '@lucide/svelte/icons/settings';
 import CircleQuestionMark from '@lucide/svelte/icons/circle-question-mark';
@@ -1133,7 +1134,7 @@ const pickupProps = new PickupProps(scene, pickups, groundAt);
 const ownsItem = (item: string) => countOf(game.inventory, item) > 0;
 const nearPickup = () => (game.inCar ? null : pickupInReach(pickups, ownsItem, player.x, player.z));
 const itemName = (item: string) => items.get(item)?.name ?? item;
-const takePrompts = new Map(pickups.map(p => [p.item, '<kbd>E</kbd>Take the ' + esc(itemName(p.item).toLowerCase())])); // each pickup's E prompt, built once: the prompt asks every frame
+const takeOffers = new Map(pickups.map(p => [p.item, { label: 'Take the ' + itemName(p.item).toLowerCase(), run: 'take' }])); // each pickup's offer to E and the prompt (interactions.ts), built once: the prompt asks every frame
 function takePickup() { const p = nearPickup(); if (!p) return false; give(items, game.inventory, p.item); hold(items, game.inventory, p.item); inventoryChanged(p.item); toast(itemName(p.item) + ': yours. ' + (coarse ? `Tap ${itemName(p.item)}, top right, to put it away.` : LAB_KEYS.HOLSTER.label + ' puts it away.')); return true; }
 
 // ---------- the menu: Esc or the Menu button stops the game and shows its tabs (src/game/pause-menu.ts, #1471) ----------
@@ -1146,7 +1147,7 @@ pause.addTab({ id: MenuTab.PLAY, title: 'Play', icon: PlayIcon,
     openCharacters: lab.on('characters') ? () => { pause.resume(); const why = lookHud.tryOpen(BuilderTab.CHARACTERS); if (why) toast(why, 2); } : null } }); } });   // with ?lab=characters, a way to the picker without the console (#1872)
 pause.addTab({ id: MenuTab.SETTINGS, title: 'Settings', icon: SettingsIcon, mount: el => { mount(SettingsPanel, { target: el, props: { settings, all: shownSettings(id => lab.on(id)), reload: () => location.reload() } }); } });
 // Lab: every experiment with a switch (#1678); a switch loads the page again with ?at=, as the console's `lab on` does
-pause.addTab({ id: MenuTab.LAB, title: 'Lab', icon: FlaskConical, mount: el => { mount(LabPanel, { target: el, props: { lab,
+pause.addTab({ id: MenuTab.LAB, title: LAB_TAB_TITLE, icon: FlaskConical, mount: el => { mount(LabPanel, { target: el, props: { lab,
   switchTo: (id: LabId, on: boolean) => { const o = commands.execute(`lab ${on ? 'on' : 'off'} ${id}`, 'panel'); if (!o.ok || !o.reloads) toast(o.text, 2); return o.ok && o.reloads === true; } } }); } });   // the lab command, as the console's: its refusals and hooks apply
 // Help: the intro card's controls, the one list of them; #1472 reads them from the input in use and links to the wiki
 pause.addTab({ id: MenuTab.HELP, title: 'Help', icon: CircleQuestionMark, mount: el => { el.append($('card').querySelector('dl')!.cloneNode(true)); } });
@@ -1233,7 +1234,7 @@ const mapOverlay = new MapOverlay({ doc: document, ground: tex2d, Px, Pz, K, bou
   places: () => places.list, waypoint, onChange: open => { for (const el of [$('ui'), $('kmenu')]) el.inert = open; game.paused = open || pause.isOpen; } });   // #ui and the kiosk menu are inert under the map, as under the pause menu, so it can't open beneath it
 const input = new Input({ win: window, doc: document, canvas, $, coarse, menuKey: panels.takeKey, keyTaken: code => consoleOwnsKey(code) || menuOwnsKey(code) || code === INVENTORY_KEY.CODE, keyShared: menuSharesKey,
   get started() { return game.started; }, get mapOpen() { return mapOverlay.open; }, map: () => { if (mapOverlay.open || !inGarage()) mapOverlay.toggle(); },   // the garage tells the store it's open a frame late, so M in that frame is refused here
-  action: () => { if (colony.wand) { colony.endWand(); return; } if (conny?.slam()) { powerMoves?.letGo?.(); return; } action(); }, respawn: () => actions.backToTorget(), rain: () => cashRain.makeItRain(), toggleView: () => { if (!inGarage()) cockpit.toggle(); },   // what E does stops an emote (Actions.action, #296), and in the air ?character=conny's slams him down instead (#1527)
+  action: () => { if (!colony.wand && conny?.slam()) { powerMoves?.letGo?.(); return; } action(); }, respawn: () => actions.backToTorget(), rain: () => cashRain.makeItRain(), toggleView: () => { if (!inGarage()) cockpit.toggle(); },   // what E does stops an emote (Actions.action, #296), and in the air ?character=conny's slams him down instead (#1527), once the wand is put away, as it was first before the offers
   jump: () => { if (bikeRider.takeSpace()) return; if (jumpOk()) game.jumpQ = true; },   // on the motocross Space hops the bike; else queue only where a jump can start (see jumpOk)
   look: (dx, dy) => { if (game.paused) return; // a drag that began before the pause would turn the camera all at once on Resume
     if (pickadoll.wheelLook(dx, dy)) return;   // the weapon wheel points with the raw move: up is up, whatever invert Y says
@@ -1275,9 +1276,9 @@ registerCoordsCommands(commands, coordsLine);
 const driverOut = (c: Car) => { throwDriver(c, { crowd, ragdolls, collide, inWater }); };
 // what E does, and putting you back on your feet after Gripen! or a knock-out (src/game/actions.ts)
 const bassBoxSeat = { get on() { return !!crews?.onBox; }, get mode() { return crews?.yourMode ?? BassBoxMode.MUSIC; }, near: () => !!crews?.boxNear(), climb: () => { crews?.climbOn(); }, leave: () => crews?.climbDown(), switchMode: () => { const said = crews?.switchMode(); if (said) toast(said, 2); } };   // lab crews: a parked car's bass box you climb onto and fire yourself (#2140)
-const actions = new Actions({ bassBoxSeat, game, view, player, cars, places, wanted, health, wallet, kioskBack, commands, menuOpen: () => panels.screenOpen, closeMenu, showPlayer: v => { player.mesh.visible = v; }, nearPlace, openSkroten: skroten.open, nearOwner: () => skroten.nearOwner(nearestCar()), talkToOwner: () => { yardOwner.listen(); skroten.talk(); }, nearDog: () => yardDog.canPet(yardOwner.owner, nearestCar()), petDog: yardDog.pet, nearRange: () => gallery.offers(), offerCar: skroten.offerCar, enterHouse, leaveHouse, nearCat, catFirst, openOwnCat, petCat, openKiosk, collide, inWater, placeCar, rnd, pick, toast, carName,
+const actions = new Actions({ bassBoxSeat, game, view, player, cars, places, wanted, health, wallet, kioskBack, commands, menuOpen: () => panels.screenOpen, plateOpen: () => panels.isOpen(PanelId.MENU_PLATE), closeMenu, showPlayer: v => { player.mesh.visible = v; }, nearPlace, openSkroten: skroten.open, nearOwner: () => skroten.nearOwner(nearestCar()), talkToOwner: () => { yardOwner.listen(); skroten.talk(); }, nearDog: () => yardDog.canPet(yardOwner.owner, nearestCar()), petDog: yardDog.pet, nearRange: () => gallery.offers(), offerCar: skroten.offerCar, enterHouse, leaveHouse, nearCat, catFirst, openOwnCat, petCat, openKiosk, collide, inWater, placeCar, rnd, pick, toast, carName,
   spokenName: c => vehicleVisuals.definition(meshed(c))?.spokenName, driverOut, replaceTaken: (c, p) => fleet.replaceTaken(c, p), drawStolen: () => { playCounts.stolen = game.stolen; }, stowForCar: () => { const was = stowForCar(items, game.inventory); if (was) inventoryChanged(was); }, drawHealth, titleCard, radio: radioSays, sayLater: line => loop.sayLater(line), pickLine,
-  get remote() { return rc; }, settleMoves: () => { standUp(knockdown); conny?.settle(); lillebror?.settle(); }, get knockedDown() { return isDown(knockdown); }, gateway: { press: () => gateways.press() }, pickup: { press: takePickup }, respawned: () => { crews?.calm(); gateways.end(); }, caught: () => { heist?.caught(); gateways.end(true); }, abandonHeist: () => heist?.abandoned() });   // a respawn or a car puts you down: ?character=conny's slam or ?character=lillebror's burst under way ends there, not at Torget (#1527, #1538); Gripen!, R or a knock-out ends a night heist (lab heist): Ängeln goes back
+  get remote() { return rc; }, settleMoves: () => { standUp(knockdown); conny?.settle(); lillebror?.settle(); }, get knockedDown() { return isDown(knockdown); }, gateway: { get offer() { return gateways.offer; }, press: () => gateways.press() }, pickup: { get offer() { const p = nearPickup(); return p ? (takeOffers.get(p.item) ?? null) : null; }, press: takePickup }, get kioskSide() { return kioskFront(); }, get wandOut() { return !!colony.wand; }, endWand: () => colony.endWand(), skrotenHere: () => skroten.here(), skrotenBuys: () => skroten.buys(), skrotenLiftRepairKr: () => skroten.liftRepairKr(), skrotenDeals: () => skroten.deals(), coarse, get inDriverSeat() { return cockpit.inside; }, get hasDriverSeat() { return cockpit.offered; }, respawned: () => { crews?.calm(); gateways.end(); }, caught: () => { heist?.caught(); gateways.end(true); }, abandonHeist: () => heist?.abandoned() });   // a respawn or a car puts you down: ?character=conny's slam or ?character=lillebror's burst under way ends there, not at Torget (#1527, #1538); Gripen!, R or a knock-out ends a night heist (lab heist): Ängeln goes back
 const { nearestCar, action, busted, knockedOut } = actions;
 actions.registerCommands(commands);   // enter, exit: what E runs at a car
 // macro: lines saved under a name; storage is a getter, as for the pause menu: reading localStorage can throw
@@ -1320,7 +1321,7 @@ function hurtPlayer(n: number) { if (!canHurt(health, n)) return; const was = he
   if (was >= LOW_HP && health.hp < LOW_HP && health.hp > 0) loop.sayLater('”Ja behöver nog en korv me brö.”'); }   // a hint at the kiosk
 
 // ---------- the E prompt and the speed plate (src/game/prompt.ts) ----------
-const prompt = new ActionPrompt({ bassBoxSeat, get remote() { return rc; }, get gatewayPrompt() { return gateways.prompt; }, get pickupPrompt() { const p = nearPickup(); return p ? (takePrompts.get(p.item) ?? null) : null; }, $, game, places, wanted, get kioskSide() { return kioskFront(); }, kioskBack, get menuOpen() { return !kmenu.hidden; }, coarse, get inDriverSeat() { return cockpit.inside; }, get hasDriverSeat() { return cockpit.offered; }, nearPlace, skrotenBuys: () => skroten.buys(), skrotenLiftRepairKr: () => skroten.liftRepairKr(), skrotenDeals: () => skroten.deals(), nearOwner: () => skroten.nearOwner(nearestCar()), nearDog: () => yardDog.canPet(yardOwner.owner, nearestCar()), nearRange: () => gallery.offers(), get wandOut() { return !!colony.wand; }, nearCat, nearestCar, catFirst, carName, esc, showWho, get knockedDown() { return isDown(knockdown); } });
+const prompt = new ActionPrompt({ bassBoxSeat, get remote() { return rc; }, $, game, places, wanted, interactions: actions.interactions, coarse, carName, esc, showWho });   // the E prompt draws the first offer E would run (interactions.ts, #534)
 // who a named character is (#1476): their wiki page in a new tab, on B beside them or the prompt's chip on touch; the game pauses as the tab hides
 function showWho(who: NamedCharacter) { window.open(wikiHref(who), '_blank', 'noopener'); }
 input.addControl({ codes: [SECOND_KEY.CODE], press: () => { if (prompt.who) showWho(prompt.who); else if (prompt.offersBuild) rc?.openWorkshop(); } });   // a control: not with a menu or the console open. B: who's this, or at an RC toy its build mode (lab rc)
