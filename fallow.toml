@@ -5,7 +5,7 @@
 # move to `fallow architecture` in a later major version, so an upgrade must add that command to `check`.
 
 # Loaded in ways Fallow can't follow:
-# - src/map/main.ts is map.html's script, and tools/build.mjs builds map.html, but Fallow's Vite plugin finds only index.html.
+# - src/map/main.ts is map.html's script, and vite.config.ts builds map.html, but Fallow's Vite plugin finds only index.html.
 # - tools/trailer/rig.js reads inpage.js with fs.readFileSync and runs it in the page.
 # - tools/trailer/'s scripts run from its package.json, which Fallow doesn't read: the trailer tool is a pnpm project of its
 #   own, outside the workspace (tools/trailer/pnpm-workspace.yaml).
