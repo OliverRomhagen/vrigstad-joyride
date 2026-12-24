@@ -45,6 +45,19 @@ jobs:
       # gh-pages: the site is built for its root, and without the domain github.io/vrigstad-joyride/ would serve pages whose
       # links start at / and 404
       - run: mkdir site && cp -r media site/ && cp -r dist/. site/ && touch site/.nojekyll && cp CNAME site/
+      # A tab left open from before this deploy still loads files on demand (a lab experiment's code, the Friends tab's panel)
+      # by the hashed names its page was built with, which this deploy's clean would delete (#1267). So each deploy lists its
+      # own files in play/assets.txt, and the next one copies those from gh-pages back beside its own: the previous deploy's
+      # files stay for one deploy, and only its own, as only its list is read. Better caching on another host is #2255.
+      - name: Keep the previous deploy's game files
+        run: |
+          ls site/play/assets > site/play/assets.txt
+          if git fetch -q --depth=1 origin gh-pages && git cat-file -e FETCH_HEAD:play/assets.txt 2>/dev/null; then
+            git show FETCH_HEAD:play/assets.txt | while read -r f; do
+              case "$f" in */* | .* | '') continue ;; esac   # a bare file name only, as `ls` wrote it
+              [ -e "site/play/assets/$f" ] || git show "FETCH_HEAD:play/assets/$f" > "site/play/assets/$f" || rm -f "site/play/assets/$f"
+            done
+          fi
       - uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445 # v4.9.0
         with:
           folder: site
