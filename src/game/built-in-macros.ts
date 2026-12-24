@@ -55,7 +55,7 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   {
     name: 'shovel',
     lines: 'time noon; go shovel',
-    help: 'in front of the shovel by Torget, for E to take it into both hands',
+    help: 'in front of the shovel by Torget, for E to take it',
     showcase: true,
   },
   // noon held, since Skroten is shut at night; the car is the Volvo 240, which every part fits; `enter` takes the car beside you, and
