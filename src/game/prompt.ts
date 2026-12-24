@@ -141,7 +141,8 @@ export class ActionPrompt {
   update() {
     const { $, game, places, wanted, coarse, carName } = this.g;
     const pr = $('prompt'),
-      o = (this.offer = this.g.interactions.top);
+      o = this.g.interactions.top;
+    this.offer = o;
     this.whoNear = null;
     this.buildOffered = false;
     $('hide').hidden = !places.inside;
