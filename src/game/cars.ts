@@ -146,8 +146,8 @@ const DOOR_STAND_M = 1.8; // `go traffic` stands you this far to a traffic car's
 const STUCK_S = 6,
   GHOST_S = 3; // blocked this long, a traffic car drives through what blocks it for GHOST_S
 /**
- * What a car keeps of its speed each second it is in a hedge, fence or wall round a plot, by BoundaryKind: hedge, picket
- * fence, board fence, stone wall, chain-link. Far gentler than another car (0.05) or a house (0.02), and it is never
+ * What a car keeps of its speed each second it is in a hedge, fence or wall round a plot or a field, by BoundaryKind:
+ * hedge, picket fence, board fence, stone wall, chain-link, a field's stone wall, roundpole fence. Far gentler than another car (0.05) or a house (0.02), and it is never
  * pushed out, so a garden is a shortcut that costs something, not a wall. Coasting through a hedge, a car loses about a
  * quarter of its speed at 90 km/h, 40 % at 50 and two thirds at 30; on the throttle, less.
  */
@@ -157,6 +157,8 @@ const BOUNDARY_KEEP_PER_S: Record<BoundaryKind, number> = {
   [BoundaryKind.BOARD]: 0.55,
   [BoundaryKind.WALL]: 0.2,
   [BoundaryKind.MESH]: 0.5,
+  [BoundaryKind.FIELD_WALL]: 0.2,
+  [BoundaryKind.ROUNDPOLE]: 0.5,
 };
 const BOUNDARY_KINDS = Object.values(BoundaryKind);
 const SPAWN_AWAY_M = 260; // new traffic, and a car parked to replace a sold one, appears at least this far from you
@@ -337,7 +339,7 @@ export interface FleetDeps {
   crash: (c: Car, o: Car | null, impact: number, at: Point) => void; // c hit o, or a wall, at `impact` m/s, its body touching at `at`: the damage, and what you hear and feel
   rammed: (c: Car, o: Car) => void; // c hit police car o at speed
   canPark: (x: number, z: number) => boolean; // not on a curb, verge or pavement
-  boundariesTouching: (x: number, z: number, r: number) => number; // the hedges, fences and walls round the plots a circle there touches, as bits: 1 << BoundaryKind
+  boundariesTouching: (x: number, z: number, r: number) => number; // the hedges, fences and walls round the plots and along the fields a circle there touches, as bits: 1 << BoundaryKind
   readonly player: Point;
   readonly inCar: boolean;
 }

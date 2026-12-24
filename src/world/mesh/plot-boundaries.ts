@@ -2,6 +2,7 @@ import '../three-legacy';
 import * as THREE from 'three';
 import { BoundaryKind, type BoundaryRun } from '../plot-boundaries';
 import { hashInts } from '../random';
+import { addFieldWall, addRoundpoleFence } from './field-boundaries';
 
 /** sRGB colours of the boundaries: muted late-summer greens, white and falu red paint, grey stone (#145's palette) */
 export interface BoundaryColours {
@@ -22,6 +23,9 @@ const BOUNDARY_COLOURS: BoundaryColours = {
   mesh: 0x9da3a1,
 };
 
+/** the kinds made of boxes and panels here; what stands along the fields has models of its own (field-boundaries.ts) */
+type PlotKind = Exclude<BoundaryKind, typeof BoundaryKind.FIELD_WALL | typeof BoundaryKind.ROUNDPOLE>;
+
 /** side of a batching chunk (m), the same chunking as the streetscape's */
 const CHUNK_M = 250;
 /**
@@ -29,7 +33,7 @@ const CHUNK_M = 250;
  * and a picket or chain-link fence has a post at each end of its pieces; a board fence's posts are behind its boards, so it shows
  * only the run's end posts
  */
-const PIECE_M: Record<BoundaryKind, number> = {
+const PIECE_M: Record<PlotKind, number> = {
   [BoundaryKind.HEDGE]: 2.4,
   [BoundaryKind.PICKET]: 2.4,
   [BoundaryKind.BOARD]: 2.4,
@@ -37,7 +41,7 @@ const PIECE_M: Record<BoundaryKind, number> = {
   [BoundaryKind.MESH]: 2.5,
 };
 /** how thick each kind is across its line (m); a fence's panel is a plane, its posts are this thick */
-const WIDTH_M: Record<BoundaryKind, number> = {
+const WIDTH_M: Record<PlotKind, number> = {
   [BoundaryKind.HEDGE]: 0.7,
   [BoundaryKind.PICKET]: 0.09,
   [BoundaryKind.BOARD]: 0.1,
@@ -45,7 +49,7 @@ const WIDTH_M: Record<BoundaryKind, number> = {
   [BoundaryKind.MESH]: 0.08,
 };
 /** a hedge's or wall's pieces vary their height by up to this either way (m), and their shade by this share */
-const HEIGHT_JITTER_M: Record<BoundaryKind, number> = {
+const HEIGHT_JITTER_M: Record<PlotKind, number> = {
   [BoundaryKind.HEDGE]: 0.08,
   [BoundaryKind.PICKET]: 0,
   [BoundaryKind.BOARD]: 0,
@@ -56,7 +60,7 @@ const SHADE_JITTER = 0.06;
 /** a hedge's top is this much lighter, as if lit from above */
 const HEDGE_TOP_LIGHTER = 0.12;
 /** one repeat of the fence texture along a fence (m): a picket and its gap, four boards, or one mesh of chain-link */
-const REPEAT_M: Record<BoundaryKind, number> = {
+const REPEAT_M: Record<PlotKind, number> = {
   [BoundaryKind.HEDGE]: 1,
   [BoundaryKind.PICKET]: 0.15,
   [BoundaryKind.BOARD]: 0.5,
@@ -338,8 +342,8 @@ export interface PlotBoundariesOptions {
 }
 
 /**
- * The hedges, fences and walls on the plots' edges. In each CHUNK_M chunk, one vertex-coloured mesh holds the boxes
- * (hedges, walls, fence posts) and one the fences' panels, a textured plane each piece, see-through between the pickets.
+ * The hedges, fences and walls on the plots' edges, and along the fields. In each CHUNK_M chunk, one vertex-coloured mesh
+ * holds the boxes (hedges, walls, fence posts, the fields' stones and poles) and one the fences' panels, a textured plane each piece, see-through between the pickets.
  * They cast and take shadows. A fence's panel can be taken out to be drawn on its own (`detach`), as a car knocks it off
  * in the Rapier world. Adds nothing to a scene; dispose() frees every geometry,
  * the materials and the texture.
@@ -374,31 +378,46 @@ export class PlotBoundaries {
     const shade = new THREE.Color();
     const top = new THREE.Color();
     const uv = new Array<number>(8);
-    for (const run of runs) {
-      const key = `${Math.floor(run.p[0] / CHUNK_M)},${Math.floor(run.p[1] / CHUNK_M)}`;
+    const chunkAt = (x: number, z: number) => {
+      const key = `${Math.floor(x / CHUNK_M)},${Math.floor(z / CHUNK_M)}`;
       const chunk = chunks.get(key) ?? { boxes: new Soup(), panels: new Soup(), chain: new Soup() };
       chunks.set(key, chunk);
-      const band = BAND[run.kind];
-      const chainLink = run.kind === BoundaryKind.MESH;
+      return chunk;
+    };
+    // a field's side runs on for hundreds of metres, so its parts go each to the chunk they stand in
+    const boxesAt = (x: number, z: number) => chunkAt(x, z).boxes;
+    for (const run of runs) {
+      const { kind } = run;
+      if (kind === BoundaryKind.FIELD_WALL) {
+        addFieldWall(boxesAt, run, groundAt);
+        continue;
+      }
+      if (kind === BoundaryKind.ROUNDPOLE) {
+        addRoundpoleFence(boxesAt, run, groundAt);
+        continue;
+      }
+      const chunk = chunkAt(run.p[0], run.p[1]);
+      const band = BAND[kind];
+      const chainLink = kind === BoundaryKind.MESH;
       const fence = band !== undefined || chainLink;
       const srgb =
-        run.kind === BoundaryKind.HEDGE
+        kind === BoundaryKind.HEDGE
           ? colours.hedge
-          : run.kind === BoundaryKind.PICKET
+          : kind === BoundaryKind.PICKET
             ? colours.picket[run.variant]
-            : run.kind === BoundaryKind.BOARD
+            : kind === BoundaryKind.BOARD
               ? colours.board[run.variant]
-              : run.kind === BoundaryKind.MESH
+              : kind === BoundaryKind.MESH
                 ? colours.mesh
                 : colours.wall;
       base.set(srgb).convertSRGBToLinear();
-      const runPieces = pieces(run.p, PIECE_M[run.kind]);
+      const runPieces = pieces(run.p, PIECE_M[kind]);
       let groundBefore = 0; // the ground at the end of the piece before, where this one starts
       let alongM = 0; // along the run, so the fence texture carries on from piece to piece
       // each piece stands just inside the plot, its outer face on the line; a slim one keeps its inner face where a
       // full one's is, and leaves the room on the line's side
-      const widthM = WIDTH_M[run.kind] * (run.slim ? 0.5 : 1);
-      const insetM = run.inward * (WIDTH_M[run.kind] - widthM / 2);
+      const widthM = WIDTH_M[kind] * (run.slim ? 0.5 : 1);
+      const insetM = run.inward * (WIDTH_M[kind] - widthM / 2);
       runPieces.forEach(([px, pz, qx, qz], i) => {
         const length = Math.hypot(qx - px, qz - pz) || 1;
         const [rx, rz] = [(-(qz - pz) / length) * insetM, ((qx - px) / length) * insetM]; // to the right, times the inset
@@ -409,21 +428,21 @@ export class PlotBoundaries {
         const y0 = Math.min(ga, gb) - SINK_M;
         const ground = (ga + gb) / 2;
         const roll = hashInts(Math.round(ax * 10), Math.round(az * 10));
-        const height = run.heightM + (roll * 2 - 1) * HEIGHT_JITTER_M[run.kind];
+        const height = run.heightM + (roll * 2 - 1) * HEIGHT_JITTER_M[kind];
         const jitter = fence ? 0 : (hashInts(Math.round(az * 10), Math.round(ax * 10)) * 2 - 1) * SHADE_JITTER;
         shade.copy(base).multiplyScalar(1 + jitter);
         if (fence) {
           // the panel, from the ground to the fence's top, and a post at its start (and the run's end)
           const y1 = ground + height;
           const [tx, tz] = [(bx - ax) / length, (bz - az) / length];
-          const [u0, u1] = [alongM / REPEAT_M[run.kind], (alongM + length) / REPEAT_M[run.kind]];
+          const [u0, u1] = [alongM / REPEAT_M[kind], (alongM + length) / REPEAT_M[kind]];
           // a panel fence's band of the fence texture; the chain-link repeats its mesh up the fence too
-          const [v0, v1] = band === undefined ? [0, (y1 - y0) / REPEAT_M[run.kind]] : [band / 2, (band + 1) / 2];
+          const [v0, v1] = band === undefined ? [0, (y1 - y0) / REPEAT_M[kind]] : [band / 2, (band + 1) / 2];
           [uv[0], uv[1], uv[2], uv[3], uv[4], uv[5], uv[6], uv[7]] = [u0, v0, u1, v0, u1, v1, u0, v1];
           const soup = chainLink ? chunk.chain : chunk.panels;
           const panelPart: PanelPart = { soup, mesh: null, start: soup.vertices, count: QUAD_VERTICES, held: null };
           this.panels.push({
-            kind: run.kind,
+            kind,
             x: (ax + bx) / 2,
             z: (az + bz) / 2,
             baseY: y0,
@@ -449,16 +468,16 @@ export class PlotBoundaries {
               z - tz * POST_HALF_M,
               x + tx * POST_HALF_M,
               z + tz * POST_HALF_M,
-              WIDTH_M[run.kind],
+              WIDTH_M[kind],
               y0,
               y1 + POST_ABOVE_M,
               top,
             );
-          if (i === 0 || run.kind !== BoundaryKind.BOARD) post(ax, az);
+          if (i === 0 || kind !== BoundaryKind.BOARD) post(ax, az);
           if (i === runPieces.length - 1) post(bx, bz);
           return;
         }
-        top.copy(shade).multiplyScalar(run.kind === BoundaryKind.HEDGE ? 1 + HEDGE_TOP_LIGHTER : 1);
+        top.copy(shade).multiplyScalar(kind === BoundaryKind.HEDGE ? 1 + HEDGE_TOP_LIGHTER : 1);
         box(chunk.boxes, ax, az, bx, bz, widthM, y0, ground + height, shade, true, top);
       });
     }
