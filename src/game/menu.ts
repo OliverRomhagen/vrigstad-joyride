@@ -125,13 +125,13 @@ export class MenuPlate {
       'pets',
       '”Va ska ' + esc(p.name) + ' heta?”',
       [
-        ['ok', 'Spara'],
-        ['no', 'Avbryt'],
+        [MenuKey.OK, 'Spara'],
+        [MenuKey.NO, 'Avbryt'],
       ],
       k => {
         const n = this.nameIn!.value;
         this.nameIn = null;
-        if (k === 'ok' && n.trim()) toast('”' + p.rename(n) + '. Dä ä ett fint namn, dä.”', 2.5);
+        if (k === MenuKey.OK && n.trim()) toast('”' + p.rename(n) + '. Dä ä ett fint namn, dä.”', 2.5);
       },
     );
     const nameIn = doc.createElement('input');
@@ -179,7 +179,11 @@ export class MenuPlate {
         this.menuChoose(e.code === CLOSE_KEY ? MenuKey.NO : b!.dataset.k!);
         return true;
       }
-      if (OK_KEYS.includes(e.code) && !kmenu.contains(e.target as Node) && kmenu.querySelector('[data-k="ok"]')) {
+      if (
+        OK_KEYS.includes(e.code) &&
+        !kmenu.contains(e.target as Node) &&
+        kmenu.querySelector('[data-k="' + MenuKey.OK + '"]')
+      ) {
         e.preventDefault();
         this.menuChoose(MenuKey.OK);
         return true;
