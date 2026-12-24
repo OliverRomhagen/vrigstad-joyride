@@ -140,9 +140,10 @@ const POLICE = [0, 1, 2];
   .convoy {
     animation: drive-in 3.5s cubic-bezier(0.2, 0.6, 0.3, 1) both;
   }
-  /* the light bar's halves alternate, 2.5 flashes a second as the page's blue lights do */
+  /* the light bar's halves alternate, 2.5 flashes a second as the page's blue lights do,
+     and stop after six (4.8 s): blinking that goes on past 5 s needs a way to stop it (WCAG 2.2.2) */
   .beacon {
-    animation: beacon 0.8s step-end infinite;
+    animation: beacon 0.8s step-end 6;
   }
   .beacon.right {
     animation-delay: 0.4s;
