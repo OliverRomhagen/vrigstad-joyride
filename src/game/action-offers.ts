@@ -379,6 +379,9 @@ export function actionOffers(
       'What E does at a toy, or while you steer one (lab rc).',
       () => {
         const r = g.remote;
+        // taking a toy reaches below you, so not from up on a roof, as E can't; putting the remote down works anywhere
+        const fromRoof = r?.steering ? undefined : own.refusal({ reaches: true });
+        if (fromRoof) return fromRoof;
         if (!r?.steering && game.inCar) return away('Get out of the car first.');
         if (!r || !(r.press() || r.pressFromRange())) return away('No RC toy in reach.');
         return r.steering ? 'You have the remote.' : 'You put the remote down.';
