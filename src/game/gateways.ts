@@ -1,7 +1,7 @@
 // Gateways (#2211): E at a gateway switches you into its mode, and E there again, or the Play tab's Leave, takes you out,
-// back beside it. A lab gateway says first that its mode is an experiment: once per experiment while the lab is on, and
-// every time while it's off, as the page then loads again with the lab on and runs the way in once its code is in. Getting
-// caught, knocked out or going back to Torget ends the mode where you are. The gateways themselves are plain data in
+// back beside it, unless the police are after you. A lab gateway says first that its mode is an experiment: once per experiment while the lab is on, and
+// every time while it's off, as the page then loads again with the lab on and runs the way in once its code is in. Gripen!,
+// a knock-out or going back to Torget ends the mode where you are. The gateways themselves are plain data in
 // sim/gateways.ts; this is the page side: the prompt, the notice, the reload and the mode's plate.
 import type { CallSource, Commands } from './commands';
 import type { MenuPlate } from './menu';
@@ -21,6 +21,8 @@ export interface GatewaysDeps {
   sites: readonly GatewaySite[];
   player: { readonly x: number; readonly z: number };
   game: Pick<GameState, 'started' | 'inCar'>;
+  /** the police are after you: the Play tab's Leave would carry you out of a chase, as R would (#67) */
+  wanted(): boolean;
   labOn(id: string): boolean;
   /** the lab's code has loaded and its mode can be set up (lab rc: the toys are out) */
   labLoaded(id: string): boolean;
@@ -51,6 +53,8 @@ export class Gateways {
   private pending: GatewaySite | null;
   /** how many times each gateway's lines have been said, so each comes in turn */
   private readonly said = new Map<string, number>();
+  /** a lab gateway's reload is on its way: the plate says so until the page goes */
+  private reloading = false;
 
   constructor(g: GatewaysDeps) {
     this.g = g;
@@ -94,19 +98,26 @@ export class Gateways {
   leave = () => {
     const s = this.active;
     if (!s) return;
-    if (s.gateway.leaveLines) this.run(s.gateway.leaveLines);
+    if (this.near() !== s && this.g.wanted()) {
+      this.g.toast('Lose the police first.', 2.5);
+      return;
+    }
+    // out of any car first, where the tidy-up lines can run (go rc refuses in one), then beside the gateway again, as
+    // they may move you (go rc stands you behind the plane)
     const at = spotBeside(s);
+    this.g.standAt(at.x, at.z, at.h);
+    if (s.gateway.leaveLines) this.run(s.gateway.leaveLines);
     this.g.standAt(at.x, at.z, at.h);
     this.setActive(null);
     this.g.toast(this.line(s, s.gateway.saysOut));
   };
 
-  /** Gripen!, a knock-out or R: the mode ends where you are put. */
-  end() {
+  /** Gripen!, a knock-out or R: the mode ends where you are put, with its host's laugh when you were caught. */
+  end(caught = false) {
     const s = this.active;
     if (!s) return;
     this.setActive(null);
-    this.g.toast(s.gateway.saysEnded, 3);
+    if (caught) this.g.toast(s.gateway.saysEnded, 3);
   }
 
   /** A few times a second: a lab gateway's way in, once the page is back from its reload and the lab's code is in. */
@@ -121,6 +132,7 @@ export class Gateways {
   }
 
   private open(s: GatewaySite) {
+    if (this.reloading) return this.sayReloading();
     const { gateway } = s,
       { lab } = gateway;
     if (!lab || (this.g.labOn(lab) && this.seen().includes(lab))) return this.enter(s);
@@ -139,8 +151,8 @@ export class Gateways {
           this.enter(s);
           return;
         }
-        // the plate stays up, with nothing to press, so a second tap can't race the first reload
-        this.g.openMenu(NOTICE, 'Loading the page again…', [], () => {});
+        this.reloading = true;
+        this.sayReloading();
         this.g.reloadWith(lab, gateway.id);
       },
       () => this.near() === s,
@@ -151,11 +163,16 @@ export class Gateways {
     );
   }
 
+  // nothing to press: Esc or E closes it, and E at the gateway brings it back rather than a second reload
+  private sayReloading() {
+    this.g.openMenu(NOTICE, 'Loading the page again…', [], () => {});
+  }
+
   private enter(s: GatewaySite) {
     if (this.active && this.active !== s) this.setActive(null); // one mode at a time: the new one's lines set you up
     const stopped = this.run(s.gateway.lines);
     if (stopped) {
-      this.g.toast(stopped, 2.5);
+      this.g.toast(stopped.split('\n').at(-1)!, 2.5); // a macro's refusal carries its log: the last line says why
       return;
     }
     this.setActive(s);

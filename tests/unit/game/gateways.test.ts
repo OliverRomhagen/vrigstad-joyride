@@ -36,6 +36,7 @@ function setUp(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
       labOn: id => labs.includes(id),
       labLoaded: () => true,
       inRoom: false,
+      wanted: () => false,
       commands,
       openMenu: (_kind, title, items, pick, _stay, note) => {
         menus.push({ title, items, pick, note: note ?? null });
@@ -105,14 +106,34 @@ describe('a gateway without a lab', () => {
     expect(gateways.press()).toBe(false);
   });
 
-  it('ends its mode where you are on Gripen!, without moving you', () => {
+  it('ends its mode where you are on a respawn, without moving you, and laughs only on Gripen!', () => {
     const { gateways, deps, player } = setUp();
     player.x = haga.x;
     player.z = haga.z;
     gateways.press();
+    vi.mocked(deps.toast).mockClear();
     gateways.end();
     expect(gateways.on).toBeNull();
     expect(deps.standAt).not.toHaveBeenCalled();
+    expect(deps.toast).not.toHaveBeenCalled(); // R or Back to Torget: you chose to go
+    gateways.press();
+    gateways.end(true);
+    expect(deps.toast).toHaveBeenLastCalledWith(haga.gateway.saysEnded, 3);
+  });
+
+  it('refuses the Play tab’s Leave while the police are after you, away from the gateway', () => {
+    let stars = true;
+    const { gateways, deps, player } = setUp({ wanted: () => stars });
+    player.x = haga.x;
+    player.z = haga.z;
+    gateways.press();
+    player.x += 300;
+    gateways.leave();
+    expect(gateways.on).toBe(haga.gateway.id);
+    expect(deps.toast).toHaveBeenLastCalledWith('Lose the police first.', 2.5);
+    stars = false;
+    gateways.leave();
+    expect(gateways.on).toBeNull();
   });
 });
 
@@ -129,6 +150,9 @@ describe('a lab gateway', () => {
     menus[0]!.pick('ok');
     expect(deps.reloadWith).toHaveBeenCalledWith('rc', 'rc-stand');
     expect(menus[1]!.items).toEqual([]); // nothing to press while it loads
+    gateways.press(); // E again, after Esc closed it: the plate again, not a second reload
+    expect(menus[2]!.title).toBe('Loading the page again…');
+    expect(deps.reloadWith).toHaveBeenCalledTimes(1);
     expect(ran).toEqual([]);
   });
 

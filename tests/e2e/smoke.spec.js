@@ -647,6 +647,7 @@ test.describe('game (index.html)', () => {
     expect(new URL(page.url()).searchParams.get('gateway')).toBeNull(); // a reload doesn't run it again
     await expect(page.locator('#mode-on')).toHaveText('RC toys');
     await page.locator('#menu').click();
+    await page.getByRole('tab', { name: 'Play' }).click(); // a first visit opens on Help
     await page.getByRole('button', { name: 'Leave RC toys' }).click();
     await expect.poll(async () => (await state(page)).gateway).toEqual({ near: 'rc-stand', on: null });
     await expect(page.locator('#mode-on')).toBeHidden();

@@ -52,12 +52,13 @@ export class MenuPlate {
     });
   }
 
-  /** Which menu is open: 'kiosk', 'cat', 'adopt', 'pets', or null. */
+  /** Which menu is open: 'kiosk', 'cat', 'adopt', 'pets', 'gateway', or null. */
   get menuKind() {
     return this.kind;
   }
 
-  // items are [key, label]; the 'no' item is last and gets Esc. note: a plain line under the title, as HTML (a lab gateway's notice)
+  // items are [key, label]; the 'no' item is last and gets Esc. note: a plain line under the title,
+  // as HTML (a lab gateway's notice): the game's own text only, never a name a player typed, as the title
   openMenu = (
     kind: string,
     title: string,
