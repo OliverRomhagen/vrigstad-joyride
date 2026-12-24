@@ -67,7 +67,7 @@ body { isolation: isolate; }
 #dmg b { width: 0; background: var(--gold); }
 #dmg.bad b { background: var(--alarm); }
 #hurt { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .7s ease-out; box-shadow: inset 0 0 150px 36px rgba(205, 28, 18, .8); }
-#clock, #mode-on, #kr, #pets, #menu, .lab-weapon, .bag { padding: 4px 10px; font: 500 13px var(--body); font-variant-numeric: tabular-nums; }
+#clock, #mode-on, #kr, #pets, #hands, #menu, .lab-weapon, .bag { padding: 4px 10px; font: 500 13px var(--body); font-variant-numeric: tabular-nums; }
 
 /* the night heist (lab heist, src/game/heist-hud.ts): under the hearts, whether you stand in light (an open eye) or in the
    dark (a shut one), and the heist's objective; over each patrol car a mark that fills from below as it grows suspicious,
@@ -181,7 +181,7 @@ body { isolation: isolate; }
 /* on touch, the prompt sits above the joystick and the pad, clear of them stacked two by two as the weapons have
    them (#947): at the bottom the prompt would lie over the Fire button, and a who chip over the joystick */
 @media (pointer: coarse) { #prompt { bottom: calc(172px + env(safe-area-inset-bottom, 0px)); } }
-#prompt kbd, #kmenu kbd, #pets kbd, #menu kbd, .lab-weapon kbd, .bag kbd { display: inline-block; min-width: 22px; text-align: center; background: var(--ink); color: #161c1a; border-radius: 3px; padding: 0 5px; margin-right: 6px; font: 700 15px var(--display); }
+#prompt kbd, #kmenu kbd, #pets kbd, #hands kbd, #menu kbd, .lab-weapon kbd, .bag kbd { display: inline-block; min-width: 22px; text-align: center; background: var(--ink); color: #161c1a; border-radius: 3px; padding: 0 5px; margin-right: 6px; font: 700 15px var(--display); }
 #kmenu { position: absolute; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); min-width: 230px; padding: 10px 12px 12px; pointer-events: auto;
   box-sizing: border-box; max-height: calc(100vh - 22px - 12px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px));
   max-height: calc(100dvh - 22px - 12px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px)); overflow-y: auto; overscroll-behavior: contain; }   /* a long menu (the lift's) scrolls on a short screen rather than run off its top */
@@ -295,11 +295,12 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 @media (max-width: 545px) { #pad.lab:has(#p-view:not([hidden]), #p-down:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
 @media (max-width: 480px) { #pad:has(#p-view:not([hidden])):has(#p-limiter:not([hidden]), #p-hop:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
 @media (max-width: 389px) { #pad:has(#p-view:not([hidden]), #p-down:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
-#pets, #menu, .lab-weapon, .bag { border: 0; cursor: pointer; pointer-events: auto; }
+#pets, #hands, #menu, .lab-weapon, .bag { border: 0; cursor: pointer; pointer-events: auto; }
+#hands[aria-pressed="true"] kbd { background: var(--gold); }   /* in your hands: the key lit, nothing louder */
 .lab-weapon { display: inline-flex; align-items: center; touch-action: none; }   /* the key, the ammo's icon and its name, their middles level; a drag from the weapon button points into the wheel, not pans */
 .lab-weapon svg { width: 1.15em; height: 1.15em; margin-right: 5px; flex: none; opacity: .85; }
-#pets kbd, #menu kbd, .lab-weapon kbd, .bag kbd { font-size: 12px; min-width: 16px; padding: 0 4px; }
-@media (pointer: coarse) { #pets kbd, #menu kbd, .lab-weapon kbd, .bag kbd, .menu-resume kbd { display: none; } #pets, #menu, .lab-weapon, .bag { min-height: 44px; padding: 0 16px; } }   /* a finger-sized target */
+#pets kbd, #hands kbd, #menu kbd, .lab-weapon kbd, .bag kbd { font-size: 12px; min-width: 16px; padding: 0 4px; }
+@media (pointer: coarse) { #pets kbd, #hands kbd, #menu kbd, .lab-weapon kbd, .bag kbd, .menu-resume kbd { display: none; } #pets, #hands, #menu, .lab-weapon, .bag { min-height: 44px; padding: 0 16px; } }   /* a finger-sized target */
 #pause { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; background: rgba(8, 12, 11, .5); }
 /* The menu (#1471): one surface in two panes, the tabs in a darker rail with Resume at its foot (the way back, in the
    same place on every tab), and the open tab under a header that names it. One size for every tab, so switching
@@ -475,7 +476,7 @@ body:is(.in-garage, .in-toy-workshop) #gl:active { cursor: grabbing; }
   <div id="fail" hidden>This game needs WebGL, which this browser or view does not provide.</div>
   <div id="ui">
     <div id="tl"><canvas id="mini" width="296" height="296" aria-label="Minimap"></canvas><div id="sign"><span id="street">Torget</span><small id="near"></small></div><div id="mode-on" class="plate" role="group" aria-label="Mode" hidden></div><div id="clock" class="plate" role="group" aria-label="Time of day"></div><button type="button" id="coords" class="plate" title="Copy a link to this spot" hidden><span></span><small></small></button></div>
-    <div id="tr"><div id="hp" class="plate" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i><b></b></i></div><div id="stars" class="plate" aria-label="Wanted level"></div><div id="gallery" class="plate" role="group" aria-label="Round at the range" hidden></div><div id="kr" class="plate"></div><div id="potato" class="plate" role="group" aria-label="Het potatis" hidden></div><button type="button" id="pets" class="plate" aria-keyshortcuts="P" hidden><kbd aria-hidden="true">P</kbd>Pets</button><button type="button" id="menu" class="plate" aria-keyshortcuts="Escape"><kbd aria-hidden="true">Esc</kbd>Menu<small class="build" id="build" aria-hidden="true"></small></button></div>
+    <div id="tr"><div id="hp" class="plate" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i><b></b></i></div><div id="stars" class="plate" aria-label="Wanted level"></div><div id="gallery" class="plate" role="group" aria-label="Round at the range" hidden></div><div id="kr" class="plate"></div><div id="potato" class="plate" role="group" aria-label="Het potatis" hidden></div><button type="button" id="pets" class="plate" aria-keyshortcuts="P" hidden><kbd aria-hidden="true">P</kbd>Pets</button><button type="button" id="hands" class="plate" aria-keyshortcuts="H" hidden><kbd aria-hidden="true">H</kbd></button><button type="button" id="menu" class="plate" aria-keyshortcuts="Escape"><kbd aria-hidden="true">Esc</kbd>Menu<small class="build" id="build" aria-hidden="true"></small></button></div>
     <div id="bl"><div id="joy" hidden><div id="knob"></div></div></div>
     <div id="br">
       <div id="speed" class="plate" hidden><em id="carname"></em><b id="kmh">0</b><span>km/h</span><div id="dmg" class="meter" role="meter" aria-label="Car damage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span>Damage</span><i><b></b></i></div></div>

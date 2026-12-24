@@ -53,6 +53,7 @@ function actions(
     kr?: number;
     remote?: (calls: string[]) => ActionsDeps['remote']; // the RC toys' remotes (lab rc), recording into calls
     box?: { on: boolean; near: boolean }; // a bass box you man, or stand at the tail of (lab crews)
+    pickup?: boolean; // an item lying in reach, which E takes (the shovel)
   } = {},
 ) {
   const calls: string[] = [],
@@ -160,6 +161,14 @@ function actions(
     radio: () => '', // silent: the radio's own tests are in sim/police-radio.test.ts
     pickLine: a => a[0],
     caught: () => void calls.push('caught'),
+    pickup: o.pickup
+      ? {
+          press: () => {
+            calls.push('pickup');
+            return true;
+          },
+        }
+      : null,
     abandonHeist: () => void calls.push('abandon'),
     settleMoves: () => void settled.n++,
     remote: o.remote?.(calls) ?? null,
@@ -535,6 +544,14 @@ describe('enter and exit as commands', () => {
     t.a.action();
     expect(t.game.inCar).toBe(true);
     expect(t.stowed.n).toBe(1);
+  });
+
+  it('E at an item lying in reach takes it, before a car beside it', () => {
+    const t = actions({ cars: [parked()], pickup: true });
+    t.a.action();
+    expect(t.calls).toContain('pickup');
+    expect(t.game.inCar).toBe(false);
+    expect(t.ran).toEqual([]);
   });
 
   it('E runs no command for what is not getting in or out of a car', () => {

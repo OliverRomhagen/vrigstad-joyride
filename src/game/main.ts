@@ -15,7 +15,7 @@ import { BOX_PERSON } from './render/person-body';
 import { connyParts } from './render/conny-body';
 import { lillebrorParts } from './render/lillebror-body';
 import { kaparenParts, tystaToraInHand } from './render/kaparen-body';
-import { WeaponId } from './sim/shots';
+import { WEAPONS, WeaponId } from './sim/shots';
 import { AmmoId } from './sim/ammo';
 import { startOnCanvas, type WebGPUStart } from './render/webgpu-renderer';
 import { screenInk } from './render/ink-pass';
@@ -99,6 +99,7 @@ import { Hud } from './hud';
 import { Input } from './input';
 import { MapOverlay } from './map-overlay';
 import { INVENTORY_KEY, InventoryScreen } from './inventory-screen.svelte';
+import { HandsPlate } from './hands-plate';
 import { RouteGuide } from './route-guide';
 import { Waypoint } from './waypoint';
 import { Actions, WANTED_LINES } from './actions';
@@ -270,7 +271,10 @@ import { registerMinigunTunables } from './sim/gun-heat';
 import { registerTunableCommands } from './sim/tunable-commands';
 import { Perf, PerfSection } from './sim/perf';
 import { registerPerfCommands } from './sim/perf-commands';
-import { Items, registerInventoryCommands, stowForCar, take } from './sim/inventory';
+import { countOf, give, handsLine, hold, Items, registerInventoryCommands, stowForCar, take } from './sim/inventory';
+import { type Pickup, pickupInReach } from './sim/pickups';
+import { SHOVEL, SHOVEL_PICKUP } from './sim/shovel';
+import { heldModel, PickupProps } from './render/pickup-props';
 import { newGameState, newViewState, TITLE_CARD_S } from './state';
 import { Loader } from './sim/loader';
 import { CAR_MODELS_FAILED, CAR_MODELS_PART, COLLISION_FAILED, COLLISION_PART, LoadPartId, SETUP_STEPS } from './sim/loading-lines';
@@ -303,6 +307,7 @@ const game = newGameState();
 // every item there is (src/game/sim/inventory.ts, #713): each module's items are registered here; what you own is game.inventory
 const items = new Items();
 items.register(CAT_TREAT);
+items.register(SHOVEL);
 const START_CAM: [yaw: number, pitch: number] = [0.6, 0.34];   // camera yaw and pitch at Start
 const view = newViewState(START_CAM[0], START_CAM[1]);
 
@@ -1118,6 +1123,15 @@ const gateways = new Gateways({ sites: gatewaySites, player, game, labOn: id => 
   storage: () => localStorage, plate: $('mode-on'), modeNow });
 placeGatewayMarks({ scene, sites: gatewaySites.filter(gateways.shows), groundAt }); // what shows to you: in a room, a lab's gateway only with its lab on
 
+// ---------- pickups: items lying in the village, which E takes into your hands (src/game/sim/pickups.ts, #339) ----------
+// each waits at its spot while you don't own its item: the shovel, against the house in the middle of Torget
+const pickups: readonly Pickup[] = [SHOVEL_PICKUP];
+const pickupProps = new PickupProps(scene, pickups, groundAt);
+const ownsItem = (item: string) => countOf(game.inventory, item) > 0;
+const nearPickup = () => (game.inCar ? null : pickupInReach(pickups, ownsItem, player.x, player.z));
+const itemName = (item: string) => items.get(item)?.name ?? item;
+function takePickup() { const p = nearPickup(); if (!p) return false; give(items, game.inventory, p.item); hold(items, game.inventory, p.item); inventoryChanged(p.item); toast(itemName(p.item) + ': yours. ' + (coarse ? 'Its button, top right, puts it away.' : 'H puts it away.'), 3); return true; }
+
 // ---------- the menu: Esc or the Menu button stops the game and shows its tabs (src/game/pause-menu.ts, #1471) ----------
 const pause = new PauseMenu({ root: $('pause'), resumeEl: $('resume'), tabsEl: $('menu-tabs'), panelsEl: $('menu-panels'), titleEl: $('menu-title'), subtitleEl: $('menu-subtitle'), canvas, behind: [$('ui'), $('kmenu')], game, get input() { return input; }, panels, storage: () => localStorage });
 // Play: where you are and how you stand in its header line, this run's counts, and where you can go
@@ -1203,6 +1217,7 @@ document.addEventListener('click', e => { if (!game.started) return; sounds.unlo
 const inventoryScreen = new InventoryScreen({ root: $('inventory'), behind: [$('ui'), $('kmenu'), canvas], canvas, game, items, get input() { return input; }, panels, run: line => commands.execute(line, 'panel'), inGarage });
 mount(InventoryScreenView, { target: $('inventory'), props: { screen: inventoryScreen } });
 mount(InventoryButton, { target: $('tr'), anchor: $('menu'), props: { screen: inventoryScreen } });   // beside Menu, once you own something
+const handsPlate = new HandsPlate({ button: $('hands') as HTMLButtonElement, items, inventory: game.inventory, shownElsewhere: id => WEAPONS.some(w => w.id === id), inCar: () => game.inCar, run: line => { commands.execute(line, 'input'); canvas.focus(); } });   // what you hold or last put away, which a tap takes out or puts away, as H does (#1313)
 
 // ---------- input: keys, mouse look and the touch controls (src/game/input.ts) ----------
 // the windows over the game see each key first, the one on top before the others (src/game/panels.svelte.ts)
@@ -1257,7 +1272,7 @@ const driverOut = (c: Car) => { throwDriver(c, { crowd, ragdolls, collide, inWat
 const bassBoxSeat = { get on() { return !!crews?.onBox; }, get mode() { return crews?.yourMode ?? BassBoxMode.MUSIC; }, near: () => !!crews?.boxNear(), climb: () => { crews?.climbOn(); }, leave: () => crews?.climbDown(), switchMode: () => { const said = crews?.switchMode(); if (said) toast(said, 2); } };   // lab crews: a parked car's bass box you climb onto and fire yourself (#2140)
 const actions = new Actions({ bassBoxSeat, game, view, player, cars, places, wanted, health, wallet, kioskBack, commands, menuOpen: () => panels.screenOpen, closeMenu, showPlayer: v => { player.mesh.visible = v; }, nearPlace, openSkroten: skroten.open, nearOwner: () => skroten.nearOwner(nearestCar()), talkToOwner: () => { yardOwner.listen(); skroten.talk(); }, nearDog: () => yardDog.canPet(yardOwner.owner, nearestCar()), petDog: yardDog.pet, nearRange: () => gallery.offers(), offerCar: skroten.offerCar, enterHouse, leaveHouse, nearCat, catFirst, openOwnCat, petCat, openKiosk, collide, inWater, placeCar, rnd, pick, toast, carName,
   spokenName: c => vehicleVisuals.definition(meshed(c))?.spokenName, driverOut, replaceTaken: (c, p) => fleet.replaceTaken(c, p), drawStolen: () => { playCounts.stolen = game.stolen; }, stowForCar: () => { const was = stowForCar(items, game.inventory); if (was) inventoryChanged(was); }, drawHealth, titleCard, radio: radioSays, sayLater: line => loop.sayLater(line), pickLine,
-  get remote() { return rc; }, settleMoves: () => { standUp(knockdown); conny?.settle(); lillebror?.settle(); }, get knockedDown() { return isDown(knockdown); }, gateway: { press: () => gateways.press() }, respawned: () => { crews?.calm(); gateways.end(); }, caught: () => { heist?.caught(); gateways.end(true); }, abandonHeist: () => heist?.abandoned() });   // a respawn or a car puts you down: ?character=conny's slam or ?character=lillebror's burst under way ends there, not at Torget (#1527, #1538); Gripen!, R or a knock-out ends a night heist (lab heist): Ängeln goes back
+  get remote() { return rc; }, settleMoves: () => { standUp(knockdown); conny?.settle(); lillebror?.settle(); }, get knockedDown() { return isDown(knockdown); }, gateway: { press: () => gateways.press() }, pickup: { press: takePickup }, respawned: () => { crews?.calm(); gateways.end(); }, caught: () => { heist?.caught(); gateways.end(true); }, abandonHeist: () => heist?.abandoned() });   // a respawn or a car puts you down: ?character=conny's slam or ?character=lillebror's burst under way ends there, not at Torget (#1527, #1538); Gripen!, R or a knock-out ends a night heist (lab heist): Ängeln goes back
 const { nearestCar, action, busted, knockedOut } = actions;
 actions.registerCommands(commands);   // enter, exit: what E runs at a car
 // macro: lines saved under a name; storage is a getter, as for the pause menu: reading localStorage can throw
@@ -1288,7 +1303,7 @@ input.addControl({ codes: [BASS_BOX_KEYS.UP.CODE], press: () => { const said = t
 input.addControl({ codes: [NEON_KEY.CODE], press: () => { const said = flipNeon(game.inCar ? game.pcar : null); if (said) toast(said, 2.5); } });   // N: the neon off and on (#455); no touch button yet (#1844)
 // H in a car: the horn, held for as long as you hold it (src/game/audio/horn-sound.ts, #130); on foot it puts a weapon away (pickadoll.ts), one control since a key has one. No touch button: the pad is full in a car with a limiter
 const hornSound = new HornSound(sounds, groundAt, () => performance.now() / 1000);
-input.addControl({ codes: [LAB_KEYS.HOLSTER.code], press: () => { if (game.inCar) hornSound.press(game.pcar); else pickadoll.holsterFromKey(); }, release: () => hornSound.release() });
+input.addControl({ codes: [LAB_KEYS.HOLSTER.code], press: () => { if (game.inCar) { hornSound.press(game.pcar); return; } const line = handsLine(game.inventory); if (line) commands.execute(line, 'input'); else pickadoll.holsterFromKey(); }, release: () => hornSound.release() });   // on foot: put away what you hold, or take out what you last put away; before anything was, the first weapon
 // a push on foot that hurts a little: an angry pedestrian's shove, Bulten's nip; false when you are up on a car or in the air
 function shovePlayer(dx: number, dz: number, hp: number) { if (player.floor > 0 || player.y > player.floor || places.inside) return false;
   player.x += dx; player.z += dz; collide(player, 0.5); if (canHurt(health, hp)) shake(hp); hurtPlayer(hp); return true; }   // after the player's own wall check: this one keeps the push out of walls
@@ -1300,7 +1315,7 @@ function hurtPlayer(n: number) { if (!canHurt(health, n)) return; const was = he
   if (was >= LOW_HP && health.hp < LOW_HP && health.hp > 0) loop.sayLater('”Ja behöver nog en korv me brö.”'); }   // a hint at the kiosk
 
 // ---------- the E prompt and the speed plate (src/game/prompt.ts) ----------
-const prompt = new ActionPrompt({ bassBoxSeat, get remote() { return rc; }, get gatewayPrompt() { return gateways.prompt; }, $, game, places, wanted, get kioskSide() { return kioskFront(); }, kioskBack, get menuOpen() { return !kmenu.hidden; }, coarse, get inDriverSeat() { return cockpit.inside; }, get hasDriverSeat() { return cockpit.offered; }, nearPlace, skrotenBuys: () => skroten.buys(), skrotenLiftRepairKr: () => skroten.liftRepairKr(), skrotenDeals: () => skroten.deals(), nearOwner: () => skroten.nearOwner(nearestCar()), nearDog: () => yardDog.canPet(yardOwner.owner, nearestCar()), nearRange: () => gallery.offers(), get wandOut() { return !!colony.wand; }, nearCat, nearestCar, catFirst, carName, esc, showWho, get knockedDown() { return isDown(knockdown); } });
+const prompt = new ActionPrompt({ bassBoxSeat, get remote() { return rc; }, get gatewayPrompt() { return gateways.prompt; }, get pickupPrompt() { const p = nearPickup(); return p ? '<kbd>E</kbd>Take the ' + esc(itemName(p.item).toLowerCase()) : null; }, $, game, places, wanted, get kioskSide() { return kioskFront(); }, kioskBack, get menuOpen() { return !kmenu.hidden; }, coarse, get inDriverSeat() { return cockpit.inside; }, get hasDriverSeat() { return cockpit.offered; }, nearPlace, skrotenBuys: () => skroten.buys(), skrotenLiftRepairKr: () => skroten.liftRepairKr(), skrotenDeals: () => skroten.deals(), nearOwner: () => skroten.nearOwner(nearestCar()), nearDog: () => yardDog.canPet(yardOwner.owner, nearestCar()), nearRange: () => gallery.offers(), get wandOut() { return !!colony.wand; }, nearCat, nearestCar, catFirst, carName, esc, showWho, get knockedDown() { return isDown(knockdown); } });
 // who a named character is (#1476): their wiki page in a new tab, on B beside them or the prompt's chip on touch; the game pauses as the tab hides
 function showWho(who: NamedCharacter) { window.open(wikiHref(who), '_blank', 'noopener'); }
 input.addControl({ codes: [SECOND_KEY.CODE], press: () => { if (prompt.who) showWho(prompt.who); else if (prompt.offersBuild) rc?.openWorkshop(); } });   // a control: not with a menu or the console open. B: who's this, or at an RC toy its build mode (lab rc)
@@ -1324,7 +1339,7 @@ if (lab.on('multiplayer')) { const made = import('./net/friends.svelte').then(m 
 // have loaded; until then, and for traffic and police always, the car runs on drive() as before
 // ---------- main loop (src/game/loop.ts) ----------
 // pruneCars spares the village's cars in a room: they are shared, and taking one away here would park a new one only this window has (#1404)
-const loop = new GameLoop({ get remote() { return rc; }, $, renderer, drawWithoutOwn: (draw, spot) => { if (standIn) standIn.drawWithoutOwn(draw, spot); else draw(); }, scene, camera, canvas, coarse, bounds: BOUNDS, game, view, player, pose: playerPose, knockdown, get wandArmRad() { return colony.wand?.armRad ?? null; }, health, input, places, get posing() { return lookBuilder.isOpen || !!rc?.building || !!crews?.onBox; }, wanted, cars, startCam: START_CAM, barMat, barColours: [BAR_BLUE, BAR_RED], cameraRig: { update: placeCamera },
+const loop = new GameLoop({ get remote() { return rc; }, $, renderer, drawWithoutOwn: (draw, spot) => { if (standIn) standIn.drawWithoutOwn(draw, spot); else draw(); }, scene, camera, canvas, coarse, bounds: BOUNDS, game, view, player, pose: playerPose, knockdown, get wandArmRad() { return colony.wand?.armRad ?? null; }, get carried() { const h = game.inventory.held; return h !== null && !game.inCar && heldModel(h) ? h : null; }, health, input, places, get posing() { return lookBuilder.isOpen || !!rc?.building || !!crews?.onBox; }, wanted, cars, startCam: START_CAM, barMat, barColours: [BAR_BLUE, BAR_RED], cameraRig: { update: placeCamera },
   get toasting() { return hud.toasting; }, get footMoves() { return powerMoves; }, inWater, collide, groundAt, roofs: roofsOnFoot, collideOnFoot: (p, r) => collide(p, r, roofs.under(groundAt(p.x, p.z) + p.y)), spaceBrakes: (c, held, steer) => fleet.spaceBrakes(c, held, steer), drive: (c, thr, steer, brake, dt, canDrift) => inGarage() ? drive(c, 0, 0, true, dt, canDrift) : canDrift && liveRapierDrive() ? (rapierDrive!.step(c, thr, steer, brake, dt), loop.placeAfterSteps(c)) : (drive(c, thr, steer, brake, dt, canDrift), canDrift && (towPull.ax || towPull.az) && tugCar(c, towPull.ax, towPull.az, dt)), updateTraffic, pruneCars: T => fleet.pruneAbandoned(T, game.lastCar, c => { colony.hopOffCar(meshed(c)); removeCar(c); }, c => !!net?.isVillageCar(c)), knockedOut, hurtPlayer, runOver: (x, z, speedMs) => impactSound.knockDown(x, z, speedMs), shake, toast, hideTitleCard: () => hud.hideTitleCard(), releaseTitleCard: () => hud.releaseTitleCard(),
   stepDay, passPausedTime, updateTrisslott: dt => trisslott.update(dt), updatePotato: dt => hotPotato.update(dt), updateClosingTime: dt => closingTime.update(dt), updatePlaces: dt => { placeMeshes.update(dt); if (!game.paused) potatoPlayers.update(dt, hotPotato); skrotenMeshes.update(dt, player, skrotenGate.closedShare); }, updateDriftFx, updateLights: () => { dark = lightLevel(dayClock, lightsMode); streetLights.update(); const hour = hourOf(dayClock); litWindows.update(dark, hour); windowSpill.update(dark, hour); }, updateVehicles: (T, dt) => { vehicleVisuals.update(T, dt); priceTags.update(); garage.settle(); garage.glide(dt); placeGarage(); garageHud.update(); }, updateSmoke, updatePuffs: dt => puffs.update(dt), updateBanknotes: dt => banknotes.update(dt), updateConfetti: dt => confetti.update(dt), updateNpcs, updateRagdolls: dt => { ragdolls.update(dt); ragdollMeshes.update(); pickadoll.update(dt); net?.update(); }, updateCats, drawCats: (dt, between) => catMeshes.update(dt, between), cats, rememberNpcs: () => npcMeshes.remember(), drawNpcs: (pose, alpha) => npcMeshes.update(pose, alpha), npcs: crowd.npcs, drawCarAt: (c, at) => placeCar(meshed(c), 0, at, true),
   updateBodies: (T, dt) => { bodyMotion.update(T, dt); carMeshes.updateLamps(cars, lampsOf); carGlow.update(cars, dark, lampsOf, T); carBeams.update(cars, dark, lampsOf, T); carNeon.update(cars, dark, T, game.clockS, inGarage() ? meshed(garage.car!) : null); carHeadlight.update(game.inCar && game.pcar ? meshed(game.pcar) : null, dark, game.inCar && game.pcar ? lampsOf(game.pcar) : noLamps); }, updateDaylight, drawHearts, updateHud: dt => hud.update(dt), drawMini,
@@ -1339,6 +1354,8 @@ loop.addStepUpdate(onlookers.update);   // after the crowd's own step, so a star
 loop.addStepUpdate(dt => skrotenGate.update(dt));   // the gate is a barrier the steps collide with, so it slides with them, not with the frames
 loop.addStepUpdate(dt => { skrotenMeshes.rememberOwner(); if (game.started) yardOwner.update(dt); });   // remembered first, as Bulten is below
 loop.addFrameUpdate(skrotenMeshes.drawOwner);
+loop.addFrameUpdate(() => handsPlate.update());
+loop.addFrameUpdate(() => pickupProps.draw(ownsItem));
 loop.addStepUpdate(dt => { yardDogMesh.remember(); if (game.started) yardDog.update(dt); });   // remembered first, so he is drawn between where the step starts and leaves him
 loop.addFrameUpdate(yardDogMesh.draw);
 const catWandMeshes = new CatWandMeshes(scene, player.mesh.arms?.[1] ?? player.mesh, WAND_STRING_POINTS);   // the wand in your hand while you play with your cat (#1892)

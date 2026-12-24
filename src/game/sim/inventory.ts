@@ -56,9 +56,11 @@ export interface Inventory {
   counts: Record<string, number>;
   /** the id of the item in your hands, or null with empty hands */
   held: string | null;
+  /** the item you last put away, which H takes out again (handsLine); null before you have put any away */
+  lastHeld: string | null;
 }
 
-export const newInventory = (): Inventory => ({ counts: {}, held: null });
+export const newInventory = (): Inventory => ({ counts: {}, held: null, lastHeld: null });
 
 /** How many of an item you own: 0 or 1 for a tool. */
 export const countOf = (inv: Inventory, id: string): number => inv.counts[id] ?? 0;
@@ -99,6 +101,7 @@ export function take(inv: Inventory, id: string, n = 1): boolean {
   else {
     delete inv.counts[id];
     if (inv.held === id) inv.held = null;
+    if (inv.lastHeld === id) inv.lastHeld = null;
   }
   return true;
 }
@@ -124,11 +127,21 @@ export function hold(items: Items, inv: Inventory, id: string): HoldRefusal | nu
   return null;
 }
 
-/** Empties your hands, as getting into a car does, and returns what was in them. You still own it. */
+/** Empties your hands, as getting into a car does, and returns what was in them. You still own it, and H takes it out again. */
 export function stow(inv: Inventory): string | null {
   const was = inv.held;
   inv.held = null;
+  if (was !== null) inv.lastHeld = was;
   return was;
+}
+
+/**
+ * The command H runs on foot: `stow` what you hold, or `hold` what you last put away. Null with empty hands and
+ * nothing put away yet, for the caller to choose what comes out first (the weapons take out their first).
+ */
+export function handsLine(inv: Inventory): string | null {
+  if (inv.held !== null) return 'stow';
+  return inv.lastHeld === null ? null : 'hold ' + inv.lastHeld;
 }
 
 /**

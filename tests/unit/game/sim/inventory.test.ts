@@ -4,6 +4,7 @@ import {
   countOf,
   give,
   HOLD_REFUSAL,
+  handsLine,
   hold,
   INVENTORY_REFUSAL,
   ItemKind,
@@ -51,7 +52,7 @@ describe('registering items', () => {
 describe('getting items', () => {
   it('starts with nothing owned and empty hands', () => {
     const { inv } = world();
-    expect(inv).toEqual({ counts: {}, held: null });
+    expect(inv).toEqual({ counts: {}, held: null, lastHeld: null });
     expect(countOf(inv, 'shovel')).toBe(0);
   });
 
@@ -161,8 +162,35 @@ describe('holding and stowing', () => {
     expect(inv.held).toBe('pistol');
     hold(items, inv, 'shovel');
     expect(stowForCar(items, inv)).toBe('shovel');
-    expect(inv).toEqual({ counts: { shovel: 1, pistol: 1 }, held: null });
+    expect(inv).toEqual({ counts: { shovel: 1, pistol: 1 }, held: null, lastHeld: 'shovel' });
     expect(stowForCar(items, inv)).toBeNull();
+  });
+
+  it('H stows what you hold, then takes it out again; with nothing put away yet it leaves the choice to the caller', () => {
+    const { items, inv } = world();
+    give(items, inv, 'shovel');
+    give(items, inv, 'korv', 2);
+    expect(handsLine(inv)).toBeNull();
+    hold(items, inv, 'shovel');
+    expect(handsLine(inv)).toBe('stow');
+    stow(inv);
+    expect(handsLine(inv)).toBe('hold shovel');
+    hold(items, inv, 'korv'); // holding another doesn't put the shovel away: H still stows first
+    expect(handsLine(inv)).toBe('stow');
+    stow(inv);
+    expect(handsLine(inv)).toBe('hold korv');
+  });
+
+  it('forgets what you last put away once you no longer own it', () => {
+    const { items, inv } = world();
+    give(items, inv, 'korv', 2);
+    hold(items, inv, 'korv');
+    stow(inv);
+    take(inv, 'korv');
+    expect(inv.lastHeld).toBe('korv');
+    take(inv, 'korv');
+    expect(inv.lastHeld).toBeNull();
+    expect(handsLine(inv)).toBeNull();
   });
 
   it('is plain data: a copy through JSON is the same inventory', () => {
@@ -216,7 +244,7 @@ describe('the hold, stow and give commands', () => {
     expect(c.run('hold shovel')).toMatchObject({ ok: true, text: 'You hold: Shovel.' });
     expect(c.inv.held).toBe('shovel');
     expect(c.run('stow')).toMatchObject({ ok: true, text: 'Stowed: Shovel.' });
-    expect(c.inv).toEqual({ counts: { shovel: 1 }, held: null });
+    expect(c.inv).toEqual({ counts: { shovel: 1 }, held: null, lastHeld: 'shovel' });
     expect(c.drawn()).toEqual(['shovel', 'shovel', 'shovel']);
   });
 

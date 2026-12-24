@@ -76,6 +76,7 @@ export class PlayerCopy {
       to.position.copy(from.position);
       to.quaternion.copy(from.quaternion);
       to.scale.copy(from.scale);
+      to.visible = from.visible; // a held item shows only while carried (player-pose.ts carry); worn ones always do
       if (to instanceof THREE.Mesh && from instanceof THREE.Mesh && to.geometry !== from.geometry)
         to.geometry = from.geometry; // shared, from the parts' cache: nothing to dispose
     }

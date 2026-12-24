@@ -1,0 +1,40 @@
+// The shovel (#339): the first item you hold in both hands, and later what you dig with (#340) and the first melee
+// weapon (#341). Its item, its model as boxes (from the tier 1 draft in docs/plans/paintball-pistol/pickadoll-model.ts)
+// and where it leans waiting for you. Plain data: no three.js, no DOM.
+import type { BoxPart } from '#game/box-part';
+import { type ItemDef, ItemKind } from './inventory';
+import type { Pickup } from './pickups';
+
+/** The shovel as an item: a tool, owned once, held in both hands; it goes in your pocket as you get into a car. */
+export const SHOVEL: ItemDef = { id: 'shovel', name: 'Shovel', kind: ItemKind.TOOL, holdable: true };
+
+const ASH = '#d9c39a',
+  GALVANISED = '#b7c0c4',
+  TAPE = '#1c1c1c';
+/** where the blade starts along the shaft (m), from the grip */
+const BLADE_Z = -0.97;
+
+/**
+ * The shovel's boxes, in metres: lying along −z from its D-grip, which the hand holds at the origin, the blade flat
+ * (thin in y). Square sections, so the ink draws four clean edges on the shaft rather than a stripe per facet; the
+ * blade is thicker than a real one so it doesn't vanish edge on.
+ */
+export const SHOVEL_PARTS: readonly BoxPart[] = [
+  [0.11, 0.026, 0.026, 0, 0, 0, ASH], // the grip's bar, across for the hand
+  [0.018, 0.022, 0.09, -0.046, 0, -0.045, ASH], // and its two cheeks down to the shaft
+  [0.018, 0.022, 0.09, 0.046, 0, -0.045, ASH],
+  [0.034, 0.034, 0.88, 0, 0, (-0.09 + BLADE_Z + 0.03) / 2, ASH], // the shaft
+  [0.04, 0.04, 0.06, 0, 0, -0.45, TAPE], // a wrap of black tape where the other hand goes
+  [0.046, 0.046, 0.07, 0, 0, BLADE_Z + 0.03, GALVANISED], // the socket the shaft goes into
+  [0.2, 0.012, 0.26, 0, 0, BLADE_Z - 0.13, GALVANISED], // the blade
+];
+
+/** Where along the shaft the other hand holds it (m from the grip, along −z): the tape */
+export const SHOVEL_OFF_GRIP_M = 0.45;
+
+/**
+ * Where the shovel leans, waiting: on the board fence along the front of the house in the middle of Torget (OSM way
+ * 100345766), on the square's side of it, facing the square, 17 m south of where you start. The fence stands at
+ * z ≈ 47.05 here, running a little south of east; the foot is out from it by what the lean tips the top back.
+ */
+export const SHOVEL_PICKUP: Pickup = { item: SHOVEL.id, x: -18.03, z: 46.73, h: 0.05 };
