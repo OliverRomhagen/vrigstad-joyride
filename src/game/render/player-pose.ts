@@ -18,18 +18,16 @@ const _at: BodyPlacement = { lift: 0, lean: 0, twist: 0 }; // returned every fra
 const TAU = Math.PI * 2;
 const LYING_LIFT_M = 0.15; // knocked flat on your back, the body lifts by about half its depth, so it lies on the ground
 /**
- * Carrying a two-handed item (#339), held across the chest: the grip in the right hand in front of you, and the shaft,
- * held at this angle in the body's own frame whatever the arm does, running down to the left, the blade low by the
- * left foot. Worked out for the box person's 0.6 m arms, so the left hand reaches the shaft (reach about 1.1 of its arm).
+ * Carrying a held item (#339), as you would a shovel you're about to swing: in the right hand at your side, the hand round
+ * the shaft, which runs at this angle in the body's own frame whatever the arm does, down and forward, the blade low in
+ * front of your right foot and the grip up behind your hand. The left arm walks free.
  */
-const CARRY_DIR = new THREE.Vector3(-0.64, -0.77, 0).normalize();
+const CARRY_DIR = new THREE.Vector3(0.06, -0.88, -0.47).normalize();
 const CARRY_Q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), CARRY_DIR); // a model lies along −z from its grip
-const CARRY_ARM_RAD = 1.1, // the right arm forward, the hand at chest height
-  CARRY_ARM_IN_RAD = -0.5, // and in across the body, the hand before your middle
-  CARRY_SWAY_RAD = 0.06; // its swing as you walk: small, so the item doesn't rock
-const CARRY_REACH = [0.75, 1.25] as const; // how far the left arm shortens or stretches to reach the shaft, as a share of its length
-const _hand = new THREE.Vector3();
-const _to = new THREE.Vector3();
+const CARRY_ARM_RAD = 0.22, // the right arm a little forward, the hand by your hip
+  CARRY_ARM_OUT_RAD = 0.1, // and a little out, so the shaft clears your leg
+  CARRY_SWAY_RAD = 0.08; // its swing as you walk: small, so the item doesn't rock
+const _along = new THREE.Vector3();
 /** where an arm's hand is, along its own −y from the shoulder: the bottom of its box */
 const handY = (arm: THREE.Mesh) => {
   const g = arm.geometry;
@@ -173,9 +171,8 @@ export class PlayerPose {
   }
 
   /**
-   * Carrying `item` in both hands (#339): its grip in the right hand, the shaft held across the body at a fixed angle
-   * (CARRY_DIR) as the right arm sways a little, and the left arm reaching for the shaft where the item's model says, which
-   * on arms without elbows means turning it there and stretching it a little. The legs walk as in `walk`. Returns null,
+   * Carrying `item` (#339): in the right hand at your side, held where the item's model says (holdM down from its grip),
+   * at a fixed angle (CARRY_DIR) as the arm sways a little; the left arm and the legs walk as in `walk`. Returns null,
    * showing nothing, for an item with no model or a body without arms.
    */
   carry(item: string, phase: number, air: boolean): BodyPlacement | null {
@@ -188,21 +185,14 @@ export class PlayerPose {
     held.visible = true;
     const sw = air ? 0.5 : Math.sin(phase) * 0.75,
       sway = air ? 0 : Math.sin(phase) * CARRY_SWAY_RAD,
-      [left, right] = arms;
-    this.limbs(sw, -sw, 0, 0, CARRY_ARM_RAD + sway, CARRY_ARM_IN_RAD);
-    // the item's turn in the arm's frame that keeps it at CARRY_Q in the body's
+      right = arms[1];
+    this.limbs(sw, -sw, air ? 2.4 : -sw * 0.8, 0, CARRY_ARM_RAD + sway, CARRY_ARM_OUT_RAD);
+    // the item's turn in the arm's frame that keeps it at CARRY_Q in the body's, moved so the point holdM down its
+    // shaft is in the hand
     held.quaternion.copy(right.quaternion).invert().multiply(CARRY_Q);
-    held.position.set(0, handY(right), 0);
-    // where the left hand goes: the hand on the right arm, then along the shaft
-    _hand.set(0, handY(right), 0).applyQuaternion(right.quaternion).add(right.position);
-    _to.copy(CARRY_DIR).multiplyScalar(model.offGripM).add(_hand).sub(left.position);
-    const reach = _to.length(),
-      length = -handY(left);
-    _to.divideScalar(reach);
-    // with rotation (a, 0, b) an arm's −y points along (sin b, −cos b cos a, −cos b sin a)
-    left.rotation.set(Math.atan2(-_to.z, -_to.y), 0, Math.asin(Math.min(1, Math.max(-1, _to.x))));
-    left.scale.y = Math.min(CARRY_REACH[1], Math.max(CARRY_REACH[0], reach / length));
-    return this.body(0, 0.05, 0);
+    _along.set(0, 0, -model.holdM).applyQuaternion(held.quaternion);
+    held.position.set(0, handY(right), 0).sub(_along);
+    return this.body(air ? 0 : Math.abs(Math.sin(phase)) * 0.04, 0, 0);
   }
 
   // the mesh in the right hand, with `item`'s geometry: cached for the page's life, so never disposed
@@ -243,7 +233,6 @@ export class PlayerPose {
   private limbs(legL: number, legR: number, armLX: number, armLZ: number, armRX: number, armRZ: number, reachR = 1) {
     const { legs, arms } = this.m;
     arms![1].scale.y = reachR; // the right arm's length, as a share of its own
-    arms![0].scale.y = 1; // the left's, which only carry changes
     legs[0].rotation.set(legL, 0, 0);
     legs[1].rotation.set(legR, 0, 0);
     arms![0].rotation.set(armLX, 0, armLZ);

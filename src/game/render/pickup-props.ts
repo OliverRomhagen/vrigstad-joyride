@@ -1,27 +1,25 @@
 // What pickups look like where they wait (#339): the shovel leaning on its fence, shown while you don't own it. And the
 // held items' geometry, which the pose hangs in your hands (player-pose.ts carry). Rendering only: reads what you own.
 import * as THREE from 'three';
-import type { BoxPart } from '../box-part';
-import type { Pickup } from '../sim/pickups';
-import { SHOVEL, SHOVEL_OFF_GRIP_M, SHOVEL_PARTS } from '../sim/shovel';
+import type { BoxPart } from '#game/box-part';
+import type { Pickup } from '#game/sim/pickups';
+import { SHOVEL, SHOVEL_HOLD_M, SHOVEL_LENGTH_M, SHOVEL_PARTS } from '#game/sim/shovel';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
 import { boxGeo, cached, paintMat } from './models';
 import { INK_CREASE_DEG } from './toon-style';
 
-/** from the grip to the blade's edge (m), along the model's −z */
-const SHOVEL_LENGTH_M = 1.23;
 /** how far the leaning shovel's top tips back onto the fence or wall behind it (rad) */
 const LEAN_RAD = 0.24;
 
-/** The items with a model of their own, by id: its boxes, lying along −z from the grip, and where the other hand holds it (m along). */
-const HELD_MODELS: Readonly<Record<string, { parts: readonly BoxPart[]; offGripM: number }>> = {
-  [SHOVEL.id]: { parts: SHOVEL_PARTS, offGripM: SHOVEL_OFF_GRIP_M },
+/** The items with a model of their own, by id: its boxes, lying along −z from the grip, and where your hand holds it (m along). */
+const HELD_MODELS: Readonly<Record<string, { parts: readonly BoxPart[]; holdM: number }>> = {
+  [SHOVEL.id]: { parts: SHOVEL_PARTS, holdM: SHOVEL_HOLD_M },
 };
 
 interface HeldModel {
   readonly geo: THREE.BufferGeometry;
-  readonly offGripM: number;
+  readonly holdM: number;
 }
 const madeModels = new Map<string, HeldModel>();
 
@@ -40,7 +38,7 @@ export function heldModel(item: string): HeldModel | null {
     bakeInkEdges(g, INK_CREASE_DEG);
     return g;
   });
-  const held = { geo, offGripM: model.offGripM };
+  const held = { geo, holdM: model.holdM };
   madeModels.set(item, held); // asked for every frame while carried: made once
   return held;
 }

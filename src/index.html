@@ -220,7 +220,7 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 #toast { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); padding: 8px 16px; max-width: min(86vw, 520px); text-align: center;
   font: 500 15px var(--body); white-space: pre-line; transition: opacity .3s; }
 #toast.count { font: 700 34px/1.1 var(--display); padding: 4px 22px 6px; }   /* the count before a round at the range: Tre… Två… Ett… Eld! */
-#toast-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* each toast, said by a screen reader: always in the page, only emptied, since a live region shown and filled at once can be skipped */
+#toast-said, #hud-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* each toast, said by a screen reader: always in the page, only emptied, since a live region shown and filled at once can be skipped */
 #toast.win { font-weight: 600; box-shadow: 0 0 0 2px var(--gold); animation: pop .45s cubic-bezier(.3, 1.6, .5, 1); }
 @keyframes pop { from { transform: translateX(-50%) scale(.6); } to { transform: translateX(-50%) scale(1); } }
 #confetti { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -491,6 +491,7 @@ body:is(.in-garage, .in-toy-workshop) #gl:active { cursor: grabbing; }
   <div id="look" role="dialog" aria-modal="true" aria-label="Character builder" hidden></div>
   <div id="toast" class="plate" hidden></div>
   <div id="toast-said" role="status"></div>
+  <div id="hud-said" role="status"></div>
   <div id="build-panel" class="plate" role="region" aria-label="Build mode" hidden>
     <p id="bp-title">Build mode</p>
     <label>Wall colour <input type="color" id="bp-colour" value="#c8a060" disabled></label>

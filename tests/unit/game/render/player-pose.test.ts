@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Person } from '#game/render/models';
-import { SHOVEL, SHOVEL_OFF_GRIP_M } from '#game/sim/shovel';
+import { SHOVEL, SHOVEL_HOLD_M, SHOVEL_LENGTH_M } from '#game/sim/shovel';
 
 // models.ts draws its blob shadow on a canvas as it loads: one whose 2D context draws nothing, as worn-items.test.ts does
 let playerPerson: () => Person;
@@ -22,24 +22,30 @@ function handOf(arm: THREE.Mesh): THREE.Vector3 {
   return new THREE.Vector3(0, arm.geometry.boundingBox!.min.y, 0).applyMatrix4(arm.matrix);
 }
 
-describe('carrying the shovel in both hands', () => {
+// a point `m` down the held shovel's shaft from its grip, in the body's frame
+function onShaft(right: THREE.Object3D, m: number): THREE.Vector3 {
+  const held = right.children.find(c => c instanceof THREE.Mesh && c.visible)!; // the finger and the transmitter hide in carry
+  held.updateMatrix();
+  right.updateMatrix();
+  return new THREE.Vector3(0, 0, -m).applyMatrix4(held.matrix).applyMatrix4(right.matrix);
+}
+
+describe('carrying the shovel at your side', () => {
   for (const [name, body] of [
     ['the box person', () => playerPerson()],
     ['Kaparen', () => kaparenParts(false)],
   ] as const)
-    it(`puts the left hand on the shaft, within its reach, for ${name}`, () => {
+    it(`holds it in the right hand, the blade low in front and clear of the ground, for ${name}`, () => {
       const m = body(),
         pose = new PlayerPose(m);
-      expect(pose.carry(SHOVEL.id, 0, false)).not.toBeNull();
-      const [left, right] = m.arms!;
-      expect(left.scale.y).toBeGreaterThan(0.8); // not clamped at either end of its reach
-      expect(left.scale.y).toBeLessThan(1.2);
-      // the held shovel lies along its −z from the grip in the right hand: the left hand is at the grip point on it
-      const held = right.children.find(c => c instanceof THREE.Mesh && c.visible)!; // the finger and the transmitter hide in carry
-      held.updateMatrix();
-      right.updateMatrix();
-      const onShaft = new THREE.Vector3(0, 0, -SHOVEL_OFF_GRIP_M).applyMatrix4(held.matrix).applyMatrix4(right.matrix);
-      expect(handOf(left).distanceTo(onShaft)).toBeLessThan(0.02);
+      for (const phase of [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2]) {
+        expect(pose.carry(SHOVEL.id, phase, false)).not.toBeNull();
+        const right = m.arms![1];
+        expect(handOf(right).distanceTo(onShaft(right, SHOVEL_HOLD_M))).toBeLessThan(0.01);
+        const blade = onShaft(right, SHOVEL_LENGTH_M);
+        expect(blade.y).toBeGreaterThan(0.02); // feet at y 0
+        expect(blade.z).toBeLessThan(0); // in front
+      }
     });
 
   it('shows nothing for an item with no model of its own', () => {

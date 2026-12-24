@@ -14,23 +14,26 @@ const ASH = '#d9c39a',
 /** where the blade starts along the shaft (m), from the grip */
 const BLADE_Z = -0.97;
 
+/** Where along the shaft your hand holds it (m from the grip, along −z): the tape */
+export const SHOVEL_HOLD_M = 0.45;
+
+/** How long it is, grip to the blade's edge (m): the blade's far end */
+export const SHOVEL_LENGTH_M = -(BLADE_Z - 0.26);
+
 /**
- * The shovel's boxes, in metres: lying along −z from its D-grip, which the hand holds at the origin, the blade flat
- * (thin in y). Square sections, so the ink draws four clean edges on the shaft rather than a stripe per facet; the
- * blade is thicker than a real one so it doesn't vanish edge on.
+ * The shovel's boxes, in metres: lying along −z from its D-grip at the origin, the blade flat (thin in y). Square
+ * sections, so the ink draws four clean edges on the shaft rather than a stripe per facet; the blade is thicker than a
+ * real one so it doesn't vanish edge on.
  */
 export const SHOVEL_PARTS: readonly BoxPart[] = [
   [0.11, 0.026, 0.026, 0, 0, 0, ASH], // the grip's bar, across for the hand
   [0.018, 0.022, 0.09, -0.046, 0, -0.045, ASH], // and its two cheeks down to the shaft
   [0.018, 0.022, 0.09, 0.046, 0, -0.045, ASH],
   [0.034, 0.034, 0.88, 0, 0, (-0.09 + BLADE_Z + 0.03) / 2, ASH], // the shaft
-  [0.04, 0.04, 0.06, 0, 0, -0.22, TAPE], // a wrap of black tape where the other hand goes
+  [0.04, 0.04, 0.06, 0, 0, -SHOVEL_HOLD_M, TAPE], // a wrap of black tape where the hand goes
   [0.046, 0.046, 0.07, 0, 0, BLADE_Z + 0.03, GALVANISED], // the socket the shaft goes into
   [0.2, 0.012, 0.26, 0, 0, BLADE_Z - 0.13, GALVANISED], // the blade
 ];
-
-/** Where along the shaft the other hand holds it (m from the grip, along −z): the tape */
-export const SHOVEL_OFF_GRIP_M = 0.22;
 
 /**
  * Where the shovel leans, waiting: on the board fence along the front of the house in the middle of Torget (OSM way

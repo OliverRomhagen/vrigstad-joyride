@@ -807,7 +807,10 @@ export class Pickadoll {
     const { items, inventory } = this.g,
       was = this.lentHeld;
     this.lentHeld = null;
-    if (was !== null) hold(items, inventory, was); // refused, and left in your pocket, if it went in the meantime
+    // on foot it's back in your hands (refused, and left in your pocket, if it went in the meantime); a round that
+    // ended as you got into a car leaves it put away, as getting in does, for H to take out once you're out
+    if (was !== null && !this.g.game.inCar) hold(items, inventory, was);
+    else if (was !== null && countOf(inventory, was) > 0) inventory.lastHeld = was;
     this.g.itemsChanged(was ?? WeaponId.PICKADOLL);
   }
 

@@ -51,6 +51,7 @@ export class Hud {
   private readonly MW: number; // minimap side (px)
   private toastT = 0; // s until the toast hides
   private saidN = 0; // counts toasts, so a frame's late write for screen readers says only the newest
+  private spokenN = 0; // the same for `say`, which has a region of its own, so a toast and a line in one frame are both read
   private clockS = 0; // the game clock (s) the route plans against, so it can replan every few seconds
   private shownKr = Number.NaN; // what the money plate shows; NaN until the first draw
   private shownMinute = -1; // what the clock plate shows; -1 until the first draw
@@ -94,13 +95,16 @@ export class Hud {
     this.toastT = secs || toastSecs(msg);
   }
 
-  /** For screen readers only: `msg` is read out and nothing shows, as when what you hold changes (hands-plate.ts). */
+  /**
+   * For screen readers only: `msg` is read out and nothing shows, as when what you hold changes (hands-plate.ts). Its
+   * own region, so it never cancels a toast written in the same frame, as when a range round ends and gives the shovel back.
+   */
   say(msg: string) {
-    const said = this.g.$('toast-said');
+    const said = this.g.$('hud-said');
     said.textContent = '';
-    const n = ++this.saidN;
+    const n = ++this.spokenN;
     requestAnimationFrame(() => {
-      if (n === this.saidN) said.textContent = msg;
+      if (n === this.spokenN) said.textContent = msg;
     });
   }
 
