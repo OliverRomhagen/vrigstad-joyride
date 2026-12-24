@@ -776,6 +776,7 @@ describe('what E does, as commands typed or run by a script', () => {
         return steering;
       },
       prompt: 'Take the remote',
+      nearM: null,
       plate: null,
       buildPrompt: null,
       rangePrompt: null,
