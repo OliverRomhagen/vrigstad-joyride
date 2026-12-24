@@ -32,7 +32,7 @@ export interface RenderInfo {
 }
 
 const CSS = `
-/* the colours are the game page's tokens (src/index.html); the error box darkens --alarm so its small text reads */
+/* the colours are the game page's tokens (the game's page, site/src/routes/(play)/play/); the error box darkens --alarm so its small text reads */
 #debug { position: absolute; top: calc(8px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 50;
   pointer-events: none; font: 500 11px/1.35 ui-monospace, Menlo, Consolas, monospace; color: var(--ink); font-variant-numeric: tabular-nums;
   display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: min(92vw, 420px); }
@@ -118,7 +118,7 @@ export class DebugOverlay {
     const doc = parent.ownerDocument,
       style = doc.createElement('style'),
       root = doc.createElement('div');
-    // a canvas can't use var(--…), so the slower bars read the page's --gold and --alarm (src/index.html) once
+    // a canvas can't use var(--…), so the slower bars read the page's --gold and --alarm (the game's page, site/src/routes/(play)/play/) once
     const tokens = (doc.defaultView ?? target).getComputedStyle(doc.documentElement);
     this.bar30Fps = tokens.getPropertyValue('--gold').trim();
     this.barSlower = tokens.getPropertyValue('--alarm').trim();

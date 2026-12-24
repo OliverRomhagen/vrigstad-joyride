@@ -9,7 +9,7 @@ import { headingId } from './src/lib/anchors.ts';
 
 // the live site's address, from the repo's CNAME, the one place the domain is written. Set before Vite reads the
 // environment, so the pages get it as import.meta.env.VITE_SITE_URL like the addresses in site/.env; the shell can override it.
-// With its last slash added, as every address made from it goes on straight after it (`${VITE_SITE_URL}site/`).
+// With its last slash added, as every address made from it goes on straight after it (`${VITE_SITE_URL}wiki/`).
 process.env.VITE_SITE_URL = (
   process.env.VITE_SITE_URL ?? `https://${readFileSync(new URL('../CNAME', import.meta.url), 'utf8').trim()}`
 ).replace(/\/?$/, '/');
@@ -17,7 +17,7 @@ process.env.VITE_SITE_URL = (
 // which the preview and playtest workflows set for the game's build too (../vite.config.ts); empty on the live site
 process.env.VITE_SITE_LABEL ??= process.env.SITE_LABEL ?? '';
 // the live wiki's address: docs/ links the wiki's own pages (not its Markdown ones) by it
-const LIVE_WIKI = `${process.env.VITE_SITE_URL}site/`;
+const LIVE_WIKI = `${process.env.VITE_SITE_URL}wiki/`;
 
 export default defineConfig({
   // the commit the pages are built from, which the game's console and test hook show (tools/game-vite.ts)

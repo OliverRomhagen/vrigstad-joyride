@@ -274,7 +274,7 @@ const GUN_M: Record<WeaponId, readonly [number, number]> = {
 };
 const PUFF_FROM_CAR_M = 2; // a shot from a car puffs this far out from the car's middle, clear of its body
 const FLARE_MARK_S = 0.4; // a bass box's stream ticks a hit at most this often: once a beat of its music's 150 bpm
-const HIT_MARK_S = 0.1; // the crosshair's ticks stay this long after a hit on a person or a car, then fade (index.html)
+const HIT_MARK_S = 0.1; // the crosshair's ticks stay this long after a hit on a person or a car, then fade (the game's page)
 // a headshot (onHead): the crosshair stays red this long, and the hit does more: a harder throw, a longer stare or dance
 const HEAD_MARK_S = 0.35,
   HEAD_THROW_K = 1.5,
@@ -1918,7 +1918,7 @@ export class Pickadoll {
     const bloom = this.g.calmMotion.matches ? 1 : 1 + this.kickUp * GUN_FEEL.BLOOM_PER_RAD;
     if (Math.abs(bloom - this.shownBloom) > 0.01 || (bloom === 1 && this.shownBloom !== 1)) {
       this.shownBloom = bloom;
-      // its size grows, not a scale, which would thicken its line too (index.html)
+      // its size grows, not a scale, which would thicken its line too (the game's page)
       this.crosshair.style.setProperty('--bloom', bloom.toFixed(3));
     }
     // the share of the wait done, in steps of 2%; -1 hides the ring. A gun that spins up shows its spin while it comes

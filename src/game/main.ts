@@ -300,7 +300,7 @@ import { SunStreaks } from './render/sun-streaks';
 const unedited = data as unknown as WorldData;   // the builder's keys and previews start from it (#779)
 const { data: D, unmatched: unmatchedEdits, addedKeys } = withBuildingEdits(unedited);
 if (unmatchedEdits.length) console.warn(`Builder: ${unmatchedEdits.length} building edit(s) match no building`, unmatchedEdits);
-// every id asked for is in index.html
+// every id asked for is in the game's page
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const BOUNDS = D.bounds;
 // seeded streams: rnd() drives the world and gameplay; side systems get their own stream so they don't shift its rolls
@@ -1026,7 +1026,7 @@ function buildingsChanged(pending: readonly BuildingEdit[]) {
     roofs.setRoof(at, b); });   // the roof you stand on follows the house you see (#1526)
   for (const k of was.keys()) buildings.stopColliding(footprintByKey.get(k)!);   // a discarded add: no house has its key now
 }
-// the build mode (#779): `build` opens it; the panel is in index.html
+// the build mode (#779): `build` opens it; the panel is in the game's page
 // the build mode is a screen (the world stops, the cursor is free, the console closes); its keys come through the panels to buildMode.takeKey
 panels.register({ id: PanelId.BUILD, kind: PanelKind.SCREEN, needsCursor: true, takeKey: e => buildMode.takeKey(e), close: () => buildMode.toggle(false) });
 const buildMode = new BuildMode({

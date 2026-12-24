@@ -4,10 +4,10 @@ import { execSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
-import type { WorldBounds } from '../src/world/data.ts';
-import { insertBuildingEdits, parseBuildingEdits } from '../src/world/edits.ts';
-import { insertFurnitureEdits, parseFurnitureEdits } from '../src/world/furniture/overrides.ts';
-import { fromGamePage, isJsonBody } from './builder-request.ts';
+import type { WorldBounds } from '../src/world/data';
+import { insertBuildingEdits, parseBuildingEdits } from '../src/world/edits';
+import { insertFurnitureEdits, parseFurnitureEdits } from '../src/world/furniture/overrides';
+import { fromGamePage, isJsonBody } from './builder-request';
 
 // The commit a page is built from, shown by the console's fps and in the test hook, so a bug report or a preview
 // screenshot says which build it was. A PR's preview builds GitHub's temporary merge commit, which no one can look
@@ -17,11 +17,7 @@ export function buildStamp(): string {
   try {
     return execSync('git rev-parse --short HEAD', {
       encoding: 'utf8',
-      stdio: [
-        'ignore',
-        'pipe',
-        'ignore',
-      ],
+      stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
   } catch {
     return 'unknown';
@@ -83,10 +79,7 @@ export function builderSave(): Plugin {
     apply: 'serve',
     configureServer(server) {
       // a write to these files would otherwise reload the page (they are imported by the game); the save does its own bookkeeping
-      server.watcher.unwatch([
-        file,
-        overridesFile,
-      ]);
+      server.watcher.unwatch([file, overridesFile]);
       server.middlewares.use('/__builder/edit', (req, res) => {
         if (req.method !== 'POST') {
           res.statusCode = 405;
@@ -118,10 +111,7 @@ export function builderSave(): Plugin {
             if (furnitureText !== null) writeFileSync(overridesFile, furnitureText);
             // The page already shows these edits, so the save must not reload it: the files are no longer watched
             // (see configureServer). Their cached copies are marked stale instead, so a later reload reads the new text.
-            for (const f of [
-              file,
-              overridesFile,
-            ]) {
+            for (const f of [file, overridesFile]) {
               const mod = server.moduleGraph.getModuleById(f);
               if (mod) server.moduleGraph.invalidateModule(mod);
             }

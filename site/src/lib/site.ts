@@ -15,7 +15,7 @@ export const DISCORD_URL = import.meta.env.VITE_DISCORD_URL;
 export const MEDIA_URL = import.meta.env.VITE_MEDIA_URL.replace(/\/?$/, '/');
 
 // A page's title in the browser's tab, after the name of the build when it isn't the live site's (a PR's preview, the
-// playtest, the dev server), as the game's and the map's titles get it (../../vite.config.ts)
+// playtest, the dev server), as the game's and the map's titles get it too (routes/(play)/)
 const SITE_LABEL = import.meta.env.VITE_SITE_LABEL || (import.meta.env.DEV ? 'Dev' : '');
 // only the live site is for search engines: a PR's preview, the playtest and the dev server say so in every page's head
 export const SEARCHABLE = !SITE_LABEL;

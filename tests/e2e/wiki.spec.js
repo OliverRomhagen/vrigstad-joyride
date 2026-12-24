@@ -1,4 +1,4 @@
-// Smoke test for the site's wiki and marketing page, built into dist/ next to the game: pnpm --filter ./site run build with no
+// Smoke test for the site's wiki and marketing page, built into dist/ with the game: pnpm run build with no
 // BASE_PATH, copied into dist/ after the game's own build (e2e.yml). The prerender already checks every page's markup and
 // links; this checks what only a browser shows.
 import { existsSync, readFileSync } from 'node:fs';
@@ -13,7 +13,7 @@ const builtForRoot =
   existsSync('dist/about.html') && existsSync(HOME) && !readFileSync(HOME, 'utf8').includes('assets: "/');
 test.skip(
   !process.env.CI && !builtForRoot,
-  'the site is not built for the root: pnpm --filter ./site run build, with no BASE_PATH',
+  'the site is not built for the root: pnpm run build, with no BASE_PATH',
 );
 
 test('wiki: the menu leads to a place with its map, a character in 3D and the garage, with no console errors', async ({

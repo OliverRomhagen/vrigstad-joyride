@@ -71,6 +71,6 @@ export class WeaponHud {
   showFor(hasWeapon: boolean, hasMelee: boolean) {
     this.isShown = hasWeapon;
     this.isMeleeShown = hasMelee;
-    this.pad.classList.toggle('lab', hasWeapon || hasMelee); // four buttons: index.html stacks them on a narrow phone
+    this.pad.classList.toggle('lab', hasWeapon || hasMelee); // four buttons: the game's page stacks them on a narrow phone
   }
 }

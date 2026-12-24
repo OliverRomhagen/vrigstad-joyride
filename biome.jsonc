@@ -6,13 +6,17 @@
     "useIgnoreFile": true
   },
   "files": {
-    // The HTML pages keep their hand-formatted style until each is reformatted (AGENTS.md, Code style). tools/trailer is its
+    // The game's and the map's pages (their markup and styles, once src/index.html and src/map.html, #1268) keep their
+    // hand-formatted style until each is reformatted (AGENTS.md, Code style). tools/trailer is its
     // own package. .github and .claude stay out because check.yml skips PRs that only change them, so such an edit could
     // merge unformatted and fail on main.
     "includes": [
       "**",
       "!**/*.md",
-      "!src/*.html",
+      "!site/src/routes/(play)/play/+page.svelte",
+      "!site/src/routes/(play)/play/game.css",
+      "!site/src/routes/(play)/play/map.html/+page.svelte",
+      "!site/src/routes/(play)/play/map.html/map.css",
       "!data",
       "!tools/trailer",
       "!.github",

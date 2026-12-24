@@ -8,9 +8,9 @@ import type { SimulatedLoad } from '#game/sim/loading-scenarios';
 import LoadingBar from './LoadingBar.svelte';
 import LoadingSign from './LoadingSign.svelte';
 
-/** Marks Start as held while the game loads, for its look (index.html). */
+/** Marks Start as held while the game loads, for its look (the game's page). */
 const LOADING_ATTR = 'data-loading';
-/** What Start says; index.html starts it at LOADING, which this always writes over. */
+/** What Start says; the game's page starts it at LOADING, which this always writes over. */
 const START_TEXT = { LOADING: 'Loading…', STARTING: 'Starting…', READY: 'Start' } as const;
 /** How long a part's failure stays on the sign (ms). */
 const FAILURE_SHOW_MS = 6000;

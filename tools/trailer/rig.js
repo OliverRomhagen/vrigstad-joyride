@@ -10,16 +10,28 @@ const WORK = path.join(__dirname, '.work');
 const START_MS = Date.UTC(2026, 6, 15, 8);
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
-// Builds .work/index.html: the game from this checkout. Opened with ?capture, it puts its internals on window.__G and calls
-// window.__cam before each frame (src/game/capture-hook.ts).
+// Builds the site from this checkout (the game is its route at play/, #1268) and serves dist/ on this computer, as a
+// SvelteKit page needs a server, not file://. Returns the game's address. Opened with ?capture, it puts its internals on
+// window.__G and calls window.__cam before each frame (src/game/capture-hook.ts).
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
+  '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.woff': 'font/woff', '.txt': 'text/plain', '.png': 'image/png', '.jpg': 'image/jpeg' };
 async function buildCaptureCopy() {
-  const { build } = await import('vite');
-  await build({ configFile: path.join(ROOT, 'vite.config.ts'), root: path.join(ROOT, 'src'), logLevel: 'warn',
-    build: { outDir: WORK, emptyOutDir: false, rollupOptions: { input: path.join(ROOT, 'src', 'index.html') } } });
-  return path.join(WORK, 'index.html');
+  require('child_process').execFileSync('pnpm', ['--filter', './site', 'build'], { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] });
+  const dist = path.join(ROOT, 'dist');
+  const server = require('http').createServer((req, res) => {
+    let file = path.join(dist, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+    if (!file.startsWith(dist)) { res.writeHead(403).end(); return; }
+    if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
+    if (!fs.existsSync(file)) { res.writeHead(404).end(); return; }
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+    fs.createReadStream(file).pipe(res);
+  });
+  await new Promise(done => server.listen(0, '127.0.0.1', done));
+  server.unref(); // it serves until the capture's process ends
+  return `http://127.0.0.1:${server.address().port}/play/`;
 }
 
-/** Opens a hooked game page: `file` if given, else a fresh build of this checkout. `query` adds URL parameters, such as '&seed=7'; `startMs`
+/** Opens a hooked game page: `file` if given (a past release's page on disk, or the address buildCaptureCopy gave), else a fresh build of this checkout. `query` adds URL parameters, such as '&seed=7'; `startMs`
  * the date and time it starts at (ms since 1970, UTC), a summer morning unless given. */
 async function open({ width = 1280, height = 720, scale = 1.5, file = null, query = '', startMs = START_MS } = {}) {
   file = file || await buildCaptureCopy();
@@ -45,7 +57,7 @@ async function open({ width = 1280, height = 720, scale = 1.5, file = null, quer
   let onError;
   const failed = new Promise((_, reject) => { onError = reject; page.on('pageerror', onError); });
   failed.catch(() => {});
-  try { await page.goto('file://' + file + '?capture' + query);
+  try { await page.goto((/^https?:/.test(file) ? file : 'file://' + file) + '?capture' + query);
     await Promise.race([page.waitForFunction('window.__G && window.__G.player && document.fonts.status === "loaded"', { timeout: 60000, polling: 100 }), failed]); }
   catch (e) { await browser.close(); throw e; }
   finally { page.off('pageerror', onError); }
