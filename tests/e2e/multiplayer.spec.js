@@ -1,10 +1,9 @@
 // The two-tab multiplayer prototype (?lab=multiplayer, the design in #1457): two pages of one browser see each other.
 import { expect } from '@playwright/test';
-import { test, watchErrors } from './render-helpers.js';
+import { hookReady, test, watchErrors } from './render-helpers.js';
 
-// the hook comes at the end of the setup (#542), after goto returns
 const state = async page => {
-  await page.waitForFunction(() => window.__joyride, undefined, { polling: 100 }); // not on frames, which a test may hold
+  await hookReady(page);
   return page.evaluate(() => window.__joyride.state());
 };
 
@@ -27,7 +26,7 @@ const twoPages = async context => {
 const load = async (page, url) => {
   await page.setViewportSize({ width: 640, height: 360 });
   await page.goto(url);
-  await page.waitForFunction(() => window.__joyride, undefined, { polling: 100 }); // not on frames, which a test may hold
+  await hookReady(page);
 };
 
 // The two-tab test walks, drives and screenshots after both pages have built the world, which alone takes most of a
