@@ -1,4 +1,4 @@
-// The places in the scene: a ring on the ground and a spinning gem over each one, a yellow door on each safehouse, the kiosk building on Torget,
+// The places in the scene: a mark ring on the ground (render/ground-ring.ts) and a spinning gem over each one, a yellow door on each safehouse, the kiosk building on Torget,
 // and Skroten's ring, wide enough for a car (its yard is render/skroten.ts).
 // Moved from src/game/main.ts (#177); main.ts passes in the scene, the height lookup and the shared box geometry and paint.
 import * as THREE from 'three';
@@ -6,6 +6,8 @@ import type { BoxPart } from '#game/box-part';
 import { type Door, KIOSK, type Places } from '#game/places';
 import { DOOR_FRAME_TOP_M, DOOR_FRAME_W_M, DOOR_H_M, DOOR_W_M, STOOP_W_M } from '#world/building-doors';
 import { PLINTH_TOP_M } from '#world/buildings';
+import { col } from '#world/three-legacy';
+import { groundRing, MARK_RING_HIGH_LIFT_M, markRingMaterial } from './ground-ring';
 import {
   DOOR_FRAME_OUT_M,
   DOOR_LEAF_OUT_M,
@@ -21,15 +23,10 @@ const SAFE_COLOUR = 0x4fd27a,
   KIOSK_COLOUR = 0xf2c230;
 /** Skroten's rings, on the yard and on the workshop's lift (sRGB). */
 export const SKROT_COLOUR = 0xd2692f;
-/** A place's see-through ring; the workshop lift's ring is made from it too, so the rings stay alike when one is retuned. */
-export const ringMaterial = (colour: number) =>
-  new THREE.MeshBasicMaterial({
-    color: new THREE.Color(colour).convertSRGBToLinear(),
-    transparent: true,
-    opacity: 0.8,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
+/** a place's see-through gem, over its ring */
+const gemMaterial = (colour: number) =>
+  new THREE.MeshBasicMaterial({ color: col(colour), transparent: true, opacity: 0.9, depthWrite: false }); // one side only, so a little more solid than the old two-sided 0.8
+const RING_R_M = 1.25; // a place's ring, round where you stand to use it (the reach, REACH_M in game/places.ts, is a little wider)
 const SKROT_RING_SCALE = 3; // Skroten's ring is this much wider than the others, round a car
 const GEM_SPIN = 1.6; // rad/s
 const WHITE = '#e8e2d2',
@@ -40,7 +37,8 @@ const WHITE = '#e8e2d2',
 export interface PlaceMeshDeps {
   scene: THREE.Scene;
   places: Pick<Places, 'list'>;
-  heightAt(x: number, z: number): number;
+  heightAt(x: number, z: number): number; // the terrain, which the doors, the kiosk and the gems stand on
+  groundAt(x: number, z: number): number; // what is walked on, roads and pavements included, which the rings lie on
   boxGeo(parts: BoxPart[]): THREE.BufferGeometry;
   paintMat: THREE.Material; // vertex colours
 }
@@ -51,20 +49,23 @@ export class PlaceMeshes {
 
   constructor(g: PlaceMeshDeps) {
     const { scene, heightAt, boxGeo, paintMat } = g;
-    const ringGeo = new THREE.RingGeometry(0.95, 1.25, 28);
-    ringGeo.rotateX(-Math.PI / 2);
     const gemGeo = new THREE.OctahedronGeometry(0.42);
     for (const p of g.places.list) {
       // each building goes in just before its ring and gem
       if (p.door && p.outline) scene.add(door(p.door, p.outline, heightAt, boxGeo, paintMat));
       else if (p.kind === 'kiosk') scene.add(kiosk(heightAt, boxGeo, paintMat));
-      const mat = ringMaterial(p.kind === 'safe' ? SAFE_COLOUR : p.kind === 'kiosk' ? KIOSK_COLOUR : SKROT_COLOUR);
-      const y = heightAt(p.x, p.z),
-        ring = new THREE.Mesh(ringGeo, mat),
-        gem = new THREE.Mesh(gemGeo, mat);
-      ring.position.set(p.x, y + 0.4, p.z);
-      if (p.kind === 'skrot') ring.scale.setScalar(SKROT_RING_SCALE);
-      gem.position.set(p.x, y + 3.6, p.z);
+      const colour = p.kind === 'safe' ? SAFE_COLOUR : p.kind === 'kiosk' ? KIOSK_COLOUR : SKROT_COLOUR,
+        r = p.kind === 'skrot' ? RING_R_M * SKROT_RING_SCALE : RING_R_M,
+        ring = groundRing(
+          p.x,
+          p.z,
+          r,
+          markRingMaterial(colour),
+          g.groundAt,
+          p.kind === 'skrot' ? MARK_RING_HIGH_LIFT_M : undefined,
+        ),
+        gem = new THREE.Mesh(gemGeo, gemMaterial(colour));
+      gem.position.set(p.x, heightAt(p.x, p.z) + 3.6, p.z);
       scene.add(ring, gem);
       this.gems.push(gem);
     }
