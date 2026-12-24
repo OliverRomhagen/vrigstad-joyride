@@ -1,21 +1,14 @@
 // Smoke tests for the built pages. They assert on the DOM and on the window.__joyride test hook, never on pixels:
 // headless WebGL output varies between machines. The screenshots are attached for humans to look at.
 import { expect } from '@playwright/test';
-import { test, watchErrors } from './render-helpers.js';
+import { hookReady, test, watchErrors } from './render-helpers.js';
 
 // True when the page itself gave #gl a WebGL context. A canvas keeps one context type for life, so asking for '2d'
 // returns null only if a WebGL context already exists. (Asking for 'webgl' here would create one and always pass.)
-// The game paints between its setup steps (#542), so goto returns before the renderer exists: wait for the hook, which
-// comes after it, or the fail screen. Asking for '2d' sooner would take the canvas from the renderer. The map has no hook.
+// The game's renderer isn't there yet when goto returns (#542): asking for '2d' before it would take the canvas from it.
+// The map has no hook.
 async function expectWebGL(page) {
-  if (!new URL(page.url()).pathname.endsWith('map.html'))
-    await page.waitForFunction(
-      () => window.__joyride || document.getElementById('fail')?.checkVisibility(),
-      undefined,
-      {
-        polling: 100, // not on frames, which a test may hold
-      },
-    );
+  if (!new URL(page.url()).pathname.endsWith('map.html')) await hookReady(page);
   await expect(page.locator('#fail')).toBeHidden();
   expect(await page.evaluate(() => document.getElementById('gl').getContext('2d'))).toBeNull();
 }
@@ -24,9 +17,9 @@ async function expectWebGL(page) {
 // kiosk tests don't walk there, a walk that depends on how many frames a slow runner draws (#481).
 const KIOSK_LUCKA_URL = '/play/?at=-13,28.5';
 
-// The hook comes at the end of the setup, which paints between its steps (#542), so it isn't there yet when goto returns.
 const state = async page => {
-  await page.waitForFunction(() => window.__joyride, undefined, { polling: 100 }); // not on frames, which a test may hold
+  await hookReady(page);
+  await expect(page.locator('#fail'), 'the page showed its fail screen: it could not draw').toBeHidden();
   return page.evaluate(() => window.__joyride.state());
 };
 // Resolves after n rendered frames, so a test can let the game loop run a known number of times.
@@ -1739,7 +1732,6 @@ test.describe('game (index.html)', () => {
     const here = await state(page);
     await run('lab on hello');
     await page.waitForURL(/\?dev&lab=hello&at=[-\d.,]+$/); // ?dev kept, the flag and the place added
-    await page.waitForFunction(() => window.__joyride !== undefined, undefined, { timeout: 0, polling: 100 });
     const there = await state(page);
     expect(there.lab).toEqual(['hello']);
     expect(Math.hypot(there.x - here.x, there.z - here.z)).toBeLessThan(0.5);
