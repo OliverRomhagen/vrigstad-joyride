@@ -4,6 +4,7 @@ import { hookReady, test, watchErrors } from './render-helpers.js';
 
 const state = async page => {
   await hookReady(page);
+  await expect(page.locator('#fail'), 'the page showed its fail screen: it could not draw').toBeHidden();
   return page.evaluate(() => window.__joyride.state());
 };
 

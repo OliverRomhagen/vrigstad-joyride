@@ -19,6 +19,7 @@ const KIOSK_LUCKA_URL = '/play/?at=-13,28.5';
 
 const state = async page => {
   await hookReady(page);
+  await expect(page.locator('#fail'), 'the page showed its fail screen: it could not draw').toBeHidden();
   return page.evaluate(() => window.__joyride.state());
 };
 // Resolves after n rendered frames, so a test can let the game loop run a known number of times.
