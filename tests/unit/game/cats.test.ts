@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CarMode } from '#game/cars';
-import { WandMove, wandMove } from '#game/cat-wand';
+import { steerWand, WAND_STEER_M_PER_PX, WAND_TILT_RAD_PER_PX, WandMove, wandMove } from '#game/cat-wand';
 import {
   CAT_DOG_PALS,
   type Cat,
@@ -97,7 +97,8 @@ describe('owning a cat', () => {
     expect(pockets.treats).toBe(1);
   });
 
-  // your own cat, playing with the wand, and the feather waved (the camera swung a little each step) until `until` says stop
+  // your own cat, playing with the wand, and the feather waved (your look sweeping the wand each step) until `until` says stop
+  const ARM_LENGTH_M = 1.25; // about where you hold the wand's tip from you
   function playing(...world: Parameters<typeof colony>) {
     const t = colony(...world);
     petUntilReady(t.c, t.cat);
@@ -105,10 +106,13 @@ describe('owning a cat', () => {
     t.c.play(t.cat);
     let s = 0;
     const step = () => t.c.update(t.player, 1 / 30);
-    const wave = (until: () => boolean, most = 300) => {
+    // your look sweeps the wand `wide` (rad, at arm's length) either way: a sweep, as the string pulls the feather
+    // along only past its slack
+    const wave = (until: () => boolean, most = 300, wide = 0.8) => {
       for (let i = 0; i < most && !until(); i++) {
         s += 1 / 30;
-        t.view.camYaw = 0.4 * Math.sin(s * 3);
+        const m = ARM_LENGTH_M * wide * 3 * Math.cos(s * 3) * (1 / 30); // metres across this step
+        if (t.c.wand) steerWand(t.c.wand, t.player, m / WAND_STEER_M_PER_PX, 0, t.view.camYaw);
         step();
       }
     };
@@ -140,10 +144,11 @@ describe('owning a cat', () => {
     expect(t.cat.state).toBe('play');
   });
 
-  it('misses the feather you flick away while it crouches', () => {
+  it('misses the feather you yank away as it jumps', () => {
     const t = playing();
     t.wave(() => !!t.cat.pounce);
-    t.view.camYaw += 1.2; // the feather well off to the side
+    t.hold(() => t.cat.state === CatState.HOP);
+    for (let i = 0; i < 5; i++) steerWand(t.c.wand!, t.player, 0.3 / WAND_STEER_M_PER_PX, 0, t.view.camYaw); // well off to the side
     t.hold(() => t.c.wand!.restS > 0);
     expect(t.c.wand!.catches).toBe(0);
     expect(t.hearts).toEqual([]);
@@ -158,6 +163,43 @@ describe('owning a cat', () => {
     t.cat.pounce = null; // given up while it crouched
     t.wave(() => !!t.cat.pounce);
     expect(t.cat.pounce).not.toBeNull();
+  });
+
+  it('leaps up at the feather you dangle over it, and snatches it out of the air', () => {
+    const t = playing();
+    const w = t.c.wand!;
+    // the wand raised to about level: the feather hangs half a metre up
+    steerWand(w, t.player, 0, (0.05 - w.aimArmRad) / WAND_TILT_RAD_PER_PX, t.view.camYaw);
+    let up = 0,
+      snatched = false;
+    t.wave(
+      () => {
+        up = Math.max(up, t.cat.hop?.up ?? 0);
+        snatched ||= w.snatched === true;
+        return w.catches > 0; // its first pounce, along the ground, may go under the feather as it rises
+      },
+      900,
+      0.15,
+    );
+    expect(up).toBeGreaterThan(0.25); // a leap, higher than a pounce along the ground
+    expect(snatched).toBe(true); // out of the air
+    expect(w.catches).toBe(1);
+    expect(t.hearts.length).toBe(1);
+  });
+
+  it('keeps its aim on the feather through the wiggle, but not once you swing it round', () => {
+    const t = playing();
+    t.wave(() => !!t.cat.pounce);
+    const w = t.c.wand!;
+    t.step();
+    expect(t.cat.pounce).toMatchObject({ x: w.toy.x, z: w.toy.z }); // its aim on the feather where it is now
+    for (let i = 0; i < 20 && t.cat.pounce; i++) {
+      steerWand(w, t.player, -0.15 / WAND_STEER_M_PER_PX, 0, t.view.camYaw); // swept round the cat
+      t.step();
+    }
+    expect(Math.hypot(w.landing!.x - w.toy.x, w.landing!.z - w.toy.z)).toBeGreaterThan(0.3); // left where it last had it
+    t.hold(() => w.restS > 0);
+    expect(w.catches).toBe(0);
   });
 
   it('puts the wand away when you walk off, or the feather lies still until your cat is bored', () => {
@@ -259,11 +301,17 @@ describe('owning a cat', () => {
   it('doesn’t pounce through a wall at a feather behind it', () => {
     const t = playing(
       (_x, _z) => false,
-      o => o.z < -1,
-    ); // a wall north of z = −1, where the feather lies
-    t.wave(() => !!t.cat.pounce);
-    expect(t.cat.pounce).toBeNull();
-    expect(wandMove(t.c.wand!)).toBe(WandMove.POUNCE); // it would, in reach of a moving feather: the wall stops it
+      o => o.z < -0.75,
+    ); // a wall north of z = −0.75, where the feather lies at first
+    let tempted = 0;
+    t.wave(() => {
+      const w = t.c.wand;
+      if (!w) return true;
+      if (t.cat.pounce) expect(t.cat.pounce.z).toBeGreaterThanOrEqual(-0.75); // never at a spot behind it
+      if (w.toy.z < -0.75 && wandMove(w) === WandMove.POUNCE) tempted++; // it would, in reach of a moving feather
+      return false;
+    });
+    expect(tempted).toBeGreaterThan(0);
   });
 
   it('ends the game when you send your cat home, and your cat called back doesn’t pounce', () => {

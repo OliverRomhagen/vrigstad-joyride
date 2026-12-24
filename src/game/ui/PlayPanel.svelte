@@ -125,7 +125,6 @@ h3 {
   background: rgba(244, 241, 230, 0.05);
   color: var(--ink);
   font: 600 16px var(--display);
-  letter-spacing: 0.03em;
   text-align: left;
   cursor: pointer;
 }

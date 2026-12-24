@@ -33,7 +33,7 @@ export interface FirstPersonDeps {
   readonly jolt: Readonly<{ x: number; y: number; z: number }>; // m the game's camera shakes this frame (camera-rig.ts)
   readonly inside: boolean; // in a safehouse
   readonly showroom: boolean; // the garage is open
-  readonly posing: boolean; // the character builder is open: the camera frames your front, so your body has to show
+  readonly posing: boolean; // the character builder is open, its camera on your front, or you play with your cat: your body has to show
   readonly steeringToy?: boolean; // you steer a toy by remote, or its build mode is open (lab rc): the camera follows or circles the toy, not your eyes
   waterLevelAt(x: number, z: number): number; // the water's surface (m) where it is wet, -Infinity where it is dry
 }

@@ -28,7 +28,7 @@ function buildStamp(): string {
   }
 }
 
-// The fonts (src/fonts/barlow.ts) stay files beside the page instead of being inlined like every other asset: a browser
+// The fonts (src/fonts/families.ts) stay files beside the page instead of being inlined like every other asset: a browser
 // downloads only the weights a page draws with, while inlined it would download every weight, in both formats.
 // Listed after viteSingleFile and enforced post like it, so it runs after the config hook that inlines everything.
 function fontsAsFiles(): Plugin {

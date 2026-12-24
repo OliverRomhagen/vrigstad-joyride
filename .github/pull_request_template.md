@@ -17,6 +17,13 @@ Closes #
 
 <!-- Yes or No. Yes if it changes what players see or feel: visuals, driving feel, controls, the HUD, a new place or minigame, or a fix to any of these. -->
 
+### How to playtest
+
+<!-- If Yes: how to get to the change (a mode, a macro, a console command, or where to go), and what to try there. -->
+
+<!-- The URL parameters for the preview's dev link, on the same line as "Preview params:", after it, e.g. lab=rc&time=12&cycle=off&cmd=macro rc-stand. Letters, digits, spaces and . , ; : = & - _ only. The link always has ?dev; leave the line empty for nothing more. A push updates the link. -->
+Preview params:
+
 ## Pics or it didn't happen
 
 <!-- Screenshots or a short clip of the change in the game or map. Remove this section if nothing visible changed. -->

@@ -10,15 +10,21 @@ import { makeRnd } from '#world/random';
 import { CarMode } from './cars';
 import { CAT_COATS, type CatCoat } from './cat-coats';
 import {
+  crouchAt,
   landed,
+  leapTop,
   moveToy,
+  pounceDropped,
+  reaim,
   startWand,
   WAND_CROUCH_MIN_S,
   WAND_CROUCH_SPREAD_S,
+  WAND_LEAP_CROUCH_S,
   WAND_STALK_MS,
   WandEnd,
   WandMove,
   type WandPlay,
+  wandInReach,
   wandMove,
   wandOver,
 } from './cat-wand';
@@ -191,6 +197,8 @@ export interface Hop {
   tz: number;
   p: number;
   seat: Seat;
+  /** how high it leaps up, for a leap at your cat wand's feather (m; 0: as high as any hop) */
+  up: number;
 }
 /** What a cat is doing. */
 export const CatState = {
@@ -233,8 +241,9 @@ export interface Cat extends Point {
    * it hides under, whether he is the one chasing in tag, and until it can pounce at him again (s).
    */
   dog: { x: number; z: number; s: number; fright: CatFright; car: CatCar | null; chasing: boolean; pounceS: number };
-  /** while it crouches to pounce when you play with it: where it will land, and until it jumps (s) */
-  pounce: { x: number; z: number; s: number } | null;
+  /** while it crouches to pounce when you play with it: where it will land, until it jumps (s), and how high it leaps
+   * (m; 0 for a pounce along the ground) */
+  pounce: { x: number; z: number; s: number; up: number } | null;
 }
 
 /** Whether your cat and Bulten are friends: they play instead of him barking at it. */
@@ -296,8 +305,8 @@ export interface CatDeps {
   readonly dog: Point | null;
   /** how dark it is, 0 by day … 1 in full dark (the street lamps' dark): strays roam more at dawn and dusk */
   readonly dark: number;
-  /** where the camera looks: which way (rad, 0 north) and how steeply down (rad): the feather on the wand lies there */
-  readonly view: { readonly camYaw: number; readonly camPitch: number };
+  /** which way the camera looks (rad, 0 north): the wand comes out a little to the right of it */
+  readonly view: { readonly camYaw: number };
   /** a heart over cat `k`, as for a treat */
   heart(k: Cat): void;
   /** no weapon drawn: the wand takes the hand a weapon would, so drawing one calls the game off */
@@ -437,7 +446,7 @@ export class CatColony {
     return true;
   }
 
-  /** Plays with your cat: the wand comes out, its feather on the ground where you look, and the cat goes after it. */
+  /** Plays with your cat: the wand comes out, its feather on a string a little to the right of where you look, and the cat goes after it. */
   play(k: Cat) {
     if (!k.owned || this.wand) return;
     const g = this.g,
@@ -459,7 +468,7 @@ export class CatColony {
       );
       return;
     }
-    this.wand = startWand(k, g.player, g.view.camYaw, g.view.camPitch);
+    this.wand = startWand(k, g.player, g.view.camYaw);
     k.state = CatState.PLAY;
     k.speed = 0;
     k.pounce = null;
@@ -512,8 +521,8 @@ export class CatColony {
       Math.hypot(k.x - g.player.x, k.z - g.player.z) > CAT_WAND_GONE_M
     )
       return this.endWand(WandEnd.CALLED_OFF);
-    moveToy(w, g.player, g.view.camYaw, g.view.camPitch, dt);
-    if (k.state === CatState.PLAY && !k.pounce) w.landing = null; // it gave the pounce up while it crouched
+    moveToy(w, g.player, dt);
+    if (k.state === CatState.PLAY && !k.pounce && w.landing) pounceDropped(w); // it gave the pounce up while it crouched
     if (k.state === CatState.SIT) {
       // the pounce has landed (the hop sat it down)
       k.state = CatState.PLAY;
@@ -844,10 +853,10 @@ export class CatColony {
       : s;
   }
 
-  private startHop(k: Cat, x0: number, z0: number, onto: CatCar | null, tx = 0, tz = 0) {
+  private startHop(k: Cat, x0: number, z0: number, onto: CatCar | null, tx = 0, tz = 0, up = 0) {
     k.state = CatState.HOP;
     k.speed = 0;
-    k.hop = { x0, z0, onto, tx, tz, p: 0, seat: onto ? this.seat(onto) : CAT_SEATS.car };
+    k.hop = { x0, z0, onto, tx, tz, p: 0, seat: onto ? this.seat(onto) : CAT_SEATS.car, up };
     if (onto) onto.cat = k;
   }
 
@@ -1000,6 +1009,8 @@ export class CatColony {
     }
     if (k.state === CatState.HOP) {
       if (k.owned && k.hop!.onto && k.hop!.onto !== car) this.landHop(k);
+      const w = this.wand;
+      if (w?.cat === k && w.leapM > 0 && w.snatched === null && k.hop!.p >= 0.5) leapTop(w); // up at the feather: got it?
       this.stepHop(k, dt);
       return;
     }
@@ -1010,7 +1021,7 @@ export class CatColony {
         k.pounce = null; // it got up: after you, or scared off
       else if (p.s <= 0) {
         k.pounce = null;
-        this.startHop(k, k.x, k.z, null, p.x, p.z);
+        this.startHop(k, k.x, k.z, null, p.x, p.z, p.up);
         return;
       }
     }
@@ -1217,11 +1228,23 @@ export class CatColony {
         k.want = Math.atan2(w.toy.x - k.x, -(w.toy.z - k.z)); // eyes on the feather
         const move = wandMove(w);
         if (move === WandMove.STALK) playSpeed = WAND_STALK_MS;
-        else if (move === WandMove.POUNCE && this.clearPounce(k, w.toy)) {
-          // at where the feather is now: flicked away before it jumps, it misses
-          k.pounce = { x: w.toy.x, z: w.toy.z, s: WAND_CROUCH_MIN_S + rnd() * WAND_CROUCH_SPREAD_S };
-          w.landing = k.pounce;
+        else if ((move === WandMove.POUNCE || move === WandMove.LEAP) && this.clearPounce(k, w.toy)) {
+          // at where the feather is now: flicked away before it jumps, it misses; dangled, a quick crouch and up at it
+          const leap = move === WandMove.LEAP;
+          k.pounce = {
+            x: w.toy.x,
+            z: w.toy.z,
+            s: leap ? WAND_LEAP_CROUCH_S : WAND_CROUCH_MIN_S + rnd() * WAND_CROUCH_SPREAD_S,
+            up: crouchAt(w, leap, k.want),
+          };
         }
+      } else if (w.landing && wandInReach(w) && this.clearPounce(k, w.toy)) {
+        // its eyes and its aim stay on the feather through the wiggle: swung round it or pulled out of reach, it jumps
+        // at where it last had it, and misses
+        k.want = Math.atan2(w.toy.x - k.x, -(w.toy.z - k.z));
+        k.pounce.up = reaim(w);
+        k.pounce.x = w.toy.x;
+        k.pounce.z = w.toy.z;
       }
     }
     if (k.t <= 0) {

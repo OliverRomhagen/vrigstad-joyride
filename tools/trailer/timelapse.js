@@ -25,7 +25,7 @@ function setupPage() {
   const G = __G, X = __X, fov0 = G.camera.fov;
   const css = document.createElement('style');
   css.textContent = `#tl { position: absolute; left: 0; right: 0; top: 0; height: 9.5%; z-index: 55; display: flex; align-items: center; justify-content: space-between; padding: 0 3.5%;
-    font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-weight: 700; font-size: 30px; letter-spacing: .08em; text-transform: uppercase; color: #f4f1e6; pointer-events: none; }
+    font-family: "Saira Variable", "Arial Narrow", sans-serif; font-weight: 700; font-size: 30px; letter-spacing: .08em; text-transform: uppercase; color: #f4f1e6; pointer-events: none; }
     #tl small { font: 500 17px "Barlow", sans-serif; letter-spacing: .22em; color: #f2c230; }`;
   document.head.appendChild(css);
   const tl = document.createElement('div'); tl.id = 'tl'; document.getElementById('stage').appendChild(tl);

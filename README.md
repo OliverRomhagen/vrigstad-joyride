@@ -82,7 +82,7 @@ pnpm run test:e2e
 
 ## Preview links
 
-A `feat` pull request gets a preview of the whole site at `https://vrigstad-joyride.se/pr-preview/pr-<number>/`, with the game at `play/` under it, and a bot comments the links (the game, the front page, the wiki and the 3D map) on the PR a minute or two after each push. Any other PR gets one when you add the `preview` label. The preview is removed when the PR closes, or when it loses the label or the `feat` title. PRs from forks get no preview.
+A `feat` pull request gets a preview of the whole site at `https://vrigstad-joyride.se/pr-preview/pr-<number>/`, with the game at `play/` under it, and a bot comments the links (the game, the game in dev mode, the front page, the wiki and the 3D map) on the PR a minute or two after each push. The dev mode link is `play/?dev` with the URL parameters on the description's `Preview params:` line after it (`lab=rc&time=12&cycle=off&cmd=macro rc-stand`), so a playtester starts where the change is; edit the line, and the next push updates the link. Any other PR gets one when you add the `preview` label. The preview is removed when the PR closes, or when it loses the label or the `feat` title. PRs from forks get no preview.
 
 Every page of a preview starts its title with the PR's number (`PR 681 · Vrigstad Joyride`), and the playtest's with `Playtest`, so a browser tab says which build it is; the dev server's start with `Dev`. The workflows set it with `SITE_LABEL` when they build; the live site has none.
 
