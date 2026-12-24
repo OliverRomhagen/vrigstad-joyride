@@ -42,7 +42,7 @@ export interface ActionsDeps extends Omit<ActionOffersDeps, 'game' | 'places'> {
   health: Health;
   wallet: Wallet;
   commands: Pick<Commands, 'execute'>; // what E runs its offers' commands through
-  menuOpen(): boolean; // a screen is open (the menu plate, the garage, the pause menu): E closes it, and enter and exit wait
+  menuOpen(): boolean; // a screen is open (the menu plate, the garage, the pause menu): enter and exit wait, and E closes only the plate
   toast(msg: string, secs?: number): void;
   carName(c: Car): string;
   readonly knockedDown?: boolean; // knocked flat on foot (sim/knockdown.ts): you get up before you do anything

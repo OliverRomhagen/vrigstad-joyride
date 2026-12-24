@@ -6,6 +6,7 @@
 import type { CallSource, Commands } from './commands';
 import { type Mark, MarkPurpose, type Offer, PromptNoteKind } from './interactions';
 import { MenuKey, type MenuPlate } from './menu';
+import { LAB_TAB_TITLE } from './menu-tab';
 import type { ModeNow } from './menu-tabs.svelte';
 import { GATEWAY_REACH_M, type GatewaySite, gatewayMark, siteInReach, spotBeside } from './sim/gateways';
 import type { GameState } from './state';
@@ -100,7 +101,7 @@ export class Gateways {
       run: 'gateway',
       mark: gatewayMark(s),
       distM: Math.hypot(s.x - player.x, s.z - player.z),
-      notes: gateway.lab && !isIn ? [{ kind: PromptNoteKind.TAG, text: 'Lab' }] : undefined,
+      notes: gateway.lab && !isIn ? [{ kind: PromptNoteKind.TAG, text: LAB_TAB_TITLE }] : undefined,
     };
   }
 

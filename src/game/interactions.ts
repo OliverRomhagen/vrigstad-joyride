@@ -14,7 +14,7 @@ export const INTERACTION_RANK = {
   WAND: 100,
   /** inside a safehouse, E takes you out */
   INSIDE: 200,
-  /** a screen is open (the menu plate, the garage, the pause menu): E closes it, and the prompt waits */
+  /** a screen is open (the menu plate, the garage, the pause menu): the prompt waits, and E closes only the menu plate */
   MENU: 300,
   /** up on a bass box you man (lab crews): E gets you down */
   BOX_SEAT: 400,

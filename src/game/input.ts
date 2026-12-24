@@ -3,6 +3,7 @@
 // this into one set of intents (throttle / steer / brake / action) for keyboard, touch and gamepad is #50. Until then a
 // module that needs a key or a button of its own adds a control (`addControl`, below) and never listens itself (rule 3).
 import { clamp } from '#world/math';
+import { GAME_KEY } from './car-keys';
 
 const KEYMAP: Record<string, Key> = {
   KeyW: 'up',
@@ -13,9 +14,9 @@ const KEYMAP: Record<string, Key> = {
   ArrowLeft: 'left',
   KeyD: 'right',
   ArrowRight: 'right',
-  Space: 'brake',
-  ShiftLeft: 'run',
-  ShiftRight: 'run',
+  [GAME_KEY.BRAKE.CODE]: 'brake',
+  [GAME_KEY.RUN.CODE]: 'run',
+  [GAME_KEY.RUN.RIGHT_CODE]: 'run',
 };
 // mouse look: a click on the game locks the pointer, and the mouse then turns the camera with no button held. Esc frees the cursor.
 // Touch, and a mouse in a browser that refuses the lock, turn the camera by dragging.
@@ -40,7 +41,7 @@ const GAME_KEYS: Record<string, 'action' | 'respawn' | 'rain' | 'toggleView' | '
   Enter: 'action',
   KeyR: 'respawn',
   KeyL: 'rain',
-  KeyV: 'toggleView',
+  [GAME_KEY.VIEW.CODE]: 'toggleView',
   Escape: 'pause', // with the mouse free: a locked mouse's Esc only frees it (see lockLost)
 };
 // A module's control can't take the menus' and the dev console's keys either: they name their own (InputDeps.keyTaken).
