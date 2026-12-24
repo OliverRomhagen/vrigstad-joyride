@@ -38,7 +38,7 @@ import {
 } from '#world/furniture/placement';
 import { wireSpans } from '#world/furniture/poles';
 import { Heightfield } from '#world/heightfield';
-import { segmentDistance } from '#world/polygon';
+import { pointInPolygon, segmentDistance } from '#world/polygon';
 import { RoadNetwork } from '#world/roads';
 import { sidewalkCentreM } from '#world/streetscape';
 import type { Profile, SideSpec, StreetSides } from '#world/streetscape-rules';
@@ -617,6 +617,21 @@ describe('placeFurniture: utility poles along the country roads (#305)', () => {
       before = poles({ r }).find(p => Math.round(p.x) === 25)!;
     const after = poles({ r }, { trees: [before.x, before.z, 1] }).find(p => p.id === before.id)!;
     expect(Math.abs(after.x - before.x)).toBeCloseTo(5, 6);
+  });
+
+  it('moves a pole on rather than hang a wire over a building', () => {
+    // a road that turns 90° at the origin, with a shed inside the bend, under the straight line between two poles
+    const r = [road(RoadClass.PRIMARY, [-200, 0, 0, 0, 0, 200])];
+    const spansOf = (line: FurniturePlacement[]) => wireSpans(line).filter(([a, b]) => a.x < -5 && b.z > 5);
+    const line = poles({ r }),
+      [[a, b]] = spansOf(line);
+    const [x, z] = [(a.x + b.x) / 2, (a.z + b.z) / 2];
+    const shed = [x - 1, z - 1, x + 1, z - 1, x + 1, z + 1, x - 1, z + 1];
+    const moved = poles({ r, b: [{ p: shed, h: 3, k: BuildingKind.OTHER }] });
+    expect(moved.map(p => [p.x, p.z])).not.toEqual(line.map(p => [p.x, p.z]));
+    for (const [from, to] of wireSpans(moved))
+      for (let t = 0; t <= 1; t += 0.02)
+        expect(pointInPolygon(shed, from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t)).toBe(false);
   });
 
   it('hangs the wire past one missing pole, and ends the line at two', () => {
