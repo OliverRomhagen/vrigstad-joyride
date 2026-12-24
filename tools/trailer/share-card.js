@@ -1,5 +1,6 @@
 // Renders media/share-card.jpg (1200x630, the size link previews use): the poster's staged chase (poster.js), framed wide,
-// with the title on its left. The front page and the wiki give it as the picture a shared link shows (wiki/src/routes/+layout.svelte).
+// with the title on its left and the map data's credit under it, as on the poster. The front page and the wiki give it as
+// the picture a shared link shows (wiki/src/routes/+layout.svelte).
 const path = require('path');
 const fs = require('fs');
 const { open, modelsReady, ROOT } = require('./rig');
@@ -20,12 +21,14 @@ const { open, modelsReady, ROOT } = require('./rig');
     #po h1 span { display: block; color: #f2c230; }
     #po .rule { width: 60px; height: 4px; background: #f2c230; margin: 14px 0 0; }
     #po .tag { margin-top: 12px; font-weight: 600; font-size: 17px; letter-spacing: .1em; }
-    #po .play { margin-top: 6px; font: 500 10px "Barlow", sans-serif; letter-spacing: .2em; color: rgba(244,241,230,.82); }`;
+    #po .play { margin-top: 6px; font: 500 10px "Barlow", sans-serif; letter-spacing: .2em; color: rgba(244,241,230,.82); }
+    #po .fine { margin-top: 12px; font: 400 8px "Barlow", sans-serif; letter-spacing: .08em; text-transform: none; color: rgba(244,241,230,.55); }`;
     document.head.appendChild(css);
     const po = document.createElement('div'); po.id = 'po';
     po.innerHTML = `<div class="shade"></div><div class="txt"><small>Småland, Sweden · 57.3555° N</small>
       <h1>Vrigstad <span>Joyride</span></h1><div class="rule"></div>
-      <div class="tag">Nothing ever happens here</div><div class="play">Free in your browser</div></div>`;
+      <div class="tag">Nothing ever happens here</div><div class="play">Free in your browser</div>
+      <div class="fine">Map data © OpenStreetMap contributors. Elevation: Mapzen terrain tiles.</div></div>`;
     document.getElementById('stage').appendChild(po);
     __step(1); });
   await modelsReady(page);
