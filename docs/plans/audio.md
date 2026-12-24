@@ -426,6 +426,10 @@ listening goes to what only an ear can judge. Do these first:
 13. **Doppler comes from how things move, not from the camera.** How fast the distance to the camera changes moves
     when the player looks around, and would bend the pitch with it. Take the source's own velocity and the player's
     along the line between them (`approachShare` in `siren.ts`).
+14. **A release is heard as much shorter than its number.** When a voice is stopped, each envelope falls with a time
+    constant of a fifth of its release, and the whole voice fades in a quarter of its longest one, so the two fades
+    multiply: the siren's first 1.4 s wind-down was 20 dB down in about 0.4 s. Work out a slide meant to be heard
+    from those time constants (`stop` in `voice.ts`), not from the release itself.
 
 ## The studio
 
