@@ -430,6 +430,15 @@ listening goes to what only an ear can judge. Do these first:
     constant of a fifth of its release, and the whole voice fades in a quarter of its longest one, so the two fades
     multiply: the siren's first 1.4 s wind-down was 20 dB down in about 0.4 s. Work out a slide meant to be heard
     from those time constants (`stop` in `voice.ts`), not from the release itself.
+15. **A bed needs real silence between its events.** Noise gated by a quick rumble that is clipped but never lets the
+    gate shut sounds like snow being packed by your ear: the lake's laps, opened between half and all of their level a
+    few times a second, were heard just so. Water, birds and gusts come and go; make the gaps truly quiet (a wave's
+    swell squared, sets from two slow swells multiplied), and set the level by an event's top, which in a pulsed bed
+    sits well over its average: the rebuilt lake's waves peak about 14 dB over it.
+16. **Measure a sound with gaps over as long as its pattern.** `sound:measure` renders a loop for 1.2 s, which says
+    nothing about a bed whose waves or phrases come every few seconds: the lake's first rebuild measured silent there,
+    from a gate that was shut for that second. Render the whole pattern, 30 to 60 s for a bed, until the tool takes a
+    length of its own (#2201).
 
 ## The studio
 
