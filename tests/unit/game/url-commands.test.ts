@@ -22,9 +22,9 @@ function setup(search: string) {
 
 describe('url command', () => {
   it('lists the parameters alone, with what is set now, and loads nothing', () => {
-    const { commands, page } = setup('?lab=toon,grain');
+    const { commands, page } = setup('?lab=toon,rc');
     const list = commands.run('url').split('\n');
-    expect(list[0]).toBe('Now: ?lab=toon,grain');
+    expect(list[0]).toBe('Now: ?lab=toon,rc');
     expect(list).toContain('cycle=off: hold the clock');
     expect(list).toContain('vehicle=volvo240|saab900: the car parked at Torget');
     expect(page.loaded).toBeUndefined();
@@ -111,10 +111,10 @@ describe('url command', () => {
   it('refuses a lab id no experiment has, and takes the known ones in any case', () => {
     const { commands, page } = setup('');
     expect(commands.run('url lab=grian')).toContain('No lab experiment called grian.');
-    expect(commands.execute('url lab=grain,nope')).toMatchObject({ ok: false, code: 'usage' });
+    expect(commands.execute('url lab=rc,nope')).toMatchObject({ ok: false, code: 'usage' });
     expect(page.loaded).toBeUndefined();
-    commands.run('url lab=Grain,hello at=0,0');
-    expect(page.loaded).toBe('?lab=Grain,hello&at=0,0');
+    commands.run('url lab=Rc,hello at=0,0');
+    expect(page.loaded).toBe('?lab=Rc,hello&at=0,0');
   });
 
   it('writes a clock time as a short hour, and says key= removes a parameter it refuses a value for', () => {
@@ -199,8 +199,6 @@ describe('urlParams', () => {
       e.isDirectory() ? sources(join(dir, e.name)) : /\.(ts|svelte)$/.test(e.name) ? [join(dir, e.name)] : [],
     );
   const NOT_URL = new Set(['src/game/url-commands.ts']); // its own `keysGiven.has('at')`, of the keys it was given
-  // older parameters main.ts rewrites before anything reads them: ?grain=on becomes ?lab=grain, so `url` lists only lab
-  const REWRITTEN = new Set(['grain']);
 
   it('lists every parameter the code reads', () => {
     const read = new Set<string>();
@@ -209,7 +207,7 @@ describe('urlParams', () => {
       for (const m of readFileSync(file, 'utf8').matchAll(/\.(?:get|getAll|has)\(['"]([\w-]+)['"]\)/g)) read.add(m[1]);
     }
     const listed = new Set(urlParams([]).map(p => p.key));
-    expect([...read].filter(k => !listed.has(k) && !REWRITTEN.has(k))).toEqual([]);
+    expect([...read].filter(k => !listed.has(k))).toEqual([]);
     expect(read.size).toBeGreaterThan(10); // the scan found the reads at all
   });
 
@@ -221,8 +219,9 @@ describe('urlParams', () => {
     expect(byKey.get(SETTINGS.LOOK_SPEED.id)?.values).toBeUndefined();
   });
 
-  it('leaves out the older ?grain=, which the page rewrites as lab=grain', () => {
-    expect(urlParams([]).some(p => p.key === 'grain')).toBe(false);
+  // the older ?grain=on, from when the grain was a lab experiment, now names the grain's switch, so old links still work
+  it('lists ?grain= as the film grain setting, on or off', () => {
+    expect(urlParams([]).find(p => p.key === 'grain')?.values).toEqual(['on', 'off']);
   });
 
   // a setting's id can't be another parameter's name (settings.svelte.ts), and now they share one list
