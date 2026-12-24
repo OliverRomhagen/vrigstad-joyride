@@ -1386,7 +1386,7 @@ $('go').removeEventListener('click', keepStartTap);   // the rest of the setup r
 $('go').addEventListener('click', startGame);
 $('go').addEventListener('click', runLinkLines);   // after Start, so a line such as enter meets a started game
 commands.use((_call, next) => { try { return next(); } finally { loop.redraw(); } });   // a command run while paused shows what it changed (time, go, car, tp, …)
-if (startTap) { startGame(startTap); runLinkLines(); }
+if (startTap) { startGame(startTap); sounds.unlock(); runLinkLines(); }   // the kept tap was a click, so the browser lets the sound start now (a click after Start does it otherwise)
 // ---------- capture hook: with ?capture, the game's internals for the teaser and poster rig (src/game/capture-hook.ts, tools/trailer) ----------
 // before the first frame, so the rig's camera is in place for it
 installCaptureHook({ THREE, renderer, camera, game, view, player, cameraTarget: () => loop.cameraTarget, cars, keys: input.keys, joy: input.joy, D, R, nodes: roads.junctions, nodeKey, driveable: roads.driveable, hAt,

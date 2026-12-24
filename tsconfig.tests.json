@@ -25,7 +25,7 @@
     "tests/unit",
     "tools/streetscape-report.ts",
     "tools/vehicle-parts.ts",
-    "vite.config.ts",
+    "tools/game-vite.ts",
     "vitest.config.ts"
   ]
 }

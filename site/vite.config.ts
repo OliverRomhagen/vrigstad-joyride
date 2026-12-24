@@ -4,6 +4,7 @@ import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { mdsvex } from 'mdsvex';
 import { defineConfig } from 'vite';
+import { builderSave, buildStamp, rapierAsFile } from '../tools/game-vite.ts';
 import { headingId } from './src/lib/anchors.ts';
 
 // the live site's address, from the repo's CNAME, the one place the domain is written. Set before Vite reads the
@@ -19,7 +20,14 @@ process.env.VITE_SITE_LABEL ??= process.env.SITE_LABEL ?? '';
 const LIVE_WIKI = `${process.env.VITE_SITE_URL}site/`;
 
 export default defineConfig({
+  // the commit the pages are built from, which the game's console and test hook show (tools/game-vite.ts)
+  define: {
+    __BUILD__: JSON.stringify(buildStamp()),
+  },
   plugins: [
+    // the game's own: Rapier as a file beside it, and the builder's save in dev (tools/game-vite.ts)
+    rapierAsFile(),
+    builderSave(),
     mdsvex({
       extensions: [
         '.md',
@@ -39,7 +47,7 @@ export default defineConfig({
       // becomes a path under the wiki's own base path, so a preview links to its own garage and the prerender checks it.
       rewrite: (url, { type }) => {
         if (type !== 'link') return undefined;
-        // the wiki's routes are under routes/wiki/, so a page of it is the site's base path plus site/
+        // the wiki's routes are under routes/wiki/, so a page of it is the site's base path plus wiki/
         if (url.startsWith(LIVE_WIKI)) return `${process.env.BASE_PATH ?? ''}/wiki/${url.slice(LIVE_WIKI.length)}`;
         if (/^[a-z]+:|^\/\//i.test(url)) return undefined;
         if (url.startsWith('/'))
@@ -50,11 +58,11 @@ export default defineConfig({
       },
     }),
     sveltekit({
-      // its own folder, not dist/: the adapter empties its output, and the game's build fills dist/. CI copies it into dist/ after
-      // the game's build, so one deploy serves both: the marketing page at the root, the game at play/ and the wiki at site/.
+      // the whole site, into the repo's dist/, which CI deploys: the marketing page at the root, the game at play/, the map
+      // at play/map.html and the wiki at wiki/ (#1268)
       adapter: adapter({
-        pages: '../dist-site',
-        assets: '../dist-site',
+        pages: '../dist',
+        assets: '../dist',
       }),
       extensions: [
         '.svelte',
@@ -71,14 +79,14 @@ export default defineConfig({
     }),
   ],
   // the pages are ../docs, and the infoboxes, tables and garage read the game's own code and data from ../src
-  // 5174: the game's own dev server has 5173, and the wiki's map embed and links point at it
+  // 5173, where the game has always been in dev: now at /play/, and the map at /play/map.html, as on the live site
   server: {
     fs: {
       allow: [
         '..',
       ],
     },
-    port: 5174,
+    port: 5173,
     strictPort: true,
   },
   resolve: {

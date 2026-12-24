@@ -1,14 +1,28 @@
 <script lang="ts">
-// what every page of the site shares: the colours and base styles, and the game's own self-hosted Saira and Barlow (#389), so the site
-// asks no third party for its fonts either; a browser downloads only the files it draws with (src/fonts/families.ts).
-// The wiki's frame is in routes/wiki/, and the marketing page (routes/, the front page) brings its own header and footer.
-import '#lib/wiki.css';
+// what every page of the site shares, the game and the map too: the game's own self-hosted Saira and Barlow (#389), so the site
+// asks no third party for its fonts either (a browser downloads only the files it draws with, src/fonts/families.ts), and the
+// tags a search engine and a shared link read. The front page's and the wiki's base styles are in (site)/, the game's and the
+// map's in (play)/. The wiki's frame is in (site)/wiki/, and the marketing page ((site)/, the front page) brings its own header and footer.
 import '#fonts/families';
 import { LIVE_SITE_URL, SEARCHABLE } from '#lib/site';
+import { beforeNavigate } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { page } from '$app/state';
 
 let { children } = $props();
+
+// The game and the map own the whole page while they run (listeners on the window, the pointer lock, the test hook) and
+// can't be taken down in place yet, so going into or out of one is a full page load, as when they were pages of their own
+// (#1268). A link within one page, such as to an #anchor, stays as it is.
+const PLAY_ROUTES = '/(play)/';
+const isPlay = (routeId: string | null | undefined) => routeId?.startsWith(PLAY_ROUTES) ?? false;
+beforeNavigate(({ from, to, cancel, willUnload }) => {
+  if (willUnload || !to) return;
+  if (!isPlay(from?.route.id) && !isPlay(to.route.id)) return;
+  if (from && to.url.pathname === from.url.pathname && to.url.search === from.url.search) return;
+  cancel();
+  location.href = to.url.href;
+});
 
 // The page's own address on the live site, whatever build this is: a preview's copy of a page names the live one, so a search
 // engine that finds the copy credits the original, and a link shared from a preview shows the live page's address
