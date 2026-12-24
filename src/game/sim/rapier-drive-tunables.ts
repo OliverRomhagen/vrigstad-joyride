@@ -41,9 +41,6 @@ export const RAPIER_DRIVE = {
   // the foot brake's input, per 1200 kg so the car brakes the same at any mass (step() scales it): through the tyres it
   // asks more than they hold, so they set the stop, with BRAKE_GRIP_ALONG at about drive()'s BRAKE_MS2 (21)
   BRAKE_PER_1200_KG: 220,
-  // more than the tyres can hold, so they set the stop, at their grip's peak along the wheel (BRAKE_GRIP_ALONG), about
-  // drive()'s DRIVING.BRAKE_MS2 (21; a test pins it)
-  BRAKE_N_PER_UNIT: 144,
   // the tyres and the brakes reach about 0.25 m/s in a step; damage starts at CRASH_MIN_MS (health.ts), so a scrape below
   // it is only heard
   CRASH_DV_MS: 3,
@@ -156,12 +153,6 @@ export function registerRapierDriveTunables(t: Tunables): void {
     min: 20,
     max: 400,
     help: 'the braking force for each 1200 kg of the car’s mass, so the brakes stop it the same at any mass; past about 220 the tyres set the stop',
-  });
-  add('brake-demand', 'BRAKE_N_PER_UNIT', {
-    unit: 'N per unit',
-    min: 20,
-    max: 400,
-    help: 'the foot brake’s force asked of the tyres for each unit of physics.drive.brake; past what they hold, the tyres set the stop',
   });
   add('crash-dv', 'CRASH_DV_MS', {
     unit: 'm/s',

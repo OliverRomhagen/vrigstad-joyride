@@ -37,6 +37,10 @@ const GROUND_TO_CENTRE_M = SUSPENSION_M + WHEEL_RADIUS_M - CONNECT_Y_M;
 const CHASSIS_HALF_H_M = 0.485;
 const EDGE_M = 4; // how far inside the world's edge the car is kept (m), as drive() does
 const G = 9.81;
+// a plain multiplier on brakeInput(), not a force in newtons: physics.drive.brake tunes the braking. Their product asks
+// more than the tyres can hold, so they set the stop, at their grip's peak along the wheel (BRAKE_GRIP_ALONG), about
+// drive()'s DRIVING.BRAKE_MS2 (21; a test pins it)
+const BRAKE_N_PER_UNIT = 144;
 // the car the body was made for, moved further than this (m) from where the body left it, was put there by the game (a
 // respawn, a teleport, another car), so the body is placed there and nothing is read back from it
 const MOVED_BY_GAME_M = 0.5;
@@ -506,7 +510,7 @@ export class RapierDrive {
     const engineN = RAPIER_DRIVE.MASS_KG * a, // all four wheels share the push: on the rear alone it tops out near half the grip, below every car's acc
       // the foot brake on all four wheels, harder on Plåt-Pelle's brakes
       bite = brakeShare(c.parts),
-      brakeN = braking ? brakeInput() * RAPIER_DRIVE.BRAKE_N_PER_UNIT * bite : 0;
+      brakeN = braking ? brakeInput() * BRAKE_N_PER_UNIT * bite : 0;
     // the tyres' grip with the car's parts, as drive()'s. Braking, the brakes' share grips harder along the wheel only:
     // the tyres, not the brake, set how hard the car stops, so the brakes Plåt-Pelle sells stop it shorter, and don't
     // turn it harder
@@ -677,7 +681,7 @@ export class RapierDrive {
     this.host.followDrivenGround?.(this.lastX, this.lastZ);
     ctl.updateVehicle(STEP_S, undefined, CHASSIS_GROUPS);
     if (this.bound) this.gripsOf(this.bound, 1); // its parts as they are now, a part changed on the lift included
-    this.tyres(ctl, body, 0, 0, brakeInput() * RAPIER_DRIVE.BRAKE_N_PER_UNIT, 1);
+    this.tyres(ctl, body, 0, 0, brakeInput() * BRAKE_N_PER_UNIT, 1);
     // the brake only takes away the speed the last step left, and each step's gravity adds some back, so on a slope a
     // parked car would creep (about 1 m a minute on 10%): once it is all but still, it sleeps, which Rapier ends when
     // something hits it, and step() when it is driven

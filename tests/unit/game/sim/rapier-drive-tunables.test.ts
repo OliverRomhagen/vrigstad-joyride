@@ -18,9 +18,8 @@ describe('rapier drive tunables', () => {
     expect(keys).toContain('physics.drive.tyre.assist');
     expect(keys).toContain('physics.drive.overspeed-brake');
     expect(keys).toContain('physics.drive.drift-rear-grip');
-    expect(keys.length).toBe(30);
+    expect(keys.length).toBe(29);
     for (const k of [
-      'brake-demand',
       'crash-dv',
       'flick-yaw',
       'drift-hold-slip',
