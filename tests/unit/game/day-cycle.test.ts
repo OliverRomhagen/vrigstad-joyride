@@ -411,10 +411,20 @@ describe('the real clock (#1677)', () => {
     expect(sunOf(makeRealClock(WINTER_EVENING), { x: 0, y: 0, z: 0, elevationDeg: 0 }).elevationDeg).toBeLessThan(-30);
     expect(night.night).toBe(1);
     expect(night.sun).toBe(0);
-    expect(night.light).toBeLessThan(0.35);
+    expect(night.light).toBeLessThan(0.6); // a sunken sun's
     const day = skyAt(makeRealClock(SUMMER_NOON), makeSky());
     expect(day.night).toBe(0);
     expect(day.sun).toBeGreaterThan(0.9);
+  });
+
+  it('keeps every night under the dusk and over a floor, moonless or under a full moon (#888)', () => {
+    // from 17:00 to 23:00 on 9 December 2026, a new moon, and on the 24th, a full one
+    const lightsOn = (day: number) =>
+      Array.from({ length: 7 }, (_, h) => skyAt(makeRealClock(Date.UTC(2026, 11, day, 16 + h)), makeSky()).light);
+    for (const light of lightsOn(9)) expect(light).toBeCloseTo(0.5, 2);
+    const fullMoon = lightsOn(24);
+    expect(Math.max(...fullMoon)).toBeGreaterThan(0.55);
+    expect(Math.max(...fullMoon)).toBeLessThanOrEqual(0.6);
   });
 
   it('lights the night by the moon when it is up and full, aiming the shadows at it', () => {

@@ -21,9 +21,9 @@ const GLOW_DAY = srgb(0xfff1d0),
 const TOP_NIGHT = srgb(0x060b18),
   HOR_NIGHT = srgb(0x141d30);
 const MOON = lin(0xb8c8ff),
-  HEMI_NIGHT = lin(0x8a9cd0);
+  HEMI_NIGHT = lin(0xccd4e8);
 const GLOW_MOON = srgb(0x8f9bb8);
-const MOON_I = 0.32; // a high full moon's direct light, × the midday sun's
+const MOON_I = 0.22; // a high full moon's direct light, × the midday sun's
 
 /** What the time of day changes in the scene. `sunDir` is shared with the sky dome's shader and the shadow camera. */
 export interface DaylightTargets {
