@@ -7,6 +7,8 @@ import { pointInPolygon, polygonArea, polygonBounds, segmentDistance, vertexCent
 export const BuildingFamily = {
   /** a home, a shop, an apartment block or a landmark: everything the rules below don't pick out */
   HOUSE: 'house',
+  /** a home on a farm */
+  FARMHOUSE: 'farmhouse',
   /** a garage or a shed */
   OUTBUILDING: 'outbuilding',
   BARN: 'barn',
@@ -14,6 +16,10 @@ export const BuildingFamily = {
   INDUSTRIAL: 'industrial',
 } as const;
 export type BuildingFamily = (typeof BuildingFamily)[keyof typeof BuildingFamily];
+
+/** Whether a building of this family is a home, with a front door; one the map doesn't have (undefined) is. */
+export const isHome = (family: BuildingFamily | undefined) =>
+  family === undefined || family === BuildingFamily.HOUSE || family === BuildingFamily.FARMHOUSE;
 
 /** under this it is an outbuilding wherever it stands; up to the next, one when it stands by a building twice its size (m²) */
 const HUT_MAX_M2 = 30,
@@ -81,8 +87,9 @@ export function buildingFamilies(data: Pick<WorldData, 'b' | 'l' | 'labels' | 'p
       !nearLand(LandUse.RESIDENTIAL, s, RESIDENTIAL_NEAR_M) &&
       ((isFar && around.length <= FARM_NEIGHBOURS_MAX) || nearLand(LandUse.FARMLAND, s, FARMLAND_NEAR_M));
     const isFarmhouse = offFarmhouse(s) < Infinity && around.every(o => offFarmhouse(o) >= offFarmhouse(s));
-    if (!isRural || isFarmhouse) return BuildingFamily.HOUSE;
+    if (!isRural) return BuildingFamily.HOUSE;
+    if (isFarmhouse) return BuildingFamily.FARMHOUSE;
     if (s.area >= BARN_MIN_M2) return BuildingFamily.BARN;
-    return s.area < FARMHOUSE_MIN_M2 ? BuildingFamily.OUTBUILDING : BuildingFamily.HOUSE;
+    return s.area < FARMHOUSE_MIN_M2 ? BuildingFamily.OUTBUILDING : BuildingFamily.FARMHOUSE;
   });
 }

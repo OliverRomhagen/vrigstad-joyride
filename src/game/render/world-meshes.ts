@@ -4,8 +4,10 @@
 import * as THREE from 'three';
 import type { BridgeIndex } from '#world/bridges';
 import { doorStreets } from '#world/building-doors';
+import { buildingFamilies } from '#world/building-families';
 import { Surface, type WorldBounds, type WorldData } from '#world/data';
 import type { Heightfield } from '#world/heightfield';
+import { houseStyles } from '#world/house-styles';
 import { BridgeMesh } from '#world/mesh/bridge-mesh';
 import { ParkingMesh } from '#world/mesh/parking-mesh';
 import { RoadRibbons } from '#world/mesh/road-ribbons';
@@ -186,8 +188,16 @@ export function addBuildings(
   const baseCount = D.b.length - addedKeys.length;
   const keys = [...new Array<string>(baseCount).fill(''), ...addedKeys];
   const streetAt = roads && doorStreets(D, roads);
-  const outbuildingDoorsAt = roads && outbuildingDoors(D, roads);
-  return new HouseMeshes(scene, D.b, keys, heightfield, { ...options, baseCount, streetAt, outbuildingDoorsAt });
+  const families = buildingFamilies(D);
+  const outbuildingDoorsAt = roads && outbuildingDoors(D, roads, families);
+  const houseStyleAt = roads && houseStyles(D, roads, families);
+  return new HouseMeshes(scene, D.b, keys, heightfield, {
+    ...options,
+    baseCount,
+    streetAt,
+    outbuildingDoorsAt,
+    houseStyleAt,
+  });
 }
 
 // ---------- streetscape: curbs, pavements, verges, crossings and parking (#187) ----------

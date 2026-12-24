@@ -1,5 +1,5 @@
 import { doorRoll, frontWall } from './building-doors';
-import { BuildingFamily, buildingFamilies } from './building-families';
+import { BuildingFamily, buildingFamilies, isHome } from './building-families';
 import type { BuildingShape, PointXZ } from './buildings';
 import { RoadClass, RoadUse, type WorldData } from './data';
 import type { FurnitureInput } from './furniture/placer';
@@ -184,12 +184,11 @@ type RoadLookup = Pick<FurnitureInput['roads'], 'lines' | 'forEachSegmentNear'>;
  * doors or keep clear of them ask here. A building the builder added is a house. `roll` is the building's doorRoll,
  * which a caller that has kept the one it had before it moved passes in.
  */
-export function outbuildingDoors(data: WorldData, roads: RoadLookup) {
-  const families = buildingFamilies(data),
-    footprints = data.b.map(({ p }) => ({ p, ...polygonBounds(p) }));
+export function outbuildingDoors(data: WorldData, roads: RoadLookup, families = buildingFamilies(data)) {
+  const footprints = data.b.map(({ p }) => ({ p, ...polygonBounds(p) }));
   return (shape: DoorShape, index: number, roll = doorRoll(shape)): OutbuildingDoor[] | null => {
-    const family = families[index] ?? BuildingFamily.HOUSE;
-    if (family === BuildingFamily.HOUSE) return null;
+    const family = families[index];
+    if (isHome(family)) return null;
     const { x, z } = shape.centre,
       halfM = Math.max(...shape.outline.map(p => Math.hypot(p.x - x, p.z - z))),
       isClear = (px: number, pz: number) =>
@@ -207,7 +206,7 @@ export function outbuildingDoors(data: WorldData, roads: RoadLookup) {
     let house: PointXZ | null = null,
       houseM = YARD_HOUSE_M;
     footprints.forEach(({ p }, i) => {
-      if (families[i] !== BuildingFamily.HOUSE) return;
+      if (!isHome(families[i])) return;
       const c = vertexCentre(p),
         m = Math.hypot(c.x - x, c.z - z);
       if (m >= houseM) return;

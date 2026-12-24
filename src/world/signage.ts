@@ -13,6 +13,7 @@ import {
   frontDoor,
   hasHouseTrim,
 } from '#world/building-doors';
+import { buildingFamilies } from '#world/building-families';
 import {
   type BuildingShape,
   forEachBuilding,
@@ -27,6 +28,7 @@ import {
 import { BuildingKind, type Poi, PoiKind, PoiMatch, RoadClass, RoadUse, type WorldData } from '#world/data';
 import type { FurnitureInput } from '#world/furniture/placer';
 import type { Heightfield } from '#world/heightfield';
+import { type HouseStyle, houseStyles } from '#world/house-styles';
 import { OUTBUILDING_FRAME_M, type OutbuildingDoor, outbuildingDoors } from '#world/outbuilding-doors';
 import { segmentDistance, segmentParam } from '#world/polygon';
 import { hashInts } from '#world/random';
@@ -350,6 +352,7 @@ function doorSpans(
   facade: Facade,
   streetOf: ReturnType<typeof doorStreets>,
   own: readonly OutbuildingDoor[] | null,
+  style: HouseStyle,
 ): DoorSpan[] {
   const span = (door: { x: number; z: number }, width: number, top: number): DoorSpan[] => {
     const at = doorOnFacade(door, facade);
@@ -359,7 +362,7 @@ function doorSpans(
     return own.flatMap(d => span(d, d.widthM + 2 * OUTBUILDING_FRAME_M, shape.hi + d.heightM + OUTBUILDING_FRAME_M));
   const door = hasHouseTrim(shape) ? frontDoor(shape, streetOf(shape.building.p), doorRoll(shape)) : null;
   if (!door) return [];
-  const canopy = doorCanopy(shape, door); // over the door, so a sign goes over that, and clears its width
+  const canopy = doorCanopy(shape, door, style); // over the door, so a sign goes over that, and clears its width
   return span(
     door,
     canopy ? Math.max(DOOR_FRAME_W_M, CANOPY_W_M) : DOOR_FRAME_W_M,
@@ -407,7 +410,9 @@ export function planSigns(data: WorldData, heightfield: Pick<Heightfield, 'heigh
   });
   const signs: Sign[] = [],
     streetOf = doorStreets(data, roads), // the street each door faces, as the render code asks it
-    outbuildingDoorsOf = outbuildingDoors(data, roads);
+    families = buildingFamilies(data),
+    outbuildingDoorsOf = outbuildingDoors(data, roads, families),
+    styleOf = houseStyles(data, roads, families);
   let bi = -1;
   forEachBuilding(data, heightfield, shape => {
     bi++;
@@ -426,7 +431,7 @@ export function planSigns(data: WorldData, heightfield: Pick<Heightfield, 'heigh
           y0: y,
           hh: height,
         })
-      : doorClearance(shape, doorSpans(shape, facade, streetOf, outbuildingDoorsOf(shape, bi)));
+      : doorClearance(shape, doorSpans(shape, facade, streetOf, outbuildingDoorsOf(shape, bi), styleOf(shape, bi)));
     const seen = new Set<string>();
     const chosen = list
       .map(pi => ({ pi, p: pois[pi], sign: signFor(pois[pi]) as NonNullable<ReturnType<typeof signFor>> }))

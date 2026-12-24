@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   CANOPY_BASE_M,
-  CANOPY_RISE_M,
-  CanopyKind,
   doorAlong,
   doorCanopy,
   doorStreets,
+  frontDoor,
   frontWall,
   nearestStreetPoint,
 } from '#world/building-doors';
@@ -13,6 +12,8 @@ import { PLINTH_TOP_M } from '#world/buildings';
 import { BuildingKind, type Road, RoadClass, RoadUse } from '#world/data';
 import { houseFronts } from '#world/furniture/houses';
 import { Heightfield } from '#world/heightfield';
+import { HouseStyle } from '#world/house-styles';
+import { pointInPolygon } from '#world/polygon';
 import { RoadNetwork } from '#world/roads';
 import { centred, makeWorld } from './fixture';
 
@@ -128,42 +129,86 @@ describe('doorStreets', () => {
 });
 
 describe('doorCanopy', () => {
-  // a house's shape as the canopy reads it, standing at (x, 0) with walls `wallTop` m up from a flat ground at 0
-  const shape = (x: number, wallTop: number, gabled: boolean) =>
+  // the ring's house 200 m along for each x, its walls `wallTop` m up from a flat ground at 0; `drop` is how far the
+  // roof's edge is under the wall's top where it runs on past the wall
+  const shape = (x: number, wallTop: number, gabled: boolean, drop = 0) =>
     ({
-      ring: ring,
+      ring,
       yAt: () => wallTop,
+      roofY: () => wallTop - drop,
       hi: 0,
       building: { p: [], h: 5, k: 0, ...(gabled ? { g: {} } : {}) },
       centre: { x, z: 0 },
     }) as unknown as Parameters<typeof doorCanopy>[0];
+  const door = frontDoor(
+    { ring, winding: -1, yAt: () => 6, hi: 0, area: 80 } as unknown as Parameters<typeof frontDoor>[0],
+    { x: 5, z: 30 },
+    0.5,
+  )!;
+  const canopy = (x: number, wallTop: number, style: HouseStyle, gabled = true, drop = 0) =>
+    doorCanopy(shape(x, wallTop, gabled, drop), door, style);
   const xs = Array.from({ length: 400 }, (_, i) => i * 3.7);
-  const wallFor = (kind: CanopyKind) => PLINTH_TOP_M + CANOPY_BASE_M + CANOPY_RISE_M[kind] + 0.2;
+  const with1 = xs.find(x => canopy(x, 6, HouseStyle.RURAL))!; // a house whose roll gives it a canopy
+  const base = PLINTH_TOP_M + CANOPY_BASE_M;
 
-  it('is gabled over a house with a ridge and flat over one without', () => {
-    expect(
-      xs.map(x => doorCanopy(shape(x, 6, true), { wall: 1 })).filter(c => c && c.kind !== CanopyKind.GABLE),
-    ).toEqual([]);
-    expect(
-      xs.map(x => doorCanopy(shape(x, 6, false), { wall: 1 })).filter(c => c && c.kind !== CanopyKind.FLAT),
-    ).toEqual([]);
+  it("follows the house's style, and is a slab on any house without a ridge", () => {
+    const kinds = (gabled: boolean) =>
+      Object.values(HouseStyle).map(s => new Set(xs.flatMap(x => canopy(x, 6, s, gabled)?.kind ?? [])));
+    expect(Object.values(HouseStyle)).toEqual(['traditional', 'suburban', 'rural', 'centre']);
+    expect(kinds(true)).toEqual(['porch', 'slab', 'gable', 'slab'].map(k => new Set([k])));
+    expect(kinds(false)).toEqual(new Array(4).fill(new Set(['slab'])));
   });
 
   it('leaves about a quarter of the houses with only the stoop, the same ones every time', () => {
-    const none = xs.filter(x => !doorCanopy(shape(x, 6, true), { wall: 1 }));
+    const none = xs.filter(x => !canopy(x, 6, HouseStyle.TRADITIONAL));
     expect(none.length / xs.length).toBeGreaterThan(0.18);
     expect(none.length / xs.length).toBeLessThan(0.32);
-    expect(xs.filter(x => !doorCanopy(shape(x, 6, true), { wall: 1 }))).toEqual(none);
+    expect(xs.filter(x => !canopy(x, 6, HouseStyle.TRADITIONAL))).toEqual(none);
   });
 
-  it('is dropped, never scaled down, where it does not fit under the eave', () => {
-    const x = xs.find(v => doorCanopy(shape(v, 6, true), { wall: 1 }))!;
-    const wall = wallFor(CanopyKind.GABLE);
-    expect(doorCanopy(shape(x, wall + 0.01, true), { wall: 1 })).not.toBeNull();
-    expect(doorCanopy(shape(x, wall - 0.01, true), { wall: 1 })).toBeNull();
-    // a flat slab is thinner, so it fits where a gabled one doesn't
-    expect(doorCanopy(shape(x, wallFor(CanopyKind.FLAT) + 0.01, false), { wall: 1 })).toMatchObject({
-      kind: CanopyKind.FLAT,
-    });
+  it('gets its lower rise where the higher one does not fit under the eave, and is dropped where neither does', () => {
+    const drop = 0.2; // so the board at the roof's edge ends 0.35 m under the wall's top, and the canopy 0.05 m under that
+    const rise = (room: number) => canopy(with1, base + room + 0.4, HouseStyle.TRADITIONAL, true, drop)?.riseM;
+    expect(rise(0.51)).toBe(0.5);
+    expect(rise(0.49)).toBe(0.3);
+    expect(rise(0.29)).toBeUndefined();
+    // a slab is thinner, so it fits where a gabled one doesn't
+    expect(canopy(with1, base + 0.13 + 0.4, HouseStyle.SUBURBAN, true, drop)).toMatchObject({ kind: 'slab' });
+    // without a ridge there is no eave, only the wall's top
+    expect(canopy(with1, base + 0.12 + 0.21, HouseStyle.SUBURBAN, false)).not.toBeNull();
+    expect(canopy(with1, base + 0.12 + 0.19, HouseStyle.SUBURBAN, false)).toBeNull();
+  });
+
+  // an L: its door wall along z = 0, from x = 0 to 12, and a wing whose side leans out over that wall by `lean` m
+  const wing = (lean: number) =>
+    [
+      [0, 0],
+      [0, 8],
+      [18, 8],
+      [18, -6],
+      [12 - lean, -3],
+      [12, 0],
+    ].map(([x, z]) => ({ x, z }));
+  it("keeps the stoop, and so the door, off the house's other wing", () => {
+    const doorOn = (lean: number, roll: number) =>
+      frontDoor(
+        { ring: wing(lean), winding: -1, yAt: () => 6, hi: 0, area: 180 } as unknown as Parameters<typeof frontDoor>[0],
+        { x: 2, z: -10 },
+        roll,
+      )!;
+    const spots = (lean: number) => new Set([0, 0.25, 0.5, 0.75, 0.99].map(roll => doorOn(lean, roll).x));
+    expect(spots(20).size).toBeLessThan(spots(0).size); // the leaning wing takes a spot
+    const p = wing(20).flatMap(v => [v.x, v.z]);
+    for (const x of spots(20)) for (const s of [-0.8, 0.8]) expect(pointInPolygon(p, x + s, -0.5)).toBe(false);
+  });
+  it("is dropped where it would reach into the house's other wing", () => {
+    const at = (x: number) =>
+      doorCanopy(
+        { ...shape(with1, 6, true), ring: wing(15) },
+        { x, z: 0, nx: 0, nz: -1, wall: 5, along: 12 - x },
+        HouseStyle.RURAL,
+      );
+    expect(at(4)).not.toBeNull();
+    expect(at(8)).toBeNull(); // the wing's side is at x = 6.5 as far out as the canopy reaches
   });
 });
