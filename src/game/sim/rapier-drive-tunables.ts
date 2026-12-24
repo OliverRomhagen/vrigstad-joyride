@@ -30,11 +30,9 @@ export const RAPIER_DRIVE = {
   // the chassis box's centre above the body's centre: its top is the roof a rolled car rests on
   CHASSIS_OFFSET_Y_M: 0.185,
   // the centre of mass above the body's centre (m): lower, and a sideways pull at the tyres has less leverage to roll the
-  // car. The body's centre sits 0.73 m above the ground, so -0.2 puts the centre of mass 0.53 m up, as a real car's,
-  // with a rollover threshold near 1.3 g against the tyres' 1.05: forces applied at the contact patches roll the body far
-  // more than the old connection-point seam did, which sat at 0.05
-  // -0.3 (0.43 m up, the chassis box's floor) for the tyres' 1.45: at -0.2 the car would roll over near 1.3 g, below
-  // what they now grip; here near 1.6 g
+  // car (forces applied at the contact patches roll the body far more than the old connection-point seam did). The body's
+  // centre sits 0.73 m above the ground, so -0.3 puts it 0.43 m up, at the chassis box's floor: the car rolls over near
+  // 1.6 g, above the tyres' 1.45 grip; at -0.2, a real car's 0.53 m, it would roll near 1.3 g, below what they grip
   CENTRE_OF_MASS_Y_M: -0.3,
   // Rapier's vehicle examples' value, not separately measured here
   SUSPENSION_STIFFNESS: 24,

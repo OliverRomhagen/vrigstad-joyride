@@ -2,10 +2,10 @@
 // and the ported drive-v5 tyre model (sim/tyre.ts, #1997). Its chassis is a dynamic body in the shared Rapier world
 // (PhysicsWorld, built by rapier-lab.ts), on that world's ground, concave house walls and props (mailboxes, bins, fence
 // panels), so it can knock them over; the shared world is the one stepper (rapier-run.ts). step() runs the vehicle
-// controller once for its suspension and wheel ray-casts, then applies the tyre model's per-wheel forces itself; it reads
-// back the previous step's pose with a one-step lag (the mesh is drawn from the live body via poseOf). The world comes in
-// as a DriveHost: production hands it the shared PhysicsWorld, tests a bare world. Traffic, police and crashes stay on
-// the old model. Pure: no three.js, no DOM. Rapier comes in as an argument: the module the shared world loaded (loadRapier
+// controller once for its suspension and wheel ray-casts, then applies the tyre model's per-wheel forces itself; readBack()
+// writes the body's pose into the car after the shared world steps, and the mesh is drawn between the body's last two
+// poses (drawnPose). The world comes in as a DriveHost: production hands it the shared PhysicsWorld, tests a bare world.
+// The car reports its own crashes (deps.crash); traffic and police stay on the old model. Pure: no three.js, no DOM. Rapier comes in as an argument: the module the shared world loaded (loadRapier
 // in rapier-lab.ts).
 import type * as RAPIER from '@dimforge/rapier3d-compat';
 import { STEP_S } from '#game/sim/fixed-step';
@@ -338,7 +338,7 @@ export class RapierDrive {
     this.fresh = false;
   }
 
-  /** The player's car this step: drives it with the intents, and writes back where Rapier put it last step. */
+  /** The player's car this step: drives it with the intents, from where the read-back after the last world step put it. */
   step(c: Car, thr: number, steer: number, brake: boolean, _dt: number) {
     this.stepped = true; // driven: where the game put the car, it is placed below, not let go
     this.readBack();
