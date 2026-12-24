@@ -13,7 +13,7 @@ describe('the shovel', () => {
     expect(inv.held).toBeNull();
   });
 
-  it('lies along −z from its grip, and the other hand holds it on the shaft', () => {
+  it('lies along −z from its grip, and your hand holds it on the shaft', () => {
     const ends = SHOVEL_PARTS.map(([, , sz, , , z]) => z - sz / 2);
     expect(Math.max(...SHOVEL_PARTS.map(([, , sz, , , z]) => z + sz / 2))).toBeLessThan(0.02); // nothing behind the grip
     expect(Math.min(...ends)).toBeCloseTo(-1.23, 2); // the blade's edge, where the leaning shovel stands (pickup-props.ts)

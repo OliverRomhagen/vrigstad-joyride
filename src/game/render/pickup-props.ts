@@ -26,7 +26,7 @@ const madeModels = new Map<string, HeldModel>();
 /**
  * An item's model: its geometry, built once for the page's life with its ink baked at once, so one taken out mid-game
  * shows with its ink from its first frame and the shared paint material doesn't rebuild its shader for it then; and
- * where the other hand holds it. Null for an item with no model of its own (the weapons are drawn by shot-fx.ts).
+ * where your hand holds it. Null for an item with no model of its own (the weapons are drawn by shot-fx.ts).
  */
 export function heldModel(item: string): HeldModel | null {
   const made = madeModels.get(item);

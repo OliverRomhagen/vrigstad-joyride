@@ -928,7 +928,7 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('E takes the shovel leaning by Torget into both hands, H puts it away and takes it out, and its plate follows (#339)', async ({
+  test('E takes the shovel leaning by Torget into your hand, H puts it away and takes it out, and its plate follows (#339)', async ({
     page,
   }, testInfo) => {
     const errors = watchErrors(page);

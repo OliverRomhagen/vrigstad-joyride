@@ -1,11 +1,11 @@
-// The shovel (#339): the first item you hold in both hands, and later what you dig with (#340) and the first melee
+// The shovel (#339): the first item you carry in your hand, and later what you dig with (#340) and the first melee
 // weapon (#341). Its item, its model as boxes (from the tier 1 draft in docs/plans/paintball-pistol/pickadoll-model.ts)
 // and where it leans waiting for you. Plain data: no three.js, no DOM.
 import type { BoxPart } from '#game/box-part';
 import { type ItemDef, ItemKind } from './inventory';
 import type { Pickup } from './pickups';
 
-/** The shovel as an item: a tool, owned once, held in both hands; it goes in your pocket as you get into a car. */
+/** The shovel as an item: a tool, owned once, carried in your right hand; it goes in your pocket as you get into a car. */
 export const SHOVEL: ItemDef = { id: 'shovel', name: 'Shovel', kind: ItemKind.TOOL, holdable: true };
 
 const ASH = '#d9c39a',
