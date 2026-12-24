@@ -345,9 +345,12 @@ export const lake = definePatch({
     'wave-b': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.7, depth: 0.5 },
     // the slap's band opens with the wave, the same pace again so it stays in step
     'wave-bright': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.7, depth: 300 },
-    // the drain: the same pace, the other way round, so it peaks as the slap has fallen
+    // the drain: the same pace, the other way round, so it peaks as the slap has fallen. Three gains, not two, so its
+    // peak is narrow and each wave ends near silence: squared and at a quarter, it filled the slap's trough, and a set
+    // was a steady "shh-hss", close to panting
     'drain-a': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.7, depth: -0.5 },
     'drain-b': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.7, depth: -0.5 },
+    'drain-c': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.7, depth: -0.5 },
     // one wander moves every wave LFO's pace alike, so they stay in step as it wanders
     'wave-wander': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.05, depth: 0.15 },
     slap: { kind: KIND.NOISE, colour: NOISE.PINK },
@@ -358,7 +361,8 @@ export const lake = definePatch({
     'drain-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 1100, q: 2 },
     'drain-rise': { kind: KIND.GAIN, gain: 0.5 },
     'drain-swell': { kind: KIND.GAIN, gain: 0.5 },
-    'drain-level': { kind: KIND.GAIN, gain: 0.25 },
+    'drain-tail': { kind: KIND.GAIN, gain: 0.5 },
+    'drain-level': { kind: KIND.GAIN, gain: 0.1 },
     // the sets: two slow swells at paces that never line up, each opening a gain from 0 to 1, so waves come in while
     // both are up and the lake is still while either is down, no two sets alike. (The patch checks keep a filter at
     // 10 Hz and up, too quick for a rumble to make sets of.)
@@ -382,6 +386,7 @@ export const lake = definePatch({
     { from: 'wave-wander', to: 'wave-bright', knob: KNOB.RATE_HZ },
     { from: 'wave-wander', to: 'drain-a', knob: KNOB.RATE_HZ },
     { from: 'wave-wander', to: 'drain-b', knob: KNOB.RATE_HZ },
+    { from: 'wave-wander', to: 'drain-c', knob: KNOB.RATE_HZ },
     { from: 'slap', to: 'slap-band' },
     { from: 'wave-bright', to: 'slap-band', knob: KNOB.CUTOFF_HZ },
     { from: 'slap-band', to: 'slap-rise' },
@@ -394,7 +399,9 @@ export const lake = definePatch({
     { from: 'drain-a', to: 'drain-rise', knob: KNOB.GAIN },
     { from: 'drain-rise', to: 'drain-swell' },
     { from: 'drain-b', to: 'drain-swell', knob: KNOB.GAIN },
-    { from: 'drain-swell', to: 'drain-level' },
+    { from: 'drain-swell', to: 'drain-tail' },
+    { from: 'drain-c', to: 'drain-tail', knob: KNOB.GAIN },
+    { from: 'drain-tail', to: 'drain-level' },
     { from: 'drain-level', to: 'sets-gate' },
     { from: 'sets-a', to: 'sets-gate', knob: KNOB.GAIN },
     { from: 'sets-gate', to: 'sets-hold' },
@@ -405,11 +412,16 @@ export const lake = definePatch({
     ...PLACE_WIRES,
   ],
   isLoop: true,
+  // the sets' paces rolled each visit, so no two visits to the shore play the same sets
+  variation: [
+    { module: 'sets-a', knob: KNOB.RATE_HZ, share: 0.3 },
+    { module: 'sets-b', knob: KNOB.RATE_HZ, share: 0.3 },
+  ],
   controls: [
     {
       label: 'wave pace',
       help: 'how often a wave comes in: slow is a calm lake, quick a windy one',
-      targets: (['wave-a', 'wave-b', 'wave-bright', 'drain-a', 'drain-b'] as const).map(module => ({
+      targets: (['wave-a', 'wave-b', 'wave-bright', 'drain-a', 'drain-b', 'drain-c'] as const).map(module => ({
         module,
         knob: KNOB.RATE_HZ,
         from: 0.4,
@@ -424,12 +436,12 @@ export const lake = definePatch({
     {
       label: 'drain',
       help: 'how loud the water runs back between the stones after each wave',
-      targets: [{ module: 'drain-level', knob: KNOB.GAIN, from: 0, to: 0.6 }],
+      targets: [{ module: 'drain-level', knob: KNOB.GAIN, from: 0, to: 0.3 }],
     },
   ],
-  // as loud on average as the old lake was liked at (−53 at the shore): the waves' peaks are well over it, and the
-  // silences between them under
-  mix: bedMix(-20),
+  // 5 dB under the old lake's average (−53 at the shore, where it was liked): a wave's top in a full set is about 14 dB
+  // over the average, and a pulsed bed sounds louder than a steady one at the same average
+  mix: bedMix(-25),
 });
 
 // Wind over open ground: a soft hiss of air over a little low roar, under a low-pass that opens as the wind gets up,
