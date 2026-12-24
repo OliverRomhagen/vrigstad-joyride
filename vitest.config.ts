@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig } from 'vitest/config';
 
-// Separate from vite.config.ts, whose root is src/ and whose single-file plugin the tests don't need.
+// Separate from vite.config.ts, whose root is src/ and whose page build the tests don't need.
 export default defineConfig({
   // one tsconfig for every file: a test that imports wiki/ code would otherwise be compiled with wiki/tsconfig.json,
   // whose `$app/tsconfig` exists only once the wiki has run `svelte-kit sync`, which the unit job doesn't do

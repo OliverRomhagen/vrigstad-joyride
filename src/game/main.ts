@@ -1415,7 +1415,7 @@ const startRapier = () => loader.track(LoadPartId.COLLISION, COLLISION_PART, sim
   rapierLab = s;
   // the Rapier car drives in this same world (?lab=rapier-drive): chained off its readiness; if it failed, the car stays on drive()
   if (lab.on('rapier-drive'))
-    Promise.all([import('./rapier-drive'), loadRapier()])   // the Rapier the shared world loaded, not a second copy
+    Promise.all([labLoad(import('./rapier-drive')), loadRapier()])   // the Rapier the shared world loaded, not a second copy
       .then(([m, { R }]) => {
         const host = rapierLab?.world;
         if (host) rapierDrive = m.makeRapierDrive(R, host, { heightAt: hAt, bounds: BOUNDS, surfaceAt: (x, z) => roads.surfaceAt(x, z) });

@@ -46,8 +46,8 @@ export const COLLISION_FAILED = 'Playing with simpler collisions';
 export const CAR_MODELS_PART: LoadPartInfo = { line: 'Loading car models…', need: LoadNeed.OPTIONAL };
 export const CAR_MODELS_FAILED = 'Some cars are drawn as simple shapes';
 
-/** The code of each lab experiment switched on, a file of its own fetched after the page (#1267); an experiment that fails is left out. */
-export const LAB_PART: LoadPartInfo = { line: 'Loading lab experiments…', need: LoadNeed.OPTIONAL };
+/** The code of the lab experiments switched on, files of their own fetched after the page (#1267), counted by file, not by experiment; one that fails is left out. */
+export const LAB_PART: LoadPartInfo = { line: 'Loading lab files…', need: LoadNeed.OPTIONAL };
 export const LAB_FAILED = 'A lab experiment failed to load';
 
 /** The jokes under the line, a new one every JOKE_S, shuffled, none again until all have shown. */
