@@ -37,9 +37,6 @@ const GROUND_TO_CENTRE_M = SUSPENSION_M + WHEEL_RADIUS_M - CONNECT_Y_M;
 const CHASSIS_HALF_H_M = 0.485;
 const EDGE_M = 4; // how far inside the world's edge the car is kept (m), as drive() does
 const G = 9.81;
-// the foot brake's force demand through the tyres (N per unit of brakeInput()): more than they can hold, so the tyres set
-// the stop, at their grip's peak along the wheel (BRAKE_GRIP_ALONG), about drive()'s DRIVING.BRAKE_MS2 (21; a test pins it)
-const BRAKE_N_PER_UNIT = 144;
 // the car the body was made for, moved further than this (m) from where the body left it, was put there by the game (a
 // respawn, a teleport, another car), so the body is placed there and nothing is read back from it
 const MOVED_BY_GAME_M = 0.5;
@@ -49,21 +46,6 @@ const PARKED_RAD_S = 0.05;
 const _edge = { x: 0, z: 0 };
 // below this forward speed, or backing up, the car isn't sliding, as far as the camera is concerned (m/s)
 const SLIP_FROM_MS = 1;
-// a change in the body's speed along the ground over one world step past this is a hit, not the tyres or the brakes,
-// which reach about 0.25 m/s in a step (m/s); damage starts at CRASH_MIN_MS (health.ts), so a scrape below it is only heard
-const CRASH_DV_MS = 3;
-// the share of drive()'s FLICK_SPIN a flick adds to the body's yaw, on top of what the tyres turn it by
-const FLICK_YAW_SHARE = 0.5;
-// after a slide or a flick: how far open it is (rad, between the nose and the way the car goes) before the rear's grip
-// starts coming back, and when it has all of it back: past drive()'s DRIFT_MAX_SLIP (1), where a held slide sits, so a
-// slide let go there comes back over RECOVER_S, as drive()'s, and only one opening further, toward a spin, is caught
-const DRIFT_HOLD_SLIP_RAD = 0.9;
-const DRIFT_FULL_SLIP_RAD = 1.3;
-// how hard a slide opened to DRIFT_FULL_SLIP_RAD is damped toward its line after it ends (1/s)
-const DRIFT_YAW_DAMPING = 8;
-// how far open a slide is when it charges a turbo (rad): half the hold angle, so a slide held there charges, where drive()
-// counts from 0.25 of its wider slide
-const DRIFT_CHARGE_SLIP_RAD = 0.15;
 // out of a held slide, the slip past this (rad) is turned back toward the nose as drive()'s grip turns it: about the
 // tyres' peak slip angle, so a gripping car's own slip is the tyres' and only a slide is helped out of
 const LINE_ASSIST_FROM_RAD = 0.12;
@@ -105,6 +87,17 @@ const _force = { along: 0, lateral: 0 };
 const _lv = { x: 0, y: 0, z: 0 };
 const _av = { x: 0, y: 0, z: 0 };
 const _com = { x: 0, y: 0, z: 0 };
+// what the body's place and turn are read into, and a vector handed to Rapier: the binding makes an object for each read
+// or argument otherwise
+const _t = { x: 0, y: 0, z: 0 };
+const _q = { x: 0, y: 0, z: 0, w: 1 };
+const _v = { x: 0, y: 0, z: 0 };
+const setVec = (out: Vec3, x: number, y: number, z: number) => {
+  out.x = x;
+  out.y = y;
+  out.z = z;
+  return out;
+};
 // the four wheels' impulses and contact points: computed from one body state, then applied together, so wheel order
 // can't bias the result
 const _imp = [
@@ -260,15 +253,15 @@ export class RapierDrive {
     }
     if (this.body && c && Math.hypot(c.x - this.lastX, c.z - this.lastZ) <= MOVED_BY_GAME_M) {
       const body = this.body;
-      let t = body.translation();
-      const h = headingOf(body.rotation());
+      let t = body.translation(_t);
+      const h = headingOf(body.rotation(_q));
       // as drive() keeps the car inside the world: past the terrain's edge there is no ground, and the body would fall
       _edge.x = t.x;
       _edge.z = t.z;
       clampInside(this.deps.bounds, _edge, EDGE_M);
       if (_edge.x !== t.x || _edge.z !== t.z) {
-        body.setTranslation({ x: _edge.x, y: t.y, z: _edge.z }, true);
-        t = body.translation();
+        body.setTranslation(setVec(_v, _edge.x, t.y, _edge.z), true);
+        t = body.translation(_t);
       }
       c.x = this.lastX = t.x;
       c.z = this.lastZ = t.z;
@@ -295,7 +288,7 @@ export class RapierDrive {
           hit =
             Math.hypot(lv.x - this.speedAfter.x, lv.z - this.speedAfter.z) +
             (Math.abs(body.angvel(_av).y - this.speedAfter.yaw) * c.T.lengthM) / 2;
-        if (hit > CRASH_DV_MS) {
+        if (hit > RAPIER_DRIVE.CRASH_DV_MS) {
           this.drift = this.loose = this.boost = 0; // a hit ends the slide, and the turbo with it, as a wall does in drive()
           this.deps.crash?.(c, this.carTouching(body), hit, t, Math.hypot(this.speedAfter.x, this.speedAfter.z));
         }
@@ -338,7 +331,7 @@ export class RapierDrive {
     const body = this.body;
     if (!body) return;
     copyPose(this.lastPose, this.nowPose);
-    copyPose(this.nowPose, body.translation(), body.rotation());
+    copyPose(this.nowPose, body.translation(_t), body.rotation(_q));
     if (this.fresh) copyPose(this.lastPose, this.nowPose); // just placed: nothing to come from
     this.fresh = false;
   }
@@ -427,27 +420,30 @@ export class RapierDrive {
       ) {
         this.loose = Math.min(DRIVING.RECOVER_S, this.loose + DRIVING.FLICK_LOOSE);
         const av = body.angvel(_av),
-          spin = FLICK_YAW_SHARE * DRIVING.FLICK_SPIN * (this.loose / DRIVING.RECOVER_S);
-        body.setAngvel({ x: av.x, y: av.y - d * spin, z: av.z }, true); // the body's turn about y is π − h, so h grows as it falls
+          spin = RAPIER_DRIVE.FLICK_YAW_SHARE * DRIVING.FLICK_SPIN * (this.loose / DRIVING.RECOVER_S);
+        _av.y = av.y - d * spin; // the body's turn about y is π − h, so h grows as it falls
+        body.setAngvel(_av, true);
       }
       c.flickHeld = d === c.flickDir && c.flickT < DRIVING.FLICK_S ? c.flickHeld + STEP_S : 0;
       c.flickDir = d;
       c.flickT = 0;
     }
-    if (this.drift && Math.abs(c.slip) > DRIFT_CHARGE_SLIP_RAD) this.charge += STEP_S;
+    if (this.drift && Math.abs(c.slip) > RAPIER_DRIVE.DRIFT_CHARGE_SLIP_RAD) this.charge += STEP_S;
     this.boost = c.wet ? 0 : Math.max(0, this.boost - STEP_S);
     this.loose = Math.max(0, this.loose - STEP_S);
     if (!brake) this.brakeSpent = false;
     const braking = brake && !this.drift && !this.brakeSpent; // the brake isn't used while sliding, as in drive()
     // the rear's sideways grip: a share while it slides (the slide's own turn and line are drive()'s, below), coming back
-    // over RECOVER_S after, and as the slide left opens past DRIFT_HOLD_SLIP_RAD, all of it at DRIFT_FULL_SLIP_RAD
+    // over RECOVER_S after, and as the slide left opens past RAPIER_DRIVE.DRIFT_HOLD_SLIP_RAD, all of it at DRIFT_FULL_SLIP_RAD
     const low = RAPIER_DRIVE.DRIFT_REAR_GRIP,
+      hold = RAPIER_DRIVE.DRIFT_HOLD_SLIP_RAD,
       // the slide's own angle, not c.slip, which the camera's cap holds at DRIFT_MAX_SLIP
       lvNow = body.linvel(_lv),
       rawSlip = Math.hypot(lvNow.x, lvNow.z) < SLIP_FROM_MS ? 0 : wrapAngle(c.h - Math.atan2(lvNow.x, -lvNow.z)),
       opened = Math.max(
         0,
-        Math.min(1, (Math.abs(rawSlip) - DRIFT_HOLD_SLIP_RAD) / (DRIFT_FULL_SLIP_RAD - DRIFT_HOLD_SLIP_RAD)),
+        // a tuned full angle at or below the hold angle would divide by nothing
+        Math.min(1, (Math.abs(rawSlip) - hold) / Math.max(0.01, RAPIER_DRIVE.DRIFT_FULL_SLIP_RAD - hold)),
       ),
       held = low + (1 - low) * opened * opened * (3 - 2 * opened),
       // after a slide or a flick the hold stays too, or the rear lets go just as the turbo fires
@@ -469,20 +465,20 @@ export class RapierDrive {
     this.host.followDrivenGround?.(c.x, c.z);
     ctl.updateVehicle(STEP_S, undefined, CHASSIS_GROUPS);
     if (this.shove.x !== 0 || this.shove.z !== 0) {
-      body.applyImpulse({ x: RAPIER_DRIVE.MASS_KG * this.shove.x, y: 0, z: RAPIER_DRIVE.MASS_KG * this.shove.z }, true);
+      body.applyImpulse(setVec(_v, RAPIER_DRIVE.MASS_KG * this.shove.x, 0, RAPIER_DRIVE.MASS_KG * this.shove.z), true);
       this.shove.x = this.shove.z = 0;
     }
     const { pull } = this,
       isPulled = pull.ax !== 0 || pull.az !== 0;
     if (isPulled)
       body.applyImpulse(
-        { x: RAPIER_DRIVE.MASS_KG * pull.ax * STEP_S, y: 0, z: RAPIER_DRIVE.MASS_KG * pull.az * STEP_S },
+        setVec(_v, RAPIER_DRIVE.MASS_KG * pull.ax * STEP_S, 0, RAPIER_DRIVE.MASS_KG * pull.az * STEP_S),
         true,
       );
     // a slide left opened past its hold angle is damped toward its line, so it settles instead of spinning out; a held
     // slide's turn is set outright, below
     body.setAngularDamping(
-      RAPIER_DRIVE.ANGULAR_DAMPING + (!this.drift && this.loose > 0 ? DRIFT_YAW_DAMPING * opened : 0),
+      RAPIER_DRIVE.ANGULAR_DAMPING + (!this.drift && this.loose > 0 ? RAPIER_DRIVE.DRIFT_YAW_DAMPING * opened : 0),
     );
     // the longitudinal demand of drive()'s engine formula, in newtons
     let a = 0;
@@ -510,7 +506,7 @@ export class RapierDrive {
     const engineN = RAPIER_DRIVE.MASS_KG * a, // all four wheels share the push: on the rear alone it tops out near half the grip, below every car's acc
       // the foot brake on all four wheels, harder on Plåt-Pelle's brakes
       bite = brakeShare(c.parts),
-      brakeN = braking ? brakeInput() * BRAKE_N_PER_UNIT * bite : 0;
+      brakeN = braking ? brakeInput() * RAPIER_DRIVE.BRAKE_N_PER_UNIT * bite : 0;
     // the tyres' grip with the car's parts, as drive()'s. Braking, the brakes' share grips harder along the wheel only:
     // the tyres, not the brake, set how hard the car stops, so the brakes Plåt-Pelle sells stop it shorter, and don't
     // turn it harder
@@ -537,7 +533,7 @@ export class RapierDrive {
         );
       if (now > 0.1 && want > now) {
         const k = (RAPIER_DRIVE.MASS_KG * (want - now)) / now;
-        body.applyImpulse({ x: lv.x * k, y: 0, z: lv.z * k }, true);
+        body.applyImpulse(setVec(_v, lv.x * k, 0, lv.z * k), true);
       }
       // on the ground only: in the air there is nothing to turn the line on, and a body bent in flight reads as wrong
       if (grounded) this.holdSlide(c, body, steer);
@@ -627,10 +623,11 @@ export class RapierDrive {
       target = Math.sign(want) * Math.min(Math.abs(want), most / v);
     this.yawCmd += (target - this.yawCmd) * Math.min(1, RAPIER_DRIVE.DRIFT_YAW_RESPONSE * STEP_S);
     const av = body.angvel(_av);
-    body.setAngvel({ x: av.x, y: -this.yawCmd, z: av.z }, true); // set, not pushed: a push would lag by what the tyres turn back
+    av.y = -this.yawCmd; // set, not pushed: a push would lag by what the tyres turn back
+    body.setAngvel(av, true);
     // the line, turned toward where the nose is at the step's end as drive()'s grip turns it, never past its cap, and only
     // ever closer to the nose, so this helps the tyres and never fights them
-    const h1 = headingOf(body.rotation()) + this.yawCmd * STEP_S,
+    const h1 = headingOf(body.rotation(_q)) + this.yawCmd * STEP_S,
       vh = Math.atan2(lv.x, -lv.z),
       slip0 = wrapAngle(h1 - vh),
       cap = c.T.drift?.maxSlipRad ?? DRIVING.DRIFT_MAX_SLIP,
@@ -645,7 +642,9 @@ export class RapierDrive {
       dx *= room / dv;
       dz *= room / dv;
     }
-    body.setLinvel({ x: lv.x + dx, y: lv.y, z: lv.z + dz }, true);
+    lv.x += dx;
+    lv.z += dz;
+    body.setLinvel(lv, true);
   }
 
   /**
@@ -671,7 +670,7 @@ export class RapierDrive {
     this.host.followDrivenGround?.(this.lastX, this.lastZ);
     ctl.updateVehicle(STEP_S, undefined, CHASSIS_GROUPS);
     if (this.bound) this.gripsOf(this.bound, 1); // its parts as they are now, a part changed on the lift included
-    this.tyres(ctl, body, 0, 0, brakeInput() * BRAKE_N_PER_UNIT, 1);
+    this.tyres(ctl, body, 0, 0, brakeInput() * RAPIER_DRIVE.BRAKE_N_PER_UNIT, 1);
     // the brake only takes away the speed the last step left, and each step's gravity adds some back, so on a slope a
     // parked car would creep (about 1 m a minute on 10%): once it is all but still, it sleeps, which Rapier ends when
     // something hits it, and step() when it is driven
@@ -705,7 +704,7 @@ export class RapierDrive {
       // effective-mass solve. Chosen to hold the stiff tyre stable at the 1/60 step; tuned against the swerve and
       // full-lock tests (finite, upright). The true contact effective mass varies with the body's inertia and pose
       mEff = RAPIER_DRIVE.MASS_KG / 4,
-      q = body.rotation(),
+      q = body.rotation(_q),
       // the body's state before any of this step's tyre impulses: all four wheels read the same velocities
       lv = body.linvel(_lv),
       av = body.angvel(_av),
