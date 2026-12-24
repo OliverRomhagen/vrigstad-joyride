@@ -3,7 +3,7 @@
 // elements over the canvas, so no look touches them.
 import * as THREE from 'three';
 import { pass, texture3D, vec4 } from 'three/tsl';
-import type { RenderPipeline, WebGPURenderer } from 'three/webgpu';
+import type { PassNode, RenderPipeline, WebGPURenderer } from 'three/webgpu';
 import { bakeGrade, type GradedLook } from '#game/sim/film-grade';
 import type { TslNode as N } from '#world/mesh/tsl';
 import { type PassGpu, passSamples, RendererStateHold, writtenPipeline } from './ink-pass';
@@ -21,6 +21,7 @@ function lutTexture(look: GradedLook): THREE.Data3DTexture {
 export class FilmGrade {
   private readonly lut: THREE.Data3DTexture;
   private pipeline: RenderPipeline | null = null;
+  private scenePass: PassNode | null = null;
   private readonly held: RendererStateHold;
   private failed = false;
 
@@ -64,13 +65,26 @@ export class FilmGrade {
         this.held.restore();
         this.failed = true;
         console.warn('Film grade failed: the world is drawn without it', err);
+        this.giveUpPass();
       }
     }
     this.renderer.render(scene, camera);
   }
 
+  /** Frees the pass's full-size targets. The table stays: the ink pass may still read it. */
+  private giveUpPass() {
+    try {
+      this.pipeline?.dispose();
+      this.scenePass?.dispose();
+    } catch (err) {
+      console.warn('Film grade: could not free its pass', err);
+    }
+    this.pipeline = this.scenePass = null;
+  }
+
   private makePipeline(scene: THREE.Scene, camera: THREE.Camera): RenderPipeline {
-    const picture: N = pass(scene, camera, { samples: passSamples(this.renderer, this.gpu) }).getTextureNode();
+    this.scenePass = pass(scene, camera, { samples: passSamples(this.renderer, this.gpu) });
+    const picture: N = this.scenePass.getTextureNode();
     return writtenPipeline(this.renderer, vec4(this.grade(picture.rgb), picture.a));
   }
 }
