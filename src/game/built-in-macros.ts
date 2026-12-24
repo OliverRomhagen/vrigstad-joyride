@@ -51,6 +51,13 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'on the motocross at the start gate of Hagabanan, the dirt track',
     showcase: true,
   },
+  // a step in front of the shovel leaning on the fence by Torget, facing it, at noon, so E takes it (#339)
+  {
+    name: 'shovel',
+    lines: 'time noon; go shovel',
+    help: 'in front of the shovel by Torget, for E to take it into both hands',
+    showcase: true,
+  },
   // noon held, since Skroten is shut at night; the car is the Volvo 240, which every part fits; `enter` takes the car beside you, and
   // `go verkstan` carries it onto the lift, where E opens the garage
   {

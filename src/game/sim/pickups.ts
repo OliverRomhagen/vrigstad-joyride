@@ -15,6 +15,14 @@ export interface Pickup {
 /** how near you stand to a pickup for E to take it (m) */
 export const PICKUP_REACH_M = 1.6;
 
+/** how far in front of a pickup `go` puts you (m): within reach */
+const FRONT_M = 1;
+
+/** Where to stand to take a pickup: a step in front of it, facing it (h as a heading, rad). */
+export function inFrontOf(p: Pickup): { x: number; z: number; h: number } {
+  return { x: p.x + Math.sin(p.h) * FRONT_M, z: p.z - Math.cos(p.h) * FRONT_M, h: p.h + Math.PI }; // a heading h faces (sin h, −cos h)
+}
+
 /** The nearest pickup within reach of (x, z) whose item you don't own, or null. */
 export function pickupInReach(
   pickups: readonly Pickup[],
