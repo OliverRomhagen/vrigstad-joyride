@@ -40,7 +40,7 @@ jobs:
         run: pnpm --filter ./wiki build
       - if: steps.wiki.outcome == 'success'
         run: cp -r dist-site/. dist/
-      # media/ holds the teaser's poster and still (the teaser and its gif are in the media bucket, server/media/); .nojekyll serves the files as they are. The repo's CNAME,
+      # media/ holds the poster and the trailers' stills (the teaser and its gif are in the media bucket, server/media/); .nojekyll serves the files as they are. The repo's CNAME,
       # the one place the domain is written, keeps the custom domain with every deploy, rather than trusting the one already on
       # gh-pages: the site is built for its root, and without the domain github.io/vrigstad-joyride/ would serve pages whose
       # links start at / and 404
