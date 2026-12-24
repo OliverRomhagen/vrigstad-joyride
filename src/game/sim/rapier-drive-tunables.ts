@@ -41,6 +41,21 @@ export const RAPIER_DRIVE = {
   // the foot brake's input, per 1200 kg so the car brakes the same at any mass (step() scales it): through the tyres it
   // asks more than they hold, so they set the stop, at about 14 m/s² (drive()'s BRAKE_MS2 is 21)
   BRAKE_PER_1200_KG: 150,
+  // more than the tyres can hold, so they set the stop, at their grip's peak, about 14 m/s² (a test pins it), where drive()
+  // brakes at DRIVING.BRAKE_MS2 (21)
+  BRAKE_N_PER_UNIT: 144,
+  // the tyres and the brakes reach about 0.25 m/s in a step; damage starts at CRASH_MIN_MS (health.ts), so a scrape below
+  // it is only heard
+  CRASH_DV_MS: 3,
+  // on top of what the tyres turn the body by, which already swings it
+  FLICK_YAW_SHARE: 0.5,
+  // past drive()'s DRIFT_MAX_SLIP (1), where a held slide sits, so a slide let go there comes back over RECOVER_S, as
+  // drive()'s, and only one opening further, toward a spin, is caught
+  DRIFT_HOLD_SLIP_RAD: 0.9,
+  DRIFT_FULL_SLIP_RAD: 1.3,
+  DRIFT_YAW_DAMPING: 8,
+  // half the hold angle, so a slide held there charges, where drive() counts from 0.25 of its wider slide
+  DRIFT_CHARGE_SLIP_RAD: 0.15,
   // m/s² taken off a car over its own top speed (down a hill, on a tow line or from a blast), where drive() fades it on a road (DRIVING.OVERSPEED_DRAG)
   OVERSPEED_BRAKE_MS2: 14,
   // the rear's sideways grip while a slide runs (1 is normal), as drive()'s DRIFT_GRIP is its: 0.25 slid without spinning
@@ -124,6 +139,48 @@ export function registerRapierDriveTunables(t: Tunables): void {
     min: 20,
     max: 400,
     help: 'the braking force for each 1200 kg of the car’s mass, so the brakes stop it the same at any mass; past 150 the tyres set the stop, at about 14 m/s²',
+  });
+  add('brake-demand', 'BRAKE_N_PER_UNIT', {
+    unit: 'N per unit',
+    min: 20,
+    max: 400,
+    help: 'the foot brake’s force asked of the tyres for each unit of physics.drive.brake; past what they hold, the tyres set the stop',
+  });
+  add('crash-dv', 'CRASH_DV_MS', {
+    unit: 'm/s',
+    min: 0.5,
+    max: 15,
+    help: 'the change in speed over one step, at the car’s ends, that counts as a hit rather than the tyres or the brakes',
+  });
+  add('flick-yaw', 'FLICK_YAW_SHARE', {
+    unit: 'share',
+    min: 0,
+    max: 2,
+    help: 'of driving.flick-spin a flick adds to the car’s turn, on top of what the tyres turn it by',
+  });
+  add('drift-hold-slip', 'DRIFT_HOLD_SLIP_RAD', {
+    unit: 'rad',
+    min: 0.2,
+    max: 1.5,
+    help: 'after a slide or a flick, how far open it is before the rear’s grip starts coming back',
+  });
+  add('drift-full-slip', 'DRIFT_FULL_SLIP_RAD', {
+    unit: 'rad',
+    min: 0.3,
+    max: 2,
+    help: 'after a slide or a flick, how far open it is when the rear has all its grip back; above drift-hold-slip',
+  });
+  add('drift-yaw-damping', 'DRIFT_YAW_DAMPING', {
+    unit: '1/s',
+    min: 0,
+    max: 30,
+    help: 'how hard a slide opened to drift-full-slip is damped toward its line after it ends',
+  });
+  add('drift-charge-slip', 'DRIFT_CHARGE_SLIP_RAD', {
+    unit: 'rad',
+    min: 0,
+    max: 1,
+    help: 'how far open a held slide must be to charge a turbo',
   });
   add('drift-rear-grip', 'DRIFT_REAR_GRIP', {
     unit: 'share',
