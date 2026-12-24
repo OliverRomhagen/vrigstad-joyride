@@ -10,7 +10,12 @@ const TAB_TITLE = 'Vrigstad Joyride';
 const TITLE = 'Play Vrigstad Joyride';
 const DESCRIPTION = 'Drive a borrowed Volvo 240 through the real village of Vrigstad, Sweden, and outrun the police. Free in your browser.';
 
+// Start is disabled in the prerendered HTML, until the page has hydrated and markEarlyTap can keep a press: before
+// then a press does nothing at all. From then on it stays enabled, as the game keeps a press while it loads (#870)
+let hydrated = $state(false);
+
 onMount(() => {
+  hydrated = true;
   if (import.meta.env.SSR) return; // keeps the game out of the prerender's own build
   import('#game/main').catch(err => console.error(err));
 });
@@ -95,7 +100,7 @@ const markEarlyTap = (e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
         <dt>Lie low</dt><dd>Go inside a safehouse (green house on the minimap) for a minute</dd>
         <dt>Back to Torget</dt><dd>R</dd>
       </dl>
-      <button type="button" id="go" data-loading onclick={markEarlyTap}>Loading…</button><!-- its text is START_TEXT's, src/game/ui/loading.svelte.ts -->
+      <button type="button" id="go" data-loading disabled={!hydrated} onclick={markEarlyTap}>Loading…</button><!-- its text is START_TEXT's, src/game/ui/loading.svelte.ts -->
       <p id="credits" class="fine">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Elevation: Mapzen terrain tiles. Vehicle models by Axel Tidehorn, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; tractor model by Axel Tidehorn, created with Meshy, CC BY 4.0 (<a href="media/vehicles/NOTICE.txt" target="_blank" rel="noopener">sources and licence</a>).</p>
     </div>
   </div>
