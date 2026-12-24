@@ -82,7 +82,7 @@ export const ACTION_REFUSAL = {
   ON_ROOF: 'on-roof',
   /** a menu is open: the kiosk's, a cat's, Skroten's */
   MENU_OPEN: 'menu-open',
-  ALREADY_DRIVING: 'already-driving',
+  ALREADY_DRIVING: INTERACTION_REFUSAL.ALREADY_DRIVING,
   NO_CAR_IN_REACH: 'no-car-in-reach',
   /** the car in reach is Plåt-Pelle's to sell: E asks its price */
   CAR_FOR_SALE: 'car-for-sale',

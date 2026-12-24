@@ -39,7 +39,8 @@ export interface ActionOffersDeps {
   places: { readonly inside: Place | null };
   readonly wandOut: boolean; // you play with your cat with the wand (cats.ts)
   endWand(): void;
-  menuOpen(): boolean;
+  menuOpen(): boolean; // a screen is open: the menu plate, the garage or the pause menu
+  plateOpen(): boolean; // the menu plate is open, the one screen closeMenu closes
   closeMenu(): void;
   leaveHouse(): void;
   nearPlace(): Place | null;
@@ -150,8 +151,12 @@ export function actionOffers(
       offer: () => (g.wandOut ? { label: 'Put the wand away', run: 'put-away-wand' } : null),
     },
     { rank: INTERACTION_RANK.INSIDE, offer: () => (places.inside ? { label: 'Go outside', run: 'go-outside' } : null) },
-    // the prompt waits behind a screen, and E closes it
-    { rank: INTERACTION_RANK.MENU, offer: () => (g.menuOpen() ? { label: '', quiet: true, run: 'close-menu' } : null) },
+    // the prompt waits behind a screen, and E closes the menu plate; the garage and the pause menu close from their own keys,
+    // so E does nothing behind them, as it did before the offers
+    {
+      rank: INTERACTION_RANK.MENU,
+      offer: () => (g.menuOpen() ? { label: '', quiet: true, run: g.plateOpen() ? 'close-menu' : undefined } : null),
+    },
     {
       rank: INTERACTION_RANK.BOX_SEAT,
       offer: () => {
@@ -334,10 +339,13 @@ export function actionOffers(
     ),
     act(
       'close-menu',
-      'close the menu plate, the garage or the pause menu',
-      'What E does while one is open.',
+      'close the menu plate',
+      'What E does while it is open. The garage and the pause menu close from their own keys.',
       () => {
-        if (!g.menuOpen()) return away('No menu is open.');
+        if (!g.plateOpen())
+          return away(
+            g.menuOpen() ? 'The menu plate isn’t open: close this screen with its own key.' : 'No menu is open.',
+          );
         g.closeMenu();
         return 'The menu is closed.';
       },
@@ -374,7 +382,7 @@ export function actionOffers(
         // taking a toy reaches below you, so not from up on a roof, as E can't; putting the remote down works anywhere
         const fromRoof = r?.steering ? undefined : own.refusal({ reaches: true });
         if (fromRoof) return fromRoof;
-        if (!r?.steering && game.inCar) return away('Get out of the car first.');
+        if (!r?.steering && game.inCar) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, 'Get out of the car first.');
         if (!r || !(r.press() || r.pressFromRange())) return away('No RC toy in reach.');
         return r.steering ? 'You have the remote.' : 'You put the remote down.';
       },
