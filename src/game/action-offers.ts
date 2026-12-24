@@ -24,7 +24,7 @@ import {
 } from './interactions';
 import { KEEPER_NIGHT_LINE, type KioskBackHatch } from './kiosk-back-hatch';
 import { KIOSK_HOURS } from './opening-hours';
-import { type Place, PlaceKind } from './places';
+import { type Place, PlaceKind, placeMark } from './places';
 import { tooFastToGetOut, tooFastToTake } from './player';
 import type { RcLab } from './rc-lab';
 import { PART_SLOTS } from './sim/car-part-types';
@@ -36,6 +36,7 @@ import { DOG_NAME } from './yard-dog';
 /** What the offers read from the rest of the game. */
 export interface ActionOffersDeps {
   game: Pick<GameState, 'inCar' | 'pcar' | 'inventory'>;
+  player: { readonly x: number; readonly z: number }; // where you stand: how far each spot is
   places: { readonly inside: Place | null };
   readonly wandOut: boolean; // you play with your cat with the wand (cats.ts)
   endWand(): void;
@@ -76,7 +77,7 @@ export interface ActionOffersDeps {
   } | null;
   readonly remote?: Pick<
     RcLab,
-    'steering' | 'prompt' | 'plate' | 'rangePrompt' | 'buildPrompt' | 'press' | 'pressFromRange'
+    'steering' | 'prompt' | 'plate' | 'rangePrompt' | 'buildPrompt' | 'press' | 'pressFromRange' | 'nearM'
   > | null;
   readonly gateway?: { readonly offer: Offer | null; press(): boolean } | null;
 }
@@ -97,6 +98,8 @@ export interface ActionOffersOwn {
   refusal(where: ActReach): Outcome | undefined;
   nearestCar(): Car | null;
 }
+
+const SKROTEN_MARK = placeMark({ name: 'Skroten' });
 
 const away = (reason: string) => refuse(INTERACTION_REFUSAL.NOT_IN_REACH, reason);
 const keys = (text: string, ...k: string[]): PromptNote => ({ kind: PromptNoteKind.KEYS, keys: k, text });
@@ -136,12 +139,14 @@ export function actionOffers(
   ];
   // a place's offer: the safehouse's door, or the kiosk's hatch by its side (no E while the shutter is down, though E
   // still gets her word that it's shut)
-  const placeOffer = (pl: Place): Offer =>
-    pl.kind === PlaceKind.SAFE
-      ? { label: 'Go inside the safehouse', run: 'hide' }
+  const placeOffer = (pl: Place): Offer => {
+    const at = { mark: placeMark(pl), distM: Math.hypot(pl.x - g.player.x, pl.z - g.player.z) };
+    return pl.kind === PlaceKind.SAFE
+      ? { label: 'Go inside the safehouse', run: 'hide', ...at }
       : g.kioskSide === KioskSide.DAY
-        ? { label: 'Shop at the kiosk', run: 'shop' }
-        : { label: 'Closed · opens ' + clockText(KIOSK_HOURS.opensH), noKey: true, run: 'shop' };
+        ? { label: 'Shop at the kiosk', run: 'shop', ...at }
+        : { label: 'Closed · opens ' + clockText(KIOSK_HOURS.opensH), noKey: true, run: 'shop', ...at };
+  };
   const onFoot = () => !game.inCar && !places.inside;
 
   const interactions: Interaction[] = [
@@ -189,6 +194,7 @@ export function actionOffers(
       offer: () => {
         const kt = g.nearCat();
         if (!kt || !g.catFirst(kt, places.inside ? null : g.nearPlace())) return null;
+        // no distance: catFirst already weighs the cat against the place, and the cat keeps its rank against the rest
         return kt.owned
           ? { label: 'Hang out with ' + kt.name, run: 'hang-out' }
           : { label: 'Pet the cat' + (treatsOf(game.inventory) ? ' (offer a treat)' : ''), run: 'pet-cat' };
@@ -246,6 +252,7 @@ export function actionOffers(
         return {
           label: r.prompt,
           run: 'remote',
+          distM: r.nearM ?? undefined,
           notes: build ? [{ kind: PromptNoteKind.BUILD, label: build }] : undefined,
         };
       },
@@ -255,7 +262,8 @@ export function actionOffers(
       offer: () => {
         const c = game.inCar ? game.pcar : null;
         if (!c || tooFastToGetOut(c)) return null; // too fast, E only says so, as exit refuses
-        if (g.skrotenBuys()) return { label: 'Sell the ' + g.carName(c) + ' at Skroten', run: 'skroten' };
+        if (g.skrotenBuys())
+          return { label: 'Sell the ' + g.carName(c) + ' at Skroten', run: 'skroten', mark: SKROTEN_MARK };
         const kr = g.skrotenLiftRepairKr();
         if (kr !== null)
           return {

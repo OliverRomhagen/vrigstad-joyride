@@ -48,6 +48,36 @@ export const INTERACTION_RANK = {
   REMOTE_RANGE: 1800,
 } as const;
 
+/**
+ * What a mark in the world is for, which its colour and its floating icon say (render/mark-meshes.ts): the same on the
+ * minimap. A purpose, not a place: every safehouse is HIDE.
+ */
+export const MarkPurpose = {
+  /** a safehouse: lie low to lose the stars */
+  HIDE: 'hide',
+  /** the kiosk: money changes hands */
+  SHOP: 'shop',
+  /** Skroten: sell, mend or buy a car */
+  CARS: 'cars',
+  /** a gateway: into a mode or an experiment, somewhere else */
+  GATEWAY: 'gateway',
+} as const;
+export type MarkPurpose = (typeof MarkPurpose)[keyof typeof MarkPurpose];
+
+/** A spot in the world where something can be done, drawn as a ring and maybe an icon: lit while E would act there. */
+export interface Mark {
+  /** names it among the marks, and in the offer it lights: `place:Kiosken`, `gateway:rc-stand` */
+  readonly id: string;
+  readonly purpose: MarkPurpose;
+  readonly x: number;
+  readonly z: number;
+  /** the ring's radius (m) */
+  readonly radiusM: number;
+}
+
+/** How much nearer (m) another spot must be before it takes E from the one that has it, so the two don't flicker. */
+const NEAREST_STICK_M = 0.3;
+
 /** The kinds of note the prompt shows beside an offer's label. */
 export const PromptNoteKind = {
   /** a quieter key and what it does (`V` Driver's seat): on a keyboard only, as the touch pad labels its own buttons */
@@ -81,6 +111,13 @@ export interface Offer {
   /** no prompt at all, though E still runs `run`: a menu covers it, or the touch pad's E button says it */
   readonly quiet?: boolean;
   readonly notes?: readonly PromptNote[];
+  /** the mark it belongs to (Mark.id): the ring that lights up while this is what E would do */
+  readonly mark?: string;
+  /**
+   * How far (m) you stand from what it acts on, for an offer at a spot: where the reaches of two spots overlap, the
+   * nearer one wins, wherever their ranks put them (#2219). An offer without one keeps its rank.
+   */
+  readonly distM?: number;
   /**
    * E tries `run` first and, when it is refused, goes on to the next offer; the prompt shows the next one. Its rule says
    * why itself: in a car on Skroten's ring, his offer comes before getting out, and he says why he won't buy.
@@ -109,10 +146,15 @@ export interface InteractionsDeps {
   canReach(): boolean; // false up on a roof or knocked flat: the interactions that reach are skipped
 }
 
+// what names an offer from one ask to the next: its mark, or else what it runs and says
+const keyOf = (o: Offer) => o.mark ?? (o.run ?? '') + '|' + o.label;
+
 /** The interactions, in rank order; E and the prompt read the same first offer. */
 export class Interactions {
   private readonly list: Interaction[] = [];
   private readonly g: InteractionsDeps;
+  // which spot's offer was nearest last time, so a step either way at the edge doesn't swap them back and forth
+  private nearestKey: string | null = null;
 
   constructor(g: InteractionsDeps) {
     this.g = g;
@@ -126,14 +168,37 @@ export class Interactions {
     }
   }
 
-  /** The offers where you stand now, first to last. */
-  *offers(): Generator<Offer> {
-    const reach = this.g.canReach();
+  /**
+   * The offers where you stand now, first to last: in rank order, but for the offers at a spot, of which the nearest
+   * comes where the first of them stood, the one that had E kept unless another is NEAREST_STICK_M nearer.
+   */
+  offers(): Offer[] {
+    const reach = this.g.canReach(),
+      all: Offer[] = [];
     for (const i of this.list) {
       if (i.reaches && !reach) continue;
       const o = i.offer();
-      if (o) yield o;
+      if (o) all.push(o);
     }
+    const first = all.findIndex(o => o.distM !== undefined);
+    if (first < 0) {
+      this.nearestKey = null;
+      return all;
+    }
+    let best = first,
+      bestD = Infinity;
+    for (let i = first; i < all.length; i++) {
+      const d = all[i].distM;
+      if (d === undefined) continue;
+      const stuck = keyOf(all[i]) === this.nearestKey ? d - NEAREST_STICK_M : d;
+      if (stuck < bestD) {
+        best = i;
+        bestD = stuck;
+      }
+    }
+    this.nearestKey = keyOf(all[best]);
+    if (best !== first) all.splice(first, 0, ...all.splice(best, 1));
+    return all;
   }
 
   /** The offer the prompt shows: the first that isn't only tried first. */

@@ -347,6 +347,7 @@ describe('Actions.action', () => {
       plate: null,
       buildPrompt: null,
       rangePrompt: 'Fly the RC helicopter',
+      nearM: null,
       press: () => false,
       pressFromRange: () => {
         calls.push('heli from range');

@@ -1,13 +1,11 @@
-// The places in the scene: a mark ring on the ground (render/ground-ring.ts) and a spinning gem over each one, a yellow door on each safehouse, the kiosk building on Torget,
-// and Skroten's ring, wide enough for a car (its yard is render/skroten.ts).
+// The places' buildings in the scene: a yellow door on each safehouse and the kiosk building on Torget. Their rings and
+// icons are marks (render/mark-meshes.ts), and Skroten's yard is render/skroten.ts.
 // Moved from src/game/main.ts (#177); main.ts passes in the scene, the height lookup and the shared box geometry and paint.
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
-import { type Door, KIOSK, type Places } from '#game/places';
+import { type Door, KIOSK, PlaceKind, type Places } from '#game/places';
 import { DOOR_FRAME_TOP_M, DOOR_FRAME_W_M, DOOR_H_M, DOOR_W_M, STOOP_W_M } from '#world/building-doors';
 import { PLINTH_TOP_M } from '#world/buildings';
-import { col } from '#world/three-legacy';
-import { groundRing, MARK_RING_HIGH_LIFT_M, markRingMaterial } from './ground-ring';
 import {
   DOOR_FRAME_OUT_M,
   DOOR_LEAF_OUT_M,
@@ -19,60 +17,25 @@ import {
 } from './house-meshes';
 import { INK_FLAG } from './ink-flag';
 
-const SAFE_COLOUR = 0x4fd27a,
-  KIOSK_COLOUR = 0xf2c230;
-/** Skroten's rings, on the yard and on the workshop's lift (sRGB). */
-export const SKROT_COLOUR = 0xd2692f;
-/** a place's see-through gem, over its ring */
-const gemMaterial = (colour: number) =>
-  new THREE.MeshBasicMaterial({ color: col(colour), transparent: true, opacity: 0.9, depthWrite: false }); // one side only, so a little more solid than the old two-sided 0.8
-const RING_R_M = 1.25; // a place's ring, round where you stand to use it (the reach, REACH_M in game/places.ts, is a little wider)
-const SKROT_RING_SCALE = 3; // Skroten's ring is this much wider than the others, round a car
-const GEM_SPIN = 1.6; // rad/s
 const WHITE = '#e8e2d2',
   RED = '#c8372d',
   YELLOW = '#f2c230';
 
-/** What the places' meshes read from the rest of the game. */
+/** What the places' buildings read from the rest of the game. */
 export interface PlaceMeshDeps {
   scene: THREE.Scene;
   places: Pick<Places, 'list'>;
-  heightAt(x: number, z: number): number; // the terrain, which the doors, the kiosk and the gems stand on
-  groundAt(x: number, z: number): number; // what is walked on, roads and pavements included, which the rings lie on
+  heightAt(x: number, z: number): number; // the terrain, which the doors and the kiosk stand on
   boxGeo(parts: BoxPart[]): THREE.BufferGeometry;
   paintMat: THREE.Material; // vertex colours
 }
 
-/** The meshes of the places; `update` spins the gems. */
-export class PlaceMeshes {
-  private readonly gems: THREE.Mesh[] = [];
-
-  constructor(g: PlaceMeshDeps) {
-    const { scene, heightAt, boxGeo, paintMat } = g;
-    const gemGeo = new THREE.OctahedronGeometry(0.42);
-    for (const p of g.places.list) {
-      // each building goes in just before its ring and gem
-      if (p.door && p.outline) scene.add(door(p.door, p.outline, heightAt, boxGeo, paintMat));
-      else if (p.kind === 'kiosk') scene.add(kiosk(heightAt, boxGeo, paintMat));
-      const colour = p.kind === 'safe' ? SAFE_COLOUR : p.kind === 'kiosk' ? KIOSK_COLOUR : SKROT_COLOUR,
-        r = p.kind === 'skrot' ? RING_R_M * SKROT_RING_SCALE : RING_R_M,
-        ring = groundRing(
-          p.x,
-          p.z,
-          r,
-          markRingMaterial(colour),
-          g.groundAt,
-          p.kind === 'skrot' ? MARK_RING_HIGH_LIFT_M : undefined,
-        ),
-        gem = new THREE.Mesh(gemGeo, gemMaterial(colour));
-      gem.position.set(p.x, heightAt(p.x, p.z) + 3.6, p.z);
-      scene.add(ring, gem);
-      this.gems.push(gem);
-    }
-  }
-
-  update(dt: number) {
-    for (const gem of this.gems) gem.rotation.y += dt * GEM_SPIN;
+/** Builds the places' buildings, once. */
+export function placeBuildings(g: PlaceMeshDeps) {
+  const { scene, heightAt, boxGeo, paintMat } = g;
+  for (const p of g.places.list) {
+    if (p.door && p.outline) scene.add(door(p.door, p.outline, heightAt, boxGeo, paintMat));
+    else if (p.kind === PlaceKind.KIOSK) scene.add(kiosk(heightAt, boxGeo, paintMat));
   }
 }
 

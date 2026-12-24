@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BoxPart } from '#game/box-part';
 import { PLAT_PELLE, PLAT_PELLE_WALKING, PLAT_PELLE_WORKING } from '#game/cast/plat-pelle';
+import { MarkPurpose } from '#game/interactions';
 import { SKROTEN_HOURS } from '#game/opening-hours';
 import {
   CONTAINERS,
@@ -42,8 +43,8 @@ import { CastStride, type StrideStyle } from './cast-stride';
 import { MARK_RING_WIDTH_M, markRingMaterial } from './ground-ring';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
+import { MARK_COLOUR } from './mark-meshes';
 import { blob, blobParts, boxGeo, cached, carGeo, mergeGeo, paintMat } from './models';
-import { SKROT_COLOUR } from './places';
 import { smooth } from './pose-blend';
 import { HAND_FONT } from './price-tags';
 import { type Pose, Smoothing } from './smoothing';
@@ -806,7 +807,7 @@ function liftRing(ws: Workshop) {
   const pos = geo.getAttribute('position');
   for (let i = 0; i < pos.count; i++) pos.setY(i, bx * pos.getX(i) + cz * pos.getZ(i) + LIFT_RING_FLOAT_M);
   geo.computeVertexNormals();
-  const ring = new THREE.Mesh(geo, markRingMaterial(SKROT_COLOUR));
+  const ring = new THREE.Mesh(geo, markRingMaterial(MARK_COLOUR[MarkPurpose.CARS]));
   ring.position.set(x, a + bx * x + cz * z, z);
   ring.castShadow = ring.receiveShadow = false;
   return ring;

@@ -82,4 +82,37 @@ describe('Interactions', () => {
     t.press();
     expect(t.ran).toEqual(['enter']); // he made his offer: E stops there
   });
+
+  it('gives E to the nearer of two spots whose reaches overlap, whatever their ranks (#2219)', () => {
+    const t = setUp(),
+      at = { gate: 1.2, toy: 0.8 };
+    t.list.add({
+      rank: INTERACTION_RANK.GATEWAY,
+      offer: () => ({ label: 'Borrow the toys', run: 'pet-cat', mark: 'gateway:rc', distM: at.gate }),
+    });
+    t.list.add({
+      rank: INTERACTION_RANK.REMOTE_TOY,
+      offer: () => ({ label: 'Drive the RC car', run: 'enter', distM: at.toy }),
+    });
+    t.list.add(t.at(INTERACTION_RANK.DOG, { label: 'Pet Bulten', run: 'enter' }));
+    expect([...t.list.offers()].map(o => o.label)).toEqual(['Drive the RC car', 'Borrow the toys', 'Pet Bulten']);
+    t.press();
+    expect(t.ran).toEqual(['enter']);
+    at.toy = 1.6; // well past the gateway: it takes E back
+    expect(t.list.top?.label).toBe('Borrow the toys');
+  });
+
+  it('keeps E on the spot that has it until another is clearly nearer, so the edge between them does not flicker', () => {
+    const t = setUp(),
+      at = { a: 1, b: 1.2 };
+    t.list.add({ rank: INTERACTION_RANK.GATEWAY, offer: () => ({ label: 'A', mark: 'a', distM: at.a }) });
+    t.list.add({ rank: INTERACTION_RANK.PLACE, offer: () => ({ label: 'B', mark: 'b', distM: at.b }) });
+    expect(t.list.top?.label).toBe('A');
+    at.b = 0.9; // a step nearer B, not enough
+    expect(t.list.top?.label).toBe('A');
+    at.b = 0.6;
+    expect(t.list.top?.label).toBe('B');
+    at.b = 0.8; // and back a little: B keeps it
+    expect(t.list.top?.label).toBe('B');
+  });
 });

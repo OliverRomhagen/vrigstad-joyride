@@ -1,0 +1,86 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { type Mark, MarkPurpose, type Offer } from '#game/interactions';
+import { MarkMeshes } from '#game/render/mark-meshes';
+
+const KIOSK: Mark = { id: 'place:Kiosken', purpose: MarkPurpose.SHOP, x: 0, z: 0, radiusM: 1.25 },
+  GATE: Mark = { id: 'gateway:rc-stand', purpose: MarkPurpose.GATEWAY, x: 6, z: 0, radiusM: 1.6 };
+
+function setUp() {
+  const scene = new THREE.Scene(),
+    state = { lit: null as Pick<Offer, 'mark' | 'noKey'> | null, you: { x: 0, z: 0 }, calm: false },
+    marks = new MarkMeshes({
+      scene,
+      marks: [KIOSK, GATE],
+      groundAt: () => 0,
+      paintMat: new THREE.MeshLambertMaterial({ vertexColors: true }),
+      mergeGeo: parts => parts[0][0], // the first part stands for the icon
+      lit: () => state.lit,
+      viewer: () => state.you,
+      calm: () => state.calm,
+    });
+  // in the order they're added: the kiosk's ring, fill and icon, then the gateway's ring and fill (no icon)
+  const [ring, fill, icon, gateRing] = scene.children as THREE.Mesh[];
+  const opacity = (m: THREE.Mesh) => (m.material as THREE.MeshBasicMaterial).opacity;
+  return { scene, state, marks, ring, fill, icon, gateRing, opacity };
+}
+
+describe('marks: the ring E would act on lights up', () => {
+  it('draws a ring and a hidden fill for each mark, and an icon for each but a gateway', () => {
+    const t = setUp();
+    expect(t.scene.children).toHaveLength(5);
+    expect(t.fill.visible).toBe(false);
+    expect(t.icon.userData.toonInk).toBe(true);
+  });
+
+  it('lights the lit mark brighter with a fill, and puts it out again', () => {
+    const t = setUp();
+    t.marks.update(0.016);
+    const rest = t.opacity(t.ring);
+    t.state.lit = { mark: KIOSK.id };
+    for (let i = 0; i < 20; i++) t.marks.update(0.016);
+    expect(t.opacity(t.ring)).toBeGreaterThan(rest);
+    expect(t.fill.visible).toBe(true);
+    expect(t.opacity(t.gateRing)).toBeLessThan(t.opacity(t.ring)); // the other stays at rest
+    t.state.lit = null;
+    for (let i = 0; i < 20; i++) t.marks.update(0.016);
+    expect(t.opacity(t.ring)).toBeCloseTo(rest);
+    expect(t.fill.visible).toBe(false);
+  });
+
+  it('lights a mark that would not answer only a little, with no fill', () => {
+    const t = setUp();
+    t.state.lit = { mark: KIOSK.id, noKey: true };
+    for (let i = 0; i < 20; i++) t.marks.update(0.016);
+    expect(t.fill.visible).toBe(false);
+    expect(t.opacity(t.ring)).toBeLessThan(0.6);
+  });
+
+  it('hides a ring far off, and keeps its icon', () => {
+    const t = setUp();
+    t.state.you = { x: 0, z: 40 };
+    t.marks.update(0.016);
+    expect(t.ring.visible).toBe(false);
+    expect(t.icon.visible).toBe(true);
+  });
+
+  it('turns a lit icon to face you, so its shape reads and not only its colour', () => {
+    const t = setUp();
+    t.state.you = { x: 1, z: 0 }; // east of the kiosk
+    t.state.lit = { mark: KIOSK.id };
+    for (let i = 0; i < 60; i++) t.marks.update(0.016);
+    expect(Math.cos(t.icon.rotation.y - Math.PI / 2)).toBeCloseTo(1, 2);
+  });
+
+  it('moves nothing by itself for someone who asked for less motion, and faces them', () => {
+    const t = setUp();
+    t.state.calm = true;
+    t.state.you = { x: 0, z: 1 }; // south: the icon's front already looks there
+    const y = t.icon.position.y;
+    t.state.lit = { mark: KIOSK.id };
+    for (let i = 0; i < 30; i++) t.marks.update(0.05);
+    expect(t.icon.rotation.y).toBeCloseTo(0);
+    expect(t.icon.position.y).toBe(y);
+    expect(t.ring.scale.x).toBe(1);
+  });
+});

@@ -63,7 +63,7 @@ describe('a gateway without a lab', () => {
     const { gateways, deps, ran, player } = setUp();
     player.x = haga.x;
     player.z = haga.z;
-    expect(gateways.offer).toEqual({ label: 'Ride the motocross', run: 'gateway', notes: undefined });
+    expect(gateways.offer).toMatchObject({ label: 'Ride the motocross', run: 'gateway', mark: 'gateway:hagabanan' });
     expect(gateways.press()).toBe(true);
     expect(ran).toEqual(['macro hagabanan']);
     expect(gateways.on).toBe('hagabanan');
@@ -140,7 +140,7 @@ describe('a gateway without a lab', () => {
 
 describe('a lab gateway', () => {
   it('tags its offer as a lab', () => {
-    expect(setUp().gateways.offer).toEqual({
+    expect(setUp().gateways.offer).toMatchObject({
       label: "Borrow Lillebror's RC toys",
       run: 'gateway',
       notes: [{ kind: 'tag', text: 'Lab' }],
