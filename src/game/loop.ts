@@ -119,7 +119,7 @@ export interface GameLoopDeps {
   npcs: readonly Npc[];
   // drawing: once a frame, in this order
   drawCarAt(c: Car, at: Readonly<Pose>): void; // puts the car's meshes at a pose between two steps
-  updatePlaces(dt: number): void; // spins the places' gems
+  updatePlaces(dt: number): void; // lights and moves the marks where E does something
   updateDriftFx(dt: number, c: Car | null, at: Readonly<Pose>): void; // at: where c is drawn
   updateLights(): void; // draws the street lamps (stepped with the day, in stepDay) and the lit windows, for the time of day: before the cars, whose lamps follow the same dark
   updateVehicles(T: Point, dt: number): void;

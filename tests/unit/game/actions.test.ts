@@ -366,6 +366,7 @@ describe('Actions.action', () => {
       plate: null,
       buildPrompt: null,
       rangePrompt: 'Fly the RC helicopter',
+      nearM: null,
       press: () => false,
       pressFromRange: () => {
         calls.push('heli from range');
@@ -833,6 +834,7 @@ describe('what E does, as commands typed or run by a script', () => {
         return steering;
       },
       prompt: 'Take the remote',
+      nearM: null,
       plate: null,
       buildPrompt: null,
       rangePrompt: null,

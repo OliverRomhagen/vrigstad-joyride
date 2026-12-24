@@ -81,8 +81,9 @@ describe('rc lab: the remote’s range', () => {
 
 describe('rc lab: taking and putting down the remote', () => {
   it('takes the remote of the toy in reach, and gives it back on a second press', () => {
-    const { lab, view } = setup();
+    const { lab, view, player } = setup();
     expect(lab.near()).toBe(ToyKind.CAR);
+    expect(lab.nearM).toBeCloseTo(Math.hypot(lab.car.x - player.x, lab.car.z - player.z));
     expect(lab.prompt).toBe('Drive the RC car');
     lab.press();
     expect(lab.prompt).toBe('Put the remote down');
@@ -99,6 +100,7 @@ describe('rc lab: taking and putting down the remote', () => {
     game.inCar = false;
     player.x = 10;
     expect(lab.near()).toBeNull();
+    expect(lab.nearM).toBeNull();
     expect(lab.press()).toBe(false);
   });
 

@@ -6,6 +6,7 @@ import type { RoadLine } from '#world/roads';
 import { choice, command, described } from './command-args';
 import type { Commands, Outcome } from './commands';
 import { wrecked } from './health';
+import { type Mark, MarkPurpose } from './interactions';
 import { HOME } from './player';
 import { RING_UV, yardToWorld } from './skroten-yard';
 
@@ -55,6 +56,19 @@ export const GO_REFUSAL = {
 /** What a place is: a safehouse to lie low in, the kiosk on Torget, or Skroten's ring, which you drive onto. */
 export const PlaceKind = { SAFE: 'safe', KIOSK: 'kiosk', SKROT: 'skrot' } as const;
 export type PlaceKind = (typeof PlaceKind)[keyof typeof PlaceKind];
+
+/** A place's ring on the ground (m): round where you stand to use it (REACH_M is a little wider). */
+const PLACE_RING_M = 1.25;
+/** Skroten's ring is this much wider than the others, round a car. */
+const SKROT_RING_SCALE = 3;
+/** What each kind of place's mark is for. */
+const PLACE_PURPOSE: Record<PlaceKind, MarkPurpose> = {
+  [PlaceKind.SAFE]: MarkPurpose.HIDE,
+  [PlaceKind.KIOSK]: MarkPurpose.SHOP,
+  [PlaceKind.SKROT]: MarkPurpose.CARS,
+};
+/** The id of a place's mark (its ring on the ground), which the offers made there name. */
+export const placeMark = (pl: Pick<Place, 'name'>) => 'place:' + pl.name;
 
 export interface Place {
   kind: PlaceKind;
@@ -138,6 +152,17 @@ export class Places {
     }
     this.list.push({ kind: PlaceKind.KIOSK, name: 'Kiosken', x: KIOSK.x, z: KIOSK.z + KIOSK.counterZ });
     this.list.push({ kind: PlaceKind.SKROT, name: 'Skroten', x: SKROTEN.x, z: SKROTEN.z });
+  }
+
+  /** Each place's mark: a ring round where you stand to use it, in its purpose's colour. */
+  get marks(): Mark[] {
+    return this.list.map(p => ({
+      id: placeMark(p),
+      purpose: PLACE_PURPOSE[p.kind],
+      x: p.x,
+      z: p.z,
+      radiusM: p.kind === PlaceKind.SKROT ? PLACE_RING_M * SKROT_RING_SCALE : PLACE_RING_M,
+    }));
   }
 
   /** The place whose ring you stand on, if any; Skroten is only for cars. */

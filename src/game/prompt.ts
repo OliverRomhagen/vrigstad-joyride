@@ -73,6 +73,8 @@ export class ActionPrompt {
   // the prompt offers an RC toy's build mode (lab rc), which B opens: only then, not whenever a toy is in reach, as the
   // prompt can be offering something else (a cat, the kiosk) with a toy beside it
   private buildOffered = false;
+  /** the offer the prompt drew last, shown or quiet: the marks light its ring, without asking the list again */
+  offer: Offer | null = null;
   // what the prompt last showed: it is drawn a few times a second, and rewriting the same HTML would swap the who
   // chip out from under a finger
   private shown = '';
@@ -141,6 +143,7 @@ export class ActionPrompt {
     const { $, game, places, wanted, coarse, carName } = this.g;
     const pr = $('prompt'),
       o = this.g.interactions.top;
+    this.offer = o;
     this.whoNear = null;
     this.buildOffered = false;
     $('hide').hidden = !places.inside;

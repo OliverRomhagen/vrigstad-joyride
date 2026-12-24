@@ -4,11 +4,11 @@
 // a knock-out or going back to Torget ends the mode where you are. The gateways themselves are plain data in
 // sim/gateways.ts; this is the page side: the prompt, the notice, the reload and the mode's plate.
 import type { CallSource, Commands } from './commands';
-import { type Offer, PromptNoteKind } from './interactions';
+import { type Mark, MarkPurpose, type Offer, PromptNoteKind } from './interactions';
 import { MenuKey, type MenuPlate } from './menu';
 import { LAB_TAB_TITLE } from './menu-tab';
 import type { ModeNow } from './menu-tabs.svelte';
-import { type GatewaySite, siteInReach, spotBeside } from './sim/gateways';
+import { GATEWAY_REACH_M, type GatewaySite, gatewayMark, siteInReach, spotBeside } from './sim/gateways';
 import type { GameState } from './state';
 
 /** what a gateway's lines run as: E, the player's own key press, as `enter` at a car does */
@@ -71,6 +71,17 @@ export class Gateways {
   /** Whether a gateway shows to you, its mark as well as its prompt: in a room, a lab's only with that lab on (#2212). */
   shows = (s: GatewaySite) => !(this.g.inRoom && s.gateway.lab && !this.g.labOn(s.gateway.lab));
 
+  /** Each gateway's mark that shows to you: a dashed violet ring where E is pressed. */
+  get marks(): Mark[] {
+    return this.g.sites.filter(this.shows).map(s => ({
+      id: gatewayMark(s),
+      purpose: MarkPurpose.GATEWAY,
+      x: s.x,
+      z: s.z,
+      radiusM: GATEWAY_REACH_M,
+    }));
+  }
+
   /** The gateway E would use now: on foot, within reach, and shown to you. */
   near(): GatewaySite | null {
     const { game, player } = this.g;
@@ -84,9 +95,12 @@ export class Gateways {
     if (!s) return null;
     const { gateway } = s,
       isIn = s === this.active;
+    const { player } = this.g;
     return {
       label: isIn ? gateway.leave : gateway.enter,
       run: 'gateway',
+      mark: gatewayMark(s),
+      distM: Math.hypot(s.x - player.x, s.z - player.z),
       notes: gateway.lab && !isIn ? [{ kind: PromptNoteKind.TAG, text: LAB_TAB_TITLE }] : undefined,
     };
   }
