@@ -11,6 +11,8 @@ import {
   CUSTOM_PAINT_KR,
   carPrice,
   DECAL_KR,
+  FINE_PER_STAR_KR,
+  FINE_SHARE,
   fmtKr,
   KORV_KR,
   RESPRAY_KR,
@@ -29,7 +31,11 @@ import {
 } from '#game/economy';
 import { SHELF_LABELS } from '#game/garage';
 import { DMG_MAX, KORV_HP, RULLE_HP } from '#game/health';
+import { POTATO } from '#game/hot-potato';
+import { MOOSE_HIT_KEEP } from '#game/moose';
 import { KIOSK_HOURS, type OpeningHours, SKROTEN_HOURS } from '#game/opening-hours';
+import { SAFE_S } from '#game/places';
+import { EVADE_DIST_M, EVADE_S, MAX_STARS } from '#game/police';
 import { PART_SHELVES } from '#game/sim/car-parts';
 import { takesDecal, takesPaint, WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
 import { UPGRADES } from '#game/sim/upgrades';
@@ -65,6 +71,18 @@ export const GAME_FACTS: Record<string, () => GameFact> = {
   // Hagabanan is the one raceway in the data, as the game's `go hagabanan` assumes
   'track-length': () => ({ label: 'Lap', value: `${km(lineArc(raceways[0].loop, true))} km` }),
   'dirt-grip': () => ({ label: 'Grip on the dirt', value: `${Math.round(DRIVING.DIRT_GRIP * 100)} % of a road's` }),
+  'most-stars': () => ({ label: 'Most stars', value: `${MAX_STARS}, a police car each` }),
+  evade: () => ({ label: 'Lose them', value: `${EVADE_DIST_M} m away for ${EVADE_S} s` }),
+  'lie-low': () => ({ label: 'Lie low', value: `${SAFE_S} s in a safehouse` }),
+  fine: () => ({
+    label: 'Gripen! costs',
+    value: `${fmtKr(FINE_PER_STAR_KR)} a star, or ${Math.round(FINE_SHARE * 100)} % of your money if that's more`,
+  }),
+  potato: () => ({
+    label: 'Het potatis',
+    value: `${fmtKr(POTATO.FEE_KR)} in, ${fmtKr(POTATO.PRIZE_KR)} to the winner`,
+  }),
+  'moose-hit': () => ({ label: 'Hit one and keep', value: `${Math.round(MOOSE_HIT_KEEP * 100)} % of your speed` }),
 };
 
 // metres as km to one decimal, as a place's "Where" line gives its distance (whereabouts.ts): 1.7

@@ -82,6 +82,7 @@ export interface ActionsDeps {
   sayLater(line: string): void;
   pickLine(lines: readonly string[]): string;
   readonly remote?: Pick<RcLab, 'steering' | 'press' | 'pressFromRange'> | null; // the toys you steer by remote (lab rc); null without the lab
+  readonly gateway?: { press(): boolean } | null; // a gateway in reach switches you into its mode, or out (#2211); false when none is
   settleMoves(): void; // you are put down (a respawn, into a car): a lab character's move under way in the air ends there, not landed
   readonly knockedDown?: boolean; // knocked flat on foot (sim/knockdown.ts): you get up before you do anything
 }
@@ -234,6 +235,7 @@ export class Actions {
       return;
     }
     if (game.onRoof && !game.inCar) return; // up on a roof, nothing below is in reach (#1526), and the prompt offers none
+    if (this.g.gateway?.press()) return; // on foot at a gateway, before the cats, places and cars around it (#2211)
     const pl = nearPlace(),
       kt = nearCat();
     if (catFirst(kt, pl)) {

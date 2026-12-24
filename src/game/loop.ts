@@ -68,8 +68,8 @@ export interface GameLoopDeps {
   pose: Pick<PlayerPose, 'walk' | 'emote' | 'wand' | 'remote' | 'down'>; // the player's arms and legs
   /** you knocked over on foot (sim/knockdown.ts): down, you neither walk nor jump */
   knockdown: Knockdown;
-  /** whether you hold the cat wand out, playing with your cat (cat-wand.ts) */
-  readonly wandOut: boolean;
+  /** how far below level you hold the cat wand out, playing with your cat (rad, cat-wand.ts); null when you don't */
+  readonly wandArmRad: number | null;
   health: Health;
   input: Pick<Input, 'keys' | 'joy' | 'lockMouse'>;
   places: Pick<Places, 'inside'>;
@@ -326,7 +326,7 @@ export class GameLoop {
     view.camPitch = startCam[1];
     canvas.focus();
     const byMouse = (e as PointerEvent).pointerType ? (e as PointerEvent).pointerType === 'mouse' : !coarse; // by how Start was pressed: a tap on a touchscreen laptop shouldn't lock
-    // A Start tap kept through the WebGPU renderer's start (#870) is replayed after it, maybe past the few seconds a click lets
+    // A Start tap kept while the game loaded (#870, #542) is replayed after it, maybe past the few seconds a click lets
     // a page take the pointer: then the lock is left out, and the first click on the game takes it (Input's pointerdown)
     if (byMouse && (navigator.userActivation?.isActive ?? true)) input.lockMouse();
     toast(START_LINE, 5);
@@ -595,8 +595,8 @@ export class GameLoop {
           ? g.pose.down(fallen)
           : e
             ? g.pose.emote(e.id, e.t)
-            : g.wandOut
-              ? g.pose.wand(now / 1000)
+            : g.wandArmRad !== null
+              ? g.pose.wand(now / 1000, g.wandArmRad)
               : g.remote?.steering
                 ? g.pose.remote(now / 1000)
                 : g.pose.walk(player.phase, air),

@@ -14,7 +14,7 @@ A small open-world driving game set in the real village of Vrigstad, Sweden (57.
   <img src="media/poster.png" width="360" alt="Poster: a red Volvo 240 ahead of the police under the line “Nothing ever happens here”, with the title Vrigstad Joyride">
 </p>
 
-The teaser and poster are rendered from the game itself by the scripts in `tools/trailer/` (`pnpm install` in the repo root and in `tools/trailer/`, a pnpm project of its own, then `pnpm run trailer` and `pnpm run poster` there; needs Node and Chrome). Without Google Chrome, set `CHROME` to Playwright's Chromium (`~/Library/Caches/ms-playwright/chromium-*/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing`). `pnpm run release-trailer` renders `media/release-v0.1.0.mp4` and its gif, a cut of what a release brings (`tools/trailer/release-shots.js`, whose `VERSION` names the release). `pnpm run timelapse` there renders `media/timelapse.mp4`: the same police chase in every release (the `v*` tags) and then today's game, cut fast between cameras, to show how it grew.
+The teaser and poster are rendered from the game itself by the scripts in `tools/trailer/` (`pnpm install` in the repo root and in `tools/trailer/`, a pnpm project of its own, then `pnpm run trailer` and `pnpm run poster` there, and `pnpm run share-card` for the 1200×630 picture a shared link shows; needs Node and Chrome). Without Google Chrome, set `CHROME` to Playwright's Chromium (`~/Library/Caches/ms-playwright/chromium-*/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing`). `pnpm run release-trailer` renders `media/release-v0.1.0.mp4` and its gif, a cut of what a release brings (`tools/trailer/release-shots.js`, whose `VERSION` names the release). `pnpm run timelapse` there renders `media/timelapse.mp4`: the same police chase in every release (the `v*` tags) and then today's game, cut fast between cameras, to show how it grew.
 
 ## Play
 
@@ -82,7 +82,7 @@ pnpm run test:e2e
 
 ## Preview links
 
-A `feat` pull request gets a preview of the whole site at `https://vrigstad-joyride.se/pr-preview/pr-<number>/`, with the game at `play/` under it, and a bot comments the links (the game, the front page, the wiki and the 3D map) on the PR a minute or two after each push. Any other PR gets one when you add the `preview` label. The preview is removed when the PR closes, or when it loses the label or the `feat` title. PRs from forks get no preview.
+A `feat` pull request gets a preview of the whole site at `https://vrigstad-joyride.se/pr-preview/pr-<number>/`, with the game at `play/` under it, and a bot comments the links (the game, the game in dev mode, the front page, the wiki and the 3D map) on the PR a minute or two after each push. The dev mode link is `play/?dev` with the URL parameters on the description's `Preview params:` line after it (`lab=rc&time=12&cycle=off&cmd=macro rc-stand`), so a playtester starts where the change is; edit the line, and the next push updates the link. Any other PR gets one when you add the `preview` label. The preview is removed when the PR closes, or when it loses the label or the `feat` title. PRs from forks get no preview.
 
 Every page of a preview starts its title with the PR's number (`PR 681 · Vrigstad Joyride`), and the playtest's with `Playtest`, so a browser tab says which build it is; the dev server's start with `Dev`. The workflows set it with `SITE_LABEL` when they build; the live site has none.
 

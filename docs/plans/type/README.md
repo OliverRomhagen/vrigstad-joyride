@@ -1,6 +1,6 @@
 # The game's type: a direction
 
-Which typefaces the game, the map and the wiki are set in, for [#796](https://github.com/OliverRomhagen/vrigstad-joyride/issues/796). Today everything is Barlow and Barlow Condensed, the prototype's font, which nobody chose for the game. This is a proposal to try in a fonts lab, not a decision yet.
+Which typefaces the game, the map and the wiki are set in, for [#796](https://github.com/OliverRomhagen/vrigstad-joyride/issues/796). The interface's set is decided and in: Saira for headings, buttons and numbers and Barlow for text, in the game, the map and the wiki (`src/fonts/families.ts`), replacing the prototype's Barlow Condensed. The world's lettering below is still a proposal.
 
 ## Two sets, not one font
 
@@ -14,8 +14,8 @@ The game has two kinds of text, and each gets its own set.
 | Role | Font | Licence |
 |---|---|---|
 | Interface: headings, display, buttons, the HUD's numbers | [Saira](https://fonts.google.com/specimen/Saira), a variable font: width 50–125, weight 100–900, tabular figures | OFL |
-| Interface: text, labels | [Barlow](https://fonts.google.com/specimen/Barlow), already the game's (`src/fonts/barlow.ts`) | OFL |
-| Street and road signs | [Tratex](https://www.transportstyrelsen.se/sv/vagtrafik/trafikregler-och-vagmarken/vagmarken/om-vagmarken/teckensnitt/), the Swedish road-sign face; Barlow Condensed until its licence is clear | free for illustrations and print (see below) |
+| Interface: text, labels | [Barlow](https://fonts.google.com/specimen/Barlow), already the game's (`src/fonts/families.ts`) | OFL |
+| Street and road signs | [Tratex](https://www.transportstyrelsen.se/sv/vagtrafik/trafikregler-och-vagmarken/vagmarken/om-vagmarken/teckensnitt/), the Swedish road-sign face; Saira narrowed on its width axis until its licence is clear | free for illustrations and print (see below) |
 | Printed things: posters, adverts, the kiosk's paper | Ultra, Oswald, Abril Fatface, Old Standard TT; Rye and Ewert sparingly | OFL, but Ultra is Apache 2.0 |
 | Handwriting: painted signs, notes | Caveat Brush for signs, Caveat for notes | OFL |
 | Readable-font setting | Atkinson Hyperlegible Next | OFL |
@@ -24,11 +24,11 @@ The game has two kinds of text, and each gets its own set.
 ## Why Saira and Barlow for the interface
 
 - **It's the team's pick.** Saira + Barlow is Axel's and Martina's choice from the closed fonts PR (#350), and the plan now follows it.
-- **Barlow is already in the game** (`src/fonts/barlow.ts`: Barlow 400, 500 and 600, Barlow Condensed 600 and 700, about 22 KB each), so the text the player reads most doesn't change, and nothing new loads for it.
+- **Barlow is already in the game** (`src/fonts/families.ts`: Barlow 400, 500 and 600, about 22 KB each), so the text the player reads most doesn't change, and nothing new loads for it.
 - **Saira has a width axis**, so it can narrow where a line has to fit, such as the HUD's street sign on a phone (see Not decided). Allo has none.
 - **It keeps the marks on its capitals at line height 1**: SLÄTTSJÖN · ÅKE keeps its dots and ring at 15 px and at 40 px in a box clipped to its line (checked in a browser, and in the strip of the pairings picture below), where Allo's are cut off (the strip in its own picture, below).
 - **It has tabular figures** (`font-variant-numeric: tabular-nums`: "1111" and "0000" come out the same width), so the HUD's speed and money don't jiggle as they change.
-- **It's wide**, and reads as a rally game when it's spaced loosely. Set tight, as below, it reads as a headline instead. Its file sizes for the weights and widths used aren't measured yet.
+- **It's wide**, and reads as a rally game when it's spaced loosely. Set tight, as below, it reads as a headline instead. Its whole latin range, every weight and width, is one 99 KB file (`@fontsource-variable/saira`), replacing Barlow Condensed's two 22 KB files. Where a line has to fit, it narrows on the width axis: the HUD's street sign, the garage's street sign, the touch buttons, the weapon wheel and the wiki's table labels.
 
 Allo, the warmer, rounder alternative this plan first proposed, is kept here as the one considered: [allo.html](allo.html), with its latin subset in `allo/`.
 
@@ -44,7 +44,7 @@ Saira + Barlow is Axel's and Martina's pick from that PR, and the one this plan 
 
 ## Letter spacing
 
-Saira is wide, and the wiki's headings are spaced for the narrow Barlow Condensed: the landing's title at +0.01em, its tagline at 0.12em, its facts line at 0.1em and its kickers at 0.32em (`wiki/src/lib/landing/landing.css`, `wiki/src/routes/+page.svelte`). In Saira that spreads the words apart. The rule: the bigger the letters, the closer they sit, and small capitals keep a little air.
+Saira is wide, and the wiki's headings were spaced for the narrow Barlow Condensed: the landing's title at +0.01em, its tagline at 0.12em, its facts line at 0.1em and its kickers at 0.32em. In Saira that spread the words apart, so they follow this rule now (`wiki/src/lib/landing/landing.css`, `wiki/src/routes/+page.svelte`): the title at −0.03em, the tagline and the facts line at 0.06em, the kickers at 0.18em. The rule: the bigger the letters, the closer they sit, and small capitals keep a little air.
 
 | Text | Size | Letter spacing |
 |---|---|---|
@@ -108,12 +108,10 @@ Headings are spaced as in Letter spacing, above, and body text runs at 1.5 line 
 
 ## Not decided
 
-- **Saira's width for the HUD's street sign**, if the sign is set in the interface's fonts (next point): how narrow it can go and still read at the HUD's sizes.
 - **The HUD's street sign:** the interface's set or the world's? It is HUD text (top left, under the minimap) that looks like a street sign. Each answer costs something:
-  - The world's set: Tratex, or Barlow Condensed until its licence is clear, must then pass the HUD's rules too: 4.5:1 contrast and 12 px at least (ACCESSIBILITY.md). Its 11 px "near …" line is already under that minimum.
-  - The interface's set: Saira at its normal width runs wider than Barlow Condensed. On a 390 px phone the sign shares its column with the 108 px minimap, and the plates on the right (health, stars, money, Menu) take the rest of the width, so "Gästgivaregatan" may wrap unless Saira is narrowed on its width axis or set smaller.
+  - The world's set: Tratex, or narrowed Saira until its licence is clear, must then pass the HUD's rules too: 4.5:1 contrast and 12 px at least (ACCESSIBILITY.md). Its 11 px "near …" line is already under that minimum.
+  - The interface's set: Saira at its normal width runs wider than Barlow Condensed. On a 390 px phone the sign shares its column with the 108 px minimap, and the plates on the right (health, stars, money, Menu) take the rest of the width, so "Gästgivaregatan" would wrap at Saira's normal width. For now the sign is in the interface's set, narrowed to 75% on its width axis, which fits.
 - **Tratex's licence** for a web font: ask Transportstyrelsen.
-- **Saira's file size:** for the weights and widths the interface uses, with a latin subset.
 - **The logo:** drawn lettering after the masthead, under #440.
 - **The game's big moments.** The art-director agent's review proposed setting *Gripen!*, a win and a place's name card as things the village printed (Ultra or Oswald), not in the interface's font, which in a big word can look like an app. The 1893 board shows *Gripen!* that way.
 - **Which village maker letters what:** a rule, not a font list. For example, Plåt-Pelle paints in Caveat Brush, the kiosk has hand-lettered price signs, and the local-history society prints in letterpress. The 1893 set may then be only for old things (the logo, local-history posters).

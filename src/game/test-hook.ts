@@ -28,6 +28,8 @@ import type { CarEntry } from './render/car-entry';
 import type { GpuBackend } from './render/gpu-backend';
 import type { Sky } from './render/sky';
 import type { SunStreaks } from './render/sun-streaks';
+import type { GatewayId } from './sim/gateways';
+import type { Loader } from './sim/loader';
 import type { Perf } from './sim/perf';
 import type { GameState, ViewState } from './state';
 import type { StreetLamps } from './street-lamps';
@@ -56,10 +58,12 @@ export interface TestHookDeps {
   readonly ragdolls: number; // people knocked over right now
   readonly pedestrians: number; // people in the crowd around the player, as many as the area and the hour want (#1779)
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
+  readonly loader: Pick<Loader, 'parts' | 'isStartReady' | 'startProgress'>; // what the game is loading (#542)
   readonly webgpu: GpuBackend | null; // the WebGPU renderer's backend once it has started: 'webgpu' or 'webgl2'; null on a WebGLRenderer, where it can't start
   readonly pickadoll: object | null; // the weapons: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
   readonly gallery: object | null; // a round at the range, whether it runs, its score, the time left and the lit boards (#545)
   readonly rc: object | null; // ?lab=rc once its code runs: the toy you steer, the remote's signal, how often a toy broke, where the RC car, plane and helicopter are, and how the plane and the helicopter last came down; with ?lab=multiplayer, its stand and the others' toys as drawn here
+  readonly gateway: { near: GatewayId | null; on: GatewayId | null }; // the gateway in reach and the one whose mode you're in, by id (#2211)
   readonly rings: object | null; // ?lab=rc once the ring course's code runs (#2068): whether you fly it, the next ring (0-based), the run's clock and penalties (s), the best total kept, and the last finished run
   readonly heist: object | null; // ?lab=heist once its code runs: the heist's phase, whether you carry the loot, how lit you stand, and each patrol's mode
   readonly bassBoxSeat: { near: boolean; on: boolean; fired: number; mode: string; shots: number } | null; // ?lab=crews once its code runs: a box you could climb onto, whether you man one, what it fires (music or fire) and its blasts and paint shots (#2140)
@@ -83,6 +87,10 @@ export interface TestHookDeps {
     };
     readonly steps: number;
     readonly otherCars: { readonly heard: number; readonly started: number };
+    /** how many police sirens sound now, one a police car in the chase within earshot, and how many yelp (siren-sound.ts) */
+    readonly sirens: { readonly wailing: number; readonly yelping: number };
+    /** whether the horn of the car you drive sounds now (horn-sound.ts) */
+    readonly honking: boolean;
     readonly ownEngine: boolean;
     readonly music: { readonly piece: string; readonly sting: string | null; readonly bar: number } | null;
     readonly placedMusic: { readonly heard: string | null; readonly sources: number };
@@ -333,6 +341,16 @@ export function installTestHook(g: TestHookDeps) {
         sound: g.sound,
         ragdolls: g.ragdolls,
         pedestrians: g.pedestrians,
+        loading: {
+          ready: g.loader.isStartReady,
+          progress: g.loader.startProgress,
+          parts: g.loader.parts.map(p => ({
+            id: p.id,
+            status: p.status,
+            count: p.count && { ...p.count },
+            ms: p.ms === null ? null : Math.round(p.ms),
+          })),
+        },
         rapier: g.rapier && {
           loadMs: Math.round(g.rapier.loadMs),
           buildMs: Math.round(g.rapier.buildMs),
@@ -351,6 +369,7 @@ export function installTestHook(g: TestHookDeps) {
         pickadoll: g.pickadoll,
         gallery: g.gallery,
         rc: g.rc,
+        gateway: g.gateway,
         rings: g.rings,
         heist: g.heist,
         knallen: g.knallen,

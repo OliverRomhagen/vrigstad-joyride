@@ -1,11 +1,12 @@
 {
   "name": "vrigstad-joyride-trailer",
   "private": true,
-  "description": "Renders the teaser trailer, the poster and the release timelapse from the game",
+  "description": "Renders the teaser trailer, the poster, the share card and the release timelapse from the game",
   "scripts": {
     "trailer": "node capture.js && node audio.js && node encode.js",
     "release-trailer": "CUT=release node capture.js && node audio-release.js && CUT=release node encode.js",
     "poster": "node poster.js",
+    "share-card": "node share-card.js",
     "timelapse": "node timelapse.js"
   },
   "dependencies": {

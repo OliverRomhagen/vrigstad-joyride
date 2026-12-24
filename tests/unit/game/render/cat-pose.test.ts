@@ -220,7 +220,7 @@ describe('CatPose', () => {
 
   it('crouches your cat to pounce when you play with it, eyes on where it will land, and wiggles just before', () => {
     const t = posed({ state: CatState.SIT, speed: 0, owned: true });
-    t.cat.pounce = { x: -1, z: 0, s: 1 }; // to its left
+    t.cat.pounce = { x: -1, z: 0, s: 1, up: 0 }; // to its left
     expect(catMood(t.cat)).toBe(CatMood.STALKING);
     t.play(0.5);
     expect(t.bone(CatBone.BODY).rotation.x).toBeLessThan(0.1); // crouched, not sat

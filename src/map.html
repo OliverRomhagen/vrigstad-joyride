@@ -17,7 +17,7 @@
   --accent: #a8392a;            /* Falu red */
   --water-ink: #1f5f8a;
   --halo: rgba(255, 255, 255, .85);
-  --display: "Barlow Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --display: "Saira Variable", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
   --body: "Barlow", "Helvetica Neue", Arial, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
@@ -39,7 +39,7 @@ body { background: var(--sky); color: var(--ink); font-family: var(--body); font
 #gl:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
 #labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .lbl { position: absolute; left: 0; top: 0; white-space: nowrap; font-family: var(--display); font-weight: 600; font-size: 14px;
-  letter-spacing: .02em; color: var(--ink); text-shadow: 0 0 3px var(--halo), 0 0 3px var(--halo), 0 0 6px var(--halo); will-change: transform; }
+ color: var(--ink); text-shadow: 0 0 3px var(--halo), 0 0 3px var(--halo), 0 0 6px var(--halo); will-change: transform; }
 .lbl.w { font-style: italic; color: var(--water-ink); }
 .lbl i { display: block; width: 1px; height: 14px; margin: 0 auto; background: var(--ink); opacity: .55; }
 .lbl.w i { display: none; }
@@ -53,7 +53,7 @@ body { background: var(--sky); color: var(--ink); font-family: var(--body); font
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 
 #title { grid-area: title; justify-self: start; align-self: start; padding: 10px 14px 11px; max-width: 100%; min-width: 0; }
-#title h1 { margin: 0; font-family: var(--display); font-weight: 600; font-size: clamp(28px, 6vw, 40px); line-height: 1; letter-spacing: .01em; text-transform: uppercase; }
+#title h1 { margin: 0; font-family: var(--display); font-weight: 600; font-size: clamp(28px, 6vw, 40px); line-height: 1; letter-spacing: -.015em; text-transform: uppercase; }
 #title p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
 #title .coord { font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 500; }
 
