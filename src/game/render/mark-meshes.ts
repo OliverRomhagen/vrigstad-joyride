@@ -2,7 +2,7 @@
 // colour, and over it an icon that says what, as the minimap does. The ring E would act on now lights up: brighter, a
 // faint fill, one small pulse, and its icon stops turning. docs/plans/interaction-marks.md has the scheme and why.
 import * as THREE from 'three';
-import { type Mark, MarkPurpose, type Offer } from '#game/interactions';
+import { MARK_COLOUR, type Mark, MarkPurpose, type Offer } from '#game/interactions';
 import {
   dashTexture,
   groundDisc,
@@ -14,14 +14,6 @@ import {
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
 import { INK_CREASE_DEG } from './toon-style';
-
-/** Each purpose's colour (sRGB): one meaning each, the same on the minimap. */
-export const MARK_COLOUR: Record<MarkPurpose, string> = {
-  [MarkPurpose.HIDE]: '#4fd27a',
-  [MarkPurpose.SHOP]: '#f2c230',
-  [MarkPurpose.CARS]: '#d2692f',
-  [MarkPurpose.GATEWAY]: '#9a5cff', // violet, which no place in the village uses: somewhere else. Saturated, as tone mapping greys it
-};
 
 /** a ring's opacity at rest, and lit (E would act on it); a gateway's rests fainter, cut into dashes */
 const RING_OPACITY = 0.45,
