@@ -600,7 +600,7 @@ test.describe('game (index.html)', () => {
     await outlines.check();
     await expect.poll(() => new URL(page.url()).search).toBe('?outlines=on&menu=settings&grade=gold'); // so a reload keeps what you see
     await frames(page, 2); // drawn through the ink pass
-    expect((await state(page)).grade).toBe('gold'); // null once drawing it has failed
+    expect((await state(page)).grade).toBe('gold'); // null if its own pass, drawn before with outlines off, had failed
     await outlines.uncheck(); // and back: the Lab switch's reload then skips the ink's shaders, seconds in software WebGL (#1213)
     await expect.poll(() => new URL(page.url()).search).toBe('?outlines=off&menu=settings&grade=gold');
     await page.getByRole('tab', { name: 'Lab' }).click();

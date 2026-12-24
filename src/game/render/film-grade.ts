@@ -34,7 +34,7 @@ export class FilmGrade {
     this.held = new RendererStateHold(renderer);
   }
 
-  /** the look the picture is drawn with; null once drawing it has failed */
+  /** the look asked for; null once the grade's own pass has failed, though the ink pass, which gives up on its own, can still draw it */
   get drawn(): GradedLook | null {
     return this.failed ? null : this.look;
   }

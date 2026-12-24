@@ -469,7 +469,7 @@ export function installTestHook(g: TestHookDeps) {
           },
         },
         sunStreaks: g.sunStreaks?.state() ?? null,
-        grade: g.filmGrade?.drawn ?? null, // the look the picture is graded with
+        grade: g.filmGrade?.drawn ?? null, // the ?grade= look; null too once the grade's own pass has failed
         streetscape: streetscapeState(),
         furniture: furnitureState(),
         plots: plotsState(),

@@ -13,7 +13,7 @@ export const FilmLook = {
 } as const;
 export type FilmLook = (typeof FilmLook)[keyof typeof FilmLook];
 /** a look that changes the picture */
-export type GradedLook = Exclude<FilmLook, 'off'>;
+export type GradedLook = Exclude<FilmLook, typeof FilmLook.OFF>;
 
 type Rgb = readonly [number, number, number];
 
