@@ -136,13 +136,16 @@ export function stow(inv: Inventory): string | null {
   return was;
 }
 
+/** The names the item store's commands are registered under, for the code that runs them: H, the plate, the panel. */
+export const INVENTORY_COMMANDS = { HOLD: 'hold', STOW: 'stow', GIVE: 'give' } as const;
+
 /**
  * The command H runs on foot: `stow` what you hold, or `hold` what you last put away. Null with empty hands and
  * nothing put away yet, for the caller to choose what comes out first (the weapons take out their first).
  */
 export function handsLine(inv: Inventory): string | null {
-  if (inv.held !== null) return 'stow';
-  return inv.lastHeld === null ? null : 'hold ' + inv.lastHeld;
+  if (inv.held !== null) return INVENTORY_COMMANDS.STOW;
+  return inv.lastHeld === null ? null : `${INVENTORY_COMMANDS.HOLD} ${inv.lastHeld}`;
 }
 
 /**
@@ -190,7 +193,7 @@ export function registerInventoryCommands(
   const item = () => choice('item', () => items.list.map(d => d.id));
   const nameOf = (id: string) => items.get(id)?.name ?? id;
   commands.register(
-    'hold',
+    INVENTORY_COMMANDS.HOLD,
     command({
       help: 'take an item you own in your hands',
       details:
@@ -208,7 +211,7 @@ export function registerInventoryCommands(
     }),
   );
   commands.register(
-    'stow',
+    INVENTORY_COMMANDS.STOW,
     command({
       help: 'put what you hold back in your pocket',
       details: 'Getting into a car does it for you, but for what stays in your hands there, such as a gun.',
@@ -224,7 +227,7 @@ export function registerInventoryCommands(
     }),
   );
   commands.register(
-    'give',
+    INVENTORY_COMMANDS.GIVE,
     command({
       help: 'give yourself an item, or a number of them',
       details: 'A tool is owned once, and a counted item only up to what fits in your pockets.',

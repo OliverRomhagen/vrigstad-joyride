@@ -5,7 +5,7 @@
 import type { Outcome } from './commands';
 import type { Input } from './input';
 import { PanelId, PanelKind, type Panels } from './panels.svelte';
-import { countOf, type Inventory, ItemKind, type Items } from './sim/inventory';
+import { countOf, INVENTORY_COMMANDS, type Inventory, ItemKind, type Items } from './sim/inventory';
 
 /** The screen's key: its code, and the letter its plate and close button show. */
 export const INVENTORY_KEY = { CODE: 'KeyI', LABEL: 'I' } as const;
@@ -112,9 +112,9 @@ export class InventoryScreen {
     this.note = '';
   }
 
-  hold = (id: string) => this.runCommand(`hold ${id}`);
+  hold = (id: string) => this.runCommand(`${INVENTORY_COMMANDS.HOLD} ${id}`);
 
-  stow = () => this.runCommand('stow');
+  stow = () => this.runCommand(INVENTORY_COMMANDS.STOW);
 
   private runCommand(line: string) {
     const outcome = this.g.run(line);

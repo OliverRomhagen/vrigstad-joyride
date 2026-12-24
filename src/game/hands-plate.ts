@@ -1,7 +1,7 @@
 // The hands plate (#1313): what you hold, or last put away, in the HUD's top right corner, pressed while it is in your
 // hands. A tap or a click puts it away or takes it out, as H does, so a touch screen has the same control. Weapons have
 // their own button (the weapon HUD), so the plate leaves them out. A page module: it uses the DOM.
-import type { Inventory, Items } from './sim/inventory';
+import { INVENTORY_COMMANDS, type Inventory, type Items } from './sim/inventory';
 
 export interface HandsPlateDeps {
   button: HTMLButtonElement;
@@ -36,7 +36,8 @@ export class HandsPlate {
     g.button.append(kbd, this.label);
     g.button.addEventListener('click', () => {
       const id = this.shownId;
-      if (id !== null) g.run(this.g.inventory.held === id ? 'stow' : 'hold ' + id);
+      if (id !== null)
+        g.run(this.g.inventory.held === id ? INVENTORY_COMMANDS.STOW : `${INVENTORY_COMMANDS.HOLD} ${id}`);
     });
   }
 
