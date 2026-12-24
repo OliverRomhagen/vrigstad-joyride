@@ -4,7 +4,7 @@ Where something can be done in the village, a ring lies on the ground, and an ic
 
 ## Colours: one meaning each
 
-A colour says what a place is for, not which place it is. The minimap draws its places in the same colours (`MARK_COLOUR` in `src/game/render/mark-meshes.ts`), with the icons' outlines: a house, a round coin and a square plate. Gateways aren't on the minimap yet.
+A colour says what a place is for, not which place it is. The minimap draws its places in the same colours (`MARK_COLOUR` in `src/game/interactions.ts`), with the icons' outlines: a house, a round coin and a square plate. Gateways aren't on the minimap yet.
 
 | Purpose | Colour | Where | Icon |
 |---|---|---|---|
