@@ -318,7 +318,7 @@ if (unknownLoading.length) console.warn(`?loading= doesn't know ${unknownLoading
 if (loadingSimulation.scenarios.length) console.warn(`Loading: simulating ${loadingSimulation.scenarios.join(', ')}`);
 const wait = (ms: number) => simulated({ delayMs: ms, fails: false });
 const step = async (id: LoadPartId) => { setup.begin(id); await untilPainted(); await wait(loadingSimulation.stepDelayMs(id)); };
-setup.begin(LoadPartId.GROUND);
+setup.begin(LoadPartId.HEIGHTS);
 
 // ---------- terrain height (matches the mesh triangles exactly), with the rivers' channels and the lakes' shores cut in ----------
 // the water bodies read the uncut ground for their levels; everything else stands on the cut one (src/world/water-shapes.ts)
@@ -478,7 +478,7 @@ settings.watch(SETTINGS.SWEDISH_TIME, on => { dayPace.real = on; if (on) { dayPa
 settings.watch(SETTINGS.HOUR, hour => { if (settings.get(SETTINGS.SWEDISH_TIME)) return; dayPace.real = false; setHour(dayClock, hour); timeChanged(); });
 settings.watch(SETTINGS.CLOCK_RUNS, on => { if (settings.get(SETTINGS.SWEDISH_TIME)) return; dayPace.real = false; dayPace.running = on; timeChanged(); });
 
-await step(LoadPartId.TERRAIN);
+await step(LoadPartId.GROUND_TEXTURE);
 // ---------- ground texture (also feeds the minimap: src/game/render/ground-texture.ts) ----------
 const ground = new GroundTexture(D, { coarse, maxTextureSize: gpu ? gpu.maxTextureSize : renderer.capabilities.maxTextureSize, maxAnisotropy, shore });
 const { canvas: tex2d, texture, K, Px, Pz } = ground;

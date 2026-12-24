@@ -7,8 +7,8 @@ import type { LoadingView } from './loading.svelte';
 const { view }: { view: LoadingView } = $props();
 </script>
 
-<!-- the count changes with every model, so only a failure is announced, once -->
-{#if view.signLine || view.failure}
+<!-- before Start a failure shows in the card's LoadingBar instead; the count changes with every model, so only a failure is announced, once -->
+{#if view.signLine || (view.isStarted && view.failure)}
   <p class="plate loading-sign" aria-hidden={view.signLine ? 'true' : undefined}>
     {#if view.signLine}
       <span class="spin"><LoaderCircle size="1em" /></span>{view.signLine}

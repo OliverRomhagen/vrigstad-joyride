@@ -52,6 +52,7 @@ export class LoadingView {
   joke = $state('');
   isStartReady = $state(false);
   isStarting = $state(false); // Start was pressed while loading: it starts once ready
+  isStarted = $state(false); // the game has started: the sign shows only then, over the game
   /** what the sign says after Start while an optional part loads, with its count if it has one; null when nothing does */
   signLine = $state<string | null>(null);
   /** a part that failed, as the player is told, for FAILURE_SHOW_MS; null otherwise */
@@ -88,6 +89,7 @@ export class LoadingView {
 
   /** The sign checks again, as it shows only after Start. */
   started() {
+    this.isStarted = true;
     this.read();
   }
 

@@ -14,7 +14,11 @@ async function expectWebGL(page) {
 // kiosk tests don't walk there, a walk that depends on how many frames a slow runner draws (#481).
 const KIOSK_LUCKA_URL = '/play/?at=-13,28.5';
 
-const state = page => page.evaluate(() => window.__joyride.state());
+// The hook comes at the end of the setup, which paints between its steps (#542), so it isn't there yet when goto returns.
+const state = async page => {
+  await page.waitForFunction(() => window.__joyride, undefined, { polling: 100 }); // not on frames, which a test may hold
+  return page.evaluate(() => window.__joyride.state());
+};
 // Resolves after n rendered frames, so a test can let the game loop run a known number of times.
 const frames = (page, n) =>
   page.evaluate(
@@ -318,6 +322,8 @@ test.describe('game (index.html)', () => {
       };
     });
     await page.goto('/play/?dev'); // ?dev measures the steps read below
+    // a press while loading is kept and starts the game once it's ready, so wait for that: this test clicks while ready
+    await page.waitForFunction(() => window.__joyride?.state().loading.ready, undefined, { polling: 100 }); // frames are held
     const ready = await page.evaluate(() => {
       const plotsReady = () => window.__joyride.state().plots.ready,
         before = plotsReady();
@@ -504,7 +510,7 @@ test.describe('game (index.html)', () => {
     // the hook comes at the end of the setup, so every step Start waits for is in, and Start says so (#542)
     const { loading } = await state(page);
     expect(loading).toMatchObject({ ready: true, progress: 1 });
-    for (const id of ['ground', 'renderer', 'buildings', 'finishing'])
+    for (const id of ['heights', 'renderer', 'buildings', 'finishing'])
       expect(loading.parts.find(p => p.id === id)?.status).toBe('done');
     expect(loading.parts.map(p => p.id)).toEqual(expect.arrayContaining(['car-models', 'collision'])); // optional, registered by now
     await expect(page.locator('#go')).not.toHaveAttribute('data-loading');

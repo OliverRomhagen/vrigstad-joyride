@@ -4,9 +4,9 @@ import { LoadNeed, type LoadPartInfo } from './loader';
 
 /** The parts the game registers, by id. */
 export const LoadPartId = {
-  GROUND: 'ground',
+  HEIGHTS: 'heights',
   RENDERER: 'renderer',
-  TERRAIN: 'terrain',
+  GROUND_TEXTURE: 'ground-texture',
   ROADS: 'roads',
   WATER: 'water',
   BUILDINGS: 'buildings',
@@ -25,9 +25,9 @@ export type LoadPartId = (typeof LoadPartId)[keyof typeof LoadPartId];
  * about 15 ms on a return visit and longer on a first, when it waits on the GPU's driver: 100 is between the two.
  */
 export const SETUP_STEPS: readonly (LoadPartInfo & { id: LoadPartId })[] = [
-  { id: LoadPartId.GROUND, line: 'Shaping the terrain…', need: LoadNeed.START, weight: 100 },
+  { id: LoadPartId.HEIGHTS, line: 'Shaping the terrain…', need: LoadNeed.START, weight: 100 },
   { id: LoadPartId.RENDERER, line: 'Starting the graphics…', need: LoadNeed.START, weight: 100 },
-  { id: LoadPartId.TERRAIN, line: 'Painting the ground…', need: LoadNeed.START, weight: 110 },
+  { id: LoadPartId.GROUND_TEXTURE, line: 'Painting the ground…', need: LoadNeed.START, weight: 110 },
   { id: LoadPartId.ROADS, line: 'Laying the roads…', need: LoadNeed.START, weight: 50 },
   { id: LoadPartId.WATER, line: 'Filling the lake and rivers…', need: LoadNeed.START, weight: 40 },
   { id: LoadPartId.BUILDINGS, line: 'Raising the houses…', need: LoadNeed.START, weight: 200 },
