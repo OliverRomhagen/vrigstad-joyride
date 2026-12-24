@@ -39,9 +39,10 @@ export const RAPIER_DRIVE = {
   // damped: with the default, a stop rebounded the car about 1 m/s backwards
   SUSPENSION_DAMPING: 10,
   // the foot brake's input, per 1200 kg so the car brakes the same at any mass (step() scales it): through the tyres it
-  // asks more than they hold, so they set the stop, at about 14 m/s² (drive()'s BRAKE_MS2 is 21)
-  BRAKE_PER_1200_KG: 150,
-  // m/s² taken off a car over its own top speed (down a hill, on a tow line or from a blast), where drive() fades it on a road (DRIVING.OVERSPEED_DRAG)
+  // asks more than they hold, so they set the stop, with BRAKE_GRIP_ALONG at about drive()'s BRAKE_MS2 (21)
+  BRAKE_PER_1200_KG: 220,
+  // the most m/s² taken off a car over its own top speed (down a hill, on a tow line, from a blast or as a turbo ends): on a
+  // road the excess fades as drive()'s does (DRIVING.OVERSPEED_DRAG), off it or over a lower limit it is braked at this
   OVERSPEED_BRAKE_MS2: 14,
   // the rear's sideways grip while a slide runs (1 is normal), as drive()'s DRIFT_GRIP is its: 0.25 slid without spinning
   // out at full steer on the old tyres
@@ -56,6 +57,15 @@ export const RAPIER_DRIVE = {
   DRIFT_YAW_RESPONSE: 10,
   // how fast a roll or pitch dies down in the air and on the ground (1/s)
   ANGULAR_DAMPING: 0,
+  // out of a held slide, how fast the nose's turn is pulled to the one drive() steers (1/s): the tyres alone turned in
+  // late (0.42 s to 90% at 30 km/h) and short (13% less at 60 km/h), and a slide let go with the steering held spun on
+  STEER_ASSIST: 12,
+  // braking, how much further the tyres grip along the wheel than across (as ABS and a tyre's own shape give): with the
+  // brake input below, the car stops from 100 km/h in about drive()'s distance (BRAKE_MS2 21) instead of 27 m
+  BRAKE_GRIP_ALONG: 1.5,
+  // where the tyres' push meets the body, as a share of the way from the centre of mass down to the ground (Bullet's
+  // roll influence): at 1 a sideways slide into a curb levers the car over it, lower keeps it on its wheels
+  ROLL_INFLUENCE: 0.35,
   // bumped when a number needs the car made again
   generation: 0,
 };
@@ -123,7 +133,7 @@ export function registerRapierDriveTunables(t: Tunables): void {
     unit: 'per 1200 kg',
     min: 20,
     max: 400,
-    help: 'the braking force for each 1200 kg of the car’s mass, so the brakes stop it the same at any mass; past 150 the tyres set the stop, at about 14 m/s²',
+    help: 'the braking force for each 1200 kg of the car’s mass, so the brakes stop it the same at any mass; past about 220 the tyres set the stop',
   });
   add('drift-rear-grip', 'DRIFT_REAR_GRIP', {
     unit: 'share',
@@ -153,7 +163,25 @@ export function registerRapierDriveTunables(t: Tunables): void {
     unit: 'm/s²',
     min: 0,
     max: 40,
-    help: "braking back down to the car's own top speed, as after a hill, a tow or a blast",
+    help: "the most braking back down to a car's top speed, as after a hill, a tow or a blast: on a road the excess fades instead, at this at most",
+  });
+  add('steer-assist', 'STEER_ASSIST', {
+    unit: '1/s',
+    min: 0,
+    max: 30,
+    help: 'out of a held slide, how fast the turn is pulled to the one the steering asks; 0 leaves it to the tyres',
+  });
+  add('brake-grip-along', 'BRAKE_GRIP_ALONG', {
+    unit: '×',
+    min: 1,
+    max: 2.5,
+    help: 'braking, how much further the tyres grip along the wheel than across',
+  });
+  add('roll-influence', 'ROLL_INFLUENCE', {
+    unit: 'share',
+    min: 0,
+    max: 1,
+    help: 'where the tyres push the body, from its centre of mass (0) to the ground (1); lower rolls less at a curb',
   });
   add('angular-damping', 'ANGULAR_DAMPING', {
     unit: '1/s',

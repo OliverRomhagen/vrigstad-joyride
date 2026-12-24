@@ -4,6 +4,7 @@ import { DMG_MAX } from '#game/health';
 import { type DriveHost, makeRapierDrive, type RapierDeps } from '#game/rapier-drive';
 import { PART_SLOTS } from '#game/sim/car-part-types';
 import { STEP_S } from '#game/sim/fixed-step';
+import { yawRate } from '#game/sim/handling';
 import { newSegmentHit, PhysicsWorld, type PhysicsWorldOptions, type Rapier } from '#game/sim/physics-world';
 import { RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
 import { noMods } from '#game/sim/upgrades';
@@ -280,7 +281,7 @@ describe('rapier drive', () => {
     expect(remade.slip).toBeCloseTo(kept.slip, 3);
   });
 
-  it("brakes as hard as its tyres grip, short of drive()'s brake", () => {
+  it("brakes about as hard as drive()'s brake, as its tyres grip harder along the wheel", () => {
     const rig = makeRig(wide),
       c = car();
     for (let i = 0; i < 3000 && c.v < 15; i++) tick(rig, c, 1, 0, false);
@@ -289,9 +290,9 @@ describe('rapier drive', () => {
     let steps = 0;
     for (; steps < 600 && c.v > 1; steps++) tick(rig, c, 0, 0, true);
     const decel = (from - c.v) / (steps * STEP_S);
-    // the tyres hold it at their peak, about mu × g (1.45 × 9.81 ≈ 14 m/s²): firmer than a locked wheel, softer than 21
-    expect(decel).toBeGreaterThan(12);
-    expect(decel).toBeLessThan(DRIVING.BRAKE_MS2);
+    // the tyres hold it at their peak along the wheel, BRAKE_GRIP_ALONG past what they grip across: about drive()'s 21
+    expect(decel).toBeGreaterThan(0.85 * DRIVING.BRAKE_MS2);
+    expect(decel).toBeLessThan(1.15 * DRIVING.BRAKE_MS2);
   });
 
   it('brakes as hard at any mass', () => {
@@ -633,6 +634,106 @@ describe('rapier drive', () => {
     expect(slip).toBeLessThan(0.15);
     expect(turned).toBeLessThan((120 * Math.PI) / 180);
     expect(c.v).toBeGreaterThan(0);
+  });
+
+  it("turns in about as quickly as drive(), and as far: a full lock at 30 km/h reaches 90% of drive()'s turn within 0.45 s", () => {
+    const rig = makeRig(wide),
+      c = car();
+    c.T.handling.steerResponseS = 0.13; // the Volvo's
+    for (let i = 0; i < 3000 && c.v < 30 / 3.6; i++) tick(rig, c, 1, 0, false);
+    const yaws: number[] = [];
+    for (let i = 0; i < 120; i++) {
+      const h = c.h;
+      tick(rig, c, 0.35, 1, false);
+      rig.drive.readBack();
+      yaws.push(Math.atan2(Math.sin(c.h - h), Math.cos(c.h - h)) / STEP_S);
+    }
+    const asked = yawRate(c.v, 1, c.T.handling.wheelbaseM), // drive()'s turn at full lock
+      steady = yaws.slice(90).reduce((a, b) => a + b, 0) / 30,
+      t90 = yaws.findIndex(y => y > 0.9 * asked) * STEP_S;
+    expect(t90).toBeGreaterThan(0); // it gets there
+    expect(t90).toBeLessThan(0.45); // the tyres alone took 0.72 s
+    expect(steady).toBeGreaterThan(0.95 * asked); // and turned 9% less
+  });
+
+  it('a slide begun by a tap of Space mid-corner settles once it is let go, with the steering and throttle held', () => {
+    const rig = makeRig(wide),
+      c = car();
+    for (let i = 0; i < 3000 && c.v < 50 / 3.6; i++) tick(rig, c, 1, 0, false);
+    for (let i = 0; i < 15; i++) tick(rig, c, 0.5, 1, false);
+    for (let i = 0; i < 18; i++) tick(rig, c, 0.5, 1, true); // braking into the bend with Space starts a slide
+    let most = 0;
+    for (let i = 0; i < 120; i++) {
+      tick(rig, c, 1, 1, false);
+      most = Math.max(most, Math.abs(c.slip));
+      if (i >= 60) expect(Math.abs(c.slip)).toBeLessThan(0.3); // settled within a second: it spun round before
+    }
+    expect(most).toBeLessThan(DRIVING.DRIFT_MAX_SLIP);
+    expect(upright(rig, c)).toBeGreaterThan(0.9);
+  });
+
+  it('a turbo fired out of a donut pushes the car on while it straightens, rather than being spent in the slide', () => {
+    const { rig, c } = slide(10, 4, () => 1); // charged past an orange spark
+    tick(rig, c, 1, 0, false); // Space let go: the turbo fires
+    rig.drive.readBack();
+    expect(c.boost).toBeGreaterThan(0);
+    const from = c.v;
+    for (let i = 0; i < 60; i++) tick(rig, c, 1, 0, false);
+    rig.drive.readBack();
+    expect(c.v).toBeGreaterThan(from + 8); // it fell to a crawl before
+  });
+
+  it('slid sideways into a curb, it stays on its wheels, its push at the tyres raised toward its centre of mass', () => {
+    const heightfield: PhysicsWorldOptions['heightfield'] = {
+      nx: 41,
+      nz: 41,
+      sampleCoordX: i => -100 + i * 5,
+      sampleCoordZ: j => -100 + j * 5,
+      sampleHeight: () => 0,
+      heightAt: () => 0,
+    };
+    const curb = (x: number) => (x > 3 ? 0.15 : 0), // a 15 cm curb along x = 3, as the ground as drawn has one
+      w = new PhysicsWorld(R, { data: makeWorld({}), heightfield, groundAt: curb, props: [] }),
+      drive = makeRapierDrive(R, w, { ...wide, heightAt: curb }),
+      c = car();
+    c.x = 1.6;
+    c.vh = Math.PI / 2; // nose north, going east at 16 m/s
+    c.v = 16;
+    let least = 1;
+    for (let i = 0; i < 180; i++) {
+      drive.step(c, 0, 0, false, STEP_S);
+      w.follow([c], null, c, c);
+      w.step();
+      drive.readBack();
+      const q = drive.poseOf(c)?.rotation;
+      if (q) least = Math.min(least, 1 - 2 * (q.x * q.x + q.z * q.z));
+    }
+    expect(least).toBeGreaterThan(Math.cos((15 * Math.PI) / 180)); // it tipped 27° with the push at the ground
+    w.dispose();
+  });
+
+  it('full throttle on a road settles at its top speed, as the throttle adds nothing past it', () => {
+    const rig = makeRig(wide),
+      c = car();
+    c.T.max = 20; // reached well inside the test's ground, from its south side
+    c.z = 180;
+    run(rig, c, 1, 0, 12);
+    rig.drive.readBack();
+    expect(c.v).toBeGreaterThan(0.97 * c.T.max);
+    expect(c.v).toBeLessThan(1.02 * c.T.max); // the engine alone settled 11% over it
+  });
+
+  it('a turbo fired rolling backwards pushes the car forward, as drive() adds it to the speed forward', () => {
+    const { rig, c } = slide(10, 4, () => 1);
+    const drive = rig.drive as unknown as { boost: number };
+    run(rig, c, -1, 0, 3); // braked and backing up
+    rig.drive.readBack();
+    expect(c.v).toBeLessThan(-1);
+    const from = c.v;
+    drive.boost = 1;
+    for (let i = 0; i < 20; i++) tick(rig, c, 0, 0, false);
+    rig.drive.readBack();
+    expect(c.v).toBeGreaterThan(from + 2);
   });
 
   it('a slide at 20 m/s runs wider but never past its slip cap', () => {
