@@ -220,7 +220,6 @@ h3 + p {
 }
 .playing {
   font: 600 18px var(--display);
-  letter-spacing: 0.02em;
 }
 .row {
   display: flex;

@@ -138,7 +138,7 @@ h2 {
   margin: 0;
   font: 700 34px / 1 var(--display);
   text-transform: uppercase;
-  letter-spacing: 0.02em;
+  letter-spacing: -0.02em;
 }
 .close {
   display: grid;

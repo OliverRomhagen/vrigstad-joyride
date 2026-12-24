@@ -116,7 +116,12 @@ const OLD_GAME_LINK_REDIRECT =
         <h1>Vrigstad <span>Joyride</span></h1>
         <p class="tagline">Nothing ever happens here</p>
         <hr>
-        <p class="facts">{data.buildings} buildings<i>·</i>every real street<i>·</i>one borrowed Volvo 240</p>
+        <p class="facts">
+          <span class="fact">{data.buildings} buildings<span class="visually-hidden">,</span></span
+          ><i aria-hidden="true">·</i>
+          <span class="fact">every real street<span class="visually-hidden">,</span></span><i aria-hidden="true">·</i>
+          <span class="fact">one borrowed Volvo 240</span>
+        </p>
         <div class="cta">
           <a class="btn go" href={GAME_URL} rel="external"
             ><Play size="1em" strokeWidth={2.5} /> Play free in your browser</a
@@ -197,7 +202,7 @@ const OLD_GAME_LINK_REDIRECT =
     <section class="finale">
       <div class="wrap">
         <p class="kicker">Vrigstad is waiting</p>
-        <h2>Something is about<br>to <em>happen here</em></h2>
+        <h2>Something is about to <em>happen here</em></h2>
         <div class="cta">
           <a class="btn go" href={GAME_URL} rel="external"><Play size="1em" strokeWidth={2.5} /> Play now</a>
           <a class="btn" href={MAP_URL} rel="external"><MapIcon size="1em" strokeWidth={2.5} /> Explore the 3D map</a>
@@ -304,8 +309,9 @@ nav {
   text-align: center;
 }
 .title h1 {
-  font-size: clamp(4.5rem, min(18vw, 19vh), 12.5rem);
-  line-height: 0.86;
+  font-size: clamp(3.5rem, min(18vw, 19vh), 12.5rem); /* the floor lets "Vrigstad" fit a 320 px screen in Saira */
+  line-height: 0.8; /* Saira's capitals have no accents here to clip, so the two lines can sit closer than Barlow's did */
+  letter-spacing: -0.03em;
 }
 .title h1 span {
   display: block;
@@ -313,7 +319,7 @@ nav {
 }
 .tagline {
   font: 600 clamp(1.25rem, 3vw, 2rem) / 1.1 var(--font);
-  letter-spacing: 0.12em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   margin: clamp(14px, 2.5vh, 22px) 0 0;
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.4);
@@ -326,14 +332,17 @@ nav {
 }
 .facts {
   font: 700 clamp(0.9375rem, 2.2vw, 1.375rem) var(--font);
-  letter-spacing: 0.1em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   margin: 0;
+}
+.fact {
+  white-space: nowrap; /* a narrow screen breaks the line at a dot, not inside a fact */
 }
 .facts i {
   color: var(--gold);
   font-style: normal;
-  padding: 0 0.5em;
+  padding: 0 0.25em 0 0.5em; /* and the space after it: as much room on both sides */
 }
 .cta {
   display: flex;
@@ -353,7 +362,7 @@ nav {
   cursor: pointer;
   font-size: 1.875rem;
   line-height: 1;
-  color: color-mix(in srgb, var(--cream) 35%, transparent);
+  color: color-mix(in srgb, var(--cream) 50%, transparent); /* an empty star is part of the control: 3:1 at least */
 }
 .wanted b {
   font-weight: 400;
@@ -462,7 +471,7 @@ nav {
 .stats small {
   display: block;
   font: 600 0.875rem var(--font);
-  letter-spacing: 0.2em;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--muted);
   margin-top: 6px;
@@ -500,8 +509,9 @@ nav {
   text-align: center;
   padding-bottom: 0; /* the village at nightfall, under it, is the end of the page */
 }
+/* no forced break: balance splits it into two even lines, at a size where Saira's widest line still fits */
 .finale h2 {
-  font-size: clamp(3rem, 10vw, 6.875rem);
+  font-size: clamp(3rem, 9vw, 5.5rem);
 }
 .finale .cta {
   margin-top: 36px;
@@ -536,6 +546,28 @@ footer {
   }
   .links .wide {
     display: none;
+  }
+}
+/* a phone: the facts as three short lines, where one line would break and leave a dot at its end */
+@media (max-width: 600px) {
+  .facts {
+    line-height: 1.5;
+  }
+  .fact {
+    display: block;
+  }
+  .facts i {
+    display: none;
+  }
+}
+/* and each row of buttons, the hero's and the finale's, stacked at one width */
+@media (max-width: 480px) {
+  .cta {
+    flex-direction: column;
+  }
+  .cta .btn {
+    justify-content: center;
+    padding-inline: 16px; /* room for the longest label on one line on a 360 px phone */
   }
 }
 </style>

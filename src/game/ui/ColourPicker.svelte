@@ -331,7 +331,6 @@ $effect(() => {
   flex: none;
   width: 74px;
   font: 600 14px var(--display);
-  letter-spacing: 0.03em;
 }
 .cp-row input[type="range"] {
   flex: 1;
