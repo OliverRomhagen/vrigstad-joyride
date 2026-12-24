@@ -243,6 +243,15 @@ export class BuildingIndex {
     return hit;
   }
 
+  /** Whether (x, z) is inside a building's footprint, as `footprints` has them. */
+  contains(x: number, z: number) {
+    const cell = this.grid.get(Math.floor(x / BUILDING_CELL_M) + ',' + Math.floor(z / BUILDING_CELL_M));
+    return !!cell?.some(i => {
+      const f = this.footprints[i]!;
+      return x >= f.x0 && x <= f.x1 && z >= f.z0 && z <= f.z1 && pointInPolygon(f.p, x, z);
+    });
+  }
+
   /**
    * Gives the footprint at `index` (as `footprints` numbers them, not `data.b`) a new outline, which collides from now on:
    * also one that `stopColliding` had stopped.
