@@ -133,7 +133,8 @@ export class ActionPrompt {
       } else if (n.kind === PromptNoteKind.BUILD) {
         this.buildOffered = true;
         after += buildNote(esc(n.label), coarse);
-      } else if (coarse) after += `<button type="button" class="build" data-box-mode>${esc(n.text)}</button>`;
+      } else if (n.kind === PromptNoteKind.BOX_MODE && coarse)
+        after += `<button type="button" class="build" data-box-mode>${esc(n.text)}</button>`;
     }
     return before + (o.noKey ? '' : '<kbd>E</kbd>') + esc(o.label) + after;
   }

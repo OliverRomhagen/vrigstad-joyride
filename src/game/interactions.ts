@@ -141,6 +141,8 @@ export const INTERACTION_REFUSAL = {
   NOT_IN_REACH: 'not-in-reach',
   /** the car you drive is too fast for it: what getting out refuses too */
   TOO_FAST: 'too-fast',
+  /** you are in a car: what you'd act on is out on foot */
+  ALREADY_DRIVING: 'already-driving',
 } as const;
 
 /** What the list reads from the rest of the game. */

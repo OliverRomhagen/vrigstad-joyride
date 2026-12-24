@@ -49,6 +49,7 @@ function actions(
     inside?: Place | null;
     cat?: Cat | null;
     menuOpen?: boolean;
+    plateOpen?: boolean; // defaults to menuOpen: the open screen is the menu plate
     skroten?: boolean;
     owner?: boolean;
     dog?: boolean;
@@ -108,6 +109,7 @@ function actions(
     wallet,
     commands,
     menuOpen: () => !!o.menuOpen,
+    plateOpen: () => o.plateOpen ?? !!o.menuOpen,
     showPlayer: v => {
       mesh.visible = v;
     },
@@ -781,6 +783,13 @@ describe('what E does, as commands typed or run by a script', () => {
     expect([...t.calls, ...menu.calls]).toEqual(['closeMenu']);
   });
 
+  it('closes only the menu plate: behind the garage or the pause menu, E does nothing and close-menu refuses', () => {
+    const garage = actions({ cat: { owned: true } as Cat, menuOpen: true, plateOpen: false });
+    garage.a.action();
+    expect(garage.commands.execute('close-menu', 'test')).toMatchObject({ ok: false, code: 'not-in-reach' });
+    expect(garage.calls).toEqual([]);
+  });
+
   it('remote takes no toy from up on a roof, but puts the remote down there (lab rc)', () => {
     let steering: ToyKind | null = null;
     const remote = (calls: string[]) => ({
@@ -805,6 +814,10 @@ describe('what E does, as commands typed or run by a script', () => {
     expect(t.calls).toEqual([]);
     steering = ToyKind.CAR;
     expect(t.commands.execute('remote', 'test').ok).toBe(true);
+    expect(t.calls).toEqual(['put down']);
+    t.game.onRoof = false;
+    t.game.inCar = true;
+    expect(t.commands.execute('remote', 'test')).toMatchObject({ ok: false, code: ACTION_REFUSAL.ALREADY_DRIVING });
     expect(t.calls).toEqual(['put down']);
   });
 

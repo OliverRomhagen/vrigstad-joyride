@@ -173,7 +173,7 @@ An interaction is a rank and an `offer()`: what it offers where you stand now, o
 3. **Its rank.** Add it to `INTERACTION_RANK` where it belongs among the rest, and `actions.interactions.add(…)` it from
    where its code is wired. `reaches: true` skips it up on a roof or knocked flat.
 
-Neither E nor the prompt changes. Where two reaches overlap, the higher rank wins.
+Neither E nor the prompt changes. Where two reaches overlap, the earlier rank wins.
 
 
 ## The contract
