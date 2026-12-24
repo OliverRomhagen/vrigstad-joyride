@@ -242,10 +242,10 @@ export class PlayerPose {
     const wind = SWING_WIND_SHARE * hitAt,
       a =
         k < wind
-          ? lerp(0.22, SWING_UP_RAD, smooth(k / wind))
+          ? lerp(CARRY_ARM_RAD, SWING_UP_RAD, smooth(k / wind))
           : k < hitAt
             ? lerp(SWING_UP_RAD, SWING_LOW_RAD, (k - wind) / (hitAt - wind))
-            : lerp(SWING_LOW_RAD, 0.22, smooth((k - hitAt) / (1 - hitAt))),
+            : lerp(SWING_LOW_RAD, CARRY_ARM_RAD, smooth((k - hitAt) / (1 - hitAt))),
       // into the wind-up, through the strike, and eased back to facing ahead by the end, so the carry pose takes over
       twist =
         k < wind
@@ -253,7 +253,7 @@ export class PlayerPose {
           : k < hitAt
             ? lerp(-SWING_TWIST_RAD, SWING_TWIST_RAD * 0.6, (k - wind) / (hitAt - wind))
             : SWING_TWIST_RAD * 0.6 * (1 - smooth((k - hitAt) / (1 - hitAt))),
-      turnIn = SWING_IN_RAD * smooth(Math.min(1, Math.max(0, (a - 0.22) / SWING_IN_FULL_RAD)));
+      turnIn = SWING_IN_RAD * smooth(Math.min(1, Math.max(0, (a - CARRY_ARM_RAD) / SWING_IN_FULL_RAD)));
     this.limbs(0.25 * p, -0.25 * p, a, turnIn, a, -turnIn);
     const model = heldModel(item),
       right = arms[1];
