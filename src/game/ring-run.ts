@@ -3,7 +3,7 @@
 // as a record (records-store.ts) beside the course's par. Crashing the plane or putting its remote down ends a run, and
 // taking the remote again starts the next fresh. The rules of a run are in sim/ring-course.ts; this joins them to the
 // plane and the records. Each player flies on their own: nothing of a run is sent to a room. No three.js, no DOM.
-import { type RcLab, ToyKind } from './rc-lab';
+import type { RcLab } from './rc-lab';
 import { RecordOrder, type RecordsStore } from './records-store';
 import {
   CourseEvent,
@@ -15,6 +15,7 @@ import {
   stepCourse,
   totalTimeS,
 } from './sim/ring-course';
+import { ToyKind } from './sim/toy-kinds';
 
 /** What a step of a run did: a course's events, and a run ended before its last ring by a crash or the remote put down. */
 export const RunEvent = { ...CourseEvent, ENDED: 'ended' } as const;

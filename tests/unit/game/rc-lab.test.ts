@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { type Car, CarMode, newCar } from '#game/cars';
-import { RANGE_M, RcLab, signalAt, TOY_PITCH_RAD, ToyKind } from '#game/rc-lab';
+import { RcLab, signalAt, TOY_PITCH_RAD } from '#game/rc-lab';
 import { HeliEvent } from '#game/sim/rc-heli';
 import { type PlaneWorld, RC_PLANE } from '#game/sim/rc-plane';
 import type { GunShot } from '#game/sim/toy-guns';
+import { RANGE_M, ToyKind } from '#game/sim/toy-kinds';
 import { DEFAULT_BUILDS, ToySlot, VARIANT_BUILDS } from '#game/sim/toy-parts';
 import { specFor } from '#game/sim/vehicle-spec';
 

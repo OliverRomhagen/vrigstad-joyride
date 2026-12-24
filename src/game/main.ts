@@ -280,6 +280,7 @@ import { SHOVEL, SHOVEL_PICKUP } from './sim/shovel';
 import { heldModel, PickupProps } from './render/pickup-props';
 import { newGameState, newViewState, TITLE_CARD_S } from './state';
 import { Loader } from './sim/loader';
+import { ToyKind } from './sim/toy-kinds';
 import { CAR_MODELS_FAILED, CAR_MODELS_PART, COLLISION_FAILED, COLLISION_PART, LAB_FAILED, LAB_PART, LoadPartId, SETUP_STEPS } from './sim/loading-lines';
 import { LOADING_PARAM, parseLoadingScenarios } from './sim/loading-scenarios';
 import { LoadingView, simulated, untilPainted } from './ui/loading.svelte';
@@ -1499,7 +1500,7 @@ if (lab.on('rc')) labLoad(Promise.all([import('./rc-lab'), import('./render/rc-p
   const toyCarParts = new WeakMap<Car, ToyParts>(), fitCar = (c: Car, build: ToyBuild, dt: number) => { let parts = toyCarParts.get(c); if (!parts) toyCarParts.set(c, parts = new tp.ToyParts(meshed(c).body, false)); parts.build(build); parts.update(Math.min(1, Math.abs(c.v) / c.T.max), dt); };   // its propeller turns with its speed, which this computer has for another player's car as for its own, so both turn alike
   let last = performance.now();
   loop.addFrameUpdate(alpha => { const now = performance.now(), dt = game.paused ? 0 : Math.min(0.1, (now - last) / 1000), p = run.plane; last = now;
-    planeMesh.build(run.shownBuildOf(m.ToyKind.PLANE)); fitCar(run.car, run.shownBuildOf(m.ToyKind.CAR), dt);   // drawn as the build mode shows them while it is open on one, so a pick changes the toy at once; drawn again only when the build changes
+    planeMesh.build(run.shownBuildOf(ToyKind.PLANE)); fitCar(run.car, run.shownBuildOf(ToyKind.CAR), dt);   // drawn as the build mode shows them while it is open on one, so a pick changes the toy at once; drawn again only when the build changes
     planeMesh.update(run.planePose(alpha, drawn), p.onGround || p.downed ? p.thr : Math.max(p.thr, 0.08), run.planeBroken, dt);   // gliding, the air turns the propeller a little; shot down, it stands still
     planeMesh.mark(p.wear, p.paint, p.paintAmmo);   // what other players' guns did to it (lab multiplayer)
     aimCross.update(run.aimMark(alpha, aimAt) ? aimAt : null, drawn, dt); });   // where its guns aim, while you fly it
@@ -1507,8 +1508,8 @@ if (lab.on('rc')) labLoad(Promise.all([import('./rc-lab'), import('./render/rc-p
   const heliMesh: RcHeliMesh = new rh.RcHeliMesh(scene), heliDrawn = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
   let lastHeli = performance.now();
   loop.addFrameUpdate(alpha => { const now = performance.now(), dt = game.paused ? 0 : Math.min(0.1, (now - lastHeli) / 1000); lastHeli = now;
-    heliMesh.build(run.buildOf(m.ToyKind.HELI)); heliMesh.update(run.heliPose(alpha, heliDrawn), run.heliRotor, run.heliBroken, dt);
-    const noDown = run.steering !== m.ToyKind.HELI; if (downButton.hidden !== noDown) { downButton.hidden = noDown; if (noDown) heliDown.dropAll(); } });   // the touch Down button only while you fly the helicopter; taken away mid-press, it lets go
+    heliMesh.build(run.buildOf(ToyKind.HELI)); heliMesh.update(run.heliPose(alpha, heliDrawn), run.heliRotor, run.heliBroken, dt);
+    const noDown = run.steering !== ToyKind.HELI; if (downButton.hidden !== noDown) { downButton.hidden = noDown; if (noDown) heliDown.dropAll(); } });   // the touch Down button only while you fly the helicopter; taken away mid-press, it lets go
   // B at a toy you don't steer: its build mode, a workshop screen with the camera round the toy (src/game/toy-workshop.ts, toy-workshop-hud.ts); you stand still meanwhile
   const workshopHud = w.toyWorkshopHud({ stage: $('stage'), canvas, body: document.body, workshop: run.workshop, panels, toast });
   loop.addFrameUpdate(() => workshopHud.update());

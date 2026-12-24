@@ -493,6 +493,10 @@ test.describe('game (index.html)', () => {
     // Rapier loads as a file of its own. A failed load only warns, so wait for its world: without this, a game without Rapier would pass
     await expect.poll(async () => (await state(page)).rapier?.props ?? 0, { timeout: 60_000 }).toBeGreaterThan(0);
     expect(fetched).toContain('/play/vendor/rapier.mjs');
+    // each experiment's code is a file of its own, fetched only with its flag on (#1267): with none on, none of them comes
+    const labFile =
+      /\/assets\/(rc-lab|heist-lab|crews-lab|knallen-lab|conny-lab|lillebror-lab|cloak-lab|rapier-drive|friends\.svelte|stand-in|play-as)-/;
+    expect(fetched.filter(p => labFile.test(p))).toEqual([]);
     const before = (await state(page)).rapier.steps;
     await frames(page, 10);
     expect((await state(page)).rapier.steps).toBeGreaterThan(before); // the world steps with the game's fixed steps
