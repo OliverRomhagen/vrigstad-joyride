@@ -22,6 +22,10 @@ const linear = (srgb: number) => new THREE.Color(srgb).convertSRGBToLinear();
 /** weathered grey stone, from dark to light; the lower course is the darker, and moss grows on some of the top (sRGB) */
 const LOWER_STONES = [0x77736b, 0x6a665e, 0x837a6c, 0x77736b].map(linear);
 const UPPER_STONES = [0x8c877c, 0x9d988b, 0x837a6c, 0x8c877c, 0x77736b].map(linear);
+/** the colours of the shell seen from afar, half way to their mean: a piece of it stands for several stones, which even out */
+const FAR_MEAN = linear(0x7b756a);
+const FAR_SIDES = [...LOWER_STONES, ...UPPER_STONES].map(c => c.clone().lerp(FAR_MEAN, 0.5));
+const FAR_TOPS = UPPER_STONES.map(c => c.clone().lerp(FAR_MEAN, 0.5));
 const MOSS = linear(0x6f7a48);
 const MOSS_SHARE = 0.15;
 /** the shadow between the stones: the wall's core, which its stones stand out from */
@@ -135,8 +139,11 @@ function alongRun(run: BoundaryRun) {
   return { totalM, at };
 }
 
-/** A dry stone wall along the run: a dark core, two courses of stones on each side, stones along its top, and now and then one fallen off. */
-export function addFieldWall(facetsAt: FacetsAt, run: BoundaryRun, groundAt: GroundAt) {
+/**
+ * A dry stone wall along the run: a dark core, two courses of stones on each side, stones along its top, and now and then
+ * one fallen off. From afar a stone is a pixel or less, so `farAt` gets a plain shell as big as the stones make the wall.
+ */
+export function addFieldWall(facetsAt: FacetsAt, farAt: FacetsAt, run: BoundaryRun, groundAt: GroundAt) {
   const { totalM, at } = alongRun(run),
     n = Math.max(1, Math.round(totalM / CORE_M)),
     coreM = run.heightM - TOP_STONES_M;
@@ -185,6 +192,20 @@ export function addFieldWall(facetsAt: FacetsAt, run: BoundaryRun, groundAt: Gro
       [ox, oy, oz],
       JOINT,
     );
+    const shell = (alongM: number, side: number, share: number) =>
+        point(alongM, side * (halfAt(share) + STONE_OUT_M), share ? run.heightM : -WALL_SINK_M),
+      far = farAt(ox, oz);
+    [-1, 1].forEach((side, k) => {
+      const stone = FAR_SIDES[Math.floor(roll(i, 70 + k) * FAR_SIDES.length)];
+      facet(far, shell(a, side, 0), shell(b, side, 0), shell(b, side, 1), shell(a, side, 1), [ox, oy, oz], stone);
+    });
+    const top = FAR_TOPS[Math.floor(roll(i, 72) * FAR_TOPS.length)];
+    facet(far, shell(a, -1, 1), shell(b, -1, 1), shell(b, 1, 1), shell(a, 1, 1), [ox, oy, oz], top);
+    for (const [end, m] of [
+      [i === 0, a],
+      [i === n - 1, b],
+    ] as const)
+      if (end) facet(far, shell(m, 1, 0), shell(m, 1, 1), shell(m, -1, 1), shell(m, -1, 0), [ox, oy, oz], top);
   }
   // its two ends, each one big stone
   for (const [end, inside] of [

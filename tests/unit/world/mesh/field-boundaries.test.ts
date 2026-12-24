@@ -43,6 +43,7 @@ describe('the models along the fields (#305)', () => {
       expect(lo[1]).toBeGreaterThan(slope(10) - 0.35); // sunk a little into the ground where it is lowest
       expect(hi[1]).toBeGreaterThan(slope(60) + 0.8);
       expect(hi[1]).toBeLessThan(slope(60) + topM);
+      draw.update(30, 5);
       expect(draw.triangles / 50).toBeLessThan(perM);
       expect(draw.panels).toEqual([]);
       draw.dispose();
@@ -74,8 +75,35 @@ describe('the models along the fields (#305)', () => {
 
   it('draws a long line in the chunks it runs through, so each is culled on its own', () => {
     const draw = new PlotBoundaries([run(BoundaryKind.FIELD_WALL, [10, 5, 740, 5])], { groundAt: () => 0 });
-    expect(draw.meshes).toHaveLength(3);
+    expect(draw.meshes).toHaveLength(2 * 3); // every stone, and the shell
     for (const m of draw.meshes) expect(m.geometry.boundingSphere!.radius).toBeLessThan(130);
+    draw.dispose();
+  });
+
+  it('shows a chunk’s wall as a plain shell until the camera is near, and holds the switch for 10 m', () => {
+    // a wall in the 250 m chunk from the origin; the camera comes from the west, x metres from the chunk
+    const draw = new PlotBoundaries([run(BoundaryKind.FIELD_WALL, [10, 5, 60, 5])], {
+      groundAt: () => 0,
+      wallNearM: 80,
+    });
+    const [near, far] = draw.meshes,
+      stonesAt = (x: number) => {
+        draw.update(x, 100);
+        expect(far.visible).toBe(!near.visible);
+        expect(far.castShadow && near.castShadow).toBe(true);
+        return near.visible;
+      };
+    expect(near.visible).toBe(false); // before the first update
+    const shell = draw.triangles;
+    expect([-85, -79, -85, -89, -91, -85, -79].map(stonesAt)).toEqual([false, true, true, true, false, false, true]);
+    expect(shell).toBeLessThan(draw.triangles / 5);
+    // the two are the same size, but for a fallen stone lying in the field
+    const [a, b] = [boxOf([near]), boxOf([far])];
+    for (const k of [0, 1]) {
+      expect(Math.abs(a.lo[k] - b.lo[k])).toBeLessThan(0.1);
+      expect(Math.abs(a.hi[k] - b.hi[k])).toBeLessThan(0.1);
+    }
+    expect(Math.abs(a.lo[2] - b.lo[2])).toBeLessThan(0.1);
     draw.dispose();
   });
 

@@ -365,9 +365,9 @@ test.describe('game (index.html)', () => {
     for (const k of ['hedge', 'picket', 'board', 'wall', 'mesh']) expect(p.boundaryM[k]).toBeGreaterThan(0); // mesh: round industrial land
     for (const k of ['fieldWall', 'roundpole']) expect(p.boundaryM[k]).toBeGreaterThan(0); // along the fields (#305)
     expect(p.meshes).toBeGreaterThan(0);
-    // boxes, fence panels and the chain-link per 250 m chunk, counted from the origin: x -1100 to 1500 and z -1100 to
+    // boxes, fence panels, the chain-link, and the fields' walls near and far per 250 m chunk, counted from the origin: x -1100 to 1500 and z -1100 to
     // 1250 touch 12 × 10
-    expect(p.meshes).toBeLessThanOrEqual(3 * 12 * 10);
+    expect(p.meshes).toBeLessThanOrEqual(5 * 12 * 10);
     expect(p.drivewayMeshes).toBeGreaterThan(0); // asphalt and gravel on the driveways
     expect(p.debug).toBe(false);
     await page.locator('#go').click();

@@ -1,5 +1,6 @@
 import '../three-legacy';
 import * as THREE from 'three';
+import { chunkCorner, chunkKeyAt } from '#world/chunks';
 import { BoundaryKind, type BoundaryRun } from '../plot-boundaries';
 import { hashInts } from '../random';
 import { addFieldWall, addRoundpoleFence } from './field-boundaries';
@@ -28,6 +29,11 @@ type PlotKind = Exclude<BoundaryKind, typeof BoundaryKind.FIELD_WALL | typeof Bo
 
 /** side of a batching chunk (m), the same chunking as the streetscape's */
 const CHUNK_M = 250;
+/** How far from the camera a chunk's field walls show every stone (m), on desktop and on a touch screen; past it, a plain shell. */
+export const WALL_NEAR_M = 120,
+  WALL_NEAR_COARSE_M = 80;
+/** a chunk switches back to the shell only this far past that (m), so it doesn't flicker on the line */
+const WALL_HYSTERESIS_M = 10;
 /**
  * each kind's run is cut into pieces at most this long (m): a hedge's and a wall's each get their own height and shade,
  * and a picket or chain-link fence has a post at each end of its pieces; a board fence's posts are behind its boards, so it shows
@@ -339,12 +345,15 @@ export interface PlotBoundariesOptions {
   /** the ground under (x, z), the same people stand on */
   groundAt(x: number, z: number): number;
   colours?: BoundaryColours;
+  /** within this of the camera, a chunk's field walls show every stone (m) */
+  wallNearM?: number;
 }
 
 /**
  * The hedges, fences and walls on the plots' edges, and along the fields. In each CHUNK_M chunk, one vertex-coloured mesh
- * holds the boxes (hedges, walls, fence posts, the fields' stones and poles) and one the fences' panels, a textured plane each piece, see-through between the pickets.
- * They cast and take shadows. A fence's panel can be taken out to be drawn on its own (`detach`), as a car knocks it off
+ * holds the boxes (hedges, walls, fence posts, the fields' poles) and one the fences' panels, a textured plane each piece,
+ * see-through between the pickets. A field's stone walls are two more, every stone and a plain shell, and `update` picks
+ * which shows. They cast and take shadows. A fence's panel can be taken out to be drawn on its own (`detach`), as a car knocks it off
  * in the Rapier world. Adds nothing to a scene; dispose() frees every geometry,
  * the materials and the texture.
  */
@@ -366,30 +375,54 @@ export class PlotBoundaries {
       side: THREE.DoubleSide,
     }),
   };
-  readonly triangles: number;
+  /** the chunks with a field's stone wall, from their north-west corner: its stones, and the shell shown beyond wallNearM */
+  private readonly walls: {
+    x0: number;
+    z0: number;
+    near: THREE.Mesh | null;
+    far: THREE.Mesh | null;
+    isNear: boolean;
+  }[] = [];
+  private readonly wallNearM: number;
   /** the picket, board and chain-link fences' panels, in the order `detach` and `reattach` take them */
   readonly panels: FencePanel[] = [];
   /** each panel's parts, and its object of its own while it is detached */
   private readonly panelSlots: { parts: PanelPart[]; object: THREE.Object3D | null }[] = [];
 
-  constructor(runs: readonly BoundaryRun[], { groundAt, colours = BOUNDARY_COLOURS }: PlotBoundariesOptions) {
+  constructor(
+    runs: readonly BoundaryRun[],
+    { groundAt, colours = BOUNDARY_COLOURS, wallNearM = WALL_NEAR_M }: PlotBoundariesOptions,
+  ) {
+    this.wallNearM = wallNearM;
     const chunks = new Map<string, { boxes: Soup; panels: Soup; chain: Soup }>();
+    const walls = new Map<string, { near: Soup; far: Soup }>();
     const base = new THREE.Color();
     const shade = new THREE.Color();
     const top = new THREE.Color();
     const uv = new Array<number>(8);
     const chunkAt = (x: number, z: number) => {
-      const key = `${Math.floor(x / CHUNK_M)},${Math.floor(z / CHUNK_M)}`;
+      const key = chunkKeyAt(x, z, CHUNK_M);
       const chunk = chunks.get(key) ?? { boxes: new Soup(), panels: new Soup(), chain: new Soup() };
       chunks.set(key, chunk);
       return chunk;
     };
     // a field's side runs on for hundreds of metres, so its parts go each to the chunk they stand in
     const boxesAt = (x: number, z: number) => chunkAt(x, z).boxes;
+    const wallAt = (x: number, z: number) => {
+      const key = chunkKeyAt(x, z, CHUNK_M);
+      const wall = walls.get(key) ?? { near: new Soup(), far: new Soup() };
+      walls.set(key, wall);
+      return wall;
+    };
     for (const run of runs) {
       const { kind } = run;
       if (kind === BoundaryKind.FIELD_WALL) {
-        addFieldWall(boxesAt, run, groundAt);
+        addFieldWall(
+          (x, z) => wallAt(x, z).near,
+          (x, z) => wallAt(x, z).far,
+          run,
+          groundAt,
+        );
         continue;
       }
       if (kind === BoundaryKind.ROUNDPOLE) {
@@ -481,33 +514,57 @@ export class PlotBoundaries {
         box(chunk.boxes, ax, az, bx, bz, widthM, y0, ground + height, shade, true, top);
       });
     }
-    let triangles = 0;
     const meshBySoup = new Map<Soup, THREE.Mesh>();
-    for (const chunk of chunks.values())
-      for (const [soup, material] of [
-        [chunk.boxes, this.materials.boxes],
-        [chunk.panels, this.materials.panels],
-        [chunk.chain, this.materials.chain],
-      ] as const) {
-        if (!soup.vertices) continue;
-        const geometry = new THREE.BufferGeometry();
-        const n = soup.vertices * 3;
-        geometry.setAttribute('position', new THREE.BufferAttribute(soup.position.slice(0, n), 3));
-        geometry.setAttribute('normal', new THREE.BufferAttribute(soup.normal.slice(0, n), 3));
-        geometry.setAttribute('color', new THREE.BufferAttribute(soup.color.slice(0, n), 3));
-        if (material !== this.materials.boxes)
-          geometry.setAttribute('uv', new THREE.BufferAttribute(soup.uv.slice(0, soup.vertices * 2), 2));
-        geometry.computeBoundingSphere();
-        const mesh = new THREE.Mesh(geometry, material);
-        meshBySoup.set(soup, mesh);
-        // the chain-link's shadow would be a solid block at the shadow map's resolution: its posts and rail cast one
-        mesh.castShadow = material !== this.materials.chain;
-        mesh.receiveShadow = true;
-        this.meshes.push(mesh);
-        triangles += soup.vertices / 3;
-      }
-    this.triangles = triangles;
+    const addMesh = (soup: Soup, material: THREE.Material) => {
+      if (!soup.vertices) return null;
+      const geometry = new THREE.BufferGeometry();
+      const n = soup.vertices * 3;
+      geometry.setAttribute('position', new THREE.BufferAttribute(soup.position.slice(0, n), 3));
+      geometry.setAttribute('normal', new THREE.BufferAttribute(soup.normal.slice(0, n), 3));
+      geometry.setAttribute('color', new THREE.BufferAttribute(soup.color.slice(0, n), 3));
+      if (material !== this.materials.boxes)
+        geometry.setAttribute('uv', new THREE.BufferAttribute(soup.uv.slice(0, soup.vertices * 2), 2));
+      geometry.computeBoundingSphere();
+      const mesh = new THREE.Mesh(geometry, material);
+      meshBySoup.set(soup, mesh);
+      // the chain-link's shadow would be a solid block at the shadow map's resolution: its posts and rail cast one
+      mesh.castShadow = material !== this.materials.chain;
+      mesh.receiveShadow = true;
+      this.meshes.push(mesh);
+      return mesh;
+    };
+    for (const chunk of chunks.values()) {
+      addMesh(chunk.boxes, this.materials.boxes);
+      addMesh(chunk.panels, this.materials.panels);
+      addMesh(chunk.chain, this.materials.chain);
+    }
+    for (const [key, wall] of walls) {
+      const [x0, z0] = chunkCorner(key, CHUNK_M);
+      const near = addMesh(wall.near, this.materials.boxes);
+      if (near) near.visible = false;
+      this.walls.push({ x0, z0, near, far: addMesh(wall.far, this.materials.boxes), isNear: false });
+    }
     for (const slot of this.panelSlots) for (const part of slot.parts) part.mesh = meshBySoup.get(part.soup) ?? null;
+  }
+
+  /** Shows each chunk's field walls stone by stone near the camera, else as their shell; call once a frame. */
+  update(cameraX: number, cameraZ: number) {
+    for (const wall of this.walls) {
+      const dx = Math.max(wall.x0 - cameraX, 0, cameraX - wall.x0 - CHUNK_M);
+      const dz = Math.max(wall.z0 - cameraZ, 0, cameraZ - wall.z0 - CHUNK_M);
+      const isNear = Math.hypot(dx, dz) < this.wallNearM + (wall.isNear ? WALL_HYSTERESIS_M : 0);
+      if (isNear === wall.isNear) continue;
+      wall.isNear = isNear;
+      if (wall.near) wall.near.visible = isNear;
+      if (wall.far) wall.far.visible = !isNear;
+    }
+  }
+
+  /** the triangles in the meshes that show now */
+  get triangles() {
+    let n = 0;
+    for (const { visible, geometry } of this.meshes) if (visible) n += geometry.getAttribute('position').count / 3;
+    return n;
   }
 
   /**
