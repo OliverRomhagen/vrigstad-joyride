@@ -13,14 +13,14 @@ const { open, modelsReady, ROOT } = require('./rig');
     const css = document.createElement('style');
     css.textContent = `
     #gl { filter: saturate(1.18) contrast(1.06); }
-    #po { position: absolute; inset: 0; z-index: 60; color: #f4f1e6; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; text-transform: uppercase; }
+    #po { position: absolute; inset: 0; z-index: 60; color: #f4f1e6; font-family: "Saira Variable", "Arial Narrow", sans-serif; text-transform: uppercase; }
     #po .shade { position: absolute; inset: 0 auto 0 0; width: 62%; background: linear-gradient(to right, rgba(11,15,14,.92) 0%, rgba(11,15,14,.8) 55%, rgba(11,15,14,0) 100%); }
     #po .txt { position: absolute; left: 30px; top: 50%; transform: translateY(-50%); }
     #po small { display: block; font: 500 10px "Barlow", sans-serif; letter-spacing: .3em; color: #f2c230; }
-    #po h1 { margin: 8px 0 0; font-weight: 700; font-size: 78px; line-height: .84; letter-spacing: .005em; }
+    #po h1 { margin: 8px 0 0; font-weight: 700; font-size: 78px; font-stretch: 75%; line-height: .84; letter-spacing: -.03em; }
     #po h1 span { display: block; color: #f2c230; }
     #po .rule { width: 60px; height: 4px; background: #f2c230; margin: 14px 0 0; }
-    #po .tag { margin-top: 12px; font-weight: 600; font-size: 17px; letter-spacing: .1em; }
+    #po .tag { margin-top: 12px; font-weight: 600; font-size: 17px; letter-spacing: .06em; }
     #po .play { margin-top: 6px; font: 500 10px "Barlow", sans-serif; letter-spacing: .2em; color: rgba(244,241,230,.82); }
     #po .fine { margin-top: 12px; font: 400 8px "Barlow", sans-serif; letter-spacing: .08em; text-transform: none; color: rgba(244,241,230,.55); }`;
     document.head.appendChild(css);
