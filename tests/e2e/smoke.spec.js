@@ -505,7 +505,9 @@ test.describe('game (index.html)', () => {
     const errors = watchErrors(page);
     await page.goto('/play/');
     await expect(page.locator('#intro')).toBeVisible(); // covers the whole view, HUD included
-    await expect(page.locator('#iso800-grain')).toHaveCount(0); // the film grain is opt-in (grain.spec.js)
+    // the film grain is on by default, barely there: half the lab's 0.4 (grain.spec.js)
+    await expect(page.locator('#iso800-grain')).toHaveCount(1);
+    expect(await page.locator('#iso800-grain').evaluate(element => Number(element.style.opacity))).toBeCloseTo(0.2);
     await expectWebGL(page);
     // no audio context before Start: a browser lets sound begin only from a click (#580)
     expect(await state(page)).toMatchObject({ started: false, inCar: false, sound: { context: 'none', started: 0 } });
