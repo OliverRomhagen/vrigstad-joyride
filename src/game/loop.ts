@@ -70,7 +70,7 @@ export interface GameLoopDeps {
   knockdown: Knockdown;
   /** how far below level you hold the cat wand out, playing with your cat (rad, cat-wand.ts); null when you don't */
   readonly wandArmRad: number | null;
-  readonly carried?: string | null; // the item you carry in both hands on foot (#339), or null
+  readonly carried?: string | null; // the item you carry in your right hand on foot (#339), or null
   health: Health;
   input: Pick<Input, 'keys' | 'joy' | 'lockMouse'>;
   places: Pick<Places, 'inside'>;
