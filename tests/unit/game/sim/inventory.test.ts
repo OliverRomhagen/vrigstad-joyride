@@ -175,7 +175,9 @@ describe('holding and stowing', () => {
     expect(handsLine(inv)).toBe('stow');
     stow(inv);
     expect(handsLine(inv)).toBe('hold shovel');
-    hold(items, inv, 'korv'); // holding another doesn't put the shovel away: H still stows first
+    hold(items, inv, 'shovel');
+    hold(items, inv, 'korv'); // holding another puts the shovel in your pocket, as the one H takes out next
+    expect(inv.lastHeld).toBe('shovel');
     expect(handsLine(inv)).toBe('stow');
     stow(inv);
     expect(handsLine(inv)).toBe('hold korv');

@@ -314,6 +314,8 @@ export interface PickadollDeps {
   items: Items;
   /** what you own and hold (game.inventory): the weapons you can take out are the ones in it, and the one out is in your hands */
   inventory: Inventory;
+  /** what you own or hold changed here (the range's loan): the bag and the HUD follow, and so does ownedChanged */
+  itemsChanged(id: string): void;
   canvas: Pick<HTMLCanvasElement, 'focus' | 'after' | 'clientWidth' | 'clientHeight'>;
   $(id: string): HTMLElement;
   coarse: boolean;
@@ -495,6 +497,7 @@ export class Pickadoll {
   private heldSeen: string | null = null; // what was in your hands when syncHands last looked
   private lent: Loadout | null = null; // what you held before a round at the range lent you the pickadoll, to give back
   private isLoaned = false; // the round gave you the pickadoll, which you didn't own: it goes back with the round
+  private lentHeld: string | null = null; // what else was in your hands as the round began (the shovel), back in them after
   private aimK = 0; // 0 the game's camera, 1 over the shoulder
   private aimPitch = 0; // rad above level, while aiming
   private wasAiming = false; // aiming last frame: a new aim starts where you look
@@ -786,8 +789,9 @@ export class Pickadoll {
   lend() {
     if (!this.lent) {
       this.lent = this.loadout;
+      this.lentHeld = this.holstered ? this.g.inventory.held : null;
       this.isLoaned = give(this.g.items, this.g.inventory, WeaponId.PICKADOLL) > 0;
-      if (this.isLoaned) this.ownedChanged();
+      if (this.isLoaned) this.g.itemsChanged(WeaponId.PICKADOLL);
     }
     this.pickLoadout({ weapon: WeaponId.PICKADOLL, ammo: AmmoId.GEGGA });
   }
@@ -798,10 +802,13 @@ export class Pickadoll {
     if (!l) return;
     this.lent = null;
     this.pickLoadout(l);
-    if (!this.isLoaned) return;
+    if (this.isLoaned) take(this.g.inventory, WeaponId.PICKADOLL);
     this.isLoaned = false;
-    take(this.g.inventory, WeaponId.PICKADOLL);
-    this.ownedChanged();
+    const { items, inventory } = this.g,
+      was = this.lentHeld;
+    this.lentHeld = null;
+    if (was !== null) hold(items, inventory, was); // refused, and left in your pocket, if it went in the meantime
+    this.g.itemsChanged(was ?? WeaponId.PICKADOLL);
   }
 
   // a slot's weapon and ammo at once: the ammo first, so the HUD and the history see only the loadout you end up with
@@ -878,7 +885,7 @@ export class Pickadoll {
   private holster(away: boolean) {
     const { items, inventory } = this.g;
     if (!away) hold(items, inventory, WEAPONS[this.weapon].id);
-    else if (!this.holstered) stow(inventory);
+    else if (inventory.held !== null) stow(inventory); // Hands is empty hands, the shovel's as well as a weapon's
     this.syncHands();
     this.drawHud();
     if (away) this.letGoOfWeapon();

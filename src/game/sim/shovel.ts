@@ -24,13 +24,13 @@ export const SHOVEL_PARTS: readonly BoxPart[] = [
   [0.018, 0.022, 0.09, -0.046, 0, -0.045, ASH], // and its two cheeks down to the shaft
   [0.018, 0.022, 0.09, 0.046, 0, -0.045, ASH],
   [0.034, 0.034, 0.88, 0, 0, (-0.09 + BLADE_Z + 0.03) / 2, ASH], // the shaft
-  [0.04, 0.04, 0.06, 0, 0, -0.45, TAPE], // a wrap of black tape where the other hand goes
+  [0.04, 0.04, 0.06, 0, 0, -0.22, TAPE], // a wrap of black tape where the other hand goes
   [0.046, 0.046, 0.07, 0, 0, BLADE_Z + 0.03, GALVANISED], // the socket the shaft goes into
   [0.2, 0.012, 0.26, 0, 0, BLADE_Z - 0.13, GALVANISED], // the blade
 ];
 
 /** Where along the shaft the other hand holds it (m from the grip, along −z): the tape */
-export const SHOVEL_OFF_GRIP_M = 0.45;
+export const SHOVEL_OFF_GRIP_M = 0.22;
 
 /**
  * Where the shovel leans, waiting: on the board fence along the front of the house in the middle of Torget (OSM way

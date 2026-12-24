@@ -115,14 +115,15 @@ export const HOLD_REFUSAL = {
 export type HoldRefusal = (typeof HOLD_REFUSAL)[keyof typeof HOLD_REFUSAL];
 
 /**
- * Puts an item you own in your hands, in place of whatever was there, which you keep: you hold one thing at a time.
- * Returns why not, or null when it is now held.
+ * Puts an item you own in your hands, in place of whatever was there, which you keep and H takes out again: you hold
+ * one thing at a time. Returns why not, or null when it is now held.
  */
 export function hold(items: Items, inv: Inventory, id: string): HoldRefusal | null {
   const def = items.get(id);
   if (!def) return HOLD_REFUSAL.UNKNOWN_ITEM;
   if (!def.holdable) return HOLD_REFUSAL.NOT_HOLDABLE;
   if (countOf(inv, id) < 1) return HOLD_REFUSAL.NOT_OWNED;
+  if (inv.held !== null && inv.held !== id) inv.lastHeld = inv.held;
   inv.held = id;
   return null;
 }

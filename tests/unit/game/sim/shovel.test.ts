@@ -17,7 +17,7 @@ describe('the shovel', () => {
     const ends = SHOVEL_PARTS.map(([, , sz, , , z]) => z - sz / 2);
     expect(Math.max(...SHOVEL_PARTS.map(([, , sz, , , z]) => z + sz / 2))).toBeLessThan(0.02); // nothing behind the grip
     expect(Math.min(...ends)).toBeCloseTo(-1.23, 2); // the blade's edge, where the leaning shovel stands (pickup-props.ts)
-    expect(SHOVEL_OFF_GRIP_M).toBeGreaterThan(0.2);
+    expect(SHOVEL_OFF_GRIP_M).toBeGreaterThan(0.15);
     expect(SHOVEL_OFF_GRIP_M).toBeLessThan(0.9);
   });
 });

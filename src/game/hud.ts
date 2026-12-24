@@ -94,6 +94,16 @@ export class Hud {
     this.toastT = secs || toastSecs(msg);
   }
 
+  /** For screen readers only: `msg` is read out and nothing shows, as when what you hold changes (hands-plate.ts). */
+  say(msg: string) {
+    const said = this.g.$('toast-said');
+    said.textContent = '';
+    const n = ++this.saidN;
+    requestAnimationFrame(() => {
+      if (n === this.saidN) said.textContent = msg;
+    });
+  }
+
   hideToast() {
     this.toastT = 0;
     this.g.$('toast').hidden = true;
