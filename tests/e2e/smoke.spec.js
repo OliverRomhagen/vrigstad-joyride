@@ -6,9 +6,12 @@ import { hookReady, test, watchErrors } from './render-helpers.js';
 // True when the page itself gave #gl a WebGL context. A canvas keeps one context type for life, so asking for '2d'
 // returns null only if a WebGL context already exists. (Asking for 'webgl' here would create one and always pass.)
 // The game's renderer isn't there yet when goto returns (#542): asking for '2d' before it would take the canvas from it.
-// The map has no hook.
+// The map has no hook, and its code is imported once the page mounts (#1268), so it waits for a label placed by a drawn frame.
 async function expectWebGL(page) {
-  if (!new URL(page.url()).pathname.endsWith('map.html')) await hookReady(page);
+  if (new URL(page.url()).pathname.endsWith('map.html'))
+    // or its fail screen, which comes before any label, so the assertion below says why
+    await expect(page.locator('#labels .lbl[style*="translate"], #fail:not([hidden])').first()).toBeAttached();
+  else await hookReady(page);
   await expect(page.locator('#fail')).toBeHidden();
   expect(await page.evaluate(() => document.getElementById('gl').getContext('2d'))).toBeNull();
 }
@@ -501,14 +504,28 @@ test.describe('game (index.html)', () => {
     expect(fetched).toContain('/play/vendor/rapier.mjs');
     // each experiment's code is a file of its own, fetched only with its flag on (#1267). Two checks, as each misses what the
     // other sees: the loader counts the lab imports that go through labLoad(), so a gate that lets one through shows there;
-    // and with no experiment on, the page fetches no script or stylesheet beyond those its HTML names, which catches an
-    // import() without labLoad() too. The HTML as the server sent it, not the live page's: a build adds a modulepreload
-    // link for each file once it imports it, so the live page would list a file fetched by mistake as one of its own.
+    // and with no experiment on, the page fetches no script or stylesheet beyond those its HTML names and those its route
+    // files (nodes/) preload, which catches an import() without labLoad() too. The page imports the game once it mounts
+    // (#1268), so its route file preloads the game's file and that file's static imports, while the lab code is named only
+    // inside the game's file, which isn't scanned. Not the router (entry/app), which lists every route's files, the wiki's
+    // too: a lab file a wiki page imports would pass. The HTML as the server sent it, not the live page's: a build adds a
+    // modulepreload link for each file once it imports it, so the live page would list a file fetched by mistake as one of
+    // its own.
     expect((await state(page)).loading.parts.find(p => p.id === 'lab')?.count).toEqual({ settled: 0, asked: 0 });
     const html = await (await page.request.get('/play/')).text();
-    const named = [...html.matchAll(/(?:src|href)="\.\/(assets\/[^"]+)"/g)].map(m => `/play/${m[1]}`);
+    const named = [
+      ...new Set([...html.matchAll(/(?:src|href)="(?:\.\.)?\/?(_app\/immutable\/[^"]+)"/g)].map(m => `/${m[1]}`)),
+    ];
     expect(named.length).toBeGreaterThan(0);
-    expect(fetched.filter(p => /^\/play\/assets\/.+\.(js|css)$/.test(p) && !named.includes(p))).toEqual([]);
+    const allowed = new Set(named);
+    for (const file of named.filter(f => f.includes('/nodes/')))
+      for (const m of (await (await page.request.get(file)).text()).matchAll(
+        /(?:chunks|entry|nodes|assets)\/[\w.-]+\.(?:js|css)/g,
+      ))
+        allowed.add(`/_app/immutable/${m[0]}`);
+    // route files hold only a page's component, and SvelteKit loads the root error page's with every page
+    const own = p => /^\/_app\/immutable\/(?!nodes\/).+\.(js|css)$/.test(p);
+    expect(fetched.filter(p => own(p) && !allowed.has(p))).toEqual([]);
     const before = (await state(page)).rapier.steps;
     await frames(page, 10);
     expect((await state(page)).rapier.steps).toBeGreaterThan(before); // the world steps with the game's fixed steps
