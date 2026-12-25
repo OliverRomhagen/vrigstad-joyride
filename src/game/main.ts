@@ -851,7 +851,7 @@ function buildPlots() { if (plotsBuilt) return; plotsBuilt = true; try {
   plots.ms += performance.now() - t0; plots.ready = true; builtFences(fences);
 } catch (err) { console.warn('Plots: the boundaries and paving failed to build', err); failedFences(err); }
 finally {   // the windows' light on the ground stops at the hedges, fences, walls and houses, so it waits for them (#1392); failed plots only leave it uncut there. It passes chain-link
-  windowSpill.finish(scene, groundAt, (x, z, r) => ((boundaryIndex?.touching(x, z, r) ?? 0) & ~(1 << BoundaryKind.MESH)) !== 0 || buildings.contains(x, z)); } }
+  setTimeout(() => windowSpill.finish(scene, groundAt, (x, z, r) => ((boundaryIndex?.touching(x, z, r) ?? 0) & ~(1 << BoundaryKind.MESH)) !== 0 || buildings.contains(x, z))); } }   // a task of its own: Start may be waiting for the plots
 requestAnimationFrame(() => setTimeout(buildPlots));
 
 // ---------- town trees and riverside greenery (#250): placed by src/world/vegetation.ts, drawn per chunk by src/world/mesh/vegetation-renderer.ts ----------
