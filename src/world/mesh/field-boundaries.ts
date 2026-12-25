@@ -1,8 +1,8 @@
-import '#world/three-legacy';
 import * as THREE from 'three';
 import type { BoundaryRun } from '#world/plot-boundaries';
 import { arcLengths, pointAtArc } from '#world/polyline';
 import { hashInts } from '#world/random';
+import { col } from '#world/three-legacy';
 
 // The models of what stands along the fields (#305): a dry stone wall and a roundpole fence (gärdsgård), built facet by
 // facet into the boundaries' chunk meshes (plot-boundaries.ts). One flat colour a facet, so each reads as a stone or a
@@ -16,20 +16,18 @@ interface Facets {
 type FacetsAt = (x: number, z: number) => Facets;
 type GroundAt = (x: number, z: number) => number;
 
-const linear = (srgb: number) => new THREE.Color(srgb).convertSRGBToLinear();
-
 // ---------- the stone wall ----------
 /** weathered grey stone, from dark to light; the lower course is the darker, and moss grows on some of the top (sRGB) */
-const LOWER_STONES = [0x77736b, 0x6a665e, 0x837a6c, 0x77736b].map(linear);
-const UPPER_STONES = [0x8c877c, 0x9d988b, 0x837a6c, 0x8c877c, 0x77736b].map(linear);
+const LOWER_STONES = [0x77736b, 0x6a665e, 0x837a6c, 0x77736b].map(col);
+const UPPER_STONES = [0x8c877c, 0x9d988b, 0x837a6c, 0x8c877c, 0x77736b].map(col);
 /** the colours of the shell seen from afar, half way to their mean: a piece of it stands for several stones, which even out */
-const FAR_MEAN = linear(0x7b756a);
+const FAR_MEAN = col(0x7b756a);
 const FAR_SIDES = [...LOWER_STONES, ...UPPER_STONES].map(c => c.clone().lerp(FAR_MEAN, 0.5));
 const FAR_TOPS = UPPER_STONES.map(c => c.clone().lerp(FAR_MEAN, 0.5));
-const MOSS = linear(0x6f7a48);
+const MOSS = col(0x6f7a48);
 const MOSS_SHARE = 0.15;
 /** the shadow between the stones: the wall's core, which its stones stand out from */
-const JOINT = linear(0x5f5b54);
+const JOINT = col(0x5f5b54);
 /** the core is laid in pieces about this long (m), straight between them */
 const CORE_M = 1.5;
 /** how wide the wall is at its foot and its top (m), how far the foot is sunk, and how much of the height the top stones add (m) */
@@ -61,9 +59,9 @@ const TOP_TAPER = 0.78;
 
 // ---------- the roundpole fence ----------
 /** weathered wood: the posts darker, the rails paler, and one rail in FRESH_ONE_IN a fresh replacement (sRGB) */
-const POST = linear(0x6f6252);
-const RAIL = linear(0x8f8676);
-const FRESH_RAIL = linear(0xc9ad78);
+const POST = col(0x6f6252);
+const RAIL = col(0x8f8676);
+const FRESH_RAIL = col(0xc9ad78);
 const FRESH_ONE_IN = 15;
 const RAIL_SHADE = 0.12;
 /** a pair of posts this often (m), one each side of the rails, this far apart (m), standing this far over the fence (m) */
