@@ -296,6 +296,11 @@ const GUN_M: Record<WeaponId, readonly [number, number]> = {
   [WeaponId.GRANAT]: [0.14, 0.14],
   [WeaponId.FOTANGLAR]: [0.12, 0.16],
 };
+/**
+ * a shot on foot and its puff leave this far ahead of the barrel's end, along it: at the end itself the puff sits inside
+ * the barrel and the shot's first stretch is drawn over the gun
+ */
+const MUZZLE_AHEAD_M = 0.03;
 const PUFF_FROM_CAR_M = 2; // a shot from a car puffs this far out from the car's middle, clear of its body
 const FLARE_MARK_S = 0.4; // a bass box's stream ticks a hit at most this often: once a beat of its music's 150 bpm
 const HIT_MARK_S = 0.1; // the crosshair's ticks stay this long after a hit on a person or a car, then fade (the game's page)
@@ -392,6 +397,12 @@ export interface PickadollDeps {
   // handed back as you stop, so the view doesn't jump
   readonly firstPerson: { readonly on: boolean; pitch: number };
   /**
+   * In first person, where the barrel of the gun drawn before your eyes ends, `aheadM` metres on along it, into `out`:
+   * false when no gun is drawn there (not in first person, through a scope, or a weapon with no model). Your body's gun
+   * is hidden then, and lower and further back than the one you see, so a shot from it would leave from above the barrel
+   */
+  firstPersonMuzzle(aheadM: number, out: { x: number; y: number; z: number }): boolean;
+  /**
    * A character's own weapon, which takes the place of the one it was made from and is theirs from the start: Kaparen's
    * Tysta Tora (?character=kaparen).
    */
@@ -480,6 +491,9 @@ export class Pickadoll {
   private readonly aim = { yaw: 0, pitch: 0 };
   private readonly probe = { x: 0, z: 0 };
   private readonly muzzle = { x: 0, y: 0, z: 0 }; // the gun's arm at your shoulder this frame: a shot from a car leaves here
+  // the muzzle as the last frame left it, when the first-person gun was last placed: it is drawn after the shot, so a
+  // shot reads it a frame late and moves it on by how far you have gone since (barrelEnd)
+  private readonly lastMuzzle = { x: 0, y: 0, z: 0 };
   private readonly barrel = { x: 0, y: 0, z: 0 }; // where a shot on foot leaves: the end of the gun's barrel as drawn (barrelEnd)
   private readonly barrelHit = newHit(); // what stands between your shoulder and the barrel, if anything
   // Entrahaken: the hook in flight and where it left from, the reel once it caught, and the car it caught on, with
@@ -1336,6 +1350,9 @@ export class Pickadoll {
       facesCam = car || aiming || this.raisedS > 0 || (pulling && !WEAPONS[this.weapon].thrown),
       sideYaw = facesCam ? view.camYaw : player.h,
       muzzle = this.muzzle;
+    this.lastMuzzle.x = muzzle.x;
+    this.lastMuzzle.y = muzzle.y;
+    this.lastMuzzle.z = muzzle.z;
     muzzle.x = from.x + Math.cos(sideYaw) * side;
     muzzle.z = from.z + Math.sin(sideYaw) * side;
     muzzle.y = this.g.world.groundAt(from.x, from.z) + (car ? 0 : Math.max(0, player.y)) + MUZZLE_M;
@@ -1959,20 +1976,27 @@ export class Pickadoll {
   }
 
   /**
-   * Where a shot on foot leaves: the end of the gun's barrel as it is drawn now, along the arm and up from it to the
-   * barrel, as the puff is placed. Your shoulder when something stands between it and the barrel, so a gun pushed into
-   * a wall can't fire through it.
+   * Where a shot on foot leaves, and its puff: just ahead of the end of the gun's barrel as it is drawn now (MUZZLE_AHEAD_M).
+   * From behind, that is along the arm and up from it to the barrel; in first person, the gun drawn before your eyes.
+   * Your shoulder when something stands between it and the barrel, so a gun pushed into a wall can't fire through it.
    */
   private barrelEnd(yaw: number) {
-    const pitch = this.armPitch + this.kickUp * GUN_FEEL.ARM_KICK_K,
-      cp = Math.cos(pitch),
-      sp = Math.sin(pitch),
-      reach = this.g.fx.gunReachM - this.kickUp * GUN_FEEL.GUN_BACK_M_PER_RAD,
-      above = this.g.fx.gunAboveArmM,
-      { muzzle, barrel, world } = this;
-    barrel.x = muzzle.x + Math.sin(yaw) * cp * reach - Math.sin(yaw) * sp * above;
-    barrel.y = muzzle.y + sp * reach + cp * above;
-    barrel.z = muzzle.z - Math.cos(yaw) * cp * reach + Math.cos(yaw) * sp * above;
+    const { muzzle, barrel, world, lastMuzzle } = this;
+    if (this.g.firstPersonMuzzle(MUZZLE_AHEAD_M, barrel)) {
+      // placed with last frame's camera: on with you, or a shot on the run leaves from behind the barrel
+      barrel.x += muzzle.x - lastMuzzle.x;
+      barrel.y += muzzle.y - lastMuzzle.y;
+      barrel.z += muzzle.z - lastMuzzle.z;
+    } else {
+      const pitch = this.armPitch + this.kickUp * GUN_FEEL.ARM_KICK_K,
+        cp = Math.cos(pitch),
+        sp = Math.sin(pitch),
+        reach = this.g.fx.gunReachM - this.kickUp * GUN_FEEL.GUN_BACK_M_PER_RAD + MUZZLE_AHEAD_M,
+        above = this.g.fx.gunAboveArmM;
+      barrel.x = muzzle.x + Math.sin(yaw) * cp * reach - Math.sin(yaw) * sp * above;
+      barrel.y = muzzle.y + sp * reach + cp * above;
+      barrel.z = muzzle.z - Math.cos(yaw) * cp * reach + Math.cos(yaw) * sp * above;
+    }
     this.probe.x = barrel.x;
     this.probe.z = barrel.z;
     const blocked = world.cast
@@ -2034,24 +2058,24 @@ export class Pickadoll {
     pushViewKick(this.viewKick, kick);
     this.kickSideSign = (last?.seed ?? 0.5) * 2 - 1;
     this.kickAim(kick, last?.seed ?? 0.5);
-    // a puff at the gun's end, or just outside the car, along the aim. On foot it goes where the gun is drawn this
-    // frame: the arm tipped up by the kick just added (as the stance below draws it), the gun pulled back along it
+    // a puff where the shot leaves, along the aim, or just outside the car. On foot that is where the gun is drawn
+    // this frame (barrelEnd): from behind, the arm tipped up by the kick just added (as the stance below draws it), the
+    // gun pulled back along it. At the barrel even when a wall stands between it and your shoulder, where barrelEnd
+    // gives the shot your shoulder: a puff there would bloom inside you
+    if (!car) this.barrelEnd(this.g.view.camYaw);
     const puffPitch = car ? pitch : this.armPitch + this.kickUp * GUN_FEEL.ARM_KICK_K,
       cp = Math.cos(puffPitch),
       dx = Math.sin(yaw) * cp,
       dy = Math.sin(puffPitch),
       dz = -Math.cos(yaw) * cp,
-      reach = car ? PUFF_FROM_CAR_M : this.g.fx.gunReachM - this.kickUp * GUN_FEEL.GUN_BACK_M_PER_RAD,
-      // and up from the arm's middle to the barrel, square to the aim: the barrel sits on top of the fist
-      above = car ? 0 : this.g.fx.gunAboveArmM,
-      sp = Math.sin(puffPitch),
-      { muzzle } = this;
+      { muzzle } = this,
+      at = car ? null : this.barrel;
     // a suppressed weapon's shot leaves no puff, so nobody sees where it came from
     if (!('suppressed' in weapon && weapon.suppressed))
       this.g.fx.puff(
-        muzzle.x + dx * reach - Math.sin(yaw) * sp * above,
-        muzzle.y + dy * reach + cp * above,
-        muzzle.z + dz * reach + Math.cos(yaw) * sp * above,
+        at ? at.x : muzzle.x + dx * PUFF_FROM_CAR_M,
+        at ? at.y : muzzle.y + dy * PUFF_FROM_CAR_M,
+        at ? at.z : muzzle.z + dz * PUFF_FROM_CAR_M,
         dx,
         dy,
         dz,

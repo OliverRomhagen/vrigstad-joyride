@@ -30,6 +30,7 @@ export class GunView {
   private readonly holder = new THREE.Group();
   private shown: THREE.Object3D | null = null;
   private weapon: WeaponId | null = null;
+  private muzzleM: readonly [number, number, number] | null = null; // the shown gun's muzzle in its model's frame
 
   constructor(
     scene: THREE.Scene,
@@ -48,7 +49,9 @@ export class GunView {
   update(camera: THREE.PerspectiveCamera, on: boolean, weapon: WeaponId | null, kickRad: number) {
     if (weapon !== this.weapon) {
       this.shown?.removeFromParent();
-      this.shown = weapon ? (this.guns.look(weapon)?.model ?? null) : null;
+      const look = weapon ? this.guns.look(weapon) : null;
+      this.shown = look?.model ?? null;
+      this.muzzleM = look?.muzzleM ?? null;
       if (this.shown) {
         this.shown.quaternion.copy(TO_VIEW);
         this.holder.add(this.shown);
@@ -66,5 +69,24 @@ export class GunView {
     this.holder.position.copy(camera.position).add(_v);
     this.holder.quaternion.copy(camera.quaternion);
     this.holder.rotateX(kickRad * KICK_TIP_K);
+  }
+
+  /**
+   * Where the drawn gun's barrel ends, `aheadM` metres on along it, into `out`, as it was placed last frame: false when
+   * no gun is drawn.
+   */
+  muzzleAt(aheadM: number, out: { x: number; y: number; z: number }): boolean {
+    const muzzle = this.muzzleM;
+    if (!this.holder.visible || !this.shown || !muzzle) return false;
+    this.holder.updateMatrixWorld();
+    this.shown.localToWorld(_v.set(muzzle[0], muzzle[1], muzzle[2]));
+    out.x = _v.x;
+    out.y = _v.y;
+    out.z = _v.z;
+    _v.set(0, 0, -1).transformDirection(this.holder.matrixWorld); // the barrel's way in the holder's frame (TO_VIEW)
+    out.x += _v.x * aheadM;
+    out.y += _v.y * aheadM;
+    out.z += _v.z * aheadM;
+    return true;
   }
 }
