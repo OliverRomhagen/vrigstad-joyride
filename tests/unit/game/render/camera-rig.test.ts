@@ -6,7 +6,7 @@ import { CAMERA_FOV_DEG } from '#game/render/stage';
 import { newGameState, newViewState } from '#game/state';
 
 // a rig on flat ground at height 0, following you on foot; `camY` is where the camera stands after a frame
-function rig(calm = true, posing = false) {
+function rig(calm = true, posing = false, ceilingAt?: (x: number, z: number) => number) {
   const game = { ...newGameState(), started: true };
   const camera = new THREE.PerspectiveCamera();
   const r = new CameraRig({
@@ -23,6 +23,7 @@ function rig(calm = true, posing = false) {
     calmMotion: { matches: calm },
     sunIntensity: 1,
     posing,
+    ceilingAt,
   });
   return { r, game, camera, camY: () => camera.position.y };
 }
@@ -56,6 +57,22 @@ describe('CameraRig', () => {
     }
   });
 
+  it("comes down under a petrol station's roof with you, and back up once you are out (#798)", () => {
+    const { r, camera, game, camY } = rig(true, false, (_x, z) => (Math.abs(z) < 5 ? 4.7 : Infinity)),
+      settle = (z: number) => {
+        for (let t = 0; t < 1; t += DT) r.update({ x: 0, z }, 0, DT);
+        return camY();
+      };
+    camera.position.set(0, 0, 0);
+    game.started = true;
+    r.zoom(2);
+    const open = settle(100);
+    expect(open).toBeGreaterThan(4.7);
+    expect(settle(0)).toBeLessThanOrEqual(4.21);
+    expect(settle(-8)).toBeLessThanOrEqual(4.21); // the roof is between you and the camera
+    expect(settle(100)).toBeCloseTo(open, 1);
+  });
+
   it('lifts with a share of a hop, and none for players who prefer less motion', () => {
     const hopPeak = (calm: boolean) => {
       const { r, camY } = rig(calm),
@@ -87,6 +104,18 @@ describe('CameraRig', () => {
       // all of the height above 1.2 m, and a share of the first 1.2 m but with less motion asked for
       expect(camY() - ground).toBeCloseTo(7 - 1.2 + (calm ? 0 : 0.3 * 1.2), 1);
     }
+  });
+
+  it('is under a roof as soon as it is in below it, however fast you came, never inside the roof', () => {
+    const { r, camera, camY } = rig(true, false, (_x, z) => (Math.abs(z) < 20 ? 4.7 : Infinity)),
+      you = { x: 0, z: 100, floor: 0 };
+    r.zoom(2);
+    for (let t = 0; t < 1; t += DT) r.update(you, 0, DT);
+    expect(camY()).toBeGreaterThan(4.7);
+    you.z = 0;
+    r.update(you, 0, DT);
+    expect(Math.abs(camera.position.z)).toBeLessThan(20);
+    expect(camY()).toBeLessThan(4.7);
   });
 
   it('comes in close while the character builder is open, and aims at your face zoomed in, your middle zoomed out', () => {
