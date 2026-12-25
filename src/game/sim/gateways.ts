@@ -1,5 +1,5 @@
 // Gateways (#2211): places and people in the village where E switches you into a mode, as open-world games have, such
-// as Lillebror lending you his RC toys from the car park by Torget. Each gateway is plain data: what the prompt says, the
+// as Lillebror lending you his RC toys by the car park south of Torget. Each gateway is plain data: what the prompt says, the
 // console lines it runs on the way in, the lab experiment it needs, if any, and who stands at it. Where it stands is
 // fixed (Lillebror's spot) or worked out from the world (a raceway's start) by the site functions below. The page module that runs them is
 // src/game/gateways.ts. A feat PR that adds a mode places its gateway here too, where a place for one makes sense.
@@ -90,12 +90,12 @@ export function gatewayById(id: string): Gateway | null {
 }
 
 /**
- * Where Lillebror stands for the RC toys (world, m): at the west edge of the car park south of Torget, by the red house beside
- * it, facing north toward the square. Out of the way of a player starting on Torget, well out of the toys' reach, so E
- * there is his, and clear of the service road and the street that meet at the car park's south-west corner, where cars
+ * Where Lillebror stands for the RC toys (world, m): against the hedge along the red house's east side, facing east across
+ * the car park south of Torget. Out of the way of a player starting on Torget, well out of the toys' reach, so E there
+ * is his, and off the car park itself, clear of its service road and the street at its south-west corner, where cars
  * turn and are parked (parkOne in cars.ts). He needn't stand by the toys: his way in (`go rc`) puts you at them.
  */
-export const RC_HOST_AT = { x: -9, z: 46, h: 0 };
+export const RC_HOST_AT = { x: -13.2, z: 50.5, h: Math.PI / 2 };
 
 /**
  * The RC stand's gateway: Lillebror where `at` says. Fixed, not read from the lab, so he stands there while the lab is off
