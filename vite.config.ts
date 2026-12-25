@@ -265,7 +265,7 @@ export default defineConfig({
             },
             {
               name: 'vendor',
-              test: /node_modules[\\/]/,
+              test: /node_modules[\\/](?!.*@fontsource)/, // not the fonts' CSS, which would make the map load Svelte too
               priority: 2,
             },
             {
