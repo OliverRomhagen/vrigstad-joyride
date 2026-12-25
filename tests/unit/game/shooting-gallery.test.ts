@@ -207,12 +207,27 @@ describe('the shooting gallery', () => {
       expect(lent).toEqual(['borrow pickadoll', 'put back', 'practice ended']);
     });
 
-    it('hands the borrowed gun back during a round too, which then gives your hands back as it ends', () => {
+    it('hands the borrowed gun back during a round too, and the round lends its pickadoll in its place', () => {
       const { commands, lent } = gallery();
       commands.run('practice minigun');
       commands.run('gallery');
       expect(commands.execute('practice off').ok).toBe(true);
-      expect(lent).toContain('put back');
+      expect(lent).toEqual(['borrow minigun', 'put back', 'practice ended', 'lend']);
+    });
+
+    it('changes guns during a round: the gun from the table takes over from the round’s pickadoll', () => {
+      const { commands, lent } = gallery();
+      commands.run('gallery');
+      expect(commands.execute('practice minigun').ok).toBe(true);
+      expect(commands.execute('practice hagelbossa').ok).toBe(true);
+      expect(lent).toEqual(['lend', 'give back', 'borrow minigun', 'borrow hagelbossa']);
+    });
+
+    it('keeps the round’s pickadoll when the table has no such gun', () => {
+      const { commands, lent } = gallery();
+      commands.run('gallery');
+      expect(commands.execute('practice banana').ok).toBe(false);
+      expect(lent).toEqual(['lend', 'give back', 'borrow banana', 'lend']);
     });
 
     it('borrows the weapon asked for, one after another, and refuses one there is not', () => {
@@ -225,17 +240,14 @@ describe('the shooting gallery', () => {
       expect(lent.at(-2)).toBe('put back');
     });
 
-    it('refuses off the range and during a round, and a round can start while practising', () => {
+    it('refuses off the range, and a round started while practising is shot with the gun you borrowed', () => {
       const off = gallery();
       off.player.z += 100;
       expect(off.commands.execute('practice').ok).toBe(false);
-      const during = gallery();
-      during.commands.run('gallery');
-      expect(during.commands.execute('practice').ok).toBe(false);
       const first = gallery();
-      first.commands.run('practice');
+      first.commands.run('practice minigun');
       expect(first.commands.execute('gallery').ok).toBe(true);
-      expect(first.lent).toEqual(['borrow pickadoll', 'lend']);
+      expect(first.lent).toEqual(['borrow minigun']);
     });
 
     it('ends with Gripen!, without the line for walking off', () => {

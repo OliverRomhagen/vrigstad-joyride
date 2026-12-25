@@ -1202,9 +1202,10 @@ function takePickup() { const p = nearPickup(); if (!p) return false; give(items
 // E in front of one borrows it (`practice <weapon>`), and the one you had goes back on the table
 const weaponTable = new WeaponTable(scene, WEAPON_TABLE, groundAt(PAVILION.x, PAVILION.z), new GunsInHand(false));   // no shadows: they lie under the roof
 // a gun is off the table while you have it, and for a character who has another in its place (Kaparen's Tysta Tora and
-// Entrahaken); none is offered while the range would refuse to lend it: in a round, or with the police after you
+// Entrahaken); none is offered while the range would refuse to lend it: in a car, or with the police after you. In a round it
+// lends too, so you can change guns as you shoot
 const offTable = (item: string) => ownsItem(item) || !pickadoll.canBorrow(item);
-const nearTableGun = () => (game.inCar || gallery.running || wanted.stars > 0 ? null : pickupInReach(WEAPON_TABLE, offTable, player.x, player.z));
+const nearTableGun = () => (game.inCar || wanted.stars > 0 ? null : pickupInReach(WEAPON_TABLE, offTable, player.x, player.z));
 const borrowOffers = new Map(WEAPON_TABLE.map(p => [p.item, { label: 'Borrow the ' + (WEAPONS.find(w => w.id === p.item)?.name ?? p.item), run: 'practice ' + p.item }])); // built once: the prompt asks every frame; the names from the weapons' list, as their items are registered later
 
 // ---------- the menu: Esc or the Menu button stops the game and shows its tabs (src/game/pause-menu.ts, #1471) ----------

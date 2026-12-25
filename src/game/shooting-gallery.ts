@@ -142,6 +142,7 @@ export class ShootingGallery {
   private readonly g: ShootingGalleryDeps;
   private round: GalleryRound | null = null;
   private isPractising = false; // a weapon of the range's is lent to you (`practice`), until you leave it
+  private hasLent = false; // this round lent you its pickadoll, to give back as it ends or as you take a gun from the table
   private isWaiting = false; // `gallery` ran before Rapier had built the range: the round starts once it has
   private readonly litByBoard: boolean[] = new Array(BOARD_COUNT).fill(false);
   private shownBeat = -1;
@@ -222,21 +223,41 @@ export class ShootingGallery {
         if (word === PRACTICE_OFF) {
           if (!this.isPractising) return refuse(PRACTICE_REFUSAL.NOT_PRACTISING, 'You have nothing from the range.');
           this.endPractice();
+          // a round still running lends you its pickadoll again: it isn't shot with empty hands
+          if (this.round) this.lendLoan();
           return 'The weapon is back with the range.';
         }
         const { game, player } = this.g;
-        if (this.round || this.isWaiting)
-          return refuse(PRACTICE_REFUSAL.RUNNING, 'A round is running: practise after it.');
         if (game.inCar) return refuse(PRACTICE_REFUSAL.IN_CAR, 'Get out of the car to shoot.');
         if (this.g.stars > 0) return refuse(PRACTICE_REFUSAL.WANTED, 'Not with the police after you.');
         if (offRange(player.x, player.z))
           return refuse(PRACTICE_REFUSAL.NOT_AT_RANGE, 'Go to the range first: go range.');
-        if (!this.g.weapons.borrow(word)) return refuse(PRACTICE_REFUSAL.NO_SUCH_WEAPON, `No ${word} at the range.`);
-        if (!this.isPractising) this.g.toast(PRACTICE_START_LINE, PRACTICE_TOAST_S);
+        // during a round the gun from the table takes over from the pickadoll the round lent: your hands as they were
+        // before the round come back first, so practice keeps them to give back when you leave the range
+        const tookOver = this.hasLent;
+        if (tookOver) this.giveBackLoan();
+        if (!this.g.weapons.borrow(word)) {
+          if (tookOver) this.lendLoan();
+          return refuse(PRACTICE_REFUSAL.NO_SUCH_WEAPON, `No ${word} at the range.`);
+        }
+        // the round's count and score are on screen: the line waits for practice outside one
+        if (!this.isPractising && !this.round) this.g.toast(PRACTICE_START_LINE, PRACTICE_TOAST_S);
         this.isPractising = true;
         return `Borrowed until you leave the range: ${WEAPONS.find(w => w.id === word)?.name ?? word}.`;
       },
     });
+  }
+
+  // the round's own pickadoll, lent when it starts unless you already hold a gun from the table
+  private lendLoan() {
+    this.g.weapons.lend();
+    this.hasLent = true;
+  }
+
+  private giveBackLoan() {
+    if (!this.hasLent) return;
+    this.hasLent = false;
+    this.g.weapons.giveBack();
   }
 
   private endPractice() {
@@ -266,7 +287,8 @@ export class ShootingGallery {
     this.isMusicOn = false;
     this.isHurried = false;
     this.g.music.sting(RANGE_STING.START);
-    this.g.weapons.lend();
+    // a gun from the table stays in your hands, so a round can be shot with any of them
+    if (!this.isPractising) this.lendLoan();
     this.drawPlate();
   }
 
@@ -484,7 +506,7 @@ export class ShootingGallery {
   private end() {
     this.round = null;
     this.plate.hidden = true;
-    this.g.weapons.giveBack();
+    this.giveBackLoan();
   }
 
   // the time left and the score, written only when they change
