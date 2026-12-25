@@ -35,6 +35,7 @@ import {
   type SignStyle,
   signFor,
   signLook,
+  stationNames,
 } from '#world/signage';
 import { makeWorld } from './fixture';
 
@@ -139,6 +140,18 @@ describe('planSigns', () => {
       signs = plan([...barbers, nextDoor], [house(-10, 5, 20, 15), house(15, 5, 20, 15)]);
     expect(signs).toHaveLength(2);
     for (const sign of signs) expect(NAMES_BY_WORD.Frisör).toContainEqual({ text: sign.text, small: sign.small });
+  });
+
+  it('calls a petrol station the same on its wall as on its canopy, also when another gets no sign', () => {
+    // the first building has room for one sign, so its other stations are named only on their canopies, and take every name
+    const many = NAMES_BY_WORD.Bensin!.length;
+    const pois = Array.from({ length: many + 1 }, (_, i) =>
+        poi(i + 1, PoiKind.FUEL, 'fuel', i < many ? {} : { x: 25, b: 1 }),
+      ),
+      signs = plan(pois, [house(-10, 5, 20, 15), house(15, 5, 20, 15)]),
+      names = stationNames(pois);
+    expect(signs).toHaveLength(2);
+    for (const sign of signs) expect(sign.text).toBe(names.get(pois[sign.poi].i)?.text);
   });
 
   it('puts the sign on the wall that faces the street, above the windows, scaled to the wall', () => {
@@ -274,7 +287,7 @@ describe('planSigns', () => {
         b: [house(-30, 5, 60, 15, { h })],
         r: [street],
         l: [{ k: LandUse.INDUSTRIAL, p: [-50, 1, 50, 1, 50, 40, -50, 40] }],
-        poi: [poi(1, PoiKind.FUEL, 'fuel'), poi(2, PoiKind.POST, 'post_office')], // no shop, whose glazed front would replace the doors
+        poi: [poi(1, PoiKind.SERVICE, 'car_wash'), poi(2, PoiKind.POST, 'post_office')], // no shop, whose glazed front would replace the doors
       });
       const field = new Heightfield(data),
         roads = new RoadNetwork(data, field),

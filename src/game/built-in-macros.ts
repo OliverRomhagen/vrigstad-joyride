@@ -51,6 +51,13 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'on the motocross at the start gate of Hagabanan, the dirt track',
     showcase: true,
   },
+  // at night, when the canopy, the price sign and the pumps are lit (#798); the EPA at the pump is yours to take
+  {
+    name: 'macken',
+    lines: 'time night; go macken',
+    help: 'at the petrol station on Jönköpingsvägen at night, with an EPA at the pump to take',
+    showcase: true,
+  },
   // a step in front of the shovel leaning on the fence by Torget, facing it, at noon, so E takes it (#339)
   {
     name: 'shovel',
