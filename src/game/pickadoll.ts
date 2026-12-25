@@ -495,6 +495,7 @@ export class Pickadoll {
   // shot reads it a frame late and moves it on by how far you have gone since (barrelEnd)
   private readonly lastMuzzle = { x: 0, y: 0, z: 0 };
   private readonly barrel = { x: 0, y: 0, z: 0 }; // where a shot on foot leaves: the end of the gun's barrel as drawn (barrelEnd)
+  private isBarrelInView = false; // that barrel is the gun drawn before your eyes in first person, as barrelEnd last found
   private readonly barrelHit = newHit(); // what stands between your shoulder and the barrel, if anything
   // Entrahaken: the hook in flight and where it left from, the reel once it caught, and the car it caught on, with
   // where on it (m from its middle; the reel follows the car)
@@ -1982,7 +1983,8 @@ export class Pickadoll {
    */
   private barrelEnd(yaw: number) {
     const { muzzle, barrel, world, lastMuzzle } = this;
-    if (this.g.firstPersonMuzzle(MUZZLE_AHEAD_M, barrel)) {
+    this.isBarrelInView = this.g.firstPersonMuzzle(MUZZLE_AHEAD_M, barrel);
+    if (this.isBarrelInView) {
       // placed with last frame's camera: on with you, or a shot on the run leaves from behind the barrel
       barrel.x += muzzle.x - lastMuzzle.x;
       barrel.y += muzzle.y - lastMuzzle.y;
@@ -2082,6 +2084,7 @@ export class Pickadoll {
         puffOf(weapon),
         this.colourOf({ seed: last?.seed ?? 0, ammo }),
         at, // on foot it rides with the barrel, which aiming moves every frame
+        at !== null && this.isBarrelInView, // and before your eyes, at the gun's scale there
       );
     // feel() ran before this shot, so the gun jerks back now, in the frame the arm tips up and the puff shows
     this.g.fx.kickGun(this.kickUp * GUN_FEEL.GUN_BACK_M_PER_RAD);

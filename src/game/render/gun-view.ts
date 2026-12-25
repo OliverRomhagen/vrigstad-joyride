@@ -17,7 +17,7 @@ const VIEW_RIGHT_K = 0.4;
  * the gun drawn smaller than in the hand, so it takes a corner of the view and not half of it: the eye is closer to it
  * than the chase camera, and the hand's models are drawn bigger for that camera (HAND_SCALE)
  */
-const VIEW_SCALE = 0.45;
+export const VIEW_SCALE = 0.45; // and your muzzle puff with it (shot-fx.ts)
 /** how far a shot's kick moves the gun back towards you (m for each rad of the arm's kick) */
 const KICK_BACK_M_PER_RAD = 1.2;
 /** and how much more than the kick it tips up, so a shot reads at the edge of the view */

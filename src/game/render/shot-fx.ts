@@ -5,6 +5,7 @@ import { AMMOS, AmmoId } from '#game/sim/ammo';
 import { HitKind, SHOTS_MAX, type Shot, type ShotHit } from '#game/sim/shots';
 import { SPIKES_MAX } from '#game/sim/spikes';
 import { ColourCache } from '#world/three-legacy';
+import { VIEW_SCALE } from './gun-view';
 
 const SPLATS_MAX = 600,
   SPLATS_MAX_COARSE = 220; // splats on the ground and the walls; the oldest is painted over first. On a touch screen
@@ -41,13 +42,19 @@ const DROPS_PER_HIT = 5,
   DROP_SIDE_MS = 2, // and along it, up to this
   DROP_GRAVITY_MS2 = 9.8;
 // a puff at the muzzle: a few balls of paint mist that swell and shrink away, in the ammo's colour paled towards white.
-// Not see-through: solid balls read as the cel-shaded style's smoke, and need no sorting
+// Not see-through: solid balls read as the cel-shaded style's smoke, and need no sorting; only your own in first
+// person is (PUFF_NEAR_OPACITY), so close to your eyes it doesn't hide what you aim at
 const PUFF_BALLS = 3,
   PUFF_S = 0.16,
   PUFFS_MAX = 16, // at once; the oldest goes first
   PUFF_PALE = 0.45, // share of white mixed into the ammo's colour
   PUFF_DRIFT_MS = 1.6, // the mist drifts on along the shot's way
   PUFF_SPREAD = 0.6; // its balls sit up to this share of its size apart
+// your own puff in first person, before the gun drawn at your eyes: at that gun's scale, or a puff the size of the one
+// from behind covered half the view; a little see-through, and quicker gone
+const PUFF_NEAR_K = VIEW_SCALE,
+  PUFF_NEAR_S = 0.12,
+  PUFF_NEAR_OPACITY = 0.7;
 const ARC_MAX = 64, // dots in a throw's arc
   ARC_DOT_M = 0.045;
 /** How a gun model sits in the hand (ShotFx.lookGun). */
@@ -113,7 +120,9 @@ interface Puff {
   sizeM: number;
   colour: THREE.Color;
   leftS: number;
+  lifeS: number; // all it lasts: PUFF_S, or PUFF_NEAR_S in first person
   ride: Readonly<{ x: number; y: number; z: number }> | null; // the barrel it rides with, moved every frame; null stays put
+  isNear: boolean; // your own, in first person: drawn in nearPuffMesh, smaller and see-through
 }
 
 /** A droplet in the air. */
@@ -163,6 +172,7 @@ export class ShotFx {
   private readonly puffs: Puff[] = [];
   private nextPuff = 0;
   private readonly puffMesh: THREE.InstancedMesh;
+  private readonly nearPuffMesh: THREE.InstancedMesh; // first person's, see-through (PUFF_NEAR_OPACITY)
   private gunLengthM = 0;
   private gunThickM = 0;
   // the camera as the game and the aim placed it, before this frame's kick: the line of sight is read from it, so the
@@ -258,6 +268,22 @@ export class ShotFx {
     this.puffMesh.frustumCulled = false;
     this.puffMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     g.scene.add(this.puffMesh);
+    // see-through, so it needs its own material, and writes no depth, so the view behind it still draws; at most a few
+    // balls at once, all near the camera, so their order hardly shows
+    this.nearPuffMesh = new THREE.InstancedMesh(
+      this.puffMesh.geometry,
+      new THREE.MeshLambertMaterial({ transparent: true, opacity: PUFF_NEAR_OPACITY, depthWrite: false }),
+      PUFFS_MAX * PUFF_BALLS,
+    );
+    this.nearPuffMesh.setColorAt(0, _c.set('#ffffff'));
+    this.nearPuffMesh.count = 0;
+    this.nearPuffMesh.visible = false;
+    this.nearPuffMesh.frustumCulled = false;
+    // before the first-person gun's glass ammo canister, which it is always ahead of: see-through things sort by their
+    // mesh's place, and this one's stays at the world's origin
+    this.nearPuffMesh.renderOrder = -1;
+    this.nearPuffMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    g.scene.add(this.nearPuffMesh);
     for (const mesh of [this.shots, this.splats]) {
       mesh.setColorAt(0, _c.set('#ffffff')); // makes the colour buffer before the first frame compiles the material
       mesh.count = 0;
@@ -456,7 +482,7 @@ export class ShotFx {
    * A puff of `sizeM` at (x, y, z), where a shot left going along (dx, dy, dz), a unit vector, in the ammo's `colour`.
    * With less motion it only shrinks away, without swelling or drifting. With `ride`, a point moved every frame (your
    * gun's barrel), it goes along with it for its short life: left in the air, a gun walked or turned into it went
-   * through it.
+   * through it. `isNear` is your own in first person: smaller, see-through and quicker gone (PUFF_NEAR_K).
    */
   puff(
     x: number,
@@ -468,6 +494,7 @@ export class ShotFx {
     sizeM: number,
     colour: string,
     ride: Readonly<{ x: number; y: number; z: number }> | null = null,
+    isNear = false,
   ) {
     if (sizeM <= 0) return;
     const { rnd } = this.g;
@@ -479,7 +506,9 @@ export class ShotFx {
         sizeM: 0,
         colour: new THREE.Color(),
         leftS: 0,
+        lifeS: 0,
         ride: null,
+        isNear: false,
       });
     const e = this.puffs[this.nextPuff];
     this.nextPuff = (this.nextPuff + 1) % PUFFS_MAX;
@@ -494,23 +523,27 @@ export class ShotFx {
       o.addScaledVector(e.dir, (ride ? Math.max(0, -o.dot(e.dir)) : 0) + i * PUFF_SPREAD);
     }
     e.ride = ride;
-    e.sizeM = sizeM;
+    e.isNear = isNear;
+    e.sizeM = isNear ? sizeM * PUFF_NEAR_K : sizeM;
     e.colour.copy(this.pale(colour));
-    e.leftS = PUFF_S;
-    this.puffMesh.visible = true;
+    e.lifeS = e.leftS = isNear ? PUFF_NEAR_S : PUFF_S;
+    (isNear ? this.nearPuffMesh : this.puffMesh).visible = true;
   }
 
   private swellPuffs(dt: number) {
-    if (!this.puffMesh.visible) return;
+    const { puffMesh, nearPuffMesh } = this;
+    if (!puffMesh.visible && !nearPuffMesh.visible) return;
     const calm = this.g.calmMotion.matches;
-    let n = 0;
+    let n = 0,
+      nNear = 0;
     for (const e of this.puffs) {
       if (e.leftS <= 0) continue;
       e.leftS -= dt;
-      const t = 1 - Math.max(0, e.leftS) / PUFF_S,
+      const t = 1 - Math.max(0, e.leftS) / e.lifeS,
         // swells fast to its size and shrinks away; with less motion it only shrinks
         k = calm ? 1 - t : Math.sin(Math.PI * Math.min(1, t * 1.1 + 0.15)) * (1 - t * 0.5),
-        drift = calm ? 0 : PUFF_DRIFT_MS * t * PUFF_S;
+        drift = calm ? 0 : PUFF_DRIFT_MS * t * e.lifeS,
+        mesh = e.isNear ? nearPuffMesh : puffMesh;
       if (e.ride) e.at.set(e.ride.x, e.ride.y, e.ride.z);
       for (let i = 0; i < PUFF_BALLS; i++) {
         const r = e.sizeM * k * (i ? 0.7 : 1);
@@ -519,14 +552,20 @@ export class ShotFx {
         _p.copy(e.at)
           .addScaledVector(e.offsets[i], e.sizeM)
           .addScaledVector(e.dir, e.ride ? drift + r : drift);
-        this.puffMesh.setMatrixAt(n, _m.makeScale(r, r, r).setPosition(_p));
-        this.puffMesh.setColorAt(n++, e.colour);
+        const at = e.isNear ? nNear++ : n++;
+        mesh.setMatrixAt(at, _m.makeScale(r, r, r).setPosition(_p));
+        mesh.setColorAt(at, e.colour);
       }
     }
-    this.puffMesh.count = n;
-    this.puffMesh.visible = n > 0;
-    this.puffMesh.instanceMatrix.needsUpdate = true;
-    if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
+    for (const [mesh, count] of [
+      [puffMesh, n],
+      [nearPuffMesh, nNear],
+    ] as const) {
+      mesh.count = count;
+      mesh.visible = count > 0;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
   }
 
   private flyDrops(dt: number) {
