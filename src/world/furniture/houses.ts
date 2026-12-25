@@ -13,11 +13,11 @@ import type { FurnitureInput } from './placer';
  */
 const OWN_HOME_MAX_M2 = 400;
 /** a house's middle within this of a street's centre line belongs to it (m) */
-const HOUSE_REACH_M = 35;
+export const HOUSE_REACH_M = 35;
 /** a driveway's mouth is at most this far past the street's edge (m) */
 const DRIVEWAY_STREET_M = 4;
 /** a driveway's far end is at most this far from the middle of the house it serves (m) */
-const DRIVEWAY_HOUSE_M = 22;
+export const DRIVEWAY_HOUSE_M = 22;
 
 export interface HouseFront {
   /** a stable key from the house's middle, so choices follow the house rather than data order */

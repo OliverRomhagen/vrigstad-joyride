@@ -21,6 +21,7 @@ import {
   groundWindowTopY,
   HOUSE_MIN_M2,
   PLINTH_TOP_M,
+  type PointXZ,
   STOREY_M,
   WALL_EAVE_M,
   WINDOW_SILL_M,
@@ -355,7 +356,7 @@ interface DoorSpan {
 function doorSpans(
   shape: BuildingShape,
   facade: Facade,
-  streetOf: ReturnType<typeof doorStreets>,
+  street: PointXZ | null,
   own: readonly OutbuildingDoor[] | null,
   style: HouseStyle,
 ): DoorSpan[] {
@@ -365,7 +366,7 @@ function doorSpans(
   };
   if (own)
     return own.flatMap(d => span(d, d.widthM + 2 * OUTBUILDING_FRAME_M, shape.hi + d.heightM + OUTBUILDING_FRAME_M));
-  const door = hasHouseTrim(shape) ? frontDoor(shape, streetOf(shape.building.p), doorRoll(shape)) : null;
+  const door = hasHouseTrim(shape) ? frontDoor(shape, street, doorRoll(shape)) : null;
   if (!door) return [];
   const canopy = doorCanopy(shape, door, style); // over the door, so a sign goes over that, and clears its width
   return span(
@@ -439,7 +440,10 @@ export function planSigns(
           y0: y,
           hh: height,
         })
-      : doorClearance(shape, doorSpans(shape, facade, streetOf, outbuildingDoorsOf(shape, bi), styleOf(shape, bi)));
+      : doorClearance(
+          shape,
+          doorSpans(shape, facade, streetOf(shape.building.p, bi), outbuildingDoorsOf(shape, bi), styleOf(shape, bi)),
+        );
     const seen = new Set<string>();
     const chosen = list
       .map(pi => ({ pi, p: pois[pi], sign: signFor(pois[pi]) as NonNullable<ReturnType<typeof signFor>> }))

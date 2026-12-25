@@ -9,7 +9,14 @@ import {
   windowRun,
 } from './buildings';
 import { BuildingKind, type WorldData } from './data';
-import { type HouseFront, houseFronts, nearestHouseStreet } from './furniture/houses';
+import {
+  DRIVEWAY_HOUSE_M,
+  HOUSE_REACH_M,
+  type HouseFront,
+  houseFronts,
+  nearestHouseStreet,
+  project,
+} from './furniture/houses';
 import type { FurnitureInput } from './furniture/placer';
 import { HouseStyle } from './house-styles';
 import { pointInPolygon, vertexCentre } from './polygon';
@@ -246,9 +253,11 @@ export function nearestStreetPoint(data: WorldData, roads: FurnitureInput['roads
 }
 
 /**
- * The street point a house's door faces, by its outline: the one its mailbox and wheelie bins front (`houseFronts`: measured
- * from the middle of the corners, and moved to a mapped driveway's mouth), so a house has one street side. A building
- * `houseFronts` leaves out (a block, a shop), or one the builder moved, gets the nearest street point from the middle of its corners. `fronts` is the furniture's own, when it has
+ * The street point a house's door faces, by its outline and its index in `data.b`: on the street its mailbox and wheelie
+ * bins front (`houseFronts`), and at a mapped driveway's mouth, so a house has one street side. The index finds a house
+ * the builder moved or turned, whose outline is new (#1650): it keeps its street while it is within reach of it, and its
+ * driveway while that still ends by it. A building `houseFronts` leaves out (a block, a shop), and a house the builder
+ * added, gets the nearest street point from the middle of its corners. `fronts` is the furniture's own, when it has
  * them; its streets differ from the ones here only by footpaths, which `nearestHouseStreet` never takes.
  */
 export function doorStreets(
@@ -257,19 +266,19 @@ export function doorStreets(
   fronts: readonly HouseFront[] = houseFronts(data, roads, () => true),
 ) {
   const byOutline = new Map(fronts.map(f => [f.outline, f])),
+    byIndex = data.b.map(b => byOutline.get(b.p)),
     arcs = new Map<number, number[]>(); // each street's arc lengths, once
-  return (outline: readonly number[]): Pt | null => {
-    const f = byOutline.get(outline);
-    // An outline that isn't one of `fronts`' (a building left out, or a house the builder moved, turned or added, whose
-    // outline is a new array) is measured as houseFronts does, from the middle of its corners, not from the bounding
-    // box's: a moved corner lot keeps the street its door faced. It loses only the driveway's pull.
-    if (!f) {
-      const c = vertexCentre(outline);
-      return nearestStreetPoint(data, roads, c.x, c.z);
-    }
+  return (outline: readonly number[], index: number): Pt | null => {
+    const { x, z } = vertexCentre(outline),
+      f = byIndex[index];
+    if (!f) return nearestStreetPoint(data, roads, x, z);
     const line = roads.lines[f.ri].p;
-    if (!arcs.has(f.ri)) arcs.set(f.ri, arcLengths(line));
-    return pointAtArc(line, arcs.get(f.ri)!, f.alongM);
+    if (f.atDriveway && Math.hypot(x - f.x, z - f.z) <= DRIVEWAY_HOUSE_M) {
+      if (!arcs.has(f.ri)) arcs.set(f.ri, arcLengths(line));
+      return pointAtArc(line, arcs.get(f.ri)!, f.alongM);
+    }
+    const at = project(line, x, z);
+    return at.d <= HOUSE_REACH_M ? { x: at.x, z: at.z } : nearestStreetPoint(data, roads, x, z);
   };
 }
 

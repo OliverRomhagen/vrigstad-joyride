@@ -10,10 +10,11 @@ import {
 } from '#world/building-doors';
 import { PLINTH_TOP_M } from '#world/buildings';
 import { BuildingKind, type Road, RoadClass, RoadUse } from '#world/data';
+import { applyBuildingEdits, type BuildingEdit, BuildingEditOp, buildingKey, parseEditKey } from '#world/edits';
 import { houseFronts } from '#world/furniture/houses';
 import { Heightfield } from '#world/heightfield';
 import { HouseStyle } from '#world/house-styles';
-import { pointInPolygon } from '#world/polygon';
+import { pointInPolygon, vertexCentre } from '#world/polygon';
 import { RoadNetwork } from '#world/roads';
 import { centred, makeWorld } from './fixture';
 
@@ -102,7 +103,7 @@ describe('doorStreets', () => {
     const [front] = houseFronts(data, roads, () => true);
     expect(front.ri).toBe(0); // A: the mailbox and the bins
     expect(nearestStreetPoint(data, roads, 10, 14)).toMatchObject({ x: 22 }); // the old door lookup: B, round the side
-    const at = doorStreets(data, roads)(data.b[0].p);
+    const at = doorStreets(data, roads)(data.b[0].p, 0);
     expect(at!.z).toBeCloseTo(0, 6);
     expect(at!.x).toBeCloseTo(front.alongM - 200, 6);
   });
@@ -110,21 +111,43 @@ describe('doorStreets', () => {
   it('follows a mapped driveway to where it meets the street, as the mailbox does', () => {
     const driveway: Road = { c: RoadClass.SERVICE, n: '', p: [16, 2.75, 16, 8], i: 3, s: RoadUse.DRIVEWAY };
     const { data, roads } = world([A, driveway]);
-    expect(doorStreets(data, roads)(data.b[0].p)!.x).toBeCloseTo(16, 6);
+    expect(doorStreets(data, roads)(data.b[0].p, 0)!.x).toBeCloseTo(16, 6);
   });
 
   it('keeps a corner lot’s street for a copy of its outline, as the builder makes when it moves the house (#1343)', () => {
     const { data, roads } = world([A, B]);
-    const same = doorStreets(data, roads)(data.b[0].p),
-      moved = doorStreets(data, roads)([...data.b[0].p]); // a new array: not the one houseFronts saw
+    const same = doorStreets(data, roads)(data.b[0].p, 0),
+      moved = doorStreets(data, roads)([...data.b[0].p], 0); // a new array: not the one houseFronts saw
     expect(moved!.z).toBeCloseTo(0, 6); // street A, not B round the side
     expect(moved!.x).toBeCloseTo(same!.x, 6);
+  });
+
+  it('keeps a house the builder moved or turned at its mailbox street and driveway (#1650)', () => {
+    const driveway: Road = { c: RoadClass.SERVICE, n: '', p: [16, 2.75, 16, 8], i: 3, s: RoadUse.DRIVEWAY };
+    const { data, roads } = world([A, B, driveway]);
+    const at = parseEditKey(buildingKey(data.b[0].p));
+    const streetAt = doorStreets(data, roads);
+    const edited = (edit: Partial<BuildingEdit>) =>
+      applyBuildingEdits(data.b, [{ at, ...edit } as BuildingEdit]).buildings[0].p;
+    for (const p of [
+      edited({ op: BuildingEditOp.TRANSLATE, dx: 5, dz: 4 }), // nearer street B
+      edited({ op: BuildingEditOp.ROTATE, degrees: 90 }),
+    ]) {
+      expect(streetAt(p, 0)!.x).toBeCloseTo(16, 6); // the driveway's mouth
+      expect(streetAt(p, 0)!.z).toBeCloseTo(0, 6);
+    }
+    // away from its driveway it faces its street, straight ahead, and out of reach of that the nearest one
+    const along = edited({ op: BuildingEditOp.TRANSLATE, dx: -60, dz: 0 });
+    expect(streetAt(along, 0)).toMatchObject({ z: 0 });
+    expect(streetAt(along, 0)!.x).toBeCloseTo(vertexCentre(along).x, 6);
+    const away = edited({ op: BuildingEditOp.TRANSLATE, dx: 0, dz: 60 });
+    expect(streetAt(away, 0)!.x).toBeCloseTo(22, 6);
   });
 
   it('gives a building the houses leave out the nearest street, as before', () => {
     const { data, roads } = world([A]);
     const small = [0, 8, 1, 8, 1, 9];
-    expect(doorStreets(data, roads)(small)).toEqual(nearestStreetPoint(data, roads, 2 / 3, 25 / 3));
+    expect(doorStreets(data, roads)(small, 1)).toEqual(nearestStreetPoint(data, roads, 2 / 3, 25 / 3));
   });
 });
 

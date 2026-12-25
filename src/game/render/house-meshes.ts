@@ -447,7 +447,7 @@ function houseDrawing(
     const seamStarts = boarded(shape) ? boardStarts(ring) : null;
     // the front door (world/building-doors.ts, which the shop signs keep clear of), with the roll for its place and colour
     // kept from where the house was first drawn (HouseMeshes)
-    const door = streetAt && hasDoor && !ownDoors ? frontDoor(shape, streetAt(b.p), roll) : null;
+    const door = streetAt && hasDoor && !ownDoors ? frontDoor(shape, streetAt(b.p, index), roll) : null;
     const shop = shopfronts?.get(index);
     const canopy = door && houseStyleAt && doorCanopy(shape, door, houseStyleAt(shape, index)); // over the door, from the same roll and fit check the shop signs ask
     for (let i = 0; i < m; i++) {
@@ -818,7 +818,7 @@ function houseDrawing(
 /** The options of `HouseMeshes`: those of `addBuildings`, but for who the builder's houses are, which `baseCount` says. */
 export interface HouseMeshOptions extends Omit<BuildingMeshOptions, 'addedKeys' | 'roads'> {
   /** The street point a house (by its outline) faces, so it gets a front door on the wall towards it; none without it. */
-  streetAt?(outline: readonly number[]): PointXZ | null;
+  streetAt?(outline: readonly number[], index: number): PointXZ | null;
   /** How many of the buildings are the data's: the ones after them were added in the builder, and take their colours from their keys. */
   baseCount: number;
 }
