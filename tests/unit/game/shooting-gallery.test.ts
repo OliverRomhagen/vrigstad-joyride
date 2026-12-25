@@ -30,6 +30,9 @@ class FakeElement {
   readonly clientHeight = 360;
   setAttribute() {}
   append() {}
+  querySelector() {
+    return null; // no prompt on the stub's stage: the marks go at its end
+  }
   replaceChildren() {}
   remove() {}
 }
@@ -59,15 +62,28 @@ function gallery(o: { isRecord?: boolean } = {}) {
     sting: name => void heard.push('sting ' + name),
   };
   const game = newGameState(),
-    player = { x: GALLERY_SPOT.x, z: GALLERY_SPOT.z };
+    player = { x: GALLERY_SPOT.x, z: GALLERY_SPOT.z },
+    lent: string[] = [], // what the weapons were asked, in order
+    wanted = { stars: 0 };
   const g = new ShootingGallery({
     $: () => new FakeElement() as unknown as HTMLElement,
     game,
     player,
-    stars: 0,
+    get stars() {
+      return wanted.stars;
+    },
     toast() {},
     range: () => ({ boardOf: prop => prop, propOf: board => board, world, lightBoard() {}, wipeBoards() {} }),
-    weapons: { lend() {}, giveBack() {} },
+    weapons: {
+      lend: () => void lent.push('lend'),
+      giveBack: () => void lent.push('give back'),
+      borrow: (weapon: string) => {
+        lent.push('borrow ' + weapon);
+        return weapon !== 'banana';
+      },
+      putBack: () => void lent.push('put back'),
+    },
+    practiceEnded: () => void lent.push('practice ended'),
     records: {
       best: () => null,
       offer: (_id, value) => ({ isRecord: !!o.isRecord, best: value, kept: true }),
@@ -83,7 +99,7 @@ function gallery(o: { isRecord?: boolean } = {}) {
   const runTo = (s: number) => {
     for (; clockS < s - 1e-9; clockS += STEP_S) g.update(STEP_S);
   };
-  return { g, commands, heard, game, player, runTo, loose };
+  return { g, commands, heard, game, player, runTo, loose, lent, wanted };
 }
 
 describe('the shooting gallery', () => {
@@ -169,5 +185,73 @@ describe('the shooting gallery', () => {
     caught.game.titleCardT = 2;
     caught.runTo(2);
     expect(caught.heard).toEqual(['sting start', 'stop']);
+  });
+
+  describe('practice', () => {
+    it('lends the pickadoll on the range, and takes it back as you walk off it', () => {
+      const { commands, lent, player, runTo } = gallery();
+      expect(commands.execute('practice').ok).toBe(true);
+      expect(lent).toEqual(['borrow pickadoll']);
+      runTo(1);
+      expect(lent).toEqual(['borrow pickadoll']); // still on the range
+      player.z += 100;
+      runTo(1.1);
+      expect(lent).toEqual(['borrow pickadoll', 'put back', 'practice ended']);
+    });
+
+    it('hands it back with practice off, and says so when there is nothing to hand back', () => {
+      const { commands, lent } = gallery();
+      expect(commands.execute('practice off').ok).toBe(false);
+      commands.run('practice');
+      expect(commands.execute('practice off').ok).toBe(true);
+      expect(lent).toEqual(['borrow pickadoll', 'put back', 'practice ended']);
+    });
+
+    it('hands the borrowed gun back during a round too, which then gives your hands back as it ends', () => {
+      const { commands, lent } = gallery();
+      commands.run('practice minigun');
+      commands.run('gallery');
+      expect(commands.execute('practice off').ok).toBe(true);
+      expect(lent).toContain('put back');
+    });
+
+    it('borrows the weapon asked for, one after another, and refuses one there is not', () => {
+      const { commands, lent } = gallery();
+      commands.run('practice minigun');
+      commands.run('practice Hagelbossa');
+      expect(commands.execute('practice banana').ok).toBe(false);
+      expect(lent).toEqual(['borrow minigun', 'borrow hagelbossa', 'borrow banana']);
+      commands.run('practice off');
+      expect(lent.at(-2)).toBe('put back');
+    });
+
+    it('refuses off the range and during a round, and a round can start while practising', () => {
+      const off = gallery();
+      off.player.z += 100;
+      expect(off.commands.execute('practice').ok).toBe(false);
+      const during = gallery();
+      during.commands.run('gallery');
+      expect(during.commands.execute('practice').ok).toBe(false);
+      const first = gallery();
+      first.commands.run('practice');
+      expect(first.commands.execute('gallery').ok).toBe(true);
+      expect(first.lent).toEqual(['borrow pickadoll', 'lend']);
+    });
+
+    it('ends with Gripen!, without the line for walking off', () => {
+      const { commands, lent, game, runTo } = gallery();
+      commands.run('practice');
+      game.titleCardT = 2;
+      runTo(STEP_S);
+      expect(lent).toEqual(['borrow pickadoll', 'put back', 'practice ended']);
+    });
+
+    it('ends as the police come for you on the range', () => {
+      const { commands, lent, wanted, runTo } = gallery();
+      commands.run('practice');
+      wanted.stars = 1;
+      runTo(STEP_S);
+      expect(lent).toEqual(['borrow pickadoll', 'put back', 'practice ended']);
+    });
   });
 });

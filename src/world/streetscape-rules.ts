@@ -10,6 +10,7 @@ import {
   SideState,
   StreetParking,
   Surface,
+  torgetDistance,
   type WorldData,
 } from './data';
 import { pointInPolygon, segmentDistance } from './polygon';
@@ -248,10 +249,8 @@ function frontage(road: RoadLine, grid: Map<string, Point[]>) {
 }
 
 function profileOf(data: WorldData, road: RoadLine, density: number): Profile {
-  const torget = data.labels.find(l => l.t === 'Torget');
   const [mx, mz] = midpoint(road.p);
-  if (torget && Math.hypot(mx - torget.x, mz - torget.z) <= CENTRE_RADIUS_M && density >= CENTRE_DENSITY)
-    return Profile.CENTRE;
+  if (torgetDistance(data, mx, mz) <= CENTRE_RADIUS_M && density >= CENTRE_DENSITY) return Profile.CENTRE;
   if (density >= RESIDENTIAL_DENSITY) return Profile.RESIDENTIAL;
   for (const l of data.l) if (l.k === LandUse.RESIDENTIAL && pointInPolygon(l.p, mx, mz)) return Profile.RESIDENTIAL;
   return Profile.OUTSKIRTS;

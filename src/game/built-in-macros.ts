@@ -100,6 +100,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: "on the shooting range's firing line: E starts a round, with the pickadoll lent",
     showcase: true,
   },
+  // the range lends a weapon while you stay on it, so anyone can try them on the boards, not only in dev mode; walking
+  // off the range hands it back. Its gateway is in front of the pavilion
+  {
+    name: 'skjutbanan',
+    lines: 'go range; practice',
+    help: "on the shooting range's firing line with the pickadoll lent: practice <weapon> borrows another, and leaving the range hands it back",
+    showcase: true,
+  },
   // the strays come out by Torget's walls; a cat of your own follows you, tail up, and sits when you stop (#1151)
   {
     name: 'cats',

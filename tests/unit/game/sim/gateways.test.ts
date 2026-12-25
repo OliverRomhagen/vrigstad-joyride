@@ -11,8 +11,10 @@ import {
   RC_STAND_SPOT,
   rcStandSite,
   siteInReach,
+  skjutbananSite,
   spotBeside,
 } from '#game/sim/gateways';
+import { GALLERY_REACH_M, GALLERY_SPOT, offRange } from '#game/sim/shooting-gallery';
 import { LAB_EXPERIMENTS } from '#lab/flags';
 
 /** how near an RC toy E takes it (m): REACH_M in src/game/rc-lab.ts */
@@ -59,6 +61,14 @@ describe('where the gateways stand', () => {
     expect(s.x).toBeCloseTo(98);
     expect(s.z).toBeCloseTo(54);
     expect(s.h).toBeCloseTo(0); // facing north, across the straight
+  });
+
+  it('puts the skjutbanan gateway on the range, and clear of where E starts a round', () => {
+    const s = skjutbananSite(),
+      back = spotBeside(s);
+    expect(offRange(s.x, s.z)).toBe(false);
+    expect(offRange(back.x, back.z)).toBe(false); // leaving puts you here: still on the range, so practice holds
+    expect(Math.hypot(s.x - GALLERY_SPOT.x, s.z - GALLERY_SPOT.z)).toBeGreaterThan(GATEWAY_REACH_M + GALLERY_REACH_M);
   });
 
   it('puts you back in front of the gateway, facing it', () => {

@@ -2,6 +2,7 @@
 // at the muzzle and the punch of a big hit. Each weapon's feel comes from its push (knockbackOf), so a pea barely
 // moves the view and the Älgstudsare snaps it up, and a new weapon feels right without a row of its own. The numbers
 // are in the tunables registry (#217), as `feel.*`. Pure: no DOM, no three.js; the drawing is in ../render/shot-fx.ts.
+import { registerRecoilTunables } from './recoil';
 import { knockbackOf, type Weapon } from './shots';
 import type { Tunables } from './tunables';
 
@@ -247,4 +248,5 @@ export function registerGunFeelTunables(t: Tunables): void {
       help: 'how long the heaviest hits hold the picture',
     },
   });
+  registerRecoilTunables(t);
 }
