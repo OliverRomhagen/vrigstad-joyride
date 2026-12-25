@@ -140,7 +140,7 @@ describe('HouseMeshes', () => {
       expect(east[0]).toBeGreaterThan(10);
       expect(east[0]).toBeLessThan(14);
     });
-    it('take a window that nearly touches their frame too, and leave the one 40 cm from it (#2327)', () => {
+    it('take a window that nearly touches their frame too, and leave the one 20 cm from it (#2327)', () => {
       const workshop: Building = { p: [0, 0, 30, 0, 30, 10, 0, 10], h: 5, k: BuildingKind.OTHER },
         { start, tile } = windowRun(30, false)!,
         mid = start + 2.5 * tile, // the third window's middle
@@ -152,8 +152,8 @@ describe('HouseMeshes', () => {
           ([x0, x1]) => x0 < mid && x1 > mid,
         );
       };
-      expect(isDrawn(0.2)).toBe(false);
-      expect(isDrawn(0.4)).toBe(true);
+      expect(isDrawn(0.1)).toBe(false);
+      expect(isDrawn(0.2)).toBe(true);
     });
     it('share one colour on a building with several loading doors', () => {
       const two = [2, 8].map(x => ({ ...door, kind: OutbuildingDoorKind.LOADING, x }));

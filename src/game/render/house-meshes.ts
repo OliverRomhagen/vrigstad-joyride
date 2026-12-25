@@ -71,8 +71,8 @@ const BOARD_M = 0.2, // the width of a timber house's panel boards in the toon s
 export const PLINTH_OUT_M = 0.08;
 /** a wall counts as the shopfront's, or an outbuilding door's, when its ends are this near its line (m) */
 const SHOP_WALL_TOL_M = 0.05;
-/** a window this near an outbuilding door's frame goes with it (m): left there, the two frames read as one */
-const DOOR_CLEAR_M = 0.3;
+/** a window this near an outbuilding door's frame goes with it (m): left there, the two frames read as one. More empties a small garage's wall */
+const DOOR_CLEAR_M = 0.15;
 // front doors: a frame and a door standing just out from the wall (past the painted windows' skin, 0.04), on a stoop; the
 // safehouses' doors (render/places.ts) are drawn from the same numbers
 export const DOOR_FRAME_OUT_M = 0.045,
