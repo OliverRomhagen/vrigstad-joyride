@@ -63,6 +63,11 @@ describe('buildingFamilies', () => {
     const poi = [0, 1].map(i => ({ b: i }) as NonNullable<WorldData['poi']>[number]);
     expect(buildingFamilies({ ...data, poi })).toEqual([BuildingFamily.INDUSTRIAL, BuildingFamily.HOUSE]);
   });
+  it('counts every building as far from Torget in a world without its label (#2328)', () => {
+    const data = world([building(0, 20, 14, 10)]);
+    expect(buildingFamilies({ ...data, labels: [{ ...TORGET, x: 0 }] })).toEqual([BuildingFamily.HOUSE]); // near it
+    expect(buildingFamilies({ ...data, labels: [] })).toEqual([BuildingFamily.FARMHOUSE]);
+  });
   it('leaves landmarks alone', () => {
     expect(buildingFamilies(world([{ ...building(0, 20, 4, 4), k: BuildingKind.CHURCH }]))).toEqual([
       BuildingFamily.HOUSE,

@@ -99,6 +99,34 @@ describe('WindowSpill', () => {
     expect(Math.min(...Object.values(seen))).toBeGreaterThan(0);
   });
 
+  it('leaves the cones between two stretches of fence as they are, each in its place (#2325)', () => {
+    const cones = (geometry: THREE.BufferGeometry | undefined) => {
+      if (!geometry) throw new Error('no cone');
+      const all: number[][][] = [];
+      const [at, colour, uv] = ['position', 'color', 'uv'].map(name => geometry.getAttribute(name));
+      for (let i = 0; i < at.count; i++) {
+        if (uv.getX(i) === 0 && uv.getY(i) === 0) all.push([]); // a cone's first corner
+        all.at(-1)!.push([at.getX(i), at.getY(i), at.getZ(i), colour.getX(i), uv.getX(i), uv.getY(i)]);
+      }
+      return all;
+    };
+    const isFence = (x: number, z: number, r: number) =>
+      Math.abs(z + 28.5) < r && ((x > 10 && x < 12) || (x > 26 && x < 28));
+    const whole = cones(build(40).mesh?.geometry),
+      fenced = cones(build(40, (x, z, r) => (isFence(x, z, r) ? 0.5 : 1)).mesh?.geometry),
+      dimmed = fenced.flatMap((cone, i) => (cone.length > CORNERS ? [i] : []));
+    expect(fenced).toHaveLength(whole.length);
+    fenced.forEach((cone, i) => {
+      if (dimmed.includes(i))
+        expect(cone.slice(0, 7)).toEqual(whole[i].slice(0, 7)); // its row by the window
+      else expect(cone).toEqual(whole[i]);
+    });
+    // some before the first stretch, between the two and after the last
+    expect(dimmed[0]).toBeGreaterThan(0);
+    expect(dimmed.at(-1)).toBeLessThan(whole.length - 1);
+    expect(dimmed.at(-1)! - dimmed[0]).toBeGreaterThan(dimmed.length - 1);
+  });
+
   it('follows the ground past a fence as closely as in the open, wherever the fence stands (#2277)', () => {
     const fences: ((x: number, z: number) => number)[] = [
       ...[-29.7, -28.6, -27.2].map(at => (_x: number, z: number) => z - at), // along the wall
