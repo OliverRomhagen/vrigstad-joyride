@@ -191,17 +191,16 @@ describe('the first-person gun', () => {
     }
   });
 
-  it('turns the minigun in towards the middle, so its barrels show from the side, and leaves the others straight', () => {
-    const sideways = (weapon: WeaponId) => {
-      const { view } = drawn(weapon),
-        near = { x: 0, y: 0, z: 0 },
-        far = { x: 0, y: 0, z: 0 };
-      view.muzzleAt(0, near);
-      view.muzzleAt(0.2, far);
-      return far.x - near.x; // the camera looks north, so left is −x
-    };
-    expect(sideways(WeaponId.MINIGUN)).toBeLessThan(-0.05);
-    expect(sideways(WeaponId.ALGSTUDSARE)).toBeCloseTo(0, 6);
+  it('points every gun at about where its shots go, the minigun at the hip too', () => {
+    for (const weapon of [WeaponId.MINIGUN, WeaponId.ALGSTUDSARE]) {
+      const { view, camera } = drawn(weapon),
+        out = { x: 0, y: 0, z: 0 };
+      // down the barrel to about 15 m from your eye: there it meets the line of sight, the crosshair
+      view.muzzleAt(14.5, out);
+      const seen = new THREE.Vector3(out.x, out.y, out.z).project(camera);
+      expect(Math.abs(seen.x), weapon).toBeLessThan(0.05);
+      expect(Math.abs(seen.y), weapon).toBeLessThan(0.08);
+    }
   });
 
   it('holds the minigun at the hip, lower than the rest, rising a little as you aim', () => {
