@@ -30,7 +30,7 @@ const load = async (page, url) => {
   await hookReady(page);
 };
 
-// The two-tab test walks, drives and screenshots after both pages have built the world, which alone takes most of a
+// The two-tab test walks and drives after both pages have built the world, which alone takes most of a
 // minute under load: in CI its first run ran out of the default 120 s at its last screenshot, and its retry passed in
 // 1.9 min. 180 s leaves room. The WebRTC test takes 56 s on a laptop in software WebGL, about 170 s in CI, where it ran
 // out of 120 s waiting for the panel's buttons to hold still for two frames, so it gets the same. The file is serial, so
@@ -65,11 +65,6 @@ test('two tabs in one room show each other, on foot and in a car', async ({ cont
   await a.keyboard.down('KeyD');
   await expect.poll(async () => (await state(a)).near, { intervals: [50] }).not.toBeNull();
   await a.keyboard.up('KeyD');
-  await a.waitForTimeout(400); // let b catch up: it draws a a little in the past
-  await info.attach('tab-b-sees-tab-a-on-foot', {
-    body: await b.screenshot({ path: info.outputPath('tab-b-sees-tab-a-on-foot.png') }),
-    contentType: 'image/png',
-  });
   await a.keyboard.press('KeyE');
   await expect.poll(async () => (await state(a)).inCar).toBe(true);
   await a.keyboard.down('KeyW');
@@ -85,10 +80,6 @@ test('two tabs in one room show each other, on foot and in a car', async ({ cont
   };
   await expect.poll(gap, { timeout: 15_000 }).toBeLessThan(1);
   expect((await state(b)).carCount).toBe(carCount);
-  await info.attach('tab-b-sees-tab-a', {
-    body: await b.screenshot({ path: info.outputPath('tab-b-sees-tab-a.png') }),
-    contentType: 'image/png',
-  });
 
   // a closed tab leaves the others' world
   await a.close();
@@ -99,7 +90,7 @@ test('two tabs in one room show each other, on foot and in a car', async ({ cont
 
 // the webrtc connector (&net=webrtc): two pages swap an invite code and a reply code through the menu's Friends tab,
 // which &menu=friends opens once Start is pressed. &stun=off: the test asks no server outside this computer
-test('two pages swap WebRTC invite and reply codes through the Friends tab', async ({ context }, info) => {
+test('two pages swap WebRTC invite and reply codes through the Friends tab', async ({ context }) => {
   test.setTimeout(TWO_PAGES_TIMEOUT_MS);
   const pages = await twoPages(context);
   const errors = pages.map(watchErrors);
@@ -146,10 +137,6 @@ test('two pages swap WebRTC invite and reply codes through the Friends tab', asy
   await b.locator('#mp-in').fill(await code(a).inputValue());
   await b.locator('#mp-go').click();
   await expect(code(b)).toHaveValue(/^vj1\./);
-  await info.attach('reply-code', {
-    body: await b.screenshot({ path: info.outputPath('reply-code.png') }),
-    contentType: 'image/png',
-  });
   await a.locator('#mp-in').fill(await code(b).inputValue());
   await a.locator('#mp-go').click();
   // the reply is taken. Whether the two pages then reach each other depends on the network of the computer it runs on

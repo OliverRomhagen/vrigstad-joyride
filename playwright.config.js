@@ -32,7 +32,8 @@ export default defineConfig({
       width: 1280,
       height: 720,
     },
-    trace: 'retain-on-failure',
+    trace: process.env.CI ? 'on-first-retry' : 'retain-on-failure', // recording a trace slows every test: in CI only the retry of a failed one records
+    screenshot: 'only-on-failure', // the tests take one screenshot of each page by hand, for the e2e-screenshots artifact (#275)
     // Software WebGL by default, so a local run takes the same render path as CI (which has no GPU). E2E_GPU=1 draws on a
     // Mac's GPU instead, about 5x faster locally; CI stays the reference run. It hides WebGPU's adapter, which headless
     // Chromium has on a Mac's GPU, so the game takes CI's path there too: the WebGPU renderer's WebGL 2 fallback, which the
