@@ -68,6 +68,10 @@ describe('the guns in the hand', () => {
   });
 
   // the long guns are drawn at the drafts' size: the rifles 0.8 m, the shotgun and Guldärtpuffran about 0.6
+  it('draws the minigun from its parts as long as its sketch was: its muzzle 1.03 m down the arm', () => {
+    expect(gunModel(WeaponId.MINIGUN)!.muzzleM[1]).toBeCloseTo(-1.03, 3);
+  });
+
   it('draws the one-handed guns 0.35–0.7 m long and the long guns 0.75–1.3 m', () => {
     for (const weapon of ONE_HANDED) {
       expect(lengthOf(weapon), weapon).toBeGreaterThan(0.35);

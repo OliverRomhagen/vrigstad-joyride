@@ -99,9 +99,9 @@ const preset = (parts: Pick<GunBuild, 'body' | 'barrel' | 'feed' | 'power'> & Pa
 });
 
 /**
- * The weapons built from parts, by id: the range's table's eight, whose parts give their numbers (gun-stats.ts). The
- * minigun's model is still drawn from its own sketch, Tysta Tora's from Kaparen's rifle, and the rest keep the
- * placeholder box.
+ * The weapons built from parts, by id: the range's table's eight and the minigun, whose parts give their numbers
+ * (gun-stats.ts) and their models (render/gun-models.ts). Tysta Tora's model is drawn from Kaparen's rifle, and the
+ * rest keep the placeholder box.
  */
 export const GUN_BUILDS: Partial<Record<WeaponId, GunBuild>> = {
   [WeaponId.ARTPUFFRA]: preset({
@@ -161,6 +161,6 @@ export const GUN_BUILDS: Partial<Record<WeaponId, GunBuild>> = {
     barrel: GunBarrel.ROTARY,
     feed: GunFeed.AMMO_CAN,
     power: GunPower.CARTRIDGE,
-    ammo: AmmoId.PANG, // as its sketch paints its ammo (gun-models.ts)
+    ammo: AmmoId.PANG, // as the draft's sketch painted its ammo
   }),
 };

@@ -1,12 +1,13 @@
 // The guns in the hand (#1105): each weapon drawn as its drafted paintball model instead of the placeholder box. A
 // build (sim/gun-builds.ts) names a part per slot, which is put together here as the workshop draft does it
 // (docs/plans/paintball-pistol/workshop.ts), less what flickers at the chase camera's distance (the trigger, iron
-// sights, the clamp rings) and with its thin parts thickened (gun-parts.ts). The minigun is the draft's six-barrel
-// sketch instead. Every body has the same mounting points and the same two fittings, so any part fits any body; the
-// fittings, clamps and brackets take the body maker's trim colour.
+// sights, the clamp rings) and with its thin parts thickened (gun-parts.ts). The minigun is a build like the rest, its
+// parts (Förrådet's receiver, the rotary barrel, the ammo can) drawn from the draft's six-barrel sketch. Every body has
+// the same mounting points and the same two fittings, so any part fits any body; the fittings, clamps and brackets take
+// the body maker's trim colour.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AMMOS, AmmoId } from '#game/sim/ammo';
+import { AMMOS, type AmmoId } from '#game/sim/ammo';
 import {
   GUN_BUILDS,
   GunBarrel,
@@ -166,8 +167,7 @@ function body(kind: GunBody, gold: boolean): Piece & { mounts: Mounts } {
         },
       };
     case GunBody.FORRADET:
-    // the minigun's parts are drawn from its own sketch (minigun(), below) and never reach here: this stands in until
-    // they are drawn as parts
+      return forradet(paint);
     case GunBody.SKROTEN:
       return {
         parts: [
@@ -240,12 +240,41 @@ function body(kind: GunBody, gold: boolean): Piece & { mounts: Mounts } {
   }
 }
 
+// Förrådet's receiver, from the minigun's sketch: worn gunmetal with a mismatched sheet bolted over the back and rust
+// where the paint went, a carry handle in front of the deck, so a glass there stands clear of it
+const FORRADET_Y_M = 0.09; // the barrel's axis, above the grip
+function forradet(paint: (colour: string) => string): Piece & { mounts: Mounts } {
+  const y = FORRADET_Y_M;
+  return {
+    parts: [
+      [box(0.13, 0.14, 0.3, 0, y, -0.05), paint(IRON)],
+      [box(0.134, 0.06, 0.09, 0, y + 0.025, 0.03), SHEET],
+      [box(0.136, 0.022, 0.05, 0, y - 0.045, -0.13), RUST],
+      ...grip(HOSE_DARK),
+      // the carry handle on two posts, its bar wrapped in tape
+      ...[-0.03, -0.19].map((z): GunPart => [tubeY(y + 0.07, y + 0.16, 0.01, 0.01, z), STEEL]),
+      [tubeZ(-0.01, -0.21, 0.012, 0.012, y + 0.16), STEEL],
+      [tubeZ(-0.06, -0.16, 0.017, 0.017, y + 0.16), TAPE],
+    ],
+    mounts: {
+      muzzle: [0, y, -0.2],
+      deck: [0, y + 0.07, 0.05],
+      port: [0.062, 0.035, 0.08],
+      bottomY: y - 0.07,
+      side: 0.065,
+      charm: [-0.068, 0.06, 0.075],
+      trim: ARMY,
+    },
+  };
+}
+
 // ---------- barrels ----------
 
 const DOUBLE_FLARE_M = 0.05, // the shotgun's two muzzles flare over their last 5 cm
   DOUBLE_FLARE_R_M = 0.03; // to this much wider, a short funnel each
 
-function barrel(kind: GunBarrel, m: Mounts): Piece & { endZ: number; topY: number } {
+/** A barrel, where it ends, its top for a sight's risers, and its underside by the body, which the power hangs under. */
+function barrel(kind: GunBarrel, m: Mounts): Piece & { endZ: number; topY: number; underY: number } {
   const [, y, z] = m.muzzle,
     bore = (x: number, r: number, end: number, dy = 0): GunPart => [
       tubeZ(end - 0.0005, end - 0.0015, r, r, y + dy).translate(x, 0, 0),
@@ -253,16 +282,43 @@ function barrel(kind: GunBarrel, m: Mounts): Piece & { endZ: number; topY: numbe
     ];
   switch (kind) {
     case GunBarrel.ROTARY:
-    // the minigun's parts are drawn from its own sketch (minigun(), below) and never reach here: this stands in until
-    // they are drawn as parts
-    // the pea barrel looks as the short one did on the Ärtpuffra, until it is drawn as its own
-    case GunBarrel.PEA:
+      return rotary(y, z);
+    case GunBarrel.PEA: {
+      // a watering can's rose on a thin tube: its peas leave in a shower, through seven holes
+      const end = z - 0.12,
+        r = 0.013,
+        roseR = 0.026,
+        roseFrom = end + 0.03;
+      return {
+        parts: [
+          [tubeZ(z, roseFrom, r, r, y), STEEL],
+          [tubeZ(roseFrom, end + 0.005, r, roseR, y), BRASS],
+          [tubeZ(end + 0.005, end, roseR, roseR, y), BRASS],
+          ...Array.from({ length: 7 }, (_, i): GunPart => {
+            const a = (i / 6) * Math.PI * 2,
+              out = i === 6 ? 0 : PEA_HOLES_OUT_M;
+            return [
+              tubeZ(end - 0.0005, end - 0.0015, PEA_HOLE_R_M, PEA_HOLE_R_M, y + Math.sin(a) * out, 8).translate(
+                Math.cos(a) * out,
+                0,
+                0,
+              ),
+              BORE,
+            ];
+          }),
+        ],
+        endZ: end,
+        topY: y + r,
+        underY: y - r,
+      };
+    }
     case GunBarrel.SHORT: {
       const end = z - 0.12;
       return {
         parts: [[tubeZ(z, end, 0.015, 0.015, y), STEEL], bore(0, 0.011, end)],
         endZ: end,
         topY: y + 0.015,
+        underY: y - 0.015,
       };
     }
     case GunBarrel.LONG: {
@@ -275,6 +331,7 @@ function barrel(kind: GunBarrel, m: Mounts): Piece & { endZ: number; topY: numbe
         ],
         endZ: end,
         topY: y + 0.011,
+        underY: y - 0.011,
       };
     }
     case GunBarrel.DOUBLE: {
@@ -293,6 +350,7 @@ function barrel(kind: GunBarrel, m: Mounts): Piece & { endZ: number; topY: numbe
         ],
         endZ: end,
         topY: y + r,
+        underY: y - r,
       };
     }
     case GunBarrel.SPRING: {
@@ -312,14 +370,69 @@ function barrel(kind: GunBarrel, m: Mounts): Piece & { endZ: number; topY: numbe
         ],
         endZ: end,
         topY: y + 0.022,
+        underY: y - 0.015,
       };
     }
   }
 }
 
+const PEA_HOLES_OUT_M = 0.016, // the rose's six outer holes, round the one in the middle
+  PEA_HOLE_R_M = 0.005; // big enough not to flicker at the chase camera's distance
+
+// The rotary barrel, from the minigun's sketch: the motor's drum, six barrels on a spindle with bands round them and
+// gaffer tape where a band went missing, and a front grip under the drum for the other hand
+const ROTARY = {
+  DRUM_M: 0.18, // the drum's length, from the body
+  DRUM_R_M: 0.08,
+  LENGTH_M: 0.82, // from the body to the muzzles
+  BARREL_R_M: 0.02, // each barrel's radius: fat, so the bundle reads from the chase camera
+  BUNDLE_R_M: 0.06, // the barrels' circle, nearly the drum's width
+};
+
+// six barrels round the z axis at y, from z0 forward to z1, on a spindle, each with its bore at the front
+function barrelBundle(z0: number, z1: number, y: number): GunPart[] {
+  const r = ROTARY.BARREL_R_M;
+  return [
+    ...Array.from({ length: 6 }, (_, i): GunPart[] => {
+      const a = (i / 6) * Math.PI * 2,
+        x = Math.cos(a) * ROTARY.BUNDLE_R_M,
+        dy = Math.sin(a) * ROTARY.BUNDLE_R_M;
+      return [
+        [tubeZ(z0, z1, r, r, y).translate(x, dy, 0), STEEL],
+        [tubeZ(z1, z1 - 0.004, r * 0.6, r * 0.6, y).translate(x, dy, 0), BORE],
+      ];
+    }).flat(),
+    [tubeZ(z0, z1 + 0.02, 0.012, 0.012, y), IRON], // the spindle they turn on
+  ];
+}
+
+function rotary(y: number, z: number): Piece & { endZ: number; topY: number; underY: number } {
+  const drumEnd = z - ROTARY.DRUM_M,
+    end = z - ROTARY.LENGTH_M,
+    gripZ = z - 0.14, // forward of the power under the drum, so the two stand apart
+    band = (from: number, r: number, colour: string): GunPart => [tubeZ(from, from - 0.03, r, r, y), colour];
+  return {
+    parts: [
+      [tubeZ(z, drumEnd, ROTARY.DRUM_R_M, ROTARY.DRUM_R_M, y), IRON],
+      band(z - 0.05, 0.083, SHEET),
+      [box(0.06, 0.012, 0.08, 0, y + 0.08, z - 0.1), RUST],
+      ...barrelBundle(drumEnd, end, y),
+      band(z - 0.46, 0.085, IRON),
+      [tubeZ(z - 0.6, z - 0.65, 0.083, 0.083, y), TAPE],
+      band(end + 0.04, 0.086, IRON),
+      [box(0.04, 0.03, 0.05, 0, y - 0.085, gripZ), IRON],
+      [tubeY(y - 0.21, y - 0.09, 0.017, 0.017, gripZ), HOSE_DARK],
+    ],
+    endZ: end,
+    topY: y + 0.086,
+    underY: y - ROTARY.DRUM_R_M,
+  };
+}
+
 // ---------- the ammo glass, on the deck ----------
 
-function feed(kind: GunFeed, m: Mounts, colours: readonly string[]): Piece {
+/** A feed, and for one that hangs beside the body (the ammo can) where its bracket to the body starts. */
+function feed(kind: GunFeed, m: Mounts, colours: readonly string[]): Piece & { hang?: Point } {
   const [, deckY, deckZ] = m.deck,
     filled = (spots: readonly Point[], radiusM = BALL_R_M) =>
       spots.flatMap((spot, i) => balls([spot], colours[i % colours.length], radiusM));
@@ -337,9 +450,47 @@ function feed(kind: GunFeed, m: Mounts, colours: readonly string[]): Piece {
         ammo: filled([0.034, 0, -0.034].map((dz): Point => [0, y - r + BALL_R_M + 0.002, deckZ + dz])),
       };
     }
-    case GunFeed.AMMO_CAN:
-    // the minigun's parts are drawn from its own sketch (minigun(), below) and never reach here: this stands in until
-    // they are drawn as parts
+    case GunFeed.AMMO_CAN: {
+      // an army ammo can on the left, its lid open, a chute feeding the paintballs up into the deck's socket; it hangs
+      // at the barrel's height, a little clear of the body, and a bracket bridges the gap on any body
+      const [w, h, len] = AMMO_CAN_M,
+        x = -(m.side + AMMO_CAN_GAP_M + w / 2),
+        y = m.muzzle[1] - 0.03,
+        z = deckZ - 0.09,
+        top = y + h / 2;
+      return {
+        parts: [
+          [box(w, h, len, x, y, z), ARMY],
+          [new THREE.BoxGeometry(0.006, 0.08, len).rotateZ(0.6).translate(x - w / 2 - 0.02, top + 0.03, z), ARMY],
+          [
+            hose(
+              [
+                [x, top - 0.004, z - len / 2 + 0.02], // at the can's front corner, clear of the balls
+                [x + 0.01, Math.max(top, deckY) + 0.05, (z + deckZ) / 2],
+                // the last stretch straight down, its open end inside the socket
+                [0, deckY + 0.03, deckZ],
+                [0, deckY, deckZ],
+              ],
+              0.016,
+            ),
+            HOSE_DARK,
+          ],
+        ],
+        // in the open can, not behind glass
+        ammo: filled(
+          (
+            [
+              [-0.01, 0.008, 0],
+              [0.02, 0.012, 0.03],
+              [0.01, 0.01, -0.03],
+              [-0.02, 0.014, 0.05],
+            ] as Point[]
+          ).map(([dx, dy, dz]): Point => [x + dx, top + dy, z + dz]),
+        ),
+        // from the can's back end, where every body is beside it: a rifle's ends in front of the can's middle
+        hang: [x + w / 2, m.muzzle[1], Math.min(z + len / 2 - 0.01, deckZ)],
+      };
+    }
     case GunFeed.JAR: {
       const r = 0.036,
         y0 = deckY + 0.008,
@@ -375,6 +526,9 @@ function feed(kind: GunFeed, m: Mounts, colours: readonly string[]): Piece {
   }
 }
 
+const AMMO_CAN_M = [0.09, 0.1, 0.14] as const, // width, height, length
+  AMMO_CAN_GAP_M = 0.012; // from the body's side, for the bracket
+
 // ---------- power, under the barrel ----------
 
 const POWER_R_M: Record<GunPower, number> = {
@@ -394,11 +548,14 @@ const POWER_R_M: Record<GunPower, number> = {
     [GunPower.GASOL]: [GASOL_BLUE, BRASS],
   };
 
-function power(kind: GunPower, m: Mounts): Piece & { frontZ: number; bottomY: number } {
+const POWER_DROP_M = 0.034, // the power's top, below the barrel's axis
+  POWER_CLEAR_M = 0.019; // and at least this far below a fat barrel's underside, such as the rotary's drum
+
+function power(kind: GunPower, m: Mounts, barrelUnderY: number): Piece & { frontZ: number; bottomY: number } {
   const [, my, mz] = m.muzzle,
     r = POWER_R_M[kind],
     len = POWER_LENGTH_M[kind],
-    y = my - 0.034 - r,
+    y = Math.min(my - POWER_DROP_M, barrelUnderY - POWER_CLEAR_M) - r,
     z0 = mz + 0.005,
     z1 = z0 - len,
     // the hose: from the valve, low along the body's right edge, into the port at the back
@@ -624,7 +781,7 @@ function assemble(build: GunBuild): Assembled {
     m = b.mounts,
     br = barrel(build.barrel, m),
     fd = feed(build.feed, m, ammoColours(build.ammo)),
-    pw = power(build.power, m),
+    pw = power(build.power, m, br.underY),
     st = sight(build.sight, m, br.topY, br.endZ),
     // under the power's nose or just behind the barrel's end, whichever is further forward, level with the power's
     // underside, where the hand clears it; a bracket holds it up to whatever is above
@@ -643,96 +800,13 @@ function assemble(build: GunBuild): Assembled {
       ...(un.parts.length
         ? [...un.parts, ...bracket(underAt, Axis.Y, 1, UNDER_REACH_M, [...held, ...br.parts, ...pw.parts], m.trim)]
         : []),
+      ...(fd.hang ? bracket(fd.hang, Axis.X, 1, 0, held, m.trim) : []),
       // an eyelet from the body's side out to where the charm's string starts
       ...(ch.parts.length ? [...ch.parts, ...bracket(m.charm, Axis.X, 1, 0, b.parts, m.trim)] : []),
     ],
     ammo: fd.ammo ?? [],
     glass: fd.glass ? [fd.glass] : [],
     muzzle: [0, m.muzzle[1], br.endZ],
-  };
-}
-
-// ---------- the minigun: the draft's six-barrel sketch ----------
-
-// a heavy rotary gun carried from the hip, worn rather than shiny: gunmetal with a mismatched plate bolted on, rust
-// where the paint went, gaffer tape round the barrels, an army ammo can of paintballs on a feed chute
-const MINIGUN = {
-  Y: 0.09, // the barrels' axis, above the grip
-  BARREL_R: 0.02, // each barrel's radius: fat, so the bundle reads from the chase camera
-  BUNDLE_R: 0.06, // the barrels' circle, nearly the drum's width
-  REAR_Z: -0.38, // where the barrels leave the motor's drum
-  MUZZLE_Z: -1.02,
-};
-
-// six barrels round the z axis at y, from z0 forward to z1, on a spindle, each with its bore at the front
-function barrelBundle(z0: number, z1: number, y: number): GunPart[] {
-  return [
-    ...Array.from({ length: 6 }, (_, i): GunPart[] => {
-      const a = (i / 6) * Math.PI * 2,
-        x = Math.cos(a) * MINIGUN.BUNDLE_R,
-        dy = Math.sin(a) * MINIGUN.BUNDLE_R;
-      return [
-        [tubeZ(z0, z1, MINIGUN.BARREL_R, MINIGUN.BARREL_R, y).translate(x, dy, 0), STEEL],
-        [tubeZ(z1, z1 - 0.004, MINIGUN.BARREL_R * 0.6, MINIGUN.BARREL_R * 0.6, y).translate(x, dy, 0), BORE],
-      ];
-    }).flat(),
-    [tubeZ(z0, z1 + 0.02, 0.012, 0.012, y), IRON], // the spindle they turn on
-  ];
-}
-
-function minigun(): Assembled {
-  const { Y: y, REAR_Z: rearZ, MUZZLE_Z: muzzleZ } = MINIGUN,
-    colours = ammoColours(AmmoId.PANG),
-    band = (z: number, r: number, colour: string): GunPart => [tubeZ(z, z - 0.03, r, r, y), colour];
-  return {
-    paint: [
-      // the receiver, gunmetal, with a mismatched sheet bolted over the back and rust where the paint went
-      [box(0.13, 0.14, 0.3, 0, y, -0.05), IRON],
-      [box(0.134, 0.06, 0.09, 0, y + 0.025, 0.03), SHEET],
-      [box(0.136, 0.022, 0.05, 0, y - 0.045, -0.13), RUST],
-      [box(0.06, 0.012, 0.08, 0, y + 0.08, -0.3), RUST],
-      ...grip(HOSE_DARK),
-      // the motor's drum behind the barrels, a band of the bolted-on sheet round it
-      [tubeZ(-0.2, rearZ, 0.08, 0.08, y), IRON],
-      [tubeZ(-0.25, -0.28, 0.083, 0.083, y), SHEET],
-      ...barrelBundle(rearZ, muzzleZ, y),
-      band(-0.66, 0.085, IRON),
-      [tubeZ(-0.8, -0.85, 0.083, 0.083, y), TAPE], // gaffer tape where a band went missing
-      band(muzzleZ + 0.04, 0.086, IRON),
-      // the carry handle on two posts, its bar wrapped in tape
-      [tubeY(y + 0.07, y + 0.16, 0.01, 0.01, 0.02), STEEL],
-      [tubeY(y + 0.07, y + 0.16, 0.01, 0.01, -0.26), STEEL],
-      [tubeZ(0.04, -0.28, 0.012, 0.012, y + 0.16), STEEL],
-      [tubeZ(-0.04, -0.2, 0.017, 0.017, y + 0.16), TAPE],
-      // a front grip under the drum, for the other hand
-      [box(0.04, 0.03, 0.05, 0, y - 0.085, -0.3), IRON],
-      [tubeY(y - 0.21, y - 0.09, 0.017, 0.017, -0.3), HOSE_DARK],
-      // the ammo can on the left, its lid open, a chute feeding the paintballs into the receiver
-      [box(0.09, 0.1, 0.14, -0.13, y - 0.08, -0.08), ARMY],
-      [new THREE.BoxGeometry(0.006, 0.08, 0.14).rotateZ(0.6).translate(-0.195, y, -0.08), ARMY],
-      [
-        hose(
-          [
-            [-0.13, y - 0.03, -0.14],
-            [-0.14, y + 0.06, -0.21],
-            [-0.066, y + 0.05, -0.19],
-          ],
-          0.02,
-        ),
-        HOSE_DARK,
-      ],
-    ],
-    // in the open can, not behind glass
-    ammo: (
-      [
-        [-0.14, y - 0.022, -0.08],
-        [-0.11, y - 0.018, -0.05],
-        [-0.12, y - 0.02, -0.11],
-        [-0.15, y - 0.016, -0.03],
-      ] as Point[]
-    ).flatMap((spot, i) => balls([spot], colours[i % colours.length])),
-    glass: [],
-    muzzle: [0, y, muzzleZ],
   };
 }
 
@@ -771,7 +845,6 @@ interface GunModel {
 const madeModels = new Map<WeaponId, GunModel>();
 
 const assembled = (weapon: WeaponId): Assembled | null => {
-  if (weapon === WeaponId.MINIGUN) return minigun();
   const build = GUN_BUILDS[weapon];
   return build ? assemble(build) : null;
 };
