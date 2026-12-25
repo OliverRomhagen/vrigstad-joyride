@@ -19,6 +19,7 @@ import {
   WALL_R_M,
   walk,
 } from '#game/player';
+import { vehicleDefinition } from '#game/render/vehicle-registry';
 import { ROOF_BOX_HEIGHT_M } from '#game/sim/parts/roof';
 import { specFor } from '#game/sim/vehicle-spec';
 import { BuildingIndex } from '#world/buildings';
@@ -301,6 +302,22 @@ describe('standing on cars (#451)', () => {
     expect(on).toBe(low);
     expect(p.y).toBeCloseTo(0.89);
     expect(p.z).toBeLessThan(-0.35);
+  });
+
+  it("puts you on the Duett EPA's roof as high as it is drawn, reached from its bed and not from the ground (#1966)", () => {
+    const c: CarToStandOn = { ...volvo(), T: specFor('epa', vehicleDefinition('duett-epa')) },
+      jumpAt = (z: number, y: number) => {
+        const p = you(0.5, z);
+        p.y = p.floor = y;
+        let on: CarToStandOn | null = y ? c : null;
+        for (let i = 0; i < 60; i++) on = frame(p, [c], i === 0, { x: 0, z: i < 30 && y ? -0.03 : 0 }, null, on);
+        return p.floor;
+      };
+    expect(carTopAt(c, 0, 0.4)).toBe(1.75);
+    expect(jumpAt(1.1, carTopAt(c, 0, 1.1))).toBe(1.75);
+    const beside = you(0.8 + 0.35, 0.4);
+    for (let i = 0; i < 60; i++) frame(beside, [c], i === 0);
+    expect(beside.floor).toBe(0);
   });
 
   it('pulls you up onto the roof when you jump at the side of a car', () => {
