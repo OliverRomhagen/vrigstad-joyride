@@ -6,9 +6,13 @@ import { OUTBUILDING_FRAME_M, type OutbuildingDoor, OutbuildingDoorKind } from '
 import { col } from '#world/three-legacy';
 import { type Corner, face } from './shell-face';
 
-/** how far the frame and the leaves stand out from the wall (m): past the plinth, since these doors open from the ground */
-const FRAME_OUT_M = 0.1,
-  LEAF_OUT_M = 0.12,
+/**
+ * how far the frame and the leaves stand out from the wall (m): past the plinth, since these doors open from the ground,
+ * and far enough that the plain WebGLRenderer's ink lines, pulled towards the camera, show the wall's foot through the
+ * frame and a barn's middle gap only from some 60 m away
+ */
+const FRAME_OUT_M = 0.14,
+  LEAF_OUT_M = 0.16,
   /** a plank or a pane on a leaf stands this much further out (m) */
   ON_LEAF_M = 0.02;
 /** a door's foot sinks this far under the lowest ground along it (m) */
