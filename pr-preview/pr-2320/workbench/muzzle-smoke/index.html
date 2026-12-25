@@ -1,0 +1,30 @@
+<!doctype html>
+<script type="module" crossorigin src="../assets/index-Bzf2FHd7.js"></script>
+<link rel="modulepreload" crossorigin href="../assets/paint-flakes-DCiEcrXc.js">
+<link rel="modulepreload" crossorigin href="../assets/toon-style-D0Yz2Kdy.js">
+<link rel="modulepreload" crossorigin href="../assets/BufferGeometryUtils-CuQFmINq.js">
+<link rel="modulepreload" crossorigin href="../assets/ammo-joFBl93h.js">
+<link rel="modulepreload" crossorigin href="../assets/models-BdNrmNsO.js">
+<link rel="modulepreload" crossorigin href="../assets/stage-B0SGyMBw.js">
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Muzzle smoke draft</title>
+<style>html,body{color:#f3ead2;background:#111;height:100%;margin:0;font:14px/1.4 system-ui,sans-serif;overflow:hidden}canvas{width:100%;height:100%;display:block}.panel{background:#141816db;border-radius:8px;width:310px;padding:12px 14px;position:fixed;top:12px;left:12px}.panel h1{margin:0 0 8px;font-size:16px}.row{flex-wrap:wrap;gap:6px;margin:6px 0;display:flex}button,select{font:inherit;color:inherit;cursor:pointer;background:#2b322e;border:1px solid #47524b;border-radius:5px;padding:4px 8px}button[aria-pressed=true]{color:#161c1a;background:#e9c46a;border-color:#e9c46a}.about{color:#cfc7b0;min-height:6.6em;margin:8px 0}kbd{color:#161c1a;background:#f3ead2;border-radius:3px;margin-right:4px;padding:0 4px;font:600 12px ui-monospace,monospace}.keys{color:#a9a28f;margin:6px 0 0;padding:0;font-size:12px;list-style:none}#cross{pointer-events:none;border:2px solid #ffffffe6;border-radius:50%;width:16px;height:16px;margin:-10px 0 0 -10px;position:fixed;top:50%;left:50%;box-shadow:0 0 0 1.5px #10140f73}</style>
+
+<div class="panel">
+  <h1>Muzzle smoke · first person</h1>
+  <div class="row" id="variants"></div>
+  <p class="about" id="about"></p>
+  <div class="row"><select id="weapon" aria-label="Weapon"></select></div>
+  <div class="row">
+    <button type="button" id="t-sway"><kbd>T</kbd>Walk and turn</button>
+    <button type="button" id="t-slow"><kbd>G</kbd>Slow motion</button>
+  </div>
+  <ul class="keys">
+    <li><kbd>Click</kbd>takes the mouse; then click or <kbd>Space</kbd> fires (hold for the minigun)</li>
+    <li><kbd>WASD</kbd>walk · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> the variants · <kbd>Esc</kbd> lets go</li>
+  </ul>
+</div>
+<div id="cross"></div>
+
