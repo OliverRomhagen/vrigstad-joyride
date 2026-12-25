@@ -1,0 +1,1 @@
+import{Color as e,ColorManagement as t}from"./CeVBJVoU.js";t.enabled=!1;var n=Math.PI,r=t=>new e(t).convertSRGBToLinear(),i=t=>new e(t);export{r as n,i as r,n as t};
