@@ -1,7 +1,7 @@
-// A gun's numbers from its parts (#511): one rule, so any build is one well-defined gun, and the table's guns are
-// default builds whose parts give exactly their rows in WEAPONS (shots.ts), which a unit test holds them to. Each
-// number belongs to one slot, which sets it; other slots only multiply it; the result is capped, then rounded to a
-// fixed step (docs/plans/builds.md). Plain data and functions: no three.js, no DOM.
+// A gun's numbers from its parts (#511): one rule, so any build is one well-defined gun. The built guns' rows in WEAPONS
+// (shots.ts) are made from it, and they are default builds whose parts give exactly the numbers they were tuned to,
+// which a unit test holds them to. Each number belongs to one slot, which sets it; other slots only multiply it; the
+// result is capped, then rounded to a fixed step (docs/plans/builds.md). Plain data and functions: no three.js, no DOM.
 import { GunBarrel, GunBody, type GunBuild, GunFeed, GunPower, GunSight, GunUnder } from './gun-builds';
 import { blotPushOf, Landing, type SplatDef } from './splat';
 
@@ -112,8 +112,8 @@ const SPEED_MIN_MS = 8,
 /** m: a rain splits this near a person or a car (Weapon.scatterNearM in shots.ts) */
 const RAIN_SCATTER_NEAR_M = 2.5;
 
-// the steps a number is rounded to at the end, so a default build's product (0.36 × 2.85) lands on the literal its row
-// in WEAPONS is written with (1.026), not one binary digit off it: one integer over another rounds correctly
+// the steps a number is rounded to at the end, so a default build's product (0.36 × 2.85) lands on the number its gun
+// was tuned to (1.026), not one binary digit off it: one integer over another rounds correctly
 const SPEED_STEPS_PER_MS = 10,
   RADIUS_STEPS_PER_M = 1000,
   BEAT_STEPS_PER_S = 1000,
