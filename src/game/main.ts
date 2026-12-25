@@ -1501,7 +1501,7 @@ const pickadoll = new Pickadoll({ get steeringToy() { return !!rc?.steering; }, 
   shotCar: c => crews?.provoke(c), get melee() { return melee; },   // with ?lab=crews, a shot at EPA-gänget's car turns them on you
   hitTarget: (i, x, y, z) => gallery.hit(i, x, y, z) });
 inventoryScreen.refresh();   // a character's own weapons are in the inventory now: the Bag plate shows them from the start
-const gallery = new ShootingGallery({ $, game, player, get stars() { return wanted.stars; }, toast, range: () => rapierLab, weapons: { lend: () => pickadoll.lend(), giveBack: () => pickadoll.giveBack(), lendRack: () => pickadoll.lendRack(), takeRack: () => pickadoll.takeRack() }, practiceEnded: () => { if (gateways.on === GatewayId.SKJUTBANAN) gateways.end(); }, records, rnd: makeRnd(5451), camera, chime: () => sounds.play(SOUND.RANGE_HIT),   // rnd: the end lines' own stream
+const gallery = new ShootingGallery({ $, game, player, get stars() { return wanted.stars; }, toast, range: () => rapierLab, weapons: { lend: () => pickadoll.lend(), giveBack: () => pickadoll.giveBack(), borrow: weapon => pickadoll.borrow(weapon), putBack: () => pickadoll.putBack() }, practiceEnded: () => { if (gateways.on === GatewayId.SKJUTBANAN) gateways.end(); }, records, rnd: makeRnd(5451), camera, chime: () => sounds.play(SOUND.RANGE_HIT),   // rnd: the end lines' own stream
   music: { play: () => music.play(PIECE.RANGE_SCHOTTIS, RANGE_MUSIC_OWNER), stop: () => music.stop(RANGE_MUSIC_OWNER), hurry: () => music.setTempo(RANGE_HURRY_BPM), sting: name => music.sting(PIECE.RANGE_SCHOTTIS, name) } });
 gallery.registerCommands(commands);
 loop.addStepUpdate(dt => gallery.update(dt));

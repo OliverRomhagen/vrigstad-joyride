@@ -532,9 +532,10 @@ export class Pickadoll {
   private isLoaned = false; // the round gave you the pickadoll, which you didn't own: it goes back with the round
   private lentHeld: string | null = null; // what else was in your hands as the round began (the shovel), back in them after
   private lentLastHeld: string | null = null; // what H would have taken out as the round began, for H to take out after
-  private rackLent: WeaponId[] = []; // what the range's rack lent you to practise with, which you didn't own: it goes back as you leave
-  private rackHeld: string | null = null; // what else was in your hands as practice began (the shovel), back in them after
-  private rackLastHeld: string | null = null; // and what H would have taken out
+  private isBorrowing = false; // practising at the range, with a weapon from its table in your hands (borrow)
+  private borrowed: WeaponId | null = null; // the one it lent you, which you didn't own: back on the table with the next, or as you leave
+  private borrowHeld: string | null = null; // what else was in your hands as practice began (the shovel), back in them after
+  private borrowLastHeld: string | null = null; // and what H would have taken out
   private aimK = 0; // 0 the game's camera, 1 over the shoulder
   private aimPitch = 0; // rad above level, while aiming
   private readonly recoil = newRecoil(); // what the kicks have turned the aim by and not yet given back (sim/recoil.ts)
@@ -862,39 +863,49 @@ export class Pickadoll {
   }
 
   /**
-   * Practice at the range: its rack lends you every weapon you don't own, and the pickadoll is out unless a weapon
-   * already was. How many it lent.
+   * Practice at the range: its table lends you `weapon` if you don't own it, putting back the one it lent before, and
+   * it is out in your hands. False for a weapon there isn't, or that isn't yours to have (another character's own).
    */
-  lendRack(): number {
-    const { items, inventory } = this.g;
-    if (!this.rackLent.length) {
-      this.rackHeld = this.holstered ? inventory.held : null;
-      this.rackLastHeld = inventory.lastHeld;
+  borrow(weapon: string): boolean {
+    const index = this.arsenal.find(i => WEAPONS[i].id === weapon);
+    if (index === undefined) return false;
+    const { items, inventory } = this.g,
+      { id } = WEAPONS[index];
+    if (!this.isBorrowing) {
+      this.isBorrowing = true;
+      this.borrowHeld = this.holstered ? inventory.held : null;
+      this.borrowLastHeld = inventory.lastHeld;
     }
-    for (const i of this.arsenal) {
-      const { id } = WEAPONS[i];
-      if (!this.owns(id) && give(items, inventory, id) > 0) this.rackLent.push(id);
+    if (this.borrowed !== id) {
+      this.returnBorrowed();
+      if (!this.owns(id) && give(items, inventory, id) > 0) this.borrowed = id;
+      this.g.itemsChanged(id);
     }
-    if (this.rackLent.length) this.g.itemsChanged(this.rackLent[0]);
-    if (this.holstered) this.pickLoadout({ weapon: WeaponId.PICKADOLL, ammo: AmmoId.GEGGA });
-    return this.rackLent.length;
+    this.pickWeapon(index);
+    return true;
   }
 
-  /** Practice is over: what the rack lent goes back, from your hands too, and what you own stays. */
-  takeRack() {
-    const lent = this.rackLent;
-    if (!lent.length) return;
-    this.rackLent = [];
-    for (const id of lent) {
-      // a round running lent you the pickadoll too, though the rack had: it stays for the round, which takes it back
-      if (id === WeaponId.PICKADOLL && this.lent) this.isLoaned = true;
-      else take(this.g.inventory, id);
-    }
-    const was = this.rackHeld,
-      last = this.rackLastHeld;
-    this.rackHeld = this.rackLastHeld = null;
+  /** Practice is over: what the table lent goes back, from your hands too, and what you own stays. */
+  putBack() {
+    if (!this.isBorrowing) return;
+    this.isBorrowing = false;
+    const was = this.borrowHeld,
+      last = this.borrowLastHeld,
+      lent = this.borrowed;
+    this.returnBorrowed();
+    this.borrowHeld = this.borrowLastHeld = null;
     if (!this.lent) this.handBack(was, last); // during a round, its end gives your hands back
-    this.g.itemsChanged(was ?? lent[0]);
+    this.g.itemsChanged(was ?? lent ?? WeaponId.PICKADOLL);
+  }
+
+  // the weapon the table lent you goes back to it
+  private returnBorrowed() {
+    const id = this.borrowed;
+    if (!id) return;
+    this.borrowed = null;
+    // a round running lent you the pickadoll too, though the table had: it stays for the round, which takes it back
+    if (id === WeaponId.PICKADOLL && this.lent) this.isLoaned = true;
+    else take(this.g.inventory, id);
   }
 
   // a slot's weapon and ammo at once: the ammo first, so the HUD and the history see only the loadout you end up with

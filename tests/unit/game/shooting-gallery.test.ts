@@ -74,11 +74,11 @@ function gallery(o: { isRecord?: boolean } = {}) {
     weapons: {
       lend: () => void lent.push('lend'),
       giveBack: () => void lent.push('give back'),
-      lendRack: () => {
-        lent.push('lend rack');
-        return 12;
+      borrow: (weapon: string) => {
+        lent.push('borrow ' + weapon);
+        return weapon !== 'banana';
       },
-      takeRack: () => void lent.push('take rack'),
+      putBack: () => void lent.push('put back'),
     },
     practiceEnded: () => void lent.push('practice ended'),
     records: {
@@ -185,30 +185,33 @@ describe('the shooting gallery', () => {
   });
 
   describe('practice', () => {
-    it('lends the rack on the range, and takes it back as you walk off it', () => {
+    it('lends the pickadoll on the range, and takes it back as you walk off it', () => {
       const { commands, lent, player, runTo } = gallery();
       expect(commands.execute('practice').ok).toBe(true);
-      expect(lent).toEqual(['lend rack']);
+      expect(lent).toEqual(['borrow pickadoll']);
       runTo(1);
-      expect(lent).toEqual(['lend rack']); // still on the range
+      expect(lent).toEqual(['borrow pickadoll']); // still on the range
       player.z += 100;
       runTo(1.1);
-      expect(lent).toEqual(['lend rack', 'take rack', 'practice ended']);
+      expect(lent).toEqual(['borrow pickadoll', 'put back', 'practice ended']);
     });
 
-    it('hands the rack back with practice off, and says so when there is nothing to hand back', () => {
+    it('hands it back with practice off, and says so when there is nothing to hand back', () => {
       const { commands, lent } = gallery();
       expect(commands.execute('practice off').ok).toBe(false);
       commands.run('practice');
       expect(commands.execute('practice off').ok).toBe(true);
-      expect(lent).toEqual(['lend rack', 'take rack', 'practice ended']);
+      expect(lent).toEqual(['borrow pickadoll', 'put back', 'practice ended']);
     });
 
-    it('lends once, however often it is asked', () => {
+    it('borrows the weapon asked for, one after another, and refuses one there is not', () => {
       const { commands, lent } = gallery();
-      commands.run('practice');
-      commands.run('practice');
-      expect(lent).toEqual(['lend rack']);
+      commands.run('practice minigun');
+      commands.run('practice Hagelbossa');
+      expect(commands.execute('practice banana').ok).toBe(false);
+      expect(lent).toEqual(['borrow minigun', 'borrow hagelbossa', 'borrow banana']);
+      commands.run('practice off');
+      expect(lent.at(-2)).toBe('put back');
     });
 
     it('refuses off the range and during a round, and a round can start while practising', () => {
@@ -221,7 +224,7 @@ describe('the shooting gallery', () => {
       const first = gallery();
       first.commands.run('practice');
       expect(first.commands.execute('gallery').ok).toBe(true);
-      expect(first.lent).toEqual(['lend rack', 'lend']);
+      expect(first.lent).toEqual(['borrow pickadoll', 'lend']);
     });
 
     it('ends with Gripen!, without the line for walking off', () => {
@@ -229,7 +232,7 @@ describe('the shooting gallery', () => {
       commands.run('practice');
       game.titleCardT = 2;
       runTo(STEP_S);
-      expect(lent).toEqual(['lend rack', 'take rack', 'practice ended']);
+      expect(lent).toEqual(['borrow pickadoll', 'put back', 'practice ended']);
     });
 
     it('ends as the police come for you on the range', () => {
@@ -237,7 +240,7 @@ describe('the shooting gallery', () => {
       commands.run('practice');
       wanted.stars = 1;
       runTo(STEP_S);
-      expect(lent).toEqual(['lend rack', 'take rack', 'practice ended']);
+      expect(lent).toEqual(['borrow pickadoll', 'put back', 'practice ended']);
     });
   });
 });

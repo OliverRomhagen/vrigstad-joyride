@@ -30,6 +30,7 @@ import {
   VOID_LINE,
 } from './sim/shooting-gallery';
 import { ringsOf } from './sim/shooting-range';
+import { WeaponId } from './sim/shots';
 import { RANGE_STING, type RangeSting } from './sim/sounds/music';
 import type { GameState } from './state';
 
@@ -41,17 +42,20 @@ const GALLERY_REFUSAL = {
   NOT_AT_RANGE: 'not-at-range',
 } as const;
 
-/** Why `practice` didn't lend you the rack. */
+/** Why `practice` didn't lend you a weapon. */
 const PRACTICE_REFUSAL = {
   ...GALLERY_REFUSAL,
   NOT_PRACTISING: 'not-practising',
+  NO_SUCH_WEAPON: 'no-such-weapon',
 } as const;
+/** the word that ends practice, in place of a weapon: `practice off` */
+const PRACTICE_OFF = 'off';
 
-/** what the range says as its rack lends you the weapons, and as it takes them back when you leave the range */
-const PRACTICE_START_LINE = 'Stället är ditt: Q byter vapen. Gå inte från skjutvallen mä dom, bara.';
-const PRACTICE_END_LINE = 'Vapnen tebaks i stället. Välkommen åter!';
-/** said as the police come for you: the rack is for the boards, not for them */
-const PRACTICE_WANTED_LINE = 'Polisen! Hit mä vapnen, dom ä föreningens.';
+/** what the range says as it lends you a weapon, and as it takes it back when you leave the range */
+const PRACTICE_START_LINE = 'Varsågo, låna den. Gå inte från skjutvallen mä den, bara.';
+const PRACTICE_END_LINE = 'Tack, den ska tebaks te föreningen. Välkommen åter!';
+/** said as the police come for you: the range's weapons are for the boards, not for them */
+const PRACTICE_WANTED_LINE = 'Polisen! Hit mä vapnet, dä ä föreningens.';
 /** how long those lines stay in the toast (s) */
 const PRACTICE_TOAST_S = 4;
 
@@ -100,8 +104,8 @@ export interface ShootingGalleryDeps {
   /** the range's boards, once Rapier has built them; null until then */
   range(): GalleryRange | null;
   /** the weapons: a round lends you the pickadoll, and gives back what you held when it ends */
-  /** the weapons: a round lends you the pickadoll, and gives back what you held when it ends; practice lends the whole rack */
-  weapons: { lend(): void; giveBack(): void; lendRack(): number; takeRack(): void };
+  /** the weapons: a round lends you the pickadoll, and gives back what you held when it ends; practice lends one you pick */
+  weapons: { lend(): void; giveBack(): void; borrow(weapon: string): boolean; putBack(): void };
   /** practice is over, by `practice off`, leaving the range or Gripen!: the skjutbanan mode ends with it */
   practiceEnded(): void;
   records: Pick<RecordsStore, 'offer' | 'best'>;
@@ -129,7 +133,7 @@ export interface GalleryMusic {
 export class ShootingGallery {
   private readonly g: ShootingGalleryDeps;
   private round: GalleryRound | null = null;
-  private isPractising = false; // the rack's weapons are lent to you (`practice`), until you leave the range
+  private isPractising = false; // a weapon of the range's is lent to you (`practice`), until you leave it
   private isWaiting = false; // `gallery` ran before Rapier had built the range: the round starts once it has
   private readonly litByBoard: boolean[] = new Array(BOARD_COUNT).fill(false);
   private shownBeat = -1;
@@ -171,7 +175,7 @@ export class ShootingGallery {
     );
   }
 
-  /** gallery: starts a round, on foot at the range; practice: lends you the rack. */
+  /** gallery: starts a round, on foot at the range; practice: lends you one of its weapons. */
   registerCommands(commands: Pick<Commands, 'register'>) {
     commands.register('gallery', {
       help: 'shoot a 45 s round at the range, on foot (go range)',
@@ -190,19 +194,22 @@ export class ShootingGallery {
   }
 
   /**
-   * practice: the range's rack lends you every weapon to try on the boards, on foot at the range, until you leave it;
-   * `practice off` hands them back. The skjutbanan mode and its gateway run it.
+   * practice: the range lends you a weapon to try on the boards, on foot at the range, until you leave it;
+   * `practice off` hands it back. The skjutbanan mode and its gateway run it.
    */
   private registerPracticeCommand(commands: Pick<Commands, 'register'>) {
     commands.register('practice', {
-      help: "borrow every weapon on the range's rack, until you leave the range",
-      details: 'Only at the range (go range), on foot. practice off hands them back; what you own stays yours.',
-      examples: ['practice', 'practice off'],
+      help: 'borrow a weapon at the range to try on the boards, until you leave it',
+      details:
+        'Only at the range (go range), on foot: practice minigun borrows the minigun, and the one you had goes back. ' +
+        'With no weapon, the pickadoll. practice off hands it back; what you own stays yours.',
+      examples: ['practice', 'practice minigun', 'practice off'],
       run: words => {
-        if (words[0]?.toLowerCase() === 'off') {
-          if (!this.isPractising) return refuse(PRACTICE_REFUSAL.NOT_PRACTISING, 'You have nothing from the rack.');
+        const word = words[0]?.toLowerCase() ?? WeaponId.PICKADOLL;
+        if (word === PRACTICE_OFF) {
+          if (!this.isPractising) return refuse(PRACTICE_REFUSAL.NOT_PRACTISING, 'You have nothing from the range.');
           this.endPractice();
-          return 'The weapons are back on the rack.';
+          return 'The weapon is back with the range.';
         }
         const { game, player } = this.g;
         if (this.round || this.isWaiting)
@@ -211,17 +218,17 @@ export class ShootingGallery {
         if (this.g.stars > 0) return refuse(PRACTICE_REFUSAL.WANTED, 'Not with the police after you.');
         if (offRange(player.x, player.z))
           return refuse(PRACTICE_REFUSAL.NOT_AT_RANGE, 'Go to the range first: go range.');
-        if (!this.isPractising) this.g.weapons.lendRack();
+        if (!this.g.weapons.borrow(word)) return refuse(PRACTICE_REFUSAL.NO_SUCH_WEAPON, `No ${word} at the range.`);
+        if (!this.isPractising) this.g.toast(PRACTICE_START_LINE, PRACTICE_TOAST_S);
         this.isPractising = true;
-        this.g.toast(PRACTICE_START_LINE, PRACTICE_TOAST_S);
-        return 'The rack is yours until you leave the range: Q changes the weapon.';
+        return `Borrowed until you leave the range: ${word}.`;
       },
     });
   }
 
   private endPractice() {
     this.isPractising = false;
-    this.g.weapons.takeRack();
+    this.g.weapons.putBack();
     this.g.practiceEnded();
   }
 
@@ -259,7 +266,7 @@ export class ShootingGallery {
       else this.begin();
     }
     this.stepRound(dt);
-    // the round first, so leaving the range gives back what it lent before the rack takes its own
+    // the round first, so leaving the range gives back what it lent before practice takes its own
     const { game, player } = this.g;
     // Gripen! says it; walking off and the police coming each have their line
     if (this.isPractising && (game.titleCardT > 0 || this.g.stars > 0 || offRange(player.x, player.z))) {
