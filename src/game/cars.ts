@@ -89,6 +89,12 @@ export const DRIVING = {
 };
 /** the fastest a car goes in water (m/s): it wades */
 export const WATER_TOP_MS = 2.5;
+/** the fastest a car backs up (m/s) */
+export const REVERSE_TOP_MS = 7;
+/** how near a road's edge a car counts as on it (m), for its top speed and its rolling drag */
+export const ON_ROAD_M = 0.6;
+/** the speed (m/s) past which a car that hits a police car rams it, and the driver gets a star for it */
+export const RAM_MS = 6;
 /** Whether braking with this much steering (-1 to 1) would break the rear loose: fast enough, turning, and not in water. */
 const startsDrift = (c: Car, steer: number) => c.v > DRIVING.DRIFT_MIN_V && Math.abs(steer) > 0.3 && !c.wet;
 export const TURBO_AT = [1, 2.2] as const; // s of sliding for a blue / an orange spark
@@ -100,6 +106,9 @@ export const WHEEL = { FRONT_LEFT: 0, FRONT_RIGHT: 1, REAR_LEFT: 2, REAR_RIGHT: 
 export type Wheel = (typeof WHEEL)[keyof typeof WHEEL];
 export const NO_FLAT = -1; // Car.flat when every tyre is whole
 const RIGHT_WHEELS: readonly number[] = [WHEEL.FRONT_RIGHT, WHEEL.REAR_RIGHT];
+/** How hard a flat tyre drags the car's steering toward its side (a share of full lock, + right), 0 with none. */
+export const flatPull = (c: Pick<Car, 'flat'>) =>
+  c.flat === NO_FLAT ? 0 : (RIGHT_WHEELS.includes(c.flat) ? 1 : -1) * DRIVING.FLAT_PULL;
 // the dev console's names for them (`flat front-left`), and `off` for none
 const FLAT_NAMES = {
   'front-left': WHEEL.FRONT_LEFT,
@@ -742,7 +751,7 @@ export class Fleet {
       cars = this.cars,
       v0 = c.v;
     c.thr = thr = Math.abs(thr - c.thr) < 0.02 ? thr : approach(c.thr, thr, c.T.handling.throttleResponseS, dt);
-    const pull = c.flat === NO_FLAT ? 0 : (RIGHT_WHEELS.includes(c.flat) ? 1 : -1) * DRIVING.FLAT_PULL; // a flat tyre drags the car towards its side
+    const pull = flatPull(c); // a flat tyre drags the car towards its side
     c.st = approach(c.st, clamp(steer + pull, -1, 1), steerResponseOf(c), dt); // weight: speed and heading answer a little late
     if (wrecked(c)) {
       thr = c.thr = 0;
@@ -750,7 +759,7 @@ export class Fleet {
     } // the engine is dead: it only rolls to a stop
     const acc = accelOf(c),
       top = topSpeedOf(c); // with Plåt-Pelle's engine tune
-    const road = roads.nearestRoad(c.x, c.z).d < 0.6;
+    const road = roads.nearestRoad(c.x, c.z).d < ON_ROAD_M;
     const dirt = !road && (this.g.onTrack?.(c.x, c.z) ?? false);
     c.wet = water.inWater(c.x, c.z);
     if (c.drift) {
@@ -825,7 +834,7 @@ export class Fleet {
           (brake ? DRIVING.BRAKE_MS2 * brakeShare(c.parts) : road ? DRIVING.ROLL_DRAG_MS2 : DRIVING.ROLL_DRAG_OFF_MS2);
       if (!held) c.v -= pull * dt;
     }
-    if (c.v < -7) c.v = -7;
+    if (c.v < -REVERSE_TOP_MS) c.v = -REVERSE_TOP_MS;
     // what the driver asks for: the brake, or reverse throttle while still rolling forwards (as the counter-throttle above);
     // not the slowing itself, which off-road drag, water and the speed cap do with no foot on the pedal
     c.brk = brake || (thr < 0 && v0 > 0.5);
@@ -935,7 +944,7 @@ export class Fleet {
         );
         c.x += nx * push;
         c.z += nz * push;
-        if (Math.abs(c.v) > 6 && o.mode === CarMode.POLICE) rammed(c, o);
+        if (Math.abs(c.v) > RAM_MS && o.mode === CarMode.POLICE) rammed(c, o);
         // a parked car gives a little; one for sale on Skroten's lot stands like a wall, as nothing would stop it leaving the yard
         if ((o.mode === CarMode.PARKED || o.mode === CarMode.IDLE) && !o.saleKr) {
           o.x -= nx * push * 0.4;

@@ -238,6 +238,11 @@ export class GameLoop {
     this.carsToPlace.add(c);
   }
 
+  /** how far the frame is into the next fixed step (0 to 1): what drawing between two steps blends by */
+  get alpha() {
+    return this.clock.alpha;
+  }
+
   /**
    * Runs `update` at the end of every fixed step, after the cars, the people and the police have moved, with the step's
    * length (s): Rapier's world (#54), once it has loaded, steps with the game's rules on their one clock. Its time is

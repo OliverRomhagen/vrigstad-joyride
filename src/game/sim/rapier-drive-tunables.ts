@@ -10,11 +10,16 @@ export const MEASURED_AT_KG = 1200;
 
 // The car's tyre numbers (drive-v5's DRIVE_V5, #1997): the bike (#1996) adds its own instance of TyreParams later.
 export const CAR_TYRE: TyreParams = {
-  mu: 1.05, // dry asphalt on road tyres
+  // a road tyre's 1.05 gave about 1 g in a corner, where drive() gives 1.4 (LAT_MAX_MS2) and players know that car:
+  // this matches it, after what load transfer costs
+  mu: 1.45,
   slideGrip: 0.72, // what a sliding tyre keeps of its peak: the grip a drift is held on
   slideFalloff: 1.2, // past the peak, how soon the grip falls to slideGrip (in peak slips)
   peakSlipAngle: 0.15, // about 8.5°
   loadExp: 0.85, // below 1: twice the load gives less than twice the grip, so weight transfer costs grip overall
+  // keyboard throttle, brake and lock are all or nothing: without it a full press spins or locks the tyres past their
+  // peak, where grip falls, so half throttle beat full and throttle in a bend threw the rear out
+  assist: 0.95,
 };
 
 export const RAPIER_DRIVE = {
@@ -25,19 +30,42 @@ export const RAPIER_DRIVE = {
   // the chassis box's centre above the body's centre: its top is the roof a rolled car rests on
   CHASSIS_OFFSET_Y_M: 0.185,
   // the centre of mass above the body's centre (m): lower, and a sideways pull at the tyres has less leverage to roll the
-  // car. The body's centre sits 0.73 m above the ground, so -0.2 puts the centre of mass 0.53 m up, as a real car's,
-  // with a rollover threshold near 1.3 g against the tyres' 1.05: forces applied at the contact patches roll the body far
-  // more than the old connection-point seam did, which sat at 0.05
-  CENTRE_OF_MASS_Y_M: -0.2,
+  // car (forces applied at the contact patches roll the body far more than the old connection-point seam did). The body's
+  // centre sits 0.73 m above the ground, so -0.3 puts it 0.43 m up, at the chassis box's floor: the car rolls over near
+  // 1.6 g, above the tyres' 1.45 grip; at -0.2, a real car's 0.53 m, it would roll near 1.3 g, below what they grip
+  CENTRE_OF_MASS_Y_M: -0.3,
   // Rapier's vehicle examples' value, not separately measured here
   SUSPENSION_STIFFNESS: 24,
   // damped: with the default, a stop rebounded the car about 1 m/s backwards
   SUSPENSION_DAMPING: 10,
-  // Rapier's brake input is not a force in newtons, and what it stops is the car's mass: 150 gave about 18 m/s² at 1200 kg
-  // (the existing model's BRAKE_MS2 is 21). Per 1200 kg, so the car brakes the same at any mass: step() scales it
+  // the foot brake's input, per 1200 kg so the car brakes the same at any mass (step() scales it): through the tyres it
+  // asks more than they hold, so they set the stop, at about 14 m/s² (drive()'s BRAKE_MS2 is 21)
   BRAKE_PER_1200_KG: 150,
+  // the tyres and the brakes reach about 0.25 m/s in a step; damage starts at CRASH_MIN_MS (health.ts), so a scrape below
+  // it is only heard
+  CRASH_DV_MS: 3,
+  // on top of what the tyres turn the body by, which already swings it
+  FLICK_YAW_SHARE: 0.5,
+  // past drive()'s DRIFT_MAX_SLIP (1), where a held slide sits, so a slide let go there comes back over RECOVER_S, as
+  // drive()'s, and only one opening further, toward a spin, is caught
+  DRIFT_HOLD_SLIP_RAD: 0.9,
+  DRIFT_FULL_SLIP_RAD: 1.3,
+  DRIFT_YAW_DAMPING: 8,
+  // half the hold angle, so a slide held there charges, where drive() counts from 0.25 of its wider slide
+  DRIFT_CHARGE_SLIP_RAD: 0.15,
   // m/s² taken off a car over its own top speed (down a hill, on a tow line or from a blast), where drive() fades it on a road (DRIVING.OVERSPEED_DRAG)
   OVERSPEED_BRAKE_MS2: 14,
+  // the rear's sideways grip while a slide runs (1 is normal), as drive()'s DRIFT_GRIP is its: 0.25 slid without spinning
+  // out at full steer on the old tyres
+  DRIFT_REAR_GRIP: 0.25,
+  // the most pull a held slide may add past the tyres (m/s²), to turn its line as drive()'s slide turns: the sliding tyres
+  // give about 5, a donut at 10 m/s needs about 34 at DRIFT_YAW, all but the whole of it; above about 10 m/s a slide asks for more and runs wider than drive()'s
+  DRIFT_ASSIST_MS2: 35,
+  // how much faster the nose turns in a held slide than when gripping, as drive()'s DRIVING.DRIFT_YAW is its: drive()'s 1.7
+  // played wide on this car in the playtest of 2165, so a held donut at 10 m/s turns about 195°/s, about 6 m across
+  DRIFT_YAW: 2.4,
+  // how fast a held slide's turn eases to DRIFT_YAW (1/s): 0.1 s gives the swing-out its weight
+  DRIFT_YAW_RESPONSE: 10,
   // how fast a roll or pitch dies down in the air and on the ground (1/s)
   ANGULAR_DAMPING: 0,
   // bumped when a number needs the car made again
@@ -107,7 +135,67 @@ export function registerRapierDriveTunables(t: Tunables): void {
     unit: 'per 1200 kg',
     min: 20,
     max: 400,
-    help: 'the braking force for each 1200 kg of the car’s mass, so the brakes stop it the same at any mass (150 is about 18 m/s²)',
+    help: 'the braking force for each 1200 kg of the car’s mass, so the brakes stop it the same at any mass; past 150 the tyres set the stop, at about 14 m/s²',
+  });
+  add('crash-dv', 'CRASH_DV_MS', {
+    unit: 'm/s',
+    min: 0.5,
+    max: 15,
+    help: 'the change in speed over one step, at the car’s ends, that counts as a hit rather than the tyres or the brakes',
+  });
+  add('flick-yaw', 'FLICK_YAW_SHARE', {
+    unit: 'share',
+    min: 0,
+    max: 2,
+    help: 'of driving.flick-spin a flick adds to the car’s turn, on top of what the tyres turn it by',
+  });
+  add('drift-hold-slip', 'DRIFT_HOLD_SLIP_RAD', {
+    unit: 'rad',
+    min: 0.2,
+    max: 1.5,
+    help: 'after a slide or a flick, how far open it is before the rear’s grip starts coming back',
+  });
+  add('drift-full-slip', 'DRIFT_FULL_SLIP_RAD', {
+    unit: 'rad',
+    min: 0.3,
+    max: 2,
+    help: 'after a slide or a flick, how far open it is when the rear has all its grip back; above drift-hold-slip',
+  });
+  add('drift-yaw-damping', 'DRIFT_YAW_DAMPING', {
+    unit: '1/s',
+    min: 0,
+    max: 30,
+    help: 'how hard a slide opened to drift-full-slip is damped toward its line after it ends',
+  });
+  add('drift-charge-slip', 'DRIFT_CHARGE_SLIP_RAD', {
+    unit: 'rad',
+    min: 0,
+    max: 1,
+    help: 'how far open a held slide must be to charge a turbo',
+  });
+  add('drift-rear-grip', 'DRIFT_REAR_GRIP', {
+    unit: 'share',
+    min: 0,
+    max: 1,
+    help: 'of the rear grip left while sliding',
+  });
+  add('drift-assist', 'DRIFT_ASSIST_MS2', {
+    unit: 'm/s²',
+    min: 0,
+    max: 60,
+    help: 'the most pull a held slide adds past the tyres to turn its line: a donut at 10 m/s needs about 34 at its drift yaw',
+  });
+  add('drift-yaw', 'DRIFT_YAW', {
+    unit: '×',
+    min: 0.5,
+    max: 4,
+    help: 'how much faster the nose turns in a held slide; drive() has its own, driving.drift-yaw',
+  });
+  add('drift-yaw-response', 'DRIFT_YAW_RESPONSE', {
+    unit: '1/s',
+    min: 1,
+    max: 40,
+    help: 'how fast a held slide’s turn eases to its drift yaw',
   });
   add('overspeed-brake', 'OVERSPEED_BRAKE_MS2', {
     unit: 'm/s²',
@@ -154,6 +242,12 @@ export function registerRapierDriveTunables(t: Tunables): void {
     min: 0.03,
     max: 0.6,
     help: 'the slip angle at which the tyre grips most; 0.15 is about 8.5°',
+  });
+  tyre('assist', 'assist', {
+    unit: 'share',
+    min: 0,
+    max: 1,
+    help: 'how near its peak traction control and ABS hold the tyre under throttle and brake; 0 turns them off',
   });
   tyre('load-exp', 'loadExp', {
     unit: 'exponent',
