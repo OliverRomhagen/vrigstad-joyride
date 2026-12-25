@@ -229,6 +229,8 @@ describe('player', () => {
 // 0.35 m ahead of it (z from 1.95 to -0.35), at 1.54 m; its bonnet and load deck are at 0.98 m.
 const volvo = (): CarToStandOn => ({ x: 0, z: 0, h: 0, T: specFor('volvo') });
 const DT = 1 / 60;
+// a Volvo whose model's roof is measured (render/vehicle-registry.ts kit): flat at 1.5 m
+const KIT_MODEL = { kit: { roof: { y: 1.5, zFront: 0.2, zBack: 1.4, halfWidth: 0.7 } } };
 // one frame on foot, as loop.ts runs it: you move, find what you stand on, then hop; `step` is how far you move this frame
 function frame(
   p: PlayerState,
@@ -253,11 +255,52 @@ describe('standing on cars (#451)', () => {
     expect(carTopAt(c, 0, 2.2)).toBe(0.98); // the load deck behind the roof
   });
 
-  it('puts you higher on a car with a roof box, and not with the other roof parts (#456)', () => {
-    const c = volvo();
-    expect(carTopAt({ ...c, parts: { roof: 'roof-box' } }, 0, 1)).toBeCloseTo(1.54 + ROOF_BOX_HEIGHT_M);
-    expect(carTopAt({ ...c, parts: { roof: 'light-bar' } }, 0, 1)).toBe(1.54);
-    expect(carTopAt({ ...c, parts: { roof: 'roof-box' } }, 0, 2.2)).toBe(0.98); // the boot has no box
+  // its flat roof runs from 0.2 m to 1.4 m behind the middle, so its box is 0.96 m long about 0.8 m back, and 1 m wide
+  const boxed = (parts: CarToStandOn['parts'] = { roof: 'roof-box' }): CarToStandOn => ({
+    ...volvo(),
+    parts,
+    T: specFor('volvo', KIT_MODEL),
+  });
+
+  it('puts you higher only over a roof box, and not with the other roof parts (#456, #1966)', () => {
+    const c = boxed();
+    expect(carTopAt(c, 0, 0.8)).toBeCloseTo(1.5 + ROOF_BOX_HEIGHT_M);
+    expect(carTopAt(c, 0.45, 1.2)).toBeCloseTo(1.5 + ROOF_BOX_HEIGHT_M); // a corner of it
+    expect(carTopAt(c, 0.55, 0.8)).toBe(1.5); // the roof beside it
+    expect(carTopAt(c, 0, 0.2)).toBe(1.5); // and ahead of it
+    expect(carTopAt(boxed({ roof: 'light-bar' }), 0, 0.8)).toBe(1.5);
+    expect(carTopAt(c, 0, 2.2)).toBe(0.98); // the boot has no box
+    const east = { ...c, h: Math.PI / 2 }; // turned to face east, its box lies to the west
+    expect(carTopAt(east, -0.8, 0)).toBeCloseTo(1.5 + ROOF_BOX_HEIGHT_M);
+    expect(carTopAt(east, -0.8, 0.55)).toBe(1.5);
+  });
+
+  it('lets you step up onto a roof box from the roof beside it, and down again (#1966)', () => {
+    const c = boxed(),
+      p = you(0.62, 0.8);
+    p.y = p.floor = 1.5;
+    let on: CarToStandOn | null = c;
+    for (let i = 0; i < 10; i++) on = frame(p, [c], false, { x: i < 5 ? -0.05 : 0, z: 0 }, null, on);
+    expect(on).toBe(c);
+    expect(p.x).toBeCloseTo(0.37);
+    expect(p.y).toBeCloseTo(1.5 + ROOF_BOX_HEIGHT_M);
+    for (let i = 0; i < 20; i++) on = frame(p, [c], false, { x: i < 5 ? 0.05 : 0, z: 0 }, null, on);
+    expect(on).toBe(c);
+    expect(p.y).toBe(1.5);
+  });
+
+  it('puts you 9 cm lower on a lowered car, its bonnet and its windscreen too (#1860)', () => {
+    const stock = boxed({}),
+      low = boxed({ suspension: 'lowered' });
+    expect(carTopAt(stock, 0, 1) - carTopAt(low, 0, 1)).toBeCloseTo(0.09);
+    expect(carTopAt(stock, 0, -1.5) - carTopAt(low, 0, -1.5)).toBeCloseTo(0.09);
+    const p = you(0, -0.6); // on its bonnet, walking back into the windscreen
+    p.y = p.floor = carTopAt(low, 0, -0.6);
+    let on: CarToStandOn | null = low;
+    for (let i = 0; i < 20; i++) on = frame(p, [low], false, { x: 0, z: 0.05 }, null, on);
+    expect(on).toBe(low);
+    expect(p.y).toBeCloseTo(0.89);
+    expect(p.z).toBeLessThan(-0.35);
   });
 
   it('pulls you up onto the roof when you jump at the side of a car', () => {

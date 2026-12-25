@@ -4,6 +4,9 @@ import type { Handling } from './handling';
 
 export type CarType = 'volvo' | 'saab' | 'epa' | 'traktor' | 'polis' | 'crosser' | 'rc';
 
+/** Where a roof is flat, in the car's frame (m, +z to the rear): its height, where it runs, and how far out from the middle. */
+export type FlatRoof = { y: number; zFront: number; zBack: number; halfWidth: number };
+
 export type Suspension = {
   /** Natural frequency of the springs in Hz; lower is softer and floatier. */
   freqHz: number;
@@ -45,6 +48,8 @@ export type VehicleSpec = {
   roofM: number;
   roofRearM: number;
   roofFrontM: number;
+  /** The flat top of its model's roof, where a roof box sits; none for a car that takes no roof parts. */
+  flatRoof?: FlatRoof;
   handling: Handling;
   /**
    * Where its tyres are, in m ahead of and behind the car's centre, when they aren't where `handling` puts them: a
@@ -273,13 +278,14 @@ export type ModelOverrides = {
   length?: number;
   width?: number;
   bodyAhead?: number;
-  height?: number; // the roof's height (m), from the car's spec sheet: what you stand on up there (#451)
+  height?: number; // the roof's height (m), from the car's spec sheet: what you stand on up there (#451) where no kit has measured the model's
   deck?: number; // what you stand on off the roof (m): the bonnet, measured on the model
   // keeps its type's wheelbase, so it turns as wide as the type does: a model may look bigger without steering wider
   steersAsType?: true;
   // where its roof runs, in m ahead of its middle (behind it is negative), measured on the model: a model needn't have its type's shape
   roofRear?: number;
   roofFront?: number;
+  kit?: { roof: FlatRoof }; // where the bolt-on parts sit, measured on the model (VehicleKit); its roof is the one you stand on
   handling?: Partial<Pick<Handling, 'steerResponseS' | 'throttleResponseS'>>;
   suspension?: Partial<Suspension>;
 };
@@ -307,6 +313,7 @@ export function specFor(type: CarType, model?: ModelOverrides): VehicleSpec {
     !model?.deck &&
     model?.roofRear === undefined &&
     model?.roofFront === undefined &&
+    !model?.kit &&
     !model?.handling &&
     !model?.suspension
   )
@@ -345,7 +352,8 @@ function mergeModel(type: CarType, base: VehicleSpec, model: ModelOverrides): Ve
     lengthM: model.length ?? base.lengthM,
     widthM: model.width ?? base.widthM,
     bodyAheadM: model.bodyAhead ?? base.bodyAheadM,
-    roofM: model.height ?? base.roofM,
+    roofM: model.kit?.roof.y ?? model.height ?? base.roofM,
+    flatRoof: model.kit?.roof,
     deckM: model.deck ?? base.deckM,
     // the model's own roof, else the type's, kept in its place on a model of another length
     roofRearM: model.roofRear ?? (base.roofRearM * (model.length ?? base.lengthM)) / base.lengthM,

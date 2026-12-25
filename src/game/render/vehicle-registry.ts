@@ -1,4 +1,4 @@
-import type { CarType } from '#game/sim/vehicle-spec';
+import type { CarType, FlatRoof } from '#game/sim/vehicle-spec';
 
 // Metres, +Y up, -Z forward; normalized exports share these node names. rearAxle is metres behind the model's centre.
 // length is the model's, measured along Z; width is the body's without mirrors, from the car's spec sheet: the hitbox (#201).
@@ -61,7 +61,7 @@ const XC70_LAMPS: VehicleLamps = {
  * eye (DECK_SEAT_Z there), the rest is measured; `pitchRad` is how far the surface there falls towards the rear (rotation about x).
  */
 export interface VehicleKit {
-  roof: { y: number; zFront: number; zBack: number; halfWidth: number };
+  roof: FlatRoof;
   deck: { z: number; y: number; halfWidth: number; pitchRad: number };
   /** The body kit's (#457). `nose` and `tail`: the foremost and rearmost point of the middle between the bumper's heights (z, y), and how wide the car is there. */
   nose: { z: number; y: number; halfWidth: number };

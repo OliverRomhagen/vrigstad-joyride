@@ -10,6 +10,7 @@ import type { CarType } from '#game/sim/vehicle-spec';
 import { makeRnd } from '#world/random';
 import { col } from '#world/three-legacy';
 import type { BodyMotion } from './body-motion';
+import { hasYellowHeads, YELLOW_HEAD_GLOW, YELLOW_LENS } from './car-parts/lamps';
 import { INK_FLAG, INK_SHARE_KEY } from './ink-flag';
 import { carShellGeo } from './models';
 import { decalMeshes, disposeDecal, stripeColour } from './paint-decals';
@@ -24,14 +25,18 @@ const litLamp = (srgb: number) => new THREE.MeshBasicMaterial({ color: col(srgb)
   TAIL_LAMP = litLamp(0x9c0d10),
   REVERSE_LAMP = litLamp(0xfff8f0),
   HAZARD_LAMP = litLamp(0xff9a1f),
-  HEAD_LAMP = litLamp(0xffe7c2);
+  HEAD_LAMP = litLamp(0xffe7c2),
+  YELLOW_HEAD_LAMP = litLamp(YELLOW_HEAD_GLOW),
+  YELLOW_LENS_OFF = new THREE.MeshLambertMaterial({ color: col(YELLOW_LENS) }); // lit by the scene, so a parked car's is dark at night
 /** What a procedural car's rear lamps show over their baked colour: by day nothing unless braking, backing or wrecked. */
 function rearLook(s: LampState) {
   return s.hazard ? HAZARD_LAMP : s.brake ? BRAKE_LAMP : s.reverse ? REVERSE_LAMP : s.head >= 0.5 ? TAIL_LAMP : null;
 }
-/** Its headlamps: lit only in the dark (lampState's full beam); by day the baked cream reads as dipped lights. */
-function headLook(s: LampState) {
-  return s.head >= 0.5 ? HEAD_LAMP : s.hazard ? HAZARD_LAMP : null;
+/** Its headlamps: lit only in the dark (lampState's full beam); by day the baked cream reads as dipped lights, or a yellow lens lies over it. */
+function headLook(s: LampState, parts: CarParts) {
+  const yellow = hasYellowHeads(parts);
+  if (s.head >= 0.5) return yellow ? YELLOW_HEAD_LAMP : HEAD_LAMP;
+  return s.hazard ? HAZARD_LAMP : yellow ? YELLOW_LENS_OFF : null;
 }
 
 const WET_SINK_M = 0.55; // how deep a car in water sits: its wheels on the bed
@@ -183,7 +188,7 @@ export class CarMeshes {
     for (const c of cars) {
       const s = c.body.visible ? lampsOf(c) : null;
       this.light(c, this.rearLamps, 1, s && rearLook(s));
-      this.light(c, this.headLamps, -1, s && headLook(s));
+      this.light(c, this.headLamps, -1, s && headLook(s, c.parts));
     }
   }
   private light(c: RenderedCar, lamps: Map<Car, THREE.Mesh>, end: 1 | -1, look: THREE.Material | null) {

@@ -46,7 +46,7 @@ function meshes(
   });
 }
 const car = (type = 'volvo') =>
-  ({ type, T: { suspension: {} }, color: '#fff', x: 0, z: 0, h: 0, wet: false, air: 0 }) as unknown as Car;
+  ({ type, T: { suspension: {} }, color: '#fff', x: 0, z: 0, h: 0, wet: false, air: 0, parts: {} }) as unknown as Car;
 const lit = (o: Partial<LampState>) => () => ({ ...lampsOff(), ...o });
 const rearGeo = new THREE.BufferGeometry(),
   headGeo = new THREE.BufferGeometry(),
@@ -108,6 +108,22 @@ describe('CarMeshes.updateLamps (#304)', () => {
     const amber = lampOf(a)!.material as THREE.MeshBasicMaterial;
     expect(amber).not.toBe(lampOf(b)!.material);
     expect(amber.color.g).toBeGreaterThan(amber.color.b);
+  });
+
+  it('gives a far car with yellow headlights yellow lenses, lit and unlit (#1947)', () => {
+    const m = meshes(byEnd),
+      c = m.attach({ ...car(), parts: { headlights: 'yellow' } }, undefined),
+      lens = () => headOf(c)!.material as THREE.MeshBasicMaterial;
+    m.updateLamps([c], lit({ head: 0.35 }));
+    const byDay = lens();
+    expect(headOf(c)?.visible).toBe(true);
+    expect(byDay).toBeInstanceOf(THREE.MeshLambertMaterial); // shaded by the scene: a parked car's lens doesn't glow at night
+    expect(byDay.color.b).toBeLessThan(byDay.color.g / 2);
+    m.updateLamps([c], lit({ head: 1 }));
+    expect(lens()).toBeInstanceOf(THREE.MeshBasicMaterial);
+    expect(lens().color.b).toBeLessThan(lens().color.g / 2);
+    m.updateLamps([c], lit({ hazard: 1 }));
+    expect(lens()).not.toBe(byDay); // a wreck still blinks amber
   });
 
   it('leaves a car showing its model, and a type without rear lamps, alone', () => {
