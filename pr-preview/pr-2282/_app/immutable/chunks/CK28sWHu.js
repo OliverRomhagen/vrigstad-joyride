@@ -1,0 +1,1 @@
+var e={HIDE:`hide`,SHOP:`shop`,CARS:`cars`,GATEWAY:`gateway`},t={[e.HIDE]:`#4fd27a`,[e.SHOP]:`#f2c230`,[e.CARS]:`#d2692f`,[e.GATEWAY]:`#9a5cff`};export{e as n,t};
