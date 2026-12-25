@@ -531,8 +531,9 @@ export class GameLoop {
       }
       if (!places.inside)
         for (const c of cars) {
-          if (c === on || player.y >= carTopAt(c, player.x, player.z) - 0.05) continue; // above its body: stepping off it, say
-          if (Math.abs(player.x - c.x) > c.T.lengthM || Math.abs(player.z - c.z) > c.T.lengthM) continue;
+          // the cheap box first: it leaves out nearly every car, before its top is worked out
+          if (c === on || Math.abs(player.x - c.x) > c.T.lengthM || Math.abs(player.z - c.z) > c.T.lengthM) continue;
+          if (player.y >= carTopAt(c, player.x, player.z) - 0.05) continue; // above its body: stepping off it, say
           nearestOnSpine(c, player.x, player.z, _onCar);
           const dx = player.x - _onCar.x,
             dz = player.z - _onCar.z,

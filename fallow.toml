@@ -20,8 +20,8 @@
 # - docs/plans/audio-studio/main.js: the sound studio prototype's entry, loaded by index.html beside it.
 # - docs/plans/npc-drafts/melee/melee-sim.ts, melee-kit.ts and melee.css: the melee sandbox's rules, what its two pages
 #   draw and their styles, loaded by above.html and game-view.html beside them.
-# - src/game/main.ts: the game's entry, which its page (site/src/routes/(play)/play/+page.svelte) imports as #game/main;
-#   site/tsconfig.json points that name at a stub for svelte-check until #2256, and Fallow reads the same paths.
+# - src/game/main.ts: the game's entry, which its page (site/src/routes/(play)/play/+page.svelte) imports with import()
+#   in onMount.
 # - server/media/src/index.ts: the media Worker, which wrangler deploys from server/media/wrangler.jsonc; wrangler isn't
 #   one of the repo's packages, so Fallow's wrangler plugin doesn't find it.
 entry = [

@@ -11,6 +11,7 @@ import type { RenderedCar } from './car-meshes';
 import { headColourOf, tailShareOf } from './car-parts/lamps';
 import { coneTexture } from './cone-texture';
 import { drawnHeading } from './smoothing';
+import { uploadFirst } from './upload-range';
 
 /** one headlamp's beam on the road: its length and its width at the lamp and at its far end (m); the two overlap, so the pair widens like a pyramid */
 const BEAM_LENGTH_M = 22,
@@ -155,15 +156,8 @@ export class StripBatch {
     this.mesh.geometry.setDrawRange(0, n * this.quads * 6);
     if (!n) return;
     const used = n * this.corners * 3;
-    StripBatch.upload(this.position, used);
-    StripBatch.upload(this.colour, used);
-  }
-
-  /** Sends the first `used` numbers of `a` to the GPU: a function per attribute, not a loop over an array made every frame. */
-  private static upload(a: THREE.BufferAttribute, used: number) {
-    a.clearUpdateRanges();
-    a.addUpdateRange(0, used);
-    a.needsUpdate = true;
+    uploadFirst(this.position, used);
+    uploadFirst(this.colour, used);
   }
 }
 

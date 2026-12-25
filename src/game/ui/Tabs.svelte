@@ -15,11 +15,13 @@ const {
   size = TabSize.MAIN,
 }: {
   tabs: TabsState<Id>;
-  select: (id: Id) => void;
+  // methods, not arrow types: a mount from TypeScript reads Id as any string, and a method's parameter is checked both
+  // ways, so the pause menu's callbacks, which take only its own tabs, still fit
+  select(id: Id): void;
   label: string;
   /** the element ids of a tab's button and of the section it shows: the page builds them too */
-  tabId: (id: Id) => string;
-  panelId: (id: Id) => string;
+  tabId(id: Id): string;
+  panelId(id: Id): string;
   size?: TabSize;
 } = $props();
 
