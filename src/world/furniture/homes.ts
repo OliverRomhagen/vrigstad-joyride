@@ -190,7 +190,7 @@ function binsAt(f: HouseFront, wall: Wall, doors: readonly DoorSpot[]): Candidat
 /** The doors of each building that has any, by its outline: where world/building-doors.ts and outbuilding-doors.ts put them. */
 function doorSpots({ data, input }: Placer, fronts: readonly HouseFront[]) {
   const streetOf = doorStreets(data, input.roads, fronts);
-  const outbuildingDoorsOf = outbuildingDoors(data, input.roads);
+  const outbuildingDoorsOf = input.outbuildingDoorsAt ?? outbuildingDoors(data, input.roads);
   const doors = new Map<readonly number[], DoorSpot[]>();
   forEachBuilding(data, input.heightfield, (shape, index) => {
     if (!hasHouseTrim(shape)) return;

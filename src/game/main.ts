@@ -77,6 +77,9 @@ import { VEGETATION_PALETTE } from '#world/vegetation-palette';
 import { classifyStreetscape, sideSpecOf } from '#world/streetscape-rules';
 import { houseFronts } from '#world/furniture/houses';
 import { DrivewaySource, drivewayCrossesRoad, layoutPlots, propertyLineM } from '#world/plots';
+import { buildingFamilies } from '#world/building-families';
+import { houseStyles } from '#world/house-styles';
+import { outbuildingDoors } from '#world/outbuilding-doors';
 import { PlotOutlines } from '#world/mesh/plot-outlines';
 import { PlotBoundaries } from '#world/mesh/plot-boundaries';
 import { BoundaryIndex, type BoundaryRun, drivewaySurface, industrialFences, layoutBoundaries } from '#world/plot-boundaries';
@@ -507,6 +510,9 @@ const terrainMesh = addTerrain(scene, heightfield, texture, relief);
 await step(LoadPartId.ROADS);
 // ---------- roads: crisp ribbons on the terrain + lookup grid + junction graph ----------
 const roads = new RoadNetwork(D, heightfield, bridges), { lines: R } = roads;
+const buildingFamilyByIndex = buildingFamilies(D);   // what each building is (a house, a farmhouse, a barn, …), for the two below
+const outbuildingDoorsAt = outbuildingDoors(D, roads, buildingFamilyByIndex);   // the doors of the buildings that aren't houses (#1341), worked out once for their meshes, the shop signs and the wheelie bins
+const houseStyleAt = houseStyles(D, roads, buildingFamilyByIndex);   // each house's style, which the canopy over its front door follows (#1651), for its mesh and the shop signs
 // Hagabanan's motocross track (#117): flat dirt on the terrain, which the ground and the cars' speed read
 const raceTrack = new RaceTrackIndex(D.rc ?? [], heightfield);
 const hagaStart = D.rc?.[0] ? startSpot(D.rc[0]) : null;   // Hagabanan is the one raceway in the data: `go hagabanan`'s spot
@@ -546,9 +552,9 @@ const shopfrontByBuilding = new Map<number, Shopfront>();
 const planShopfrontsOf = (b: WorldData['b']) => { const fronts = planShopfronts({ ...D, b }, heightfield, roads); shopfrontByBuilding.clear(); for (const f of fronts) shopfrontByBuilding.set(f.building, f); return fronts; };
 const shopfrontsAtLoad = planShopfrontsOf(D.b);
 lightShopfronts(shopfrontsAtLoad, litWindows, windowSpill);   // before the houses, which make the panes' mesh
-const houses = addBuildings(scene, D, heightfield, { rnd, pick, maxAnisotropy, addedKeys, skip: [SKROT_HALL], shopfronts: shopfrontByBuilding, noDoorAt: SAFEHOUSES.map(([, x, z]) => ({ x, z })), roads, flatWalls: celShaded, boardSeams: celShaded, toonWindows: celShaded, windowFramesM: celShaded ? (coarse ? WINDOW_FRAMES_COARSE_M : WINDOW_FRAMES_M) : 0, litWindows, windowSpill });   // rolls rnd() for the house colours, before any tree spot
+const houses = addBuildings(scene, D, heightfield, { rnd, pick, maxAnisotropy, addedKeys, skip: [SKROT_HALL], shopfronts: shopfrontByBuilding, noDoorAt: SAFEHOUSES.map(([, x, z]) => ({ x, z })), roads, outbuildingDoorsAt, houseStyleAt, flatWalls: celShaded, boardSeams: celShaded, toonWindows: celShaded, windowFramesM: celShaded ? (coarse ? WINDOW_FRAMES_COARSE_M : WINDOW_FRAMES_M) : 0, litWindows, windowSpill });   // rolls rnd() for the house colours, before any tree spot
 let shopfrontMeshes = addShopfronts(scene, shopfrontsAtLoad, hAt);
-let signMeshes = addSigns(scene, planSigns(D, heightfield, roads), maxAnisotropy);   // generic shop signs (#798) on the buildings the POIs in D.poi say are shops, from the data only: no rnd()
+let signMeshes = addSigns(scene, planSigns(D, heightfield, roads, outbuildingDoorsAt, houseStyleAt), maxAnisotropy);   // generic shop signs (#798) on the buildings the POIs in D.poi say are shops, from the data only: no rnd()
 const signedBuildings = new Set((D.poi ?? []).flatMap(p => (p.b === undefined ? [] : [p.b])));   // the buildings a sign can be on: buildingsChanged plans the signs again only when one of them changed
 
 await step(LoadPartId.STREETS);
@@ -804,7 +810,7 @@ const DEBUG_FURNITURE = showsDebugView(DEBUG_PARAM, DebugView.FURNITURE);   // ?
 const lampGlass = new THREE.MeshLambertMaterial({ vertexColors: true });
 const furniture = (function () {
   const t0 = performance.now(), exclusions = furnitureExclusions(places.list);
-  const layout = placeFurniture({ data: D, roads, heightfield, buildings, water, trees: allTreeSpots, street: street.layout, exclusions, overrides: FURNITURE_OVERRIDES });
+  const layout = placeFurniture({ data: D, roads, heightfield, buildings, water, trees: allTreeSpots, street: street.layout, exclusions, overrides: FURNITURE_OVERRIDES, outbuildingDoorsAt });
   const draw = new StreetFurniture(layout.placements, { groundAt, debugSources: DEBUG_FURNITURE, luminaire: lampGlass }); scene.add(...draw.meshes); if (draw.wires) scene.add(draw.wires);
   return { layout, draw, ms: performance.now() - t0 };
 })();
@@ -1015,7 +1021,7 @@ function buildingsChanged(pending: readonly BuildingEdit[]) {
   const changed = houses.update(shownHouses.buildings, shownHouses.keys);
   shopfrontMeshes?.dispose(); shopfrontMeshes = addShopfronts(scene, fronts, hAt);
   // planSigns measures every house's door, so only when a building with a sign moved: its sign follows its wall. Each draw has its own atlas, so freeing the old one frees nothing the new one uses
-  if (changed.some(i => signedBuildings.has(i))) { signMeshes?.dispose(); signMeshes = addSigns(scene, planSigns({ ...D, b: shownHouses.buildings }, heightfield, roads), maxAnisotropy); }
+  if (changed.some(i => signedBuildings.has(i))) { signMeshes?.dispose(); signMeshes = addSigns(scene, planSigns({ ...D, b: shownHouses.buildings }, heightfield, roads, outbuildingDoorsAt, houseStyleAt), maxAnisotropy); }
   shownHouses.keys.forEach((k, i) => { const b = shownHouses.buildings[i], old = was.get(k), moved = !old || !samePoints(old.p, b.p); let at = footprintByKey.get(k); was.delete(k);
     if (!moved && old!.h === b.h) return;   // a house left where it was keeps its footprint, so Skroten's passable halls stay passable
     if (at === undefined) footprintByKey.set(k, at = buildings.addFootprint(b.p)); else if (moved) buildings.replaceFootprint(at, b.p);
