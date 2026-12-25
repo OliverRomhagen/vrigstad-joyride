@@ -2,8 +2,8 @@
 // Holding Q or the weapon button opens the wheel; the page module (../pickadoll.ts) draws it (../ui/WeaponWheel.svelte) and
 // carries out a pick through the `slot` command. Plain data: which slot is pointed at, which is held, which you own.
 import { AmmoId } from './ammo';
-import { type ItemDef, ItemKind } from './inventory';
-import { WeaponId } from './shots';
+import { type Inventory, type ItemDef, ItemKind, stow } from './inventory';
+import { WEAPONS, WeaponId } from './shots';
 
 /** What is in your hand: a weapon and the ammo it fires, or Hands (weapon and ammo null). */
 export interface Loadout {
@@ -47,6 +47,15 @@ export function ownedSlots(slots: readonly Loadout[], owns: (weapon: WeaponId) =
  */
 export function weaponItem(weapon: { id: WeaponId; name: string }): ItemDef {
   return { id: weapon.id, name: weapon.name, kind: ItemKind.TOOL, holdable: true, keptInCar: true };
+}
+
+/**
+ * Empties your hands of anything but a weapon, for Leka with your cat, which refuses a weapon. A rule of its own, by what a
+ * weapon is: a tool that one day stays in your hands in a car (ItemDef.keptInCar) isn't refused for it. Returns what was
+ * stowed, or null when nothing was.
+ */
+export function stowUnlessWeapon(inv: Inventory): string | null {
+  return WEAPONS.some(w => w.id === inv.held) ? null : stow(inv);
 }
 
 /**
