@@ -830,6 +830,11 @@ export class Pickadoll {
     return this.kickUp;
   }
 
+  /** How far you aim (0..1), eased as the camera goes over the shoulder, at once with less motion: the first-person gun rises with it. */
+  get aimShare() {
+    return this.aimK;
+  }
+
   /** Whether you look through a scope: its view hides the first-person gun. */
   get scoped() {
     return this.isScoped;

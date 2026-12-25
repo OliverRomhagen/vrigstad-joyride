@@ -1,9 +1,9 @@
 // The gun in your hand as you see it in first person (#923): your body is hidden then, and the gun with it, so this
 // draws the held gun's model before your eyes, low on the right, kicking back and up with each shot. Its models are
 // one more holder of the hand's (gun-models.ts), a placeholder box for a weapon with none. Rendering only: reads the
-// camera, the weapon held and its kick.
+// camera, the weapon held, how far you aim and its kick.
 import * as THREE from 'three';
-import type { WeaponId } from '#game/sim/shots';
+import { WeaponId } from '#game/sim/shots';
 import { INK_FLAG } from './ink-flag';
 
 /** A gun as first person draws it: its model, the hand's front at its origin and the barrel down -y, and its muzzle. */
@@ -12,13 +12,31 @@ export interface ViewLook {
   readonly muzzleM?: readonly [x: number, y: number, z: number];
 }
 
-/** where the fist round the grip sits from your eyes (m): down and ahead, as a hand at the hip aims */
-const VIEW_M = { down: 0.15, ahead: 0.36 };
 /**
- * and to the right, as a share of the view's half-width there: a share, not metres, so on a phone held upright, whose
- * view is narrow, the gun is in the corner as on a wide screen, not off its edge
+ * Where the fist round the grip sits in the view: down, as a share of the view's half-height there, and right, as a
+ * share of its half-width. Shares, not metres, so on a phone held upright, whose view is narrow, the gun is in the
+ * corner as on a wide screen, not off its edge, and a zoom keeps it in its place on the screen
  */
-const VIEW_RIGHT_K = 0.4;
+interface ViewPlace {
+  downK: number;
+  rightK: number;
+}
+/** how far ahead of your eyes the fist sits (m), at the view's scale 1 (fitted to the walls below) */
+const VIEW_AHEAD_M = 0.36;
+/** a gun's place, down and ahead as a hand at the hip aims: 0.15 m down at the game's 58° field of view */
+const VIEW_PLACE: Readonly<ViewPlace> = { downK: 0.75, rightK: 0.4 };
+/**
+ * a weapon held otherwise, at the hip and as you aim. The minigun is fired from the hip: it hangs low, nearly at the
+ * view's edge, and rises only a little as you aim
+ */
+export const VIEW_BY_WEAPON: Partial<Record<WeaponId, { hip: Readonly<ViewPlace>; aim: Readonly<ViewPlace> }>> = {
+  [WeaponId.MINIGUN]: { hip: { downK: 0.97, rightK: 0.3 }, aim: { downK: 0.85, rightK: 0.28 } },
+};
+/**
+ * a gun held below your eyes tips up towards a point this far ahead (m) on the line of sight, so its barrel points at
+ * about where its shots go and a tracer doesn't leave it at an angle; the higher it is held, the less
+ */
+const AIM_AT_M = 15;
 /**
  * the gun drawn smaller than in the hand, so it takes a corner of the view and not half of it: the eye is closer to it
  * than the chase camera, and the hand's models are drawn bigger for that camera (HAND_SCALE). At the view's scale 1
@@ -45,6 +63,21 @@ const KICK_TIP_K = 2;
 /** from the hand's frame (barrel down −y, top towards −z) to the view's: barrel ahead (−z), top up */
 const TO_VIEW = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
 const _v = new THREE.Vector3();
+const _place: ViewPlace = { downK: 0, rightK: 0 };
+
+/** Where `weapon`'s fist sits in the view, `aimK` of the way (0..1) from the hip to the aim, into `out`. */
+export function viewPlaceOf(weapon: WeaponId | null, aimK: number, out: ViewPlace): ViewPlace {
+  const own = weapon ? VIEW_BY_WEAPON[weapon] : undefined;
+  if (!own) {
+    out.downK = VIEW_PLACE.downK;
+    out.rightK = VIEW_PLACE.rightK;
+    return out;
+  }
+  const k = Math.min(1, Math.max(0, aimK));
+  out.downK = own.hip.downK + (own.aim.downK - own.hip.downK) * k;
+  out.rightK = own.hip.rightK + (own.aim.rightK - own.hip.rightK) * k;
+  return out;
+}
 
 /**
  * The scale k (at most 1) for a gun whose nearest and farthest points are `nearM` and `farM` from your eye at k = 1:
@@ -92,17 +125,20 @@ export class GunView {
   }
 
   /**
-   * Draws `weapon` before the camera as it now stands, after it is placed for the frame. Nothing when `on` is false
-   * (not in first person, or through a scope), for no weapon, or for one with no model.
+   * Draws `weapon` before the camera as it now stands, after it is placed for the frame, `aimK` of the way (0..1) from
+   * the hip to the aim. Nothing when `on` is false (not in first person, or through a scope), for no weapon, or for one
+   * with no model.
    */
-  update(camera: THREE.PerspectiveCamera, on: boolean, weapon: WeaponId | null, kickRad: number) {
+  update(camera: THREE.PerspectiveCamera, on: boolean, weapon: WeaponId | null, kickRad: number, aimK = 0) {
     if (weapon !== this.weapon) this.show(weapon);
     this.holder.visible = on && this.shown !== null;
     if (!this.holder.visible) return;
-    const downM = VIEW_M.down,
-      rightM = VIEW_M.ahead * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect * VIEW_RIGHT_K,
-      aheadM = VIEW_M.ahead - kickRad * KICK_BACK_M_PER_RAD * VIEW_SCALE,
-      tipRad = kickRad * KICK_TIP_K;
+    const place = viewPlaceOf(weapon, aimK, _place),
+      halfHighM = VIEW_AHEAD_M * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)),
+      downM = place.downK * halfHighM,
+      rightM = place.rightK * halfHighM * camera.aspect,
+      aheadM = VIEW_AHEAD_M - kickRad * KICK_BACK_M_PER_RAD * VIEW_SCALE,
+      tipRad = Math.atan(downM / AIM_AT_M) + kickRad * KICK_TIP_K;
     // your eye in the holder's frame at k = 1, the holder tipped by tipRad (rotateX, below): from there, the gun's box
     // is as near and as far as the box's nearest point and farthest corner
     const cos = Math.cos(tipRad),

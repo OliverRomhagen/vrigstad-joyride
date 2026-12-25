@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { VIEW_SCALE, type ViewLook, viewFitK } from '#game/render/gun-view';
+import { VIEW_BY_WEAPON, VIEW_SCALE, type ViewLook, viewFitK, viewPlaceOf } from '#game/render/gun-view';
 import { WeaponId } from '#game/sim/shots';
 
 // gun-models.ts and kaparen-body.ts build with models.ts, which draws its blob shadow on a canvas as it loads: one whose
@@ -44,11 +44,11 @@ function vertices(scene: THREE.Scene) {
   return out;
 }
 
-function drawn(weapon: WeaponId, kickRad = 0, aspect = 16 / 9) {
+function drawn(weapon: WeaponId, kickRad = 0, aimK = 0, aspect = 16 / 9) {
   const scene = new THREE.Scene(),
     camera = cameraAt(aspect),
     view = new GunView(scene, lookOf);
-  view.update(camera, true, weapon, kickRad);
+  view.update(camera, true, weapon, kickRad, aimK);
   return { scene, camera, view };
 }
 
@@ -62,8 +62,13 @@ describe('the first-person gun', () => {
 
   it('draws every held weapon, the boxed ones and Kaparen’s rifle too, within reach of the eye and past the near plane', () => {
     for (const weapon of Object.values(WeaponId))
-      for (const aspect of [16 / 9, 390 / 844]) {
-        const { scene, camera, view } = drawn(weapon, 0, aspect),
+      for (const [aimK, aspect] of [
+        [0, 16 / 9],
+        [1, 16 / 9],
+        [0, 390 / 844],
+        [1, 390 / 844],
+      ]) {
+        const { scene, camera, view } = drawn(weapon, 0, aimK, aspect),
           distances = vertices(scene).map(v => v.distanceTo(camera.position));
         expect(distances.length, weapon).toBeGreaterThan(0);
         expect(Math.max(...distances), weapon).toBeLessThanOrEqual(FAR_MAX_M + 1e-6);
@@ -100,5 +105,29 @@ describe('the first-person gun', () => {
       muzzle = { x: 0, y: 0, z: 0 };
     expect(view.muzzleAt(0, muzzle)).toBe(true);
     expect(muzzle.z).toBeLessThan(camera.position.z - 0.1); // ahead, to the north
+  });
+
+  it('holds the minigun at the hip, rising a little as you aim, and every other gun where it was', () => {
+    const minigun = VIEW_BY_WEAPON[WeaponId.MINIGUN]!,
+      place = { downK: 0, rightK: 0 },
+      rifle = { ...viewPlaceOf(WeaponId.ALGSTUDSARE, 0, place) };
+    expect(viewPlaceOf(WeaponId.MINIGUN, 0, place)).toEqual(minigun.hip);
+    expect(viewPlaceOf(WeaponId.MINIGUN, 1, place)).toEqual(minigun.aim);
+    const half = viewPlaceOf(WeaponId.MINIGUN, 0.5, place).downK;
+    expect(half).toBeCloseTo((minigun.hip.downK + minigun.aim.downK) / 2);
+    expect(minigun.hip.downK).toBeGreaterThan(rifle.downK);
+    expect(minigun.aim.downK).toBeLessThan(minigun.hip.downK);
+    expect(minigun.aim.downK).toBeGreaterThan(rifle.downK); // only a little
+    // 0.15 m below the eye at the fist, as before, at the game's field of view
+    expect(viewPlaceOf(WeaponId.ALGSTUDSARE, 1, place)).toEqual(rifle);
+    expect(rifle.downK * 0.36 * Math.tan(THREE.MathUtils.degToRad(29))).toBeCloseTo(0.15, 2);
+    // on screen too: the minigun's fist drawn lower at the hip than aiming
+    const fistY = (aimK: number) => {
+      const { scene, camera } = drawn(WeaponId.MINIGUN, 0, aimK),
+        holder = scene.children[0];
+      return holder.getWorldPosition(new THREE.Vector3()).project(camera).y;
+    };
+    expect(fistY(0)).toBeLessThan(fistY(1));
+    expect(fistY(0)).toBeGreaterThan(-1); // on the screen
   });
 });
