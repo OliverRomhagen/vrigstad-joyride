@@ -9,6 +9,7 @@ import { col } from '#world/three-legacy';
 import type { PuffLook, PuffPool } from './puffs';
 import { puffsOwed } from './puffs';
 import type { Pose } from './smoothing';
+import { uploadAlso } from './upload-range';
 
 const SKID_N = 600,
   SKID_STEP_M = 0.6; // skid marks kept (the oldest goes first); length of one mark (m)
@@ -118,9 +119,9 @@ export class DriftFx {
     _sq.setFromAxisAngle(_up, Math.atan2(dx, dz));
     _ss.set(1, 1, L);
     skids.setMatrixAt(this.skidI, _m.compose(_sp, _sq, _ss));
+    uploadAlso(skids.instanceMatrix, this.skidI * 16, 16); // only the new mark, not all SKID_N
     this.skidI = (this.skidI + 1) % SKID_N;
     skids.count = Math.min(SKID_N, skids.count + 1); // a ring: the oldest mark goes first
-    skids.instanceMatrix.needsUpdate = true;
     l.x = x;
     l.z = z;
   }

@@ -16,7 +16,7 @@
     "dev": "pnpm --filter ./site dev",
     "build": "pnpm --filter ./site build",
     "preview": "pnpm --filter ./site preview",
-    "check": "pnpm --filter ./site exec svelte-kit sync && tsc --noEmit && tsc --noEmit -p tsconfig.tests.json && tsc --noEmit -p tsconfig.sim.json && tsc --noEmit -p server/relay/tsconfig.json && tsc --noEmit -p server/media/tsconfig.json && biome check --error-on-warnings && fallow dead-code",
+    "check": "pnpm --filter ./site exec svelte-kit sync && tsc --noEmit && tsc --noEmit -p tsconfig.tests.json && tsc --noEmit -p tsconfig.sim.json && tsc --noEmit -p server/relay/tsconfig.json && tsc --noEmit -p server/media/tsconfig.json && pnpm --filter ./site exec svelte-check --tsconfig ./tsconfig.json && biome check --error-on-warnings && fallow dead-code",
     "format": "biome check --write",
     "data": "python3 tools/process.py data/raw data/vrigstad.json",
     "data:report": "node tools/streetscape-report.mjs",
@@ -44,7 +44,11 @@
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",
     "@fontsource-variable/saira": "5.3.1",
+    "@fontsource/archivo-black": "5.3.1",
+    "@fontsource/arimo": "5.3.1",
     "@fontsource/barlow": "5.3.0",
+    "@fontsource/caprasimo": "5.3.1",
+    "@fontsource/lobster": "5.3.1",
     "@lucide/svelte": "1.79.0",
     "svelte": "5.59.1",
     "three": "0.187.0"

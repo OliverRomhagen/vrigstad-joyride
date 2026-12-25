@@ -25,7 +25,17 @@ import {
   outbuildingDoors,
 } from '#world/outbuilding-doors';
 import { RoadNetwork } from '#world/roads';
-import { planShopfronts, planSigns, SHOP_MARGIN_M, SHOPFRONT_H_M, signFor } from '#world/signage';
+import { NAMES_BY_WORD } from '#world/sign-names';
+import {
+  planShopfronts,
+  planSigns,
+  SHOP_MARGIN_M,
+  SHOPFRONT_H_M,
+  SIGN_DEPTH_M,
+  type SignStyle,
+  signFor,
+  signLook,
+} from '#world/signage';
 import { makeWorld } from './fixture';
 
 // A street along z = 0 and a 20 x 15 m building south of it (z 5..20, 300 m², 5.5 m high): its north wall is the front.
@@ -82,11 +92,59 @@ describe('signFor', () => {
   });
 });
 
+describe('signLook', () => {
+  const look = (i: number, k: PoiKind, s: string) => signLook({ i, k, s }, signFor({ k, s })?.style as SignStyle);
+  const ids = Array.from({ length: 200 }, (_, i) => 612268700 + i);
+
+  it('is the same every time, and differs from shop to shop', () => {
+    const looks = ids.map(i => look(i, PoiKind.SHOP, 'hairdresser'));
+    expect(ids.map(i => look(i, PoiKind.SHOP, 'hairdresser'))).toEqual(looks);
+    expect(new Set(looks.map(l => l.layout))).toEqual(new Set(['frame', 'foot', 'mark', 'stripes']));
+    expect(new Set(looks.map(l => l.face)).size).toBeGreaterThan(2);
+    expect(new Set(looks.map(l => l.board)).size).toBeGreaterThan(4);
+  });
+
+  it('gives a mark only to a trade that has one, and three stripes only to a striped sign', () => {
+    for (const i of ids) {
+      const barber = look(i, PoiKind.SHOP, 'hairdresser');
+      expect(barber.mark).toBe(barber.layout === 'mark' ? 'scissors' : null);
+      expect(barber.stripes).toHaveLength(barber.layout === 'stripes' ? 3 : 0);
+      expect(look(i, PoiKind.SHOP, 'sports').layout).not.toBe('mark');
+    }
+  });
+
+  it('signs a pharmacy and a school soberly, in the colour of their kind', () => {
+    for (const i of ids)
+      for (const [k, s] of [
+        [PoiKind.PHARMACY, 'pharmacy'],
+        [PoiKind.SCHOOL, 'school'],
+      ] as const)
+        expect(look(i, k, s)).toMatchObject({ face: 'Arimo', stripes: [], board: signFor({ k, s })?.style.board });
+  });
+});
+
 describe('planSigns', () => {
+  it('signs a shop with an invented name and what it sells', () => {
+    const [florist] = plan([poi(1, PoiKind.SHOP, 'florist', { n: 'Riktiga Blomman' })]);
+    expect(NAMES_BY_WORD.Blommor).toContainEqual({ text: florist.text, small: florist.small });
+    const [library] = plan([poi(1, PoiKind.LIBRARY, 'library')]);
+    expect(library).toMatchObject({ text: 'Bibliotek', small: null });
+  });
+
+  it('gives names only to the signs it puts up, so a trade twice on one building takes one name', () => {
+    // as many barbers as there are barbers' names in the first building, one sign between them, and one more next door
+    const many = NAMES_BY_WORD.Frisör!.length,
+      barbers = Array.from({ length: many }, (_, i) => poi(i + 1, PoiKind.SHOP, 'hairdresser')),
+      nextDoor = poi(many + 1, PoiKind.SHOP, 'hairdresser', { x: 25, b: 1 }),
+      signs = plan([...barbers, nextDoor], [house(-10, 5, 20, 15), house(15, 5, 20, 15)]);
+    expect(signs).toHaveLength(2);
+    for (const sign of signs) expect(NAMES_BY_WORD.Frisör).toContainEqual({ text: sign.text, small: sign.small });
+  });
+
   it('puts the sign on the wall that faces the street, above the windows, scaled to the wall', () => {
     const [sign] = plan([poi(1, PoiKind.PHARMACY, 'pharmacy', { n: 'Apotek Riktigt', br: 'Kedjan' })]);
     expect(sign).toMatchObject({ text: 'Apotek', nx: 0, nz: -1 });
-    expect(sign.z).toBeCloseTo(5 - 0.08, 5);
+    expect(sign.z).toBeCloseTo(5 - SIGN_DEPTH_M, 5);
     expect(sign.x).toBeCloseTo(0, 5);
     expect(sign.y).toBeGreaterThan(2.4); // over the ground floor's windows, which end 2.15 m above the base
     expect(sign.y + sign.h / 2).toBeLessThan(5.5);
@@ -151,14 +209,14 @@ describe('planSigns', () => {
     expect(planSigns(data, new Heightfield(data), new RoadNetwork(data, new Heightfield(data)))).toEqual([]);
   });
 
-  it('shares a facade between businesses without overlap, and one word once', () => {
+  it('shares a facade between businesses without overlap, and one trade once', () => {
     const signs = plan([
       poi(1, PoiKind.PHARMACY, 'pharmacy'),
       poi(2, PoiKind.CAFE, 'cafe'),
       poi(3, PoiKind.CAFE, 'ice_cream', { n: 'Annat' }),
       poi(4, PoiKind.CAFE, 'cafe'), // a second Café: one sign
     ]);
-    expect(signs.map(s => s.text)).toEqual(['Apotek', 'Café', 'Glass']);
+    expect(signs.map(s => s.poi)).toEqual([0, 1, 2]);
     const spans = signs.map(s => [s.x - s.w / 2, s.x + s.w / 2]).sort((a, b) => a[0] - b[0]);
     for (let i = 1; i < spans.length; i++) expect(spans[i][0]).toBeGreaterThanOrEqual(spans[i - 1][1]);
     for (const [a, b] of spans) expect(a >= -10 && b <= 10).toBe(true);
@@ -245,7 +303,7 @@ describe('planSigns', () => {
       [poi(1, PoiKind.SHOP, 'florist'), poi(2, PoiKind.FUEL, 'fuel'), poi(3, PoiKind.CAFE, 'cafe')],
       [house(-4, 5, 6, 10)],
     );
-    expect(signs.map(s => s.text).sort()).toEqual(['Bensin', 'Café']);
+    expect(signs.map(s => s.poi).sort()).toEqual([1, 2]); // the fuel and the café
   });
 });
 
