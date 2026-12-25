@@ -1,6 +1,6 @@
 // Which context each road is in, for what furniture it gets, and where Torget is (#144). Pure: no three.js. The street
 // profile comes from the streetscape's classification (#187), so this doesn't classify streets a second time.
-import { RoadClass, RoadUse, type WorldData } from '#world/data';
+import { RoadClass, RoadUse, torgetLabel, type WorldData } from '#world/data';
 import { pointInPolygon, segmentDistance, signedPolygonArea, vertexCentre } from '#world/polygon';
 import { arcLengths, pointAtArc } from '#world/polyline';
 import type { Point, RoadLine } from '#world/roads';
@@ -32,7 +32,7 @@ export function torgetArea(data: WorldData, roads: { readonly lines: readonly Ro
   const torgetRoads = roads.lines.flatMap((_, ri) => (data.r[ri].n === TORGET_ROAD ? [ri] : []));
   const ring = joinRing(torgetRoads.map(ri => roads.lines[ri].p.slice()));
   if (ring) return withCentre(ring.flat(), torgetRoads, true);
-  const label = data.labels.find(l => l.t === 'Torget');
+  const label = torgetLabel(data);
   if (!label) return null;
   const circle: number[] = [];
   for (let k = 0; k < 16; k++) {
