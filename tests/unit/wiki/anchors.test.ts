@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { headingId } from '../../../wiki/src/lib/anchors';
+import { headingId } from '../../../site/src/lib/anchors';
 
 describe('headingId', () => {
   it('makes an id as GitHub does: lower case, punctuation dropped, spaces to hyphens', () => {

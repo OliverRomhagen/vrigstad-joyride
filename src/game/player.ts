@@ -8,6 +8,8 @@ import { CarMode, drivenByGame } from './cars';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 import type { CarParts } from './sim/car-part-types';
 import { roofRiseOf } from './sim/car-parts';
+import { roofBoxHalfWidthM, roofBoxLengthM } from './sim/parts/roof';
+import { rideOffsetM } from './sim/parts/suspension';
 import type { VehicleSpec } from './sim/vehicle-spec';
 
 export const HOME = { x: -8.9, z: 30.1 }; // Torget: you start here, and the police drop you off here
@@ -237,17 +239,30 @@ export function hop(p: PlayerState, dt: number, jump: boolean, how: Readonly<Hop
 
 /** A car, as standing on it sees it: where its body is (sim/car-body.ts), and how high its top is. */
 export type CarToStandOn = CarBody & {
-  parts?: CarParts; // a roof box is more to stand on (sim/car-parts.ts roofRiseOf)
-  T: Pick<VehicleSpec, 'lengthM' | 'widthM' | 'deckM' | 'roofM' | 'roofRearM' | 'roofFrontM'>;
+  parts?: CarParts; // a roof box is more to stand on, and lowered springs drop the whole body
+  T: Pick<VehicleSpec, 'lengthM' | 'widthM' | 'deckM' | 'roofM' | 'roofRearM' | 'roofFrontM' | 'flatRoof'>;
 };
 
 // m ahead of c's middle that (x, z) is, along its length
 const ahead = (c: CarToStandOn, x: number, z: number) => (x - c.x) * Math.sin(c.h) - (z - c.z) * Math.cos(c.h);
 
-/** How high c's top is at (x, z), in m above the ground: its roof, or its bonnet, boot or load bed. */
+/** How much higher than c's roof its roof box's lid is at (x, z) (m): 0 beside the box, and without one. */
+function boxRiseAt(c: CarToStandOn, x: number, z: number) {
+  const rise = roofRiseOf(c.parts),
+    roof = c.T.flatRoof;
+  if (!rise || !roof) return 0;
+  const back = -ahead(c, x, z) - (roof.zFront + roof.zBack) / 2,
+    across = (x - c.x) * Math.cos(c.h) + (z - c.z) * Math.sin(c.h);
+  return Math.abs(back) <= roofBoxLengthM(roof) / 2 && Math.abs(across) <= roofBoxHalfWidthM(roof) ? rise : 0;
+}
+
+// how high c's bonnet, boot or load bed is (m), as low as its springs set it. A hydraulic hop isn't followed: only the car you sit in hops
+const deckOf = (c: CarToStandOn) => c.T.deckM + rideOffsetM(c.parts);
+
+/** How high c's top is at (x, z), in m above the ground: its roof, or the roof box on it, or its bonnet, boot or load bed. */
 export function carTopAt(c: CarToStandOn, x: number, z: number) {
   const s = ahead(c, x, z);
-  return s >= c.T.roofRearM && s <= c.T.roofFrontM ? c.T.roofM + roofRiseOf(c.parts) : c.T.deckM;
+  return s >= c.T.roofRearM && s <= c.T.roofFrontM ? c.T.roofM + rideOffsetM(c.parts) + boxRiseAt(c, x, z) : deckOf(c);
 }
 
 const _spine = { x: 0, z: 0 };
@@ -279,17 +294,18 @@ export function standOn<C extends CarToStandOn>(
       d = Math.hypot(dx, dz),
       r = bodyRadius(c);
     if (d >= r + PERSON_RADIUS_M + TOUCH_M) continue; // not touching it
-    let top = carTopAt(c, p.x, p.z);
-    if (c === stood && d <= r && p.y < top - LAND_M && p.y >= c.T.deckM - LAND_M && !airborne) {
+    let top = carTopAt(c, p.x, p.z),
+      under = top - boxRiseAt(c, p.x, p.z); // from the roof beside a roof box you step up onto it
+    if (c === stood && d <= r && p.y < under - LAND_M && p.y >= deckOf(c) - LAND_M && !airborne) {
       // on its bonnet or boot, walking into the roof: the windscreen stops you, and you stay on the deck
       const s = ahead(c, p.x, p.z),
         edge = s - c.T.roofRearM < c.T.roofFrontM - s ? c.T.roofRearM - 0.01 : c.T.roofFrontM + 0.01,
         back = edge - s;
       p.x += Math.sin(c.h) * back;
       p.z -= Math.cos(c.h) * back;
-      top = c.T.deckM;
+      top = under = deckOf(c);
     }
-    const standing = d <= r && p.y >= top - LAND_M,
+    const standing = d <= r && p.y >= under - LAND_M,
       climbing = mayClimb && airborne && c !== left && top > p.y && top - p.y <= MANTLE_M;
     if ((!standing && !climbing) || top <= floor) continue;
     if (climbing && d > r - EDGE_IN_M && d > 1e-6) {

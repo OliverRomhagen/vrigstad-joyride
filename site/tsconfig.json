@@ -1,0 +1,34 @@
+{
+  "extends": "$app/tsconfig",
+  "compilerOptions": {
+    "types": [
+      "$app/types",
+      "mdsvex/globals"
+    ],
+    "paths": {
+      "#lib/*": [
+        "./src/lib/*"
+      ],
+      "#game/main": [
+        "./src/game-entry.d.ts"
+      ],
+      "#game/*": [
+        "../src/game/*"
+      ],
+      "#world/*": [
+        "../src/world/*"
+      ],
+      "#data/*": [
+        "../data/*"
+      ],
+      "#fonts/*": [
+        "../src/fonts/*"
+      ]
+    }
+  },
+  "include": [
+    "../src/build.d.ts",
+    "src",
+    "*"
+  ]
+}

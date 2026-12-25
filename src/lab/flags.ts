@@ -21,47 +21,47 @@ export const LAB_EXPERIMENTS = [
   {
     id: 'rapier-drive',
     name: 'Rapier driving',
-    cost: "No download (every player loads the physics engine already); the player's car is a dynamic body in the shared physics world, driven with Rapier's ray-cast vehicle",
+    cost: "A small extra download (every player loads the physics engine already); the player's car is a dynamic body in the shared physics world, driven with Rapier's ray-cast vehicle",
   },
   {
     id: 'multiplayer',
     name: 'Multiplayer',
-    cost: 'Nothing to download: shows the players of other tabs of this browser (?room= names the room), with &net=webrtc a friend you swap invite codes with, or with &net=relay everyone with the link, through our relay server',
+    cost: 'A small extra download: shows the players of other tabs of this browser (?room= names the room), with &net=webrtc a friend you swap invite codes with, or with &net=relay everyone with the link, through our relay server',
   },
   {
     id: 'textures',
     name: 'Generated normal maps: relief on the ground',
-    cost: 'No download; a texture made at start, about 1.3 MB of GPU memory with its mipmaps (a quarter of that on a touch screen), and one more texture read on every pixel of the ground. The ground gets a toon ramp of its own, smooth rather than banded, so the relief shows at any hour',
+    cost: 'A small extra download; a texture made at start, about 1.3 MB of GPU memory with its mipmaps (a quarter of that on a touch screen), and one more texture read on every pixel of the ground. The ground gets a toon ramp of its own, smooth rather than banded, so the relief shows at any hour',
   },
   {
     id: 'heist',
     name: 'Night heist: police who see only where you are lit',
-    cost: 'No download; for each chasing police car, a light lookup and at most one ray through the physics world a step',
+    cost: 'A small extra download; for each chasing police car, a light lookup and at most one ray through the physics world a step',
   },
   {
     id: 'characters',
     name: 'Play as Conny, EPA-lillebror or Kaparen, picked in the character builder',
-    cost: "No download; the character's own body in place of the box person, their effects and a small meter in the HUD. Picking one loads the page again",
+    cost: "A small extra download; the character's own body in place of the box person, their effects and a small meter in the HUD. Picking one loads the page again",
   },
   {
     id: 'rc',
     name: 'RC toys by Torget: a car, a plane with guns and a helicopter, a build mode (B), a ring course and dogfights',
-    cost: "Nothing to download. Always drawn: the ring course's ten rings, one draw call of about 5,800 triangles, and the three toys, about 800 triangles in about 10 draw calls; the aiming cross while you fly. In a room (with multiplayer), the same again for each other player's toys",
+    cost: "A small extra download. Always drawn: the ring course's ten rings, one draw call of about 5,800 triangles, and the three toys, about 800 triangles in about 10 draw calls; the aiming cross while you fly. In a room (with multiplayer), the same again for each other player's toys",
   },
   {
     id: 'powers',
     name: "Powers as items: Conny's rocket, lillebror's sneakers and Kaparen's cloaking bracelet, with ?wear=raketen:3,dojorna:1",
-    cost: "No download; the characters' effects and meters together, on the box person, and a Cloak button on a touch screen",
+    cost: "A small extra download; the characters' effects and meters together, on the box person, and a Cloak button on a touch screen",
   },
   {
     id: 'knallen',
     name: 'Knallen and Dragen on a round of the village by day, and Draugr in the woods by night',
-    cost: 'No download; three more people drawn, about 1,500 triangles each in three draw calls and three shadow draws, and their walks planned once a day',
+    cost: 'A small extra download; three more people drawn, about 1,500 triangles each in three draw calls and three shadow draws, and their walks planned once a day',
   },
   {
     id: 'crews',
     name: 'Crews: EPA-gänget hang behind Hemköp and cruise the village in their gang EPA',
-    cost: 'No download; one more car, and three people drawn in three draw calls each with their shadows',
+    cost: 'A small extra download; one more car, and three people drawn in three draw calls each with their shadows',
   },
   {
     id: 'melee',

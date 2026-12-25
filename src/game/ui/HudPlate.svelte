@@ -1,7 +1,7 @@
 <script lang="ts">
 // A plate in the HUD: a button that shows the key doing the same thing, then what it's for (an icon, a name). For every
 // HUD plate as the HUD moves to Svelte (#51); the weapon and ammo plates are the first. The look, `.plate` and its
-// `kbd`, is in index.html, which the plates still in plain DOM (the menu, the pets) share. Every other attribute and
+// `kbd`, is in the game's page, which the plates still in plain DOM (the menu, the pets) share. Every other attribute and
 // event passes through to the button, and `class` adds to `plate`.
 import type { Snippet } from 'svelte';
 import type { HTMLButtonAttributes } from 'svelte/elements';

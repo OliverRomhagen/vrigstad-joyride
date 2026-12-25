@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { type Car, newCar } from '#game/cars';
 import type { MacroStorage } from '#game/macros';
-import { RANGE_M, RcLab, ToyKind } from '#game/rc-lab';
+import { RcLab } from '#game/rc-lab';
 import { RECORDS_KEY, RecordsStore } from '#game/records-store';
 import { finishLines, spokenTime, stopwatchText } from '#game/ring-course-hud';
 import { RingRun, RunEvent, recordIdOf } from '#game/ring-run';
 import { MISS_PENALTY_S, type RingPoint, TORGET_RINGS } from '#game/sim/ring-course';
+import { RANGE_M, ToyKind } from '#game/sim/toy-kinds';
 import { specFor } from '#game/sim/vehicle-spec';
 
 const DT = 1 / 60;

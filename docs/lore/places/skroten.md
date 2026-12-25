@@ -4,8 +4,8 @@ kind: place
 summary: Plåt-Pelle's scrapyard and workshop by the treatment plant. Sell a car, buy one, mend it and make it yours.
 position: [-451, 1018] # the ring inside the gate, SKROTEN in src/game/places.ts
 tags: [skroten, money, cars, garage]
-facts: [skroten-hours] # wiki/src/lib/game-tables.ts, read from the game's opening hours
-tables: [skroten-cars, skroten-work, car-parts, motocross-parts] # wiki/src/lib/game-tables.ts, read from the game's prices and parts
+facts: [skroten-hours] # site/src/lib/game-tables.ts, read from the game's opening hours
+tables: [skroten-cars, skroten-work, car-parts, motocross-parts] # site/src/lib/game-tables.ts, read from the game's prices and parts
 ---
 
 Skroten is [Plåt-Pelle](../characters/plat-pelle.md)'s scrapyard, at the end of the small road off Växjövägen by the treatment plant. It's open from 8 to 17 by the clock under the street sign, and Pelle does no business with anyone who has the police after them.

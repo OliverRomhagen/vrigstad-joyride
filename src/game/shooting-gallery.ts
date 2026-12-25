@@ -47,7 +47,7 @@ const END_TOAST_S = 5;
 const COUNT_TOAST_S = 0.95;
 /** how long the void line stays (s) */
 const VOID_TOAST_S = 3.5;
-/** how long a "+N" over a hit board lasts (ms): as its pop in index.html, after which it's taken away */
+/** how long a "+N" over a hit board lasts (ms): as its pop in the game's page, after which it's taken away */
 const PLUS_MS = 900;
 
 const _v = new THREE.Vector3();
@@ -421,7 +421,7 @@ export class ShootingGallery {
     }
   }
 
-  // "+N" where (x, y, z) is on screen, rising a little as it fades (index.html), then taken away
+  // "+N" where (x, y, z) is on screen, rising a little as it fades (the game's page), then taken away
   private float(text: string, x: number, y: number, z: number) {
     _v.set(x, y, z).project(this.g.camera);
     if (_v.z > 1) return; // behind the camera

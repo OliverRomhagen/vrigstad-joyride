@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { LINKED_FROM_ID, MAIN_ID } from '../../../wiki/src/lib/anchors';
-import { hasInfobox, kindLabel, type LoreFile, LoreIndex, parseEntry } from '../../../wiki/src/lib/lore-index';
+import { LINKED_FROM_ID, MAIN_ID } from '../../../site/src/lib/anchors';
+import { hasInfobox, kindLabel, type LoreFile, LoreIndex, parseEntry } from '../../../site/src/lib/lore-index';
 
 const rules = { models: new Set(['plat-pelle', 'cat']), tables: new Set(['kiosk']), facts: new Set(['kiosk-hours']) };
 const file = (slug: string, meta: Record<string, unknown>, source = ''): LoreFile => ({ slug, meta, source });

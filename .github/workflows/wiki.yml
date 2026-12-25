@@ -7,7 +7,7 @@ on:
     # game without a wiki that fails, and the live wiki stays behind. main runs it on every push.
     paths:
       - 'docs/**'
-      - 'wiki/**'
+      - 'site/**'
       - 'src/**'
       - 'data/**'
       - 'package.json'
@@ -34,11 +34,11 @@ jobs:
           cache: true
           require-lockfile: true
       # types and Svelte's own checks, which the build doesn't do
-      - run: pnpm --filter ./wiki check
+      - run: pnpm --filter ./site check
       # for the root, as the live site is served at vrigstad-joyride.se/, so the links are checked as they will be served
-      - run: pnpm --filter ./wiki build
+      - run: pnpm --filter ./site build
       # and under a base path, as every PR preview and the playtest are served: the prerender fails on a link that leaves it, such
       # as one written as /wiki/garage instead of through resolve(), which the root build can't tell from a good one
-      - run: pnpm --filter ./wiki build
+      - run: pnpm --filter ./site build
         env:
           BASE_PATH: /pr-preview/pr-0
