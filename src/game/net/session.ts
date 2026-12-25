@@ -4,8 +4,8 @@
 // game's messages and nothing of how they travel, so any connector can carry it. No three.js or DOM here.
 import type { Car } from '#game/cars';
 import { DMG_MAX } from '#game/health';
-import { ToyKind } from '#game/rc-lab';
 import { AMMOS, type Ammo, type AmmoId } from '#game/sim/ammo';
+import { ToyKind } from '#game/sim/toy-kinds';
 import { type GunPart, type ToyBuild, ToySlot } from '#game/sim/toy-parts';
 import { type CarType, NON_TOY_TYPES } from '#game/sim/vehicle-spec';
 import { DEFAULT_ROOM_RULES, isRoomRules, type RoomRules, ToyHits } from './room-rules';

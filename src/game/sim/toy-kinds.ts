@@ -1,0 +1,14 @@
+// The RC toys' kinds and the range of their remotes: kept out of src/game/rc-lab.ts, so multiplayer, which names the
+// toys in its messages, doesn't pull the RC lab's code into its own download (#1267).
+
+/** The toys you can steer. */
+export const ToyKind = { CAR: 'car', PLANE: 'plane', HELI: 'heli' } as const;
+export type ToyKind = (typeof ToyKind)[keyof typeof ToyKind];
+
+/** m from you each toy answers its remote; past it, the signal is lost and the toy carries on alone */
+// the helicopter's is the plane's less a third: it hovers where you can still see which way its nose points
+export const RANGE_M: Readonly<Record<ToyKind, number>> = {
+  [ToyKind.CAR]: 80,
+  [ToyKind.PLANE]: 180,
+  [ToyKind.HELI]: 120,
+};

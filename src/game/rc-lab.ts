@@ -36,6 +36,7 @@ import {
 } from './sim/rc-plane';
 import { aimPoint, type GunShot, type GunTimers, gunShot, newGunTimers, stepGuns, toyShotSeed } from './sim/toy-guns';
 import { downedStick, hitToy, isImmune, stepHits, wornSpec } from './sim/toy-hits';
+import { RANGE_M, ToyKind } from './sim/toy-kinds';
 import {
   aimClimbMaxRad,
   buildToy,
@@ -55,9 +56,6 @@ import { ToyWorkshop } from './toy-workshop';
 
 type Point = { x: number; z: number };
 
-/** The toys you can steer. */
-export const ToyKind = { CAR: 'car', PLANE: 'plane', HELI: 'heli' } as const;
-export type ToyKind = (typeof ToyKind)[keyof typeof ToyKind];
 /** How each toy moves: a build for it must move the same way. */
 const MOTION_OF: Readonly<Record<ToyKind, ToyMotion>> = {
   [ToyKind.CAR]: ToyMotion.ROLLS,
@@ -71,13 +69,6 @@ const REACH_M = 2.2;
 const BEHIND_PLANE_M = 1.5;
 /** m from its stand that the plane still counts as at it, for `go rc` */
 const AT_HOME_M = 0.1;
-/** m from you each toy answers its remote; past it, the signal is lost and the toy carries on alone */
-// the helicopter's is the plane's less a third: it hovers where you can still see which way its nose points
-export const RANGE_M: Readonly<Record<ToyKind, number>> = {
-  [ToyKind.CAR]: 80,
-  [ToyKind.PLANE]: 180,
-  [ToyKind.HELI]: 120,
-};
 /** the share of the range past which the signal starts to break up, shown as fewer bars */
 const SIGNAL_FADE_FROM = 0.8;
 /** s a broken or drowned toy lies where it is before it is back at its stand */

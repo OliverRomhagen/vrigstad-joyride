@@ -18,7 +18,7 @@ The teaser and poster are rendered from the game itself by the scripts in `tools
 
 ## Play
 
-Play it at https://vrigstad-joyride.se/play/, or run `pnpm install && pnpm run build && pnpm run preview` and open the address it prints. It needs WebGL. Opening `dist/play/index.html` from disk doesn't work: the browser won't load the fonts and models beside it over `file://`.
+Play it at https://vrigstad-joyride.se/play/, or run `pnpm install && pnpm run build && pnpm run preview` and open `/play/` at the address it prints. It needs WebGL. Opening `dist/play/index.html` from disk doesn't work: the browser won't load its scripts, fonts and models over `file://`.
 
 | Action | Keyboard | Phone |
 |---|---|---|
@@ -54,7 +54,6 @@ data/raw/          OpenStreetMap extract (osm.json) and one elevation tile (tile
 data/vrigstad.json processed data: buildings, roads, water, land use, 25 m elevation grid
 tools/fetch.sh     re-downloads data/raw from the Overpass API and Mapzen terrain tiles
 tools/process.py   projects and clips the raw data into data/vrigstad.json
-tools/build.mjs    builds both pages with Vite into dist/, each as one HTML file, with its fonts and models beside it
 ```
 
 It needs Node and [pnpm](https://pnpm.io) (`npm i -g pnpm` once; `package.json` pins the version, and pnpm switches to it by itself). Work on it with a dev server, and rebuild after changing anything in `src/`:

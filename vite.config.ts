@@ -3,7 +3,6 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig, type Plugin } from 'vite';
-import { viteSingleFile } from 'vite-plugin-singlefile';
 import type { WorldBounds } from './src/world/data';
 import { insertBuildingEdits, parseBuildingEdits } from './src/world/edits';
 import { insertFurnitureEdits, parseFurnitureEdits } from './src/world/furniture/overrides';
@@ -28,23 +27,9 @@ function buildStamp(): string {
   }
 }
 
-// The fonts (src/fonts/families.ts) stay files beside the page instead of being inlined like every other asset: a browser
-// downloads only the weights a page draws with, while inlined it would download every weight, in both formats.
-// Listed after viteSingleFile and enforced post like it, so it runs after the config hook that inlines everything.
-function fontsAsFiles(): Plugin {
-  return {
-    name: 'fonts-as-files',
-    enforce: 'post',
-    config(config) {
-      config.build ??= {};
-      config.build.assetsInlineLimit = file => !/\.woff2?$/.test(file);
-    },
-  };
-}
-
 // Rapier, the physics engine (src/game/rapier-lab.ts), is a file of its own beside the pages, vendor/rapier.mjs, which
-// the game imports by its address once the page has loaded. Imported the ordinary way it would be inlined into every
-// page, the map's too, and the game would wait for it: Rapier's ready-made build carries its WebAssembly inside it, 4.3 MB (1.65 MB compressed).
+// the game imports by its address once the page has loaded. Imported the ordinary way it would land in the game's
+// chunk, and the game would wait for it: Rapier's ready-made build carries its WebAssembly inside it, 4.3 MB (1.65 MB compressed).
 // Its Apache licence asks that whoever is given Rapier is given the licence too, and its ready-made build has no notice
 // in it, so the package's LICENSE goes out beside it.
 const RAPIER_FILE = 'vendor/rapier.mjs',
@@ -245,20 +230,50 @@ function shareTags(): Plugin {
   };
 }
 
-// The pages live in src/ (index.html is the game, map.html the map). Each page builds to one file in dist/, with
-// everything but the fonts and Rapier inlined, which CI deploys to GitHub Pages (.github/workflows/pages.yml).
+// The pages live in src/ (index.html is the game, map.html the map) and build together into dist/play/, which CI deploys
+// to GitHub Pages under /play/ (.github/workflows/pages.yml). One build for both, so they share one copy of three.js and
+// their common code, and each lab experiment's import() is a chunk of its own, fetched only with its flag on (#1267). base './' makes every address relative to the page, so the same build works
+// at /play/ on the live site and under a preview's folder.
 export default defineConfig({
   root: 'src',
+  base: './',
   define: {
     __BUILD__: JSON.stringify(buildStamp()),
   },
   // keep @license comments, so the bundled three.js keeps the MIT notice its licence asks for
   build: {
-    outDir: '../dist',
+    outDir: '../dist/play',
+    emptyOutDir: true,
     rolldownOptions: {
+      input: {
+        index: fileURLToPath(new URL('./src/index.html', import.meta.url)),
+        map: fileURLToPath(new URL('./src/map.html', import.meta.url)),
+      },
       output: {
         comments: {
           legal: true,
+        },
+        // The shared files are cut by how often they change, so their names stay the same until three.js is upgraded, another
+        // package changes or the map is rebuilt. GitHub Pages still sends them again after every deploy, as it stamps each file
+        // with the deploy's time; a host that lets a browser keep them is #2255.
+        codeSplitting: {
+          groups: [
+            {
+              name: 'three',
+              test: /node_modules[\\/]three[\\/]/,
+              priority: 3,
+            },
+            {
+              name: 'vendor',
+              test: /node_modules[\\/](?!.*@fontsource)/, // not the fonts' CSS, which would make the map load Svelte too
+              priority: 2,
+            },
+            {
+              name: 'world-data',
+              test: /[\\/]data[\\/]vrigstad\.json/,
+              priority: 1,
+            },
+          ],
         },
       },
     },
@@ -266,8 +281,6 @@ export default defineConfig({
   // Svelte for the DOM UI over the canvas (src/game/ui/, #51), never for the scene (ARCHITECTURE.md)
   plugins: [
     svelte(),
-    viteSingleFile(),
-    fontsAsFiles(),
     rapierAsFile(),
     builderSave(),
     siteLabelInTitle(),
