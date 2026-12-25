@@ -71,7 +71,7 @@ import {
   weaponToTakeOut,
   withAmmo,
 } from './sim/loadout';
-import type { PhysicsWorld } from './sim/physics-world';
+import type { PhysicsWorld, StandingTarget } from './sim/physics-world';
 import { HIT_MIN_MS } from './sim/ragdoll';
 import {
   type AimTurn,
@@ -104,6 +104,7 @@ import {
   type ShotWorld,
   scatterSpeed,
   shareOf,
+  shotsHome,
   shouldScatter,
   sight,
   slideCar,
@@ -139,6 +140,7 @@ const SCOPE_FWD_M = 0.3, // the camera sits this far ahead of your middle, clear
   SCOPE_SIGHT_M = 420,
   SCOPE_ON_K = 0.6; // the scope's edge and cross show, and you are hidden, from this far into the aim
 const TARGET_UP_M = 1; // the soft lock aims this far above its target's feet
+const TRAIL_FROM_M = 1; // a homing pea's trail starts this far along its way
 // weapons only their own character holds (PickadollDeps.ownWeapons)
 const OWN_WEAPONS: ReadonlySet<WeaponId> = new Set([WeaponId.TYSTA_TORA, WeaponId.ENTRAHAKEN]);
 const LINE_TIE_M = 1.2, // Entrahaken's line pulls on him this high above his feet: his hands, up the line
@@ -394,11 +396,14 @@ export interface PickadollDeps {
   shake(dmg: number): void; // the camera's jolt, as a crash of `dmg` damage gives it: a blast near you
   holdPicture(seconds: number): void; // a hit pause: the picture holds this long while the game runs on (#1491)
   /** Rapier's world once it has loaded, whose ray casts then find what a shot hits; null without it */
-  readonly physics: Pick<PhysicsWorld, 'castSegment' | 'knockProp' | 'isTarget' | 'isLoose' | 'moversNow'> | null;
+  readonly physics: Pick<
+    PhysicsWorld,
+    'castSegment' | 'knockProp' | 'isTarget' | 'isLoose' | 'moversNow' | 'boardsNow'
+  > | null;
   /** the model of the range target that is prop i, which a shot's splat sticks to; null for other props, or without it */
   targetMesh(i: number): Object3D | null;
-  /** a shot met range target i at (x, y, z): true when it scored in a round, which knocks the board down */
-  hitTarget(i: number, x: number, y: number, z: number): boolean;
+  /** a shot from `weapon` met range target i at (x, y, z): true when it scored in a round, which knocks the board down */
+  hitTarget(i: number, x: number, y: number, z: number, weapon: WeaponId): boolean;
   readonly god: boolean; // god mode: the car you drive takes no damage, as in a crash
   // you look from your own eyes: the crosshair is in the middle, aiming stays at your eyes, and the aim's pitch is
   // handed back as you stop, so the view doesn't jump
@@ -540,7 +545,11 @@ export class Pickadoll {
   private readonly crosshair: HTMLElement;
   private readonly scope: HTMLElement; // the scope's dark edge and cross, over the view
   private isScoped = false; // looking through the scope: its edge shows and you are hidden
-  private readonly world: ShotWorld & { cars: RenderedCar[]; movers: { x: number; z: number; down: boolean }[] };
+  private readonly world: ShotWorld & {
+    cars: RenderedCar[];
+    movers: StandingTarget[];
+    boards: StandingTarget[];
+  };
   private readonly hud: WeaponHud; // the Fire, Aim, weapon and ammo buttons, shown once you have a weapon
   private weapon = START_WEAPON;
   private chosenAmmo = 0; // the ammo picked last, in AMMOS; a weapon that doesn't fire it fires its own (ammo)
@@ -619,7 +628,14 @@ export class Pickadoll {
     this.allSlots = DEFAULT_SLOTS.map(l => (l.weapon ? { ...l, weapon: swap(l.weapon) } : l));
     this.slots = ownedSlots(this.allSlots, w => this.owns(w));
     this.ownsWeapon = this.ownedWeapons.length > 0;
-    this.world = { groundAt: g.world.groundAt, collide: g.world.collide, people: g.crowd.npcs, cars: [], movers: [] };
+    this.world = {
+      groundAt: g.world.groundAt,
+      collide: g.world.collide,
+      people: g.crowd.npcs,
+      cars: [],
+      movers: [],
+      boards: [],
+    };
     this.spikeWorld = {
       cars: g.cars,
       people: g.crowd.npcs,
@@ -830,7 +846,6 @@ export class Pickadoll {
     this.drawHud();
   }
 
-  // whether no weapon is out: the weapon out is the one in your hands, so anything else there (the shovel, nothing) is Hands
   /** How far the last shots have kicked the arm up (rad), easing back: the first-person gun kicks with it. */
   get gunKickRad() {
     return this.kickUp;
@@ -841,6 +856,7 @@ export class Pickadoll {
     return this.isScoped;
   }
 
+  // whether no weapon is out: the weapon out is the one in your hands, so anything else there (the shovel, nothing) is Hands
   private get holstered(): boolean {
     return this.g.inventory.held !== WEAPONS[this.weapon].id;
   }
@@ -1292,8 +1308,10 @@ export class Pickadoll {
     this.sittingIn = car;
     this.world.passCar = car;
     const { physics } = this.g;
-    if (physics) physics.moversNow(this.world.movers);
-    else this.world.movers.length = 0;
+    if (physics) {
+      physics.moversNow(this.world.movers);
+      physics.boardsNow(this.world.boards);
+    } else this.world.movers.length = this.world.boards.length = 0;
     if (physics !== this.castThrough) {
       this.castThrough = physics;
       this.world.cast = physics ? physicsCast(physics, this.world) : undefined;
@@ -1534,6 +1552,12 @@ export class Pickadoll {
         { x, y, z } = s; // where it was when the frame began
       this.world.passCar = s.from;
       const step = stepShot(s, dt, this.world, this.hit);
+      // a homing pea leaves a short trail along the way it flew, so its curve shows: to where it hit, on a hit. None
+      // in its first metre, which in first person is before your eyes, where solid balls would block the view
+      if (step !== ShotStep.GONE && shotsHome(s.weapon) && s.ageS * Math.hypot(s.vx, s.vy, s.vz) > TRAIL_FROM_M) {
+        const to = step === ShotStep.HIT ? this.hit : s;
+        fx.trail(x, y, z, to.x, to.y, to.z, this.radiusOf(s), this.flightColourOf(s));
+      }
       // your RC plane's shot, through another player's plane on its way: it is taken there, and lands nowhere else
       if (s.fromToy && s.isMine && step !== ShotStep.GONE && this.toyShotHit(s, x, y, z, step === ShotStep.HIT)) {
         this.spareShots.push(s);
@@ -2379,7 +2403,7 @@ export class Pickadoll {
         board = isTarget ? this.g.targetMesh(hit.target) : null;
       if (splat && board) fx.splatOn(board, hit, splatM, colour, s.seed);
       // a board that scores in a round goes down whatever hit it, gegga too: the hit has to show. Only yours score
-      const scored = isTarget && s.isMine && this.g.hitTarget(hit.target, hit.x, hit.y, hit.z),
+      const scored = isTarget && s.isMine && this.g.hitTarget(hit.target, hit.x, hit.y, hit.z, weapon.id),
         pushNs = scored ? Math.max(knockbackNs, TARGET_FALL_NS) : knockbackNs;
       movedProp = !isTarget || scored || fellsTarget(knockbackNs) || !!this.g.physics?.isLoose(hit.target);
       if (movedProp)

@@ -7,7 +7,7 @@ import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './car
 import { GUN_BUILDS, gunTraits } from './gun-builds';
 import { type GunStats, gunStats } from './gun-stats';
 import { type Home, type HomingSpec, lockHome, steerHome } from './homing';
-import { SurfaceKind } from './physics-world';
+import { type StandingTarget, SurfaceKind } from './physics-world';
 import { shotOf } from './splat';
 
 // the ids live in weapon-id.ts, so the builds can name them while the weapons read the builds (gunTraits)
@@ -242,6 +242,8 @@ export const WEAPONS = [
 
 /** how each weapon's shots home, from its build's parts, by index in WEAPONS: none for most */
 const HOMING_BY_WEAPON: readonly (HomingSpec | undefined)[] = WEAPONS.map(w => gunTraits(GUN_BUILDS[w.id]).homing);
+/** whether the shots of the weapon at `weapon` in WEAPONS home on a target: the Guldärtpuffran's peas */
+export const shotsHome = (weapon: number) => HOMING_BY_WEAPON[weapon] !== undefined;
 
 export const GRAVITY_MS2 = 9.8;
 // a scatter: a shot splits into smaller ones near a target, or at the top of a lob, and they rain on from there
@@ -313,7 +315,9 @@ export interface ShotWorld {
   /** the car in `cars` whose body is passed through: the one a shot left, which stepShot keeps only until it first bounces; null for none */
   passCar?: CarBody | null;
   /** the range's moving targets where they are now, in MOVING_TARGETS' order, which a homing shot follows; none without a physics world */
-  movers?: readonly { x: number; z: number; down: boolean }[];
+  movers?: readonly StandingTarget[];
+  /** the range's standing boards, in rangeTargets()' order, and whether each is knocked over, which a homing shot skips */
+  boards?: readonly StandingTarget[];
   /**
    * What the straight line from (x0, y0, z0) to (x1, y1, z1) meets first, written to `out`, or null: a physics world's
    * ray cast (Rapier's, shot-physics.ts). With it, shots and the line of sight ask it instead of the checks below,
