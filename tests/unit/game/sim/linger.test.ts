@@ -64,16 +64,26 @@ describe('lingering through a stay', () => {
   });
 
   it('never jumps or turns in a blink, nor leaves their side, whatever the stream and the stay', () => {
+    // the worst of each stay, asserted once: an expect per pose, 240 000 of them, took about 2 s alone and timed out
+    // under a loaded full run
     for (let seed = 1; seed <= 50; seed++) {
       const ps = poses(ROAMS, { ...STAY, stayS: 300 + seed * 7, leaveH: seed }, seed);
+      let step = 0,
+        turn = 0,
+        nearest = Infinity,
+        west = Infinity;
       for (let i = 1; i < ps.length; i++) {
         const p = ps[i];
-        expect(Math.hypot(p.x - ps[i - 1].x, p.z - ps[i - 1].z)).toBeLessThanOrEqual(0.6 * DT + 1e-9);
-        // a turn to where they look while the way they look itself turns: at most two eased turns' rates at once
-        expect(Math.abs(wrap(p.h - ps[i - 1].h))).toBeLessThanOrEqual(((2 * Math.PI * 1.5) / ROAMS.turnS) * DT + 1e-9);
-        expect(Math.hypot(p.x, p.z)).toBeGreaterThan(0.6);
-        expect(p.x).toBeGreaterThan(0);
+        step = Math.max(step, Math.hypot(p.x - ps[i - 1].x, p.z - ps[i - 1].z));
+        turn = Math.max(turn, Math.abs(wrap(p.h - ps[i - 1].h)));
+        nearest = Math.min(nearest, Math.hypot(p.x, p.z));
+        west = Math.min(west, p.x);
       }
+      expect(step).toBeLessThanOrEqual(0.6 * DT + 1e-9);
+      // a turn to where they look while the way they look itself turns: at most two eased turns' rates at once
+      expect(turn).toBeLessThanOrEqual(((2 * Math.PI * 1.5) / ROAMS.turnS) * DT + 1e-9);
+      expect(nearest).toBeGreaterThan(0.6);
+      expect(west).toBeGreaterThan(0);
     }
   });
 

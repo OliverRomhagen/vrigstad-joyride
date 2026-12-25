@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { HouseMeshes, type HouseMeshOptions } from '#game/render/house-meshes';
 import { drawOutbuildingDoor } from '#game/render/outbuilding-door-mesh';
+import { WINDOW_W_M } from '#world/building-doors';
+import { WINDOW_TILE_M, windowRun } from '#world/buildings';
 import { WORLD_CHUNK_M } from '#world/chunks';
 import { BuildingKind, type WorldData } from '#world/data';
 import { rotateFootprint } from '#world/edits';
 import { Heightfield } from '#world/heightfield';
-import { type OutbuildingDoor, OutbuildingDoorKind } from '#world/outbuilding-doors';
+import { OUTBUILDING_FRAME_M, type OutbuildingDoor, OutbuildingDoorKind } from '#world/outbuilding-doors';
 import { makeRnd } from '#world/random';
 import { col } from '#world/three-legacy';
 import { makeWorld, square } from '../../world/fixture';
@@ -137,6 +139,21 @@ describe('HouseMeshes', () => {
       expect(west[1]).toBeLessThan(8);
       expect(east[0]).toBeGreaterThan(10);
       expect(east[0]).toBeLessThan(14);
+    });
+    it('take a window that nearly touches their frame too, and leave the one 20 cm from it (#2327)', () => {
+      const workshop: Building = { p: [0, 0, 30, 0, 30, 10, 0, 10], h: 5, k: BuildingKind.OTHER },
+        { start, tile } = windowRun(30, false)!,
+        mid = start + 2.5 * tile, // the third window's middle
+        edge = mid + (WINDOW_W_M * tile) / WINDOW_TILE_M / 2;
+      const isDrawn = (gapM: number) => {
+        const x = edge + gapM + OUTBUILDING_FRAME_M + 4 / 2,
+          loading = { ...door, kind: OutbuildingDoorKind.LOADING, widthM: 4, x };
+        return painted(drawn([workshop], { outbuildingDoorsAt: () => [loading] }).meshes, 1.5).some(
+          ([x0, x1]) => x0 < mid && x1 > mid,
+        );
+      };
+      expect(isDrawn(0.1)).toBe(false);
+      expect(isDrawn(0.2)).toBe(true);
     });
     it('share one colour on a building with several loading doors', () => {
       const two = [2, 8].map(x => ({ ...door, kind: OutbuildingDoorKind.LOADING, x }));
