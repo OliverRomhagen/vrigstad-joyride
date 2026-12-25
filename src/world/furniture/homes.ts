@@ -1,7 +1,7 @@
 // What a house has at its street (#305): a mailbox at the property line, wheelie bins against the wall facing the
 // street, a shared mailbox stand in the outskirts, and a street cabinet in the verge now and then. Pure: no three.js.
 // Artistic values, not a survey of Vrigstad. houses.ts works out which street each house fronts.
-import { doorRoll, doorStreets, frontDoor, hasHouseTrim, STOOP_W_M } from '#world/building-doors';
+import { doorRoll, doorStreets, type FrontDoor, frontDoor, hasHouseTrim, STOOP_W_M } from '#world/building-doors';
 import { forEachBuilding } from '#world/buildings';
 import { ROAD_WIDTH_M, RoadClass } from '#world/data';
 import { OUTBUILDING_FRAME_M, outbuildingDoors } from '#world/outbuilding-doors';
@@ -10,7 +10,7 @@ import { hash01 } from '#world/random';
 import { planShopfronts } from '#world/signage';
 import { FURNITURE, type FurnitureModelId } from './definitions';
 import { type HouseFront, houseFronts } from './houses';
-import { byOrder, type Candidate, heading, jitterRad, type Placer } from './placer';
+import { byOrder, type Candidate, type FurnitureInput, heading, jitterRad, type Placer } from './placer';
 
 /** the property line, where the mailbox stands: this far past a sidewalk's outer edge (m) */
 export const HOUSE_PAST_SIDEWALK_M = 0.3;
@@ -187,25 +187,40 @@ function binsAt(f: HouseFront, wall: Wall, doors: readonly DoorSpot[]): Candidat
   });
 }
 
-/** The doors of each building that has any, by its outline: where world/building-doors.ts and outbuilding-doors.ts put them. */
-function doorSpots({ data, input }: Placer, fronts: readonly HouseFront[]) {
-  const streetOf = doorStreets(data, input.roads, fronts);
+/**
+ * The doors of each building that has any, by its outline: where world/building-doors.ts and outbuilding-doors.ts put
+ * them. `fronts` holds each house's front door; a garage, a shed, a barn or a workshop has its own doors instead, in `spots`.
+ */
+function buildingDoors(
+  input: Pick<FurnitureInput, 'data' | 'roads' | 'heightfield' | 'outbuildingDoorsAt'>,
+  streetFronts?: readonly HouseFront[],
+) {
+  const { data } = input;
+  const streetOf = doorStreets(data, input.roads, streetFronts);
   const outbuildingDoorsOf = input.outbuildingDoorsAt ?? outbuildingDoors(data, input.roads);
-  const doors = new Map<readonly number[], DoorSpot[]>();
+  const fronts = new Map<readonly number[], FrontDoor>();
+  const spots = new Map<readonly number[], DoorSpot[]>();
   forEachBuilding(data, input.heightfield, (shape, index) => {
     if (!hasHouseTrim(shape)) return;
     const own = outbuildingDoorsOf(shape, index);
     if (own) {
-      doors.set(
+      spots.set(
         shape.building.p,
         own.map(d => ({ x: d.x, z: d.z, halfWidthM: d.widthM / 2 + OUTBUILDING_FRAME_M })),
       );
       return;
     }
     const door = frontDoor(shape, streetOf(shape.building.p, index), doorRoll(shape));
-    if (door) doors.set(shape.building.p, [{ x: door.x, z: door.z, halfWidthM: STOOP_W_M / 2 }]);
+    if (!door) return;
+    fronts.set(shape.building.p, door);
+    spots.set(shape.building.p, [{ x: door.x, z: door.z, halfWidthM: STOOP_W_M / 2 }]);
   });
-  return doors;
+  return { fronts, spots };
+}
+
+/** The front door of each house that has one, by its outline: the game draws them where world/building-doors.ts puts them. */
+export function frontDoors(input: Parameters<typeof buildingDoors>[0], streetFronts?: readonly HouseFront[]) {
+  return buildingDoors(input, streetFronts).fronts;
 }
 
 /**
@@ -213,7 +228,7 @@ function doorSpots({ data, input }: Placer, fronts: readonly HouseFront[]) {
  * none: that wall is mostly glass and its entrance, and a shop's bins stand round the back.
  */
 function wheelieBins(placer: Placer, fronts: readonly HouseFront[]) {
-  const doors = doorSpots(placer, fronts);
+  const doors = buildingDoors(placer.input, fronts).spots;
   const { data, input } = placer,
     shops = new Set<readonly number[]>(
       planShopfronts(data, input.heightfield, input.roads).map(f => data.b[f.building].p),

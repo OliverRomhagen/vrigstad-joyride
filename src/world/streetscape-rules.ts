@@ -20,7 +20,9 @@ import type { StreetscapeOverride } from './streetscape-overrides';
 
 /** mapped: OSM says it and where; derived: OSM says it exists, defaults fill the rest; inferred: a rule guessed it */
 export type Source = 'mapped' | 'derived' | 'inferred';
-export type Profile = 'centre' | 'residential' | 'outskirts';
+/** what kind of street it is, by where it runs and how built up it is */
+export const Profile = { CENTRE: 'centre', RESIDENTIAL: 'residential', OUTSKIRTS: 'outskirts' } as const;
+export type Profile = (typeof Profile)[keyof typeof Profile];
 
 // Game-design defaults, not claims about Vrigstad; mapped values win.
 /** sidewalk width by profile (m) */
@@ -249,14 +251,14 @@ function profileOf(data: WorldData, road: RoadLine, density: number): Profile {
   const torget = data.labels.find(l => l.t === 'Torget');
   const [mx, mz] = midpoint(road.p);
   if (torget && Math.hypot(mx - torget.x, mz - torget.z) <= CENTRE_RADIUS_M && density >= CENTRE_DENSITY)
-    return 'centre';
-  if (density >= RESIDENTIAL_DENSITY) return 'residential';
-  for (const l of data.l) if (l.k === LandUse.RESIDENTIAL && pointInPolygon(l.p, mx, mz)) return 'residential';
-  return 'outskirts';
+    return Profile.CENTRE;
+  if (density >= RESIDENTIAL_DENSITY) return Profile.RESIDENTIAL;
+  for (const l of data.l) if (l.k === LandUse.RESIDENTIAL && pointInPolygon(l.p, mx, mz)) return Profile.RESIDENTIAL;
+  return Profile.OUTSKIRTS;
 }
 
-const defaultWidth = (profile: Profile) => (profile === 'centre' ? SIDEWALK_CENTRE_M : SIDEWALK_RESIDENTIAL_M);
-const defaultCurb = (profile: Profile) => (profile === 'centre' ? CURB_CENTRE_M : CURB_RESIDENTIAL_M);
+const defaultWidth = (profile: Profile) => (profile === Profile.CENTRE ? SIDEWALK_CENTRE_M : SIDEWALK_RESIDENTIAL_M);
+const defaultCurb = (profile: Profile) => (profile === Profile.CENTRE ? CURB_CENTRE_M : CURB_RESIDENTIAL_M);
 /** an untagged sidewalk is asphalt, like the street beside it, in the centre too (#679); a tagged surface wins */
 const DEFAULT_SIDEWALK_SURFACE = Surface.ASPHALT;
 
@@ -297,7 +299,7 @@ export function classifyStreetscape(
     const key = wayKey(data, ri);
     const use = r.s ?? RoadUse.NONE;
     const carriageway = road.c <= RoadClass.SERVICE && use !== RoadUse.SIDEWALK && use !== RoadUse.CROSSING;
-    const out: StreetSides = { profile: 'outskirts', left: blank(), right: blank(), streetTrees: false };
+    const out: StreetSides = { profile: Profile.OUTSKIRTS, left: blank(), right: blank(), streetTrees: false };
     // a bridge carries its own walkways and edge beams (#238): no pavement, parking or trees on a deck
     if (!carriageway || r.br) return out;
 
@@ -305,7 +307,7 @@ export function classifyStreetscape(
     const override = r.i !== undefined ? overrides[r.i] : undefined;
     const profile = override?.profile ?? profileOf(data, road, f.perHundred);
     out.profile = profile;
-    const verge = override?.verge ?? (profile === 'residential' && hash01(key, 'verge') < VERGE_SHARE);
+    const verge = override?.verge ?? (profile === Profile.RESIDENTIAL && hash01(key, 'verge') < VERGE_SHARE);
     const sides: [SideSpec, SideSpec] = [out.left, out.right];
 
     sides.forEach((side, k) => {
@@ -339,8 +341,8 @@ export function classifyStreetscape(
       !override?.sidewalk?.[k ? 'right' : 'left'] &&
       (r.sw?.[k] ?? SideState.UNKNOWN) === SideState.UNKNOWN &&
       sides[k].sidewalk !== 'separate';
-    if (road.c <= RoadClass.STREET && use === RoadUse.NONE && profile !== 'outskirts') {
-      if (profile === 'centre') {
+    if (road.c <= RoadClass.STREET && use === RoadUse.NONE && profile !== Profile.OUTSKIRTS) {
+      if (profile === Profile.CENTRE) {
         for (const k of [0, 1])
           if (unknown(k)) Object.assign(sides[k], present(profile, 0, Surface.UNKNOWN, 'inferred', false));
       } else {
@@ -349,7 +351,7 @@ export function classifyStreetscape(
         if (unknown(k)) Object.assign(sides[k], present(profile, 0, Surface.UNKNOWN, 'inferred', verge));
       }
     }
-    out.streetTrees = profile === 'residential' && sides.some(s => s.vergeM >= VERGE_M);
+    out.streetTrees = profile === Profile.RESIDENTIAL && sides.some(s => s.vergeM >= VERGE_M);
     return out;
   });
 }

@@ -4,9 +4,10 @@
 // bent towards the crown's middle, so the light and the cel-shaded bands read one crown, not a pile of balls.
 import '#world/three-legacy';
 import * as THREE from 'three';
+import { GardenShrub } from '#world/gardens';
 import { hash01 } from '#world/random';
 import { TreeArchetype } from '#world/vegetation';
-import { VegetationColour } from '#world/vegetation-palette';
+import { GARDEN_ACCENTS, VegetationColour } from '#world/vegetation-palette';
 
 export const DetailLevel = { NEAR: 0, MEDIUM: 1, FAR: 2 } as const;
 export type DetailLevel = (typeof DetailLevel)[keyof typeof DetailLevel];
@@ -41,9 +42,29 @@ interface Shape {
   trunkR: number;
   crown: VegetationColour;
   bark: VegetationColour;
+  /** the lobes themselves, for a shape drawn by hand instead of rolled from the ranges above */
+  lobes?: readonly Lobe[];
+  /** in bloom, in the template's accent (addBlooms) */
+  blooms?: boolean;
 }
 
-const SHAPES: Record<TreeArchetype | 'shrubs', Shape> = {
+/** A garden's shrub: its lobes by hand, no trunk. */
+const gardenShape = (squash: number, crown: VegetationColour, lobes: readonly Lobe[], blooms = false): Shape => ({
+  around: lobes.length,
+  out: [0, 0],
+  y: [0, 0],
+  r: [0, 0],
+  top: null,
+  squash,
+  trunkM: 0,
+  trunkR: 0,
+  crown,
+  bark: VegetationColour.BARK,
+  lobes,
+  blooms,
+});
+
+const SHAPES: Record<TreeArchetype | GardenShrub | 'shrubs', Shape> = {
   // a thick trunk, spreading branches, a wide flat-bottomed crown 9-13 m across
   [TreeArchetype.BROAD]: {
     around: 4,
@@ -96,6 +117,35 @@ const SHAPES: Record<TreeArchetype | 'shrubs', Shape> = {
     crown: VegetationColour.SHRUB,
     bark: VegetationColour.BARK,
   },
+  // a mound 1.2 m across and 0.8 m high
+  [GardenShrub.ROUND]: gardenShape(0.95, VegetationColour.SHRUB, [
+    { x: 0, y: 0.42, z: 0, r: 0.42 },
+    { x: 0.24, y: 0.28, z: 0.14, r: 0.32 },
+    { x: -0.2, y: 0.26, z: -0.18, r: 0.31 },
+  ]),
+  // low and spreading, 1.8 × 0.7 m
+  [GardenShrub.WIDE]: gardenShape(0.75, VegetationColour.SHRUB_SAGE, [
+    { x: -0.5, y: 0.25, z: 0.06, r: 0.42 },
+    { x: 0.08, y: 0.34, z: -0.1, r: 0.47 },
+    { x: 0.56, y: 0.22, z: 0.1, r: 0.37 },
+  ]),
+  // a juniper's spindle, 0.6 × 1.7 m
+  [GardenShrub.UPRIGHT]: gardenShape(1.9, VegetationColour.SHRUB_JUNIPER, [
+    { x: 0, y: 0.5, z: 0, r: 0.34 },
+    { x: 0.03, y: 0.95, z: 0.02, r: 0.28 },
+    { x: 0, y: 1.35, z: 0, r: 0.19 },
+  ]),
+  // 1.2 × 1.1 m, its upper side in bloom
+  [GardenShrub.FLOWERING]: gardenShape(
+    0.95,
+    VegetationColour.SHRUB_BLOOM,
+    [
+      { x: 0, y: 0.58, z: 0, r: 0.52 },
+      { x: 0.28, y: 0.36, z: 0.16, r: 0.37 },
+      { x: -0.3, y: 0.38, z: -0.1, r: 0.35 },
+    ],
+    true,
+  ),
 };
 
 /** A tree's trunk radius at its foot at scale 1, as its models draw it (m): what the tree trunks collide with (tree-trunks.ts). */
@@ -115,10 +165,11 @@ const FAR_GROW = 1.15;
 
 const lerp = (range: readonly [number, number], t: number) => range[0] + (range[1] - range[0]) * t;
 
-/** The lobes of an archetype's template (null archetype: a shrub cluster), the same at every level. */
-export function lobesOf(archetype: TreeArchetype | null, template: number): Lobe[] {
+/** The lobes of an archetype's or a garden shrub's template (null: a wild shrub cluster), the same at every level. */
+export function lobesOf(archetype: TreeArchetype | GardenShrub | null, template: number): readonly Lobe[] {
   const kind = archetype ?? 'shrubs';
   const s = SHAPES[kind];
+  if (s.lobes) return s.lobes;
   const h = (i: number, what: string) => hash01('tree', kind, template, i, what);
   const lobes: Lobe[] = [];
   const turn = h(0, 'turn') * Math.PI * 2;
@@ -135,17 +186,70 @@ export function lobesOf(archetype: TreeArchetype | null, template: number): Lobe
   return lobes;
 }
 
+/** a flowering shrub's blossoms: this many on each facet that isn't on its underside, this big from the middle to a corner (m) */
+const BLOOMS_PER_FACET = 4;
+const BLOOM_R_M = [0.05, 0.085] as const;
+/** a blossom stands this far off its facet, so the two don't flicker into each other (m) */
+const BLOOM_OFF_M = 0.012;
+
 /**
- * The model of an archetype's template (null archetype: a shrub cluster) at a level: position, normal and colour,
+ * Scatters blossoms, each a small triangle, over the facets between two places in a crown's arrays. Loose triangles
+ * rather than facets painted in the accent: those are as big as a football's patches, and read as one.
+ */
+function addBlooms(
+  { pos, nor, rgb }: { pos: number[]; nor: number[]; rgb: number[] },
+  from: number,
+  to: number,
+  accent: THREE.Color,
+) {
+  const [a, b, d, normal, along, across, at] = Array.from({ length: 7 }, () => new THREE.Vector3());
+  for (let f = from; f < to; f += 9) {
+    a.fromArray(pos, f);
+    b.fromArray(pos, f + 3).sub(a);
+    d.fromArray(pos, f + 6).sub(a);
+    normal.crossVectors(b, d).normalize();
+    if (normal.y < -0.35) continue;
+    along.copy(b).normalize();
+    across.crossVectors(normal, along);
+    for (let k = 0; k < BLOOMS_PER_FACET; k++) {
+      const h = (what: string) => hash01('bloom', f, k, what);
+      // anywhere on the facet, a little in from its edges
+      let [u, v] = [h('u'), h('v')];
+      if (u + v > 1) [u, v] = [1 - u, 1 - v];
+      at.copy(a)
+        .addScaledVector(b, 0.08 + u * 0.76)
+        .addScaledVector(d, 0.08 + v * 0.76)
+        .addScaledVector(normal, BLOOM_OFF_M);
+      const r = BLOOM_R_M[0] + h('r') * (BLOOM_R_M[1] - BLOOM_R_M[0]);
+      const shade = 0.88 + h('shade') * 0.12;
+      for (let i = 0; i < 3; i++) {
+        const turn = (h('turn') + i / 3) * Math.PI * 2;
+        const [x, y] = [Math.cos(turn) * r, Math.sin(turn) * r];
+        pos.push(
+          at.x + along.x * x + across.x * y,
+          at.y + along.y * x + across.y * y,
+          at.z + along.z * x + across.z * y,
+        );
+        // lit as the facet it stands on
+        nor.push(nor[f], nor[f + 1], nor[f + 2]);
+        rgb.push(accent.r * shade, accent.g * shade, accent.b * shade);
+      }
+    }
+  }
+}
+
+/**
+ * The model of an archetype's or a garden shrub's template (null: a wild shrub cluster) at a level: position, normal and colour,
  * non-indexed. `colour` gives each palette token as the page's materials take it (linear for the game).
  */
 export function vegetationModel(
-  archetype: TreeArchetype | null,
+  archetype: TreeArchetype | GardenShrub | null,
   template: number,
   level: DetailLevel,
   colour: (token: VegetationColour) => THREE.Color,
 ): THREE.BufferGeometry {
   const s = SHAPES[archetype ?? 'shrubs'];
+  const isTree = s.trunkM > 0;
   const lobes = lobesOf(archetype, template);
   const pos: number[] = [];
   const nor: number[] = [];
@@ -167,11 +271,12 @@ export function vegetationModel(
   // shrub clusters show one mass from afar
   const far = level === DetailLevel.FAR;
   const masses =
-    far && !archetype
+    far && !isTree
       ? [{ x: cx, y: cy * 0.8, z: cz, r: Math.max(...lobes.map(l => Math.hypot(l.x - cx, l.z - cz) + l.r)) }]
       : lobes;
   const crownColour = colour(s.crown);
   const dust = colour(VegetationColour.CROWN_DUST);
+  const accent = colour(GARDEN_ACCENTS[template % GARDEN_ACCENTS.length]);
   const c = new THREE.Color();
   const n = new THREE.Vector3();
   const out = new THREE.Vector3();
@@ -179,17 +284,18 @@ export function vegetationModel(
   for (const [li, l] of masses.entries()) {
     const unit =
       level === DetailLevel.NEAR
-        ? new THREE.IcosahedronGeometry(1, archetype ? 1 : 0)
-        : level === DetailLevel.MEDIUM && archetype
+        ? new THREE.IcosahedronGeometry(1, isTree ? 1 : 0)
+        : level === DetailLevel.MEDIUM && isTree
           ? new THREE.IcosahedronGeometry(1, 0)
           : new THREE.OctahedronGeometry(far ? FAR_GROW : 1, 0);
     const p = unit.getAttribute('position');
+    const first = pos.length;
     for (let i = 0; i < p.count; i++) {
       let ux = p.getX(i);
       let uy = p.getY(i);
       let uz = p.getZ(i);
       const len = Math.hypot(ux, uy, uz);
-      if (level === DetailLevel.NEAR && archetype) {
+      if (level === DetailLevel.NEAR && isTree) {
         // the same bump wherever this corner appears, so the faces that share it stay joined
         const k = (1 + (hash01('bump', li, ux.toFixed(3), uy.toFixed(3), uz.toFixed(3)) - 0.5) * 2 * BUMP) / len;
         ux *= k;
@@ -218,6 +324,7 @@ export function vegetationModel(
       rgb.push(c.r, c.g, c.b);
     }
     unit.dispose();
+    if (s.blooms && level === DetailLevel.NEAR) addBlooms({ pos, nor, rgb }, first, pos.length, accent);
   }
 
   // the trunk, and on a near tree a branch up to each side lobe; from afar a three-sided trunk, so no crown floats

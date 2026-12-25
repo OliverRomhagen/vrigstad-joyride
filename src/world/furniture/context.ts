@@ -4,7 +4,7 @@ import { RoadClass, RoadUse, type WorldData } from '#world/data';
 import { pointInPolygon, segmentDistance, signedPolygonArea, vertexCentre } from '#world/polygon';
 import { arcLengths, pointAtArc } from '#world/polyline';
 import type { Point, RoadLine } from '#world/roads';
-import type { StreetSides } from '#world/streetscape-rules';
+import { Profile, type StreetSides } from '#world/streetscape-rules';
 import type { FurnitureContext } from './definitions';
 
 /** Torget is mapped as one pedestrian area, which tools/process.py writes as road pieces with this name */
@@ -110,9 +110,9 @@ export function roadContexts(
     const carriageway = road.c <= RoadClass.STREET && !beside;
     if (torget && distanceToArea(torget.ring, mx, mz) <= TORGET_REACH_M) return carriageway ? 'centre' : 'torget'; // the streets round the square are the centre's, and keep their lamps
     if (!carriageway) return 'outer';
-    const profile = sides[ri]?.profile ?? 'outskirts';
-    if (profile === 'centre') return 'centre';
-    if (profile === 'outskirts') return 'outer';
+    const profile = sides[ri]?.profile ?? Profile.OUTSKIRTS;
+    if (profile === Profile.CENTRE) return 'centre';
+    if (profile === Profile.OUTSKIRTS) return 'outer';
     return road.c === RoadClass.STREET ? 'residential' : 'main';
   });
 }

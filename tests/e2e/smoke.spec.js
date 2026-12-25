@@ -377,6 +377,12 @@ test.describe('game (index.html)', () => {
     for (const k of ['hedge', 'picket', 'board', 'wall', 'mesh']) expect(p.boundaryM[k]).toBeGreaterThan(0); // mesh: round industrial land
     for (const k of ['fieldWall', 'roundpole']) expect(p.boundaryM[k]).toBeGreaterThan(0); // along the fields (#305)
     expect(p.meshes).toBeGreaterThan(0);
+    // most of those houses have a garden (#145): shrubs and flower beds, built after the first frame too
+    await expect.poll(async () => (await state(page)).gardens.shrubs).toBeGreaterThan(300);
+    const { gardens: gr } = await state(page);
+    for (const style of ['traditional', 'suburban', 'rural', 'minimal']) expect(gr.gardens[style]).toBeGreaterThan(0);
+    expect(gr.beds).toBeGreaterThan(100);
+    expect(gr.triangles).toBeLessThan(150_000);
     // boxes, fence panels, the chain-link, the roundpole fences' rails, and the fields' walls near and far per 250 m chunk, counted from the origin: x -1100 to 1500 and z -1100 to
     // 1250 touch 12 × 10
     expect(p.meshes).toBeLessThanOrEqual(6 * 12 * 10);
@@ -403,8 +409,11 @@ test.describe('game (index.html)', () => {
     expect(v.chunks).toBeGreaterThan(0);
     await pressStart(page);
     await frames(page, 5);
-    // the chunk round Torget is near the camera, so it shows its near level
-    expect((await state(page)).vegetation.visible.near).toBeGreaterThan(0);
+    // the chunk round Torget is near the camera, so it shows its near level, and the gardens far off are hidden
+    const after = await state(page);
+    expect(after.vegetation.visible.near).toBeGreaterThan(0);
+    expect(after.gardens.visible).toBeGreaterThan(0);
+    expect(after.gardens.visible).toBeLessThan(after.gardens.meshes);
     await page.screenshot({ path: testInfo.outputPath('game-vegetation-debug.png') });
     expect(errors).toEqual([]);
   });
