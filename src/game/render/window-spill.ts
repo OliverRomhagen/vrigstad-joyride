@@ -191,17 +191,15 @@ export class WindowSpill {
           if (share < 1 && share !== last) dims.push({ t: step / steps, share: share * (dims.at(-1)?.share ?? 1) });
           last = share;
         }
-        const rowsAt: number[] = [];
-        for (let r = 0; r <= ROWS; r++) rowsAt.push(Math.min(r / ROWS, step / steps));
-        for (const { t } of dims) rowsAt.push(t, t + DIM_OVER);
-        if (dims.length) rowsAt.sort((a, b) => a - b);
-        return { x, z, dx, dz, dims, rowsAt };
+        return { x, z, dx, dz, dims, end: step / steps };
       });
-      const rows = Math.max(...columns.map(({ rowsAt }) => rowsAt.length)) - 1;
-      rowsByCone.push(rows);
-      for (let r = 0; r <= rows; r++)
-        columns.forEach(({ x, z, dx, dz, dims, rowsAt }, c) => {
-          const t = rowsAt[Math.min(r, rowsAt.length - 1)]; // a column with fewer rows stays at its end
+      // the same rows for every column, or the triangles between a column with a fence and one without would stretch
+      const rowsAt = new Set(Array.from({ length: ROWS + 1 }, (_, r) => r / ROWS));
+      for (const { dims } of columns) for (const { t } of dims) rowsAt.add(t).add(t + DIM_OVER);
+      rowsByCone.push(rowsAt.size - 1);
+      for (const row of [...rowsAt].sort((a, b) => a - b))
+        columns.forEach(({ x, z, dx, dz, dims, end }, c) => {
+          const t = Math.min(row, end);
           let left = 1;
           for (const dim of dims) if (t > dim.t) left = dim.share;
           cut.position.push(x + dx * t, 0, z + dz * t);

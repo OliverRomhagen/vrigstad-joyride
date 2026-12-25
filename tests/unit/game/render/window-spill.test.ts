@@ -100,8 +100,13 @@ describe('WindowSpill', () => {
   });
 
   it('follows the ground past a fence as closely as in the open, wherever the fence stands (#2277)', () => {
-    for (const fence of [-29.7, -28.6, -27.2]) {
-      const { mesh, spill } = build(40, (_x, z, r) => (Math.abs(z - fence) < r ? 0.5 : 1)),
+    const fences: ((x: number, z: number) => number)[] = [
+      ...[-29.7, -28.6, -27.2].map(at => (_x: number, z: number) => z - at), // along the wall
+      (x, z) => (Math.floor(x) % 2 ? z + 29.3 : 9), // in stretches a metre long, which end partway across a cone
+      (x, z) => (z + 28.5 - (x % 4) * 0.5) / 1.2, // at an angle
+    ];
+    for (const off of fences) {
+      const { mesh, spill } = build(40, (x, z, r) => (Math.abs(off(x, z)) < r ? 0.5 : 1)),
         g = mesh?.geometry;
       if (!g?.index) throw new Error('no cone');
       const at = g.getAttribute('position');
