@@ -1,8 +1,10 @@
 // Gateways (#2211): places and people in the village where E switches you into a mode, as open-world games have, such
-// as Lillebror lending you his RC toys by their stand on Torget. Each gateway is plain data: what the prompt says, the
+// as Lillebror lending you his RC toys by the car park south of Torget. Each gateway is plain data: what the prompt says, the
 // console lines it runs on the way in, the lab experiment it needs, if any, and who stands at it. Where it stands is
-// worked out from the world (a stand, a raceway's start) by the site functions below. The page module that runs them is
+// fixed (Lillebror's spot) or worked out from the world (a raceway's start) by the site functions below. The page module that runs them is
 // src/game/gateways.ts. A feat PR that adds a mode places its gateway here too, where a place for one makes sense.
+
+import { HOME } from '#game/player';
 
 /** The gateways, by id: kebab-case, as people read them in a link (`?gateway=`) and the test hook. */
 export const GatewayId = { RC_STAND: 'rc-stand', HAGABANAN: 'hagabanan' } as const;
@@ -89,15 +91,23 @@ export function gatewayById(id: string): Gateway | null {
   return GATEWAYS.find(g => g.id === id) ?? null;
 }
 
-/** how far east of the RC toys' first spot Lillebror stands (m): out of the toys' reach of 2.2 m, so E there is his */
-const RC_HOST_EAST_M = 2.9;
+/**
+ * Where Lillebror stands for the RC toys (world, m): against the hedge along the red house's east side, facing east across
+ * the car park south of Torget. Out of the way of a player starting on Torget, well out of the toys' reach, so E there
+ * is his, and off the car park itself, clear of its service road and the street at its south-west corner, where cars
+ * turn and are parked (parkOne in cars.ts). He needn't stand by the toys: his way in (`go rc`) puts you at them.
+ */
+export const RC_HOST_AT = { x: -13.2, z: 50.5, h: Math.PI / 2 };
+
+/** The RC toys' stand on Torget (world, m): where the lab puts its car, and where Lillebror's way in puts you. */
+export const RC_STAND_SPOT = { x: HOME.x + 3, z: HOME.z - 3 };
 
 /**
- * The RC stand's gateway: Lillebror east of the toys' first spot (the car's, `rcSpot`, which the lab places), facing west
- * over them toward Torget. Fixed, not read from the lab, so it stands there while the lab is off too, to switch it on.
+ * The RC stand's gateway: Lillebror where `at` says. Fixed, not read from the lab, so he stands there while the lab is off
+ * too, to switch it on.
  */
-export function rcStandSite(rcSpot: { x: number; z: number }): GatewaySite {
-  return { gateway: gatewayById(GatewayId.RC_STAND)!, x: rcSpot.x + RC_HOST_EAST_M, z: rcSpot.z, h: -Math.PI / 2 };
+export function rcStandSite(at: { x: number; z: number; h: number } = RC_HOST_AT): GatewaySite {
+  return { gateway: gatewayById(GatewayId.RC_STAND)!, x: at.x, z: at.z, h: at.h };
 }
 
 /** how far beside and behind a raceway's start its gateway stands (m): off the straight, so a bike waiting there isn't in it */

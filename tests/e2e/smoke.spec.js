@@ -626,7 +626,7 @@ test.describe('game (index.html)', () => {
   }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // checks the prompt, the plate, the menu and the hook
     const errors = watchErrors(page);
-    await page.goto('/play/?at=-4.2,27.1,1.57,0.3'); // in Lillebror's ring, east of the stand, facing him; no ?dev: gateways are for every player
+    await page.goto('/play/?at=-12,50.5,-1.57,0.3'); // in Lillebror's ring by the red house's hedge, in front of him, facing him; no ?dev: gateways are for every player
     await page.locator('#go').click();
     await expect.poll(async () => (await state(page)).gateway.near, { timeout: 60_000 }).toBe('rc-stand');
     await expect(page.locator('#prompt')).toHaveText("EBorrow Lillebror's RC toysLab");
