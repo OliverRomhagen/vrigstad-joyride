@@ -395,7 +395,10 @@ export interface PickadollDeps {
   shake(dmg: number): void; // the camera's jolt, as a crash of `dmg` damage gives it: a blast near you
   holdPicture(seconds: number): void; // a hit pause: the picture holds this long while the game runs on (#1491)
   /** Rapier's world once it has loaded, whose ray casts then find what a shot hits; null without it */
-  readonly physics: Pick<PhysicsWorld, 'castSegment' | 'knockProp' | 'isTarget' | 'isLoose' | 'moversNow'> | null;
+  readonly physics: Pick<
+    PhysicsWorld,
+    'castSegment' | 'knockProp' | 'isTarget' | 'isLoose' | 'moversNow' | 'boardsNow'
+  > | null;
   /** the model of the range target that is prop i, which a shot's splat sticks to; null for other props, or without it */
   targetMesh(i: number): Object3D | null;
   /** a shot met range target i at (x, y, z): true when it scored in a round, which knocks the board down */
@@ -541,7 +544,11 @@ export class Pickadoll {
   private readonly crosshair: HTMLElement;
   private readonly scope: HTMLElement; // the scope's dark edge and cross, over the view
   private isScoped = false; // looking through the scope: its edge shows and you are hidden
-  private readonly world: ShotWorld & { cars: RenderedCar[]; movers: { x: number; z: number; down: boolean }[] };
+  private readonly world: ShotWorld & {
+    cars: RenderedCar[];
+    movers: { x: number; z: number; down: boolean }[];
+    boards: { x: number; z: number; down: boolean }[];
+  };
   private readonly hud: WeaponHud; // the Fire, Aim, weapon and ammo buttons, shown once you have a weapon
   private weapon = START_WEAPON;
   private chosenAmmo = 0; // the ammo picked last, in AMMOS; a weapon that doesn't fire it fires its own (ammo)
@@ -620,7 +627,14 @@ export class Pickadoll {
     this.allSlots = DEFAULT_SLOTS.map(l => (l.weapon ? { ...l, weapon: swap(l.weapon) } : l));
     this.slots = ownedSlots(this.allSlots, w => this.owns(w));
     this.ownsWeapon = this.ownedWeapons.length > 0;
-    this.world = { groundAt: g.world.groundAt, collide: g.world.collide, people: g.crowd.npcs, cars: [], movers: [] };
+    this.world = {
+      groundAt: g.world.groundAt,
+      collide: g.world.collide,
+      people: g.crowd.npcs,
+      cars: [],
+      movers: [],
+      boards: [],
+    };
     this.spikeWorld = {
       cars: g.cars,
       people: g.crowd.npcs,
@@ -1293,8 +1307,10 @@ export class Pickadoll {
     this.sittingIn = car;
     this.world.passCar = car;
     const { physics } = this.g;
-    if (physics) physics.moversNow(this.world.movers);
-    else this.world.movers.length = 0;
+    if (physics) {
+      physics.moversNow(this.world.movers);
+      physics.boardsNow(this.world.boards);
+    } else this.world.movers.length = this.world.boards.length = 0;
     if (physics !== this.castThrough) {
       this.castThrough = physics;
       this.world.cast = physics ? physicsCast(physics, this.world) : undefined;

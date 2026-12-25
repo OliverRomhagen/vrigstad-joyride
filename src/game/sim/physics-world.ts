@@ -460,6 +460,8 @@ export class PhysicsWorld {
   private readonly stand: Float64Array;
   /** the props that move while they stand, by index */
   private readonly movers: number[] = [];
+  /** the targets that stand still, by index: the range's boards, in the order they were added */
+  private readonly boards: number[] = [];
   /**
    * each mover's stand at the end of the last step, 4 numbers a prop as in `stand`, which the next step's move starts
    * from
@@ -617,6 +619,7 @@ export class PhysicsWorld {
       this.stand[k + 1] = this.standFrom[k + 1] = p.baseY + p.heightM / 2;
       this.stand[k + 2] = this.standFrom[k + 2] = p.z;
       this.stand[k + 3] = this.standFrom[k + 3] = p.rotationY;
+      if (p.isTarget && !p.moves) this.boards.push(i);
       if (p.moves) {
         this.movers.push(i);
         let back = p.widthM / 2,
@@ -1201,16 +1204,28 @@ export class PhysicsWorld {
    * knocked loose, written to `out`, one entry a mover: what a homing shot follows.
    */
   moversNow(out: { x: number; z: number; down: boolean }[]) {
-    const movers = this.movers;
-    for (let k = 0; k < movers.length; k++) {
-      const i = movers[k];
+    this.standingNow(this.movers, out);
+  }
+
+  /**
+   * Where each target that stands still stands, in the order they were added (the range's boards, as rangeTargets()
+   * has them), and whether it is knocked loose, written to `out`, one entry a board: a homing shot skips one that is down.
+   */
+  boardsNow(out: { x: number; z: number; down: boolean }[]) {
+    this.standingNow(this.boards, out);
+  }
+
+  /** writes where each prop of `props` stands and whether it is loose into `out`, reusing its entries */
+  private standingNow(props: readonly number[], out: { x: number; z: number; down: boolean }[]) {
+    for (let k = 0; k < props.length; k++) {
+      const i = props[k];
       if (!out[k]) out[k] = { x: 0, z: 0, down: false };
       const m = out[k];
       m.x = this.stand[i * 4];
       m.z = this.stand[i * 4 + 2];
       m.down = this.looseByProp[i] === 1;
     }
-    out.length = movers.length;
+    out.length = props.length;
   }
 
   /** Whether prop i has been knocked loose and isn't back on its stand. Until then it stands, anchored, where it is drawn. */

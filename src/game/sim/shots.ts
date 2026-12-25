@@ -425,6 +425,8 @@ export interface ShotWorld {
   passCar?: CarBody | null;
   /** the range's moving targets where they are now, in MOVING_TARGETS' order, which a homing shot follows; none without a physics world */
   movers?: readonly { x: number; z: number; down: boolean }[];
+  /** the range's standing boards, in rangeTargets()' order, and whether each is knocked over, which a homing shot skips */
+  boards?: readonly { x: number; z: number; down: boolean }[];
   /**
    * What the straight line from (x0, y0, z0) to (x1, y1, z1) meets first, written to `out`, or null: a physics world's
    * ray cast (Rapier's, shot-physics.ts). With it, shots and the line of sight ask it instead of the checks below,

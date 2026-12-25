@@ -78,8 +78,41 @@ describe('homing', () => {
     s.x = far.x;
     s.z = far.z - far.distanceM;
     s.vz = 30;
-    lockHome(s, world([]), SPEC);
+    lockHome(s, { ...world([]), boards: boards.map(({ x, z }) => ({ x, z, down: false })) }, SPEC);
     expect(s.home).toMatchObject({ x: far.x, z: far.z });
+  });
+
+  it('skips a board knocked over, and lets go of one that falls while a pea flies at it', async () => {
+    const { RANGE_X, RANGE_Z } = await import('#game/sim/shooting-range');
+    // two boards down the range from a pea on its middle, flying south (+z): one on its line, one a little beside it
+    const onLine = { x: RANGE_X, z: RANGE_Z + 40, down: true },
+      beside = { x: RANGE_X + 4, z: RANGE_Z + 40, down: false },
+      w = { ...world([]), boards: [onLine, beside] },
+      s = pea();
+    s.x = RANGE_X;
+    s.z = RANGE_Z;
+    s.vz = 30;
+    lockHome(s, w, SPEC);
+    expect(s.home).toBe(beside); // the one on its line is down
+    onLine.down = false;
+    lockHome(s, w, SPEC);
+    expect(s.home).toBe(onLine);
+    // it falls under the pea's next step: the pea flies on as it was, as past a target it missed
+    onLine.down = true;
+    s.lifeS = 1;
+    stepShot(s, 1 / 60, w as unknown as ShotWorld, newHit());
+    expect(s.home).toBeNull();
+    expect(s.vx).toBe(0);
+  });
+
+  it('has no boards to lock onto without a physics world, which holds them', async () => {
+    const { RANGE_X, RANGE_Z } = await import('#game/sim/shooting-range');
+    const s = pea();
+    s.x = RANGE_X;
+    s.z = RANGE_Z;
+    s.vz = 30;
+    lockHome(s, world([]), SPEC);
+    expect(s.home).toBeNull();
   });
 
   it('flies straight until armed, then turns no faster than its rate, keeping its speed', () => {
