@@ -39,10 +39,10 @@ export type GardenShrub = (typeof GardenShrub)[keyof typeof GardenShrub];
 
 /** how far each reaches from its middle at scale 1 (m) */
 const SHRUB_RADIUS_M: Record<GardenShrub, number> = {
-  [GardenShrub.ROUND]: 0.5,
+  [GardenShrub.ROUND]: 0.6,
   [GardenShrub.WIDE]: 0.95,
   [GardenShrub.UPRIGHT]: 0.35,
-  [GardenShrub.FLOWERING]: 0.65,
+  [GardenShrub.FLOWERING]: 0.7,
 };
 export const shrubRadiusM = (s: Pick<ShrubPlacement, 'kind' | 'scale'>) => SHRUB_RADIUS_M[s.kind] * s.scale;
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { GardenShrub } from '#world/gardens';
+import { GardenShrub, shrubRadiusM } from '#world/gardens';
 import { DetailLevel, detailLevelNamed, lobesOf, vegetationModel } from '#world/mesh/tree-models';
 import { TEMPLATES, TreeArchetype } from '#world/vegetation';
 import { VEGETATION_PALETTE } from '#world/vegetation-palette';
@@ -54,6 +54,13 @@ describe('vegetationModel', () => {
         geo.dispose();
       }
     }
+  });
+
+  it.each(Object.values(GardenShrub))('is no wider than the room a %s garden shrub is given', kind => {
+    const reachM = Math.max(...lobesOf(kind, 0).map(l => Math.hypot(l.x, l.z) + l.r));
+    const roomM = shrubRadiusM({ kind, scale: 1 });
+    expect(reachM).toBeLessThanOrEqual(roomM);
+    expect(roomM - reachM).toBeLessThan(0.06); // nor much narrower, or gardens would lose plants for nothing
   });
 
   it("paints a flowering shrub's upper side in its garden's colour, the template's", () => {

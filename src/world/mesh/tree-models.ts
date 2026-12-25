@@ -117,7 +117,7 @@ const SHAPES: Record<TreeArchetype | GardenShrub | 'shrubs', Shape> = {
     crown: VegetationColour.SHRUB,
     bark: VegetationColour.BARK,
   },
-  // a mound 0.9 m across and 0.8 m high
+  // a mound 1.2 m across and 0.8 m high
   [GardenShrub.ROUND]: gardenShape(0.95, VegetationColour.SHRUB, [
     { x: 0, y: 0.42, z: 0, r: 0.42 },
     { x: 0.24, y: 0.28, z: 0.14, r: 0.32 },
