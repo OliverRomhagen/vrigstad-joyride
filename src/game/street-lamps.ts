@@ -120,6 +120,8 @@ export interface LampSpot {
 export class StreetLamps {
   /** how many lamps were lit in the last step, of how many; and how many are cycling or dead: the test hook's */
   lit = 0;
+  /** how many of the lit lamps were at full sodium orange in the last step, not still warming up from red: the test hook's */
+  warm = 0;
   /** the darkness (lightLevel's, 0 day … 1 full dark) the lamps were last stepped or landed at: the rules' dark (light-at.ts) */
   dark = 0;
   readonly total: number;
@@ -235,15 +237,18 @@ export class StreetLamps {
     if (dark < LAMP_ON_DARK && !this.awake) return;
     this.steps++;
     let on = 0,
+      warm = 0,
       awake = false;
     for (let i = 0; i < this.lamps.length; i++) {
       const o = this.stepOne(i, dark, timeS);
       awake ||= this.lamps[i].wanted;
       if (o.on > 0) on++;
+      if (o.warm >= 1) warm++;
       this.onByLamp[i] = o.on;
       this.warmByLamp[i] = o.warm;
     }
     this.lit = on;
+    this.warm = warm;
     this.awake = awake;
   }
 

@@ -166,6 +166,18 @@ describe('StreetLamps (#1723)', () => {
     expect(Array.from(lamps.onByLamp)).toEqual([1, 0]);
   });
 
+  it('counts as warm only the lamps at full orange: landed in the dark, not just struck', () => {
+    const struck = twoLamps();
+    steps(struck, 1, 0, 4); // the dark comes: both have struck (LAMP_STAGGER_S) and are still warming up from red
+    expect(struck.lit).toBe(2);
+    expect(struck.warm).toBe(0);
+    const landed = twoLamps();
+    landed.land(1, 0); // a visit that starts in the dark
+    landed.step(1, 0);
+    expect(landed.lit).toBe(2);
+    expect(landed.warm).toBe(2);
+  });
+
   it('mends a broken lamp on a jump into the day', () => {
     const lamps = twoLamps();
     lamps.land(1, 0);

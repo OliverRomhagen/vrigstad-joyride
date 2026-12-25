@@ -1405,11 +1405,13 @@ test.describe('game (index.html)', () => {
   test('the street lamps light up in the dark, stepped with the day (#144, #1725)', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
-    // held in the night skip: the street lamps follow the clock's dark, never ?lights=, and step in main.ts's stepDay,
-    // which no unit test reaches
-    await page.goto(`/play/?dev&cmd=${encodeURIComponent('time hold;time night')}`);
+    // a visit that starts in the dark from the link, with no `time` command: the street lamps follow the clock's dark,
+    // never ?lights=, and step in main.ts's stepDay, which no unit test reaches
+    await page.goto('/play/?time=0.8&cycle=off');
     await page.locator('#go').click();
     await expect.poll(async () => (await state(page)).lights.street.lit).toBeGreaterThan(0);
+    // and they start warm, landed where they'd be long after dark, not just struck and deep red: a warm-up takes minutes
+    expect((await state(page)).lights.street.warm).toBeGreaterThan(0);
     expect(errors).toEqual([]);
   });
 
