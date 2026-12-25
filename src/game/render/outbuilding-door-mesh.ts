@@ -3,7 +3,6 @@
 import type * as THREE from 'three';
 import type { EmitVertex } from '#world/mesh/building-shells';
 import { OUTBUILDING_FRAME_M, type OutbuildingDoor, OutbuildingDoorKind } from '#world/outbuilding-doors';
-import { hash01 } from '#world/random';
 import { col } from '#world/three-legacy';
 import { type Corner, face } from './shell-face';
 
@@ -123,7 +122,9 @@ export function drawOutbuildingDoor(
     }
   } else {
     panel(wall.clone().multiplyScalar(SHED_SHADE), -half, half, foot, top);
-    if (hash01('utedass', Math.round(x * 10), Math.round(z * 10)) < HEART_SHARE) {
+    // from the building's roll, not its place, so a shed keeps its heart when the builder moves it; stirred, as `pick` is,
+    // since the roll itself also sets where the door goes along the wall
+    if ((roll * 7919) % 1 < HEART_SHARE) {
       const y = ground + heightM * HEART_UP,
         r = HEART_W_M / 2,
         k = LEAF_OUT_M + ON_LEAF_M;
