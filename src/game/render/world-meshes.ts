@@ -4,10 +4,8 @@
 import * as THREE from 'three';
 import type { BridgeIndex } from '#world/bridges';
 import { doorStreets } from '#world/building-doors';
-import { buildingFamilies } from '#world/building-families';
 import { Surface, type WorldBounds, type WorldData } from '#world/data';
 import type { Heightfield } from '#world/heightfield';
-import { houseStyles } from '#world/house-styles';
 import { BridgeMesh } from '#world/mesh/bridge-mesh';
 import { ParkingMesh } from '#world/mesh/parking-mesh';
 import { RoadRibbons } from '#world/mesh/road-ribbons';
@@ -16,7 +14,6 @@ import { ASPHALT_SRGB, SidewalkMesh } from '#world/mesh/sidewalk-mesh';
 import { TerrainMesh } from '#world/mesh/terrain';
 import { WaterMaterial } from '#world/mesh/water-material';
 import { WaterSurface } from '#world/mesh/water-surface';
-import { outbuildingDoors } from '#world/outbuilding-doors';
 import type { RoadNetwork } from '#world/roads';
 import type { ShoreLayout } from '#world/shore';
 import type { StreetscapeLayout } from '#world/streetscape';
@@ -188,16 +185,7 @@ export function addBuildings(
   const baseCount = D.b.length - addedKeys.length;
   const keys = [...new Array<string>(baseCount).fill(''), ...addedKeys];
   const streetAt = roads && doorStreets(D, roads);
-  const families = buildingFamilies(D);
-  const outbuildingDoorsAt = roads && outbuildingDoors(D, roads, families);
-  const houseStyleAt = roads && houseStyles(D, roads, families);
-  return new HouseMeshes(scene, D.b, keys, heightfield, {
-    ...options,
-    baseCount,
-    streetAt,
-    outbuildingDoorsAt,
-    houseStyleAt,
-  });
+  return new HouseMeshes(scene, D.b, keys, heightfield, { ...options, baseCount, streetAt });
 }
 
 // ---------- streetscape: curbs, pavements, verges, crossings and parking (#187) ----------

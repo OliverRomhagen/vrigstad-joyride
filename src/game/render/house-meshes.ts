@@ -33,9 +33,9 @@ import {
 import { chunkKeyAt } from '#world/chunks';
 import type { Building } from '#world/data';
 import type { Heightfield } from '#world/heightfield';
-import type { houseStyles } from '#world/house-styles';
+import type { HouseStyleAt } from '#world/house-styles';
 import { type EmitVertex, PaintedBuildingShells } from '#world/mesh/building-shells';
-import { OUTBUILDING_FRAME_M, type OutbuildingDoor, type outbuildingDoors } from '#world/outbuilding-doors';
+import { OUTBUILDING_FRAME_M, type OutbuildingDoor, type OutbuildingDoorsAt } from '#world/outbuilding-doors';
 import { pointInPolygon as inPoly, polygonArea, polygonBounds } from '#world/polygon';
 import { hash01 } from '#world/random';
 import type { RoadNetwork } from '#world/roads';
@@ -116,6 +116,10 @@ export interface BuildingMeshOptions {
   windowSpill?: WindowSpill;
   /** The streets, so each house gets a front door on the wall that faces the nearest one (world/building-doors.ts). */
   roads?: RoadNetwork;
+  /** The doors of each building that isn't a house (world/outbuilding-doors.ts); without them every building is a house. */
+  outbuildingDoorsAt?: OutbuildingDoorsAt;
+  /** The houses' styles, which the canopies over their front doors follow (world/house-styles.ts); without them they have none. */
+  houseStyleAt?: HouseStyleAt;
   /** A point inside each house that gets no front door, because the game draws its own: the safehouses' (render/places.ts). */
   noDoorAt?: readonly { x: number; z: number }[];
   /**
@@ -815,10 +819,6 @@ function houseDrawing(
 export interface HouseMeshOptions extends Omit<BuildingMeshOptions, 'addedKeys' | 'roads'> {
   /** The street point a house (by its outline) faces, so it gets a front door on the wall towards it; none without it. */
   streetAt?(outline: readonly number[]): PointXZ | null;
-  /** The doors of a building that isn't a house (world/outbuilding-doors.ts); without it every building is one. */
-  outbuildingDoorsAt?: ReturnType<typeof outbuildingDoors>;
-  /** The houses' styles, which the canopies over their front doors follow (world/house-styles.ts); without it they have none. */
-  houseStyleAt?: ReturnType<typeof houseStyles>;
   /** How many of the buildings are the data's: the ones after them were added in the builder, and take their colours from their keys. */
   baseCount: number;
 }

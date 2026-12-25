@@ -57,3 +57,6 @@ export function houseStyles(
       : HouseStyle.SUBURBAN;
   };
 }
+
+/** A house's style by its shape and index (houseStyles), which the caller works out once and passes to the meshes and the signs. */
+export type HouseStyleAt = ReturnType<typeof houseStyles>;

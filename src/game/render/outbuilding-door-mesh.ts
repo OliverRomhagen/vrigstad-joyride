@@ -3,13 +3,16 @@
 import type * as THREE from 'three';
 import type { EmitVertex } from '#world/mesh/building-shells';
 import { OUTBUILDING_FRAME_M, type OutbuildingDoor, OutbuildingDoorKind } from '#world/outbuilding-doors';
-import { hash01 } from '#world/random';
 import { col } from '#world/three-legacy';
 import { type Corner, face } from './shell-face';
 
-/** how far the frame and the leaves stand out from the wall (m): past the plinth, since these doors open from the ground */
-const FRAME_OUT_M = 0.1,
-  LEAF_OUT_M = 0.12,
+/**
+ * how far the frame and the leaves stand out from the wall (m): past the plinth, since these doors open from the ground,
+ * and far enough that the plain WebGLRenderer's ink lines, pulled towards the camera, show the wall's foot through the
+ * frame and a barn's middle gap only from some 60 m away
+ */
+const FRAME_OUT_M = 0.14,
+  LEAF_OUT_M = 0.16,
   /** a plank or a pane on a leaf stands this much further out (m) */
   ON_LEAF_M = 0.02;
 /** a door's foot sinks this far under the lowest ground along it (m) */
@@ -66,7 +69,22 @@ export function drawOutbuildingDoor(
     at = (s: number, k: number, y: number): Corner => [x + ux * s + nx * k, y, z + uz * s + nz * k],
     // an upright rectangle from s0 to s1 along the wall and y0 to y1 up, k out from it
     panel = (c: THREE.Color, s0: number, s1: number, y0: number, y1: number, k = LEAF_OUT_M) =>
-      face(emit, c, OUT, at(s0, k, y0), at(s1, k, y0), at(s1, k, y1), at(s0, k, y1));
+      face(emit, c, OUT, at(s0, k, y0), at(s1, k, y0), at(s1, k, y1), at(s0, k, y1)),
+    // the side of something on a leaf along its edge from (s0, y0) to (s1, y1), k out, back to the leaf; facing down
+    // (`up` -1) under a lower edge, which the ink would otherwise take for a foot in the ground and leave out
+    // (ink-edges.ts), or up over an upper edge, so that edge is a crease too and its line as wide in the ink pass
+    rim = (c: THREE.Color, s0: number, y0: number, s1: number, y1: number, k: number, up: 1 | -1) => {
+      const along = -up * Math.sign(s1 - s0) * (y1 - y0); // along the wall, of the normal that points off the edge
+      face(
+        emit,
+        c,
+        [ux * along, up * Math.abs(s1 - s0), uz * along],
+        at(s0, k, y0),
+        at(s1, k, y1),
+        at(s1, LEAF_OUT_M, y1),
+        at(s0, LEAF_OUT_M, y0),
+      );
+    };
 
   // the frame, with its sides and top back to the wall
   const headY = top + OUTBUILDING_FRAME_M;
@@ -120,14 +138,18 @@ export function drawOutbuildingDoor(
         lift = BRACE_W_M / Math.cos(Math.atan2(y1 - y0, Math.abs(s1 - s0))), // its width, measured straight up
         k = LEAF_OUT_M + ON_LEAF_M;
       face(emit, FRAME, OUT, at(s0, k, y0), at(s1, k, y1 - lift), at(s1, k, y1), at(s0, k, y0 + lift));
+      rim(FRAME, s0, y0, s1, y1 - lift, k, -1);
+      rim(FRAME, s0, y0 + lift, s1, y1, k, 1);
     }
   } else {
     panel(wall.clone().multiplyScalar(SHED_SHADE), -half, half, foot, top);
-    if (hash01('utedass', Math.round(x * 10), Math.round(z * 10)) < HEART_SHARE) {
+    // from the building's roll, not its place, so a shed keeps its heart when the builder moves it; stirred, as `pick` is,
+    // since the roll itself also sets where the door goes along the wall
+    if ((roll * 7919) % 1 < HEART_SHARE) {
       const y = ground + heightM * HEART_UP,
         r = HEART_W_M / 2,
         k = LEAF_OUT_M + ON_LEAF_M;
-      for (const s of [-1, 1])
+      for (const s of [-1, 1]) {
         face(
           emit,
           HOLE,
@@ -137,6 +159,8 @@ export function drawOutbuildingDoor(
           at(s * r * 0.55, k, y + r),
           at(0, k, y + r * 0.5),
         );
+        rim(HOLE, 0, y - r, s * r, y + r * 0.3, k, -1);
+      }
     }
   }
 }
