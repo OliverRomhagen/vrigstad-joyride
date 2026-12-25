@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { GUN_BUILDS, GunSight, gunTraits } from '#game/sim/gun-builds';
 import { type HomingSpec, lockHome, steerHome } from '#game/sim/homing';
-import { newHit, type Shot, ShotStep, type ShotWorld, stepShot, WEAPONS, type Weapon, WeaponId } from '#game/sim/shots';
+import { newHit, type Shot, ShotStep, type ShotWorld, stepShot, WEAPONS, WeaponId } from '#game/sim/shots';
 
 const flat = { groundAt: () => 0 };
 const GULD = WEAPONS.findIndex(w => w.id === WeaponId.GULDARTPUFFRA);
@@ -32,9 +33,12 @@ const world = (
 });
 
 describe('homing', () => {
-  it('is the Guldärtpuffran’s, as data on the weapon', () => {
-    expect((WEAPONS[GULD] as Weapon).homing).toEqual(SPEC);
-    expect(WEAPONS.filter(w => 'homing' in w).map(w => w.id)).toEqual([WeaponId.GULDARTPUFFRA]);
+  it('comes with the super scope’s aerial: the Guldärtpuffran’s, and any build with it', () => {
+    expect(gunTraits(GUN_BUILDS[WeaponId.GULDARTPUFFRA]).homing).toEqual(SPEC);
+    expect(WEAPONS.filter(w => gunTraits(GUN_BUILDS[w.id]).homing).map(w => w.id)).toEqual([WeaponId.GULDARTPUFFRA]);
+    const pistol = GUN_BUILDS[WeaponId.ARTPUFFRA]!;
+    expect(gunTraits({ ...pistol, sight: GunSight.SUPER }).homing).toEqual(SPEC);
+    expect(gunTraits(pistol).homing).toBeUndefined();
   });
 
   it('locks onto the target nearest its line of flight, inside the cone and reach', () => {

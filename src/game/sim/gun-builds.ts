@@ -3,7 +3,8 @@
 // can name a build later; the model is built from it in render/gun-models.ts. Only the parts a weapon here uses are
 // listed: the draft's other parts join these lists as a weapon takes them.
 import { AmmoId } from './ammo';
-import { WeaponId } from './shots';
+import type { HomingSpec } from './homing';
+import { WeaponId } from './weapon-id';
 
 /** The maker's body: its grip and where every other part mounts. Smedjan is Jaktlaget's outline in black iron and ash. */
 export const GunBody = { KIOSKEN: 'kiosken', SKROTEN: 'skroten', JAKTLAGET: 'jaktlaget', SMEDJAN: 'smedjan' } as const;
@@ -28,6 +29,28 @@ export type GunUnder = (typeof GunUnder)[keyof typeof GunUnder];
 
 export const GunCharm = { NONE: 'none', DUCK_CALL: 'duck-call' } as const;
 export type GunCharm = (typeof GunCharm)[keyof typeof GunCharm];
+
+/**
+ * What a part does to its gun, beside how it looks: its characteristics, as data. Most parts only look; one that does
+ * something says so here, and every gun built with it has it.
+ */
+export interface GunTraits {
+  /** its shots lock onto what they fly towards and turn towards it (homing.ts) */
+  readonly homing?: HomingSpec;
+}
+
+/** the sights that do something: the super scope's aerial homes the shots */
+const SIGHT_TRAITS: Partial<Record<GunSight, GunTraits>> = {
+  // at 30 m/s (the Guldärtpuffran's) a shot turns in a circle about 20 m across, so a target that steps aside late can
+  // still dodge one. The reach takes in the range's farthest board (100 m), so the board you aim at down your lane
+  // wins over a near one beside it
+  [GunSight.SUPER]: { homing: { turnRadS: 3, coneRad: 0.5, reachM: 110, armedM: 2 } },
+};
+
+/** A build's characteristics, from its parts; none for a weapon with no build. */
+export function gunTraits(build: GunBuild | undefined): GunTraits {
+  return build ? { ...SIGHT_TRAITS[build.sight] } : {};
+}
 
 /** One part per slot, and the ammo whose colours the balls in the glass take. */
 export interface GunBuild {
@@ -98,7 +121,7 @@ export const GUN_BUILDS: Partial<Record<WeaponId, GunBuild>> = {
     charm: GunCharm.DUCK_CALL,
     ammo: AmmoId.PANG,
   }),
-  // its homing aerial stays on the super scope: the aerial its peas home by (the homing on its weapon, shots.ts)
+  // the super scope with its homing aerial: its peas home (SIGHT_TRAITS)
   [WeaponId.GULDARTPUFFRA]: preset({
     body: GunBody.JAKTLAGET,
     gold: true,

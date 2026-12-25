@@ -4,27 +4,15 @@
 import { CarMode } from '#game/cars';
 import { AmmoId, type AmmoRule } from './ammo';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './car-body';
+import { GUN_BUILDS, gunTraits } from './gun-builds';
 import { type Home, type HomingSpec, lockHome, steerHome } from './homing';
 import { SurfaceKind } from './physics-world';
 import { Landing, type SplatDef, shotOf } from './splat';
 
-/** The weapons, by the id the `weapon` command and the test hook use. */
-export const WeaponId = {
-  ARTPUFFRA: 'artpuffra',
-  PICKADOLL: 'pickadoll',
-  KPISTEN: 'kpisten',
-  HAGELBOSSA: 'hagelbossa',
-  MINIGUN: 'minigun',
-  GULDARTPUFFRA: 'guldartpuffra',
-  KNALLEN: 'knallen',
-  LUFTGEVAR: 'luftgevar',
-  ALGSTUDSARE: 'algstudsare',
-  TYSTA_TORA: 'tysta-tora',
-  ENTRAHAKEN: 'entrahaken',
-  GRANAT: 'granat',
-  FOTANGLAR: 'fotanglar',
-} as const;
-export type WeaponId = (typeof WeaponId)[keyof typeof WeaponId];
+// the ids live in weapon-id.ts, so the builds can name them while the weapons read the builds (gunTraits)
+import { WeaponId } from './weapon-id';
+
+export { WeaponId };
 
 /** How a weapon delivers its shots, and which ammo it fires (AmmoRule: null for every ammo any weapon fires). */
 export interface Weapon extends AmmoRule {
@@ -52,7 +40,6 @@ export interface Weapon extends AmmoRule {
   scatterInto: number;
   suppressed?: true; // a shot leaves no puff at the muzzle, and no streak: nobody sees where it came from
   twoHanded?: true; // a long gun or the minigun, too big for one hand: the other comes up under it while it's raised (#1077)
-  homing?: HomingSpec; // its shots lock onto what they fly towards, and turn towards it, as this says (homing.ts)
   hook?: true; // it fires a hook on a line, which reels you to where it catches (sim/hook.ts), not a paintball
 }
 
@@ -181,8 +168,9 @@ export const WEAPONS = [
     ammo: null,
     twoHanded: true,
   },
-  // the legendary one from #17: the weakest gun, but its peas bounce, and home on what they fly towards (homing.ts).
-  // Homing pays for itself: three bounces where it had twelve, and a slower trigger
+  // the legendary one from #17: the weakest gun, but its peas bounce, and home on what they fly towards: its build's
+  // super scope has the aerial (gun-builds.ts). Homing pays for itself: three bounces where it had twelve, and a slower
+  // trigger
   {
     id: WeaponId.GULDARTPUFFRA,
     name: 'Guldärtpuffran',
@@ -198,9 +186,6 @@ export const WEAPONS = [
     auto: false,
     blastM: 0,
     bounces: 3,
-    // at 30 m/s it turns in a circle about 20 m across, so a target that steps aside late can still dodge a pea. Its
-    // reach takes in the range's farthest board (100 m), so the board you aim at down your lane wins over a near one
-    homing: { turnRadS: 3, coneRad: 0.5, reachM: 110, armedM: 2 },
     thrown: false,
     fuseS: 0,
     scope: 0,
@@ -365,6 +350,9 @@ export const WEAPONS = [
     ammo: [AmmoId.FOTANGLAR],
   },
 ] as const satisfies readonly Weapon[];
+
+/** how each weapon's shots home, from its build's parts, by index in WEAPONS: none for most */
+const HOMING_BY_WEAPON: readonly (HomingSpec | undefined)[] = WEAPONS.map(w => gunTraits(GUN_BUILDS[w.id]).homing);
 
 export const GRAVITY_MS2 = 9.8;
 // a scatter: a shot splits into smaller ones near a target, or at the top of a lob, and they rain on from there
@@ -616,7 +604,7 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotStep
     return ShotStep.HIT;
   }
   const weapon: Weapon = WEAPONS[s.weapon],
-    { homing } = weapon;
+    homing = HOMING_BY_WEAPON[s.weapon];
   // a homing shot locks on as it leaves
   if (homing && s.lifeS === 0) lockHome(s, world, homing, weapon.speedMs);
   const { cast } = world,
