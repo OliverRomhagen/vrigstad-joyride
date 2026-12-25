@@ -307,7 +307,7 @@ export class ShotFx {
     g.scene.add(this.nearPuffMesh);
     for (let i = 0; i < TRAILS_MAX; i++)
       this.trailPool.push({ at: new THREE.Vector3(), radiusM: 0, colour: new THREE.Color(), leftS: 0 });
-    this.trailMesh = new THREE.InstancedMesh(this.puffMesh.geometry, new THREE.MeshLambertMaterial(), TRAILS_MAX);
+    this.trailMesh = new THREE.InstancedMesh(this.puffMesh.geometry, this.puffMesh.material, TRAILS_MAX);
     this.trailMesh.setColorAt(0, _c.set('#ffffff'));
     this.trailMesh.count = 0;
     this.trailMesh.visible = false; // no trail: no draw call

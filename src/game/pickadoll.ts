@@ -71,7 +71,7 @@ import {
   weaponToTakeOut,
   withAmmo,
 } from './sim/loadout';
-import type { PhysicsWorld } from './sim/physics-world';
+import type { PhysicsWorld, StandingTarget } from './sim/physics-world';
 import { HIT_MIN_MS } from './sim/ragdoll';
 import {
   type AimTurn,
@@ -140,6 +140,7 @@ const SCOPE_FWD_M = 0.3, // the camera sits this far ahead of your middle, clear
   SCOPE_SIGHT_M = 420,
   SCOPE_ON_K = 0.6; // the scope's edge and cross show, and you are hidden, from this far into the aim
 const TARGET_UP_M = 1; // the soft lock aims this far above its target's feet
+const TRAIL_FROM_M = 1; // a homing pea's trail starts this far along its way
 // weapons only their own character holds (PickadollDeps.ownWeapons)
 const OWN_WEAPONS: ReadonlySet<WeaponId> = new Set([WeaponId.TYSTA_TORA, WeaponId.ENTRAHAKEN]);
 const LINE_TIE_M = 1.2, // Entrahaken's line pulls on him this high above his feet: his hands, up the line
@@ -547,8 +548,8 @@ export class Pickadoll {
   private isScoped = false; // looking through the scope: its edge shows and you are hidden
   private readonly world: ShotWorld & {
     cars: RenderedCar[];
-    movers: { x: number; z: number; down: boolean }[];
-    boards: { x: number; z: number; down: boolean }[];
+    movers: StandingTarget[];
+    boards: StandingTarget[];
   };
   private readonly hud: WeaponHud; // the Fire, Aim, weapon and ammo buttons, shown once you have a weapon
   private weapon = START_WEAPON;
@@ -1552,8 +1553,9 @@ export class Pickadoll {
         { x, y, z } = s; // where it was when the frame began
       this.world.passCar = s.from;
       const step = stepShot(s, dt, this.world, this.hit);
-      // a homing pea leaves a short trail along the way it flew, so its curve shows: to where it hit, on a hit
-      if (step !== ShotStep.GONE && shotsHome(s.weapon)) {
+      // a homing pea leaves a short trail along the way it flew, so its curve shows: to where it hit, on a hit. None
+      // in its first metre, which in first person is before your eyes, where solid balls would block the view
+      if (step !== ShotStep.GONE && shotsHome(s.weapon) && s.ageS * Math.hypot(s.vx, s.vy, s.vz) > TRAIL_FROM_M) {
         const to = step === ShotStep.HIT ? this.hit : s;
         fx.trail(x, y, z, to.x, to.y, to.z, this.radiusOf(s), this.flightColourOf(s));
       }

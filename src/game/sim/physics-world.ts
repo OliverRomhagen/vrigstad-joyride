@@ -400,6 +400,13 @@ const _at = { x: 0, y: 0, z: 0 },
  * One Rapier world for the village. `follow` moves the cars and the player to where the game put them and brings the
  * props near the cars into the world, `step` runs one step of the simulation, and `propPose` reads where a prop has gone.
  */
+
+/** Where a range target stands now, and whether it is knocked loose: what a homing shot follows or skips. */
+export interface StandingTarget {
+  x: number;
+  z: number;
+  down: boolean;
+}
 export class PhysicsWorld {
   /** the props in Rapier's world, by index: the ones a car has come near */
   readonly joined: number[] = [];
@@ -1203,7 +1210,7 @@ export class PhysicsWorld {
    * Where each prop that moves stands now, in the order they were added (the range's MOVING_TARGETS), and whether it is
    * knocked loose, written to `out`, one entry a mover: what a homing shot follows.
    */
-  moversNow(out: { x: number; z: number; down: boolean }[]) {
+  moversNow(out: StandingTarget[]) {
     this.standingNow(this.movers, out);
   }
 
@@ -1211,12 +1218,12 @@ export class PhysicsWorld {
    * Where each target that stands still stands, in the order they were added (the range's boards, as rangeTargets()
    * has them), and whether it is knocked loose, written to `out`, one entry a board: a homing shot skips one that is down.
    */
-  boardsNow(out: { x: number; z: number; down: boolean }[]) {
+  boardsNow(out: StandingTarget[]) {
     this.standingNow(this.boards, out);
   }
 
   /** writes where each prop of `props` stands and whether it is loose into `out`, reusing its entries */
-  private standingNow(props: readonly number[], out: { x: number; z: number; down: boolean }[]) {
+  private standingNow(props: readonly number[], out: StandingTarget[]) {
     for (let k = 0; k < props.length; k++) {
       const i = props[k];
       if (!out[k]) out[k] = { x: 0, z: 0, down: false };
