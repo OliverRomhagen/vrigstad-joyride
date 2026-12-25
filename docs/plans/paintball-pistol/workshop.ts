@@ -135,10 +135,31 @@ function resolve(effects: Effect[], slowSign: boolean): Stats {
 
 // ---------- mounting points, shared by every body ----------
 
+/**
+ * Which way a body's glass stands out from it, as the game's guns have it (src/game/render/gun-models.ts). On top it sits
+ * where a sight would be, which is all you see of it when you aim in first person; on the right it is on the far side
+ * from your eye, as the gun is held right of it, on a stand; under the body it hangs like a magazine.
+ */
+const FeedOut = { TOP: 'top', RIGHT: 'right', UNDER: 'under' } as const;
+type FeedOut = (typeof FeedOut)[keyof typeof FeedOut];
+
+/** turns a glass drawn standing on the body's top so it stands out the other way: its up (+y) to +x, or to -y */
+const FEED_TURN_RAD: Record<FeedOut, number> = {
+  [FeedOut.TOP]: 0,
+  [FeedOut.RIGHT]: -Math.PI / 2,
+  [FeedOut.UNDER]: Math.PI,
+};
+
+interface FeedMount {
+  at: Point;
+  out: FeedOut;
+}
+
 /** Where a body takes its parts. Every body has all of them, which is what lets any part fit it. */
 interface Mounts {
   muzzle: Point; // the barrel starts here and runs towards -z
-  deck: Point; // the middle of the body's top, where the glass stands
+  feed: FeedMount; // the socket the glass stands in, chosen by each body, and which way it stands
+  longFeed?: FeedMount; // where the long glass (the tube) goes instead, on a body with no room for it at `feed`
   port: Point; // where the power's hose goes in: low on the right, at the back
   bottomY: number; // the body's lowest edge, which the hose runs along
   side: number; // the body's half width (m)
@@ -153,11 +174,33 @@ interface Piece {
   effect: Effect;
 }
 
+/** From a part drawn on a socket at the origin, standing up, to the body's feed mount, standing out its way. */
+const toFeedMount = ({ at, out }: FeedMount) =>
+  new THREE.Matrix4().makeTranslation(...at).multiply(new THREE.Matrix4().makeRotationZ(FEED_TURN_RAD[out]));
+
 // the two fittings every body has, in its trim: a six-sided collar the barrel plugs into, a socket the glass stands in
 const fittings = (m: Mounts): Part[] => [
   [tubeZ(m.muzzle[2] + 0.004, m.muzzle[2] - 0.008, 0.02, 0.02, m.muzzle[1], 6), m.trim],
-  [tubeY(m.deck[1] - 0.005, m.deck[1] + 0.005, 0.032, 0.032, m.deck[2], 6), m.trim],
+  [tubeY(-0.005, 0.005, 0.032, 0.032, 0, 6).applyMatrix4(toFeedMount(m.feed)), m.trim],
 ];
+
+// the trigger of a body whose glass hangs in front of it like a magazine, behind the glass's back at `backZ`: the
+// blade just behind it, where there is room before the grip, and the guard's bar from the glass back to the grip,
+// without the front post the glass stands in for
+const TRIGGER_BLADE_LAST_Z = 0.01, // the blade's furthest back, clear of the grip
+  GUARD_BACK_Z = 0.023; // where the guard's bar meets the grip
+function triggerBehindMagazine(colour: string, backZ: number): Part[] {
+  const bladeZ = backZ + 0.01,
+    from = backZ - 0.003;
+  return [
+    ...(bladeZ <= TRIGGER_BLADE_LAST_Z
+      ? ([[new THREE.BoxGeometry(0.012, 0.036, 0.01).rotateX(-0.3).translate(0, 0.008, bladeZ), colour]] as Part[])
+      : []),
+    ...(from < GUARD_BACK_Z
+      ? ([[box(0.014, 0.006, GUARD_BACK_Z - from, 0, -0.03, (from + GUARD_BACK_Z) / 2), STEEL]] as Part[])
+      : []),
+  ];
+}
 
 // ---------- the ammo: what a hit does, and the colour of the balls in the glass ----------
 
@@ -184,7 +227,7 @@ const Body = {
 } as const;
 type Body = (typeof Body)[keyof typeof Body];
 
-function body(kind: Body, gold: boolean): Piece & { mounts: Mounts } {
+function body(kind: Body, gold: boolean): Piece & { mounts: Mounts; trigger?: string } {
   const paint = (colour: string) => (gold ? GOLD_LEAF : colour);
   switch (kind) {
     case Body.KIOSKEN:
@@ -212,7 +255,9 @@ function body(kind: Body, gold: boolean): Piece & { mounts: Mounts } {
         ],
         mounts: {
           muzzle: [0, 0.066, -0.11],
-          deck: [0, 0.112, -0.01],
+          // on the right, on a stand above the power's hose: under the body, the hose, its bottle's cap, the grip and
+          // the trigger guard leave no room
+          feed: { at: [0.03, 0.094, -0.01], out: FeedOut.RIGHT },
           port: [0.026, 0.04, 0.07],
           bottomY: 0.03,
           side: 0.03,
@@ -255,11 +300,15 @@ function body(kind: Body, gold: boolean): Piece & { mounts: Mounts } {
           [box(0.06, 0.07, 0.007, 0, 0.068, -0.02), WELD],
           [box(0.044, 0.14, 0.052, 0, -0.035, 0.045), STEEL],
           [box(0.05, 0.07, 0.04, 0, -0.04, 0.045), WOOD],
-          ...trigger(STEEL_LIGHT),
         ],
+        // chosen once the glass is known (buildWeapon): behind one hanging under the body, else the usual
+        trigger: STEEL_LIGHT,
         mounts: {
           muzzle: [0, 0.068, -0.115],
-          deck: [0, 0.106, -0.01],
+          // under the body in front of the grip, like a submachine gun's magazine, the trigger behind it; the tube
+          // would reach into the grip, and goes on the right
+          feed: { at: [0, 0.036, -0.05], out: FeedOut.UNDER },
+          longFeed: { at: [0.028, 0.08, -0.01], out: FeedOut.RIGHT },
           port: [0.024, 0.046, 0.08],
           bottomY: 0.036,
           side: 0.028,
@@ -309,7 +358,8 @@ function body(kind: Body, gold: boolean): Piece & { mounts: Mounts } {
         ],
         mounts: {
           muzzle: [0, 0.088, -0.07],
-          deck: [0, 0.104, -0.01],
+          // on the right of the action, beside the barrel's plug, so the top is left for the sight
+          feed: { at: [0.016, 0.09, -0.01], out: FeedOut.RIGHT },
           port: [0.014, 0.075, 0.05],
           bottomY: 0.042,
           side: 0.02,
@@ -345,7 +395,8 @@ function body(kind: Body, gold: boolean): Piece & { mounts: Mounts } {
         ],
         mounts: {
           muzzle: [0, 0.07, -0.1],
-          deck: [0, 0.116, -0.01],
+          // on top: the slow-moving-vehicle sign has the right side
+          feed: { at: [0, 0.116, -0.01], out: FeedOut.TOP },
           port: [0.028, 0.04, 0.08],
           bottomY: 0.03,
           side: 0.032,
@@ -406,7 +457,8 @@ function body(kind: Body, gold: boolean): Piece & { mounts: Mounts } {
         ],
         mounts: {
           muzzle: [0, 0.062, frontZ],
-          deck: [0, 0.11, -0.03],
+          // on top, through the bonnet like a hot rod's blower
+          feed: { at: [0, 0.11, -0.03], out: FeedOut.TOP },
           port: [0.03, 0.042, 0.075],
           bottomY: 0.03,
           side: 0.034,
@@ -627,7 +679,7 @@ function barrel(kind: Barrel, m: Mounts): Piece & { endZ: number; topY: number }
   }
 }
 
-// ---------- the ammo glass: what it holds, on the deck ----------
+// ---------- the ammo glass: what it holds, on the body's feed mount ----------
 
 const Feed = {
   TUBE: 'tube',
@@ -640,8 +692,54 @@ const Feed = {
 } as const;
 type Feed = (typeof Feed)[keyof typeof Feed];
 
+/** A glass on the body's feed mount: drawn standing on a socket at the origin, then turned to the mount. */
 function feed(kind: Feed, m: Mounts, colours: readonly string[]): Piece {
-  const [, deckY, deckZ] = m.deck,
+  const glass = standingGlass(kind, m, colours),
+    turn = toFeedMount(m.feed),
+    moved = (parts: Part[]) => parts.map(([geometry, colour]): Part => [geometry.applyMatrix4(turn), colour]),
+    parts = moved(glass.parts),
+    placed = glass.glass?.applyMatrix4(turn);
+  return {
+    ...glass,
+    parts: m.feed.out === FeedOut.RIGHT ? [...parts, ...stand(parts, placed, m)] : parts,
+    ammo: glass.ammo && moved(glass.ammo),
+    glass: placed,
+  };
+}
+
+const _whole = new THREE.Box3(),
+  _one = new THREE.Box3();
+
+// a glass out on the side rests on a stand, so it doesn't hang off the body by its socket: a shelf in the maker's trim
+// from inside the body's side out under the glass's far end, as deep as the glass but no deeper than STAND_DEEP_M
+function stand(parts: Part[], glass: THREE.BufferGeometry | undefined, m: Mounts): Part[] {
+  boxOf(parts, glass);
+  if (_whole.isEmpty()) return [];
+  const x0 = m.feed.at[0] - STAND_INTO_M,
+    x1 = _whole.max.x,
+    y = _whole.min.y - STAND_THICK_M / 2,
+    depth = Math.min(_whole.max.z - _whole.min.z, STAND_DEEP_M);
+  return [[box(x1 - x0, STAND_THICK_M, depth, (x0 + x1) / 2, y, (_whole.min.z + _whole.max.z) / 2), m.trim]];
+}
+
+// the box round a glass's parts and its glass, into _whole
+function boxOf(parts: Part[], glass?: THREE.BufferGeometry): THREE.Box3 {
+  _whole.makeEmpty();
+  for (const geometry of [...parts.map(([g]) => g), ...(glass ? [glass] : [])]) {
+    geometry.computeBoundingBox();
+    _whole.union(_one.copy(geometry.boundingBox as THREE.Box3));
+  }
+  return _whole;
+}
+
+const STAND_THICK_M = 0.006,
+  STAND_DEEP_M = 0.05,
+  STAND_INTO_M = 0.006; // into the body's side, so it reads as bolted on
+
+/** A glass standing on a socket at the origin, its top up (+y), before it is turned to the body's feed mount. */
+function standingGlass(kind: Feed, m: Mounts, colours: readonly string[]): Piece {
+  const deckY = 0,
+    deckZ = 0,
     filled = (spots: readonly Point[], radiusM = BALL_R_M) =>
       spots.flatMap((spot, i) => balls([spot], colours[i % colours.length], radiusM)),
     holds = (capacity: number, reloadK = 1): Effect => ({ set: { capacity, reloadS: 0.25 * capacity * reloadK } });
@@ -806,19 +904,23 @@ const Power = {
 } as const;
 type Power = (typeof Power)[keyof typeof Power];
 
-function power(kind: Power, m: Mounts): Piece & { frontZ: number; bottomY: number } {
+const HOSE_CLEAR_M = 0.018; // the hose's half-thickness, and a little air
+
+function power(kind: Power, m: Mounts, glassHalfWidthM = 0): Piece & { frontZ: number; bottomY: number } {
   const [, my, mz] = m.muzzle,
     r = { cartridge: 0.014, bottle: 0.02, extinguisher: 0.02, gasol: 0.024, energy: 0.017, 'hot-water': 0.024 }[kind],
     len = { cartridge: 0.08, bottle: 0.1, extinguisher: 0.11, gasol: 0.07, energy: 0.08, 'hot-water': 0.1 }[kind],
     y = my - 0.034 - r,
     z0 = mz + 0.005,
     z1 = z0 - len,
+    // outside a glass hanging under the body (glassHalfWidthM), clear of it by the hose's thickness
+    alongX = Math.max(m.side + 0.006, m.feed.out === FeedOut.UNDER ? glassHalfWidthM + HOSE_CLEAR_M : 0),
     // the hose: from the valve, low along the body's right edge, under the flanks' paint, into the port at the back
     route = (from: Point): Point[] => [
       from,
       [0.016, y + 0.006, z0 + 0.024],
-      [m.side + 0.006, m.bottomY + 0.004, m.muzzle[2] + 0.04],
-      [m.side + 0.006, m.bottomY + 0.004, m.port[2] - 0.03],
+      [alongX, m.bottomY + 0.004, m.muzzle[2] + 0.04],
+      [alongX, m.bottomY + 0.004, m.port[2] - 0.03],
       m.port,
     ],
     // a figure-8 strap in the trim: a ring round the power, and a link up to the barrel
@@ -1295,10 +1397,20 @@ export function buildWeapon(build: Build): {
   recipe: string;
 } {
   const b = body(build.body, build.gold),
-    m = b.mounts,
+    // the mounts with the feed's socket where this glass goes
+    m: Mounts = { ...b.mounts, feed: (build.feed === Feed.TUBE && b.mounts.longFeed) || b.mounts.feed },
     br = barrel(build.barrel, m),
     fd = feed(build.feed, m, AMMO_COLOURS[build.ammo]),
-    pw = power(build.power, m),
+    glassBox = boxOf(fd.parts, fd.glass).clone(),
+    bodyParts = [
+      ...b.parts,
+      ...(b.trigger
+        ? m.feed.out === FeedOut.UNDER
+          ? triggerBehindMagazine(b.trigger, glassBox.max.z)
+          : trigger(b.trigger)
+        : []),
+    ],
+    pw = power(build.power, m, Math.max(glassBox.max.x, -glassBox.min.x)),
     st = sight(build.sight, m, br.topY, br.endZ),
     // under the power's nose or just behind the barrel's end, whichever is further forward, level with the power's
     // underside, where the hand clears it; a bracket holds it up to whatever is above
@@ -1314,7 +1426,7 @@ export function buildWeapon(build: Build): {
     model = new THREE.Group(),
     bounds = new THREE.Box3(),
     bySlot: [PieceSlot, Piece][] = [
-      ['body', { ...b, parts: [...fittings(m), ...b.parts] }],
+      ['body', { ...b, parts: [...fittings(m), ...bodyParts] }],
       ['barrel', br],
       ['feed', fd],
       ['power', pw],
@@ -1325,7 +1437,7 @@ export function buildWeapon(build: Build): {
           parts: [
             ...st.parts,
             ...st.feet.flatMap(foot =>
-              bracket(foot, Axis.Y, -1, FOOT_REACH_M, [...fittings(m), ...b.parts, ...br.parts], m.trim),
+              bracket(foot, Axis.Y, -1, FOOT_REACH_M, [...fittings(m), ...bodyParts, ...br.parts], m.trim),
             ),
           ],
         },
@@ -1342,7 +1454,7 @@ export function buildWeapon(build: Build): {
                   Axis.Y,
                   1,
                   UNDER_REACH_M,
-                  [...fittings(m), ...b.parts, ...br.parts, ...pw.parts],
+                  [...fittings(m), ...bodyParts, ...br.parts, ...pw.parts],
                   m.trim,
                 ),
               ]
@@ -1356,7 +1468,7 @@ export function buildWeapon(build: Build): {
           ...ch,
           parts:
             ch.parts.length && build.charm !== Charm.SLOW_SIGN
-              ? [...ch.parts, ...bracket(m.charm, Axis.X, 1, 0, b.parts, m.trim)]
+              ? [...ch.parts, ...bracket(m.charm, Axis.X, 1, 0, bodyParts, m.trim)]
               : ch.parts,
         },
       ],
