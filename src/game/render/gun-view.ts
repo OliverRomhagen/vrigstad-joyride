@@ -23,8 +23,8 @@ interface ViewPlace {
 }
 /** how far ahead of your eyes the fist sits (m), at the view's scale 1 (fitted to the walls below) */
 const VIEW_AHEAD_M = 0.36;
-/** a gun's place, down and ahead as a hand at the hip aims: 0.15 m down at the game's 58° field of view */
-const VIEW_PLACE: Readonly<ViewPlace> = { downK: 0.75, rightK: 0.55 };
+/** a gun's place at the hip: its fist at the view's bottom edge, so only the top of the grip shows */
+const VIEW_PLACE: Readonly<ViewPlace> = { downK: 1, rightK: 0.5 };
 /** a weapon held otherwise: where it sits at the hip and as you aim, and how far it is turned towards the middle (rad) */
 interface ViewHold {
   readonly hip: Readonly<ViewPlace>;
@@ -36,7 +36,7 @@ interface ViewHold {
  * side and not end-on behind the receiver, and rising only a little as you aim
  */
 export const VIEW_BY_WEAPON: Partial<Record<WeaponId, ViewHold>> = {
-  [WeaponId.MINIGUN]: { hip: { downK: 0.85, rightK: 0.62 }, aim: { downK: 0.76, rightK: 0.55 }, turnRad: 0.35 },
+  [WeaponId.MINIGUN]: { hip: { downK: 1.1, rightK: 0.57 }, aim: { downK: 1.02, rightK: 0.5 }, turnRad: 0.35 },
 };
 /**
  * Aiming brings every other gun to the middle, its sight (the top of the gun over its barrel: iron sights aren't

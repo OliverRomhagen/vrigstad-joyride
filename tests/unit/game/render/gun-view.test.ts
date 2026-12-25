@@ -172,14 +172,20 @@ describe('the first-person gun', () => {
       const { scene, camera, view } = drawn(weapon),
         fist = new THREE.Vector3(),
         muzzle = { x: 0, y: 0, z: 0 };
-      let last = -1;
+      let last = -1,
+        lastStep: number | null = null;
       for (let aimK = 0; aimK <= 1.0001; aimK += 0.02) {
         view.update(camera, true, weapon, 0, aimK);
         view.muzzleAt(0, muzzle);
         scene.children[0].getWorldPosition(fist).project(camera);
-        // the gun's length on the screen, from the fist to the muzzle
-        const length = new THREE.Vector3(muzzle.x, muzzle.y, muzzle.z).project(camera).distanceTo(fist);
-        if (last >= 0) expect(Math.abs(length - last), `${weapon} at ${aimK.toFixed(2)}`).toBeLessThan(0.01);
+        // the gun's length on the screen, from the fist to the muzzle, across it (not the depth the fit changes)
+        const tip = new THREE.Vector3(muzzle.x, muzzle.y, muzzle.z).project(camera),
+          length = Math.hypot(tip.x - fist.x, tip.y - fist.y);
+        // each step about as big as the last: it may shrink or grow as it slides, but steadily
+        if (last >= 0 && lastStep !== null)
+          expect(Math.abs(length - last - lastStep), `${weapon} at ${aimK.toFixed(2)}`).toBeLessThan(0.01);
+        if (last >= 0) expect(Math.abs(length - last), `${weapon} at ${aimK.toFixed(2)}`).toBeLessThan(0.03); // and small
+        if (last >= 0) lastStep = length - last;
         last = length;
       }
     }
@@ -198,7 +204,7 @@ describe('the first-person gun', () => {
     expect(sideways(WeaponId.ALGSTUDSARE)).toBeCloseTo(0, 6);
   });
 
-  it('holds the minigun at the hip, rising a little as you aim, and every other gun where it was', () => {
+  it('holds the minigun at the hip, lower than the rest, rising a little as you aim', () => {
     const minigun = VIEW_BY_WEAPON[WeaponId.MINIGUN]!,
       place = { downK: 0, rightK: 0 },
       rifle = { ...viewPlaceOf(WeaponId.ALGSTUDSARE, 0, place) };
@@ -209,9 +215,9 @@ describe('the first-person gun', () => {
     expect(minigun.hip.downK).toBeGreaterThan(rifle.downK);
     expect(minigun.aim.downK).toBeLessThan(minigun.hip.downK);
     expect(minigun.aim.downK).toBeGreaterThan(rifle.downK); // only a little
-    // 0.15 m below the eye at the fist, as before, at the game's field of view
+    // the fist at the view's bottom edge, so only the top of the grip shows, aimed or not (aiming slides it, gun-view.ts)
     expect(viewPlaceOf(WeaponId.ALGSTUDSARE, 1, place)).toEqual(rifle);
-    expect(rifle.downK * 0.36 * Math.tan(THREE.MathUtils.degToRad(29))).toBeCloseTo(0.15, 2);
+    expect(rifle.downK).toBe(1);
     // on screen too: the minigun's fist drawn lower at the hip than aiming
     const fistY = (aimK: number) => {
       const { scene, camera } = drawn(WeaponId.MINIGUN, 0, aimK),
@@ -219,6 +225,6 @@ describe('the first-person gun', () => {
       return holder.getWorldPosition(new THREE.Vector3()).project(camera).y;
     };
     expect(fistY(0)).toBeLessThan(fistY(1));
-    expect(fistY(0)).toBeGreaterThan(-1); // on the screen
+    expect(fistY(0)).toBeGreaterThan(-1.2); // just below the screen's edge, its grip off it as every gun's
   });
 });
