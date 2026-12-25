@@ -28,7 +28,15 @@ import { type Melee, MeleeButton } from './melee';
 import type { Npc } from './pedestrians';
 import type { PlayerState } from './player';
 import type { Ragdolls } from './ragdolls';
-import { EYE_ABOVE_WATER_M, EYE_M, LOOK_PITCH_K, LOOK_PITCH_MAX_RAD, LOOK_YAW_K } from './render/camera-rig';
+import {
+  CAM_PITCH_MAX_RAD,
+  CAM_PITCH_MIN_RAD,
+  EYE_ABOVE_WATER_M,
+  EYE_M,
+  LOOK_PITCH_K,
+  LOOK_PITCH_MAX_RAD,
+  LOOK_YAW_K,
+} from './render/camera-rig';
 import type { RenderedCar } from './render/car-meshes';
 import type { Person } from './render/models';
 import type { PersonMesh } from './render/pedestrian-meshes';
@@ -65,6 +73,16 @@ import {
 } from './sim/loadout';
 import type { PhysicsWorld } from './sim/physics-world';
 import { HIT_MIN_MS } from './sim/ragdoll';
+import {
+  type AimTurn,
+  clearRecoil,
+  newRecoil,
+  owe,
+  recoilLooked,
+  recoilShot,
+  type Shooter,
+  stepRecoil,
+} from './sim/recoil';
 import { fellsTarget, TARGET_FALL_NS } from './sim/shooting-range';
 import { physicsCast } from './sim/shot-physics';
 import {
@@ -308,6 +326,10 @@ type FlyingShot = Shot & {
   fromToy: boolean;
 };
 
+/** The look a shot's recoil turns: the one you aim with on foot, or none (in a car the camera follows the car). */
+const RecoilLook = { NONE: 'none', AIM: 'aim', FIRST_PERSON: 'first-person', HIP: 'hip' } as const;
+type RecoilLook = (typeof RecoilLook)[keyof typeof RecoilLook];
+
 export interface PickadollDeps {
   input: Pick<Input, 'addControl' | 'keys'>;
   commands: Pick<Commands, 'register' | 'run'>; // the weapons add weapon, ammo, aim, slot and holster, and their keys and buttons run them
@@ -320,6 +342,8 @@ export interface PickadollDeps {
   canvas: Pick<HTMLCanvasElement, 'focus' | 'after' | 'clientWidth' | 'clientHeight'>;
   $(id: string): HTMLElement;
   coarse: boolean;
+  /** the body you play, times a grown-up's size: EPA-lillebror is smaller, and a small body is thrown about more by a kick */
+  bodySizeK: number;
   game: Pick<GameState, 'started' | 'paused' | 'inCar' | 'pcar' | 'titleCardT'>;
   readonly steeringToy?: boolean; // you steer a toy by remote (lab rc): both hands are on the remote, so no aim and no shot
   readonly onHandlebar?: boolean; // up on a bass box you man (lab crews, #2140): both hands on its handlebar, the trigger its own
@@ -508,8 +532,17 @@ export class Pickadoll {
   private isLoaned = false; // the round gave you the pickadoll, which you didn't own: it goes back with the round
   private lentHeld: string | null = null; // what else was in your hands as the round began (the shovel), back in them after
   private lentLastHeld: string | null = null; // what H would have taken out as the round began, for H to take out after
+  private rackLent: WeaponId[] = []; // what the range's rack lent you to practise with, which you didn't own: it goes back as you leave
+  private rackHeld: string | null = null; // what else was in your hands as practice began (the shovel), back in them after
+  private rackLastHeld: string | null = null; // and what H would have taken out
   private aimK = 0; // 0 the game's camera, 1 over the shoulder
   private aimPitch = 0; // rad above level, while aiming
+  private readonly recoil = newRecoil(); // what the kicks have turned the aim by and not yet given back (sim/recoil.ts)
+  private readonly recoilTurn: AimTurn = { up: 0, side: 0 };
+  private readonly shooter: Shooter; // who fires, for the recoil: a thumb or a mouse, a child's body or a grown-up's
+  private recoilLook: RecoilLook = RecoilLook.NONE; // the look the recoil turned last step: another clears what it owes
+  private recoilPitchSeen = 0; // where that look was, up and round, as the recoil left it, to tell your own look from it
+  private recoilYawSeen = 0;
   private wasAiming = false; // aiming last frame: a new aim starts where you look
   private ready = false;
   private castThrough: PickadollDeps['physics'] = null; // the world this.world.cast asks
@@ -539,6 +572,7 @@ export class Pickadoll {
 
   constructor(g: PickadollDeps) {
     this.g = g;
+    this.shooter = { touch: g.coarse, sizeK: g.bodySizeK };
     const own = g.ownWeapons ?? [],
       swap = (id: WeaponId) => own.find(o => o.replaces === id)?.weapon ?? id;
     this.arsenal = WEAPONS.flatMap((w, i) =>
@@ -808,18 +842,59 @@ export class Pickadoll {
     this.pickLoadout(l);
     if (this.isLoaned) take(this.g.inventory, WeaponId.PICKADOLL);
     this.isLoaned = false;
-    const { items, inventory } = this.g,
-      was = this.lentHeld,
+    const was = this.lentHeld,
       last = this.lentLastHeld;
     this.lentHeld = null;
     this.lentLastHeld = null;
-    // on foot it's back in your hands (refused, and left in your pocket, if it went in the meantime); a round that
+    this.handBack(was, last);
+    this.g.itemsChanged(was ?? WeaponId.PICKADOLL);
+  }
+
+  // what was in your hands (`was`, not a weapon) and what H took out (`last`) as a loan began, back as it ends
+  private handBack(was: string | null, last: string | null) {
+    const { items, inventory } = this.g;
+    // on foot it's back in your hands (refused, and left in your pocket, if it went in the meantime); a loan that
     // ended as you got into a car leaves it put away, as getting in does, for H to take out once you're out
     if (was !== null && !this.g.game.inCar) hold(items, inventory, was);
     else if (was !== null && countOf(inventory, was) > 0) inventory.lastHeld = was;
-    // empty hands as it began: putting the lent pickadoll away and taking it back wiped what H takes out, so it's back
+    // empty hands as it began: putting the lent weapon away and taking it back wiped what H takes out, so it's back
     else if (inventory.held === null && last !== null && countOf(inventory, last) > 0) inventory.lastHeld = last;
-    this.g.itemsChanged(was ?? WeaponId.PICKADOLL);
+  }
+
+  /**
+   * Practice at the range: its rack lends you every weapon you don't own, and the pickadoll is out unless a weapon
+   * already was. How many it lent.
+   */
+  lendRack(): number {
+    const { items, inventory } = this.g;
+    if (!this.rackLent.length) {
+      this.rackHeld = this.holstered ? inventory.held : null;
+      this.rackLastHeld = inventory.lastHeld;
+    }
+    for (const i of this.arsenal) {
+      const { id } = WEAPONS[i];
+      if (!this.owns(id) && give(items, inventory, id) > 0) this.rackLent.push(id);
+    }
+    if (this.rackLent.length) this.g.itemsChanged(this.rackLent[0]);
+    if (this.holstered) this.pickLoadout({ weapon: WeaponId.PICKADOLL, ammo: AmmoId.GEGGA });
+    return this.rackLent.length;
+  }
+
+  /** Practice is over: what the rack lent goes back, from your hands too, and what you own stays. */
+  takeRack() {
+    const lent = this.rackLent;
+    if (!lent.length) return;
+    this.rackLent = [];
+    for (const id of lent) {
+      // a round running lent you the pickadoll too, though the rack had: it stays for the round, which takes it back
+      if (id === WeaponId.PICKADOLL && this.lent) this.isLoaned = true;
+      else take(this.g.inventory, id);
+    }
+    const was = this.rackHeld,
+      last = this.rackLastHeld;
+    this.rackHeld = this.rackLastHeld = null;
+    if (!this.lent) this.handBack(was, last); // during a round, its end gives your hands back
+    this.g.itemsChanged(was ?? lent[0]);
   }
 
   // a slot's weapon and ammo at once: the ammo first, so the HUD and the history see only the loadout you end up with
@@ -1881,6 +1956,7 @@ export class Pickadoll {
     this.kickUp += kick;
     pushViewKick(this.viewKick, kick);
     this.kickSideSign = (last?.seed ?? 0.5) * 2 - 1;
+    this.kickAim(kick, last?.seed ?? 0.5);
     // a puff at the gun's end, or just outside the car, along the aim. On foot it goes where the gun is drawn this
     // frame: the arm tipped up by the kick just added (as the stance below draws it), the gun pulled back along it
     const puffPitch = car ? pitch : this.armPitch + this.kickUp * GUN_FEEL.ARM_KICK_K,
@@ -1906,9 +1982,71 @@ export class Pickadoll {
     this.g.fx.kickGun(this.kickUp * GUN_FEEL.GUN_BACK_M_PER_RAD);
   }
 
+  // the look the recoil turns now: none in a car, nor with less motion, where nothing moves the camera by itself
+  private get liveLook(): RecoilLook {
+    const { game, calmMotion, steeringToy, onHandlebar } = this.g;
+    // steering a toy or up on a bass box, the camera is theirs (rc-lab.ts, crews-lab.ts)
+    if (game.inCar || calmMotion.matches || steeringToy || onHandlebar) return RecoilLook.NONE;
+    if (this.aiming) return RecoilLook.AIM;
+    return this.g.firstPerson.on ? RecoilLook.FIRST_PERSON : RecoilLook.HIP;
+  }
+
+  // how far `look` looks up (rad): the game's camera from behind tilts the other way, down
+  private pitchOf(look: RecoilLook): number {
+    if (look === RecoilLook.AIM) return this.aimPitch;
+    if (look === RecoilLook.FIRST_PERSON) return this.g.firstPerson.pitch;
+    return look === RecoilLook.HIP ? -this.g.view.camPitch : 0;
+  }
+
+  // turns `look` up and right (rad) within its limits; how far up it really went, which is all the recoil may give back
+  private turnLook(look: RecoilLook, up: number, side: number): number {
+    if (up === 0 && side === 0) return 0; // a look the recoil isn't turning is left alone, whoever else moves it
+    const was = this.pitchOf(look),
+      { view } = this.g;
+    if (look === RecoilLook.AIM) this.aimPitch = clamp(was + up, -LOOK_PITCH_MAX_RAD, LOOK_PITCH_MAX_RAD);
+    else if (look === RecoilLook.FIRST_PERSON)
+      this.g.firstPerson.pitch = clamp(was + up, -LOOK_PITCH_MAX_RAD, LOOK_PITCH_MAX_RAD);
+    else if (look === RecoilLook.HIP) view.camPitch = clamp(view.camPitch - up, CAM_PITCH_MIN_RAD, CAM_PITCH_MAX_RAD);
+    else return 0;
+    view.camYaw = wrap(view.camYaw + side);
+    return this.pitchOf(look) - was;
+  }
+
+  // every step, before a shot: what you looked yourself since the last pays the recoil off, then the aim comes back a
+  // little more. A new look (aiming, first person, a car) starts owing nothing
+  private stepAimRecoil(dt: number) {
+    const look = this.liveLook,
+      r = this.recoil,
+      turn = this.recoilTurn;
+    if (look !== this.recoilLook) {
+      this.turnLook(this.recoilLook, -r.climbRad, -r.driftRad); // what hadn't come back goes back to the look it was in
+      clearRecoil(r);
+      this.recoilLook = look;
+    } else if (look !== RecoilLook.NONE)
+      recoilLooked(r, this.pitchOf(look) - this.recoilPitchSeen, wrap(this.g.view.camYaw - this.recoilYawSeen));
+    stepRecoil(r, dt, turn);
+    this.turnLook(look, turn.up, turn.side);
+    this.seeRecoilLook(look);
+  }
+
+  // a shot of a gun that kicks `kick` (rad) turns the aim up, and to the side in fast fire; `seed` is the shot's roll
+  private kickAim(kick: number, seed: number) {
+    const look = this.liveLook,
+      turn = recoilShot(this.recoil, kick, seed, this.shooter, this.recoilTurn);
+    if (look === RecoilLook.NONE || look !== this.recoilLook) return;
+    owe(this.recoil, this.turnLook(look, turn.up, turn.side), turn.side);
+    this.seeRecoilLook(look);
+  }
+
+  private seeRecoilLook(look: RecoilLook) {
+    this.recoilPitchSeen = this.pitchOf(look);
+    this.recoilYawSeen = this.g.view.camYaw;
+  }
+
   // the kick eases back, the crosshair opens with it and a slow weapon's ring fills up; the gun jerks back in the hand.
   // With less motion the view and the crosshair stay still: only the arm and the gun move
   private feel(dt: number, weapon: (typeof WEAPONS)[number], armed: boolean) {
+    this.stepAimRecoil(dt);
     const back = Math.exp(-GUN_FEEL.KICK_RETURN_PER_S * dt);
     this.kickUp *= back;
     stepViewKick(this.viewKick, dt);

@@ -13,7 +13,7 @@ import { PedestrianMeshes } from './render/pedestrian-meshes';
 import { BOX_PERSON } from './render/person-body';
 // imported, not import()ed behind its gate: the player's model is built as the page starts, before anything is drawn
 import { connyParts } from './render/conny-body';
-import { lillebrorParts } from './render/lillebror-body';
+import { KID_SCALE, lillebrorParts } from './render/lillebror-body';
 import { kaparenParts, tystaToraInHand } from './render/kaparen-body';
 import { WEAPONS, WeaponId } from './sim/shots';
 import { AmmoId } from './sim/ammo';
@@ -32,7 +32,7 @@ import { hopIfFitted } from './hop';
 import { BodyMotion } from './render/body-motion';
 import { CarDamageFx } from './render/car-damage';
 import { CarMeshes, type RenderedCar } from './render/car-meshes';
-import { CameraRig, LOOK_PITCH_K, LOOK_YAW_K } from './render/camera-rig';
+import { CAM_PITCH_MAX_RAD, CAM_PITCH_MIN_RAD, CameraRig, LOOK_PITCH_K, LOOK_YAW_K } from './render/camera-rig';
 import { Cockpit } from './render/cockpit';
 import { FirstPerson } from './render/first-person';
 import data from '../../data/vrigstad.json';
@@ -171,7 +171,7 @@ import { Connector, JOIN_NOTICE_ID, joinLine, NetParam } from './net/connector-n
 import { relayNotice } from './net/relay-transport';
 import { ModeNow, PlayCounts } from './menu-tabs.svelte';
 import { Gateways } from './gateways';
-import { GATEWAY_PARAM, type GatewaySite, hagabananSite, RC_STAND_SPOT, rcStandSite } from './sim/gateways';
+import { GATEWAY_PARAM, GatewayId, type GatewaySite, hagabananSite, RC_STAND_SPOT, rcStandSite, skjutbananSite } from './sim/gateways';
 import { placeGatewayHosts } from './render/gateway-hosts';
 import { MarkMeshes } from './render/mark-meshes';
 import { KioskCatMenus } from './kiosk-cat-menus';
@@ -1173,7 +1173,7 @@ registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(da
 // ---------- gateways: E at one switches you into a mode, a lab's after a notice (src/game/gateways.ts, #2211) ----------
 // Lillebror lends you the RC toys from the car park by Torget (lab rc: the page loads again with the lab on, then the way in runs), and
 // Hagabanan's start gate puts you on the motocross. Leaving puts you back beside the gateway, unless the police are after you; Gripen!, a knock-out or R ends the mode where you are
-const gatewaySites: GatewaySite[] = [rcStandSite(), ...(hagaStart ? [hagabananSite(hagaStart)] : [])];
+const gatewaySites: GatewaySite[] = [rcStandSite(), ...(hagaStart ? [hagabananSite(hagaStart)] : []), skjutbananSite()];
 const modeNow = new ModeNow();
 const gateways = new Gateways({ sites: gatewaySites, player, game, labOn: id => lab.on(id as LabId), labLoaded: id => ({ rc: !!rc } as Partial<Record<LabId, boolean>>)[id as LabId] ?? false, inRoom: lab.on('multiplayer'), wanted: () => wanted.stars > 0, commands, openMenu, toast,
   standAt: (x, z, h) => { leaveHouse(); if (crews?.onBox) crews.climbDown(); if (game.inCar && !commands.execute('exit', 'input').ok) actions.getOut(); standAt(player, x, z); player.speed = 0; player.h = view.camYaw = h; },   // out of the car or off the bike first, through `exit` so its hooks run, as the fleet's fallback does; on the ground beside it
@@ -1302,7 +1302,7 @@ const input = new Input({ win: window, doc: document, canvas, $, coarse, menuKey
     if (firstPerson.look(dx, dy)) return;
     if (rc?.aiming) { rc.aimBy(dx * LOOK_YAW_K, dy * LOOK_PITCH_K); return; }   // flying the RC plane with the mouse: it points where to fly (the camera follows the aim)
     if (game.inCar || rc?.steering) { view.lookOff = wrap(view.lookOff + dx * LOOK_YAW_K); view.lookIdle = 0; } else view.camYaw = wrap(view.camYaw + dx * LOOK_YAW_K);   // steering a toy (lab rc) looks round it as in a car
-    view.camPitch = clamp(view.camPitch + dy * LOOK_PITCH_K, 0.06, 1.25); },
+    view.camPitch = clamp(view.camPitch + dy * LOOK_PITCH_K, CAM_PITCH_MIN_RAD, CAM_PITCH_MAX_RAD); },
   zoom: (f, at) => { if (buildMode.active) { buildMode.zoomBy(f, at); return; }   // build mode's camera, toward the pointer
     if (!pickadoll.zoomScope(f) && !(!inGarage() && cockpit.zoom(f)) && !firstPerson.zoom(f)) cameraRig.zoom(f); },   // through a weapon's scope the wheel zooms the scope; at the closest camera it enters the driver's seat in a car, first person on foot
   lockLost: () => pause.open(true), pause: () => pause.open() });
@@ -1495,13 +1495,13 @@ let melee: Melee | null = null;
 if (lab.on('melee')) labLoad(import('./melee')).then(m => { melee = new m.Melee({ player, inventory: game.inventory, crowd, ragdolls, stagger: (n, dx, dz) => pickadoll.stagger(n, dx, dz), knockedDown: () => ragdolls.costStar(), get isDown() { return isDown(knockdown); }, holdPicture: s => loop.holdPicture(s), thud: (x, z, v) => impactSound.knockDown(x, z, v) }); pickadoll.ownedChanged(); }).catch(err => console.warn('Lab: melee failed', err));
 
 // toyShotHits: your RC plane's shot through another player's plane (lab rc and multiplayer): counted, and their total rides your snapshots (net/toy-fights.ts); not once your own is shot down
-const pickadoll = new Pickadoll({ get steeringToy() { return !!rc?.steering; }, get onHandlebar() { return !!crews?.onBox; }, switchOnHandlebar: () => bassBoxSeat.switchMode(), get toyGunsInHand() { return !!rc?.gunsInHand; }, toyShotHits: (a, b, ammo) => { const id = net && rcOthers?.planeHit(a, b); if (!id || !net?.toyHit(id, ammo)) return false; rcHitTick?.(ammo); return true; }, tow: (ax, az) => { towPull.ax = ax; towPull.az = az; rapierDrive?.pullBy(ax, az); }, ownWeapons: ownRifle ? [ownRifle, { weapon: WeaponId.ENTRAHAKEN, replaces: WeaponId.MINIGUN }] : undefined, gunLook, input, commands, items, inventory: game.inventory, itemsChanged: id => inventoryChanged(id), canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, holdPicture: s => loop.holdPicture(s), firstPerson, get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
+const pickadoll = new Pickadoll({ get steeringToy() { return !!rc?.steering; }, get onHandlebar() { return !!crews?.onBox; }, switchOnHandlebar: () => bassBoxSeat.switchMode(), get toyGunsInHand() { return !!rc?.gunsInHand; }, toyShotHits: (a, b, ammo) => { const id = net && rcOthers?.planeHit(a, b); if (!id || !net?.toyHit(id, ammo)) return false; rcHitTick?.(ammo); return true; }, tow: (ax, az) => { towPull.ax = ax; towPull.az = az; rapierDrive?.pullBy(ax, az); }, ownWeapons: ownRifle ? [ownRifle, { weapon: WeaponId.ENTRAHAKEN, replaces: WeaponId.MINIGUN }] : undefined, gunLook, bodySizeK: lillebrorBody ? KID_SCALE : 1, input, commands, items, inventory: game.inventory, itemsChanged: id => inventoryChanged(id), canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, holdPicture: s => loop.holdPicture(s), firstPerson, get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
   fx: new ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null, sounds: new WeaponSound(sounds),
   landed: (x, y, z, kind) => heist?.shotLanded(x, y, z, kind),   // with ?lab=heist too, a shot at a street lamp's head breaks it
   shotCar: c => crews?.provoke(c), get melee() { return melee; },   // with ?lab=crews, a shot at EPA-gänget's car turns them on you
   hitTarget: (i, x, y, z) => gallery.hit(i, x, y, z) });
 inventoryScreen.refresh();   // a character's own weapons are in the inventory now: the Bag plate shows them from the start
-const gallery = new ShootingGallery({ $, game, player, get stars() { return wanted.stars; }, toast, range: () => rapierLab, weapons: { lend: () => pickadoll.lend(), giveBack: () => pickadoll.giveBack() }, records, rnd: makeRnd(5451), camera, chime: () => sounds.play(SOUND.RANGE_HIT),   // rnd: the end lines' own stream
+const gallery = new ShootingGallery({ $, game, player, get stars() { return wanted.stars; }, toast, range: () => rapierLab, weapons: { lend: () => pickadoll.lend(), giveBack: () => pickadoll.giveBack(), lendRack: () => pickadoll.lendRack(), takeRack: () => pickadoll.takeRack() }, practiceEnded: () => { if (gateways.on === GatewayId.SKJUTBANAN) gateways.end(); }, records, rnd: makeRnd(5451), camera, chime: () => sounds.play(SOUND.RANGE_HIT),   // rnd: the end lines' own stream
   music: { play: () => music.play(PIECE.RANGE_SCHOTTIS, RANGE_MUSIC_OWNER), stop: () => music.stop(RANGE_MUSIC_OWNER), hurry: () => music.setTempo(RANGE_HURRY_BPM), sting: name => music.sting(PIECE.RANGE_SCHOTTIS, name) } });
 gallery.registerCommands(commands);
 loop.addStepUpdate(dt => gallery.update(dt));

@@ -988,6 +988,20 @@ test.describe('game (index.html)', () => {
       ['keyup', 'KeyH'],
     ]);
     await expect.poll(async () => (await state(page)).held).toBe('shovel');
+    // the skjutbanan mode: back on the range with every weapon on its rack lent, and leaving it hands them back
+    const typeLine = async line => {
+      await page.keyboard.press('Backquote');
+      await page.locator('#devcon input').fill(line);
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Escape');
+      await expect.poll(async () => (await state(page)).devcon).toBe(false);
+    };
+    await typeLine('macro skjutbanan');
+    await expect.poll(async () => (await state(page)).pickadoll.owned.length).toBeGreaterThan(5);
+    expect((await state(page)).held).toBe('pickadoll'); // the shovel put away for the pickadoll
+    await typeLine('go torget');
+    await expect.poll(async () => (await state(page)).pickadoll.owned, { timeout: 30_000 }).toEqual([]);
+    expect(await state(page)).toMatchObject({ owned: { shovel: 1 }, held: 'shovel' }); // what you held before is back
     expect(errors).toEqual([]);
   });
 
