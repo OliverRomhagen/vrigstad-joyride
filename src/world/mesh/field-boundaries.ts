@@ -310,8 +310,11 @@ function stoneBlock(
   facet(to, top[0], top[1], top[2], top[3], foot, moss ?? colour);
 }
 
-/** A roundpole fence along the run: pairs of posts, and between them slanted rails, each with its low end on the ground. */
-export function addRoundpoleFence(facetsAt: FacetsAt, run: BoundaryRun, groundAt: GroundAt) {
+/**
+ * A roundpole fence along the run: pairs of posts, and between them slanted rails, each with its low end on the ground.
+ * The posts go to `postsAt` and the rails to `railsAt`, so the rails can be left out of the shadow pass.
+ */
+export function addRoundpoleFence(postsAt: FacetsAt, railsAt: FacetsAt, run: BoundaryRun, groundAt: GroundAt) {
   const { totalM, at } = alongRun(run);
   const roll = rollsOf(run);
   // the rails' line, inside the run's by a post and the gap
@@ -329,7 +332,7 @@ export function addRoundpoleFence(facetsAt: FacetsAt, run: BoundaryRun, groundAt
         ground = groundAt(x, z),
         lean = (salt: number) => (roll(i, salt + side) * 2 - 1) * LEAN_M;
       pole(
-        facetsAt(x, z),
+        postsAt(x, z),
         [x, ground - POST_SINK_M, z],
         [x + o.tx * lean(1), ground + run.heightM + POST_OVER_M + lean(3) / 2, z + o.tz * lean(1)],
         POST_R_M,
@@ -346,6 +349,6 @@ export function addRoundpoleFence(facetsAt: FacetsAt, run: BoundaryRun, groundAt
     const low = railAt(a, heightAt(a));
     if (Math.floor(roll(i, 6) * FRESH_ONE_IN) === 0) _c.copy(FRESH_RAIL);
     else _c.copy(RAIL).multiplyScalar(1 + (roll(i, 7) * 2 - 1) * RAIL_SHADE);
-    pole(facetsAt(low[0], low[2]), low, railAt(b, heightAt(b)), RAIL_R_M, _c);
+    pole(railsAt(low[0], low[2]), low, railAt(b, heightAt(b)), RAIL_R_M, _c);
   }
 }

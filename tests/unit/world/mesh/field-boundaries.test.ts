@@ -80,6 +80,16 @@ describe('the models along the fields (#305)', () => {
     draw.dispose();
   });
 
+  it('casts the roundpole fence’s shadow from its posts only, as its rails are about a shadow texel wide', () => {
+    const draw = new PlotBoundaries([run(BoundaryKind.ROUNDPOLE, [10, 5, 60, 5])], { groundAt: () => 0 });
+    expect(draw.meshes).toHaveLength(2);
+    const [posts, rails] = [draw.meshes.find(m => m.castShadow)!, draw.meshes.find(m => !m.castShadow)!];
+    expect(boxOf([posts]).hi[1]).toBeCloseTo(HEIGHT_M[BoundaryKind.ROUNDPOLE] + 0.2, 0); // the posts stand over the rails
+    expect(boxOf([rails]).hi[1]).toBeLessThan(HEIGHT_M[BoundaryKind.ROUNDPOLE] + 0.1);
+    expect(rails.receiveShadow).toBe(true);
+    draw.dispose();
+  });
+
   it('shows a chunk’s wall as a plain shell until the camera is near, and holds the switch for 10 m', () => {
     // a wall in the 250 m chunk from the origin; the camera comes from the west, x metres from the chunk
     const draw = new PlotBoundaries([run(BoundaryKind.FIELD_WALL, [10, 5, 60, 5])], {

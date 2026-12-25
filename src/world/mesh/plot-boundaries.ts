@@ -397,7 +397,7 @@ export class PlotBoundaries {
     { groundAt, colours = BOUNDARY_COLOURS, wallNearM = WALL_NEAR_M }: PlotBoundariesOptions,
   ) {
     this.wallNearM = wallNearM;
-    const chunks = new Map<string, { boxes: Soup; panels: Soup; chain: Soup }>();
+    const chunks = new Map<string, { boxes: Soup; panels: Soup; chain: Soup; rails: Soup }>();
     const walls = new Map<string, { near: Soup; far: Soup }>();
     /** the buffer each panel part is built into, until its mesh is */
     const soupOfPart = new Map<PanelPart, Soup>();
@@ -407,7 +407,7 @@ export class PlotBoundaries {
     const uv = new Array<number>(8);
     const chunkAt = (x: number, z: number) => {
       const key = chunkKeyAt(x, z, CHUNK_M);
-      const chunk = chunks.get(key) ?? { boxes: new Soup(), panels: new Soup(), chain: new Soup() };
+      const chunk = chunks.get(key) ?? { boxes: new Soup(), panels: new Soup(), chain: new Soup(), rails: new Soup() };
       chunks.set(key, chunk);
       return chunk;
     };
@@ -431,7 +431,7 @@ export class PlotBoundaries {
         continue;
       }
       if (kind === BoundaryKind.ROUNDPOLE) {
-        addRoundpoleFence(boxesAt, run, groundAt);
+        addRoundpoleFence(boxesAt, (x, z) => chunkAt(x, z).rails, run, groundAt);
         continue;
       }
       const chunk = chunkAt(run.p[0], run.p[1]);
@@ -522,7 +522,7 @@ export class PlotBoundaries {
       });
     }
     const meshBySoup = new Map<Soup, THREE.Mesh>();
-    const addMesh = (soup: Soup, material: THREE.Material) => {
+    const addMesh = (soup: Soup, material: THREE.Material, castShadow = true) => {
       if (!soup.vertices) return null;
       const geometry = new THREE.BufferGeometry();
       const n = soup.vertices * 3;
@@ -534,8 +534,7 @@ export class PlotBoundaries {
       geometry.computeBoundingSphere();
       const mesh = new THREE.Mesh(geometry, material);
       meshBySoup.set(soup, mesh);
-      // the chain-link's shadow would be a solid block at the shadow map's resolution: its posts and rail cast one
-      mesh.castShadow = material !== this.materials.chain;
+      mesh.castShadow = castShadow;
       mesh.receiveShadow = true;
       this.meshes.push(mesh);
       return mesh;
@@ -543,7 +542,10 @@ export class PlotBoundaries {
     for (const chunk of chunks.values()) {
       addMesh(chunk.boxes, this.materials.boxes);
       addMesh(chunk.panels, this.materials.panels);
-      addMesh(chunk.chain, this.materials.chain);
+      // the chain-link's shadow would be a solid block at the shadow map's resolution: its posts and rail cast one
+      addMesh(chunk.chain, this.materials.chain, false);
+      // a roundpole fence's rails are a lattice of poles about a shadow texel wide, whose shadow would shimmer: its posts cast one
+      addMesh(chunk.rails, this.materials.boxes, false);
     }
     for (const [key, wall] of walls) {
       const [x0, z0] = chunkCorner(key, CHUNK_M);
