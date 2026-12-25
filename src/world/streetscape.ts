@@ -1201,7 +1201,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
       for (const s of spaces) outlineMarks(s.p, lift);
       stallSource = 'mapped';
       stallCount = spaces.length;
-    } else if (hard) {
+    } else if (hard && !a.forecourt) {
       const layout = stallLayout(a.p, inside, ai);
       if (layout.length / 8 >= MIN_STALLS) {
         for (let i = 0; i < layout.length; i += 8) {
