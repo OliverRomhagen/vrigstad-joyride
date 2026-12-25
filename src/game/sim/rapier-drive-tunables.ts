@@ -55,12 +55,13 @@ export const RAPIER_DRIVE = {
   CRASH_DV_MS: 3,
   // on top of what the tyres turn the body by, which already swings it
   FLICK_YAW_SHARE: 0.5,
-  // past drive()'s DRIFT_MAX_SLIP (1), where a held slide sits, so a slide let go there comes back over RECOVER_S, as
-  // drive()'s, and only one opening further, toward a spin, is caught
+  // just under drive()'s DRIFT_MAX_SLIP (1), where its held slide sits, so a slide let go about as wide as drive()'s comes back
+  // over RECOVER_S, and only one opening wider, toward a spin, is caught. While the drift is held, the rear grip is low at
+  // any angle
   DRIFT_HOLD_SLIP_RAD: 0.9,
   DRIFT_FULL_SLIP_RAD: 1.3,
   DRIFT_YAW_DAMPING: 8,
-  // half the hold angle, so a slide held there charges, where drive() counts from 0.25 of its wider slide
+  // below drive()'s 0.25 (cars.ts), so a narrow slide held through a tight turn charges too, well inside the hold angle
   DRIFT_CHARGE_SLIP_RAD: 0.15,
   // the most m/s² taken off a car over its own top speed (down a hill, on a tow line, from a blast or as a turbo ends): on a
   // road the excess fades as drive()'s does (DRIVING.OVERSPEED_DRAG), off it or over a lower limit it is braked at this

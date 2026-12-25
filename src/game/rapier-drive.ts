@@ -96,6 +96,8 @@ const _side = { x: 0, y: 0, z: 0 };
 const _contact = { x: 0, y: 0, z: 0 };
 const _normal = { x: 0, y: 0, z: 0 };
 const _force = { along: 0, lateral: 0 };
+/** one wheel's contact, filled in for each wheel in turn, so the step makes no object per wheel */
+const _tyreContact = { load: 0, n0: 0, muScale: 0, rr: 0, demand: 0, forwardV: 0, lateralV: 0, alongScale: 1 };
 const _lv = { x: 0, y: 0, z: 0 };
 const _av = { x: 0, y: 0, z: 0 };
 const _com = { x: 0, y: 0, z: 0 };
@@ -882,7 +884,15 @@ export class RapierDrive {
       let demand = engineN / 4;
       if (brakeN > 0) demand -= Math.sign(forwardV) * (brakeN / 4);
       gripSum += muScale;
-      tyreForce({ load, n0, muScale, rr: g.rr, demand, forwardV, lateralV, alongScale }, CAR_TYRE, _force);
+      _tyreContact.load = load;
+      _tyreContact.n0 = n0;
+      _tyreContact.muScale = muScale;
+      _tyreContact.rr = g.rr;
+      _tyreContact.demand = demand;
+      _tyreContact.forwardV = forwardV;
+      _tyreContact.lateralV = lateralV;
+      _tyreContact.alongScale = alongScale;
+      tyreForce(_tyreContact, CAR_TYRE, _force);
       if (i >= 2) _force.lateral *= rearGrip; // a slide's rear
       // velocity clamp: cap a decelerating tyre impulse at the quarter-mass stability bound (mEff) along each axis, so
       // the stiff tyre can't fling the body at the 1/60 step
