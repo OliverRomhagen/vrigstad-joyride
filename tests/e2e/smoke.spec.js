@@ -27,7 +27,10 @@ const state = async page => {
 };
 // Presses Start and waits for the game: its code arrives after the page (#1268), so a key pressed before then reaches
 // nothing. A press while it loads is kept, and the game starts at the end of its setup, with the test hook (src/game/main.ts).
+// Waits for Start to finish loading first: a tap while it loads is kept and replayed at the end of the setup, when the click's
+// user activation may have run out in CI's software WebGL, and the pointer then never locks. The early tap has its own test.
 const pressStart = async page => {
+  await expect(page.locator('#go')).not.toHaveAttribute('data-loading', { timeout: 90_000 });
   await page.locator('#go').click();
   await hookReady(page);
 };
