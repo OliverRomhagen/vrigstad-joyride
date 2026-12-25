@@ -42,7 +42,7 @@ const SPILL_LIFT_M = 0.05,
 export const WINDOW_SPILL_NAME = 'window-spill';
 
 const KINDS = Object.values(BoundaryKind); // built once: lightPast runs for every step of every cone
-/** The share of the light that gets past the boundaries in `kinds`, bits as BoundaryIndex.touching gives them: what the closest of them lets by. */
+/** The share of the light that gets past the boundaries in `kinds`, bits as BoundaryIndex.touching gives them: the least that any of them lets by. */
 export function lightPast(kinds: number) {
   let share = 1;
   for (const kind of KINDS) if (kinds & (1 << kind)) share = Math.min(share, LIGHT_PAST[kind]);
@@ -165,15 +165,22 @@ export class WindowSpill {
    * Ends each column of each cone at the first thing that stops its light, cut off there rather than squeezed: what is
    * left keeps its brightness. Something that lets part of it by dims the column from there on, at once: a pair of rows
    * stands on either side of it, besides the ones that follow the ground. Returns how many rows each cone has now.
+   * Few cones are dimmed: the rest are cut where they lie, since copying every corner costs more than the cuts (#2325).
    */
   private cutAtBlocks(lightPastAt: (x: number, z: number, r: number) => number) {
-    const { position: p, colour } = this,
+    const { position: p, colour, uv } = this,
       across = COLS + 1,
       corners = (ROWS + 1) * across,
-      cut = { position: [] as number[], colour: [] as number[], uv: [] as number[] },
-      rowsByCone: number[] = [];
+      pieces = { position: [] as number[][], colour: [] as number[][], uv: [] as number[][] },
+      rowsByCone: number[] = [],
+      // the cone's columns, the same objects for every cone: from (x, z) along (dx, dz) to `end`, 0 to 1 of the way
+      columns = Array.from({ length: across }, () => ({
+        ...{ x: 0, z: 0, dx: 0, dz: 0, end: 1 },
+        dims: [] as { t: number; share: number }[], // where the light dims, and what is left of it from there on
+      }));
+    let kept = 0; // the first corner that isn't in `pieces` yet
     for (let cone = 0; cone < p.length / 3; cone += corners) {
-      const columns = Array.from({ length: across }, (_, c) => {
+      columns.forEach((column, c) => {
         const near = (cone + c) * 3,
           far = (cone + ROWS * across + c) * 3,
           x = p[near],
@@ -181,7 +188,8 @@ export class WindowSpill {
           dx = p[far] - x,
           dz = p[far + 2] - z,
           steps = Math.ceil(Math.hypot(dx, dz) / BLOCK_STEP_M),
-          dims: { t: number; share: number }[] = []; // where the light dims, and what is left of it from there on
+          { dims } = column;
+        dims.length = 0;
         let step = 1, // the first is on the window's own wall
           last = 1;
         for (; step < steps; step++) {
@@ -191,8 +199,27 @@ export class WindowSpill {
           if (share < 1 && share !== last) dims.push({ t: step / steps, share: share * (dims.at(-1)?.share ?? 1) });
           last = share;
         }
-        return { x, z, dx, dz, dims, end: step / steps };
+        column.x = x;
+        column.z = z;
+        column.dx = dx;
+        column.dz = dz;
+        column.end = step / steps;
       });
+      if (columns.every(({ dims }) => !dims.length)) {
+        columns.forEach(({ x, z, dx, dz, end }, c) => {
+          if (end === 1) return;
+          for (let r = 1; r <= ROWS; r++) {
+            const t = Math.min(r / ROWS, end),
+              i = cone + r * across + c;
+            p[i * 3] = x + dx * t;
+            p[i * 3 + 2] = z + dz * t;
+            uv[i * 2 + 1] = t;
+          }
+        });
+        rowsByCone.push(ROWS);
+        continue;
+      }
+      const cut = { position: [] as number[], colour: [] as number[], uv: [] as number[] };
       // the same rows for every column, or the triangles between a column with a fence and one without would stretch
       const rowsAt = new Set(Array.from({ length: ROWS + 1 }, (_, r) => r / ROWS));
       for (const { dims } of columns) for (const { t } of dims) rowsAt.add(t).add(t + DIM_OVER);
@@ -206,10 +233,16 @@ export class WindowSpill {
           for (let k = 0; k < 3; k++) cut.colour.push(colour[cone * 3 + k] * left);
           cut.uv.push(c / COLS, t);
         });
+      pieces.position.push(p.slice(kept * 3, cone * 3), cut.position);
+      pieces.colour.push(colour.slice(kept * 3, cone * 3), cut.colour);
+      pieces.uv.push(uv.slice(kept * 2, cone * 2), cut.uv);
+      kept = cone + corners;
     }
-    this.position = cut.position;
-    this.colour = cut.colour;
-    this.uv = cut.uv;
+    if (kept) {
+      this.position = ([] as number[]).concat(...pieces.position, p.slice(kept * 3));
+      this.colour = ([] as number[]).concat(...pieces.colour, colour.slice(kept * 3));
+      this.uv = ([] as number[]).concat(...pieces.uv, uv.slice(kept * 2));
+    }
     return rowsByCone;
   }
 
