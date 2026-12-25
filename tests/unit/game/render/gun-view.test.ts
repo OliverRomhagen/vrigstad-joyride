@@ -142,6 +142,19 @@ describe('the first-person gun', () => {
     expect(muzzle.z).toBeLessThan(camera.position.z - 0.1); // ahead, to the north
   });
 
+  it('turns the minigun in towards the middle, so its barrels show from the side, and leaves the others straight', () => {
+    const sideways = (weapon: WeaponId) => {
+      const { view } = drawn(weapon),
+        near = { x: 0, y: 0, z: 0 },
+        far = { x: 0, y: 0, z: 0 };
+      view.muzzleAt(0, near);
+      view.muzzleAt(0.2, far);
+      return far.x - near.x; // the camera looks north, so left is −x
+    };
+    expect(sideways(WeaponId.MINIGUN)).toBeLessThan(-0.05);
+    expect(sideways(WeaponId.ALGSTUDSARE)).toBeCloseTo(0, 6);
+  });
+
   it('holds the minigun at the hip, rising a little as you aim, and every other gun where it was', () => {
     const minigun = VIEW_BY_WEAPON[WeaponId.MINIGUN]!,
       place = { downK: 0, rightK: 0 },
