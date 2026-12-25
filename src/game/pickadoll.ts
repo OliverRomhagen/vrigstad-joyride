@@ -1548,7 +1548,9 @@ export class Pickadoll {
   // a toy's smaller shot is drawn no smaller than SHOT_MIN_M, so its stream can be followed; it hits at its own size
   private readonly radiusOf = (s: FlyingShot) =>
     Math.max(SHOT_MIN_M, WEAPONS[s.weapon].shotM * s.sizeK) * (s.scattered ? SCATTERED_SIZE_K : 1);
-  private readonly streakOf = (s: FlyingShot) => s.flare?.streakM ?? WEAPONS[s.weapon].streakM;
+  // a toy's shot is a pea of the Pickadoll's, fired much slower than it (toy-parts.ts), so it stays a ball and takes
+  // none of the Pickadoll's streak
+  private readonly streakOf = (s: FlyingShot) => s.flare?.streakM ?? (s.fromToy ? 0 : WEAPONS[s.weapon].streakM);
 
   /** The trigger is held (the left mouse button, X or the Fire button), whatever is in your hands: an RC plane's guns read
    * it, and a bass box you man (lab crews). */

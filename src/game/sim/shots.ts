@@ -97,7 +97,9 @@ export const WEAPONS = [
       radiusM: 0.6,
       blots: 1,
       fanRad: 0.006,
-      speedMs: 84,
+      // near the Luftgevär's crispness, under it so the scoped rifle is still the step up: at 84 m/s a shot hung in the
+      // air long enough to lead a mover by a body's width, which played loose. The lob is the pea guns' to keep
+      speedMs: 160,
       beatS: 0.1,
       burst: 1,
       landing: Landing.BLOT,
@@ -118,7 +120,7 @@ export const WEAPONS = [
       radiusM: 0.51,
       blots: 1,
       fanRad: 0.015,
-      speedMs: 84,
+      speedMs: 160, // as the Pickadoll's
       beatS: 0.4,
       burst: 3,
       landing: Landing.BLOT,
@@ -139,7 +141,7 @@ export const WEAPONS = [
       radiusM: 0.51,
       blots: 8,
       fanRad: 0.09,
-      speedMs: 66,
+      speedMs: 110, // its pellets work close up: the gain is the feel, a crack and not a lob
       beatS: 0.8,
       burst: 1,
       landing: Landing.BLOT,
