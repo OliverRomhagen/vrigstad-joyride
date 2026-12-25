@@ -113,6 +113,7 @@ interface Puff {
   sizeM: number;
   colour: THREE.Color;
   leftS: number;
+  ride: Readonly<{ x: number; y: number; z: number }> | null; // the barrel it rides with, moved every frame; null stays put
 }
 
 /** A droplet in the air. */
@@ -453,9 +454,21 @@ export class ShotFx {
 
   /**
    * A puff of `sizeM` at (x, y, z), where a shot left going along (dx, dy, dz), a unit vector, in the ammo's `colour`.
-   * With less motion it only shrinks away, without swelling or drifting.
+   * With less motion it only shrinks away, without swelling or drifting. With `ride`, a point moved every frame (your
+   * gun's barrel), it goes along with it for its short life: left in the air, a gun walked or turned into it went
+   * through it.
    */
-  puff(x: number, y: number, z: number, dx: number, dy: number, dz: number, sizeM: number, colour: string) {
+  puff(
+    x: number,
+    y: number,
+    z: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    sizeM: number,
+    colour: string,
+    ride: Readonly<{ x: number; y: number; z: number }> | null = null,
+  ) {
     if (sizeM <= 0) return;
     const { rnd } = this.g;
     if (this.puffs.length < PUFFS_MAX)
@@ -466,17 +479,21 @@ export class ShotFx {
         sizeM: 0,
         colour: new THREE.Color(),
         leftS: 0,
+        ride: null,
       });
     const e = this.puffs[this.nextPuff];
     this.nextPuff = (this.nextPuff + 1) % PUFFS_MAX;
     e.at.set(x, y, z);
     e.dir.set(dx, dy, dz);
-    // the first ball at the muzzle, the others a little ahead along the shot's way and to the sides
-    for (let i = 0; i < PUFF_BALLS; i++)
-      e.offsets[i]
+    // the first ball at the muzzle, the others a little ahead along the shot's way and to the sides. One that rides with
+    // a gun sends none back towards it, and draws each its own size ahead of its place (swellPuffs), clear of the barrel
+    for (let i = 0; i < PUFF_BALLS; i++) {
+      const o = e.offsets[i]
         .set(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1)
-        .multiplyScalar(PUFF_SPREAD * (i ? 1 : 0.3))
-        .addScaledVector(e.dir, i * PUFF_SPREAD);
+        .multiplyScalar(PUFF_SPREAD * (i ? 1 : 0.3));
+      o.addScaledVector(e.dir, (ride ? Math.max(0, -o.dot(e.dir)) : 0) + i * PUFF_SPREAD);
+    }
+    e.ride = ride;
     e.sizeM = sizeM;
     e.colour.copy(this.pale(colour));
     e.leftS = PUFF_S;
@@ -494,10 +511,14 @@ export class ShotFx {
         // swells fast to its size and shrinks away; with less motion it only shrinks
         k = calm ? 1 - t : Math.sin(Math.PI * Math.min(1, t * 1.1 + 0.15)) * (1 - t * 0.5),
         drift = calm ? 0 : PUFF_DRIFT_MS * t * PUFF_S;
+      if (e.ride) e.at.set(e.ride.x, e.ride.y, e.ride.z);
       for (let i = 0; i < PUFF_BALLS; i++) {
         const r = e.sizeM * k * (i ? 0.7 : 1);
         if (r <= 0.001) continue;
-        _p.copy(e.at).addScaledVector(e.offsets[i], e.sizeM).addScaledVector(e.dir, drift);
+        // riding with a gun, its own radius ahead of its place, so the ball's back is at the muzzle and not over the barrel
+        _p.copy(e.at)
+          .addScaledVector(e.offsets[i], e.sizeM)
+          .addScaledVector(e.dir, e.ride ? drift + r : drift);
         this.puffMesh.setMatrixAt(n, _m.makeScale(r, r, r).setPosition(_p));
         this.puffMesh.setColorAt(n++, e.colour);
       }
