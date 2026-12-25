@@ -6,9 +6,10 @@ import type { Pickup } from '#game/sim/pickups';
 import { PAVILION } from '#game/sim/shooting-range';
 import type { WeaponId } from '#game/sim/shots';
 import type { GunsInHand } from './gun-models';
+import { INK_FLAG } from './ink-flag';
 
-/** from the hand's frame (barrel down −y, top towards −z) to lying on its side, barrel north and top west, side up */
-const ON_ITS_SIDE = new THREE.Matrix4().set(0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1);
+/** from the hand's frame (barrel down −y, top towards −z) to lying on its side, barrel north and top east, side up */
+const ON_ITS_SIDE = new THREE.Matrix4().set(0, 0, -1, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1);
 /** each lies aslant, barrel north-west into the pavilion and grip towards you: so a long gun fits the bench's depth (rad) */
 const LIE_YAW_RAD = Math.PI / 3;
 /** how near the table its guns are first built, one a frame (m): their models are shared with the hand's */
@@ -50,6 +51,7 @@ export class WeaponTable {
       this.groundY + PAVILION.benchTopM - box.min.y,
       p.z - (box.min.z + box.max.z) / 2,
     );
+    mesh.userData[INK_FLAG] = true; // inked, as the props are: the ink pass inks only what is flagged
     this.scene.add(mesh);
     this.lying[i] = { item: p.item, mesh };
   }
