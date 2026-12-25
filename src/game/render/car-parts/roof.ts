@@ -5,10 +5,14 @@
 import { extrude } from '#game/render/extrude';
 import { LAMP_GROUPS } from '#game/render/lamp-look';
 import type { VehicleKit } from '#game/render/vehicle-registry';
-import { ROOF_BOX_HEIGHT_M, ROOF_PARTS, roofBoxHalfWidthM, roofBoxLengthM } from '#game/sim/parts/roof';
+import { ROOF_BOX_HEIGHT_M, ROOF_PARTS } from '#game/sim/parts/roof';
 import { type BoltOnDesign, type BoltOnDesigner, BoltOnMaterial, boltOnDrawer } from './bolt-ons';
 import { box, discFacingFront, rodAcross } from './shapes';
 
+const ROOF_LENGTH_SHARE = 0.8,
+  ROOF_WIDTH_SHARE = 0.8; // how much of the flat roof a box takes
+const BOX_MAX_LENGTH_M = 1.5;
+const BOX_MAX_HALF_WIDTH_M = 0.5;
 const BAR_LAMPS = 4;
 
 const seatOf = (kit: VehicleKit, z = (kit.roof.zFront + kit.roof.zBack) / 2): BoltOnDesign['seat'] => ({
@@ -20,8 +24,8 @@ const seatOf = (kit: VehicleKit, z = (kit.roof.zFront + kit.roof.zBack) / 2): Bo
 const roofLength = (kit: VehicleKit) => kit.roof.zBack - kit.roof.zFront;
 
 const roofBox: BoltOnDesigner = kit => {
-  const length = roofBoxLengthM(kit.roof),
-    half = roofBoxHalfWidthM(kit.roof),
+  const length = Math.min(BOX_MAX_LENGTH_M, roofLength(kit) * ROOF_LENGTH_SHARE),
+    half = Math.min(BOX_MAX_HALF_WIDTH_M, kit.roof.halfWidth * ROOF_WIDTH_SHARE),
     barHalf = Math.min(kit.roof.halfWidth, half + 0.08),
     bottom = 0.04,
     top = ROOF_BOX_HEIGHT_M;
