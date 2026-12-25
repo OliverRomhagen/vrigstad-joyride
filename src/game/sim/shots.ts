@@ -50,6 +50,7 @@ export interface Weapon extends AmmoRule {
   scatterNearM: number;
   scatterInto: number;
   suppressed?: true; // a shot leaves no puff at the muzzle, and no streak: nobody sees where it came from
+  twoHanded?: true; // a long gun or the minigun, too big for one hand: the other comes up under it while it's raised (#1077)
   hook?: true; // it fires a hook on a line, which reels you to where it catches (sim/hook.ts), not a paintball
 }
 
@@ -154,6 +155,7 @@ export const WEAPONS = [
     scope: 0,
     scatterNearM: 0,
     ammo: null,
+    twoHanded: true,
   },
   {
     id: WeaponId.MINIGUN,
@@ -175,6 +177,7 @@ export const WEAPONS = [
     scope: 0,
     scatterNearM: 0,
     ammo: null,
+    twoHanded: true,
   },
   // the legendary one from #17: the weakest gun, but its peas bounce
   {
@@ -197,6 +200,7 @@ export const WEAPONS = [
     scope: 0,
     scatterNearM: 0,
     ammo: null,
+    twoHanded: true,
   },
   // fast shots: they arrive nearly as you fire and are drawn as a streak. Knallen is the magnum: slow to fire, and
   // its push (120 N·s) knocks people flat and nudges a parked car, where the pickadoll's (40) only marks it
@@ -245,6 +249,7 @@ export const WEAPONS = [
     scope: 3,
     scatterNearM: 0,
     ammo: null,
+    twoHanded: true,
   },
   // the sniper of #17: a moose rifle
   {
@@ -259,6 +264,7 @@ export const WEAPONS = [
     scope: 8,
     scatterNearM: 0,
     ammo: null,
+    twoHanded: true,
   },
   // Kaparen's own (?character=kaparen, #1484): the club's Älgstudsare he took to the woods, blacked over, with a suppressor and
   // a stronger scope. The same shot; slower to work its bolt, and nobody sees where the shot came from
@@ -277,6 +283,7 @@ export const WEAPONS = [
     scatterNearM: 0,
     ammo: null,
     suppressed: true,
+    twoHanded: true,
   },
   // Kaparen's boarding hook (?character=kaparen, #1494): a grappling hook on a line of baler twine, welded from a speargun
   // and a tractor's winch. It doesn't splat or hurt: where it catches, it reels him there (sim/hook.ts)

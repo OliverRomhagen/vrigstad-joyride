@@ -274,6 +274,11 @@ const ARC_STEP_S = 1 / 20, // the arc has a dot this often along the flight
 const RAISED_S = 1.2, // the arm stays up this long after a shot
   ARM_EASE_PER_S = 18, // the arm follows the aim's pitch this fast (1/s), so crossing something near doesn't flick it
   WIND_UP_RAD = -0.9; // the arm goes back this far while you hold a throw
+// a two-handed weapon's other hand (#1077): the left arm comes up with the right, a little lower so its hand is under
+// the gun, and turned in across the body to reach it: under a long gun's stock by the fist, or at the minigun's side.
+// From the shoulders 0.66 m apart (person-body.ts), 0.8 rad puts the left hand 0.4 m ahead and 0.43 m to the right
+const SUPPORT_LOW_RAD = 0.1,
+  SUPPORT_IN_RAD = 0.8;
 // the placeholder gun in the hand, by weapon: its length and thickness (m), for the weapons with no model (gun-models.ts)
 const GUN_M: Record<WeaponId, readonly [number, number]> = {
   [WeaponId.ARTPUFFRA]: [0.5, 0.04],
@@ -1468,6 +1473,7 @@ export class Pickadoll {
       if (stance !== null) {
         player.emote = null;
         arms[1].rotation.set(stance, 0, 0);
+        if (raised && 'twoHanded' in weapon) arms[0].rotation.set(stance - SUPPORT_LOW_RAD, 0, SUPPORT_IN_RAD);
       } else arms[1].rotation.z = 0;
       arms[1].scale.y = 1;
     }
