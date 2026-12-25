@@ -3,7 +3,7 @@ import type { CarType, FlatRoof } from '#game/sim/vehicle-spec';
 // Metres, +Y up, -Z forward; normalized exports share these node names. rearAxle is metres behind the model's centre.
 // length is the model's, measured along Z; width is the body's without mirrors, from the car's spec sheet: the hitbox (#201).
 // bodyAhead is how far the middle of the model's length lies ahead of its origin (toward -Z), where the wheels sit off it.
-// height is the roof's, from the spec sheet too: what you stand on up there (#451). roofRear and roofFront are where the roof
+// height is the roof's, from the spec sheet too: what you stand on up there (#451), unless a kit has measured the roof. roofRear and roofFront are where the roof
 // runs, in m ahead of the model's centre, measured on its mesh (the top of the body along the middle, to 0.1 m).
 // rallyNumber moves Plåt-Pelle's rally number on a model whose door has a handle or a curve where it usually goes: `at` along
 // the car (share of its length from the nose), `lift` up (m).
