@@ -36,7 +36,8 @@ const MARKS: Record<TradeMark, { d: string; width: number }> = {
     width: 0.75,
   },
   [TradeMark.FLOWER]: {
-    d: 'M4 1.2V1.2M2.2 2.6V2.6M5.8 2.6V2.6M2.9 4.5V4.5M5.1 4.5V4.5M4 4.5V8M4 7.4Q6.4 7.4 6.8 5.8',
+    // the petals are dots: a stroke of no length at all is not drawn
+    d: 'M4 1.2V1.21M2.2 2.6V2.61M5.8 2.6V2.61M2.9 4.5V4.51M5.1 4.5V4.51M4 4.5V8M4 7.4Q6.4 7.4 6.8 5.8',
     width: 1.1,
   },
   [TradeMark.CUP]: {

@@ -51,7 +51,7 @@ const SIGN_ABOVE_WINDOWS_M = 0.05;
 const SIGN_MAX_H_M = 0.7;
 /** below this a sign is too small to read, so the building gets none (m) */
 const SIGN_MIN_H_M = 0.45;
-/** what rounding may take off a room made exactly SIGN_MIN_H_M tall, as a shopfront's glass leaves under the next storey (m) */
+/** what rounding may take off a room made exactly as tall as a sign, as a shopfront's glass leaves under the next storey (m) */
 const ROUNDING_M = 1e-6;
 /** a sign is a box this deep on the wall (m): past a shopfront's frame, which stands out 0.09 */
 export const SIGN_DEPTH_M = 0.16;
