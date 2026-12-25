@@ -11,7 +11,7 @@ import { type FurnitureInput, PointGrid } from './furniture/placer';
 import type { Plot } from './plots';
 import { type Bounds, pointInPolygon, polygonBounds, segmentDistance, segmentParam, vertexCentre } from './polygon';
 import { hash01 } from './random';
-import type { Profile } from './streetscape-rules';
+import { Profile } from './streetscape-rules';
 import { GARDEN_ACCENTS, VegetationColour } from './vegetation-palette';
 
 /** `?gardens=`: `off` leaves them out, for comparing. */
@@ -77,6 +77,12 @@ export interface FlowerBed {
   accent: number;
 }
 
+interface Circle {
+  x: number;
+  z: number;
+  r: number;
+}
+
 export interface GardenInput extends Pick<FurnitureInput, 'data' | 'roads' | 'heightfield' | 'outbuildingDoorsAt'> {
   plots: readonly Plot[];
   /** a street's profile (StreetSides.profile) */
@@ -85,6 +91,8 @@ export interface GardenInput extends Pick<FurnitureInput, 'data' | 'roads' | 'he
   buildings: Pick<BuildingIndex, 'collide'>;
   /** trees already standing, flat [x, z, scale, ...] */
   trees: readonly number[];
+  /** wild shrubs already standing, such as the riverside's, which spread from the ground: clear out to their edge, r (m) */
+  wildShrubs?: readonly Circle[];
   /** the mailboxes, bins and lamps, which plants keep clear of */
   furniture: readonly { x: number; z: number }[];
   /** the shops' outlines, whose fronts are glass: no garden */
@@ -194,8 +202,15 @@ export function placeGardens(input: GardenInput): GardenLayout {
   const { data, roads, plots } = input;
   const doors = frontDoors(input);
   const torget = data.labels.find(l => l.t === 'Torget') ?? { x: 0, z: 0 };
-  const trees = new PointGrid<{ x: number; z: number }>();
-  for (let i = 0; i < input.trees.length; i += 3) trees.add({ x: input.trees[i], z: input.trees[i + 1] });
+  // trees and wild shrubs, each with how far from its middle a plant keeps clear, and the farthest of them
+  const standing = new PointGrid<Circle>();
+  for (let i = 0; i < input.trees.length; i += 3)
+    standing.add({ x: input.trees[i], z: input.trees[i + 1], r: TREE_CLEAR_M });
+  let standingMaxM = TREE_CLEAR_M;
+  for (const s of input.wildShrubs ?? []) {
+    standing.add(s);
+    standingMaxM = Math.max(standingMaxM, s.r);
+  }
   const furniture = new PointGrid<{ x: number; z: number }>();
   for (const f of input.furniture) furniture.add(f);
   const driveways = plots.flatMap(({ driveway: d }) => (d ? [{ ...d, box: polygonBounds(d.p) }] : []));
@@ -235,9 +250,9 @@ export function placeGardens(input: GardenInput): GardenLayout {
       OLD_SHARE_MAX,
     );
     const style =
-      profile === 'centre'
+      profile === Profile.CENTRE
         ? GardenStyle.MINIMAL
-        : profile === 'outskirts'
+        : profile === Profile.OUTSKIRTS
           ? GardenStyle.RURAL
           : roll('era') < oldShare
             ? GardenStyle.TRADITIONAL
@@ -267,7 +282,8 @@ export function placeGardens(input: GardenInput): GardenLayout {
         for (let i = 2; i < d.p.length; i += 2)
           if (segmentDistance(x, z, d.p[i - 2], d.p[i - 1], d.p[i], d.p[i + 1]) < d.widthM / 2 + r + DRIVEWAY_CLEAR_M)
             return false;
-      if (within(furniture, x, z, r + FURNITURE_CLEAR_M) || within(trees, x, z, r + TREE_CLEAR_M)) return false;
+      if (within(furniture, x, z, r + FURNITURE_CLEAR_M)) return false;
+      for (const s of standing.near(x, z, r + standingMaxM)) if (Math.hypot(s.x - x, s.z - z) < s.r + r) return false;
       if (input.exclusions?.some(e => Math.hypot(e.x - x, e.z - z) < e.r + r)) return false;
       probe.x = x;
       probe.z = z;

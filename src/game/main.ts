@@ -875,7 +875,7 @@ function buildGardens() {
   if (gardens.layout || new URLSearchParams(location.search).get('gardens') === GardensSetting.OFF) return;
   try {
     const t0 = performance.now(), shops = new Set([...shopfrontByBuilding.keys()].map(b => D.b[b].p));
-    gardens.layout = placeGardens({ data: D, roads, heightfield, buildings, plots: plots.layout, profileOf: ri => street.sides[ri].profile, trees: [...allTreeSpots, ...vegetation.layout.placements.flatMap(p => [p.x, p.z, p.scale])], furniture: furniture.layout.placements, shops, exclusions: furnitureExclusions(places.list), inWater, street: streetIndex ?? undefined, outbuildingDoorsAt });
+    gardens.layout = placeGardens({ data: D, roads, heightfield, buildings, plots: plots.layout, profileOf: ri => street.sides[ri].profile, trees: [...allTreeSpots, ...vegetation.layout.placements.flatMap(p => (p.archetype ? [p.x, p.z, p.scale] : []))], wildShrubs: vegetation.layout.placements.filter(p => !p.archetype).map(p => ({ x: p.x, z: p.z, r: crownRadiusM(p) })), furniture: furniture.layout.placements, shops, exclusions: furnitureExclusions(places.list), inWater, street: streetIndex ?? undefined, outbuildingDoorsAt });
     gardens.draw = new GardenMeshes(gardens.layout, { groundAt, colour: t => col(VEGETATION_PALETTE[t]), reachM: coarse ? GARDENS_REACH_COARSE_M : GARDENS_REACH_M, tint: showsDebugView(DEBUG_PARAM, DebugView.VEGETATION) ? col(0xe03030) : undefined });
     scene.add(...gardens.draw.meshes);
     gardens.ms = performance.now() - t0;

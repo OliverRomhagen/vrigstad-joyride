@@ -135,6 +135,14 @@ describe('the gardens on the real map', () => {
     expect(kept.shrubs.filter(s => Math.hypot(s.x - x, s.z - z) < shrubRadiusM(s))).toEqual([]);
   });
 
+  it('keeps clear of a wild shrub out to its edge', () => {
+    const { x, z } = layout.shrubs[0];
+    const kept = placeGardens({ ...input, wildShrubs: [{ x, z, r: 1.4 }] });
+    expect(kept.shrubs.filter(s => Math.hypot(s.x - x, s.z - z) < 1.4 + shrubRadiusM(s))).toEqual([]);
+    const bedCorners = kept.beds.flatMap(b => cornersOf(b));
+    expect(bedCorners.filter(([bx, bz]) => Math.hypot(bx - x, bz - z) < 1.4)).toEqual([]);
+  });
+
   it("turns a straight bed's edging straight out, along its whole length", () => {
     const bed: FlowerBed = {
       id: 'b',
