@@ -200,6 +200,7 @@ export class GameLoop {
   private nextDraw = -Infinity; // when the next frame is due under a frame-rate cap (ms): a deadline that advances by the interval, so a 75 Hz screen averages 30 fps
   private drawnPaused = false; // while paused: the canvas shows the scene as it is. The menu opening, a resize and redraw() clear it
   private style: Pick<ToonStyle, 'render'> | null = null;
+  private readonly stepStarts: ((atMs: number) => void)[] = [];
   private readonly stepUpdates: { update: (dt: number) => void; section: PerfSection }[] = [];
   private readonly frameUpdates: { update: (alpha: number) => void; section: PerfSection }[] = [];
   private lapAt = 0; // when the last section's time was booked (ms): see lap
@@ -236,6 +237,17 @@ export class GameLoop {
    */
   placeAfterSteps(c: Car) {
     this.carsToPlace.add(c);
+  }
+
+  /**
+   * Runs `update` at the start of every fixed step, after where everything stood before it is remembered and before the
+   * game's rules, with the time the step stands for (ms, on performance.now's clock): the frame's time, less the steps
+   * after it in this frame and what is left over for the next. ?lab=multiplayer moves the cars the others drive here,
+   * to where they were then, so the step carries you on one's roof by where it moved, and the frame draws the car
+   * between its last two steps as it draws you.
+   */
+  addStepStart(update: (atMs: number) => void) {
+    this.stepStarts.push(update);
   }
 
   /**
@@ -400,6 +412,8 @@ export class GameLoop {
       for (const npc of g.npcs) if (npc.down) this.smoothing.forget(npc);
       this.playerYBefore = player.y;
       this.lap(PerfSection.CROWD_MESHES); // the crowd's meshes are most of what is remembered
+      const atMs = now - (n - 1 + this.clock.alpha) * STEP_S * 1000;
+      for (const update of this.stepStarts) update(atMs); // booked with the step's first lap
       this.step(STEP_S, mx, my);
     }
     this.drawFrame(now, dt, steps * STEP_S);

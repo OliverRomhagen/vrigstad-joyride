@@ -249,6 +249,7 @@ export class Session {
   private readonly builds = new BuildSender(); // which of this player's toys' builds go out with a snapshot
   private readonly seatMovedBy = new Map<string, number>(); // peer id to this clock when their claim last moved this player's toys
   private lastFrame: number; // this clock at the last update
+  private readonly stepSnap = blankSnapshot(); // where a step samples a player, for their car
   private ownRules: RoomRules; // the rules this player sets while they host
   private hostRules: RoomRules = { ...DEFAULT_ROOM_RULES }; // the host's, as last heard, while they don't
   private rulesLeft = 0; // as the host: snapshots that still carry the rules since they changed
@@ -521,10 +522,10 @@ export class Session {
         continue;
       }
       peer.drawn = peer.buffer.sample(clock - peer.delay - INTERP_DELAY_MS, peer.out);
-      if (peer.drawn) cars.show(id, peer.out);
     }
-    // then the players, once every car stands where this frame draws it: a rider goes on their car there, which is
-    // where the car is now for its driver, and as far in the past as its driver's snapshots for everyone else
+    // then the players, on the cars as this frame draws them (stepCars moves the others' cars): a rider goes on their
+    // car there, which is where the car is now for its driver, and as far in the past as its driver's snapshots for
+    // everyone else
     for (const [id, { drawn, out }] of this.shown) {
       if (!drawn) continue;
       const carrier = out.on && this.cars.carWithId(out.on.id);
@@ -537,6 +538,25 @@ export class Session {
         g.toys?.show(id, out.toys, out);
         this.fights?.drawn(id, out.toys.plane, out.toys.seat, clock);
       } else g.toys?.remove(id);
+    }
+  }
+
+  /**
+   * One fixed step, before the game's rules: puts each car another player drives where their snapshots have it at `at`,
+   * the time this step stands for (ms, on `clock`'s time). On the steps, not the frames, so the car moves on the same
+   * clock as everything it carries: this player standing on its roof is carried by it once a step (player.ts carry),
+   * and both are drawn between their last two steps. Moved once a frame, at the frame's time, the car rocked under its
+   * rider by the frame's share of a step.
+   */
+  stepCars(at: number) {
+    const clock = this.g.clock(),
+      snap = this.stepSnap;
+    for (const [id, peer] of this.shown) {
+      if (clock - peer.snapAt > SILENT_MS) continue; // update hides them
+      // The buffer writes a rider's place and the toys into objects of its own, which peer.out shares: this sample
+      // leaves the step's in them until update samples the frame's. Only the fights read them in between, as a
+      // snapshot comes, and a frame off is nothing to them
+      if (peer.buffer.sample(at - peer.delay - INTERP_DELAY_MS, snap)) this.cars.show(id, snap);
     }
   }
 

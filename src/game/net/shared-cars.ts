@@ -114,6 +114,11 @@ export interface SharedCarsDeps {
   /** `made` stands in for `old`, the same car in the look the room has for it: what the game holds of `old` moves to it */
   rebuilt: (old: Car, made: Car) => void;
   placeCar: (c: Car) => void;
+  /**
+   * has the frame place `c`'s meshes after the steps, for a car another player drives, which moves on the steps: the
+   * frame draws it between its last two, as every car the game moves
+   */
+  placeAfterSteps: (c: Car) => void;
   /** the host gave the car this player drives to another player: this player gets out */
   lostCar: () => void;
   /** whether this player is the room's host now */
@@ -456,7 +461,7 @@ export class SharedCars {
     car.vh = s.vh;
     car.v = s.v;
     car.dmg = ref.dmg;
-    this.g.placeCar(car);
+    this.g.placeAfterSteps(car);
   }
 
   private release(peer: string, { car: c, word }: { car: Car; word: RestingCar | undefined }) {

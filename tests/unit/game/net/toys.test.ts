@@ -168,6 +168,7 @@ function quietDeps(hub: LoopbackHub, me: string, now: () => number): SessionDeps
       removeCar: () => {},
       rebuilt: () => {},
       placeCar: () => {},
+      placeAfterSteps: () => {},
       lostCar: () => {},
     },
   };
