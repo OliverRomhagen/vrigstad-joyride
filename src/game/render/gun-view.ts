@@ -18,6 +18,12 @@ const VIEW_RIGHT_K = 0.4;
  * than the chase camera, and the hand's models are drawn bigger for that camera (HAND_SCALE)
  */
 export const VIEW_SCALE = 0.45; // and your muzzle puff with it (shot-fx.ts)
+/**
+ * the gun's draw order, for all its meshes (the nearest Group's renderOrder sorts them before their own, so it goes on
+ * the shown model, itself a Group): after every see-through thing in the world, so a window or water behind it never
+ * draws over its glass. Your muzzle puff draws just after it (shot-fx.ts)
+ */
+export const VIEW_ORDER = 20;
 /** how far a shot's kick moves the gun back towards you (m for each rad of the arm's kick) */
 const KICK_BACK_M_PER_RAD = 1.2;
 /** and how much more than the kick it tips up, so a shot reads at the edge of the view */
@@ -54,6 +60,7 @@ export class GunView {
       this.muzzleM = look?.muzzleM ?? null;
       if (this.shown) {
         this.shown.quaternion.copy(TO_VIEW);
+        this.shown.renderOrder = VIEW_ORDER; // this view's own models (main.ts), so the hand's keep theirs
         this.holder.add(this.shown);
       }
       this.weapon = weapon;
