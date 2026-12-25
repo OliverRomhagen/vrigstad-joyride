@@ -36,9 +36,9 @@ const CAR_UP_M = 0.8;
 const BOARD_UP_M = TARGET.heightM - TARGET.boardM / 2;
 /** the range's standing boards, which a pea locks onto as onto people; one knocked over still draws it there */
 const BOARDS: readonly { x: number; z: number }[] = rangeTargets().map(({ x, z }) => ({ x, z }));
-/** how high a shot aims on each moving target, in MOVING_TARGETS' order (m): the moose's back, a slider's board */
+/** how high a shot aims on each moving target, in MOVING_TARGETS' order (m): the middle of the moose's body, a slider's board */
 const MOVER_UP_M = MOVING_TARGETS.map(m =>
-  m.kind === MoverKind.MOOSE ? MOOSE.heightM : SLIDER_HEIGHT_M - SLIDER_BOARD_M / 2,
+  m.kind === MoverKind.MOOSE ? MOOSE.parts[0].y : SLIDER_HEIGHT_M - SLIDER_BOARD_M / 2,
 );
 /** how far from the range's middle a pea looks for its boards at all (m): past it, none is ever in reach */
 const BOARDS_NEAR_M = 200;
