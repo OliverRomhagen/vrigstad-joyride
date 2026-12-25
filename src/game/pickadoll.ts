@@ -1377,7 +1377,9 @@ export class Pickadoll {
     this.carVz = car ? -Math.cos(car.vh) * car.v : 0;
     // on foot a shot leaves from the gun's barrel (fire), so it is aimed from there, or it would fly parallel to the
     // shoulder's line and land the barrel's height above the crosshair. A throw leaves from the shoulder, as its arc shows
-    const origin = car || weapon.thrown ? muzzle : this.barrelEnd(view.camYaw);
+    // (fire measures the barrel the same way, along the camera, so the shot leaves where it was aimed from); holstered,
+    // there is no barrel to cast to
+    const origin = car || weapon.thrown || !armed ? muzzle : this.barrelEnd(view.camYaw);
     aimAtMoving(weapon.speedMs, origin.x, origin.y, origin.z, tx, ty, tz, this.carVx, this.carVz, this.aim);
     // nothing under the crosshair (the sky, or past a lamp post): the shot goes along the line of sight itself, with no
     // allowance for its drop. Aiming at the line's far end, 160 m out, made a slow weapon lob at the sky, so the arm
@@ -1980,7 +1982,7 @@ export class Pickadoll {
     // a shot from a moving car keeps the car's speed
     const cvx = this.carVx,
       cvz = this.carVz;
-    const from = car || weapon.thrown ? this.muzzle : this.barrelEnd(yaw);
+    const from = car || weapon.thrown ? this.muzzle : this.barrelEnd(this.g.view.camYaw);
     for (let i = 0; i < weapon.pellets && this.shots.length < SHOTS_MAX; i++) {
       // a shot that has landed is used again, so firing makes no garbage once the pool has grown
       const s = this.spareShots.pop() ?? {
