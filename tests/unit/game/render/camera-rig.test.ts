@@ -106,6 +106,18 @@ describe('CameraRig', () => {
     }
   });
 
+  it('is under a roof as soon as it is in below it, however fast you came, never inside the roof', () => {
+    const { r, camera, camY } = rig(true, false, (_x, z) => (Math.abs(z) < 20 ? 4.7 : Infinity)),
+      you = { x: 0, z: 100, floor: 0 };
+    r.zoom(2);
+    for (let t = 0; t < 1; t += DT) r.update(you, 0, DT);
+    expect(camY()).toBeGreaterThan(4.7);
+    you.z = 0;
+    r.update(you, 0, DT);
+    expect(Math.abs(camera.position.z)).toBeLessThan(20);
+    expect(camY()).toBeLessThan(4.7);
+  });
+
   it('comes in close while the character builder is open, and aims at your face zoomed in, your middle zoomed out', () => {
     const offAt = (posing: boolean) => {
       const { r, camera } = rig(true, posing);

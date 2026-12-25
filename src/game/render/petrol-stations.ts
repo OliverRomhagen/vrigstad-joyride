@@ -309,7 +309,7 @@ export function addPetrolStations(deps: PetrolStationsDeps): PetrolStationsHandl
       for (const turn of [0, Math.PI])
         face(
           frame,
-          CELLS.pumps[k],
+          CELLS.pumps[k % CELLS.pumps.length], // a fifth pump is number 1 again: only four are drawn
           [u, PUMP.topM - 0.08 - PUMP.faceH / 2, v + Math.cos(turn) * (PUMP.d / 2 + 0.01)],
           PUMP.w - 0.08,
           PUMP.faceH,

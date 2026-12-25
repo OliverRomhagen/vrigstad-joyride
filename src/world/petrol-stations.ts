@@ -31,8 +31,8 @@ export const PUMP_H_M = 1.95;
 /** The price sign: half its width and depth, and its height (m) */
 export const PRICE_SIGN = { halfW: 1.15, halfD: 0.16, heightM: 7.6 } as const;
 
-/** a surveyed station's shop has one floor under a flat roof (m) */
-const SHOP_H_M = 4.5;
+/** a surveyed station's shop has one floor under a flat roof (m), low enough that the signs on its wall hang clear below the canopy: the ground rises to the shop */
+const SHOP_H_M = 3.8;
 /** the forecourt under the canopy reaches this much past the roof (m) */
 const APRON_M = 0.5;
 /** the apron keeps this far from walls and from the road's edge (m): room for a car to pass on each side of the island */

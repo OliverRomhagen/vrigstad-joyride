@@ -281,11 +281,14 @@ export class CameraRig {
     const wanted = ty + up + dist * Math.sin(view.camPitch),
       // over you, over the camera or halfway: a roof between the two would hide you
       ceilingAt = toy ? undefined : this.g.ceilingAt,
+      overCamera = ceilingAt ? ceilingAt(cx, cz) : Infinity,
       ceiling = ceilingAt
-        ? Math.min(ceilingAt(T.x, T.z), ceilingAt(cx, cz), ceilingAt((T.x + cx) / 2, (T.z + cz) / 2))
+        ? Math.min(ceilingAt(T.x, T.z), overCamera, ceilingAt((T.x + cx) / 2, (T.z + cz) / 2))
         : Infinity,
       over = ty + lookY < ceiling ? Math.max(0, wanted - ceiling + CEILING_CLEAR_M) : 0; // not from a roof beside it
     this.lowered += (over - this.lowered) * (1 - Math.exp(-CEILING_K * dt));
+    // already in under the roof: at once, or a fast car would show the inside of it on the way down
+    if (over > 0) this.lowered = Math.max(this.lowered, wanted - overCamera + CEILING_CLEAR_M);
     camera.position.set(cx, Math.max(wanted - this.lowered, under), cz);
     camera.lookAt(T.x, ty + lookY, T.z);
     if (this.shakeT > 0) {

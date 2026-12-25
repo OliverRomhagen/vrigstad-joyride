@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { PoiKind, PoiMatch, RoadClass, type WorldData } from '#world/data';
+import { Heightfield } from '#world/heightfield';
 import {
+  CANOPY,
   ISLAND,
   planPetrolStations,
   pumpSpot,
@@ -10,6 +12,8 @@ import {
 } from '#world/petrol-stations';
 import { outlineDistance } from '#world/plots';
 import { pointInPolygon } from '#world/polygon';
+import { RoadNetwork } from '#world/roads';
+import { planSigns } from '#world/signage';
 import raw from '../../../data/vrigstad.json';
 import { makeWorld } from './fixture';
 
@@ -87,5 +91,16 @@ describe("the village's stations", () => {
     const [{ x, z }] = stations;
     expect(raw.b.filter(b => pointInPolygon(b.p, x, z))).toHaveLength(1);
     expect(data.b.filter(b => pointInPolygon(b.p, x, z))).toHaveLength(0);
+  });
+
+  it('have the signs on their shops below the canopy, whose edge would hide them', () => {
+    const heightfield = new Heightfield(data),
+      signs = planSigns(data, heightfield, new RoadNetwork(data, heightfield));
+    for (const s of stations) {
+      const under = heightfield.heightAt(s.x, s.z) + CANOPY.underM,
+        own = signs.filter(q => q.building === data.poi![s.poi].b);
+      expect(own.length).toBeGreaterThan(0);
+      for (const { y, h } of own) expect(y + h / 2).toBeLessThan(under);
+    }
   });
 });

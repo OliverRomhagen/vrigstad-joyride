@@ -144,7 +144,7 @@ describe('planSigns', () => {
 
   it('calls a petrol station the same on its wall as on its canopy, also when another gets no sign', () => {
     // the first building has room for one sign, so its other stations are named only on their canopies, and take every name
-    const many = NAMES_BY_WORD.Bensin.length;
+    const many = NAMES_BY_WORD.Bensin!.length;
     const pois = Array.from({ length: many + 1 }, (_, i) =>
         poi(i + 1, PoiKind.FUEL, 'fuel', i < many ? {} : { x: 25, b: 1 }),
       ),
