@@ -7,6 +7,8 @@ import Switch from './Switch.svelte';
 
 let { setting }: { setting: Setting } = $props();
 const settings = $derived.by(getSettings());
+// only some sliders say their value another way, such as an hour as 16:30
+const format = $derived('format' in setting ? setting.format : undefined);
 // where a slider is while it's dragged, until it's let go: the store can change meanwhile, as the clock moves the hour
 let dragged = $state<number | null>(null);
 // let go: follow the store again. On the next task, as a change event comes in the same task as the release and must
@@ -32,7 +34,7 @@ const describedBy = $derived(
         max={setting.max}
         step={setting.step}
         value={dragged ?? settings.get(setting)}
-        aria-valuetext={setting.format?.(dragged ?? settings.get(setting))}
+        aria-valuetext={format?.(dragged ?? settings.get(setting))}
         aria-describedby={describedBy}
         disabled={!settings.isAvailable(setting)}
         onpointerdown={e => e.currentTarget.setPointerCapture(e.pointerId)}
@@ -45,11 +47,9 @@ const describedBy = $derived(
         }}
         onblur={() => (dragged = null)}
       >
-      {#if setting.format}
+      {#if format}
         <!-- for the eye: aria-valuetext says it, and inside the label it would join the slider's name -->
-        <output for="setting-{setting.id}" aria-hidden="true"
-          >{setting.format(dragged ?? settings.get(setting))}</output
-        >
+        <output for="setting-{setting.id}" aria-hidden="true">{format(dragged ?? settings.get(setting))}</output>
       {/if}
     {:else}
       <Switch

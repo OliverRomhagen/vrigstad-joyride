@@ -16,7 +16,7 @@
     "dev": "pnpm --filter ./site dev",
     "build": "pnpm --filter ./site build",
     "preview": "pnpm --filter ./site preview",
-    "check": "pnpm --filter ./site exec svelte-kit sync && tsc --noEmit && tsc --noEmit -p tsconfig.tests.json && tsc --noEmit -p tsconfig.sim.json && tsc --noEmit -p server/relay/tsconfig.json && tsc --noEmit -p server/media/tsconfig.json && biome check --error-on-warnings && fallow dead-code",
+    "check": "pnpm --filter ./site exec svelte-kit sync && tsc --noEmit && tsc --noEmit -p tsconfig.tests.json && tsc --noEmit -p tsconfig.sim.json && tsc --noEmit -p server/relay/tsconfig.json && tsc --noEmit -p server/media/tsconfig.json && pnpm --filter ./site exec svelte-check --tsconfig ./tsconfig.json && biome check --error-on-warnings && fallow dead-code",
     "format": "biome check --write",
     "data": "python3 tools/process.py data/raw data/vrigstad.json",
     "data:report": "node tools/streetscape-report.mjs",
