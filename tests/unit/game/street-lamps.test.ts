@@ -152,6 +152,7 @@ describe('StreetLamps (#1723)', () => {
     steps(lamps, 1, 12.5, 100);
     expect(Array.from(lamps.onByLamp)).toEqual([0, 1]);
     expect(lamps.lit).toBe(1);
+    expect(lamps.warmCount).toBe(1); // broken while warm, it is no longer one of the lit
     steps(lamps, 0, 113, 1); // morning
     steps(lamps, 1, 200, 12); // and the next night
     expect(Array.from(lamps.onByLamp)).toEqual([1, 1]);
@@ -164,6 +165,20 @@ describe('StreetLamps (#1723)', () => {
     steps(lamps, 0, 0.5, 5);
     steps(lamps, 1, 10, 12);
     expect(Array.from(lamps.onByLamp)).toEqual([1, 0]);
+  });
+
+  it('counts as warm only the lamps at full orange: landed in the dark, not just struck', () => {
+    const struck = twoLamps();
+    steps(struck, 1, 0, 4); // the dark comes: both have struck (LAMP_STAGGER_S) and are still warming up from red
+    expect(struck.lit).toBe(2);
+    expect(struck.warmCount).toBe(0);
+    expect(struck.warmingSteps).toBeGreaterThan(0);
+    const landed = twoLamps();
+    landed.land(1, 0); // a visit that starts in the dark
+    landed.step(1, 0);
+    expect(landed.lit).toBe(2);
+    expect(landed.warmCount).toBe(2);
+    expect(landed.warmingSteps).toBe(0);
   });
 
   it('mends a broken lamp on a jump into the day', () => {

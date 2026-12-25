@@ -85,7 +85,7 @@ import { houseStyles } from '#world/house-styles';
 import { outbuildingDoors } from '#world/outbuilding-doors';
 import { PlotOutlines } from '#world/mesh/plot-outlines';
 import { PlotBoundaries, WALL_NEAR_COARSE_M, WALL_NEAR_M } from '#world/mesh/plot-boundaries';
-import { BoundaryIndex, type BoundaryRun, drivewaySurface, industrialFences, layoutBoundaries } from '#world/plot-boundaries';
+import { BoundaryIndex, BoundaryKind, type BoundaryRun, drivewaySurface, industrialFences, layoutBoundaries } from '#world/plot-boundaries';
 import { fieldBoundaries } from '#world/field-boundaries';
 import { DrivewaySurfaces } from '#world/mesh/driveways';
 import { treeSpots } from '#world/trees';
@@ -583,7 +583,6 @@ const street = (function () {
   const layout = buildStreetscape({ data: D, roads, heightfield, buildings, water, sides, driveways, avoidTrees: forestSpots.filter((_, i) => i % 3 < 2), treeRoadClearanceM: TREE_ROAD_CLEARANCE_M });
   streetIndex = new StreetscapeIndex(layout, D, heightfield);
   const { meshes, tris } = addStreetscapeMeshes(scene, layout, D, heightfield, roadRibbons, DEBUG_STREETSCAPE);
-  windowSpill.finish(scene, groundAt);   // the cones lie on the pavements too, so they wait for the streetscape's heights
   return { layout, sides, meshes, tris, plotLayout, plotMs, ms: performance.now() - t0 - plotMs };
 })();
 // on a bridge its walkway or inside its railings; else the pavement's centre line where a side has one, else today's walking line on the shoulder
@@ -874,7 +873,9 @@ function buildPlots() { if (plotsBuilt) return; plotsBuilt = true; try {
     crossesRoad: p => drivewayCrossesRoad(p.driveway!, ri => ri === p.ri || ri === p.driveway!.fromRi || (!!R[p.ri].n && R[ri].n === R[p.ri].n), roads) }); scene.add(...plots.drives.meshes);
   boundaryIndex = new BoundaryIndex(plots.runs);   // what cars drive into
   plots.ms += performance.now() - t0; plots.ready = true; builtFences(fences);
-} catch (err) { console.warn('Plots: the boundaries and paving failed to build', err); failedFences(err); } }
+} catch (err) { console.warn('Plots: the boundaries and paving failed to build', err); failedFences(err); }
+finally {   // the windows' light on the ground stops at the hedges, fences, walls and houses, so it waits for them (#1392); failed plots only leave it uncut there. It passes chain-link
+  setTimeout(() => windowSpill.finish(scene, groundAt, (x, z, r) => ((boundaryIndex?.touching(x, z, r) ?? 0) & ~(1 << BoundaryKind.MESH)) !== 0 || buildings.contains(x, z))); } }   // a task of its own: Start may be waiting for the plots
 requestAnimationFrame(() => setTimeout(buildPlots));
 
 // ---------- town trees and riverside greenery (#250): placed by src/world/vegetation.ts, drawn per chunk by src/world/mesh/vegetation-renderer.ts ----------
@@ -898,6 +899,7 @@ const vegetation = (function () {
 // the lamps light up in the dark, with the cars' lamps (src/game/street-lamps.ts, src/game/render/street-lights.ts, #144 §9)
 const lampSpots = lampEmitters(furniture.layout.placements), streetLamps = new StreetLamps(lampSpots);
 const streetLights = new StreetLights({ scene, doc: document, emitters: lampSpots, groundAt, luminaire: lampGlass, lamps: streetLamps });
+landLamps();   // a visit that starts in the dark starts with the lamps warm, not just struck and deep red
 // the kiosk's and the cats' menus (src/game/kiosk-cat-menus.ts); trisslott is declared further down
 const kioskSide = () => kioskSideAt(hourOf(dayClock));   // the kiosk keeps its hours with its keeper (#1521)
 const kioskBack = new KioskBackHatch({ get side() { return kioskSide(); }, player, get onFoot() { return !game.inCar; } });   // her night side, round the back (#1521)

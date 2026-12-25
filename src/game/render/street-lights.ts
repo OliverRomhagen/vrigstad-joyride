@@ -12,8 +12,8 @@ import { glowDot } from './car-glow';
 const LAMP_COLOUR = col(0xffb35c),
   POOL_COLOUR = col(0xffa040),
   STRUCK_COLOUR = col(0xc2453a);
-/** how strongly a full pool adds to the ground under it: low, so the asphalt stays asphalt */
-const POOL_STRENGTH = 0.32;
+/** how strongly a full pool adds to the ground under it: clear from the driver's seat, and the asphalt still asphalt */
+const POOL_STRENGTH = 0.5;
 /** a halo's size (m), shrinking with distance */
 const HALO_M = 1.4;
 /** how far under the glass a halo's middle hangs (m): centred on the thin head, half of it would glow above it, against the sky, as if the lamp lit upwards */

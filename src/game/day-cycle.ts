@@ -303,10 +303,14 @@ const DAWN_SKY = skyFor(sunAt(SEASON_DAY, DAWN_H), DAWN_H, makeSky());
 // the stars come out. The moon then gives the direct light, by how much of it is lit and how high it stands.
 const NIGHT_FROM_DEG = -1,
   NIGHT_FULL_DEG = -12; // from sunset to nautical dusk, when the last of the glow in the sky is gone
-const NIGHT_LIGHT = 0.18; // what's left of the ambient light in the night, × the 0.6 of a sunken sun (0.108 × midday's); the lamps carry the rest
+// How dark the night is (#888, #1374): dark enough that the street lamps, the lit windows and the car beams are the
+// brightest things in view, and light enough that roads, cars and houses still read on a moonless winter night. The tone
+// mapping crushes the darkest tones, so a floor that sounds bright still draws unlit asphalt almost black; the dark is
+// mostly the sky's, and the ground stays darker than at dusk whatever the moon does. Set by the colours on screen.
+const NIGHT_LIGHT = 0.83; // what's left of the ambient light in the night, × the 0.6 of a sunken sun (0.5 × midday's)
 const MOON_RISEN_DEG = -1,
   MOON_HIGH_DEG = 12; // the moonlight grows from the moon's rising to this height, as it clears the haze
-const MOON_LIGHT = 0.12; // ambient a high full moon adds back, × midday's
+const MOON_LIGHT = 0.1; // ambient a high full moon adds back, × midday's: with NIGHT_LIGHT no more than a sunken sun's 0.6
 const SUN_GLOW_FULL_DEG = 3; // the sun's glow is whole from this height up, and gone at its setting (NIGHT_FROM_DEG)
 const MOON_GLOW_PER_LIGHT = 2; // the moon's glow is whole at half its brightest light
 const _moon: SunPosition = { x: 0, y: -1, z: 0, elevationDeg: -90 };

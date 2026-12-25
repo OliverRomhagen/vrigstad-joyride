@@ -120,6 +120,14 @@ export interface LampSpot {
 export class StreetLamps {
   /** how many lamps were lit in the last step, of how many; and how many are cycling or dead: the test hook's */
   lit = 0;
+  /** how many of the lit lamps were at full sodium orange in the last step, not still warming up from red: the test hook's */
+  warmCount = 0;
+  /**
+   * how many steps have found a lamp lit but still warming up from red, not counting cycling lamps, which warm up again
+   * after every rest: the test hook's. It never goes down, so a visit that starts in the dark, whose lamps land warm, keeps
+   * it at 0 however late it is read.
+   */
+  warmingSteps = 0;
   /** the darkness (lightLevel's, 0 day … 1 full dark) the lamps were last stepped or landed at: the rules' dark (light-at.ts) */
   dark = 0;
   readonly total: number;
@@ -235,15 +243,22 @@ export class StreetLamps {
     if (dark < LAMP_ON_DARK && !this.awake) return;
     this.steps++;
     let on = 0,
+      warm = 0,
+      warming = false,
       awake = false;
     for (let i = 0; i < this.lamps.length; i++) {
       const o = this.stepOne(i, dark, timeS);
       awake ||= this.lamps[i].wanted;
       if (o.on > 0) on++;
+      if (o.on > 0 && o.warm >= 1)
+        warm++; // a lamp shot out while warm keeps its warmth, but isn't lit
+      else if (o.on > 0 && this.lamps[i].fault !== LampFault.CYCLING) warming = true;
       this.onByLamp[i] = o.on;
       this.warmByLamp[i] = o.warm;
     }
     this.lit = on;
+    this.warmCount = warm;
+    if (warming) this.warmingSteps++;
     this.awake = awake;
   }
 

@@ -1444,11 +1444,18 @@ test.describe('game (index.html)', () => {
   test('the street lamps light up in the dark, stepped with the day (#144, #1725)', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
-    // held in the night skip: the street lamps follow the clock's dark, never ?lights=, and step in main.ts's stepDay,
-    // which no unit test reaches
-    await page.goto(`/play/?dev&cmd=${encodeURIComponent('time hold;time night')}`);
+    // a visit that starts in the dark from the link, with no `time` command: the street lamps follow the clock's dark,
+    // never ?lights=, and step in main.ts's stepDay, which no unit test reaches
+    await page.goto('/play/?time=0.8&cycle=off');
     await pressStart(page);
     await expect.poll(async () => (await state(page)).lights.street.lit).toBeGreaterThan(0);
+    // and they start warm, landed where they'd be long after dark, not just struck and deep red. A warm-up takes only
+    // LAMP_WARMUP_S (8 s of game time), and the lamps step from the intro on, so unlanded lamps are warm by the time a
+    // fast machine reads them: what proves the landing is that no step ever found a lit lamp warming up (warmingSteps,
+    // which never goes down). Cycling lamps warm up again after every rest, so neither count includes them.
+    const street = (await state(page)).lights.street;
+    expect(street.warmingSteps).toBe(0);
+    expect(street.warmCount).toBeGreaterThanOrEqual(street.lit - street.cycling);
     expect(errors).toEqual([]);
   });
 

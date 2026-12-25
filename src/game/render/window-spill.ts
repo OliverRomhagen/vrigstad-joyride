@@ -12,9 +12,11 @@ import { fogToBlack } from './street-lights';
 const SPILL_LENGTH_M = 3.5,
   SPILL_NEAR_WIDER = 1.2,
   SPILL_SPREAD = 1.4;
-/** a cone is cut into this many rows out from the wall and columns across, each corner on the ground under it */
+/** a cone is cut into this many rows out from the wall and columns across, each corner on the ground under it; each column stops at what blocks it, so more of them follow a hedge's end closer */
 const ROWS = 3,
-  COLS = 3;
+  COLS = 6;
+/** a column's light is followed out from the wall in steps this long (m) to find what blocks it */
+export const BLOCK_STEP_M = 0.2;
 /** a cone lies this far over the ground (m), stands this far out from the wall (m), and adds this much of its window's colour to the ground */
 const SPILL_LIFT_M = 0.05,
   SPILL_OUT_M = 0.06,
@@ -94,10 +96,16 @@ export class WindowSpill {
 
   /**
    * Makes the mesh from the cones added so far, in `scene`, with each corner on the ground under it, and frees what collected them.
-   * Called once, after the streetscape is built: `groundAt` counts the roads and pavements, which sit above the bare terrain.
+   * Called once, after the streetscape and the plots are built: `groundAt` counts the roads and pavements, which sit above the
+   * bare terrain, and `blockedAt` says where a hedge, a fence or a house stands within `r` (m), which the light stops at (#1392).
    */
-  finish(scene: THREE.Scene, groundAt: (x: number, z: number) => number) {
+  finish(
+    scene: THREE.Scene,
+    groundAt: (x: number, z: number) => number,
+    blockedAt: (x: number, z: number, r: number) => boolean,
+  ) {
     if (this.mesh || !this.count) return;
+    this.cutAtBlocks(blockedAt);
     for (let i = 0; i < this.position.length; i += 3)
       this.position[i + 1] = groundAt(this.position[i], this.position[i + 2]) + SPILL_LIFT_M;
     const corners = (ROWS + 1) * (COLS + 1),
@@ -122,6 +130,33 @@ export class WindowSpill {
     this.mesh.renderOrder = 1; // after the opaque ground it lies on
     scene.add(this.mesh);
     this.position.length = this.colour.length = this.uv.length = 0;
+  }
+
+  /** Ends each column of each cone at the first thing its light meets, cut off there rather than squeezed: what is left keeps its brightness. */
+  private cutAtBlocks(blockedAt: (x: number, z: number, r: number) => boolean) {
+    const { position: p, uv } = this,
+      across = COLS + 1,
+      corners = (ROWS + 1) * across;
+    for (let cone = 0; cone < p.length / 3; cone += corners)
+      for (let c = 0; c < across; c++) {
+        const near = (cone + c) * 3,
+          far = (cone + ROWS * across + c) * 3,
+          x = p[near],
+          z = p[near + 2],
+          dx = p[far] - x,
+          dz = p[far + 2] - z,
+          steps = Math.ceil(Math.hypot(dx, dz) / BLOCK_STEP_M);
+        let step = 1; // the first is on the window's own wall
+        while (step < steps && !blockedAt(x + (dx * step) / steps, z + (dz * step) / steps, BLOCK_STEP_M / 2)) step++;
+        if (step === steps) continue;
+        for (let r = 1; r <= ROWS; r++) {
+          const t = Math.min(r / ROWS, step / steps),
+            i = cone + r * across + c;
+          p[i * 3] = x + dx * t;
+          p[i * 3 + 2] = z + dz * t;
+          uv[i * 2 + 1] = t;
+        }
+      }
   }
 
   /** Once a frame, with lightLevel's dark and the clock's hour: the cones fade in and go out with their panes, and nothing is drawn by day. */

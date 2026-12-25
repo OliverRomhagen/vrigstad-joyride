@@ -173,7 +173,7 @@ export interface TestHookDeps {
     readonly windowCones: number; // and the cones of light they throw on the ground outside (render/window-spill.ts)
     readonly beams: { readonly front: number; readonly rear: number }; // the beams and pools on the road (render/car-beams.ts)
     readonly headlight: boolean; // the real light on the player's car is on (render/car-headlight.ts)
-    readonly street: Pick<StreetLamps, 'lit' | 'total' | 'cycling' | 'dead'>;
+    readonly street: Pick<StreetLamps, 'lit' | 'warmCount' | 'warmingSteps' | 'total' | 'cycling' | 'dead'>;
   }; // car lights (car-lamps.ts): ?lights=, lightLevel's dark, glowing lamps; the street lamps' rules (street-lamps.ts)
   sunStreaks: Pick<SunStreaks, 'state'> | null; // null with ?sunrays=off
   filmGrade: Pick<FilmGrade, 'drawn'> | null; // null without ?grade=
@@ -465,6 +465,8 @@ export function installTestHook(g: TestHookDeps) {
           headlight: g.lights.headlight,
           street: {
             lit: g.lights.street.lit,
+            warmCount: g.lights.street.warmCount,
+            warmingSteps: g.lights.street.warmingSteps,
             total: g.lights.street.total,
             cycling: g.lights.street.cycling,
             dead: g.lights.street.dead,
