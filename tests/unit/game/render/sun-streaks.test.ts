@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { VIEW_ORDER } from '#game/render/gun-view';
 import { type SunSource, SunStreaks, sunSource } from '#game/render/sun-streaks';
 
 const TAN_V = Math.tan(THREE.MathUtils.degToRad(58) / 2); // the game camera's vertical field of view
@@ -93,7 +94,7 @@ describe('SunStreaks', () => {
     const { cam, streaks, sunDir } = make();
     cam.lookAt(10, 5, 50); // facing away from the sun
     streaks.update(cam, 1, 0, white);
-    const disc = streaks.object.children.find(o => o instanceof THREE.Sprite) as THREE.Sprite;
+    const disc = streaks.object.getObjectsByProperty('isSprite', true)[0] as THREE.Sprite; // in a Group of its own
     const toDisc = disc.position.clone().sub(cam.position).normalize();
     expect(toDisc.dot(sunDir)).toBeCloseTo(1, 6);
     sunDir.set(1, 1, 0).normalize(); // the day cycle moves the sun: the shared vector moves the disc too
@@ -189,5 +190,20 @@ describe('SunStreaks', () => {
     streaks.dispose();
     expect(freed).toBe(2);
     expect(scene.children).not.toContain(streaks.object);
+  });
+
+  it('draws its glare after the first-person gun and its puff, and leaves the disc sorted by distance', () => {
+    const { streaks } = make(),
+      // the order three sorts a mesh by first: its nearest Group's
+      groupOrder = (o: THREE.Object3D) => {
+        for (let p = o.parent; p; p = p.parent) if ((p as THREE.Group).isGroup) return p.renderOrder;
+        return 0;
+      };
+    let disc: THREE.Object3D | undefined;
+    streaks.object.traverse(o => {
+      if ((o as THREE.Sprite).isSprite) disc = o;
+    });
+    expect(groupOrder(streaks.quad)).toBeGreaterThan(VIEW_ORDER + 1);
+    expect(disc && groupOrder(disc)).toBe(0);
   });
 });

@@ -93,6 +93,11 @@ describe("the village's stations", () => {
     expect(data.b.filter(b => pointInPolygon(b.p, x, z))).toHaveLength(0);
   });
 
+  it('have the one on Jönköpingsvägen first, for `go macken` and the free EPA, in whatever order the map lists them (#2333)', () => {
+    const reversed = planPetrolStations({ ...data, poi: [...data.poi!].reverse() });
+    for (const [first] of [stations, reversed]) expect(first).toMatchObject({ x: -158, z: -38.7 });
+  });
+
   it('have the signs on their shops below the canopy, whose edge would hide them', () => {
     const heightfield = new Heightfield(data),
       signs = planSigns(data, heightfield, new RoadNetwork(data, heightfield));
