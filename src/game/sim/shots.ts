@@ -353,6 +353,8 @@ export const WEAPONS = [
 
 /** how each weapon's shots home, from its build's parts, by index in WEAPONS: none for most */
 const HOMING_BY_WEAPON: readonly (HomingSpec | undefined)[] = WEAPONS.map(w => gunTraits(GUN_BUILDS[w.id]).homing);
+/** whether the shots of the weapon at `weapon` in WEAPONS home on a target: the Guldärtpuffran's peas */
+export const shotsHome = (weapon: number) => HOMING_BY_WEAPON[weapon] !== undefined;
 
 export const GRAVITY_MS2 = 9.8;
 // a scatter: a shot splits into smaller ones near a target, or at the top of a lob, and they rain on from there

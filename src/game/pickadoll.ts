@@ -104,6 +104,7 @@ import {
   type ShotWorld,
   scatterSpeed,
   shareOf,
+  shotsHome,
   shouldScatter,
   sight,
   slideCar,
@@ -1551,6 +1552,11 @@ export class Pickadoll {
         { x, y, z } = s; // where it was when the frame began
       this.world.passCar = s.from;
       const step = stepShot(s, dt, this.world, this.hit);
+      // a homing pea leaves a short trail along the way it flew, so its curve shows: to where it hit, on a hit
+      if (step !== ShotStep.GONE && shotsHome(s.weapon)) {
+        const to = step === ShotStep.HIT ? this.hit : s;
+        fx.trail(x, y, z, to.x, to.y, to.z, this.radiusOf(s), this.flightColourOf(s));
+      }
       // your RC plane's shot, through another player's plane on its way: it is taken there, and lands nowhere else
       if (s.fromToy && s.isMine && step !== ShotStep.GONE && this.toyShotHit(s, x, y, z, step === ShotStep.HIT)) {
         this.spareShots.push(s);
