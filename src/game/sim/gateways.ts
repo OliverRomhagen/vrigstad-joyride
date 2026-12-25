@@ -4,6 +4,8 @@
 // fixed (Lillebror's spot) or worked out from the world (a raceway's start) by the site functions below. The page module that runs them is
 // src/game/gateways.ts. A feat PR that adds a mode places its gateway here too, where a place for one makes sense.
 
+import { HOME } from '../player';
+
 /** The gateways, by id: kebab-case, as people read them in a link (`?gateway=`) and the test hook. */
 export const GatewayId = { RC_STAND: 'rc-stand', HAGABANAN: 'hagabanan' } as const;
 export type GatewayId = (typeof GatewayId)[keyof typeof GatewayId];
@@ -96,6 +98,9 @@ export function gatewayById(id: string): Gateway | null {
  * turn and are parked (parkOne in cars.ts). He needn't stand by the toys: his way in (`go rc`) puts you at them.
  */
 export const RC_HOST_AT = { x: -13.2, z: 50.5, h: Math.PI / 2 };
+
+/** The RC toys' stand on Torget (world, m): where the lab puts its car, and where Lillebror's way in puts you. */
+export const RC_STAND_SPOT = { x: HOME.x + 3, z: HOME.z - 3 };
 
 /**
  * The RC stand's gateway: Lillebror where `at` says. Fixed, not read from the lab, so he stands there while the lab is off

@@ -165,7 +165,7 @@ import { Connector, JOIN_NOTICE_ID, joinLine, NetParam } from './net/connector-n
 import { relayNotice } from './net/relay-transport';
 import { ModeNow, PlayCounts } from './menu-tabs.svelte';
 import { Gateways } from './gateways';
-import { GATEWAY_PARAM, type GatewaySite, hagabananSite, rcStandSite } from './sim/gateways';
+import { GATEWAY_PARAM, type GatewaySite, hagabananSite, RC_STAND_SPOT, rcStandSite } from './sim/gateways';
 import { placeGatewayHosts } from './render/gateway-hosts';
 import { MarkMeshes } from './render/mark-meshes';
 import { KioskCatMenus } from './kiosk-cat-menus';
@@ -681,7 +681,6 @@ fleet.parkForSale(carsForSale(yard.forSale, id => CIVILIAN_CAR_TYPES.get(id)));
 const dmgRnd = makeRnd(808);                   // own stream for the shake and the smoke puffs, which roll every frame
 // ?lab=rc: the radio-controlled toys (#703), declared here as the camera, the loop, E and the prompt read it; made near the end
 let rc: RcLab | null = null;
-const RC_STAND_SPOT = { x: HOME.x + 3, z: HOME.z - 3 };   // the RC toys' stand on Torget: where the lab puts its car; Lillebror, who lends the toys, stands by the car park (RC_HOST_AT, sim/gateways.ts)
 // with ?lab=multiplayer too, each player in a room steers their own set, and sees the others' (src/game/net/toys.ts): the
 // others' are drawn by rcOthers, made with the lab's code below; the session reaches both through rcRoom
 let rcOthers: RemoteToys | null = null;

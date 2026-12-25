@@ -8,6 +8,7 @@ import {
   gatewayById,
   hagabananSite,
   RC_HOST_AT,
+  RC_STAND_SPOT,
   rcStandSite,
   siteInReach,
   spotBeside,
@@ -46,7 +47,7 @@ describe('the gateways', () => {
 
 describe('where the gateways stand', () => {
   it('puts Lillebror by the car park, out of the way of Start and of the RC toys’ reach, so E at him is his', () => {
-    const toys = { x: HOME.x + 3, z: HOME.z - 3 }, // RC_STAND_SPOT in src/game/main.ts
+    const toys = RC_STAND_SPOT,
       s = rcStandSite();
     expect(s).toMatchObject(RC_HOST_AT);
     expect(Math.hypot(s.x - toys.x, s.z - toys.z)).toBeGreaterThan(RC_TOY_REACH_M);
