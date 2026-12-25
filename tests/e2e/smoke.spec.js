@@ -1410,8 +1410,13 @@ test.describe('game (index.html)', () => {
     await page.goto('/play/?time=0.8&cycle=off');
     await page.locator('#go').click();
     await expect.poll(async () => (await state(page)).lights.street.lit).toBeGreaterThan(0);
-    // and they start warm, landed where they'd be long after dark, not just struck and deep red: a warm-up takes minutes
-    expect((await state(page)).lights.street.warm).toBeGreaterThan(0);
+    // and they start warm, landed where they'd be long after dark, not just struck and deep red. A warm-up takes only
+    // LAMP_WARMUP_S (8 s of game time), and the lamps step from the intro on, so unlanded lamps are warm by the time a
+    // fast machine reads them: what proves the landing is that no step ever found a lit lamp warming up (warmingSteps,
+    // which never goes down). Cycling lamps warm up again after every rest, so neither count includes them.
+    const street = (await state(page)).lights.street;
+    expect(street.warmingSteps).toBe(0);
+    expect(street.warmCount).toBeGreaterThanOrEqual(street.lit - street.cycling);
     expect(errors).toEqual([]);
   });
 
