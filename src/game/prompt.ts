@@ -78,6 +78,7 @@ export class ActionPrompt {
   // what the prompt last showed: it is drawn a few times a second, and rewriting the same HTML would swap the who
   // chip out from under a finger
   private shown = '';
+  private hideShown = ''; // what the safehouse line last showed
 
   constructor(g: ActionPromptDeps) {
     this.g = g;
@@ -147,14 +148,17 @@ export class ActionPrompt {
     this.whoNear = null;
     this.buildOffered = false;
     $('hide').hidden = !places.inside;
-    if (places.inside)
-      $('hide').innerHTML = wanted.stars
+    if (places.inside) {
+      const hide = wanted.stars
         ? 'Lying low<b>' +
           Math.floor(Math.ceil(Math.max(0, wanted.hideLeft)) / 60) +
           ':' +
           String(Math.ceil(Math.max(0, wanted.hideLeft)) % 60).padStart(2, '0') +
           '</b>'
         : 'Safehouse · ' + places.inside.name;
+      // only when it changed: the countdown ticks once a second, and a new innerHTML rebuilds the element's children
+      if (hide !== this.hideShown) $('hide').innerHTML = this.hideShown = hide;
+    }
     pr.hidden = !o || !!o.quiet;
     if (o && !o.quiet) this.show(pr, this.html(o));
     const toy = game.inCar ? null : (this.g.remote?.plate ?? null);
@@ -167,10 +171,12 @@ export class ActionPrompt {
       if ($('kmh').textContent !== kmh) $('kmh').textContent = kmh;
       if ($('carname').textContent !== toy.name) $('carname').textContent = toy.name;
     } else if (game.inCar && game.pcar) {
-      $('kmh').textContent = String(Math.round(Math.abs(game.pcar.v) * 3.6));
-      $('carname').textContent =
-        carName(game.pcar) +
-        (wrecked(game.pcar) ? ' · wrecked' : limiterNote(game.pcar, coarse) + neonNote(game.pcar, coarse));
+      const kmh = String(Math.round(Math.abs(game.pcar.v) * 3.6)),
+        name =
+          carName(game.pcar) +
+          (wrecked(game.pcar) ? ' · wrecked' : limiterNote(game.pcar, coarse) + neonNote(game.pcar, coarse));
+      if ($('kmh').textContent !== kmh) $('kmh').textContent = kmh;
+      if ($('carname').textContent !== name) $('carname').textContent = name;
     }
     $('p-limiter').hidden = !(game.inCar && game.pcar && hasLimiterSwitch(game.pcar));
     $('p-hop').hidden = !(game.inCar && game.pcar && hasHydraulics(game.pcar.parts));
