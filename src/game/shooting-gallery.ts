@@ -213,8 +213,6 @@ export class ShootingGallery {
         const word = words[0]?.toLowerCase() ?? WeaponId.PICKADOLL;
         if (word === PRACTICE_OFF) {
           if (!this.isPractising) return refuse(PRACTICE_REFUSAL.NOT_PRACTISING, 'You have nothing from the range.');
-          // the round hands your hands back as it ends, from what it saved: the borrowed gun gone, they'd come back empty
-          if (this.running) return refuse(PRACTICE_REFUSAL.RUNNING, 'A round is running: give it back after it.');
           this.endPractice();
           return 'The weapon is back with the range.';
         }

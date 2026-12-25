@@ -894,7 +894,14 @@ export class Pickadoll {
       lent = this.borrowed;
     this.returnBorrowed();
     this.borrowHeld = this.borrowLastHeld = null;
-    if (!this.lent) this.handBack(was, last); // during a round, its end gives your hands back
+    if (!this.lent) this.handBack(was, last);
+    else {
+      // during a round (the police came, or you left by the gateway) its end gives your hands back, so it takes over
+      // what practice began with: the borrowed gun the round saved is gone, so Hands, and the shovel back in them
+      if (this.lent.weapon === lent) this.lent = { weapon: null, ammo: null };
+      this.lentHeld = was;
+      this.lentLastHeld = last;
+    }
     this.g.itemsChanged(was ?? lent ?? WeaponId.PICKADOLL);
   }
 
