@@ -149,9 +149,43 @@ function pickSettings(renderer: PassState): HeldSettings {
   return { autoClear, autoClearColor, autoClearDepth, autoClearStencil, opaque, transparent, contextNode, lighting };
 }
 
+/** What a scene pass's samples are decided from (passSamples). */
+export interface PassGpu {
+  softwareGpu?: boolean;
+  backend?: GpuBackend;
+}
+
+/**
+ * How many samples a pixel the scene pass takes: multisampled as the renderer's canvas is (wantsMsaa): below 2x, without
+ * it thin parts such as the window frames break up into dots; at 2x and up it isn't needed, and at 1280x720 by 2 it made
+ * the pass about 3 ms a frame. three resolves the targets before the pass over the screen reads them (WebGPU, checked on
+ * an M3). Not on a GPU emulated in software (`softwareGpu`, the smoke tests' SwiftShader): there the multisampled pass
+ * made the start about 4 s slower and each frame nearly twice as long (#1213), which the dots aren't worth. Nor on the
+ * WebGL 2 fallback, which resolves each of the multisampled targets on its own: on a phone at 1.5x the pass cost about
+ * 6 ms a frame there against nothing on WebGPU (#1212).
+ */
+export const passSamples = (
+  renderer: Pick<WebGPURenderer, 'getPixelRatio'>,
+  { softwareGpu = false, backend = GpuBackend.WEBGPU }: PassGpu,
+) => (!softwareGpu && backend !== GpuBackend.WEBGL2 && wantsMsaa(renderer.getPixelRatio()) ? 4 : 0);
+
+/**
+ * A pass over the screen that shows `output` as it is: the materials already tone-map and encode their colours
+ * (outputAsWebGLDoes), so the pipeline converts nothing, and its own quad is marked as written: that patch would
+ * otherwise tone-map and encode the finished frame a second time. three r187 keeps the quad as _quadMesh, which it
+ * doesn't document: check it when three is upgraded.
+ */
+export function writtenPipeline(renderer: WebGPURenderer, output: N): RenderPipeline {
+  const pipeline = new RenderPipeline(renderer, output);
+  pipeline.outputColorTransform = false;
+  (pipeline as unknown as { _quadMesh: { material: THREE.Material } })._quadMesh.material.userData[AS_WRITTEN] = true;
+  return pipeline;
+}
+
 /**
  * The pass for one scene seen by one camera. `toneMapping` is the tone mapping the materials apply themselves
- * (webgpu-renderer.ts, outputAsWebGLDoes), which the ink goes through too, so it matches the lines' colour.
+ * (webgpu-renderer.ts, outputAsWebGLDoes), which the ink goes through too, so it matches the lines' colour. `grade` changes the
+ * finished picture's colours, ink and overlays included, as its last step (film-grade.ts).
  */
 export function screenInk(
   renderer: WebGPURenderer,
@@ -161,25 +195,16 @@ export function screenInk(
     coarse = false,
     mapping,
     overlays = [],
-    softwareGpu = false,
-    backend = GpuBackend.WEBGPU,
+    grade,
+    ...gpu
   }: {
     coarse?: boolean;
     mapping: THREE.ToneMapping;
     overlays?: readonly THREE.Object3D[];
-    softwareGpu?: boolean;
-    backend?: GpuBackend;
-  },
+    grade?: (rgb: N) => N;
+  } & PassGpu,
 ): ScreenInk {
-  // multisampled as the renderer's canvas is (wantsMsaa): below 2x, without it thin parts such as the window frames break up
-  // into dots; at 2x and up it isn't needed, and at 1280x720 by 2 it made the pass about 3 ms a frame. three resolves
-  // the targets before the pass over the screen reads them (WebGPU, checked on an M3). Not on a GPU emulated in software
-  // (`softwareGpu`, the smoke tests' SwiftShader): there the multisampled pass made the start about 4 s slower and each frame
-  // nearly twice as long (#1213), which the dots aren't worth. Nor on the WebGL 2 fallback, which resolves each of the
-  // multisampled targets on its own: on a phone at 1.5x the pass cost about 6 ms a frame there against nothing on WebGPU
-  // (#1212)
-  const multisampled = !softwareGpu && backend !== GpuBackend.WEBGL2 && wantsMsaa(renderer.getPixelRatio());
-  const scenePass = pass(scene, camera, { samples: multisampled ? 4 : 0 });
+  const scenePass = pass(scene, camera, { samples: passSamples(renderer, gpu) });
   const covers: N = userData(INK_COVERS_KEY, 'float');
   const kind: N = userData(INK_KIND_KEY, 'float');
   // the mask: red, whether it gets ink; green, whether it's a small thing; blue, how much of the pixel one of its
@@ -290,16 +315,12 @@ export function screenInk(
       const over: N = overlayPass.getTextureNode().sample(uv).rgb;
       result.rgb.assign(over.add(result.rgb.mul(over.oneMinus())));
     }
+    if (grade) result.rgb.assign(grade(result.rgb));
     return result;
   });
 
-  const pipeline = new RenderPipeline(renderer, inked());
+  const pipeline = writtenPipeline(renderer, inked());
   const held = new RendererStateHold(renderer);
-  // the materials already tone-map and encode their colours (outputAsWebGLDoes), so the pipeline converts nothing, and
-  // its own quad is marked as written: that patch would otherwise tone-map and encode the finished frame a second time.
-  // three r187 keeps the quad as _quadMesh, which it doesn't document: check it when three is upgraded
-  pipeline.outputColorTransform = false;
-  (pipeline as unknown as { _quadMesh: { material: THREE.Material } })._quadMesh.material.userData[AS_WRITTEN] = true;
   return {
     render: () => {
       // a stand-in shows when its overlay does, which the overlay's owner decides each frame (SunStreaks.update)
