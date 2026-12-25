@@ -48,6 +48,9 @@ const HOP_FOLLOW = 0.3; // share of a hop's height the camera lifts with: some l
 // above this over what you stand on, the camera follows all of the rest (#1531): a hop, even Conny's 1.1 m, only lifts it a
 // share, but a hover, a fart boost or a run up a wall would otherwise carry you out of the top of the picture
 const HOP_HIGH_M = 1.2;
+// 1/s: how fast the camera comes down under a roof over you, a petrol station's (#798), and how far under it the camera stays (m)
+const CEILING_K = 12,
+  CEILING_CLEAR_M = 0.5;
 /** m: the near plane while the camera follows a toy you steer by remote (lab rc), as close as first person's */
 const TOY_NEAR_M = 0.1;
 
@@ -71,6 +74,7 @@ export interface CameraRigDeps {
   readonly posing?: boolean; // the character builder is open (#18): on foot, the camera comes in close to look at you
   readonly toy?: ToyCamera | null; // the toy you steer by remote (lab rc): the camera follows it, and T is where it is drawn
   roofTopAt?(x: number, z: number): number; // the highest roof over a spot (m), -Infinity where there is none: a toy's camera stays over it
+  ceilingAt?(x: number, z: number): number; // the underside of a roof you can go under (m), Infinity where there is none: the camera stays under it with you
 }
 const SHOWROOM_DIST_M = 7, // off a Volvo 240, 4.82 m long: the car the framing was tuned on
   SHOWROOM_LOOK_M = -0.4, // aims under the car, which lifts it in the frame, above the stats at the bottom
@@ -103,6 +107,7 @@ export class CameraRig {
   private shakeM = 0;
   private readonly joltNow = { x: 0, y: 0, z: 0 }; // m the shake moves the camera this frame: zero when still
   private rise = 0; // m the camera is lifted for what you stand on, easing after `floor`
+  private lowered = 0; // m the camera is held down under a roof you are under, easing
   private showing = false; // the garage's camera was on last frame
   private followedToy = false; // the camera followed a toy you steer by remote last frame (lab rc)
   private nearBefore = 0; // the camera's near plane (m) before it followed a toy, given back after
@@ -273,7 +278,15 @@ export class CameraRig {
       cz = T.z + Math.cos(view.camYaw) * dist * cp;
     // behind a plane over the village the camera can come down on a house: it stays over its roof as over the ground
     const under = Math.max(hAt(cx, cz), toy && this.g.roofTopAt ? this.g.roofTopAt(cx, cz) : -Infinity) + clear;
-    camera.position.set(cx, Math.max(ty + up + dist * Math.sin(view.camPitch), under), cz);
+    const wanted = ty + up + dist * Math.sin(view.camPitch),
+      // over you, over the camera or halfway: a roof between the two would hide you
+      ceilingAt = toy ? undefined : this.g.ceilingAt,
+      ceiling = ceilingAt
+        ? Math.min(ceilingAt(T.x, T.z), ceilingAt(cx, cz), ceilingAt((T.x + cx) / 2, (T.z + cz) / 2))
+        : Infinity,
+      over = ty + lookY < ceiling ? Math.max(0, wanted - ceiling + CEILING_CLEAR_M) : 0; // not from a roof beside it
+    this.lowered += (over - this.lowered) * (1 - Math.exp(-CEILING_K * dt));
+    camera.position.set(cx, Math.max(wanted - this.lowered, under), cz);
     camera.lookAt(T.x, ty + lookY, T.z);
     if (this.shakeT > 0) {
       this.shakeT -= dt;

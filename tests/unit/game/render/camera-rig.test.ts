@@ -6,7 +6,7 @@ import { CAMERA_FOV_DEG } from '#game/render/stage';
 import { newGameState, newViewState } from '#game/state';
 
 // a rig on flat ground at height 0, following you on foot; `camY` is where the camera stands after a frame
-function rig(calm = true, posing = false) {
+function rig(calm = true, posing = false, ceilingAt?: (x: number, z: number) => number) {
   const game = { ...newGameState(), started: true };
   const camera = new THREE.PerspectiveCamera();
   const r = new CameraRig({
@@ -23,6 +23,7 @@ function rig(calm = true, posing = false) {
     calmMotion: { matches: calm },
     sunIntensity: 1,
     posing,
+    ceilingAt,
   });
   return { r, game, camera, camY: () => camera.position.y };
 }
@@ -54,6 +55,22 @@ describe('CameraRig', () => {
       expect(up - camY()).toBeGreaterThan(0.4); // well on its way down after 0.2 s
       expect(up - camY()).toBeLessThan(1.2); // but not there yet
     }
+  });
+
+  it("comes down under a petrol station's roof with you, and back up once you are out (#798)", () => {
+    const { r, camera, game, camY } = rig(true, false, (_x, z) => (Math.abs(z) < 5 ? 4.7 : Infinity)),
+      settle = (z: number) => {
+        for (let t = 0; t < 1; t += DT) r.update({ x: 0, z }, 0, DT);
+        return camY();
+      };
+    camera.position.set(0, 0, 0);
+    game.started = true;
+    r.zoom(2);
+    const open = settle(100);
+    expect(open).toBeGreaterThan(4.7);
+    expect(settle(0)).toBeLessThanOrEqual(4.21);
+    expect(settle(-8)).toBeLessThanOrEqual(4.21); // the roof is between you and the camera
+    expect(settle(100)).toBeCloseTo(open, 1);
   });
 
   it('lifts with a share of a hop, and none for players who prefer less motion', () => {

@@ -233,6 +233,15 @@ export function signFor(poi: Pick<Poi, 'k' | 's' | 't'>): { text: string; style:
   }
 }
 
+/** What the sign of each POI that is surely in its building says, by OSM id. */
+export const shopNames = (pois: readonly Poi[]) =>
+  signNames(
+    pois.flatMap(p => {
+      const word = p.b === undefined || p.m === PoiMatch.NEAREST ? undefined : signFor(p)?.text;
+      return word ? [{ id: p.i, word }] : [];
+    }),
+  );
+
 /** The places signed soberly: no stripes and no written hand. */
 const SOBER: readonly PoiKind[] = [
   PoiKind.PHARMACY,
@@ -308,6 +317,7 @@ const signable = (s: BuildingShape) => s.building.k !== BuildingKind.CHURCH && s
 
 /** The kinds of POI whose building gets a glazed shopfront: places you walk into to buy something (#1342). */
 const SHOP_KINDS: readonly PoiKind[] = [
+  PoiKind.FUEL,
   PoiKind.SHOP,
   PoiKind.FOOD_SHOP,
   PoiKind.PHARMACY,
@@ -525,14 +535,10 @@ export function planSigns(
   const pois = data.poi ?? [],
     shops = shopBuildings(pois);
   const byBuilding = new Map<number, number[]>(),
-    signed: { id: number; word: string }[] = [];
+    names = shopNames(pois);
   pois.forEach((p, pi) => {
-    const word = p.b === undefined || p.m === PoiMatch.NEAREST ? undefined : signFor(p)?.text;
-    if (p.b === undefined || !word) return;
-    byBuilding.set(p.b, [...(byBuilding.get(p.b) ?? []), pi]);
-    signed.push({ id: p.i, word });
+    if (p.b !== undefined && names.has(p.i)) byBuilding.set(p.b, [...(byBuilding.get(p.b) ?? []), pi]);
   });
-  const names = signNames(signed);
   const signs: Sign[] = [],
     streetOf = doorStreets(data, roads); // the street each door faces, as the render code asks it
   let bi = -1;

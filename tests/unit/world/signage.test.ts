@@ -264,7 +264,7 @@ describe('planSigns', () => {
         b: [house(-30, 5, 60, 15, { h })],
         r: [street],
         l: [{ k: LandUse.INDUSTRIAL, p: [-50, 1, 50, 1, 50, 40, -50, 40] }],
-        poi: [poi(1, PoiKind.FUEL, 'fuel'), poi(2, PoiKind.POST, 'post_office')], // no shop, whose glazed front would replace the doors
+        poi: [poi(1, PoiKind.SERVICE, 'car_wash'), poi(2, PoiKind.POST, 'post_office')], // no shop, whose glazed front would replace the doors
       });
       const field = new Heightfield(data),
         roads = new RoadNetwork(data, field),

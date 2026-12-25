@@ -70,6 +70,8 @@ export interface ParkingArea {
   k: ParkingKind;
   /** capacity=* */
   cap?: number;
+  /** a petrol station's forecourt, added by petrol-stations.ts: paved as a car park, with no stalls */
+  forecourt?: true;
 }
 
 /** amenity=parking_space mapped as a polygon */

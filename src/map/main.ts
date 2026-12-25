@@ -19,6 +19,7 @@ import { WaterSurface } from '#world/mesh/water-surface';
 import { makeRnd } from '#world/random';
 import { TRACK_APRON_COLOUR, TRACK_APRON_M, TRACK_DIRT_COLOUR, TRACK_HALF_W_M } from '#world/race-track';
 import { BridgeMesh } from '#world/mesh/bridge-mesh';
+import { withForecourts, withShopsCut } from '#world/petrol-stations';
 import { RoadNetwork } from '#world/roads';
 import { buildStreetscape, StreetscapeIndex } from '#world/streetscape';
 import { STREETSCAPE_OVERRIDES } from '#world/streetscape-overrides';
@@ -33,7 +34,8 @@ import { MAP_WATER_DARK, MAP_WATER_LIGHT } from '#world/water-palette';
 import { WaterBodies } from '#world/water-shapes';
 import { portMeshes, startOnCanvas } from '#game/render/webgpu-renderer';
 
-const { data: D, unmatched: unmatchedEdits } = withBuildingEdits(raw);
+const { data: editedWorld, unmatched: unmatchedEdits } = withBuildingEdits(withShopsCut(raw));
+const { data: D } = withForecourts(editedWorld);   // the petrol stations' forecourts, as in the game
 if (unmatchedEdits.length) console.warn(`Builder: ${unmatchedEdits.length} building edit(s) match no building`, unmatchedEdits);
 
 (async function () {
