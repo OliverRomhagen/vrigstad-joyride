@@ -89,12 +89,15 @@ interface Piece {
 type Spot = Pick<PetrolStation, 'x' | 'z' | 'ux' | 'uz'>;
 type Layout = Spot & Pick<PetrolStation, 'halfU' | 'halfV' | 'islands' | 'forecourt' | 'sign'>;
 
+/** The OSM id of the station on Jönköpingsvägen, the village's main one: `go macken`, and a free EPA at its pump. */
+const MAIN_STATION_ID = 289806669;
+
 /**
  * Stations laid out from local knowledge, by their POI's OSM id. The one on Jönköpingsvägen: its mapped building is the
  * shop and, at its south end, the roof over the pumps; `shop` is the building without it.
  */
 const SURVEYED: Readonly<Record<number, Layout & { shop: number[] }>> = {
-  289806669: {
+  [MAIN_STATION_ID]: {
     shop: [-151.4, -43.3, -148.5, -66.7, -155.3, -67.6, -155, -70, -164.7, -71.2, -168, -45.4, -163.2, -44.8],
     x: -158,
     z: -38.7,
@@ -137,10 +140,14 @@ const nearest = (pieces: readonly Piece[], x: number, z: number) =>
     return best && best.d <= d ? best : { piece, d };
   }, null);
 
-/** The stations of the POIs that are surely in a building, each where its canopy has room; a shop with no room beside it gets none. */
+/**
+ * The stations of the POIs that are surely in a building, each where its canopy has room; a shop with no room beside it
+ * gets none. The main one is first, wherever it is among the POIs.
+ */
 export function planPetrolStations(data: Pick<WorldData, 'b' | 'r' | 'poi'>): PetrolStation[] {
-  const names = stationNames(data.poi ?? []);
-  return (data.poi ?? []).flatMap((p, poi) => {
+  const names = stationNames(data.poi ?? []),
+    rank = (s: PetrolStation) => (data.poi![s.poi].i === MAIN_STATION_ID ? 0 : 1);
+  const stations = (data.poi ?? []).flatMap((p, poi): PetrolStation[] => {
     if (p.k !== PoiKind.FUEL || p.b === undefined || p.m === PoiMatch.NEAREST) return [];
     const layout = SURVEYED[p.i] ?? layoutByRule(p, data);
     if (!layout) return [];
@@ -174,6 +181,7 @@ export function planPetrolStations(data: Pick<WorldData, 'b' | 'r' | 'poi'>): Pe
       },
     ];
   });
+  return stations.sort((a, b) => rank(a) - rank(b));
 }
 
 const APRON_U_M = CANOPY.halfU + APRON_M,
