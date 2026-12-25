@@ -872,9 +872,7 @@ test.describe('game (index.html)', () => {
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
     // you own no weapon at the start: the dev console's give hands out every one there is, then the pickadoll is taken out and put away
     const weapons =
-      'artpuffra,kpisten,hagelbossa,minigun,guldartpuffra,knallen,luftgevar,algstudsare,granat,fotanglar,pickadoll'.split(
-        ',',
-      );
+      'artpuffra,kpisten,hagelbossa,minigun,guldartpuffra,luftgevar,algstudsare,granat,fotanglar,pickadoll'.split(',');
     const give = weapons.map(w => 'give ' + w).join(';');
     await page.goto(`/play/?dev&cmd=${encodeURIComponent(give + ';weapon pickadoll;holster')}`);
     await pressStart(page);

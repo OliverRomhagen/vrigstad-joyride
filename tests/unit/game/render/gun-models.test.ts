@@ -19,7 +19,7 @@ beforeAll(async () => {
 const ONE_HANDED = [WeaponId.ARTPUFFRA, WeaponId.PICKADOLL, WeaponId.KPISTEN];
 const LONG = [WeaponId.HAGELBOSSA, WeaponId.LUFTGEVAR, WeaponId.ALGSTUDSARE, WeaponId.GULDARTPUFFRA];
 const MODELLED = [...ONE_HANDED, ...LONG, WeaponId.MINIGUN];
-const BOXED = [WeaponId.TYSTA_TORA, WeaponId.ENTRAHAKEN, WeaponId.GRANAT, WeaponId.FOTANGLAR, WeaponId.KNALLEN];
+const BOXED = [WeaponId.TYSTA_TORA, WeaponId.ENTRAHAKEN, WeaponId.GRANAT, WeaponId.FOTANGLAR];
 const TRIANGLES_MAX = 4000;
 
 // the gun's extent down the arm (m): from its back end to its muzzle, which is the lowest y
