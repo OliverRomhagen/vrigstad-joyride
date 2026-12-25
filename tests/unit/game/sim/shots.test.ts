@@ -12,6 +12,7 @@ import {
   knockbackOf,
   knocksDown,
   MUZZLE_M,
+  muzzleAboveFeetM,
   newHit,
   onHead,
   SCATTER_LOB_M,
@@ -685,5 +686,14 @@ describe('Tysta Tora, Kaparen’s rifle', () => {
     const tora = byId(WeaponId.TYSTA_TORA);
     expect(tora.streakM).toBe(0);
     expect('suppressed' in tora && tora.suppressed).toBe(true);
+  });
+});
+
+describe('where a shot leaves a shooter', () => {
+  it('leaves a grown-up at the shoulder, and a smaller body at its own, lower shoulder', () => {
+    expect(muzzleAboveFeetM(1)).toBe(MUZZLE_M);
+    // EPA-lillebror on foot, drawn at 0.66 of a grown-up (KID_SCALE): his gun 0.46 m lower, at his own drawn shoulder
+    expect(muzzleAboveFeetM(0.66)).toBeCloseTo(0.891);
+    expect(muzzleAboveFeetM(0.66)).toBeLessThan(MUZZLE_M);
   });
 });

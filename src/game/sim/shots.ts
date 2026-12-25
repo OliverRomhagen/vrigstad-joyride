@@ -341,7 +341,9 @@ const SCATTER_ABOVE_M = 6, // near a target, it splits no higher than this above
   // it splits by a person or a car only once it has flown this far: a car's length and the scatter's reach, so a pea
   // fired beside a parked car, or by someone you stand next to, flies on rather than raining at the muzzle
   SCATTER_ARMED_M = 7;
-export const MUZZLE_M = 1.35; // a shot leaves this far above the shooter's feet
+export const MUZZLE_M = 1.35; // a shot leaves this far above a grown-up shooter's feet
+/** How far above the feet a shot leaves a shooter `sizeK` times a grown-up's size (m): from their own shoulder. */
+export const muzzleAboveFeetM = (sizeK: number) => MUZZLE_M * sizeK;
 const RANGE_S = 4; // a shot that has hit nothing by then is gone; a bounce starts the count again
 const BOUNCE_KEEP = 0.78, // the share of its speed a shot keeps in a bounce
   THROWN_BOUNCE_KEEP = 0.4, // and a thrown thing, which thuds: it lands near where it was thrown at

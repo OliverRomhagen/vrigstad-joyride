@@ -95,7 +95,7 @@ import {
   flightPath,
   HitKind,
   knocksDown,
-  MUZZLE_M,
+  muzzleAboveFeetM,
   newHit,
   onHead,
   SHOTS_MAX,
@@ -346,8 +346,11 @@ export interface PickadollDeps {
   canvas: Pick<HTMLCanvasElement, 'focus' | 'after' | 'clientWidth' | 'clientHeight'>;
   $(id: string): HTMLElement;
   coarse: boolean;
-  /** the body you play, times a grown-up's size: EPA-lillebror is smaller, and a small body is thrown about more by a kick */
-  bodySizeK: number;
+  /**
+   * the body you play, times a grown-up's size, as it is drawn now: EPA-lillebror is smaller on foot, his shots leave
+   * his own barrel, and a small body is thrown about more by a kick
+   */
+  readonly bodySizeK: number;
   game: Pick<GameState, 'started' | 'paused' | 'inCar' | 'pcar' | 'titleCardT'>;
   readonly steeringToy?: boolean; // you steer a toy by remote (lab rc): both hands are on the remote, so no aim and no shot
   readonly onHandlebar?: boolean; // up on a bass box you man (lab crews, #2140): both hands on its handlebar, the trigger its own
@@ -592,7 +595,13 @@ export class Pickadoll {
 
   constructor(g: PickadollDeps) {
     this.g = g;
-    this.shooter = { touch: g.coarse, sizeK: g.bodySizeK };
+    this.shooter = {
+      touch: g.coarse,
+      // read as it is now: lillebror's size eases as he gets on the bike or off it
+      get sizeK() {
+        return g.bodySizeK;
+      },
+    };
     const own = g.ownWeapons ?? [],
       swap = (id: WeaponId) => own.find(o => o.replaces === id)?.weapon ?? id;
     this.arsenal = WEAPONS.flatMap((w, i) =>
@@ -1347,7 +1356,8 @@ export class Pickadoll {
     // crosshair, and leave from the middle of you instead of from the gun
     // Sideways from the way the body faces: the camera's when you are about to face it (aiming, the arm up, a pull of a
     // gun), else the way you last walked, so a throw's wind-up and a hook's rope start at the drawn right hand
-    const side = car ? this.aimK * AIM_MUZZLE_SIDE_M : GUN_SHOULDER_SIDE_M * this.g.bodySizeK,
+    const sizeK = this.g.bodySizeK,
+      side = car ? this.aimK * AIM_MUZZLE_SIDE_M : GUN_SHOULDER_SIDE_M * sizeK,
       facesCam = car || aiming || this.raisedS > 0 || (pulling && !WEAPONS[this.weapon].thrown),
       sideYaw = facesCam ? view.camYaw : player.h,
       muzzle = this.muzzle;
@@ -1356,7 +1366,9 @@ export class Pickadoll {
     this.lastMuzzle.z = muzzle.z;
     muzzle.x = from.x + Math.cos(sideYaw) * side;
     muzzle.z = from.z + Math.sin(sideYaw) * side;
-    muzzle.y = this.g.world.groundAt(from.x, from.z) + (car ? 0 : Math.max(0, player.y)) + MUZZLE_M;
+    muzzle.y =
+      this.g.world.groundAt(from.x, from.z) +
+      (car ? muzzleAboveFeetM(1) : Math.max(0, player.y) + muzzleAboveFeetM(sizeK));
     // the line of sight through the crosshair as last drawn, with the camera it was drawn with: what you clicked on
     const line = fx.sightLine(this.shownCrossY, this.line),
       pastM = Math.hypot(muzzle.x - line.x, muzzle.y - line.y, muzzle.z - line.z),
@@ -2004,8 +2016,10 @@ export class Pickadoll {
       const pitch = this.armPitch + this.kickUp * GUN_FEEL.ARM_KICK_K,
         cp = Math.cos(pitch),
         sp = Math.sin(pitch),
-        reach = this.g.fx.gunReachM - this.kickUp * GUN_FEEL.GUN_BACK_M_PER_RAD + MUZZLE_AHEAD_M,
-        above = this.g.fx.gunAboveArmM;
+        // the arm and its gun are drawn at the body's size: lillebror's reach less far, and their barrel lower over the arm
+        sizeK = this.g.bodySizeK,
+        reach = (this.g.fx.gunReachM - this.kickUp * GUN_FEEL.GUN_BACK_M_PER_RAD) * sizeK + MUZZLE_AHEAD_M,
+        above = this.g.fx.gunAboveArmM * sizeK;
       barrel.x = muzzle.x + Math.sin(yaw) * cp * reach - Math.sin(yaw) * sp * above;
       barrel.y = muzzle.y + sp * reach + cp * above;
       barrel.z = muzzle.z - Math.cos(yaw) * cp * reach + Math.cos(yaw) * sp * above;
