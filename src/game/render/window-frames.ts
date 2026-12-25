@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { col } from '#world/three-legacy';
 import { HOUSE_FRAMES_MATERIAL } from './house-materials';
 import { INK_COLOR } from './ink-flag';
+import { uploadFirst } from './upload-range';
 
 // 3D window frames near the camera, for the toon style (#413): a ring and a sill standing out from the wall over each
 // painted window, so the frames get the toon style's bands and some depth. The village has ~26 300 windows, ~660 of them
@@ -303,11 +304,7 @@ export class WindowFrames {
         }
       }
     this.mesh.count = n;
-    if (!n) return; // nothing to upload: an empty range would send the whole buffer (a length of 0 means "to the end")
-    const matrices = this.mesh.instanceMatrix;
-    matrices.clearUpdateRanges();
-    matrices.addUpdateRange(0, n * 16); // upload only the frames in use, not the whole buffer
-    matrices.needsUpdate = true;
+    uploadFirst(this.mesh.instanceMatrix, n * 16); // only the frames in use, not the whole buffer
   }
 
   // the most windows a refill can look at, wherever the camera is: the busiest square of cells it reaches, summed
