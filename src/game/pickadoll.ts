@@ -898,15 +898,15 @@ export class Pickadoll {
     else if (inventory.held === null && last !== null && countOf(inventory, last) > 0) inventory.lastHeld = last;
   }
 
-  /**
-   * Practice at the range: its table lends you `weapon` if you don't own it, putting back the one it lent before, and
-   * it is out in your hands. False for a weapon there isn't, or that isn't yours to have (another character's own).
-   */
   /** Whether the range can lend you `weapon`: one there is, and not another character's own in its place. */
   canBorrow(weapon: string): boolean {
     return this.arsenal.some(i => WEAPONS[i].id === weapon);
   }
 
+  /**
+   * Practice at the range: its table lends you `weapon` if you don't own it, putting back the one it lent before, and
+   * it is out in your hands. False for a weapon there isn't, or that isn't yours to have (another character's own).
+   */
   borrow(weapon: string): boolean {
     const index = this.arsenal.find(i => WEAPONS[i].id === weapon);
     if (index === undefined) return false;
