@@ -5,9 +5,10 @@
 // src/game/gateways.ts. A feat PR that adds a mode places its gateway here too, where a place for one makes sense.
 
 import { HOME } from '#game/player';
+import { PAVILION } from './shooting-range';
 
 /** The gateways, by id: kebab-case, as people read them in a link (`?gateway=`) and the test hook. */
-export const GatewayId = { RC_STAND: 'rc-stand', HAGABANAN: 'hagabanan' } as const;
+export const GatewayId = { RC_STAND: 'rc-stand', HAGABANAN: 'hagabanan', SKJUTBANAN: 'skjutbanan' } as const;
 export type GatewayId = (typeof GatewayId)[keyof typeof GatewayId];
 
 /** Who stands at a gateway, drawn there; a gateway without one is its ring alone. */
@@ -84,6 +85,17 @@ export const GATEWAYS: readonly Gateway[] = [
     saysOut: ["You've left Hagabanan's motocross."],
     saysEnded: "You're out of Hagabanan's motocross.",
   },
+  {
+    id: GatewayId.SKJUTBANAN,
+    name: 'Skjutbanan',
+    enter: 'Borrow a weapon at the range',
+    leave: 'Give the weapon back',
+    lines: 'macro skjutbanan', // the `skjutbanan` mode: on the firing line with a weapon lent
+    leaveLines: 'practice off', // the lent weapon back, and what you own stays
+    saysIn: ["Skjutbanan: the pickadoll is yours while you're on the range. practice <weapon> borrows another."],
+    saysOut: ['The weapon is back with the range.'],
+    saysEnded: 'The range took its weapon back.',
+  },
 ];
 
 /** The gateway with this id. */
@@ -123,6 +135,22 @@ export function hagabananSite(start: { x: number; z: number; h: number }): Gatew
     x: start.x - fz * RACE_SIDE_M - fx * RACE_BACK_M, // right of the way it runs is (−fz, fx)
     z: start.z + fx * RACE_SIDE_M - fz * RACE_BACK_M,
     h: start.h - Math.PI / 2, // facing left, across the straight
+  };
+}
+
+/** how far in front of the pavilion's open side the range's gateway stands (m): out of its shade, by the rack */
+const PAVILION_FRONT_M = 1.5;
+
+/**
+ * Skjutbanan's gateway: in front of the pavilion at the west end of the firing line, facing east along it, so leaving
+ * puts you a step towards the lanes. Clear of the round's spot on the firing line, so E there still starts a round.
+ */
+export function skjutbananSite(): GatewaySite {
+  return {
+    gateway: gatewayById(GatewayId.SKJUTBANAN)!,
+    x: PAVILION.x,
+    z: PAVILION.z + PAVILION.depthM / 2 + PAVILION_FRONT_M,
+    h: Math.PI / 2,
   };
 }
 

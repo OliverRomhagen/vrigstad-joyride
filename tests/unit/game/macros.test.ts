@@ -296,6 +296,9 @@ describe('built-in macros', () => {
       }),
     );
     commands.register('enter', command({ help: 'get in', args: [], run: () => 'You are in.' }));
+    // and practice for the range's, which refuses off the range this test's places don't stand you on; its own tests pin it
+    // (shooting-gallery.test.ts)
+    commands.register('practice', command({ help: 'borrow the rack', args: [], run: () => 'The rack is yours.' }));
     registerWalletCommands(commands, { kr: 0 });
     registerDayCommands(commands, makeClock(), makePace(), () => {});
     registerHealthCommands(commands, health, () => {});

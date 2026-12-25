@@ -62,6 +62,19 @@ describe('oneShotLengthS', () => {
     expect(oneShotLengthS(chord.modules)).toBeCloseTo(0.3 + 0.01 + 0.2 + 0.5);
     expect(oneShotLengthS({ low: chord.modules.low })).toBe(0);
   });
+
+  it('rings on after the envelope until its echo has died away', () => {
+    const env = chord.modules;
+    // 0.3 at 0.17 s apart: 0.3^4 is under 1%, so the first repeat and four more
+    const echo = { kind: KIND.DELAY, timeS: 0.17, feedback: 0.3, mix: 0.25 } as const;
+    expect(oneShotLengthS({ ...env, echo })).toBeCloseTo(0.3 + 0.01 + 0.2 + 0.5 + 0.17 * 5);
+    // no feedback: one repeat
+    expect(oneShotLengthS({ ...env, echo: { ...echo, feedback: 0 } })).toBeCloseTo(1.01 + 0.17);
+    // the longest echo the knobs allow holds the voice 3 s at most
+    expect(oneShotLengthS({ ...env, echo: { ...echo, timeS: 2, feedback: 0.95 } })).toBeCloseTo(1.01 + 3);
+    // an echo with no envelope to sound through it still lasts nothing
+    expect(oneShotLengthS({ echo })).toBe(0);
+  });
 });
 
 describe('mapInput', () => {
