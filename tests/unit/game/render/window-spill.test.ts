@@ -1,22 +1,23 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { litAmount, windowLook } from '#game/render/lit-windows';
-import { BLOCK_STEP_M, WINDOW_SPILL_NAME, WindowSpill } from '#game/render/window-spill';
+import { BLOCK_STEP_M, lightPast, WINDOW_SPILL_NAME, WindowSpill } from '#game/render/window-spill';
+import { BoundaryKind } from '#world/plot-boundaries';
 
 const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) } as never;
 const house = { x: 12, z: -30 };
 // a slope and a crest, so a cone that kept one height would leave the ground
 const groundAt = (x: number, z: number) => 0.3 * x + 2 * Math.exp(-((z + 28) ** 2));
 
-/** a cone's corners: 4 rows of 7 */
-const CORNERS = 28;
+/** a cone's corners: 5 rows of 7 */
+const CORNERS = 35;
 
 /** `n` windows of one house along a wall running east, its outward normal south (+z) */
-function build(n: number, blockedAt: (x: number, z: number, r: number) => boolean = () => false) {
+function build(n: number, lightPastAt: (x: number, z: number, r: number) => number = () => 1) {
   const scene = new THREE.Scene(),
     spill = new WindowSpill(doc);
   for (let w = 0; w < n; w++) spill.add(w, -30, 0, 1, 1, 0, 1, house, w);
-  spill.finish(scene, groundAt, blockedAt);
+  spill.finish(scene, groundAt, lightPastAt);
   return { scene, spill, mesh: scene.getObjectByName(WINDOW_SPILL_NAME) as THREE.Mesh | undefined };
 }
 
@@ -42,7 +43,7 @@ describe('WindowSpill', () => {
 
   it('ends at a hedge outside the window, cut off there rather than squeezed, and goes on beside it (#1392)', () => {
     // a hedge 0.7 m thick from z = -28.5, along the wall as far as x = 20
-    const hedge = (x: number, z: number, r: number) => x < 20 + r && z > -28.5 - r && z < -27.8 + r,
+    const hedge = (x: number, z: number, r: number) => (x < 20 + r && z > -28.5 - r && z < -27.8 + r ? 0 : 1),
       cut = build(40, hedge).mesh?.geometry,
       whole = build(40).mesh?.geometry;
     if (!cut || !whole) throw new Error('no cone');
@@ -61,6 +62,51 @@ describe('WindowSpill', () => {
     }
     expect(stopped).toBeGreaterThan(0);
     expect(past).toBeGreaterThan(0);
+  });
+
+  it('goes on past a picket fence, dimmer, and dimmer again past a low wall, to a hedge (#2277)', () => {
+    // 0.1 m thick at z = -28.6, a wall 0.55 m thick from -27.8, and a hedge from -26.9: 1.4, 2.2 and 3.1 m out
+    const kindsAt = (_x: number, z: number, r: number) => {
+      const within = (from: number, to: number) => z > from - r && z < to + r;
+      return (
+        (within(-28.6, -28.5) ? 1 << BoundaryKind.PICKET : 0) |
+        (within(-27.8, -27.25) ? 1 << BoundaryKind.WALL : 0) |
+        (within(-26.9, -26.2) ? 1 << BoundaryKind.HEDGE : 0)
+      );
+    };
+    const fenced = build(40, (x, z, r) => lightPast(kindsAt(x, z, r))).mesh?.geometry,
+      open = build(40).mesh?.geometry;
+    if (!fenced || !open) throw new Error('no cone');
+    const [at, colour, v] = ['position', 'color', 'uv'].map(name => fenced.getAttribute(name)),
+      whole = open.getAttribute('color'),
+      seen = { before: 0, after: 0, pastBoth: 0 };
+    for (let i = 0; i < at.count; i++) {
+      const z = at.getZ(i),
+        left = colour.getX(i) / whole.getX(i);
+      expect(z).toBeLessThan(-26.9 + BLOCK_STEP_M); // the hedge stops it
+      expect(v.getY(i)).toBeCloseTo((z + 30 - 0.06) / 3.5, 4);
+      if (z < -28.6 - BLOCK_STEP_M / 2) expect(left).toBeCloseTo(1, 5);
+      else if (z < -28.4)
+        left > 0.99 ? seen.before++ : seen.after++; // two corners at the fence, one bright and one dim: a sharp edge
+      else if (z > -27.2) {
+        expect(left).toBeCloseTo(lightPast(1 << BoundaryKind.PICKET) * lightPast(1 << BoundaryKind.WALL), 5);
+        seen.pastBoth++;
+      }
+    }
+    expect(Math.min(...Object.values(seen))).toBeGreaterThan(0);
+  });
+
+  it('lets light past by what stands there: all of it past chain-link, none past a hedge, and the closest of two', () => {
+    const past = (...kinds: BoundaryKind[]) => lightPast(kinds.reduce<number>((bits, k) => bits | (1 << k), 0));
+    expect(past()).toBe(1);
+    expect(past(BoundaryKind.MESH)).toBe(1);
+    for (const k of [BoundaryKind.PICKET, BoundaryKind.WALL]) {
+      expect(past(k)).toBeGreaterThan(0);
+      expect(past(k)).toBeLessThan(1);
+    }
+    expect(past(BoundaryKind.HEDGE)).toBe(0);
+    expect(past(BoundaryKind.BOARD)).toBe(0);
+    expect(past(BoundaryKind.PICKET, BoundaryKind.HEDGE)).toBe(0);
   });
 
   it('shows nothing by day and fades in with the dark, as the panes do', () => {

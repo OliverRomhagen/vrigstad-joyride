@@ -88,7 +88,7 @@ import { houseStyles } from '#world/house-styles';
 import { outbuildingDoors } from '#world/outbuilding-doors';
 import { PlotOutlines } from '#world/mesh/plot-outlines';
 import { PlotBoundaries, WALL_NEAR_COARSE_M, WALL_NEAR_M } from '#world/mesh/plot-boundaries';
-import { BoundaryIndex, BoundaryKind, type BoundaryRun, drivewaySurface, industrialFences, layoutBoundaries } from '#world/plot-boundaries';
+import { BoundaryIndex, type BoundaryRun, drivewaySurface, industrialFences, layoutBoundaries } from '#world/plot-boundaries';
 import { fieldBoundaries } from '#world/field-boundaries';
 import { DrivewaySurfaces } from '#world/mesh/driveways';
 import { treeSpots } from '#world/trees';
@@ -262,7 +262,7 @@ import { BAR_BLUE, BAR_RED, barGeo, barMat, blob, blobParts, blobTex, boxGeo, me
 import { buildStage, pixelRatio, pixelRatioParam, SUN_DIR, setUpRenderer, wantsMsaa } from './render/stage';
 import { type MakeScreenInk, ToonStyle } from './render/toon-style';
 import { LitWindows } from './render/lit-windows';
-import { WindowSpill } from './render/window-spill';
+import { lightPast, WindowSpill } from './render/window-spill';
 import { addShopfronts, lightShopfronts } from './render/shopfronts';
 import { addSigns } from './render/signs';
 import { planShopfronts, planSigns, type Shopfront } from '#world/signage';
@@ -878,8 +878,8 @@ function buildPlots() { if (plotsBuilt) return; plotsBuilt = true; try {
   boundaryIndex = new BoundaryIndex(plots.runs);   // what cars drive into
   plots.ms += performance.now() - t0; plots.ready = true; builtFences(fences);
 } catch (err) { console.warn('Plots: the boundaries and paving failed to build', err); failedFences(err); }
-finally {   // the windows' light on the ground stops at the hedges, fences, walls and houses, so it waits for them (#1392); failed plots only leave it uncut there. It passes chain-link
-  setTimeout(() => windowSpill.finish(scene, groundAt, (x, z, r) => ((boundaryIndex?.touching(x, z, r) ?? 0) & ~(1 << BoundaryKind.MESH)) !== 0 || buildings.contains(x, z))); } }   // a task of its own: Start may be waiting for the plots
+finally {   // the windows' light on the ground stops at the hedges, fences, walls and houses, so it waits for them (#1392); failed plots only leave it uncut there. A picket fence or a low wall lets some of it past (LIGHT_PAST)
+  setTimeout(() => windowSpill.finish(scene, groundAt, (x, z, r) => (buildings.contains(x, z) ? 0 : lightPast(boundaryIndex?.touching(x, z, r) ?? 0)))); } }   // a task of its own: Start may be waiting for the plots
 requestAnimationFrame(() => setTimeout(buildPlots));
 
 // ---------- gardens: ornamental shrubs and flower beds on the houses' plots (#145) ----------
