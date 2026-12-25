@@ -2,12 +2,12 @@
 // a painted tractor tyre with low humps of plants in the garden's colour. All of a chunk's are merged into one
 // vertex-coloured mesh, hidden from afar, where a garden is a few pixels high: instanced by the vegetation renderer, the
 // shrubs alone were some 750 meshes in the village; so, with the beds, about 130. No ink flag: creases this small are noise.
-import '../three-legacy';
+import '#world/three-legacy';
 import * as THREE from 'three';
-import { chunkCorner, chunkKeyAt } from '../chunks';
-import { BedKind, type FlowerBed, type GardenLayout, GardenShrub, type ShrubPlacement } from '../gardens';
-import { hash01 } from '../random';
-import { GARDEN_ACCENTS, VegetationColour } from '../vegetation-palette';
+import { chunkCorner, chunkKeyAt } from '#world/chunks';
+import { BedKind, type FlowerBed, type GardenLayout, GardenShrub, type ShrubPlacement } from '#world/gardens';
+import { hash01 } from '#world/random';
+import { GARDEN_ACCENTS, VegetationColour } from '#world/vegetation-palette';
 import { DetailLevel, vegetationModel } from './tree-models';
 import { VEGETATION_CHUNK_M } from './vegetation-renderer';
 
@@ -178,7 +178,7 @@ export class GardenMeshes {
         }));
         rings.forEach((p, k) => {
           const q = rings[(k + 1) % rings.length];
-          n.set((p.foot.x + q.foot.x) / 2 - b.x, 0, (p.foot.z + q.foot.z) / 2 - b.z).normalize();
+          n.set(q.foot.z - p.foot.z, 0, p.foot.x - q.foot.x).normalize();
           const out = n.clone();
           tri(p.foot, q.foot, q.top, out, paint);
           tri(p.foot, q.top, p.top, out, paint);

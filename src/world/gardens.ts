@@ -104,7 +104,12 @@ export interface GardenLayout {
 
 // Artistic values, not a survey.
 /** a house's chance of having no garden at all, by style */
-const BARE_SHARE: Record<GardenStyle, number> = { traditional: 0.05, suburban: 0.1, rural: 0.2, minimal: 0.5 };
+const BARE_SHARE: Record<GardenStyle, number> = {
+  [GardenStyle.TRADITIONAL]: 0.05,
+  [GardenStyle.SUBURBAN]: 0.1,
+  [GardenStyle.RURAL]: 0.2,
+  [GardenStyle.MINIMAL]: 0.5,
+};
 /** the share of older villas falls with the distance from Torget, from here, by 1 per this many metres, within limits */
 const OLD_SHARE_AT_TORGET = 0.8,
   OLD_SHARE_FALL_M = 1000,
@@ -195,7 +200,16 @@ export function placeGardens(input: GardenInput): GardenLayout {
   for (const f of input.furniture) furniture.add(f);
   const driveways = plots.flatMap(({ driveway: d }) => (d ? [{ ...d, box: polygonBounds(d.p) }] : []));
 
-  const layout: GardenLayout = { shrubs: [], beds: [], gardens: { traditional: 0, suburban: 0, rural: 0, minimal: 0 } };
+  const layout: GardenLayout = {
+    shrubs: [],
+    beds: [],
+    gardens: {
+      [GardenStyle.TRADITIONAL]: 0,
+      [GardenStyle.SUBURBAN]: 0,
+      [GardenStyle.RURAL]: 0,
+      [GardenStyle.MINIMAL]: 0,
+    },
+  };
   const normal = { x: 0, y: 0, z: 0 };
   const probe = { x: 0, z: 0 };
   const within = (grid: PointGrid<{ x: number; z: number }>, x: number, z: number, r: number) => {

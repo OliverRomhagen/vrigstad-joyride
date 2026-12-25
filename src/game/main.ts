@@ -865,7 +865,7 @@ function buildGardens() {
   if (gardens.layout || new URLSearchParams(location.search).get('gardens') === GardensSetting.OFF) return;
   try {
     const t0 = performance.now(), shops = new Set([...shopfrontByBuilding.keys()].map(b => D.b[b].p));
-    gardens.layout = placeGardens({ data: D, roads, heightfield, buildings, plots: plots.layout, profileOf: ri => street.sides[ri].profile, trees: allTreeSpots, furniture: furniture.layout.placements, shops, exclusions: furnitureExclusions(places.list), inWater, street: streetIndex ?? undefined });
+    gardens.layout = placeGardens({ data: D, roads, heightfield, buildings, plots: plots.layout, profileOf: ri => street.sides[ri].profile, trees: [...allTreeSpots, ...vegetation.layout.placements.flatMap(p => [p.x, p.z, p.scale])], furniture: furniture.layout.placements, shops, exclusions: furnitureExclusions(places.list), inWater, street: streetIndex ?? undefined });
     gardens.draw = new GardenMeshes(gardens.layout, { groundAt, colour: t => col(VEGETATION_PALETTE[t]), reachM: coarse ? GARDENS_REACH_COARSE_M : GARDENS_REACH_M, tint: showsDebugView(DEBUG_PARAM, DebugView.VEGETATION) ? col(0xe03030) : undefined });
     scene.add(...gardens.draw.meshes);
     gardens.ms = performance.now() - t0;
@@ -1408,7 +1408,7 @@ if (startTap) { startGame(startTap); runLinkLines(); }
 installCaptureHook({ THREE, renderer, camera, game, view, player, cameraTarget: () => loop.cameraTarget, cars, keys: input.keys, joy: input.joy, D, R, nodes: roads.junctions, nodeKey, driveable: roads.driveable, hAt,
   action, addCar, removeCar, placeCar, carGeo, sun, SUN_DIR, wanted, places, wallet, TRISS_KR, vehicleVisuals: { state: (c: Car) => vehicleVisuals.state(meshed(c)) },
   commands, crowd, get rapier() { return rapierLab; }, colony, treeSpots: allTreeSpots, moose, owner: yardOwner.owner,
-  followCamera: () => houses.frames?.update(camera.position.x, camera.position.z) }, location.search);
+  followCamera: () => { houses.frames?.update(camera.position.x, camera.position.z); gardens.draw?.update(camera.position.x, camera.position.z); } }, location.search);
 // the world is drawn cel-shaded (#206), from the first frame, unless the player turned it off; outlines switch live
 if (celShaded) {
   // the ink in one pass over the screen (ink-pass.ts, #1027); the plain WebGLRenderer, drawn when the WebGPU renderer can't start, keeps the lines on every mesh

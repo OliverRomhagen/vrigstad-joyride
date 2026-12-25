@@ -129,6 +129,43 @@ describe('the gardens on the real map', () => {
     expect([...kept.shrubs, ...kept.beds].filter(o => Math.hypot(o.x - x, o.z - z) < 6)).toEqual([]);
   });
 
+  it('keeps off the trees it is given', () => {
+    const { x, z } = layout.shrubs[0];
+    const kept = placeGardens({ ...input, trees: [x, z, 1] });
+    expect(kept.shrubs.filter(s => Math.hypot(s.x - x, s.z - z) < shrubRadiusM(s))).toEqual([]);
+  });
+
+  it("turns a straight bed's edging straight out, along its whole length", () => {
+    const bed: FlowerBed = {
+      id: 'b',
+      kind: BedKind.WALL,
+      x: 0,
+      z: 0,
+      tx: 1,
+      tz: 0,
+      lengthM: 4,
+      depthM: 0.7,
+      accent: 0,
+    };
+    const draw = new GardenMeshes(
+      { shrubs: [], beds: [bed] },
+      { groundAt: () => 0, colour: t => new THREE.Color(VEGETATION_PALETTE[t]), reachM: 50 },
+    );
+    const [mesh] = draw.meshes;
+    const [pos, nor] = ['position', 'normal'].map(a => mesh.geometry.getAttribute(a));
+    let front = 0;
+    for (let i = 0; i < nor.count; i++) {
+      if (nor.getY(i) !== 0) continue; // only the rim's sides stand upright
+      const [x, z] = [pos.getX(i) + mesh.position.x, pos.getZ(i) + mesh.position.z];
+      const [nx, nz] = [nor.getX(i), nor.getZ(i)];
+      expect(Math.max(Math.abs(nx), Math.abs(nz))).toBeCloseTo(1);
+      expect(nx * x + nz * z).toBeGreaterThan(0);
+      if (nz > 0.9) front++;
+    }
+    expect(front).toBe(18); // three pieces of two triangles
+    draw.dispose();
+  });
+
   it('draws finite meshes within 150 000 triangles, and hides the ones out of reach', () => {
     const groundAt = (px: number, pz: number) => heightfield.heightAt(px, pz);
     const draw = new GardenMeshes(layout, {
