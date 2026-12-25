@@ -18,7 +18,7 @@ export function colony(water: (x: number, z: number) => boolean = () => false, c
   const sky = { dark: 0 };
   const view = { camYaw: 0, camPitch: 0.5 }; // looking north, a little down
   const hearts: Cat[] = [];
-  const hands = { free: true }; // no weapon drawn
+  const hands = { free: true, armed: false }; // what you hold, when they aren't free, is a weapon or a tool
   const deps: CatDeps = {
     // only what the cats touch; a real index needs the map data
     buildings: { collide, grid: new Map(), footprints: [] } as unknown as BuildingIndex,
@@ -57,6 +57,10 @@ export function colony(water: (x: number, z: number) => boolean = () => false, c
       hearts.push(k);
     },
     get handsFree() {
+      return hands.free;
+    },
+    freeHands() {
+      hands.free ||= !hands.armed;
       return hands.free;
     },
   };

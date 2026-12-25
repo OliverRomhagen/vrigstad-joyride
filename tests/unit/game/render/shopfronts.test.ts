@@ -94,7 +94,7 @@ describe('lightShopfronts', () => {
     spill.finish(
       scene,
       () => 0,
-      () => false,
+      () => 1,
     );
     lit.update(1, 2);
     spill.update(1, 2);

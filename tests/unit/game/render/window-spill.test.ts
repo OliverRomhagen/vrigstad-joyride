@@ -1,22 +1,23 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { litAmount, windowLook } from '#game/render/lit-windows';
-import { BLOCK_STEP_M, WINDOW_SPILL_NAME, WindowSpill } from '#game/render/window-spill';
+import { BLOCK_STEP_M, lightPast, WINDOW_SPILL_NAME, WindowSpill } from '#game/render/window-spill';
+import { BoundaryKind } from '#world/plot-boundaries';
 
 const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) } as never;
 const house = { x: 12, z: -30 };
 // a slope and a crest, so a cone that kept one height would leave the ground
 const groundAt = (x: number, z: number) => 0.3 * x + 2 * Math.exp(-((z + 28) ** 2));
 
-/** a cone's corners: 4 rows of 7 */
+/** a cone's corners, with no fence in its way: 4 rows of 7 */
 const CORNERS = 28;
 
 /** `n` windows of one house along a wall running east, its outward normal south (+z) */
-function build(n: number, blockedAt: (x: number, z: number, r: number) => boolean = () => false) {
+function build(n: number, lightPastAt: (x: number, z: number, r: number) => number = () => 1) {
   const scene = new THREE.Scene(),
     spill = new WindowSpill(doc);
   for (let w = 0; w < n; w++) spill.add(w, -30, 0, 1, 1, 0, 1, house, w);
-  spill.finish(scene, groundAt, blockedAt);
+  spill.finish(scene, groundAt, lightPastAt);
   return { scene, spill, mesh: scene.getObjectByName(WINDOW_SPILL_NAME) as THREE.Mesh | undefined };
 }
 
@@ -42,7 +43,7 @@ describe('WindowSpill', () => {
 
   it('ends at a hedge outside the window, cut off there rather than squeezed, and goes on beside it (#1392)', () => {
     // a hedge 0.7 m thick from z = -28.5, along the wall as far as x = 20
-    const hedge = (x: number, z: number, r: number) => x < 20 + r && z > -28.5 - r && z < -27.8 + r,
+    const hedge = (x: number, z: number, r: number) => (x < 20 + r && z > -28.5 - r && z < -27.8 + r ? 0 : 1),
       cut = build(40, hedge).mesh?.geometry,
       whole = build(40).mesh?.geometry;
     if (!cut || !whole) throw new Error('no cone');
@@ -61,6 +62,75 @@ describe('WindowSpill', () => {
     }
     expect(stopped).toBeGreaterThan(0);
     expect(past).toBeGreaterThan(0);
+  });
+
+  it('goes on past a picket fence, dimmer, and dimmer again past a low wall, to a hedge (#2277)', () => {
+    // 0.1 m thick at z = -28.6, a wall 0.55 m thick from -27.8, and a hedge from -26.9: 1.4, 2.2 and 3.1 m out
+    const kindsAt = (_x: number, z: number, r: number) => {
+      const within = (from: number, to: number) => z > from - r && z < to + r;
+      return (
+        (within(-28.6, -28.5) ? 1 << BoundaryKind.PICKET : 0) |
+        (within(-27.8, -27.25) ? 1 << BoundaryKind.WALL : 0) |
+        (within(-26.9, -26.2) ? 1 << BoundaryKind.HEDGE : 0)
+      );
+    };
+    const fenced = build(40, (x, z, r) => lightPast(kindsAt(x, z, r))).mesh?.geometry;
+    if (!fenced) throw new Error('no cone');
+    const [at, colour, v] = ['position', 'color', 'uv'].map(name => fenced.getAttribute(name)),
+      past = { fence: lightPast(1 << BoundaryKind.PICKET), wall: lightPast(1 << BoundaryKind.WALL) },
+      seen = { fenceFront: 0, fenceBack: 0, wallFront: 0, wallBack: 0 };
+    let atWindow = 1; // the red of the cone's corners by its window, which come first
+    for (let i = 0; i < at.count; i++) {
+      if (v.getY(i) === 0) atWindow = colour.getX(i);
+      const z = at.getZ(i),
+        left = colour.getX(i) / atWindow;
+      expect(z).toBeLessThan(-26.9 + BLOCK_STEP_M); // the hedge stops it
+      expect(v.getY(i)).toBeCloseTo((z + 30 - 0.06) / 3.5, 4);
+      // bright, then dim, then dimmer; each edge is sharp, with a corner on either side of it a few cm apart
+      const isAt = (edge: number) => Math.abs(z - edge) < 0.15;
+      if (isAt(-28.6)) {
+        if (left > 0.99) seen.fenceFront++;
+        else if (left > past.fence * 0.99) seen.fenceBack++;
+      } else if (isAt(-27.8)) {
+        if (left > past.fence * 0.99) seen.wallFront++;
+        else if (left > past.fence * past.wall * 0.99) seen.wallBack++;
+      } else expect(left).toBeCloseTo(z < -28.6 ? 1 : z < -27.8 ? past.fence : past.fence * past.wall, 5);
+    }
+    expect(Math.min(...Object.values(seen))).toBeGreaterThan(0);
+  });
+
+  it('follows the ground past a fence as closely as in the open, wherever the fence stands (#2277)', () => {
+    const fences: ((x: number, z: number) => number)[] = [
+      ...[-29.7, -28.6, -27.2].map(at => (_x: number, z: number) => z - at), // along the wall
+      (x, z) => (Math.floor(x) % 2 ? z + 29.3 : 9), // in stretches a metre long, which end partway across a cone
+      (x, z) => (z + 28.5 - (x % 4) * 0.5) / 1.2, // at an angle
+    ];
+    for (const off of fences) {
+      const { mesh, spill } = build(40, (x, z, r) => (Math.abs(off(x, z)) < r ? 0.5 : 1)),
+        g = mesh?.geometry;
+      if (!g?.index) throw new Error('no cone');
+      const at = g.getAttribute('position');
+      for (let i = 0; i < g.index.count; i++) {
+        // the corners of a triangle are at most a row apart: a third of the light's 3.5 m
+        const [p, q] = [g.index.getX(i), g.index.getX(i - (i % 3) + ((i + 1) % 3))];
+        expect(Math.abs(at.getZ(p) - at.getZ(q))).toBeLessThan(3.5 / 3 + 1e-4);
+      }
+      spill.update(1, 21);
+      expect(g.drawRange.count).toBe(g.index.count); // every cone is drawn whole, though it has more rows
+    }
+  });
+
+  it('lets light past by what stands there: all of it past chain-link, none past a hedge, and the closest of two', () => {
+    const past = (...kinds: BoundaryKind[]) => lightPast(kinds.reduce<number>((bits, k) => bits | (1 << k), 0));
+    expect(past()).toBe(1);
+    expect(past(BoundaryKind.MESH)).toBe(1);
+    for (const k of [BoundaryKind.PICKET, BoundaryKind.WALL]) {
+      expect(past(k)).toBeGreaterThan(0);
+      expect(past(k)).toBeLessThan(1);
+    }
+    expect(past(BoundaryKind.HEDGE)).toBe(0);
+    expect(past(BoundaryKind.BOARD)).toBe(0);
+    expect(past(BoundaryKind.PICKET, BoundaryKind.HEDGE)).toBe(0);
   });
 
   it('shows nothing by day and fades in with the dark, as the panes do', () => {
