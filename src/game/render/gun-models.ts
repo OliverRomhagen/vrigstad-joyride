@@ -726,13 +726,24 @@ function minigun(): Assembled {
 // person-body.ts builds it) straight out along +z with its axis at y = -0.045 and the hand from z = 0.01 to 0.11, round
 // the grip. The arm's end, ARM_M from the shoulder, is the hand's front: the gun is placed so this point lies there.
 const HAND_FRONT_M: Point = [0, -0.045, 0.01];
-// one-handed guns are drawn bigger than drafted, so they read at the chase camera's distance; long guns as drafted,
-// and the minigun too: its size is its joke
+// one-handed guns are drawn bigger than drafted, so they read at the chase camera's distance, and the long guns too
+// (below); the minigun as drafted: its size is its joke
 const ONE_HANDED_K = 1.4;
+/**
+ * the long guns, drafted at 0.6–0.8 m, as long as the box they replace: a rifle about 1 m, which reads as one beside a 2 m
+ * body at the hip, where at 0.8 m it was lost against the legs
+ */
+const LONG_GUN_K = 1.3;
+/** the shotgun's short double barrel, drafted at 0.58 m, to about 0.87 m */
+const SHOTGUN_K = 1.5;
 const HAND_SCALE: Partial<Record<WeaponId, number>> = {
   [WeaponId.ARTPUFFRA]: ONE_HANDED_K,
   [WeaponId.PICKADOLL]: ONE_HANDED_K,
   [WeaponId.KPISTEN]: ONE_HANDED_K,
+  [WeaponId.LUFTGEVAR]: LONG_GUN_K,
+  [WeaponId.ALGSTUDSARE]: LONG_GUN_K,
+  [WeaponId.GULDARTPUFFRA]: LONG_GUN_K,
+  [WeaponId.HAGELBOSSA]: SHOTGUN_K,
 };
 
 /** A weapon's model, built once: its opaque geometry, its glass (null with none), and its muzzle, in the hand's frame. */

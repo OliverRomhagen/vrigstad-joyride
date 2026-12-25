@@ -68,13 +68,13 @@ describe('the guns in the hand', () => {
   });
 
   // the long guns are drawn at the drafts' size: the rifles 0.8 m, the shotgun and Guldärtpuffran about 0.6
-  it('draws the one-handed guns 0.35–0.7 m long and the long guns 0.55–1.3 m', () => {
+  it('draws the one-handed guns 0.35–0.7 m long and the long guns 0.75–1.3 m', () => {
     for (const weapon of ONE_HANDED) {
       expect(lengthOf(weapon), weapon).toBeGreaterThan(0.35);
       expect(lengthOf(weapon), weapon).toBeLessThan(0.7);
     }
     for (const weapon of LONG) {
-      expect(lengthOf(weapon), weapon).toBeGreaterThan(0.55);
+      expect(lengthOf(weapon), weapon).toBeGreaterThan(0.75);
       expect(lengthOf(weapon), weapon).toBeLessThan(1.3);
     }
   });
