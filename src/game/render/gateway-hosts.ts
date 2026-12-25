@@ -1,4 +1,4 @@
-// Who stands at a gateway in the village (#2211), such as Lillebror by his RC toys: made once, standing still. Its ring is
+// Who stands at a gateway in the village (#2211), such as Lillebror, who lends the RC toys: made once, standing still. Its ring is
 // a mark (render/mark-meshes.ts); the gateways themselves are sim/gateways.ts.
 import type * as THREE from 'three';
 import { GatewayHost, type GatewaySite } from '#game/sim/gateways';
