@@ -5,7 +5,7 @@ import { AMMOS, AmmoId } from '#game/sim/ammo';
 import { HitKind, SHOTS_MAX, type Shot, type ShotHit } from '#game/sim/shots';
 import { SPIKES_MAX } from '#game/sim/spikes';
 import { ColourCache } from '#world/three-legacy';
-import { VIEW_SCALE } from './gun-view';
+import { VIEW_ORDER, VIEW_SCALE } from './gun-view';
 
 const SPLATS_MAX = 600,
   SPLATS_MAX_COARSE = 220; // splats on the ground and the walls; the oldest is painted over first. On a touch screen
@@ -279,11 +279,13 @@ export class ShotFx {
     this.nearPuffMesh.count = 0;
     this.nearPuffMesh.visible = false;
     this.nearPuffMesh.frustumCulled = false;
-    // before the first-person gun's glass ammo canister, which it is always ahead of: see-through things sort by their
-    // mesh's place, and this one's stays at the world's origin
-    this.nearPuffMesh.renderOrder = -1;
     this.nearPuffMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    g.scene.add(this.nearPuffMesh);
+    // after the first-person gun's glass ammo canister, which it is always ahead of, and so after every see-through
+    // thing in the world (VIEW_ORDER): its own Group, as three sorts by a Group's order before a mesh's
+    const nearOrder = new THREE.Group();
+    nearOrder.renderOrder = VIEW_ORDER + 1;
+    nearOrder.add(this.nearPuffMesh);
+    g.scene.add(nearOrder);
     for (const mesh of [this.shots, this.splats]) {
       mesh.setColorAt(0, _c.set('#ffffff')); // makes the colour buffer before the first frame compiles the material
       mesh.count = 0;
@@ -557,15 +559,15 @@ export class ShotFx {
         mesh.setColorAt(at, e.colour);
       }
     }
-    for (const [mesh, count] of [
-      [puffMesh, n],
-      [nearPuffMesh, nNear],
-    ] as const) {
-      mesh.count = count;
-      mesh.visible = count > 0;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    }
+    ShotFx.finishPuffs(puffMesh, n);
+    ShotFx.finishPuffs(nearPuffMesh, nNear);
+  }
+
+  private static finishPuffs(mesh: THREE.InstancedMesh, count: number) {
+    mesh.count = count;
+    mesh.visible = count > 0;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }
 
   private flyDrops(dt: number) {
