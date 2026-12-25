@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AmmoId, accepts } from '#game/sim/ammo';
-import { countOf, give, hold, Items, newInventory, stowForCar } from '#game/sim/inventory';
+import { countOf, give, hold, ItemKind, Items, newInventory, stowForCar } from '#game/sim/inventory';
 import {
   changeTo,
   DEFAULT_SLOTS,
@@ -15,6 +15,7 @@ import {
   pointedSlot,
   sameLoadout,
   stepWeapon,
+  stowUnlessWeapon,
   weaponItem,
   weaponToTakeOut,
   withAmmo,
@@ -78,6 +79,22 @@ describe('the slots you own', () => {
     expect(inv.held).toBe(WEAPONS[0].id);
     expect(stowForCar(items, inv)).toBeNull();
     expect(inv.held).toBe(WEAPONS[0].id);
+  });
+
+  it('stay in your hands for the cat game too, which puts any tool away, also one that stays there in a car (#2324)', () => {
+    const items = new Items(),
+      inv = newInventory();
+    items.register(weaponItem(WEAPONS[0]));
+    items.register({ id: 'phone', name: 'Phone', kind: ItemKind.TOOL, holdable: true, keptInCar: true });
+    expect(stowUnlessWeapon(inv)).toBeNull();
+    for (const id of [WEAPONS[0].id, 'phone']) give(items, inv, id);
+    hold(items, inv, WEAPONS[0].id);
+    expect(stowUnlessWeapon(inv)).toBeNull();
+    expect(inv.held).toBe(WEAPONS[0].id);
+    hold(items, inv, 'phone');
+    expect(stowForCar(items, inv)).toBeNull();
+    expect(stowUnlessWeapon(inv)).toBe('phone');
+    expect(inv.held).toBeNull();
   });
 });
 
