@@ -1,1 +1,0 @@
-var e=`toonInk`,t=1053980,n=`toonInkNoFeet`,r=`toonInkAnyDistance`,i=`toonInkShare`,a=`inkPassKind`,o={NONE:0,SMALL:.5,ANY_DISTANCE:1},s=`inkPassCovers`,c=`inkEdge`;export{e as a,i as c,c as i,o as l,t as n,a as o,s as r,n as s,r as t};
