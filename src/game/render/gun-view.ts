@@ -3,7 +3,7 @@
 // one more holder of the hand's (gun-models.ts), a placeholder box for a weapon with none. Rendering only: reads the
 // camera, the weapon held, how far you aim and its kick.
 import * as THREE from 'three';
-import { WeaponId } from '#game/sim/shots';
+import { WEAPONS, WeaponId } from '#game/sim/shots';
 import { INK_FLAG } from './ink-flag';
 
 /** A gun as first person draws it: its model, the hand's front at its origin and the barrel down -y, and its muzzle. */
@@ -24,7 +24,7 @@ interface ViewPlace {
 /** how far ahead of your eyes the fist sits (m), at the view's scale 1 (fitted to the walls below) */
 const VIEW_AHEAD_M = 0.36;
 /** a gun's place, down and ahead as a hand at the hip aims: 0.15 m down at the game's 58° field of view */
-const VIEW_PLACE: Readonly<ViewPlace> = { downK: 0.75, rightK: 0.4 };
+const VIEW_PLACE: Readonly<ViewPlace> = { downK: 0.75, rightK: 0.55 };
 /** a weapon held otherwise: where it sits at the hip and as you aim, and how far it is turned towards the middle (rad) */
 interface ViewHold {
   readonly hip: Readonly<ViewPlace>;
@@ -36,8 +36,14 @@ interface ViewHold {
  * side and not end-on behind the receiver, and rising only a little as you aim
  */
 export const VIEW_BY_WEAPON: Partial<Record<WeaponId, ViewHold>> = {
-  [WeaponId.MINIGUN]: { hip: { downK: 0.85, rightK: 0.5 }, aim: { downK: 0.76, rightK: 0.42 }, turnRad: 0.35 },
+  [WeaponId.MINIGUN]: { hip: { downK: 0.85, rightK: 0.62 }, aim: { downK: 0.76, rightK: 0.55 }, turnRad: 0.35 },
 };
+/**
+ * Aiming brings every other gun to the middle, its sight (the top of the gun over its barrel: iron sights aren't
+ * modelled) this far below the crosshair, as a share of the view's half-height, so the crosshair stays clear above it.
+ * A scoped gun slides on its way to the scope's view, which hides it (pickadoll.ts, SCOPE_ON_K)
+ */
+const SIGHT_BELOW_K = 0.12;
 /**
  * on a screen narrower than a wide one (16:9), every gun is drawn smaller, down to this share on a phone held upright:
  * its size follows the view's height, so on a narrow screen it would take much more of the width
@@ -53,7 +59,7 @@ const AIM_AT_M = 15;
  * the gun drawn smaller than in the hand, so it takes a corner of the view and not half of it: the eye is closer to it
  * than the chase camera, and the hand's models are drawn bigger for that camera (HAND_SCALE). At the view's scale 1
  */
-export const VIEW_SCALE = 0.45;
+export const VIEW_SCALE = 0.6;
 /**
  * The gun is drawn among the world, depth-tested with it, so it must stay out of the walls: its place, its kick and its
  * size are all scaled down together about your eye, by k (viewFitK), which leaves the picture as it was. Its farthest
@@ -136,6 +142,12 @@ const lowest = (box: THREE.Box3, a0: number, ax: number, ay: number, az: number)
   Math.min(ay * box.min.y, ay * box.max.y) +
   Math.min(az * box.min.z, az * box.max.z);
 
+// 0..1, eased at both ends
+const eased = (k: number) => {
+  const a = Math.min(1, Math.max(0, k));
+  return a * a * (3 - 2 * a);
+};
+
 export class GunView {
   private readonly holder = new THREE.Group();
   private shown: THREE.Object3D | null = null;
@@ -145,6 +157,22 @@ export class GunView {
   private readonly slices = Array.from({ length: SLICES_LONG * SLICES_HIGH }, () => new THREE.Box3());
   private k = 1; // the scale about your eye that keeps the gun out of the walls (viewFitK)
   private viewScale = VIEW_SCALE; // the gun's scale before the fit, smaller on a narrow screen (narrowK)
+  // the shown gun's sight in the holder's frame (m at scale 1): the barrel's x and the gun's top. Null for a gun not
+  // brought to the middle as you aim: the minigun, fired from the hip, and anything thrown
+  private sight: { x: number; y: number } | null = null;
+  private nearM = Infinity; // what reach last found
+  private farM = 0;
+  // where pose last put the gun, in the camera's frame at k = 1 (m), and its tip down (rad)
+  private rightM = 0;
+  private downM = 0;
+  private aheadM = 0;
+  private tipRad = 0;
+  // the scale before the fit from the hip and fully aimed (fitScale), for the view they were fitted to: NaN to fit again
+  private hipScale = VIEW_SCALE;
+  private aimScale = VIEW_SCALE;
+  private fitAspect = Number.NaN;
+  private fitFov = Number.NaN;
+  private fitNear = Number.NaN;
 
   constructor(
     scene: THREE.Scene,
@@ -170,21 +198,82 @@ export class GunView {
     if (weapon !== this.weapon) this.show(weapon);
     this.holder.visible = on && this.shown !== null;
     if (!this.holder.visible) return;
-    this.viewScale = VIEW_SCALE * narrowK(camera.aspect);
-    const place = viewPlaceOf(weapon, aimK, _place),
-      halfHighM = VIEW_AHEAD_M * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)),
-      downM = place.downK * halfHighM,
-      rightM = place.rightK * halfHighM * camera.aspect,
-      aheadM = VIEW_AHEAD_M - kickRad * KICK_BACK_M_PER_RAD * this.viewScale,
-      tipRad = Math.atan(downM / AIM_AT_M) + kickRad * KICK_TIP_K;
-    // At k = 1, the holder tipped by tipRad (rotateX, below), a point p of the holder's frame is in the camera's at
-    // x = rightM + s·px, y = -downM + s·(cos·py - sin·pz), and at a depth along the view of aheadM - s·(sin·py + cos·pz)
-    // (s the view's scale): each is linear, so over one of the gun's boxes it is least at a corner (lowest)
+    if (camera.aspect !== this.fitAspect || camera.fov !== this.fitFov || camera.near !== this.fitNear) {
+      this.hipScale = this.fitScale(camera, 0);
+      this.aimScale = this.fitScale(camera, 1);
+      this.fitAspect = camera.aspect;
+      this.fitFov = camera.fov;
+      this.fitNear = camera.near;
+    }
+    // blended over the aim, so the gun grows or shrinks smoothly as it slides, and the kick never changes it: the fit
+    // about your eye below keeps a kicked gun out of the near plane without changing the picture
+    const s = this.hipScale + (this.aimScale - this.hipScale) * eased(aimK);
+    this.pose(camera, s, aimK, kickRad);
+    this.viewScale = s;
+    this.k = viewFitK(this.nearM, this.farM, camera.near);
+    _v.set(this.rightM, -this.downM, -this.aheadM).multiplyScalar(this.k).applyQuaternion(camera.quaternion);
+    this.holder.position.copy(camera.position).add(_v);
+    this.holder.scale.setScalar(this.scale);
+    this.holder.quaternion.copy(camera.quaternion);
+    this.holder.rotateX(this.tipRad);
+  }
+
+  // The gun's scale before the fit at `aimK`, unkicked: smaller on a narrow screen (narrowK), and for a gun too long
+  // for the room between the near plane and the walls drawn smaller about its fist, by as much as brings its seen back
+  // and its far end within reach of both
+  private fitScale(camera: THREE.PerspectiveCamera, aimK: number): number {
+    const nearestM = camera.near * VIEW_NEAR_K,
+      roomK = nearestM / VIEW_FAR_MAX_M; // the least near over far that the fit can keep
+    let s = VIEW_SCALE * narrowK(camera.aspect);
+    for (let pass = 0; pass < 3; pass++) {
+      this.pose(camera, s, aimK, 0);
+      const { nearM, farM, aheadM } = this;
+      // both hold when the back is far enough for the far end, and at least the near plane's margin away
+      if (pass > 1 || nearM === Infinity || nearM >= nearestM * Math.max(1, farM / VIEW_FAR_MAX_M)) break;
+      // the fist stays aheadM deep: its back comes to aheadM − f·(aheadM − nearM), its far end to about aheadM +
+      // f·(farM − aheadM), and their ratio is roomK at this f
+      const r = roomK * 1.02, // aimed a little inside, as the far end's estimate is rough
+        f = (aheadM * (1 - r)) / (aheadM - nearM + r * (farM - aheadM));
+      s *= Math.min(1, Math.max(0.5, f));
+    }
+    return s;
+  }
+
+  // Where the gun stands at scale `s`, `aimK` of the way to the aim and kicked by `kickRad`, into rightM, downM, aheadM
+  // and tipRad, and how near and far it then reaches (reach). To the middle as you aim, eased at both ends: the sight's
+  // x under the crosshair, its top just below it. Scaled about the eye by the fit, it stays there on the screen
+  private pose(camera: THREE.PerspectiveCamera, s: number, aimK: number, kickRad: number) {
+    const sight = this.sight,
+      toMiddle = sight ? eased(aimK) : 0,
+      place = viewPlaceOf(this.weapon, aimK, _place),
+      tanHalf = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)),
+      halfHighM = VIEW_AHEAD_M * tanHalf,
+      hipDownM = place.downK * halfHighM,
+      hipRightM = place.rightK * halfHighM * camera.aspect,
+      sightDownM = s * (sight?.y ?? 0) + SIGHT_BELOW_K * halfHighM;
+    this.downM = hipDownM + (sightDownM - hipDownM) * toMiddle;
+    this.rightM = hipRightM + (-s * (sight?.x ?? 0) - hipRightM) * toMiddle;
+    this.aheadM = VIEW_AHEAD_M - kickRad * KICK_BACK_M_PER_RAD * s;
+    this.tipRad = Math.atan(this.downM / AIM_AT_M) + kickRad * KICK_TIP_K;
+    const tanUp = tanHalf * VIEW_SEEN_K;
+    this.reach(s, this.rightM, this.downM, this.aheadM, this.tipRad, tanUp, tanUp * camera.aspect);
+  }
+
+  // How near the gun's seen part comes in depth along the view, and how far from your eye it reaches (m, at k = 1),
+  // into nearM and farM. The holder tipped by tipRad (rotateX), a point p of the holder's frame is in the camera's at
+  // x = rightM + s·px, y = -downM + s·(cos·py - sin·pz), and at a depth along the view of aheadM - s·(sin·py + cos·pz)
+  // (s the view's scale): each is linear, so over one of the gun's boxes it is least at a corner (lowest)
+  private reach(
+    s: number,
+    rightM: number,
+    downM: number,
+    aheadM: number,
+    tipRad: number,
+    tanUp: number,
+    tanSide: number,
+  ) {
     const cos = Math.cos(tipRad),
       sin = Math.sin(tipRad),
-      s = this.viewScale,
-      tanUp = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * VIEW_SEEN_K,
-      tanSide = tanUp * camera.aspect,
       eyeX = -rightM / s, // your eye in the holder's frame, for how far the gun reaches
       eyeY = (downM * cos + aheadM * sin) / s,
       eyeZ = (-downM * sin + aheadM * cos) / s;
@@ -207,12 +296,8 @@ export class GunView {
         Math.hypot(farther(eyeX, min.x, max.x), farther(eyeY, min.y, max.y), farther(eyeZ, min.z, max.z)),
       );
     }
-    this.k = viewFitK(nearM, farM * s, camera.near);
-    _v.set(rightM, -downM, -aheadM).multiplyScalar(this.k).applyQuaternion(camera.quaternion);
-    this.holder.position.copy(camera.position).add(_v);
-    this.holder.scale.setScalar(this.scale);
-    this.holder.quaternion.copy(camera.quaternion);
-    this.holder.rotateX(tipRad);
+    this.nearM = nearM;
+    this.farM = farM * s;
   }
 
   // puts `weapon`'s model in the holder, and measures it there for viewFitK: on a change of weapon only
@@ -222,19 +307,26 @@ export class GunView {
     this.shown = look?.model ?? null;
     this.muzzleM = look?.muzzleM ?? null;
     this.weapon = weapon;
+    this.sight = null;
+    this.fitAspect = Number.NaN; // the new gun is fitted on its first frame
     const shown = this.shown;
-    if (!shown) return;
-    shown.quaternion.setFromAxisAngle(_up, weapon ? (VIEW_BY_WEAPON[weapon]?.turnRad ?? 0) : 0).multiply(TO_VIEW);
+    if (!shown || !weapon) return;
+    shown.quaternion.setFromAxisAngle(_up, VIEW_BY_WEAPON[weapon]?.turnRad ?? 0).multiply(TO_VIEW);
     shown.renderOrder = VIEW_ORDER; // this view's own models (main.ts), so the hand's keep theirs
     // measured on its own, before it goes in the holder: its frame is then the holder's
     shown.removeFromParent();
     shown.updateMatrixWorld(true);
-    this.measure(shown);
+    const whole = this.measure(shown);
+    if (!VIEW_BY_WEAPON[weapon] && !WEAPONS.find(w => w.id === weapon)?.thrown) {
+      const muzzle = this.muzzleM,
+        x = muzzle ? shown.localToWorld(_v.set(muzzle[0], muzzle[1], muzzle[2])).x : (whole.min.x + whole.max.x) / 2;
+      this.sight = { x, y: whole.max.y };
+    }
     this.holder.add(shown);
   }
 
-  // cuts `shown` into boxes along its barrel (z) and up it (y), each round its own vertices
-  private measure(shown: THREE.Object3D) {
+  // cuts `shown` into boxes along its barrel (z) and up it (y), each round its own vertices; gives the box round it all
+  private measure(shown: THREE.Object3D): THREE.Box3 {
     const whole = new THREE.Box3().setFromObject(shown),
       lengthM = Math.max(whole.max.z - whole.min.z, 1e-6),
       highM = Math.max(whole.max.y - whole.min.y, 1e-6);
@@ -249,6 +341,7 @@ export class GunView {
         this.slices[along * SLICES_HIGH + up].expandByPoint(_p);
       }
     });
+    return whole;
   }
 
   /**

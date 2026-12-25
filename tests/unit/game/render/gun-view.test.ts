@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { VIEW_BY_WEAPON, VIEW_SCALE, type ViewLook, viewFitK, viewPlaceOf } from '#game/render/gun-view';
-import { WeaponId } from '#game/sim/shots';
+import { WEAPONS, WeaponId } from '#game/sim/shots';
 
 // gun-models.ts and kaparen-body.ts build with models.ts, which draws its blob shadow on a canvas as it loads: one whose
 // 2D context draws nothing, as models.test.ts does
@@ -140,6 +140,49 @@ describe('the first-person gun', () => {
       muzzle = { x: 0, y: 0, z: 0 };
     expect(view.muzzleAt(0, muzzle)).toBe(true);
     expect(muzzle.z).toBeLessThan(camera.position.z - 0.1); // ahead, to the north
+  });
+
+  it('brings a gun to the middle as you aim, its top just under the crosshair, but not the minigun or a grenade', () => {
+    const thrown = new Set<WeaponId>(WEAPONS.filter(w => w.thrown).map(w => w.id));
+    for (const weapon of Object.values(WeaponId))
+      for (const aspect of [16 / 9, 390 / 844]) {
+        const { scene, camera, view } = drawn(weapon, 0, 1, aspect);
+        if (weapon === WeaponId.MINIGUN || thrown.has(weapon)) {
+          const fist = scene.children[0].getWorldPosition(new THREE.Vector3()).project(camera);
+          expect(fist.x, weapon).toBeGreaterThan(0.2); // still held off to the right
+          continue;
+        }
+        const muzzle = { x: 0, y: 0, z: 0 };
+        view.muzzleAt(0, muzzle);
+        const onScreen = new THREE.Vector3(muzzle.x, muzzle.y, muzzle.z).project(camera),
+          top = Math.max(...vertices(scene).map(v => v.project(camera).y));
+        expect(Math.abs(onScreen.x), weapon).toBeLessThan(0.02); // the barrel under the crosshair
+        expect(top, weapon).toBeLessThan(0); // the crosshair clear above the gun
+        expect(top, weapon).toBeGreaterThan(-0.2); // and the gun just under it
+      }
+    // from the hip every gun is still low on the right
+    const { camera, view } = drawn(WeaponId.ALGSTUDSARE),
+      muzzle = { x: 0, y: 0, z: 0 };
+    view.muzzleAt(0, muzzle);
+    expect(new THREE.Vector3(muzzle.x, muzzle.y, muzzle.z).project(camera).x).toBeGreaterThan(0.2);
+  });
+
+  it('changes a long gun’s size smoothly as it slides to the middle, with no jump as its stock comes into view', () => {
+    for (const weapon of [WeaponId.ALGSTUDSARE, WeaponId.HAGELBOSSA, WeaponId.TYSTA_TORA]) {
+      const { scene, camera, view } = drawn(weapon),
+        fist = new THREE.Vector3(),
+        muzzle = { x: 0, y: 0, z: 0 };
+      let last = -1;
+      for (let aimK = 0; aimK <= 1.0001; aimK += 0.02) {
+        view.update(camera, true, weapon, 0, aimK);
+        view.muzzleAt(0, muzzle);
+        scene.children[0].getWorldPosition(fist).project(camera);
+        // the gun's length on the screen, from the fist to the muzzle
+        const length = new THREE.Vector3(muzzle.x, muzzle.y, muzzle.z).project(camera).distanceTo(fist);
+        if (last >= 0) expect(Math.abs(length - last), `${weapon} at ${aimK.toFixed(2)}`).toBeLessThan(0.01);
+        last = length;
+      }
+    }
   });
 
   it('turns the minigun in towards the middle, so its barrels show from the side, and leaves the others straight', () => {
