@@ -46,12 +46,24 @@ jobs:
         run: |
           dir=_app/immutable
           (cd "_deploy/$dir" && find . -type f | sed 's#^\./##') > _deploy/_app/files.txt
-          if git fetch -q --depth=1 origin gh-pages && git cat-file -e FETCH_HEAD:_app/files.txt 2>/dev/null; then
-            git show FETCH_HEAD:_app/files.txt | while read -r f; do
+          # gh-pages' commit, fetched once; empty when it can't be fetched, and then nothing is kept
+          pages=$(git fetch -q --depth=1 origin gh-pages && git rev-parse FETCH_HEAD) || pages=
+          if [ -n "$pages" ] && git cat-file -e "$pages:_app/files.txt" 2>/dev/null; then
+            git show "$pages:_app/files.txt" | while read -r f; do
               case "$f" in /* | *..* | '') continue ;; esac   # a path inside the folder only, as find wrote it
               [ -e "_deploy/$dir/$f" ] && continue
               mkdir -p "$(dirname "_deploy/$dir/$f")"
-              git show "FETCH_HEAD:$dir/$f" > "_deploy/$dir/$f" || rm -f "_deploy/$dir/$f"
+              git show "$pages:$dir/$f" > "_deploy/$dir/$f" || rm -f "_deploy/$dir/$f"
+            done
+          fi
+          # The split build before this one listed the game's files in play/assets.txt instead, names only, with no _app/files.txt:
+          # the first deploy of this build keeps those too, for tabs still open on it. Once a deploy has written _app/files.txt,
+          # gh-pages has no play/assets.txt and this does nothing; it can then go
+          if [ -n "$pages" ] && git cat-file -e "$pages:play/assets.txt" 2>/dev/null; then
+            mkdir -p _deploy/play/assets
+            git show "$pages:play/assets.txt" | while read -r f; do
+              case "$f" in */* | '') continue ;; esac   # a name in the folder only, as ls wrote it
+              [ -e "_deploy/play/assets/$f" ] || git show "$pages:play/assets/$f" > "_deploy/play/assets/$f" || rm -f "_deploy/play/assets/$f"
             done
           fi
       - uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445 # v4.9.0

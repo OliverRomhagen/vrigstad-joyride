@@ -401,10 +401,11 @@ let startTap: MouseEvent | null = null;
 const keepStartTap = (e: MouseEvent) => { startTap = e; loadingView.keepStart(); };
 // A start that fails hands back a fresh canvas for the WebGLRenderer made in its place (startOnCanvas says why)
 $('go').addEventListener('click', keepStartTap);
-// a tap before this code had arrived: the page marked Start with how it was pressed (its markEarlyTap)
-const earlyTap = ($('go') as HTMLButtonElement).dataset.tapped; if (earlyTap !== undefined) keepStartTap(new PointerEvent('click', { pointerType: earlyTap }));
-// ?lab=multiplayer&net=relay: what joining tells the relay shows above Start before Start can be tapped, so a tap kept above was made with it in view (net/start.ts takes the line over, and joins only after Start)
-if (lab.on('multiplayer') && new URLSearchParams(location.search).get(NetParam.NET) === Connector.RELAY) { const line = document.createElement('p'); line.id = JOIN_NOTICE_ID; line.className = 'fine'; line.textContent = joinLine(relayNotice()); $('go').before(line); }
+// ?lab=multiplayer&net=relay: what joining tells the relay shows above Start before this code keeps any tap, so a tap kept from here on was made with it in view (net/start.ts takes the line over, and joins only after Start)
+const relayJoin = lab.on('multiplayer') && new URLSearchParams(location.search).get(NetParam.NET) === Connector.RELAY;
+if (relayJoin) { const line = document.createElement('p'); line.id = JOIN_NOTICE_ID; line.className = 'fine'; line.textContent = joinLine(relayNotice()); $('go').before(line); }
+// a tap before this code had arrived: the page marked Start with how it was pressed (its markEarlyTap). Not with the relay's notice, which wasn't on the page yet: the player taps again with it in view
+const earlyTap = ($('go') as HTMLButtonElement).dataset.tapped; if (earlyTap !== undefined && !relayJoin) keepStartTap(new PointerEvent('click', { pointerType: earlyTap }));
 // ---------- settings: the player's, saved in the browser (src/game/settings.svelte.ts, #78) ----------
 // made before the renderer starts: Force WebGL 2 decides which backend it draws on
 // localStorage itself throws where site data is blocked; the settings then keep their defaults and aren't saved
