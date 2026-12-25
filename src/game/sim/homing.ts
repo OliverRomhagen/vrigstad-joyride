@@ -1,8 +1,19 @@
-// Homing shots: a weapon whose shots home (the Guldärtpuffran's peas, #17) says how, as data (HomingSpec, on the
-// weapon in shots.ts). A shot locks onto what it flies towards as it leaves, and after each bounce: the person, car or
-// range board nearest its line of flight. It turns at most its spec's rate, so a target that steps aside can still
-// dodge one. Plain data and functions: no three.js, no DOM.
-import { RANGE_X, RANGE_Z, rangeTargets, TARGET } from './shooting-range';
+// Homing shots: a gun whose shots home (the Guldärtpuffran's peas, #17) has it from one of its parts, as data
+// (HomingSpec, a trait of the super scope in gun-builds.ts). A shot locks onto what it flies towards as it leaves, and
+// after each bounce: the person, car or range target nearest its line of flight. It turns at most its spec's rate, and
+// lets go of a target it has passed or that has slipped out of its cone, so one that steps aside can still dodge it.
+// Plain data and functions: no three.js, no DOM.
+import {
+  MOOSE,
+  MOVING_TARGETS,
+  MoverKind,
+  RANGE_X,
+  RANGE_Z,
+  rangeTargets,
+  SLIDER_BOARD_M,
+  SLIDER_HEIGHT_M,
+  TARGET,
+} from './shooting-range';
 
 /** How a weapon's shots home: one of its characteristics, as data. */
 export interface HomingSpec {
@@ -25,6 +36,10 @@ const CAR_UP_M = 0.8;
 const BOARD_UP_M = TARGET.heightM - TARGET.boardM / 2;
 /** the range's standing boards, which a pea locks onto as onto people; one knocked over still draws it there */
 const BOARDS: readonly { x: number; z: number }[] = rangeTargets().map(({ x, z }) => ({ x, z }));
+/** how high a shot aims on each moving target, in MOVING_TARGETS' order (m): the moose's back, a slider's board */
+const MOVER_UP_M = MOVING_TARGETS.map(m =>
+  m.kind === MoverKind.MOOSE ? MOOSE.heightM : SLIDER_HEIGHT_M - SLIDER_BOARD_M / 2,
+);
 /** how far from the range's middle a pea looks for its boards at all (m): past it, none is ever in reach */
 const BOARDS_NEAR_M = 200;
 
@@ -55,18 +70,20 @@ interface HomeWorld {
   cars: readonly { x: number; z: number }[];
   /** the car the shot left, which it doesn't home on */
   passCar?: unknown;
+  /** the range's moving targets where they are now, in MOVING_TARGETS' order */
+  movers?: readonly Home[];
 }
 
 /**
  * Locks `s` onto the target nearest its line of flight, within the cone and reach, or onto none. The one you aim at is
  * on the line, so it wins over any beside it. It skips one too near and too far off to turn into: inside its turning
- * circle, where it would loop round past it (`speedMs`, its weapon's speed, sets the circle's size).
+ * circle, where it would loop round past it. Its own speed sets the circle's size: from a moving car, the car's too.
  */
-export function lockHome(s: HomingShot, world: HomeWorld, spec: HomingSpec, speedMs: number) {
+export function lockHome(s: HomingShot, world: HomeWorld, spec: HomingSpec) {
   s.home = null;
   const flat = Math.hypot(s.vx, s.vz);
   if (flat < 1e-6) return;
-  const turnM = speedMs / spec.turnRadS; // the turning circle's radius
+  const turnM = Math.hypot(s.vx, s.vy, s.vz) / spec.turnRadS; // the turning circle's radius
   let bestOff = spec.coneRad;
   const consider = (t: Home, upM: number) => {
     if (t.down || t === world.passCar) return;
@@ -87,31 +104,33 @@ export function lockHome(s: HomingShot, world: HomeWorld, spec: HomingSpec, spee
   for (const p of world.people) consider(p, PERSON_UP_M * p.scale);
   for (const c of world.cars) consider(c, CAR_UP_M);
   if (Math.hypot(s.x - RANGE_X, s.z - RANGE_Z) < BOARDS_NEAR_M) for (const b of BOARDS) consider(b, BOARD_UP_M);
+  const movers = world.movers ?? [];
+  for (let k = 0; k < movers.length; k++) consider(movers[k], MOVER_UP_M[k] ?? BOARD_UP_M);
 }
 
 /**
- * Turns `s` towards its target over `dt` seconds, keeping its speed, once it is armed (`speedMs`, its weapon's speed,
- * says how far it has flown). A target that goes down lets it go: it flies on as it was.
+ * Turns `s` towards its target over `dt` seconds, keeping its speed, once it is armed: flown its spec's stretch at its
+ * own speed. A target that goes down, falls behind it or slips out of its cone lets it go: it flies on as it was, rather
+ * than circle back to one it missed.
  */
-export function steerHome(
-  s: HomingShot,
-  world: Pick<HomeWorld, 'groundAt'>,
-  spec: HomingSpec,
-  speedMs: number,
-  dt: number,
-) {
+export function steerHome(s: HomingShot, world: Pick<HomeWorld, 'groundAt'>, spec: HomingSpec, dt: number) {
   const t = s.home;
   if (!t) return;
-  if (t.down) {
-    s.home = null;
-    return;
-  }
-  if (s.lifeS * speedMs < spec.armedM) return;
   const tx = t.x - s.x,
     ty = world.groundAt(t.x, t.z) + (s.homeUpM ?? 0) - s.y,
     tz = t.z - s.z,
     toM = Math.hypot(tx, ty, tz),
-    speed = Math.hypot(s.vx, s.vy, s.vz);
+    speed = Math.hypot(s.vx, s.vy, s.vz),
+    flatTo = Math.hypot(tx, tz),
+    flat = Math.hypot(s.vx, s.vz);
+  // seen from above, as the lock looks: past the cone (or behind it, at π) it has missed
+  const off =
+    flatTo > 1e-3 && flat > 1e-6 ? Math.acos(Math.min(1, Math.max(-1, (tx * s.vx + tz * s.vz) / (flatTo * flat)))) : 0;
+  if (t.down || off > spec.coneRad) {
+    s.home = null;
+    return;
+  }
+  if (s.lifeS * speed < spec.armedM) return;
   if (toM < 1e-3 || speed < 1e-6) return;
   // unit vectors along the flight and to the target, and the angle between them
   const ax = s.vx / speed,

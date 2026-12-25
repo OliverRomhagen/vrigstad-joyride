@@ -423,6 +423,8 @@ export interface ShotWorld {
   cars: readonly CarBody[];
   /** the car in `cars` whose body is passed through: the one a shot left, which stepShot keeps only until it first bounces; null for none */
   passCar?: CarBody | null;
+  /** the range's moving targets where they are now, in MOVING_TARGETS' order, which a homing shot follows; none without a physics world */
+  movers?: readonly { x: number; z: number; down: boolean }[];
   /**
    * What the straight line from (x0, y0, z0) to (x1, y1, z1) meets first, written to `out`, or null: a physics world's
    * ray cast (Rapier's, shot-physics.ts). With it, shots and the line of sight ask it instead of the checks below,
@@ -603,10 +605,9 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotStep
     burst(s, world, out);
     return ShotStep.HIT;
   }
-  const weapon: Weapon = WEAPONS[s.weapon],
-    homing = HOMING_BY_WEAPON[s.weapon];
+  const homing = HOMING_BY_WEAPON[s.weapon];
   // a homing shot locks on as it leaves
-  if (homing && s.lifeS === 0) lockHome(s, world, homing, weapon.speedMs);
+  if (homing && s.lifeS === 0) lockHome(s, world, homing);
   const { cast } = world,
     speed = Math.hypot(s.vx, s.vy, s.vz),
     steps = Math.max(1, Math.ceil((speed * dt) / (cast ? CAST_STEP_M : STEP_M))),
@@ -620,7 +621,7 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotStep
     const x0 = s.x,
       y0 = s.y,
       z0 = s.z;
-    if (s.home && homing) steerHome(s, world, homing, weapon.speedMs, h);
+    if (s.home && homing) steerHome(s, world, homing, h);
     s.vy -= GRAVITY_MS2 * h;
     s.x += s.vx * h;
     s.y += s.vy * h;
@@ -632,7 +633,7 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotStep
     if (hit) {
       hit.fliesOn = bounce(s, hit);
       // and again off each bounce, onto what it now flies towards
-      if (homing && hit.fliesOn) lockHome(s, world, homing, weapon.speedMs);
+      if (homing && hit.fliesOn) lockHome(s, world, homing);
       // a shot with a fuse that is out of bounces or speed lies where it stopped until the fuse runs out
       if (!hit.fliesOn && fuseS && hit.kind !== HitKind.PERSON) {
         s.x = hit.x + hit.nx * BOUNCE_CLEAR_M;

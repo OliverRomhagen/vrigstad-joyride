@@ -1196,6 +1196,23 @@ export class PhysicsWorld {
     return ns;
   }
 
+  /**
+   * Where each prop that moves stands now, in the order they were added (the range's MOVING_TARGETS), and whether it is
+   * knocked loose, written to `out`, one entry a mover: what a homing shot follows.
+   */
+  moversNow(out: { x: number; z: number; down: boolean }[]) {
+    const movers = this.movers;
+    for (let k = 0; k < movers.length; k++) {
+      const i = movers[k];
+      if (!out[k]) out[k] = { x: 0, z: 0, down: false };
+      const m = out[k];
+      m.x = this.stand[i * 4];
+      m.z = this.stand[i * 4 + 2];
+      m.down = this.looseByProp[i] === 1;
+    }
+    out.length = movers.length;
+  }
+
   /** Whether prop i has been knocked loose and isn't back on its stand. Until then it stands, anchored, where it is drawn. */
   isLoose(i: number) {
     return this.looseByProp[i] === 1;

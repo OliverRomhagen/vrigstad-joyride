@@ -47,9 +47,9 @@ describe('homing', () => {
       outside = { x: 20, z: -5, scale: 1 },
       far = { x: 0, z: -SPEC.reachM - 5, scale: 1 };
     const s = pea();
-    lockHome(s, world([wider, outside, far, ahead]), SPEC, 30);
+    lockHome(s, world([wider, outside, far, ahead]), SPEC);
     expect(s.home).toBe(ahead);
-    lockHome(s, world([outside, far]), SPEC, 30);
+    lockHome(s, world([outside, far]), SPEC);
     expect(s.home).toBeNull();
   });
 
@@ -58,14 +58,14 @@ describe('homing', () => {
       w = world([{ x: 0, z: -15, scale: 1, down: true }], [car]);
     w.passCar = car;
     const s = pea();
-    lockHome(s, w, SPEC, 30);
+    lockHome(s, w, SPEC);
     expect(s.home).toBeNull();
   });
 
   it('passes over a target too near and off its line to turn into, which it would loop round', () => {
     const near = { x: 2.3, z: -5.5, scale: 1 },
       s = pea();
-    lockHome(s, world([near]), SPEC, 30);
+    lockHome(s, world([near]), SPEC);
     expect(s.home).toBeNull();
   });
 
@@ -78,18 +78,18 @@ describe('homing', () => {
     s.x = far.x;
     s.z = far.z - far.distanceM;
     s.vz = 30;
-    lockHome(s, world([]), SPEC, 30);
+    lockHome(s, world([]), SPEC);
     expect(s.home).toMatchObject({ x: far.x, z: far.z });
   });
 
   it('flies straight until armed, then turns no faster than its rate, keeping its speed', () => {
     const s = pea();
-    s.home = { x: 10, z: -10 };
+    s.home = { x: 4, z: -10 }; // 0.38 rad off: inside the cone
     s.homeUpM = 0;
-    steerHome(s, flat, SPEC, 30, 1 / 60);
+    steerHome(s, flat, SPEC, 1 / 60);
     expect(s.vx).toBe(0); // not yet armed: it has flown nothing
     s.lifeS = 1;
-    steerHome(s, flat, SPEC, 30, 1 / 60);
+    steerHome(s, flat, SPEC, 1 / 60);
     const turned = Math.atan2(s.vx, -s.vz);
     expect(turned).toBeGreaterThan(0);
     expect(turned).toBeLessThanOrEqual(SPEC.turnRadS / 60 + 1e-9);
@@ -102,9 +102,37 @@ describe('homing', () => {
     s.home = t;
     s.lifeS = 1;
     t.down = true;
-    steerHome(s, flat, SPEC, 30, 1 / 60);
+    steerHome(s, flat, SPEC, 1 / 60);
     expect(s.home).toBeNull();
     expect(s.vx).toBe(0);
+  });
+
+  it('lets go of a target it has passed, rather than circle back to it', () => {
+    const s = pea();
+    s.home = { x: 1, z: 5 }; // behind it: it flies north (−z)
+    s.lifeS = 1;
+    steerHome(s, flat, SPEC, 1 / 60);
+    expect(s.home).toBeNull();
+    expect(s.vx).toBe(0);
+  });
+
+  it('locks onto a moving target on its line over one standing beside it', () => {
+    const s = pea(),
+      moose = { x: 0, z: -40, down: false },
+      w = { ...world([{ x: 2, z: -20, scale: 1 }]), movers: [moose] };
+    lockHome(s, w, SPEC);
+    expect(s.home).toBe(moose);
+  });
+
+  it('sizes the turning circle from its own speed, a moving car’s included', () => {
+    const near = { x: 5, z: -10, scale: 1 }, // 0.46 rad off and 11 m away: inside a 50 m/s shot's circle, not a 30 m/s one's
+      slow = pea(),
+      fast = pea();
+    fast.vz = -50;
+    lockHome(slow, world([near]), SPEC);
+    lockHome(fast, world([near]), SPEC);
+    expect(slow.home).toBe(near);
+    expect(fast.home).toBeNull();
   });
 
   it('hits a person standing well off its line, which a straight shot misses', () => {
