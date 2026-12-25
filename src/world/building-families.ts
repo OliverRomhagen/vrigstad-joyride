@@ -1,7 +1,7 @@
 // What kind of building each one is, as far as its doors need it (#1341): OSM tags nearly every building just
 // building=yes, so its size, its neighbours and the land it stands on are all there is to go on. The first few steps of
 // #225's classification (§4.2, §4.3), with its thresholds: that takes this file's place when it lands.
-import { BuildingKind, LandUse, type WorldData } from './data';
+import { BuildingKind, LandUse, torgetDistance, type WorldData } from './data';
 import { pointInPolygon, polygonArea, polygonBounds, segmentDistance, vertexCentre } from './polygon';
 
 export const BuildingFamily = {
@@ -60,7 +60,6 @@ function isNearArea(p: number[], x: number, z: number, reachM: number) {
  */
 export function buildingFamilies(data: Pick<WorldData, 'b' | 'l' | 'labels' | 'poi'>): BuildingFamily[] {
   const sites: Site[] = data.b.map(b => ({ area: polygonArea(b.p), ...vertexCentre(b.p) }));
-  const torget = data.labels.find(l => l.t === 'Torget');
   const places = new Set((data.poi ?? []).map(p => p.b));
   const land = data.l.map(({ k, p }) => ({ k, p, ...polygonBounds(p) }));
   const nearLand = (kind: LandUse, { x, z }: Site, r: number) =>
@@ -82,7 +81,7 @@ export function buildingFamilies(data: Pick<WorldData, 'b' | 'l' | 'labels' | 'p
     if (places.has(i) && !isIndustrial) return BuildingFamily.HOUSE;
     if (s.area < HUT_MAX_M2 || (s.area < OUTBUILDING_MAX_M2 && hasMain)) return BuildingFamily.OUTBUILDING;
     if (isIndustrial) return BuildingFamily.INDUSTRIAL;
-    const isFar = !!torget && Math.hypot(s.x - torget.x, s.z - torget.z) > FAR_FROM_TORGET_M;
+    const isFar = torgetDistance(data, s.x, s.z) > FAR_FROM_TORGET_M;
     const isRural =
       !nearLand(LandUse.RESIDENTIAL, s, RESIDENTIAL_NEAR_M) &&
       ((isFar && around.length <= FARM_NEIGHBOURS_MAX) || nearLand(LandUse.FARMLAND, s, FARMLAND_NEAR_M));

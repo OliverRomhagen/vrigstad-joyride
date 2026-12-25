@@ -1,6 +1,6 @@
 import { BuildingFamily } from './building-families';
 import { type BuildingShape, TIMBER_MAX_M2 } from './buildings';
-import { RoadClass, type WorldData } from './data';
+import { RoadClass, torgetDistance, type WorldData } from './data';
 import type { FurnitureInput } from './furniture/placer';
 import { pointInPolygon, segmentDistance } from './polygon';
 import { hash01 } from './random';
@@ -37,10 +37,9 @@ export function houseStyles(
   roads: Pick<FurnitureInput['roads'], 'lines' | 'forEachSegmentNear'>,
   families: readonly BuildingFamily[],
 ) {
-  const torget = data.labels.find(l => l.t === 'Torget') ?? { x: 0, z: 0 };
   return ({ centre: { x, z }, area }: Pick<BuildingShape, 'centre' | 'area'>, index: number): HouseStyle => {
     if (families[index] === BuildingFamily.FARMHOUSE) return HouseStyle.RURAL;
-    const torgetM = Math.hypot(x - torget.x, z - torget.z);
+    const torgetM = torgetDistance(data, x, z);
     let byStreet = false;
     roads.forEachSegmentNear(x, z, CENTRE_STREET_M, (ax, az, bx, bz, ri) => {
       byStreet ||= roads.lines[ri].c <= RoadClass.STREET && segmentDistance(x, z, ax, az, bx, bz) <= CENTRE_STREET_M;

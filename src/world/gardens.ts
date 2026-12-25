@@ -5,7 +5,7 @@
 // choice hashes the house's key, never data order or the game's rnd(), so nothing else in the world shifts.
 import { STOOP_W_M } from './building-doors';
 import type { BuildingIndex } from './buildings';
-import { ROAD_WIDTH_M } from './data';
+import { ROAD_WIDTH_M, torgetDistance } from './data';
 import { frontDoors } from './furniture/homes';
 import { type FurnitureInput, PointGrid } from './furniture/placer';
 import type { Plot } from './plots';
@@ -201,7 +201,6 @@ function nearestOnLine(p: readonly number[], x: number, z: number): [number, num
 export function placeGardens(input: GardenInput): GardenLayout {
   const { data, roads, plots } = input;
   const doors = frontDoors(input);
-  const torget = data.labels.find(l => l.t === 'Torget') ?? { x: 0, z: 0 };
   // trees and wild shrubs, each with how far from its middle a plant keeps clear, and the farthest of them
   const standing = new PointGrid<Circle>();
   for (let i = 0; i < input.trees.length; i += 3)
@@ -242,7 +241,7 @@ export function placeGardens(input: GardenInput): GardenLayout {
     const oldShare = Math.min(
       Math.max(
         OLD_SHARE_AT_TORGET -
-          Math.hypot(hx - torget.x, hz - torget.z) / OLD_SHARE_FALL_M +
+          torgetDistance(data, hx, hz) / OLD_SHARE_FALL_M +
           (hash01('garden', Math.floor(hx / NEIGHBOURHOOD_M), Math.floor(hz / NEIGHBOURHOOD_M)) - 0.5) *
             NEIGHBOURHOOD_SPREAD,
         OLD_SHARE_MIN,

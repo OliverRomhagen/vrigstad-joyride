@@ -1465,6 +1465,7 @@ test.describe('game (index.html)', () => {
     expect((await state(page)).lights.windows).toBeGreaterThan(0); // and lit windows in the houses (render/lit-windows.ts)
     await expect.poll(async () => (await state(page)).lights.windowsShown).toBe(true); // drawn, so litWindows.update(dark) runs
     expect((await state(page)).lights.signsLit).toBe(true); // and the shop signs (render/signs.ts)
+    expect((await state(page)).lights.stationsLit).toBe(true); // and the petrol stations (render/petrol-stations.ts)
     expect((await state(page)).lights.windowCones).toBeGreaterThan(0); // and their light on the ground outside (render/window-spill.ts)
     await expect.poll(async () => (await state(page)).lights.beams.front).toBeGreaterThan(0); // and their beams on the road (#979)
     expect((await state(page)).lights.street.lit).toBe(0); // but not the street lamps: the rules read them, so they follow the clock, and it is morning (#1725)
