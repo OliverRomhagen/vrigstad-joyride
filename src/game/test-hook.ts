@@ -27,6 +27,7 @@ import type { PlayerState } from './player';
 import type { RapierLabState } from './rapier-lab';
 import type { BikeRider } from './render/bike-rider';
 import type { CarEntry } from './render/car-entry';
+import type { FilmGrade } from './render/film-grade';
 import type { GpuBackend } from './render/gpu-backend';
 import type { Sky } from './render/sky';
 import type { SunStreaks } from './render/sun-streaks';
@@ -179,6 +180,7 @@ export interface TestHookDeps {
     readonly street: Pick<StreetLamps, 'lit' | 'total' | 'cycling' | 'dead'>;
   }; // car lights (car-lamps.ts): ?lights=, lightLevel's dark, glowing lamps; the street lamps' rules (street-lamps.ts)
   sunStreaks: Pick<SunStreaks, 'state'> | null; // null with ?sunrays=off
+  filmGrade: Pick<FilmGrade, 'drawn'> | null; // null without ?grade=
 }
 
 /** Puts the hook on `window.__joyride`. */
@@ -485,6 +487,7 @@ export function installTestHook(g: TestHookDeps) {
           },
         },
         sunStreaks: g.sunStreaks?.state() ?? null,
+        grade: g.filmGrade?.drawn ?? null, // the ?grade= look; null too once the grade's own pass has failed
         streetscape: streetscapeState(),
         furniture: furnitureState(),
         plots: plotsState(),

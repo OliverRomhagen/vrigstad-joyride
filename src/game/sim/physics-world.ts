@@ -29,16 +29,27 @@ const TELEPORT_M = 8;
  */
 const PERSON_JOIN_M = 260;
 // Rapier's collision groups: the high 16 bits are the groups a collider is in, the low 16 the groups it touches. Every
-// other collider keeps Rapier's default, in every group and touching all, so only these two pass through each other
+// other collider keeps Rapier's default, in every group and touching all
 const PERSON_GROUP = 0x0002,
-  CHASSIS_GROUP = 0x0004;
+  CHASSIS_GROUP = 0x0004,
+  TERRAIN_GROUP = 0x0008,
+  DRIVEN_GROUND_GROUP = 0x0010;
 /** a person's capsule: touches everything but the externally driven car's chassis */
 const PERSON_GROUPS = (PERSON_GROUP << 16) | (0xffff & ~CHASSIS_GROUP);
 /**
- * the externally driven car's chassis, and its wheels' rays (src/game/rapier-drive.ts): they pass through people, as a
- * kinematic capsule would be a wall to the chassis, and the game's own run-over check knocks them down
+ * the terrain from the elevation grid, and the raised ground built for the props: everything touches it but the driven
+ * car's chassis, which stands on its own patch of the ground as drawn instead (`followDrivenGround`)
  */
-export const CHASSIS_GROUPS = (CHASSIS_GROUP << 16) | (0xffff & ~PERSON_GROUP);
+const TERRAIN_GROUPS = (TERRAIN_GROUP << 16) | 0xffff;
+/** the driven car's patch of the ground as drawn: what is loose rests on it too, but people walk on their own ground */
+const DRIVEN_GROUND_GROUPS = (DRIVEN_GROUND_GROUP << 16) | (0xffff & ~PERSON_GROUP);
+/**
+ * the externally driven car's chassis, and its wheels' rays (src/game/rapier-drive.ts): they pass through people, as a
+ * kinematic capsule would be a wall to the chassis, and the game's own run-over check knocks them down. They pass
+ * through the terrain too: the 25 m grid lies up to 2.8 m from the ground as drawn on bridges, roads and rivers (#2166),
+ * so the chassis stands on its own patch of the ground as drawn
+ */
+export const CHASSIS_GROUPS = (CHASSIS_GROUP << 16) | (0xffff & ~PERSON_GROUP & ~TERRAIN_GROUP);
 /**
  * the props this near the player join the world, anchored, so a shot meets them: a shot further off passes through one
  * no car has been near. Short of the line of sight, as each one joined stays (m)
@@ -112,6 +123,74 @@ const RAISED_STEP_M = 0.5,
    * far off can rest on the terrain unseen until it goes back on its stand (m)
    */
   RAISED_VIEWER_M = 150;
+/**
+ * The driven car's patch of the ground as drawn: a height field this far each way from its middle, sampled every
+ * DRIVEN_GROUND_STEP_M, moved once the car is DRIVEN_GROUND_MOVE_M from its middle along x or z. A car reaches 2.5 m
+ * from its centre, and at 200 km/h it goes under a metre a step, so the patch is always under it with room to spare.
+ * At that speed it moves about five times a second. Every metre, as a bridge deck drops a few metres at its side edge,
+ * just outside the railing: at 2 m the deck sloped down inside the railing. A whole patch is 49 × 49 heights, 5 to 12 ms
+ * of groundAt in the village centre, so a move samples only what the last patch doesn't hold, and copies the rest (m)
+ */
+const DRIVEN_GROUND_HALF_M = 24,
+  DRIVEN_GROUND_STEP_M = 1,
+  DRIVEN_GROUND_MOVE_M = 12,
+  /** in water the wheels' bed is eased in over the water's samples within this many of the shore (samples) */
+  DRIVEN_GROUND_SHORE_SAMPLES = 2,
+  /**
+   * past this from the middle the next patch is sampled ahead, DRIVEN_GROUND_SAMPLES_PER_STEP a step, round a point
+   * this far past where the car will be at the move: at 200 km/h it covers the 6 m to the move in seven steps, a patch's new samples in about
+   * six. One aimed more than DRIVEN_GROUND_REAIM_M off, as the car turns, starts again (m, samples)
+   */
+  DRIVEN_GROUND_AHEAD_M = 6,
+  DRIVEN_GROUND_SAMPLES_PER_STEP = 160,
+  DRIVEN_GROUND_REAIM_M = 4,
+  /** the patch it replaced goes this many steps after a move: by then the new one is in the ray casts (steps) */
+  DRIVEN_GROUND_OVERLAP_STEPS = 2;
+
+/** the eight samples round one, as (dx, dz) in samples: the diagonals too, for a deck's corners */
+const NEIGHBOURS = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+  [1, 1],
+  [1, -1],
+  [-1, 1],
+  [-1, -1],
+] as const;
+
+/** Points `p` at a patch round (x, z), with nothing sampled yet: its arrays are kept and written over. */
+function aimSamples(p: GroundSamples, x: number, z: number) {
+  p.x = x;
+  p.z = z;
+  p.x0 = x - DRIVEN_GROUND_HALF_M;
+  p.z0 = z - DRIVEN_GROUND_HALF_M;
+  p.filled = 0;
+}
+
+/** What is at a patch's sample: dry ground, water, whose bed the wheels sink to, or a bridge deck, which never sinks. */
+const Wet = { DRY: 0, WATER: 1, DECK: 2 } as const;
+
+/** A patch's samples: its middle and corner (m), the ground as drawn and what is there (Wet) at each, column by column. */
+interface GroundSamples {
+  x: number;
+  z: number;
+  x0: number;
+  z0: number;
+  ground: Float32Array;
+  wet: Uint8Array;
+  /** how many are sampled so far, in order */
+  filled: number;
+}
+
+/** The driven car's patch of the ground: its samples, its Rapier body and collider, and the height at each sample. */
+interface DrivenGround extends GroundSamples {
+  body: Body;
+  collider: number;
+  heights: Float32Array;
+  /** the step after which it goes, once a newer patch has replaced it */
+  untilStep: number;
+}
 /** cell keys are numbers: (column + offset) * stride + row + offset, for any column and row within ±offset */
 const CELL_OFFSET = 1024,
   CELL_STRIDE = 2048;
@@ -215,6 +294,15 @@ export interface PhysicsWorldOptions {
    * over its capsule. The heightfield's own height without it.
    */
   groundAt?(x: number, z: number): number;
+  /**
+   * where the driven car's wheels stand lower than the ground as drawn (`followDrivenGround`): in water, `sinkM` down,
+   * on the bed the drawn car sits on (m)
+   */
+  waterBed?: { inWater(x: number, z: number): boolean; sinkM: number };
+  /** the bridge decks, which the driven car's patch carries out to its railings (`followDrivenGround`) */
+  decks?: { deckAt(x: number, z: number): number | null };
+  /** the bridges' railings, as `solids` are given, which stop cars and props but not shots: they are open bars */
+  railings?: PhysicsWorldOptions['solids'];
   props: readonly PropSpec[];
   /** more fixed boxes, such as the shooting range's bank: each its middle and half its size (m) */
   blocks?: readonly { x: number; y: number; z: number; hx: number; hy: number; hz: number }[];
@@ -225,6 +313,24 @@ export interface PhysicsWorldOptions {
   solids?: readonly { p: readonly number[]; topY: readonly number[]; bottomY?: number }[];
   /** the buildings, by their index in `data.b`, whose walls `solids` builds instead, such as Skroten's workshop with its door */
   passable?: readonly number[];
+}
+
+/**
+ * The share of a patch's samples within DRIVEN_GROUND_SHORE_SAMPLES of column c, row r that are water: 1 out on the lake,
+ * less near the shore. `wet` is column by column, `side` samples a column.
+ */
+function wetShare(wet: Uint8Array, side: number, c: number, r: number) {
+  const n = side - 1;
+  let wetNear = 0,
+    near = 0;
+  for (let i = Math.max(0, c - DRIVEN_GROUND_SHORE_SAMPLES); i <= Math.min(n, c + DRIVEN_GROUND_SHORE_SAMPLES); i++)
+    for (
+      let j = Math.max(0, r - DRIVEN_GROUND_SHORE_SAMPLES);
+      j <= Math.min(n, r + DRIVEN_GROUND_SHORE_SAMPLES);
+      j++, near++
+    )
+      if (wet[i * side + j] === Wet.WATER) wetNear++;
+  return wetNear / near;
 }
 
 /** a body's turn about the vertical, read from its own +z axis, as `follow` turns a car's capsule (π − the car's heading) */
@@ -391,6 +497,21 @@ export class PhysicsWorld {
   private readonly playerBody: Body;
   /** the terrain's collider, and the raised ground's built so far: what a shot meets there is the ground */
   private readonly groundColliders = new Set<number>();
+  /** PhysicsWorldOptions.waterBed */
+  private readonly waterBed: PhysicsWorldOptions['waterBed'];
+  /** the railings' colliders, which a shot passes through */
+  private readonly shotsPass = new Set<number>();
+  /**
+   * the driven car's patch of the ground as drawn, and the one it replaced, which goes DRIVEN_GROUND_OVERLAP_STEPS
+   * after: a new collider reaches the ray casts only with the next step, so the wheels stand on the old one until then.
+   * Both are sampled on the same grid, so where they overlap they are one surface
+   */
+  private drivenGround: DrivenGround | null = null;
+  private oldDrivenGround: DrivenGround | null = null;
+  /** the next patch, sampled a little each step ahead of the car (DRIVEN_GROUND_AHEAD_M) */
+  private nextGround: GroundSamples | null = null;
+  /** PhysicsWorldOptions.decks */
+  private readonly decks: PhysicsWorldOptions['decks'];
   /** the cells whose raised ground is built, or queued to be, by cellKey */
   private readonly raisedCells = new Set<number>();
   /** the built ones' bodies and colliders, by cellKey, so a cell no loose prop needs any more can be taken out */
@@ -420,7 +541,7 @@ export class PhysicsWorld {
   // the next followPeople (the second pellet of a shotgun's spread would stop at it), nor a car or person castHittable
   // leaves out, so the cast looks past them to what is behind
   private readonly castable = (handle: number) => {
-    if (handle === this.skipCollider) return false;
+    if (handle === this.skipCollider || this.shotsPass.has(handle)) return false;
     const person = this.personByCollider.get(handle),
       hittable = this.castHittable;
     if (person) return !person.down && (!hittable || hittable(person));
@@ -439,10 +560,23 @@ export class PhysicsWorld {
 
   constructor(
     R: Rapier,
-    { data, heightfield, groundAt, props, blocks = [], solids = [], passable = [] }: PhysicsWorldOptions,
+    {
+      data,
+      heightfield,
+      groundAt,
+      waterBed,
+      decks,
+      props,
+      blocks = [],
+      solids = [],
+      railings = [],
+      passable = [],
+    }: PhysicsWorldOptions,
   ) {
     this.R = R;
     this.standAt = groundAt ?? ((x, z) => heightfield.heightAt(x, z));
+    this.waterBed = waterBed;
+    this.decks = decks;
     this.terrainAt = (x, z) => heightfield.heightAt(x, z);
     this.flatGround = !groundAt;
     this.props = props;
@@ -501,7 +635,10 @@ export class PhysicsWorld {
     const fixed = this.rapierWorld.createRigidBody(R.RigidBodyDesc.fixed());
     const ground = groundTriangles(heightfield);
     this.groundColliders.add(
-      this.rapierWorld.createCollider(R.ColliderDesc.trimesh(ground.vertices, ground.indices), fixed).handle,
+      this.rapierWorld.createCollider(
+        R.ColliderDesc.trimesh(ground.vertices, ground.indices).setCollisionGroups(TERRAIN_GROUPS),
+        fixed,
+      ).handle,
     );
     const walls = wallTriangles(data, heightfield, new Set(passable));
     if (walls.indices.length)
@@ -515,6 +652,10 @@ export class PhysicsWorld {
     for (const s of solids) {
       const hull = R.ColliderDesc.convexHull(solidPoints(s, heightfield));
       if (hull) this.rapierWorld.createCollider(hull, fixed);
+    }
+    for (const s of railings) {
+      const hull = R.ColliderDesc.convexHull(solidPoints(s, heightfield));
+      if (hull) this.shotsPass.add(this.rapierWorld.createCollider(hull, fixed).handle);
     }
     props.forEach((p, i) => {
       if (p.isTarget || p.moves) this.join(i);
@@ -537,12 +678,25 @@ export class PhysicsWorld {
     return this.rapierWorld;
   }
 
+  /** The car whose body `colliderHandle` is, or null: what the player's dynamic chassis hit, for its crash. */
+  // called through DriveHost (rapier-drive.ts), which fallow doesn't follow
+  // fallow-ignore-next-line unused-class-member
+  carOfCollider(colliderHandle: number): CarBody | null {
+    return this.carByCollider.get(colliderHandle) ?? null;
+  }
+
   /**
    * Marks `car` as simulated outside this world by `body` (the lab's dynamic chassis, made in this world), so `follow`
    * leaves it to that body, or null to let it be a kinematic capsule again. A kinematic body already made for it is
-   * removed. The anchored props the body is about to hit, or touches, come loose, as a kinematic car knocks them.
+   * removed. The anchored props the body is about to hit, or touches, come loose, as a kinematic car knocks them. The
+   * body's collider is the car's, as a capsule's is: a shot or a look that meets it meets that car, and one from inside
+   * the car looks past it.
    */
   setDynamicDriven(car: CarBody | null, body: Body | null = null) {
+    if (this.dynamicCollider >= 0) {
+      this.carByCollider.delete(this.dynamicCollider);
+      if (this.dynamicDriven) this.carColliders.delete(this.dynamicDriven);
+    }
     this.dynamicBody = car ? body : null;
     this.dynamicCollider =
       this.dynamicBody && this.dynamicBody.numColliders() > 0 ? this.dynamicBody.collider(0).handle : -1;
@@ -552,16 +706,212 @@ export class PhysicsWorld {
       shape.spine = Math.max(0.01, spineHalf(car));
       shape.ahead = spineAhead(car);
     }
-    if (car === this.dynamicDriven) return;
-    this.dynamicDriven = car;
-    const kinematic = car ? this.carBodies.get(car) : undefined;
-    if (car && kinematic) {
-      this.carByCollider.delete(kinematic.collider(0).handle);
-      this.rapierWorld.removeRigidBody(kinematic);
-      this.carBodies.delete(car);
-      this.carColliders.delete(car);
-      this.targets.delete(kinematic);
+    if (car !== this.dynamicDriven) {
+      this.dynamicDriven = car;
+      const kinematic = car ? this.carBodies.get(car) : undefined;
+      if (car && kinematic) {
+        this.carByCollider.delete(kinematic.collider(0).handle);
+        this.rapierWorld.removeRigidBody(kinematic);
+        this.carBodies.delete(car);
+        this.carColliders.delete(car);
+        this.targets.delete(kinematic);
+      }
     }
+    if (car && this.dynamicCollider >= 0) {
+      this.carByCollider.set(this.dynamicCollider, car);
+      this.carColliders.set(car, this.dynamicCollider);
+    }
+    if (!car) {
+      this.dropGround(this.drivenGround);
+      this.dropGround(this.oldDrivenGround);
+      this.drivenGround = this.oldDrivenGround = null;
+      this.nextGround = null;
+    }
+  }
+
+  /**
+   * Keeps the driven car's patch of the ground as drawn under (x, z), the car's centre: the ground its chassis and
+   * wheels stand on, as they pass through the terrain (CHASSIS_GROUPS). Moves it once the car nears its edge; call it
+   * before the car's wheels are cast, each step and wherever the car is put.
+   */
+  // called through DriveHost (rapier-drive.ts), which fallow doesn't follow
+  // fallow-ignore-next-line unused-class-member
+  followDrivenGround(x: number, z: number) {
+    this.dropReplacedGround();
+    if (this.sampleAhead(x, z)) return;
+    const samples = this.samplesRound(x, z);
+    this.layGround(samples, this.bedHeights(samples));
+  }
+
+  /** The patch a move replaced goes once its overlap with the new one is over. */
+  private dropReplacedGround() {
+    const old = this.oldDrivenGround;
+    if (old && this.stepCount > old.untilStep) {
+      this.dropGround(old);
+      this.oldDrivenGround = null;
+    }
+  }
+
+  /**
+   * While the car at (x, z) is well inside the current patch: past DRIVEN_GROUND_AHEAD_M from its middle, samples the
+   * next patch a little, ahead of the car the way it is going, so the move has little left to sample (a whole patch at
+   * once would stall a step), and says true. False when the car needs a patch round it now.
+   */
+  private sampleAhead(x: number, z: number): boolean {
+    const g = this.drivenGround;
+    if (!g || Math.abs(x - g.x) >= DRIVEN_GROUND_MOVE_M || Math.abs(z - g.z) >= DRIVEN_GROUND_MOVE_M) return false;
+    const step = DRIVEN_GROUND_STEP_M,
+      dx = x - g.x,
+      dz = z - g.z,
+      d = Math.hypot(dx, dz);
+    if (d < DRIVEN_GROUND_AHEAD_M) return true;
+    // from the middle, not the car, so the aim holds still while the car drives straight on: the car will be about
+    // DRIVEN_GROUND_MOVE_M out at the move, and the new patch's middle as far again past it
+    const out = DRIVEN_GROUND_MOVE_M + DRIVEN_GROUND_AHEAD_M,
+      ax = Math.round((g.x + (dx / d) * out) / step) * step,
+      az = Math.round((g.z + (dz / d) * out) / step) * step,
+      next = this.nextGround;
+    if (!next) this.nextGround = this.newSamples(ax, az);
+    else if (Math.hypot(next.x - ax, next.z - az) > DRIVEN_GROUND_REAIM_M) aimSamples(next, ax, az); // its arrays kept: a car going round re-aims often
+    this.fillSamples(this.nextGround as GroundSamples, DRIVEN_GROUND_SAMPLES_PER_STEP);
+    return true;
+  }
+
+  /** The patch sampled ahead if the car at (x, z) is well inside it, else one round the car now, sampled whole. */
+  private samplesRound(x: number, z: number): GroundSamples {
+    const step = DRIVEN_GROUND_STEP_M,
+      ahead = this.nextGround,
+      samples =
+        ahead && Math.abs(x - ahead.x) < DRIVEN_GROUND_MOVE_M && Math.abs(z - ahead.z) < DRIVEN_GROUND_MOVE_M
+          ? ahead
+          : this.newSamples(Math.round(x / step) * step, Math.round(z / step) * step);
+    this.nextGround = null;
+    this.fillSamples(samples, Infinity);
+    return samples;
+  }
+
+  /**
+   * The heights the wheels stand on over a sampled patch. In water they stand on the bed, eased in over the water's
+   * samples nearest the shore: a sudden 0.55 m step there would catch the chassis's nose as it drives out. Dry ground
+   * keeps its height, so a road along a lake doesn't lean the car toward the water.
+   */
+  private bedHeights(samples: GroundSamples): Float32Array {
+    const { ground, wet } = samples,
+      n = Math.round((2 * DRIVEN_GROUND_HALF_M) / DRIVEN_GROUND_STEP_M),
+      side = n + 1,
+      heights = new Float32Array(side * side),
+      bed = this.waterBed;
+    for (let c = 0, k = 0; c <= n; c++)
+      for (let r = 0; r <= n; r++, k++)
+        heights[k] = ground[k] - (bed && wet[k] === Wet.WATER ? bed.sinkM * wetShare(wet, side, c, r) : 0);
+    return heights;
+  }
+
+  /**
+   * Makes the patch's height field and puts it under the car, in place of the last: that one stays a few steps, until the
+   * new one is in the ray casts, and the one before it, if two moves came that close, goes now.
+   */
+  private layGround(samples: GroundSamples, heights: Float32Array) {
+    const n = Math.round((2 * DRIVEN_GROUND_HALF_M) / DRIVEN_GROUND_STEP_M),
+      g = this.drivenGround,
+      // Rapier's height field: n cells a side, its heights column by column, columns along x and rows along z, round its body
+      R = this.R,
+      body = this.rapierWorld.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(samples.x, 0, samples.z)),
+      collider = this.rapierWorld.createCollider(
+        R.ColliderDesc.heightfield(
+          n,
+          n,
+          heights,
+          { x: 2 * DRIVEN_GROUND_HALF_M, y: 1, z: 2 * DRIVEN_GROUND_HALF_M },
+          R.HeightFieldFlags.FIX_INTERNAL_EDGES,
+        ).setCollisionGroups(DRIVEN_GROUND_GROUPS),
+        body,
+      ).handle;
+    this.groundColliders.add(collider);
+    this.dropGround(this.oldDrivenGround);
+    if (g) g.untilStep = this.stepCount + DRIVEN_GROUND_OVERLAP_STEPS;
+    this.oldDrivenGround = g;
+    this.drivenGround = { ...samples, body, collider, heights, untilStep: Infinity };
+  }
+
+  /** An empty set of samples for a patch round (x, z), on the patches' grid. */
+  private newSamples(x: number, z: number): GroundSamples {
+    const side = Math.round((2 * DRIVEN_GROUND_HALF_M) / DRIVEN_GROUND_STEP_M) + 1,
+      p = { x, z, x0: 0, z0: 0, ground: new Float32Array(side * side), wet: new Uint8Array(side * side), filled: 0 };
+    aimSamples(p, x, z);
+    return p;
+  }
+
+  /**
+   * Samples up to `most` more of `p`, column by column: what the current patch holds is on the same grid, so it is
+   * copied, and only the rest costs a groundAt. A sample just off a bridge deck takes the deck's height: the railing
+   * stops a car short of it, and the ground falling away to the channel between it and the deck's last sample would
+   * slope the deck down inside the railing.
+   */
+  private fillSamples(p: GroundSamples, most: number) {
+    const step = DRIVEN_GROUND_STEP_M,
+      side = Math.round((2 * DRIVEN_GROUND_HALF_M) / step) + 1,
+      g = this.drivenGround,
+      bed = this.waterBed,
+      decks = this.decks;
+    let sampled = 0;
+    for (; p.filled < side * side && sampled < most; p.filled++) {
+      const k = p.filled,
+        c = Math.floor(k / side),
+        r = k % side,
+        px = p.x0 + c * step,
+        pz = p.z0 + r * step,
+        oc = g ? Math.round((px - g.x0) / step) : -1,
+        or = g ? Math.round((pz - g.z0) / step) : -1;
+      if (g && oc >= 0 && oc < side && or >= 0 && or < side) {
+        p.ground[k] = g.ground[oc * side + or];
+        p.wet[k] = g.wet[oc * side + or];
+        continue;
+      }
+      sampled++;
+      let h = this.standAt(px, pz),
+        onDeck = decks?.deckAt(px, pz) != null;
+      if (decks && !onDeck)
+        for (const [ox, oz] of NEIGHBOURS) {
+          const deck = decks.deckAt(px + ox * step, pz + oz * step);
+          if (deck !== null && deck >= h) {
+            h = deck;
+            onDeck = true;
+          }
+        }
+      p.ground[k] = h;
+      p.wet[k] = onDeck ? Wet.DECK : bed?.inWater(px, pz) ? Wet.WATER : Wet.DRY;
+    }
+  }
+
+  /**
+   * The height of the driven car's patch at (x, z), where its wheels stand, between its samples; NaN off it. What a car
+   * put there is set down on, after `followDrivenGround`.
+   */
+  // called through DriveHost (rapier-drive.ts), which fallow doesn't follow
+  // fallow-ignore-next-line unused-class-member
+  drivenGroundAt(x: number, z: number) {
+    const g = this.drivenGround;
+    if (!g) return Number.NaN;
+    const step = DRIVEN_GROUND_STEP_M,
+      n = Math.round((2 * DRIVEN_GROUND_HALF_M) / step),
+      u = (x - g.x0) / step,
+      v = (z - g.z0) / step;
+    if (!(u >= 0 && u <= n && v >= 0 && v <= n)) return Number.NaN;
+    const c = Math.min(n - 1, Math.floor(u)),
+      r = Math.min(n - 1, Math.floor(v)),
+      fu = u - c,
+      fv = v - r,
+      side = n + 1,
+      h = g.heights,
+      k = c * side + r;
+    return (h[k] * (1 - fv) + h[k + 1] * fv) * (1 - fu) + (h[k + side] * (1 - fv) + h[k + side + 1] * fv) * fu;
+  }
+
+  private dropGround(g: { body: Body; collider: number } | null) {
+    if (!g) return;
+    this.groundColliders.delete(g.collider);
+    this.rapierWorld.removeRigidBody(g.body);
   }
 
   /**
@@ -993,16 +1343,21 @@ export class PhysicsWorld {
     out.car = this.carByCollider.get(h) ?? null;
     out.person = this.personByCollider.get(h) ?? null;
     out.prop = this.propByCollider.get(h) ?? -1;
-    out.kind = out.car
+    out.kind = this.surfaceOfCollider(h);
+    return true;
+  }
+
+  /** What the collider `h` is: a car, a person, a prop, the ground or, for anything else fixed, a wall. */
+  surfaceOfCollider(h: number): SurfaceKind {
+    return this.carByCollider.has(h)
       ? SurfaceKind.CAR
-      : out.person
+      : this.personByCollider.has(h)
         ? SurfaceKind.PERSON
-        : out.prop >= 0
+        : this.propByCollider.has(h)
           ? SurfaceKind.PROP
           : this.groundColliders.has(h)
             ? SurfaceKind.GROUND
             : SurfaceKind.WALL;
-    return true;
   }
 
   /** Knocks prop i loose, if it isn't, and gives it the impulse (ix, iy, iz) at (x, y, z): a shot's hit (N·s). */
@@ -1690,7 +2045,10 @@ export class PhysicsWorld {
       tri = raisedTriangles(c * PROP_CELL_M, r * PROP_CELL_M, this.standAt, this.terrainAt);
     if (!tri) return;
     const body = this.rapierWorld.createRigidBody(this.R.RigidBodyDesc.fixed()),
-      collider = this.rapierWorld.createCollider(this.R.ColliderDesc.trimesh(tri.vertices, tri.indices), body).handle;
+      collider = this.rapierWorld.createCollider(
+        this.R.ColliderDesc.trimesh(tri.vertices, tri.indices).setCollisionGroups(TERRAIN_GROUPS),
+        body,
+      ).handle;
     this.groundColliders.add(collider);
     this.raisedBuilt.set(key, { body, collider });
   }
