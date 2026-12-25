@@ -494,9 +494,12 @@ export class Pickadoll {
   private readonly aim = { yaw: 0, pitch: 0 };
   private readonly probe = { x: 0, z: 0 };
   private readonly muzzle = { x: 0, y: 0, z: 0 }; // the gun's arm at your shoulder this frame: a shot from a car leaves here
-  // the muzzle as the last frame left it, when the first-person gun was last placed: it is drawn after the shot, so a
-  // shot reads it a frame late and moves it on by how far you have gone since (barrelEnd)
-  private readonly lastMuzzle = { x: 0, y: 0, z: 0 };
+  // where you (or your car) stood this frame and the last, when the first-person gun was last placed: it is drawn after
+  // the shot, so a shot reads it a frame late and moves it on by how far you have gone since (barrelEnd). Your body, not
+  // the shoulder: a first shot turns you to the camera, which swings the shoulder round without moving the gun drawn
+  // before your eyes, and moving the barrel by that swing sent the first shot or two from above the gun
+  private readonly body = { x: 0, y: 0, z: 0 };
+  private readonly lastBody = { x: 0, y: 0, z: 0 };
   private readonly barrel = { x: 0, y: 0, z: 0 }; // where a shot on foot leaves: the end of the gun's barrel as drawn (barrelEnd)
   private isBarrelInView = false; // that barrel is the gun drawn before your eyes in first person, as barrelEnd last found
   private readonly barrelHit = newHit(); // what stands between your shoulder and the barrel, if anything
@@ -1386,14 +1389,17 @@ export class Pickadoll {
       facesCam = car || aiming || this.raisedS > 0 || (pulling && !WEAPONS[this.weapon].thrown),
       sideYaw = facesCam ? view.camYaw : player.h,
       muzzle = this.muzzle;
-    this.lastMuzzle.x = muzzle.x;
-    this.lastMuzzle.y = muzzle.y;
-    this.lastMuzzle.z = muzzle.z;
+    const { body, lastBody } = this,
+      groundY = this.g.world.groundAt(from.x, from.z);
+    lastBody.x = body.x;
+    lastBody.y = body.y;
+    lastBody.z = body.z;
+    body.x = from.x;
+    body.y = groundY + (car ? 0 : Math.max(0, player.y));
+    body.z = from.z;
     muzzle.x = from.x + Math.cos(sideYaw) * side;
     muzzle.z = from.z + Math.sin(sideYaw) * side;
-    muzzle.y =
-      this.g.world.groundAt(from.x, from.z) +
-      (car ? muzzleAboveFeetM(1) : Math.max(0, player.y) + muzzleAboveFeetM(sizeK));
+    muzzle.y = body.y + (car ? muzzleAboveFeetM(1) : muzzleAboveFeetM(sizeK));
     // the line of sight through the crosshair as last drawn, with the camera it was drawn with: what you clicked on
     const line = fx.sightLine(this.shownCrossY, this.line),
       pastM = Math.hypot(muzzle.x - line.x, muzzle.y - line.y, muzzle.z - line.z),
@@ -2036,13 +2042,13 @@ export class Pickadoll {
    * Your shoulder when something stands between it and the barrel, so a gun pushed into a wall can't fire through it.
    */
   private barrelEnd(yaw: number) {
-    const { muzzle, barrel, world, lastMuzzle } = this;
+    const { muzzle, barrel, world, body, lastBody } = this;
     this.isBarrelInView = this.g.firstPersonMuzzle(MUZZLE_AHEAD_M, barrel);
     if (this.isBarrelInView) {
       // placed with last frame's camera: on with you, or a shot on the run leaves from behind the barrel
-      barrel.x += muzzle.x - lastMuzzle.x;
-      barrel.y += muzzle.y - lastMuzzle.y;
-      barrel.z += muzzle.z - lastMuzzle.z;
+      barrel.x += body.x - lastBody.x;
+      barrel.y += body.y - lastBody.y;
+      barrel.z += body.z - lastBody.z;
     } else {
       const pitch = this.armPitch + this.kickUp * GUN_FEEL.ARM_KICK_K,
         cp = Math.cos(pitch),
@@ -2060,9 +2066,9 @@ export class Pickadoll {
     // from your eyes to the barrel drawn before them, moved on with you as it is: from your shoulder, below the view
     // for lillebror, a bonnet or a low wall under the gun you see would hold the shot back
     const { eye } = this.g,
-      fromX = this.isBarrelInView ? eye.x + muzzle.x - lastMuzzle.x : muzzle.x,
-      fromY = this.isBarrelInView ? eye.y + muzzle.y - lastMuzzle.y : muzzle.y,
-      fromZ = this.isBarrelInView ? eye.z + muzzle.z - lastMuzzle.z : muzzle.z;
+      fromX = this.isBarrelInView ? eye.x + body.x - lastBody.x : muzzle.x,
+      fromY = this.isBarrelInView ? eye.y + body.y - lastBody.y : muzzle.y,
+      fromZ = this.isBarrelInView ? eye.z + body.z - lastBody.z : muzzle.z;
     const blocked = world.cast
       ? world.cast(fromX, fromY, fromZ, barrel.x, barrel.y, barrel.z, this.barrelHit) !== null
       : world.collide(this.probe, 0);
