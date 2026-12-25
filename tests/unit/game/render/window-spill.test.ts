@@ -9,8 +9,8 @@ const house = { x: 12, z: -30 };
 // a slope and a crest, so a cone that kept one height would leave the ground
 const groundAt = (x: number, z: number) => 0.3 * x + 2 * Math.exp(-((z + 28) ** 2));
 
-/** a cone's corners: 5 rows of 7 */
-const CORNERS = 35;
+/** a cone's corners, with no fence in its way: 4 rows of 7 */
+const CORNERS = 28;
 
 /** `n` windows of one house along a wall running east, its outward normal south (+z) */
 function build(n: number, lightPastAt: (x: number, z: number, r: number) => number = () => 1) {
@@ -74,26 +74,45 @@ describe('WindowSpill', () => {
         (within(-26.9, -26.2) ? 1 << BoundaryKind.HEDGE : 0)
       );
     };
-    const fenced = build(40, (x, z, r) => lightPast(kindsAt(x, z, r))).mesh?.geometry,
-      open = build(40).mesh?.geometry;
-    if (!fenced || !open) throw new Error('no cone');
+    const fenced = build(40, (x, z, r) => lightPast(kindsAt(x, z, r))).mesh?.geometry;
+    if (!fenced) throw new Error('no cone');
     const [at, colour, v] = ['position', 'color', 'uv'].map(name => fenced.getAttribute(name)),
-      whole = open.getAttribute('color'),
-      seen = { before: 0, after: 0, pastBoth: 0 };
+      past = { fence: lightPast(1 << BoundaryKind.PICKET), wall: lightPast(1 << BoundaryKind.WALL) },
+      seen = { fenceFront: 0, fenceBack: 0, wallFront: 0, wallBack: 0 };
+    let atWindow = 1; // the red of the cone's corners by its window, which come first
     for (let i = 0; i < at.count; i++) {
+      if (v.getY(i) === 0) atWindow = colour.getX(i);
       const z = at.getZ(i),
-        left = colour.getX(i) / whole.getX(i);
+        left = colour.getX(i) / atWindow;
       expect(z).toBeLessThan(-26.9 + BLOCK_STEP_M); // the hedge stops it
       expect(v.getY(i)).toBeCloseTo((z + 30 - 0.06) / 3.5, 4);
-      if (z < -28.6 - BLOCK_STEP_M / 2) expect(left).toBeCloseTo(1, 5);
-      else if (z < -28.4)
-        left > 0.99 ? seen.before++ : seen.after++; // two corners at the fence, one bright and one dim: a sharp edge
-      else if (z > -27.2) {
-        expect(left).toBeCloseTo(lightPast(1 << BoundaryKind.PICKET) * lightPast(1 << BoundaryKind.WALL), 5);
-        seen.pastBoth++;
-      }
+      // bright, then dim, then dimmer; each edge is sharp, with a corner on either side of it a few cm apart
+      const isAt = (edge: number) => Math.abs(z - edge) < 0.15;
+      if (isAt(-28.6)) {
+        if (left > 0.99) seen.fenceFront++;
+        else if (left > past.fence * 0.99) seen.fenceBack++;
+      } else if (isAt(-27.8)) {
+        if (left > past.fence * 0.99) seen.wallFront++;
+        else if (left > past.fence * past.wall * 0.99) seen.wallBack++;
+      } else expect(left).toBeCloseTo(z < -28.6 ? 1 : z < -27.8 ? past.fence : past.fence * past.wall, 5);
     }
     expect(Math.min(...Object.values(seen))).toBeGreaterThan(0);
+  });
+
+  it('follows the ground past a fence as closely as in the open, wherever the fence stands (#2277)', () => {
+    for (const fence of [-29.7, -28.6, -27.2]) {
+      const { mesh, spill } = build(40, (_x, z, r) => (Math.abs(z - fence) < r ? 0.5 : 1)),
+        g = mesh?.geometry;
+      if (!g?.index) throw new Error('no cone');
+      const at = g.getAttribute('position');
+      for (let i = 0; i < g.index.count; i++) {
+        // the corners of a triangle are at most a row apart: a third of the light's 3.5 m
+        const [p, q] = [g.index.getX(i), g.index.getX(i - (i % 3) + ((i + 1) % 3))];
+        expect(Math.abs(at.getZ(p) - at.getZ(q))).toBeLessThan(3.5 / 3 + 1e-4);
+      }
+      spill.update(1, 21);
+      expect(g.drawRange.count).toBe(g.index.count); // every cone is drawn whole, though it has more rows
+    }
   });
 
   it('lets light past by what stands there: all of it past chain-link, none past a hedge, and the closest of two', () => {

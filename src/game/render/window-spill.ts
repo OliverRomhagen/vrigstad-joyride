@@ -14,7 +14,7 @@ const SPILL_LENGTH_M = 3.5,
   SPILL_NEAR_WIDER = 1.2,
   SPILL_SPREAD = 1.4;
 /** a cone is cut into this many rows out from the wall and columns across, each corner on the ground under it; each column stops at what blocks it, so more of them follow a hedge's end closer */
-const ROWS = 4,
+const ROWS = 3,
   COLS = 6;
 /** a column's light is followed out from the wall in steps this long (m) to find what blocks it */
 export const BLOCK_STEP_M = 0.2;
@@ -41,19 +41,21 @@ const SPILL_LIFT_M = 0.05,
 /** the cones' mesh name: the test finds it by it */
 export const WINDOW_SPILL_NAME = 'window-spill';
 
+const KINDS = Object.values(BoundaryKind); // built once: lightPast runs for every step of every cone
 /** The share of the light that gets past the boundaries in `kinds`, bits as BoundaryIndex.touching gives them: what the closest of them lets by. */
 export function lightPast(kinds: number) {
   let share = 1;
-  for (const kind of Object.values(BoundaryKind)) if (kinds & (1 << kind)) share = Math.min(share, LIGHT_PAST[kind]);
+  for (const kind of KINDS) if (kinds & (1 << kind)) share = Math.min(share, LIGHT_PAST[kind]);
   return share;
 }
 
 export class WindowSpill {
   /** how many cones were made: the test hook's `lights.windowCones` */
   count = 0;
-  private readonly position: number[] = [];
-  private readonly colour: number[] = [];
-  private readonly uv: number[] = [];
+  private position: number[] = [];
+  private colour: number[] = [];
+  private uv: number[] = [];
+  private indexEnds: number[] = [0]; // where the index ends with none, one, two … of the cones drawn, the latest to bed first
   private bedtimes: number[] = []; // each cone's as added, then sorted once the mesh is made
   private mesh: THREE.Mesh | null = null;
   private readonly texture: THREE.CanvasTexture;
@@ -129,20 +131,23 @@ export class WindowSpill {
     lightPastAt: (x: number, z: number, r: number) => number,
   ) {
     if (this.mesh || !this.count) return;
-    this.cutAtBlocks(lightPastAt);
+    const rowsByCone = this.cutAtBlocks(lightPastAt),
+      firstCorners = [0];
+    for (const rows of rowsByCone) firstCorners.push(firstCorners.at(-1)! + (rows + 1) * (COLS + 1));
     for (let i = 0; i < this.position.length; i += 3)
       this.position[i + 1] = groundAt(this.position[i], this.position[i + 2]) + SPILL_LIFT_M;
-    const corners = (ROWS + 1) * (COLS + 1),
-      { order, sorted } = byBedtime(this.bedtimes),
+    const { order, sorted } = byBedtime(this.bedtimes),
       index: number[] = [];
     this.bedtimes = sorted;
-    for (const i of order)
-      for (let r = 0; r < ROWS; r++)
+    for (const i of order) {
+      for (let r = 0; r < rowsByCone[i]; r++)
         for (let c = 0; c < COLS; c++) {
-          const a = i * corners + r * (COLS + 1) + c,
+          const a = firstCorners[i] + r * (COLS + 1) + c,
             d = a + COLS + 1;
           index.push(a, d, a + 1, a + 1, d, d + 1);
         }
+      this.indexEnds.push(index.length);
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.colour, 3));
@@ -158,14 +163,17 @@ export class WindowSpill {
 
   /**
    * Ends each column of each cone at the first thing that stops its light, cut off there rather than squeezed: what is
-   * left keeps its brightness. Something that lets part of it by dims the column from there on.
+   * left keeps its brightness. Something that lets part of it by dims the column from there on, at once: a pair of rows
+   * stands on either side of it, besides the ones that follow the ground. Returns how many rows each cone has now.
    */
   private cutAtBlocks(lightPastAt: (x: number, z: number, r: number) => number) {
-    const { position: p, uv, colour } = this,
+    const { position: p, colour } = this,
       across = COLS + 1,
-      corners = (ROWS + 1) * across;
-    for (let cone = 0; cone < p.length / 3; cone += corners)
-      for (let c = 0; c < across; c++) {
+      corners = (ROWS + 1) * across,
+      cut = { position: [] as number[], colour: [] as number[], uv: [] as number[] },
+      rowsByCone: number[] = [];
+    for (let cone = 0; cone < p.length / 3; cone += corners) {
+      const columns = Array.from({ length: across }, (_, c) => {
         const near = (cone + c) * 3,
           far = (cone + ROWS * across + c) * 3,
           x = p[near],
@@ -183,21 +191,28 @@ export class WindowSpill {
           if (share < 1 && share !== last) dims.push({ t: step / steps, share: share * (dims.at(-1)?.share ?? 1) });
           last = share;
         }
-        if (step === steps && !dims.length) continue;
-        // the two rows round the first dimming stand on either side of it, so the light drops there at once
-        const dimT = dims[0]?.t ?? 2,
-          before = Math.min(ROWS - 2, Math.max(1, Math.floor(dimT * ROWS)));
-        for (let r = 1; r <= ROWS; r++) {
-          const whole = !dims.length ? r / ROWS : r === before ? dimT : r === before + 1 ? dimT + DIM_OVER : r / ROWS,
-            t = Math.min(whole, step / steps),
-            i = cone + r * across + c,
-            left = dims.filter(d => t > d.t).at(-1)?.share ?? 1;
-          p[i * 3] = x + dx * t;
-          p[i * 3 + 2] = z + dz * t;
-          uv[i * 2 + 1] = t;
-          for (let k = 0; k < 3; k++) colour[i * 3 + k] *= left;
-        }
-      }
+        const rowsAt: number[] = [];
+        for (let r = 0; r <= ROWS; r++) rowsAt.push(Math.min(r / ROWS, step / steps));
+        for (const { t } of dims) rowsAt.push(t, t + DIM_OVER);
+        if (dims.length) rowsAt.sort((a, b) => a - b);
+        return { x, z, dx, dz, dims, rowsAt };
+      });
+      const rows = Math.max(...columns.map(({ rowsAt }) => rowsAt.length)) - 1;
+      rowsByCone.push(rows);
+      for (let r = 0; r <= rows; r++)
+        columns.forEach(({ x, z, dx, dz, dims, rowsAt }, c) => {
+          const t = rowsAt[Math.min(r, rowsAt.length - 1)]; // a column with fewer rows stays at its end
+          let left = 1;
+          for (const dim of dims) if (t > dim.t) left = dim.share;
+          cut.position.push(x + dx * t, 0, z + dz * t);
+          for (let k = 0; k < 3; k++) cut.colour.push(colour[cone * 3 + k] * left);
+          cut.uv.push(c / COLS, t);
+        });
+    }
+    this.position = cut.position;
+    this.colour = cut.colour;
+    this.uv = cut.uv;
+    return rowsByCone;
   }
 
   /** Once a frame, with lightLevel's dark and the clock's hour: the cones fade in and go out with their panes, and nothing is drawn by day. */
@@ -206,7 +221,7 @@ export class WindowSpill {
     this.material.color.setScalar(k);
     if (!this.mesh) return;
     this.mesh.visible = k > 0;
-    this.mesh.geometry.setDrawRange(0, 6 * ROWS * COLS * onCount(this.bedtimes, hour));
+    this.mesh.geometry.setDrawRange(0, this.indexEnds[onCount(this.bedtimes, hour)]);
   }
 
   /** As LitWindows.portMaterial: the WebGPU renderer's material, which fades to black in the fog, in place of the cones'. */
