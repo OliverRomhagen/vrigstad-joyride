@@ -81,6 +81,7 @@ export interface ActionOffersDeps {
     'steering' | 'prompt' | 'plate' | 'rangePrompt' | 'buildPrompt' | 'press' | 'pressFromRange' | 'nearM'
   > | null;
   readonly gateway?: { readonly offer: Offer | null; press(): boolean } | null;
+  readonly rangeTable?: { readonly offer: Offer | null } | null; // a gun on the range's weapon table in reach: E borrows it
   readonly pickup?: { readonly offer: Offer | null; press(): boolean } | null; // an item lying in reach (the shovel, #339): press is false when none is
 }
 
@@ -193,6 +194,7 @@ export function actionOffers(
         return { label: r.prompt, run: 'remote', notes };
       },
     },
+    { rank: INTERACTION_RANK.RANGE_TABLE, reaches: true, offer: () => g.rangeTable?.offer ?? null },
     { rank: INTERACTION_RANK.GATEWAY, reaches: true, offer: () => g.gateway?.offer ?? null },
     { rank: INTERACTION_RANK.PICKUP, reaches: true, offer: () => g.pickup?.offer ?? null },
     {

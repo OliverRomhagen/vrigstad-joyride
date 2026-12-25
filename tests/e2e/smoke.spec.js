@@ -988,7 +988,7 @@ test.describe('game (index.html)', () => {
       ['keyup', 'KeyH'],
     ]);
     await expect.poll(async () => (await state(page)).held).toBe('shovel');
-    // the skjutbanan mode: back on the range with the pickadoll lent, swapped for the minigun, and leaving hands it back
+    // the skjutbanan mode: at the range's weapon table with the pickadoll lent, swapped for the minigun, and leaving hands it back
     const typeLine = async line => {
       await page.keyboard.press('Backquote');
       await page.locator('#devcon input').fill(line);
@@ -998,9 +998,17 @@ test.describe('game (index.html)', () => {
     };
     await typeLine('macro skjutbanan');
     await expect.poll(async () => (await state(page)).held).toBe('pickadoll'); // the shovel put away for the pickadoll
+    // the mode puts you in front of the table's middle gun, the Guldärtpuffran: E borrows it
+    await expect(page.locator('#prompt')).toHaveText('EBorrow the Guldärtpuffran');
+    await page.evaluate(() => {
+      for (const type of ['keydown', 'keyup'])
+        document.body.dispatchEvent(new KeyboardEvent(type, { code: 'KeyE', bubbles: true }));
+    });
+    await expect.poll(async () => (await state(page)).held).toBe('guldartpuffra');
+    expect((await state(page)).pickadoll.owned).toEqual(['guldartpuffra']); // the pickadoll went back to the table
     await typeLine('practice minigun');
     await expect.poll(async () => (await state(page)).held).toBe('minigun');
-    expect((await state(page)).pickadoll.owned).toEqual(['minigun']); // the pickadoll went back as the minigun came
+    expect((await state(page)).pickadoll.owned).toEqual(['minigun']); // and the Guldärtpuffran as the minigun came
     await typeLine('go torget');
     await expect.poll(async () => (await state(page)).pickadoll.owned, { timeout: 30_000 }).toEqual([]);
     expect(await state(page)).toMatchObject({ owned: { shovel: 1 }, held: 'shovel' }); // what you held before is back

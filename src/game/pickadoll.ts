@@ -398,8 +398,8 @@ export interface PickadollDeps {
   readonly physics: Pick<PhysicsWorld, 'castSegment' | 'knockProp' | 'isTarget' | 'isLoose'> | null;
   /** the model of the range target that is prop i, which a shot's splat sticks to; null for other props, or without it */
   targetMesh(i: number): Object3D | null;
-  /** a shot met range target i at (x, y, z): true when it scored in a round, which knocks the board down */
-  hitTarget(i: number, x: number, y: number, z: number): boolean;
+  /** a shot from `weapon` met range target i at (x, y, z): true when it scored in a round, which knocks the board down */
+  hitTarget(i: number, x: number, y: number, z: number, weapon: WeaponId): boolean;
   readonly god: boolean; // god mode: the car you drive takes no damage, as in a crash
   // you look from your own eyes: the crosshair is in the middle, aiming stays at your eyes, and the aim's pitch is
   // handed back as you stop, so the view doesn't jump
@@ -904,6 +904,13 @@ export class Pickadoll {
     else if (was !== null && countOf(inventory, was) > 0) inventory.lastHeld = was;
     // empty hands as it began: putting the lent weapon away and taking it back wiped what H takes out, so it's back
     else if (inventory.held === null && last !== null && countOf(inventory, last) > 0) inventory.lastHeld = last;
+  }
+
+  /** Whether the range can lend you `weapon`: one there is, and not another character's own in its place. */
+  canBorrow(weapon: string): boolean {
+    // a plain loop: the table asks for each of its guns every frame
+    for (const i of this.arsenal) if (WEAPONS[i].id === weapon) return true;
+    return false;
   }
 
   /**
@@ -2373,7 +2380,7 @@ export class Pickadoll {
         board = isTarget ? this.g.targetMesh(hit.target) : null;
       if (splat && board) fx.splatOn(board, hit, splatM, colour, s.seed);
       // a board that scores in a round goes down whatever hit it, gegga too: the hit has to show. Only yours score
-      const scored = isTarget && s.isMine && this.g.hitTarget(hit.target, hit.x, hit.y, hit.z),
+      const scored = isTarget && s.isMine && this.g.hitTarget(hit.target, hit.x, hit.y, hit.z, weapon.id),
         pushNs = scored ? Math.max(knockbackNs, TARGET_FALL_NS) : knockbackNs;
       movedProp = !isTarget || scored || fellsTarget(knockbackNs) || !!this.g.physics?.isLoose(hit.target);
       if (movedProp)

@@ -14,6 +14,7 @@ import {
   RING_SHARES,
   TARGET_DISTANCES_M,
 } from './shooting-range';
+import { WeaponId } from './shots';
 
 /** the count before the round, one word a second; the last one starts it */
 export const COUNT_WORDS = ['Tre…', 'Två…', 'Ett…', 'Eld!'] as const;
@@ -99,6 +100,11 @@ const GALLERY_LINES: Record<GalleryVerdict, readonly string[]> = {
 };
 /** said when the round is void: you walked off the range, or got into a car */
 export const VOID_LINE = '”Hallå! Man går inte från skjutvallen mitt i serien!”';
+/**
+ * added to the end of a round that another gun than the pickadoll scored in: such a round sets no best, as each gun's
+ * score isn't comparable with the pickadoll's until it has a challenge of its own (#2303)
+ */
+const OFF_RECORD_LINE = 'Only a round with the pickadoll counts for the best.';
 /** added to the end of a round when the browser won't keep the best */
 const NOT_KEPT_LINE = "This browser won't keep your best past this visit.";
 
@@ -177,13 +183,22 @@ export interface GalleryRound {
   score: number;
   lightings: readonly Lighting[];
   hitByLighting: boolean[];
+  /** whether a gun other than the pickadoll scored in this round: then it sets no best (finishRound) */
+  hasOtherGunScored: boolean;
 }
 
 const COUNT_S = (COUNT_WORDS.length - 1) * COUNT_STEP_S; // from Tre to Eld!
 
 /** A new round, at the start of its count. */
 export function newRound(lightings: readonly Lighting[]): GalleryRound {
-  return { phase: GalleryPhase.COUNT, clockS: 0, score: 0, lightings, hitByLighting: lightings.map(() => false) };
+  return {
+    phase: GalleryPhase.COUNT,
+    clockS: 0,
+    score: 0,
+    lightings,
+    hitByLighting: lightings.map(() => false),
+    hasOtherGunScored: false,
+  };
 }
 
 /** s since Eld!, negative during the count */
@@ -230,10 +245,18 @@ export function isLit(r: GalleryRound, board: number): boolean {
 /**
  * A shot met standing `board` while the round's time runs: it scores `ringPoints` (ringPoints) times the range
  * multiplier for `distanceM`, the distance it was fired from (m), and twice that if the board is lit, which puts it out.
- * What it scored, 0 outside the shooting. Whether the board was standing is the caller's to know.
+ * `weapon` fired it: a gun other than the pickadoll scores as well, but keeps the round from setting a best. What it
+ * scored, 0 outside the shooting. Whether the board was standing is the caller's to know.
  */
-export function hitBoard(r: GalleryRound, board: number, ringPoints: number, distanceM: number): number {
+export function hitBoard(
+  r: GalleryRound,
+  board: number,
+  ringPoints: number,
+  distanceM: number,
+  weapon: WeaponId,
+): number {
   if (r.phase !== GalleryPhase.SHOOTING) return 0;
+  if (weapon !== WeaponId.PICKADOLL) r.hasOtherGunScored = true;
   let points = ringPoints * rangeMultiplier(distanceM);
   const i = litLighting(r, board);
   if (i >= 0) {
@@ -258,13 +281,22 @@ export interface GalleryResult {
 
 /**
  * Ends a round that ran its time: offers its score to the records, and says how it went, with the best score and a line
- * picked from `rnd`.
+ * picked from `rnd`. A round another gun than the pickadoll scored in isn't offered: it shows the best as it stands, and
+ * says why it didn't count.
  */
-export function finishRound(r: GalleryRound, records: Pick<RecordsStore, 'offer'>, rnd: Rnd): GalleryResult {
+export function finishRound(r: GalleryRound, records: Pick<RecordsStore, 'offer' | 'best'>, rnd: Rnd): GalleryResult {
+  const pick = (verdict: GalleryVerdict) => {
+    const lines = GALLERY_LINES[verdict];
+    return lines[Math.floor(rnd() * lines.length)];
+  };
+  if (r.hasOtherGunScored) {
+    const best = records.best(PROGRAM_1_RECORD),
+      score = best === null ? `${r.score} p` : `${r.score} p · best ${best}`;
+    return { text: `${score}\n${pick(verdictOf(r.score, false))}\n${OFF_RECORD_LINE}`, isRecord: false };
+  }
   const outcome = records.offer(PROGRAM_1_RECORD, r.score, RecordOrder.HIGHER),
     verdict = verdictOf(r.score, outcome.isRecord),
-    lines = GALLERY_LINES[verdict],
-    line = lines[Math.floor(rnd() * lines.length)];
+    line = pick(verdict);
   const isRecord = verdict === GalleryVerdict.RECORD;
   return {
     text: `${r.score} p · best ${outcome.best}\n${line}${outcome.kept ? '' : '\n' + NOT_KEPT_LINE}`,

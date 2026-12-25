@@ -13,6 +13,7 @@ import {
   ROUND_S,
 } from '#game/sim/shooting-gallery';
 import { MOOSE_RINGS, ringsOf, TARGET_DISTANCES_M } from '#game/sim/shooting-range';
+import { WeaponId } from '#game/sim/shots';
 import { newGameState } from '#game/state';
 import { makeRnd } from '#world/random';
 
@@ -129,9 +130,18 @@ describe('the shooting gallery', () => {
     commands.run('gallery');
     const first = gallerySequence(PROGRAM_1_SEED).reduce((a, b) => (b.fromS < a.fromS ? b : a));
     runTo(COUNT_S + first.fromS + 0.1);
-    expect(g.hit(first.board, 0, 0, 10)).toBe(true); // behind the camera, so no "+N" is drawn
+    expect(g.hit(first.board, 0, 0, 10, WeaponId.PICKADOLL)).toBe(true); // behind the camera, so no "+N" is drawn
     runTo(COUNT_S + ROUND_S + 0.1);
     expect(heard.slice(-2)).toEqual(['stop', 'sting record']);
+  });
+
+  it('sets no record when another gun than the pickadoll scored in the round', () => {
+    const { g, commands, heard, runTo } = gallery({ isRecord: true });
+    commands.run('gallery');
+    runTo(COUNT_S + 0.1);
+    expect(g.hit(0, 0, 0, 10, WeaponId.MINIGUN)).toBe(true); // it still scores
+    runTo(COUNT_S + ROUND_S + 0.1);
+    expect(heard.slice(-2)).toEqual(['stop', 'sting end']);
   });
 
   it('scores where a shot met a board, in the board’s frame, times the range from where you stand', () => {
@@ -142,10 +152,10 @@ describe('the shooting gallery', () => {
       rings = ringsOf(board);
     expect(rings.sizeM).toBe(1);
     // the red, 30 m off: 10 × 2
-    expect(g.hit(board, BOARD_AT.x, BOARD_AT.y + rings.yM, BOARD_AT.z)).toBe(true);
+    expect(g.hit(board, BOARD_AT.x, BOARD_AT.y + rings.yM, BOARD_AT.z, WeaponId.PICKADOLL)).toBe(true);
     expect(g.state.score).toBe(20);
     // the white, 0.2 m to the side: 3 × 2
-    expect(g.hit(board, BOARD_AT.x + 0.2, BOARD_AT.y + rings.yM, BOARD_AT.z)).toBe(true);
+    expect(g.hit(board, BOARD_AT.x + 0.2, BOARD_AT.y + rings.yM, BOARD_AT.z, WeaponId.PICKADOLL)).toBe(true);
     expect(g.state.score).toBe(26);
   });
 
@@ -154,9 +164,13 @@ describe('the shooting gallery', () => {
     commands.run('gallery');
     runTo(COUNT_S + 0.1);
     // turned about, its head and its rings are to the west of its middle
-    expect(g.hit(MOOSE_PROP, BOARD_AT.x - MOOSE_RINGS.xM, BOARD_AT.y + MOOSE_RINGS.yM, BOARD_AT.z)).toBe(true);
+    expect(
+      g.hit(MOOSE_PROP, BOARD_AT.x - MOOSE_RINGS.xM, BOARD_AT.y + MOOSE_RINGS.yM, BOARD_AT.z, WeaponId.PICKADOLL),
+    ).toBe(true);
     expect(g.state.score).toBe(20); // the red, 30 m off
-    expect(g.hit(MOOSE_PROP, BOARD_AT.x + MOOSE_RINGS.xM, BOARD_AT.y + MOOSE_RINGS.yM, BOARD_AT.z)).toBe(true);
+    expect(
+      g.hit(MOOSE_PROP, BOARD_AT.x + MOOSE_RINGS.xM, BOARD_AT.y + MOOSE_RINGS.yM, BOARD_AT.z, WeaponId.PICKADOLL),
+    ).toBe(true);
     expect(g.state.score).toBe(22); // its rump: off the rings, 1 × 2
   });
 
@@ -165,10 +179,10 @@ describe('the shooting gallery', () => {
     commands.run('gallery');
     runTo(COUNT_S + 0.1);
     loose.add(0);
-    expect(g.hit(0, BOARD_AT.x, BOARD_AT.y + ringsOf(0).yM, BOARD_AT.z)).toBe(false);
+    expect(g.hit(0, BOARD_AT.x, BOARD_AT.y + ringsOf(0).yM, BOARD_AT.z, WeaponId.PICKADOLL)).toBe(false);
     expect(g.state.score).toBe(0);
     loose.delete(0);
-    expect(g.hit(0, BOARD_AT.x, BOARD_AT.y + ringsOf(0).yM, BOARD_AT.z)).toBe(true);
+    expect(g.hit(0, BOARD_AT.x, BOARD_AT.y + ringsOf(0).yM, BOARD_AT.z, WeaponId.PICKADOLL)).toBe(true);
   });
 
   it('only stops the music when the round is void or the title card ends it', () => {
@@ -207,12 +221,27 @@ describe('the shooting gallery', () => {
       expect(lent).toEqual(['borrow pickadoll', 'put back', 'practice ended']);
     });
 
-    it('hands the borrowed gun back during a round too, which then gives your hands back as it ends', () => {
+    it('hands the borrowed gun back during a round too, and the round lends its pickadoll in its place', () => {
       const { commands, lent } = gallery();
       commands.run('practice minigun');
       commands.run('gallery');
       expect(commands.execute('practice off').ok).toBe(true);
-      expect(lent).toContain('put back');
+      expect(lent).toEqual(['borrow minigun', 'put back', 'lend', 'practice ended']);
+    });
+
+    it('changes guns during a round: the gun from the table takes over from the round’s pickadoll', () => {
+      const { commands, lent } = gallery();
+      commands.run('gallery');
+      expect(commands.execute('practice minigun').ok).toBe(true);
+      expect(commands.execute('practice hagelbossa').ok).toBe(true);
+      expect(lent).toEqual(['lend', 'give back', 'borrow minigun', 'borrow hagelbossa']);
+    });
+
+    it('keeps the round’s pickadoll when the table has no such gun', () => {
+      const { commands, lent } = gallery();
+      commands.run('gallery');
+      expect(commands.execute('practice banana').ok).toBe(false);
+      expect(lent).toEqual(['lend', 'give back', 'borrow banana', 'lend']);
     });
 
     it('borrows the weapon asked for, one after another, and refuses one there is not', () => {
@@ -225,17 +254,14 @@ describe('the shooting gallery', () => {
       expect(lent.at(-2)).toBe('put back');
     });
 
-    it('refuses off the range and during a round, and a round can start while practising', () => {
+    it('refuses off the range, and a round started while practising is shot with the gun you borrowed', () => {
       const off = gallery();
       off.player.z += 100;
       expect(off.commands.execute('practice').ok).toBe(false);
-      const during = gallery();
-      during.commands.run('gallery');
-      expect(during.commands.execute('practice').ok).toBe(false);
       const first = gallery();
-      first.commands.run('practice');
+      first.commands.run('practice minigun');
       expect(first.commands.execute('gallery').ok).toBe(true);
-      expect(first.lent).toEqual(['borrow pickadoll', 'lend']);
+      expect(first.lent).toEqual(['borrow minigun']);
     });
 
     it('ends with Gripen!, without the line for walking off', () => {
@@ -252,6 +278,15 @@ describe('the shooting gallery', () => {
       wanted.stars = 1;
       runTo(STEP_S);
       expect(lent).toEqual(['borrow pickadoll', 'put back', 'practice ended']);
+    });
+
+    it('lends the round’s pickadoll again as the police end practice in a round, which goes on', () => {
+      const { commands, lent, wanted, runTo } = gallery();
+      commands.run('practice minigun');
+      commands.run('gallery');
+      wanted.stars = 1;
+      runTo(STEP_S);
+      expect(lent).toEqual(['borrow minigun', 'put back', 'lend', 'practice ended']);
     });
   });
 });
