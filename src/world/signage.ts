@@ -1,6 +1,6 @@
 // Generic shop signs for the buildings that hold a mapped business or service (#798). Pure: no three.js. Where a sign
-// goes is decided here; src/game/render/signs.ts draws it. The words are Swedish, generic and never a name or a brand
-// from the data (docs/plans/style-and-tone.md): `Livs`, not the supermarket's chain.
+// goes is decided here; src/game/render/signs.ts draws it. What it says is an invented name for its trade
+// (sign-names.ts) or a generic Swedish word, and never a name or a brand from the data (docs/plans/style-and-tone.md).
 
 import {
   CANOPY_W_M,
@@ -39,6 +39,7 @@ import {
 import { segmentDistance, segmentParam } from '#world/polygon';
 import { hash01, hashInts } from '#world/random';
 import type { RoadNetwork } from '#world/roads';
+import { signNames } from '#world/sign-names';
 
 /** a facade shorter than this (m) gets no sign */
 const MIN_FACADE_M = 3.5;
@@ -51,7 +52,7 @@ const SIGN_ABOVE_WINDOWS_M = 0.05;
 const SIGN_MAX_H_M = 0.7;
 /** below this a sign is too small to read, so the building gets none (m) */
 const SIGN_MIN_H_M = 0.45;
-/** what rounding may take off a room made exactly SIGN_MIN_H_M tall, as a shopfront's glass leaves under the next storey (m) */
+/** what rounding may take off a room made exactly as tall as a sign, as a shopfront's glass leaves under the next storey (m) */
 const ROUNDING_M = 1e-6;
 /** a sign is a box this deep on the wall (m): past a shopfront's frame, which stands out 0.09 */
 export const SIGN_DEPTH_M = 0.16;
@@ -60,6 +61,9 @@ const SIGN_MARGIN_M = 0.4;
 const SIGN_MIN_W_M = 1.4;
 /** what a sign's width needs, in heights of it: a letter, the margins, and the trade's mark or the turn of the stripes beside them */
 const SIGN_LETTER_H = 0.62,
+  // and a letter of the big and of the small line, where a sign has both
+  SIGN_BIG_LETTER_H = 0.5,
+  SIGN_SMALL_LETTER_H = 0.27,
   SIGN_PAD_H = 0.9,
   SIGN_BESIDE_H = 1.1;
 /** a shopfront's glass leaves this much room for the sign over it (m), where the wall has it */
@@ -124,6 +128,8 @@ export interface Sign {
   poi: number;
   building: number;
   text: string;
+  /** a second line in small letters, or none */
+  small: string | null;
   look: SignLook;
   /** the middle of its face, SIGN_DEPTH_M off the wall (m) */
   x: number;
@@ -161,7 +167,7 @@ const SEVENTIES = [
   { board: 0x5e6e1e, text: 0xfff0c0, stripes: [0xc8501a, 0xf0a020, 0xfff0c0] },
 ];
 
-/** The sign's word and look for a POI, or null where a building needs no sign (a church, a market square, an office). */
+/** The generic word for a POI's trade and its sign's colours, or null where a building needs no sign (a church, a market square, an office). */
 export function signFor(poi: Pick<Poi, 'k' | 's' | 't'>): { text: string; style: SignStyle } | null {
   const s = poi.s;
   const pick = (text: string, style: SignStyle) => ({ text, style });
@@ -507,7 +513,7 @@ function doorClearance(shape: BuildingShape, doors: readonly DoorSpan[]) {
 /**
  * One sign for each POI that is surely in its building (the same OSM element, or inside its footprint: not the nearest-
  * building guess), on the building's facade towards the street, above the ground floor's windows. Several on one
- * facade share it side by side, the ones that don't fit are left out; the same word twice on one building is one sign.
+ * facade share it side by side, the ones that don't fit are left out; the same trade twice on one building is one sign.
  */
 export function planSigns(
   data: WorldData,
@@ -518,11 +524,15 @@ export function planSigns(
 ): Sign[] {
   const pois = data.poi ?? [],
     shops = shopBuildings(pois);
-  const byBuilding = new Map<number, number[]>();
+  const byBuilding = new Map<number, number[]>(),
+    signed: { id: number; word: string }[] = [];
   pois.forEach((p, pi) => {
-    if (p.b === undefined || p.m === PoiMatch.NEAREST || !signFor(p)) return;
+    const word = p.b === undefined || p.m === PoiMatch.NEAREST ? undefined : signFor(p)?.text;
+    if (p.b === undefined || !word) return;
     byBuilding.set(p.b, [...(byBuilding.get(p.b) ?? []), pi]);
+    signed.push({ id: p.i, word });
   });
+  const names = signNames(signed);
   const signs: Sign[] = [],
     streetOf = doorStreets(data, roads); // the street each door faces, as the render code asks it
   let bi = -1;
@@ -556,10 +566,15 @@ export function planSigns(
     chosen.sort((a, b) => a.p.i - b.p.i); // left to right in a stable order
     const slot = facade.len / chosen.length;
     chosen.forEach((c, k) => {
-      // what the word needs, never past its slot
-      const look = signLook(c.p, c.sign.style),
+      // what the lettering needs, never past its slot
+      const { text, small = null } = names.get(c.p.i) ?? { text: c.sign.text },
+        look = signLook(c.p, c.sign.style),
+        letters =
+          small === null
+            ? text.length * SIGN_LETTER_H
+            : Math.max(text.length * SIGN_BIG_LETTER_H, small.length * SIGN_SMALL_LETTER_H),
         beside = look.layout === SignLayout.MARK || look.layout === SignLayout.STRIPES ? SIGN_BESIDE_H : 0,
-        wanted = (c.sign.text.length * SIGN_LETTER_H + SIGN_PAD_H + beside) * h;
+        wanted = (letters + SIGN_PAD_H + beside) * h;
       const w = Math.max(SIGN_MIN_W_M, Math.min(slot - SIGN_MARGIN_M, wanted));
       const place = clear(slot * k, slot * (k + 1), slot * (k + 0.5), w, bottom, h);
       if (!place) return;
@@ -567,7 +582,8 @@ export function planSigns(
       signs.push({
         poi: c.pi,
         building: bi,
-        text: c.sign.text,
+        text,
+        small,
         look,
         x: facade.ax + facade.ux * along + facade.nx * SIGN_DEPTH_M,
         y: y0 + hh / 2,

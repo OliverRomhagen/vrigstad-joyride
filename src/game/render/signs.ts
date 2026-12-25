@@ -18,6 +18,8 @@ const PALE = 0xfff6e2,
   INK = 0x1c1a1c;
 /** a colour lighter than this (0 to 1) is too light for letters on white, so they are INK */
 const LIGHT = 0.6;
+/** how tall the small line's capitals are, of the sign's height */
+const SMALL_CAP = 0.22;
 
 /** each typeface's weight, and how tall its capitals are at a size of 1 */
 const FACES: Record<SignFace, { weight: number; cap: number }> = {
@@ -56,16 +58,15 @@ const luma = (hex: number) => {
 const shade = (hex: number, k: number) => channels(hex).reduce((sum, c) => (sum << 8) | Math.round(c * k), 0);
 
 /** Draws a sign's face, `w` wide and CELL_H tall, from the origin. */
-function drawFace(g: CanvasRenderingContext2D, { text, look }: Sign, w: number) {
+function drawFace(g: CanvasRenderingContext2D, { text, small, look }: Sign, w: number) {
   const h = CELL_H,
     { layout, face } = look,
     box = (colour: number, x: number, y: number, bw: number, bh: number) => {
       g.fillStyle = css(colour);
       g.fillRect(x, y, bw, bh);
     },
-    // the word in one line round (x, y), its capitals `cap` of the sign's height, or less where it is too wide for `room`
-    word = (colour: number, x: number, y: number, room: number, cap: number) => {
-      const said = face === SignFace.PLAIN || face === SignFace.HEAVY ? text.toUpperCase() : text;
+    // a line round (x, y), its capitals `cap` of the sign's height, or less where it is too wide for `room`
+    line = (said: string, face: SignFace, colour: number, x: number, y: number, room: number, cap: number) => {
       let px = (cap * h) / FACES[face].cap;
       g.font = fontOf(face, px);
       px *= Math.min(1, room / g.measureText(said).width);
@@ -75,6 +76,7 @@ function drawFace(g: CanvasRenderingContext2D, { text, look }: Sign, w: number) 
       g.textBaseline = 'alphabetic';
       g.fillText(said, x, y + (px * FACES[face].cap) / 2);
     },
+    big = face === SignFace.PLAIN || face === SignFace.HEAVY ? text.toUpperCase() : text,
     onPale = luma(look.board) > LIGHT ? INK : look.board;
   g.lineJoin = g.lineCap = 'round';
   switch (layout) {
@@ -83,14 +85,24 @@ function drawFace(g: CanvasRenderingContext2D, { text, look }: Sign, w: number) 
       g.strokeStyle = css(look.text);
       g.lineWidth = h * 0.035;
       g.strokeRect(h * 0.13, h * 0.13, w - h * 0.26, h * 0.74);
-      word(look.text, w / 2, h * 0.52, w - h * 0.5, 0.48);
+      if (small) {
+        // the small line stands in the frame's top, which it breaks
+        g.font = fontOf(SignFace.PLAIN, (SMALL_CAP * h) / FACES[SignFace.PLAIN].cap);
+        const gap = Math.min(w - h * 0.6, g.measureText(small).width + h * 0.2);
+        box(look.board, (w - gap) / 2, h * 0.08, gap, h * 0.1);
+        line(small, SignFace.PLAIN, look.text, w / 2, h * 0.17, gap - h * 0.2, SMALL_CAP);
+      }
+      line(big, face, look.text, w / 2, h * (small ? 0.6 : 0.52), w - h * 0.5, small ? 0.36 : 0.48);
       break;
     }
-    case SignLayout.FOOT:
+    case SignLayout.FOOT: {
+      const foot = small ? 0.36 : 0.2; // tall enough for the small line
       box(PALE, 0, 0, w, h);
-      box(look.board, 0, h * 0.8, w, h * 0.2);
-      word(onPale, w / 2, h * 0.43, w - h * 0.3, 0.54);
+      box(look.board, 0, h * (1 - foot), w, h * foot);
+      if (small) line(small, SignFace.PLAIN, look.text, w / 2, h * (1 - foot / 2), w - h * 0.3, SMALL_CAP);
+      line(big, face, onPale, w / 2, h * (small ? 0.36 : 0.43), w - h * 0.3, small ? 0.4 : 0.54);
       break;
+    }
     case SignLayout.MARK: {
       box(PALE, 0, 0, w, h);
       box(look.board, 0, 0, h, h);
@@ -106,7 +118,8 @@ function drawFace(g: CanvasRenderingContext2D, { text, look }: Sign, w: number) 
         g.stroke(new Path2D(d));
         g.restore();
       }
-      word(onPale, (w + h) / 2, h * 0.52, w - h * 1.3, 0.56);
+      if (small) line(small, SignFace.PLAIN, INK, (w + h) / 2, h * 0.23, w - h * 1.3, SMALL_CAP);
+      line(big, face, onPale, (w + h) / 2, h * (small ? 0.65 : 0.52), w - h * 1.3, small ? 0.4 : 0.56);
       break;
     }
     case SignLayout.STRIPES: {
@@ -124,7 +137,8 @@ function drawFace(g: CanvasRenderingContext2D, { text, look }: Sign, w: number) 
         g.lineTo(x, 0);
         g.stroke();
       });
-      word(look.text, end / 2, h * 0.52, end - h * 0.3, 0.56);
+      if (small) line(small, SignFace.PLAIN, look.text, end / 2, h * 0.22, end - h * 0.3, SMALL_CAP);
+      line(big, face, look.text, end / 2, h * (small ? 0.65 : 0.52), end - h * 0.3, small ? 0.4 : 0.56);
     }
   }
 }
