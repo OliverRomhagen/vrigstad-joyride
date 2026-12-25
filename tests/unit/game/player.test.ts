@@ -20,7 +20,8 @@ import {
   walk,
 } from '#game/player';
 import { vehicleDefinition } from '#game/render/vehicle-registry';
-import { ROOF_BOX_HEIGHT_M } from '#game/sim/parts/roof';
+import { ROOF_BOX_HEIGHT_M, ROOF_PARTS } from '#game/sim/parts/roof';
+import { SUSPENSION_OPTIONS } from '#game/sim/parts/suspension';
 import { specFor } from '#game/sim/vehicle-spec';
 import { BuildingIndex } from '#world/buildings';
 import { BuildingKind, type WorldBounds } from '#world/data';
@@ -257,7 +258,7 @@ describe('standing on cars (#451)', () => {
   });
 
   // its flat roof runs from 0.2 m to 1.4 m behind the middle, so its box is 0.96 m long about 0.8 m back, and 1 m wide
-  const boxed = (parts: CarToStandOn['parts'] = { roof: 'roof-box' }): CarToStandOn => ({
+  const boxed = (parts: CarToStandOn['parts'] = { roof: ROOF_PARTS.BOX }): CarToStandOn => ({
     ...volvo(),
     parts,
     T: specFor('volvo', KIT_MODEL),
@@ -269,7 +270,7 @@ describe('standing on cars (#451)', () => {
     expect(carTopAt(c, 0.45, 1.2)).toBeCloseTo(1.5 + ROOF_BOX_HEIGHT_M); // a corner of it
     expect(carTopAt(c, 0.55, 0.8)).toBe(1.5); // the roof beside it
     expect(carTopAt(c, 0, 0.2)).toBe(1.5); // and ahead of it
-    expect(carTopAt(boxed({ roof: 'light-bar' }), 0, 0.8)).toBe(1.5);
+    expect(carTopAt(boxed({ roof: ROOF_PARTS.LIGHT_BAR }), 0, 0.8)).toBe(1.5);
     expect(carTopAt(c, 0, 2.2)).toBe(0.98); // the boot has no box
     const east = { ...c, h: Math.PI / 2 }; // turned to face east, its box lies to the west
     expect(carTopAt(east, -0.8, 0)).toBeCloseTo(1.5 + ROOF_BOX_HEIGHT_M);
@@ -292,7 +293,7 @@ describe('standing on cars (#451)', () => {
 
   it('puts you 9 cm lower on a lowered car, its bonnet and its windscreen too (#1860)', () => {
     const stock = boxed({}),
-      low = boxed({ suspension: 'lowered' });
+      low = boxed({ suspension: SUSPENSION_OPTIONS.LOWERED });
     expect(carTopAt(stock, 0, 1) - carTopAt(low, 0, 1)).toBeCloseTo(0.09);
     expect(carTopAt(stock, 0, -1.5) - carTopAt(low, 0, -1.5)).toBeCloseTo(0.09);
     const p = you(0, -0.6); // on its bonnet, walking back into the windscreen
