@@ -8,7 +8,7 @@ Models are about to multiply: a cast of villagers, the weapons, props for Skrote
 
 - **In the game only,** where it stands: a hay bale, a scrap heap, the kiosk.
 - **On a page of its own:** the weapon drafts' page converts materials to toon and adds ink lines itself, with its own lights. The villager drafts' workbench already draws with the game's renderer set-up, lights and toon pass.
-- **On the wiki,** through a list of two (`NPC_MODELS` in `wiki/src/lib/npc-models.ts`: Plåt-Pelle and the cat) and a turntable that doesn't draw the toon look or the ink.
+- **On the wiki,** through a list of two (`NPC_MODELS` in `site/src/lib/npc-models.ts`: Plåt-Pelle and the cat) and a turntable that doesn't draw the toon look or the ink.
 - **In the garage,** through the vehicle registry (`VEHICLES` in `src/game/render/vehicle-registry.ts`), the only real registry today.
 
 A contributor who makes a model has no one place to see it beside the others, at the same size, in the game's look. One registry is that place, and makes everyone work the same way.
@@ -93,7 +93,7 @@ A weapon's tiers or a villager's family is the entry's `family`, not a category 
 
 The weapon drafts' page copies a cut-down toon pass; the wiki's turntable draws none. The copies differ from the game in ways that matter for judging a model: their own light, no ACES tone mapping, no toon light scaling, and ink that isn't pulled towards the camera, so it flickers into the faces it sits on. Reviews found faces, thin parts and dark cloth looking better there than they will in the game.
 
-One shared turntable in `src/game/render/turntable.ts` draws with the game's own `ToonStyle` and `INK_FLAG` ink, the game's tone mapping and lights (`setUpRenderer` and `gameLights` in `stage.ts`) and the wiki's camera fit (`startPreview` in `wiki/src/lib/game-look.ts`). The workbench, the wiki's character pages and later the inventory all use it. That's the "shared, not copied" #863 asks for.
+One shared turntable in `src/game/render/turntable.ts` draws with the game's own `ToonStyle` and `INK_FLAG` ink, the game's tone mapping and lights (`setUpRenderer` and `gameLights` in `stage.ts`) and the wiki's camera fit (`startPreview` in `site/src/lib/game-look.ts`). The workbench, the wiki's character pages and later the inventory all use it. That's the "shared, not copied" #863 asks for.
 
 - **The silhouette test** is `scene.overrideMaterial` set to one black material, with the ink off and the blobs hidden; it works the same in WebGPURenderer.
 - **Both renderers:** the page starts through the WebGPU spike's `startOnCanvas` behind a switch, so a model is checked on WebGPU and on WebGL. The ink's pull towards the camera works on both since its WebGPU port ([#895](https://github.com/OliverRomhagen/vrigstad-joyride/pull/895)) merged.

@@ -5,7 +5,7 @@ import { MenuKey } from '#game/menu';
 import { ModeNow } from '#game/menu-tabs.svelte';
 import { hagabananSite, rcStandSite, spotBeside } from '#game/sim/gateways';
 
-const rc = rcStandSite({ x: 0, z: 0 }),
+const rc = rcStandSite({ x: 0, z: 0, h: -Math.PI / 2 }),
   haga = hagabananSite({ x: 100, z: 0, h: 0 });
 
 /** A game with both gateways, the lines they run recorded, and the menu plate's last menu kept to press. */

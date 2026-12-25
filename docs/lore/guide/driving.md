@@ -2,7 +2,7 @@
 title: Driving
 summary: Getting a car, the keys, drifting, crashes and getting it mended.
 tags: [cars, controls]
-facts: [drift-from] # wiki/src/lib/game-tables.ts, read from the game's driving model
+facts: [drift-from] # site/src/lib/game-tables.ts, read from the game's driving model
 ---
 
 Vrigstad is small enough to walk, but nobody does. Every car in the village is yours to drive, if you can get into it.

@@ -1,7 +1,7 @@
 ---
 title: Plåt-Pelle
 kind: character
-model: plat-pelle # the 3D model the wiki shows (wiki/src/lib/npc-models.ts)
+model: plat-pelle # the 3D model the wiki shows (site/src/lib/npc-models.ts)
 summary: Runs Skroten, the scrapyard by the treatment plant. Buys anything that rolls, and most things that don't.
 tags: [skroten, npc]
 ---

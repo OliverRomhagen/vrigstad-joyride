@@ -25,6 +25,7 @@ import type { PlayerState } from './player';
 import type { RapierLabState } from './rapier-lab';
 import type { BikeRider } from './render/bike-rider';
 import type { CarEntry } from './render/car-entry';
+import type { FilmGrade } from './render/film-grade';
 import type { GpuBackend } from './render/gpu-backend';
 import type { Sky } from './render/sky';
 import type { SunStreaks } from './render/sun-streaks';
@@ -150,7 +151,7 @@ export interface TestHookDeps {
   readonly banknotes: number; // in the air or on the ground
   readonly confetti: number; // confetti pieces still falling
   readonly devcon: boolean; // the dev console is open
-  build: string; // the commit the page was built from (vite.config.ts)
+  build: string; // the commit the page was built from (tools/game-vite.ts)
   readonly fps: boolean; // the console's frame times show
   readonly perf: Pick<Perf, 'sections' | 'stepsPerFrame'>; // where the frames' time went over the last second, costliest first, and the fixed steps a frame ran (src/game/sim/perf.ts): empty outside dev mode and in the first second
   readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts), its hour through the night skip too (hourOf), and the sun's share of its light
@@ -175,6 +176,7 @@ export interface TestHookDeps {
     readonly street: Pick<StreetLamps, 'lit' | 'warmCount' | 'warmingSteps' | 'total' | 'cycling' | 'dead'>;
   }; // car lights (car-lamps.ts): ?lights=, lightLevel's dark, glowing lamps; the street lamps' rules (street-lamps.ts)
   sunStreaks: Pick<SunStreaks, 'state'> | null; // null with ?sunrays=off
+  filmGrade: Pick<FilmGrade, 'drawn'> | null; // null without ?grade=
 }
 
 /** Puts the hook on `window.__joyride`. */
@@ -471,6 +473,7 @@ export function installTestHook(g: TestHookDeps) {
           },
         },
         sunStreaks: g.sunStreaks?.state() ?? null,
+        grade: g.filmGrade?.drawn ?? null, // the ?grade= look; null too once the grade's own pass has failed
         streetscape: streetscapeState(),
         furniture: furnitureState(),
         plots: plotsState(),

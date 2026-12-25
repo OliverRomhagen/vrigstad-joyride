@@ -1,7 +1,7 @@
 ---
 title: Bulten
 kind: animal
-model: bulten # the 3D model the wiki shows (wiki/src/lib/npc-models.ts)
+model: bulten # the 3D model the wiki shows (site/src/lib/npc-models.ts)
 summary: Plåt-Pelle's yard dog at Skroten. Friendly, as long as you behave.
 tags: [skroten, animals]
 ---

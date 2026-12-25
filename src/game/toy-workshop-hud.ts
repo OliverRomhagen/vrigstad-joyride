@@ -14,7 +14,7 @@ export interface ToyWorkshopHudDeps {
   toast(msg: string, secs?: number): void;
 }
 
-/** The body's class while the build mode is open (src/index.html). */
+/** The body's class while the build mode is open (the game's page, site/src/routes/(play)/play/). */
 const BODY_CLASS = 'in-toy-workshop';
 
 const KEYS =

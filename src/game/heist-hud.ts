@@ -1,7 +1,7 @@
 // What the night heist shows (?lab=heist, #1722): over each of its police cars a small mark that fills as the car grows
 // suspicious, "?" while it wonders and "!" once it is sure; under the hearts, whether you stand in light or in the dark;
 // and the heist's one-line objective. DOM over the canvas, written only when what it shows changes; the styles are in
-// index.html (#heist-light, #heist-goal, .heist-mark).
+// the game's page (#heist-light, #heist-goal, .heist-mark).
 import * as THREE from 'three';
 import { type HeistLab, runTime } from './heist-lab';
 import { HeistPhase, heistRunning } from './sim/heist';

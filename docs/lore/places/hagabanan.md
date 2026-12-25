@@ -5,7 +5,7 @@ summary: The motocross track east of the village, where the dirt is yours to jum
 position: [1306, 497] # its label in data/vrigstad.json
 start: [1293, 429] # "Drive here": on the start straight, just past the gate
 tags: [motocross, cars]
-facts: [track-length, dirt-grip] # wiki/src/lib/game-tables.ts, read from the world data and the driving model
+facts: [track-length, dirt-grip] # site/src/lib/game-tables.ts, read from the world data and the driving model
 ---
 
 Hagabanan is Vrigstad's motocross track, in the forest east of the village. The club races here for real. In the game it's open, and nobody's timing you.

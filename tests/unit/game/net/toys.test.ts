@@ -6,9 +6,10 @@ import { ToyHits } from '#game/net/room-rules';
 import { Session, type SessionDeps, SILENT_MS, type ToyRoom } from '#game/net/session';
 import { blankSnapshot, SnapshotBuffer, sentSnapshot } from '#game/net/snapshots';
 import { BUILD_REFRESH_MS, BUILD_REPEATS, BuildSender, MAX_SEATS, pickSeat, type Toys } from '#game/net/toys';
-import { RANGE_M, RcLab, standFor, ToyKind } from '#game/rc-lab';
+import { RcLab, standFor } from '#game/rc-lab';
 import { AmmoId } from '#game/sim/ammo';
 import type { GunShot } from '#game/sim/toy-guns';
+import { RANGE_M, ToyKind } from '#game/sim/toy-kinds';
 import { buildToy, carSpecOf, DEFAULT_BUILDS, type ToyBuild, ToySlot, VARIANT_BUILDS } from '#game/sim/toy-parts';
 import { specFor } from '#game/sim/vehicle-spec';
 

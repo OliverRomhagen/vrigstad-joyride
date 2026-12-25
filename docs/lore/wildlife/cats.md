@@ -1,7 +1,7 @@
 ---
 title: Cats
 kind: animal
-model: cat # the 3D model the wiki shows (wiki/src/lib/npc-models.ts)
+model: cat # the 3D model the wiki shows (site/src/lib/npc-models.ts)
 summary: Vrigstad's cats sit by the houses and watch the traffic. Some of them like you.
 tags: [animals, pets]
 ---

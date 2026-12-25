@@ -7,10 +7,10 @@
 // as many shots as its player's did, from where it is drawn, of the ammo its build loads; and your own plane's shots are
 // checked against it as drawn, for the fights (toy-fights.ts).
 import { type Car, CarMode } from '#game/cars';
-import { RANGE_M, ToyKind } from '#game/rc-lab';
 import { AmmoId } from '#game/sim/ammo';
 import { type GunShot, type GunTimers, gunShot, newGunTimers, stepGuns, toyShotSeed } from '#game/sim/toy-guns';
 import { shotPassesPlane } from '#game/sim/toy-hits';
+import { RANGE_M, ToyKind } from '#game/sim/toy-kinds';
 import {
   buildToy,
   carSpecOf,

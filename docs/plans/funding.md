@@ -96,7 +96,7 @@ repo moves to a GitHub organisation and the licence opens up.
 itch.io is where people go looking for small games, so it brings players more than money.
 
 - **Upload:** a zip of the built game with `index.html` at its root, at most 1 000 files and 500 MB. `dist/play/` is
-  10 MB in 23 files and loads its files by relative paths (Rapier, the car models, the fonts), so it should run there
+  10 MB in about 90 files and loads its files by relative paths (Rapier, the car models, the fonts), so it should run there
   as it is. That hasn't been tried: the pointer lock inside itch's frame, itch's fullscreen button (the game asks for
   none itself) and whether itch serves `vendor/rapier.mjs` as JavaScript need a test.
 - **Or a link page:** a page that sends players to vrigstad-joyride.se instead of hosting a copy. No second build to

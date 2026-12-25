@@ -200,6 +200,7 @@ export class GameLoop {
   private nextDraw = -Infinity; // when the next frame is due under a frame-rate cap (ms): a deadline that advances by the interval, so a 75 Hz screen averages 30 fps
   private drawnPaused = false; // while paused: the canvas shows the scene as it is. The menu opening, a resize and redraw() clear it
   private style: Pick<ToonStyle, 'render'> | null = null;
+  private unstyled: Pick<ToonStyle, 'render'> | null = null;
   private readonly stepUpdates: { update: (dt: number) => void; section: PerfSection }[] = [];
   private readonly frameUpdates: { update: (alpha: number) => void; section: PerfSection }[] = [];
   private lapAt = 0; // when the last section's time was booked (ms): see lap
@@ -292,6 +293,11 @@ export class GameLoop {
    */
   get playerGroundY() {
     return this.groundY;
+  }
+
+  /** Draws the frames without a style through this in place of the renderer: the film grade (render/film-grade.ts). */
+  drawUnstyledThrough(drawer: Pick<ToonStyle, 'render'>) {
+    this.unstyled = drawer;
   }
 
   /** Whether frames are drawn through a style. */
@@ -740,7 +746,7 @@ export class GameLoop {
     this.lap(PerfSection.SCENE_WALK);
     try {
       scene.matrixWorldAutoUpdate = false;
-      renderer.render(scene, camera);
+      (this.unstyled ?? renderer).render(scene, camera);
     } finally {
       scene.matrixWorldAutoUpdate = autoUpdate;
     }

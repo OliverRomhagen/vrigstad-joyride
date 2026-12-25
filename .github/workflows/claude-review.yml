@@ -369,7 +369,7 @@ jobs:
             done <"$RUNNER_TEMP/patch-kb"
           done
           # The folder of the lockfile that locks a manifest, with its slash (empty for the root): the nearest folder at or
-          # above the manifest's that holds a pnpm-lock.yaml in the PR's tree. wiki/ shares the root's, and tools/trailer/
+          # above the manifest's that holds a pnpm-lock.yaml in the PR's tree. site/ shares the root's, and tools/trailer/
           # has its own, so a change to the trailer's package.json doesn't count for the root's lockfile.
           lockfile_dir() {
             local dir=$1

@@ -31,7 +31,7 @@ In order of importance:
    - a dependency allowed to run an install script (`allowBuilds` in `pnpm-workspace.yaml`) without a reason, or `minimumReleaseAge` lowered or a package exempted from it;
    - a new runtime dependency (in `package.json`'s `dependencies`) that neither the PR description nor its commits give a reason for. Dev dependencies are fine;
    - a new third-party asset, model, font or sound whose licence isn't added to `LICENSE`;
-   - a change that hides or drops the OpenStreetMap attribution: the start menu's credit in `src/index.html` (`p.fine`) or the map's in `src/map.html` (`#credit`);
+   - a change that hides or drops the OpenStreetMap attribution: the start menu's credit in `site/src/routes/(play)/play/+page.svelte` (`p.fine`) or the map's in `site/src/routes/(play)/play/map.html/+page.svelte` (`#credit`);
    - a lab experiment that the PR adds or changes, and that stays in `LAB_EXPERIMENTS`, which breaks the lab rules. A PR that graduates one deletes its entry and makes its imports static, which is right:
      - a gate that isn't a `lab.on('<id>')` check in page code;
      - its code imported statically rather than with `import()` behind the check and a `.catch` that only warns, unless it must apply before the page draws;

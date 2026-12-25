@@ -30,28 +30,54 @@ jobs:
           runtime: node@lts
           cache: true
           require-lockfile: true
+      # The whole site in one build (#1268): the front page, the wiki, the game at play/ and the map. Built for the root, with
+      # no BASE_PATH: gh-pages' CNAME serves the site at vrigstad-joyride.se/. A build that fails deploys nothing.
       - run: pnpm build
-      # the site (the wiki at wiki/, the marketing page at about/) is built after the game, into dist-site/, and copied into dist/
-      # once it has built: the game's build empties dist/. Built for the root, with no BASE_PATH: gh-pages' CNAME serves the site
-      # at vrigstad-joyride.se/, so its links to the game and the map start at /. A site that installed but fails to build doesn't stop the
-      # game's deploy: the live site keeps the last one that built, and the run goes red after the deploy.
-      - id: wiki
-        continue-on-error: true
-        run: pnpm --filter ./wiki build
-      - if: steps.wiki.outcome == 'success'
-        run: cp -r dist-site/. dist/
-      # media/ holds the poster, the trailers' stills and the share card (the teaser and its gif are in the media bucket, server/media/); .nojekyll serves the files as they are. The repo's CNAME,
+      # staged in _deploy/, as site/ is the app's source (#1268). media/ holds the poster, the trailers' stills and the share card (the teaser and its gif are in the media bucket, server/media/); .nojekyll serves the files as they are. The repo's CNAME,
       # the one place the domain is written, keeps the custom domain with every deploy, rather than trusting the one already on
       # gh-pages: the site is built for its root, and without the domain github.io/vrigstad-joyride/ would serve pages whose
       # links start at / and 404
-      - run: mkdir site && cp -r media site/ && cp -r dist/. site/ && touch site/.nojekyll && cp CNAME site/
+      - run: mkdir _deploy && cp -r media _deploy/ && cp -r dist/. _deploy/ && touch _deploy/.nojekyll && cp CNAME _deploy/
+      # A tab left open from before this deploy still loads files on demand (a lab experiment's code, the Friends tab's panel)
+      # by the hashed names its page was built with, which this deploy's clean would delete (#1267). So each deploy lists its
+      # own files in _app/files.txt (SvelteKit's hashed scripts and styles), and the next one copies those from gh-pages back beside its own: the previous deploy's
+      # files stay for one deploy, and only its own, as only its list is read. Better caching on another host is #2255.
+      - name: Keep the previous deploy's scripts
+        run: |
+          dir=_app/immutable
+          (cd "_deploy/$dir" && find . -type f | sed 's#^\./##') > _deploy/_app/files.txt
+          # A blob-less clone of gh-pages' tip, apart from the workspace: `git show` then downloads only the files it reads, not
+          # every preview and media file, and the workspace repo the deploy below fetches into stays a full clone. pages is empty
+          # when it can't be cloned, and then nothing is kept
+          prev="$RUNNER_TEMP/gh-pages-prev"
+          pages=HEAD
+          if ! git clone -q --depth=1 --filter=blob:none --no-checkout --single-branch --branch gh-pages "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$prev"; then
+            echo "::warning::Couldn't clone gh-pages, so the previous deploy's scripts aren't kept: tabs open from before it may fail to load them"
+            pages=
+          fi
+          if [ -n "$pages" ] && git -C "$prev" cat-file -e "$pages:_app/files.txt" 2>/dev/null; then
+            git -C "$prev" show "$pages:_app/files.txt" | while read -r f; do
+              case "$f" in /* | .* | */.* | '') continue ;; esac   # a path inside the folder only, as find wrote it, with no dot names (.., .git)
+              [ -e "_deploy/$dir/$f" ] && continue
+              mkdir -p "$(dirname "_deploy/$dir/$f")" || continue   # a path it can't make is one file left out, not a failed deploy
+              git -C "$prev" show "$pages:$dir/$f" > "_deploy/$dir/$f" || rm -f "_deploy/$dir/$f"
+            done
+          fi
+          # The split build before this one listed the game's files in play/assets.txt instead, names only, with no _app/files.txt:
+          # the first deploy of this build keeps those too, for tabs still open on it. Once a deploy has written _app/files.txt,
+          # gh-pages has no play/assets.txt and this does nothing; it can then go
+          if [ -n "$pages" ] && git -C "$prev" cat-file -e "$pages:play/assets.txt" 2>/dev/null; then
+            mkdir -p _deploy/play/assets
+            git -C "$prev" show "$pages:play/assets.txt" | while read -r f; do
+              case "$f" in */* | .* | '') continue ;; esac   # a bare file name only, as ls wrote it
+              [ -e "_deploy/play/assets/$f" ] || git -C "$prev" show "$pages:play/assets/$f" > "_deploy/play/assets/$f" || rm -f "_deploy/play/assets/$f"
+            done
+          fi
       - uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445 # v4.9.0
         with:
-          folder: site
+          folder: _deploy
           branch: gh-pages
-          # When the site didn't build, nothing is cleaned, so the live site keeps every page of the last one that did, a page
-          # added since included, with no list of them to keep up to date. The game's own files are written over as usual.
-          clean: ${{ steps.wiki.outcome == 'success' }}
+          clean: true
           # the teaser's and its gif's old addresses, which old issues and PRs link to, keep their last copies now that they're
           # served from the media bucket (server/media/) and aren't in the repo
           clean-exclude: |
@@ -60,7 +86,3 @@ jobs:
             media/teaser.gif
           # The default force push would drop a preview pushed to gh-pages since the checkout; rebase onto it instead
           force: false
-      - if: steps.wiki.outcome == 'failure'
-        run: |
-          echo "::error::The site didn't build (see its step above). The game is deployed; the live site keeps the last front page, wiki and about page that built."
-          exit 1

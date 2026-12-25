@@ -314,7 +314,7 @@ export class Input {
       if (this.mouseMask & MouseButton.RIGHT) e.preventDefault();
     });
     // The browser's own zoom scales and crops the whole page, so it is blocked: ctrl/⌘ + wheel, ctrl/⌘ + − = 0 and Safari's
-    // gesture events. The viewport meta and touch-action in index.html stop pinch and double-tap on phones.
+    // gesture events. The viewport meta and touch-action in the game's page stop pinch and double-tap on phones.
     win.addEventListener(
       'wheel',
       ev => {
