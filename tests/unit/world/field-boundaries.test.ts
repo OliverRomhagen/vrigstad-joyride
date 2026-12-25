@@ -60,6 +60,9 @@ describe('fieldBoundaries (#305)', () => {
     const l = farmland(fields(3)),
       byKey = (runs: BoundaryRun[]) => runs.sort((a, b) => (a.key < b.key ? -1 : 1));
     expect(byKey(layout({ l: [...l].reverse() }))).toEqual(byKey(layout({ l })));
+    // side by side, so each pair shares an edge that only one of the two gets a line on
+    const touching = farmland(Array.from({ length: 6 }, (_, i) => square(FIELD * i, 0, FIELD)));
+    expect(byKey(layout({ l: [...touching].reverse() }))).toEqual(byKey(layout({ l: touching })));
     expect(layout({ l: farmland([square(0, 0, 50)]) })).toEqual([]);
     expect(layout({ l: [{ k: LandUse.GRASS, p: square(0, 0, 200) }] })).toEqual([]);
     // the world's edge cuts these fields along x = -2000

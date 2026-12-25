@@ -1381,6 +1381,19 @@ describe('hedges, fences and walls round the plots', () => {
     expect(onWall).toBeGreaterThan(0.05);
     expect(boundaryKeep(body(800), touching)).toBe(1);
   });
+
+  it('slows a car in a field’s stone wall as in a plot’s, and less in a roundpole fence', () => {
+    const fields = new BoundaryIndex([
+      { kind: BoundaryKind.FIELD_WALL, p: [0, 600, 0, 500], inward: 1 },
+      { kind: BoundaryKind.ROUNDPOLE, p: [-20, 700, 20, 700], inward: 1 },
+    ]);
+    const keep = (z: number, at: BoundaryIndex) =>
+      boundaryKeep(car('volvo', 0, z, 0, CarMode.PLAYER), (x, y, r) => at.touching(x, y, r));
+    expect(keep(550, fields)).toBeCloseTo(keep(550, index));
+    expect(keep(700, fields)).toBeGreaterThan(keep(550, fields));
+    expect(keep(700, fields)).toBeLessThan(1);
+    expect(keep(800, fields)).toBe(1);
+  });
 });
 
 describe('the flat command', () => {

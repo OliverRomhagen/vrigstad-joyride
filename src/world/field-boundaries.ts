@@ -8,7 +8,15 @@ import { insideBounds } from './bounds';
 import { LandUse, ROAD_WIDTH_M, type WorldData } from './data';
 import { BoundaryKind, type BoundaryRun, distanceToLine, HEIGHT_M, lineLength, WALL_CLEAR_M } from './plot-boundaries';
 import { outlineDistance, type Plot } from './plots';
-import { type Bounds, pointInPolygon, polygonArea, polygonBounds, segmentDistance, signedPolygonArea } from './polygon';
+import {
+  type Bounds,
+  pointInPolygon,
+  polygonArea,
+  polygonBounds,
+  segmentDistance,
+  signedPolygonArea,
+  vertexCentre,
+} from './polygon';
 import { hash01 } from './random';
 import type { RoadNetwork } from './roads';
 
@@ -140,8 +148,12 @@ export function fieldBoundaries({
     x > b.x0 - m && x < b.x1 + m && z > b.z0 - m && z < b.z1 + m;
   const houseM = WALL_CLEAR_M[BoundaryKind.FIELD_WALL];
 
-  for (const { k, p: field } of data.l) {
-    if (k !== LandUse.FARMLAND || polygonArea(field) < FIELD_MIN_M2) continue;
+  // the first of two fields that share an edge gets the line on it, so they are taken by where they lie, not by data order
+  const fields = data.l
+    .filter(({ k, p }) => k === LandUse.FARMLAND && polygonArea(p) >= FIELD_MIN_M2)
+    .map(({ p }) => ({ p, ...vertexCentre(p) }))
+    .sort((a, b) => a.x - b.x || a.z - b.z);
+  for (const { p: field } of fields) {
     const inward = signedPolygonArea(field) > 0 ? 1 : -1,
       ring = [...field, field[0], field[1]],
       before = out.length,

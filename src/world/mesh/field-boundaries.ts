@@ -1,8 +1,8 @@
-import '../three-legacy';
+import '#world/three-legacy';
 import * as THREE from 'three';
-import type { BoundaryRun } from '../plot-boundaries';
-import { arcLengths, pointAtArc } from '../polyline';
-import { hashInts } from '../random';
+import type { BoundaryRun } from '#world/plot-boundaries';
+import { arcLengths, pointAtArc } from '#world/polyline';
+import { hashInts } from '#world/random';
 
 // The models of what stands along the fields (#305): a dry stone wall and a roundpole fence (gärdsgård), built facet by
 // facet into the boundaries' chunk meshes (plot-boundaries.ts). One flat colour a facet, so each reads as a stone or a
