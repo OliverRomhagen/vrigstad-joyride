@@ -30,7 +30,10 @@ export const GunBarrel = {
 } as const;
 export type GunBarrel = (typeof GunBarrel)[keyof typeof GunBarrel];
 
-/** The glass the paintballs wait in, on the body's deck; the minigun's wait in an ammo can instead. */
+/**
+ * The glass the paintballs wait in, on the body's feed mount (render/gun-models.ts); the minigun's wait in an ammo can
+ * instead.
+ */
 export const GunFeed = { TUBE: 'tube', JAR: 'jar', JAM_JAR: 'jam-jar', AMMO_CAN: 'ammo-can' } as const;
 export type GunFeed = (typeof GunFeed)[keyof typeof GunFeed];
 
