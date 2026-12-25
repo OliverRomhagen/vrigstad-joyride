@@ -668,7 +668,6 @@ describe('a knock', () => {
   it('sits people down only from a heavy gun, never from the Pickadoll, even on the head', () => {
     expect(knocksDown(push(WeaponId.PICKADOLL) * 1.5)).toBe(false); // a headshot pushes half as hard again
     expect(knocksDown(push(WeaponId.MINIGUN))).toBe(false);
-    expect(knocksDown(push(WeaponId.KNALLEN))).toBe(true);
     expect(knocksDown(push(WeaponId.ALGSTUDSARE))).toBe(true);
   });
 });

@@ -290,7 +290,6 @@ const GUN_M: Record<WeaponId, readonly [number, number]> = {
   [WeaponId.HAGELBOSSA]: [0.65, 0.09],
   [WeaponId.MINIGUN]: [0.75, 0.17],
   [WeaponId.GULDARTPUFFRA]: [0.5, 0.05],
-  [WeaponId.KNALLEN]: [0.36, 0.09], // a long barrel
   [WeaponId.LUFTGEVAR]: [0.95, 0.05],
   [WeaponId.ALGSTUDSARE]: [1.1, 0.07],
   [WeaponId.TYSTA_TORA]: [1.42, 0.07], // the Älgstudsare with a suppressor (its look: gunLook, in PickadollDeps)

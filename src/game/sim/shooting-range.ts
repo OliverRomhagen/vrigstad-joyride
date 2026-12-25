@@ -38,7 +38,7 @@ export const TARGET = {
   boardKg: 4, // plywood
 };
 /**
- * Only a hit that pushes this hard knocks a target over: the Knallen's, the Älgstudsare's, a grenade's (N·s). A lighter
+ * Only a hit that pushes this hard knocks a target over: the Älgstudsare's, a grenade's (N·s). A lighter
  * one leaves its mark on the board, so you can see where you hit, and the target stays up for the next shot.
  */
 export const TARGET_FALL_NS = 100;
