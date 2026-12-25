@@ -60,7 +60,8 @@ export function drawOutbuildingDoor(
     foot = Math.min(...ends) - FOOT_SINK_M,
     ground = Math.max(...ends),
     top = ground + heightM,
-    pick = (choices: readonly THREE.Color[]) => choices[Math.floor(roll * choices.length)],
+    // stirred, as the front doors' is: the roll itself sets a loading door's width, which the colour shouldn't give away
+    pick = (choices: readonly THREE.Color[]) => choices[Math.floor(roll * 997) % choices.length],
     OUT: Corner = [nx, 0, nz],
     at = (s: number, k: number, y: number): Corner => [x + ux * s + nx * k, y, z + uz * s + nz * k],
     // an upright rectangle from s0 to s1 along the wall and y0 to y1 up, k out from it

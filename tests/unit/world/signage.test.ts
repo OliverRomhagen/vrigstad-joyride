@@ -18,7 +18,12 @@ import {
 } from '#world/buildings';
 import { BuildingKind, LandUse, type Poi, PoiKind, PoiMatch, type Road, RoadClass, RoadUse } from '#world/data';
 import { Heightfield } from '#world/heightfield';
-import { OUTBUILDING_FRAME_M, type OutbuildingDoor, outbuildingDoors } from '#world/outbuilding-doors';
+import {
+  OUTBUILDING_FRAME_M,
+  type OutbuildingDoor,
+  OutbuildingDoorKind,
+  outbuildingDoors,
+} from '#world/outbuilding-doors';
 import { RoadNetwork } from '#world/roads';
 import { planShopfronts, planSigns, SHOP_MARGIN_M, SHOPFRONT_H_M, signFor } from '#world/signage';
 import { makeWorld } from './fixture';
@@ -217,7 +222,11 @@ describe('planSigns', () => {
         roads = new RoadNetwork(data, field),
         doors: OutbuildingDoor[] = [];
       forEachBuilding(data, field, (shape, i) => doors.push(...(outbuildingDoors(data, roads)(shape, i) ?? [])));
-      expect(doors.map(d => d.kind)).toEqual(['loading', 'loading', 'personnel']);
+      expect(doors.map(d => d.kind)).toEqual([
+        OutbuildingDoorKind.LOADING,
+        OutbuildingDoorKind.LOADING,
+        OutbuildingDoorKind.PERSONNEL,
+      ]);
       const signs = planSigns(data, field, roads);
       expect(signs).toHaveLength(2);
       for (const s of signs)
@@ -225,7 +234,7 @@ describe('planSigns', () => {
           const isOver = s.y - s.h / 2 >= d.heightM + OUTBUILDING_FRAME_M,
             isBeside = Math.abs(s.x - d.x) >= s.w / 2 + d.widthM / 2 + OUTBUILDING_FRAME_M;
           expect(isOver || isBeside).toBe(true);
-          if (d.kind === 'loading' && !isBeside) expect(over).toBe(true); // the lower door for people can have the sign over it
+          if (d.kind === OutbuildingDoorKind.LOADING && !isBeside) expect(over).toBe(true); // the lower door for people can have the sign over it
         }
     }
   });

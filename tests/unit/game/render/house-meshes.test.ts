@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { HouseMeshes, type HouseMeshOptions } from '#game/render/house-meshes';
+import { drawOutbuildingDoor } from '#game/render/outbuilding-door-mesh';
 import { WORLD_CHUNK_M } from '#world/chunks';
 import { BuildingKind, type WorldData } from '#world/data';
 import { rotateFootprint } from '#world/edits';
@@ -128,6 +129,22 @@ describe('HouseMeshes', () => {
         );
         expect(hex.filter(h => colours.has(h))).toHaveLength(1);
       }
+    });
+    it("don't give a loading door's width away by its colour, though one roll sets both", () => {
+      const loading = { ...door, kind: OutbuildingDoorKind.LOADING },
+        leafOf = (roll: number) => {
+          const drawnIn = new Set<string>();
+          drawOutbuildingDoor(
+            (_x, _y, _z, c) => drawnIn.add(c.getHexString()),
+            loading,
+            col('#ffffff'),
+            roll,
+            () => 0,
+          );
+          return ['#7f8c7c', '#8b8f91'].findIndex(h => drawnIn.has(col(h).getHexString()));
+        };
+      for (const from of [0, 0.5]) // the narrow half, then the wide one
+        expect(new Set([0.03, 0.11, 0.19, 0.27, 0.35, 0.43].map(r => leafOf(from + r)))).toEqual(new Set([0, 1]));
     });
     it('are left out of a safehouse, and of a building the game draws itself', () => {
       expect(shellColours(garage({ noDoorAt: [{ x: 5, z: 5 }] })).has(glass)).toBe(false);
