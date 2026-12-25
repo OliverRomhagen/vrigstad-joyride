@@ -4,6 +4,7 @@ import { DMG_MAX } from '#game/health';
 import { type DriveHost, makeRapierDrive, type RapierDeps } from '#game/rapier-drive';
 import { PART_SLOTS } from '#game/sim/car-part-types';
 import { STEP_S } from '#game/sim/fixed-step';
+import { limitYawRate, yawRate } from '#game/sim/handling';
 import { newSegmentHit, PhysicsWorld, type PhysicsWorldOptions, type Rapier } from '#game/sim/physics-world';
 import { RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
 import { noMods } from '#game/sim/upgrades';
@@ -85,6 +86,32 @@ function turnRadius(rig: Rig, c: Car) {
     v = c.v;
   run(rig, c, 0.15, 0.6, 0.5);
   return v / ((c.h - h0) / 0.5);
+}
+
+// Drives the car at full throttle into a long wall that crosses its path `angleRad` off square, so it glances off with a
+// spin, with physics.drive.assist-after-crash at `holdS`; then coasts for `coastS`, steering straight. The car's turn
+// over the coast (rad), and the rig and car to carry on with.
+function glanceOffWall(angleRad: number, holdS: number, coastS: number) {
+  RAPIER_DRIVE.ASSIST_AFTER_CRASH_S = holdS;
+  const host = makeHost(),
+    wall = host.world.createRigidBody(
+      R.RigidBodyDesc.fixed()
+        .setTranslation(0, 1, -30)
+        .setRotation({ x: 0, y: Math.sin(angleRad / 2), z: 0, w: Math.cos(angleRad / 2) }),
+    );
+  host.world.createCollider(R.ColliderDesc.cuboid(20, 1, 0.5), wall);
+  let hits = 0;
+  const drive = makeRapierDrive(R, host, { ...wide, crash: () => hits++ }),
+    rig = { drive, host },
+    c = car();
+  for (let i = 0; i < 6 * 60 && hits === 0; i++) tick(rig, c, 1, 0, false);
+  drive.readBack();
+  const h0 = c.h;
+  for (let i = 0; i < coastS * 60; i++) {
+    tick(rig, c, 0, 0, false);
+    drive.readBack();
+  }
+  return { turned: c.h - h0, hits, rig, c };
 }
 
 describe('rapier drive', () => {
@@ -280,7 +307,7 @@ describe('rapier drive', () => {
     expect(remade.slip).toBeCloseTo(kept.slip, 3);
   });
 
-  it("brakes as hard as its tyres grip, short of drive()'s brake", () => {
+  it("brakes about as hard as drive()'s brake, as its tyres grip harder along the wheel", () => {
     const rig = makeRig(wide),
       c = car();
     for (let i = 0; i < 3000 && c.v < 15; i++) tick(rig, c, 1, 0, false);
@@ -289,9 +316,9 @@ describe('rapier drive', () => {
     let steps = 0;
     for (; steps < 600 && c.v > 1; steps++) tick(rig, c, 0, 0, true);
     const decel = (from - c.v) / (steps * STEP_S);
-    // the tyres hold it at their peak, about mu × g (1.45 × 9.81 ≈ 14 m/s²): firmer than a locked wheel, softer than 21
-    expect(decel).toBeGreaterThan(12);
-    expect(decel).toBeLessThan(DRIVING.BRAKE_MS2);
+    // the tyres hold it at their peak along the wheel, BRAKE_GRIP_ALONG past what they grip across: about drive()'s 21
+    expect(decel).toBeGreaterThan(0.85 * DRIVING.BRAKE_MS2);
+    expect(decel).toBeLessThan(1.15 * DRIVING.BRAKE_MS2);
   });
 
   it('brakes as hard at any mass', () => {
@@ -318,6 +345,32 @@ describe('rapier drive', () => {
       RAPIER_DRIVE.MASS_KG = mass;
       RAPIER_DRIVE.generation++;
     }
+  });
+
+  it('drives on the ground as drawn in the shared world, where it stands above the terrain, as a bridge deck (#2166)', () => {
+    // flat terrain sampled every 5 m, and the ground as drawn 2 m over it, as on a deck the terrain doesn't have
+    const heightfield: PhysicsWorldOptions['heightfield'] = {
+      nx: 41,
+      nz: 41,
+      sampleCoordX: i => -100 + i * 5,
+      sampleCoordZ: j => -100 + j * 5,
+      sampleHeight: () => 0,
+      heightAt: () => 0,
+    };
+    const w = new PhysicsWorld(R, { data: makeWorld({}), heightfield, groundAt: () => 2, props: [] }),
+      drive = makeRapierDrive(R, w, { ...flat, heightAt: () => 2 }),
+      c = car();
+    let lowest = Infinity;
+    for (let i = 0; i < 3 * 60; i++) {
+      drive.step(c, 1, 0, false, STEP_S);
+      w.follow([c], null, c, c);
+      w.step();
+      drive.readBack();
+      if (i > 30) lowest = Math.min(lowest, drive.poseOf(c)?.position.y ?? -Infinity);
+    }
+    expect(c.z).toBeLessThan(-20); // driven past the patch it started on, which moves with it
+    expect(lowest).toBeGreaterThan(1.8); // on the deck, its wheels at most a sag below it, not down on the terrain
+    w.dispose();
   });
 
   it('knocks over a mailbox in the shared world, rather than bouncing off it', () => {
@@ -510,6 +563,91 @@ describe('rapier drive', () => {
     expect(half).toBeGreaterThan(now);
   });
 
+  it('stands on the road, not into it: its model rests on the ground at whatever its springs carry', () => {
+    const stiffness = RAPIER_DRIVE.SUSPENSION_STIFFNESS;
+    try {
+      for (const k of [24, 40]) {
+        RAPIER_DRIVE.SUSPENSION_STIFFNESS = k;
+        const rig = makeRig(),
+          c = car();
+        // while it settles onto its springs, just placed (a slow follow of them drew it 6 cm into the road here) ...
+        for (const s of [0.1, 0.2]) {
+          run(rig, c, 0, 0, s);
+          expect(Math.abs(rig.drive.poseOf(c)?.position.y ?? Number.NaN)).toBeLessThan(0.015);
+        }
+        // ... and once settled: drawn with its springs at full length, it stood 7.7 cm into the road
+        run(rig, c, 0, 0, 3);
+        expect(Math.abs(rig.drive.poseOf(c)?.position.y ?? Number.NaN)).toBeLessThan(0.01);
+        expect(rig.drive.wheelLifts(c)?.every(l => Math.abs(l) < 0.005)).toBe(true);
+      }
+    } finally {
+      RAPIER_DRIVE.SUSPENSION_STIFFNESS = stiffness;
+    }
+  });
+
+  it('its wheels are drawn where its springs put them: the outside ones up and the inside ones down in a turn', () => {
+    const rig = makeRig(wide),
+      c = car();
+    c.v = 15;
+    run(rig, c, 0.4, 0, 2); // settled on its springs first
+    run(rig, c, 0.4, 1, 1.5); // a right turn: the left side is the outside
+    const [fl, fr, rl, rr] = rig.drive.wheelLifts(c) ?? [];
+    expect(Math.min(fl ?? 0, rl ?? 0)).toBeGreaterThan(0.002);
+    expect(Math.max(fr ?? 0, rr ?? 0)).toBeLessThan(-0.002);
+    expect(rig.drive.wheelLifts(car())).toBeNull(); // not this body's car
+  });
+
+  it('its anti-roll bar leans it less in a turn, and its lean is gone soon after, rather than floating behind it', () => {
+    const bar = RAPIER_DRIVE.ANTI_ROLL,
+      leans = (k: number) => {
+        RAPIER_DRIVE.ANTI_ROLL = k;
+        const rig = makeRig(wide),
+          c = car(),
+          roll = () => {
+            const q = rig.drive.poseOf(c)?.rotation ?? { x: 0, y: 0, z: 0, w: 1 };
+            return Math.abs(Math.asin(Math.max(-1, Math.min(1, 2 * (q.x * q.y + q.w * q.z)))));
+          };
+        c.v = 20;
+        run(rig, c, 0.4, 0, 1);
+        run(rig, c, 0.4, 1, 1);
+        const lean = roll();
+        run(rig, c, 0.4, 0, 0.5);
+        return { lean, after: roll() };
+      };
+    try {
+      const without = leans(0),
+        withBar = leans(5);
+      expect(withBar.lean).toBeLessThan(0.85 * without.lean);
+      // a lean to see (about 1.4°), and under a third of it half a second after the turn: at the old damping of 10, half was
+      expect(withBar.lean).toBeGreaterThan(0.015);
+      expect(withBar.after).toBeLessThan(0.3 * withBar.lean);
+    } finally {
+      RAPIER_DRIVE.ANTI_ROLL = bar;
+    }
+  });
+
+  it('off a 40 cm drop at 50 km/h, its body stays off the road rather than sinking to its springs’ cap', () => {
+    const host = makeHost(),
+      slab = host.world.createRigidBody(R.RigidBodyDesc.fixed());
+    host.world.createCollider(R.ColliderDesc.cuboid(50, 0.2, 50).setTranslation(0, 0.2, 30), slab); // z > −20 stands 0.4 m up
+    const ground = (z: number) => (z > -20 ? 0.4 : 0),
+      drive = makeRapierDrive(R, host, { ...wide, heightAt: (_x, z) => ground(z) }),
+      rig = { drive, host },
+      c = car();
+    c.v = 14;
+    let deepest = 0;
+    for (let i = 0; i < 4 * 60; i++) {
+      tick(rig, c, 0.4, 0, false);
+      drive.readBack();
+      const y = drive.poseOf(c)?.position.y ?? Number.NaN;
+      // past the drop's edge, with every wheel down on the low ground
+      if (c.z < -24) deepest = Math.max(deepest, ground(c.z) - y);
+    }
+    expect(c.z).toBeLessThan(-40); // it went off the edge and on
+    // capped at about twice a wheel's standing load, the springs let it sink 16 cm into the road
+    expect(deepest).toBeLessThan(0.08);
+  });
+
   it('a long slide charges a turbo that fires when Space is let go, as in drive()', () => {
     const rig = makeRig(wide),
       c = car();
@@ -607,6 +745,106 @@ describe('rapier drive', () => {
     expect(slip).toBeLessThan(0.15);
     expect(turned).toBeLessThan((120 * Math.PI) / 180);
     expect(c.v).toBeGreaterThan(0);
+  });
+
+  it("turns in about as quickly as drive(), and as far: a full lock at 30 km/h reaches 90% of drive()'s turn within 0.45 s", () => {
+    const rig = makeRig(wide),
+      c = car();
+    c.T.handling.steerResponseS = 0.13; // the Volvo's
+    for (let i = 0; i < 3000 && c.v < 30 / 3.6; i++) tick(rig, c, 1, 0, false);
+    const yaws: number[] = [];
+    for (let i = 0; i < 120; i++) {
+      const h = c.h;
+      tick(rig, c, 0.35, 1, false);
+      rig.drive.readBack();
+      yaws.push(Math.atan2(Math.sin(c.h - h), Math.cos(c.h - h)) / STEP_S);
+    }
+    const asked = yawRate(c.v, 1, c.T.handling.wheelbaseM), // drive()'s turn at full lock
+      steady = yaws.slice(90).reduce((a, b) => a + b, 0) / 30,
+      t90 = yaws.findIndex(y => y > 0.9 * asked) * STEP_S;
+    expect(t90).toBeGreaterThan(0); // it gets there
+    expect(t90).toBeLessThan(0.45); // measured 0.43 s; the tyres alone (physics.drive.steer-assist 0) take 0.82 s
+    expect(steady).toBeGreaterThan(0.95 * asked); // measured 2% less; the tyres alone turn 8% less
+  });
+
+  it('a slide begun by a tap of Space mid-corner settles once it is let go, with the steering and throttle held', () => {
+    const rig = makeRig(wide),
+      c = car();
+    for (let i = 0; i < 3000 && c.v < 50 / 3.6; i++) tick(rig, c, 1, 0, false);
+    for (let i = 0; i < 15; i++) tick(rig, c, 0.5, 1, false);
+    for (let i = 0; i < 18; i++) tick(rig, c, 0.5, 1, true); // braking into the bend with Space starts a slide
+    let most = 0;
+    for (let i = 0; i < 120; i++) {
+      tick(rig, c, 1, 1, false);
+      most = Math.max(most, Math.abs(c.slip));
+      if (i >= 60) expect(Math.abs(c.slip)).toBeLessThan(0.3); // settled within a second: it spun round before
+    }
+    expect(most).toBeLessThan(DRIVING.DRIFT_MAX_SLIP);
+    expect(upright(rig, c)).toBeGreaterThan(0.9);
+  });
+
+  it('a turbo fired out of a donut pushes the car on while it straightens, rather than being spent in the slide', () => {
+    const { rig, c } = slide(10, 4, () => 1); // charged past an orange spark
+    tick(rig, c, 1, 0, false); // Space let go: the turbo fires
+    rig.drive.readBack();
+    expect(c.boost).toBeGreaterThan(0);
+    const from = c.v;
+    for (let i = 0; i < 60; i++) tick(rig, c, 1, 0, false);
+    rig.drive.readBack();
+    expect(c.v).toBeGreaterThan(from + 8); // it fell to a crawl before
+  });
+
+  it('slid sideways into a curb, it stays on its wheels, its push at the tyres raised toward its centre of mass', () => {
+    const heightfield: PhysicsWorldOptions['heightfield'] = {
+      nx: 41,
+      nz: 41,
+      sampleCoordX: i => -100 + i * 5,
+      sampleCoordZ: j => -100 + j * 5,
+      sampleHeight: () => 0,
+      heightAt: () => 0,
+    };
+    const curb = (x: number) => (x > 3 ? 0.15 : 0), // a 15 cm curb along x = 3, as the ground as drawn has one
+      w = new PhysicsWorld(R, { data: makeWorld({}), heightfield, groundAt: curb, props: [] }),
+      drive = makeRapierDrive(R, w, { ...wide, heightAt: curb }),
+      c = car();
+    c.x = 1.6;
+    c.vh = Math.PI / 2; // nose north, going east at 16 m/s
+    c.v = 16;
+    let least = 1;
+    for (let i = 0; i < 180; i++) {
+      drive.step(c, 0, 0, false, STEP_S);
+      w.follow([c], null, c, c);
+      w.step();
+      drive.readBack();
+      const q = drive.poseOf(c)?.rotation;
+      if (q) least = Math.min(least, 1 - 2 * (q.x * q.x + q.z * q.z));
+    }
+    expect(least).toBeGreaterThan(Math.cos((15 * Math.PI) / 180)); // it tipped 27° with the push at the ground
+    w.dispose();
+  });
+
+  it('full throttle on a road settles at its top speed, as the throttle adds nothing past it', () => {
+    const rig = makeRig(wide),
+      c = car();
+    c.T.max = 20; // reached well inside the test's ground, from its south side
+    c.z = 180;
+    run(rig, c, 1, 0, 12);
+    rig.drive.readBack();
+    expect(c.v).toBeGreaterThan(0.97 * c.T.max);
+    expect(c.v).toBeLessThan(1.02 * c.T.max); // the engine alone settled 11% over it
+  });
+
+  it('a turbo fired rolling backwards pushes the car forward, as drive() adds it to the speed forward', () => {
+    const { rig, c } = slide(10, 4, () => 1);
+    const drive = rig.drive as unknown as { boost: number };
+    run(rig, c, -1, 0, 3); // braked and backing up
+    rig.drive.readBack();
+    expect(c.v).toBeLessThan(-1);
+    const from = c.v;
+    drive.boost = 1;
+    for (let i = 0; i < 20; i++) tick(rig, c, 0, 0, false);
+    rig.drive.readBack();
+    expect(c.v).toBeGreaterThan(from + 2);
   });
 
   it('a slide at 20 m/s runs wider but never past its slip cap', () => {
@@ -810,6 +1048,41 @@ describe('rapier drive', () => {
       const [first] = hits;
       expect(first.impact).toBeGreaterThan(first.before * 0.9);
       expect(first.impact).toBeLessThan(first.before * 1.2); // measured: 1.06 whole, 1.14 one corner
+    }
+  });
+
+  it("glanced off a wall, it keeps the hit's spin: the steering assist holds off, then comes back", () => {
+    const holdS = RAPIER_DRIVE.ASSIST_AFTER_CRASH_S;
+    try {
+      // 0.3 s after the hit: about the turn it makes with the assist held off for good, where the assist at once took a
+      // third of it (measured: 0.39 rad held off, 0.42 never back, 0.25 at once)
+      const held = glanceOffWall(1, holdS, 0.3),
+        never = glanceOffWall(1, 100, 0.3),
+        atOnce = glanceOffWall(1, 0, 0.3);
+      expect(held.hits).toBeGreaterThan(0);
+      expect(held.turned).toBeGreaterThan(0.85 * never.turned);
+      expect(atOnce.turned).toBeLessThan(0.75 * held.turned);
+      // past the hold the assist is back: a full lock turns in as quickly as a car never hit (0.45 s, above), where with
+      // it still held off the tyres alone take twice as long (measured: 0.25 s, against 0.55 s)
+      const turnIn = (holdFor: number) => {
+        const { rig, c } = glanceOffWall(1.2, holdFor, holdS + 0.2),
+          yaws: number[] = [];
+        for (let i = 0; i < 60; i++) {
+          const h = c.h;
+          tick(rig, c, 0.35, 1, false);
+          rig.drive.readBack();
+          yaws.push((c.h - h) / STEP_S);
+        }
+        const asked = limitYawRate(yawRate(c.v, 1, c.T.handling.wheelbaseM), c.v, DRIVING.LAT_MAX_MS2);
+        return yaws.findIndex(y => y > 0.9 * asked) * STEP_S;
+      };
+      const back = turnIn(holdS),
+        stillHeld = turnIn(100);
+      expect(back).toBeGreaterThan(0);
+      expect(back).toBeLessThan(0.45);
+      expect(stillHeld).toBeGreaterThan(back + 0.15);
+    } finally {
+      RAPIER_DRIVE.ASSIST_AFTER_CRASH_S = holdS;
     }
   });
 

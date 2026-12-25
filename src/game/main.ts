@@ -90,7 +90,7 @@ import { treeSpots } from '#world/trees';
 import { layoutShore } from '#world/shore';
 import { Water } from '#world/water';
 import { WaterBodies } from '#world/water-shapes';
-import { type Car, CarMode, Fleet, newCar, ON_ROAD_M, RAM_MS, registerFlatTyreCommand, TURBO_AT } from './cars';
+import { type Car, CarMode, Fleet, newCar, ON_ROAD_M, RAM_MS, registerFlatTyreCommand, TURBO_AT, WET_SINK_M } from './cars';
 import { LightsMode, lampState, lampsOff, lightLevel, lightsModeOf } from './car-lamps';
 import { CarBeams } from './render/car-beams';
 import { CarGlow } from './render/car-glow';
@@ -441,13 +441,12 @@ setUpRenderer(renderer, drawPixelRatio);
 const { scene, camera, hemi, sun, skyDome } = buildStage(coarse, location.search);
 const maxAnisotropy = gpu ? gpu.maxAnisotropy : renderer.capabilities.getMaxAnisotropy();
 
-// the Rapier car's drive, in the shared world, once its code and the world have loaded (?lab=rapier-drive); roadLift is set below, once the ground is known
+// the Rapier car's drive, in the shared world, once its code and the world have loaded (?lab=rapier-drive)
 let rapierDrive: RapierDrive | null = null;
 // the Rapier car's drive while the shared world runs: once that world has stopped after an error, the drive goes and
 // the car is back on drive(), rather than reading a body that never moves again
 const liveRapierDrive = () => (rapierDrive && !rapierLab?.world ? (rapierDrive = null) : rapierDrive);
 const towPull = { ax: 0, az: 0 }; // Entrahaken's tow pulling the car you drive (m/s²; ?character=kaparen, #1494), set by the weapons, applied in each step
-let roadLift = (_x: number, _z: number) => 0;
 if (lab.on('hello')) console.info('Lab: hello is on.'); // the smallest gate, for trying the flags
 
 // ---------- film grain: ISO 800 grain over the whole page, title screen and menus included (src/game/presentation/, #2172) ----------
@@ -527,7 +526,6 @@ let streetIndex: StreetscapeIndex | null = null;   // the streetscape's walkable
 // what people, cats and cars stand on: the road, or the curb, pavement or parking area above it
 let floorAt: (x: number, z: number) => number | null = () => null;   // Skroten's workshop floor, set once its yard is laid out further down
 const groundAt = (x: number, z: number) => { const f = floorAt(x, z); if (f !== null) return f; const g = roads.groundAt(x, z), s = streetIndex && streetIndex.surfaceAt(x, z), k = raceTrack.surfaceAt(x, z); let top = s !== null && s > g ? s : g; if (k !== null && k > top) top = k; return top; };
-roadLift = (x, z) => groundAt(x, z) - hAt(x, z); // the physics ground is the terrain: a road stands above it
 const roadRibbons = addRoadRibbons(scene, roads, heightfield, maxAnisotropy, bridges);
 
 await step(LoadPartId.WATER);
@@ -591,7 +589,7 @@ await step(LoadPartId.VILLAGE);
 // ---------- cars ----------
 // the rules (driving, traffic, the parked cars) are in src/game/cars.ts; the meshes in src/game/render/car-meshes.ts
 // the getters are read when they are used, so they can name things declared further down
-const bodyMotion = new BodyMotion(c => carMeshes.rideY(c as RenderedCar), c => calmMotion.matches && cockpit.inside && (c as RenderedCar) === game.pcar); // carMeshes, calmMotion and cockpit are made below, before the first frame asks
+const bodyMotion = new BodyMotion(c => carMeshes.rideY(c as RenderedCar), c => calmMotion.matches && cockpit.inside && (c as RenderedCar) === game.pcar, c => liveRapierDrive()?.drives(c as RenderedCar) ?? false); // carMeshes, calmMotion and cockpit are made below, before the first frame asks; the Rapier car sways with its body
 // car lights (#304, src/game/car-lamps.ts): brake, reversing and dipped lights by day, hazards on a wreck, and full lights and a glow in the dark
 // ?lights=on|off forces the dark or the day for the cars' lamps and the lit windows, never the street lamps, which the rules read; dark is lightLevel's, set once a frame in updateLights; the procedural lamps and the glow are updated in updateBodies, once traffic has moved, so the glow doesn't trail a frame behind
 const lightsMode = lightsModeOf(dayQs.get('lights'));
@@ -616,15 +614,19 @@ const flakeWarmer = new FlakeWarmer({ renderer, scene, camera, standInGeo: carGe
 const _flip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
 const _q = new THREE.Quaternion();
 const _viewSize = new THREE.Vector2();   // the view's CSS size, as the loop last set it on resize: read from the renderer, not the canvas, so a frame forces no layout
+let liftedCar: Car | null = null;   // the car whose wheels its Rapier body's springs move, to put them back once it has none
 function placeCarMesh(c: Car, turn = 0, at?: Readonly<Pose>, wheels = false) {
   carMeshes.placeCar(c as RenderedCar, turn, at, wheels); // the turntable, the respray and the wheels, as for any car
   const pose = turn ? null : liveRapierDrive()?.drawnPose(c, loop.alpha); // a Rapier-driven car is drawn between its body's last two steps, as the camera follows it
-  if (!pose) return;
+  if (!pose) { if (c === liftedCar) { vehicleVisuals.liftWheels(meshed(c), null); liftedCar = null; } return; }
+  if (liftedCar && liftedCar !== c) vehicleVisuals.liftWheels(meshed(liftedCar), null); // the body moved to another car: the last one's wheels go back
+  vehicleVisuals.liftWheels(meshed(c), liveRapierDrive()?.wheelLifts(c, loop.alpha) ?? null); // each tyre on the road where its spring has it, under the body
+  liftedCar = c;
   const { position: p, rotation: r } = pose;
   _q.set(r.x, r.y, r.z, r.w);
   const m = (c as RenderedCar).mesh;
   m.quaternion.copy(_q).multiply(_flip);
-  m.position.set(p.x, p.y + roadLift(p.x, p.z), p.z);
+  m.position.set(p.x, p.y, p.z); // its body stands on the ground as drawn, and in water on the bed (PhysicsWorld.followDrivenGround)
 }
 const placeCar = placeCarMesh;
 // every car has its meshes: addCar attaches them before the Fleet holds it, so the sim's Car is a RenderedCar here
@@ -636,7 +638,7 @@ function addCar(type: CarType, x: number, z: number, h: number, mode: CarMode, a
   return fleet.add(carMeshes.attach(newCar(type, x, z, h, mode, T, colour ?? pick(newCarPaints(T)), assetId ?? null), assetId ?? undefined));
 }
 function rammedPolice(c: Car) { if (c === game.pcar && game.ramCool <= 0) { game.ramCool = 6; wanted.addStar(pickLine(WANTED_LINES) + ' Ramming a police car. That will not help.', RadioEvent.RAMMED); } }   // c hit a police car fast: a star, if c is yours, once in 6 s
-function removeCar(c: Car) { liveRapierDrive()?.remove(c); carMeshes.detach(meshed(c)); fleet.remove(c); }
+function removeCar(c: Car) { if (c === liftedCar) liftedCar = null; liveRapierDrive()?.remove(c); carMeshes.detach(meshed(c)); fleet.remove(c); }
 let boundaryIndex: BoundaryIndex | null = null;   // the hedges, fences and walls cars drive into, once the plots are laid out further down (#401)
 // c hit o, or a wall, at `impact` m/s, touching at `at`: the damage, and what you hear and feel; the glass is heard breaking when the hit cracks it
 function crashCar(c: Car, o: Car | null, impact: number, at: { x: number; z: number }) { const cracks = crackLevel(c.dmg) + (o ? crackLevel(o.dmg) : 0); crashes.crash(c, o, impact); impactSound.crash(c, o, impact, at, crackLevel(c.dmg) + (o ? crackLevel(o.dmg) : 0) > cracks); }
@@ -1420,7 +1422,7 @@ let rapierLab: RapierLabState | null = null;
 // a fence that failed to build leaves Rapier with no panels, not off for everyone
 const NO_FENCES: Pick<PlotBoundaries, 'panels' | 'detach' | 'reattach'> = { panels: [], detach: () => null, reattach: () => false };
 // build mode rebuilds the furniture draw on each edit, so Rapier asks for the current one each time
-const startRapier = () => loader.track(LoadPartId.COLLISION, COLLISION_PART, simulated(loadingSimulation.physics).then(() => fencesBuilt.catch(() => NO_FENCES)).then(fences => startRapierLab({ scene, data: D, heightfield, groundAt, placements: furniture.layout.placements, furniture: { detach: (...a) => furniture.draw.detach(...a), reattach: (...a) => furniture.draw.reattach(...a) }, fences, yard,
+const startRapier = () => loader.track(LoadPartId.COLLISION, COLLISION_PART, simulated(loadingSimulation.physics).then(() => fencesBuilt.catch(() => NO_FENCES)).then(fences => startRapierLab({ scene, data: D, heightfield, groundAt, inWater, railings: lab.on('rapier-drive') ? bridges.railingWalls() : [], decks: bridges, placements: furniture.layout.placements, furniture: { detach: (...a) => furniture.draw.detach(...a), reattach: (...a) => furniture.draw.reattach(...a) }, fences, yard,
   cars, people: crowd.npcs, player, inCar: () => game.inCar, playerCar: () => game.pcar, addStepUpdate: (update, section) => loop.addStepUpdate(update, section), addFrameUpdate: (update, section) => loop.addFrameUpdate(update, section), knockDown: (id, down) => streetLamps.knockDown(id, down), knockedOver: (what, x, z) => impactSound.propDown(what, x, z),
   fenceDown: (k, down) => { if (down) boundaryIndex?.knockOff(k, fences.panels[k]); else boundaryIndex?.putBack(k); } })), COLLISION_FAILED).then(s => {
   rapierLab = s;
@@ -1429,7 +1431,7 @@ const startRapier = () => loader.track(LoadPartId.COLLISION, COLLISION_PART, sim
     Promise.all([import('./rapier-drive'), loadRapier()])   // the Rapier the shared world loaded, not a second copy
       .then(([m, { R }]) => {
         const host = rapierLab?.world;
-        if (host) rapierDrive = m.makeRapierDrive(R, host, { heightAt: hAt, bounds: BOUNDS, surfaceAt: (x, z) => surfaceUnder(x, z), onTrack: (x, z) => raceTrack.onTrack(x, z), onRoad: (x, z) => roads.nearestRoad(x, z).d < ON_ROAD_M, inWater, crash: (c, hit, impact, at, speed) => { const o = cars.find(o => o === hit) ?? null; crashCar(c, o, impact, at); if (o?.mode === CarMode.POLICE && speed > RAM_MS) rammedPolice(c); } });   // the tyres grip on what is laid under them, paving or a car park, as the tyre sound hears it, not grass off every carriageway
+        if (host) rapierDrive = m.makeRapierDrive(R, host, { heightAt: (x, z) => groundAt(x, z) - (inWater(x, z) ? WET_SINK_M : 0), bounds: BOUNDS, surfaceAt: (x, z) => surfaceUnder(x, z), onTrack: (x, z) => raceTrack.onTrack(x, z), onRoad: (x, z) => roads.nearestRoad(x, z).d < ON_ROAD_M, inWater, crash: (c, hit, impact, at, speed) => { const o = cars.find(o => o === hit) ?? null; crashCar(c, o, impact, at); if (DEV) console.info(`Rapier car hit ${rapierDrive?.touched.join(', ') || 'nothing it touches'} at ${impact.toFixed(1)} m/s: ?at=${at.x.toFixed(1)},${at.z.toFixed(1)}`); if (o?.mode === CarMode.POLICE && speed > RAM_MS) rammedPolice(c); } });   // the tyres grip on what is laid under them, paving or a car park, as the tyre sound hears it, not grass off every carriageway
         // after the shared world's own step update, which joined the loop before this: the car takes the body's new pose in the same step
         loop.addStepUpdate(() => { const d = liveRapierDrive(); d?.readBack(); d?.remember(); });
       })

@@ -4,6 +4,7 @@ import type { CarBody } from '#game/sim/car-body';
 import { STEP_S } from '#game/sim/fixed-step';
 import { PHYSICS } from '#game/sim/physics-tunables';
 import {
+  CHASSIS_GROUPS,
   newSegmentHit,
   PhysicsWorld,
   type PhysicsWorldOptions,
@@ -36,6 +37,140 @@ const sloped = field((x, z) => 0.1 * x + 0.02 * z);
 const flat = field(() => 0);
 // hills a few metres high and tens of metres apart, as in the village
 const bumpy = field((x, z) => 3 * Math.sin(x / 13) + 2 * Math.cos(z / 7));
+describe("the driven car's patch of the ground as drawn (#2166)", () => {
+  // the ground as drawn: a road 1 m over the flat terrain west of x 10, and east of it a river, its surface at 0 and its
+  // bed, where a car in it is drawn, 0.55 m under that
+  const drawn = (x: number) => (x > 10 ? 0 : 1);
+  const make = (railings: PhysicsWorldOptions['railings'] = []) =>
+    new PhysicsWorld(RAPIER, {
+      data: makeWorld({}),
+      heightfield: flat,
+      groundAt: drawn,
+      waterBed: { inWater: x => x > 10, sinkM: 0.55 },
+      railings,
+      props: [],
+    });
+  // where a ray down from 10 m, filtered as the chassis's wheels cast theirs, meets something; null for nothing
+  const wheelRay = (w: PhysicsWorld, x: number, z: number) => {
+    const hit = w.world.castRay(
+      new RAPIER.Ray({ x, y: 10, z }, { x: 0, y: -1, z: 0 }),
+      20,
+      true,
+      undefined,
+      CHASSIS_GROUPS,
+    );
+    return hit ? 10 - hit.timeOfImpact : null;
+  };
+
+  it('lets the chassis pass through the terrain, and stands it on the ground as drawn, the bed in water', () => {
+    const w = make();
+    expect(wheelRay(w, 0, 0)).toBeNull();
+    w.followDrivenGround(0, 0);
+    w.step(); // a new collider reaches the ray casts with the next step
+    expect(wheelRay(w, 0, 0)).toBeCloseTo(1, 3);
+    expect(wheelRay(w, 20, 3)).toBeCloseTo(-0.55, 3);
+    expect(w.drivenGroundAt(20, 3)).toBeCloseTo(-0.55, 3);
+    expect(w.drivenGroundAt(60, 0)).toBeNaN(); // off the patch
+    // what isn't the chassis still meets the terrain, and the patch counts as ground for a shot
+    expect(w.castRay(0, 10, 0, 0, -1, 0, 20)).toBeCloseTo(9, 3);
+    w.dispose();
+  });
+
+  it('eases the bed in from the shore, so driving out of the water meets no step, and keeps the land as drawn', () => {
+    const w = make();
+    w.followDrivenGround(0, 0);
+    // how far under the ground as drawn the wheels stand, from two samples short of the water out to the bed: none on
+    // the land, then a fifth of the sink more at each metre's sample in the water, not all of it at once
+    const sink = [9, 10, 11, 12, 13].map(x => drawn(x) - w.drivenGroundAt(x, 0));
+    expect(sink.map(m => m / 0.55)).toEqual([0, 0, 3, 4, 5].map(fifths => expect.closeTo(fifths / 5, 3)));
+    w.dispose();
+  });
+
+  it('moves with the car once it nears the edge, and only then, and goes when no car is driven', () => {
+    const w = make(),
+      before = w.world.colliders.len();
+    w.followDrivenGround(0, 0);
+    w.step();
+    const withPatch = w.world.colliders.len();
+    expect(withPatch).toBe(before + 1);
+    w.followDrivenGround(8, -8); // still well inside: the same patch
+    expect(w.world.colliders.len()).toBe(withPatch);
+    expect(wheelRay(w, 40, 0)).toBeNull(); // past the patch's 24 m
+    w.followDrivenGround(30, 0);
+    w.step();
+    expect(wheelRay(w, 40, 0)).toBeCloseTo(-0.55, 3);
+    expect(w.world.colliders.len()).toBe(withPatch + 1); // the old patch stays while the new one reaches the ray casts
+    for (let i = 0; i < 3; i++) {
+      w.followDrivenGround(30, 0);
+      w.step();
+    }
+    expect(w.world.colliders.len()).toBe(withPatch); // and then goes, before the car can reach its edge
+    w.setDynamicDriven(null);
+    expect(w.world.colliders.len()).toBe(before);
+    w.dispose();
+  });
+
+  it('samples the next patch ahead of the car a little each step, so the move itself samples little', () => {
+    let calls = 0;
+    const w = new PhysicsWorld(RAPIER, {
+      data: makeWorld({}),
+      heightfield: flat,
+      groundAt: () => {
+        calls++;
+        return 0;
+      },
+      props: [],
+    });
+    w.followDrivenGround(0, 0);
+    expect(calls).toBe(49 * 49); // the first patch, all at once
+    let mostInAStep = 0;
+    for (let x = 1; x <= 13; x++) {
+      calls = 0;
+      w.followDrivenGround(x, 0);
+      w.step();
+      mostInAStep = Math.max(mostInAStep, calls);
+    }
+    expect(w.drivenGroundAt(40, 0)).toBe(0); // moved ahead: the first patch reached only to x 24
+    expect(mostInAStep).toBeLessThan(200);
+    w.dispose();
+  });
+
+  it('carries a bridge deck out one sample past its edge, so the deck stays level up to its railing', () => {
+    // a deck 2 m over a river for |z| < 3.5, its edge between two samples
+    const deckAt = (_x: number, z: number) => (Math.abs(z) < 3.5 ? 2 : null);
+    const w = new PhysicsWorld(RAPIER, {
+      data: makeWorld({}),
+      heightfield: flat,
+      groundAt: (x, z) => deckAt(x, z) ?? 0,
+      decks: { deckAt },
+      waterBed: { inWater: (_x, z) => Math.abs(z) >= 3.5, sinkM: 0.55 }, // a river under it
+      props: [],
+    });
+    w.followDrivenGround(0, 0);
+    expect(w.drivenGroundAt(0, 2)).toBeCloseTo(2, 3); // the river beside it doesn't sink the deck as it does a shore
+    expect(w.drivenGroundAt(0, 3.6)).toBeCloseTo(2, 3); // just off the deck, where the railing stands: still level
+    expect(w.drivenGroundAt(0, 5)).toBeLessThan(0); // further out, the river's bed
+    w.dispose();
+  });
+
+  it('stops the chassis at a railing, but lets a shot through it', () => {
+    // a railing across x 5, 0.2 m thick and 1.1 m over the road
+    const w = make([{ p: [4.9, -5, 5.1, -5, 5.1, 5, 4.9, 5], topY: [2.1, 2.1, 2.1, 2.1], bottomY: 0.5 }]);
+    w.step();
+    const across = w.world.castRay(
+      new RAPIER.Ray({ x: 0, y: 1.5, z: 0 }, { x: 1, y: 0, z: 0 }),
+      20,
+      true,
+      undefined,
+      CHASSIS_GROUPS,
+    );
+    expect(across?.timeOfImpact).toBeCloseTo(4.9, 2);
+    const hit = newSegmentHit();
+    expect(w.castSegment(0, 1.5, 0, 9, 1.5, 0, null, hit)).toBe(false);
+    w.dispose();
+  });
+});
+
 const mailbox = (x: number, z: number): PropSpec => ({
   x,
   z,

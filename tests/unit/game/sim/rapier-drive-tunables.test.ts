@@ -18,7 +18,7 @@ describe('rapier drive tunables', () => {
     expect(keys).toContain('physics.drive.tyre.assist');
     expect(keys).toContain('physics.drive.overspeed-brake');
     expect(keys).toContain('physics.drive.drift-rear-grip');
-    expect(keys.length).toBe(24);
+    expect(keys.length).toBe(31);
     for (const k of [
       'crash-dv',
       'flick-yaw',
@@ -26,6 +26,8 @@ describe('rapier drive tunables', () => {
       'drift-full-slip',
       'drift-yaw-damping',
       'drift-charge-slip',
+      'line-assist-from',
+      'assist-after-crash',
     ])
       expect(keys).toContain(`physics.drive.${k}`);
     expect(keys).toContain('physics.drive.drift-yaw');
@@ -51,8 +53,8 @@ describe('rapier drive tunables', () => {
     const t = new Tunables();
     registerRapierDriveTunables(t);
     const before = RAPIER_DRIVE.generation;
-    t.set('physics.drive.brake', 200);
-    expect(RAPIER_DRIVE.BRAKE_PER_1200_KG).toBe(200);
+    t.set('physics.drive.brake', 300);
+    expect(RAPIER_DRIVE.BRAKE_PER_1200_KG).toBe(300);
     expect(RAPIER_DRIVE.generation).toBe(before);
     t.set('physics.drive.mass', 900);
     expect(RAPIER_DRIVE.MASS_KG).toBe(900);
@@ -61,7 +63,7 @@ describe('rapier drive tunables', () => {
     expect(CAR_TYRE.mu).toBe(0.9);
     expect(RAPIER_DRIVE.generation).toBe(before + 1);
     t.reset();
-    expect(RAPIER_DRIVE.BRAKE_PER_1200_KG).toBe(150);
+    expect(RAPIER_DRIVE.BRAKE_PER_1200_KG).toBe(220);
     expect(RAPIER_DRIVE.MASS_KG).toBe(1500);
     expect(CAR_TYRE.mu).toBe(1.45);
   });

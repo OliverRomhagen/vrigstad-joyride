@@ -73,6 +73,22 @@ const RAILING_IN_M: Record<BridgeArchetype, number> = {
 const JOIN_M = 1;
 /** railings start and end this far inside the deck's ends, so they never reach across an approach (m) */
 export const RAILING_INSET_M = 0.3;
+/** a railing's walls in a physics world: each this long at most, so their tops follow the deck's crest (m) */
+const RAILING_WALL_M = 4;
+/** and this thick, this far above the deck (the drawn railings are 1 to 1.3 m), and reaching this far below it (m) */
+const RAILING_WALL_THICK_M = 0.2,
+  RAILING_WALL_TOP_M = 1.1,
+  RAILING_WALL_FOOT_M = 0.5;
+
+/** One railing beside one centre-line segment, from (x0, z0) to (x1, z1), with (nx, nz) the way out from the deck. */
+interface RailingLine {
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+  nx: number;
+  nz: number;
+}
 
 /** The archetype: a road on a concrete slab, a cycle or long path on a steel footbridge, a short footway on timber. */
 export function archetypeOf(c: RoadClass, cycle: boolean, spanM: number): BridgeArchetype {
@@ -99,6 +115,7 @@ export class BridgeIndex {
   private readonly base: Pick<Heightfield, 'heightAt'>;
   private readonly ground: Pick<Heightfield, 'heightAt'>;
   private readonly at: DeckPoint = { s: 0, d: 0 };
+  private railingLines: RailingLine[][] | null = null;
 
   /** `ground` is what the approach roads stand on, when it differs from `base`: the ground with the channels cut in */
   constructor(data: WorldData, base: Pick<Heightfield, 'heightAt'>, ground = base) {
@@ -308,8 +325,74 @@ export class BridgeIndex {
    */
   collide(o: { x: number; z: number }, r: number) {
     let hit = false;
-    for (const b of this.bridges) {
+    const railings = this.railings();
+    for (let k = 0; k < this.bridges.length; k++) {
+      const b = this.bridges[k];
       if (o.x < b.x0 - r || o.x > b.x1 + r || o.z < b.z0 - r || o.z > b.z1 + r) continue;
+      for (const { x0, z0, x1, z1, nx, nz } of railings[k]) {
+        const t = segmentParam(o.x, o.z, x0, z0, x1, z1);
+        const qx = x0 + (x1 - x0) * t;
+        const qz = z0 + (z1 - z0) * t;
+        const d = Math.hypot(o.x - qx, o.z - qz);
+        if (d >= r) continue;
+        // on the railing itself, push towards the deck's middle
+        const [ux, uz] = d > 1e-9 ? [(o.x - qx) / d, (o.z - qz) / d] : [-nx, -nz];
+        o.x = qx + ux * r;
+        o.z = qz + uz * r;
+        hit = true;
+      }
+    }
+    return hit;
+  }
+
+  /**
+   * Each railing as walls for a physics world: a thin outline every RAILING_WALL_M or less along it, from a little below
+   * the deck to RAILING_WALL_TOP_M above it at each corner, so the walls follow the deck's crest and leave the channel
+   * under the bridge open.
+   */
+  railingWalls() {
+    const walls: { p: number[]; topY: number[]; bottomY: number }[] = [];
+    const half = RAILING_WALL_THICK_M / 2;
+    for (const lines of this.railings())
+      for (const { x0, z0, x1, z1, nx, nz } of lines) {
+        const len = Math.hypot(x1 - x0, z1 - z0),
+          pieces = Math.max(1, Math.ceil(len / RAILING_WALL_M));
+        for (let k = 0; k < pieces; k++) {
+          const ax = x0 + ((x1 - x0) * k) / pieces,
+            az = z0 + ((z1 - z0) * k) / pieces,
+            bx = x0 + ((x1 - x0) * (k + 1)) / pieces,
+            bz = z0 + ((z1 - z0) * (k + 1)) / pieces;
+          // the deck under each end, read just inside the railing, where the deck surely is
+          const deckA = this.deckAt(ax - nx * half * 2, az - nz * half * 2),
+            deckB = this.deckAt(bx - nx * half * 2, bz - nz * half * 2);
+          if (deckA === null || deckB === null) continue; // no deck to stand it on: better no wall than one at sea level
+          walls.push({
+            p: [
+              ax - nx * half,
+              az - nz * half,
+              bx - nx * half,
+              bz - nz * half,
+              bx + nx * half,
+              bz + nz * half,
+              ax + nx * half,
+              az + nz * half,
+            ],
+            topY: [deckA, deckB, deckB, deckA].map(y => y + RAILING_WALL_TOP_M),
+            bottomY: Math.min(deckA, deckB) - RAILING_WALL_FOOT_M,
+          });
+        }
+      }
+    return walls;
+  }
+
+  /**
+   * Each bridge's railings, in the order of `bridges`: a line on each side of each centre-line segment, from
+   * RAILING_INSET_M inside the deck's ends, with (nx, nz) pointing out from the deck. Worked out on first use.
+   */
+  private railings() {
+    if (this.railingLines) return this.railingLines;
+    this.railingLines = this.bridges.map(b => {
+      const lines: RailingLine[] = [];
       // shortcut: each railing runs straight beside its centre-line segment, so a bent bridge would leave gaps at its
       // bends; all six mapped bridges are straight, so mitre them like BridgeMesh if a bent one appears
       for (let i = 1; i < b.p.length; i++) {
@@ -324,23 +407,18 @@ export class BridgeIndex {
           // right of the direction (tx, tz) is (-tz, tx)
           const nx = -tz * side;
           const nz = tx * side;
-          const x0 = ax + tx * (s0 - b.arcs[i - 1]) + nx * b.railingM;
-          const z0 = az + tz * (s0 - b.arcs[i - 1]) + nz * b.railingM;
-          const x1 = ax + tx * (s1 - b.arcs[i - 1]) + nx * b.railingM;
-          const z1 = az + tz * (s1 - b.arcs[i - 1]) + nz * b.railingM;
-          const t = segmentParam(o.x, o.z, x0, z0, x1, z1);
-          const qx = x0 + (x1 - x0) * t;
-          const qz = z0 + (z1 - z0) * t;
-          const d = Math.hypot(o.x - qx, o.z - qz);
-          if (d >= r) continue;
-          // on the railing itself, push towards the deck's middle
-          const [ux, uz] = d > 1e-9 ? [(o.x - qx) / d, (o.z - qz) / d] : [-nx, -nz];
-          o.x = qx + ux * r;
-          o.z = qz + uz * r;
-          hit = true;
+          lines.push({
+            x0: ax + tx * (s0 - b.arcs[i - 1]) + nx * b.railingM,
+            z0: az + tz * (s0 - b.arcs[i - 1]) + nz * b.railingM,
+            x1: ax + tx * (s1 - b.arcs[i - 1]) + nx * b.railingM,
+            z1: az + tz * (s1 - b.arcs[i - 1]) + nz * b.railingM,
+            nx,
+            nz,
+          });
         }
       }
-    }
-    return hit;
+      return lines;
+    });
+    return this.railingLines;
   }
 }
