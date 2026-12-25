@@ -16,7 +16,7 @@ const SPAWN_MIN_M = 200,
   SPAWN_MAX_M = 480,
   SPAWN_TRIES = 60; // a police car starts on a road this far from you (m); after this many misses, on any road
 // stay further than this from every police car for this long (s) to lose them; the stars show it after EVADE_SHOW_S. The
-// marketing page's getaway (wiki/src/lib/landing/chase.ts) loses them by the same rule.
+// marketing page's getaway (site/src/lib/landing/chase.ts) loses them by the same rule.
 /** How far from every police car you must stay to lose them (m). */
 export const EVADE_DIST_M = 170;
 /** How long you must stay that far from them to lose them (s). */

@@ -2,7 +2,7 @@
 // Fire and Aim, at the front of the touch pad. Fire is held, through the game's input; Aim stays on
 // until it's pressed again. Shown while you have a weapon or lab melee is on, and Fire alone while an RC toy you
 // steer has guns.
-// Styled with the pad's other buttons in index.html.
+// Styled with the pad's other buttons in the game's page.
 import type { WeaponHud, WeaponHudDeps } from './weapon-hud.svelte';
 
 const { hud, deps }: { hud: WeaponHud; deps: WeaponHudDeps } = $props();

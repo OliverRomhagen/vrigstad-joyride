@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { whereabouts } from '../../../wiki/src/lib/whereabouts';
+import { whereabouts } from '../../../site/src/lib/whereabouts';
 
 describe('whereabouts', () => {
   it('says how far from Torget a place is, and which way: x is east, z is south', () => {

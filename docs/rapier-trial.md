@@ -54,7 +54,7 @@ And by eye: does a mailbox you drive into look and feel right? Screenshots or a 
 
 ## Found so far (steps 1 to 3)
 
-- **Loading:** Rapier is served as its own file, `vendor/rapier.mjs` (`vite.config.ts`), and imported by its address only with the flag on. The game's page grows by about 4 KB compressed with the flag off: only the trial's own code, none of Rapier. The ready-made package carries its WebAssembly inside its JavaScript, 1.65 MB compressed; the plain package's `.wasm` is 1.2 MB and compiles while it downloads. So the download and load times measured here are higher than they need to be.
+- **Loading:** Rapier is served as its own file, `vendor/rapier.mjs` (now `tools/game-vite.ts`), and imported by its address only with the flag on. The game's page grows by about 4 KB compressed with the flag off: only the trial's own code, none of Rapier. The ready-made package carries its WebAssembly inside its JavaScript, 1.65 MB compressed; the plain package's `.wasm` is 1.2 MB and compiles while it downloads. So the download and load times measured here are higher than they need to be.
 - **Rapier's ground is the terrain's elevation grid**, split into triangles as the drawn terrain is: about 15,000 triangles. A first version sampled the ground every 2 m, 1.2 million heights, most of the time to build the world; a second used the drawn mesh's own triangles, whose finer cells by the water came to 230,000 and took Rapier's memory to 48 MB. By the water Rapier's ground is now the coarser one.
 - **Props join the world only near a moving car.** Rapier pairs every body with any shape whose bounds overlap its own, and on uneven ground the ground's bounds overlap everything, so 1,660 mailboxes and bins sleeping in the world all woke on the first step. Instead a prop joins when a moving car comes within 12 m, and leaves again once nothing has been within 32 m of it for a second, unless it has been knocked. Kept for good, traffic had brought 277 props into the world after 90 s, and the step had grown by a quarter.
 - **A prop is anchored until a car reaches it.** A tall, narrow box on a slope tips over by itself once it can move. So a prop joins as a fixed body, exactly where it is drawn, as a mailbox on its post. It comes loose one physics step before a car's capsule reaches it, so the car pushes it. Loosened only once the car touched it, a fast or glancing hit found the car already inside the box, and Rapier pushed it out sideways: at 90 km/h, 0.6 m off the car's middle, the mailbox didn't move. Untouched props never move and stay in their batch of street furniture, so they cost no extra draw calls.
@@ -105,7 +105,7 @@ A place to try the weapons on targets that fall (#545): a round lends you the pi
 - **Each ray cast that meets something allocates** a few small objects in Rapier's JavaScript: the aiming arc of a throw casts up to 64 times a frame.
 - **People and the props near the player join for the weapons' shots**, which steps 1 to 3 didn't have: there the world held only the cars, the player and the props a car comes near.
 - **People stand on the terrain** in Rapier's world, not on the curbs and floors the game draws them on: a shot at their feet can meet the ground first.
-- **Every player downloads it.** `vite.config.ts` writes `vendor/rapier.mjs` into `dist/` and every PR preview, 4.3 MB (1.65 MB compressed), and the game fetches it once the page has loaded, so the game starts without waiting for it. Until it has loaded, or if it fails to, nothing is knocked over and shots use their own checks.
+- **Every player downloads it.** The build (now `tools/game-vite.ts`) writes `vendor/rapier.mjs` into `dist/` and every PR preview, 4.3 MB (1.65 MB compressed), and the game fetches it once the page has loaded, so the game starts without waiting for it. Until it has loaded, or if it fails to, nothing is knocked over and shots use their own checks.
 
 ## Questions for the decision
 
@@ -117,7 +117,7 @@ A place to try the weapons on targets that fall (#545): a round lends you the pi
 ## How we decide
 
 - **Keep Rapier** if the shots fit #510's budget, the mailbox feels right, and the download is acceptable on a phone. Then #510 uses Rapier's casts instead of its own grid, and the crashes, the flying furniture and the falling people build on it.
-- **Drop it** if the download or the frame time costs a phone too much, or if keeping its bodies in step with our arcade cars is a fight. Then #510 goes ahead as written, and collisions stay hand-written for now. Dropping it also takes `vendor/rapier.mjs` out of `vite.config.ts`, with the dependency.
+- **Drop it** if the download or the frame time costs a phone too much, or if keeping its bodies in step with our arcade cars is a fight. Then #510 goes ahead as written, and collisions stay hand-written for now. Dropping it also takes `vendor/rapier.mjs` out of `tools/game-vite.ts`, with the dependency.
 
 Either way, the numbers go in #54, and the decision replaces "No physics engine yet" in ARCHITECTURE.md (Decisions).
 

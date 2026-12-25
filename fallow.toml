@@ -5,11 +5,10 @@
 # move to `fallow architecture` in a later major version, so an upgrade must add that command to `check`.
 
 # Loaded in ways Fallow can't follow:
-# - src/map/main.ts is map.html's script, and vite.config.ts builds map.html, but Fallow's Vite plugin finds only index.html.
 # - tools/trailer/rig.js reads inpage.js with fs.readFileSync and runs it in the page.
 # - tools/trailer/'s scripts run from its package.json, which Fallow doesn't read: the trailer tool is a pnpm project of its
 #   own, outside the workspace (tools/trailer/pnpm-workspace.yaml).
-# - wiki/src/lib/Page.svelte: mdsvex wraps every Markdown page in it (templates in wiki/vite.config.ts).
+# - site/src/lib/Page.svelte: mdsvex wraps every Markdown page in it (templates in site/vite.config.ts).
 # - docs/plans/paintball-pistol/pickadoll-model.ts: a draft, drawn by preview.html beside it, until it moves into the game.
 # - docs/plans/paintball-pistol/workshop.ts: builds a draft from parts, for preview.html beside it.
 # - docs/plans/paintball-pistol/comic-fx.ts: the comic effects' toolkit and a gun's shot, for the drafts' workbenches.
@@ -21,17 +20,19 @@
 # - docs/plans/audio-studio/main.js: the sound studio prototype's entry, loaded by index.html beside it.
 # - docs/plans/npc-drafts/melee/melee-sim.ts, melee-kit.ts and melee.css: the melee sandbox's rules, what its two pages
 #   draw and their styles, loaded by above.html and game-view.html beside them.
+# - src/game/main.ts: the game's entry, which its page (site/src/routes/(play)/play/+page.svelte) imports as #game/main;
+#   site/tsconfig.json points that name at a stub for svelte-check until #2256, and Fallow reads the same paths.
 # - server/media/src/index.ts: the media Worker, which wrangler deploys from server/media/wrangler.jsonc; wrangler isn't
 #   one of the repo's packages, so Fallow's wrangler plugin doesn't find it.
 entry = [
-  "src/map/main.ts",
   "tools/trailer/inpage.js",
   "tools/trailer/audio.js",
   "tools/trailer/capture.js",
   "tools/trailer/encode.js",
   "tools/trailer/poster.js",
   "tools/trailer/timelapse.js",
-  "wiki/src/lib/Page.svelte",
+  "site/src/lib/Page.svelte",
+  "src/game/main.ts",
   "docs/plans/paintball-pistol/pickadoll-model.ts",
   "docs/plans/paintball-pistol/workshop.ts",
   "docs/plans/paintball-pistol/comic-fx.ts",
@@ -168,11 +169,17 @@ patterns = ["src/game/**"]
 name = "fonts"
 patterns = ["src/fonts/**"]
 
-# The wiki (wiki/), a SvelteKit app that shows the game's own code: it may import the world, the rules, the rendering and the
+# The game's and the map's routes in the site's app (#1268): their pages' entries, which start src/game/main.ts and
+# src/map/main.ts, so page code too.
+[[boundaries.zones]]
+name = "page"
+patterns = ["site/src/routes/(play)/**"]
+
+# The wiki (site/), a SvelteKit app that shows the game's own code: it may import the world, the rules, the rendering and the
 # fonts, never the game's page code. No other zone may import it but the page zone, which has no rule.
 [[boundaries.zones]]
 name = "wiki"
-patterns = ["wiki/**"]
+patterns = ["site/**"]
 
 # Everything else in src/: the map page and the lab flags, with the page modules listed above. It may import anything (it
 # has no rule), but the other zones may not import it, so a lab gate stays in page code (#323).

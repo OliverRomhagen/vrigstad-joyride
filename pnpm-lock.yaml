@@ -241,7 +241,7 @@ importers:
         specifier: 4.171.1
         version: 4.171.1(@cloudflare/workers-types@5.20261207.1)(@types/node@24.19.2)(vitest@5.1.0(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)))
 
-  wiki:
+  site:
     devDependencies:
       '@lucide/svelte':
         specifier: 1.79.0

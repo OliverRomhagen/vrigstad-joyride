@@ -307,7 +307,7 @@ import { SunStreaks } from './render/sun-streaks';
 const unedited = data as unknown as WorldData;   // the builder's keys and previews start from it (#779)
 const { data: D, unmatched: unmatchedEdits, addedKeys } = withBuildingEdits(unedited);
 if (unmatchedEdits.length) console.warn(`Builder: ${unmatchedEdits.length} building edit(s) match no building`, unmatchedEdits);
-// every id asked for is in index.html
+// every id asked for is in the game's page
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const BOUNDS = D.bounds;
 // seeded streams: rnd() drives the world and gameplay; side systems get their own stream so they don't shift its rolls
@@ -409,8 +409,11 @@ let startTap: MouseEvent | null = null;
 const keepStartTap = (e: MouseEvent) => { startTap = e; loadingView.keepStart(); };
 // A start that fails hands back a fresh canvas for the WebGLRenderer made in its place (startOnCanvas says why)
 $('go').addEventListener('click', keepStartTap);
-// ?lab=multiplayer&net=relay: what joining tells the relay shows above Start before Start can be tapped, so a tap kept above was made with it in view (net/start.ts takes the line over, and joins only after Start)
-if (lab.on('multiplayer') && new URLSearchParams(location.search).get(NetParam.NET) === Connector.RELAY) { const line = document.createElement('p'); line.id = JOIN_NOTICE_ID; line.className = 'fine'; line.textContent = joinLine(relayNotice()); $('go').before(line); }
+// ?lab=multiplayer&net=relay: what joining tells the relay shows above Start before this code keeps any tap, so a tap kept from here on was made with it in view (net/start.ts takes the line over, and joins only after Start)
+const relayJoin = lab.on('multiplayer') && new URLSearchParams(location.search).get(NetParam.NET) === Connector.RELAY;
+if (relayJoin) { const line = document.createElement('p'); line.id = JOIN_NOTICE_ID; line.className = 'fine'; line.textContent = joinLine(relayNotice()); $('go').before(line); }
+// a tap before this code had arrived: the page marked Start with how it was pressed (its markEarlyTap). Not with the relay's notice, which wasn't on the page yet: the player taps again with it in view
+const earlyTap = ($('go') as HTMLButtonElement).dataset.tapped; if (earlyTap !== undefined && !relayJoin) keepStartTap(new PointerEvent('click', { pointerType: earlyTap }));
 // ---------- settings: the player's, saved in the browser (src/game/settings.svelte.ts, #78) ----------
 // made before the renderer starts: Force WebGL 2 decides which backend it draws on
 // localStorage itself throws where site data is blocked; the settings then keep their defaults and aren't saved
@@ -1013,7 +1016,7 @@ registerTunableCommands(commands, tunables, DEV ? () => {
   return 'Tuning panel open: changes apply at once, and tune panel opens it again.';
 } : undefined);
 // the builder (#779): keys come from the unedited data, so the printed edits match the list in world/edits.ts
-// the dev server (vite.config.ts) writes both lists in one request; the page is not reloaded. A build without it, such as a preview, answers 404
+// the dev server (tools/game-vite.ts) writes both lists in one request; the page is not reloaded. A build without it, such as a preview, answers 404
 // resolves once the file is written; rejects with the reason when the dev server refuses or can't be reached
 const saveBuildingEdits = async (edits: BuildingEdit[], furnitureEdits: FurnitureOverride[] = []) => {
   const r = await fetch('/__builder/edit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ buildings: edits, furniture: furnitureEdits }) });
@@ -1043,7 +1046,7 @@ function buildingsChanged(pending: readonly BuildingEdit[]) {
     roofs.setRoof(at, b); });   // the roof you stand on follows the house you see (#1526)
   for (const k of was.keys()) buildings.stopColliding(footprintByKey.get(k)!);   // a discarded add: no house has its key now
 }
-// the build mode (#779): `build` opens it; the panel is in index.html
+// the build mode (#779): `build` opens it; the panel is in the game's page
 // the build mode is a screen (the world stops, the cursor is free, the console closes); its keys come through the panels to buildMode.takeKey
 panels.register({ id: PanelId.BUILD, kind: PanelKind.SCREEN, needsCursor: true, takeKey: e => buildMode.takeKey(e), close: () => buildMode.toggle(false) });
 const buildMode = new BuildMode({
@@ -1411,7 +1414,6 @@ $('go').removeEventListener('click', keepStartTap);   // the rest of the setup r
 $('go').addEventListener('click', startGame);
 $('go').addEventListener('click', runLinkLines);   // after Start, so a line such as enter meets a started game
 commands.use((_call, next) => { try { return next(); } finally { loop.redraw(); } });   // a command run while paused shows what it changed (time, go, car, tp, …)
-if (startTap) { startGame(startTap); runLinkLines(); }
 // ---------- capture hook: with ?capture, the game's internals for the teaser and poster rig (src/game/capture-hook.ts, tools/trailer) ----------
 // before the first frame, so the rig's camera is in place for it
 installCaptureHook({ THREE, renderer, camera, game, view, player, cameraTarget: () => loop.cameraTarget, cars, keys: input.keys, joy: input.joy, D, R, nodes: roads.junctions, nodeKey, driveable: roads.driveable, hAt,
@@ -1705,4 +1707,6 @@ setup.finish();   // Start is ready
 installTestHook({ game, view, player, loader, health, cars, track: raceTrack, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get menuTab() { return pause.tab; }, get remotePlayers() { return net ? net.peers : null; }, get multiplayer() { return friends?.phase ?? null; }, get remoteOnFoot() { return net ? net.onFoot : null; }, get styled() { return loop.styled; }, get cockpit() { return cockpit.inside; }, get rider() { return bikeRider.state; }, get carEntry() { return carEntry.state; }, get firstPerson() { return firstPerson.on; }, get ragdolls() { return ragdolls.count; }, get pedestrians() { return crowd.npcs.length; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll.state; }, get gallery() { return gallery.state; }, get rc() { return rc ? { ...rc.report, stand: rc.stand, others: rcOthers?.report ?? null } : null; }, get gateway() { return { near: gateways.near()?.gateway.id ?? null, on: gateways.on }; }, get rings() { return rings?.report ?? null; }, get heist() { return heist?.hookState ?? null; }, get knallen() { return knallenLab?.report ?? null; }, get crews() { return crews?.report ?? null; }, get bassBoxSeat() { return crews ? { near: !!crews.boxNear(), on: crews.onBox, fired: crews.yourFired, mode: crews.yourMode, shots: crews.yourShots } : null; }, character, get conny() { return conny?.report ?? null; }, get lillebror() { return lillebror?.report ?? null; }, get cloak() { return cloak?.report ?? null; }, worn: { ...worn }, get kaparen() { return kaparen ? player.mesh === kaparen : null; }, get standIn() { return standIn?.standingIn ?? null; }, webgpu: gpu ? gpu.backend : null, get sound() { return { ...sounds.state, walls: wallsNow, ambience: ambienceSound.state, steps: stepSound.heard, otherCars: otherCarsSound.state, sirens: sirenSound.state, honking: hornSound.isHonking, ownEngine: engineSound.isPlaying, music: music.state, placedMusic: placedMusic.state, bassBoxes: bassBoxes.count }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get catWand() { const w = colony.wand; return w ? { catches: w.catches, pouncing: !!w.landing } : null; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
   vehicleVisuals: { state: c => vehicleVisuals.state(meshed(c)) }, crackShown: c => carDamage.crackShown(meshed(c)), bodyMotion: { state: c => bodyMotion.state(meshed(c)) }, skyDome, street, debugStreetscape: DEBUG_STREETSCAPE, bridges: { index: bridges, draw: bridgeMeshes, groundAt }, furniture, vegetation, water: { bodies: waterBodies, surface: waterLook.surface, props: waterLook.props, shore, terrainTriangles: terrainMesh.triangles, refinedCells: heightfield.refinedCells, buildMs: waterCutMs + waterMeshMs, inWater, hAt }, debugFurniture: DEBUG_FURNITURE, plots, debugPlots: DEBUG_PLOTS, nearestCar,
   get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, perf: { get sections() { return perf.sections; }, get stepsPerFrame() { return perf.stepsPerFrame; } }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, get kioskKeeper() { return { look: kioskShutter.frontOpen ? KioskKeeperId.DAY : null, shutterDown: kioskShutter.downShare, backHatch: kioskBack.openShare }; }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; }, owner: yardOwner.owner }, get moose() { return moose.moose; }, dog: yardDog.dog, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, get windows() { return litWindows.count; }, get windowsShown() { return litWindows.shown; }, get windowCones() { return windowSpill.count; }, beams: { get front() { return carBeams.front; }, get rear() { return carBeams.rear; } }, get headlight() { return carHeadlight.on; }, street: streetLamps }, sunStreaks, filmGrade });
+// ---------- a Start tap kept while loading starts the game, last: a link's console lines (runLinkLines) may name any part of the setup above, the lab experiments' included, which don't exist before their lines have run ----------
+if (startTap) { startGame(startTap); sounds.unlock(); runLinkLines(); }   // sound may start from the kept tap if it was recent enough for the browser; the next click starts it otherwise
 })();

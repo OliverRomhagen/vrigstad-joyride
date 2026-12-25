@@ -1,7 +1,7 @@
 <script lang="ts">
 // The weapon plate, at the top right: a tap steps on to the next weapon, and a hold opens the wheel, which a drag then
 // points into. A click from the keyboard (Enter or Space on the focused button) has no pointer, and steps on. The
-// button takes the touch whole (touch-action in index.html), so a drag isn't taken for a pan and cancelled; a cancel,
+// button takes the touch whole (touch-action in the game's page), so a drag isn't taken for a pan and cancelled; a cancel,
 // or the capture lost some other way, closes the wheel and picks nothing.
 import HudPlate from './HudPlate.svelte';
 import type { WeaponHud, WeaponHudDeps } from './weapon-hud.svelte';

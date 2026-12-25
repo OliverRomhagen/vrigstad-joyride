@@ -44,7 +44,7 @@ Saira + Barlow is Axel's and Martina's pick from that PR, and the one this plan 
 
 ## Letter spacing
 
-Saira is wide, and the wiki's headings were spaced for the narrow Barlow Condensed: the landing's title at +0.01em, its tagline at 0.12em, its facts line at 0.1em and its kickers at 0.32em. In Saira that spread the words apart, so they follow this rule now (`wiki/src/lib/landing/landing.css`, `wiki/src/routes/+page.svelte`): the title at −0.03em, the tagline and the facts line at 0.06em, the kickers at 0.18em. The rule: the bigger the letters, the closer they sit, and small capitals keep a little air.
+Saira is wide, and the wiki's headings were spaced for the narrow Barlow Condensed: the landing's title at +0.01em, its tagline at 0.12em, its facts line at 0.1em and its kickers at 0.32em. In Saira that spread the words apart, so they follow this rule now (`site/src/lib/landing/landing.css`, `site/src/routes/+page.svelte`): the title at −0.03em, the tagline and the facts line at 0.06em, the kickers at 0.18em. The rule: the bigger the letters, the closer they sit, and small capitals keep a little air.
 
 | Text | Size | Letter spacing |
 |---|---|---|

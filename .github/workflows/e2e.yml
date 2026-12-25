@@ -86,10 +86,8 @@ jobs:
           require-lockfile: true
       # data/vrigstad.json is committed: fail if it is not what tools/process.py makes from data/raw/.
       - run: pnpm data && git diff --exit-code -- data/vrigstad.json
+      # the whole site in one build (#1268), for the root: the test server serves dist/ as the live site is served
       - run: pnpm build
-      # The site (the wiki and the marketing page) goes into dist/, next to the game it links to and whose map it embeds, for its
-      # smoke test (tests/e2e/wiki.spec.js). After the game's build, which empties dist/. Built for the root: the test server serves dist/ as one.
-      - run: pnpm --filter ./wiki build && cp -r dist-site/. dist/
       # The built pages are not committed (#45): fail if a merge brought one back.
       - run: test -z "$(git ls-files index.html map.html)"
       - if: ${{ matrix.shard }}

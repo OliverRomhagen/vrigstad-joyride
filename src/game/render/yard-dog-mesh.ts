@@ -134,7 +134,7 @@ export class YardDogMesh {
   };
 }
 
-/** Bulten as the game draws him calm, standing at the origin with his tail held up: for the wiki's page (wiki/src/lib/npc-models.ts). */
+/** Bulten as the game draws him calm, standing at the origin with his tail held up: for the wiki's page (site/src/lib/npc-models.ts). */
 export function bultenModel(): THREE.Mesh {
   const { body, tail } = dogGeometry(boxGeo);
   const mesh = new THREE.Mesh(body, paintMat),

@@ -2,8 +2,8 @@
 
 A small open-world driving game set in the real village of Vrigstad, Sweden (57.3555° N, 14.4756° E), plus the 3D map it grew out of. Everything runs in the browser from a single HTML file.
 
-- **The game** (`src/index.html`): walk around, steal a Volvo 240, a Saab 900, an EPA-traktor or a tractor, and outrun the police.
-- **The map** (`src/map.html`) is an interactive 3D terrain model of the same 2.6 × 2.35 km area.
+- **The game** (`/play/`): walk around, steal a Volvo 240, a Saab 900, an EPA-traktor or a tractor, and outrun the police.
+- **The map** (`/play/map.html`) is an interactive 3D terrain model of the same 2.6 × 2.35 km area.
 
 <p align="center">
   <a href="https://vrigstad-media.mickepunktjohn.workers.dev/teaser.mp4"><img src="https://vrigstad-media.mickepunktjohn.workers.dev/teaser.gif" width="640" alt="Teaser trailer: the village from the air, a red Volvo 240 chased by three police cars, an EPA-traktor at 30 km/h, and the title card"></a><br>
@@ -48,8 +48,9 @@ For testing, `pnpm run dev` or `?dev` on any build's URL turns on dev mode: `§`
 Contributors (human or agent): read [AGENTS.md](AGENTS.md) for conventions, including how tickets are filed, labelled and linked, and [ARCHITECTURE.md](ARCHITECTURE.md) for the structure and where it's heading.
 
 ```
-src/index.html     the game page (HTML, CSS); its code is src/game/main.ts
-src/map.html       the 3D map page; its code is src/map/main.ts
+site/              the site's one SvelteKit app: the front page, the wiki, and the game's and the map's pages (routes/(play)/)
+src/game/          the game's code; src/game/main.ts starts it
+src/map/main.ts    the 3D map's code
 data/raw/          OpenStreetMap extract (osm.json) and one elevation tile (tile.png)
 data/vrigstad.json processed data: buildings, roads, water, land use, 25 m elevation grid
 tools/fetch.sh     re-downloads data/raw from the Overpass API and Mapzen terrain tiles
@@ -60,7 +61,7 @@ It needs Node and [pnpm](https://pnpm.io) (`npm i -g pnpm` once; `package.json` 
 
 ```sh
 pnpm install
-pnpm run dev      # http://localhost:5173/ is the game, /map.html the map
+pnpm run dev      # http://localhost:5173/play/ is the game, /play/map.html the map, / the front page
 pnpm run build
 ```
 
@@ -87,7 +88,7 @@ Every page of a preview starts its title with the PR's number (`PR 681 · Vrigst
 
 To play several PRs together, add the `playtest` label to each and run **Actions → Playtest → Run workflow**: it merges them on top of `main` in a throwaway branch (`main` itself is not changed), oldest first, and deploys the result to `https://vrigstad-joyride.se/pr-preview/playtest/` (the game at `play/` under it). A PR that conflicts, or comes from a fork, is left out and named in the run's summary; one that merges but doesn't build fails the whole run, and the summary says to drop its label. There is one playtest link, so each run that deploys replaces the last; a run that merges nothing leaves the last one up. The build runs the labelled PRs' code and publishes it on the site, so only people with triage or write access, who can add labels, decide what goes in.
 
-The wiki (`wiki/`, built from `docs/lore/`; the rest of `docs/` is internal) is deployed with the game, to `wiki/` under the live site and under each preview (`.../pr-preview/pr-<number>/wiki/`). The marketing page is a route of the same app, at `about/` beside it ([#170](https://github.com/OliverRomhagen/vrigstad-joyride/issues/170); whether it becomes the site's front page is [#175](https://github.com/OliverRomhagen/vrigstad-joyride/issues/175)). In dev, run `pnpm run dev` for the game (port 5173) and `pnpm --filter ./wiki run dev` for the wiki (5174); the wiki's map, "Play" links and the garage's car models come from the game's dev server, so run both. When the game's dev server isn't on 5173 (another worktree's holds it, and Vite moves on), start the wiki with `VITE_GAME_URL=http://localhost:<its port>/`, or set it in `wiki/.env.local`. The site's addresses are in `wiki/.env`. `pnpm --filter ./wiki run check` checks its types and Svelte code (`svelte-check`), as CI does. The wiki takes `three` from the root's packages, so there is one copy to update, but has its own TypeScript 6: `svelte-check` needs TypeScript's JavaScript API, which the root's TypeScript 7 doesn't have.
+The wiki (`site/`, built from `docs/lore/`; the rest of `docs/` is internal) is deployed with the game, to `wiki/` under the live site and under each preview (`.../pr-preview/pr-<number>/wiki/`). The marketing page is a route of the same app, at `about/` beside it ([#170](https://github.com/OliverRomhagen/vrigstad-joyride/issues/170); whether it becomes the site's front page is [#175](https://github.com/OliverRomhagen/vrigstad-joyride/issues/175)). The game and the map are routes of the same app too, at `play/` and `play/map.html` ([#1268](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1268)), so `pnpm run dev` serves all of it, on port 5173 or the next free one. The site's addresses are in `site/.env`. `pnpm --filter ./site run check` checks its types and Svelte code (`svelte-check`), as CI does. The wiki takes `three` from the root's packages, so there is one copy to update, but has its own TypeScript 6: `svelte-check` needs TypeScript's JavaScript API, which the root's TypeScript 7 doesn't have.
 
 Add `?lab=<id>,<id>` to the game's link, a preview's or the live one, to switch on lab experiments, which are off for everyone else. `src/lab/flags.ts` lists them, with what each one costs.
 

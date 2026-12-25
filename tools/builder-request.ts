@@ -1,4 +1,4 @@
-// Who may call the builder's dev endpoints (vite.config.ts). They write the repo, so only the game's own page may: a page
+// Who may call the builder's dev endpoints (tools/game-vite.ts). They write the repo, so only the game's own page may: a page
 // on another site can send a POST the browser doesn't check (a form, or text/plain), and CORS only hides the reply.
 // Vite refuses a Host header that isn't localhost (server.allowedHosts), which stops DNS rebinding from passing as the page.
 import type { IncomingHttpHeaders } from 'node:http';

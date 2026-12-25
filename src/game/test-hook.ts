@@ -151,7 +151,7 @@ export interface TestHookDeps {
   readonly banknotes: number; // in the air or on the ground
   readonly confetti: number; // confetti pieces still falling
   readonly devcon: boolean; // the dev console is open
-  build: string; // the commit the page was built from (vite.config.ts)
+  build: string; // the commit the page was built from (tools/game-vite.ts)
   readonly fps: boolean; // the console's frame times show
   readonly perf: Pick<Perf, 'sections' | 'stepsPerFrame'>; // where the frames' time went over the last second, costliest first, and the fixed steps a frame ran (src/game/sim/perf.ts): empty outside dev mode and in the first second
   readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts), its hour through the night skip too (hourOf), and the sun's share of its light
