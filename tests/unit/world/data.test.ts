@@ -15,6 +15,7 @@ import {
   StreetParking,
   Surface,
   surfaceOf,
+  torgetDistance,
   WaterwayKind,
   type WorldData,
 } from '#world/data';
@@ -130,5 +131,16 @@ describe('surfaceOf (#399)', () => {
     expect(surfaceOf({ c: RoadClass.TRACK })).toBe(Surface.GRAVEL);
     expect(surfaceOf({ c: RoadClass.PATH })).toBe(Surface.UNPAVED);
     expect(surfaceOf({ c: RoadClass.STREET, sf: Surface.UNKNOWN })).toBe(Surface.ASPHALT);
+  });
+});
+
+describe('torgetDistance', () => {
+  it('measures from the Torget label, and is far from everywhere in a world without one', () => {
+    const labels = [
+      { t: 'Slättsjön', x: 0, z: 0, k: 'w' },
+      { t: 'Torget', x: 10, z: -20, k: 'p' },
+    ];
+    expect(torgetDistance({ labels }, 13, -16)).toBe(5);
+    expect(torgetDistance({ labels: [] }, 0, 0)).toBe(Infinity);
   });
 });
