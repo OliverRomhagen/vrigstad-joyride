@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AmmoId } from '#game/sim/ammo';
-import { HitKind, knockbackOf, WEAPONS, WeaponId } from '#game/sim/shots';
+import { BURST_GAP_S, HitKind, knockbackOf, WEAPONS, WeaponId } from '#game/sim/shots';
 import { checkPatch } from '#game/sim/sounds/check';
 import { KNOB } from '#game/sim/sounds/kinds';
 import { SOUNDS } from '#game/sim/sounds/library';
@@ -33,6 +33,15 @@ describe('weightOf and speedOf', () => {
 });
 
 describe('the weapon sounds', () => {
+  it("let every shot of a burst through, each gun's shot sound waiting well under the gap between them", () => {
+    const sounds = weaponSounds() as Record<string, { mix: { cooldownS?: number } }>;
+    for (const w of WEAPONS) {
+      const id = SHOT_SOUND[w.id];
+      if (!id) continue;
+      expect(sounds[id].mix.cooldownS ?? 0, w.id).toBeLessThan(BURST_GAP_S / 2);
+    }
+  });
+
   it('are all patches the player accepts, and in the library', () => {
     for (const [id, patch] of Object.entries(weaponSounds())) {
       expect(checkPatch(patch), id).toEqual([]);

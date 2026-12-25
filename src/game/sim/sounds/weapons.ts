@@ -242,7 +242,9 @@ const SHOT_MIX: Mix = {
   referenceM: 4,
   maxM: 80,
   maxVoices: 2,
-  cooldownS: 0.05,
+  // well under a burst's gap (BURST_GAP_S, 0.06 s): the audio clock moves in steps, and a shot asked for inside the
+  // cooldown is dropped, so at 0.05 a frame's jitter silenced some of the Kpisten's burst
+  cooldownS: 0.02,
   priority: PRIORITY.OWN_ACTION,
 };
 
