@@ -9,9 +9,6 @@
       "#lib/*": [
         "./src/lib/*"
       ],
-      "#game/main": [
-        "./src/game-entry.d.ts"
-      ],
       "#game/*": [
         "../src/game/*"
       ],

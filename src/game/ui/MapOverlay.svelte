@@ -2,7 +2,7 @@
 // The map over the game (#707), flat and top-down the way GTA's map is: the same painted ground the minimap is cut from,
 // drawn full screen, with the player's arrow, the places, pan and zoom, and the waypoint: a tap sets it, and the minimap points to it.
 // The game is paused while it is open (src/game/map-overlay.ts mounts it). M, Esc or the close button closes it.
-import { onMount } from 'svelte';
+import { onMount, untrack } from 'svelte';
 import { MAP_KEY } from '#game/input';
 import type { Place } from '#game/places';
 import type { Waypoint, WaypointSpot } from '#game/waypoint';
@@ -36,10 +36,10 @@ const {
   onClose: () => void;
 } = $props();
 // the map's own copy of the spot, so it redraws when the player taps; the Waypoint is the one the HUD reads
-let spot: Readonly<WaypointSpot> | null = $state(waypoint.current ? { ...waypoint.current } : null);
+let spot: Readonly<WaypointSpot> | null = $state(untrack(() => (waypoint.current ? { ...waypoint.current } : null)));
 const TAP_PX = 6; // a press that moves less than this is a tap, not a drag
 
-const [BX0, BZ0, BX1, BZ1] = bounds;
+const [BX0, BZ0, BX1, BZ1] = untrack(() => bounds);
 const MAX_SCALE = 3; // screen pixels per metre when zoomed in most
 
 let canvas: HTMLCanvasElement | undefined = $state();
@@ -48,8 +48,8 @@ let width = $state(0);
 let height = $state(0);
 const dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
 // the view: the world point at the middle of the screen (m), and screen pixels per metre
-let cx = $state(player.x);
-let cz = $state(player.z);
+let cx = $state(untrack(() => player.x));
+let cz = $state(untrack(() => player.z));
 let scale = $state(0.5);
 
 // zoomed out, the whole world fits the screen
