@@ -830,7 +830,6 @@ export class Pickadoll {
     this.drawHud();
   }
 
-  // whether no weapon is out: the weapon out is the one in your hands, so anything else there (the shovel, nothing) is Hands
   /** How far the last shots have kicked the arm up (rad), easing back: the first-person gun kicks with it. */
   get gunKickRad() {
     return this.kickUp;
@@ -841,6 +840,7 @@ export class Pickadoll {
     return this.isScoped;
   }
 
+  // whether no weapon is out: the weapon out is the one in your hands, so anything else there (the shovel, nothing) is Hands
   private get holstered(): boolean {
     return this.g.inventory.held !== WEAPONS[this.weapon].id;
   }
