@@ -77,7 +77,7 @@ export interface FlowerBed {
   accent: number;
 }
 
-export interface GardenInput extends Pick<FurnitureInput, 'data' | 'roads' | 'heightfield'> {
+export interface GardenInput extends Pick<FurnitureInput, 'data' | 'roads' | 'heightfield' | 'outbuildingDoorsAt'> {
   plots: readonly Plot[];
   /** a street's profile (StreetSides.profile) */
   profileOf(ri: number): Profile;

@@ -4,6 +4,7 @@
 import { insideBounds } from '#world/bounds';
 import { BUILDING_CELL_M } from '#world/buildings';
 import { type FurniturePoint, ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
+import type { OutbuildingDoorsAt } from '#world/outbuilding-doors';
 import { pointInPolygon, polygonBounds, segmentDistance, segmentParam } from '#world/polygon';
 import { arcLengths, pointAtArc } from '#world/polyline';
 import { fnv1a, hash01 } from '#world/random';
@@ -71,6 +72,8 @@ export interface FurnitureInput {
   /** game-side objects to keep clear of, such as the kiosk and safehouse doors */
   exclusions?: readonly { x: number; z: number; r: number }[];
   overrides?: readonly FurnitureOverride[];
+  /** the doors of each building that isn't a house, as the game built them once at load; built here from `data` without */
+  outbuildingDoorsAt?: OutbuildingDoorsAt;
 }
 
 /** Where a generated object came from: a road's context, one of the places benches go, or a house (homes.ts). */

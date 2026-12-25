@@ -4,6 +4,7 @@
 import { doorRoll, doorStreets, type FrontDoor, frontDoor, hasHouseTrim, STOOP_W_M } from '#world/building-doors';
 import { forEachBuilding } from '#world/buildings';
 import { ROAD_WIDTH_M, RoadClass } from '#world/data';
+import { OUTBUILDING_FRAME_M, outbuildingDoors } from '#world/outbuilding-doors';
 import { pointAtArc } from '#world/polyline';
 import { hash01 } from '#world/random';
 import { planShopfronts } from '#world/signage';
@@ -36,8 +37,8 @@ const SECOND_BIN_SHARE = 0.6;
  * WHEELIE_JITTER_RAD either way, need about 0.87 m, or the placer turns the second one down
  */
 const BIN_GAP_M = 0.9;
-/** a wheelie bin's middle keeps this far from the front door's middle: half the stoop and half the bin, and a hand's width (m) */
-const BIN_DOOR_CLEAR_M = STOOP_W_M / 2 + FURNITURE['wheelie-bin'].widthM / 2 + 0.1;
+/** a wheelie bin's middle keeps this far from a door's side, or a front door's stoop: half the bin and a hand's width (m) */
+const BIN_DOOR_CLEAR_M = FURNITURE['wheelie-bin'].widthM / 2 + 0.1;
 /** a wheelie bin turns at most this much either way from facing the street (rad) */
 const WHEELIE_JITTER_RAD = (10 * Math.PI) / 180;
 /** a street cabinet after every this many houses along a street, from MIN to MIN + SPREAD - 1, by hash */
@@ -97,6 +98,13 @@ function nearestWall(p: readonly number[], x: number, z: number): Wall | null {
   return best;
 }
 
+/** Where a door's middle is on its wall, and how far to each side the bins keep off it (m). */
+interface DoorSpot {
+  x: number;
+  z: number;
+  halfWidthM: number;
+}
+
 /** One of `list`, picked by the hash of `parts`. */
 const pickByHash = <T>(list: readonly T[], ...parts: string[]) => list[Math.floor(hash01(...parts) * list.length)];
 
@@ -129,13 +137,15 @@ function mailbox(placer: Placer, f: HouseFront, origin: 'house' | 'outer'): Cand
 
 /**
  * Where along `wall` each of `count` bins stands, `startM` from its nearest point and on; past an end, the other way.
- * A spot in front of the house's `door` is passed over for the next one along the wall, or else the bin is left out.
+ * A spot in front of one of the house's `doors` is passed over for the next one along the wall, or else the bin is left out.
  */
-function binSpots(wall: Wall, alongSign: -1 | 1, startM: number, count: number, door: FrontDoor | null) {
+function binSpots(wall: Wall, alongSign: -1 | 1, startM: number, count: number, doors: readonly DoorSpot[]) {
   const spots: number[] = [];
   const fits = (u: number) => u >= BIN_WALL_END_M && u <= wall.len - BIN_WALL_END_M;
   const clearOfDoor = (u: number) =>
-    !door || Math.hypot(wall.ax + wall.tx * u - door.x, wall.az + wall.tz * u - door.z) >= BIN_DOOR_CLEAR_M;
+    doors.every(
+      d => Math.hypot(wall.ax + wall.tx * u - d.x, wall.az + wall.tz * u - d.z) >= d.halfWidthM + BIN_DOOR_CLEAR_M,
+    );
   for (let k = 0; k < count; k++) {
     // the bin's own spot first; the door's clearance moves it on by a bin's width at a time
     for (let shiftM = 0; shiftM <= wall.len; shiftM += BIN_GAP_M) {
@@ -150,7 +160,7 @@ function binSpots(wall: Wall, alongSign: -1 | 1, startM: number, count: number, 
 }
 
 /** A house's wheelie bins, back to the wall that faces the street; they go out to the kerb only on collection day. */
-function binsAt(f: HouseFront, wall: Wall, door: FrontDoor | null): Candidate[] {
+function binsAt(f: HouseFront, wall: Wall, doors: readonly DoorSpot[]): Candidate[] {
   const { widthM, depthM, carriagewayClearanceM } = FURNITURE['wheelie-bin'];
   const count = hash01(f.key, 'bins') < SECOND_BIN_SHARE ? 2 : 1;
   const alongSign = hash01(f.key, 'bin side') < 0.5 ? -1 : 1;
@@ -159,7 +169,7 @@ function binsAt(f: HouseFront, wall: Wall, door: FrontDoor | null): Candidate[] 
     ? Math.max(BIN_ALONG_WALL_M, DRIVEWAY_HALF_M + carriagewayClearanceM + widthM / 2 + BIN_DRIVEWAY_SPARE_M)
     : BIN_ALONG_WALL_M;
   const standOffM = BIN_WALL_GAP_M + depthM / 2;
-  return binSpots(wall, alongSign, startM, count, door).map((u, k) => {
+  return binSpots(wall, alongSign, startM, count, doors).map((u, k) => {
     const id = `gen:wheelie-bin:${f.key}:${k}`;
     return {
       id,
@@ -177,20 +187,40 @@ function binsAt(f: HouseFront, wall: Wall, door: FrontDoor | null): Candidate[] 
   });
 }
 
-/** The front door of each house that has one, by its outline: the game draws them where world/building-doors.ts puts them. */
-export function frontDoors(
-  input: Pick<FurnitureInput, 'data' | 'roads' | 'heightfield'>,
-  fronts?: readonly HouseFront[],
+/**
+ * The doors of each building that has any, by its outline: where world/building-doors.ts and outbuilding-doors.ts put
+ * them. `fronts` holds each house's front door; a garage, a shed, a barn or a workshop has its own doors instead, in `spots`.
+ */
+function buildingDoors(
+  input: Pick<FurnitureInput, 'data' | 'roads' | 'heightfield' | 'outbuildingDoorsAt'>,
+  streetFronts?: readonly HouseFront[],
 ) {
   const { data } = input;
-  const streetOf = doorStreets(data, input.roads, fronts);
-  const doors = new Map<readonly number[], FrontDoor>();
-  forEachBuilding(data, input.heightfield, shape => {
+  const streetOf = doorStreets(data, input.roads, streetFronts);
+  const outbuildingDoorsOf = input.outbuildingDoorsAt ?? outbuildingDoors(data, input.roads);
+  const fronts = new Map<readonly number[], FrontDoor>();
+  const spots = new Map<readonly number[], DoorSpot[]>();
+  forEachBuilding(data, input.heightfield, (shape, index) => {
     if (!hasHouseTrim(shape)) return;
+    const own = outbuildingDoorsOf(shape, index);
+    if (own) {
+      spots.set(
+        shape.building.p,
+        own.map(d => ({ x: d.x, z: d.z, halfWidthM: d.widthM / 2 + OUTBUILDING_FRAME_M })),
+      );
+      return;
+    }
     const door = frontDoor(shape, streetOf(shape.building.p), doorRoll(shape));
-    if (door) doors.set(shape.building.p, door);
+    if (!door) return;
+    fronts.set(shape.building.p, door);
+    spots.set(shape.building.p, [{ x: door.x, z: door.z, halfWidthM: STOOP_W_M / 2 }]);
   });
-  return doors;
+  return { fronts, spots };
+}
+
+/** The front door of each house that has one, by its outline: the game draws them where world/building-doors.ts puts them. */
+export function frontDoors(input: Parameters<typeof buildingDoors>[0], streetFronts?: readonly HouseFront[]) {
+  return buildingDoors(input, streetFronts).fronts;
 }
 
 /**
@@ -198,7 +228,7 @@ export function frontDoors(
  * none: that wall is mostly glass and its entrance, and a shop's bins stand round the back.
  */
 function wheelieBins(placer: Placer, fronts: readonly HouseFront[]) {
-  const doors = frontDoors(placer.input, fronts);
+  const doors = buildingDoors(placer.input, fronts).spots;
   const { data, input } = placer,
     shops = new Set<readonly number[]>(
       planShopfronts(data, input.heightfield, input.roads).map(f => data.b[f.building].p),
@@ -207,7 +237,7 @@ function wheelieBins(placer: Placer, fronts: readonly HouseFront[]) {
     if (shops.has(f.outline)) return [];
     const at = pointAtArc(placer.input.roads.lines[f.ri].p, placer.arcLengthsByRoad[f.ri], f.alongM);
     const wall = nearestWall(f.outline, at.x, at.z);
-    return wall ? binsAt(f, wall, doors.get(f.outline) ?? null) : [];
+    return wall ? binsAt(f, wall, doors.get(f.outline) ?? []) : [];
   });
 }
 
