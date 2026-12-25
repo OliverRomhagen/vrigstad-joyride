@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { HOME } from '#game/player';
 import {
   GATEWAY_BACK_M,
   GATEWAY_REACH_M,
@@ -6,6 +7,7 @@ import {
   GatewayId,
   gatewayById,
   hagabananSite,
+  RC_HOST_AT,
   rcStandSite,
   siteInReach,
   spotBeside,
@@ -43,12 +45,12 @@ describe('the gateways', () => {
 });
 
 describe('where the gateways stand', () => {
-  it('puts Lillebror out of the RC toys’ reach, so E at him is his', () => {
-    const spot = { x: -5.9, z: 27.1 },
-      s = rcStandSite(spot);
-    expect(Math.hypot(s.x - spot.x, s.z - spot.z)).toBeGreaterThan(RC_TOY_REACH_M);
-    expect(s.x).toBeGreaterThan(spot.x); // east of the stand, facing west over it
-    expect(s.h).toBeCloseTo(-Math.PI / 2);
+  it('puts Lillebror by the car park, out of the way of Start and of the RC toys’ reach, so E at him is his', () => {
+    const toys = { x: HOME.x + 3, z: HOME.z - 3 }, // RC_STAND_SPOT in src/game/main.ts
+      s = rcStandSite();
+    expect(s).toMatchObject(RC_HOST_AT);
+    expect(Math.hypot(s.x - toys.x, s.z - toys.z)).toBeGreaterThan(RC_TOY_REACH_M);
+    expect(Math.hypot(s.x - HOME.x, s.z - HOME.z)).toBeGreaterThan(15); // not beside where every player starts
   });
 
   it('puts Hagabanan’s gateway to the right of the straight and a little behind its start', () => {
@@ -59,7 +61,7 @@ describe('where the gateways stand', () => {
   });
 
   it('puts you back in front of the gateway, facing it', () => {
-    const s = rcStandSite({ x: 0, z: 0 }),
+    const s = rcStandSite({ x: 0, z: 0, h: -Math.PI / 2 }),
       at = spotBeside(s);
     expect(Math.hypot(at.x - s.x, at.z - s.z)).toBeCloseTo(GATEWAY_BACK_M);
     expect(at.x).toBeLessThan(s.x); // Lillebror faces west, so in front of him is west
@@ -68,7 +70,7 @@ describe('where the gateways stand', () => {
 });
 
 describe('siteInReach', () => {
-  const a = rcStandSite({ x: 0, z: 0 }),
+  const a = rcStandSite({ x: 0, z: 0, h: -Math.PI / 2 }),
     b = hagabananSite({ x: 10, z: 0, h: 0 });
 
   it('takes the nearest site within reach', () => {
