@@ -157,7 +157,8 @@ const AIM_BACK_M = 3, // the camera sits this far behind your shoulder
   AIM_IN_PER_S = 14, // how fast the camera goes over to the shoulder and back (1/s)
   AIM_ZOOM = 0.9, // the field of view while aiming, times the usual
   AIM_ROOM_M = 0.25, // the camera keeps this far from walls
-  AIM_MUZZLE_SIDE_M = 0.3, // while aiming, shots leave from your right side, nearer the camera's line
+  AIM_MUZZLE_SIDE_M = 0.3, // while aiming from a car, shots leave from your right side, nearer the camera's line
+  GUN_SHOULDER_SIDE_M = 0.33, // on foot, shots leave from the right arm's shoulder, this far right of your middle (person-body.ts)
   // up on a bass box you man (lab crews) the camera sits further out and higher, so the box and its shots show beside
   // you over its speakers, not behind your back
   BOX_AIM_SIDE_M = 1.1, // in a 16:9 window; narrower ones take less of it, down to BOX_AIM_NARROW_K
@@ -1325,12 +1326,18 @@ export class Pickadoll {
       player.mesh.rotation.y = -player.h;
     }
     // what is under the crosshair: the line of sight from the camera, looked along from where it passes you
-    // The muzzle: at your right side while you aim (you face the way the camera looks then), and up with you in a
-    // jump. The aim is worked out from it, not from your middle, or a shot would pass beside what is under the crosshair
-    const side = this.aimK * AIM_MUZZLE_SIDE_M,
+    // The muzzle: on foot at your right shoulder, where the gun's arm hangs (person-body.ts), whether you aim or fire
+    // from the hip, since you face the way you fire either way; in a car at your right side while you aim. Up with you
+    // in a jump. The aim is worked out from it, not from your middle, or a shot would pass beside what is under the
+    // crosshair, and leave from the middle of you instead of from the gun
+    // Sideways from the way the body faces: the camera's when you are about to face it (aiming, the arm up, a pull of a
+    // gun), else the way you last walked, so a throw's wind-up and a hook's rope start at the drawn right hand
+    const side = car ? this.aimK * AIM_MUZZLE_SIDE_M : GUN_SHOULDER_SIDE_M * this.g.bodySizeK,
+      facesCam = car || aiming || this.raisedS > 0 || (pulling && !WEAPONS[this.weapon].thrown),
+      sideYaw = facesCam ? view.camYaw : player.h,
       muzzle = this.muzzle;
-    muzzle.x = from.x + Math.cos(view.camYaw) * side;
-    muzzle.z = from.z + Math.sin(view.camYaw) * side;
+    muzzle.x = from.x + Math.cos(sideYaw) * side;
+    muzzle.z = from.z + Math.sin(sideYaw) * side;
     muzzle.y = this.g.world.groundAt(from.x, from.z) + (car ? 0 : Math.max(0, player.y)) + MUZZLE_M;
     // the line of sight through the crosshair as last drawn, with the camera it was drawn with: what you clicked on
     const line = fx.sightLine(this.shownCrossY, this.line),
