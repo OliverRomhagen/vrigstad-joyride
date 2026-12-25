@@ -1203,15 +1203,12 @@ test.describe('game (index.html)', () => {
     expect((await state(page)).stars).toBeGreaterThanOrEqual(1);
   });
 
-  // One car, one boot: Space held from braking, then a flick and a drift at speed. A test of its own each cost a boot and a walk
-  // to the car, a minute or more each in CI. The flick's and the drift's rules have unit tests (cars.test.ts); these check the keys.
-  test('Space held from braking does not jump on getting out, a flick at speed breaks the rear loose, and a long drift boosts', async ({
-    page,
-  }, testInfo) => {
-    test.setTimeout(180_000); // the simulation caps dt while software WebGL advances slowly
-    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable with detailed cars
+  // Space held from braking, then below, a flick and a drift at speed. Together they ran out of their 180 s on a slow runner,
+  // so each has a boot of its own. The flick's and the drift's rules have unit tests (cars.test.ts); these check the keys.
+  test('Space held from braking does not jump on getting out', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 180 }); // as small and plain as the drift's below
     const errors = watchErrors(page);
-    await page.goto('/play/');
+    await page.goto('/play/?clouds=off&sunrays=off&veg=low');
     await pressStart(page);
     await getInParkedCar(page);
 
@@ -1238,8 +1235,22 @@ test.describe('game (index.html)', () => {
     await frames(page, 10);
     expect(await state(page)).toMatchObject({ inCar: false, y: 0 });
     await keysNow(page, [['keyup', 'Space']]);
-    await page.keyboard.press('KeyE');
-    await expect.poll(async () => (await state(page)).inCar).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test('a flick at speed breaks the rear loose, and a long drift boosts', async ({ page }, testInfo) => {
+    test.setTimeout(240_000); // the simulation caps dt while software WebGL advances slowly
+    await page.setViewportSize({ width: 320, height: 180 }); // small and plain (few trees, no clouds): software WebGL draws it faster
+    const errors = watchErrors(page);
+    await page.goto('/play/?dev&clouds=off&sunrays=off&veg=low');
+    await pressStart(page);
+    await getInParkedCar(page);
+    // back to the middle of Torget: from where the car is parked, the slide ends in the wall of the house east of it
+    await page.keyboard.press('Backquote');
+    await page.locator('#devcon input').fill('go torget');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Backquote');
+    await expect.poll(async () => (await state(page)).devcon).toBe(false);
 
     // The body rides along: it squats under throttle and leans out of the slide. Peaks are kept between polls.
     let pitch = 0,
@@ -1266,8 +1277,8 @@ test.describe('game (index.html)', () => {
     // still steering right, Space slides it
     await page.keyboard.down('Space');
     await expect.poll(async () => (await state(page)).drift, { intervals: [50] }).toBe(1);
-    // past the first spark colour (1 s of sliding, in game time: headless frames are slow), then let go at once: the slide
-    // circles on Torget, and held longer it reaches the parked tractor, whose contact bleeds the speed and ends the drift unboosted
+    // past the first spark colour (1 s of sliding, in game time: headless frames are slow), then let go at once: held longer,
+    // the slide reaches what stands round Torget, which bleeds the speed and ends the drift unboosted
     await expect
       .poll(
         async () => {
@@ -1283,8 +1294,16 @@ test.describe('game (index.html)', () => {
     await page.keyboard.up('KeyD');
     await page.keyboard.up('KeyW');
     expect(roll).toBeGreaterThan(0.01); // roof out to the left of a right-hand slide
-    await expect.poll(async () => (await state(page)).drift, { intervals: [20] }).toBe(0);
-    const q = await state(page);
+    let q; // as the drift ended: the boost lasts well under a second
+    await expect
+      .poll(
+        async () => {
+          q = await state(page);
+          return q.drift;
+        },
+        { intervals: [20] },
+      )
+      .toBe(0);
     expect(q.boost).toBeGreaterThan(0);
     expect(q.loose).toBeGreaterThan(0); // the rear stays loose for a moment after letting go instead of snapping straight
     await page.screenshot({ path: testInfo.outputPath('game-drift.png') }); // after the checks: a screenshot takes seconds in CI, and the car drives on
