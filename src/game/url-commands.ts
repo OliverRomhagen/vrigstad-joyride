@@ -21,6 +21,7 @@ import { Connector, NetParam } from './net/connector-names';
 import { TOY_HITS_PARAM, ToyHits } from './net/room-rules';
 import { GPU_PARAM, GpuBackend } from './render/gpu-backend';
 import { SETTINGS, SettingKind, wordOf } from './settings.svelte';
+import { FilmLook } from './sim/film-grade';
 import { GATEWAY_PARAM, GATEWAYS } from './sim/gateways';
 import { LOADING_PARAM, LoadingScenario } from './sim/loading-scenarios';
 import { CHARACTER_PARAM, PLAYABLE_ORDER } from './sim/playable';
@@ -74,6 +75,7 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
     { key: 'cloudSoft', help: 'cloud softness, 0.3 to 3' },
     { key: 'wind', help: 'wind from degrees, in m/s: 250,7' },
     { key: 'sunrays', values: Object.values(SunraysSetting), help: 'no sunlight streaks or sun disc' },
+    { key: 'grade', values: Object.values(FilmLook), help: 'colours the world like a film stock' },
     { key: 'lights', values: Object.values(LightsMode), help: 'car lamps lit by the hour, or always on or off' },
     {
       key: 'menu',
