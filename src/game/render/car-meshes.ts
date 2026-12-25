@@ -2,7 +2,7 @@
 // Moved from src/game/main.ts (#177); main.ts passes in the models and what the meshes read from the rest of the game.
 import * as THREE from 'three';
 import type { LampState } from '#game/car-lamps';
-import type { Car } from '#game/cars';
+import { type Car, WET_SINK_M } from '#game/cars';
 import type { CarParts } from '#game/sim/car-part-types';
 import { DECALS, type Decal } from '#game/sim/paint-jobs';
 import { rideOffsetM } from '#game/sim/parts/suspension';
@@ -38,8 +38,6 @@ function headLook(s: LampState, parts: CarParts) {
   if (s.head >= 0.5) return yellow ? YELLOW_HEAD_LAMP : HEAD_LAMP;
   return s.hazard ? HAZARD_LAMP : yellow ? YELLOW_LENS_OFF : null;
 }
-
-const WET_SINK_M = 0.55; // how deep a car in water sits: its wheels on the bed
 
 const _f = new THREE.Vector3(),
   _r = new THREE.Vector3(),

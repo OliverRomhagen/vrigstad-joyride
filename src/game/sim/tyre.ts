@@ -16,6 +16,11 @@ export interface TyreParams {
   peakSlipAngle: number;
   /** below 1: twice the load gives less than twice the grip, so weight transfer costs grip overall */
   loadExp: number;
+  /**
+   * how near its peak traction control and ABS hold the drive and brake slip (share; 0 is off): only within what the
+   * friction circle has left after the sideways slip, so a corner keeps its grip and a full press never spins or locks
+   */
+  assist: number;
 }
 
 /** One surface's grip: its multiplier on TyreParams.mu, and its rolling-resistance share of the wheel's load. */
@@ -32,6 +37,8 @@ export const SURFACE_MU: Readonly<Record<Surface, { mu: number; rr: number }>> =
 
 // below this forward speed (m/s) the slips are taken against this speed, so they stay finite standing still
 const LOW_SPEED_MS = 2.5;
+// the least share of the drive and brake slip the assist leaves a tyre past its sideways peak
+const ASSIST_LEAST = 0.4;
 
 /** What the tyre reads of its wheel: load, surface, demand and the contact patch's speed (plain numbers, N and m/s). */
 interface TyreContact {
@@ -49,6 +56,11 @@ interface TyreContact {
   forwardV: number;
   /** the contact patch's speed across the wheel (m/s): positive to the wheel's right */
   lateralV: number;
+  /**
+   * how much further the tyre grips along the wheel than across it (1 is a circle): over 1, the drive or the brake gets
+   * that much more force, and the sideways grip is the same. Absent, 1
+   */
+  alongScale?: number;
 }
 
 /** The tyre's force in the wheel's frame (N): along forward, and lateral opposing lateralV (positive to the right). */
@@ -72,10 +84,17 @@ export function tyreForce(c: TyreContact, p: TyreParams, out: TyreForce): TyreFo
     grip = p.mu * c.muScale * c.n0 * (load / c.n0) ** p.loadExp;
   const d = Math.max(Math.abs(c.forwardV), LOW_SPEED_MS),
     sy = c.lateralV / d / Math.tan(p.peakSlipAngle),
-    sx = grip > 0 ? c.demand / grip : 0,
+    k = c.alongScale ?? 1,
+    // an ellipse, not a circle, when k isn't 1: the demand is asked of k times the grip along, so the sideways share is
+    // the same for the same slips and only the force along grows
+    asked = grip > 0 ? c.demand / (grip * k) : 0,
+    // sideways first: the drive and brake get what the circle has left, held below the peak
+    // never nothing: a tyre sliding sideways still brakes and drives some, or a slide can't be braked or driven out of
+    most = p.assist * Math.max(ASSIST_LEAST, Math.sqrt(Math.max(0, 1 - Math.min(1, Math.abs(sy)) ** 2))),
+    sx = p.assist > 0 ? Math.max(-most, Math.min(most, asked)) : asked,
     comb = Math.hypot(sx, sy),
     force = grip * tyreCurve(comb, p);
-  const along0 = comb > 1e-6 ? (force * sx) / comb : 0,
+  const along0 = comb > 1e-6 ? (k * force * sx) / comb : 0,
     lateral = comb > 1e-6 ? (-force * sy) / comb : 0;
   // the tyre never pushes along harder than the demand asked
   const along = c.demand === 0 ? 0 : Math.sign(c.demand) * Math.min(Math.abs(along0), Math.abs(c.demand));

@@ -591,7 +591,7 @@ test.describe('game (index.html)', () => {
   }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the menu, the address and the hook
     const errors = watchErrors(page);
-    await page.goto('/play/?outlines=off&menu=settings');
+    await page.goto('/play/?outlines=off&menu=settings&grade=gold'); // graded (#140): in a pass of its own, then in the ink's
     await page.locator('#go').click();
     // ?menu=settings opens the menu on Settings once Start is pressed (#1471)
     await expect.poll(async () => (await state(page)).menuTab).toBe('settings');
@@ -599,9 +599,11 @@ test.describe('game (index.html)', () => {
     const outlines = page.getByRole('switch', { name: /Outlines/ });
     await expect(outlines).not.toBeChecked();
     await outlines.check();
-    await expect.poll(() => new URL(page.url()).search).toBe('?outlines=on&menu=settings'); // so a reload keeps what you see
+    await expect.poll(() => new URL(page.url()).search).toBe('?outlines=on&menu=settings&grade=gold'); // so a reload keeps what you see
+    await frames(page, 2); // drawn through the ink pass
+    expect((await state(page)).grade).toBe('gold'); // null if its own pass, drawn before with outlines off, had failed
     await outlines.uncheck(); // and back: the Lab switch's reload then skips the ink's shaders, seconds in software WebGL (#1213)
-    await expect.poll(() => new URL(page.url()).search).toBe('?outlines=off&menu=settings');
+    await expect.poll(() => new URL(page.url()).search).toBe('?outlines=off&menu=settings&grade=gold');
     await page.getByRole('tab', { name: 'Lab' }).click();
     const hello = page.getByRole('switch', { name: 'Hello lab' });
     await expect(hello).not.toBeChecked();
@@ -626,7 +628,7 @@ test.describe('game (index.html)', () => {
   }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // checks the prompt, the plate, the menu and the hook
     const errors = watchErrors(page);
-    await page.goto('/play/?at=-4.2,27.1,1.57,0.3'); // in Lillebror's ring, east of the stand, facing him; no ?dev: gateways are for every player
+    await page.goto('/play/?at=-12,50.5,-1.57,0.3'); // in Lillebror's ring by the red house's hedge, in front of him, facing him; no ?dev: gateways are for every player
     await page.locator('#go').click();
     await expect.poll(async () => (await state(page)).gateway.near, { timeout: 60_000 }).toBe('rc-stand');
     await expect(page.locator('#prompt')).toHaveText("EBorrow Lillebror's RC toysLab");
