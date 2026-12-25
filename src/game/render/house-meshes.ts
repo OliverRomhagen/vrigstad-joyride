@@ -501,7 +501,7 @@ function houseDrawing(
         const [w1x, w1z] = o(WINDOW_SKIN_OUT_M, false);
         // none painted behind a shopfront's glass, which they show through at a flat angle, or behind an outbuilding's door
         const halfW = (WINDOW_W_M * run.tile) / WIN_W / 2,
-          onWall = (m: number): PointXZ => ({ x: a.x + ux * m, z: a.z + uz * m }),
+          onWall = (along: number): PointXZ => ({ x: a.x + ux * along, z: a.z + uz * along }),
           // the first storey each window along the wall shows on
           firstRows = Array.from({ length: nwin }, (_, k) => {
             const mid = run.start + (k + 0.5) * run.tile;
