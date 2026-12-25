@@ -17,7 +17,7 @@ import {
 import { lampPoolAcrossM } from './furniture/placement';
 import { outlineDistance } from './plots';
 import { polygonBounds, segmentDistance } from './polygon';
-import { shopNames } from './signage';
+import { stationNames } from './signage';
 
 /** The canopy's roof, where nobody has said how big it is: half its length and depth; and its underside and its top over the forecourt (m) */
 export const CANOPY = { halfU: 6, halfV: 3.5, underM: 4.7, topM: 5.65 } as const;
@@ -138,7 +138,7 @@ const nearest = (pieces: readonly Piece[], x: number, z: number) =>
 
 /** The stations of the POIs that are surely in a building, each where its canopy has room; a shop with no room beside it gets none. */
 export function planPetrolStations(data: Pick<WorldData, 'b' | 'r' | 'poi'>): PetrolStation[] {
-  const names = shopNames(data.poi ?? []);
+  const names = stationNames(data.poi ?? []);
   return (data.poi ?? []).flatMap((p, poi) => {
     if (p.k !== PoiKind.FUEL || p.b === undefined || p.m === PoiMatch.NEAREST) return [];
     const layout = SURVEYED[p.i] ?? layoutByRule(p, data);
