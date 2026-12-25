@@ -87,10 +87,16 @@ const FEED_TURN_RAD: Record<FeedOut, number> = {
   [FeedOut.UNDER]: Math.PI,
 };
 
+interface FeedMount {
+  at: Point;
+  out: FeedOut;
+}
+
 /** Where a body takes its parts. Every body has all of them, which is what lets any part fit it. */
 interface Mounts {
   muzzle: Point; // the barrel starts here and runs towards -z
-  feed: { at: Point; out: FeedOut }; // the socket the glass stands in, chosen by each body, and which way it stands
+  feed: FeedMount; // the socket the glass stands in, chosen by each body, and which way it stands
+  longFeed?: FeedMount; // where the long glass (the tube) goes instead, on a body with no room for it at `feed`
   port: Point; // where the power's hose goes in: low on the right, at the back
   bottomY: number; // the body's lowest edge, which the hose runs along
   side: number; // the body's half width (m)
@@ -105,7 +111,7 @@ interface Piece {
 }
 
 /** From a part drawn on a socket at the origin, standing up, to the body's feed mount, standing out its way. */
-const toFeedMount = ({ at, out }: Mounts['feed']) =>
+const toFeedMount = ({ at, out }: FeedMount) =>
   new THREE.Matrix4().makeTranslation(...at).multiply(new THREE.Matrix4().makeRotationZ(FEED_TURN_RAD[out]));
 
 // the two fittings every body has, in its trim: a six-sided collar the barrel plugs into, a socket the glass stands in
@@ -178,9 +184,9 @@ function body(kind: GunBody, gold: boolean): Piece & { mounts: Mounts } {
         ],
         mounts: {
           muzzle: [0, 0.066, -0.11],
-          // on the right, high enough that the power's hose passes under the jar: under the body, the hose, its bottle's
-          // cap and the grip leave no room
-          feed: { at: [0.03, 0.09, -0.01], out: FeedOut.RIGHT },
+          // on the right, on a stand above the power's hose: under the body, the hose, its bottle's cap and the grip
+          // (and the workshop's trigger guard) leave no room
+          feed: { at: [0.03, 0.094, -0.01], out: FeedOut.RIGHT },
           port: [0.026, 0.04, 0.07],
           bottomY: 0.03,
           side: 0.03,
@@ -229,6 +235,7 @@ function body(kind: GunBody, gold: boolean): Piece & { mounts: Mounts } {
           muzzle: [0, 0.068, -0.115],
           // under the body, in front of the grip, like a submachine gun's magazine
           feed: { at: [0, 0.036, -0.05], out: FeedOut.UNDER },
+          longFeed: { at: [0.028, 0.08, -0.01], out: FeedOut.RIGHT }, // the tube would reach into the grip
           port: [0.024, 0.046, 0.08],
           bottomY: 0.036,
           side: 0.028,
@@ -465,9 +472,38 @@ function feed(kind: GunFeed, m: Mounts, colours: readonly string[]): Piece & { h
   if (kind === GunFeed.AMMO_CAN) return ammoCan(m, colours);
   const glass = standingGlass(kind, m.trim, colours),
     turn = toFeedMount(m.feed),
-    moved = (parts: GunPart[]) => parts.map(([geometry, colour]): GunPart => [geometry.applyMatrix4(turn), colour]);
-  return { parts: moved(glass.parts), ammo: glass.ammo && moved(glass.ammo), glass: glass.glass?.applyMatrix4(turn) };
+    moved = (parts: GunPart[]) => parts.map(([geometry, colour]): GunPart => [geometry.applyMatrix4(turn), colour]),
+    parts = moved(glass.parts),
+    placed = glass.glass?.applyMatrix4(turn);
+  return {
+    parts: m.feed.out === FeedOut.RIGHT ? [...parts, ...stand(parts, placed, m)] : parts,
+    ammo: glass.ammo && moved(glass.ammo),
+    glass: placed,
+  };
 }
+
+const _whole = new THREE.Box3(),
+  _one = new THREE.Box3();
+
+// a glass out on the side rests on a stand, so it doesn't hang off the body by its socket: a shelf in the maker's trim
+// from inside the body's side out under the glass's far end, as deep as the glass but no deeper than STAND_DEEP_M
+function stand(parts: GunPart[], glass: THREE.BufferGeometry | undefined, m: Mounts): GunPart[] {
+  _whole.makeEmpty();
+  for (const geometry of [...parts.map(([g]) => g), ...(glass ? [glass] : [])]) {
+    geometry.computeBoundingBox();
+    _whole.union(_one.copy(geometry.boundingBox as THREE.Box3));
+  }
+  if (_whole.isEmpty()) return [];
+  const x0 = m.feed.at[0] - STAND_INTO_M,
+    x1 = _whole.max.x,
+    y = _whole.min.y - STAND_THICK_M / 2,
+    depth = Math.min(_whole.max.z - _whole.min.z, STAND_DEEP_M);
+  return [[box(x1 - x0, STAND_THICK_M, depth, (x0 + x1) / 2, y, (_whole.min.z + _whole.max.z) / 2), m.trim]];
+}
+
+const STAND_THICK_M = 0.006,
+  STAND_DEEP_M = 0.05,
+  STAND_INTO_M = 0.006; // into the body's side, so it reads as bolted on
 
 /** A glass standing on a socket at the origin, its top up (+y), before it is turned to the body's feed mount. */
 function standingGlass(
@@ -840,7 +876,8 @@ const ammoColours = (id: AmmoId): readonly string[] => AMMOS.find(ammo => ammo.i
 
 function assemble(build: GunBuild): Assembled {
   const b = body(build.body, build.gold),
-    m = b.mounts,
+    // the mounts with the feed's socket where this glass goes
+    m: Mounts = { ...b.mounts, feed: (build.feed === GunFeed.TUBE && b.mounts.longFeed) || b.mounts.feed },
     br = barrel(build.barrel, m),
     fd = feed(build.feed, m, ammoColours(build.ammo)),
     pw = power(build.power, m, br.underY),
