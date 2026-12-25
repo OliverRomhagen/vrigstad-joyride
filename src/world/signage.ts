@@ -39,7 +39,7 @@ import {
 import { segmentDistance, segmentParam } from '#world/polygon';
 import { hash01, hashInts } from '#world/random';
 import type { RoadNetwork } from '#world/roads';
-import { signNames } from '#world/sign-names';
+import { type SignName, signNames } from '#world/sign-names';
 
 /** a facade shorter than this (m) gets no sign */
 const MIN_FACADE_M = 3.5;
@@ -524,17 +524,15 @@ export function planSigns(
 ): Sign[] {
   const pois = data.poi ?? [],
     shops = shopBuildings(pois);
-  const byBuilding = new Map<number, number[]>(),
-    signed: { id: number; word: string }[] = [];
+  const byBuilding = new Map<number, number[]>();
   pois.forEach((p, pi) => {
-    const word = p.b === undefined || p.m === PoiMatch.NEAREST ? undefined : signFor(p)?.text;
-    if (p.b === undefined || !word) return;
+    if (p.b === undefined || p.m === PoiMatch.NEAREST || !signFor(p)) return;
     byBuilding.set(p.b, [...(byBuilding.get(p.b) ?? []), pi]);
-    signed.push({ id: p.i, word });
   });
-  const names = signNames(signed);
-  const signs: Sign[] = [],
-    streetOf = doorStreets(data, roads); // the street each door faces, as the render code asks it
+  const streetOf = doorStreets(data, roads), // the street each door faces, as the render code asks it
+    planned: ((names: ReadonlyMap<number, SignName>) => void)[] = [],
+    signed: { id: number; word: string }[] = [],
+    signs: Sign[] = [];
   let bi = -1;
   forEachBuilding(data, heightfield, shape => {
     bi++;
@@ -564,37 +562,44 @@ export function planSigns(
       .filter(c => !seen.has(c.sign.text) && seen.add(c.sign.text))
       .slice(0, Math.max(1, Math.floor(facade.len / MIN_SLOT_M)));
     chosen.sort((a, b) => a.p.i - b.p.i); // left to right in a stable order
-    const slot = facade.len / chosen.length;
-    chosen.forEach((c, k) => {
-      // what the lettering needs, never past its slot
-      const { text, small = null } = names.get(c.p.i) ?? { text: c.sign.text },
-        look = signLook(c.p, c.sign.style),
-        letters =
-          small === null
-            ? text.length * SIGN_LETTER_H
-            : Math.max(text.length * SIGN_BIG_LETTER_H, small.length * SIGN_SMALL_LETTER_H),
-        beside = look.layout === SignLayout.MARK || look.layout === SignLayout.STRIPES ? SIGN_BESIDE_H : 0,
-        wanted = (letters + SIGN_PAD_H + beside) * h;
-      const w = Math.max(SIGN_MIN_W_M, Math.min(slot - SIGN_MARGIN_M, wanted));
-      const place = clear(slot * k, slot * (k + 1), slot * (k + 0.5), w, bottom, h);
-      if (!place) return;
-      const { along, y0, hh } = place;
-      signs.push({
-        poi: c.pi,
-        building: bi,
-        text,
-        small,
-        look,
-        x: facade.ax + facade.ux * along + facade.nx * SIGN_DEPTH_M,
-        y: y0 + hh / 2,
-        z: facade.az + facade.uz * along + facade.nz * SIGN_DEPTH_M,
-        nx: facade.nx,
-        nz: facade.nz,
-        w,
-        h: hh,
-      });
-    });
+    for (const c of chosen) signed.push({ id: c.p.i, word: c.sign.text });
+    const slot = facade.len / chosen.length,
+      building = bi;
+    // placed once every building's signs are chosen: only those take one of their trade's few names (signNames)
+    planned.push(names =>
+      chosen.forEach((c, k) => {
+        // what the lettering needs, never past its slot
+        const { text, small = null } = names.get(c.p.i) ?? { text: c.sign.text },
+          look = signLook(c.p, c.sign.style),
+          letters =
+            small === null
+              ? text.length * SIGN_LETTER_H
+              : Math.max(text.length * SIGN_BIG_LETTER_H, small.length * SIGN_SMALL_LETTER_H),
+          beside = look.layout === SignLayout.MARK || look.layout === SignLayout.STRIPES ? SIGN_BESIDE_H : 0,
+          wanted = (letters + SIGN_PAD_H + beside) * h;
+        const w = Math.max(SIGN_MIN_W_M, Math.min(slot - SIGN_MARGIN_M, wanted));
+        const place = clear(slot * k, slot * (k + 1), slot * (k + 0.5), w, bottom, h);
+        if (!place) return;
+        const { along, y0, hh } = place;
+        signs.push({
+          poi: c.pi,
+          building,
+          text,
+          small,
+          look,
+          x: facade.ax + facade.ux * along + facade.nx * SIGN_DEPTH_M,
+          y: y0 + hh / 2,
+          z: facade.az + facade.uz * along + facade.nz * SIGN_DEPTH_M,
+          nx: facade.nx,
+          nz: facade.nz,
+          w,
+          h: hh,
+        });
+      }),
+    );
   });
+  const names = signNames(signed);
+  for (const place of planned) place(names);
   return signs;
 }
 
