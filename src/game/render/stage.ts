@@ -93,6 +93,10 @@ export function gameLights(shadowHalfM: number) {
 /** The scene with its fog, lights and sky dome, and the camera; `search` is the page's query string, for the clouds. The sky draws the night's stars and moon (#1677). The time of day (render/daylight.ts) drives the lights, the sky and the fog. */
 export function buildStage(coarse: boolean, search: string) {
   const scene = new THREE.Scene();
+  // the scene never moves: left on, its own matrix counts as changed every frame, and three then works out the world
+  // matrix of every object under it, the thousands of hidden tree chunks included, where only what moved needs it.
+  // So a mesh that turns matrixAutoUpdate off calls updateMatrix() once it is placed, or it is drawn where it was made
+  scene.matrixAutoUpdate = false;
   scene.background = srgb(HORIZON);
   scene.fog = new THREE.FogExp2(HORIZON, FOG_PER_M);
   const camera = new THREE.PerspectiveCamera(CAMERA_FOV_DEG, 1, 0.8, 4200);
