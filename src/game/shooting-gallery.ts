@@ -172,6 +172,11 @@ export class ShootingGallery {
     this.plate.replaceChildren(this.time, line);
   }
 
+  /** Whether a round is running, or about to start. */
+  get running(): boolean {
+    return this.round !== null || this.isWaiting;
+  }
+
   /** Whether E at the firing line offers a round: on foot at its spot, with none running. */
   offers(): boolean {
     const { game, player } = this.g;
