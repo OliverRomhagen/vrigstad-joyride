@@ -52,14 +52,17 @@ jobs:
       - name: Keep the previous deploy's game files
         run: |
           ls site/play/assets > site/play/assets.txt
-          if git fetch -q --depth=1 --filter=blob:none origin gh-pages && git cat-file -e FETCH_HEAD:play/assets.txt 2>/dev/null; then
-            git show FETCH_HEAD:play/assets.txt | while read -r f; do
+          # A blob-less clone of gh-pages' tip, apart from the workspace: `git show` then downloads only the files it reads, not
+          # every preview and media file, and the workspace repo the deploy below fetches into stays a full clone
+          prev="$RUNNER_TEMP/gh-pages-prev"
+          if ! git clone -q --depth=1 --filter=blob:none --no-checkout --single-branch --branch gh-pages "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$prev"; then
+            echo "::warning::Couldn't clone gh-pages, so the previous deploy's game files aren't kept: tabs open from before it may fail to load them"
+          elif git -C "$prev" cat-file -e HEAD:play/assets.txt 2>/dev/null; then
+            git -C "$prev" show HEAD:play/assets.txt | while read -r f; do
               case "$f" in */* | .* | '') continue ;; esac   # a bare file name only, as `ls` wrote it
-              [ -e "site/play/assets/$f" ] || git show "FETCH_HEAD:play/assets/$f" > "site/play/assets/$f" || rm -f "site/play/assets/$f"
+              [ -e "site/play/assets/$f" ] || git -C "$prev" show "HEAD:play/assets/$f" > "site/play/assets/$f" || rm -f "site/play/assets/$f"
             done
           fi
-          # the blob-less fetch above set this for every later fetch; the deploy's own fetch of gh-pages below gets every blob again
-          git config --unset remote.origin.partialclonefilter || true
       - uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445 # v4.9.0
         with:
           folder: site
