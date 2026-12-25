@@ -146,6 +146,9 @@ export const WINDOW_H_M = 1.25,
 /** the wall's windows start this far above the highest ground under it, and the eave takes the top of the wall (m) */
 const WINDOW_BASE_ABOVE_GROUND_M = 0.2;
 export const WALL_EAVE_M = 0.25;
+/** how far a gabled roof runs on past the walls, and the depth of the board at its edge (m) */
+export const ROOF_OVERHANG_M = 0.35,
+  FASCIA_M = 0.15;
 
 /**
  * The ground floor's window tile: it runs from `yb` to `yt` (m, world height) in `rows` whole storeys, stretched to fill the

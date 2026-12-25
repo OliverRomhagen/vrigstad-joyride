@@ -17,6 +17,9 @@ const POLE_PAST_SIDEWALK_M = 1;
 const LINE_MIN_M = 150;
 /** a wire reaches at most this many poles on, so over one missing pole; past that the line ends, and starts again at the next pole */
 const SPAN_MAX_POLES = 2;
+/** a wire is tested this often along its span (m) for a building within this of it (m), which it must not hang over */
+const WIRE_STEP_M = 2;
+const WIRE_CLEAR_M = 1;
 const POLE_ID = 'gen:utility-pole:';
 
 /** One piece of a road in a line, `reversed` when the line runs against the way it was drawn in. */
@@ -59,6 +62,17 @@ function poleLines(placer: Placer): LinePiece[][] {
   return out;
 }
 
+/** Whether a wire from a to b would hang over a building. */
+function overBuilding(placer: Placer, a: { x: number; z: number }, b: { x: number; z: number }) {
+  const steps = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / WIRE_STEP_M);
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    if (placer.input.buildings.collide({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }, WIRE_CLEAR_M))
+      return true;
+  }
+  return false;
+}
+
 /** Places the poles, one line at a time, all on the same side of the road. */
 export function placePoles(placer: Placer) {
   for (const line of poleLines(placer)) {
@@ -67,6 +81,7 @@ export function placePoles(placer: Placer) {
     if (total < LINE_MIN_M) continue;
     const key = placer.roadKeys[line[0].ri];
     const lineSide = hash01(key, 'pole side') < 0.5 ? -1 : 1;
+    let last: { n: number; x: number; z: number } | null = null;
     const tryAt = (n: number, alongLineM: number) => {
       let alongM = alongLineM;
       let k = 0;
@@ -83,7 +98,10 @@ export function placePoles(placer: Placer) {
         origin: 'outer',
         maxJitterRad: 0,
       });
-      return !!c && placer.tryPlace(c);
+      if (!c || (last && n - last.n <= SPAN_MAX_POLES && overBuilding(placer, last, c)) || !placer.tryPlace(c))
+        return false;
+      last = { n, x: c.x, z: c.z };
+      return true;
     };
     for (let n = 0; (n + 0.5) * POLE_SPACING_M < total; n++)
       POLE_SHIFTS_M.some(shift => tryAt(n, Math.min(total, (n + 0.5) * POLE_SPACING_M + shift)));

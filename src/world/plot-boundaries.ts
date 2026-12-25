@@ -13,8 +13,19 @@ import { type Bounds, pointInPolygon, polygonBounds, segmentDistance, vertexCent
 import { hash01 } from './random';
 import type { Profile } from './streetscape-rules';
 
-/** MESH is the tall chain-link fence (nätstängsel) round industrial land */
-export const BoundaryKind = { HEDGE: 0, PICKET: 1, BOARD: 2, WALL: 3, MESH: 4 } as const;
+/**
+ * MESH is the tall chain-link fence (nätstängsel) round industrial land; FIELD_WALL and ROUNDPOLE, a dry stone wall and a
+ * roundpole fence (gärdsgård), stand along the fields (field-boundaries.ts)
+ */
+export const BoundaryKind = {
+  HEDGE: 0,
+  PICKET: 1,
+  BOARD: 2,
+  WALL: 3,
+  MESH: 4,
+  FIELD_WALL: 5,
+  ROUNDPOLE: 6,
+} as const;
 export type BoundaryKind = (typeof BoundaryKind)[keyof typeof BoundaryKind];
 
 /** The edges of a plot; the values are hashed into the rolls, so they stay as they are. */
@@ -76,12 +87,14 @@ const STREET_STYLE_SHARE = 0.5;
 /** a hedge is between these heights (m), by edge; the other kinds have one height each (m) */
 const HEDGE_MIN_M = 0.9;
 const HEDGE_SPREAD_M = 0.7;
-const HEIGHT_M: Record<BoundaryKind, number> = {
+export const HEIGHT_M: Record<BoundaryKind, number> = {
   [BoundaryKind.HEDGE]: 0,
   [BoundaryKind.PICKET]: 0.9,
   [BoundaryKind.BOARD]: 1.4,
   [BoundaryKind.WALL]: 0.6,
   [BoundaryKind.MESH]: 2.5,
+  [BoundaryKind.FIELD_WALL]: 0.9,
+  [BoundaryKind.ROUNDPOLE]: 1.25,
 };
 /** a picket or board fence is white or grey (variant 0) or falu red (1), falu red with this chance, by plot */
 const FALU_SHARE: Record<BoundaryKind, number> = {
@@ -90,17 +103,21 @@ const FALU_SHARE: Record<BoundaryKind, number> = {
   [BoundaryKind.BOARD]: 0.6,
   [BoundaryKind.WALL]: 0,
   [BoundaryKind.MESH]: 0,
+  [BoundaryKind.FIELD_WALL]: 0,
+  [BoundaryKind.ROUNDPOLE]: 0,
 };
 /**
  * a boundary stands inside its plot from its line, as thick as it is; it is left out where its house's wall is nearer
  * the line than this (m): a hedge needs room, a fence can stand close
  */
-const WALL_CLEAR_M: Record<BoundaryKind, number> = {
+export const WALL_CLEAR_M: Record<BoundaryKind, number> = {
   [BoundaryKind.HEDGE]: 0.8,
   [BoundaryKind.PICKET]: 0.15,
   [BoundaryKind.BOARD]: 0.15,
   [BoundaryKind.WALL]: 0.6,
   [BoundaryKind.MESH]: 0.3,
+  [BoundaryKind.FIELD_WALL]: 1.5,
+  [BoundaryKind.ROUNDPOLE]: 1.5,
 };
 /** the gap at a driveway is its width and this much either side (m); the garden gate is this wide (m) */
 const DRIVEWAY_SPARE_M = 0.3;
@@ -188,6 +205,8 @@ const REACH_M: Record<BoundaryKind, number> = {
   [BoundaryKind.BOARD]: 0.1,
   [BoundaryKind.WALL]: 0.55,
   [BoundaryKind.MESH]: 0.1,
+  [BoundaryKind.FIELD_WALL]: 0.9,
+  [BoundaryKind.ROUNDPOLE]: 0.3,
 };
 /** how far in from its line a body's cross-section starts, so two bodies back to back on one line don't overlap (m) */
 const TOUCH_M = 0.001;
@@ -319,14 +338,14 @@ function nearestAlong(p: readonly number[], x: number, z: number) {
 }
 
 /** Length of polyline `p` (m). */
-function lineLength(p: readonly number[]) {
+export function lineLength(p: readonly number[]) {
   let length = 0;
   for (let i = 2; i < p.length; i += 2) length += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
   return length;
 }
 
 /** Distance from (x, z) to polyline `p` (m). */
-function distanceToLine(p: readonly number[], x: number, z: number) {
+export function distanceToLine(p: readonly number[], x: number, z: number) {
   let d = Infinity;
   for (let i = 2; i < p.length; i += 2) d = Math.min(d, segmentDistance(x, z, p[i - 2], p[i - 1], p[i], p[i + 1]));
   return d;

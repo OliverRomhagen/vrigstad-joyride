@@ -38,10 +38,13 @@ const _forces: BodyForces = { lateral: 0, longitudinal: 0, vertical: 0 };
 export class BodyMotion {
   private readonly entries = new Map<Car, Entry>();
   /** `rideY` gives how high the car's mesh sits where the car is (m): on the ground, or sunk in water.
-   *  `hopHidden`: this car's hop isn't drawn now, as you look from its seat and asked for less motion. */
+   *  `hopHidden`: this car's hop isn't drawn now, as you look from its seat and asked for less motion.
+   *  `swaysItself`: this car's mesh already rolls and pitches with a physics body (the Rapier car), so it gets no drawn
+   *  sway on top, only its hop and its ride height. */
   constructor(
     private readonly rideY: (car: Car) => number,
     private readonly hopHidden: (car: Car) => boolean = () => false,
+    private readonly swaysItself: (car: Car) => boolean = () => false,
   ) {}
   add(car: Car, suspension: Suspension, ...nodes: THREE.Object3D[]) {
     this.entries.set(car, {
@@ -97,7 +100,8 @@ export class BodyMotion {
         e.fresh ||
         Math.hypot(car.x - e.x, car.z - e.z) > TELEPORT_M ||
         Math.abs(y - e.y) > DROP_M ||
-        Math.hypot(car.x - focus.x, car.z - focus.z) > ACTIVE_RANGE_M
+        Math.hypot(car.x - focus.x, car.z - focus.z) > ACTIVE_RANGE_M ||
+        this.swaysItself(car)
       ) {
         const st = e.state,
           isLevel = !st.roll && !st.pitch && !st.heave && !st.rollV && !st.pitchV && !st.heaveV;

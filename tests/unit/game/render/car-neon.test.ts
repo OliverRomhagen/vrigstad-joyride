@@ -6,9 +6,10 @@ import { CarNeon, NEON_MAX, neonColour, neonPulse, neonStrength } from '#game/re
 import { NEON_IDS } from '#game/sim/parts/neon';
 
 const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) } as never;
+const GROUND_M = 2;
 const car = (x: number, z: number, neon?: string, neonOff = false) => {
   const mesh = new THREE.Object3D();
-  mesh.position.set(x, 0, z);
+  mesh.position.set(x, GROUND_M, z);
   return {
     x,
     z,
@@ -23,7 +24,7 @@ const car = (x: number, z: number, neon?: string, neonOff = false) => {
 };
 const make = (calm = true) => {
   const scene = new THREE.Scene();
-  return { scene, neon: new CarNeon({ scene, doc, groundAt: () => 2, calm: () => calm }) };
+  return { scene, neon: new CarNeon({ scene, doc, groundAt: () => GROUND_M, calm: () => calm }) };
 };
 
 describe('neon strength and colour', () => {
@@ -78,6 +79,26 @@ describe('CarNeon (#455)', () => {
     const day = colourAt();
     neon.update([car(0, 0, 'blue')], 1, { x: 0, z: 0 }, 0);
     expect(colourAt()).toBeGreaterThan(day);
+  });
+
+  it('fades and spreads under a car in the air, and is gone a couple of metres up (#1978)', () => {
+    const { scene, neon } = make(),
+      c = car(0, 0, 'blue'),
+      pool = () => {
+        neon.update([c], 1, { x: 0, z: 0 }, 0);
+        const g = (scene.getObjectByName('car-neon') as THREE.Mesh).geometry;
+        return { glow: g.getAttribute('color').getZ(0), side: Math.abs(g.getAttribute('position').getX(0)) };
+      },
+      landed = pool();
+    c.mesh.position.y = GROUND_M + 1;
+    const up = pool();
+    expect(up.glow).toBeCloseTo(landed.glow / 2);
+    expect(up.side).toBeGreaterThan(landed.side);
+    c.mesh.position.y = GROUND_M + 2.1;
+    neon.update([c], 1, { x: 0, z: 0 }, 0);
+    expect(neon.count).toBe(0);
+    c.mesh.position.y = GROUND_M - 0.55; // sunk in water: no brighter than on the ground
+    expect(pool()).toEqual(landed);
   });
 
   it('draws only the car on the lift in the garage, on the showroom layer', () => {

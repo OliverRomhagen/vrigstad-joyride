@@ -38,8 +38,17 @@ type Car = {
   yr?: number;
 }; // v, yr: speed and yaw rate; flat: the burst tyre, as on the sim's Car
 type Definition = NonNullable<ReturnType<typeof vehicleDefinition>>;
-// y: the pivot's height with the tyre whole; steered: inside the model's steering node, which turns it
-type Wheel = { pivot: THREE.Group; spin: THREE.Group; front: boolean; radius: number; y: number; steered: boolean };
+// y: the pivot's height with the tyre whole; lift: how far its spring has it from there (m, up; liftWheels); steered:
+// inside the model's steering node, which turns it
+type Wheel = {
+  pivot: THREE.Group;
+  spin: THREE.Group;
+  front: boolean;
+  radius: number;
+  y: number;
+  lift: number;
+  steered: boolean;
+};
 /** A model's steering node (STEERING_NODE), how it sits straight ahead, and the axis it turns about, in its own frame. */
 type Steering = { node: THREE.Object3D; rest: THREE.Quaternion; axis: THREE.Vector3 };
 const _turn = new THREE.Quaternion();
@@ -131,7 +140,7 @@ function squash(view: View, flat: number) {
     const w = view.wheels[i]!,
       s = i === flat ? FLAT_SQUASH : 1;
     w.pivot.scale.y = s;
-    w.pivot.position.y = w.y - (1 - s) * w.radius;
+    w.pivot.position.y = w.y + w.lift - (1 - s) * w.radius;
   }
   view.squashed = flat;
 }
@@ -218,6 +227,7 @@ export class VehicleVisuals {
             front,
             radius: front && 'frontRadius' in def ? def.frontRadius : def.radius,
             y: pivot.position.y,
+            lift: 0,
             steered: holder !== root,
           });
         }
@@ -448,6 +458,23 @@ export class VehicleVisuals {
     };
     this.views.push(view);
     this.records.set(car, view);
+  }
+  /**
+   * Moves each of the car's wheels up by its lift (m), in WHEEL_NODES' order, from where its model has it: where a physics
+   * body's springs put it (the Rapier car). Null puts them back.
+   */
+  liftWheels(car: Car, lifts: readonly number[] | null) {
+    const view = this.records.get(car);
+    if (!view) return;
+    let changed = false;
+    for (let i = 0; i < view.wheels.length; i++) {
+      const w = view.wheels[i]!,
+        lift = lifts?.[i] ?? 0;
+      if (w.lift === lift) continue;
+      w.lift = lift;
+      changed = true;
+    }
+    if (changed) squash(view, view.squashed);
   }
   /**
    * Turns and spins the wheels by how far the car moved and turned since its last sync, to `at`: where it is drawn, between

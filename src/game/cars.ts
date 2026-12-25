@@ -89,6 +89,13 @@ export const DRIVING = {
 };
 /** the fastest a car goes in water (m/s): it wades */
 export const WATER_TOP_MS = 2.5;
+export const WET_SINK_M = 0.55; // how deep a car in water sits: its wheels on the bed, where the drawn car and the Rapier car stand
+/** the fastest a car backs up (m/s) */
+export const REVERSE_TOP_MS = 7;
+/** how near a road's edge a car counts as on it (m), for its top speed and its rolling drag */
+export const ON_ROAD_M = 0.6;
+/** the speed (m/s) past which a car that hits a police car rams it, and the driver gets a star for it */
+export const RAM_MS = 6;
 /** Whether braking with this much steering (-1 to 1) would break the rear loose: fast enough, turning, and not in water. */
 const startsDrift = (c: Car, steer: number) => c.v > DRIVING.DRIFT_MIN_V && Math.abs(steer) > 0.3 && !c.wet;
 export const TURBO_AT = [1, 2.2] as const; // s of sliding for a blue / an orange spark
@@ -100,6 +107,9 @@ export const WHEEL = { FRONT_LEFT: 0, FRONT_RIGHT: 1, REAR_LEFT: 2, REAR_RIGHT: 
 export type Wheel = (typeof WHEEL)[keyof typeof WHEEL];
 export const NO_FLAT = -1; // Car.flat when every tyre is whole
 const RIGHT_WHEELS: readonly number[] = [WHEEL.FRONT_RIGHT, WHEEL.REAR_RIGHT];
+/** How hard a flat tyre drags the car's steering toward its side (a share of full lock, + right), 0 with none. */
+export const flatPull = (c: Pick<Car, 'flat'>) =>
+  c.flat === NO_FLAT ? 0 : (RIGHT_WHEELS.includes(c.flat) ? 1 : -1) * DRIVING.FLAT_PULL;
 // the dev console's names for them (`flat front-left`), and `off` for none
 const FLAT_NAMES = {
   'front-left': WHEEL.FRONT_LEFT,
@@ -146,8 +156,8 @@ const DOOR_STAND_M = 1.8; // `go traffic` stands you this far to a traffic car's
 const STUCK_S = 6,
   GHOST_S = 3; // blocked this long, a traffic car drives through what blocks it for GHOST_S
 /**
- * What a car keeps of its speed each second it is in a hedge, fence or wall round a plot, by BoundaryKind: hedge, picket
- * fence, board fence, stone wall, chain-link. Far gentler than another car (0.05) or a house (0.02), and it is never
+ * What a car keeps of its speed each second it is in a hedge, fence or wall round a plot or a field, by BoundaryKind:
+ * hedge, picket fence, board fence, stone wall, chain-link, a field's stone wall, roundpole fence. Far gentler than another car (0.05) or a house (0.02), and it is never
  * pushed out, so a garden is a shortcut that costs something, not a wall. Coasting through a hedge, a car loses about a
  * quarter of its speed at 90 km/h, 40 % at 50 and two thirds at 30; on the throttle, less.
  */
@@ -157,6 +167,8 @@ const BOUNDARY_KEEP_PER_S: Record<BoundaryKind, number> = {
   [BoundaryKind.BOARD]: 0.55,
   [BoundaryKind.WALL]: 0.2,
   [BoundaryKind.MESH]: 0.5,
+  [BoundaryKind.FIELD_WALL]: 0.2,
+  [BoundaryKind.ROUNDPOLE]: 0.5,
 };
 const BOUNDARY_KINDS = Object.values(BoundaryKind);
 const SPAWN_AWAY_M = 260; // new traffic, and a car parked to replace a sold one, appears at least this far from you
@@ -337,7 +349,7 @@ export interface FleetDeps {
   crash: (c: Car, o: Car | null, impact: number, at: Point) => void; // c hit o, or a wall, at `impact` m/s, its body touching at `at`: the damage, and what you hear and feel
   rammed: (c: Car, o: Car) => void; // c hit police car o at speed
   canPark: (x: number, z: number) => boolean; // not on a curb, verge or pavement
-  boundariesTouching: (x: number, z: number, r: number) => number; // the hedges, fences and walls round the plots a circle there touches, as bits: 1 << BoundaryKind
+  boundariesTouching: (x: number, z: number, r: number) => number; // the hedges, fences and walls round the plots and along the fields a circle there touches, as bits: 1 << BoundaryKind
   readonly player: Point;
   readonly inCar: boolean;
 }
@@ -740,7 +752,7 @@ export class Fleet {
       cars = this.cars,
       v0 = c.v;
     c.thr = thr = Math.abs(thr - c.thr) < 0.02 ? thr : approach(c.thr, thr, c.T.handling.throttleResponseS, dt);
-    const pull = c.flat === NO_FLAT ? 0 : (RIGHT_WHEELS.includes(c.flat) ? 1 : -1) * DRIVING.FLAT_PULL; // a flat tyre drags the car towards its side
+    const pull = flatPull(c); // a flat tyre drags the car towards its side
     c.st = approach(c.st, clamp(steer + pull, -1, 1), steerResponseOf(c), dt); // weight: speed and heading answer a little late
     if (wrecked(c)) {
       thr = c.thr = 0;
@@ -748,7 +760,7 @@ export class Fleet {
     } // the engine is dead: it only rolls to a stop
     const acc = accelOf(c),
       top = topSpeedOf(c); // with Plåt-Pelle's engine tune
-    const road = roads.nearestRoad(c.x, c.z).d < 0.6;
+    const road = roads.nearestRoad(c.x, c.z).d < ON_ROAD_M;
     const dirt = !road && (this.g.onTrack?.(c.x, c.z) ?? false);
     c.wet = water.inWater(c.x, c.z);
     if (c.drift) {
@@ -823,7 +835,7 @@ export class Fleet {
           (brake ? DRIVING.BRAKE_MS2 * brakeShare(c.parts) : road ? DRIVING.ROLL_DRAG_MS2 : DRIVING.ROLL_DRAG_OFF_MS2);
       if (!held) c.v -= pull * dt;
     }
-    if (c.v < -7) c.v = -7;
+    if (c.v < -REVERSE_TOP_MS) c.v = -REVERSE_TOP_MS;
     // what the driver asks for: the brake, or reverse throttle while still rolling forwards (as the counter-throttle above);
     // not the slowing itself, which off-road drag, water and the speed cap do with no foot on the pedal
     c.brk = brake || (thr < 0 && v0 > 0.5);
@@ -933,7 +945,7 @@ export class Fleet {
         );
         c.x += nx * push;
         c.z += nz * push;
-        if (Math.abs(c.v) > 6 && o.mode === CarMode.POLICE) rammed(c, o);
+        if (Math.abs(c.v) > RAM_MS && o.mode === CarMode.POLICE) rammed(c, o);
         // a parked car gives a little; one for sale on Skroten's lot stands like a wall, as nothing would stop it leaving the yard
         if ((o.mode === CarMode.PARKED || o.mode === CarMode.IDLE) && !o.saleKr) {
           o.x -= nx * push * 0.4;

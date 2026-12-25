@@ -4,11 +4,6 @@
 import * as THREE from 'three';
 import { LIT_SHARE } from '#game/window-lights';
 import {
-  CANOPY_BASE_M,
-  CANOPY_DEPTH_M,
-  CANOPY_RISE_M,
-  CANOPY_W_M,
-  CanopyKind,
   DOOR_FRAME_TOP_M,
   DOOR_FRAME_W_M,
   DOOR_H_M,
@@ -17,14 +12,17 @@ import {
   doorRoll,
   frontDoor,
   hasHouseTrim,
+  STOOP_OUT_M,
   STOOP_W_M,
   WINDOW_W_M,
 } from '#world/building-doors';
 import {
   type BuildingShape,
+  FASCIA_M,
   groundWindowRows,
   PLINTH_TOP_M,
   type PointXZ,
+  ROOF_OVERHANG_M,
   STOREY_M,
   TIMBER_MAX_M2,
   WINDOW_H_M,
@@ -35,15 +33,20 @@ import {
 import { chunkKeyAt } from '#world/chunks';
 import type { Building } from '#world/data';
 import type { Heightfield } from '#world/heightfield';
+import type { HouseStyleAt } from '#world/house-styles';
 import { type EmitVertex, PaintedBuildingShells } from '#world/mesh/building-shells';
+import { OUTBUILDING_FRAME_M, type OutbuildingDoor, type OutbuildingDoorsAt } from '#world/outbuilding-doors';
 import { pointInPolygon as inPoly, polygonArea, polygonBounds } from '#world/polygon';
 import { hash01 } from '#world/random';
 import type { RoadNetwork } from '#world/roads';
 import type { Shopfront } from '#world/signage';
 import { col } from '#world/three-legacy';
+import { drawCanopy } from './canopy-mesh';
 import { HOUSE_SHELLS_MATERIAL } from './house-materials';
 import { INK_ANY_DISTANCE_FLAG, INK_COLOR, INK_FLAG, INK_NO_FEET_FLAG } from './ink-flag';
 import type { LitWindows } from './lit-windows';
+import { drawOutbuildingDoor } from './outbuilding-door-mesh';
+import { type Corner, face } from './shell-face';
 import { WINDOW_GLASS, WindowFrames } from './window-frames';
 import type { WindowSpill } from './window-spill';
 
@@ -66,13 +69,12 @@ const BOARD_M = 0.2, // the width of a timber house's panel boards in the toon s
   BOARD_SEAM_ALPHA = 0.28;
 /** how far the plinth stands out from a house's wall (m) */
 export const PLINTH_OUT_M = 0.08;
-/** a wall counts as the shopfront's when its ends are this near its line (m) */
+/** a wall counts as the shopfront's, or an outbuilding door's, when its ends are this near its line (m) */
 const SHOP_WALL_TOL_M = 0.05;
 // front doors: a frame and a door standing just out from the wall (past the painted windows' skin, 0.04), on a stoop; the
 // safehouses' doors (render/places.ts) are drawn from the same numbers
 export const DOOR_FRAME_OUT_M = 0.045,
   DOOR_LEAF_OUT_M = 0.065,
-  STOOP_OUT_M = 0.5,
   STOOP_DROP_M = 0.15, // the stoop's top is at least this far under the plinth's top
   STOOP_SINK_M = 0.05; // and its foot sinks this far under the ground
 /** the white of the houses' door frames, corner boards and fascias, and the grey of their plinths and stoops (sRGB) */
@@ -81,8 +83,6 @@ export const HOUSE_WHITE = '#f1efe8',
 const DOOR_COLOURS = ['#4f5e4e', '#45566a', '#5e5148', '#9c3a2c', '#899786'].map(h => col(h));
 const CORNER_OUT_M = 0.07,
   TOON_CORNER_OUT_M = 0.16, // the toon style's posts, as thick as they're wide, as in the art direction mocks
-  EAVE_M = 0.35, // how far a gabled roof runs on past the walls
-  FASCIA_M = 0.15, // the depth of the board at its edge
   FLAT_BOARD_OUT_M = 0.06;
 /** The game's seeded rnd(), which rolls the house colours so they come out the same every time, and the renderer's anisotropy for the window texture. */
 export interface BuildingMeshOptions {
@@ -116,6 +116,10 @@ export interface BuildingMeshOptions {
   windowSpill?: WindowSpill;
   /** The streets, so each house gets a front door on the wall that faces the nearest one (world/building-doors.ts). */
   roads?: RoadNetwork;
+  /** The doors of each building that isn't a house (world/outbuilding-doors.ts); without them every building is a house. */
+  outbuildingDoorsAt?: OutbuildingDoorsAt;
+  /** The houses' styles, which the canopies over their front doors follow (world/house-styles.ts); without them they have none. */
+  houseStyleAt?: HouseStyleAt;
   /** A point inside each house that gets no front door, because the game draws its own: the safehouses' (render/places.ts). */
   noDoorAt?: readonly { x: number; z: number }[];
   /**
@@ -150,6 +154,24 @@ function hashedPaint(b: Building, key: string): HousePaint {
   };
 }
 
+/** How many storeys of windows, from the ground up, the wall from a to d loses to the outbuilding doors on it. */
+function rowsBehindDoors(a: PointXZ, d: PointXZ, doors: readonly OutbuildingDoor[], { hi, top }: BuildingShape) {
+  const { yb, yt, rows } = groundWindowRows(hi, top),
+    storeyM = (yt - yb) / rows;
+  let hidden = 0;
+  for (const door of doors) {
+    const along = (p: PointXZ) => (p.x - door.x) * door.ux + (p.z - door.z) * door.uz,
+      off = (p: PointXZ) => Math.abs((p.x - door.x) * door.nx + (p.z - door.z) * door.nz),
+      half = door.widthM / 2 + OUTBUILDING_FRAME_M;
+    if (Math.max(off(a), off(d)) > SHOP_WALL_TOL_M) continue;
+    if (Math.max(along(a), along(d)) < -half || Math.min(along(a), along(d)) > half) continue;
+    const doorTop = hi + door.heightM + OUTBUILDING_FRAME_M;
+    // the storeys whose sill is under the door's top
+    while (hidden < rows && yb + (hidden + WINDOW_SILL_M / STOREY_M) * storeyM < doorTop) hidden++;
+  }
+  return hidden;
+}
+
 /** What one draw of a set of houses made: the objects to add to the scene, and the windows' records for WindowFrames. */
 interface ChunkDraw {
   objects: THREE.Object3D[];
@@ -175,6 +197,8 @@ function houseDrawing(
     litWindows,
     windowSpill,
     streetAt,
+    outbuildingDoorsAt,
+    houseStyleAt,
     noDoorAt = [],
     shopfronts,
   }: Omit<HouseMeshOptions, 'rnd' | 'pick' | 'baseCount'>,
@@ -255,20 +279,6 @@ function houseDrawing(
   // a vertical quad from (x1, z1) to (x2, z2), bottom and top heights at each end
   const quad = (out: number[], ...[x1, z1, x2, z2, b1, t1, b2, t2]: Quad) =>
     out.push(x1, b1, z1, x2, b2, z2, x2, t2, z2, x1, b1, z1, x2, t2, z2, x1, t1, z1);
-  type Corner = [x: number, y: number, z: number];
-  // a flat four-cornered face, in order round its edge, into the shell's mesh; wound to face `out`, whichever way the
-  // outline runs, so its normal points out of the trim (the sun's shadow normalBias goes along it)
-  const face = (emit: EmitVertex, k: THREE.Color, out: Corner, ...q: [Corner, Corner, Corner, Corner]) => {
-    const [p, r, t] = q,
-      ax = r[0] - p[0],
-      ay = r[1] - p[1],
-      az = r[2] - p[2],
-      bx = t[0] - p[0],
-      by = t[1] - p[1],
-      bz = t[2] - p[2],
-      facing = (ay * bz - az * by) * out[0] + (az * bx - ax * bz) * out[1] + (ax * by - ay * bx) * out[2];
-    for (const i of facing >= 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) emit(q[i][0], q[i][1], q[i][2], k);
-  };
   const UP: Corner = [0, 1, 0],
     DOWN: Corner = [0, -1, 0];
   const box = (emit: EmitVertex, x: number, z: number, y0: number, y1: number, s: number, k: THREE.Color) => {
@@ -414,6 +424,11 @@ function houseDrawing(
     roll: number,
     index: number,
   ) => {
+    // none on a shop, whose front has the entrance, or on a safehouse, whose door the game draws itself (render/places.ts)
+    const hasDoor = !shopfronts?.has(index) && !noDoorAt.some(s => inPoly(shape.building.p, s.x, s.z));
+    // a garage's, a shed's, a barn's or a workshop's own doors, and null for a house, which gets a front door instead
+    const ownDoors = hasDoor ? (outbuildingDoorsAt?.(shape, index, roll) ?? null) : null;
+    for (const door of ownDoors ?? []) drawOutbuildingDoor(emit, door, c, roll, hAt);
     if (!trimmed(shape)) {
       if (boarded(shape)) untrimmedSeams(skins, shape);
       return;
@@ -431,14 +446,10 @@ function houseDrawing(
     };
     const seamStarts = boarded(shape) ? boardStarts(ring) : null;
     // the front door (world/building-doors.ts, which the shop signs keep clear of), with the roll for its place and colour
-    // kept from where the house was first drawn (HouseMeshes); none on a safehouse, whose door the game draws itself
-    // (render/places.ts)
-    const door =
-      streetAt && !shopfronts?.has(index) && !noDoorAt.some(s => inPoly(b.p as number[], s.x, s.z))
-        ? frontDoor(shape, streetAt(b.p), roll)
-        : null;
+    // kept from where the house was first drawn (HouseMeshes)
+    const door = streetAt && hasDoor && !ownDoors ? frontDoor(shape, streetAt(b.p, index), roll) : null;
     const shop = shopfronts?.get(index);
-    const canopy = door && doorCanopy(shape, door); // over the door, from the same roll and fit check the shop signs ask
+    const canopy = door && houseStyleAt && doorCanopy(shape, door, houseStyleAt(shape, index)); // over the door, from the same roll and fit check the shop signs ask
     for (let i = 0; i < m; i++) {
       const a = ring[i],
         d = ring[(i + 1) % m],
@@ -492,8 +503,8 @@ function houseDrawing(
           s1z = w1z + uz * run.start,
           s2x = w2x - ux * run.start,
           s2z = w2z - uz * run.start;
-        // none painted behind a shopfront's glass, which they show through at a flat angle
-        const row0 = behindGlass ? 1 : 0,
+        // none painted behind a shopfront's glass, which they show through at a flat angle, or behind an outbuilding's door
+        const row0 = behindGlass ? 1 : rowsBehindDoors(a, d, ownDoors ?? [], shape),
           y0 = yb + (row0 * (yt - yb)) / rows;
         if (row0 < rows) {
           if (wind > 0) quad(skins.wp, s2x, s2z, s1x, s1z, y0, yt, y0, yt);
@@ -512,7 +523,7 @@ function houseDrawing(
                 windowIndex = windowNo++, // one number for the pane and its cone, so they roll alike
                 house = shape.centre,
                 glassW = ((WINDOW_W_M - 2 * GLASS_INSET_M) * tw) / WIN_W;
-              if (behindGlass && r === 0) continue;
+              if (r < row0) continue;
               // a cone of its light on the ground outside it for a ground-floor window
               if (r === 0) spill?.add(a.x + ux * along, a.z + uz * along, ox, oz, ux, uz, glassW, house, windowIndex);
               // a pane over the glass of each window, lit or not as the house's hash rolls it (the pane is 7 cm out, in the glass's plane; polygonOffset keeps it on top)
@@ -555,7 +566,7 @@ function houseDrawing(
         OUT: Corner = [ox, 0, oz];
       if (seamStarts) {
         // from the plinth up to the soffit or the flat roof's board, or the roof itself where a gabled wall has no eave
-        const under = !b.g ? 0.22 : forwards(EAVE_M) ? FASCIA_M : 0;
+        const under = !b.g ? 0.22 : forwards(ROOF_OVERHANG_M) ? FASCIA_M : 0;
         seamWall(skins, a, d, ox, oz, len, seamStarts[i], py, ya - under, yd - under);
       }
       face(emit, PLINTH, OUT, [p1x, base, p1z], [p2x, base, p2z], [p2x, py, p2z], [p1x, py, p1z]);
@@ -623,89 +634,14 @@ function houseDrawing(
           at(along - ws, STOOP_OUT_M, py),
           at(along - ws, PLINTH_OUT_M, py),
         );
-        if (canopy) {
-          const y0 = py + CANOPY_BASE_M,
-            cw = CANOPY_W_M / 2,
-            k0 = DOOR_FRAME_OUT_M,
-            k1 = CANOPY_DEPTH_M,
-            y1 = y0 + CANOPY_RISE_M[canopy.kind];
-          face(
-            emit,
-            WHITE,
-            DOWN,
-            at(along - cw, k0, y0),
-            at(along + cw, k0, y0),
-            at(along + cw, k1, y0),
-            at(along - cw, k1, y0),
-          );
-          if (canopy.kind === CanopyKind.GABLE) {
-            // the roof's two slopes meet at a ridge out from the wall, and a white gable closes its front
-            const lean = CANOPY_RISE_M[CanopyKind.GABLE];
-            face(
-              emit,
-              c2,
-              [-ux * lean, cw, -uz * lean],
-              at(along - cw, k0, y0),
-              at(along, k0, y1),
-              at(along, k1, y1),
-              at(along - cw, k1, y0),
-            );
-            face(
-              emit,
-              c2,
-              [ux * lean, cw, uz * lean],
-              at(along + cw, k0, y0),
-              at(along, k0, y1),
-              at(along, k1, y1),
-              at(along + cw, k1, y0),
-            );
-            face(
-              emit,
-              WHITE,
-              OUT,
-              at(along - cw, k1, y0),
-              at(along + cw, k1, y0),
-              at(along, k1, y1),
-              at(along, k1, y1),
-            );
-          } else {
-            face(
-              emit,
-              c2,
-              UP,
-              at(along - cw, k0, y1),
-              at(along + cw, k0, y1),
-              at(along + cw, k1, y1),
-              at(along - cw, k1, y1),
-            );
-            face(
-              emit,
-              WHITE,
-              OUT,
-              at(along - cw, k1, y0),
-              at(along + cw, k1, y0),
-              at(along + cw, k1, y1),
-              at(along - cw, k1, y1),
-            );
-            for (const s of [-1, 1])
-              face(
-                emit,
-                WHITE,
-                [s * ux, 0, s * uz],
-                at(along + s * cw, k0, y0),
-                at(along + s * cw, k1, y0),
-                at(along + s * cw, k1, y1),
-                at(along + s * cw, k0, y1),
-              );
-          }
-        }
+        if (canopy && door)
+          drawCanopy(emit, canopy, door, py, DOOR_FRAME_OUT_M, { roof: c2, trim: WHITE, wall: c }, hAt);
       }
-      // no eave on a wall too short for its mitres, whose eave line would run backwards and come out crossed
-      if (b.g && forwards(EAVE_M)) {
-        // the roof runs on EAVE_M past the wall in its own plane, mitred at the corners; each corner's height comes from
+      if (b.g && forwards(ROOF_OVERHANG_M)) {
+        // the roof runs on ROOF_OVERHANG_M past the wall in its own plane, mitred at the corners; each corner's height comes from
         // the corner point alone, so the two walls that meet there agree on it, and never rises above the wall's own top,
         // which a gable askew to the ridge would otherwise do
-        const [ax2, az2, dx2, dz2] = o(EAVE_M),
+        const [ax2, az2, dx2, dz2] = o(ROOF_OVERHANG_M),
           ya2 = Math.min(ya, roofY({ x: ax2, z: az2 })),
           yd2 = Math.min(yd, roofY({ x: dx2, z: dz2 }));
         face(emit, c2, UP, [a.x, ya, a.z], [d.x, yd, d.z], [dx2, yd2, dz2], [ax2, ya2, az2]);
@@ -882,7 +818,7 @@ function houseDrawing(
 /** The options of `HouseMeshes`: those of `addBuildings`, but for who the builder's houses are, which `baseCount` says. */
 export interface HouseMeshOptions extends Omit<BuildingMeshOptions, 'addedKeys' | 'roads'> {
   /** The street point a house (by its outline) faces, so it gets a front door on the wall towards it; none without it. */
-  streetAt?(outline: readonly number[]): PointXZ | null;
+  streetAt?(outline: readonly number[], index: number): PointXZ | null;
   /** How many of the buildings are the data's: the ones after them were added in the builder, and take their colours from their keys. */
   baseCount: number;
 }
