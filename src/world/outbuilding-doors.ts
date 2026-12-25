@@ -181,8 +181,9 @@ type RoadLookup = Pick<FurnitureInput['roads'], 'lines' | 'forEachSegmentNear'>;
 /**
  * Says which doors a building has, by its shape and its index in `data.b`: null for a house, which gets a front door
  * instead (frontDoor), and none (an empty list) for another building with no wall that can take one. All that draw the
- * doors or keep clear of them ask here. A building the builder added is a house. `roll` is the building's doorRoll,
- * which a caller that has kept the one it had before it moved passes in.
+ * doors or keep clear of them ask here. A building added in the builder is past the end of `data.b`, and so a house, until
+ * it is saved: from the next load it is told by its size and place like any other. `roll` is the building's doorRoll, which
+ * a caller that has kept the one it had before it moved passes in.
  */
 export function outbuildingDoors(data: WorldData, roads: RoadLookup, families = buildingFamilies(data)) {
   const footprints = data.b.map(({ p }) => ({ p, ...polygonBounds(p) }));

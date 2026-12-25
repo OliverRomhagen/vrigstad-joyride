@@ -114,6 +114,21 @@ describe('HouseMeshes', () => {
       expect(lowestWindow(garage())).toBeGreaterThan(door.heightM);
       expect(lowestWindow(garage({ outbuildingDoorsAt: () => null }))).toBeLessThan(1);
     });
+    it('share one colour on a building with several loading doors', () => {
+      const two = [2, 8].map(x => ({ ...door, kind: OutbuildingDoorKind.LOADING, x }));
+      const hex = ['#7f8c7c', '#8b8f91'].map(h =>
+        col(h)
+          .toArray()
+          .map(v => v.toFixed(4))
+          .join(),
+      );
+      for (const x of [0, 20, 40, 60]) {
+        const colours = shellColours(
+          drawn([house(x)], { outbuildingDoorsAt: () => two.map(d => ({ ...d, x: d.x + x })) }).meshes,
+        );
+        expect(hex.filter(h => colours.has(h))).toHaveLength(1);
+      }
+    });
     it('are left out of a safehouse, and of a building the game draws itself', () => {
       expect(shellColours(garage({ noDoorAt: [{ x: 5, z: 5 }] })).has(glass)).toBe(false);
       expect(shellColours(garage({ skip: [{ x: 5, z: 5 }] })).has(glass)).toBe(false);
