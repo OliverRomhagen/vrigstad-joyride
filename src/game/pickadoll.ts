@@ -1375,7 +1375,10 @@ export class Pickadoll {
     // a shot from a moving car keeps the car's speed, and the aim allows for it, so it still lands under the crosshair
     this.carVx = car ? Math.sin(car.vh) * car.v : 0;
     this.carVz = car ? -Math.cos(car.vh) * car.v : 0;
-    aimAtMoving(weapon.speedMs, muzzle.x, muzzle.y, muzzle.z, tx, ty, tz, this.carVx, this.carVz, this.aim);
+    // on foot a shot leaves from the gun's barrel (fire), so it is aimed from there, or it would fly parallel to the
+    // shoulder's line and land the barrel's height above the crosshair. A throw leaves from the shoulder, as its arc shows
+    const origin = car || weapon.thrown ? muzzle : this.barrelEnd(view.camYaw);
+    aimAtMoving(weapon.speedMs, origin.x, origin.y, origin.z, tx, ty, tz, this.carVx, this.carVz, this.aim);
     // nothing under the crosshair (the sky, or past a lamp post): the shot goes along the line of sight itself, with no
     // allowance for its drop. Aiming at the line's far end, 160 m out, made a slow weapon lob at the sky, so the arm
     // swung up whenever the crosshair left a post or a wall
@@ -1961,9 +1964,11 @@ export class Pickadoll {
     barrel.x = muzzle.x + Math.sin(yaw) * cp * reach - Math.sin(yaw) * sp * above;
     barrel.y = muzzle.y + sp * reach + cp * above;
     barrel.z = muzzle.z - Math.cos(yaw) * cp * reach + Math.cos(yaw) * sp * above;
+    this.probe.x = barrel.x;
+    this.probe.z = barrel.z;
     const blocked = world.cast
       ? world.cast(muzzle.x, muzzle.y, muzzle.z, barrel.x, barrel.y, barrel.z, this.barrelHit) !== null
-      : world.collide({ x: barrel.x, z: barrel.z }, 0);
+      : world.collide(this.probe, 0);
     return blocked ? muzzle : barrel;
   }
 
@@ -1975,7 +1980,7 @@ export class Pickadoll {
     // a shot from a moving car keeps the car's speed
     const cvx = this.carVx,
       cvz = this.carVz;
-    const from = car ? this.muzzle : this.barrelEnd(yaw);
+    const from = car || weapon.thrown ? this.muzzle : this.barrelEnd(yaw);
     for (let i = 0; i < weapon.pellets && this.shots.length < SHOTS_MAX; i++) {
       // a shot that has landed is used again, so firing makes no garbage once the pool has grown
       const s = this.spareShots.pop() ?? {
