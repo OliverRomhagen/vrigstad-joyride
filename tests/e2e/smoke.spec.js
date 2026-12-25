@@ -499,10 +499,16 @@ test.describe('game (index.html)', () => {
     // Rapier loads as a file of its own. A failed load only warns, so wait for its world: without this, a game without Rapier would pass
     await expect.poll(async () => (await state(page)).rapier?.props ?? 0, { timeout: 60_000 }).toBeGreaterThan(0);
     expect(fetched).toContain('/play/vendor/rapier.mjs');
-    // each experiment's code is a file of its own, fetched only with its flag on (#1267): every lab import() goes through
-    // labLoad(), which the loader counts, so with none on it has asked for none. Not the scripts fetched: a page names a
-    // file it loads on demand in a modulepreload once it loads it, so it can't tell an experiment's file from the page's own
+    // each experiment's code is a file of its own, fetched only with its flag on (#1267). Two checks, as each misses what the
+    // other sees: the loader counts the lab imports that go through labLoad(), so a gate that lets one through shows there;
+    // and with no experiment on, the page fetches no script or stylesheet beyond those its HTML names, which catches an
+    // import() without labLoad() too. The HTML as the server sent it, not the live page's: a build adds a modulepreload
+    // link for each file once it imports it, so the live page would list a file fetched by mistake as one of its own.
     expect((await state(page)).loading.parts.find(p => p.id === 'lab')?.count).toEqual({ settled: 0, asked: 0 });
+    const html = await (await page.request.get('/play/')).text();
+    const named = [...html.matchAll(/(?:src|href)="\.\/(assets\/[^"]+)"/g)].map(m => `/play/${m[1]}`);
+    expect(named.length).toBeGreaterThan(0);
+    expect(fetched.filter(p => /^\/play\/assets\/.+\.(js|css)$/.test(p) && !named.includes(p))).toEqual([]);
     const before = (await state(page)).rapier.steps;
     await frames(page, 10);
     expect((await state(page)).rapier.steps).toBeGreaterThan(before); // the world steps with the game's fixed steps
