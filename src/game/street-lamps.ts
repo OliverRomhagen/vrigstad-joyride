@@ -250,7 +250,8 @@ export class StreetLamps {
       const o = this.stepOne(i, dark, timeS);
       awake ||= this.lamps[i].wanted;
       if (o.on > 0) on++;
-      if (o.warm >= 1) warm++;
+      if (o.on > 0 && o.warm >= 1)
+        warm++; // a lamp shot out while warm keeps its warmth, but isn't lit
       else if (o.on > 0 && this.lamps[i].fault !== LampFault.CYCLING) warming = true;
       this.onByLamp[i] = o.on;
       this.warmByLamp[i] = o.warm;

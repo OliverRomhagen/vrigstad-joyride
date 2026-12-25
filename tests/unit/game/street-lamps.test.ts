@@ -152,6 +152,7 @@ describe('StreetLamps (#1723)', () => {
     steps(lamps, 1, 12.5, 100);
     expect(Array.from(lamps.onByLamp)).toEqual([0, 1]);
     expect(lamps.lit).toBe(1);
+    expect(lamps.warmCount).toBe(1); // broken while warm, it is no longer one of the lit
     steps(lamps, 0, 113, 1); // morning
     steps(lamps, 1, 200, 12); // and the next night
     expect(Array.from(lamps.onByLamp)).toEqual([1, 1]);
