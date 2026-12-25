@@ -47,12 +47,12 @@ jobs:
           dir=_app/immutable
           (cd "_deploy/$dir" && find . -type f | sed 's#^\./##') > _deploy/_app/files.txt
           # gh-pages' commit, fetched once; empty when it can't be fetched, and then nothing is kept
-          pages=$(git fetch -q --depth=1 origin gh-pages && git rev-parse FETCH_HEAD) || pages=
+          pages=$(git fetch -q --depth=1 --filter=blob:none origin gh-pages && git rev-parse FETCH_HEAD) || pages=
           if [ -n "$pages" ] && git cat-file -e "$pages:_app/files.txt" 2>/dev/null; then
             git show "$pages:_app/files.txt" | while read -r f; do
-              case "$f" in /* | *..* | '') continue ;; esac   # a path inside the folder only, as find wrote it
+              case "$f" in /* | .* | */.* | '') continue ;; esac   # a path inside the folder only, as find wrote it, with no dot names (.., .git)
               [ -e "_deploy/$dir/$f" ] && continue
-              mkdir -p "$(dirname "_deploy/$dir/$f")"
+              mkdir -p "$(dirname "_deploy/$dir/$f")" || continue   # a path it can't make is one file left out, not a failed deploy
               git show "$pages:$dir/$f" > "_deploy/$dir/$f" || rm -f "_deploy/$dir/$f"
             done
           fi
@@ -62,7 +62,7 @@ jobs:
           if [ -n "$pages" ] && git cat-file -e "$pages:play/assets.txt" 2>/dev/null; then
             mkdir -p _deploy/play/assets
             git show "$pages:play/assets.txt" | while read -r f; do
-              case "$f" in */* | '') continue ;; esac   # a name in the folder only, as ls wrote it
+              case "$f" in */* | .* | '') continue ;; esac   # a bare file name only, as ls wrote it
               [ -e "_deploy/play/assets/$f" ] || git show "$pages:play/assets/$f" > "_deploy/play/assets/$f" || rm -f "_deploy/play/assets/$f"
             done
           fi

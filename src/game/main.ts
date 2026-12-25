@@ -335,7 +335,8 @@ const wait = (ms: number) => simulated({ delayMs: ms, fails: false });
 const step = async (id: LoadPartId) => { setup.begin(id); await untilPainted(); await wait(loadingSimulation.stepDelayMs(id)); };
 // A lab experiment's code is a file of its own (#1267), fetched once its flag is on: counted while it downloads, as the car models are
 const labDownloads = loader.counter(LoadPartId.LAB, LAB_PART, LAB_FAILED);
-const labLoad = <T>(work: Promise<T>): Promise<T> => { labDownloads.ask(); work.then(() => labDownloads.settle(), () => labDownloads.settle(true)); return work; };
+const labWork: Promise<unknown>[] = [];   // every lab download asked for, so a link's lines can wait for them (runLinkLines)
+const labLoad = <T>(work: Promise<T>): Promise<T> => { labDownloads.ask(); labWork.push(work); work.then(() => labDownloads.settle(), () => labDownloads.settle(true)); return work; };
 setup.begin(LoadPartId.HEIGHTS);
 
 // ---------- terrain height (matches the mesh triangles exactly), with the rivers' channels and the lakes' shores cut in ----------
@@ -1111,7 +1112,14 @@ if (modeAsked && !mode) console.warn(`?mode=${modeAsked} is no mode; the modes a
 // while a link's lines run: a `time` among them is the link's hour, kept from the Time settings as ?time= is. Watched here, not
 // by the lines' source, since a mode's macro runs its own lines as `script`
 let runningLinkLines = false;
+// A lab's code now arrives after Start (#1267), and a line such as `go knallen` refuses until it has: wait for every lab download
+// first, those asked for while waiting too, then one more task, so what each download's own .then() sets up (rc, knallenLab) is in
+let linkLinesWaiting = false;
 function runLinkLines() {
+  if (linkLinesWaiting) return; linkLinesWaiting = true;
+  void (async () => { for (let n = -1; n !== labWork.length;) { n = labWork.length; await Promise.allSettled(labWork); await new Promise(r => setTimeout(r)); } runLinkLinesNow(); })();
+}
+function runLinkLinesNow() {
   runningLinkLines = true;
   try {
     if (mode) { const out = commands.execute('macro ' + mode, 'url'); if (!out.ok) console.warn(`?mode=${mode} stopped: ${out.text}`); mode = null; }
@@ -1538,6 +1546,7 @@ if (lab.on('rc')) labLoad(Promise.all([import('./ring-run'), import('./sim/ring-
 let knallenLab: KnallenLab | null = null;
 if (lab.on('knallen')) labLoad(Promise.all([import('./knallen-lab'), import('./render/knallen-meshes')])).then(([m, r]) => {
   const run = new m.KnallenLab({ data: D, roads, collide, inWater, clock: dayClock, walkOffset, you: () => (places.inside ? null : game.inCar && game.pcar ? game.pcar : player), onFoot: () => !game.inCar });
+  run.step(0);   // its pose for this hour now, not the placeholder it's made with, so its first frame isn't drawn at the camp
   const meshes = new r.KnallenMeshes({ scene, doc: document, groundAt, pose: run.pose, draugr: run.stalker.draugr, now: () => loop.drawnS });
   knallenLab = run;
   loop.addStepUpdate(dt => { meshes.remember(); run.step(dt); });   // remembered first, so they are drawn between where the step starts and leaves them
