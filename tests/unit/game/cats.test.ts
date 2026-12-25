@@ -247,6 +247,7 @@ describe('owning a cat', () => {
     petUntilReady(t.c, t.cat);
     t.c.adopt(t.cat);
     t.hands.free = false;
+    t.hands.armed = true;
     t.c.play(t.cat);
     expect(t.c.wand).toBeNull();
     expect(t.toasts.at(-1)).toContain('vapnet');
@@ -255,6 +256,21 @@ describe('owning a cat', () => {
     p.step();
     expect(p.c.wand).toBeNull();
     expect(p.cat.state).toBe('sit');
+  });
+
+  it('puts the shovel away when the game starts, and leaves it in your hands when it doesn’t (#2228)', () => {
+    const t = colony();
+    petUntilReady(t.c, t.cat);
+    t.c.adopt(t.cat);
+    t.hands.free = false; // the shovel
+    t.player.speed = 1;
+    t.c.play(t.cat);
+    expect(t.toasts.at(-1)).toContain('Stå still');
+    expect(t.hands.free).toBe(false);
+    t.player.speed = 0;
+    t.c.play(t.cat);
+    expect(t.c.wand).not.toBeNull();
+    expect(t.hands.free).toBe(true);
   });
 
   it('lets Bulten’s game of tag take your cat from the wand, even between pounces', () => {

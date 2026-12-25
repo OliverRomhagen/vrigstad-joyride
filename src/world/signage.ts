@@ -238,6 +238,15 @@ export function signFor(poi: Pick<Poi, 'k' | 's' | 't'>): { text: TradeWord; sty
   }
 }
 
+/** What each petrol station in a building is called, by OSM id: on its canopy and its sign by the road, and on the shop's wall. */
+export const stationNames = (pois: readonly Poi[]) =>
+  signNames(
+    pois.flatMap(p => {
+      const word = p.k !== PoiKind.FUEL || p.b === undefined || p.m === PoiMatch.NEAREST ? undefined : signFor(p)?.text;
+      return word ? [{ id: p.i, word }] : [];
+    }),
+  );
+
 /** The places signed soberly: no stripes and no written hand. */
 const SOBER: readonly PoiKind[] = [
   PoiKind.PHARMACY,
@@ -313,6 +322,7 @@ const signable = (s: BuildingShape) => s.building.k !== BuildingKind.CHURCH && s
 
 /** The kinds of POI whose building gets a glazed shopfront: places you walk into to buy something (#1342). */
 const SHOP_KINDS: readonly PoiKind[] = [
+  PoiKind.FUEL,
   PoiKind.SHOP,
   PoiKind.FOOD_SHOP,
   PoiKind.PHARMACY,
@@ -603,7 +613,7 @@ export function planSigns(
       }),
     );
   });
-  const names = signNames(signed);
+  const names = new Map([...signNames(signed), ...stationNames(pois)]); // a station is named whether or not its wall is signed
   for (const place of planned) place(names);
   return signs;
 }
