@@ -10,6 +10,7 @@ import type { BoxPart } from '#game/box-part';
 import { ColourCache } from '#world/three-legacy';
 import { INK_FLAG } from './ink-flag';
 import { type BodyPartName, type BodyPlan, LookSlot, type Paint, paintedBoxes } from './person-body';
+import { uploadAlso, uploadFirst } from './upload-range';
 
 // every slot white, so a box takes its instance's colour as it is
 const WHITE: Paint = { shirt: '#ffffff', pants: '#ffffff', hair: '#ffffff', skin: '#ffffff' };
@@ -145,21 +146,22 @@ export class InstancedCrowd {
     _part.makeScale(0, 0, 0);
     for (const { mesh } of this.pieces) {
       mesh.setMatrixAt(i, _part);
-      mesh.instanceMatrix.needsUpdate = true;
+      uploadAlso(mesh.instanceMatrix, i * 16, 16);
     }
     this.blobs.setMatrixAt(i, _part);
-    this.blobs.instanceMatrix.needsUpdate = true;
+    uploadAlso(this.blobs.instanceMatrix, i * 16, 16);
   }
 
-  /** Ends a frame's crowd: draws the people added since begin. */
+  /** Ends a frame's crowd: draws the people added since begin, uploading only their slots, not the whole buffers. */
   end() {
+    const n = this.count;
     for (const { mesh } of this.pieces) {
-      mesh.count = this.count;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.count = n;
+      uploadFirst(mesh.instanceMatrix, n * 16);
+      if (mesh.instanceColor) uploadFirst(mesh.instanceColor, n * 3);
     }
-    this.blobs.count = this.count;
-    this.blobs.instanceMatrix.needsUpdate = true;
+    this.blobs.count = n;
+    uploadFirst(this.blobs.instanceMatrix, n * 16);
   }
 
   /** How many draw calls the crowd costs, however many people are in it. */

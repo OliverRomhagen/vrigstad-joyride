@@ -376,7 +376,9 @@ export class Hud {
     }
     this.street =
       n.ri >= 0 && n.d < RoadNetwork.ON_ROAD_M && R[n.ri].n ? R[n.ri].n : best && bd < 45 ? best.t : 'Vrigstad';
-    $('street').textContent = this.street;
-    $('near').textContent = best && this.street !== best.t ? 'near ' + best.t : '';
+    const near = best && this.street !== best.t ? 'near ' + best.t : '';
+    // only when they changed: a write throws away the element's laid-out text, even when it is the same
+    if ($('street').textContent !== this.street) $('street').textContent = this.street;
+    if ($('near').textContent !== near) $('near').textContent = near;
   }
 }

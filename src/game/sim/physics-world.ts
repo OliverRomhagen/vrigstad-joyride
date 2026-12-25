@@ -413,6 +413,12 @@ export class PhysicsWorld {
   private readonly rapierWorld: InstanceType<Rapier['World']>;
   /** the ground as drawn, where the people, the cars and the player stand (PhysicsWorldOptions.groundAt) */
   private readonly standAt: (x: number, z: number) => number;
+  /**
+   * the ground under each car and person where it last stood, looked up again only once it moves: most cars are parked,
+   * and the lookup (roads, parking, bridges, the track) ran for every one of them every step. The ground is fixed, as
+   * the raised ground's cells built from standAt are
+   */
+  private readonly groundByMover = new WeakMap<object, { x: number; z: number; y: number }>();
   /** the terrain's own height, which Rapier's ground mesh follows */
   private readonly terrainAt: (x: number, z: number) => number;
   private readonly props: readonly PropSpec[];
@@ -969,7 +975,7 @@ export class PhysicsWorld {
       }
       // the game's heading h points the car at (sin h, -cos h); a turn of π - h about y takes z there. A car in the air
       // takes its body up with it, so it flies over what it passes above
-      const target = this.aim(body, car.x, this.standAt(car.x, car.z) + (car.air ?? 0) + r, car.z, Math.PI - car.h);
+      const target = this.aim(body, car.x, this.groundUnder(car) + (car.air ?? 0) + r, car.z, Math.PI - car.h);
       target.radius = r;
       target.spine = half;
       target.ahead = ahead;
@@ -998,6 +1004,19 @@ export class PhysicsWorld {
     this.playerAway = !player;
   }
 
+  /** The ground under a car or a person, from groundByMover while it hasn't moved. */
+  private groundUnder(mover: { x: number; z: number }) {
+    const known = this.groundByMover.get(mover);
+    if (known && known.x === mover.x && known.z === mover.z) return known.y;
+    const y = this.standAt(mover.x, mover.z);
+    if (known) {
+      known.x = mover.x;
+      known.z = mover.z;
+      known.y = y;
+    } else this.groundByMover.set(mover, { x: mover.x, z: mover.z, y });
+    return y;
+  }
+
   /**
    * Moves the people within PERSON_JOIN_M of `near` (the player) to where the game put them, as capsules of their size,
    * so a shot can hit them. Like the player, they push what is loose but knock nothing loose. One knocked down leaves.
@@ -1015,7 +1034,7 @@ export class PhysicsWorld {
     for (const p of people) {
       if (p.down || Math.hypot(p.x - near.x, p.z - near.z) > PERSON_JOIN_M) continue;
       seen.add(p);
-      const y = this.standAt(p.x, p.z) + (PERSON_RADIUS_M + PLAYER_HALF_HEIGHT_M) * p.scale;
+      const y = this.groundUnder(p) + (PERSON_RADIUS_M + PLAYER_HALF_HEIGHT_M) * p.scale;
       let body = this.personBodies.get(p);
       if (!body) {
         body = this.rapierWorld.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(p.x, y, p.z));
