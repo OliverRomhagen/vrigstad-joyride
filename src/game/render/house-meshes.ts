@@ -4,11 +4,6 @@
 import * as THREE from 'three';
 import { LIT_SHARE } from '#game/window-lights';
 import {
-  CANOPY_BASE_M,
-  CANOPY_DEPTH_M,
-  CANOPY_RISE_M,
-  CANOPY_W_M,
-  CanopyKind,
   DOOR_FRAME_TOP_M,
   DOOR_FRAME_W_M,
   DOOR_H_M,
@@ -17,14 +12,17 @@ import {
   doorRoll,
   frontDoor,
   hasHouseTrim,
+  STOOP_OUT_M,
   STOOP_W_M,
   WINDOW_W_M,
 } from '#world/building-doors';
 import {
   type BuildingShape,
+  FASCIA_M,
   groundWindowRows,
   PLINTH_TOP_M,
   type PointXZ,
+  ROOF_OVERHANG_M,
   STOREY_M,
   TIMBER_MAX_M2,
   WINDOW_H_M,
@@ -35,6 +33,7 @@ import {
 import { chunkKeyAt } from '#world/chunks';
 import type { Building } from '#world/data';
 import type { Heightfield } from '#world/heightfield';
+import type { HouseStyleAt } from '#world/house-styles';
 import { type EmitVertex, PaintedBuildingShells } from '#world/mesh/building-shells';
 import { OUTBUILDING_FRAME_M, type OutbuildingDoor, type OutbuildingDoorsAt } from '#world/outbuilding-doors';
 import { pointInPolygon as inPoly, polygonArea, polygonBounds } from '#world/polygon';
@@ -42,6 +41,7 @@ import { hash01 } from '#world/random';
 import type { RoadNetwork } from '#world/roads';
 import type { Shopfront } from '#world/signage';
 import { col } from '#world/three-legacy';
+import { drawCanopy } from './canopy-mesh';
 import { HOUSE_SHELLS_MATERIAL } from './house-materials';
 import { INK_ANY_DISTANCE_FLAG, INK_COLOR, INK_FLAG, INK_NO_FEET_FLAG } from './ink-flag';
 import type { LitWindows } from './lit-windows';
@@ -75,7 +75,6 @@ const SHOP_WALL_TOL_M = 0.05;
 // safehouses' doors (render/places.ts) are drawn from the same numbers
 export const DOOR_FRAME_OUT_M = 0.045,
   DOOR_LEAF_OUT_M = 0.065,
-  STOOP_OUT_M = 0.5,
   STOOP_DROP_M = 0.15, // the stoop's top is at least this far under the plinth's top
   STOOP_SINK_M = 0.05; // and its foot sinks this far under the ground
 /** the white of the houses' door frames, corner boards and fascias, and the grey of their plinths and stoops (sRGB) */
@@ -84,8 +83,6 @@ export const HOUSE_WHITE = '#f1efe8',
 const DOOR_COLOURS = ['#4f5e4e', '#45566a', '#5e5148', '#9c3a2c', '#899786'].map(h => col(h));
 const CORNER_OUT_M = 0.07,
   TOON_CORNER_OUT_M = 0.16, // the toon style's posts, as thick as they're wide, as in the art direction mocks
-  EAVE_M = 0.35, // how far a gabled roof runs on past the walls
-  FASCIA_M = 0.15, // the depth of the board at its edge
   FLAT_BOARD_OUT_M = 0.06;
 /** The game's seeded rnd(), which rolls the house colours so they come out the same every time, and the renderer's anisotropy for the window texture. */
 export interface BuildingMeshOptions {
@@ -121,6 +118,8 @@ export interface BuildingMeshOptions {
   roads?: RoadNetwork;
   /** The doors of each building that isn't a house (world/outbuilding-doors.ts); without them every building is a house. */
   outbuildingDoorsAt?: OutbuildingDoorsAt;
+  /** The houses' styles, which the canopies over their front doors follow (world/house-styles.ts); without them they have none. */
+  houseStyleAt?: HouseStyleAt;
   /** A point inside each house that gets no front door, because the game draws its own: the safehouses' (render/places.ts). */
   noDoorAt?: readonly { x: number; z: number }[];
   /**
@@ -199,6 +198,7 @@ function houseDrawing(
     windowSpill,
     streetAt,
     outbuildingDoorsAt,
+    houseStyleAt,
     noDoorAt = [],
     shopfronts,
   }: Omit<HouseMeshOptions, 'rnd' | 'pick' | 'baseCount'>,
@@ -449,7 +449,7 @@ function houseDrawing(
     // kept from where the house was first drawn (HouseMeshes)
     const door = streetAt && hasDoor && !ownDoors ? frontDoor(shape, streetAt(b.p), roll) : null;
     const shop = shopfronts?.get(index);
-    const canopy = door && doorCanopy(shape, door); // over the door, from the same roll and fit check the shop signs ask
+    const canopy = door && houseStyleAt && doorCanopy(shape, door, houseStyleAt(shape, index)); // over the door, from the same roll and fit check the shop signs ask
     for (let i = 0; i < m; i++) {
       const a = ring[i],
         d = ring[(i + 1) % m],
@@ -566,7 +566,7 @@ function houseDrawing(
         OUT: Corner = [ox, 0, oz];
       if (seamStarts) {
         // from the plinth up to the soffit or the flat roof's board, or the roof itself where a gabled wall has no eave
-        const under = !b.g ? 0.22 : forwards(EAVE_M) ? FASCIA_M : 0;
+        const under = !b.g ? 0.22 : forwards(ROOF_OVERHANG_M) ? FASCIA_M : 0;
         seamWall(skins, a, d, ox, oz, len, seamStarts[i], py, ya - under, yd - under);
       }
       face(emit, PLINTH, OUT, [p1x, base, p1z], [p2x, base, p2z], [p2x, py, p2z], [p1x, py, p1z]);
@@ -634,89 +634,14 @@ function houseDrawing(
           at(along - ws, STOOP_OUT_M, py),
           at(along - ws, PLINTH_OUT_M, py),
         );
-        if (canopy) {
-          const y0 = py + CANOPY_BASE_M,
-            cw = CANOPY_W_M / 2,
-            k0 = DOOR_FRAME_OUT_M,
-            k1 = CANOPY_DEPTH_M,
-            y1 = y0 + CANOPY_RISE_M[canopy.kind];
-          face(
-            emit,
-            WHITE,
-            DOWN,
-            at(along - cw, k0, y0),
-            at(along + cw, k0, y0),
-            at(along + cw, k1, y0),
-            at(along - cw, k1, y0),
-          );
-          if (canopy.kind === CanopyKind.GABLE) {
-            // the roof's two slopes meet at a ridge out from the wall, and a white gable closes its front
-            const lean = CANOPY_RISE_M[CanopyKind.GABLE];
-            face(
-              emit,
-              c2,
-              [-ux * lean, cw, -uz * lean],
-              at(along - cw, k0, y0),
-              at(along, k0, y1),
-              at(along, k1, y1),
-              at(along - cw, k1, y0),
-            );
-            face(
-              emit,
-              c2,
-              [ux * lean, cw, uz * lean],
-              at(along + cw, k0, y0),
-              at(along, k0, y1),
-              at(along, k1, y1),
-              at(along + cw, k1, y0),
-            );
-            face(
-              emit,
-              WHITE,
-              OUT,
-              at(along - cw, k1, y0),
-              at(along + cw, k1, y0),
-              at(along, k1, y1),
-              at(along, k1, y1),
-            );
-          } else {
-            face(
-              emit,
-              c2,
-              UP,
-              at(along - cw, k0, y1),
-              at(along + cw, k0, y1),
-              at(along + cw, k1, y1),
-              at(along - cw, k1, y1),
-            );
-            face(
-              emit,
-              WHITE,
-              OUT,
-              at(along - cw, k1, y0),
-              at(along + cw, k1, y0),
-              at(along + cw, k1, y1),
-              at(along - cw, k1, y1),
-            );
-            for (const s of [-1, 1])
-              face(
-                emit,
-                WHITE,
-                [s * ux, 0, s * uz],
-                at(along + s * cw, k0, y0),
-                at(along + s * cw, k1, y0),
-                at(along + s * cw, k1, y1),
-                at(along + s * cw, k0, y1),
-              );
-          }
-        }
+        if (canopy && door)
+          drawCanopy(emit, canopy, door, py, DOOR_FRAME_OUT_M, { roof: c2, trim: WHITE, wall: c }, hAt);
       }
-      // no eave on a wall too short for its mitres, whose eave line would run backwards and come out crossed
-      if (b.g && forwards(EAVE_M)) {
-        // the roof runs on EAVE_M past the wall in its own plane, mitred at the corners; each corner's height comes from
+      if (b.g && forwards(ROOF_OVERHANG_M)) {
+        // the roof runs on ROOF_OVERHANG_M past the wall in its own plane, mitred at the corners; each corner's height comes from
         // the corner point alone, so the two walls that meet there agree on it, and never rises above the wall's own top,
         // which a gable askew to the ridge would otherwise do
-        const [ax2, az2, dx2, dz2] = o(EAVE_M),
+        const [ax2, az2, dx2, dz2] = o(ROOF_OVERHANG_M),
           ya2 = Math.min(ya, roofY({ x: ax2, z: az2 })),
           yd2 = Math.min(yd, roofY({ x: dx2, z: dz2 }));
         face(emit, c2, UP, [a.x, ya, a.z], [d.x, yd, d.z], [dx2, yd2, dz2], [ax2, ya2, az2]);

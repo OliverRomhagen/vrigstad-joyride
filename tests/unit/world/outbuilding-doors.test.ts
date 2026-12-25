@@ -49,7 +49,11 @@ describe('buildingFamilies', () => {
   });
   it('takes a farm for one farmhouse, its barns and its sheds, and the same buildings among homes for houses', () => {
     const b = [building(0, 20, 14, 10), building(30, 20, 30, 12), building(0, 50, 7, 10)];
-    expect(buildingFamilies(world(b))).toEqual([BuildingFamily.HOUSE, BuildingFamily.BARN, BuildingFamily.OUTBUILDING]);
+    expect(buildingFamilies(world(b))).toEqual([
+      BuildingFamily.FARMHOUSE,
+      BuildingFamily.BARN,
+      BuildingFamily.OUTBUILDING,
+    ]);
     expect(new Set(buildingFamilies(world(b, [homes])))).toEqual(new Set([BuildingFamily.HOUSE]));
   });
   it('takes a building on industrial land for industrial, and one with a shop in it elsewhere for a house', () => {
