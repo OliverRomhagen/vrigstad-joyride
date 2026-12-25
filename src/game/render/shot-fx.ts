@@ -76,6 +76,10 @@ export interface GunLook {
 const ARM_M = 0.6, // the player's arm, shoulder to hand (models.ts)
   ARM_HALF_THICK_M = 0.08,
   GUN_GRIP_M = 0.08; // the hand holds the gun this far in from its end
+/** how far a placeholder box, or a gun held by its stock, reaches back past the hand's front (m) */
+export const GUN_BEHIND_HAND_M = GUN_GRIP_M * 2;
+/** the placeholder box's colour, for a weapon with no model: a dark gunmetal */
+export const GUN_BOX_COLOUR = '#2a2f33';
 const SPIKE_M = 0.16;
 const FOTANGEL_COLOUR = AMMOS.find(a => a.id === AmmoId.FOTANGLAR)?.colours[0] ?? '#b4bcc3'; // as it flew
 const SLOPE_STEP_M = 0.5; // the ground's slope under a splat is read over this distance
@@ -236,7 +240,7 @@ export class ShotFx {
     // a placeholder gun: one dark box, sized for the weapon held, for a weapon with no model (lookGun)
     this.gun = new THREE.Mesh(
       new THREE.BoxGeometry(1, 1, 1),
-      new THREE.MeshLambertMaterial({ color: new THREE.Color('#2a2f33').convertSRGBToLinear() }),
+      new THREE.MeshLambertMaterial({ color: new THREE.Color(GUN_BOX_COLOUR).convertSRGBToLinear() }),
     );
     this.gun.castShadow = true;
     this.hookLine = new THREE.Mesh(
@@ -705,7 +709,7 @@ export class ShotFx {
   kickGun(backM: number) {
     this.gunBackM = backM;
     // on top of the hand when the arm is raised (the arm's -z is up then), so it shows over the arm from behind
-    const stockY = -ARM_M + GUN_GRIP_M * 2 + backM,
+    const stockY = -ARM_M + GUN_BEHIND_HAND_M + backM,
       onTopZ = -(ARM_HALF_THICK_M + this.gunThickM / 2);
     this.gun.position.set(0, stockY - this.gunLengthM / 2, onTopZ);
     const look = this.gunLook;
@@ -718,7 +722,7 @@ export class ShotFx {
   /** Where the gun's far end is, as a distance from the shoulder along the arm (m): a muzzle puff goes there. */
   get gunReachM() {
     const muzzle = this.gunLook?.muzzleM;
-    return muzzle ? ARM_M - muzzle[1] : ARM_M + this.gunLengthM - GUN_GRIP_M * 2;
+    return muzzle ? ARM_M - muzzle[1] : ARM_M + this.gunLengthM - GUN_BEHIND_HAND_M;
   }
 
   /** How far above the arm's middle the barrel runs (m), up while the arm aims: a muzzle puff goes up there too. */

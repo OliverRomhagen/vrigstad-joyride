@@ -67,7 +67,7 @@ import {
 } from './gun-parts';
 import { bakeInkEdges } from './ink-edges';
 import { mergeGeo, paintMat } from './models';
-import { GunHold, type GunLook } from './shot-fx';
+import { GUN_BEHIND_HAND_M, GUN_BOX_COLOUR, GunHold, type GunLook } from './shot-fx';
 import { INK_CREASE_DEG } from './toon-style';
 
 // ---------- mounting points, shared by every body ----------
@@ -930,6 +930,59 @@ export class GunsInHand {
       if (made.glass) model.add(new THREE.Mesh(made.glass, glassMat)); // casts no shadow, as a mesh starts
       look = { model, hold: GunHold.GRIP, muzzleM: made.muzzleM };
     }
+    this.looks.set(weapon, look);
+    return look;
+  }
+}
+
+/**
+ * The placeholder box in the hand, by weapon: its length and thickness (m), for the weapons with no model (ShotFx.sizeGun,
+ * GunBoxes), and the length of the ones that have one
+ */
+export const GUN_BOX_M: Record<WeaponId, readonly [number, number]> = {
+  [WeaponId.ARTPUFFRA]: [0.5, 0.04],
+  [WeaponId.PICKADOLL]: [0.3, 0.08],
+  [WeaponId.KPISTEN]: [0.55, 0.08],
+  [WeaponId.HAGELBOSSA]: [0.65, 0.09],
+  [WeaponId.MINIGUN]: [0.75, 0.17],
+  [WeaponId.GULDARTPUFFRA]: [0.5, 0.05],
+  [WeaponId.LUFTGEVAR]: [0.95, 0.05],
+  [WeaponId.ALGSTUDSARE]: [1.1, 0.07],
+  [WeaponId.TYSTA_TORA]: [1.42, 0.07], // the Älgstudsare with a suppressor (its look: gunLook, in PickadollDeps)
+  [WeaponId.ENTRAHAKEN]: [0.7, 0.09], // a speargun with a winch
+  [WeaponId.GRANAT]: [0.14, 0.14],
+  [WeaponId.FOTANGLAR]: [0.12, 0.16],
+};
+
+/**
+ * One holder's placeholder boxes, for the weapons with no model (Entrahaken, the granat, the fotanglar): a box each,
+ * sized as the body's (GUN_BOX_M) and held as it is, reaching back past the hand's front, its muzzle at its far end.
+ * First person's (GunView), where the body and its box are hidden: no shadow, as your body's box casts one.
+ */
+export class GunBoxes {
+  private readonly looks = new Map<WeaponId, GunLook>();
+  private readonly geometry = new THREE.BoxGeometry(1, 1, 1);
+  private readonly material = new THREE.MeshLambertMaterial({ color: col(GUN_BOX_COLOUR) });
+
+  constructor() {
+    // its ink baked before it is first drawn, or the toon style bakes it then and builds the material's shader again
+    bakeInkEdges(this.geometry, INK_CREASE_DEG);
+  }
+
+  /** The box for `weapon` in this holder's hand, the same object every time. */
+  look(weapon: WeaponId): GunLook {
+    const seen = this.looks.get(weapon);
+    if (seen) return seen;
+    const [lengthM, thickM] = GUN_BOX_M[weapon],
+      // the barrel down -y from the hand's front; a thing too short to reach back that far, a granat or the fotanglar,
+      // sits in the fist, not behind it
+      centreY = Math.min(0, GUN_BEHIND_HAND_M - lengthM / 2),
+      model = new THREE.Group(),
+      box = new THREE.Mesh(this.geometry, this.material);
+    box.scale.set(thickM, lengthM, thickM);
+    box.position.set(0, centreY, 0);
+    model.add(box);
+    const look = { model, hold: GunHold.GRIP, muzzleM: [0, centreY - lengthM / 2, 0] as const };
     this.looks.set(weapon, look);
     return look;
   }

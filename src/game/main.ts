@@ -14,10 +14,10 @@ import { BOX_PERSON } from './render/person-body';
 // imported, not import()ed behind its gate: the player's model is built as the page starts, before anything is drawn
 import { connyParts } from './render/conny-body';
 import { KID_SCALE, lillebrorParts } from './render/lillebror-body';
-import { buildGunsAhead, GunsInHand } from './render/gun-models';
+import { buildGunsAhead, GunBoxes, GunsInHand } from './render/gun-models';
 import { GunView } from './render/gun-view';
 import { WeaponTable } from './render/weapon-table';
-import { kaparenParts, tystaToraInHand } from './render/kaparen-body';
+import { kaparenParts, tystaToraInHand, tystaToraInView } from './render/kaparen-body';
 import { WEAPONS, WeaponId } from './sim/shots';
 import { AmmoId } from './sim/ammo';
 import { startOnCanvas, type WebGPUStart } from './render/webgpu-renderer';
@@ -1518,8 +1518,10 @@ const GUN_BUILD_WAIT_MS = 1000;   // the longest a gun's build waits for an idle
 // their models are built ahead, one in each idle moment once the page has loaded, so taking one out doesn't stop a frame
 const whenIdle = (next: () => void) => { if (typeof requestIdleCallback === 'function') requestIdleCallback(next, { timeout: GUN_BUILD_WAIT_MS }); else setTimeout(next, GUN_BUILD_WAIT_MS); };   // Safari has no idle callback: a gun every second, while the Start menu is up
 if (document.readyState === 'complete') buildGunsAhead(whenIdle); else addEventListener('load', () => buildGunsAhead(whenIdle), { once: true });
-// in first person your body is hidden, and the gun in your hand is drawn before your eyes instead (render/gun-view.ts)
-const gunView = new GunView(scene, new GunsInHand(false));   // casts no shadow: your body's gun does
+// in first person your body is hidden, and the gun in your hand is drawn before your eyes instead (render/gun-view.ts):
+// its model, the box for a weapon with none, and Kaparen's own Tysta Tora. None casts a shadow: your body's gun does
+const fpGuns = new GunsInHand(false), fpBoxes = new GunBoxes(), fpRifle = ownRifle && tystaToraInView();
+const gunView = new GunView(scene, w => (ownRifle && fpRifle && w === ownRifle.weapon ? fpRifle : (fpGuns.look(w) ?? fpBoxes.look(w))));
 let gunInHand: WeaponId | null = null;   // the weapon out in your hand, as the weapons last asked for its look
 const gunLook = (weapon: WeaponId | null) => { gunInHand = weapon; if (ownRifle) { const held = weapon === ownRifle.weapon; ownRifle.look.model.visible = held; if (kaparen) kaparen.backRifle.visible = !held; if (held) return ownRifle.look; } return weapon ? gunsInHand.look(weapon) : null; };
 // ---------- melee (lab melee, #2185) ----------

@@ -1,10 +1,16 @@
 // The gun in your hand as you see it in first person (#923): your body is hidden then, and the gun with it, so this
 // draws the held gun's model before your eyes, low on the right, kicking back and up with each shot. Its models are
-// one more holder of the hand's (gun-models.ts). Rendering only: reads the camera, the weapon held and its kick.
+// one more holder of the hand's (gun-models.ts), a placeholder box for a weapon with none. Rendering only: reads the
+// camera, the weapon held and its kick.
 import * as THREE from 'three';
 import type { WeaponId } from '#game/sim/shots';
-import type { GunsInHand } from './gun-models';
 import { INK_FLAG } from './ink-flag';
+
+/** A gun as first person draws it: its model, the hand's front at its origin and the barrel down -y, and its muzzle. */
+export interface ViewLook {
+  readonly model: THREE.Object3D;
+  readonly muzzleM?: readonly [x: number, y: number, z: number];
+}
 
 /** where the fist round the grip sits from your eyes (m): down and ahead, as a hand at the hip aims */
 const VIEW_M = { down: 0.15, ahead: 0.36 };
@@ -40,7 +46,7 @@ export class GunView {
 
   constructor(
     scene: THREE.Scene,
-    private readonly guns: GunsInHand,
+    private readonly lookOf: (weapon: WeaponId) => ViewLook | null,
   ) {
     this.holder.visible = false;
     this.holder.scale.setScalar(VIEW_SCALE);
@@ -53,29 +59,31 @@ export class GunView {
    * (not in first person, or through a scope), for no weapon, or for one with no model.
    */
   update(camera: THREE.PerspectiveCamera, on: boolean, weapon: WeaponId | null, kickRad: number) {
-    if (weapon !== this.weapon) {
-      this.shown?.removeFromParent();
-      const look = weapon ? this.guns.look(weapon) : null;
-      this.shown = look?.model ?? null;
-      this.muzzleM = look?.muzzleM ?? null;
-      if (this.shown) {
-        this.shown.quaternion.copy(TO_VIEW);
-        this.shown.renderOrder = VIEW_ORDER; // this view's own models (main.ts), so the hand's keep theirs
-        this.holder.add(this.shown);
-      }
-      this.weapon = weapon;
-    }
+    if (weapon !== this.weapon) this.show(weapon);
     this.holder.visible = on && this.shown !== null;
     if (!this.holder.visible) return;
-    const halfWideM = VIEW_M.ahead * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
-    _v.set(
-      halfWideM * VIEW_RIGHT_K,
-      -VIEW_M.down,
-      -VIEW_M.ahead + kickRad * KICK_BACK_M_PER_RAD * VIEW_SCALE,
-    ).applyQuaternion(camera.quaternion);
+    const downM = VIEW_M.down,
+      rightM = VIEW_M.ahead * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect * VIEW_RIGHT_K,
+      aheadM = VIEW_M.ahead - kickRad * KICK_BACK_M_PER_RAD * VIEW_SCALE,
+      tipRad = kickRad * KICK_TIP_K;
+    _v.set(rightM, -downM, -aheadM).applyQuaternion(camera.quaternion);
     this.holder.position.copy(camera.position).add(_v);
     this.holder.quaternion.copy(camera.quaternion);
-    this.holder.rotateX(kickRad * KICK_TIP_K);
+    this.holder.rotateX(tipRad);
+  }
+
+  // puts `weapon`'s model in the holder: on a change of weapon only
+  private show(weapon: WeaponId | null) {
+    this.shown?.removeFromParent();
+    const look = weapon ? this.lookOf(weapon) : null;
+    this.shown = look?.model ?? null;
+    this.muzzleM = look?.muzzleM ?? null;
+    this.weapon = weapon;
+    const shown = this.shown;
+    if (!shown) return;
+    shown.quaternion.copy(TO_VIEW);
+    shown.renderOrder = VIEW_ORDER; // this view's own models (main.ts), so the hand's keep theirs
+    this.holder.add(shown);
   }
 
   /**

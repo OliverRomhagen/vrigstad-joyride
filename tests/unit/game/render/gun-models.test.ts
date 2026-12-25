@@ -6,13 +6,17 @@ import { WeaponId } from '#game/sim/shots';
 // nothing, as models.test.ts does
 let gunModel: typeof import('#game/render/gun-models').gunModel;
 let GunsInHand: typeof import('#game/render/gun-models').GunsInHand;
+let GunBoxes: typeof import('#game/render/gun-models').GunBoxes;
+let GUN_BOX_M: typeof import('#game/render/gun-models').GUN_BOX_M;
 let buildGunsAhead: typeof import('#game/render/gun-models').buildGunsAhead;
 let MODELLED_WEAPONS: typeof import('#game/render/gun-models').MODELLED_WEAPONS;
 let GunHold: typeof import('#game/render/shot-fx').GunHold;
 beforeAll(async () => {
   const ctx = new Proxy({}, { get: () => () => ({ addColorStop: () => {} }) });
   vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
-  ({ gunModel, GunsInHand, buildGunsAhead, MODELLED_WEAPONS } = await import('#game/render/gun-models'));
+  ({ gunModel, GunsInHand, GunBoxes, GUN_BOX_M, buildGunsAhead, MODELLED_WEAPONS } = await import(
+    '#game/render/gun-models'
+  ));
   ({ GunHold } = await import('#game/render/shot-fx'));
 });
 
@@ -106,5 +110,19 @@ describe('the guns in the hand', () => {
     expect(meshB.geometry).toBe(meshA.geometry);
     expect(meshB.castShadow).toBe(false);
     expect(lookA.hold).toBe(GunHold.GRIP);
+  });
+
+  it('gives first person a box for each weapon with no model, as long as the body’s, its muzzle at the far end', () => {
+    const boxes = new GunBoxes();
+    for (const weapon of [WeaponId.ENTRAHAKEN, WeaponId.GRANAT, WeaponId.FOTANGLAR]) {
+      const look = boxes.look(weapon),
+        box = look.model.children[0] as THREE.Mesh;
+      expect(boxes.look(weapon), weapon).toBe(look); // the same each ask
+      expect(box.scale.y, weapon).toBe(GUN_BOX_M[weapon][0]);
+      expect(look.muzzleM![1], weapon).toBeCloseTo(box.position.y - box.scale.y / 2);
+      expect(look.muzzleM![1], weapon).toBeLessThan(0); // down the arm, past the fist
+      expect(box.geometry.hasAttribute('inkEdge'), weapon).toBe(true); // baked before it shows
+      expect(box.castShadow, weapon).toBe(false);
+    }
   });
 });

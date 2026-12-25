@@ -38,6 +38,7 @@ import {
   LOOK_YAW_K,
 } from './render/camera-rig';
 import type { RenderedCar } from './render/car-meshes';
+import { GUN_BOX_M } from './render/gun-models';
 import type { Person } from './render/models';
 import type { PersonMesh } from './render/pedestrian-meshes';
 import type { GunLook, ShotFx } from './render/shot-fx';
@@ -280,21 +281,6 @@ const RAISED_S = 1.2, // the arm stays up this long after a shot
 // From the shoulders 0.66 m apart (person-body.ts), 0.8 rad puts the left hand 0.4 m ahead and 0.43 m to the right
 const SUPPORT_LOW_RAD = 0.1,
   SUPPORT_IN_RAD = 0.8;
-// the placeholder gun in the hand, by weapon: its length and thickness (m), for the weapons with no model (gun-models.ts)
-const GUN_M: Record<WeaponId, readonly [number, number]> = {
-  [WeaponId.ARTPUFFRA]: [0.5, 0.04],
-  [WeaponId.PICKADOLL]: [0.3, 0.08],
-  [WeaponId.KPISTEN]: [0.55, 0.08],
-  [WeaponId.HAGELBOSSA]: [0.65, 0.09],
-  [WeaponId.MINIGUN]: [0.75, 0.17],
-  [WeaponId.GULDARTPUFFRA]: [0.5, 0.05],
-  [WeaponId.LUFTGEVAR]: [0.95, 0.05],
-  [WeaponId.ALGSTUDSARE]: [1.1, 0.07],
-  [WeaponId.TYSTA_TORA]: [1.42, 0.07], // the Älgstudsare with a suppressor (its look: gunLook, in PickadollDeps)
-  [WeaponId.ENTRAHAKEN]: [0.7, 0.09], // a speargun with a winch
-  [WeaponId.GRANAT]: [0.14, 0.14],
-  [WeaponId.FOTANGLAR]: [0.12, 0.16],
-};
 /**
  * a shot on foot and its puff leave this far ahead of the barrel's end, along it: at the end itself the puff sits inside
  * the barrel and the shot's first stretch is drawn over the gun
@@ -1004,7 +990,7 @@ export class Pickadoll {
     this.hud.weapon = this.weaponName;
     this.hud.ammo = this.ammoLabel;
     const { id } = WEAPONS[this.weapon],
-      [lengthM, thickM] = GUN_M[id];
+      [lengthM, thickM] = GUN_BOX_M[id];
     this.g.fx.sizeGun(lengthM, thickM);
     this.g.fx.lookGun(this.g.gunLook?.(this.holstered ? null : id) ?? null);
     changeTo(this.history, this.loadout); // every change of weapon or ammo passes here
@@ -1589,7 +1575,9 @@ export class Pickadoll {
     fx.drawShots(this.shots, this.flightColourOf, this.radiusOf, this.streakOf, dt);
     // Entrahaken's line, from his hand to the hook in flight or where it caught
     const hookAt = this.hookShot ?? this.reel?.at ?? (this.tow ? this.towAt : undefined);
-    fx.drawHookLine(hookAt ? this.muzzle : null, hookAt ?? this.muzzle);
+    // from the hook gun drawn before your eyes in first person, not from your shoulder below the view
+    const lineFrom = !car && this.isBarrelInView ? this.barrel : this.muzzle;
+    fx.drawHookLine(hookAt ? lineFrom : null, hookAt ?? lineFrom);
     this.dance(dt);
     this.hopStumbles(dt);
     this.stepSpikes(dt);
