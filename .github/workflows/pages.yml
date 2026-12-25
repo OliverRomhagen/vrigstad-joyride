@@ -46,28 +46,33 @@ jobs:
         run: |
           dir=_app/immutable
           (cd "_deploy/$dir" && find . -type f | sed 's#^\./##') > _deploy/_app/files.txt
-          # gh-pages' commit, fetched once; empty when it can't be fetched, and then nothing is kept
-          pages=$(git fetch -q --depth=1 --filter=blob:none origin gh-pages && git rev-parse FETCH_HEAD) || pages=
-          if [ -n "$pages" ] && git cat-file -e "$pages:_app/files.txt" 2>/dev/null; then
-            git show "$pages:_app/files.txt" | while read -r f; do
+          # A blob-less clone of gh-pages' tip, apart from the workspace: `git show` then downloads only the files it reads, not
+          # every preview and media file, and the workspace repo the deploy below fetches into stays a full clone. pages is empty
+          # when it can't be cloned, and then nothing is kept
+          prev="$RUNNER_TEMP/gh-pages-prev"
+          pages=HEAD
+          if ! git clone -q --depth=1 --filter=blob:none --no-checkout --single-branch --branch gh-pages "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$prev"; then
+            echo "::warning::Couldn't clone gh-pages, so the previous deploy's scripts aren't kept: tabs open from before it may fail to load them"
+            pages=
+          fi
+          if [ -n "$pages" ] && git -C "$prev" cat-file -e "$pages:_app/files.txt" 2>/dev/null; then
+            git -C "$prev" show "$pages:_app/files.txt" | while read -r f; do
               case "$f" in /* | .* | */.* | '') continue ;; esac   # a path inside the folder only, as find wrote it, with no dot names (.., .git)
               [ -e "_deploy/$dir/$f" ] && continue
               mkdir -p "$(dirname "_deploy/$dir/$f")" || continue   # a path it can't make is one file left out, not a failed deploy
-              git show "$pages:$dir/$f" > "_deploy/$dir/$f" || rm -f "_deploy/$dir/$f"
+              git -C "$prev" show "$pages:$dir/$f" > "_deploy/$dir/$f" || rm -f "_deploy/$dir/$f"
             done
           fi
           # The split build before this one listed the game's files in play/assets.txt instead, names only, with no _app/files.txt:
           # the first deploy of this build keeps those too, for tabs still open on it. Once a deploy has written _app/files.txt,
           # gh-pages has no play/assets.txt and this does nothing; it can then go
-          if [ -n "$pages" ] && git cat-file -e "$pages:play/assets.txt" 2>/dev/null; then
+          if [ -n "$pages" ] && git -C "$prev" cat-file -e "$pages:play/assets.txt" 2>/dev/null; then
             mkdir -p _deploy/play/assets
-            git show "$pages:play/assets.txt" | while read -r f; do
+            git -C "$prev" show "$pages:play/assets.txt" | while read -r f; do
               case "$f" in */* | .* | '') continue ;; esac   # a bare file name only, as ls wrote it
-              [ -e "_deploy/play/assets/$f" ] || git show "$pages:play/assets/$f" > "_deploy/play/assets/$f" || rm -f "_deploy/play/assets/$f"
+              [ -e "_deploy/play/assets/$f" ] || git -C "$prev" show "$pages:play/assets/$f" > "_deploy/play/assets/$f" || rm -f "_deploy/play/assets/$f"
             done
           fi
-          # the blob-less fetch above set this for every later fetch; the deploy's own fetch of gh-pages below gets every blob again
-          git config --unset remote.origin.partialclonefilter || true
       - uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445 # v4.9.0
         with:
           folder: _deploy
