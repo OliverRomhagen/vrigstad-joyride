@@ -95,7 +95,7 @@ jobs:
         # no test is skipped without an error, so a list whose lines all missed would run nothing and pass.
         run: node tools/e2e-shard.ts ${{ matrix.shard }} shard-tests.txt --grep-invert=multiplayer.spec
       - run: pnpm test:e2e ${{ matrix.tests }}
-      # A screenshot of each page, plus a screenshot and a trace of any failed test. Not pixel-diffed: headless WebGL output varies.
+      # A screenshot of each page, plus a screenshot and a trace of any failed test or failed try. Not pixel-diffed: headless WebGL output varies.
       # Each runner uploads its own; smoke-result merges them into one e2e-screenshots artifact.
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
