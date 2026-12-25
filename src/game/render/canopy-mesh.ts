@@ -19,6 +19,8 @@ const POST_W_M = 0.12,
 /** a bracket runs this far down the wall and out under the canopy, and is this thick (m) */
 const BRACKET_M = 0.5,
   BRACKET_W_M = 0.08;
+/** a bracket starts this far out from the wall, so its wall end doesn't flicker in the wall's own plane (m) */
+const BRACKET_WALL_GAP_M = 0.002;
 
 export interface CanopyColours {
   roof: THREE.Color;
@@ -84,15 +86,17 @@ export function drawCanopy(
     }
     return;
   }
-  // a strut at 45 degrees near each end, its two sides, its top and its underside
+  // a strut at 45 degrees near each end, cut upright against the wall and flat under the canopy: its two sides, its
+  // top, its underside and its wall end
   const c = kind === CanopyKind.SLAB ? trim : wall,
     r = BRACKET_W_M / 2,
-    t = BRACKET_W_M * Math.SQRT2; // its thickness, measured straight up
+    t = BRACKET_W_M * Math.SQRT2; // its thickness, measured straight up, and so straight out too
   for (const s of [-(half - r), half - r]) {
     const lowY = y0 - BRACKET_M,
+      // `up` 0 is its underside, t its top, which reaches the canopy one thickness nearer the wall
       strut = (e: number, up: number): [Corner, Corner] => [
-        at(s + e * r, 0, lowY + up),
-        at(s + e * r, BRACKET_M, y0 + up - t),
+        at(s + e * r, BRACKET_WALL_GAP_M, lowY + up),
+        at(s + e * r, BRACKET_M - up, y0),
       ];
     for (const e of [-1, 1]) {
       const [a, b] = strut(e, 0),
@@ -107,5 +111,8 @@ export function drawCanopy(
         [d, f] = strut(1, up);
       face(emit, c, out, a, b, f, d);
     }
+    // the wall end, against the wall: closed, its edges are creases and get ink, where open ones would read as feet
+    // (ink-edges.ts). The flat end under the canopy needs none: its open edges are along its top
+    face(emit, c, dir(0, 0, -1), strut(-1, 0)[0], strut(1, 0)[0], strut(1, t)[0], strut(-1, t)[0]);
   }
 }
