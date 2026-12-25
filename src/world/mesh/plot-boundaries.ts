@@ -1,8 +1,8 @@
-import '../three-legacy';
+import '#world/three-legacy';
 import * as THREE from 'three';
 import { chunkCorner, chunkKeyAt } from '#world/chunks';
-import { BoundaryKind, type BoundaryRun } from '../plot-boundaries';
-import { hashInts } from '../random';
+import { BoundaryKind, type BoundaryRun } from '#world/plot-boundaries';
+import { hashInts } from '#world/random';
 import { addFieldWall, addRoundpoleFence } from './field-boundaries';
 
 /** sRGB colours of the boundaries: muted late-summer greens, white and falu red paint, grey stone (#145's palette) */
