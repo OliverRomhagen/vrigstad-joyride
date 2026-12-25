@@ -4,7 +4,7 @@
 // fixed (Lillebror's spot) or worked out from the world (a raceway's start) by the site functions below. The page module that runs them is
 // src/game/gateways.ts. A feat PR that adds a mode places its gateway here too, where a place for one makes sense.
 
-import { HOME } from '../player';
+import { HOME } from '#game/player';
 
 /** The gateways, by id: kebab-case, as people read them in a link (`?gateway=`) and the test hook. */
 export const GatewayId = { RC_STAND: 'rc-stand', HAGABANAN: 'hagabanan' } as const;
