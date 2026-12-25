@@ -14,7 +14,6 @@ import { ASPHALT_SRGB, SidewalkMesh } from '#world/mesh/sidewalk-mesh';
 import { TerrainMesh } from '#world/mesh/terrain';
 import { WaterMaterial } from '#world/mesh/water-material';
 import { WaterSurface } from '#world/mesh/water-surface';
-import { outbuildingDoors } from '#world/outbuilding-doors';
 import type { RoadNetwork } from '#world/roads';
 import type { ShoreLayout } from '#world/shore';
 import type { StreetscapeLayout } from '#world/streetscape';
@@ -186,8 +185,7 @@ export function addBuildings(
   const baseCount = D.b.length - addedKeys.length;
   const keys = [...new Array<string>(baseCount).fill(''), ...addedKeys];
   const streetAt = roads && doorStreets(D, roads);
-  const outbuildingDoorsAt = roads && outbuildingDoors(D, roads);
-  return new HouseMeshes(scene, D.b, keys, heightfield, { ...options, baseCount, streetAt, outbuildingDoorsAt });
+  return new HouseMeshes(scene, D.b, keys, heightfield, { ...options, baseCount, streetAt });
 }
 
 // ---------- streetscape: curbs, pavements, verges, crossings and parking (#187) ----------

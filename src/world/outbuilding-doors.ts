@@ -219,3 +219,6 @@ export function outbuildingDoors(data: WorldData, roads: RoadLookup) {
     return toHouse.length ? toHouse : doors(OutbuildingDoorKind.SHED, road);
   };
 }
+
+/** What outbuildingDoors returns: built once at load and shared by all that ask, as each build walks every building. */
+export type OutbuildingDoorsAt = ReturnType<typeof outbuildingDoors>;

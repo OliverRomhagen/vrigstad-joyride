@@ -27,7 +27,12 @@ import {
 import { BuildingKind, type Poi, PoiKind, PoiMatch, RoadClass, RoadUse, type WorldData } from '#world/data';
 import type { FurnitureInput } from '#world/furniture/placer';
 import type { Heightfield } from '#world/heightfield';
-import { OUTBUILDING_FRAME_M, type OutbuildingDoor, outbuildingDoors } from '#world/outbuilding-doors';
+import {
+  OUTBUILDING_FRAME_M,
+  type OutbuildingDoor,
+  type OutbuildingDoorsAt,
+  outbuildingDoors,
+} from '#world/outbuilding-doors';
 import { segmentDistance, segmentParam } from '#world/polygon';
 import { hashInts } from '#world/random';
 import type { RoadNetwork } from '#world/roads';
@@ -397,7 +402,12 @@ function doorClearance(shape: BuildingShape, doors: readonly DoorSpan[]) {
  * building guess), on the building's facade towards the street, above the ground floor's windows. Several on one
  * facade share it side by side, the ones that don't fit are left out; the same word twice on one building is one sign.
  */
-export function planSigns(data: WorldData, heightfield: Pick<Heightfield, 'heightAt'>, roads: RoadNetwork): Sign[] {
+export function planSigns(
+  data: WorldData,
+  heightfield: Pick<Heightfield, 'heightAt'>,
+  roads: RoadNetwork,
+  outbuildingDoorsOf: OutbuildingDoorsAt = outbuildingDoors(data, roads),
+): Sign[] {
   const pois = data.poi ?? [],
     shops = shopBuildings(pois);
   const byBuilding = new Map<number, number[]>();
@@ -406,8 +416,7 @@ export function planSigns(data: WorldData, heightfield: Pick<Heightfield, 'heigh
     byBuilding.set(p.b, [...(byBuilding.get(p.b) ?? []), pi]);
   });
   const signs: Sign[] = [],
-    streetOf = doorStreets(data, roads), // the street each door faces, as the render code asks it
-    outbuildingDoorsOf = outbuildingDoors(data, roads);
+    streetOf = doorStreets(data, roads); // the street each door faces, as the render code asks it
   let bi = -1;
   forEachBuilding(data, heightfield, shape => {
     bi++;
