@@ -4,6 +4,7 @@
 import { CarMode } from '#game/cars';
 import { AmmoId, type AmmoRule } from './ammo';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './car-body';
+import { type Home, type HomingSpec, lockHome, steerHome } from './homing';
 import { SurfaceKind } from './physics-world';
 import { Landing, type SplatDef, shotOf } from './splat';
 
@@ -51,6 +52,7 @@ export interface Weapon extends AmmoRule {
   scatterInto: number;
   suppressed?: true; // a shot leaves no puff at the muzzle, and no streak: nobody sees where it came from
   twoHanded?: true; // a long gun or the minigun, too big for one hand: the other comes up under it while it's raised (#1077)
+  homing?: HomingSpec; // its shots lock onto what they fly towards, and turn towards it, as this says (homing.ts)
   hook?: true; // it fires a hook on a line, which reels you to where it catches (sim/hook.ts), not a paintball
 }
 
@@ -179,7 +181,8 @@ export const WEAPONS = [
     ammo: null,
     twoHanded: true,
   },
-  // the legendary one from #17: the weakest gun, but its peas bounce
+  // the legendary one from #17: the weakest gun, but its peas bounce, and home on what they fly towards (homing.ts).
+  // Homing pays for itself: three bounces where it had twelve, and a slower trigger
   {
     id: WeaponId.GULDARTPUFFRA,
     name: 'Guldärtpuffran',
@@ -188,13 +191,15 @@ export const WEAPONS = [
       blots: 1,
       fanRad: 0.012,
       speedMs: 30,
-      beatS: 0.08,
+      beatS: 0.2,
       burst: 1,
       landing: Landing.BLOT,
     }),
     auto: false,
     blastM: 0,
-    bounces: 12,
+    bounces: 3,
+    // at 30 m/s it turns in a circle about 10 m across, so a target that steps aside late can still dodge a pea
+    homing: { turnRadS: 3, coneRad: 0.5, reachM: 40, armedM: 2 },
     thrown: false,
     fuseS: 0,
     scope: 0,
@@ -415,6 +420,8 @@ export interface Shot {
   lifeS: number; // s since it left, bounces and all: the fuse counts this
   lying: boolean; // a shot with a fuse that has come to rest, waiting for it
   scattered?: boolean; // one of the shots a scatter split into: it doesn't split again
+  home?: Home | null; // what a homing shot turns towards (homing.ts), or null for nothing in its sights
+  homeUpM?: number; // and how high above that one's feet it aims (m)
 }
 
 /** What a shot can hit. */
@@ -607,6 +614,10 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotStep
     burst(s, world, out);
     return ShotStep.HIT;
   }
+  const weapon: Weapon = WEAPONS[s.weapon],
+    { homing } = weapon;
+  // a homing shot locks on as it leaves
+  if (homing && s.lifeS === 0) lockHome(s, world, homing);
   const { cast } = world,
     speed = Math.hypot(s.vx, s.vy, s.vz),
     steps = Math.max(1, Math.ceil((speed * dt) / (cast ? CAST_STEP_M : STEP_M))),
@@ -620,6 +631,7 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotStep
     const x0 = s.x,
       y0 = s.y,
       z0 = s.z;
+    if (s.home && homing) steerHome(s, world, homing, weapon.speedMs, h);
     s.vy -= GRAVITY_MS2 * h;
     s.x += s.vx * h;
     s.y += s.vy * h;
@@ -630,6 +642,8 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotStep
       : hitAt(s, world, out);
     if (hit) {
       hit.fliesOn = bounce(s, hit);
+      // and again off each bounce, onto what it now flies towards
+      if (homing && hit.fliesOn) lockHome(s, world, homing);
       // a shot with a fuse that is out of bounces or speed lies where it stopped until the fuse runs out
       if (!hit.fliesOn && fuseS && hit.kind !== HitKind.PERSON) {
         s.x = hit.x + hit.nx * BOUNCE_CLEAR_M;

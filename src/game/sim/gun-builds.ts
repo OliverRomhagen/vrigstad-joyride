@@ -98,7 +98,7 @@ export const GUN_BUILDS: Partial<Record<WeaponId, GunBuild>> = {
     charm: GunCharm.DUCK_CALL,
     ammo: AmmoId.PANG,
   }),
-  // its homing aerial stays on the super scope: its peas will home in a later PR
+  // its homing aerial stays on the super scope: the aerial its peas home by (the homing on its weapon, shots.ts)
   [WeaponId.GULDARTPUFFRA]: preset({
     body: GunBody.JAKTLAGET,
     gold: true,

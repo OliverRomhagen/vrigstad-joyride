@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+import { type HomingSpec, lockHome, steerHome } from '#game/sim/homing';
+import { newHit, type Shot, ShotStep, type ShotWorld, stepShot, WEAPONS, type Weapon, WeaponId } from '#game/sim/shots';
+
+const flat = { groundAt: () => 0 };
+const GULD = WEAPONS.findIndex(w => w.id === WeaponId.GULDARTPUFFRA);
+const SPEC: HomingSpec = { turnRadS: 3, coneRad: 0.5, reachM: 40, armedM: 2 };
+
+// a pea at the origin, 1 m up, flying north (−z) at `speedMs`
+const pea = (speedMs = 30): Shot => ({
+  x: 0,
+  y: 1,
+  z: 0,
+  vx: 0,
+  vy: 0,
+  vz: -speedMs,
+  ageS: 0,
+  weapon: GULD,
+  bounced: 0,
+  lifeS: 0,
+  lying: false,
+});
+const world = (
+  people: { x: number; z: number; scale: number; down?: boolean }[],
+  cars: { x: number; z: number }[] = [],
+) => ({
+  ...flat,
+  collide: () => false,
+  people,
+  cars: cars as never,
+  passCar: null as unknown,
+});
+
+describe('homing', () => {
+  it('is the Guldärtpuffran’s, as data on the weapon', () => {
+    expect((WEAPONS[GULD] as Weapon).homing).toEqual(SPEC);
+    expect(WEAPONS.filter(w => 'homing' in w).map(w => w.id)).toEqual([WeaponId.GULDARTPUFFRA]);
+  });
+
+  it('locks onto the target nearest its line of flight, inside the cone and reach', () => {
+    const ahead = { x: 3, z: -20, scale: 1 },
+      wider = { x: 8, z: -20, scale: 1 },
+      outside = { x: 20, z: -5, scale: 1 },
+      far = { x: 0, z: -SPEC.reachM - 5, scale: 1 };
+    const s = pea();
+    lockHome(s, world([wider, outside, far, ahead]), SPEC);
+    expect(s.home).toBe(ahead);
+    lockHome(s, world([outside, far]), SPEC);
+    expect(s.home).toBeNull();
+  });
+
+  it('skips people lying down and the car it left', () => {
+    const car = { x: 0, z: -10 },
+      w = world([{ x: 0, z: -15, scale: 1, down: true }], [car]);
+    w.passCar = car;
+    const s = pea();
+    lockHome(s, w, SPEC);
+    expect(s.home).toBeNull();
+  });
+
+  it('flies straight until armed, then turns no faster than its rate, keeping its speed', () => {
+    const s = pea();
+    s.home = { x: 10, z: -10 };
+    s.homeUpM = 0;
+    steerHome(s, flat, SPEC, 30, 1 / 60);
+    expect(s.vx).toBe(0); // not yet armed: it has flown nothing
+    s.lifeS = 1;
+    steerHome(s, flat, SPEC, 30, 1 / 60);
+    const turned = Math.atan2(s.vx, -s.vz);
+    expect(turned).toBeGreaterThan(0);
+    expect(turned).toBeLessThanOrEqual(SPEC.turnRadS / 60 + 1e-9);
+    expect(Math.hypot(s.vx, s.vy, s.vz)).toBeCloseTo(30, 9);
+  });
+
+  it('lets go of a target that goes down', () => {
+    const t = { x: 5, z: -10, down: false },
+      s = pea();
+    s.home = t;
+    s.lifeS = 1;
+    t.down = true;
+    steerHome(s, flat, SPEC, 30, 1 / 60);
+    expect(s.home).toBeNull();
+    expect(s.vx).toBe(0);
+  });
+
+  it('hits a person standing well off its line, which a straight shot misses', () => {
+    const person = { x: 6, z: -18, scale: 1 },
+      w = world([person]),
+      out = newHit(),
+      s = pea();
+    let step: string = ShotStep.FLYING;
+    for (let i = 0; i < 120 && step === ShotStep.FLYING; i++) step = stepShot(s, 1 / 60, w as ShotWorld, out);
+    expect(step).toBe(ShotStep.HIT);
+    expect(out.kind).toBe('person');
+  });
+});
