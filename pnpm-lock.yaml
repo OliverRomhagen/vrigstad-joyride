@@ -191,9 +191,21 @@ importers:
       '@fontsource-variable/saira':
         specifier: 5.3.1
         version: 5.3.1
+      '@fontsource/archivo-black':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/arimo':
+        specifier: 5.3.1
+        version: 5.3.1
       '@fontsource/barlow':
         specifier: 5.3.0
         version: 5.3.0
+      '@fontsource/caprasimo':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/lobster':
+        specifier: 5.3.1
+        version: 5.3.1
       '@lucide/svelte':
         specifier: 1.79.0
         version: 1.79.0(svelte@5.59.1)
@@ -617,8 +629,20 @@ packages:
   '@fontsource-variable/saira@5.3.1':
     resolution: {integrity: sha512-bryeUeS7jdNZqt70K0DuigSiZorfhnBtpCdR0gAgBlf1eOYUYwGA3gJVpQHoKRXj/rwv5KWKrlDU+r7YmNcOng==}
 
+  '@fontsource/archivo-black@5.3.1':
+    resolution: {integrity: sha512-SdfQ0o8JjtIANNWe9IO360wqAGlCBvNuEiQaUhL+N/34YqmEeh1jOdCkdS/Q5JGOVo7uyeRzj2Qc3j2jh6X5aA==}
+
+  '@fontsource/arimo@5.3.1':
+    resolution: {integrity: sha512-lmRWOGRXT8x7GdxZF0OGdxVNyRdwhXWn9ovwkW5qiFacvBSbNqOdvdyaZU7T4OtTNEBctjoowK49ZNoyqWsOMA==}
+
   '@fontsource/barlow@5.3.0':
     resolution: {integrity: sha512-tGR0y6QObRtKv71MOth44222+mdNFM/ZWFWDV1VLzNbG4oK9PNRlyJzmkck4vHAi9ibHBXgt4SlY51amFP55CA==}
+
+  '@fontsource/caprasimo@5.3.1':
+    resolution: {integrity: sha512-uU7QliipHNEmJAn6zT33yrjbPq6A0gqoBIyD90R+VJHknErCMbD47iDVFC3udDeU+tzfj7IOLRaHfJEKQO/alA==}
+
+  '@fontsource/lobster@5.3.1':
+    resolution: {integrity: sha512-y4FQ0t0JMO/F8ay9NzqGhHDS506x66YAV8LdDaMR39xwPIcDlZ24ZOx2ql/XsIViYNKUv8XaAxewlPGC8Yk7PQ==}
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -2116,7 +2140,15 @@ snapshots:
 
   '@fontsource-variable/saira@5.3.1': {}
 
+  '@fontsource/archivo-black@5.3.1': {}
+
+  '@fontsource/arimo@5.3.1': {}
+
   '@fontsource/barlow@5.3.0': {}
+
+  '@fontsource/caprasimo@5.3.1': {}
+
+  '@fontsource/lobster@5.3.1': {}
 
   '@img/colour@1.1.0': {}
 

@@ -25,7 +25,16 @@ import {
   outbuildingDoors,
 } from '#world/outbuilding-doors';
 import { RoadNetwork } from '#world/roads';
-import { planShopfronts, planSigns, SHOP_MARGIN_M, SHOPFRONT_H_M, signFor } from '#world/signage';
+import {
+  planShopfronts,
+  planSigns,
+  SHOP_MARGIN_M,
+  SHOPFRONT_H_M,
+  SIGN_DEPTH_M,
+  type SignStyle,
+  signFor,
+  signLook,
+} from '#world/signage';
 import { makeWorld } from './fixture';
 
 // A street along z = 0 and a 20 x 15 m building south of it (z 5..20, 300 m², 5.5 m high): its north wall is the front.
@@ -82,11 +91,42 @@ describe('signFor', () => {
   });
 });
 
+describe('signLook', () => {
+  const look = (i: number, k: PoiKind, s: string) => signLook({ i, k, s }, signFor({ k, s })?.style as SignStyle);
+  const ids = Array.from({ length: 200 }, (_, i) => 612268700 + i);
+
+  it('is the same every time, and differs from shop to shop', () => {
+    const looks = ids.map(i => look(i, PoiKind.SHOP, 'hairdresser'));
+    expect(ids.map(i => look(i, PoiKind.SHOP, 'hairdresser'))).toEqual(looks);
+    expect(new Set(looks.map(l => l.layout))).toEqual(new Set(['frame', 'foot', 'mark', 'stripes']));
+    expect(new Set(looks.map(l => l.face)).size).toBeGreaterThan(2);
+    expect(new Set(looks.map(l => l.board)).size).toBeGreaterThan(4);
+  });
+
+  it('gives a mark only to a trade that has one, and three stripes only to a striped sign', () => {
+    for (const i of ids) {
+      const barber = look(i, PoiKind.SHOP, 'hairdresser');
+      expect(barber.mark).toBe(barber.layout === 'mark' ? 'scissors' : null);
+      expect(barber.stripes).toHaveLength(barber.layout === 'stripes' ? 3 : 0);
+      expect(look(i, PoiKind.SHOP, 'sports').layout).not.toBe('mark');
+    }
+  });
+
+  it('signs a pharmacy and a school soberly, in the colour of their kind', () => {
+    for (const i of ids)
+      for (const [k, s] of [
+        [PoiKind.PHARMACY, 'pharmacy'],
+        [PoiKind.SCHOOL, 'school'],
+      ] as const)
+        expect(look(i, k, s)).toMatchObject({ face: 'Arimo', stripes: [], board: signFor({ k, s })?.style.board });
+  });
+});
+
 describe('planSigns', () => {
   it('puts the sign on the wall that faces the street, above the windows, scaled to the wall', () => {
     const [sign] = plan([poi(1, PoiKind.PHARMACY, 'pharmacy', { n: 'Apotek Riktigt', br: 'Kedjan' })]);
     expect(sign).toMatchObject({ text: 'Apotek', nx: 0, nz: -1 });
-    expect(sign.z).toBeCloseTo(5 - 0.08, 5);
+    expect(sign.z).toBeCloseTo(5 - SIGN_DEPTH_M, 5);
     expect(sign.x).toBeCloseTo(0, 5);
     expect(sign.y).toBeGreaterThan(2.4); // over the ground floor's windows, which end 2.15 m above the base
     expect(sign.y + sign.h / 2).toBeLessThan(5.5);
