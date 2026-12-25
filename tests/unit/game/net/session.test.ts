@@ -5,7 +5,7 @@ import { Session, SILENT_MS } from '#game/net/session';
 import { type CarLook, INTERP_DELAY_MS, type Snapshot } from '#game/net/snapshots';
 import { type CarHold, carry, holdCar, type PlayerState } from '#game/player';
 import { Smoothing } from '#game/render/smoothing';
-import { FixedStep, STEP_S } from '#game/sim/fixed-step';
+import { FixedStep, STEP_S, stepTimeMs } from '#game/sim/fixed-step';
 import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 
 const look: CarLook = { type: 'volvo', model: null, color: '#27406b' };
@@ -45,7 +45,16 @@ function room(link: Partial<Link> = {}) {
     const session = new Session({
       transport,
       clock: () => now + p.skewMs,
-      local: () => ({ x: p.driven?.x ?? p.x, z: 0, h: 0, vh: Math.PI / 2, v: 0, y: 0, phase: 0, hidden: false }),
+      local: () => ({
+        x: p.driven?.x ?? p.x,
+        z: p.driven?.z ?? 0,
+        h: p.driven?.h ?? 0,
+        vh: Math.PI / 2,
+        v: 0,
+        y: 0,
+        phase: 0,
+        hidden: false,
+      }),
       carrier: () => (p.on ? { car: p.on, above: 0 } : null),
       drawnAt: (c, out) => void Object.assign(out, { x: c.x, z: c.z, h: c.h }),
       remotes: { show: (id, s) => void seen.set(id, { ...s }), remove: id => void seen.delete(id) },
@@ -104,7 +113,7 @@ function room(link: Partial<Link> = {}) {
         player.lastFrameAt = now;
         for (let n = steps.advance(frameS); n > 0; n--) {
           p.beforeStep?.();
-          session.stepCars(now + p.skewMs - (n - 1 + steps.alpha) * STEP_S * 1000); // as loop.ts times its steps
+          session.stepCars(stepTimeMs(now + p.skewMs, n - 1, steps.alpha)); // as loop.ts times its steps
           p.afterStep?.();
         }
         session.update();
@@ -230,6 +239,66 @@ describe('Session over the loopback connector', () => {
     );
     expect(car.x).toBeGreaterThan(30); // it drove off, with the rider on it
     expect(worst).toBeLessThan(1e-9);
+  });
+
+  it("carries a player standing on a turning friend's car round with it, on the same place on it as drawn", () => {
+    const { join, run } = room(),
+      a = join('a'),
+      b = join('b');
+    run(500);
+    a.getIn(a.cars[0]);
+    run(500);
+    const car = b.cars[0],
+      // a metre to the car's left and half a metre back, in its own frame (carry's: x right, z back, at heading 0)
+      off = { x: -1, z: 0.5 },
+      rider: PlayerState = {
+        x: car.x - 1,
+        z: car.z + 0.5,
+        y: 0,
+        vy: 0,
+        floor: 0,
+        landedMs: 0,
+        h: 0.3,
+        speed: 0,
+        phase: 0,
+      },
+      hold: CarHold<Car> = { car: null, x: 0, z: 0, h: 0 },
+      smoothing = new Smoothing(),
+      carAt = { x: 0, z: 0, h: 0 },
+      riderAt = { x: 0, z: 0, h: 0 };
+    holdCar(hold, car);
+    b.p.beforeStep = () => smoothing.remember([car, rider]);
+    b.p.afterStep = () => {
+      carry(rider, hold);
+      holdCar(hold, car);
+    };
+    let worst = 0,
+      worstH = 0;
+    run(
+      4000,
+      dt => {
+        // round a circle of 30 m at 15 m/s: its heading changes on every step
+        const c = a.p.driven!;
+        c.h += 0.5 * dt;
+        c.x += Math.sin(c.h) * 15 * dt;
+        c.z -= Math.cos(c.h) * 15 * dt;
+        smoothing.between(car, b.steps.alpha, carAt);
+        smoothing.between(rider, b.steps.alpha, riderAt);
+        // the rider as drawn, in the car's own frame as drawn (carry turns by +h: x' = x cos - z sin)
+        const dx = riderAt.x - carAt.x,
+          dz = riderAt.z - carAt.z,
+          cs = Math.cos(carAt.h),
+          sn = Math.sin(carAt.h);
+        worst = Math.max(worst, Math.hypot(dx * cs + dz * sn - off.x, -dx * sn + dz * cs - off.z));
+        worstH = Math.max(worstH, Math.abs(riderAt.h - carAt.h - 0.3));
+      },
+      7,
+    );
+    expect(car.h).toBeGreaterThan(1.5); // it turned most of a quarter round and more, with the rider on it
+    // both drawn straight between their last two steps: the rider's chord falls inside the car's arc by about a
+    // micrometre a step at this turn, nothing anyone sees
+    expect(worst).toBeLessThan(1e-4);
+    expect(worstH).toBeLessThan(1e-9);
   });
 
   it('sends a player on a car the room does not share, such as traffic, by where they are', () => {

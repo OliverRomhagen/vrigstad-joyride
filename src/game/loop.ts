@@ -43,7 +43,7 @@ import { type Pose, Smoothing } from './render/smoothing';
 import type { StandSpot } from './render/stand-in';
 import type { ToonStyle } from './render/toon-style';
 import { bodyRadius, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
-import { FixedStep, MAX_STEPS_PER_FRAME, STEP_S } from './sim/fixed-step';
+import { FixedStep, MAX_STEPS_PER_FRAME, STEP_S, stepTimeMs } from './sim/fixed-step';
 import { downShare, isDown, type Knockdown, standUp, stepKnockdown } from './sim/knockdown';
 import { type Perf, PerfSection } from './sim/perf';
 import type { GameState, ViewState } from './state';
@@ -412,7 +412,7 @@ export class GameLoop {
       for (const npc of g.npcs) if (npc.down) this.smoothing.forget(npc);
       this.playerYBefore = player.y;
       this.lap(PerfSection.CROWD_MESHES); // the crowd's meshes are most of what is remembered
-      const atMs = now - (n - 1 + this.clock.alpha) * STEP_S * 1000;
+      const atMs = stepTimeMs(now, n - 1, this.clock.alpha);
       for (const update of this.stepStarts) update(atMs); // booked with the step's first lap
       this.step(STEP_S, mx, my);
     }
