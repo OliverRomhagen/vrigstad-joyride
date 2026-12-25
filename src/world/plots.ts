@@ -213,7 +213,7 @@ function segmentsDistance(a: Pt, b: Pt, cx: number, cz: number, dx: number, dz: 
 }
 
 /** Distance from (x, z) to a polygon's outline, 0 inside it. */
-function outlineDistance(p: readonly number[], x: number, z: number) {
+export function outlineDistance(p: readonly number[], x: number, z: number) {
   if (pointInPolygon(p as number[], x, z)) return 0;
   let d = Infinity;
   for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2)

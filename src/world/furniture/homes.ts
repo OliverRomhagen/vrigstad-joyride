@@ -210,7 +210,7 @@ function buildingDoors(
       );
       return;
     }
-    const door = frontDoor(shape, streetOf(shape.building.p), doorRoll(shape));
+    const door = frontDoor(shape, streetOf(shape.building.p, index), doorRoll(shape));
     if (!door) return;
     fronts.set(shape.building.p, door);
     spots.set(shape.building.p, [{ x: door.x, z: door.z, halfWidthM: STOOP_W_M / 2 }]);

@@ -363,6 +363,7 @@ test.describe('game (index.html)', () => {
     expect(p.plots).toBeGreaterThan(400);
     expect(p.driveways.mapped + p.driveways.generated).toBeGreaterThan(0.95 * p.plots);
     for (const k of ['hedge', 'picket', 'board', 'wall', 'mesh']) expect(p.boundaryM[k]).toBeGreaterThan(0); // mesh: round industrial land
+    for (const k of ['fieldWall', 'roundpole']) expect(p.boundaryM[k]).toBeGreaterThan(0); // along the fields (#305)
     expect(p.meshes).toBeGreaterThan(0);
     // most of those houses have a garden (#145): shrubs and flower beds, built after the first frame too
     await expect.poll(async () => (await state(page)).gardens.shrubs).toBeGreaterThan(300);
@@ -370,9 +371,9 @@ test.describe('game (index.html)', () => {
     for (const style of ['traditional', 'suburban', 'rural', 'minimal']) expect(gr.gardens[style]).toBeGreaterThan(0);
     expect(gr.beds).toBeGreaterThan(100);
     expect(gr.triangles).toBeLessThan(150_000);
-    // boxes, fence panels and the chain-link per 250 m chunk, counted from the origin: x -1100 to 1500 and z -1100 to
+    // boxes, fence panels, the chain-link, the roundpole fences' rails, and the fields' walls near and far per 250 m chunk, counted from the origin: x -1100 to 1500 and z -1100 to
     // 1250 touch 12 × 10
-    expect(p.meshes).toBeLessThanOrEqual(3 * 12 * 10);
+    expect(p.meshes).toBeLessThanOrEqual(6 * 12 * 10);
     expect(p.drivewayMeshes).toBeGreaterThan(0); // asphalt and gravel on the driveways
     expect(p.debug).toBe(false);
     await page.locator('#go').click();

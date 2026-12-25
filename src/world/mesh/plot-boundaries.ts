@@ -1,7 +1,9 @@
-import '../three-legacy';
+import '#world/three-legacy';
 import * as THREE from 'three';
-import { BoundaryKind, type BoundaryRun } from '../plot-boundaries';
-import { hashInts } from '../random';
+import { chunkCorner, chunkKeyAt } from '#world/chunks';
+import { BoundaryKind, type BoundaryRun } from '#world/plot-boundaries';
+import { hashInts } from '#world/random';
+import { addFieldWall, addRoundpoleFence } from './field-boundaries';
 
 /** sRGB colours of the boundaries: muted late-summer greens, white and falu red paint, grey stone (#145's palette) */
 export interface BoundaryColours {
@@ -22,14 +24,26 @@ const BOUNDARY_COLOURS: BoundaryColours = {
   mesh: 0x9da3a1,
 };
 
+/** the kinds made of boxes and panels here; what stands along the fields has models of its own (field-boundaries.ts) */
+type PlotKind = Exclude<BoundaryKind, typeof BoundaryKind.FIELD_WALL | typeof BoundaryKind.ROUNDPOLE>;
+
 /** side of a batching chunk (m), the same chunking as the streetscape's */
 const CHUNK_M = 250;
+/**
+ * A chunk's field walls show every stone while the chunk's square comes within this of the camera (m), on desktop and on
+ * a touch screen; past it, a plain shell. The distance is to the square's nearest edge, so the chunk the camera stands in
+ * always shows all its stones, out to about 350 m, and up to four chunks can show them at once where their corners meet.
+ */
+export const WALL_NEAR_M = 120,
+  WALL_NEAR_COARSE_M = 80;
+/** a chunk switches back to the shell only this far past that (m), so it doesn't flicker on the line */
+const WALL_HYSTERESIS_M = 10;
 /**
  * each kind's run is cut into pieces at most this long (m): a hedge's and a wall's each get their own height and shade,
  * and a picket or chain-link fence has a post at each end of its pieces; a board fence's posts are behind its boards, so it shows
  * only the run's end posts
  */
-const PIECE_M: Record<BoundaryKind, number> = {
+const PIECE_M: Record<PlotKind, number> = {
   [BoundaryKind.HEDGE]: 2.4,
   [BoundaryKind.PICKET]: 2.4,
   [BoundaryKind.BOARD]: 2.4,
@@ -37,7 +51,7 @@ const PIECE_M: Record<BoundaryKind, number> = {
   [BoundaryKind.MESH]: 2.5,
 };
 /** how thick each kind is across its line (m); a fence's panel is a plane, its posts are this thick */
-const WIDTH_M: Record<BoundaryKind, number> = {
+const WIDTH_M: Record<PlotKind, number> = {
   [BoundaryKind.HEDGE]: 0.7,
   [BoundaryKind.PICKET]: 0.09,
   [BoundaryKind.BOARD]: 0.1,
@@ -45,7 +59,7 @@ const WIDTH_M: Record<BoundaryKind, number> = {
   [BoundaryKind.MESH]: 0.08,
 };
 /** a hedge's or wall's pieces vary their height by up to this either way (m), and their shade by this share */
-const HEIGHT_JITTER_M: Record<BoundaryKind, number> = {
+const HEIGHT_JITTER_M: Record<PlotKind, number> = {
   [BoundaryKind.HEDGE]: 0.08,
   [BoundaryKind.PICKET]: 0,
   [BoundaryKind.BOARD]: 0,
@@ -56,7 +70,7 @@ const SHADE_JITTER = 0.06;
 /** a hedge's top is this much lighter, as if lit from above */
 const HEDGE_TOP_LIGHTER = 0.12;
 /** one repeat of the fence texture along a fence (m): a picket and its gap, four boards, or one mesh of chain-link */
-const REPEAT_M: Record<BoundaryKind, number> = {
+const REPEAT_M: Record<PlotKind, number> = {
   [BoundaryKind.HEDGE]: 1,
   [BoundaryKind.PICKET]: 0.15,
   [BoundaryKind.BOARD]: 0.5,
@@ -314,8 +328,7 @@ const QUAD_VERTICES = 6;
 
 /** A run of vertices in a chunk's mesh that belongs to one panel: its quad, or a chain-link's top rail. */
 interface PanelPart {
-  soup: Soup;
-  /** the chunk's mesh, once it is built from `soup` */
+  /** the chunk's mesh, once it is built */
   mesh: THREE.Mesh | null;
   start: number;
   count: number;
@@ -335,12 +348,16 @@ export interface PlotBoundariesOptions {
   /** the ground under (x, z), the same people stand on */
   groundAt(x: number, z: number): number;
   colours?: BoundaryColours;
+  /** a chunk's field walls show every stone while the chunk's square is within this of the camera (m) */
+  wallNearM?: number;
 }
 
 /**
- * The hedges, fences and walls on the plots' edges. In each CHUNK_M chunk, one vertex-coloured mesh holds the boxes
- * (hedges, walls, fence posts) and one the fences' panels, a textured plane each piece, see-through between the pickets.
- * They cast and take shadows. A fence's panel can be taken out to be drawn on its own (`detach`), as a car knocks it off
+ * The hedges, fences and walls on the plots' edges, and along the fields. In each CHUNK_M chunk, one vertex-coloured mesh
+ * holds the boxes (hedges, walls, fence posts, the roundpole fences' posts) and one the fences' panels, a textured plane
+ * each piece, see-through between the pickets. A field's stone walls are two more, every stone and a plain shell, and
+ * `update` picks which shows. They cast and take shadows; the chain-link's mesh and the roundpole fences' rails, one mesh
+ * each, only take them, being too fine for the shadow map. A fence's panel can be taken out to be drawn on its own (`detach`), as a car knocks it off
  * in the Rapier world. Adds nothing to a scene; dispose() frees every geometry,
  * the materials and the texture.
  */
@@ -362,43 +379,84 @@ export class PlotBoundaries {
       side: THREE.DoubleSide,
     }),
   };
-  readonly triangles: number;
+  /** the chunks with a field's stone wall, from their north-west corner: its stones, and the shell shown beyond wallNearM */
+  private readonly walls: {
+    x0: number;
+    z0: number;
+    near: THREE.Mesh | null;
+    far: THREE.Mesh | null;
+    isNear: boolean;
+  }[] = [];
+  private readonly wallNearM: number;
   /** the picket, board and chain-link fences' panels, in the order `detach` and `reattach` take them */
   readonly panels: FencePanel[] = [];
   /** each panel's parts, and its object of its own while it is detached */
   private readonly panelSlots: { parts: PanelPart[]; object: THREE.Object3D | null }[] = [];
 
-  constructor(runs: readonly BoundaryRun[], { groundAt, colours = BOUNDARY_COLOURS }: PlotBoundariesOptions) {
-    const chunks = new Map<string, { boxes: Soup; panels: Soup; chain: Soup }>();
+  constructor(
+    runs: readonly BoundaryRun[],
+    { groundAt, colours = BOUNDARY_COLOURS, wallNearM = WALL_NEAR_M }: PlotBoundariesOptions,
+  ) {
+    this.wallNearM = wallNearM;
+    const chunks = new Map<string, { boxes: Soup; panels: Soup; chain: Soup; rails: Soup }>();
+    const walls = new Map<string, { near: Soup; far: Soup }>();
+    /** the buffer each panel part is built into, until its mesh is */
+    const soupOfPart = new Map<PanelPart, Soup>();
     const base = new THREE.Color();
     const shade = new THREE.Color();
     const top = new THREE.Color();
     const uv = new Array<number>(8);
-    for (const run of runs) {
-      const key = `${Math.floor(run.p[0] / CHUNK_M)},${Math.floor(run.p[1] / CHUNK_M)}`;
-      const chunk = chunks.get(key) ?? { boxes: new Soup(), panels: new Soup(), chain: new Soup() };
+    const chunkAt = (x: number, z: number) => {
+      const key = chunkKeyAt(x, z, CHUNK_M);
+      const chunk = chunks.get(key) ?? { boxes: new Soup(), panels: new Soup(), chain: new Soup(), rails: new Soup() };
       chunks.set(key, chunk);
-      const band = BAND[run.kind];
-      const chainLink = run.kind === BoundaryKind.MESH;
+      return chunk;
+    };
+    // a field's side runs on for hundreds of metres, so its parts go each to the chunk they stand in
+    const boxesAt = (x: number, z: number) => chunkAt(x, z).boxes;
+    const wallAt = (x: number, z: number) => {
+      const key = chunkKeyAt(x, z, CHUNK_M);
+      const wall = walls.get(key) ?? { near: new Soup(), far: new Soup() };
+      walls.set(key, wall);
+      return wall;
+    };
+    for (const run of runs) {
+      const { kind } = run;
+      if (kind === BoundaryKind.FIELD_WALL) {
+        addFieldWall(
+          (x, z) => wallAt(x, z).near,
+          (x, z) => wallAt(x, z).far,
+          run,
+          groundAt,
+        );
+        continue;
+      }
+      if (kind === BoundaryKind.ROUNDPOLE) {
+        addRoundpoleFence(boxesAt, (x, z) => chunkAt(x, z).rails, run, groundAt);
+        continue;
+      }
+      const chunk = chunkAt(run.p[0], run.p[1]);
+      const band = BAND[kind];
+      const chainLink = kind === BoundaryKind.MESH;
       const fence = band !== undefined || chainLink;
       const srgb =
-        run.kind === BoundaryKind.HEDGE
+        kind === BoundaryKind.HEDGE
           ? colours.hedge
-          : run.kind === BoundaryKind.PICKET
+          : kind === BoundaryKind.PICKET
             ? colours.picket[run.variant]
-            : run.kind === BoundaryKind.BOARD
+            : kind === BoundaryKind.BOARD
               ? colours.board[run.variant]
-              : run.kind === BoundaryKind.MESH
+              : kind === BoundaryKind.MESH
                 ? colours.mesh
                 : colours.wall;
       base.set(srgb).convertSRGBToLinear();
-      const runPieces = pieces(run.p, PIECE_M[run.kind]);
+      const runPieces = pieces(run.p, PIECE_M[kind]);
       let groundBefore = 0; // the ground at the end of the piece before, where this one starts
       let alongM = 0; // along the run, so the fence texture carries on from piece to piece
       // each piece stands just inside the plot, its outer face on the line; a slim one keeps its inner face where a
       // full one's is, and leaves the room on the line's side
-      const widthM = WIDTH_M[run.kind] * (run.slim ? 0.5 : 1);
-      const insetM = run.inward * (WIDTH_M[run.kind] - widthM / 2);
+      const widthM = WIDTH_M[kind] * (run.slim ? 0.5 : 1);
+      const insetM = run.inward * (WIDTH_M[kind] - widthM / 2);
       runPieces.forEach(([px, pz, qx, qz], i) => {
         const length = Math.hypot(qx - px, qz - pz) || 1;
         const [rx, rz] = [(-(qz - pz) / length) * insetM, ((qx - px) / length) * insetM]; // to the right, times the inset
@@ -409,21 +467,22 @@ export class PlotBoundaries {
         const y0 = Math.min(ga, gb) - SINK_M;
         const ground = (ga + gb) / 2;
         const roll = hashInts(Math.round(ax * 10), Math.round(az * 10));
-        const height = run.heightM + (roll * 2 - 1) * HEIGHT_JITTER_M[run.kind];
+        const height = run.heightM + (roll * 2 - 1) * HEIGHT_JITTER_M[kind];
         const jitter = fence ? 0 : (hashInts(Math.round(az * 10), Math.round(ax * 10)) * 2 - 1) * SHADE_JITTER;
         shade.copy(base).multiplyScalar(1 + jitter);
         if (fence) {
           // the panel, from the ground to the fence's top, and a post at its start (and the run's end)
           const y1 = ground + height;
           const [tx, tz] = [(bx - ax) / length, (bz - az) / length];
-          const [u0, u1] = [alongM / REPEAT_M[run.kind], (alongM + length) / REPEAT_M[run.kind]];
+          const [u0, u1] = [alongM / REPEAT_M[kind], (alongM + length) / REPEAT_M[kind]];
           // a panel fence's band of the fence texture; the chain-link repeats its mesh up the fence too
-          const [v0, v1] = band === undefined ? [0, (y1 - y0) / REPEAT_M[run.kind]] : [band / 2, (band + 1) / 2];
+          const [v0, v1] = band === undefined ? [0, (y1 - y0) / REPEAT_M[kind]] : [band / 2, (band + 1) / 2];
           [uv[0], uv[1], uv[2], uv[3], uv[4], uv[5], uv[6], uv[7]] = [u0, v0, u1, v0, u1, v1, u0, v1];
           const soup = chainLink ? chunk.chain : chunk.panels;
-          const panelPart: PanelPart = { soup, mesh: null, start: soup.vertices, count: QUAD_VERTICES, held: null };
+          const panelPart: PanelPart = { mesh: null, start: soup.vertices, count: QUAD_VERTICES, held: null };
+          soupOfPart.set(panelPart, soup);
           this.panels.push({
-            kind: run.kind,
+            kind,
             x: (ax + bx) / 2,
             z: (az + bz) / 2,
             baseY: y0,
@@ -439,7 +498,8 @@ export class PlotBoundaries {
             // the top rail goes with its panel when a car knocks it off, or it would hang in the air
             const start = chunk.boxes.vertices;
             box(chunk.boxes, ax, az, bx, bz, TOP_RAIL_M, y1 - TOP_RAIL_M, y1, top, false);
-            const rail = { soup: chunk.boxes, mesh: null, start, count: chunk.boxes.vertices - start, held: null };
+            const rail: PanelPart = { mesh: null, start, count: chunk.boxes.vertices - start, held: null };
+            soupOfPart.set(rail, chunk.boxes);
             this.panelSlots[this.panelSlots.length - 1].parts.push(rail);
           }
           const post = (x: number, z: number) =>
@@ -449,46 +509,73 @@ export class PlotBoundaries {
               z - tz * POST_HALF_M,
               x + tx * POST_HALF_M,
               z + tz * POST_HALF_M,
-              WIDTH_M[run.kind],
+              WIDTH_M[kind],
               y0,
               y1 + POST_ABOVE_M,
               top,
             );
-          if (i === 0 || run.kind !== BoundaryKind.BOARD) post(ax, az);
+          if (i === 0 || kind !== BoundaryKind.BOARD) post(ax, az);
           if (i === runPieces.length - 1) post(bx, bz);
           return;
         }
-        top.copy(shade).multiplyScalar(run.kind === BoundaryKind.HEDGE ? 1 + HEDGE_TOP_LIGHTER : 1);
+        top.copy(shade).multiplyScalar(kind === BoundaryKind.HEDGE ? 1 + HEDGE_TOP_LIGHTER : 1);
         box(chunk.boxes, ax, az, bx, bz, widthM, y0, ground + height, shade, true, top);
       });
     }
-    let triangles = 0;
     const meshBySoup = new Map<Soup, THREE.Mesh>();
-    for (const chunk of chunks.values())
-      for (const [soup, material] of [
-        [chunk.boxes, this.materials.boxes],
-        [chunk.panels, this.materials.panels],
-        [chunk.chain, this.materials.chain],
-      ] as const) {
-        if (!soup.vertices) continue;
-        const geometry = new THREE.BufferGeometry();
-        const n = soup.vertices * 3;
-        geometry.setAttribute('position', new THREE.BufferAttribute(soup.position.slice(0, n), 3));
-        geometry.setAttribute('normal', new THREE.BufferAttribute(soup.normal.slice(0, n), 3));
-        geometry.setAttribute('color', new THREE.BufferAttribute(soup.color.slice(0, n), 3));
-        if (material !== this.materials.boxes)
-          geometry.setAttribute('uv', new THREE.BufferAttribute(soup.uv.slice(0, soup.vertices * 2), 2));
-        geometry.computeBoundingSphere();
-        const mesh = new THREE.Mesh(geometry, material);
-        meshBySoup.set(soup, mesh);
-        // the chain-link's shadow would be a solid block at the shadow map's resolution: its posts and rail cast one
-        mesh.castShadow = material !== this.materials.chain;
-        mesh.receiveShadow = true;
-        this.meshes.push(mesh);
-        triangles += soup.vertices / 3;
-      }
-    this.triangles = triangles;
-    for (const slot of this.panelSlots) for (const part of slot.parts) part.mesh = meshBySoup.get(part.soup) ?? null;
+    const addMesh = (soup: Soup, material: THREE.Material, castShadow = true) => {
+      if (!soup.vertices) return null;
+      const geometry = new THREE.BufferGeometry();
+      const n = soup.vertices * 3;
+      geometry.setAttribute('position', new THREE.BufferAttribute(soup.position.slice(0, n), 3));
+      geometry.setAttribute('normal', new THREE.BufferAttribute(soup.normal.slice(0, n), 3));
+      geometry.setAttribute('color', new THREE.BufferAttribute(soup.color.slice(0, n), 3));
+      if (material !== this.materials.boxes)
+        geometry.setAttribute('uv', new THREE.BufferAttribute(soup.uv.slice(0, soup.vertices * 2), 2));
+      geometry.computeBoundingSphere();
+      const mesh = new THREE.Mesh(geometry, material);
+      meshBySoup.set(soup, mesh);
+      mesh.castShadow = castShadow;
+      mesh.receiveShadow = true;
+      this.meshes.push(mesh);
+      return mesh;
+    };
+    for (const chunk of chunks.values()) {
+      addMesh(chunk.boxes, this.materials.boxes);
+      addMesh(chunk.panels, this.materials.panels);
+      // the chain-link's shadow would be a solid block at the shadow map's resolution: its posts and rail cast one
+      addMesh(chunk.chain, this.materials.chain, false);
+      // a roundpole fence's rails are a lattice of poles about a shadow texel wide, whose shadow would shimmer: its posts cast one
+      addMesh(chunk.rails, this.materials.boxes, false);
+    }
+    for (const [key, wall] of walls) {
+      const [x0, z0] = chunkCorner(key, CHUNK_M);
+      const near = addMesh(wall.near, this.materials.boxes);
+      if (near) near.visible = false;
+      this.walls.push({ x0, z0, near, far: addMesh(wall.far, this.materials.boxes), isNear: false });
+    }
+    // the build buffers stay local, so they are freed once the meshes have their own copies
+    for (const [part, soup] of soupOfPart) part.mesh = meshBySoup.get(soup) ?? null;
+  }
+
+  /** Shows each chunk's field walls stone by stone while its square is near the camera, else as their shell; call once a frame. */
+  update(cameraX: number, cameraZ: number) {
+    for (const wall of this.walls) {
+      const dx = Math.max(wall.x0 - cameraX, 0, cameraX - wall.x0 - CHUNK_M);
+      const dz = Math.max(wall.z0 - cameraZ, 0, cameraZ - wall.z0 - CHUNK_M);
+      const isNear = Math.hypot(dx, dz) < this.wallNearM + (wall.isNear ? WALL_HYSTERESIS_M : 0);
+      if (isNear === wall.isNear) continue;
+      wall.isNear = isNear;
+      if (wall.near) wall.near.visible = isNear;
+      if (wall.far) wall.far.visible = !isNear;
+    }
+  }
+
+  /** the triangles in the meshes that show now */
+  get triangles() {
+    let n = 0;
+    for (const { visible, geometry } of this.meshes) if (visible) n += geometry.getAttribute('position').count / 3;
+    return n;
   }
 
   /**

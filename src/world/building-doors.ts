@@ -1,8 +1,25 @@
-import { type BuildingShape, HOUSE_MAX_M2, HOUSE_MIN_M2, PLINTH_TOP_M, TIMBER_MAX_M2, windowRun } from './buildings';
+import {
+  type BuildingShape,
+  FASCIA_M,
+  HOUSE_MAX_M2,
+  HOUSE_MIN_M2,
+  PLINTH_TOP_M,
+  ROOF_OVERHANG_M,
+  TIMBER_MAX_M2,
+  windowRun,
+} from './buildings';
 import { BuildingKind, type WorldData } from './data';
-import { type HouseFront, houseFronts, nearestHouseStreet } from './furniture/houses';
+import {
+  DRIVEWAY_HOUSE_M,
+  HOUSE_REACH_M,
+  type HouseFront,
+  houseFronts,
+  nearestHouseStreet,
+  project,
+} from './furniture/houses';
 import type { FurnitureInput } from './furniture/placer';
-import { vertexCentre } from './polygon';
+import { HouseStyle } from './house-styles';
+import { pointInPolygon, vertexCentre } from './polygon';
 import { arcLengths, pointAtArc } from './polyline';
 import { hashInts } from './random';
 
@@ -19,17 +36,24 @@ export const DOOR_H_M = 2.1,
 export const STOOP_W_M = 1.6;
 /** the shortest wall a door goes on (m): the frame plus 0.2 m of wall each side */
 const DOOR_WALL_MIN_M = DOOR_FRAME_W_M + 0.4;
-/** The shapes of the canopy over a front door (#225): a small gabled roof, its ridge out from the wall, or a flat slab. */
-export const CanopyKind = { GABLE: 'gable', FLAT: 'flat' } as const;
+/** The shapes of the canopy over a front door (#225): a gabled roof on two posts, a gabled roof or a flat slab on brackets. */
+export const CanopyKind = { PORCH: 'porch', GABLE: 'gable', SLAB: 'slab' } as const;
 export type CanopyKind = (typeof CanopyKind)[keyof typeof CanopyKind];
 /** a canopy is this wide and stands this far out from the wall (m) */
 export const CANOPY_W_M = 1.6,
   CANOPY_DEPTH_M = 1.0;
-/** its underside is this far above the plinth's top, over the door frame's (m), and it rises this much above that: a gabled one to its ridge, a flat one is a slab this thick */
-export const CANOPY_BASE_M = 2.45,
-  CANOPY_RISE_M = { [CanopyKind.GABLE]: 0.3, [CanopyKind.FLAT]: 0.1 };
-/** it stays this far under the wall's top, clear of the eave (m) */
-const CANOPY_EAVE_GAP_M = 0.2;
+/** its underside is this far above the plinth's top, over the door frame's (m) */
+export const CANOPY_BASE_M = 2.45;
+/** how much it rises above that (m): a gabled one to its ridge, the lower one under a low eave; a slab is this thick */
+const GABLE_RISES_M = [0.5, 0.3],
+  SLAB_RISES_M = [0.12];
+/** it stays this far under the wall's top, or under the eave where the roof runs on past the wall (m) */
+const CANOPY_WALL_GAP_M = 0.2,
+  CANOPY_EAVE_GAP_M = 0.05;
+/** the stoop in front of a door stands this far out from the wall (m) */
+export const STOOP_OUT_M = 0.5;
+/** a stoop and a canopy keep this far from the house's other walls, to each side and out from the door (m) */
+const WING_GAP_M = 0.1;
 /** the share of houses with only the stoop over their door */
 const NO_CANOPY_SHARE = 0.25;
 /** moves the canopy's roll off the door's, which hashes the same two numbers */
@@ -83,15 +107,16 @@ export function frontWall(
 /**
  * How far along a wall `len` m long its door's middle goes: on a boundary between two window tiles, or beside
  * the window on a wall with only one (`run`, as windowRun gives it; null for a wall with no windows), never at the wall's ends, picked by `pick`
- * (0 to 1) so the houses along a street don't all put it in the same place. Null when no spot has room for the stoop.
+ * (0 to 1) so the houses along a street don't all put it in the same place. `isClear` turns down a spot. Null when no spot has room for the stoop.
  */
 export function doorAlong(
   len: number,
   run: { count: number; start: number; tile: number } | null,
   pick: number,
+  isClear: (along: number) => boolean = () => true,
 ): number | null {
   const half = Math.max(DOOR_FRAME_W_M, STOOP_W_M, CANOPY_W_M) / 2; // the canopy never reaches past the wall's ends
-  if (!run) return len >= DOOR_WALL_MIN_M ? len / 2 : null;
+  if (!run) return len >= DOOR_WALL_MIN_M && isClear(len / 2) ? len / 2 : null;
   const spots: number[] = [];
   if (run.count === 1) {
     // one window, no boundary: the middle of the gap on either side of it, kept only where the stoop fits beside it
@@ -103,7 +128,8 @@ export function doorAlong(
     const along = run.start + k * run.tile;
     if (along >= half && along <= len - half) spots.push(along);
   }
-  return spots.length ? spots[Math.min(spots.length - 1, Math.floor(pick * spots.length))] : null;
+  const clear = spots.filter(isClear);
+  return clear.length ? clear[Math.min(clear.length - 1, Math.floor(pick * clear.length))] : null;
 }
 
 /** A roll (0 to 1) for where a house's door goes and its colour, from where the house stands, not rnd(). */
@@ -123,10 +149,27 @@ export interface FrontDoor {
   nz: number;
 }
 
+/** Whether what stands `outM` out from a wall, `wide` across with its middle at (x, z), keeps clear of the house's other walls. */
+function clearOfWings(
+  outline: readonly Pt[],
+  { x, z, nx, nz }: Pick<FrontDoor, 'x' | 'z' | 'nx' | 'nz'>,
+  wide: number,
+  outM: number,
+) {
+  const p = outline.flatMap(v => [v.x, v.z]),
+    half = wide / 2 + WING_GAP_M,
+    far = outM + WING_GAP_M;
+  // points round its edge and through its middle: a wing is wider than what is between them
+  return [-half, 0, half].every(s =>
+    [far / 2, far].every(k => !pointInPolygon(p, x - nz * s + nx * k, z + nx * s + nz * k)),
+  );
+}
+
 /**
  * A house's front door, or null. A wall counts only where a door fits: tall enough under its eave, and a spot for it
- * between the windows. The render code draws it there, and the shop signs and the wheelie bins keep clear of it, so all
- * of them ask here. Only a house with trim gets one (hasHouseTrim): the callers check that.
+ * between the windows where the stoop doesn't run into another wing. The render code draws it there, and the shop signs
+ * and the wheelie bins keep clear of it, so all of them ask here. Only a house with trim gets one (hasHouseTrim): the
+ * callers check that.
  */
 export function frontDoor(
   shape: Pick<BuildingShape, 'ring' | 'winding' | 'yAt' | 'hi' | 'area'>,
@@ -136,42 +179,71 @@ export function frontDoor(
   const { ring, yAt, hi, winding } = shape,
     m = ring.length,
     isBlock = shape.area > TIMBER_MAX_M2,
-    fits = (i: number, len: number) =>
-      Math.min(yAt(ring[i]), yAt(ring[(i + 1) % m])) - (hi + PLINTH_TOP_M) > DOOR_H_M + 0.3 &&
-      doorAlong(len, windowRun(len, isBlock), roll) !== null,
+    doorOn = (wall: number): FrontDoor | null => {
+      const a = ring[wall],
+        d = ring[(wall + 1) % m],
+        len = Math.hypot(d.x - a.x, d.z - a.z),
+        ux = (d.x - a.x) / len,
+        uz = (d.z - a.z) / len,
+        at = (along: number): FrontDoor => ({
+          wall,
+          along,
+          x: a.x + ux * along,
+          z: a.z + uz * along,
+          nx: winding * uz,
+          nz: -winding * ux,
+        }),
+        along = doorAlong(len, windowRun(len, isBlock), roll, s => clearOfWings(ring, at(s), STOOP_W_M, STOOP_OUT_M));
+      return along === null ? null : at(along);
+    },
+    fits = (i: number) =>
+      Math.min(yAt(ring[i]), yAt(ring[(i + 1) % m])) - (hi + PLINTH_TOP_M) > DOOR_H_M + 0.3 && doorOn(i) !== null,
     wall = frontWall(ring, winding, street, fits);
-  if (wall < 0) return null;
-  const a = ring[wall],
-    d = ring[(wall + 1) % m],
-    len = Math.hypot(d.x - a.x, d.z - a.z),
-    along = doorAlong(len, windowRun(len, isBlock), roll);
-  if (along === null) return null;
-  const ux = (d.x - a.x) / len,
-    uz = (d.z - a.z) / len;
-  return { wall, along, x: a.x + ux * along, z: a.z + uz * along, nx: winding * uz, nz: -winding * ux };
+  return wall < 0 ? null : doorOn(wall);
 }
 
-/** A canopy over a front door: its shape, and the height of its top (m). */
+/** A canopy over a front door: its shape, how far its top is over its underside, and the height of its top (m). */
 export interface DoorCanopy {
   kind: CanopyKind;
+  riseM: number;
   top: number;
 }
 
+/** A house's canopy by its style, on a house with a ridge; one without always has the slab. */
+const CANOPY_OF_STYLE = {
+  [HouseStyle.TRADITIONAL]: CanopyKind.PORCH,
+  [HouseStyle.RURAL]: CanopyKind.GABLE,
+  [HouseStyle.SUBURBAN]: CanopyKind.SLAB,
+  [HouseStyle.CENTRE]: CanopyKind.SLAB,
+};
+
 /**
- * The canopy over a house's front door (#225): gabled on a house with a ridge, flat on one without, and none on about a
- * quarter of them, rolled from where the house stands, not rnd(). A canopy that doesn't fit under the eave is dropped,
- * never scaled down. It can't pass the wall's ends, which doorAlong keeps clear of (CANOPY_W_M).
+ * The canopy over a house's front door (#225), shaped by the house's style, and none on about a quarter of them, rolled
+ * from where the house stands, not rnd(). A canopy that would run into another wing, or doesn't fit under the eave (a
+ * gabled one with its lower rise), is dropped, never scaled down. It can't pass the wall's ends, which doorAlong keeps
+ * clear of (CANOPY_W_M).
  */
 export function doorCanopy(
-  shape: Pick<BuildingShape, 'ring' | 'yAt' | 'hi' | 'building' | 'centre'>,
-  door: Pick<FrontDoor, 'wall'>,
+  shape: Pick<BuildingShape, 'ring' | 'yAt' | 'roofY' | 'hi' | 'building' | 'centre'>,
+  door: FrontDoor,
+  style: HouseStyle,
 ): DoorCanopy | null {
-  const { ring, yAt, hi, building, centre } = shape;
+  const { ring, yAt, roofY, hi, building, centre } = shape;
   if (hashInts(Math.round(centre.x * 10) + CANOPY_ROLL_SALT, Math.round(centre.z * 10)) < NO_CANOPY_SHARE) return null;
-  const kind = building.g ? CanopyKind.GABLE : CanopyKind.FLAT,
-    top = hi + PLINTH_TOP_M + CANOPY_BASE_M + CANOPY_RISE_M[kind],
-    wallTop = Math.min(yAt(ring[door.wall]), yAt(ring[(door.wall + 1) % ring.length]));
-  return top + CANOPY_EAVE_GAP_M <= wallTop ? { kind, top } : null;
+  if (!clearOfWings(ring, door, CANOPY_W_M, CANOPY_DEPTH_M)) return null;
+  const { x, z, nx, nz } = door,
+    kind = building.g ? CANOPY_OF_STYLE[style] : CanopyKind.SLAB,
+    base = hi + PLINTH_TOP_M + CANOPY_BASE_M,
+    // the overhang's lowest edge above the canopy: at one of its two sides, as the roof is flat between them or rises
+    eave = Math.min(
+      ...[-CANOPY_W_M / 2, CANOPY_W_M / 2].map(s =>
+        roofY({ x: x - nz * s + nx * ROOF_OVERHANG_M, z: z + nx * s + nz * ROOF_OVERHANG_M }),
+      ),
+    ),
+    wallTop = Math.min(yAt(ring[door.wall]), yAt(ring[(door.wall + 1) % ring.length])),
+    ceiling = building.g ? Math.min(wallTop, eave - FASCIA_M) - CANOPY_EAVE_GAP_M : wallTop - CANOPY_WALL_GAP_M,
+    riseM = (kind === CanopyKind.SLAB ? SLAB_RISES_M : GABLE_RISES_M).find(r => base + r <= ceiling);
+  return riseM === undefined ? null : { kind, riseM, top: base + riseM };
 }
 
 /** The point on the nearest street (class STREET or bigger, not a sidewalk) within reach of (x, z), or null: as houseFronts' street. */
@@ -181,9 +253,11 @@ export function nearestStreetPoint(data: WorldData, roads: FurnitureInput['roads
 }
 
 /**
- * The street point a house's door faces, by its outline: the one its mailbox and wheelie bins front (`houseFronts`: measured
- * from the middle of the corners, and moved to a mapped driveway's mouth), so a house has one street side. A building
- * `houseFronts` leaves out (a block, a shop), or one the builder moved, gets the nearest street point from the middle of its corners. `fronts` is the furniture's own, when it has
+ * The street point a house's door faces, by its outline and its index in `data.b`: on the street its mailbox and wheelie
+ * bins front (`houseFronts`), and at a mapped driveway's mouth, so a house has one street side. The index finds a house
+ * the builder moved or turned, whose outline is new (#1650): it keeps its street while it is within reach of it, and its
+ * driveway while that still ends by it. A building `houseFronts` leaves out (a block, a shop), and a house the builder
+ * added, gets the nearest street point from the middle of its corners. `fronts` is the furniture's own, when it has
  * them; its streets differ from the ones here only by footpaths, which `nearestHouseStreet` never takes.
  */
 export function doorStreets(
@@ -192,19 +266,19 @@ export function doorStreets(
   fronts: readonly HouseFront[] = houseFronts(data, roads, () => true),
 ) {
   const byOutline = new Map(fronts.map(f => [f.outline, f])),
+    byIndex = data.b.map(b => byOutline.get(b.p)),
     arcs = new Map<number, number[]>(); // each street's arc lengths, once
-  return (outline: readonly number[]): Pt | null => {
-    const f = byOutline.get(outline);
-    // An outline that isn't one of `fronts`' (a building left out, or a house the builder moved, turned or added, whose
-    // outline is a new array) is measured as houseFronts does, from the middle of its corners, not from the bounding
-    // box's: a moved corner lot keeps the street its door faced. It loses only the driveway's pull.
-    if (!f) {
-      const c = vertexCentre(outline);
-      return nearestStreetPoint(data, roads, c.x, c.z);
-    }
+  return (outline: readonly number[], index: number): Pt | null => {
+    const { x, z } = vertexCentre(outline),
+      f = byIndex[index];
+    if (!f) return nearestStreetPoint(data, roads, x, z);
     const line = roads.lines[f.ri].p;
-    if (!arcs.has(f.ri)) arcs.set(f.ri, arcLengths(line));
-    return pointAtArc(line, arcs.get(f.ri)!, f.alongM);
+    if (f.atDriveway && Math.hypot(x - f.x, z - f.z) <= DRIVEWAY_HOUSE_M) {
+      if (!arcs.has(f.ri)) arcs.set(f.ri, arcLengths(line));
+      return pointAtArc(line, arcs.get(f.ri)!, f.alongM);
+    }
+    const at = project(line, x, z);
+    return at.d <= HOUSE_REACH_M ? { x: at.x, z: at.z } : nearestStreetPoint(data, roads, x, z);
   };
 }
 
