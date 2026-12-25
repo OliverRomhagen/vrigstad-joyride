@@ -100,4 +100,24 @@ describe('BodyMotion', () => {
     motion.update(car, dt);
     expect(node.position.y).toBeGreaterThan(0.1);
   });
+  it('draws no sway on a car that sways with a physics body, as the Rapier car does, but still its hop', () => {
+    const { car, node } = setup(),
+      motion = new BodyMotion(
+        () => 0,
+        () => false,
+        c => c === car,
+      );
+    motion.add(car, VEHICLE_SPECS.volvo.suspension, node);
+    motion.update(car, dt);
+    car.v = 12;
+    for (let i = 0; i < 30; i++) {
+      car.h = car.vh += 1 * dt; // the turn that leans a drawn body (above)
+      car.z -= car.v * dt;
+      motion.update(car, dt);
+    }
+    expect([motion.state(car)!.roll, node.rotation.z]).toEqual([0, 0]);
+    motion.hop(car);
+    motion.update(car, 0.08);
+    expect(node.position.y).toBeGreaterThan(0.1);
+  });
 });

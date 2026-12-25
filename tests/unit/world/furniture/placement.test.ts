@@ -38,7 +38,8 @@ import {
 } from '#world/furniture/placement';
 import { wireSpans } from '#world/furniture/poles';
 import { Heightfield } from '#world/heightfield';
-import { segmentDistance } from '#world/polygon';
+import { type OutbuildingDoor, outbuildingDoors } from '#world/outbuilding-doors';
+import { pointInPolygon, segmentDistance } from '#world/polygon';
 import { RoadNetwork } from '#world/roads';
 import { sidewalkCentreM } from '#world/streetscape';
 import type { Profile, SideSpec, StreetSides } from '#world/streetscape-rules';
@@ -420,6 +421,32 @@ describe('placeFurniture: by the houses (#305)', () => {
       for (const b of bins) expect(Math.hypot(b.x - door.x, b.z - door.z)).toBeGreaterThanOrEqual(clearM);
   });
 
+  it('keeps the wheelie bins clear of a garage door, by its width', () => {
+    // a 7 × 7 m garage east of each house, its door in the middle of the north wall
+    const garages = Array.from(
+      { length: 20 },
+      (_, k): Building => ({ p: square(-187 + k * 24, 15, 7), h: 2.8, k: BuildingKind.OTHER }),
+    );
+    const { placements, data, roads } = place({
+      world: {
+        r: [VILLAGATAN()],
+        b: [...houses(20, { step: 24 }), ...garages],
+        l: [{ k: LandUse.RESIDENTIAL, p: square(-400, -400, 800) }],
+      },
+    });
+    const doorsAt = outbuildingDoors(data, roads);
+    const doors: OutbuildingDoor[] = [];
+    forEachBuilding(data, new Heightfield(data), (shape, i) => doors.push(...(doorsAt(shape, i) ?? [])));
+    expect(doors.length).toBe(20);
+    const bins = kinds(placements, 'wheelie-bin');
+    for (const d of doors) {
+      const own = bins.filter(b => Math.abs(b.x - d.x) < 3.5); // along the garage's own wall
+      expect(own.length).toBeGreaterThanOrEqual(1);
+      for (const b of own)
+        expect(Math.abs(b.x - d.x)).toBeGreaterThanOrEqual(d.widthM / 2 + FURNITURE['wheelie-bin'].widthM / 2);
+    }
+  });
+
   it('puts no wheelie bins in front of a shop with a glazed front (#1342), only at the houses', () => {
     const b = houses(3);
     const shop = { i: 1, k: PoiKind.FOOD_SHOP, s: 'bakery', x: b[1].p[0] + 5, z: 20, b: 1, m: PoiMatch.INSIDE };
@@ -617,6 +644,21 @@ describe('placeFurniture: utility poles along the country roads (#305)', () => {
       before = poles({ r }).find(p => Math.round(p.x) === 25)!;
     const after = poles({ r }, { trees: [before.x, before.z, 1] }).find(p => p.id === before.id)!;
     expect(Math.abs(after.x - before.x)).toBeCloseTo(5, 6);
+  });
+
+  it('moves a pole on rather than hang a wire over a building', () => {
+    // a road that turns 90° at the origin, with a shed inside the bend, under the straight line between two poles
+    const r = [road(RoadClass.PRIMARY, [-200, 0, 0, 0, 0, 200])];
+    const spansOf = (line: FurniturePlacement[]) => wireSpans(line).filter(([a, b]) => a.x < -5 && b.z > 5);
+    const line = poles({ r }),
+      [[a, b]] = spansOf(line);
+    const [x, z] = [(a.x + b.x) / 2, (a.z + b.z) / 2];
+    const shed = [x - 1, z - 1, x + 1, z - 1, x + 1, z + 1, x - 1, z + 1];
+    const moved = poles({ r, b: [{ p: shed, h: 3, k: BuildingKind.OTHER }] });
+    expect(moved.map(p => [p.x, p.z])).not.toEqual(line.map(p => [p.x, p.z]));
+    for (const [from, to] of wireSpans(moved))
+      for (let t = 0; t <= 1; t += 0.02)
+        expect(pointInPolygon(shed, from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t)).toBe(false);
   });
 
   it('hangs the wire past one missing pole, and ends the line at two', () => {
