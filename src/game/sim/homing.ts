@@ -28,7 +28,7 @@ const BOARDS: readonly { x: number; z: number }[] = rangeTargets().map(({ x, z }
 /** how far from the range's middle a pea looks for its boards at all (m): past it, none is ever in reach */
 const BOARDS_NEAR_M = 200;
 
-/** What a shot homes on: a person's, car's or board's own object, followed as it moves, and how high up to aim. */
+/** What a shot homes on: a person's, car's or board's own object, followed as it moves (how high up it aims is the shot's homeUpM). */
 export interface Home {
   readonly x: number;
   readonly z: number;
@@ -57,11 +57,16 @@ interface HomeWorld {
   passCar?: unknown;
 }
 
-/** Locks `s` onto the target nearest its line of flight, within the cone and reach, or onto none. */
-export function lockHome(s: HomingShot, world: HomeWorld, spec: HomingSpec) {
+/**
+ * Locks `s` onto the target nearest its line of flight, within the cone and reach, or onto none. The one you aim at is
+ * on the line, so it wins over any beside it. It skips one too near and too far off to turn into: inside its turning
+ * circle, where it would loop round past it (`speedMs`, its weapon's speed, sets the circle's size).
+ */
+export function lockHome(s: HomingShot, world: HomeWorld, spec: HomingSpec, speedMs: number) {
   s.home = null;
   const flat = Math.hypot(s.vx, s.vz);
   if (flat < 1e-6) return;
+  const turnM = speedMs / spec.turnRadS; // the turning circle's radius
   let bestOff = spec.coneRad;
   const consider = (t: Home, upM: number) => {
     if (t.down || t === world.passCar) return;
@@ -71,6 +76,8 @@ export function lockHome(s: HomingShot, world: HomeWorld, spec: HomingSpec) {
     if (d > spec.reachM || d < 1e-3) return;
     // the angle between the way it flies and the way to the target, seen from above
     const off = Math.acos(Math.min(1, Math.max(-1, (dx * s.vx + dz * s.vz) / (d * flat))));
+    // a chord of the turning circle at `off` from the start is 2·r·sin(off) long, after the stretch flown straight
+    if (d < 2 * turnM * Math.sin(off) + spec.armedM) return;
     if (off < bestOff) {
       bestOff = off;
       s.home = t;

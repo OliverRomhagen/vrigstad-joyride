@@ -198,8 +198,9 @@ export const WEAPONS = [
     auto: false,
     blastM: 0,
     bounces: 3,
-    // at 30 m/s it turns in a circle about 10 m across, so a target that steps aside late can still dodge a pea
-    homing: { turnRadS: 3, coneRad: 0.5, reachM: 40, armedM: 2 },
+    // at 30 m/s it turns in a circle about 20 m across, so a target that steps aside late can still dodge a pea. Its
+    // reach takes in the range's farthest board (100 m), so the board you aim at down your lane wins over a near one
+    homing: { turnRadS: 3, coneRad: 0.5, reachM: 110, armedM: 2 },
     thrown: false,
     fuseS: 0,
     scope: 0,
@@ -617,7 +618,7 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotStep
   const weapon: Weapon = WEAPONS[s.weapon],
     { homing } = weapon;
   // a homing shot locks on as it leaves
-  if (homing && s.lifeS === 0) lockHome(s, world, homing);
+  if (homing && s.lifeS === 0) lockHome(s, world, homing, weapon.speedMs);
   const { cast } = world,
     speed = Math.hypot(s.vx, s.vy, s.vz),
     steps = Math.max(1, Math.ceil((speed * dt) / (cast ? CAST_STEP_M : STEP_M))),
@@ -643,7 +644,7 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotStep
     if (hit) {
       hit.fliesOn = bounce(s, hit);
       // and again off each bounce, onto what it now flies towards
-      if (homing && hit.fliesOn) lockHome(s, world, homing);
+      if (homing && hit.fliesOn) lockHome(s, world, homing, weapon.speedMs);
       // a shot with a fuse that is out of bounces or speed lies where it stopped until the fuse runs out
       if (!hit.fliesOn && fuseS && hit.kind !== HitKind.PERSON) {
         s.x = hit.x + hit.nx * BOUNCE_CLEAR_M;

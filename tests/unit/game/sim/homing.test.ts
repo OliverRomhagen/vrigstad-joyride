@@ -4,7 +4,7 @@ import { newHit, type Shot, ShotStep, type ShotWorld, stepShot, WEAPONS, type We
 
 const flat = { groundAt: () => 0 };
 const GULD = WEAPONS.findIndex(w => w.id === WeaponId.GULDARTPUFFRA);
-const SPEC: HomingSpec = { turnRadS: 3, coneRad: 0.5, reachM: 40, armedM: 2 };
+const SPEC: HomingSpec = { turnRadS: 3, coneRad: 0.5, reachM: 110, armedM: 2 };
 
 // a pea at the origin, 1 m up, flying north (−z) at `speedMs`
 const pea = (speedMs = 30): Shot => ({
@@ -43,9 +43,9 @@ describe('homing', () => {
       outside = { x: 20, z: -5, scale: 1 },
       far = { x: 0, z: -SPEC.reachM - 5, scale: 1 };
     const s = pea();
-    lockHome(s, world([wider, outside, far, ahead]), SPEC);
+    lockHome(s, world([wider, outside, far, ahead]), SPEC, 30);
     expect(s.home).toBe(ahead);
-    lockHome(s, world([outside, far]), SPEC);
+    lockHome(s, world([outside, far]), SPEC, 30);
     expect(s.home).toBeNull();
   });
 
@@ -54,8 +54,28 @@ describe('homing', () => {
       w = world([{ x: 0, z: -15, scale: 1, down: true }], [car]);
     w.passCar = car;
     const s = pea();
-    lockHome(s, w, SPEC);
+    lockHome(s, w, SPEC, 30);
     expect(s.home).toBeNull();
+  });
+
+  it('passes over a target too near and off its line to turn into, which it would loop round', () => {
+    const near = { x: 2.3, z: -5.5, scale: 1 },
+      s = pea();
+    lockHome(s, world([near]), SPEC, 30);
+    expect(s.home).toBeNull();
+  });
+
+  it('keeps to the far board down its lane, past a near one just beside it', async () => {
+    const { rangeTargets } = await import('#game/sim/shooting-range');
+    const boards = rangeTargets(),
+      far = boards.find(b => b.distanceM === 100)!,
+      s = pea();
+    // standing in the 100 m lane, on the firing line, aiming down it (south: +z)
+    s.x = far.x;
+    s.z = far.z - far.distanceM;
+    s.vz = 30;
+    lockHome(s, world([]), SPEC, 30);
+    expect(s.home).toMatchObject({ x: far.x, z: far.z });
   });
 
   it('flies straight until armed, then turns no faster than its rate, keeping its speed', () => {
