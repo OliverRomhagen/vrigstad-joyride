@@ -842,7 +842,7 @@ export class RapierDrive {
     this.fresh = false; // the blend goes on from the old body's poses, so a tune change doesn't hold the car still a step
   }
 
-  // Four wheels: the front pair steers, the rear pair is pushed. Local forward is +z, so left is +x (as WHEEL in cars.ts).
+  // Four wheels: the front pair steers, and tyres() shares the engine and the brake across all four. Local forward is +z, so left is +x (as WHEEL in cars.ts).
   private wheels(c: Car) {
     const ctl = this.controller as RAPIER.DynamicRayCastVehicleController;
     const { wheelbaseM, rearAxleM } = c.T.handling;
