@@ -16,6 +16,7 @@ import { connyParts } from './render/conny-body';
 import { KID_SCALE, lillebrorParts } from './render/lillebror-body';
 import { buildGunsAhead, GunsInHand } from './render/gun-models';
 import { GunView } from './render/gun-view';
+import { WeaponTable } from './render/weapon-table';
 import { kaparenParts, tystaToraInHand } from './render/kaparen-body';
 import { WEAPONS, WeaponId } from './sim/shots';
 import { AmmoId } from './sim/ammo';
@@ -288,6 +289,8 @@ import { Perf, PerfSection } from './sim/perf';
 import { registerPerfCommands } from './sim/perf-commands';
 import { countOf, give, handsLine, hold, Items, registerInventoryCommands, stowForCar, take } from './sim/inventory';
 import { inFrontOf, type Pickup, pickupInReach } from './sim/pickups';
+import { PAVILION } from './sim/shooting-range';
+import { WEAPON_TABLE } from './sim/weapon-table';
 import { SHOVEL, SHOVEL_PICKUP } from './sim/shovel';
 import { heldModel, PickupProps } from './render/pickup-props';
 import { newGameState, newViewState, TITLE_CARD_S } from './state';
@@ -1131,7 +1134,7 @@ function spotNow(): Viewpoint { const o = game.inCar && game.pcar ? game.pcar : 
 places.registerCommands(commands, (x, z, name, h) => { leaveHouse(); if (crews?.onBox) crews.climbDown(); const c = game.inCar ? game.pcar : null;
   if (c) { c.x = x; c.z = z; if (h !== undefined) c.h = h; c.v = c.slip = c.drift = c.boost = 0; c.air = c.vy = c.airT = 0; c.vh = c.h; placeCar(meshed(c)); } else { standAt(player, x, z); player.speed = 0; if (h !== undefined) player.h = view.camYaw = h; } return 'You are at ' + name + '.'; },   // on the ground there, not as high as the roof you left (#1526); on foot facing the spot's way, the camera behind you
   { ...(yard.workshop ? { verkstan: { x: yard.workshop.bay.x, z: yard.workshop.bay.z, name: "Plåt-Pelle's lift", h: Math.atan2(yard.workshop.bay.inX, -yard.workshop.bay.inZ) } } : {}),   // go verkstan: onto the lift, nose in from the door, so the body fits between the posts
-    shovel: { ...inFrontOf(SHOVEL_PICKUP), name: 'the shovel by Torget' }, ...(hagaStart ? { hagabanan: { ...hagaStart, name: "Hagabanan's start gate" } } : {}),   // go hagabanan: just past the gate, facing down the start straight
+    shovel: { ...inFrontOf(SHOVEL_PICKUP), name: 'the shovel by Torget' }, table: { ...inFrontOf(WEAPON_TABLE[WEAPON_TABLE.length / 2]), name: "the range's weapon table" }, ...(hagaStart ? { hagabanan: { ...hagaStart, name: "Hagabanan's start gate" } } : {}),   // go hagabanan: just past the gate, facing down the start straight
     traffic: () => { if (game.inCar) return refuse(GO_REFUSAL.IN_CAR, 'Get out of the car first.'); const at = fleet.stopNearestTraffic(player);   // go traffic: on foot at a traffic car's driver's door, where it waits for you to take it (#1763)
       return at ? { ...at, name: "a traffic car's door" } : refuse(GO_REFUSAL.NO_TRAFFIC, 'No traffic to go to.'); },
     range: { ...GALLERY_SPOT, name: "the shooting range's firing line" },   // go range: where E starts a round (#545)
@@ -1194,6 +1197,12 @@ const nearPickup = () => (game.inCar ? null : pickupInReach(pickups, ownsItem, p
 const itemName = (item: string) => items.get(item)?.name ?? item;
 const takeOffers = new Map(pickups.map(p => [p.item, { label: 'Take the ' + itemName(p.item).toLowerCase(), run: 'pick-up' }])); // each pickup's offer to E and the prompt (interactions.ts), built once: the prompt asks every frame
 function takePickup() { const p = nearPickup(); if (!p) return false; give(items, game.inventory, p.item); hold(items, game.inventory, p.item); inventoryChanged(p.item); toast(itemName(p.item) + ': yours. ' + (coarse ? `Tap ${itemName(p.item)}, top right, to put it away.` : LAB_KEYS.HOLSTER.label + ' puts it away.')); return true; }
+
+// ---------- the range's weapon table: its guns on the pavilion's bench, each while you don't have it (src/game/sim/weapon-table.ts) ----------
+// E in front of one borrows it (`practice <weapon>`), and the one you had goes back on the table
+const weaponTable = new WeaponTable(scene, WEAPON_TABLE, groundAt(PAVILION.x, PAVILION.z), new GunsInHand(true));
+const nearTableGun = () => (game.inCar ? null : pickupInReach(WEAPON_TABLE, ownsItem, player.x, player.z));
+const borrowOffers = new Map(WEAPON_TABLE.map(p => [p.item, { label: 'Borrow the ' + itemName(p.item), run: 'practice ' + p.item }])); // built once: the prompt asks every frame
 
 // ---------- the menu: Esc or the Menu button stops the game and shows its tabs (src/game/pause-menu.ts, #1471) ----------
 const pause = new PauseMenu({ root: $('pause'), resumeEl: $('resume'), tabsEl: $('menu-tabs'), panelsEl: $('menu-panels'), titleEl: $('menu-title'), subtitleEl: $('menu-subtitle'), canvas, behind: [$('ui'), $('kmenu')], game, get input() { return input; }, panels, storage: () => localStorage });
@@ -1336,7 +1345,7 @@ const driverOut = (c: Car) => { throwDriver(c, { crowd, ragdolls, collide, inWat
 const bassBoxSeat = { get on() { return !!crews?.onBox; }, get mode() { return crews?.yourMode ?? BassBoxMode.MUSIC; }, near: () => !!crews?.boxNear(), climb: () => { crews?.climbOn(); }, leave: () => crews?.climbDown(), switchMode: () => { const said = crews?.switchMode(); if (said) toast(said, 2); } };   // lab crews: a parked car's bass box you climb onto and fire yourself (#2140)
 const actions: Actions = new Actions({ bassBoxSeat, game, view, player, cars, places, wanted, health, wallet, kioskBack, commands, menuOpen: () => panels.screenOpen, plateOpen: () => panels.isOpen(PanelId.MENU_PLATE), closeMenu, showPlayer: v => { player.mesh.visible = v; }, nearPlace, openSkroten: skroten.open, nearOwner: () => skroten.nearOwner(nearestCar()), talkToOwner: () => { yardOwner.listen(); skroten.talk(); }, nearDog: () => yardDog.canPet(yardOwner.owner, nearestCar()), petDog: yardDog.pet, nearRange: () => gallery.offers(), offerCar: skroten.offerCar, enterHouse, leaveHouse, nearCat, catFirst, openOwnCat, petCat, openKiosk, collide, inWater, placeCar, rnd, pick, toast, carName,
   spokenName: c => vehicleVisuals.definition(meshed(c))?.spokenName, driverOut, replaceTaken: (c, p) => fleet.replaceTaken(c, p), drawStolen: () => { playCounts.stolen = game.stolen; }, stowForCar: () => { const was = stowForCar(items, game.inventory); if (was) inventoryChanged(was); }, drawHealth, titleCard, radio: radioSays, sayLater: line => loop.sayLater(line), pickLine,
-  get remote() { return rc; }, settleMoves: () => { standUp(knockdown); conny?.settle(); lillebror?.settle(); }, get knockedDown() { return isDown(knockdown); }, gateway: { get offer() { return gateways.offer; }, press: () => gateways.press() }, pickup: { get offer() { const p = nearPickup(); return p ? (takeOffers.get(p.item) ?? null) : null; }, press: takePickup }, get kioskSide() { return kioskFront(); }, get wandOut() { return !!colony.wand; }, endWand: () => colony.endWand(), skrotenHere: () => skroten.here(), skrotenBuys: () => skroten.buys(), skrotenLiftRepairKr: () => skroten.liftRepairKr(), skrotenDeals: () => skroten.deals(), coarse, get inDriverSeat() { return cockpit.inside; }, get hasDriverSeat() { return cockpit.offered; }, respawned: () => { crews?.calm(); gateways.end(); }, caught: () => { heist?.caught(); gateways.end(true); }, abandonHeist: () => heist?.abandoned() });   // a respawn or a car puts you down: ?character=conny's slam or ?character=lillebror's burst under way ends there, not at Torget (#1527, #1538); Gripen!, R or a knock-out ends a night heist (lab heist): Ängeln goes back
+  get remote() { return rc; }, settleMoves: () => { standUp(knockdown); conny?.settle(); lillebror?.settle(); }, get knockedDown() { return isDown(knockdown); }, gateway: { get offer() { return gateways.offer; }, press: () => gateways.press() }, rangeTable: { get offer() { const p = nearTableGun(); return p ? borrowOffers.get(p.item) ?? null : null; } }, pickup: { get offer() { const p = nearPickup(); return p ? (takeOffers.get(p.item) ?? null) : null; }, press: takePickup }, get kioskSide() { return kioskFront(); }, get wandOut() { return !!colony.wand; }, endWand: () => colony.endWand(), skrotenHere: () => skroten.here(), skrotenBuys: () => skroten.buys(), skrotenLiftRepairKr: () => skroten.liftRepairKr(), skrotenDeals: () => skroten.deals(), coarse, get inDriverSeat() { return cockpit.inside; }, get hasDriverSeat() { return cockpit.offered; }, respawned: () => { crews?.calm(); gateways.end(); }, caught: () => { heist?.caught(); gateways.end(true); }, abandonHeist: () => heist?.abandoned() });   // a respawn or a car puts you down: ?character=conny's slam or ?character=lillebror's burst under way ends there, not at Torget (#1527, #1538); Gripen!, R or a knock-out ends a night heist (lab heist): Ängeln goes back
 const { nearestCar, action, busted, knockedOut } = actions;
 actions.registerCommands(commands);   // enter, exit: what E runs at a car
 // macro: lines saved under a name; storage is a getter, as for the pause menu: reading localStorage can throw
@@ -1423,6 +1432,7 @@ loop.addStepUpdate(dt => { skrotenMeshes.rememberOwner(); if (game.started) yard
 loop.addFrameUpdate(skrotenMeshes.drawOwner);
 loop.addFrameUpdate(() => handsPlate.update());
 loop.addFrameUpdate(() => pickupProps.draw(ownsItem));
+loop.addFrameUpdate(() => weaponTable.draw(ownsItem, player.x, player.z));
 loop.addStepUpdate(dt => { yardDogMesh.remember(); if (game.started) yardDog.update(dt); });   // remembered first, so he is drawn between where the step starts and leaves him
 loop.addFrameUpdate(yardDogMesh.draw);
 const catWandMeshes = new CatWandMeshes(scene, player.mesh.arms?.[1] ?? player.mesh, WAND_STRING_POINTS);   // the wand in your hand while you play with your cat (#1892)

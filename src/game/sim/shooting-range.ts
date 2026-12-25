@@ -58,6 +58,9 @@ export const PAVILION = {
   wallM: 0.15,
   roofOverhangM: 0.4, // past the walls at the sides and the back,
   roofFrontM: 1, // and further out over the open front, the shooters' shade
+  benchTopM: 0.89, // the shooting bench along the open side: its top above the ground, where the weapon table's guns lie,
+  benchInM: 0.4, // its middle line this far in from the open side,
+  benchDepthM: 0.6, // and its depth
 };
 /**
  * The earth bank behind the farthest target (m). Twice as wide as the lanes, so it stops a shot aimed at any target

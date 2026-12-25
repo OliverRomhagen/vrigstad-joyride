@@ -988,7 +988,7 @@ test.describe('game (index.html)', () => {
       ['keyup', 'KeyH'],
     ]);
     await expect.poll(async () => (await state(page)).held).toBe('shovel');
-    // the skjutbanan mode: back on the range with the pickadoll lent, swapped for the minigun, and leaving hands it back
+    // the skjutbanan mode: at the range's weapon table with the pickadoll lent, swapped for the minigun, and leaving hands it back
     const typeLine = async line => {
       await page.keyboard.press('Backquote');
       await page.locator('#devcon input').fill(line);

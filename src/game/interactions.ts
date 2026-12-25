@@ -20,6 +20,8 @@ export const INTERACTION_RANK = {
   BOX_SEAT: 400,
   /** steering a toy by remote (lab rc): E puts the remote down */
   REMOTE_HELD: 500,
+  /** at the range's weapon table: E borrows the gun in reach, before the table's gateway in front of it */
+  RANGE_TABLE: 550,
   /** on foot at a gateway (#2211): before the cats, places and cars around it */
   GATEWAY: 600,
   /** on foot at an item lying in the village (#339): E takes it into your hands */

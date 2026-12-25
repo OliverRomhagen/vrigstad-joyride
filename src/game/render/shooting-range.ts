@@ -285,9 +285,9 @@ function pavilion(): BoxPart[] {
     [0.2, h, 0.2, w / 2, h / 2, -d / 2, TRIM],
     [roof.widthM, roof.thickM, roof.depthM, 0, roof.y, roof.z, ROOF],
     // the shooting bench along the open side, on two legs
-    [w - 1, 0.08, 0.6, 0, 0.85, d / 2 - 0.4, BOARDS],
-    [0.1, 0.8, 0.5, -w / 2 + 1, 0.4, d / 2 - 0.4, BOARDS],
-    [0.1, 0.8, 0.5, w / 2 - 1, 0.4, d / 2 - 0.4, BOARDS],
+    [w - 1, 0.08, p.benchDepthM, 0, p.benchTopM - 0.04, d / 2 - p.benchInM, BOARDS],
+    [0.1, p.benchTopM - 0.09, 0.5, -w / 2 + 1, (p.benchTopM - 0.09) / 2, d / 2 - p.benchInM, BOARDS],
+    [0.1, p.benchTopM - 0.09, 0.5, w / 2 - 1, (p.benchTopM - 0.09) / 2, d / 2 - p.benchInM, BOARDS],
     [0.9, 1.1, 0.04, 0, 1.6, -d / 2 + wall / 2 + 0.02, BANNER],
   ];
 }

@@ -1,0 +1,56 @@
+// The range's weapon table, drawn: each gun lies on its side on the pavilion's bench while you don't have it
+// (../sim/weapon-table.ts). Its models are the ones in the hand (gun-models.ts), the table one more holder of them.
+// Rendering only: reads what you own.
+import * as THREE from 'three';
+import type { Pickup } from '#game/sim/pickups';
+import { PAVILION } from '#game/sim/shooting-range';
+import type { WeaponId } from '#game/sim/shots';
+import type { GunsInHand } from './gun-models';
+
+/** from the hand's frame (barrel down −y, top towards −z) to lying on its side, barrel north and top west, side up */
+const ON_ITS_SIDE = new THREE.Matrix4().set(0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1);
+/** each lies aslant, barrel north-west into the pavilion and grip towards you: so a long gun fits the bench's depth (rad) */
+const LIE_YAW_RAD = Math.PI / 3;
+/** how near the table its guns are first built, one a frame (m): their models are shared with the hand's */
+const BUILD_NEAR_M = 150;
+
+export class WeaponTable {
+  private readonly lying: ({ item: string; mesh: THREE.Object3D } | null)[];
+  private built = 0;
+
+  constructor(
+    private readonly scene: THREE.Scene,
+    private readonly slots: readonly Pickup[],
+    private readonly groundY: number,
+    private readonly guns: GunsInHand,
+  ) {
+    this.lying = slots.map(() => null);
+  }
+
+  /** Shows each gun you don't have. Builds the table's guns one a frame once you come near it, so none stops a frame. */
+  draw(owns: (item: string) => boolean, x: number, z: number) {
+    if (this.built < this.slots.length && Math.hypot(x - PAVILION.x, z - PAVILION.z) < BUILD_NEAR_M)
+      this.lay(this.built++);
+    for (const l of this.lying) if (l) l.mesh.visible = !owns(l.item);
+  }
+
+  // the gun of slot i, on the bench: its middle over its spot, its lowest point on the bench's top
+  private lay(i: number) {
+    const p = this.slots[i],
+      look = this.guns.look(p.item as WeaponId);
+    if (!look) return;
+    const mesh = new THREE.Group();
+    look.model.quaternion.setFromRotationMatrix(ON_ITS_SIDE);
+    mesh.add(look.model);
+    mesh.rotation.y = LIE_YAW_RAD;
+    mesh.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(mesh, true);
+    mesh.position.set(
+      p.x - (box.min.x + box.max.x) / 2,
+      this.groundY + PAVILION.benchTopM - box.min.y,
+      p.z - (box.min.z + box.max.z) / 2,
+    );
+    this.scene.add(mesh);
+    this.lying[i] = { item: p.item, mesh };
+  }
+}
