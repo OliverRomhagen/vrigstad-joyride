@@ -17,6 +17,7 @@ import {
 import { lampPoolAcrossM } from './furniture/placement';
 import { outlineDistance } from './plots';
 import { polygonBounds, segmentDistance } from './polygon';
+import { TradeWord } from './sign-names';
 import { stationNames } from './signage';
 
 /** The canopy's roof, where nobody has said how big it is: half its length and depth; and its underside and its top over the forecourt (m) */
@@ -146,7 +147,7 @@ export function planPetrolStations(data: Pick<WorldData, 'b' | 'r' | 'poi'>): Pe
     const { x, z, ux, uz, halfU, halfV, islands, forecourt, sign } = layout;
     return [
       {
-        ...{ poi, name: names.get(p.i)?.text ?? 'Bensin', x, z, ux, uz, halfU, halfV, islands, forecourt, sign },
+        ...{ poi, name: names.get(p.i)?.text ?? TradeWord.FUEL, x, z, ux, uz, halfU, halfV, islands, forecourt, sign },
         solids: [
           ...islands.map(v => ({
             p: rect(x, z, ux, uz, -ISLAND.halfU, ISLAND.halfU, v - ISLAND.halfV, v + ISLAND.halfV),
